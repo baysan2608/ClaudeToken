@@ -1,0 +1,38 @@
+/* 70-search: search overlay (#search, a .dlg--top) and the /search/ page (§2.6, F9). Owner: WP4 search + size. */
+/* the overlay's content lines up with the page wrap on wide screens */
+.srch .dlg__head,.srch .dlg__body{padding-inline:max(var(--pad),calc((100% - var(--wrap))/2))}
+.srch .dlg__body{padding-bottom:40px}
+.srch h3{margin:0 0 12px}
+/* the input: Jost 400 28px on a 1px --control rule that turns 2px brown on focus (drawn as a background: no shift) */
+.srch-form{display:flex;align-items:center;gap:8px;margin-bottom:28px;background:linear-gradient(var(--control),var(--control)) 0 100%/100% 1px no-repeat}
+.srch-form:focus-within{background-image:linear-gradient(var(--brown),var(--brown));background-size:100% 2px}
+.srch-q:focus-visible{outline:0}
+.srch-q{flex:1;min-width:0;min-height:64px;padding:0;border:0;border-radius:0;background:none;-webkit-appearance:none;appearance:none;font:400 1.75rem/1.2 var(--heading);letter-spacing:0;color:var(--text)}
+.srch-q::placeholder{color:var(--text);opacity:.75}
+.srch-q::-webkit-search-cancel-button{-webkit-appearance:none}
+.srch-pre>.chips,.srch-cats{margin-bottom:28px}
+.srch-rv{margin-bottom:8px}
+/* live results: collection chips, then 48x60 rows (two columns on desktop), then "See all N results" */
+.srch-rows{display:grid;column-gap:40px;border-top:1px solid var(--line)}
+.srch-row{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:16px;min-height:77px;padding:8px 0;border-bottom:1px solid var(--line);color:var(--text);font-size:.875rem;line-height:1.5;text-decoration:none}
+.srch-row img{width:48px;height:60px;object-fit:cover;border-radius:var(--r-thumb);background:var(--mist)}
+.srch-row b{display:block;font:600 1rem/1.4 var(--body)}
+.srch-row:hover b{text-decoration:underline;text-decoration-color:var(--brown);text-underline-offset:.2em}
+.srch-row .num{font-size:.9375rem}
+.srch-all{margin-top:24px}
+@media (min-width:1024px){.srch-rows{grid-template-columns:1fr 1fr}.srch-q{min-height:72px}}
+/* zero results (and the /search/ page before a query) */
+.srch-msg{margin-bottom:16px;font-size:1.125rem;line-height:1.5}
+.srch-fr{margin-top:12px}
+.srch-fr a{display:inline-flex;align-items:center;min-height:44px}
+.srch-ct{display:grid;justify-items:start;gap:4px;margin-top:24px}
+.srch .srch-bh{margin-top:28px}
+/* /search/ page */
+.srch-page .srch-form{max-width:720px;margin-bottom:16px}
+.srch-count{margin-bottom:24px}
+.srch-page .srch-cats{margin-bottom:40px}
+.srch-best{margin:48px 0 20px}
+.srch-page .srch-ct{margin-top:48px}
+.card [data-x=""]{display:none}
+@media (min-width:1024px){.srch-best{margin:72px 0 32px}}
+.srch-pending #srch-page .srch-none{display:none}

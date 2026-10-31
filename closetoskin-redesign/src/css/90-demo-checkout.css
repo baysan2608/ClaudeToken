@@ -1,0 +1,114 @@
+/* 90-demo-checkout: /checkout/ in the review copy (bundled only with DEMO_CHECKOUT). Owner: WP3 cart. Markup cts/checkout.py. */
+/* slim checkout header: logo only; no announcement, nav, search, cart icon or compact bar; footer keeps only its base line */
+.co-page .announce,.co-page .hdr__nav,.co-page .hdr__menu,.co-page .hdr__icons,.co-page .cbar,.co-page .ftr__news,.co-page .ftr__cols{display:none}
+.co-page .hdr__row{grid-template-columns:1fr}
+.co-page{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.co-page main{flex:1}
+.co-page .ftr{padding-block:8px 24px}
+.co-page .ftr__base{margin-top:0;border-top:0}
+.co-note{padding:9px var(--pad);background:var(--card);font-size:.875rem;line-height:1.4;text-align:center}
+.co{padding-block:4px 72px}
+.co-back a{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin-left:-6px;color:var(--text);font-size:.9375rem;text-decoration:none}
+.co-back a:hover{text-decoration:underline}
+.co-back .i,.co-prev .i{width:20px;height:20px}
+.co-nojs{margin:16px 0;padding:20px;background:var(--card)}
+html:not(.js) .co-grid{display:none}
+.co-grid{display:flex;flex-direction:column;gap:24px;margin-top:4px}
+.co-grid.is-done .co-sum{order:2}
+/* order summary: phone = collapsible card at the top, desktop = sticky right column */
+.co-sum{background:var(--card);border-radius:var(--r-media)}
+.co-sum__btn{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:0 16px;border:0;background:none;color:var(--brown);font:600 .9375rem/1.2 var(--body);text-align:left}
+.co-sum__btn [data-co-show]{flex:1;text-decoration:underline;text-underline-offset:.2em}
+.co-sum__btn .num{color:var(--text);font-weight:700}
+.co-sum__btn .i{width:18px;height:18px;transform:rotate(90deg);transition:transform var(--dur-1)}
+.co-sum.open .co-sum__btn .i{transform:rotate(-90deg)}
+.co-sum__body{display:none;padding:0 16px 20px}
+.co-sum.open .co-sum__body{display:block}
+.co-sum h2{font-size:1.375rem;margin-bottom:8px}
+.co-lines li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.co-lines img{width:64px;height:80px;object-fit:cover;border-radius:var(--r-thumb);background:var(--mist)}
+.co-lines p{font-size:.9375rem;line-height:1.4}
+.co-lines .small{font-size:.875rem;margin-top:2px}
+.co-tot div{display:flex;justify-content:space-between;gap:12px;padding-top:10px;font-size:.9375rem}
+.co-tot dd{margin:0}
+.co-tot .co-tot__all{margin-top:10px;padding-top:12px;border-top:1px solid var(--line);font-size:1.0625rem;font-weight:700}
+.co-sum .micro{text-align:right}
+/* progress: four bars; labels on wider screens, "step 2 of 4 · delivery" on phones */
+.co-steps{display:flex;gap:6px;margin-top:8px}
+.co-steps li{flex:1;padding-top:8px;border-top:2px solid var(--line);font-size:.875rem;line-height:1.3;transition:border-color var(--dur-2)}
+.co-steps li.done,.co-steps li[aria-current]{border-top-color:var(--brown)}
+.co-steps li[aria-current]{color:var(--brown);font-weight:700}
+.co-steps__n{margin-right:6px}
+.co-steps__now{margin-top:6px;color:var(--brown)}
+@media (max-width:699px){.co-steps li{padding-top:0}.co-steps__t,.co-steps__n{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (min-width:700px){.co-steps__now{display:none}}
+.co-step h2{margin:28px 0 8px}
+.co-step h2:focus{outline:0}
+.co-intro{margin-bottom:20px}
+.co-gap{margin-top:12px}
+/* fields */
+.co-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px 12px}
+.co-f{grid-column:1/-1}
+.co-f--postcode,.co-f--city{grid-column:auto}
+.co-f label{display:block;margin-bottom:6px;font-size:.875rem}
+.co-f .input[aria-invalid=true]{border-color:var(--brown);outline:1px solid var(--brown);outline-offset:0}
+.co-err{display:flex;align-items:flex-start;gap:8px;margin-top:6px;font-size:.875rem;line-height:1.4}
+.co-ei{flex:none;width:16px;height:16px;margin-top:1px;color:var(--ink)}
+.co-form .btn--block{margin-top:24px}
+/* square options (delivery and payment) */
+.co-opt{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:12px 16px;border:1px solid var(--control);cursor:pointer}
+.co-opt:hover{border-color:var(--brown)}
+input:checked+.co-opt{padding:11px 15px;border:2px solid var(--brown)}
+input.vh:focus-visible+.co-opt{outline:2px solid var(--brown);outline-offset:3px}
+.co-opt__t{font-weight:700;line-height:1.4}
+.co-pays{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.co-opt--pay{align-items:center;font-weight:700}
+.co-to{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:6px 8px 6px 16px;background:var(--card)}
+.co-k{display:block;font-weight:700}
+.co-prev{margin:12px 0 0 -6px;color:var(--text)}
+/* payment: a sample card visual, no card fields */
+.co-paybox{margin-top:20px}
+.co-paybox .small{margin-top:12px}
+.co-card{display:flex;flex-direction:column;justify-content:flex-end;gap:14px;max-width:320px;aspect-ratio:1.586;padding:20px 22px;border-radius:var(--r-media);background:var(--brown);color:var(--stone)}
+.co-card::before{content:"";width:40px;height:30px;margin-bottom:auto;border:1px solid var(--on-brown-2);opacity:.7}
+.co-card__no{font:600 1.25rem/1 var(--body);letter-spacing:.08em;word-spacing:.2em}
+.co-card__foot{display:flex;justify-content:space-between;gap:12px;font-size:.875rem;color:var(--on-brown-2)}
+.co-paybtn{position:relative;overflow:hidden}
+.co-paybtn.is-busy{cursor:progress}
+.co-paybtn.is-busy::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--stone);transform-origin:left}
+.co-free{margin-top:8px;text-align:center}
+/* confirmation */
+.co-mark{margin-top:32px}
+.co-bf{width:36px;color:var(--brown)}
+.co-done h2{margin-top:16px}
+.co-ok{display:flex;align-items:center;gap:10px;font-weight:700}
+.co-check{flex:none;width:24px;height:24px;fill:none;stroke:var(--brown);stroke-width:1.75;stroke-linecap:square}
+.co-facts{display:grid;gap:12px;margin:20px 0;padding:16px 18px;background:var(--card);border-radius:var(--r-media)}
+.co-facts dt{font-size:.875rem}
+.co-facts dd{margin:0;font-weight:700;line-height:1.5}
+.co-mail{margin-bottom:6px}
+.co-home{margin-top:24px}
+/* empty cart */
+.co-empty{padding:72px 0 96px;text-align:center}
+.co-empty p{max-width:30em;margin:0 auto 24px}
+.co-empty p:last-child{margin:12px auto 0}
+.co-alt{display:inline-flex;align-items:center;min-height:44px}
+@media (min-width:1024px){
+ .co{padding-bottom:112px}
+ .co-grid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:80px;align-items:start;margin-top:8px}
+ .co-sum{grid-column:2;grid-row:1;position:sticky;top:24px;padding:24px 28px}
+ .co-sum__btn{display:none}
+ .co-sum__body{display:block;padding:0}
+ .co-main{grid-column:1;grid-row:1;max-width:600px}
+}
+@media (max-width:1023px){.co-sum h2{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (prefers-reduced-motion:no-preference){
+ .co-in{animation:co-in var(--dur-2) var(--ease-out)}
+ .co-paybtn.is-busy::after{animation:co-bar 1.2s linear both}
+ .co-done.co-in .co-bf{animation:co-lift 1.6s var(--ease-soft) .25s both}
+ .co-done.co-in .co-check path{stroke-dasharray:22;stroke-dashoffset:22;animation:co-draw .5s var(--ease-out) 1.25s forwards}
+}
+@keyframes co-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes co-bar{from{transform:scaleX(0)}}
+@keyframes co-lift{0%,100%{transform:none}25%{transform:translateY(-14px) scaleX(.7)}45%{transform:translateY(-20px)}65%{transform:translateY(-10px) scaleX(.7)}85%{transform:translateY(-2px)}}
+@keyframes co-draw{to{stroke-dashoffset:0}}

@@ -12,6 +12,7 @@ CDN = "https://cdn.shopify.com"
 BRAND = "Closetoskin"
 EMAIL = "info@closetoskin.com"
 HOURS = "Mon–Fri 08–16 CET"
+HOURS_SHORT = "Mon–Fri 08–16"
 ADDRESS = {"street": "Nordengveien 23b", "zip": "0755", "city": "Oslo", "country": "NO"}
 INSTAGRAM = "https://www.instagram.com/closetoskin_/"
 FACEBOOK = "https://www.facebook.com/closetoskin"

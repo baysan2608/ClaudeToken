@@ -59,7 +59,7 @@ def bundle_js():
                 raise SystemExit(msg)
             print("WARNING: skipped", msg)
             continue
-        parts.append(f"(()=>{{\n{f.read_text()}\n}})();")
+        parts.append(f"(()=>{{try{{\n{f.read_text()}\n}}catch(e){{console.error('{f.name}',e)}}}})();")
     code = "\n".join(parts)
     _JS_CACHE["js"] = _esbuild(code, "js") or "\n".join(
         l for l in (x.rstrip() for x in code.splitlines()) if l.strip() and not l.strip().startswith("//"))

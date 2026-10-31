@@ -1,17 +1,19 @@
 /* 10-shell: announcement bar, header, compact bar, mega panels, dialogs (generic), phone menu, footer. Owner: foundation. */
-.announce{background:var(--card);color:var(--text);font:600 .875rem/1.3 var(--body);text-align:center;min-height:36px;display:flex;align-items:center;justify-content:center;padding:6px var(--pad)}
+.announce{background:var(--card);color:var(--text);font:600 .875rem/1.3 var(--body);text-align:center;min-height:36px;display:flex;align-items:center;justify-content:center;padding:6px 12px;letter-spacing:0}
+@media (min-width:700px){.announce{letter-spacing:.02em}}
 .announce__more{display:none}
 @media (min-width:1024px){.announce__more{display:inline}}
 /* header: phone sticky 60px; desktop in-flow 124px (76 + 48) */
 .hdr{position:sticky;top:0;z-index:40;background:var(--stone);border-bottom:1px solid var(--line)}
 .hdr__row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:60px}
 .hdr__menu{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-left:-10px;border:0;background:none;color:var(--text)}
-.hdr__logo{display:block;justify-self:center}
+.hdr__logo{display:flex;align-items:center;min-height:44px;justify-self:center}
+.cbar__logo,.ftr__logo{display:flex;align-items:center;min-height:44px}
 .hdr__logo img,.cbar__logo img{width:144px;height:auto}
 .hdr__icons{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-right:-10px}
 .hdr__search,.hdr__cart{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 10px;border:0;background:none;color:var(--text);font:600 .9375rem/1 var(--body);text-decoration:none;text-transform:lowercase}
 .hdr__search span{display:none}
-.badge{position:absolute;top:4px;right:2px;min-width:18px;height:18px;padding:0 4px;border-radius:50%;background:var(--brown);color:var(--stone);font:700 .75rem/18px var(--body);text-align:center;font-variant-numeric:tabular-nums;letter-spacing:0}
+.badge{position:absolute;top:4px;right:2px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--brown);color:var(--stone);font:700 .75rem/18px var(--body);text-align:center;font-variant-numeric:tabular-nums;letter-spacing:0}
 .badge:empty{display:none}
 .badge.pop{animation:pop .2s var(--ease-out)}
 @keyframes pop{50%{transform:scale(1.12)}}
@@ -20,7 +22,7 @@
 .hdr__nav a,.cbar__nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--text);font:600 .9375rem/1 var(--body);text-decoration:none;text-transform:lowercase;letter-spacing:.03em}
 .hdr__nav a:hover,.cbar__nav a:hover,.hdr__nav a[aria-current=page],.cbar__nav a[aria-current=page]{text-decoration:underline;text-decoration-color:var(--brown);text-underline-offset:.45em}
 .has-mega{display:flex;align-items:center}
-.mega-toggle{display:inline-flex;align-items:center;justify-content:center;width:28px;height:44px;padding:0;border:0;background:none;color:var(--text)}
+.mega-toggle{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 -10px 0 -6px;padding:0;border:0;background:none;color:var(--text)}
 .mega-toggle .i{width:16px;height:16px;transform:rotate(90deg);transition:transform var(--dur-1)}
 .mega-toggle[aria-expanded=true] .i{transform:rotate(-90deg)}
 .mega{position:absolute;left:0;right:0;top:100%;z-index:45;background:var(--stone);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}

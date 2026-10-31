@@ -21,6 +21,6 @@
 }
 /* production fallback crops for baked-in bars (§5); preview images are already cropped */
 .card__media.crop-x>img{width:139.37%;max-width:none;margin-left:-19.69%}
-.card__media.crop-y>img{height:139.37%;margin-top:-19.69%}
+.card__media.crop-y>img{height:139.37%;max-height:none;margin-top:-24.61%}
 .card__media.packshot{background:var(--card)}
 .card__media.packshot>img{object-fit:contain;max-width:280px;margin:auto;mix-blend-mode:multiply}

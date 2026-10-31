@@ -135,8 +135,8 @@ def _icons():
 
 
 def announce():
-    return ('<div class="announce"><p><span>free delivery in Norway on every order, no minimum</span>'
-            '<span class="announce__more"> ⬩ 14 days to return or exchange</span></p></div>')
+    return ('<aside class="announce" aria-label="Delivery and returns"><p><span>free delivery in Norway on every order, no minimum</span>'
+            '<span class="announce__more"> ⬩ 14 days to return or exchange</span></p></aside>')
 
 
 def header(active):
@@ -256,7 +256,17 @@ def colour_slug(c):
     return re.sub(r"\W", "", c).lower()
 
 
-def card(p, eager=False, pos=None, sizes="(max-width:1023px) 50vw, 380px"):
+# rendered width of the card image per production crop class (crop-x is 1.39x the frame, crop-y 1.74x)
+CARD_SIZES = {"": "(max-width:1023px) 50vw, 400px", "packshot": "(max-width:1023px) 50vw, 280px",
+              "crop-x": "(max-width:1023px) 70vw, 560px", "crop-y": "(max-width:1023px) 88vw, 700px"}
+
+
+def style_counts():
+    """{"styles": {slug: n}, "fibres": {key: n}, "jewellery": {slug: n}} (after set_counts)."""
+    return _COUNTS
+
+
+def card(p, eager=False, pos=None, sizes=None):
     """Product card (§2.8): one link wraps image, name, meta, colours. Image #0 only."""
     im = p["images"][0] if p["images"] else None
     tag = '<span class="card__tag">bestseller</span>' if p.get("best") else ""
@@ -264,12 +274,14 @@ def card(p, eager=False, pos=None, sizes="(max-width:1023px) 50vw, 380px"):
     dots = "".join(f'<i style="background:{COLOURS.get(c, "#bbb")}"></i>' for c in p["colours"][:4])
     cols = f'<span class="card__cols">{n} colours<span class="card__dots" aria-hidden="true">{dots}</span></span>' if n > 1 else ""
     fc = frame_cls(p, 0)
+    sizes = sizes or CARD_SIZES.get(fc, CARD_SIZES[""])
     data = {"data-h": p["handle"], "data-w": p["fibre"] or "", "data-y": p["group"] or "", "data-cat": p["cat"],
-            "data-c": " ".join(colour_slug(c) for c in p["colours"]), "data-p": f'{p["price"]:.0f}', "data-wool": p["wool"],
+            "data-c": " ".join(colour_slug(c) for c in p["colours"]),
+            "data-hex": " ".join(COLOURS.get(c, "#bbb") for c in p["colours"]), "data-p": f'{p["price"]:.0f}', "data-wool": p["wool"],
             "data-i": p["i"] if pos is None else pos, "data-item": json.dumps(cart_base(p), separators=(",", ":"))}
     attrs = " ".join(f'{k}="{e(v)}"' for k, v in data.items())
     return (f'<article class="card" {attrs}><a class="card__link" href="{p["url"]}">'
-            f'<span class="card__media{" " + fc if fc else ""}">{picture(im, alt_text(p), sizes, (360, 540, 720), eager)}{tag}</span>'
+            f'<span class="card__media{" " + fc if fc else ""}">{picture(im, alt_text(p), sizes, (360, 540, 720, 900), eager)}{tag}</span>'
             f'<span class="card__name">{e(p["display"])}</span><span class="card__meta">{e(card_meta(p))}</span>'
             f'<span class="card__price">{money(p["price"])}</span>{cols}</a></article>')
 
@@ -307,8 +319,10 @@ def page(path, title, desc, body, active="", ld=(), og_image=None, preload=None,
     canon = SITE_URL + path
     robots = "noindex" if (C.NOINDEX or not index) else "index,follow,max-image-preview:large"
     og = f'<meta property="og:image" content="{e(og_image)}">' if og_image else ""
-    pre = (f'<link rel="preload" as="image" href="{e(preload[0])}" imagesrcset="{e(preload[1])}" imagesizes="{e(preload[2])}" fetchpriority="high">'
-           if preload else "")
+    # preload: (href, srcset, sizes[, media]) or a list of them (art-directed heroes preload per breakpoint)
+    pres = preload if isinstance(preload, list) else [preload] if preload else []
+    pre = "".join(f'<link rel="preload" as="image" href="{e(x[0])}" imagesrcset="{e(x[1])}" imagesizes="{e(x[2])}"'
+                  + (f' media="{e(x[3])}"' if len(x) > 3 else "") + ' fetchpriority="high">' for x in pres)
     lds = "".join(f'<script type="application/ld+json">{json.dumps(x, ensure_ascii=False, separators=(",", ":"))}</script>' for x in ld)
     cfg = json.dumps(C.JS_CFG, separators=(",", ":"))
     doc = f'''<!doctype html>

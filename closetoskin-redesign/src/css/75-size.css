@@ -1,0 +1,26 @@
+/* 75-size: the find-my-size sheet (#size-sheet, a .dlg--sheet) and her chart (§2.7, F5). Owner: WP4 search + size. */
+.size-fs{margin-bottom:24px}
+.size-fs legend{margin-bottom:12px}
+.size .chips .chip{min-width:56px}
+/* sizes: equal columns of at least 48px, so the six US sizes share one row at 390px and in the 440px drawer; on a
+   320px phone the row wraps instead of shrinking a chip under the 44px tap target */
+.size [data-size-g]{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr))}
+.size [data-size-g] .chip{min-width:0;padding:0}
+.size-out{margin-bottom:24px}
+/* the result is form output, not a heading: body face, size and weight carry it (§1.2) */
+.size-t{font:700 1.125rem/1.4 var(--body)}
+/* XS / XL: a calm sentence in body text, with the email beside it */
+.size-out:has(.size-mail:not([hidden])) .size-t{font:600 1rem/1.6 var(--body)}
+.size-n{margin-top:6px}
+.size-out .btn{margin-top:16px;min-width:160px}
+.size-mail{margin-top:12px}
+.size-foot{margin-bottom:28px}
+/* her chart: header on taupe (foundation .tbl), S/M/L 700, XS/XL 500, the butterfly watermark behind */
+.size-chart{padding-block:12px 24px}
+.size-chart .bf--wm{width:min(400px,100%)}
+.size-tbl caption{caption-side:bottom;padding-top:12px;text-align:left;font-size:.875rem}
+.size-tbl :is(th,td){padding-inline:4px;text-align:center;font-weight:500}
+.size-tbl :is(th,td):first-child{padding-left:10px;text-align:left}
+.size-tbl :is(th,td):last-child{padding-right:10px}
+.size-tbl tbody th{font-weight:600}
+.size-tbl :is(th,td):nth-child(n+3):nth-child(-n+5){font-weight:700}

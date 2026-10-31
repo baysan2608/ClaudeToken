@@ -1,15 +1,13 @@
-/* 45-quickadd: desktop quick-add strip over the bottom of a card image (F16). JS builds it on fine pointers only. Owner: WP2. */
-.qa{position:absolute;inset:0 0 auto;z-index:1;aspect-ratio:4/5;display:flex;align-items:flex-end;padding:8px;pointer-events:none}
-.qa__in{display:grid;gap:4px;width:100%;padding:6px 8px;background:var(--stone);pointer-events:auto;opacity:0;transition:opacity var(--dur-1),transform var(--dur-2) var(--ease-out)}
-.card:hover .qa__in,.card:focus-within .qa__in{opacity:1;transform:none}
-@media (prefers-reduced-motion:no-preference){.qa__in{transform:translateY(8px)}}
-.qa__r{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
-.qa__sw,.qa__b{display:grid;place-items:center;min-width:44px;height:44px;padding:0;border:0;background:none;color:var(--text)}
-.qa__sw i{width:22px;height:22px;outline:1px solid var(--control);outline-offset:-1px}
-.qa__sw[aria-pressed=true] i{outline:2px solid var(--brown);outline-offset:2px}
-.qa__n{margin-left:4px;font-size:.875rem}
-.qa__b{border:1px solid var(--control);font:600 .9375rem/1 var(--body)}
-.qa__b:hover{border-color:var(--brown);color:var(--brown)}
-.qa__add{flex:1;background:var(--brown);border-color:var(--brown);color:var(--stone);font-weight:700}
-.qa__add:hover{background:var(--brown-deep);color:var(--stone)}
-.qa__fit{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;font-size:.875rem;white-space:nowrap}
+/* 45-quickadd: desktop quick-add strip over the bottom of a card image (F16). JS builds it on fine pointers only. Owner: WP2.
+   margin-top:125% (of the card width) is the bottom of the 4:5 image; translate lifts the strip onto it. */
+.qa{position:absolute;inset:0 8px auto;z-index:1;margin-top:calc(125% - 8px);translate:0 -100%;display:grid;gap:4px;padding:6px 8px;background:var(--stone);opacity:0;transition:opacity var(--dur-1),transform var(--dur-2)}
+.card:hover .qa,.card:focus-within .qa{opacity:1;transform:none}
+@media (prefers-reduced-motion:no-preference){.qa{transform:translateY(8px)}}
+.qa p{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.qa button{min-width:44px;height:44px;padding:0;border:1px solid var(--control);background:none;color:inherit;font:inherit}
+.qa .qa-c{border:11px solid var(--stone);background-clip:content-box;outline:1px solid var(--control);outline-offset:-12px}
+.qa [aria-pressed=true]{outline:2px solid var(--brown);outline-offset:-9px}
+.qa span{margin-left:4px;font-size:.875rem}
+.qa a{margin-left:auto;padding-block:12px;font-size:.875rem}
+.qa-s:hover{border-color:var(--brown)}
+.qa .qa-add{flex:1;background:var(--brown);color:var(--stone);font-weight:700}

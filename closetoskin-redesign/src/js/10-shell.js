@@ -22,13 +22,13 @@ setBar();
 // mega panels: hover with 150ms intent, click/Enter on the toggle, Esc returns focus
 let megaTimer;
 const panel = btn => btn && document.getElementById(btn.getAttribute('aria-controls'));
-const closeMega = (focusBtn) => {
+function closeMega(focusBtn) {
   $$('.mega-toggle[aria-expanded=true]').forEach(b => {
     b.setAttribute('aria-expanded', 'false');
-    const p = panel(b); if (p) p.hidden = true;
+    const p = document.getElementById(b.getAttribute('aria-controls')); if (p) p.hidden = true;
     if (focusBtn) b.focus();
   });
-};
+}
 const openMega = btn => {
   if (btn.getAttribute('aria-expanded') === 'true') return;
   closeMega();

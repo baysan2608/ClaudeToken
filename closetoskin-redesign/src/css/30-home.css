@@ -1,0 +1,82 @@
+/* 30-home: home (§3.1), fibre cards, finder (F11), taupe band. Owner: WP5. Reuses foundation .frame .chips .chip .sec
+   .small .long .icon-btn .btn-text and the card classes (.card__link on the fibre and gift tiles); .home-fit .home-sub
+   .home-sc also serve 80-pages, and the two .pg- rules in the media queries below belong to 80-pages (shared queries).
+   Nothing here depends on the body class: the review copy's entry page loses it (preview.py) and may render in quirks
+   mode, so there are no percentage heights outside grid cells. */
+.home-fit img{width:100%;height:100%;object-fit:cover}
+.home-r34{aspect-ratio:3/4}
+.home-sub{font-size:1.0625rem;line-height:1.5}
+.home-hero{padding-top:12px}
+.home-hero .frame{aspect-ratio:5/4;margin-bottom:16px}
+.home-hero img{object-position:50% 25%}
+.home-arr{display:none;padding:0}
+.home-act{display:flex;align-items:center;gap:10px;margin:6px 0 12px}
+.home-act .btn{flex:none;padding:0 18px}
+/* --p: the side bleed of a swipe row (the page padding on phone and tablet, none on desktop) */
+.home-row{--p:var(--pad);display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*var(--p));padding:0 var(--p)}
+.home-row>*{flex:none}
+/* style tiles and jewellery: swipe with scroll-snap (§3.1.4) */
+.home-scroll{gap:12px;scroll-snap-type:x mandatory;scroll-padding:0 var(--p)}
+.home-scroll>*{width:42%;scroll-snap-align:start}
+.home-scroll h3{margin:12px 0 0}
+.home-more,.home-step,.home-out:not(:empty){margin-top:16px}
+/* fibre cards, warmth scale, finder. The numeral scales with the card so "48 / 44 / 8" stays on one line from 320px */
+.home-fcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0}
+.home-fc,.home-finder{padding:16px;background:var(--card);border-radius:var(--r-media)}
+.home-fc{display:flex;flex-direction:column;gap:6px;height:100%}
+.home-fc p{flex:1}
+.home-num{font:400 clamp(1.25rem,10vw - 12px,3rem)/1 var(--heading);color:var(--brown);word-spacing:-.12em}
+.home-sc{display:flex;gap:4px}
+.home-sc i{width:20px;height:8px;border:1px solid var(--control)}
+.home-sc .on{background:var(--brown)}
+.home-finder{padding-inline:9px}
+.home-res{margin:12px 0}
+.home-sw{width:44px;padding:0}
+.home-sw i{padding:12px;border:1px solid var(--line)}
+input:checked+.home-sw{background:0 0;border-width:2px}
+.home-res .btn{margin-top:12px;padding:8px 10px;flex-wrap:wrap;gap:0 5px}
+/* §6: hero copy rises on load (80ms stagger via --i; never the image); finder steps fade in */
+@media (prefers-reduced-motion:no-preference){html.js .home-hero>div+div>*{animation:home-in .6s var(--ease-out) calc(var(--i,0)*80ms) backwards}.home-step,.home-res{animation:home-in .2s}}
+@keyframes home-in{from{opacity:0;translate:0 8px}}
+/* story, apart (hairlines are the 1px grid gap), taupe band (§6: the centre line is taupe-ink; all stay readable) */
+.home-story{font-size:1.125rem;margin-bottom:48px}
+.home-apart{display:grid;gap:1px;background:var(--line)}
+.home-apart li{padding:12px 0;background:var(--stone)}
+.home-lines{display:grid;gap:4px;margin:16px 0 20px}
+.io li{color:var(--taupe-quiet);transition:.4s}
+.io .on{color:var(--taupe-ink)}
+.home-slogan{margin-bottom:20px}
+/* handbags, gift band (square text tiles, §3.1.10) */
+.home-split{display:grid;gap:24px;align-items:center}
+.home-split .btn{margin-top:20px}
+.home-gift{display:grid;gap:12px;margin:24px 0 28px}
+.home-gift a{border-radius:0}
+/* phone collapse order (§3.1): gift band hidden, fibre cards without sentences, 48px sections */
+@media (max-width:699px){
+ .home-best>:nth-child(n+5),.home-gift-sec,.home-fc p,.home-desk,.home-jwl{display:none}
+ .home-s{padding-block:48px}
+ .sec--first{padding-top:40px}
+ .home-split{justify-items:center;text-align:center}
+ .home-split .card__media{width:min(100%,260px)}
+}
+@media (min-width:700px){
+ .home-scroll>*{width:30%}
+ .home-apart,.home-gift{grid-template-columns:repeat(3,1fr)}
+ .home-apart{margin:0 -24px}
+ .home-apart li{padding:0 24px}
+ .home-split{grid-template-columns:1fr 1fr;gap:48px}
+ .pg-two{grid-template-columns:1fr 1fr}
+}
+@media (min-width:1024px){
+ .home-hero{display:grid;grid-template-columns:auto 1fr;gap:64px;align-items:center;padding-top:32px}
+ .home-hero .frame{height:min(64svh,600px);aspect-ratio:4/5;margin:0}
+ .home-row{--p:0px}
+ .home-hero .home-row{flex-wrap:wrap}
+ .home-scroll{gap:24px}
+ .home-scroll>*{width:calc(25% - 18px)}
+ html.js .home-arr{display:inline-flex;vertical-align:middle;margin:0 12px}
+ .home-fcs{grid-template-columns:repeat(4,1fr)}
+ .home-num{font-size:clamp(2.5rem,5vw - 14px,3rem)}
+ .home-finder{padding:40px}
+ main .pg-sec{padding-top:72px}
+}

@@ -1,0 +1,53 @@
+/* 60-cart: cart drawer (§2.5, F12) and the added-to-cart flight (§6). Owner: WP3 cart. Markup cts/cart.py, JS 20-cart.js. */
+.cart-added{display:flex;align-items:center;gap:8px;height:0;overflow:hidden;padding:0 var(--pad);background:var(--card);font-size:.875rem;line-height:1.4}
+.cart-added.on{height:auto;padding-block:12px}
+.cart-added .bf{display:none;flex:none;width:16px;color:var(--brown)}
+@media (prefers-reduced-motion:reduce){.cart-added.bf-on .bf{display:block}}
+.cart-lines{display:grid;gap:8px}
+.cart-lines>li{display:grid;grid-template-columns:80px minmax(0,1fr);gap:14px;padding:12px;background:var(--card)}
+.cart-lines img{width:80px;height:100px;object-fit:cover;border-radius:var(--r-thumb);background:var(--mist)}
+.cart-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;line-height:1.4}
+.cart-top a,.cart-recs a{color:var(--text);text-decoration:none}
+.cart-top a{min-height:44px}
+.cart-top a:hover,.cart-recs a:hover{text-decoration:underline}
+.cart-top .num{flex:none}
+.cart-opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cart-sel{position:relative}
+.cart-sel i,.cart-val i{position:absolute;left:10px;top:15px;width:14px;height:14px;outline:1px solid #4b4b4b40;outline-offset:-1px}
+.cart-val i{position:static;display:inline-block;vertical-align:-2px;margin-right:6px}
+.cart-sel select{width:auto;min-height:44px;padding:8px 34px 8px 12px;background-color:var(--stone);background-position:right 8px center;font-size:.9375rem}
+.cart-sel i+select{padding-left:32px}
+.cart-val{display:inline-flex;align-items:center;min-height:44px;font-size:.9375rem}
+.cart-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.cart-step{display:inline-flex;align-items:center;border:1px solid var(--control);background:var(--stone)}
+.cart-step button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--text)}
+.cart-step button:disabled{opacity:.35;cursor:default}
+.cart-step .i{width:18px;height:18px}
+.cart-step span{min-width:24px;text-align:center}
+.cart-row .btn-text{color:var(--text)}
+.cart-gift{margin-top:20px}
+.cart-gift label{display:block;font-size:.9375rem;margin-bottom:6px}
+.cart-recs{margin-top:32px}
+.cart-recs li{padding:12px 0;border-top:1px solid var(--line)}
+.cart-recs a{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;line-height:1.4}
+.cart-recs img{width:56px;height:70px;object-fit:cover;border-radius:var(--r-thumb);background:var(--mist)}
+.cart-recs .small{display:block;margin-top:2px}
+.cart-ra{display:flex;gap:8px;margin:8px 0 0 68px}
+.cart-ra .btn{flex:1;min-height:44px;padding:0 14px}
+.cart-empty>.wm{padding:48px 0 32px;text-align:center}
+.cart-empty .wm>h3{font-size:1.5rem}
+.cart-empty .wm>ul{display:grid;justify-items:center;margin-top:4px}
+.cart-empty .wm a{display:inline-flex;align-items:center;min-height:44px}
+.cart-rvw{margin-top:24px}
+.cart-rvw .pdp-rv{grid-auto-columns:128px}
+.cart-rvw .card__name{font-size:.9375rem}
+.cart-print{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}
+.cart-print .copy-btn{margin-top:8px}
+.cart-print p+p{margin-top:8px}
+.cart-sum p+p{margin-top:2px}
+.cart-sum [data-eta]{white-space:nowrap}
+.cart-sub{display:flex;justify-content:space-between;margin-bottom:6px;font-weight:700}
+.cart-sum .btn{margin-top:14px}
+.cart-off{margin-top:8px}
+.cart-cont{display:flex;margin:6px auto 0}
+.bf-flight{position:fixed;left:0;top:0;z-index:90;width:16px;color:var(--brown);pointer-events:none}

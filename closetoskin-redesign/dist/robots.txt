@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /search/
+Disallow: /checkout/
 
 Sitemap: https://www.closetoskin.com/sitemap.xml

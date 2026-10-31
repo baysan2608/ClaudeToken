@@ -56,8 +56,8 @@ const eta = (now = new Date()) => {
 };
 // one dialog system for cart, menu, search, size sheet, filter sheet: modal, focus-trapped, Esc, focus returns to opener
 const stack = [];
-const focusables = el => $$('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea,[tabindex]:not([tabindex="-1"])', el)
-  .filter(x => x.getClientRects().length && !x.closest('[hidden],[inert]'));
+const focusables = el => $$('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea,summary,[tabindex]:not([tabindex="-1"])', el)
+  .filter(x => x.getClientRects().length && !x.closest('[hidden],[inert]') && !(x.closest('details:not([open])') && x.tagName !== 'SUMMARY'));
 const later = (fn, ms) => setTimeout(fn, reduced() ? Math.min(ms, 130) : ms);
 const dialog = {
   open(el, opener) {
@@ -100,6 +100,11 @@ D.addEventListener('keydown', e => {
   if (!f.length) return;
   if (e.shiftKey && (D.activeElement === f[0] || !top.contains(D.activeElement))) { e.preventDefault(); f[f.length - 1].focus(); }
   else if (!e.shiftKey && (D.activeElement === f[f.length - 1] || !top.contains(D.activeElement))) { e.preventDefault(); f[0].focus(); }
+});
+// focus that escapes the top dialog (e.g. past a radio group) comes back to it
+D.addEventListener('focusin', e => {
+  const top = dialog.top();
+  if (top && !top.contains(e.target) && !e.target.closest('.dlg')) { const f = focusables(top); if (f.length) f[0].focus(); }
 });
 D.addEventListener('click', e => {
   if (e.target.closest('.scrim')) dialog.close();
