@@ -1,0 +1,74 @@
+/* 40-collection: collection head, style row, sticky toolbar, popovers, filter sheet, grid extras, editorial card,
+   empty state, fibre comparison, closing copy, back to top, gifts controls (§3.2, §3.4, F7, F8). Owner: WP2. */
+.col-head{padding-block:12px 24px}
+.col-head h1{margin-bottom:12px}
+.col-intro{max-width:34em;margin:0 auto 8px}
+.col-note{margin-top:4px}
+.col-row{margin-top:12px}
+.col-row ul{display:flex;flex-wrap:wrap;justify-content:center;gap:0 24px}
+.col-row a{display:inline-flex;align-items:center;min-height:44px;color:var(--text);text-decoration:none;white-space:nowrap;font-size:.9375rem}
+.col-row a:hover,.col-row a[aria-current]{text-decoration:underline;text-decoration-color:var(--brown);text-underline-offset:.45em}
+.col-row .n{margin-left:6px;font-variant-numeric:tabular-nums}
+@media (max-width:1023px){.col-row{margin-inline:calc(-1 * var(--pad));overflow-x:auto;scrollbar-width:none}.col-row ul{flex-wrap:nowrap;width:max-content;padding-inline:var(--pad);gap:0 20px}}
+/* toolbar: sticky under the header; JS only (without JS the grid simply lists everything) */
+.col-bar{display:none}
+html.js .col-bar{display:block;position:sticky;top:var(--hdr);z-index:30;background:var(--stone);border-block:1px solid var(--line)}
+.col-bar__in{display:flex;align-items:center;gap:8px;min-height:60px;padding-block:7px}
+.col-bar__f,.col-pop,.col-sort{display:none}
+.col-count{margin-left:auto;font-size:.875rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.col-bar .chip{padding:0 14px}
+.chip i{width:14px;height:14px;outline:1px solid var(--control);outline-offset:-1px}
+.col-pop__b .i{width:16px;height:16px;transform:rotate(90deg)}
+.col-pop__b[aria-expanded=true]{border-color:var(--brown)}
+.col-pop__b[aria-expanded=true] .i{transform:rotate(-90deg)}
+.col-pop__p{position:absolute;top:calc(100% + 8px);left:0;width:max-content;max-width:520px;padding:16px;background:var(--stone);border:1px solid var(--line)}
+@media (min-width:1024px){
+ .col-bar__open{display:none}
+ .col-bar__f{display:flex;flex-wrap:wrap;gap:8px}
+ .col-pop{display:block;position:relative}
+ .col-sort{display:block;width:auto;min-height:44px;font-size:.9375rem}
+}
+.col-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:16px}
+.col-body{padding-block:24px 56px}
+html.js .is-more{display:none}
+.col-more{margin-top:40px}
+/* phone sheet */
+.col-g+.col-g{margin-top:28px}
+.col-g legend{font:500 1.125rem/1.2 var(--heading);color:var(--brown)}
+.col-sheet__foot{display:flex;align-items:center;gap:16px}
+.col-sheet__foot .btn{flex:1}
+/* editorial card: same cell as a card, hidden while filtering */
+.col-ed{display:flex;flex-direction:column;gap:10px;padding:20px 16px;background:var(--card);border-radius:var(--r-media);overflow:hidden}
+.col-ed__h{font-size:1.25rem;margin:0}
+.col-ed li a{display:flex;align-items:center;min-height:44px;border-top:1px solid var(--line);font-size:.875rem}
+.col-ed--img{padding:0 0 16px}
+.col-ed--img p{padding-inline:16px}
+.col-ed__m{display:block;aspect-ratio:4/5;background:var(--mist)}
+.col-ed__m--sq{aspect-ratio:1}
+.col-ed__m img{width:100%;height:100%;object-fit:cover}
+/* empty state */
+.col-empty{display:grid;gap:16px;place-content:center;min-height:440px;padding-block:56px}
+.col-empty h2{margin:0}
+.col-empty__a{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+/* compare our four fibres */
+.col-cmp{padding-top:0}
+.col-cmp .tbl{min-width:640px}
+.col-cmp tbody th{font-weight:700}
+.col-cmp tr[aria-current]{background:var(--card)}
+.col-cmp td a{display:inline-flex;align-items:center;min-height:44px}
+.col-sc{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle}
+.col-sc i{width:10px;height:4px;background:var(--line)}
+.col-sc .on{background:var(--brown)}
+.col-copy{padding-top:0}
+/* back to top: after two screens */
+.col-top{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:35;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--control);background:var(--stone);color:var(--text)}
+.col-top .i{transform:rotate(-90deg)}
+/* gifts: budget and type segmented controls */
+.col-gift{display:grid;gap:16px;margin-top:24px}
+.col-seg__l{font-size:.875rem;margin-bottom:8px}
+.col-seg__b{display:grid;grid-template-columns:1fr 1fr}
+.col-seg__b .chip{margin:0 -1px -1px 0;padding:6px 10px;white-space:normal}
+.col-head .col-count{margin:20px 0 0}
+.col-eta{margin-top:48px}
+@media (min-width:700px){.col-seg__b{display:flex;justify-content:center}}
+@media (min-width:1024px){.col-head{padding-block:24px 40px}.col-body{padding-block:32px 96px}.col-ed{padding:28px 24px}.col-ed--img{padding:0 0 20px}.col-ed--img p{padding-inline:24px}}
