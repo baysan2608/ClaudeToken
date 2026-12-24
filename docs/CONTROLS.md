@@ -18,7 +18,9 @@ no intro to sit through and Continue hands the camera over in under a second.
 The first time you play, a coach walks through move, look, attack, guard, evade,
 technique and switching element, one short hint at a time. It watches what you
 do: each hint is ticked off when you have done it, anything you already know is
-skipped, and nothing is blocked meanwhile. **Skip** puts it away for good;
+skipped, and nothing is blocked meanwhile. Your rival holds back until the guard
+hint, then throws one light stone at a time, and stops while you are at half
+health. **Skip** puts it away for good;
 Settings > First-run hints brings it back.
 
 ### Touch (iPhone / iPad)
@@ -47,7 +49,7 @@ On an iPad the clusters sit higher, where the hands hold a tablet.
 | **EVADE** | Tap. The direction you are steering decides where you go. |
 | **TECHNIQUE** | Press to acquire / shape the technique for the selected element. While you keep holding, drag the *same finger* to aim (a ring shows the range, an arrow the direction). Lift to commit. The word on the dial says what it will do right now (LIFT, THROW, HEAT, VENT, ...); it is dim when nothing is in reach. While you hold it, or when Focus runs short, a gold gauge around it shows your Focus. |
 | **CANCEL** | A round red zone appears beyond the aim ring while you hold TECHNIQUE. Drag into it, or tap it with a second finger, to abort. Lifting the finger anywhere else commits. |
-| **Element chips** | Four small chips in an arc over the technique dial: Earth, Water, Fire, Air, each with its own glyph and colour; the filled one is active. Tap to switch. A chip that would cover your locked target turns faint until the target moves on. Locked elements are dimmed, show a padlock and do nothing. They are disabled while a technique is held. |
+| **Element chips** | Four small chips in an arc over the technique dial: Earth, Water, Fire, Air, each with its own glyph and colour; the filled one is active. Tap to switch. A chip that would cover your locked rival or the marked stone turns faint until they part. Locked elements are dimmed, show a padlock and do nothing. They are disabled while a technique is held. |
 | **Target** (crosshair) | Cycle the lock-on target. |
 | **Pause** (top corner) | Opens the pause / settings screen. It fires when you lift your finger on the button, so a stray brush while panning the camera will not pause. |
 
@@ -68,16 +70,18 @@ Things worth knowing:
 - **Your corner** (stick side): the active element in its medallion, whose rim
   fills with what you carry (heat drawn from lava, or water), then health, Focus
   (quarter marks) and Balance. Health at 30 or below turns the heart and the
-  screen edges red; below 15 Focus the gauge and the dial warn you.
+  screen edges dark red; below 15 Focus the gauge and the dial warn you. The
+  words name the more urgent of the two: health first.
 - **Below it**, the one place for words: the objective card when a scenario
-  starts, then coach hints and notices. The card stands for 2.5 s at most and
+  starts, then coach hints and notices. A hint shrinks to one line while an
+  attack is on its way. The card stands for 2.5 s at most and
   folds the moment you strike, guard or use a technique, or an attack is on its
   way. One line stays, with the challenge's progress; once the challenge is
   mastered that line goes too.
 - **Top centre**: your rival's element, name, health and balance.
 - **Brackets** frame your locked rival, or the stone your Fire technique would
-  take, with its weight. They lie under everything else and take the size of
-  what they frame.
+  take, with its weight. They lie under everything else and take the size and
+  shape of what they frame.
 - Single words over the fighter mark what changes your next move: PERFECT,
   DEFLECTED, EVADED, GUARD BROKEN, KNOCKDOWN, SENT BACK, RETURNED.
 - An arrow around the fighter points at an attack coming from off screen; it
@@ -193,14 +197,18 @@ func _physics_process(_dt):
                       "tech_available": true, "holding": false,
                       "attack_charge": 0.05, "attack_element": 2,
                       "focus": 0.8, "stunned": false,
-                      "target_screen_pos": Vector2(640, 300), "target_half": 30.0, "target_label": "" })
+                      "target_screen_pos": Vector2(640, 300), "target_half": 30.0, "target_aspect": 0.56, "target_label": "",
+                      "rival_screen_pos": Vector2(640, 300), "rival_half": 30.0 })
     var f := hub.poll_frame()
 ```
 
 `set_context` keys are all optional; an absent key leaves that hint unchanged,
 `"target_screen_pos": null` hides the marker. `TargetMarker.frame(cam, foot,
-height, label)` builds the three target keys (`"target_half"` is half the
-target's height on screen); set `hub.target_marker.hud` so that the label keeps
+height, label, aspect)` builds the four target keys (`"target_half"` is half the
+target's height on screen, `"target_aspect"` its width / height). The brackets
+grow to 4.4 mm half height on phones, 14.5 mm on tablets. `"rival_screen_pos"` /
+`"rival_half"` are the locked opponent whatever the marker frames: element chips
+fade over either. Set `hub.target_marker.hud` so that the label keeps
 off the HUD and the controls, or hides when there is no room. `"attack_charge"` is the seconds
 since the player's attack action started while its tap/hold decision or charge
 runs (0 while the press waits in the sim's buffer, -1 when no attack is running
@@ -217,8 +225,10 @@ mouse act as a finger for layout testing. `hub.last_device` is "touch", "keys" o
 HUD calls: `hud.scenario = def` (a new id shows the objective banner),
 `hud.objective`, `hud.challenge_text`, `hud.toast(text)`, `hud.flash("perfect" |
 "evade" | "lightning")`, `hud.feedback(word, colour)`, `hud.observe(events)` once
-per tick with the sim's events. `hud.cards()` lists the rects in use and
-`hud.is_clear(rect)` tells whether a place is free of cards and controls.
+per tick with the sim's events. `hud.cards()` lists the rects in use,
+`hud.is_clear(rect)` tells whether a place is free of cards and controls and
+`hud.fighter_rect()` is the player's fighter on screen. The layout is worked out
+once per frame; a new field that changes what is on show must clear `_lay_ok`.
 `UiText.OBJECTIVE` holds the objective sentences; a scenario without an entry
 shows its own `objective` string.
 
@@ -233,6 +243,11 @@ shows its own `objective` string.
   Steps: move 0.7 s, turn 26 degrees, one attack press, 0.3 s of guard, one evade, a
   technique held 0.2 s and released (cancelling does not count), one element
   switch. Finishing or skipping stores `coach_hints = false`.
+- While it runs, `Coach.tame()` edits the rival's intent before the simulation
+  sees it (no attack or technique before the Guard hint, 2 s to read that hint,
+  then at least 6 s between attacks, never a charged one, none at 50 health or
+  below) and `Coach.holds_fire()` stops the launcher's clock in the same way. The
+  rival still moves, guards and evades. The simulation and the AI are untouched.
 
 ### Look
 
@@ -305,7 +320,7 @@ Events are consumed in `_input` and marked handled; the overlay uses
 | Cancel zone | 12 mm disc, centred >= 22 mm and >= aim radius + zone radius + 0.8 x button radius + 1.5 mm from the technique button (so aiming at full range cannot touch it); on the smallest phones up to half of it crosses the midline; entering it cancels immediately |
 | Pause | fires on lift if the finger is still within 1.8 x its hit radius and the touch was not cancelled |
 | Button sizes | attack 17 mm, technique 14, guard 13.5, evade 12.5, pause 9.5, target 9, element chips 8 (x `control_scale`; compact preset 0.92x size / 0.86x spread, wide 1.16x spread) |
-| Element chips | on a 12.6 mm arc over the technique button, from 138 degrees (Earth, inward side) in steps of 40 to 18 (Air, beside evade). No control comes closer to the middle of the screen than 14 mm on an iPhone 12 or 6 mm on an iPhone SE. A chip fades to 35 % while the lock target is under it |
+| Element chips | on a 12.6 mm arc over the technique button, from 138 degrees (Earth, inward side) in steps of 40 to 18 (Air, beside evade). No control comes closer to the middle of the screen than 14 mm on an iPhone 12 or 6 mm on an iPhone SE. A chip fades to 35 % while the locked rival or the marked stone is under it |
 | Tablet grip | screens taller than 90 mm raise both clusters by 0.2 x the excess, at most 16 mm |
 | Haptics | one short pulse (12-70 ms), at least 60 ms between pulses |
 
@@ -388,7 +403,7 @@ tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --
 ```
 
 `--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
-(2360x1640) or `desktop`; `--shots=title,coach,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm`
+(2360x1640) or `desktop`; `--shots=title,coach,fold,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm`
 picks stills, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
 `--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
 and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a

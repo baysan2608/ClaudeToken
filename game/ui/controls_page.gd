@@ -31,6 +31,13 @@ const KEY_ROWS: Array = [
 	[["MIDDLE DRAG", "F1"], "Turn the camera with the mouse, toggle mouse look", UiStyle.Glyph.LOOK],
 	[["H"], "Show or hide the key strip", UiStyle.Glyph.KEY],
 ]
+## What the controller does beyond a single press: under the drawing on a tablet, where there is room.
+const PAD_NOTES: Array = [
+	[UiStyle.Glyph.ATTACK, "Charge", "Hold X until the strike is charged, then let go."],
+	[UiStyle.Glyph.GUARD, "Timed guard", "Press RB just before a hit to deflect it. Hold it to block."],
+	[UiStyle.Glyph.EMBLEM, "Technique", "Hold RT, aim with the right stick, let go. LB calls it off."],
+	[UiStyle.Glyph.EVADE, "Evade", "Steer with the left stick, then press B."],
+]
 ## [label, short label, detail, control's centre on the pad drawing (unit space), its radius, column: -1 left, 1 right,
 ## 0 = straight up or down from the control]. Each column is listed from top to bottom, so the leaders never cross.
 const PAD_CALLOUTS: Array = [
@@ -100,7 +107,7 @@ func show_tab(i: int) -> void:
 	_scroll.scroll_vertical = 0
 	match i:
 		Tab.TOUCH:
-			_page.add_child(TouchDiagram.new(u, settings, roomy()))
+			_page.add_child(TouchDiagram.new(u, settings, roomy(), _scroll))
 			_legend(TOUCH_LEGEND)
 			_page.add_child(MenuWidgets.body("Size, opacity, layout and left-handed mode are in Settings.", u, UiStyle.INK_DIM))
 		Tab.KEYS:
@@ -109,6 +116,9 @@ func show_tab(i: int) -> void:
 		Tab.PAD:
 			if get_viewport_width() < 118.0 * u:
 				_pad_list()      # too narrow for a drawing with words beside it
+			elif roomy():
+				_page.add_child(PadDiagram.new(u, _scroll, 25.0))
+				_legend(PAD_NOTES)
 			else:
 				_page.add_child(PadDiagram.new(u, _scroll))
 		Tab.MOVES when roomy():
@@ -165,28 +175,35 @@ func roomy() -> bool:
 	return _vs.y > 100.0 * u
 
 
-## The player's own layout (size, preset, handedness). On a phone the whole screen to scale; on a tablet, where the
-## buttons are small on a large screen, the whole screen beside a close-up of the thumb cluster with its names.
+## The player's own layout (size, preset, handedness) with a name beside every control, as high as the page so that it
+## never scrolls. On a phone the empty stick half shrinks to a strip and the button half is drawn as large as it fits; on
+## a tablet, where the buttons are small on a large screen, the whole screen stands beside a close-up of the cluster.
 class TouchDiagram extends Control:
 	const GLYPHS := {TouchLayout.Id.ATTACK: UiStyle.Glyph.ATTACK, TouchLayout.Id.GUARD: UiStyle.Glyph.GUARD, TouchLayout.Id.EVADE: UiStyle.Glyph.EVADE,
 		TouchLayout.Id.TECH: UiStyle.Glyph.EMBLEM, TouchLayout.Id.TARGET: UiStyle.Glyph.TARGET, TouchLayout.Id.PAUSE: UiStyle.Glyph.PAUSE}
 	const CLOSE_UP_H := 39.5
+	const STRIP_W := 12.0          # the stick half on a phone, mm
+	const LEADER := 3.4            # from the longest name to the cluster, mm
 	var u := 8.0
 	var s: GameSettings
 	var close_up := false
+	var page: Control
 	var layout := TouchLayout.new()
 
-	func _init(unit: float, st: GameSettings, with_close_up: bool) -> void:
+	func _init(unit: float, st: GameSettings, with_close_up: bool, scroll: Control) -> void:
 		u = unit
+		page = scroll
 		s = st
 		close_up = with_close_up
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		resized.connect(_fit)
+		page.resized.connect(_fit)
+		_fit()
 
 	func _fit() -> void:
-		var vs := get_viewport_rect().size
-		var h := CLOSE_UP_H * u if close_up else minf(size.x, 86.0 * u) * vs.y / vs.x
+		# On a phone: the page's height less a sliver, so that the fade says there is more below.
+		var h := CLOSE_UP_H * u if close_up else clampf(page.size.y - 2.2 * u, 20.0 * u, 44.0 * u)
 		if absf(custom_minimum_size.y - h) > 0.5:
 			custom_minimum_size.y = h
 		queue_redraw()
@@ -196,8 +213,7 @@ class TouchDiagram extends Control:
 		var vs := vp.get_visible_rect().size
 		layout.configure(vs, UiScale.safe_insets(vp), UiScale.px_per_mm(vp), s.control_scale, s.layout_preset, s.left_handed)
 		if not close_up:
-			var k := size.y / vs.y
-			_screen(Rect2((size.x - vs.x * k) * 0.5, 0, vs.x * k, size.y), k)
+			_phone()
 			return
 		# The screen on the stick side, the close-up on the side of the cluster itself.
 		var detail_w := minf(size.x * 0.52, 66.0 * u)
@@ -217,11 +233,24 @@ class TouchDiagram extends Control:
 			draw_line(Vector2(from, q[0]), Vector2(near, q[1]), Color(UiStyle.BRONZE_HI, 0.45), maxf(1.0, 0.14 * u), true)
 		_detail(detail, box)
 
-	## Everything around the thumb: buttons, chips and target.
-	func cluster_box() -> Rect2:
+	## One slab: the stick half as a strip, then the button half with its names.
+	func _phone() -> void:
+		var lefty := s.left_handed
+		_slab(Rect2(Vector2.ZERO, size))
+		var strip := Rect2(size.x - STRIP_W * u if lefty else 0.0, 0, STRIP_W * u, size.y)
+		var edge := strip.position.x if lefty else strip.end.x
+		UiArt.fill(self, Rect2(edge - 0.1 * u, size.y * 0.06, 0.2 * u, size.y * 0.88), Color(UiStyle.INK, 0.20))
+		var c := Vector2(strip.get_center().x, size.y * 0.56)
+		UiArt.round_part(self, UiArt.DISH, c, 4.8 * u, Color.WHITE, UiArt.DISH_R)
+		UiArt.round_part(self, UiArt.KNOB, c, 2.1 * u, Color.WHITE)
+		_name("MOVE", c - Vector2(0, 6.0 * u), HORIZONTAL_ALIGNMENT_CENTER)
+		_detail(Rect2(0.0 if lefty else strip.end.x, 0, size.x - strip.size.x, size.y), cluster_box(true), false)
+
+	## Everything around the thumb: buttons, chips and target, and the pause button if asked for.
+	func cluster_box(with_pause: bool = false) -> Rect2:
 		var out := Rect2(layout.centers[TouchLayout.Id.ATTACK], Vector2.ZERO)
 		for id in TouchLayout.COUNT:
-			if id != TouchLayout.Id.PAUSE and id != TouchLayout.Id.CANCEL:
+			if id != TouchLayout.Id.CANCEL and (with_pause or id != TouchLayout.Id.PAUSE):
 				var r := layout.radii[id]
 				out = out.merge(Rect2(layout.centers[id] - Vector2(r, r), Vector2(r, r) * 2.0))
 		return out
@@ -239,20 +268,19 @@ class TouchDiagram extends Control:
 		var sg := o + layout.stick_ghost * k
 		UiArt.round_part(self, UiArt.DISH, sg, layout.stick_radius * k, Color.WHITE, UiArt.DISH_R)
 		UiArt.round_part(self, UiArt.KNOB, sg, layout.stick_radius * k * 0.42, Color.WHITE)
-		var look := o + Vector2(lerpf(layout.split_x, 0.0 if s.left_handed else vs.x, 0.12 if not close_up else 0.45), vs.y * (0.14 if not close_up else 0.30)) * k
+		var look := o + Vector2(lerpf(layout.split_x, 0.0 if s.left_handed else vs.x, 0.45), vs.y * 0.30) * k
 		UiArt.glyph(self, UiStyle.Glyph.LOOK, look, 2.6 * u, Color(UiStyle.INK, 0.75))
-		_controls(o, k, Vector2.ZERO)
-		if close_up:
-			_name("LOOK", look + Vector2(0, 5.0 * u), HORIZONTAL_ALIGNMENT_CENTER)
-			_name("MOVE", sg - Vector2(0, layout.stick_radius * k + 2.0 * u), HORIZONTAL_ALIGNMENT_CENTER)
-			var pc := o + layout.centers[TouchLayout.Id.PAUSE] * k
-			var side := 1.0 if s.left_handed else -1.0
-			_name("PAUSE", pc + Vector2(side * (layout.radii[TouchLayout.Id.PAUSE] * k + 1.0 * u), 0.9 * u), HORIZONTAL_ALIGNMENT_LEFT if s.left_handed else HORIZONTAL_ALIGNMENT_RIGHT)
+		_controls(o, k, Vector2.ZERO, true)
+		_name("LOOK", look + Vector2(0, 5.0 * u), HORIZONTAL_ALIGNMENT_CENTER)
+		_name("MOVE", sg - Vector2(0, layout.stick_radius * k + 2.0 * u), HORIZONTAL_ALIGNMENT_CENTER)
+		var pc := o + layout.centers[TouchLayout.Id.PAUSE] * k
+		var side := 1.0 if s.left_handed else -1.0
+		_name("PAUSE", pc + Vector2(side * (layout.radii[TouchLayout.Id.PAUSE] * k + 1.0 * u), 0.9 * u), HORIZONTAL_ALIGNMENT_LEFT if s.left_handed else HORIZONTAL_ALIGNMENT_RIGHT)
 
 	## Dials and chips at `o` + (position - `from`) * k.
-	func _controls(o: Vector2, k: float, from: Vector2) -> void:
+	func _controls(o: Vector2, k: float, from: Vector2, with_pause: bool) -> void:
 		for id: int in GLYPHS:
-			if id == TouchLayout.Id.PAUSE and from != Vector2.ZERO:
+			if id == TouchLayout.Id.PAUSE and not with_pause:
 				continue
 			var c := o + (layout.centers[id] - from) * k
 			var r := layout.radii[id] * k
@@ -264,14 +292,17 @@ class TouchDiagram extends Control:
 			UiArt.round_part(self, UiArt.KNOB, c2, r2, UiStyle.element_color(e))
 			UiArt.glyph(self, e, c2, r2 * 0.55, UiStyle.INK_DARK)
 
-	## The cluster, large, with a name beside each control on the open side.
-	func _detail(frame: Rect2, box: Rect2) -> void:
-		_slab(frame)
-		var words := 18.0 * u
-		var k := minf((frame.size.x - words - 2.0 * u) / box.size.x, (frame.size.y - 2.0 * u) / box.size.y)
+	## The cluster, large, with a name beside each control on the open side. The controls on the outer edge carry theirs
+	## above and below (`stacked`) or, where height is short, on the outer side.
+	func _detail(frame: Rect2, box: Rect2, stacked: bool = true) -> void:
+		var words := _width("TECHNIQUE") + LEADER * u
+		var outer := 0.0 if stacked else _width("ATTACK") + 1.0 * u
+		if stacked:
+			_slab(frame)
+		var k := minf((frame.size.x - words - outer - 2.0 * u) / box.size.x, (frame.size.y - 2.0 * u) / box.size.y)
 		var lefty := s.left_handed
-		var at := Vector2(frame.position.x + 1.0 * u if lefty else frame.end.x - 1.0 * u - box.size.x * k, frame.get_center().y - box.size.y * k * 0.5)
-		_controls(at, k, box.position)
+		var at := Vector2(frame.position.x + 1.0 * u + outer if lefty else frame.end.x - 1.0 * u - outer - box.size.x * k, frame.get_center().y - box.size.y * k * 0.5)
+		_controls(at, k, box.position, not stacked)
 		var side := 1.0 if lefty else -1.0
 		var x := at.x + (box.size.x * k + 1.0 * u if lefty else -1.0 * u)
 		var names := {TouchLayout.Id.TARGET: "TARGET", TouchLayout.Id.ELEM_0: "ELEMENTS", TouchLayout.Id.TECH: "TECHNIQUE", TouchLayout.Id.GUARD: "GUARD"}
@@ -280,16 +311,27 @@ class TouchDiagram extends Control:
 			var rim := c.x + side * layout.radii[id] * k
 			draw_line(Vector2(x - side * 0.4 * u, c.y), Vector2(rim, c.y), Color(UiStyle.BRONZE_HI, 0.75), maxf(1.0, 0.16 * u), true)
 			_name(names[id], Vector2(x, c.y + 0.9 * u), HORIZONTAL_ALIGNMENT_LEFT if lefty else HORIZONTAL_ALIGNMENT_RIGHT)
-		# The two on the outer edge carry their name above and below.
+		if not stacked:
+			for q: Array in [[TouchLayout.Id.PAUSE, "PAUSE"], [TouchLayout.Id.EVADE, "EVADE"], [TouchLayout.Id.ATTACK, "ATTACK"]]:
+				_name(q[1], Vector2(at.x + (-1.0 * u if lefty else box.size.x * k + 1.0 * u), at.y + (layout.centers[q[0]].y - box.position.y) * k + 0.9 * u),
+					HORIZONTAL_ALIGNMENT_RIGHT if lefty else HORIZONTAL_ALIGNMENT_LEFT)
+			# Looking has no button: its name stands on the free space between Technique and Guard.
+			var ly := at.y + (lerpf(layout.centers[TouchLayout.Id.TECH].y, layout.centers[TouchLayout.Id.GUARD].y, 0.5) - box.position.y) * k
+			UiArt.glyph(self, UiStyle.Glyph.LOOK, Vector2(x - side * 1.4 * u, ly), 1.4 * u, Color(UiStyle.INK, 0.8))
+			_name("LOOK", Vector2(x + side * 1.0 * u, ly + 0.9 * u), HORIZONTAL_ALIGNMENT_LEFT if lefty else HORIZONTAL_ALIGNMENT_RIGHT)
+			return
 		var ev := at + (layout.centers[TouchLayout.Id.EVADE] - box.position) * k
 		_name("EVADE", ev - Vector2(0, layout.radii[TouchLayout.Id.EVADE] * k + 0.7 * u), HORIZONTAL_ALIGNMENT_CENTER)
 		var atk := at + (layout.centers[TouchLayout.Id.ATTACK] - box.position) * k
 		_name("ATTACK", atk + Vector2(0, layout.radii[TouchLayout.Id.ATTACK] * k + 2.2 * u), HORIZONTAL_ALIGNMENT_CENTER)
 
+	func _width(t: String) -> float:
+		return UiStyle.display_font(true, 1).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(UiStyle.T_CAPTION, u)).x
+
 	func _name(t: String, p: Vector2, align: HorizontalAlignment) -> void:
 		var f := UiStyle.display_font(true, 1)
 		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
-		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var w := _width(t)
 		var x := p.x - (w if align == HORIZONTAL_ALIGNMENT_RIGHT else (w * 0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0))
 		draw_string(f, Vector2(x, p.y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiStyle.BRONZE_HI.lightened(0.15))
 
@@ -335,7 +377,7 @@ class Cap extends Control:
 
 
 ## Controller outline with callouts down both sides, Start above and the right stick below. It takes the height the page
-## has, so it never scrolls.
+## has, less `below` mm for whatever follows it, so the page never scrolls.
 class PadDiagram extends Control:
 	const ROW := 6.2              # one callout: name over action, mm
 	const WORDS := 17.5           # a side column, mm
@@ -344,9 +386,11 @@ class PadDiagram extends Control:
 	const LINE := 3.8             # the lines above and below, mm
 	var u := 8.0
 	var page: Control
+	var below := 0.0
 
-	func _init(unit: float, scroll: Control) -> void:
+	func _init(unit: float, scroll: Control, room_below: float = 0.0) -> void:
 		u = unit
+		below = room_below
 		page = scroll
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -363,8 +407,8 @@ class PadDiagram extends Control:
 	## Units of the drawing: as large as the words beside it and the page's height allow.
 	func _k() -> float:
 		var by_width := (size.x * 0.5 - WORDS * u) / 1.22
-		var by_height := (page.size.y - 2.0 * LINE * u - 1.0) / (TOP + BOTTOM)
-		return clampf(minf(by_width, by_height), 6.0 * u, 32.0 * u)
+		var by_height := (page.size.y - (2.0 * LINE + below) * u - 1.0) / (TOP + BOTTOM)
+		return clampf(minf(by_width, by_height), 6.0 * u, 44.0 * u)
 
 	func _at(p: Vector2) -> Vector2:
 		return Vector2(size.x * 0.5, LINE * u + TOP * _k()) + p * _k()

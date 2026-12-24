@@ -8,7 +8,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -80,11 +80,11 @@ func _frames(n: int) -> void:
 
 func _shot(shot: String) -> void:
 	var sp := game.hub.settings_panel
-	if game.coach.active and shot != "coach":
+	if game.coach.active and not shot in ["coach", "fold"]:
 		game.coach.stop(false)
 	if game.title and shot != "title":
 		game.leave_title()
-		if shot != "coach":
+		if not shot in ["coach", "fold"]:
 			game.coach.stop(false)
 		game.title._blend = 1.0
 	match shot:
@@ -104,6 +104,14 @@ func _shot(shot: String) -> void:
 			game.coach._did[Coach.Step.MOVE] = 1
 			game.coach._did[Coach.Step.LOOK] = 1
 			await _frames(90)
+		"fold":
+			# The guard hint with a stone in the air: take it after "coach", or straight from the title.
+			game.hud._banner_t = 0.0
+			await _frames(4)
+			game.coach.step = Coach.Step.GUARD
+			_stone(game.opponent.chest(), 5.0)
+			await _frames(8)
+			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low", "ko":
 			await _fight(shot)
 		_:
@@ -187,16 +195,21 @@ func _fight(shot: String) -> void:
 		var back := game.cam.forward_flat() * -1.0
 		for i in 2:
 			var from := p.pos + back.rotated(Vector3.UP, 0.45 - 1.1 * i) * (7.0 + 3.0 * i) + Vector3(0, 2.0, 0)
-			var b := game.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, from, "shot", 900.0 if i == 0 else Sim.AMBIENT_C)
-			b.attack_id = game.world.new_attack_id()
-			b.attack_owner = game.opponent.id
-			b.vel = (p.chest() - from).normalized() * 4.0
+			_stone(from, 4.0, 900.0 if i == 0 else Sim.AMBIENT_C)
 		await _frames(2)
 		var live := game.world.bodies.filter(func(b: MatBody) -> bool: return game.hud.is_threat(b, p)).size()
 		if live < 2 or game.hud.arrows_shown < 2:
 			push_error("threat shot: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
 		print("threat: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
 	game.hud.queue_redraw()
+
+
+## A rival's stone in flight towards the player.
+func _stone(from: Vector3, speed: float, temp: float = Sim.AMBIENT_C) -> void:
+	var b := game.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, from, "shot", temp)
+	b.attack_id = game.world.new_attack_id()
+	b.attack_owner = game.opponent.id
+	b.vel = (game.player.chest() - from).normalized() * speed
 
 
 func _save(shot: String) -> void:

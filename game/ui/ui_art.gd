@@ -21,6 +21,8 @@ const HALO := Rect2(1024, 768, 256, 256)
 const KNOB := Rect2(1280, 768, 256, 256)
 const ARROW := Rect2(1536, 512, 160, 160)
 const ARROW_EDGE := Rect2(1696, 512, 160, 160)
+## Half width of the arrow (edge included) as a fraction of its cell's half height, which it fills.
+const ARROW_WIDTH := 0.62
 const PLATE := Rect2(1536, 688, 512, 64)
 const FADE_R := Rect2(1584, 776, 232, 48)
 const BAR := Rect2(1824, 768, 96, 24)

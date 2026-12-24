@@ -350,11 +350,14 @@ def main():
     al = face * 0.92 + sh * (1 - face * 0.92)
     k = np.where(al > 0, face * 0.92 / np.maximum(al, 1e-4), 0)
     at.paste(rgba(lum * 0.98 * k, lum * 0.93 * k, lum * 0.82 * k, al), (1280, y0 + 256))
-    # Threat arrow: dark-edged wedge pointing up.
-    for j, (v, grow) in enumerate(((255, 0.0), (255, 0.13))):
+    # Threat arrow, pointing up: a barbed head on a tapering tail, 1.6 times as long as wide, so no turn of it can be
+    # taken for another. ARROW_EDGE is the same outline, thicker, drawn dark underneath. UiArt.ARROW_WIDTH: its half width.
+    head = [(0, -0.94), (0.50, 0.26), (0.19, 0.04), (0.06, 0.84), (-0.06, 0.84), (-0.19, 0.04), (-0.50, 0.26)]
+    for j, edge in enumerate((0.0, 0.14)):
         m = G()
-        q = [(0, -0.86 - grow * 1.3), (0.80 + grow * 1.1, 0.52 + grow), (0, 0.20 + grow * 0.4), (-0.80 - grow * 1.1, 0.52 + grow)]
-        m.poly(q, v)
+        m.poly(head)
+        if edge:
+            m.line(head + head[:2], edge)
         at.paste(white(m.im.resize((CELL, CELL), Image.LANCZOS)), (1536 + j * CELL, y0))   # ARROW, ARROW_EDGE
     # PLATE: 512x64, black centre fading out at both ends (text backing). HAIR: the same fade as a hairline.
     xs = np.abs(np.linspace(-1, 1, 512))

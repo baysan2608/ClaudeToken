@@ -371,6 +371,8 @@ func _physics_process(_dt: float) -> void:
 	intents[player.id] = pc.build(f, cam.yaw)
 	if ai:
 		intents[opponent.id] = ai.think(Sim.DT)
+		if coach:
+			coach.tame(intents[opponent.id], opponent)     # first run: no attacks before the guard lesson
 	_scenario_tick()
 	var t0 := Time.get_ticks_usec()
 	world.step(intents)
@@ -421,7 +423,7 @@ func _ko_tick() -> bool:
 
 func _scenario_tick() -> void:
 	if not _launcher.is_empty():
-		_launch_t -= Sim.DT
+		_launch_t -= 0.0 if coach and coach.holds_fire() else Sim.DT
 		var lb := world.get_body(_launch_body)
 		if lb != null and lb.controller >= 0:
 			# Seized off the plinth during the telegraph: it is the holder's stone now (free to
@@ -588,9 +590,11 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	var ctx := {"element": player.element, "unlocked_elements": unlocked, "tech_label": label,
 		"tech_available": ok, "holding": held != null, "focus": player.focus / Sim.FOCUS_MAX, "stunned": player.stun > 0.0}
 	ctx.merge(attack_ring_context(player))
+	var rival := TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT) if tgt != null else {"target_screen_pos": null}
 	if marker.target_screen_pos == null and tgt != null:
-		marker = TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT)
+		marker = rival
 	ctx.merge(marker)
+	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0)})
 	return ctx
 
 

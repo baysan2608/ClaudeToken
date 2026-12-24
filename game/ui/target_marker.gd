@@ -1,13 +1,19 @@
 class_name TargetMarker
 extends Control
 ## Lock-on brackets drawn at a screen position supplied by the game each frame (PlayerInputHub.set_context ->
-## "target_screen_pos", "target_half", "target_label"; build them with frame()). The brackets take the size of what they
-## frame, ease toward it so they never jitter, and lie on a layer below the HUD and the touch controls. The label (a
+## "target_screen_pos", "target_half", "target_aspect", "target_label"; build them with frame()). The brackets take the
+## size and shape of what they frame (upright for a fighter, square for a stone), ease toward it so they never jitter, and lie on a layer below the HUD and the touch controls. The label (a
 ## stone's weight) goes above the brackets, below or beside them, or nowhere: it never prints across a card or a control.
 
-## Half size of the brackets, in interface mm.
+## Half height of the brackets, in interface mm. On a phone they stay small; a tablet shows the same fight larger, so
+## there they may grow around a rival at sparring range.
 const MIN_MM := 2.0
 const MAX_MM := 4.4
+const MAX_TABLET_MM := 14.5
+const TABLET_FROM_MM := 100.0        # screen height
+## Narrowest they get (half width, mm), and a standing fighter's width as a share of its height.
+const MIN_WIDTH_MM := 1.5
+const FIGHTER_ASPECT := 0.56
 
 ## Whose cards and controls the label keeps clear of.
 var hud: Hud
@@ -17,6 +23,7 @@ var _pos := Vector2.ZERO
 var _shown_pos := Vector2.ZERO
 var _half := -1.0            # viewport units; < 0 = unknown, use MAX_MM
 var _shown_half := -1.0
+var _aspect := 1.0           # width / height
 var _alpha := 0.0
 var _label := ""
 
@@ -29,9 +36,9 @@ func _init() -> void:
 
 
 ## Context entries that frame something `height` m tall standing at `foot`, as `cam` sees it.
-static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "") -> Dictionary:
+static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "", aspect: float = 1.0) -> Dictionary:
 	var mid: Variant = cam.world_to_screen(foot + Vector3(0, height * 0.5, 0))
-	var out := {"target_screen_pos": mid, "target_half": 0.0, "target_label": label}
+	var out := {"target_screen_pos": mid, "target_half": 0.0, "target_aspect": aspect, "target_label": label}
 	var top: Variant = cam.world_to_screen(foot + Vector3(0, height, 0))
 	var base: Variant = cam.world_to_screen(foot)
 	if mid != null and top != null and base != null:
@@ -41,7 +48,9 @@ static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = 
 
 ## pos: Vector2 to show the marker there, anything else (null) hides it.
 ## label: String, or null to keep the current label. half: half the target's height on screen, < 0 = unknown.
-func set_target(pos: Variant, label: Variant = null, half: float = -1.0) -> void:
+## aspect: its width as a share of its height.
+func set_target(pos: Variant, label: Variant = null, half: float = -1.0, aspect: float = 1.0) -> void:
+	_aspect = aspect
 	if pos is Vector2:
 		var p: Vector2 = pos
 		if not _has_target:
@@ -86,17 +95,23 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-## Half size of the brackets now (viewport units).
+## Largest half height on this screen (mm).
+func max_mm() -> float:
+	return MAX_TABLET_MM if get_viewport_rect().size.y > TABLET_FROM_MM * Hud.hud_unit(get_viewport()) else MAX_MM
+
+
+## Half height of the brackets now (viewport units).
 func bracket_half() -> float:
 	var u := Hud.hud_unit(get_viewport())
-	return MAX_MM * u if _shown_half < 0.0 else clampf(_shown_half * 1.12, MIN_MM * u, MAX_MM * u)
+	return max_mm() * u if _shown_half < 0.0 else clampf(_shown_half * 1.12, MIN_MM * u, max_mm() * u)
 
 
 ## Where the brackets are drawn: around the target, kept on screen.
 func bracket_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	var r := bracket_half()
-	return Rect2(_shown_pos.clamp(Vector2(r, r), vp - Vector2(r, r)) - Vector2(r, r), Vector2(r, r) * 2.0)
+	var h := bracket_half()
+	var r := Vector2(minf(h, maxf(h * _aspect, MIN_WIDTH_MM * Hud.hud_unit(get_viewport()))), h)
+	return Rect2(_shown_pos.clamp(r, vp - r) - r, r * 2.0)
 
 
 ## Where the label goes: above the brackets, else below or beside them, else an empty rect (hidden).
@@ -134,7 +149,7 @@ func _draw() -> void:
 
 ## Four corners only, so nothing is drawn over the target itself.
 func _brackets(r: Rect2, w: float, col: Color) -> void:
-	var arm := r.size.x * 0.30
+	var arm := minf(r.size.x, r.size.y) * 0.32
 	for sx: float in [0.0, 1.0]:
 		for sy: float in [0.0, 1.0]:
 			var c := r.position + r.size * Vector2(sx, sy)

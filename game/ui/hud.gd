@@ -26,12 +26,18 @@ const LOW_FOCUS := 15.0
 ## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
 const STRIP := Color(0.045, 0.05, 0.06, 0.84)
 const PLATE_A := 0.70
+## Low-health vignette: width of each side band (fraction of the screen) and its colour.
+const EDGE_W := 0.065
+const EDGE_LOW := Color(0.30, 0.03, 0.02)
 ## Attacks from further away than this get no arrow.
 const THREAT_RANGE := 16.0
 const KEYS: Array = [["WASD", "Move"], ["ARROWS", "Look"], ["J", "Attack"], ["K", "Guard"], ["SPACE", "Evade"],
 	["L", "Technique"], ["1-4", "Element"], ["TAB", "Target"], ["ESC", "Pause"]]
 
-var world: CombatWorld
+var world: CombatWorld:
+	set(v):
+		world = v
+		_lay_ok = false
 var player_id := 1
 var cam: CameraRig
 var objective := ""
@@ -41,6 +47,9 @@ var challenge_text := "":
 			_challenge_pop = 1.0
 		if v != challenge_text and v.begins_with("✓"):
 			_mastered_t = MASTERED_S
+		if v != challenge_text:
+			_challenge = UiText.parse_challenge(v)
+			_lay_ok = false
 		challenge_text = v
 var show_debug := false
 var debug_lines: PackedStringArray = []
@@ -51,24 +60,41 @@ var scenario: Dictionary = {}:
 		if String(v.get("id", "")) != String(scenario.get("id", "")):
 			show_banner()
 		scenario = v
+		_lay_ok = false
 var show_keys := false
 ## The touch controls, when there are any: the HUD keeps clear of them and mirrors with them.
 var touch: TouchControls
-## Set while the coach's card stands in the banner's place; `blocked_h` is its height.
-var banner_blocked := false
-var blocked_h := 0.0
+## Set while the coach's card stands in the banner's place; `blocked_size` is its size.
+var banner_blocked := false:
+	set(v):
+		banner_blocked = v
+		_lay_ok = false
+var blocked_size := Vector2.ZERO:
+	set(v):
+		blocked_size = v
+		_lay_ok = false
 ## Threat arrows on screen in the last frame.
 var arrows_shown := 0
 
-var _toast := ""
-var _toast_t := 0.0
+var _toast := "":
+	set(v):
+		_toast = v
+		_lay_ok = false
+var _toast_t := 0.0:
+	set(v):
+		_toast_t = v
+		_lay_ok = false
 var _flash := ""
 var _flash_t := 0.0
 var _feed := ""
 var _feed_col := Color.WHITE
 var _feed_t := 0.0
-var _banner_t := 0.0
+var _banner_t := 0.0:
+	set(v):
+		_banner_t = v
+		_lay_ok = false
 var _mastered_t := 0.0
+var _challenge := {"done": false, "n": 0, "of": 0, "text": ""}    # challenge_text, parsed once when it changes
 var _cards_end := 0.0
 var _challenge_pop := 0.0
 var _alpha := 0.55
@@ -79,10 +105,19 @@ var _low_a := 0.0
 var _nofocus_a := 0.0
 # Health shown by the trailing segment of each bar (recent damage), per actor id.
 var _trail := {}
-# Per-draw sizing.
+var _reduced := false
+# This frame's layout, worked out once (_layout) by the first thing that asks and dropped by _process or by a change of
+# what is on show. Everything below reads it: drawing, the lock marker's label, the threat arrows, the coach.
+var _lay_ok := false
 var _u := 7.0
 var _sr := Rect2()
-var _reduced := false
+var _vitals_r := Rect2()
+var _rival_r := Rect2()
+var _column_w := 0.0
+var _end := 0.0                 # bottom of the word column above the toast
+var _cards: Array[Rect2] = []
+# Places an arrow may take, best first: [turn in radians, distance as a fraction of the ellipse].
+static var _arrow_tries: Array[Vector2] = []
 
 
 func _ready() -> void:
@@ -199,6 +234,7 @@ func _process(dt: float) -> void:
 		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps aside.
 		var l := touch.get_layout()
 		touch.ghost_veiled = _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
+	_lay_ok = false
 	queue_redraw()
 
 
@@ -206,6 +242,14 @@ func _process(dt: float) -> void:
 func _engaged(p: ActorState) -> bool:
 	if p.action != null and p.action.id != "evade" and p.action.id != "air_dash":
 		return true
+	return threatened()
+
+
+## True while any attack is on its way to the player.
+func threatened() -> bool:
+	var p := world.get_actor(player_id) if world else null
+	if p == null:
+		return false
 	for b in world.bodies:
 		if is_threat(b, p):
 			return true
@@ -247,11 +291,10 @@ func _draw() -> void:
 	var p := world.get_actor(player_id)
 	if p == null:
 		return
-	_metrics()
+	_layout()
 	var u := _u
-	_edges(p)
-	var vr := vitals_rect()
-	var below := _vitals(p, vr)
+	_edges(p)      # first, so it lies under the cluster; the touch controls are a layer above
+	var below := _vitals(p, _vitals_r)
 	_rival(world.get_actor(p.lock_target))
 	if banner_visible():
 		_banner()
@@ -275,14 +318,47 @@ func mirrored() -> bool:
 	return touch != null and touch.visible and touch.get_layout().left_handed
 
 
-func _metrics() -> void:
+## Works out this frame's places once. The steps build on each other, so the order matters.
+func _layout() -> void:
+	if _lay_ok:
+		return
+	_lay_ok = true
 	_u = hud_unit(get_viewport())
 	_sr = UiScale.safe_rect(get_viewport())
+	_vitals_r = _place_vitals()
+	_column_w = _measure_column()
+	_rival_r = _place_rival()
+	_cards.clear()
+	_cards.append(_vitals_r)
+	var p := world.get_actor(player_id) if world else null
+	if p != null and world.get_actor(p.lock_target) != null:
+		_cards.append(_rival_r)
+	_end = column_top()
+	if banner_blocked:
+		_cards.append(Rect2(Vector2(column_x(blocked_size.x), _end), blocked_size))
+		_end += blocked_size.y
+	elif banner_visible():
+		_cards.append(banner_rect())
+		_end = _cards[-1].end.y
+	else:
+		if p != null and warning(p) != "":
+			_cards.append(warning_rect(p))
+			_end = _cards[-1].end.y + 0.3 * _u
+		var rr := reminder_rect(_end)
+		if rr.has_area():
+			_cards.append(rr)
+			_end = rr.end.y + 0.8 * _u
+	if _toast_t > 0.0:
+		_cards.append(toast_rect())
 
 
 ## Medallion and gauges.
 func vitals_rect() -> Rect2:
-	_metrics()
+	_layout()
+	return _vitals_r
+
+
+func _place_vitals() -> Rect2:
 	var w := (13.9 + clampf(_sr.size.x * 0.5 / _u - 36.0, 19.0, 30.0)) * _u
 	var x := _sr.end.x - 2.4 * _u - w if mirrored() else _sr.position.x + 2.4 * _u
 	return Rect2(x, _sr.position.y + 2.2 * _u, w, 9.4 * _u)
@@ -294,7 +370,11 @@ func column_top() -> float:
 
 ## Widest a card in the word column may be: from the corner to the touch cluster (or the middle of the screen).
 func column_width() -> float:
-	_metrics()
+	_layout()
+	return _column_w
+
+
+func _measure_column() -> float:
 	var edge := _sr.position.x + 2.4 * _u
 	var limit := _sr.get_center().x - 2.0 * _u
 	if touch != null and touch.visible:
@@ -309,41 +389,14 @@ func column_width() -> float:
 
 ## Bottom of what stands in the word column above the toast.
 func column_end() -> float:
-	var top := column_top()
-	if banner_blocked:
-		return top + blocked_h
-	if banner_visible():
-		return banner_rect().end.y
-	var y := top
-	var p := world.get_actor(player_id) if world else null
-	if p != null and warning(p) != "":
-		y = warning_rect(p).end.y + 0.3 * _u
-	var rr := reminder_rect(y)
-	return rr.end.y + 0.8 * _u if rr.has_area() else y
+	_layout()
+	return _end
 
 
 ## Every rect in use by the HUD right now. The lock marker's label and the threat arrows keep clear of them.
 func cards() -> Array[Rect2]:
-	var out: Array[Rect2] = [vitals_rect()]
-	var p := world.get_actor(player_id) if world else null
-	if p != null and world.get_actor(p.lock_target) != null:
-		out.append(rival_rect())
-	if banner_blocked:
-		var w := minf(column_width(), Coach.CARD_MM * _u)
-		out.append(Rect2(column_x(w), column_top(), w, blocked_h))
-	elif banner_visible():
-		out.append(banner_rect())
-	else:
-		var y := column_top()
-		if p != null and warning(p) != "":
-			out.append(warning_rect(p))
-			y = out[-1].end.y + 0.3 * _u
-		var rr := reminder_rect(y)
-		if rr.has_area():
-			out.append(rr)
-	if _toast_t > 0.0:
-		out.append(toast_rect())
-	return out
+	_layout()
+	return _cards
 
 
 ## True when `r` lies inside the safe area and touches no card, no touch control and not the stick or cancel zone in use.
@@ -379,7 +432,12 @@ func column_x(w: float) -> float:
 
 ## Rival plate: centred, and no wider than the gap between the vitals and whatever control reaches up beside it.
 func rival_rect() -> Rect2:
-	var vr := vitals_rect()
+	_layout()
+	return _rival_r
+
+
+func _place_rival() -> Rect2:
+	var vr := _vitals_r
 	var u := _u
 	var cx := _sr.get_center().x
 	var top := _sr.position.y + 1.2 * u
@@ -476,17 +534,20 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var wr := warning_rect(p)
 	_strip(wr, 1.0)
 	draw_string(UiStyle.display_font(true, 1), Vector2(wr.position.x + 1.2 * u, wr.position.y + fs * 0.98), line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-		UiStyle.WARN if _nofocus_a > 0.3 else UiStyle.DANGER)
+		UiStyle.DANGER if p.health <= LOW_HEALTH else UiStyle.WARN)
 	return wr.end.y + 0.3 * u
 
 
-## The one warning that matters most now, "" when all is well.
+## The one warning that matters most now, "" when all is well. Health first: it is what ends the round, and little Focus
+## still shows on its own gauge and around the technique dial.
 func warning(p: ActorState) -> String:
 	if p.health <= 0.0:
 		return ""
+	if p.health <= LOW_HEALTH:
+		return "HEALTH LOW"
 	if _nofocus_a > 0.3:
 		return "OUT OF FOCUS" if p.focus < 3.0 else "LOW FOCUS"
-	return "HEALTH LOW" if p.health <= LOW_HEALTH else ""
+	return ""
 
 
 func warning_rect(p: ActorState) -> Rect2:
@@ -556,7 +617,7 @@ func _banner() -> void:
 
 ## What the reminder says: {line, done, n, of}. A mastered challenge says so for MASTERED_S, then nothing is left to say.
 func reminder() -> Dictionary:
-	var ch := UiText.parse_challenge(challenge_text) if challenge_text != "" else {"done": false, "n": 0, "of": 0}
+	var ch := _challenge
 	var line := UiText.short_objective(String(scenario.get("id", "")), objective)
 	if ch.done:
 		line = String(ch.text) if _mastered_t > 0.0 else ""
@@ -650,14 +711,15 @@ func _toast_card() -> void:
 	draw_multiline_string(f, Vector2(r.position.x + 2.5 * u, r.position.y + 1.1 * u + f.get_ascent(fs)), _toast, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 5.0 * u + 1.0, fs, -1, Color(UiStyle.INK, k))
 
 
-## Side-edge cues only (never a full-screen flash): low health glows madder, a perfect deflect glints.
+## Side-edge cues only (never a full-screen flash): low health closes in dark madder, a perfect deflect glints. On a
+## notched phone the band lies almost wholly in the margin beside the controls.
 func _edges(p: ActorState) -> void:
 	var a := 0.0
 	var col := UiStyle.DANGER
 	if _low_a > 0.0:
 		var depth := 1.0 - clampf(p.health / LOW_HEALTH, 0.0, 1.0)
-		col = Color(0.62, 0.13, 0.08)
-		a = _low_a * lerpf(0.26, 0.46, depth) * lerpf(0.75, 1.0, _pulse(3.2))
+		col = EDGE_LOW
+		a = _low_a * lerpf(0.42, 0.62, depth) * lerpf(0.78, 1.0, _pulse(3.2))
 	if _flash_t > 0.0 and _flash == "perfect":
 		var k := 0.34 * GameSettings.current().flashes * _flash_t / 0.18
 		if k > a:
@@ -666,10 +728,12 @@ func _edges(p: ActorState) -> void:
 	if a <= 0.005:
 		return
 	var vr := get_viewport_rect()
-	var w := vr.size.x * 0.13
-	UiArt.part(self, UiArt.FADE_R, Rect2(0, 0, w, vr.size.y), Color(col, a))
-	# A negative width mirrors the region.
-	draw_texture_rect_region(UiArt.ATLAS, Rect2(vr.size.x - w, 0, -w, vr.size.y), UiArt.FADE_R, Color(col, a))
+	# Two bands of different width: deepest at the very edge and gone quickly.
+	for k: float in [1.0, 0.5]:
+		var w := vr.size.x * EDGE_W * k
+		UiArt.part(self, UiArt.FADE_R, Rect2(0, 0, w, vr.size.y), Color(col, a))
+		# A negative width mirrors the region.
+		draw_texture_rect_region(UiArt.ATLAS, Rect2(vr.size.x - w, 0, -w, vr.size.y), UiArt.FADE_R, Color(col, a))
 
 
 ## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks
@@ -678,26 +742,58 @@ static func threat_dir(forward: Vector3, d: Vector3) -> Vector2:
 	return Vector2(d.dot(forward.cross(Vector3.UP)), -d.dot(forward)).normalized()
 
 
-## Where the arrow for screen direction `v` stands: on an ellipse around the middle, pulled in, and if need be moved along
-## it, until a box of half size `half` touches no card and no touch control. The arrow's own rotation stays exact.
+## The player's fighter on screen, empty when there is none to see. Arrows keep off it.
+func fighter_rect() -> Rect2:
+	var p := world.get_actor(player_id) if world else null
+	if p == null or cam == null or not cam.is_inside_tree():
+		return Rect2()
+	var top: Variant = cam.world_to_screen(p.pos + Vector3(0, Sim.ACTOR_HEIGHT, 0))
+	var foot: Variant = cam.world_to_screen(p.pos)
+	if top == null or foot == null:
+		return Rect2()
+	var h := (top as Vector2).distance_to(foot)
+	return Rect2(((top as Vector2) + foot) * 0.5 - Vector2(h * 0.27, h * 0.5), Vector2(h * 0.54, h))
+
+
+## Upright box around an arrow of half length `half` at `at` that points along `v`.
+static func arrow_rect(at: Vector2, v: Vector2, half: float) -> Rect2:
+	var a := v.abs()
+	var e := Vector2(a.x + a.y * UiArt.ARROW_WIDTH, a.y + a.x * UiArt.ARROW_WIDTH) * half
+	return Rect2(at - e, e * 2.0)
+
+
+## Where the arrow for screen direction `v` stands: on an ellipse around the middle, moved in or out and along it as
+## little as it takes to touch no card, no touch control and not the fighter. The arrow's own rotation stays exact.
 func arrow_spot(v: Vector2, half: float) -> Vector2:
-	_metrics()
+	_layout()
 	var reach := Vector2(_sr.size.x * 0.32, _sr.size.y * 0.36)
 	var mid := _sr.get_center()
-	var taken := cards()
-	for step in 23:
-		var off := deg_to_rad(8.0) * ((step + 1) / 2) * (1.0 if step % 2 == 1 else -1.0)
-		var w := v.rotated(off) * reach
-		for i in 9:
-			var at := mid + w * (1.0 - i * 0.07)
-			if is_clear(Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), taken):
-				return at
+	var taken := _cards.duplicate()
+	var body := fighter_rect()
+	if body.has_area():
+		taken.append(body)
+	if _arrow_tries.is_empty():
+		_list_arrow_tries()
+	for q in _arrow_tries:
+		var at := mid + v.rotated(q.x) * reach * q.y
+		if is_clear(arrow_rect(at, v, half), taken):
+			return at
 	return mid + v * reach * 0.7
+
+
+## Every turn up to 88 degrees and distance from 0.44 to 1.28, sorted by how far it strays: 8 degrees of turn weigh as
+## much as 0.16 of distance.
+static func _list_arrow_tries() -> void:
+	var cost := func(q: Vector2) -> float: return absf(q.x) / deg_to_rad(8.0) + absf(1.0 - q.y) / 0.16 + 0.001 * q.x
+	for turn in range(-11, 12):
+		for i in range(-4, 9):
+			_arrow_tries.append(Vector2(deg_to_rad(8.0) * turn, 1.0 - 0.07 * i))
+	_arrow_tries.sort_custom(func(a: Vector2, b: Vector2) -> bool: return cost.call(a) < cost.call(b))
 
 
 ## Half size of an arrow for an attack `dist` metres away; nearer ones are larger.
 func arrow_half(dist: float) -> float:
-	return lerpf(2.7, 3.9, 1.0 - clampf(dist / THREAT_RANGE, 0.0, 1.0)) * _u
+	return lerpf(3.1, 3.9, 1.0 - clampf(dist / THREAT_RANGE, 0.0, 1.0)) * _u
 
 
 ## Incoming attacks that are off screen get an arrow pointing at them.

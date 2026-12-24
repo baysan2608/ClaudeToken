@@ -17,7 +17,9 @@ extends Node
 ##     decision or charge runs, 0 while its press is buffered, -1 otherwise; the touch charge
 ##     ring follows it), "attack_element": int (that attack's element, -1 = selected),
 ##   "target_screen_pos": Vector2 or null (null hides the marker), "target_half": float (half the target's height on
-##     screen: the brackets take its size and element chips fade over it), "target_label": String,
+##     screen: the brackets take its size), "target_aspect": float (its width / height), "target_label": String,
+##   "rival_screen_pos": Vector2 or null, "rival_half": float (the locked opponent, whatever the marker frames: element
+##     chips fade over either),
 ##   "focus": float (0..1, the gauge around the technique dial), "stunned": bool (dims what cannot act)
 
 signal paused_requested
@@ -142,7 +144,7 @@ func set_context(ctx: Dictionary) -> void:
 	if ctx.has("unlocked_elements"):
 		desktop.set_unlocked(ctx["unlocked_elements"])
 	if ctx.has("target_screen_pos"):
-		target_marker.set_target(ctx["target_screen_pos"], ctx["target_label"] if ctx.has("target_label") else null, float(ctx.get("target_half", -1.0)))
+		target_marker.set_target(ctx["target_screen_pos"], ctx["target_label"] if ctx.has("target_label") else null, float(ctx.get("target_half", -1.0)), float(ctx.get("target_aspect", 1.0)))
 	elif ctx.has("target_label"):
 		target_marker.set_label(str(ctx["target_label"]))
 
