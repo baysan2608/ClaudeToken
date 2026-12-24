@@ -144,8 +144,9 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 	# ---- ground under the foot
 	_query(pos, back, floor_y, arena)
 	var g := maxf(_g_ball, _g_heel)
-	if mode != M.LOCKED and spd > 0.4:      # clear the riser before the toes reach it
-		g = maxf(g, _g_ahead(pos, vel, spd, floor_y, arena))
+	if mode != M.LOCKED and spd > 0.4 and raw_v > 1.0:      # clear a riser before the toes reach it
+		var r := minf(raw_v * 0.045, 0.2) / maxf(sqrt(dx * dx + dz * dz), 1e-5)
+		g = maxf(g, minf(arena.ground_height(pos.x + dx * r, pos.z + dz * r, floor_y + 0.02), floor_y + REACH_DOWN))
 	ground = lerpf(ground, g, 1.0 - exp(-(34.0 if mode == M.LOCKED else 26.0) * dt))
 	var tt := 0.0
 	if mode == M.LOCKED:
@@ -206,7 +207,3 @@ func _query(p: Vector3, back: Vector3, floor_y: float, arena: ArenaMap) -> void:
 	if _g_heel < floor_y - REACH_DOWN:
 		_g_heel = _g_ball
 
-
-func _g_ahead(p: Vector3, vel: Vector3, spd: float, floor_y: float, arena: ArenaMap) -> float:
-	var r := 0.16 / spd
-	return minf(arena.ground_height(p.x + vel.x * r, p.z + vel.z * r, floor_y + 0.02), floor_y + REACH_DOWN)

@@ -213,6 +213,59 @@ func test_set_outfit_switches_and_recolours() -> void:
 	v.free()
 
 
+func test_landing_stopping_banking_and_look() -> void:
+	_stage(false, Sim.Element.AIR)
+	st.run(30)
+	st.h.press(p, "tech")
+	st.run(4)
+	st.h.release(p, "tech")
+	var low := 0.0
+	for k in 120:
+		st.run(1)
+		low = minf(low, fv.rig.land_y)
+	check(low < -0.06 and low > -0.24, "landing compresses the legs (%.0f mm)" % (low * 1000.0))
+	check(absf(fv.rig.land_y) < 0.004, "and springs back (%.1f mm)" % (fv.rig.land_y * 1000.0))
+	# setting off leans forward, stopping rocks back and settles
+	o.pos = Vector3(0, 0, -15)
+	st.h.it(p).move = Vector3(0, 0, -1)
+	var fwd := 0.0
+	for k in 40:
+		st.run(1)
+		fwd = maxf(fwd, fv.rig.lean.x)
+	st.h.it(p).move = Vector3.ZERO
+	var back := 0.0
+	for k in 60:
+		st.run(1)
+		back = minf(back, fv.rig.lean.x)
+	check(fwd > 0.02 and back < -0.02, "acceleration lean %.1f deg, braking lean %.1f deg" % [rad_to_deg(fwd), rad_to_deg(back)])
+	st.run(60)
+	check(fv.rig.lean.length() < 0.01, "the lean settles (%.3f)" % fv.rig.lean.length())
+	# running a circle to the right banks to the right
+	var bank := 0.0
+	for k in 60:
+		var a := k * 0.05
+		st.h.it(p).move = Vector3(sin(a), 0, -cos(a))      # -Z turning toward +X: the runner's right
+		st.run(1)
+		if k > 20:
+			bank += fv.rig.lean.y / 39.0
+	check(bank > 0.04, "turning right banks right (%.1f deg)" % rad_to_deg(bank))
+	note("land %.0f mm, start %.1f deg, stop %.1f deg, bank %.1f deg" % [low * 1000.0, rad_to_deg(fwd), rad_to_deg(back), rad_to_deg(bank)])
+	# the head follows a target within its limits, without snapping
+	st.h.it(p).move = Vector3.ZERO
+	st.run(90)
+	fv.rig.look_yaw = 0.0
+	var step_max := 0.0
+	var last := fv.rig.look_yaw
+	o.pos = p.pos + p.forward().rotated(Vector3.UP, 1.2) * 5.0
+	for k in 40:
+		st.run(1)
+		step_max = maxf(step_max, absf(fv.rig.look_yaw - last))
+		last = fv.rig.look_yaw
+		check(absf(fv.rig.look_yaw) <= FighterAnimRig.LOOK_YAW_MAX, "look yaw is clamped")
+	check(step_max < 0.14, "the head turns smoothly (%.1f deg per frame)" % rad_to_deg(step_max))
+	_done()
+
+
 func test_perfect_guard_plays_the_deflect_and_idle_uses_the_stance() -> void:
 	_stage(false, Sim.Element.WATER)
 	st.run(30)

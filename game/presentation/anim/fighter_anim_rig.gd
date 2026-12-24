@@ -364,9 +364,9 @@ func _modify(sk: Skeleton3D) -> void:
 
 	# ---- 5. additive body layers
 	var br := sin(_breath)
-	var br_amp := (0.006 + 0.030 * fatigue) * maxf(idle_w, fatigue)
+	var br_amp := (0.007 + 0.040 * fatigue) * maxf(idle_w, fatigue)
 	var ph := _time + seed_phase
-	var body := Vector3(0.0, land_y + pelvis_shift - 0.035 * ready_w - 0.03 * fatigue + br * br_amp * 0.12, 0.0)
+	var body := Vector3(0.0, land_y + pelvis_shift - 0.035 * ready_w - 0.035 * fatigue + br * br_amp * 0.12, 0.0)
 	var sway := 0.0
 	if idle_w > 0.01:
 		# Two slow incommensurate waves: the weight drifts from foot to foot and never repeats.
@@ -396,7 +396,7 @@ func _modify(sk: Skeleton3D) -> void:
 		reach_drop = lerpf(reach_drop, minf(need, 0.24), 1.0 - exp(-(24.0 if need > reach_drop else 9.0) * dt))
 		hp.y -= reach_drop * ik_w
 	var tired := fatigue * (0.45 + 0.55 * idle_w)
-	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.16 + reach_drop * 0.3
+	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3
 	var roll := lean.y - sway * 0.018
 	var torso := hits.torso
 	var hip_share := 0.30 * ik_w                    # hips lean only when the feet are pinned by IK
@@ -417,7 +417,7 @@ func _modify(sk: Skeleton3D) -> void:
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 1.1) * gc
 	l[S.CHEST] = gs2.inverse() * gc
 	# arms: ride the breath, rise when a blow is coming, sink when spent, trail behind hits
-	var arm_pitch := -0.20 * ready_w + 0.24 * tired + breathe * 1.2
+	var arm_pitch := -0.20 * ready_w + 0.42 * tired + breathe * 1.2
 	var qa_l := HitReactor.quat(hits.arm_l) * Quaternion(Vector3(1, 0, 0), arm_pitch)
 	var qa_r := HitReactor.quat(hits.arm_r) * Quaternion(Vector3(1, 0, 0), arm_pitch)
 	var gsl := gc * l[S.SHO_L]
@@ -434,7 +434,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var gx := gn * l[S.HEAD]
 	var ax_h := Vector3(-cos(look_yaw), 0.0, sin(look_yaw))
 	gx = Quaternion(ax_h, look_pitch * 0.6) * Quaternion(Vector3.UP, look_yaw * 0.47) \
-		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.35 + tired * 0.10) \
+		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.35 + tired * 0.14) \
 		* HitReactor.quat(hits.head, 0.6) * gx
 	l[S.HEAD] = gn.inverse() * gx
 	_head_pos = hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST] + gc * _off[S.NECK] + gn * _off[S.HEAD]
