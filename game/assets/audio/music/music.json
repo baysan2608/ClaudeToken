@@ -92,5 +92,6 @@
       "peak_db": -3.36,
       "loudness_db": -14.94
     }
-  }
+  },
+  "full_mix_loudness_db": -13.65
 }

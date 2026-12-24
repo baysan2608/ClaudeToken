@@ -20,6 +20,10 @@ python3 tools/audio/validate_sfx.py                   # pass/fail per WAV
 python3 tools/audio/validate_sfx.py --determinism     # two renders, same SHA-256
 python3 tools/audio/analyze_sfx.py --sheet /tmp/s.png hit_light block deflect     # levels, bands, spectrograms
 tools/scripts/test_all.sh --import                    # re-import and run every suite
+# the real engine mix, before and after the limiter (runs in real time; headless is enough)
+tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd                        # single and stacked hits
+tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd -- --warnings --out=DIR
+tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd -- --fight=60 --autoplay=soak:90
 ```
 
 `synth_sfx.py`: `--list`, `--only NAME...` (manifest is rewritten only on a full run), `--out DIR`, `--audit`.
@@ -35,7 +39,8 @@ script change that produced them.
   rip and a tumble; water has splash sizes and ice cracks; footsteps differ on stone, water and metal.
 * **Warnings**: `tell_earth`, `tell_earth_heavy`, `tell_heat`, `tell_lightning`, `tell_launch` and
   `charge_ready` are distinct rising patterns, positioned at the rival; hostile stone, water and ice in flight
-  carry their own loop (`*_fly_loop`), so direction can be heard.
+  carry their own loop (`*_fly_loop`), so direction can be heard. A rival's charge loop is played 9 dB louder
+  than your own and with the warning distance curve.
 * **Score** (original): 90 BPM, 4/4, 16 bars (42.667 s, 1,881,600 samples per stem), D mode without a third.
   Frame drums, wood and stone strikes, bowed and plucked string models, low drones and bronze resonances.
   Stems: `bed`, `pulse`, `drums`, `tension`. Stingers: `victory`, `defeat`, `mastery`.
@@ -48,7 +53,7 @@ script change that produced them.
 | Script | Job |
 |---|---|
 | `audio_director.gd` (`AudioDirector`) | facade used by the game and `FxDirector`; listener, mass/surface mapping, ducking, volumes, muffling |
-| `voice_pool.gd` (`VoicePool`) | 24 positional one-shot voices and 14 loop voices, created once; caps and priorities |
+| `voice_pool.gd` (`VoicePool`) | 24 positional one-shot voices and 14 loop voices, created once; distance gain, caps and priorities |
 | `sfx_bank.gd` (`SfxBank`) | manifest, preloaded streams, variant picking |
 | `combat_cues.gd` (`CombatCues`) | sounds read from sim state and events: warnings, foley, in-flight loops, victory/defeat |
 | `music_director.gd` (`MusicDirector`) | `AudioStreamSynchronized` stems, beat-aligned layer entry, ducking, stingers |
@@ -69,7 +74,7 @@ dropped it.
 ## Mix
 
 ```
-Master    hard limiter, ceiling -1 dB, +2 dB pre-gain
+Master    hard limiter, ceiling -1 dB, no pre-gain
   Music     low-pass, enabled only below 35 health
   SFX       one short reverb (room 0.32, wet 0.085) for all world sounds
   UI        dry
@@ -78,14 +83,28 @@ Master    hard limiter, ceiling -1 dB, +2 dB pre-gain
 
 * **Levels**: `MIX` in `synth_sfx.py` is the single table of targets, per group, in K-weighted (BS.1770 style)
   loudness after a 120 Hz high-pass that stands in for a phone speaker. The generator turns each target into the
-  manifest's `suggested_volume_db`. Change the table, not the call sites.
+  manifest's `suggested_volume_db` and records each file's own `loudness_db`. Change the table, not the call sites.
+* **Distance** is computed by `VoicePool.distance_db`; the engine only pans (attenuation and its filter are off).
+  The listener sits 60% of the way from the camera to the player's chest, oriented with the camera.
+  * Everything: no change inside 3.5 m (your own fighter is 2-3.5 m away), then 0.6 of inverse distance:
+    about -6 dB at 11 m, -12 dB across the court. Nothing is boosted up close.
+  * Warnings (`tell_*`, `charge_ready`, `*_fly_loop`, a rival's charge loop): no change inside 4 m, then
+    0.3 dB per metre (-2.4 dB at 12 m), never more than -6 dB.
+  * `PAN_COMP_DB` (+3) undoes the engine's pan law, so a centred sound plays at loudness + volume + distance.
+* **Warnings win**: each `tell_*` ducks the score 3.5-4 dB, footsteps, cloth and dashes drop 6 dB while a warning
+  plays, and at 12 m every warning measures at least 4 dB above the score with all four layers up.
 * **Priority** (manifest `priority`): warnings 100, parry and hit feedback 85-96, interface 90, elements 45-75,
   footsteps 20, cloth 15. A full pool drops or steals the lowest priority, oldest voice; a request never
   displaces something more important.
-* **Distance**: inverse distance, unit size 8 m, maximum 60 m (the court is 32 m across), +3 dB cap. The listener
-  sits 60% of the way from the camera to the player's chest, oriented with the camera.
-* **Ducking**: guard break, knockdown, lightning, fire release and other large impacts pull the score down 3-6.5 dB
-  for 0.2-0.6 s; a stinger pulls the stems down 9 dB.
+* **Caps**: one-shots and loops both obey `max_voices`. Above the cap the loudest loops at the listener are kept
+  and a newcomer needs 3 dB (warnings 1 dB) to take over. A rival's loops are counted apart from yours.
+* **Limiter**: a near heavy hit reaches the master at about -5 dBFS, so single sounds are not limited. Big
+  one-shots (priority 75+) that start within 80 ms of each other give way by 1.5 dB each, at most 4.5 dB.
+  Measured in the engine: 0 dB gain reduction on single hits, 1-3 dB on stacked ones, at most about 1.5 dB in
+  recorded automated fights (about -15 to -17 LUFS integrated).
+* **Music**: stems at -6 dB headroom. New layers wait for a beat of the playing stream (position read from the
+  player, so a hitch cannot drift it) and arrive within 75 ms. Impacts duck it 3-6.5 dB for 0.2-0.8 s; a
+  stinger pulls it down 9 dB. A new round or scenario fades the stinger out in half a second.
 
 ## Import settings
 
@@ -96,8 +115,8 @@ manifest at load time and also embedded in each WAV's `smpl` chunk; the score an
 
 Verified from measurements and tests, **not by ear**: peaks and DC of every WAV, loop seams (WAV data and the
 engine's OGG decoder), equal stem lengths, variant picking, voice caps and priorities, cue triggering, intensity
-and layering logic, wiring into the game scene, and a capture of the real mix during an automated fight (peak
--1.0 dBFS). A listening pass on iPhone and iPad speakers and on headphones is still needed, in particular for the
+and layering logic, entry timing against the music clock, level order and warning margins, wiring into the game
+scene, and captures of the real mix (`measure_mix.gd`). A listening pass on iPhone and iPad speakers and on headphones is still needed, in particular for the
 timbre of the string and drum models, the balance of score against effects and the warning sounds. iOS
 interruption handling is written but has not been run on a device.
 
@@ -216,26 +235,26 @@ interruption handling is written but has not been run on a device.
 | `stone_rip_heavy` | earth |  | 1.45 | -3 | 1 |
 | `stone_tumble` | earth |  | 0.97 | -8 | 2 |
 | `stone_tumble_2` | earth |  | 0.96 | -8.5 | 2 |
-| `stone_fly_loop` | earth | yes | 1.50 | -11.5 | 2 |
+| `stone_fly_loop` | earth | yes | 1.50 | -2.5 | 2 |
 | `lava_pour` | thermal |  | 1.45 | -6 | 2 |
 | `water_splash_big` | water |  | 1.45 | -8 | 2 |
 | `water_splash_big_2` | water |  | 1.45 | -8 | 2 |
 | `ice_crack` | water |  | 0.49 | -5.5 | 3 |
 | `ice_crack_2` | water |  | 0.47 | -7 | 3 |
 | `ice_crack_3` | water |  | 0.47 | -5 | 3 |
-| `water_fly_loop` | water | yes | 1.50 | -13.5 | 2 |
-| `ice_fly_loop` | water | yes | 1.50 | -14.5 | 2 |
+| `water_fly_loop` | water | yes | 1.50 | -3.5 | 2 |
+| `ice_fly_loop` | water | yes | 1.50 | -4.5 | 2 |
 | `spark` | lightning |  | 0.28 | -4 | 2 |
 | `spark_2` | lightning |  | 0.28 | -5.5 | 2 |
-| `charge_ready` | lightning |  | 0.45 | -4.5 | 1 |
+| `charge_ready` | lightning |  | 0.45 | -0.5 | 1 |
 | `air_bend` | air |  | 0.55 | -11.5 | 2 |
 | `air_bend_2` | air |  | 0.55 | -11 | 2 |
-| `tell_earth` | cue |  | 0.50 | -6.5 | 2 |
-| `tell_earth_2` | cue |  | 0.50 | -6 | 2 |
-| `tell_earth_heavy` | cue |  | 0.84 | -3.5 | 1 |
-| `tell_lightning` | cue |  | 0.70 | -3.5 | 1 |
-| `tell_heat` | cue |  | 0.41 | -8 | 2 |
-| `tell_launch` | cue |  | 0.55 | -4 | 1 |
+| `tell_earth` | cue |  | 0.50 | -1.5 | 2 |
+| `tell_earth_2` | cue |  | 0.50 | -1 | 2 |
+| `tell_earth_heavy` | cue |  | 0.84 | -0.5 | 1 |
+| `tell_lightning` | cue |  | 0.70 | 0 | 1 |
+| `tell_heat` | cue |  | 0.41 | -3 | 2 |
+| `tell_launch` | cue |  | 0.55 | 0 | 1 |
 | `vane_creak` | ambience |  | 1.45 | -17 | 1 |
 | `vane_creak_2` | ambience |  | 1.45 | -17.5 | 1 |
 | `vane_creak_3` | ambience |  | 1.39 | -17 | 1 |

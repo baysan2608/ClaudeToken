@@ -16,8 +16,11 @@ const DUCKS := {
 	"guard_break": [-6.0, 0.35], "knockdown": [-6.0, 0.45], "lightning_strike": [-6.5, 0.4],
 	"lightning_redirect": [-5.0, 0.4], "fire_release": [-5.0, 0.4], "hit_heavy": [-3.5, 0.2],
 	"perfect_deflect": [-4.5, 0.35], "wall_raise": [-3.0, 0.35], "stone_impact_heavy": [-4.0, 0.3],
-	"charge_ready": [-3.0, 0.3], "tell_lightning": [-3.0, 0.6],
+	"charge_ready": [-3.0, 0.3], "tell_lightning": [-4.0, 0.7], "tell_earth": [-3.5, 0.5],
+	"tell_earth_heavy": [-4.0, 0.8], "tell_heat": [-3.5, 0.45], "tell_launch": [-3.5, 0.55],
 }
+const RIVAL_CHARGE_DB := 9.0      # a rival's charge loop is a warning, not the background it is for you
+const WARN_FOLEY_DB := -6.0       # footsteps, cloth and dashes step back while a warning plays
 
 var enabled := true
 var bank := SfxBank.new()
@@ -33,6 +36,7 @@ var _ui: Array[AudioStreamPlayer] = []
 var _ui_next := 0
 var _rng := RandomNumberGenerator.new()
 var _eval_t := 0.0
+var _warn_t := 0.0                # seconds left of the latest warning
 var _muffle := 0.0
 var _muffle_set := 0.0
 var _was_paused := false
@@ -106,6 +110,8 @@ func bind(w: CombatWorld, pid: int) -> void:
 	stop_all_loops()
 	cues.bind(w, pid)
 	music.intensity.reset()
+	music.end_stinger()
+	_warn_t = 0.0
 	if listener.is_inside_tree():
 		listener.make_current()
 
@@ -150,11 +156,22 @@ func play(nm: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.04
 	if s == null:
 		return
 	var group := bank.group_of(take)
+	var warning := is_warning(group)
+	if not warning and _warn_t > 0.0 and bank.category(take) == "movement":
+		vol_db += WARN_FOLEY_DB
 	var p := pool.play(s, group, bank.cap(take), bank.priority(take), pos,
-		bank.volume(take) + vol_db + _rng.randf_range(-0.8, 0.6), 1.0 + _rng.randf_range(-pitch_var, pitch_var))
+		bank.volume(take) + vol_db + _rng.randf_range(-0.8, 0.6), 1.0 + _rng.randf_range(-pitch_var, pitch_var),
+		warning)
+	if p != null and warning:
+		_warn_t = maxf(_warn_t, s.get_length())
 	if p != null and DUCKS.has(group):
 		var d: Array = DUCKS[group]
 		music.duck(d[0], d[1])
+
+
+## Sounds that exist to announce a threat: they fall off less with distance and push other things back.
+static func is_warning(group: String) -> bool:
+	return group.begins_with("tell_") or group == "charge_ready"
 
 
 func resolve(nm: String, pos: Vector3) -> String:
@@ -221,9 +238,17 @@ func loop(key: String, nm: String, on: bool, pos: Vector3, vol_db: float = 0.0) 
 
 ## loop() with any kind of key and a pitch (used for in-flight loops, keyed by body id).
 func keyed_loop(key: Variant, nm: String, on: bool, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0) -> void:
-	on = on and enabled
-	pool.loop(key, nm, bank.stream(nm) if on else null, bank.priority(nm) if on else 0, on, pos,
-		bank.volume(nm) + vol_db if on else 0.0, pitch)
+	if not (on and enabled):
+		pool.loop(key, nm, null, 0, false, pos, 0.0)
+		return
+	var warning := nm.ends_with("_fly_loop")     # only hostile bodies carry one
+	if nm.ends_with("_charge_loop") and cues.rival_at(pos):
+		warning = true
+		vol_db = RIVAL_CHARGE_DB
+	if warning:
+		_warn_t = maxf(_warn_t, 0.1)
+	pool.loop(key, nm, bank.stream(nm), bank.priority(nm), true, pos, bank.volume(nm) + vol_db, pitch,
+		bank.cap(nm), warning)
 
 
 func stop_all_loops() -> void:
@@ -260,6 +285,8 @@ func _process(dt: float) -> void:
 		_was_paused = paused
 		music.paused_look = paused
 		ui("ui_select" if paused else "ui_back", -4.0)
+	if not paused:
+		_warn_t = maxf(0.0, _warn_t - real_dt)
 	if world != null and not paused:
 		_place_listener()
 		cues.update_flight(listener.position)
@@ -283,6 +310,7 @@ func _place_listener() -> void:
 		return
 	listener.transform = Transform3D(cam.global_basis.orthonormalized(),
 		cam.global_position.lerp(me.chest(), LISTENER_TOWARD_PLAYER))
+	pool.listener_pos = listener.position
 
 
 func _update_muffle(dt: float) -> void:

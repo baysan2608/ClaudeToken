@@ -592,6 +592,7 @@ def amb_spout():
 STEMS = {"bed": stem_bed, "pulse": stem_pulse, "drums": stem_drums, "tension": stem_tension}
 STINGERS = {"victory": stinger_victory, "defeat": stinger_defeat, "mastery": stinger_mastery}
 AMBIENCE = {"amb_mesa": amb_mesa, "amb_spout": amb_spout}
+FULL_GAINS = (0.72, 1.0, 1.0, 1.0)     # MusicIntensity.layer_gains(1.0)
 QUALITY = {"bed": 3.5, "pulse": 4.0, "drums": 4.0, "tension": 3.5, "victory": 4.0, "defeat": 4.0,
            "mastery": 4.0, "amb_mesa": 2.0, "amb_spout": 2.0}
 
@@ -626,11 +627,14 @@ def main(argv=None) -> int:
                  "loop_samples": LOOP_N, "stems": list(STEMS), "stingers": list(STINGERS),
                  "ambience": list(AMBIENCE)})
     files = meta.setdefault("files", {})
+    stems = {}
     for group, table, loop in (("stem", STEMS, True), ("stinger", STINGERS, False), ("ambience", AMBIENCE, True)):
         for name, fn in table.items():
             if a.only and name not in a.only:
                 continue
             x = fn()
+            if group == "stem":
+                stems[name] = x
             encode(x, a.out / f"{name}.ogg", QUALITY[name])
             if a.wav:
                 a.wav.mkdir(parents=True, exist_ok=True)
@@ -642,6 +646,10 @@ def main(argv=None) -> int:
             print(f"{name:10s} {x.shape[1] / SR:7.3f} s  peak {files[name]['peak_db']:6.2f}  loud "
                   f"{files[name]['loudness_db']:6.2f}  seam {seam:.4f}  "
                   f"{(a.out / f'{name}.ogg').stat().st_size / 1024:7.1f} KiB")
+    if len(stems) == len(STEMS):
+        # everything the director can play at once, at its full-intensity layer gains (loudest 100 ms)
+        full = sum(g * stems[n] for n, g in zip(STEMS, FULL_GAINS))
+        meta["full_mix_loudness_db"] = round(float(loudest(full.T, 0.1)), 2)
     meta["files"] = {k: files[k] for k in sorted(files)}
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     total = sum(p.stat().st_size for p in a.out.glob("*.ogg"))

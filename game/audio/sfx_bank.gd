@@ -80,6 +80,17 @@ func volume(nm: String) -> float:
 	return float(e.get("suggested_volume_db", -6.0))
 
 
+func category(nm: String) -> String:
+	var e: Dictionary = manifest.get(nm, {})
+	return String(e.get("category", ""))
+
+
+## The file's own level (loudest 100 ms, K-weighted, phone high-pass), before volume and distance.
+func loudness(nm: String) -> float:
+	var e: Dictionary = manifest.get(nm, {})
+	return float(e.get("loudness_db", -15.0))
+
+
 func cap(nm: String) -> int:
 	var e: Dictionary = manifest.get(nm, {})
 	return int(e.get("max_voices", 3))

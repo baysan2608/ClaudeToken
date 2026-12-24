@@ -78,6 +78,13 @@ func _pcm(path: String) -> PackedFloat32Array:
 	return out
 
 
+## Real seconds of running frames (a SceneTree timer is fooled by one long frame).
+func _wait(seconds: float) -> void:
+	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		await process_frame
+
+
 # ------------------------------------------------------------ assets
 
 func test_every_manifest_sound_loads() -> void:
@@ -111,7 +118,7 @@ func test_requested_names_exist() -> void:
 		for re: RegEx in [call_re, loop_re]:
 			for m in re.search_all(src):
 				var nm := m.get_string(1)
-				if nm.ends_with("_") or nm.begins_with("amb_"):
+				if nm.begins_with("_") or nm.ends_with("_") or nm.begins_with("amb_"):
 					continue
 				checked += 1
 				t.check(bank.has(nm) or bank.groups.has(nm), "%s asks for '%s'" % [path.get_file(), nm])
@@ -230,6 +237,9 @@ func test_voice_cap_under_rapid_events() -> void:
 		d.loop("k%d" % (i % 40), "heat_crackle_loop", i % 3 != 0, Vector3.ZERO)
 	t.check(d.pool.active_one_shots() <= VoicePool.ONE_SHOTS, "one-shots capped")
 	t.check(d.pool.active_loops() <= VoicePool.LOOPS, "loops capped")
+	var crackle := d.bank.cap("heat_crackle_loop")
+	t.check(d.pool.loops_on("heat_crackle_loop") <= crackle,
+		"crackle within its loop cap of %d (%d)" % [crackle, d.pool.loops_on("heat_crackle_loop")])
 	for g: String in d.bank.groups:
 		var cap := d.bank.cap(d.bank.groups[g][0])
 		t.check(d.pool.playing_group(g) <= cap, "%s within its cap of %d (%d)" % [g, cap, d.pool.playing_group(g)])
@@ -417,7 +427,10 @@ func test_music_plays_ducks_and_stings() -> void:
 	t.check(d.music.player.playing and d.ambient.wind.playing, "score and wind are running")
 	d.music.intensity.value = 1.0
 	d.music.intensity.target = 1.0
+	var clock := [0.0]
+	d.music.position_source = func() -> float: return clock[0]
 	for i in 200:
+		clock[0] = i / 60.0
 		d.music.update(1.0 / 60.0)
 		d.music.intensity.value = 1.0
 	for k in 4:
@@ -459,6 +472,251 @@ func test_settings_volumes_are_applied_when_present() -> void:
 	t.check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(AudioBuses.SFX)) < -10.0, "effects at half slider")
 	d.apply_settings(GameSettings.new())
 	t.check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(AudioBuses.MUSIC)), "defaults without the fields")
+	_done(d)
+
+
+# ------------------------------------------------------------ levels as heard
+
+## Level of a sound at `dist` metres: the file's own loudness, the manifest volume and the distance loss.
+## (VoicePool adds back exactly what the engine's pan law takes from a centred source.)
+func _level(bank: SfxBank, nm: String, dist: float, warning: bool = false, offset: float = 0.0) -> float:
+	return bank.loudness(nm) + bank.volume(nm) + offset + VoicePool.distance_db(dist, warning)
+
+
+## [quietest, loudest] take of a group.
+func _span(bank: SfxBank, group: String, dist: float) -> Vector2:
+	var out := Vector2(INF, -INF)
+	for nm: String in bank.groups[group]:
+		var v := _level(bank, nm, dist)
+		out = Vector2(minf(out.x, v), maxf(out.y, v))
+	return out
+
+
+func test_levels_keep_the_mix_order_with_distance() -> void:
+	var bank := SfxBank.new()
+	bank.load_library()
+	for nm: String in bank.manifest:
+		t.check((bank.manifest[nm] as Dictionary).has("loudness_db"), "%s has a measured loudness" % nm)
+	t.near(VoicePool.distance_db(0.2), 0.0, 0.001, "nothing is boosted up close")
+	t.near(VoicePool.distance_db(2.3), 0.0, 0.001, "neutral where the player hears themselves")
+	t.check(VoicePool.distance_db(11.0) < -5.0 and VoicePool.distance_db(11.0) > -8.0, "a rival is further off")
+	for dist: float in [2.3, 11.0]:
+		var order := [["hit_heavy"], ["hit_light"], ["dash_air", "evade_whoosh"], ["step_stone", "step_water", "step_metal"]]
+		for i in order.size() - 1:
+			for above: String in order[i]:
+				for below: String in order[i + 1]:
+					var a := _span(bank, above, dist)
+					var b := _span(bank, below, dist)
+					t.check(a.x > b.y + 0.5, "%.1f m: %s (%.1f) over %s (%.1f)" % [dist, above, a.x, below, b.y])
+
+
+## The players really get the level the table above assumes.
+func test_voices_are_set_to_the_computed_level() -> void:
+	var d := _director()
+	var s := d.bank.stream("hit_heavy")
+	for dist: float in [1.0, 2.3, 11.0]:
+		var p := d.pool.play(s, "x%d" % int(dist * 10), 4, 50, Vector3(0, 0, -dist), -3.0, 1.0)
+		t.near(p.volume_db, -3.0 + VoicePool.distance_db(dist) + VoicePool.PAN_COMP_DB, 0.001, "at %.1f m" % dist)
+		t.check(p.attenuation_model == AudioStreamPlayer3D.ATTENUATION_DISABLED and p.max_distance == 0.0,
+			"the engine adds no distance gain of its own")
+	_done(d)
+
+
+func test_stacked_impacts_give_way() -> void:
+	var d := _director()
+	var s := d.bank.stream("hit_heavy")
+	var got := PackedFloat32Array()
+	for i in 6:
+		got.append(d.pool.play(s, "big%d" % i, 4, 92, Vector3.ZERO, -3.0, 1.0).volume_db)
+	t.near(got[0], -3.0 + VoicePool.PAN_COMP_DB, 0.001, "a single hit is untouched")
+	for i in range(1, 6):
+		t.check(got[i] <= got[0] - VoicePool.STACK_STEP_DB + 0.001 and got[i] >= got[0] - VoicePool.STACK_MAX_DB - 0.001,
+			"hit %d of the stack gives way (%.1f dB)" % [i + 1, got[i] - got[0]])
+	var w := d.pool.play(s, "warn", 4, 100, Vector3.ZERO, -3.0, 1.0, true)
+	t.near(w.volume_db, -3.0 + VoicePool.PAN_COMP_DB, 0.001, "warnings never give way")
+	await _wait(0.15)
+	t.near(d.pool.play(s, "later", 4, 92, Vector3.ZERO, -3.0, 1.0).volume_db, got[0], 0.001, "and a later hit is full again")
+	_done(d)
+
+
+## Telegraphs, incoming projectiles and a rival's charge stand above the whole score across the court.
+func test_warnings_carry_over_the_score() -> void:
+	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MUSIC_DIR + "music.json"))
+	var score := float(info.full_mix_loudness_db) + MusicDirector.HEADROOM_DB \
+		+ linear_to_db(AudioDirector.DEFAULT_MUSIC_VOLUME * AudioDirector.DEFAULT_MUSIC_VOLUME)
+	var bank := SfxBank.new()
+	bank.load_library()
+	var worst := INF
+	var checked := 0
+	for nm: String in bank.manifest:
+		var group := bank.group_of(nm)
+		var offset := 0.0
+		if nm.ends_with("_fly_loop"):
+			offset = -1.0                        # the slowest projectile CombatCues sends
+		elif nm.ends_with("_charge_loop"):
+			offset = AudioDirector.RIVAL_CHARGE_DB
+		elif not AudioDirector.is_warning(group):
+			continue
+		var margin := _level(bank, nm, 12.0, true, offset) - score
+		worst = minf(worst, margin)
+		checked += 1
+		t.check(margin >= 4.0, "%s is %.1f dB over the score at 12 m" % [nm, margin])
+		t.check(VoicePool.distance_db(12.0, true) >= -3.0, "warnings lose at most 3 dB at 12 m")
+	t.check(checked >= 12, "all warnings were found (%d)" % checked)
+	for group: String in bank.groups:
+		if group.begins_with("tell_"):
+			t.check(AudioDirector.DUCKS.has(group) and float(AudioDirector.DUCKS[group][0]) <= -3.0,
+				"%s ducks the score" % group)
+	t.note("score at full intensity %.1f dB, closest warning %.1f dB above it" % [score, worst])
+
+
+func test_warnings_push_foley_back_and_rival_charges_are_loud() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var d := _director()
+	d.bind(h.w, me.id)
+	var step_db := func() -> float:
+		for v in d.pool.voices:
+			v.player.stop()
+		d.play("evade_whoosh", me.pos, 0.0, 0.0)
+		for v in d.pool.voices:
+			if v.player.playing:
+				return v.player.volume_db - d.bank.volume((v.player.stream.resource_path.get_file()).get_basename())
+		return 0.0
+	var before: float = step_db.call()
+	d.play("tell_earth", rival.chest())
+	var during: float = step_db.call()
+	t.check(before - during > 4.0, "foley steps back under a warning (%.1f dB)" % (before - during))
+	for i in 90:
+		d._process(1.0 / 60.0)
+	d.pool.listener_pos = Vector3.ZERO
+	var after: float = step_db.call()
+	t.near(after, before, 1.5, "and returns")
+	d.loop("mine", "fire_charge_loop", true, me.chest(), -4.0)
+	d.loop("theirs", "fire_charge_loop", true, rival.chest(), -4.0)
+	t.check(d.pool.loops_on("fire_charge_loop") == 1 and d.pool.loops_on("fire_charge_loop", true) == 1,
+		"your charge and the rival's do not share one voice")
+	var mine := 0.0
+	var theirs := 0.0
+	for l in d.pool.loops:
+		if l.key is String and l.key == "mine":
+			mine = l.level
+		elif l.key is String and l.key == "theirs":
+			theirs = l.level
+	t.check(theirs > mine + 5.0, "the rival's charge is the louder one (%.1f, %.1f)" % [theirs, mine])
+	_done(d)
+
+
+func test_loop_caps_keep_the_nearest() -> void:
+	var d := _director()
+	var cap := d.bank.cap("lava_bubble_loop")
+	for i in 10:
+		d.loop("lava%d" % i, "lava_bubble_loop", true, Vector3(0, 0, -20.0 + i * 1.9))
+	t.check(d.pool.loops_on("lava_bubble_loop") == cap, "capped at %d (%d)" % [cap, d.pool.loops_on("lava_bubble_loop")])
+	for i in 60:
+		d.pool.update(1.0 / 60.0)
+	t.check(d.pool.active_loops() == cap, "the rest faded away (%d)" % d.pool.active_loops())
+	t.check(d.pool.loop_name("lava9") != "" and d.pool.loop_name("lava8") != "", "the nearest are kept")
+	# two equally distant newcomers must not take turns
+	d.pool.stop_all_loops()
+	var changes := 0
+	var last := ""
+	for frame in 40:
+		for k: String in ["a", "b", "c"]:
+			d.loop(k, "lava_bubble_loop", true, Vector3(0, 0, -8.0 - 0.1 * sin(frame + k.unicode_at(0))))
+		var held := ""
+		for k: String in ["a", "b", "c"]:
+			held += k if d.pool.loop_name(k) != "" else ""
+		changes += 1 if last != "" and held != last else 0
+		last = held
+		d.pool.update(1.0 / 60.0)
+	t.check(changes == 0 and last.length() == cap, "no swapping between near equals (%d changes, %s)" % [changes, last])
+	_done(d)
+
+
+func test_layers_enter_on_the_beat_of_the_music() -> void:
+	var m := MusicDirector.new()
+	root.add_child(m)
+	m.load_score()
+	var clock := [0.0]
+	m.position_source = func() -> float: return clock[0]
+	var beat := 60.0 / m.bpm
+	var loop_s := (load(MUSIC_DIR + "bed.ogg") as AudioStream).get_length()
+	# run frames from `from`, with one hitch of `hitch` seconds, and report when the drum layer starts and arrives
+	var enter := func(from: float, hitch: float) -> Vector2:
+		m.intensity.value = 0.0
+		m.intensity.target = 0.0
+		for i in 4:
+			m.gains[i] = 0.0
+			m._entering[i] = 0
+			m._hold[i] = 0.0
+		clock[0] = fposmod(from - 1.0 / 60.0, loop_s)
+		m.update(1.0 / 60.0)
+		m.intensity.target = 1.0
+		var started := -1.0
+		var dt := 1.0 / 60.0
+		var elapsed := 0.0
+		for i in 120:
+			var step := hitch if i == 3 and hitch > 0.0 else dt
+			elapsed += step
+			clock[0] = fposmod(from + elapsed, loop_s)
+			m.update(minf(step, 0.1))        # the director clamps long frames
+			if m.gains[2] > 0.0 and started < 0.0:
+				started = clock[0]
+			if m.gains[2] >= 0.95:
+				return Vector2(started, clock[0])
+		return Vector2(started, -1.0)
+	for spec: Array in [[beat * 4.0 + 0.3, 0.0, "steady"], [beat * 8.0 + 0.3, 0.5, "after a 0.5 s hitch"],
+			[loop_s - 0.2, 0.0, "across the loop point"], [beat * 12.0 + 0.55, 0.62, "hitch landing mid-beat"]]:
+		var got: Vector2 = enter.call(spec[0], spec[1])
+		var late := fposmod(got.x + 0.001, beat) - 0.001
+		t.check(got.x >= 0.0 and late <= MusicDirector.ENTRY_WINDOW_S + 0.001,
+			"%s: enters %.0f ms after a beat" % [spec[2], late * 1000.0])
+		t.check(got.y >= 0.0 and fposmod(got.y - got.x, loop_s) <= 0.1, "%s: full within 100 ms" % spec[2])
+	m.free()
+
+
+## The real clock: the player's own position, including past the loop point.
+func test_song_clock_follows_the_player() -> void:
+	var m := MusicDirector.new()
+	root.add_child(m)
+	m.load_score()
+	m.start()
+	await _wait(0.7)
+	var at := m.song_time()
+	t.check(at > 0.3 and at < 1.5, "clock runs with playback (%.2f s)" % at)
+	var loop_s := (load(MUSIC_DIR + "bed.ogg") as AudioStream).get_length()
+	m.player.seek(loop_s - 0.2)
+	await _wait(0.7)
+	at = m.song_time()
+	t.check(at >= 0.0 and at < 1.5, "and wraps with the loop (%.2f s)" % at)
+	m.stop()
+	t.check(m.song_time() < 0.0, "no beat while stopped")
+	m.free()
+
+
+func test_a_new_round_ends_the_stinger() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	d.ambience(true)
+	await process_frame
+	d.music.stinger("victory")
+	d.music.update(0.1)
+	t.check(d.music.stinger_player.playing and d.music._stinger_cover > 3.0, "stinger over a held-down score")
+	d.bind(h.w, f[1].id)
+	for i in 40:
+		d.music.update(1.0 / 60.0)
+	t.check(not d.music.stinger_player.playing and d.music._stinger_cover == 0.0, "faded out within 0.6 s")
+	t.check(d.music.player.volume_db > MusicDirector.HEADROOM_DB - 1.0, "and the score is back")
+	d.music.stinger("defeat", 0.25)
+	d.bind(h.w, f[1].id)
+	for i in 40:
+		d.music.update(1.0 / 60.0)
+	t.check(not d.music.stinger_player.playing, "a queued stinger is dropped too")
 	_done(d)
 
 

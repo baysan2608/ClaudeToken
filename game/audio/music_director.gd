@@ -2,12 +2,16 @@ class_name MusicDirector
 extends Node
 ## The adaptive score: four stems of identical length played sample-locked through one
 ## AudioStreamSynchronized and crossfaded by MusicIntensity, one-shot stingers on top, and a short
-## duck under big impacts. New layers enter on a beat; layers leave slowly.
+## duck under big impacts. New layers enter on a beat of the music itself; layers leave slowly.
 
 const DIR := "res://assets/audio/music/"
 const STEMS: Array[String] = ["bed", "pulse", "drums", "tension"]
-const HEADROOM_DB := -3.0        # all four stems together peak just under full scale
-const FADE_IN_PER_S := 1.3
+const HEADROOM_DB := -6.0        # the score sits under hits and well under warnings
+const STINGER_DB := -3.0
+const STINGER_FADE_DB_PER_S := 74.0   # out in half a second when the round is reset
+const FADE_IN_PER_S := 1.3       # an audible layer swelling
+const ENTRY_PER_S := 14.0        # a silent layer arriving on a beat: full within 75 ms
+const ENTRY_WINDOW_S := 0.1      # how late after the beat an entry may still start
 const FADE_OUT_PER_S := 0.4
 const SILENT := 0.0005
 const HOLD_S := 2.5              # a layer is kept this long after the fight drops below it
@@ -27,8 +31,12 @@ var _written := PackedFloat32Array([-200.0, -200.0, -200.0, -200.0])
 var _hold := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _duck_goal := 0.0
 var _duck_hold := 0.0
-var _clock := 0.0
+var position_source := Callable()     # tests drive the song clock; normally the player does
 var _beat := 0
+var _loop_s := 0.0
+var _latency := 0.0
+var _entering := PackedByteArray([0, 0, 0, 0])
+var _stinger_fading := false
 var _stingers := {}
 var _pending := ""
 var _pending_t := 0.0
@@ -62,6 +70,7 @@ func load_score() -> bool:
 		s.loop_offset = 0.0
 		mix.set_sync_stream(i, s)
 		mix.set_sync_stream_volume(i, -80.0)
+		_loop_s = s.get_length()
 	player.stream = mix
 	for nm: String in ["victory", "defeat", "mastery"]:
 		var path := DIR + nm + ".ogg"
@@ -77,17 +86,53 @@ func start() -> void:
 		_written[i] = -200.0
 		gains[i] = 0.0
 		_hold[i] = 0.0
+		_entering[i] = 0
 	_write_volumes()
-	_clock = 0.0
 	_beat = 0
+	_latency = AudioServer.get_output_latency()     # not for every frame, so read once per start
 	player.volume_db = -30.0
 	player.play()
+
+
+## Where the music is that is being heard now, in seconds into the loop, or -1 when it is not playing.
+func song_time() -> float:
+	if position_source.is_valid():
+		return position_source.call()
+	if not player.playing or _loop_s <= 0.0:
+		return -1.0
+	var at := player.get_playback_position() + AudioServer.get_time_since_last_mix() - _latency
+	return fposmod(at, _loop_s)
+
+
+## True on the first frame of a new beat, if that frame is close enough to the beat to start on it.
+func _new_beat() -> bool:
+	var at := song_time()
+	if at < 0.0 or _loop_s <= 0.0:
+		return false
+	var beat_s := 60.0 / bpm
+	var beats := roundi(_loop_s / beat_s)
+	var count := at / beat_s
+	var beat := int(count) % beats
+	var ahead := posmod(beat - _beat, beats)      # counts through the loop point
+	if ahead == 0 or ahead >= beats - 2:          # a small step back is mix-clock jitter
+		return false
+	_beat = beat
+	return (count - floorf(count)) * beat_s <= ENTRY_WINDOW_S
 
 
 func stop() -> void:
 	player.stop()
 	stinger_player.stop()
 	_pending = ""
+	_stinger_cover = 0.0
+	_stinger_fading = false
+
+
+## The round is over: drop a queued stinger, fade a playing one out and give the score back.
+func end_stinger() -> void:
+	_pending = ""
+	_stinger_cover = 0.0
+	_stinger_fading = stinger_player.playing
 
 
 ## Restarts playback after an OS interruption if the driver dropped it.
@@ -111,7 +156,8 @@ func stinger(nm: String, delay: float = 0.0) -> void:
 		_pending_t = delay
 		return
 	stinger_player.stream = _stingers[nm]
-	stinger_player.volume_db = -1.0
+	stinger_player.volume_db = STINGER_DB
+	_stinger_fading = false
 	stinger_player.play()
 	_stinger_cover = maxf(0.0, (stinger_player.stream as AudioStream).get_length() - 1.2)
 
@@ -124,22 +170,33 @@ func update(dt: float) -> void:
 			_pending = ""
 			stinger(nm)
 	_stinger_cover = maxf(0.0, _stinger_cover - dt)
-	_clock += dt
-	var beat := int(_clock * bpm / 60.0)
-	var on_beat := beat != _beat
-	_beat = beat
+	if _stinger_fading:
+		stinger_player.volume_db -= STINGER_FADE_DB_PER_S * dt
+		if stinger_player.volume_db <= -39.0 or not stinger_player.playing:
+			stinger_player.stop()
+			_stinger_fading = false
+	var on_beat := _new_beat()
 	if not paused_look:
 		intensity.advance(dt)
-	MusicIntensity.layer_gains(intensity.value, intensity.danger, _wanted)
+	# a rising fight is read ahead to where it is heading, so a layer enters whole instead of creeping in
+	MusicIntensity.layer_gains(maxf(intensity.value, intensity.target), intensity.danger, _wanted)
 	for i in 4:
 		var w := _wanted[i]
 		var g := gains[i]
 		if w > g:
-			# a layer that is silent waits for the next beat, so it enters in time
-			if g > SILENT or on_beat or i == 0:
+			# a layer that is silent waits for the next beat, then arrives at once, so it enters in time
+			if i > 0 and g <= SILENT and on_beat and w > SILENT:
+				_entering[i] = 1
+			if _entering[i] == 1:
+				g = minf(w, g + ENTRY_PER_S * dt)
+				_hold[i] = HOLD_S
+				if g >= w:
+					_entering[i] = 0
+			elif g > SILENT or i == 0:
 				g = minf(w, g + FADE_IN_PER_S * dt)
 				_hold[i] = HOLD_S
 		elif w < g:
+			_entering[i] = 0
 			_hold[i] = maxf(0.0, _hold[i] - dt)
 			if _hold[i] <= 0.0 or intensity.knocked_out:
 				g = maxf(w, g - FADE_OUT_PER_S * dt)

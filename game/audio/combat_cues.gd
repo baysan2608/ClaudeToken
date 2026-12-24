@@ -67,6 +67,16 @@ func actor_at(at: Vector3) -> ActorState:
 	return null
 
 
+## True when `at` is the chest of someone other than the player.
+func rival_at(at: Vector3) -> bool:
+	if world == null:
+		return false
+	for a in world.actors:
+		if a.id != player_id and a.chest().distance_squared_to(at) < 0.01:
+			return true
+	return false
+
+
 ## Call before the effect layer handles the same events, so their sounds can be sized by mass.
 func handle(events: Array[Dictionary]) -> void:
 	for e in events:
@@ -159,7 +169,7 @@ func update_flight(listener_pos: Vector3) -> void:
 		var away := b.pos - listener_pos
 		var closing := -b.vel.dot(away.normalized()) if away.length_squared() > 0.01 else 0.0
 		_fly[b.id] = _frame
-		audio.keyed_loop(b.id, nm, true, b.pos, clampf((speed - 12.0) * 0.5, -5.0, 2.0),
+		audio.keyed_loop(b.id, nm, true, b.pos, clampf((speed - 12.0) * 0.25, -1.0, 2.0),
 			clampf(1.0 + closing * 0.006, 0.9, 1.16))
 	_fly_gone.clear()
 	for id: int in _fly:

@@ -1941,8 +1941,8 @@ MIX_TRIM = -2.0   # headroom for the whole table, so the loudest targets stay re
 MIX = {
     # player feedback and telegraphs sit on top
     "perfect_deflect": -10.0, "deflect": -13.0, "block": -15.5, "guard_break": -11.0, "knockdown": -13.0,
-    "hit_heavy": -12.0, "hit_light": -15.0, "control_lost": -18.0, "charge_ready": -14.0,
-    "tell_lightning": -12.0, "tell_earth": -15.0, "tell_earth_heavy": -13.0, "tell_heat": -15.0, "tell_launch": -16.0,
+    "hit_heavy": -12.0, "hit_light": -15.0, "control_lost": -18.0, "charge_ready": -10.0,
+    "tell_lightning": -8.5, "tell_earth": -10.0, "tell_earth_heavy": -10.0, "tell_heat": -10.0, "tell_launch": -12.0,
     # big events
     "lightning_strike": -10.0, "lightning_redirect": -11.0, "fire_release": -10.5, "wall_raise": -12.5,
     "wall_crumble": -14.5, "stone_impact_heavy": -11.0, "stone_impact": -14.0, "stone_impact_small": -19.0,
@@ -1959,8 +1959,8 @@ MIX = {
     # loops
     "heat_crackle_loop": -25.0, "heat_draw_loop": -23.0, "lava_bubble_loop": -23.0, "lava_wave_loop": -20.0,
     "stone_roll_loop": -23.0, "water_draw_loop": -22.0, "water_shield_loop": -26.0, "fire_charge_loop": -19.0,
-    "lightning_charge_loop": -19.0, "glide_loop": -26.0, "stone_fly_loop": -20.0, "water_fly_loop": -21.0,
-    "ice_fly_loop": -21.0,
+    "lightning_charge_loop": -19.0, "glide_loop": -26.0, "stone_fly_loop": -11.0, "water_fly_loop": -11.0,
+    "ice_fly_loop": -11.0,
     # interface
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
     "element_fire": -21.0, "element_air": -21.0, "unlock": -14.0, "challenge_fail": -19.0,
@@ -2130,6 +2130,7 @@ def main(argv=None) -> int:
             "loop": spec.loop,
             "duration_s": round(dur, 3),
             "suggested_volume_db": suggested_volume(x, MIX.get(spec.group, spec.level)),
+            "loudness_db": round(k_momentary_db(x), 2),
             "max_voices": spec.voices,
             "group": spec.group,
             "priority": spec.priority or priority_of(spec),
