@@ -379,8 +379,18 @@ func export_tuning() -> String:
 
 # ================================================================ panel
 
+## Opened over the pause menu, the menu closes and the fight stays stopped
+## (Freeze), so it can be seen and stepped next to the panel.
 func open_panel() -> void:
+	if _menu_open():
+		game._resume_and_close()
+		set_frozen(true)
+	panel.visible = true
 	panel.open()
+
+
+func _menu_open() -> bool:
+	return game.hub.settings_panel != null and game.hub.settings_panel.is_open()
 
 
 func close_panel() -> void:
@@ -388,15 +398,16 @@ func close_panel() -> void:
 
 
 func toggle_panel() -> void:
-	if panel.is_open():
+	if panel.is_open() and not _menu_open():
 		close_panel()
 	else:
 		open_panel()
 
 
+## The pause menu's own "test lab" entry: back to a running fight.
 func _on_dev_requested() -> void:
-	if game.hub.settings_panel.is_open():
-		game._resume_and_close()     # keep the fight visible next to the panel
+	if _menu_open():
+		game._resume_and_close()
 	open_panel()
 
 
@@ -424,6 +435,7 @@ func _process(dt: float) -> void:
 	if game == null or game.world == null:
 		return
 	_sync_world()
+	panel.visible = not _menu_open()     # never drawn on top of the pause menu
 	var real_dt := dt / maxf(Engine.time_scale, 0.01)
 	if _thaw > 0:
 		_thaw -= 1

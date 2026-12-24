@@ -3,6 +3,7 @@ extends SceneTree
 ## (tools/scripts/capture.sh records 1280x720 movies, which crops device sizes).
 ##   tools/scripts/godot.sh --render --resolution 2532x1170 --fixed-fps 10 -s res://dev/shot_panel.gd -- \
 ##       --autoplay=flagship:9999 --touchui --devdpi=460 --out=/abs/dir --panels=fight,tuning
+## Add --notch=1 to lay the panel out with an iPhone's landscape safe area.
 ## iPad: --resolution 2732x2048 and --devdpi=264. The window must fit the X screen
 ## (docs/DEV_TOOLS.md has the Xvfb line). --autoplay keeps saved progress and tuning out.
 ## Panels: closed, fight, rival, spawn, scenario, view, tuning, tuned, debug, paused
@@ -36,6 +37,11 @@ func _run() -> void:
 	await _frames(WARMUP_FRAMES)
 	var dev := game.dev
 	dev.tuning_path = "user://shot_tuning.cfg"
+	if _arg("notch", "") != "":
+		# Landscape iPhone safe area (47 pt sides, 21 pt home bar) on the panel.
+		var vp := root.get_visible_rect().size
+		var k := vp.y / 390.0
+		dev.panel.configure(vp, Vector4(47.0 * k, 0, 47.0 * k, 21.0 * k), UiScale.px_per_mm(root))
 	for shot in shots:
 		dev.close_panel()
 		match shot:

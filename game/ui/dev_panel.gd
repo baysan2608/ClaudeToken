@@ -100,7 +100,7 @@ func dock_rect() -> Rect2:
 
 
 func blocks(pos: Vector2) -> bool:
-	return _open and dock_rect().has_point(pos)
+	return _open and visible and dock_rect().has_point(pos)
 
 
 func covered_width() -> float:
@@ -190,7 +190,9 @@ func _rebuild() -> void:
 	_quick.clear()
 	_tablet = _vp.y / maxf(_ppm, 0.001) > 115.0
 	u = _ppm * (8.5 if _tablet else 7.4) / 44.0
-	_width = round(_vp.x * (TABLET_FRACTION if _tablet else PHONE_FRACTION) + _insets.z)
+	# The notch side adds little: most of the safe area comes out of the share.
+	var share := TABLET_FRACTION if _tablet else PHONE_FRACTION
+	_width = round(maxf(_vp.x * share, _vp.x * (share - 0.025) + _insets.z))
 	theme = _build_theme()
 	_build_badge()
 	_build_dock()

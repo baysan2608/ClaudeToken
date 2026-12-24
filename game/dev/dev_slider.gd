@@ -157,7 +157,11 @@ func _draw() -> void:
 	var val := text() + ("  ↺" if changed else "")
 	var vw := font.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var ty := 21.0 * u
-	draw_string(font, Vector2(t.position.x, ty), label, HORIZONTAL_ALIGNMENT_LEFT, maxf(t.size.x - vw - 8.0 * u, 1.0), fs, UiStyle.INK)
+	# A long label shrinks a little rather than losing its end.
+	var room := maxf(t.size.x - vw - 8.0 * u, 1.0)
+	var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var ls := fs if lw <= room else maxi(int(fs * room / lw), int(11.0 * u))
+	draw_string(font, Vector2(t.position.x, ty), label, HORIZONTAL_ALIGNMENT_LEFT, room, ls, UiStyle.INK)
 	draw_string(font, Vector2(t.end.x - vw, ty), val, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, accent if changed else UiStyle.INK_DIM)
 	# Track, fill, shipped-value tick, knob.
 	var k := clampf((value - lo) / maxf(hi - lo, 1e-6), 0.0, 1.0)

@@ -337,6 +337,25 @@ func test_dev_panel_buttons_drive_the_game() -> void:
 
 # ---------------------------------------------------------------- input and layout
 
+func test_dev_panel_and_pause_menu_never_overlap() -> void:
+	_boot()
+	game.hub._on_pause()
+	check(game.hub.settings_panel.is_open() and host.paused, "menu open, paused")
+	_key(KEY_QUOTELEFT)
+	check(dev.panel.is_open() and not game.hub.settings_panel.is_open(), "the lab replaces the menu")
+	check(not host.paused and dev.frozen, "the fight stays stopped")
+	dev.set_frozen(false)
+	game.hub._on_pause()
+	_frame()
+	check(not dev.panel.visible and not dev.panel.blocks(dev.panel.dock_rect().get_center()), "hidden behind the menu")
+	game._resume_and_close()
+	_frame()
+	check(dev.panel.visible and dev.panel.is_open(), "back after the menu")
+	dev.close_panel()
+	game.hub._on_pause()
+	dev._on_dev_requested()
+	check(dev.panel.is_open() and not dev.frozen and not host.paused, "the menu entry returns to a running fight")
+
 func test_dev_keys_toggle_and_step() -> void:
 	_boot()
 	_key(KEY_QUOTELEFT)
