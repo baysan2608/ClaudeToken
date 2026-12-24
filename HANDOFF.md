@@ -54,10 +54,13 @@ Godot 4.7.2.stable.official.ed1daf0bf · Blender 4.5.14 LTS (bpy module) · Pyth
 - Haptics use `Input.vibrate_handheld`; patterned Core Haptics needs a native iOS plugin.
 - Metal, sand, mist, vortex are documented extension points only (`docs/COMBAT_SPEC.md` §10).
 
-## Paused work (resume here)
-A quality pass (character mesh/textures, animation runtime, environment textures/props/lighting, material-physics VFX,
-in-game Dev/Test panel) was started and paused on 2026-10-04. Its unfinished changes are saved in `wip/` (see `wip/README.md`)
-and are NOT applied to the playable code. To resume: `git apply wip/quality-pass-wip.patch`, then re-run `tools/workflows/quality_pass.js`.
+## Work in progress (resume here)
+Started 2026-12-24: a full quality and content pass in eight streams (character, animation, environment, vfx, ui, dev, audio, gameplay).
+- Direction and budgets: `docs/ART_DIRECTION.md`. Workflow script: `tools/workflows/stream_pass.js` (build, critique, fix).
+- New cloud container: run `tools/scripts/setup_cloud.sh` (about 2 min) first; then `tools/scripts/test_all.sh --import`.
+- Each stream works in its own local git worktree (`/home/user/wt/<stream>`) and is merged into this branch when it passes review, so
+  `git log` shows which streams have landed. A stream that has not landed exists only in that container.
+- `wip/quality-pass-wip.patch` is the older paused work; the character and animation streams continue from it. Delete it once both have landed.
 
 ## Next concrete steps (priority order)
 1. On the Mac: export, run on the oldest available iPhone, play Molten Exchange 10–15 min with Settings ▸ show debug; follow `docs/PERF.md` checklist.
