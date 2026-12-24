@@ -2,7 +2,7 @@ class_name ActCommon
 extends RefCounted
 ## Evade, air dash and guard (with the Earth wall and Water shield variants).
 
-const WALL_COST := 8.0
+static var WALL_COST := 8.0
 const WALL_DIST := 1.25
 
 

@@ -11,7 +11,7 @@ extends RefCounted
 ##   target water / ice                      -> HEAT  (boil / melt)
 ##   no target and heat reserve > 40 HU      -> VENT
 
-const GRIP_WINDOW := 0.25      # after startup, how long the magma grip reaches for a stone
+static var GRIP_WINDOW := 0.25      # after startup, how long the magma grip reaches for a stone
 const INCOMING_RANGE := 14.0   # incoming projectiles can be selected from this far
 const VENT_MIN := 40.0
 

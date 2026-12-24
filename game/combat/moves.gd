@@ -7,12 +7,23 @@ extends RefCounted
 ## anim / anim_active: clip names (game/assets/characters/fighter_clips.json);
 ## the view time-scales the clip so its "contact" lands at the end of startup.
 
-const HOLD_THRESHOLD := 0.18     # attack held this long becomes a charge
-const BUFFER_TIME := 0.15        # press buffer
-const PERFECT_WINDOW := 0.18     # guard press this close before contact = perfect
-const GUARD_MASH_LOCK := 0.35    # a new perfect window needs this gap since the last press
+##
+## Tuning: BASE_* are the shipped values and never change. DEFS and the four
+## timing rules are the live copies the sim reads; set_value() writes an override
+## into them in place (game/dev/tuning.gd, docs/DEV_TOOLS.md). Without overrides
+## they are identical to the base values.
 
-const DEFS := {
+const BASE_HOLD_THRESHOLD := 0.18
+const BASE_BUFFER_TIME := 0.15
+const BASE_PERFECT_WINDOW := 0.18
+const BASE_GUARD_MASH_LOCK := 0.35
+
+static var HOLD_THRESHOLD := BASE_HOLD_THRESHOLD     # attack held this long becomes a charge
+static var BUFFER_TIME := BASE_BUFFER_TIME           # press buffer
+static var PERFECT_WINDOW := BASE_PERFECT_WINDOW     # guard press this close before contact = perfect
+static var GUARD_MASH_LOCK := BASE_GUARD_MASH_LOCK   # a new perfect window needs this gap since the last press
+
+const BASE_DEFS := {
 	# ---------------------------------------------------------------- common
 	"evade": {"module": "common", "startup": 0.0, "active": 0.30, "recovery": 0.12,
 		"distance": 2.8, "iframes": 0.14, "cost": 4.0, "anim": "evade"},
@@ -65,6 +76,10 @@ const DEFS := {
 		"lift_speed": 8.6, "glide_fall": 1.6, "glide_speed": 6.0, "cost": 15.0, "glide_cost": 6.0,
 		"anim": "jump", "anim_hold": "glide"},
 }
+## Live move table (BASE_DEFS plus overrides). Its inner dictionaries are never
+## replaced, so running actions that hold a def see a changed value at once.
+static var DEFS: Dictionary = BASE_DEFS.duplicate(true)
+
 
 ## Techniques that can be unlocked (mastery) and what they do.
 const TECHNIQUES := {
@@ -78,3 +93,71 @@ const TECHNIQUES := {
 
 static func get_def(id: String) -> Dictionary:
 	return DEFS[id]
+
+
+# ---------------------------------------------------------------- override layer
+# An id is "move.key" (a number in DEFS) or the name of one of the timing rules.
+
+const RULE_IDS: Array[String] = ["HOLD_THRESHOLD", "BUFFER_TIME", "PERFECT_WINDOW", "GUARD_MASH_LOCK"]
+
+
+static func has_value(id: String) -> bool:
+	if RULE_IDS.has(id):
+		return true
+	var parts := id.split(".")
+	if parts.size() != 2 or not BASE_DEFS.has(parts[0]) or not BASE_DEFS[parts[0]].has(parts[1]):
+		return false
+	var v: Variant = BASE_DEFS[parts[0]][parts[1]]
+	return v is float or v is int
+
+
+static func base_value(id: String) -> float:
+	match id:
+		"HOLD_THRESHOLD": return BASE_HOLD_THRESHOLD
+		"BUFFER_TIME": return BASE_BUFFER_TIME
+		"PERFECT_WINDOW": return BASE_PERFECT_WINDOW
+		"GUARD_MASH_LOCK": return BASE_GUARD_MASH_LOCK
+	var parts := id.split(".")
+	return float(BASE_DEFS[parts[0]][parts[1]])
+
+
+static func value(id: String) -> float:
+	match id:
+		"HOLD_THRESHOLD": return HOLD_THRESHOLD
+		"BUFFER_TIME": return BUFFER_TIME
+		"PERFECT_WINDOW": return PERFECT_WINDOW
+		"GUARD_MASH_LOCK": return GUARD_MASH_LOCK
+	var parts := id.split(".")
+	return float(DEFS[parts[0]][parts[1]])
+
+
+## Writes one live value (keeping the base value's type). A value equal to the
+## base restores the base exactly, so no float drift counts as tuned.
+static func set_value(id: String, v: float) -> bool:
+	if not has_value(id):
+		return false
+	var base := base_value(id)
+	if is_equal_approx(v, base):
+		v = base
+	match id:
+		"HOLD_THRESHOLD": HOLD_THRESHOLD = v
+		"BUFFER_TIME": BUFFER_TIME = v
+		"PERFECT_WINDOW": PERFECT_WINDOW = v
+		"GUARD_MASH_LOCK": GUARD_MASH_LOCK = v
+		_:
+			var parts := id.split(".")
+			if BASE_DEFS[parts[0]][parts[1]] is int:
+				DEFS[parts[0]][parts[1]] = int(round(v))
+			else:
+				DEFS[parts[0]][parts[1]] = v
+	return true
+
+
+static func reset_all() -> void:
+	HOLD_THRESHOLD = BASE_HOLD_THRESHOLD
+	BUFFER_TIME = BASE_BUFFER_TIME
+	PERFECT_WINDOW = BASE_PERFECT_WINDOW
+	GUARD_MASH_LOCK = BASE_GUARD_MASH_LOCK
+	for move in BASE_DEFS:
+		for key in BASE_DEFS[move]:
+			DEFS[move][key] = BASE_DEFS[move][key]

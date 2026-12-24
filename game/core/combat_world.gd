@@ -13,12 +13,12 @@ const GRIP_MARGIN := 0.12        # challenger must beat the holder by this much
 const RESIDUAL_START := 0.6      # thrower's leftover authority on release
 const RESIDUAL_DECAY := 1.7      # per second
 const TURN_RATE := 14.0          # rad/s free
-const RUN_SPEED := 5.5
+static var RUN_SPEED := 5.5
 const RUN_MIN := 4.0
-const WALK_MAX := 1.8
+static var WALK_MAX := 1.8
 const RUN_STICK := 0.62
-const ACCEL := 34.0
-const DECEL := 42.0
+static var ACCEL := 34.0
+static var DECEL := 42.0
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
 var arena: ArenaMap
