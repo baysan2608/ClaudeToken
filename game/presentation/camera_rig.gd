@@ -19,7 +19,7 @@ const TURN_URGENT := 3.0           # ... when the target or a threat has left th
 const RADIUS := 0.28               # camera body for collision
 const MIN_DIST := 0.85
 const FOV_NEAR := 62.0
-const FOV_FAR := 54.0
+const FOV_FAR := 47.0
 
 var arena: ArenaMap
 var yaw := PI                 # camera looks along (sin(yaw), 0, cos(yaw))
@@ -63,6 +63,7 @@ var _shot_b := Vector3.ZERO    # ko: winner
 var _shot_dir := Vector3.FORWARD
 var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
 var _orbit_ang := 0.0
+var _orbit_up := 0.0           # 0..1: risen to look over a pillar
 var _eye := Vector3(INF, 0, 0)
 var _orbit_centre := Vector3.ZERO
 var _pose := Transform3D.IDENTITY
@@ -144,7 +145,14 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 	_shot_b = winner_pos
 	_shot_dir = forward_flat()
 	_blend_to = 1.0
-	_blend_rate = 1.1
+	_blend_rate = 1.0 / clampf(view.origin.distance_to(loser_pos) / 14.0, 0.75, 1.6)     # far away: take longer
+
+
+## Keeps a running KO shot on the fighters while the fall plays out.
+func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
+	if _shot == "ko":
+		_shot_a = _shot_a.lerp(loser_pos, 0.08)
+		_shot_b = _shot_b.lerp(winner_pos, 0.08)
 
 
 ## Title / attract mode: a slow circle around the fight. Held until end_shot().
@@ -153,6 +161,14 @@ func orbit(radius: float = 9.5, height_m: float = 3.0, deg_per_s: float = 6.0) -
 	_orbit = Vector3(radius, height_m, deg_per_s * (0.0 if reduced_motion else 1.0))
 	_orbit_ang = yaw + 0.6
 	_orbit_centre = _pivot
+	_orbit_up = 0.0
+	# Start where the view is clear.
+	if arena != null:
+		for k in 12:
+			var from := _orbit_centre + Vector3(sin(_orbit_ang) * radius, height_m - 1.1, cos(_orbit_ang) * radius)
+			if arena.has_los(from, _orbit_centre):
+				break
+			_orbit_ang += PI / 6.0
 	_blend = 1.0
 	_blend_to = 1.0
 
@@ -202,7 +218,7 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 	_close = lerpf(_close, clampf((4.5 - sep) / 2.5, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
 	var want_dist := distance + clampf((sep - 7.0) * 0.14, -0.35, 1.2) + (0.5 if threat_pos != null and sep > 5.0 else 0.0)
-	var want_fov := lerpf(FOV_NEAR, FOV_FAR, smoothstep(5.0, 15.0, sep))
+	var want_fov := lerpf(FOV_NEAR, FOV_FAR, smoothstep(5.0, 17.0, sep))
 	if not reduced_motion:
 		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
 	_fov = lerpf(_fov, want_fov, 1.0 - exp(-4.0 * dt))
@@ -366,21 +382,25 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			var to := _shot_b - _shot_a
 			to.y = 0.0
 			var gap := to.length()
-			var mid := _shot_a + to * (0.5 if gap < 6.0 else 3.0 / maxf(gap, 0.1))
-			var ang := atan2(-_shot_dir.x, -_shot_dir.z) + 0.55 + _shot_t * 0.07
-			var d := Vector3(sin(ang), 0, cos(ang))
-			var away := clampf(3.4 + gap * 0.35, 3.6, 5.6) - minf(_shot_t * 0.18, 0.5)
-			var eye := mid + d * away + Vector3(0, 1.15, 0)
-			_pose = _look(_glide(_free(mid + Vector3(0, 1.0, 0), eye), dt), mid + Vector3(0, 0.75, 0))
-			_pose_fov = 50.0
+			# Low and close beside the fallen fighter, looking past them at the winner.
+			var dir := to / gap if gap > 0.5 else -_shot_dir
+			var turn := 0.62 + _shot_t * 0.05
+			var side := 1.0 if _shot_dir.cross(Vector3.UP).dot(dir) <= 0.0 else -1.0
+			var back := (-dir).rotated(Vector3.UP, side * turn)
+			var at := _shot_a + dir * minf(gap * 0.16, 1.0) + Vector3(0, 0.5, 0)
+			var eye := _shot_a + back * (3.5 - minf(_shot_t * 0.16, 0.4)) + Vector3(0, 1.25, 0)
+			_pose = _look(_glide(_free(_shot_a + Vector3(0, 0.9, 0), eye), dt), at)
+			_pose_fov = 48.0
 		"orbit":
 			var c := player_pos
 			if target_pos != null:
 				c = (player_pos + (target_pos as Vector3)) * 0.5
 			_orbit_centre = _orbit_centre.lerp(c + Vector3(0, 1.1, 0), 1.0 - exp(-1.2 * dt))
-			_orbit_ang += deg_to_rad(_orbit.z) * dt
-			var e := _orbit_centre + Vector3(sin(_orbit_ang) * _orbit.x, _orbit.y - 1.1, cos(_orbit_ang) * _orbit.x)
-			# A pillar may pass between the lens and the fighters; the lens only goes round it.
+			# Something solid in front of the lens: rise over it and hurry past.
+			var blocked := arena != null and not arena.has_los(_eye if _eye.x != INF else _orbit_centre, _orbit_centre)
+			_orbit_up = lerpf(_orbit_up, 1.0 if blocked else 0.0, 1.0 - exp(-(2.5 if blocked else 0.7) * dt))
+			_orbit_ang += deg_to_rad(_orbit.z) * dt * (1.0 + 2.5 * _orbit_up)
+			var e := _orbit_centre + Vector3(sin(_orbit_ang) * _orbit.x, _orbit.y - 1.1 + 2.6 * _orbit_up, cos(_orbit_ang) * _orbit.x)
 			var lim := (arena.half_size if arena != null else 16.0) - 0.4
 			e = Vector3(clampf(e.x, -lim, lim), e.y, clampf(e.z, -lim, lim))
 			_pose = _look(_glide(arena.push_out(e, 0.5) if arena != null else e, dt), _orbit_centre)

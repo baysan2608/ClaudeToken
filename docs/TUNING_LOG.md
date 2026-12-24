@@ -17,3 +17,8 @@
 | 13 | Tests: heavy earth gather kept the stone's temperature while adding ambient mass (heat from nothing) | gather preserves total heat (temperature dilutes) | Energy ledger exact |
 | 14 | Tests: drawing from a partly frozen puddle ignored latent heat | drawn water carries the source's ice fraction and exact energy | 10-min soak ledger drift 83 HU → within tolerance |
 | 15 | Ledger rounding: thermal results passed through Vector2 (32-bit floats) | `Thermal.heat()` / `boil()` return 64-bit floats; Vector2 wrappers kept for compatibility | Ledgers accumulate no float32 rounding |
+| 16 | Simulated duels: fire rivals walked into the first stone every time (the flight is shorter than their reaction) | a stone torn up within 9 m is a telegraph: the reaction clock starts at the wind-up | Defence is based on reading the thrower; levels separate cleanly |
+| 17 | Rivals dithered at the edge of their range (closing and circling alternated each tick) | 0.5 m of hysteresis on both edges of the preferred range | Reversals 1.8/s to under 0.7/s |
+| 18 | Heavy plays left the defence down from the moment they started, so rivals stood in incoming fire | the opening starts when the action ends, and an open charge or channel can be dropped to defend | Punish window is real and readable, not random |
+| 19 | Camera pulled to the player's neck next to a pillar | soft lock looks for the smallest turn that clears the pillar (checked 15 times a second, with a short look-ahead) | Rival in frame 99.6-100 % of simulated duel time in both arenas |
+| 20 | Heavy hits and perfect deflects felt weightless | hit-stop: the world is held 2-5 ticks, input is queued, at most one stop per 14 ticks | Same simulation result with and without (tested) |

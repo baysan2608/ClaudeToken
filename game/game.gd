@@ -208,6 +208,7 @@ func lesson_info() -> Dictionary:
 
 ## Fight or practise the current item again.
 func rematch() -> void:
+	_seed += 101      # the rival doesn't repeat itself
 	var pinned: bool = scen_def.has("duel") and int(scen_def.duel.level) >= 0
 	load_scenario("%s@%d" % [scenario_id, activity.duel.level] if pinned else scenario_id)
 

@@ -1105,7 +1105,7 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 	var gait := 0.55
 	var side := across * _strafe
 	# Hysteresis on both edges of the band: once closing (or backing off), finish the job.
-	var slack := minf(1.0, (band.y - band.x) * 0.3)
+	var slack := minf(0.5, (band.y - band.x) * 0.3)
 	if dist > band.y:
 		_gap = 1
 	elif dist < band.x:

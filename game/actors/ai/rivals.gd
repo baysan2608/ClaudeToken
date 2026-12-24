@@ -80,7 +80,7 @@ const DEFS := {
 		"mind": {
 			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65,
 			"plays": {"lance": 2.2, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 3.6, "melt": 2.4,
-				"absorb": 1.2, "refill": 3.0},
+				"absorb": 2.8, "refill": 3.0},
 			"answers": {"magma": 2.4, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
 			"close": 0.7, "openings": 0.6}},
 }

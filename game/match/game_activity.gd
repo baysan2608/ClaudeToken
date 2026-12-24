@@ -108,6 +108,9 @@ func update(g: Game, dt: float) -> void:
 		_slow -= dt / maxf(Engine.time_scale, 0.05)
 		if _slow <= 0.0:
 			_end_slow()
+	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
+		var lost := g.opponent if duel.round_result == "player" else g.player
+		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
 	var want := 0.0
 	if duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S:
 		want = 1.0

@@ -35,12 +35,13 @@ func _rounds(id: String) -> void:
 	check(wall < 0.01 * secs, "%s never grinds into walls (%.1f of %.0f s)" % [id, wall, secs])
 	# A rock dropped mid-melt singes whoever was holding it; more than that means standing in lava.
 	check(burnt < 0.07 * secs, "%s keeps off the lava (%d burns in %.0f s)" % [id, burnt, secs])
-	# Kit coverage. Situational plays may need more rounds: fight on until seen, against stone throwers.
+	# Kit coverage. Situational plays may need more rounds: fight on until seen, against somebody
+	# who throws stones and somebody who leaves hot rock lying around.
 	var mind: Dictionary = Rivals.get_def(id).mind
 	var want: Array = (mind.plays as Dictionary).keys()
 	var s := 20
 	while s < 32 and not want.all(func(k: String) -> bool: return used.has(k)):
-		var r := DuelSim.run({"rival": id, "level": 2, "seed": s, "foe": "mason", "foe_level": 0})
+		var r := DuelSim.run({"rival": id, "level": 2, "seed": s, "foe": "mason" if s % 2 == 0 else "ember", "foe_level": 0})
 		for k: String in r.stats:
 			used[k] = int(used.get(k, 0)) + int(r.stats[k])
 		s += 1
