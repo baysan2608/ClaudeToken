@@ -1,20 +1,27 @@
 #!/usr/bin/env python
-"""Build the Fourfold training fighter from nothing.
+"""Build the Fourfold fighter from nothing.
 
     /home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py            # run from the repo root
 
 Writes
-    assets_src/fighter.blend                         (armature + skinned mesh + all actions, fake-user'd)
-    game/assets/characters/fighter.glb               (glTF binary, +Y up, skin + one animation per clip)
-    game/assets/characters/fighter_clips.json        (duration / loop / contact / notes per clip)
+    assets_src/fighter.blend                              (armature + skinned meshes + all actions, fake-user'd)
+    game/assets/characters/fighter.glb                    (glTF binary, +Y up, skin + one animation per clip, no images)
+    game/assets/characters/fighter_clips.json             (duration / loop / contact / notes per clip)
+    game/assets/characters/textures/fighter_*.png         (albedo / normal / orm atlases, baked with Cycles)
 
-Pipeline: factory-empty scene -> armature (fighter_skeleton) -> procedural low-poly mesh with explicit weights
-(fighter_mesh) -> pose engine / IK clip catalogue (fighter_pose, fighter_dsl, fighter_clips) baked to 30 fps
-LINEAR-keyed actions -> save .blend -> glTF export -> clip json.
+Pipeline: signed-distance sculpts and cloth simulation (sculpt_*.py, garments_*.py, cloth.py) -> decimate, unwrap, pack, weight
+(lowpoly.py, parts list in fighter_character.py) -> paint + bake (textures.py) -> rig (fighter_scene.py) -> pose engine / IK clip
+catalogue (fighter_pose, fighter_dsl, fighter_clips) baked to 30 fps actions -> .blend, glTF, json.
+
+Every stage is cached in build/fighter_cache, keyed by the source code it depends on: a clip edit rebuilds in seconds, a clean
+build takes roughly 20-40 minutes on four cores.   --no-bake skips texture baking,   --fresh ignores the cache.
 """
 import argparse
+import hashlib
 import json
 import os
+import pickle
+import shutil
 import struct
 import sys
 import time
@@ -24,11 +31,96 @@ sys.path.insert(0, HERE)
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 
 import fighter_clips as C  # noqa: E402
 import fighter_dsl as dsl  # noqa: E402
 import fighter_pose as fp  # noqa: E402
 import fighter_scene as fsc  # noqa: E402
+import parts as prt  # noqa: E402
+
+TEX_DIR = os.path.join(REPO, "game", "assets", "characters", "textures")
+GEOMETRY = ("sdf", "cloth", "parts", "garment_util", "garments_base", "garments_outfits", "sculpt_body", "sculpt_head", "sculpt_hair", "sculpt_skin",
+            "lowpoly", "fighter_character", "fighter_skeleton", "fighter_scene")
+_GEO_KEY = prt._module_key(GEOMETRY).hexdigest()[:12]
+_TEX_BASE = prt._module_key(("textures", "clay"))
+
+
+def log(*a):
+    print("[fighter]", *a, flush=True)
+
+
+def geometry(outfits):
+    """(parts list, packed low-poly data)."""
+    import fighter_character as fc
+    parts = fc.base_parts() + fc.outfit_parts(outfits)
+    p = os.path.join(prt.CACHE, f"low_{_GEO_KEY}_{len(parts)}.pkl")
+    if os.path.exists(p):
+        return parts, pickle.load(open(p, "rb"))
+    low = fsc.build_low(parts, log)
+    pickle.dump(low, open(p, "wb"), protocol=4)
+    return parts, low
+
+
+def _bake_key(parts, low):
+    """Everything an atlas depends on: painting code, sculpts and unwrapped low-poly parts."""
+    h = _TEX_BASE.copy()
+    for p in parts:
+        h.update(repr((p.name, p.kind, p.slot, p.shade, p.rim)).encode())
+        for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name][k] for k in ("co", "tri", "uv")]:
+            h.update(np.ascontiguousarray(a).tobytes())
+    return h.hexdigest()[:12]
+
+
+def bake(parts, low, atlases=None, size=1024):
+    """Bake every atlas that is not cached yet and copy the results into the game."""
+    import textures as tx
+    os.makedirs(TEX_DIR, exist_ok=True)
+    tx.weave_tile(os.path.join(TEX_DIR, "fighter_weave"))
+    for atlas in dict.fromkeys(p.atlas for p in parts):
+        if atlases and atlas not in atlases:
+            continue
+        pre = os.path.join(prt.CACHE, f"tex_{_bake_key([p for p in parts if p.atlas == atlas], low)}_{size}", f"fighter_{atlas}")
+        if not all(os.path.exists(f"{pre}_{m}.png") for m in tx.MAPS):
+            t = time.time()
+            fsc.clear_scene()
+            items = []
+            for p in parts:
+                if p.atlas != atlas:
+                    continue
+                _, (V, Q, at) = fsc.high_mesh(p)
+                hi = tx.high_object(p, V, Q, at)
+                lo = fsc.low_object("low_" + p.name, low[p.name], p.slot)
+                items.append((lo, hi, p))
+            res = tx.bake_atlas([(lo, hi, 0.0035 if p.kind in ("eye", "brow") else 0.0085) for lo, hi, p in items], size, log=log,
+                                groups=[p.node.split("_")[1] if p.node != "body" else "body" for _, _, p in items])
+            cov, miss = tx.compose(res, pre)
+            log(f"baked {atlas}: coverage {cov * 100:.0f} %, ray misses {miss * 100:.2f} %, {time.time() - t:.0f} s")
+        for m in tx.MAPS:
+            shutil.copyfile(f"{pre}_{m}.png", os.path.join(TEX_DIR, f"fighter_{atlas}_{m}.png"))
+    for f in sorted(os.listdir(TEX_DIR)):
+        if f.endswith(".png"):
+            write_texture_import(os.path.join(TEX_DIR, f))
+
+
+def write_texture_import(png):
+    """Godot import settings: VRAM compression (ASTC/ETC2 on iOS), mipmaps, normal maps flagged."""
+    path = png + ".import"
+    nm = png.endswith("_normal.png")
+    want = {"compress/mode": "2", "compress/high_quality": "false", "compress/normal_map": "1" if nm else "2",
+            "mipmaps/generate": "true", "detect_3d/compress_to": "0", "process/fix_alpha_border": "false"}
+    if os.path.exists(path):
+        s = open(path).read().split("\n")
+        for i, ln in enumerate(s):
+            k = ln.split("=")[0]
+            if k in want:
+                s[i] = f"{k}={want[k]}"
+        s = "\n".join(s)
+    else:
+        s = '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[deps]\n\nsource_file="res://assets/characters/textures/' + os.path.basename(png) + '"\n\n[params]\n\n'
+        s += "\n".join(f"{k}={v}" for k, v in want.items()) + "\n"
+    open(path, "w").write(s)
+
 
 # the exact clip names required by the game (also the export order)
 SPEC_ORDER = [
@@ -45,10 +137,13 @@ SPEC_ORDER = [
 
 def build(args):
     t0 = time.time()
-    arm, mesh_ob, mb = fsc.build_scene()
+    parts, low = geometry(("player", "mason", "tide", "ember", "vane", "dummy") if args.outfits is None else tuple(x for x in args.outfits.split(",") if x))
+    if not args.no_bake:
+        bake(parts, low, args.atlas.split(",") if args.atlas else None)
+    arm, meshes = fsc.build_scene(parts, low)
     rig = fp.RigModel(arm)
-    tris = sum(len(f) - 2 for f in mb.faces)
-    print(f"[fighter] mesh: {len(mb.verts)} verts, {tris} tris, bones: {len(arm.data.bones)}")
+    for nm, ob in meshes.items():
+        log(f"{nm}: {len(ob.data.vertices)} verts, {len(ob.data.polygons)} tris, materials {[m.name for m in ob.data.materials]}")
 
     missing = [n for n in SPEC_ORDER if n not in C.CLIPS]
     extra = [n for n in C.CLIPS if n not in SPEC_ORDER]
@@ -106,7 +201,8 @@ def build(args):
 
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
-    mesh_ob.select_set(True)
+    for ob in meshes.values():
+        ob.select_set(True)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.export_scene.gltf(
         filepath=glb_path,
@@ -116,7 +212,7 @@ def build(args):
         export_apply=False,
         export_materials="EXPORT",
         export_normals=True,
-        export_texcoords=False,
+        export_texcoords=True,
         export_tangents=False,
         export_vertex_color="NONE",
         export_cameras=False,
@@ -146,7 +242,7 @@ def build(args):
     check_glb(glb_path, SPEC_ORDER)
     patch_godot_import(glb_path + ".import", clips_json)
     print(f"[fighter] done in {time.time() - t0:.1f}s")
-    return arm, mesh_ob, clips_json
+    return arm, meshes, clips_json
 
 
 POST_IMPORT = "res://assets/characters/fighter_post_import.gd"
@@ -196,6 +292,12 @@ def check_glb(path, expect):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
+    ap.add_argument("--no-bake", action="store_true")
+    ap.add_argument("--atlas", default=None, help="bake only these atlases (comma separated)")
+    ap.add_argument("--outfits", default=None, help="build only these outfits (comma separated; empty = base only)")
+    ap.add_argument("--fresh", action="store_true", help="ignore cached sculpts, simulations and bakes")
     ap.add_argument("--out-dir", default=None, help="write the three outputs here instead of the repo locations")
     a = ap.parse_args(sys.argv[1:])
+    if a.fresh:
+        shutil.rmtree(prt.CACHE, ignore_errors=True)
     build(a)

@@ -3,6 +3,7 @@ import math
 
 from mathutils import Vector
 
+import fighter_hands as fh
 import fighter_pose as fp
 from fighter_pose import (ALL_CHANNELS, ROT_CHANNELS, FPS, HAND_FIELDS, FOOT_FIELDS, merge_hand, merge_foot,
                           mirror_state, Timeline, blA)
@@ -129,7 +130,8 @@ class ClipDef:
         self.keys = keys          # list of (t_seconds, spec, ease)
         self.contact = contact
         self.notes = notes
-        self.lag = {"neck": 1.0, "head": 2.0} if lag is None else lag
+        # frames of delay per channel: the hips lead, the head and neck follow through
+        self.lag = {"hips": -0.8, "neck": 1.0, "head": 2.0} if lag is None else lag
         self.mirror_of = mirror_of
         self.extra = extra or {}
 
@@ -161,6 +163,8 @@ def build_clip(rig, cd, rest=None):
             continue
         st = tl.eval(float(f))
         for ch, lag in cd.lag.items():
+            if lag < 0 and not cd.loop:
+                lag *= min(1.0, f / 2.0, (N - f) / 2.0)          # clips still start and end exactly on their key poses
             if lag:
                 st[ch] = tl.eval(float(f) - lag)[ch]
         states.append(st)
@@ -197,6 +201,7 @@ def build_clip(rig, cd, rest=None):
     ctx = {}
     for f, st in enumerate(states):
         ql, hips_loc, diag = rig.solve(st, ctx)
+        fh.add_fingers(ql, cd.name, f, N, cd.loop)
         frames.append((ql, hips_loc))
         diags.append(diag)
     return dict(frames=frames, diags=diags, states=states, n=N, loop=cd.loop)

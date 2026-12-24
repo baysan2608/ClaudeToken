@@ -1,0 +1,396 @@
+"""Surface painting (per-vertex, on the high-poly sculpt) and Cycles baking of the PBR atlases.
+
+Painted attributes per high vertex: rgb albedo, roughness, bump height.  A node material adds fibre-scale detail on top.
+Albedo is light and near-neutral on purpose: the game tints every slot by multiplying albedo_color."""
+import os
+
+import bpy
+import numpy as np
+
+import clay
+import sculpt_body as sb
+import sculpt_head as sh
+from lowpoly import curvature, normals
+from sdf import F, gauss, noise, sstep
+from sdf import interp as _interp
+
+SIZE = 1024
+MAPS = ("albedo", "normal", "orm")
+
+
+def interp(x, xs, ys):
+    return _interp(np.clip(np.asarray(x, float), xs[0], xs[-1]), xs, ys)
+
+
+def mix(a, b, t):
+    t = np.asarray(t)[..., None] if np.ndim(t) else t
+    return np.asarray(a) * (1 - t) + np.asarray(b) * t
+
+
+def _base(n, rgb):
+    return np.tile(np.array(rgb, F), (n, 1))
+
+
+def paint_skin(part, V, Q, N, C, at):
+    n = len(V)
+    M = V.copy()
+    M[:, 0] = np.abs(M[:, 0])
+    x, y, z = M.T
+    rgb = _base(n, (0.90, 0.885, 0.87))
+    rgb = rgb * (1 + 0.035 * noise(V, 0.045, 1) + 0.020 * noise(V, 0.014, 2))[:, None]
+    red = np.zeros(n)
+    rough = np.full(n, 0.93)
+    h = np.zeros(n)
+    if part.name == "head":
+        red = np.maximum(red, 0.55 * gauss((x - 0.046, 0.020), (z - 1.606, 0.016), (y - 0.070, 0.04)))        # cheeks
+        red = np.maximum(red, 0.60 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
+        red = np.maximum(red, 0.65 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
+        red = np.maximum(red, 0.35 * gauss((x - 0.032, 0.017), (z - 1.634, 0.012), (y - 0.085, 0.02)))         # lids
+        # lips
+        lip = np.zeros(n)
+        up = interp(x, [0, 0.0065, 0.015, 0.0245, 0.028], [1.5735, 1.5752, 1.5728, 1.5668, 1.5650])
+        lo = interp(x, [0, 0.010, 0.020, 0.0265, 0.028], [1.5535, 1.5545, 1.5595, 1.5640, 1.5650])
+        lip = sstep(-0.0008, 0.0009, z - lo) * sstep(-0.0008, 0.0009, up - z) * (y > 0.06) * (x < 0.028)
+        rgb = mix(rgb, (0.80, 0.56, 0.52), lip * 0.80)
+        rough = rough - 0.22 * lip
+        line = np.exp(-((z - interp(x, [0, 0.007, 0.015, 0.027], [1.5648, 1.5656, 1.5650, 1.5650])) / 0.0011) ** 2) * (x < 0.0275) * (y > 0.06)
+        rgb = mix(rgb, (0.40, 0.25, 0.23), 0.75 * line)
+        # lash line and lid crease
+        t = np.abs(sh.eye_opening(x, z))
+        near = (np.abs(x - sh.EYE_C[0]) < 0.0172) & (y > 0.066)
+        lash = np.exp(-(t / 0.0011) ** 2) * near * np.where(z > sh.EYE_C[2] - 0.0005, 1.0, 0.45)
+        rgb = mix(rgb, (0.16, 0.12, 0.11), np.clip(0.92 * lash, 0, 1))
+        rgb = mix(rgb, (0.62, 0.48, 0.45), 0.40 * gauss((x - 0.032, 0.020), (z - 1.6400, 0.0075), (y - 0.08, 0.02)))
+        # forehead highlight, stubble shadow on the jaw
+        jaw = sstep(1.592, 1.565, z) * sstep(1.500, 1.522, z) * sstep(-0.005, 0.02, y) * (1 - lip)
+        rgb = mix(rgb, rgb * (0.90, 0.92, 0.95), 0.55 * jaw)
+        rough = rough + 0.06 * jaw - 0.10 * gauss((x, 0.02), (z - 1.600, 0.03), (y - 0.1, 0.02))
+    elif part.name == "hand":
+        L = sb.hand_local(V)
+        for nm, (uu, s0, ln, r0, r1) in sb.FINGERS.items():
+            fan = uu * 0.16
+            for f in (0.0, 0.46, 0.76):
+                red = np.maximum(red, (0.62 if f == 0 else 0.48) * gauss((L[:, 0] - s0 - ln * f, 0.0085), (L[:, 1] - uu - fan * f, 0.010)) * sstep(0.004, -0.004, L[:, 2]))
+            red = np.maximum(red, 0.40 * gauss((L[:, 0] - s0 - ln + 0.005, 0.010), (L[:, 1] - uu - fan, 0.009)))
+            nl = gauss((L[:, 0] - (s0 + ln - 0.0068), 0.0062), (L[:, 1] - uu - fan, 0.0052)) * (L[:, 2] < -0.001)
+            nl = sstep(0.35, 0.55, nl)
+            rgb = mix(rgb, (0.98, 0.90, 0.87), 0.6 * nl)
+            rough = rough - 0.30 * nl
+        red = np.maximum(red, 0.28 * sstep(0.002, 0.012, L[:, 2]))
+    else:
+        d = np.linalg.norm(M - sb.EL, axis=1)
+        red = 0.35 * np.exp(-(d / 0.035) ** 2) + 0.18 * np.exp(-(np.linalg.norm(M - sb.SH, axis=1) / 0.06) ** 2)
+    rgb = mix(rgb, rgb * (1.02, 0.76, 0.70), np.clip(red, 0, 1))
+    rgb = rgb * mix((1, 1, 1), (0.93, 0.74, 0.70), np.clip(-C * 1.6, 0, 0.8)) * (1 + np.clip(C * 0.9, -0.22, 0.08))[:, None]
+    return rgb, rough, h
+
+
+def paint_eye(part, V, Q, N, C, at):
+    q = V - np.array(sh.EYE_C, F)
+    q = q / np.linalg.norm(q, axis=1, keepdims=True)
+    # gaze: straight ahead, a hair inwards
+    g = np.array([-0.03, 1.0, -0.02])
+    g /= np.linalg.norm(g)
+    a = np.degrees(np.arccos(np.clip(q @ g, -1, 1)))
+    rgb = _base(len(V), (1.0, 0.985, 0.97))
+    rgb = mix(rgb, (0.86, 0.66, 0.60), 0.6 * sstep(38, 68, a))
+    ang = np.arctan2(q[:, 2], q[:, 0])
+    iris = sstep(25.5, 24.0, a)
+    fib = 0.75 + 0.25 * np.sin(ang * 23 + 2 * np.sin(ang * 7))
+    icol = mix(np.array((0.30, 0.185, 0.095)), np.array((0.50, 0.33, 0.17)), sstep(22, 11, a) * fib)
+    icol = icol * (0.55 + 0.75 * sstep(0.5, -0.8, q[:, 2] / np.sin(np.radians(25))))[:, None]
+    icol = mix(icol, (0.05, 0.035, 0.03), sstep(21.0, 24.5, a))
+    rgb = mix(rgb, icol, iris)
+    rgb = mix(rgb, (0.012, 0.010, 0.010), sstep(11.0, 9.6, a))
+    # painted catch light and lid shadow keep the eyes alive at any light angle
+    c = np.array([0.26, 1.0, 0.235])
+    c /= np.linalg.norm(c)
+    b = np.degrees(np.arccos(np.clip(q @ c, -1, 1)))
+    rgb = mix(rgb, (1.0, 1.0, 1.0), sstep(5.2, 3.8, b))
+    rgb = rgb * (1 - 0.55 * sstep(0.10, 0.36, q[:, 2]))[:, None]
+    return rgb, np.full(len(V), 0.12), np.zeros(len(V))
+
+
+def paint_cloth(part, V, Q, N, C, at, tone=1.0, contrast=1.0):
+    n = len(V)
+    rgb = _base(n, (0.86, 0.86, 0.86))
+    rgb = rgb * (1 + 0.050 * noise(V, 0.11, 21) + 0.030 * noise(V, 0.030, 22))[:, None]
+    rough = np.full(n, 0.90) - 0.05 * noise(V, 0.06, 23)
+    h = np.zeros(n)
+    # worn, sun-bleached ridges and deep folds
+    c = np.clip(C, -0.6, 0.6) * contrast
+    rgb = rgb * (1 + np.where(c > 0, 0.42, 0.62) * c)[:, None]
+    if "seam" in at:
+        s = at["seam"]
+        h -= 0.0011 * np.exp(-(s / 0.0016) ** 2)
+        h += 0.0007 * np.exp(-((s - 0.0050) / 0.0026) ** 2)
+        rgb = rgb * (1 - 0.42 * np.exp(-(s / 0.0018) ** 2) + 0.10 * np.exp(-((s - 0.0050) / 0.0024) ** 2))[:, None]
+        rgb = rgb * (1 - 0.16 * np.exp(-((s - 0.0092) / 0.0010) ** 2))[:, None]
+    if "edge" in at:
+        e = at["edge"]
+        fray = np.exp(-(e / 0.0030) ** 2) * (0.7 + 0.5 * noise(V, 0.006, 24))
+        rgb = rgb * (1 + 0.20 * fray)[:, None]
+        h -= 0.0009 * np.exp(-((e - 0.0095) / 0.0013) ** 2)
+        rgb = rgb * (1 - 0.32 * np.exp(-((e - 0.0095) / 0.0014) ** 2))[:, None]
+    if "rim" in at:
+        rgb = rgb * (1 - 0.25 * at["rim"])[:, None]
+    # dust and scuffs towards the ground
+    z = V[:, 2]
+    dust = sstep(0.62, 0.36, z) * (0.6 + 0.6 * noise(V, 0.05, 25))
+    rgb = mix(rgb, rgb * (1.10, 1.04, 0.94), np.clip(dust, 0, 1) * 0.6)
+    return rgb * tone * part.shade, rough, h
+
+
+def paint_wraps(part, V, Q, N, C, at):
+    n = len(V)
+    b = at.get("band", np.zeros(n))
+    e = at.get("edge", np.full(n, 1.0))
+    rgb = _base(n, (0.92, 0.905, 0.88))
+    rgb = rgb * (1 + 0.07 * noise(V, 0.040, 31) + 0.05 * noise(V, 0.012, 32))[:, None]
+    # every band sits on top of the previous one: dark tuck under the edge, bright worn lip
+    rgb = rgb * (0.80 + 0.22 * b ** 0.7)[:, None]
+    rgb = rgb * (1 - 0.40 * np.exp(-(e / 0.0014) ** 2))[:, None]
+    lip = np.exp(-((b - 0.93) / 0.06) ** 2)
+    rgb = rgb * (1 + 0.10 * lip * (0.6 + 0.6 * noise(V, 0.007, 33)))[:, None]
+    stain = np.clip(noise(V, 0.060, 34) - 0.25, 0, 1)
+    rgb = mix(rgb, rgb * (0.88, 0.80, 0.68), stain * 0.8)
+    if "arm" in part.name:
+        L = sb.hand_local(V)
+        rgb = mix(rgb, rgb * (0.80, 0.74, 0.66), 0.55 * sstep(0.045, 0.075, L[:, 0]))
+    if "shin" in part.name:
+        rgb = mix(rgb, rgb * (0.82, 0.75, 0.65), 0.7 * sstep(0.22, 0.10, V[:, 2]))
+    rgb = rgb * (1 + np.clip(C, -0.5, 0.4) * 0.45)[:, None]
+    h = 0.00035 * np.sin(b * 60)
+    return rgb * part.shade, np.full(n, 0.93), h
+
+
+def paint_hair(part, V, Q, N, C, at):
+    n = len(V)
+    rgb = _base(n, (0.80, 0.775, 0.75))
+    c = np.clip(C, -0.7, 0.7)
+    rgb = rgb * (1 + 0.95 * c)[:, None]
+    rgb = rgb * (1 + 0.12 * noise(V, 0.018, 41) + 0.10 * noise(V * (3.0, 3.0, 0.6), 0.006, 42))[:, None]
+    return np.clip(rgb, 0.05, 1.0), np.full(n, 0.55) - 0.10 * np.clip(c, 0, 1), np.zeros(n)
+
+
+def paint_brow(part, V, Q, N, C, at):
+    n = len(V)
+    rgb = _base(n, (0.80, 0.78, 0.76)) * (1 + 0.35 * noise(V * (0.5, 1, 2.4), 0.0030, 43))[:, None]
+    return rgb, np.full(n, 0.98), np.zeros(n)
+
+
+def paint_sole(part, V, Q, N, C, at):
+    n = len(V)
+    rgb = _base(n, (0.62, 0.59, 0.54)) * (1 + 0.10 * noise(V, 0.02, 51) + 0.07 * noise(V, 0.006, 52))[:, None]
+    low = sstep(0.010, 0.002, V[:, 2])
+    rgb = rgb * (1 - 0.30 * low)[:, None]
+    return rgb, np.full(n, 0.80), -0.0006 * (np.sin(V[:, 1] * 900) > 0.3) * low
+
+
+def paint_leather(part, V, Q, N, C, at):
+    rgb, rough, h = paint_cloth(part, V, Q, N, C, at, contrast=0.8)
+    v = noise(V, 0.0055, 61)
+    crack = np.exp(-(v / 0.10) ** 2)
+    rgb = rgb * (1 - 0.10 * crack)[:, None] * (1 + 0.08 * noise(V, 0.09, 62))[:, None]
+    return rgb * (1.02, 1.0, 0.96), np.full(len(V), 0.72) + 0.08 * noise(V, 0.03, 63), h - 0.00025 * crack
+
+
+PAINT = {"skin": paint_skin, "eye": paint_eye, "cloth": paint_cloth, "wraps": paint_wraps, "hair": paint_hair, "brow": paint_brow,
+         "sole": paint_sole, "leather": paint_leather}
+# (noise scale 1/m, bump strength, stretch) of the fibre detail added in the shader
+FIBRE = {"skin": (900, 0.05), "eye": (100, 0.0), "cloth": (650, 0.16), "wraps": (750, 0.20), "hair": (900, 0.22), "brow": (1500, 0.3),
+         "sole": (500, 0.10), "leather": (380, 0.12)}
+
+
+def make_material(part):
+    m = bpy.data.materials.new("hi_" + part.name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    a = nt.nodes.new("ShaderNodeAttribute")
+    a.attribute_name = "paint"
+    sc, st = FIBRE[part.kind]
+    co = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.0, 1.0, 0.22) if part.kind == "hair" else (1.0, 1.0, 1.0)
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = sc
+    nz.inputs["Detail"].default_value = 3
+    nt.links.new(co.outputs["Object"], mp.inputs[0])
+    nt.links.new(mp.outputs[0], nz.inputs["Vector"])
+    # albedo: +-6 % fibre variation
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    amp = 0.0 if part.kind == "eye" else (0.05 if part.kind == "skin" else 0.13)
+    mr.inputs[3].default_value, mr.inputs[4].default_value = 1 - amp, 1 + amp
+    nt.links.new(nz.outputs[0], mr.inputs[0])
+    mu = nt.nodes.new("ShaderNodeVectorMath")
+    mu.operation = "SCALE"
+    nt.links.new(a.outputs["Color"], mu.inputs[0])
+    nt.links.new(mr.outputs[0], mu.inputs["Scale"])
+    nt.links.new(mu.outputs[0], b.inputs["Base Color"])
+    r = nt.nodes.new("ShaderNodeAttribute")
+    r.attribute_name = "rough"
+    nt.links.new(r.outputs["Fac"], b.inputs["Roughness"])
+    if st:
+        bp = nt.nodes.new("ShaderNodeBump")
+        bp.inputs["Strength"].default_value = st
+        bp.inputs["Distance"].default_value = 0.001
+        nt.links.new(nz.outputs[0], bp.inputs["Height"])
+        nt.links.new(bp.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def high_object(part, V, Q, attrs):
+    """Painted, displaced high-poly object ready for baking."""
+    N = normals(V, Q)
+    C = curvature(V, Q)
+    rgb, rough, h = PAINT[part.kind](part, V, Q, N, C, attrs)
+    assert np.isfinite(rgb).all() and np.isfinite(rough).all() and np.isfinite(h).all(), part.name
+    V = V + N * h[:, None].astype(F)
+    ob = clay.mesh_object("hi_" + part.name, V, Q)
+    me = ob.data
+    ca = me.attributes.new("paint", "FLOAT_COLOR", "POINT")
+    col = np.ones((len(V), 4), F)
+    col[:, :3] = np.clip(rgb, 0.004, 1.0)
+    ca.data.foreach_set("color", col.ravel())
+    ra = me.attributes.new("rough", "FLOAT", "POINT")
+    ra.data.foreach_set("value", np.clip(rough, 0.05, 1).astype(F))
+    me.materials.append(make_material(part))
+    return ob
+
+
+# --- baking ---------------------------------------------------------------------------------------------------------
+def _image(name, size, data):
+    im = bpy.data.images.new(name, size, size, alpha=True, float_buffer=True)
+    im.colorspace_settings.name = "Non-Color"
+    im.generated_color = (0, 0, 0, 0)
+    return im
+
+
+def bake_atlas(items, size=SIZE, ao_samples=48, log=print, groups=None):
+    """items: [(low object, high object, extrusion)].  Returns dict of float arrays (size, size, 3) + coverage mask."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.use_denoising = False
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("bake")
+    sc.world.light_settings.distance = 0.12
+    bk = sc.render.bake
+    bk.use_selected_to_active = True
+    bk.use_clear = False
+    bk.margin = 0
+    bk.use_pass_direct = bk.use_pass_indirect = False
+    bk.use_pass_color = True
+    bk.normal_space = "TANGENT"
+    res = {}
+    passes = (("albedo", "DIFFUSE", 6), ("normal", "NORMAL", 6), ("rough", "ROUGHNESS", 1), ("ao", "AO", ao_samples))
+    highs = [h for _, h, _ in items]
+    for nm, typ, smp in passes:
+        im = _image("bake_" + nm, size, True)
+        sc.cycles.samples = smp
+        for low, high, ext in items:
+            m = low.data.materials[0]
+            nt = m.node_tree
+            node = nt.nodes.get("bake") or nt.nodes.new("ShaderNodeTexImage")
+            node.name = "bake"
+            node.image = im
+            nt.nodes.active = node
+            # occlusion only comes from pieces that are worn together
+            g = groups[highs.index(high)] if groups else None
+            for k, h in enumerate(highs):
+                h.hide_render = not (h is high or (typ == "AO" and (groups is None or groups[k] == g)))
+            bk.cage_extrusion = ext
+            bk.max_ray_distance = ext * 2.6
+            bpy.ops.object.select_all(action="DESELECT")
+            high.hide_render = False
+            high.select_set(True)
+            low.select_set(True)
+            bpy.context.view_layer.objects.active = low
+            bpy.ops.object.bake(type=typ)
+        px = np.empty(size * size * 4, F)
+        im.pixels.foreach_get(px)
+        res[nm] = px.reshape(size, size, 4)
+        bpy.data.images.remove(im)
+        log(f"[bake]   {nm}")
+    for h in highs:
+        h.hide_render = False
+    return res
+
+
+def dilate(img, mask, it=12):
+    """Grow the baked islands into the empty margin (prevents mip bleeding)."""
+    img, m = img.copy(), mask.copy()
+    for _ in range(it):
+        acc = np.zeros_like(img)
+        cnt = np.zeros(m.shape, F)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            s = np.roll(np.roll(img, dy, 0), dx, 1)
+            k = np.roll(np.roll(m, dy, 0), dx, 1).astype(F)
+            acc += s * k[..., None]
+            cnt += k
+        g = (~m) & (cnt > 0)
+        img[g] = acc[g] / cnt[g][:, None]
+        m = m | g
+    if (~m).any() and m.any():
+        img[~m] = img[mask].mean(0)
+    return img
+
+
+def srgb(x):
+    x = np.clip(x, 0, 1)
+    return np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
+
+
+def save(path, rgb):
+    from PIL import Image
+    a = (np.clip(rgb[::-1], 0, 1) * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(a, "RGB").save(path, optimize=True)
+
+
+def compose(res, prefix, ao_in_albedo=0.45):
+    """Write <prefix>_albedo/_normal/_orm.png."""
+    # texels whose rays missed the sculpt have alpha but no data; treat black normals as holes
+    cov = res["albedo"][..., 3] > 0.5
+    ok = cov & (res["normal"][..., 2] > 0.02) & (res["albedo"][..., :3].sum(-1) > 0.004)
+    ao = dilate(res["ao"][..., :1].repeat(3, -1), ok)
+    alb = dilate(res["albedo"][..., :3], ok)
+    nrm = dilate(res["normal"][..., :3], ok)
+    rgh = dilate(res["rough"][..., :1].repeat(3, -1), ok)
+    a = np.clip(ao[..., :1], 0, 1)
+    alb = alb * (1 - ao_in_albedo + ao_in_albedo * a ** 1.2)
+    n = nrm * 2 - 1
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+    os.makedirs(os.path.dirname(prefix), exist_ok=True)
+    save(prefix + "_albedo.png", srgb(alb))
+    save(prefix + "_normal.png", n * 0.5 + 0.5)
+    save(prefix + "_orm.png", np.concatenate([a, rgh[..., :1], np.zeros_like(a)], -1))
+    miss = float((cov & ~ok).sum()) / max(float(cov.sum()), 1)
+    return float(cov.mean()), miss
+
+
+def weave_tile(prefix, size=256, threads=16):
+    """Tileable plain-weave detail (RGBA albedo multiplier whose alpha is the blend strength, and a normal map)."""
+    from PIL import Image
+    y, x = np.mgrid[0:size, 0:size] / size
+    rs = np.random.RandomState(4)
+    wx = np.repeat(rs.uniform(0.82, 1.0, threads), size // threads)          # thread-to-thread variation
+    wy = np.repeat(rs.uniform(0.82, 1.0, threads), size // threads)
+    u, v = x * threads, y * threads
+    over = ((np.floor(u) + np.floor(v)) % 2) == 0
+    prof = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2 * 0.92, 0, 1))
+    warp = prof(u) * (0.70 + 0.30 * np.sin(np.pi * (v % 1))) * wx[None, :]
+    weft = prof(v) * (0.70 + 0.30 * np.sin(np.pi * (u % 1))) * wy[:, None]
+    h = np.where(over, warp, weft)
+    # slubs: a few thicker runs
+    slub = 0.5 + 0.5 * np.sin(2 * np.pi * (x * 2 + 0.35 * np.sin(2 * np.pi * y * 3))) * np.sin(2 * np.pi * y * 5)
+    h = h * (0.92 + 0.08 * slub)
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5
+    n = np.stack([-gx * 5.0, gy * 5.0, np.ones_like(h)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    al = np.clip(0.62 + 0.42 * h, 0, 1.0)
+    rgba = np.dstack([al, al, al, np.full_like(al, 0.34)])
+    os.makedirs(os.path.dirname(prefix), exist_ok=True)
+    Image.fromarray((rgba * 255 + 0.5).astype(np.uint8), "RGBA").save(prefix + "_albedo.png", optimize=True)
+    Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8), "RGB").save(prefix + "_normal.png", optimize=True)

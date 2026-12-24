@@ -264,6 +264,9 @@ def main():
     bpy.ops.wm.open_mainfile(filepath=a.blend)
     arm = bpy.data.objects["FighterArmature"]
     mesh_ob = bpy.data.objects["FighterMesh"]
+    for ob in bpy.data.objects:
+        if ob.name.startswith("outfit_") and not ob.name.startswith("outfit_player_"):
+            ob.hide_render = ob.hide_viewport = True
     clips = json.load(open(a.clips_json))
     rig = fp.RigModel(arm)
     if arm.animation_data is None:

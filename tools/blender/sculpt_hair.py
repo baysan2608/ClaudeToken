@@ -1,0 +1,231 @@
+"""Hair sculpts for the outfit variants (A frame): caps that taper into the skin, locks, topknot, braid, beard."""
+import numpy as np
+
+import clay  # noqa: F401
+import sculpt_head as sh
+import sdf
+from fighter_skeleton import HAIR_CHAIN
+from garment_util import mirror, resample
+from parts import cached
+from sdf import F, capsule, ellipsoid, interp, noise, norm, polyline, smax, smin, sphere, sstep, sub, v3
+
+MODS = ("sdf", "sculpt_head", "fighter_skeleton")
+KNOT = v3(0.0, -0.098, 1.722)
+
+_TH = [0, 25, 45, 58, 70, 80, 90, 98, 112, 135, 160, 180]
+_HL = [1.7050, 1.7045, 1.6960, 1.6780, 1.6600, 1.6250, 1.6230, 1.6620, 1.6480, 1.6050, 1.5850, 1.5800]
+
+
+def theta(P):
+    return np.degrees(np.arctan2(P[:, 0], P[:, 1] + 0.012))
+
+
+def above_hairline(P, dz=0.0, front_dz=0.0):
+    """Approximate distance (m) above the hairline, negative on the face / neck."""
+    a = np.abs(theta(P))
+    return P[:, 2] - interp(a, _TH, _HL) - dz - front_dz * sstep(70, 40, a)
+
+
+def cap(P, thick, taper=0.016, dz=0.0, front_dz=0.0):
+    """Skull offset by `thick` (array or scalar), tapering under the skin at the hairline."""
+    h = above_hairline(P, dz, front_dz) + 0.0025 * noise(P, 0.010, 11)
+    t = -0.0030 + (thick + 0.0030) * sstep(-0.002, taper, h) ** 0.8
+    return (sh.head_only(P) - t) * 0.85
+
+
+def flow_grooves(P, centre, n, amp, seed):
+    """Strand grooves that converge on a point (hair combed towards the knot)."""
+    q = P - centre
+    a = np.arctan2(q[:, 0], q[:, 1] + 0.0)
+    b = np.arctan2(q[:, 2] + 0.03, np.hypot(q[:, 0], q[:, 1]))
+    w = a + 0.5 * np.sin(2 * a + seed) * b * 0.3
+    g = np.sin(w * n + 2.0 * noise(P, 0.05, seed)) * 0.6 + 0.4 * np.sin(w * n * 2.7 + seed)
+    return amp * g
+
+
+def near_polyline(P, pts, radii, reach=0.012):
+    """polyline() that only looks at points near the strand's bounding box; elsewhere the box distance (a lower bound)."""
+    c = np.asarray(pts, F)
+    r = float(np.max(radii))
+    lo, hi = c.min(0) - r, c.max(0) + r
+    d = np.linalg.norm(np.maximum(np.maximum(lo - P, P - hi), 0.0), axis=1).astype(F)
+    m = d < reach
+    if m.any():
+        d[m] = polyline(P[m], c, radii)
+    return d
+
+
+def lock(P, pts, r):
+    """One tapered lock through the given points; r = list of radii."""
+    c, _ = resample(pts, 9)
+    rr = np.interp(np.linspace(0, 1, 9), np.linspace(0, 1, len(r)), r)
+    return near_polyline(P, c, rr.tolist())
+
+
+def _grid(f, lo, hi, vox=0.0016):
+    return sdf.surface_nets(f, lo, hi, vox)
+
+
+# --- player: combed back into a small topknot -------------------------------------------------------------------------
+@cached(MODS)
+def hair_player():
+    rs = np.random.RandomState(5)
+
+    def f(P):
+        a = np.abs(theta(P))
+        side = sstep(62, 88, a) * sstep(1.690, 1.655, P[:, 2])
+        thick = 0.0125 - 0.0080 * side
+        thick = thick + flow_grooves(P, KNOT, 26, 0.0017, 1.3) * (1 - 0.7 * side)
+        thick = thick + 0.0035 * np.exp(-((P[:, 0] - 0.018) / 0.03) ** 2) * sstep(0.02, 0.08, P[:, 1])
+        d = cap(P, thick)
+        # loose strands at the forehead and temples
+        for (x0, z0, x1, z1, r) in LOOSE:
+            d = smin(d, lock(P, [(x0, 0.074, z0), (x0 * 0.6 + x1 * 0.4, 0.096, (z0 + z1) / 2 + 0.014), (x1, 0.0945 - 5 * x1 * x1, z1)],
+                             [0.0050, 0.0052, 0.0012]), 0.004)
+        for sx in (-1, 1):
+            d = smin(d, lock(P, [(sx * 0.066, 0.036, 1.690), (sx * 0.0735, 0.040, 1.655), (sx * 0.0715, 0.036, 1.618)],
+                             [0.0050, 0.0042, 0.0010]), 0.004)
+        return d
+    return _grid(f, (-0.10, -0.13, 1.55), (0.10, 0.13, 1.78))
+
+
+LOOSE = [(0.022, 1.722, 0.040, 1.672, 0.004), (0.010, 1.726, 0.024, 1.666, 0.004), (-0.014, 1.724, -0.030, 1.684, 0.004)]
+
+
+@cached(MODS)
+def knot_player():
+    ax = norm((0.0, -0.80, 0.55))
+
+    def f(P):
+        q = P - KNOT
+        s = q @ ax
+        e1 = norm(np.cross(ax, (1, 0, 0)))
+        ang = np.arctan2(q @ e1, q[:, 0])
+        twist = 0.0016 * np.sin(5 * ang + s * 260)
+        d = ellipsoid(P, KNOT + ax * 0.010, (0.0265, 0.0225, 0.0250), np.stack([np.array([1, 0, 0], F), ax, e1])) - twist
+        for i, (dx, dz) in enumerate(((0.0, 0.004), (0.012, -0.004), (-0.013, -0.002), (0.004, -0.012))):
+            tip = KNOT + v3(dx * 2.6, -0.070 - 0.004 * i, -0.004 + dz * 2.5)
+            d = smin(d, lock(P, [KNOT + ax * 0.020, KNOT + v3(dx * 1.3, -0.046, 0.022 + dz), tip], [0.0110, 0.0085, 0.0012]), 0.004)
+        return d
+    return _grid(f, (-0.07, -0.22, 1.67), (0.07, -0.05, 1.80), 0.0015)
+
+
+# --- mason: cropped hair and a boxed beard ----------------------------------------------------------------------------
+@cached(MODS)
+def hair_mason():
+    def f(P):
+        n = 0.0009 * noise(P, 0.0045, 3)
+        d = cap(P, 0.0042 + n, taper=0.014, front_dz=0.010)
+        M = mirror(P)
+        x, y, z = M.T
+        # beard: a shell over the jaw, open around the mouth
+        jaw = polyline(M, [(0.0590, 0.000, 1.612), (0.0520, 0.010, 1.5600), (0.0290, 0.066, 1.5320), (0, 0.080, 1.5300)], [0.0, 0.0, 0.0, 0.0])
+        t = 0.0120 * sstep(0.034, 0.016, jaw)
+        mouth = np.hypot(x / 0.034, (z - 1.5640) / 0.0135)
+        t = t * np.where(y > 0.03, sstep(0.95, 1.35, mouth), 1.0) * sstep(1.640, 1.600, z)
+        must = 0.0052 * np.exp(-((z - (1.5790 - 6.0 * x * x)) / 0.0052) ** 2) * sstep(0.036, 0.022, x) * (y > 0.04)
+        t = np.maximum(t, must)
+        t = t * (1 + 0.16 * np.sin(x * 900 + 3 * noise(P, 0.01, 6))) + n
+        b = (sh.head_only(P) - (t - 0.0022)) * 0.8
+        return np.minimum(d, b)
+    return _grid(f, (-0.10, -0.13, 1.49), (0.10, 0.13, 1.78), 0.0017)
+
+
+# --- tide: side parting, long swept fringe, braid down the back -------------------------------------------------------
+@cached(MODS)
+def hair_tide():
+    def f(P):
+        part = P[:, 0] - 0.030
+        a = np.abs(theta(P))
+        vol = 0.0160 - 0.0060 * np.exp(-(part / 0.006) ** 2) * sstep(-0.03, 0.03, P[:, 1])
+        vol = vol + flow_grooves(P, v3(0, -0.10, 1.66), 22, 0.0019, 2.1)
+        d = cap(P, vol, dz=-0.006)
+        # swept fringe: broad locks from the parting over the right brow, tucked behind the ear
+        for i in range(6):
+            t = i / 5
+            p = [(0.030 - 0.010 * t, 0.060 - 0.030 * t, 1.745 - 0.002 * i), (-0.010 - 0.024 * t, 0.094 - 0.020 * t, 1.722 - 0.004 * i),
+                 (-0.050 - 0.010 * t, 0.076 - 0.022 * t, 1.690 - 0.007 * i), (-0.0745, 0.040 - 0.012 * t, 1.655 - 0.012 * i),
+                 (-0.0800, 0.010 - 0.010 * t, 1.615 - 0.016 * i)]
+            d = smin(d, lock(P, p, [0.0060, 0.0085, 0.0085, 0.0070, 0.0020]), 0.004)
+        for i in range(3):
+            t = i / 2
+            p = [(0.036, 0.060 - 0.02 * t, 1.742), (0.060, 0.066 - 0.02 * t, 1.705 - 0.006 * i), (0.0760, 0.034 - 0.012 * t, 1.660 - 0.010 * i),
+                 (0.0780, 0.006 - 0.006 * t, 1.625 - 0.012 * i)]
+            d = smin(d, lock(P, p, [0.0060, 0.0080, 0.0065, 0.0020]), 0.004)
+        return d
+    return _grid(f, (-0.12, -0.14, 1.50), (0.12, 0.14, 1.79), 0.0017)
+
+
+BRAID = [(0.0, -0.092, 1.716), (0.0, -0.126, 1.690), (0.0, -0.146, 1.610), (0.0, -0.150, 1.500), (0.0, -0.146, 1.380), (0.0, -0.140, 1.300)]
+
+
+@cached(MODS)
+def braid_tide():
+    c, s = resample(BRAID, 60)
+    L = s[-1]
+    st = []
+    for k in range(3):
+        ph = 2 * np.pi * k / 3
+        w = 0.0125 * (1 - 0.45 * (s / L))
+        x = w * np.sin(s / 0.0205 + ph)
+        y = 0.0055 * np.sin(2 * (s / 0.0205 + ph))
+        st.append((c + np.stack([x, y, 0 * x], 1), 0.0118 * (1 - 0.45 * (s / L))))
+
+    def f(P):
+        d = None
+        for pts, r in st:
+            e = near_polyline(P, pts[:52], r[:52].tolist())
+            d = e if d is None else smin(d, e, 0.0015)
+        # brush end
+        d = smin(d, near_polyline(P, c[50:], np.interp(np.arange(10), [0, 4, 9], [0.0075, 0.0095, 0.0015]).tolist()), 0.004)
+        return d
+    return _grid(f, (-0.05, -0.19, 1.27), (0.05, -0.05, 1.75), 0.0018)
+
+
+# --- ember: short hair driven up and back over a headband -------------------------------------------------------------
+@cached(MODS)
+def hair_ember():
+    rs = np.random.RandomState(12)
+    locks = []
+    for row, (th0, n, z0, ln, up) in enumerate(((58, 7, 1.704, 0.052, 0.72), (74, 8, 1.722, 0.056, 0.55), (120, 9, 1.725, 0.050, 0.35), (168, 10, 1.690, 0.040, 0.0))):
+        for i in range(n):
+            th = np.radians(-th0 + 2 * th0 * i / (n - 1) + rs.uniform(-5, 5))
+            r = 0.066 if row < 2 else 0.060
+            base = np.array([r * np.sin(th), r * 1.12 * np.cos(th) - 0.012 - 0.018 * row, z0 - (0.020 * abs(np.sin(th)) if row < 3 else 0.0)])
+            out = np.array([0.45 * np.sin(th), 0.25 * np.cos(th) - 0.75, up])
+            out = out / np.linalg.norm(out)
+            l = ln * rs.uniform(0.85, 1.25)
+            mid = base + (out * 0.55 + np.array([0, 0, 0.35 * up])) * l * 0.6
+            locks.append(([tuple(base), tuple(mid), tuple(base + out * l + np.array([0, 0, -0.006]))], [0.0125, 0.0100, 0.0012]))
+
+    def f(P):
+        d = cap(P, 0.0090 + flow_grooves(P, v3(0, -0.12, 1.72), 24, 0.0015, 4.4))
+        for p, r in locks:
+            d = smin(d, lock(P, p, r), 0.005)
+        return d
+    return _grid(f, (-0.12, -0.18, 1.55), (0.12, 0.13, 1.82), 0.0018)
+
+
+@cached(MODS)
+def headband_ember():
+    def f(P):
+        zc = 1.6890 - 0.16 * (P[:, 1] - 0.09) * -1.0 * 0.55 - 0.004
+        t = sh.skull(P) - 0.0060
+        z = P[:, 2] - zc
+        q1, q2 = np.abs(t) - 0.0060, np.abs(z) - 0.0105
+        d = np.hypot(np.maximum(q1 + 0.002, 0), np.maximum(q2 + 0.002, 0)) + np.minimum(np.maximum(q1, q2) + 0.002, 0) - 0.002
+        d = d + 0.0009 * np.sin(z * 900 + 2 * np.sin(theta(P) * 0.05))
+        return smin(d * 0.85, ellipsoid(P, (0.010, -0.113, 1.594 + 0.012), (0.014, 0.011, 0.012)), 0.004)
+    return _grid(f, (-0.12, -0.15, 1.56), (0.12, 0.13, 1.73), 0.0017)
+
+
+# --- vane: soft fringe under the hood ---------------------------------------------------------------------------------
+@cached(MODS)
+def hair_vane():
+    def f(P):
+        d = cap(P, 0.0085 + flow_grooves(P, v3(0.02, -0.02, 1.76), 20, 0.0016, 3.3))
+        for i, x in enumerate((-0.050, -0.034, -0.016, 0.004, 0.022, 0.040, 0.054)):
+            d = smin(d, lock(P, [(x * 0.7 + 0.006, 0.060, 1.735), (x * 0.95, 0.094 - 6 * x * x, 1.708), (x * 1.12 - 0.006, 0.096 - 8 * x * x, 1.672 + 0.008 * (i % 2))],
+                             [0.0070, 0.0078, 0.0012]), 0.004)
+        return smax(d, -0.015 - P[:, 1], 0.004)
+    return _grid(f, (-0.10, -0.03, 1.58), (0.10, 0.13, 1.78), 0.0017)
