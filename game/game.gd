@@ -149,6 +149,7 @@ func load_scenario(id: String) -> void:
 		fv.snap(a)
 		fighters[a.id] = fv
 	fighters[player.id].set_accent(UiStyle.element_color(player.element))
+	audio.bind(world, player.id)
 	fx.bind(world)
 	fx.fighters = fighters
 	fx.player_id = player.id
@@ -215,6 +216,7 @@ func _apply_settings() -> void:
 	cam.reduced_motion = settings.reduced_motion
 	hud.show_debug = settings.show_debug
 	fx.settings = settings
+	audio.apply_settings(settings)
 
 
 func _on_pause() -> void:
@@ -290,6 +292,7 @@ func _physics_process(_dt: float) -> void:
 	if _ko_tick():
 		return     # round reset: the fresh scenario runs from the next tick
 	var evs := world.take_events()
+	audio.sim_tick(evs)
 	fx.handle(evs)
 	_challenges(evs)
 	for e in evs:

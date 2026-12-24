@@ -1,0 +1,97 @@
+{
+  "bpm": 90,
+  "beats_per_bar": 4,
+  "bars": 16,
+  "sample_rate": 44100,
+  "loop_samples": 1881600,
+  "stems": [
+    "bed",
+    "pulse",
+    "drums",
+    "tension"
+  ],
+  "stingers": [
+    "victory",
+    "defeat",
+    "mastery"
+  ],
+  "ambience": [
+    "amb_mesa",
+    "amb_spout"
+  ],
+  "files": {
+    "amb_mesa": {
+      "kind": "ambience",
+      "loop": true,
+      "samples": 1764000,
+      "channels": 2,
+      "peak_db": -12.94,
+      "loudness_db": -30.0
+    },
+    "amb_spout": {
+      "kind": "ambience",
+      "loop": true,
+      "samples": 308700,
+      "channels": 1,
+      "peak_db": -6.58,
+      "loudness_db": -21.97
+    },
+    "bed": {
+      "kind": "stem",
+      "loop": true,
+      "samples": 1881600,
+      "channels": 2,
+      "peak_db": -11.77,
+      "loudness_db": -23.0
+    },
+    "defeat": {
+      "kind": "stinger",
+      "loop": false,
+      "samples": 132300,
+      "channels": 2,
+      "peak_db": -3.54,
+      "loudness_db": -16.46
+    },
+    "drums": {
+      "kind": "stem",
+      "loop": true,
+      "samples": 1881600,
+      "channels": 2,
+      "peak_db": -5.37,
+      "loudness_db": -18.98
+    },
+    "mastery": {
+      "kind": "stinger",
+      "loop": false,
+      "samples": 220500,
+      "channels": 2,
+      "peak_db": -3.72,
+      "loudness_db": -15.99
+    },
+    "pulse": {
+      "kind": "stem",
+      "loop": true,
+      "samples": 1881600,
+      "channels": 2,
+      "peak_db": -4.66,
+      "loudness_db": -21.99
+    },
+    "tension": {
+      "kind": "stem",
+      "loop": true,
+      "samples": 1881600,
+      "channels": 2,
+      "peak_db": -9.38,
+      "loudness_db": -20.5
+    },
+    "victory": {
+      "kind": "stinger",
+      "loop": false,
+      "samples": 132300,
+      "channels": 2,
+      "peak_db": -3.33,
+      "loudness_db": -14.9
+    }
+  },
+  "full_mix_loudness_db": -13.65
+}

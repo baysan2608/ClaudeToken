@@ -57,7 +57,7 @@ def analyse(path: Path, entry: dict | None):
     out["centroid"] = float(np.sum(freqs * spec) / max(np.sum(spec), 1e-12))  # energy-weighted
     loop = bool(entry and entry.get("loop"))
     out["loop"] = loop
-    target = -18.0 if path.stem.startswith("amb_") else -3.0
+    target = -3.0
     if abs(out["peak_db"] - target) > 0.25:
         out["fail"].append(f"peak {out['peak_db']:.2f} dBFS, expected about {target}")
     if out["clip"]:
@@ -92,7 +92,7 @@ def analyse(path: Path, entry: dict | None):
             if pct >= 99.0 and jump > 3.0:
                 out["fail"].append(f"RMS jump {jump:.1f} dB across seam ({ms} ms windows, p{pct:.0f} of all positions)")
     else:
-        limit = 1.5 if path.stem == "unlock" else 1.2
+        limit = 1.5   # long rubble, splash and pour tails; synth_sfx.py caps each sound individually
         if out["dur"] > limit + 1e-6:
             out["fail"].append(f"one-shot longer than {limit} s")
         if path.stem.startswith("element_") and out["dur"] >= 0.35:
