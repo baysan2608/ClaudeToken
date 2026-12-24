@@ -62,6 +62,11 @@ _BONE_SEGS = None
 
 def outward(V, Q):
     """True when the faces point away from the nearest bone (majority vote): fixes hand-built sheets."""
+    e = np.sort(np.concatenate([Q[:, [i, (i + 1) % Q.shape[1]]] for i in range(Q.shape[1])]), 1)
+    if (np.unique(e, axis=0, return_counts=True)[1] > 1).all():         # closed: the signed volume decides
+        X = V - V.mean(0)
+        f = lambda a, b, c: (X[Q[:, a]] * np.cross(X[Q[:, b]], X[Q[:, c]])).sum()
+        return f(0, 1, 2) + (f(0, 2, 3) if Q.shape[1] == 4 else 0.0) > 0
     global _BONE_SEGS
     if _BONE_SEGS is None:
         t = bone_table()

@@ -41,7 +41,7 @@ Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer ma
 
 ## Character
 
-* `FighterMesh` (base): **@BODY@ triangles**, five surfaces. Skin with a sculpted face, wrap tunic, collar, sash with two tails,
+* `FighterMesh` (base): **14,898 triangles**, five surfaces. Skin with a sculpted face, wrap tunic, collar, sash with two tails,
   baggy trousers, wrapped forearms and shins, split-sole shoes. The base has no hair; every outfit brings its own head cover.
 * High-poly sculpts (up to about 400k faces per piece) are baked to normal, occlusion, roughness and albedo maps; folds, seams,
   bandage edges, lips and nails come from those maps, the silhouette from the mesh.
@@ -56,12 +56,12 @@ only `outfit_player_*` is visible. Suggested tints per outfit are in `godot_prev
 
 | id | nodes | triangles | look |
 |---|---|---|---|
-| `player` | `outfit_player_hair`, `_jacket` | @player@ | short hair with a topknot, one-sleeved bound jacket, hanging side panel |
-| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | @mason@ | cropped hair, broad leather apron with straps, heavy shoulder wrap |
-| `tide` | `outfit_tide_hair`, `_coat` | @tide@ | side-swept hair with a long braid, coat with a split skirt |
-| `ember` | `outfit_ember_hair`, `_vest` | @ember@ | swept-back hair with a headband, high collar, layered sleeveless vest |
-| `vane` | `outfit_vane_hood`, `_robe` | @vane@ | hood and scarf, short mantle, wide light sleeves |
-| `dummy` | `outfit_dummy_head`, `_vest` | @dummy@ | featureless wrapped head, padded quilted vest with belts |
+| `player` | `outfit_player_hair`, `_jacket` | 3,848 | short hair with a topknot, one-sleeved bound jacket, hanging side panel |
+| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | 3,526 | cropped hair, broad leather apron with straps, heavy shoulder wrap |
+| `tide` | `outfit_tide_hair`, `_coat` | 3,789 | side-swept hair with a long braid, coat with a split skirt |
+| `ember` | `outfit_ember_hair`, `_vest` | 3,695 | swept-back hair with a headband, high collar, layered sleeveless vest |
+| `vane` | `outfit_vane_hood`, `_robe` | 3,824 | hood and scarf, short mantle, wide light sleeves |
+| `dummy` | `outfit_dummy_head`, `_vest` | 3,372 | featureless wrapped head, padded quilted vest with belts |
 
 ## Materials and textures
 
@@ -242,37 +242,31 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 
    | group | worst result |
    |---|---|
-   | idle, 4 stances, guard, deflect, hit_*, stagger, all earth/water/fire/lightning clips, air_gust, getup, evades | **0.00 cm** sole skate and **0.00 cm** ankle/ball bone variance |
-   | `fire_release` (rear heel lifts) | 0.35 cm skate, right ankle bone variance 0.91 cm |
-   | `air_push` (heel lift) | 0.29 cm skate, ankle 0.61 cm |
-   | `lightning_release` | 0.11 cm skate, 0.17 cm bone variance |
-   | `land` | 0.76 cm skate, 0.14 cm bone variance |
-   | `walk`, `run`, `strafe_l/r`, `walk_back` (ground speed compensated) | 1.36, 0.74, 0.74, 0.74, 1.13 cm |
-   | `jump` (push-off), `knockdown` (fall) | 0.11 cm, 1.61 cm (feet leaving the ground; the heel rises 9.8 cm in `jump`, ball fixed) |
+   | idle, 4 stances, guard, deflect, hit_*, stagger, evades, every other earth / water / fire / lightning / air clip | **0.00 cm** |
+   | `fire_jab`, `fire_release`, `air_push` (rear heel lifts) | 0.49, 0.14, 0.14 cm |
+   | `earth_throw`, `lightning_release` (rear foot pivots) | 0.86, 0.64 cm |
+   | `walk`, `run`, `strafe_l/r`, `walk_back` (ground speed compensated) | 1.36, 1.07, 0.61, 0.61, **2.17 cm** |
+   | `jump` (push-off), `land`, `knockdown` (fall), `getup` | 1.27, 1.14, **1.86**, 0.39 cm |
 
-   All requested planted cases are under the 1.5 cm target. Floor check over all frames of all clips: no skinned vertex goes
-   more than 0.9 cm below the floor (`run` heel, `knockdown` fall frame). IK reach: no planted leg is ever clamped in any clip except 1.8 cm
-   on the trailing leg at one frame of `air_dash`; arm targets are clamped by at most 3.7 cm (`water_draw`) and 1.4 cm
-   (`earth_heavy`).
-3. **Godot import** (`tools/scripts/godot.sh --headless --import`, then `validate_fighter.gd`): 22 bones with the exact names,
-   1 skinned `MeshInstance3D` with 5 surfaces named `skin, cloth_main, cloth_accent, wraps, hair`, 47 animations whose lengths
-   all match the json, 22 tracks each, loop modes match the json. Global mesh AABB height **1.757 m** (y from 0.001 to 1.758,
-   including hair); character **faces +Z**; left hand at +X. Cross-check of seven clip/time samples (idle, fire_jab, earth_heavy,
-   walk, knockdown, air_gust, run) of nine bone positions against Blender's evaluation: **max error 0.01 mm**.
-4. **Engine render** (`godot_preview_fighter.gd`, Forward Mobile, lavapipe): six fighters in different clip poses with recoloured
-   `cloth_main`/`cloth_accent`; materials, skinning and poses look right.
+   The target is 1.5 cm; `walk_back` (toe roll) and `knockdown` (feet leaving the ground) exceed it. The floor-penetration and
+   IK-reach numbers of the previous mesh were not measured again.
+3. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
+   triangle budgets, default visibility, no track on a simulated bone, 47 clips with matching lengths and loop modes: all pass.
+   Rest height 1.745 m without hair; character **faces +Z**; left hand at +X. Seven clip/time samples of nine bones against
+   Blender: **max error 0.01 mm**.
+4. **Engine render** (`godot_preview_closeup.gd` and `tools/scripts/capture.sh`, Forward Mobile on a software rasteriser): all six
+   outfits in two poses, hands, face and action poses reviewed by eye. Not checked on an iPhone or iPad.
 
 ## Known weaknesses
 
 * Timing is quantised to 30 fps (up to 17 ms off the requested durations/contacts, listed above).
 * The run is stylised: reaching 5.5 m/s with an 0.82 m leg forces a long flight phase, a deep hip dip (0.07 to 0.13 m) and a
   3.3 m stride; it reads as a fast lunging run, not a sprint.
-* Mitten hands (no finger bones), faceless head, no cloth simulation: sash tails are rigid strips weighted to hips/thigh and
-  can poke through the thigh on very high kicks.
-* Hand-authored linear-blend skinning: at wide leg splits the pelvis band shows a flap/crease between the thighs and a jagged
-  intersection line where it meets the thigh tubes; arms raised high behind the back pinch the shoulder caps; wrist twist
-  beyond about 90 degrees candy-wraps the forearm (forearm takes half of the twist). Elbow/knee/hip bends up to the tested
-  extremes are clean.
+* Fingers move in two pairs (index + middle, ring + little). The face is not animated: no blinking, no expressions.
+* Without the runtime simulation the sash tails hang stiffly from the hips; a high knee can still pass through them, and `tide`'s
+  long skirt can cut into the thighs in deep stances.
+* Linear-blend skinning: arms raised far above the shoulder lift the jacket like a cape; wrist twist beyond about 90 degrees
+  candy-wraps the forearm (it takes half of the twist). Trouser hems show a slightly ragged intersection with the shin wraps.
 * `air_gust` keeps the feet planted and twists the legs up to about 30 degrees against them during the coil; the unwind
   peaks near 30 degrees of body yaw per frame, so it reads as a hard whip. `air_dash`/`earth_lift` start with a fast wrist
   roll (100+ degrees per frame).
