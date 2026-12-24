@@ -379,7 +379,7 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 		if not arena.has_los(eye, focus + Vector3(0, 1.3, 0)):
 			cost += 0.9
 		# Nor may a pillar beside the line take over the picture and hide what comes from that side.
-		cost += 4.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov) - 0.04)
+		cost += 7.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov) - 0.04)
 		if is_equal_approx(k, _avoid):
 			cost -= 0.25
 		if cost < best_cost:
@@ -475,7 +475,7 @@ func _reach(dir: Vector3, want: float) -> float:
 	return want if t < 0.0 else maxf(MIN_DIST, want * t - 0.12)
 
 
-## Walls pull the camera in at once (never clip) and let it out slowly; when pulled in it rises and
+## Walls pull the camera in at once (never clip) and let it out slowly; low cover it looks over; when pulled in it rises and
 ## looks down over the fighter instead of filling the screen with their back.
 func _collide(dt: float, want_dist: float) -> void:
 	var want_side := shoulder * lerpf(1.0, 1.25, _close)
@@ -484,8 +484,18 @@ func _collide(dt: float, want_dist: float) -> void:
 	var saved := _lift
 	_lift = 0.0
 	var limit := _reach(_offset_dir(), want_dist)
-	_lift = saved
 	var want_lift := clampf(1.0 - limit / want_dist, 0.0, 1.0) * 0.6
+	if arena != null and limit < want_dist * 0.75:
+		# Backed against a low pillar: over the top of it instead of into the player's neck.
+		for over: float in [0.35, 0.55, 0.75]:
+			_lift = over
+			var up := _pivot + _right() * _cur_shoulder + _offset_dir() * want_dist
+			if maxf(absf(up.x), absf(up.z)) > arena.half_size - 0.3:
+				break                          # that is the court's own wall
+			if _reach(_offset_dir(), want_dist) > want_dist * 0.85:
+				want_lift = over
+				break
+	_lift = saved
 	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
 	if _lift > 0.01:
 		limit = _reach(_offset_dir(), want_dist)

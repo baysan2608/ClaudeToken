@@ -23,7 +23,7 @@ var _again_rect := Rect2()
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = get_theme_default_font()
 
@@ -66,7 +66,6 @@ func _text(at: Vector2, text: String, px: int, col: Color, align: int = HORIZONT
 func _draw() -> void:
 	_next_rect = Rect2()
 	_again_rect = Rect2()
-	size = get_viewport_rect().size
 	_s = clampf(size.y / 720.0, 0.8, 2.0)
 	_ppm = Hud.density_ppm(get_viewport())
 	if match_info.active:
@@ -129,7 +128,7 @@ func _call(head: String, sub: String, t: float) -> void:
 	if match_info.phase == "fight":
 		a *= 1.0 - smoothstep(DuelMatch.FIGHT_FLASH_S - 0.25, DuelMatch.FIGHT_FLASH_S, t)
 	var px := int(_px(52, 6.0) * lerpf(1.25, 1.0, smoothstep(0.0, 0.18, t)))
-	var y := size.y * (0.2 if match_info.phase == "ko" else 0.3)
+	var y := size.y * (0.3 if match_info.phase == "intro" else 0.2)
 	_text(Vector2(0, y), head, px, Color(UiStyle.INK, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if sub != "":
 		_text(Vector2(0, y + _px(20, 2.6) * 1.7), sub, _px(20, 2.6), Color(UiStyle.INK, 0.8 * a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
