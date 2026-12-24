@@ -148,7 +148,7 @@ func _entrance(g: Game) -> ActorIntent:
 		if duel.t >= float(e[0]) and duel.t < float(e[1]):
 			it.set(button + "_held", true)
 			it.set(button + "_pressed", o.action == null or (button == "guard" and o.action.id != "guard"))
-		elif duel.t >= float(e[1]) and o.action != null and o.action.id != "guard" and e == Rivals.get_def(duel.rival_id).entrance.back():
+		elif duel.t >= float(e[1]) and o.action != null and button == "attack":
 			g.world.interrupt_action(o, "entrance")
 	return it
 

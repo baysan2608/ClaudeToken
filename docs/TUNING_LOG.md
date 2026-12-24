@@ -28,3 +28,4 @@
 | 24 | Vane threw more stones than wind | stone 2.4 to 1.5; rush, cyclone, updraft, flank up | Gust, rush and flank in every round's repertoire |
 | 25 | Cistern duels opened with 17 m of walking | spawns 8.5 to 7 m from the middle | Same distance as the lab court |
 | 26 | "Draw the Heat" finished by itself and could run dry | steps need the player's own act; used-up lava, stones and water come back through the ledgers | No lesson completes in 60 idle seconds or blocks after wasting everything (tested) |
+| 27 | Backed against a low pillar the camera ended in the player's neck (player out of frame in 13 % of a Cistern round) | the boom rises over low cover instead of shortening, never over the court wall | Out of frame 2 % in Warden rounds, 9 % for Mason (the full-height lab wall) |

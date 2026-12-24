@@ -22,7 +22,7 @@ extends RefCounted
 ##   level: what the name plate promises has to happen.
 ##
 ## entrance: what they show during the match intro, played by their own body through ActorIntent:
-##   [from s, to s, element, button to hold]. The last one is broken off before anything is thrown, and
+##   [from s, to s, element, button to hold]. Attacks are broken off before anything is thrown, and
 ##   GameActivity clears the ground and gives back what it cost, so the round starts level.
 
 const LEVEL_NAMES := ["Relaxed", "Standard", "Expert"]
@@ -65,7 +65,7 @@ const DEFS := {
 		"palette": {"cloth_main": Color(0.44, 0.18, 0.13), "cloth_accent": Color(0.9, 0.52, 0.22),
 			"wraps": Color(0.3, 0.27, 0.26), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.22, 0.09, 0.06)},
 		"signature": ["flare", "blaze", "bolt"],
-		"entrance": [[0.2, 1.9, 2, "attack"]],
+		"entrance": [[0.2, 0.62, 2, "attack"], [0.75, 1.17, 2, "attack"], [1.3, 1.72, 2, "attack"], [1.85, 2.3, 2, "attack"]],
 		"mind": {
 			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75,
 			"plays": {"flare": 4.0, "blaze": 2.4, "melt": 3.0, "bolt": 1.6, "absorb": 2.4},
