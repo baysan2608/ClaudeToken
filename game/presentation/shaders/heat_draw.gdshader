@@ -1,0 +1,82 @@
+// Visible heat flowing along a curve between matter and hands: five wavering filaments and a stream of embers riding the
+// same curve, in one additive mesh animated entirely here. UV.x along (0 matter .. 1 hands), UV.y across,
+// COLOR = (lane, phase, kind: 0 filament / 1 ember, size).
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
+
+#include "res://presentation/shaders/vfx_common.gdshaderinc"
+
+uniform vec3 p0;           // at the matter
+uniform vec3 p1;           // control
+uniform vec3 p2;           // at the hands
+uniform float radius = 0.2;     // of the matter: lanes leave its whole surface
+uniform float flow = 0.0;       // signed: + toward the hands, - toward the matter
+uniform float gain = 1.0;
+
+varying vec2 v_uv;
+varying vec4 v_c;
+varying float v_u;
+
+vec3 bez(float u) {
+	float m = 1.0 - u;
+	return p0 * m * m + p1 * 2.0 * m * u + p2 * u * u;
+}
+
+vec3 lane(float u, float ln, float ph) {
+	vec3 t = normalize(p2 - p0 + vec3(1e-4));
+	vec3 s = normalize(cross(t, vec3(0.13, 0.98, 0.07)));
+	vec3 b = cross(s, t);
+	float a = ln * 6.2831 + u * (2.2 + ln) - flow * 0.8;
+	float spread = radius * (1.0 - smoothstep(0.0, 0.85, u)) + 0.035;
+	spread *= 0.75 + 0.35 * sin(u * 9.0 + ph * 20.0 - flow * 3.0);
+	return bez(u) + (s * cos(a) + b * sin(a)) * spread;
+}
+
+void vertex() {
+	float ln = COLOR.r;
+	float ph = COLOR.g;
+	vec3 p;
+	vec3 d;
+	float w;
+	if (COLOR.b < 0.5) {
+		p = lane(UV.x, ln, ph);
+		d = lane(min(UV.x + 0.03, 1.0), ln, ph) - lane(max(UV.x - 0.03, 0.0), ln, ph);
+		w = 0.011 + 0.016 * COLOR.a;
+		v_u = UV.x;
+	} else {
+		float u = fract(ph + flow * (0.55 + 0.5 * ln));
+		u = u * u * (1.6 - 0.6 * u);        // embers accelerate into the hands
+		vec3 a = lane(u, fract(ph * 7.0), ph);
+		vec3 b = lane(min(u + 0.03, 1.0), fract(ph * 7.0), ph);
+		d = b - a;
+		p = a + normalize(d + vec3(1e-5)) * (UV.x - 0.5) * (0.05 + 0.09 * u);
+		w = 0.006 + 0.009 * COLOR.a;
+		v_u = u;
+	}
+	vec3 vp = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
+	vec2 dv = (mat3(VIEW_MATRIX) * d).xy;
+	dv = length(dv) > 1e-5 ? normalize(dv) : vec2(1.0, 0.0);
+	vp.xy += vec2(-dv.y, dv.x) * (UV.y - 0.5) * 2.0 * max(w, -vp.z * 0.0016);
+	v_uv = UV;
+	v_c = COLOR;
+	VERTEX = vp;
+	POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
+}
+
+void fragment() {
+	float c = 1.0 - abs(v_uv.y * 2.0 - 1.0);
+	float ends = smoothstep(0.0, 0.10, v_u) * (1.0 - smoothstep(0.90, 1.0, v_u));
+	float T;
+	float a;
+	if (v_c.b < 0.5) {
+		float pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(v_u * 16.0 - flow * 13.0 + v_c.g * 30.0), 3.0);
+		a = c * c * pulse * ends * 0.75;
+		T = 0.42 + 0.34 * pulse;
+	} else {
+		float l = 1.0 - abs(v_uv.x * 2.0 - 1.0);
+		a = c * c * l * l * ends * 2.2;
+		T = 0.52 + 0.24 * c * l;
+	}
+	ALBEDO = vfx_blackbody(T) * a * gain * 1.5;
+	ALPHA = 1.0;
+}

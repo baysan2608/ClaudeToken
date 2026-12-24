@@ -1,49 +1,42 @@
 class_name EmberFX
-extends VfxParticleEffect
-## A few hot sparks (lava / hot rock impacts). play(pos, normal, strength). 12 particles max,
-## additive, ~0.9 s, no glow cloud.
+extends VfxEffect
+## Molten spatter: glowing drips that skin over in flight, a few fluttering embers and short-lived dark
+## splats where the drips land. play(pos, normal, strength). Shared fields, no draw call of its own.
 
-const AMOUNT: int = 12
-
-var _ps: GPUParticles3D
-var _pm: ParticleProcessMaterial
-var _mat: ShaderMaterial
+var _left: float = 0.0
 
 
-func _build() -> void:
-	_ps = GPUParticles3D.new()
-	_ps.amount = AMOUNT
-	_ps.lifetime = 0.9
-	_ps.explosiveness = 0.95
-	_ps.randomness = 0.5
-	_ps.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 6, 8))
-	_ps.draw_pass_1 = make_quad()
-	_mat = VfxMaterials.make("spark")
-	_ps.material_override = _mat
-	_pm = ParticleProcessMaterial.new()
-	_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	_pm.emission_sphere_radius = 0.06
-	_pm.direction = Vector3.UP
-	_pm.spread = 62.0
-	_pm.initial_velocity_min = 1.6
-	_pm.initial_velocity_max = 4.2
-	_pm.gravity = Vector3(0.0, -6.5, 0.0)
-	_pm.damping_min = 0.4
-	_pm.damping_max = 1.0
-	_pm.scale_min = 0.03
-	_pm.scale_max = 0.06
-	_pm.scale_curve = curve_tex([Vector2(0, 1.0), Vector2(1, 0.25)])
-	_pm.color_ramp = ramp_tex(PackedFloat32Array([0.0, 0.25, 0.7, 1.0]),
-		PackedColorArray([Color(1.0, 0.85, 0.45, 1.0), Color(1.0, 0.5, 0.1, 1.0), Color(0.8, 0.15, 0.03, 0.7), Color(0.4, 0.04, 0.0, 0.0)]))
-	_ps.process_material = _pm
-	_add_system(_ps)
+func on_acquire() -> void:
+	visible = true
 
 
-func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0) -> void:
+func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0, floor_y: float = INF) -> void:
 	strength = clampf(strength, 0.1, 2.0)
 	var n: Vector3 = normal.normalized() if normal.length_squared() > 1e-6 else Vector3.UP
-	_place_at(pos + n * 0.02)
-	_pm.direction = n
-	_pm.initial_velocity_max = 2.8 + 1.8 * strength
-	_ps.amount_ratio = clampf(0.3 + 0.7 * strength, 0.25, 1.0)
-	_begin(1.0)
+	var fy: float = pos.y - 0.4 if floor_y == INF else floor_y
+	_place_at(pos)
+	var f: VfxFields = fields()
+	f.molten_burst(pos, n, 8.0 * strength, 2.6 + 1.2 * strength, fy)
+	f.ember_burst(pos, n, 10.0 * strength, 2.4, fy)
+	if strength > 0.5 and floor_y != INF:
+		for i in 2:
+			var o: Vector3 = f.in_disc(Vector3.UP) * (0.35 + 0.5 * f.rng.randf()) * strength
+			f.mark("splat", Vector3(pos.x + o.x, fy, pos.z + o.z), 0.10 + 0.10 * f.rng.randf(), 11.0, Vector3.UP, Color.WHITE, 1.0, 1.3, 0.0, INF, 0.25)
+	_left = 1.0
+	set_process(true)
+
+
+func is_playing() -> bool:
+	return _left > 0.0
+
+
+func reset() -> void:
+	super()
+	_left = 0.0
+
+
+func advance(dt: float) -> void:
+	if _left > 0.0:
+		_left -= dt
+		if _left <= 0.0:
+			_finish()

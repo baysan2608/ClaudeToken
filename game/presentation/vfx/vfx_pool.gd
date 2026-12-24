@@ -11,9 +11,10 @@ extends Node
 ##
 ## Caps (per type, built-ins) -- when the cap is reached get_fx() recycles the OLDEST active
 ## instance (reset + reuse) if `recycle_oldest` is true, otherwise returns null:
-##   stone 24, earth_wall 6, lava_wave 4, water_ribbon 4, water_blob 3,
-##   fire_burst 4, fire_charge 2, lightning_arc 3, charge_aim 2, air_push 3, glide_trail 2,
-##   dust_puff 8, steam 6, splash 6, ember 4, scorch_decal 8
+##   stone 24, earth_wall 6, lava_wave 4, water_ribbon 4, water_blob 3, water_shield 2, ice 6,
+##   fire_burst 4, fire_charge 2, lightning_arc 4, charge_aim 2, air_push 3, glide_trail 2, heat_draw 2,
+##   dust_puff 8, steam 6, splash 4, ember 4, impact 6, scorch_decal 8
+## Particles and ground marks do not live in these nodes but in `fields` (VfxFields), shared by all of them.
 ## Pooled nodes stay children of the pool node (their own transform is global, so the pool can
 ## live anywhere in the tree, ideally a plain Node under the world root).
 
@@ -23,6 +24,15 @@ extends Node
 
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
+var _fields: VfxFields = null
+
+## The shared particle / mark fields. Built on first use, so VfxMaterials.quality and screen_refraction are known.
+var fields: VfxFields:
+	get:
+		if _fields == null:
+			_fields = VfxFields.new()
+			add_child(_fields)
+		return _fields
 
 
 func _init() -> void:
@@ -31,15 +41,19 @@ func _init() -> void:
 	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
 	register("water_ribbon", func() -> Node: return WaterRibbonView.new(), 4)
 	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
+	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
+	register("ice", func() -> Node: return IceView.new(), 6)
 	register("fire_burst", func() -> Node: return FireBurstFX.new(), 4)
 	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
-	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 3)
+	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
 	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
 	register("air_push", func() -> Node: return AirPushFX.new(), 3)
 	register("glide_trail", func() -> Node: return GlideTrailFX.new(), 2)
+	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
+	register("impact", func() -> Node: return ImpactFX.new(), 6)
 	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
-	register("splash", func() -> Node: return SplashFX.new(), 6)
+	register("splash", func() -> Node: return SplashFX.new(), 4)
 	register("ember", func() -> Node: return EmberFX.new(), 4)
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)
 
@@ -47,6 +61,12 @@ func _init() -> void:
 ## Register (or replace) a type. `factory` returns a fresh Node.
 func register(key: Variant, factory: Callable, cap: int) -> void:
 	_types[key] = {"factory": factory, "cap": cap, "free": [], "active": []}
+
+
+## Drop every running particle and mark (scenario reload).
+func clear_fields() -> void:
+	if _fields != null:
+		_fields.clear()
 
 
 func set_cap(key: Variant, cap: int) -> void:
@@ -104,6 +124,7 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 			continue
 		warmed.append(node)
 		_prewarm_node(key, node, at)
+	_prewarm_fields(at)
 	for _i in frames:
 		await get_tree().process_frame
 		for node in warmed:
@@ -111,6 +132,19 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 				node.call("advance", 0.016)
 	for node in warmed:
 		release(node)
+	fields.clear()
+
+
+## One live particle per field (and per lit variant that has its own branch) so all seven pipelines compile.
+func _prewarm_fields(at: Vector3) -> void:
+	var f: VfxFields = fields
+	f.puff(VfxFields.DUST, at, Vector3.ZERO, 0.05, 0.05, 9.0, Color.WHITE, 0.5)
+	f.spark(VfxFields.EMBER, at, Vector3.ZERO, 0.02, 9.0, Color.WHITE, 1.0, 1.0, 0.0)
+	f.drop(VfxFields.WATER, at, Vector3.ZERO, 0.02, 9.0, Color.WHITE, 1.0, -1000.0, 0.0, 0.5)
+	f.chip(VfxFields.STONE, at, Vector3.ZERO, 0.02, 9.0, Color.WHITE, at.y)
+	f.mark("scorch", at, 0.05, 9.0)
+	f.flame(at, Vector3.ZERO, 0.05, 0.05, 9.0, 0.5)
+	f.flash(ImpactFX.HIT, at, Vector3.UP, 0.05, 9.0, Color.WHITE, 0.5)
 
 
 func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
@@ -129,11 +163,20 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 			node.set_state(1.0, 0.3, 1.0)
 		"water_ribbon":
 			node.set_points(PackedVector3Array([at, at + Vector3(tiny, 0, 0)]), PackedFloat32Array([tiny * 0.2, tiny * 0.2]))
-			node.set_state(0.5)
 		"water_blob":
 			node.setup(tiny)
 			node.position = at
 			node.set_state(0.5)
+		"water_shield":
+			node.setup(tiny)
+			node.position = at
+		"ice":
+			node.setup(tiny, true)
+			node.position = at
+		"heat_draw":
+			node.connect_points(at, at + Vector3(tiny, tiny, 0.0), tiny, true)
+		"impact":
+			pass
 		"fire_burst":
 			node.play(at, Vector3.UP, tiny, 0.3)
 		"fire_charge":
@@ -154,7 +197,7 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"steam":
 			node.play(at, 0.1)
 		"scorch_decal":
-			node.place(at, tiny, "scorch", 1.0)
+			node.place(at, tiny, "wet", 5.0)
 
 
 ## Return a node to its pool (safe to call twice).

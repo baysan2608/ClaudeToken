@@ -1,28 +1,30 @@
 class_name LightningArcFX
 extends VfxEffect
-## Lightning along a gameplay conduction path: a jagged main bolt that passes exactly through the
-## given points, plus 1-3 short branches, as ONE camera-facing additive ribbon mesh (billboarded in
-## the vertex shader, so no per-frame rebuild). Lasts ~0.2 s with flicker and re-strike; a brief
-## OmniLight3D flash with capped energy sits at the path midpoint.
+## Lightning along a gameplay conduction path: a jagged main bolt that passes exactly through the given points, side
+## branches that fork again, and a cooling afterimage, as ONE camera-facing additive ribbon mesh built once per strike.
+## 90 ms of light, 260 ms of afterimage; a brief budgeted light sits near the struck end. Contact sparks go to the shared fields.
 ##
-##   strike(points, seed)    points: world-space path (>= 2 points); same seed -> same bolt.
+##   strike(points, seed, sparks)    points: world-space path (>= 2 points); same seed -> same bolt.
 ##
 ## The node places itself at the world origin (top_level) because the geometry is in world space.
 
-const DURATION: float = 0.2
-const LIGHT_CAP: float = 2.2
-const SEG_LEN: float = 0.32
-const MAX_BRANCHES: int = 3
+const STRIKE: float = 0.09
+const AFTER: float = 0.26
+const DURATION: float = STRIKE + AFTER
+const LIGHT_CAP: float = 4.5
+const SEG_LEN: float = 0.22
+const MAX_BRANCHES: int = 6
 
-@export var half_width: float = 0.10
+@export var half_width: float = 0.085
 @export var intensity: float = 1.0
 
 var _mesh: ArrayMesh
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
-var _light: OmniLight3D
+var _light: VfxLight
 var _age: float = 0.0
 var _playing: bool = false
+var _range: float = 6.0
 
 var _verts: PackedVector3Array = PackedVector3Array()
 var _tans: PackedVector3Array = PackedVector3Array()
@@ -37,7 +39,9 @@ func _init() -> void:
 	top_level = true
 	_mesh = ArrayMesh.new()
 	_mat = VfxMaterials.make("lightning")
-	_mat.set_shader_parameter("duration", DURATION)
+	_mat.set_shader_parameter("strike", STRIKE)
+	_mat.set_shader_parameter("after", AFTER)
+	_mat.render_priority = 7
 	_mi = MeshInstance3D.new()
 	_mi.name = "Bolt"
 	_mi.mesh = _mesh
@@ -45,18 +49,14 @@ func _init() -> void:
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mi.extra_cull_margin = 0.5
 	add_child(_mi)
-	_light = OmniLight3D.new()
+	_light = VfxLight.new()
 	_light.name = "Flash"
-	_light.shadow_enabled = false
-	_light.light_color = Color(0.62, 0.72, 1.0)
-	_light.omni_attenuation = 2.0
-	_light.omni_range = 7.0
-	_light.visible = false
+	_light.weight = 2.0
 	add_child(_light)
 	reset()
 
 
-func strike(points: PackedVector3Array, seed_value: int) -> void:
+func strike(points: PackedVector3Array, seed_value: int, sparks: float = 1.0, floor_y: float = 0.0) -> void:
 	if points.size() < 2:
 		return
 	top_level = true
@@ -67,26 +67,33 @@ func strike(points: PackedVector3Array, seed_value: int) -> void:
 	_uv.clear()
 	_col.clear()
 	_idx.clear()
-	# main bolt
 	_build_main(points)
-	_emit_polyline(_poly, half_width, 1.0, 1.0)
+	_emit_polyline(_poly, half_width, 0.0, 0.0)
 	var main_len: float = _poly_length(_poly)
-	# branches
-	var count: int = 0
-	if main_len > 1.2:
-		count = _rng.randi_range(1, MAX_BRANCHES)
 	var main_poly: PackedVector3Array = _poly.duplicate()
+	var count: int = 0
+	if main_len > 0.8 and main_poly.size() > 4:
+		count = clampi(int(main_len * 0.7) + _rng.randi_range(1, 2), 2, MAX_BRANCHES if VfxMaterials.quality > 0 else 3)
 	for b in count:
-		var m: int = _rng.randi_range(maxi(1, int(main_poly.size() * 0.15)), maxi(2, int(main_poly.size() * 0.85)))
-		m = clampi(m, 1, main_poly.size() - 2)
+		var m: int = clampi(int(main_poly.size() * (0.08 + 0.84 * (b + _rng.randf()) / count)), 1, main_poly.size() - 2)
+		var at: float = float(m) / main_poly.size()
 		var tdir: Vector3 = (main_poly[m + 1] - main_poly[m - 1]).normalized()
-		_build_branch(main_poly[m], tdir, b)
-		_emit_polyline(_poly, half_width * _rng.randf_range(0.42, 0.6), 0.25 + 0.5 * _rng.randf(), 0.8)
+		_build_branch(main_poly[m], tdir, 1.0)
+		_emit_polyline(_poly, half_width * _rng.randf_range(0.42, 0.62), 0.5, at)
+		if _poly.size() > 4 and _rng.randf() < 0.7:
+			var twig: Vector3 = _poly[2]
+			var td: Vector3 = (_poly[3] - _poly[1]).normalized()
+			_build_branch(twig, td, 0.55)
+			_emit_polyline(_poly, half_width * 0.32, 1.0, at)
 	_commit()
-	# light flash at the midpoint of the main path
-	var mid: Vector3 = main_poly[main_poly.size() / 2]
-	_light.position = mid  # parent is top_level at the world origin
-	_light.omni_range = clampf(4.0 + main_len * 0.35, 4.0, 9.0)
+	var end: Vector3 = points[points.size() - 1]
+	_light.position = main_poly[0].lerp(end, 0.7)
+	_range = clampf(4.0 + main_len * 0.35, 4.0, 9.0)
+	if sparks > 0.0:
+		var f: VfxFields = fields()
+		var back: Vector3 = (main_poly[main_poly.size() - 2] - end).normalized()
+		f.hard_sparks(end, (back + Vector3.UP * 0.6).normalized(), 16.0 * sparks, 6.0, Color(0.72, 0.84, 1.0), floor_y, 0.9, 3.6)
+		f.hard_sparks(points[0], (points[1] - points[0]).normalized(), 6.0 * sparks, 3.0, Color(0.72, 0.84, 1.0), floor_y, 1.0, 2.6)
 	_age = 0.0
 	_playing = true
 	visible = true
@@ -102,8 +109,7 @@ func reset() -> void:
 	_playing = false
 	_age = 0.0
 	_mesh.clear_surfaces()
-	_light.visible = false
-	_light.light_energy = 0.0
+	_light.off()
 	visible = false
 	set_process(false)
 
@@ -114,7 +120,7 @@ func advance(dt: float) -> void:
 	_age += dt
 	if _age >= DURATION:
 		_playing = false
-		_light.visible = false
+		_light.off()
 		visible = false
 		_finish()
 		return
@@ -122,15 +128,11 @@ func advance(dt: float) -> void:
 
 
 func _apply(t: float) -> void:
-	var n: float = clampf(t / DURATION, 0.0, 1.0)
-	_mat.set_shader_parameter("age", n)
+	_mat.set_shader_parameter("age", t)
 	_mat.set_shader_parameter("intensity", intensity)
-	# flash: instantaneous attack, decays inside ~80 ms, small flicker re-strike
-	var flick: float = 0.65 + 0.35 * sin(t * 140.0)
-	var restrike: float = 0.25 * exp(-(t - 0.09) * 30.0) if t >= 0.09 else 0.0
-	var e: float = exp(-t * 22.0) * flick + restrike
-	_light.light_energy = minf(LIGHT_CAP * intensity * e, LIGHT_CAP)
-	_light.visible = _light.light_energy > 0.03
+	# instantaneous attack, gone inside ~90 ms, one weaker re-strike
+	var e: float = exp(-t * 24.0) * (0.7 + 0.3 * sin(t * 140.0)) + (0.3 * exp(-(t - 0.07) * 34.0) if t >= 0.07 else 0.0)
+	_light.drive(LIGHT_CAP * intensity * clampf(e, 0.0, 1.0), _range, Color(0.62, 0.74, 1.0))
 
 
 # ---- geometry ---------------------------------------------------------------------------
@@ -151,7 +153,7 @@ func _build_main(points: PackedVector3Array) -> void:
 		u = u.normalized()
 		var v: Vector3 = dir.cross(u).normalized()
 		var sub: int = maxi(2, int(ceil(l / SEG_LEN)))
-		var amp: float = clampf(l * 0.11, 0.05, 0.24)
+		var amp: float = clampf(l * 0.10, 0.05, 0.20)
 		var ou: float = 0.0
 		var ov: float = 0.0
 		for j in range(1, sub):
@@ -164,7 +166,7 @@ func _build_main(points: PackedVector3Array) -> void:
 		_poly.append(b)
 
 
-func _build_branch(start: Vector3, tdir: Vector3, index: int) -> void:
+func _build_branch(start: Vector3, tdir: Vector3, scale_len: float) -> void:
 	_poly.clear()
 	_poly.append(start)
 	var u: Vector3 = tdir.cross(Vector3.UP)
@@ -176,11 +178,11 @@ func _build_branch(start: Vector3, tdir: Vector3, index: int) -> void:
 	var roll: float = _rng.randf_range(0.0, TAU)
 	var side_dir: Vector3 = (u * cos(roll) + v * sin(roll))
 	var dir: Vector3 = (tdir * cos(ang) + side_dir * sin(ang)).normalized()
-	var steps: int = _rng.randi_range(4, 6)
-	var seg_len: float = _rng.randf_range(0.22, 0.36)
+	var steps: int = _rng.randi_range(4, 7)
+	var seg_len: float = _rng.randf_range(0.10, 0.19) * scale_len
 	var p: Vector3 = start
 	for s in steps:
-		var jit := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.38
+		var jit := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * 0.45
 		dir = (dir + jit).normalized()
 		p += dir * seg_len
 		_poly.append(p)
@@ -194,7 +196,7 @@ func _poly_length(poly: PackedVector3Array) -> float:
 
 
 ## Append one billboard ribbon (2 vertices per point) for `poly`.
-func _emit_polyline(poly: PackedVector3Array, hw: float, life: float, var_amount: float) -> void:
+func _emit_polyline(poly: PackedVector3Array, hw: float, order: float, start: float) -> void:
 	var n: int = poly.size()
 	if n < 2:
 		return
@@ -209,8 +211,8 @@ func _emit_polyline(poly: PackedVector3Array, hw: float, life: float, var_amount
 			dist += poly[i].distance_to(poly[i - 1])
 		# branches taper toward their tips, the main bolt keeps its width
 		var k: float = float(i) / float(n - 1)
-		var w: float = hw if life >= 0.999 else hw * (1.0 - 0.75 * k)
-		var c := Color(clampf(w / 0.25, 0.0, 1.0), life, 0.0, var_amount)
+		var w: float = hw if order <= 0.0 else hw * (1.0 - 0.8 * k)
+		var c := Color(clampf(w / 0.25, 0.0, 1.0), order, k if order <= 0.0 else start, _rng.randf() if i == 0 else 0.5)
 		for s in 2:
 			_verts.append(poly[i])
 			_tans.append(t)

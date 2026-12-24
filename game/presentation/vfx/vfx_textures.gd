@@ -1,7 +1,8 @@
 class_name VfxTextures
 extends RefCounted
-## Procedural textures shared by every VFX shader. Everything is generated in code
-## (no imported assets), cached in static variables and built lazily on first use.
+## Textures shared by every VFX shader, cached in static variables and loaded lazily on first use:
+##   tex(name)       baked maps in vfx/tex/ (regenerate with vfx/bake/bake_textures.py, bake_rocks.py)
+##   noise_volume(), noise_2d()   small noises generated in code
 ##
 ## Call VfxTextures.warm() once during loading to move the (~0.3 s) generation cost
 ## off the first gameplay frame.
@@ -9,6 +10,10 @@ extends RefCounted
 const VOLUME_SIZE: int = 32
 const NOISE2D_SIZE: int = 128
 
+const TEX_DIR: String = "res://presentation/vfx/tex/"
+const BAKED: Array[String] = ["lava_crust", "rock_detail", "water_flow", "ice_detail", "puff", "flame_book", "marks", "rock_atlas", "wall_atlas"]
+
+static var _baked: Dictionary = {}
 static var _volume: ImageTexture3D = null
 static var _noise2d: ImageTexture = null
 
@@ -17,6 +22,16 @@ static var _noise2d: ImageTexture = null
 static func warm() -> void:
 	noise_volume()
 	noise_2d()
+	for n in BAKED:
+		tex(n)
+
+
+static func tex(tex_name: String) -> Texture2D:
+	var t: Texture2D = _baked.get(tex_name)
+	if t == null:
+		t = load(TEX_DIR + tex_name + ".png") as Texture2D
+		_baked[tex_name] = t
+	return t
 
 
 ## RGBA8 3D smooth-noise volume (32^3, ~0.4 MB), sampled with mirrored coordinates in the shaders

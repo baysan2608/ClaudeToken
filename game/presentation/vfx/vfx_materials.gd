@@ -10,6 +10,12 @@ const SHADER_DIR: String = "res://presentation/shaders/"
 ## distortion), so the engine skips the per-frame opaque-framebuffer copy. Set it BEFORE creating
 ## the water / air effects (e.g. from the graphics options); it only affects newly made materials.
 static var screen_refraction: bool = true
+## Graphics tier 0..2 (set by BodyViews.bind from Game.quality). Scales particle counts and secondary
+## layers only; telegraphs, projectiles, hazards and contact flashes never depend on it.
+static var quality: int = 2
+static var _sun_users: Array[WeakRef] = []
+static var _sun_dir := Vector3(0.62, 0.62, 0.48)
+static var _sun_col := Vector3(1.6, 1.38, 1.12)
 
 static var _shaders: Dictionary = {}
 static var _shared: Dictionary = {}
@@ -32,10 +38,34 @@ static func make(shader_name: String) -> ShaderMaterial:
 
 ## New ShaderMaterial for the stone family (StoneView, EarthWallView). One per view: the stone
 ## shader keeps its state in plain uniforms (instance uniforms were unreliable on Mobile).
-static func make_stone() -> ShaderMaterial:
+## atlas = "rock_atlas" (loose stones) or "wall_atlas" (guard wall): baked normal / AO / edge maps.
+static func make_stone(atlas: String = "rock_atlas") -> ShaderMaterial:
 	var m: ShaderMaterial = make("stone")
-	m.set_shader_parameter("noise_vol", VfxTextures.noise_volume())
+	m.set_shader_parameter("atlas_tex", VfxTextures.tex(atlas))
+	m.set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
+	m.set_shader_parameter("crust_tex", VfxTextures.tex("lava_crust"))
 	return m
+
+
+## Materials with `sun_dir` / `sun_color` uniforms (water glints) follow the scene's sun.
+static func _follow_sun(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("sun_dir", _sun_dir)
+	m.set_shader_parameter("sun_color", _sun_col)
+	_sun_users.append(weakref(m))
+
+
+static func set_sun(dir: Vector3, col: Vector3) -> void:
+	if dir.is_equal_approx(_sun_dir) and col.is_equal_approx(_sun_col):
+		return
+	_sun_dir = dir
+	_sun_col = col
+	for i in range(_sun_users.size() - 1, -1, -1):
+		var m: ShaderMaterial = _sun_users[i].get_ref()
+		if m == null:
+			_sun_users.remove_at(i)
+		else:
+			m.set_shader_parameter("sun_dir", dir)
+			m.set_shader_parameter("sun_color", col)
 
 
 ## Shared material for an additive/unshaded shader that has no per-instance state.
@@ -62,11 +92,19 @@ static func set_arena_wetness(w: float) -> void:
 		shared(n).set_shader_parameter("wetness", clampf(w, 0.0, 1.0))
 
 
-## Water material (screen refraction or the "lite" alpha-only variant, see screen_refraction).
-static func make_water() -> ShaderMaterial:
-	var m: ShaderMaterial = make("water" if screen_refraction else "water_lite")
-	m.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
-	m.set_shader_parameter("noise_vol", VfxTextures.noise_volume())
+## Water material: water_globe / water_tube / water_shield / water_crown, or its "_lite" variant without the screen read
+## (see screen_refraction).
+static func make_water(kind: String) -> ShaderMaterial:
+	var m: ShaderMaterial = make(kind if screen_refraction else kind + "_lite")
+	m.set_shader_parameter("flow_tex", VfxTextures.tex("water_flow"))
+	_follow_sun(m)
+	return m
+
+
+static func make_ice() -> ShaderMaterial:
+	var m: ShaderMaterial = make("ice")
+	m.set_shader_parameter("ice_tex", VfxTextures.tex("ice_detail"))
+	_follow_sun(m)
 	return m
 
 

@@ -1,15 +1,15 @@
 class_name ScorchDecal
 extends VfxEffect
-## A fading scorch (soot + brief ember glow) or wet (dark, glossy) ground mark.
-## Implemented as ONE lifted, alpha-blended quad (not a projected decal node and
-## unreliable on the Mobile renderer, and a quad is cheaper). Best on flat ground; pass `normal`
-## for walls. Pool cap 8.
+## A ground mark with an owner: the water surface of a live puddle ("wet"), or a one-off scorch.
+## Anonymous residue (scorch trails, cracks, craters, frost) goes through VfxFields.mark() instead.
 ##
 ##   place(pos, radius, kind, lifetime, normal)    kind = "scorch" | "wet"; normal defaults to UP
 ##
-## Fades in over 0.08 s, out over the last 35 % of the lifetime; scorch marks glow for ~1 s.
+## "wet": an irregular, shallow water film (shader puddle.gdshader): darkened floor, sky reflection, sun glint,
+## slow ripples, soft foam-free rim. The child node "Mark" is a unit quad whose scale is the diameter, so
+## owners resize a puddle by scaling this node. set_state(frozen) turns the film to frosted ice.
 
-const LIFT: float = 0.015
+const LIFT: float = 0.02
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
@@ -20,8 +20,11 @@ var _playing: bool = false
 
 
 func _init() -> void:
-	_mat = VfxMaterials.make("ground_mark")
-	_mat.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
+	_mat = VfxMaterials.make("puddle")
+	_mat.set_shader_parameter("flow_tex", VfxTextures.tex("water_flow"))
+	_mat.set_shader_parameter("ice_tex", VfxTextures.tex("ice_detail"))
+	VfxMaterials._follow_sun(_mat)
+	_mat.render_priority = -10
 	_mi = MeshInstance3D.new()
 	_mi.name = "Mark"
 	var q := QuadMesh.new()
@@ -38,18 +41,22 @@ func place(pos: Vector3, radius: float, kind: String = "scorch", lifetime: float
 	_wet = kind == "wet"
 	_life = maxf(lifetime, 0.2)
 	var n: Vector3 = normal.normalized() if normal.length_squared() > 1e-6 else Vector3.UP
-	var q: Quaternion = FireBurstFX._quat_up_to(n)
-	var yaw: Quaternion = Quaternion(Vector3.UP, float(absi(hash(Vector3i(pos * 10.0))) % 628) / 100.0)
-	_place(Transform3D(Basis(q * yaw), pos + n * LIFT))
 	var r: float = maxf(radius, 0.05)
+	_place(Transform3D(Basis(FireBurstFX._quat_up_to(n)), pos + n * LIFT))
 	_mi.scale = Vector3(r * 2.0, 1.0, r * 2.0)
-	_mat.set_shader_parameter("kind", 1.0 if _wet else 0.0)
+	_mi.visible = _wet
+	if not _wet:
+		fields().mark("scorch", pos, r, _life, n, Color.WHITE, 1.0, 0.9)
 	_mat.set_shader_parameter("seed", float(absi(hash(Vector3i(pos * 7.0))) % 100) * 0.1)
 	_age = 0.0
 	_playing = true
 	visible = true
 	set_process(true)
 	_apply()
+
+
+func set_state(frozen01: float) -> void:
+	_mat.set_shader_parameter("frozen", clampf(frozen01, 0.0, 1.0))
 
 
 func is_playing() -> bool:
@@ -60,6 +67,7 @@ func reset() -> void:
 	_playing = false
 	_age = 0.0
 	visible = false
+	_mat.set_shader_parameter("frozen", 0.0)
 	set_process(false)
 
 
@@ -72,11 +80,10 @@ func advance(dt: float) -> void:
 		visible = false
 		_finish()
 		return
-	_apply()
+	if _age < 1.2 or _age > _life * 0.6:
+		_apply()
 
 
 func _apply() -> void:
-	var fade_in: float = clampf(_age / 0.08, 0.0, 1.0)
-	var fade_out: float = 1.0 - smoothstep(_life * 0.65, _life, _age)
-	_mat.set_shader_parameter("fade", fade_in * fade_out)
-	_mat.set_shader_parameter("ember", 0.0 if _wet else exp(-_age * 2.4))
+	_mat.set_shader_parameter("fade", clampf(_age / 0.12, 0.0, 1.0) * (1.0 - smoothstep(_life * 0.65, _life, _age)))
+	_mat.set_shader_parameter("spread", 1.0 - pow(1.0 - clampf(_age / 0.7, 0.0, 1.0), 3.0))

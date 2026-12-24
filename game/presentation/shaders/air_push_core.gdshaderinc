@@ -34,9 +34,9 @@ void fragment() {
 
 	// travelling pressure band (long soft tail) + three thin wave crests
 	float band = smoothstep(front - 0.5, front - 0.03, y) * (1.0 - smoothstep(front - 0.03, front + 0.04, y));
-	float c1 = exp(-pow((y - front) * 13.0, 2.0));
-	float c2 = exp(-pow((y - front + 0.17) * 13.0, 2.0)) * 0.6;
-	float c3 = exp(-pow((y - front + 0.34) * 13.0, 2.0)) * 0.35;
+	float c1 = exp(-(y - front) * (y - front) * 169.0);
+	float c2 = exp(-(y - front + 0.17) * (y - front + 0.17) * 169.0) * 0.6;
+	float c3 = exp(-(y - front + 0.34) * (y - front + 0.34) * 169.0) * 0.35;
 	float rings = c1 + c2 + c3;
 	float mask = (0.55 * band + 1.0 * rings) * fade * base * soft;
 
@@ -44,11 +44,11 @@ void fragment() {
 	vec2 nv = vec2(texture(noise_tex, uv).r, texture(noise_tex, uv + vec2(0.31, 0.77)).r) - 0.5;
 	vec2 off = (nv * 2.0 + vec2(0.0, 0.25)) * max_offset * mask * strength;
 #ifdef AIR_LITE
-	vec3 col = vec3(0.72, 0.78, 0.84);
+	vec3 col = vec3(0.60, 0.62, 0.62);
 #else
 	vec3 col = textureLod(screen_tex, SCREEN_UV + off, 0.0).rgb;
 #endif
-	col += vec3(0.16, 0.18, 0.20) * rings * soft * fade * base;   // crest highlight (reads over flat colour)
+	col += vec3(0.050, 0.052, 0.050) * rings * soft * fade * base;   // crest highlight (reads over flat colour)
 	ALBEDO = col;
-	ALPHA = clamp(mask * opacity * 1.6, 0.0, 1.0);
+	ALPHA = clamp(mask * opacity * 1.5, 0.0, 1.0);
 }

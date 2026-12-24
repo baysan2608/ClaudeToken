@@ -1,15 +1,11 @@
 class_name EarthWallView
 extends VfxEffect
-## A raised low stone guard wall made of five chunky staggered blocks. Same rock shader family as
-## StoneView (shared material, instance uniforms), so cracks / dust / tone match the stones.
+## A guard wall torn out of the floor: five separate slabs (sculpted, baked, one draw call) that shoulder up one after the
+## other. Shares the stone shader, so tone, grain and dust match the loose stones.
 ##
-##   setup(seed, width, height, thickness)   defaults 2.4 x 1.0 x 0.55 m; the wall stands on y = 0
-##   set_rise(t01)       0 = buried (fully hidden under the ground), 1 = standing; centre blocks
-##                       rise first, with a cubic ease-out; dust puffs at the base while rising
-##   set_damage(t01)     0 = intact, 1 = heavily cracked (unlit cracks widen, darker, rubble tone)
-##
-## The wall is hidden by the ground plane while buried (no clipping shader needed as long as the
-## ground is opaque). Set `dust = false` to disable the base dust.
+##   setup(seed, width, height, thickness)   the wall stands on y = 0 of this node
+##   set_rise(t01)       0 = buried, 1 = standing; the centre slab leads; dust, clods and a crack mark at the base
+##   set_damage(t01)     0 = intact, 1 = about to crumble (fractures open, slabs lean apart)
 
 @export var dust: bool = true
 
@@ -20,52 +16,58 @@ var _height: float = 1.0
 var _thick: float = 0.55
 var _rise: float = 0.0
 var _damage: float = 0.0
-var _dust_a: DustPuffFX
-var _dust_b: DustPuffFX
-var _dust_stage: int = 0
-var _seed: int = 0
+var _stage: int = 0
 
 
 func _init() -> void:
 	_mi = MeshInstance3D.new()
 	_mi.name = "Wall"
-	_mat = VfxMaterials.make_stone()
+	_mat = VfxMaterials.make_stone("wall_atlas")
+	_mat.set_shader_parameter("u_wall", 1.0)
+	_mat.set_shader_parameter("u_dust", 0.5)
+	_mi.mesh = VfxMesh.shape("wall_0")
 	_mi.material_override = _mat
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_mi.custom_aabb = AABB(Vector3(-1.3, -1.5, -0.6), Vector3(2.6, 2.9, 1.2))
 	add_child(_mi)
 	setup(1, _width, _height, _thick)
 	set_rise(0.0)
 
 
 func setup(seed_value: int, width: float = 2.4, height: float = 1.0, thickness: float = 0.55) -> void:
-	_seed = seed_value
-	_width = maxf(width, 0.3)
-	_height = maxf(height, 0.2)
-	_thick = maxf(thickness, 0.15)
-	_mi.mesh = VfxMesh.wall_mesh(seed_value)
+	_width = maxf(width, 0.05)
+	_height = maxf(height, 0.05)
+	_thick = maxf(thickness, 0.05)
+	# mirrored / flipped per seed: four walls from one sculpt
+	var fx: float = -1.0 if seed_value % 2 == 0 else 1.0
 	_mi.scale = Vector3(_width * 0.5, _height, _thick * 2.0)
+	_mi.rotation.y = PI if fx < 0.0 else 0.0
+	_mat.set_shader_parameter("u_seed", float(absi(seed_value) % 97) + 0.5)
 	_apply()
 
 
 func set_rise(t01: float) -> void:
 	var prev: float = _rise
 	_rise = clampf(t01, 0.0, 1.0)
-	_apply()
+	if is_equal_approx(prev, _rise):
+		return
+	_mat.set_shader_parameter("u_rise", _rise)
 	if dust and _rise > prev:
-		if _dust_stage == 0 and _rise > 0.04:
-			_dust_stage = 1
-			_play_dust(1.2)
-		elif _dust_stage == 1 and _rise > 0.5:
-			_dust_stage = 2
-			_play_dust(0.8)
+		if _stage == 0 and _rise > 0.03:
+			_stage = 1
+			_break_ground()
+		elif _stage == 1 and _rise > 0.45:
+			_stage = 2
+			_base_dust(0.8)
 	if _rise <= 0.001:
-		_dust_stage = 0
-	visible = _rise > 0.001 or true
+		_stage = 0
 
 
 func set_damage(t01: float) -> void:
-	_damage = clampf(t01, 0.0, 1.0)
-	_apply()
+	t01 = clampf(t01, 0.0, 1.0)
+	if not is_equal_approx(t01, _damage):
+		_damage = t01
+		_mat.set_shader_parameter("u_damage", _damage)
 
 
 func get_rise() -> float:
@@ -83,43 +85,47 @@ func on_acquire() -> void:
 func reset() -> void:
 	_rise = 0.0
 	_damage = 0.0
-	_dust_stage = 0
+	_stage = 0
 	_apply()
 	visible = false
 
 
 func _apply() -> void:
-	_mat.set_shader_parameter("u_seed", float(absi(_seed) % 977) + 0.5)
-	_mat.set_shader_parameter("u_rise_height", 1.25)
-	_mat.set_shader_parameter("u_detail", 2.2)
 	_mat.set_shader_parameter("u_rise", _rise)
 	_mat.set_shader_parameter("u_damage", _damage)
 
 
-func _play_dust(strength: float) -> void:
-	if _dust_a == null:
-		_dust_a = DustPuffFX.new()
-		_dust_b = DustPuffFX.new()
-		add_child(_dust_a)
-		add_child(_dust_b)
-		_dust_a.top_level = true
-		_dust_b.top_level = true
-		_dust_a.manual_time = manual_time
-		_dust_b.manual_time = manual_time
-	var fx: DustPuffFX = _dust_a if _dust_stage <= 1 else _dust_b
-	var half: float = _width * 0.5
-	var xf: Transform3D = global_transform if is_inside_tree() else transform
+func _xf() -> Transform3D:
+	return global_transform if is_inside_tree() else transform
+
+
+func _break_ground() -> void:
+	var f: VfxFields = fields()
+	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
-	for k in 2:
-		var f: DustPuffFX = fx if k == 0 else (_dust_b if fx == _dust_a else _dust_a)
-		var side: float = -0.55 if k == 0 else 0.55
-		f.visible = true
-		f.play(xf.origin + right * (half * side), Vector3.UP, strength)
+	var fwd: Vector3 = xf.basis.z.normalized()
+	for k in 3:
+		var p: Vector3 = xf.origin + right * _width * (k - 1) * 0.33
+		f.mark("crack", p, 0.62, 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.18)
+		f.chip_burst(VfxFields.CLOD, p + fwd * _thick * 0.4, Vector3.UP + fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
+		f.chip_burst(VfxFields.CLOD, p - fwd * _thick * 0.4, Vector3.UP - fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
+	_base_dust(1.1)
 
 
-func advance(dt: float) -> void:
-	if manual_time:
-		if _dust_a != null:
-			_dust_a.advance(dt)
-		if _dust_b != null:
-			_dust_b.advance(dt)
+func _base_dust(strength: float) -> void:
+	var f: VfxFields = fields()
+	var xf: Transform3D = _xf()
+	var right: Vector3 = xf.basis.x.normalized()
+	for k in 3:
+		f.dust_burst(xf.origin + right * _width * (k - 1) * 0.36, Vector3.UP, strength * 0.6)
+
+
+## Slabs give way: called by the director on wall_crumble, before the view is released.
+func burst() -> void:
+	var f: VfxFields = fields()
+	var xf: Transform3D = _xf()
+	var right: Vector3 = xf.basis.x.normalized()
+	for k in 4:
+		var p: Vector3 = xf.origin + right * _width * (k - 1.5) * 0.25 + Vector3.UP * _height * 0.45
+		f.chip_burst(VfxFields.STONE, p, Vector3.UP, 7.0, 2.6, 0.085, VfxFields.ROCK_TINT * 1.35, xf.origin.y, 1.4)
+		f.dust_burst(Vector3(p.x, xf.origin.y, p.z), Vector3.UP, 1.0)

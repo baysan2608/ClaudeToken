@@ -1,0 +1,75 @@
+// Dust, steam and smoke: raymarched puff sprites relit by the scene's sun (tex/puff.png: R/G/B = light
+// from right / left / top, A = opacity). One alpha layer, unshaded output, no screen or depth read.
+// kind 0 dust, 1 steam, 2 smoke. Field contract: vfx_field.gdshaderinc.
+shader_type spatial;
+render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
+
+#include "res://presentation/shaders/vfx_field.gdshaderinc"
+
+uniform sampler2D puff_tex : filter_linear_mipmap, repeat_disable;
+uniform vec3 sun_dir = vec3(0.4, 0.6, 0.6);          // toward the sun, world space
+uniform vec3 sun_color = vec3(1.5, 1.25, 1.0);
+uniform vec3 sky_color = vec3(0.34, 0.38, 0.44);
+
+varying vec2 v_uv;
+varying vec4 v_col;
+varying vec3 v_light;      // x right, y up, z toward the camera, in sprite space
+varying vec3 v_fade;       // x erosion, y floor/near fade, z kind
+
+void vertex() {
+	float age = now - INSTANCE_CUSTOM.x;
+	float life = INSTANCE_CUSTOM.y;
+	float k = age / life;
+	if (age < 0.0 || k >= 1.0) {
+		POSITION = vec4(0.0, 0.0, 2.0, 1.0);
+	} else {
+		float seed = INSTANCE_CUSTOM.w;
+		vec3 p0 = MODEL_MATRIX[3].xyz;
+		Flight f = field_drift(p0, MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].z, MODEL_MATRIX[2].x, age);
+		// slow curl so neighbouring puffs shear apart instead of scaling in lockstep
+		float a1 = seed * 40.0 + age * 1.9;
+		f.pos += vec3(sin(a1 + f.pos.y * 2.0), 0.6 * sin(a1 * 0.7 + 2.0), cos(a1 * 0.9 + f.pos.x)) * 0.10 * k * MODEL_MATRIX[1].y;
+		float grow = 1.0 - exp(-age * 3.2);
+		float size = mix(MODEL_MATRIX[1].x, MODEL_MATRIX[1].y, grow * 0.8 + 0.2 * k);
+		f.pos.y = max(f.pos.y, MODEL_MATRIX[2].y + size * 0.16);
+		float ang = seed * 6.2831 + MODEL_MATRIX[2].z * age;
+		if (INSTANCE_CUSTOM.z > 0.5) {
+			ang = (seed - 0.5) * 1.6 + MODEL_MATRIX[2].z * age;   // steam / smoke keep their lit side up
+		}
+		vec2 c = VERTEX.xy;
+		vec2 rc = vec2(c.x * cos(ang) - c.y * sin(ang), c.x * sin(ang) + c.y * cos(ang));
+		vec3 vp = (VIEW_MATRIX * vec4(f.pos, 1.0)).xyz;
+		float near = smoothstep(0.5, 1.6, -vp.z);
+		vp.xy += rc * size * 2.0;
+		VERTEX = vp;
+		NORMAL = vec3(0.0, 0.0, 1.0);
+		vec3 l = normalize(mat3(VIEW_MATRIX) * sun_dir);
+		v_light = vec3(l.x * cos(ang) + l.y * sin(ang), -l.x * sin(ang) + l.y * cos(ang), l.z);
+		float tile = floor(seed * 3.999);
+		v_uv = (UV + vec2(mod(tile, 2.0), floor(tile * 0.5))) * 0.5;
+		v_col = COLOR;
+		v_col.a *= smoothstep(0.0, 0.07, k) * (1.0 - smoothstep(0.45, 1.0, k));
+		float wy = (INV_VIEW_MATRIX * vec4(vp, 1.0)).y;
+		v_fade = vec3(k, near * smoothstep(MODEL_MATRIX[2].y - 0.01, MODEL_MATRIX[2].y + 0.05 + size * 0.22, wy), INSTANCE_CUSTOM.z);
+		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
+	}
+}
+
+void fragment() {
+	vec4 t = texture(puff_tex, v_uv);
+	// dissolve from the thin parts inward as the puff ages
+	float e = v_fade.x * v_fade.x * 0.62;
+	float soft = v_fade.z < 0.5 ? 1.05 : 0.95;           // dust is a haze with a denser heart, not a cauliflower
+	float a = smoothstep(e, e + soft, t.a) * (0.45 + 0.55 * t.a);
+	vec3 w = v_light;
+	float lit = max(w.x, 0.0) * t.r + max(-w.x, 0.0) * t.g + max(w.y, 0.0) * t.b + max(-w.y, 0.0) * (1.0 - t.b) * 0.7;
+	lit /= abs(w.x) + abs(w.y) + 0.0001;
+	// sun behind the puff: bright thin rims; sun behind the camera: flatter, brighter faces
+	float back = max(-w.z, 0.0);
+	lit = mix(lit, 0.55 + 0.45 * lit, max(w.z, 0.0) * 0.7) + back * (1.0 - t.a) * 0.55;
+	float steam = step(0.5, v_fade.z) * step(v_fade.z, 1.5);
+	lit = mix(lit, 0.35 + 0.65 * lit, steam * 0.6);       // steam scatters light deep into its volume
+	vec3 c = v_col.rgb * (sun_color * lit * 0.62 + sky_color * (0.65 + 0.55 * t.b));
+	ALBEDO = c;
+	ALPHA = clamp(a * v_col.a * v_fade.y, 0.0, 1.0);
+}

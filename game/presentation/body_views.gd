@@ -11,18 +11,17 @@ extends Node3D
 ## first lava glow, first bolt). After each scenario load two imperceptible arena-wide lights touch
 ## everything in view, one and then both, so both variants compile during load instead.
 const WARM_LIGHT_FRAMES := 4
-## Puddle water lens: fraction of the puddle radius (the wet mark's dark rim shows around it) and
-## its half-thickness (a thin flattened orb, mostly above the floor).
-const PUDDLE_LENS := 0.78
-const PUDDLE_LENS_H := 0.025
+## Sim ticks of history a flying stream shows behind its body (0.2 s).
+const STREAM_TICKS := 12
 
 var pool: VfxPool
 var world: CombatWorld
-## body id -> {kind: String, node: Node3D, prev: Vector3, curr: Vector3, trail: PackedVector3Array}, plus
-## the ridge path/state last built (sig, st: "wave"), the radius the view was sized for (r: "blob",
-## "puddle": the wet mark's placed radius) and the puddle's water lens and fitted state (surf, fit).
+## body id -> {kind: String, node: Node3D, prev: Vector3, curr: Vector3, trail: PackedVector3Array,
+## slot: MatterTrails.Slot}, plus the ridge path/state last built (sig, st: "wave"), the radius the view was sized
+## for (r) and the puddle's fitted state (fit, liq).
 var _views := {}
 var _tmp_w := PackedFloat32Array()
+var _tmp_p := PackedVector3Array()
 var _warm_lights: Array[OmniLight3D] = []
 var _warm := 0
 
@@ -40,6 +39,8 @@ func bind(w: CombatWorld) -> void:
 	clear()
 	world = w
 	_warm = WARM_LIGHT_FRAMES
+	_sync_quality()
+	pool.clear_fields()
 
 
 func clear() -> void:
@@ -70,7 +71,7 @@ func push_state() -> void:
 		if kind == "ribbon":
 			var tr: PackedVector3Array = v.trail
 			tr.append(b.pos)
-			if tr.size() > 6:
+			if tr.size() > STREAM_TICKS:
 				tr.remove_at(0)
 			v.trail = tr
 	for id in _views.keys():
@@ -82,23 +83,34 @@ func push_state() -> void:
 func render(alpha: float) -> void:
 	if _warm > 0:
 		_warm_light_variants()
+	_sync_quality()
+	# The world may be stepped slower than real time (slow-motion assist, pause): get_process_delta_time is scaled too.
+	var dt := minf(get_process_delta_time(), 0.1) if is_inside_tree() else 1.0 / 60.0
 	for id in _views:
 		var b := world.get_body(id)
 		if b == null:
 			continue
 		var v: Dictionary = _views[id]
 		var p: Vector3 = (v.prev as Vector3).lerp(v.curr, alpha)
+		var kind := String(v.kind)
+		if kind == "steam":
+			MatterTrails.steam(v.slot, b, p, _floor_at(p), dt, pool.fields)
+			continue
 		var n: Node3D = v.node
 		if n == null:
 			continue
-		match String(v.kind):
+		match kind:
 			"stone":
-				n.global_position = p
+				var sv := n as StoneView
 				var heat := Thermal.heat01(b)
-				n.call("set_thermal", heat, b.liquid)
-				n.call("set_crust", _crust(b))
-				if b.controller >= 0:
-					n.rotate_y(0.02)
+				if b.radius != float(v.get("r", 0.0)):
+					v.r = b.radius
+					sv.set_radius(b.radius)
+				sv.set_thermal(heat, b.liquid)
+				sv.set_crust(_crust(b))
+				var hostile := _hostile(b)
+				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), hostile)
+				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, hostile, dt, pool.fields)
 			"wave":
 				_update_wave(b, n, p, v)
 			"wall":
@@ -113,26 +125,76 @@ func render(alpha: float) -> void:
 					v.r = b.radius
 					n.call("setup", b.radius)
 				n.call("set_state", 1.0 - b.liquid)
+				n.call("set_motion", b.vel, dt)
+			"shield":
+				n.global_position = p
+				if b.radius != float(v.get("r", 0.0)):
+					v.r = b.radius
+					n.call("setup", b.radius)
+				var holder := world.get_actor(b.controller)
+				if holder != null:
+					n.call("face", holder.forward())
+			"ice":
+				var iv := n as IceView
+				if b.radius != float(v.get("r", 0.0)):
+					v.r = b.radius
+					iv.setup(b.radius, b.form == Sim.Form.SHARD, id)
+				iv.set_melt(b.liquid)
+				var who := world.get_actor(b.controller)
+				iv.track(p, b.vel, b.on_ground, b.controller >= 0, who.forward() if who != null else Vector3.FORWARD, dt)
+				MatterTrails.ice(v.slot, b, p, _floor_at(p), dt, pool.fields)
 			"ribbon":
 				var tr: PackedVector3Array = v.trail
-				var pts := PackedVector3Array()
-				for q in tr:
-					pts.append(q)
-				pts.append(p)
-				var rad := PackedFloat32Array()
-				rad.resize(pts.size())
-				for k in pts.size():
-					rad[k] = b.radius * lerpf(0.35, 1.0, float(k) / maxf(1.0, pts.size() - 1))
-				n.call("set_points", pts, rad)
-				n.call("set_state", 1.0 - b.liquid)
+				var cnt := tr.size()
+				_tmp_p.resize(cnt + 1)
+				_tmp_w.resize(cnt + 1)
+				for k in cnt + 1:
+					var u := float(k) / maxf(1.0, cnt)
+					# the tail lags, sags and thins out; the head is a heavy lump of water
+					_tmp_p[k] = (tr[k] if k < cnt else p) - Vector3(0.0, 0.16 * (1.0 - u) * (1.0 - u), 0.0)
+					_tmp_w[k] = b.radius * lerpf(0.22, 1.05, pow(u, 1.4))
+				var wr := n as WaterRibbonView
+				wr.set_points(_tmp_p, _tmp_w)
+				wr.set_motion(b.vel, _floor_at(p))
 			"puddle":
 				var fit := Vector4(b.pos.x, b.pos.y, b.pos.z, b.radius)
 				if fit != v.get("fit", Vector4.INF):
 					v.fit = fit
 					_fit_puddle(b, n, v)
-				if v.get("surf") != null and b.liquid != float(v.get("liq", -1.0)):
+				if b.liquid != float(v.get("liq", -1.0)):
 					v.liq = b.liquid
-					(v.surf as Node3D).call("set_state", 1.0 - b.liquid)
+					n.call("set_state", 1.0 - b.liquid)
+
+
+## Game.quality can step down mid-session; density follows at once, caps at the next load.
+func _sync_quality() -> void:
+	var g := get_parent()
+	if g != null:
+		var q: Variant = g.get("quality")
+		if q is int:
+			VfxMaterials.quality = clampi(q, 0, 2)
+
+
+func _floor_at(p: Vector3) -> float:
+	if world.arena == null:
+		return 0.0
+	return world.arena.ground_height(p.x, p.z, p.y + 0.2)
+
+
+## An armed projectile thrown by the other side.
+func _hostile(b: MatBody) -> bool:
+	if not b.is_projectile():
+		return false
+	var o := world.get_actor(b.attack_owner)
+	return o != null and o.team != 0
+
+
+## Where heat enters or leaves the body right now (the hands of whoever heats or draws it), or INF.
+func _heat_hands(b: MatBody) -> Vector3:
+	if world.tick - b.last_tick > 6 or not (b.last_verb == "heat" or b.last_verb == "draw"):
+		return Vector3.INF
+	var a := world.get_actor(b.last_actor)
+	return a.hand_point() if a != null else Vector3.INF
 
 
 func _crust(b: MatBody) -> float:
@@ -159,21 +221,27 @@ func _kind_for(b: MatBody) -> String:
 		match b.form:
 			Sim.Form.PUDDLE:
 				return "puddle"
-			Sim.Form.STREAM, Sim.Form.SHARD:
+			Sim.Form.SHARD:
+				return "ice"
+			Sim.Form.STREAM:
 				return "ribbon" if b.controller < 0 else "blob"
 			_:
-				return "blob"
-	return "none"
+				if b.phase == Sim.Phase.FROZEN:
+					return "ice"
+				return "shield" if b.controller >= 0 and b.last_verb == "shield" else "blob"
+	return "steam" if b.form == Sim.Form.CLOUD else "none"
 
 
 func _make(b: MatBody, kind: String) -> Dictionary:
-	var v := {"kind": kind, "node": null, "prev": b.pos, "curr": b.pos, "trail": PackedVector3Array()}
+	var v := {"kind": kind, "node": null, "prev": b.pos, "curr": b.pos, "trail": PackedVector3Array(), "slot": MatterTrails.Slot.new()}
 	var n: Node3D = null
 	match kind:
 		"stone":
 			n = acquire("stone")
 			if n:
 				n.call("setup", b.id * 7919 + 13, b.radius)
+				v.r = b.radius
+				(n as Node3D).position = b.pos
 		"wave":
 			n = acquire("lava_wave")
 		"wall":
@@ -185,6 +253,16 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 			if n:
 				n.call("setup", b.radius)
 				v.r = b.radius
+		"shield":
+			n = acquire("water_shield")
+			if n:
+				n.call("setup", b.radius)
+				v.r = b.radius
+		"ice":
+			n = acquire("ice")
+			if n:
+				n.call("setup", b.radius, b.form == Sim.Form.SHARD, b.id)
+				v.r = b.radius
 		"ribbon":
 			n = acquire("water_ribbon")
 		"puddle":
@@ -192,15 +270,6 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 			if n and n.has_method("place"):
 				n.call("place", b.pos, b.radius, "wet", 9999.0)
 				v.r = b.radius
-			# The dark wet mark alone all but vanishes under its glossy sheen at a low camera angle:
-			# a calm, thin water lens over it makes the puddle read as water.
-			var s := acquire("water_blob")
-			if s:
-				s.call("set_wobble", 0.2)
-				# Draw the lens before other transparent water/ice so shards resting in the puddle stay
-				# visible (the lens refracts only the opaque scene behind it).
-				_set_sorting_offset(s, -2.0)
-				v.surf = s
 			if n:
 				v.fit = Vector4(b.pos.x, b.pos.y, b.pos.z, b.radius)
 				_fit_puddle(b, n, v)
@@ -222,42 +291,20 @@ func acquire(key: String) -> Node3D:
 
 func _release(id: int) -> void:
 	var v: Dictionary = _views.get(id, {})
-	if v.get("surf") != null:
-		_set_sorting_offset(v.surf, 0.0)
-		pool.release(v.surf)
-		v.surf = null
 	if v.is_empty() or v.node == null:
 		return
 	pool.release(v.node)
 	v.node = null
 
 
-## Puddles grow as water merges in (melted ice, landed streams) and shrink as they are drawn or
-## boiled: keep the wet mark and the water lens on the live radius and position. The placed mark is
-## scaled rather than re-placed (re-placing restarts its fade-in). Runs only when the puddle changes.
+## Puddles grow as water merges in (melted ice, landed streams) and shrink as they are drawn or boiled: keep the
+## water film on the live radius and position. The placed film is scaled rather than re-placed (re-placing restarts
+## its spreading). Runs only when the puddle changes.
 func _fit_puddle(b: MatBody, n: Node3D, v: Dictionary) -> void:
-	var r := maxf(b.radius, 0.05)
-	var k := r / maxf(float(v.get("r", b.radius)), 0.05)
+	var k := maxf(b.radius, 0.05) / maxf(float(v.get("r", b.radius)), 0.05)
 	n.scale = Vector3(k, 1.0, k)
 	# Pooled nodes live under the pool (a plain Node): their local transform is their world one.
 	n.position = b.pos + Vector3(0.0, ScorchDecal.LIFT, 0.0)
-	var s: Node3D = v.get("surf")
-	if s == null:
-		return
-	var rl := r * PUDDLE_LENS
-	s.call("setup", rl)
-	s.scale = Vector3(1.0, PUDDLE_LENS_H / rl, 1.0)
-	# Just above the mark, so the lens sorts (and refracts) over it.
-	s.position = b.pos + Vector3(0.0, ScorchDecal.LIFT + 0.006, 0.0)
-	v.liq = b.liquid
-	s.call("set_state", 1.0 - b.liquid)
-
-
-func _set_sorting_offset(n: Node, off: float) -> void:
-	if n is VisualInstance3D:
-		(n as VisualInstance3D).sorting_offset = off
-	for c in n.get_children():
-		_set_sorting_offset(c, off)
 
 
 func _warm_light_variants() -> void:
@@ -288,9 +335,7 @@ func _update_wave(b: MatBody, n: Node3D, p: Vector3, v: Dictionary) -> void:
 		sig = [path.size(), path[0], path[path.size() - 1], b.wave_width]
 	if sig.is_empty() or sig != v.get("sig", []):
 		v.sig = sig
-		var pts := PackedVector3Array()
-		for q in path:
-			pts.append(q)
+		var pts := path.duplicate()
 		if b.form == Sim.Form.WAVE:
 			if pts.is_empty() or pts[pts.size() - 1].distance_to(p) > 0.05:
 				pts.append(p)

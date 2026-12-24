@@ -14,6 +14,20 @@ var manual_time: bool = false
 var pool: VfxPool = null
 
 
+var _own_fields: VfxFields = null
+
+
+## The shared particle fields: the pool's, or a private set for an effect used without a pool.
+func fields() -> VfxFields:
+	if pool != null and is_instance_valid(pool):
+		return pool.fields
+	if _own_fields == null:
+		_own_fields = VfxFields.new()
+		_own_fields.manual_time = manual_time
+		add_child(_own_fields)
+	return _own_fields
+
+
 func reset() -> void:
 	visible = false
 	set_process(false)
@@ -58,5 +72,5 @@ func _finish() -> void:
 	finished.emit(self)
 	if pool != null:
 		pool.release(self)
-	else:
+	elif _own_fields == null:
 		visible = false
