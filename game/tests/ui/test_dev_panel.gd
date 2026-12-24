@@ -1101,7 +1101,7 @@ func test_dev_cards_never_cover_the_rival() -> void:
 	var p := game.player
 	var normal: float = Vector2(game.opponent.pos.x - p.pos.x, game.opponent.pos.z - p.pos.z).length()
 	var ahead := (game.opponent.pos - p.pos) * Vector3(1, 0, 1)
-	for dist in [normal, 6.0, 10.0]:
+	for dist in [normal, 3.0, 6.0, 10.0]:
 		game.opponent.pos = p.pos + ahead.normalized() * dist
 		game.fighters[game.opponent.id].snap(game.opponent)
 		for left in [false, true]:
