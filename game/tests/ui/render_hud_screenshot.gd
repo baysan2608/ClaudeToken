@@ -8,7 +8,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,banner,play,aim,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -69,11 +69,8 @@ func _run() -> void:
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("shots", ALL).split(","):
 		await _shot(shot)
-	# Leave with the renderer running and the scene gone: quitting with the loop off can hang in the driver.
-	RenderingServer.render_loop_enabled = true
-	game.queue_free()
-	await _frames(3)
-	quit()
+	# The stills are on disk. A normal quit can hang in the software driver's shutdown, so end the process outright.
+	OS.kill(OS.get_process_id())
 
 
 func _frames(n: int) -> void:
@@ -104,7 +101,7 @@ func _shot(shot: String) -> void:
 			game.coach._did[Coach.Step.MOVE] = 1
 			game.coach._did[Coach.Step.LOOK] = 1
 			await _frames(90)
-		"play", "aim", "low", "ko":
+		"play", "aim", "threat", "low", "ko":
 			await _fight(shot)
 		_:
 			_calm()
@@ -179,6 +176,16 @@ func _fight(shot: String) -> void:
 	if shot == "low":
 		p.health = 18.0
 		p.focus = 6.0
+	if shot == "threat":
+		# Two stones in flight from behind the camera, one of them hot.
+		var back := game.cam.forward_flat() * -1.0
+		for i in 2:
+			var from := p.pos + back.rotated(Vector3.UP, 0.45 - 1.1 * i) * (10.0 + 2.5 * i) + Vector3(0, 1.2, 0)
+			var b := game.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, from, "shot", 900.0 if i == 0 else Sim.AMBIENT_C)
+			b.attack_id = game.world.new_attack_id()
+			b.attack_owner = game.opponent.id
+			b.vel = (p.chest() - from).normalized() * 4.0
+		await _frames(2)
 	game.hud.queue_redraw()
 
 

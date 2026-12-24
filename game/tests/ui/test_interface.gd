@@ -323,6 +323,10 @@ func test_menu_covers_the_touch_controls() -> void:
 	check(not h.touch.visible, "hidden under the menu")
 	h.settings_panel.close_panel()
 	check(h.touch.visible, "back afterwards")
+	h.controls_visible = false
+	h.open_settings()
+	h.settings_panel.close_panel()
+	check(not h.touch.visible and not h.target_marker.visible, "but not where the game keeps them hidden (title)")
 
 
 # --- title -----------------------------------------------------------------------------------------------------------------
@@ -383,6 +387,29 @@ func test_title_menu_and_camera_hand_over() -> void:
 	t2.leave()
 	t2.update_camera(cam, 1.0 / 60.0)
 	check(t2.finished() and cam.cam.transform.is_equal_approx(Transform3D.IDENTITY), "and cuts to play")
+
+
+func test_title_shot_has_room_in_every_scenario() -> void:
+	settings.reduced_motion = false
+	var cam := CameraRig.new()
+	host.root.add_child(cam)
+	track(cam)
+	for s: Dictionary in Scenarios.LIST:
+		var r := Scenarios.build(s.id, _progress(), 1)
+		var p: ActorState = r.player
+		cam.arena = r.world.arena
+		cam.snap_to(p.pos, Vector3.ZERO)
+		var t := TitleScreen.new()
+		t.settings = settings
+		host.root.add_child(t)
+		track(t)
+		t.aim_from(p.pos, r.opponent.pos if r.opponent != null else Vector3.ZERO)
+		for i in 45:      # a whole sway
+			t.update_camera(cam, 1.0)
+			var eye := cam.cam.global_position
+			var d := Vector2(eye.x - p.pos.x, eye.z - p.pos.z).length()
+			check(d >= 3.2, "%s: the camera stands back from the player (%.1f m)" % [s.id, d])
+			check(cam.arena.segment_hit(eye, p.pos + Vector3(0, TitleScreen.SHOT_H, 0), 0.1) < 0.0, "%s: nothing between camera and player" % s.id)
 
 
 # --- coach -------------------------------------------------------------------------------------------------------------------

@@ -22,7 +22,7 @@ const KNOB := Rect2(1280, 768, 256, 256)
 const ARROW := Rect2(1536, 512, 160, 160)
 const ARROW_EDGE := Rect2(1696, 512, 160, 160)
 const PLATE := Rect2(1536, 688, 512, 64)
-const FADE_R := Rect2(1536, 768, 256, 64)
+const FADE_R := Rect2(1584, 776, 232, 48)
 const BAR := Rect2(1824, 768, 96, 24)
 const WHITE := Rect2(1832, 820, 16, 16)
 

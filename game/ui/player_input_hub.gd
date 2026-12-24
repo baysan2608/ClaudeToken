@@ -172,7 +172,10 @@ func _on_settings_changed() -> void:
 func _refresh_touch_visibility() -> void:
 	if touch == null:
 		return
-	var show := controls_visible and _touch_wanted and not _gamepad_active and not (settings_panel != null and settings_panel.is_open())
+	var menu := settings_panel != null and settings_panel.is_open()
+	if target_marker != null:
+		target_marker.visible = controls_visible and not menu
+	var show := controls_visible and _touch_wanted and not _gamepad_active and not menu
 	if touch.visible != show:
 		touch.visible = show
 

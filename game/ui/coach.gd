@@ -210,9 +210,9 @@ func _input(event: InputEvent) -> void:
 
 ## The hint card, in the HUD's word column.
 func card_rect() -> Rect2:
-	var w := hud.column_width()
 	var u := Hud.hud_unit(get_viewport())
-	var inner := w - 14.4 * u - (13.0 * u if step != Step.DONE else 0.0)
+	var w := minf(hud.column_width(), 58.0 * u)
+	var inner := w - 14.4 * u - (11.6 * u if step != Step.DONE else 0.0)
 	var th := UiStyle.body_font(true).get_multiline_string_size(LINES[_device()][step], HORIZONTAL_ALIGNMENT_LEFT, inner, UiStyle.type_px(UiStyle.T_BODY, u)).y
 	return Rect2(hud.column_x(w), hud.column_top(), w, maxf(6.0 * u + th, 11.0 * u))
 
@@ -227,7 +227,7 @@ func _draw() -> void:
 	var body := UiStyle.body_font(true)
 	var head := UiStyle.display_font(true, 2)
 	var line: String = LINES[_device()][step]
-	var skip_w := 13.0 * u if step != Step.DONE else 0.0
+	var skip_w := 11.6 * u if step != Step.DONE else 0.0
 	_card = card_rect()
 	_card.position.y -= (1.0 - a) * u
 	var h := _card.size.y
@@ -249,7 +249,7 @@ func _draw() -> void:
 		for i in Step.DONE:
 			UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL if i < step or _did[i] == 1 else UiStyle.Glyph.DIAMOND, Vector2(px + i * 1.9 * u, _card.position.y + 3.0 * u),
 				0.8 * u, Color(UiStyle.BRONZE_HI if i <= step else UiStyle.INK_DIM, a))
-		_skip = Rect2(_card.end.x - 13.0 * u, _card.position.y + (h - 7.6 * u) * 0.5, 11.6 * u, 7.6 * u)
+		_skip = Rect2(_card.end.x - 11.4 * u, _card.position.y + (h - 7.6 * u) * 0.5, 10.0 * u, 7.6 * u)
 		var hot := _skip_finger != -1
 		UiBox.make(Color(0.21, 0.205, 0.19, a), Color(0.15, 0.148, 0.142, a), Color(UiStyle.BRONZE_HI, (1.0 if hot else 0.6) * a), maxf(1.0, 0.14 * u), 1.6 * u, 0, 0).draw(get_canvas_item(), _skip)
 		draw_string(head, Vector2(_skip.position.x, _skip.get_center().y + hs * 0.35), "SKIP", HORIZONTAL_ALIGNMENT_CENTER, _skip.size.x, hs, Color(UiStyle.INK, a))

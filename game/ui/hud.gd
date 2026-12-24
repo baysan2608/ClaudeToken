@@ -370,8 +370,11 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 		line = "HEALTH LOW"
 		lcol = UiStyle.DANGER
 	if line != "":
-		UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(x - 1.0 * u, y + fs * 0.80), line, fs, Color(lcol, maxf(a, 0.9)))
-		y += 3.4 * u
+		var lf := UiStyle.display_font(true, 1)
+		var lw := lf.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		UiArt.part(self, UiArt.FADE_R, Rect2(x - 2.2 * u, y - 0.5 * u, lw * 1.35 + 5.0 * u, fs * 1.25), Color(0.045, 0.05, 0.06, 0.72))
+		draw_string(lf, Vector2(x - 1.0 * u, y + fs * 0.80), line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(lcol, 1.0))
+		y += 3.7 * u
 	return y
 
 
@@ -405,7 +408,7 @@ func _rival(t: ActorState) -> void:
 ## Where the objective banner stands: short of the middle of the screen, because the rival is already coming.
 func banner_rect() -> Rect2:
 	var top := column_top()
-	var width := minf(column_width(), clampf(_sr.size.x * 0.5 - 6.0 * _u, 44.0 * _u, 66.0 * _u))
+	var width := minf(column_width(), clampf(_sr.size.x * 0.5 - 3.0 * _u, 44.0 * _u, 66.0 * _u))
 	var th := UiStyle.body_font().get_multiline_string_size(objective, HORIZONTAL_ALIGNMENT_LEFT, width - 5.0 * _u, _fs(LINE_MM)).y if objective != "" else 0.0
 	var head := _fs(UiStyle.T_HEAD * 0.92) * 1.12 if scenario.has("title") else 0.0
 	return Rect2(column_x(width), top, width, head + th + 2.6 * _u)
@@ -552,6 +555,13 @@ func _threat_arrows() -> void:
 		return
 	var p := world.get_actor(player_id)
 	var u := _u
+	# An ellipse around the fighter, drawn in on a phone so that the arrows stay off the button cluster.
+	var rx := _sr.size.x * 0.30
+	if touch != null and touch.visible:
+		var l := touch.get_layout()
+		for i in [TouchLayout.Id.TECH, TouchLayout.Id.ELEM_0, TouchLayout.Id.ELEM_1, TouchLayout.Id.ELEM_2, TouchLayout.Id.GUARD]:
+			rx = minf(rx, absf(l.centers[i].x - _sr.get_center().x) - l.radii[i] - 3.4 * u)
+		rx = maxf(rx, 11.0 * u)
 	for b in world.bodies:
 		if not b.alive or b.attack_id == 0 or b.attack_owner == player_id:
 			continue
@@ -569,10 +579,10 @@ func _threat_arrows() -> void:
 		var r := f.cross(Vector3.UP)
 		var d := -to
 		var v := Vector2(d.dot(r), -d.dot(f)).normalized()
-		var at := _sr.get_center() + Vector2(v.x * _sr.size.x * 0.30, v.y * _sr.size.y * 0.33)
+		var at := _sr.get_center() + Vector2(v.x * rx, v.y * _sr.size.y * 0.33)
 		var near := 1.0 - clampf(dist / 16.0, 0.0, 1.0)
 		var col := UiStyle.HEAT if b.is_hot() else UiStyle.INK
-		var s := lerpf(4.2, 6.4, near) * u * (1.0 + 0.10 * _pulse(14.0))
+		var s := lerpf(5.4, 7.8, near) * u * (1.0 + 0.10 * _pulse(14.0))
 		draw_set_transform(at, v.angle() + PI * 0.5, Vector2.ONE)
 		var box := Rect2(-s * 0.5, -s * 0.5, s, s)
 		UiArt.part(self, UiArt.ARROW_EDGE, box, Color(0.04, 0.045, 0.05, 0.75))

@@ -374,7 +374,7 @@ tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --
 ```
 
 `--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
-(2360x1640) or `desktop`; `--shots=title,coach,banner,play,aim,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm`
+(2360x1640) or `desktop`; `--shots=title,coach,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm`
 picks stills, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
 `--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
 and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a

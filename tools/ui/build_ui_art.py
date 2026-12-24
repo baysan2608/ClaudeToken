@@ -360,9 +360,10 @@ def main():
     xs = np.abs(np.linspace(-1, 1, 512))
     fade = 1 - step(0.45, 1.0, xs)
     at.paste(white(Image.fromarray((np.tile(fade, (64, 1)) * 255).astype("uint8"))), (1536, y0 + 176))
-    # FADE_R: 256x64, opaque at the left, gone at the right (left-aligned backing, edge warnings).
-    f2 = 1 - step(0.0, 1.0, np.linspace(0, 1, 256))
-    at.paste(white(Image.fromarray((np.tile(f2, (64, 1)) * 255).astype("uint8"))), (1536, y0 + 256))
+    # FADE_R: 232x48, opaque at the left, gone at the right (left-aligned backing, edge warnings). Drawn with a solid
+    # lead-in and taller than its region, 24 px away from KNOB: mipmaps must not bleed one into the other.
+    f2 = np.concatenate([np.ones(24), 1 - step(0.0, 1.0, np.linspace(0, 1, 232))])
+    at.paste(white(Image.fromarray((np.tile(f2, (64, 1)) * 255).astype("uint8"))), (1560, y0 + 256))
     # BAR: 96x24 with slanted ends (3-slice, 24 px caps). WHITE: solid texels.
     m = Image.new("L", (96 * 8, 24 * 8), 0)
     ImageDraw.Draw(m).polygon([(11 * 8, 0), (96 * 8, 0), (85 * 8, 24 * 8), (0, 24 * 8)], fill=255)

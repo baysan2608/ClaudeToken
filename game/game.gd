@@ -228,7 +228,7 @@ func _apply_settings() -> void:
 
 
 func _on_pause() -> void:
-	if title:
+	if title and not title.is_leaving():
 		return
 	hub.settings_panel.set_overview(String(scen_def.get("title", "")), hud.objective, hud.challenge_text, player.element)
 	hud.visible = false
@@ -294,7 +294,6 @@ func open_title() -> void:
 	hub.release_all()
 	hub.controls_visible = false
 	hub.process_mode = Node.PROCESS_MODE_DISABLED
-	hub.target_marker.visible = false
 	hud.visible = false
 	if coach:
 		coach.visible = false
@@ -307,7 +306,6 @@ func leave_title() -> void:
 	_paused = false
 	hub.process_mode = Node.PROCESS_MODE_INHERIT
 	hub.controls_visible = true
-	hub.target_marker.visible = true
 	hud.visible = true
 	hud.show_banner()
 	if coach:
@@ -321,6 +319,7 @@ func _quit_to_title() -> void:
 		load_scenario("molten_exchange")
 		_resume_and_close()
 		return
+	load_scenario(scenario_id)
 	_resume_and_close()
 	open_title()
 
@@ -351,7 +350,7 @@ func _notification(what: int) -> void:
 	# OS interruption (call, notification centre, app switch): release every touch
 	# and pause, so nothing stays held or keeps charging in the background.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
-		if hub and not _paused and autoplay == null and title == null:
+		if hub and not _paused and autoplay == null and (title == null or title.is_leaving()):
 			hub.release_all()
 			hub.open_settings()
 			_on_pause()
@@ -506,7 +505,8 @@ func _challenges(evs: Array[Dictionary]) -> void:
 ## Practice kits often grant the technique already, so the unlock is named for what it
 ## changes: the player's own Free Spar loadout.
 static func mastery_toast(ch: Dictionary) -> String:
-	return "Mastered %s — %s now in your Free Spar kit" % [ch.title, UiText.technique_name(ch.unlock)]
+	var tech := UiText.technique_name(ch.unlock) + " "
+	return "Mastered %s — %snow in your Free Spar kit" % [ch.title, "" if tech.nocasecmp_to(ch.title + " ") == 0 else tech]
 
 
 func _update_challenge_text() -> void:

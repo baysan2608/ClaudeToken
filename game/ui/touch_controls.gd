@@ -741,15 +741,7 @@ func _draw_stick(op: float) -> void:
 	var lit := a * minf(1.0, op + 0.15)
 	UiArt.round_part(self, UiArt.DISH, c, r, Color(1, 1, 1, 0.62 * lit), UiArt.DISH_R)
 	UiArt.round_part(self, UiArt.RING, c, r * 1.02, Color(UiStyle.BRONZE_HI, 0.70 * lit))
-	# Push direction: a wedge riding the ring.
-	var k := _stick_knob
-	var d := k - c
-	if d.length() > r * 0.25:
-		var s := r * 0.30
-		draw_set_transform(c + d.normalized() * r * 1.02, d.angle() + PI * 0.5, Vector2.ONE)
-		UiArt.part(self, UiArt.ARROW, Rect2(-s * 0.5, -s * 0.62, s, s), Color(UiStyle.INK, lit * clampf(d.length() / r, 0.0, 1.0)))
-		draw_set_transform(Vector2.ZERO)
-	UiArt.round_part(self, UiArt.KNOB, k, r * 0.42, Color(1, 1, 1, lit))
+	UiArt.round_part(self, UiArt.KNOB, _stick_knob, r * 0.42, Color(1, 1, 1, a * minf(1.0, op + 0.3)))
 
 
 func _draw_camera_touch(op: float) -> void:

@@ -13,7 +13,7 @@ signal ui_sound(sound: String)
 const BLEND_S := 0.9
 ## The shot: low behind the player's shoulder, the rival further off, both in the open right half of the frame.
 const SHOT_BACK := 4.4
-const SHOT_SIDE := 0.36          # rad around the player, away from the line between the two
+const SHOT_SIDES: Array[float] = [0.36, -0.36, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2]   # rad around the player; the first with room is used
 const SHOT_H := 1.25
 const SHOT_PLACE := 0.30         # where the player stands: 0 = middle of the frame, 1 = right edge
 const SWAY := 0.16               # rad, slowly there and back
@@ -32,6 +32,7 @@ var _blend := 0.0
 var _exit_from := Transform3D()
 var _stand := Vector3.ZERO
 var _facing := Vector3.FORWARD
+var _side := NAN
 
 
 ## Developer and test launches go straight into play.
@@ -101,14 +102,31 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 			c.global_transform = _exit_from.interpolate_with(rig.global_transform, k)
 		return
 	_t += dt
-	var a := SHOT_SIDE + (0.0 if settings.reduced_motion else SWAY * sin(TAU * _t / SWAY_S))
-	var pos := _stand - _facing.rotated(Vector3.UP, a) * SHOT_BACK + Vector3(0, SHOT_H, 0)
+	if is_nan(_side):
+		_side = SHOT_SIDES[0]
+		var best := 0.0
+		for s in SHOT_SIDES:
+			var room := minf(_room(rig.arena, s - SWAY), _room(rig.arena, s + SWAY))
+			if room > best + 0.4:
+				best = room
+				_side = s
+	var a := _side + (0.0 if settings.reduced_motion else SWAY * sin(TAU * _t / SWAY_S))
+	var pos := _stand + Vector3(0, SHOT_H, 0) - _facing.rotated(Vector3.UP, a) * _room(rig.arena, a)
 	var vs := get_viewport_rect().size
 	var half_w := tan(deg_to_rad(c.fov) * 0.5) * vs.x / maxf(vs.y, 1.0)
 	var shot := Transform3D(Basis.IDENTITY, pos).looking_at(_stand + Vector3(0, SHOT_H - 0.12, 0), Vector3.UP)
 	shot.basis = Basis(Vector3.UP, atan(SHOT_PLACE * half_w)) * shot.basis
 	c.global_transform = shot
 	_exit_from = shot
+
+
+## How far back the camera can go at that angle before it meets a wall.
+func _room(arena: ArenaMap, a: float) -> float:
+	if arena == null:
+		return SHOT_BACK
+	var eye := _stand + Vector3(0, SHOT_H, 0)
+	var t := arena.segment_hit(eye, eye - _facing.rotated(Vector3.UP, a) * SHOT_BACK, 0.35)
+	return SHOT_BACK if t < 0.0 else maxf(1.2, SHOT_BACK * t - 0.1)
 
 
 ## Who the shot is about: the player at `player_pos`, facing `rival_pos`.
