@@ -147,6 +147,10 @@ func _build_pool() -> void:
 		(wm as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		(wm as StandardMaterial3D).albedo_color = Color(0.14, 0.32, 0.36, 0.78)
 		(wm as StandardMaterial3D).metallic_specular = 0.8
+	if wm is ShaderMaterial:
+		# The shader draws a rounded rectangle; islands (arena.dry) are stone standing above the surface.
+		(wm as ShaderMaterial).set_shader_parameter("half_extent", (p1 - p0) * 0.5)
+		(wm as ShaderMaterial).set_shader_parameter("corner_radius", 0.0)
 	water.material_override = wm
 	water.name = "pool_water"
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

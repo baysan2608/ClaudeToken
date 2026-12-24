@@ -96,6 +96,9 @@ static func path_items(progress: Progression) -> Array[Dictionary]:
 
 static func practice_items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var next := TrainingPath.next_open(progress)
+	if next != "":
+		out.append({"id": "__next", "title": "Training path · Continue", "subtitle": "Next: %s" % get_def(next).title, "locked": false})
 	for it in path_items(progress):
 		if it.kind == "trial":
 			continue                  # listed with its drill below

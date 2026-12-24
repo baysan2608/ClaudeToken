@@ -48,6 +48,7 @@ var _q_timer := 0.0
 var _q_eval_t := 0.0
 var _down := {}              # actor id -> seconds spent at 0 HP
 var activity := GameActivity.new()   # duel rounds, lesson steps, trial medals, hit-stop
+var _asked_id := ""          # what load_scenario was asked for; a rival level only if the caller pinned one
 var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 
 
@@ -124,6 +125,8 @@ func _ready() -> void:
 
 func load_scenario(id: String) -> void:
 	var r := Scenarios.build(id, progress, _seed)
+	if not _keep_stage:
+		_asked_id = id
 	scenario_id = r.def.id
 	scen_def = r.def
 	world = r.world
@@ -206,14 +209,20 @@ func lesson_info() -> Dictionary:
 	return activity.lesson_info(self)
 
 
-## Fight or practise the current item again.
+## Trial state for the HUD: {active, title, count, goal, time, gold, silver, done, medal, next_id, ...}.
+func trial_info() -> Dictionary:
+	return activity.trial_info(self)
+
+
+## Fight or practise the current item again. A duel follows the difficulty setting of now, unless the
+## scenario id asked for a level ("duel_mason@2").
 func rematch() -> void:
 	_seed += 101      # the rival doesn't repeat itself
-	var pinned: bool = scen_def.has("duel") and int(scen_def.duel.level) >= 0
-	load_scenario("%s@%d" % [scenario_id, activity.duel.level] if pinned else scenario_id)
+	load_scenario(_asked_id if _asked_id.get_slice("@", 0) == scenario_id else scenario_id)
 
 
-## The next open item on the training path (what match_info().next_id / lesson_info().next_id name).
+## The next open item on the training path (what next_id in match_info, lesson_info, trial_info names).
+## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
 	var id := TrainingPath.next_after(progress, scenario_id)
 	if activity.duel != null and activity.duel.phase == "result" and not activity.duel.won():
@@ -306,6 +315,8 @@ func _on_practice_selected(id: Variant) -> void:
 		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
 		load_scenario(scenario_id)
 		hud.toast("Lab mode " + ("on" if progress.lab_mode else "off"))
+	elif sid == "__next":
+		load_scenario(TrainingPath.next_open(progress))
 	elif sid == "__difficulty":
 		set_difficulty((progress.difficulty + 1) % 3)
 		hud.toast("Rivals: %s" % Rivals.LEVEL_NAMES[progress.difficulty])
@@ -530,7 +541,10 @@ func _process(dt: float) -> void:
 	if capture:
 		capture.apply(self, dt)
 	fx.update_continuous(dt)
-	hub.set_context(_hud_context(tgt))
+	var ctx := _hud_context(tgt)
+	if activity.quiet_view():
+		ctx["target_screen_pos"] = null
+	hub.set_context(ctx)
 	if hud.show_debug:
 		hud.debug_lines = _debug_lines()
 		hud.perf_text = perf.summary()

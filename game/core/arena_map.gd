@@ -64,8 +64,8 @@ static func make_cistern() -> ArenaMap:
 	a.metal_min = Vector2(-1.7, -1.2)
 	a.metal_max = Vector2(1.7, 1.2)
 	a.metal_top = 0.22
-	a.player_spawn = Vector3(0, 0, 8.5)
-	a.opponent_spawn = Vector3(0, 0, -8.5)
+	a.player_spawn = Vector3(0, 0, 7.0)
+	a.opponent_spawn = Vector3(0, 0, -7.0)
 	var h := a.half_size
 	a.add_box(Vector3(-h - 1, 0, -h - 1), Vector3(h + 1, 3.5, -h), "wall", "stone", "north_wall")
 	a.add_box(Vector3(-h - 1, 0, h), Vector3(h + 1, 3.5, h + 1), "wall", "stone", "south_wall")

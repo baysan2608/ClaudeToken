@@ -53,6 +53,7 @@ var _open_until := 0.0     # defence is down until then (after heavy plays: the 
 var _timed := ""           # answer scheduled for a precise moment: "guard", "attack:<el>", "magma"
 var _timed_body := -1
 var _bolts := {}           # health phase -> true once its lightning is spent
+var _wall_t := -1e9
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
 var _draw_floor := 700.0   # keep drawing until the rock is this cool
@@ -778,7 +779,8 @@ func _after_play(foe: ActorState, dist: float) -> void:
 	_spent = ""
 	if _chain != "":
 		return
-	if rng.randf() < float(cfg.combo):
+	# A wall is raised to throw from: what follows it is the point.
+	if rng.randf() < float(cfg.combo) or (id == "wall" and rng.randf() < 0.75):
 		var f := AiPlays.follow_up(self, id, foe, dist)
 		if f != "":
 			_chain = f
@@ -876,6 +878,15 @@ func bolt_phase() -> int:
 
 func bolt_used() -> bool:
 	return _bolts.has(bolt_phase())
+
+
+## Seconds since the last wall that was raised as a move of its own.
+func since_wall() -> float:
+	return _t - _wall_t
+
+
+func note_wall() -> void:
+	_wall_t = _t
 
 
 func note_bolt() -> void:

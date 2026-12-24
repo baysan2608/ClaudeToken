@@ -43,8 +43,8 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"seize":
 			return b.loose_stone(7.0) != null
 		"wall":
-			# Turtling is for catching breath or when the foe is visibly winding something up.
-			return me.focus < 62.0 or (foe.action != null and foe.action.phase == ActionInst.P.CHARGE)
+			# Part of the rhythm, not a place to live: one now and then, never two in a row.
+			return b.since_wall() > 4.0
 		"lash", "lance":
 			return me.water_carried >= 1.0 or me.in_water
 		"stream":
@@ -85,7 +85,11 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		"absorb":
 			k *= 2.0 if b.me.focus < 40.0 else 0.6
 		"wall":
-			k *= 2.0 if b.me.focus < 35.0 else 0.8
+			# When they walk in, wind something up, or when breath is short: something to stand behind.
+			if dist < 6.5 or (foe.action != null and foe.action.phase == ActionInst.P.CHARGE):
+				k *= 2.2
+			if b.me.focus < 35.0:
+				k *= 1.6
 		"cyclone":
 			# A shove toward the pool, a wall or plain close quarters.
 			k *= 1.4 if dist < 4.0 else 1.0
@@ -115,7 +119,11 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			var s := b.loose_stone(7.0)
 			return s != null and b.hold_technique(el, s.id, 0.8)
 		"wall":
-			return b.hold_guard(el, b.rng.randf_range(0.7, 1.3))
+			# Up, wait for them to spend something on it, down, and the next stone comes over the rubble.
+			if not b.hold_guard(el, b.rng.randf_range(0.7, 1.2)):
+				return false
+			b.note_wall()
+			return true
 		"stream":
 			var near := b.pool_distance() < 6.8
 			return b.hold_technique(el, -1, (0.85 if near else 0.4) * tell)
@@ -165,6 +173,7 @@ static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> S
 	match id:
 		"stone": opts = ["stone", "seize", "rush"]
 		"heave": opts = ["stone"]
+		"wall": opts = ["seize", "heave", "stone"]
 		"seize": opts = ["stone"]
 		"lash": opts = ["lash", "lance", "bolt"]
 		"lance": opts = ["lash", "bolt", "lance"]

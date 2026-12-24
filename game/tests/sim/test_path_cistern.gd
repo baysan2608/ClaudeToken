@@ -46,6 +46,54 @@ func test_water_is_where_it_looks() -> void:
 	check(a.circle_touches_pool(12.3, 0.0, 0.5) and not a.circle_touches_pool(0.0, 3.0, 1.0), "circles touch real water only")
 
 
+## What makes you wet looks like water: every wet point lies under the drawn surface with no stone on
+## top, and islands stand above it.
+func test_all_the_water_is_drawn() -> void:
+	for id in ["lab", "cistern"]:
+		var a := ArenaMap.make(id)
+		var v := ArenaView.new()
+		v.build(a, 2)
+		var water: MeshInstance3D = null
+		for c in v.find_children("*", "MeshInstance3D", true, false):
+			if String(c.name).to_lower().begins_with("pool") and String(c.name).to_lower().ends_with("water"):
+				water = c
+		check(water != null, "%s: a water surface is built" % id)
+		if water == null:
+			v.free()
+			continue
+		var box := water.get_aabb()
+		var area := Rect2(water.position.x + box.position.x, water.position.z + box.position.z, box.size.x, box.size.z)
+		if water.material_override is ShaderMaterial:
+			var sm := water.material_override as ShaderMaterial
+			var he: Variant = sm.get_shader_parameter("half_extent")       # drawn around the mesh centre
+			var pr: Variant = sm.get_shader_parameter("pool_rect")         # or as x0, z0, x1, z1
+			if he is Vector2:
+				area = area.intersection(Rect2(Vector2(water.position.x, water.position.z) - he, he * 2.0))
+			elif pr is Vector4:
+				area = area.intersection(Rect2(pr.x, pr.y, pr.z - pr.x, pr.w - pr.y))
+			else:
+				check(false, "%s: the water shader knows its outline" % id)
+		var wet := 0
+		for ix in 160:
+			for iz in 160:
+				var x := -a.half_size + (ix + 0.5) * a.half_size / 80.0
+				var z := -a.half_size + (iz + 0.5) * a.half_size / 80.0
+				var top := -1.0
+				for s in a.solids:
+					if x > s.min.x and x < s.max.x and z > s.min.z and z < s.max.z:
+						top = maxf(top, s.max.y)
+				if a.on_metal(x, z):
+					top = maxf(top, a.metal_top)
+				if a.in_pool(x, z):
+					wet += 1
+					if not area.grow(0.01).has_point(Vector2(x, z)) or top > water.position.y:
+						check(false, "%s: (%.1f, %.1f) is wet but not drawn as water" % [id, x, z])
+				elif area.has_point(Vector2(x, z)) and top < water.position.y:
+					check(false, "%s: (%.1f, %.1f) is drawn as water but dry" % [id, x, z])
+		check(wet > 500, "%s: water was sampled (%d points)" % [id, wet])
+		v.free()
+
+
 ## Regression: the draw used the pool's bounding rectangle, so on the platform the "source" was dry stone.
 func test_water_is_drawn_from_the_real_edge() -> void:
 	for at: Vector3 in [Vector3(0, 0.22, 3.2), Vector3(3.0, 0.22, 2.0), Vector3(7.0, 0, 6.5)]:

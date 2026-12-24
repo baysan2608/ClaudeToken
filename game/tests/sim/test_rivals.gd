@@ -14,18 +14,23 @@ func _rounds(id: String) -> void:
 	var secs := 0.0
 	var burnt := 0
 	for lv in 3:
+		var shown := {}
 		for s: int in SEEDS:
 			var r := DuelSim.run({"rival": id, "level": lv, "seed": s, "skill": 0.5})
 			wins[lv] += int(r.winner == "player")
 			margin[lv] += float(r.margin) / SEEDS.size()
 			for k: String in r.stats:
 				used[k] = int(used.get(k, 0)) + int(r.stats[k])
+				shown[k] = int(shown.get(k, 0)) + int(r.stats[k])
 			idle += r.idle
 			wall += r.wall
 			burnt += r.burnt
 			secs += r.time
 			check(r.bad == "", "%s@%d seed %d: %s" % [id, lv, s, r.bad])
 			check(r.winner != "draw" and r.time < 89.0, "%s@%d seed %d: the round is decided (%.0f s)" % [id, lv, s, r.time])
+		# Short of one a round by at most one round.
+		for k: String in Rivals.get_def(id).signature:
+			check(int(shown.get(k, 0)) >= SEEDS.size() - 1, "%s@%d shows the signature play %s about once a round (%d in %d)" % [id, lv, k, shown.get(k, 0), SEEDS.size()])
 	note("%s: player wins %s of %d, margin %s, %.0f s simulated, idle %.1f wall %.1f burnt %d, plays %s" % [
 		id, wins, SEEDS.size(), margin.map(func(m: float) -> int: return roundi(m)), secs, idle, wall, burnt, used])
 	check(wins[0] >= SEEDS.size() - 1, "%s Relaxed: a plain player wins (%d of %d)" % [id, wins[0], SEEDS.size()])
@@ -78,13 +83,20 @@ func test_roster_data_is_complete() -> void:
 	var lines := {}
 	for id: String in Rivals.ORDER:
 		var d := Rivals.get_def(id)
-		for k in ["name", "outfit", "line", "tell", "elements", "kit", "palette", "mind"]:
+		for k in ["name", "outfit", "line", "tell", "elements", "kit", "palette", "mind", "signature", "entrance"]:
 			check(d.has(k), "%s has %s" % [id, k])
 		for k in ["cloth_main", "cloth_accent", "wraps", "skin", "hair"]:
 			check(d.palette.has(k), "%s palette has %s" % [id, k])
 		for pl: String in d.mind.plays:
 			check(AiPlays.DEFS.has(pl), "%s: play %s exists" % [id, pl])
 			check((d.elements as Array).has(int(AiPlays.DEFS[pl].element)), "%s: play %s fits the elements" % [id, pl])
+		for pl: String in d.signature:
+			check(d.mind.plays.has(pl), "%s: signature %s is one of their plays" % [id, pl])
+		var last_end := 0.0
+		for e: Array in d.entrance:
+			check(float(e[0]) >= last_end and float(e[1]) > float(e[0]) and float(e[1]) <= DuelMatch.INTRO_S - 0.6, "%s: the entrance ends before the round" % id)
+			check((d.elements as Array).has(int(e[2])) and ["attack", "tech", "guard"].has(e[3]), "%s: the entrance uses their own moves" % id)
+			last_end = float(e[1])
 		lines[d.line] = true
 		var last := INF
 		for lv in 3:

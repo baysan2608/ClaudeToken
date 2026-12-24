@@ -12,9 +12,11 @@ const FADE_S := 0.28
 
 var duel: DuelMatch = null
 var lesson: LessonTracker = null
+var props: LessonProps = null      # what the lesson's steps need, kept in supply
 var hit_stop := HitStop.new()
 var trial_time := 0.0              # seconds spent on the current trial attempt
 var trial_rank := 0                # medal earned in this attempt (0 = none yet)
+var trial_end := 0.0               # seconds since the trial was finished
 ## Plain HUD only: seconds after finishing a lesson before the next item loads (0 = never).
 var auto_next_s := 4.0
 
@@ -28,6 +30,12 @@ var _fade_a := 0.0
 var _slow := 0.0
 var _next_t := 0.0
 var _keep_lesson := false
+var _kept_time := -1.0             # trial clock carried over a knockdown
+var _first_time := false           # this attempt unlocked the trial's technique
+var _card: MatchCard = null        # plain match interface, while the HUD has none
+var _was_quiet := false
+var _leaving := false              # next / rematch already asked for
+var _stage_bodies := {}            # bodies that lay on the court when the entrance began
 
 
 func _init() -> void:
@@ -42,9 +50,14 @@ func _init() -> void:
 func begin(g: Game) -> void:
 	hit_stop.clear()
 	_end_slow()
-	trial_time = 0.0
+	trial_time = maxf(0.0, _kept_time)
+	_kept_time = -1.0
 	trial_rank = 0
+	trial_end = 0.0
+	_first_time = false
 	_next_t = 0.0
+	_leaving = false
+	_add_card(g)
 	_demo = ScriptedPlayer.new(g.world, g.player, demo_skill, g._seed) if demo_skill >= 0.0 else null
 	if g._keep_stage and duel != null:
 		_stage_round(g)
@@ -60,35 +73,99 @@ func begin(g: Game) -> void:
 	if not (_keep_lesson and lesson != null and lesson.id == g.scenario_id):
 		lesson = LessonTracker.from_def(g.scen_def)
 	_keep_lesson = false
+	props = LessonProps.from_def(g.scen_def) if lesson != null else null
 	if lesson != null:
 		_show_lesson(g)
 
 
-## A downed player in a lesson starts again with the steps already done.
+## A downed player starts again where they were: lesson steps stay done, a trial's clock runs on.
 func keep_lesson() -> void:
 	_keep_lesson = lesson != null
+	_kept_time = trial_time if trial_rank == 0 else -1.0
 
 
-## Before the step. Blanks the intents while nobody may act (match intro, KO, result).
+## Before the step. Blanks the intents while nobody may act (match intro, KO, result), except that the
+## rival makes an entrance; keeps a lesson's props in supply.
 func gate(g: Game, f: InputFrame) -> void:
+	if props != null:
+		props.tick(g.world, g.player, lesson.current())
 	if _demo != null and g.opponent != null:
 		g.intents[g.player.id] = _demo.think(Sim.DT)
-	if duel == null or duel.fighting():
+	if not _held_still(g):
 		return
 	g.intents[g.player.id] = ActorIntent.new()
 	if g.opponent != null:
-		g.intents[g.opponent.id] = ActorIntent.new()
-	match duel.phase:
-		"intro":
-			if f.attack_pressed and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
-				duel.skip_intro()
-				g.cam.end_shot(0.4)
-		"result":
-			if g.autoplay == null and duel.t > RESULT_LOCK_S and not hud_handles(g):
-				if f.attack_pressed:
-					g.next_activity.call_deferred()
-				elif f.guard_pressed:
-					g.rematch.call_deferred()
+		g.intents[g.opponent.id] = _entrance(g) if duel != null and duel.phase == "intro" and duel.round_no == 1 else ActorIntent.new()
+	if duel != null and duel.phase == "intro":
+		if f.attack_pressed:
+			_skip(g)
+	elif g.autoplay == null and not hud_handles(g, "match_info" if duel != null else "trial_info"):
+		if f.attack_pressed:
+			_leave(g, true)
+		elif f.guard_pressed:
+			_leave(g, false)
+
+
+## Nobody acts: a duel outside its rounds, or a finished trial waiting for "next" or "retry".
+func _held_still(g: Game) -> bool:
+	if duel != null:
+		return not duel.fighting()
+	return trial_rank > 0 and g.autoplay == null
+
+
+func _skip(g: Game) -> void:
+	if duel != null and duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
+		duel.skip_intro()
+		g.cam.end_shot(0.4)
+
+
+## The result has been read: on to the next item, or the same again.
+func _leave(g: Game, forward: bool) -> void:
+	var shown := duel.t if duel != null and duel.phase == "result" else trial_end
+	if _leaving or shown < RESULT_LOCK_S:
+		return
+	_leaving = true
+	if forward:
+		g.next_activity.call_deferred()
+	else:
+		g.rematch.call_deferred()
+
+
+## The rival shows what they are about (Rivals: "entrance"): held buttons, broken off before release.
+func _entrance(g: Game) -> ActorIntent:
+	var it := ActorIntent.new()
+	var o := g.opponent
+	if duel.t < Sim.DT * 1.5:
+		_stage_bodies.clear()
+		for b in g.world.bodies:
+			_stage_bodies[b.id] = true
+	for e: Array in Rivals.get_def(duel.rival_id).get("entrance", []):
+		var button := String(e[3])
+		if duel.t < float(e[0]) - 0.1 or duel.t > float(e[1]) + Sim.DT:
+			continue
+		if o.element != int(e[2]):
+			it.element_select = int(e[2])
+		if duel.t >= float(e[0]) and duel.t < float(e[1]):
+			it.set(button + "_held", true)
+			it.set(button + "_pressed", o.action == null or (button == "guard" and o.action.id != "guard"))
+		elif duel.t >= float(e[1]) and o.action != null and o.action.id != "guard" and e == Rivals.get_def(duel.rival_id).entrance.back():
+			g.world.interrupt_action(o, "entrance")
+	return it
+
+
+## Clears what the entrance left behind and gives back what it cost: the round starts level.
+func _end_entrance(g: Game) -> void:
+	var o := g.opponent
+	if o.action != null:
+		g.world.interrupt_action(o, "entrance")
+	for b in g.world.bodies.duplicate():
+		if b.alive and not _stage_bodies.has(b.id) and b.form != Sim.Form.POOL:
+			g.world.decay_body(b, "entrance")
+	o.focus = Sim.FOCUS_MAX
+	var dry := minf(g.player.water_carried - o.water_carried, g.world.pool.mass)
+	o.water_carried += dry
+	g.world.pool.mass -= dry
+	o.element = int(Rivals.get_def(duel.rival_id).elements[0])
 
 
 ## After the step, with this tick's events.
@@ -100,6 +177,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_lesson_tick(g, evs)
 	elif trial_rank == 0:
 		trial_time += Sim.DT
+	else:
+		trial_end += Sim.DT
 
 
 ## Every rendered frame (real seconds).
@@ -111,6 +190,9 @@ func update(g: Game, dt: float) -> void:
 	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
 		var lost := g.opponent if duel.round_result == "player" else g.player
 		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
+	if duel != null and duel.phase == "intro" and duel.round_no == 1:
+		g.cam.intro_clock(duel.t)
+	_dress(g)
 	var want := 0.0
 	if duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S:
 		want = 1.0
@@ -129,6 +211,27 @@ func update(g: Game, dt: float) -> void:
 		_fade.color.a = smoothstep(0.0, 1.0, _fade_a)
 
 
+## Between rounds the picture belongs to the fighters: no bars, no lock marker, no touch controls.
+## The controls come back a moment before the round, so a thumb can already be down.
+func _dress(g: Game) -> void:
+	if _card != null:
+		_card.show_state(match_info() if not hud_handles(g, "match_info") else {"active": false},
+			trial_info(g) if not hud_handles(g, "trial_info") else {"active": false})
+	var quiet := quiet_view()
+	if quiet or _was_quiet:
+		if not hud_handles(g, "match_info"):
+			g.hud.visible = not quiet
+		var soon := duel != null and duel.phase == "intro" and duel.t > (DuelMatch.INTRO_S if duel.round_no == 1 else DuelMatch.ROUND_INTRO_S) - 0.7
+		if g.hub.controls_visible == (quiet and not soon):
+			g.hub.controls_visible = not quiet or soon
+	_was_quiet = quiet
+
+
+## True while a duel is between rounds or a trial shows its result: Game hides the lock marker.
+func quiet_view() -> bool:
+	return (duel != null and not duel.fighting()) or trial_rank > 0
+
+
 ## Multiplier for animation time (0 while the world is held on a contact).
 func view_scale() -> float:
 	return 0.0 if hit_stop.held else 1.0
@@ -144,6 +247,21 @@ func match_info() -> Dictionary:
 	return duel.info() if duel != null else {"active": false}
 
 
+## The same for a trial: {"active": false} or the running clock, its limits and the result.
+func trial_info(g: Game) -> Dictionary:
+	if duel != null or lesson != null or not TrainingPath.TRIALS.has(g.scenario_id):
+		return {"active": false}
+	var d: Dictionary = TrainingPath.TRIALS[g.scenario_id]
+	var ch: Dictionary = g.scen_def.challenge
+	var done := trial_rank > 0
+	return {"active": true, "id": g.scenario_id, "title": ch.title, "text": ch.text, "unlock": ch.unlock,
+		"count": int(ch.count) if done else mini(g._challenge_n, int(ch.count)), "goal": int(ch.count), "time": trial_time,
+		"gold": float(d.gold), "silver": float(d.silver), "done": done, "first": _first_time, "result_time": trial_end,
+		"medal": Progression.MEDALS[trial_rank], "best_medal": Progression.MEDALS[g.progress.medal(g.scenario_id)],
+		"best_time": float(g.progress.best_time.get(g.scenario_id, 0.0)),
+		"next_id": TrainingPath.next_after(g.progress, g.scenario_id)}
+
+
 func lesson_info(g: Game) -> Dictionary:
 	if lesson == null:
 		return {"active": false}
@@ -153,10 +271,24 @@ func lesson_info(g: Game) -> Dictionary:
 	return d
 
 
-## True when the HUD draws matches itself (it has a match_info property); otherwise plain toasts and
-## the objective line carry the whole flow.
-static func hud_handles(g: Game) -> bool:
-	return "match_info" in g.hud
+## True when the HUD draws this itself (it has a property of that name: match_info, lesson_info or
+## trial_info); otherwise MatchCard, plain toasts and the objective line carry the whole flow.
+static func hud_handles(g: Game, what: String = "match_info") -> bool:
+	return what in g.hud
+
+
+func _add_card(g: Game) -> void:
+	if _card != null or (hud_handles(g, "match_info") and hud_handles(g, "trial_info")):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "MatchCardLayer"
+	layer.layer = 72                   # over the HUD, under the menus
+	g.add_child(layer)
+	_card = MatchCard.new()
+	layer.add_child(_card)
+	_card.skip_pressed.connect(func() -> void: _skip(g))
+	_card.next_pressed.connect(func() -> void: _leave(g, true))
+	_card.again_pressed.connect(func() -> void: _leave(g, false))
 
 
 # ------------------------------------------------------------------ duels
@@ -165,13 +297,18 @@ func _stage_round(g: Game) -> void:
 	if g.opponent == null:
 		return
 	if duel.round_no == 1:
-		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S)
+		var sun: Variant = g.arena_view.get("sun")
+		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, -(sun as DirectionalLight3D).global_basis.z if sun is DirectionalLight3D else Vector3.ZERO)
 	_say(g)
 
 
 func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 	match duel.tick(g.player, g.opponent, evs):
 		"fight":
+			if duel.round_no == 1:
+				_end_entrance(g)
+				if g.cam.in_shot():
+					g.cam.end_shot(0.2)
 			g.audio.ui("unlock" if duel.round_no == 1 else "tick")
 			_say(g)
 		"ko":
@@ -216,7 +353,7 @@ func _end_slow() -> void:
 
 func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
 	if lesson.done():
-		if _next_t > 0.0 and g.autoplay == null and not ("lesson_info" in g.hud):
+		if _next_t > 0.0 and g.autoplay == null and not hud_handles(g, "lesson_info"):
 			_next_t -= Sim.DT
 			if _next_t <= 0.0:
 				g.next_activity.call_deferred()
@@ -250,6 +387,7 @@ func _show_lesson(g: Game) -> void:
 ## Game's challenge counter reached its goal. Returns the toast to show ("" = nothing new).
 func trial_done(g: Game) -> String:
 	trial_rank = TrainingPath.trial_medal(g.scenario_id, trial_time)
+	_first_time = not g.progress.is_done(String(g.scen_def.challenge.id))
 	if trial_rank == 0:
 		return ""
 	var old := g.progress.medal(g.scenario_id)
@@ -259,20 +397,9 @@ func trial_done(g: Game) -> String:
 	return "%s medal  %.1f s" % [Progression.MEDALS[trial_rank].capitalize(), trial_time]
 
 
-## Match state in words, for the plain HUD.
+## The rest of the plain HUD steps back during a match: MatchCard says what there is to say.
 func _say(g: Game) -> void:
 	if hud_handles(g):
 		return
-	g.hud.objective = duel.detail()
+	g.hud.objective = ""
 	g.hud.challenge_text = ""
-	if duel.phase == "fight":
-		g.hud.challenge_text = "Round %d   %d - %d" % [duel.round_no, duel.wins_player, duel.wins_rival]
-	elif duel.phase == "result":
-		g.hud.challenge_text = "%s     ATTACK  %s     GUARD  rematch" % [
-			("%s medal" % Progression.MEDALS[duel.medal].capitalize()) if duel.medal > 0 else "No medal",
-			"next" if duel.won() else "try again"]
-	elif duel.phase == "intro" and duel.round_no == 1:
-		g.hud.toast("%s   Round 1" % Rivals.get_def(duel.rival_id).name)
-		return
-	if duel.headline() != "":
-		g.hud.toast(duel.headline())
