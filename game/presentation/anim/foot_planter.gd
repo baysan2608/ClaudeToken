@@ -1,0 +1,212 @@
+class_name FootPlanter
+extends RefCounted
+## Keeps one foot honest against the real ground. The clip says where the foot would like to be
+## (`raw`, world space); the planter decides where it is:
+##   FREE    the clip has the foot in the air (gait swing, kicks, stomps): follow it, letting any
+##           leftover plant offset fade out.
+##   LOCKED  the foot stands on a fixed world point while hips, torso and facing move over it.
+##   STEP    a standing foot drifted too far from where the pose wants it (new stance, turning on
+##           the spot, knockback, pose change into an attack): it takes a real step there, with an
+##           arc, one foot at a time, instead of sliding.
+## In a gait the clips already step at ground speed, so locks only absorb small errors and are
+## dragged along beyond LOCK_DRIFT_GAIT. The planter never moves the fighter.
+
+enum M { FREE, LOCKED, STEP }
+
+const CONTACT_IN := 0.026         # m, height above its rest contact where a foot counts as down
+const CONTACT_OUT := 0.045
+const LOCK_DRIFT_GAIT := 0.085    # m
+const STEP_DRIFT := 0.075         # m, a standing foot steps when it is this far off ...
+const STEP_DRIFT_BOTH := 0.24     # m, ... or this far while the other foot is still in the air
+const STEP_YAW := 0.42            # rad
+const STEP_MIN_T := 0.10          # s, step duration (short for urgent, long for idle adjustments)
+const STEP_MAX_T := 0.24
+const STEP_LIFT := 0.032          # m, + 0.20 m per metre of distance
+const STEP_LIFT_MAX := 0.115
+const DRAG_SPEED := 2.4           # m/s: braced feet slide (guard) instead of stepping above this
+const REACH_DOWN := 0.42          # m, deeper ground is a ledge drop, not a step
+const FOOT_CLEAR := 0.07          # m, keep a standing foot this far out of walls
+
+var mode := M.FREE
+var pos := Vector3.ZERO           # result: ball of the foot, x/z in the world (y unused)
+var yaw := 0.0                    # result: extra yaw on the clip's foot orientation
+var lift := 0.0                   # result: extra height (step arc)
+var ground := 0.0                 # result: smoothed ground height under the foot (world y)
+var tilt := 0.0                   # result: pitch, + toes down (over an edge)
+var press := 0.0                  # result: height taken off the clip's foot so the sole meets the ground
+var planted := false
+var _init_done := false
+var _lock := Vector3.ZERO
+var _lock_head := 0.0
+var _off := Vector3.ZERO
+var _from := Vector3.ZERO
+var _from_yaw := 0.0
+var _u := 0.0
+var _t := 0.2
+var _arc := 0.0
+var _prev_raw := Vector3.ZERO
+var _q_ball := Vector3(INF, 0, INF)   # cached ground queries
+var _q_floor := INF
+var _g_ball := 0.0
+var _g_heel := 0.0
+
+
+func reset() -> void:
+	mode = M.FREE
+	_off = Vector3.ZERO
+	yaw = 0.0
+	lift = 0.0
+	tilt = 0.0
+	press = 0.0
+	planted = false
+	_init_done = false
+	_q_floor = INF
+
+
+## raw: ball of the foot from the clip (world), heading: world yaw of the foot, h: height of the
+## foot above its own flat-contact pose, back: ankle offset behind the ball (world, horizontal),
+## floor_y: the fighter's sim ground height, vel: ground velocity, center: root position.
+func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, floor_y: float, vel: Vector3,
+		center: Vector3, gait: bool, braced: bool, urgency: float, other: FootPlanter, arena: ArenaMap) -> void:
+	if not _init_done:
+		_init_done = true
+		_prev_raw = raw
+		_off = Vector3.ZERO
+		yaw = 0.0
+		pos = raw
+		_query(raw, back, floor_y, arena)
+		ground = maxf(_g_ball, _g_heel)
+		if h < CONTACT_IN and not gait:
+			_plant(raw, heading)
+	var spd := vel.length()
+	var dx := raw.x - _prev_raw.x
+	var dz := raw.z - _prev_raw.z
+	var raw_v := sqrt(dx * dx + dz * dz) / maxf(dt, 1e-4)
+	_prev_raw = raw
+	var down := h < (CONTACT_OUT if mode == M.LOCKED else CONTACT_IN)
+	if gait:
+		# Swing feet pass low over the ground: they also have to stop relative to it to count.
+		down = down and raw_v < (0.75 if mode == M.LOCKED else 0.5) * spd + 0.35
+	match mode:
+		M.FREE:
+			var k := exp(-11.0 * dt)
+			_off *= k
+			yaw *= k
+			lift *= exp(-20.0 * dt)
+			if down:
+				_plant(raw + _off, heading + yaw)
+		M.LOCKED:
+			lift *= exp(-24.0 * dt)
+			if not down:
+				mode = M.FREE
+		M.STEP:
+			_u += dt / _t
+			if h > CONTACT_OUT * 1.6:
+				mode = M.FREE           # the clip lifts this foot itself: hand over mid-step
+	if mode == M.LOCKED:
+		_off = _lock - raw
+		_off.y = 0.0
+		yaw = wrapf(_lock_head - heading, -PI, PI)
+		var d := _off.length()
+		if gait:
+			if d > LOCK_DRIFT_GAIT * 1.4:
+				_begin_step(raw, d, spd, 1.0)      # still parked in the old stance: catch up with a step
+			elif d > LOCK_DRIFT_GAIT:
+				_off *= LOCK_DRIFT_GAIT / d
+				_lock = raw + _off
+			if absf(yaw) > 0.5:
+				yaw = clampf(yaw, -0.5, 0.5)
+				_lock_head = heading + yaw
+		elif braced and spd > DRAG_SPEED * 0.4:
+			if d > STEP_DRIFT:           # sliding back behind the guard: the feet drag, not hop
+				_off *= STEP_DRIFT / d
+				_lock = raw + _off
+		elif d > STEP_DRIFT_BOTH or ((d > STEP_DRIFT or absf(yaw) > STEP_YAW) and other.mode != M.STEP):
+			_begin_step(raw, d, spd, urgency)
+	if mode == M.STEP:
+		var e := clampf(_u, 0.0, 1.0)
+		var s := e * e * (3.0 - 2.0 * e)
+		var ahead := minf((1.0 - e) * _t, 0.12)
+		var to := _support(Vector3(raw.x + vel.x * ahead, 0.0, raw.z + vel.z * ahead), center, floor_y, arena)
+		_off = _from.lerp(to, s) - raw
+		_off.y = 0.0
+		yaw = _from_yaw * (1.0 - s)
+		lift = _arc * 4.0 * e * (1.0 - e) * (1.0 - 0.25 * e)
+		if _u >= 1.0:
+			_plant(raw + _off, heading + yaw)
+	pos = Vector3(raw.x + _off.x, 0.0, raw.z + _off.z)
+	planted = mode == M.LOCKED
+	# Blends and tiptoe poses leave a sole a little above or below the floor: close the gap while it
+	# stands, and never let it sink in at any time.
+	press = maxf(lerpf(press, h if planted else 0.0, 1.0 - exp(-30.0 * dt)), -0.1)
+	if h < press:
+		press = h
+	# ---- ground under the foot
+	_query(pos, back, floor_y, arena)
+	var g := maxf(_g_ball, _g_heel)
+	if mode != M.LOCKED and spd > 0.4:      # clear the riser before the toes reach it
+		g = maxf(g, _g_ahead(pos, vel, spd, floor_y, arena))
+	ground = lerpf(ground, g, 1.0 - exp(-(34.0 if mode == M.LOCKED else 26.0) * dt))
+	var tt := 0.0
+	if mode == M.LOCKED:
+		var dg := _g_heel - _g_ball
+		if absf(dg) > 0.03 and absf(dg) < REACH_DOWN:
+			tt = clampf(dg * 1.6, -0.2, 0.26)
+	tilt = lerpf(tilt, tt, 1.0 - exp(-14.0 * dt))
+
+
+func _plant(p: Vector3, head: float) -> void:
+	mode = M.LOCKED
+	_lock = p
+	_lock_head = head
+	_off = Vector3.ZERO
+
+
+func _begin_step(raw: Vector3, d: float, spd: float, urgency: float) -> void:
+	mode = M.STEP
+	_from = _lock
+	_from_yaw = yaw
+	_u = 0.0
+	_t = clampf(lerpf(STEP_MAX_T, STEP_MIN_T, maxf(urgency, maxf(spd * 0.28, d * 1.4))), STEP_MIN_T, STEP_MAX_T)
+	_arc = minf(STEP_LIFT + d * 0.20, STEP_LIFT_MAX)
+	_q_floor = INF
+	if raw == _from:
+		_arc *= 0.5
+
+
+## Where a foot can actually stand: out of walls, and back onto the ledge when the pose puts it
+## past an edge that is too deep to reach.
+func _support(p: Vector3, center: Vector3, floor_y: float, arena: ArenaMap) -> Vector3:
+	var q := p
+	if arena.ground_height(p.x, p.z, floor_y + 0.02) < floor_y - REACH_DOWN:
+		for k in 4:
+			q = Vector3(lerpf(p.x, center.x, 0.25 * (k + 1)), 0.0, lerpf(p.z, center.z, 0.25 * (k + 1)))
+			if arena.ground_height(q.x, q.z, floor_y + 0.02) >= floor_y - REACH_DOWN:
+				break
+		return q
+	q.y = floor_y
+	q = arena.push_out(q, FOOT_CLEAR, 0.3, Sim.STEP_HEIGHT)
+	q.y = 0.0
+	return q
+
+
+func _query(p: Vector3, back: Vector3, floor_y: float, arena: ArenaMap) -> void:
+	var dx := p.x - _q_ball.x
+	var dz := p.z - _q_ball.z
+	if dx * dx + dz * dz < 0.0004 and absf(floor_y - _q_floor) < 0.005:
+		return
+	_q_ball = p
+	_q_floor = floor_y
+	var top := floor_y + 0.02
+	_g_ball = arena.ground_height(p.x, p.z, top)
+	_g_heel = arena.ground_height(p.x + back.x * 1.25, p.z + back.z * 1.25, top)
+	# Past a ledge edge: the foot hangs level with the body instead of reaching into the void.
+	if _g_ball < floor_y - REACH_DOWN:
+		_g_ball = _g_heel if _g_heel >= floor_y - REACH_DOWN else floor_y
+	if _g_heel < floor_y - REACH_DOWN:
+		_g_heel = _g_ball
+
+
+func _g_ahead(p: Vector3, vel: Vector3, spd: float, floor_y: float, arena: ArenaMap) -> float:
+	var r := 0.16 / spd
+	return minf(arena.ground_height(p.x + vel.x * r, p.z + vel.z * r, floor_y + 0.02), floor_y + REACH_DOWN)

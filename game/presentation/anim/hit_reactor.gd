@@ -1,16 +1,25 @@
 class_name HitReactor
 extends RefCounted
-## Physical hit reactions as additive spring-damper rotations (presentation only; the sim
-## already moved the fighter and chose the stun). Each spring is an axis-angle Vector3 in the
-## fighter's skeleton space (+Z forward, +Y up, +X the character's left). A hit kicks the springs'
-## angular velocity so the torso tips along the hit direction, the head whips a beat later, the
-## arms flail; they ring out in about half a second. Blocks give a short recoil.
+## Physical hit reactions as additive spring-dampers (presentation only: the sim already moved the
+## fighter and chose the stun). Torso, head and arms are axis-angle Vector3 springs in the fighter's
+## skeleton space (+Z forward, +Y up, +X the character's left); the pelvis is a positional spring in
+## metres. A hit kicks the springs' velocity, so the pelvis is shoved along the blow over planted
+## feet, the torso tips with it, the head whips a beat later and the arms trail; everything rings out
+## in about half a second. Blocks give a short, stiff recoil. Springs are semi-implicit with a hard
+## clamp, so the energy is bounded whatever happens.
 
-const TORSO := {"f": 2.6, "z": 0.45}
-const HEAD := {"f": 2.1, "z": 0.34}
-const ARM := {"f": 2.3, "z": 0.4}
-const MAX_ANGLE := 0.65              # rad, hard clamp per spring
-const HEAD_DELAY := 0.045            # s, the head lags the torso (whiplash)
+const W_TORSO := TAU * 2.6            # rad/s spring frequencies and damping ratios
+const Z_TORSO := 0.45
+const W_HEAD := TAU * 2.1
+const Z_HEAD := 0.38
+const W_ARM := TAU * 2.3
+const Z_ARM := 0.42
+const W_PELVIS := TAU * 2.4
+const Z_PELVIS := 0.55
+const MAX_ANGLE := 0.60               # rad, hard clamp per rotational spring
+const MAX_PELVIS := 0.13              # m
+const HEAD_DELAY := 0.045             # s, the head lags the torso (whiplash)
+const SUBSTEP := 1.0 / 60.0
 
 var torso := Vector3.ZERO
 var torso_v := Vector3.ZERO
@@ -20,9 +29,12 @@ var arm_l := Vector3.ZERO
 var arm_l_v := Vector3.ZERO
 var arm_r := Vector3.ZERO
 var arm_r_v := Vector3.ZERO
+var pelvis := Vector3.ZERO
+var pelvis_v := Vector3.ZERO
+var awake := false
+var last_kind := ""
 var _pending_head := Vector3.ZERO
 var _pending_t := -1.0
-var last_kind := ""
 
 
 ## Axis that tips the +Y "up" of a bone toward `dir` (horizontal, skeleton space).
@@ -33,29 +45,46 @@ static func tip_axis(dir: Vector3) -> Vector3:
 	return Vector3.UP.cross(d.normalized())
 
 
-## dir: direction the blow travels (attacker -> victim), skeleton space. strength ~0.3..1.2.
+## dir: direction the blow travels (attacker -> victim), skeleton space. strength about 0.3..1.2.
 func hit(dir: Vector3, strength: float) -> void:
 	var s := clampf(strength, 0.0, 1.4)
 	var ax := tip_axis(dir)
-	var lateral := clampf(dir.x, -1.0, 1.0)   # +: blow travels toward the character's left
-	torso_v += ax * (6.5 * s) + Vector3.UP * (lateral * 1.6 * s)
-	_pending_head += ax * (7.5 * s) + Vector3.UP * (lateral * 3.0 * s)
+	var lateral := clampf(dir.x, -1.0, 1.0)   # +: the blow travels toward the character's left
+	torso_v += ax * (6.0 * s) + Vector3.UP * (lateral * 2.4 * s)
+	_pending_head += ax * (6.5 * s) + Vector3.UP * (lateral * 3.4 * s)
 	_pending_t = HEAD_DELAY
-	# Arms are thrown opposite to the torso's motion (they lag), plus a little outward.
-	arm_l_v += -ax * (5.0 * s) + Vector3(0, 0, 1) * (2.0 * s)
-	arm_r_v += -ax * (5.0 * s) + Vector3(0, 0, -1) * (2.0 * s)
+	# The arms lag behind the torso (thrown the other way) and flare outward a little.
+	arm_l_v += -ax * (5.5 * s) + Vector3(0, 0, 1) * (2.6 * s)
+	arm_r_v += -ax * (5.5 * s) + Vector3(0, 0, -1) * (2.6 * s)
+	pelvis_v += Vector3(dir.x, 0.0, dir.z) * (1.35 * s) + Vector3(0, -0.5 * s, 0)
 	last_kind = "hit"
+	awake = true
 
 
-## A guarded blow: a short push back of the torso and both forearms, no head whip.
+## A guarded blow: a short shove back into the stance, both forearms absorb it, no head whip.
 func block(dir: Vector3, strength: float) -> void:
 	var s := clampf(strength, 0.0, 1.0)
 	var ax := tip_axis(dir)
-	torso_v += ax * (3.2 * s)
-	head_v += ax * (1.6 * s)
-	arm_l_v += ax * (4.0 * s)
-	arm_r_v += ax * (4.0 * s)
+	torso_v += ax * (2.8 * s)
+	head_v += -ax * (1.4 * s)                  # the chin tucks
+	arm_l_v += ax * (4.2 * s)
+	arm_r_v += ax * (4.2 * s)
+	pelvis_v += Vector3(dir.x, 0.0, dir.z) * (1.15 * s) + Vector3(0, -0.55 * s, 0)
 	last_kind = "block"
+	awake = true
+
+
+## The body slamming down at the end of a knockdown: a small bounce of pelvis, chest, head, arms.
+func slam(strength: float) -> void:
+	var s := clampf(strength, 0.0, 1.0)
+	pelvis_v += Vector3(0, 0.75 * s, 0)
+	torso_v += Vector3(2.4 * s, 0, 0)
+	_pending_head += Vector3(3.4 * s, 0, 0)
+	_pending_t = 0.03
+	arm_l_v += Vector3(-2.6 * s, 0, 2.0 * s)
+	arm_r_v += Vector3(-2.6 * s, 0, -2.0 * s)
+	last_kind = "slam"
+	awake = true
 
 
 func reset() -> void:
@@ -67,16 +96,24 @@ func reset() -> void:
 	arm_l_v = Vector3.ZERO
 	arm_r = Vector3.ZERO
 	arm_r_v = Vector3.ZERO
+	pelvis = Vector3.ZERO
+	pelvis_v = Vector3.ZERO
 	_pending_head = Vector3.ZERO
 	_pending_t = -1.0
+	awake = false
 
 
-func active() -> bool:
+## Potential + kinetic measure (rad^2 scale); used to put the reactor to sleep and by the tests.
+func energy() -> float:
 	return (torso.length_squared() + head.length_squared() + arm_l.length_squared() + arm_r.length_squared()
-		+ (torso_v.length_squared() + head_v.length_squared() + arm_l_v.length_squared() + arm_r_v.length_squared()) * 0.01) > 1e-6 or _pending_t >= 0.0
+		+ pelvis.length_squared() * 10.0
+		+ (torso_v.length_squared() + head_v.length_squared() + arm_l_v.length_squared() + arm_r_v.length_squared()
+		+ pelvis_v.length_squared() * 10.0) * 0.004)
 
 
 func step(dt: float) -> void:
+	if not awake:
+		return
 	var left := clampf(dt, 0.0, 0.1)
 	if _pending_t >= 0.0:
 		_pending_t -= left
@@ -84,35 +121,34 @@ func step(dt: float) -> void:
 			head_v += _pending_head
 			_pending_head = Vector3.ZERO
 	while left > 1e-6:
-		var h := minf(left, 1.0 / 120.0)
+		var h := minf(left, SUBSTEP)
 		left -= h
-		var r := _spring(torso, torso_v, TORSO, h)
-		torso = r[0]
-		torso_v = r[1]
-		r = _spring(head, head_v, HEAD, h)
-		head = r[0]
-		head_v = r[1]
-		r = _spring(arm_l, arm_l_v, ARM, h)
-		arm_l = r[0]
-		arm_l_v = r[1]
-		r = _spring(arm_r, arm_r_v, ARM, h)
-		arm_r = r[0]
-		arm_r_v = r[1]
-
-
-static func _spring(x: Vector3, v: Vector3, p: Dictionary, h: float) -> Array:
-	var w := TAU * float(p.f)
-	var acc := -x * (w * w) - v * (2.0 * float(p.z) * w)
-	v += acc * h
-	x += v * h
-	if x.length() > MAX_ANGLE:
-		x = x.normalized() * MAX_ANGLE
-		v *= 0.5
-	return [x, v]
+		torso_v += (torso * (-W_TORSO * W_TORSO) - torso_v * (2.0 * Z_TORSO * W_TORSO)) * h
+		torso += torso_v * h
+		head_v += (head * (-W_HEAD * W_HEAD) - head_v * (2.0 * Z_HEAD * W_HEAD)) * h
+		head += head_v * h
+		arm_l_v += (arm_l * (-W_ARM * W_ARM) - arm_l_v * (2.0 * Z_ARM * W_ARM)) * h
+		arm_l += arm_l_v * h
+		arm_r_v += (arm_r * (-W_ARM * W_ARM) - arm_r_v * (2.0 * Z_ARM * W_ARM)) * h
+		arm_r += arm_r_v * h
+		pelvis_v += (pelvis * (-W_PELVIS * W_PELVIS) - pelvis_v * (2.0 * Z_PELVIS * W_PELVIS)) * h
+		pelvis += pelvis_v * h
+	torso = torso.limit_length(MAX_ANGLE)
+	head = head.limit_length(MAX_ANGLE)
+	arm_l = arm_l.limit_length(MAX_ANGLE)
+	arm_r = arm_r.limit_length(MAX_ANGLE)
+	pelvis = pelvis.limit_length(MAX_PELVIS)
+	torso_v = torso_v.limit_length(12.0)
+	head_v = head_v.limit_length(12.0)
+	arm_l_v = arm_l_v.limit_length(12.0)
+	arm_r_v = arm_r_v.limit_length(12.0)
+	pelvis_v = pelvis_v.limit_length(3.0)
+	if _pending_t < 0.0 and energy() < 2e-6:
+		reset()
 
 
 static func quat(v: Vector3, frac: float = 1.0) -> Quaternion:
-	var a := v.length() * frac
-	if a < 1e-6:
+	var a := v.length()
+	if a < 1e-5:
 		return Quaternion.IDENTITY
-	return Quaternion(v.normalized(), a)
+	return Quaternion(v / a, a * frac)

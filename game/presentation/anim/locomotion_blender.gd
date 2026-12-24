@@ -3,135 +3,137 @@ extends RefCounted
 ## Synced locomotion blend space for the in-place gait clips (docs/ANIMATION.md):
 ##   stance (idle/element) <- speed -> walk <- speed -> run, and by direction relative to the
 ##   facing: forward / strafe_l / strafe_r / walk_back.
-## All gaits share one normalised phase (left-foot touchdown near 0 in every clip, offsets below
-## line them up exactly), so changing gait or direction never restarts a cycle. The phase advances
-## at actual_speed / blended_stride, so the planted foot travels at ground speed (no skating).
+## All gaits share one normalised phase (the left foot touches down near 0 in every clip), so
+## changing gait or direction never restarts a cycle. The phase advances at
+## ground speed / blended stride, so the planted foot travels at ground speed (no skating).
 ## Weights are smoothed, so a sudden change of direction or lock-on cross-fades instead of popping.
+## Fixed-size packed arrays only: no allocations while running.
 
-## Design ground speed (m/s), stride per cycle (m) and phase offset of the left-foot touchdown.
-const GAITS := {
-	"walk": {"speed": 1.4, "stride": 1.26, "offset": 0.0},
-	"run": {"speed": 5.5, "stride": 3.30, "offset": 0.0},
-	"strafe_l": {"speed": 1.1, "stride": 0.99, "offset": 0.0},
-	"strafe_r": {"speed": 1.1, "stride": 0.99, "offset": 0.0},
-	"walk_back": {"speed": 1.0, "stride": 0.90, "offset": 0.0},
-}
-const WEIGHT_RATE := 9.0        # 1/s, how fast clip weights follow their targets
+enum C { IDLE, S_EARTH, S_WATER, S_FIRE, S_AIR, WALK, RUN, STRAFE_L, STRAFE_R, BACK, COUNT }
+const CLIPS: Array[String] = ["idle", "stance_earth", "stance_water", "stance_fire", "stance_air",
+	"walk", "run", "strafe_l", "strafe_r", "walk_back"]
+const FIRST_GAIT := C.WALK
+## Metres travelled per cycle by each gait clip (0 for stances).
+const STRIDE: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 1.26, 3.30, 0.99, 0.99, 0.90]
+
+const WEIGHT_RATE := 13.0       # 1/s, how fast clip weights follow their targets
 const MOVE_START := 0.12        # m/s: below this the stance is shown alone
-const MOVE_FULL := 0.75         # m/s: above this the gait is fully in
+const MOVE_FULL := 0.70         # m/s: above this the gait is fully in
 const RUN_FROM := 2.2           # m/s walk -> run blend range (sim: walk <= 1.8, run >= 4.0)
 const RUN_TO := 3.8
 const DIRECTIONAL_MAX := 3.2    # m/s: faster than this only the forward run is used
+const RATE_MIN := 0.55          # cycles/s limits (a creeping step never freezes, a sprint never blurs)
+const RATE_MAX := 2.05
 
 var phase := 0.0
-var stance_t := 0.0
-var weights := {}               # clip -> smoothed weight (stance clips included)
 var speed := 0.0
 var cycle_rate := 0.0
+var gait_w := 0.0                       # total weight of the gait clips
+var w := PackedFloat32Array()           # smoothed clip weights
+var _tw := PackedFloat32Array()         # targets
+var _t := PackedFloat32Array()          # loop clocks of the stances
+var _len := PackedFloat32Array()        # clip lengths (0 = clip missing)
+var _anims: Array[Animation] = []
 
 
-## Target weights for a ground velocity expressed in the fighter's frame
-## (x = toward the character's right, y = forward).
-static func target_weights(local_vel: Vector2, stance: String) -> Dictionary:
-	var spd := local_vel.length()
-	var tw := {}
+func _init() -> void:
+	w.resize(C.COUNT)
+	_tw.resize(C.COUNT)
+	_t.resize(C.COUNT)
+	_len.resize(C.COUNT)
+	_anims.resize(C.COUNT)
+	w[C.IDLE] = 1.0
+
+
+func bind(ap: AnimationPlayer, sampler: AnimClipSampler) -> void:
+	for c in C.COUNT:
+		if ap.has_animation(CLIPS[c]):
+			_anims[c] = ap.get_animation(CLIPS[c])
+			_len[c] = _anims[c].length
+			sampler.prepare(_anims[c])
+
+
+func reset(stance: int = C.IDLE) -> void:
+	w.fill(0.0)
+	w[stance] = 1.0
+	gait_w = 0.0
+	speed = 0.0
+
+
+## Target weights for a ground velocity in the fighter's frame (x = toward the character's right,
+## y = forward), written to `out`.
+static func target_weights(vel: Vector2, stance: int, out: PackedFloat32Array) -> void:
+	out.fill(0.0)
+	var spd := vel.length()
 	var moving := smoothstep(MOVE_START, MOVE_FULL, spd)
-	tw[stance] = 1.0 - moving
+	out[stance] = 1.0 - moving
 	if moving <= 0.0:
-		return tw
-	var fwd := 1.0
+		return
+	var a := absf(atan2(vel.x, vel.y)) / (PI * 0.5)     # 0 forward, 1 sideways, 2 backward
+	var fwd := 0.0
 	var side := 0.0
 	var back := 0.0
-	var a := absf(atan2(local_vel.x, local_vel.y))   # 0 forward, PI backward
-	if a <= PI * 0.5:
-		var t := smoothstep(0.2, 0.8, a / (PI * 0.5))
-		fwd = 1.0 - t
-		side = t
+	if a <= 1.0:
+		side = smoothstep(0.15, 0.85, a)
+		fwd = 1.0 - side
 	else:
-		var t := smoothstep(0.2, 0.8, (a - PI * 0.5) / (PI * 0.5))
-		fwd = 0.0
-		side = 1.0 - t
-		back = t
+		back = smoothstep(0.15, 0.85, a - 1.0)
+		side = 1.0 - back
 	# Running is always forward (the sim faces the run direction); fade the directional set out.
 	var dir_w := 1.0 - smoothstep(DIRECTIONAL_MAX - 0.6, DIRECTIONAL_MAX + 0.2, spd)
 	fwd = lerpf(1.0, fwd, dir_w)
-	side *= dir_w
-	back *= dir_w
 	var run_w := smoothstep(RUN_FROM, RUN_TO, spd)
-	tw["walk"] = moving * fwd * (1.0 - run_w)
-	tw["run"] = moving * fwd * run_w
-	tw["strafe_l" if local_vel.x < 0.0 else "strafe_r"] = moving * side
-	tw["walk_back"] = moving * back
-	return tw
+	out[C.WALK] = moving * fwd * (1.0 - run_w)
+	out[C.RUN] = moving * fwd * run_w
+	out[C.STRAFE_L if vel.x < 0.0 else C.STRAFE_R] = moving * side * dir_w
+	out[C.BACK] = moving * back * dir_w
 
 
-func update(dt: float, local_vel: Vector2, stance: String) -> void:
-	speed = local_vel.length()
-	var tw := target_weights(local_vel, stance)
+func update(dt: float, vel: Vector2, stance: int) -> void:
+	speed = vel.length()
+	# Setting off from rest: start the cycle where the trailing foot is about to swing, so the
+	# first visible motion is a step in the travel direction and not half a stance phase.
+	if gait_w < 0.04 and speed > MOVE_START:
+		phase = 0.56 if vel.x < -absf(vel.y) else 0.06
+	target_weights(vel, stance, _tw)
 	var k := 1.0 - exp(-WEIGHT_RATE * dt)
-	for c in tw:
-		if not weights.has(c):
-			weights[c] = 0.0
-	var drop: Array = []
-	for c in weights:
-		var target := float(tw.get(c, 0.0))
-		var w := float(weights[c])
-		w += (target - w) * k
-		if target <= 0.0 and w < 0.003:
-			drop.append(c)
-		weights[c] = w
-	for c in drop:
-		weights.erase(c)
-	# Phase rate from the weighted stride of the gaits in the mix.
-	var gw := 0.0
 	var stride := 0.0
-	for c in weights:
-		if GAITS.has(c):
-			gw += float(weights[c])
-			stride += float(weights[c]) * float(GAITS[c].stride)
-	if gw > 1e-3:
-		stride /= gw
-		cycle_rate = clampf(speed / maxf(stride, 0.1), 0.6, 2.0)
+	gait_w = 0.0
+	for c in C.COUNT:
+		var x := w[c]
+		x += (_tw[c] - x) * k
+		if x < 0.002:
+			x = 0.0
+		w[c] = x
+		if c >= FIRST_GAIT:
+			gait_w += x
+			stride += x * STRIDE[c]
+		elif _len[c] > 0.0:
+			_t[c] = fposmod(_t[c] + dt, _len[c])
+	if gait_w > 1e-3:
+		cycle_rate = clampf(speed * gait_w / stride, RATE_MIN, RATE_MAX)
+		phase = fposmod(phase + cycle_rate * dt, 1.0)
 	else:
 		cycle_rate = 0.0
-	phase = fposmod(phase + cycle_rate * dt, 1.0)
-	stance_t += dt
 
 
-func clip_time(c: String, length: float) -> float:
-	if GAITS.has(c):
-		return fposmod(phase + float(GAITS[c].offset), 1.0) * length
-	return fposmod(stance_t, maxf(length, 0.01))
+func clip_time(c: int) -> float:
+	return phase * _len[c] if c >= FIRST_GAIT else _t[c]
 
 
-## [Animation, time, weight] entries for AnimClipSampler.blend, the heaviest max_clips only.
-func entries(lib: Dictionary, max_clips: int = 6) -> Array:
-	var out: Array = []
-	for c in weights:
-		var w := float(weights[c])
-		if w < 0.003 or not lib.has(c):
-			continue
-		var anim: Animation = lib[c]
-		out.append([anim, clip_time(c, anim.length), w])
-	if out.size() > max_clips:
-		out.sort_custom(func(x: Array, y: Array) -> bool: return float(x[2]) > float(y[2]))
-		out.resize(max_clips)
-	return out
+## Feeds the current mix to the sampler. gaits_only: leave the stance out (gait legs under an
+## upper-body action). min_w drops small contributions (a higher floor is the reduced detail level).
+func sample(sampler: AnimClipSampler, gaits_only: bool, min_w: float, mask_from: int = 0) -> void:
+	sampler.begin()
+	for c in range(FIRST_GAIT if gaits_only else 0, C.COUNT):
+		if w[c] > min_w and _len[c] > 0.0:
+			sampler.add(_anims[c], clip_time(c), w[c], mask_from)
+	sampler.finish(mask_from)
 
 
 func dominant() -> String:
-	var best := ""
-	var bw := -1.0
-	for c in weights:
-		if float(weights[c]) > bw:
-			bw = float(weights[c])
+	var best := 0
+	for c in C.COUNT:
+		if w[c] > w[best]:
 			best = c
-	return best
-
-
-func gait_amount() -> float:
-	var s := 0.0
-	for c in weights:
-		if GAITS.has(c):
-			s += float(weights[c])
-	return s
+	return CLIPS[best]
