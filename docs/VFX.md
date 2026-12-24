@@ -25,7 +25,7 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 
 | what | class (pool key, cap) | notes |
 |---|---|---|
-| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, hostile)` tumbles in flight, rolls without slipping, settles on a real face, sways when held. `set_thermal(heat, melt)`: glow starts in fissures on the heater's side, then the body sags and drips; `set_crust` skins it over again |
+| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, hostile, floor_y)` tumbles in flight, rolls without slipping, settles on a real face, sways when held. `set_thermal(heat, melt)`: glow starts in fissures on the heater's side, then the body sags and drips; `set_crust` skins it over again |
 | Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: lobed overhanging snout, folds, blisters, levees, thin tail. Crust rides on the front, welds to the ground behind it. Embers, spatter, glowing-to-dark scorch, one light, heat shimmer at quality 2 |
 | Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips, damage opens cracks, `burst()` = rubble and dust |
 | Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
