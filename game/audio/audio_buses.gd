@@ -30,6 +30,7 @@ static func ensure() -> void:
 	if _effect(master, "AudioEffectHardLimiter") == null:
 		var lim := AudioEffectHardLimiter.new()
 		lim.ceiling_db = -1.0
+		lim.pre_gain_db = 2.0        # phone-friendly loudness; the ceiling catches the stacked peaks
 		lim.release = 0.12
 		AudioServer.add_bus_effect(master, lim)
 	var sfx := AudioServer.get_bus_index(SFX)

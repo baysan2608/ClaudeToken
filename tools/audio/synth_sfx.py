@@ -5,7 +5,7 @@ Generates the complete Fourfold sound-effect library from scratch (no samples,
 no recordings, no third-party audio) into ``game/assets/audio/``:
 
 * 16-bit mono PCM WAV, 44.1 kHz
-* peak-normalised to -3 dBFS (ambience bed: -18 dBFS), short fades, silence trimmed
+* peak-normalised to -3 dBFS, short fades, silence trimmed, manifest volume from a K-weighted mix table
 * loops are periodic by construction (circular spectral noise, integer-cycle LFOs,
   wrapped event scatter, warm-started time-varying filters, phase-aligned Shepard
   glissandi) so the loop seam is continuous without an audible crossfade; each loop

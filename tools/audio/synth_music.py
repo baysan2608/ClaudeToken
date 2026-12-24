@@ -380,7 +380,7 @@ def stem_bed():
         bus.put(frame_drum(r, 94, "doum", 0.45), at(bar, 0.75), 0.12, 0.0, rev=0.5)
     for bar, beat, pan in ((3, 2.0, 0.6), (7, 1.5, -0.55), (11, 3.0, 0.5), (15, 1.0, -0.6)):
         bus.put(stone(r, 1350 + 200 * r.random(), 1.0), at(bar, beat), 0.05, pan, rev=0.9)
-    return finish(bus.mixdown("bed", rt60=3.0, wet=0.75), -25.0, True, low_db=-5.0, presence_db=2.0)
+    return finish(bus.mixdown("bed", rt60=3.0, wet=0.75), -23.0, True, low_db=-5.0, presence_db=2.0)
 
 
 def stem_pulse():

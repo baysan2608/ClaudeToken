@@ -10,6 +10,7 @@ const HEADROOM_DB := -3.0        # all four stems together peak just under full 
 const FADE_IN_PER_S := 1.3
 const FADE_OUT_PER_S := 0.4
 const SILENT := 0.0005
+const HOLD_S := 2.5              # a layer is kept this long after the fight drops below it
 
 var intensity := MusicIntensity.new()
 var player: AudioStreamPlayer
@@ -23,6 +24,7 @@ var paused_look := false         # pause menu: keep playing, quietly
 
 var _wanted := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _written := PackedFloat32Array([-200.0, -200.0, -200.0, -200.0])
+var _hold := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _duck_goal := 0.0
 var _duck_hold := 0.0
 var _clock := 0.0
@@ -74,6 +76,7 @@ func start() -> void:
 	for i in 4:
 		_written[i] = -200.0
 		gains[i] = 0.0
+		_hold[i] = 0.0
 	_write_volumes()
 	_clock = 0.0
 	_beat = 0
@@ -135,8 +138,11 @@ func update(dt: float) -> void:
 			# a layer that is silent waits for the next beat, so it enters in time
 			if g > SILENT or on_beat or i == 0:
 				g = minf(w, g + FADE_IN_PER_S * dt)
-		else:
-			g = maxf(w, g - FADE_OUT_PER_S * dt)
+				_hold[i] = HOLD_S
+		elif w < g:
+			_hold[i] = maxf(0.0, _hold[i] - dt)
+			if _hold[i] <= 0.0 or intensity.knocked_out:
+				g = maxf(w, g - FADE_OUT_PER_S * dt)
 		gains[i] = g
 	_write_volumes()
 	# duck: fast down, slow back up

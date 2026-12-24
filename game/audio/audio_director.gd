@@ -5,7 +5,7 @@ extends Node
 ## its own air (AmbienceBed) and the simulation adds telegraphs and foley (CombatCues).
 ## Presentation only: it reads the sim and never writes to it. Mixing notes: docs/AUDIO.md.
 
-const DEFAULT_MUSIC_VOLUME := 0.8
+const DEFAULT_MUSIC_VOLUME := 0.9
 const DEFAULT_SFX_VOLUME := 1.0
 const UI_VOICES := 5
 const LISTENER_TOWARD_PLAYER := 0.6   # 0 = at the camera, 1 = at the fighter's chest
@@ -67,6 +67,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	stop_everything()
 	AudioBuses.set_muffle(0.0)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
@@ -228,6 +229,17 @@ func keyed_loop(key: Variant, nm: String, on: bool, pos: Vector3, vol_db: float 
 func stop_all_loops() -> void:
 	pool.stop_all_loops()
 	cues.forget()
+
+
+## Silences every player at once (scene teardown).
+func stop_everything() -> void:
+	pool.stop_all_loops()
+	for v in pool.voices:
+		v.player.stop()
+	for u in _ui:
+		u.stop()
+	music.stop()
+	ambient.set_on(false)
 
 
 ## The court's air and the score.
