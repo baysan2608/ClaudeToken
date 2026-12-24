@@ -2,7 +2,7 @@ class_name TitleScreen
 extends Control
 ## Title screen over the live courtyard. It is up on the first frame of a normal launch (no intro to sit through) and is
 ## skipped whenever --autoplay or --scenario is given. The game keeps rendering behind it with the simulation held; this
-## screen moves the camera slowly around the court (update_camera, called by Game after the camera rig).
+## screen holds the camera low behind the player (update_camera, called by Game after the camera rig).
 ##
 ## Continue resumes the last scenario; Practice, Training Path, Settings and Controls open the shared menu pages.
 
@@ -11,13 +11,13 @@ signal page_requested(page: int)
 signal ui_sound(sound: String)
 
 const BLEND_S := 0.9
-## Slow orbit around the middle of the court: seconds per turn, radius, height, and where the shot looks.
-const ORBIT_S := 150.0
-const ORBIT_R := 12.5
-const ORBIT_H := 3.4
-const LOOK_H := 1.7
-## Pushes the subject into the free right-hand part of the frame.
-const LOOK_SIDE := 3.6
+## The shot: low behind the player's shoulder, the rival further off, both in the open right half of the frame.
+const SHOT_BACK := 4.4
+const SHOT_SIDE := 0.36          # rad around the player, away from the line between the two
+const SHOT_H := 1.25
+const SHOT_PLACE := 0.30         # where the player stands: 0 = middle of the frame, 1 = right edge
+const SWAY := 0.16               # rad, slowly there and back
+const SWAY_S := 44.0
 
 var settings: GameSettings
 var subtitle := ""
@@ -30,7 +30,8 @@ var _t := 0.0
 var _leaving := false
 var _blend := 0.0
 var _exit_from := Transform3D()
-var _phase := 0.0
+var _stand := Vector3.ZERO
+var _facing := Vector3.FORWARD
 
 
 ## Developer and test launches go straight into play.
@@ -100,18 +101,22 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 			c.global_transform = _exit_from.interpolate_with(rig.global_transform, k)
 		return
 	_t += dt
-	var a := _phase + (0.0 if settings.reduced_motion else TAU * _t / ORBIT_S)
-	var mid := Vector3(0, 0, 0)
-	var pos := mid + Vector3(sin(a) * ORBIT_R, ORBIT_H, cos(a) * ORBIT_R)
-	var look := mid + Vector3(0, LOOK_H, 0)
-	var side := (look - pos).cross(Vector3.UP).normalized()
-	c.global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(look - side * LOOK_SIDE, Vector3.UP)
-	_exit_from = c.global_transform
+	var a := SHOT_SIDE + (0.0 if settings.reduced_motion else SWAY * sin(TAU * _t / SWAY_S))
+	var pos := _stand - _facing.rotated(Vector3.UP, a) * SHOT_BACK + Vector3(0, SHOT_H, 0)
+	var vs := get_viewport_rect().size
+	var half_w := tan(deg_to_rad(c.fov) * 0.5) * vs.x / maxf(vs.y, 1.0)
+	var shot := Transform3D(Basis.IDENTITY, pos).looking_at(_stand + Vector3(0, SHOT_H - 0.12, 0), Vector3.UP)
+	shot.basis = Basis(Vector3.UP, atan(SHOT_PLACE * half_w)) * shot.basis
+	c.global_transform = shot
+	_exit_from = shot
 
 
-## Start of the orbit: behind and to one side of the player, facing across the court.
-func aim_from(player_pos: Vector3) -> void:
-	_phase = atan2(player_pos.x, player_pos.z) + 0.55
+## Who the shot is about: the player at `player_pos`, facing `rival_pos`.
+func aim_from(player_pos: Vector3, rival_pos: Vector3) -> void:
+	_stand = player_pos
+	var d := rival_pos - player_pos
+	d.y = 0.0
+	_facing = d.normalized() if d.length() > 0.5 else Vector3.FORWARD
 
 
 # --- construction -------------------------------------------------------------------------------

@@ -69,6 +69,10 @@ func _run() -> void:
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("shots", ALL).split(","):
 		await _shot(shot)
+	# Leave with the renderer running and the scene gone: quitting with the loop off can hang in the driver.
+	RenderingServer.render_loop_enabled = true
+	game.queue_free()
+	await _frames(3)
 	quit()
 
 

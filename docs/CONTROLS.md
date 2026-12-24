@@ -9,19 +9,34 @@ player guide, then a technical section for anyone touching the input layer
 
 ## Player guide
 
+### Starting
+
+The game opens on its title screen, over the live court: **Continue** (the last
+scenario), **Practice**, **Training Path**, **Settings**, **Controls**. There is
+no intro to sit through and Continue hands the camera over in under a second.
+
+The first time you play, a coach walks through move, look, attack, guard, evade,
+technique and switching element, one short hint at a time. It watches what you
+do: each hint is ticked off when you have done it, anything you already know is
+skipped, and nothing is blocked meanwhile. **Skip** puts it away for good;
+Settings > First-run hints brings it back.
+
 ### Touch (iPhone / iPad)
 
 ```
  +--------------------------------------------------------------+
- |                                                       [ || ] |   pause (top corner)
- |                      (e)(e)                                   |
- |   floating            (e)(e)   [ TECH ]   [target]            |   e = element chips
- |   stick                                  [ EVADE ]            |
- |   (left half)                                                 |
- |        o                      [ GUARD ]       [ ATTACK ]      |
+ | (element) health              RIVAL                    [ || ] |   pause (top corner)
+ |           Focus            health, balance     [target]       |
+ |           Balance                          (e)(e)             |   e = element chips on the
+ |  objective                              (e)        [ EVADE ]  |       rim of the technique dial
+ |   floating                              (e)[ TECH ]           |
+ |   stick  o                                    [ ATTACK ]      |
+ |   (left half)                          [ GUARD ]              |
  +--------------------------------------------------------------+
         left thumb                        right thumb
 ```
+
+On an iPad the clusters sit higher, where the hands hold a tablet.
 
 | Control | What it does |
 |---|---|
@@ -30,9 +45,9 @@ player guide, then a technical section for anyone touching the input layer
 | **ATTACK** | Tap for a fast strike. Hold (about a fifth of a second; a quarter for Earth) for a charged attack; a ring fills around the button as the strike winds up, and releasing once it is full delivers the charge. A press made while the previous move is still recovering is kept for up to 0.15 s; the ring stays empty until the strike actually starts. |
 | **GUARD** | Hold to block. The moment you press is the timed deflection window: press just before a hit lands to deflect instead of merely blocking. |
 | **EVADE** | Tap. The direction you are steering decides where you go. |
-| **TECHNIQUE** | Press to acquire / shape the technique for the selected element. While you keep holding, drag the *same finger* to aim (a thin ring shows the aim range). Lift to commit. |
-| **CANCEL** | A red zone appears while you hold TECHNIQUE. Drag into it, or tap it with a second finger, to abort. Lifting the finger anywhere else commits. |
-| **Element chips** | Four small chips in an arc by the technique button: Earth, Water, Fire, Air. Tap to switch. Locked elements are dimmed with a strike-through and do nothing. They are disabled while a technique is held. |
+| **TECHNIQUE** | Press to acquire / shape the technique for the selected element. While you keep holding, drag the *same finger* to aim (a ring shows the range, an arrow the direction). Lift to commit. The word on the dial says what it will do right now (LIFT, THROW, HEAT, VENT, ...); it is dim when nothing is in reach. The gold gauge around it is your Focus. |
+| **CANCEL** | A round red zone appears beyond the aim ring while you hold TECHNIQUE. Drag into it, or tap it with a second finger, to abort. Lifting the finger anywhere else commits. |
+| **Element chips** | Four small chips on the rim of the technique dial: Earth, Water, Fire, Air, each with its own glyph and colour; the filled one is active. Tap to switch. Locked elements are dimmed with a strike-through and do nothing. They are disabled while a technique is held. |
 | **Target** (crosshair) | Cycle the lock-on target. |
 | **Pause** (top corner) | Opens the pause / settings screen. It fires when you lift your finger on the button, so a stray brush while panning the camera will not pause. |
 
@@ -48,13 +63,39 @@ Things worth knowing:
   Centre, everything is released safely: the stick returns to zero, held
   buttons let go and a half-aimed technique is **cancelled, never fired**.
 
-### Settings (pause screen)
+### On screen
 
-Control size (0.8x to 1.4x), control opacity, layout (Default / Compact /
-Wide), left-handed layout (mirrors everything), strong button labels (text on
-every button), camera sensitivity, invert camera Y, screen shake, flashes,
-haptics, reduced motion, slow-motion assist, debug overlay. "Reset progress"
-asks for confirmation first.
+- **Your corner** (stick side): the active element in its medallion, with what
+  you carry around it (heat drawn from lava, or water), then health, Focus
+  (quarter marks) and Balance. Health at 30 or below turns the heart and the
+  screen edges red; below 15 Focus the gauge and the dial warn you.
+- **Below it**, the one place for words: the objective card when a scenario
+  starts, which folds into a few words with the challenge's progress, then
+  coach hints and notices.
+- **Top centre**: your rival's element, name, health and balance.
+- Single words over the fighter mark what changes your next move: PERFECT,
+  DEFLECTED, EVADED, GUARD BROKEN, KNOCKDOWN, SENT BACK, RETURNED.
+- An arrow near the edge points at an attack coming from off screen; it grows
+  as the attack gets closer.
+
+### Menu
+
+Pause opens the menu: **Resume**, **Restart**, **Practice**, **Settings**,
+**Controls**, **Title screen**. The first page shows the objective, the
+challenge and the four moves of an element. Esc or B steps back.
+
+- **Practice**: every scenario as a card, grouped Flagship / Spar / Drills /
+  Elements / Mastery, with what a drill earns and whether you have mastered it.
+- **Training Path**: the five mastery drills in teaching order with the next
+  one marked, ending in Free Spar.
+- **Controls**: your touch layout as you have set it up, keyboard, gamepad and
+  one line per move for each element.
+- **Settings**: control size (0.8x to 1.4x), control opacity, layout (Default /
+  Compact / Wide), left-handed layout (mirrors everything, your corner of the
+  HUD included), names on every button, camera sensitivity, invert camera,
+  screen shake, flashes, haptics, reduced motion (no sway, no transitions),
+  slow motion on a perfect deflect, first-run hints, debug overlay, Dev tools,
+  reset settings, reset progress (asks first).
 
 ### Controller
 
@@ -86,6 +127,7 @@ asks for confirmation first.
 | Tab | Cycle target |
 | Middle mouse drag | Camera |
 | F1 | Toggle captured mouse-look |
+| H | Show or hide the key strip along the bottom edge |
 
 Right mouse is the technique button, so mouse-drag camera lives on the middle
 button (or F1 mouse-look).
@@ -100,11 +142,17 @@ button (or F1 mouse-look).
 PlayerInputHub (Node)                    game calls poll_frame() once per 60 Hz tick
  |- CanvasLayer 80
  |   |- TouchControls (Control, _input)  touch state machine + drawing
- |   |   uses TouchLayout (pure geometry), UiScale (mm / safe area), UiStyle (glyphs)
+ |   |   uses TouchLayout (pure geometry), UiScale (mm / safe area), UiArt / UiStyle (look)
  |   '- TargetMarker (Control)            lock-on reticle at target_screen_pos
  |- DesktopInput (Node)                  keyboard / mouse / gamepad, "ff_*" InputMap actions
  '- CanvasLayer 120 (process ALWAYS)
-     '- SettingsPanel (Control)           pause + settings, pauses the tree
+     '- SettingsPanel (Control)           the menu; pauses the tree (not when opened over the title)
+         '- ControlsPage
+
+Game also owns                           (only on a normal launch: TitleScreen.wanted())
+ |- CanvasLayer 90  '- Coach              first-run hints; fed one InputFrame per tick by Game
+ '- CanvasLayer 110 '- TitleScreen        title; overrides the camera, holds sim and play input
+Hud (Control)                            read-only; mirrors and keeps clear of `hud.touch`
 
 GameSettings (RefCounted, user://settings.cfg)   shared via GameSettings.current()
 Haptics (static)                                 Haptics.play(kind)
@@ -127,12 +175,18 @@ hub.settings_panel.reset_requested.connect(...)
 hub.settings_panel.practice_requested.connect(func(): hub.settings_panel.set_practice_items([...]))
 hub.settings_panel.practice_selected.connect(func(id): ...)
 hub.settings_panel.reset_progress_requested.connect(...)
-hub.settings_panel.quit_to_lab_requested.connect(...)
+hub.settings_panel.quit_to_lab_requested.connect(...)    # the "Title screen" row
+hub.settings_panel.dev_requested.connect(...)            # Settings > Dev tools; the menu stays open
+hub.settings_panel.ui_sound.connect(audio.ui)            # "ui_tap", "ui_select", "ui_back"
+hub.settings_panel.progress = progression                # completion marks and the Training Path
+hub.settings_panel.set_overview(title, objective, challenge_line, element)   # before it opens
+hub.settings_panel.open_page(SettingsPanel.Page.PRACTICE)                    # from the title: no tree pause
 
 func _physics_process(_dt):
     hub.set_context({ "element": 2, "unlocked_elements": [0, 1, 2], "tech_label": "HEAT",
                       "tech_available": true, "holding": false,
                       "attack_charge": 0.05, "attack_element": 2,
+                      "focus": 0.8, "stunned": false,
                       "target_screen_pos": cam.unproject_position(p), "target_label": "Dummy" })
     var f := hub.poll_frame()
 ```
@@ -142,11 +196,46 @@ func _physics_process(_dt):
 since the player's attack action started while its tap/hold decision or charge
 runs (0 while the press waits in the sim's buffer, -1 when no attack is running
 or pending) and `"attack_element"` that attack's element (-1 = the selected
-one); `Game.attack_ring_context(actor)` builds both. `hub.controls_visible = false`
+one); `Game.attack_ring_context(actor)` builds both.
+`"focus"` (0..1) fills the gauge around the technique dial and `"stunned"` dims
+the dials that cannot act; neither affects input. `hub.controls_visible = false`
 hides the touch HUD (cutscenes). The touch HUD is shown automatically when a
 touchscreen / mobile platform is detected or a real touch arrives;
 `force_touch_ui` shows it on desktop and `emulate_touch_with_mouse` lets the
-mouse act as a finger for layout testing.
+mouse act as a finger for layout testing. `hub.last_device` is "touch", "keys" or
+"pad" (hint texts follow it).
+
+HUD calls: `hud.scenario = def` (a new id shows the objective banner),
+`hud.objective`, `hud.challenge_text`, `hud.toast(text)`, `hud.flash("perfect" |
+"evade" | "lightning")`, `hud.feedback(word, colour)`, `hud.observe(events)` once
+per tick with the sim's events.
+
+### Title and coach rules
+
+- `TitleScreen.wanted()` is false when any argument starts with `--autoplay` or
+  `--scenario`, and in headless runs. Then neither title nor coach exists and
+  "Title screen" in the menu returns to the flagship drill as before.
+- While the title is up `Game._paused` holds the simulation and the hub is
+  disabled, but the tree is not paused, so the scene stays alive.
+- The coach's only touch area is its Skip button; all other touches pass by it.
+  Steps: move 0.7 s, turn 26 degrees, one attack press, 0.3 s of guard, one evade, a
+  technique held 0.2 s and released (cancelling does not count), one element
+  switch. Finishing or skipping stores `coach_hints = false`.
+
+### Look
+
+Colours, type scale, glyph ids and the menu theme live in `UiStyle`; `UiBox` is
+the panel material (dark translucent stone, two cut corners, thin bronze edge);
+`UiArt` draws every dial, gauge and glyph from one atlas so the whole overlay
+batches. Interface copy is in `UiText`. Art and typeface are generated:
+
+```
+python3 tools/ui/build_ui_font.py                          # game/assets/fonts/quarter_{regular,bold}.ttf
+/home/user/tools/bpyenv/bin/python tools/ui/build_ui_art.py   # numpy + pillow -> game/ui/art/ui_atlas.png
+```
+
+Text sizes are "interface millimetres": physical mm on a phone, up to 1.25x on
+a tablet (`UiScale.ui_unit`). The smallest role is 2.5 mm = 15 pt on an iPhone.
 
 ### InputFrame semantics
 
@@ -199,9 +288,11 @@ Events are consumed in `_input` and marked handled; the overlay uses
 | Attack charge cue | ring fills over the attack's tap/hold decision time, `max(startup, Moves.HOLD_THRESHOLD 0.18 s)` rounded up to whole 60 Hz ticks (`TouchControls.attack_charge_sec`: Earth 0.25 s, Water / Fire / Air 0.183 s), of the running attack's element (else the selected one). With the game's `attack_charge` context it follows the sim's attack action, so a press buffered behind a recovery shows an empty ring until the attack starts and a full ring means the sim has already committed the charge; without it the ring times itself from touch-down. Reads full from 1 ms before the threshold (float sums of 60 Hz steps). `charge_hold_sec` > 0 overrides the time |
 | Technique aim radius | `min(0.15 x viewport height, 16 mm)` maps to aim length 1 (the cap keeps iPad drags short) |
 | `tech_aim_active` | drag > `max(12 px, 2 mm)` from the press point, sticky until release |
-| Cancel zone | 14 mm disc, centred >= aim radius + zone radius + 0.8 x button radius + 3 mm from the technique button (so aiming at full range cannot touch it); entering it cancels immediately |
+| Cancel zone | 14 mm disc, centred >= 25 mm and >= aim radius + zone radius + 0.8 x button radius + 3 mm from the technique button (so aiming at full range cannot touch it); entering it cancels immediately |
 | Pause | fires on lift if the finger is still within 1.8 x its hit radius and the touch was not cancelled |
 | Button sizes | attack 17 mm, technique 14, guard 13.5, evade 12.5, pause 9.5, target 9, element chips 8.5 (x `control_scale`; compact preset 0.92x size / 0.86x spread, wide 1.16x spread) |
+| Element chips | on a 14.2 mm arc around the technique button, 38.5 degrees apart |
+| Tablet grip | screens taller than 90 mm raise both clusters by 0.2 x the excess, at most 16 mm |
 | Haptics | one short pulse (12-70 ms), at least 60 ms between pulses |
 
 Sizes are authored in millimetres from the bottom-right usable corner and
@@ -235,11 +326,11 @@ factor). Insets that are implausibly large for a real notch / home indicator
 (a window bigger than the screen on desktop) are discarded. The layout keeps
 every control inside the safe rect plus a 3 mm margin; left-handed play swaps
 which side the notch inset applies to. The pause button sits in the top
-corner of the usable rect; the settings card is centred in it.
+corner of the usable rect; HUD, coach and menu stay inside the safe rect too.
 
 ### Settings file
 
-`user://settings.cfg` (ConfigFile, sections `controls`, `comfort`, `debug`).
+`user://settings.cfg` (ConfigFile, sections `controls`, `comfort`, `debug`, `help`).
 Every value is clamped on load, so a hand-edited file cannot break the layout.
 
 | Key | Range / values | Default |
@@ -257,6 +348,7 @@ Every value is clamped on load, so a hand-edited file cannot break the layout.
 | `reduced_motion` | bool | false |
 | `slowmo_assist` | bool | false |
 | `show_debug` | bool | false |
+| `coach_hints` | bool | true (the coach turns it off when done or skipped) |
 
 `GameSettings.current()` is the shared instance; it emits `changed` after the
 panel edits it (saved 0.45 s after the last change and on close). The
@@ -278,9 +370,15 @@ setting. Godot only exposes duration and amplitude; true Core Haptics patterns
 ```
 tools/scripts/godot.sh --headless -s res://tests/ui/run_ui_tests.gd           # exit 0 / 1
 tools/scripts/godot.sh --headless -s res://tests/ui/run_ui_tests.gd -- --only=cancel
-tools/scripts/godot.sh --render --resolution 2532x1170 -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --out=/tmp/shots
-tools/scripts/godot.sh --render --resolution 2732x2048 -s res://tests/ui/render_hud_screenshot.gd -- --device=ipad  --out=/tmp/shots
+tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --out=/tmp/shots
 ```
+
+`--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
+(2360x1640) or `desktop`; `--shots=title,coach,banner,play,aim,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm`
+picks stills, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
+`--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
+and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a
+device's density and safe area on a desktop.
 
 The suites inject `InputEventScreenTouch` / `ScreenDrag` through
 `Viewport.push_input`, so they run the same `_input` path as a device.

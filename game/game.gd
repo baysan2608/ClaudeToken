@@ -280,7 +280,7 @@ func open_title() -> void:
 	title = TitleScreen.new()
 	title.settings = settings
 	title.subtitle = String(scen_def.get("title", ""))
-	title.aim_from(player.pos)
+	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
 	var layer := CanvasLayer.new()
 	layer.name = "TitleLayer"
 	layer.layer = 110

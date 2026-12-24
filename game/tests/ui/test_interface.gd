@@ -354,11 +354,11 @@ func test_title_menu_and_camera_hand_over() -> void:
 	for b in t._buttons:
 		b.pressed.emit()
 	check(went[0] == 1 and pages == [SettingsPanel.Page.PRACTICE, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS], "every row does its job")
-	t.aim_from(Vector3(0, 0, 5))
+	t.aim_from(Vector3(0, 0, 5), Vector3(0, 0, -5))
 	t.update_camera(cam, 1.0 / 60.0)
 	var a := cam.cam.global_position
 	check(a.distance_to(cam.global_position) > 1.0, "the title has its own shot")
-	for i in 60:
+	for i in 240:
 		t.update_camera(cam, 1.0 / 60.0)
 	check(cam.cam.global_position.distance_to(a) > 0.1 and cam.cam.global_position.distance_to(a) < 1.5, "that drifts slowly")
 	t.leave()
@@ -494,3 +494,45 @@ func test_coach_skip_is_its_only_touch_area() -> void:
 	press.call(c._skip.get_center(), false)
 	check(not c.active and not settings.coach_hints, "Skip dismisses it for good")
 	check(not GameSettings.load_from(TEST_CFG).coach_hints, "and that is saved")
+
+
+# --- the whole flow in the real game --------------------------------------------------------------------------------------
+
+func test_title_menu_and_play_in_the_real_game() -> void:
+	settings.reduced_motion = true
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	host.root.add_child(g)
+	track(g)
+	check(g.title == null and g.coach == null, "a scripted (headless) launch goes straight into play, without coach")
+	g._add_coach()
+	g.open_title()
+	check(g._paused and not host.paused, "title: the simulation is held, the scene is alive")
+	check(not g.hud.visible and g.hub.process_mode == Node.PROCESS_MODE_DISABLED, "title: no HUD, no play input")
+	var tick := g.world.tick
+	g._physics_process(Sim.DT)
+	check_eq(g.world.tick, tick, "title: no tick passes")
+	# A page over the title and back.
+	g.title.page_requested.emit(SettingsPanel.Page.SETTINGS)
+	var sp := g.hub.settings_panel
+	check(sp.is_open() and sp.opened_from_title(), "Settings opens over the title")
+	sp._on_resume()
+	check(not sp.is_open() and g._paused and g.title != null and not g.hud.visible, "Back leaves the title up")
+	# Practice starts a drill straight from there.
+	g.title.page_requested.emit(SettingsPanel.Page.PRACTICE)
+	sp._on_practice_chosen("cold_hands")
+	check(g.scenario_id == "cold_hands" and not g._paused and g.hud.visible, "choosing a drill leaves the title and plays it")
+	check(g.hub.process_mode != Node.PROCESS_MODE_DISABLED and g.coach.active, "input is live and the coach starts")
+	check(g.hud.banner_visible(), "with the objective on screen")
+	g._process(Sim.DT)
+	check(g.title == null, "the title is gone")
+	# Pause and resume.
+	g.hub.open_settings()
+	g._on_pause()
+	check(host.paused and not g.hud.visible, "the menu pauses and covers the HUD")
+	sp._on_resume()
+	check(not host.paused and g.hud.visible and not g._paused, "Resume returns to play")
+	# The menu's Title screen row (scripted launches have none: back to the flagship).
+	g.hub.open_settings()
+	g._on_pause()
+	sp._on_quit()
+	check(g.scenario_id == "molten_exchange" and not g._paused and g.hud.visible, "without a title the row restarts the flagship")
