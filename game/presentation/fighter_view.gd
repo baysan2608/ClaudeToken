@@ -362,7 +362,11 @@ func _animate(a: ActorState, dt: float) -> void:
 			"getup":
 				_play("getup", "getup", _clip_len("getup") / 0.75, 0.1)
 			"heavy":
-				_play("hit_heavy", "hh%d" % _hit_serial, 1.0, 0.03)
+				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
+				if a.last_hit_dir.dot(a.forward()) > 0.5:
+					_play("hit_back", "hh%d" % _hit_serial, 0.72, 0.03)
+				else:
+					_play("hit_heavy", "hh%d" % _hit_serial, 1.0, 0.03)
 			"guard_break":
 				_play("stagger", "gb%d" % _hit_serial, 1.0, 0.04)
 			_:
@@ -641,7 +645,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	if a.grounded and inst != null and a.stun <= 0.0:
 		var ph := inst.phase
 		if inst.id == "guard":
-			legs = smoothstep(0.2, 0.55, spd) if a.wall_body < 0 else 0.0
+			legs = smoothstep(0.2, 0.55, spd) if (a.wall_body < 0 or inst.total > 0.35) else 0.0
 		elif ph == ActionInst.P.CHARGE or ph == ActionInst.P.CHANNEL:
 			legs = smoothstep(0.25, 0.7, spd)
 		elif ph == ActionInst.P.STARTUP or ph == ActionInst.P.RECOVERY:
@@ -658,7 +662,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var lifts := inst != null and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	var down := a.stun > 0.0 and (a.stun_kind == "knockdown" or a.stun_kind == "getup")
 	rig.ik_target_w = 1.0 if (a.grounded and not lifts and not down) else 0.0
-	rig.braced = inst != null and inst.id == "guard"
+	rig.braced = inst != null and inst.id == "guard" and legs < 0.5
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null else 0.0)
 	# ---- eyes and chest
 	_update_threat(a, world)

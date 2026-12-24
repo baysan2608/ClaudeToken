@@ -50,8 +50,8 @@ func hit(dir: Vector3, strength: float) -> void:
 	var s := clampf(strength, 0.0, 1.4)
 	var ax := tip_axis(dir)
 	var lateral := clampf(dir.x, -1.0, 1.0)   # +: the blow travels toward the character's left
-	torso_v += ax * (6.0 * s) + Vector3.UP * (lateral * 2.4 * s)
-	_pending_head += ax * (6.5 * s) + Vector3.UP * (lateral * 3.4 * s)
+	torso_v += ax * (5.2 * s) + Vector3.UP * (lateral * 2.4 * s)
+	_pending_head += ax * (4.6 * s) + Vector3.UP * (lateral * 3.4 * s)
 	_pending_t = HEAD_DELAY
 	# The arms lag behind the torso (thrown the other way) and flare outward a little.
 	arm_l_v += -ax * (5.5 * s) + Vector3(0, 0, 1) * (2.6 * s)

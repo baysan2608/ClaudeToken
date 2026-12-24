@@ -37,7 +37,9 @@ func test_locomotion_is_smooth_and_feet_do_not_skate() -> void:
 		st.run(70)
 		note("move %s: pop %.1f deg/frame (%s), planted slide %.1f mm/frame, gap %.1f / %.1f mm" % [m, rad_to_deg(st.max_pop), st.pop_what,
 			st.max_slide * 1000.0, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
-		check(st.max_pop < deg_to_rad(38.0), "no joint pops (%.1f deg, %s)" % [rad_to_deg(st.max_pop), st.pop_what])
+		check(st.max_pop < deg_to_rad(30.0), "no joint pops (%.1f deg, %s)" % [rad_to_deg(st.max_pop), st.pop_what])
+		check(st.max_slide < 0.013, "planted feet do not skate (%.1f mm/frame)" % (st.max_slide * 1000.0))
+		check(st.min_sole > -0.005, "soles never sink into the floor (%.1f mm)" % (st.min_sole * 1000.0))
 	_done()
 
 
@@ -54,6 +56,176 @@ func test_actions_blend_without_pops() -> void:
 			note("%s %s %d ticks: pop %.1f deg (%s) gap %.1f / %.1f mm" % [Sim.ELEMENT_NAMES[e], spec[0], spec[1], rad_to_deg(st.max_pop), st.pop_what,
 				st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
 		_done()
+
+
+func test_feet_stand_on_real_ground_heights() -> void:
+	# [name, player position, facing point]: terrace edge, step block edge, beside it, pool, metal plate
+	for c: Array in [["terrace edge", Vector3(0, 0.6, 10.12), Vector3(0, 0, 2)], ["step block edge", Vector3(9.1, 0.35, 10.5), Vector3(4, 0, 10.5)],
+			["beside the step block", Vector3(8.8, 0, 10.5), Vector3(14, 0, 10.5)], ["pool floor", Vector3(9, -0.3, 0), Vector3(2, 0, 0)],
+			["pool rim", Vector3(6.95, 0, -1), Vector3(14, 0, -1)], ["one foot off the step block", Vector3(9.02, 0.35, 11), Vector3(9.02, 0, 5)],
+			["metal plate rim", Vector3(-6.1, 0.02, 0), Vector3(-2, 0, 0)]]:
+		_stage(false, Sim.Element.EARTH, c[1])
+		o.pos = c[2]
+		p.ground_y = p.pos.y
+		p.facing = atan2(o.pos.x - p.pos.x, o.pos.z - p.pos.z)
+		fv.snap(p)
+		st.run(60)
+		st.reset_stats()
+		st.run(60)
+		check(fv.rig.feet[0].planted and fv.rig.feet[1].planted, "%s: both feet stand" % c[0])
+		check(st.max_foot_gap < 0.03 and st.min_sole > -0.03, "%s: soles within 3 cm of the ground (%.1f / %.1f mm)" % [c[0],
+			st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+		check(st.max_slide < 0.001, "%s: standing feet do not slide (%.2f mm/frame)" % [c[0], st.max_slide * 1000.0])
+		note("%s: gap %.1f / %.1f mm, reach error %.1f mm, pelvis %.0f mm" % [c[0], st.max_foot_gap * 1000.0, st.min_sole * 1000.0,
+			fv.rig.last_reach_error * 1000.0, (fv.rig.pelvis_shift - fv.rig.reach_drop) * 1000.0])
+		_done()
+
+
+func test_turning_on_the_spot_steps_instead_of_sliding() -> void:
+	_stage()
+	st.run(40)
+	st.reset_stats()
+	var steps := [0]
+	var was := [0]
+	for i in 120:
+		var a := i * 0.04
+		o.pos = Vector3(sin(a) * 6.0, 0, 4 - cos(a) * 6.0)
+		st.run(1, func(_k: int) -> void:
+			var stepping := int(fv.rig.feet[0].mode == FootPlanter.M.STEP) + int(fv.rig.feet[1].mode == FootPlanter.M.STEP)
+			if stepping > was[0]:
+				steps[0] += 1
+			was[0] = stepping)
+	check(steps[0] >= 4, "the feet re-step while turning (%d steps)" % steps[0])
+	check(st.max_slide < 0.002, "planted feet stay put while the body turns (%.2f mm/frame)" % (st.max_slide * 1000.0))
+	_done()
+
+
+func test_hits_are_bounded_and_settle() -> void:
+	_stage(true)
+	st.run(30)
+	var peak := 0.0
+	for i in 40:      # absurdly fast punishment from every side
+		var a := i * 1.3
+		st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 2.0, "balance": 4.0 if i % 3 else 30.0, "attacker": -1,
+			"from": p.pos + Vector3(sin(a), 0, cos(a)), "knock": Vector3(-sin(a), 0, -cos(a)) * 6.0, "kind": "t"})
+		st.run(3)
+		peak = maxf(peak, fv.rig.hits.energy())
+		check(fv.rig.hits.torso.length() <= HitReactor.MAX_ANGLE + 1e-4 and fv.rig.hits.pelvis.length() <= HitReactor.MAX_PELVIS + 1e-4, "springs are clamped")
+	check(peak > 0.01 and peak < 6.0, "the springs react and stay bounded (peak energy %.2f)" % peak)
+	st.run(420)
+	check(not fv.rig.hits.awake, "the springs come to rest")
+	check(fv.rig.secondary.energy() < 0.2, "the cloth comes to rest (%.3f)" % fv.rig.secondary.energy())
+	_done()
+
+
+func test_block_recoils_without_leaving_the_guard() -> void:
+	_stage(false, Sim.Element.WATER)
+	st.h.press(p, "guard")
+	st.run(40)
+	st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 10.0, "balance": 20.0, "attacker": -1,
+		"from": p.pos + p.forward(), "knock": -p.forward() * 5.0, "kind": "t"})
+	st.run(3)
+	check(fv.rig.hits.last_kind == "block" and fv.rig.hits.awake, "a guarded hit kicks the recoil springs")
+	check(fv._cur == "guard", "the guard clip keeps playing (%s)" % fv._cur)
+	_done()
+
+
+func test_teleport_reset_and_time_scale() -> void:
+	_stage(true)
+	st.h.it(p).move = Vector3(1, 0, 0)
+	st.run(40)
+	st.reset_stats()
+	p.pos = Vector3(-9, 0.02, -2)                 # across the arena in one tick
+	st.run(1)
+	var hips := fv.skel.global_transform.origin
+	for i in fv.rig.secondary.point_count():
+		check(fv.rig.secondary.point(i).distance_to(hips) < 2.3, "cloth follows a teleport")
+	st.run(30)
+	fv.snap(p)                                    # round reset
+	st.run(10)
+	for dt in [1.0 / 120.0, 1.0 / 20.0, 1.0 / 600.0, 0.0, 0.3]:   # fast display, hitch, slow motion, pause, stall
+		st.frame_dt = dt
+		st.run(40)
+		check(st.bad == 0, "poses stay valid at dt %.4f" % dt)
+		for i in fv.rig.secondary.point_count():
+			check(fv.rig.secondary.point(i).distance_to(fv.global_position) < 2.3, "cloth stays on the body at dt %.4f" % dt)
+	_done()
+
+
+func test_cloth_hangs_streams_and_stays_out_of_the_legs() -> void:
+	_stage(true, Sim.Element.EARTH, Vector3(0, 0, 9))
+	st.run(120)
+	var sec := fv.rig.secondary
+	check(sec.chain_count == 3 and sec.point_count() == 8, "two sash tails and one hair chain are found")
+	var tip := sec.point(2) - fv.global_position
+	check(tip.y < 0.85, "the sash hangs down at rest (tip at %.2f m)" % tip.y)
+	st.h.it(p).move = Vector3(0, 0, -1)
+	var worst := 0.0
+	var lift := 0.0
+	for k in 60:
+		st.run(1)
+		lift = maxf(lift, sec.point(2).y)
+		for side in 2:
+			var hip := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.LEGS_FROM + side * 4]).origin
+			var knee := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.LEGS_FROM + side * 4 + 1]).origin
+			for i in range(1, 6):
+				var q := Geometry3D.get_closest_point_to_segment(sec.point(i), hip, knee)
+				worst = maxf(worst, FighterSecondaryMotion.THIGH_R - q.distance_to(sec.point(i)))
+	check(worst < 0.035, "tails stay out of the thighs while running (deepest %.1f mm)" % (worst * 1000.0))
+	check(lift > 0.80, "tails stream behind a runner (tip up to %.2f m)" % lift)
+	_done()
+
+
+func test_missing_chains_and_outfits_are_no_ops() -> void:
+	_stage(false)
+	check(fv.rig.secondary == null or fv.rig.secondary.chain_count > 0, "no chains, no solver")
+	fv.set_outfit("mason")
+	fv.set_outfit("nobody")
+	check(fv.play_victory() >= 0.0 and fv.play_defeat() >= 0.0, "round-end helpers are safe without clips")
+	_done()
+
+
+func test_set_outfit_switches_and_recolours() -> void:
+	var model := Node3D.new()
+	var src := StandardMaterial3D.new()
+	src.resource_name = "cloth_main"
+	for nm: String in ["body", "outfit_mason_vest", "outfit_mason_hood", "outfit_tide_coat"]:
+		var mi := MeshInstance3D.new()
+		mi.name = nm
+		var m := BoxMesh.new()
+		m.material = src
+		mi.mesh = m
+		model.add_child(mi)
+	var v := FighterView.new()
+	v.add_child(model)
+	v.model = model
+	v.colors = {"cloth_main": Color(0.2, 0.4, 0.6)}
+	v._collect_outfits(model)
+	v._recolor(model)
+	v.set_outfit("mason")
+	check(model.get_node("outfit_mason_vest").visible and model.get_node("outfit_mason_hood").visible, "the chosen outfit is shown")
+	check(not model.get_node("outfit_tide_coat").visible and model.get_node("body").visible, "others are hidden, the body stays")
+	v.set_outfit("tide")
+	check(model.get_node("outfit_tide_coat").visible and not model.get_node("outfit_mason_vest").visible, "switching works")
+	var a: BaseMaterial3D = model.get_node("body").get_surface_override_material(0)
+	var b: BaseMaterial3D = model.get_node("outfit_tide_coat").get_surface_override_material(0)
+	check(a != null and a == b and a.albedo_color.is_equal_approx(Color(0.2, 0.4, 0.6)), "outfit meshes share the fighter's recoloured material")
+	v.free()
+
+
+func test_perfect_guard_plays_the_deflect_and_idle_uses_the_stance() -> void:
+	_stage(false, Sim.Element.WATER)
+	st.run(30)
+	check(fv.rig.loco.dominant() == "stance_water", "idle shows the element stance (%s)" % fv.rig.loco.dominant())
+	st.h.press(p, "guard")
+	st.run(3)
+	var res := st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 10.0, "balance": 20.0, "attacker": -1,
+		"from": p.pos + p.forward(), "kind": "t"})
+	st.run(2)
+	check(res == "perfect" and fv._cur == "deflect", "a perfect guard parries (%s, %s)" % [res, fv._cur])
+	st.run(40)
+	check(fv._cur == "guard", "and returns to the guard (%s)" % fv._cur)
+	_done()
 
 
 func test_cost_per_fighter() -> void:

@@ -188,6 +188,9 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 					_v[i] = ((x - x0) / h).limit_length(MAX_SPEED)
 					gq = _swing(rest_dir, seg) * rq
 					prev = x
+		elif old != anchor:                       # no time passed: carry the chain along rigidly
+			for i in range(f, f + n):
+				_p[i] += anchor - old
 		# ---- pose the bones from the points
 		var gp := pq
 		var from := anchor
