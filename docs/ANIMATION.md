@@ -1,59 +1,84 @@
 # Fighter rig and animation (`fighter.glb`)
 
-One articulated training fighter (about 1.75 m, stylised, low poly) with 47 in-place animation clips, generated
+One articulated fighter (about 1.75 m) with six exchangeable outfits, baked textures and 47 in-place animation clips, generated
 entirely by script from an empty Blender scene. Gameplay code moves the character; the animation is presentation only.
-
-Original design: wrap top with a V collar and cloth sash, loose trousers tucked into wrapped shins, wrapped
-forearms and hands, soft shoes, short hair cap. Nothing here references any existing franchise.
+Original design: nothing here references any existing franchise and no third-party asset is used.
 
 ## Files
 
 | file | what |
 |---|---|
-| `tools/blender/build_fighter.py` | entry point: builds everything below from a factory-empty scene |
-| `tools/blender/fighter_skeleton.py`, `fighter_mesh.py`, `fighter_scene.py` | rest skeleton, procedural mesh + explicit skin weights, scene/material setup |
-| `tools/blender/fighter_pose.py`, `fighter_dsl.py`, `fighter_clips.py` | pose engine (FK + analytic 2-bone IK), key/ease DSL, the clip catalogue |
-| `tools/blender/validate_fighter.py`, `validate_fighter.gd`, `godot_preview_fighter.gd` | validation (Blender side, Godot side) and an engine-render lineup |
-| `assets_src/fighter.blend` | armature + skinned mesh + all 47 actions (fake-user, LINEAR keys, 30 fps) |
-| `game/assets/characters/fighter.glb` | glTF binary: skin + 47 animations (789 KiB) |
+| `tools/blender/build_fighter.py` | entry point: builds everything below from nothing (cached in `build/fighter_cache`) |
+| `sdf.py`, `sculpt_body.py`, `sculpt_head.py`, `sculpt_skin.py`, `sculpt_hair.py` | signed-distance sculpts, meshed with surface nets |
+| `cloth.py`, `garment_util.py`, `garments_base.py`, `garments_outfits.py` | cloth simulation set-ups and garment sculpts |
+| `parts.py`, `fighter_character.py` | cache and part record; the parts list: triangle budgets, UV cuts, weights, outfit membership |
+| `lowpoly.py`, `textures.py`, `clay.py` | decimation, UV unwrap and packing, skin weights; surface painting and Cycles bakes; clay previews |
+| `fighter_skeleton.py`, `fighter_scene.py` | rest skeleton; node and material set-up |
+| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue |
+| `validate_fighter.py`, `fighter_preview.py`, `validate_fighter.gd` | validation, Blender side and Godot side |
+| `godot_preview_closeup.gd` | engine close-ups and contact strips of any clip, view and outfit |
+| `assets_src/fighter.blend` | armature, all meshes, all 47 actions (fake-user, LINEAR keys, 30 fps) |
+| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 47 animations (no images) |
+| `game/assets/characters/textures/fighter_*.png` | six 1024 px atlases x albedo / normal / orm, plus a tiling 256 px weave detail |
 | `game/assets/characters/fighter_clips.json` | `{clip: {duration, loop, contact, notes, frames}}` |
-| `game/assets/characters/fighter_post_import.gd` + `fighter.glb.import` | sets `loop_mode` from the json at import (glTF cannot carry loop flags) |
-| `assets_src/fighter_contact_sheet.jpg`, `fighter_deform_check.jpg` | validation renders (PNG originals are produced by the validator) |
-| `assets_src/fighter_foot_report.json`, `fighter_expected_bones.json` | foot planting numbers, Blender reference poses for the Godot cross-check |
+| `game/assets/characters/fighter_post_import.gd` + `fighter.glb.import` | loop modes, materials and default outfit at import |
+| `assets_src/fighter_contact_sheet.jpg`, `fighter_deform_check.jpg`, `fighter_foot_report.json`, `fighter_expected_bones.json` | validation output |
 
 ## Regenerate
 
+From the repo root:
+
 ```
-cd /home/user/ClaudeToken
-/home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py            # blend + glb + json (~2 s)
-tools/scripts/godot.sh --headless --import                                    # import into the project
-# optional validation
-/home/user/tools/bpyenv/bin/python tools/blender/validate_fighter.py [--png-dir /some/dir]
-tools/scripts/godot.sh --headless -s tools/blender/validate_fighter.gd -- $PWD/assets_src/fighter_expected_bones.json
-tools/scripts/godot.sh --render -s tools/blender/godot_preview_fighter.gd -- /tmp/fighter_godot.png
+/home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py      # seconds for a clip edit; the bakes alone take about 13 min
+tools/scripts/godot.sh --headless --import
+/home/user/tools/bpyenv/bin/python tools/blender/validate_fighter.py [--skip-feet]
+tools/scripts/godot.sh --headless -s $PWD/tools/blender/validate_fighter.gd -- $PWD/assets_src/fighter_expected_bones.json
+tools/scripts/godot.sh --render --resolution 640x720 -s $PWD/tools/blender/godot_preview_closeup.gd -- /tmp/look idle@0 strip:full,front,back,bust,face player
 ```
 
-`build_fighter.py --out-dir D` writes the three outputs somewhere else. The build script also keeps
-`fighter.glb.import` pointing at the post-import script; on a checkout without that `.import` file run the
-Godot import once and rebuild (or just copy the committed `.import`).
+Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer match the textures), `--atlas a,b`, `--fresh`,
+`--out-dir D`. A change to `sdf`, `cloth`, `garment_util` or `sculpt_body` re-runs every cloth simulation (slow).
 
 ## Character
 
-* 2406 vertices, **4354 triangles**, one skinned mesh, five material slots with these exact names and plain base colours:
-  `skin` (0.78,0.55,0.40), `cloth_main` (0.72,0.74,0.78: top and trousers), `cloth_accent` (0.78,0.22,0.16: collar trim,
-  sash, shoes; the only double-sided material), `wraps` (0.86,0.80,0.66: shin/forearm/hand wraps), `hair` (0.09,0.07,0.06).
-  Godot gives surface `i` the material whose `resource_name` is the slot name, so a runtime recolour (player vs opponent) is
-  "duplicate the surface material and set `albedo_color` where `resource_name == "cloth_main"`" (see `godot_preview_fighter.gd`).
-* No modifiers (geometry is generated final), smooth shading with hard edges above 62 degrees, at most 4 bone influences per
-  vertex (Mobile-renderer friendly), no UVs/textures. Object transforms are identity (scale 1, rotation 0).
-* Proportions: head 0.233 m (7.5 heads), top of the hair 1.758 m, shoulder joints at x = +-0.175, hip joints at x = +-0.09.
+* `FighterMesh` (base): **@BODY@ triangles**, five surfaces. Skin with a sculpted face, wrap tunic, collar, sash with two tails,
+  baggy trousers, wrapped forearms and shins, split-sole shoes. The base has no hair; every outfit brings its own head cover.
+* High-poly sculpts (up to about 400k faces per piece) are baked to normal, occlusion, roughness and albedo maps; folds, seams,
+  bandage edges, lips and nails come from those maps, the silhouette from the mesh.
+* At most 4 bone influences per vertex. Object transforms are identity. No modifiers in the export.
+* Proportions: shoulder joints at x = +-0.175, hip joints at x = +-0.09, top of the hair about 1.76 m.
+
+## Outfits
+
+Extra skinned `MeshInstance3D` nodes on the same skeleton, named `outfit_<id>_<part>`. The base plus exactly one outfit is a
+complete character. To change it: show every node whose name begins with `outfit_<id>_`, hide the other `outfit_*`. After import
+only `outfit_player_*` is visible. Suggested tints per outfit are in `godot_preview_closeup.gd` (`PAL`).
+
+| id | nodes | triangles | look |
+|---|---|---|---|
+| `player` | `outfit_player_hair`, `_jacket` | @player@ | short hair with a topknot, one-sleeved bound jacket, hanging side panel |
+| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | @mason@ | cropped hair, broad leather apron with straps, heavy shoulder wrap |
+| `tide` | `outfit_tide_hair`, `_coat` | @tide@ | side-swept hair with a long braid, coat with a split skirt |
+| `ember` | `outfit_ember_hair`, `_vest` | @ember@ | swept-back hair with a headband, high collar, layered sleeveless vest |
+| `vane` | `outfit_vane_hood`, `_robe` | @vane@ | hood and scarf, short mantle, wide light sleeves |
+| `dummy` | `outfit_dummy_head`, `_vest` | @dummy@ | featureless wrapped head, padded quilted vest with belts |
+
+## Materials and textures
+
+* Surface materials have the `resource_name` `skin`, `cloth_main`, `cloth_accent`, `wraps` or `hair`; eyes are in `wraps`, brows
+  in `hair`. The textures are near white, so tinting is still "duplicate the surface material and set `albedo_color`".
+* `FighterView` also sets `roughness` (0.82, skin 0.6); it multiplies the baked map.
+* ORM texture: R = ambient occlusion, G = roughness. AO also darkens direct light a little (`ao_light_affect`).
+* Cloth slots use a tiling weave as detail layer on UV2 (UV2 is in metres; tiles per metre in `fighter_post_import.gd`).
+* VRAM compressed (ETC2/ASTC on iOS) with mipmaps, normal maps flagged; about 16 MB for all six atlases together.
+* Mirrored parts (arms, hands, shoes, wraps, eyes) share UVs.
 
 ## Rig spec
 
 * Blender: Z up, **character faces -Y**, left = +X (`.L` bones at +X), 1 unit = 1 m, feet soles at Z = 0 in the rest pose.
   glTF/Godot (exporter converts to +Y up): the character **faces +Z**, left is +X, floor at Y = 0. Blender (x, y, z) becomes
   Godot (x, z, -y). Verified in Godot: toes of `foot.L` are at larger Z than the ankle, `hand.L` x = +0.335.
-* 22 bones, all `use_deform`, exact names, parents before children. The table lists rest positions in metres as
+* 46 bones: the original 22 (names, rest pose and scale unchanged) plus 16 finger, 6 sash and 2 hair bones. The table lists rest positions in metres as
   (x left, y forward, z up); in Godot read them as (x, z, y).
 
 | bone | parent | head (x,y,z) m | tail (x,y,z) m | length m |
@@ -81,13 +106,39 @@ Godot import once and rebuild (or just copy the committed `.import`).
 | `foot.R` | `shin.R` | (-0.090, -0.005, 0.085) | (-0.090, 0.130, 0.040) | 0.142 |
 | `toe.R` | `foot.R` | (-0.090, 0.130, 0.040) | (-0.090, 0.215, 0.030) | 0.086 |
 
+Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z points out of the palm:
+
+| bone | parent | head (x,y,z) m | tail (x,y,z) m | length m |
+|---|---|---|---|---|
+| `thumb_1.L` | `hand.L` | (0.332, 0.115, 0.848) | (0.330, 0.142, 0.818) | 0.041 |
+| `thumb_2.L` | `thumb_1.L` | (0.330, 0.142, 0.818) | (0.333, 0.167, 0.765) | 0.059 |
+| `finger_im_1.L` | `hand.L` | (0.351, 0.127, 0.781) | (0.357, 0.134, 0.748) | 0.034 |
+| `finger_im_2.L` | `finger_im_1.L` | (0.357, 0.134, 0.748) | (0.360, 0.140, 0.727) | 0.022 |
+| `finger_im_3.L` | `finger_im_2.L` | (0.360, 0.140, 0.727) | (0.362, 0.144, 0.707) | 0.021 |
+| `finger_rp_1.L` | `hand.L` | (0.352, 0.085, 0.778) | (0.357, 0.090, 0.750) | 0.030 |
+| `finger_rp_2.L` | `finger_rp_1.L` | (0.357, 0.090, 0.750) | (0.360, 0.094, 0.731) | 0.020 |
+| `finger_rp_3.L` | `finger_rp_2.L` | (0.360, 0.094, 0.731) | (0.361, 0.097, 0.713) | 0.018 |
+| `sash_tail.L.001` | `hips` | (0.105, 0.118, 1.000) | (0.128, 0.128, 0.885) | 0.118 |
+| `sash_tail.L.002` | `sash_tail.L.001` | (0.128, 0.128, 0.885) | (0.142, 0.128, 0.770) | 0.116 |
+| `sash_tail.L.003` | `sash_tail.L.002` | (0.142, 0.128, 0.770) | (0.150, 0.122, 0.655) | 0.115 |
+| `sash_tail.R.001` | `hips` | (0.075, 0.128, 1.000) | (0.080, 0.140, 0.905) | 0.096 |
+| `sash_tail.R.002` | `sash_tail.R.001` | (0.080, 0.140, 0.905) | (0.084, 0.143, 0.810) | 0.095 |
+| `sash_tail.R.003` | `sash_tail.R.002` | (0.084, 0.143, 0.810) | (0.086, 0.140, 0.715) | 0.095 |
+| `hair.001` | `head` | (0.000, -0.066, 1.716) | (0.000, -0.118, 1.706) | 0.053 |
+| `hair.002` | `hair.001` | (0.000, -0.118, 1.706) | (0.000, -0.150, 1.600) | 0.111 |
+
+* `finger_im_*` = index + middle, `finger_rp_*` = ring + little finger, `thumb_1` = metacarpal, `thumb_2` = the rest.
+* **Secondary motion**: `sash_tail.L.001..003`, `sash_tail.R.001..003` and `hair.001..002` are weighted and **have no tracks in
+  any clip**; the runtime may simulate them. Left alone they rest relative to `hips` / `head`. `hair.*` moves the topknot of
+  `player` and the braid of `tide` only. `L` and `R` are the two tails; both hang from the knot on the left front hip.
+
 * Rest pose: relaxed A-pose, arms about 20 degrees off the body with a 17 degree elbow bend, **knees flexed about 13 degrees**
   (knee 4.5 cm forward of the hip-ankle line, so a two-bone IK has an unambiguous bend plane), feet flat. Ankle (foot bone
   head) is 0.085 m above the floor, the ball of the foot (toe bone head) 0.04 m, the toe tip 0.215 m ahead of the hip line.
 * Bone roll: local Z of body/limb bones faces the character's front, foot/toe/root Z faces up. The exporter bakes the Blender
   bone axes into node rest transforms, so `root` imports with a non-identity rest rotation; this is expected and harmless
   (it is never animated).
-* Godot scene after import: `fighter (Node3D) > FighterArmature > Skeleton3D > FighterMesh`, plus a sibling `AnimationPlayer`.
+* Godot scene after import: `fighter (Node3D) > FighterArmature > Skeleton3D > FighterMesh, outfit_*`, plus a sibling `AnimationPlayer`.
   Bone names keep their dots (`upper_arm.L`).
 * **Runtime IK** (`TwoBoneIK3D`): legs `thigh.X > shin.X > foot.X` with the pole target in front of the knee (+Z, slightly
   outward); arms `upper_arm.X > forearm.X > hand.X` with the pole behind/outside the elbow. To plant a flat foot put the
@@ -103,7 +154,7 @@ Godot import once and rebuild (or just copy the committed `.import`).
   Loop flags live in `fighter_clips.json` and are applied at import by `fighter_post_import.gd` (verified: 20 looping clips
   import with `LOOP_LINEAR`, the other 27 with `LOOP_NONE`).
 * **Root policy**: `root` has no tracks at all, in no clip. `hips` has rotation + local position (bob/shift/lowering); every
-  other deform bone has a rotation track. Every clip has exactly 22 tracks (21 rotation + `hips` position), so no pose
+  other deform bone has a rotation track. The 16 finger bones have rotation tracks in every clip too, so no pose
   leaks from one clip into the next.
 * `contact` (json) = time of the strike / impact / release / touchdown that gameplay should align to; `null` for loops and
   for `getup`.

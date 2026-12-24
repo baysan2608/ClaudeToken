@@ -103,7 +103,7 @@ def player_jacket():
 def player_panel():
     """Hanging side panel: wraps the left hip from the front to the middle of the back, hem cut on the diagonal."""
     nu, nz = 74, 50
-    th = np.linspace(np.radians(-8), np.radians(188), nu)       # 0 = front, 90 = left, 180 = back
+    th = np.linspace(np.radians(50), np.radians(188), nu)       # 0 = front, 90 = left, 180 = back
     V, tgt = [], []
     for i in range(nz):
         t = i / (nz - 1)
@@ -129,13 +129,29 @@ def player_panel():
 
 @cached(MODS)
 def player_trim():
+    """Binding along the whole open edge of the jacket: up the front, around the neck, down the back."""
     V, Q, _ = player_jacket()
-    path = [(_x(z), 0.13, z) for z in (1.075, 1.12, 1.18, 1.25, 1.32, 1.385)] + [(0.0745, 0.045, 1.432), (0.0830, 0.000, 1.452), (0.0740, -0.044, 1.462), (0.050, -0.066, 1.464)]
-    return edge_trim(V, Q, path, np.array([0.1, 0.6, 0.6]), 0.026, 0.0065, 0.003)
+    e = np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)])
+    _, inv, cnt = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True)
+    nxt = {int(p): int(q) for p, q in e[cnt[inv.ravel()] == 1]}
+    a = min(nxt, key=lambda i: np.linalg.norm(V[i] - np.array([-0.071, 0.13, 1.080])))
+    b = min(nxt, key=lambda i: np.linalg.norm(V[i] - np.array([-0.038, -0.12, 1.080])))
 
-
-def _x(z):
-    return float(interp(np.array([z]), [0.84, 1.02, 1.10, 1.25, 1.40, 1.47], [0.020, -0.075, -0.066, -0.020, 0.052, 0.070])[0]) + 0.004
+    def walk(i, j):
+        out = [i]
+        while out[-1] != j and len(out) < 3000:
+            out.append(nxt[out[-1]])
+        return V[out]
+    top = np.array([0.080, 0.0, 1.45])
+    p = min((walk(a, b), walk(b, a)[::-1]), key=lambda w: np.linalg.norm(w - top, axis=1).min())
+    p = _smooth_rows(resample([tuple(q) for q in p], 220)[0], 5)
+    w = sstep(1.375, 1.400, p[:, 2]) * sstep(-0.060, -0.035, p[:, 1])          # round off the corner where front edge and neckline meet
+    p = p + (_smooth_rows(p, 45) - p) * w[:, None]
+    hint = p - np.stack([np.full(len(p), 0.04), 0 * p[:, 1], np.minimum(p[:, 2], 1.36)], 1)
+    c, nn = drop_to(p, V, Q)
+    nn = _smooth_rows(nn * np.sign((nn * hint).sum(1, keepdims=True) + 1e-6), 8)
+    nn /= np.linalg.norm(nn, axis=1, keepdims=True)
+    return ribbon(p + nn * 0.0035, nn, 0.025, 0.0065, nv=7)
 
 
 # --- mason: apron and shoulder wrap -----------------------------------------------------------------------------------

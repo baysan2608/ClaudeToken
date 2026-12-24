@@ -39,7 +39,7 @@ def paint_skin(part, V, Q, N, C, at):
     rgb = _base(n, (0.90, 0.885, 0.87))
     rgb = rgb * (1 + 0.035 * noise(V, 0.045, 1) + 0.020 * noise(V, 0.014, 2))[:, None]
     red = np.zeros(n)
-    rough = np.full(n, 0.93)
+    rough = np.full(n, 1.0)
     h = np.zeros(n)
     if part.name == "head":
         red = np.maximum(red, 0.55 * gauss((x - 0.046, 0.020), (z - 1.606, 0.016), (y - 0.070, 0.04)))        # cheeks
@@ -192,7 +192,8 @@ def paint_leather(part, V, Q, N, C, at):
     v = noise(V, 0.0055, 61)
     crack = np.exp(-(v / 0.10) ** 2)
     rgb = rgb * (1 - 0.10 * crack)[:, None] * (1 + 0.08 * noise(V, 0.09, 62))[:, None]
-    return rgb * (1.02, 1.0, 0.96), np.full(len(V), 0.72) + 0.08 * noise(V, 0.03, 63), h - 0.00025 * crack
+    tint = (1.0, 0.85, 0.68) if part.slot == "wraps" else (1.02, 1.0, 0.96)        # bandages are tinted off-white: keep hide brown
+    return rgb * tint, np.full(len(V), 0.72) + 0.08 * noise(V, 0.03, 63), h - 0.00025 * crack
 
 
 PAINT = {"skin": paint_skin, "eye": paint_eye, "cloth": paint_cloth, "wraps": paint_wraps, "hair": paint_hair, "brow": paint_brow,
@@ -359,7 +360,7 @@ def compose(res, prefix, ao_in_albedo=0.45):
     alb = dilate(res["albedo"][..., :3], ok)
     nrm = dilate(res["normal"][..., :3], ok)
     rgh = dilate(res["rough"][..., :1].repeat(3, -1), ok)
-    a = np.clip(ao[..., :1], 0, 1)
+    a = np.clip(ao[..., :1], 0.30, 1)         # layers that touch would otherwise turn pitch black
     alb = alb * (1 - ao_in_albedo + ao_in_albedo * a ** 1.2)
     n = nrm * 2 - 1
     n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)

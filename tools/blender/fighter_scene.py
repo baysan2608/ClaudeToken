@@ -153,6 +153,8 @@ def build_low(parts, log=print):
         if p.presmooth:
             V = cloth.smooth(V, Q, p.presmooth, 0.5)
             V = V + lp.normals(V, Q) * 0.0010
+        if p.kind == "hair" and p.weights is not None and p.name.endswith("_hair"):
+            V = V + lp.normals(V, Q) * 0.0022      # flat facets must not cut into the scalp
         if p.proxy is not None:
             V, Q = p.proxy
         path = os.path.join(CACHE, f"part_{p.name}_{_part_key(p, V, Q)}.pkl")
