@@ -7,6 +7,11 @@ extends RefCounted
 ## Everything is authored in millimetres (physical thumb ergonomics) from the
 ## bottom-right usable corner for a right-handed player, then converted with
 ## `ppm` (viewport units per mm). Left-handed play mirrors x.
+##
+## The cluster follows the arc of a thumb whose base rests in the corner: attack under the relaxed thumb, guard on the
+## inward sweep, evade on the upward sweep, technique one reach further with the element chips on its outer rim. Nothing
+## but the (transient) cancel zone comes near the middle of a phone, where the opponent stands. Tablets are held higher
+## up their sides, so there the cluster and the stick ghost ride up with the hands (GRIP_*).
 
 enum Id { ATTACK, GUARD, EVADE, TECH, TARGET, PAUSE, ELEM_0, ELEM_1, ELEM_2, ELEM_3, CANCEL }
 const COUNT := 11
@@ -14,21 +19,25 @@ const NONE := -1
 
 ## [dx, dy, diameter] in mm, measured inward / upward from the usable corner.
 const CLUSTER_MM: Array = [
-	[17.0, 18.0, 17.0],  # ATTACK (primary, biggest, under the resting thumb)
-	[40.0, 10.5, 13.5],  # GUARD  (hold; lower-left of attack)
-	[12.0, 40.0, 12.5],  # EVADE  (above attack)
-	[36.0, 34.0, 14.0],  # TECH   (upper-left arc)
-	[23.0, 50.0, 9.0],   # TARGET cycle (small)
+	[15.5, 16.5, 17.0],  # ATTACK (primary, biggest, under the resting thumb)
+	[35.0, 9.5, 13.5],   # GUARD  (hold; inward sweep)
+	[10.0, 36.5, 12.5],  # EVADE  (upward sweep)
+	[30.0, 29.5, 14.0],  # TECH   (one reach further out)
+	[16.5, 48.0, 9.0],   # TARGET cycle (small)
 ]
 const PAUSE_DIAMETER_MM := 9.5
 const PAUSE_INSET_MM := 7.0
 const CHIP_DIAMETER_MM := 8.5
-const CHIP_ARC_RADIUS_MM := 20.0
-const CHIP_ARC_START_DEG := 185.0
-const CHIP_ARC_STEP_DEG := 29.0
-const CANCEL_DISTANCE_MM := 28.0
+const CHIP_ARC_RADIUS_MM := 14.2
+const CHIP_ARC_START_DEG := 202.0
+const CHIP_ARC_STEP_DEG := 38.5
+const CANCEL_DISTANCE_MM := 25.0
 const CANCEL_RADIUS_MM := 7.0
-const STICK_GHOST_MM := Vector2(25.0, 24.0)
+const STICK_GHOST_MM := Vector2(23.0, 21.0)
+## Screens taller than this (mm) are held higher: everything rides up by GRIP_RISE of the excess, at most GRIP_MAX_MM.
+const GRIP_FROM_MM := 90.0
+const GRIP_RISE := 0.2
+const GRIP_MAX_MM := 16.0
 const HIT_SLOP := 1.12
 const MIN_HIT_MM := 5.0
 
@@ -89,7 +98,7 @@ func recompute() -> void:
 	var it := insets.y
 	var ib := insets.w
 	usable = Rect2(il, it, vp.x - il - ir, vp.y - it - ib)
-	var anchor := Vector2(usable.end.x - margin, usable.end.y - margin)
+	var anchor := Vector2(usable.end.x - margin, usable.end.y - margin - grip_rise())
 
 	aim_radius = minf(0.15 * vp.y, 16.0 * ppm)
 	_place(anchor, kp, ks)
@@ -132,6 +141,11 @@ func recompute() -> void:
 		stick_ghost.x = vp.x - stick_ghost.x
 		var ux := vp.x - usable.end.x
 		usable = Rect2(ux, usable.position.y, usable.size.x, usable.size.y)
+
+
+## How far the thumb clusters sit above the bottom corner on a tablet (viewport units).
+func grip_rise() -> float:
+	return clampf((usable.size.y / ppm - GRIP_FROM_MM) * GRIP_RISE, 0.0, GRIP_MAX_MM) * ppm
 
 
 ## Place the five cluster buttons, element chips and cancel zone.

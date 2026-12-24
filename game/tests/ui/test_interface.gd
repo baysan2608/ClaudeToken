@@ -1,0 +1,496 @@
+extends "res://tests/ui/ui_test_case.gd"
+## The interface around the fight: HUD placement on the reference screens, objective banner and reminder, menu pages,
+## Training Path, title screen rules, first-run coach, copy and contrast.
+
+const Id := TouchLayout.Id
+const TMP_PROGRESS := "user://ui_test_progress.cfg"
+
+
+func _progress() -> Progression:
+	var p := Progression.new()
+	p.path = TMP_PROGRESS
+	return p
+
+
+func _panel(parent: Node = null) -> SettingsPanel:
+	var p := SettingsPanel.new()
+	p.settings = settings
+	p.progress = _progress()
+	if parent == null:
+		host.root.add_child(p)
+	else:
+		parent.add_child(p)
+	track(p)
+	p.set_practice_items(Scenarios.practice_items(p.progress))
+	return p
+
+
+func _find(n: Node, pred: Callable) -> Array[Node]:
+	var out: Array[Node] = []
+	for c in n.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if pred.call(c):
+			out.append(c)
+		out.append_array(_find(c, pred))
+	return out
+
+
+func _texts(n: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for l in _find(n, func(x: Node) -> bool: return x is Label or (x is Button and x.text != "")):
+		out.append(l.text)
+	return out
+
+
+# --- placement --------------------------------------------------------------------------------------------------
+
+func test_hud_and_touch_controls_never_overlap() -> void:
+	for sc: String in SCREENS:
+		for lefty in [false, true]:
+			var hud := make_hud(sc, lefty)
+			var what := "%s/%s" % [sc, "left" if lefty else "right"]
+			check_eq(hud.mirrored(), lefty, "%s: the vitals sit on the stick side" % what)
+			var v := hud.vitals_rect()
+			var r := hud.rival_rect()
+			check_clear(hud, v, what + " vitals")
+			check_clear(hud, r, what + " rival plate")
+			check(not v.intersects(r), "%s: vitals and rival plate apart" % what)
+			check(r.size.x / Hud.hud_unit(hud.get_viewport()) >= 24.0, "%s: rival plate wide enough to read (%.1f mm)" % [what, r.size.x / Hud.hud_unit(hud.get_viewport())])
+			for s: Dictionary in Scenarios.LIST:
+				hud.scenario = s
+				hud.objective = String(s.objective)
+				var b := hud.banner_rect()
+				check_clear(hud, b, "%s banner %s" % [what, s.id])
+				check(not b.intersects(v) and not b.intersects(r), "%s: banner %s clear of the plates" % [what, s.id])
+
+
+func test_coach_cards_fit_every_screen() -> void:
+	for sc: String in SCREENS:
+		for lefty in [false, true]:
+			var hud := make_hud(sc, lefty)
+			var c := _coach(hud)
+			for dev: String in Coach.LINES:
+				c.hub.last_device = dev
+				for i in Coach.Step.DONE + 1:
+					c.step = i
+					var r := c.card_rect()
+					check_clear(hud, r, "%s coach %s/%d" % [sc, dev, i])
+					check(not r.intersects(hud.vitals_rect()) and not r.intersects(hud.rival_rect()), "%s: coach card clear of the plates" % sc)
+					check(r.size.y / Hud.hud_unit(hud.get_viewport()) <= 17.5, "%s coach %s/%d is a short card" % [sc, dev, i])
+
+
+func test_controls_leave_the_middle_of_a_phone_free() -> void:
+	# The opponent stands in the middle: only the cancel zone, shown while a technique is held, may come close.
+	for sc in ["phone", "se"]:
+		var spec: Array = SCREENS[sc]
+		for lefty in [false, true]:
+			var l := TouchLayout.new()
+			l.configure(spec[0], spec[2], spec[1], 1.0, "default", lefty)
+			var want := 8.0 if sc == "phone" else 1.0
+			for id in Id.CANCEL:
+				var gap := (absf(l.centers[id].x - l.viewport_size.x * 0.5) - l.radii[id]) / l.ppm
+				check(gap >= want, "%s: control %d is %.1f mm from the centre line (want %.0f)" % [sc, id, gap, want])
+
+
+func test_tablets_are_held_higher() -> void:
+	for sc: String in SCREENS:
+		var spec: Array = SCREENS[sc]
+		var l := TouchLayout.new()
+		l.configure(spec[0], spec[2], spec[1], 1.0, "default", false)
+		var up := (l.usable.end.y - l.centers[Id.ATTACK].y) / l.ppm
+		if sc.begins_with("ipad"):
+			check(up > 28.0 and up < 45.0, "%s: attack %.1f mm above the bottom edge" % [sc, up])
+		else:
+			check(up < 22.0, "%s: attack %.1f mm above the bottom edge" % [sc, up])
+		# Reach of a thumb whose base rests at the screen's lower corner, raised with the grip.
+		var base := Vector2(l.usable.end.x + 6.0 * l.ppm, l.usable.end.y - l.grip_rise() + 6.0 * l.ppm)
+		for id in [Id.ATTACK, Id.GUARD, Id.EVADE, Id.TECH, Id.ELEM_0, Id.ELEM_1, Id.ELEM_2, Id.ELEM_3]:
+			var reach := l.centers[id].distance_to(base) / l.ppm
+			check(reach >= 25.0 and reach <= 70.0, "%s: control %d within thumb reach (%.0f mm)" % [sc, id, reach])
+
+
+# --- banner, reminder, feedback ------------------------------------------------------------------------------------
+
+func test_banner_folds_into_a_reminder() -> void:
+	var hud := make_hud("phone")
+	check(not hud.banner_visible(), "no banner before a scenario is set")
+	hud.scenario = {"id": "a", "title": "A"}
+	check(hud.banner_visible(), "a new scenario shows its banner")
+	for i in int(Hud.BANNER_S * 60.0) + 2:
+		hud._process(1.0 / 60.0)
+	check(not hud.banner_visible(), "it folds away by itself")
+	hud.scenario = {"id": "a", "title": "A"}
+	check(not hud.banner_visible(), "restarting the same scenario does not repeat it")
+	hud.scenario = {"id": "b", "title": "B"}
+	hud.banner_blocked = true
+	var before := hud._banner_t
+	hud._process(1.0)
+	check(not hud.banner_visible() and hud._banner_t == before, "while the coach talks the banner waits instead of running out")
+	hud.banner_blocked = false
+	check(hud.banner_visible(), "and shows afterwards")
+
+
+func test_challenge_line_and_short_copy() -> void:
+	var c := UiText.parse_challenge("redirect 3 stones with a timed Earth guard  2/3")
+	check(c.n == 2 and c.of == 3 and not c.done and c.text == "redirect 3 stones with a timed Earth guard", "counted challenge: %s" % c)
+	c = UiText.parse_challenge("✓ Stone Reader")
+	check(c.done and c.of == 0 and c.text == "Stone Reader", "finished challenge: %s" % c)
+	c = UiText.parse_challenge("stand on the high ledge")
+	check(not c.done and c.of == 0, "uncounted challenge")
+	for s: Dictionary in Scenarios.LIST:
+		check(UiText.SHORT_OBJECTIVE.has(s.id) and String(UiText.SHORT_OBJECTIVE[s.id]).length() <= 26, "%s has a short reminder" % s.id)
+		check(UiText.CARD.has(s.id), "%s has a practice card line" % s.id)
+		if s.has("challenge"):
+			check(UiText.TECHNIQUE_NAMES.has(s.challenge.unlock), "%s: technique named" % s.id)
+			check(s.id in UiText.PATH, "%s is a station of the Training Path" % s.id)
+	for e in 4:
+		check_eq((UiText.MOVES[e] as Array).size(), 4, "%s: one line per move" % UiStyle.ELEMENT_NAMES[e])
+
+
+func test_outcome_words_are_sparing() -> void:
+	var hud := make_hud("phone")
+	hud.player_id = 1
+	var quiet: Array[Dictionary] = [{"type": "hit", "attacker": 1, "actor": 2, "result": "hit"}, {"type": "launch", "actor": 1}, {"type": "stagger", "actor": 2, "kind": "hit"}]
+	hud.observe(quiet)
+	check_eq(hud._feed_t, 0.0, "plain hits say nothing")
+	var loud: Array[Dictionary] = [{"type": "stagger", "actor": 2, "kind": "guard_break"}]
+	hud.observe(loud)
+	check(hud._feed_t > 0.0 and hud._feed == "GUARD BROKEN", "a broken guard is called out")
+	hud.flash("perfect")
+	check_eq(hud._feed, "PERFECT", "so is a perfect deflect")
+
+
+func test_key_strip_toggles_with_h() -> void:
+	var hud := make_hud("ipad")
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_H
+	ev.pressed = true
+	hud._unhandled_key_input(ev)
+	check(hud.show_keys, "H shows the key strip")
+	ev.echo = true
+	hud._unhandled_key_input(ev)
+	check(hud.show_keys, "key repeat is ignored")
+	ev.echo = false
+	hud._unhandled_key_input(ev)
+	check(not hud.show_keys, "H hides it again")
+
+
+func test_focus_and_stun_context_redraw_the_dial() -> void:
+	var c := make_controls()
+	c.set_context({"focus": 0.80, "stunned": false})
+	check(not c.set_context({"focus": 0.801, "stunned": false}), "a sliver of Focus is not worth a redraw")
+	check(c.set_context({"focus": 0.70}), "a visible change of Focus is")
+	check(c.set_context({"stunned": true}), "so is being staggered")
+	check(not c.set_context({"stunned": true}), "once")
+
+
+# --- contrast ---------------------------------------------------------------------------------------------------------
+
+func _lum(c: Color) -> float:
+	var l := c.srgb_to_linear()
+	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+
+
+func _contrast(a: Color, b: Color) -> float:
+	var la := _lum(a)
+	var lb := _lum(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+func test_text_contrast() -> void:
+	var t := UiStyle.build_theme(10.0)
+	# Panels are translucent: the worst case behind them is the brightest thing the dimmed scene can be.
+	var dimmed := Color(1, 1, 1).lerp(Color(0.025, 0.03, 0.04), 0.70)
+	var panel := t.get_stylebox("panel", "PanelContainer") as UiBox
+	var slab := dimmed.lerp(Color(panel.fill_top, 1.0), panel.fill_top.a)
+	var card := t.get_stylebox("normal", "Button") as UiBox
+	var card_bg := slab.lerp(Color(card.fill_top, 1.0), card.fill_top.a)
+	for q: Array in [["text", UiStyle.INK], ["secondary text", UiStyle.INK_DIM], ["headings", UiStyle.BRONZE_HI], ["danger", UiStyle.DANGER], ["done", UiStyle.VERDIGRIS.lightened(0.25)]]:
+		check(_contrast(q[1], slab) >= 4.5, "%s on a panel: %.1f" % [q[0], _contrast(q[1], slab)])
+		check(_contrast(q[1], card_bg) >= 4.5, "%s on a card: %.1f" % [q[0], _contrast(q[1], card_bg)])
+	var prim := t.get_stylebox("normal", "PrimaryButton") as UiBox
+	check(_contrast(UiStyle.INK_DARK, prim.fill_bottom) >= 4.5, "primary button text: %.1f" % _contrast(UiStyle.INK_DARK, prim.fill_bottom))
+	# Elements are told apart by glyph as well as colour; the glyph itself must stand out from the dial.
+	for e in 4:
+		check(_contrast(UiStyle.element_color(e), Color(0.13, 0.135, 0.15)) >= 4.5, "%s glyph on a dial" % UiStyle.ELEMENT_NAMES[e])
+
+
+# --- menu pages -----------------------------------------------------------------------------------------------------------
+
+func test_menu_pages_fit_every_screen() -> void:
+	for sc: String in SCREENS:
+		var vp := make_screen(sc)
+		settings.reduced_motion = true      # no settle-in animation: measure the final place
+		var p := _panel(vp)
+		p.open_page(SettingsPanel.Page.PRACTICE)
+		p.set_overview("Stone Rain", "EVADE + direction, hold GUARD, or tap GUARD just before impact (Earth) to redirect", "redirect 3 stones  1/3", 0)
+		check(UiScale.safe_rect(vp).grow(0.5).encloses(Rect2(p._card.position, p._card.size)), "%s: menu inside the safe area" % sc)
+		var need := p._card.get_combined_minimum_size()
+		check(need.y <= p._card.size.y + 0.5, "%s: the rail fits (needs %.0f of %.0f)" % [sc, need.y, p._card.size.y])
+		var room := p._card.size.x - (need.x - p._title.get_combined_minimum_size().x)
+		for i in p._pages.size():
+			p._show_page(i)
+			var w := p._pages[i].get_combined_minimum_size().x
+			check(w <= room + 0.5, "%s: page %s fits its width (needs %.0f of %.0f)" % [sc, SettingsPanel.PAGE_TITLES[i], w, room])
+		var ctl := p._pages[SettingsPanel.Page.CONTROLS] as ControlsPage
+		for tab in ControlsPage.TAB_NAMES.size():
+			ctl.show_tab(tab)
+			check(ctl.get_combined_minimum_size().x <= room + 0.5, "%s: controls tab %s fits (needs %.0f of %.0f)" % [sc, ControlsPage.TAB_NAMES[tab], ctl.get_combined_minimum_size().x, room])
+		# Everything that can be pressed is at least 7 mm high (44 pt on an iPhone).
+		for b: Button in _find(p, func(n: Node) -> bool: return n is Button):
+			var h := b.get_combined_minimum_size().y
+			if b is MenuWidgets.Card:      # as high as its content once laid out
+				h = (b as MenuWidgets.Card).content.get_combined_minimum_size().y
+			check(h >= 6.95 * UiScale.px_per_mm(vp), "%s: '%s' is %.1f mm high" % [sc, b.text, h / UiScale.px_per_mm(vp)])
+		p.close_panel()
+
+
+func test_practice_is_grouped_and_shows_what_is_done() -> void:
+	var p := _panel()
+	var texts := _texts(p._practice_box)
+	var last := -1
+	for g in ["FLAGSHIP", "SPAR", "DRILLS", "ELEMENTS", "MASTERY", "TESTING"]:
+		var at := texts.find(g)
+		check(at > last, "group %s present and in order" % g)
+		last = at
+	var cards := _find(p._practice_box, func(n: Node) -> bool: return n is Button and n.name != "PathCard")
+	check_eq(cards.size(), Scenarios.LIST.size() + 1, "one card per scenario plus lab mode")
+	check(not "\n".join(texts).contains("Mastered."), "nothing done yet")
+	check_eq(p.next_on_path(), UiText.PATH[0], "the path starts at the first drill")
+	var first: Dictionary = Scenarios.get_def("stone_rain").challenge
+	p.progress.complete(first.id, first.unlock)
+	p.set_practice_items(Scenarios.practice_items(p.progress))
+	check("\n".join(_texts(p._practice_box)).contains("Mastered. Magma grip is yours"), "a finished drill shows what it earned")
+	check(_texts(p._practice_box).has("1 of 5 techniques mastered"), "and counts on the Training Path")
+	check_eq(p.next_on_path(), UiText.PATH[1], "the path moves on")
+	check_eq(_texts(p._path_box).count("NEXT"), 1, "exactly one next station")
+	for id in UiText.PATH:
+		var d := Scenarios.get_def(id)
+		if d.has("challenge"):
+			p.progress.complete(d.challenge.id, d.challenge.unlock)
+	check_eq(p.next_on_path(), "spar", "with everything mastered the path leads to the spar")
+	# Stations are the same choice as the cards.
+	var got: Array = []
+	p.practice_selected.connect(func(id: Variant) -> void: got.append(String(id)))
+	p.open_panel()
+	p._show_page(SettingsPanel.Page.PATH)
+	(_find(p._path_box, func(n: Node) -> bool: return n is Button)[2] as Button).pressed.emit()
+	check(got == [UiText.PATH[2]] and not p.is_open(), "a station starts its drill")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROGRESS))
+
+
+func test_dev_tools_row_asks_the_game() -> void:
+	var p := _panel()
+	var n := [0]
+	p.dev_requested.connect(func() -> void: n[0] += 1)
+	p.open_panel()
+	var b := p.find_child("DevTools", true, false) as Button
+	check(b != null, "Settings has a Dev tools row")
+	b.pressed.emit()
+	check(n[0] == 1 and p.is_open(), "it emits dev_requested and leaves the menu to the receiver")
+
+
+func test_menu_over_the_title_does_not_pause() -> void:
+	var p := _panel()
+	p.open_page(SettingsPanel.Page.SETTINGS)
+	check(p.opened_from_title() and not host.paused, "the scene behind the title keeps moving")
+	check(p._back_btn.visible and not p._resume_btn.visible, "Back instead of Resume")
+	p._open_frame = -5
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	p._input(esc)
+	check(not p.is_open(), "Esc goes straight back to the title")
+	p.open_panel()
+	check(host.paused and p._resume_btn.visible and not p._back_btn.visible and not p.opened_from_title(), "from play it pauses as before")
+	# In play Esc on a page steps back to the overview first, then resumes.
+	p._on_nav(SettingsPanel.Page.CONTROLS)
+	p._open_frame = -5
+	p._input(esc)
+	check(p.is_open() and p._page == SettingsPanel.Page.MAIN, "Esc on a page returns to the overview")
+	p._input(esc)
+	check(not p.is_open() and not host.paused, "and again resumes")
+
+
+func test_menu_covers_the_touch_controls() -> void:
+	var h := PlayerInputHub.new()
+	h.force_touch_ui = true
+	host.root.add_child(h)
+	track(h)
+	check(h.touch.visible, "touch controls in play")
+	h.open_settings()
+	check(not h.touch.visible, "hidden under the menu")
+	h.settings_panel.close_panel()
+	check(h.touch.visible, "back afterwards")
+
+
+# --- title -----------------------------------------------------------------------------------------------------------------
+
+func test_title_is_skipped_by_scripted_launches() -> void:
+	check(TitleScreen.skipped_by(["--autoplay=flagship"]), "--autoplay=...")
+	check(TitleScreen.skipped_by(["--touchui", "--autoplay"]), "--autoplay")
+	check(TitleScreen.skipped_by(["--scenario=stone_rain"]), "--scenario=...")
+	check(not TitleScreen.skipped_by([]) and not TitleScreen.skipped_by(["--touchui", "--dpi=460"]), "a normal launch shows it")
+	check(not TitleScreen.wanted(), "and headless runs never do")
+
+
+func test_title_menu_and_camera_hand_over() -> void:
+	settings.reduced_motion = false
+	var cam := CameraRig.new()
+	host.root.add_child(cam)
+	track(cam)
+	cam.snap_to(Vector3(0, 0, 5), Vector3(0, 0, -5))
+	var t := TitleScreen.new()
+	t.settings = settings
+	t.subtitle = "Molten Exchange"
+	host.root.add_child(t)
+	track(t)
+	check(_texts(t).has("Molten Exchange"), "Continue names what it returns to")
+	var pages: Array = []
+	var went := [0]
+	t.page_requested.connect(func(p: int) -> void: pages.append(p))
+	t.continue_requested.connect(func() -> void: went[0] += 1)
+	for b in t._buttons:
+		b.pressed.emit()
+	check(went[0] == 1 and pages == [SettingsPanel.Page.PRACTICE, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS], "every row does its job")
+	t.aim_from(Vector3(0, 0, 5))
+	t.update_camera(cam, 1.0 / 60.0)
+	var a := cam.cam.global_position
+	check(a.distance_to(cam.global_position) > 1.0, "the title has its own shot")
+	for i in 60:
+		t.update_camera(cam, 1.0 / 60.0)
+	check(cam.cam.global_position.distance_to(a) > 0.1 and cam.cam.global_position.distance_to(a) < 1.5, "that drifts slowly")
+	t.leave()
+	check(t.is_leaving() and t.mouse_filter == Control.MOUSE_FILTER_IGNORE, "leaving frees the screen for play at once")
+	var last := INF
+	for i in 70:
+		t.update_camera(cam, 1.0 / 60.0)
+		var d := cam.cam.global_position.distance_to(cam.global_position)
+		check(d <= last + 0.001, "the camera only comes closer to its rig")
+		last = d
+	check(t.finished() and cam.cam.transform.is_equal_approx(Transform3D.IDENTITY), "and ends exactly on it")
+	# Reduced motion: no drift, no flight.
+	settings.reduced_motion = true
+	var t2 := TitleScreen.new()
+	t2.settings = settings
+	host.root.add_child(t2)
+	track(t2)
+	t2.update_camera(cam, 1.0 / 60.0)
+	a = cam.cam.global_position
+	t2.update_camera(cam, 1.0)
+	check(cam.cam.global_position.is_equal_approx(a), "reduced motion holds the shot still")
+	t2.leave()
+	t2.update_camera(cam, 1.0 / 60.0)
+	check(t2.finished() and cam.cam.transform.is_equal_approx(Transform3D.IDENTITY), "and cuts to play")
+
+
+# --- coach -------------------------------------------------------------------------------------------------------------------
+
+func _coach(hud: Hud) -> Coach:
+	var h := PlayerInputHub.new()
+	h.settings = settings
+	h.force_touch_ui = true
+	host.root.add_child(h)
+	track(h)
+	var c := Coach.new()
+	c.hub = h
+	c.hud = hud
+	c.settings = settings
+	hud.get_viewport().add_child(c)
+	return c
+
+
+func _tick(c: Coach, f: InputFrame, n: int) -> void:
+	for i in n:
+		c.observe(f, Sim.Element.EARTH)
+		c._process(1.0 / 60.0)
+
+
+func test_coach_follows_what_the_player_does() -> void:
+	var hud := make_hud("phone")
+	var c := _coach(hud)
+	c.start()
+	var idle := InputFrame.new()
+	_tick(c, idle, 120)
+	check(c.active and c.step == Coach.Step.MOVE, "it waits for the player, not for a timer")
+	check_eq(c.hub.touch.highlight, TouchControls.HL_STICK, "pointing at the stick")
+	check(hud.banner_blocked, "the objective banner waits meanwhile")
+	var f := InputFrame.new()
+	f.move = Vector2(0, 1)
+	_tick(c, f, 90)
+	check_eq(c.step, Coach.Step.LOOK, "moving completes the first hint")
+	# Guarding and attacking before being told counts.
+	f = InputFrame.new()
+	f.guard_held = true
+	_tick(c, f, 30)
+	f = InputFrame.new()
+	f.attack_pressed = true
+	_tick(c, f, 1)
+	f = InputFrame.new()
+	f.cam_delta = Vector2(0.05, 0)
+	_tick(c, f, 60)
+	check_eq(c.step, Coach.Step.EVADE, "attack and guard were already shown to be known")
+	check_eq(c.hub.touch.highlight, Id.EVADE, "pointing at Evade")
+	f = InputFrame.new()
+	f.evade_pressed = true
+	_tick(c, f, 1)
+	_tick(c, idle, 40)
+	check_eq(c.step, Coach.Step.TECHNIQUE, "evaded")
+	f = InputFrame.new()
+	f.tech_held = true
+	_tick(c, f, 30)
+	f = InputFrame.new()
+	f.tech_cancel = true
+	_tick(c, f, 1)
+	_tick(c, idle, 40)
+	check_eq(c.step, Coach.Step.TECHNIQUE, "a cancelled technique does not count")
+	f = InputFrame.new()
+	f.tech_held = true
+	_tick(c, f, 30)
+	f = InputFrame.new()
+	f.tech_released = true
+	_tick(c, f, 1)
+	_tick(c, idle, 40)
+	check_eq(c.step, Coach.Step.ELEMENT, "a released one does")
+	check(settings.coach_hints, "not finished yet: still on")
+	f = InputFrame.new()
+	f.element_select = 1
+	_tick(c, f, 1)
+	_tick(c, idle, 60)
+	check_eq(c.step, Coach.Step.DONE, "all seven done")
+	_tick(c, idle, 200)
+	check(not c.active and not settings.coach_hints and not hud.banner_blocked, "it says goodbye and stays away")
+	check_eq(c.hub.touch.highlight, TouchControls.HL_NONE, "nothing left highlighted")
+	c.start()
+	check(not c.active, "a finished coach does not come back")
+	settings.coach_hints = true
+	c.start()
+	check(c.active and c.step == Coach.Step.MOVE, "until it is switched on again in Settings")
+
+
+func test_coach_skip_is_its_only_touch_area() -> void:
+	var hud := make_hud("phone")
+	var c := _coach(hud)
+	c.start()
+	_tick(c, InputFrame.new(), 30)
+	c._skip = Rect2(500, 120, 130, 90)     # as laid out by its drawing
+	var got: Array = []
+	var press := func(pos: Vector2, down: bool) -> bool:
+		var e := InputEventScreenTouch.new()
+		e.position = pos
+		e.pressed = down
+		hud.get_viewport().push_input(e, true)
+		return hud.get_viewport().is_input_handled()
+	c.hub.touch.release_all(true)
+	press.call(Vector2(300, 400), true)
+	press.call(Vector2(300, 400), false)
+	check(c.active and c._skip_finger == -1, "touches elsewhere pass by")
+	press.call(c._skip.get_center(), true)
+	check(c.active and c._skip_finger == 0, "down on Skip waits for the lift")
+	press.call(c._skip.get_center() + Vector2(600, 0), false)
+	check(c.active, "sliding off Skip keeps the coach")
+	press.call(c._skip.get_center(), true)
+	press.call(c._skip.get_center(), false)
+	check(not c.active and not settings.coach_hints, "Skip dismisses it for good")
+	check(not GameSettings.load_from(TEST_CFG).coach_hints, "and that is saved")

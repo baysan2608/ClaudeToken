@@ -40,11 +40,27 @@ const AIM_ACTIVE_MM := 2.0
 const CAM_RAD_PER_MM := 0.055
 ## Pause fires on release when the finger is still within this many hit radii.
 const PAUSE_RELEASE_SLACK := 1.8
+## `highlight` values besides TouchLayout.Id: nothing, or the movement stick.
+const HL_NONE := -1
+const HL_STICK := -2
 
 ## Attack ring fill time override (s); 0 = the selected element's rule (attack_charge_sec).
 var charge_hold_sec: float = 0.0
 ## Desktop debug: treat the left mouse button as a finger (index 15).
 var mouse_emulation: bool = false
+## Hides the resting stick sketch while a HUD card stands over it. Drawing only.
+var ghost_veiled := false:
+	set(v):
+		if v != ghost_veiled:
+			ghost_veiled = v
+			queue_redraw()
+## Control the coach is pointing at (TouchLayout.Id, HL_STICK or HL_NONE). Drawing only.
+var highlight: int = HL_NONE:
+	set(v):
+		if v != highlight:
+			highlight = v
+			_hl_t = 0.0
+			queue_redraw()
 var settings: GameSettings = null
 
 var _layout := TouchLayout.new()
@@ -97,6 +113,8 @@ var _ctx_unlocked := PackedByteArray([1, 1, 1, 1])
 var _ctx_label := ""
 var _ctx_available := true
 var _ctx_holding := false
+var _ctx_focus := 1.0            # 0..1, in 1/50 steps
+var _ctx_stunned := false
 var _ctx_has_charge := false     # the game reports the sim's attack progress (else the ring self-times)
 var _ctx_attack_charge := -1.0
 var _ctx_attack_element := -1
@@ -108,12 +126,14 @@ var _chip_flash := PackedFloat32Array()
 var _cancel_alpha := 0.0
 var _cancel_near := 0.0
 var _attack_t := 0.0
+var _hl_t := 0.0
 var _font: Font = null
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_role.resize(MAX_FINGERS)
 	_f_btn.resize(MAX_FINGERS)
@@ -219,6 +239,15 @@ func set_context(ctx: Dictionary) -> bool:
 		var holding := bool(ctx["holding"])
 		changed = changed or holding != _ctx_holding
 		_ctx_holding = holding
+	if ctx.has("focus"):
+		# Coarse steps: Focus moves every tick, the gauge only needs to redraw when it visibly changed.
+		var fo := roundf(clampf(float(ctx["focus"]), 0.0, 1.0) * 50.0) / 50.0
+		changed = changed or fo != _ctx_focus
+		_ctx_focus = fo
+	if ctx.has("stunned"):
+		var st := bool(ctx["stunned"])
+		changed = changed or st != _ctx_stunned
+		_ctx_stunned = st
 	if ctx.has("attack_charge"):
 		var ac := float(ctx["attack_charge"])
 		var ae := int(ctx.get("attack_element", -1))
@@ -446,6 +475,9 @@ func _process(delta: float) -> void:
 		dirty = true
 	else:
 		_attack_t = 0.0
+	if highlight != HL_NONE:
+		_hl_t += delta
+		dirty = dirty or not reduced
 	if _stick_finger != -1 or _cam_finger != -1 or (settings != null and settings.show_debug):
 		dirty = true
 	if dirty:
@@ -655,200 +687,243 @@ func _cancel_technique() -> void:
 
 
 # --- drawing ----------------------------------------------------------------------------------------------
+# Stone dials with a bronze rim (UiArt atlas). The rim of the technique dial and the filled chip carry the active
+# element's colour; every state also changes shape or fill, so nothing depends on colour alone.
 
 func _opacity() -> float:
 	return settings.control_opacity if settings != null else 0.8
 
 
 func _draw() -> void:
-	if _font == null:
-		_font = ThemeDB.fallback_font
 	var op := _opacity()
-	var ppm := _layout.ppm
-	var rw := maxf(1.6, 0.2 * ppm)
 	var strong := settings != null and settings.strong_labels
-	var reduced := settings != null and settings.reduced_motion
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 
-	_draw_stick(op, rw)
-	_draw_camera_touch(op, rw)
-
-	# Element chips.
-	var chip_dim := 0.1 if tech_live else 1.0
+	_draw_stick(op)
+	_draw_camera_touch(op)
+	var chip_dim := 0.35 if tech_live else 1.0
 	for e in UiStyle.ELEMENT_COUNT:
-		_draw_chip(e, op * chip_dim, rw, reduced)
-
-	_draw_round_button(TouchLayout.Id.GUARD, UiStyle.Glyph.GUARD, "GUARD", Color.WHITE, op, rw, strong, reduced, 1.0)
-	_draw_round_button(TouchLayout.Id.EVADE, UiStyle.Glyph.EVADE, "EVADE", Color.WHITE, op, rw, strong, reduced, 1.0)
-	_draw_attack(op, rw, strong, reduced)
-	_draw_technique(op, rw, strong, reduced)
-	_draw_round_button(TouchLayout.Id.TARGET, UiStyle.Glyph.TARGET, "", Color.WHITE, op * 0.9, rw, false, reduced, 1.0)
-	_draw_round_button(TouchLayout.Id.PAUSE, UiStyle.Glyph.PAUSE, "", Color.WHITE, op * 0.9, rw, false, reduced, 1.0)
-
-	_draw_tech_aim(rw)
-	_draw_cancel_zone(rw)
+		_draw_chip(e, op * chip_dim)
+	var ready := 0.45 if _ctx_stunned else 1.0
+	_draw_dial(TouchLayout.Id.GUARD, UiStyle.Glyph.GUARD, "GUARD" if strong else "", op, ready)
+	_draw_dial(TouchLayout.Id.EVADE, UiStyle.Glyph.EVADE, "EVADE" if strong else "", op, ready)
+	_draw_dial(TouchLayout.Id.ATTACK, UiStyle.Glyph.ATTACK, "ATTACK" if strong else "", op, ready)
+	_draw_charge_ring()
+	_draw_technique(op)
+	_draw_dial(TouchLayout.Id.TARGET, UiStyle.Glyph.TARGET, "", op, 1.0)
+	_draw_dial(TouchLayout.Id.PAUSE, UiStyle.Glyph.PAUSE, "", op, 1.0)
+	_draw_highlight()
+	_draw_tech_aim()
+	_draw_cancel_zone()
 	if settings != null and settings.show_debug:
 		_draw_debug()
 
 
-func _draw_stick(op: float, rw: float) -> void:
+## Smallest type on the controls: 15 pt on a phone.
+func _label_px() -> int:
+	return UiStyle.type_px(UiStyle.T_CAPTION, _layout.ppm)
+
+
+func _draw_stick(op: float) -> void:
 	var r := _layout.stick_radius
-	# Resting hint, always faintly there so the left thumb finds its zone.
-	if _stick_finger == -1:
-		var hint := op * 0.22 * (1.0 - _stick_alpha)
-		var gc := _layout.stick_ghost
-		draw_arc(gc, r * 0.9, 0.0, TAU, 56, Color(1, 1, 1, hint), rw * 0.8, true)
-		draw_circle(gc, r * 0.2, Color(1, 1, 1, hint * 0.8))
+	# Resting ghost, always faintly there so the left thumb finds its zone.
+	if _stick_finger == -1 and not (ghost_veiled and highlight != HL_STICK):
+		var hint := op * 0.42 * (1.0 - _stick_alpha)
+		if hint > 0.01:
+			var gc := _layout.stick_ghost
+			UiArt.round_part(self, UiArt.DISH, gc, r * 0.92, Color(1, 1, 1, hint * 0.55), UiArt.DISH_R)
+			UiArt.round_part(self, UiArt.HALO, gc, r * 0.92, Color(UiStyle.INK, hint * 0.8), UiArt.DISH_R)
+			UiArt.glyph(self, UiStyle.Glyph.STICK, gc, r * 0.40, Color(UiStyle.INK, hint * 1.3))
 	var a := _stick_alpha
 	if a <= 0.0:
 		return
 	var c := _stick_center
-	draw_circle(c, r * 1.02, Color(0, 0, 0, 0.12 * a * op))
-	draw_circle(c, r, Color(1, 1, 1, 0.05 * a))
-	draw_arc(c, r, 0.0, TAU, 64, Color(1, 1, 1, 0.5 * a * op), rw, true)
-	draw_arc(c, r * 0.46, 0.0, TAU, 40, Color(1, 1, 1, 0.12 * a * op), rw * 0.7, true)
+	var lit := a * minf(1.0, op + 0.15)
+	UiArt.round_part(self, UiArt.DISH, c, r, Color(1, 1, 1, 0.62 * lit), UiArt.DISH_R)
+	UiArt.round_part(self, UiArt.RING, c, r * 1.02, Color(UiStyle.BRONZE_HI, 0.70 * lit))
+	# Push direction: a wedge riding the ring.
 	var k := _stick_knob
-	draw_circle(k, r * 0.44, Color(0, 0, 0, 0.18 * a * op))
-	draw_circle(k, r * 0.40, Color(1, 1, 1, 0.26 * a * minf(1.0, op + 0.2)))
-	draw_arc(k, r * 0.40, 0.0, TAU, 40, Color(1, 1, 1, 0.85 * a * minf(1.0, op + 0.15)), rw, true)
+	var d := k - c
+	if d.length() > r * 0.25:
+		var s := r * 0.30
+		draw_set_transform(c + d.normalized() * r * 1.02, d.angle() + PI * 0.5, Vector2.ONE)
+		UiArt.part(self, UiArt.ARROW, Rect2(-s * 0.5, -s * 0.62, s, s), Color(UiStyle.INK, lit * clampf(d.length() / r, 0.0, 1.0)))
+		draw_set_transform(Vector2.ZERO)
+	UiArt.round_part(self, UiArt.KNOB, k, r * 0.42, Color(1, 1, 1, lit))
 
 
-func _draw_camera_touch(op: float, rw: float) -> void:
+func _draw_camera_touch(op: float) -> void:
 	if _cam_finger == -1:
 		return
-	var p := _f_pos[_cam_finger]
-	var r := 2.4 * _layout.ppm
-	draw_arc(p, r, 0.0, TAU, 28, Color(1, 1, 1, 0.3 * op), rw * 0.8, true)
-	draw_circle(p, r * 0.16, Color(1, 1, 1, 0.4 * op))
+	UiArt.round_part(self, UiArt.HALO, _f_pos[_cam_finger], 6.2 * _layout.ppm, Color(UiStyle.INK, 0.40 * op), UiArt.DISH_R)
 
 
-func _draw_round_button(id: int, glyph: int, label: String, tint: Color, op: float, rw: float, strong: bool, reduced: bool, enabled_alpha: float) -> void:
+## One round control: dial, glyph, optional label. `ready` < 1 dims a control that cannot act right now.
+func _draw_dial(id: int, glyph: int, label: String, op: float, ready: float) -> void:
 	var c := _layout.centers[id]
 	var p := _vis_press[id]
-	var r := _layout.radii[id] * (1.0 - (0.0 if reduced else 0.07) * p)
-	var a := lerpf(op, 1.0, p) * enabled_alpha
-	draw_circle(c, r * 1.1, Color(0, 0, 0, 0.14 * a))
-	draw_circle(c, r - rw * 0.4, Color(0.04, 0.05, 0.07, 0.40 * a).lerp(Color(1, 1, 1, 0.26), p))
-	draw_arc(c, r, 0.0, TAU, 56, Color(0, 0, 0, 0.26 * a), rw * 2.6, true)
-	draw_arc(c, r, 0.0, TAU, 56, Color(tint.r, tint.g, tint.b, lerpf(0.5, 1.0, p) * a), rw * lerpf(1.0, 1.35, p), true)
-	draw_arc(c, r * 0.84, 0.0, TAU, 48, Color(tint.r, tint.g, tint.b, 0.1 * a), rw * 0.7, true)
-	var gy := -0.2 * r if strong and label != "" else 0.0
-	var gr := r * (0.38 if strong and label != "" else 0.5)
-	_glyph(glyph, c + Vector2(0, gy), gr, Color(tint.r, tint.g, tint.b, lerpf(0.82, 1.0, p) * a), rw * 1.05)
-	if strong and label != "":
-		_draw_label(label, c + Vector2(0, r * 0.7), r * 0.25, Color(1, 1, 1, a), r * 1.7)
+	var r := _layout.radii[id] * _press_scale(p)
+	var a := lerpf(op, 1.0, p) * lerpf(ready, 1.0, 0.35)
+	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
+	if p > 0.0:
+		UiArt.round_part(self, UiArt.GLOW, c, r * 0.94, Color(1.0, 0.92, 0.74, 0.42 * p), 0.62)
+		UiArt.round_part(self, UiArt.RING, c, r, Color(1.0, 0.94, 0.80, 0.95 * p))
+	var ink := Color(UiStyle.INK, minf(1.0, a * 1.1) * ready)
+	if label == "":
+		UiStyle.draw_glyph(self, glyph, c, r * 0.46, ink, 0.4)
+	else:
+		UiStyle.draw_glyph(self, glyph, c - Vector2(0, r * 0.20), r * 0.36, ink, 0.4)
+		_draw_label(label, c + Vector2(0, r * 0.62), ink, r * 1.72)
 
 
-func _draw_attack(op: float, rw: float, strong: bool, reduced: bool) -> void:
+func _press_scale(p: float) -> float:
+	return 1.0 if settings != null and settings.reduced_motion else 1.0 - 0.06 * p
+
+
+## Fills around ATTACK while the strike winds up; full = the sim has committed the charge.
+func _draw_charge_ring() -> void:
 	var id := TouchLayout.Id.ATTACK
-	_draw_round_button(id, UiStyle.Glyph.ATTACK, "ATTACK", Color.WHITE, op, rw, strong, reduced, 1.0)
-	if _btn_finger[id] != -1:
-		var c := _layout.centers[id]
-		var r := _layout.radii[id]
-		var f := attack_ring_fill()
-		if f > 0.05:
-			var col := Color(1, 1, 1, 0.9)
-			if f >= 1.0:
-				col = Color(1.0, 0.92, 0.7, 1.0)
-			draw_arc(c, r * 1.16, -PI * 0.5, -PI * 0.5 + TAU * f, 64, col, rw * 1.5, true)
+	if _btn_finger[id] == -1:
+		return
+	var f := attack_ring_fill()
+	if f <= 0.05:
+		return
+	var c := _layout.centers[id]
+	var r := _layout.radii[id] * 1.15
+	var w := maxf(3.0, 0.75 * _layout.ppm)
+	var col := UiStyle.element_color(_ctx_attack_element if _ctx_attack_element >= 0 else _ctx_element)
+	draw_arc(c, r, 0.0, TAU, 56, Color(0.03, 0.035, 0.045, 0.55), w * 1.35, true)
+	if f >= 1.0:
+		draw_arc(c, r, 0.0, TAU, 64, col.lightened(0.45), w * 1.25, true)
+		UiArt.round_part(self, UiArt.HALO, c, r, Color(col.lightened(0.3), 0.9), UiArt.DISH_R)
+	else:
+		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * f, 64, col, w, true)
 
 
-func _draw_technique(op: float, rw: float, strong: bool, reduced: bool) -> void:
+func _draw_technique(op: float) -> void:
 	var id := TouchLayout.Id.TECH
 	var c := _layout.centers[id]
 	var p := _vis_press[id]
-	var r := _layout.radii[id] * (1.0 - (0.0 if reduced else 0.07) * p)
+	var r := _layout.radii[id] * _press_scale(p)
 	var col := UiStyle.element_color(_ctx_element)
-	var avail := 1.0 if _ctx_available else 0.5
-	var a := lerpf(op, 1.0, p) * avail
-	draw_circle(c, r * 1.1, Color(0, 0, 0, 0.14 * a))
-	draw_circle(c, r - rw * 0.4, Color(0.04, 0.05, 0.07, 0.40 * a).lerp(Color(col.r, col.g, col.b, 0.3), p))
-	draw_arc(c, r, 0.0, TAU, 56, Color(0, 0, 0, 0.26 * a), rw * 2.6, true)
-	draw_arc(c, r, 0.0, TAU, 56, Color(col.r, col.g, col.b, lerpf(0.62, 1.0, p) * a), rw * lerpf(1.1, 1.5, p), true)
-	draw_arc(c, r * 0.84, 0.0, TAU, 48, Color(col.r, col.g, col.b, 0.12 * a), rw * 0.7, true)
+	var ok := 1.0 if _ctx_available and not _ctx_stunned else 0.42
+	var a := lerpf(op, 1.0, p)
+	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a * lerpf(ok, 1.0, 0.4)))
+	# The rim takes the element's colour when there is something to do.
+	UiArt.round_part(self, UiArt.RING, c, r, Color(col.lightened(0.3 * p), a * (0.95 if ok == 1.0 else 0.28)))
+	if _ctx_holding or p > 0.0:
+		UiArt.round_part(self, UiArt.GLOW, c, r * 0.94, Color(col, maxf(0.42 if _ctx_holding else 0.0, 0.5 * p) * a), 0.62)
 	if _ctx_holding:
-		draw_circle(c, r * 0.9, Color(col.r, col.g, col.b, 0.14 * a))
-	var has_label := _ctx_label != ""
-	var gy := -0.2 * r if has_label else 0.0
-	var gr := r * (0.4 if has_label else 0.5)
-	_glyph(_ctx_element, c + Vector2(0, gy), gr, Color(col.r, col.g, col.b, 0.95 * a), rw * 1.1)
+		UiArt.round_part(self, UiArt.HALO, c, r * 1.02, Color(col, 0.85 * a), UiArt.DISH_R)
+	# Focus gauge around the dial once some is spent: the thumb's own fuel reading.
+	if _ctx_focus < 0.985:
+		var gr := r * 1.13
+		var low := _ctx_focus < Hud.LOW_FOCUS / 100.0
+		var w := maxf(2.0, 0.5 * _layout.ppm)
+		draw_arc(c, gr, 0.0, TAU, 48, Color(0.03, 0.035, 0.045, 0.45 * op), w * 1.5, true)
+		draw_arc(c, gr, -PI * 0.5, -PI * 0.5 + TAU * maxf(_ctx_focus, 0.004), 48, Color(UiStyle.DANGER if low else UiStyle.FOCUS, minf(1.0, op + 0.1)), w, true)
+	var has_label := _ctx_label != "" and _ctx_label != "—"
+	var ga := minf(1.0, a * 1.1) * ok
+	UiStyle.draw_glyph(self, _ctx_element, c - Vector2(0, r * 0.20 if has_label else 0.0), r * (0.38 if has_label else 0.48), Color(col.lightened(0.15), ga), 0.4)
 	if has_label:
-		_draw_label(_ctx_label, c + Vector2(0, r * 0.64), r * (0.27 if strong else 0.24), Color(1, 1, 1, (0.95 if strong else 0.72) * a), r * 1.7)
+		_draw_label(_ctx_label, c + Vector2(0, r * 0.62), Color(UiStyle.INK, minf(1.0, a * 1.15) * lerpf(ok, 1.0, 0.45)), r * 1.72)
 
 
-func _draw_chip(e: int, op: float, rw: float, reduced: bool) -> void:
+## Element chips. Selected = filled with the element colour, dark glyph. Locked = padlock, dimmed.
+func _draw_chip(e: int, op: float) -> void:
 	var id := TouchLayout.Id.ELEM_0 + e
 	var c := _layout.centers[id]
-	var p := _vis_press[id]
-	var flash := _chip_flash[e]
-	var r := _layout.radii[id] * (1.0 - (0.0 if reduced else 0.08) * p)
+	var p := maxf(_vis_press[id], _chip_flash[e] * 0.7)
+	var r := _layout.radii[id] * _press_scale(_vis_press[id])
 	var col := UiStyle.element_color(e)
 	var unlocked := _ctx_unlocked[e] == 1
-	var selected := e == _ctx_element
-	var a := op * (1.0 if unlocked else 0.38)
-	a = lerpf(a, minf(1.0, a + 0.4), maxf(p, flash))
-	draw_circle(c, r * 1.12, Color(0, 0, 0, 0.12 * a))
-	var fill := Color(0.04, 0.05, 0.07, 0.38 * a)
-	if selected and unlocked:
-		fill = Color(col.r, col.g, col.b, 0.30 * a)
-	draw_circle(c, r - rw * 0.4, fill)
-	draw_arc(c, r, 0.0, TAU, 40, Color(0, 0, 0, 0.24 * a), rw * 2.4, true)
-	var ring_w := rw * (1.6 if (selected and unlocked) else 0.9)
-	var ring_a := (0.95 if (selected and unlocked) else 0.5) * a
-	draw_arc(c, r, 0.0, TAU, 40, Color(col.r, col.g, col.b, ring_a), ring_w, true)
-	var gcol := Color(col.r, col.g, col.b, (0.95 if unlocked else 0.6) * a)
-	_glyph(e, c, r * 0.5, gcol, rw * 0.95)
-	if not unlocked:
-		# Locked: a thin strike so it reads as unavailable even without colour.
-		draw_line(c + Vector2(-r, r) * 0.55, c + Vector2(r, -r) * 0.55, Color(1, 1, 1, 0.45 * a), rw * 0.8, true)
+	var selected := e == _ctx_element and unlocked
+	var a := lerpf(op, 1.0, p) * (1.0 if unlocked else 0.55)
+	UiArt.round_part(self, UiArt.DISH, c, r * 0.99, Color(1, 1, 1, a), UiArt.DISH_R)
+	if selected:
+		UiArt.round_part(self, UiArt.KNOB, c, r * 0.90, Color(col.lightened(0.22), minf(1.0, a * 1.15)))
+		UiArt.round_part(self, UiArt.RING, c, r * 1.08, Color(UiStyle.INK, 0.9 * a))
+		UiArt.glyph(self, e, c, r * 0.50, Color(UiStyle.INK_DARK, minf(1.0, a * 1.3)))
+	else:
+		UiArt.round_part(self, UiArt.RING, c, r, Color(col, (0.75 if unlocked else 0.30) * a))
+		if unlocked:
+			UiStyle.draw_glyph(self, e, c, r * 0.50, Color(col.lightened(0.1), minf(1.0, a * 1.1)), 0.4)
+		else:
+			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, r * 0.42, Color(UiStyle.INK, 0.75 * a))
+	if p > 0.0:
+		UiArt.round_part(self, UiArt.HALO, c, r * 1.12, Color(col.lightened(0.3), 0.9 * p), UiArt.DISH_R)
 
 
-## Glyph with a soft dark halo so it stays legible on bright scenes.
-func _glyph(glyph: int, c: Vector2, r: float, col: Color, w: float) -> void:
-	UiStyle.draw_glyph(self, glyph, c, r, Color(0, 0, 0, 0.30 * col.a), w * 2.4)
-	UiStyle.draw_glyph(self, glyph, c, r, col, w)
+func _draw_label(text: String, base: Vector2, col: Color, width: float) -> void:
+	var font := UiStyle.display_font(true, 0)
+	var fs := _label_px()
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if tw > width:
+		fs = maxi(8, int(fs * width / tw))
+	UiStyle.text(self, font, base - Vector2(width * 0.5, 0), text, fs, col, HORIZONTAL_ALIGNMENT_CENTER, width)
 
 
-func _draw_label(text: String, base: Vector2, size_px: float, col: Color, width: float) -> void:
-	var fs := maxi(8, int(round(size_px)))
-	var pos := base + Vector2(-width * 0.5, 0)
-	var outline := Color(0, 0, 0, col.a * 0.55)
-	draw_string_outline(_font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, fs, maxi(2, fs / 5), outline)
-	draw_string(_font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, fs, col)
+## The coach points at one control at a time with a slow pulse (steady with reduced motion).
+func _draw_highlight() -> void:
+	if highlight == HL_NONE:
+		return
+	var k := 1.0 if settings != null and settings.reduced_motion else 0.5 + 0.5 * sin(_hl_t * 5.0)
+	var c := Vector2.ZERO
+	var r := 0.0
+	if highlight == HL_STICK:
+		c = _layout.stick_ghost
+		r = _layout.stick_radius * 0.95
+		if _stick_finger != -1:
+			return
+	elif highlight >= 0 and highlight < TouchLayout.COUNT:
+		c = _layout.centers[highlight]
+		r = _layout.radii[highlight] * 1.06
+	else:
+		return
+	UiArt.round_part(self, UiArt.HALO, c, r * (1.0 + 0.10 * k), Color(1.0, 0.93, 0.74, 0.55 + 0.45 * k), UiArt.DISH_R)
+	UiArt.round_part(self, UiArt.RING, c, r * (1.0 + 0.10 * k), Color(1.0, 0.93, 0.74, 0.35 + 0.5 * k))
 
 
-func _draw_tech_aim(rw: float) -> void:
+func _draw_tech_aim() -> void:
 	if _tech_finger == -1 or _tech_cancelled:
 		return
-	var col := UiStyle.element_color(_ctx_element)
+	var col := UiStyle.element_color(_ctx_element).lightened(0.15)
 	var o := _tech_origin
 	var r := _layout.aim_radius
-	var op := _opacity()
-	draw_arc(o, r, 0.0, TAU, 56, Color(col.r, col.g, col.b, 0.28 * minf(1.0, op + 0.3)), rw * 0.8, true)
+	UiArt.round_part(self, UiArt.HALO, o, r, Color(col, 0.60), UiArt.DISH_R)
 	var d := _tech_pos - o
 	if d.length() > r:
 		d = d.normalized() * r
-	var k := o + d
-	if d.length() > 2.0:
-		draw_line(o, k, Color(col.r, col.g, col.b, 0.35), rw * 0.8, true)
-	draw_circle(k, r * 0.16, Color(col.r, col.g, col.b, 0.55 if _tech_aim_active else 0.3))
-	draw_arc(k, r * 0.16, 0.0, TAU, 20, Color(col.r, col.g, col.b, 0.95), rw * 0.9, true)
+	if d.length() > _layout.radii[TouchLayout.Id.TECH] * 0.5:
+		# Aim wedge on the ring plus a dotted lead to the finger.
+		var n := d.normalized()
+		for i in range(1, 6):
+			var q := o + d * (float(i) / 6.0)
+			UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL, q, 0.55 * _layout.ppm, Color(col, 0.35 + 0.1 * i))
+		var s := 5.0 * _layout.ppm
+		draw_set_transform(o + n * r, n.angle() + PI * 0.5, Vector2.ONE)
+		UiArt.part(self, UiArt.ARROW_EDGE, Rect2(-s * 0.5, -s * 0.5, s, s), Color(0.03, 0.035, 0.045, 0.6))
+		UiArt.part(self, UiArt.ARROW, Rect2(-s * 0.5, -s * 0.5, s, s), Color(col, 0.95 if _tech_aim_active else 0.45))
+		draw_set_transform(Vector2.ZERO)
 
 
-func _draw_cancel_zone(rw: float) -> void:
+## CANCEL zone: grows and fills as the aiming finger comes near, so entering it is never a surprise.
+func _draw_cancel_zone() -> void:
 	var a := _cancel_alpha
 	if a <= 0.01:
 		return
 	var id := TouchLayout.Id.CANCEL
 	var c := _layout.centers[id]
-	var r := _layout.radii[id]
 	var near := _cancel_near
-	var danger := UiStyle.DANGER
-	draw_circle(c, r, Color(0.05, 0.05, 0.07, 0.62 * a))
-	draw_circle(c, r, Color(danger.r, danger.g, danger.b, (0.10 + 0.12 * near) * a))
-	draw_arc(c, r, 0.0, TAU, 48, Color(danger.r, danger.g, danger.b, (0.55 + 0.4 * near) * a), rw * (1.0 + 0.4 * near), true)
-	UiStyle.draw_glyph(self, UiStyle.Glyph.CANCEL, c + Vector2(0, -r * 0.14), r * 0.34, Color(1, 1, 1, 0.9 * a), rw * 1.1)
-	_draw_label("CANCEL", c + Vector2(0, r * 0.66), r * 0.26, Color(1, 1, 1, 0.85 * a), r * 2.0)
+	var r := _layout.radii[id]
+	var red := UiStyle.DANGER
+	UiArt.round_part(self, UiArt.DISH, c, r, Color(1, 1, 1, a), UiArt.DISH_R)
+	UiArt.round_part(self, UiArt.GLOW, c, r, Color(red, (0.25 + 0.6 * near) * a), 0.62)
+	UiArt.round_part(self, UiArt.RING, c, r, Color(red, (0.75 + 0.25 * near) * a))
+	if near > 0.02:
+		UiArt.round_part(self, UiArt.HALO, c, r * (1.0 + 0.08 * near), Color(red, near * a), UiArt.DISH_R)
+	UiStyle.draw_glyph(self, UiStyle.Glyph.CANCEL, c - Vector2(0, r * 0.20), r * 0.34, Color(UiStyle.INK, a), 0.4)
+	_draw_label("CANCEL", c + Vector2(0, r * 0.60), Color(UiStyle.INK, a), r * 1.76)
 
 
 func _draw_debug() -> void:

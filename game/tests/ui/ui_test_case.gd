@@ -30,6 +30,8 @@ func after_each() -> void:
 			n.free()
 	_nodes.clear()
 	host.paused = false
+	UiScale.dpi_override = 0.0
+	UiScale.insets_override = Vector4(-1, -1, -1, -1)
 	for a in DesktopInput.ACTIONS:
 		if InputMap.has_action(a):
 			Input.action_release(a)
@@ -97,6 +99,60 @@ func stick_point(c: TouchControls) -> Vector2:
 	var p := Vector2(x, 500.0)
 	check(l.hit_test(p) == TouchLayout.NONE, "stick_point must be free of controls")
 	return p
+
+
+## name -> [viewport units, units per mm, safe insets in units l,t,r,b]: the four reference screens in landscape.
+const SCREENS := {
+	"phone": [Vector2(1558, 720), 11.14, Vector4(86.8, 0, 86.8, 38.8)],     # 2532x1170, 460 dpi
+	"se": [Vector2(1280, 720), 12.32, Vector4.ZERO],                        # 1334x750, 326 dpi
+	"ipad": [Vector2(1280, 960), 4.87, Vector4(0, 22.5, 0, 18.7)],          # 2732x2048, 264 dpi
+	"ipad11": [Vector2(1280, 889), 5.64, Vector4(0, 26, 0, 21.7)],          # 2360x1640, 264 dpi
+}
+
+
+## A viewport with a reference screen's size, density and safe area.
+func make_screen(name: String) -> SubViewport:
+	var spec: Array = SCREENS[name]
+	var vp := SubViewport.new()
+	vp.size = Vector2i(spec[0])
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	host.root.add_child(vp)
+	track(vp)
+	pin_screen(name, vp)
+	return vp
+
+
+## UiScale works from window pixels: feed it the density and insets that come out right for `vp`.
+func pin_screen(name: String, vp: Viewport) -> void:
+	var spec: Array = SCREENS[name]
+	var s := UiScale.window_scale(vp)
+	UiScale.dpi_override = float(spec[1]) * 25.4 * s
+	UiScale.insets_override = (spec[2] as Vector4) * s
+
+
+## The HUD with its touch controls on a reference screen.
+func make_hud(name: String, lefty: bool = false) -> Hud:
+	var vp := make_screen(name)
+	settings.left_handed = lefty
+	var c := TouchControls.new()
+	c.settings = settings
+	vp.add_child(c)
+	c.configure_layout(SCREENS[name][0], SCREENS[name][2], SCREENS[name][1])
+	var hud := Hud.new()
+	vp.add_child(hud)
+	hud.touch = c
+	return hud
+
+
+## A HUD card must lie inside the safe area and off every touch control.
+func check_clear(hud: Hud, r: Rect2, what: String) -> void:
+	var safe := UiScale.safe_rect(hud.get_viewport())
+	check(safe.grow(0.5).encloses(r), "%s inside the safe area (%s in %s)" % [what, r, safe])
+	var l := hud.touch.get_layout()
+	for id in TouchLayout.Id.CANCEL:
+		var c := l.centers[id]
+		var near := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
+		check(near.distance_to(c) >= l.radii[id], "%s clear of control %d (%.1f units, radius %.1f)" % [what, id, near.distance_to(c), l.radii[id]])
 
 
 # --- event injection (through the real viewport input path) --------------------------------------------

@@ -1,7 +1,7 @@
 class_name TargetMarker
 extends Control
 ## Lock-on reticle drawn at a screen position supplied by the game each tick
-## (PlayerInputHub.set_context -> "target_screen_pos"). Thin corner brackets
+## (PlayerInputHub.set_context -> "target_screen_pos"). Corner brackets
 ## plus an optional label; eases toward the position so it never jitters.
 
 var _has_target := false
@@ -10,17 +10,13 @@ var _shown_pos := Vector2.ZERO
 var _alpha := 0.0
 var _label := ""
 var _element_tint := Color(1, 1, 1)
-var _font: Font = null
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-
-func _ready() -> void:
-	_font = ThemeDB.fallback_font
 
 
 ## pos: Vector2 to show the marker there, anything else (null) hides it.
@@ -75,32 +71,19 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _alpha <= 0.01:
 		return
-	if _font == null:
-		_font = ThemeDB.fallback_font
 	var vp := get_viewport_rect().size
-	var ppm := UiScale.px_per_mm(get_viewport())
-	var r := 4.6 * ppm
+	var u := Hud.hud_unit(get_viewport())
+	var r := 4.4 * u
 	var c := _shown_pos
 	c.x = clampf(c.x, r, vp.x - r)
 	c.y = clampf(c.y, r, vp.y - r)
-	var pulse := 1.0
 	if not GameSettings.current().reduced_motion:
-		pulse = 1.0 + 0.04 * sin(Time.get_ticks_msec() * 0.005)
-	r *= pulse
-	var w := maxf(1.6, 0.2 * ppm)
-	var col := Color(1.0, 0.93, 0.78, 0.85 * _alpha)
-	var shadow := Color(0, 0, 0, 0.35 * _alpha)
-	var arm := r * 0.55
-	for sx in [-1.0, 1.0]:
-		for sy in [-1.0, 1.0]:
-			var corner := c + Vector2(sx * r, sy * r)
-			var a := corner - Vector2(sx * arm, 0)
-			var b := corner - Vector2(0, sy * arm)
-			draw_polyline(PackedVector2Array([a + Vector2(1, 1.5), corner + Vector2(1, 1.5), b + Vector2(1, 1.5)]), shadow, w * 1.6, true)
-			draw_polyline(PackedVector2Array([a, corner, b]), col, w, true)
-	draw_circle(c, w * 1.1, col)
+		r *= 1.0 + 0.035 * sin(Time.get_ticks_msec() * 0.005)
+	UiArt.glyph(self, UiStyle.Glyph.TARGET, c + Vector2(0, 0.12 * u), r * 1.05, Color(0.03, 0.035, 0.045, 0.45 * _alpha))
+	UiArt.glyph(self, UiStyle.Glyph.TARGET, c, r, Color(1.0, 0.94, 0.80, 0.90 * _alpha))
 	if _label != "":
-		var fs := int(round(1.9 * ppm))
-		var pos := c + Vector2(-r * 3.0, -r - fs * 0.5)
-		draw_string_outline(_font, pos, _label, HORIZONTAL_ALIGNMENT_CENTER, r * 6.0, fs, 3, Color(0, 0, 0, 0.55 * _alpha))
-		draw_string(_font, pos, _label, HORIZONTAL_ALIGNMENT_CENTER, r * 6.0, fs, Color(1, 1, 1, 0.8 * _alpha))
+		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
+		var font := UiStyle.display_font(true, 1)
+		var w := font.get_string_size(_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var x := clampf(c.x - w * 0.5, u, vp.x - w - u)
+		UiStyle.text(self, font, Vector2(x, c.y - r - 0.9 * u), _label.to_upper(), fs, Color(UiStyle.INK, 0.95 * _alpha))

@@ -275,19 +275,22 @@ func test_charge_ring_reads_full_on_the_threshold_frame() -> void:
 
 
 func test_mastery_toast_names_the_free_spar_kit_and_fits_a_phone() -> void:
-	var font := ThemeDB.fallback_font
-	var fs := Hud.font_px(18, Hud.TOAST_MM, 657.0 / 720.0, PHONE_PPM)
+	# Fits: the real toast card (wrapped in the HUD's word column) stays short, inside the safe area and off the controls.
 	var n := 0
-	for s: Dictionary in Scenarios.LIST:
-		var ch: Dictionary = s.get("challenge", {})
-		if ch.is_empty():
-			continue
-		n += 1
-		var text := Game.mastery_toast(ch)
-		check(text.begins_with("Mastered " + String(ch.title)) and text.contains("Free Spar kit"), "toast: " + text)
-		var wpx := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		check(wpx < PHONE.x - 2 * 60.0, "'%s' fits the iPhone safe width (%d px)" % [text, int(wpx)])
-	check(n >= 5, "every mastery challenge checked")
+	for sc in ["phone", "se"]:
+		var hud := make_hud(sc)
+		for s: Dictionary in Scenarios.LIST:
+			var ch: Dictionary = s.get("challenge", {})
+			if ch.is_empty():
+				continue
+			n += 1
+			var text := Game.mastery_toast(ch)
+			check(text.begins_with("Mastered " + String(ch.title)) and text.contains("Free Spar kit"), "toast: " + text)
+			var size := hud.toast_size(text)
+			var r := Rect2(Vector2(hud.column_x(size.x), hud.column_top()), size)
+			check(size.y / Hud.hud_unit(hud.get_viewport()) <= 14.5, "%s: '%s' takes at most three lines" % [sc, text])
+			check_clear(hud, r, "%s toast" % sc)
+	check(n >= 10, "every mastery challenge checked")
 
 
 # --- touch overlay redraw ---------------------------------------------------------------------------------------
@@ -311,22 +314,24 @@ func test_set_context_redraws_only_on_change() -> void:
 # --- HUD text size ------------------------------------------------------------------------------------------------
 
 func test_hud_text_has_a_physical_minimum_on_iphone() -> void:
-	# Desktop (no real density): the viewport-scaled sizes are unchanged.
-	check_eq(Hud.density_ppm(host.root), 0.0, "desktop without a pinned DPI has no physical floor")
-	for s in [0.8, 1.0, 1.5]:
-		check_eq(Hud.font_px(13, Hud.LINE_MM, s, 0.0), int(13 * s), "desktop size unchanged at scale %.1f" % s)
-	UiScale.dpi_override = 460.0
-	var ppm := Hud.density_ppm(host.root)
-	UiScale.dpi_override = 0.0
-	check(ppm > 0.0, "a pinned DPI enables the physical floor")
-	# iPhone landscape: safe height ~657 of 720 -> s ~0.91, ~11.1 units per mm.
-	var s_phone := 657.0 / 720.0
-	var min_mm := 1.8    # ~11 pt at 460 ppi
-	for base in [11.0, 12.0, 13.0]:
-		var mm := Hud.LINE_MM if base == 13.0 else Hud.TEXT_MM
-		var fs := Hud.font_px(base, mm, s_phone, PHONE_PPM)
-		check(fs / PHONE_PPM >= min_mm, "iPhone text base %d is %.2f mm (>= %.1f)" % [int(base), fs / PHONE_PPM, min_mm])
-	check(Hud.font_px(18, Hud.TOAST_MM, s_phone, PHONE_PPM) / PHONE_PPM >= 2.7, "iPhone toast >= 2.7 mm")
-	check(Hud.BAR_MM * PHONE_PPM >= 6.0, "iPhone vitals bars thicker than 4 units")
-	# iPad (~6 units/mm, s ~1.33) already exceeds the floor: unchanged.
-	check_eq(Hud.font_px(13, Hud.LINE_MM, 960.0 / 720.0, 6.0), int(13 * 960.0 / 720.0), "iPad size unchanged")
+	# 15 pt on an iPhone (460 dpi at 3x: 1 pt = 3 px) is 2.48 mm. Every role of the type scale keeps it, menus included.
+	const MIN_MM := 15.0 * 3.0 / 460.0 * 25.4
+	var hud := make_hud("phone")
+	var u := Hud.hud_unit(hud.get_viewport())
+	check_near(u, 11.14, 0.02, "the phone's real density drives the HUD")
+	check_near(UiScale.ui_unit(hud.get_viewport()), u, 0.001, "and the menus")
+	var roles := {"caption": UiStyle.T_CAPTION, "body": UiStyle.T_BODY, "label": UiStyle.T_LABEL, "head": UiStyle.T_HEAD, "title": UiStyle.T_TITLE,
+		"hud text": Hud.TEXT_MM, "hud line": Hud.LINE_MM, "toast": Hud.TOAST_MM}
+	for k: String in roles:
+		var px := UiStyle.type_px(roles[k], u)
+		check(px / u >= MIN_MM, "iPhone %s is %.2f mm (>= %.2f)" % [k, px / u, MIN_MM])
+	check(Hud.BAR_MM * u >= 6.0, "iPhone health bar thicker than 4 units")
+	# Tablets are read from further away: the same roles come out larger there, never smaller.
+	var pad := make_hud("ipad")
+	var up := Hud.hud_unit(pad.get_viewport())
+	check(up / UiScale.px_per_mm(pad.get_viewport()) >= 1.2, "iPad text at least 1.2x the phone's physical size")
+	# The theme the menu pages use takes its sizes from the same scale.
+	var t := UiStyle.build_theme(u)
+	check(t.default_font_size / u >= MIN_MM, "menu body text")
+	for type in ["Button", "TabButton", "SegmentButton", "CheckButton"]:
+		check(t.get_font_size("font_size", type) / u >= MIN_MM, "%s text" % type)

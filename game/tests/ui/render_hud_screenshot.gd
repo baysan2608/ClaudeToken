@@ -1,13 +1,27 @@
 extends SceneTree
-## Renders the HUD over a plain dark-grey background and saves PNGs.
-##   tools/scripts/godot.sh --render --resolution 2532x1170 \
-##       -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --out=/tmp/shots
-##   tools/scripts/godot.sh --render --resolution 2732x2048 \
-##       -s res://tests/ui/render_hud_screenshot.gd -- --device=ipad --out=/tmp/shots
-## Optional: --shots=idle,active,strong,lefty,compact,light,settings,practice
-## Not part of the automated pass/fail suite (needs a renderer).
+## Renders the real game with its interface at a device's resolution, density and safe area, and saves stills. Not part of
+## the pass/fail suite (needs a renderer).
+##   tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --shots=title,play --out=/tmp/shots
+## --device  phone (iPhone 12, 2532x1170) | se (1334x750) | ipad (12.9", 2732x2048) | ipad11 (2360x1640) | desktop (1600x900)
+## --shots   any of ALL below   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
+## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
+## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
+const ALL := "title,coach,banner,play,aim,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm"
+## name -> [window px, dpi, safe insets px l,t,r,b]
+const DEVICES := {
+	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
+	"se": [Vector2i(1334, 750), 326.0, Vector4(0, 0, 0, 0)],
+	"ipad": [Vector2i(2732, 2048), 264.0, Vector4(0, 48, 0, 40)],
+	"ipad11": [Vector2i(2360, 1640), 264.0, Vector4(0, 48, 0, 40)],
+	"desktop": [Vector2i(1600, 900), 0.0, Vector4(0, 0, 0, 0)],
+}
+
+var game: Game
+var settings: GameSettings
+var device := ""
+var out_dir := ""
 
 
 func _initialize() -> void:
@@ -23,95 +37,157 @@ func _arg(name: String, fallback: String) -> String:
 
 func _run() -> void:
 	await process_frame
-	var device := _arg("device", "phone")
-	var out_dir := _arg("out", "/tmp")
-	var shots := _arg("shots", "idle,active,strong,lefty,light,settings,practice").split(",")
+	device = _arg("device", "phone")
+	out_dir = _arg("out", "/tmp/shots")
 	DirAccess.make_dir_recursive_absolute(out_dir)
-
-	# Physical assumptions: iPhone ~460 dpi, iPad Pro 12.9 ~264 dpi.
-	UiScale.dpi_override = 460.0 if device == "phone" else 264.0
-	var insets_px := Vector4(141, 0, 141, 63) if device == "phone" else Vector4(0, 0, 0, 40)
-
-	for shot in shots:
-		await _render_shot(shot, device, out_dir, insets_px)
+	var dev: Array = DEVICES[device]
+	var k := float(_arg("scale", "0.5"))
+	UiScale.dpi_override = float(dev[1]) * k
+	UiScale.insets_override = (dev[2] as Vector4) * k
+	root.size = Vector2i(Vector2(dev[0]) * k)
+	settings = GameSettings.new()
+	settings.storage_path = "user://shot_settings.cfg"
+	settings.left_handed = "--lefty" in OS.get_cmdline_user_args()
+	settings.strong_labels = "--strong" in OS.get_cmdline_user_args()
+	settings.layout_preset = _arg("preset", "default")
+	settings.control_scale = float(_arg("control-scale", "1.0"))
+	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
+	GameSettings.set_current(settings)
+	RenderingServer.render_loop_enabled = false
+	game = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(game)
+	game.hub.force_touch_ui = device != "desktop"
+	game.hub._touch_wanted = device != "desktop"
+	game.hub.last_device = "touch" if device != "desktop" else "keys"
+	game.hub._refresh_touch_visibility()
+	game.progress.path = "user://shot_progress.cfg"
+	game.progress.unlocked = {"magma": true, "heat_draw": true}
+	game.progress.done = {"m_stone_reader": true, "m_cold_hands": true}
+	game.hub.settings_panel.set_practice_items(Scenarios.practice_items(game.progress))
+	if "--flat" in OS.get_cmdline_user_args():
+		game.get_viewport().disable_3d = true
+	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
+	for shot in _arg("shots", ALL).split(","):
+		await _shot(shot)
 	quit()
 
 
-func _render_shot(shot: String, device: String, out_dir: String, insets_px: Vector4) -> void:
-	var settings := GameSettings.new()
-	settings.storage_path = "user://shot_settings.cfg"
-	GameSettings.set_current(settings)
-	if shot == "strong":
-		settings.strong_labels = true
-	if shot == "lefty":
-		settings.left_handed = true
-	if shot == "compact":
-		settings.layout_preset = "compact"
-
-	var bg := ColorRect.new()
-	bg.color = Color(0.82, 0.86, 0.9) if shot == "light" else Color(0.16, 0.17, 0.19)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(bg)
-	if shot == "light":
-		# A bright sky-ish gradient strip so ring/glyph contrast is judged fairly.
-		var strip := ColorRect.new()
-		strip.color = Color(0.95, 0.97, 1.0)
-		strip.position = Vector2.ZERO
-		strip.size = Vector2(root.get_visible_rect().size.x, 360)
-		root.add_child(strip)
-
-	var hub := PlayerInputHub.new()
-	hub.force_touch_ui = true
-	hub.auto_open_settings_panel = false
-	root.add_child(hub)
-
-	var win := Vector2(root.size)
-	var vis := root.get_visible_rect().size
-	var scale := win.y / vis.y
-	var ppm := UiScale.px_per_mm(root)
-	hub.touch.configure_layout(vis, insets_px / scale, ppm)
-	print("shot=", shot, " window=", win, " viewport=", vis, " scale=", snappedf(scale, 0.001), " ppm=", snappedf(ppm, 0.01))
-
-	var l := hub.touch.get_layout()
-	hub.set_context({
-		"element": 2, "unlocked_elements": [0, 1, 2], "tech_label": "HEAT", "tech_available": true,
-		"holding": false, "target_screen_pos": Vector2(vis.x * 0.5, vis.y * 0.42), "target_label": "Dummy"})
-
-	if shot == "active" or shot == "strong" or shot == "lefty" or shot == "light" or shot == "compact":
-		_inject_active(hub.touch, l, vis)
-	elif shot == "settings" or shot == "practice":
-		hub.controls_visible = false
-		var panel := hub.settings_panel
-		panel.set_practice_items([
-			{"id": "stone", "title": "Stone shot", "subtitle": "Lift a rock and throw it", "locked": false},
-			{"id": "phase", "title": "Phase lab", "subtitle": "Heat stone until it flows", "locked": false},
-			{"id": "steam", "title": "Steam burst", "subtitle": "Water meets hot rock", "locked": true},
-		])
-		panel.open_panel()
-		if shot == "practice":
-			panel._on_practice()
-		paused = false  # keep rendering/animation; the panel is what we shoot
-
-	for i in 6:
-		hub.touch._process(1.0 / 60.0)
+func _frames(n: int) -> void:
+	for i in n:
 		await process_frame
+
+
+func _shot(shot: String) -> void:
+	var sp := game.hub.settings_panel
+	if game.coach.active and shot != "coach":
+		game.coach.stop(false)
+	if game.title and shot != "title":
+		game.leave_title()
+		if shot != "coach":
+			game.coach.stop(false)
+		game.title._blend = 1.0
+	match shot:
+		"title":
+			await _frames(30)
+			await _save(shot)
+			return
+		"banner":
+			game.load_scenario("stone_rain")
+			await _frames(40)
+		"coach":
+			game.hud._banner_t = 0.0
+			await _frames(20)
+			game.coach._did[Coach.Step.MOVE] = 1
+			game.coach._did[Coach.Step.LOOK] = 1
+			await _frames(90)
+		"play", "aim", "low", "ko":
+			await _fight(shot)
+		_:
+			_calm()
+			game.hub.open_settings()
+			game.hub.paused_requested.emit()
+			sp.close_panel()
+			game.hub._on_pause()
+			match shot:
+				"practice":
+					sp._on_nav(SettingsPanel.Page.PRACTICE)
+				"path":
+					sp._on_nav(SettingsPanel.Page.PATH)
+				"settings", "confirm":
+					sp._on_nav(SettingsPanel.Page.SETTINGS)
+					if shot == "confirm":
+						sp._on_reset_progress_pressed()
+				"controls", "keys", "pad", "moves":
+					sp._on_nav(SettingsPanel.Page.CONTROLS)
+					(sp._pages[SettingsPanel.Page.CONTROLS] as ControlsPage).show_tab(["controls", "keys", "pad", "moves"].find(shot))
+			await _frames(20)
+			await _save(shot)
+			sp.close_panel()
+			await _frames(2)
+			return
+	await _save(shot)
+	game.hub.release_all()
+	await _frames(2)
+
+
+func _calm() -> void:
+	game.hud._banner_t = 0.0
+	game.hud._toast_t = 0.0
+
+
+## A staged moment of play: fingers down, gauges part spent, one challenge step done.
+func _fight(shot: String) -> void:
+	game.load_scenario("stone_rain")
+	_calm()
+	var c := game.hub.touch
+	var l := c.get_layout()
+	var vis := root.get_visible_rect().size
+	var sx := -1.0 if l.left_handed else 1.0
+	await _frames(4)
+	var p := game.player
+	p.element = Sim.Element.FIRE if shot != "aim" else Sim.Element.EARTH
+	p.health = 64.0 if shot != "low" else 18.0
+	p.focus = 58.0 if shot != "low" else 6.0
+	p.balance = 80.0 if shot != "low" else 24.0
+	p.heat_reserve = 240.0 if shot == "play" else 0.0
+	game.opponent.health = 72.0
+	game._challenge_n = 1
+	game._update_challenge_text()
+	if shot == "ko":
+		game.hud.toast(Game.mastery_toast({"title": "Return the Current", "unlock": "redirect_current"}))
+		game.hud.feedback("PERFECT", Color(1.0, 0.90, 0.62))
+		await _frames(8)
+		return
+	if device != "desktop":
+		var s := Vector2(l.stick_ghost.x + 30.0 * sx, l.stick_ghost.y - 20.0)
+		c._input(_ev(0, s, true))
+		c._input(_drag(0, s + Vector2(0.7 * sx, -0.55) * l.stick_radius))
+		if shot == "aim":
+			var t := l.centers[Id.TECH]
+			c._input(_ev(2, t, true))
+			c._input(_drag(2, t + Vector2(-0.75 * sx, -0.5) * l.aim_radius))
+			game.hub.touch.set_context({"holding": true})
+		elif shot == "play":
+			c._input(_ev(3, l.centers[Id.ATTACK], true))
+	else:
+		game.hud.show_keys = true
+	await _frames(11 if shot == "play" else 24)
+	if shot == "low":
+		p.health = 18.0
+		p.focus = 6.0
+	game.hud.queue_redraw()
+
+
+func _save(shot: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
-	var path := "%s/hud_%s_%s.png" % [out_dir, device, shot]
+	RenderingServer.render_loop_enabled = false
+	var path := "%s/%s_%s.png" % [out_dir, device, shot]
 	img.save_png(path)
-	print("saved ", path, " ", img.get_size())
-
-	hub.touch.release_all(true)
-	root.remove_child(hub)
-	hub.free()
-	root.remove_child(bg)
-	bg.free()
-	for ch in root.get_children():
-		if ch is ColorRect:
-			root.remove_child(ch)
-			ch.free()
-	await process_frame
+	print("saved ", path, " ", img.get_size(), "  draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
 
 func _ev(idx: int, pos: Vector2, pressed: bool) -> InputEventScreenTouch:
@@ -127,25 +203,3 @@ func _drag(idx: int, pos: Vector2) -> InputEventScreenDrag:
 	e.index = idx
 	e.position = pos
 	return e
-
-
-func _inject_active(c: TouchControls, l: TouchLayout, vis: Vector2) -> void:
-	var sign_x := -1.0 if l.left_handed else 1.0
-	# Thumb on the stick, pushed up-right (up-left when mirrored).
-	var sp := Vector2(vis.x * (0.2 if not l.left_handed else 0.8), vis.y * 0.72)
-	c._input(_ev(0, sp, true))
-	c._input(_drag(0, sp + Vector2(0.7 * sign_x, -0.55) * l.stick_radius))
-	# Guard held.
-	c._input(_ev(1, l.centers[Id.GUARD], true))
-	# Technique held, aiming up and slightly away.
-	var t := l.centers[Id.TECH]
-	c._input(_ev(2, t, true))
-	c._input(_drag(2, t + Vector2(0.45 * -sign_x, -0.8) * l.aim_radius * 0.9))
-	# Attack held long enough to show the charge ring.
-	c._input(_ev(3, l.centers[Id.ATTACK], true))
-	# A camera finger.
-	var cam := Vector2(l.split_x + 60.0 * sign_x, vis.y * 0.62)
-	c._input(_ev(4, cam, true))
-	c._input(_drag(4, cam + Vector2(40, 10)))
-	for i in 20:
-		c._process(1.0 / 60.0)

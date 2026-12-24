@@ -16,7 +16,8 @@ extends Node
 ##     decision or charge runs, 0 while its press is buffered, -1 otherwise; the touch charge
 ##     ring follows it), "attack_element": int (that attack's element, -1 = selected),
 ##   "target_screen_pos": Vector2 or null (null hides the marker),
-##   "target_label": String
+##   "target_label": String,
+##   "focus": float (0..1, the gauge around the technique dial), "stunned": bool (dims what cannot act)
 
 signal paused_requested
 signal settings_changed
@@ -36,6 +37,9 @@ var controls_visible: bool = true:
 	set(v):
 		controls_visible = v
 		_refresh_touch_visibility()
+
+## Device the player used last: "touch", "keys" or "pad" (hint texts follow it).
+var last_device := "keys"
 
 var settings: GameSettings
 var touch: TouchControls
@@ -82,17 +86,28 @@ func _ready() -> void:
 	settings_panel.name = "SettingsPanel"
 	settings_panel.settings = settings
 	_panel_layer.add_child(settings_panel)
+	settings_panel.opened.connect(_refresh_touch_visibility)
+	settings_panel.closed.connect(_refresh_touch_visibility)
 
 	touch.pause_requested.connect(_on_pause)
 	desktop.pause_requested.connect(_on_pause)
 	settings.changed.connect(_on_settings_changed)
 
 	_touch_wanted = force_touch_ui or DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
+	if _touch_wanted:
+		last_device = "touch"
 	_apply_mouse_emulation()
 	_refresh_touch_visibility()
 
 
 func _input(event: InputEvent) -> void:
+	MenuWidgets.note_device(event)
+	if event is InputEventScreenTouch:
+		last_device = "touch"
+	elif event is InputEventJoypadButton:
+		last_device = "pad"
+	elif event is InputEventKey and not touch.visible:
+		last_device = "keys"
 	if event is InputEventScreenTouch:
 		if not event.device == InputEvent.DEVICE_ID_EMULATION:
 			# A real finger: show the touch HUD even on a "desktop" iPad build.
@@ -157,7 +172,7 @@ func _on_settings_changed() -> void:
 func _refresh_touch_visibility() -> void:
 	if touch == null:
 		return
-	var show := controls_visible and _touch_wanted and not _gamepad_active
+	var show := controls_visible and _touch_wanted and not _gamepad_active and not (settings_panel != null and settings_panel.is_open())
 	if touch.visible != show:
 		touch.visible = show
 
