@@ -35,7 +35,8 @@ vec3 tube(float u, float a, out vec3 centre, out float rr) {
 	vec3 side = cross(t, abs(t.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
 	side = normalize(side);
 	vec3 up = cross(side, t);
-	float cap = sqrt(clamp(1.0 - pow(clamp((u - 0.86) / 0.14, 0.0, 1.0), 2.0), 0.0, 1.0));
+	float nose = 1.0 - clamp((1.0 - u) * len / max(p.w * 1.7, 0.01), 0.0, 1.0);      // rounded over 1.7 radii, whatever the length
+	float cap = sqrt(max(1.0 - nose * nose, 0.0));
 	cap *= smoothstep(0.0, 0.22, u);
 	float r = max(p.w, 0.0) * (1.0 + bumps(u * len, a) * smoothstep(0.0, 0.3, u)) * cap;
 	centre = p.xyz;

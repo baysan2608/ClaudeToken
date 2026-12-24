@@ -44,13 +44,13 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 		s.dist += sp * dt
 		if not b.on_ground and sp > 4.0:
 			# airborne: a thin tail of shed dust; hostile stones trail more so they read against the floor
-			var step: float = 0.24 if hostile else 0.36
+			var step: float = 0.18 if hostile else 0.26
 			while s.dist > step:
 				s.dist -= step
 				var back: Vector3 = pos - b.vel / sp * (r * 0.7 + s.dist)
 				if heat < 0.35:
-					f.puff(VfxFields.DUST, back + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * r * 0.25, b.vel * 0.10, r * 0.40, r * (1.15 + 0.6 * f.rng.randf()),
-						0.50 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.46 if hostile else 0.34, 2.0, 0.0, floor_y, f.rng.randf_range(-1, 1))
+					f.puff(VfxFields.DUST, back + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * r * 0.25, b.vel * 0.10, r * 0.62, r * (1.15 + 0.6 * f.rng.randf()),
+						0.50 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.40 if hostile else 0.27, 2.0, 0.0, floor_y, f.rng.randf_range(-1, 1))
 					if f.rng.randf() < 0.22:
 						f.chip(VfxFields.STONE, back, b.vel * 0.35 + Vector3(f.rng.randfn(), 0.6, f.rng.randfn()), 0.012 + 0.014 * f.rng.randf(), 1.0, VfxFields.ROCK_TINT * 1.4, floor_y)
 				else:

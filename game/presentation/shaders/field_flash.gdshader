@@ -79,8 +79,12 @@ void fragment() {
 		float broken = 0.55 + 0.45 * sin(an * 5.0 + v_k.z * 30.0) * sin(an * 2.0 - v_k.z * 11.0);   // thick and thin like a struck gong, not a drawn circle
 		light = ringf(r, a, 0.010 + 0.016 * broken) * (0.7 + 0.7 * broken);
 		light += smoothstep(0.12, 0.0, abs(r - a)) * 0.16;
-		float ray = pow(max(abs(cos(an * 2.0)), 0.0), 180.0) * smoothstep(a * 0.35, a * 0.7, r) * smoothstep(a + 0.18, a * 0.8, r);
-		light += ray * 1.2;
+		// short uneven splinters thrown off the rim (never through the centre: that would read as a crosshair)
+		float sp = abs(sin(an * 4.5 + v_k.z * 50.0)) * 0.6 + abs(sin(an * 2.0 + v_k.z * 23.0)) * 0.4;
+		sp = sp * sp * sp;
+		sp = sp * sp * sp * sp;
+		float ray = sp * smoothstep(a - 0.02, a + 0.01, r) * smoothstep(a + 0.02 + 0.30 * sp, a, r);
+		light += ray * 1.5;
 		light += exp(-r * r * 60.0) * exp(-k * 9.0) * 1.6;
 		light *= (1.0 - k) * (1.0 - k * 0.3);
 		body = light * 0.30;

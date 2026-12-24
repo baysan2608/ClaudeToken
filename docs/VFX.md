@@ -50,7 +50,7 @@ Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web spla
 |---|---|---|
 | block | dull, wide pressure disc, no bright line | dust and chips falling at the guard |
 | deflect | thin crescent sweeping toward the exit direction | sparks along the new path |
-| perfect | struck ring with four short rays, the only symmetrical bright shape in the game | sparks thrown back at the attacker, floor ring |
+| perfect | one bright struck ring with splinters on its rim, the only closed bright shape in the game | sparks thrown back at the attacker, floor ring |
 | hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow |
 
 Hostile stones trail denser dust and carry a faint warm rim. Telegraph shapes (`FLASH` field) keep their full cap at every quality tier.
@@ -71,7 +71,14 @@ Caps are fixed when a session's fields are created; density follows `Game.qualit
 
 Measured with `capture.sh` at quality 2, 1280 x 592, whole frame (arena, fighters, HUD included), software renderer:
 
-%STATS%
+| clip | draw calls avg / max | primitives avg / max | texture memory |
+|---|---|---|---|
+| show_earth 12 s | 84 / 107 | 32k / 38k | 80 MB |
+| show_fire 14 s | 80 / 90 | 50k / 59k | 80 MB |
+| show_water 14 s | 68 / 79 | 21k / 26k | 80 MB |
+| show_air 12 s | 55 / 74 | 20k / 28k | 80 MB |
+| flagship 12 s | 80 / 103 | 24k / 33k | 80 MB |
+| flagship 10 s, quality 0 | 58 / 76 | 14k / 21k | 31 MB |
 
 No timings on a device exist yet.
 
