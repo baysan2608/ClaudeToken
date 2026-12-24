@@ -1131,6 +1131,10 @@ func test_dev_cards_never_cover_the_rival() -> void:
 					check(not timing.intersects(rival), "readout %s clear of rival %s at %s" % [timing, rival, tag])
 					check(not badge.intersects(timing), "cards apart at " + tag)
 					check(open == (timing.position.x >= free.end.x), "docked while open, on screen while closed: " + tag)
+					if open:
+						_layout()
+						check(dev.panel._dock.get_combined_minimum_size().x <= dev.panel.covered_width() + 0.5,
+							"the docked readout does not widen the panel at " + tag)
 					if not debug:
 						var l := game.hub.touch.get_layout()
 						for b in [TouchLayout.Id.ATTACK, TouchLayout.Id.GUARD, TouchLayout.Id.TECH, TouchLayout.Id.EVADE,

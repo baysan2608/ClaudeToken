@@ -121,6 +121,11 @@ func _run() -> void:
 			dev.infinite_focus = false
 			dev.set_ai(true)
 			dev.reset_tuning()
+		if shot == "overlay":
+			dev.set_debug_overlay(false)
+		if shot == "leftread":
+			game.settings.left_handed = false
+			game.settings.changed.emit()
 		if shot == "lefty":
 			dev.set_frozen(false)
 			dev.set_debug_draw(false)
