@@ -1,186 +1,456 @@
 class_name ArenaView
 extends Node3D
-## Builds the visible combat laboratory from ArenaMap (single source of truth),
-## plus light and environment. Uses the VFX library's arena shaders when present.
+## The visible court: dressed architecture, water, sky, light and ambient life. ArenaMap stays the single source of truth
+## for collision; this node only draws it.
+##
+## Set `theme` ("dusk" or "storm"), then call build(arena, quality). An arena whose collision signature has a dressed mesh
+## in DRESSED uses it (built by tools/blender_env); any other ArenaMap gets clean textured boxes, so a new map is playable
+## before it is dressed. Rebuilding the same arena and theme keeps every node, so scenario resets cost well under 1 ms.
 
 const SHADER_DIR := "res://presentation/shaders/"
+const TEX_DIR := "res://assets/textures/"
+const ENV_DIR := "res://assets/environment/"
+## collision signature -> dressed mesh (and its <name>_light / <name>_wear floor maps)
+const DRESSED := {"9d84c0e2": "court_lab"}
 
+## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
+const THEMES := {
+	"dusk": {
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.78, 0.55), "sun_energy": 2.1, "sun_size": 0.6,
+		"ambient": 0.95, "exposure": 1.0, "contrast": 1.0, "saturation": 1.08,
+		"zenith": Vector3(0.115, 0.200, 0.400), "mid": Vector3(0.36, 0.43, 0.56), "horizon": Vector3(0.86, 0.62, 0.46),
+		"glow": Vector3(1.05, 0.56, 0.24), "cloud_lit": Vector3(1.10, 0.80, 0.60), "cloud_shade": Vector3(0.36, 0.35, 0.47),
+		"cloud_cover": 0.75, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
+		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9,
+		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0052, "fog_sun": 0.12,
+		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46), "walls": Vector4(0.62, 1.0, 0.26, 0.26),
+		"wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
+	"storm": {
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.72, 0.82, 1.0), "sun_energy": 0.62, "sun_size": 3.0,
+		"ambient": 1.15, "exposure": 1.05, "contrast": 1.0, "saturation": 0.96,
+		"zenith": Vector3(0.080, 0.105, 0.150), "mid": Vector3(0.190, 0.235, 0.290), "horizon": Vector3(0.40, 0.455, 0.50),
+		"glow": Vector3(0.24, 0.27, 0.29), "cloud_lit": Vector3(0.44, 0.50, 0.56), "cloud_shade": Vector3(0.125, 0.150, 0.195),
+		"cloud_cover": 1.7, "sun_disc": 0.0, "ground_near": Vector3(0.14, 0.145, 0.15), "ground_far": Vector3(0.20, 0.23, 0.26),
+		"bounce": Vector3(0.20, 0.22, 0.25), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 2.1,
+		"fog_color": Color(0.40, 0.47, 0.54), "fog_density": 0.0095, "fog_sun": 0.0,
+		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "walls": Vector4(0.24, 0.30, 0.20, 0.20),
+		"wind": 2.3, "wetness": 0.55, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
+}
+## surface name in the dressed mesh -> [texture set, metres per tile, metallic, shader parameters]
+const SURFACES := {
+	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42}],
+	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32}],
+	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.55, "streaks": 0.20}],
+	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.16, "streaks": 0.0}],
+	"bronze": ["bronze", 1.0, 1.0, {"tone_range": 0.22, "streaks": 0.25}],
+	"plate": ["plate", 2.0, 1.0, {"tone_range": 0.12, "streaks": 0.0}],
+	"wood": ["wood", 1.0, 0.0, {"tone_range": 0.30, "streaks": 0.25}],
+}
+const SHADOW_FAR := [16.0, 26.0, 42.0]      # metres, by quality tier
+const SHADOW_ATLAS := [1024, 2048, 4096]
+
+## Look preset; set before build().
+var theme := "dusk"
 var arena: ArenaMap
 var sun: DirectionalLight3D
 var env: WorldEnvironment
+
 var _quality := 1
+var _key := ""
+var _mats := {}                 # this view's materials by surface name
+var _rotor: Node3D
+var _drift: Array[MultiMeshInstance3D] = []
+var _flames: MultiMeshInstance3D
 
 
 func build(a: ArenaMap, quality: int = 1) -> void:
 	arena = a
-	_quality = quality
-	for c in get_children():
-		c.queue_free()
-	_build_lighting()
-	_build_floor()
-	_build_solids()
-	_build_pool()
-	_build_metal()
-	_build_dressing()
+	var key := "%s/%s" % [arena_signature(a), theme]
+	if key != _key:
+		_key = key
+		_clear()
+		_build_light()
+		_build_sky()
+		var nm: String = DRESSED.get(arena_signature(a), "")
+		if nm != "" and ResourceLoader.exists(ENV_DIR + nm + ".glb"):
+			_build_dressed(nm)
+		else:
+			_build_plain()
+		_build_water()
+		_build_life()
+	set_quality(quality)
 
 
+## 0 low, 1 medium, 2 high. Never touches geometry a player reads (walls, cover, telegraph surfaces).
 func set_quality(q: int) -> void:
-	_quality = q
-	if sun:
-		sun.shadow_enabled = q >= 1
-		sun.directional_shadow_max_distance = 28.0 if q >= 2 else 20.0
+	_quality = clampi(q, 0, 2)
+	if sun == null:
+		return
+	# Shadows stay on at every tier (they ground the fighters); only reach, splits and filtering change.
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = SHADOW_FAR[_quality]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if _quality == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[_quality], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD,
+		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
+	for d in _drift:
+		d.visible = _quality == 2 or (_quality == 1 and d.name == "Leaves")
+	var move := 1.0 if _quality >= 1 else 0.0
+	_param("cloth", "sway", move)
+	_param("foliage", "sway", move)
+	_param("basin", "motion", move)
+	_param("water", "motion", 1.0 if _quality == 2 else 0.5 * _quality)
+	set_process(_quality >= 1 and _rotor != null)
 
 
-func _mat(shader_name: String, fallback: Color, rough: float = 0.85, metal: float = 0.0) -> Material:
-	var path := SHADER_DIR + shader_name + ".gdshader"
-	if ResourceLoader.exists(path):
-		var sm := ShaderMaterial.new()
-		sm.shader = load(path)
-		return sm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = fallback
-	m.roughness = rough
-	m.metallic = metal
+func _process(dt: float) -> void:
+	_rotor.rotate_y(dt * 0.55 * float(THEMES[theme].wind))
+
+
+## Hash of everything the dressed mesh depends on; a changed ArenaMap falls back to plain boxes instead of lying about cover.
+static func arena_signature(a: ArenaMap) -> String:
+	var s := "%.2f|%s|%s|%.2f|%.2f|%s|%s|%.2f" % [a.half_size, a.pool_min, a.pool_max, a.pool_floor, a.pool_level, a.metal_min, a.metal_max, a.metal_top]
+	for b in a.solids:
+		s += "|%s:%s:%s:%s" % [b.name, b.kind, b.min, b.max]
+	return s.md5_text().substr(0, 8)
+
+
+# ---------------------------------------------------------------- resources
+
+static func _tex(nm: String) -> Texture2D:
+	return load(TEX_DIR + nm + ".png") as Texture2D
+
+
+## A shader material with the theme's shared light terms already set.
+func _shader_mat(key: String, shader: String, params: Dictionary = {}) -> ShaderMaterial:
+	if _mats.has(key):
+		return _mats[key]
+	var t: Dictionary = THEMES[theme]
+	var m := ShaderMaterial.new()
+	m.shader = load(SHADER_DIR + shader + ".gdshader")
+	m.set_shader_parameter("bounce_color", t.bounce)
+	m.set_shader_parameter("lamp_color", (t.lamp as Vector3) * float(t.lamp_power))
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	_mats[key] = m
 	return m
 
 
-func _build_lighting() -> void:
-	# Late-day key light: warm, low enough for readable contact shadows, cool sky fill.
+func _sky_params() -> Dictionary:
+	var t: Dictionary = THEMES[theme]
+	return {"sky_zenith": t.zenith, "sky_mid": t.mid, "sky_horizon": t.horizon, "sun_glow": t.glow, "sun_dir": (t.sun_dir as Vector3).normalized(),
+		"cloud_lit": t.cloud_lit, "cloud_shade": t.cloud_shade, "cloud_cover": t.cloud_cover, "sun_disc": t.sun_disc, "cloud_tex": _tex("clouds")}
+
+
+func _param(key: String, nm: String, v: Variant) -> void:
+	if _mats.has(key):
+		(_mats[key] as ShaderMaterial).set_shader_parameter(nm, v)
+
+
+## Material for a surface of the dressed mesh (or of the plain boxes).
+func _surface(nm: String) -> Material:
+	var t: Dictionary = THEMES[theme]
+	match nm:
+		"floor":
+			return _shader_mat("floor", "env_ground", {"albedo_tex": _tex("flagstone_albedo"), "normal_tex": _tex("flagstone_normal"),
+				"orm_tex": _tex("flagstone_orm"), "grunge_tex": _tex("grunge"), "baked": 0.0, "wetness": t.wetness})
+		"basin":
+			return _shader_mat("basin", "env_basin", {"albedo_tex": _tex("basin_albedo"), "normal_tex": _tex("basin_normal"), "orm_tex": _tex("basin_orm"),
+				"ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level, "caustic_color": t.caustic})
+		"flow":
+			return _shader_mat("flow", "env_flow", {"ripple_tex": _tex("water_ripple"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
+		"cloth":
+			return _shader_mat("cloth", "env_cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
+		"foliage":
+			return _shader_mat("foliage", "env_foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind})
+		"lamp":
+			return _shader_mat("lamp", "env_glow", {"power": sqrt(float(t.lamp_power))})
+	var s: Array = SURFACES.get(nm, SURFACES["dressed"])
+	var p := {"albedo_tex": _tex(s[0] + "_albedo"), "normal_tex": _tex(s[0] + "_normal"), "orm_tex": _tex(s[0] + "_orm"),
+		"grunge_tex": _tex("grunge"), "tile_m": s[1], "metal": s[2], "wetness": t.wetness}
+	p.merge(s[3])
+	return _shader_mat(nm, "env_surface", p)
+
+
+# ---------------------------------------------------------------- light and sky
+
+func _clear() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	_mats.clear()
+	_drift.clear()
+	_rotor = null
+	_flames = null
+
+
+func _build_light() -> void:
+	var t: Dictionary = THEMES[theme]
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-38, -128, 0)
-	sun.light_color = Color(1.0, 0.86, 0.7)
-	sun.light_energy = 1.6
-	sun.shadow_enabled = _quality >= 1
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 1.0
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 26.0
+	sun.basis = Basis.looking_at(-(t.sun_dir as Vector3).normalized(), Vector3.UP)
+	sun.light_color = t.sun_color
+	sun.light_energy = t.sun_energy
+	sun.light_angular_distance = 0.0
+	sun.light_specular = 0.7
+	sun.shadow_blur = 1.0 + 0.5 * float(t.sun_size)
+	sun.shadow_bias = 0.035
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_opacity = 1.0 if theme == "dusk" else 0.8
+	sun.directional_shadow_split_1 = 0.22
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_fade_start = 0.86
+	sun.directional_shadow_pancake_size = 12.0
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(sun)
+
+
+func _build_sky() -> void:
+	var t: Dictionary = THEMES[theme]
 	env = WorldEnvironment.new()
+	env.name = "WorldEnv"
 	var e := Environment.new()
+	# The sky resource only feeds ambient light and reflections (baked once); the dome below is what the camera sees.
 	var sky := Sky.new()
-	var ps := ProceduralSkyMaterial.new()
-	ps.sky_top_color = Color(0.32, 0.43, 0.58)
-	ps.sky_horizon_color = Color(0.78, 0.7, 0.6)
-	ps.sky_curve = 0.12
-	ps.ground_bottom_color = Color(0.16, 0.15, 0.14)
-	ps.ground_horizon_color = Color(0.66, 0.6, 0.53)
-	ps.sun_angle_max = 18.0
-	ps.sun_curve = 0.08
-	sky.sky_material = ps
-	e.background_mode = Environment.BG_SKY
+	var sm := ShaderMaterial.new()
+	sm.shader = load(SHADER_DIR + "env_sky.gdshader")
+	var sp := _sky_params()
+	for k: String in sp:
+		sm.set_shader_parameter(k, sp[k])
+	sm.set_shader_parameter("ground_near", t.ground_near)
+	sm.set_shader_parameter("ground_far", t.ground_far)
+	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME   # fast filter, runs once: the shader has no TIME
 	e.sky = sky
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color((t.horizon as Vector3).x, (t.horizon as Vector3).y, (t.horizon as Vector3).z).linear_to_srgb()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.55
+	e.ambient_light_energy = t.ambient
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.tonemap_white = 8.0
-	e.tonemap_exposure = 1.05
+	e.tonemap_exposure = t.exposure
 	e.glow_enabled = _quality >= 1
 	e.glow_intensity = 0.4
 	e.glow_bloom = 0.03
-	e.glow_hdr_threshold = 1.1
+	e.glow_hdr_threshold = 1.15
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.74, 0.68, 0.6)
-	e.fog_density = 0.0045
-	e.fog_sky_affect = 0.25
-	e.fog_aerial_perspective = 0.3
+	e.fog_light_color = t.fog_color
+	e.fog_light_energy = 1.0
+	e.fog_sun_scatter = t.fog_sun
+	e.fog_density = t.fog_density
+	e.fog_sky_affect = 0.0
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.06
-	e.adjustment_saturation = 0.94
+	e.adjustment_contrast = t.contrast
+	e.adjustment_saturation = t.saturation
 	env.environment = e
 	add_child(env)
 
-
-func _box(mn: Vector3, mx: Vector3, mat: Material, nm: String) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = mx - mn
-	mi.mesh = bm
-	mi.position = (mn + mx) * 0.5
-	mi.material_override = mat
-	mi.name = nm
-	add_child(mi)
-	return mi
+	var dome := MeshInstance3D.new()
+	dome.name = "SkyDome"
+	dome.mesh = _dome_mesh()
+	sp["vista_tex"] = _tex(t.vista)
+	sp["vista_tint"] = Vector3.ONE * float(t.vista_gain)
+	dome.material_override = _shader_mat("sky", "env_sky_dome", sp)
+	dome.custom_aabb = AABB(Vector3(-500, -500, -500), Vector3(1000, 1000, 1000))
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dome)
 
 
-func _build_floor() -> void:
+## Unit sphere whose U runs with the azimuth (north in the middle, east at 0.75), matching the rendered backdrop.
+static func _dome_mesh() -> ArrayMesh:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var ix := PackedInt32Array()
+	var lats := [-90.0, -30.0, -8.0, 0.0, 6.0, 14.0, 26.0, 42.0, 62.0, 90.0]
+	var n := 48
+	for la: float in lats:
+		for i in n + 1:
+			var u := float(i) / n
+			var az := (u - 0.5) * TAU
+			var y := deg_to_rad(la)
+			v.append(Vector3(sin(az) * cos(y), sin(y), -cos(az) * cos(y)))
+			uv.append(Vector2(u, 0.0))
+	for j in lats.size() - 1:
+		for i in n:
+			var a := j * (n + 1) + i
+			ix.append_array(PackedInt32Array([a, a + 1, a + n + 2, a, a + n + 2, a + n + 1]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+# ---------------------------------------------------------------- court
+
+func _build_dressed(nm: String) -> void:
+	var court: Node3D = (load(ENV_DIR + nm + ".glb") as PackedScene).instantiate()
+	court.name = "Court"
+	add_child(court)
+	var spots: Array[Node3D] = []
+	for c in court.get_children():
+		if c is MeshInstance3D:
+			var mi := c as MeshInstance3D
+			var part := String(mi.name).split("__")
+			var surf := part[1] if part.size() > 1 else "dressed"
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if surf == "shadow":
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				continue
+			mi.material_override = _surface(surf)
+			if surf == "cloth" or surf == "foliage":
+				mi.extra_cull_margin = 0.5
+		elif String(c.name).begins_with("mark_"):
+			spots.append(c)
+	_param("floor", "light_tex", _tex(nm + "_light"))
+	_param("floor", "wear_tex", _tex(nm + "_wear"))
+	_param("floor", "baked", 1.0)
+	var fires: Array[Node3D] = []
+	for s in spots:
+		if String(s.name).contains("flame"):
+			fires.append(s)
+		elif String(s.name).contains("rotor"):
+			_rotor = Node3D.new()
+			_rotor.name = "Rotor"
+			_rotor.position = s.position
+			court.add_child(_rotor)
+	if _rotor:
+		for c in court.get_children():
+			if String(c.name).begins_with("rotor__"):
+				court.remove_child(c)
+				c.owner = null
+				_rotor.add_child(c)
+	_build_flames(fires)
+
+
+## Undressed arenas: the collision boxes themselves, bevel-free, with metre-scaled UVs and the same materials.
+func _build_plain() -> void:
+	var st := {}
 	var h := arena.half_size
-	var mat := _mat("arena_ground", Color(0.56, 0.54, 0.5))
-	# Floor tiles around the pool (the pool is a sunken basin).
 	var p0 := arena.pool_min
 	var p1 := arena.pool_max
-	var rects := [
-		Rect2(-h, -h, 2 * h, p0.y + h),                 # north of pool
-		Rect2(-h, p1.y, 2 * h, h - p1.y),               # south of pool
-		Rect2(-h, p0.y, p0.x + h, p1.y - p0.y),         # west strip
-		Rect2(p1.x, p0.y, h - p1.x, p1.y - p0.y),       # east strip
-	]
-	for r in rects:
-		if r.size.x <= 0.01 or r.size.y <= 0.01:
-			continue
-		_box(Vector3(r.position.x, -0.5, r.position.y), Vector3(r.end.x, 0.0, r.end.y), mat, "floor")
-
-
-func _build_solids() -> void:
-	var ledge := _mat("ledge_stone", Color(0.6, 0.57, 0.52))
-	var wall := _mat("ledge_stone", Color(0.5, 0.48, 0.45))
+	for r: Rect2 in [Rect2(-h, -h, 2 * h, p0.y + h), Rect2(-h, p1.y, 2 * h, h - p1.y), Rect2(-h, p0.y, p0.x + h, p1.y - p0.y), Rect2(p1.x, p0.y, h - p1.x, p1.y - p0.y)]:
+		if r.size.x > 0.01 and r.size.y > 0.01:
+			_add_box(st, "floor", Vector3(r.position.x, -0.5, r.position.y), Vector3(r.end.x, 0.0, r.end.y))
 	for s in arena.solids:
-		var m: Material = wall if s.kind == "wall" or s.kind == "pillar" else ledge
-		_box(s.min, s.max, m, s.name)
+		var k: String = {"wall": "drywall", "pillar": "dressed", "ledge": "dressed"}.get(s.kind, "dressed")
+		_add_box(st, k if s.name != "cover_wall" else "basalt", s.min, s.max)
+	if p1.x > p0.x and p1.y > p0.y:
+		_add_box(st, "basin", Vector3(p0.x, arena.pool_floor - 0.3, p0.y), Vector3(p1.x, arena.pool_floor, p1.y))
+	if arena.metal_max.x > arena.metal_min.x:
+		_add_box(st, "plate", Vector3(arena.metal_min.x, -0.02, arena.metal_min.y), Vector3(arena.metal_max.x, arena.metal_top, arena.metal_max.y))
+	for k: String in st:
+		var mi := MeshInstance3D.new()
+		mi.name = "plain__" + k
+		(st[k] as SurfaceTool).generate_tangents()
+		mi.mesh = (st[k] as SurfaceTool).commit()
+		mi.material_override = _surface(k)
+		add_child(mi)
 
 
-func _build_pool() -> void:
+static func _add_box(st: Dictionary, surf: String, mn: Vector3, mx: Vector3) -> void:
+	if not st.has(surf):
+		var s := SurfaceTool.new()
+		s.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st[surf] = s
+	var t: SurfaceTool = st[surf]
+	for ax in 3:
+		for sgn: float in [-1.0, 1.0]:
+			var n := Vector3.ZERO
+			n[ax] = sgn
+			var u := Vector3.UP.cross(n) if ax != 1 else Vector3.RIGHT
+			var v := Vector3.UP if ax != 1 else Vector3(0, 0, -sgn)
+			var c := (mn + mx) * 0.5
+			var e := (mx - mn) * 0.5
+			var q: Array[Vector3] = []
+			for k: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1)]:
+				q.append(c + (n + u * k.x + v * k.y) * e)
+			for p in q:
+				t.set_normal(n)
+				t.set_color(Color(1.0, 0.12, 0.0, 0.5))
+				t.set_uv(Vector2(p.x, p.z) if ax == 1 else Vector2(p.dot(u), -p.y))
+				t.set_uv2(Vector2.ZERO)
+				t.add_vertex(p)
+
+
+func _build_water() -> void:
 	var p0 := arena.pool_min
 	var p1 := arena.pool_max
-	var basin := _mat("ledge_stone", Color(0.35, 0.36, 0.36))
-	_box(Vector3(p0.x, arena.pool_floor - 0.3, p0.y), Vector3(p1.x, arena.pool_floor, p1.y), basin, "pool_floor")
-	var water := MeshInstance3D.new()
+	if p1.x - p0.x < 0.1 or p1.y - p0.y < 0.1:
+		return
+	var t: Dictionary = THEMES[theme]
+	var w := MeshInstance3D.new()
+	w.name = "PoolWater"
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(p1.x - p0.x, p1.y - p0.y)
-	water.mesh = pm
-	water.position = Vector3((p0.x + p1.x) * 0.5, arena.pool_level, (p0.y + p1.y) * 0.5)
-	var wm := _mat("pool_water", Color(0.16, 0.3, 0.34), 0.08)
-	if wm is StandardMaterial3D:
-		(wm as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		(wm as StandardMaterial3D).albedo_color = Color(0.14, 0.32, 0.36, 0.78)
-		(wm as StandardMaterial3D).metallic_specular = 0.8
-	water.material_override = wm
-	water.name = "pool_water"
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(water)
-	# Low coping stones around the pool edge (visual only, flush with the floor).
-	var coping := _mat("ledge_stone", Color(0.66, 0.63, 0.58))
-	var t := 0.25
-	_box(Vector3(p0.x - t, -0.02, p0.y - t), Vector3(p1.x + t, 0.03, p0.y), coping, "coping_n")
-	_box(Vector3(p0.x - t, -0.02, p1.y), Vector3(p1.x + t, 0.03, p1.y + t), coping, "coping_s")
-	_box(Vector3(p0.x - t, -0.02, p0.y), Vector3(p0.x, 0.03, p1.y), coping, "coping_w")
-	_box(Vector3(p1.x, -0.02, p0.y), Vector3(p1.x + t, 0.03, p1.y), coping, "coping_e")
+	pm.size = p1 - p0
+	w.mesh = pm
+	w.position = Vector3((p0.x + p1.x) * 0.5, arena.pool_level, (p0.y + p1.y) * 0.5)
+	var sp := _sky_params()
+	sp.merge({"ripple_tex": _tex("water_ripple"), "vista_tex": _tex(t.vista), "pool_rect": Vector4(p0.x, p0.y, p1.x, p1.y), "inlet": Vector2(p1.x, 0.0),
+		"wall_dist": arena.half_size, "wall_light": t.walls, "water_color": t.water, "water_depth": arena.pool_level - arena.pool_floor,
+		"ripple": 0.075 + 0.035 * float(t.wind)})
+	w.material_override = _shader_mat("water", "env_water", sp)
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Under every VFX layer: splashes, steam and ground marks draw over the surface.
+	(w.material_override as ShaderMaterial).render_priority = -8
+	add_child(w)
 
 
-func _build_metal() -> void:
-	var m0 := arena.metal_min
-	var m1 := arena.metal_max
-	var mat := _mat("metal_plate", Color(0.32, 0.33, 0.35), 0.4, 0.85)
-	_box(Vector3(m0.x, -0.02, m0.y), Vector3(m1.x, arena.metal_top, m1.y), mat, "metal_plate")
+# ---------------------------------------------------------------- ambient life
+
+func _build_flames(spots: Array[Node3D]) -> void:
+	if spots.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.95, 1.25)
+	qm.center_offset = Vector3(0, 0.60, 0)
+	mm.mesh = qm
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(spots[i].scale), spots[i].position))
+	_flames = MultiMeshInstance3D.new()
+	_flames.name = "Flames"
+	_flames.multimesh = mm
+	_flames.material_override = _shader_mat("flame", "env_flame", {"grunge_tex": _tex("grunge"), "power": 1.0})
+	_flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flames.custom_aabb = AABB(Vector3(-20, 0, -20), Vector3(40, 6, 40))
+	add_child(_flames)
 
 
-func _build_dressing() -> void:
-	# A few restrained markers: start circles for both fighters.
-	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(0.82, 0.78, 0.7)
-	ring_mat.roughness = 0.9
-	for p in [arena.player_spawn, arena.opponent_spawn]:
-		var mi := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.95
-		tm.outer_radius = 1.02
-		tm.rings = 48
-		mi.mesh = tm
-		mi.scale = Vector3(1, 0.02, 1)
-		mi.position = p + Vector3(0, 0.005, 0)
-		mi.material_override = ring_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+func _build_life() -> void:
+	var t: Dictionary = THEMES[theme]
+	var w := float(t.wind)
+	if float(t.dust) > 0.0:
+		_add_drift("Motes", 110, {"size": 0.016, "leaf": 0.0, "tint": Color(1.0, 0.84, 0.62, t.dust), "velocity": Vector3(0.22, -0.02, -0.09) * w})
+	_add_drift("Leaves", 16, {"size": 0.055, "leaf": 1.0, "tint": Color(0.60, 0.42, 0.20, 1.0), "velocity": Vector3(0.75, -0.16, -0.32) * w,
+		"light": 0.9 if theme == "dusk" else 0.35})
+
+
+func _add_drift(nm: String, count: int, params: Dictionary) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2, 2)
+	mm.mesh = qm
+	mm.instance_count = count
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(nm)
+	for i in count:
+		mm.set_instance_transform(i, Transform3D.IDENTITY)
+		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), r.randf()))
+	var mi := MultiMeshInstance3D.new()
+	mi.name = nm
+	mi.multimesh = mm
+	params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
+	mi.material_override = _shader_mat("drift_" + nm, "env_drift", params)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, 8, 40))
+	add_child(mi)
+	_drift.append(mi)
