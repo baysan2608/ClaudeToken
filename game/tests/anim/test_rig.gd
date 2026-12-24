@@ -400,13 +400,19 @@ func test_cost_per_fighter() -> void:
 		for k in 4:
 			st.add(st.h.actor("X%d" % k, Vector3(-6 + k * 3, 0, 8), 1, {}, k), true)
 		st.watch = false
-		for m: Array in [["idle", Vector3.ZERO], ["diagonal walk", Vector3(0.4, 0, 0.35)], ["run", Vector3(0, 0, 1)]]:
+		for m: Array in [["idle", Vector3.ZERO], ["diagonal walk", Vector3(0.4, 0, 0.35)], ["run", Vector3(0, 0, 1)], ["struck", Vector3.ZERO]]:
 			for a in st.world.actors:
 				st.h.it(a).move = m[1]
 			st.run(20)
 			var best_r := INF
 			var best_m := INF
 			for rep in 12:
+				if m[0] == "struck":
+					for a in st.world.actors:
+						a.balance = 100.0
+						a.health = 100.0
+						st.world.hit_actor(a, {"attack_id": st.world.new_attack_id(), "damage": 1.0, "balance": 1.0, "attacker": -1,
+							"from": a.pos + Vector3(1, 0, 0), "kind": "t"})
 				st.h.step(1)
 				for a in st.world.actors:
 					st.views[a.id].push_state(a)

@@ -761,7 +761,9 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 			aim_w = 1.0
 	rig.aim_target_w = aim_w
 	# ---- presence
-	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) if at_rest else 0.0
+	# A held charge breathes too, so a long wind-up is never a still image.
+	var holds := a.grounded and inst != null and a.stun <= 0.0 and (inst.phase == ActionInst.P.CHARGE or inst.phase == ActionInst.P.CHANNEL)
+	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))
 	tired = maxf(tired, (1.0 - smoothstep(10.0, 40.0, a.health)) * 0.8)
