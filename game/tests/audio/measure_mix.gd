@@ -86,21 +86,20 @@ func _singles(warnings: bool) -> void:
 func _warnings(d: AudioDirector) -> void:
 	var at := Vector3(0, 0, -12)
 	for nm: String in ["tell_earth", "tell_earth_heavy", "tell_heat", "tell_lightning", "tell_launch", "charge_ready",
-			"stone_fly_loop", "water_fly_loop", "ice_fly_loop", "fire_charge_loop", "lightning_charge_loop"]:
+			"stone_fly_loop", "water_fly_loop", "ice_fly_loop", "fire_charge_loop", "lightning_charge_loop",
+			"lava_wave_loop"]:
 		_clear()
 		var take := nm
 		if nm.ends_with("_fly_loop"):
 			d.keyed_loop("m", nm, true, at, -1.0)
-		elif nm.ends_with("_charge_loop"):
+		elif nm.ends_with("_loop"):
 			# a rival's: no sim here to say whose it is, so ask the pool for what the director would
-			d.pool.loop("m", nm, d.bank.stream(nm), 100, true, at, d.bank.volume(nm) + AudioDirector.RIVAL_CHARGE_DB,
+			var boost := AudioDirector.RIVAL_WAVE_DB if nm == "lava_wave_loop" else AudioDirector.RIVAL_CHARGE_DB
+			d.pool.loop("m", nm, d.bank.stream(nm), d.bank.priority(nm), true, at, d.bank.volume(nm) + boost,
 				1.0, 1, true)
 		else:
 			d.pool.play(d.bank.stream(take), nm, 2, 100, at, d.bank.volume(take), 1.0, true)
-		var until := Time.get_ticks_msec() + 1600
-		while Time.get_ticks_msec() < until:
-			await _record(0.02)
-			d.pool.update(1.0 / 50.0)
+		await _record(1.6)      # the director fades the loop in itself, every frame
 		_report("warn_" + nm)
 		d.pool.stop_all_loops()
 		for v in d.pool.voices:
@@ -182,9 +181,18 @@ func _report(nm: String) -> void:
 		for i in range(at, at + w):
 			sum += (_a[i].x * _a[i].x + _a[i].y * _a[i].y) * 0.5
 		loud = maxf(loud, sum / w)
-	print("%-20s in_peak %6.2f dBFS  out_peak %6.2f  max_gr %4.1f dB  blocks_over_0.5dB %d/%d  loud100 %6.1f" % [
+	# the first 200 ms after the sound starts: what a short flight or wind-up actually gets
+	var onset := 0
+	while onset < n and maxf(absf(_a[onset].x), absf(_a[onset].y)) < 0.001:
+		onset += 1
+	var early := 0.0
+	var until := mini(onset + rate / 5, n)
+	for i in range(onset, until):
+		early += (_a[i].x * _a[i].x + _a[i].y * _a[i].y) * 0.5
+	early /= maxi(until - onset, 1)
+	print("%-24s in_peak %6.2f dBFS  out_peak %6.2f  max_gr %4.1f dB  blocks_over_0.5dB %d/%d  loud100 %6.1f  first200 %6.1f" % [
 		nm, linear_to_db(_peak(_a, 0, n)), linear_to_db(_peak(_b, 0, n)), worst, reduced, blocks,
-		10.0 * log(maxf(loud, 1e-12)) / log(10.0)])
+		10.0 * log(maxf(loud, 1e-12)) / log(10.0), 10.0 * log(maxf(early, 1e-12)) / log(10.0)])
 	if _out != "":
 		for pair: Array in [["pre", _a], ["post", _b]]:
 			var f := FileAccess.open("%s/%s_%s.f32" % [_out, nm.replace("@", "_"), pair[0]], FileAccess.WRITE)

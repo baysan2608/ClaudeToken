@@ -10,11 +10,12 @@ const HEADROOM_DB := -6.0        # the score sits under hits and well under warn
 const STINGER_DB := -3.0
 const STINGER_FADE_DB_PER_S := 74.0   # out in half a second when the round is reset
 const FADE_IN_PER_S := 1.3       # an audible layer swelling
-const ENTRY_PER_S := 14.0        # a silent layer arriving on a beat: full within 75 ms
-const ENTRY_WINDOW_S := 0.1      # how late after the beat an entry may still start
+const ENTRY_PER_S := 30.0        # a silent layer arriving: full within 34 ms
+const ENTRY_LEAD_S := 0.06       # it starts this long before a beat, so the downbeat strike is heard whole
+const ENTRY_MIN_LEAD_S := 0.012  # closer to the beat than this (after a long frame) it waits for the next
 const FADE_OUT_PER_S := 0.4
 const SILENT := 0.0005
-const HOLD_S := 2.5              # a layer is kept this long after the fight drops below it
+const HOLD_S := 1.5              # a layer is kept this long after the fight drops below it
 
 var intensity := MusicIntensity.new()
 var player: AudioStreamPlayer
@@ -34,7 +35,6 @@ var _duck_hold := 0.0
 var position_source := Callable()     # tests drive the song clock; normally the player does
 var _beat := 0
 var _loop_s := 0.0
-var _latency := 0.0
 var _entering := PackedByteArray([0, 0, 0, 0])
 var _stinger_fading := false
 var _stingers := {}
@@ -89,35 +89,37 @@ func start() -> void:
 		_entering[i] = 0
 	_write_volumes()
 	_beat = 0
-	_latency = AudioServer.get_output_latency()     # not for every frame, so read once per start
 	player.volume_db = -30.0
 	player.play()
 
 
-## Where the music is that is being heard now, in seconds into the loop, or -1 when it is not playing.
+## Where the music is being mixed, in seconds into the loop, or -1 when it is not playing. A stem volume set
+## now applies to the audio mixed next, so this (not what the speaker is playing) is the clock for entries:
+## output latency delays the gain and the strike it belongs to alike, and must not be subtracted.
 func song_time() -> float:
 	if position_source.is_valid():
 		return position_source.call()
 	if not player.playing or _loop_s <= 0.0:
 		return -1.0
-	var at := player.get_playback_position() + AudioServer.get_time_since_last_mix() - _latency
+	var at := player.get_playback_position() + AudioServer.get_time_since_last_mix()
 	return fposmod(at, _loop_s)
 
 
-## True on the first frame of a new beat, if that frame is close enough to the beat to start on it.
-func _new_beat() -> bool:
+## True once per beat, on the first frame inside the lead-in just before it: a layer entering now is full
+## when the beat strikes.
+func _beat_due() -> bool:
 	var at := song_time()
 	if at < 0.0 or _loop_s <= 0.0:
 		return false
 	var beat_s := 60.0 / bpm
 	var beats := roundi(_loop_s / beat_s)
-	var count := at / beat_s
-	var beat := int(count) % beats
+	var led := fposmod(at + ENTRY_LEAD_S, _loop_s)
+	var beat := int(led / beat_s) % beats
 	var ahead := posmod(beat - _beat, beats)      # counts through the loop point
 	if ahead == 0 or ahead >= beats - 2:          # a small step back is mix-clock jitter
 		return false
 	_beat = beat
-	return (count - floorf(count)) * beat_s <= ENTRY_WINDOW_S
+	return ENTRY_LEAD_S - fmod(led, beat_s) >= ENTRY_MIN_LEAD_S
 
 
 func stop() -> void:
@@ -175,7 +177,7 @@ func update(dt: float) -> void:
 		if stinger_player.volume_db <= -39.0 or not stinger_player.playing:
 			stinger_player.stop()
 			_stinger_fading = false
-	var on_beat := _new_beat()
+	var on_beat := _beat_due()
 	if not paused_look:
 		intensity.advance(dt)
 	# a rising fight is read ahead to where it is heading, so a layer enters whole instead of creeping in

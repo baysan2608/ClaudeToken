@@ -502,34 +502,50 @@ def stem_tension():
 # ---------------------------------------------------------------------------
 
 
+# Victory and defeat say everything within STINGER_RESOLVE_S: the round resets 2.5 s after a KO, about 2.2 s
+# into the cue, and whatever still rings then is faded out. Short rings, a short room.
+STINGER_RESOLVE_S = 1.9
+STINGER_S = 3.0
+
+
+def short_ring(x, start=STINGER_RESOLVE_S, end=STINGER_S - 0.15):
+    """Closes a stereo render: untouched up to `start`, falling away to nothing by `end`."""
+    t = np.arange(x.shape[1]) / SR
+    u = np.clip((t - start) / (end - start), 0, 1)
+    return x * (10 ** (-30 * u / 20)) * (0.5 + 0.5 * np.cos(np.pi * u))
+
+
 def stinger_victory():
     r = rng("victory")
-    bus = Bus(ns(5.2), False)
-    bus.put(frame_drum(r, 90, "doum", 1.0), 0, 0.75, 0.0, rev=0.4)
-    for k, (t, f) in enumerate(((0.02, D3), (0.19, A3), (0.36, E4), (0.70, A4))):
-        bus.put(pluck(r, f, 1.0, 1.4, 0.14, 1.1), ns(t), 0.55 - 0.03 * k, -0.45 + 0.3 * k, rev=0.45)
-    bus.put(frame_drum(r, 170, "tek", 0.8), ns(0.36), 0.35, 0.3, rev=0.4)
-    bus.put(frame_drum(r, 80, "doum", 1.0), ns(0.70), 0.8, 0.0, rev=0.55)
-    bus.put(bronze(r, D4, 1.0, 1.7, 1.2), ns(0.70), 0.34, -0.2, rev=0.65)
-    bus.put(bronze(r, A4, 1.0, 1.3), ns(0.74), 0.18, 0.3, rev=0.65)
+    bus = Bus(ns(STINGER_S), False)
+    bus.put(frame_drum(r, 90, "doum", 1.0), 0, 0.75, 0.0, rev=0.35)
+    for k, (t, f) in enumerate(((0.02, D3), (0.17, A3), (0.32, E4), (0.60, A4))):
+        bus.put(pluck(r, f, 1.0, 0.6, 0.14, 1.1), ns(t), 0.55 - 0.03 * k, -0.45 + 0.3 * k, rev=0.4)
+    bus.put(frame_drum(r, 170, "tek", 0.8), ns(0.32), 0.35, 0.3, rev=0.35)
+    bus.put(frame_drum(r, 80, "doum", 1.0), ns(0.62), 0.8, 0.0, rev=0.4)
+    bus.put(bronze(r, D4, 1.0, 0.6, 1.2), ns(0.62), 0.34, -0.2, rev=0.45)
+    bus.put(bronze(r, A4, 1.0, 0.5), ns(0.66), 0.18, 0.3, rev=0.45)
     for f, pan, g in ((D3, -0.4, 0.20), (A3, 0.4, 0.17), (E4, 0.0, 0.09)):
-        bus.put(bowed(r, f, 3.6, 1.0, att=0.55, rel=2.2, bright=0.9), ns(0.66), g, pan, rev=0.5)
-    return finish(bus.mixdown("victory", rt60=2.4, wet=0.8), -15.0, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
+        bus.put(bowed(r, f, 1.9, 1.0, att=0.3, rel=1.0, bright=0.9), ns(0.58), g, pan, rev=0.35)
+    x = short_ring(bus.mixdown("victory", rt60=1.3, wet=0.7))
+    return finish(x, -15.0, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
 
 
 def stinger_defeat():
     r = rng("defeat")
-    bus = Bus(ns(5.8), False)
-    bus.put(frame_drum(r, 76, "doum", 1.0), 0, 0.85, 0.0, rev=0.55)
-    bus.put(frame_drum(r, 76, "doum", 0.6), ns(0.85), 0.5, 0.0, rev=0.55)
-    bus.put(frame_drum(r, 72, "doum", 0.35), ns(2.05), 0.35, 0.0, rev=0.7)
-    bus.put(bowed(r, D3, 4.6, 1.0, att=0.25, rel=2.6, f_end=C3, bright=0.75), ns(0.05), 0.34, -0.25, rev=0.5)
-    bus.put(bowed(r, A2, 4.6, 1.0, att=0.6, rel=2.6, f_end=A2 * 0.985, bright=0.6), ns(0.05), 0.30, 0.25, rev=0.5)
-    bus.put(bowed(r, EB4, 2.8, 1.0, att=1.0, rel=1.6, f_end=D4, bright=0.5), ns(0.9), 0.08, 0.0, rev=0.7)
-    bus.put(bronze(r, A2, 1.0, 2.2, 0.8), ns(0.02), 0.22, 0.0, rev=0.6)
-    bus.put(pluck(r, D3, 1.0, 1.3, 0.2, 0.55), ns(1.45), 0.4, 0.15, rev=0.6)
-    bus.put(pluck(r, A2, 1.0, 1.6, 0.2, 0.5), ns(2.35), 0.38, -0.15, rev=0.6)
-    return finish(bus.mixdown("defeat", rt60=2.8, wet=0.8), -16.5, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
+    bus = Bus(ns(STINGER_S), False)
+    bus.put(frame_drum(r, 76, "doum", 1.0), 0, 0.85, 0.0, rev=0.45)
+    bus.put(frame_drum(r, 76, "doum", 0.6), ns(0.55), 0.5, 0.0, rev=0.45)
+    bus.put(frame_drum(r, 72, "doum", 0.4), ns(1.30), 0.4, 0.0, rev=0.5)
+    # the fall: both bows sag while the two plucked notes step down to rest on the low A
+    bus.put(bowed(r, D3, 2.1, 1.0, att=0.15, rel=1.0, f_end=C3, bright=0.75), ns(0.05), 0.34, -0.25, rev=0.4)
+    bus.put(bowed(r, A2, 2.1, 1.0, att=0.3, rel=1.0, f_end=A2 * 0.985, bright=0.6), ns(0.05), 0.30, 0.25, rev=0.4)
+    bus.put(bowed(r, EB4, 1.4, 1.0, att=0.5, rel=0.8, f_end=D4, bright=0.5), ns(0.4), 0.08, 0.0, rev=0.5)
+    bus.put(bronze(r, A2, 1.0, 0.8, 0.8), ns(0.02), 0.22, 0.0, rev=0.45)
+    bus.put(pluck(r, D3, 1.0, 0.55, 0.2, 0.55), ns(0.85), 0.4, 0.15, rev=0.45)
+    bus.put(pluck(r, A2, 1.0, 0.65, 0.2, 0.5), ns(1.32), 0.42, -0.15, rev=0.45)
+    x = short_ring(bus.mixdown("defeat", rt60=1.3, wet=0.7))
+    return finish(x, -16.5, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
 
 
 def stinger_mastery():

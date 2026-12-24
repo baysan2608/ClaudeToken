@@ -22,6 +22,10 @@ const STACK_STEP_DB := 1.5      # ... each further one starts this much lower, s
 const STACK_MAX_DB := 4.5
 const SWAP_MARGIN_DB := 3.0     # a loop must be this much louder to take over from one that is playing
 const WARN_SWAP_MARGIN_DB := 1.0
+const FADE_IN_DB_PER_S := 110.0        # an ordinary loop swells in from LOOP_START_DB
+const LOOP_START_DB := -36.0
+const WARN_ATTACK_DB := 9.0            # a warning loop starts this far under its level ...
+const WARN_ATTACK_DB_PER_S := 300.0    # ... and is there within 30 ms: a thrown stone lands in half a second
 
 
 class Voice:
@@ -191,9 +195,12 @@ func loop(key: Variant, nm: String, stream: AudioStream, priority: int, on: bool
 	if l.name != nm or not l.player.playing:
 		l.name = nm
 		l.player.stream = stream
-		l.player.volume_db = -36.0
+		l.player.volume_db = l.target - WARN_ATTACK_DB if warning else LOOP_START_DB
 		# a random entry point keeps two copies of one loop from phasing against each other
 		l.player.play(randf() * maxf(stream.get_length() - 0.05, 0.0))
+	elif warning:
+		# taken up again while fading out (or newly hostile): no slow climb for a threat
+		l.player.volume_db = maxf(l.player.volume_db, l.target - WARN_ATTACK_DB)
 
 
 ## A free voice, else the least important one if the request outranks it (or matches it and is louder).
@@ -231,7 +238,8 @@ func update(dt: float) -> void:
 			continue
 		var p := l.player
 		if l.on:
-			p.volume_db = move_toward(p.volume_db, l.target, 110.0 * dt)
+			var rate := WARN_ATTACK_DB_PER_S if l.warning else FADE_IN_DB_PER_S
+			p.volume_db = move_toward(p.volume_db, l.target, rate * dt)
 		else:
 			p.volume_db = move_toward(p.volume_db, -40.0, 70.0 * dt)
 			if p.volume_db <= -39.0 or not p.playing:

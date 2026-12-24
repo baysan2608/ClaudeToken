@@ -20,6 +20,7 @@ const DUCKS := {
 	"tell_earth_heavy": [-4.0, 0.8], "tell_heat": [-3.5, 0.45], "tell_launch": [-3.5, 0.55],
 }
 const RIVAL_CHARGE_DB := 9.0      # a rival's charge loop is a warning, not the background it is for you
+const RIVAL_WAVE_DB := 9.0        # likewise a rival's lava wave, which can be walked into unseen
 const WARN_FOLEY_DB := -6.0       # footsteps, cloth and dashes step back while a warning plays
 
 var enabled := true
@@ -245,6 +246,9 @@ func keyed_loop(key: Variant, nm: String, on: bool, pos: Vector3, vol_db: float 
 	if nm.ends_with("_charge_loop") and cues.rival_at(pos):
 		warning = true
 		vol_db = RIVAL_CHARGE_DB
+	elif nm == "lava_wave_loop" and cues.hostile_wave_at(pos):
+		warning = true
+		vol_db += RIVAL_WAVE_DB
 	if warning:
 		_warn_t = maxf(_warn_t, 0.1)
 	pool.loop(key, nm, bank.stream(nm), bank.priority(nm), true, pos, bank.volume(nm) + vol_db, pitch,

@@ -47,9 +47,9 @@
     "defeat": {
       "kind": "stinger",
       "loop": false,
-      "samples": 255780,
+      "samples": 132300,
       "channels": 2,
-      "peak_db": -3.39,
+      "peak_db": -3.54,
       "loudness_db": -16.46
     },
     "drums": {
@@ -87,10 +87,10 @@
     "victory": {
       "kind": "stinger",
       "loop": false,
-      "samples": 229320,
+      "samples": 132300,
       "channels": 2,
-      "peak_db": -3.36,
-      "loudness_db": -14.94
+      "peak_db": -3.33,
+      "loudness_db": -14.9
     }
   },
   "full_mix_loudness_db": -13.65

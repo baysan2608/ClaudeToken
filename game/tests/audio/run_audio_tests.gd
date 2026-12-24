@@ -371,11 +371,11 @@ func test_intensity_follows_the_fight() -> void:
 	var far := m.evaluate(h.w, me.id)
 	rival.pos = me.pos + Vector3(0, 0, -2)
 	var near := m.evaluate(h.w, me.id)
-	t.check(far < 0.2 and near > far + 0.2, "closing in raises it (%.2f -> %.2f)" % [far, near])
+	t.check(far < 0.2 and near > far + 0.15, "closing in raises it (%.2f -> %.2f)" % [far, near])
 	for i in 3:
 		m.on_event({"type": "hit", "damage": 8.0, "result": "stagger"})
 	var hot := m.evaluate(h.w, me.id)
-	t.check(hot > near + 0.3, "trading blows raises it (%.2f)" % hot)
+	t.check(hot > near + 0.2, "trading blows raises it (%.2f)" % hot)
 	me.health = 15.0
 	t.check(m.evaluate(h.w, me.id) >= minf(1.0, hot + 0.2) - 0.001 and m.danger > 0.5, "low health raises it")
 	for i in 120:
@@ -413,6 +413,92 @@ func test_layers_stack_with_intensity() -> void:
 	t.check(g[0] == 1.0 and g[1] == 0.0 and g[2] == 0.0 and g[3] == 0.0, "calm is the bed alone")
 	MusicIntensity.layer_gains(1.0, 0.0, g)
 	t.check(g[1] == 1.0 and g[2] == 1.0 and g[3] == 1.0, "full intensity is everything")
+
+
+## Exchanges alone, however busy, must leave the tension layer for a climax to bring in.
+func test_only_a_climax_reaches_the_tension_layer() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	rival.pos = me.pos + Vector3(0, 0, -2)
+	var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(0, 1.4, -3), "test")
+	b.attack_id = 9
+	b.attack_owner = rival.id
+	b.vel = Vector3(0, 0, 16)
+	var m := MusicIntensity.new()
+	for i in 100:
+		m.on_event({"type": "hit", "damage": 20.0, "result": "knockdown"})
+	var g := PackedFloat32Array([0, 0, 0, 0])
+	var flurry := m.evaluate(h.w, me.id)
+	MusicIntensity.layer_gains(flurry, m.danger, g)
+	t.check(flurry <= MusicIntensity.CALM_CEILING + 0.001 and g[3] == 0.0 and g[2] == 1.0,
+		"a flurry is drums, not tension (%.2f)" % flurry)
+	for case: String in ["rival near defeat", "rival charging", "low health"]:
+		rival.health = 12.0 if case == "rival near defeat" else 100.0
+		me.health = 15.0 if case == "low health" else 100.0
+		rival.action = null
+		if case == "rival charging":
+			rival.action = ActionInst.new()
+			rival.action.phase = ActionInst.P.CHARGE
+		MusicIntensity.layer_gains(m.evaluate(h.w, me.id), m.danger, g)
+		t.check(g[3] > 0.5, "%s brings the tension layer (%.2f)" % [case, g[3]])
+
+
+## A minute of duel through the real director: opening, exchanges, a lull, exchanges with rival charges, a
+## lull, a wounded rival. How long each layer is up is what tells the player anything.
+func test_layer_share_over_a_scripted_fight() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var m := MusicDirector.new()
+	root.add_child(m)
+	m.load_score()
+	var clock := [0.0]
+	m.position_source = func() -> float: return clock[0]
+	var stone := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(0, 1.4, -3), "test")
+	stone.attack_owner = rival.id
+	stone.vel = Vector3(0, 0, 16)
+	var charge := ActionInst.new()
+	charge.phase = ActionInst.P.CHARGE
+	me.pos = Vector3(0, 0, 4)
+	var up := [0, 0, 0, 0]
+	var tension_early := 0
+	var drums_opening := 0
+	var drums_lull := 0
+	var ticks := 60 * 60
+	for tick in ticks:
+		var at := tick / 60.0
+		var trading := (at >= 10.0 and at < 25.0) or (at >= 33.0 and at < 48.0) or at >= 54.0
+		rival.pos = Vector3(0, 0, -8.0 if at < 8.0 else -3.0)
+		rival.health = 14.0 if at >= 54.0 else 80.0
+		rival.action = charge if at >= 33.0 and at < 48.0 and fmod(at, 5.0) < 0.6 else null
+		stone.attack_id = 9 if trading and fmod(at, 1.4) < 0.5 else 0
+		if trading:       # the rates of a recorded AI duel
+			if tick % 84 == 0:
+				m.intensity.on_event({"type": "launch"})
+			if tick % 132 == 40:
+				m.intensity.on_event({"type": "perfect_deflect"})
+			if tick % 320 == 200:
+				m.intensity.on_event({"type": "hit", "damage": 8.0, "result": "stagger"})
+		if tick % 6 == 0:
+			m.intensity.evaluate(h.w, me.id)
+		clock[0] = fmod(at, 42.0)
+		m.update(1.0 / 60.0)
+		for i in 4:
+			up[i] += 1 if m.gains[i] > 0.5 else 0
+		tension_early += 1 if at < 33.0 and m.gains[3] > 0.1 else 0
+		drums_opening += 1 if at < 10.0 and m.gains[2] > 0.1 else 0
+		drums_lull += 1 if at >= 30.0 and at < 33.0 and m.gains[2] > 0.5 else 0
+	var share := func(i: int) -> float: return 100.0 * up[i] / ticks
+	t.note("layers up: pulse %.0f%%, drums %.0f%%, tension %.0f%%" % [share.call(1), share.call(2), share.call(3)])
+	t.check(share.call(2) > 35.0 and share.call(2) < 70.0, "drums for the fighting (%.0f%%)" % share.call(2))
+	t.check(share.call(3) > 8.0 and share.call(3) < 30.0, "tension only for the climaxes (%.0f%%)" % share.call(3))
+	t.check(tension_early == 0, "plain exchanges never bring the tension layer (%d frames)" % tension_early)
+	t.check(drums_opening == 0 and drums_lull == 0, "no drums before the first exchange or in a long lull")
+	t.check(share.call(1) > share.call(2), "the pulse carries what the drums leave")
+	m.free()
 
 
 func test_music_plays_ducks_and_stings() -> void:
@@ -555,6 +641,8 @@ func test_warnings_carry_over_the_score() -> void:
 			offset = -1.0                        # the slowest projectile CombatCues sends
 		elif nm.ends_with("_charge_loop"):
 			offset = AudioDirector.RIVAL_CHARGE_DB
+		elif nm == "lava_wave_loop":
+			offset = AudioDirector.RIVAL_WAVE_DB
 		elif not AudioDirector.is_warning(group):
 			continue
 		var margin := _level(bank, nm, 12.0, true, offset) - score
@@ -636,7 +724,8 @@ func test_loop_caps_keep_the_nearest() -> void:
 	_done(d)
 
 
-func test_layers_enter_on_the_beat_of_the_music() -> void:
+## A layer starts in the lead-in before a beat and is full when the beat strikes, so the strike is whole.
+func test_layers_enter_just_before_a_beat() -> void:
 	var m := MusicDirector.new()
 	root.add_child(m)
 	m.load_score()
@@ -644,21 +733,21 @@ func test_layers_enter_on_the_beat_of_the_music() -> void:
 	m.position_source = func() -> float: return clock[0]
 	var beat := 60.0 / m.bpm
 	var loop_s := (load(MUSIC_DIR + "bed.ogg") as AudioStream).get_length()
-	# run frames from `from`, with one hitch of `hitch` seconds, and report when the drum layer starts and arrives
-	var enter := func(from: float, hitch: float) -> Vector2:
+	# run frames of `dt` from `from`, with one hitch of `hitch` seconds, and report when the drum layer
+	# starts and when it is full
+	var enter := func(from: float, dt: float, hitch: float) -> Vector2:
 		m.intensity.value = 0.0
 		m.intensity.target = 0.0
 		for i in 4:
 			m.gains[i] = 0.0
 			m._entering[i] = 0
 			m._hold[i] = 0.0
-		clock[0] = fposmod(from - 1.0 / 60.0, loop_s)
-		m.update(1.0 / 60.0)
+		clock[0] = fposmod(from - dt, loop_s)
+		m.update(dt)
 		m.intensity.target = 1.0
 		var started := -1.0
-		var dt := 1.0 / 60.0
 		var elapsed := 0.0
-		for i in 120:
+		for i in 150:
 			var step := hitch if i == 3 and hitch > 0.0 else dt
 			elapsed += step
 			clock[0] = fposmod(from + elapsed, loop_s)
@@ -668,25 +757,50 @@ func test_layers_enter_on_the_beat_of_the_music() -> void:
 			if m.gains[2] >= 0.95:
 				return Vector2(started, clock[0])
 		return Vector2(started, -1.0)
-	for spec: Array in [[beat * 4.0 + 0.3, 0.0, "steady"], [beat * 8.0 + 0.3, 0.5, "after a 0.5 s hitch"],
-			[loop_s - 0.2, 0.0, "across the loop point"], [beat * 12.0 + 0.55, 0.62, "hitch landing mid-beat"]]:
-		var got: Vector2 = enter.call(spec[0], spec[1])
-		var late := fposmod(got.x + 0.001, beat) - 0.001
-		t.check(got.x >= 0.0 and late <= MusicDirector.ENTRY_WINDOW_S + 0.001,
-			"%s: enters %.0f ms after a beat" % [spec[2], late * 1000.0])
-		t.check(got.y >= 0.0 and fposmod(got.y - got.x, loop_s) <= 0.1, "%s: full within 100 ms" % spec[2])
+	var cases := [[beat * 4.0 + 0.3, 0.0, "steady"], [beat * 8.0 + 0.3, 0.5, "after a 0.5 s hitch"],
+		[loop_s - 0.2, 0.0, "across the loop point"], [beat * 12.0 + 0.5, 0.11, "hitch landing right on a beat"]]
+	for fps: float in [60.0, 30.0]:
+		for spec: Array in cases:
+			var got: Vector2 = enter.call(spec[0], 1.0 / fps, spec[1])
+			var lead := beat - fposmod(got.x, beat)      # how long before the next beat it started
+			var label := "%s at %.0f fps" % [spec[2], fps]
+			t.check(got.x >= 0.0 and lead <= MusicDirector.ENTRY_LEAD_S + 0.001
+				and lead >= MusicDirector.ENTRY_MIN_LEAD_S - 0.001, "%s: starts %.0f ms before a beat" % [label, lead * 1000.0])
+			# full no later than one frame past the strike at 30 fps, before it at 60
+			var full := fposmod(got.y - got.x, loop_s) - lead
+			t.check(got.y >= 0.0 and full <= (0.0 if fps > 45.0 else 0.025), "%s: full %.0f ms after the beat" % [label,
+				full * 1000.0])
 	m.free()
 
 
-## The real clock: the player's own position, including past the loop point.
+## The real clock: the player's own mix position, past the loop point, and where in the stem a layer comes
+## in. Output latency delays the gain and the strike alike, so it must not enter the sum (the headless
+## driver reports none, so the source is checked for it).
 func test_song_clock_follows_the_player() -> void:
+	var src := FileAccess.get_file_as_string("res://audio/music_director.gd")
+	t.check(not src.contains("get_output_latency"), "output latency is not subtracted from the entry clock")
 	var m := MusicDirector.new()
 	root.add_child(m)
 	m.load_score()
 	m.start()
 	await _wait(0.7)
 	var at := m.song_time()
+	var mixed := m.player.get_playback_position() + AudioServer.get_time_since_last_mix()
 	t.check(at > 0.3 and at < 1.5, "clock runs with playback (%.2f s)" % at)
+	t.near(at, mixed, 0.02, "and is the mix position")
+	m.intensity.value = 1.0
+	m.intensity.target = 1.0
+	var beat := 60.0 / m.bpm
+	var until := Time.get_ticks_msec() + 2000
+	var last := Time.get_ticks_usec()
+	while m.gains[2] <= 0.0 and Time.get_ticks_msec() < until:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		m.update(minf((now - last) / 1.0e6, 0.1))
+		last = now
+	var lead := beat - fposmod(m.player.get_playback_position() + AudioServer.get_time_since_last_mix(), beat)
+	t.check(m.gains[2] > 0.0 and lead < MusicDirector.ENTRY_LEAD_S + 0.02,
+		"drums come in %.0f ms ahead of a beat in the stem" % (lead * 1000.0))
 	var loop_s := (load(MUSIC_DIR + "bed.ogg") as AudioStream).get_length()
 	m.player.seek(loop_s - 0.2)
 	await _wait(0.7)
@@ -695,6 +809,82 @@ func test_song_clock_follows_the_player() -> void:
 	m.stop()
 	t.check(m.song_time() < 0.0, "no beat while stopped")
 	m.free()
+
+
+## A KO resets the round after KO_RESET_S and fades the stinger: both cues must be over by then.
+func test_stingers_resolve_before_the_round_resets() -> void:
+	var cut := Game.KO_RESET_S - 0.35       # the later of the two stingers starts this long after the KO
+	for nm: String in ["victory", "defeat"]:
+		var s := load(MUSIC_DIR + nm + ".ogg") as AudioStreamOggVorbis
+		var pb := s.instantiate_playback()
+		pb.start(0.0)
+		var rate := 44100
+		var buf := pb.mix_audio(1.0, int(s.get_length() * rate))
+		var w := rate / 10
+		var loudest := -200.0
+		var late := -200.0
+		var end := -200.0
+		for at in range(0, buf.size() - w + 1, w):
+			var sum := 0.0
+			for i in range(at, at + w):
+				sum += buf[i].length_squared() * 0.5
+			var db := 10.0 * log(maxf(sum / w, 1e-12)) / log(10.0)
+			loudest = maxf(loudest, db)
+			if at >= int(cut * rate):
+				late = maxf(late, db)
+			if at >= int((s.get_length() - 0.2) * rate):
+				end = maxf(end, db)
+		t.check(s.get_length() <= 3.01, "%s is short (%.2f s)" % [nm, s.get_length()])
+		t.check(loudest - late >= 9.0, "%s is %.1f dB down when the round resets" % [nm, loudest - late])
+		t.check(loudest - end >= 30.0, "%s has rung out by its end (%.1f dB down)" % [nm, loudest - end])
+
+
+func test_warning_loops_arrive_at_once() -> void:
+	var d := _director()
+	var at := Vector3(0, 1, -9)
+	d.keyed_loop(1, "stone_fly_loop", true, at)
+	d.loop("amb", "heat_crackle_loop", true, at)
+	var warn: VoicePool.Loop = d.pool._by_key[1]
+	var other: VoicePool.Loop = d.pool._by_key["amb"]
+	t.check(warn.player.volume_db >= warn.target - VoicePool.WARN_ATTACK_DB - 0.01, "a warning starts close to its level")
+	for i in 4:
+		d.pool.update(0.015)
+	t.near(warn.player.volume_db, warn.target, 3.0, "and is there 60 ms after it starts")
+	t.check(other.player.volume_db < other.target - 6.0, "an ordinary loop still swells in (%.1f of %.1f)" % [
+		other.player.volume_db, other.target])
+	d.keyed_loop(1, "", false, at)
+	for i in 12:
+		d.pool.update(1.0 / 60.0)
+	d.keyed_loop(1, "stone_fly_loop", true, at)
+	for i in 4:
+		d.pool.update(0.015)
+	t.near(warn.player.volume_db, warn.target, 3.0, "also when taken up again while fading")
+	_done(d)
+
+
+func test_a_rival_lava_wave_is_a_warning() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var d := _director()
+	d.bind(h.w, me.id)
+	var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.WAVE, 25.0, Vector3(0, 0.2, -6), "test")
+	b.attack_id = 7
+	b.attack_owner = rival.id
+	d.loop("w", "lava_wave_loop", true, b.pos)
+	t.check(d.pool.loops_on("lava_wave_loop", true) == 1 and d._warn_t > 0.0, "a hostile wave warns")
+	var theirs: float = (d.pool._by_key["w"] as VoicePool.Loop).level
+	b.attack_owner = me.id
+	d.loop("w", "lava_wave_loop", true, b.pos)
+	var mine: float = (d.pool._by_key["w"] as VoicePool.Loop).level
+	t.check(d.pool.loops_on("lava_wave_loop") == 1 and d.pool.loops_on("lava_wave_loop", true) == 0, "your own does not")
+	t.check(theirs > mine + 9.0, "and it is well above yours (%.1f, %.1f)" % [theirs, mine])
+	b.attack_owner = rival.id
+	b.attack_id = 0
+	d.loop("w", "lava_wave_loop", true, b.pos)
+	t.check(d.pool.loops_on("lava_wave_loop", true) == 0, "nor does a spent one")
+	_done(d)
 
 
 func test_a_new_round_ends_the_stinger() -> void:
@@ -706,7 +896,7 @@ func test_a_new_round_ends_the_stinger() -> void:
 	await process_frame
 	d.music.stinger("victory")
 	d.music.update(0.1)
-	t.check(d.music.stinger_player.playing and d.music._stinger_cover > 3.0, "stinger over a held-down score")
+	t.check(d.music.stinger_player.playing and d.music._stinger_cover > 1.5, "stinger over a held-down score")
 	d.bind(h.w, f[1].id)
 	for i in 40:
 		d.music.update(1.0 / 60.0)

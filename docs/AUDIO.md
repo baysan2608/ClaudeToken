@@ -6,7 +6,7 @@ library, the adaptive score, the stingers and the ambience. Runtime code is in `
 | Item | Location |
 |---|---|
 | Effects generator | `tools/audio/synth_sfx.py` -> `game/assets/audio/*.wav` + `manifest.json` (132 mono WAV, 8.8 MiB) |
-| Music and ambience generator | `tools/audio/synth_music.py` -> `game/assets/audio/music/*.ogg` + `music.json` (9 files, 2.7 MiB) |
+| Music and ambience generator | `tools/audio/synth_music.py` -> `game/assets/audio/music/*.ogg` + `music.json` (9 files, 2.6 MiB) |
 | Checks | `tools/audio/validate_sfx.py` (files), `tools/audio/analyze_sfx.py` (loudness, spectra, PNG sheets), `game/tests/audio/run_audio_tests.gd` (in game) |
 | Python dependencies | `tools/audio/requirements.txt`; `ffmpeg` with libvorbis for the OGG files |
 
@@ -24,6 +24,8 @@ tools/scripts/test_all.sh --import                    # re-import and run every 
 tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd                        # single and stacked hits
 tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd -- --warnings --out=DIR
 tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd -- --fight=60 --autoplay=soak:90
+# how long each score layer is up, over AI duels run through the real sim and director (under a minute)
+tools/scripts/godot.sh --headless -s res://tests/audio/measure_layers.gd
 ```
 
 `synth_sfx.py`: `--list`, `--only NAME...` (manifest is rewritten only on a full run), `--out DIR`, `--audit`.
@@ -40,10 +42,11 @@ script change that produced them.
 * **Warnings**: `tell_earth`, `tell_earth_heavy`, `tell_heat`, `tell_lightning`, `tell_launch` and
   `charge_ready` are distinct rising patterns, positioned at the rival; hostile stone, water and ice in flight
   carry their own loop (`*_fly_loop`), so direction can be heard. A rival's charge loop is played 9 dB louder
-  than your own and with the warning distance curve.
+  than your own and with the warning distance curve; so is a rival's lava wave (`lava_wave_loop`, +9 dB).
 * **Score** (original): 90 BPM, 4/4, 16 bars (42.667 s, 1,881,600 samples per stem), D mode without a third.
   Frame drums, wood and stone strikes, bowed and plucked string models, low drones and bronze resonances.
-  Stems: `bed`, `pulse`, `drums`, `tension`. Stingers: `victory`, `defeat`, `mastery`.
+  Stems: `bed`, `pulse`, `drums`, `tension`. Stingers: `victory`, `defeat`, `mastery`. `victory` and `defeat`
+  are 3 s long and resolve by 1.9 s, because the round resets (and fades them) about 2.2 s in.
 * **Ambience**: `amb_mesa` (40 s stereo wind loop), `amb_spout` (7 s water loop placed at two points) and
   occasional `vane_creak` takes.
 * Peaks are -3 dBFS for every WAV. Loops are periodic by construction; no crossfade is needed or wanted.
@@ -91,6 +94,8 @@ Master    hard limiter, ceiling -1 dB, no pre-gain
   * Warnings (`tell_*`, `charge_ready`, `*_fly_loop`, a rival's charge loop): no change inside 4 m, then
     0.3 dB per metre (-2.4 dB at 12 m), never more than -6 dB.
   * `PAN_COMP_DB` (+3) undoes the engine's pan law, so a centred sound plays at loudness + volume + distance.
+* **Warning loops arrive at once**: they start 9 dB under their level and reach it within 30 ms (ordinary loops
+  swell in from -36 dB), because a thrown stone is only in the air for about half a second.
 * **Warnings win**: each `tell_*` ducks the score 3.5-4 dB, footsteps, cloth and dashes drop 6 dB while a warning
   plays, and at 12 m every warning measures at least 4 dB above the score with all four layers up.
 * **Priority** (manifest `priority`): warnings 100, parry and hit feedback 85-96, interface 90, elements 45-75,
@@ -100,11 +105,23 @@ Master    hard limiter, ceiling -1 dB, no pre-gain
   and a newcomer needs 3 dB (warnings 1 dB) to take over. A rival's loops are counted apart from yours.
 * **Limiter**: a near heavy hit reaches the master at about -5 dBFS, so single sounds are not limited. Big
   one-shots (priority 75+) that start within 80 ms of each other give way by 1.5 dB each, at most 4.5 dB.
-  Measured in the engine: 0 dB gain reduction on single hits, 1-3 dB on stacked ones, at most about 1.5 dB in
-  recorded automated fights (about -15 to -17 LUFS integrated).
-* **Music**: stems at -6 dB headroom. New layers wait for a beat of the playing stream (position read from the
-  player, so a hitch cannot drift it) and arrive within 75 ms. Impacts duck it 3-6.5 dB for 0.2-0.8 s; a
+  Measured in the engine: 0 dB gain reduction on single hits, 1-2 dB on stacked ones, and up to 3 dB (over 0.5 dB
+  in about 2% of 50 ms blocks) in recorded automated fights, about -15 LUFS integrated.
+* **Music**: stems at -6 dB headroom. A new layer starts 12-60 ms before a beat of the playing stream and is full
+  within 34 ms, so the downbeat strike is heard whole. The clock is the player's mix position (so a hitch cannot
+  drift it); output latency is not subtracted, since it delays the gain and the strike alike. Impacts duck it 3-6.5 dB for 0.2-0.8 s; a
   stinger pulls it down 9 dB. A new round or scenario fades the stinger out in half a second.
+
+## Intensity
+
+`MusicIntensity` reads the fight; the numbers are constants at the top of `music_intensity.gd`.
+
+* Rival present, proximity, a live hazard and recent exchanges (each adds its share of what is left, half-life
+  3 s) add up to at most 0.70. That reaches pulse (from 0.18) and drums (from 0.47) but never tension.
+* Only a climax goes past it: low health, a rival below 40 health, a rival winding a charge.
+* A layer is held 1.5 s after the fight drops below it, then fades at 0.4 per second.
+* Measured with `measure_layers.gd` (two AI duels of 12 min each): drums up 56-60% of the time, tension 14-16%,
+  pulse 97%. The AI fights more steadily than a person probably will; retune from real play.
 
 ## Import settings
 

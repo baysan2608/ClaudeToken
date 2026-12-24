@@ -77,6 +77,17 @@ func rival_at(at: Vector3) -> bool:
 	return false
 
 
+## True when a lava wave that can hurt the player is at `at`.
+func hostile_wave_at(at: Vector3) -> bool:
+	if world == null:
+		return false
+	for b in world.bodies:
+		if b.alive and b.form == Sim.Form.WAVE and b.attack_id != 0 and b.attack_owner != player_id \
+				and b.pos.distance_squared_to(at) < 0.01:
+			return true
+	return false
+
+
 ## Call before the effect layer handles the same events, so their sounds can be sized by mass.
 func handle(events: Array[Dictionary]) -> void:
 	for e in events:
@@ -159,7 +170,7 @@ func update_flight(listener_pos: Vector3) -> void:
 		if not b.alive or b.attack_id == 0 or b.attack_owner == player_id or b.controller >= 0:
 			continue
 		if b.form == Sim.Form.WAVE or b.form == Sim.Form.PUDDLE or b.form == Sim.Form.POOL:
-			continue     # waves already roar through their lava loop
+			continue     # a wave roars through its lava loop (a warning when hostile: AudioDirector.keyed_loop)
 		var speed := b.vel.length()
 		if speed < FLY_MIN_SPEED:
 			continue
