@@ -380,9 +380,16 @@ func _drill(d: String) -> void:
 				it.set(_held + "_pressed", true)
 				it.set(_held + "_held", true)
 		"melt":
-			_held = "tech"
-			_held_t = 2
-			it.tech_held = true
+			# Grip, wait for it to run, let go. Whoever dropped the last one starts over.
+			var b := w.held(p)
+			if b != null and b.phase == Sim.Phase.MOLTEN and b.liquid > 0.95:
+				it.tech_released = true
+			elif p.action != null and p.action.id == "fire_tech":
+				it.tech_held = true
+			elif p.action == null and _cool <= 0:
+				it.tech_pressed = true
+				it.tech_held = true
+				_cool = 90
 		"boil":
 			if p.element != 2:
 				it.element_select = 2
