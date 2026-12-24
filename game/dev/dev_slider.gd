@@ -1,0 +1,171 @@
+class_name DevSlider
+extends Control
+## One compact slider row for touch: [-]  label .... value  [+] over a track.
+## The whole row is the drag target; it claims a drag only when it moves
+## sideways, so scrolling the panel over it never changes a value. -/+ step by
+## one, a tap on the track jumps there, a tap on a changed value resets it.
+
+signal value_changed(value: float)    # user edits only
+signal reset_requested
+
+const CLAIM_PT := 6.0
+
+var label := ""
+var lo := 0.0
+var hi := 1.0
+var step := 0.01
+var value := 0.0
+var base := NAN                      # shipped value: tick on the track, "changed" state
+var formatter := Callable()          # float -> String
+var u := 1.0                         # viewport units per point
+
+var _press := false
+var _claimed := false
+var _rejected := false
+var _start := Vector2.ZERO
+
+
+static func create(text: String, mn: float, mx: float, st: float, unit_u: float) -> DevSlider:
+	var s := DevSlider.new()
+	s.label = text
+	s.lo = mn
+	s.hi = mx
+	s.step = st
+	s.u = unit_u
+	s.value = mn
+	s.custom_minimum_size = Vector2(0, round(56.0 * unit_u))
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.mouse_filter = Control.MOUSE_FILTER_PASS
+	s.focus_mode = Control.FOCUS_NONE
+	return s
+
+
+func set_value_quiet(v: float) -> void:
+	value = v
+	queue_redraw()
+
+
+func is_changed() -> bool:
+	return not is_nan(base) and not is_equal_approx(value, base)
+
+
+func text() -> String:
+	if formatter.is_valid():
+		return formatter.call(value)
+	return String.num(value, 2)
+
+
+func _button_w() -> float:
+	return round(38.0 * u)
+
+
+func track_rect() -> Rect2:
+	var x0 := _button_w() + 12.0 * u
+	var x1 := size.x - _button_w() - 12.0 * u
+	return Rect2(x0, size.y - 16.0 * u, maxf(x1 - x0, 1.0), 4.0 * u)
+
+
+func _snap(v: float) -> float:
+	return clampf(lo + round((v - lo) / step) * step, lo, hi)
+
+
+func _user_set(v: float) -> void:
+	v = _snap(v)
+	if is_equal_approx(v, value):
+		return
+	value = v
+	queue_redraw()
+	value_changed.emit(v)
+
+
+func _value_at(x: float) -> float:
+	var t := track_rect()
+	return lerpf(lo, hi, clampf((x - t.position.x) / t.size.x, 0.0, 1.0))
+
+
+func nudge(dir: int) -> void:
+	_user_set(value + step * dir)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed:
+			_press = true
+			_claimed = false
+			_rejected = false
+			_start = mb.position
+			queue_redraw()
+		elif _press:
+			_press = false
+			if _claimed:
+				accept_event()
+			elif not _rejected and mb.position.distance_to(_start) <= CLAIM_PT * u:
+				_tap(mb.position)
+			queue_redraw()
+	elif event is InputEventMouseMotion and _press:
+		var p := (event as InputEventMouseMotion).position
+		if not _claimed and not _rejected:
+			var d := (p - _start).abs()
+			if d.x > CLAIM_PT * u and d.x > d.y and _start.x > _button_w() and _start.x < size.x - _button_w():
+				_claimed = true
+			elif d.y > CLAIM_PT * u:
+				_rejected = true
+		if _claimed:
+			_user_set(_value_at(p.x))
+			accept_event()
+
+
+func _tap(p: Vector2) -> void:
+	if p.x <= _button_w() + 4.0 * u:
+		nudge(-1)
+	elif p.x >= size.x - _button_w() - 4.0 * u:
+		nudge(1)
+	elif p.y < size.y * 0.5:
+		if is_changed() and p.x > size.x * 0.55:
+			reset_requested.emit()
+	else:
+		_user_set(_value_at(p.x))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SCROLL_BEGIN:
+		_rejected = true
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		_press = false
+
+
+func _draw() -> void:
+	var font := ThemeDB.fallback_font
+	var fs := int(round(15.0 * u))
+	var bw := _button_w()
+	var changed := is_changed()
+	var accent := Color(1.0, 0.8, 0.45) if changed else UiStyle.ACCENT
+	# Step buttons.
+	for side in 2:
+		var r := Rect2(0.0 if side == 0 else size.x - bw, 5.0 * u, bw, size.y - 10.0 * u)
+		draw_style_box(UiStyle._box(UiStyle.SURFACE_RAISED, UiStyle.LINE, int(8.0 * u), 0), r)
+		var c := r.get_center()
+		var a := 6.0 * u
+		draw_line(c - Vector2(a, 0), c + Vector2(a, 0), UiStyle.INK, 2.0 * u, true)
+		if side == 1:
+			draw_line(c - Vector2(0, a), c + Vector2(0, a), UiStyle.INK, 2.0 * u, true)
+	# Label and value.
+	var t := track_rect()
+	var val := text() + ("  ↺" if changed else "")
+	var vw := font.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var ty := 21.0 * u
+	draw_string(font, Vector2(t.position.x, ty), label, HORIZONTAL_ALIGNMENT_LEFT, maxf(t.size.x - vw - 8.0 * u, 1.0), fs, UiStyle.INK)
+	draw_string(font, Vector2(t.end.x - vw, ty), val, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, accent if changed else UiStyle.INK_DIM)
+	# Track, fill, shipped-value tick, knob.
+	var k := clampf((value - lo) / maxf(hi - lo, 1e-6), 0.0, 1.0)
+	draw_rect(t, Color(1, 1, 1, 0.16))
+	draw_rect(Rect2(t.position, Vector2(t.size.x * k, t.size.y)), Color(accent, 0.85))
+	if not is_nan(base):
+		var bx := t.position.x + t.size.x * clampf((base - lo) / maxf(hi - lo, 1e-6), 0.0, 1.0)
+		draw_rect(Rect2(bx - 1.0 * u, t.position.y - 4.0 * u, 2.0 * u, t.size.y + 8.0 * u), Color(1, 1, 1, 0.55))
+	var knob := Vector2(t.position.x + t.size.x * k, t.get_center().y)
+	draw_circle(knob, (11.0 if _claimed else 9.0) * u, Color.WHITE)
+	draw_circle(knob, (7.0 if _claimed else 5.0) * u, accent)

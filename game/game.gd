@@ -47,6 +47,7 @@ var _auto_quality := true
 var _q_timer := 0.0
 var _q_eval_t := 0.0
 var _down := {}              # actor id -> seconds spent at 0 HP
+var dev: DevTools            # test / tuning tools (docs/DEV_TOOLS.md)
 
 
 func _ready() -> void:
@@ -115,6 +116,7 @@ func _ready() -> void:
 		progress.path = "user://autoplay_progress.cfg"
 		start = autoplay.scenario
 	load_scenario(start)
+	dev = DevTools.attach(self)
 	# Compile every effect's shaders once, out of sight under the floor, so the first
 	# lava or lightning of a session doesn't hitch or flash unlit.
 	body_views.pool.prewarm(Vector3(0, -6, 0))
@@ -229,7 +231,7 @@ func _resume() -> void:
 	_paused = false
 	get_tree().paused = false
 	hub.release_all()
-	Engine.time_scale = 1.0
+	Engine.time_scale = dev.time_scale if dev else 1.0
 
 
 func _resume_and_close() -> void:
@@ -280,16 +282,22 @@ func _physics_process(_dt: float) -> void:
 	if autoplay:
 		f = autoplay.frame(self)
 	cam.add_input(f.cam_delta)
+	if dev and not dev.sim_gate(f):
+		return     # slow motion / freeze: the sim does not step this tick
 	intents[player.id] = pc.build(f, cam.yaw)
 	if ai:
-		intents[opponent.id] = ai.think(Sim.DT)
+		intents[opponent.id] = dev.ai_intent(ai) if dev else ai.think(Sim.DT)
 	_scenario_tick()
 	var t0 := Time.get_ticks_usec()
 	world.step(intents)
 	perf.sim_us(Time.get_ticks_usec() - t0)
+	if dev:
+		dev.after_step()
 	if _ko_tick():
 		return     # round reset: the fresh scenario runs from the next tick
 	var evs := world.take_events()
+	if dev:
+		dev.observe(evs)
 	fx.handle(evs)
 	_challenges(evs)
 	for e in evs:
@@ -435,18 +443,23 @@ func _update_challenge_text() -> void:
 func _process(dt: float) -> void:
 	if world == null:
 		return
-	perf.frame(dt)
-	_adapt_quality(dt)
+	var real_dt := dt / maxf(Engine.time_scale, 0.01)
+	perf.frame(real_dt)
+	_adapt_quality(real_dt)
 	var alpha := Engine.get_physics_interpolation_fraction()
+	var view_dt := dt
+	if dev:
+		alpha = dev.render_alpha(alpha)
+		view_dt = dev.view_dt(dt)
 	for a in world.actors:
-		fighters[a.id].render(a, alpha, dt)
+		fighters[a.id].render(a, alpha, view_dt)
 	body_views.render(alpha)
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
 	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
 	if capture:
 		capture.apply(self, dt)
-	fx.update_continuous(dt)
+	fx.update_continuous(view_dt)
 	hub.set_context(_hud_context(tgt))
 	if hud.show_debug:
 		hud.debug_lines = _debug_lines()

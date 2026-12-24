@@ -1,0 +1,84 @@
+extends SceneTree
+## Screenshots of the running game with the dev panel, at the real window size
+## (tools/scripts/capture.sh records 1280x720 movies, which crops device sizes).
+##   tools/scripts/godot.sh --render --resolution 2532x1170 --fixed-fps 10 -s res://dev/shot_panel.gd -- \
+##       --autoplay=flagship:9999 --touchui --devdpi=460 --out=/abs/dir --panels=fight,tuning
+## iPad: --resolution 2732x2048 and --devdpi=264. The window must fit the X screen
+## (docs/DEV_TOOLS.md has the Xvfb line). --autoplay keeps saved progress and tuning out.
+## Panels: closed, fight, rival, spawn, scenario, view, tuning, tuned, debug, paused
+
+const WARMUP_FRAMES := 24
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _arg(name: String, fallback: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + name + "="):
+			return a.substr(name.length() + 3)
+	return fallback
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _run() -> void:
+	await process_frame
+	var out := _arg("out", "user://shots")
+	var shots := _arg("panels", "fight,spawn,tuning").split(",")
+	DirAccess.make_dir_recursive_absolute(out)
+	var game: Game = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(game)
+	await _frames(WARMUP_FRAMES)
+	var dev := game.dev
+	dev.tuning_path = "user://shot_tuning.cfg"
+	for shot in shots:
+		dev.close_panel()
+		match shot:
+			"closed":
+				pass
+			"fight":
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray(["fight"]))
+			"rival", "spawn", "scenario", "view":
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray([shot]))
+				if shot == "spawn":
+					dev.spawn("lava")
+					dev.spawn("stone45")
+			"tuning":
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray(["tuning"]))
+			"tuned":
+				dev.apply_preset("Forgiving")
+				dev.tune("pour.wave_speed", 9.5)
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray(["Fire / Lava"]))
+				dev.readout_on = true
+			"debug":
+				dev.set_debug_draw(true)
+				dev.spawn("stone200")
+				dev.spawn("puddle")
+				dev.set_time_scale(0.25)
+				dev.infinite_focus = true
+				dev.readout_on = true
+			"paused":
+				game.hub._on_pause()
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray(["fight"]))
+		await _frames(int(_arg("settle", "8")))
+		await RenderingServer.frame_post_draw
+		var img := root.get_texture().get_image()
+		var path := out.path_join(shot + ".png")
+		img.save_png(path)
+		print("shot %s %dx%d" % [path, img.get_width(), img.get_height()])
+		if shot == "paused":
+			game._resume_and_close()
+		if shot == "debug":
+			dev.set_debug_draw(false)
+			dev.set_time_scale(1.0)
+	quit()

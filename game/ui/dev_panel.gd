@@ -1,0 +1,672 @@
+class_name DevPanel
+extends Control
+## The test / tuning panel: docked right, about 40 % of an iPhone (less on iPad),
+## collapsible sections, 44 pt targets; the fight stays in view beside it. Draws
+## also the "tuned / modified" badge and the training readout. All actions go through
+## DevTools; this node is only the view.
+
+const SECTIONS: Array[String] = ["fight", "rival", "spawn", "scenario", "view", "tuning"]
+const SECTION_NAMES := {"fight": "Time and fighter", "rival": "Rival", "spawn": "Spawn at marker",
+	"scenario": "Scenario", "view": "View", "tuning": "Live tuning"}
+const PHONE_FRACTION := 0.40
+const TABLET_FRACTION := 0.31
+const SPAWN_BUTTONS := [["stone20", "Stone 20 kg"], ["stone45", "Stone 45 kg"], ["stone200", "Stone 200 kg"],
+	["lava", "Lava pool"], ["puddle", "Puddle"], ["ice", "Ice shard"]]
+
+var dev: DevTools
+
+var u := 1.0                         # viewport units per point
+var _vp := Vector2.ZERO
+var _insets := Vector4.ZERO
+var _ppm := 0.0
+var _override := false
+var _tablet := false
+var _open := false
+var _width := 0.0
+
+var _dock: PanelContainer
+var _scroll: ScrollContainer
+var _box: VBoxContainer
+var _title_sub: Label
+var _badge: PanelContainer
+var _badge_label: Label
+var _readout: PanelContainer
+var _move_label: Label
+var _guard_label: Label
+
+var _headers := {}                   # id -> Button
+var _bodies := {}                    # id -> VBoxContainer
+var _open_sections := {"fight": true}
+var _open_groups := {}
+var _group_headers := {}
+var _group_bodies := {}
+var _sliders := {}                   # rule id / "speed" / "ai_*" -> DevSlider
+var _toggles := {}                   # key -> Button (toggle_mode)
+var _choices := {}                   # key -> {value: Button}
+var _quick := {}
+var _bodies_label: Label
+var _rival_note: Label
+var _status: Label
+var _preset_label: Label
+var _refresh_t := 0.0
+var _tuned_text := ""
+var _tuned_rev := -1
+
+
+func _init() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(_relayout)
+	_relayout()
+
+
+# ================================================================ public
+
+func is_open() -> bool:
+	return _open
+
+
+func open() -> void:
+	if _open:
+		return
+	_open = true
+	_dock.visible = true
+	refresh()
+
+
+func close() -> void:
+	_open = false
+	_dock.visible = false
+
+
+## Pin the screen inputs (tests, screenshots).
+func configure(vp_size: Vector2, insets: Vector4, px_per_mm: float) -> void:
+	_override = true
+	_vp = vp_size
+	_insets = insets
+	_ppm = px_per_mm
+	_rebuild()
+
+
+## Area the dock covers, in viewport units (empty when closed).
+func dock_rect() -> Rect2:
+	if not _open:
+		return Rect2()
+	return Rect2(_vp.x - _width, 0, _width, _vp.y)
+
+
+func blocks(pos: Vector2) -> bool:
+	return _open and dock_rect().has_point(pos)
+
+
+func covered_width() -> float:
+	return _width if _open else 0.0
+
+
+## Share of the screen width covered.
+func covered_fraction() -> float:
+	return covered_width() / _vp.x if _vp.x > 0.0 else 0.0
+
+
+## Viewport units per millimetre the panel is laid out with.
+func screen_ppm() -> float:
+	return _ppm
+
+
+func wants_spawn_marker() -> bool:
+	return _open and _open_sections.get("spawn", false)
+
+
+func show_sections(ids: PackedStringArray) -> void:
+	for id in SECTIONS:
+		_open_sections[id] = ids.has(id)
+	for g in Tuning.GROUPS:
+		_open_groups[g] = ids.has(g)
+	for s in ids:
+		if Tuning.GROUPS.has(s):
+			_open_sections["tuning"] = true
+	_apply_open_state()
+	refresh()
+	# Bring the first requested group, else the first section, to the top.
+	var target: Control = null
+	for g in Tuning.GROUPS:
+		if ids.has(g):
+			target = _group_headers[g]
+			break
+	if target == null and ids.size() > 0:
+		target = _headers.get(ids[0], null)
+	if target != null:
+		_scroll_to.call_deferred(target)
+
+
+func _scroll_to(c: Control) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(c) and c.is_visible_in_tree():
+		_scroll.scroll_vertical = int(_scroll.scroll_vertical + c.global_position.y - _scroll.global_position.y)
+
+
+func slider(id: String) -> DevSlider:
+	return _sliders.get(id, null)
+
+
+func toggle(key: String) -> Button:
+	return _toggles.get(key, null)
+
+
+func choice(key: String, value: Variant) -> Button:
+	return (_choices.get(key, {}) as Dictionary).get(value, null)
+
+
+# ================================================================ layout
+
+func _relayout() -> void:
+	if not _override:
+		var vp := get_viewport()
+		_vp = vp.get_visible_rect().size
+		_insets = UiScale.safe_insets(vp)
+		_ppm = UiScale.px_per_mm(vp)
+	_rebuild()
+
+
+func _rebuild() -> void:
+	var scroll_at := _scroll.scroll_vertical if _scroll != null else 0
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	_headers.clear()
+	_bodies.clear()
+	_group_headers.clear()
+	_group_bodies.clear()
+	_sliders.clear()
+	_toggles.clear()
+	_choices.clear()
+	_quick.clear()
+	_tablet = _vp.y / maxf(_ppm, 0.001) > 115.0
+	u = _ppm * (8.5 if _tablet else 7.4) / 44.0
+	_width = round(_vp.x * (TABLET_FRACTION if _tablet else PHONE_FRACTION) + _insets.z)
+	theme = _build_theme()
+	_build_badge()
+	_build_dock()
+	_dock.visible = _open
+	_apply_open_state()
+	refresh()
+	if scroll_at > 0:
+		_scroll.set_deferred("scroll_vertical", scroll_at)
+
+
+func _build_theme() -> Theme:
+	var t := UiStyle.build_theme(15.0 * u / 3.1)
+	var pad := int(8.0 * u)
+	var rad := int(8.0 * u)
+	var normal := UiStyle._box(UiStyle.SURFACE_RAISED, UiStyle.LINE, rad, pad)
+	var hover := UiStyle._box(UiStyle.SURFACE_HOVER, Color(1, 1, 1, 0.24), rad, pad)
+	var pressed := UiStyle._box(Color(0.2, 0.3, 0.42, 1.0), Color(UiStyle.ACCENT, 0.95), rad, pad)
+	pressed.set_border_width_all(maxi(1, int(1.5 * u)))
+	for s in [normal, hover, pressed]:
+		(s as StyleBoxFlat).content_margin_top = 2.0 * u
+		(s as StyleBoxFlat).content_margin_bottom = 2.0 * u
+	t.set_stylebox("normal", "Button", normal)
+	t.set_stylebox("hover", "Button", hover)
+	t.set_stylebox("pressed", "Button", pressed)
+	t.set_stylebox("hover_pressed", "Button", pressed)
+	t.set_stylebox("disabled", "Button", UiStyle._box(Color(0.1, 0.11, 0.13, 0.7), Color(1, 1, 1, 0.06), rad, pad))
+	t.set_font_size("font_size", "Button", int(round(15.0 * u)))
+	t.set_font_size("font_size", "Label", int(round(15.0 * u)))
+	t.set_constant("separation", "VBoxContainer", int(6.0 * u))
+	t.set_constant("separation", "HBoxContainer", int(6.0 * u))
+	t.set_constant("h_separation", "GridContainer", int(6.0 * u))
+	t.set_constant("v_separation", "GridContainer", int(6.0 * u))
+	return t
+
+
+func _build_badge() -> void:
+	_badge = _card(Color(0.06, 0.07, 0.09, 0.82), Color(1.0, 0.8, 0.45, 0.8))
+	_badge_label = Label.new()
+	_badge_label.add_theme_font_size_override("font_size", int(round(13.0 * u)))
+	_badge_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
+	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge.add_child(_badge_label)
+	add_child(_badge)
+	_badge.visible = false
+	_readout = _card(Color(0.06, 0.07, 0.09, 0.78), UiStyle.LINE)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", int(2.0 * u))
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_readout.add_child(v)
+	_move_label = _small_label(v)
+	_guard_label = _small_label(v)
+	add_child(_readout)
+	_readout.visible = false
+
+
+func _card(bg: Color, border: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var s := UiStyle._box(bg, border, int(8.0 * u), int(10.0 * u))
+	s.content_margin_top = 4.0 * u
+	s.content_margin_bottom = 4.0 * u
+	p.add_theme_stylebox_override("panel", s)
+	return p
+
+
+func _small_label(parent: Control) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", int(round(13.0 * u)))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func _build_dock() -> void:
+	_dock = PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.055, 0.065, 0.085, 0.97)
+	s.border_color = Color(1, 1, 1, 0.16)
+	s.border_width_left = 1
+	s.content_margin_left = 10.0 * u
+	s.content_margin_right = 10.0 * u + _insets.z
+	s.content_margin_top = 6.0 * u + _insets.y
+	s.content_margin_bottom = 4.0 * u + _insets.w * 0.5
+	_dock.add_theme_stylebox_override("panel", s)
+	_dock.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dock.position = Vector2(_vp.x - _width, 0)
+	_dock.size = Vector2(_width, _vp.y)
+	add_child(_dock)
+	var root := VBoxContainer.new()
+	_dock.add_child(root)
+
+	var head := HBoxContainer.new()
+	root.add_child(head)
+	var title := Label.new()
+	title.text = "TEST LAB"
+	title.add_theme_color_override("font_color", UiStyle.ACCENT)
+	head.add_child(title)
+	_title_sub = Label.new()
+	_title_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_sub.add_theme_color_override("font_color", UiStyle.INK_DIM)
+	_title_sub.clip_text = true
+	_title_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(_title_sub)
+	var close_btn := _button("", func() -> void: close())
+	close_btn.name = "Close"
+	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close_btn.custom_minimum_size = Vector2(44.0 * u, 40.0 * u)
+	close_btn.draw.connect(func() -> void:
+		UiStyle.draw_glyph(close_btn, UiStyle.Glyph.CANCEL, close_btn.size * 0.5, 9.0 * u, UiStyle.INK, 2.0 * u))
+	head.add_child(close_btn)
+	_quick["close"] = close_btn
+
+	# Always visible: the things used while watching the fight.
+	var quick := HBoxContainer.new()
+	root.add_child(quick)
+	_quick["freeze"] = _toggle_button("Freeze", "freeze", func(on: bool) -> void: dev.set_frozen(on))
+	_quick["step"] = _button("Step", func() -> void: dev.step(1))
+	_quick["slow"] = _toggle_button("Slow", "slow", func(on: bool) -> void: dev.set_time_scale(0.25 if on else 1.0))
+	_quick["heal"] = _button("Heal", func() -> void: dev.heal())
+	_quick["reset"] = _button("Reset", func() -> void: dev.reset_scenario())
+	for k in ["freeze", "step", "slow", "heal", "reset"]:
+		var b: Button = _quick[k]
+		b.add_theme_font_size_override("font_size", int(round(14.0 * u)))
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var box := theme.get_stylebox(state, "Button").duplicate() as StyleBoxFlat
+			box.content_margin_left = 1.0 * u
+			box.content_margin_right = 1.0 * u
+			b.add_theme_stylebox_override(state, box)
+		quick.add_child(b)
+
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.scroll_deadzone = int(8.0 * u)
+	root.add_child(_scroll)
+	_box = VBoxContainer.new()
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	_scroll.add_child(_box)
+	_build_fight(_section("fight"))
+	_build_rival(_section("rival"))
+	_build_spawn(_section("spawn"))
+	_build_scenario(_section("scenario"))
+	_build_view(_section("view"))
+	_build_tuning(_section("tuning"))
+
+
+# ---------------------------------------------------------------- widgets
+
+func _button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE      # Space / Enter stay game keys
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	b.custom_minimum_size = Vector2(0, round(44.0 * u))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.pressed.connect(func() -> void:
+		action.call()
+		refresh())
+	return b
+
+
+func _toggle_button(text: String, key: String, action: Callable) -> Button:
+	var b := _button(text, func() -> void: pass)
+	b.toggle_mode = true
+	b.toggled.connect(func(on: bool) -> void:
+		action.call(on)
+		refresh())
+	_toggles[key] = b
+	return b
+
+
+func _choice_button(text: String, key: String, value: Variant, action: Callable) -> Button:
+	var b := _button(text, func() -> void: action.call(value))
+	b.toggle_mode = true
+	if not _choices.has(key):
+		_choices[key] = {}
+	_choices[key][value] = b
+	return b
+
+
+func _grid(parent: Control, columns: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = columns
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.mouse_filter = Control.MOUSE_FILTER_PASS
+	parent.add_child(g)
+	return g
+
+
+func _note(parent: Control, text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", int(round(13.0 * u)))
+	l.add_theme_color_override("font_color", UiStyle.INK_DIM)
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	l.custom_minimum_size.x = 10.0
+	parent.add_child(l)
+	return l
+
+
+func _header(title: String, color: Color, on_press: Callable, is_open_fn: Callable) -> Button:
+	var b := _button(title, on_press)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_color_override("font_color", color)
+	var line := StyleBoxFlat.new()
+	line.draw_center = false
+	line.border_color = Color(1, 1, 1, 0.13)
+	line.border_width_bottom = maxi(1, int(u))
+	line.content_margin_left = 30.0 * u     # room for the chevron
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(state, line)
+	b.draw.connect(func() -> void:
+		var c := Vector2(16.0 * u, b.size.y * 0.5)
+		var a := 5.0 * u
+		var pts := PackedVector2Array([c + Vector2(-a, -a * 0.5), c + Vector2(0, a * 0.5), c + Vector2(a, -a * 0.5)]) if is_open_fn.call() \
+			else PackedVector2Array([c + Vector2(-a * 0.5, -a), c + Vector2(a * 0.5, 0), c + Vector2(-a * 0.5, a)])
+		b.draw_polyline(pts, color, 2.0 * u, true))
+	return b
+
+
+func _section(id: String) -> VBoxContainer:
+	var h := _header(SECTION_NAMES[id], UiStyle.INK, func() -> void:
+		_open_sections[id] = not _open_sections.get(id, false)
+		_apply_open_state()
+		if _open_sections[id]:
+			_scroll_to.call_deferred(_headers[id]), func() -> bool: return _open_sections.get(id, false))
+	_box.add_child(h)
+	_headers[id] = h
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
+	_box.add_child(v)
+	_bodies[id] = v
+	return v
+
+
+func _apply_open_state() -> void:
+	for id in _bodies:
+		(_bodies[id] as Control).visible = _open_sections.get(id, false)
+		(_headers[id] as Control).queue_redraw()
+	for g in _group_bodies:
+		(_group_bodies[g] as Control).visible = _open_groups.get(g, false)
+		(_group_headers[g] as Control).queue_redraw()
+
+
+func _add_slider(parent: Control, key: String, text: String, lo: float, hi: float, step: float,
+		fmt: Callable, action: Callable) -> DevSlider:
+	var s := DevSlider.create(text, lo, hi, step, u)
+	s.formatter = fmt
+	s.value_changed.connect(func(v: float) -> void:
+		action.call(v)
+		refresh())
+	parent.add_child(s)
+	_sliders[key] = s
+	return s
+
+
+# ---------------------------------------------------------------- sections
+
+func _build_fight(v: VBoxContainer) -> void:
+	_add_slider(v, "speed", "Game speed", DevTools.TIME_MIN, 1.0, 0.05,
+		func(x: float) -> String: return "%.2f×" % x, func(x: float) -> void: dev.set_time_scale(x))
+	var g := _grid(v, 2)
+	g.add_child(_toggle_button("Infinite Focus", "focus", func(on: bool) -> void: dev.infinite_focus = on))
+	g.add_child(_toggle_button("No damage", "god", func(on: bool) -> void: dev.no_damage = on))
+	g.add_child(_button("Heal rival", func() -> void: dev.heal(true)))
+	g.add_child(_button("Step 10 ticks", func() -> void: dev.step(10)))
+	_note(v, "Freeze stops the fight; Step advances one tick (1/60 s). Keys: F3, F4.")
+
+
+func _build_rival(v: VBoxContainer) -> void:
+	_rival_note = _note(v, "No rival in this scenario.")
+	v.add_child(_toggle_button("Rival AI on", "ai", func(on: bool) -> void: dev.set_ai(on)))
+	var pct := func(x: float) -> String: return "%d%%" % int(round(x * 100.0))
+	_add_slider(v, "ai_aggression", "Aggression", 0.0, 1.0, 0.05, pct,
+		func(x: float) -> void: dev.set_ai_value("aggression", x))
+	_add_slider(v, "ai_counter", "Counter chance", 0.0, 1.0, 0.05, pct,
+		func(x: float) -> void: dev.set_ai_value("counter", x))
+	_add_slider(v, "ai_reaction", "Reaction time", 0.05, 0.8, 0.01,
+		func(x: float) -> String: return "%d ms" % int(round(x * 1000.0)),
+		func(x: float) -> void: dev.set_ai_value("reaction", x))
+	_note(v, "Drill")
+	var g := _grid(v, 3)
+	for d in DevTools.DRILLS:
+		g.add_child(_choice_button(DevTools.DRILL_NAMES[d], "drill", d, func(x: String) -> void: dev.set_drill(x)))
+	v.add_child(_button("Scenario's own rival settings", func() -> void: dev.reset_ai_settings()))
+
+
+func _build_spawn(v: VBoxContainer) -> void:
+	var g := _grid(v, 3)
+	for s in SPAWN_BUTTONS:
+		var kind: String = s[0]
+		g.add_child(_button(s[1], func() -> void: dev.spawn(kind)))
+	v.add_child(_button("Clear all bodies", func() -> void: dev.clear_bodies()))
+	_bodies_label = _note(v, "")
+
+
+func _build_scenario(v: VBoxContainer) -> void:
+	v.add_child(_toggle_button("All techniques (this session)", "alltech", func(on: bool) -> void: dev.set_all_techniques(on)))
+	var g := _grid(v, 2)
+	for s in Scenarios.LIST:
+		g.add_child(_choice_button(s.title, "scenario", s.id, func(x: String) -> void: dev.load_scenario(x)))
+
+
+func _build_view(v: VBoxContainer) -> void:
+	_note(v, "Quality")
+	var q := HBoxContainer.new()
+	q.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(q)
+	for item in [[-1, "Auto"], [0, "Low"], [1, "Mid"], [2, "High"]]:
+		q.add_child(_choice_button(item[1], "quality", item[0], func(x: int) -> void: dev.set_quality_mode(x)))
+	var g := _grid(v, 2)
+	g.add_child(_toggle_button("Debug text", "debug", func(on: bool) -> void: dev.set_debug_overlay(on)))
+	g.add_child(_toggle_button("Hit volumes", "volumes", func(on: bool) -> void: dev.set_debug_draw(on)))
+	g.add_child(_toggle_button("Move timing", "readout", func(on: bool) -> void: dev.readout_on = on))
+	g.add_child(_toggle_button("Orbit camera", "orbit", func(on: bool) -> void: dev.set_orbit(on)))
+	g.add_child(_toggle_button("Free camera", "freecam", func(on: bool) -> void: dev.set_free_camera(on)))
+	_note(v, "Free camera: drag to look, two fingers to move (desktop: right-drag, WASD, Q/E).")
+
+
+func _build_tuning(v: VBoxContainer) -> void:
+	_preset_label = _note(v, "")
+	var p := HBoxContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(p)
+	for name in Tuning.PRESET_NAMES:
+		p.add_child(_choice_button(name, "preset", name, func(x: String) -> void:
+			dev.apply_preset(x)
+			_say("%s applied" % x)))
+	var g := _grid(v, 2)
+	g.add_child(_button("Save", func() -> void: _say(dev.save_tuning())))
+	g.add_child(_button("Load saved", func() -> void: _say(dev.load_tuning())))
+	g.add_child(_button("Reset all", func() -> void:
+		dev.reset_tuning()
+		_say("Shipped values restored (saved file kept)")))
+	g.add_child(_button("Export", func() -> void:
+		var text := dev.export_tuning()
+		_say("Copied to clipboard:\n" + text.strip_edges())))
+	_status = _note(v, "Sliders change the rules live. Tap a changed value to reset it.")
+	for group in Tuning.GROUPS:
+		var gname: String = group
+		var h := _header(gname, UiStyle.ACCENT, func() -> void:
+			_open_groups[gname] = not _open_groups.get(gname, false)
+			_apply_open_state()
+			if _open_groups[gname]:
+				_scroll_to.call_deferred(_group_headers[gname]), func() -> bool: return _open_groups.get(gname, false))
+		v.add_child(h)
+		_group_headers[gname] = h
+		var body := VBoxContainer.new()
+		body.mouse_filter = Control.MOUSE_FILTER_PASS
+		v.add_child(body)
+		_group_bodies[gname] = body
+		for r in Tuning.rules_in(gname):
+			_add_rule(body, r)
+	if not Tuning.locked_rules().is_empty():
+		_note(v, "Run and walk speed, grip window and wall cost are still fixed in code (docs/DEV_TOOLS.md).")
+
+
+func _add_rule(parent: Control, r: Array) -> void:
+	var id: String = r[1]
+	var unit: String = r[6]
+	var step: float = r[5]
+	var s := _add_slider(parent, id, r[2], r[3], r[4], step,
+		func(x: float) -> String: return Tuning.format(x, unit, step),
+		func(x: float) -> void: dev.tune(id, x))
+	s.base = Tuning.default_value(id)
+	s.reset_requested.connect(func() -> void:
+		Tuning.reset(id)
+		refresh())
+
+
+func _say(text: String) -> void:
+	if _status != null:
+		_status.text = text
+
+
+# ================================================================ state
+
+## Writes the current state into every widget (nothing here calls back).
+func refresh() -> void:
+	if dev == null or dev.game == null or _dock == null or dev.game.world == null:
+		return
+	var game := dev.game
+	_title_sub.text = String(game.scen_def.get("title", ""))
+	_set_toggle("freeze", dev.frozen)
+	_set_toggle("slow", dev.time_scale < 0.999)
+	_set_toggle("focus", dev.infinite_focus)
+	_set_toggle("god", dev.no_damage)
+	_set_toggle("ai", dev.ai_on)
+	_set_toggle("alltech", dev.all_techniques)
+	_set_toggle("debug", game.hud.show_debug)
+	_set_toggle("volumes", dev.debug_draw)
+	_set_toggle("readout", dev.readout_on)
+	_set_toggle("orbit", dev.orbit)
+	_set_toggle("freecam", dev.free_camera)
+	_set_slider("speed", dev.time_scale)
+	for key in ["aggression", "counter", "reaction"]:
+		_set_slider("ai_" + key, dev.ai_value(key))
+	var has_rival := game.opponent != null
+	_rival_note.visible = not has_rival
+	_set_choice("drill", dev.drill)
+	_set_choice("quality", dev.quality_mode)
+	_set_choice("scenario", game.scenario_id)
+	var preset := Tuning.active_preset()
+	_set_choice("preset", preset)
+	var n := Tuning.changed().size()
+	_preset_label.text = "Preset: %s%s" % [preset, "" if n == 0 else " (%d changed)" % n]
+	for r in Tuning.RULES:
+		var id: String = r[1]
+		if _sliders.has(id):
+			_set_slider(id, Tuning.value(id))
+	for g in _group_headers:
+		var c := Tuning.changed_in(g)
+		(_group_headers[g] as Button).text = g + ("" if c == 0 else "  (%d changed)" % c)
+	_bodies_label.text = "Appears %.1f m ahead. Bodies %d / %d." % [DevSpawn.AHEAD, game.world.alive_count(), Sim.MAX_BODIES]
+
+
+func _set_toggle(key: String, on: bool) -> void:
+	if _toggles.has(key):
+		(_toggles[key] as Button).set_pressed_no_signal(on)
+
+
+func _set_slider(key: String, v: float) -> void:
+	var s: DevSlider = _sliders.get(key, null)
+	if s != null and not is_equal_approx(s.value, v):
+		s.set_value_quiet(v)
+
+
+func _set_choice(key: String, value: Variant) -> void:
+	var m: Dictionary = _choices.get(key, {})
+	for k in m:
+		(m[k] as Button).set_pressed_no_signal(typeof(k) == typeof(value) and k == value)
+
+
+func _process(dt: float) -> void:
+	if dev == null or dev.game == null or dev.game.world == null:
+		return
+	_refresh_t -= dt / maxf(Engine.time_scale, 0.01)
+	if _open and _refresh_t <= 0.0:
+		_refresh_t = 0.2
+		refresh()
+	_update_badge()
+
+
+func _update_badge() -> void:
+	if _tuned_rev != Tuning.revision:
+		_tuned_rev = Tuning.revision
+		var n := Tuning.changed().size()
+		_tuned_text = "TUNED: %s (%d)" % [Tuning.active_preset().to_upper(), n] if n > 0 else ""
+	var parts := PackedStringArray()
+	if _tuned_text != "":
+		parts.append(_tuned_text)
+	parts.append_array(dev.active_modifiers())
+	var hud_on := dev.game.hud.visible or dev.free_camera
+	# Under the player's vitals (clear of the thumb controls and the fighter);
+	# centred under the rival's while the debug text owns that corner.
+	var free_w := _vp.x - covered_width()
+	var centred := dev.game.hud.show_debug
+	var k := clampf(_vp.y / 720.0, 0.8, 2.0)
+	var left := _insets.x + 16.0 * k
+	var y := _insets.y + (70.0 if centred else 106.0) * k
+	_badge.visible = hud_on and not parts.is_empty()
+	if _badge.visible:
+		_badge_label.text = "  ·  ".join(parts)
+		_badge.reset_size()
+		_badge.position = Vector2((free_w - _badge.size.x) * 0.5 if centred else left, y)
+		y += _badge.size.y + 4.0 * u
+	_readout.visible = hud_on and dev.readout_on
+	if _readout.visible:
+		_move_label.text = dev.readout.move_line
+		_guard_label.text = dev.readout.guard_line
+		var col: Color = {"perfect": Color(0.6, 1.0, 0.65), "early": Color(1.0, 0.82, 0.45),
+			"late": Color(1.0, 0.6, 0.5), "hit": Color(1.0, 0.6, 0.5)}.get(dev.readout.guard_kind, UiStyle.INK)
+		_guard_label.add_theme_color_override("font_color", col)
+		_readout.reset_size()
+		_readout.position = Vector2((free_w - _readout.size.x) * 0.5 if centred else left, y)
