@@ -1,0 +1,483 @@
+extends SceneTree
+## Audio checks: tools/scripts/godot.sh --headless -s res://tests/audio/run_audio_tests.gd
+## Asset integrity (every entry present, levels, DC, loop seams, stem lengths), voice limits and priorities,
+## loop lifetime, sim-driven cues, music intensity and layering, and the wiring into the real game scene.
+
+const SFX_DIR := "res://assets/audio/"
+const MUSIC_DIR := "res://assets/audio/music/"
+const PEAK_LIMIT := 0.891            # -1 dBFS
+
+var t := TestCase.new()
+var total := 0
+var failed := 0
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	var t0 := Time.get_ticks_msec()
+	await process_frame
+	var filter := ""
+	for a in OS.get_cmdline_user_args():
+		filter = a
+	for m in get_script().get_script_method_list():
+		var nm: String = m.name
+		if not nm.begins_with("test_") or (filter != "" and not nm.contains(filter)):
+			continue
+		t = TestCase.new()
+		t.current = nm
+		await call(nm)
+		total += 1
+		for n in t.notes:
+			print("  note  ", n)
+		if t.failures.is_empty():
+			print("PASS  ", nm)
+		else:
+			failed += 1
+			print("FAIL  ", nm)
+			for e in t.failures.slice(0, 12):
+				print("      ", e)
+	print("\n%d tests, %d failed (%d ms)" % [total, failed, Time.get_ticks_msec() - t0])
+	# let the audio server release stopped voices before the engine counts what is left
+	await create_timer(0.5, true, false, true).timeout
+	quit(1 if failed > 0 else 0)
+
+
+# ------------------------------------------------------------ helpers
+
+func _manifest() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(SFX_DIR + "manifest.json"))
+
+
+func _director() -> AudioDirector:
+	var d := AudioDirector.new()
+	root.add_child(d)
+	return d
+
+
+func _done(d: AudioDirector) -> void:
+	d.free()
+
+
+## 16-bit PCM samples of a source WAV as floats (interleaved).
+func _pcm(path: String) -> PackedFloat32Array:
+	var f := FileAccess.get_file_as_bytes(path)
+	var out := PackedFloat32Array()
+	var at := 12
+	while at + 8 <= f.size():
+		var id := f.slice(at, at + 4).get_string_from_ascii()
+		var size := f.decode_u32(at + 4)
+		if id == "data":
+			out.resize(size / 2)
+			for i in out.size():
+				out[i] = f.decode_s16(at + 8 + i * 2) / 32768.0
+			break
+		at += 8 + size + (size & 1)
+	return out
+
+
+# ------------------------------------------------------------ assets
+
+func test_every_manifest_sound_loads() -> void:
+	var man := _manifest()
+	t.check(man.size() > 100, "manifest has the full library (%d)" % man.size())
+	var bank := SfxBank.new()
+	bank.load_library()
+	for nm: String in man:
+		var e: Dictionary = man[nm]
+		var s := bank.stream(nm)
+		if not t.check(s is AudioStreamWAV and s.get_length() > 0.01, "%s loads" % nm):
+			continue
+		t.check(float(e.suggested_volume_db) <= 0.0, "%s volume is not a boost" % nm)
+		t.check(int(e.max_voices) >= 1 and int(e.priority) > 0 and int(e.priority) <= 100, "%s voice rules" % nm)
+		if bool(e.loop):
+			var w := s as AudioStreamWAV
+			t.check(w.loop_mode == AudioStreamWAV.LOOP_FORWARD and w.loop_begin == 0
+				and absi(w.loop_end - int(round(w.get_length() * w.mix_rate))) <= 1, "%s loops over its whole length" % nm)
+
+
+## Every name the game asks for by string must exist (a typo would just be silence).
+func test_requested_names_exist() -> void:
+	var bank := SfxBank.new()
+	bank.load_library()
+	var call_re := RegEx.create_from_string("(?:audio\\.play|audio\\.ui|\\tui|\\tplay|bank\\.pick)\\(\\s*\"([a-z0-9_]+)\"")
+	var loop_re := RegEx.create_from_string("\"([a-z_]+_loop)\"")
+	var checked := 0
+	for path: String in ["res://presentation/fx_director.gd", "res://audio/combat_cues.gd", "res://audio/audio_director.gd",
+			"res://audio/ambience_bed.gd", "res://game.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		for re: RegEx in [call_re, loop_re]:
+			for m in re.search_all(src):
+				var nm := m.get_string(1)
+				if nm.ends_with("_") or nm.begins_with("amb_"):
+					continue
+				checked += 1
+				t.check(bank.has(nm) or bank.groups.has(nm), "%s asks for '%s'" % [path.get_file(), nm])
+	t.check(checked > 60, "the scan found the call sites (%d)" % checked)
+	for nm: String in CombatCues.TELLS.values():
+		t.check(bank.has(nm), "telegraph '%s'" % nm)
+	for nm: String in AudioDirector.DUCKS:
+		t.check(bank.groups.has(nm), "duck group '%s'" % nm)
+
+
+func test_wav_sources_are_clean() -> void:
+	var man := _manifest()
+	var worst_peak := 0.0
+	var worst_dc := 0.0
+	for nm: String in man:
+		var x := _pcm(SFX_DIR + nm + ".wav")
+		if not t.check(x.size() > 100, "%s has samples" % nm):
+			continue
+		var peak := 0.0
+		var sum := 0.0
+		var step := 0.0
+		for i in x.size():
+			var v := x[i]
+			peak = maxf(peak, absf(v))
+			sum += v
+			if i > 0:
+				step = maxf(step, absf(v - x[i - 1]))
+		var dc := absf(sum / x.size())
+		worst_peak = maxf(worst_peak, peak)
+		worst_dc = maxf(worst_dc, dc)
+		t.check(peak < PEAK_LIMIT, "%s peak %.3f" % [nm, peak])
+		t.check(dc < 0.003, "%s DC %.4f" % [nm, dc])
+		if bool((man[nm] as Dictionary).loop):
+			t.check(absf(x[0] - x[x.size() - 1]) <= step + 0.001, "%s loop seam" % nm)
+		else:
+			t.check(absf(x[0]) < 0.02 and absf(x[x.size() - 1]) < 0.02, "%s starts and ends at silence" % nm)
+	t.note("worst peak %.2f dBFS, worst DC %.5f" % [linear_to_db(worst_peak), worst_dc])
+
+
+func test_score_files_and_stem_lengths() -> void:
+	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MUSIC_DIR + "music.json"))
+	for nm: String in info.files:
+		var s := load(MUSIC_DIR + nm + ".ogg") as AudioStreamOggVorbis
+		if not t.check(s != null, "%s loads" % nm):
+			continue
+		var want := float(info.files[nm].samples) / float(info.sample_rate)
+		t.near(s.get_length(), want, 0.001, "%s length" % nm)
+		t.check(float(info.files[nm].peak_db) < -1.0, "%s peak" % nm)
+	var beat := 60.0 / float(info.bpm)
+	var loop_s := float(info.loop_samples) / float(info.sample_rate)
+	t.near(loop_s, beat * float(info.beats_per_bar) * float(info.bars), 0.001, "loop is a whole number of bars")
+	for nm in MusicDirector.STEMS:
+		t.near((load(MUSIC_DIR + nm + ".ogg") as AudioStream).get_length(), loop_s, 0.001, "stem %s matches the grid" % nm)
+
+
+## Decodes across each loop point with the engine's own player: no jump bigger than the material's own steps.
+func test_score_loops_are_seamless() -> void:
+	for nm: String in ["bed", "pulse", "drums", "tension", "amb_mesa", "amb_spout"]:
+		var s := load(MUSIC_DIR + nm + ".ogg") as AudioStreamOggVorbis
+		s.loop = true
+		var pb := s.instantiate_playback()
+		pb.start(s.get_length() - 0.05)
+		var buf := pb.mix_audio(1.0, 4410)
+		if not t.check(buf.size() == 4410, "%s decodes past its end" % nm):
+			continue
+		var worst := 0.0
+		var peak := 0.0
+		for i in range(1, buf.size()):
+			worst = maxf(worst, maxf(absf(buf[i].x - buf[i - 1].x), absf(buf[i].y - buf[i - 1].y)))
+			peak = maxf(peak, maxf(absf(buf[i].x), absf(buf[i].y)))
+		t.check(worst < 0.12, "%s step across the seam %.3f" % [nm, worst])
+		t.check(peak < PEAK_LIMIT, "%s peak at the seam %.3f" % [nm, peak])
+
+
+# ------------------------------------------------------------ library and voices
+
+func test_variants_do_not_repeat() -> void:
+	var bank := SfxBank.new()
+	bank.load_library()
+	t.check((bank.groups.get("hit_light", PackedStringArray()) as PackedStringArray).size() >= 3, "hit_light has takes")
+	var last := ""
+	var seen := {}
+	for i in 60:
+		var nm := bank.pick("hit_light")
+		t.check(nm != last, "no immediate repeat")
+		last = nm
+		seen[nm] = true
+	t.check(seen.size() >= 3, "all takes get used")
+	t.check(bank.pick("hit_light_2") == "hit_light_2", "a specific take stays itself")
+
+
+func test_buses_are_created_once() -> void:
+	AudioBuses.ensure()
+	var n := AudioServer.bus_count
+	var fx := AudioServer.get_bus_effect_count(0)
+	AudioBuses.ensure()
+	t.check(AudioServer.bus_count == n and AudioServer.get_bus_effect_count(0) == fx, "ensure() is idempotent")
+	for b in AudioBuses.ALL:
+		t.check(AudioServer.get_bus_index(b) > 0, "bus %s" % b)
+	AudioBuses.set_volume(AudioBuses.MUSIC, 0.0)
+	t.check(AudioServer.is_bus_mute(AudioServer.get_bus_index(AudioBuses.MUSIC)), "zero volume mutes")
+	AudioBuses.set_volume(AudioBuses.MUSIC, 1.0)
+	t.near(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(AudioBuses.MUSIC)), 0.0, 0.01, "full volume")
+
+
+func test_voice_cap_under_rapid_events() -> void:
+	var d := _director()
+	await process_frame
+	var nodes := get_node_count()
+	var names: Array = d.bank.groups.keys()
+	for i in 600:
+		var nm: String = names[i % names.size()]
+		if not bool((d.bank.manifest.get(d.bank.groups[nm][0], {}) as Dictionary).get("loop", false)):
+			d.play(nm, Vector3(i % 7, 1, i % 5))
+		d.ui("ui_tap")
+		d.loop("k%d" % (i % 40), "heat_crackle_loop", i % 3 != 0, Vector3.ZERO)
+	t.check(d.pool.active_one_shots() <= VoicePool.ONE_SHOTS, "one-shots capped")
+	t.check(d.pool.active_loops() <= VoicePool.LOOPS, "loops capped")
+	for g: String in d.bank.groups:
+		var cap := d.bank.cap(d.bank.groups[g][0])
+		t.check(d.pool.playing_group(g) <= cap, "%s within its cap of %d (%d)" % [g, cap, d.pool.playing_group(g)])
+	t.check(get_node_count() == nodes, "no players created while playing")
+	_done(d)
+
+
+func test_priorities_protect_telegraphs_and_feedback() -> void:
+	var d := _director()
+	var s := d.bank.stream("step_stone_1")
+	for i in VoicePool.ONE_SHOTS:
+		d.pool.play(s, "low%d" % i, 4, 10, Vector3.ZERO, 0.0, 1.0)
+	t.check(d.pool.active_one_shots() == VoicePool.ONE_SHOTS, "pool full")
+	for nm: String in ["tell_earth", "tell_lightning", "hit_heavy", "perfect_deflect"]:
+		d.play(nm, Vector3.ZERO)
+		t.check(d.pool.playing_group(d.bank.group_of(nm)) == 1, "%s takes a voice from filler" % nm)
+	for v in d.pool.voices:
+		v.player.stop()
+	for i in VoicePool.ONE_SHOTS:
+		d.pool.play(s, "high%d" % i, 4, 100, Vector3.ZERO, 0.0, 1.0)
+	t.check(d.pool.play(s, "step", 4, 10, Vector3.ZERO, 0.0, 1.0) == null, "filler never displaces a warning")
+	_done(d)
+
+
+func test_loops_follow_state_and_are_released() -> void:
+	var d := _director()
+	d.loop("a", "fire_charge_loop", true, Vector3.ZERO)
+	d.loop("a", "fire_charge_loop", true, Vector3(1, 0, 0))
+	t.check(d.pool.active_loops() == 1 and d.pool.loop_name("a") == "fire_charge_loop", "one loop per key")
+	d.loop("a", "", false, Vector3.ZERO)
+	for i in 60:
+		d.pool.update(1.0 / 60.0)
+	t.check(d.pool.active_loops() == 0, "faded out and released")
+	d.loop("b", "glide_loop", true, Vector3.ZERO)
+	d.bind(CombatWorld.new(1), 0)
+	t.check(d.pool.active_loops() == 0, "a new scenario starts clean")
+	_done(d)
+
+
+# ------------------------------------------------------------ cues from the sim
+
+func _fight() -> Array:
+	var h := SimHarness.new(3)
+	var p := h.actor("P", Vector3(0, 0, 4), 0, {}, Sim.Element.WATER)
+	var r := h.actor("R", Vector3(0, 0, -4), 1, {}, Sim.Element.EARTH)
+	h.step(5)
+	h.log.clear()
+	return [h, p, r]
+
+
+func test_rival_windup_is_audible() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	h.press(f[2], "attack")
+	var told := false
+	for i in 90:
+		h.step(1)
+		d.sim_tick(h.log)
+		h.log.clear()
+		told = told or d.pool.playing_group("tell_earth") > 0 or d.pool.playing_group("tell_earth_heavy") > 0
+	t.check(told, "the rival's stone wind-up plays a warning")
+	d.sim_tick([{"type": "charge_ready", "actor": f[2].id, "move": "lightning"}] as Array[Dictionary])
+	t.check(d.pool.playing_group("charge_ready") == 1, "a ready bolt is announced")
+	_done(d)
+
+
+func test_incoming_projectiles_carry_sound() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(0, 1.4, -3), "test")
+	b.attack_id = 99
+	b.attack_owner = f[2].id
+	b.vel = Vector3(0, 0, 16)
+	d.cues.update_flight(Vector3(0, 1.5, 4))
+	t.check(d.pool.loop_name(b.id) == "stone_fly_loop", "hostile stone whistles in")
+	b.vel = Vector3.ZERO
+	d.cues.update_flight(Vector3(0, 1.5, 4))
+	t.check(d.pool.loop_name(b.id) == "", "and stops when it stops")
+	b.vel = Vector3(0, 0, 16)
+	b.attack_owner = f[1].id
+	d.cues.update_flight(Vector3(0, 1.5, 4))
+	t.check(d.pool.loop_name(b.id) == "", "your own shots are not warnings")
+	_done(d)
+
+
+func test_impacts_are_sized_by_mass() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	for spec: Array in [[5.0, "stone_impact_small"], [20.0, "stone_impact"], [70.0, "stone_impact_heavy"]]:
+		var at := Vector3(float(spec[0]) * 0.1, 0.5, 1)
+		var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, spec[0], at, "test")
+		d.sim_tick([{"type": "impact", "body": b.id, "speed": 8.0, "mass": b.mass, "on": -1}] as Array[Dictionary])
+		var got := d.bank.group_of(d.resolve("stone_impact_1", b.pos))
+		t.check(got == spec[1], "%.0f kg -> %s (got %s)" % [spec[0], spec[1], got])
+	_done(d)
+
+
+func test_footsteps_follow_the_surface() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var d := _director()
+	d.bind(h.w, me.id)
+	for spec: Array in [["stone", "step_stone"], ["water", "step_water"], ["puddle", "step_water"], ["metal", "step_metal"]]:
+		me.surface = spec[0]
+		d.pool.stop_all_loops()
+		for v in d.pool.voices:
+			v.player.stop()
+		d.step(me.pos)
+		t.check(d.pool.playing_group(spec[1]) == 1, "%s footstep" % spec[0])
+	_done(d)
+
+
+# ------------------------------------------------------------ music
+
+func test_intensity_follows_the_fight() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var m := MusicIntensity.new()
+	rival.pos = Vector3(0, 0, -12)
+	var far := m.evaluate(h.w, me.id)
+	rival.pos = me.pos + Vector3(0, 0, -2)
+	var near := m.evaluate(h.w, me.id)
+	t.check(far < 0.2 and near > far + 0.2, "closing in raises it (%.2f -> %.2f)" % [far, near])
+	for i in 3:
+		m.on_event({"type": "hit", "damage": 8.0, "result": "stagger"})
+	var hot := m.evaluate(h.w, me.id)
+	t.check(hot > near + 0.3, "trading blows raises it (%.2f)" % hot)
+	me.health = 15.0
+	t.check(m.evaluate(h.w, me.id) >= minf(1.0, hot + 0.2) - 0.001 and m.danger > 0.5, "low health raises it")
+	for i in 120:
+		m.advance(1.0 / 60.0)
+	var peak := m.value
+	t.check(peak > 0.7, "it gets there within two seconds (%.2f)" % peak)
+	me.health = 100.0
+	rival.pos = Vector3(0, 0, -14)
+	m.heat = 0.0
+	m.evaluate(h.w, me.id)
+	m.advance(1.0)
+	t.check(m.value > peak - 0.2, "and releases slowly")
+	for i in 600:
+		m.advance(1.0 / 60.0)
+	t.check(m.value < 0.25, "but does come down (%.2f)" % m.value)
+	m.knocked_out = true
+	t.check(m.evaluate(h.w, me.id) <= 0.06, "a knockout empties the score")
+	var practice := SimHarness.new(1)
+	var p := practice.actor("P", Vector3.ZERO, 0, {}, Sim.Element.EARTH)
+	var dummy := practice.actor("D", Vector3(0, 0, -9), 1, {}, Sim.Element.EARTH)
+	dummy.is_dummy = true
+	var q := MusicIntensity.new()
+	t.check(q.evaluate(practice.w, p.id) < 0.05, "practising at range is calm")
+
+
+func test_layers_stack_with_intensity() -> void:
+	var g := PackedFloat32Array([0, 0, 0, 0])
+	var last := PackedFloat32Array([0, 0, 0, 0])
+	for i in 21:
+		MusicIntensity.layer_gains(i / 20.0, 0.0, g)
+		for k in range(1, 4):
+			t.check(g[k] >= last[k] - 0.0001, "layer %d never drops as intensity rises" % k)
+		last = g.duplicate()
+	MusicIntensity.layer_gains(0.0, 0.0, g)
+	t.check(g[0] == 1.0 and g[1] == 0.0 and g[2] == 0.0 and g[3] == 0.0, "calm is the bed alone")
+	MusicIntensity.layer_gains(1.0, 0.0, g)
+	t.check(g[1] == 1.0 and g[2] == 1.0 and g[3] == 1.0, "full intensity is everything")
+
+
+func test_music_plays_ducks_and_stings() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var d := _director()
+	d.bind(h.w, me.id)
+	d.ambience(true)
+	await process_frame
+	t.check(d.music.player.playing and d.ambient.wind.playing, "score and wind are running")
+	d.music.intensity.value = 1.0
+	d.music.intensity.target = 1.0
+	for i in 200:
+		d.music.update(1.0 / 60.0)
+		d.music.intensity.value = 1.0
+	for k in 4:
+		t.check(d.music.mix.get_sync_stream_volume(k) > -12.0, "stem %d is up" % k)
+	d.play("knockdown", me.pos)
+	for i in 8:
+		d.music.update(1.0 / 60.0)
+	t.check(d.music.duck_db < -3.0, "a knockdown ducks the score (%.1f)" % d.music.duck_db)
+	for i in 120:
+		d.music.update(1.0 / 60.0)
+	t.check(d.music.duck_db > -0.5, "and it comes back")
+	rival.health = 0.0
+	d.sim_tick([] as Array[Dictionary])
+	t.check(d.music.last_stinger == "victory", "winning is marked")
+	d.music.last_stinger = ""
+	d.sim_tick([] as Array[Dictionary])
+	t.check(d.music.last_stinger == "", "only once")
+	rival.health = 100.0
+	d.sim_tick([] as Array[Dictionary])
+	me.health = 0.0
+	d.sim_tick([] as Array[Dictionary])
+	t.check(d.music.last_stinger == "defeat", "losing is marked")
+	d.ui("unlock")
+	t.check(d.music.last_stinger == "mastery", "mastery has its own")
+	d.ambience(false)
+	t.check(not d.music.player.playing and not d.ambient.wind.playing, "and everything stops")
+	_done(d)
+
+
+class Volumes:
+	var music_volume := 0.0
+	var sfx_volume := 0.5
+
+
+func test_settings_volumes_are_applied_when_present() -> void:
+	var d := _director()
+	d.apply_settings(Volumes.new())
+	t.check(AudioServer.is_bus_mute(AudioServer.get_bus_index(AudioBuses.MUSIC)), "music off")
+	t.check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(AudioBuses.SFX)) < -10.0, "effects at half slider")
+	d.apply_settings(GameSettings.new())
+	t.check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(AudioBuses.MUSIC)), "defaults without the fields")
+	_done(d)
+
+
+# ------------------------------------------------------------ in the game
+
+func test_wired_into_the_game() -> void:
+	var g: Node = load("res://main.tscn").instantiate()
+	root.add_child(g)
+	for i in 30:
+		await process_frame
+	var d: AudioDirector = g.get("audio")
+	if t.check(d != null and d.world == g.get("world"), "director is bound to the sim"):
+		t.check(d.music.player.playing, "the score runs")
+		var nodes := d.find_children("*", "", true, false).size()
+		for i in 3:
+			g.call("load_scenario", g.get("scenario_id") if g.get("scenario_id") != null else "sandbox")
+			await process_frame
+		t.check(d.world == g.get("world"), "rebinds on every reset")
+		t.check(d.find_children("*", "", true, false).size() == nodes, "resets leak no players")
+		t.check(d.pool.active_loops() <= VoicePool.LOOPS, "no orphaned loops")
+	paused = false
+	g.free()
