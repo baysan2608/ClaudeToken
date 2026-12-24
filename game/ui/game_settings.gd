@@ -54,6 +54,8 @@ var reduced_motion: bool = false
 ## Gentle slow-motion on decisive moments (accessibility timing assist).
 var slowmo_assist: bool = false
 var show_debug: bool = false
+## First-run coach still to be shown (the coach switches it off when it is finished or skipped).
+var coach_hints: bool = true
 
 ## Where save() writes by default (set by load_from; tests point it elsewhere).
 var storage_path: String = PATH
@@ -93,6 +95,7 @@ static func load_from(path: String = PATH) -> GameSettings:
 	s.reduced_motion = _b(cfg, "comfort", "reduced_motion", s.reduced_motion)
 	s.slowmo_assist = _b(cfg, "comfort", "slowmo_assist", s.slowmo_assist)
 	s.show_debug = _b(cfg, "debug", "show_debug", s.show_debug)
+	s.coach_hints = _b(cfg, "help", "coach_hints", s.coach_hints)
 	return s
 
 
@@ -113,6 +116,7 @@ func save(path: String = "") -> int:
 	cfg.set_value("comfort", "reduced_motion", reduced_motion)
 	cfg.set_value("comfort", "slowmo_assist", slowmo_assist)
 	cfg.set_value("debug", "show_debug", show_debug)
+	cfg.set_value("help", "coach_hints", coach_hints)
 	return cfg.save(target)
 
 
@@ -135,6 +139,7 @@ func reset_to_defaults() -> void:
 	reduced_motion = false
 	slowmo_assist = false
 	show_debug = false
+	coach_hints = true
 	changed.emit()
 
 
@@ -152,6 +157,7 @@ func copy_from(o: GameSettings) -> void:
 	reduced_motion = o.reduced_motion
 	slowmo_assist = o.slowmo_assist
 	show_debug = o.show_debug
+	coach_hints = o.coach_hints
 
 
 func equals(o: GameSettings) -> bool:
@@ -169,6 +175,7 @@ func equals(o: GameSettings) -> bool:
 		and reduced_motion == o.reduced_motion
 		and slowmo_assist == o.slowmo_assist
 		and show_debug == o.show_debug
+		and coach_hints == o.coach_hints
 	)
 
 

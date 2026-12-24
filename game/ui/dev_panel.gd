@@ -272,21 +272,24 @@ func _rebuild() -> void:
 
 
 func _build_theme() -> Theme:
-	var t := UiStyle.build_theme(15.0 * u / 3.1)
+	var t := UiStyle.build_theme(15.0 * u / UiStyle.T_BODY)
 	var pad := int(8.0 * u)
 	var rad := int(8.0 * u)
-	var normal := UiStyle._box(UiStyle.SURFACE_RAISED, UiStyle.LINE, rad, pad)
-	var hover := UiStyle._box(UiStyle.SURFACE_HOVER, Color(1, 1, 1, 0.24), rad, pad)
-	var pressed := UiStyle._box(Color(0.2, 0.3, 0.42, 1.0), Color(UiStyle.ACCENT, 0.95), rad, pad)
+	var normal := UiStyle.flat_box(UiStyle.SURFACE_RAISED, UiStyle.LINE, rad, pad)
+	var hover := UiStyle.flat_box(UiStyle.SURFACE_HOVER, Color(1, 1, 1, 0.24), rad, pad)
+	var pressed := UiStyle.flat_box(Color(0.30, 0.255, 0.165, 1.0), Color(UiStyle.ACCENT, 0.95), rad, pad)
 	pressed.set_border_width_all(maxi(1, int(1.5 * u)))
 	for s in [normal, hover, pressed]:
 		(s as StyleBoxFlat).content_margin_top = 2.0 * u
 		(s as StyleBoxFlat).content_margin_bottom = 2.0 * u
+	t.set_font("font", "Button", UiStyle.body_font())     # dense rows: the display capitals are too wide here
+	t.set_color("font_pressed_color", "Button", UiStyle.INK)
+	t.set_color("font_hover_pressed_color", "Button", UiStyle.INK)
 	t.set_stylebox("normal", "Button", normal)
 	t.set_stylebox("hover", "Button", hover)
 	t.set_stylebox("pressed", "Button", pressed)
 	t.set_stylebox("hover_pressed", "Button", pressed)
-	t.set_stylebox("disabled", "Button", UiStyle._box(Color(0.1, 0.11, 0.13, 0.7), Color(1, 1, 1, 0.06), rad, pad))
+	t.set_stylebox("disabled", "Button", UiStyle.flat_box(Color(0.1, 0.11, 0.13, 0.7), Color(1, 1, 1, 0.06), rad, pad))
 	t.set_font_size("font_size", "Button", int(round(BUTTON_PT * u)))
 	t.set_font_size("font_size", "Label", int(round(15.0 * u)))
 	t.set_constant("separation", "VBoxContainer", int(6.0 * u))
@@ -322,7 +325,7 @@ func _build_badge() -> void:
 func _card(bg: Color, border: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var s := UiStyle._box(bg, border, int(8.0 * u), int(10.0 * u))
+	var s := UiStyle.flat_box(bg, border, int(8.0 * u), int(10.0 * u))
 	s.content_margin_top = 4.0 * u
 	s.content_margin_bottom = 4.0 * u
 	p.add_theme_stylebox_override("panel", s)
@@ -373,7 +376,7 @@ func _build_dock() -> void:
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close_btn.custom_minimum_size = Vector2(44.0 * u, 40.0 * u)
 	close_btn.draw.connect(func() -> void:
-		UiStyle.draw_glyph(close_btn, UiStyle.Glyph.CANCEL, close_btn.size * 0.5, 9.0 * u, UiStyle.INK, 2.0 * u))
+		UiStyle.draw_glyph(close_btn, UiStyle.Glyph.CANCEL, close_btn.size * 0.5, 9.0 * u, UiStyle.INK))
 	head.add_child(close_btn)
 	_quick["close"] = close_btn
 

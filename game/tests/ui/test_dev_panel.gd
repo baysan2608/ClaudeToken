@@ -851,6 +851,19 @@ func test_dev_docked_controls_stay_full_size() -> void:
 	host.root.size = size_before
 
 
+func test_dev_rival_plate_stays_readable_beside_the_panel() -> void:
+	for spec in [[PHONE, PHONE_PPM], [PAD, PAD_PPM]]:
+		_boot("molten_exchange", spec[0], spec[1])
+		_touch_ui()
+		dev.open_panel()
+		for i in 4:
+			_frame()
+		var r: Rect2 = game.hud.rival_rect()
+		check(r.size.x >= 20.0 * float(spec[1]), "rival plate is at least 20 mm wide (%.1f)" % (r.size.x / float(spec[1])))
+		check(not r.intersects(game.hud.vitals_rect()), "clear of the player's vitals")
+		check(r.end.x <= dev.panel.screen_size().x - dev.panel.covered_width(), "clear of the panel")
+
+
 func test_dev_ipad_keeps_its_normal_controls() -> void:
 	_boot("molten_exchange", PAD, PAD_PPM)
 	_touch_ui()

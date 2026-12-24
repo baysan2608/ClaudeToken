@@ -1,5 +1,31 @@
 # Tuning log
 
+## Touch layout and HUD
+
+Distances are millimetres from the bottom corner on the button side, inward / upward. "Before" is what the row
+replaced: the first playable build, or an earlier pass of the new interface. Judged on rendered stills and by geometry
+tests at four device sizes; no real thumb has tried these values yet.
+
+| What | Before | Now | Why |
+|---|---|---|---|
+| Attack, Guard | 17 / 18, 40 / 10.5 | 14.5 / 15.5, 34 / 9.5 | Attack under the resting thumb; Guard a sweep away, not a stretch |
+| Evade, Technique | 12 / 40, 36 / 34 | 7 / 37, 28 / 26.5 | the thumb arc is nearer the edge; Technique no longer reaches the middle of a phone |
+| Target | 23 / 50 | 16.5 / 48 | makes room for the chips |
+| Element chips | 8.5 wide, 20 mm arc beside Technique, from 185 degrees in steps of 29 | 8 wide, 12.6 mm arc over Technique, from 138 in steps of 40 | they stood on the opponent; the gap to the centre line is now 14 mm (iPhone 12), 6 mm (SE) |
+| Chip over the rival or the marked stone | opaque | 35 % | on an SE the rival can still end up behind one |
+| Cancel zone | 28 mm out, radius 7 | 22 mm out, radius 6 | stays in reach of the dragging thumb and off the middle |
+| Stick ghost | 25 / 24 | 23 / 21 | where a thumb lands |
+| Grip on a tablet | same as a phone | both clusters 0.2 x the height above 90 mm higher, at most 16 | tablets are held by their sides, not by the corners |
+| Objective banner | 5 s whatever happened | 2.5 s, folds in 0.25 s on the first action or threat | the first stone arrives after 1.5-2.5 s |
+| Mastered line | stayed for good | 4 s | it no longer helps a decision |
+| Warning words | low Focus before low health | low health first | health ends the round; Focus shows on its gauge and round the dial |
+| Low-health edges | 13 % of the width, light red, up to 0.46 | 6.5 %, dark madder, up to 0.62 at the rim | read as a pink film over the buttons |
+| Threat arrow | wedge as wide as long | barbed, 1.6 times as long as wide; never on the fighter | its corners looked alike once turned; at most 34 degrees off its true side on any screen, was 55 on an SE |
+| Lock brackets | square, at most 4.4 | upright; 4.4 on phones, 14.5 on tablets | cut through a rival at sparring range on an iPad |
+| First run | rival attacked from the first second | no attack before the Guard hint; then one light stone, at least 6 s apart; none at half health or below | a new player had lost 40 % health by the third hint |
+
+## Combat
+
 | # | Observed | Change | Result |
 |---|---|---|---|
 | 1 | Passive lava cooling (2.2 HU/s·kg^⅔ per 100 °C) set a free wave in ~1 s; uncountered waves never reached the rival | `AMBIENT_LOSS` 2.2 → 0.6 | Free 20 kg wave stays fluid ~4.6 s; travel budget, not cooling, limits range |

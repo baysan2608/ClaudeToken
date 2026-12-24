@@ -190,7 +190,7 @@ func _draw() -> void:
 	# Step buttons.
 	for side in 2:
 		var r := Rect2(0.0 if side == 0 else size.x - bw, 5.0 * u, bw, size.y - 10.0 * u)
-		draw_style_box(UiStyle._box(UiStyle.SURFACE_RAISED, UiStyle.LINE, int(8.0 * u), 0), r)
+		draw_style_box(UiStyle.flat_box(UiStyle.SURFACE_RAISED, UiStyle.LINE, int(8.0 * u), 0), r)
 		var c := r.get_center()
 		var a := 6.0 * u
 		draw_line(c - Vector2(a, 0), c + Vector2(a, 0), UiStyle.INK, 2.0 * u, true)

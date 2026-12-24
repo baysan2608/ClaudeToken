@@ -5,7 +5,8 @@ extends Node
 ## (a reused object: edges latched since the last poll, then cleared).
 ##
 ## Add it to the scene tree once. It creates (as children):
-##   - CanvasLayer 80: TouchControls + TargetMarker
+##   - CanvasLayer 60: TargetMarker (below the HUD's layer 70)
+##   - CanvasLayer 80: TouchControls
 ##   - CanvasLayer 120 (process ALWAYS): SettingsPanel (opens on pause)
 ##   - DesktopInput (keyboard / mouse / gamepad)
 ##
@@ -15,8 +16,11 @@ extends Node
 ##   "attack_charge": float (s since the player's attack action started while its tap/hold
 ##     decision or charge runs, 0 while its press is buffered, -1 otherwise; the touch charge
 ##     ring follows it), "attack_element": int (that attack's element, -1 = selected),
-##   "target_screen_pos": Vector2 or null (null hides the marker),
-##   "target_label": String
+##   "target_screen_pos": Vector2 or null (null hides the marker), "target_half": float (half the target's height on
+##     screen: the brackets take its size), "target_aspect": float (its width / height), "target_label": String,
+##   "rival_screen_pos": Vector2 or null, "rival_half": float (the locked opponent, whatever the marker frames: element
+##     chips fade over either),
+##   "focus": float (0..1, the gauge around the technique dial), "stunned": bool (dims what cannot act)
 
 signal paused_requested
 signal settings_changed
@@ -37,6 +41,9 @@ var controls_visible: bool = true:
 		controls_visible = v
 		_refresh_touch_visibility()
 
+## Device the player used last: "touch", "keys" or "pad" (hint texts follow it).
+var last_device := "keys"
+
 var settings: GameSettings
 var touch: TouchControls
 var desktop: DesktopInput
@@ -56,6 +63,14 @@ func _ready() -> void:
 	settings = GameSettings.current()
 	DesktopInput.register_actions()
 
+	var marker_layer := CanvasLayer.new()
+	marker_layer.layer = 60
+	marker_layer.name = "MarkerLayer"
+	add_child(marker_layer)
+	target_marker = TargetMarker.new()
+	target_marker.name = "TargetMarker"
+	marker_layer.add_child(target_marker)
+
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.layer = 80
 	_hud_layer.name = "HudLayer"
@@ -64,9 +79,6 @@ func _ready() -> void:
 	touch.name = "TouchControls"
 	touch.settings = settings
 	_hud_layer.add_child(touch)
-	target_marker = TargetMarker.new()
-	target_marker.name = "TargetMarker"
-	_hud_layer.add_child(target_marker)
 
 	desktop = DesktopInput.new()
 	desktop.name = "DesktopInput"
@@ -82,17 +94,28 @@ func _ready() -> void:
 	settings_panel.name = "SettingsPanel"
 	settings_panel.settings = settings
 	_panel_layer.add_child(settings_panel)
+	settings_panel.opened.connect(_refresh_touch_visibility)
+	settings_panel.closed.connect(_refresh_touch_visibility)
 
 	touch.pause_requested.connect(_on_pause)
 	desktop.pause_requested.connect(_on_pause)
 	settings.changed.connect(_on_settings_changed)
 
 	_touch_wanted = force_touch_ui or DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
+	if _touch_wanted:
+		last_device = "touch"
 	_apply_mouse_emulation()
 	_refresh_touch_visibility()
 
 
 func _input(event: InputEvent) -> void:
+	MenuWidgets.note_device(event)
+	if event is InputEventScreenTouch:
+		last_device = "touch"
+	elif event is InputEventJoypadButton:
+		last_device = "pad"
+	elif event is InputEventKey and not touch.visible:
+		last_device = "keys"
 	if event is InputEventScreenTouch:
 		if not event.device == InputEvent.DEVICE_ID_EMULATION:
 			# A real finger: show the touch HUD even on a "desktop" iPad build.
@@ -120,10 +143,8 @@ func set_context(ctx: Dictionary) -> void:
 	touch.set_context(ctx)
 	if ctx.has("unlocked_elements"):
 		desktop.set_unlocked(ctx["unlocked_elements"])
-	if ctx.has("element"):
-		target_marker.set_tint(UiStyle.element_color(int(ctx["element"])))
 	if ctx.has("target_screen_pos"):
-		target_marker.set_target(ctx["target_screen_pos"], ctx["target_label"] if ctx.has("target_label") else null)
+		target_marker.set_target(ctx["target_screen_pos"], ctx["target_label"] if ctx.has("target_label") else null, float(ctx.get("target_half", -1.0)), float(ctx.get("target_aspect", 1.0)))
 	elif ctx.has("target_label"):
 		target_marker.set_label(str(ctx["target_label"]))
 
@@ -157,7 +178,10 @@ func _on_settings_changed() -> void:
 func _refresh_touch_visibility() -> void:
 	if touch == null:
 		return
-	var show := controls_visible and _touch_wanted and not _gamepad_active
+	var menu := settings_panel != null and settings_panel.is_open()
+	if target_marker != null:
+		target_marker.visible = controls_visible and not menu
+	var show := controls_visible and _touch_wanted and not _gamepad_active and not menu
 	if touch.visible != show:
 		touch.visible = show
 

@@ -416,7 +416,7 @@ func test_left_handed_mirrors_regions() -> void:
 	# Behaviour follows the geometry.
 	touch_down(0, Vector2(vp.x - 220, 500))
 	check_eq(c.finger_role(0), TouchControls.ROLE_STICK, "right side owns the stick when left-handed")
-	touch_down(1, Vector2(100, 300))
+	touch_down(1, cam_point(c))
 	check_eq(c.finger_role(1), TouchControls.ROLE_CAMERA, "left side is the camera area")
 	touch_down(2, btn(c, Id.ATTACK))
 	check(poll(c).attack_pressed, "mirrored attack button works")
@@ -548,6 +548,7 @@ func test_settings_save_load_round_trip() -> void:
 	s.reduced_motion = true
 	s.slowmo_assist = true
 	s.show_debug = true
+	s.coach_hints = false
 	check_eq(s.save(path), OK, "save ok")
 	var t := GameSettings.load_from(path)
 	check(t.equals(s), "round trip preserves every field")
@@ -555,6 +556,7 @@ func test_settings_save_load_round_trip() -> void:
 	check_eq(t.layout_preset, "wide", "preset")
 	check(t.left_handed and t.strong_labels and t.invert_y and t.reduced_motion and t.slowmo_assist and t.show_debug, "bools")
 	check(not t.haptics, "haptics off persisted")
+	check(not t.coach_hints, "first-run hints stay off once done")
 	t.reset_to_defaults()
 	check(t.equals(GameSettings.new()), "reset_to_defaults restores defaults")
 	check(not t.equals(s), "and differs from the saved one")

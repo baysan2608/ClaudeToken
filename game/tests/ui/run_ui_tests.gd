@@ -9,6 +9,7 @@ const SUITES: Array[String] = [
 	"res://tests/ui/test_ui_misc.gd",
 	"res://tests/ui/test_input_regressions.gd",
 	"res://tests/ui/test_dev_panel.gd",
+	"res://tests/ui/test_interface.gd",
 ]
 
 
@@ -46,7 +47,7 @@ func _run() -> void:
 			suite.current_test = name
 			suite.before_each()
 			var before: int = suite.failures.size()
-			suite.call(name)
+			await suite.call(name)      # a test may wait for frames
 			suite.after_each()
 			total_tests += 1
 			total_checks += int(suite.checks)

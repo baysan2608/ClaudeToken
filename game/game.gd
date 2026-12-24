@@ -22,6 +22,8 @@ var body_views: BodyViews
 var fx: FxDirector
 var audio: AudioDirector
 var hud: Hud
+var coach: Coach              # null in captures and scripted launches
+var title: TitleScreen = null
 var perf := PerfMonitor.new()
 
 var world: CombatWorld
@@ -81,6 +83,9 @@ func _ready() -> void:
 	# stop while paused and get PAUSED / UNPAUSED (release held controls, re-sync the Esc that
 	# closed the menu), or menu taps and keys leak into gameplay on resume.
 	add_child(hub)
+	UiScale.read_args()
+	hud.touch = hub.touch
+	hub.target_marker.hud = hud
 	hub.paused_requested.connect(_on_pause)
 	hub.settings_changed.connect(_apply_settings)
 	var sp := hub.settings_panel
@@ -89,7 +94,9 @@ func _ready() -> void:
 	sp.reset_requested.connect(func(): load_scenario(scenario_id); _resume_and_close())
 	sp.practice_selected.connect(_on_practice_selected)
 	sp.reset_progress_requested.connect(_reset_progress)
-	sp.quit_to_lab_requested.connect(func(): load_scenario("molten_exchange"); _resume_and_close())
+	sp.quit_to_lab_requested.connect(_quit_to_title)
+	sp.ui_sound.connect(audio.ui)
+	sp.progress = progress
 	_apply_settings()
 	audio.ambience(true)
 	var start := progress.last_scenario
@@ -120,6 +127,9 @@ func _ready() -> void:
 	# Compile every effect's shaders once, out of sight under the floor, so the first
 	# lava or lightning of a session doesn't hitch or flash unlit.
 	body_views.pool.prewarm(Vector3(0, -6, 0))
+	if TitleScreen.wanted():
+		_add_coach()
+		open_title()
 
 
 func load_scenario(id: String) -> void:
@@ -158,6 +168,7 @@ func load_scenario(id: String) -> void:
 	hud.world = world
 	hud.player_id = player.id
 	hud.objective = String(scen_def.get("objective", ""))
+	hud.scenario = scen_def
 	_update_challenge_text()
 	cam.arena = world.arena
 	var look := opponent.pos if opponent else player.pos + Vector3(0, 0, -5)
@@ -222,6 +233,10 @@ func _apply_settings() -> void:
 
 
 func _on_pause() -> void:
+	if title and not title.is_leaving():
+		return
+	hub.settings_panel.set_overview(String(scen_def.get("title", "")), hud.objective_text(), hud.challenge_text, player.element)
+	hud.visible = false
 	_paused = true
 	get_tree().paused = true
 	hub.release_all()
@@ -230,6 +245,10 @@ func _on_pause() -> void:
 func _resume() -> void:
 	if not _paused:
 		return
+	if title and not title.is_leaving():
+		title.grab_default_focus()    # a menu page over the title closed: the title stays up
+		return
+	hud.visible = true
 	_paused = false
 	get_tree().paused = false
 	hub.release_all()
@@ -244,6 +263,8 @@ func _resume_and_close() -> void:
 
 func _on_practice_selected(id: Variant) -> void:
 	var sid := String(id)
+	if title:
+		leave_title()
 	if sid == "__lab_mode":
 		progress.lab_mode = not progress.lab_mode
 		progress.save()
@@ -253,6 +274,68 @@ func _on_practice_selected(id: Variant) -> void:
 	else:
 		load_scenario(sid)
 	_resume_and_close()
+
+
+# ---------------------------------------------------------------- title and coach
+
+## Shows the title over the live court: rendering goes on, the simulation and play input are held.
+func open_title() -> void:
+	if title:
+		return
+	title = TitleScreen.new()
+	title.settings = settings
+	title.subtitle = String(scen_def.get("title", ""))
+	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
+	var layer := CanvasLayer.new()
+	layer.name = "TitleLayer"
+	layer.layer = 110
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	layer.add_child(title)
+	title.continue_requested.connect(leave_title)
+	title.page_requested.connect(hub.settings_panel.open_page)
+	title.ui_sound.connect(audio.ui)
+	_paused = true
+	hub.release_all()
+	hub.controls_visible = false
+	hub.process_mode = Node.PROCESS_MODE_DISABLED
+	hud.visible = false
+
+
+func leave_title() -> void:
+	if title == null or title.is_leaving():
+		return
+	title.leave()
+	_paused = false
+	hub.process_mode = Node.PROCESS_MODE_INHERIT
+	hub.controls_visible = true
+	hud.visible = true
+	hud.show_banner()
+	if coach:
+		coach.start()
+
+
+## The menu's Title screen row. Scripted launches have no title: they return to the flagship drill.
+func _quit_to_title() -> void:
+	if not TitleScreen.wanted():
+		load_scenario("molten_exchange")
+		_resume_and_close()
+		return
+	load_scenario(scenario_id)
+	_resume_and_close()
+	open_title()
+
+
+func _add_coach() -> void:
+	coach = Coach.new()
+	coach.hub = hub
+	coach.hud = hud
+	coach.settings = settings
+	var layer := CanvasLayer.new()
+	layer.name = "CoachLayer"
+	layer.layer = 90
+	add_child(layer)
+	layer.add_child(coach)
 
 
 func _reset_progress() -> void:
@@ -269,7 +352,7 @@ func _notification(what: int) -> void:
 	# OS interruption (call, notification centre, app switch): release every touch
 	# and pause, so nothing stays held or keeps charging in the background.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
-		if hub and not _paused and autoplay == null:
+		if hub and not _paused and autoplay == null and (title == null or title.is_leaving()):
 			hub.release_all()
 			hub.open_settings()
 			_on_pause()
@@ -283,12 +366,16 @@ func _physics_process(_dt: float) -> void:
 	var f := hub.poll_frame()
 	if autoplay:
 		f = autoplay.frame(self)
+	if coach:
+		coach.observe(f, player.element)
 	cam.add_input(f.cam_delta)
 	if dev and not dev.sim_gate(f):
 		return     # slow motion / freeze: the sim does not step this tick
 	intents[player.id] = pc.build(f, cam.yaw)
 	if ai:
 		intents[opponent.id] = dev.ai_intent(ai) if dev else ai.think(Sim.DT)
+		if coach:
+			coach.tame(intents[opponent.id], opponent)     # first run: no attacks before the guard lesson
 	_scenario_tick()
 	var t0 := Time.get_ticks_usec()
 	world.step(intents)
@@ -302,6 +389,7 @@ func _physics_process(_dt: float) -> void:
 	if dev:
 		dev.observe(evs)
 	fx.handle(evs)
+	hud.observe(evs)
 	_challenges(evs)
 	for e in evs:
 		if e.type == "element" and e.actor == player.id:
@@ -343,7 +431,7 @@ func _ko_tick() -> bool:
 
 func _scenario_tick() -> void:
 	if not _launcher.is_empty():
-		_launch_t -= Sim.DT
+		_launch_t -= 0.0 if coach and coach.holds_fire() else Sim.DT
 		var lb := world.get_body(_launch_body)
 		if lb != null and lb.controller >= 0:
 			# Seized off the plinth during the telegraph: it is the holder's stone now (free to
@@ -432,7 +520,8 @@ func _challenges(evs: Array[Dictionary]) -> void:
 ## Practice kits often grant the technique already, so the unlock is named for what it
 ## changes: the player's own Free Spar loadout.
 static func mastery_toast(ch: Dictionary) -> String:
-	return "Mastered %s — %s now in your Free Spar kit" % [ch.title, String(ch.unlock).replace("_", " ")]
+	var tech := UiText.technique_name(ch.unlock) + " "
+	return "Mastered %s — %snow in your Free Spar kit" % [ch.title, "" if tech.nocasecmp_to(ch.title + " ") == 0 else tech]
 
 
 func _update_challenge_text() -> void:
@@ -464,6 +553,11 @@ func _process(dt: float) -> void:
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
 	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
+	if title:
+		title.update_camera(cam, dt)
+		if title.finished():
+			title.get_parent().queue_free()
+			title = null
 	if capture:
 		capture.apply(self, dt)
 	fx.update_continuous(view_dt)
@@ -485,8 +579,7 @@ func _threat_pos() -> Variant:
 func _hud_context(tgt: ActorState) -> Dictionary:
 	var label := ""
 	var ok := true
-	var marker_pos: Variant = null
-	var marker_label := ""
+	var marker := {"target_screen_pos": null}
 	var held := world.held(player)
 	match player.element:
 		Sim.Element.EARTH:
@@ -502,9 +595,9 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 				label = String(pv.mode) if pv.mode != "" else "—"
 				ok = pv.ok
 				var pb := world.get_body(pv.body)
-				if pb:
-					marker_pos = cam.world_to_screen(pb.pos)
-					marker_label = "%s %d kg%s" % [pv.mode, int(pb.mass), "  too heavy" if pv.reason == "mass" else ""]
+				if pb and not (pb.attack_id != 0 and pb.attack_owner == player.id):    # not on the player's own wave
+					# The dial names the verb and the plate names the rival: the marker only adds the weight.
+					marker = TargetMarker.frame(cam, pb.pos - Vector3(0, pb.radius, 0), pb.radius * 2.0, "%d kg%s" % [int(pb.mass), ", too heavy" if pv.reason == "mass" else ""])
 		Sim.Element.AIR:
 			label = "GLIDE" if not player.grounded and player.has("glide") else "LIFT"
 	var unlocked: Array[int] = []
@@ -512,16 +605,13 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 		if player.elements[i]:
 			unlocked.append(i)
 	var ctx := {"element": player.element, "unlocked_elements": unlocked, "tech_label": label,
-		"tech_available": ok, "holding": held != null}
+		"tech_available": ok, "holding": held != null, "focus": player.focus / Sim.FOCUS_MAX, "stunned": player.stun > 0.0}
 	ctx.merge(attack_ring_context(player))
-	if marker_pos != null:
-		ctx["target_screen_pos"] = marker_pos
-		ctx["target_label"] = marker_label
-	elif tgt != null:
-		ctx["target_screen_pos"] = cam.world_to_screen(tgt.chest())
-		ctx["target_label"] = tgt.name
-	else:
-		ctx["target_screen_pos"] = null
+	var rival := TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT) if tgt != null else {"target_screen_pos": null}
+	if marker.target_screen_pos == null and tgt != null:
+		marker = rival
+	ctx.merge(marker)
+	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0)})
 	return ctx
 
 
