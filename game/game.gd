@@ -576,7 +576,7 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 				label = String(pv.mode) if pv.mode != "" else "—"
 				ok = pv.ok
 				var pb := world.get_body(pv.body)
-				if pb:
+				if pb and not (pb.attack_id != 0 and pb.attack_owner == player.id):    # not on the player's own wave
 					# The dial names the verb and the plate names the rival: the marker only adds the weight.
 					marker = TargetMarker.frame(cam, pb.pos - Vector3(0, pb.radius, 0), pb.radius * 2.0, "%d kg%s" % [int(pb.mass), ", too heavy" if pv.reason == "mass" else ""])
 		Sim.Element.AIR:

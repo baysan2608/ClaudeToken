@@ -2,7 +2,7 @@
 """Draws the interface atlas game/ui/art/ui_atlas.png (2048x1024): element / action glyphs as white masks, the stone-and-bronze
 control discs, soft plates and gauges. Everything is original geometry defined below. Region constants: game/ui/ui_art.gd.
 
-    /home/user/tools/bpyenv/bin/python tools/ui/build_ui_art.py        (needs numpy and pillow)
+    python3 tools/ui/build_ui_art.py        (any Python with numpy and pillow)
 """
 import math
 import os

@@ -856,6 +856,12 @@ func test_title_menu_and_play_in_the_real_game() -> void:
 	check(g.scenario_id == "cold_hands" and not g._paused and g.hud.visible, "choosing a drill leaves the title and plays it")
 	check(g.hub.process_mode != Node.PROCESS_MODE_DISABLED and g.coach.active, "input is live and the coach starts")
 	check(g.hud.banner_visible(), "with the objective on screen")
+	check((g.hub.target_marker.get_parent() as CanvasLayer).layer < (g.hud.get_parent() as CanvasLayer).layer, "the lock brackets lie below the HUD")
+	check(g.hub.target_marker.hud == g.hud, "and their label knows what to keep clear of")
+	if g.opponent != null:
+		g.player.lock_target = g.opponent.id
+		g.player.element = Sim.Element.EARTH
+		check_eq(g._hud_context(g.opponent).target_label, "", "the rival is named on the plate only")
 	g._process(Sim.DT)
 	check(g.title == null, "the title is gone")
 	# Pause and resume.

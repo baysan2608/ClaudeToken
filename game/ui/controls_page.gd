@@ -14,7 +14,7 @@ const TOUCH_LEGEND: Array = [
 	[UiStyle.Glyph.GUARD, "Guard", "Hold to block. Press just before a hit to deflect it."],
 	[UiStyle.Glyph.EVADE, "Evade", "Tap. You go the way you are steering."],
 	[UiStyle.Glyph.EMBLEM, "Technique", "Hold, drag to aim, lift to release. Drag into Cancel to stop."],
-	[UiStyle.Glyph.DIAMOND_FILL, "Elements", "Four chips above the technique dial. Tap to switch."],
+	[UiStyle.Glyph.DIAMOND_FILL, "Elements", "Tap one of the four chips to switch."],
 	[UiStyle.Glyph.TARGET, "Target", "Tap to lock on to the next opponent."],
 ]
 ## [keys, action, glyph or -1]
@@ -170,7 +170,7 @@ func roomy() -> bool:
 class TouchDiagram extends Control:
 	const GLYPHS := {TouchLayout.Id.ATTACK: UiStyle.Glyph.ATTACK, TouchLayout.Id.GUARD: UiStyle.Glyph.GUARD, TouchLayout.Id.EVADE: UiStyle.Glyph.EVADE,
 		TouchLayout.Id.TECH: UiStyle.Glyph.EMBLEM, TouchLayout.Id.TARGET: UiStyle.Glyph.TARGET, TouchLayout.Id.PAUSE: UiStyle.Glyph.PAUSE}
-	const CLOSE_UP_H := 43.0
+	const CLOSE_UP_H := 39.5
 	var u := 8.0
 	var s: GameSettings
 	var close_up := false
