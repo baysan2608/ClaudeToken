@@ -32,7 +32,13 @@ if [[ ! -x "$T/godot" ]]; then
   unzip -qo "$T/dl/godot.zip" -d "$T/dl/godot"
   install -m 755 "$T/dl/godot/Godot_v${VER}-stable_linux.x86_64" "$T/godot"
 fi
-[[ -d "$T/doc/doc/classes" ]] || { mkdir -p "$T/doc"; "$T/godot" --headless --doctool "$T/doc" >/dev/null 2>&1 || true; }
+if [[ ! -e "$T/doc/doc/classes/EditorExportPlatformIOS.xml" ]]; then # full class docs (with descriptions) from the matching source tag
+  mkdir -p "$T/dl/src" "$T/doc/doc/classes"
+  curl -fL --retry 4 -sS -o "$T/dl/src.tgz" "https://codeload.github.com/godotengine/godot/tar.gz/refs/tags/${VER}-stable"
+  tar -xzf "$T/dl/src.tgz" -C "$T/dl/src" --strip-components=1 --wildcards '*/doc/classes/*' '*/doc_classes/*'
+  find "$T/dl/src" -name '*.xml' -exec cp {} "$T/doc/doc/classes/" \;
+  rm -rf "$T/dl/src.tgz" "$T/dl/src"
+fi
 
 TPL="$HOME/.local/share/godot/export_templates/${VER}.stable"
 if [[ -z "${SKIP_TEMPLATES:-}" && ! -e "$TPL/ios.zip" ]]; then

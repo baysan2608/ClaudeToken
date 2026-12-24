@@ -14,5 +14,12 @@ cp "$PRESETS" "$PRESETS.bak"
 trap 'mv "$PRESETS.bak" "$PRESETS"' EXIT
 sed -i.tmp "s/^application\/app_store_team_id=.*/application\/app_store_team_id=\"$TEAM\"/" "$PRESETS" && rm -f "$PRESETS.tmp"
 mkdir -p "$ROOT/build/ios"
-"$ROOT/tools/scripts/godot.sh" --headless --export-$MODE "iOS" ../build/ios/Fourfold.ipa
+# On a Mac export with a window: the shader baker (precompiled Metal shaders, no first-use stutter on the phone)
+# is silently skipped in headless mode. If the windowed export fails (e.g. over SSH), fall back to headless.
+if [[ "$(uname)" == "Darwin" && -z "${HEADLESS:-}" ]]; then
+  "$ROOT/tools/scripts/godot.sh" --rendering-method mobile --export-$MODE "iOS" ../build/ios/Fourfold.ipa \
+    || "$ROOT/tools/scripts/godot.sh" --headless --export-$MODE "iOS" ../build/ios/Fourfold.ipa
+else
+  "$ROOT/tools/scripts/godot.sh" --headless --export-$MODE "iOS" ../build/ios/Fourfold.ipa
+fi
 echo "Xcode project: $ROOT/build/ios/Fourfold.xcodeproj"
