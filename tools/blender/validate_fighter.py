@@ -256,7 +256,7 @@ def main():
     ap.add_argument("--clips-json", default=os.path.join(REPO, "game", "assets", "characters", "fighter_clips.json"))
     ap.add_argument("--out-dir", default=os.path.join(REPO, "assets_src"),
                     help="reports (json) and the small jpeg copies of the sheets")
-    ap.add_argument("--png-dir", default=None, help="where the full-size PNG sheets go (default: --out-dir)")
+    ap.add_argument("--png-dir", default=None, help="where the full-size PNG sheets go (default: build/validate)")
     ap.add_argument("--skip-sheet", action="store_true")
     ap.add_argument("--skip-feet", action="store_true")
     a = ap.parse_args(sys.argv[1:])
@@ -295,7 +295,7 @@ def main():
             wtxt = f" worst frames {wr['frames'][0]}-{wr['frames'][1]}" if wr and e["sole_skate_cm"] > 0.5 else ""
             print(f"   {name:18s} skate {e['sole_skate_cm']:6.2f} cm  ({e['contact_runs']} runs){wtxt}{extra}")
     if not a.skip_sheet:
-        png_dir = a.png_dir or a.out_dir
+        png_dir = a.png_dir or os.path.join(REPO, "build", "validate")
         os.makedirs(png_dir, exist_ok=True)
         sheet(arm, clips, os.path.join(png_dir, "fighter_contact_sheet.png"), os.path.join(a.out_dir, "fighter_contact_sheet.jpg"))
         deform_check(arm, rig, os.path.join(png_dir, "fighter_deform_check.png"), os.path.join(a.out_dir, "fighter_deform_check.jpg"))
