@@ -15,6 +15,16 @@ var metal_max := Vector2(-6.0, 2.0)
 var metal_top := 0.02
 var player_spawn := Vector3(0, 0, 7)
 var opponent_spawn := Vector3(0, 0, -7)
+var id := "lab"
+## Stone inside the pool rectangle (x/z): islands and platforms that stand clear of the water. The
+## pool stays one body of water with one outline, so shapes such as two basins joined by a channel
+## are the outline minus these.
+var dry: Array[Rect2] = []
+
+
+## Arena by id ("lab", "cistern"); unknown ids give the lab.
+static func make(arena_id: String) -> ArenaMap:
+	return make_cistern() if arena_id == "cistern" else make_lab()
 
 
 static func make_lab() -> ArenaMap:
@@ -39,12 +49,92 @@ static func make_lab() -> ArenaMap:
 	return a
 
 
+## The Cistern: two shallow basins joined by a channel that cuts a low central platform in half.
+## A metal grate bridges the channel, so the middle has one dry crossing: the only line a lava wave
+## can take from side to side, and the one that carries lightning (grate and water touch). Water
+## users always have a source in reach; pillars on the platform and two offset walls give cover.
+static func make_cistern() -> ArenaMap:
+	var a := ArenaMap.new()
+	a.id = "cistern"
+	a.pool_min = Vector2(-12.0, -4.6)
+	a.pool_max = Vector2(12.0, 4.6)
+	# Shallow enough to step out of anywhere, also onto the platform (0.38 m < STEP_HEIGHT).
+	a.pool_floor = -0.16
+	a.pool_level = -0.03
+	a.metal_min = Vector2(-1.7, -1.2)
+	a.metal_max = Vector2(1.7, 1.2)
+	a.metal_top = 0.22
+	a.player_spawn = Vector3(0, 0, 8.5)
+	a.opponent_spawn = Vector3(0, 0, -8.5)
+	var h := a.half_size
+	a.add_box(Vector3(-h - 1, 0, -h - 1), Vector3(h + 1, 3.5, -h), "wall", "stone", "north_wall")
+	a.add_box(Vector3(-h - 1, 0, h), Vector3(h + 1, 3.5, h + 1), "wall", "stone", "south_wall")
+	a.add_box(Vector3(-h - 1, 0, -h), Vector3(-h, 3.5, h), "wall", "stone", "west_wall")
+	a.add_box(Vector3(h, 0, -h), Vector3(h + 1, 3.5, h), "wall", "stone", "east_wall")
+	# Central platform, split by the channel. Low enough for lava to climb (WAVE_STEP).
+	a.add_box(Vector3(-5.2, -0.3, -4.6), Vector3(5.2, 0.22, -1.2), "ledge", "stone", "platform_n")
+	a.add_box(Vector3(-5.2, -0.3, 1.2), Vector3(5.2, 0.22, 4.6), "ledge", "stone", "platform_s")
+	# Pillars on the platform corners, clear of the centre line.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var c := Vector3(4.3 * sx, 0, 3.6 * sz)
+			a.add_box(c + Vector3(-0.45, 0.0, -0.45), c + Vector3(0.45, 3.4, 0.45), "pillar", "stone",
+				"pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
+	# Offset cover: one wall on each fighter's right.
+	a.add_box(Vector3(3.6, 0, 7.6), Vector3(6.4, 1.7, 8.1), "wall", "stone", "cover_se")
+	a.add_box(Vector3(-6.4, 0, -8.1), Vector3(-3.6, 1.7, -7.6), "wall", "stone", "cover_nw")
+	# Low steps at the basin ends and two high ledges for updrafts.
+	a.add_box(Vector3(13.2, 0, -3.0), Vector3(16.0, 0.35, 3.0), "ledge", "stone", "east_step")
+	a.add_box(Vector3(-16.0, 0, -3.0), Vector3(-13.2, 0.35, 3.0), "ledge", "stone", "west_step")
+	a.add_box(Vector3(11.4, 0, -16.0), Vector3(16.0, 1.8, -11.4), "ledge", "stone", "high_ledge")
+	a.add_box(Vector3(-16.0, 0, 11.4), Vector3(-11.4, 1.8, 16.0), "ledge", "stone", "high_ledge_sw")
+	a.dry = [Rect2(-5.2, -4.6, 10.4, 3.4), Rect2(-5.2, 1.2, 10.4, 3.4),
+		Rect2(a.metal_min, a.metal_max - a.metal_min)]
+	return a
+
+
 func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String) -> void:
 	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm})
 
 
 func in_pool(x: float, z: float) -> bool:
-	return x > pool_min.x and x < pool_max.x and z > pool_min.y and z < pool_max.y
+	if not (x > pool_min.x and x < pool_max.x and z > pool_min.y and z < pool_max.y):
+		return false
+	for r in dry:
+		if x >= r.position.x and x <= r.end.x and z >= r.position.y and z <= r.end.y:
+			return false
+	return true
+
+
+## Nearest point of the water surface to p: where a draw from the pool starts.
+func nearest_water(p: Vector3) -> Vector3:
+	var q := Vector3(clampf(p.x, pool_min.x, pool_max.x), pool_level, clampf(p.z, pool_min.y, pool_max.y))
+	if dry.is_empty() or in_pool(q.x, q.z):
+		return q
+	# On (or beside) stone inside the outline: the best point just off a side of a dry rectangle.
+	var best := q
+	var bd := INF
+	const E := 0.05
+	for r in dry:
+		# Kept just inside the outline: a point beside the island must also be wet.
+		var cx := clampf(clampf(p.x, r.position.x, r.end.x), pool_min.x + E, pool_max.x - E)
+		var cz := clampf(clampf(p.z, r.position.y, r.end.y), pool_min.y + E, pool_max.y - E)
+		for c in [Vector2(r.position.x - E, cz), Vector2(r.end.x + E, cz), Vector2(cx, r.position.y - E), Vector2(cx, r.end.y + E)]:
+			var d := Vector2(p.x, p.z).distance_to(c)
+			if d < bd and in_pool(c.x, c.y):
+				bd = d
+				best = Vector3(c.x, pool_level, c.y)
+	return best
+
+
+func circle_touches_pool(x: float, z: float, r: float) -> bool:
+	var n := nearest_water(Vector3(x, 0, z))
+	return Vector2(n.x - x, n.z - z).length() <= r
+
+
+## Where the pool body sits (its centre; a wet point if the centre is stone).
+func pool_centre() -> Vector3:
+	return Vector3((pool_min.x + pool_max.x) * 0.5, pool_level, (pool_min.y + pool_max.y) * 0.5)
 
 
 func on_metal(x: float, z: float) -> bool:

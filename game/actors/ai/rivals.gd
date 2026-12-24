@@ -1,0 +1,121 @@
+class_name Rivals
+extends RefCounted
+## The roster: who you fight, what they can do and how they think. Pure data plus the function that
+## turns (rival, level) into an AiBrain config. Everything a rival does goes through ActorIntent and
+## the same rules, costs and resources as the player; levels change judgement (perception delay,
+## lapses, tempo, combos), never damage, health or speed.
+##
+## Personality keys read by AiBrain / AiPlays:
+##   range       preferred distance to the foe, m [near, far]
+##   tempo       seconds between offensive decisions at level 1
+##   patience    0..1: Focus kept in hand, time spent waiting for the right range
+##   risk        0..1: how readily it punishes, chases and commits to heavy plays
+##   combo       0..1: chance to chain a follow-up
+##   restless    0..1: share of time spent circling instead of standing its ground
+##   plays       play id -> weight (AiPlays.DEFS)
+##   answers     response to incoming material -> weight (see AiBrain._answer_projectile)
+##   waves       response to a lava wave -> weight
+##   close       response to a visible close strike: chance to guard (else evade)
+##   openings    seconds of dropped defence after a heavy play at level 1 (the mistake it makes)
+
+const LEVEL_NAMES := ["Relaxed", "Standard", "Expert"]
+const ORDER := ["mason", "tide", "ember", "vane", "warden"]
+
+const DEFS := {
+	"mason": {
+		"name": "Mason", "outfit": "mason",
+		"line": "Builds the fight one stone at a time. Rarely moves first, never moves twice.",
+		"tell": "Hauls a big stone overhead, then stands open while the dust settles.",
+		"elements": [0], "kit": {},
+		"palette": {"cloth_main": Color(0.36, 0.33, 0.28), "cloth_accent": Color(0.75, 0.54, 0.29),
+			"wraps": Color(0.72, 0.66, 0.56), "skin": Color(0.5, 0.36, 0.27), "hair": Color(0.2, 0.18, 0.17)},
+		"mind": {
+			"range": [8.0, 11.0], "tempo": 2.1, "patience": 0.8, "risk": 0.3, "combo": 0.25, "restless": 0.35,
+			"plays": {"heave": 3.0, "stone": 2.6, "seize": 2.6, "wall": 2.0},
+			"answers": {"redirect": 3.0, "block": 3.0, "dodge": 0.5}, "waves": {"wall": 5.0, "dodge": 1.0},
+			"close": 0.85, "openings": 0.95}},
+	"tide": {
+		"name": "Tide", "outfit": "tide",
+		"line": "Keeps you at arm's length and one step from the water. The pool is her corner.",
+		"tell": "Lances cost water: when the skin runs dry she has to go back to the pool.",
+		"elements": [1], "kit": {},
+		"palette": {"cloth_main": Color(0.17, 0.33, 0.4), "cloth_accent": Color(0.55, 0.74, 0.78),
+			"wraps": Color(0.84, 0.84, 0.8), "skin": Color(0.68, 0.5, 0.38), "hair": Color(0.1, 0.09, 0.1)},
+		"mind": {
+			"range": [4.6, 7.5], "tempo": 1.55, "patience": 0.5, "risk": 0.5, "combo": 0.45, "restless": 0.7,
+			"plays": {"lash": 2.6, "lance": 2.8, "stream": 2.4, "refill": 4.0},
+			"answers": {"lash": 3.0, "block": 1.6, "dodge": 1.6}, "waves": {"dodge": 1.0},
+			"close": 0.75, "openings": 0.7}},
+	"ember": {
+		"name": "Ember", "outfit": "ember",
+		"line": "All forward. Burns through her Focus and lives off the heat you leave lying around.",
+		"tell": "Plants her feet and crackles for a full second before the bolt. Once per round third.",
+		"elements": [2], "kit": {"magma": true, "heat_draw": true, "lightning": true},
+		"palette": {"cloth_main": Color(0.44, 0.18, 0.13), "cloth_accent": Color(0.9, 0.52, 0.22),
+			"wraps": Color(0.3, 0.27, 0.26), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.22, 0.09, 0.06)},
+		"mind": {
+			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75,
+			"plays": {"flare": 4.0, "blaze": 2.4, "melt": 3.0, "bolt": 1.6, "absorb": 2.4},
+			"answers": {"magma": 3.0, "block": 1.6, "dodge": 2.2}, "waves": {"draw": 5.0, "dodge": 1.5},
+			"close": 0.45, "openings": 0.75}},
+	"vane": {
+		"name": "Vane", "outfit": "vane",
+		"line": "Never where you aimed. Turns light stones around and rides the wind over the heavy ones.",
+		"tell": "Has to land. The moment after a jump or a dash is yours.",
+		"elements": [3, 0], "kit": {"glide": true},
+		"palette": {"cloth_main": Color(0.6, 0.66, 0.6), "cloth_accent": Color(0.34, 0.45, 0.42),
+			"wraps": Color(0.9, 0.9, 0.86), "skin": Color(0.78, 0.6, 0.48), "hair": Color(0.72, 0.68, 0.6)},
+		"mind": {
+			"range": [5.5, 8.5], "tempo": 1.3, "patience": 0.35, "risk": 0.6, "combo": 0.6, "restless": 0.95,
+			"plays": {"gust": 2.4, "cyclone": 2.0, "rush": 2.8, "flank": 1.3, "updraft": 1.5, "stone": 2.4},
+			"answers": {"gust": 4.0, "dodge": 3.0}, "waves": {"updraft": 4.0, "dodge": 2.0},
+			"close": 0.2, "openings": 0.6}},
+	"warden": {
+		"name": "Warden", "outfit": "ember",
+		"line": "Keeper of the Cistern. Soaks the ground you stand on, then asks the storm to find you.",
+		"tell": "Water first, then fire: when you are wet and he switches, get off the water.",
+		"elements": [1, 2], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true},
+		"palette": {"cloth_main": Color(0.16, 0.18, 0.25), "cloth_accent": Color(0.75, 0.84, 1.0),
+			"wraps": Color(0.48, 0.42, 0.27), "skin": Color(0.55, 0.4, 0.31), "hair": Color(0.6, 0.6, 0.62)},
+		"mind": {
+			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65,
+			"plays": {"lance": 2.2, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 3.6, "melt": 2.4,
+				"absorb": 1.2, "refill": 3.0},
+			"answers": {"magma": 2.4, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
+			"close": 0.7, "openings": 0.6}},
+}
+
+## What a level changes. tempo and openings scale the personality; the rest are absolute.
+const LEVELS := [
+	{"reaction": 0.42, "counter": 0.4, "lapse": 0.36, "tempo": 1.75, "combo": 0.35, "openings": 1.6, "tell": 1.35, "punish": 0.15},
+	{"reaction": 0.34, "counter": 0.66, "lapse": 0.26, "tempo": 1.2, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4},
+	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85},
+]
+
+
+static func get_def(id: String) -> Dictionary:
+	return DEFS.get(id, DEFS.mason)
+
+
+static func has(id: String) -> bool:
+	return DEFS.has(id)
+
+
+## AiBrain config for a rival at a level (0 relaxed, 1 standard, 2 expert).
+static func ai_cfg(id: String, level: int) -> Dictionary:
+	var d := get_def(id)
+	var lv: Dictionary = LEVELS[clampi(level, 0, LEVELS.size() - 1)]
+	var cfg: Dictionary = (d.mind as Dictionary).duplicate(true)
+	cfg["rival"] = id
+	cfg["level"] = clampi(level, 0, LEVELS.size() - 1)
+	cfg["elements"] = (d.elements as Array).duplicate()
+	cfg["reaction"] = lv.reaction
+	cfg["counter"] = lv.counter
+	cfg["lapse"] = lv.lapse
+	cfg["punish"] = float(lv.punish) * lerpf(0.6, 1.2, float(cfg.risk))
+	cfg["tempo"] = float(cfg.tempo) * float(lv.tempo)
+	cfg["combo"] = clampf(float(cfg.combo) * float(lv.combo), 0.0, 0.9)
+	cfg["openings"] = float(cfg.openings) * float(lv.openings)
+	cfg["tell"] = lv.tell
+	cfg["aggression"] = cfg.risk
+	return cfg

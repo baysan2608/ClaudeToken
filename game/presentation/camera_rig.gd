@@ -1,14 +1,32 @@
 class_name CameraRig
 extends Node3D
-## Third-person orbit camera. Player drags rotate it; when idle it gently turns
-## to keep the locked target in frame (camera assistance, never a hard snap).
-## Collision uses the analytic ArenaMap so walls/pillars pull the camera in.
+## Third-person combat camera. The player's drags always win; when they rest, the rig turns gently
+## so the locked fighter stays in frame past the player's shoulder. Distance and field of view answer
+## to how far apart the fighters are and how fast the player moves. Collision uses the analytic
+## ArenaMap, so walls and pillars never clip through the lens.
+##
+## Staged shots (match intro, KO, title orbit) are poses blended over the follow camera; any look
+## input drops back to the player's own view. With reduced_motion they become plain cuts or stills.
+##
+##   play_intro(rival_pos, secs)         rival's portrait, then a dolly back over the player's shoulder
+##   play_ko(loser_pos, winner_pos)      slow push-in beside the fallen fighter (until end_shot())
+##   orbit(radius, height, deg_per_s)    title / attract mode: circles the fight (until end_shot())
+##   end_shot(blend_s)                   back to the follow camera
+
+const YAW_DEAD := 0.12             # rad: the target may drift this far before the camera turns
+const TURN_CALM := 1.5             # rad/s top assist speed
+const TURN_URGENT := 3.0           # ... when the target or a threat has left the frame
+const RADIUS := 0.28               # camera body for collision
+const MIN_DIST := 0.85
+const FOV_NEAR := 62.0
+const FOV_FAR := 54.0
 
 var arena: ArenaMap
 var yaw := PI                 # camera looks along (sin(yaw), 0, cos(yaw))
-var pitch := 0.32             # radians above horizontal
-var distance := 5.6
-var height := 1.45
+var pitch := 0.3              # radians above horizontal
+var distance := 5.4
+var height := 1.5
+var shoulder := 0.62          # camera sits this far to the player's right
 # Not applied by add_input: the input producers already fold them into cam_delta.
 var sensitivity := 1.0
 var invert_y := false
@@ -17,17 +35,37 @@ var reduced_motion := false
 
 var cam: Camera3D
 var _pivot := Vector3.ZERO
-var _cur_dist := 5.6
-var _idle := 0.0
+var _cur_dist := 5.4
+var _cur_shoulder := 0.6
+var _idle := 1.0
+var _turn_v := 0.0             # assist turn speed (rad/s), eased so locks never snap
+var _speed := 0.0              # smoothed player speed
+var _last_player := Vector3(INF, 0, 0)
+var _lift := 0.0               # extra pitch when walls pull the camera in
+var _close := 0.0              # 0..1: fighters nose to nose
+var _fov := FOV_NEAR
 var _shake := 0.0
 var _shake_t := 0.0
-var _focus := Vector3.ZERO
-var _lift := 0.0               # extra pitch when walls pull the camera in
+# Staged shot
+var _shot := ""                # "", "intro", "ko", "orbit"
+var _shot_t := 0.0
+var _shot_len := 0.0
+var _blend := 0.0              # 0 = follow camera, 1 = staged pose
+var _blend_to := 0.0
+var _blend_rate := 2.0
+var _shot_a := Vector3.ZERO    # intro: rival; ko: loser; orbit: centre
+var _shot_b := Vector3.ZERO    # ko: winner
+var _shot_dir := Vector3.FORWARD
+var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
+var _orbit_ang := 0.0
+var _orbit_centre := Vector3.ZERO
+var _pose := Transform3D.IDENTITY
+var _pose_fov := 50.0
 
 
 func _ready() -> void:
 	cam = Camera3D.new()
-	cam.fov = 62.0
+	cam.fov = FOV_NEAR
 	cam.near = 0.05
 	cam.far = 120.0
 	add_child(cam)
@@ -40,8 +78,20 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	if d.length() > 0.1:
 		yaw = atan2(d.x, d.z)
 	_pivot = player_pos + Vector3(0, height, 0)
+	_last_player = Vector3(INF, 0, 0)
+	_turn_v = 0.0
+	_speed = 0.0
+	_lift = 0.0
+	_idle = 1.0
+	_shot = ""
+	_blend = 0.0
+	_blend_to = 0.0
+	_cur_shoulder = shoulder
 	_cur_dist = distance
-	_update_transform(Vector3.ZERO)
+	_cur_dist = _reach(_offset_dir(), distance)
+	_fov = FOV_NEAR
+	if cam != null:
+		_apply(0.0)
 
 
 func forward_flat() -> Vector3:
@@ -53,6 +103,9 @@ func forward_flat() -> Vector3:
 func add_input(delta: Vector2) -> void:
 	if delta.length_squared() > 1e-8:
 		_idle = 0.0
+		_turn_v = 0.0
+		if _shot != "" and _shot != "orbit":
+			end_shot(0.3)          # the player is looking around: their view now
 	yaw -= delta.x
 	# pitch is the camera's elevation: looking up lowers the camera.
 	pitch = clampf(pitch - delta.y, -0.12, 0.95)
@@ -64,68 +117,259 @@ func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount * shake_scale)
 
 
+# ------------------------------------------------------------------ staged shots
+
+## Match intro: the rival's portrait for the first half, then a dolly back to the player's shoulder.
+func play_intro(rival_pos: Vector3, secs: float) -> void:
+	if reduced_motion:
+		return
+	_start_shot("intro", secs)
+	_shot_a = rival_pos
+	_blend = 1.0
+	_blend_to = 1.0
+
+
+## KO beat: settle beside the fallen fighter with the winner in the frame. Held until end_shot().
+func play_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
+	if reduced_motion:
+		return
+	_start_shot("ko", 0.0)
+	_shot_a = loser_pos
+	_shot_b = winner_pos
+	_shot_dir = forward_flat()
+	_blend_to = 1.0
+	_blend_rate = 1.1
+
+
+## Title / attract mode: a slow circle around the fight. Held until end_shot().
+func orbit(radius: float = 9.5, height_m: float = 3.0, deg_per_s: float = 6.0) -> void:
+	_start_shot("orbit", 0.0)
+	_orbit = Vector3(radius, height_m, deg_per_s * (0.0 if reduced_motion else 1.0))
+	_orbit_ang = yaw + 0.6
+	_orbit_centre = _pivot
+	_blend = 1.0
+	_blend_to = 1.0
+
+
+func end_shot(blend_s: float = 0.7) -> void:
+	_blend_to = 0.0
+	_blend_rate = 1.0 / maxf(blend_s, 0.05)
+	if reduced_motion:
+		_blend = 0.0
+	if _blend <= 0.0:
+		_shot = ""
+
+
+func in_shot() -> bool:
+	return _shot != ""
+
+
+func _start_shot(nm: String, secs: float) -> void:
+	_shot = nm
+	_shot_t = 0.0
+	_shot_len = secs
+
+
+# ------------------------------------------------------------------ per frame
+
 func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Variant) -> void:
+	dt = minf(dt, 0.05)
 	_idle += dt
-	# Follow: fast but not rigid (smooths sim steps and knockbacks).
+	if _last_player.x != INF and dt > 0.0:
+		var v := (player_pos - _last_player) / dt
+		_speed = lerpf(_speed, minf(Vector2(v.x, v.z).length(), 16.0), 1.0 - exp(-6.0 * dt))
+	_last_player = player_pos
+	# Follow: tight on the ground plane, softer in height so steps and jumps don't bounce the frame.
 	var want_pivot := player_pos + Vector3(0, height, 0)
-	_pivot = _pivot.lerp(want_pivot, 1.0 - exp(-14.0 * dt))
-	# Assist: keep the target (or an incoming threat) inside the frame when the player isn't steering.
-	var focus_pos: Variant = threat_pos if threat_pos != null else target_pos
-	if focus_pos != null and _idle > 0.45:
-		var to: Vector3 = (focus_pos as Vector3) - player_pos
-		to.y = 0.0
-		if to.length() > 1.0:
-			var want := atan2(to.x, to.z)
-			var diff := wrapf(want - yaw, -PI, PI)
-			var dead := deg_to_rad(18.0)
-			if absf(diff) > dead:
-				var rate := (1.4 if threat_pos == null else 2.6) * dt
-				yaw += clampf(diff - signf(diff) * dead, -rate, rate)
-		# Pull back a little when the target is far, so both fighters stay readable.
-	var want_dist := distance
+	var kh := 1.0 - exp(-13.0 * dt)
+	_pivot.x = lerpf(_pivot.x, want_pivot.x, kh)
+	_pivot.z = lerpf(_pivot.z, want_pivot.z, kh)
+	_pivot.y = lerpf(_pivot.y, want_pivot.y, 1.0 - exp(-8.0 * dt))
+	_assist(dt, player_pos, target_pos, threat_pos)
+	var sep := 6.0
 	if target_pos != null:
-		var sep := (target_pos as Vector3).distance_to(player_pos)
-		want_dist = clampf(distance + (sep - 8.0) * 0.12, distance - 0.6, distance + 1.6)
-	# Collision: never place the camera inside arena geometry. When a wall pulls it in,
-	# rise and look down over the fighter instead of filling the screen with their back.
-	# Measure the obstruction along the un-lifted direction (stable, no oscillation).
-	var f0 := forward_flat()
-	var base_dir := (-f0 * cos(pitch) + Vector3.UP * sin(pitch)).normalized()
-	var t := arena.segment_hit(_pivot, _pivot + base_dir * want_dist, 0.3) if arena != null else -1.0
-	var limit := want_dist if t < 0.0 else maxf(0.8, want_dist * t - 0.15)
-	var dir := base_dir
-	var want_lift := clampf(1.0 - limit / want_dist, 0.0, 1.0) * 0.75
-	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(10.0 if want_lift > _lift else 2.5) * dt))
-	if _lift > 0.01:
-		dir = _offset_dir()
-		var t2 := arena.segment_hit(_pivot, _pivot + dir * want_dist, 0.3)
-		limit = want_dist if t2 < 0.0 else maxf(0.8, want_dist * t2 - 0.15)
-	if limit < _cur_dist:
-		_cur_dist = limit  # pull in immediately
-	else:
-		_cur_dist = lerpf(_cur_dist, limit, 1.0 - exp(-3.0 * dt))
-	var shake_off := Vector3.ZERO
+		sep = Vector2((target_pos as Vector3).x - player_pos.x, (target_pos as Vector3).z - player_pos.z).length()
+	_close = lerpf(_close, clampf((4.5 - sep) / 2.5, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
+	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
+	var want_dist := distance + clampf((sep - 7.0) * 0.14, -0.35, 1.2) + (0.5 if threat_pos != null and sep > 5.0 else 0.0)
+	var want_fov := lerpf(FOV_NEAR, FOV_FAR, smoothstep(5.0, 15.0, sep))
+	if not reduced_motion:
+		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
+	_fov = lerpf(_fov, want_fov, 1.0 - exp(-4.0 * dt))
+	_collide(dt, want_dist)
 	if _shake > 0.001:
-		_shake_t += dt * 40.0
-		shake_off = Vector3(sin(_shake_t * 1.3), sin(_shake_t * 1.7 + 1.0), 0.0) * _shake * 0.06
-		_shake = maxf(0.0, _shake - dt * 3.5)
-	_update_transform(shake_off)
+		_shake_t += dt
+		_shake = maxf(0.0, _shake - dt * 3.2)
+	_update_shot(dt, player_pos, target_pos)
+	_apply(dt)
+
+
+## Soft lock: turn toward the target (or a threat nobody is looking at) with an eased speed that is
+## zero inside a small dead zone, so orbiting feels continuous and never snaps or hunts.
+func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Variant) -> void:
+	var focus: Variant = target_pos
+	if focus == null:
+		focus = threat_pos
+	var want_v := 0.0
+	var hand_over := smoothstep(0.35, 1.1, _idle)      # fades in after the player stops dragging
+	if focus != null and hand_over > 0.0:
+		var diff := _bearing(player_pos, focus)
+		var top := TURN_CALM
+		if threat_pos != null and target_pos != null:
+			# Something dangerous outside the frame pulls the view part of the way toward it.
+			var td := _bearing(player_pos, threat_pos)
+			if absf(td) > 0.75:
+				diff = lerpf(diff, td, 0.45)
+		if absf(diff) > 0.7:
+			top = TURN_URGENT
+		var over := absf(diff) - YAW_DEAD
+		if over > 0.0:
+			want_v = signf(diff) * minf(top, over * 3.2) * hand_over
+	var ease_rate := 7.0 if absf(want_v) > absf(_turn_v) else 10.0
+	_turn_v = lerpf(_turn_v, want_v, 1.0 - exp(-ease_rate * dt))
+	yaw += _turn_v * dt
+	if absf(yaw) > TAU:
+		yaw = wrapf(yaw, -PI, PI)
+
+
+func _bearing(from: Vector3, to: Vector3) -> float:
+	var d := to - from
+	if Vector2(d.x, d.z).length() < 0.8:
+		return 0.0
+	return wrapf(atan2(d.x, d.z) - yaw, -PI, PI)
+
+
+func _right() -> Vector3:
+	return forward_flat().cross(Vector3.UP)
 
 
 func _offset_dir() -> Vector3:
 	var f := forward_flat()
-	var p := minf(pitch + _lift, 1.2)
+	# Nose to nose the camera looks down a little more, so the player's back doesn't hide the rival.
+	var p := minf(pitch + _lift + _close * 0.12, 1.25)
 	return (-f * cos(p) + Vector3.UP * sin(p)).normalized()
 
 
-func _update_transform(shake_off: Vector3) -> void:
-	var p := _pivot + _offset_dir() * _cur_dist
+func _hit(a: Vector3, b: Vector3) -> float:
+	return arena.segment_hit(a, b, RADIUS) if arena != null else -1.0
+
+
+## Free distance from the shoulder point along dir, up to want.
+func _reach(dir: Vector3, want: float) -> float:
+	var o := _pivot + _right() * _cur_shoulder
+	var t := _hit(o, o + dir * want)
+	return want if t < 0.0 else maxf(MIN_DIST, want * t - 0.12)
+
+
+## Walls pull the camera in at once (never clip) and let it out slowly; when pulled in it rises and
+## looks down over the fighter instead of filling the screen with their back.
+func _collide(dt: float, want_dist: float) -> void:
+	var side := _right()
+	var want_side := shoulder * lerpf(1.0, 1.25, _close)
+	var st := _hit(_pivot, _pivot + side * (want_side + 0.05))
+	var free_side := want_side if st < 0.0 else maxf(0.0, (want_side + 0.05) * st - 0.05)
+	_cur_shoulder = minf(free_side, lerpf(_cur_shoulder, want_side, 1.0 - exp(-4.0 * dt)))
+	# Measured along the un-lifted direction (stable: lifting doesn't change its own input).
+	var saved := _lift
+	_lift = 0.0
+	var limit := _reach(_offset_dir(), want_dist)
+	_lift = saved
+	var want_lift := clampf(1.0 - limit / want_dist, 0.0, 1.0) * 0.75
+	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
+	if _lift > 0.01:
+		limit = _reach(_offset_dir(), want_dist)
+	if limit < _cur_dist:
+		# Ease the comfortable part of the move, but never leave the camera behind the obstacle.
+		_cur_dist = limit if limit < want_dist - 0.05 else lerpf(_cur_dist, limit, 1.0 - exp(-5.0 * dt))
+	else:
+		_cur_dist = lerpf(_cur_dist, limit, 1.0 - exp(-3.0 * dt))
+
+
+func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
+	if _shot == "":
+		return
+	_shot_t += dt
+	match _shot:
+		"intro":
+			# From just in front of the rival, looking where the follow camera looks: the way back to
+			# the player is then a straight dolly with no turn.
+			var f := _shot_a - player_pos
+			f.y = 0.0
+			f = f.normalized() if f.length() > 0.1 else forward_flat()
+			var r := f.cross(Vector3.UP)
+			var k := clampf(_shot_t / maxf(_shot_len, 0.1), 0.0, 1.0)
+			var eye := _shot_a - f * lerpf(3.1, 2.55, k) + r * 0.95 + Vector3(0, 1.32, 0)
+			_pose = _look(eye, _shot_a + Vector3(0, 1.22, 0) + r * 0.42)
+			_pose_fov = 42.0
+			if k >= 0.42 and _blend_to > 0.0:
+				_blend_to = 0.0
+				_blend_rate = 1.0 / maxf(_shot_len * 0.5, 0.2)
+		"ko":
+			var to := _shot_b - _shot_a
+			to.y = 0.0
+			var gap := to.length()
+			var mid := _shot_a + to * (0.5 if gap < 6.0 else 3.0 / maxf(gap, 0.1))
+			var ang := atan2(-_shot_dir.x, -_shot_dir.z) + 0.55 + _shot_t * 0.07
+			var d := Vector3(sin(ang), 0, cos(ang))
+			var away := clampf(3.4 + gap * 0.35, 3.6, 5.6) - minf(_shot_t * 0.18, 0.5)
+			var eye := mid + d * away + Vector3(0, 1.15, 0)
+			_pose = _look(_free(mid + Vector3(0, 1.0, 0), eye), mid + Vector3(0, 0.75, 0))
+			_pose_fov = 50.0
+		"orbit":
+			var c := player_pos
+			if target_pos != null:
+				c = (player_pos + (target_pos as Vector3)) * 0.5
+			_orbit_centre = _orbit_centre.lerp(c + Vector3(0, 1.1, 0), 1.0 - exp(-1.2 * dt))
+			_orbit_ang += deg_to_rad(_orbit.z) * dt
+			var e := _orbit_centre + Vector3(sin(_orbit_ang) * _orbit.x, _orbit.y - 1.1, cos(_orbit_ang) * _orbit.x)
+			_pose = _look(_free(_orbit_centre, e), _orbit_centre)
+			_pose_fov = 46.0
+	_blend = move_toward(_blend, _blend_to, _blend_rate * dt)
+	if _blend <= 0.0 and _blend_to <= 0.0:
+		_shot = ""
+
+
+## The staged eye point, pulled in front of anything solid between it and what it looks at.
+func _free(from: Vector3, eye: Vector3) -> Vector3:
+	var lim := (arena.half_size if arena != null else 16.0) - 0.4
+	eye.x = clampf(eye.x, -lim, lim)
+	eye.z = clampf(eye.z, -lim, lim)
+	var t := _hit(from, eye)
+	return eye if t < 0.0 else from.lerp(eye, maxf(0.15, t - 0.03))
+
+
+static func _look(eye: Vector3, at: Vector3) -> Transform3D:
+	if eye.distance_squared_to(at) < 1e-4:
+		at = eye + Vector3.FORWARD
+	return Transform3D(Basis.IDENTITY, eye).looking_at(at, Vector3.UP)
+
+
+func _follow_pose() -> Transform3D:
+	var o := _pivot + _right() * _cur_shoulder
+	var dir := _offset_dir()
+	var p := o + dir * _cur_dist
 	if arena != null:
-		var g := arena.ground_height(p.x, p.z, p.y) + 0.35
-		p.y = maxf(p.y, g)
-	global_position = p
-	look_at(_pivot + Vector3(0, 0.15, 0), Vector3.UP)
-	cam.position = shake_off
+		p.y = maxf(p.y, arena.ground_height(p.x, p.z, p.y) + 0.35)
+	# Look along the boom, aimed a touch above the shoulder so the far fighter sits near the middle.
+	return _look(p, o + Vector3(0, 0.22, 0))
+
+
+func _apply(_dt: float) -> void:
+	var pose := _follow_pose()
+	var fov := _fov
+	if _blend > 0.0:
+		var k := smoothstep(0.0, 1.0, _blend)
+		pose = Transform3D(Basis(Quaternion(pose.basis).slerp(Quaternion(_pose.basis), k)), pose.origin.lerp(_pose.origin, k))
+		fov = lerpf(fov, _pose_fov, k)
+	global_transform = pose
+	cam.fov = fov
+	if _shake > 0.001:
+		var a := _shake * _shake * 0.5 + _shake * 0.5     # small knocks stay small
+		cam.position = Vector3(sin(_shake_t * 47.0) + 0.5 * sin(_shake_t * 83.0 + 1.0), sin(_shake_t * 61.0 + 2.0), 0.0) * a * 0.05
+		cam.rotation.z = sin(_shake_t * 39.0) * a * 0.006
+	else:
+		cam.position = Vector3.ZERO
+		cam.rotation.z = 0.0
 
 
 func world_to_screen(p: Vector3) -> Variant:

@@ -522,8 +522,8 @@ static func attack_ring_context(a: ActorState) -> Dictionary:
 func _water_in_reach() -> bool:
 	var ar := world.arena
 	var reach := float(Moves.DEFS.water_tech.reach)
-	var pn := Vector2(clampf(player.pos.x, ar.pool_min.x, ar.pool_max.x), clampf(player.pos.z, ar.pool_min.y, ar.pool_max.y))
-	if pn.distance_to(Vector2(player.pos.x, player.pos.z)) < reach and world.pool.mass > float(Moves.DEFS.water_tech.draw_rate) * Sim.DT:
+	var pn := ar.nearest_water(player.pos)
+	if Vector2(pn.x - player.pos.x, pn.z - player.pos.z).length() < reach and world.pool.mass > float(Moves.DEFS.water_tech.draw_rate) * Sim.DT:
 		return true
 	var aim := world.aim_dir(player, intents.get(player.id, ActorIntent.new()))
 	return world.find_body(player, aim, reach, 70.0, ActWater._water_filter) != null

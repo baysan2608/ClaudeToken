@@ -163,7 +163,7 @@ static func build_graph(w: CombatWorld) -> Dictionary:
 	for b in puddles:
 		var key := "puddle:%d" % b.id
 		var c := Vector2(b.pos.x, b.pos.z)
-		if _circle_rect(c, b.radius, w.arena.pool_min, w.arena.pool_max):
+		if w.arena.circle_touches_pool(c.x, c.y, b.radius):
 			g[key].append("pool")
 			g["pool"].append(key)
 		if _circle_rect(c, b.radius, w.arena.metal_min, w.arena.metal_max):

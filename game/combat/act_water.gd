@@ -100,8 +100,7 @@ static func _draw(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorInte
 	# Source priority: pool (if near), puddle in the aim cone, then the waterskin.
 	var src: MatBody = null
 	var src_point := Vector3.ZERO
-	var pn := Vector3(clampf(a.pos.x, w.arena.pool_min.x, w.arena.pool_max.x), w.arena.pool_level,
-		clampf(a.pos.z, w.arena.pool_min.y, w.arena.pool_max.y))
+	var pn := w.arena.nearest_water(a.pos)
 	if Vector2(pn.x - a.pos.x, pn.z - a.pos.z).length() < reach and w.pool.mass > rate:
 		src = w.pool
 		src_point = pn
