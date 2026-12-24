@@ -17,7 +17,7 @@ const DRESSED := {"9d84c0e2": "court_lab"}
 const THEMES := {
 	"dusk": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.85, 0.67), "sun_energy": 2.15, "sun_size": 0.6,
-		"ambient": 0.90, "exposure": 0.98, "contrast": 1.48, "saturation": 0.98,
+		"ambient": 0.90, "exposure": 0.94, "contrast": 1.48, "saturation": 0.98,
 		"zenith": Vector3(0.080, 0.155, 0.360), "mid": Vector3(0.30, 0.38, 0.56), "horizon": Vector3(0.88, 0.60, 0.42),
 		"glow": Vector3(1.10, 0.60, 0.28), "cloud_lit": Vector3(1.10, 0.80, 0.60), "cloud_shade": Vector3(0.36, 0.35, 0.47),
 		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
@@ -27,7 +27,7 @@ const THEMES := {
 		"wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.72, 0.82, 1.0), "sun_energy": 0.62, "sun_size": 3.0,
-		"ambient": 1.15, "exposure": 1.05, "contrast": 1.45, "saturation": 0.98,
+		"ambient": 1.15, "exposure": 1.16, "contrast": 1.45, "saturation": 0.98,
 		"zenith": Vector3(0.080, 0.105, 0.150), "mid": Vector3(0.190, 0.235, 0.290), "horizon": Vector3(0.40, 0.455, 0.50),
 		"glow": Vector3(0.24, 0.27, 0.29), "cloud_lit": Vector3(0.44, 0.50, 0.56), "cloud_shade": Vector3(0.125, 0.150, 0.195),
 		"cloud_cover": 1.7, "sun_disc": 0.0, "ground_near": Vector3(0.14, 0.145, 0.15), "ground_far": Vector3(0.20, 0.23, 0.26),
@@ -36,18 +36,20 @@ const THEMES := {
 		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "walls": Vector4(0.24, 0.30, 0.20, 0.20),
 		"wind": 2.3, "wetness": 0.55, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
 }
+## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
+const PAVING_TINT := Color(0.80, 0.82, 0.86)
 ## surface name in the dressed mesh -> [texture set, metres per tile, metallic, shader parameters]
 const SURFACES := {
 	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42}],
 	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32}],
 	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.55, "streaks": 0.20}],
-	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.16, "streaks": 0.0}],
+	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.16, "streaks": 0.0, "tint": PAVING_TINT}],
 	"bronze": ["bronze", 1.0, 1.0, {"tone_range": 0.22, "streaks": 0.25}],
 	"plate": ["plate", 2.0, 1.0, {"tone_range": 0.12, "streaks": 0.0, "tint": Color(0.72, 0.76, 0.82)}],
 	"wood": ["wood", 1.0, 0.0, {"tone_range": 0.30, "streaks": 0.25}],
 }
-const SHADOW_FAR := [16.0, 26.0, 42.0]      # metres, by quality tier
-const SHADOW_ATLAS := [1024, 2048, 4096]
+const SHADOW_FAR := [28.0, 32.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
+const SHADOW_ATLAS := [2048, 2048, 4096]
 
 ## Look preset; set before build().
 var theme := "dusk"
@@ -153,7 +155,7 @@ func _surface(nm: String) -> Material:
 	match nm:
 		"floor":
 			return _shader_mat("floor", "env_ground", {"albedo_tex": _tex("flagstone_albedo"), "normal_tex": _tex("flagstone_normal"),
-				"orm_tex": _tex("flagstone_orm"), "grunge_tex": _tex("grunge"), "baked": 0.0, "wetness": t.wetness, "tint": Color(0.90, 0.91, 0.93)})
+				"orm_tex": _tex("flagstone_orm"), "grunge_tex": _tex("grunge"), "baked": 0.0, "wetness": t.wetness, "tint": PAVING_TINT})
 		"basin":
 			return _shader_mat("basin", "env_basin", {"albedo_tex": _tex("basin_albedo"), "normal_tex": _tex("basin_normal"), "orm_tex": _tex("basin_orm"),
 				"ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level, "caustic_color": t.caustic})

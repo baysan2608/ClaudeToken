@@ -404,7 +404,7 @@ def wall(k, m, F, half, H, bays, tops):
     for i in range(n):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
         k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kb")
-        k.block("dressed", (a + 0.003, 3.25, -0.06), (b - 0.003, 3.50, 1.08), 0.035, F, "bk", step=0.7)
+        k.block("dressed", (a + 0.003, 3.25, -0.06), (b - 0.003, 3.50, 1.08), 0.035, F, "k", step=0.7)
     k.panel("basalt", -half, half, 3.10, 3.44, 0.05, F, step=2.0, tone=0.0)      # closes the hairline joints
     for u, kind in tops:
         if kind == "lantern":
