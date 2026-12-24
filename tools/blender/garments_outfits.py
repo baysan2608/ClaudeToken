@@ -392,7 +392,7 @@ def vane_hood():
     def f(P0):
         P = mirror(P0)
         x, y, z = P.T
-        out = ellipsoid(P, (0, -0.018, 1.660), (0.1020, 0.1220, 0.1180))
+        out = ellipsoid(P, (0, -0.018, 1.660), (0.1065, 0.1220, 0.1180))
         out = smin(out, ellipsoid(P, (0, -0.085, 1.700), (0.050, 0.070, 0.050)), 0.05)              # soft peak at the back
         out = smin(out, capsule(P, (0, -0.030, 1.560), (0, -0.018, 1.470), 0.092, 0.100), 0.05)
         fold = 0.0032 * np.sin(18 * np.arctan2(z - 1.60, y + 0.20) + 2.0 * noise(P0, 0.06, 2)) * sstep(0.02, 0.07, x) * sstep(0.09, 0.0, y)
@@ -520,7 +520,7 @@ def dummy_vest():
 def dummy_head():
     def f(P):
         t = smin(ellipsoid(P, (0, -0.006, 1.655), (0.0870, 0.1060, 0.0990)), ellipsoid(P, (0, 0.031, 1.584), (0.0710, 0.0870, 0.0930)), 0.05)
-        t = smin(t, capsule(P, (0, -0.006, 1.52), (0, -0.012, 1.43), 0.0660, 0.0840), 0.03)
+        t = smin(t, capsule(P, (0, -0.006, 1.52), (0, -0.014, 1.43), 0.0720, 0.0930), 0.03)
         t = smin(t, capsule(P, (-0.078, -0.01, 1.63), (0.078, -0.01, 1.63), 0.022, 0.022), 0.03)
         x, y, z = P.T
         # crossed bandage: two families of bands

@@ -24,7 +24,7 @@ class Part:
     """
 
     def __init__(self, name, V, Q, slot, atlas, kind, tris, node="body", seams=(), weights="body", density=1.0,
-                 two_sided=False, attrs=None, symmetric=False, relax=0, shade=1.0, rim=0.0, focus=None, magnify=None, presmooth=0):
+                 two_sided=False, attrs=None, symmetric=False, relax=0, shade=1.0, rim=0.0, focus=None, magnify=None, presmooth=0, proxy=None):
         self.name, self.V, self.Q = name, np.asarray(V, np.float32), np.asarray(Q)
         self.slot, self.atlas, self.kind, self.tris, self.node = slot, atlas, kind, tris, node
         self.seams, self.weights, self.density, self.two_sided = seams if isinstance(seams, str) else list(seams), weights, density, two_sided
@@ -33,6 +33,7 @@ class Part:
         self.mirror = False         # also build the right-hand copy (shares the UVs)
         self.focus = focus          # callable P -> [0..1]: where the low poly keeps more triangles
         self.presmooth = presmooth  # smoothing passes before decimation: bands and pleats then come from the normal map only
+        self.proxy = proxy          # (V, Q) manifold stand-in to decimate instead of the sculpt
         self.magnify = magnify      # (centre, radius m, factor): extra texel density around a point (the face)
 
 

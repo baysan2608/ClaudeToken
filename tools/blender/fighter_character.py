@@ -179,17 +179,18 @@ def base_parts():
         return (L[:, 0] > 0.050) | ((L[:, 1] > 0.018) & (L[:, 0] > 0.012))
     add("hand", crop(*ss.hand_skin(), keep_hand, fair=True), "skin", "skin", "skin", 960, mir=True, seams=SEAM_HAND, density=1.5, weights="hand", focus=f_hand)
 
-    add("trousers", gb.trousers(), "cloth_main", "cloth", "cloth", 1800, seams=SEAM_TROUSERS, density=1.0, two_sided=True, shade=0.80,
+    T = gb.trousers()
+    add("trousers", (tuck(T[0], 0.004),) + T[1:], "cloth_main", "cloth", "cloth", 1800, seams=SEAM_TROUSERS, density=1.0, two_sided=True, shade=0.80,
         weights=w_skirt(3, 0.0, legs=True), focus=f_joint(0.50, 0.10, 0.4))
     T = gb.tunic()
-    add("tunic", (tuck(T[0]),) + T[1:], "cloth_main", "cloth", "cloth", 1420, seams=SEAM_TUNIC, density=1.15, two_sided=True, weights=w_skirt_or_top, rim=0.0045)
+    add("tunic", (clear_skin(tuck(T[0]), T[1]),) + T[1:], "cloth_main", "cloth", "cloth", 1420, seams=SEAM_TUNIC, density=1.15, two_sided=True, weights=w_skirt_or_top, rim=0.0045)
     U, S = gb.shoes()
     add("shoe", crop(U[0], U[1], lambda C: (C[:, 2] > 0.0085) & (C[:, 2] < 0.139), U[2]), "cloth_main", "cloth", "leather", 500, mir=True, seams=SEAM_SHOE,
         density=1.05, two_sided=True, shade=0.72)
     add("sole", S, "wraps", "trim", "sole", 200, mir=True, density=0.75, seams="auto")
     add("collar", gb.collar(), "cloth_accent", "trim", "cloth", 340, density=1.0, seams="auto", two_sided=True, weights=w_body(1))
     V, Q = gb.sash()
-    add("sash", crop(V, Q, lambda C: (sb.torso(mirror(C)) > 0.0125)), "cloth_accent", "trim", "cloth", 820, seams=SEAM_BACK, density=1.0, two_sided=True,
+    add("sash", crop(V, Q, lambda C: (sb.torso(mirror(C)) > 0.0095)), "cloth_accent", "trim", "cloth", 820, seams=SEAM_BACK, density=1.0, two_sided=True,
         weights=lambda P, Q: _sash_w(P))
     for k, (m, ch, s) in enumerate(zip(gb.sash_tails(), (SASH_L, SASH_R), "LR")):
         m = (m[0] + np.outer(0.010 * sstep(0.985, 0.930, m[0][:, 2]), FWD).astype(F),) + tuple(m[1:])         # clear of side panels
@@ -197,8 +198,11 @@ def base_parts():
     V, Q, at = gb.arm_wraps()
     add("arm_wrap", crop(V, Q, _wrap_outer, at), "wraps", "trim", "wraps", 460, mir=True, seams=SEAM_ARMWRAP, density=1.05, presmooth=40, weights="hand_wrap")
     V, Q, at = gb.shin_wraps()
-    add("shin_wrap", crop(V, Q, lambda C: (sb.capsule(C, sb.KN, sb.AN, 0.0585, 0.0375) > 0.0005) & (C[:, 2] > 0.118), at), "wraps", "trim", "wraps", 390, mir=True,
-        seams=SEAM_SHIN, density=0.95, presmooth=40, weights=w_shin)
+    V, Q, at = crop(V, Q, lambda C: (sb.capsule(C, sb.KN, sb.AN, 0.0585, 0.0375) > 0.0005) & (C[:, 2] > 0.118), at)
+    t = sstep(0.365, 0.400, V[:, 2])[:, None]             # the top end runs on, up inside the trouser leg
+    ax = np.array([sb.KN[0], sb.KN[1], 0], F)
+    V = V + t * (np.array([0, 0.004, 0.055], F) - (V - ax) * np.array([0.22, 0.22, 0], F))
+    add("shin_wrap", (V.astype(F), Q, at), "wraps", "trim", "wraps", 390, mir=True, seams=SEAM_SHIN, density=0.95, presmooth=40, weights=w_shin)
     V, Q = gb.eyes()
     add("eye", crop(V, Q, lambda C: C[:, 1] > 0.0765), "wraps", "trim", "eye", 90, mir=True, density=3.2, weights=w_head)
     V, Q, at = gb.brows()
@@ -253,7 +257,7 @@ def _wrap_outer(C):
 _SASH_R = None
 
 
-def tuck(V):
+def tuck(V, depth=0.001):
     """Push cloth that reaches the waist inside the sash, so the sash always ends up on top."""
     global _SASH_R
     if _SASH_R is None:
@@ -269,7 +273,7 @@ def tuck(V):
             for j in range(26):
                 m = ok & (iz == j) & (np.minimum((ia - i) % n, (i - ia) % n) <= 1)
                 if m.sum() > 3:
-                    _SASH_R[i, j] = np.percentile(rad[m], 60)
+                    _SASH_R[i, j] = np.percentile(rad[m], 12)      # its inner face
         for i in range(n):                                # little gaps: neighbouring rows
             v = _SASH_R[i]
             g = np.isfinite(v)
@@ -280,12 +284,44 @@ def tuck(V):
     i = np.floor((a / (2 * np.pi) % 1) * 72).astype(int) % 72
     zi = (z - 0.970) / 0.005 - 0.5
     lim = np.stack([_SASH_R[i, np.clip(np.round(zi + k).astype(int), 0, 25)] for k in (-2, -1, 0, 1, 2)])
-    lim = np.where((zi > -3) & (zi < 28), np.where(np.isfinite(lim).any(0), np.nanmin(np.where(np.isfinite(lim), lim, 9), 0), 9), 9) - 0.0075
+    lim = np.where((zi > -3) & (zi < 28), np.where(np.isfinite(lim).any(0), np.nanmin(np.where(np.isfinite(lim), lim, 9), 0), 9), 9) - depth
     k = np.where(rad > lim, lim / np.maximum(rad, 1e-6), 1.0) * 1.0
     m = (rad < 0.26)
     V[m, 0] *= k[m]
     V[m, 1] = y[m] * k[m] - 0.004
     return V.astype(F)
+
+
+def clear_skin(V, Q, gap=0.0075, z0=1.24, n=3):
+    """Lift cloth that lies in or on the shoulder, chest and back muscles clear of them."""
+    V = V.copy()
+    m = V[:, 2] > z0
+    for _ in range(n):
+        P = V[m]
+        d = sb.upper(P)
+        g = np.stack([sb.upper(P + e) - sb.upper(P - e) for e in np.eye(3, dtype=F) * 0.002], 1)
+        g /= np.maximum(np.linalg.norm(g, axis=1), 1e-9)[:, None]
+        D = np.zeros_like(V)
+        D[m] = g * np.maximum(gap - d, 0)[:, None]
+        V += D
+    return V.astype(F)
+
+
+def remeshed(V, Q, voxel=0.0030, keep=None):
+    """Watertight manifold copy of a closed sculpt (surface nets leave pinched edges that block decimation)."""
+    import bpy
+    ob = clay.mesh_object("remesh", V, Q)
+    md = ob.modifiers.new("Remesh", "REMESH")
+    md.mode = "VOXEL"
+    md.voxel_size = voxel
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    co = np.empty(len(me.vertices) * 3, F)
+    me.vertices.foreach_get("co", co)
+    f = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", f)
+    bpy.data.objects.remove(ob, do_unlink=True)
+    V, Q = lp.from_bl(co.reshape(-1, 3)), f.reshape(-1, 4)[:, ::-1]
+    return crop(V, Q, keep)[:2] if keep else (V, Q)
 
 
 def _outer_head(margin=-0.0016):
@@ -323,9 +359,10 @@ def outfit_parts(which=OUTFITS):
         add("mason", "mantle", crop(V, Q, lambda C: sb.torso(mirror(C)) > 0.010), "cloth_accent", at, "cloth", 1700, piece="mantle", seams=SEAM_BACK + SEAM_SIDES, density=1.0, two_sided=True, weights=w_body(4))
     if "tide" in which:
         at = A["tide"]
-        add("tide", "hair", crop(*hr.hair_tide(), _outer_head()), "hair", at, "hair", 1050, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head)
+        add("tide", "hair", crop(*hr.hair_tide(), _outer_head()), "hair", at, "hair", 1000, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head,
+            proxy=remeshed(*hr.hair_tide()[:2], 0.0028, _outer_head()))
         add("tide", "braid", hr.braid_tide(), "hair", at, "hair", 480, piece="hair", seams=[plane((0, -0.14, 0), (1, 0, 0), lambda P: P[:, 1] > -0.14)], density=0.85, weights=w_hair_chain)
-        add("tide", "coat", go.tide_coat(), "cloth_main", at, "cloth", 1250, piece="coat", seams=SEAM_SIDES, density=0.9, fair=True, tucked=True, two_sided=True, weights=w_body(2), rim=0.0045)
+        add("tide", "coat", go.tide_coat(), "cloth_main", at, "cloth", 1200, piece="coat", seams=SEAM_SIDES, density=0.9, fair=True, tucked=True, two_sided=True, weights=w_body(2), rim=0.0045)
         for k, m in enumerate(go.tide_skirt()):
             add("tide", f"skirt_{'LR'[k]}", m, "cloth_main", at, "cloth", 420, piece="coat", density=0.8, fair=True, tucked=True, two_sided=True, weights=w_skirt(12, 0.45), rim=0.0045, seams="flat")
         add("tide", "collar", go.tide_collar(), "cloth_accent", at, "cloth", 300, piece="coat", density=0.8, two_sided=True, weights=w_body(1), seams="auto")
@@ -342,7 +379,7 @@ def outfit_parts(which=OUTFITS):
     if "vane" in which:
         at = A["vane"]
         add("vane", "hair", crop(*hr.hair_vane(), _outer_head()), "hair", at, "hair", 420, piece="hood", seams=SEAM_BACK, density=0.8, weights=w_head)
-        add("vane", "hood", go.vane_hood(), "cloth_main", at, "cloth", 1050, piece="hood", seams=SEAM_BACK, density=0.95, two_sided=True, weights=lambda P, Q: _hood_w(P))
+        add("vane", "hood", go.vane_hood(), "cloth_main", at, "cloth", 1000, piece="hood", seams=SEAM_BACK, density=0.95, two_sided=True, weights=lambda P, Q: _hood_w(P))
         add("vane", "scarf", go.vane_scarf(), "cloth_accent", at, "cloth", 800, piece="hood", seams=SEAM_BACK, density=0.9, two_sided=True, weights=lambda P, Q: _collar_w(P))
         add("vane", "mantle", go.vane_mantle(), "cloth_main", at, "cloth", 850, piece="robe", seams=SEAM_SIDES, density=0.85, fair=True, two_sided=True, weights=w_body(6), rim=0.0045)
         add("vane", "sleeve", crop(*go.vane_sleeve()[:2], lambda C: C[:, 2] < 1.300, go.vane_sleeve()[2]), "wraps", at, "cloth", 380, piece="robe", mir=True, seams=[plane(sb.EL, np.cross(sb.UA, (1, 0, 0)), lambda P: P[:, 0] < sb.EL[0] + (sb.EL[2] - P[:, 2]) * 0.30)],
@@ -350,7 +387,7 @@ def outfit_parts(which=OUTFITS):
     if "dummy" in which:
         at = A["dummy"]
         add("dummy", "vest", go.dummy_vest(), "cloth_main", at, "cloth", 1900, piece="vest", seams=SEAM_SIDES, density=0.85, two_sided=True, weights=w_body(4))
-        add("dummy", "head", go.dummy_head(), "wraps", at, "wraps", 1050, piece="head", seams=SEAM_BACK, density=0.95, weights=lambda P, Q: _hood_w(P))
+        add("dummy", "head", go.dummy_head(), "wraps", at, "wraps", 1050, piece="head", seams=SEAM_BACK, density=0.95, proxy=remeshed(*go.dummy_head()[:2]), weights=lambda P, Q: _hood_w(P))
         for k, m in enumerate(go.dummy_belts()):
             add("dummy", f"belt_{k}", m, "cloth_accent", at, "leather", 240, piece="vest", density=0.6, two_sided=True, seams="auto", weights=w_body(4))
     return out

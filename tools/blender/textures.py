@@ -298,6 +298,8 @@ def bake_atlas(items, size=SIZE, ao_samples=48, log=print, groups=None):
             nt.nodes.active = node
             # occlusion only comes from pieces that are worn together
             g = groups[highs.index(high)] if groups else None
+            for lo, _, _ in items:              # the bake targets themselves must never occlude each other
+                lo.hide_render = lo is not low
             for k, h in enumerate(highs):
                 h.hide_render = not (h is high or (typ == "AO" and (groups is None or groups[k] == g)))
             bk.cage_extrusion = ext

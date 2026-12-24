@@ -107,7 +107,7 @@ def _part_key(p, V, Q):
     h = _module_key(("lowpoly",))
     h.update(np.ascontiguousarray(V).tobytes())
     h.update(np.ascontiguousarray(Q).tobytes())
-    h.update(repr((p.tris, p.symmetric, p.magnify, p.rim)).encode())
+    h.update(repr((p.tris, p.symmetric, p.magnify, p.rim) + (("fit",) if p.node != "body" else ())).encode())
     for f in [p.focus] + (list(p.seams) if not isinstance(p.seams, str) else [p.seams]):
         if callable(f):
             _hash_code(h, f.__code__, f.__globals__, set())
@@ -153,12 +153,23 @@ def build_low(parts, log=print):
         if p.presmooth:
             V = cloth.smooth(V, Q, p.presmooth, 0.5)
             V = V + lp.normals(V, Q) * 0.0010
+        if p.proxy is not None:
+            V, Q = p.proxy
         path = os.path.join(CACHE, f"part_{p.name}_{_part_key(p, V, Q)}.pkl")
         if os.path.exists(path):
             obs[p.name] = _load_low(p.name, *pickle.load(open(path, "rb")))
             continue
-        ob = lp.decimate(p, V, Q, at)
-        lp.cut_and_unwrap(ob, p)
+        # seams and rims add triangles after decimation: outfit parts aim lower until they meet their budget
+        budget, tries = p.tris, 4 if p.node != "body" else 1
+        for k in range(tries):
+            ob = lp.decimate(p, V, Q, at)
+            lp.cut_and_unwrap(ob, p)
+            n = len(ob.data.polygons)
+            if n <= budget * 1.03 or k == tries - 1:
+                break
+            p.tris = max(int(p.tris * budget / n * 0.98), 24)
+            bpy.data.objects.remove(ob, do_unlink=True)
+        p.tris = budget
         obs[p.name] = ob
         pickle.dump(_dump_low(ob), open(path, "wb"), protocol=4)
         log(f"[low] {p.name:16s} {len(Q) * (Q.shape[1] - 2):7d} -> {len(ob.data.polygons):5d} tris")
