@@ -11,9 +11,14 @@ extends RefCounted
 ##     is: {key: value}      event fields that must match (missing bool fields read as false)
 ##     during: [move ids]    the player must be running one of these moves
 ##     victims: n            the event's victims list holds at least n fighters other than the player
+##     reserve: hu           the player holds at least this much heat at that moment
 ##   travel: metres          distance covered on foot
 ##   above: metres           standing on ground at least this high
 ##   steam: kg               that much steam hangs in the air (with "during": while making it)
+##
+## Events without an actor say nothing about who caused them: give such a step "during" as well, so a
+## thing that happens by itself (lava going cold) never counts. "needs" lists what must be there to do
+## the step; LessonProps brings it back when it is gone.
 
 var id := ""
 var title := ""
@@ -33,6 +38,11 @@ static func from_def(d: Dictionary) -> LessonTracker:
 	l.title = d.title
 	l.steps = d.steps
 	return l
+
+
+## The step being worked on ({} when finished).
+func current() -> Dictionary:
+	return {} if done() else steps[step]
 
 
 func done() -> bool:
@@ -98,6 +108,8 @@ static func matches(s: Dictionary, e: Dictionary, w: CombatWorld, player: ActorS
 		var v: Array = e.get("victims", [])
 		if v.size() - int(v.has(player.id)) < int(s.victims):
 			return false
+	if player.heat_reserve < float(s.get("reserve", 0.0)):
+		return false
 	if e.type == "block" and e.get("actor", -1) != player.id:
 		return false
 	return w != null

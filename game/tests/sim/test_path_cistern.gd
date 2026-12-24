@@ -206,7 +206,7 @@ func test_rivals_leave_the_water_when_lightning_is_coming() -> void:
 
 func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
 	var lab: GDScript = load("res://match/camera_lab.gd")
-	for id in ["warden", "mason"]:
+	for id in ["warden", "tide", "mason"]:
 		var r: Dictionary = lab.measure(id, 1, 1, 25.0)
 		note("%s: %s" % [id, r])
 		check(r.foe > 0.97, "%s: rival in frame (%.0f%%)" % [id, r.foe * 100.0])
@@ -214,6 +214,9 @@ func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
 		check(r.clipped == 0, "%s: never inside something solid (%d frames)" % [id, r.clipped])
 		check(r.max_turn < 3.2, "%s: calm turning (%.1f rad/s)" % [id, r.max_turn])
 		check(r.max_jerk < 0.6, "%s: no jolts (%.2f)" % [id, r.max_jerk])
+		check(r.covered < 0.1, "%s: pillars stay out of the picture (over 12%% covered in %.0f%% of looks)" % [id, r.covered * 100.0])
+		check(r.tall_8 == 0.0 or r.tall_8 >= 0.17, "%s: the rival reads at 8 m (%.0f%% of the frame)" % [id, r.tall_8 * 100.0])
+		check(r.tall_12 == 0.0 or r.tall_12 >= 0.14, "%s: and at 12 m (%.0f%%)" % [id, r.tall_12 * 100.0])
 
 
 func test_player_look_input_beats_every_assist() -> void:
@@ -242,6 +245,98 @@ func test_player_look_input_beats_every_assist() -> void:
 		rig.update_rig(Sim.DT, p, foe, null)
 	check(not rig.in_shot(), "looking around ends a staged shot")
 	rig.free()
+
+
+## The KO shot cuts to the fallen fighter and keeps them well inside the frame from the first image to
+## the last, however far apart the two were, while the knockdown still slides them along the floor.
+func test_ko_shot_never_loses_the_fallen_fighter() -> void:
+	for id in ["lab", "cistern"]:
+		for gap: float in [2.0, 6.0, 14.0]:
+			for turn: float in [0.0, 0.7, 1.57, 2.6]:
+				for fps: int in [60, 10]:
+					var a := ArenaMap.make(id)
+					var line := Vector3(0, 0, 1).rotated(Vector3.UP, turn)
+					var h := SimHarness.new(1)
+					Scenarios.set_arena(h.w, id)
+					var win := h.actor("W", a.push_out(line * gap * 0.5, 0.5), 0, {}, 0)
+					var lost := h.actor("L", a.push_out(line * -gap * 0.5, 0.5), 1, {}, 0)
+					var rig := CameraRig.new()
+					rig.arena = a
+					rig.snap_to(win.pos, lost.pos)
+					for k in 20:
+						rig.update_rig(Sim.DT, win.pos, lost.pos, null)
+					lost.vel = -line * 7.0
+					h.w._stagger(lost, "knockdown", 60.0, {})
+					rig.play_ko(lost.pos, win.pos)
+					var seen := 0
+					var shown := 0
+					var worst := 0.0
+					for k in int(DuelMatch.KO_S * fps):
+						h.step(60 / fps)
+						rig.follow_ko(lost.pos, win.pos)
+						rig.update_rig(1.0 / fps, win.pos, lost.pos, null)
+						var at := _on_screen(rig, lost.pos + Vector3(0, 0.3, 0))
+						worst = maxf(worst, maxf(absf(at.x), absf(at.y)))
+						var o := _on_screen(rig, win.chest())
+						seen += int(absf(o.x) < 1.0 and absf(o.y) < 1.0)
+						shown += 1
+					var what := "%s, %.0f m apart, line %.1f, %d fps" % [id, gap, turn, fps]
+					check(worst < 0.8, "%s: the loser stays inside the safe frame (%.2f)" % [what, worst])
+					check(seen == shown, "%s: the winner is in the picture (%d of %d)" % [what, seen, shown])
+					rig.free()
+
+
+## Screen position, -1..1 from edge to edge on a phone; far outside when behind the lens.
+func _on_screen(rig: CameraRig, at: Vector3) -> Vector2:
+	var q := rig.view.affine_inverse() * at
+	if q.z > -0.05:
+		return Vector2(9, 9)
+	var t := tan(deg_to_rad(rig.view_fov) * 0.5)
+	return Vector2(q.x / (-q.z * t * CameraRig.PHONE), q.y / (-q.z * t))
+
+
+## The match intro: a full figure with its feet in the picture, then the way back with the rival in
+## view throughout, over before the round starts, whatever the frame rate.
+func test_intro_shot_hands_over_before_the_fight() -> void:
+	for id in ["lab", "cistern"]:
+		for light: Vector3 in [Vector3(0.8, 0, -0.3), Vector3(-0.8, 0, 0.3)]:
+			for fps: int in [60, 15, 10]:
+				var a := ArenaMap.make(id)
+				var rig := CameraRig.new()
+				rig.arena = a
+				rig.snap_to(a.player_spawn, a.opponent_spawn)
+				rig.play_intro(a.opponent_spawn, DuelMatch.INTRO_S, light)
+				var what := "%s at %d fps" % [id, fps]
+				var left := -1.0
+				for k in int(DuelMatch.INTRO_S * fps):
+					var t := (k + 1.0) / fps
+					rig.intro_clock(t)
+					rig.update_rig(1.0 / fps, a.player_spawn, a.opponent_spawn, null)
+					for y: float in [0.0, 1.8]:
+						var q := _on_screen(rig, a.opponent_spawn + Vector3(0, y, 0))
+						check(absf(q.x) < 0.95 and absf(q.y) < 0.9, "%s, %.1f s: the rival is whole in the frame %s" % [what, t, q])
+					var me := rig.view.affine_inverse() * (a.player_spawn + Vector3(0, 1.2, 0))
+					check(me.length() > 0.75, "%s, %.1f s: the lens never enters the player (%.2f)" % [what, t, me.length()])
+					if left < 0.0 and not rig.in_shot():
+						left = t
+				check(left > 0.0 and left <= DuelMatch.INTRO_S - 0.1, "%s: handed over at %.2f s" % [what, left])
+				rig.free()
+
+
+## Slow frames get the same camera, not a slower one.
+func test_camera_moves_at_the_same_speed_at_any_frame_rate() -> void:
+	var yaws := []
+	for fps: int in [60, 20, 10]:
+		var rig := CameraRig.new()
+		rig.arena = ArenaMap.make_lab()
+		rig.snap_to(Vector3(0, 0, 7), Vector3(0, 0, -7))
+		for k in fps:
+			var x := 5.0 * (k + 1.0) / fps
+			rig.update_rig(1.0 / fps, Vector3(x, 0, 7), Vector3(-6, 0, -2), null)
+		yaws.append(rig.yaw)
+		yaws.append(rig.view.origin.x)
+		rig.free()
+	check(absf(wrapf(yaws[0] - yaws[4], -PI, PI)) < 0.06 and absf(yaws[1] - yaws[5]) < 0.35, "10 fps ends where 60 fps does (%s)" % [yaws])
 
 
 func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:

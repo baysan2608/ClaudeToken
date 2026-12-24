@@ -52,7 +52,7 @@ static func make_lab() -> ArenaMap:
 ## The Cistern: two shallow basins joined by a channel that cuts a low central platform in half.
 ## A metal grate bridges the channel, so the middle has one dry crossing: the only line a lava wave
 ## can take from side to side, and the one that carries lightning (grate and water touch). Water
-## users always have a source in reach; pillars on the platform and two offset walls give cover.
+## users always have a source in reach; broken columns on the platform and two offset walls give cover.
 static func make_cistern() -> ArenaMap:
 	var a := ArenaMap.new()
 	a.id = "cistern"
@@ -74,12 +74,19 @@ static func make_cistern() -> ArenaMap:
 	# Central platform, split by the channel. Low enough for lava to climb (WAVE_STEP).
 	a.add_box(Vector3(-5.2, -0.3, -4.6), Vector3(5.2, 0.22, -1.2), "ledge", "stone", "platform_n")
 	a.add_box(Vector3(-5.2, -0.3, 1.2), Vector3(5.2, 0.22, 4.6), "ledge", "stone", "platform_s")
-	# Pillars on the platform corners, clear of the centre line.
+	# Broken columns on the platform corners, clear of the centre line: they stop stones, waves and
+	# bolts at chest height, and the camera sees over them.
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var c := Vector3(4.3 * sx, 0, 3.6 * sz)
-			a.add_box(c + Vector3(-0.45, 0.0, -0.45), c + Vector3(0.45, 3.4, 0.45), "pillar", "stone",
+			a.add_box(c + Vector3(-0.4, 0.0, -0.4), c + Vector3(0.4, 1.65, 0.4), "pillar", "stone",
 				"pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
+	# The whole ones stand against the side walls, out of every fight's way.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var c := Vector3(15.6 * sx, 0, 7.4 * sz)
+			a.add_box(c + Vector3(-0.4, 0.0, -0.5), c + Vector3(0.4, 3.5, 0.5), "pillar", "stone",
+				"wall_pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
 	# Offset cover: one wall on each fighter's right.
 	a.add_box(Vector3(3.6, 0, 7.6), Vector3(6.4, 1.7, 8.1), "wall", "stone", "cover_se")
 	a.add_box(Vector3(-6.4, 0, -8.1), Vector3(-3.6, 1.7, -7.6), "wall", "stone", "cover_nw")

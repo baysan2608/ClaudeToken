@@ -144,14 +144,21 @@ const DRILLS := {
 	"les_ice": ["hold:1:1.0:7", "boil", "guard:1"],
 	"les_fire": ["tap:2:3", "hold:2:0.8:3"],
 	"les_melt": ["tech:2:9:9", "tech:2:9:9", "melt"],
-	"les_draw": ["tech:2:9:5", "tap:2:3"],
+	"les_draw": ["draw", "spend"],
 	"les_air": ["tap:3:3", "gust_stone", "tech:3:0.3:9"],
 	"les_current": ["hold:2:1.5:9", "hold:2:1.5:9"],
 	"les_answers": ["tap:0:9", "tap:1:3", "tap:2:3", "tap:3:3"],
 }
 
 
-func _lesson(id: String, limit: float = 45.0) -> void:
+var tr: LessonTracker
+var props: LessonProps
+var ai: AiBrain
+var launcher := {}
+var _lt := 1.0
+
+
+func _open(id: String) -> void:
 	var r := Scenarios.build(id, Progression.new(), 3)
 	h = SimHarness.new(1)
 	h.w = r.world
@@ -159,41 +166,110 @@ func _lesson(id: String, limit: float = 45.0) -> void:
 	p = r.player
 	for a in w.actors:
 		h.intents[a.id] = ActorIntent.new()
-	var ai: AiBrain = AiBrain.new(w, r.opponent, r.ai_cfg, 4) if r.opponent != null else null
-	var tr := LessonTracker.from_def(r.def)
-	var launcher: Dictionary = r.launcher
-	var lt := 1.0
+	ai = AiBrain.new(w, r.opponent, r.ai_cfg, 4) if r.opponent != null else null
+	tr = LessonTracker.from_def(r.def)
+	props = LessonProps.from_def(r.def)
+	launcher = r.launcher
+	_lt = 1.0
 	_held = ""
 	_cool = 0
-	var steps_seen: Array[String] = []
+
+
+## One tick of the lesson, with whatever is in the student's intent.
+func _tick() -> String:
+	if not launcher.is_empty():
+		_lt -= Sim.DT
+		if _lt <= 0.0:
+			_lt = float(launcher.interval)
+			var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, float(launcher.masses[0]), launcher.pos, "launcher")
+			b.vel = ActEarth.launch_vel(b.pos, p.chest(), 15.0)
+			b.attack_id = w.new_attack_id()
+			b.attack_owner = -1
+			b.damage = 12.0
+			b.balance_damage = 24.0
+			b.max_life = Sim.REMNANT_LIFETIME
+	if ai != null:
+		h.intents[ai.me.id] = ai.think(Sim.DT)
+	for a in w.actors:
+		if a.is_dummy or a == p:
+			a.health = 100.0
+	props.tick(w, p, tr.current())
+	w.step(h.intents)
+	return tr.tick(w, p, w.take_events())
+
+
+## Follows the hints until the lesson is over or `limit` seconds have passed.
+func _follow(id: String, limit: float) -> Array[String]:
+	var seen: Array[String] = []
 	for k in int(limit * 60.0):
 		t = k
-		if not launcher.is_empty():
-			lt -= Sim.DT
-			if lt <= 0.0:
-				lt = float(launcher.interval)
-				var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, float(launcher.masses[0]), launcher.pos, "launcher")
-				b.vel = ActEarth.launch_vel(b.pos, p.chest(), 15.0)
-				b.attack_id = w.new_attack_id()
-				b.attack_owner = -1
-				b.damage = 12.0
-				b.balance_damage = 24.0
-				b.max_life = Sim.REMNANT_LIFETIME
-		if ai != null:
-			h.intents[r.opponent.id] = ai.think(Sim.DT)
-		p.health = 100.0
 		_drill(String(DRILLS[id][tr.step]))
-		w.step(h.intents)
-		var res := tr.tick(w, p, w.take_events())
+		var res := _tick()
 		if res == "step" or res == "done":
-			steps_seen.append("%.0fs" % (k * Sim.DT))
+			seen.append("%.0fs" % (k * Sim.DT))
 			_held = ""
 			_cool = 20
 		if res == "done":
 			break
+	return seen
+
+
+func _lesson(id: String, limit: float = 45.0) -> void:
+	_open(id)
+	var steps_seen := _follow(id, limit)
 	check(tr.done(), "%s can be finished by following its hints (stuck at step %d: %s)" % [id, tr.step + 1, tr.line()])
-	check(tr.info().done == tr.done() and tr.info().steps.size() == r.def.steps.size(), "%s: info for the HUD" % id)
+	check(tr.info().done == tr.done() and tr.info().steps.size() == tr.steps.size(), "%s: info for the HUD" % id)
 	note("%s: steps at %s" % [id, steps_seen])
+
+
+## Nothing completes by itself, and no lesson runs dry: at every step the student first stands about
+## for a minute, then everything the step could use is taken away (stones, lava, puddles, heat, the
+## water in the skin; the targets are shoved across the court), and then the hints still lead to the end.
+func test_no_lesson_completes_itself_or_dead_ends() -> void:
+	for l in TrainingPath.LESSONS:
+		for at in l.steps.size():
+			_open(l.id)
+			tr.step = at
+			var what := "%s step %d" % [l.id, at + 1]
+			h.it(p).clear()
+			var alone := ""
+			for k in 60 * 60:
+				alone += _tick()
+			check(alone == "", "%s: nothing is credited to a student who stands still (%s)" % [what, alone])
+			for b in w.bodies.duplicate():
+				if b.alive and b.form != Sim.Form.POOL and b.form != Sim.Form.WALL and b.controller < 0:
+					w.decay_body(b, "test")
+			w.ledger.vented += p.heat_reserve
+			p.heat_reserve = 0.0
+			p.water_carried = 0.0
+			p.focus = 0.0
+			for a in w.actors:
+				if a.is_dummy:
+					a.pos = w.arena.push_out(Vector3(-7.0 + a.id, 0.0, 8.0), 0.5)
+			for k in 60 * 12:
+				_tick()
+			_follow(l.id, 45.0)
+			check(tr.done(), "%s: still possible after everything was wasted (stuck at %s)" % [what, tr.line()])
+
+
+## What LessonProps brings back is booked like everything else.
+func test_replacements_go_through_the_ledgers() -> void:
+	for id: String in ["les_draw", "les_melt", "les_ice"]:
+		_open(id)
+		tr.step = 1 if id == "les_ice" else 0
+		for b in w.bodies.duplicate():
+			if b.alive and b.form != Sim.Form.POOL:
+				w.decay_body(b, "test")
+		var e := w.system_energy() - w.ledger_balance()
+		var stone := w.stone_mass()
+		var water := w.water_mass()
+		for k in 600:
+			props.tick(w, p, tr.current())
+			w.step(h.intents)
+			w.take_events()
+		check(absf(w.system_energy() - w.ledger_balance() - e) < 0.5, "%s: energy balances (%.2f)" % [id, w.system_energy() - w.ledger_balance() - e])
+		check(absf(w.stone_mass() - stone) < 0.01, "%s: stone balances" % id)
+		check(absf(w.water_mass() - water) < 0.01, "%s: water balances" % id)
 
 
 func _goal() -> Vector3:
@@ -216,6 +292,29 @@ func _stone(r: float) -> MatBody:
 func _drill(d: String) -> void:
 	var it := h.it(p)
 	it.clear()
+	if d == "draw" or d == "spend":
+		# Out of heat: back to the lava for more, as the hint says.
+		var lava: MatBody = null
+		for b in w.bodies:
+			if b.alive and b.origin == "vent" and b.phase == Sim.Phase.MOLTEN:
+				lava = b
+		if (d == "draw" or p.heat_reserve < 20.0) and _held == "":
+			if lava != null and p.element == 2:
+				var tl := lava.pos - p.pos
+				tl.y = 0.0
+				it.aim_active = true
+				it.aim_dir = tl.normalized()
+				if tl.length() > 5.0:
+					it.move = tl.normalized()
+				elif p.action == null and p.stun <= 0.0:
+					_held = "tech"
+					_held_t = 300
+					it.tech_pressed = true
+					it.tech_held = true
+			elif p.element != 2:
+				it.element_select = 2
+			return
+		d = "tap:2:3"
 	var part := d.split(":")
 	if part[0] in ["tap", "hold", "tech", "guard"] and p.element != int(part[1]):
 		it.element_select = int(part[1])
