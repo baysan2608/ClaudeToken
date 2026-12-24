@@ -27,7 +27,7 @@ const THEMES := {
 		"wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.72, 0.82, 1.0), "sun_energy": 0.62, "sun_size": 3.0,
-		"ambient": 1.15, "exposure": 1.16, "contrast": 1.45, "saturation": 0.98,
+		"ambient": 1.15, "exposure": 1.42, "contrast": 1.45, "saturation": 0.98,
 		"zenith": Vector3(0.080, 0.105, 0.150), "mid": Vector3(0.190, 0.235, 0.290), "horizon": Vector3(0.40, 0.455, 0.50),
 		"glow": Vector3(0.24, 0.27, 0.29), "cloud_lit": Vector3(0.44, 0.50, 0.56), "cloud_shade": Vector3(0.125, 0.150, 0.195),
 		"cloud_cover": 1.7, "sun_disc": 0.0, "ground_near": Vector3(0.14, 0.145, 0.15), "ground_far": Vector3(0.20, 0.23, 0.26),
@@ -48,7 +48,7 @@ const SURFACES := {
 	"plate": ["plate", 2.0, 1.0, {"tone_range": 0.12, "streaks": 0.0, "tint": Color(0.72, 0.76, 0.82)}],
 	"wood": ["wood", 1.0, 0.0, {"tone_range": 0.30, "streaks": 0.25}],
 }
-const SHADOW_FAR := [28.0, 32.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
+const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
 
 ## Look preset; set before build().
@@ -106,6 +106,8 @@ func set_quality(q: int) -> void:
 
 
 func _process(dt: float) -> void:
+	if _rotor == null or _quality == 0:      # the engine switches processing back on when the node becomes ready
+		return
 	_rotor.rotate_y(dt * 0.55 * float(THEMES[theme].wind))
 
 

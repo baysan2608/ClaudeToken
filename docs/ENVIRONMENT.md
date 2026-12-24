@@ -37,7 +37,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 
 | | 0 low | 1 medium | 2 high |
 |---|---|---|---|
-| Sun shadow reach, atlas | 28 m, 2048 | 32 m, 2048 | 42 m, 4096, two splits |
+| Sun shadow reach, atlas | 42 m, 2048 | 42 m, 2048 | 42 m, 4096, two splits |
 | Shadow filter | hard | very low | low |
 | Cloth, foliage, caustics, vane | still | moving | moving |
 | Water ripples | still | half | full |
