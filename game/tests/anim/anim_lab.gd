@@ -232,6 +232,41 @@ func _take_knockdown() -> void:
 	strike(0.4, p, 20, 120, Vector3(-0.7, 0, -1), 7.0)
 
 
+## Thrown down from behind (knock_side: from the right).
+func _take_knock_back() -> void:
+	length = 2.4
+	strike(0.3, p, 10, 120, Vector3(0, 0, 1), 7.0)
+
+
+func _take_knock_side() -> void:
+	length = 2.4
+	strike(0.3, p, 10, 120, Vector3(1, 0, 0), 7.0)
+
+
+## Struck again while lying on the floor.
+func _take_knock_twice() -> void:
+	length = 2.4
+	strike(0.3, p, 10, 120, Vector3(1, 0, 0), 7.0)
+	strike(1.0, p, 5, 8, Vector3(1, 0, 0), 1.0)
+
+
+## A quick fire tap, a slower one (released after the authored contact), then three in a row.
+func _take_jab() -> void:
+	length = 2.9
+	p.element = Sim.Element.FIRE
+	tap(0.4, "attack", 0.03)
+	tap(1.0, "attack", 0.13)
+	for i in 3:
+		tap(1.6 + i * 0.42, "attack", 0.05)
+
+
+func _take_mash() -> void:
+	length = 3.4
+	p.element = Sim.Element.FIRE
+	for i in 14:
+		tap(0.4 + i * 0.2, "attack", 0.07)
+
+
 func _take_edges() -> void:
 	# Terrace edge (0.6 m), step block (0.35 m), pool rim, metal plate.
 	length = 4.0

@@ -37,6 +37,12 @@ const RUN_RISE := 0.055              # m
 const RUN_LEAN := 0.09               # rad
 const LAND_W := TAU * 2.3            # landing compression spring
 const LAND_Z := 0.60
+const PUNCH_IN := 0.050              # s, a jab's body drive reaches full by contact ...
+const PUNCH_OUT := 0.20              # ... and lets go over the recovery
+const PUNCH_DRIVE := Vector3(0.0, -0.020, 0.060)   # m, pelvis
+const PUNCH_YAW := 0.17              # rad, chest turns the striking (left) shoulder forward
+const PUNCH_LEAN := 0.07             # rad, torso over the lead leg
+const PUNCH_REACH := 0.965           # share of the arm's length at full extension
 
 # ---- inputs (set by FighterView every frame) ----
 var loco_on := false                 # the blend space owns the whole body
@@ -60,6 +66,7 @@ var floor_y := 0.0                   # the sim's ground height at the fighter
 var arena: ArenaMap = null
 var lod := 0                         # 0 full, 1 reduced (no feet, look, cloth), rig off beyond
 var seed_phase := 0.0
+var punch_target := 0.0              # lead-hand strike accent (hips, chest, arm)
 var react_w := 1.0                   # 1 = the reaction clip rides on the stance, 0 = the plain clip
 
 # ---- parts ----
@@ -73,6 +80,7 @@ var reaction := StanceReaction.new()
 
 # ---- state ----
 var legs_w := 0.0
+var punch := 0.0
 var ik_w := 0.0
 var look_w := 0.0
 var aim_w := 0.0
@@ -202,6 +210,7 @@ func reset() -> void:
 	look_w = 0.0
 	aim_w = 0.0
 	legs_w = 0.0
+	punch = 0.0
 	ready_w = 0.0
 	ik_w = ik_target_w
 	_have_prev = false
@@ -219,6 +228,7 @@ func tick(dt_in: float) -> void:
 	loco.update(dt, local_vel, stance)
 	legs_w = move_toward(legs_w, legs_target if set_.loco_blend else 0.0, dt / 0.12)
 	ik_w = move_toward(ik_w, ik_target_w if (set_.foot_ik and lod == 0) else 0.0, dt / (0.09 if ik_target_w > ik_w else 0.07))
+	punch = move_toward(punch, punch_target, dt / (PUNCH_IN if punch_target > punch else PUNCH_OUT))
 	var look_on: bool = set_.look_at and lod == 0
 	look_w = lerpf(look_w, look_target_w if look_on else 0.0, 1.0 - exp(-5.0 * dt))
 	aim_w = lerpf(aim_w, aim_target_w if set_.look_at else 0.0, 1.0 - exp(-16.0 * dt))
@@ -390,6 +400,8 @@ func _modify(sk: Skeleton3D) -> void:
 		body.z += sin(ph * 0.43 + 0.7) * 0.010 * idle_w
 	if hits.awake:
 		body += hits.pelvis
+	var jab := punch * punch * (3.0 - 2.0 * punch)
+	body += PUNCH_DRIVE * jab
 	# The run clip sits low and upright for its speed: rise off the stance leg and lean into it.
 	var run_w := loco.w[LocomotionBlender.C.RUN] if own_loco else 0.0
 	body.y += RUN_RISE * run_w
@@ -411,7 +423,7 @@ func _modify(sk: Skeleton3D) -> void:
 		reach_drop = lerpf(reach_drop, minf(need, 0.24), 1.0 - exp(-(24.0 if need > reach_drop else 9.0) * dt))
 		hp.y -= reach_drop * ik_w
 	var tired := fatigue * (0.45 + 0.55 * idle_w)
-	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3
+	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3 + PUNCH_LEAN * jab
 	var roll := lean.y - sway * 0.018
 	var torso := hits.torso
 	var hip_share := 0.30 * ik_w                    # hips lean only when the feet are pinned by IK
@@ -421,7 +433,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var half := (1.0 - hip_share) * 0.5
 	var t_half := (1.0 - 0.25 * ik_w) * 0.5
 	var breathe := br * br_amp
-	var ay := aim_yaw * aim_w
+	var ay := aim_yaw * aim_w - PUNCH_YAW * jab
 	var gs2 := gh * l[S.SPINE]
 	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 0.9) * gs2
@@ -443,9 +455,11 @@ func _modify(sk: Skeleton3D) -> void:
 		_fold_elbow(S.FORE_L)
 		_fold_elbow(S.FORE_R)
 	# neck and head: stay more level than the banked torso, whip with hits, look at the target
+	if jab > 0.001:
+		_extend_arm(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], jab)
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
-	gn = Quaternion(ax_n, look_pitch * 0.4) * Quaternion(Vector3.UP, look_yaw * 0.35) \
+	gn = Quaternion(ax_n, look_pitch * 0.4) * Quaternion(Vector3.UP, look_yaw * 0.35 + PUNCH_YAW * jab) \
 		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.3 - breathe * 0.4) \
 		* HitReactor.quat(hits.head, 0.4) * gn
 	l[S.NECK] = gc.inverse() * gn
@@ -496,6 +510,22 @@ func _modify(sk: Skeleton3D) -> void:
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	hand_frame = Engine.get_process_frames()
+
+
+## Straightens the lead (left) arm of a jab along the line it already points, a little toward straight
+## ahead, whatever the clip's own extension is. gc, cp: the chest's rotation and origin.
+func _extend_arm(gc: Quaternion, cp: Vector3, w: float) -> void:
+	var gs := gc * _l[S.SHO_L]
+	var gu := gs * _l[S.UP_L]
+	var gf := gu * _l[S.FORE_L]
+	var a := cp + gc * _off[S.SHO_L] + gs * _off[S.UP_L]
+	var b := a + gu * _off[S.FORE_L]
+	var c := b + gf * _off[S.HAND_L]
+	var dir := ((c - a).normalized() + Vector3(-0.10, 0.05, 1.0)).normalized()
+	var goal := a + dir * ((_off[S.FORE_L].length() + _off[S.HAND_L].length()) * PUNCH_REACH)
+	leg.solve(a, b, c, gu, gf, c.lerp(goal, w))
+	_l[S.UP_L] = gs.inverse() * leg.thigh_q
+	_l[S.FORE_L] = leg.thigh_q.inverse() * leg.shin_q
 
 
 ## A guarded blow drives the forearm back toward the chest: closes the elbow in its own plane.

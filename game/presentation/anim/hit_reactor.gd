@@ -95,6 +95,19 @@ func slam(strength: float) -> void:
 	awake = true
 
 
+## The fighter's model was turned by `yaw` under the reaction: keeps the springs' direction in the world.
+func turn(yaw: float) -> void:
+	if not awake or absf(yaw) < 1e-5:
+		return
+	torso = torso.rotated(Vector3.UP, yaw)
+	torso_v = torso_v.rotated(Vector3.UP, yaw)
+	head = head.rotated(Vector3.UP, yaw)
+	head_v = head_v.rotated(Vector3.UP, yaw)
+	pelvis = pelvis.rotated(Vector3.UP, yaw)
+	pelvis_v = pelvis_v.rotated(Vector3.UP, yaw)
+	_pending_head = _pending_head.rotated(Vector3.UP, yaw)
+
+
 func reset() -> void:
 	torso = Vector3.ZERO
 	torso_v = Vector3.ZERO

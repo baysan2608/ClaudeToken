@@ -184,6 +184,114 @@ func test_a_struck_fighter_keeps_the_stance_and_goes_with_the_blow() -> void:
 		_done()
 
 
+func _down_blow(from: Vector3) -> void:
+	st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 5.0, "balance": 150.0, "attacker": -1,
+		"from": p.pos + from, "knock": -from * 7.0, "kind": "t"})
+
+
+## World height of the head, and the horizontal direction from hips to head.
+func _body_line() -> Array:
+	var t := fv.model.global_transform
+	var hips := t * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HIPS]).origin
+	var head := t * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HEAD]).origin
+	return [head.y - p.pos.y, Vector2(head.x - hips.x, head.z - hips.z)]
+
+
+func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void:
+	for e: int in [Sim.Element.EARTH, Sim.Element.FIRE]:
+		for deg: float in [0.0, 90.0, -90.0, 135.0, 180.0]:
+			_stage(false, e)
+			st.run(60)
+			var from := p.forward().rotated(Vector3.UP, deg_to_rad(deg))
+			_down_blow(from)
+			var along := Vector2(-from.x, -from.z)
+			var turn := [0.0, 0.0]          # fastest model turn while low, and at all while rising (deg/tick)
+			var off := [0.0, 0.0]           # worst angle between body and blow: toppling, lying
+			var last := [fv.model.rotation.y]
+			var what := "%s, thrown from %d deg" % [Sim.ELEMENT_NAMES[e], deg]
+			st.run(112, func(k: int) -> void:
+				var b := _body_line()
+				var d := absf(rad_to_deg(wrapf(fv.model.rotation.y - last[0], -PI, PI)))
+				last[0] = fv.model.rotation.y
+				var line: Vector2 = b[1]
+				if fv._cur == "knockdown" and line.length() > 0.25:
+					var i := 0 if b[0] > 0.5 else 1
+					off[i] = maxf(off[i], absf(rad_to_deg(line.angle_to(along))))
+				if k > 24:
+					if b[0] < 0.5:
+						turn[0] = maxf(turn[0], d)
+					turn[1] = maxf(turn[1], d))
+			note("%s: off the blow by %.0f deg toppling, %.0f lying; turns %.2f deg/tick low, %.1f rising" % [what, off[0], off[1], turn[0], turn[1]])
+			check(off[0] < 30.0 and off[1] < 20.0, "%s: the body falls along the blow (%.0f / %.0f deg off)" % [what, off[0], off[1]])
+			check(turn[0] < 1.0, "%s: no swivel while the head is low (%.2f deg/tick)" % [what, turn[0]])
+			check(turn[1] < 14.0, "%s: turning back is spread over the rise (%.1f deg/tick)" % [what, turn[1]])
+			check(absf(fv.model.rotation.y) < 0.02 and p.stun <= 0.0, "%s: faces the fight again when the sim lets go" % what)
+			_done()
+
+
+func test_struck_on_the_floor_stays_down_and_then_rises() -> void:
+	for at: int in [12, 40, 60]:       # still falling, lying, about to get up
+		_stage()
+		st.run(40)
+		_down_blow(Vector3(1, 0, 0))
+		st.run(at)
+		_strike(Vector3(0, 0, 1), 3.0, 5.0)
+		var pop := [0.0]
+		var last := [_body_line()[0]]
+		var low_turn := [0.0]
+		var yaw := [fv.model.rotation.y]
+		while p.stun > 0.0:
+			st.run(1)
+			var h: float = _body_line()[0]
+			pop[0] = maxf(pop[0], h - last[0])
+			if h < 0.5 and at > 24:
+				low_turn[0] = maxf(low_turn[0], absf(rad_to_deg(fv.model.rotation.y - yaw[0])))
+			yaw[0] = fv.model.rotation.y
+			last[0] = h
+		st.run(1)
+		note("struck again after %d ticks: head rises at most %.0f cm per tick" % [at, pop[0] * 100.0])
+		# (the last case leaves 0.26 s for the whole rise)
+		check(pop[0] < (0.17 if at < 60 else 0.25), "struck after %d ticks: gets up, never pops up (%.0f cm/tick)" % [at, pop[0] * 100.0])
+		check(low_turn[0] < 1.0, "struck after %d ticks: no swivel while low (%.2f deg/tick)" % [at, low_turn[0]])
+		check(_body_line()[0] > 1.1, "struck after %d ticks: up when the sim lets go (head %.2f m)" % [at, _body_line()[0]])
+		_done()
+
+
+## Taps of 33 to 150 ms: the arm is straight when the flare fires and stays out long enough to read.
+func test_the_fire_jab_reads() -> void:
+	for hold: int in [2, 5, 7, 9]:
+		_stage(false, Sim.Element.FIRE)
+		st.run(90)
+		var S := FighterAnimRig.S
+		var chest := func() -> float:
+			var q := fv.skel.get_bone_global_pose(fv.rig._bi[S.CHEST]).basis
+			return atan2(q.x.x, q.x.z)
+		var reach := func() -> float:
+			return (fv.rig.hand_world[1] - p.pos).dot(p.forward())
+		var rest: float = reach.call()
+		var yaw0: float = chest.call()
+		var hips0 := fv.skel.get_bone_global_pose(fv.rig._bi[S.HIPS]).origin.z
+		st.h.press(p, "attack")
+		var fired := [-1.0, 0.0, 0, 0.0, 0.0]        # reach at contact, peak, ticks out, chest turn, hip drive
+		for k in 40:
+			if k == hold:
+				st.h.release(p, "attack")
+			st.run(1)
+			var r: float = float(reach.call()) - rest
+			if fired[0] < 0.0 and p.action != null and p.action.phase == ActionInst.P.ACTIVE:
+				fired[0] = r
+			fired[1] = maxf(fired[1], r)
+			fired[2] += int(r > 0.25)
+			fired[3] = maxf(fired[3], rad_to_deg(absf(wrapf(float(chest.call()) - yaw0, -PI, PI))))
+			fired[4] = maxf(fired[4], fv.skel.get_bone_global_pose(fv.rig._bi[S.HIPS]).origin.z - hips0)
+		note("jab held %d ticks: hand +%.0f cm at contact, +%.0f peak, out for %d ticks, chest %.0f deg, hips %.0f cm" % [hold,
+			fired[0] * 100.0, fired[1] * 100.0, fired[2], fired[3], fired[4] * 100.0])
+		check(fired[0] > 0.28, "held %d: the arm is out when the flare fires (%.0f cm)" % [hold, fired[0] * 100.0])
+		check(fired[1] > 0.38 and fired[2] >= 9, "held %d: a long, held extension (%.0f cm, %d ticks)" % [hold, fired[1] * 100.0, fired[2]])
+		check(fired[4] > 0.06, "held %d: the hips drive in (%.0f cm)" % [hold, fired[4] * 100.0])
+		_done()
+
+
 func test_attacks_settle_instead_of_freezing() -> void:
 	for e in 4:
 		_stage(false, e)

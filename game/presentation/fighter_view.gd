@@ -28,6 +28,10 @@ const CONTINUE := -2.0                # _play: a running clip keeps its position
 const SETTLE_FROM := 0.8              # share of an attack clip after which its recovery eases into the stance
 const GUST_WINDUP := 0.24              # s into air_gust: arms drawn back, held while charging
 const SETTLE_TIME := 0.24             # s
+const FALL_SPIN := 0.34               # s of the knockdown clip in which the body is spun to face the blow
+const RISE_TURN := Vector2(0.42, 0.98)   # share of the getup clip in which it turns back: feet under it, never lying
+const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
+const CONTACT_HOLD := 0.30            # playback speed of a jab held out at contact
 const DEFAULT_OUTFIT := "player"
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
@@ -77,8 +81,11 @@ var _hit_serial := 0                  # restarts the hit clip on every new hit
 var _deflect_t := 0.0
 var _vis_y := 0.0
 var _vis_init := false
-var _fall_yaw := 0.0                  # knockdowns turn the body so it falls along the blow
-var _fall_yaw_t := 0.0
+var _fall_yaw := 0.0                  # model yaw: knockdowns turn the body so it falls along the blow
+var _fall_from := 0.0                 # ... where the turn started
+var _fall_to := 0.0                   # ... and where it ends (the body faces where the blow came from)
+var _fall_k := 0.0                    # 0 = straight back .. 1 = from the side or behind
+var _down := false                    # falling, lying or getting up
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
 var _settling := false                # the action is recovering but its clip is done: back into the stance
@@ -249,7 +256,8 @@ func snap(a: ActorState) -> void:
 	_prev_health = -1.0
 	_prev_grounded = a.grounded
 	_fall_yaw = 0.0
-	_fall_yaw_t = 0.0
+	_fall_to = 0.0
+	_down = false
 	_deflect_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
@@ -270,8 +278,7 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 		_fallback_pose(a, dt)
 		return
 	_smooth_visual_height(a, dt)
-	_fall_yaw = lerpf(_fall_yaw, _fall_yaw_t, 1.0 - exp(-13.0 * dt))
-	model.rotation.y = _fall_yaw
+	_turn_fall(a, dt)
 	if rig:
 		_drive_rig(a, dt)
 
@@ -373,13 +380,16 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
 
 ## Plays clip so that its contact frame lands `remaining` seconds from now. While the same clip
 ## runs, the speed is re-aimed from the clip's actual position (catching up a late start or a long
-## frame); past contact, or inside the last tick, the follow-through keeps its speed.
-func _play_aligned(c: String, key: int, remaining: float) -> void:
+## frame); past contact, or inside the last tick, the follow-through keeps its speed. `wait`: a light
+## attack whose button is still down has not fired yet; it stays near its contact pose until it does.
+func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) -> void:
 	var contact := _contact(c)
 	if ap != null and key == _cur_key and c == _cur:
 		var left := contact - ap.current_animation_position
 		if left > 0.0 and remaining >= Sim.DT:
 			ap.speed_scale = clampf(left / remaining, 0.5, 2.5)
+		elif wait and left <= 0.0:
+			ap.speed_scale = CONTACT_HOLD
 		return
 	# The transition is over before the strike lands, so the contact pose is the authored one.
 	_play(c, key, clampf(contact / maxf(remaining, 0.03), 0.5, 2.5), clampf(remaining * 0.42, 0.02, 0.07))
@@ -393,12 +403,16 @@ func _animate(a: ActorState, dt: float) -> void:
 		_play(_one_shot, K.ONE_SHOT, 1.0, 0.05)
 		return
 	if a.stun > 0.0:
-		match a.stun_kind:
+		match _stun_pose(a):
 			"knockdown":
 				_play("knockdown", K.KNOCKDOWN, 1.0, 0.05)
-				_fade_reaction(0.30, 0.05)
+				_fade_reaction(lerpf(0.30, FALL_SPIN * 1.7, _fall_k), lerpf(0.05, FALL_SPIN * 1.1, _fall_k))
 			"getup":
 				_play("getup", K.GETUP, _clip_len("getup") / 0.75, 0.1)
+				_fade_reaction(0.45, 1.0)
+			"rise":
+				var left := _clip_len("getup") * (1.0 - _clip_share()) if _cur == "getup" else _clip_len("getup")
+				_play("getup", K.GETUP, clampf(left / maxf(a.stun, Sim.DT), 1.0, 4.0), 0.1)
 				_fade_reaction(0.45, 1.0)
 			"heavy":
 				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
@@ -440,6 +454,21 @@ func _animate(a: ActorState, dt: float) -> void:
 		_play("run", K.GAIT, clampf(spd / RUN_SPEED, 0.6, 1.5), 0.18, -1.0, true)
 
 
+## The stun to show. The sim drops "knockdown" as soon as a downed fighter is struck again; the body
+## stays on the floor all the same and gets up in the time that is left.
+func _stun_pose(a: ActorState) -> String:
+	if not _down or a.stun_kind == "knockdown" or a.stun_kind == "getup":
+		return a.stun_kind
+	return "knockdown" if a.stun > RISE_FAST and _cur == "knockdown" else "rise"
+
+
+## How far the current one-off clip is through (0..1; 1 once it has ended).
+func _clip_share() -> float:
+	if ap == null or not ap.is_playing():
+		return 1.0
+	return ap.current_animation_position / maxf(ap.current_animation_length, 0.01)
+
+
 ## Direction of the blow -> which recoil clip (true = from behind) and how far it is turned.
 func _aim_recoil(a: ActorState) -> bool:
 	var from_back := a.last_hit_dir.dot(a.forward()) > 0.3
@@ -453,8 +482,30 @@ func _aim_recoil(a: ActorState) -> bool:
 ## A fall leaves the stance for the authored pose; getting up arrives in it. from, to: shares of the
 ## clip with full and no stance under it.
 func _fade_reaction(from: float, to: float) -> void:
-	if rig != null and ap.is_playing():
-		rig.react_w = smoothstep(from, to, ap.current_animation_position / maxf(ap.current_animation_length, 0.01))
+	if rig != null:
+		rig.react_w = smoothstep(from, to, _clip_share())
+
+
+## The knockdown clip falls backward. While it topples, the body is spun to face where the blow came
+## from (up to half a turn, from behind); all the while the reaction layer tips it along the blow
+## itself, whichever way it is facing. It keeps that heading on the floor and turns back only while
+## the feet carry it.
+func _turn_fall(a: ActorState, dt: float) -> void:
+	var was := _fall_yaw
+	if _down and _cur == "knockdown":
+		_fall_yaw = lerpf(_fall_from, _fall_to, smoothstep(0.0, FALL_SPIN, _clip_share() * _clip_len("knockdown")))
+	elif _down and _cur == "getup":
+		_fall_yaw = _fall_to * (1.0 - smoothstep(RISE_TURN.x, RISE_TURN.y, _clip_share()))
+	elif _fall_yaw != 0.0:
+		_fall_yaw *= exp(-13.0 * dt)
+		if absf(_fall_yaw) < 0.001:
+			_fall_yaw = 0.0
+	if a.stun <= 0.0:
+		_down = false
+	model.rotation.y = _fall_yaw
+	if rig != null and _down:
+		rig.reaction.yaw = _fall_to - _fall_yaw
+		rig.hits.turn(was - _fall_yaw)
 
 
 ## Evade clip from the evade direction relative to the facing it started with, so the clip always
@@ -503,7 +554,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play("earth_hold", hold, 1.0, 0.15)
 		"water_attack":
 			if ph == P.STARTUP:
-				_play_aligned("water_whip", key, su - inst.total)
+				_play_aligned("water_whip", key, su - inst.total, true)
 			elif ph == P.CHARGE:
 				_play("water_hold", hold, 1.0, 0.12)
 			elif inst.heavy:
@@ -519,7 +570,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_strike("water_whip", strike, 0.04)
 		"fire_attack":
 			if ph == P.STARTUP:
-				_play_aligned("fire_jab", key, su - inst.total)
+				_play_aligned("fire_jab", key, su - inst.total, true)
 			elif ph == P.CHARGE:
 				if inst.data.get("bolt_ready", false):
 					_play("lightning_charge", _key(K.CHARGE_BOLT, id), 1.0, 0.15)
@@ -528,7 +579,9 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			elif inst.heavy:
 				_strike("fire_release", strike, 0.04)
 			else:
-				_play("fire_jab", strike, 1.0, 0.03, CONTINUE)
+				# The arm stays out while the flare burns, then comes back over the whole recovery.
+				var back := maxf(float(inst.def.recovery), 0.1)
+				_play("fire_jab", strike, CONTACT_HOLD if ph == P.ACTIVE else clampf((_clip_len("fire_jab") - _contact("fire_jab")) * 0.85 / back, 0.4, 1.0), 0.03, CONTINUE)
 		"lightning":
 			_strike("lightning_release", strike, 0.03, 0.02)
 		"fire_tech":
@@ -548,13 +601,15 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			_play("fire_release", strike, 1.0, 0.05)
 		"air_attack":
 			if ph == P.STARTUP:
-				_play_aligned("air_push", key, su - inst.total)
+				_play_aligned("air_push", key, su - inst.total, true)
 			elif ph == P.CHARGE:
 				# Wind up and hold there: a long charge must not play the release early.
 				var left := GUST_WINDUP - (ap.current_animation_position if ap != null and _cur == "air_gust" else 0.0)
 				_play("air_gust", hold, clampf(left * 3.0, 0.0, 0.5), 0.1)
 			elif inst.heavy:
 				_strike("air_gust", strike, 0.04)
+			else:
+				_play("air_push", strike, 1.0, 0.04, CONTINUE)
 		"air_tech":
 			if ph == P.STARTUP:
 				_play("jump", key, 1.0, 0.05)
@@ -624,18 +679,24 @@ func _react_to_sim(a: ActorState) -> void:
 	_last_hit_tick = newest
 	_prev_health = a.health
 	_prev_balance = a.balance
-	# A knockdown clip falls backward: turn the body (up to a quarter turn) so it falls along the blow.
 	if a.stun_kind == "knockdown" and a.stun > 0.0:
-		if not _slammed and _fall_yaw_t == 0.0:
-			var to := -a.last_hit_dir
-			if a.last_result == "knockdown" and Vector2(to.x, to.z).length_squared() > 0.01:
-				_fall_yaw_t = clampf(wrapf(atan2(to.x, to.z) - a.facing, -PI, PI), -1.3, 1.3)
-		if not _slammed and _cur == "knockdown" and ap != null and ap.current_animation_position > 0.55:
+		if not _down or _cur == "getup":
+			_begin_fall(a)
+		if not _slammed and _cur == "knockdown" and _clip_share() * _clip_len("knockdown") > 0.55:
 			_slammed = true
 			rig.hits.slam(0.9)
-	else:
-		_slammed = false
-		_fall_yaw_t = 0.0
+
+
+func _begin_fall(a: ActorState) -> void:
+	var to := -a.last_hit_dir
+	_down = true
+	_slammed = false
+	_fall_yaw = wrapf(_fall_yaw, -PI, PI)
+	_fall_from = _fall_yaw
+	_fall_to = _fall_yaw
+	if a.last_result == "knockdown" and to.x * to.x + to.z * to.z > 0.01:
+		_fall_to += wrapf(atan2(to.x, to.z) - a.facing - _fall_yaw, -PI, PI)
+	_fall_k = clampf(absf(_fall_to - _fall_from) / (PI * 0.5), 0.0, 1.0)
 
 
 static func _newest_hit_tick(a: ActorState) -> int:
@@ -733,6 +794,9 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		elif ph == ActionInst.P.STARTUP or ph == ActionInst.P.RECOVERY:
 			legs = smoothstep(0.7, 1.3, spd) * 0.8 if inst.id != "evade" and inst.id != "air_dash" else 0.0
 	rig.legs_target = legs
+	# ---- a jab is thrown by the whole body: hips drive, chest turns in, the arm straightens
+	rig.punch_target = 1.0 if inst != null and _cur == "fire_jab" and a.stun <= 0.0 and (inst.phase == ActionInst.P.ACTIVE \
+		or (inst.phase == ActionInst.P.STARTUP and inst.data.get("released", false) and _contact(_cur) - ap.current_animation_position < 0.055)) else 0.0
 	# ---- lean into acceleration and into turns (centripetal: speed x yaw rate), on the ground
 	var lean := Vector2.ZERO
 	if a.grounded and a.stun <= 0.0:
@@ -742,7 +806,8 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.lean_target = lean
 	# ---- feet: on the ground in every pose that keeps them down
 	var lifts := inst != null and not _settling and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
-	var down := a.stun > 0.0 and (a.stun_kind == "knockdown" or a.stun_kind == "getup")
+	# Getting up, the feet take over once they carry the body: turning back into the fight is stepped.
+	var down := a.stun > 0.0 and _down and not (_cur == "getup" and _clip_share() > RISE_TURN.x)
 	rig.ik_target_w = 1.0 if (a.grounded and not lifts and not down) else 0.0
 	rig.braced = inst != null and inst.id == "guard" and legs < 0.5
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)

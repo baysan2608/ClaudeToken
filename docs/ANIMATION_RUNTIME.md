@@ -37,7 +37,7 @@ neutral frame and lays that difference over the live element stance, so a fighte
 standing up first. Feet move only as far as the clip moves them; the hips never rise above the stance (evades: at most 5 cm). The difference
 is turned about the vertical axis to the direction of the blow, so one clip serves every side: `hit_front` / `hit_heavy` from the front half and the
 sides, `hit_back` from behind (`FighterView._aim_recoil`). `react_w` fades between the stance version (1) and the plain clip (0): a knockdown
-leaves the stance during its first 30 %, getting up arrives in it. Fighters struck in the air use the plain clip.
+leaves the stance during its first 30 % (from the side or behind: once it is turned), getting up arrives in it. Fighters struck in the air use the plain clip.
 
 A new hit always restarts its clip (`_play`: a new key rewinds a one-off clip; `CONTINUE` keeps the position where startup and release share
 a clip: `water_whip`, `fire_jab`).
@@ -51,8 +51,22 @@ Once an attack clip is 80 % through while the sim still holds the fighter in rec
 `HitReactor` holds damped springs for pelvis (position), torso, head and arms (axis-angle). `FighterView._react_to_sim` kicks them
 once per new hit with a strength from damage and lost balance; the head follows 45 ms late. Blocks and deflects use a short
 backward recoil; a perfect guard also plays the `deflect` clip. A block that costs 4 to 13 balance or more grows from a tap (3 cm) into a real
-blow: about 10 cm of head travel, 9 degrees of torso, elbows driven in (`fold`) and a knee dip. A broken guard always counts as heavy. Knockdowns keep the authored clip, turned up to 75 degrees so the
-body falls along the blow, with a small bounce when it hits the floor. Heavy hits from behind use `hit_back`.
+blow: about 10 cm of head travel, 9 degrees of torso, elbows driven in (`fold`) and a knee dip. A broken guard always counts as heavy. Heavy hits from behind use `hit_back`.
+
+### Knockdowns
+The clip falls backward. `FighterView._begin_fall` notes the heading that faces the blow (0 from the front, 90 degrees from the side, 180 from
+behind) and `_turn_fall` spins the model there during the first 0.34 s, while the body topples. The reaction layer is counter-turned by the same
+amount (`reaction.yaw = _fall_to - _fall_yaw`, springs via `HitReactor.turn`), so the body tips along the blow from the first frame whichever way
+it faces: struck from behind he pitches forward, twists in the air and lands on his back with the head leading. A small bounce when he hits the floor.
+The heading is kept while he lies. It unwinds only from 42 % to 98 % of the getup clip (`RISE_TURN`), when the feet carry him; foot
+planting is on again from there, so the turn is stepped. The sim holds the facing still during any stun, so nothing else turns him.
+A downed fighter who is struck again (the sim drops the `knockdown` kind then) stays on the floor and gets up in the last 0.6 s of the stun (`_stun_pose`).
+
+### The jab
+`fire_jab` reaches its contact pose with the sim's startup end and is then held at 30 % speed through the active phase (`CONTACT_HOLD`), with the
+follow-through spread over the recovery. A button still down keeps it near contact until the sim decides between tap and charge (also `water_whip`,
+`air_push`). On top the rig adds a strike accent (`punch`, `PUNCH_*`): hips 6 cm forward, chest 10 degrees into the punch, 4 degrees of lean, and the lead arm
+straightened by the two-bone solver to 96.5 % of its length, whatever the clip's own extension. Full at contact, gone over the recovery.
 
 ### Presence
 Two slow waves move the weight between planted feet, breathing speeds up and deepens with exhaustion (low focus, balance or
@@ -81,6 +95,8 @@ speeds and collides with thighs, pelvis and floor. If bones are added after `set
 | hit springs | `HitReactor` constants | 2.1 to 2.6 Hz, damping 0.38 to 0.55, clamp 0.6 rad / 13 cm |
 | sash | `FighterSecondaryMotion._add_chain` | stiffness 5 /s, drag 2.6 /s |
 | block weight | `HitReactor.block`, `FighterView._react_to_sim` | second number of each term is the heavy share; knee dip 1.7 m/s |
+| fall turn, turn back | `FighterView.FALL_SPIN`, `RISE_TURN` | 0.34 s; 42 to 98 % of getup (at most 11 deg per tick) |
+| jab accent | `FighterAnimRig.PUNCH_*`, `FighterView.CONTACT_HOLD` | in 0.05 s, out 0.20 s; 0.3 speed |
 | settle after an attack | `FighterView.SETTLE_FROM`, `SETTLE_TIME` | 80 % of the clip, 0.24 s |
 
 ## Detail levels
@@ -105,7 +121,7 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
   orange stepping, blue in the air; yellow look target), Shift+F10 forces a detail level.
 * Film a take: `game/tests/anim/film.sh <take> <outdir> [fps] [cols] [-- --view=side|front|34|back|low --markers --plain --tails]`.
   Takes are the `_take_*` functions in `game/tests/anim/anim_lab.gd` (run, strafe, turns, pivot, stances, attacks, run_attack, guard_walk,
-  hits, hit_sides, block, gust, knockdown, edges, steps, jump, evade, tired, idle). `--plain` turns every layer off for comparison, `--tails` adds temporary cloth bones.
+  hits, hit_sides, block, gust, jab, mash, knockdown, knock_back, knock_side, knock_twice, edges, steps, jump, evade, tired, idle). `--plain` turns every layer off for comparison, `--tails` adds temporary cloth bones.
 * Tests: `tools/scripts/godot.sh --headless -s res://tests/anim/run_anim_tests.gd [-- filter]` (part of `test_all.sh`). `AnimTestStage`
   measures joint speed (total, and what the rig adds beyond the authored clip), planted-foot slide, sole height and invalid poses for
   any situation, over all fighters on the stage. A script error inside a test fails it.
