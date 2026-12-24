@@ -15,7 +15,8 @@ const BLEND_S := 0.9
 const SHOT_BACK := 4.4
 const SHOT_SIDES: Array[float] = [0.36, -0.36, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2]   # rad around the player; the first with room is used
 const SHOT_H := 1.25
-const SHOT_PLACE := 0.30         # where the player stands: 0 = middle of the frame, 1 = right edge
+## Where the player stands (0 = middle of the frame, 1 = right edge) on a 4:3 tablet and on a 19.5:9 phone.
+const SHOT_PLACE := Vector2(0.44, 0.30)
 const SWAY := 0.16               # rad, slowly there and back
 const SWAY_S := 44.0
 
@@ -115,7 +116,8 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 	var vs := get_viewport_rect().size
 	var half_w := tan(deg_to_rad(c.fov) * 0.5) * vs.x / maxf(vs.y, 1.0)
 	var shot := Transform3D(Basis.IDENTITY, pos).looking_at(_stand + Vector3(0, SHOT_H - 0.12, 0), Vector3.UP)
-	shot.basis = Basis(Vector3.UP, atan(SHOT_PLACE * half_w)) * shot.basis
+	var place := lerpf(SHOT_PLACE.x, SHOT_PLACE.y, clampf(remap(vs.x / maxf(vs.y, 1.0), 1.33, 2.16, 0.0, 1.0), 0.0, 1.0))
+	shot.basis = Basis(Vector3.UP, atan(place * half_w)) * shot.basis
 	c.global_transform = shot
 	_exit_from = shot
 
@@ -206,7 +208,7 @@ func _draw() -> void:
 	var u := _u
 	var x := _rect.position.x + 1.0 * u
 	var room := _box.position.y - _rect.position.y
-	var fs := UiStyle.type_px(clampf(room / u * 0.46, 8.0, clampf(_rect.size.x / u * 0.088, UiStyle.T_DISPLAY, 15.0)), u)
+	var fs := UiStyle.type_px(clampf(room / u * 0.46, 8.0, clampf(_rect.size.x / u * 0.080, UiStyle.T_DISPLAY, 15.0)), u)
 	var f := UiStyle.display_font(true, 0)
 	var track := fs * 0.16
 	var k := 1.0 if settings.reduced_motion else ease(clampf(_t / 0.6, 0.0, 1.0), 0.4)
