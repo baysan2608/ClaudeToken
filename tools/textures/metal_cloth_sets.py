@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from texlib import *
 
 N = 2048
-BRONZE = to_lin(srgb("8A7446"))
+BRONZE = to_lin(srgb("AC8E60"))      # metals carry their colour in the reflection, so this is far brighter than paint
 VERD = to_lin(srgb("5F8A7C"))
 
 
@@ -64,12 +64,12 @@ def plate():
     h = top * 0.004 + bolt * 0.007 - ring * 0.0012 + bar * 0.0026 - groove * 0.0022 * top
     h += (brush - 0.5) * 0.00016 + (mid - 0.5) * 0.0010 - gauss(scr, 0.7) * 0.0003
     ao = ao_from_height(h, M, (0.003, 0.010, 0.03), 1.4)
-    steel = to_lin(srgb("8C8478"))
+    steel = to_lin(srgb("B5AEA2"))
     base = lerp(BRONZE * 1.05, steel, 0.45)
     tone = r.random(4)
     alb = base * (0.86 + 0.22 * tone[ids])[..., None] * (0.86 + 0.28 * brush)[..., None] * (0.80 + 0.40 * mid)[..., None]
-    alb = lerp(alb, to_lin(srgb("B8A988")), (np.clip(scr, 0, 1) * 0.45)[..., None])
-    alb = lerp(alb, to_lin(srgb("BBA777")), (bar * 0.35 * smooth(0.35, 0.65, mid))[..., None])
+    alb = lerp(alb, to_lin(srgb("DCCFB2")), (np.clip(scr, 0, 1) * 0.45)[..., None])
+    alb = lerp(alb, to_lin(srgb("D8C493")), (bar * 0.35 * smooth(0.35, 0.65, mid))[..., None])
     crev = np.clip((1 - ao) * 2.2, 0, 1)
     pat = np.clip(crev * 0.9 + smooth(0.62, 0.82, spectral(n, s + 12, 2.0, 2, 80)) * (1 - smooth(0.05, 0.30, d)) * 0.8 + ring * 0.4, 0, 1)
     pat *= smooth(0.35, 0.6, spectral(n, s + 13, 1.6, 4, 200))
@@ -89,13 +89,14 @@ def bronze():
     fine = spectral(n, s + 2, 0.8, 100, 900)
     scr = _scratches(n, s + 5, 420, 0.02, 0.18)
     h = (mid - 0.5) * 0.0007 + (fine - 0.5) * 0.0001 - scr * 0.0002
-    pat = smooth(0.52, 0.80, 0.6 * broad + 0.4 * (1 - mid))
-    alb = BRONZE * (0.72 + 0.56 * broad)[..., None] * (0.86 + 0.28 * mid)[..., None]
-    alb = lerp(alb, to_lin(srgb("B69A5E")), (scr * 0.4)[..., None])
-    alb = lerp(alb, VERD * (0.6 + 0.5 * fine[..., None]), (pat * 0.7)[..., None])
+    pat = smooth(0.56, 0.86, 0.6 * broad + 0.4 * (1 - mid))
+    tarnish = smooth(0.30, 0.68, spectral(n, s + 8, 1.7, 2, 60))
+    alb = BRONZE * (0.66 + 0.40 * tarnish)[..., None] * (0.85 + 0.3 * broad)[..., None] * (0.86 + 0.28 * mid)[..., None]
+    alb = lerp(alb, to_lin(srgb("DCC084")), (scr * 0.4)[..., None])
+    alb = lerp(alb, VERD * (0.6 + 0.5 * fine[..., None]), (pat * 0.55)[..., None])
     ao = ao_from_height(h, M, (0.003, 0.01), 1.0)
-    metal = 1 - pat * 0.85
-    rough = 0.42 + 0.22 * (mid - 0.5) + 0.36 * pat - 0.06 * scr
+    metal = 1 - pat * 0.7
+    rough = 0.40 + 0.18 * (1 - tarnish) + 0.22 * (mid - 0.5) + 0.36 * pat - 0.06 * scr
     save_set("bronze", alb, h, ao, rough, metal, M, out=512)
 
 
@@ -160,7 +161,7 @@ def cloth():
     k = 2
     W, H = 1024 * k, 1024 * k
     r = rng(1700)
-    ground = {"earth": "8C3B2A", "water": "2A3450", "fire": "8C3B2A", "air": "2A3450"}
+    ground = {"earth": "8C3B2A", "water": "34436A", "fire": "8C3B2A", "air": "34436A"}
     canvas, ochre = srgb("D8CDB4"), srgb("B88A4C")
     im = Image.new("RGB", (W, H), tuple(int(c * 255) for c in canvas))
     dr = ImageDraw.Draw(im)
@@ -266,7 +267,7 @@ def wood():
     alb = lerp(alb, to_lin(srgb("8C8273")) * (0.6 + 0.6 * g[..., None]), (grey * 0.45)[..., None])
     alb *= (1 - 0.6 * check)[..., None]
     ao = np.clip(ao_from_height(h, M, (0.003, 0.01), 1.0) - 0.4 * check, 0, 1)
-    save_set("wood", alb, h, ao, 0.72 + 0.18 * (fine - 0.5) + 0.1 * grey, norm01(g), M, out=512)
+    save_set("wood", alb, h, ao, 0.72 + 0.18 * (fine - 0.5) + 0.1 * grey, np.full_like(h, 0.5), M, out=512)
 
 
 def clouds():

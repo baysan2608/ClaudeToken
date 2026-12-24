@@ -66,8 +66,8 @@ class Kit:
         a, b, c, d = (np.asarray(x, float) for x in (a, b, c, d))
         nu = nv = 1
         if step:
-            nu = max(1, int(math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - d)) / step)))
-            nv = max(1, int(math.ceil(max(np.linalg.norm(d - a), np.linalg.norm(c - b)) / step)))
+            nu = max(1, int(math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - d)) / step - 1e-6)))
+            nv = max(1, int(math.ceil(max(np.linalg.norm(d - a), np.linalg.norm(c - b)) / step - 1e-6)))
         s, t = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1))
         s, t = s.ravel()[:, None], t.ravel()[:, None]
         P = (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t
@@ -152,13 +152,15 @@ class Kit:
                 e = 3 - a - c
                 na, nc = np.zeros(3), np.zeros(3); na[a] = sa; nc[c] = sc
                 lo, hi = mn[e] + (b if on[(e, -1)] else 0), mx[e] - (b if on[(e, 1)] else 0)
-                q = []
-                for (face, end) in ((0, lo), (0, hi), (1, hi), (1, lo)):
-                    p = np.zeros(3); p[e] = end
-                    ea, ec = (mx[a] if sa > 0 else mn[a]), (mx[c] if sc > 0 else mn[c])
-                    p[a], p[c] = (ea, ec - sc * b) if face == 0 else (ea - sa * b, ec)
-                    q.append(p)
-                emit(q, [na, na, nc, nc], (na + nc) * np.array([1.0, 1.02, 0.98]))
+                cuts = np.linspace(lo, hi, max(1, int(math.ceil((hi - lo) / step - 1e-6))) + 1 if step else 2)      # same cuts as the faces: no T-junction cracks
+                for c0, c1 in zip(cuts[:-1], cuts[1:]):
+                    q = []
+                    for (face, end) in ((0, c0), (0, c1), (1, c1), (1, c0)):
+                        p = np.zeros(3); p[e] = end
+                        ea, ec = (mx[a] if sa > 0 else mn[a]), (mx[c] if sc > 0 else mn[c])
+                        p[a], p[c] = (ea, ec - sc * b) if face == 0 else (ea - sa * b, ec)
+                        q.append(p)
+                    emit(q, [na, na, nc, nc], (na + nc) * np.array([1.0, 1.02, 0.98]))
         for sx in (-1, 1):
             for sy in (-1, 1):
                 for sz in (-1, 1):

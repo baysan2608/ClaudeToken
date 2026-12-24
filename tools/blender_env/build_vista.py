@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the 360 degree backdrop seen over the Quarter Court walls: eroded mesas standing in evening haze.
 
-  nice -n 10 python tools/blender_env/build_vista.py [--quick]      (bpy module; about 5-10 min on 4 cores)
+  nice -n 10 python tools/blender_env/build_vista.py [--quick] [--resume] [--composite]      (bpy module; about 5-10 min on 4 cores)
 Cycles renders theme-neutral passes once (sun-lit, ambient, depth, coverage; cached in build/scratch/vista), then each
 theme is composited to an RGBA strip: game/assets/textures/vista_<theme>.png, 4096 x 512, azimuth 0..360 degrees with
 north (-Z) in the middle, elevation -6..+30 degrees. The sky dome shader env_sky_dome.gdshader draws it.
@@ -189,7 +189,7 @@ def render_passes():
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
     bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (1, 1, 1, 1)
     sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"
-    sc.cycles.samples = 24 if QUICK else 96; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 3
+    sc.cycles.samples = 24 if QUICK else 32; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 3
     sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = W, H, 100
     sc.render.film_transparent = True
     sc.view_settings.view_transform = "Raw"
@@ -198,7 +198,9 @@ def render_passes():
     out = {}
 
     def shot(name):
-        sc.render.filepath = os.path.join(CACHE, name + ".exr"); bpy.ops.render.render(write_still=True)
+        sc.render.filepath = os.path.join(CACHE, "%s_%d.exr" % (name, W))
+        if not ("--resume" in sys.argv and os.path.exists(sc.render.filepath)):      # --resume keeps passes of an interrupted run
+            bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(sc.render.filepath); a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a)
         bpy.data.images.remove(im)
         return a.reshape(H, W, 4)[::-1]
@@ -212,6 +214,7 @@ def render_passes():
     cd = n.new("ShaderNodeCameraData"); mu = n.new("ShaderNodeMath"); mu.operation = "DIVIDE"; mu.inputs[1].default_value = 5000
     e = n.new("ShaderNodeEmission"); o = n.new("ShaderNodeOutputMaterial")
     em.node_tree.links.new(cd.outputs["View Distance"], mu.inputs[0]); em.node_tree.links.new(mu.outputs[0], e.inputs[0]); em.node_tree.links.new(e.outputs[0], o.inputs[0])
+    em.cycles.emission_sampling = "NONE"      # otherwise every rock triangle becomes a light and memory explodes
     vl.material_override = em; sc.cycles.use_denoising = False
     out["dist"] = shot("dist")
     np.savez_compressed(os.path.join(CACHE, "passes_%d.npz" % W), sun=out["sun"][..., :4], amb=out["amb"][..., :3], dist=out["dist"][..., 0])

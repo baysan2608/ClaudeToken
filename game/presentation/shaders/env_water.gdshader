@@ -16,7 +16,7 @@ uniform vec4 wall_light = vec4(0.4, 0.9, 0.2, 0.2);   // how sunlit the north, e
 uniform vec3 wall_color = vec3(0.46, 0.36, 0.25);
 uniform vec3 water_color = vec3(0.030, 0.115, 0.120); // light scattered back by the water itself
 uniform float ripple = 0.10;
-uniform float turbidity = 2.6;                        // opacity per metre of water crossed
+uniform float turbidity = 1.5;                        // opacity per metre of water crossed
 uniform float water_depth = 0.25;
 uniform float motion : hint_range(0.0, 1.0) = 1.0;
 
@@ -43,19 +43,19 @@ void fragment() {
 	r.y = abs(r.y) + 0.004;
 
 	// where does the reflected ray meet the courtyard box?
-	vec2 far = (sign(r.xz) * wall_dist - p) / (abs(r.xz) + 1e-4) * sign(r.xz) * sign(r.xz);
-	far = abs((sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4));
+	vec2 far = abs((sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4));
 	bool x_wall = far.x < far.y;
 	float hy = v_world.y + r.y * min(far.x, far.y);
 	float lit = x_wall ? (r.x > 0.0 ? wall_light.y : wall_light.w) : (r.z > 0.0 ? wall_light.z : wall_light.x);
-	vec3 wall = wall_color * lit * mix(0.62, 1.0, smoothstep(0.0, 0.9, hy)) * mix(1.0, 0.45, smoothstep(2.90, 2.96, hy) * (1.0 - smoothstep(3.10, 3.16, hy)));
+	vec3 wall = wall_color * lit * mix(0.62, 1.0, smoothstep(0.0, 0.9, hy));
 	vec3 sky = env_sky_gradient(r);
 	vec4 cl = env_clouds(r, t);
 	sky = mix(sky, cl.rgb, cl.a);
 	float lat = degrees(asin(clamp(r.y, 0.0, 1.0)));
 	vec4 vis = texture(vista_tex, vec2(atan(r.x, -r.z) / TAU + 0.5, clamp((30.0 - lat) / 36.0, 0.0, 0.995)));
 	sky = mix(sky, vis.rgb / 0.62, vis.a);
-	vec3 refl = mix(wall, sky, smoothstep(wall_top - 0.08, wall_top + 0.08, hy));
+	wall = mix(wall, sky * 0.8 + water_color, 0.40);     // ripples always tilt part of the mirror towards the open sky
+	vec3 refl = mix(wall, sky, smoothstep(wall_top - 0.55, wall_top + 0.75, hy));
 	float sd = max(dot(r, sun_dir), 0.0);
 	vec3 glint = sun_glow * (pow(sd, 420.0) * 9.0 + pow(sd, 60.0) * 0.35) * sun_disc;
 

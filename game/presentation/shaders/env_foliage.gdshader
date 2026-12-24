@@ -1,6 +1,6 @@
 // Leaf cards for shrubs and trees: alpha-scissored, normals spread from the crown so clumps shade as one mass.
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;   // spread normals would blow up a specular lobe
 
 #include "env_common.gdshaderinc"
 
@@ -23,9 +23,9 @@ void fragment() {
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ROUGHNESS = 0.85;
-	SPECULAR = 0.25;
+	SPECULAR = 0.0;
 	AO = mix(COLOR.r, 1.0, 0.25);
 	AO_LIGHT_AFFECT = 0.4;
-	BACKLIGHT = a * vec3(0.55, 0.60, 0.30);
+	BACKLIGHT = a * vec3(0.34, 0.36, 0.16);
 	EMISSION = a * (bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b);
 }

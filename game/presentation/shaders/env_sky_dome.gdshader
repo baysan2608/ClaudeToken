@@ -29,9 +29,7 @@ void fragment() {
 	c = mix(c, cl.rgb, cl.a * (1.0 - 0.5 * disc));
 	float lat = degrees(asin(clamp(d.y, -1.0, 1.0)));
 	vec2 uv = vec2(UV.x, (vista_lat.y - lat) / (vista_lat.y - vista_lat.x));
-	if (uv.y > 0.0) {
-		vec4 v = texture(vista_tex, vec2(uv.x, min(uv.y, 0.995)));
-		c = mix(c, v.rgb * (1.0 / 0.62) * vista_tint, v.a);
-	}
+	vec4 v = texture(vista_tex, vec2(uv.x, clamp(uv.y, 0.002, 0.995)));   // the top row is fully transparent
+	c = mix(c, v.rgb * (1.0 / 0.62) * vista_tint, v.a);
 	ALBEDO = c * exposure;
 }

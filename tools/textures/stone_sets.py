@@ -114,7 +114,7 @@ def drywall():
     ident, tone, warmth, lift = r.random(k), r.random(k), r.random(k), r.normal(0, 1, k)
     tx, ty = r.normal(0, 1, k), r.normal(0, 1, k)
     chip = _chips(d, s + 11, 0.075, M, 0.12)
-    top = smooth(0.004, 0.026, d)
+    top = smooth(0.002, 0.018, d)
     # split face: large soft facets
     w, cid = worley(n, 420, s + 5)
     fr = rng(s + 6).random((cid.max() + 1, 3)) - 0.5
@@ -137,7 +137,7 @@ def drywall():
     alb = lerp(alb, alb * np.array([1.10, 0.84, 0.58]), (iron * 0.5)[..., None])
     arris = (1 - smooth(0.02, 0.05, d)) * top
     alb *= (1 + 0.18 * arris * smooth(0.35, 0.7, rough_n))[..., None]
-    dark = to_lin(srgb("332D26")) * (0.5 + 0.6 * fine[..., None])
+    dark = to_lin(srgb("4A4136")) * (0.5 + 0.6 * fine[..., None])
     alb = lerp(dark, alb, smooth(0.15, 0.95, top)[..., None])
     lich = smooth(0.70, 0.80, spectral(n, s + 81, 1.5, 6, 160)) * top
     alb = lerp(alb, to_lin(srgb("8E8C6E")) * (0.8 + 0.4 * fine[..., None]), (lich * 0.45)[..., None])
@@ -150,19 +150,19 @@ def dressed():
     M, n, s = 2.0, N, 500
     skin, broad, mid, fine, pits = _surface(n, s, M)
     tool = spectral(n, s + 40, 0.5, 60, 420, aniso=(1.0, 7.0))     # vertical boasting marks
-    h = skin * 1.0 + (tool - 0.5) * 0.0006
+    h = skin * 0.55 + (tool - 0.5) * 0.0006
     dent = smooth(0.66, 0.92, spectral(n, s + 45, 1.6, 8, 160))
-    h -= dent * 0.0016
+    h -= dent * 0.0009
     ao = ao_from_height(h, M, (0.004, 0.012), 1.2)
     strata = spectral(n, s + 60, 1.8, 1, 90, aniso=(3.0, 1.0))
-    alb = LIME * 1.12 * (0.78 + 0.44 * strata)[..., None] * (0.90 + 0.20 * mid)[..., None] * (0.93 + 0.14 * fine)[..., None]
+    alb = LIME * 1.12 * (0.84 + 0.32 * strata)[..., None] * (0.95 + 0.10 * mid)[..., None] * (0.93 + 0.14 * fine)[..., None]
     iron = smooth(0.62, 0.86, spectral(n, s + 63, 2.0, 1, 50))
     alb = lerp(alb, alb * np.array([1.10, 0.86, 0.62]), (iron * 0.5)[..., None])
-    alb *= (1 - 0.35 * pits - 0.10 * dent)[..., None]
+    alb *= (1 - 0.16 * pits - 0.05 * dent)[..., None]
     streak = smooth(0.50, 0.85, spectral(n, s + 70, 1.6, 2, 90, aniso=(1.0, 7.0)))
     alb *= (1 - 0.24 * streak)[..., None]
     rough = 0.74 + 0.12 * (mid - 0.5) + 0.12 * pits + 0.08 * streak
-    save_set("dressed", alb, h, ao, rough, norm01(broad), M)
+    save_set("dressed", alb, h, ao, rough, np.full_like(h, 0.5), M)
 
 
 def basalt():
@@ -184,7 +184,7 @@ def basalt():
     ol = smooth(0.80, 0.85, spectral(n, s + 12, 0.4, 200, 700))
     alb = lerp(alb, to_lin(srgb("7C8468")), (ol * 0.35)[..., None])
     rough = 0.70 + 0.16 * (mid - 0.5) + 0.10 * dust + 0.1 * ves
-    save_set("basalt", alb, h, ao, rough, norm01(broad), M)
+    save_set("basalt", alb, h, ao, rough, np.full_like(h, 0.5), M)
 
 
 def basin():

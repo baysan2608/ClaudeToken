@@ -74,7 +74,7 @@ def shrub(k, F, u, y, w, h, wid, n=5, sway=1.0, crown=None):
         k.part("foliage").add(P, nn, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], float(k.r.random()), [0, 0, sway, sway])
 
 
-def tree(k, F, u, y, w, h, spread, cards=60):
+def tree(k, F, u, y, w, h, spread, cards=95):
     """Wind-shaped umbrella tree: bent trunk, a few limbs, a flat layered crown of leaf cards."""
     lean = k.r.uniform(-0.12, 0.12, 2) * h
     top = np.array([u + lean[0], y + h * 0.78, w + lean[1]])
@@ -88,7 +88,7 @@ def tree(k, F, u, y, w, h, spread, cards=60):
         a, rr = k.r.uniform(0, TAU), spread * math.sqrt(k.r.random())
         lay = k.r.random()
         c = top + [math.cos(a) * rr, h * (0.02 + 0.20 * lay * (1 - 0.7 * (rr / spread) ** 2)), math.sin(a) * rr]
-        s = spread * k.r.uniform(0.34, 0.56)
+        s = spread * k.r.uniform(0.26, 0.42)
         b, tilt = k.r.uniform(0, TAU), k.r.uniform(-0.5, 0.5)
         ax = np.array([math.cos(b), 0.15 * tilt, math.sin(b)]); ay = np.array([-math.sin(b) * tilt, 0.62, math.cos(b) * tilt])
         q = int(k.r.integers(4)); x0, y0 = (q % 2) * 0.5 + 0.01, (q // 2) * 0.5 + 0.01
@@ -306,7 +306,7 @@ def bay_roundel(k, m, F, c):
 def bay_sluice(k, m, F, c):
     """Bronze sluice wheel and gauge: the court's water is worked from here."""
     k.block("basalt", (c - 1.02, 0.60, 0.10), (c + 1.02, 2.62, R + 0.02), 0.02, F, "k", 0.3)
-    k.block("bronze", (c - 0.86, 0.74, 0.075), (c + 0.86, 2.48, 0.11), 0.012, F, "k", 0.35)
+    k.block("plate", (c - 0.86, 0.74, 0.075), (c + 0.86, 2.48, 0.11), 0.012, F, "k", 0.35)
     for x in (-0.76, 0.0, 0.76):
         for y in (0.84, 2.38):
             k.lathe("bronze", (c + x, y, 0.075), [(0.0, -0.022), (0.028, -0.014), (0.036, 0.0)], 6, F, "w", 0.8)
@@ -405,6 +405,7 @@ def wall(k, m, F, half, H, bays, tops):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
         k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kb")
         k.block("dressed", (a + 0.003, 3.25, -0.06), (b - 0.003, 3.50, 1.08), 0.035, F, "bk", step=0.7)
+    k.panel("basalt", -half, half, 3.10, 3.44, 0.05, F, step=2.0, tone=0.0)      # closes the hairline joints
     for u, kind in tops:
         if kind == "lantern":
             k.block("dressed", (u - 0.24, 3.50, 0.16), (u + 0.24, 3.80, 0.64), 0.03, F, "b")
@@ -454,10 +455,10 @@ def ledge(k, m, mn, mx, name):
                     ww = 0.46 if (i + (si > 1)) % 2 == 0 else 0.30
                     k.block("dressed", (min(s * L, s * (L - ww)), a, 0.0), (max(s * L, s * (L - ww)), b, 0.4), 0.02, F, "k")
             # bronze plate with the air mark: the ledge is reached on an updraft
-            k.block("bronze", (-0.44, 0.52, 0.0), (0.44, 1.40, 0.06), 0.012, F, "k", 0.35)
+            k.block("basalt", (-0.44, 0.52, 0.0), (0.44, 1.40, 0.06), 0.012, F, "k", 0.35)
             for ln in glyph_lines("air"):
                 ln = ln if len(ln) < 13 else ln[::2]
-                k.tube("bronze", [(x * 0.30, 0.96 - y * 0.30, -0.004) for x, y in ln], 0.018, 4, 0.85, F)
+                k.tube("bronze", [(x * 0.32, 0.96 - y * 0.32, -0.004) for x, y in ln], 0.024, 4, 0.85, F)
         n = max(2, int(round((2 * L) / 1.25)))
         lo, hi = -L, L
         for i in range(n):
@@ -526,7 +527,7 @@ def floor(k, m, A):
             cx, cz = 0.5 * (xs[i] + xs[i + 1]), 0.5 * (zs[j] + zs[j + 1])
             if any(q[0] < cx < q[1] and q[2] < cz < q[3] for q in holes):
                 continue
-            k.quad("floor", (xs[i], 0, zs[j]), (xs[i], 0, zs[j + 1]), (xs[i + 1], 0, zs[j + 1]), (xs[i + 1], 0, zs[j]), tone=0.5, n=(0, 1, 0))
+            k.quad("floor", (xs[i], 0, zs[j]), (xs[i], 0, zs[j + 1]), (xs[i + 1], 0, zs[j + 1]), (xs[i + 1], 0, zs[j]), tone=0.5, step=4.0, n=(0, 1, 0))
 
     def slab(mat, poly, y=0.004, tone=None, step=None):
         o = k.r.random(2) * 6
@@ -549,11 +550,13 @@ def floor(k, m, A):
             if abs(a) < h - 0.6 and abs(b) < h - 0.6 and not (s > 0 and a < 0.18 and b > -0.18):
                 slab("basalt", [(zz[0], a), (zz[1], a), (zz[1], b), (zz[0], b)], step=0.8)
     q = h - 0.70
-    k.strip("bronze", [(q, 0.25), (q, q), (-q, q), (-q, -q), (q, -q), (q, -0.25)], 0.055, 0.005, 0.4)
+    k.strip("bronze", [(q, 0.25), (q, q), (-q, q), (-q, -q), (q, -q), (q, -0.25)], 0.09, 0.005, 0.2)
+    k.strip("basalt", [(h - 0.33, 0.25), (h - 0.33, h - 0.33), (0.33 - h, h - 0.33), (0.33 - h, 0.33 - h), (h - 0.33, 0.33 - h), (h - 0.33, -0.25)], 0.60, 0.0022, 0.0)
     # court ring: basalt voussoirs between two bronze channels
     N = 44
+    k.strip("dressed", arc(5.5, 0, TAU, 65)[:-1], 0.64, 0.0018, 0.35, True)      # pale lime bed showing in the joints
     for i in range(N):
-        a0, a1 = TAU * i / N + 0.0012, TAU * (i + 1) / N - 0.0012
+        a0, a1 = TAU * i / N + 0.0017, TAU * (i + 1) / N - 0.0017
         am = 0.5 * (a0 + a1)
         for b0, b1 in ((a0, am), (am, a1)):
             slab("basalt", [(math.cos(b0) * 5.20, math.sin(b0) * 5.20), (math.cos(b1) * 5.20, math.sin(b1) * 5.20), (math.cos(b1) * 5.80, math.sin(b1) * 5.80), (math.cos(b0) * 5.80, math.sin(b0) * 5.80)], tone=(i * 0.37) % 1.0)
@@ -568,7 +571,7 @@ def floor(k, m, A):
             k.strip("bronze", [(-w, s * z), (w, s * z)], 0.035, 0.0055, 0.6)
     # centre: compass star of basalt and pale stone inside a bronze ring
     slab_y = 0.0045
-    k.lathe("basalt", (0, slab_y, 0), [(0.0, 0.0), (0.78, 0.0)], 32, WORLD, tone=0.35)
+    k.lathe("basalt", (0, slab_y, 0), [(0.78, 0.0), (0.0, 0.0)], 32, WORLD, tone=0.35)
     for i in range(8):
         a = TAU * i / 8
         L = 0.68 if i % 2 == 0 else 0.42
@@ -656,12 +659,12 @@ def outside(k, m):
     # survey tower with the great wind vane, north-east of the gate
     tx, tz = 10.5, -31.0
     for i, (y0, y1, s) in enumerate(((-3, 3.6, 2.5), (3.6, 7.2, 2.15), (7.2, 10.2, 1.85))):
-        k.block("drywall", (tx - s, y0, tz - s), (tx + s, y1, tz + s), 0.05, W, "bk", 0.5, step=1.2, taper=0.14)
-        k.block("dressed", (tx - s - 0.05, y1 - 0.02, tz - s - 0.05), (tx + s + 0.05, y1 + 0.24, tz + s + 0.05), 0.05, W, "bk")
+        k.block("drywall", (tx - s, y0, tz - s), (tx + s, y1, tz + s), 0.05, W, "bf", 0.5, step=1.2, taper=0.14)
+        k.block("dressed", (tx - s - 0.05, y1 - 0.02, tz - s - 0.05), (tx + s + 0.05, y1 + 0.24, tz + s + 0.05), 0.05, W, "bf")
         for x in (-0.7, 0.7) if i else ():
-            k.block("basalt", (tx + x - 0.24, y0 + 1.0, tz + s - 0.06), (tx + x + 0.24, y0 + 2.3, tz + s + 0.02), 0.02, W, "k", 0.05)
-            k.block("dressed", (tx + x - 0.34, y0 + 0.86, tz + s - 0.06), (tx + x + 0.34, y0 + 1.0, tz + s + 0.10), 0.02, W, "k")
-    k.block("basalt", (tx - 1.95, 10.42, tz - 1.95), (tx + 1.95, 10.72, tz + 1.95), 0.05, W, "bk")
+            k.block("basalt", (tx + x - 0.24, y0 + 1.0, tz + s - 0.06), (tx + x + 0.24, y0 + 2.3, tz + s + 0.02), 0.02, W, "f", 0.05)
+            k.block("dressed", (tx + x - 0.34, y0 + 0.86, tz + s - 0.06), (tx + x + 0.34, y0 + 1.0, tz + s + 0.10), 0.02, W, "f")
+    k.block("basalt", (tx - 1.95, 10.42, tz - 1.95), (tx + 1.95, 10.72, tz + 1.95), 0.05, W, "bf")
     for sx in (-1, 1):
         for sz in (-1, 1):
             k.block("dressed", (tx + sx * 1.6 - 0.2, 10.72, tz + sz * 1.6 - 0.2), (tx + sx * 1.6 + 0.2, 12.3, tz + sz * 1.6 + 0.2), 0.04, W, "b")
@@ -669,11 +672,11 @@ def outside(k, m):
     k.lathe("bronze", (tx, 12.48, tz), [(0.5, 0.0), (0.42, 0.25), (0.16, 0.45), (0.12, 1.2)], 10, W, tone=0.3)
     m.add("rotor", (tx, 13.7, tz))
     # lower wing with windows and an awning, west of the gate
-    k.block("drywall", (-15, -3, -29), (-6.5, 5.2, -23), 0.06, W, "bk", step=1.6, taper=0.1)
-    k.block("dressed", (-15.15, 5.18, -29.1), (-6.35, 5.45, -22.85), 0.05, W, "bk", step=2.0)
+    k.block("drywall", (-15, -3, -29), (-6.5, 5.2, -23), 0.06, W, "bf", step=1.6, taper=0.1)
+    k.block("dressed", (-15.15, 5.18, -29.1), (-6.35, 5.45, -22.85), 0.05, W, "bf", step=2.0)
     for x in np.arange(-14, -7, 1.7):
-        k.block("basalt", (x - 0.3, 3.75, -23.12), (x + 0.3, 4.75, -22.93), 0.02, W, "k", 0.05)
-        k.block("dressed", (x - 0.42, 3.62, -23.12), (x + 0.42, 3.76, -22.86), 0.02, W, "k")
+        k.block("basalt", (x - 0.3, 3.75, -23.12), (x + 0.3, 4.75, -22.93), 0.02, W, "f", 0.05)
+        k.block("dressed", (x - 0.42, 3.62, -23.12), (x + 0.42, 3.76, -22.86), 0.02, W, "f")
     for x, y in ((-13.5, 7.6), (-8.5, 8.0)):
         k.tube("wood", [(x, 5.3, -23.6), (x, y + 0.2, -23.6)], 0.07, 6, 0.4); k.tube("wood", [(x, 5.3, -27.2), (x, y + 0.9, -27.2)], 0.07, 6, 0.4)
     awning(k, W, [(-13.9, 7.6, -23.4), (-8.1, 8.0, -23.4), (-8.3, 8.8, -27.4), (-13.7, 8.5, -27.4)], 0, 0.5)
