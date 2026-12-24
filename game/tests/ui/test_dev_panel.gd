@@ -578,10 +578,11 @@ func test_dev_late_guard_is_measured_from_the_press() -> void:
 
 ## A stone about to strike the player from `side` (+1 ahead, -1 behind), so the
 ## hit happens inside the sim step like any real one.
-func _throw_at_player(side: float) -> void:
+func _throw_at_player(side: float, balance: float = Sim.BALANCE_MAX) -> void:
 	var p := game.player
 	p.health = Sim.HEALTH_MAX
-	p.balance = Sim.BALANCE_MAX
+	p.balance = balance
+	p.balance_idle = 0.0
 	var dir := p.forward() * side
 	var b := game.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, p.chest() + dir * 1.4, "test")
 	b.vel = -dir * 14.0
@@ -609,6 +610,26 @@ func test_dev_hit_through_a_raised_guard_says_why() -> void:
 	touch_up(3, guard)
 
 
+func test_dev_broken_guard_is_named() -> void:
+	_boot("spar")
+	_touch_ui()
+	dev.set_ai(false)
+	game.player.element = Sim.Element.FIRE      # an earth guard raises a wall instead
+	_tick(10)
+	var guard := game.hub.touch.get_layout().centers[TouchLayout.Id.GUARD]
+	for held in [30, 120]:            # held 0.5 s (timed as early) and 2 s (no timing)
+		_tick(90)
+		touch_down(3, guard)
+		_tick(held)
+		_throw_at_player(1.0, 1.0)
+		_tick(12)
+		touch_up(3, guard)
+		check_eq(game.player.stun_kind, "guard_break", "the guard broke (held %d)" % held)
+		check(dev.readout.guard_line.ends_with("guard broken: balance empty"), dev.readout.guard_line)
+		check(dev.readout.guard_line.begins_with("Early by" if held == 30 else "Blocked, but"), dev.readout.guard_line)
+		check_eq(dev.readout.guard_kind, "hit", "coloured as a hit")
+
+
 # ---------------------------------------------------------------- labels, marker, badge
 
 func test_dev_button_labels_are_never_cut() -> void:
@@ -623,7 +644,9 @@ func test_dev_button_labels_are_never_cut() -> void:
 		var buttons: Array[Button] = []
 		_buttons(dev.panel, buttons)
 		var cut := PackedStringArray()
+		var wrong := PackedStringArray()
 		var checked := 0
+		var quick := dev.panel._quick.values()
 		for b in buttons:
 			if b.text == "" or not b.is_visible_in_tree():
 				continue
@@ -632,6 +655,11 @@ func test_dev_button_labels_are_never_cut() -> void:
 			var room := b.size.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT)
 			var font := b.get_theme_font("font")
 			var px := b.get_theme_font_size("font_size")
+			var u := dev.panel.u
+			var full := int(round((DevPanel.QUICK_PT if quick.has(b) else DevPanel.BUTTON_PT) * u))
+			var fits: bool = font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, full).x <= room
+			if px < int(round(DevPanel.MIN_FONT_PT * u)) or (fits and px != full):
+				wrong.append("%s %d/%d" % [b.text, px, full])
 			if b.autowrap_mode == TextServer.AUTOWRAP_OFF:
 				if font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room + 0.5:
 					cut.append(b.text)
@@ -639,6 +667,7 @@ func test_dev_button_labels_are_never_cut() -> void:
 				cut.append(b.text)
 		check(checked > 30, "buttons checked at %s: %d" % [spec[0], checked])
 		check_eq(cut, PackedStringArray(), "no cut labels at %s" % spec[0])
+		check_eq(wrong, PackedStringArray(), "15 pt where there is room, never under 11 pt, at %s" % spec[0])
 		Tuning.reset_all()
 		game.free()
 
@@ -716,7 +745,10 @@ func test_dev_badge_stays_clear_of_panel_and_pause() -> void:
 			var c := l.centers[TouchLayout.Id.PAUSE]
 			var near := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
 			check(near.distance_to(c) >= l.radii[TouchLayout.Id.PAUSE], "clear of pause (open %s, debug %s): %s vs %s" % [open, centred, r, c])
-	check(dev.panel._badge_label.text.contains("\n"), "wraps")
+	var line := dev.panel._badge_label.text
+	check(not line.contains("\n"), "one line on a phone: " + line)
+	for short in ["STRICT", "0.25×", "GOD", "FOCUS ∞", "AI OFF", "ALL MOVES"]:
+		check(line.contains(short), "names " + short)
 	settings.left_handed = true        # the pause button moves to the top left
 	settings.changed.emit()
 	dev.set_debug_overlay(false)
@@ -870,6 +902,11 @@ func test_dev_locked_rules_are_listed() -> void:
 		var row := dev.panel._box.find_child(id.replace(".", "_"), true, false) as DevSlider
 		check(row != null and row.locked, "greyed row for " + id)
 		check(Tuning.locked_value(id) > 0.0, "with its value " + id)
+		if row == null:
+			continue
+		check(row.custom_minimum_size.y < 32.0 * dev.panel.u, "one line, not a slider row: " + id)
+		for later in row.get_parent().get_children().slice(row.get_index() + 1):
+			check((later as DevSlider).locked, "no usable slider below a locked one: " + id)
 	dev.panel.choice("preset", "Forgiving").pressed.emit()
 	for label in Tuning.skipped_by("Forgiving"):
 		check(dev.panel._status.text.contains(label), "status names what was not applied: " + label)
@@ -901,6 +938,8 @@ func test_dev_help_never_counts_toward_mastery() -> void:
 		dev.reset_tuning()
 		dev.set_ai(true)
 		dev.lab_used = false
+		dev._blocked_tick = -100      # the next attempt is a new one
+		game.hud._toast = ""
 	dev.no_damage = true
 	_tick(1)
 	dev.no_damage = false
@@ -956,3 +995,152 @@ func test_dev_volumes_show_strikes_and_reach() -> void:
 	for i in 200:
 		_frame()
 	check(not dev.draw3d.visible, "and it fades out")
+
+
+# ---------------------------------------------------------------- a refusal is said once
+
+func test_dev_refusal_toast_expires_while_the_condition_holds() -> void:
+	_boot("spar")
+	game.progress = Progression.new()
+	game.progress.path = "user://test_dev_progress.cfg"
+	var id := ""
+	for sc in Scenarios.LIST:
+		if sc.get("challenge", {}).get("id", "") == "m_updraft":
+			id = sc.id
+	dev.load_scenario(id)
+	dev.infinite_focus = true
+	var ledge := game.world.arena.solid_named("high_ledge")
+	var top := Vector3((ledge.min.x + ledge.max.x) / 2.0, ledge.max.y, (ledge.min.z + ledge.max.z) / 2.0)
+	var stand := func(ticks: int) -> void:
+		for i in ticks:
+			_tick()
+			game.hud._process(DT)
+	game.player.pos = top
+	stand.call(2)
+	check(game.hud._toast.begins_with("Not counted"), "said on arrival")
+	stand.call(300)
+	check(game.player.pos.y > 1.7, "still up there")
+	check(game.hud._toast_t <= 0.0, "and the message has gone (%.2f s left)" % game.hud._toast_t)
+	game.hud.toast("The pool is empty")
+	stand.call(3)
+	check_eq(game.hud._toast, "The pool is empty", "other messages are not written over")
+	game.player.pos = game.world.arena.player_spawn
+	stand.call(30)
+	game.hud._toast = ""
+	game.player.pos = top
+	stand.call(2)
+	check(game.hud._toast.begins_with("Not counted"), "said again for a new attempt")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_dev_progress.cfg"))
+
+
+# ---------------------------------------------------------------- free camera
+
+func test_dev_placing_through_the_free_camera() -> void:
+	var window := host.root.size
+	host.root.size = Vector2i(2532, 1170)
+	_boot("spar")
+	_touch_ui()
+	dev.set_ai(false)
+	_tick(5)
+	dev.open_panel()
+	dev.set_place_mode(true)
+	dev.set_free_camera(true)
+	var want := game.player.pos + Vector3(-2.0, 0.0, -2.0)
+	want.y = game.world.arena.ground_height(want.x, want.z, game.player.pos.y)
+	dev.free_cam.global_position = want + Vector3(6.0, 4.0, 3.0)
+	dev.free_cam.look_at(want + Vector3(0.6, 0.0, -0.4))
+	_frame()
+	var screen := dev.free_cam.unproject_position(want)
+	check(not dev.panel.blocks(screen), "the point is beside the panel")
+	_tap(2, screen)
+	check(dev.placed != null, "placed")
+	if dev.placed != null:
+		var seen := dev.free_cam.unproject_position(dev.placed)
+		check(seen.distance_to(screen) < 4.0, "under the finger in the view being used (%s, tapped %s)" % [seen, screen])
+		check((dev.placed as Vector3).distance_to(want) < 0.1, "on that spot of ground")
+	dev.set_place_mode(false)
+	var auto := dev.spawn_point()
+	check(not dev.free_cam.is_position_behind(auto), "the automatic marker is in front of the free camera")
+	dev.set_debug_draw(true)
+	_frame()
+	check_vec_near(Vector2(dev.draw3d._eye.x, dev.draw3d._eye.z),
+		Vector2(dev.free_cam.global_position.x, dev.free_cam.global_position.z), 0.01, "ribbons face the free camera")
+	dev.set_free_camera(false)
+	_frame()
+	check_near(dev.draw3d._eye.distance_to(game.cam.cam.global_position), 0.0, 0.05, "and the game camera again")
+	host.root.size = window
+
+
+# ---------------------------------------------------------------- the rival stays visible
+
+## Screen rectangle of a standing fighter through the camera in use.
+func _fighter_rect(at: Vector3) -> Rect2:
+	var cam := game.cam.cam
+	var r := Rect2(cam.unproject_position(at), Vector2.ZERO)
+	for x in [-0.45, 0.45]:
+		for y in [0.0, 2.1]:
+			for z in [-0.45, 0.45]:
+				r = r.expand(cam.unproject_position(at + Vector3(x, y, z)))
+	return r
+
+
+func test_dev_cards_never_cover_the_rival() -> void:
+	var window := host.root.size
+	host.root.size = Vector2i(2532, 1170)
+	_boot("spar")
+	_touch_ui()
+	game.hub.touch.configure_layout(PHONE, Vector4.ZERO, PHONE_PPM)
+	dev.set_ai(false)
+	dev.apply_preset("Strict")
+	dev.no_damage = true
+	dev.infinite_focus = true
+	dev.set_time_scale(0.25)
+	dev.readout_on = true
+	dev.readout.guard_line = "Early by 140 ms (pressed 250 ms before, window 110 ms); guard broken: balance empty"
+	_tick(20)
+	var p := game.player
+	var normal: float = Vector2(game.opponent.pos.x - p.pos.x, game.opponent.pos.z - p.pos.z).length()
+	var ahead := (game.opponent.pos - p.pos) * Vector3(1, 0, 1)
+	for dist in [normal, 6.0, 10.0]:
+		game.opponent.pos = p.pos + ahead.normalized() * dist
+		game.fighters[game.opponent.id].snap(game.opponent)
+		for left in [false, true]:
+			settings.left_handed = left
+			settings.changed.emit()
+			for debug in [false, true]:
+				dev.set_debug_overlay(debug)
+				for open in [true, false]:
+					if open:
+						dev.open_panel()
+					else:
+						dev.close_panel()
+						_frame()
+						# The pinned test layout does not reflow back by itself.
+						game.hub.touch.configure_layout(PHONE, Vector4.ZERO, PHONE_PPM)
+					game.cam.snap_to(p.pos, game.opponent.pos)
+					for i in 45:
+						_frame()
+					var tag := "%.0f m, left %s, debug %s, open %s" % [dist, left, debug, open]
+					var rival := _fighter_rect(game.opponent.pos)
+					var free := Rect2(0, 0, PHONE.x - dev.panel.covered_width(), PHONE.y)
+					check(free.encloses(rival), "rival on screen at %s: %s" % [tag, rival])
+					var badge := dev.panel.badge_rect()
+					var timing := dev.panel.readout_rect()
+					check(badge.size.x > 0.0 and timing.size.x > 0.0, "both shown at " + tag)
+					check(not badge.intersects(rival), "badge %s clear of rival %s at %s" % [badge, rival, tag])
+					check(not timing.intersects(rival), "readout %s clear of rival %s at %s" % [timing, rival, tag])
+					check(not badge.intersects(timing), "cards apart at " + tag)
+					check(open == (timing.position.x >= free.end.x), "docked while open, on screen while closed: " + tag)
+					if not debug:
+						var l := game.hub.touch.get_layout()
+						for b in [TouchLayout.Id.ATTACK, TouchLayout.Id.GUARD, TouchLayout.Id.TECH, TouchLayout.Id.EVADE,
+								TouchLayout.Id.TARGET, TouchLayout.Id.PAUSE]:
+							var c := l.centers[b]
+							for card: Rect2 in [badge, timing]:
+								var near := c.clamp(card.position, card.end)
+								check(near.distance_to(c) >= l.radii[b], "card %s over button %d at %s" % [card, b, tag])
+	settings.left_handed = false
+	settings.changed.emit()
+	game.settings.show_debug = false
+	Engine.time_scale = 1.0
+	host.root.size = window

@@ -70,6 +70,11 @@ func test_presets() -> void:
 			check(r.is_empty() or (v >= r[3] and v <= r[4]), "%s.%s outside the slider" % [preset, id])
 		check(Tuning.apply_preset(preset), "apply " + preset)
 		check(Tuning.active_preset() == preset, "active preset reads back as " + preset)
+		# Every value of the preset that is not fixed in code is really in force,
+		# the constants another file may expose later (GRIP_WINDOW) included.
+		for id in Tuning.PRESETS[preset]:
+			if Tuning.available(id):
+				near(Tuning.value(id), float(Tuning.PRESETS[preset][id]), 1e-6, "%s sets %s" % [preset, id])
 	Tuning.apply_preset("Forgiving")
 	var easy := Moves.PERFECT_WINDOW
 	Tuning.apply_preset("Strict")

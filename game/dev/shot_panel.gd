@@ -6,7 +6,8 @@ extends SceneTree
 ## Add --notch=1 to lay the panel out with an iPhone's landscape safe area.
 ## iPad: --resolution 2732x2048 and --devdpi=264. The window must fit the X screen
 ## (docs/DEV_TOOLS.md has the Xvfb line). --autoplay keeps saved progress and tuning out.
-## Panels: closed, fight, rival, spawn, scenario, view, tuning, tuned, debug, badge, lefty, paused
+## Panels: closed, fight, rival, spawn, scenario, view, tuning, tuned, debug, badge, lefty, paused,
+## readout (panel closed, timing readout on), overlay (the same with the HUD's debug text), leftread (mirrored)
 
 const WARMUP_FRAMES := 24
 
@@ -47,6 +48,20 @@ func _run() -> void:
 		match shot:
 			"closed":
 				pass
+			"readout":
+				dev.readout_on = true
+				dev.apply_preset("Strict")
+				dev.no_damage = true
+			"overlay":
+				dev.readout_on = true
+				dev.no_damage = true
+				dev.set_debug_overlay(true)
+			"leftread":
+				dev.set_debug_overlay(false)
+				game.settings.left_handed = true
+				game.settings.changed.emit()
+				dev.readout_on = true
+				dev.no_damage = true
 			"fight":
 				dev.open_panel()
 				dev.panel.show_sections(PackedStringArray(["fight"]))

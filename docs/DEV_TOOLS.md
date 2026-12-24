@@ -33,15 +33,23 @@ menu and leaves the fight frozen.
   readout, orbit camera, free camera (drag to look, two fingers to move; desktop right-drag, WASD, Q/E), hide controls.
 - **Live tuning**: see below. Moving a reach or range slider draws it around your fighter for a moment.
 
-A badge under your health bars lists anything that changes the fight (tuned values, speed, no damage, ...).
+A badge under your health bars lists anything that changes the fight (tuned values, speed, no damage, ...). On a
+phone it is one short line, for example `STRICT 11 · 0.25× · GOD · FOCUS ∞ · AI OFF` (GOD = no damage, TUNED = your
+own values).
+
+On a phone the move timing sits at the top of the panel while it is open, and against the screen edge without the
+pause button while it is closed, so it does not cover the rival. With the free camera, taps, the spawn marker and the
+hit volumes all follow the camera you are looking through.
 
 **Move timing** shows the measured start-up, active and recovery of your last move in ms, and for guards how long
 before contact the guard came up, how early you were, or how late your press was (measured from the press itself, even
-one made while stunned). A hit through a raised guard says why (from behind, or unblockable).
+one made while stunned). A hit through a raised guard says why (from behind, or unblockable), and a block that empties
+your balance says the guard broke.
 
 ## Mastery challenges
 Nothing counts toward a challenge while the lab is helping: any tuned value or badge modifier, or a spawn, heal, clear
-or frame step since the round was built. The game shows "Not counted: test lab active". Reset the scenario for a clean
+or frame step since the round was built. The game shows "Not counted: test lab active" once, when a step would have
+counted. Reset the scenario for a clean
 attempt. Other code that records achievements should ask `game.dev.blocks_progress()` first.
 
 ## Tuning
@@ -64,15 +72,20 @@ value must sit on the step grid (`tests/sim/test_tuning.gd` checks). The sim rea
 code is needed.
 
 ## Still fixed in code
-These rows are listed greyed out ("locked in code") until the constant becomes a `static var` in its file; then they
-switch on by themselves. Presets say which of their values were skipped for this reason. Once all six are exposed,
-`Tuning.locked_rules()` should be empty: add that check to `tests/sim/test_tuning.gd` then.
+These rows are listed last in their group, greyed ("locked"), until the constant becomes a `static var` in its file;
+then they switch on by themselves. Presets say which of their values were skipped for this reason, so until then
+Forgiving and Strict leave the lava-catch window alone.
 
 | Constant | File |
 |---|---|
 | `RUN_SPEED`, `WALK_MAX`, `ACCEL`, `DECEL` | `game/core/combat_world.gd` |
 | `GRIP_WINDOW` (magma grip window) | `game/combat/act_fire.gd` |
 | `WALL_COST` | `game/combat/act_common.gd` |
+
+To expose them, change `const` to `static var` on those six lines and nothing else (rehearsed on a copy: all tests
+stay green, and presets and reset work on all six). In the same commit add to `tests/sim/test_tuning.gd`:
+`check(Tuning.locked_rules().is_empty(), "every listed rule is tunable")`. The preset test there already checks every
+preset value that can be applied, `GRIP_WINDOW` included.
 
 Also worth exposing (would need a row too): `Sim.FOCUS_REGEN`, `FOCUS_REGEN_DELAY`, `BALANCE_REGEN`,
 `BALANCE_REGEN_DELAY`, `GRAVITY`, `HOLD_UPKEEP_FOCUS`, `HU_PER_FOCUS`, `DRAW_HU_PER_FOCUS`.
@@ -98,7 +111,7 @@ per-frame work.
 ```
 xvfb-run -a -s "-screen 0 2800x2100x24" godot --path game --audio-driver Dummy --resolution 2532x1170 \
   --fixed-fps 10 -s res://dev/shot_panel.gd -- --autoplay=flagship:9999 --touchui --devdpi=460 --notch=1 \
-  --out=/abs/dir --panels=closed,fight,rival,spawn,scenario,view,tuning,tuned,debug,badge,lefty,paused
+  --out=/abs/dir --panels=closed,fight,rival,spawn,scenario,view,tuning,tuned,debug,badge,lefty,paused,readout,overlay,leftread
 ```
 iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
 
@@ -106,4 +119,5 @@ iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
 - Touch was checked with injected events, not on a real device.
 - The pause menu's "Dev tools" row (when present) opens the panel in any build; hiding that row in player releases is
   the menu's choice.
-- On a phone the badge can cover scenery above the fight when many modifiers are on.
+- The badge and the closed-panel readout can cover scenery. The rival was checked clear of them when locked on at
+  normal distances; turning the camera by hand can still put something behind them.

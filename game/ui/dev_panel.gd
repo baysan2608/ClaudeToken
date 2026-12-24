@@ -14,6 +14,15 @@ const TABLET_FRACTION := 0.31
 const SPAWN_STONES := [["stone20", "20 kg"], ["stone45", "45 kg"], ["stone200", "200 kg"]]
 const SPAWN_OTHERS := [["lava", "Lava pool"], ["puddle", "Puddle"], ["ice", "Ice shard"]]
 const MIN_FONT_PT := 11.0
+const BUTTON_PT := 15.0
+const QUICK_PT := 14.0
+## Phones: the badge is one line. The timing readout sits in the dock's header
+## while the panel is open and against a screen edge while it is closed, so it
+## never covers the rival (mid-screen, and anywhere in the narrowed view).
+const READOUT_SHARE := 0.31        # of the screen width, when closed
+const BADGE_PT := 13.0
+const SHORT_MODIFIERS := {"NO DAMAGE": "GOD", "RIVAL OFF": "AI OFF", "RIVAL SET": "AI SET",
+	"ALL TECHNIQUES": "ALL MOVES"}
 
 var dev: DevTools
 
@@ -29,6 +38,8 @@ var _width := 0.0
 var _dock: PanelContainer
 var _scroll: ScrollContainer
 var _box: VBoxContainer
+var _head: HBoxContainer
+var _title: Label
 var _title_sub: Label
 var _badge: PanelContainer
 var _badge_label: Label
@@ -59,6 +70,7 @@ var _seen_scale := -1.0
 var _seen_rev := -1
 var _seen_right := -1.0
 var _seen_left := -1.0
+var _seen_edge := -1.0
 
 
 func _init() -> void:
@@ -231,6 +243,7 @@ func _rebuild() -> void:
 	if dev != null:
 		dev._router.cancel_all()
 	_seen_flags = -1
+	_tuned_rev = -1
 	var scroll_at := _scroll.scroll_vertical if _scroll != null else 0
 	for c in get_children():
 		remove_child(c)
@@ -274,7 +287,7 @@ func _build_theme() -> Theme:
 	t.set_stylebox("pressed", "Button", pressed)
 	t.set_stylebox("hover_pressed", "Button", pressed)
 	t.set_stylebox("disabled", "Button", UiStyle._box(Color(0.1, 0.11, 0.13, 0.7), Color(1, 1, 1, 0.06), rad, pad))
-	t.set_font_size("font_size", "Button", int(round(15.0 * u)))
+	t.set_font_size("font_size", "Button", int(round(BUTTON_PT * u)))
 	t.set_font_size("font_size", "Label", int(round(15.0 * u)))
 	t.set_constant("separation", "VBoxContainer", int(6.0 * u))
 	t.set_constant("separation", "HBoxContainer", int(6.0 * u))
@@ -286,7 +299,7 @@ func _build_theme() -> Theme:
 func _build_badge() -> void:
 	_badge = _card(Color(0.06, 0.07, 0.09, 0.82), Color(1.0, 0.8, 0.45, 0.8))
 	_badge_label = Label.new()
-	_badge_label.add_theme_font_size_override("font_size", int(round(13.0 * u)))
+	_badge_label.add_theme_font_size_override("font_size", int(round(BADGE_PT * u)))
 	_badge_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
 	_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge.add_child(_badge_label)
@@ -299,6 +312,9 @@ func _build_badge() -> void:
 	_readout.add_child(v)
 	_move_label = _small_label(v)
 	_guard_label = _small_label(v)
+	if not _tablet:
+		for l: Label in [_move_label, _guard_label]:
+			l.add_theme_font_size_override("font_size", int(round(12.0 * u)))
 	add_child(_readout)
 	_readout.visible = false
 
@@ -339,12 +355,13 @@ func _build_dock() -> void:
 	var root := VBoxContainer.new()
 	_dock.add_child(root)
 
-	var head := HBoxContainer.new()
+	_head = HBoxContainer.new()
+	var head := _head
 	root.add_child(head)
-	var title := Label.new()
-	title.text = "TEST LAB"
-	title.add_theme_color_override("font_color", UiStyle.ACCENT)
-	head.add_child(title)
+	_title = Label.new()
+	_title.text = "TEST LAB"
+	_title.add_theme_color_override("font_color", UiStyle.ACCENT)
+	head.add_child(_title)
 	_title_sub = Label.new()
 	_title_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_sub.add_theme_color_override("font_color", UiStyle.INK_DIM)
@@ -370,7 +387,7 @@ func _build_dock() -> void:
 	_quick["reset"] = _button("Reset", func() -> void: dev.reset_scenario())
 	for k in ["freeze", "step", "slow", "heal", "reset"]:
 		var b: Button = _quick[k]
-		b.add_theme_font_size_override("font_size", int(round(14.0 * u)))
+		_set_font_px(b, QUICK_PT)
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var box := theme.get_stylebox(state, "Button").duplicate() as StyleBoxFlat
 			box.content_margin_left = 1.0 * u
@@ -406,20 +423,28 @@ func _button(text: String, action: Callable) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.clip_text = true
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_set_font_px(b, BUTTON_PT)
 	b.pressed.connect(func() -> void:
 		action.call()
 		refresh())
 	b.resized.connect(_fit.bind(b))
+	b.theme_changed.connect(_fit.bind(b))     # margins differ once the style applies
 	return b
+
+
+## The button's full text size. Never read back from the theme: a button not yet
+## styled reports the engine's default.
+func _set_font_px(b: Button, pt: float) -> void:
+	var px := int(round(pt * u))
+	b.set_meta("font_px", px)
+	b.add_theme_font_size_override("font_size", px)
 
 
 ## A label never loses its end: the font shrinks to the button, and below
 ## 11 pt it wraps onto a second line instead.
 func _fit(b: Button) -> void:
-	if b.text == "" or b.size.x <= 0.0:
+	if b.text == "" or b.size.x <= 0.0 or not b.is_inside_tree():
 		return
-	if not b.has_meta("font_px"):
-		b.set_meta("font_px", b.get_theme_font_size("font_size"))
 	var full: int = b.get_meta("font_px")
 	var box := b.get_theme_stylebox("normal")
 	var room := b.size.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT)
@@ -636,13 +661,16 @@ func _build_tuning(v: VBoxContainer) -> void:
 		body.mouse_filter = Control.MOUSE_FILTER_PASS
 		v.add_child(body)
 		_group_bodies[gname] = body
+		var fixed: Array = []          # rows fixed in code go last: usable ones first
 		for r in Tuning.RULES:
 			if r[0] != gname:
 				continue
 			if Tuning.available(r[1]):
 				_add_rule(body, r)
 			else:
-				_add_locked_rule(body, r)
+				fixed.append(r)
+		for r in fixed:
+			_add_locked_rule(body, r)
 	if not Tuning.locked_rules().is_empty():
 		_note(v, "Greyed rows are still fixed in code (docs/DEV_TOOLS.md).")
 
@@ -665,7 +693,7 @@ func _add_locked_rule(parent: Control, r: Array) -> void:
 	var s := DevSlider.create(r[2], r[3], r[4], r[5], u)
 	s.locked = true
 	s.name = String(r[1]).replace(".", "_")
-	s.custom_minimum_size.y = round(44.0 * u)
+	s.custom_minimum_size.y = round(28.0 * u)     # not a control: one line
 	var unit: String = r[6]
 	var step: float = r[5]
 	s.formatter = func(x: float) -> String: return Tuning.format(x, unit, step)
@@ -764,58 +792,121 @@ func _update_badge() -> void:
 	var centred := game.hud.show_debug    # the debug text owns the top left
 	var flags := int(dev.frozen) | int(dev.no_damage) << 1 | int(dev.infinite_focus) << 2 | int(dev.ai_on) << 3 \
 		| int(dev.all_techniques) << 4 | int(not dev.ai_values.is_empty() or dev.drill != DevTools.DRILL_SCENARIO) << 5 \
-		| int(hud_on) << 6 | int(centred) << 7 | int(dev.readout_on) << 8
+		| int(hud_on) << 6 | int(centred) << 7 | int(dev.readout_on) << 8 | int(_open) << 9
 	# Free width: left of the dock, and short of the pause button on whichever
 	# side it sits (left-handed play mirrors it).
 	var k := clampf(_vp.y / 720.0, 0.8, 2.0)
 	var left := _insets.x + 16.0 * k
-	var right := _vp.x - covered_width() - 8.0 * k
+	var edge := _vp.x - covered_width() - 8.0 * k     # the dock, or the screen edge
+	var right := edge
+	var pause_on_left := false
+	var pause_bottom := 0.0
 	if game.hub.touch_ui_active():
 		var layout := game.hub.touch.get_layout()
-		var px := layout.centers[TouchLayout.Id.PAUSE].x
+		var at := layout.centers[TouchLayout.Id.PAUSE]
 		var pr := layout.radii[TouchLayout.Id.PAUSE]
-		if layout.left_handed:
-			left = maxf(left, px + pr + 8.0 * k)
+		pause_on_left = layout.left_handed
+		pause_bottom = at.y + pr
+		if pause_on_left:
+			left = maxf(left, at.x + pr + 8.0 * k)
 		else:
-			right = minf(right, px - pr - 8.0 * k)
+			right = minf(right, at.x - pr - 8.0 * k)
 	var lines_changed := dev.readout_on and (dev.readout.move_line != String(_move_label.get_meta("src", ""))
 		or dev.readout.guard_line != String(_guard_label.get_meta("src", "")))
 	if flags == _seen_flags and dev.time_scale == _seen_scale and Tuning.revision == _seen_rev \
-			and right == _seen_right and left == _seen_left and not lines_changed:
+			and right == _seen_right and left == _seen_left and edge == _seen_edge and not lines_changed:
 		return
 	_seen_flags = flags
 	_seen_scale = dev.time_scale
 	_seen_rev = Tuning.revision
 	_seen_right = right
 	_seen_left = left
+	_seen_edge = edge
 
+	var compact := not _tablet
 	if _tuned_rev != Tuning.revision:
 		_tuned_rev = Tuning.revision
 		var n := Tuning.changed().size()
-		_tuned_text = "TUNED: %s (%d)" % [Tuning.active_preset().to_upper(), n] if n > 0 else ""
+		var preset := Tuning.active_preset()
+		if n == 0:
+			_tuned_text = ""
+		elif compact:
+			_tuned_text = "%s %d" % ["TUNED" if preset == "Custom" else preset.to_upper(), n]
+		else:
+			_tuned_text = "TUNED: %s (%d)" % [preset.to_upper(), n]
 	var parts := PackedStringArray()
 	if _tuned_text != "":
 		parts.append(_tuned_text)
-	parts.append_array(dev.active_modifiers())
+	for m in dev.active_modifiers():
+		if compact:
+			m = SHORT_MODIFIERS.get(m, m.trim_suffix(" SPEED"))
+		parts.append(m)
 	# Under the player's vitals (clear of the thumb controls and the fighter);
-	# centred under the rival's while the debug text owns that corner.
-	var y := _insets.y + (70.0 if centred else 106.0) * k
+	# centred under the rival's while the debug text owns that corner, or while
+	# mirrored phone controls with no dock reach up to it.
+	var mid := centred or (compact and pause_on_left and not _open)
+	var y := _insets.y + (70.0 if mid else 102.0) * k
 	var room := maxf(right - left - 20.0 * u, 60.0)
 	_badge.visible = hud_on and not parts.is_empty()
 	if _badge.visible:
-		_badge_label.text = _wrap(parts, "  ·  ", _badge_label, room)
+		if compact:
+			_shrink_to(_badge_label, "  ·  ".join(parts), room, BADGE_PT)
+		_badge_label.text = _wrap(parts, "  ·  ", _badge_label, room)     # one line unless even 11 pt is too wide
 		_badge.reset_size()
-		_badge.position = Vector2(_column_x(_badge.size.x, left, right, centred), y)
+		_badge.position = Vector2(_column_x(_badge.size.x, left, right, mid), y)
 		y += _badge.size.y + 4.0 * u
+	var in_dock := compact and _open
+	_house_readout(in_dock)
 	_readout.visible = hud_on and dev.readout_on
-	if _readout.visible:
-		_set_line(_move_label, dev.readout.move_line, room)
-		_set_line(_guard_label, dev.readout.guard_line, room)
-		var col: Color = {"perfect": Color(0.6, 1.0, 0.65), "early": Color(1.0, 0.82, 0.45),
-			"late": Color(1.0, 0.6, 0.5), "hit": Color(1.0, 0.6, 0.5)}.get(dev.readout.guard_kind, UiStyle.INK)
-		_guard_label.add_theme_color_override("font_color", col)
-		_readout.reset_size()
-		_readout.position = Vector2(_column_x(_readout.size.x, left, right, centred), y)
+	_title.visible = not (in_dock and _readout.visible)     # the readout takes its place
+	_title_sub.visible = _title.visible
+	if not _readout.visible:
+		return
+	if in_dock:
+		# Dock width less its margins, the close button and the card's own padding.
+		room = _width - _insets.z - (20.0 + 44.0 + 6.0 + 20.0) * u - 2.0
+	elif compact and not centred:
+		room = _vp.x * READOUT_SHARE - 20.0 * u
+	_set_line(_move_label, dev.readout.move_line, room)
+	_set_line(_guard_label, dev.readout.guard_line, room)
+	var col: Color = {"perfect": Color(0.6, 1.0, 0.65), "early": Color(1.0, 0.82, 0.45),
+		"late": Color(1.0, 0.6, 0.5), "hit": Color(1.0, 0.6, 0.5)}.get(dev.readout.guard_kind, UiStyle.INK)
+	_guard_label.add_theme_color_override("font_color", col)
+	_readout.reset_size()
+	if in_dock:
+		return
+	# Against the edge without the pause button (mirrored for left-handed play);
+	# with the debug text up, centred and shallow under the badge.
+	var x := _column_x(_readout.size.x, left, right, centred)
+	if compact and pause_on_left and not centred:
+		x = edge - _readout.size.x
+	_readout.position = Vector2(x, y)
+
+
+## Moves the readout card into the dock header and back.
+func _house_readout(in_dock: bool) -> void:
+	var home: Node = _head if in_dock else self
+	if _readout.get_parent() == home:
+		return
+	_readout.get_parent().remove_child(_readout)
+	home.add_child(_readout)
+	_readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if in_dock:
+		home.move_child(_readout, 0)
+
+
+## The readout's rectangle in viewport units (empty while hidden).
+func readout_rect() -> Rect2:
+	return _readout.get_global_rect() if _readout != null and _readout.is_visible_in_tree() else Rect2()
+
+
+## The largest size from `pt` down to 11 pt at which `text` is one line in `room`.
+func _shrink_to(label: Label, text: String, room: float, pt: float) -> void:
+	var font := label.get_theme_font("font")
+	var px := int(round(pt * u))
+	while px > int(ceil(MIN_FONT_PT * u)) and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		px -= 1
+	label.add_theme_font_size_override("font_size", px)
 
 
 func _column_x(w: float, left: float, right: float, centred: bool) -> float:
@@ -826,7 +917,14 @@ func _column_x(w: float, left: float, right: float, centred: bool) -> float:
 
 func _set_line(label: Label, text: String, room: float) -> void:
 	label.set_meta("src", text)
-	label.text = _wrap(text.split(" "), " ", label, room)
+	var words := PackedStringArray()
+	for word in text.split(" "):
+		# A separator or a unit never starts a line.
+		if (word == "·" or word.begins_with("ms")) and not words.is_empty():
+			words[words.size() - 1] += " " + word
+		else:
+			words.append(word)
+	label.text = _wrap(words, " ", label, room)
 
 
 ## Joins `parts` with `sep`, starting a new line wherever the next would pass `room`.

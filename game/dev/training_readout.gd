@@ -18,6 +18,7 @@ var _heavy := false
 var _marks := {}            # phase name -> tick
 var _contact_tick := -100000   # an unguarded hit a later press would be "late" for
 var _raise_tick := -100000     # when the guard came up, which is what the sim times
+var _block_tick := -100000     # last tick the guard line reported a block
 
 
 func reset() -> void:
@@ -28,6 +29,7 @@ func reset() -> void:
 	_marks = {}
 	_contact_tick = -100000
 	_raise_tick = -100000
+	_block_tick = -100000
 	guard_up = false
 	hit_from_front = true
 
@@ -61,6 +63,9 @@ func observe(events: Array[Dictionary], player_id: int) -> void:
 					_on_contact(int(e.tick), "block")
 			"hit":
 				_on_contact(int(e.tick), "hit")
+			"stagger":
+				if String(e.get("kind", "")) == "guard_break":
+					_on_guard_break(int(e.tick))
 			"evaded":
 				guard_line = "Evaded"
 				guard_kind = "evaded"
@@ -137,6 +142,7 @@ func _on_contact(tick: int, result: String) -> void:
 			guard_line = "Blocked: %d ms before contact, no perfect (guard mashed)" % lead
 			guard_kind = "early"
 		_contact_tick = -100000
+		_block_tick = tick
 	elif result == "hit":
 		guard_kind = "hit"
 		if not guard_up:
@@ -146,3 +152,11 @@ func _on_contact(tick: int, result: String) -> void:
 		# The sim lets a raised guard be passed only from behind or by an unblockable.
 		guard_line = "Hit from behind: guard faces forward" if not hit_from_front else "Unblockable: guard cannot stop it"
 		_contact_tick = -100000
+
+
+## The sim follows the block that empties the balance with a stagger.
+func _on_guard_break(tick: int) -> void:
+	var why := "guard broken: balance empty"
+	guard_line = "%s; %s" % [guard_line, why] if _block_tick == tick else "Blocked, but %s" % why
+	guard_kind = "hit"
+	_contact_tick = -100000

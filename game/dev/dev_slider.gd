@@ -177,12 +177,13 @@ func _draw() -> void:
 	var fs := int(round(15.0 * u))
 	var bw := _button_w()
 	if locked:
-		var note := text() + "  locked in code"
-		var nw := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * u)).x
-		var left := 4.0 * u
-		draw_string(font, Vector2(left, size.y * 0.42), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - left, fs, Color(UiStyle.INK, 0.4))
-		draw_string(font, Vector2(maxf(left, size.x - nw - left), size.y * 0.82), note, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			int(13.0 * u), Color(UiStyle.INK_DIM, 0.55))
+		var ns := int(round(13.0 * u))
+		var note := text() + "   locked"
+		var nw := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x
+		var pad := 4.0 * u
+		var base_y := size.y * 0.5 + ns * 0.36
+		draw_string(font, Vector2(pad, base_y), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - nw - pad * 4.0, ns, Color(UiStyle.INK, 0.45))
+		draw_string(font, Vector2(size.x - nw - pad, base_y), note, HORIZONTAL_ALIGNMENT_LEFT, -1, ns, Color(UiStyle.INK_DIM, 0.55))
 		return
 	var changed := is_changed()
 	var accent := Color(1.0, 0.8, 0.45) if changed else UiStyle.ACCENT

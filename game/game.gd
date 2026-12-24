@@ -413,7 +413,7 @@ func _challenges(evs: Array[Dictionary]) -> void:
 				_challenge_n = 1
 	if _challenge_n != before and dev and dev.blocks_progress():
 		_challenge_n = before      # test lab help: nothing counts, nothing unlocks
-		hud.toast("Not counted: test lab active")
+		dev.progress_refused()
 		return
 	if _challenge_n != before:
 		_update_challenge_text()

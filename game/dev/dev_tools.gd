@@ -58,6 +58,7 @@ var hide_controls := false        # hide the touch HUD while the panel is open
 var place_mode := false           # a tap on the ground moves the spawn marker
 var placed: Variant = null        # Vector3 picked by tapping, else automatic
 var lab_used := false             # something in this world was helped by the lab
+var _blocked_tick := -100         # last sim tick a challenge was refused
 var hotkeys := true               # keys and the three-finger tap (see input_allowed)
 
 var _foreign_scale := 1.0         # another writer's Engine.time_scale factor (slow-mo assist)
@@ -310,6 +311,22 @@ func reset_ai_settings() -> void:
 	_rebuild_ai()
 
 
+## The camera the player is looking through (screen positions belong to it).
+func view_cam() -> Camera3D:
+	return free_cam if free_camera and is_instance_valid(free_cam) else game.cam.cam
+
+
+## Level "up the screen" direction of the view camera.
+func _view_forward() -> Vector3:
+	if not free_camera:
+		return game.cam.forward_flat()
+	var basis := view_cam().global_basis
+	var f := Vector3(-basis.z.x, 0.0, -basis.z.z)
+	if f.length() < 0.2:     # looking straight down: the top of the screen is ahead
+		f = Vector3(basis.y.x, 0.0, basis.y.z)
+	return f.normalized()
+
+
 ## Where the next spawn appears: the spot tapped on the ground, else along the
 ## technique aim while one is held, else beside the fighter. Straight ahead (and
 ## so the locked target's direction) is always behind the fighter on screen.
@@ -320,9 +337,9 @@ func spawn_point() -> Vector3:
 	var it: ActorIntent = game.intents.get(p.id)
 	if it != null and it.aim_active:
 		return DevSpawn.aim_point(game.world, p.pos, game.world.aim_dir(p, it))
-	var fwd := game.cam.forward_flat()
+	var fwd := _view_forward()
 	var right := fwd.cross(Vector3.UP)
-	var cam := game.cam.cam
+	var cam := view_cam()
 	var here := p.pos + Vector3(0, 1.0, 0)
 	if cam.is_position_behind(here):
 		return DevSpawn.aim_point(game.world, p.pos, fwd)
@@ -347,7 +364,7 @@ func spawn_point() -> Vector3:
 
 ## The ground point under a screen position, or null (sky, or the camera is below it).
 func ground_at(screen: Vector2) -> Variant:
-	var cam := game.cam.cam
+	var cam := view_cam()
 	var size := get_viewport().get_visible_rect().size
 	# Through the projection matrix, so the shifted (frustum) lens is honoured.
 	var inv := cam.get_camera_projection().inverse()
@@ -597,6 +614,14 @@ func blocks_progress() -> bool:
 	return lab_used or _helping() or Tuning.is_tuned()
 
 
+## Game calls this when it refuses a challenge step. Said when the refusal starts,
+## not again while the same condition goes on holding (standing on a ledge).
+func progress_refused() -> void:
+	if game.world.tick - _blocked_tick > 1:
+		game.hud.toast("Not counted: test lab active")
+	_blocked_tick = game.world.tick
+
+
 func _helping() -> bool:
 	return frozen or time_scale < 0.999 or no_damage or infinite_focus or not ai_on or all_techniques \
 		or drill != DRILL_SCENARIO or not ai_values.is_empty()
@@ -753,7 +778,7 @@ func _update_debug_draw() -> void:
 		game.add_child(draw3d)
 	draw3d.visible = true
 	var vp := get_viewport().get_visible_rect().size
-	draw3d.view(game.cam.cam, vp.y, panel.screen_ppm())
+	draw3d.view(view_cam(), vp.y, panel.screen_ppm())
 	draw3d.redraw(game.world, game.player, debug_draw, spawn_point() if want_marker else null, reach)
 
 
@@ -765,6 +790,7 @@ func _sync_world() -> void:
 		return
 	_world = game.world
 	lab_used = false
+	_blocked_tick = -100
 	placed = null
 	_guard_before = false
 	_acc = 0.0
