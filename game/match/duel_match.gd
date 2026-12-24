@@ -43,7 +43,7 @@ static func from_def(d: Dictionary) -> DuelMatch:
 		return null
 	var m := DuelMatch.new()
 	m.rival_id = d.duel.rival
-	m.level = clampi(int(d.duel.level), 0, 2)
+	m.level = clampi(int(d.duel.level), -1, 2)      # -1: Game fills in the difficulty setting
 	m.item_id = d.id
 	return m
 
@@ -72,7 +72,7 @@ func tick(player: ActorState, rival: ActorState, evs: Array[Dictionary]) -> Stri
 				return "ko"
 		"ko":
 			if t >= KO_S:
-				if wins_player >= ROUNDS_TO_WIN or wins_rival >= ROUNDS_TO_WIN:
+				if over():
 					medal = grade()
 					_enter("result")
 					return "result"
@@ -109,6 +109,16 @@ func _finish_round(player: ActorState, rival: ActorState, reason: String) -> voi
 	damage_dealt += Sim.HEALTH_MAX - rival.health
 	rounds.append({"result": round_result, "reason": reason, "time": t, "damage_taken": hurt})
 	_enter("ko")
+
+
+## Somebody has the rounds they need.
+func over() -> bool:
+	return wins_player >= ROUNDS_TO_WIN or wins_rival >= ROUNDS_TO_WIN
+
+
+## The player doesn't want to look at the entrance again: half a second to the start.
+func skip_intro() -> void:
+	t = maxf(t, (INTRO_S if round_no == 1 else ROUND_INTRO_S) - 0.5)
 
 
 func won() -> bool:
@@ -169,7 +179,7 @@ func info() -> Dictionary:
 		"wins_player": wins_player, "wins_rival": wins_rival, "headline": headline(), "detail": detail(),
 		"medal": Progression.MEDALS[medal], "best_medal": Progression.MEDALS[best_medal], "won": phase == "result" and won(),
 		"rival": rival_id, "rival_name": rv.name, "rival_line": rv.line, "rival_tell": rv.tell,
-		"rival_element": int(rv.elements[0]), "level": level, "level_name": Rivals.LEVEL_NAMES[level],
+		"rival_element": int(rv.elements[0]), "level": level, "level_name": Rivals.LEVEL_NAMES[maxi(level, 0)],
 		"time_left": maxf(0.0, ROUND_LIMIT_S - t) if phase == "fight" else ROUND_LIMIT_S,
 		"time": fight_time, "damage_taken": damage_taken, "damage_dealt": damage_dealt, "perfects": perfects,
 		"score": score(), "next_id": next_id, "item_id": item_id}

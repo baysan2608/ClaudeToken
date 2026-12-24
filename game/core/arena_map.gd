@@ -109,7 +109,12 @@ func in_pool(x: float, z: float) -> bool:
 ## Nearest point of the water surface to p: where a draw from the pool starts.
 func nearest_water(p: Vector3) -> Vector3:
 	var q := Vector3(clampf(p.x, pool_min.x, pool_max.x), pool_level, clampf(p.z, pool_min.y, pool_max.y))
-	if dry.is_empty() or in_pool(q.x, q.z):
+	if dry.is_empty():
+		return q
+	# Just inside the outline (its edge itself does not count as wet).
+	q.x = clampf(q.x, pool_min.x + 0.01, pool_max.x - 0.01)
+	q.z = clampf(q.z, pool_min.y + 0.01, pool_max.y - 0.01)
+	if in_pool(q.x, q.z):
 		return q
 	# On (or beside) stone inside the outline: the best point just off a side of a dry rectangle.
 	var best := q

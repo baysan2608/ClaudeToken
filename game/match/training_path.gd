@@ -67,12 +67,12 @@ const LESSONS: Array[Dictionary] = [
 			{"text": "Throw an ice lance", "hint": "Hold ATTACK until the water freezes, then release", "on": "launch", "is": {"kind": "ice"}}]},
 	{"id": "les_ice", "group": "Lesson", "title": "Ice and Steam", "lesson_element": 1,
 		"subtitle": "The same water, three ways: hard, wet, gone.",
-		"objective": "Freeze it, melt it, boil it",
+		"objective": "Freeze it, boil it, wear it",
 		"player": {"element": 1, "kit": {}, "pos": Vector3(3.4, 0, 3.5)},
 		"dummies": [Vector3(2.6, 0, -3.2)],
 		"steps": [
 			{"text": "Shatter a lance on the target", "hint": "WATER, hold ATTACK, release. It breaks into two chunks of ice", "on": "shatter"},
-			{"text": "Melt the ice", "hint": "Switch to FIRE, stand near the ice, hold the technique", "on": "transform", "is": {"from": "ice", "to": "water"}, "during": ["fire_tech", "fire_attack"]},
+			{"text": "Boil it away", "hint": "The ice melts where it fell. Switch to FIRE, stand by it and hold the technique until it steams", "steam": 0.3, "during": ["fire_tech", "fire_attack"]},
 			{"text": "Shield yourself with water", "hint": "Switch to WATER and hold GUARD: the shield boils off instead of you", "on": "shield"}]},
 	{"id": "les_fire", "group": "Lesson", "title": "Flame", "lesson_element": 2,
 		"subtitle": "Fast, close and hungry: every flame is paid for with Focus.",
@@ -138,7 +138,7 @@ const DUELS: Array[Dictionary] = [
 		"stones": [Vector3(-2.6, 0, 2.2), Vector3(2.6, 0, -2.2), Vector3(4.4, 0, 5.4), Vector3(-4.4, 0, -5.4)]},
 	{"id": "duel_vane", "rival": "vane", "title": "Duel: Vane", "arena": "lab"},
 	{"id": "duel_warden", "rival": "warden", "title": "Duel: Warden", "arena": "cistern", "theme": "storm",
-		"stones": [Vector3(-3.0, 0.22, 6.2), Vector3(3.0, 0.22, -6.2)]},
+		"stones": [Vector3(-3.0, 0, 6.2), Vector3(3.0, 0, -6.2)]},
 ]
 
 

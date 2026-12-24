@@ -4,7 +4,7 @@ extends SceneTree
 func _init() -> void:
 	var bad := 0
 	var n := 0
-	for dir in ["res://core", "res://combat", "res://actors", "res://presentation", "res://ui", "res://scenarios", "res://audio", "res://"]:
+	for dir in ["res://core", "res://combat", "res://actors", "res://presentation", "res://ui", "res://scenarios", "res://match", "res://audio", "res://"]:
 		for f in _list(dir, dir == "res://"):
 			n += 1
 			var s: Script = load(f)

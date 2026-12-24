@@ -1,20 +1,18 @@
 class_name HitStop
 extends RefCounted
-## Weight on contact: Game skips a few simulation steps on heavy hits and perfect deflects, and steps
-## at half rate through a KO. The simulation itself is untouched (it runs the same ticks with the same
-## inputs, only later), so results are identical with or without it. Input is still read every tick:
-## frames that arrive while the world is held are queued so no press, release or tap is ever lost and
-## their order is kept.
+## Weight on contact: Game holds the simulation for a few ticks on heavy hits and perfect deflects.
+## The simulation itself is untouched (it runs the same ticks with the same inputs, only later), so
+## results are identical with or without it. Input is still read every tick: frames that arrive while
+## the world is held are queued so no press, release or tap is ever lost and their order is kept.
 
 const MAX_FREEZE := 5
 const GAP := 14                  # ticks between freezes: flurries stay fluid
 
 var strength := 1.0              # 0..1; 0 = off (also set to 0 for reduced motion)
+var held := false                # the current physics tick is held: draw the last state, frozen
 
 var _freeze := 0
 var _cool := 0
-var _slow := 0                   # ticks of half-rate stepping left
-var _phase := 0
 var _queue: Array[InputFrame] = []
 
 
@@ -28,7 +26,7 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 		var mine: bool = int(e.get("actor", -1)) == player_id or int(e.get("attacker", -1)) == player_id
 		match String(e.type):
 			"hit":
-				if e.get("result", "") == "knockdown":
+				if e.get("result", "") == "knockdown" or e.get("kind", "") == "lightning":
 					want = maxi(want, 5)
 				elif float(e.get("damage", 0.0)) >= 14.0:
 					want = maxi(want, 4)
@@ -36,44 +34,25 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 					want = maxi(want, 2)
 			"perfect_deflect", "lightning_redirect":
 				want = maxi(want, 4 if mine else 2)
-			"guard_break", "wall_crumble":
-				want = maxi(want, 3)
 	if want > 0 and _cool <= 0 and _freeze <= 0:
 		_freeze = mini(MAX_FREEZE, int(round(want * strength)))
 		_cool = GAP
 
 
-## Half-rate stepping for a decisive moment.
-func slow(ticks: int) -> void:
-	if strength > 0.0:
-		_slow = ticks
-
-
 func clear() -> void:
 	_freeze = 0
-	_slow = 0
 	_cool = 0
+	held = false
 	_queue.clear()
 
 
 ## Call once per physics tick before stepping. True = do not step this tick.
 func holding() -> bool:
 	_cool -= 1
-	if _freeze > 0:
+	held = _freeze > 0
+	if held:
 		_freeze -= 1
-		return true
-	if _slow > 0:
-		_slow -= 1
-		_phase ^= 1
-		return _phase == 1
-	return false
-
-
-## Fighter animation speed right now (1 normal, 0 frozen).
-func time_scale() -> float:
-	if _freeze > 0:
-		return 0.0
-	return 0.5 if _slow > 0 else 1.0
+	return held
 
 
 ## Queue a frame read while the world is held.

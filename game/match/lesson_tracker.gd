@@ -13,6 +13,7 @@ extends RefCounted
 ##     victims: n            the event's victims list holds at least n fighters other than the player
 ##   travel: metres          distance covered on foot
 ##   above: metres           standing on ground at least this high
+##   steam: kg               that much steam hangs in the air (with "during": while making it)
 
 var id := ""
 var title := ""
@@ -58,6 +59,12 @@ func tick(w: CombatWorld, player: ActorState, evs: Array[Dictionary]) -> String:
 	elif s.has("above"):
 		if player.grounded and player.pos.y >= float(s.above):
 			count += 1
+	elif s.has("steam"):
+		if player.action != null and (s.get("during", [player.action.id]) as Array).has(player.action.id):
+			for b in w.bodies:
+				if b.alive and b.form == Sim.Form.CLOUD and b.mass >= float(s.steam):
+					count += 1
+					break
 	else:
 		for e in evs:
 			if matches(s, e, w, player):

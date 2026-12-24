@@ -47,6 +47,8 @@ var _auto_quality := true
 var _q_timer := 0.0
 var _q_eval_t := 0.0
 var _down := {}              # actor id -> seconds spent at 0 HP
+var activity := GameActivity.new()   # duel rounds, lesson steps, trial medals, hit-stop
+var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 
 
 func _ready() -> void:
@@ -129,22 +131,33 @@ func load_scenario(id: String) -> void:
 	opponent = r.opponent
 	ai = AiBrain.new(world, opponent, r.ai_cfg, _seed + 7) if opponent else null
 	_launcher = r.launcher
-	_launch_t = 1.5
+	_launch_t = float(_launcher.get("delay", 1.5))
 	_launch_i = 0
 	_launch_body = -1
 	_challenge_n = 0
 	_down.clear()
 	intents.clear()
-	arena_view.build(world.arena, quality)
-	_apply_quality()
+	if not _keep_stage:
+		if "theme" in arena_view:
+			arena_view.set("theme", String(scen_def.get("theme", "")))
+		arena_view.build(world.arena, quality)
+		_apply_quality()
+		for f in fighters.values():
+			f.queue_free()
+		fighters.clear()
 	body_views.bind(world)
-	for f in fighters.values():
-		f.queue_free()
-	fighters.clear()
 	for a in world.actors:
+		if fighters.has(a.id):
+			fighters[a.id].snap(a)
+			continue
 		var fv := FighterView.new()
 		add_child(fv)
 		var pal: Dictionary = PLAYER_COLORS if a.team == 0 else (DUMMY_COLORS if a.is_dummy else RIVAL_COLORS)
+		if a == opponent and scen_def.has("duel"):
+			var rv := Rivals.get_def(scen_def.duel.rival)
+			pal = rv.palette
+			if "outfit" in fv:
+				fv.set("outfit", rv.outfit)
 		fv.setup(a.id, pal.duplicate())
 		fv.snap(a)
 		fighters[a.id] = fv
@@ -161,12 +174,57 @@ func load_scenario(id: String) -> void:
 	if world.actors.size() > 1 and opponent == null:
 		look = world.actors[1].pos
 	cam.snap_to(player.pos, look)
-	hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
-	hub.release_all()
-	progress.last_scenario = scenario_id
-	progress.save()
+	if not _keep_stage:
+		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
+		hub.release_all()
+		progress.last_scenario = scenario_id
+		progress.save()
+	activity.begin(self)
 	if autoplay:
 		autoplay.bind(self)
+
+
+## Next round of a duel: a fresh world on the same stage, no rebuilding of views.
+func reset_round(round_no: int) -> void:
+	var el := player.element
+	_keep_stage = true
+	_seed += round_no
+	load_scenario("%s@%d" % [scenario_id, activity.duel.level])
+	_seed -= round_no
+	_keep_stage = false
+	player.element = el
+	fighters[player.id].set_accent(UiStyle.element_color(el))
+
+
+## Duel state for the HUD: {active, phase, round, wins_player, ...} (docs/GAME_DESIGN.md).
+func match_info() -> Dictionary:
+	return activity.match_info()
+
+
+## Lesson state for the HUD: {active, title, step, count, goal, done, steps: [...]}.
+func lesson_info() -> Dictionary:
+	return activity.lesson_info(self)
+
+
+## Fight or practise the current item again.
+func rematch() -> void:
+	var pinned: bool = scen_def.has("duel") and int(scen_def.duel.level) >= 0
+	load_scenario("%s@%d" % [scenario_id, activity.duel.level] if pinned else scenario_id)
+
+
+## The next open item on the training path (what match_info().next_id / lesson_info().next_id name).
+func next_activity() -> void:
+	var id := TrainingPath.next_after(progress, scenario_id)
+	if activity.duel != null and activity.duel.phase == "result" and not activity.duel.won():
+		id = scenario_id
+	load_scenario(id if id != "" else scenario_id)
+
+
+## Rival level for duels: 0 relaxed, 1 standard, 2 expert. Applies from the next match.
+func set_difficulty(level: int) -> void:
+	progress.difficulty = clampi(level, 0, 2)
+	progress.save()
+	hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
 
 
 ## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching
@@ -215,6 +273,7 @@ func _apply_settings() -> void:
 	cam.reduced_motion = settings.reduced_motion
 	hud.show_debug = settings.show_debug
 	fx.settings = settings
+	activity.apply_settings(settings)
 
 
 func _on_pause() -> void:
@@ -246,6 +305,11 @@ func _on_practice_selected(id: Variant) -> void:
 		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
 		load_scenario(scenario_id)
 		hud.toast("Lab mode " + ("on" if progress.lab_mode else "off"))
+	elif sid == "__difficulty":
+		set_difficulty((progress.difficulty + 1) % 3)
+		hud.toast("Rivals: %s" % Rivals.LEVEL_NAMES[progress.difficulty])
+		if scen_def.has("duel"):
+			load_scenario(scenario_id)
 	else:
 		load_scenario(sid)
 	_resume_and_close()
@@ -277,12 +341,19 @@ func _physics_process(_dt: float) -> void:
 	if _paused or world == null:
 		return
 	var f := hub.poll_frame()
+	if activity.hit_stop.holding():
+		if autoplay == null:
+			cam.add_input(f.cam_delta)
+			activity.hit_stop.keep(f)     # nothing pressed during the hold is lost
+		return
 	if autoplay:
 		f = autoplay.frame(self)
 	cam.add_input(f.cam_delta)
+	f = activity.hit_stop.take(f)
 	intents[player.id] = pc.build(f, cam.yaw)
 	if ai:
 		intents[opponent.id] = ai.think(Sim.DT)
+	activity.gate(self, f)
 	_scenario_tick()
 	var t0 := Time.get_ticks_usec()
 	world.step(intents)
@@ -298,6 +369,7 @@ func _physics_process(_dt: float) -> void:
 	for a in world.actors:
 		fighters[a.id].push_state(a)
 	body_views.push_state()
+	activity.after_step(self, evs)
 	if autoplay:
 		autoplay.after_tick(self, evs)
 
@@ -307,6 +379,8 @@ func _physics_process(_dt: float) -> void:
 ## rival is knocked down and then the round resets (challenge progress is kept).
 ## Returns true when the scenario was reloaded.
 func _ko_tick() -> bool:
+	if activity.duel != null:
+		return false      # DuelMatch runs the rounds
 	for a in world.actors:
 		if a.health > 0.0:
 			_down.erase(a.id)
@@ -323,6 +397,7 @@ func _ko_tick() -> bool:
 			_down.erase(a.id)
 		elif not a.is_dummy and t >= KO_RESET_S:
 			var n := _challenge_n
+			activity.keep_lesson()
 			load_scenario(scenario_id)
 			_challenge_n = n
 			_update_challenge_text()
@@ -374,7 +449,7 @@ func _scenario_tick() -> void:
 
 func _challenges(evs: Array[Dictionary]) -> void:
 	var ch: Dictionary = scen_def.get("challenge", {})
-	if ch.is_empty() or progress.is_done(ch.id):
+	if ch.is_empty() or activity.trial_rank > 0 or (progress.is_done(ch.id) and not TrainingPath.TRIALS.has(scenario_id)):
 		return
 	var before := _challenge_n
 	match String(ch.id):
@@ -406,10 +481,14 @@ func _challenges(evs: Array[Dictionary]) -> void:
 	if _challenge_n != before:
 		_update_challenge_text()
 		if _challenge_n >= int(ch.count):
+			var again := progress.is_done(ch.id)
+			var medal_text := activity.trial_done(self)
+			if again and medal_text == "":
+				return            # done before and no better this time
 			progress.complete(ch.id, ch.unlock)
 			audio.ui("unlock")
 			Haptics.play("transform")
-			hud.toast(mastery_toast(ch))
+			hud.toast(medal_text if again else mastery_toast(ch))
 			_update_challenge_text()
 			hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
 
@@ -438,8 +517,11 @@ func _process(dt: float) -> void:
 	perf.frame(dt)
 	_adapt_quality(dt)
 	var alpha := Engine.get_physics_interpolation_fraction()
+	if activity.hit_stop.held:
+		alpha = 1.0
+	activity.update(self, dt)
 	for a in world.actors:
-		fighters[a.id].render(a, alpha, dt)
+		fighters[a.id].render(a, alpha, dt * activity.view_scale())
 	body_views.render(alpha)
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()

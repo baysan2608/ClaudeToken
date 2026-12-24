@@ -34,14 +34,19 @@ var shake_scale := 1.0
 var reduced_motion := false
 
 var cam: Camera3D
+var view := Transform3D.IDENTITY   # this frame's camera pose and lens, before shake (also valid without a scene tree)
+var view_fov := FOV_NEAR
 var _pivot := Vector3.ZERO
 var _cur_dist := 5.4
 var _cur_shoulder := 0.6
 var _idle := 1.0
 var _turn_v := 0.0             # assist turn speed (rad/s), eased so locks never snap
 var _speed := 0.0              # smoothed player speed
+var _drift := Vector3.ZERO     # smoothed player velocity on the ground
+var _side_skip := 0            # pillars are checked every few frames
 var _last_player := Vector3(INF, 0, 0)
-var _lift := 0.0               # extra pitch when walls pull the camera in
+var _lift := 0.0               # extra elevation when walls pull the camera in
+var _avoid := 0.0              # rad: soft-lock offset that keeps pillars out of the shot
 var _close := 0.0              # 0..1: fighters nose to nose
 var _fov := FOV_NEAR
 var _shake := 0.0
@@ -58,6 +63,7 @@ var _shot_b := Vector3.ZERO    # ko: winner
 var _shot_dir := Vector3.FORWARD
 var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
 var _orbit_ang := 0.0
+var _eye := Vector3(INF, 0, 0)
 var _orbit_centre := Vector3.ZERO
 var _pose := Transform3D.IDENTITY
 var _pose_fov := 50.0
@@ -82,6 +88,7 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_turn_v = 0.0
 	_speed = 0.0
 	_lift = 0.0
+	_avoid = 0.0
 	_idle = 1.0
 	_shot = ""
 	_blend = 0.0
@@ -90,8 +97,7 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_cur_dist = distance
 	_cur_dist = _reach(_offset_dir(), distance)
 	_fov = FOV_NEAR
-	if cam != null:
-		_apply(0.0)
+	_apply()
 
 
 func forward_flat() -> Vector3:
@@ -168,6 +174,7 @@ func _start_shot(nm: String, secs: float) -> void:
 	_shot = nm
 	_shot_t = 0.0
 	_shot_len = secs
+	_eye = Vector3(INF, 0, 0)
 
 
 # ------------------------------------------------------------------ per frame
@@ -177,6 +184,7 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 	_idle += dt
 	if _last_player.x != INF and dt > 0.0:
 		var v := (player_pos - _last_player) / dt
+		_drift = _drift.lerp(Vector3(v.x, 0, v.z).limit_length(8.0), 1.0 - exp(-6.0 * dt))
 		_speed = lerpf(_speed, minf(Vector2(v.x, v.z).length(), 16.0), 1.0 - exp(-6.0 * dt))
 	_last_player = player_pos
 	# Follow: tight on the ground plane, softer in height so steps and jumps don't bounce the frame.
@@ -185,6 +193,8 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 	_pivot.x = lerpf(_pivot.x, want_pivot.x, kh)
 	_pivot.z = lerpf(_pivot.z, want_pivot.z, kh)
 	_pivot.y = lerpf(_pivot.y, want_pivot.y, 1.0 - exp(-8.0 * dt))
+	if arena != null:
+		_pivot = arena.push_out(_pivot, RADIUS + 0.04)     # the lag must not cut through a corner
 	_assist(dt, player_pos, target_pos, threat_pos)
 	var sep := 6.0
 	if target_pos != null:
@@ -201,7 +211,7 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 		_shake_t += dt
 		_shake = maxf(0.0, _shake - dt * 3.2)
 	_update_shot(dt, player_pos, target_pos)
-	_apply(dt)
+	_apply()
 
 
 ## Soft lock: turn toward the target (or a threat nobody is looking at) with an eased speed that is
@@ -213,7 +223,11 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 	var want_v := 0.0
 	var hand_over := smoothstep(0.35, 1.1, _idle)      # fades in after the player stops dragging
 	if focus != null and hand_over > 0.0:
-		var diff := _bearing(player_pos, focus)
+		_side_skip -= 1
+		if _side_skip <= 0:
+			_side_skip = 4
+			_choose_side(player_pos, focus)
+		var diff := wrapf(_bearing(player_pos, focus) + _avoid, -PI, PI)
 		var top := TURN_CALM
 		if threat_pos != null and target_pos != null:
 			# Something dangerous outside the frame pulls the view part of the way toward it.
@@ -222,7 +236,7 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 				diff = lerpf(diff, td, 0.45)
 		if absf(diff) > 0.7:
 			top = TURN_URGENT
-		var over := absf(diff) - YAW_DEAD
+		var over := absf(diff) - (YAW_DEAD if _avoid == 0.0 else 0.0)    # a dodge round a pillar goes all the way
 		if over > 0.0:
 			want_v = signf(diff) * minf(top, over * 3.2) * hand_over
 	var ease_rate := 7.0 if absf(want_v) > absf(_turn_v) else 10.0
@@ -230,6 +244,47 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 	yaw += _turn_v * dt
 	if absf(yaw) > TAU:
 		yaw = wrapf(yaw, -PI, PI)
+
+
+## A pillar behind the player or in front of the rival: look for the smallest turn that clears the
+## shot (off the exact line to the rival, who stays well inside the frame). The current choice gets
+## a bonus so the view doesn't waver between two sides.
+func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
+	if arena == null:
+		return
+	var d := focus - player_pos
+	var gap := Vector2(d.x, d.z).length()
+	if gap < 0.8:
+		return
+	var base := atan2(d.x, d.z)
+	var saved := yaw
+	var saved_side := _cur_shoulder
+	var best := 0.0
+	var best_cost := INF
+	for k: float in [0.0, 0.26, -0.26, 0.52, -0.52, 0.8, -0.8, 1.1, -1.1]:
+		yaw = base + k
+		var dir := _offset_dir()
+		_cur_shoulder = minf(saved_side, _free_side(shoulder))
+		var got := _reach(dir, distance)
+		var eye := _pivot + _right() * _cur_shoulder + dir * got
+		# Where the player will be in a moment: turn before the pillar arrives, not after.
+		var next := eye + _drift * 0.45
+		var th := _hit(_pivot + _drift * 0.45, next)
+		if th >= 0.0:
+			got = minf(got, lerpf(distance * th, got, 0.35))
+		var cost := absf(k) + 2.2 * (1.0 - got / distance)
+		var off := atan2(gap * sin(absf(k)), got + gap * cos(k))     # where the rival lands in the frame
+		cost += maxf(0.0, off - 0.6) * 5.0
+		if not arena.has_los(eye, focus + Vector3(0, 1.3, 0)):
+			cost += 0.9
+		if is_equal_approx(k, _avoid):
+			cost -= 0.25
+		if cost < best_cost:
+			best_cost = cost
+			best = k
+	yaw = saved
+	_cur_shoulder = saved_side
+	_avoid = best
 
 
 func _bearing(from: Vector3, to: Vector3) -> float:
@@ -254,6 +309,12 @@ func _hit(a: Vector3, b: Vector3) -> float:
 	return arena.segment_hit(a, b, RADIUS) if arena != null else -1.0
 
 
+## How far the camera can step to the player's right, up to want.
+func _free_side(want: float) -> float:
+	var st := _hit(_pivot, _pivot + _right() * (want + 0.05))
+	return want if st < 0.0 else maxf(0.0, (want + 0.05) * st - 0.05)
+
+
 ## Free distance from the shoulder point along dir, up to want.
 func _reach(dir: Vector3, want: float) -> float:
 	var o := _pivot + _right() * _cur_shoulder
@@ -264,17 +325,14 @@ func _reach(dir: Vector3, want: float) -> float:
 ## Walls pull the camera in at once (never clip) and let it out slowly; when pulled in it rises and
 ## looks down over the fighter instead of filling the screen with their back.
 func _collide(dt: float, want_dist: float) -> void:
-	var side := _right()
 	var want_side := shoulder * lerpf(1.0, 1.25, _close)
-	var st := _hit(_pivot, _pivot + side * (want_side + 0.05))
-	var free_side := want_side if st < 0.0 else maxf(0.0, (want_side + 0.05) * st - 0.05)
-	_cur_shoulder = minf(free_side, lerpf(_cur_shoulder, want_side, 1.0 - exp(-4.0 * dt)))
+	_cur_shoulder = minf(_free_side(want_side), lerpf(_cur_shoulder, want_side, 1.0 - exp(-4.0 * dt)))
 	# Measured along the un-lifted direction (stable: lifting doesn't change its own input).
 	var saved := _lift
 	_lift = 0.0
 	var limit := _reach(_offset_dir(), want_dist)
 	_lift = saved
-	var want_lift := clampf(1.0 - limit / want_dist, 0.0, 1.0) * 0.75
+	var want_lift := clampf(1.0 - limit / want_dist, 0.0, 1.0) * 0.6
 	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
 	if _lift > 0.01:
 		limit = _reach(_offset_dir(), want_dist)
@@ -313,7 +371,7 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			var d := Vector3(sin(ang), 0, cos(ang))
 			var away := clampf(3.4 + gap * 0.35, 3.6, 5.6) - minf(_shot_t * 0.18, 0.5)
 			var eye := mid + d * away + Vector3(0, 1.15, 0)
-			_pose = _look(_free(mid + Vector3(0, 1.0, 0), eye), mid + Vector3(0, 0.75, 0))
+			_pose = _look(_glide(_free(mid + Vector3(0, 1.0, 0), eye), dt), mid + Vector3(0, 0.75, 0))
 			_pose_fov = 50.0
 		"orbit":
 			var c := player_pos
@@ -322,11 +380,22 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			_orbit_centre = _orbit_centre.lerp(c + Vector3(0, 1.1, 0), 1.0 - exp(-1.2 * dt))
 			_orbit_ang += deg_to_rad(_orbit.z) * dt
 			var e := _orbit_centre + Vector3(sin(_orbit_ang) * _orbit.x, _orbit.y - 1.1, cos(_orbit_ang) * _orbit.x)
-			_pose = _look(_free(_orbit_centre, e), _orbit_centre)
+			# A pillar may pass between the lens and the fighters; the lens only goes round it.
+			var lim := (arena.half_size if arena != null else 16.0) - 0.4
+			e = Vector3(clampf(e.x, -lim, lim), e.y, clampf(e.z, -lim, lim))
+			_pose = _look(_glide(arena.push_out(e, 0.5) if arena != null else e, dt), _orbit_centre)
 			_pose_fov = 46.0
 	_blend = move_toward(_blend, _blend_to, _blend_rate * dt)
 	if _blend <= 0.0 and _blend_to <= 0.0:
 		_shot = ""
+
+
+## Eases the staged eye so going round an obstacle never jumps, and keeps it out of solids.
+func _glide(eye: Vector3, dt: float) -> Vector3:
+	_eye = eye if _eye.x == INF else _eye.lerp(eye, 1.0 - exp(-4.0 * dt))
+	if arena != null:
+		_eye = arena.push_out(_eye, 0.16)
+	return _eye
 
 
 ## The staged eye point, pulled in front of anything solid between it and what it looks at.
@@ -349,18 +418,25 @@ func _follow_pose() -> Transform3D:
 	var dir := _offset_dir()
 	var p := o + dir * _cur_dist
 	if arena != null:
+		p = arena.push_out(p, 0.14)
 		p.y = maxf(p.y, arena.ground_height(p.x, p.z, p.y) + 0.35)
 	# Look along the boom, aimed a touch above the shoulder so the far fighter sits near the middle.
-	return _look(p, o + Vector3(0, 0.22, 0))
+	# A boom lifted by walls keeps looking out at the court, not down at the player's feet.
+	var ahead := _lift * 3.2
+	return _look(p, o + Vector3(0, 0.22, 0) + forward_flat() * ahead)
 
 
-func _apply(_dt: float) -> void:
+func _apply() -> void:
 	var pose := _follow_pose()
 	var fov := _fov
 	if _blend > 0.0:
 		var k := smoothstep(0.0, 1.0, _blend)
 		pose = Transform3D(Basis(Quaternion(pose.basis).slerp(Quaternion(_pose.basis), k)), pose.origin.lerp(_pose.origin, k))
 		fov = lerpf(fov, _pose_fov, k)
+	view = pose
+	view_fov = fov
+	if cam == null:
+		return
 	global_transform = pose
 	cam.fov = fov
 	if _shake > 0.001:
