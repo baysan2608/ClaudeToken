@@ -781,19 +781,19 @@ func arrow_spot(v: Vector2, half: float) -> Vector2:
 	return mid + v * reach * 0.7
 
 
-## Every turn up to 88 degrees and distance from 0.44 to 1.28, sorted by how far it strays: 8 degrees of turn weigh as
+## Every turn up to 88 degrees and distance from 0.45 to 1.35, sorted by how far it strays: 8 degrees of turn weigh as
 ## much as 0.16 of distance.
 static func _list_arrow_tries() -> void:
 	var cost := func(q: Vector2) -> float: return absf(q.x) / deg_to_rad(8.0) + absf(1.0 - q.y) / 0.16 + 0.001 * q.x
-	for turn in range(-11, 12):
-		for i in range(-4, 9):
-			_arrow_tries.append(Vector2(deg_to_rad(8.0) * turn, 1.0 - 0.07 * i))
+	for turn in range(-22, 23):
+		for i in range(-7, 12):
+			_arrow_tries.append(Vector2(deg_to_rad(4.0) * turn, 1.0 - 0.05 * i))
 	_arrow_tries.sort_custom(func(a: Vector2, b: Vector2) -> bool: return cost.call(a) < cost.call(b))
 
 
 ## Half size of an arrow for an attack `dist` metres away; nearer ones are larger.
 func arrow_half(dist: float) -> float:
-	return lerpf(3.1, 3.9, 1.0 - clampf(dist / THREAT_RANGE, 0.0, 1.0)) * _u
+	return lerpf(3.1, 4.2, 1.0 - clampf(dist / THREAT_RANGE, 0.0, 1.0)) * _u
 
 
 ## Incoming attacks that are off screen get an arrow pointing at them.

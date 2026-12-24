@@ -110,7 +110,9 @@ func _shot(shot: String) -> void:
 			await _frames(4)
 			game.coach.step = Coach.Step.GUARD
 			_stone(game.opponent.chest(), 5.0)
-			await _frames(8)
+			await _frames(3)
+			game._paused = true      # held, so that the stone is still in the air when the still is taken
+			await _frames(4)
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low", "ko":
 			await _fight(shot)

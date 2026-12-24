@@ -75,6 +75,11 @@ func _init() -> void:
 	_did.resize(Step.DONE)
 
 
+func _ready() -> void:
+	if hud != null:      # away with the rest of the HUD: under the title and the menu
+		hud.visibility_changed.connect(func() -> void: visible = hud.visible)
+
+
 ## Starts from the first hint. Does nothing when the player already finished or skipped it.
 func start() -> void:
 	if settings == null:

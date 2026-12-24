@@ -296,8 +296,6 @@ func open_title() -> void:
 	hub.controls_visible = false
 	hub.process_mode = Node.PROCESS_MODE_DISABLED
 	hud.visible = false
-	if coach:
-		coach.visible = false
 
 
 func leave_title() -> void:
@@ -310,7 +308,6 @@ func leave_title() -> void:
 	hud.visible = true
 	hud.show_banner()
 	if coach:
-		coach.visible = true
 		coach.start()
 
 

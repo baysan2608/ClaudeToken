@@ -1059,7 +1059,7 @@ func test_title_menu_and_play_in_the_real_game() -> void:
 	g._add_coach()
 	g.open_title()
 	check(g._paused and not host.paused, "title: the simulation is held, the scene is alive")
-	check(not g.hud.visible and g.hub.process_mode == Node.PROCESS_MODE_DISABLED, "title: no HUD, no play input")
+	check(not g.hud.visible and not g.coach.visible and g.hub.process_mode == Node.PROCESS_MODE_DISABLED, "title: no HUD, no coach, no play input")
 	var tick := g.world.tick
 	g._physics_process(Sim.DT)
 	check_eq(g.world.tick, tick, "title: no tick passes")
@@ -1086,8 +1086,9 @@ func test_title_menu_and_play_in_the_real_game() -> void:
 	# Pause and resume.
 	g.hub.open_settings()
 	g._on_pause()
-	check(host.paused and not g.hud.visible, "the menu pauses and covers the HUD")
+	check(host.paused and not g.hud.visible and not g.coach.visible, "the menu pauses and covers the HUD and the coach")
 	sp._on_resume()
+	check(g.coach.visible, "the coach is back with the HUD")
 	check(not host.paused and g.hud.visible and not g._paused, "Resume returns to play")
 	# The menu's Title screen row (scripted launches have none: back to the flagship).
 	g.hub.open_settings()

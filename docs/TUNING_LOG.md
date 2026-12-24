@@ -20,7 +20,7 @@ tests at four device sizes; no real thumb has tried these values yet.
 | Mastered line | stayed for good | 4 s | it no longer helps a decision |
 | Warning words | low Focus before low health | low health first | health ends the round; Focus shows on its gauge and round the dial |
 | Low-health edges | 13 % of the width, light red, up to 0.46 | 6.5 %, dark madder, up to 0.62 at the rim | read as a pink film over the buttons |
-| Threat arrow | wedge as wide as long | barbed, 1.6 times as long as wide; never on the fighter | its corners looked alike once turned; at most 27 degrees off its true side (SE), was 55 |
+| Threat arrow | wedge as wide as long | barbed, 1.6 times as long as wide; never on the fighter | its corners looked alike once turned; at most 34 degrees off its true side on any screen, was 55 on an SE |
 | Lock brackets | square, at most 4.4 | upright; 4.4 on phones, 14.5 on tablets | cut through a rival at sparring range on an iPad |
 | First run | rival attacked from the first second | no attack before the Guard hint; then one light stone, at least 6 s apart; none at half health or below | a new player had lost 40 % health by the third hint |
 
