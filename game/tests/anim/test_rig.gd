@@ -1,0 +1,541 @@
+extends TestCase
+## FighterView + FighterAnimRig stepped through real sim situations (see AnimTestStage).
+
+const ADDED_MAX := 35.0     # deg per frame the rig may add to the authored motion when it cuts between clips
+
+var root: Window
+var st: AnimTestStage
+var p: ActorState
+var o: ActorState
+var fv: FighterView
+
+
+func _stage(chains: bool = false, elem: int = Sim.Element.EARTH, at: Vector3 = Vector3(0, 0, 4)) -> void:
+	AnimRigSettings.set_all(true)
+	AnimRigSettings.force_lod = 0
+	st = AnimTestStage.new()
+	root.add_child(st)
+	p = st.h.actor("P", at, 0, {"magma": true, "lightning": true}, elem)
+	o = st.h.actor("O", Vector3(0, 0, -5), 1, {}, Sim.Element.FIRE)
+	fv = st.add(p, chains)
+	st.add(o, chains)
+
+
+func _done() -> void:
+	check(st.bad == 0, "no NaN or denormalised joint rotations (%d)" % st.bad)
+	AnimRigSettings.force_lod = -1
+	st.free()
+
+
+func test_locomotion_is_smooth_and_feet_do_not_skate() -> void:
+	_stage()
+	st.run(20)
+	st.reset_stats()
+	var legs := [Vector3(0.55, 0, 0), Vector3(-0.55, 0, 0), Vector3(0, 0, 0.55), Vector3(0, 0, -0.5), Vector3.ZERO,
+		Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0.4), Vector3.ZERO]
+	for m: Vector3 in legs:
+		st.h.it(p).move = m
+		st.reset_stats()
+		st.run(70)
+		note("move %s: pop %.1f deg/frame (%s), planted slide %.1f mm/frame, gap %.1f / %.1f mm" % [m, rad_to_deg(st.max_pop), st.pop_what,
+			st.max_slide * 1000.0, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+		check(st.max_foot_gap < 0.03 and st.min_sole > -0.03, "move %s: planted soles within 3 cm (%.1f / %.1f mm)" % [m, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+		check(st.max_pop < deg_to_rad(30.0), "no joint pops (%.1f deg, %s)" % [rad_to_deg(st.max_pop), st.pop_what])
+		check(st.max_slide < 0.013, "planted feet do not skate (%.1f mm/frame)" % (st.max_slide * 1000.0))
+		check(st.min_sole > -0.005, "soles never sink into the floor (%.1f mm)" % (st.min_sole * 1000.0))
+	_done()
+
+
+func test_actions_blend_without_pops() -> void:
+	for e in 4:
+		_stage(false, e)
+		st.run(20)
+		for spec: Array in [["attack", 2], ["attack", 50], ["guard", 40], ["tech", 40], ["evade", 2]]:
+			st.reset_stats()
+			st.h.press(p, spec[0])
+			st.run(int(spec[1]))
+			st.h.release(p, spec[0])
+			st.run(70)
+			var what := "%s %s %d ticks" % [Sim.ELEMENT_NAMES[e], spec[0], spec[1]]
+			note("%s: pop %.1f deg (%s), added by the rig %.1f deg (%s), gap %.1f / %.1f mm" % [what, rad_to_deg(st.max_pop), st.pop_what,
+				rad_to_deg(st.max_added), st.added_what, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+			check(rad_to_deg(st.max_added) < ADDED_MAX, "%s: blending adds %.1f deg/frame over the clip (%s)" % [what, rad_to_deg(st.max_added), st.added_what])
+			check(st.max_foot_gap < 0.03 and st.min_sole > -0.03, "%s: planted soles within 3 cm (%.1f / %.1f mm)" % [what,
+				st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+		_done()
+
+
+func test_feet_stand_on_real_ground_heights() -> void:
+	# [name, player position, facing point]: terrace edge, step block edge, beside it, pool, metal plate
+	for c: Array in [["terrace edge", Vector3(0, 0.6, 10.12), Vector3(0, 0, 2)], ["step block edge", Vector3(9.1, 0.35, 10.5), Vector3(4, 0, 10.5)],
+			["beside the step block", Vector3(8.8, 0, 10.5), Vector3(14, 0, 10.5)], ["pool floor", Vector3(9, -0.3, 0), Vector3(2, 0, 0)],
+			["pool rim", Vector3(6.95, 0, -1), Vector3(14, 0, -1)], ["one foot off the step block", Vector3(9.02, 0.35, 11), Vector3(9.02, 0, 5)],
+			["metal plate rim", Vector3(-6.1, 0.02, 0), Vector3(-2, 0, 0)]]:
+		_stage(false, Sim.Element.EARTH, c[1])
+		o.pos = c[2]
+		p.ground_y = p.pos.y
+		p.facing = atan2(o.pos.x - p.pos.x, o.pos.z - p.pos.z)
+		fv.snap(p)
+		st.run(60)
+		st.reset_stats()
+		st.run(60)
+		check(fv.rig.feet[0].planted and fv.rig.feet[1].planted, "%s: both feet stand" % c[0])
+		check(st.max_foot_gap < 0.03 and st.min_sole > -0.03, "%s: soles within 3 cm of the ground (%.1f / %.1f mm)" % [c[0],
+			st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+		check(st.max_slide < 0.001, "%s: standing feet do not slide (%.2f mm/frame)" % [c[0], st.max_slide * 1000.0])
+		note("%s: gap %.1f / %.1f mm, reach error %.1f mm, pelvis %.0f mm" % [c[0], st.max_foot_gap * 1000.0, st.min_sole * 1000.0,
+			fv.rig.last_reach_error * 1000.0, (fv.rig.pelvis_shift - fv.rig.reach_drop) * 1000.0])
+		_done()
+
+
+func test_turning_on_the_spot_steps_instead_of_sliding() -> void:
+	_stage()
+	st.run(40)
+	st.reset_stats()
+	var steps := [0]
+	var was := [0]
+	for i in 120:
+		var a := i * 0.04
+		o.pos = Vector3(sin(a) * 6.0, 0, 4 - cos(a) * 6.0)
+		st.run(1, func(_k: int) -> void:
+			var stepping := int(fv.rig.feet[0].mode == FootPlanter.M.STEP) + int(fv.rig.feet[1].mode == FootPlanter.M.STEP)
+			if stepping > was[0]:
+				steps[0] += 1
+			was[0] = stepping)
+	check(steps[0] >= 4, "the feet re-step while turning (%d steps)" % steps[0])
+	check(st.max_slide < 0.002, "planted feet stay put while the body turns (%.2f mm/frame)" % (st.max_slide * 1000.0))
+	_done()
+
+
+func test_hits_are_bounded_and_settle() -> void:
+	_stage(true)
+	st.run(30)
+	var peak := 0.0
+	for i in 40:      # absurdly fast punishment from every side
+		var a := i * 1.3
+		st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 2.0, "balance": 4.0 if i % 3 else 30.0, "attacker": -1,
+			"from": p.pos + Vector3(sin(a), 0, cos(a)), "knock": Vector3(-sin(a), 0, -cos(a)) * 6.0, "kind": "t"})
+		st.run(3)
+		peak = maxf(peak, fv.rig.hits.energy())
+		check(fv.rig.hits.torso.length() <= HitReactor.MAX_ANGLE + 1e-4 and fv.rig.hits.pelvis.length() <= HitReactor.MAX_PELVIS + 1e-4, "springs are clamped")
+	check(peak > 0.01 and peak < 6.0, "the springs react and stay bounded (peak energy %.2f)" % peak)
+	st.run(420)
+	check(not fv.rig.hits.awake, "the springs come to rest")
+	check(fv.rig.secondary.energy() < 0.2, "the cloth comes to rest (%.3f)" % fv.rig.secondary.energy())
+	_done()
+
+
+func _strike(from: Vector3, damage: float = 8.0, balance: float = 8.0) -> String:
+	return st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": damage, "balance": balance, "attacker": -1,
+		"from": p.pos + from, "knock": Vector3.ZERO, "kind": "t"})
+
+
+func test_every_new_hit_restarts_the_reaction() -> void:
+	for spec: Array in [["light", 4.0, "hit_front"], ["heavy", 26.0, "hit_heavy"]]:
+		_stage(false, Sim.Element.FIRE)
+		st.run(20)
+		for i in 4:
+			p.balance = 100.0
+			_strike(p.forward(), 3.0, spec[1])
+			st.run(1)
+			check(fv._cur == spec[2] and fv.ap.is_playing() and fv.ap.current_animation_position < 0.03,
+				"%s hit %d starts its clip over (%s at %.3f s)" % [spec[0], i + 1, fv._cur, fv.ap.current_animation_position])
+			st.run(11)
+		_done()
+	_stage()
+	st.run(10)
+	for i in 3:
+		fv.play_one_shot("deflect", 0.3)
+		st.run(1)
+		check(fv.ap.current_animation_position < 0.03, "a repeated one-shot starts over (%.3f s)" % fv.ap.current_animation_position)
+		st.run(9)
+	_done()
+
+
+func test_a_struck_fighter_keeps_the_stance_and_goes_with_the_blow() -> void:
+	for e in 4:
+		_stage(false, e)
+		st.run(90)
+		for deg: float in [0.0, 90.0, -90.0, 45.0, 180.0]:
+			p.balance = 100.0
+			p.health = 100.0
+			st.run(70)
+			var rest := fv.rig._head_pos
+			var from := p.forward().rotated(Vector3.UP, deg_to_rad(deg))
+			_strike(from)
+			var top := -1.0
+			var far := Vector3.ZERO
+			for k in 20:
+				st.run(1)
+				var d := fv.rig._head_pos - rest
+				if k < 6:
+					top = maxf(top, d.y)
+				if Vector2(d.x, d.z).length() > Vector2(far.x, far.z).length():
+					far = d
+			var what := "%s, blow from %d deg" % [Sim.ELEMENT_NAMES[e], deg]
+			note("%s: head rises %.1f cm, travels %.0f cm sideways, %.0f cm along" % [what, top * 100.0, far.x * 100.0, far.z * 100.0])
+			check(top < 0.02, "%s: the head never springs up (%.1f cm)" % [what, top * 100.0])
+			if absf(deg) == 90.0:
+				check(absf(far.x) > 2.0 * absf(far.z) and far.x * deg < 0.0, "%s: the body goes sideways, with the blow" % what)
+			elif deg == 0.0:
+				check(far.z < -0.2, "%s: the body goes back" % what)
+			elif deg == 180.0:
+				check(far.z > 0.03, "%s: the body goes forward" % what)
+		_done()
+
+
+func _down_blow(from: Vector3) -> void:
+	st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 5.0, "balance": 150.0, "attacker": -1,
+		"from": p.pos + from, "knock": -from * 7.0, "kind": "t"})
+
+
+## World height of the head, and the horizontal direction from hips to head.
+func _body_line() -> Array:
+	var t := fv.model.global_transform
+	var hips := t * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HIPS]).origin
+	var head := t * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HEAD]).origin
+	return [head.y - p.pos.y, Vector2(head.x - hips.x, head.z - hips.z)]
+
+
+func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void:
+	for e: int in [Sim.Element.EARTH, Sim.Element.FIRE]:
+		for deg: float in [0.0, 90.0, -90.0, 135.0, 180.0]:
+			_stage(false, e)
+			st.run(60)
+			var from := p.forward().rotated(Vector3.UP, deg_to_rad(deg))
+			_down_blow(from)
+			var along := Vector2(-from.x, -from.z)
+			var turn := [0.0, 0.0]          # fastest model turn while low, and at all while rising (deg/tick)
+			var off := [0.0, 0.0]           # worst angle between body and blow: toppling, lying
+			var last := [fv.model.rotation.y]
+			var what := "%s, thrown from %d deg" % [Sim.ELEMENT_NAMES[e], deg]
+			st.run(112, func(k: int) -> void:
+				var b := _body_line()
+				var d := absf(rad_to_deg(wrapf(fv.model.rotation.y - last[0], -PI, PI)))
+				last[0] = fv.model.rotation.y
+				var line: Vector2 = b[1]
+				if fv._cur == "knockdown" and line.length() > 0.25:
+					var i := 0 if b[0] > 0.5 else 1
+					off[i] = maxf(off[i], absf(rad_to_deg(line.angle_to(along))))
+				if k > 24:
+					if b[0] < 0.5:
+						turn[0] = maxf(turn[0], d)
+					turn[1] = maxf(turn[1], d))
+			note("%s: off the blow by %.0f deg toppling, %.0f lying; turns %.2f deg/tick low, %.1f rising" % [what, off[0], off[1], turn[0], turn[1]])
+			check(off[0] < 30.0 and off[1] < 20.0, "%s: the body falls along the blow (%.0f / %.0f deg off)" % [what, off[0], off[1]])
+			check(turn[0] < 1.0, "%s: no swivel while the head is low (%.2f deg/tick)" % [what, turn[0]])
+			check(turn[1] < 14.0, "%s: turning back is spread over the rise (%.1f deg/tick)" % [what, turn[1]])
+			check(absf(fv.model.rotation.y) < 0.02 and p.stun <= 0.0, "%s: faces the fight again when the sim lets go" % what)
+			_done()
+
+
+func test_struck_on_the_floor_stays_down_and_then_rises() -> void:
+	for at: int in [12, 40, 60]:       # still falling, lying, about to get up
+		_stage()
+		st.run(40)
+		_down_blow(Vector3(1, 0, 0))
+		st.run(at)
+		_strike(Vector3(0, 0, 1), 3.0, 5.0)
+		var pop := [0.0]
+		var last := [_body_line()[0]]
+		var low_turn := [0.0]
+		var yaw := [fv.model.rotation.y]
+		while p.stun > 0.0:
+			st.run(1)
+			var h: float = _body_line()[0]
+			pop[0] = maxf(pop[0], h - last[0])
+			if h < 0.5 and at > 24:
+				low_turn[0] = maxf(low_turn[0], absf(rad_to_deg(fv.model.rotation.y - yaw[0])))
+			yaw[0] = fv.model.rotation.y
+			last[0] = h
+		st.run(1)
+		note("struck again after %d ticks: head rises at most %.0f cm per tick" % [at, pop[0] * 100.0])
+		# (the last case leaves 0.26 s for the whole rise)
+		check(pop[0] < (0.17 if at < 60 else 0.25), "struck after %d ticks: gets up, never pops up (%.0f cm/tick)" % [at, pop[0] * 100.0])
+		check(low_turn[0] < 1.0, "struck after %d ticks: no swivel while low (%.2f deg/tick)" % [at, low_turn[0]])
+		check(_body_line()[0] > 1.1, "struck after %d ticks: up when the sim lets go (head %.2f m)" % [at, _body_line()[0]])
+		_done()
+
+
+## Taps of 33 to 150 ms: the arm is straight when the flare fires and stays out long enough to read.
+func test_the_fire_jab_reads() -> void:
+	for hold: int in [2, 5, 7, 9]:
+		_stage(false, Sim.Element.FIRE)
+		st.run(90)
+		var S := FighterAnimRig.S
+		var chest := func() -> float:
+			var q := fv.skel.get_bone_global_pose(fv.rig._bi[S.CHEST]).basis
+			return atan2(q.x.x, q.x.z)
+		var reach := func() -> float:
+			return (fv.rig.hand_world[1] - p.pos).dot(p.forward())
+		var rest: float = reach.call()
+		var yaw0: float = chest.call()
+		var hips0 := fv.skel.get_bone_global_pose(fv.rig._bi[S.HIPS]).origin.z
+		st.h.press(p, "attack")
+		var fired := [-1.0, 0.0, 0, 0.0, 0.0]        # reach at contact, peak, ticks out, chest turn, hip drive
+		for k in 40:
+			if k == hold:
+				st.h.release(p, "attack")
+			st.run(1)
+			var r: float = float(reach.call()) - rest
+			if fired[0] < 0.0 and p.action != null and p.action.phase == ActionInst.P.ACTIVE:
+				fired[0] = r
+			fired[1] = maxf(fired[1], r)
+			fired[2] += int(r > 0.25)
+			fired[3] = maxf(fired[3], rad_to_deg(absf(wrapf(float(chest.call()) - yaw0, -PI, PI))))
+			fired[4] = maxf(fired[4], fv.skel.get_bone_global_pose(fv.rig._bi[S.HIPS]).origin.z - hips0)
+		note("jab held %d ticks: hand +%.0f cm at contact, +%.0f peak, out for %d ticks, chest %.0f deg, hips %.0f cm" % [hold,
+			fired[0] * 100.0, fired[1] * 100.0, fired[2], fired[3], fired[4] * 100.0])
+		check(fired[0] > 0.28, "held %d: the arm is out when the flare fires (%.0f cm)" % [hold, fired[0] * 100.0])
+		check(fired[1] > 0.38 and fired[2] >= 9, "held %d: a long, held extension (%.0f cm, %d ticks)" % [hold, fired[1] * 100.0, fired[2]])
+		check(fired[4] > 0.06, "held %d: the hips drive in (%.0f cm)" % [hold, fired[4] * 100.0])
+		_done()
+
+
+func test_attacks_settle_instead_of_freezing() -> void:
+	for e in 4:
+		_stage(false, e)
+		st.run(90)
+		st.h.press(p, "attack")
+		st.run(2)
+		st.h.release(p, "attack")
+		var frozen := [0]
+		var settled := [0]
+		st.run(80, func(_k: int) -> void:
+			if p.action != null and not fv.ap.is_playing() and not fv.rig.loco_on:
+				frozen[0] += 1
+			if p.action != null and fv.rig.loco_on:
+				settled[0] += 1)
+		note("%s: %d recovery ticks spent settling" % [Sim.ELEMENT_NAMES[e], settled[0]])
+		check(frozen[0] <= 1, "%s: no frozen last frame during recovery (%d ticks)" % [Sim.ELEMENT_NAMES[e], frozen[0]])
+		_done()
+
+
+func test_heavy_blocks_carry_weight() -> void:
+	var went := []
+	for bal: float in [6.0, 28.0]:
+		_stage(false, Sim.Element.WATER)
+		st.h.press(p, "guard")
+		st.run(60)
+		var rest := fv.rig._head_pos
+		check(_strike(p.forward(), 10.0, bal) == "block", "setup: blocked")
+		var back := 0.0
+		var tip := 0.0
+		var fold := 0.0
+		for k in 24:
+			st.run(1)
+			back = maxf(back, rest.z - fv.rig._head_pos.z)
+			tip = maxf(tip, rad_to_deg(fv.rig.hits.torso.length()))
+			fold = maxf(fold, rad_to_deg(fv.rig.hits.fold))
+		note("block, balance damage %.0f: head back %.1f cm, torso %.1f deg, elbows %.0f deg" % [bal, back * 100.0, tip, fold])
+		went.append(back)
+		_done()
+	check(went[0] < 0.06, "a light block stays a tap (%.1f cm)" % (went[0] * 100.0))
+	check(went[1] > 0.085 and went[1] < 0.14, "a heavy block drives the body back (%.1f cm)" % (went[1] * 100.0))
+
+
+func test_block_recoils_without_leaving_the_guard() -> void:
+	_stage(false, Sim.Element.WATER)
+	st.h.press(p, "guard")
+	st.run(40)
+	st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 10.0, "balance": 20.0, "attacker": -1,
+		"from": p.pos + p.forward(), "knock": -p.forward() * 5.0, "kind": "t"})
+	st.run(3)
+	check(fv.rig.hits.last_kind == "block" and fv.rig.hits.awake, "a guarded hit kicks the recoil springs")
+	check(fv._cur == "guard", "the guard clip keeps playing (%s)" % fv._cur)
+	_done()
+
+
+func test_teleport_reset_and_time_scale() -> void:
+	_stage(true)
+	st.h.it(p).move = Vector3(1, 0, 0)
+	st.run(40)
+	st.reset_stats()
+	p.pos = Vector3(-9, 0.02, -2)                 # across the arena in one tick
+	st.run(1)
+	var hips := fv.skel.global_transform.origin
+	for i in fv.rig.secondary.point_count():
+		check(fv.rig.secondary.point(i).distance_to(hips) < 2.3, "cloth follows a teleport")
+	st.run(30)
+	fv.snap(p)                                    # round reset
+	st.run(10)
+	for dt in [1.0 / 120.0, 1.0 / 20.0, 1.0 / 600.0, 0.0, 0.3]:   # fast display, hitch, slow motion, pause, stall
+		st.frame_dt = dt
+		st.run(40)
+		check(st.bad == 0, "poses stay valid at dt %.4f" % dt)
+		for i in fv.rig.secondary.point_count():
+			check(fv.rig.secondary.point(i).distance_to(fv.global_position) < 2.3, "cloth stays on the body at dt %.4f" % dt)
+	_done()
+
+
+func test_cloth_hangs_streams_and_stays_out_of_the_legs() -> void:
+	_stage(true, Sim.Element.EARTH, Vector3(0, 0, 9))
+	st.run(120)
+	var sec := fv.rig.secondary
+	check(sec.chain_count == 3 and sec.point_count() == 8, "two sash tails and one hair chain are found")
+	var tip := sec.point(2) - fv.global_position
+	check(tip.y < 0.85, "the sash hangs down at rest (tip at %.2f m)" % tip.y)
+	st.h.it(p).move = Vector3(0, 0, -1)
+	var worst := 0.0
+	var lift := 0.0
+	for k in 60:
+		st.run(1)
+		lift = maxf(lift, sec.point(2).y)
+		for side in 2:
+			var hip := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.LEGS_FROM + side * 4]).origin
+			var knee := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.LEGS_FROM + side * 4 + 1]).origin
+			for i in range(1, 6):
+				var q := Geometry3D.get_closest_point_to_segment(sec.point(i), hip, knee)
+				worst = maxf(worst, FighterSecondaryMotion.THIGH_R - q.distance_to(sec.point(i)))
+	check(worst < 0.035, "tails stay out of the thighs while running (deepest %.1f mm)" % (worst * 1000.0))
+	check(lift > 0.80, "tails stream behind a runner (tip up to %.2f m)" % lift)
+	_done()
+
+
+func test_missing_chains_and_outfits_are_no_ops() -> void:
+	_stage(false)
+	check(fv.rig.secondary == null or fv.rig.secondary.chain_count > 0, "no chains, no solver")
+	fv.set_outfit("mason")
+	fv.set_outfit("nobody")
+	check(fv.play_victory() >= 0.0 and fv.play_defeat() >= 0.0, "round-end helpers are safe without clips")
+	_done()
+
+
+func test_set_outfit_switches_and_recolours() -> void:
+	var model := Node3D.new()
+	var src := StandardMaterial3D.new()
+	src.resource_name = "cloth_main"
+	for nm: String in ["body", "outfit_mason_vest", "outfit_mason_hood", "outfit_tide_coat"]:
+		var mi := MeshInstance3D.new()
+		mi.name = nm
+		var m := BoxMesh.new()
+		m.material = src
+		mi.mesh = m
+		model.add_child(mi)
+	var v := FighterView.new()
+	v.add_child(model)
+	v.model = model
+	v.colors = {"cloth_main": Color(0.2, 0.4, 0.6)}
+	v._collect_outfits(model)
+	v._recolor(model)
+	v._show_default_outfit()
+	check(model.get_node("outfit_mason_vest").visible and not model.get_node("outfit_tide_coat").visible, "one outfit shows before any choice")
+	v.set_outfit("dummy")
+	check(model.get_node("outfit_mason_vest").visible and not model.get_node("outfit_tide_coat").visible, "an unknown id keeps the default")
+	v.set_outfit("mason")
+	check(model.get_node("outfit_mason_vest").visible and model.get_node("outfit_mason_hood").visible, "the chosen outfit is shown")
+	check(not model.get_node("outfit_tide_coat").visible and model.get_node("body").visible, "others are hidden, the body stays")
+	v.set_outfit("tide")
+	check(model.get_node("outfit_tide_coat").visible and not model.get_node("outfit_mason_vest").visible, "switching works")
+	var a: BaseMaterial3D = model.get_node("body").get_surface_override_material(0)
+	var b: BaseMaterial3D = model.get_node("outfit_tide_coat").get_surface_override_material(0)
+	check(a != null and a == b and a.albedo_color.is_equal_approx(Color(0.2, 0.4, 0.6)), "outfit meshes share the fighter's recoloured material")
+	v.free()
+
+
+func test_landing_stopping_banking_and_look() -> void:
+	_stage(false, Sim.Element.AIR)
+	st.run(30)
+	st.h.press(p, "tech")
+	st.run(4)
+	st.h.release(p, "tech")
+	var low := 0.0
+	for k in 120:
+		st.run(1)
+		low = minf(low, fv.rig.land_y)
+	check(low < -0.06 and low > -0.24, "landing compresses the legs (%.0f mm)" % (low * 1000.0))
+	check(absf(fv.rig.land_y) < 0.004, "and springs back (%.1f mm)" % (fv.rig.land_y * 1000.0))
+	# setting off leans forward, stopping rocks back and settles
+	o.pos = Vector3(0, 0, -15)
+	st.h.it(p).move = Vector3(0, 0, -1)
+	var fwd := 0.0
+	for k in 40:
+		st.run(1)
+		fwd = maxf(fwd, fv.rig.lean.x)
+	st.h.it(p).move = Vector3.ZERO
+	var back := 0.0
+	for k in 60:
+		st.run(1)
+		back = minf(back, fv.rig.lean.x)
+	check(fwd > 0.02 and back < -0.02, "acceleration lean %.1f deg, braking lean %.1f deg" % [rad_to_deg(fwd), rad_to_deg(back)])
+	st.run(60)
+	check(fv.rig.lean.length() < 0.01, "the lean settles (%.3f)" % fv.rig.lean.length())
+	# running a circle to the right banks to the right
+	var bank := 0.0
+	for k in 60:
+		var a := k * 0.05
+		st.h.it(p).move = Vector3(sin(a), 0, -cos(a))      # -Z turning toward +X: the runner's right
+		st.run(1)
+		if k > 20:
+			bank += fv.rig.lean.y / 39.0
+	check(bank > 0.04, "turning right banks right (%.1f deg)" % rad_to_deg(bank))
+	note("land %.0f mm, start %.1f deg, stop %.1f deg, bank %.1f deg" % [low * 1000.0, rad_to_deg(fwd), rad_to_deg(back), rad_to_deg(bank)])
+	# the head follows a target within its limits, without snapping
+	st.h.it(p).move = Vector3.ZERO
+	st.run(90)
+	fv.rig.look_yaw = 0.0
+	var step_max := 0.0
+	var last := fv.rig.look_yaw
+	o.pos = p.pos + p.forward().rotated(Vector3.UP, 1.2) * 5.0
+	for k in 40:
+		st.run(1)
+		step_max = maxf(step_max, absf(fv.rig.look_yaw - last))
+		last = fv.rig.look_yaw
+		check(absf(fv.rig.look_yaw) <= FighterAnimRig.LOOK_YAW_MAX, "look yaw is clamped")
+	check(step_max < 0.14, "the head turns smoothly (%.1f deg per frame)" % rad_to_deg(step_max))
+	_done()
+
+
+func test_perfect_guard_plays_the_deflect_and_idle_uses_the_stance() -> void:
+	_stage(false, Sim.Element.WATER)
+	st.run(30)
+	check(fv.rig.loco.dominant() == "stance_water", "idle shows the element stance (%s)" % fv.rig.loco.dominant())
+	st.h.press(p, "guard")
+	st.run(3)
+	var res := st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": 10.0, "balance": 20.0, "attacker": -1,
+		"from": p.pos + p.forward(), "kind": "t"})
+	st.run(2)
+	check(res == "perfect" and fv._cur == "deflect", "a perfect guard parries (%s, %s)" % [res, fv._cur])
+	st.run(40)
+	check(fv._cur == "guard", "and returns to the guard (%s)" % fv._cur)
+	_done()
+
+
+func test_cost_per_fighter() -> void:
+	for lod in [0, 1]:
+		_stage(true)
+		AnimRigSettings.force_lod = lod
+		for k in 4:
+			st.add(st.h.actor("X%d" % k, Vector3(-6 + k * 3, 0, 8), 1, {}, k), true)
+		st.watch = false
+		for m: Array in [["idle", Vector3.ZERO], ["diagonal walk", Vector3(0.4, 0, 0.35)], ["run", Vector3(0, 0, 1)], ["struck", Vector3.ZERO]]:
+			for a in st.world.actors:
+				st.h.it(a).move = m[1]
+			st.run(20)
+			var best_r := INF
+			var best_m := INF
+			for rep in 12:
+				if m[0] == "struck":
+					for a in st.world.actors:
+						a.balance = 100.0
+						a.health = 100.0
+						st.world.hit_actor(a, {"attack_id": st.world.new_attack_id(), "damage": 1.0, "balance": 1.0, "attacker": -1,
+							"from": a.pos + Vector3(1, 0, 0), "kind": "t"})
+				st.h.step(1)
+				for a in st.world.actors:
+					st.views[a.id].push_state(a)
+				var t0 := Time.get_ticks_usec()
+				for a in st.world.actors:
+					st.views[a.id].render(a, 1.0, Sim.DT)
+				var t1 := Time.get_ticks_usec()
+				for a in st.world.actors:
+					st.views[a.id].ap.advance(Sim.DT)
+				var t2 := Time.get_ticks_usec()
+				for a in st.world.actors:
+					st.views[a.id].rig._process_modification_with_delta(Sim.DT)
+				var t3 := Time.get_ticks_usec()
+				best_r = minf(best_r, float(t1 - t0) / st.world.actors.size())
+				best_m = minf(best_m, float(t3 - t2) / st.world.actors.size())
+			note("LOD %d %s, 6 fighters: view %.0f us + rig %.0f us = %.3f ms per fighter" % [lod, m[0], best_r, best_m, (best_r + best_m) / 1000.0])
+			check(best_r + best_m < 600.0, "cost per fighter stays far from the frame budget")
+		_done()
