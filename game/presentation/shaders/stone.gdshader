@@ -124,7 +124,7 @@ void fragment() {
 		vec3 rd = normalize(v_rest);
 		vec3 w = pow(abs(mix(rn, rd, soft)), vec3(5.0));
 		w /= w.x + w.y + w.z;
-		vec4 cr = crust_tri(v_rest * 0.46 + u_seed * 0.071 + vec3(0.0, u_time * 0.010 * soft, 0.0), w);
+		vec4 cr = crust_tri(v_rest * mix(0.46, 0.33, soft) + u_seed * 0.071 + vec3(0.0, u_time * 0.010 * soft, 0.0), w);
 		float facing = dot(rd, u_side) * 0.5 + 0.5;
 		float lim = smoothstep(0.0, 1.0, length(u_side));
 		// local temperature: the heater's side leads by up to a third
@@ -132,8 +132,10 @@ void fragment() {
 		// solid stage: glow only inside fissures, which widen as it heats; molten stage: rafts of skin on bright rock
 		float cover_solid = mix(1.04, 0.70, smoothstep(0.05, 1.0, T));
 		float cover_melt = mix(0.50, 0.97, u_crust) - 0.12 * lim * (facing - 0.5);
-		float cover = mix(cover_solid, cover_melt, soft);
-		float e = mix(0.035, 0.09, soft);
+		// melt pools low and bares itself in places; elsewhere skins have drifted together into one dark raft
+		cover_melt += (0.95 * (patches - 0.5) - 0.20 * dot(rd, u_down)) * (1.0 - 0.8 * u_crust);
+		float cover = mix(cover_solid, clamp(cover_melt, 0.16, 1.02), soft);
+		float e = mix(0.035, 0.13, soft);
 		float glow = smoothstep(cover - e, cover + e, cr.g);
 		float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.06), 0.0, 1.0);
 		float temp = mix(0.24 + 0.26 * T + 0.24 * depth * T, 0.46 + 0.34 * depth + 0.10 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);

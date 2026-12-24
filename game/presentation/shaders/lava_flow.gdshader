@@ -61,7 +61,7 @@ vec3 surface(float s, float x, out float h_out, out vec3 ground) {
 	float near = 1.0 - smoothstep(0.0, 1.0, s);
 	vec3 c = p.xyz + fw * (s < 0.0 ? -s : 0.0) - fw * round_off * x * x * 0.26 + fw * lob * 0.125 * near * (1.0 - x * x * 0.4);
 	float edge_n = texture(crust_tex, vec2(seed * 0.3 + 0.2 * sign(x), (travel - s) * 0.22)).r - 0.5;
-	float wob = 1.0 + edge_n * 0.34 * smoothstep(0.1, 0.8, s) + 0.05 * sin((travel - s) * 5.0 + sign(x) * 1.3);
+	float wob = 1.0 + edge_n * 0.62 * smoothstep(0.1, 0.8, s) + 0.07 * sin((travel - s) * 4.1 + sign(x) * 1.3) + 0.05 * sin((travel - s) * 9.7 - sign(x) * 0.7);
 	float hw = max(p.w, 0.02) * plan * wob * mix(0.45, 1.0, grow);
 	// height along the flow: steep snout, full body for a metre, long thin tail
 	float snout = pow(clamp(back / 0.62, 0.0, 1.0), 0.60);

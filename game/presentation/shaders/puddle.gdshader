@@ -48,9 +48,9 @@ void fragment() {
 	float depth = smoothstep(0.0, 0.45, d);
 	vec3 water_c = mix(vec3(0.020, 0.030, 0.032), vec3(0.022, 0.085, 0.105), depth);
 	float caustic = b.a * a.b * depth * 0.16;
-	vec3 col = water_c + sky * fres * film + sun_color * glint * film + vec3(0.25, 0.45, 0.45) * caustic;
-	col += sky * smoothstep(0.03, 0.0, abs(d - 0.012)) * 0.22;
-	float al = wet * 0.52 + film * (0.10 + 0.16 * depth) + fres * film * 0.75;
+	vec3 col = water_c + sky * fres * film * 0.55 + sun_color * glint * film + vec3(0.25, 0.45, 0.45) * caustic;
+	col += sky * smoothstep(0.03, 0.0, abs(d - 0.012)) * 0.07;
+	float al = wet * 0.60 + film * (0.10 + 0.16 * depth) + fres * film * 0.75;
 	if (frozen > 0.001) {
 		vec4 ice = texture(ice_tex, wp * 0.55);
 		float fr = smoothstep(1.0 - frozen, 1.2 - frozen, 0.35 + 0.35 * ice.g + (1.0 - depth) * 0.4);

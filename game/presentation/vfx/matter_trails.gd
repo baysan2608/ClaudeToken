@@ -47,7 +47,7 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 			var step: float = 0.24 if hostile else 0.36
 			while s.dist > step:
 				s.dist -= step
-				var back: Vector3 = pos - b.vel / sp * (r * 0.7 + f.rng.randf() * step)
+				var back: Vector3 = pos - b.vel / sp * (r * 0.7 + s.dist)
 				if heat < 0.35:
 					f.puff(VfxFields.DUST, back + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * r * 0.25, b.vel * 0.10, r * 0.40, r * (1.15 + 0.6 * f.rng.randf()),
 						0.50 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.46 if hostile else 0.34, 2.0, 0.0, floor_y, f.rng.randf_range(-1, 1))
@@ -61,7 +61,7 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 				s.dist -= 0.20
 				var k: float = clampf(sp / 5.0, 0.25, 1.0)
 				var side := Vector3(b.vel.z, 0.0, -b.vel.x) / sp * f.rng.randfn() * 0.5
-				f.puff(VfxFields.DUST, Vector3(pos.x, floor_y + 0.05, pos.z) - b.vel / sp * r * 0.6 + side * r, b.vel * 0.18 + side * 0.9 + Vector3.UP * 0.35, r * 0.35,
+				f.puff(VfxFields.DUST, Vector3(pos.x, floor_y + 0.05, pos.z) - b.vel / sp * (r * 0.6 + s.dist) + side * r, b.vel * 0.18 + side * 0.9 + Vector3.UP * 0.35, r * 0.35,
 					r * (0.9 + 0.8 * f.rng.randf()), 0.7 + 0.6 * f.rng.randf(), VfxFields.DUST_TINT, 0.46 * k, 2.6, 0.12, floor_y, f.rng.randf_range(-1, 1))
 				if f.rng.randf() < 0.35 * k:
 					f.chip(VfxFields.STONE, Vector3(pos.x, floor_y + 0.03, pos.z), b.vel * 0.5 + side * 2.0 + Vector3.UP * 1.4 * k, 0.010 + 0.018 * f.rng.randf(), 1.0, VfxFields.ROCK_TINT * 1.4, floor_y)
@@ -106,7 +106,7 @@ static func steam(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, 
 		var o := Vector3(f.rng.randfn(), 0.0, f.rng.randfn()) * (0.16 + 0.22 * k)
 		var s1: float = (0.40 + 0.45 * f.rng.randf()) * (0.6 + 0.7 * k)
 		f.puff(VfxFields.STEAM, Vector3(pos.x, maxf(pos.y - 0.25, floor_y + 0.05), pos.z) + o, Vector3(o.x, 1.1 + 1.0 * f.rng.randf(), o.z), s1 * 0.28, s1,
-			1.2 + 1.1 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.36, 1.1, 0.9, floor_y, f.rng.randf_range(-0.35, 0.35))
+			1.2 + 1.1 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.24, 1.1, 0.9, floor_y, f.rng.randf_range(-0.35, 0.35))
 
 
 static func ice(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, f: VfxFields) -> void:

@@ -51,7 +51,7 @@ func _emit(o: Vector3, floor_y: float) -> void:
 		var reach: float = _length * (0.30 + 0.72 * u) * r.randf_range(0.9, 1.06)
 		var d: Vector3 = f.in_cone(_dir, 0.13 + 0.05 * u)
 		var s1: float = (0.13 + 0.27 * u) * w * k * r.randf_range(0.8, 1.25)
-		f.flame(o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.36 + 0.24 * r.randf() + 0.06 * u, 0.95 + 0.45 * _intensity, drag,
+		f.flame(o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.36 + 0.24 * r.randf() + 0.06 * u, 0.80 + 0.38 * _intensity, drag,
 			1.6, 0.085, 0.45 + 0.35 * u, r.randf() * 0.07)
 	# rolling body behind the head
 	for i in f.amount(5.0 * _intensity + 2.0):

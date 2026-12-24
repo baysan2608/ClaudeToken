@@ -6,6 +6,8 @@ extends OmniLight3D
 ## pools do not trade a light back and forth).
 
 const MAX_LIT: int = 3
+## Render layer (bit) of the arena-wide chip / mark fields, which effect lights skip.
+const FIELD_LAYER: int = 1 << 9
 
 static var _all: Array[VfxLight] = []
 
@@ -18,6 +20,7 @@ func _init() -> void:
 	shadow_enabled = false
 	omni_attenuation = 1.8
 	light_specular = 0.35
+	light_cull_mask = 0xFFFFF & ~FIELD_LAYER
 	light_energy = 0.0
 	visible = false
 

@@ -88,10 +88,10 @@ void fragment() {
 		float n = 0.0;
 		float s = an * 3.5 + v_k.z * 30.0;
 		n = abs(sin(s)) * 0.55 + abs(sin(s * 2.3 + 1.7)) * 0.45;
-		float reach = mix(0.22, 1.0, pow(n, 2.5)) * (0.55 + 0.45 * e);
+		float reach = mix(0.16, 1.0, n * n * n * n * n) * (0.55 + 0.45 * e);
 		float spike = smoothstep(reach, reach * 0.25, r) * smoothstep(0.55 * k, 0.55 * k + 0.25, r + 0.18 * (1.0 - k));
-		light = (spike + exp(-r * r * 34.0) * (1.0 - k)) * (1.0 - k);
-		body = light * 0.4;
+		light = (spike * spike * 1.25 + exp(-r * r * 40.0) * (1.0 - k)) * (1.0 - k);
+		body = light * 0.18;
 	} else {
 		float a = 0.15 + 0.80 * e;
 		float fall = smoothstep(a - 0.30, a, r) * (1.0 - smoothstep(a, a + 0.02, r));

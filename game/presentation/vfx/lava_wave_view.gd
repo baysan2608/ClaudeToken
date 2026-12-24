@@ -178,7 +178,7 @@ func advance(dt: float) -> void:
 	# floor scorched under the front; the marks keep glowing at the banks for a moment after it passed
 	if _travel - _scorch_at > 0.5 or _scorch_at == 0.0:
 		_scorch_at = maxf(_travel, 0.001)
-		f.mark("scorch", _front - _dir * 0.2, _hw * 1.75, 18.0, Vector3.UP, Color.WHITE, 0.95, 1.1, 0.0)
+		f.mark("scorch", _front - _dir * 0.2, _hw * 1.55, 18.0, Vector3.UP, Color.WHITE, 0.92, 0.75, 0.0)
 	_emit += dt * (4.0 + 9.0 * minf(_speed, 3.0) / 3.0) * _melt * VfxFields.DENSITY[VfxMaterials.quality]
 	while _emit > 1.0:
 		_emit -= 1.0

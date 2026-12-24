@@ -11,8 +11,8 @@ extends Node3D
 ## first lava glow, first bolt). After each scenario load two imperceptible arena-wide lights touch
 ## everything in view, one and then both, so both variants compile during load instead.
 const WARM_LIGHT_FRAMES := 4
-## Sim ticks of history a flying stream shows behind its body (0.2 s).
-const STREAM_TICKS := 12
+## Sim ticks of history a flying stream shows behind its body (0.23 s).
+const STREAM_TICKS := 14
 
 var pool: VfxPool
 var world: CombatWorld
@@ -109,7 +109,7 @@ func render(alpha: float) -> void:
 				sv.set_thermal(heat, b.liquid)
 				sv.set_crust(_crust(b))
 				var hostile := _hostile(b)
-				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), hostile)
+				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), hostile, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
 				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, hostile, dt, pool.fields)
 			"wave":
 				_update_wave(b, n, p, v)
@@ -152,7 +152,7 @@ func render(alpha: float) -> void:
 					var u := float(k) / maxf(1.0, cnt)
 					# the tail lags, sags and thins out; the head is a heavy lump of water
 					_tmp_p[k] = (tr[k] if k < cnt else p) - Vector3(0.0, 0.16 * (1.0 - u) * (1.0 - u), 0.0)
-					_tmp_w[k] = b.radius * lerpf(0.22, 1.05, pow(u, 1.4))
+					_tmp_w[k] = b.radius * lerpf(0.34, 1.10, pow(u, 1.25))
 				var wr := n as WaterRibbonView
 				wr.set_points(_tmp_p, _tmp_w)
 				wr.set_motion(b.vel, _floor_at(p))

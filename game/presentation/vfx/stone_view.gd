@@ -78,8 +78,9 @@ func set_radius(radius: float) -> void:
 	_mesh_inst.scale *= k
 
 
-## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none).
-func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, hostile: bool = false) -> void:
+## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none). floor_y: ground height below it;
+## a resting stone is seated on it even if the body was placed a little high.
+func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, hostile: bool = false, floor_y: float = INF) -> void:
 	_time += dt
 	var speed: float = vel.length()
 	var flat := Vector3(vel.x, 0.0, vel.z)
@@ -109,7 +110,10 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 			_w = _w.lerp(axis / maxf(r * 0.94, 0.05), 1.0 - exp(-dt * 18.0))
 		else:
 			_settle(dt)
-		_lift = lerpf(_lift, _rest_lift(), 1.0 - exp(-dt * 22.0))
+		var seat: float = _rest_lift()
+		if floor_y != INF:
+			seat += clampf(floor_y + 0.8 * _radius - pos.y, -0.35, 0.35)
+		_lift = lerpf(_lift, seat, 1.0 - exp(-dt * 22.0))
 	else:
 		if _was_held or not _was_air:
 			# launched or thrown: backspin from the push plus this stone's own wobble axis

@@ -88,6 +88,8 @@ func _init() -> void:
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i == CHIP and VfxMaterials.quality >= 1 \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i == CHIP or i == MARK:
+			mi.layers = VfxLight.FIELD_LAYER       # sun and sky only: their bounds touch every omni in the arena
 		mi.visible = false
 		add_child(mi)
 		_mm.append(mm)
@@ -313,4 +315,4 @@ func steam_burst(pos: Vector3, amount01: float, floor_y: float, spread: float = 
 		var o := Vector3(rng.randfn(), 0.3 * rng.randfn(), rng.randfn()) * spread
 		var s1: float = (0.42 + 0.35 * rng.randf()) * (0.6 + 0.6 * amount01)
 		puff(STEAM, pos + o, Vector3(o.x * 1.2, 0.8 + 1.1 * rng.randf(), o.z * 1.2), s1 * 0.3, s1, 1.0 + 1.0 * rng.randf(),
-			Color(0.92, 0.95, 0.98), 0.34, 1.3, 0.9, floor_y, rng.randf_range(-0.35, 0.35), rng.randf() * 0.25)
+			Color(0.92, 0.95, 0.98), 0.25, 1.3, 0.9, floor_y, rng.randf_range(-0.35, 0.35), rng.randf() * 0.25)
