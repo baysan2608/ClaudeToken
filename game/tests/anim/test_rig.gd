@@ -1,6 +1,8 @@
 extends TestCase
 ## FighterView + FighterAnimRig stepped through real sim situations (see AnimTestStage).
 
+const ADDED_MAX := 35.0     # deg per frame the rig may add to the authored motion when it cuts between clips
+
 var root: Window
 var st: AnimTestStage
 var p: ActorState
@@ -37,6 +39,7 @@ func test_locomotion_is_smooth_and_feet_do_not_skate() -> void:
 		st.run(70)
 		note("move %s: pop %.1f deg/frame (%s), planted slide %.1f mm/frame, gap %.1f / %.1f mm" % [m, rad_to_deg(st.max_pop), st.pop_what,
 			st.max_slide * 1000.0, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+		check(st.max_foot_gap < 0.03 and st.min_sole > -0.03, "move %s: planted soles within 3 cm (%.1f / %.1f mm)" % [m, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
 		check(st.max_pop < deg_to_rad(30.0), "no joint pops (%.1f deg, %s)" % [rad_to_deg(st.max_pop), st.pop_what])
 		check(st.max_slide < 0.013, "planted feet do not skate (%.1f mm/frame)" % (st.max_slide * 1000.0))
 		check(st.min_sole > -0.005, "soles never sink into the floor (%.1f mm)" % (st.min_sole * 1000.0))
@@ -53,7 +56,11 @@ func test_actions_blend_without_pops() -> void:
 			st.run(int(spec[1]))
 			st.h.release(p, spec[0])
 			st.run(70)
-			note("%s %s %d ticks: pop %.1f deg (%s) gap %.1f / %.1f mm" % [Sim.ELEMENT_NAMES[e], spec[0], spec[1], rad_to_deg(st.max_pop), st.pop_what,
+			var what := "%s %s %d ticks" % [Sim.ELEMENT_NAMES[e], spec[0], spec[1]]
+			note("%s: pop %.1f deg (%s), added by the rig %.1f deg (%s), gap %.1f / %.1f mm" % [what, rad_to_deg(st.max_pop), st.pop_what,
+				rad_to_deg(st.max_added), st.added_what, st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
+			check(rad_to_deg(st.max_added) < ADDED_MAX, "%s: blending adds %.1f deg/frame over the clip (%s)" % [what, rad_to_deg(st.max_added), st.added_what])
+			check(st.max_foot_gap < 0.03 and st.min_sole > -0.03, "%s: planted soles within 3 cm (%.1f / %.1f mm)" % [what,
 				st.max_foot_gap * 1000.0, st.min_sole * 1000.0])
 		_done()
 

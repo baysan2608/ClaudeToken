@@ -13,6 +13,10 @@ var frame_dt := Sim.DT
 var max_pop := 0.0                     # rad per frame, largest single-frame change of any base joint
 var pop_what := ""
 var max_slide := 0.0                   # m per frame of a planted foot
+var max_added := 0.0                   # rad per frame beyond what the authored clip itself moves (cuts count in full)
+var added_what := ""
+var _clip_q := {}
+var _clip_name := {}
 var max_foot_gap := 0.0                # m between a planted sole and the ground
 var min_sole := 0.0                    # m, deepest sole under the ground
 var bad := 0                           # NaN / non-normalised poses
@@ -45,6 +49,8 @@ func reset_stats() -> void:
 	pop_what = ""
 	max_slide = 0.0
 	max_foot_gap = 0.0
+	max_added = 0.0
+	added_what = ""
 	min_sole = 0.0
 	bad = 0
 	_last_q.clear()
@@ -70,11 +76,25 @@ func draw(dt: float, alpha: float = 1.0) -> void:
 		if watch and fv.rig.active:
 			# The modifier runs on the deferred skeleton update; call it directly and look at the
 			# result before the skeleton restores the unmodified pose.
+			var own := _clip_motion(a, fv)
 			fv.rig._process_modification_with_delta(dt)
-			_measure(a, fv)
+			_measure(a, fv, own)
 
 
-func _measure(a: ActorState, fv: FighterView) -> void:
+## Rotation of every joint in the clip itself since the last frame; zero on the frame a new clip starts.
+func _clip_motion(a: ActorState, fv: FighterView) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var same: bool = _clip_name.get(a.id, "") == fv._cur
+	_clip_name[a.id] = fv._cur
+	for s in FighterAnimRig.S.COUNT:
+		var q := fv.skel.get_bone_pose_rotation(fv.rig._bi[s])
+		var key := a.id * 100 + s
+		out.append((_clip_q[key] as Quaternion).angle_to(q) if same and _clip_q.has(key) else 0.0)
+		_clip_q[key] = q
+	return out
+
+
+func _measure(a: ActorState, fv: FighterView, own: PackedFloat32Array) -> void:
 	var rig := fv.rig
 	for s in FighterAnimRig.S.COUNT:
 		var q := fv.skel.get_bone_pose_rotation(rig._bi[s])
@@ -86,6 +106,9 @@ func _measure(a: ActorState, fv: FighterView) -> void:
 			if d > max_pop:
 				max_pop = d
 				pop_what = "%s in %s (%s)" % [FighterAnimRig.SLOTS[s], fv._cur, rig.loco.dominant()]
+			if d - own[s] > max_added:
+				max_added = d - own[s]
+				added_what = "%s of %s in %s" % [FighterAnimRig.SLOTS[s], a.name if "name" in a else str(a.id), fv._cur]
 		_last_q[key] = q
 	if not fv.skel.get_bone_pose_position(rig._bi[0]).is_finite():
 		bad += 1

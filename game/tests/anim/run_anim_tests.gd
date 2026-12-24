@@ -5,6 +5,15 @@ extends SceneTree
 var _started := false
 
 
+## A script error aborts a test half way; without this it would still count as passed.
+class ErrorCounter extends Logger:
+	var last := ""
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _notify: bool,
+			error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			last = "%s:%d %s" % [file, line, rationale if rationale != "" else code]
+
+
 func _process(_dt: float) -> bool:
 	if _started:
 		return false
@@ -14,6 +23,8 @@ func _process(_dt: float) -> bool:
 		filter = a
 	var total := 0
 	var failed := 0
+	var errors := ErrorCounter.new()
+	OS.add_logger(errors)
 	var t0 := Time.get_ticks_msec()
 	for f in DirAccess.get_files_at("res://tests/anim"):
 		if not (f.begins_with("test_") and f.ends_with(".gd")):
@@ -26,7 +37,10 @@ func _process(_dt: float) -> bool:
 			var tc: TestCase = script.new()
 			tc.current = f.get_basename() + "." + nm
 			tc.set("root", root)
+			errors.last = ""
 			tc.call(nm)
+			if errors.last != "":
+				tc.failures.append("script error: " + errors.last)
 			total += 1
 			for n in tc.notes:
 				print("  note  ", n)

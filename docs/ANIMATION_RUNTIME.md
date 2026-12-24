@@ -22,7 +22,7 @@ The pass works on 21 local rotations held in plain arrays and touches the skelet
 Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer`'s pose.
 
 ### Feet
-* **LOCKED**: the foot owns a world point; hips, torso and facing move over it. Sole gap to the ground is closed exactly.
+* **LOCKED**: the foot owns a world point; hips, torso and facing move over it. The sole gap is closed and can never exceed 2 cm (`SOLE_SLACK`).
 * **STEP**: when a standing foot is more than 7.5 cm or 24 degrees from where the pose wants it (new stance, turning on the spot,
   knockback, cut into an attack) it steps there with an arc, one foot at a time. This is what replaces sliding.
 * **FREE**: the clip lifts the foot; any leftover offset fades.
@@ -86,7 +86,8 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
   Takes are the `_take_*` functions in `game/tests/anim/anim_lab.gd` (run, strafe, turns, pivot, stances, attacks, run_attack, guard_walk,
   hits, knockdown, edges, steps, jump, evade, tired, idle). `--plain` turns every layer off for comparison, `--tails` adds temporary cloth bones.
 * Tests: `tools/scripts/godot.sh --headless -s res://tests/anim/run_anim_tests.gd [-- filter]` (part of `test_all.sh`). `AnimTestStage`
-  measures joint speed, planted-foot slide, sole height and invalid poses for any situation.
+  measures joint speed (total, and what the rig adds beyond the authored clip), planted-foot slide, sole height and invalid poses for
+  any situation, over all fighters on the stage. A script error inside a test fails it.
 
 ## Adding clips or bones
 A new action clip needs nothing here. A new gait needs an entry in `LocomotionBlender` (clip, stride per cycle, left foot touching down at

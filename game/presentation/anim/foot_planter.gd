@@ -15,6 +15,7 @@ enum M { FREE, LOCKED, STEP }
 
 const CONTACT_IN := 0.026         # m, height above its rest contact where a foot counts as down
 const CONTACT_OUT := 0.045
+const SOLE_SLACK := 0.02          # m, the most a planted sole may hover
 const LOCK_DRIFT_GAIT := 0.13    # m
 const STEP_DRIFT := 0.075         # m, a standing foot steps when it is this far off ...
 const STEP_DRIFT_BOTH := 0.24     # m, ... or this far while the other foot is still in the air
@@ -141,6 +142,8 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 	press = maxf(lerpf(press, h if planted else 0.0, 1.0 - exp(-30.0 * dt)), -0.1)
 	if h < press:
 		press = h
+	elif planted and h - press > SOLE_SLACK:      # a clip pulling away: the foot stays down until it is released
+		press = h - SOLE_SLACK
 	# ---- ground under the foot
 	_query(pos, back, floor_y, arena)
 	var g := maxf(_g_ball, _g_heel)
