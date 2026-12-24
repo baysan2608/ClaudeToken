@@ -34,6 +34,7 @@ var scenario_id := ""
 var scen_def := {}
 var intents := {}
 var autoplay: Autoplay = null
+var capture := CaptureTools.from_args()   # null in normal play
 var _launcher := {}
 var _launch_t := 0.0
 var _launch_i := 0
@@ -255,6 +256,11 @@ func _reset_progress() -> void:
 	load_scenario(scenario_id)
 
 
+func _exit_tree() -> void:
+	if capture:
+		capture.report()
+
+
 func _notification(what: int) -> void:
 	# OS interruption (call, notification centre, app switch): release every touch
 	# and pause, so nothing stays held or keeps charging in the background.
@@ -438,6 +444,8 @@ func _process(dt: float) -> void:
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
 	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
+	if capture:
+		capture.apply(self, dt)
 	fx.update_continuous(dt)
 	hub.set_context(_hud_context(tgt))
 	if hud.show_debug:

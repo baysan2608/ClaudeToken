@@ -1,0 +1,85 @@
+class_name CaptureTools
+extends RefCounted
+## Developer capture helpers, active only with command-line flags (after `--`):
+##   --cam=px,py,pz,lx,ly,lz[,fov]   fixed camera (position, look-at point)
+##   --cam=orbit:who,dist,height,deg_per_s[,start_deg][,fov]   orbit "player" or "opponent"
+##   --nohud                          hide HUD and touch UI
+##   --stats                          print draw calls / primitives / video memory at exit
+## Used by tools/scripts/capture.sh. Never changes the simulation.
+
+var fixed := false
+var orbit := ""
+var nohud := false
+var stats := false
+var _p := PackedFloat64Array()
+var _t := 0.0
+var _frames := 0
+var _draws := 0.0
+var _draws_max := 0.0
+var _prims := 0.0
+var _prims_max := 0.0
+
+
+static func from_args() -> CaptureTools:
+	var c := CaptureTools.new()
+	var used := false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cam=orbit:"):
+			var parts := a.substr(12).split(",")
+			c.orbit = parts[0]
+			for k in range(1, parts.size()):
+				c._p.append(float(parts[k]))
+			used = true
+		elif a.begins_with("--cam="):
+			for s in a.substr(6).split(","):
+				c._p.append(float(s))
+			c.fixed = c._p.size() >= 6
+			used = true
+		elif a == "--nohud":
+			c.nohud = true
+			used = true
+		elif a == "--stats":
+			c.stats = true
+			used = true
+	return c if used else null
+
+
+func apply(g: Game, dt: float) -> void:
+	_t += dt
+	if nohud:
+		g.hud.visible = false
+		for c in g.hub.get_children():
+			if c is CanvasLayer:
+				(c as CanvasLayer).visible = false
+	var cam := g.cam.cam
+	if fixed:
+		cam.global_transform = Transform3D(Basis.IDENTITY, Vector3(_p[0], _p[1], _p[2])).looking_at(Vector3(_p[3], _p[4], _p[5]), Vector3.UP)
+		if _p.size() > 6:
+			cam.fov = _p[6]
+	elif orbit != "":
+		var a: ActorState = g.opponent if orbit == "opponent" and g.opponent else g.player
+		var fv: Node3D = g.fighters[a.id]
+		var c := fv.global_position + Vector3(0, 1.0, 0)
+		var ang := deg_to_rad((_p[3] if _p.size() > 3 else 0.0) + _p[2] * _t) + a.facing
+		var pos := c + Vector3(sin(ang) * _p[0], _p[1] - 1.0, cos(ang) * _p[0])
+		cam.global_transform = Transform3D(Basis.IDENTITY, pos).looking_at(c, Vector3.UP)
+		if _p.size() > 4:
+			cam.fov = _p[4]
+	if stats:
+		_frames += 1
+		var d := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		var n := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		_draws += d
+		_prims += n
+		_draws_max = maxf(_draws_max, d)
+		_prims_max = maxf(_prims_max, n)
+
+
+func report() -> void:
+	if not stats or _frames == 0:
+		return
+	var mb := 1.0 / 1048576.0
+	print("[stats] frames %d  draw calls avg %.0f max %.0f  primitives avg %.0fk max %.0fk  texture mem %.1f MB  buffer mem %.1f MB" % [
+		_frames, _draws / _frames, _draws_max, _prims / _frames / 1000.0, _prims_max / 1000.0,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) * mb,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) * mb])

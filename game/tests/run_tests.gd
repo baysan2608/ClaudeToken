@@ -1,12 +1,21 @@
 extends SceneTree
-## Headless test runner: tools/scripts/godot.sh --headless -s res://tests/run_tests.gd [-- filter]
+## Headless test runner: tools/scripts/godot.sh --headless -s res://tests/run_tests.gd [-- filter] [--shard=i/n]
+## --shard runs every n-th test starting at i (0-based), so tools/scripts/test_all.sh can use several cores.
 ## Runs every test_* method of every res://tests/sim/test_*.gd. Exit code 1 on failure.
 
 func _init() -> void:
 	var filter := ""
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0:
-		filter = args[0]
+	var shard := 0
+	var shards := 1
+	for a in args:
+		if a.begins_with("--shard="):
+			var sp := a.substr(8).split("/")
+			shard = int(sp[0])
+			shards = maxi(1, int(sp[1]))
+		else:
+			filter = a
+	var index := -1
 	var total := 0
 	var failed := 0
 	var dir := DirAccess.open("res://tests/sim")
@@ -23,6 +32,9 @@ func _init() -> void:
 			if not mname.begins_with("test_"):
 				continue
 			if filter != "" and not (f + ":" + mname).contains(filter):
+				continue
+			index += 1
+			if index % shards != shard:
 				continue
 			var tc: TestCase = script.new()
 			tc.current = f.get_basename() + "." + mname

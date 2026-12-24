@@ -18,6 +18,14 @@ if [[ -z "${GODOT_BIN:-}" ]]; then
   echo "Godot 4.7.2 not found. Install it (godotengine.org) or set GODOT_BIN=/path/to/Godot" >&2
   exit 1
 fi
+# Parallel cloud checkouts (git worktrees): keep each one's user:// data (saves, settings) apart.
+if [[ -z "${FOURFOLD_USERDATA:-}" && "$(uname)" == "Linux" && -f "$ROOT/.git" && " $* " != *" --export"* ]]; then
+  FOURFOLD_USERDATA="$ROOT/build/userdata"
+fi
+if [[ -n "${FOURFOLD_USERDATA:-}" ]]; then
+  mkdir -p "$FOURFOLD_USERDATA"
+  export XDG_DATA_HOME="$FOURFOLD_USERDATA"
+fi
 if [[ "${1:-}" == "--render" ]]; then
   shift
   if [[ "$(uname)" == "Darwin" ]]; then
