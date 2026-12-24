@@ -87,7 +87,7 @@ func test_controls_leave_the_middle_of_a_phone_free() -> void:
 		for lefty in [false, true]:
 			var l := TouchLayout.new()
 			l.configure(spec[0], spec[2], spec[1], 1.0, "default", lefty)
-			var want := 8.0 if sc == "phone" else 1.0
+			var want := 14.0 if sc == "phone" else 6.0
 			for id in Id.CANCEL:
 				var gap := (absf(l.centers[id].x - l.viewport_size.x * 0.5) - l.radii[id]) / l.ppm
 				check(gap >= want, "%s: control %d is %.1f mm from the centre line (want %.0f)" % [sc, id, gap, want])
@@ -131,6 +131,250 @@ func test_banner_folds_into_a_reminder() -> void:
 	check(hud.banner_visible(), "and shows afterwards")
 
 
+func _fight(hud: Hud) -> CombatWorld:
+	var w := CombatWorld.new(4)
+	var p := w.add_actor("You", Vector3.ZERO, 0, {}, Sim.Element.FIRE)
+	var o := w.add_actor("Rival", Vector3(0, 0, -6), 1, {}, Sim.Element.EARTH)
+	p.lock_target = o.id
+	hud.world = w
+	hud.player_id = p.id
+	return w
+
+
+func _attack(w: CombatWorld, owner: int, from: Vector3, vel: Vector3) -> MatBody:
+	var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, from, "test")
+	b.attack_id = w.new_attack_id()
+	b.attack_owner = owner
+	b.vel = vel
+	return b
+
+
+func test_banner_makes_way_for_the_fight() -> void:
+	var dt := 1.0 / 60.0
+	for what: String in ["attack", "guard", "technique", "stone", "own stone", "evade"]:
+		var hud := make_hud("phone")
+		var w := _fight(hud)
+		var p := w.get_actor(hud.player_id)
+		hud.scenario = {"id": "a", "title": "A"}
+		for i in 30:
+			hud._process(dt)
+		check(hud.banner_visible(), "%s: the banner stands while nothing happens" % what)
+		match what:
+			"stone":
+				_attack(w, 2, Vector3(0, 1.5, -6), Vector3(0, 0, 8))
+			"own stone":
+				_attack(w, p.id, Vector3(0, 1.5, -2), Vector3(0, 0, -8))
+			_:
+				var it := ActorIntent.new()
+				match what:
+					"attack":
+						it.attack_pressed = true
+						it.attack_held = true
+					"guard":
+						it.guard_pressed = true
+						it.guard_held = true
+					"technique":
+						it.tech_pressed = true
+						it.tech_held = true
+					"evade":
+						it.evade_pressed = true
+				w.step({p.id: it})
+				check(p.action != null, "%s: the move started" % what)
+		for i in int(Hud.BANNER_FADE / dt) + 2:
+			hud._process(dt)
+		check_eq(hud.banner_visible(), what in ["own stone", "evade"], "%s: banner still up" % what)
+		if not hud.banner_visible():
+			hud.show_banner()
+			hud._process(dt)
+			check(not hud.banner_visible(), "%s: it does not flash up in the middle of the fight" % what)
+			check(hud.reminder_rect(0.0).size.y <= 4.0 * Hud.hud_unit(hud.get_viewport()), "%s: one line stays" % what)
+	check(Hud.BANNER_S <= 3.0, "and it is short even when nothing happens")
+
+
+func test_mastered_line_goes_after_a_few_seconds() -> void:
+	var hud := make_hud("phone")
+	hud.scenario = {"id": "stone_rain", "title": "Stone Rain"}
+	hud._banner_t = 0.0
+	hud.challenge_text = "Redirect 3 stones  2/3"
+	check(hud.reminder().line == "Timed Earth guard" and hud.reminder().of == 3, "an open challenge keeps its reminder and pips")
+	hud.challenge_text = "✓ Stone Reader"
+	check(hud.reminder().line == "Stone Reader" and hud.reminder().done, "mastering it is said")
+	for i in int((Hud.MASTERED_S + 0.5) * 60.0):
+		hud._process(1.0 / 60.0)
+	check(hud.reminder().line == "" and not hud.reminder_rect(0.0).has_area(), "then the line goes")
+	hud.challenge_text = "✓ Stone Reader"
+	check(hud.reminder().line == "", "a round reset does not bring it back")
+
+
+# --- lock marker ----------------------------------------------------------------------------------------------------
+
+func _marker(hud: Hud) -> TargetMarker:
+	var m := TargetMarker.new()
+	m.hud = hud
+	hud.get_viewport().add_child(m)
+	return m
+
+
+func test_marker_label_never_overlaps_cards_or_controls() -> void:
+	for sc: String in SCREENS:
+		for lefty in [false, true]:
+			var hud := make_hud(sc, lefty)
+			_fight(hud)
+			var m := _marker(hud)
+			var l := hud.touch.get_layout()
+			hud.scenario = Scenarios.get_def("water_ice")
+			var shown := 0
+			var hidden := 0
+			for state: String in ["banner", "coach", "reminder", "toast"]:
+				hud._banner_t = 1.0 if state == "banner" else 0.0
+				hud.banner_blocked = state == "coach"
+				hud.blocked_h = 14.0 * Hud.hud_unit(hud.get_viewport())
+				hud._toast_t = 1.0 if state == "toast" else 0.0
+				hud._toast = "Mastered Return the Current — now in your Free Spar kit"
+				var vs := l.viewport_size
+				for gy in 12:
+					for gx in 20:
+						m._has_target = false
+						m.set_target(Vector2((gx + 0.5) / 20.0, (gy + 0.5) / 12.0) * vs, "200 kg, too heavy", 20.0)
+						var r := m.label_rect()
+						# Where stones are fought over: the middle band of the screen.
+						var arena := gy >= 5 and gy <= 9 and gx >= 5 and gx <= 13
+						if not r.has_area():
+							hidden += int(arena)
+							continue
+						shown += int(arena)
+						for c in hud.cards():
+							check(not c.intersects(r), "%s/%s: label at %s over card %s" % [sc, state, r, c])
+						for id in Id.CANCEL:
+							var c := l.centers[id]
+							check(c.clamp(r.position, r.end).distance_to(c) >= l.radii[id] - 0.01, "%s/%s: label at %s over control %d" % [sc, state, r, id])
+						check(not r.intersects(m.bracket_rect()), "%s: label off the target itself" % sc)
+			check(shown >= (0.65 if sc == "se" else 0.8) * (shown + hidden), "%s: the label finds room where it is needed (%d of %d)" % [sc, shown, shown + hidden])
+
+
+func test_marker_label_avoids_the_stick_in_use() -> void:
+	var hud := make_hud("se")
+	_fight(hud)
+	var m := _marker(hud)
+	var c := hud.touch
+	var at := c.get_layout().stick_ghost + Vector2(20, 60)
+	c._touch_down(0, at)
+	for i in 24:
+		m._has_target = false
+		m.set_target(at + Vector2.from_angle(TAU * i / 24.0) * c.get_layout().stick_radius * 1.2, "45 kg", 14.0)
+		var r := m.label_rect()
+		check(not r.has_area() or at.clamp(r.position, r.end).distance_to(at) >= c.get_layout().stick_radius, "label at %s off the stick" % r)
+	c._touch_up(0, at, false)
+	c._touch_down(2, btn(c, Id.TECH))
+	check_eq(c.live_shapes().size(), 1, "the cancel zone counts while a technique is held")
+	c._touch_up(2, btn(c, Id.TECH), false)
+	check_eq(c.live_shapes().size(), 0, "and not afterwards")
+
+
+func test_marker_takes_the_size_of_its_target() -> void:
+	var hud := make_hud("phone")
+	var m := _marker(hud)
+	var u := Hud.hud_unit(hud.get_viewport())
+	var cam := CameraRig.new()
+	hud.get_viewport().add_child(cam)
+	cam.snap_to(Vector3.ZERO, Vector3(0, 0, -5))
+	var last := INF
+	for dist: float in [1.5, 4.0, 8.0, 14.0, 24.0]:
+		var at := cam.forward_flat() * dist
+		var ctx := TargetMarker.frame(cam, at, Sim.ACTOR_HEIGHT, "")
+		check(ctx.target_screen_pos != null and ctx.target_half > 0.0, "%.0f m: in view" % dist)
+		m._has_target = false
+		m.set_target(ctx.target_screen_pos, "", ctx.target_half)
+		var half := m.bracket_half()
+		check(half <= last and half >= TargetMarker.MIN_MM * u - 0.01 and half <= TargetMarker.MAX_MM * u + 0.01, "%.0f m: %.1f mm" % [dist, half / u])
+		if half < TargetMarker.MAX_MM * u - 0.01:
+			check(half >= ctx.target_half, "%.0f m: the brackets stand around the fighter, not on them" % dist)
+		last = half
+	check(last < TargetMarker.MAX_MM * u * 0.75, "a distant rival gets small brackets (%.1f mm)" % (last / u))
+	m.set_target(null)
+	check(not m.has_target(), "null hides it")
+
+
+func test_chips_fade_over_the_locked_target() -> void:
+	var c := make_controls()
+	var far := Vector2(c.get_layout().viewport_size.x * 0.5, 300)
+	c.set_context({"target_screen_pos": far, "target_half": 20.0})
+	step(c, 0.5)
+	for e in 4:
+		check_eq(c._chip_veil[e], 0.0, "chip %d solid while the target is elsewhere" % e)
+	for e in 4:
+		c.set_context({"target_screen_pos": btn(c, Id.ELEM_0 + e) + Vector2(10, 0), "target_half": 20.0})
+		step(c, 0.5)
+		check_eq(c._chip_veil[e], 1.0, "chip %d fades over the target" % e)
+		touch_down(1, btn(c, Id.ELEM_0 + e))
+		check_eq(poll(c).element_select, e, "and still works")
+		touch_up(1, btn(c, Id.ELEM_0 + e))
+	c.set_context({"target_screen_pos": null})
+	step(c, 0.5)
+	for e in 4:
+		check_eq(c._chip_veil[e], 0.0, "chip %d back without a target" % e)
+	check(TouchControls.CHIP_VEIL <= 0.4, "faded enough to see through")
+
+
+# --- threat arrows ---------------------------------------------------------------------------------------------------
+
+func test_threat_direction_follows_the_camera() -> void:
+	for yaw: float in [0.0, 0.7, PI * 0.5, PI, -2.0]:
+		var f := Vector3(sin(yaw), 0, cos(yaw))
+		var right := f.cross(Vector3.UP)
+		check_vec_near(Hud.threat_dir(f, f * 5.0), Vector2(0, -1), 0.001, "ahead is up (yaw %.1f)" % yaw)
+		check_vec_near(Hud.threat_dir(f, f * -5.0), Vector2(0, 1), 0.001, "behind is down")
+		check_vec_near(Hud.threat_dir(f, right * 3.0 + Vector3(0, 2, 0)), Vector2(1, 0), 0.001, "right is right")
+		check_vec_near(Hud.threat_dir(f, right * -3.0), Vector2(-1, 0), 0.001, "left is left")
+
+
+func test_threat_arrows_stand_clear_and_point_right() -> void:
+	for sc: String in SCREENS:
+		for lefty in [false, true]:
+			var hud := make_hud(sc, lefty)
+			_fight(hud)
+			hud.scenario = Scenarios.get_def("water_ice")
+			var l := hud.touch.get_layout()
+			for banner in [false, true]:
+				hud._banner_t = 1.0 if banner else 0.0
+				for dist: float in [2.0, 15.0]:
+					var half := hud.arrow_half(dist)
+					for i in 32:
+						var v := Vector2.from_angle(TAU * i / 32.0)
+						var at := hud.arrow_spot(v, half)
+						var what := "%s %s, banner %s, %.0f degrees" % [sc, "left" if lefty else "right", banner, rad_to_deg(v.angle())]
+						var r := Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0)
+						check_clear(hud, r, what)
+						for c in hud.cards():
+							check(not c.intersects(r), "%s: clear of the cards" % what)
+						var from := at - hud._sr.get_center()
+						# Measured on the ellipse the arrows travel. A card, or the smallest phone, pushes one further along.
+						var off := absf((from / hud._sr.size).angle_to(v * Vector2(0.32, 0.36)))
+						check(rad_to_deg(off) <= (90.0 if banner else (55.0 if sc == "se" else 34.0)), "%s: on its own side of the fighter (%.0f degrees off)" % [what, rad_to_deg(off)])
+						check(from.length() / l.ppm >= 7.0, "%s: off the fighter (%.1f mm)" % [what, from.length() / l.ppm])
+
+
+func test_only_live_hostile_attacks_count_as_threats() -> void:
+	var hud := make_hud("phone")
+	var w := _fight(hud)
+	var p := w.get_actor(hud.player_id)
+	var b := _attack(w, 2, Vector3(0, 1.5, 8), Vector3(0, 0, -6))
+	check(hud.is_threat(b, p), "a stone flying at the player")
+	b.vel = -b.vel
+	check(not hud.is_threat(b, p), "not when it flies away")
+	b.vel = -b.vel
+	b.attack_owner = p.id
+	check(not hud.is_threat(b, p), "nor the player's own")
+	b.attack_owner = 2
+	b.attack_id = 0
+	check(not hud.is_threat(b, p), "nor a spent one")
+	b.attack_id = 7
+	b.pos.z = Hud.THREAT_RANGE + 3.0
+	check(not hud.is_threat(b, p), "nor one still far off")
+
+
+# --- copy ----------------------------------------------------------------------------------------------------------------
+
 func test_challenge_line_and_short_copy() -> void:
 	var c := UiText.parse_challenge("redirect 3 stones with a timed Earth guard  2/3")
 	check(c.n == 2 and c.of == 3 and not c.done and c.text == "redirect 3 stones with a timed Earth guard", "counted challenge: %s" % c)
@@ -141,6 +385,10 @@ func test_challenge_line_and_short_copy() -> void:
 	for s: Dictionary in Scenarios.LIST:
 		check(UiText.SHORT_OBJECTIVE.has(s.id) and String(UiText.SHORT_OBJECTIVE[s.id]).length() <= 26, "%s has a short reminder" % s.id)
 		check(UiText.CARD.has(s.id), "%s has a practice card line" % s.id)
+		var line := UiText.objective(s.id, "")
+		check(line.ends_with(".") and not line.contains("→") and not line.contains(" + ") and not line.contains("("), "%s: the objective is a plain sentence: %s" % [s.id, line])
+		for word in line.replace(".", " ").replace(",", " ").split(" ", false):
+			check(word.length() < 2 or word != word.to_upper() or word.is_valid_int(), "%s: no shouting (%s)" % [s.id, word])
 		if s.has("challenge"):
 			check(UiText.TECHNIQUE_NAMES.has(s.challenge.unlock), "%s: technique named" % s.id)
 			check(s.id in UiText.PATH, "%s is a station of the Training Path" % s.id)
@@ -216,6 +464,29 @@ func test_text_contrast() -> void:
 		check(_contrast(UiStyle.element_color(e), Color(0.13, 0.135, 0.15)) >= 4.5, "%s glyph on a dial" % UiStyle.ELEMENT_NAMES[e])
 
 
+func test_hud_text_contrast_over_a_bright_sky() -> void:
+	# The HUD has the open scene behind it: the worst case is the sky at its brightest.
+	var sky := Color(0.93, 0.94, 0.95)
+	var strip := sky.lerp(Color(Hud.STRIP, 1.0), Hud.STRIP.a)
+	for q: Array in [["reminder", UiStyle.INK], ["low focus", UiStyle.WARN], ["health low", UiStyle.DANGER], ["done tick", UiStyle.VERDIGRIS.lightened(0.25)], ["pennant", UiStyle.BRONZE_HI]]:
+		check(_contrast(q[1], strip) >= 4.5, "%s on a strip: %.1f" % [q[0], _contrast(q[1], strip)])
+	var plate := sky.lerp(Color(0.045, 0.05, 0.06), Hud.PLATE_A)
+	check(_contrast(UiStyle.INK, plate) >= 4.5, "rival's name: %.1f" % _contrast(UiStyle.INK, plate))
+	check(Hud.STRIP.a >= 0.8, "strips stay solid")
+	# The solid part of the strip reaches past the last glyph.
+	for sc: String in SCREENS:
+		for lefty in [false, true]:
+			var hud := make_hud(sc, lefty)
+			for s: Dictionary in Scenarios.LIST:
+				hud.scenario = s
+				hud._banner_t = 0.0
+				var r := hud.reminder_rect(hud.column_top())
+				var u := Hud.hud_unit(hud.get_viewport())
+				var w := UiStyle.body_font(true).get_string_size(hud.reminder().line, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(Hud.TEXT_MM, u)).x
+				check(r.size.x >= 4.4 * u + w, "%s: %s fits its strip" % [sc, s.id])
+				check_clear(hud, r, "%s reminder %s" % [sc, s.id])
+
+
 # --- menu pages -----------------------------------------------------------------------------------------------------------
 
 func test_menu_pages_fit_every_screen() -> void:
@@ -244,6 +515,41 @@ func test_menu_pages_fit_every_screen() -> void:
 				h = (b as MenuWidgets.Card).content.get_combined_minimum_size().y
 			check(h >= 6.95 * UiScale.px_per_mm(vp), "%s: '%s' is %.1f mm high" % [sc, b.text, h / UiScale.px_per_mm(vp)])
 		p.close_panel()
+
+
+func test_gamepad_page_fits_without_scrolling() -> void:
+	for sc: String in SCREENS:
+		var vp := make_screen(sc)
+		settings.reduced_motion = true
+		var p := _panel(vp)
+		p.open_page(SettingsPanel.Page.CONTROLS)
+		var ctl := p._pages[SettingsPanel.Page.CONTROLS] as ControlsPage
+		ctl.show_tab(ControlsPage.Tab.PAD)
+		for i in 4:      # containers settle on the message queue
+			for c: Node in _find(p, func(n: Node) -> bool: return n is Container):
+				(c as Container).notification(Container.NOTIFICATION_SORT_CHILDREN)
+		var need := ctl._page.get_combined_minimum_size().y
+		check(need > 20.0 * p._u and need <= ctl._scroll.size.y + 0.5, "%s: gamepad page needs %.0f of %.0f" % [sc, need, ctl._scroll.size.y])
+		check_eq(ctl._scroll.fades(), Vector2.ZERO, "%s: so nothing fades" % sc)
+		p.close_panel()
+
+
+func test_scrolled_pages_fade_where_there_is_more() -> void:
+	var s := MenuWidgets.Scroll.new(10.0, null)
+	host.root.add_child(s)
+	track(s)
+	var bar := s.get_v_scroll_bar()
+	bar.max_value = 1000.0
+	bar.page = 300.0
+	bar.value = 0.0
+	check_eq(s.fades(), Vector2(0, 1), "at the top only the lower edge fades")
+	bar.value = 350.0
+	check_eq(s.fades(), Vector2(1, 1), "in the middle both do")
+	bar.value = 700.0
+	check_eq(s.fades(), Vector2(1, 0), "at the end only the upper one")
+	var p := _panel()
+	for page in p._pages:
+		check(page is MenuWidgets.Scroll or page is ControlsPage, "every menu page scrolls that way")
 
 
 func test_practice_is_grouped_and_shows_what_is_done() -> void:

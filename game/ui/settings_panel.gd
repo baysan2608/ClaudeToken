@@ -241,7 +241,7 @@ func _build() -> void:
 	_settings_box = MenuWidgets.vbox(0.5 * _u)
 	_settings_scroll = _scroll(_settings_box)
 	_build_settings_rows()
-	var ctl := ControlsPage.new(_u, settings)
+	var ctl := ControlsPage.new(_u, settings, _card)
 	_pages = [ov, _practice_scroll, _path_scroll, _settings_scroll, ctl]
 	for p in _pages:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -261,9 +261,7 @@ func _build() -> void:
 
 
 func _scroll(box: Control) -> ScrollContainer:
-	var s := ScrollContainer.new()
-	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	s.scroll_deadzone = int(1.2 * _u)
+	var s := MenuWidgets.Scroll.new(_u, _card)
 	s.follow_focus = true
 	var m := MarginContainer.new()
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -729,8 +727,8 @@ func _relayout() -> void:
 		_rebuild_all()
 		return
 	var area := UiScale.safe_rect(vp, (1.2 if _short else 2.4) * _u)
-	var w := minf(area.size.x, 176.0 * _u)
-	var h := minf(area.size.y, 122.0 * _u)
+	var w := minf(area.size.x, 190.0 * _u)
+	var h := minf(area.size.y, 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
 	_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_card.custom_minimum_size = Vector2.ZERO

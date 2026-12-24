@@ -84,6 +84,7 @@ func _ready() -> void:
 	add_child(hub)
 	UiScale.read_args()
 	hud.touch = hub.touch
+	hub.target_marker.hud = hud
 	hub.paused_requested.connect(_on_pause)
 	hub.settings_changed.connect(_apply_settings)
 	var sp := hub.settings_panel
@@ -230,7 +231,7 @@ func _apply_settings() -> void:
 func _on_pause() -> void:
 	if title and not title.is_leaving():
 		return
-	hub.settings_panel.set_overview(String(scen_def.get("title", "")), hud.objective, hud.challenge_text, player.element)
+	hub.settings_panel.set_overview(String(scen_def.get("title", "")), hud.objective_text(), hud.challenge_text, player.element)
 	hud.visible = false
 	_paused = true
 	get_tree().paused = true
@@ -559,8 +560,7 @@ func _threat_pos() -> Variant:
 func _hud_context(tgt: ActorState) -> Dictionary:
 	var label := ""
 	var ok := true
-	var marker_pos: Variant = null
-	var marker_label := ""
+	var marker := {"target_screen_pos": null}
 	var held := world.held(player)
 	match player.element:
 		Sim.Element.EARTH:
@@ -577,8 +577,8 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 				ok = pv.ok
 				var pb := world.get_body(pv.body)
 				if pb:
-					marker_pos = cam.world_to_screen(pb.pos)
-					marker_label = "%s %d kg%s" % [pv.mode, int(pb.mass), "  too heavy" if pv.reason == "mass" else ""]
+					# The dial names the verb and the plate names the rival: the marker only adds the weight.
+					marker = TargetMarker.frame(cam, pb.pos - Vector3(0, pb.radius, 0), pb.radius * 2.0, "%d kg%s" % [int(pb.mass), ", too heavy" if pv.reason == "mass" else ""])
 		Sim.Element.AIR:
 			label = "GLIDE" if not player.grounded and player.has("glide") else "LIFT"
 	var unlocked: Array[int] = []
@@ -588,14 +588,9 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	var ctx := {"element": player.element, "unlocked_elements": unlocked, "tech_label": label,
 		"tech_available": ok, "holding": held != null, "focus": player.focus / Sim.FOCUS_MAX, "stunned": player.stun > 0.0}
 	ctx.merge(attack_ring_context(player))
-	if marker_pos != null:
-		ctx["target_screen_pos"] = marker_pos
-		ctx["target_label"] = marker_label
-	elif tgt != null:
-		ctx["target_screen_pos"] = cam.world_to_screen(tgt.chest())
-		ctx["target_label"] = tgt.name
-	else:
-		ctx["target_screen_pos"] = null
+	if marker.target_screen_pos == null and tgt != null:
+		marker = TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT)
+	ctx.merge(marker)
 	return ctx
 
 

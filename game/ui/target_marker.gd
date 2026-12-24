@@ -1,15 +1,24 @@
 class_name TargetMarker
 extends Control
-## Lock-on reticle drawn at a screen position supplied by the game each tick
-## (PlayerInputHub.set_context -> "target_screen_pos"). Corner brackets
-## plus an optional label; eases toward the position so it never jitters.
+## Lock-on brackets drawn at a screen position supplied by the game each frame (PlayerInputHub.set_context ->
+## "target_screen_pos", "target_half", "target_label"; build them with frame()). The brackets take the size of what they
+## frame, ease toward it so they never jitter, and lie on a layer below the HUD and the touch controls. The label (a
+## stone's weight) goes above the brackets, below or beside them, or nowhere: it never prints across a card or a control.
+
+## Half size of the brackets, in interface mm.
+const MIN_MM := 2.0
+const MAX_MM := 4.4
+
+## Whose cards and controls the label keeps clear of.
+var hud: Hud
 
 var _has_target := false
 var _pos := Vector2.ZERO
 var _shown_pos := Vector2.ZERO
+var _half := -1.0            # viewport units; < 0 = unknown, use MAX_MM
+var _shown_half := -1.0
 var _alpha := 0.0
 var _label := ""
-var _element_tint := Color(1, 1, 1)
 
 
 func _init() -> void:
@@ -19,14 +28,27 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+## Context entries that frame something `height` m tall standing at `foot`, as `cam` sees it.
+static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "") -> Dictionary:
+	var mid: Variant = cam.world_to_screen(foot + Vector3(0, height * 0.5, 0))
+	var out := {"target_screen_pos": mid, "target_half": 0.0, "target_label": label}
+	var top: Variant = cam.world_to_screen(foot + Vector3(0, height, 0))
+	var base: Variant = cam.world_to_screen(foot)
+	if mid != null and top != null and base != null:
+		out.target_half = (top as Vector2).distance_to(base) * 0.5
+	return out
+
+
 ## pos: Vector2 to show the marker there, anything else (null) hides it.
-## label: String, or null to keep the current label.
-func set_target(pos: Variant, label: Variant = null) -> void:
+## label: String, or null to keep the current label. half: half the target's height on screen, < 0 = unknown.
+func set_target(pos: Variant, label: Variant = null, half: float = -1.0) -> void:
 	if pos is Vector2:
 		var p: Vector2 = pos
 		if not _has_target:
 			_shown_pos = p
+			_shown_half = half
 		_pos = p
+		_half = half
 		_has_target = true
 	else:
 		_has_target = false
@@ -44,10 +66,6 @@ func has_target() -> bool:
 	return _has_target
 
 
-func set_tint(c: Color) -> void:
-	_element_tint = c
-
-
 func _process(delta: float) -> void:
 	var want := 1.0 if _has_target else 0.0
 	var reduced := GameSettings.current().reduced_motion
@@ -61,29 +79,64 @@ func _process(delta: float) -> void:
 		if not np.is_equal_approx(_shown_pos):
 			_shown_pos = np
 			changed = true
-		# Slow breathing keeps the marker alive without being distracting.
-		if not reduced:
+		if not is_equal_approx(_shown_half, _half):
+			_shown_half = _half if _half < 0.0 or _shown_half < 0.0 else lerpf(_shown_half, _half, k)
 			changed = true
 	if changed:
 		queue_redraw()
 
 
+## Half size of the brackets now (viewport units).
+func bracket_half() -> float:
+	var u := Hud.hud_unit(get_viewport())
+	return MAX_MM * u if _shown_half < 0.0 else clampf(_shown_half * 1.12, MIN_MM * u, MAX_MM * u)
+
+
+## Where the brackets are drawn: around the target, kept on screen.
+func bracket_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	var r := bracket_half()
+	return Rect2(_shown_pos.clamp(Vector2(r, r), vp - Vector2(r, r)) - Vector2(r, r), Vector2(r, r) * 2.0)
+
+
+## Where the label goes: above the brackets, else below or beside them, else an empty rect (hidden).
+func label_rect() -> Rect2:
+	if _label == "" or not _has_target:
+		return Rect2()
+	var u := Hud.hud_unit(get_viewport())
+	var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
+	var size := Vector2(UiStyle.display_font(true, 1).get_string_size(_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.0 * u, fs * 1.25)
+	var b := bracket_rect()
+	var gap := 0.5 * u
+	var c := b.get_center() - size * 0.5
+	for at: Vector2 in [Vector2(c.x, b.position.y - size.y - gap), Vector2(c.x, b.end.y + gap), Vector2(b.end.x + gap, c.y), Vector2(b.position.x - size.x - gap, c.y)]:
+		var r := Rect2(at, size)
+		if hud == null or hud.is_clear(r):
+			return r
+	return Rect2()
+
+
 func _draw() -> void:
 	if _alpha <= 0.01:
 		return
-	var vp := get_viewport_rect().size
 	var u := Hud.hud_unit(get_viewport())
-	var r := 4.4 * u
-	var c := _shown_pos
-	c.x = clampf(c.x, r, vp.x - r)
-	c.y = clampf(c.y, r, vp.y - r)
-	if not GameSettings.current().reduced_motion:
-		r *= 1.0 + 0.035 * sin(Time.get_ticks_msec() * 0.005)
-	UiArt.glyph(self, UiStyle.Glyph.TARGET, c + Vector2(0, 0.12 * u), r * 1.05, Color(0.03, 0.035, 0.045, 0.45 * _alpha))
-	UiArt.glyph(self, UiStyle.Glyph.TARGET, c, r, Color(1.0, 0.94, 0.80, 0.90 * _alpha))
-	if _label != "":
+	var b := bracket_rect()
+	var w := maxf(2.0, 0.34 * u)
+	_brackets(b.grow(0.14 * u), w + 0.28 * u, Color(0.03, 0.035, 0.045, 0.50 * _alpha))
+	_brackets(b, w, Color(1.0, 0.94, 0.80, 0.92 * _alpha))
+	var l := label_rect()
+	if l.has_area():
 		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
 		var font := UiStyle.display_font(true, 1)
-		var w := font.get_string_size(_label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var x := clampf(c.x - w * 0.5, u, vp.x - w - u)
-		UiStyle.text(self, font, Vector2(x, c.y - r - 0.9 * u), _label.to_upper(), fs, Color(UiStyle.INK, 0.95 * _alpha))
+		UiArt.fill(self, l, Color(Hud.STRIP, Hud.STRIP.a * _alpha))
+		draw_string(font, Vector2(l.position.x + u, l.position.y + fs * 0.97), _label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, _alpha))
+
+
+## Four corners only, so nothing is drawn over the target itself.
+func _brackets(r: Rect2, w: float, col: Color) -> void:
+	var arm := r.size.x * 0.30
+	for sx: float in [0.0, 1.0]:
+		for sy: float in [0.0, 1.0]:
+			var c := r.position + r.size * Vector2(sx, sy)
+			UiArt.fill(self, Rect2(c - Vector2(sx * arm, sy * w), Vector2(arm, w)), col)
+			UiArt.fill(self, Rect2(c + Vector2(-sx * w, w if sy == 0.0 else -arm), Vector2(w, arm - w)), col)

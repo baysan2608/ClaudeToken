@@ -40,6 +40,10 @@ const AIM_ACTIVE_MM := 2.0
 const CAM_RAD_PER_MM := 0.055
 ## Pause fires on release when the finger is still within this many hit radii.
 const PAUSE_RELEASE_SLACK := 1.8
+## Focus below which the technique dial shows its gauge even when idle (the HUD always has the full bar).
+const FOCUS_SHOWN := 0.30
+## An element chip over the lock target fades to this much of its opacity.
+const CHIP_VEIL := 0.35
 ## `highlight` values besides TouchLayout.Id: nothing, or the movement stick.
 const HL_NONE := -1
 const HL_STICK := -2
@@ -115,6 +119,8 @@ var _ctx_available := true
 var _ctx_holding := false
 var _ctx_focus := 1.0            # 0..1, in 1/50 steps
 var _ctx_stunned := false
+var _ctx_target := Vector2.INF   # what the player has locked, on screen (INF = nothing) ...
+var _ctx_target_r := 0.0         # ... and its half height there
 var _ctx_has_charge := false     # the game reports the sim's attack progress (else the ring self-times)
 var _ctx_attack_charge := -1.0
 var _ctx_attack_element := -1
@@ -123,6 +129,7 @@ var _attack_sent := false        # this hold's press has reached the sim (fill_f
 # --- visual state ----------------------------------------------------------------------------
 var _vis_press := PackedFloat32Array()
 var _chip_flash := PackedFloat32Array()
+var _chip_veil := PackedFloat32Array()
 var _cancel_alpha := 0.0
 var _cancel_near := 0.0
 var _attack_t := 0.0
@@ -142,6 +149,7 @@ func _init() -> void:
 	_btn_finger.fill(-1)
 	_vis_press.resize(TouchLayout.COUNT)
 	_chip_flash.resize(UiStyle.ELEMENT_COUNT)
+	_chip_veil.resize(UiStyle.ELEMENT_COUNT)
 
 
 func _ready() -> void:
@@ -248,6 +256,10 @@ func set_context(ctx: Dictionary) -> bool:
 		var st := bool(ctx["stunned"])
 		changed = changed or st != _ctx_stunned
 		_ctx_stunned = st
+	if ctx.has("target_screen_pos"):
+		# No redraw by itself: _process fades the chips when one covers or uncovers the target.
+		_ctx_target = ctx["target_screen_pos"] if ctx["target_screen_pos"] is Vector2 else Vector2.INF
+		_ctx_target_r = maxf(0.0, float(ctx.get("target_half", 0.0)))
 	if ctx.has("attack_charge"):
 		var ac := float(ctx["attack_charge"])
 		var ae := int(ctx.get("attack_element", -1))
@@ -259,6 +271,24 @@ func set_context(ctx: Dictionary) -> bool:
 	if changed:
 		queue_redraw()
 	return changed
+
+
+## What the overlay shows right now that has no fixed place, as [centre, radius]: the stick under a thumb, the cancel zone.
+func live_shapes() -> Array:
+	var out := []
+	if _stick_finger != -1:
+		out.append([_stick_center, _layout.stick_radius * 1.05])
+	if _tech_finger != -1 and not _tech_cancelled:
+		out.append([_layout.centers[TouchLayout.Id.CANCEL], _layout.radii[TouchLayout.Id.CANCEL]])
+	return out
+
+
+## True while element chip `e` lies over the locked target.
+func chip_covers_target(e: int) -> bool:
+	if not _ctx_target.is_finite():
+		return false
+	var id := TouchLayout.Id.ELEM_0 + e
+	return _layout.centers[id].distance_to(_ctx_target) < _layout.radii[id] + minf(_ctx_target_r, 4.0 * _layout.ppm)
 
 
 func is_element_unlocked(e: int) -> bool:
@@ -447,6 +477,10 @@ func _process(delta: float) -> void:
 	for e in UiStyle.ELEMENT_COUNT:
 		if _chip_flash[e] > 0.0:
 			_chip_flash[e] = maxf(0.0, _chip_flash[e] - delta * 4.0)
+			dirty = true
+		var veil := 1.0 if chip_covers_target(e) else 0.0
+		if _chip_veil[e] != veil:
+			_chip_veil[e] = veil if reduced else move_toward(_chip_veil[e], veil, delta * 6.0)
 			dirty = true
 	if _stick_finger != -1:
 		_stick_alpha = 1.0
@@ -703,7 +737,7 @@ func _draw() -> void:
 	_draw_camera_touch(op)
 	var chip_dim := 0.35 if tech_live else 1.0
 	for e in UiStyle.ELEMENT_COUNT:
-		_draw_chip(e, op * chip_dim)
+		_draw_chip(e, op * chip_dim * lerpf(1.0, CHIP_VEIL, _chip_veil[e]))
 	var ready := 0.45 if _ctx_stunned else 1.0
 	_draw_dial(TouchLayout.Id.GUARD, UiStyle.Glyph.GUARD, "GUARD" if strong else "", op, ready)
 	_draw_dial(TouchLayout.Id.EVADE, UiStyle.Glyph.EVADE, "EVADE" if strong else "", op, ready)
@@ -807,8 +841,8 @@ func _draw_technique(op: float) -> void:
 		UiArt.round_part(self, UiArt.GLOW, c, r * 0.94, Color(col, maxf(0.42 if _ctx_holding else 0.0, 0.5 * p) * a), 0.62)
 	if _ctx_holding:
 		UiArt.round_part(self, UiArt.HALO, c, r * 1.02, Color(col, 0.85 * a), UiArt.DISH_R)
-	# Focus gauge around the dial once some is spent: the thumb's own fuel reading.
-	if _ctx_focus < 0.985:
+	# Focus around the dial only while it matters here: a technique is spending it, or little is left.
+	if _tech_finger != -1 or _ctx_holding or _ctx_focus < FOCUS_SHOWN:
 		var gr := r * 1.13
 		var low := _ctx_focus < Hud.LOW_FOCUS / 100.0
 		var w := maxf(2.0, 0.5 * _layout.ppm)
@@ -914,8 +948,8 @@ func _draw_cancel_zone() -> void:
 	UiArt.round_part(self, UiArt.RING, c, r, Color(red, (0.75 + 0.25 * near) * a))
 	if near > 0.02:
 		UiArt.round_part(self, UiArt.HALO, c, r * (1.0 + 0.08 * near), Color(red, near * a), UiArt.DISH_R)
-	UiStyle.draw_glyph(self, UiStyle.Glyph.CANCEL, c - Vector2(0, r * 0.20), r * 0.34, Color(UiStyle.INK, a), 0.4)
-	_draw_label("CANCEL", c + Vector2(0, r * 0.60), Color(UiStyle.INK, a), r * 1.76)
+	UiStyle.draw_glyph(self, UiStyle.Glyph.CANCEL, c - Vector2(0, r * 0.32), r * 0.34, Color(UiStyle.INK, a), 0.4)
+	_draw_label("CANCEL", c + Vector2(0, r * 0.44), Color(UiStyle.INK, a), r * 1.70)
 
 
 func _draw_debug() -> void:

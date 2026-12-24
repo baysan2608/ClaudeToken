@@ -5,7 +5,8 @@ extends Node
 ## (a reused object: edges latched since the last poll, then cleared).
 ##
 ## Add it to the scene tree once. It creates (as children):
-##   - CanvasLayer 80: TouchControls + TargetMarker
+##   - CanvasLayer 60: TargetMarker (below the HUD's layer 70)
+##   - CanvasLayer 80: TouchControls
 ##   - CanvasLayer 120 (process ALWAYS): SettingsPanel (opens on pause)
 ##   - DesktopInput (keyboard / mouse / gamepad)
 ##
@@ -15,8 +16,8 @@ extends Node
 ##   "attack_charge": float (s since the player's attack action started while its tap/hold
 ##     decision or charge runs, 0 while its press is buffered, -1 otherwise; the touch charge
 ##     ring follows it), "attack_element": int (that attack's element, -1 = selected),
-##   "target_screen_pos": Vector2 or null (null hides the marker),
-##   "target_label": String,
+##   "target_screen_pos": Vector2 or null (null hides the marker), "target_half": float (half the target's height on
+##     screen: the brackets take its size and element chips fade over it), "target_label": String,
 ##   "focus": float (0..1, the gauge around the technique dial), "stunned": bool (dims what cannot act)
 
 signal paused_requested
@@ -60,6 +61,14 @@ func _ready() -> void:
 	settings = GameSettings.current()
 	DesktopInput.register_actions()
 
+	var marker_layer := CanvasLayer.new()
+	marker_layer.layer = 60
+	marker_layer.name = "MarkerLayer"
+	add_child(marker_layer)
+	target_marker = TargetMarker.new()
+	target_marker.name = "TargetMarker"
+	marker_layer.add_child(target_marker)
+
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.layer = 80
 	_hud_layer.name = "HudLayer"
@@ -68,9 +77,6 @@ func _ready() -> void:
 	touch.name = "TouchControls"
 	touch.settings = settings
 	_hud_layer.add_child(touch)
-	target_marker = TargetMarker.new()
-	target_marker.name = "TargetMarker"
-	_hud_layer.add_child(target_marker)
 
 	desktop = DesktopInput.new()
 	desktop.name = "DesktopInput"
@@ -135,10 +141,8 @@ func set_context(ctx: Dictionary) -> void:
 	touch.set_context(ctx)
 	if ctx.has("unlocked_elements"):
 		desktop.set_unlocked(ctx["unlocked_elements"])
-	if ctx.has("element"):
-		target_marker.set_tint(UiStyle.element_color(int(ctx["element"])))
 	if ctx.has("target_screen_pos"):
-		target_marker.set_target(ctx["target_screen_pos"], ctx["target_label"] if ctx.has("target_label") else null)
+		target_marker.set_target(ctx["target_screen_pos"], ctx["target_label"] if ctx.has("target_label") else null, float(ctx.get("target_half", -1.0)))
 	elif ctx.has("target_label"):
 		target_marker.set_label(str(ctx["target_label"]))
 

@@ -11,6 +11,8 @@ enum Step { MOVE, LOOK, ATTACK, GUARD, EVADE, TECHNIQUE, ELEMENT, DONE }
 
 const DONE_HOLD := 0.55     # the tick stays this long before the next hint
 const OUTRO_S := 3.0
+## Widest the card gets (interface mm).
+const CARD_MM := 58.0
 ## What counts as having done it.
 const MOVE_S := 0.7
 const LOOK_RAD := 0.45
@@ -211,7 +213,7 @@ func _input(event: InputEvent) -> void:
 ## The hint card, in the HUD's word column.
 func card_rect() -> Rect2:
 	var u := Hud.hud_unit(get_viewport())
-	var w := minf(hud.column_width(), 58.0 * u)
+	var w := minf(hud.column_width(), CARD_MM * u)
 	var inner := w - 14.4 * u - (11.6 * u if step != Step.DONE else 0.0)
 	var th := UiStyle.body_font(true).get_multiline_string_size(LINES[_device()][step], HORIZONTAL_ALIGNMENT_LEFT, inner, UiStyle.type_px(UiStyle.T_BODY, u)).y
 	return Rect2(hud.column_x(w), hud.column_top(), w, maxf(6.0 * u + th, 11.0 * u))

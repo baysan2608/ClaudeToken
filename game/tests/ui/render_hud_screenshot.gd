@@ -93,8 +93,11 @@ func _shot(shot: String) -> void:
 			await _save(shot)
 			return
 		"banner":
+			# Held: in play the card folds as soon as the first stone is on its way.
+			game._paused = true
 			game.load_scenario("stone_rain")
-			await _frames(40)
+			await _frames(3)
+			game.hud._banner_t = Hud.BANNER_S * 0.5
 		"coach":
 			game.hud._banner_t = 0.0
 			await _frames(20)
@@ -127,6 +130,7 @@ func _shot(shot: String) -> void:
 			await _frames(2)
 			return
 	await _save(shot)
+	game._paused = false
 	game.hub.release_all()
 	await _frames(2)
 
@@ -177,15 +181,21 @@ func _fight(shot: String) -> void:
 		p.health = 18.0
 		p.focus = 6.0
 	if shot == "threat":
-		# Two stones in flight from behind the camera, one of them hot.
+		# Two stones in flight from behind the camera, one of them hot; the simulation is held for the still so that they
+		# are really in the air when it is taken.
+		game._paused = true
 		var back := game.cam.forward_flat() * -1.0
 		for i in 2:
-			var from := p.pos + back.rotated(Vector3.UP, 0.45 - 1.1 * i) * (10.0 + 2.5 * i) + Vector3(0, 1.2, 0)
+			var from := p.pos + back.rotated(Vector3.UP, 0.45 - 1.1 * i) * (7.0 + 3.0 * i) + Vector3(0, 2.0, 0)
 			var b := game.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, from, "shot", 900.0 if i == 0 else Sim.AMBIENT_C)
 			b.attack_id = game.world.new_attack_id()
 			b.attack_owner = game.opponent.id
 			b.vel = (p.chest() - from).normalized() * 4.0
 		await _frames(2)
+		var live := game.world.bodies.filter(func(b: MatBody) -> bool: return game.hud.is_threat(b, p)).size()
+		if live < 2 or game.hud.arrows_shown < 2:
+			push_error("threat shot: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
+		print("threat: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
 	game.hud.queue_redraw()
 
 

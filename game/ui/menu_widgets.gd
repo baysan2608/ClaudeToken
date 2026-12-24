@@ -108,6 +108,65 @@ class Card extends Button:
 			custom_minimum_size.y = h
 
 
+## Vertical page scroll. Content that goes on above or below fades into the panel instead of being cut mid-letter.
+class Scroll extends ScrollContainer:
+	const FADE_MM := 5.0
+	var u := 8.0
+	## The panel behind the page: its colour at the fade's height is what the content fades into.
+	var panel: Control
+	var _veil := RID()
+
+	func _init(unit: float, behind: Control) -> void:
+		u = unit
+		panel = behind
+		horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll_deadzone = int(1.2 * u)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		# An item of its own, sorted after every child, so it lies over the content but inside this control's clip.
+		_veil = RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(_veil, get_canvas_item())
+		RenderingServer.canvas_item_set_draw_index(_veil, 4000)
+		draw.connect(_draw_veil)
+		resized.connect(queue_redraw)
+		get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: queue_redraw())
+		get_v_scroll_bar().changed.connect(queue_redraw)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE and _veil.is_valid():
+			RenderingServer.free_rid(_veil)
+
+	## How strongly the top (x) and bottom (y) edge fade now, 0..1: full once there is a line's worth of more content.
+	func fades() -> Vector2:
+		var bar := get_v_scroll_bar()
+		var line := 2.0 * u
+		return Vector2(clampf(bar.value / line, 0.0, 1.0), clampf((bar.max_value - bar.page - bar.value) / line, 0.0, 1.0))
+
+	func _panel_color(y: float) -> Color:
+		var box := panel.get_theme_stylebox("panel") as UiBox if panel != null else null
+		if box == null:
+			return Color(0.085, 0.09, 0.105)
+		var k := clampf((global_position.y + y - panel.global_position.y) / maxf(panel.size.y, 1.0), 0.0, 1.0)
+		return Color(box.fill_top.lerp(box.fill_bottom, k), 1.0)
+
+	func _draw_veil() -> void:
+		RenderingServer.canvas_item_clear(_veil)
+		var f := fades()
+		var h := minf(FADE_MM * u, size.y * 0.25)
+		var bar := get_v_scroll_bar()
+		var w := size.x - (bar.size.x if bar.visible else 0.0)
+		for q: Array in [[f.x, 0.0, h], [f.y, size.y, size.y - h]]:
+			if float(q[0]) <= 0.0:
+				continue
+			var edge := Color(_panel_color(q[1]), q[0])
+			var clear := Color(_panel_color(q[2]), 0.0)
+			var mid_y := lerpf(q[1], q[2], 0.35)
+			var mid := Color(_panel_color(mid_y), 0.72 * float(q[0]))
+			for p: Array in [[q[1], edge, mid_y, mid], [mid_y, mid, q[2], clear]]:
+				RenderingServer.canvas_item_add_polygon(_veil, PackedVector2Array([Vector2(0, p[0]), Vector2(w, p[0]), Vector2(w, p[2]), Vector2(0, p[2])]),
+					PackedColorArray([p[1], p[1], p[3], p[3]]))
+
+
 static func icon(glyph: int) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	t.atlas = UiArt.ATLAS
@@ -171,17 +230,39 @@ static func button(text: String, glyph: int, u: float, variation: StringName = &
 	return b
 
 
-## Four rows "glyph, move name, one line" for an element (UiText.MOVES).
-static func moves_list(element: int, u: float) -> VBoxContainer:
-	var v := vbox(1.0 * u)
+## All four elements at once, two by two: for a page with room (tablets). Evade is nearly the same for all and left out.
+static func moves_grid(u: float) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", int(3.0 * u))
+	g.add_theme_constant_override("v_separation", int(2.0 * u))
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for e in UiStyle.ELEMENT_COUNT:
+		var v := vbox(0.8 * u)
+		var h := hbox(1.4 * u)
+		h.add_child(Mark.new(e, UiStyle.element_color(e), 5.4 * u))
+		var t := heading(UiStyle.ELEMENT_NAMES[e], UiStyle.T_LABEL, u, UiStyle.element_color(e).lightened(0.1), 2)
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(t)
+		v.add_child(h)
+		v.add_child(moves_list(e, u, 3))
+		g.add_child(v)
+	return g
+
+
+## Rows "glyph, move name, one line" for an element (UiText.MOVES), the first `rows` of the four.
+static func moves_list(element: int, u: float, rows: int = 4) -> VBoxContainer:
+	var tight := rows < 4
+	var v := vbox((0.6 if tight else 1.0) * u)
 	var glyphs := [UiStyle.Glyph.ATTACK, UiStyle.Glyph.GUARD, element, UiStyle.Glyph.EVADE]
-	for i in 4:
+	for i in rows:
 		var h := hbox(1.8 * u)
 		h.add_child(Badge.new(glyphs[i], UiStyle.element_color(element) if i == 2 else UiStyle.INK, 7.6 * u))
 		var t := vbox(0)
 		t.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.add_child(heading(UiText.MOVE_NAMES[i], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
-		t.add_child(body(UiText.MOVES[element][i], u))
+		t.add_child(label(UiText.MOVES[element][i], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION if tight else UiStyle.T_BODY, u), UiStyle.INK, true))
 		h.add_child(t)
 		v.add_child(h)
 	return v

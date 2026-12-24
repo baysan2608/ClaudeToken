@@ -2,8 +2,8 @@ class_name Hud
 extends Control
 ## In-play HUD (read only, never takes input). Top corner on the stick side: one compact cluster with the active
 ## element, health, Focus, Balance and carried heat / water, and below it the only column for words: the objective banner
-## that folds away to a short reminder, and toasts. Top centre: the locked rival. The middle of the screen stays free for
-## the fight. Also sparse outcome words, off-screen threat arrows, low-health and out-of-Focus
+## that folds to a one-line reminder as soon as the fight starts, and toasts. Top centre: the locked rival. The middle of
+## the screen stays free for the fight. Every fact is shown once. Also sparse outcome words, off-screen threat arrows, low-health and out-of-Focus
 ## warnings, an optional key strip (desktop, H) and the debug overlay (Settings > show debug).
 ##
 ## Everything is sized in interface millimetres (hud_unit) and drawn from UiArt's atlas in a few batches.
@@ -13,12 +13,21 @@ const TEXT_MM := UiStyle.T_CAPTION
 const LINE_MM := UiStyle.T_BODY
 const TOAST_MM := 2.9
 const BAR_MM := 1.5
-const BANNER_S := 5.0
+## The objective banner: how long it stands when nothing happens, and its fade.
+const BANNER_S := 2.5
+const BANNER_FADE := 0.25
+## How long a mastered challenge stays in the reminder.
+const MASTERED_S := 4.0
 const TOAST_S := 1.8
 const FEED_S := 0.75
 const LOW_HEALTH := 30.0
 ## Below this much Focus no charge or technique can start or be kept up for long.
 const LOW_FOCUS := 15.0
+## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
+const STRIP := Color(0.045, 0.05, 0.06, 0.84)
+const PLATE_A := 0.70
+## Attacks from further away than this get no arrow.
+const THREAT_RANGE := 16.0
 const KEYS: Array = [["WASD", "Move"], ["ARROWS", "Look"], ["J", "Attack"], ["K", "Guard"], ["SPACE", "Evade"],
 	["L", "Technique"], ["1-4", "Element"], ["TAB", "Target"], ["ESC", "Pause"]]
 
@@ -30,6 +39,8 @@ var challenge_text := "":
 	set(v):
 		if v != challenge_text and challenge_text != "" and v != "":
 			_challenge_pop = 1.0
+		if v != challenge_text and v.begins_with("✓"):
+			_mastered_t = MASTERED_S
 		challenge_text = v
 var show_debug := false
 var debug_lines: PackedStringArray = []
@@ -46,6 +57,8 @@ var touch: TouchControls
 ## Set while the coach's card stands in the banner's place; `blocked_h` is its height.
 var banner_blocked := false
 var blocked_h := 0.0
+## Threat arrows on screen in the last frame.
+var arrows_shown := 0
 
 var _toast := ""
 var _toast_t := 0.0
@@ -55,6 +68,7 @@ var _feed := ""
 var _feed_col := Color.WHITE
 var _feed_t := 0.0
 var _banner_t := 0.0
+var _mastered_t := 0.0
 var _cards_end := 0.0
 var _challenge_pop := 0.0
 var _alpha := 0.55
@@ -107,6 +121,11 @@ func show_banner() -> void:
 	_banner_t = BANNER_S
 
 
+## The objective in plain words (UiText), or the scenario's own line where there are none.
+func objective_text() -> String:
+	return UiText.objective(String(scenario.get("id", "")), objective)
+
+
 func banner_visible() -> bool:
 	return _banner_t > 0.0 and not banner_blocked
 
@@ -156,10 +175,15 @@ func _process(dt: float) -> void:
 	_flash_t = maxf(0.0, _flash_t - dt)
 	_feed_t = maxf(0.0, _feed_t - dt)
 	_challenge_pop = maxf(0.0, _challenge_pop - dt * 0.8)
+	var p := world.get_actor(player_id) if world else null
 	if not banner_blocked:
+		if _banner_t > 0.0 and p != null and _engaged(p):
+			# The fight is on: fold now, or never unfold when it had not appeared yet.
+			_banner_t = minf(_banner_t, BANNER_FADE) if _banner_t < BANNER_S - BANNER_FADE else 0.0
+		if _banner_t <= 0.0:
+			_mastered_t = maxf(0.0, _mastered_t - dt)
 		_banner_t = maxf(0.0, _banner_t - dt)
 	_reduced = GameSettings.current().reduced_motion
-	var p := world.get_actor(player_id) if world else null
 	if p:
 		var busy := p.action != null or p.stun > 0.0 or p.health < _last_health - 0.01 or p.focus < 99.0 or p.heat_reserve > 0.0 or p.health < Sim.HEALTH_MAX - 0.5
 		_last_health = p.health
@@ -176,6 +200,24 @@ func _process(dt: float) -> void:
 		var l := touch.get_layout()
 		touch.ghost_veiled = _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
 	queue_redraw()
+
+
+## The player strikes, guards or uses a technique, or an attack is on its way: no time for a card.
+func _engaged(p: ActorState) -> bool:
+	if p.action != null and p.action.id != "evade" and p.action.id != "air_dash":
+		return true
+	for b in world.bodies:
+		if is_threat(b, p):
+			return true
+	return false
+
+
+## An attack by someone else that is live and coming closer.
+func is_threat(b: MatBody, p: ActorState) -> bool:
+	if not b.alive or b.attack_id == 0 or b.attack_owner == p.id:
+		return false
+	var to := p.chest() - b.pos
+	return to.length() <= THREAT_RANGE and (b.form == Sim.Form.WAVE or b.vel.dot(to) > 0.0)
 
 
 ## The trailing segment waits, then drains to the real value; healing snaps.
@@ -211,15 +253,13 @@ func _draw() -> void:
 	var vr := vitals_rect()
 	var below := _vitals(p, vr)
 	_rival(world.get_actor(p.lock_target))
-	var top := column_top()
-	if banner_blocked:
-		below = top + blocked_h
-	elif banner_visible():
-		below = top + _banner(top)
-	else:
-		below = _reminder(below)
-	_cards_end = below if banner_blocked or banner_visible() else 0.0
-	_toast_card(maxf(below, top) + 1.0 * u)
+	if banner_visible():
+		_banner()
+	elif not banner_blocked:
+		_reminder(below)
+	_cards_end = column_end() if banner_blocked or banner_visible() else 0.0
+	_toast_card()
+	below = column_end()
 	_feedback(p)
 	_threat_arrows()
 	if show_keys:
@@ -267,6 +307,70 @@ func column_width() -> float:
 	return clampf(limit - edge, 40.0 * _u, 80.0 * _u)
 
 
+## Bottom of what stands in the word column above the toast.
+func column_end() -> float:
+	var top := column_top()
+	if banner_blocked:
+		return top + blocked_h
+	if banner_visible():
+		return banner_rect().end.y
+	var y := top
+	var p := world.get_actor(player_id) if world else null
+	if p != null and warning(p) != "":
+		y = warning_rect(p).end.y + 0.3 * _u
+	var rr := reminder_rect(y)
+	return rr.end.y + 0.8 * _u if rr.has_area() else y
+
+
+## Every rect in use by the HUD right now. The lock marker's label and the threat arrows keep clear of them.
+func cards() -> Array[Rect2]:
+	var out: Array[Rect2] = [vitals_rect()]
+	var p := world.get_actor(player_id) if world else null
+	if p != null and world.get_actor(p.lock_target) != null:
+		out.append(rival_rect())
+	if banner_blocked:
+		var w := minf(column_width(), Coach.CARD_MM * _u)
+		out.append(Rect2(column_x(w), column_top(), w, blocked_h))
+	elif banner_visible():
+		out.append(banner_rect())
+	else:
+		var y := column_top()
+		if p != null and warning(p) != "":
+			out.append(warning_rect(p))
+			y = out[-1].end.y + 0.3 * _u
+		var rr := reminder_rect(y)
+		if rr.has_area():
+			out.append(rr)
+	if _toast_t > 0.0:
+		out.append(toast_rect())
+	return out
+
+
+## True when `r` lies inside the safe area and touches no card, no touch control and not the stick or cancel zone in use.
+func is_clear(r: Rect2, taken: Array[Rect2] = cards()) -> bool:
+	if not _sr.encloses(r):
+		return false
+	for c in taken:
+		if c.intersects(r):
+			return false
+	if touch != null and touch.visible:
+		var l := touch.get_layout()
+		for i in TouchLayout.Id.CANCEL:
+			var c := l.centers[i]
+			if c.clamp(r.position, r.end).distance_to(c) < l.radii[i]:
+				return false
+		for q: Array in touch.live_shapes():
+			var c: Vector2 = q[0]
+			if c.clamp(r.position, r.end).distance_to(c) < q[1]:
+				return false
+	return true
+
+
+## Widest an opaque card may be: short of the middle of the screen, where the rival stands.
+func card_width() -> float:
+	return minf(column_width(), clampf(_sr.size.x * 0.5 - 3.0 * _u, 44.0 * _u, 66.0 * _u))
+
+
 ## Left edge of a column card of width `w`.
 func column_x(w: float) -> float:
 	var vr := vitals_rect()
@@ -297,6 +401,17 @@ func _card(r: Rect2, a: float) -> void:
 		maxf(1.0, 0.16 * _u), 2.0 * _u, 0, 0).draw(get_canvas_item(), r)
 
 
+## Solid backing for a line of text; it starts to fade only past the last glyph (`r` is the text's extent).
+func _strip(r: Rect2, a: float) -> void:
+	var col := Color(STRIP, STRIP.a * a)
+	var tail := 5.0 * _u
+	UiArt.fill(self, r, col)
+	if mirrored():
+		draw_texture_rect_region(UiArt.ATLAS, Rect2(r.position.x - tail, r.position.y, -tail, r.size.y), UiArt.FADE_R, col)   # negative: mirrored
+	else:
+		UiArt.part(self, UiArt.FADE_R, Rect2(r.end.x, r.position.y, tail, r.size.y), col)
+
+
 func _bar(r: Rect2, frac: float, trail: float, col: Color, a: float) -> void:
 	var b := maxf(1.0, 0.16 * _u)
 	UiArt.bar(self, r.grow(b), Color(0.03, 0.035, 0.045, 0.66 * a))
@@ -316,26 +431,21 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var c := o + Vector2(r, r)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
 	UiStyle.draw_glyph(self, p.element, c, r * 0.52, Color(col, a))
-	# What the fighter carries: heat drawn from lava, or the waterskin.
-	var carried := ""
+	# What the fighter carries fills the medallion's rim: heat drawn from lava, or the waterskin.
 	var frac := 0.0
-	var ccol := col
 	if p.heat_reserve > 1.0:
 		frac = p.heat_reserve / Sim.RESERVE_MAX
-		ccol = UiStyle.HEAT
-		carried = "HEAT %d" % int(p.heat_reserve)
+		col = UiStyle.HEAT
 	elif p.element == Sim.Element.WATER:
 		frac = p.water_carried / 6.0
-		carried = "WATER %d KG" % int(round(p.water_carried))
-	if carried != "":
+	if frac > 0.0:
 		draw_arc(c, r * 0.80, -PI * 0.5, PI * 1.5, 40, Color(0, 0, 0, 0.45 * a), 0.85 * u, true)
 		if frac > 0.01:
-			draw_arc(c, r * 0.80, -PI * 0.5, -PI * 0.5 + TAU * minf(frac, 1.0), 40, Color(ccol, a), 0.62 * u, true)
+			draw_arc(c, r * 0.80, -PI * 0.5, -PI * 0.5 + TAU * minf(frac, 1.0), 40, Color(col, a), 0.62 * u, true)
 
 	var x := o.x + r * 2.0 + 2.6 * u
 	var bx := x + 1.9 * u
 	var w := vr.end.x - bx
-	var low := _low_a > 0.0
 	var hy := o.y + 0.9 * u
 	var hcol := UiStyle.HEALTH.lerp(UiStyle.DANGER, _low_a)
 	var beat := _low_a * _pulse(7.0)
@@ -359,23 +469,30 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	_icon(UiStyle.Glyph.BALANCE, Vector2(x, by + bh * 0.5), 1.05 * u, Color(bcol, a))
 	_bar(Rect2(bx, by, fw, bh), bfrac, 0.0, bcol, a)
 
+	var line := warning(p)
+	if line == "":
+		return column_top()
 	var fs := _fs(TEXT_MM)
-	var y := o.y + r * 2.0 + 0.6 * u
-	var line := carried
-	var lcol := ccol
-	if _nofocus_a > 0.3 and p.health > 0.0:
-		line = "OUT OF FOCUS" if p.focus < 3.0 else "LOW FOCUS"
-		lcol = UiStyle.WARN
-	elif low and p.health <= LOW_HEALTH and carried == "":
-		line = "HEALTH LOW"
-		lcol = UiStyle.DANGER
-	if line != "":
-		var lf := UiStyle.display_font(true, 1)
-		var lw := lf.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		UiArt.part(self, UiArt.FADE_R, Rect2(x - 2.2 * u, y - 0.5 * u, lw * 1.35 + 5.0 * u, fs * 1.25), Color(0.045, 0.05, 0.06, 0.72))
-		draw_string(lf, Vector2(x - 1.0 * u, y + fs * 0.80), line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(lcol, 1.0))
-		y += 3.7 * u
-	return y
+	var wr := warning_rect(p)
+	_strip(wr, 1.0)
+	draw_string(UiStyle.display_font(true, 1), Vector2(wr.position.x + 1.2 * u, wr.position.y + fs * 0.98), line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+		UiStyle.WARN if _nofocus_a > 0.3 else UiStyle.DANGER)
+	return wr.end.y + 0.3 * u
+
+
+## The one warning that matters most now, "" when all is well.
+func warning(p: ActorState) -> String:
+	if p.health <= 0.0:
+		return ""
+	if _nofocus_a > 0.3:
+		return "OUT OF FOCUS" if p.focus < 3.0 else "LOW FOCUS"
+	return "HEALTH LOW" if p.health <= LOW_HEALTH else ""
+
+
+func warning_rect(p: ActorState) -> Rect2:
+	var fs := _fs(TEXT_MM)
+	var w := UiStyle.display_font(true, 1).get_string_size(warning(p), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.4 * _u
+	return Rect2(column_x(w), column_top() - 0.3 * _u, w, fs * 1.32)
 
 
 func _icon(id: int, c: Vector2, r: float, col: Color) -> void:
@@ -394,7 +511,7 @@ func _rival(t: ActorState) -> void:
 	var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var gw := 0.0 if t.is_dummy else 3.4 * u
 	var x := cx - (tw + gw) * 0.5
-	UiArt.plate(self, rr.grow_individual(rr.size.x * 0.12, 0.4 * u, rr.size.x * 0.12, 0.2 * u), 0.42)
+	UiArt.plate(self, rr.grow_individual(rr.size.x * 0.12, 0.4 * u, rr.size.x * 0.12, 0.2 * u), PLATE_A)
 	if not t.is_dummy:
 		_icon(t.element, Vector2(x + 1.2 * u, rr.position.y + fs * 0.44), 1.3 * u, UiStyle.element_color(t.element))
 	UiStyle.text(self, font, Vector2(x + gw, rr.position.y + fs * 0.80), nm, fs, UiStyle.INK)
@@ -408,16 +525,17 @@ func _rival(t: ActorState) -> void:
 ## Where the objective banner stands: short of the middle of the screen, because the rival is already coming.
 func banner_rect() -> Rect2:
 	var top := column_top()
-	var width := minf(column_width(), clampf(_sr.size.x * 0.5 - 3.0 * _u, 44.0 * _u, 66.0 * _u))
-	var th := UiStyle.body_font().get_multiline_string_size(objective, HORIZONTAL_ALIGNMENT_LEFT, width - 5.0 * _u, _fs(LINE_MM)).y if objective != "" else 0.0
+	var width := card_width()
+	var line := objective_text()
+	var th := UiStyle.body_font().get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width - 5.0 * _u, _fs(LINE_MM)).y if line != "" else 0.0
 	var head := _fs(UiStyle.T_HEAD * 0.92) * 1.12 if scenario.has("title") else 0.0
 	return Rect2(column_x(width), top, width, head + th + 2.6 * _u)
 
 
-## Scenario name and objective at the head of the word column; folds away after BANNER_S. Returns its height.
-func _banner(top: float) -> float:
+## Scenario name and objective at the head of the word column; folds away after BANNER_S or when the fight starts.
+func _banner() -> void:
 	var u := _u
-	var k := 1.0 if _reduced else _ease((BANNER_S - _banner_t) / 0.25) * _ease(_banner_t / 0.45)
+	var k := 1.0 if _reduced else _ease((BANNER_S - _banner_t) / BANNER_FADE) * _ease(_banner_t / BANNER_FADE)
 	var title := String(scenario.get("title", "")).to_upper()
 	var body := UiStyle.body_font()
 	var fs := _fs(LINE_MM)
@@ -428,61 +546,61 @@ func _banner(top: float) -> float:
 	var head := hs * 1.12
 	var x := r.position.x
 	_card(r, k)
-	var y := top + 1.4 * u
+	var y := r.position.y + 1.4 * u
 	if title != "":
 		_icon(UiStyle.Glyph.FLAG, Vector2(x + 3.6 * u, y + hs * 0.44), 1.5 * u, Color(UiStyle.BRONZE_HI, k))
 		draw_string(tf, Vector2(x + 6.2 * u, y + hs * 0.78), title, HORIZONTAL_ALIGNMENT_LEFT, inner - 3.7 * u, hs, Color(UiStyle.BRONZE_HI.lightened(0.15), k))
 		y += head
-	if objective != "":
-		draw_multiline_string(body, Vector2(x + 2.5 * u, y + body.get_ascent(fs)), objective, HORIZONTAL_ALIGNMENT_LEFT, inner, fs, -1, Color(UiStyle.INK, k))
-	return r.size.y
+	draw_multiline_string(body, Vector2(x + 2.5 * u, y + body.get_ascent(fs)), objective_text(), HORIZONTAL_ALIGNMENT_LEFT, inner, fs, -1, Color(UiStyle.INK, k))
 
 
-## The small standing reminder: pennant, a few words, challenge pips.
-func _reminder(y: float) -> float:
-	var u := _u
-	var fs := _fs(TEXT_MM)
-	var ch := UiText.parse_challenge(challenge_text) if challenge_text != "" else {}
+## What the reminder says: {line, done, n, of}. A mastered challenge says so for MASTERED_S, then nothing is left to say.
+func reminder() -> Dictionary:
+	var ch := UiText.parse_challenge(challenge_text) if challenge_text != "" else {"done": false, "n": 0, "of": 0}
 	var line := UiText.short_objective(String(scenario.get("id", "")), objective)
-	var a := 0.86
-	var col := UiStyle.INK
-	var glyph := UiStyle.Glyph.FLAG
-	if not ch.is_empty():
-		if ch.done:
-			line = String(ch.text)
-			glyph = UiStyle.Glyph.CHECK
-			col = UiStyle.VERDIGRIS.lightened(0.25)
-		if _challenge_pop > 0.0:
-			a = 1.0
-			col = col.lerp(UiStyle.BRONZE_HI.lightened(0.2), _challenge_pop)
-	if line == "":
-		return y
+	if ch.done:
+		line = String(ch.text) if _mastered_t > 0.0 else ""
+	return {"line": line, "done": ch.done, "n": ch.n, "of": ch.of if int(ch.of) <= 6 else 0}
+
+
+## Extent of the reminder strip with its top at `y`; empty when there is nothing to say.
+func reminder_rect(y: float) -> Rect2:
+	var q := reminder()
+	if q.line == "":
+		return Rect2()
+	var fs := _fs(TEXT_MM)
+	var pw := _pips_w(q.of)
+	var tw := minf(UiStyle.body_font(true).get_string_size(q.line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, column_width() - pw - 5.4 * _u)
+	var w := 5.4 * _u + tw + pw
+	return Rect2(column_x(w), y, w, fs * 1.45)
+
+
+func _pips_w(of: int) -> float:
+	return of * 2.5 * _u + 0.8 * _u if of > 0 else 0.0
+
+
+## The small standing reminder: pennant, a few words, challenge pips. One line on a solid strip.
+func _reminder(y: float) -> void:
+	var r := reminder_rect(y)
+	if not r.has_area():
+		return
+	var u := _u
+	var q := reminder()
+	var fs := _fs(TEXT_MM)
 	var body := UiStyle.body_font(true)
-	var pips: int = ch.get("of", 0) if not ch.is_empty() else 0
-	var pw := pips * 2.5 * u + 1.2 * u if pips > 0 and pips <= 6 else 0.0
-	var maxw := column_width() - pw - 4.0 * u
-	var tw := minf(body.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, maxw)
-	var h := fs * 1.45
-	var total := 3.6 * u + tw + pw
-	var x := column_x(total)
-	var shade := Color(0.045, 0.05, 0.06, 0.62 * a)
-	if mirrored():
-		var sw := total * 1.45 + 3.0 * u
-		draw_texture_rect_region(UiArt.ATLAS, Rect2(x + total + 1.2 * u - sw, y, -sw, h), UiArt.FADE_R, shade)    # negative: mirrored
-	else:
-		UiArt.part(self, UiArt.FADE_R, Rect2(x - 1.2 * u, y, total * 1.45 + 3.0 * u, h), shade)
-	var cy := y + h * 0.5
-	_icon(glyph, Vector2(x + 1.0 * u, cy), 1.2 * u, Color(UiStyle.BRONZE_HI if glyph == UiStyle.Glyph.FLAG else col, a))
-	draw_string(body, Vector2(x + 3.2 * u, y + (h + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), line, HORIZONTAL_ALIGNMENT_LEFT, maxw, fs, Color(col, a))
-	if pips > 0 and pips <= 6:
-		var px := x + 3.2 * u + tw + 2.2 * u
-		for i in pips:
-			var on: bool = i < int(ch.n)
-			var s := 1.15 * u
-			if on and i == int(ch.n) - 1:
-				s *= 1.0 + 0.7 * _challenge_pop
-			UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL if on else UiStyle.Glyph.DIAMOND, Vector2(px + i * 2.5 * u, cy), s, Color(UiStyle.BRONZE_HI if on else UiStyle.INK, a))
-	return y + h + 0.8 * u
+	var a := _ease(_mastered_t / 0.5) if q.done else 1.0
+	var pop := UiStyle.BRONZE_HI.lightened(0.2)
+	_strip(r, a)
+	var cy := r.get_center().y
+	var x := r.position.x + 1.2 * u
+	_icon(UiStyle.Glyph.CHECK if q.done else UiStyle.Glyph.FLAG, Vector2(x + 1.0 * u, cy), 1.2 * u, Color(UiStyle.VERDIGRIS.lightened(0.25) if q.done else UiStyle.BRONZE_HI, a))
+	var pw := _pips_w(q.of)
+	draw_string(body, Vector2(x + 3.2 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), q.line, HORIZONTAL_ALIGNMENT_LEFT,
+		r.size.x - pw - 5.0 * u, fs, Color(UiStyle.INK.lerp(pop, _challenge_pop), a))
+	for i in int(q.of):
+		var on: bool = i < int(q.n)
+		var s := 1.15 * u * (1.0 + (0.7 * _challenge_pop if on and i == int(q.n) - 1 else 0.0))
+		UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL if on else UiStyle.Glyph.DIAMOND, Vector2(r.end.x - pw + (0.9 + i * 2.5) * u, cy), s, Color(UiStyle.BRONZE_HI if on else UiStyle.INK, a))
 
 
 ## One outcome word above the fighter.
@@ -500,31 +618,36 @@ func _feedback(p: ActorState) -> void:
 	pos.x = clampf(pos.x, _sr.position.x + 20.0 * u, _sr.end.x - 20.0 * u)
 	pos.y = clampf(pos.y, _sr.position.y + 16.0 * u, _sr.end.y - 20.0 * u) - (0.0 if _reduced else (1.0 - k) * 1.6 * u)
 	var fs := _fs(UiStyle.T_HEAD * (1.0 + 0.18 * pop))
+	var fw := UiStyle.display_font(true, 3).get_string_size(_feed, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 1.5
+	UiArt.plate(self, Rect2(pos.x - fw * 0.5, pos.y - fs * 0.94, fw, fs * 1.22), PLATE_A * 0.8 * k)
 	UiStyle.text(self, UiStyle.display_font(true, 3), pos - Vector2(40.0 * u, 0), _feed, fs, Color(_feed_col, k), HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u)
 
 
 ## Size of the toast card for `text` (wraps inside the word column).
 func toast_size(text: String) -> Vector2:
-	var cw := column_width()
 	var f := UiStyle.body_font(true)
 	var fs := _fs(TOAST_MM)
-	var inner := cw - 5.0 * _u
+	var inner := card_width() - 5.0 * _u
 	var ts := f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, inner, fs)
 	return Vector2(minf(ts.x + 0.5, inner) + 5.0 * _u, ts.y + 2.2 * _u)
 
 
-func _toast_card(y: float) -> void:
+func toast_rect() -> Rect2:
+	var sz := toast_size(_toast)
+	return Rect2(Vector2(column_x(sz.x), column_end() + 1.0 * _u), sz)
+
+
+func _toast_card() -> void:
 	if _toast_t <= 0.0:
 		return
 	var u := _u
 	var k := _ease((TOAST_S - _toast_t) / 0.16) * _ease(_toast_t / 0.35)
 	var f := UiStyle.body_font(true)
 	var fs := _fs(TOAST_MM)
-	var sz := toast_size(_toast)
-	var x := column_x(sz.x)
-	_card(Rect2(x, y, sz.x, sz.y), k)
-	_cards_end = y + sz.y
-	draw_multiline_string(f, Vector2(x + 2.5 * u, y + 1.1 * u + f.get_ascent(fs)), _toast, HORIZONTAL_ALIGNMENT_LEFT, sz.x - 5.0 * u + 1.0, fs, -1, Color(UiStyle.INK, k))
+	var r := toast_rect()
+	_card(r, k)
+	_cards_end = r.end.y
+	draw_multiline_string(f, Vector2(r.position.x + 2.5 * u, r.position.y + 1.1 * u + f.get_ascent(fs)), _toast, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 5.0 * u + 1.0, fs, -1, Color(UiStyle.INK, k))
 
 
 ## Side-edge cues only (never a full-screen flash): low health glows madder, a perfect deflect glints.
@@ -549,45 +672,57 @@ func _edges(p: ActorState) -> void:
 	draw_texture_rect_region(UiArt.ATLAS, Rect2(vr.size.x - w, 0, -w, vr.size.y), UiArt.FADE_R, Color(col, a))
 
 
-## Incoming attacks that are off screen get an edge arrow pointing at them; nearer ones are larger.
+## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks
+## along `forward` (flat). Ahead is up, behind is down.
+static func threat_dir(forward: Vector3, d: Vector3) -> Vector2:
+	return Vector2(d.dot(forward.cross(Vector3.UP)), -d.dot(forward)).normalized()
+
+
+## Where the arrow for screen direction `v` stands: on an ellipse around the middle, pulled in, and if need be moved along
+## it, until a box of half size `half` touches no card and no touch control. The arrow's own rotation stays exact.
+func arrow_spot(v: Vector2, half: float) -> Vector2:
+	_metrics()
+	var reach := Vector2(_sr.size.x * 0.32, _sr.size.y * 0.36)
+	var mid := _sr.get_center()
+	var taken := cards()
+	for step in 23:
+		var off := deg_to_rad(8.0) * ((step + 1) / 2) * (1.0 if step % 2 == 1 else -1.0)
+		var w := v.rotated(off) * reach
+		for i in 9:
+			var at := mid + w * (1.0 - i * 0.07)
+			if is_clear(Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), taken):
+				return at
+	return mid + v * reach * 0.7
+
+
+## Half size of an arrow for an attack `dist` metres away; nearer ones are larger.
+func arrow_half(dist: float) -> float:
+	return lerpf(2.7, 3.9, 1.0 - clampf(dist / THREAT_RANGE, 0.0, 1.0)) * _u
+
+
+## Incoming attacks that are off screen get an arrow pointing at them.
 func _threat_arrows() -> void:
+	arrows_shown = 0
 	if cam == null:
 		return
 	var p := world.get_actor(player_id)
-	var u := _u
-	# An ellipse around the fighter, drawn in on a phone so that the arrows stay off the button cluster.
-	var rx := _sr.size.x * 0.30
-	if touch != null and touch.visible:
-		var l := touch.get_layout()
-		for i in [TouchLayout.Id.TECH, TouchLayout.Id.ELEM_0, TouchLayout.Id.ELEM_1, TouchLayout.Id.ELEM_2, TouchLayout.Id.GUARD]:
-			rx = minf(rx, absf(l.centers[i].x - _sr.get_center().x) - l.radii[i] - 3.4 * u)
-		rx = maxf(rx, 11.0 * u)
 	for b in world.bodies:
-		if not b.alive or b.attack_id == 0 or b.attack_owner == player_id:
-			continue
-		var to := p.chest() - b.pos
-		if b.form != Sim.Form.WAVE and b.vel.dot(to) <= 0.0:
-			continue
-		var dist := to.length()
-		if dist > 16.0:
+		if not is_threat(b, p):
 			continue
 		var sp: Variant = cam.world_to_screen(b.pos)
 		if sp != null and _sr.has_point(sp):
 			continue
-		# Direction on screen from camera yaw.
-		var f := cam.forward_flat()
-		var r := f.cross(Vector3.UP)
-		var d := -to
-		var v := Vector2(d.dot(r), -d.dot(f)).normalized()
-		var at := _sr.get_center() + Vector2(v.x * rx, v.y * _sr.size.y * 0.33)
-		var near := 1.0 - clampf(dist / 16.0, 0.0, 1.0)
-		var col := UiStyle.HEAT if b.is_hot() else UiStyle.INK
-		var s := lerpf(5.4, 7.8, near) * u * (1.0 + 0.10 * _pulse(14.0))
-		draw_set_transform(at, v.angle() + PI * 0.5, Vector2.ONE)
+		var d := b.pos - p.chest()
+		var v := threat_dir(cam.forward_flat(), d)
+		var half := arrow_half(d.length())
+		var at := arrow_spot(v, half)
+		var s := half * 2.0 * (1.0 + 0.10 * _pulse(14.0))
 		var box := Rect2(-s * 0.5, -s * 0.5, s, s)
+		draw_set_transform(at, v.angle() + PI * 0.5, Vector2.ONE)
 		UiArt.part(self, UiArt.ARROW_EDGE, box, Color(0.04, 0.045, 0.05, 0.75))
-		UiArt.part(self, UiArt.ARROW, box, Color(col, lerpf(0.8, 1.0, near)))
+		UiArt.part(self, UiArt.ARROW, box, UiStyle.HEAT if b.is_hot() else UiStyle.INK)
 		draw_set_transform(Vector2.ZERO)
+		arrows_shown += 1
 
 
 ## Desktop reference, bottom centre: key caps and what they do (H toggles).
