@@ -131,6 +131,16 @@ func sample(sampler: AnimClipSampler, gaits_only: bool, min_w: float, mask_from:
 	sampler.finish(mask_from)
 
 
+## The live element stance alone (what a reaction rides on). False when the clip is missing.
+func sample_stance(sampler: AnimClipSampler, stance: int) -> bool:
+	if _len[stance] <= 0.0:
+		return false
+	sampler.begin()
+	sampler.add(_anims[stance], _t[stance], 1.0)
+	sampler.finish()
+	return true
+
+
 func dominant() -> String:
 	var best := 0
 	for c in C.COUNT:

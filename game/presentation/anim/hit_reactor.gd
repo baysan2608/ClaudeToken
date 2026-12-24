@@ -16,6 +16,8 @@ const W_ARM := TAU * 2.3
 const Z_ARM := 0.42
 const W_PELVIS := TAU * 2.4
 const Z_PELVIS := 0.55
+const W_FOLD := TAU * 1.9             # elbows giving way under a blocked blow
+const Z_FOLD := 0.60
 const MAX_ANGLE := 0.60               # rad, hard clamp per rotational spring
 const MAX_PELVIS := 0.13              # m
 const HEAD_DELAY := 0.045             # s, the head lags the torso (whiplash)
@@ -31,6 +33,8 @@ var arm_r := Vector3.ZERO
 var arm_r_v := Vector3.ZERO
 var pelvis := Vector3.ZERO
 var pelvis_v := Vector3.ZERO
+var fold := 0.0                       # rad the elbows close (both arms)
+var fold_v := 0.0
 var awake := false
 var last_kind := ""
 var _pending_head := Vector3.ZERO
@@ -61,15 +65,19 @@ func hit(dir: Vector3, strength: float) -> void:
 	awake = true
 
 
-## A guarded blow: a short shove back into the stance, both forearms absorb it, no head whip.
-func block(dir: Vector3, strength: float) -> void:
+## A guarded blow: a shove back into the stance, both forearms absorb it, no head whip. `heavy`
+## (0..1, from the balance lost) turns the short tap of a light block into a real one: the body is
+## driven back a hand's width, the torso tips and the forearms are pushed in to the chest.
+func block(dir: Vector3, strength: float, heavy: float = 0.0) -> void:
 	var s := clampf(strength, 0.0, 1.0)
+	var h := clampf(heavy, 0.0, 1.0)
 	var ax := tip_axis(dir)
-	torso_v += ax * (2.8 * s)
-	head_v += -ax * (1.4 * s)                  # the chin tucks
-	arm_l_v += ax * (4.2 * s)
-	arm_r_v += ax * (4.2 * s)
-	pelvis_v += Vector3(dir.x, 0.0, dir.z) * (1.15 * s) + Vector3(0, -0.55 * s, 0)
+	torso_v += ax * (2.8 * s + 3.4 * h)
+	head_v += -ax * (1.4 * s + 1.6 * h)        # the chin tucks
+	arm_l_v += ax * (4.2 * s + 2.4 * h)
+	arm_r_v += ax * (4.2 * s + 2.4 * h)
+	fold_v += 2.4 * s + 10.5 * h
+	pelvis_v += Vector3(dir.x, 0.0, dir.z) * (1.15 * s + 1.0 * h) + Vector3(0, -0.55 * s, 0)
 	last_kind = "block"
 	awake = true
 
@@ -98,6 +106,8 @@ func reset() -> void:
 	arm_r_v = Vector3.ZERO
 	pelvis = Vector3.ZERO
 	pelvis_v = Vector3.ZERO
+	fold = 0.0
+	fold_v = 0.0
 	_pending_head = Vector3.ZERO
 	_pending_t = -1.0
 	awake = false
@@ -106,7 +116,7 @@ func reset() -> void:
 ## Potential + kinetic measure (rad^2 scale); used to put the reactor to sleep and by the tests.
 func energy() -> float:
 	return (torso.length_squared() + head.length_squared() + arm_l.length_squared() + arm_r.length_squared()
-		+ pelvis.length_squared() * 10.0
+		+ pelvis.length_squared() * 10.0 + fold * fold + fold_v * fold_v * 0.004
 		+ (torso_v.length_squared() + head_v.length_squared() + arm_l_v.length_squared() + arm_r_v.length_squared()
 		+ pelvis_v.length_squared() * 10.0) * 0.004)
 
@@ -133,11 +143,15 @@ func step(dt: float) -> void:
 		arm_r += arm_r_v * h
 		pelvis_v += (pelvis * (-W_PELVIS * W_PELVIS) - pelvis_v * (2.0 * Z_PELVIS * W_PELVIS)) * h
 		pelvis += pelvis_v * h
+		fold_v += (fold * (-W_FOLD * W_FOLD) - fold_v * (2.0 * Z_FOLD * W_FOLD)) * h
+		fold += fold_v * h
 	torso = torso.limit_length(MAX_ANGLE)
 	head = head.limit_length(MAX_ANGLE)
 	arm_l = arm_l.limit_length(MAX_ANGLE)
 	arm_r = arm_r.limit_length(MAX_ANGLE)
 	pelvis = pelvis.limit_length(MAX_PELVIS)
+	fold = clampf(fold, -0.15, MAX_ANGLE)
+	fold_v = clampf(fold_v, -14.0, 14.0)
 	torso_v = torso_v.limit_length(12.0)
 	head_v = head_v.limit_length(12.0)
 	arm_l_v = arm_l_v.limit_length(12.0)

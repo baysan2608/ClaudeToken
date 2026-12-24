@@ -201,6 +201,32 @@ func _take_hits() -> void:
 	strike(3.6, p, 10, 28, Vector3(0, 0, 1), 5.0)
 
 
+## Same blow from the front, the left and the right (watch with --view=front), then three quick ones.
+func _take_hit_sides() -> void:
+	length = 3.6
+	strike(0.4, p, 8, 10, Vector3(0, 0, -1), 0.0)
+	strike(1.1, p, 8, 10, Vector3(1, 0, 0), 0.0)
+	strike(1.8, p, 8, 10, Vector3(-1, 0, 0), 0.0)
+	for i in 3:
+		strike(2.5 + i * 0.2, p, 5, 6, Vector3(0, 0, -1), 0.0)
+
+
+## A light and a heavy blow on the guard.
+func _take_block() -> void:
+	length = 2.2
+	cue(0.2, func() -> void: h.press(p, "guard"))
+	strike(0.8, p, 4, 6, Vector3(0, 0, -1), 0.0)
+	strike(1.5, p, 12, 28, Vector3(0, 0, -1), 0.0)
+
+
+## A long charged air gust: wound up and held, then released.
+func _take_gust() -> void:
+	length = 3.2
+	p.element = Sim.Element.AIR
+	cue(0.3, func() -> void: h.press(p, "attack"))
+	cue(2.3, func() -> void: h.release(p, "attack"))
+
+
 func _take_knockdown() -> void:
 	length = 3.6
 	strike(0.4, p, 20, 120, Vector3(-0.7, 0, -1), 7.0)

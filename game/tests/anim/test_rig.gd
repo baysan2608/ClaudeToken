@@ -125,6 +125,107 @@ func test_hits_are_bounded_and_settle() -> void:
 	_done()
 
 
+func _strike(from: Vector3, damage: float = 8.0, balance: float = 8.0) -> String:
+	return st.world.hit_actor(p, {"attack_id": st.world.new_attack_id(), "damage": damage, "balance": balance, "attacker": -1,
+		"from": p.pos + from, "knock": Vector3.ZERO, "kind": "t"})
+
+
+func test_every_new_hit_restarts_the_reaction() -> void:
+	for spec: Array in [["light", 4.0, "hit_front"], ["heavy", 26.0, "hit_heavy"]]:
+		_stage(false, Sim.Element.FIRE)
+		st.run(20)
+		for i in 4:
+			p.balance = 100.0
+			_strike(p.forward(), 3.0, spec[1])
+			st.run(1)
+			check(fv._cur == spec[2] and fv.ap.is_playing() and fv.ap.current_animation_position < 0.03,
+				"%s hit %d starts its clip over (%s at %.3f s)" % [spec[0], i + 1, fv._cur, fv.ap.current_animation_position])
+			st.run(11)
+		_done()
+	_stage()
+	st.run(10)
+	for i in 3:
+		fv.play_one_shot("deflect", 0.3)
+		st.run(1)
+		check(fv.ap.current_animation_position < 0.03, "a repeated one-shot starts over (%.3f s)" % fv.ap.current_animation_position)
+		st.run(9)
+	_done()
+
+
+func test_a_struck_fighter_keeps_the_stance_and_goes_with_the_blow() -> void:
+	for e in 4:
+		_stage(false, e)
+		st.run(90)
+		for deg: float in [0.0, 90.0, -90.0, 45.0, 180.0]:
+			p.balance = 100.0
+			p.health = 100.0
+			st.run(70)
+			var rest := fv.rig._head_pos
+			var from := p.forward().rotated(Vector3.UP, deg_to_rad(deg))
+			_strike(from)
+			var top := -1.0
+			var far := Vector3.ZERO
+			for k in 20:
+				st.run(1)
+				var d := fv.rig._head_pos - rest
+				if k < 6:
+					top = maxf(top, d.y)
+				if Vector2(d.x, d.z).length() > Vector2(far.x, far.z).length():
+					far = d
+			var what := "%s, blow from %d deg" % [Sim.ELEMENT_NAMES[e], deg]
+			note("%s: head rises %.1f cm, travels %.0f cm sideways, %.0f cm along" % [what, top * 100.0, far.x * 100.0, far.z * 100.0])
+			check(top < 0.02, "%s: the head never springs up (%.1f cm)" % [what, top * 100.0])
+			if absf(deg) == 90.0:
+				check(absf(far.x) > 2.0 * absf(far.z) and far.x * deg < 0.0, "%s: the body goes sideways, with the blow" % what)
+			elif deg == 0.0:
+				check(far.z < -0.2, "%s: the body goes back" % what)
+			elif deg == 180.0:
+				check(far.z > 0.03, "%s: the body goes forward" % what)
+		_done()
+
+
+func test_attacks_settle_instead_of_freezing() -> void:
+	for e in 4:
+		_stage(false, e)
+		st.run(90)
+		st.h.press(p, "attack")
+		st.run(2)
+		st.h.release(p, "attack")
+		var frozen := [0]
+		var settled := [0]
+		st.run(80, func(_k: int) -> void:
+			if p.action != null and not fv.ap.is_playing() and not fv.rig.loco_on:
+				frozen[0] += 1
+			if p.action != null and fv.rig.loco_on:
+				settled[0] += 1)
+		note("%s: %d recovery ticks spent settling" % [Sim.ELEMENT_NAMES[e], settled[0]])
+		check(frozen[0] <= 1, "%s: no frozen last frame during recovery (%d ticks)" % [Sim.ELEMENT_NAMES[e], frozen[0]])
+		_done()
+
+
+func test_heavy_blocks_carry_weight() -> void:
+	var went := []
+	for bal: float in [6.0, 28.0]:
+		_stage(false, Sim.Element.WATER)
+		st.h.press(p, "guard")
+		st.run(60)
+		var rest := fv.rig._head_pos
+		check(_strike(p.forward(), 10.0, bal) == "block", "setup: blocked")
+		var back := 0.0
+		var tip := 0.0
+		var fold := 0.0
+		for k in 24:
+			st.run(1)
+			back = maxf(back, rest.z - fv.rig._head_pos.z)
+			tip = maxf(tip, rad_to_deg(fv.rig.hits.torso.length()))
+			fold = maxf(fold, rad_to_deg(fv.rig.hits.fold))
+		note("block, balance damage %.0f: head back %.1f cm, torso %.1f deg, elbows %.0f deg" % [bal, back * 100.0, tip, fold])
+		went.append(back)
+		_done()
+	check(went[0] < 0.06, "a light block stays a tap (%.1f cm)" % (went[0] * 100.0))
+	check(went[1] > 0.085 and went[1] < 0.14, "a heavy block drives the body back (%.1f cm)" % (went[1] * 100.0))
+
+
 func test_block_recoils_without_leaving_the_guard() -> void:
 	_stage(false, Sim.Element.WATER)
 	st.h.press(p, "guard")
@@ -209,6 +310,10 @@ func test_set_outfit_switches_and_recolours() -> void:
 	v.colors = {"cloth_main": Color(0.2, 0.4, 0.6)}
 	v._collect_outfits(model)
 	v._recolor(model)
+	v._show_default_outfit()
+	check(model.get_node("outfit_mason_vest").visible and not model.get_node("outfit_tide_coat").visible, "one outfit shows before any choice")
+	v.set_outfit("dummy")
+	check(model.get_node("outfit_mason_vest").visible and not model.get_node("outfit_tide_coat").visible, "an unknown id keeps the default")
 	v.set_outfit("mason")
 	check(model.get_node("outfit_mason_vest").visible and model.get_node("outfit_mason_hood").visible, "the chosen outfit is shown")
 	check(not model.get_node("outfit_tide_coat").visible and model.get_node("body").visible, "others are hidden, the body stays")

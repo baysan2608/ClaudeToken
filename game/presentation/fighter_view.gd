@@ -24,6 +24,15 @@ const LOD_DUMMY := 11.0               # practice dummies drop to the reduced lev
 const BEHIND := 3.0                   # m: fighters further than this behind the camera are reduced
 const RELAX_AFTER := 4.0              # s without an opponent before the fighting stance relaxes
 const THREAT_SCAN := 3                # frames between threat scans
+const CONTINUE := -2.0                # _play: a running clip keeps its position under the new key
+const SETTLE_FROM := 0.8              # share of an attack clip after which its recovery eases into the stance
+const GUST_WINDUP := 0.24              # s into air_gust: arms drawn back, held while charging
+const SETTLE_TIME := 0.24             # s
+const DEFAULT_OUTFIT := "player"
+
+## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
+## detected by comparing numbers, so nothing is allocated per frame.
+enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT }
 
 var actor_id := -1
 var ap: AnimationPlayer
@@ -37,7 +46,7 @@ var is_dummy := false
 var lod := 0
 
 var _cur := ""
-var _cur_key := ""
+var _cur_key := -1
 var _one_shot := ""
 var _one_shot_t := 0.0
 var _prev_pos := Vector3.ZERO
@@ -71,6 +80,8 @@ var _vis_init := false
 var _fall_yaw := 0.0                  # knockdowns turn the body so it falls along the blow
 var _fall_yaw_t := 0.0
 var _slammed := false
+var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
+var _settling := false                # the action is recovering but its clip is done: back into the stance
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
@@ -94,6 +105,7 @@ func setup(id: int, palette: Dictionary) -> void:
 		ap = _find(model, "AnimationPlayer") as AnimationPlayer
 		skel = _find(model, "Skeleton3D") as Skeleton3D
 		_collect_outfits(model)
+		_show_default_outfit()
 		_recolor(model)
 		if skel:
 			_hand_r = skel.find_bone("hand.R")
@@ -172,7 +184,8 @@ func _collect_outfits(n: Node) -> void:
 
 
 ## Shows the meshes named outfit_<id>_* and hides every other outfit_* mesh (ids: player, mason,
-## tide, ember, vane, dummy). No-op when the model has none; an id without meshes changes nothing.
+## tide, ember, vane, dummy). An id the model has no meshes for keeps the outfit already worn (the
+## default from setup() if none was chosen). No-op when the model has no outfits at all.
 func set_outfit(id: String) -> void:
 	var prefix := "outfit_%s_" % id
 	var known := false
@@ -183,6 +196,13 @@ func set_outfit(id: String) -> void:
 	outfit = id
 	for m in _outfit_meshes:
 		m.visible = String(m.name).begins_with(prefix)
+
+
+## Never more than one outfit on screen, even before (or without) a set_outfit call.
+func _show_default_outfit() -> void:
+	set_outfit(DEFAULT_OUTFIT)
+	if outfit == "" and not _outfit_meshes.is_empty():
+		set_outfit(String(_outfit_meshes[0].name).get_slice("_", 1))
 
 
 # ------------------------------------------------------------------ per tick / per frame
@@ -259,7 +279,7 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 func play_one_shot(clip: String, dur: float = 0.35) -> void:
 	_one_shot = clip
 	_one_shot_t = dur
-	_cur_key = ""
+	_cur_key = -1
 
 
 ## Round-end poses. Each plays the first of its clips that the model has and returns its length;
@@ -308,10 +328,16 @@ func _contact(c: String) -> float:
 	return _clip_len(c) * 0.4
 
 
+static func _key(kind: K, serial: int = 0, phase: int = 0) -> int:
+	return (serial << 8) | (phase << 5) | kind
+
+
 ## Switches clips. With the rig the cut itself is instant and the rig carries the old pose into the
 ## new one (inertial blending: short blends start moving on the first frame, long ones ease);
-## without it the AnimationPlayer cross-fades. `gait`: the rig's blend space shows this one.
-func _play(c: String, key: String, speed: float = 1.0, blend: float = 0.12, from_time: float = -1.0, gait: bool = false) -> void:
+## without it the AnimationPlayer cross-fades. A new key restarts a one-off clip even when it is the
+## one already playing (a second hit is a second impact), unless from_time says otherwise: a start
+## position, or CONTINUE. `gait`: the rig's blend space shows this one.
+func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_time: float = -1.0, gait: bool = false) -> void:
 	if ap == null:
 		_cur = c
 		return
@@ -322,6 +348,7 @@ func _play(c: String, key: String, speed: float = 1.0, blend: float = 0.12, from
 	if key == _cur_key and c == _cur:
 		ap.speed_scale = speed
 		return
+	var rewind := from_time > CONTINUE and c == _cur and ap.get_animation(c).loop_mode == Animation.LOOP_NONE
 	_cur_key = key
 	_cur = c
 	if rig != null and rig.active:
@@ -329,17 +356,25 @@ func _play(c: String, key: String, speed: float = 1.0, blend: float = 0.12, from
 		if not gait or not rig.loco_on:
 			var smooth := blend > 0.1
 			rig.begin_transition(blend * 1.7 + 0.06 if smooth else blend * 2.2 + 0.03, smooth)
+		# Reactions and evades ride on the stance the fighter is in (they are authored from a tall one).
+		if _prev_grounded and StanceReaction.CLIPS.has(c):
+			rig.set_reaction(ap.get_animation(c), _hit_yaw if key & 31 == K.STUN else 0.0)
+			rig.reaction.rise = StanceReaction.MAX_RISE if key & 31 == K.EVADE else 0.0
+		else:
+			rig.set_reaction(null)
 	else:
 		ap.play(c, blend, 1.0)
 	ap.speed_scale = speed
 	if from_time >= 0.0:
 		ap.seek(from_time, true)
+	elif rewind:
+		ap.seek(0.0, true)
 
 
 ## Plays clip so that its contact frame lands `remaining` seconds from now. While the same clip
 ## runs, the speed is re-aimed from the clip's actual position (catching up a late start or a long
 ## frame); past contact, or inside the last tick, the follow-through keeps its speed.
-func _play_aligned(c: String, key: String, remaining: float) -> void:
+func _play_aligned(c: String, key: int, remaining: float) -> void:
 	var contact := _contact(c)
 	if ap != null and key == _cur_key and c == _cur:
 		var left := contact - ap.current_animation_position
@@ -353,37 +388,39 @@ func _play_aligned(c: String, key: String, remaining: float) -> void:
 func _animate(a: ActorState, dt: float) -> void:
 	if _one_shot_t > 0.0:
 		_one_shot_t -= dt
-		_play(_one_shot, "oneshot:" + _one_shot, 1.0, 0.05)
+		if _one_shot == "deflect":
+			_deflect_t = 0.0                            # already being shown: do not parry twice
+		_play(_one_shot, K.ONE_SHOT, 1.0, 0.05)
 		return
 	if a.stun > 0.0:
 		match a.stun_kind:
 			"knockdown":
-				_play("knockdown", "kd", 1.0, 0.05)
+				_play("knockdown", K.KNOCKDOWN, 1.0, 0.05)
+				_fade_reaction(0.30, 0.05)
 			"getup":
-				_play("getup", "getup", _clip_len("getup") / 0.75, 0.1)
+				_play("getup", K.GETUP, _clip_len("getup") / 0.75, 0.1)
+				_fade_reaction(0.45, 1.0)
 			"heavy":
 				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
-				if a.last_hit_dir.dot(a.forward()) > 0.5:
-					_play("hit_back", "hh%d" % _hit_serial, 0.72, 0.03)
-				else:
-					_play("hit_heavy", "hh%d" % _hit_serial, 1.0, 0.03)
+				var from_back := _aim_recoil(a)
+				_play("hit_back" if from_back else "hit_heavy", _key(K.STUN, _hit_serial), 0.72 if from_back else 1.0, 0.03)
 			"guard_break":
-				_play("stagger", "gb%d" % _hit_serial, 1.0, 0.04)
+				_hit_yaw = 0.0
+				_play("stagger", _key(K.STUN, _hit_serial), 1.0, 0.04)
 			_:
-				var back := a.last_hit_dir.dot(a.forward()) > 0.3
-				_play("hit_back" if back else "hit_front", "hl%d" % _hit_serial, 1.0, 0.03)
+				_play("hit_back" if _aim_recoil(a) else "hit_front", _key(K.STUN, _hit_serial), 1.0, 0.03)
 		return
 	var inst := a.action
 	if inst != null:
 		_animate_action(a, inst)
 		return
 	if not a.grounded:
-		_play("glide" if a.gliding else "fall", "air", 1.0, 0.15)
+		_play("glide" if a.gliding else "fall", K.AIR, 1.0, 0.15)
 		return
 	var hv := Vector3(a.vel.x, 0, a.vel.z)
 	var spd := hv.length()
 	if spd < 0.3:
-		_play(STANCES[a.element], "stance%d" % a.element, 1.0, 0.22, -1.0, true)
+		_play(STANCES[a.element], K.GAIT, 1.0, 0.22, -1.0, true)
 		return
 	var dir := hv / spd
 	var f := a.forward()
@@ -391,115 +428,155 @@ func _animate(a: ActorState, dt: float) -> void:
 	var rd := dir.dot(f.cross(Vector3.UP))   # forward x UP is the character's RIGHT (rig left is +X)
 	if a.lock_target >= 0 and fd < 0.55 and spd < 3.0:
 		if fd < -0.5:
-			_play("walk_back", "wb", clampf(spd / BACK_SPEED, 0.5, 2.0), 0.18, -1.0, true)
+			_play("walk_back", K.GAIT, clampf(spd / BACK_SPEED, 0.5, 2.0), 0.18, -1.0, true)
 		elif rd < 0.0:
-			_play("strafe_l", "sl", clampf(spd / STRAFE_SPEED, 0.5, 2.0), 0.18, -1.0, true)
+			_play("strafe_l", K.GAIT, clampf(spd / STRAFE_SPEED, 0.5, 2.0), 0.18, -1.0, true)
 		else:
-			_play("strafe_r", "sr", clampf(spd / STRAFE_SPEED, 0.5, 2.0), 0.18, -1.0, true)
+			_play("strafe_r", K.GAIT, clampf(spd / STRAFE_SPEED, 0.5, 2.0), 0.18, -1.0, true)
 		return
 	if spd < 2.9:
-		_play("walk", "walk", clampf(spd / WALK_SPEED, 0.5, 2.0), 0.18, -1.0, true)
+		_play("walk", K.GAIT, clampf(spd / WALK_SPEED, 0.5, 2.0), 0.18, -1.0, true)
 	else:
-		_play("run", "run", clampf(spd / RUN_SPEED, 0.6, 1.5), 0.18, -1.0, true)
+		_play("run", K.GAIT, clampf(spd / RUN_SPEED, 0.6, 1.5), 0.18, -1.0, true)
+
+
+## Direction of the blow -> which recoil clip (true = from behind) and how far it is turned.
+func _aim_recoil(a: ActorState) -> bool:
+	var from_back := a.last_hit_dir.dot(a.forward()) > 0.3
+	var d := a.last_hit_dir
+	_hit_yaw = 0.0
+	if d.x * d.x + d.z * d.z > 1e-4:
+		_hit_yaw = wrapf(atan2(d.x, d.z) - a.facing - (0.0 if from_back else PI), -PI, PI)
+	return from_back
+
+
+## A fall leaves the stance for the authored pose; getting up arrives in it. from, to: shares of the
+## clip with full and no stance under it.
+func _fade_reaction(from: float, to: float) -> void:
+	if rig != null and ap.is_playing():
+		rig.react_w = smoothstep(from, to, ap.current_animation_position / maxf(ap.current_animation_length, 0.01))
 
 
 ## Evade clip from the evade direction relative to the facing it started with, so the clip always
 ## travels the way the sim moves the fighter (the sim's "side" label is not trusted for l/r).
-func _evade_side(a: ActorState, inst: ActionInst) -> String:
+func _evade_clip(a: ActorState, inst: ActionInst) -> String:
 	var dir: Vector3 = inst.data.get("dir", Vector3.ZERO)
 	var f: Vector3 = inst.data.get("face", a.forward())
 	var fd := dir.dot(f)
 	var rd := dir.dot(f.cross(Vector3.UP))   # > 0: toward the character's right
 	if dir == Vector3.ZERO or absf(fd) >= absf(rd):
-		return "fwd" if fd > 0.0 else "back"
-	return "r" if rd > 0.0 else "l"
+		return "evade_fwd" if fd > 0.0 else "evade_back"
+	return "evade_r" if rd > 0.0 else "evade_l"
 
 
 func _animate_action(a: ActorState, inst: ActionInst) -> void:
 	var ph := inst.phase
 	var P := ActionInst.P
-	var key := "%s:%d:%d" % [inst.id, inst.attack_id, ph]
+	var id := inst.attack_id
+	var key := _key(K.PHASE, id, ph)
+	var strike := _key(K.STRIKE, id)
+	var hold := _key(K.HOLD, id)
 	var su := float(inst.data.get("startup", inst.def.startup))
 	match inst.id:
 		"evade":
-			_play("evade_" + _evade_side(a, inst), "ev%d" % inst.attack_id, _clip_len("evade_l") / 0.42, 0.04)
+			_play(_evade_clip(a, inst), _key(K.EVADE, id), _clip_len("evade_l") / 0.42, 0.04)
 		"air_dash":
-			_play("air_dash", "ad%d" % inst.attack_id, 1.0, 0.04)
+			_play("air_dash", _key(K.DASH, id), 1.0, 0.04)
 		"guard":
 			if a.wall_body >= 0 and inst.total < 0.35:
-				_play_aligned("earth_wall", "gw%d" % inst.attack_id, 0.14 - inst.total)
+				_play_aligned("earth_wall", _key(K.WALL, id), 0.14 - inst.total)
 			elif _deflect_t > 0.0:
-				_play("deflect", "df%d" % _hit_serial, 1.0, 0.03, 0.02)
+				_play("deflect", _key(K.DEFLECT, _hit_serial), 1.0, 0.03, 0.02)
 			else:
-				_play("guard", "guard", 1.0, 0.08)
+				_play("guard", K.GUARD, 1.0, 0.08)
 		"earth_attack":
 			if ph == P.STARTUP:
 				_play_aligned("earth_lift", key, su - inst.total)
 			elif ph == P.CHARGE:
-				_play("earth_hold", "eh%d" % inst.attack_id, 1.0, 0.12)
+				_play("earth_hold", hold, 1.0, 0.12)
 			else:
-				var c := "earth_heavy" if inst.heavy else "earth_throw"
-				_play(c, "et%d" % inst.attack_id, 1.0, 0.05, maxf(_contact(c) - 0.03, 0.0))
+				_strike("earth_heavy" if inst.heavy else "earth_throw", strike, 0.05)
 		"earth_tech":
 			if ph == P.ACTIVE or ph == P.RECOVERY:
-				_play("earth_throw", "et%d" % inst.attack_id, 1.0, 0.05, maxf(_contact("earth_throw") - 0.03, 0.0))
+				_strike("earth_throw", strike, 0.05)
 			else:
-				_play("earth_hold", "eh%d" % inst.attack_id, 1.0, 0.15)
+				_play("earth_hold", hold, 1.0, 0.15)
 		"water_attack":
 			if ph == P.STARTUP:
 				_play_aligned("water_whip", key, su - inst.total)
 			elif ph == P.CHARGE:
-				_play("water_hold", "wh%d" % inst.attack_id, 1.0, 0.12)
+				_play("water_hold", hold, 1.0, 0.12)
 			elif inst.heavy:
-				_play("water_freeze", "wf%d" % inst.attack_id, 1.0, 0.05, maxf(_contact("water_freeze") - 0.03, 0.0))
+				_strike("water_freeze", strike, 0.05)
 			else:
-				_play("water_whip", "ww%d" % inst.attack_id, 1.0, 0.04)
+				_play("water_whip", strike, 1.0, 0.04, CONTINUE)
 		"water_tech":
 			if ph == P.STARTUP:
 				_play("water_draw", key, 1.0, 0.08)
 			elif ph == P.CHANNEL:
-				_play("water_hold", "wh%d" % inst.attack_id, 1.0, 0.2)
+				_play("water_hold", hold, 1.0, 0.2)
 			else:
-				_play("water_whip", "ww%d" % inst.attack_id, 1.0, 0.04, maxf(_contact("water_whip") - 0.03, 0.0))
+				_strike("water_whip", strike, 0.04)
 		"fire_attack":
 			if ph == P.STARTUP:
 				_play_aligned("fire_jab", key, su - inst.total)
 			elif ph == P.CHARGE:
-				var c := "lightning_charge" if inst.data.get("bolt_ready", false) else "fire_charge"
-				_play(c, "fc%d%s" % [inst.attack_id, c], 1.0, 0.15)
+				if inst.data.get("bolt_ready", false):
+					_play("lightning_charge", _key(K.CHARGE_BOLT, id), 1.0, 0.15)
+				else:
+					_play("fire_charge", _key(K.CHARGE, id), 1.0, 0.15)
 			elif inst.heavy:
-				_play("fire_release", "fr%d" % inst.attack_id, 1.0, 0.04, maxf(_contact("fire_release") - 0.03, 0.0))
+				_strike("fire_release", strike, 0.04)
 			else:
-				_play("fire_jab", "fj%d" % inst.attack_id, 1.0, 0.03)
+				_play("fire_jab", strike, 1.0, 0.03, CONTINUE)
 		"lightning":
-			_play("lightning_release", "lr%d" % inst.attack_id, 1.0, 0.03, maxf(_contact("lightning_release") - 0.02, 0.0))
+			_strike("lightning_release", strike, 0.03, 0.02)
 		"fire_tech":
-			var mode := String(inst.data.get("mode", ""))
+			var mode: String = inst.data.get("mode", "")
 			if mode == "DRAW":
-				_play("heat_draw", "hd%d" % inst.attack_id, 1.0, 0.15)
+				_play("heat_draw", hold, 1.0, 0.15)
 			elif mode == "VENT":
-				_play("fire_release", "fv%d" % inst.attack_id, 1.0, 0.05)
+				_play("fire_release", strike, 1.0, 0.05)
 			elif ph == P.ACTIVE or ph == P.RECOVERY:
-				_play("earth_throw", "ft%d" % inst.attack_id, 1.0, 0.05, maxf(_contact("earth_throw") - 0.03, 0.0))
+				_strike("earth_throw", strike, 0.05)
 			else:
-				_play("magma_hold", "mh%d" % inst.attack_id, 1.0, 0.15)
+				_play("magma_hold", _key(K.CHARGE, id), 1.0, 0.15)
 		"pour":
 			if ph == P.STARTUP:
 				_play_aligned("pour", key, su - inst.total)
 		"vent":
-			_play("fire_release", key, 1.0, 0.05)
+			_play("fire_release", strike, 1.0, 0.05)
 		"air_attack":
 			if ph == P.STARTUP:
 				_play_aligned("air_push", key, su - inst.total)
 			elif ph == P.CHARGE:
-				_play("air_gust", "ag%d" % inst.attack_id, 0.35, 0.1)
+				# Wind up and hold there: a long charge must not play the release early.
+				var left := GUST_WINDUP - (ap.current_animation_position if ap != null and _cur == "air_gust" else 0.0)
+				_play("air_gust", hold, clampf(left * 3.0, 0.0, 0.5), 0.1)
 			elif inst.heavy:
-				_play("air_gust", "ag2%d" % inst.attack_id, 1.0, 0.04, maxf(_contact("air_gust") - 0.03, 0.0))
+				_strike("air_gust", strike, 0.04)
 		"air_tech":
 			if ph == P.STARTUP:
 				_play("jump", key, 1.0, 0.05)
 			else:
-				_play("glide" if a.gliding else "fall", "at%s" % str(a.gliding), 1.0, 0.18)
+				_play("glide" if a.gliding else "fall", K.AIR, 1.0, 0.18)
+
+
+## A release: the clip enters `lead` seconds before its contact frame, which is now.
+func _strike(c: String, key: int, blend: float, lead: float = 0.03) -> void:
+	_play(c, key, 1.0, blend, maxf(_contact(c) - lead, 0.0))
+
+
+## True once an attack's own clip has nothing left to show while the sim still holds the fighter in
+## recovery (contact is long past, so nothing has to stay aligned).
+func _is_settling(a: ActorState) -> bool:
+	var inst := a.action
+	if inst == null or inst.phase != ActionInst.P.RECOVERY or not a.grounded or a.stun > 0.0 or _one_shot_t > 0.0 or ap == null:
+		return false
+	var kind := _cur_key & 31
+	if kind != K.STRIKE and kind != K.PHASE and kind != K.EVADE and kind != K.DASH:
+		return false
+	return not ap.is_playing() or ap.current_animation_position >= ap.current_animation_length * SETTLE_FROM
 
 
 # ------------------------------------------------------------------ runtime layers
@@ -536,8 +613,11 @@ func _react_to_sim(a: ActorState) -> void:
 			rig.hits.hit(dir, s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
-		elif res == "block" or res == "guard_break":
-			rig.hits.block(Vector3(0, 0, -1), 1.0 if res == "guard_break" else clampf(0.40 + bal / 45.0, 0.45, 0.9))
+		elif res == "block":
+			# The sim reports a broken guard as "block" too and has already refilled some balance.
+			var heavy := 1.0 if a.stun > 0.0 and a.stun_kind == "guard_break" else smoothstep(4.0, 13.0, bal)
+			rig.hits.block(Vector3(0, 0, -1), clampf(0.40 + bal / 45.0, 0.45, 0.9), heavy)
+			rig.kick_pelvis(1.7 * heavy)                # the knees give
 		elif res == "perfect":
 			rig.hits.block(Vector3(0, 0, -1), 0.2)
 			_deflect_t = 0.30
@@ -631,9 +711,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.local_vel = Vector2(_vel_s.dot(r), _vel_s.dot(f))
 	var inst := a.action
 	var free := a.grounded and inst == null and a.stun <= 0.0 and _one_shot_t <= 0.0
-	if free and not rig.loco_on:
-		rig.begin_transition(0.30 if spd < 1.0 else 0.20, true)
-	rig.loco_on = free
+	_settling = _is_settling(a)
+	var at_rest := free or _settling
+	if at_rest and not rig.loco_on:
+		rig.begin_transition(SETTLE_TIME if _settling else (0.30 if spd < 1.0 else 0.20), true)
+	rig.loco_on = at_rest
 	var target := world.get_actor(a.lock_target) if world else null
 	if target != null and target.health > 0.0 and target.pos.distance_squared_to(a.pos) < 20.0 * 20.0:
 		_calm_t = 0.0
@@ -659,11 +741,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		lean.y = clampf(-rig.local_vel.y * _yaw_rate_s * 0.0105 + _acc_s.dot(r) * 0.0065, -0.20, 0.20) * k
 	rig.lean_target = lean
 	# ---- feet: on the ground in every pose that keeps them down
-	var lifts := inst != null and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
+	var lifts := inst != null and not _settling and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	var down := a.stun > 0.0 and (a.stun_kind == "knockdown" or a.stun_kind == "getup")
 	rig.ik_target_w = 1.0 if (a.grounded and not lifts and not down) else 0.0
 	rig.braced = inst != null and inst.id == "guard" and legs < 0.5
-	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null else 0.0)
+	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)
 	# ---- eyes and chest
 	_update_threat(a, world)
 	_update_look(a, target, f, dt, down or lifts, free)
@@ -679,11 +761,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 			aim_w = 1.0
 	rig.aim_target_w = aim_w
 	# ---- presence
-	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) if free else 0.0
+	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) if at_rest else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))
 	tired = maxf(tired, (1.0 - smoothstep(10.0, 40.0, a.health)) * 0.8)
-	rig.fatigue_target = tired if (free or (inst != null and inst.id == "guard")) else tired * 0.25
+	rig.fatigue_target = tired if (at_rest or (inst != null and inst.id == "guard")) else tired * 0.25
 	rig.tick(dt)
 	if AnimRigSettings.debug_draw:
 		if _debug_draw == null:
@@ -745,7 +827,7 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 		w = 0.8
 	if a.stun > 0.0:
 		w = minf(w, 0.25)
-	elif a.action != null:
+	elif a.action != null and not _settling:
 		w = minf(w, 0.7 if a.action.id == "guard" else 0.45)
 	rig.look_target_w = w
 

@@ -6,7 +6,8 @@ extends SkeletonModifier3D
 ## nothing here moves the fighter, the simulation stays the only movement authority.
 ##
 ## One pass (docs/ANIMATION_RUNTIME.md):
-##   1. base pose: the synced locomotion blend space, or the action clip the AnimationPlayer plays
+##   1. base pose: the synced locomotion blend space, or the action clip the AnimationPlayer plays;
+##      hits, staggers and evades as a difference over the element stance (StanceReaction)
 ##   2. gait legs and hips under an upper-body action (guard walk, moving charge)
 ##   3. transition: whatever pose was on screen is carried into the new one and decays (inertial
 ##      blending, so every cut is seamless and a new action is visible on its first frame)
@@ -59,6 +60,7 @@ var floor_y := 0.0                   # the sim's ground height at the fighter
 var arena: ArenaMap = null
 var lod := 0                         # 0 full, 1 reduced (no feet, look, cloth), rig off beyond
 var seed_phase := 0.0
+var react_w := 1.0                   # 1 = the reaction clip rides on the stance, 0 = the plain clip
 
 # ---- parts ----
 var loco := LocomotionBlender.new()
@@ -67,6 +69,7 @@ var sampler: AnimClipSampler
 var feet: Array[FootPlanter] = [FootPlanter.new(), FootPlanter.new()]
 var secondary: FighterSecondaryMotion = null
 var leg := LegIK.new()
+var reaction := StanceReaction.new()
 
 # ---- state ----
 var legs_w := 0.0
@@ -145,6 +148,7 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 		sampler.rots[s] = _l[s]
 	if ap:
 		loco.bind(ap, sampler)
+		StanceReaction.prepare(ap, sampler, _off, _root_q, _root_p)
 	bind_secondary(sk)
 
 
@@ -166,6 +170,14 @@ func begin_transition(time: float, smooth: bool) -> void:
 	_tr_smooth = smooth
 
 
+## The clip that just started is a reaction over the current stance, turned by `yaw` (see
+## StanceReaction). null = a normal full-pose clip.
+func set_reaction(anim: Animation, yaw: float = 0.0) -> void:
+	reaction.neutral = StanceReaction.neutral_of(anim) if anim != null else null
+	reaction.yaw = yaw
+	react_w = 1.0
+
+
 ## Landing / heavy compression: v is the downward pelvis speed kick (m/s).
 func kick_pelvis(v: float) -> void:
 	land_v -= clampf(v, 0.0, 3.4)
@@ -184,6 +196,7 @@ func reset() -> void:
 	lean_v = Vector2.ZERO
 	pelvis_shift = 0.0
 	reach_drop = 0.0
+	reaction.neutral = null
 	look_yaw = 0.0
 	look_pitch = 0.0
 	look_w = 0.0
@@ -267,6 +280,8 @@ func _modify(sk: Skeleton3D) -> void:
 		for s in S.COUNT:
 			l[s] = sk.get_bone_pose_rotation(_bi[s])
 		_hp = sk.get_bone_pose_position(_bi[S.HIPS])
+		if reaction.neutral != null and react_w > 0.001 and AnimRigSettings.loco_blend and loco.sample_stance(sampler, stance):
+			_hp = reaction.apply(l, _hp, sampler.rots, sampler.hips_pos, _off, _root_q, _root_p, react_w)
 		# ---- 2. gait legs under the action: hips and legs walk, the chest keeps its aim
 		if legs_w > 0.01 and loco.gait_w > 0.05:
 			loco.sample(sampler, true, min_w, LEGS_FROM)
@@ -424,6 +439,9 @@ func _modify(sk: Skeleton3D) -> void:
 	l[S.UP_L] = gsl.inverse() * qa_l * gsl * l[S.UP_L]
 	var gsr := gc * l[S.SHO_R]
 	l[S.UP_R] = gsr.inverse() * qa_r * gsr * l[S.UP_R]
+	if absf(hits.fold) > 0.002:
+		_fold_elbow(S.FORE_L)
+		_fold_elbow(S.FORE_R)
 	# neck and head: stay more level than the banked torso, whip with hits, look at the target
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
@@ -478,6 +496,15 @@ func _modify(sk: Skeleton3D) -> void:
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	hand_frame = Engine.get_process_frames()
+
+
+## A guarded blow drives the forearm back toward the chest: closes the elbow in its own plane.
+func _fold_elbow(fore: int) -> void:
+	var up := _off[fore]                             # shoulder -> elbow, upper arm space
+	var fw := _l[fore] * _off[fore + 1]              # elbow -> wrist, upper arm space
+	var ax := up.cross(fw)
+	if ax.length_squared() > 1e-8:
+		_l[fore] = Quaternion(ax.normalized(), hits.fold) * _l[fore]
 
 
 ## Head correction toward look_world, relative to where the animation already points the head.
