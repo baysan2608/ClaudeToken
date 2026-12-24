@@ -9,12 +9,15 @@ const EARLY_WINDOW := 1.5   # a guard older than this is not about the hit
 var move_line := "Make a move to see its timing"
 var guard_line := "Guard an attack to see your timing"
 var guard_kind := ""        # "perfect", "early", "late", "evaded", "hit"
+## State of the fighter at contact, set by whoever can see it (DevTools).
+var guard_up := false       # the guard was raised when the hit landed
+var hit_from_front := true  # ... and the attack came from the side the guard faces
 
 var _move := ""
 var _heavy := false
 var _marks := {}            # phase name -> tick
-var _contact_tick := -100000
-var _press_tick := -100000
+var _contact_tick := -100000   # an unguarded hit a later press would be "late" for
+var _raise_tick := -100000     # when the guard came up, which is what the sim times
 
 
 func reset() -> void:
@@ -24,7 +27,19 @@ func reset() -> void:
 	_move = ""
 	_marks = {}
 	_contact_tick = -100000
-	_press_tick = -100000
+	_raise_tick = -100000
+	guard_up = false
+	hit_from_front = true
+
+
+## The tick a guard press reached the sim. Presses made while stunned or busy
+## raise no guard, so lateness is measured from here, not from the guard event.
+func note_guard_press(tick: int) -> void:
+	var after := (tick - _contact_tick) * Sim.DT
+	if after >= 0.0 and after <= LATE_WINDOW:
+		guard_line = "Late: guard pressed %d ms after the hit" % _ms(tick - _contact_tick)
+		guard_kind = "late"
+		_contact_tick = -100000
 
 
 func observe(events: Array[Dictionary], player_id: int) -> void:
@@ -103,24 +118,18 @@ static func _ms(ticks: int) -> int:
 
 
 func _on_guard(tick: int) -> void:
-	_press_tick = tick
-	var after := (tick - _contact_tick) * Sim.DT
-	if after >= 0.0 and after <= LATE_WINDOW:
-		guard_line = "Late: guard pressed %d ms after the hit" % _ms(tick - _contact_tick)
-		guard_kind = "late"
-		_contact_tick = -100000
+	_raise_tick = tick
 
 
 func _on_contact(tick: int, result: String) -> void:
-	_contact_tick = tick
-	var since := (tick - _press_tick) * Sim.DT
+	var since := (tick - _raise_tick) * Sim.DT
 	var window_ms := int(round(Moves.PERFECT_WINDOW * 1000.0))
+	var lead := _ms(tick - _raise_tick)
 	if result == "perfect":
-		guard_line = "Perfect: %d ms before contact (window %d ms)" % [_ms(tick - _press_tick), window_ms]
+		guard_line = "Perfect: %d ms before contact (window %d ms)" % [lead, window_ms]
 		guard_kind = "perfect"
 		_contact_tick = -100000
 	elif result == "block" and since <= EARLY_WINDOW:
-		var lead := _ms(tick - _press_tick)
 		if lead > window_ms:
 			guard_line = "Early by %d ms (pressed %d ms before, window %d ms)" % [lead - window_ms, lead, window_ms]
 			guard_kind = "early"
@@ -129,5 +138,11 @@ func _on_contact(tick: int, result: String) -> void:
 			guard_kind = "early"
 		_contact_tick = -100000
 	elif result == "hit":
-		guard_line = "Hit: no guard up"
 		guard_kind = "hit"
+		if not guard_up:
+			guard_line = "Hit: no guard up"
+			_contact_tick = tick
+			return
+		# The sim lets a raised guard be passed only from behind or by an unblockable.
+		guard_line = "Hit from behind: guard faces forward" if not hit_from_front else "Unblockable: guard cannot stop it"
+		_contact_tick = -100000

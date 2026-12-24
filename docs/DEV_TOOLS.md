@@ -7,30 +7,42 @@ An in-game panel to try and tune the fight on desktop, iPhone and iPad, without 
 |---|---|
 | Desktop | Backquote (`) or F2. F3 freezes, F4 steps one tick. |
 | Touch | Tap with three fingers. |
+| Player releases | Keys and the three-finger tap are off unless the export is a debug one (`export_ios.sh` default) or its preset has the custom feature `testlab`. |
 | Pause menu | Any button that emits `SettingsPanel.dev_requested` (no arguments). |
 | Command line | `--devpanel` or `--devpanel=spawn,Fire / Lava` (section ids or tuning group names). `--devdpi=460` pins the screen density. |
 
-The panel docks on the right (about 40 % of an iPhone, 31 % of an iPad). The camera shifts so the fight stays centred
-beside it, and the touch controls move into the free area. Drag to scroll; tap a section title to fold it.
-Opening it over the pause menu closes the menu and leaves the fight frozen.
+The panel docks on the right (about 40 % of an iPhone, 31 % of an iPad). The camera shifts so the fight stays beside
+it, and the touch controls move into the free area. On a phone, where shrinking them would take them under 44 pt, they
+are rearranged instead: elements in a column against the dock, action buttons in a low block, the fight moved over to
+the other side. **View > Hide controls** removes them while the panel is open. Drag to scroll; tap a section title to
+fold it. Every finger works on the panel, so you can tap Freeze or drag a slider while the other thumb moves, guards or
+holds a charge. The HUD's objective line is hidden while the panel is open. Opening it over the pause menu closes the
+menu and leaves the fight frozen.
 
 ## What is in it
 - **Top row**: Freeze, Step, Slow (0.25x), Heal, Reset.
 - **Time and fighter**: game speed 0.1 to 1.0, infinite Focus, no damage, heal rival, step 10 ticks.
 - **Rival**: AI on/off, aggression, counter chance, reaction time, drill. Kept across resets and scenario changes.
-- **Spawn at marker**: stone 20 / 45 / 200 kg, lava pool, puddle, ice shard, clear all. The marker is 3.5 m ahead of
-  where the camera looks. Stone and lava come out of the ground and water comes out of the pool, through the mass and
-  energy ledgers, so the debug numbers stay valid.
+- **Spawn at marker**: stone 20 / 45 / 200 kg, lava pool, puddle, ice shard, clear all. The marker sits beside your
+  fighter (never behind it on screen), or along the aim while a technique is aimed. **Tap ground to place** lets you
+  put it anywhere (tap or click the ground); turn it off to go back. Stone and lava come out of the ground and water
+  comes out of the pool, through the mass and energy ledgers, so the debug numbers stay valid.
 - **Scenario**: load any scenario; "All techniques" for this session only (saved progress is not changed).
 - **View**: quality Auto/Low/Mid/High, debug text, hit volumes (fighter cylinders, body radii, wave paths and the
-  distance a wave can still travel; red = live attack, blue = held), move timing readout, orbit camera, free camera
-  (drag to look, two fingers to move; desktop right-drag, WASD, Q/E).
-- **Live tuning**: see below.
+  distance a wave can still travel, the running strike's cone or reach; red = live attack, blue = held), move timing
+  readout, orbit camera, free camera (drag to look, two fingers to move; desktop right-drag, WASD, Q/E), hide controls.
+- **Live tuning**: see below. Moving a reach or range slider draws it around your fighter for a moment.
 
 A badge under your health bars lists anything that changes the fight (tuned values, speed, no damage, ...).
 
 **Move timing** shows the measured start-up, active and recovery of your last move in ms, and for guards how long
-before contact you pressed, how early you were, or how late.
+before contact the guard came up, how early you were, or how late your press was (measured from the press itself, even
+one made while stunned). A hit through a raised guard says why (from behind, or unblockable).
+
+## Mastery challenges
+Nothing counts toward a challenge while the lab is helping: any tuned value or badge modifier, or a spawn, heal, clear
+or frame step since the round was built. The game shows "Not counted: test lab active". Reset the scenario for a clean
+attempt. Other code that records achievements should ask `game.dev.blocks_progress()` first.
 
 ## Tuning
 Sliders act at once, even mid-move; both fighters share the rules. The tick on a track is the shipped value; an amber row is
@@ -52,7 +64,9 @@ value must sit on the step grid (`tests/sim/test_tuning.gd` checks). The sim rea
 code is needed.
 
 ## Still fixed in code
-These rows exist but stay hidden until the constant becomes a `static var` in its file; nothing else has to change.
+These rows are listed greyed out ("locked in code") until the constant becomes a `static var` in its file; then they
+switch on by themselves. Presets say which of their values were skipped for this reason. Once all six are exposed,
+`Tuning.locked_rules()` should be empty: add that check to `tests/sim/test_tuning.gd` then.
 
 | Constant | File |
 |---|---|
@@ -69,10 +83,14 @@ Also worth exposing (would need a row too): `Sim.FOCUS_REGEN`, `FOCUS_REGEN_DELA
 | `game/dev/dev_tools.gd` (`DevTools`, node `Game/DevTools`, `game.dev`) | actions, sim gating, camera, input |
 | `game/ui/dev_panel.gd` (`DevPanel`, CanvasLayer 125) | the panel, badge and readout |
 | `game/dev/tuning.gd`, `dev_spawn.gd`, `training_readout.gd` | rules and presets, spawns, timing lines |
+| `game/dev/dev_panel_touch.gd`, `dev_touch_dock.gd` | panel multitouch, the docked phone controls |
 | `game/dev/dev_slider.gd`, `dev_debug_draw.gd`, `dev_free_cam.gd` | widgets and views |
 
-`game.gd` calls `dev.sim_gate`, `ai_intent`, `after_step`, `observe`, `render_alpha` and `view_dt`. Slow motion and
-freeze work by skipping sim ticks (the sim itself always steps 1/60 s), with `Engine.time_scale` slowing the views.
+`game.gd` calls `dev.sim_gate`, `ai_intent`, `after_step`, `observe`, `render_alpha`, `view_dt` and `blocks_progress`.
+Slow motion and freeze work by skipping sim ticks (the sim itself always steps 1/60 s), with `Engine.time_scale`
+slowing the views. While slowed, `DevTools` multiplies whatever else writes `Engine.time_scale` (the slow-mo assist)
+by the lab speed, so write 1.0 there, not the lab speed. With the panel closed and nothing switched on it does no
+per-frame work.
 
 ## Screenshots at device size
 `capture.sh` records 1280x720, so `game/dev/shot_panel.gd` grabs the real window instead:
@@ -80,13 +98,12 @@ freeze work by skipping sim ticks (the sim itself always steps 1/60 s), with `En
 ```
 xvfb-run -a -s "-screen 0 2800x2100x24" godot --path game --audio-driver Dummy --resolution 2532x1170 \
   --fixed-fps 10 -s res://dev/shot_panel.gd -- --autoplay=flagship:9999 --touchui --devdpi=460 --notch=1 \
-  --out=/abs/dir --panels=closed,fight,rival,spawn,scenario,view,tuning,tuned,debug,paused
+  --out=/abs/dir --panels=closed,fight,rival,spawn,scenario,view,tuning,tuned,debug,badge,lefty,paused
 ```
 iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
 
 ## Limits
-- A panel button reacts to the first finger down only (Godot emulates the mouse from that finger), so lift the movement
-  thumb before tapping the panel.
-- Mastery challenges can still complete while cheats are on.
-- The HUD's bottom hint line is centred on the whole screen, so its end can sit under the panel.
-- The panel ships in exported builds; there is no release switch yet.
+- Touch was checked with injected events, not on a real device.
+- The pause menu's "Dev tools" row (when present) opens the panel in any build; hiding that row in player releases is
+  the menu's choice.
+- On a phone the badge can cover scenery above the fight when many modifiers are on.

@@ -6,7 +6,7 @@ extends SceneTree
 ## Add --notch=1 to lay the panel out with an iPhone's landscape safe area.
 ## iPad: --resolution 2732x2048 and --devdpi=264. The window must fit the X screen
 ## (docs/DEV_TOOLS.md has the Xvfb line). --autoplay keeps saved progress and tuning out.
-## Panels: closed, fight, rival, spawn, scenario, view, tuning, tuned, debug, paused
+## Panels: closed, fight, rival, spawn, scenario, view, tuning, tuned, debug, badge, lefty, paused
 
 const WARMUP_FRAMES := 24
 
@@ -72,6 +72,24 @@ func _run() -> void:
 				dev.set_time_scale(0.25)
 				dev.infinite_focus = true
 				dev.readout_on = true
+			"badge":
+				dev.apply_preset("Strict")
+				dev.set_time_scale(0.25)
+				dev.no_damage = true
+				dev.infinite_focus = true
+				dev.set_ai(false)
+				dev.set_debug_overlay(true)
+				dev.set_debug_overlay(false)
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray(["Guard"]))
+			"lefty":
+				game.settings.left_handed = true
+				game.settings.changed.emit()
+				dev.set_debug_draw(true)
+				dev.open_panel()
+				dev.panel.show_sections(PackedStringArray(["Movement"]))
+				game.world.start_action(game.player, "fire_attack", ActorIntent.new())
+				dev.set_frozen(true)
 			"paused":
 				game.hub._on_pause()
 				dev.open_panel()
@@ -82,6 +100,17 @@ func _run() -> void:
 		var path := out.path_join(shot + ".png")
 		img.save_png(path)
 		print("shot %s %dx%d" % [path, img.get_width(), img.get_height()])
+		if shot == "badge":
+			dev.set_time_scale(1.0)
+			dev.no_damage = false
+			dev.infinite_focus = false
+			dev.set_ai(true)
+			dev.reset_tuning()
+		if shot == "lefty":
+			dev.set_frozen(false)
+			dev.set_debug_draw(false)
+			game.settings.left_handed = false
+			game.settings.changed.emit()
 		if shot == "paused":
 			game._resume_and_close()
 		if shot == "debug":

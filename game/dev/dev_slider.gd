@@ -18,6 +18,7 @@ var value := 0.0
 var base := NAN                      # shipped value: tick on the track, "changed" state
 var formatter := Callable()          # float -> String
 var u := 1.0                         # viewport units per point
+var locked := false                  # a rule fixed in code: shown greyed, takes no input
 
 var _press := false
 var _claimed := false
@@ -87,34 +88,68 @@ func nudge(dir: int) -> void:
 	_user_set(value + step * dir)
 
 
+func is_pressed() -> bool:
+	return _press
+
+
+func is_claimed() -> bool:
+	return _press and _claimed
+
+
+## The three steps of a drag or tap, in local coordinates. The GUI mouse path
+## and the panel's own touch router (DevPanelTouch) both use them.
+func press_at(p: Vector2) -> void:
+	if locked:
+		return
+	_press = true
+	_claimed = false
+	_rejected = false
+	_start = p
+	queue_redraw()
+
+
+func move_to(p: Vector2) -> void:
+	if not _press:
+		return
+	if not _claimed and not _rejected:
+		var d := (p - _start).abs()
+		if d.x > CLAIM_PT * u and d.x > d.y and _start.x > _button_w() and _start.x < size.x - _button_w():
+			_claimed = true
+		elif d.y > CLAIM_PT * u:
+			_rejected = true
+	if _claimed:
+		_user_set(_value_at(p.x))
+
+
+func release_at(p: Vector2) -> void:
+	if not _press:
+		return
+	_press = false
+	if not _claimed and not _rejected and p.distance_to(_start) <= CLAIM_PT * u:
+		_tap(p)
+	queue_redraw()
+
+
+func cancel_press() -> void:
+	_press = false
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
-			_press = true
-			_claimed = false
-			_rejected = false
-			_start = mb.position
-			queue_redraw()
+			press_at(mb.position)
 		elif _press:
-			_press = false
-			if _claimed:
+			var claimed := _claimed
+			release_at(mb.position)
+			if claimed:
 				accept_event()
-			elif not _rejected and mb.position.distance_to(_start) <= CLAIM_PT * u:
-				_tap(mb.position)
-			queue_redraw()
 	elif event is InputEventMouseMotion and _press:
-		var p := (event as InputEventMouseMotion).position
-		if not _claimed and not _rejected:
-			var d := (p - _start).abs()
-			if d.x > CLAIM_PT * u and d.x > d.y and _start.x > _button_w() and _start.x < size.x - _button_w():
-				_claimed = true
-			elif d.y > CLAIM_PT * u:
-				_rejected = true
+		move_to((event as InputEventMouseMotion).position)
 		if _claimed:
-			_user_set(_value_at(p.x))
 			accept_event()
 
 
@@ -141,6 +176,14 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var fs := int(round(15.0 * u))
 	var bw := _button_w()
+	if locked:
+		var note := text() + "  locked in code"
+		var nw := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * u)).x
+		var left := 4.0 * u
+		draw_string(font, Vector2(left, size.y * 0.42), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - left, fs, Color(UiStyle.INK, 0.4))
+		draw_string(font, Vector2(maxf(left, size.x - nw - left), size.y * 0.82), note, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			int(13.0 * u), Color(UiStyle.INK_DIM, 0.55))
+		return
 	var changed := is_changed()
 	var accent := Color(1.0, 0.8, 0.45) if changed else UiStyle.ACCENT
 	# Step buttons.
@@ -161,6 +204,9 @@ func _draw() -> void:
 	var room := maxf(t.size.x - vw - 8.0 * u, 1.0)
 	var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var ls := fs if lw <= room else maxi(int(fs * room / lw), int(11.0 * u))
+	# Hinting makes widths slightly non-linear in the size: step down until it fits.
+	while ls > int(9.0 * u) and font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x > room:
+		ls -= 1
 	draw_string(font, Vector2(t.position.x, ty), label, HORIZONTAL_ALIGNMENT_LEFT, room, ls, UiStyle.INK)
 	draw_string(font, Vector2(t.end.x - vw, ty), val, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, accent if changed else UiStyle.INK_DIM)
 	# Track, fill, shipped-value tick, knob.

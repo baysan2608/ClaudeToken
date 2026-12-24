@@ -446,3 +446,513 @@ func test_dev_panel_sizes() -> void:
 		check(dev.panel.slider("PERFECT_WINDOW").custom_minimum_size.y >= pt44, "slider rows too")
 		check(dev.panel._dock.get_combined_minimum_size().x <= w + 0.5, "content fits the dock width at %s" % vp)
 		game.free()
+
+
+# ---------------------------------------------------------------- helpers for the panel's own widgets
+
+## Containers sort on a later frame; do it now so widgets have their rects.
+func _sort(n: Node) -> void:
+	if n is Container:
+		n.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	for c in n.get_children():
+		_sort(c)
+
+
+func _layout() -> void:
+	for i in 3:
+		_sort(dev.panel)
+
+
+func _touch_ui() -> void:
+	game.hub.force_touch_ui = true
+	game.hub._touch_wanted = true
+	game.hub._refresh_touch_visibility()
+
+
+func _centre(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
+
+
+func _tap(idx: int, at: Vector2) -> void:
+	touch_down(idx, at)
+	touch_up(idx, at)
+
+
+# ---------------------------------------------------------------- multitouch on the panel
+
+func test_dev_panel_works_while_a_finger_holds_the_game() -> void:
+	_boot()
+	_touch_ui()
+	dev.open_panel()
+	_frame()
+	_layout()
+	var layout := game.hub.touch.get_layout()
+	var stick := Vector2(layout.stick_ghost)
+	touch_down(0, stick)
+	drag(0, stick, stick + Vector2(0, -80))
+	_tap(1, _centre(dev.panel.toggle("freeze")))
+	check(dev.frozen, "second finger taps Freeze")
+	_tap(1, _centre(dev.panel.toggle("freeze")))
+	check(not dev.frozen, "and again, quickly")
+	check(dev.panel.is_open(), "repeated taps are not a three-finger tap")
+	_tap(1, _centre(dev.panel.toggle("god")))
+	check(dev.no_damage, "a toggle inside the list")
+	_layout()
+	var s := dev.panel.slider("speed")
+	var t := s.track_rect()
+	var from := s.global_position + Vector2(t.end.x - 2.0, t.get_center().y)
+	var to := s.global_position + Vector2(t.position.x + t.size.x * 0.5, t.get_center().y)
+	touch_down(1, from)
+	drag(1, from, to)
+	touch_up(1, to)
+	check_near(dev.time_scale, 0.55, 0.051, "second finger drags a slider")
+	var f := InputFrame.new()
+	game.hub.touch.fill_frame(f)
+	check(f.move.y > 0.5, "the stick finger is still walking")
+	touch_up(0, stick)
+
+	# A finger moving down the list scrolls it and presses nothing.
+	dev.set_time_scale(1.0)
+	dev.panel.show_sections(PackedStringArray(["fight", "rival", "view"]))
+	_layout()
+	var scroll := dev.panel.scroll_area()
+	check(scroll.size.y > 100.0, "the list has a height")
+	var on_god := _centre(dev.panel.toggle("god"))
+	var was := dev.no_damage
+	var before: int = dev.panel._scroll.scroll_vertical
+	touch_down(1, on_god)
+	drag(1, on_god, on_god - Vector2(0, scroll.size.y * 0.4))
+	touch_up(1, on_god - Vector2(0, scroll.size.y * 0.4))
+	check(dev.panel._scroll.scroll_vertical > before + 50, "drag scrolls")
+	check_eq(dev.no_damage, was, "without pressing the button it started on")
+
+
+func test_dev_panel_first_finger_presses_once() -> void:
+	# Through Input, so Godot's mouse emulation from the first finger is included.
+	_boot()
+	dev.open_panel()
+	_frame()
+	_layout()
+	var at := _centre(dev.panel.toggle("god"))
+	for pressed in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.index = 0
+		e.position = host.root.get_final_transform() * at
+		e.pressed = pressed
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+	check(dev.no_damage, "one tap toggles once, not twice")
+
+
+# ---------------------------------------------------------------- guard timing against the real sim
+
+func _hit_player(balance: float, from_offset: Vector3, extra: Dictionary = {}) -> void:
+	var p := game.player
+	p.health = Sim.HEALTH_MAX
+	p.balance = Sim.BALANCE_MAX
+	var info := {"attacker": -1, "attack_id": game.world.new_attack_id(), "damage": 1.0, "balance": balance,
+		"kind": "stone", "from": p.pos + from_offset}
+	info.merge(extra)
+	game.world.hit_actor(p, info)
+
+
+func test_dev_late_guard_is_measured_from_the_press() -> void:
+	_boot("spar")
+	_touch_ui()
+	dev.set_ai(false)
+	_tick(10)
+	var guard := game.hub.touch.get_layout().centers[TouchLayout.Id.GUARD]
+	for stun in [10.0, 30.0]:          # light and heavy stagger
+		for ticks in [2, 6, 12]:
+			_tick(60)
+			_hit_player(stun, game.player.forward())
+			_tick(ticks)
+			touch_down(3, guard)
+			_tick(1)
+			touch_up(3, guard)         # a tap during the stun raises no guard at all
+			_tick(2)
+			var ms := int(round(ticks * 1000.0 / 60.0))
+			check_eq(dev.readout.guard_line, "Late: guard pressed %d ms after the hit" % ms,
+				"%s stun, pressed %d ms late" % ["heavy" if stun > 25.0 else "light", ms])
+
+
+## A stone about to strike the player from `side` (+1 ahead, -1 behind), so the
+## hit happens inside the sim step like any real one.
+func _throw_at_player(side: float) -> void:
+	var p := game.player
+	p.health = Sim.HEALTH_MAX
+	p.balance = Sim.BALANCE_MAX
+	var dir := p.forward() * side
+	var b := game.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, p.chest() + dir * 1.4, "test")
+	b.vel = -dir * 14.0
+	b.attack_id = game.world.new_attack_id()
+	b.attack_owner = -1
+	b.damage = 1.0
+	b.balance_damage = 5.0
+
+
+func test_dev_hit_through_a_raised_guard_says_why() -> void:
+	_boot("spar")
+	_touch_ui()
+	dev.set_ai(false)
+	_tick(10)
+	var guard := game.hub.touch.get_layout().centers[TouchLayout.Id.GUARD]
+	_throw_at_player(1.0)
+	_tick(12)
+	check_eq(dev.readout.guard_line, "Hit: no guard up", "no guard")
+	_tick(90)
+	touch_down(3, guard)
+	_tick(2)
+	_throw_at_player(-1.0)
+	_tick(12)
+	check_eq(dev.readout.guard_line, "Hit from behind: guard faces forward", "from behind")
+	touch_up(3, guard)
+
+
+# ---------------------------------------------------------------- labels, marker, badge
+
+func test_dev_button_labels_are_never_cut() -> void:
+	for spec in [[PHONE, PHONE_PPM], [PAD, PAD_PPM]]:
+		_boot("molten_exchange", spec[0], spec[1])
+		dev.open_panel()
+		dev.apply_preset("Forgiving")
+		var all := PackedStringArray(DevPanel.SECTIONS)
+		all.append_array(PackedStringArray(Tuning.GROUPS))
+		dev.panel.show_sections(all)
+		_layout()
+		var buttons: Array[Button] = []
+		_buttons(dev.panel, buttons)
+		var cut := PackedStringArray()
+		var checked := 0
+		for b in buttons:
+			if b.text == "" or not b.is_visible_in_tree():
+				continue
+			checked += 1
+			var box := b.get_theme_stylebox("normal")
+			var room := b.size.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT)
+			var font := b.get_theme_font("font")
+			var px := b.get_theme_font_size("font_size")
+			if b.autowrap_mode == TextServer.AUTOWRAP_OFF:
+				if font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room + 0.5:
+					cut.append(b.text)
+			elif font.get_multiline_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, room, px).y > b.size.y + 0.5:
+				cut.append(b.text)
+		check(checked > 30, "buttons checked at %s: %d" % [spec[0], checked])
+		check_eq(cut, PackedStringArray(), "no cut labels at %s" % spec[0])
+		Tuning.reset_all()
+		game.free()
+
+
+func test_dev_spawn_marker_is_beside_the_fighter() -> void:
+	_boot("spar")
+	dev.open_panel()
+	var p := game.player
+	p.pos = Vector3(0, p.pos.y, 0)
+	for i in 8:
+		game.cam.yaw = TAU * i / 8.0
+		game.cam.snap_to(p.pos, p.pos + game.cam.forward_flat() * 8.0)
+		var cam := game.cam.cam
+		var at := dev.spawn_point()
+		var right := game.cam.forward_flat().cross(Vector3.UP)
+		var chest := p.pos + Vector3(0, 1.0, 0)
+		var body_half := cam.unproject_position(chest + right * 0.45).x - cam.unproject_position(chest).x
+		var ring_half := cam.unproject_position(at + right * 0.45).x - cam.unproject_position(at).x
+		var apart := absf(cam.unproject_position(at).x - cam.unproject_position(chest).x)
+		check(apart > body_half + ring_half, "marker clear of the fighter at yaw %d (%.0f px, needs %.0f)" % [i, apart, body_half + ring_half])
+		check(at.distance_to(p.pos) < 8.0, "and close by")
+
+
+func test_dev_tap_ground_places_the_marker() -> void:
+	_boot("spar")
+	_touch_ui()
+	dev.set_ai(false)
+	dev.open_panel()
+	for i in 40:
+		_frame()
+	var want := game.player.pos + game.cam.forward_flat() * 4.0 + game.cam.forward_flat().cross(Vector3.UP) * 1.5
+	want.y = game.world.arena.ground_height(want.x, want.z, game.player.pos.y)
+	var screen := game.cam.cam.unproject_position(want)
+	_tap(2, screen)
+	check(dev.placed == null, "off by default")
+	dev.set_place_mode(true)
+	_tap(2, screen)
+	check(dev.placed != null and (dev.placed as Vector3).distance_to(want) < 0.1,
+		"tap on the ground sets it, through the shifted lens (%s, wanted %s)" % [dev.placed, want])
+	check_eq(dev.spawn_point(), dev.placed, "spawns go there")
+	var b := dev.spawn("stone45")
+	check(b != null and Vector2(b.pos.x - want.x, b.pos.z - want.z).length() < 0.1, "stone appears there")
+	var at := dev.placed as Vector3
+	_tap(2, game.hub.touch.get_layout().centers[TouchLayout.Id.ATTACK])
+	check_eq(dev.placed, at, "a tap on a control moves nothing")
+	_tap(2, _centre(dev.panel.toggle("god")))
+	check_eq(dev.placed, at, "nor a tap on the panel")
+	dev.set_place_mode(false)
+	check(dev.placed == null, "back to automatic")
+
+
+func test_dev_badge_stays_clear_of_panel_and_pause() -> void:
+	_boot()
+	_touch_ui()
+	dev.apply_preset("Strict")
+	dev.set_time_scale(0.25)
+	dev.no_damage = true
+	dev.infinite_focus = true
+	dev.set_ai_value("aggression", 1.0)
+	dev.set_ai(false)
+	dev.set_all_techniques(true)
+	for centred in [false, true]:
+		dev.set_debug_overlay(centred)
+		for open in [true, false]:
+			if open:
+				dev.open_panel()
+			else:
+				dev.close_panel()
+			_frame()
+			_frame()
+			var r := dev.panel.badge_rect()
+			var free: float = PHONE.x - dev.panel.covered_width()
+			check(r.size.x > 0.0 and r.position.x >= 0.0 and r.end.x <= free, "badge inside the free area %s (free %.0f)" % [r, free])
+			var l := game.hub.touch.get_layout()
+			var c := l.centers[TouchLayout.Id.PAUSE]
+			var near := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
+			check(near.distance_to(c) >= l.radii[TouchLayout.Id.PAUSE], "clear of pause (open %s, debug %s): %s vs %s" % [open, centred, r, c])
+	check(dev.panel._badge_label.text.contains("\n"), "wraps")
+	settings.left_handed = true        # the pause button moves to the top left
+	settings.changed.emit()
+	dev.set_debug_overlay(false)
+	_frame()
+	_frame()
+	var mirrored := dev.panel.badge_rect()
+	var layout := game.hub.touch.get_layout()
+	var pause := layout.centers[TouchLayout.Id.PAUSE]
+	var closest := Vector2(clampf(pause.x, mirrored.position.x, mirrored.end.x), clampf(pause.y, mirrored.position.y, mirrored.end.y))
+	check(closest.distance_to(pause) >= layout.radii[TouchLayout.Id.PAUSE] and mirrored.end.x <= PHONE.x, "left-handed: clear of pause %s" % mirrored)
+	settings.left_handed = false
+
+
+# ---------------------------------------------------------------- time scale, debug text, touch layout
+
+func test_dev_slowmo_assist_keeps_the_lab_speed() -> void:
+	_boot()
+	game.settings.slowmo_assist = true
+	dev.set_time_scale(0.25)
+	game.fx.handle([{"type": "perfect_deflect", "actor": game.player.id, "tick": game.world.tick, "kind": "stone", "attacker": -1}] as Array[Dictionary])
+	var lowest := 1.0
+	for i in 200:
+		var d := DT * Engine.time_scale
+		game._process(d)
+		dev._process(d)
+		lowest = minf(lowest, Engine.time_scale)
+	check_near(lowest, 0.25 * 0.55, 1e-3, "assist and lab speed multiply")
+	check_near(Engine.time_scale, 0.25, 1e-3, "back to the lab speed afterwards")
+	Engine.time_scale = 1.0            # what closing the pause menu does
+	_frame()
+	check_near(Engine.time_scale, 0.25, 1e-3, "reapplied after a resume")
+	dev.set_time_scale(1.0)
+	check_near(Engine.time_scale, 1.0, 1e-9, "and released at full speed")
+
+
+func test_dev_debug_text_off_goes_through_the_settings() -> void:
+	_boot()
+	var seen := [0]
+	var count := func() -> void: seen[0] += 1
+	game.settings.changed.connect(count)
+	dev.set_debug_overlay(true)
+	check(game.hud.show_debug and game.settings.show_debug, "on")
+	dev.set_debug_overlay(false)
+	check(not game.hud.show_debug and not game.settings.show_debug, "off")
+	check_eq(seen[0], 2, "the touch overlay is told to redraw both times")
+	game.settings.changed.disconnect(count)
+
+
+func _check_controls(free_w: float, min_px: float, tag: String) -> void:
+	var l := game.hub.touch.get_layout()
+	var ids := [TouchLayout.Id.ATTACK, TouchLayout.Id.GUARD, TouchLayout.Id.TECH, TouchLayout.Id.EVADE,
+		TouchLayout.Id.TARGET, TouchLayout.Id.ELEM_0, TouchLayout.Id.ELEM_1, TouchLayout.Id.ELEM_2, TouchLayout.Id.ELEM_3,
+		TouchLayout.Id.PAUSE]
+	for i in ids.size():
+		var a: int = ids[i]
+		check(l.radii[a] * 2.0 >= min_px * 0.99, "%s control %d is 44 pt (%.0f < %.0f)" % [tag, a, l.radii[a] * 2.0, min_px])
+		check(l.centers[a].x - l.radii[a] >= 0.0 and l.centers[a].x + l.radii[a] <= free_w
+			and l.centers[a].y + l.radii[a] <= PHONE.y, "%s control %d inside the free area %s" % [tag, a, l.centers[a]])
+		for j in i:
+			var b: int = ids[j]
+			check(l.centers[a].distance_to(l.centers[b]) >= l.radii[a] + l.radii[b], "%s controls %d and %d do not overlap" % [tag, a, b])
+
+
+func test_dev_docked_controls_stay_full_size() -> void:
+	var size_before := host.root.size
+	_boot()
+	host.root.size = Vector2i(PHONE)      # so projected points are screen points
+	_touch_ui()
+	dev.set_ai(false)
+	dev.open_panel()
+	for i in 40:
+		_frame()
+	var free: float = PHONE.x - dev.panel.covered_width()
+	var min_px := 44.0 * dev.panel.u
+	_check_controls(free, min_px, "right-handed")
+	# The fighter and the locked rival stay above / beside the thumbs.
+	var cam := game.cam.cam
+	var l := game.hub.touch.get_layout()
+	for h in [0.1, 1.0, 1.7]:
+		var at: Vector2 = cam.unproject_position(game.player.pos + Vector3(0, h, 0))
+		check(at.x < free and l.hit_test(at) == TouchLayout.NONE, "fighter at %.1f m is not under a button: %s" % [h, at])
+	settings.left_handed = true
+	settings.changed.emit()
+	_frame()
+	_check_controls(free, min_px, "left-handed")
+	check(game.hub.touch.get_layout().centers[TouchLayout.Id.ATTACK].x < free * 0.5, "mirrored")
+	settings.left_handed = false
+	settings.changed.emit()
+	_frame()
+
+	dev.set_hide_controls(true)
+	check(not game.hub.controls_visible and not game.hub.touch.visible, "hidden on request")
+	dev.close_panel()
+	check(game.hub.controls_visible and game.hub.touch.visible, "back when the panel closes")
+	dev.open_panel()
+	_frame()
+	check(not game.hub.controls_visible, "hidden again with the panel")
+	dev.set_hide_controls(false)
+	check(game.hub.controls_visible, "shown")
+	host.root.size = size_before
+
+
+func test_dev_ipad_keeps_its_normal_controls() -> void:
+	_boot("molten_exchange", PAD, PAD_PPM)
+	_touch_ui()
+	dev.open_panel()
+	_frame()
+	check(not dev._docked, "there is room on an iPad")
+	var l := game.hub.touch.get_layout()
+	check(l.radii[TouchLayout.Id.ELEM_0] * 2.0 >= 44.0 * dev.panel.u * 0.99, "chips are 44 pt")
+
+
+func test_dev_lab_costs_nothing_until_used() -> void:
+	_boot()
+	_frame()
+	check(dev._idle(), "idle after load")
+	dev.open_panel()
+	check(not dev._idle(), "busy while open")
+	for i in 40:
+		_frame()
+	dev.close_panel()
+	for i in 60:
+		_frame()
+	check(dev._idle(), "idle again once closed and settled")
+	check_eq(game.cam.cam.projection, Camera3D.PROJECTION_PERSPECTIVE, "camera restored")
+	dev.set_frozen(true)
+	check_eq(game.fighters[game.player.id].process_mode, Node.PROCESS_MODE_DISABLED, "freeze still applies at once")
+	dev.set_frozen(false)
+	check_eq(game.fighters[game.player.id].process_mode, Node.PROCESS_MODE_INHERIT, "and lifts")
+
+
+func test_dev_hint_hides_under_the_dock() -> void:
+	_boot()
+	var objective := game.hud.objective
+	var challenge := game.hud.challenge_text
+	check(objective != "", "the scenario has a hint")
+	dev.open_panel()
+	_frame()
+	check_eq(game.hud.objective + game.hud.challenge_text, "", "blank while docked")
+	check_near((dev.panel._dock.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a, 1.0, 1e-6, "dock is opaque")
+	dev.close_panel()
+	_frame()
+	check_eq(game.hud.objective, objective, "objective back")
+	check_eq(game.hud.challenge_text, challenge, "challenge back")
+
+
+func test_dev_locked_rules_are_listed() -> void:
+	_boot()
+	dev.open_panel()
+	for id in Tuning.locked_rules():
+		var row := dev.panel._box.find_child(id.replace(".", "_"), true, false) as DevSlider
+		check(row != null and row.locked, "greyed row for " + id)
+		check(Tuning.locked_value(id) > 0.0, "with its value " + id)
+	dev.panel.choice("preset", "Forgiving").pressed.emit()
+	for label in Tuning.skipped_by("Forgiving"):
+		check(dev.panel._status.text.contains(label), "status names what was not applied: " + label)
+
+
+# ---------------------------------------------------------------- achievements and release builds
+
+func test_dev_help_never_counts_toward_mastery() -> void:
+	_boot("spar")
+	game.progress = Progression.new()
+	game.progress.path = "user://test_dev_progress.cfg"
+	game.scen_def = game.scen_def.duplicate(true)
+	game.scen_def["challenge"] = {"id": "m_return", "count": 1, "unlock": "redirect_current", "title": "Return", "text": "Return it"}
+	var evs: Array[Dictionary] = [{"type": "lightning_redirect", "actor": game.player.id}]
+	var helps := {
+		"no damage": func() -> void: dev.no_damage = true,
+		"slow motion": func() -> void: dev.set_time_scale(0.1),
+		"tuned rule": func() -> void: dev.tune("PERFECT_WINDOW", 0.4),
+		"rival off": func() -> void: dev.set_ai(false),
+		"a spawn": func() -> void: dev.spawn("puddle"),
+	}
+	for what: String in helps:
+		(helps[what] as Callable).call()
+		game._challenges(evs)
+		check(game._challenge_n == 0 and not game.progress.is_done("m_return"), "not counted with " + what)
+		check(game.hud._toast.begins_with("Not counted"), "and says so")
+		dev.no_damage = false
+		dev.set_time_scale(1.0)
+		dev.reset_tuning()
+		dev.set_ai(true)
+		dev.lab_used = false
+	dev.no_damage = true
+	_tick(1)
+	dev.no_damage = false
+	check(dev.blocks_progress(), "still blocked until the round restarts")
+	dev._world = null
+	dev._sync_world()
+	check(not dev.blocks_progress(), "a fresh world is clean")
+	game._challenges(evs)
+	check(game.progress.is_done("m_return"), "a clean attempt counts")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_dev_progress.cfg"))
+
+
+func test_dev_hidden_entries_are_for_owner_builds() -> void:
+	check(DevTools.input_allowed(true, false), "debug export")
+	check(DevTools.input_allowed(false, true), "release with the testlab feature")
+	check(not DevTools.input_allowed(false, false), "not in a player's release")
+	_boot()
+	dev.hotkeys = false
+	_key(KEY_QUOTELEFT)
+	_key(KEY_F3)
+	for i in 3:
+		touch_down(i, Vector2(300 + 120 * i, 300))
+	for i in 3:
+		touch_up(i, Vector2(300 + 120 * i, 300))
+	check(not dev.panel.is_open() and not dev.frozen, "keys and three fingers do nothing")
+
+
+# ---------------------------------------------------------------- hit volumes
+
+func test_dev_volumes_show_strikes_and_reach() -> void:
+	_boot("spar")
+	dev.set_ai(false)
+	_tick(5)
+	dev.set_debug_draw(true)
+	_frame()
+	var idle: int = dev.draw3d._verts.size()
+	check(idle > 0 and idle % 3 == 0, "ribbon triangles, not 1 px lines")
+	var it := ActorIntent.new()
+	game.player.elements[Sim.Element.FIRE] = true
+	game.player.element = Sim.Element.FIRE
+	game.world.start_action(game.player, "fire_attack", it)
+	_frame()
+	check(dev.draw3d._verts.size() >= idle + 13 * 6, "the flare cone is drawn during start-up")
+	game.world.interrupt_action(game.player, "test")
+	dev.set_debug_draw(false)
+	dev.open_panel()
+	dev.panel.show_sections(PackedStringArray(["Earth"]))
+	_frame()
+	check(dev.draw3d == null or not dev.draw3d.visible, "nothing drawn")
+	dev.tune("earth_tech.reach", 9.0)
+	_frame()
+	check(dev.draw3d.visible and dev.draw3d._verts.size() >= 64 * 6, "a moved reach slider draws its ring")
+	for i in 200:
+		_frame()
+	check(not dev.draw3d.visible, "and it fades out")

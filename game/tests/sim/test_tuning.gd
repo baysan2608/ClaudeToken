@@ -225,8 +225,22 @@ func test_readout_guard_timing() -> void:
 	check(r.guard_kind == "perfect" and r.guard_line.contains("83 ms"), r.guard_line)
 	r.observe([_ev("guard", 200), _ev("block", 230)], 1)
 	check(r.guard_kind == "early" and r.guard_line.contains("Early by 320 ms"), r.guard_line)
-	r.observe([_ev("hit", 400), _ev("guard", 406)], 1)
+	r.observe([_ev("hit", 400)], 1)
+	check(r.guard_line == "Hit: no guard up", r.guard_line)
+	r.note_guard_press(406)
 	check(r.guard_kind == "late" and r.guard_line.contains("100 ms"), r.guard_line)
+	r.guard_up = true
+	r.hit_from_front = false
+	r.observe([_ev("hit", 500)], 1)
+	check(r.guard_line.contains("behind"), r.guard_line)
+	r.note_guard_press(503)
+	check(r.guard_line.contains("behind"), "a press after a guarded hit is not late")
+	r.hit_from_front = true
+	r.observe([_ev("hit", 520)], 1)
+	check(r.guard_line.contains("Unblockable"), r.guard_line)
+	r.guard_up = false
+	r.observe([_ev("hit", 540)], 1)
+	r.note_guard_press(546)
 	r.observe([_ev("hit", 600)], 2)
 	check(r.guard_kind == "late", "another fighter's events are ignored")
 	r.reset()

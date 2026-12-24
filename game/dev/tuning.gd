@@ -235,6 +235,21 @@ static func changed_in(group: String) -> int:
 	return n
 
 
+## The value a locked rule has in code (its `const`).
+static func locked_value(id: String) -> float:
+	var s := _external_script(id)
+	return float(s.get_script_constant_map().get(id.get_slice(".", 1), 0.0)) if s != null else 0.0
+
+
+## Labels of the preset's values that cannot be applied while still fixed in code.
+static func skipped_by(preset: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id in PRESETS.get(preset, {}):
+		if not available(id):
+			out.append(String(rule(id)[2]))
+	return out
+
+
 ## Replaces all current tuning with the preset.
 static func apply_preset(preset: String) -> bool:
 	if not PRESETS.has(preset):

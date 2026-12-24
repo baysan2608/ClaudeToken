@@ -5,8 +5,12 @@ extends Node
 ## observe, render_alpha and view_dt. Nothing here changes rules on its own: with
 ## the panel untouched every hook passes the value straight through.
 ##
-## Open it with ` or F2, three-finger tap on touch, or the pause menu's
-## dev_requested signal. F3 freezes, F4 steps one sim tick.
+## Open it with ` or F2, three-finger tap on touch (debug builds, or an export with
+## the "testlab" feature), or the pause menu's dev_requested signal. F3 freezes,
+## F4 steps one sim tick.
+##
+## Anything that helps the player (cheats, slow motion, spawns, tuned rules) stops
+## mastery challenges from counting: see blocks_progress().
 
 const LAYER := 125
 const DRILL_SCENARIO := "scenario"
@@ -19,6 +23,14 @@ const ORBIT_RATE := 0.22          # rad/s
 const REFLOW_TOP_MM := 4.5
 const TAP_WINDOW_MS := 250        # all three fingers must land within this
 const TAP_MAX_MS := 600
+const PLACE_TAP_MS := 400         # a "tap the ground" touch: short and still
+const REACH_SHOW_S := 2.5         # how long a tuned reach stays drawn
+## Marker spots tried in turn: [metres ahead, metres to the right] of the camera.
+const MARKER_SPOTS := [[4.0, -2.2], [4.0, 2.2], [6.0, -3.0], [2.8, -2.4], [2.8, 2.4], [6.0, 3.0]]
+## Docked phone framing: how far off the free area's centre (share of its width)
+## the fight moves, away from the thumb buttons. No vertical shift: it would put
+## the rival under the badge.
+const DOCK_SHIFT := 0.14
 
 var game: Game
 var layer: CanvasLayer
@@ -42,7 +54,24 @@ var debug_draw := false
 var readout_on := false
 var orbit := false
 var free_camera := false
+var hide_controls := false        # hide the touch HUD while the panel is open
+var place_mode := false           # a tap on the ground moves the spawn marker
+var placed: Variant = null        # Vector3 picked by tapping, else automatic
+var lab_used := false             # something in this world was helped by the lab
+var hotkeys := true               # keys and the three-finger tap (see input_allowed)
 
+var _foreign_scale := 1.0         # another writer's Engine.time_scale factor (slow-mo assist)
+var _applied_scale := -1.0        # what this node last wrote, -1 = not in charge
+var _guard_before := false
+var _router := DevPanelTouch.new()
+var _emu_on_panel := false
+var _place_touch := {}            # touch index -> {pos, t}
+var _docked := false              # the compact touch layout is in use
+var _docked_at := Vector2.ZERO
+var _controls_hidden := false
+var _hint_hidden := false
+var _reach_id := ""
+var _reach_t := 0.0
 var _acc := 0.0
 var _step_queue := 0
 var _stepped := 0
@@ -56,7 +85,8 @@ var _shift := 0.0
 var _controls_were_visible := true
 var _fingers := {}                # touch index -> {start: Vector2, moved: bool}
 var _tap_t0 := 0
-var _tap_count := 0
+var _tap_count := 0             # fingers that landed in this gesture
+var _tap_peak := 0              # most of them down at once
 var _tap_ok := false
 var _panel_fingers := {}
 var _mouse_blocked := false
@@ -94,6 +124,8 @@ func _ready() -> void:
 	panel = DevPanel.new()
 	panel.dev = self
 	layer.add_child(panel)
+	_router.panel = panel
+	hotkeys = input_allowed(OS.is_debug_build(), OS.has_feature("testlab"))
 	var sp: Object = game.hub.settings_panel
 	if sp != null and sp.has_signal("dev_requested"):
 		sp.connect("dev_requested", _on_dev_requested)
@@ -113,6 +145,12 @@ static func may_load_saved(args: PackedStringArray, is_main_scene: bool) -> bool
 	return is_main_scene
 
 
+## The hidden ways in (keys, three fingers) work only in the owner's builds:
+## debug exports, or a release preset with the custom feature "testlab".
+static func input_allowed(debug_build: bool, testlab: bool) -> bool:
+	return debug_build or testlab
+
+
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
@@ -123,6 +161,8 @@ func _exit_tree() -> void:
 ## step this tick (slow motion or freeze); presses are kept for the next step.
 func sim_gate(f: InputFrame) -> bool:
 	_sync_world()
+	if _helping():
+		lab_used = true
 	if free_camera:
 		_neutralise(f)
 	var go := true
@@ -142,6 +182,7 @@ func sim_gate(f: InputFrame) -> bool:
 		_latch_edges(f)
 		return false
 	_take_latched(f)
+	_guard_before = game.player.guarding
 	return true
 
 
@@ -159,10 +200,23 @@ func after_step() -> void:
 	if no_damage:
 		p.health = Sim.HEALTH_MAX
 	DevSpawn.keep_hot(game.world)
+	var it: ActorIntent = game.intents.get(p.id)
+	if it != null and it.guard_pressed:
+		readout.note_guard_press(game.world.tick - 1)
 
 
 func observe(events: Array[Dictionary]) -> void:
-	readout.observe(events, game.player.id)
+	var p := game.player
+	# Was the guard up when a hit landed this tick? The stagger has dropped it by
+	# now, so: held, and up before the step or raised during it.
+	var raised := _guard_before
+	for e in events:
+		if e.type == "guard" and e.actor == p.id:
+			raised = true
+	var it: ActorIntent = game.intents.get(p.id)
+	readout.guard_up = raised and it != null and it.guard_held
+	readout.hit_from_front = p.forward().dot(-p.last_hit_dir) > -0.15
+	readout.observe(events, p.id)
 
 
 ## Interpolation factor between the last two sim states.
@@ -186,7 +240,7 @@ func view_dt(dt: float) -> float:
 func set_time_scale(v: float) -> void:
 	time_scale = clampf(v, TIME_MIN, 1.0)
 	_acc = 0.0
-	Engine.time_scale = time_scale
+	_compose_time()
 
 
 func set_frozen(on: bool) -> void:
@@ -202,6 +256,7 @@ func set_frozen(on: bool) -> void:
 
 ## Advance `n` sim ticks while frozen (freezes first).
 func step(n: int = 1) -> void:
+	lab_used = true
 	if not frozen:
 		set_frozen(true)
 		return
@@ -212,6 +267,8 @@ func heal(rival: bool = false) -> void:
 	var a := game.opponent if rival else game.player
 	if a == null:
 		return
+	_sync_world()
+	lab_used = true
 	a.health = Sim.HEALTH_MAX
 	a.balance = Sim.BALANCE_MAX
 	a.focus = Sim.FOCUS_MAX
@@ -253,11 +310,79 @@ func reset_ai_settings() -> void:
 	_rebuild_ai()
 
 
+## Where the next spawn appears: the spot tapped on the ground, else along the
+## technique aim while one is held, else beside the fighter. Straight ahead (and
+## so the locked target's direction) is always behind the fighter on screen.
 func spawn_point() -> Vector3:
-	return DevSpawn.aim_point(game.world, game.player.pos, game.cam.forward_flat())
+	if placed != null:
+		return placed
+	var p := game.player
+	var it: ActorIntent = game.intents.get(p.id)
+	if it != null and it.aim_active:
+		return DevSpawn.aim_point(game.world, p.pos, game.world.aim_dir(p, it))
+	var fwd := game.cam.forward_flat()
+	var right := fwd.cross(Vector3.UP)
+	var cam := game.cam.cam
+	var here := p.pos + Vector3(0, 1.0, 0)
+	if cam.is_position_behind(here):
+		return DevSpawn.aim_point(game.world, p.pos, fwd)
+	var fighter_x := cam.unproject_position(here).x
+	# Clear of the silhouette: about 1.1 m either side at the fighter's depth.
+	var clear := absf(cam.unproject_position(here + right * 1.1).x - fighter_x)
+	var best := p.pos
+	var best_off := -1.0
+	for spot in MARKER_SPOTS:
+		var v: Vector3 = fwd * spot[0] + right * spot[1]
+		var at := DevSpawn.aim_point(game.world, p.pos, v.normalized(), v.length())
+		if cam.is_position_behind(at):
+			continue
+		var off := absf(cam.unproject_position(at).x - fighter_x)
+		if off >= clear:
+			return at
+		if off > best_off:
+			best = at
+			best_off = off
+	return best
+
+
+## The ground point under a screen position, or null (sky, or the camera is below it).
+func ground_at(screen: Vector2) -> Variant:
+	var cam := game.cam.cam
+	var size := get_viewport().get_visible_rect().size
+	# Through the projection matrix, so the shifted (frustum) lens is honoured.
+	var inv := cam.get_camera_projection().inverse()
+	var ndc := Vector2(screen.x / size.x * 2.0 - 1.0, 1.0 - screen.y / size.y * 2.0)
+	var near := inv * Vector4(ndc.x, ndc.y, -1.0, 1.0)
+	var xf := cam.get_camera_transform()
+	var dir := xf.basis * (Vector3(near.x, near.y, near.z) / near.w)
+	var y := game.player.pos.y
+	if dir.y > -1e-4:
+		return null
+	var at := xf.origin + dir * ((y - xf.origin.y) / dir.y)
+	var arena := game.world.arena
+	var lim := arena.half_size - 1.0
+	at.x = clampf(at.x, -lim, lim)
+	at.z = clampf(at.z, -lim, lim)
+	at.y = arena.ground_height(at.x, at.z, y)
+	return at
+
+
+func set_place_mode(on: bool) -> void:
+	place_mode = on
+	_place_touch.clear()
+	if not on:
+		placed = null
+
+
+func _place_at(screen: Vector2) -> void:
+	var at: Variant = ground_at(screen)
+	if at != null:
+		placed = at
 
 
 func spawn(kind: String) -> MatBody:
+	_sync_world()
+	lab_used = true
 	var b := DevSpawn.spawn(game.world, kind, spawn_point())
 	if b == null:
 		game.hud.toast("The pool is empty")
@@ -267,6 +392,8 @@ func spawn(kind: String) -> MatBody:
 
 
 func clear_bodies() -> int:
+	_sync_world()
+	lab_used = true
 	var n := DevSpawn.clear_bodies(game.world)
 	game.body_views.push_state()
 	return n
@@ -301,9 +428,11 @@ func set_quality_mode(q: int) -> void:
 	game.perf.reset_window()
 
 
+## Through the settings' own change signal: the game, the HUD and the touch
+## overlay (which only redraws when told) all follow it.
 func set_debug_overlay(on: bool) -> void:
 	game.settings.show_debug = on
-	game.hud.show_debug = on
+	game.settings.changed.emit()
 
 
 func set_debug_draw(on: bool) -> void:
@@ -325,24 +454,47 @@ func set_free_camera(on: bool) -> void:
 		free_cam = DevFreeCam.new()
 		game.add_child(free_cam)
 		free_cam.start_from(game.cam.cam)
-		_controls_were_visible = game.hub.controls_visible
-		game.hub.controls_visible = false
 		game.hub.release_all()
+		_apply_controls_visible()
 	else:
 		if is_instance_valid(free_cam):
 			free_cam.queue_free()
 		free_cam = null
 		game.cam.cam.make_current()
-		game.hub.controls_visible = _controls_were_visible
+		_apply_controls_visible()
 	# Screen-space markers follow the game camera: hide them while it is not shown.
 	game.hud.visible = not on
 	game.hub.target_marker.visible = not on
+
+
+func set_hide_controls(on: bool) -> void:
+	hide_controls = on
+	_apply_controls_visible()
+
+
+## The touch HUD hides for the free camera, and on request while the panel is open
+## (closing the panel always brings it back).
+func _apply_controls_visible() -> void:
+	var hide := free_camera or (hide_controls and panel.is_open())
+	if hide == _controls_hidden:
+		return
+	_controls_hidden = hide
+	if hide:
+		_controls_were_visible = game.hub.controls_visible
+		game.hub.release_all()
+		game.hub.controls_visible = false
+	else:
+		game.hub.controls_visible = _controls_were_visible
 
 
 # ---------------------------------------------------------------- tuning
 
 func tune(id: String, v: float) -> void:
 	Tuning.set_value(id, v)
+	# Show what a reach or range slider means while it is being moved.
+	if id.ends_with(".reach") or id.ends_with(".range") or id.ends_with(".draw_range"):
+		_reach_id = id
+		_reach_t = REACH_SHOW_S
 
 
 func apply_preset(preset: String) -> void:
@@ -397,6 +549,14 @@ func close_panel() -> void:
 	panel.close()
 
 
+## Called by the panel whenever it opens or closes (its own close button too).
+func panel_toggled() -> void:
+	if not panel.is_open():
+		_router.cancel_all()
+		_place_touch.clear()
+	_apply_controls_visible()
+
+
 func toggle_panel() -> void:
 	if panel.is_open() and not _menu_open():
 		close_panel()
@@ -424,9 +584,22 @@ func active_modifiers() -> PackedStringArray:
 		out.append("FOCUS ∞")
 	if not ai_on:
 		out.append("RIVAL OFF")
+	elif not ai_values.is_empty() or drill != DRILL_SCENARIO:
+		out.append("RIVAL SET")
 	if all_techniques:
 		out.append("ALL TECHNIQUES")
 	return out
+
+
+## True while the lab would make an achievement meaningless: a modifier or tuned
+## rule is on now, or one was used since this world was built.
+func blocks_progress() -> bool:
+	return lab_used or _helping() or Tuning.is_tuned()
+
+
+func _helping() -> bool:
+	return frozen or time_scale < 0.999 or no_damage or infinite_focus or not ai_on or all_techniques \
+		or drill != DRILL_SCENARIO or not ai_values.is_empty()
 
 
 # ================================================================ per frame
@@ -435,17 +608,52 @@ func _process(dt: float) -> void:
 	if game == null or game.world == null:
 		return
 	_sync_world()
-	panel.visible = not _menu_open()     # never drawn on top of the pause menu
+	var shown := not _menu_open()     # never drawn on top of the pause menu
+	if panel.visible != shown:
+		panel.visible = shown
+	if _idle():
+		return     # nothing of the lab is in use: no per-frame work
 	var real_dt := dt / maxf(Engine.time_scale, 0.01)
+	_compose_time()
 	if _thaw > 0:
 		_thaw -= 1
-	_apply_freeze()
+		if _thaw == 0:
+			_apply_freeze()
 	if orbit and not free_camera:
 		game.cam.yaw = wrapf(game.cam.yaw + ORBIT_RATE * real_dt, -PI, PI)
 		game.cam._idle = 0.0      # no target assist fighting the orbit
-	_update_view_shift(real_dt)
+	_reach_t = maxf(0.0, _reach_t - real_dt)
+	_apply_controls_visible()
 	_update_reflow()
+	_update_view_shift(real_dt)
+	_update_hint()
 	_update_debug_draw()
+
+
+func _idle() -> bool:
+	return not panel.is_open() and not frozen and _thaw == 0 and time_scale > 0.999 and _applied_scale < 0.0 \
+		and not orbit and not free_camera and not debug_draw and _shift == 0.0 \
+		and not _reflowed and not _controls_hidden and not _hint_hidden \
+		and (draw3d == null or not draw3d.visible)
+
+
+## One owner for Engine.time_scale while slowed: the lab's speed times whatever
+## anyone else last wrote (the slow-mo assist writes 0.55, then 1.0). At full
+## speed the lab leaves the value alone.
+func _compose_time() -> void:
+	var now := Engine.time_scale
+	if time_scale > 0.999:
+		if _applied_scale >= 0.0:
+			Engine.time_scale = _foreign_scale if now == _applied_scale else now
+			_applied_scale = -1.0
+			_foreign_scale = 1.0
+		return
+	if now != _applied_scale:
+		_foreign_scale = now     # written by someone else since
+	# The hair under 1 keeps our value distinct from anything another writer picks.
+	_applied_scale = time_scale * _foreign_scale * 0.999999
+	if now != _applied_scale:
+		Engine.time_scale = _applied_scale
 
 
 func _apply_freeze() -> void:
@@ -459,13 +667,18 @@ func _apply_freeze() -> void:
 
 ## With the panel docked, shift the lens so the fight stays centred in what is
 ## left of the screen (no camera move, so no wall clipping or perspective change).
+## With the compact touch layout it moves further over, clear of the thumbs.
 func _update_view_shift(dt: float) -> void:
 	var want := 0.0
 	if panel.is_open() and not free_camera:
 		want = panel.covered_fraction() * 0.5
+		if _docked and game.hub.touch_ui_active():
+			var side := -1.0 if game.hub.touch.get_layout().left_handed else 1.0
+			want += side * DOCK_SHIFT * (1.0 - panel.covered_fraction())
 	_shift = move_toward(_shift, want, dt * 1.6)
 	var c := game.cam.cam
 	if absf(_shift) < 0.0005:
+		_shift = 0.0
 		if c.projection != Camera3D.PROJECTION_PERSPECTIVE:
 			c.projection = Camera3D.PROJECTION_PERSPECTIVE
 		return
@@ -479,34 +692,59 @@ func _update_view_shift(dt: float) -> void:
 ## Reflow the touch controls into the part of the screen the panel leaves free,
 ## so the fighter stays playable while tuning. The layout is given the visible
 ## width as its screen (its own fit rules then work, left-handed included), and
-## the pause button is kept under the rival's vitals.
+## the pause button is kept under the rival's vitals. Where that would make the
+## buttons smaller than 44 pt, DevTouchDock places them instead.
 func _update_reflow() -> void:
 	var touch := game.hub.touch
 	if panel.is_open() and panel.covered_width() > 0.0:
-		var vp := get_viewport().get_visible_rect().size
+		var vp := panel.screen_size()
 		var ppm := panel.screen_ppm()
 		var free := Vector2(vp.x - panel.covered_width(), vp.y)
 		var insets := UiScale.safe_insets(get_viewport())
 		insets.z = 0.0                      # the right notch is under the panel
 		insets.y = maxf(insets.y, REFLOW_TOP_MM * ppm)
-		var key := [free, insets, ppm]
+		var layout := touch.get_layout()
+		if _reflowed and touch.get_meta("dev_reflow", []) == [free, insets, ppm] \
+				and (not _docked or layout.centers[TouchLayout.Id.ATTACK] == _docked_at):
+			return
 		if not _reflowed:
 			_layout_was_override = touch._layout_override
-		elif touch.get_meta("dev_reflow", []) == key:
-			return
 		_reflowed = true
-		touch.set_meta("dev_reflow", key)
+		touch.set_meta("dev_reflow", [free, insets, ppm])
 		touch.configure_layout(free, insets, ppm)
+		var min_px := 44.0 * panel.u
+		_docked = DevTouchDock.too_small(layout, min_px)
+		if _docked:
+			DevTouchDock.apply(layout, min_px)
+			_docked_at = layout.centers[TouchLayout.Id.ATTACK]
+			touch.queue_redraw()
 	elif _reflowed:
 		_reflowed = false
+		_docked = false
 		touch.remove_meta("dev_reflow")
 		touch._layout_override = _layout_was_override
 		touch.relayout()
 
 
+## The HUD centres its objective and challenge lines on the whole screen, so they
+## would run under the dock: blank them while it is open.
+func _update_hint() -> void:
+	if panel.is_open():
+		_hint_hidden = true
+		if game.hud.objective != "":
+			game.hud.objective = ""
+		if game.hud.challenge_text != "":
+			game.hud.challenge_text = ""
+	elif _hint_hidden:
+		_hint_hidden = false
+		game.hud.objective = String(game.scen_def.get("objective", ""))
+		game._update_challenge_text()
+
+
 func _update_debug_draw() -> void:
-	var want_marker := panel.is_open() and panel.wants_spawn_marker()
-	if not debug_draw and not want_marker:
+	var want_marker := panel.is_open() and (panel.wants_spawn_marker() or place_mode)
+	var reach := _reach_id if _reach_t > 0.0 and panel.is_open() else ""
+	if not debug_draw and not want_marker and reach == "":
 		if draw3d != null:
 			draw3d.visible = false
 		return
@@ -514,7 +752,9 @@ func _update_debug_draw() -> void:
 		draw3d = DevDebugDraw.new()
 		game.add_child(draw3d)
 	draw3d.visible = true
-	draw3d.redraw(game.world, game.player, debug_draw, spawn_point() if want_marker else null)
+	var vp := get_viewport().get_visible_rect().size
+	draw3d.view(game.cam.cam, vp.y, panel.screen_ppm())
+	draw3d.redraw(game.world, game.player, debug_draw, spawn_point() if want_marker else null, reach)
 
 
 # ================================================================ internals
@@ -524,13 +764,16 @@ func _sync_world() -> void:
 	if game.world == _world or game.world == null:
 		return
 	_world = game.world
+	lab_used = false
+	placed = null
+	_guard_before = false
 	_acc = 0.0
 	_step_queue = 0
 	_latch.clear_edges()
 	readout.reset()
 	if frozen:
 		_thaw = 4       # let the new fighters take their pose before stopping
-		_apply_freeze()
+	_apply_freeze()
 	if drill != DRILL_SCENARIO:
 		_rebuild_ai()
 	_apply_ai()
@@ -626,7 +869,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		var k := event as InputEventKey
-		if not k.pressed or k.echo:
+		if not hotkeys or not k.pressed or k.echo:
 			return
 		match k.physical_keycode:
 			KEY_QUOTELEFT, KEY_F2:
@@ -641,43 +884,92 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 		if event.device != InputEvent.DEVICE_ID_EMULATION:
 			_touch_event(event)
-	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
-		_mouse_button(event)
+	elif event is InputEventMouse:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			_emulated_mouse(event as InputEventMouse)
+		elif event is InputEventMouseButton:
+			_mouse_button(event)
 
 
-## Desktop: clicks that start on the panel must not attack or aim.
+## Godot also turns the first finger into mouse events. On the panel the touch
+## router already handles that finger, so the GUI must not see it a second time.
+func _emulated_mouse(event: InputEventMouse) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed:
+		_emu_on_panel = panel.blocks(mb.position)
+	if _emu_on_panel:
+		get_viewport().set_input_as_handled()
+		if mb != null and not mb.pressed:
+			_emu_on_panel = false
+
+
+## Desktop: clicks that start on the panel must not attack or aim. In placing mode
+## a click on the ground moves the marker instead of attacking.
 func _mouse_button(mb: InputEventMouseButton) -> void:
-	if mb.pressed and panel.blocks(mb.position):
+	var placing := place_mode and panel.is_open() and panel.visible and mb.button_index == MOUSE_BUTTON_LEFT \
+		and not panel.blocks(mb.position)
+	if mb.pressed and (panel.blocks(mb.position) or placing):
 		if not _mouse_blocked and game.hub.desktop.mouse_enabled:
 			_mouse_blocked = true
 			game.hub.desktop.mouse_enabled = false
+		if placing:
+			_place_at(mb.position)
+			get_viewport().set_input_as_handled()
 	elif not mb.pressed and _mouse_blocked and mb.button_mask == 0:
 		_mouse_blocked = false
 		game.hub.desktop.mouse_enabled = true
 
 
-## Touches that start on the panel stay away from the touch HUD (the panel's own
-## buttons get the emulated mouse events). Also detects the three-finger tap.
+## Fingers that start on the panel stay away from the touch HUD and drive the
+## panel's widgets through DevPanelTouch. Also detects the three-finger tap and
+## the "tap the ground" placing touch.
 func _touch_event(event: InputEvent) -> void:
 	var idx: int = event.index
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
 			_tap_press(idx, t.position)
+			var gesture := _three_finger_gesture()
+			if gesture:
+				_router.cancel_all()      # a three-finger tap presses nothing
 			if panel.blocks(t.position):
 				_panel_fingers[idx] = true
+				if not gesture:
+					_router.press(idx, t.position)
 				get_viewport().set_input_as_handled()
+			elif place_mode and panel.is_open() and panel.visible and _on_open_ground(t.position):
+				_place_touch[idx] = {"pos": t.position, "t": Time.get_ticks_msec()}
 			return
-		_tap_release(idx)
+		var toggles := _tap_release(idx)
+		if _place_touch.has(idx):
+			var start: Dictionary = _place_touch[idx]
+			_place_touch.erase(idx)
+			if not t.canceled and t.position.distance_to(start.pos) < 6.0 * UiScale.px_per_mm(get_viewport()) \
+					and Time.get_ticks_msec() - int(start.t) <= PLACE_TAP_MS and not toggles:
+				_place_at(t.position)
 		if _panel_fingers.has(idx):
 			_panel_fingers.erase(idx)
+			_router.release(idx, t.position, t.canceled)
 			get_viewport().set_input_as_handled()
+		if toggles:
+			game.hub.release_all()
+			toggle_panel()
 		return
 	var d := event as InputEventScreenDrag
 	if _fingers.has(idx) and d.position.distance_to(_fingers[idx]) > 6.0 * UiScale.px_per_mm(get_viewport()):
 		_tap_ok = false
 	if _panel_fingers.has(idx):
+		_router.drag(idx, d.position)
 		get_viewport().set_input_as_handled()
+
+
+func _on_open_ground(pos: Vector2) -> bool:
+	return not game.hub.touch_ui_active() or game.hub.touch.get_layout().hit_test(pos) == TouchLayout.NONE
+
+
+## Three fingers down together, so far looking like the tap that opens the panel.
+func _three_finger_gesture() -> bool:
+	return hotkeys and _tap_ok and _tap_count == 3 and _fingers.size() == 3
 
 
 func _tap_press(idx: int, pos: Vector2) -> void:
@@ -685,19 +977,19 @@ func _tap_press(idx: int, pos: Vector2) -> void:
 	if _fingers.is_empty():
 		_tap_t0 = now
 		_tap_count = 0
+		_tap_peak = 0
 		_tap_ok = true
 	elif now - _tap_t0 > TAP_WINDOW_MS:
 		_tap_ok = false
 	_fingers[idx] = pos
 	_tap_count += 1
+	_tap_peak = maxi(_tap_peak, _fingers.size())
 
 
-func _tap_release(idx: int) -> void:
+## True when this release completes a three-finger tap.
+func _tap_release(idx: int) -> bool:
 	if not _fingers.has(idx):
-		return
+		return false
 	_fingers.erase(idx)
-	if not _fingers.is_empty():
-		return
-	if _tap_ok and _tap_count == 3 and Time.get_ticks_msec() - _tap_t0 <= TAP_MAX_MS:
-		game.hub.release_all()
-		toggle_panel()
+	return hotkeys and _fingers.is_empty() and _tap_ok and _tap_count == 3 and _tap_peak == 3 \
+		and Time.get_ticks_msec() - _tap_t0 <= TAP_MAX_MS

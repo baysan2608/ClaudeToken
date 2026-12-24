@@ -231,7 +231,7 @@ func _resume() -> void:
 	_paused = false
 	get_tree().paused = false
 	hub.release_all()
-	Engine.time_scale = dev.time_scale if dev else 1.0
+	Engine.time_scale = 1.0
 
 
 func _resume_and_close() -> void:
@@ -411,6 +411,10 @@ func _challenges(evs: Array[Dictionary]) -> void:
 			var hl := world.arena.solid_named("high_ledge")
 			if player.grounded and player.pos.y > 1.7 and player.pos.x < (hl.max as Vector3).x and player.pos.z < (hl.max as Vector3).z:
 				_challenge_n = 1
+	if _challenge_n != before and dev and dev.blocks_progress():
+		_challenge_n = before      # test lab help: nothing counts, nothing unlocks
+		hud.toast("Not counted: test lab active")
+		return
 	if _challenge_n != before:
 		_update_challenge_text()
 		if _challenge_n >= int(ch.count):
