@@ -669,68 +669,76 @@ def _ping(r, f, n, bright=1.0):
 
 
 @sfx("deflect", "combat", -16, 3, "Bright clean ring/ping for a successful deflect. Rewarding, distinct from block.",
-     crest=20.0, fade_out=0.05, variants=2)
+     crest=20.0, fade_out=0.05, variants=3)
 def deflect(r):
     n = ns(1.15)
-    x = _ping(r, 1760.0 if VARIANT == 0 else 1975.5, n)
+    x = _ping(r, (1760.0, 1567.98, 2093.0)[VARIANT % 3], n)
     return reverb(r, x, 0.5, 0.16, 9500, 0.004)
 
 
-@sfx("perfect_deflect", "combat", -14, 2, "Deflect ping plus a short rising crystalline shimmer; the premium variant.",
-     crest=20.0, fade_out=0.06)
+@sfx("perfect_deflect", "combat", -14, 2, "Deflect ping that opens upward into the notes of the score (D E G A), glass on top of "
+     "air: the premium variant. The only combat sound that rises.", crest=20.0, fade_out=0.06, variants=2)
 def perfect_deflect(r):
-    n = ns(1.4)
+    n = ns(1.3)
     x = _ping(r, 1760.0, n, bright=1.2)
     sh = np.zeros(n)
-    for i, f in enumerate([1760, 2217, 2637, 3520, 4435, 5274, 7040]):
-        place(sh, dsine(f, 0.14 - 0.010 * i, phase=0.7 * i), 0.035 + 0.036 * i, 0.55 - 0.045 * i)
+    steps = [(1760, 2349.3, 2637, 3520, 4698.6, 5274, 7040), (1567.98, 2349.3, 3135.96, 3520, 4698.6, 6271.9, 7040)][VARIANT % 2]
+    for i, f in enumerate(steps):
+        place(sh, dsine(f, 0.15 - 0.010 * i, phase=0.7 * i), 0.030 + 0.034 * i, 0.60 - 0.045 * i)
+        place(sh, dsine(f * 1.004, 0.12 - 0.010 * i, phase=0.3 * i), 0.030 + 0.034 * i, 0.30 - 0.025 * i)
     m = ns(0.5)
-    sweep = tv_biquad(white(r, m), "bp", curve(m, [(0, 2200), (0.4, 8500), (0.5, 9000)], log=True), 3.5)
-    sweep = norm_std(sweep) * swell(m, 1.4, 1.8) * (1 + 0.5 * np.sin(TWO_PI * 15 * tarr(m)))
-    out = mixn(n, (x, 1.0), (sh, 0.75))
-    place(out, sweep, 0.03, 0.07)
+    sweep = tv_biquad(white(r, m), "bp", curve(m, [(0, 2200), (0.4, 8500), (0.5, 9000)], log=True), 3.0)
+    sweep = norm_std(sweep) * swell(m, 1.4, 1.8)
+    out = mixn(n, (x, 0.75), (sh, 1.15), (thump(0.2, 420, 260, 0.02, 0.05, drive=1.5), 0.30))
+    place(out, sweep, 0.03, 0.16)
     return reverb(r, out, 0.75, 0.22, 9500, 0.006)
 
 
-@sfx("control_lost", "combat", -20, 2, "Strained descending grind: jittery detuned buzz with a downward formant, for "
-     "loss of elemental control.", crest=14.0, fade_out=0.08)
+@sfx("control_lost", "combat", -20, 2, "Loss of elemental control: a grip that slips. A strained low tone wavers, lets go and drops, "
+     "with a dry scrape and the weight falling.", crest=14.0, fade_out=0.08, variants=2)
 def control_lost(r):
-    n = ns(0.6)
+    n = ns(0.62)
     t = tarr(n)
-    f = curve(n, [(0, 320), (0.14, 250), (0.55, 95)], log=True)
-    f = f * np.exp(0.035 * fnoise(r, n, hi=18))
-    osc = harm_osc(f, 22, 1.1) + 0.7 * harm_osc(f * 1.011, 20, 1.2) + 0.5 * harm_osc(f * 0.5, 10, 1.0)
-    form = tv_biquad(osc, "bp", curve(n, [(0, 1700), (0.55, 420)], log=True), 2.2)
-    am = 0.7 + 0.3 * np.sin(TWO_PI * np.cumsum(curve(n, [(0, 26), (0.55, 44)])) / SR)
-    rasp = fnoise(r, n, lo=700, hi=2600) * (0.4 + 0.6 * np.clip(fnoise(r, n, hi=40), 0, None))
-    env = ad(t, 0.012, 1.0) * np.clip((0.58 - t) / 0.16, 0, 1)
-    out = warm(norm_std(form) * am + 0.14 * rasp, 1.8) * env
-    out += 0.45 * fit(thump(0.2, 130, 55, 0.04, 0.07, drive=2.0), n)
+    f = curve(n, [(0, vr(r, 250, 0.08)), (0.16, 268), (0.24, 205), (0.6, 88)], log=True)
+    f = f * np.exp(0.030 * fnoise(r, n, hi=24))
+    slip = np.sin(TWO_PI * np.cumsum(f) / SR + 1.6 * np.sin(TWO_PI * np.cumsum(f * 0.5) / SR))
+    grit = grind(r, 0.62, [(0, 60), (0.2, 95), (0.62, 24)], 300, 2100)
+    env = ad(t, 0.010, 1.0) * np.clip((0.60 - t) / 0.22, 0, 1)
+    scrape = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 1900), (0.2, 2300), (0.6, 600)], log=True), 1.6))
+    out = (0.55 * sat(slip, 1.8) + 0.9 * norm_std(grit) * 0.5 + 0.22 * scrape) * env
+    place(out, thump(0.25, 150, 62, 0.04, 0.07, drive=2.2), 0.22, 0.8)
+    place(out, burst(r, 0.1, lo=250, hi=1800, att=0.001, tau=0.03), 0.22, 0.4)
     return out
 
 
-@sfx("guard_break", "combat", -13, 2, "Guard shattered: sharp crack, stone/glass fragments, descending break tone and "
-     "low boom.", crest=18.0)
+@sfx("guard_break", "combat", -13, 2, "Guard shattered: a double crack, a falling cluster of splitting stone, shards that rain "
+     "down and a dull boom. The only combat sound that falls in pitch and breaks twice.", crest=17.0, variants=3)
 def guard_break(r):
-    n = ns(1.3)
-    g = np.zeros(n)
-    crackle(r, g, np.sort(r.uniform(0.02, 0.5, 90) ** 1.3 * 0.7), 800, 6500, 0.001, 0.005, amp=0.7)
-    brk = thump(0.3, 780, 190, 0.07, 0.09, drive=2.0)
-    rum = fnoise(r, n, hi=700, order=3) * ad(tarr(n), 0.01, 0.22)
+    n = ns(1.35)
     out = mixn(n,
                (click(r, 0.003, lo=1500), 1.0),
-               (burst(r, 0.12, lo=1000, hi=8000, att=0.0003, tau=0.02), 1.0),
-               (g, 0.8),
-               (brk, 0.70),
-               (thump(0.6, 118, 40, 0.05, 0.12, drive=3.4), 0.75),
-               (thump(0.3, 260, 140, 0.02, 0.07, drive=2.0), 0.7),
-               (rum, 0.40))
-    place(out, burst(r, 0.14, lo=400, hi=2800, att=0.0004, tau=0.04), 0.034, 0.75)
-    return reverb(r, out, 0.5, 0.22, 6000)
+               (burst(r, 0.12, lo=900, hi=7500, att=0.0003, tau=0.016), 1.0),
+               (thump(0.5, 122, 44, 0.05, 0.12, drive=3.4), 0.55),
+               (thump(0.3, 330, 150, 0.03, 0.08, drive=2.2), 0.9))
+    second = vr(r, 0.062, 0.18)                     # cr-ACK: the guard gives, then it goes
+    place(out, click(r, 0.0035, lo=1200), second, 1.25)
+    place(out, burst(r, 0.16, lo=600, hi=6500, att=0.0003, tau=0.034), second, 1.25)
+    top = vr(r, 1450, 0.08)                         # plates splitting: every partial slides down by a fifth or more
+    for m_, a, tau in ((1.0, 1.0, 0.11), (1.37, 0.8, 0.09), (1.83, 0.6, 0.075), (2.71, 0.45, 0.05), (3.9, 0.3, 0.035)):
+        k = ns(6 * tau)
+        f = top * m_ * (0.42 + 0.58 * np.exp(-tarr(k) / 0.07))
+        rough = 1 + 0.7 * fnoise(r, k, hi=70)
+        place(out, np.sin(TWO_PI * np.cumsum(f) / SR) * np.exp(-tarr(k) / tau) * rough, second, 0.30 * a)
+    g = np.zeros(n)
+    crackle(r, g, second + np.sort(r.random(110) ** 1.6) * 0.75, 1300, 7500, 0.0015, 0.007, amp=0.75)
+    crackle(r, g, second + np.sort(r.random(30) ** 1.2) * 0.8, 350, 1300, 0.004, 0.012, amp=0.6)
+    fall = np.clip(1.15 - tarr(n), 0, 1)
+    out += 0.8 * g * fall + 0.28 * fnoise(r, n, hi=700, order=3) * ad(tarr(n), 0.01, 0.2)
+    return reverb(r, out, 0.5, 0.2, 7000)
 
 
 @sfx("knockdown", "combat", -13, 2, "Body slam to the ground: big thud, smaller bounce, gravel slide and dust.",
-     crest=17.0, variants=2)
+     crest=17.0, variants=3)
 def knockdown(r):
     n = ns(1.4)
     g = np.zeros(n)
@@ -745,6 +753,82 @@ def knockdown(r):
     place(out, thump(0.3, vr(r, 140, 0.15), 62, 0.03, 0.09, drive=2.4), vr(r, 0.19, 0.2), 0.45)
     place(out, burst(r, 0.15, lo=100, hi=1400, att=0.001, tau=0.05), 0.19, 0.3)
     return reverb(r, out, 0.5, 0.2, 4500)
+
+
+# ---------------------------------------------------------------------------
+# WHAT HIT YOU: one short layer per element, played with hit_light / hit_heavy. Louder and lower with the energy of the hit
+# (CombatCues.hit_layer). Each has its own attack: stone cracks, water slaps, ice snaps, fire opens, air pops, current buzzes.
+# ---------------------------------------------------------------------------
+
+
+@sfx("hit_stone", "combat", -16, 3, "Struck by stone: a dense dead knock with two overtones and chips falling after it.", crest=17.0,
+     fade_out=0.05, variants=3, group="hit_stone")
+def hit_stone(r):
+    n = ns(0.5)
+    b = vr(r, 430, 0.14)
+    out = mixn(n, (modal(b * np.array([1, 1.71, 2.62, 4.1]), [1.0, 0.8, 0.5, 0.3], [0.030, 0.022, 0.015, 0.009]), 0.9),
+               (burst(r, 0.08, lo=600, hi=3400, att=0.0003, tau=0.012), 1.0), (click(r, 0.002, lo=1500), 0.7),
+               (_debris(r, n, 0.05, 0.42, 24, 900, 4200, 0.0015, 0.006, 0.5, 1.4), 0.55))
+    return reverb(r, out, 0.18, 0.10, 5000)
+
+
+@sfx("hit_water", "combat", -16, 3, "Struck by water: a flat wet slap that opens downward, drops flung off it.", crest=16.0,
+     fade_out=0.06, variants=3, group="hit_water")
+def hit_water(r):
+    n = ns(0.55)
+    t = tarr(n)
+    slap = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, vr(r, 1700, 0.15)), (0.05, 850), (0.4, 420)], log=True), 1.2))
+    spray = fnoise(r, n, lo=3000, hi=9000) * ad(t, 0.012, 0.07)
+    dr = _bubbles(r, n, 0.02 + np.sort(r.random(34) ** 1.4) * 0.45, 800, 3600, 0.006, 0.018, 0.7, 0.8)
+    return mixn(n, (slap * ad(t, 0.0015, 0.045), 1.0), (spray, 0.12), (dr, 0.95), (thump(0.15, 340, 170, 0.015, 0.03, drive=1.4), 0.45))
+
+
+@sfx("hit_ice", "combat", -16, 3, "Struck by ice: a glassy snap with splinters.", crest=18.0, fade_out=0.05, variants=3, group="hit_ice")
+def hit_ice(r):
+    n = ns(0.5)
+    b = vr(r, 2350, 0.12)
+    out = mixn(n, (click(r, 0.0015, lo=3000), 1.0), (modal(b * np.array([1, 1.53, 2.14, 2.9]), [0.8, 0.7, 0.5, 0.3], [0.028, 0.020, 0.014, 0.010]), 0.6),
+               (burst(r, 0.06, lo=2200, hi=9500, att=0.0002, tau=0.010), 0.9), (thump(0.1, 480, 300, 0.01, 0.02), 0.4))
+    sp = np.zeros(n)
+    crackle(r, sp, 0.015 + np.sort(r.random(40) ** 1.6) * 0.38, 2800, 8500, 0.002, 0.010, amp=0.6)
+    return reverb(r, out + 0.5 * sp, 0.2, 0.10, 9000)
+
+
+@sfx("hit_fire", "combat", -16, 3, "Struck by flame: no click at all, a round gulp of air that flares and spits.", crest=14.0,
+     fade_out=0.08, variants=3, group="hit_fire")
+def hit_fire(r):
+    n = ns(0.6)
+    t = tarr(n)
+    wall = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 400), (0.03, vr(r, 3600, 0.15)), (0.15, 1300), (0.6, 500)], log=True), 1.1))
+    wall *= ad(t, 0.012, 0.10) * (1 + 0.5 * fnoise(r, n, hi=26))
+    tk = np.zeros(n)
+    crackle(r, tk, 0.03 + np.sort(r.random(30) ** 1.2) * 0.5, 1400, 6000, 0.0008, 0.004, amp=0.9)
+    return mixn(n, (wall, 1.0), (thump(0.25, 230, 92, 0.03, 0.06, att=0.006, drive=2.2), 0.7), (tk, 0.55),
+                (fnoise(r, n, lo=2600, hi=7500) * ad(t, 0.02, 0.09), 0.22))
+
+
+@sfx("hit_air", "combat", -16, 3, "Struck by wind: a hollow pop, like a sail filling, and the air rushing on past.", crest=15.0,
+     fade_out=0.08, variants=3, group="hit_air")
+def hit_air(r):
+    n = ns(0.55)
+    t = tarr(n)
+    f = vr(r, 560, 0.12) * np.exp(-t / 0.05) + 210
+    pop = np.sin(TWO_PI * np.cumsum(f) / SR) * ad(t, 0.006, 0.050)
+    past = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 620), (0.10, 1050), (0.55, 380)], log=True), 3.2)) * ad(t, 0.035, 0.15)
+    return mixn(n, (sat(pop, 1.6), 0.9), (past, 0.62), (fnoise(r, n, lo=250, hi=700) * ad(t, 0.006, 0.05), 0.5))
+
+
+@sfx("hit_bolt", "combat", -16, 3, "Struck by current: a snap and a torn buzz that chatters out.", crest=15.0, fade_out=0.05,
+     variants=3, group="hit_bolt")
+def hit_bolt(r):
+    n = ns(0.45)
+    t = tarr(n)
+    rate = curve(n, [(0, 210), (0.12, 120), (0.45, 60)], log=True) * np.exp(0.25 * fnoise(r, n, hi=35))
+    ph = np.cumsum(rate) / SR
+    chat = (np.mod(ph, 1.0) < 0.35).astype(float)
+    buzz = fnoise(r, n, lo=1400, hi=8500) * chat * ad(t, 0.001, 0.10)
+    hum = sat(np.sin(TWO_PI * ph * 2), 3.0) * ad(t, 0.002, 0.07)
+    return mixn(n, (click(r, 0.0015, lo=2500), 1.0), (buzz, 1.0), (hum, 0.35), (burst(r, 0.05, lo=1800, hi=9000, att=0.0002, tau=0.007), 0.8))
 
 
 # ---------------------------------------------------------------------------
@@ -785,7 +869,7 @@ def stone_rip(r):
 
 
 @sfx("stone_launch", "earth", -18, 3, "Stone thrown: low release thump with grit, then a receding whoosh.",
-     crest=16.0, fade_out=0.06, variants=2)
+     crest=16.0, fade_out=0.06, variants=3)
 def stone_launch(r):
     n = ns(0.78)
     fl = whoosh(r, 0.78, [(0, 1500), (0.1, 1300), (0.78, 420)], q=1.3, p=0.7, qq=2.6, body=0.5, air=0.1)
@@ -827,6 +911,16 @@ def stone_impact_1(r):
      crest=17.0, group="stone_impact")
 def stone_impact_2(r):
     return _impact(r, 128, 740, 105, 4600, True, 0.9)
+
+
+@sfx("stone_impact_3", "earth", -14, 4, "Stone hit, dry variant: a flat slap of rock on rock, short, with a skittering chip.",
+     crest=17.0, group="stone_impact")
+def stone_impact_3(r):
+    x = _impact(r, 148, 910, 60, 3400, False, 0.8)
+    chip = np.zeros(len(x))
+    for k, tt in enumerate((0.11, 0.19, 0.25, 0.295, 0.33)):
+        place(chip, modal([2100 * 1.05 ** k, 3370], [1.0, 0.5], [0.010, 0.006]), tt, 0.75 ** k, check=False)
+    return x + 0.35 * chip * np.max(np.abs(x))
 
 
 @sfx("stone_roll_loop", "earth", -24, 2, "Boulder rolling: lumpy low rumble, gritty mids, pebble ticks (loop 2.0 s).",
@@ -912,22 +1006,25 @@ def heat_crackle_loop(r):
     return out
 
 
-@sfx("melt_rise", "thermal", -20, 2, "Stone becoming molten: heat swell opening up, glowing tone, bubbles emerging "
-     "(~1.1 s).", fade_out=0.12)
+@sfx("melt_rise", "thermal", -20, 2, "Stone giving way to melt: the rock groans and slackens, the grain blurs into a thick bubbling "
+     "glow that swells and stays under the pour that follows.", fade_out=0.12, variants=2)
 def melt_rise(r):
     n = ns(1.15)
     t = tarr(n)
-    env = swell(n, 2.2, 1.0) * np.clip((1.15 - t) / 0.15, 0, 1)
-    body = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 130), (0.8, 1500), (1.15, 900)], log=True), 0.9))
-    glow = sat(np.sin(TWO_PI * np.cumsum(curve(n, [(0, 66), (0.85, 150)], )) / SR), 2.2)
-    out = mixn(n, (body * env, 0.9), (glow * swell(n, 1.6, 0.8), 0.55),
-               (fnoise(r, n, lo=3000, hi=8000) * env ** 2, 0.07))
+    slack = np.clip(t / 0.75, 0, 1)
+    groan = grind(r, 1.15, [(0, 75), (0.45, 30), (1.15, 14)], 160, 900) * (1 - slack) ** 0.8
+    f = curve(n, [(0, vr(r, 190, 0.1)), (0.5, 120), (1.15, 82)], log=True) * np.exp(0.02 * fnoise(r, n, hi=12))
+    moan = sat(np.sin(TWO_PI * np.cumsum(f) / SR) + 0.5 * np.sin(TWO_PI * np.cumsum(2.02 * f) / SR) + 0.3 * np.sin(TWO_PI * np.cumsum(3.1 * f) / SR), 1.8)
+    env = swell(n, 1.6, 1.0) * np.clip((1.15 - t) / 0.15, 0, 1)
+    glow = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 200), (0.8, 2600), (1.15, 1700)], log=True), 0.9)) * env
+    glow *= 1 + 0.45 * fnoise(r, n, hi=16)
     bub = np.zeros(n)
-    for tt in np.sort(r.uniform(0.32, 0.85, 9)):
-        place(bub, dsine(r.uniform(90, 250), r.uniform(0.04, 0.08), g=0.4), tt, r.uniform(0.5, 1.0))
+    for tt in np.sort(0.25 + 0.75 * r.random(18) ** 0.8):
+        place(bub, dsine(r.uniform(110, 420), r.uniform(0.03, 0.07), g=0.5), tt, r.uniform(0.4, 1.0), check=False)
+        place(bub, burst(r, 0.05, lo=300, hi=1500, att=0.001, tau=0.010), tt + 0.04, r.uniform(0.1, 0.4), check=False)
     tk = np.zeros(n)
-    crackle(r, tk, r.uniform(0.0, 0.55, 14), 1500, 5500, 0.001, 0.004, amp=0.5)
-    return mixn(n, (out, 1.0), (sat(bub, 1.5), 0.6), (tk, 0.35))
+    crackle(r, tk, np.sort(r.uniform(0.0, 1.0, 34)), 1400, 5500, 0.0008, 0.004, amp=0.8)
+    return mixn(n, (filt(norm_std(groan), "hp", 260), 0.85), (filt(moan * env, "hp", 200), 0.30), (filt(glow, "hp", 420), 0.65), (sat(bub, 1.5), 0.8), (tk, 0.35))
 
 
 def _bubbles(r, n, times, flo, fhi, tau_lo, tau_hi, g, amp=1.0, wrap=False, pop=0.0):
@@ -1003,18 +1100,21 @@ def lava_splat(r):
     return reverb(r, filt(out, "lp", 6000, 2), 0.25, 0.1, 4000)
 
 
-@sfx("crust_hiss", "thermal", -26, 2, "Cooling crust forming: hiss with sparse ticks over a dull warm body (~1 s). "
-     "Darker and more crackly than steam_hiss.", fade_out=0.1)
+@sfx("crust_hiss", "thermal", -26, 2, "Melt setting to rock: a low sizzle that dries out while the skin ticks and clinks as it "
+     "shrinks. Darker and drier than the steam of a quench.", fade_out=0.1, variants=2)
 def crust_hiss(r):
-    n = ns(1.05)
+    n = ns(1.1)
     t = tarr(n)
-    env = ad(t, 0.035, 0.42) * np.exp(0.35 * fnoise(r, n, hi=14))
-    hiss = tv_biquad(white(r, n), "bp", curve(n, [(0, 6500), (1.05, 3200)], log=True), 0.8)
+    fizz = np.exp(0.8 * fnoise(r, n, hi=55)) * ad(t, 0.02, 0.33)
+    hiss = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 4200), (0.4, 2600), (1.1, 1500)], log=True), 0.9))
     tk = np.zeros(n)
-    crackle(r, tk, poisson(r, 1.0, 36, lambda x: np.exp(-x / 0.45)), 1500, 6200, 0.0006, 0.003, amp=1.0,
-            power=2.0)
-    body = fnoise(r, n, lo=350, hi=1500) * ad(t, 0.02, 0.22)
-    return mixn(n, (norm_std(hiss) * env, 0.8), (tk, 0.55), (body, 0.18))
+    crackle(r, tk, np.sort(r.random(46) ** 1.3) * 1.0, 1100, 4200, 0.0008, 0.004, amp=1.0, power=2.5)
+    clink = np.zeros(n)
+    for tt in np.sort(r.uniform(0.18, 0.95, 5)):                 # skin plates snapping tight
+        b = r.uniform(900, 1700)
+        place(clink, modal([b, b * 2.32, b * 3.9], [1.0, 0.5, 0.25], [0.020, 0.012, 0.007]), tt, r.uniform(0.4, 1.0), check=False)
+    body = fnoise(r, n, lo=220, hi=900) * ad(t, 0.02, 0.25)
+    return mixn(n, (hiss * fizz, 0.55), (tk, 0.6), (clink, 0.55), (body, 0.35))
 
 
 @sfx("cool_crack", "thermal", -20, 3, "Rock cracking as it sets: quick series of dwindling resonant cracks and a tiny "
@@ -1093,7 +1193,7 @@ def water_draw_loop(r):
 
 
 @sfx("water_whip", "water", -18, 3, "Water lash: fast rising whoosh into a sharp wet crack, then droplet spray.",
-     crest=17.0, fade_out=0.06, variants=2)
+     crest=17.0, fade_out=0.06, variants=3)
 def water_whip(r):
     n = ns(0.46)
     cr = vr(r, 0.145, 0.15)
@@ -1206,16 +1306,23 @@ def ice_melt_drip(r):
     return reverb(r, out + 0.06 * trick, 0.35, 0.28, 6500, 0.012)
 
 
-@sfx("steam_hiss", "water", -24, 2, "Pure breathy steam release: bright hiss with air band and gentle flutter "
-     "(~1 s).", fade_out=0.1)
+@sfx("steam_hiss", "water", -24, 2, "Quench: water flashing to steam on something hot. A hard spit, a screaming jet that spreads and "
+     "falls, sputtering that slows, then a soft white tail.", fade_out=0.12, variants=3, max_dur=1.3)
 def steam_hiss(r):
-    n = ns(1.0)
+    n = ns(1.25)
     t = tarr(n)
-    env = ad(t, 0.06, 0.4) * (1 + 0.25 * fnoise(r, n, hi=10))
-    hiss = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 5600), (1.0, 3600)], log=True), 0.6))
-    air = fnoise(r, n, lo=600, hi=2400) * ad(t, 0.08, 0.3)
-    pops = _bubbles(r, n, np.sort(r.uniform(0.1, 0.8, 5)), 900, 2600, 0.01, 0.025, 0.6, 0.12)
-    return mixn(n, (hiss * env, 0.85), (air, 0.22), (pops, 0.5))
+    jet = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 7800), (0.10, 5200), (0.5, 3600), (1.25, 2300)], log=True), 0.7))
+    whistle = np.zeros(n)
+    for f0, a in ((vr(r, 2900, 0.12), 1.0), (vr(r, 4300, 0.12), 0.6)):          # the narrow scream inside the jet
+        whistle += a * norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, f0 * 1.25), (0.12, f0), (0.6, f0 * 0.62), (1.25, f0 * 0.5)], log=True), 14.0))
+    rate = curve(n, [(0, 46), (0.3, 26), (1.25, 9)], log=True)
+    sput = 0.62 + 0.38 * np.sin(TWO_PI * np.cumsum(rate * np.exp(0.25 * fnoise(r, n, hi=9))) / SR)
+    env = ad(t, 0.004, 0.09) * 0.8 + ad(t, 0.02, 0.38)
+    soft = fnoise(r, n, lo=700, hi=2600) * ad(t, 0.08, 0.32)
+    boil = _bubbles(r, n, np.sort(r.random(26) ** 1.4 * 0.9), 260, 1100, 0.010, 0.030, 0.6, 0.35)
+    out = mixn(n, (jet * env * sput, 0.8), (whistle * ad(t, 0.012, 0.16) * sput, 0.26), (soft, 0.30), (boil, 0.45))
+    place(out, burst(r, 0.05, lo=1500, hi=9000, att=0.0004, tau=0.008), 0.0, 1.6)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1271,24 +1378,26 @@ def fire_release(r):
     return reverb(r, out, 0.5, 0.2, 5000)
 
 
-@sfx("fire_ignite", "fire", -18, 3, "Ignition: spark flick, a soft gas 'whump' flare, settling crackle.",
-     crest=15.0, fade_out=0.08)
+@sfx("fire_ignite", "fire", -18, 3, "Ignition: a spark, half a breath of nothing, then the air itself catches in one round 'fwoomp' "
+     "that flutters out.", crest=15.0, fade_out=0.08, variants=3)
 def fire_ignite(r):
-    n = ns(0.9)
+    n = ns(0.85)
     t = tarr(n)
-    sp = np.zeros(n)
-    for tt, f, g in ((0.0, 4800, 1.0), (0.006, 5600, 0.7), (0.014, 4100, 0.55), (0.021, 6200, 0.4)):
-        place(sp, dsine(f, 0.002), tt, g)
-    place(sp, click(r, 0.0015, lo=3000), 0.0, 0.8)
-    flare = norm_std(tv_biquad(white(r, n), "lp",
-                               curve(n, [(0, 250), (0.07, 3600), (0.25, 1300), (0.68, 600)], log=True), 0.8))
-    flare *= ad(t, 0.045, 0.2) * (1 + 0.3 * fnoise(r, n, hi=18))
+    out = np.zeros(n)
+    place(out, click(r, 0.0015, lo=3000), 0.0, 0.7)
+    for k in range(4):
+        place(out, dsine(r.uniform(3800, 6400), 0.002), 0.004 + 0.007 * k, 0.5 * 0.75 ** k)
+    at = vr(r, 0.050, 0.2)
+    m = n - ns(at)
+    tt = tarr(m)
+    wall = norm_std(tv_biquad(white(r, m), "lp", curve(m, [(0, 260), (0.035, 4200), (0.16, 1500), (0.7, 500)], log=True), 1.0))
+    rate = curve(m, [(0, 34), (0.2, 22), (0.8, 13)], log=True)
+    flut = 1 + 0.42 * np.sin(TWO_PI * np.cumsum(rate * np.exp(0.2 * fnoise(r, m, hi=8))) / SR) * np.clip(tt / 0.1, 0, 1)
+    place(out, wall * ad(tt, 0.022, 0.17) * flut, at, 1.0, check=False)
+    place(out, thump(0.35, 205, 74, 0.05, 0.10, att=0.008, drive=2.4), at, 1.0, check=False)
     tk = np.zeros(n)
-    crackle(r, tk, np.sort(r.uniform(0.09, 0.6, 22)), 1300, 5500, 0.0008, 0.004, amp=0.8)
-    out = mixn(n, (sp, 0.7), (flare, 1.0), (tk, 0.5),
-               (fnoise(r, n, lo=3000, hi=8000) * ad(t, 0.05, 0.1), 0.12))
-    place(out, thump(0.3, 72, 46, 0.05, 0.11, drive=2.6), 0.03, 0.9)
-    return reverb(r, out, 0.25, 0.08, 5000)
+    crackle(r, tk, np.sort(r.uniform(0.12, 0.7, 26)), 1300, 5500, 0.0008, 0.004, amp=0.8)
+    return reverb(r, out + 0.5 * tk, 0.25, 0.08, 5000)
 
 
 # ---------------------------------------------------------------------------
@@ -1401,15 +1510,15 @@ def conduct_buzz(r):
 
 
 @sfx("air_push", "air", -18, 3, "Palm air push: low pressure pulse, quick band-passed gust, airy tail.",
-     crest=15.0, fade_out=0.06, variants=2)
+     crest=15.0, fade_out=0.06, variants=3)
 def air_push(r):
     n = ns(0.56)
     t = tarr(n)
     g = whoosh(r, 0.56, [(0, 650), (0.11, 2500), (0.56, 600)], q=1.5, p=0.9, qq=2.0, body=0.35, air=0.25)
     return mixn(n, (g, 1.0),
-                (thump(0.2, 108, 58, 0.03, 0.07, drive=1.8), 0.75),
-                (burst(r, 0.1, lo=1500, hi=8000, att=0.004, tau=0.05), 0.35),
-                (fnoise(r, n, lo=200, hi=900) * ad(t, 0.02, 0.2), 0.25))
+                (thump(0.2, 230, 135, 0.03, 0.05, drive=1.3), 0.26),
+                (burst(r, 0.1, lo=1500, hi=8000, att=0.004, tau=0.05), 0.40),
+                (fnoise(r, n, lo=260, hi=900) * ad(t, 0.02, 0.2), 0.16))
 
 
 @sfx("air_gust", "air", -20, 2, "Wide wind gust: swelling resonant band with turbulence, breathy body and airy top.",
@@ -1534,21 +1643,29 @@ def element_air(r):
     return reverb(r, out, 0.22, 0.14, 8000, 0.004)
 
 
-@sfx("unlock", "ui", -16, 1, "Warm reward motif: rising D-major pentatonic bell arpeggio resolving to a soft chord.",
-     fade_out=0.35, max_dur=1.45)
+@sfx("unlock", "ui", -16, 1, "Step done: three struck bowls going up (D A D) with a plucked string under them. Belongs to the score: "
+     "D, E and A only, so it sits on every chord.")
 def unlock(r):
-    n = ns(1.9)
+    n = ns(1.3)
     out = np.zeros(n)
-    notes = [(0.000, D4, 0.9), (0.085, A4, 0.9), (0.170, D5, 0.95), (0.255, FS5, 1.0), (0.340, A5, 1.05)]
-    for tt, f, g in notes:
-        place(out, fm_bell(f, 0.8, 0.22, 1.0, 1.4, 0.07), tt, 0.6 * g)
-        place(out, tone(f, 0.8, 0.17, ((1, 1.0, 1.0), (2, 0.2, 0.5))), tt, 0.4 * g)
-    for f, g in ((D5, 1.0), (A5, 0.8), (FS5, 0.6), (D6, 0.5), (E6, 0.25)):
-        place(out, tone(f, 0.9, 0.27, ((1, 1.0, 1.0), (2, 0.15, 0.5)), att=0.02), 0.43, 0.5 * g)
-    place(out, tone(146.83, 1.0, 0.30, ((1, 1.0, 1.0), (2, 0.4, 0.6), (3, 0.15, 0.4)), att=0.01), 0.0, 0.40)
-    place(out, tone(146.83, 1.0, 0.32, ((1, 1.0, 1.0), (2, 0.4, 0.6), (3, 0.15, 0.4)), att=0.02), 0.43, 0.38)
-    place(out, burst(r, 0.03, lo=3000, hi=9000, att=0.0003, tau=0.004), 0.34, 0.12)
-    return reverb(r, out, 0.6, 0.22, 7000, 0.008)
+    for tt, f, g in ((0.0, D5, 0.8), (0.075, A5, 0.9), (0.165, D6, 1.0), (0.165, E6, 0.35)):
+        place(out, modal([f, f * 1.0025, f * 2.71, f * 5.15], [0.7, 0.45, 0.28, 0.08], [0.30, 0.26, 0.10, 0.035]), tt, 0.5 * g, check=False)
+        place(out, burst(r, 0.02, lo=2500, hi=8000, att=0.0003, tau=0.003), tt, 0.10 * g, check=False)
+    k = ns(1.1)
+    for tt, f in ((0.0, D4), (0.165, A4)):                        # a string: the partials die from the top
+        t = tarr(k)
+        st = sum(np.sin(TWO_PI * f * h * t) * np.sin(np.pi * h * 0.16) / h * np.exp(-t / (0.42 / (1 + 0.45 * (h - 1)))) for h in range(1, 14))
+        place(out, st * (1 - np.exp(-t / 0.0008)), tt, 0.42, check=False)
+    return reverb(r, out, 0.55, 0.20, 7000, 0.008)
+
+
+@sfx("tick", "ui", -20, 2, "Count and confirm: one dry tap on wood with a small bowl behind it.", fade_out=0.05)
+def tick(r):
+    n = ns(0.32)
+    out = mixn(n, (modal([1240, 1985, 3120], [1.0, 0.5, 0.25], [0.012, 0.008, 0.005]), 1.0),
+               (burst(r, 0.03, lo=2000, hi=8000, att=0.0002, tau=0.003), 0.5),
+               (modal([A5, A5 * 2.71], [1.0, 0.25], [0.07, 0.03]), 0.45))
+    return reverb(r, out, 0.2, 0.12, 7000)
 
 
 @sfx("challenge_fail", "ui", -20, 1, "Restrained fail cue: muted falling F4-D4 pluck pair over a soft low knock; "
@@ -1703,23 +1820,25 @@ def stone_fly_loop(r):
 # ---------------------------------------------------------------------------
 
 
-@sfx("lava_pour", "thermal", -16, 2, "Lava poured out: a heavy viscous gush opening into a rolling flow with "
-     "bubbles and sizzle.", crest=15.0, fade_out=0.2, max_dur=1.45)
+@sfx("lava_pour", "thermal", -16, 2, "Melt poured out as a wave: one heavy viscous gush, slabs of it folding over each other, then a "
+     "glowing roll with fat slow bubbles.", crest=14.0, fade_out=0.15, max_dur=1.5, variants=2)
 def lava_pour(r):
     n = ns(1.45)
     t = tarr(n)
-    env = ad(t, 0.09, 0.55)
-    gush = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 220), (0.18, 1700), (0.7, 900), (1.45, 420)],
-                                                        log=True), 1.0))
-    gush *= env * (1 + 0.45 * fnoise(r, n, hi=22))
+    gush = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 220), (0.16, vr(r, 1900, 0.15)), (0.7, 950), (1.45, 430)], log=True), 1.1))
+    gush *= ad(t, 0.08, 0.5) * (1 + 0.5 * fnoise(r, n, hi=18))
+    out = 0.9 * gush
+    for k, tt in enumerate((0.02, vr(r, 0.24, 0.15), vr(r, 0.47, 0.12), vr(r, 0.76, 0.1))):      # slabs landing, thick and close together
+        a = (1.0, 0.75, 0.6, 0.4)[k]
+        place(out, thump(0.4, 165 - 14 * k, 66, 0.045, 0.10, drive=2.8), tt, 0.75 * a, check=False)
+        place(out, burst(r, 0.2, lo=240, hi=1500, att=0.006, tau=0.055), tt, 0.7 * a, check=False)
     bub = np.zeros(n)
-    for tt in np.sort(r.uniform(0.05, 1.1, 26)):
-        place(bub, dsine(r.uniform(80, 320), r.uniform(0.03, 0.08), g=0.45), tt, r.uniform(0.4, 1.0))
-    siz = fnoise(r, n, lo=3200, hi=8500) * ad(t, 0.12, 0.45) * np.exp(0.6 * fnoise(r, n, hi=40))
+    for tt in np.sort(r.uniform(0.1, 1.2, 24)):
+        place(bub, dsine(r.uniform(120, 420), r.uniform(0.035, 0.08), g=0.5), tt, r.uniform(0.4, 1.0), check=False)
+    siz = fnoise(r, n, lo=2600, hi=7000) * ad(t, 0.12, 0.45) * np.exp(0.7 * fnoise(r, n, hi=45))
     tk = np.zeros(n)
-    crackle(r, tk, np.sort(r.uniform(0.1, 1.2, 40)), 1100, 4800, 0.001, 0.004, amp=0.6)
-    out = mixn(n, (gush, 1.0), (sat(bub, 1.5), 0.7), (siz, 0.13), (tk, 0.35),
-               (thump(0.4, 120, 52, 0.04, 0.1, drive=2.6), 0.5))
+    crackle(r, tk, np.sort(r.uniform(0.1, 1.25, 44)), 1100, 4800, 0.001, 0.004, amp=0.6)
+    out = out + 0.7 * sat(bub, 1.5) + 0.12 * siz + 0.35 * tk
     return reverb(r, filt(out, "lp", 6500, 2), 0.3, 0.1, 4000)
 
 
@@ -1892,6 +2011,51 @@ def tell_heat(r):
     return mixn(n, (suck * env, 0.9), (sat(tone_, 1.5) * env, 0.25), (tk * np.clip(t / 0.4, 0, 1), 0.6))
 
 
+@sfx("tell_flare", "cue", -17, 2, "Rival about to jab with flame: a quick dry in-breath that ends in a spit. Quiet and short.",
+     crest=14.0, fade_out=0.015, variants=2)
+def tell_flare(r):
+    n = ns(0.24)
+    t = tarr(n)
+    u = np.clip(t / 0.19, 0, 1)
+    suck = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 1500), (0.19, vr(r, 4300, 0.08)), (0.24, 4400)], log=True), 2.0))
+    env = u ** 1.6 * np.clip((0.205 - t) / 0.015, 0, 1)
+    tk = np.zeros(n)
+    crackle(r, tk, np.sort(r.uniform(0.03, 0.19, 14)), 1800, 5200, 0.0008, 0.003, amp=0.9)
+    out = suck * env + 0.6 * tk * u
+    place(out, burst(r, 0.03, lo=2200, hi=6500, att=0.0004, tau=0.006), 0.195, 1.0, check=False)
+    return out
+
+
+@sfx("tell_gust", "cue", -17, 2, "Rival about to push with wind: a soft double hoot, breath over a pipe, falling. Quiet and short.",
+     crest=14.0, fade_out=0.03, variants=2)
+def tell_gust(r):
+    n = ns(0.30)
+    t = tarr(n)
+    v = 1130.0 if VARIANT == 0 else 1290.0
+    f = curve(n, [(0, v), (0.09, 1.12 * v), (0.13, 0.85 * v), (0.30, 0.70 * v)], log=True)
+    env = np.clip(t / 0.018, 0, 1) * np.exp(-np.maximum(t - 0.04, 0) / 0.035) + 0.9 * np.clip((t - 0.125) / 0.02, 0, 1) * np.exp(-np.maximum(t - 0.15, 0) / 0.05)
+    ph = TWO_PI * np.cumsum(f) / SR
+    hoot = np.sin(ph) + 0.22 * np.sin(2 * ph) + 0.10 * np.sin(3 * ph)
+    breath = norm_std(tv_biquad(white(r, n), "bp", 1.9 * f, 1.6))
+    return (hoot + 0.16 * breath) * env
+
+
+@sfx("tell_lash", "cue", -17, 2, "Rival about to whip water: a run of small rising drops, drawn together. Quiet and short.",
+     crest=15.0, fade_out=0.02, variants=2)
+def tell_lash(r):
+    n = ns(0.26)
+    out = np.zeros(n)
+    base = vr(r, 900, 0.06)
+    for k in range(6):
+        f = base * 1.22 ** k
+        place(out, dsine(f, 0.018 - 0.0012 * k, g=0.45), 0.036 * k * (1 - 0.03 * k), 0.55 + 0.09 * k, check=False)
+        place(out, burst(r, 0.02, lo=2200, hi=6500, att=0.0005, tau=0.003), 0.036 * k * (1 - 0.03 * k), 0.16, check=False)
+    m = ns(0.2)
+    pull = norm_std(tv_biquad(white(r, m), "bp", curve(m, [(0, 900), (0.2, 2700)], log=True), 3.0)) * np.linspace(0, 1, m) ** 1.5 * np.clip((0.2 - tarr(m)) / 0.02, 0, 1)
+    place(out, pull, 0.0, 0.22, check=False)
+    return out
+
+
 @sfx("tell_launch", "cue", -16, 1, "The training launcher loads a stone: wooden catch, bronze latch, settling knock.",
      crest=15.0, fade_out=0.05)
 def tell_launch(r):
@@ -1907,7 +2071,7 @@ def tell_launch(r):
 
 
 # ---------------------------------------------------------------------------
-# AMBIENCE one-shots (the wind bed and water spout live in synth_music.py)
+# AMBIENCE one-shots that belong to the library (everything else in the air: synth_ambience.py)
 # ---------------------------------------------------------------------------
 
 
@@ -1943,6 +2107,9 @@ MIX = {
     "perfect_deflect": -10.0, "deflect": -13.0, "block": -15.5, "guard_break": -11.0, "knockdown": -13.0,
     "hit_heavy": -12.0, "hit_light": -15.0, "control_lost": -18.0, "charge_ready": -10.0,
     "tell_lightning": -8.5, "tell_earth": -10.0, "tell_earth_heavy": -10.0, "tell_heat": -10.0, "tell_launch": -12.0,
+    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0,
+    # the element in a hit, on top of hit_light / hit_heavy
+    "hit_stone": -16.0, "hit_water": -16.0, "hit_ice": -16.5, "hit_fire": -15.5, "hit_air": -16.0, "hit_bolt": -16.0,
     # big events
     "lightning_strike": -10.0, "lightning_redirect": -11.0, "fire_release": -10.5, "wall_raise": -12.5,
     "wall_crumble": -14.5, "stone_impact_heavy": -11.0, "stone_impact": -14.0, "stone_impact_small": -19.0,
@@ -1952,7 +2119,7 @@ MIX = {
     "stone_launch": -16.0, "stone_tumble": -20.0, "whoosh_light": -20.0, "whoosh_heavy": -17.0, "fire_jab": -15.0,
     "fire_ignite": -18.0, "vent_heat": -16.0, "water_whip": -15.0, "freeze": -16.0, "ice_crack": -17.0,
     "air_push": -15.0, "air_gust": -16.5, "air_bend": -20.0, "conduct_buzz": -16.0, "spark": -20.0,
-    "melt_rise": -18.0, "crust_hiss": -22.0, "cool_crack": -19.0, "steam_hiss": -19.0, "ice_melt_drip": -25.0,
+    "melt_rise": -16.5, "crust_hiss": -20.0, "cool_crack": -19.0, "steam_hiss": -17.0, "ice_melt_drip": -25.0,
     "dash_air": -17.0, "evade_whoosh": -20.0, "land": -20.0,
     # foley
     "step_stone": -28.0, "step_water": -26.0, "step_metal": -26.0, "cloth": -30.0, "guard_up": -23.0,
@@ -1963,7 +2130,7 @@ MIX = {
     "ice_fly_loop": -11.0,
     # interface
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
-    "element_fire": -21.0, "element_air": -21.0, "unlock": -14.0, "challenge_fail": -19.0,
+    "element_fire": -21.0, "element_air": -21.0, "unlock": -16.0, "tick": -22.0, "challenge_fail": -19.0,
     "vane_creak": -26.0,
 }
 
@@ -1971,7 +2138,7 @@ PRIORITY = {"cue": 100, "combat": 80, "ui": 90, "lightning": 70, "earth": 60, "f
             "thermal": 50, "air": 45, "movement": 20, "ambience": 10}
 FEEDBACK = {"hit_light": 90, "hit_heavy": 92, "block": 90, "deflect": 95, "perfect_deflect": 96,
             "guard_break": 96, "knockdown": 94, "control_lost": 85, "whoosh_light": 40, "whoosh_heavy": 45,
-            "cloth": 15, "stone_tumble": 30, "lightning_strike": 85, "fire_release": 75}
+            "cloth": 15, "stone_tumble": 30, "hit_stone": 74, "hit_water": 74, "hit_ice": 74, "hit_fire": 74, "hit_air": 74, "hit_bolt": 74, "lightning_strike": 85, "fire_release": 75}
 
 
 def priority_of(spec: Spec) -> int:

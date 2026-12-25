@@ -18,7 +18,15 @@ const DUCKS := {
 	"perfect_deflect": [-4.5, 0.35], "wall_raise": [-3.0, 0.35], "stone_impact_heavy": [-4.0, 0.3],
 	"charge_ready": [-3.0, 0.3], "tell_lightning": [-4.0, 0.7], "tell_earth": [-3.5, 0.5],
 	"tell_earth_heavy": [-4.0, 0.8], "tell_heat": [-3.5, 0.45], "tell_launch": [-3.5, 0.55],
+	"tell_flare": [-2.5, 0.3], "tell_gust": [-2.5, 0.3], "tell_lash": [-2.5, 0.3],
 }
+## Sounds that grow with what is moved, melted or boiled: group -> [light kg, heavy kg]. Heavier is louder and lower.
+const ENERGY := {
+	"stone_launch": [9.0, 80.0], "melt_rise": [9.0, 80.0], "lava_pour": [9.0, 80.0], "crust_hiss": [9.0, 80.0],
+	"cool_crack": [9.0, 80.0], "steam_hiss": [2.0, 24.0], "water_whip": [2.0, 20.0],
+}
+const ENERGY_DB := 2.5             # either way
+const ENERGY_PITCH := 0.09
 const RIVAL_CHARGE_DB := 9.0      # a rival's charge loop is a warning, not the background it is for you
 const RIVAL_WAVE_DB := 9.0        # likewise a rival's lava wave, which can be walked into unseen
 const MIXER_LIMIT_MS := 600        # wait_for_mixer() gives up: no driver is mixing
@@ -33,6 +41,7 @@ var pool: VoicePool
 var music: MusicDirector
 var ambient: AmbienceBed
 var cues: CombatCues
+var moments: AudioMoments            # what the game is up to, for the score (null in tools and tests without a Game)
 var world: CombatWorld
 var player_id := -1
 var listener: AudioListener3D
@@ -62,7 +71,7 @@ func _ready() -> void:
 	ambient = AmbienceBed.new()
 	ambient.bank = bank
 	add_child(ambient)
-	ambient.load_streams()
+	ambient.set_court("lab", "")
 	cues = CombatCues.new(self)
 	listener = AudioListener3D.new()
 	add_child(listener)
@@ -119,7 +128,7 @@ func _notification(what: int) -> void:
 func _recover() -> void:
 	if ambient.on:
 		ambient.ensure_playing()
-		music.ensure_playing()
+	music.ensure_playing()
 
 
 ## Menu buttons click without the UI code having to know about audio.
@@ -134,6 +143,12 @@ func _click() -> void:
 
 
 # ============================================================ game-facing API
+
+## The one line Game needs: from here on the score and the ambience know which court it is, whether the title, a duel or the
+## credits are up, and who the rival is.
+func follow(game: Game) -> void:
+	moments = AudioMoments.new(self, game)
+
 
 ## New scenario: forget the old fight. The score keeps playing and simply calms down.
 func bind(w: CombatWorld, pid: int) -> void:
@@ -191,8 +206,11 @@ func play(nm: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.04
 	var warning := is_warning(group)
 	if not warning and _warn_t > 0.0 and bank.category(take) == "movement":
 		vol_db += WARN_FOLEY_DB
+	var much := energy(group, pos)
+	vol_db += much * ENERGY_DB
 	var p := pool.play(s, group, bank.cap(take), bank.priority(take), pos,
-		bank.volume(take) + vol_db + _rng.randf_range(-0.8, 0.6), 1.0 + _rng.randf_range(-pitch_var, pitch_var),
+		bank.volume(take) + vol_db + _rng.randf_range(-0.8, 0.6),
+		(1.0 + _rng.randf_range(-pitch_var, pitch_var)) * (1.0 - much * ENERGY_PITCH),
 		warning)
 	if p != null and warning:
 		_warn_t = maxf(_warn_t, s.get_length())
@@ -204,6 +222,17 @@ func play(nm: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.04
 ## Sounds that exist to announce a threat: they fall off less with distance and push other things back.
 static func is_warning(group: String) -> bool:
 	return group.begins_with("tell_") or group == "charge_ready"
+
+
+## -1 (a pebble) to 1 (a boulder) for the sounds of ENERGY, by the mass the simulation just reported here; 0 = not known.
+func energy(group: String, pos: Vector3) -> float:
+	if not ENERGY.has(group):
+		return 0.0
+	var m := cues.mass_near(pos)
+	if m <= 0.0:
+		return 0.0
+	var span: Array = ENERGY[group]
+	return clampf(2.0 * log(m / float(span[0])) / log(float(span[1]) / float(span[0])) - 1.0, -1.0, 1.0)
 
 
 func resolve(nm: String, pos: Vector3) -> String:
@@ -225,12 +254,16 @@ func resolve(nm: String, pos: Vector3) -> String:
 func ui(nm: String, vol_db: float = 0.0) -> void:
 	if not enabled:
 		return
+	if moments != null:
+		nm = moments.translate(nm)
+		if nm == "":
+			return
 	var take := bank.pick(nm)
 	var s := bank.stream(take)
 	if s == null:
 		return
-	if nm == "unlock":
-		music.stinger("mastery", 0.4)
+	if nm == "unlock" and moments == null:
+		music.stinger("technique", 0.3)
 	var u: AudioStreamPlayer = null
 	for p in _ui:
 		if not p.playing:
@@ -342,7 +375,11 @@ func _process(dt: float) -> void:
 		_update_muffle(real_dt)
 	if not paused:
 		pool.update(real_dt)
+	if moments != null:
+		moments.update(real_dt)
 	music.update(real_dt)
+	ambient.warned = _warn_t > 0.0 and not paused
+	ambient.paused_look = paused
 	ambient.update(real_dt)
 
 

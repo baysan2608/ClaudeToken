@@ -32,6 +32,7 @@ var target := 0.0
 var heat := 0.0
 var danger := 0.0            # 0..1 from the player's low health
 var knocked_out := false     # a fighter is down: let the music fall away
+var floor_value := 0.0        # a deciding round, a storm: never calmer than this
 
 
 func reset() -> void:
@@ -47,6 +48,8 @@ func on_event(e: Dictionary) -> void:
 	if add == 0.0:
 		if type == "transform" and e.get("to", "") == "wave":
 			add = 0.22
+		elif type == "stagger" and e.get("kind", "") == "guard_break":     # how the simulation reports it
+			add = IMPULSE["guard_break"]
 		else:
 			return
 	if type == "hit" and (e.get("result", "") == "knockdown" or float(e.get("damage", 0.0)) >= 15.0):
@@ -99,6 +102,8 @@ func evaluate(world: CombatWorld, player_id: int) -> float:
 		t += CHARGE_ADD
 	if knocked_out:
 		t = 0.05
+	elif rival_present:
+		t = maxf(t, floor_value)
 	target = clampf(t, 0.0, 1.0)
 	return target
 

@@ -277,9 +277,20 @@
   "deflect_2": {
     "category": "combat",
     "loop": false,
-    "duration_s": 0.907,
-    "suggested_volume_db": -5.5,
-    "loudness_db": -9.53,
+    "duration_s": 0.917,
+    "suggested_volume_db": -4.5,
+    "loudness_db": -10.35,
+    "max_voices": 3,
+    "group": "deflect",
+    "priority": 95,
+    "notes": "Bright clean ring/ping for a successful deflect. Rewarding, distinct from block."
+  },
+  "deflect_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.867,
+    "suggested_volume_db": -5.0,
+    "loudness_db": -10.2,
     "max_voices": 3,
     "group": "deflect",
     "priority": 95,
@@ -288,35 +299,79 @@
   "perfect_deflect": {
     "category": "combat",
     "loop": false,
-    "duration_s": 0.897,
-    "suggested_volume_db": -2.5,
-    "loudness_db": -9.48,
+    "duration_s": 1.007,
+    "suggested_volume_db": -4.0,
+    "loudness_db": -8.05,
     "max_voices": 2,
     "group": "perfect_deflect",
     "priority": 96,
-    "notes": "Deflect ping plus a short rising crystalline shimmer; the premium variant."
+    "notes": "Deflect ping that opens upward into the notes of the score (D E G A), glass on top of air: the premium variant. The only combat sound that rises."
+  },
+  "perfect_deflect_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.977,
+    "suggested_volume_db": -3.0,
+    "loudness_db": -8.76,
+    "max_voices": 2,
+    "group": "perfect_deflect",
+    "priority": 96,
+    "notes": "Deflect ping that opens upward into the notes of the score (D E G A), glass on top of air: the premium variant. The only combat sound that rises."
   },
   "control_lost": {
     "category": "combat",
     "loop": false,
-    "duration_s": 0.583,
-    "suggested_volume_db": -7.0,
-    "loudness_db": -13.02,
+    "duration_s": 0.618,
+    "suggested_volume_db": -8.5,
+    "loudness_db": -11.56,
     "max_voices": 2,
     "group": "control_lost",
     "priority": 85,
-    "notes": "Strained descending grind: jittery detuned buzz with a downward formant, for loss of elemental control."
+    "notes": "Loss of elemental control: a grip that slips. A strained low tone wavers, lets go and drops, with a dry scrape and the weight falling."
+  },
+  "control_lost_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.613,
+    "suggested_volume_db": -8.0,
+    "loudness_db": -11.76,
+    "max_voices": 2,
+    "group": "control_lost",
+    "priority": 85,
+    "notes": "Loss of elemental control: a grip that slips. A strained low tone wavers, lets go and drops, with a dry scrape and the weight falling."
   },
   "guard_break": {
     "category": "combat",
     "loop": false,
-    "duration_s": 1.097,
-    "suggested_volume_db": 0.0,
-    "loudness_db": -13.78,
+    "duration_s": 1.017,
+    "suggested_volume_db": -2.0,
+    "loudness_db": -11.22,
     "max_voices": 2,
     "group": "guard_break",
     "priority": 96,
-    "notes": "Guard shattered: sharp crack, stone/glass fragments, descending break tone and low boom."
+    "notes": "Guard shattered: a double crack, a falling cluster of splitting stone, shards that rain down and a dull boom. The only combat sound that falls in pitch and breaks twice."
+  },
+  "guard_break_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 1.007,
+    "suggested_volume_db": -2.5,
+    "loudness_db": -10.49,
+    "max_voices": 2,
+    "group": "guard_break",
+    "priority": 96,
+    "notes": "Guard shattered: a double crack, a falling cluster of splitting stone, shards that rain down and a dull boom. The only combat sound that falls in pitch and breaks twice."
+  },
+  "guard_break_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.987,
+    "suggested_volume_db": -2.0,
+    "loudness_db": -10.88,
+    "max_voices": 2,
+    "group": "guard_break",
+    "priority": 96,
+    "notes": "Guard shattered: a double crack, a falling cluster of splitting stone, shards that rain down and a dull boom. The only combat sound that falls in pitch and breaks twice."
   },
   "knockdown": {
     "category": "combat",
@@ -339,6 +394,215 @@
     "group": "knockdown",
     "priority": 94,
     "notes": "Body slam to the ground: big thud, smaller bounce, gravel slide and dust."
+  },
+  "knockdown_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 1.2,
+    "suggested_volume_db": -2.0,
+    "loudness_db": -12.9,
+    "max_voices": 2,
+    "group": "knockdown",
+    "priority": 94,
+    "notes": "Body slam to the ground: big thud, smaller bounce, gravel slide and dust."
+  },
+  "hit_stone": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.448,
+    "suggested_volume_db": -3.0,
+    "loudness_db": -15.0,
+    "max_voices": 3,
+    "group": "hit_stone",
+    "priority": 74,
+    "notes": "Struck by stone: a dense dead knock with two overtones and chips falling after it."
+  },
+  "hit_stone_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.478,
+    "suggested_volume_db": -2.5,
+    "loudness_db": -15.38,
+    "max_voices": 3,
+    "group": "hit_stone",
+    "priority": 74,
+    "notes": "Struck by stone: a dense dead knock with two overtones and chips falling after it."
+  },
+  "hit_stone_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.453,
+    "suggested_volume_db": -4.5,
+    "loudness_db": -13.67,
+    "max_voices": 3,
+    "group": "hit_stone",
+    "priority": 74,
+    "notes": "Struck by stone: a dense dead knock with two overtones and chips falling after it."
+  },
+  "hit_water": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.478,
+    "suggested_volume_db": -6.5,
+    "loudness_db": -11.51,
+    "max_voices": 3,
+    "group": "hit_water",
+    "priority": 74,
+    "notes": "Struck by water: a flat wet slap that opens downward, drops flung off it."
+  },
+  "hit_water_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.488,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -10.91,
+    "max_voices": 3,
+    "group": "hit_water",
+    "priority": 74,
+    "notes": "Struck by water: a flat wet slap that opens downward, drops flung off it."
+  },
+  "hit_water_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.548,
+    "suggested_volume_db": -6.5,
+    "loudness_db": -11.56,
+    "max_voices": 3,
+    "group": "hit_water",
+    "priority": 74,
+    "notes": "Struck by water: a flat wet slap that opens downward, drops flung off it."
+  },
+  "hit_ice": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.458,
+    "suggested_volume_db": -3.0,
+    "loudness_db": -15.33,
+    "max_voices": 3,
+    "group": "hit_ice",
+    "priority": 74,
+    "notes": "Struck by ice: a glassy snap with splinters."
+  },
+  "hit_ice_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.413,
+    "suggested_volume_db": -6.5,
+    "loudness_db": -12.19,
+    "max_voices": 3,
+    "group": "hit_ice",
+    "priority": 74,
+    "notes": "Struck by ice: a glassy snap with splinters."
+  },
+  "hit_ice_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.453,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -12.3,
+    "max_voices": 3,
+    "group": "hit_ice",
+    "priority": 74,
+    "notes": "Struck by ice: a glassy snap with splinters."
+  },
+  "hit_fire": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.538,
+    "suggested_volume_db": -7.5,
+    "loudness_db": -9.83,
+    "max_voices": 3,
+    "group": "hit_fire",
+    "priority": 74,
+    "notes": "Struck by flame: no click at all, a round gulp of air that flares and spits."
+  },
+  "hit_fire_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.593,
+    "suggested_volume_db": -7.5,
+    "loudness_db": -9.8,
+    "max_voices": 3,
+    "group": "hit_fire",
+    "priority": 74,
+    "notes": "Struck by flame: no click at all, a round gulp of air that flares and spits."
+  },
+  "hit_fire_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.573,
+    "suggested_volume_db": -8.0,
+    "loudness_db": -9.37,
+    "max_voices": 3,
+    "group": "hit_fire",
+    "priority": 74,
+    "notes": "Struck by flame: no click at all, a round gulp of air that flares and spits."
+  },
+  "hit_air": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.55,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -10.76,
+    "max_voices": 3,
+    "group": "hit_air",
+    "priority": 74,
+    "notes": "Struck by wind: a hollow pop, like a sail filling, and the air rushing on past."
+  },
+  "hit_air_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.55,
+    "suggested_volume_db": -7.5,
+    "loudness_db": -10.28,
+    "max_voices": 3,
+    "group": "hit_air",
+    "priority": 74,
+    "notes": "Struck by wind: a hollow pop, like a sail filling, and the air rushing on past."
+  },
+  "hit_air_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.55,
+    "suggested_volume_db": -7.5,
+    "loudness_db": -10.36,
+    "max_voices": 3,
+    "group": "hit_air",
+    "priority": 74,
+    "notes": "Struck by wind: a hollow pop, like a sail filling, and the air rushing on past."
+  },
+  "hit_bolt": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.448,
+    "suggested_volume_db": -5.5,
+    "loudness_db": -12.4,
+    "max_voices": 3,
+    "group": "hit_bolt",
+    "priority": 74,
+    "notes": "Struck by current: a snap and a torn buzz that chatters out."
+  },
+  "hit_bolt_2": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.448,
+    "suggested_volume_db": -5.0,
+    "loudness_db": -13.2,
+    "max_voices": 3,
+    "group": "hit_bolt",
+    "priority": 74,
+    "notes": "Struck by current: a snap and a torn buzz that chatters out."
+  },
+  "hit_bolt_3": {
+    "category": "combat",
+    "loop": false,
+    "duration_s": 0.45,
+    "suggested_volume_db": -5.5,
+    "loudness_db": -12.56,
+    "max_voices": 3,
+    "group": "hit_bolt",
+    "priority": 74,
+    "notes": "Struck by current: a snap and a torn buzz that chatters out."
   },
   "stone_rip": {
     "category": "earth",
@@ -384,6 +648,17 @@
     "priority": 60,
     "notes": "Stone thrown: low release thump with grit, then a receding whoosh."
   },
+  "stone_launch_3": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.752,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -11.99,
+    "max_voices": 3,
+    "group": "stone_launch",
+    "priority": 60,
+    "notes": "Stone thrown: low release thump with grit, then a receding whoosh."
+  },
   "stone_impact_1": {
     "category": "earth",
     "loop": false,
@@ -405,6 +680,17 @@
     "group": "stone_impact",
     "priority": 60,
     "notes": "Stone hit, cracking/crumbling variant: split-crack, lower thump, more debris."
+  },
+  "stone_impact_3": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.638,
+    "suggested_volume_db": -1.5,
+    "loudness_db": -14.44,
+    "max_voices": 4,
+    "group": "stone_impact",
+    "priority": 60,
+    "notes": "Stone hit, dry variant: a flat slap of rock on rock, short, with a skittering chip."
   },
   "stone_roll_loop": {
     "category": "earth",
@@ -453,13 +739,24 @@
   "melt_rise": {
     "category": "thermal",
     "loop": false,
-    "duration_s": 1.106,
-    "suggested_volume_db": -6.5,
-    "loudness_db": -13.7,
+    "duration_s": 1.136,
+    "suggested_volume_db": -2.5,
+    "loudness_db": -16.15,
     "max_voices": 2,
     "group": "melt_rise",
     "priority": 50,
-    "notes": "Stone becoming molten: heat swell opening up, glowing tone, bubbles emerging (~1.1 s)."
+    "notes": "Stone giving way to melt: the rock groans and slackens, the grain blurs into a thick bubbling glow that swells and stays under the pour that follows."
+  },
+  "melt_rise_2": {
+    "category": "thermal",
+    "loop": false,
+    "duration_s": 1.15,
+    "suggested_volume_db": -4.5,
+    "loudness_db": -13.94,
+    "max_voices": 2,
+    "group": "melt_rise",
+    "priority": 50,
+    "notes": "Stone giving way to melt: the rock groans and slackens, the grain blurs into a thick bubbling glow that swells and stays under the pour that follows."
   },
   "lava_bubble_loop": {
     "category": "thermal",
@@ -508,13 +805,24 @@
   "crust_hiss": {
     "category": "thermal",
     "loop": false,
-    "duration_s": 1.05,
-    "suggested_volume_db": -13.5,
-    "loudness_db": -10.5,
+    "duration_s": 1.1,
+    "suggested_volume_db": -5.5,
+    "loudness_db": -16.54,
     "max_voices": 2,
     "group": "crust_hiss",
     "priority": 50,
-    "notes": "Cooling crust forming: hiss with sparse ticks over a dull warm body (~1 s). Darker and more crackly than steam_hiss."
+    "notes": "Melt setting to rock: a low sizzle that dries out while the skin ticks and clinks as it shrinks. Darker and drier than the steam of a quench."
+  },
+  "crust_hiss_2": {
+    "category": "thermal",
+    "loop": false,
+    "duration_s": 1.1,
+    "suggested_volume_db": -2.5,
+    "loudness_db": -19.25,
+    "max_voices": 2,
+    "group": "crust_hiss",
+    "priority": 50,
+    "notes": "Melt setting to rock: a low sizzle that dries out while the skin ticks and clinks as it shrinks. Darker and drier than the steam of a quench."
   },
   "cool_crack": {
     "category": "thermal",
@@ -583,6 +891,17 @@
     "notes": "Water lash: fast rising whoosh into a sharp wet crack, then droplet spray."
   },
   "water_whip_2": {
+    "category": "water",
+    "loop": false,
+    "duration_s": 0.451,
+    "suggested_volume_db": -5.5,
+    "loudness_db": -11.29,
+    "max_voices": 3,
+    "group": "water_whip",
+    "priority": 55,
+    "notes": "Water lash: fast rising whoosh into a sharp wet crack, then droplet spray."
+  },
+  "water_whip_3": {
     "category": "water",
     "loop": false,
     "duration_s": 0.451,
@@ -684,13 +1003,35 @@
   "steam_hiss": {
     "category": "water",
     "loop": false,
-    "duration_s": 1.0,
-    "suggested_volume_db": -9.5,
-    "loudness_db": -11.67,
+    "duration_s": 1.25,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -12.88,
     "max_voices": 2,
     "group": "steam_hiss",
     "priority": 55,
-    "notes": "Pure breathy steam release: bright hiss with air band and gentle flutter (~1 s)."
+    "notes": "Quench: water flashing to steam on something hot. A hard spit, a screaming jet that spreads and falls, sputtering that slows, then a soft white tail."
+  },
+  "steam_hiss_2": {
+    "category": "water",
+    "loop": false,
+    "duration_s": 1.25,
+    "suggested_volume_db": -6.5,
+    "loudness_db": -12.43,
+    "max_voices": 2,
+    "group": "steam_hiss",
+    "priority": 55,
+    "notes": "Quench: water flashing to steam on something hot. A hard spit, a screaming jet that spreads and falls, sputtering that slows, then a soft white tail."
+  },
+  "steam_hiss_3": {
+    "category": "water",
+    "loop": false,
+    "duration_s": 1.25,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -12.07,
+    "max_voices": 2,
+    "group": "steam_hiss",
+    "priority": 55,
+    "notes": "Quench: water flashing to steam on something hot. A hard spit, a screaming jet that spreads and falls, sputtering that slows, then a soft white tail."
   },
   "fire_jab": {
     "category": "fire",
@@ -761,13 +1102,35 @@
   "fire_ignite": {
     "category": "fire",
     "loop": false,
-    "duration_s": 0.892,
-    "suggested_volume_db": -10.0,
-    "loudness_db": -9.88,
+    "duration_s": 0.847,
+    "suggested_volume_db": -11.5,
+    "loudness_db": -8.55,
     "max_voices": 3,
     "group": "fire_ignite",
     "priority": 60,
-    "notes": "Ignition: spark flick, a soft gas 'whump' flare, settling crackle."
+    "notes": "Ignition: a spark, half a breath of nothing, then the air itself catches in one round 'fwoomp' that flutters out."
+  },
+  "fire_ignite_2": {
+    "category": "fire",
+    "loop": false,
+    "duration_s": 0.847,
+    "suggested_volume_db": -11.5,
+    "loudness_db": -8.63,
+    "max_voices": 3,
+    "group": "fire_ignite",
+    "priority": 60,
+    "notes": "Ignition: a spark, half a breath of nothing, then the air itself catches in one round 'fwoomp' that flutters out."
+  },
+  "fire_ignite_3": {
+    "category": "fire",
+    "loop": false,
+    "duration_s": 0.852,
+    "suggested_volume_db": -12.0,
+    "loudness_db": -7.95,
+    "max_voices": 3,
+    "group": "fire_ignite",
+    "priority": 60,
+    "notes": "Ignition: a spark, half a breath of nothing, then the air itself catches in one round 'fwoomp' that flutters out."
   },
   "lightning_charge_loop": {
     "category": "lightning",
@@ -829,7 +1192,7 @@
     "loop": false,
     "duration_s": 0.56,
     "suggested_volume_db": -6.5,
-    "loudness_db": -10.41,
+    "loudness_db": -10.29,
     "max_voices": 3,
     "group": "air_push",
     "priority": 45,
@@ -840,7 +1203,18 @@
     "loop": false,
     "duration_s": 0.56,
     "suggested_volume_db": -7.0,
-    "loudness_db": -9.89,
+    "loudness_db": -9.77,
+    "max_voices": 3,
+    "group": "air_push",
+    "priority": 45,
+    "notes": "Palm air push: low pressure pulse, quick band-passed gust, airy tail."
+  },
+  "air_push_3": {
+    "category": "air",
+    "loop": false,
+    "duration_s": 0.56,
+    "suggested_volume_db": -7.5,
+    "loudness_db": -9.7,
     "max_voices": 3,
     "group": "air_push",
     "priority": 45,
@@ -959,13 +1333,24 @@
   "unlock": {
     "category": "ui",
     "loop": false,
-    "duration_s": 1.45,
-    "suggested_volume_db": -5.0,
-    "loudness_db": -10.88,
+    "duration_s": 1.2,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -11.89,
     "max_voices": 1,
     "group": "unlock",
     "priority": 90,
-    "notes": "Warm reward motif: rising D-major pentatonic bell arpeggio resolving to a soft chord."
+    "notes": "Step done: three struck bowls going up (D A D) with a plucked string under them. Belongs to the score: D, E and A only, so it sits on every chord."
+  },
+  "tick": {
+    "category": "ui",
+    "loop": false,
+    "duration_s": 0.283,
+    "suggested_volume_db": -2.5,
+    "loudness_db": -21.34,
+    "max_voices": 2,
+    "group": "tick",
+    "priority": 90,
+    "notes": "Count and confirm: one dry tap on wood with a small bowl behind it."
   },
   "challenge_fail": {
     "category": "ui",
@@ -1212,13 +1597,24 @@
   "lava_pour": {
     "category": "thermal",
     "loop": false,
-    "duration_s": 1.45,
-    "suggested_volume_db": -6.0,
-    "loudness_db": -11.03,
+    "duration_s": 1.5,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -10.16,
     "max_voices": 2,
     "group": "lava_pour",
     "priority": 50,
-    "notes": "Lava poured out: a heavy viscous gush opening into a rolling flow with bubbles and sizzle."
+    "notes": "Melt poured out as a wave: one heavy viscous gush, slabs of it folding over each other, then a glowing roll with fat slow bubbles."
+  },
+  "lava_pour_2": {
+    "category": "thermal",
+    "loop": false,
+    "duration_s": 1.491,
+    "suggested_volume_db": -7.5,
+    "loudness_db": -9.36,
+    "max_voices": 2,
+    "group": "lava_pour",
+    "priority": 50,
+    "notes": "Melt poured out as a wave: one heavy viscous gush, slabs of it folding over each other, then a glowing roll with fat slow bubbles."
   },
   "water_splash_big": {
     "category": "water",
@@ -1406,6 +1802,72 @@
     "group": "tell_heat",
     "priority": 100,
     "notes": "Rival reaches to draw heat: a sharp inward breath of flame."
+  },
+  "tell_flare": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.229,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -8.84,
+    "max_voices": 2,
+    "group": "tell_flare",
+    "priority": 100,
+    "notes": "Rival about to jab with flame: a quick dry in-breath that ends in a spit. Quiet and short."
+  },
+  "tell_flare_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.229,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -8.98,
+    "max_voices": 2,
+    "group": "tell_flare",
+    "priority": 100,
+    "notes": "Rival about to jab with flame: a quick dry in-breath that ends in a spit. Quiet and short."
+  },
+  "tell_gust": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.3,
+    "suggested_volume_db": -6.5,
+    "loudness_db": -9.61,
+    "max_voices": 2,
+    "group": "tell_gust",
+    "priority": 100,
+    "notes": "Rival about to push with wind: a soft double hoot, breath over a pipe, falling. Quiet and short."
+  },
+  "tell_gust_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.3,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -9.88,
+    "max_voices": 2,
+    "group": "tell_gust",
+    "priority": 100,
+    "notes": "Rival about to push with wind: a soft double hoot, breath over a pipe, falling. Quiet and short."
+  },
+  "tell_lash": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.228,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -10.02,
+    "max_voices": 2,
+    "group": "tell_lash",
+    "priority": 100,
+    "notes": "Rival about to whip water: a run of small rising drops, drawn together. Quiet and short."
+  },
+  "tell_lash_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.228,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -10.0,
+    "max_voices": 2,
+    "group": "tell_lash",
+    "priority": 100,
+    "notes": "Rival about to whip water: a run of small rising drops, drawn together. Quiet and short."
   },
   "tell_launch": {
     "category": "cue",

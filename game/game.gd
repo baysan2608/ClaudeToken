@@ -127,6 +127,7 @@ func _ready() -> void:
 	sp.progress = progress
 	_apply_settings()
 	audio.ambience(true)
+	audio.follow(self)
 	var watch := ScreenWatch.new()
 	add_child(watch)
 	watch.changed.connect(_on_safe_area_changed)

@@ -1,0 +1,229 @@
+{
+ "files": {
+  "wind_court": {
+   "loop": true,
+   "samples": 1587600,
+   "channels": 2,
+   "lufs": -31.0,
+   "peak_db": -15.2,
+   "centroid_hz": 344,
+   "kib": 262
+  },
+  "air_cistern": {
+   "loop": true,
+   "samples": 1411200,
+   "channels": 2,
+   "lufs": -32.0,
+   "peak_db": -16.6,
+   "centroid_hz": 237,
+   "kib": 198
+  },
+  "rain_bed": {
+   "loop": true,
+   "samples": 1323000,
+   "channels": 2,
+   "lufs": -29.0,
+   "peak_db": -15.6,
+   "centroid_hz": 2149,
+   "kib": 373
+  },
+  "dusk_life": {
+   "loop": true,
+   "samples": 1675800,
+   "channels": 2,
+   "lufs": -40.0,
+   "peak_db": -23.6,
+   "centroid_hz": 4332,
+   "kib": 235
+  },
+  "spout": {
+   "loop": true,
+   "samples": 396900,
+   "channels": 1,
+   "lufs": -24.0,
+   "peak_db": -11.0,
+   "centroid_hz": 1352,
+   "kib": 68
+  },
+  "gutter": {
+   "loop": true,
+   "samples": 418950,
+   "channels": 1,
+   "lufs": -25.0,
+   "peak_db": -9.6,
+   "centroid_hz": 1327,
+   "kib": 73
+  },
+  "lapping": {
+   "loop": true,
+   "samples": 485100,
+   "channels": 1,
+   "lufs": -27.0,
+   "peak_db": -10.2,
+   "centroid_hz": 1224,
+   "kib": 68
+  },
+  "flame": {
+   "loop": true,
+   "samples": 352800,
+   "channels": 1,
+   "lufs": -30.0,
+   "peak_db": -14.4,
+   "centroid_hz": 550,
+   "kib": 50
+  },
+  "banner": {
+   "loop": true,
+   "samples": 485100,
+   "channels": 1,
+   "lufs": -28.0,
+   "peak_db": -15.0,
+   "centroid_hz": 790,
+   "kib": 54
+  },
+  "wheel": {
+   "loop": true,
+   "samples": 529200,
+   "channels": 1,
+   "lufs": -27.0,
+   "peak_db": -13.0,
+   "centroid_hz": 946,
+   "kib": 75
+  },
+  "thunder_1": {
+   "loop": false,
+   "samples": 242550,
+   "channels": 2,
+   "lufs": -27.0,
+   "peak_db": -11.9,
+   "centroid_hz": 276,
+   "kib": 23
+  },
+  "gust_1": {
+   "loop": false,
+   "samples": 185220,
+   "channels": 2,
+   "lufs": -29.0,
+   "peak_db": -14.6,
+   "centroid_hz": 1624,
+   "kib": 32
+  },
+  "thunder_2": {
+   "loop": false,
+   "samples": 286650,
+   "channels": 2,
+   "lufs": -27.0,
+   "peak_db": -9.6,
+   "centroid_hz": 278,
+   "kib": 27
+  },
+  "gust_2": {
+   "loop": false,
+   "samples": 185220,
+   "channels": 2,
+   "lufs": -29.0,
+   "peak_db": -15.4,
+   "centroid_hz": 1645,
+   "kib": 31
+  },
+  "thunder_3": {
+   "loop": false,
+   "samples": 220500,
+   "channels": 2,
+   "lufs": -27.0,
+   "peak_db": -10.5,
+   "centroid_hz": 272,
+   "kib": 22
+  },
+  "gust_3": {
+   "loop": false,
+   "samples": 185220,
+   "channels": 2,
+   "lufs": -29.0,
+   "peak_db": -14.5,
+   "centroid_hz": 1650,
+   "kib": 32
+  },
+  "drip_1": {
+   "loop": false,
+   "samples": 79380,
+   "channels": 1,
+   "lufs": -30.0,
+   "peak_db": -15.1,
+   "centroid_hz": 783,
+   "kib": 10
+  },
+  "drip_2": {
+   "loop": false,
+   "samples": 79380,
+   "channels": 1,
+   "lufs": -30.0,
+   "peak_db": -14.8,
+   "centroid_hz": 1150,
+   "kib": 9
+  },
+  "drip_3": {
+   "loop": false,
+   "samples": 79380,
+   "channels": 1,
+   "lufs": -30.0,
+   "peak_db": -15.7,
+   "centroid_hz": 1340,
+   "kib": 10
+  },
+  "drip_4": {
+   "loop": false,
+   "samples": 79380,
+   "channels": 1,
+   "lufs": -30.0,
+   "peak_db": -14.9,
+   "centroid_hz": 981,
+   "kib": 10
+  },
+  "drip_5": {
+   "loop": false,
+   "samples": 79380,
+   "channels": 1,
+   "lufs": -30.0,
+   "peak_db": -14.3,
+   "centroid_hz": 712,
+   "kib": 9
+  },
+  "bird_1": {
+   "loop": false,
+   "samples": 97020,
+   "channels": 1,
+   "lufs": -32.0,
+   "peak_db": -23.8,
+   "centroid_hz": 2007,
+   "kib": 7
+  },
+  "bird_2": {
+   "loop": false,
+   "samples": 97020,
+   "channels": 1,
+   "lufs": -32.0,
+   "peak_db": -24.9,
+   "centroid_hz": 2459,
+   "kib": 7
+  },
+  "bird_3": {
+   "loop": false,
+   "samples": 97020,
+   "channels": 1,
+   "lufs": -32.0,
+   "peak_db": -24.0,
+   "centroid_hz": 1516,
+   "kib": 7
+  },
+  "bird_4": {
+   "loop": false,
+   "samples": 97020,
+   "channels": 1,
+   "lufs": -32.0,
+   "peak_db": -22.5,
+   "centroid_hz": 2653,
+   "kib": 7
+  }
+ }
+}
