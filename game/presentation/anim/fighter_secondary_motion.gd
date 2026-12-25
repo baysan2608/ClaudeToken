@@ -19,6 +19,9 @@ const THIGH_R := 0.122                # the tails hang 0.133 m from the thigh ax
 const PELVIS_R := 0.150
 const BACK_R := 0.128                 # chest .. neck, seen by hair
 const BRAID := 0.34                   # m: a braid hangs this far below its last bone, which carries all of it
+const HAIR_ROOT := 0.87                # cosine of how far the first hair bone (it sits in the scalp) may swing: 30 deg
+const HAIR_SWING := 0.26               # ... and the ones after it, from their parent: 75 deg
+const CLOTH_SWING := -0.5
 const CONTACT_GRIP := 0.45            # share of the sliding speed lost per contact step
 const MAX_SPEED := 9.0                # m/s, hard clamp per point
 const TELEPORT := 1.2                 # m in one frame (beyond any dash)
@@ -147,6 +150,7 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 		var f := _first[c]
 		var n := _count[c]
 		var anchor := pp + pq * _off[f]
+		var back := pq * Vector3(_off[f].x, 0.0, _off[f].z).normalized()      # hair grows from the back of the head
 		var old := _anchor[c]
 		if not _live:
 			_settle(f, n, anchor, pq)
@@ -191,10 +195,19 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 					var seg := x - prev
 					var sl := seg.length()
 					seg = seg / sl if sl > 1e-5 else rest_dir
-					# never fold back over the parent: at most about 120 degrees from rest
+					# Hair stays behind the ears whatever the head does; nothing folds back over its parent.
+					var limit := CLOTH_SWING
+					if _on_head[c]:
+						limit = HAIR_ROOT if i == f else HAIR_SWING
+						var ahead := -seg.dot(back)
+						if ahead > 0.0:
+							seg = (seg + back * ahead).normalized()
+							touching = true
 					var cs := seg.dot(rest_dir)
-					if cs < -0.5:
-						seg = (seg - rest_dir * (cs + 0.5)).normalized()
+					if cs < limit:
+						var side := seg - rest_dir * cs
+						seg = rest_dir * limit + side * (sqrt(1.0 - limit * limit) / maxf(side.length(), 1e-4))
+						touching = true
 					x = prev + seg * _len[i]
 					_p[i] = x
 					v = (x - x0) / h

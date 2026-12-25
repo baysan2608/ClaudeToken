@@ -52,7 +52,7 @@ const DEFS := {
 		"tell": "Lances cost water: when the skin runs dry she has to go back to the pool.",
 		"elements": [1], "kit": {},
 		"palette": {"cloth_main": Color(0.17, 0.33, 0.4), "cloth_accent": Color(0.55, 0.74, 0.78),
-			"wraps": Color(0.7, 0.71, 0.68), "skin": Color(0.68, 0.5, 0.38), "hair": Color(0.1, 0.09, 0.1)},
+			"wraps": Color(0.7, 0.71, 0.68), "skin": Color(0.68, 0.5, 0.38), "hair": Color(0.18, 0.14, 0.13)},
 		"portrait": {"turn": 0.75, "eye": 1.5, "dist": 4.3},
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],

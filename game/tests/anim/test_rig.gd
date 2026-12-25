@@ -393,6 +393,29 @@ func test_cloth_hangs_streams_and_stays_out_of_the_legs() -> void:
 	_done()
 
 
+## However the head is thrown about, a braid never comes round in front of the face or stands up over it.
+func test_hair_stays_behind_the_head() -> void:
+	_stage(true)
+	st.run(60)
+	var sec := fv.rig.secondary
+	var worst := [-1.0, -1.0]
+	var look := func(_k: int) -> void:
+		var t := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HEAD])
+		var d := t.basis.orthonormalized().inverse() * (sec.point(7) - sec.point(6)).normalized()
+		worst[0] = maxf(worst[0], d.dot(fv.rig._head_fwd))
+		worst[1] = maxf(worst[1], d.y)
+	for from: Vector3 in [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, -1)]:
+		_strike(from, 12.0, 40.0)
+		st.run(50, look)
+	for move: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		st.h.it(p).move = move
+		st.h.press(p, "evade")
+		st.run(45, look)
+	check(worst[0] < 0.30, "the braid stays behind the ears (%.2f ahead)" % worst[0])
+	check(worst[1] < 0.55, "and does not stand up (%.2f)" % worst[1])
+	_done()
+
+
 func test_missing_chains_and_outfits_are_no_ops() -> void:
 	_stage(false)
 	check(fv.rig.secondary == null or fv.rig.secondary.chain_count > 0, "no chains, no solver")
@@ -453,6 +476,10 @@ func test_merged_outfits_are_cheap_and_tinted_per_fighter() -> void:
 				tris += mi.mesh.surface_get_array_index_len(s) / 3
 		check(draws <= 7 and draws > 1, "%s: %d surfaces, body and shadow" % [id, draws])
 		check(tris <= 22500 and tris > 10000, "%s: %d triangles, body and shadow" % [id, tris])
+	st.quality = 0
+	AnimRigSettings.force_lod = -1
+	st.run(1)
+	check(fv._outfit_meshes[0].lod_bias < 0.5, "the lowest quality uses the coarser meshes sooner")
 	fv.colors["cloth_main"] = Color.RED
 	fv._tint()
 	var mine: ShaderMaterial = fv._surfaces.values()[0]

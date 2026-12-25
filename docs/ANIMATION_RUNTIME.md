@@ -113,6 +113,7 @@ speeds and collides with thighs, pelvis, back (hair) and floor; contacts have gr
 ## Detail levels
 0 full: camera within 22 m (practice dummies 11 m, no look-at). 1 reduced: no feet, look-at or cloth, only the main gait clips; also used
 behind the camera and at graphics quality 0. 2 beyond 40 m: rig off, plain clips with the `AnimationPlayer`'s own cross-fade.
+The meshes carry coarser levels of their own; `MESH_DETAIL` brings them in sooner at the lower quality tiers.
 
 Script cost per fighter at LOD 0, all layers and cloth on, six fighters, headless on the build machine: see `test_cost_per_fighter`
 (prints it): about 0.09 to 0.15 ms depending on machine load, LOD 1 about 0.04 to 0.06 ms. No allocations per frame in the rig pass; clip

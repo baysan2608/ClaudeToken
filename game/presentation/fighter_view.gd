@@ -21,6 +21,7 @@ const STANCES: Array[String] = ["stance_earth", "stance_water", "stance_fire", "
 const LOD_NEAR := 22.0                # m to the camera: beyond this no feet, look-at or cloth
 const LOD_FAR := 40.0                 # beyond this plain clips only (rig off)
 const LOD_DUMMY := 11.0               # practice dummies drop to the reduced level already here
+const MESH_DETAIL := [0.35, 0.8, 1.0]  # by quality tier: below 1 the coarser meshes come in sooner
 const BEHIND := 3.0                   # m: fighters further than this behind the camera are reduced
 const RELAX_AFTER := 4.0              # s without an opponent before the fighting stance relaxes
 const THREAT_SCAN := 3                # frames between threat scans
@@ -56,6 +57,7 @@ var outfit := ""
 var rig: FighterAnimRig = null
 var is_dummy := false
 var lod := 0
+var _mesh_tier := -1                   # quality the meshes are set to
 
 var _cur := ""
 var _cur_key := -1
@@ -847,9 +849,12 @@ func _compute_lod(a: ActorState) -> int:
 			l = 1
 		elif d > BEHIND and to.dot(-cam.global_transform.basis.z) < -0.2 * d:
 			l = 1
-	if _parent_game and int(_parent_game.get("quality")) == 0:
-		l = maxi(l, 1)
-	return l
+	var tier := int(_parent_game.get("quality")) if _parent_game else 2
+	if tier != _mesh_tier:
+		_mesh_tier = tier
+		for mi in _outfit_meshes:
+			mi.lod_bias = MESH_DETAIL[clampi(tier, 0, 2)]
+	return maxi(l, 1) if tier == 0 else l
 
 
 func _drive_rig(a: ActorState, dt: float) -> void:
