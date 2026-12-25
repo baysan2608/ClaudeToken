@@ -121,11 +121,11 @@ const LEVELS := [
 ## The climb: each rival's own share of the level, times the values above, so that the path gets harder in its order at
 ## every level. Judgement and rhythm only, as in LEVELS; docs/BALANCE.md says what it was measured with.
 const PITCH := {
-	"mason": [{}, {"lapse": 1.5, "openings": 1.8, "counter": 0.75}, {}],
-	"tide": [{}, {"lapse": 1.5, "openings": 1.8, "tempo": 1.15}, {}],
-	"ember": [{}, {"lapse": 1.2, "openings": 1.3}, {}],
-	"vane": [{}, {"lapse": 0.75, "openings": 0.8, "tempo": 0.9}, {}],
-	"warden": [{}, {"lapse": 0.8, "tempo": 0.9}, {}],
+	"mason": [{"openings": 1.3, "tempo": 1.2}, {"lapse": 1.5, "openings": 1.8, "counter": 0.75}, {"lapse": 3.0, "openings": 2.0, "tempo": 1.2, "counter": 0.85}],
+	"tide": [{}, {"lapse": 1.5, "openings": 1.8, "tempo": 1.15}, {"lapse": 4.5, "openings": 2.4, "tempo": 1.45, "counter": 0.8}],
+	"ember": [{}, {"lapse": 1.5, "openings": 2.0, "tempo": 1.5, "combo": 0.8}, {"lapse": 3.5, "openings": 2.4, "tempo": 1.6, "counter": 0.85}],
+	"vane": [{}, {"lapse": 0.95, "openings": 1.1, "tempo": 0.92}, {"lapse": 2.5, "openings": 1.8, "tempo": 1.3, "counter": 0.85}],
+	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.2, "tempo": 0.85}],
 }
 
 

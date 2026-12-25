@@ -7,7 +7,7 @@ extends RefCounted
 ## budget split across reached actors, one redirect per bolt.
 
 const MIN_SHARE := 5.0
-const WET_FACTOR := 1.4          # a direct hit on somebody who is wet
+const WET_FACTOR := 1.25          # a direct hit on somebody who is wet
 
 
 ## Returns {path: PackedVector3Array, arcs: Array[PackedVector3Array], hits: Array[int], blocked: bool}
