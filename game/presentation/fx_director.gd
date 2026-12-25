@@ -473,7 +473,7 @@ func _contact_steam(p: Vector3, n: Vector3) -> void:
 		f.puff(VfxFields.STEAM, p + o * 0.2 + n * 0.10, o * 1.7 + n * 0.5, 0.07, 0.30, 0.45 + 0.25 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.26, 4.0, 0.2, _floor(p), f.rng.randf_range(-0.4, 0.4), 0.05 * f.rng.randf())
 
 
-## Stone torn out of the floor: a broken bowl, cracks around it, clods thrown up and out, dust.
+## Stone torn out of the floor: paving broken into a bowl, a few fractures around it, rubble thrown up and out, dust.
 func _rip_out(id: int) -> void:
 	var f := _fields()
 	var b := world.get_body(id)
@@ -481,9 +481,9 @@ func _rip_out(id: int) -> void:
 		return
 	var at := Vector3(b.pos.x, _floor(b.pos + Vector3(0, 0.4, 0)), b.pos.z)
 	var k := clampf(b.radius / 0.25, 0.7, 1.8)
-	f.mark("crack", at, b.radius * 3.9, 18.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.10)
-	f.mark("crater", at, b.radius * 2.3, 18.0, Vector3.UP, Color(0.185, 0.145, 0.105), 1.0)
-	f.chip_burst(VfxFields.CLOD, at, Vector3.UP, 15.0 * k, 3.3, 0.050 * k, Color(0.24, 0.185, 0.130), at.y, 0.75)
+	f.mark("crack", at, b.radius * 3.6, 18.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.10)
+	f.mark("crater", at, b.radius * 2.3, 18.0, Vector3.UP, Color(0.27, 0.24, 0.20), 1.0)
+	f.chip_burst(VfxFields.CLOD, at, Vector3.UP, 15.0 * k, 3.3, 0.050 * k, Color(0.25, 0.215, 0.17), at.y, 0.75)
 	f.chip_burst(VfxFields.STONE, at, Vector3.UP, 7.0 * k, 3.0, 0.040 * k, VfxFields.ROCK_TINT * 1.5, at.y, 0.95)
 	f.dust_burst(at, Vector3.UP, 0.95 * k)
 	for i in f.amount(5.0):     # a column pulled up after the stone
@@ -576,7 +576,7 @@ func _updraft(p: Vector3) -> void:
 	var f := _fields()
 	if f == null:
 		return
-	_call(_fx("air_push"), "play", [p + Vector3(0, 0.05, 0), Vector3.UP, 1.05, 3.0, p.y])
+	_call(_fx("air_push"), "play", [p + Vector3(0, 0.05, 0), Vector3.UP, 1.05, 2.4, p.y])
 	for i in f.amount(20.0):
 		var o := f.in_disc(Vector3.UP)
 		var spin := o.cross(Vector3.UP)
@@ -585,8 +585,8 @@ func _updraft(p: Vector3) -> void:
 			VfxFields.DUST_TINT, 0.30, 1.9, 0.4, p.y, 1.0, f.rng.randf() * 0.28, 0.10)
 	for i in f.amount(16.0):
 		var o := f.in_disc(Vector3.UP)
-		f.chip(VfxFields.LEAF, p + o * 0.5 + Vector3(0, 0.1, 0), o.cross(Vector3.UP) * 3.0 + Vector3(0, 5.2 * f.rng.randf() + 1.4, 0), 0.058, 1.8,
-			Color(0.52, 0.36, 0.13).lerp(Color(0.30, 0.33, 0.13), f.rng.randf()), p.y, 9.0, f.rng.randf() * 0.22, 1.4)
+		f.chip(VfxFields.LEAF, p + o * 0.5 + Vector3(0, 0.1, 0), o.cross(Vector3.UP) * 3.0 + Vector3(0, 5.2 * f.rng.randf() + 1.4, 0), f.rng.randf_range(0.060, 0.080), 1.8,
+			f.leaf_tint(), p.y, 9.0, f.rng.randf() * 0.22, 1.4)
 	f.dust_burst(p, Vector3.UP, 0.8)
 
 

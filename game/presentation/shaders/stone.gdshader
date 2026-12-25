@@ -60,9 +60,8 @@ void vertex() {
 		VERTEX.x += crumble * VERTEX.y * 2.0;
 		VERTEX.z += crumble * VERTEX.y * 3.0 + (1.0 - t) * 0.05 * (COLOR.g - 0.5);
 	} else {
-		float s = smoothstep(0.0, 1.0, u_melt);
-		float pre = smoothstep(0.55, 1.0, u_heat) * 0.16;        // visibly softening before it lets go
-		s = max(s, pre);
+		float pre = smoothstep(0.30, 1.0, u_heat) * 0.26;        // corners round off and the body settles before it lets go
+		float s = mix(pre, 1.0, smoothstep(0.02, 1.0, u_melt));
 		if (s > 0.001) {
 			vec3 d = normalize(VERTEX);
 			vec3 tx = TANGENT;
@@ -92,7 +91,7 @@ void fragment() {
 	float tile = u_wall > 0.5 ? 6.5 : 7.5;
 	vec4 det = texture(detail_tex, UV * tile + u_seed * 0.17);
 	vec4 fine = texture(detail_tex, UV.yx * tile * 3.3 + u_seed * 0.29);         // second octave: holds up when the stone is near the camera
-	float soft = smoothstep(0.1, 0.8, u_melt);
+	float soft = smoothstep(0.08, 0.95, u_melt);
 	vec2 nb = (at.rg * 2.0 - 1.0) * (1.0 - soft * 0.92);
 	vec2 nd = ((det.rg * 2.0 - 1.0) * 0.62 + (fine.gr * 2.0 - 1.0) * 0.45) * (1.0 - soft);
 	vec3 nt = normalize(vec3(nb + nd, 1.0));
@@ -120,6 +119,7 @@ void fragment() {
 	alb *= mix(1.0, 0.5, u_wet);
 	rough = mix(rough, 0.35, u_wet);
 	vec3 em = vec3(0.0);
+	float spec = 0.35;
 	float hot = max(u_heat, u_melt);
 	if (hot > 0.004) {
 		vec3 rn = normalize(v_rn);
@@ -132,7 +132,7 @@ void fragment() {
 		// local temperature: the heater's side leads by up to a third
 		float T = clamp(u_heat * (0.80 + 0.20 * u_heat) + lim * (facing - 0.55) * 0.55 * u_heat * (1.3 - u_heat), 0.0, 1.0);
 		// solid stage: glow only inside fissures, which widen as it heats; molten stage: rafts of skin on bright rock
-		float cover_solid = mix(1.04, 0.70, smoothstep(0.05, 1.0, T));
+		float cover_solid = mix(1.04, 0.72, pow(clamp((T - 0.05) / 0.95, 0.0, 1.0), 0.62));
 		float cover_melt = mix(0.74, 0.98, u_crust) - 0.10 * lim * (facing - 0.5);
 		// melt pools low and bares itself in places; elsewhere skins have drifted together into one dark raft
 		cover_melt += (0.45 * (patches - 0.5) - 0.12 * dot(rd, u_down)) * (1.0 - 0.8 * u_crust);
@@ -140,12 +140,12 @@ void fragment() {
 		float e = mix(0.030, 0.045, soft);
 		float glow = smoothstep(cover - e, cover + e, cr.g);
 		float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.06), 0.0, 1.0);
-		float temp = mix(0.24 + 0.26 * T + 0.10 * depth * T + 0.14 * T * smoothstep(0.85, 1.0, depth), 0.42 + 0.18 * smoothstep(0.0, 0.7, depth) + 0.24 * smoothstep(0.85, 1.0, depth) + 0.08 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);
+		float temp = mix(0.29 + 0.21 * T + 0.10 * depth * T + 0.14 * T * smoothstep(0.85, 1.0, depth), 0.42 + 0.18 * smoothstep(0.0, 0.7, depth) + 0.24 * smoothstep(0.85, 1.0, depth) + 0.08 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);
 		vec3 skin_c = mix(vec3(0.030, 0.025, 0.023), vec3(0.075, 0.062, 0.055), cr.b) * (0.55 + 0.7 * cr.r);
-		alb = mix(alb, alb * vec3(0.42, 0.34, 0.30), smoothstep(0.15, 0.9, T) * 0.8);       // baked dark as it heats
+		alb = mix(alb, alb * vec3(0.42, 0.34, 0.30), smoothstep(0.10, 0.45, T) * 0.50 + smoothstep(0.45, 1.0, T) * 0.30);       // baked dark, but never ahead of the glow
 		alb = mix(alb, skin_c, max(soft, u_crust * step(0.02, u_heat)));
 		alb *= 1.0 - glow * 0.9;
-		em = vfx_blackbody(temp) * glow * mix(0.4 + 0.6 * T + 0.35 * depth * T, 0.80 + 0.55 * depth, soft) * smoothstep(0.02, 0.18, hot);
+		em = vfx_blackbody(temp) * glow * mix(0.55 + 0.45 * T + 0.35 * depth * T, 0.80 + 0.55 * depth, soft) * smoothstep(0.02, 0.14, hot);
 		// heat bleeding through the thin skin beside every fissure
 		float halo = smoothstep(cover - 0.36, cover, cr.g) * (1.0 - glow);
 		em += vfx_blackbody(0.24 + 0.14 * max(T, soft)) * halo * halo * 0.75 * max(T * T, soft) * (1.0 - 0.7 * u_crust);
@@ -154,7 +154,8 @@ void fragment() {
 		em += vfx_blackbody(0.16 + 0.20 * T) * body * mix(0.16, 0.08, soft) * (0.35 + 0.9 * cr.r) * mix(0.55, 1.25, facing);
 		float rel = mix(cr.r * 0.5 + 0.5, cr.a * 0.22, glow);
 		n = normalize(mix(n, vfx_bump(VERTEX, n, rel, 0.028), max(soft, u_crust * 0.7 * step(0.02, u_heat))));
-		rough = mix(rough, mix(0.86, 0.36, glow), soft);
+		rough = mix(rough, mix(0.86, 0.46, glow), soft);
+		spec *= 1.0 - 0.85 * max(glow, soft);       // melt shines by itself: no sun highlight may bleach it to cream
 	}
 	if (u_threat > 0.0) {
 		float rim = pow(1.0 - clamp(dot(n, normalize(VIEW)), 0.0, 1.0), 3.0);
@@ -163,6 +164,6 @@ void fragment() {
 	NORMAL = n;
 	ALBEDO = alb;
 	ROUGHNESS = rough;
-	SPECULAR = 0.35;
+	SPECULAR = spec;
 	EMISSION = em;
 }

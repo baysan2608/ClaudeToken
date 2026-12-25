@@ -45,7 +45,7 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y: 
 	_body.scale = Vector3(maxf(radius, 0.05), maxf(length, 0.1), maxf(radius, 0.05))
 	var rising: bool = d.y > 0.7                       # an updraft: tight helix, no pressure front
 	_cone.visible = VfxMaterials.quality >= 1 and not rising
-	_mat_streak.set_shader_parameter("curl", 2.1 if rising else 1.0)
+	_mat_streak.set_shader_parameter("phase", fields().rng.randf() * TAU)
 	_mat_streak.set_shader_parameter("rising", 1.0 if rising else 0.0)
 	_mat_streak.set_shader_parameter("floor_y", floor_y if floor_y != INF else -1000.0)
 	_age = 0.0
@@ -79,12 +79,11 @@ func _sweep(o: Vector3, d: Vector3, radius: float, length: float, floor_y: float
 		f.puff(VfxFields.DUST, o + d * 0.3 - Vector3(0.0, 0.25, 0.0), v, 0.08, (0.18 + 0.16 * r.randf()) * minf(0.7 + 0.3 * radius, 1.3), 0.45 + 0.25 * r.randf(),
 			VfxFields.DUST_TINT * 1.1, 0.20, 3.2, 0.0, floor_y, 0.0, r.randf() * 0.08, 0.14)
 	# leaves and grit big enough to follow with the eye from the gameplay camera
-	for i in f.amount(8.0 + 9.0 * radius):
-		var p: Vector3 = Vector3(o.x, floor_y + 0.1 + 1.0 * r.randf(), o.z) + flat * r.randf_range(0.3, length * 0.45) + side * r.randfn() * radius * 0.4
-		var leaf: bool = r.randf() < 0.6
-		var tint: Color = Color(0.52, 0.36, 0.13).lerp(Color(0.30, 0.33, 0.13), r.randf()) if leaf else VfxFields.ROCK_TINT * 1.3
-		f.chip(VfxFields.LEAF, p, flat * speed * r.randf_range(0.5, 1.1) + side * r.randfn() * 1.2 + Vector3.UP * r.randf_range(0.6, 2.4), r.randf_range(0.055, 0.075) if leaf else 0.032,
-			1.4 + r.randf(), tint, floor_y, 9.0, r.randf() * 0.08, 1.6)
+	for i in f.amount(9.0 + 9.0 * radius):
+		var p: Vector3 = Vector3(o.x, floor_y + 0.15 + 1.1 * r.randf(), o.z) + flat * r.randf_range(0.3, length * 0.45) + side * r.randfn() * radius * 0.4
+		var leaf: bool = i % 4 != 3
+		f.chip(VfxFields.LEAF, p, flat * speed * r.randf_range(0.5, 1.1) + side * r.randfn() * 1.2 + Vector3.UP * r.randf_range(0.8, 2.6),
+			r.randf_range(0.060, 0.085) if leaf else 0.032, 1.4 + r.randf(), f.leaf_tint() if leaf else VfxFields.ROCK_TINT * 0.6, floor_y, 9.0, r.randf() * 0.08, 1.6)
 
 
 func is_playing() -> bool:

@@ -36,7 +36,7 @@ void vertex() {
 		vec2 d = vv.xy;
 		float sp = length(d);
 		d = sp > 0.05 ? d / sp : vec2(0.0, 1.0);
-		float stretch = kind > 1.5 ? 0.012 : 0.022;
+		float stretch = kind > 1.5 ? 0.012 : (kind < 0.5 ? 0.012 : 0.022);     // embers are crumbs, not lines
 		// never thinner than about a pixel: distant sparks dim instead of aliasing
 		float px = -vp.z * 0.0016;
 		float w2 = max(size, px);

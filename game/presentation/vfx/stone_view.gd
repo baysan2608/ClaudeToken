@@ -10,6 +10,9 @@ extends Node3D
 ## Drawn size over the simulated radius: the collision sphere is the mean radius, corners may stick out of it.
 const DRAW_SCALE: float = 1.16
 
+## Radius of a 40 kg stone.
+const HEAVY_RADIUS: float = 0.283
+
 @export var use_light: bool = true
 
 var _mesh_inst: MeshInstance3D
@@ -18,6 +21,8 @@ var _light: VfxLight
 var _radius: float = 0.4
 var _seed: int = 0
 var _variant: int = 0
+var _shape := Vector3.ONE          # this stone's own proportions
+var _rest := PackedVector3Array()  # directions that point down when it lies on a stable face
 var _heat: float = 0.0
 var _melt: float = 0.0
 var _crust: float = 0.0
@@ -34,7 +39,11 @@ var _tilt := Vector3.ZERO
 var _stretch := Vector3.ZERO
 var _side := Vector3.ZERO          # smoothed world direction to the heater
 var _threat: float = 0.0
+var _threat_sent: float = 0.0
 var _dust: float = 0.35
+var _asleep: bool = false          # lies still on a face: nothing to work out until something touches it
+var _sleep_pos := Vector3.ZERO
+var _sleep_floor: float = 0.0
 
 
 func _init() -> void:
@@ -60,11 +69,16 @@ func setup(seed_value: int, radius: float) -> void:
 	# every stone gets its own proportions and resting pose from four sculpts
 	var sx: float = 0.94 + 0.14 * float(h % 101) / 100.0
 	var sz: float = 0.94 + 0.14 * float((h / 101) % 101) / 100.0
-	_mesh_inst.scale = Vector3(sx, 1.0 / sqrt(sx * sz), sz) * _radius * DRAW_SCALE
-	var rest: PackedVector3Array = VfxMesh.rock_hull(_variant).rest
-	var down: Vector3 = rest[(h / 7) % rest.size()] if not rest.is_empty() else Vector3.DOWN
+	_shape = Vector3(sx, 1.0 / sqrt(sx * sz), sz)
+	_mesh_inst.scale = _shape * _radius * DRAW_SCALE
+	# heavy stones lie on the pose with the lowest centre (first in the list), small ones on any of the stable faces
+	_rest.clear()
+	for d in (VfxMesh.rock_hull(_variant).rest as PackedVector3Array):
+		_rest.append((d / _shape).normalized())       # the face's direction on the stretched stone
+	var down: Vector3 = _rest[0 if radius > HEAVY_RADIUS else (h / 7) % _rest.size()]
 	_q = Quaternion(Vector3.UP, float(h % 628) / 100.0) * _arc(down, Vector3.DOWN)
 	_w = Vector3.ZERO
+	_asleep = false
 	_mat.set_shader_parameter("u_seed", float(absi(_seed) % 977) + 0.5)
 	_apply_rotation()
 	_lift = _rest_lift()
@@ -76,12 +90,18 @@ func set_radius(radius: float) -> void:
 	var k: float = maxf(radius, 0.01) / _radius
 	_radius *= k
 	_mesh_inst.scale *= k
+	_asleep = false
 
 
 ## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none). floor_y: ground height below it;
 ## a resting stone is seated on it even if the body was placed a little high.
 func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, hostile: bool = false, floor_y: float = INF) -> void:
 	_time += dt
+	if _asleep:
+		if on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \
+				and hands == Vector3.INF and _heat < 0.004 and _melt < 0.004 and not hostile:
+			return
+		_asleep = false
 	var speed: float = vel.length()
 	var flat := Vector3(vel.x, 0.0, vel.z)
 	var fs: float = flat.length()
@@ -137,7 +157,15 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 	else:
 		_side = _side.lerp(Vector3.ZERO, 1.0 - exp(-dt * 1.5))
 	_threat = move_toward(_threat, 1.0 if hostile else 0.0, dt * 6.0)
-	_mat.set_shader_parameter("u_threat", _threat)
+	if _threat != _threat_sent:
+		_threat_sent = _threat
+		_mat.set_shader_parameter("u_threat", _threat)
+	if on_ground and not held and _w == Vector3.ZERO and _threat == 0.0 and vel.length_squared() < 0.0004 and _heat < 0.004 and _melt < 0.004:
+		var seat_y: float = _rest_lift() + (clampf(floor_y + 0.8 * _radius - pos.y, -0.35, 0.35) if floor_y != INF else 0.0)
+		if absf(_lift - seat_y) < 0.001:
+			_asleep = true
+			_sleep_pos = pos
+			_sleep_floor = floor_y
 	if _heat > 0.004 or _melt > 0.004:
 		var inv: Quaternion = _q.inverse()
 		_stretch = _stretch.lerp((vel * 0.020 + acc * 0.0015).limit_length(0.45) * soft, 1.0 - exp(-dt * 9.0))
@@ -153,7 +181,7 @@ func _settle(dt: float) -> void:
 	var down: Vector3 = _q.inverse() * Vector3.DOWN
 	var best: Vector3 = down
 	var bd: float = -2.0
-	for d in (VfxMesh.rock_hull(_variant).rest as PackedVector3Array):
+	for d in _rest:
 		var c: float = d.dot(down)
 		if c > bd:
 			bd = c
@@ -169,7 +197,7 @@ func _settle(dt: float) -> void:
 
 func _rest_lift() -> float:
 	# The sim rests a body's centre 0.8 radii above the floor; the drawn centre sits at this pose's support height.
-	return VfxMesh.support(_variant, _q.inverse() * Vector3.DOWN) * _radius * DRAW_SCALE * (1.0 - 0.10 * _melt) - 0.8 * _radius - 0.012
+	return VfxMesh.support(_variant, (_q.inverse() * Vector3.DOWN) * _shape) * _radius * DRAW_SCALE * (1.0 - 0.10 * _melt) - 0.8 * _radius - 0.012
 
 
 func _apply_rotation() -> void:
@@ -218,6 +246,8 @@ func reset() -> void:
 	_side = Vector3.ZERO
 	_stretch = Vector3.ZERO
 	_threat = 0.0
+	_threat_sent = 0.0
+	_asleep = false
 	_was_held = false
 	_was_air = false
 	_last_vel = Vector3.ZERO
@@ -247,12 +277,18 @@ func angular_velocity() -> Vector3:
 	return _w
 
 
+func is_asleep() -> bool:
+	return _asleep
+
+
 func _apply() -> void:
 	_mat.set_shader_parameter("u_heat", _heat)
 	_mat.set_shader_parameter("u_melt", _melt)
 	_mat.set_shader_parameter("u_crust", _crust)
 	var glow: float = clampf(0.75 * _heat + 0.45 * _melt, 0.0, 1.0) * (1.0 - 0.8 * _crust)
 	if use_light and glow > 0.15:
+		_mesh_inst.layers = VfxLight.FIELD_LAYER       # it glows by itself: its own lamp, hanging just above it, would bleach the top
 		_light.drive(glow * glow * 1.7 * clampf(_radius / 0.3, 0.6, 1.8), 1.4 + _radius * 7.0, Color(1.0, 0.36 + 0.24 * glow, 0.10 + 0.10 * glow))
 	else:
+		_mesh_inst.layers = 1
 		_light.off()

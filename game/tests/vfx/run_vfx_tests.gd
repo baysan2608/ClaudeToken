@@ -86,6 +86,10 @@ func _run() -> void:
 			rs.track(p, Vector3.ZERO, true, false, 1.0 / 60.0)
 		_check(rs.angular_velocity().length() < 0.05, "stone %d settles (%.3f rad/s)" % [sd_, rs.angular_velocity().length()])
 		_check(absf(rs.position.y - 0.2) < 0.25 * 0.6, "resting stone sits near its body (%.3f)" % rs.position.y)
+		_check(rs.is_asleep(), "a settled stone stops being worked out")
+		rs.track(p, Vector3(2, 0, 0), true, false, 1.0 / 60.0)
+		_check(not rs.is_asleep() and rs.angular_velocity().length() > 0.5, "a push wakes it")
+	_rest_poses()
 
 	# --- particle fields: hard caps, quality scaling, marks fade
 	var f: VfxFields = pool.fields
@@ -190,11 +194,25 @@ func _run() -> void:
 	_check(pool.get_stats()["dust_puff"][0] == 0, "double release safe")
 
 	# --- prewarm cycles every built-in type through the pool and releases them
+	var heard: Array[bool] = [false]
+	pool.warmed.connect(func() -> void: heard[0] = true, CONNECT_ONE_SHOT)
 	await pool.prewarm(Vector3(0, -50, 0), 2)
+	_check(heard[0] and not pool.warming, "prewarm says when it is over")
 	var total_active: int = 0
 	for key in pool.get_stats():
 		total_active += int(pool.get_stats()[key][0])
 	_check(total_active == 0, "prewarm releases everything (active %d)" % total_active)
+
+	# --- nobody's material may keep the diffuse model that loses the sun
+	var mi := MeshInstance3D.new()
+	mi.mesh = BoxMesh.new()
+	(mi.mesh as BoxMesh).material = StandardMaterial3D.new()
+	mi.material_override = StandardMaterial3D.new()
+	root_node.add_child(mi)
+	VfxMaterials.steady_sunlight(root_node)
+	_check((mi.material_override as StandardMaterial3D).diffuse_mode == BaseMaterial3D.DIFFUSE_LAMBERT, "override material uses lambert")
+	_check((mi.mesh.surface_get_material(0) as StandardMaterial3D).diffuse_mode == BaseMaterial3D.DIFFUSE_LAMBERT, "mesh material uses lambert")
+	_check(VfxMaterials.steady_sunlight(root_node) == 0, "a second pass has nothing left to do")
 
 	for t in VfxTextures.BAKED:
 		_check(VfxTextures.tex(t) != null, "baked texture %s loads" % t)
@@ -203,6 +221,20 @@ func _run() -> void:
 	await process_frame
 	print("vfx: %d passed, %d failed" % [_checks - _fails, _fails])
 	quit(0 if _fails == 0 else 1)
+
+
+## Every pose a stone may come to rest in stands on a broad face that holds it, and a heavy stone picks the lowest.
+func _rest_poses() -> void:
+	for v in VfxMesh.ROCK_VARIANTS:
+		var verts: PackedVector3Array = VfxMesh.shape("rock_%d" % v).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var rest: PackedVector3Array = VfxMesh.rock_hull(v).rest
+		_check(rest.size() >= 1 and rest.size() <= VfxMesh.REST_MAX, "rock %d has 1..3 rest poses (%d)" % [v, rest.size()])
+		var last: float = 0.0
+		for d in rest:
+			var q: Dictionary = VfxMesh.rest_quality(verts, d)
+			_check(q.face >= VfxMesh.REST_FACE and q.rise >= VfxMesh.REST_RISE, "rock %d stands firmly (face %.2f, rise %.2f)" % [v, q.face, q.rise])
+			_check(q.height >= last, "lowest pose first")
+			last = q.height
 
 
 ## FxDirector must end a flare at whatever the simulation says stopped it.

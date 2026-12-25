@@ -5,12 +5,6 @@ extends Node3D
 ## changes: a stone that heats, melts, pours and cools keeps its id while its
 ## view crossfades stone -> molten blob -> lava wave -> crusted ridge.
 
-## Stop-gap for surfaces with StandardMaterial3D's default Burley diffuse (fighters, start circles). The Mobile renderer builds one
-## pipeline per omni count (none / one / several); with Burley the "none" variant loses the sun on the renderer we test with, so fighters
-## stood in full sun without sunlight. One imperceptible arena-wide light is therefore always on, and after each scenario load a second one
-## touches everything for a few frames to get the "several" variant compiled. Not needed once those materials use DIFFUSE_LAMBERT:
-## docs/VFX.md, "Light variants".
-const WARM_LIGHT_FRAMES := 4
 ## Sim ticks of history a flying stream shows behind its body (0.23 s).
 const STREAM_TICKS := 14
 
@@ -22,8 +16,7 @@ var world: CombatWorld
 var _views := {}
 var _tmp_w := PackedFloat32Array()
 var _tmp_p := PackedVector3Array()
-var _keep_lights: Array[OmniLight3D] = []
-var _warm := 0
+var _relight := 0        # frames until newly added meshes get their diffuse mode set (0 = nothing to do)
 
 
 func _init() -> void:
@@ -33,13 +26,26 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_child(pool)
-	_add_keep_lights()
+	pool.host = get_parent()
+	get_tree().node_added.connect(_on_node_added)
+
+
+## Fighters, outfits and arena parts are built by other scripts with the engine's default diffuse model, which drops the sun when an
+## effect light appears or goes. Whenever such a mesh enters the tree the materials are set right two frames later (after its owner is done).
+func _on_node_added(n: Node) -> void:
+	if n is GeometryInstance3D and _relight == 0 and not pool.is_ancestor_of(n):
+		_relight = 2
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
 
 
 func bind(w: CombatWorld) -> void:
 	clear()
 	world = w
-	_warm = WARM_LIGHT_FRAMES
+	_relight = 2
 	_sync_quality()
 	pool.clear_fields()
 
@@ -82,9 +88,10 @@ func push_state() -> void:
 
 
 func render(alpha: float) -> void:
-	if _warm > 0 and not _keep_lights.is_empty():
-		_warm -= 1
-		_keep_lights[1].visible = _warm > 0
+	if _relight > 0:
+		_relight -= 1
+		if _relight == 0:
+			VfxMaterials.steady_sunlight(get_parent())
 	_sync_quality()
 	# The world may be stepped slower than real time (slow-motion assist, pause): get_process_delta_time is scaled too.
 	var dt := minf(get_process_delta_time(), 0.1) if is_inside_tree() else 1.0 / 60.0
@@ -309,21 +316,6 @@ func _fit_puddle(b: MatBody, n: Node3D, v: Dictionary) -> void:
 	n.position = b.pos + Vector3(0.0, ScorchDecal.LIFT, 0.0)
 
 
-func _add_keep_lights() -> void:
-	for i in 2:
-		var l := OmniLight3D.new()
-		l.name = "KeepLight%d" % i
-		l.shadow_enabled = false
-		l.light_energy = 0.0005
-		l.light_specular = 0.0
-		l.light_cull_mask = 0xFFFFF & ~VfxLight.FIELD_LAYER
-		l.omni_range = 40.0       # the whole 32 x 32 m arena from above its centre
-		l.position = Vector3(0.0, 6.0, 0.0)
-		l.visible = i == 0
-		add_child(l)
-		_keep_lights.append(l)
-
-
 func _update_wave(b: MatBody, n: Node3D, p: Vector3, v: Dictionary) -> void:
 	# A moving wave's front is interpolated every frame; a settled ridge's path only changes when
 	# the sim changes it, so its mesh is rebuilt only then (set_path re-uploads the whole strip).
@@ -348,10 +340,11 @@ func _update_wave(b: MatBody, n: Node3D, p: Vector3, v: Dictionary) -> void:
 	var crust := clampf(1.0 - b.liquid / 0.85, 0.0, 1.0)
 	if b.liquid <= 0.0:
 		crust = 1.0
-	var st := Vector3(b.liquid, crust, b.vel.length())
-	if st != v.get("st", -Vector3.ONE):
+	var heat := Thermal.heat01(b)
+	var st := Vector4(b.liquid, crust, b.vel.length(), snappedf(heat, 0.004))
+	if st != v.get("st", -Vector4.ONE):
 		v.st = st
-		n.call("set_state", b.liquid, crust, st.z)
+		(n as LavaWaveView).set_state(b.liquid, crust, st.z, heat)
 
 
 func view_of(id: int) -> Node3D:

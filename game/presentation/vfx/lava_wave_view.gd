@@ -4,12 +4,15 @@ extends VfxEffect
 ## lava_flow.gdshader; a moving flow uploads 16 path vectors a frame, nothing is rebuilt.
 ##
 ##   set_path(points, widths)   points tail -> front on the ground (may step down ledges), FULL width per point in metres
-##   set_state(melt, crust, flow_speed)
+##   set_state(melt, crust, flow_speed, heat)   heat 0..1 = temperature over the melting point; fissures glow until it is gone
 ##
 ## The view also owns the flow's warm light, embers and drips off the front, the scorched trail under it and (quality 2)
 ## the heat shimmer above the front.
 
 const SAMPLES: int = 16
+## Fastest the drawn melt (and the glow left after it) may fall, per second: fissures stay open for some 3 s after the flow stops.
+const SKIN_RATE: float = 0.42
+const GLOW_RATE: float = 0.22
 
 @export var height_front: float = 0.42
 @export var height_tail: float = 0.075
@@ -21,6 +24,10 @@ var _haze_mat: ShaderMaterial
 var _light: VfxLight
 var _path: Array[Vector4] = []
 var _melt: float = 1.0
+var _heat: float = 1.0
+var _hot: float = 1.0          # melt and heat as drawn: a skin needs time to close, however fast the body is quenched
+var _warm: float = 1.0
+var _fresh: bool = true
 var _crust: float = 0.0
 var _speed: float = 0.0
 var _len: float = 0.0
@@ -52,7 +59,6 @@ func _init() -> void:
 	add_child(_light)
 	if VfxMaterials.quality >= 2 and VfxMaterials.screen_refraction:
 		_haze_mat = VfxMaterials.make("heat_haze")
-		_haze_mat.set_shader_parameter("flow_tex", VfxTextures.tex("water_flow"))
 		_haze_mat.render_priority = 9
 		var q := QuadMesh.new()
 		_haze = MeshInstance3D.new()
@@ -121,20 +127,31 @@ func set_path(points: PackedVector3Array, widths: PackedFloat32Array) -> void:
 	_push_light()
 
 
-func set_state(melt01: float, crust01: float, flow_speed: float) -> void:
+func set_state(melt01: float, crust01: float, flow_speed: float, heat01: float = -1.0) -> void:
 	_melt = clampf(melt01, 0.0, 1.0)
 	_crust = clampf(crust01, 0.0, 1.0)
 	_speed = maxf(flow_speed, 0.0)
-	_mat.set_shader_parameter("melt", _melt)
-	_mat.set_shader_parameter("crust", _crust)
-	_mat.set_shader_parameter("moving", clampf(_speed / 3.0, 0.0, 1.0))
+	_heat = clampf(heat01, 0.0, 1.0) if heat01 >= 0.0 else smoothstep(0.0, 0.2, _melt)
+	_cool(0.0)
+
+
+func _cool(dt: float) -> void:
+	var hot: float = _melt if _fresh else maxf(_melt, _hot - SKIN_RATE * dt)
+	var warm: float = _heat if _fresh else maxf(_heat, _warm - GLOW_RATE * dt)
+	if hot == _hot and warm == _warm and not _fresh:
+		return
+	_fresh = false
+	_hot = hot
+	_warm = warm
+	_mat.set_shader_parameter("melt", _hot)
+	_mat.set_shader_parameter("heat", _warm)
 	_push_light()
 
 
 func _push_light() -> void:
 	if _front == Vector3.INF:
 		return
-	var g: float = _melt * (1.0 - 0.55 * _crust)
+	var g: float = _hot * (0.45 + 0.55 * _hot)
 	_light.position = _front - _dir * 0.35 + Vector3(0.0, 0.55, 0.0)
 	if g > 0.08:
 		_light.drive(2.6 * g, 3.4 + _hw * 1.6, Color(1.0, 0.44, 0.13))
@@ -149,6 +166,10 @@ func _push_light() -> void:
 
 func reset() -> void:
 	_melt = 1.0
+	_heat = 1.0
+	_hot = 1.0
+	_warm = 1.0
+	_fresh = true
 	_crust = 0.0
 	_speed = 0.0
 	_travel = 0.0
@@ -168,6 +189,7 @@ func reset() -> void:
 
 func advance(dt: float) -> void:
 	_age += dt
+	_cool(dt)
 	if _melt > 0.01 or _age < 1.0:
 		_time += dt * (0.3 + 0.7 * _melt)
 		_roll += dt * 0.05 * _melt * minf(_speed, 1.0)

@@ -319,6 +319,63 @@ def _radial_cracks(n, seed, arms, reach, width, rough=0.35, branch=True):
     return img, x, y
 
 
+def _fractures(n, seed, arms, r0, reach, width):
+    """Cracks in dry stone: a few straight runs with sharp kinks, widest at the impact (`width`, half width in tile units) and running
+    out to nothing; one short splinter per arm at most. Returns 0..1, 1 = in the crack."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((n, n))
+    y, x = np.meshgrid((np.arange(n) + 0.5) / n * 2 - 1, (np.arange(n) + 0.5) / n * 2 - 1, indexing="ij")
+    px = 2.0 / n
+
+    def run(p, a, length, w0, forks):
+        nonlocal img
+        done, first = 0.0, True
+        while done < length:
+            step = min(rng.uniform(0.10, 0.24), length - done)
+            if not first:
+                a += rng.choice([-1, 1]) * rng.uniform(0.12, 0.62)
+            first = False
+            q = p + np.array([np.cos(a), np.sin(a)]) * step
+            d = q - p
+            t = np.clip(((x - p[0]) * d[0] + (y - p[1]) * d[1]) / max(d @ d, 1e-9), 0, 1)
+            dist = np.hypot(x - p[0] - d[0] * t, y - p[1] - d[1] * t)
+            w = w0 * (1 - (done + t * step) / length) ** 0.75
+            img = np.maximum(img, np.clip((w - dist) / px + 0.5, 0, 1) * smooth(0.0, 0.6 * px, w))
+            if forks and 0.15 < done / length < 0.7 and rng.random() < 0.6:
+                forks -= 1
+                run(q, a + rng.choice([-1, 1]) * rng.uniform(0.6, 1.0), length * rng.uniform(0.22, 0.4), w0 * 0.55, 0)
+            p, done = q, done + step
+    for i in range(arms):
+        a = (i + rng.uniform(-0.28, 0.28)) / arms * 2 * np.pi
+        run(np.array([np.cos(a), np.sin(a)]) * r0, a, (reach - r0) * rng.uniform(0.6, 1.0), width * rng.uniform(0.7, 1.0), 1)
+    return img
+
+
+def _shards(n, seed, count, r_in, r_out):
+    """Ring of angular slab pieces around a bowl. Returns (distance to the nearest gap, piece id, distance inside the broken outline,
+    0..1 way from the bowl to the outline)."""
+    rng = np.random.default_rng(seed)
+    y, x = np.meshgrid((np.arange(n) + 0.5) / n * 2 - 1, (np.arange(n) + 0.5) / n * 2 - 1, indexing="ij")
+    # outline: an irregular polygon of straight breaks
+    edge = np.full((n, n), 1e9)
+    k = count + 1
+    for i in range(k):
+        a = (i + rng.uniform(-0.3, 0.3)) / k * 2 * np.pi
+        edge = np.minimum(edge, r_out * rng.uniform(0.70, 1.10) - (x * np.cos(a) + y * np.sin(a)))
+    a0 = rng.uniform(0, 6.283)
+    pts = []
+    for i in range(count):
+        a, q = a0 + (i + rng.uniform(-0.40, 0.40)) / count * 2 * np.pi, (r_in + r_out) * 0.5 * rng.uniform(0.70, 1.25)
+        pts.append((np.cos(a) * q, np.sin(a) * q))
+    pts = np.array(pts)
+    d = np.stack([np.hypot(x - q[0], y - q[1]) for q in pts])
+    order = np.argsort(d, 0)
+    i0, i1 = order[0], order[1]
+    gap = np.abs((d[0] * 0 + np.take_along_axis(d, order[1:2], 0)[0] ** 2 - np.take_along_axis(d, order[0:1], 0)[0] ** 2)
+                 / (2 * np.hypot(pts[i1, 0] - pts[i0, 0], pts[i1, 1] - pts[i0, 1])))
+    return gap, i0, edge, pts, x, y
+
+
 def marks():
     """4 x 4 atlas. R = coverage, G = aux (depth / glow / sheen), BA = normal xy."""
     t = 256
@@ -332,25 +389,51 @@ def marks():
         fade = smooth(0.98, 0.80, r)
         h = np.zeros((t, t)); st = 8.0
         if kind == "crack":
-            c, _, _ = _radial_cracks(t, 700 + v, 7 + v * 2, 0.92, 0.030, 0.33)
-            slab = _radial_cracks(t, 720 + v, 11, 0.42, 0.012, 0.4, False)[0]
-            crush = smooth(0.34, 0.10, r + (mid - 0.5) * 0.25)
-            cov = np.maximum(np.maximum(c, slab * 0.8), crush * (0.35 + 0.5 * hi)) * fade
-            aux = np.clip(c * 1.1, 0, 1)
-            sect = np.floor((th + np.pi) / (2 * np.pi) * 9 + lo * 1.5)
-            tilt = np.sin(sect * 12.9) * 0.10 * smooth(0.65, 0.15, r)
-            h = -0.55 * np.maximum(c, slab) + tilt * smooth(0.0, 0.5, r) - 0.25 * crush * mid
+            # crushed stone where it struck, a few dry fractures running out of it. G = 1 inside a fracture, 0 on crushed dust
+            c = _fractures(t, 700 + v, 5 + v, 0.04, 0.95, 0.017)
+            c = np.maximum(c, 0.85 * _fractures(t, 720 + v, 6, 0.02, 0.46, 0.009))
+            wc = [(fft_noise(t, 710 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.03 for k in range(2)]
+            g, gi, _ = worley(t, 17, 716 + v, 0.95, wc)
+            crush = smooth(0.30, 0.20, r + (mid - 0.5) * 0.40 + (gi - 0.5) * 0.22)
+            c = np.maximum(c * smooth(0.05, 0.16, r), crush * smooth(0.12, 0.04, g))       # crushed to bits where it struck
+            cov = np.maximum(c, crush * (0.25 + 0.55 * hi)) * fade
+            aux = np.where(c > 0.02, 1.0, 0.0)
+            aux = np.maximum(ndi.maximum_filter(aux, 3), 0.0) * smooth(0.0, 0.25, c + 0.2)
+            sect = np.floor((th + np.pi) / (2 * np.pi) * 7 + lo * 1.2)
+            tilt = np.sin(sect * 12.9) * 0.10 * smooth(0.55, 0.15, r)
+            h = -0.9 * ndi.gaussian_filter(c, 0.6) + tilt * r - 0.25 * crush * mid
         elif kind == "crater":
-            rr = r + (lo - 0.5) * 0.34 + (mid - 0.5) * 0.16
-            hole = smooth(0.56, 0.36, rr)
-            rim = np.exp(-((rr - 0.58) / 0.10) ** 2)
-            c, _, _ = _radial_cracks(t, 740 + v, 9, 0.95, 0.018, 0.3)
-            c *= smooth(0.42, 0.52, rr)
-            spill = smooth(0.92, 0.55, r + (mid - 0.5) * 0.5) * 0.75
-            cov = np.maximum(np.maximum(hole, spill), c * 0.9) * fade
-            aux = hole * (0.55 + 0.45 * smooth(0.45, 0.1, rr))
-            h = -1.0 * smooth(0.58, 0.14, rr) + 0.40 * rim * (0.5 + mid) + 0.30 * mid + 0.14 * hi - 0.3 * c
-            st = 15.0
+            # paving broken into slab pieces that have tipped into a dark bowl of gravel. G = how dark (0 slab face, 1 open gap)
+            r_in, r_out, cnt = 0.25, 0.68, 8 + v
+            gap, pid, edge, pts, X, Y = _shards(t, 740 + v, cnt, r_in, r_out)
+            rng = np.random.default_rng(745 + v)
+            tone, lean, drop = rng.uniform(0.0, 0.34, cnt), rng.uniform(0.35, 1.5, cnt), rng.uniform(0.0, 0.16, cnt)
+            ang = np.arctan2(pts[:, 1], pts[:, 0]) + rng.uniform(-0.75, 0.75, cnt)
+            inner = r_in * (0.65 + 1.15 * rng.random(cnt) ** 1.5)[pid]            # each piece ends in its own straight break above the bowl
+            along = X * np.cos(ang)[pid] + Y * np.sin(ang)[pid]
+            piece = np.minimum(np.minimum(gap - 0.010, edge - 0.012), along - inner)
+            on = smooth(0.0, 0.018, piece)
+            # gravel: isotropic, three sizes
+            w = [(fft_noise(t, 750 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.03 for k in range(2)]
+            g1, i1, _ = worley(t, 15, 760 + v, 0.95, w)
+            g2, i2, _ = worley(t, 30, 765 + v, 0.95, w)
+            big_g = smooth(0.35, 0.6, i1)
+            stone_h = np.where(big_g > 0.5, smooth(0.0, 0.30, g1), 0.5 * smooth(0.0, 0.30, g2))
+            stone_t = np.where(big_g > 0.5, i1, i2)
+            bowl = smooth(-0.01, 0.02, edge)
+            depth = smooth(r_out, 0.05, r)
+            dark = np.clip(0.46 + 0.40 * depth - 0.26 * (stone_t - 0.3) * stone_h + 0.38 * (1 - stone_h), 0, 1)
+            face = tone[pid] + 0.20 * (1 - smooth(0.0, 0.05, piece)) + 0.12 * (mid - 0.5) + 0.10 * (hi - 0.5) + 0.25 * drop[pid]
+            aux = np.clip(dark * (1 - on) + face * on, 0, 1)
+            c = _fractures(t, 780 + v, 5, 0.52, 0.96, 0.016) * smooth(0.02, -0.02, edge)
+            # crumbs thrown over the rim
+            crumbs = smooth(0.62, 0.70, i2) * smooth(0.10, 0.20, g2) * smooth(0.90, 0.62, r + (mid - 0.5) * 0.3) * smooth(0.02, -0.03, edge)
+            cov = np.clip(np.maximum(np.maximum(bowl, c), crumbs * 0.9), 0, 1) * fade
+            aux = np.where(edge < 0, np.where(c > 0.05, 1.0, 0.25 + 0.4 * i2), aux)
+            h_piece = (along - r_out) * lean[pid] * 0.9 - drop[pid] + 0.05 * mid + 0.03 * hi
+            h_gravel = -0.62 - 0.30 * depth + 0.16 * stone_h
+            h = np.where(edge < 0, 0.10 * crumbs - 0.5 * c, h_gravel * (1 - on) + h_piece * on)
+            st = 11.0
         elif kind == "scorch":
             ray = fft_noise(t, 760 + v, 2.0, 2, 40)
             pol = ndi.map_coordinates(ray, [((th + np.pi) / (2 * np.pi) * t) % t, r * 26], order=1, mode="grid-wrap")

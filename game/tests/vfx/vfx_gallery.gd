@@ -267,7 +267,7 @@ func _st_lava(init: bool) -> void:
 	var v: LavaWaveView = _n["v"]
 	v.set_path(use, w)
 	var liq: float = 1.0 - smoothstep(1.6, 6.0, _t)
-	v.set_state(liq, clampf(1.0 - liq / 0.85, 0.0, 1.0), sp)
+	v.set_state(liq, clampf(1.0 - liq / 0.85, 0.0, 1.0), sp, 1.0 - smoothstep(5.0, 11.0, _t))
 
 
 func _st_lavaclose(init: bool) -> void:

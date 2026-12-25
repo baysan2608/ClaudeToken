@@ -238,16 +238,27 @@ func mark(kind: String, pos: Vector3, radius: float, life: float, normal: Vector
 	_put(MARK, Transform3D(Vector3(radius, y, grow), normal, Vector3(glow_life, lift, life * 0.45), pos), tint_a(tint, alpha), now + delay, life, t)
 
 
-## Flipbook flame that burns out into smoke. stretch elongates it along its velocity.
+## Flipbook flame that burns out into smoke. stretch elongates it along its velocity; core 0..1 lets its densest gas go yellow-white.
 func flame(pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, bright: float, drag: float = 3.0,
-		lift: float = 1.2, stretch: float = 0.0, smoke: float = 0.5, delay: float = 0.0) -> void:
+		lift: float = 1.2, stretch: float = 0.0, smoke: float = 0.5, delay: float = 0.0, core: float = 1.0) -> void:
 	_put(FLAME, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, stretch, smoke), pos),
-		Color(1, 1, 1, bright), now + delay, life, 0.0)
+		Color(core, 1, 1, bright), now + delay, life, 0.0)
 
 
 ## Contact flash (FLASH_* kinds in ImpactFX). dir aims directional kinds; screen-aligned.
 func flash(kind: float, pos: Vector3, dir: Vector3, size: float, life: float, tint: Color, bright: float, delay: float = 0.0) -> void:
 	_put(FLASH, Transform3D(dir, Vector3(size, 0.0, 0.0), Vector3.ZERO, pos), Color(tint.r, tint.g, tint.b, bright), now + delay, life, kind)
+
+
+## Dry leaf: sunlit yellow, madder red or almost black green. Never the tan of the paving, against which it has to be seen.
+func leaf_tint() -> Color:
+	var g: float = rng.randf_range(0.85, 1.15)
+	match rng.randi() % 5:
+		0, 1:
+			return Color(0.80, 0.50, 0.10) * g
+		2, 3:
+			return Color(0.075, 0.095, 0.030) * g
+	return Color(0.42, 0.085, 0.030) * g
 
 
 static func tint_a(c: Color, a: float) -> Color:

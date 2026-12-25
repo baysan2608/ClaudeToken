@@ -22,8 +22,20 @@ extends Node
 @export var recycle_oldest: bool = true
 @export var default_cap: int = 8
 
-## Longest time prewarm() may hold the launch image while pipelines compile.
-const COMPILE_BUDGET_MS: int = 8000
+## Emitted once when prewarm() is over and the cover starts to fade: the game may start its intro now.
+signal warmed
+
+## Longest time prewarm() keeps the cover up while pipelines compile; later variants finish in the background.
+const COMPILE_BUDGET_MS: int = 3500
+## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
+const CAPTURE_BUDGET_MS: int = 12000
+## Longest slice of work between two frames while warming.
+const WARM_SLICE_MS: int = 40
+
+## The node that runs the game. Frozen (process mode, not the tree's pause) while the cover is up, so nobody is attacked behind it.
+var host: Node = null
+## True from prewarm() until `warmed`.
+var warming: bool = false
 
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
@@ -114,45 +126,89 @@ func get_fx(key: Variant) -> Node:
 	return node
 
 
-## Compile the pipelines of every built-in effect before the first visible frame.
+## Compile the pipelines of every built-in effect before the fight becomes visible.
 ##
 ## The Mobile renderer builds one pipeline per lit surface and number of omni lights on it (none / one / several) and draws a slower
-## fallback until that variant exists. So all effects are placed in front of the camera and drawn off screen once per light count (this
-## touches the arena and the fighters in view too), then the compile queue is waited for. Call it while the launch image still covers the
-## screen. Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
+## fallback until that variant exists. So all effects are placed in front of the camera and drawn behind a plain cover once per light count
+## (this touches the arena and the fighters in view too), then the compile queue is waited for. The work is cut into slices with a frame
+## between them, so the app keeps answering the system; `host` stands still meanwhile and `warmed` tells when it goes on.
+## Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
 func prewarm(at: Vector3, frames: int = 3) -> void:
-	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
-	var gpu: bool = RenderingServer.get_rendering_device() != null and cam != null
+	var gpu: bool = RenderingServer.get_rendering_device() != null and is_inside_tree() and get_viewport().get_camera_3d() != null
+	warming = true
 	if gpu:
-		cam.force_update_transform()
-		at = cam.global_position - cam.global_transform.basis.z.normalized() * 6.0
-	var warmed: Array[Node] = []
-	for key in _types.keys():
-		if not (key is String):
-			continue
-		var node: Node = get_fx(key)
-		if node == null:
-			continue
-		warmed.append(node)
-		_prewarm_node(key, node, at)
-	_prewarm_fields(at)
-	if gpu:
-		_compile_variants(at)
+		await _warm_gpu(_is_scripted())
 	else:
-		for _i in frames:
-			await get_tree().process_frame
-			for node in warmed:
-				if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
-					node.call("advance", 0.016)
-	for node in warmed:
+		await _warm_cpu(at, frames)
+	warming = false
+	warmed.emit()
+
+
+func _warm_cpu(at: Vector3, frames: int) -> void:
+	var nodes: Array[Node] = []
+	for key in _types.keys():
+		if key is String:
+			nodes.append(_warm_one(key, at))
+	_prewarm_fields(at)
+	for _i in frames:
+		await get_tree().process_frame
+		for node in nodes:
+			if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
+				node.call("advance", 0.016)
+	for node in nodes:
 		release(node)
 	fields.clear()
 
 
-func _compile_variants(at: Vector3) -> void:
-	# nothing has been processed yet, so transforms are still queued: push them to the renderer now
-	for n in get_tree().root.find_children("*", "Node3D", true, false):
-		(n as Node3D).force_update_transform()
+func _warm_one(key: String, at: Vector3) -> Node:
+	var node: Node = get_fx(key)
+	if node != null:
+		_prewarm_node(key, node, at)
+	return node
+
+
+static func _is_scripted() -> bool:
+	if Engine.get_write_movie_path() != "":
+		return true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autoplay="):
+			return true
+	return false
+
+
+## `blocking`: everything inside the calling frame (captures); otherwise in slices behind the cover.
+func _warm_gpu(blocking: bool) -> void:
+	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else COMPILE_BUDGET_MS)
+	var tree: SceneTree = get_tree()
+	var cover: WarmCover = null
+	var host_mode: Node.ProcessMode = host.process_mode if host != null else Node.PROCESS_MODE_INHERIT
+	if not blocking:
+		cover = WarmCover.new()
+		tree.root.add_child.call_deferred(cover)
+		await tree.process_frame          # let the game place its camera and fighters once
+		await tree.process_frame
+		if host != null:
+			host.process_mode = Node.PROCESS_MODE_DISABLED
+	process_mode = Node.PROCESS_MODE_DISABLED      # nothing may finish and hide before it has been drawn
+	VfxMaterials.steady_sunlight(tree.root)
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var at: Vector3 = Vector3.ZERO
+	if cam != null:
+		cam.force_update_transform()
+		at = cam.global_position - cam.global_transform.basis.z.normalized() * 6.0
+	var nodes: Array[Node] = []
+	var slice: int = Time.get_ticks_msec()
+	for key in _types.keys():
+		if not (key is String):
+			continue
+		nodes.append(_warm_one(key, at))
+		if not blocking and Time.get_ticks_msec() - slice > WARM_SLICE_MS:
+			await tree.process_frame
+			slice = Time.get_ticks_msec()
+	_prewarm_fields(at)
+	if blocking:       # nothing has been processed yet, so transforms are still queued: push them to the renderer now
+		for n in tree.root.find_children("*", "Node3D", true, false):
+			(n as Node3D).force_update_transform()
 	var lamps: Array[OmniLight3D] = []
 	for i in 2:
 		var l := OmniLight3D.new()
@@ -167,27 +223,64 @@ func _compile_variants(at: Vector3) -> void:
 	for lit in 3:
 		for i in 2:
 			lamps[i].visible = i < lit
-		RenderingServer.force_draw(false)
+		if blocking:
+			RenderingServer.force_draw(false)
+		else:
+			await tree.process_frame
+			await RenderingServer.frame_post_draw
 	for l in lamps:
-		l.queue_free()
 		l.visible = false
-	_wait_for_compiles()
-
-
-## Pipeline variants compile as low priority tasks of the engine's worker pool, in order: once tasks queued behind them have run,
-## they are done.
-static func _wait_for_compiles() -> void:
-	var until: int = Time.get_ticks_msec() + COMPILE_BUDGET_MS
+		l.queue_free()
+	# Pipeline variants compile as low priority tasks of the engine's worker pool, in order: once tasks queued behind them have run, they are done.
 	for _round in 2:
 		var ids: Array[int] = []
 		for _i in maxi(OS.get_processor_count(), 1):
 			ids.append(WorkerThreadPool.add_task(OS.delay_msec.bind(4), false, "vfx pipeline barrier"))
 		for id in ids:
-			while not WorkerThreadPool.is_task_completed(id):
-				if Time.get_ticks_msec() > until:
-					return          # a very slow device starts anyway; late variants then finish in the background
-				OS.delay_msec(1)
-			WorkerThreadPool.wait_for_task_completion(id)
+			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < until:
+				if blocking:
+					OS.delay_msec(1)
+				else:
+					await tree.process_frame
+			if WorkerThreadPool.is_task_completed(id):
+				WorkerThreadPool.wait_for_task_completion(id)
+	for node in nodes:
+		release(node)
+	fields.clear()
+	process_mode = Node.PROCESS_MODE_INHERIT
+	if not blocking:
+		if is_instance_valid(host):
+			host.process_mode = host_mode
+		cover.leave()
+
+
+## Plain cover over the court, HUD and touch controls while the pipelines compile: the colour of the opening fade, no text, swallows
+## taps, fades out in a third of a second.
+class WarmCover extends CanvasLayer:
+	const FADE: float = 0.35
+	var _r := ColorRect.new()
+	var _f: float = -1.0
+
+	func _init() -> void:
+		name = "WarmCover"
+		layer = 110
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		_r.color = Color(0.115, 0.105, 0.115)
+		_r.mouse_filter = Control.MOUSE_FILTER_STOP
+		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(_r)
+
+	func leave() -> void:
+		_f = 0.0
+		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(dt: float) -> void:
+		if _f < 0.0:
+			return
+		_f += minf(dt, 0.1) / FADE
+		_r.color.a = 1.0 - smoothstep(0.0, 1.0, _f)
+		if _f >= 1.0:
+			queue_free()
 
 
 ## One live particle per field (and per lit variant that has its own branch) so all seven pipelines compile.

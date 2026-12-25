@@ -60,14 +60,14 @@ void fragment() {
 	float spec = 0.2;
 	vec3 em = vec3(0.0);
 	float bump = 1.0;
-	if (fam < 0.5) {              // crack: dark fracture lines, crushed pale centre
-		alb = mix(v_col.rgb, vec3(0.012, 0.011, 0.010), t.g);
+	if (fam < 0.5) {              // crack: recessed fractures darker than any floor, crushed pale dust only at the centre
+		alb = mix(v_col.rgb * 0.8, vec3(0.012, 0.011, 0.010), smoothstep(0.0, 0.35, t.g));
 		a *= mix(0.55, 0.95, t.g);
 		em = vfx_blackbody(0.72 * v_k.y) * t.g * 1.8 * step(0.02, v_k.y);
-	} else if (fam < 1.5) {       // crater: broken soil bowl
-		alb = mix(v_col.rgb, v_col.rgb * 0.10, t.g);
+	} else if (fam < 1.5) {       // crater: paving broken into tipped slab pieces over a dark bowl
+		alb = mix(v_col.rgb, v_col.rgb * 0.06, smoothstep(0.0, 1.0, t.g));
 		a = smoothstep(0.10, 0.55, a);
-		bump = 1.25;
+		bump = 1.15;
 	} else if (fam < 2.5) {       // scorch: soot, embers that die within seconds
 		alb = vec3(0.013, 0.011, 0.010);
 		a = clamp(a * 0.95, 0.0, 1.0);

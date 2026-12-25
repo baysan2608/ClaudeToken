@@ -77,6 +77,39 @@ static func shared(shader_name: String) -> ShaderMaterial:
 	return m
 
 
+## Give every StandardMaterial3D below `root` Lambert diffuse. The engine's default (Burley) loses the sunlight in some of the Mobile
+## renderer's pipeline variants, so a fighter would flip between lit and dark whenever an effect light turns on or off
+## (docs/VFX.md, "Light variants"). Mesh materials are changed at the source, so later duplicates (outfit colours) inherit it. Returns the
+## number of materials changed.
+static func steady_sunlight(root: Node) -> int:
+	var n: int = 0
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
+		n += _to_lambert((node as GeometryInstance3D).material_override)
+		if node is MeshInstance3D:
+			var mi := node as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			for i in mi.mesh.get_surface_count():
+				n += _to_lambert(mi.mesh.surface_get_material(i))
+				n += _to_lambert(mi.get_surface_override_material(i))
+		elif node is MultiMeshInstance3D:
+			var mm: MultiMesh = (node as MultiMeshInstance3D).multimesh
+			if mm != null and mm.mesh != null:
+				for i in mm.mesh.get_surface_count():
+					n += _to_lambert(mm.mesh.surface_get_material(i))
+	return n
+
+
+static func _to_lambert(m: Material) -> int:
+	var changed: int = 0
+	while m != null:
+		if m is BaseMaterial3D and (m as BaseMaterial3D).diffuse_mode == BaseMaterial3D.DIFFUSE_BURLEY:
+			(m as BaseMaterial3D).diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+			changed += 1
+		m = m.next_pass
+	return changed
+
+
 const ARENA_SHADERS: Array[String] = ["arena_ground", "metal_plate", "ledge_stone", "pool_water"]
 
 

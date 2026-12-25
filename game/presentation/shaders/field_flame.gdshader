@@ -1,6 +1,6 @@
 // Flames: simulated flipbook puffs (tex/flame_book.png, 8 x 8 frames: R heat, G density, B/A a second take) that
 // ignite, roll and burn out into dark smoke within one premultiplied draw, so fire and its smoke never need two layers.
-// Instance: col 0 velocity, col 1 (size0, size1, drag), col 2 (gravity, stretch per m/s, smoke amount). COLOR.a = brightness.
+// Instance: col 0 velocity, col 1 (size0, size1, drag), col 2 (gravity, stretch per m/s, smoke amount). COLOR.a = brightness, COLOR.r = core heat.
 shader_type spatial;
 render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
 
@@ -13,6 +13,7 @@ varying vec2 v_uv;
 varying vec3 v_frame;     // frame a, frame b, blend
 varying vec4 v_k;         // brightness, smoke, variant, fade
 varying float v_life;
+varying float v_core;
 
 void vertex() {
 	float age = now - INSTANCE_CUSTOM.x;
@@ -41,6 +42,7 @@ void vertex() {
 		float near = smoothstep(0.35, 1.2, -vp.z);
 		v_k = vec4(COLOR.a, MODEL_MATRIX[2].z, fract(seed * 17.0) > 0.5 ? 1.0 : 0.0, smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.70, 1.0, k)) * near);
 		v_life = k;
+		v_core = COLOR.r;
 		VERTEX = vp;
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
 	}
@@ -60,7 +62,7 @@ void fragment() {
 	float dens = clamp(hd.y, 0.0, 1.0);
 	// Orange is the colour of the flame; only the densest gas of the first moments (the root of a jet) goes yellow-white.
 	float T = heat * mix(1.0, 0.70, smoothstep(0.15, 0.8, v_life));
-	float core = smoothstep(0.72, 1.0, heat) * (1.0 - smoothstep(0.05, 0.30, v_life));
+	float core = smoothstep(0.72, 1.0, heat) * (1.0 - smoothstep(0.05, 0.30, v_life)) * v_core;
 	vec3 fire = vfx_blackbody(0.30 + 0.30 * T + 0.30 * core) * smoothstep(0.05, 0.50, heat) * (0.45 + 0.85 * T * T + 0.45 * core);
 	float soot = dens * v_k.y * smoothstep(0.12, 0.6, v_life);
 	float al = clamp(soot * (1.0 - 0.65 * heat) * 0.75 + smoothstep(0.08, 0.5, heat) * 0.40, 0.0, 1.0);

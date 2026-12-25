@@ -53,25 +53,28 @@ func _emit(o: Vector3, floor_y: float) -> void:
 	var k: float = clampf(maxf(_length, 2.2 if stopped else 0.0) / 3.0, 0.05, 1.6)
 	var w: float = 0.62 + 0.38 * _intensity
 	var drag: float = 5.2
-	# root: tongues that stay at the hand, so the jet hangs together as one flame
+	var light: bool = _intensity < 0.8
+	# root: tongues that stay at the hand, so the jet hangs together as one flame. Only these may go yellow-white
 	for i in f.amount(4.0 + 3.0 * _intensity):
 		var u: float = r.randf()
-		_tongue(f, o, o + _dir * (0.02 + 0.50 * u) * k, _dir * _length * r.randf_range(0.35, 0.9), 0.09 * k, (0.17 + 0.08 * r.randf()) * w * k,
-			0.22 + 0.14 * r.randf(), 1.0, 3.0, 1.0, 0.50, 0.25, r.randf() * 0.12)
-	# the jet: with drag d a particle covers v / d, so v = length * d reaches the end of the range
-	var n: int = f.amount(11.0 + 9.0 * _intensity)
+		_tongue(f, o, o + _dir * (0.02 + (0.30 if light else 0.50) * u) * k, _dir * _length * r.randf_range(0.35, 0.9), 0.09 * k, (0.17 + 0.08 * r.randf()) * w * k,
+			0.22 + 0.14 * r.randf(), 0.85 if light else 1.0, 3.0, 1.0, 0.50, 0.25, r.randf() * 0.12)
+	# the jet: with drag d a particle covers v / d, so v = length * d reaches the end of the range. Reach, delay and life all follow the
+	# place in the jet (little is left to chance), so neighbours overlap from the hand to the head for as long as the flame lives
+	var n: int = f.amount(20.0)
 	for i in n:
-		var u: float = float(i) / n
-		var reach: float = _length * (0.30 + 0.72 * u) * r.randf_range(0.9, 1.06)
-		var d: Vector3 = f.in_cone(_dir, 0.12 + 0.05 * u)
-		var s1: float = (0.15 + 0.19 * u) * w * k * r.randf_range(0.8, 1.25)
-		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.30 + 0.20 * r.randf() + 0.06 * u, 0.92 + 0.10 * _intensity, drag,
-			1.6, 0.16, 0.45 + 0.35 * u, r.randf() * 0.09)
+		var u: float = (i + r.randf() * 0.7) / n
+		var reach: float = _length * ((0.10 + 0.90 * u) * r.randf_range(0.97, 1.03) if light else (0.22 + 0.80 * u) * r.randf_range(0.92, 1.06))
+		var d: Vector3 = f.in_cone(_dir, 0.09 if light else 0.12 + 0.05 * u)
+		var s1: float = (0.17 + 0.10 * u if light else 0.15 + 0.19 * u) * w * k * r.randf_range(0.85, 1.2)
+		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, (0.30 + 0.14 * u + 0.05 * r.randf()) if light else 0.30 + 0.20 * r.randf() + 0.06 * u,
+			0.72 if light else 0.92 + 0.10 * _intensity, drag, 1.6, 0.16, 0.45 + 0.35 * u, (1.0 - u) * 0.045 + r.randf() * (0.015 if light else 0.045),
+			0.0 if light else 0.6 * (1.0 - u))
 	# rolling body behind the head
 	for i in f.amount(3.0 * _intensity + 2.0):
 		var u: float = r.randf_range(0.45, 0.95)
 		_tongue(f, o, o + _dir * _length * u * 0.35, f.in_cone(_dir, 0.20) * _length * r.randf_range(1.8, 3.0), 0.10 * k, (0.20 + 0.14 * r.randf()) * w * k, 0.42 + 0.22 * r.randf(),
-			0.85 + 0.10 * _intensity, 4.0, 2.0, 0.07, 0.9, 0.05 + r.randf() * 0.08)
+			0.70 if light else 0.85 + 0.10 * _intensity, 4.0, 2.0, 0.07, 0.9, 0.05 + r.randf() * 0.08, 0.0)
 	if stopped:
 		_splay(f, o, w)
 	var upward: bool = _dir.y > 0.7
@@ -80,15 +83,16 @@ func _emit(o: Vector3, floor_y: float) -> void:
 			var p: Vector3 = o + _dir * _length * r.randf_range(0.35, 0.5 if upward else 0.85)
 			f.puff(VfxFields.SMOKE, p, _dir * 0.5 + Vector3.UP * 0.3, 0.14 * k, 0.62 * k, 0.8 if upward else 1.0 + 0.4 * r.randf(), Color(0.075, 0.068, 0.062), 0.22, 1.6, 0.3,
 				floor_y, r.randf_range(-0.5, 0.5), 0.20 + 0.1 * r.randf())
+	# embers: slow and orange in a jab, thrown farther by the heavy release
 	for i in f.amount(9.0 + 9.0 * _intensity):
-		var ev: Vector3 = f.in_cone(_dir, 0.30) * _length * r.randf_range(1.2, 1.9 if stopped else 3.6)
+		var ev: Vector3 = f.in_cone(_dir, 0.30) * _length * r.randf_range(1.0, 1.9 if stopped or light else 3.0)
 		f.spark(VfxFields.EMBER, o + _dir * _length * 0.1, ev, 0.009 + 0.012 * r.randf(),
-			0.5 + 0.7 * r.randf(), VfxFields.EMBER_TINT, 2.4, 2.6, -0.8, floor_y, 0.35, r.randf() * 0.08)
+			0.5 + 0.7 * r.randf(), Color(1.0, 0.36, 0.07), 1.7 if light else 2.2, 2.6, -0.8, floor_y, 0.35, r.randf() * 0.08)
 
 
 ## One flame sprite. Against a stop its resting point is pulled back until the sprite itself ends at the plane.
 func _tongue(f: VfxFields, o: Vector3, p: Vector3, v: Vector3, s0: float, s1: float, life: float, bright: float, drag: float, lift: float,
-		stretch: float, smoke: float, delay: float) -> void:
+		stretch: float, smoke: float, delay: float, core: float = 1.0) -> void:
 	var end: float = (p + v / drag - o).dot(_dir)
 	if _stop != Vector3.ZERO:
 		var lim: float = _length - s1 * 0.55
@@ -96,7 +100,7 @@ func _tongue(f: VfxFields, o: Vector3, p: Vector3, v: Vector3, s0: float, s1: fl
 			v -= _dir * (end - lim) * drag
 			end = lim
 	farthest = maxf(farthest, end)
-	f.flame(p, v, s0, s1, life, bright, drag, lift, stretch, smoke, delay)
+	f.flame(p, v, s0, s1, life, bright, drag, lift, stretch, smoke, delay, core)
 
 
 ## The head of a stopped jet: tongues running outward over the face of whatever stopped it.

@@ -53,8 +53,15 @@ static func rock_variant(seed_value: int) -> int:
 	return absi(hash(seed_value)) % ROCK_VARIANTS
 
 
-## Support data of a rock variant: "pts" = the few extreme points that can touch a floor, "rest" = directions (object
-## space) that point down when the rock lies stably on a face (local minima of the support height).
+## A pose counts as rest only if the stone really stands in it: the face on the floor spans at least REST_FACE mean radii every way and
+## tipping it by 20 degrees any way lifts its centre by at least REST_RISE of its height.
+const REST_FACE: float = 0.6
+const REST_RISE: float = 0.08
+const REST_MAX: int = 3
+
+
+## Support data of a rock variant: "pts" = the few extreme points that can touch a floor, "rest" = up to REST_MAX directions (object
+## space) that point down when the rock lies on one of its strong faces, lowest centre first. Worked out once per sculpt.
 static func rock_hull(variant: int) -> Dictionary:
 	if _hulls.has(variant):
 		return _hulls[variant]
@@ -78,21 +85,90 @@ static func rock_hull(variant: int) -> Dictionary:
 				bp = v
 		uniq[bp.snapped(Vector3.ONE * 0.02)] = bp
 		height.append(best)
-	var rest := PackedVector3Array()
+	var pts := PackedVector3Array(uniq.values())
+	var found: Array[Dictionary] = []
 	for i in n:
 		var is_min: bool = true
 		for j in n:
-			if j != i and height[j] < height[i] and dirs[i].dot(dirs[j]) > 0.90:
+			if j != i and height[j] < height[i] and dirs[i].dot(dirs[j]) > 0.96:
 				is_min = false
 				break
-		if is_min:
-			rest.append(dirs[i])
-	var out: Dictionary = {"pts": PackedVector3Array(uniq.values()), "rest": rest}
+		if not is_min:
+			continue
+		var d: Vector3 = _roll_down(verts, dirs[i])
+		var known: bool = false
+		for f in found:
+			known = known or (f.dir as Vector3).dot(d) > 0.985
+		if known:
+			continue
+		var pose: Dictionary = rest_quality(verts, d)
+		if pose.face >= REST_FACE and pose.rise >= REST_RISE:
+			found.append(pose)
+	# the pose with the lowest centre first: that is where a heavy stone ends up
+	found.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.height < q.height)
+	var rest := PackedVector3Array()
+	for f in found.slice(0, REST_MAX):
+		rest.append(f.dir)
+	if rest.is_empty():
+		rest.append(_roll_down(verts, Vector3.DOWN))
+	var out: Dictionary = {"pts": pts, "rest": rest}
 	_hulls[variant] = out
 	return out
 
 
-## Distance from the centre to the lowest point when `down` (object space, unit) points at the floor.
+## Let a pose roll the last degrees downhill until its centre is as low as it gets nearby (the direction of the face itself).
+static func _roll_down(verts: PackedVector3Array, d: Vector3) -> Vector3:
+	var h: float = _height(verts, d)
+	var step: float = 0.12
+	while step > 0.004:
+		var better: bool = false
+		var t: Vector3 = d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+		var u: Vector3 = d.cross(t)
+		for k in 8:
+			var c: Vector3 = (d + (t * cos(k * PI / 4.0) + u * sin(k * PI / 4.0)) * step).normalized()
+			var hc: float = _height(verts, c)
+			if hc < h - 1e-6:
+				h = hc
+				d = c
+				better = true
+				break
+		if not better:
+			step *= 0.5
+	return d
+
+
+static func _height(verts: PackedVector3Array, d: Vector3) -> float:
+	var best: float = -INF
+	for v in verts:
+		best = maxf(best, v.dot(d))
+	return best
+
+
+## How well a rock stands with `d` pointing down: {dir, height, face: smallest width of the contact face, rise: least relative lift of the
+## centre when tipped by 20 degrees}, in mean radii.
+static func rest_quality(verts: PackedVector3Array, d: Vector3) -> Dictionary:
+	var h: float = _height(verts, d)
+	var t: Vector3 = d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+	var u: Vector3 = d.cross(t)
+	var rise: float = INF
+	var face: float = INF
+	for k in 12:
+		var a: float = k * TAU / 12.0
+		var side: Vector3 = t * cos(a) + u * sin(a)
+		rise = minf(rise, _height(verts, d * cos(deg_to_rad(20.0)) + side * sin(deg_to_rad(20.0))) / h - 1.0)
+		if k < 6:
+			var lo: float = INF
+			var hi: float = -INF
+			for v in verts:
+				if v.dot(d) > h * 0.98:
+					lo = minf(lo, v.dot(side))
+					hi = maxf(hi, v.dot(side))
+			face = minf(face, hi - lo)
+	return {"dir": d, "height": h, "face": face, "rise": rise}
+
+
+## Distance from the centre to the lowest point when `down` (object space; times the stone's proportions if it is stretched) points at
+## the floor.
 static func support(variant: int, down: Vector3) -> float:
 	var best: float = 0.0
 	for p in (rock_hull(variant).pts as PackedVector3Array):
@@ -218,7 +294,8 @@ static func heat_lanes() -> ArrayMesh:
 	return _commit("heat", verts, idx, uv, PackedVector3Array(), cols)
 
 
-## Wind ribbons for air_streak.gdshader: `count` bent strips of 10 segments. COLOR = per-ribbon randoms.
+## Wind ribbons for air_streak.gdshader: `count` bent strips of 14 segments (30 vertices each, the shader counts them).
+## COLOR = lane (evenly spread) and per-ribbon randoms.
 static func wind_ribbons(count: int = 16) -> ArrayMesh:
 	var key: String = "wind%d" % count
 	if _built.has(key):
@@ -230,14 +307,14 @@ static func wind_ribbons(count: int = 16) -> ArrayMesh:
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
 	for r in count:
-		var c := Color(rng.randf(), rng.randf(), rng.randf(), rng.randf())
+		var c := Color((r + 0.35 * rng.randf()) / count, rng.randf(), rng.randf(), rng.randf())
 		var base: int = verts.size()
-		for i in 11:
+		for i in 15:
 			for s in 2:
 				verts.append(Vector3.ZERO)
-				uv.append(Vector2(s, i / 10.0))
+				uv.append(Vector2(s, i / 14.0))
 				cols.append(c)
-		for i in 10:
+		for i in 14:
 			var q: int = base + i * 2
 			idx.append_array(PackedInt32Array([q, q + 1, q + 2, q + 1, q + 3, q + 2]))
 	return _commit(key, verts, idx, uv, PackedVector3Array(), cols)
