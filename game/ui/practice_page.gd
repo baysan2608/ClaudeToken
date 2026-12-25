@@ -1,0 +1,158 @@
+class_name PracticePage
+extends VBoxContainer
+## Practice: the way back to the Training Path, free play, the five rivals with their level, trials, open drills, and the
+## lab switch. Built from Scenarios.practice_items; items without a group land with the drills.
+
+signal chosen(id: Variant)
+signal path_requested
+signal difficulty_picked(level: int)
+signal lab_mode_picked(on: bool)
+
+const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
+const GROUP_NOTES := {"Trials": "A medal and a technique each"}
+
+var _u := 8.0
+
+
+## `progress` may be null (no path card, no level, no lab switch then).
+func _init(items: Array[Dictionary], progress: Progression, u: float, columns: int) -> void:
+	_u = u
+	add_theme_constant_override("separation", int(1.2 * u))
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if items.is_empty():
+		add_child(MenuWidgets.body("No practice drills available yet.", u, UiStyle.INK_DIM))
+		return
+	if progress != null:
+		add_child(_path_card(progress))
+	for g in GROUPS:
+		var list := items.filter(func(it: Dictionary) -> bool: return String(it.get("group", "Drills")) == g)
+		if list.is_empty():
+			continue
+		add_child(MenuWidgets.section(g, u, GROUP_NOTES.get(g, "")))
+		if g == "Duels":
+			add_child(_rivals(list))
+			if progress != null:
+				add_child(level_row(progress.difficulty, u, func(i: int) -> void: difficulty_picked.emit(i)))
+			continue
+		var cells: Array[Control] = []
+		for it: Dictionary in list:
+			cells.append(_card(it))
+		add_child(MenuWidgets.grid(columns, cells, u))
+	if progress != null:
+		add_child(MenuWidgets.section("Lab", u))
+		var lab := CheckButton.new()
+		lab.name = "LabMode"
+		lab.text = "Every technique unlocked, for trying things out"
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lab.custom_minimum_size.y = 7.6 * u
+		lab.mouse_filter = Control.MOUSE_FILTER_PASS
+		lab.button_pressed = progress.lab_mode
+		lab.toggled.connect(func(on: bool) -> void: lab_mode_picked.emit(on))
+		add_child(lab)
+
+
+## "Rivals: Relaxed | Standard | Expert". Also on the Settings page.
+static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
+	var h := MenuWidgets.hbox(1.6 * u)
+	h.name = "Level"
+	var l := MenuWidgets.label("Rivals", UiStyle.body_font(), UiStyle.type_px(UiStyle.T_BODY, u), UiStyle.INK)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	h.add_child(MenuWidgets.segments(Rivals.LEVEL_NAMES, level, u, on_pick))
+	return h
+
+
+func _path_card(progress: Progression) -> MenuWidgets.Card:
+	var u := _u
+	var path := Scenarios.path_items(progress)
+	var next := TrainingPath.next_open(progress)
+	var card := MenuWidgets.Card.new(u)
+	card.name = "PathCard"
+	card.pressed.connect(func() -> void: path_requested.emit())
+	var h := MenuWidgets.hbox(1.8 * u)
+	card.content.add_child(h)
+	h.add_child(MenuWidgets.Badge.new(UiStyle.Glyph.PATH, UiStyle.BRONZE_HI, 8.0 * u))
+	var v := MenuWidgets.vbox(0.1 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(MenuWidgets.heading("Training Path", UiStyle.T_LABEL, u, UiStyle.BRONZE_HI, 1))
+	v.add_child(MenuWidgets.line("Next: %s" % UiText.up_next(next) if next != "" else "Complete", u))
+	h.add_child(MenuWidgets.label("%d of %d" % [PathPage.done_count(path), path.size()], UiStyle.display_font(true, 0), UiStyle.type_px(UiStyle.T_LABEL, u), UiStyle.INK))
+	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.4 * u))
+	return card
+
+
+## The five, side by side: face, name, best medal.
+func _rivals(list: Array) -> HBoxContainer:
+	var u := _u
+	var h := MenuWidgets.hbox(0.8 * u)
+	for it: Dictionary in list:
+		var locked: bool = it.locked
+		var card := MenuWidgets.Card.new(0.6 * u)
+		card.name = String(it.id)
+		card.disabled = locked
+		card.pressed.connect(func() -> void: chosen.emit(it.id))
+		var v := MenuWidgets.vbox(0.4 * u)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		card.content.add_child(v)
+		v.add_child(Face.new(it, 10.6 * u))
+		var n := MenuWidgets.heading(it.title, UiStyle.T_CAPTION, u, UiStyle.INK_DIM if locked else UiStyle.INK, 0)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(n)
+		h.add_child(card)
+	return h
+
+
+func _card(it: Dictionary) -> MenuWidgets.Card:
+	var u := _u
+	var id := str(it.get("id", ""))
+	var locked := bool(it.get("locked", false))
+	var card := MenuWidgets.Card.new(u)
+	card.name = id
+	card.disabled = locked
+	card.pressed.connect(func() -> void: chosen.emit(it.get("id", "")))
+	var h := MenuWidgets.hbox(1.6 * u)
+	card.content.add_child(h)
+	var trial: bool = it.get("kind", "") == "trial"
+	var el := int(it.get("element", -1))
+	if trial:
+		h.add_child(PathPage.Dial.new(MatchArt.Glyph.TRIAL, UiStyle.element_color(el), 8.0 * u))
+	else:
+		h.add_child(MenuWidgets.Badge.new(el if el >= 0 else UiStyle.Glyph.DEV, UiStyle.element_color(el) if el >= 0 else UiStyle.INK, 8.0 * u))
+	var v := MenuWidgets.vbox(0.2 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(MenuWidgets.heading(str(it.get("title", "")), UiStyle.T_LABEL, u, UiStyle.INK, 1))
+	var words: String = "%s. %s %s" % [it.goal, "You have" if it.state == "done" else "Earns", UiText.technique_name(it.unlock)] if trial else UiText.CARD.get(id, str(it.get("subtitle", "")))
+	if words != "":
+		v.add_child(MenuWidgets.body(words, u, UiStyle.INK_DIM))
+	if locked:
+		h.modulate.a = 0.6
+		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 3.8 * u))
+	elif trial:
+		h.add_child(MatchArt.Medal.new(it.medal, 6.2 * u))
+	else:
+		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.4 * u))
+	return card
+
+
+## A rival's portrait with the best medal at its foot, or a lock.
+class Face extends Control:
+	var it := {}
+
+	func _init(item: Dictionary, d: float) -> void:
+		it = item
+		custom_minimum_size = Vector2(d, d * 1.06)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := size.x * 0.48
+		var c := Vector2(size.x * 0.5, r)
+		MatchArt.portrait(self, it.rival, c, r, 1.0, it.locked)
+		var at := c + Vector2(r * 0.72, r * 0.72)
+		if it.locked:
+			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, r * 0.38, UiStyle.INK)
+		elif it.medal != "":
+			MatchArt.medal(self, it.medal, at, r * 0.36)

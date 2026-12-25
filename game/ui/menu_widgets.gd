@@ -230,6 +230,73 @@ static func button(text: String, glyph: int, u: float, variation: StringName = &
 	return b
 
 
+## A choice of a few, side by side, the chosen one in bronze; `on_pick(index)` is called on a change.
+static func segments(names: Array, selected: int, u: float, on_pick: Callable, min_w: float = 0.0) -> HBoxContainer:
+	var h := hbox(0.8 * u)
+	var group := ButtonGroup.new()
+	for i in names.size():
+		var b := button(String(names[i]), -1, u, &"SegmentButton")
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = i == selected
+		b.custom_minimum_size = Vector2(min_w, 7.0 * u)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if min_w <= 0.0 else Control.SIZE_FILL
+		b.pressed.connect(on_pick.bind(i))
+		h.add_child(b)
+	return h
+
+
+## Small bronze heading with a rule to the right edge, and `right` (a few words) at its end.
+static func section(title: String, u: float, right: String = "", col: Color = UiStyle.BRONZE_HI) -> HBoxContainer:
+	var h := hbox(1.4 * u)
+	h.add_child(heading(title, UiStyle.T_CAPTION, u, col, 2))
+	var rule := ColorRect.new()
+	rule.color = Color(UiStyle.BRONZE, 0.40)
+	rule.custom_minimum_size.y = maxf(1.0, 0.14 * u)
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(rule)
+	if right != "":
+		h.add_child(label(right, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM))
+	return h
+
+
+## Grid whose last row is filled up, so every cell has the same width.
+static func grid(columns: int, cells: Array[Control], u: float) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = maxi(1, mini(columns, cells.size()))
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.add_theme_constant_override("h_separation", int(1.4 * u))
+	g.add_theme_constant_override("v_separation", int(1.0 * u))
+	for c in cells:
+		g.add_child(c)
+	for i in (g.columns - cells.size() % g.columns) % g.columns:
+		var pad := Control.new()
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.add_child(pad)
+	return g
+
+
+## Look of the one card that leads on.
+static func lead(c: Card, u: float) -> void:
+	c.add_theme_stylebox_override("normal", UiBox.make(Color(0.24, 0.225, 0.185, 0.95), Color(0.15, 0.145, 0.13, 0.95), UiStyle.BRONZE_HI, maxf(1.0, 0.22 * u), 1.9 * u, 0, 0))
+
+
+## One line that ends in an ellipsis when there is no room.
+static func line(text: String, u: float, col: Color = UiStyle.INK_DIM) -> Label:
+	var l := label(text, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), col)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.clip_text = true
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
 ## All four elements at once, two by two: for a page with room (tablets). Evade is nearly the same for all and left out.
 static func moves_grid(u: float) -> GridContainer:
 	var g := GridContainer.new()

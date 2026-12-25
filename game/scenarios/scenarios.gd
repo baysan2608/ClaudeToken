@@ -94,29 +94,36 @@ static func path_items(progress: Progression) -> Array[Dictionary]:
 	return TrainingPath.items(progress)
 
 
+## What the Practice page offers, group by group: {id, group, title, subtitle, kind: "free" | "duel" | "trial" | "drill",
+## element, state, medal, locked}; duels also carry their rival, trials what they ask for (goal) and teach (unlock).
+## Lessons are played from the training path only.
 static func practice_items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var next := TrainingPath.next_open(progress)
-	if next != "":
-		out.append({"id": "__next", "title": "Training path · Continue", "subtitle": "Next: %s" % get_def(next).title, "locked": false})
+	var path := {}
 	for it in path_items(progress):
-		if it.kind == "trial":
-			continue                  # listed with its drill below
-		var mark := {"gold": "● ", "silver": "◐ ", "bronze": "○ "}.get(it.medal, "✓ " if it.state == "done" else "") as String
-		out.append({"id": it.id, "title": "%s · %s" % ["Lesson" if it.kind == "lesson" else "Duel", it.title],
-			"subtitle": mark + String(it.subtitle), "locked": it.state == "locked"})
-	out.append({"id": "__difficulty", "title": "Duels · Rival level: %s" % Rivals.LEVEL_NAMES[progress.difficulty],
-		"subtitle": "Tap to change. Relaxed rivals react late and lapse often; gold medals need Standard or higher.", "locked": false})
+		path[it.id] = it
 	for s in LIST:
-		var sub: String = s.subtitle
-		var ch: Dictionary = s.get("challenge", {})
-		if not ch.is_empty():
-			var done := progress.is_done(ch.id)
-			sub = ("✓ " if done else "◇ ") + ch.text + " → unlocks " + Moves.TECHNIQUES.get(ch.unlock, ch.unlock).split(":")[0] + ". " + sub
-		out.append({"id": s.id, "title": "%s · %s" % [s.group, s.title], "subtitle": sub, "locked": false})
-	out.append({"id": "__lab_mode", "title": "Testing · Lab mode %s" % ("ON" if progress.lab_mode else "OFF"),
-		"subtitle": "Toggle: every technique unlocked in Free Spar (for testing; progress is kept)", "locked": false})
+		if s.group == "Flagship" or s.group == "Spar":
+			out.append(_practice_item(s, "Free play", "free"))
+	for it: Dictionary in path.values():
+		if it.kind == "duel":
+			var d := it.duplicate()
+			d.merge({"group": "Duels", "locked": it.state == "locked"})
+			out.append(d)
+	for s in LIST:
+		if s.has("challenge"):
+			var t := _practice_item(s, "Trials", "trial")
+			t.merge({"medal": path[s.id].medal, "element": path[s.id].element, "state": path[s.id].state, "goal": s.challenge.text, "unlock": s.challenge.unlock}, true)
+			out.append(t)
+	for s in LIST:
+		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar":
+			out.append(_practice_item(s, "Drills", "drill"))
 	return out
+
+
+static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictionary:
+	return {"id": s.id, "group": group, "title": s.title, "subtitle": s.subtitle, "kind": kind,
+		"element": int((s.player as Dictionary).element), "state": "open", "medal": "", "locked": false}
 
 
 ## Builds the world for a scenario. Returns {world, player, opponent, ai_cfg, launcher, def}.

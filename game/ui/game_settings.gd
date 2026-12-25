@@ -49,6 +49,17 @@ var screen_shake: float = 1.0:
 var flashes: float = 1.0:
 	set(v):
 		flashes = clampf(v, 0.0, 1.0)
+## 0..1 weight of contact: how long the picture holds still on a landed blow (GameActivity).
+var hit_stop: float = 1.0:
+	set(v):
+		hit_stop = clampf(v, 0.0, 1.0)
+## 0..1 volumes, read by AudioDirector.apply_settings.
+var music_volume: float = AudioDirector.DEFAULT_MUSIC_VOLUME:
+	set(v):
+		music_volume = clampf(v, 0.0, 1.0)
+var sfx_volume: float = AudioDirector.DEFAULT_SFX_VOLUME:
+	set(v):
+		sfx_volume = clampf(v, 0.0, 1.0)
 var haptics: bool = true
 var reduced_motion: bool = false
 ## Gentle slow-motion on decisive moments (accessibility timing assist).
@@ -91,6 +102,9 @@ static func load_from(path: String = PATH) -> GameSettings:
 	s.invert_y = _b(cfg, "controls", "invert_y", s.invert_y)
 	s.screen_shake = _f(cfg, "comfort", "screen_shake", s.screen_shake)
 	s.flashes = _f(cfg, "comfort", "flashes", s.flashes)
+	s.hit_stop = _f(cfg, "comfort", "hit_stop", s.hit_stop)
+	s.music_volume = _f(cfg, "sound", "music_volume", s.music_volume)
+	s.sfx_volume = _f(cfg, "sound", "sfx_volume", s.sfx_volume)
 	s.haptics = _b(cfg, "comfort", "haptics", s.haptics)
 	s.reduced_motion = _b(cfg, "comfort", "reduced_motion", s.reduced_motion)
 	s.slowmo_assist = _b(cfg, "comfort", "slowmo_assist", s.slowmo_assist)
@@ -112,6 +126,9 @@ func save(path: String = "") -> int:
 	cfg.set_value("controls", "invert_y", invert_y)
 	cfg.set_value("comfort", "screen_shake", screen_shake)
 	cfg.set_value("comfort", "flashes", flashes)
+	cfg.set_value("comfort", "hit_stop", hit_stop)
+	cfg.set_value("sound", "music_volume", music_volume)
+	cfg.set_value("sound", "sfx_volume", sfx_volume)
 	cfg.set_value("comfort", "haptics", haptics)
 	cfg.set_value("comfort", "reduced_motion", reduced_motion)
 	cfg.set_value("comfort", "slowmo_assist", slowmo_assist)
@@ -135,6 +152,9 @@ func reset_to_defaults() -> void:
 	invert_y = false
 	screen_shake = 1.0
 	flashes = 1.0
+	hit_stop = 1.0
+	music_volume = AudioDirector.DEFAULT_MUSIC_VOLUME
+	sfx_volume = AudioDirector.DEFAULT_SFX_VOLUME
 	haptics = true
 	reduced_motion = false
 	slowmo_assist = false
@@ -153,6 +173,9 @@ func copy_from(o: GameSettings) -> void:
 	invert_y = o.invert_y
 	screen_shake = o.screen_shake
 	flashes = o.flashes
+	hit_stop = o.hit_stop
+	music_volume = o.music_volume
+	sfx_volume = o.sfx_volume
 	haptics = o.haptics
 	reduced_motion = o.reduced_motion
 	slowmo_assist = o.slowmo_assist
@@ -171,6 +194,9 @@ func equals(o: GameSettings) -> bool:
 		and invert_y == o.invert_y
 		and is_equal_approx(screen_shake, o.screen_shake)
 		and is_equal_approx(flashes, o.flashes)
+		and is_equal_approx(hit_stop, o.hit_stop)
+		and is_equal_approx(music_volume, o.music_volume)
+		and is_equal_approx(sfx_volume, o.sfx_volume)
 		and haptics == o.haptics
 		and reduced_motion == o.reduced_motion
 		and slowmo_assist == o.slowmo_assist

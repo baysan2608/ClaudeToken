@@ -11,6 +11,7 @@ const RIVAL_COLORS := {"cloth_main": Color(0.4, 0.2, 0.15), "cloth_accent": Colo
 const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3),
 	"wraps": Color(0.76, 0.71, 0.62), "skin": Color(0.6, 0.52, 0.42), "hair": Color(0.45, 0.4, 0.33)}
 const DUMMY_REVIVE_S := 2.0   # a downed practice target stays down this long, then stands at full health
+const ATTRACT_SFX := 0.35     # effects volume behind the title, share of the setting
 const KO_RESET_S := 2.5       # a downed player or rival: the knockdown plays, then the round resets
 
 var settings: GameSettings
@@ -90,12 +91,19 @@ func _ready() -> void:
 	UiScale.read_args()
 	hud.touch = hub.touch
 	hub.target_marker.hud = hud
+	hud.match_hud.skip_pressed.connect(func() -> void: activity.skip_intro())
+	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
+	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
+	hud.match_hud.menu_pressed.connect(open_menu)
 	hub.paused_requested.connect(_on_pause)
 	hub.settings_changed.connect(_apply_settings)
 	var sp := hub.settings_panel
 	sp.resume_requested.connect(_resume)
 	sp.closed.connect(_resume)
-	sp.reset_requested.connect(func(): load_scenario(scenario_id); _resume_and_close())
+	sp.reset_requested.connect(func() -> void: _change_from_menu(restart))
+	sp.restart_round_requested.connect(func() -> void: _change_from_menu(restart_round))
+	sp.difficulty_changed.connect(set_difficulty)
+	sp.lab_mode_changed.connect(set_lab_mode)
 	sp.practice_selected.connect(_on_practice_selected)
 	sp.reset_progress_requested.connect(_reset_progress)
 	sp.quit_to_lab_requested.connect(_quit_to_title)
@@ -126,14 +134,18 @@ func _ready() -> void:
 		progress = Progression.new()
 		progress.path = "user://autoplay_progress.cfg"
 		start = autoplay.scenario
-	load_scenario(start)
+	var with_title := TitleScreen.wanted()
+	if with_title and not settings.reduced_motion:
+		activity.start_attract(self)
+	else:
+		load_scenario(start if not with_title else next_up())
 	dev = DevTools.attach(self)
 	# Compile every effect's shaders once, out of sight under the floor, so the first
 	# lava or lightning of a session doesn't hitch or flash unlit.
 	body_views.pool.prewarm(Vector3(0, -6, 0))
-	if TitleScreen.wanted():
+	if with_title:
 		_add_coach()
-		open_title()
+		_show_title()
 
 
 func load_scenario(id: String) -> void:
@@ -197,9 +209,11 @@ func load_scenario(id: String) -> void:
 	if not _keep_stage:
 		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
 		hub.release_all()
-		progress.last_scenario = scenario_id
-		progress.save()
+		if not activity.attract:
+			progress.last_scenario = scenario_id
+			progress.save()
 	activity.begin(self)
+	_teach()
 	if autoplay:
 		autoplay.bind(self)
 
@@ -218,7 +232,7 @@ func reset_round(round_no: int) -> void:
 
 ## Duel state for the HUD: {active, phase, round, wins_player, ...} (docs/GAME_DESIGN.md).
 func match_info() -> Dictionary:
-	return activity.match_info()
+	return activity.match_info(self)
 
 
 ## Lesson state for the HUD: {active, title, step, count, goal, done, steps: [...]}.
@@ -238,6 +252,30 @@ func rematch() -> void:
 	load_scenario(_asked_id if _asked_id.get_slice("@", 0) == scenario_id else scenario_id)
 
 
+## The menu's Restart: a duel from round one, a lesson from its first step, a trial with a fresh clock.
+func restart() -> void:
+	rematch()
+
+
+## This round of the duel again; the rounds already decided stand. What was lost in it still counts for the medal.
+func restart_round() -> void:
+	var d := activity.duel
+	if d == null or d.phase == "result":
+		restart()
+		return
+	if d.phase == "fight":
+		d.damage_taken += Sim.HEALTH_MAX - player.health
+	if d.phase != "ko":
+		d._enter("intro")
+		reset_round(d.round_no)
+
+
+## Where the Training Path goes on; Free Spar once it is finished.
+func next_up() -> String:
+	var id := TrainingPath.next_open(progress)
+	return id if id != "" else "spar"
+
+
 ## The next open item on the training path (what next_id in match_info, lesson_info, trial_info names).
 ## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
@@ -251,7 +289,19 @@ func next_activity() -> void:
 func set_difficulty(level: int) -> void:
 	progress.difficulty = clampi(level, 0, 2)
 	progress.save()
+
+
+## Every technique and every item of the path, for trying things out. Counts from the next court on.
+func set_lab_mode(on: bool) -> void:
+	progress.lab_mode = on
+	progress.save()
+	_refresh_menu.call_deferred()
+
+
+func _refresh_menu() -> void:
 	hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
+	if title:
+		title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
 
 
 ## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching
@@ -299,15 +349,29 @@ func _apply_settings() -> void:
 	cam.shake_scale = settings.screen_shake
 	cam.reduced_motion = settings.reduced_motion
 	activity.apply_settings(settings)
+	hud.device = hub.last_device
 	hud.show_debug = settings.show_debug
 	fx.settings = settings
 	audio.apply_settings(settings)
+	if activity.attract:
+		AudioBuses.set_volume(AudioBuses.SFX, settings.sfx_volume * ATTRACT_SFX)
+
+
+## Opens the pause menu, on `page` if one is given.
+func open_menu(page: int = SettingsPanel.Page.MAIN) -> void:
+	if title and not title.is_leaving():
+		return
+	hub.open_settings()
+	_on_pause()
+	if page != SettingsPanel.Page.MAIN:
+		hub.settings_panel.show_page(page)
 
 
 func _on_pause() -> void:
 	if title and not title.is_leaving():
 		return
-	hub.settings_panel.set_overview(String(scen_def.get("title", "")), hud.objective_text(), hud.challenge_text, player.element)
+	hub.settings_panel.set_overview({"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
+		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device})
 	hud.visible = false
 	_paused = true
 	get_tree().paused = true
@@ -315,10 +379,10 @@ func _on_pause() -> void:
 
 
 func _resume() -> void:
-	if not _paused:
-		return
 	if title and not title.is_leaving():
 		title.grab_default_focus()    # a menu page over the title closed: the title stays up
+		return
+	if not _paused:
 		return
 	hud.visible = true
 	_paused = false
@@ -333,37 +397,41 @@ func _resume_and_close() -> void:
 	_resume()
 
 
+## The menu closes over a covered picture; the load happens behind it.
+func _change_from_menu(what: Callable) -> void:
+	_resume_and_close()
+	what.call()
+	activity.uncover(self)
+
+
 func _on_practice_selected(id: Variant) -> void:
 	var sid := String(id)
 	if title:
-		leave_title()
-	if sid == "__lab_mode":
-		progress.lab_mode = not progress.lab_mode
-		progress.save()
-		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
-		load_scenario(scenario_id)
-		hud.toast("Lab mode " + ("on" if progress.lab_mode else "off"))
-	elif sid == "__next":
-		load_scenario(TrainingPath.next_open(progress))
-	elif sid == "__difficulty":
-		set_difficulty((progress.difficulty + 1) % 3)
-		hud.toast("Rivals: %s" % Rivals.LEVEL_NAMES[progress.difficulty])
-		if scen_def.has("duel"):
-			load_scenario(scenario_id)
+		leave_title(sid)
 	else:
-		load_scenario(sid)
-	_resume_and_close()
+		_change_from_menu(func() -> void: load_scenario(sid))
 
 
 # ---------------------------------------------------------------- title and coach
 
-## Shows the title over the live court: rendering goes on, the simulation and play input are held.
+## Shows the title over a demonstration duel seen by a circling camera; with reduced motion over a held picture of the
+## court the player will start on.
 func open_title() -> void:
 	if title:
 		return
+	activity.uncover(self)
+	if settings.reduced_motion:
+		load_scenario(next_up())
+	else:
+		activity.start_attract(self)
+	_show_title()
+
+
+func _show_title() -> void:
 	title = TitleScreen.new()
 	title.settings = settings
-	title.subtitle = String(scen_def.get("title", ""))
+	title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
+	title.live = activity.attract
 	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
 	var layer := CanvasLayer.new()
 	layer.name = "TitleLayer"
@@ -374,35 +442,61 @@ func open_title() -> void:
 	title.continue_requested.connect(leave_title)
 	title.page_requested.connect(hub.settings_panel.open_page)
 	title.ui_sound.connect(audio.ui)
-	_paused = true
+	_paused = not activity.attract       # the demonstration goes on; a held picture stands
 	hub.release_all()
 	hub.controls_visible = false
 	hub.process_mode = Node.PROCESS_MODE_DISABLED
 	hud.visible = false
+	_apply_settings()
 
 
-func leave_title() -> void:
+## Into play: the item the Training Path is at, or `id`.
+func leave_title(id: String = "") -> void:
 	if title == null or title.is_leaving():
 		return
 	title.leave()
+	var to := id if id != "" else title.target
+	if activity.attract:
+		activity.change(self, func() -> void: _begin_play(to))
+		return
+	if to != scenario_id:
+		load_scenario(to)
+	_begin_play("")
+
+
+func _begin_play(id: String) -> void:
 	_paused = false
+	if activity.attract:
+		activity.stop_attract(self, id)
+		_apply_settings()
 	hub.process_mode = Node.PROCESS_MODE_INHERIT
 	hub.controls_visible = true
 	hud.visible = true
 	hud.show_banner()
-	if coach:
-		coach.start()
+	_teach()
 
 
-## The menu's Title screen row. Scripted launches have no title: they return to the flagship drill.
+## The menu's way out. Scripted launches have no title: they return to the flagship drill.
 func _quit_to_title() -> void:
-	if not TitleScreen.wanted():
-		load_scenario("molten_exchange")
-		_resume_and_close()
-		return
-	load_scenario(scenario_id)
 	_resume_and_close()
-	open_title()
+	if TitleScreen.wanted():
+		open_title()
+	else:
+		load_scenario("molten_exchange")
+
+
+## The coach is for players who go straight to a free court. On the Training Path the lessons teach, and the first one
+## finished ends the coach for good.
+func _teach() -> void:
+	if coach == null or activity.attract or (title and not title.is_leaving()):
+		return
+	if progress.items.has("les_move") and settings.coach_hints:
+		settings.coach_hints = false
+		settings.save()
+	if activity.duel != null or activity.lesson != null or activity.trial_info(self).active:
+		coach.stop(false)
+	else:
+		coach.start()
 
 
 func _add_coach() -> void:
@@ -420,6 +514,7 @@ func _add_coach() -> void:
 func _reset_progress() -> void:
 	progress.reset()
 	load_scenario(scenario_id)
+	_refresh_menu()
 
 
 func _exit_tree() -> void:
@@ -599,23 +694,12 @@ func _challenges(evs: Array[Dictionary]) -> void:
 	if _challenge_n != before:
 		_update_challenge_text()
 		if _challenge_n >= int(ch.count):
-			var again := progress.is_done(ch.id)
-			var medal_text := activity.trial_done(self)
-			if again and medal_text == "":
-				return            # done before and no better this time
+			activity.trial_done(self)        # the result card says what it took and what it earned
 			progress.complete(ch.id, ch.unlock)
 			audio.ui("unlock")
 			Haptics.play("transform")
-			hud.toast(medal_text if again else mastery_toast(ch))
 			_update_challenge_text()
 			hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
-
-
-## Practice kits often grant the technique already, so the unlock is named for what it
-## changes: the player's own Free Spar loadout.
-static func mastery_toast(ch: Dictionary) -> String:
-	var tech := UiText.technique_name(ch.unlock) + " "
-	return "Mastered %s — %snow in your Free Spar kit" % [ch.title, "" if tech.nocasecmp_to(ch.title + " ") == 0 else tech]
 
 
 func _update_challenge_text() -> void:

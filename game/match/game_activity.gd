@@ -9,6 +9,10 @@ extends RefCounted
 const RESULT_LOCK_S := 1.2         # result stays up at least this long before a press moves on
 const SKIP_INTRO_S := 0.7
 const FADE_S := 0.28
+const AUTO_NEXT_S := 3.2           # after a finished lesson, until the next item starts by itself
+const FADE_LAYER := 60             # over the court, under the HUD: between rounds
+const COVER_LAYER := 105           # over HUD and controls, under title and menus: between activities
+const ATTRACT_DUEL := "duel_warden@1"
 
 var duel: DuelMatch = null
 var lesson: LessonTracker = null
@@ -17,8 +21,6 @@ var hit_stop := HitStop.new()
 var trial_time := 0.0              # seconds spent on the current trial attempt
 var trial_rank := 0                # medal earned in this attempt (0 = none yet)
 var trial_end := 0.0               # seconds since the trial was finished
-## Plain HUD only: seconds after finishing a lesson before the next item loads (0 = never).
-var auto_next_s := 4.0
 
 ## >= 0: the player's fighter is played by ScriptedPlayer at this skill (attract mode, captures:
 ## `--player=ai` or `--player=ai:0.7`). Camera input still works.
@@ -27,12 +29,12 @@ var demo_skill := -1.0
 var _demo: ScriptedPlayer = null
 var _fade: ColorRect = null
 var _fade_a := 0.0
+var _then := Callable()            # what happens once the picture is covered
 var _slow := 0.0
 var _next_t := 0.0
 var _keep_lesson := false
 var _kept_time := -1.0             # trial clock carried over a knockdown
 var _first_time := false           # this attempt unlocked the trial's technique
-var _card: MatchCard = null        # plain match interface, while the HUD has none
 var _was_quiet := false
 var _leaving := false              # next / rematch already asked for
 ## Attract mode: two rivals' worth of fighting for a title screen. No player input, interface, staged shots
@@ -69,8 +71,8 @@ func begin(g: Game) -> void:
 	_first_time = false
 	_next_t = 0.0
 	_leaving = false
+	_then = Callable()
 	_relax(g)
-	_add_card(g)
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
 	_demo = ScriptedPlayer.new(g.world, g.player, skill, g._seed) if skill >= 0.0 else null
 	_begin(g)
@@ -96,13 +98,12 @@ func _begin(g: Game) -> void:
 		lesson = LessonTracker.from_def(g.scen_def)
 	_keep_lesson = false
 	props = LessonProps.from_def(g.scen_def) if lesson != null else null
-	if lesson != null:
-		_show_lesson(g)
 
 
 ## Title screens: two fighters at it for as long as nobody interrupts, seen by the circling camera.
-func start_attract(g: Game, duel_id: String = "duel_warden@1") -> void:
+func start_attract(g: Game, duel_id: String = ATTRACT_DUEL) -> void:
 	attract = true
+	Haptics.muted = true
 	g.load_scenario(duel_id)
 
 
@@ -111,6 +112,7 @@ func stop_attract(g: Game, next_id: String = "") -> void:
 	if not attract:
 		return
 	attract = false
+	Haptics.muted = false
 	g.load_scenario(next_id if next_id != "" else TrainingPath.next_open(g.progress))
 
 
@@ -134,14 +136,8 @@ func gate(g: Game, f: InputFrame) -> void:
 		g.intents[g.opponent.id] = _entrance(g) if duel != null and duel.phase == "intro" and duel.round_no == 1 else ActorIntent.new()
 	if attract:
 		return
-	if duel != null and duel.phase == "intro":
-		if f.attack_pressed:
-			_skip(g)
-	elif g.autoplay == null and not hud_handles(g, "match_info" if duel != null else "trial_info"):
-		if f.attack_pressed:
-			_leave(g, true)
-		elif f.guard_pressed:
-			_leave(g, false)
+	if duel != null and duel.phase == "intro" and f.attack_pressed:
+		skip_intro()
 
 
 ## Nobody acts: a duel outside its rounds, or a finished trial waiting for "next" or "retry".
@@ -151,21 +147,51 @@ func _held_still(g: Game) -> bool:
 	return trial_rank > 0 and g.autoplay == null
 
 
-func _skip(g: Game) -> void:
+func skip_intro() -> void:
 	if duel != null and duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
 		duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
 
 
-## The result has been read: on to the next item, or the same again.
-func _leave(g: Game, forward: bool) -> void:
+## The result card's buttons: on to the next item, or the same again.
+func leave(g: Game, forward: bool) -> void:
 	var shown := duel.t if duel != null and duel.phase == "result" else trial_end
-	if _leaving or shown < RESULT_LOCK_S:
+	if shown >= RESULT_LOCK_S:
+		change(g, g.next_activity if forward else g.rematch)
+
+
+## Covers the picture, does `what` (load another activity) and uncovers it again. One change at a time.
+func change(g: Game, what: Callable) -> void:
+	if _leaving:
 		return
 	_leaving = true
-	if forward:
-		g.next_activity.call_deferred()
-	else:
-		g.rematch.call_deferred()
+	_then = what
+	_layer(g, COVER_LAYER)
+
+
+## Starts out covered: the load has already happened.
+func uncover(g: Game) -> void:
+	_layer(g, COVER_LAYER)
+	_fade_a = 1.0
+	_draw_fade()
+
+
+func _layer(g: Game, z: int) -> void:
+	if _fade == null:
+		var layer := CanvasLayer.new()
+		layer.name = "FadeLayer"
+		g.add_child(layer)
+		_fade = ColorRect.new()
+		_fade.color = Color(0.03, 0.03, 0.04, 0.0)
+		_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(_fade)
+	(_fade.get_parent() as CanvasLayer).layer = z
+
+
+func _draw_fade() -> void:
+	if _fade != null:
+		_fade.visible = _fade_a > 0.0
+		_fade.color.a = smoothstep(0.0, 1.0, _fade_a)
 
 
 ## The rival shows what they are about (Rivals: "entrance"): held buttons, broken off before release.
@@ -236,47 +262,35 @@ func update(g: Game, dt: float) -> void:
 		_pose_t -= dt
 		if _pose_t <= 0.0 and _pose_t + dt > 0.0:
 			_play_clip(g, _posing, EASY_CLIP, 1e6)
-	_dress(g)
-	var want := 0.0
-	if duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S:
-		want = 1.0
-	_fade_a = move_toward(_fade_a, want, dt / FADE_S)
-	if _fade_a > 0.0 and _fade == null:
-		var layer := CanvasLayer.new()
-		layer.layer = 60               # over the court, under the HUD
-		g.add_child(layer)
-		_fade = ColorRect.new()
-		_fade.color = Color(0.03, 0.03, 0.04, 0.0)
-		_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(_fade)
-	if _fade != null:
-		_fade.visible = _fade_a > 0.0
-		_fade.color.a = smoothstep(0.0, 1.0, _fade_a)
+	_dress(g, dt)
+	var between: bool = duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S
+	if between and _fade_a <= 0.0 and not _then.is_valid():
+		_layer(g, FADE_LAYER)
+	_fade_a = move_toward(_fade_a, 1.0 if between or _then.is_valid() else 0.0, minf(dt, 0.05) / FADE_S)
+	_draw_fade()
+	if _then.is_valid() and _fade_a >= 1.0:
+		var what := _then
+		_then = Callable()
+		_leaving = false
+		what.call()
 
 
-## Between rounds the picture belongs to the fighters: no bars, no lock marker, no touch controls.
-## The controls come back a moment before the round, so a thumb can already be down.
-func _dress(g: Game) -> void:
-	if _card != null:
-		_card.show_state(match_info() if not attract and not hud_handles(g, "match_info") else {"active": false},
-			trial_info(g) if not attract and not hud_handles(g, "trial_info") else {"active": false})
-		if duel != null and duel.phase == "ko" and duel.t >= MatchCard.KO_DELAY_S and not _said:
-			_said = true
-			_card.place_call(_fighter_boxes(g))
+## Hands the state of play to the HUD. Between rounds the picture belongs to the fighters: the HUD puts its gauges
+## away by itself (Hud.bars_visible), the lock marker and the touch controls go here. The controls come back a moment
+## before the round, so a thumb can already be down.
+func _dress(g: Game, dt: float) -> void:
+	g.hud.device = g.hub.last_device
+	g.hud.show_activity(match_info(g) if not attract else {"active": false}, trial_info(g), lesson_info(g), dt)
+	if duel != null and duel.phase == "ko" and duel.t >= MatchHud.KO_DELAY_S and not _said:
+		_said = true
+		g.hud.match_hud.place_call(_fighter_boxes(g))
 	if attract:
 		g.hud.visible = false
 		g.hub.controls_visible = false
-		if g.hub.target_marker != null:
-			g.hub.target_marker.modulate.a = 0.0
-		_was_quiet = true
-		return
 	var quiet := quiet_view()
 	if g.hub.target_marker != null:
 		g.hub.target_marker.modulate.a = 0.0 if quiet else 1.0
-	if quiet or _was_quiet:
-		if not hud_handles(g, "match_info"):
-			g.hud.visible = not quiet
+	if not attract and (quiet or _was_quiet):
 		var soon := duel != null and duel.phase == "intro" and duel.t > (DuelMatch.INTRO_S if duel.round_no == 1 else DuelMatch.ROUND_INTRO_S) - 0.7
 		if g.hub.controls_visible == (quiet and not soon):
 			g.hub.controls_visible = not quiet or soon
@@ -339,13 +353,18 @@ func _freeze(g: Game, on: bool) -> void:
 
 
 func apply_settings(s: GameSettings) -> void:
-	var v: Variant = s.get("hit_stop")        # optional slider, 0..1
-	hit_stop.strength = 0.0 if s.reduced_motion else clampf(float(v) if v != null else 1.0, 0.0, 1.0)
+	hit_stop.strength = 0.0 if s.reduced_motion else s.hit_stop
 
 
 ## Contract for HUDs: see docs/GAME_DESIGN.md.
-func match_info() -> Dictionary:
-	return duel.info() if duel != null else {"active": false}
+func match_info(g: Game = null) -> Dictionary:
+	if duel == null:
+		return {"active": false}
+	var d := duel.info()
+	d["round_result"] = duel.round_result
+	d["round_reason"] = duel.round_reason
+	d["best_time"] = float(g.progress.best_time.get(duel.item_id, 0.0)) if g != null else 0.0
+	return d
 
 
 ## The same for a trial: {"active": false} or the running clock, its limits and the result.
@@ -372,26 +391,6 @@ func lesson_info(g: Game) -> Dictionary:
 	return d
 
 
-## True when the HUD draws this itself (it has a property of that name: match_info, lesson_info or
-## trial_info); otherwise MatchCard, plain toasts and the objective line carry the whole flow.
-static func hud_handles(g: Game, what: String = "match_info") -> bool:
-	return what in g.hud
-
-
-func _add_card(g: Game) -> void:
-	if _card != null or (hud_handles(g, "match_info") and hud_handles(g, "trial_info")):
-		return
-	var layer := CanvasLayer.new()
-	layer.name = "MatchCardLayer"
-	layer.layer = 72                   # over the HUD, under the menus
-	g.add_child(layer)
-	_card = MatchCard.new()
-	layer.add_child(_card)
-	_card.skip_pressed.connect(func() -> void: _skip(g))
-	_card.next_pressed.connect(func() -> void: _leave(g, true))
-	_card.again_pressed.connect(func() -> void: _leave(g, false))
-
-
 # ------------------------------------------------------------------ duels
 
 func _stage_round(g: Game) -> void:
@@ -399,7 +398,6 @@ func _stage_round(g: Game) -> void:
 		return
 	if duel.round_no == 1 and not attract:
 		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, _light(g), Rivals.get_def(duel.rival_id).get("portrait", {}))
-	_say(g)
 
 
 ## The way the key light travels.
@@ -417,7 +415,6 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			g.ai.begin_round()
 			if not attract:
 				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
-			_say(g)
 		"ko":
 			_ko(g)
 		"reset":
@@ -435,10 +432,6 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			var win := g.player if duel.won() else g.opponent
 			g.cam.play_win(win.pos, (g.opponent if duel.won() else g.player).pos, _light(g))
 			_celebrate(g, win)
-			_say(g)
-		_:
-			if duel.fighting() and duel.t >= DuelMatch.FIGHT_FLASH_S and duel.t < DuelMatch.FIGHT_FLASH_S + Sim.DT:
-				_say(g)
 
 
 func _ko(g: Game) -> void:
@@ -453,7 +446,6 @@ func _ko(g: Game) -> void:
 			Engine.time_scale = 0.4
 	if loser != null and duel.round_result != "draw" and not attract:
 		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos)
-	_say(g)
 
 
 func _end_slow() -> void:
@@ -466,53 +458,30 @@ func _end_slow() -> void:
 
 func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
 	if lesson.done():
-		if _next_t > 0.0 and g.autoplay == null and not hud_handles(g, "lesson_info"):
+		if _next_t > 0.0 and g.autoplay == null:
 			_next_t -= Sim.DT
 			if _next_t <= 0.0:
-				g.next_activity.call_deferred()
+				# Nothing left on the path: let the player choose.
+				if TrainingPath.next_after(g.progress, lesson.id) != "":
+					change(g, g.next_activity)
+				else:
+					g.open_menu.call_deferred(SettingsPanel.Page.PATH)
 		return
 	match lesson.tick(g.world, g.player, evs):
-		"progress":
-			_show_lesson(g)
 		"step":
 			g.audio.ui("unlock")
-			g.hud.toast("✓")
-			_show_lesson(g)
 		"done":
 			g.progress.finish_item(lesson.id)
 			g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 			g.audio.ui("unlock")
-			_next_t = auto_next_s
-			_show_lesson(g)
-			var nx := TrainingPath.next_after(g.progress, lesson.id)
-			g.hud.toast("Lesson complete")
-			if nx != "":
-				g.hud.objective = "Next: %s" % String(Scenarios.get_def(nx).title)
-
-
-func _show_lesson(g: Game) -> void:
-	g.hud.challenge_text = lesson.line()
-	g.hud.objective = lesson.hint()
+			_next_t = AUTO_NEXT_S
 
 
 # ------------------------------------------------------------------ trials
 
-## Game's challenge counter reached its goal. Returns the toast to show ("" = nothing new).
-func trial_done(g: Game) -> String:
+## Game's challenge counter reached its goal: the clock stops, the medal is given.
+func trial_done(g: Game) -> void:
 	trial_rank = TrainingPath.trial_medal(g.scenario_id, trial_time)
 	_first_time = not g.progress.is_done(String(g.scen_def.challenge.id))
-	if trial_rank == 0:
-		return ""
-	var old := g.progress.medal(g.scenario_id)
-	g.progress.finish_item(g.scenario_id, trial_rank, trial_time)
-	if trial_rank <= old:
-		return ""
-	return "%s medal  %.1f s" % [Progression.MEDALS[trial_rank].capitalize(), trial_time]
-
-
-## The rest of the plain HUD steps back during a match: MatchCard says what there is to say.
-func _say(g: Game) -> void:
-	if hud_handles(g):
-		return
-	g.hud.objective = ""
-	g.hud.challenge_text = ""
+	if trial_rank > 0:
+		g.progress.finish_item(g.scenario_id, trial_rank, trial_time)

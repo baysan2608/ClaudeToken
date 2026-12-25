@@ -1,16 +1,20 @@
 class_name TitleScreen
 extends Control
-## Title screen over the live courtyard. It is up on the first frame of a normal launch (no intro to sit through) and is
-## skipped whenever --autoplay or --scenario is given. The game keeps rendering behind it with the simulation held; this
-## screen holds the camera low behind the player (update_camera, called by Game after the camera rig).
+## Title screen, up on the first frame of a normal launch (no intro to sit through) and skipped whenever the command line
+## asks for a scenario, a capture or a scripted player. Behind it two rivals fight for show (GameActivity's attract mode,
+## `live`): the circling camera is turned aside so they stand in the open right half. With reduced motion the court the
+## player will start on stands still instead, seen from low behind the player.
 ##
-## Continue resumes the last scenario; Practice, Training Path, Settings and Controls open the shared menu pages.
+## Continue leads to the Training Path's next item and says which one; on an empty save the button says Play.
 
 signal continue_requested
 signal page_requested(page: int)
 signal ui_sound(sound: String)
 
 const BLEND_S := 0.9
+const COVER_S := 0.34            # live: Game covers the picture within this time and changes the court behind it
+## A command line that names what to play or record goes straight there.
+const SCRIPTED: Array[String] = ["--autoplay", "--scenario", "--player=", "--shots=", "--duel="]
 ## The shot: low behind the player's shoulder, the rival further off, both in the open right half of the frame.
 const SHOT_BACK := 4.4
 const SHOT_SIDES: Array[float] = [0.36, -0.36, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2]   # rad around the player; the first with room is used
@@ -21,7 +25,11 @@ const SWAY := 0.16               # rad, slowly there and back
 const SWAY_S := 44.0
 
 var settings: GameSettings
-var subtitle := ""
+## Where the primary button leads (scenario id), and whether this is the very first start. Set with retarget().
+var target := ""
+var fresh := false
+## A demonstration duel runs behind this screen.
+var live := false
 
 var _u := 8.0
 var _rect := Rect2()
@@ -43,9 +51,18 @@ static func wanted() -> bool:
 
 static func skipped_by(args: PackedStringArray) -> bool:
 	for a in args:
-		if a.begins_with("--autoplay") or a.begins_with("--scenario"):
-			return true
+		for flag in SCRIPTED:
+			if a.begins_with(flag):
+				return true
 	return false
+
+
+## `id` is what the primary button starts.
+func retarget(id: String, first_start: bool) -> void:
+	target = id
+	fresh = first_start
+	if is_inside_tree():
+		_build()
 
 
 func _init() -> void:
@@ -80,7 +97,7 @@ func leave() -> void:
 	for b in _buttons:
 		b.disabled = true
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if settings.reduced_motion or not is_inside_tree():
+	if (settings.reduced_motion and not live) or not is_inside_tree():
 		_blend = 1.0
 		modulate.a = 0.0
 		return
@@ -95,6 +112,11 @@ func finished() -> bool:
 ## Called every frame after CameraRig.update_rig: overrides the camera while the title is up, then blends back.
 func update_camera(rig: CameraRig, dt: float) -> void:
 	var c := rig.cam
+	if live:
+		_t += dt
+		_blend += minf(dt, 0.05) / COVER_S if _leaving else 0.0
+		c.transform = Transform3D.IDENTITY if finished() else Transform3D(Basis(Vector3.UP, atan(_place() * _half_w(c))), Vector3.ZERO)
+		return
 	if _leaving:
 		_blend = minf(1.0, _blend + dt / BLEND_S)
 		c.transform = Transform3D.IDENTITY
@@ -113,13 +135,20 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 				_side = s
 	var a := _side + (0.0 if settings.reduced_motion else SWAY * sin(TAU * _t / SWAY_S))
 	var pos := _stand + Vector3(0, SHOT_H, 0) - _facing.rotated(Vector3.UP, a) * _room(rig.arena, a)
-	var vs := get_viewport_rect().size
-	var half_w := tan(deg_to_rad(c.fov) * 0.5) * vs.x / maxf(vs.y, 1.0)
 	var shot := Transform3D(Basis.IDENTITY, pos).looking_at(_stand + Vector3(0, SHOT_H - 0.12, 0), Vector3.UP)
-	var place := lerpf(SHOT_PLACE.x, SHOT_PLACE.y, clampf(remap(vs.x / maxf(vs.y, 1.0), 1.33, 2.16, 0.0, 1.0), 0.0, 1.0))
-	shot.basis = Basis(Vector3.UP, atan(place * half_w)) * shot.basis
+	shot.basis = Basis(Vector3.UP, atan(_place() * _half_w(c))) * shot.basis
 	c.global_transform = shot
 	_exit_from = shot
+
+
+func _place() -> float:
+	var vs := get_viewport_rect().size
+	return lerpf(SHOT_PLACE.x, SHOT_PLACE.y, clampf(remap(vs.x / maxf(vs.y, 1.0), 1.33, 2.16, 0.0, 1.0), 0.0, 1.0))
+
+
+func _half_w(c: Camera3D) -> float:
+	var vs := get_viewport_rect().size
+	return tan(deg_to_rad(c.fov) * 0.5) * vs.x / maxf(vs.y, 1.0)
 
 
 ## How far back the camera can go at that angle before it meets a wall.
@@ -156,9 +185,9 @@ func _build() -> void:
 	_box.position = Vector2(_rect.position.x + 1.0 * _u, 0)
 	_box.custom_minimum_size.x = 58.0 * _u
 	add_child(_box)
-	_add("Continue", UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
-	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))
+	_add("Play" if fresh else "Continue", UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
 	_add("Training Path", UiStyle.Glyph.PATH, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PATH))
+	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))
 	_add("Settings", UiStyle.Glyph.SETTINGS, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.SETTINGS))
 	_add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
 	_box.size = _box.get_combined_minimum_size()
@@ -174,9 +203,9 @@ func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable)
 		if not _leaving:
 			ui_sound.emit("ui_select")
 			on_press.call())
-	if primary and subtitle != "":
-		# "CONTINUE" with the scenario it returns to on the same line.
-		var l := MenuWidgets.label(subtitle, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), Color(UiStyle.INK_DARK, 0.85))
+	if primary and target != "":
+		# "CONTINUE" with what it leads to on the same line.
+		var l := MenuWidgets.label(UiText.up_next(target), UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), Color(UiStyle.INK_DARK, 0.85))
 		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		l.offset_right = -2.6 * _u
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
