@@ -17,8 +17,7 @@ const TESTS := {
 }
 ## What the camera does not do yet in a window taller than wide (docs/PERF.md, "Window shapes"). Take a line out once it does.
 const WAITING := {
-	"test_threat_arrows_stand_clear_and_point_right": ["third"],
-	"test_title_films_both_fighters_beside_the_menu": ["tall", "half", "third"],
+	"test_title_films_both_fighters_beside_the_menu": ["third"],
 }
 
 

@@ -792,6 +792,7 @@ func _apply() -> void:
 		var k := smoothstep(0.0, 1.0, _blend)
 		pose = _between(pose, k)
 		fov = lerpf(fov, _pose_fov, k)
+	fov = wide_enough(fov)
 	view = pose
 	view_fov = fov
 	if cam == null:
@@ -807,6 +808,12 @@ func _apply() -> void:
 		cam.rotation.z = 0.0
 	if _knock != Vector3.ZERO and _shot == "":
 		cam.position += pose.basis.inverse() * _knock
+
+
+## In a window narrower than 4:3 the lens opens so that as much is seen from side to side as at 4:3.
+func wide_enough(fov: float) -> float:
+	var a := _aspect()
+	return fov if a >= 1.333 else minf(96.0, rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) * 1.333 / a)))
 
 
 ## Pose k (0 follow .. 1 staged) of the way: the eye travels and the look target travels, and the view

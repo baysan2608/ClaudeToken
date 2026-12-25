@@ -4,6 +4,10 @@ For somebody who has never published an app. Nothing in this repository buys, up
 **You** needs your Mac, your Apple account or your decision. Apple's rules below were read in December 2026; check the linked page
 names in App Store Connect Help when you get there, because they change.
 
+## Trying it on your own iPad
+Connect the iPad to the Mac and run `tools/scripts/ipad.sh`. It exports, builds, signs, installs and starts the game, and opens Xcode with the
+remaining steps when something is missing. Tested on Linux with stand-ins for the Mac tools, not yet on a Mac.
+
 ## 0. What is ready
 | Item | State |
 |---|---|

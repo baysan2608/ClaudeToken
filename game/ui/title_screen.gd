@@ -235,7 +235,7 @@ func _film(arena: ArenaMap, dt: float) -> void:
 func _hopeless() -> bool:
 	var a := pair[0] - _eye
 	var b := pair[1] - _eye
-	return _aim.z >= _tan(FILM_FOV_MAX) - 0.001 or minf(Vector2(a.x, a.z).length(), Vector2(b.x, b.z).length()) < 1.6
+	return _aim.z >= _tan(_fov_max()) - 0.001 or minf(Vector2(a.x, a.z).length(), Vector2(b.x, b.z).length()) < 1.6
 
 
 ## Puts the lens at the best place there is, at once.
@@ -280,6 +280,12 @@ static func _tan(deg: float) -> float:
 
 ## The part of the picture that belongs to the fighters, from and to (-1..1): beside the menu, and beside the name where
 ## that costs little. Where the name reaches far into the picture (tablet), they stand below it: see _band.
+## A window taller than wide needs a wider lens to get both in beside the menu.
+func _fov_max() -> float:
+	var s := get_viewport_rect().size
+	return clampf(FILM_FOV_MAX * 1.333 * s.y / s.x, FILM_FOV_MAX, 110.0)
+
+
 func open_part() -> Vector2:
 	var w := get_viewport_rect().size.x
 	var from := _box.position.x + _box.size.x + 1.5 * _u
@@ -353,7 +359,7 @@ func _frame(eye: Vector3, from: Vector3, lens: float, hold: bool = false) -> Vec
 				var at := Vector2(v.dot(r), v.dot(up)) / z
 				lo = lo.min(at - Vector2(body / z, 0.0))
 				hi = hi.max(at + Vector2(body / z, 0.0))
-		aim.z = clampf(maxf((hi.x - lo.x) / (part.y - part.x), (hi.y - lo.y) / (band.y - band.x)), lens, _tan(FILM_FOV_MAX))
+		aim.z = clampf(maxf((hi.x - lo.x) / (part.y - part.x), (hi.y - lo.y) / (band.y - band.x)), lens, _tan(_fov_max()))
 		# Turning right by x moves them left by x: anything between these two keeps them inside.
 		var x := Vector2(hi.x - part.y * aim.z, lo.x - part.x * aim.z)
 		var y := Vector2(hi.y - band.y * aim.z, lo.y - band.x * aim.z)
@@ -384,7 +390,7 @@ func _film_cost(arena: ArenaMap, az: float, lens: float, enough: float) -> float
 		return 20.0
 	# Pushed up against something the lens has to open; past its widest the two do not fit.
 	var wide := _frame(eye, Vector3(az + PI, 0.0, 0.0), _tan(lens)).z
-	if wide >= _tan(FILM_FOV_MAX):
+	if wide >= _tan(_fov_max()):
 		return 20.0
 	var tall := FILM_BODY.y * 0.5 / (maxf(a.length(), b.length()) * wide)
 	var cost := FILM_TINY * maxf(0.0, 1.0 - tall / FILM_SMALL) + FILM_BAD * maxf(0.0, wide / _tan(FILM_FOV_CALM) - 1.0)

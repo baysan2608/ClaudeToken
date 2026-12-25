@@ -30,6 +30,7 @@ exports to Xcode on a Mac.
 | Sim tests | `tools/scripts/godot.sh --headless -s res://tests/run_tests.gd` |
 | UI tests | `tools/scripts/godot.sh --headless -s res://tests/ui/run_ui_tests.gd` |
 | Script check | `tools/scripts/godot.sh --headless -s res://tests/check_scripts.gd` |
+| Straight onto the iPad | `tools/scripts/ipad.sh` on the Mac with the iPad connected: exports, builds, signs, installs, starts |
 | Xcode project | `tools/scripts/export_ios.sh <APPLE_TEAM_ID>` → `build/ios/Fourfold.xcodeproj` → Signing & Capabilities ▸ your team ▸ Run |
 | Record evidence | `tools/scripts/godot.sh --render --write-movie out.avi --fixed-fps 30 -- --autoplay=<flagship|show_earth|show_water|show_air|show_fire>:<s>` |
 | Soak | `tools/scripts/godot.sh --headless --fixed-fps 60 -- --autoplay=soak:600 --perf=<file.json>` |

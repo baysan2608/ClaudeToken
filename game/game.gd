@@ -232,11 +232,13 @@ func _launch() -> void:
 		dev = DevTools.attach(self)
 	else:
 		hub.settings_panel.dev_requested.connect(_first_dev_request, CONNECT_ONE_SHOT)
+	body_views.pool.patient = true
 	_warm_up()
 	_add_coach()
 	refresh_hud()
 	if body_views.pool.warming:
 		await body_views.pool.warmed
+	body_views.pool.patient = false
 	perf.reset_window()
 	launch.mark("ready")
 	var m := launch.marks

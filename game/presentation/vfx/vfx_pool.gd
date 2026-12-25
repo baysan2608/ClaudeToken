@@ -27,6 +27,8 @@ signal warmed
 
 ## Longest time prewarm() keeps the cover up while pipelines compile; later variants finish in the background.
 const COMPILE_BUDGET_MS: int = 3500
+## At the first start the title is up and nobody waits for the cover: nothing should be left over for the first fight.
+const PATIENT_BUDGET_MS: int = 21000
 ## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
 const CAPTURE_BUDGET_MS: int = 12000
 
@@ -34,6 +36,8 @@ const CAPTURE_BUDGET_MS: int = 12000
 var host: Node = null
 ## True from prewarm() until `warmed`.
 var warming: bool = false
+## Set while the launch sheet is up (Game._launch): prewarm() may take PATIENT_BUDGET_MS.
+var patient: bool = false
 
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
@@ -155,8 +159,9 @@ func _warm_cpu(at: Vector3, frames: int) -> void:
 		for node in nodes:
 			if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
 				node.call("advance", 0.016)
-	for node in nodes:
-		release(node)
+	for node: Variant in nodes:
+		if is_instance_valid(node):      # remake() may have come in between
+			release(node)
 	fields.clear()
 
 
@@ -189,7 +194,7 @@ func _warm_gpu(blocking: bool) -> void:
 		await tree.process_frame
 		if host != null:
 			host.process_mode = Node.PROCESS_MODE_DISABLED
-	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else COMPILE_BUDGET_MS)
+	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else (PATIENT_BUDGET_MS if patient else COMPILE_BUDGET_MS))
 	process_mode = Node.PROCESS_MODE_DISABLED      # nothing may finish and hide before it has been drawn
 	VfxMaterials.steady_sunlight(tree.root)
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -249,8 +254,9 @@ func _warm_gpu(blocking: bool) -> void:
 					await tree.process_frame
 			if WorkerThreadPool.is_task_completed(id):
 				WorkerThreadPool.wait_for_task_completion(id)
-	for node in nodes:
-		release(node)
+	for node: Variant in nodes:
+		if is_instance_valid(node):      # remake() may have come in between
+			release(node)
 	fields.clear()
 	process_mode = Node.PROCESS_MODE_INHERIT
 	if not blocking:
@@ -270,7 +276,7 @@ class WarmCover extends CanvasLayer:
 		name = "WarmCover"
 		layer = 110
 		process_mode = Node.PROCESS_MODE_ALWAYS
-		_r.color = Color(0.115, 0.105, 0.115)
+		_r.color = LaunchLoader.COLOR
 		_r.mouse_filter = Control.MOUSE_FILTER_STOP
 		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(_r)
@@ -376,6 +382,20 @@ func release_all() -> void:
 		var entry: Dictionary = _types[key]
 		for node in entry.active.duplicate():
 			release(node)
+
+
+## Forgets every effect made so far, so that the next ones are made for the present quality: an effect decides once whether it reads
+## the screen. Only between two courts (Game._effects_quality): whoever still holds an effect lets go of it in the same frame.
+func remake() -> void:
+	release_all()
+	for e: Dictionary in _types.values():
+		for n: Node in e.free:
+			_owner_of.erase(n.get_instance_id())
+			n.queue_free()
+		e.free.clear()
+	if _fields != null:
+		_fields.queue_free()
+		_fields = null
 
 
 ## {key: [active, free]} for debug overlays.

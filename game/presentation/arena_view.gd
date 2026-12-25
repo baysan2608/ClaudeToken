@@ -114,7 +114,7 @@ class Veil extends CanvasLayer:
 		name = "Veil"
 		layer = 100      # over HUD and touch controls (70, 80), under the settings panel (120)
 		process_mode = Node.PROCESS_MODE_ALWAYS
-		_r.color = Color(0.115, 0.105, 0.115)
+		_r.color = LaunchLoader.COLOR
 		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(_r)
