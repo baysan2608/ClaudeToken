@@ -13,7 +13,7 @@ const SCREENS := {
 }
 const CLOSE := 4.0
 const MINE := 0.36               # m: half the width of the player in a fighting stance, arms and cloth included
-const HALF := 0.4                # more of the rival's upper body than this out of sight counts as unseen
+const HIDDEN := 0.4                # more of the rival's upper body than this out of sight counts as unseen
 
 
 func _init() -> void:
@@ -131,7 +131,7 @@ static func watch(reel: Dictionary, screen: String, side: float) -> Dictionary:
 		var p: Vector3 = reel.p[k]
 		var o: Vector3 = reel.o[k]
 		rig.update_rig(Sim.DT, p, o, reel.threat[k])
-		var why := hidden(rig, p, o)
+		var why := hidden(rig, p, o, l)
 		var close := p.distance_to(o) < CLOSE
 		out.n += 1
 		out.close += int(close)
@@ -159,21 +159,29 @@ static func in_picture(rig: CameraRig, at: Vector3) -> bool:
 	return q.z < -0.05 and absf(q.y) < -q.z * t and absf(q.x) < -q.z * t * rig._aspect()
 
 
-## Why the rival's upper body (hips to head) can't be made out: "covered" by the player, "outside" the picture, behind a
-## "pillar", or "" when it can.
-static func hidden(rig: CameraRig, p: Vector3, o: Vector3) -> String:
+## Why the rival's upper body (hips to head) can't be made out: "covered" by the player, "outside" the picture or under one
+## of the buttons, behind a "pillar", or "" when more than half of it can. `l`: the touch layout of that screen.
+static func hidden(rig: CameraRig, p: Vector3, o: Vector3, l: TouchLayout) -> String:
 	var torso := rig.screen_box(o + Vector3(0, 0.9, 0), 0.25, 0.9)
 	if torso.get_area() <= 0.0:
 		return "outside"
-	# The buttons begin at `room` on the thumb's side.
-	var room := 1.0
-	if rig is HandedCamera:
-		room = (rig as HandedCamera).room
-	var free := Rect2(-1, -1, 1.0 + room, 2) if not rig is HandedCamera or (rig as HandedCamera).side > 0.0 else Rect2(-room, -1, 1.0 + room, 2)
-	if torso.intersection(free).get_area() < (1.0 - HALF) * torso.get_area():
-		return "outside"
+	var me := rig.screen_box(p, MINE, 1.75)
+	var out := 0
+	var behind := 0
+	for i in 5:
+		for j in 8:
+			var q := torso.position + torso.size * Vector2((i + 0.5) / 5.0, (j + 0.5) / 8.0)
+			var px := Vector2((q.x + 1.0) * 0.5, (1.0 - q.y) * 0.5) * l.viewport_size
+			var gone := absf(q.x) > 1.0 or absf(q.y) > 1.0
+			for id in TouchLayout.COUNT:
+				gone = gone or (id != TouchLayout.Id.CANCEL and px.distance_to(l.centers[id]) < l.radii[id])
+			if gone:
+				out += 1
+			elif me.has_point(q):
+				behind += 1
+	if out + behind > HIDDEN * 40.0:
+		return "outside" if out > behind else "covered"
 	var arena: ArenaMap = rig.arena
 	if not arena.has_los(rig.view.origin, o + Vector3(0, 1.6, 0)) and not arena.has_los(rig.view.origin, o + Vector3(0, 1.1, 0)):
 		return "pillar"
-	var me := rig.screen_box(p, MINE, 1.75)
-	return "covered" if me.intersection(torso).get_area() > HALF * torso.get_area() else ""
+	return ""

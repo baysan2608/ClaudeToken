@@ -110,8 +110,8 @@ func boon_data() -> Dictionary:
 	var q: Dictionary = match_info.gauntlet
 	if q.offer.is_empty():
 		return {}
-	return {"key": "boon %d" % q.fight, "t": match_info.phase_time, "fight": q.beaten, "fights": q.fights, "health": q.health, "mended": q.mended,
-		"next": Rivals.get_def(q.next_rival).name, "offer": q.offer, "boons": q.boons}
+	return {"key": "boon %d" % q.fight, "t": match_info.phase_time, "fight": q.beaten, "fights": q.fights, "mended": q.mended,
+		"next": Rivals.get_def(q.next_rival).name, "offer": q.offer}
 
 
 ## The whole run on the ordinary result card.

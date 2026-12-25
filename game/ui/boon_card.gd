@@ -14,25 +14,27 @@ var cards: Array[MenuWidgets.Card] = []
 var _live := false
 
 
-## d: {t, fight, fights, points, health, mended, next, offer, boons} (MatchHud.boon_data).
+## d: {t, fight, fights, mended, next, offer} (MatchHud.boon_data).
 func _init(d: Dictionary, u: float, _w: float) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	theme = UiStyle.build_theme(u, false)
-	add_theme_stylebox_override("panel", UiBox.make(Color(0.115, 0.12, 0.138, 0.95), Color(0.055, 0.06, 0.072, 0.96), Color(UiStyle.BRONZE, 0.95), maxf(1.0, 0.17 * u), 3.6 * u, 2.4 * u, 2.0 * u))
-	var col := MenuWidgets.vbox(1.0 * u)
+	add_theme_stylebox_override("panel", UiBox.make(Color(0.115, 0.12, 0.138, 0.95), Color(0.055, 0.06, 0.072, 0.96), Color(UiStyle.BRONZE, 0.95), maxf(1.0, 0.17 * u), 3.6 * u, 2.2 * u, 1.4 * u))
+	var col := MenuWidgets.vbox(0.7 * u)
 	add_child(col)
 	var top := MenuWidgets.hbox(1.4 * u)
 	col.add_child(top)
 	var words := MenuWidgets.vbox(0.2 * u)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(words)
-	words.add_child(MenuWidgets.heading("Choose a boon", UiStyle.T_HEAD, u, UiStyle.INK, 2))
-	words.add_child(MenuWidgets.body("Health %d, then %d. Next: %s" % [roundi(d.health), roundi(d.mended), d.next], u))
-	top.add_child(MenuWidgets.Pips.new(d.fight, d.fights, 3.0 * u))
+	words.add_child(MenuWidgets.heading("Choose a boon", 3.3, u, UiStyle.INK, 1))
+	words.add_child(MenuWidgets.body("Next: %s, with %d health" % [d.next, roundi(d.mended)], u))
+	var pips := MenuWidgets.Pips.new(d.fight, d.fights, 2.4 * u)
+	pips.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(pips)
 	for id: String in d.offer:
 		var b: Dictionary = Gauntlet.BOONS[id]
-		var c := MenuWidgets.Card.new(1.0 * u)
+		var c := MenuWidgets.Card.new(0.7 * u)
 		c.name = id
 		c.disabled = true
 		c.pressed.connect(func() -> void:
@@ -40,17 +42,15 @@ func _init(d: Dictionary, u: float, _w: float) -> void:
 				picked.emit(id))
 		var h := MenuWidgets.hbox(1.4 * u)
 		c.content.add_child(h)
-		h.add_child(MenuWidgets.Badge.new(int(b.element), UiStyle.element_color(int(b.element)), 7.2 * u))
+		h.add_child(MenuWidgets.Badge.new(int(b.element), UiStyle.element_color(int(b.element)), 5.8 * u))
 		var v := MenuWidgets.vbox(0.1 * u)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
 		v.add_child(MenuWidgets.heading(b.name, UiStyle.T_LABEL, u, UiStyle.INK, 1))
-		v.add_child(MenuWidgets.body(b.text, u))
+		v.add_child(MenuWidgets.label(b.text, UiStyle.body_font(false), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK, true))
 		col.add_child(c)
 		cards.append(c)
-	if not (d.boons as Array).is_empty():
-		col.add_child(MenuWidgets.body("You carry: " + ", ".join((d.boons as Array).map(func(q: String) -> String: return Gauntlet.BOONS[q].name)), u, UiStyle.INK_DIM))
 	advance(d, false)
 
 

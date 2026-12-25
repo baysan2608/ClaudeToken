@@ -10,19 +10,21 @@ extends RefCounted
 const ID := "gauntlet"
 const TITLE := "The Gauntlet"
 const OPENS_WITH := "duel_mason"            # beaten once, and the run is open
-const MEND := 35.0                          # health given back after a win
+const MEND := 45.0                          # health given back after a win
 const CHOICES := 3
+const DEEP_SKIN_KG := 10.0
 ## Level of each fight, by the difficulty the run was started at.
-const LADDER := [[0, 0, 0, 0, 1], [0, 1, 1, 1, 1], [1, 1, 2, 2, 2]]
+const WEIGHT := [0.75, 1.0, 1.25]           # ... and what a fight at that level is worth
+const LADDER := [[0, 0, 0, 0, 0], [0, 0, 1, 1, 1], [1, 1, 1, 2, 2]]
 
 ## What a boon does is a rule the simulation already has, with another number: ActorState.boons is read where that number
 ## is used, and matter and heat keep their books as ever.
 const BOONS := {
-	"quarry": {"element": 0, "name": "Quarry Hand", "text": "A charged boulder costs no more Focus than a thrown stone."},
+	"quarry": {"element": 0, "name": "Quarry Hand", "text": "A boulder costs no more Focus than a stone."},
 	"quick_wall": {"element": 0, "name": "Quick Wall", "text": "Raising a wall costs 3 Focus instead of 8."},
 	"deep_skin": {"element": 1, "name": "Deep Skin", "text": "Your waterskin holds 10 kg instead of 6."},
 	"strong_draw": {"element": 1, "name": "Strong Draw", "text": "Water comes to your hands twice as fast."},
-	"slow_coals": {"element": 2, "name": "Slow Coals", "text": "Stones you have touched stay hot three times as long."},
+	"slow_coals": {"element": 2, "name": "Slow Coals", "text": "Stones you touch stay hot three times as long."},
 	"banked_fire": {"element": 2, "name": "Banked Fire", "text": "The heat in your reserve no longer fades."},
 	"light_step": {"element": 3, "name": "Light Step", "text": "Evading costs half the Focus."},
 	"open_wind": {"element": 3, "name": "Open Wind", "text": "Your wind turns stones of up to 45 kg."},
@@ -33,7 +35,8 @@ var fight := 0                              # 0-based, the one being fought
 var health := Sim.HEALTH_MAX                # going into that fight
 var boons: Array[String] = []
 var offer: Array[String] = []               # to choose from now, [] when there is nothing to choose
-var points := 0.0
+var points := 0.0                           # with the levels' weight: what is saved as the best
+var marks := 0.0                            # the plain scores: what the medal goes by
 var time := 0.0
 var damage := 0.0
 var perfects := 0
@@ -94,7 +97,7 @@ func enter(a: ActorState, m: DuelMatch) -> void:
 	for b in boons:
 		a.boons[b] = true
 	if a.boons.has("deep_skin"):
-		a.skin_max = 10.0
+		a.skin_max = DEEP_SKIN_KG
 	m.to_win = 1
 	m.start_health = health
 	m.title = "Fight %d of %d" % [fight + 1, fight_count()]
@@ -110,7 +113,8 @@ func record(m: DuelMatch, health_left: float) -> void:
 	if not m.won():
 		over = true
 		return
-	points += maxf(0.0, m.score())
+	marks += maxf(0.0, m.score())
+	points += maxf(0.0, m.score()) * WEIGHT[level_of(fight, setting)]
 	beaten += 1
 	health = health_left
 	if beaten >= fight_count():
@@ -144,7 +148,7 @@ func choose(id: String) -> bool:
 
 ## 0..100+ like a duel's, over all five fights: the ones not reached count nothing.
 func score() -> float:
-	return points / fight_count()
+	return marks / fight_count()
 
 
 ## Medal rank by the duel's thresholds; only a finished run earns one, and silver at most on Relaxed.

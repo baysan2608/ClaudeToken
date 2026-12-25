@@ -6,6 +6,7 @@ extends RefCounted
 
 ## opts: rival, level, seed, skill, arena ("" = the duel's own), limit s, foe ("" = scripted player,
 ## or a rival id), foe_level, style (a StylePlayer in the player's place), kit (what the player has unlocked),
+## health and boons (a fight of the Gauntlet: what the player comes in with),
 ## measure (true: "measure" in the result holds DuelStats.out; the player is actor 1).
 static func run(opts: Dictionary) -> Dictionary:
 	var id := String(opts.get("rival", "mason"))
@@ -20,6 +21,11 @@ static func run(opts: Dictionary) -> Dictionary:
 	ai.begin_round()
 	if opts.has("kit"):
 		p.kit = (opts.kit as Dictionary).duplicate()
+	p.health = float(opts.get("health", Sim.HEALTH_MAX))
+	for b: String in opts.get("boons", []):
+		p.boons[b] = true
+	if p.boons.has("deep_skin"):
+		p.skin_max = Gauntlet.DEEP_SKIN_KG
 	var pilot: RefCounted
 	if String(opts.get("foe", "")) != "":
 		var fd := Rivals.get_def(opts.foe)

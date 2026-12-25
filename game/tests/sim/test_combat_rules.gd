@@ -53,7 +53,7 @@ func test_hit_actor_deduplicates_by_attack_id() -> void:
 		check(h.w.hit_actor(p, info) == "dup", "repeat %d with the same attack id is a dup" % k)
 	near(p.health, 90.0, 1e-9, "no extra damage from repeats")
 	check(h.w.hit_actor(p, _hit_info(o, 10.0, 5.0)) == "hit", "a new attack id hits again")
-	near(p.health, 80.0, 1e-9, "second attack applied")
+	near(p.health, 100.0 - 10.0 - 10.0 * CombatWorld.REELING, 1e-9, "second attack applied")
 	# Evaded attacks are deduplicated too: one 'evaded' event, then silence.
 	p.iframes = 1.0
 	var ev := _hit_info(o, 10.0, 5.0)

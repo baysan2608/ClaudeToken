@@ -273,16 +273,20 @@ func _process_intent(a: ActorState, it: ActorIntent) -> void:
 	if it.tech_cancel and a.buffered == "tech":
 		a.buffered = ""
 	var press := ""
-	if it.evade_pressed:
-		press = "evade"
-	elif it.guard_pressed:
-		press = "guard"
-	elif it.tech_pressed and not it.tech_cancel:
-		press = "tech"
-	elif it.attack_pressed:
-		press = "attack"
+	var second := ""           # two thumbs, one tick: defence first, the other button right after it
+	for p: Array in [["evade", it.evade_pressed], ["guard", it.guard_pressed], ["tech", it.tech_pressed and not it.tech_cancel], ["attack", it.attack_pressed]]:
+		if not p[1]:
+			continue
+		if press == "":
+			press = p[0]
+		elif second == "":
+			second = p[0]
+		else:
+			_refuse(a, p[0], "replaced")
 	if press != "":
 		if _try_start(a, press, it):
+			if a.buffered != "" and a.buffered != press:
+				_refuse(a, a.buffered, "replaced")
 			a.buffered = ""   # the newest explicit press supersedes an older buffered one
 		elif press == "guard" and a.action != null and a.action.id == "guard" and a.action.phase == ActionInst.P.CHANNEL:
 			pass              # already up
@@ -294,6 +298,12 @@ func _process_intent(a: ActorState, it: ActorIntent) -> void:
 			a.buffered = press
 			a.buffered_element = a.element
 			a.buffered_tick = tick
+		if second != "" and a.buffered == "" and (a.stun <= STUN_BUFFER or a.stun_kind == "getup"):
+			a.buffered = second
+			a.buffered_element = a.element
+			a.buffered_tick = tick
+		elif second != "":
+			_refuse(a, second, "stunned" if a.stun > STUN_BUFFER else "replaced")
 	elif a.buffered != "":
 		if _try_start(a, a.buffered, it, a.buffered_element):
 			a.buffered = ""
@@ -980,7 +990,10 @@ func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> voi
 	t.gliding = false
 	t.stun = maxf(t.stun, dur)
 	t.stun_kind = kind
-	t.buffered = ""
+	# A press that was waiting its turn outlives a light stagger; a longer one swallows it, and says so.
+	if t.buffered != "" and dur > STUN_BUFFER:
+		_refuse(t, t.buffered, "stunned")
+		t.buffered = ""
 	emit("stagger", {"actor": t.id, "kind": kind})
 
 

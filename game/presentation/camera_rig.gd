@@ -745,14 +745,16 @@ func _follow_pose() -> Transform3D:
 	var o := _pivot + _right() * _cur_shoulder
 	var dir := _offset_dir()
 	var p := o + dir * _cur_dist
+	var free := p              # the eye may be shoved off a corner, the direction it looks in may not
 	if arena != null:
 		p = arena.push_out(p, 0.14)
 		p.y = maxf(p.y, arena.ground_height(p.x, p.z, p.y) + 0.35)
+		free.y = p.y
 	# Look along the boom, aimed a touch above the shoulder so the far fighter sits near the middle.
 	# A boom lifted by walls keeps looking out at the court, not down at the player's feet.
 	var ahead := _lift * 3.2
 	var at := o + Vector3(0, 0.22, 0) + forward_flat() * ahead
-	return _look(p, p + (at - p).rotated(Vector3.UP, _frame))
+	return _look(p, p + (at - free).rotated(Vector3.UP, _frame))
 
 
 func _apply() -> void:
