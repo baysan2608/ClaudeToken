@@ -130,6 +130,10 @@ func _run() -> void:
 	fb.play(Vector3.ZERO, Vector3.FORWARD, 3.0, 1.0)
 	_check(fb.farthest > 2.4, "an open jet uses its range (%.2f of 3 m)" % fb.farthest)
 	_flame_stops(root_node)
+	# Burley + GGX drops the sunlight in some pipeline variants (docs/VFX.md, "Light variants")
+	for sh in ["stone", "lava_flow", "ice", "field_chip", "field_mark"]:
+		var code: String = (load("res://presentation/shaders/%s.gdshader" % sh) as Shader).code
+		_check(code.contains("diffuse_lambert") and not code.contains("diffuse_burley"), "%s is lit with lambert" % sh)
 	var fc: FireChargeFX = pool.get_fx("fire_charge")
 	fc.set_charge(0.5)
 	fc.advance(0.1)

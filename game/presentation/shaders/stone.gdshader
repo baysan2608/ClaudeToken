@@ -2,7 +2,7 @@
 // grain. The same surface heats (hairline fissures light up first on the side facing the heater, then the whole body goes
 // incandescent), softens (vertices relax toward a sagging, wobbling blob), and skins over with crust plates again.
 shader_type spatial;
-render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 

@@ -5,11 +5,11 @@ extends Node3D
 ## changes: a stone that heats, melts, pours and cools keeps its id while its
 ## view crossfades stone -> molten blob -> lava wave -> crusted ridge.
 
-## The Mobile renderer specialises every lit surface's pipeline by how many omni lights touch it (none / one / several). Until a
-## variant has compiled, the surface is drawn by a fallback pipeline that leaves the sun out. For plain StandardMaterial3D surfaces
-## (fighters, start circles) the "none" variant never took over in our captures: fighters stood in full sun without any sunlight and
-## flashed bright whenever a flame lit up near them. So one imperceptible arena-wide light is always on ("none" is never used), and
-## after each scenario load a second one touches everything for a few frames to get the "several" variant compiled.
+## Stop-gap for surfaces with StandardMaterial3D's default Burley diffuse (fighters, start circles). The Mobile renderer builds one
+## pipeline per omni count (none / one / several); with Burley the "none" variant loses the sun on the renderer we test with, so fighters
+## stood in full sun without sunlight. One imperceptible arena-wide light is therefore always on, and after each scenario load a second one
+## touches everything for a few frames to get the "several" variant compiled. Not needed once those materials use DIFFUSE_LAMBERT:
+## docs/VFX.md, "Light variants".
 const WARM_LIGHT_FRAMES := 4
 ## Sim ticks of history a flying stream shows behind its body (0.23 s).
 const STREAM_TICKS := 14

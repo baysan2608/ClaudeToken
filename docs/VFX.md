@@ -65,14 +65,20 @@ Hostile stones trail denser dust and carry a faint warm rim. Telegraph shapes (`
 * A steam body already puffs on its own (`MatterTrails.steam`), so event steam next to one is skipped. Steam thins out 1 to 1.6 m above the floor.
 * `fields.set_focus(point)`: puffs between the camera and the locked opponent drop to about a fifth of their opacity.
 
-### Light variants
+### Light variants and `diffuse_burley`
 
-The Mobile renderer compiles one pipeline per lit surface and omni count (none / one / several), in the background. Until a variant is ready the
-surface is drawn without the sun, which showed as charcoal stones and floor. `pool.prewarm()` therefore draws everything once per count behind
-the launch image and waits for the compile queue (at most 8 s; about 9 s in total on the software renderer, not measured on a device).
-Plain `StandardMaterial3D` surfaces (fighters, start circles) never left the fallback without an omni light on our software renderer, so
-`BodyViews` keeps one arena-wide light of energy 0.0005 on. Check on a device whether that is needed there; if not, delete `_add_keep_lights`.
-Self-lit matter (lava) sits on `VfxLight.FIELD_LAYER`, so its own lamp does not wash out its crust.
+The Mobile renderer compiles one pipeline per lit surface and omni count (none / one / several), in the background, and draws a fallback pipeline
+until a variant is ready. On the software renderer the sum of `diffuse_burley` and `specular_schlick_ggx` loses the sun in the fallback and in
+some finished variants: that was the charcoal flash of stones and floor. The same surface with `diffuse_lambert` is right from its first frame
+at every omni count, so **every lit effect shader uses `diffuse_lambert`** (a test checks it). Whether real Metal hardware shows the fault is unknown.
+
+* `StandardMaterial3D` defaults to Burley. Fighters and start circles still use it: without an omni nearby they lose the sun for good.
+  Setting `diffuse_mode = DIFFUSE_LAMBERT` there (and in the arena shaders) is the real cure. Until then `BodyViews` keeps one arena-wide
+  light of energy 0.0005 on, which selects the variant that works; next to a second light fighters still darken. Delete
+  `_add_keep_lights` once those materials are changed.
+* `pool.prewarm()` draws everything once per light count behind the launch image and waits for the compile queue, at most 8 s (about 9 s in
+  total on the software renderer, not measured on a device), so no effect hitches on first use.
+* Self-lit matter (lava) sits on `VfxLight.FIELD_LAYER`, so its own lamp does not wash out its crust.
 
 ## Budgets
 
@@ -88,16 +94,16 @@ Self-lit matter (lava) sits on `VfxLight.FIELD_LAYER`, so its own lamp does not 
 At most two transparent layers per effect. Triangles: stone 420, wall 1150, chip 20, spear 248, ice cluster 336, sprites 2.
 Caps are fixed when a session's fields are created; density follows `Game.quality` at once.
 
-Measured with `capture.sh` at quality 2, 1280 x 592, whole frame (arena, fighters, HUD included), software renderer:
+Measured with `capture.sh` at quality 2, 960 x 540 (quality 0 at 640 x 360), whole frame (arena, fighters, HUD included), software renderer:
 
 | clip | draw calls avg / max | primitives avg / max | texture memory |
 |---|---|---|---|
-| show_earth 12 s | 84 / 107 | 32k / 38k | 80 MB |
-| show_fire 14 s | 80 / 90 | 50k / 59k | 80 MB |
-| show_water 14 s | 68 / 79 | 21k / 26k | 80 MB |
-| show_air 12 s | 55 / 74 | 20k / 28k | 80 MB |
-| flagship 12 s | 80 / 103 | 24k / 33k | 80 MB |
-| flagship 10 s, quality 0 | 58 / 76 | 14k / 21k | 31 MB |
+| show_earth 12 s | 83 / 85 | 31k / 38k | 73 MB |
+| show_fire 14 s | 78 / 84 | 44k / 65k | 73 MB |
+| show_water 14 s | 67 / 75 | 20k / 30k | 73 MB |
+| show_air 12 s | 55 / 74 | 21k / 29k | 73 MB |
+| flagship 12 s | 79 / 83 | 24k / 31k | 73 MB |
+| flagship 12 s, quality 0 | 58 / 61 | 13k / 18k | 27 MB |
 
 No timings on a device exist yet.
 
@@ -119,7 +125,8 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 3. Lights go through `VfxLight.drive()`. Chips and marks are on render layer 10, which effect lights skip.
 4. In shaders write squares as `x * x`: `pow()` with a negative base is NaN on Metal and Vulkan and eats the whole effect.
    Lit quads with `cull_disabled` must keep their own normal varying, the engine flips `NORMAL` on back faces.
-5. Lower tiers may drop particles and second layers, never a telegraph or a contact shape.
+5. Lit shaders use `diffuse_lambert`, never `diffuse_burley` (see Light variants).
+6. Lower tiers may drop particles and second layers, never a telegraph or a contact shape.
 
 ## Checks
 

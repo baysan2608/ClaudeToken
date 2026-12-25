@@ -4,7 +4,7 @@
 // become rafts, rafts jam into plates and only hairline fissures stay bright. Near the front the crust rides on the flow (it
 // moves faster than the front and rolls under it); farther back it is welded to the ground.
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, skip_vertex_transform;
+render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx, skip_vertex_transform;
 
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 

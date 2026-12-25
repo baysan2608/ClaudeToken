@@ -3,7 +3,7 @@
 // Instance: col 0 = (radius, yaw, grow time s)  col 1 = surface normal  col 2 = (glow life s, lift, fade-out s)
 //           INSTANCE_CUSTOM = (birth, life, atlas tile, seed)  COLOR = tint, opacity
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx, skip_vertex_transform;
+render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert, specular_schlick_ggx, skip_vertex_transform;
 
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 

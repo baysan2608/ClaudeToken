@@ -2,7 +2,7 @@
 // closed-form ballistics and three bounces. Opaque, lit, casts shadows.
 // kind 0 stone, 1 clod (rough earth), 2 ice, 3 hot stone (glow cools with age), 4 leaf / grit (flutters).
 shader_type spatial;
-render_mode cull_back, diffuse_burley, specular_schlick_ggx, skip_vertex_transform;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx, skip_vertex_transform;
 
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 #include "res://presentation/shaders/vfx_field.gdshaderinc"

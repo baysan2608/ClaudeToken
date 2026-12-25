@@ -116,11 +116,10 @@ func get_fx(key: Variant) -> Node:
 
 ## Compile the pipelines of every built-in effect before the first visible frame.
 ##
-## The Mobile renderer builds one pipeline per lit surface and number of omni lights on it (none / one / several). Until that
-## variant exists, the surface is drawn by a fallback pipeline that leaves the sun out: stones, floor and fighters flash
-## charcoal for a few frames. So all effects are placed in front of the camera and drawn off screen once per light count (this
-## touches the arena and the fighters in view too), then the compile queue is waited for. Call it while the launch image still
-## covers the screen. Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
+## The Mobile renderer builds one pipeline per lit surface and number of omni lights on it (none / one / several) and draws a slower
+## fallback until that variant exists. So all effects are placed in front of the camera and drawn off screen once per light count (this
+## touches the arena and the fighters in view too), then the compile queue is waited for. Call it while the launch image still covers the
+## screen. Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
 func prewarm(at: Vector3, frames: int = 3) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	var gpu: bool = RenderingServer.get_rendering_device() != null and cam != null

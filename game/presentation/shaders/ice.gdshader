@@ -1,7 +1,7 @@
 // Ice: opaque, flat facets, with a fake interior: fracture veils and hairline cracks sampled at two depths behind the
 // surface (parallax), frost gathering on edges and up-facing faces, cold light passing through thin parts.
 shader_type spatial;
-render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D ice_tex : filter_linear_mipmap, repeat_enable;     // R veils, G frost, B clouding, A hairlines
 uniform vec3 sun_dir = vec3(0.62, 0.62, 0.48);
