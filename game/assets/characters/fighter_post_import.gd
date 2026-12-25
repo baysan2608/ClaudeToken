@@ -8,7 +8,7 @@ extends EditorScenePostImport
 
 const TEX := "res://assets/characters/textures/fighter_%s_%s.png"
 const DEFAULT_OUTFIT := "player"
-const SPECULAR := {"skin": 0.3, "cloth_main": 0.28, "cloth_accent": 0.34, "wraps": 0.25, "hair": 0.32}
+const SPECULAR := {"skin": 0.3, "cloth_main": 0.28, "cloth_accent": 0.34, "wraps": 0.25, "hair": 0.14}
 const WEAVE_SCALE := {"cloth_main": 26.0, "cloth_accent": 34.0, "wraps": 20.0}   # weave tiles per metre (UV2 is in metres)
 
 var _materials := {}
@@ -62,7 +62,11 @@ func _material(src: BaseMaterial3D) -> StandardMaterial3D:
 	m.ao_enabled = true
 	m.ao_texture = orm
 	m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	m.ao_light_affect = 0.1 if slot == "skin" else 0.25   # no SSAO on mobile: baked occlusion bites a little in direct light too
+	m.ao_light_affect = 0.05 if slot == "skin" else 0.1   # no SSAO on mobile: baked occlusion bites a little in direct light too
+	if slot == "skin":
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP          # soft terminator: skin never turns to slate in the shade
+		m.backlight_enabled = true
+		m.backlight = Color(0.16, 0.07, 0.045)                       # a little blood in the shadow side
 	m.roughness_texture = orm
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	if WEAVE_SCALE.has(slot):

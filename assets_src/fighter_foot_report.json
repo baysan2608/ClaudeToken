@@ -165,24 +165,24 @@
   }
  },
  "walk": {
-  "sole_skate_cm": 1.36,
+  "sole_skate_cm": 1.04,
   "contact_runs": 112,
   "worst_run": {
-   "vertex": 279,
+   "vertex": 302,
    "frames": [
     2,
-    17
+    16
    ]
   }
  },
  "run": {
-  "sole_skate_cm": 1.07,
+  "sole_skate_cm": 1.09,
   "contact_runs": 62,
   "worst_run": {
-   "vertex": 364,
+   "vertex": 306,
    "frames": [
-    9,
-    12
+    1,
+    4
    ]
   }
  },
@@ -209,13 +209,13 @@
   }
  },
  "walk_back": {
-  "sole_skate_cm": 2.17,
+  "sole_skate_cm": 0.61,
   "contact_runs": 109,
   "worst_run": {
-   "vertex": 359,
+   "vertex": 256,
    "frames": [
-    13,
-    27
+    0,
+    15
    ]
   }
  },
@@ -433,33 +433,33 @@
   }
  },
  "land": {
-  "sole_skate_cm": 1.14,
-  "contact_runs": 18,
+  "sole_skate_cm": 0.39,
+  "contact_runs": 76,
   "worst_run": {
-   "vertex": 344,
+   "vertex": 282,
    "frames": [
     3,
-    5
+    9
    ]
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 0.64,
-    "ball_cm": 0.64,
+    "ankle_cm": 0.84,
+    "ball_cm": 0.84,
     "runs": [
      [
       2,
-      4
+      9
      ]
     ]
    },
    "R": {
-    "ankle_cm": 0.64,
-    "ball_cm": 0.64,
+    "ankle_cm": 0.84,
+    "ball_cm": 0.84,
     "runs": [
      [
       2,
-      4
+      9
      ]
     ]
    }
@@ -700,13 +700,13 @@
   }
  },
  "knockdown": {
-  "sole_skate_cm": 1.86,
-  "contact_runs": 134,
+  "sole_skate_cm": 0.87,
+  "contact_runs": 78,
   "worst_run": {
-   "vertex": 344,
+   "vertex": 261,
    "frames": [
     0,
-    7
+    3
    ]
   },
   "planted_bone_variance": {
@@ -721,8 +721,8 @@
     ]
    },
    "R": {
-    "ankle_cm": 2.93,
-    "ball_cm": 0.63,
+    "ankle_cm": 2.72,
+    "ball_cm": 0.0,
     "runs": [
      [
       0,
@@ -833,7 +833,7 @@
  },
  "earth_throw": {
   "sole_skate_cm": 0.86,
-  "contact_runs": 100,
+  "contact_runs": 99,
   "worst_run": {
    "vertex": 364,
    "frames": [
@@ -853,8 +853,8 @@
     ]
    },
    "R": {
-    "ankle_cm": 4.08,
-    "ball_cm": 0.84,
+    "ankle_cm": 3.94,
+    "ball_cm": 0.0,
     "runs": [
      [
       0,

@@ -174,7 +174,8 @@ def player_trim():
     hint = p - np.stack([np.full(len(p), 0.04), 0 * p[:, 1], np.minimum(p[:, 2], 1.36)], 1)
     nn = _smooth_rows(nn * np.sign((nn * hint).sum(1, keepdims=True) + 1e-6), 14)
     nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-    neck = strip(p + nn * 0.0040, nn, 0.026, 0.0070, 26, nv=7)
+    neck_c = p + nn * 0.0040
+    neck = strip(neck_c, nn, 0.026, 0.0070, 26, nv=7)
     # back: a vertical centre line laid on the smoothed back
     z = np.linspace(1.4520, 1.0300, 90)
     E = V[np.array(sorted(nxt))]                       # the back edge itself: a cast could slip past it
@@ -186,8 +187,16 @@ def player_trim():
     m = _smooth_rows(m * np.sign(-m[:, 1:2]), 30)
     m[:, 0] *= 0.5
     m /= np.linalg.norm(m, axis=1, keepdims=True)
-    lift = 0.0056 - 0.0040 * sstep(1.430, 1.450, z)
-    back = strip(h + m * lift[:, None], m, 0.026, 0.0060, 14, nv=7)
+    c = h + m * 0.0056
+    # the upper end runs on into the neckband
+    up = np.linspace(0, 1, 14)[1:, None]
+    end = neck_c[-3] + nn[-3] * 0.0005
+    mid = c[0] + np.array([0, 0.002, 0.020])
+    q = (1 - up) ** 2 * c[0] + 2 * up * (1 - up) * mid + up ** 2 * end
+    c = np.vstack([q[::-1], c])
+    m = np.vstack([np.repeat(m[:1], len(q), 0), m])
+    c = _smooth_rows(c, 8)
+    back = strip(c, m, 0.026, 0.0060, 14, nv=7)
     return [neck, back]
 
 
@@ -330,7 +339,7 @@ def tide_coat():
     return O, Q, {"seam": sleeve_seams(V, 1.50).astype(F)}
 
 
-SKIRT_GRID = (50, 80, 16, 10)
+SKIRT_GRID = (50, 80, 14, 9)
 
 
 @cached(WORK)

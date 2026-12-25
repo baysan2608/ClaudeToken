@@ -102,12 +102,13 @@ def high_mesh(part, base_only=False):
     if part.rim:
         V, Q, at = lp.add_rim(V, Q, at, part.rim)
     e = np.linalg.norm(V[Q[:, 0]] - V[Q[:, 1]], axis=1).mean()
+    soft = 9 if e > 0.0055 else 2          # simulated cloth is coarse: round its quads off, or they show as scales in the normal map
     lv = 0
     while e > 0.0034 and len(Q) * 4 ** (lv + 1) < 420000:
         e *= 0.5
         lv += 1
     if lv:
-        V, Q, at = lp.subdivide(V, Q, at, lv)
+        V, Q, at = lp.subdivide(V, Q, at, lv, soft)
     return base, (V, Q, at)
 
 

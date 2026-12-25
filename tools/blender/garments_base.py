@@ -162,7 +162,8 @@ def collar():
     n = _smooth_rows(n * (1 - 0.35 * up) + up * np.stack([path[:, 0] * 6, path[:, 1] * 6, 0 * s + 0.3], 1), 10)
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     c = _smooth_rows(c, 60)
-    lift = 0.0060 - 0.013 * sstep(s[-1] - 0.052, s[-1] - 0.020, s) + 0.0055 * sstep(s[-1] * 0.50, s[-1] * 0.30, s) + 0.004 * sstep(0.10, 0.0, s)
+    lift = 0.0060 - 0.013 * sstep(s[-1] - 0.052, s[-1] - 0.020, s) + 0.0055 * sstep(s[-1] * 0.82, s[-1] * 0.68, s) + 0.004 * sstep(0.10, 0.0, s)
+    lift = lift - 0.016 * sstep(0.002, -0.012, path[:, 0]) * sstep(0.015, -0.025, path[:, 1])          # right back: under the tunic's edge
     return strip(c + n * lift[:, None], n, 0.034, 0.0070, nseg=46)
 
 

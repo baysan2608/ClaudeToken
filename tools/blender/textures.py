@@ -217,7 +217,7 @@ def paint_leather(part, V, Q, N, C, at):
     v = noise(V, 0.0055, 61)
     crack = np.exp(-(v / 0.10) ** 2)
     rgb = rgb * (1 - 0.10 * crack)[:, None] * (1 + 0.08 * noise(V, 0.09, 62))[:, None]
-    tint = (0.46, 0.27, 0.155) if part.slot == "wraps" else (1.02, 1.0, 0.96)        # bandages are tinted off-white: keep hide brown
+    tint = (0.40, 0.255, 0.160) if part.slot == "wraps" else (1.02, 1.0, 0.96)        # bandages are tinted off-white: keep hide brown
     return rgb * tint, np.full(len(V), 0.72) + 0.08 * noise(V, 0.03, 63), h - 0.00025 * crack
 
 

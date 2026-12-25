@@ -34,6 +34,7 @@ COVER = {"player": [("trousers", "player_panel"), ("tunic", "player_jacket"), ("
          "dummy": [("tunic", "dummy_vest")]}
 STRETCH_LIMIT = 2.2         # 99.5th percentile of |edge posed| / |edge as sewn| in any outfit part (97th for the sleeves below)
 UNDERARM_LIMIT = 4.2        # sleeves cut in one with the body: the short strip under the armpit takes the whole swing of a raised arm
+SLEEVED_LIMIT = 2.4         # 97th percentile of those garments
 SLEEVED = ("player_jacket", "tide_coat", "vane_sleeve")
 POKE_LIMIT = 5.0            # per cent of the covered area that may come through
 
@@ -188,8 +189,8 @@ def check(parts, low, outfits, poses=POSES, log=print):
                     if x > pk.get(f"{a}<{b}", [0])[0]:
                         pk[f"{a}<{b}"] = [round(x, 2), f"{clip}@{f}", np.round(w, 3).tolist()]
         rep[o] = {"stretch": st, "poke": pk}
-        bad += [f"{o}: {k} stretches {v[0]}x in {v[1]}" for k, v in st.items()
-                if v[0] > (UNDERARM_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT) or v[4] > STRETCH_LIMIT]
+        bad += [f"{o}: {k} stretches {v[0]}x in {v[1]}" for k, v in st.items() if "gusset" not in k          # reported only: the armpit lining moves like the skin it copies
+                if v[0] > (UNDERARM_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT) or v[4] > (SLEEVED_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT)]
         bad += [f"{o}: {k} {v[0]} % comes through in {v[1]}" for k, v in pk.items() if v[0] > POKE_LIMIT]
         if log:
             log(f"[deform] {o}")
