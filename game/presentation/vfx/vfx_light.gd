@@ -10,6 +10,8 @@ const MAX_LIT: int = 3
 const FIELD_LAYER: int = 1 << 9
 
 static var _all: Array[VfxLight] = []
+## Set by VfxFields from the scene's exposure: a dark theme is exposed longer, so the same flame needs less energy there.
+static var scene_scale: float = 1.0
 
 var want: float = 0.0       ## requested energy
 var weight: float = 1.0     ## priority multiplier (short flashes > steady glows)
@@ -18,7 +20,7 @@ var _gate: float = 0.0
 
 func _init() -> void:
 	shadow_enabled = false
-	omni_attenuation = 1.8
+	omni_attenuation = 0.75      # nearly flat falloff: a hand or a chest 30 cm from a flame must be lit by it, not burnt out
 	light_specular = 0.35
 	light_cull_mask = 0xFFFFF & ~FIELD_LAYER
 	light_energy = 0.0
@@ -70,7 +72,7 @@ static func arbitrate(eye: Vector3, dt: float, budget: int = MAX_LIT) -> void:
 	for l in _all:
 		if l == top[0] or l == top[1] or l == top[2]:
 			l._gate = minf(l._gate + dt * 16.0, 1.0)
-			l.light_energy = l.want * l._gate
+			l.light_energy = l.want * l._gate * scene_scale
 			l.visible = true
 		elif l.visible:
 			l._gate = 0.0

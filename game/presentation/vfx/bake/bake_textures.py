@@ -234,64 +234,6 @@ def puff_atlas():
     save("puff", *big)
 
 
-# ---------------------------------------------------------------------------------- flame flipbook
-def flame_book():
-    """8 x 8 flipbook of a 2D buoyant fluid simulation (a fuel puff that ignites, rolls and burns out).
-    R = heat, G = density (flame + soot opacity), B/A = same for a second, mirrored-seed simulation."""
-    n, frames, tile = 192, 64, 128
-    chans = []
-    for v in range(2):
-        rng = np.random.default_rng(500 + v)
-        yy, xx = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
-        u = np.zeros((n, n)); w = np.zeros((n, n)); T = np.zeros((n, n)); D = np.zeros((n, n)); F = np.zeros((n, n))
-        kx = np.fft.fftfreq(n)[None, :]; ky = np.fft.fftfreq(n)[:, None]
-        k2 = kx * kx + ky * ky; k2[0, 0] = 1
-        turb = [fft_noise(n, 510 + v * 10 + i, 2.6, 3, 24) - 0.5 for i in range(2)]
-        for k in range(9):
-            cx, cy = n * 0.5 + rng.normal(0, 13), n * 0.5 + rng.normal(0, 13)
-            F += np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * rng.uniform(7, 14) ** 2))
-        F = np.clip(F, 0, 1.4) * (0.6 + 0.8 * fft_noise(n, 540 + v, 2.0, 4, 40))
-        hs, ds = [], []
-        sub = 6
-        for step in range(frames * sub):
-            t = step / (frames * sub)
-            burn = np.minimum(F, 0.011 * (F > 0.02) * (0.4 + F))
-            F -= burn; T += burn * 7.5; D += burn * 6.0
-            curl = np.gradient(w, axis=1) - np.gradient(u, axis=0)
-            gy, gx = np.gradient(np.abs(curl))
-            l = np.sqrt(gx * gx + gy * gy) + 1e-5
-            u += 0.42 * gy / l * curl; w += -0.42 * gx / l * curl
-            w -= 0.034 * T - 0.002 * D
-            u += turb[0] * 0.045 * T; w += turb[1] * 0.045 * T
-            div_boost = burn * 1.6   # expansion of the ignited gas
-            U, W = np.fft.fft2(u), np.fft.fft2(w)
-            dv = 1j * 2 * np.pi * (kx * U + ky * W) - np.fft.fft2(div_boost)
-            U += 1j * kx * dv / (2 * np.pi * k2); W += 1j * ky * dv / (2 * np.pi * k2)
-            u, w = np.fft.ifft2(U).real * 0.992, np.fft.ifft2(W).real * 0.992
-            m = np.maximum(T, 0) + 0.3 * D + 1e-6   # follow the puff: advect in the frame of the hot gas
-            co = [yy - (w - (w * m).sum() / m.sum()), xx - (u - (u * m).sum() / m.sum())]
-            u, w, T, D, F = [ndi.map_coordinates(q, co, order=1, mode="constant") for q in (u, w, T, D, F)]
-            T = np.maximum(T - 0.0016 - 0.0075 * T, 0); D *= 0.9965
-            if step % sub == sub - 1:
-                hs.append(T.copy()); ds.append(D.copy())
-        hs, ds = np.array(hs), np.array(ds)
-        hs /= np.percentile(hs[hs > 0.05], 97); ds /= np.percentile(ds[ds > 0.05], 90)
-        rr = np.sqrt(((xx / n - 0.5) / 0.47) ** 2 + ((yy / n - 0.5) / 0.47) ** 2)
-        win = smooth(1.0, 0.8, rr)
-        for arr in (hs, ds):
-            book = np.zeros((tile * 8, tile * 8))
-            for f in range(frames):
-                im = np.clip(ndi.zoom(np.clip(arr[f], 0, 1.2) * win, tile / n, order=1), 0, 1)
-                book[(f // 8) * tile:(f // 8 + 1) * tile, (f % 8) * tile:(f % 8 + 1) * tile] = im
-            chans.append(book)
-    save("flame_book", *chans)
-
-
-# ---------------------------------------------------------------------------------- ground marks
-MARKS = ["crack_a", "crack_b", "crater_a", "crater_b", "scorch_a", "scorch_b", "wet_a", "wet_b",
-         "frost_a", "frost_b", "dust_a", "dust_b", "web_a", "web_b", "splat_a", "splat_b"]
-
-
 def _radial_cracks(n, seed, arms, reach, width, rough=0.35, branch=True):
     """Distance-field drawing of fracture lines that wander outward from the impact point."""
     rng = np.random.default_rng(seed)
@@ -347,33 +289,8 @@ def _fractures(n, seed, arms, r0, reach, width):
             p, done = q, done + step
     for i in range(arms):
         a = (i + rng.uniform(-0.28, 0.28)) / arms * 2 * np.pi
-        run(np.array([np.cos(a), np.sin(a)]) * r0, a, (reach - r0) * rng.uniform(0.6, 1.0), width * rng.uniform(0.7, 1.0), 1)
+        run(np.array([np.cos(a), np.sin(a)]) * r0, a, (reach - r0) * rng.uniform(0.35, 1.0), width * rng.uniform(0.6, 1.0), 1)
     return img
-
-
-def _shards(n, seed, count, r_in, r_out):
-    """Ring of angular slab pieces around a bowl. Returns (distance to the nearest gap, piece id, distance inside the broken outline,
-    0..1 way from the bowl to the outline)."""
-    rng = np.random.default_rng(seed)
-    y, x = np.meshgrid((np.arange(n) + 0.5) / n * 2 - 1, (np.arange(n) + 0.5) / n * 2 - 1, indexing="ij")
-    # outline: an irregular polygon of straight breaks
-    edge = np.full((n, n), 1e9)
-    k = count + 1
-    for i in range(k):
-        a = (i + rng.uniform(-0.3, 0.3)) / k * 2 * np.pi
-        edge = np.minimum(edge, r_out * rng.uniform(0.70, 1.10) - (x * np.cos(a) + y * np.sin(a)))
-    a0 = rng.uniform(0, 6.283)
-    pts = []
-    for i in range(count):
-        a, q = a0 + (i + rng.uniform(-0.40, 0.40)) / count * 2 * np.pi, (r_in + r_out) * 0.5 * rng.uniform(0.70, 1.25)
-        pts.append((np.cos(a) * q, np.sin(a) * q))
-    pts = np.array(pts)
-    d = np.stack([np.hypot(x - q[0], y - q[1]) for q in pts])
-    order = np.argsort(d, 0)
-    i0, i1 = order[0], order[1]
-    gap = np.abs((d[0] * 0 + np.take_along_axis(d, order[1:2], 0)[0] ** 2 - np.take_along_axis(d, order[0:1], 0)[0] ** 2)
-                 / (2 * np.hypot(pts[i1, 0] - pts[i0, 0], pts[i1, 1] - pts[i0, 1])))
-    return gap, i0, edge, pts, x, y
 
 
 def marks():
@@ -390,12 +307,12 @@ def marks():
         h = np.zeros((t, t)); st = 8.0
         if kind == "crack":
             # crushed stone where it struck, a few dry fractures running out of it. G = 1 inside a fracture, 0 on crushed dust
-            c = _fractures(t, 700 + v, 5 + v, 0.04, 0.95, 0.017)
-            c = np.maximum(c, 0.85 * _fractures(t, 720 + v, 6, 0.02, 0.46, 0.009))
+            c = _fractures(t, 700 + v, 5, 0.04, 0.92, 0.021)
+            c = np.maximum(c, 0.7 * _fractures(t, 720 + v, 3, 0.02, 0.50, 0.012))
             wc = [(fft_noise(t, 710 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.03 for k in range(2)]
-            g, gi, _ = worley(t, 17, 716 + v, 0.95, wc)
+            g, gi, _ = worley(t, 11, 716 + v, 0.95, wc)
             crush = smooth(0.30, 0.20, r + (mid - 0.5) * 0.40 + (gi - 0.5) * 0.22)
-            c = np.maximum(c * smooth(0.05, 0.16, r), crush * smooth(0.12, 0.04, g))       # crushed to bits where it struck
+            c = np.maximum(c * smooth(0.05, 0.16, r), 0.6 * crush * smooth(0.10, 0.03, g))       # crushed to bits where it struck
             cov = np.maximum(c, crush * (0.25 + 0.55 * hi)) * fade
             aux = np.where(c > 0.02, 1.0, 0.0)
             aux = np.maximum(ndi.maximum_filter(aux, 3), 0.0) * smooth(0.0, 0.25, c + 0.2)
@@ -403,36 +320,26 @@ def marks():
             tilt = np.sin(sect * 12.9) * 0.10 * smooth(0.55, 0.15, r)
             h = -0.9 * ndi.gaussian_filter(c, 0.6) + tilt * r - 0.25 * crush * mid
         elif kind == "crater":
-            # paving broken into slab pieces that have tipped into a dark bowl of gravel. G = how dark (0 slab face, 1 open gap)
-            r_in, r_out, cnt = 0.25, 0.68, 8 + v
-            gap, pid, edge, pts, X, Y = _shards(t, 740 + v, cnt, r_in, r_out)
-            rng = np.random.default_rng(745 + v)
-            tone, lean, drop = rng.uniform(0.0, 0.34, cnt), rng.uniform(0.35, 1.5, cnt), rng.uniform(0.0, 0.16, cnt)
-            ang = np.arctan2(pts[:, 1], pts[:, 0]) + rng.uniform(-0.75, 0.75, cnt)
-            inner = r_in * (0.65 + 1.15 * rng.random(cnt) ** 1.5)[pid]            # each piece ends in its own straight break above the bowl
-            along = X * np.cos(ang)[pid] + Y * np.sin(ang)[pid]
-            piece = np.minimum(np.minimum(gap - 0.010, edge - 0.012), along - inner)
-            on = smooth(0.0, 0.018, piece)
-            # gravel: isotropic, three sizes
-            w = [(fft_noise(t, 750 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.03 for k in range(2)]
-            g1, i1, _ = worley(t, 15, 760 + v, 0.95, w)
-            g2, i2, _ = worley(t, 30, 765 + v, 0.95, w)
-            big_g = smooth(0.35, 0.6, i1)
-            stone_h = np.where(big_g > 0.5, smooth(0.0, 0.30, g1), 0.5 * smooth(0.0, 0.30, g2))
-            stone_t = np.where(big_g > 0.5, i1, i2)
-            bowl = smooth(-0.01, 0.02, edge)
-            depth = smooth(r_out, 0.05, r)
-            dark = np.clip(0.46 + 0.40 * depth - 0.26 * (stone_t - 0.3) * stone_h + 0.38 * (1 - stone_h), 0, 1)
-            face = tone[pid] + 0.20 * (1 - smooth(0.0, 0.05, piece)) + 0.12 * (mid - 0.5) + 0.10 * (hi - 0.5) + 0.25 * drop[pid]
-            aux = np.clip(dark * (1 - on) + face * on, 0, 1)
-            c = _fractures(t, 780 + v, 5, 0.52, 0.96, 0.016) * smooth(0.02, -0.02, edge)
-            # crumbs thrown over the rim
-            crumbs = smooth(0.62, 0.70, i2) * smooth(0.10, 0.20, g2) * smooth(0.90, 0.62, r + (mid - 0.5) * 0.3) * smooth(0.02, -0.03, edge)
-            cov = np.clip(np.maximum(np.maximum(bowl, c), crumbs * 0.9), 0, 1) * fade
-            aux = np.where(edge < 0, np.where(c > 0.05, 1.0, 0.25 + 0.4 * i2), aux)
-            h_piece = (along - r_out) * lean[pid] * 0.9 - drop[pid] + 0.05 * mid + 0.03 * hi
-            h_gravel = -0.62 - 0.30 * depth + 0.16 * stone_h
-            h = np.where(edge < 0, 0.10 * crumbs - 0.5 * c, h_gravel * (1 - on) + h_piece * on)
+            # where a stone was torn out: a shallow bowl of dark earth under loose rubble, crumbs and dust thrown over its ragged edge.
+            # Whole masses, no outlines: thin dark lines read as twigs from the game camera. G = how dark (0 rubble in the light, 1 shade)
+            w = [(fft_noise(t, 750 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.04 for k in range(2)]
+            g1, i1, _ = worley(t, 7, 760 + v, 0.95, w)
+            g2, i2, _ = worley(t, 16, 765 + v, 0.95, w)
+            rr = r + (lo - 0.5) * 0.34 + (mid - 0.5) * 0.16
+            bowl = smooth(0.64, 0.50, rr)
+            depth = smooth(0.62, 0.08, rr)
+            # stones: big blocks lie round the edge, small ones everywhere; each a rounded facet with a shaded foot
+            b1 = smooth(0.03, 0.10, g1) * (i1 > 0.62) * smooth(0.74, 0.62, rr) * smooth(0.16, 0.30, rr)
+            b2 = smooth(0.03, 0.09, g2) * (i2 > 0.45) * smooth(0.86, 0.60, rr + 0.25 * (i2 - 0.5)) * (1 - (b1 > 0.05))
+            s1 = np.clip(b1, 0, 1); s2 = np.clip(b2, 0, 1)
+            earth = 0.34 + 0.36 * depth + 0.22 * (0.5 - hi) + 0.12 * (0.5 - mid)
+            shade = np.maximum(ndi.gaussian_filter(np.maximum(s1, s2), 2.5) * 1.1 - np.maximum(s1, s2), 0) * 0.5
+            stone = 0.02 + 0.22 * np.where(s1 > 0.05, i1, i2) + 0.10 * (0.5 - hi)
+            m = np.maximum(s1, s2)
+            aux = np.clip((earth + shade) * (1 - m) + stone * m, 0, 1)
+            cov = np.clip(np.maximum(bowl, m) + 0.42 * smooth(0.95, 0.50, rr) * (0.35 + 0.9 * mid) * (1 - bowl), 0, 1) * fade
+            tip = lambda i, g: 0.30 * np.clip(g, 0, 0.35) + 0.10 * np.sin(i * 40.0) * x + 0.10 * np.cos(i * 57.0) * y
+            h = -0.45 * depth + 0.10 * mid + 0.05 * hi + s1 * (0.20 + tip(i1, g1)) + s2 * (0.09 + 0.6 * tip(i2, g2))
             st = 11.0
         elif kind == "scorch":
             ray = fft_noise(t, 760 + v, 2.0, 2, 40)
@@ -494,7 +401,7 @@ def marks():
     save("marks", *big)
 
 
-ALL = {f.__name__: f for f in (lava_crust, rock_detail, water_flow, ice_detail, puff_atlas, flame_book, marks)}
+ALL = {f.__name__: f for f in (lava_crust, rock_detail, water_flow, ice_detail, puff_atlas, marks)}
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

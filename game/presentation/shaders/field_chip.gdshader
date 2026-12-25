@@ -74,7 +74,7 @@ void fragment() {
 		SPECULAR = 0.8;
 	} else if (kind > 2.5 && kind < 3.5) {
 		float T = 0.78 * exp(-v_k.x * 3.4) * (0.7 + 0.5 * d.a);
-		EMISSION = vfx_blackbody(T) * 1.9;
+		EMISSION = vfx_blackbody(T) * 1.15;
 		ALBEDO = c * 0.5;
 	} else if (kind > 3.5) {
 		ROUGHNESS = 0.8;

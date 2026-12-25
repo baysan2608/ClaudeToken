@@ -12,6 +12,8 @@ const DRAW_SCALE: float = 1.16
 
 ## Radius of a 40 kg stone.
 const HEAVY_RADIUS: float = 0.283
+## A heavy stone beds into the ground by this share of its radius: its foot spreads and the undercut closes.
+const BED: float = 0.09
 
 @export var use_light: bool = true
 
@@ -197,7 +199,7 @@ func _settle(dt: float) -> void:
 
 func _rest_lift() -> float:
 	# The sim rests a body's centre 0.8 radii above the floor; the drawn centre sits at this pose's support height.
-	return VfxMesh.support(_variant, (_q.inverse() * Vector3.DOWN) * _shape) * _radius * DRAW_SCALE * (1.0 - 0.10 * _melt) - 0.8 * _radius - 0.012
+	return VfxMesh.support(_variant, (_q.inverse() * Vector3.DOWN) * _shape) * _radius * DRAW_SCALE * (1.0 - 0.10 * _melt) - 0.8 * _radius - 0.012 - (BED * _radius if _radius > HEAVY_RADIUS else 0.0)
 
 
 func _apply_rotation() -> void:

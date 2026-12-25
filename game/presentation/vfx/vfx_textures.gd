@@ -11,7 +11,7 @@ const VOLUME_SIZE: int = 32
 const NOISE2D_SIZE: int = 128
 
 const TEX_DIR: String = "res://presentation/vfx/tex/"
-const BAKED: Array[String] = ["lava_crust", "rock_detail", "water_flow", "ice_detail", "puff", "flame_book", "marks", "rock_atlas", "wall_atlas"]
+const BAKED: Array[String] = ["lava_crust", "rock_detail", "water_flow", "ice_detail", "puff", "marks", "rock_atlas", "wall_atlas"]
 
 static var _baked: Dictionary = {}
 static var _volume: ImageTexture3D = null

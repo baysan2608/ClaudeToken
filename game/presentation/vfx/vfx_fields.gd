@@ -20,7 +20,7 @@ const CAPS: Array[int] = [200, 320, 260, 170, 44, 150, 16]
 const CAP_SCALE: Array[float] = [0.45, 0.72, 1.0]
 ## Fraction of the asked-for burst size actually emitted at each quality tier.
 const DENSITY: Array[float] = [0.5, 0.75, 1.0]
-const PRIORITY: Array[int] = [4, 6, 3, 0, -20, 5, 8]
+const PRIORITY: Array[int] = [5, 6, 3, 0, -20, 3, 8]     # licks behind the jet body (4), smoke over both
 
 # puff kinds
 const DUST: float = 0.0
@@ -98,7 +98,7 @@ func _init() -> void:
 	_mat[PUFF].set_shader_parameter("puff_tex", VfxTextures.tex("puff"))
 	_mat[CHIP].set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
 	_mat[MARK].set_shader_parameter("mark_tex", VfxTextures.tex("marks"))
-	_mat[FLAME].set_shader_parameter("book", VfxTextures.tex("flame_book"))
+	_mat[FLAME].set_shader_parameter("noise_tex", VfxTextures.noise_2d())
 	_push_light()
 
 
@@ -165,6 +165,10 @@ func _find_light() -> void:
 			if (n as DirectionalLight3D).visible:
 				_sun = n
 				break
+	var env: Environment = get_world_3d().environment
+	if env != null:
+		VfxMaterials.set_exposure(env.tonemap_exposure)
+	VfxLight.scene_scale = clampf(pow(0.92 / maxf(env.tonemap_exposure, 0.1), 1.3), 0.4, 1.2) if env != null else 1.0
 	_push_light()
 
 
@@ -238,7 +242,7 @@ func mark(kind: String, pos: Vector3, radius: float, life: float, normal: Vector
 	_put(MARK, Transform3D(Vector3(radius, y, grow), normal, Vector3(glow_life, lift, life * 0.45), pos), tint_a(tint, alpha), now + delay, life, t)
 
 
-## Flipbook flame that burns out into smoke. stretch elongates it along its velocity; core 0..1 lets its densest gas go yellow-white.
+## A tongue of flame that burns out into soot. stretch elongates it along its velocity; core 0..1 lets its densest gas go yellow-white.
 func flame(pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, bright: float, drag: float = 3.0,
 		lift: float = 1.2, stretch: float = 0.0, smoke: float = 0.5, delay: float = 0.0, core: float = 1.0) -> void:
 	_put(FLAME, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, stretch, smoke), pos),

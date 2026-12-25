@@ -35,16 +35,23 @@ vec3 vfx_hash31(float p) {
 	return fract((p3.xxy + p3.yzz) * p3.zyx);
 }
 
-// Black-body-ish emission ramp (linear colour, HDR-ready). t in 0..1:
-// 0 = cold/black, 0.25 = dull red, 0.5 = orange-red, 0.75 = orange-yellow, 1 = hot yellow-white.
+// The scene's exposure undone (set for every effect material by VfxMaterials.set_exposure): what shines by itself keeps its colour in the
+// dark theme, which is exposed longer.
+uniform float expo = 1.0;
+
+// Colour of glowing matter (linear). The tone mapper (AgX) turns anything much brighter than 1 to peach, so heat is told by HUE, not by
+// intensity: 0 black, 0.15 first dull red, 0.3 cherry, 0.45 red, 0.6 orange, 0.8 bright orange, 0.9 amber, 1 pale yellow.
+// Callers must not multiply this by more than about 1.2.
 vec3 vfx_blackbody(float t) {
 	t = clamp(t, 0.0, 1.0);
-	vec3 c = vec3(0.0);
-	c = mix(c, vec3(0.30, 0.012, 0.0), smoothstep(0.0, 0.28, t));
-	c = mix(c, vec3(0.95, 0.15, 0.012), smoothstep(0.22, 0.55, t));
-	c = mix(c, vec3(1.0, 0.46, 0.06), smoothstep(0.5, 0.8, t));
-	c = mix(c, vec3(1.0, 0.82, 0.38), smoothstep(0.78, 1.0, t));
-	return c;
+	vec3 c = vec3(0.045, 0.0015, 0.0) * smoothstep(0.0, 0.15, t);
+	c = mix(c, vec3(0.22, 0.008, 0.0), smoothstep(0.12, 0.30, t));
+	c = mix(c, vec3(0.52, 0.024, 0.0), smoothstep(0.28, 0.45, t));
+	c = mix(c, vec3(0.88, 0.080, 0.0), smoothstep(0.42, 0.62, t));
+	c = mix(c, vec3(1.12, 0.215, 0.004), smoothstep(0.60, 0.80, t));
+	c = mix(c, vec3(1.25, 0.52, 0.030), smoothstep(0.78, 0.91, t));
+	c = mix(c, vec3(1.70, 1.10, 0.200), smoothstep(0.90, 1.0, t));
+	return c * expo;
 }
 
 // Surface-gradient bump mapping from a scalar height (derivative based, no tangents needed).

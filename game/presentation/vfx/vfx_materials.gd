@@ -14,6 +14,8 @@ static var screen_refraction: bool = true
 ## layers only; telegraphs, projectiles, hazards and contact flashes never depend on it.
 static var quality: int = 2
 static var _sun_users: Array[WeakRef] = []
+static var _all: Array[WeakRef] = []
+static var _expo: float = 1.0
 static var _sun_dir := Vector3(0.62, 0.62, 0.48)
 static var _sun_col := Vector3(1.6, 1.38, 1.12)
 
@@ -33,7 +35,34 @@ static func shader(shader_name: String) -> Shader:
 static func make(shader_name: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader(shader_name)
+	m.set_shader_parameter("expo", _expo)
+	_all.append(weakref(m))
 	return m
+
+
+## Scene exposure, undone in every self-lit effect (uniform `expo`, vfx_common.gdshaderinc) so fire looks the same in both themes.
+## How bright sudden light may be (lightning, its lamp, contact flashes): 1, or less when the player asked for a calm picture. The settings are
+## read by name, so effects also work in tools that run without them and pick up a "reduced_flashes" option as soon as one exists.
+static func flash_scale() -> float:
+	var s: GameSettings = GameSettings.current()
+	if s == null:
+		return 1.0
+	if s.get("reduced_flashes") == true:
+		return 0.35
+	return 0.55 if s.reduced_motion else 1.0
+
+
+static func set_exposure(tonemap_exposure: float) -> void:
+	var e: float = clampf(0.92 / maxf(tonemap_exposure, 0.1), 0.3, 1.5)
+	if is_equal_approx(e, _expo):
+		return
+	_expo = e
+	for i in range(_all.size() - 1, -1, -1):
+		var m: ShaderMaterial = _all[i].get_ref()
+		if m == null:
+			_all.remove_at(i)
+		else:
+			m.set_shader_parameter("expo", e)
 
 
 ## New ShaderMaterial for the stone family (StoneView, EarthWallView). One per view: the stone
