@@ -37,7 +37,11 @@ OUT="$(cd "$OUT" && pwd)"
 STEP=$(awk -v f="$FPS" -v e="$EVERY" 'BEGIN { n = int(f * e + 0.5); print (n < 1 ? 1 : n) }')
 (( MP4 )) && NTH=1 || NTH=$STEP     # a video needs every frame, stills only every STEP-th
 timeout "$LIMIT" "$ROOT/tools/scripts/godot.sh" --render --resolution "$SIZE" --fixed-fps "$FPS" --disable-vsync \
-  -- "--autoplay=$SPEC" "--shots=$OUT,$NTH" --stats "${EXTRA[@]}" >"$OUT/log.txt" 2>&1 9>&- || echo "capture exit $? (see $OUT/log.txt)"
+  -- "--autoplay=$SPEC" "--shots=$OUT,$NTH" --stats "${EXTRA[@]}" >"$OUT/log.txt" 2>&1 9>&- &
+RUN=$!
+trap 'kill -TERM "$RUN" 2>/dev/null; exit 143' TERM INT HUP     # stopped from outside: take the renderer along
+wait "$RUN" || echo "capture exit $? (see $OUT/log.txt)"
+trap - TERM INT HUP
 exec 9>&-
 if (( MP4 )); then
   ffmpeg -loglevel error -y -framerate "$FPS" -i "$OUT/frame_%03d.jpg" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
