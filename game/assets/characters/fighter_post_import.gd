@@ -3,12 +3,13 @@ extends EditorScenePostImport
 ## Import-time fix-up for fighter.glb (written by tools/blender/build_fighter.py, referenced by `import_script/path`):
 ## - loop modes come from fighter_clips.json, glTF cannot carry them;
 ## - glb materials are named `<slot>@<atlas>`: each surface gets a StandardMaterial3D with the baked atlas maps, whose
-##   resource_name is exactly the slot (skin, cloth_main, cloth_accent, wraps, hair) so the game can tint it;
+##   resource_name is exactly the slot (skin, cloth_main, cloth_accent, wraps, hair) so the game can tint it (`eye` is never
+##   tinted: it is no key of the colour tables);
 ## - outfit_<id>_<part> meshes start hidden, except the default outfit.
 
 const TEX := "res://assets/characters/textures/fighter_%s_%s.png"
 const DEFAULT_OUTFIT := "player"
-const SPECULAR := {"skin": 0.3, "cloth_main": 0.28, "cloth_accent": 0.34, "wraps": 0.25, "hair": 0.14}
+const SPECULAR := {"skin": 0.3, "cloth_main": 0.28, "cloth_accent": 0.34, "wraps": 0.25, "hair": 0.2, "eye": 0.5}
 const WEAVE_SCALE := {"cloth_main": 26.0, "cloth_accent": 34.0, "wraps": 20.0}   # weave tiles per metre (UV2 is in metres)
 
 var _materials := {}
@@ -51,7 +52,7 @@ func _material(src: BaseMaterial3D) -> StandardMaterial3D:
 	var atlas := src.resource_name.get_slice("@", 1).get_slice(".", 0)   # Blender may append .001
 	var m := StandardMaterial3D.new()
 	m.resource_name = slot
-	m.albedo_color = src.albedo_color
+	m.albedo_color = Color.WHITE if slot == "eye" else src.albedo_color
 	m.cull_mode = src.cull_mode
 	m.metallic_specular = SPECULAR.get(slot, 0.4)
 	m.roughness = 0.9
