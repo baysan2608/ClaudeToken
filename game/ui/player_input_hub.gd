@@ -40,6 +40,13 @@ var controls_visible: bool = true:
 	set(v):
 		controls_visible = v
 		_refresh_touch_visibility()
+## The test lab's own switch (free camera, "hide controls"). Kept apart from controls_visible, which the duel, the lessons
+## and the title go on writing meanwhile.
+var controls_suppressed: bool = false:
+	set(v):
+		if v != controls_suppressed:
+			controls_suppressed = v
+			_refresh_touch_visibility()
 
 ## Device the player used last: "touch", "keys" or "pad" (hint texts follow it).
 var last_device := "keys"
@@ -175,6 +182,11 @@ func _on_settings_changed() -> void:
 	settings_changed.emit()
 
 
+## Neither the state of play nor the test lab hides the controls.
+func controls_shown() -> bool:
+	return controls_visible and not controls_suppressed
+
+
 ## The player holds the touch layout, whether or not it is on show right now.
 func touch_in_use() -> bool:
 	return _touch_wanted and not _gamepad_active
@@ -184,9 +196,10 @@ func _refresh_touch_visibility() -> void:
 	if touch == null:
 		return
 	var menu := settings_panel != null and settings_panel.is_open()
-	if target_marker != null:
-		target_marker.visible = controls_visible and not menu
-	var show := controls_visible and touch_in_use() and not menu
+	var wanted := controls_shown() and not menu
+	if target_marker != null and target_marker.visible != wanted:
+		target_marker.visible = wanted
+	var show := wanted and touch_in_use()
 	if touch.visible != show:
 		touch.visible = show
 

@@ -143,6 +143,8 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 
 
 func _warm_cpu(at: Vector3, frames: int) -> void:
+	for v in VfxMesh.ROCK_VARIANTS:
+		VfxMesh.rock_hull(v)
 	var nodes: Array[Node] = []
 	for key in _types.keys():
 		if key is String:

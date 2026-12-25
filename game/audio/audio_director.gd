@@ -282,7 +282,16 @@ func ambience(on: bool) -> void:
 
 # ============================================================ per frame
 
+## The engine frees what a player's old volume was kept in two frames after it was replaced, which is only safe while a mix is
+## shorter than that. Without a display frames can take a millisecond each (tests, tools): there every frame waits for a
+## mix that is under way, or the mix thread reads freed memory once in a while.
+var _outruns_mix := DisplayServer.get_name() == "headless"
+
+
 func _process(dt: float) -> void:
+	if _outruns_mix:
+		AudioServer.lock()
+		AudioServer.unlock()
 	var real_dt := minf(dt / maxf(Engine.time_scale, 0.1), 0.1)
 	var paused := get_tree().paused
 	if paused != _was_paused:

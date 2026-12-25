@@ -45,6 +45,7 @@ var _sr := Rect2()
 var _card: ResultCard = null
 var _card_key := ""
 var _reduced := false
+var _spoke := false                # something was drawn last frame
 var _done_t := 0.0                 # seconds the finished lesson's beat has been up
 var _done_y := 0.0                 # top of its plate, settled when it appears
 var _call_at := Vector2(0.06, 0.8)     # KO: baseline of the headline (share of the screen) and which way it reads
@@ -71,7 +72,11 @@ func show_state(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
 	if l.active and l.done and _done_t <= dt:
 		_done_y = _lesson_done_top()
 	_update_card()
-	queue_redraw()
+	# Most of a fight has nothing to say up here.
+	var speaks: bool = (m.active and (m.phase != "fight" or m.headline != "")) or (l.active and l.done) or t.active
+	if speaks or _spoke:
+		queue_redraw()
+	_spoke = speaks
 
 
 ## True while the result card is up.
@@ -348,10 +353,13 @@ func _call(head: String, with_line: bool, t: float, secs: float) -> void:
 	var top := parts[0].position.y - 1.2 * u
 	var wide := maxf(parts[0].size.x, 24.0 * u)
 	UiArt.plate(self, Rect2(c.x - wide, top, wide * 2.0, (CALL_MM + (6.4 if with_line else 2.2)) * u), 0.66 * a, 0.8 * a, maxf(1.0, 0.16 * u))
-	var fs := int(_call_fs(head) * (1.0 if _reduced else lerpf(1.22, 1.0, smoothstep(0.0, 0.16, t))))
+	# The word arrives a little larger: drawn larger, not set larger (every type size is a new set of glyphs: 8 MB a frame here).
+	var fs := _call_fs(head)
 	var f := UiStyle.display_font(true, 4)
 	var w := f.get_string_size(head.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	UiStyle.text(self, f, Vector2(c.x - w * 0.5, c.y + fs * 0.36), head.to_upper(), fs, Color(UiStyle.INK, a))
+	draw_set_transform(c, 0.0, Vector2.ONE * (1.0 if _reduced else lerpf(1.22, 1.0, smoothstep(0.0, 0.16, t))))
+	UiStyle.text(self, f, Vector2(-w * 0.5, fs * 0.36), head.to_upper(), fs, Color(UiStyle.INK, a))
+	draw_set_transform(Vector2.ZERO)
 	if with_line:
 		_score_line(Vector2(parts[1].position.x, parts[1].get_center().y), a, -1.0)
 

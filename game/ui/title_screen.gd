@@ -86,9 +86,13 @@ var _cut_t := 0.0
 var _heading := {}               # where the name stands: {fs, base, right}
 
 
+## The monkey (game/dev/monkey.gd) plays the whole app without a display, title included.
+static var forced := false
+
+
 ## Developer and test launches go straight into play.
 static func wanted() -> bool:
-	return not skipped_by(OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless"
+	return forced or not skipped_by(OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless"
 
 
 static func skipped_by(args: PackedStringArray) -> bool:
@@ -441,7 +445,7 @@ func _build() -> void:
 	var vp := get_viewport()
 	_u = MatchHud.headline_unit(UiScale.ui_unit(vp), vp.get_visible_rect().size.y)
 	_rect = UiScale.safe_rect(vp, 3.0 * _u)
-	theme = UiStyle.build_theme(_u)
+	theme = UiStyle.build_theme(_u, false)
 	var tall := _rect.size.y / _u
 	var row := clampf((tall - 25.0) / 5.0 - 0.8, 7.0, 9.4) * _u
 	_box = MenuWidgets.vbox(0.8 * _u)

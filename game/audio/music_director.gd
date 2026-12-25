@@ -4,6 +4,7 @@ extends Node
 ## AudioStreamSynchronized and crossfaded by MusicIntensity, one-shot stingers on top, and a short
 ## duck under big impacts. New layers enter on a beat of the music itself; layers leave slowly.
 
+const SYNC_S := 0.25             # how often the song clock is read from the driver
 const DIR := "res://assets/audio/music/"
 const STEMS: Array[String] = ["bed", "pulse", "drums", "tension"]
 const HEADROOM_DB := -6.0        # the score sits under hits and well under warnings
@@ -35,6 +36,8 @@ var _duck_hold := 0.0
 var position_source := Callable()     # tests drive the song clock; normally the player does
 var _beat := 0
 var _loop_s := 0.0
+var _at := -1.0
+var _sync_t := 0.0
 var _entering := PackedByteArray([0, 0, 0, 0])
 var _stinger_fading := false
 var _stingers := {}
@@ -89,6 +92,7 @@ func start() -> void:
 		_entering[i] = 0
 	_write_volumes()
 	_beat = 0
+	_sync_t = 0.0
 	player.volume_db = -30.0
 	player.play()
 
@@ -105,10 +109,25 @@ func song_time() -> float:
 	return fposmod(at, _loop_s)
 
 
+## song_time() for the beat clock. Asking the driver waits for a mix that is under way (up to several ms), so between two
+## readings, SYNC_S apart, the clock runs on by itself.
+func _clock(dt: float) -> float:
+	if position_source.is_valid() or not player.playing:
+		_sync_t = 0.0
+		return song_time()
+	_sync_t -= dt
+	if _sync_t <= 0.0 or dt > 0.05:
+		_sync_t = SYNC_S
+		_at = song_time()
+	elif _at >= 0.0:
+		_at = fposmod(_at + dt, _loop_s)
+	return _at
+
+
 ## True once per beat, on the first frame inside the lead-in just before it: a layer entering now is full
 ## when the beat strikes.
-func _beat_due() -> bool:
-	var at := song_time()
+func _beat_due(dt: float) -> bool:
+	var at := _clock(dt)
 	if at < 0.0 or _loop_s <= 0.0:
 		return false
 	var beat_s := 60.0 / bpm
@@ -177,7 +196,7 @@ func update(dt: float) -> void:
 		if stinger_player.volume_db <= -39.0 or not stinger_player.playing:
 			stinger_player.stop()
 			_stinger_fading = false
-	var on_beat := _beat_due()
+	var on_beat := _beat_due(dt)
 	if not paused_look:
 		intensity.advance(dt)
 	# a rising fight is read ahead to where it is heading, so a layer enters whole instead of creeping in

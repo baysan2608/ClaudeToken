@@ -5,7 +5,7 @@ extends RefCounted
 ##
 ## File format. Section [progress] is version 1 and never changes meaning, so older builds can still
 ## read newer files; [path] was added in version 2. A missing or damaged value falls back to its
-## default instead of losing the rest of the save.
+## default instead of losing the rest of the save; what a newer version added is kept (SaveFile).
 
 const PATH := "user://progress.cfg"
 const VERSION := 2
@@ -21,6 +21,7 @@ var items := {}            # finished path items (lessons and duels): id -> true
 var medals := {}           # path item id -> best rank 1..3
 var best_time := {}        # path item id -> best seconds
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
+var _version := VERSION    # of the file, when that is newer
 
 
 ## True inside the test runners (-s res://tests/...).
@@ -41,9 +42,7 @@ static func scratch() -> Progression:
 static func load_from(p: String = PATH) -> Progression:
 	var pr := Progression.new()
 	pr.path = p
-	var cf := ConfigFile.new()
-	if cf.load(p) != OK:
-		return pr
+	var cf := SaveFile.open(p)
 	for t in _list(cf, "progress", "unlocked"):
 		pr.unlocked[String(t)] = true
 	for c in _list(cf, "progress", "done"):
@@ -56,15 +55,18 @@ static func load_from(p: String = PATH) -> Progression:
 		pr.items[String(i)] = true
 	var md := _dict(cf, "path", "medals")
 	for k in md:
-		if md[k] is int or md[k] is float:
+		if md[k] is int or (md[k] is float and is_finite(md[k])):
 			pr.medals[String(k)] = clampi(int(md[k]), 0, 3)
 	var bt := _dict(cf, "path", "best_time")
 	for k in bt:
-		if (bt[k] is int or bt[k] is float) and float(bt[k]) > 0.0:
+		if (bt[k] is int or bt[k] is float) and is_finite(float(bt[k])) and float(bt[k]) > 0.0:
 			pr.best_time[String(k)] = float(bt[k])
 	var df: Variant = cf.get_value("path", "difficulty", 1)
-	if df is int or df is float:
+	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
+	var ver: Variant = cf.get_value("path", "version", VERSION)
+	if ver is int:
+		pr._version = maxi(ver, VERSION)
 	return pr
 
 
@@ -79,17 +81,11 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 
 
 func save() -> void:
-	var cf := ConfigFile.new()
-	cf.set_value("progress", "unlocked", unlocked.keys())
-	cf.set_value("progress", "done", done.keys())
-	cf.set_value("progress", "lab_mode", lab_mode)
-	cf.set_value("progress", "last_scenario", last_scenario)
-	cf.set_value("path", "version", VERSION)
-	cf.set_value("path", "items", items.keys())
-	cf.set_value("path", "medals", medals)
-	cf.set_value("path", "best_time", best_time)
-	cf.set_value("path", "difficulty", difficulty)
-	cf.save(path)
+	var err := SaveFile.store(path, {
+		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "difficulty": difficulty}})
+	if err != OK:
+		push_warning("Progress could not be saved (%s)" % error_string(err))
 
 
 func reset() -> void:

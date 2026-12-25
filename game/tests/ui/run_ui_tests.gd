@@ -23,9 +23,16 @@ func _run() -> void:
 	await process_frame
 	# Optional filter:  -s res://tests/ui/run_ui_tests.gd -- --only=haptics
 	var only := ""
+	var shard := 0        # --shard=i/n: every n-th test from i on
+	var shards := 1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
+		elif a.begins_with("--shard="):
+			shard = int(a.substr(8).get_slice("/", 0))
+			shards = maxi(1, int(a.substr(8).get_slice("/", 1)))
+	var index := -1
+	var times: Array = []
 	var total_tests := 0
 	var total_checks := 0
 	var failed_tests: Array[String] = []
@@ -43,6 +50,10 @@ func _run() -> void:
 		for name in methods:
 			if only != "" and not name.contains(only):
 				continue
+			index += 1
+			if index % shards != shard:
+				continue
+			var began := Time.get_ticks_msec()
 			var suite: RefCounted = script.new()
 			suite.host = self
 			suite.current_test = name
@@ -50,6 +61,7 @@ func _run() -> void:
 			var before: int = suite.failures.size()
 			await suite.call(name)      # a test may wait for frames
 			suite.after_each()
+			times.append([Time.get_ticks_msec() - began, name])
 			total_tests += 1
 			total_checks += int(suite.checks)
 			if suite.failures.size() > before:
@@ -60,6 +72,10 @@ func _run() -> void:
 				print("  ok    ", name, "  (", suite.checks, " checks)")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ui_test_settings.cfg"))
 	print("")
+	times.sort()
+	times.reverse()
+	for q: Array in times.slice(0, 12):
+		print("  slow  %6d ms  %s" % q)
 	for f in all_failures:
 		print("    ", f)
 	print("UI tests: %d tests, %d checks, %d failed tests, %d failures" % [total_tests, total_checks, failed_tests.size(), all_failures.size()])

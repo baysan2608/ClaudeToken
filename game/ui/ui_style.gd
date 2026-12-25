@@ -51,6 +51,7 @@ const FONT_REGULAR := preload("res://assets/fonts/quarter_regular.ttf")
 const FONT_BOLD := preload("res://assets/fonts/quarter_bold.ttf")
 
 static var _fonts := {}
+static var _icons := {}             # drawn once per kind and size: 45 ms of pixels for a page of settings
 
 
 static func element_color(e: int) -> Color:
@@ -117,7 +118,8 @@ static func flat_box(bg: Color, border: Color, radius: int, pad: int) -> StyleBo
 # --- Theme --------------------------------------------------------------------
 
 ## Theme for the title and menu pages. `u` = viewport units per interface millimetre (UiScale.ui_unit).
-static func build_theme(u: float) -> Theme:
+## `forms` false leaves out sliders and switches, for a card with buttons only.
+static func build_theme(u: float, forms: bool = true) -> Theme:
 	var t := Theme.new()
 	var line := maxf(1.0, 0.14 * u)
 	var cut := 1.9 * u
@@ -209,6 +211,23 @@ static func build_theme(u: float) -> Theme:
 	t.set_stylebox("panel", "PanelContainer", panel)
 	t.set_stylebox("panel", "PopupPanel", panel)
 
+	if forms:
+		_add_forms(t, u)
+
+	# Scrollbars: slim, only a position cue (pages scroll by dragging anywhere).
+	var sb := UiBox.make(Color(INK, 0.05), Color(INK, 0.05), Color.TRANSPARENT, 0.0, 0.0, 0.45 * u, 0.0)
+	var sg := UiBox.make(Color(BRONZE_HI, 0.55), Color(BRONZE_HI, 0.55), Color.TRANSPARENT, 0.0, 0.0, 0.45 * u, 0.0)
+	t.set_stylebox("scroll", "VScrollBar", sb)
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		t.set_stylebox(st, "VScrollBar", sg)
+	t.set_stylebox("focus", "ScrollContainer", StyleBoxEmpty.new())
+	t.set_constant("separation", "VBoxContainer", int(round(1.4 * u)))
+	t.set_constant("separation", "HBoxContainer", int(round(1.6 * u)))
+	return t
+
+
+## Sliders and switches of a theme.
+static func _add_forms(t: Theme, u: float) -> void:
 	# Sliders: thin track, bronze fill, large diamond grab.
 	var track := UiBox.make(Color(INK, 0.20), Color(INK, 0.20), Color.TRANSPARENT, 0.0, 0.0, 0.0, 0.45 * u)
 	var filled := UiBox.make(BRONZE_HI, BRONZE_HI, Color.TRANSPARENT, 0.0, 0.0, 0.0, 0.45 * u)
@@ -232,25 +251,19 @@ static func build_theme(u: float) -> Theme:
 			t.set_icon(nm + suffix, "CheckButton", ic)
 	t.set_constant("h_separation", "CheckButton", int(round(2.0 * u)))
 
-	# Scrollbars: slim, only a position cue (pages scroll by dragging anywhere).
-	var sb := UiBox.make(Color(INK, 0.05), Color(INK, 0.05), Color.TRANSPARENT, 0.0, 0.0, 0.45 * u, 0.0)
-	var sg := UiBox.make(Color(BRONZE_HI, 0.55), Color(BRONZE_HI, 0.55), Color.TRANSPARENT, 0.0, 0.0, 0.45 * u, 0.0)
-	t.set_stylebox("scroll", "VScrollBar", sb)
-	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		t.set_stylebox(st, "VScrollBar", sg)
-	t.set_stylebox("focus", "ScrollContainer", StyleBoxEmpty.new())
-	t.set_constant("separation", "VBoxContainer", int(round(1.4 * u)))
-	t.set_constant("separation", "HBoxContainer", int(round(1.6 * u)))
-	return t
 
-
-## Anti-aliased icon from a signed distance function (px, negative inside).
-static func _sdf_icon(w: int, h: int, shade: Callable) -> Texture2D:
+## Anti-aliased icon from a signed distance function (px, negative inside), kept for the next page.
+static func _sdf_icon(key: String, w: int, h: int, shade: Callable) -> Texture2D:
+	if _icons.has(key):
+		return _icons[key]
+	if _icons.size() >= 16:             # a desktop window being resized
+		_icons.clear()
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
 		for x in w:
 			img.set_pixel(x, y, shade.call(Vector2(x + 0.5, y + 0.5)))
-	return ImageTexture.create_from_image(img)
+	_icons[key] = ImageTexture.create_from_image(img)
+	return _icons[key]
 
 
 static func _over(dst: Color, src: Color, cover: float) -> Color:
@@ -265,7 +278,7 @@ static func _over(dst: Color, src: Color, cover: float) -> Color:
 static func _diamond_icon(d: int, col: Color) -> Texture2D:
 	d = maxi(d, 10)
 	var c := Vector2(d, d) * 0.5
-	return _sdf_icon(d, d, func(p: Vector2) -> Color:
+	return _sdf_icon("diamond %d %s" % [d, col.to_html()], d, d, func(p: Vector2) -> Color:
 		var q := (p - c).abs()
 		var dist := (q.x + q.y - d * 0.42) * 0.7071
 		var o := _over(Color(0, 0, 0, 0), Color(0.04, 0.04, 0.05, 0.85), clampf(1.0 - (dist - d * 0.045), 0.0, 1.0))
@@ -278,7 +291,7 @@ static func _switch_icon(w: int, h: int, on: bool) -> Texture2D:
 	w = maxi(w, 20)
 	h = maxi(h, 10)
 	var lw := maxf(1.2, h * 0.07)
-	return _sdf_icon(w, h, func(p: Vector2) -> Color:
+	return _sdf_icon("switch %d %d %s" % [w, h, on], w, h, func(p: Vector2) -> Color:
 		var skew := (h * 0.5 - p.y) * 0.5
 		var x := p.x - skew
 		var pad := h * 0.27 + 1.0

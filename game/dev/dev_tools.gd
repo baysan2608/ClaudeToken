@@ -83,7 +83,6 @@ var _world: CombatWorld = null
 var _kit_before := {}
 var _elements_before: Array = []
 var _shift := 0.0
-var _controls_were_visible := true
 var _fingers := {}                # touch index -> {start: Vector2, moved: bool}
 var _tap_t0 := 0
 var _tap_count := 0             # fingers that landed in this gesture
@@ -479,9 +478,7 @@ func set_free_camera(on: bool) -> void:
 		free_cam = null
 		game.cam.cam.make_current()
 		_apply_controls_visible()
-	# Screen-space markers follow the game camera: hide them while it is not shown.
-	game.hud.visible = not on
-	game.hub.target_marker.visible = not on
+	game.refresh_hud()      # screen-space marks follow the game camera: none while it is not shown
 
 
 func set_hide_controls(on: bool) -> void:
@@ -497,11 +494,8 @@ func _apply_controls_visible() -> void:
 		return
 	_controls_hidden = hide
 	if hide:
-		_controls_were_visible = game.hub.controls_visible
 		game.hub.release_all()
-		game.hub.controls_visible = false
-	else:
-		game.hub.controls_visible = _controls_were_visible
+	game.hub.controls_suppressed = hide
 
 
 # ---------------------------------------------------------------- tuning
@@ -664,10 +658,10 @@ func _idle() -> bool:
 
 ## One owner for Engine.time_scale while slowed: the lab's speed times whatever
 ## anyone else last wrote (the slow-mo assist writes 0.55, then 1.0). At full
-## speed the lab leaves the value alone.
+## speed, and while the pause menu is open, the lab leaves the value alone.
 func _compose_time() -> void:
 	var now := Engine.time_scale
-	if time_scale > 0.999:
+	if time_scale > 0.999 or _menu_open():
 		if _applied_scale >= 0.0:
 			Engine.time_scale = _foreign_scale if now == _applied_scale else now
 			_applied_scale = -1.0
