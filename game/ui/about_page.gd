@@ -8,7 +8,11 @@ const PIECE := 1400                 # characters per label
 const PIECES_PER_FRAME := 3
 const AHEAD := 1.5                  # pages of text kept ready below the visible one
 
+## The Game (weakly): has ending_open() and watch_ending(). Null in tools that show the menu alone.
+static var host: WeakRef = null
+
 var _box: VBoxContainer
+var _ending: VBoxContainer          # "Watch the ending", there once it has been seen
 var _queue: Array[Array] = []       # [text, is a heading]
 var _at := 0
 
@@ -32,6 +36,8 @@ func open() -> void:
 		_head()
 		_queue = texts()
 		_more()
+	var g: Object = host.get_ref() if host != null else null
+	_ending.visible = g != null and bool(g.call("ending_open"))
 
 
 func _head() -> void:
@@ -44,6 +50,13 @@ func _head() -> void:
 	h.add_child(v)
 	_box.add_child(h)
 	_box.add_child(MenuWidgets.body("Game design, code, models, animation, sound, music, typeface and interface: original work made for Fourfold.", u))
+	_ending = MenuWidgets.vbox(0.6 * u)
+	var b := MenuWidgets.button("Watch the ending", UiStyle.Glyph.PLAY, u)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.pressed.connect(func() -> void: host.get_ref().call("watch_ending"))
+	_ending.add_child(b)
+	_ending.add_child(MenuWidgets.body("Under a minute, and you can leave at any time. A duel, lesson or trial in progress starts over.", u, UiStyle.INK_DIM))
+	_box.add_child(_ending)
 	_box.add_child(MenuWidgets.body("Made with Godot Engine %s. Its licence and those of the parts it contains follow." % Engine.get_version_info().string, u))
 
 

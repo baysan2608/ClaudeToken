@@ -52,6 +52,8 @@ var _done_t := 0.0                 # seconds the finished lesson's beat has been
 var _done_y := 0.0                 # top of its plate, settled when it appears
 var _call_at := Vector2(0.06, 0.8)     # KO: baseline of the headline (share of the screen) and which way it reads
 var _call_right := false
+var _told := ""                    # a line told over the court (tell()), and for how long already
+var _told_t := 0.0
 
 
 func _init() -> void:
@@ -61,6 +63,17 @@ func _init() -> void:
 	visibility_changed.connect(func() -> void:       # the menu closed again: back onto the result's primary button
 		if is_visible_in_tree():
 			grab_default_focus.call_deferred())
+
+
+const TOLD_S := 5.5
+const SAY_IN_S := 0.7              # result clock: first line, and the answer SAY_NEXT_S later
+const SAY_NEXT_S := 1.3
+
+
+## A line of the story over the open court. It is only read: play goes on under it.
+func tell(line: String) -> void:
+	_told = line
+	_told_t = 0.0
 
 
 ## Once per rendered frame, from Hud.
@@ -75,7 +88,11 @@ func show_state(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
 		_done_y = _lesson_done_top()
 	_update_card()
 	# Most of a fight has nothing to say up here.
-	var speaks: bool = (m.active and (m.phase != "fight" or m.headline != "")) or (l.active and l.done) or t.active
+	if _told != "":
+		_told_t += dt
+		if _told_t >= TOLD_S:
+			_told = ""
+	var speaks: bool = _told != "" or (m.active and (m.phase != "fight" or m.headline != "")) or (l.active and l.done) or t.active
 	if speaks or _spoke:
 		queue_redraw()
 	_spoke = speaks
@@ -277,11 +294,15 @@ func _input(e: InputEvent) -> void:
 # --- drawing ------------------------------------------------------------------------------------
 
 func _draw() -> void:
+	if _told != "":
+		var a := smoothstep(0.4, 1.2, _told_t) * (1.0 - smoothstep(TOLD_S - 0.8, TOLD_S, _told_t))
+		Epilogue.caption(self, _told, "", UiStyle.BRONZE_HI, _speech_foot(), 78.0 * _u, _u, a)
 	if match_info.active:
 		match String(match_info.phase):
 			"intro":
 				if int(match_info.round) == 1:
 					_plate()
+					_answer()
 				else:
 					_call(match_info.headline, true, match_info.phase_time, INF)
 			"fight":
@@ -289,6 +310,8 @@ func _draw() -> void:
 					_call(match_info.headline, false, match_info.phase_time, DuelMatch.FIGHT_FLASH_S)
 			"ko":
 				_ko_call()
+			"result":
+				_last_words()
 	elif lesson_info.active and lesson_info.done:
 		_lesson_done()
 	elif terms_up():
@@ -335,7 +358,47 @@ func _plate() -> void:
 	y += 5.0 * u
 	var bf := UiStyle.body_font(true)
 	var bs := _fs(3.1)
-	draw_multiline_string(bf, Vector2(x, y + bf.get_ascent(bs)), match_info.rival_line, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, bs, -1, Color(UiStyle.INK, a))
+	draw_multiline_string(bf, Vector2(x, y + bf.get_ascent(bs)), _plate_line(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x, bs, -1, Color(UiStyle.INK, a))
+
+
+## On a first meeting what they say, afterwards how they fight.
+func _plate_line() -> String:
+	var say: Array = match_info.get("say", [])
+	return String(match_info.get("rival_line", "")) if say.is_empty() else "\u201c%s\u201d" % say[0].text
+
+
+## Middle of the lower edge between the controls: speech stands on this point.
+func _speech_foot() -> Vector2:
+	var x := (lane.x + lane.y) * 0.5 if lane.y > lane.x else get_viewport_rect().size.x * 0.5
+	return Vector2(x, _sr.end.y - 3.0 * _u)
+
+
+## The player's answer, seen from behind their shoulder, in the rest of the entrance.
+func _answer() -> void:
+	var say: Array = match_info.get("say", [])
+	var t: float = match_info.phase_time
+	var cut := DuelMatch.INTRO_S * CameraRig.INTRO_CUT
+	if say.size() > 1 and t > cut:
+		var a := smoothstep(cut, cut + 0.15, t) * (1.0 - smoothstep(DuelMatch.INTRO_S - 0.2, DuelMatch.INTRO_S, t))
+		Epilogue.caption(self, say[1].text, say[1].who, UiStyle.BRONZE_HI, _speech_foot(), 60.0 * _u, _u, a)
+
+
+## Beside the result card, at the winner's feet: one line of the rival and, after a win, the player's.
+func _last_words() -> void:
+	var say: Array = match_info.get("say", [])
+	var card := _shown()
+	if say.is_empty() or card == null:
+		return
+	var left := _sr.position.x + 2.0 * _u
+	var right := get_viewport_rect().size.x * 0.5 - 1.0 * _u
+	var foot := Vector2((left + right) * 0.5, _sr.end.y - 2.6 * _u)
+	var t: float = match_info.phase_time
+	for i in range(say.size() - 1, -1, -1):
+		var from := SAY_IN_S + i * SAY_NEXT_S
+		var q: Dictionary = say[i]
+		var h := Epilogue.caption(self, q.text, q.who, MatchArt.rival_color(match_info.rival).lightened(0.15) if q.them else UiStyle.BRONZE_HI, foot, right - left - 6.0 * _u, _u,
+			smoothstep(from, from + 0.3, t), 3.0)
+		foot.y -= h + 1.6 * _u
 
 
 ## The name plate's text block: right of the portrait, inside the safe area.
@@ -347,7 +410,7 @@ func plate_rect() -> Rect2:
 	var w := minf(_sr.end.x - 3.0 * u - x, 62.0 * u)
 	var bs := _fs(3.1)
 	var h := _fs(UiStyle.T_LABEL) * 1.05 + 1.2 * u + _fs(NAME_MM) * 0.84 + 1.6 * u + 5.0 * u
-	h += UiStyle.body_font(true).get_multiline_string_size(match_info.get("rival_line", ""), HORIZONTAL_ALIGNMENT_LEFT, w, bs).y
+	h += UiStyle.body_font(true).get_multiline_string_size(_plate_line(), HORIZONTAL_ALIGNMENT_LEFT, w, bs).y
 	return Rect2(x, _sr.position.y + (_sr.size.y - h) * 0.46, w, h)
 
 

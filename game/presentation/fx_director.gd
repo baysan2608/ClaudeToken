@@ -219,6 +219,19 @@ func _announce(a: int, move: String, secs: float) -> void:
 			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.5])
 
 
+## A little of their element at a fighter's hands (a rival's entrance). For the eye only.
+func flourish(a: int, element: int) -> void:
+	if world == null or world.get_actor(a) == null:
+		return
+	match element:
+		Sim.Element.FIRE:
+			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.6, _floor(_apos(a))])
+		Sim.Element.WATER:
+			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.4, _floor(_apos(a)), false])
+		_:
+			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.9 if element == Sim.Element.EARTH else 0.6])
+
+
 func _let_go_ready() -> void:
 	for id: int in _readied.keys():
 		var a := world.get_actor(id)

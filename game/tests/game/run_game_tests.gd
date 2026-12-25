@@ -412,6 +412,166 @@ func test_words_that_pop_make_no_new_glyphs() -> void:
 	root.size = Vector2i(1280, 720)
 
 
+# ------------------------------------------------------------------ the story
+
+## The Warden is beaten and the result card's buttons work.
+func _beat_the_warden() -> void:
+	await _fight("duel_warden")
+	var d := g.activity.duel
+	d.wins_player = 1
+	g.opponent.health = 0.0
+	await _until(func() -> bool: return d.phase == "result" and d.t > GameActivity.RESULT_LOCK_S + 0.1, 900)
+
+
+func _ending() -> bool:
+	return g.activity.epilogue != null
+
+
+func test_the_ending_plays_once_by_itself() -> void:
+	g.progress.seen.clear()
+	await _beat_the_warden()
+	_must(g.activity.duel.won() and g.activity.ending_due(g), "the first win over the Warden asks for the ending")
+	g.activity.leave(g, true)
+	_must(await _until(_ending, 60), "Next leads to it")
+	_must(g.progress.seen.has("epilogue") and Progression.load_from(g.progress.path).seen.has("epilogue"), "it is remembered on disk")
+	_must(not g.hud.visible and not g.hub.controls_shown() and g.cam._shot == "scene", "no interface, a staged camera")
+	var health := g.player.health
+	var themes := {}
+	var shots := {}
+	var ep := g.activity.epilogue
+	while is_instance_valid(ep) and _ending() and ep.t < 47.0:
+		await _frames(20)
+		if _ending():
+			themes[g.arena_view.theme] = true
+			shots[ep._shot] = true
+			_must(g.audio.music.state == "credits", "the ending theme plays at %.0f s (%s)" % [ep.t, g.audio.music.state])
+	_must(themes.size() == 2 and shots.size() == Epilogue.SHOTS.size(), "storm, then dusk, in %d shots (%s)" % [shots.size(), themes.keys()])
+	_must(g.player.health == health, "nobody fights")
+	_must(await _until(func() -> bool: return not _ending(), 200), "it ends by itself")
+	_must(g.scenario_id == Gauntlet.ID or g.scenario_id != "duel_warden", "and leads to what the result card announced (%s)" % g.scenario_id)
+	await _until(func() -> bool: return g.activity._fade_a <= 0.0, 60)
+	_must(g.hud.visible and not g.activity.attract and not Haptics.muted and g.hub.process_mode == Node.PROCESS_MODE_INHERIT and not g.cam.in_shot() or g.activity.duel != null and g.activity.duel.phase == "intro",
+		"the player has the court")
+	await _frames(20)
+	_must(g.audio.moments != null and g.audio.music.state == "fight", "the score follows the game again (%s)" % g.audio.music.state)
+	await _beat_the_warden()
+	_must(not g.activity.ending_due(g), "the next win is an ordinary one")
+
+
+func test_the_ending_can_be_left_at_any_time() -> void:
+	# By key, by the Skip button (Enter presses what has the focus), by a gamepad's A, and by touch.
+	for how: String in ["escape", "enter", "gamepad", "touch"]:
+		g.progress.seen.clear()
+		await _play("spar")
+		g.activity.start_epilogue(g, func() -> void: g.load_scenario("spar"))
+		await _frames(60 if how != "gamepad" else 1160)       # the last one over the credits
+		var ep := g.activity.epilogue
+		_must(ep != null and ep.skip.has_focus(), "%s: the button has the focus" % how)
+		match how:
+			"escape":
+				await _key(KEY_ESCAPE)
+			"enter":
+				await _key(KEY_ENTER)
+			"gamepad":
+				for down: bool in [true, false]:
+					var e := InputEventJoypadButton.new()
+					e.button_index = JOY_BUTTON_A
+					e.pressed = down
+					Input.parse_input_event(e)
+					await _frames(2)
+			"touch":
+				for down: bool in [true, false]:
+					var e := InputEventMouseButton.new()      # what the engine makes of a finger on a button
+					e.button_index = MOUSE_BUTTON_LEFT
+					e.position = ep.skip.get_global_rect().get_center()
+					e.global_position = e.position
+					e.pressed = down
+					Input.parse_input_event(e)
+					await _frames(2)
+		_must(await _until(func() -> bool: return not _ending(), 60), "%s: it ends within a second" % how)
+		await _frames(30)
+		_must(g.scenario_id == "spar" and g.hud.visible and not paused and not g.hub.settings_panel.is_open() and g.hub.controls_shown() and g.arena_view.theme != "storm", "%s: and play goes on" % how)
+
+
+func test_the_ending_again_from_the_about_page() -> void:
+	g.progress.seen.clear()
+	await _play("duel_tide")
+	g.open_menu(SettingsPanel.Page.ABOUT)
+	await _frames(3)
+	var about: AboutPage = g.hub.settings_panel._about
+	_must(not about._ending.visible, "not offered before it was seen")
+	g._resume_and_close()
+	g.progress.tell_once("epilogue")
+	g.open_menu(SettingsPanel.Page.ABOUT)
+	await _frames(3)
+	about = g.hub.settings_panel._about
+	_must(about._ending.visible, "offered afterwards")
+	(about._ending.get_child(0) as Button).pressed.emit()
+	await _frames(50)
+	_must(_ending() and not paused and not g.hub.settings_panel.is_open(), "it plays")
+	_tell(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_tell(NOTIFICATION_APPLICATION_FOCUS_IN)
+	await _frames(3)
+	_must(_ending() and not paused, "a call in between leaves no menu over it")
+	g.activity.epilogue.leave()
+	await _until(func() -> bool: return not _ending() and g.activity._fade_a <= 0.0, 120)
+	_must(g.scenario_id == "duel_tide" and g.activity.duel.phase == "intro" and not g.hub.settings_panel.is_open(), "back to the duel, from its start")
+	await _title()
+	g.hub.settings_panel.open_page(SettingsPanel.Page.ABOUT)
+	await _frames(3)
+	g.watch_ending()
+	await _frames(50)
+	_must(_ending() and g.title == null, "from the title too")
+	g.activity.epilogue.leave()
+	await _until(func() -> bool: return not _ending(), 60)
+	await _frames(5)
+	_must(g.title != null and g.activity.attract, "which it returns to")
+
+
+func test_the_ending_stands_still_with_reduced_motion() -> void:
+	await _play("spar")
+	g.settings.reduced_motion = true
+	g._apply_settings()
+	g.activity.start_epilogue(g, func() -> void: g.load_scenario("spar"))
+	await _frames(30)
+	var eye := g.cam.view.origin
+	_must(eye.distance_to(Epilogue.SHOTS[0].eye) < 0.01, "the first picture is the staged one (%s)" % eye)
+	await _frames(200)
+	_must(g.cam.view.origin == eye, "and does not move")
+	g.activity.epilogue.leave()
+	await _until(func() -> bool: return not _ending(), 60)
+	g.settings.reduced_motion = false
+	g._apply_settings()
+	await _frames(30)
+
+
+func test_what_the_rivals_say() -> void:
+	g.activity._met.clear()
+	await _play("duel_mason")
+	var say: Array = g.match_info().say
+	_must(say.size() == 2 and say[0].text == Story.text("mason.before.them"), "a first meeting begins with an exchange")
+	_must(g.hud.match_hud._plate_line().contains(say[0].text), "which stands on the name plate")
+	g.activity.skip()
+	await _frames(50)
+	g.activity.skip()
+	_must(await _until(func() -> bool: return g.activity.duel.phase == "fight", 40), "a tap ends it: never longer than the entrance")
+	_must((g.match_info().say as Array).is_empty(), "nobody talks in a fight")
+	g.rematch()
+	await _frames(3)
+	_must((g.match_info().say as Array).is_empty() and g.hud.match_hud._plate_line() == Rivals.get_def("mason").line, "a rematch says how they fight instead")
+	await _play("spar")
+	g.progress.reset()
+	await _title()
+	g.hud.match_hud.tell("")
+	g.leave_title("spar")
+	await _until(func() -> bool: return g.hud.match_hud._told != "", 200)
+	await _frames(3)
+	_must(g.hud.match_hud._told == Story.text("opening"), "a new save opens with one line (%s)" % g.hud.match_hud._told)
+	_must(g.hub.controls_shown() and not paused, "and the controls are there")
+	await _frames(int(MatchHud.TOLD_S * 60.0) + 60)
+	_must(g.hud.match_hud._told == "" and not g.progress.tell_once("opening"), "which goes by itself and is told once")
+
+
 # ------------------------------------------------------------------ what is saved
 
 func _write(path: String, text: String) -> void:

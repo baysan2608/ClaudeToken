@@ -148,6 +148,7 @@ func _ready() -> void:
 	sp.quit_to_lab_requested.connect(_quit_to_title)
 	sp.ui_sound.connect(audio.ui)
 	sp.progress = progress
+	AboutPage.host = weakref(self)
 	_apply_settings()
 	if audio.is_inside_tree():
 		audio.ambience(true)
@@ -398,8 +399,11 @@ func next_up() -> String:
 ## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
 	var id := TrainingPath.next_after(progress, scenario_id)
-	if activity.duel != null and activity.duel.phase == "result" and not activity.duel.won():
-		id = scenario_id
+	if activity.duel != null and activity.duel.phase == "result":
+		if not activity.duel.won():
+			id = scenario_id
+		elif id == "":
+			id = activity.duel.next_id       # the path is walked: what the result card has announced
 	load_scenario(id if id != "" else scenario_id)
 
 
@@ -731,9 +735,28 @@ func _begin_play(id: String) -> void:
 	refresh_hud()
 	hud.show_banner()
 	_teach()
+	if progress.items.is_empty() and progress.done.is_empty() and progress.tell_once("opening"):
+		hud.match_hud.tell(Story.text("opening"))
 	if _menu_due:
 		_menu_due = false
 		open_menu()
+
+
+## The ending can be seen again from the About page once it has been shown.
+func ending_open() -> bool:
+	return world != null and launch == null and activity.epilogue == null and progress.seen.has("epilogue")
+
+
+## The ending again, from the About page: over the title it leads back there, over a court that activity starts over.
+func watch_ending() -> void:
+	if not ending_open():
+		return
+	var asked := _asked_id
+	var back: Callable = open_title if title != null else (func() -> void: load_scenario(asked))
+	_resume_and_close()
+	if title:
+		_drop_title()
+	activity.start_epilogue(self, back)
 
 
 func _drop_title() -> void:
@@ -818,7 +841,7 @@ func _save_all() -> void:
 # ================================================================ simulation tick
 
 func _physics_process(_dt: float) -> void:
-	if _paused or world == null:
+	if _paused or world == null or activity.epilogue != null:
 		return
 	# The keyboard is read by asking, whatever the hub's process mode: nothing pressed at the title reaches the demonstration.
 	var f := hub.poll_frame() if not activity.attract else _no_input

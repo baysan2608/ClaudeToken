@@ -67,12 +67,17 @@ var _leaving := false              # next / rematch already asked for
 ## or saved results, and the duel starts over when it ends. Set through start_attract() / stop_attract().
 var attract := false
 
-## The winner's flourish, by the element in their hands; then they stand easy.
-const WIN_CLIPS := ["earth_heavy", "water_whip", "fire_release", "air_gust"]
-const EASY_CLIP := "idle"
+var epilogue: Epilogue = null      # while the ending is on the screen; `attract` is true then, and nothing is simulated
+var _after := Callable()           # where the game goes on after it
+var _met := {}                     # rivals who have said their first word in this session
+var _greet := false                # this duel begins with an exchange
 
-var _posing := -1                  # actor id of the winner while they pose
-var _pose_t := 0.0                 # seconds until the flourish gives way to standing easy
+## A rival's entrance as the fighters' own clip: when it starts, and when a little of their element shows at their hands
+## (seconds on the match clock).
+const ENTRANCE_AT := 0.12
+const ENTRANCE_FX := {"mason": [0.65], "tide": [0.7, 1.5], "ember": [0.42, 0.72, 1.1], "vane": [0.5, 1.1], "warden": [0.9, 1.52]}
+
+var _entering := 0.0               # seconds the entrance clip takes; 0 = none, the held buttons of Rivals show it instead
 var _frozen := false
 var _said := false                 # the KO headline has its place
 var _stage_bodies := {}            # bodies that lay on the court when the entrance began
@@ -100,7 +105,8 @@ func begin(g: Game) -> void:
 	_next_t = 0.0
 	_leaving = false
 	_then = Callable()
-	_relax(g)
+	_said = false
+	_greet = duel != null and g._keep_stage and _greet
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
 	_demo = ScriptedPlayer.new(g.world, g.player, skill, g._seed) if skill >= 0.0 else null
 	_begin(g)
@@ -115,7 +121,7 @@ func begin(g: Game) -> void:
 	_explain()
 	if g.ai != null:
 		g.ai.asleep = _at_rest(g)
-	if attract:
+	if attract and epilogue == null:
 		var vs := g.get_viewport().get_visible_rect().size
 		g.cam.orbit(ATTRACT_ORBIT.x + (1.5 if vs.x < 1.6 * vs.y else 0.0), ATTRACT_ORBIT.y, ATTRACT_ORBIT.z)
 
@@ -132,6 +138,9 @@ func _begin(g: Game) -> void:
 		duel.best_medal = g.progress.medal(duel.item_id)
 		lesson = null
 		props = null
+		if gauntlet == null and not attract and not _met.has(duel.rival_id):
+			_met[duel.rival_id] = true
+			_greet = true
 		_stage_round(g)
 		return
 	if not (_keep_lesson and lesson != null and lesson.id == g.scenario_id):
@@ -214,8 +223,65 @@ func skip() -> void:
 ## The result card's buttons: on to the next item, or the same again.
 func leave(g: Game, forward: bool) -> void:
 	var shown := duel.t if duel != null and duel.phase == "result" else trial_end
-	if shown >= RESULT_LOCK_S:
+	if shown < RESULT_LOCK_S:
+		return
+	if not ending_due(g):
 		change(g, g.next_activity if forward else g.rematch)
+		return
+	var to := duel.next_id if forward and duel.next_id != "" else g._asked_id
+	change(g, func() -> void: start_epilogue(g, func() -> void: g.load_scenario(to)))
+
+
+# ------------------------------------------------------------------ the ending
+
+## The Warden has just been beaten and the ending was never shown.
+func ending_due(g: Game) -> bool:
+	return duel != null and gauntlet == null and duel.rival_id == "warden" and duel.phase == "result" and duel.won() \
+		and not g.progress.seen.has("epilogue") and g.autoplay == null
+
+
+## Shows the ending; `then` is called over a covered picture when it is over or skipped.
+func start_epilogue(g: Game, then: Callable) -> void:
+	if epilogue != null:
+		return
+	g.progress.tell_once("epilogue")
+	attract = true
+	Haptics.muted = true
+	_after = then
+	g._paused = false
+	g._idle_screen(false)
+	epilogue = Epilogue.new(g)
+	g.load_scenario("duel_warden@1")
+	_demo = null
+	var layer := CanvasLayer.new()
+	layer.name = "EpilogueLayer"
+	layer.layer = COVER_LAYER - 1
+	g.add_child(layer)
+	layer.add_child(epilogue)
+	g.hub.release_all()
+	g.hub.controls_visible = false
+	g.hub.process_mode = Node.PROCESS_MODE_DISABLED
+	g.refresh_hud()
+	epilogue.set_stage()
+	epilogue.ended.connect(_end_epilogue.bind(g))
+	_fade_a = 0.0
+	_draw_fade()
+
+
+func _end_epilogue(g: Game) -> void:
+	epilogue.get_parent().queue_free()
+	epilogue = null
+	attract = false
+	Haptics.muted = false
+	g._menu_due = false
+	g.cam.end_shot(0.05)
+	g.hub.process_mode = Node.PROCESS_MODE_INHERIT
+	g.hub.controls_visible = true
+	uncover(g)
+	var then := _after
+	_after = Callable()
+	then.call()
+	g.refresh_hud()
 
 
 ## Covers the picture, does `what` (load another activity) and uncovers it again. One change at a time.
@@ -253,14 +319,25 @@ func _draw_fade() -> void:
 		_fade.color.a = smoothstep(0.0, 1.0, _fade_a)
 
 
-## The rival shows what they are about (Rivals: "entrance"): held buttons, broken off before release.
+## The rival shows what they are about: their own entrance clip, or (a fighter without one) Rivals' "entrance": held buttons,
+## broken off before release.
 func _entrance(g: Game) -> ActorIntent:
 	var it := ActorIntent.new()
 	var o := g.opponent
 	if duel.t < Sim.DT * 1.5:
+		_entering = 0.0
 		_stage_bodies.clear()
 		for b in g.world.bodies:
 			_stage_bodies[b.id] = true
+	var fv: FighterView = g.fighters.get(o.id)
+	if fv != null and fv.has_clip("entrance_" + duel.rival_id):
+		if _entering <= 0.0 and duel.t >= ENTRANCE_AT and duel.t < ENTRANCE_AT + 0.1:
+			_entering = fv.play_entrance(duel.rival_id)
+		elif _entering > 0.0:
+			for at: float in ENTRANCE_FX.get(duel.rival_id, []):
+				if duel.t >= at and duel.t - Sim.DT < at:
+					g.fx.flourish(o.id, o.element)
+		return it
 	for e: Array in Rivals.get_def(duel.rival_id).get("entrance", []):
 		var button := String(e[3])
 		if duel.t < float(e[0]) - 0.1 or duel.t > float(e[1]) + Sim.DT:
@@ -311,6 +388,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 
 ## Every rendered frame (real seconds).
 func update(g: Game, dt: float) -> void:
+	if epilogue != null:
+		epilogue.advance(dt / maxf(Engine.time_scale, 0.05))
 	if _slow > 0.0:
 		_slow -= dt / maxf(Engine.time_scale, 0.05)
 		if _slow <= 0.0:
@@ -321,10 +400,6 @@ func update(g: Game, dt: float) -> void:
 		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
 	if duel != null and duel.phase == "intro" and duel.round_no == 1:
 		g.cam.intro_clock(duel.t)
-	if _posing >= 0:
-		_pose_t -= dt
-		if _pose_t <= 0.0 and _pose_t + dt > 0.0:
-			_play_clip(g, _posing, EASY_CLIP, 1e6)
 	_dress(g, dt)
 	var between: bool = duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S
 	if between and _fade_a <= 0.0 and not _then.is_valid():
@@ -383,24 +458,18 @@ func _fighter_boxes(g: Game) -> Array[Rect2]:
 
 # ------------------------------------------------------------------ the winner
 
-func _play_clip(g: Game, id: int, clip: String, secs: float) -> void:
-	if g.fighters.has(id):
-		g.fighters[id].play_one_shot(clip, secs)
+## After the last knockout: the winner squares up to the camera and stands easy, and a loser who is still on their feet goes
+## down on one knee. Both hold until the next round's snap() or their next move.
+func _celebrate(g: Game, win: ActorState, lost: ActorState) -> void:
+	(g.fighters[win.id] as FighterView).play_victory()
+	_yield(g, lost)
 
 
-## The winner lets go: a last flourish in their own element, then weapons down.
-func _celebrate(g: Game, a: ActorState) -> void:
-	var clip: String = WIN_CLIPS[a.element]
-	_posing = a.id
-	_pose_t = g.fighters[a.id]._clip_len(clip) + 0.1
-	_play_clip(g, a.id, clip, _pose_t + 1.0)
+func _yield(g: Game, lost: ActorState) -> void:
+	var fv: FighterView = g.fighters[lost.id]
+	if lost.health > 0.0 and fv._pose != "defeat_hold":
+		fv.play_defeat()
 
-
-func _relax(g: Game) -> void:
-	if _posing >= 0:
-		_play_clip(g, _posing, EASY_CLIP, 0.0)
-	_posing = -1
-	_said = false
 
 ## While the world is held on a contact the picture stands on its latest state: both ends of the
 ## interpolation are the same, and the fighters' animation players rest.
@@ -434,11 +503,21 @@ func match_info(g: Game = null) -> Dictionary:
 	d["round_reason"] = duel.round_reason
 	d["best_time"] = float(g.progress.best_time.get(duel.item_id, 0.0)) if g != null else 0.0
 	d["new_best"] = _new_best
+	d["say"] = _exchange()
 	d["points"] = _points() if duel.phase == "result" else {}
 	if gauntlet != null:
 		d["gauntlet"] = gauntlet.info()
 		d["gauntlet"]["best"] = int(g.progress.best_score.get(Gauntlet.ID, 0)) if g != null else 0
 	return d
+
+
+## What the two say to each other now (Story.exchange): over the entrance of a first meeting and beside the result.
+func _exchange() -> Array[Dictionary]:
+	if gauntlet == null and duel.phase == "intro" and duel.round_no == 1 and _greet:
+		return Story.exchange(duel.rival_id, "before")
+	if gauntlet == null and duel.phase == "result":
+		return Story.exchange(duel.rival_id, "won" if duel.won() else "lost")
+	return []
 
 
 ## What each number did to DuelMatch.score(): the difference it makes to have it at its ideal (time, damage) or at nothing.
@@ -525,8 +604,9 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 				duel.next_id = Gauntlet.ID           # the path is walked: now all of them in one go
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
-			g.cam.play_win(win.pos, (g.opponent if duel.won() else g.player).pos, _light(g))
-			_celebrate(g, win)
+			var lost := g.opponent if duel.won() else g.player
+			g.cam.play_win(win.pos, lost.pos, _light(g))
+			_celebrate(g, win, lost)
 
 
 # ------------------------------------------------------------------ the Gauntlet
@@ -571,8 +651,12 @@ func _ko(g: Game) -> void:
 		if g.settings != null and not g.settings.reduced_motion:
 			_slow = 1.1 if duel.over() else 0.6
 			Engine.time_scale = KO_SCALE
+	elif duel.round_result != "draw":
+		# The clock ran out: nobody fell, so whoever has less left admits it.
+		loser = g.opponent if duel.round_result == "player" else g.player
+		_yield(g, loser)
 	if loser != null and duel.round_result != "draw" and not attract:
-		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos)
+		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos, loser.health > 0.0)
 
 
 func _end_slow() -> void:

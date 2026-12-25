@@ -21,6 +21,7 @@ var items := {}            # finished path items (lessons and duels): id -> true
 var medals := {}           # path item id -> best rank 1..3
 var best_time := {}        # path item id -> best seconds
 var best_score := {}       # id -> most points (the Gauntlet)
+var seen := {}              # stories told once ("opening", "epilogue") -> true
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var found := ""             # what load_from() met (SaveFile.last): "restored" and "lost" are told on the title, once
 var _version := VERSION    # of the file, when that is newer
@@ -68,6 +69,8 @@ static func load_from(p: String = PATH) -> Progression:
 	for k: String in _words(bs.keys()):
 		if (bs[k] is int or bs[k] is float) and is_finite(float(bs[k])) and float(bs[k]) > 0.0:
 			pr.best_score[k] = int(bs[k])
+	for s: String in _words(_list(cf, "path", "seen")):
+		pr.seen[s] = true
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
@@ -95,7 +98,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "best_score": best_score, "difficulty": difficulty}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "best_score": best_score, "seen": seen.keys(), "difficulty": difficulty}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -107,9 +110,19 @@ func reset() -> void:
 	medals.clear()
 	best_time.clear()
 	best_score.clear()
+	seen.clear()
 	lab_mode = false
 	found = ""
 	save()
+
+
+## Marks a story as told. Returns true the first time.
+func tell_once(id: String) -> bool:
+	if seen.has(id):
+		return false
+	seen[id] = true
+	save()
+	return true
 
 
 func kit() -> Dictionary:
