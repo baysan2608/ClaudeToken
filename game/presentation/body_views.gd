@@ -5,11 +5,11 @@ extends Node3D
 ## changes: a stone that heats, melts, pours and cools keeps its id while its
 ## view crossfades stone -> molten blob -> lava wave -> crusted ridge.
 
-## The Mobile renderer specialises every lit surface's pipeline by how many omni lights touch it
-## (none / one / several). Until a variant has compiled the surface draws through the fallback
-## ubershader, which flashed the arena dark for a frame or two on the session's first flare (then
-## first lava glow, first bolt). After each scenario load two imperceptible arena-wide lights touch
-## everything in view, one and then both, so both variants compile during load instead.
+## The Mobile renderer specialises every lit surface's pipeline by how many omni lights touch it (none / one / several). Until a
+## variant has compiled, the surface is drawn by a fallback pipeline that leaves the sun out. For plain StandardMaterial3D surfaces
+## (fighters, start circles) the "none" variant never took over in our captures: fighters stood in full sun without any sunlight and
+## flashed bright whenever a flame lit up near them. So one imperceptible arena-wide light is always on ("none" is never used), and
+## after each scenario load a second one touches everything for a few frames to get the "several" variant compiled.
 const WARM_LIGHT_FRAMES := 4
 ## Sim ticks of history a flying stream shows behind its body (0.23 s).
 const STREAM_TICKS := 14
@@ -22,7 +22,7 @@ var world: CombatWorld
 var _views := {}
 var _tmp_w := PackedFloat32Array()
 var _tmp_p := PackedVector3Array()
-var _warm_lights: Array[OmniLight3D] = []
+var _keep_lights: Array[OmniLight3D] = []
 var _warm := 0
 
 
@@ -33,6 +33,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_child(pool)
+	_add_keep_lights()
 
 
 func bind(w: CombatWorld) -> void:
@@ -81,8 +82,9 @@ func push_state() -> void:
 
 
 func render(alpha: float) -> void:
-	if _warm > 0:
-		_warm_light_variants()
+	if _warm > 0 and not _keep_lights.is_empty():
+		_warm -= 1
+		_keep_lights[1].visible = _warm > 0
 	_sync_quality()
 	# The world may be stepped slower than real time (slow-motion assist, pause): get_process_delta_time is scaled too.
 	var dt := minf(get_process_delta_time(), 0.1) if is_inside_tree() else 1.0 / 60.0
@@ -307,23 +309,19 @@ func _fit_puddle(b: MatBody, n: Node3D, v: Dictionary) -> void:
 	n.position = b.pos + Vector3(0.0, ScorchDecal.LIFT, 0.0)
 
 
-func _warm_light_variants() -> void:
-	if _warm_lights.is_empty():
-		for i in 2:
-			var l := OmniLight3D.new()
-			l.name = "WarmLight%d" % i
-			l.shadow_enabled = false
-			l.light_energy = 0.001
-			l.omni_range = 30.0       # the whole 32 x 32 m arena from above its centre
-			l.position = Vector3(0.0, 4.0, 0.0)
-			l.visible = false
-			add_child(l)
-			_warm_lights.append(l)
-	_warm -= 1
-	# The first frame draws without them so its own (no omni light) pipelines are queued first and
-	# are ready again when the lights go off; then one light, then two, then off.
-	_warm_lights[0].visible = _warm == 2 or _warm == 1
-	_warm_lights[1].visible = _warm == 1
+func _add_keep_lights() -> void:
+	for i in 2:
+		var l := OmniLight3D.new()
+		l.name = "KeepLight%d" % i
+		l.shadow_enabled = false
+		l.light_energy = 0.0005
+		l.light_specular = 0.0
+		l.light_cull_mask = 0xFFFFF & ~VfxLight.FIELD_LAYER
+		l.omni_range = 40.0       # the whole 32 x 32 m arena from above its centre
+		l.position = Vector3(0.0, 6.0, 0.0)
+		l.visible = i == 0
+		add_child(l)
+		_keep_lights.append(l)
 
 
 func _update_wave(b: MatBody, n: Node3D, p: Vector3, v: Dictionary) -> void:

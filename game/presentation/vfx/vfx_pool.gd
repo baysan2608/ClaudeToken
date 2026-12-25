@@ -22,6 +22,9 @@ extends Node
 @export var recycle_oldest: bool = true
 @export var default_cap: int = 8
 
+## Longest time prewarm() may hold the launch image while pipelines compile.
+const COMPILE_BUDGET_MS: int = 8000
+
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
 var _fields: VfxFields = null
@@ -111,10 +114,19 @@ func get_fx(key: Variant) -> Node:
 	return node
 
 
-## Warm every built-in effect type once so shader pipelines compile during loading instead of on
-## the first hit. Call while a loading screen covers the view, with the camera looking at `at`
-## (the effects are drawn tiny for a couple of frames, then released). `frames` = frames to hold.
+## Compile the pipelines of every built-in effect before the first visible frame.
+##
+## The Mobile renderer builds one pipeline per lit surface and number of omni lights on it (none / one / several). Until that
+## variant exists, the surface is drawn by a fallback pipeline that leaves the sun out: stones, floor and fighters flash
+## charcoal for a few frames. So all effects are placed in front of the camera and drawn off screen once per light count (this
+## touches the arena and the fighters in view too), then the compile queue is waited for. Call it while the launch image still
+## covers the screen. Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
 func prewarm(at: Vector3, frames: int = 3) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var gpu: bool = RenderingServer.get_rendering_device() != null and cam != null
+	if gpu:
+		cam.force_update_transform()
+		at = cam.global_position - cam.global_transform.basis.z.normalized() * 6.0
 	var warmed: Array[Node] = []
 	for key in _types.keys():
 		if not (key is String):
@@ -125,14 +137,58 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 		warmed.append(node)
 		_prewarm_node(key, node, at)
 	_prewarm_fields(at)
-	for _i in frames:
-		await get_tree().process_frame
-		for node in warmed:
-			if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
-				node.call("advance", 0.016)
+	if gpu:
+		_compile_variants(at)
+	else:
+		for _i in frames:
+			await get_tree().process_frame
+			for node in warmed:
+				if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
+					node.call("advance", 0.016)
 	for node in warmed:
 		release(node)
 	fields.clear()
+
+
+func _compile_variants(at: Vector3) -> void:
+	# nothing has been processed yet, so transforms are still queued: push them to the renderer now
+	for n in get_tree().root.find_children("*", "Node3D", true, false):
+		(n as Node3D).force_update_transform()
+	var lamps: Array[OmniLight3D] = []
+	for i in 2:
+		var l := OmniLight3D.new()
+		l.light_energy = 0.001
+		l.omni_range = 60.0
+		l.visible = false
+		l.light_cull_mask = 0xFFFFF & ~VfxLight.FIELD_LAYER
+		add_child(l)
+		l.position = at + Vector3(0.0, 3.0, 0.0)
+		l.force_update_transform()
+		lamps.append(l)
+	for lit in 3:
+		for i in 2:
+			lamps[i].visible = i < lit
+		RenderingServer.force_draw(false)
+	for l in lamps:
+		l.queue_free()
+		l.visible = false
+	_wait_for_compiles()
+
+
+## Pipeline variants compile as low priority tasks of the engine's worker pool, in order: once tasks queued behind them have run,
+## they are done.
+static func _wait_for_compiles() -> void:
+	var until: int = Time.get_ticks_msec() + COMPILE_BUDGET_MS
+	for _round in 2:
+		var ids: Array[int] = []
+		for _i in maxi(OS.get_processor_count(), 1):
+			ids.append(WorkerThreadPool.add_task(OS.delay_msec.bind(4), false, "vfx pipeline barrier"))
+		for id in ids:
+			while not WorkerThreadPool.is_task_completed(id):
+				if Time.get_ticks_msec() > until:
+					return          # a very slow device starts anyway; late variants then finish in the background
+				OS.delay_msec(1)
+			WorkerThreadPool.wait_for_task_completion(id)
 
 
 ## One live particle per field (and per lit variant that has its own branch) so all seven pipelines compile.
