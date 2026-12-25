@@ -38,7 +38,8 @@ its font size.
 
 `Monkey` checks after every frame: script and engine errors, finite positions inside the arena, pause and time scale, the interface
 hidden or shown as the state wants it, input held after a change, sounds left playing; once a minute, at rest, the numbers of
-nodes, objects, resources, orphans and the memory.
+nodes, objects, resources, orphans and the memory. Last run: seeds 21 and 31, 20 minutes each, nothing found (seeds 11, 12 and 22
+before the last fixes). Memory settles near 180 to 230 MB in this headless build.
 
 ## Device behaviour that is set or checked by tests
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every headless check, one job per core, the longest jobs first (under a minute on 4 quiet cores).
+# Every headless check, one job per core, the longest jobs first: about 200 s of work, so some 50 s on 4 quiet cores.
 #   tools/scripts/test_all.sh [--import]     --import re-imports assets/scripts first (needed after adding files)
 #   JOBS=8 tools/scripts/test_all.sh         another number of jobs at a time
 # The simulation and interface suites are dealt into shares; game/tests/<area>/run_<area>_tests.gd run by themselves.
@@ -14,7 +14,7 @@ if [[ "${1:-}" == --job ]]; then
   L="$2"; n="$3"; b="$SECONDS"
   case "$n" in
     sim_*) a=(-s res://tests/run_tests.gd -- "--shard=${n#sim_}/$SIM") ;;
-    ui_*) a=(-s res://tests/ui/run_ui_tests.gd -- "--shard=${n#ui_}/$UI") ;;
+    ui_*) a=(--fixed-fps 60 -s res://tests/ui/run_ui_tests.gd -- "--shard=${n#ui_}/$UI") ;;
     scripts) a=(-s res://tests/check_scripts.gd) ;;
     *) a=(-s "$(cd "$ROOT/game" && ls tests/*/"$n.gd" | sed 's#^#res://#')") ;;
   esac

@@ -347,7 +347,7 @@ func _dress(g: Game, dt: float) -> void:
 		g.hud.match_hud.place_call(_fighter_boxes(g))
 	# Nothing to press while the finished lesson hands over to the next one.
 	var idle := lesson != null and lesson.done()
-	g.hub.touch.modulate.a = move_toward(g.hub.touch.modulate.a, 0.25 if idle else 1.0, dt * 5.0)
+	g.hub.touch.modulate.a = move_toward(g.hub.touch.modulate.a, 0.25 if idle else 1.0, dt / maxf(Engine.time_scale, 0.01) * 5.0)
 	if attract:
 		g.hub.controls_visible = false
 	var quiet := quiet_view()
