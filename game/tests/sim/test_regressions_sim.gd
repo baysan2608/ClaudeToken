@@ -520,3 +520,60 @@ func test_cap_decaying_a_steam_cloud_records_its_water() -> void:
 	w.mass_ledger.ground_taken += 5.0
 	check(w.events.any(func(e): return e.type == "despawn" and e.reason == "cap"), "setup: the cap decayed a body")
 	near(w.water_mass(), water0, 1e-9, "the decayed cloud's water is recorded")
+
+
+## A stone over raised paving or overlapping the side of a pillar used to hang there for good, "hitting the wall" in every tick:
+## thousands of impacts in a duel in the Cistern, and rocks in the air.
+func test_loose_bodies_come_to_rest_on_and_beside_every_solid() -> void:
+	for id in ["lab", "cistern"]:
+		var ar := ArenaMap.make(id)
+		for q: Dictionary in ar.solids:
+			var mid: Vector3 = (q.min + q.max) * 0.5
+			for beside: bool in [false, true]:
+				for form: int in [Sim.Form.CHUNK, Sim.Form.BLOB]:
+					var h := SimHarness.new(1)
+					Scenarios.set_arena(h.w, id)
+					var at := Vector3(mid.x, q.max.y + 0.6, mid.z)
+					if beside:
+						# Half inside the face that looks to the middle of the court.
+						var to_mid := Vector3(-signf(mid.x) if absf(mid.x) > 0.1 else 1.0, 0, 0)
+						at = Vector3(q.max.x if to_mid.x > 0.0 else q.min.x, 1.1, mid.z)
+						if q.max.y < 1.6 or absf(at.x) > ar.half_size - 0.5:
+							continue
+						at += to_mid * 0.05
+					var b := h.w.spawn_body(Sim.Mat.STONE, form, 45.0, at, "scenario")
+					if form == Sim.Form.BLOB:
+						b.temp = 1200.0
+						b.liquid = 1.0
+						b.phase = Sim.Phase.MOLTEN
+					var hits := 0
+					for k in 180:
+						h.step()
+						hits += h.log.filter(func(e: Dictionary) -> bool: return e.type == "impact" and e.body == b.id).size()
+						h.log.clear()
+					if not b.alive:
+						continue        # quenched or merged away: it did not hang
+					var foot := b.pos.y - b.radius * (0.25 if b.form == Sim.Form.BLOB else 0.8)
+					var what := "%s, %s of %s (top %.2f), form %d" % [id, "beside" if beside else "on top", q.name, q.max.y, form]
+					check(b.on_ground and b.vel.length() < 0.05, "%s: at rest (at %s, moving %s)" % [what, b.pos, b.vel])
+					check(absf(foot - ar.ground_height(b.pos.x, b.pos.z, foot + 0.1)) < 0.25 * b.radius, "%s: on the ground (foot at %.2f)" % [what, foot])
+					check(hits <= 4, "%s: %d impacts" % [what, hits])
+
+
+func test_a_stone_on_raised_paving_slides_when_pushed() -> void:
+	var ar := ArenaMap.make("cistern")
+	var tried := 0
+	for q: Dictionary in ar.solids:
+		var size: Vector3 = q.max - q.min
+		if q.max.y > 0.5 or minf(size.x, size.z) < 2.0:
+			continue
+		var h := SimHarness.new(1)
+		Scenarios.set_arena(h.w, "cistern")
+		var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3((q.min.x + q.max.x) * 0.5, q.max.y + 0.5, (q.min.z + q.max.z) * 0.5), "scenario")
+		h.step(60)
+		var from := b.pos
+		b.vel = Vector3(3.0, 0, 0)
+		h.step(30)
+		tried += 1
+		check(b.pos.x - from.x > 0.12, "%s: moved %.2f m" % [q.name, b.pos.x - from.x])
+	check(tried > 0, "the Cistern has raised paving")

@@ -54,6 +54,8 @@ var target := ""
 var fresh := false
 ## A demonstration duel runs behind this screen.
 var live := false
+## Words over the buttons (UiText.SAVE_NOTE), or "".
+var note := ""
 ## Where the two in the demonstration are now, set by Game every frame.
 var pair: Array[Vector3] = []
 ## CombatWorld.wall_hit: the walls the two have raised. Set by Game with `pair`.
@@ -86,9 +88,13 @@ var _cut_t := 0.0
 var _heading := {}               # where the name stands: {fs, base, right}
 
 
+## The monkey (game/dev/monkey.gd) plays the whole app without a display, title included.
+static var forced := false
+
+
 ## Developer and test launches go straight into play.
 static func wanted() -> bool:
-	return not skipped_by(OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless"
+	return forced or not skipped_by(OS.get_cmdline_user_args()) and DisplayServer.get_name() != "headless"
 
 
 static func skipped_by(args: PackedStringArray) -> bool:
@@ -202,7 +208,7 @@ func _film(arena: ArenaMap, dt: float) -> void:
 	if _try == 0:
 		_az_to = _best_at.x
 		_lens_to = _best_at.y
-		var hidden := _film_cost(arena, _az, _lens) >= FILM_BAD
+		var hidden := _film_cost(arena, _az, _lens, FILM_BAD) >= FILM_BAD
 		_bad_t = _bad_t + dt * ceilf(float(_places()) / FILM_TRIES) if hidden else 0.0
 		if _bad_t >= FILM_CUT_S and _best < FILM_BAD and _cut_t > FILM_REST_S:
 			_cut(arena)
@@ -260,9 +266,8 @@ func _try_next(arena: ArenaMap, cutting: bool = false) -> void:
 	var lens := FILM_LENSES[_try / (4 * FILM_TURNS.size())]
 	var line := atan2(pair[1].x - pair[0].x, pair[1].z - pair[0].z)
 	var az := line + (PI if _try % 4 > 1 else 0.0) + (turn if _try % 2 == 0 else -turn) + 0.06 * sin(_t * 0.23)
-	var cost := _film_cost(arena, az, lens)
-	if not cutting:
-		cost += 0.8 * minf(absf(angle_difference(_az, az)), 1.5) + 0.012 * absf(lens - _lens)
+	var way := 0.0 if cutting else 0.8 * minf(absf(angle_difference(_az, az)), 1.5) + 0.012 * absf(lens - _lens)
+	var cost := _film_cost(arena, az, lens, _best - way) + way
 	if cost < _best:
 		_best = cost
 		_best_at = Vector2(az, lens)
@@ -367,8 +372,9 @@ static func _forward(aim: Vector3) -> Vector3:
 
 
 ## What is wrong with the picture from direction `az`: how small the smaller of the two is, whether one hides the other,
-## whether anything solid stands before them or fills the floor in front of them.
-func _film_cost(arena: ArenaMap, az: float, lens: float) -> float:
+## whether anything solid stands before them or fills the floor in front of them. Faults only add up: from `enough` on the
+## rest is not looked for.
+func _film_cost(arena: ArenaMap, az: float, lens: float, enough: float) -> float:
 	var eye := _film_eye(arena, az, lens)
 	var a := pair[0] - eye
 	var b := pair[1] - eye
@@ -384,6 +390,8 @@ func _film_cost(arena: ArenaMap, az: float, lens: float) -> float:
 	var cost := FILM_TINY * maxf(0.0, 1.0 - tall / FILM_SMALL) + FILM_BAD * maxf(0.0, wide / _tan(FILM_FOV_CALM) - 1.0)
 	if a.angle_to(b) < FILM_BODY.x / a.length() + FILM_BODY.x / b.length():
 		cost += FILM_BAD
+	if cost >= enough:
+		return cost
 	if walls.is_valid():
 		for p in pair:
 			if walls.call(eye, p + Vector3(0, 1.4, 0)) >= 0.0 or walls.call(eye, p + Vector3(0, 0.6, 0)) >= 0.0:
@@ -395,6 +403,8 @@ func _film_cost(arena: ArenaMap, az: float, lens: float) -> float:
 		for at: Vector3 in [p + Vector3(0, 1.5, 0), p + Vector3(0, 0.15, 0), foot.lerp(p, 0.75) + Vector3(0, 0.05, 0), foot.lerp(p, 0.5) + Vector3(0, 0.05, 0)]:
 			if arena.segment_hit(eye, at) >= 0.0:
 				cost += FILM_BAD
+				if cost >= enough:
+					return cost
 	return cost
 
 
@@ -441,13 +451,15 @@ func _build() -> void:
 	var vp := get_viewport()
 	_u = MatchHud.headline_unit(UiScale.ui_unit(vp), vp.get_visible_rect().size.y)
 	_rect = UiScale.safe_rect(vp, 3.0 * _u)
-	theme = UiStyle.build_theme(_u)
+	theme = UiStyle.build_theme(_u, false)
 	var tall := _rect.size.y / _u
 	var row := clampf((tall - 25.0) / 5.0 - 0.8, 7.0, 9.4) * _u
 	_box = MenuWidgets.vbox(0.8 * _u)
 	_box.position = Vector2(_rect.position.x + 1.0 * _u, 0)
 	_box.custom_minimum_size.x = 58.0 * _u
 	add_child(_box)
+	if note != "":
+		_box.add_child(MenuWidgets.label(note, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.WARN))
 	_add("Play" if fresh else "Continue", UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
 	_add("Training Path", UiStyle.Glyph.PATH, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PATH))
 	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))

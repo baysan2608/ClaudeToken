@@ -3,12 +3,14 @@ extends SceneTree
 ## result, a rematch at another level (by touching the button), a lesson, a trial from clock to "next", a lab
 ## scenario, the first seconds of rounds against an idle player, and attract mode.
 ## Prints every phase change; exit 1 on trouble.
-##   tools/scripts/godot.sh --headless --fixed-fps 60 -s res://match/match_smoke.gd [-- --duel=duel_mason@0]
+##   tools/scripts/godot.sh --headless --fixed-fps 60 -s res://match/match_smoke.gd [-- --duel=duel_mason@0 --part=0]
+## --part=0 ends before the openings, --part=1 starts with them; without it both are played.
 
 const LIMIT_S := 420.0
 
 var g: Game
 var duel := "duel_mason@0"
+var part := -1
 var stage := "duel"
 var last := ""
 var t := 0.0
@@ -35,6 +37,8 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--duel="):
 			duel = a.substr(7)
+		elif a.begins_with("--part="):
+			part = int(a.substr(7))
 	g = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(g)
 
@@ -46,7 +50,12 @@ func _physics_process(_dt: float) -> bool:
 		g.progress = Progression.new()
 		g.progress.path = "user://match_smoke.cfg"
 		g.activity.demo_skill = 1.0
-		g.load_scenario(duel)
+		if part == 1:
+			_go("opening")
+			g.activity.demo_skill = -1.0
+			_open()
+		else:
+			g.load_scenario(duel)
 	t += 1.0 / 60.0
 	stage_t += 1.0 / 60.0
 	held += int(g.activity.hit_stop.held)
@@ -149,6 +158,8 @@ func _physics_process(_dt: float) -> bool:
 		"lab":
 			if stage_t > 6.0:
 				bad += int(g.match_info().active or g.lesson_info().active)
+				if part == 0:
+					return _done()
 				_go("opening")
 				g.activity.demo_skill = -1.0
 				_open()
@@ -156,14 +167,18 @@ func _physics_process(_dt: float) -> bool:
 			_opening(m)
 		"attract":
 			if _attract():
-				print("smoke test %s, %d ticks held by hit-stop" % ["ok" if bad == 0 else "FAILED", held])
-				quit(1 if bad > 0 else 0)
-				return true
+				return _done()
 	if t > LIMIT_S:
 		print("smoke test FAILED: no end after %.0f s" % LIMIT_S)
 		quit(1)
 		return true
 	return false
+
+
+func _done() -> bool:
+	print("smoke test %s, %d ticks held by hit-stop" % ["ok" if bad == 0 else "FAILED", held])
+	quit(1 if bad > 0 else 0)
+	return true
 
 
 func _touch(at: Vector2) -> void:

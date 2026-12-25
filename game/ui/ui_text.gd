@@ -3,6 +3,12 @@ extends RefCounted
 ## Interface copy: short objective reminders, practice card lines, technique names and one line per move for each element.
 ## Rules it describes: docs/COMBAT_SPEC.md section 6.
 
+## On the title, when the saved progress was not in order (Progression.found).
+const SAVE_NOTE := {
+	"restored": "Your last save was damaged.\nThe one before it is in use.",
+	"lost": "Your saved progress could not be read.\nThe file was put aside.",
+}
+
 ## Shown under the vitals once the objective banner has faded (scenario id -> a few words).
 const SHORT_OBJECTIVE := {
 	"molten_exchange": "Catch, melt, pour",

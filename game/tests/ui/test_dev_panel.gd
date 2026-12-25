@@ -255,10 +255,10 @@ func test_dev_quality_and_view_toggles() -> void:
 
 func test_dev_free_camera() -> void:
 	_boot()
-	var controls := game.hub.controls_visible
+	var controls := game.hub.controls_shown()
 	dev.set_free_camera(true)
 	check(dev.free_cam != null and dev.free_cam.current, "its own camera")
-	check(not game.hub.controls_visible and not game.hud.visible, "HUD and touch controls hidden")
+	check(not game.hub.controls_shown() and not game.hud.visible, "HUD and touch controls hidden")
 	var before := dev.free_cam.rotation
 	touch_down(0, Vector2(300, 300))
 	drag(0, Vector2(300, 300), Vector2(420, 340))
@@ -278,7 +278,7 @@ func test_dev_free_camera() -> void:
 	check(f.move == Vector2.ZERO and not f.attack_pressed, "the fighter does not take camera input")
 	dev.set_free_camera(false)
 	check(game.cam.cam.current, "game camera back")
-	check(game.hud.visible and game.hub.controls_visible == controls, "HUD back")
+	check(game.hud.visible and game.hub.controls_shown() == controls, "HUD back")
 
 
 # ---------------------------------------------------------------- tuning from the panel
@@ -840,14 +840,14 @@ func test_dev_docked_controls_stay_full_size() -> void:
 	_frame()
 
 	dev.set_hide_controls(true)
-	check(not game.hub.controls_visible and not game.hub.touch.visible, "hidden on request")
+	check(not game.hub.controls_shown() and not game.hub.touch.visible, "hidden on request")
 	dev.close_panel()
-	check(game.hub.controls_visible and game.hub.touch.visible, "back when the panel closes")
+	check(game.hub.controls_shown() and game.hub.touch.visible, "back when the panel closes")
 	dev.open_panel()
 	_frame()
-	check(not game.hub.controls_visible, "hidden again with the panel")
+	check(not game.hub.controls_shown(), "hidden again with the panel")
 	dev.set_hide_controls(false)
-	check(game.hub.controls_visible, "shown")
+	check(game.hub.controls_shown(), "shown")
 	host.root.size = size_before
 
 

@@ -6,6 +6,7 @@ extends RefCounted
 ## contact (HitStop), the KO slow beat and the short fade between rounds. Nothing in here changes how
 ## the simulation resolves anything: it only decides when it steps and who may act.
 
+const KO_SCALE := 0.4             # Engine.time_scale in the first moment of a knockout
 const RESULT_LOCK_S := 1.2         # result stays up at least this long before a press moves on
 const SKIP_INTRO_S := 0.7
 const FADE_S := 0.28
@@ -141,6 +142,7 @@ func start_attract(g: Game, duel_id: String = ATTRACT_DUEL) -> void:
 	attract = true
 	Haptics.muted = true
 	g.load_scenario(duel_id)
+	g.refresh_hud()
 
 
 ## Ends attract mode and hands the court to the player.
@@ -150,6 +152,7 @@ func stop_attract(g: Game, next_id: String = "") -> void:
 	attract = false
 	Haptics.muted = false
 	g.load_scenario(next_id if next_id != "" else TrainingPath.next_open(g.progress))
+	g.refresh_hud()
 
 
 ## A downed player starts again where they were: lesson steps stay done, a trial's clock runs on.
@@ -166,7 +169,11 @@ func gate(g: Game, f: InputFrame) -> void:
 	if lesson != null and _read_t > 0.0 and _read_t < READ_S - READ_MIN_S and _right_input(g, f):
 		_read_t = 0.0
 	if _demo != null and g.opponent != null:
+		if Probe.on:
+			Probe.lap(&"game")
 		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
+		if Probe.on:
+			Probe.lap(&"stand-in player")
 	if not _held_still(g):
 		return
 	g.intents[g.player.id] = ActorIntent.new()
@@ -319,7 +326,8 @@ func update(g: Game, dt: float) -> void:
 	var between: bool = duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S
 	if between and _fade_a <= 0.0 and not _then.is_valid():
 		_layer(g, FADE_LAYER)
-	_fade_a = move_toward(_fade_a, 1.0 if between or _then.is_valid() else 0.0, minf(dt, 0.05) / FADE_S)
+	var real := minf(dt / maxf(Engine.time_scale, 0.01), 0.05)      # a cover keeps its pace in slow motion (test lab, knockout)
+	_fade_a = move_toward(_fade_a, 1.0 if between or _then.is_valid() else 0.0, real / FADE_S)
 	_draw_fade()
 	if _then.is_valid() and _fade_a >= 1.0:
 		var what := _then
@@ -339,9 +347,8 @@ func _dress(g: Game, dt: float) -> void:
 		g.hud.match_hud.place_call(_fighter_boxes(g))
 	# Nothing to press while the finished lesson hands over to the next one.
 	var idle := lesson != null and lesson.done()
-	g.hub.touch.modulate.a = move_toward(g.hub.touch.modulate.a, 0.25 if idle else 1.0, dt * 5.0)
+	g.hub.touch.modulate.a = move_toward(g.hub.touch.modulate.a, 0.25 if idle else 1.0, dt / maxf(Engine.time_scale, 0.01) * 5.0)
 	if attract:
-		g.hud.visible = false
 		g.hub.controls_visible = false
 	var quiet := quiet_view()
 	if g.hub.target_marker != null:
@@ -407,6 +414,8 @@ func _freeze(g: Game, on: bool) -> void:
 			f.push_state(a)
 	if on:
 		g.body_views.push_state()
+	elif g.dev != null and g.dev.frozen:
+		g.dev._apply_freeze()         # the test lab still holds them
 
 
 func apply_settings(s: GameSettings) -> void:
@@ -517,13 +526,13 @@ func _ko(g: Game) -> void:
 				loser = a
 		if g.settings != null and not g.settings.reduced_motion:
 			_slow = 1.1 if duel.over() else 0.6
-			Engine.time_scale = 0.4
+			Engine.time_scale = KO_SCALE
 	if loser != null and duel.round_result != "draw" and not attract:
 		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos)
 
 
 func _end_slow() -> void:
-	if _slow != 0.0 or Engine.time_scale == 0.4:
+	if _slow != 0.0 or Engine.time_scale == KO_SCALE:
 		_slow = 0.0
 		Engine.time_scale = 1.0
 

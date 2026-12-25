@@ -90,9 +90,7 @@ static func set_current(s: GameSettings) -> void:
 static func load_from(path: String = PATH) -> GameSettings:
 	var s := GameSettings.new()
 	s.storage_path = path
-	var cfg := ConfigFile.new()
-	if cfg.load(path) != OK:
-		return s
+	var cfg := SaveFile.open(path)
 	s.control_scale = _f(cfg, "controls", "control_scale", s.control_scale)
 	s.control_opacity = _f(cfg, "controls", "control_opacity", s.control_opacity)
 	s.layout_preset = str(cfg.get_value("controls", "layout_preset", s.layout_preset))
@@ -116,25 +114,14 @@ static func load_from(path: String = PATH) -> GameSettings:
 ## Write settings to `path` (default: storage_path). Returns an Error code.
 func save(path: String = "") -> int:
 	var target := path if path != "" else storage_path
-	var cfg := ConfigFile.new()
-	cfg.set_value("controls", "control_scale", control_scale)
-	cfg.set_value("controls", "control_opacity", control_opacity)
-	cfg.set_value("controls", "layout_preset", layout_preset)
-	cfg.set_value("controls", "left_handed", left_handed)
-	cfg.set_value("controls", "strong_labels", strong_labels)
-	cfg.set_value("controls", "camera_sensitivity", camera_sensitivity)
-	cfg.set_value("controls", "invert_y", invert_y)
-	cfg.set_value("comfort", "screen_shake", screen_shake)
-	cfg.set_value("comfort", "flashes", flashes)
-	cfg.set_value("comfort", "hit_stop", hit_stop)
-	cfg.set_value("sound", "music_volume", music_volume)
-	cfg.set_value("sound", "sfx_volume", sfx_volume)
-	cfg.set_value("comfort", "haptics", haptics)
-	cfg.set_value("comfort", "reduced_motion", reduced_motion)
-	cfg.set_value("comfort", "slowmo_assist", slowmo_assist)
-	cfg.set_value("debug", "show_debug", show_debug)
-	cfg.set_value("help", "coach_hints", coach_hints)
-	return cfg.save(target)
+	return SaveFile.store(target, {
+		"controls": {"control_scale": control_scale, "control_opacity": control_opacity, "layout_preset": layout_preset,
+			"left_handed": left_handed, "strong_labels": strong_labels, "camera_sensitivity": camera_sensitivity, "invert_y": invert_y},
+		"comfort": {"screen_shake": screen_shake, "flashes": flashes, "hit_stop": hit_stop, "haptics": haptics,
+			"reduced_motion": reduced_motion, "slowmo_assist": slowmo_assist},
+		"sound": {"music_volume": music_volume, "sfx_volume": sfx_volume},
+		"debug": {"show_debug": show_debug},
+		"help": {"coach_hints": coach_hints}})
 
 
 ## Persist the shared instance.
@@ -207,7 +194,7 @@ func equals(o: GameSettings) -> bool:
 
 static func _f(cfg: ConfigFile, section: String, key: String, fallback: float) -> float:
 	var v: Variant = cfg.get_value(section, key, fallback)
-	if v is float or v is int:
+	if v is int or (v is float and is_finite(v)):
 		return float(v)
 	return fallback
 

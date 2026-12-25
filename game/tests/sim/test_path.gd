@@ -233,7 +233,9 @@ func test_no_lesson_completes_itself_or_dead_ends() -> void:
 			var what := "%s step %d" % [l.id, at + 1]
 			h.it(p).clear()
 			var alone := ""
-			for k in 60 * 60:
+			# A full minute where stones or a rival keep coming; where nothing happens by itself, several rounds of
+			# LessonProps bringing things back.
+			for k in 60 * (60 if ai != null or not launcher.is_empty() else 15):
 				alone += _tick()
 			check(alone == "", "%s: nothing is credited to a student who stands still (%s)" % [what, alone])
 			for b in w.bodies.duplicate():

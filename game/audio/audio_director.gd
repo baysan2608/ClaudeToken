@@ -21,7 +21,11 @@ const DUCKS := {
 }
 const RIVAL_CHARGE_DB := 9.0      # a rival's charge loop is a warning, not the background it is for you
 const RIVAL_WAVE_DB := 9.0        # likewise a rival's lava wave, which can be walked into unseen
+const MIXER_LIMIT_MS := 600        # wait_for_mixer() gives up: no driver is mixing
 const WARN_FOLEY_DB := -6.0       # footsteps, cloth and dashes step back while a warning plays
+
+## Test runners free one game after the other and call wait_for_mixer() once at their end: they set this to false.
+static var waits_at_exit := true
 
 var enabled := true
 var bank := SfxBank.new()
@@ -76,6 +80,33 @@ func _exit_tree() -> void:
 	AudioBuses.set_muffle(0.0)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
+	if waits_at_exit and not _being_replaced():
+		wait_for_mixer()
+
+
+## Holds the main thread until the mixer has let go of every sound stopped so far. To be called before the app ends, or what
+## those sounds were playing counts as leaked: a stopped sound is dropped in the next whole round of the mix, and a round
+## lasts 10 to 20 ms on a phone but 93 ms with the driver of headless runs. A round that is under way may be past the
+## sound already, so two are waited for.
+static func wait_for_mixer() -> void:
+	var rounds := 2
+	var began := Time.get_ticks_msec()
+	var was := AudioServer.get_time_since_last_mix()
+	while rounds > 0 and Time.get_ticks_msec() - began < MIXER_LIMIT_MS:
+		OS.delay_msec(1)
+		var since := AudioServer.get_time_since_last_mix()
+		rounds -= int(since < was)
+		was = since
+
+
+## True when the game is freed while the app goes on (tests, tools), false when the app itself ends.
+func _being_replaced() -> bool:
+	var n: Node = self
+	while n != null:
+		if n.is_queued_for_deletion():
+			return true
+		n = n.get_parent()
+	return false
 
 
 func _notification(what: int) -> void:
@@ -282,7 +313,16 @@ func ambience(on: bool) -> void:
 
 # ============================================================ per frame
 
+## The engine frees what a player's old volume was kept in two frames after it was replaced, which is only safe while a mix is
+## shorter than that. Without a display frames can take a millisecond each (tests, tools): there every frame waits for a
+## mix that is under way, or the mix thread reads freed memory once in a while.
+var _outruns_mix := DisplayServer.get_name() == "headless"
+
+
 func _process(dt: float) -> void:
+	if _outruns_mix:
+		AudioServer.lock()
+		AudioServer.unlock()
 	var real_dt := minf(dt / maxf(Engine.time_scale, 0.1), 0.1)
 	var paused := get_tree().paused
 	if paused != _was_paused:

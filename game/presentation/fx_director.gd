@@ -24,6 +24,8 @@ var _charge_fx := {}         # actor id -> Node (FireChargeFX / ChargeAimFX)
 ## Short-lived driven views: water lash arcs, water-draw streams (kind "draw"), dash trails ("dash").
 var _transient: Array[Dictionary] = []
 var _loop_bodies := {}       # stone body id -> last position (its heat/lava/draw loops may be on)
+var _loop_keys := {}         # stone body id -> its three loop keys, made once instead of every frame
+var _actor_keys := {}
 var _step_t := {}
 var _slowmo := 0.0
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
@@ -46,6 +48,11 @@ func bind(w: CombatWorld) -> void:
 	_charge_fx.clear()
 	_transient.clear()
 	_loop_bodies.clear()
+	_loop_keys.clear()
+	_step_t.clear()
+	if _slowmo > 0.0:
+		_slowmo = 0.0
+		Engine.time_scale = 1.0
 	if audio:
 		audio.stop_all_loops()
 
@@ -705,38 +712,44 @@ func update_continuous(dt: float) -> void:
 	_focus_target()
 	if _slowmo > 0.0:
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)
-		Engine.time_scale = 0.55 if _slowmo > 0.0 else 1.0
+		if Engine.time_scale != GameActivity.KO_SCALE:      # a knockout has its own, slower beat
+			Engine.time_scale = 0.55 if _slowmo > 0.0 else 1.0
 	var live := {}
 	for b in world.bodies:
 		if not b.alive or not b.is_stone():
 			continue
 		live[b.id] = b.pos
-		var key := "b%d" % b.id
+		if not _loop_keys.has(b.id):
+			_loop_keys[b.id] = PackedStringArray(["b%dheat" % b.id, "b%dlava" % b.id, "b%ddraw" % b.id])
+		var keys: PackedStringArray = _loop_keys[b.id]
 		var heating := b.controller >= 0 and b.last_verb == "heat" and world.tick - b.last_tick < 4
-		audio.loop(key + "heat", "heat_crackle_loop", heating, b.pos)
-		audio.loop(key + "lava", "lava_wave_loop" if b.form == Sim.Form.WAVE else "lava_bubble_loop",
+		audio.loop(keys[0], "heat_crackle_loop", heating, b.pos)
+		audio.loop(keys[1], "lava_wave_loop" if b.form == Sim.Form.WAVE else "lava_bubble_loop",
 			(b.form == Sim.Form.WAVE and b.vel.length() > 0.3) or (b.form == Sim.Form.BLOB and b.liquid > 0.3), b.pos)
 		var drawn := b.last_verb == "draw" and world.tick - b.last_tick < 4
-		audio.loop(key + "draw", "heat_draw_loop", drawn, b.pos)
+		audio.loop(keys[2], "heat_draw_loop", drawn, b.pos)
 		if heating or drawn:
 			_heat_stream(b, drawn)
 	# A body that died (decay, remnant trim, merge) is never updated again: fade its loops out
 	# where it was, or a looping stream would play on forever.
 	for id in _loop_bodies:
 		if not live.has(id):
-			for s in ["heat", "lava", "draw"]:
-				audio.loop("b%d%s" % [id, s], "", false, _loop_bodies[id])
+			for k: String in _loop_keys[id]:
+				audio.loop(k, "", false, _loop_bodies[id])
+			_loop_keys.erase(id)
 	_loop_bodies = live
 	_release_heat_streams()
 	for a in world.actors:
-		var key := "a%d" % a.id
+		if not _actor_keys.has(a.id):
+			_actor_keys[a.id] = PackedStringArray(["a%dcharge" % a.id, "a%dglide" % a.id, "a%dwater" % a.id])
+		var akeys: PackedStringArray = _actor_keys[a.id]
 		var inst := a.action
 		var charging := inst != null and inst.phase == ActionInst.P.CHARGE and inst.id == "fire_attack"
 		var bolt: bool = charging and inst.data.get("bolt_ready", false)
-		audio.loop(key + "charge", "lightning_charge_loop" if bolt else "fire_charge_loop", charging, a.chest(), -4.0)
-		audio.loop(key + "glide", "glide_loop", a.gliding, a.chest())
+		audio.loop(akeys[0], "lightning_charge_loop" if bolt else "fire_charge_loop", charging, a.chest(), -4.0)
+		audio.loop(akeys[1], "glide_loop", a.gliding, a.chest())
 		var drawing_water := inst != null and inst.id == "water_tech" and inst.phase == ActionInst.P.CHANNEL
-		audio.loop(key + "water", "water_draw_loop", drawing_water, a.chest(), -6.0)
+		audio.loop(akeys[2], "water_draw_loop", drawing_water, a.chest(), -6.0)
 		_charge_visual(a, charging, bolt)
 		# Footsteps from ground speed (cadence follows speed).
 		var spd := Vector2(a.vel.x, a.vel.z).length()

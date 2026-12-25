@@ -18,6 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
+	AudioDirector.waits_at_exit = false
 	await process_frame
 	var filter := ""
 	for a in OS.get_cmdline_user_args():
@@ -40,8 +41,7 @@ func _run() -> void:
 			for e in t.failures.slice(0, 12):
 				print("      ", e)
 	print("\n%d tests, %d failed (%d ms)" % [total, failed, Time.get_ticks_msec() - t0])
-	# let the audio server release stopped voices before the engine counts what is left
-	await create_timer(0.5, true, false, true).timeout
+	AudioDirector.wait_for_mixer()
 	quit(1 if failed > 0 else 0)
 
 

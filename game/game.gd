@@ -13,6 +13,11 @@ const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Colo
 const DUMMY_REVIVE_S := 2.0   # a downed practice target stays down this long, then stands at full health
 const ATTRACT_SFX := 0.35     # effects volume behind the title, share of the setting
 const KO_RESET_S := 2.5       # a downed player or rival: the knockdown plays, then the round resets
+## Automatic quality, the way back up (_step_quality_up), in seconds of play.
+const Q_STEADY_MS := 17.6     # p95 of a display that never misses its 60 Hz
+const Q_WAIT_S := 90.0        # steady this long before the first attempt; doubled after each one that failed
+const Q_WAIT_MAX_S := 720.0
+const Q_PROOF_S := 60.0       # a step down sooner than this after a step up means that it failed
 
 var settings: GameSettings
 var progress: Progression
@@ -52,6 +57,14 @@ var quality := 2             # 2 high, 1 medium, 0 low
 var _auto_quality := true
 var _q_timer := 0.0
 var _q_eval_t := 0.0
+var _q_top := 2              # never above the tier the session started with
+var _q_steady := 0.0
+var _q_wait := Q_WAIT_S
+var _q_played := 0.0
+var _q_up_at := -1.0         # _q_played at the last step up, -1 = none open
+var _q_warm := -1            # the tier whose pipelines are compiled, -1 = launch
+var _no_input := InputFrame.new()
+var _menu_due := false       # interrupted while the title handed over: open the menu once the court is there
 var _down := {}              # actor id -> seconds spent at 0 HP
 var dev: DevTools            # test / tuning tools (docs/DEV_TOOLS.md)
 
@@ -95,7 +108,8 @@ func _ready() -> void:
 	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
 	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
 	hud.match_hud.menu_pressed.connect(open_menu)
-	hub.paused_requested.connect(_on_pause)
+	hub.auto_open_settings_panel = false     # open_menu decides: never over the title
+	hub.paused_requested.connect(func() -> void: open_menu())
 	hub.settings_changed.connect(_apply_settings)
 	var sp := hub.settings_panel
 	sp.resume_requested.connect(_resume)
@@ -111,6 +125,9 @@ func _ready() -> void:
 	sp.progress = progress
 	_apply_settings()
 	audio.ambience(true)
+	var watch := ScreenWatch.new()
+	add_child(watch)
+	watch.changed.connect(_on_safe_area_changed)
 	var start := progress.last_scenario
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--scenario="):
@@ -122,7 +139,7 @@ func _ready() -> void:
 		elif arg.begins_with("--seed="):
 			_seed = int(arg.substr(7))
 		elif arg.begins_with("--quality="):
-			quality = int(arg.substr(10))
+			quality = clampi(int(arg.substr(10)), 0, 2)
 			_auto_quality = false
 	# The per-second perf log grows for the whole session: keep it only for --perf captures.
 	perf.record_session = autoplay != null and autoplay.perf_path != ""
@@ -140,15 +157,15 @@ func _ready() -> void:
 	else:
 		load_scenario(start if not with_title else next_up())
 	dev = DevTools.attach(self)
-	# Compile every effect's shaders once, out of sight under the floor, so the first
-	# lava or lightning of a session doesn't hitch or flash unlit.
-	body_views.pool.prewarm(Vector3(0, -6, 0))
+	_warm_up()
 	if with_title:
 		_add_coach()
 		_show_title()
 
 
 func load_scenario(id: String) -> void:
+	if not _keep_stage and world != null:
+		_step_quality_up()
 	var r := Scenarios.build(id, progress, _seed)
 	if not _keep_stage:
 		_asked_id = id
@@ -217,6 +234,8 @@ func load_scenario(id: String) -> void:
 	_teach()
 	if autoplay:
 		autoplay.bind(self)
+	if not _keep_stage and _q_warm >= 0 and _q_warm != quality and not body_views.pool.warming:
+		_warm_up()
 
 
 ## Next round of a duel: a fresh world on the same stage, no rebuilding of views.
@@ -305,23 +324,35 @@ func _refresh_menu() -> void:
 		title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
 
 
-## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching
-## input handling or attack readability.
-func _apply_quality() -> void:
+## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching input handling or attack
+## readability. Another shadow filter or sample count makes the renderer throw every pipeline away and compile it anew
+## (docs/PERF.md), a stutter of its own: while the court stays (`playing`) only resolution and glow change, which compile
+## nothing. The rest follows with the next court, behind the cover (_warm_up).
+func _apply_quality(playing: bool = false) -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = [0.7, 0.85, 1.0][quality]
-	arena_view.set_quality(quality)
 	if arena_view.env and arena_view.env.environment:
 		arena_view.env.environment.glow_enabled = quality >= 1
+	if playing:
+		return
+	arena_view.set_quality(quality)
 	vp.msaa_3d = Viewport.MSAA_2X if quality >= 2 else Viewport.MSAA_DISABLED
 
 
+## Compiles every effect's shaders out of sight under the floor, so the first lava or lightning doesn't hitch or flash
+## unlit. The fight waits meanwhile.
+func _warm_up() -> void:
+	_q_warm = quality
+	body_views.pool.prewarm(Vector3(0, -6, 0))
+
+
 func _adapt_quality(dt: float) -> void:
-	## Sustained frame-time p95 over budget for 4 s steps quality down (never up mid-session).
+	## Sustained frame-time p95 over budget for 4 s steps quality down, at any moment.
 	## p95 covers only frames rendered at the current tier (the window restarts after a step,
 	## so the slow frames that caused it can't cause the next) and is sampled 4x a second.
-	if not _auto_quality or quality == 0:
+	## Up again: _step_quality_up().
+	if not _auto_quality:
 		return
 	if perf.window_frames() < 240:
 		_q_eval_t = 0.0
@@ -330,17 +361,46 @@ func _adapt_quality(dt: float) -> void:
 	if _q_eval_t < 0.25:
 		return
 	var st := perf.stats()
-	if float(st.p95_ms) > 18.5:
+	_q_steady = _q_steady + _q_eval_t if float(st.p95_ms) <= Q_STEADY_MS else 0.0
+	if float(st.p95_ms) > 18.5 and quality > 0:
 		_q_timer += _q_eval_t
 		if _q_timer > 4.0:
 			quality -= 1
 			_q_timer = 0.0
-			_apply_quality()
+			# A step up that did not hold: the device is still warm, so the next attempt waits longer.
+			_q_wait = minf(_q_wait * 2.0, Q_WAIT_MAX_S) if _q_up_at >= 0.0 and _q_played - _q_up_at < Q_PROOF_S else Q_WAIT_S
+			_q_up_at = -1.0
+			_q_steady = 0.0
+			_apply_quality(true)
 			perf.reset_window()
 			print("[quality] stepped down to %d (p95 %.1f ms)" % [quality, st.p95_ms])
 	else:
 		_q_timer = 0.0
+	_q_played += _q_eval_t
 	_q_eval_t = 0.0
+
+
+## A phone that got hot cools down again. With the display at a fixed 60 Hz a good frame time says nothing about how much
+## room is left, so the way up is a trial: one tier, after a long steady stretch, only while a new court is being loaded
+## behind the cover (never in a fight), and with longer waits after each trial that failed.
+func _step_quality_up() -> void:
+	if not _auto_quality or quality >= _q_top or _q_steady < _q_wait:
+		return
+	quality += 1
+	_q_up_at = _q_played
+	_q_steady = 0.0
+	_q_timer = 0.0
+	perf.reset_window()
+	print("[quality] stepped up to %d" % quality)
+
+
+## The notch changed sides: everything that lays itself out once does so again.
+func _on_safe_area_changed() -> void:
+	if not hub.touch._layout_override:
+		hub.touch.relayout()
+	hub.settings_panel._relayout()
+	if title and not title.is_leaving():
+		title._build()
 
 
 func _apply_settings() -> void:
@@ -371,12 +431,30 @@ func open_menu(page: int = SettingsPanel.Page.MAIN) -> void:
 func _on_pause() -> void:
 	if title and not title.is_leaving():
 		return
+	if title:
+		_drop_title()                 # only its last fade is left
+	_update_overview()
+	_paused = true
+	refresh_hud()
+	get_tree().paused = true
+	Engine.time_scale = 1.0           # the menu moves at its own pace, also over a knockout in slow motion
+	hub.release_all()
+	_idle_screen(true)
+
+
+func _update_overview() -> void:
 	hub.settings_panel.set_overview({"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
 		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device})
-	hud.visible = false
-	_paused = true
-	get_tree().paused = true
-	hub.release_all()
+
+
+## The HUD is there in play: not over the title or its demonstration, not under the menu, not in the lab's free camera.
+func refresh_hud() -> void:
+	hud.visible = not _paused and not activity.attract and (title == null or title.is_leaving()) and not (dev and dev.free_camera)
+
+
+## Over a picture that stands still the screen is drawn again only when something on it changes.
+func _idle_screen(on: bool) -> void:
+	OS.low_processor_usage_mode = on and autoplay == null and Engine.get_write_movie_path() == "" and DisplayServer.get_name() != "headless"
 
 
 func _resume() -> void:
@@ -385,8 +463,9 @@ func _resume() -> void:
 		return
 	if not _paused:
 		return
-	hud.visible = true
+	_idle_screen(false)
 	_paused = false
+	refresh_hud()
 	get_tree().paused = false
 	hub.release_all()
 	Engine.time_scale = 1.0
@@ -433,6 +512,7 @@ func _show_title() -> void:
 	title.settings = settings
 	title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
 	title.live = activity.attract
+	title.note = UiText.SAVE_NOTE.get(progress.found, "")
 	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
 	var layer := CanvasLayer.new()
 	layer.name = "TitleLayer"
@@ -441,13 +521,16 @@ func _show_title() -> void:
 	add_child(layer)
 	layer.add_child(title)
 	title.continue_requested.connect(leave_title)
-	title.page_requested.connect(hub.settings_panel.open_page)
+	title.page_requested.connect(func(page: int) -> void:
+		if not title.is_leaving():
+			hub.settings_panel.open_page(page))
 	title.ui_sound.connect(audio.ui)
+	_idle_screen(not activity.attract)
 	_paused = not activity.attract       # the demonstration goes on; a held picture stands
 	hub.release_all()
 	hub.controls_visible = false
 	hub.process_mode = Node.PROCESS_MODE_DISABLED
-	hud.visible = false
+	refresh_hud()
 	_apply_settings()
 
 
@@ -456,6 +539,7 @@ func leave_title(id: String = "") -> void:
 	if title == null or title.is_leaving():
 		return
 	title.leave()
+	hub.settings_panel.close_panel()      # a page opened by the other finger at the same moment
 	var to := id if id != "" else title.target
 	if activity.attract:
 		activity.change(self, func() -> void: _begin_play(to))
@@ -467,14 +551,24 @@ func leave_title(id: String = "") -> void:
 
 func _begin_play(id: String) -> void:
 	_paused = false
+	progress.found = ""              # the title has told it
 	if activity.attract:
 		activity.stop_attract(self, id)
 		_apply_settings()
+	_idle_screen(false)
 	hub.process_mode = Node.PROCESS_MODE_INHERIT
 	hub.controls_visible = true
-	hud.visible = true
+	refresh_hud()
 	hud.show_banner()
 	_teach()
+	if _menu_due:
+		_menu_due = false
+		open_menu()
+
+
+func _drop_title() -> void:
+	title.get_parent().queue_free()
+	title = null
 
 
 ## The menu's way out. Scripted launches have no title: they return to the flagship drill.
@@ -511,8 +605,12 @@ func _add_coach() -> void:
 
 func _reset_progress() -> void:
 	progress.reset()
+	if title:
+		title.note = ""
 	load_scenario(scenario_id)
 	_refresh_menu()
+	if not title:
+		_update_overview()        # the menu is still open, over a new start
 
 
 func _exit_tree() -> void:
@@ -524,8 +622,24 @@ func _notification(what: int) -> void:
 	# OS interruption (call, notification centre, app switch): release every touch
 	# and pause, so nothing stays held or keeps charging in the background.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
-		if hub and not _paused and autoplay == null and (title == null or title.is_leaving()):
-			open_menu()
+		if hub == null or progress == null:
+			return
+		if not _paused and autoplay == null and (title == null or title.is_leaving()):
+			if activity.attract:
+				_menu_due = true      # the court is still loading behind the title's fade: the menu opens over it, not over the demonstration
+			else:
+				open_menu()
+		_save_all()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and progress != null:
+		_save_all()
+
+
+## The system may end the app any time after it has gone to the background: nothing waits for a later save.
+func _save_all() -> void:
+	if hub.settings_panel != null:
+		hub.settings_panel.save_now()
+	if autoplay == null and not activity.attract:
+		progress.save()
 
 
 # ================================================================ simulation tick
@@ -533,7 +647,10 @@ func _notification(what: int) -> void:
 func _physics_process(_dt: float) -> void:
 	if _paused or world == null:
 		return
-	var f := hub.poll_frame()
+	# The keyboard is read by asking, whatever the hub's process mode: nothing pressed at the title reaches the demonstration.
+	var f := hub.poll_frame() if not activity.attract else _no_input
+	if Probe.on:
+		Probe.lap(&"touch")
 	if activity.hit_stop.holding():
 		if autoplay == null:
 			cam.add_input(f.cam_delta)
@@ -548,33 +665,57 @@ func _physics_process(_dt: float) -> void:
 	if dev and not dev.sim_gate(f):
 		return     # slow motion / freeze: the sim does not step this tick
 	intents[player.id] = pc.build(f, cam.yaw)
+	if Probe.on:
+		Probe.lap(&"game")
 	if ai:
 		intents[opponent.id] = dev.ai_intent(ai) if dev else ai.think(Sim.DT)
 		if coach:
 			coach.tame(intents[opponent.id], opponent)     # first run: no attacks before the guard lesson
+	if Probe.on:
+		Probe.lap(&"ai")
 	_scenario_tick()
 	activity.gate(self, f)
+	if Probe.on:
+		Probe.lap(&"game")
 	var t0 := Time.get_ticks_usec()
 	world.step(intents)
 	perf.sim_us(Time.get_ticks_usec() - t0)
+	if Probe.on:
+		Probe.lap(&"sim")
 	if dev:
 		dev.after_step()
 	if _ko_tick():
 		return     # round reset: the fresh scenario runs from the next tick
+	if Probe.on:
+		Probe.lap(&"game")
 	var evs := world.take_events()
 	audio.sim_tick(evs)
+	if Probe.on:
+		Probe.lap(&"audio")
 	if dev:
 		dev.observe(evs)
 	fx.handle(evs)
+	if Probe.on:
+		Probe.lap(&"effects")
 	hud.observe(evs)
+	if Probe.on:
+		Probe.lap(&"hud")
 	_challenges(evs)
 	for e in evs:
 		if e.type == "element" and e.actor == player.id:
 			fighters[player.id].set_accent(UiStyle.element_color(player.element))
+	if Probe.on:
+		Probe.lap(&"game")
 	for a in world.actors:
 		fighters[a.id].push_state(a)
+	if Probe.on:
+		Probe.lap(&"fighters")
 	body_views.push_state()
+	if Probe.on:
+		Probe.lap(&"effects")
 	activity.after_step(self, evs)
+	if Probe.on:
+		Probe.lap(&"game")
 	if autoplay:
 		autoplay.after_tick(self, evs)
 
@@ -713,6 +854,8 @@ func _update_challenge_text() -> void:
 func _process(dt: float) -> void:
 	if world != null:
 		activity.update(self, dt)
+	if Probe.on:
+		Probe.lap(&"hud")
 	if world == null:
 		return
 	var real_dt := dt / maxf(Engine.time_scale, 0.01)
@@ -723,9 +866,15 @@ func _process(dt: float) -> void:
 	if dev:
 		alpha = dev.render_alpha(alpha)
 		view_dt = dev.view_dt(dt)
+	if Probe.on:
+		Probe.lap(&"game")
 	for a in world.actors:
 		fighters[a.id].render(a, alpha, view_dt)
+	if Probe.on:
+		Probe.lap(&"fighters")
 	body_views.render(alpha)
+	if Probe.on:
+		Probe.lap(&"effects")
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
 	_place_camera()
@@ -736,15 +885,20 @@ func _process(dt: float) -> void:
 			title.walls = world.wall_hit
 		title.update_camera(cam, dt)
 		if title.finished():
-			title.get_parent().queue_free()
-			title = null
+			_drop_title()
 	if capture:
 		capture.apply(self, dt)
+	if Probe.on:
+		Probe.lap(&"camera")
 	fx.update_continuous(view_dt)
+	if Probe.on:
+		Probe.lap(&"effects")
 	hub.set_context(_hud_context(tgt))
 	if hud.show_debug:
 		hud.debug_lines = _debug_lines()
 		hud.perf_text = perf.summary()
+	if Probe.on:
+		Probe.lap(&"touch")
 
 
 ## Where the camera stands beside the player: in the half of the picture the touch controls leave free.

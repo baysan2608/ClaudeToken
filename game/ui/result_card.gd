@@ -24,7 +24,7 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 	_u = u
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	theme = UiStyle.build_theme(u)
+	theme = UiStyle.build_theme(u, false)
 	var box := UiBox.make(Color(0.115, 0.12, 0.138, 0.95), Color(0.055, 0.06, 0.072, 0.96), Color(UiStyle.BRONZE, 0.95), maxf(1.0, 0.17 * u), 4.2 * u, 3.0 * u, 2.0 * u)
 	add_theme_stylebox_override("panel", box)
 	var col := MenuWidgets.vbox(1.2 * u)

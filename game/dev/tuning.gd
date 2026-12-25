@@ -289,17 +289,11 @@ static func save(path: String = PATH) -> int:
 	var ch := changed()
 	if ch.is_empty():
 		return delete_saved(path)
-	var cfg := ConfigFile.new()
-	cfg.set_value("meta", "version", VERSION)
-	for id in ch:
-		cfg.set_value(SECTION, id, ch[id])
-	return cfg.save(path)
+	return SaveFile.store(path, {"meta": {"version": VERSION}, SECTION: ch}, [SECTION])
 
 
 static func delete_saved(path: String = PATH) -> int:
-	if not FileAccess.file_exists(path):
-		return OK
-	return DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return SaveFile.remove(path)
 
 
 static func has_saved(path: String = PATH) -> bool:
@@ -310,8 +304,8 @@ static func has_saved(path: String = PATH) -> bool:
 ## applied, or -1 when there is no readable file (tuning is then untouched).
 ## Unknown rules and non-numbers are skipped, numbers are clamped to the slider.
 static func load_saved(path: String = PATH) -> int:
-	var cfg := ConfigFile.new()
-	if not FileAccess.file_exists(path) or cfg.load(path) != OK:
+	var cfg := SaveFile.open(path)
+	if not cfg.has_section(SECTION):
 		return -1
 	reset_all()
 	var n := 0

@@ -136,12 +136,15 @@ var _cards: Array[Rect2] = []
 static var _arrow_tries: Array[Vector2] = []
 
 
+func _init() -> void:
+	match_hud.name = "MatchHud"
+	add_child(match_hud)          # freed with the HUD, also one that never came into the tree
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	match_hud.name = "MatchHud"
-	add_child(match_hud)
 
 
 # --- public API --------------------------------------------------------------------------------
@@ -717,8 +720,11 @@ func _match_strip(r: Rect2) -> void:
 	var n := int(match_info.rounds_to_win)
 	pips(self, c + Vector2(-5.8 * u, 0), n, match_info.wins_player, 1.25 * u, -3.0 * u, UiStyle.BRONZE_HI)
 	pips(self, c + Vector2(5.8 * u, 0), n, match_info.wins_rival, 1.25 * u, 3.0 * u, UiStyle.RIVAL_HEALTH)
-	var fs := _fs(3.3 + (0.35 * _pulse(6.3) if late else 0.0))
-	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(c.x - 6.0 * u, c.y + fs * 0.35), "%d" % ceili(left), fs, UiStyle.WARN if late else UiStyle.INK, HORIZONTAL_ALIGNMENT_CENTER, 12.0 * u)
+	var fs := _fs(3.3)
+	# Pulses by being drawn larger: another type size would mean another set of glyphs, made in the middle of the fight.
+	draw_set_transform(c, 0.0, Vector2.ONE * (1.0 + 0.106 * _pulse(6.3) if late else 1.0))
+	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(-6.0 * u, fs * 0.35), "%d" % ceili(left), fs, UiStyle.WARN if late else UiStyle.INK, HORIZONTAL_ALIGNMENT_CENTER, 12.0 * u)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## The trial's clock, the medal it is still good for and how much of that is left.
@@ -847,10 +853,12 @@ func _feedback(p: ActorState) -> void:
 			pos = sp
 	pos.x = clampf(pos.x, _sr.position.x + 20.0 * u, _sr.end.x - 20.0 * u)
 	pos.y = clampf(pos.y, _sr.position.y + 16.0 * u, _sr.end.y - 20.0 * u) - (0.0 if _reduced else (1.0 - k) * 1.6 * u)
-	var fs := _fs(UiStyle.T_HEAD * (1.0 + 0.18 * pop))
+	var fs := _fs(UiStyle.T_HEAD)
 	var fw := UiStyle.display_font(true, 3).get_string_size(_feed, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 1.5
-	UiArt.plate(self, Rect2(pos.x - fw * 0.5, pos.y - fs * 0.94, fw, fs * 1.22), PLATE_A * 0.8 * k)
-	UiStyle.text(self, UiStyle.display_font(true, 3), pos - Vector2(40.0 * u, 0), _feed, fs, Color(_feed_col, k), HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u)
+	draw_set_transform(pos, 0.0, Vector2.ONE * (1.0 + 0.18 * pop))
+	UiArt.plate(self, Rect2(-fw * 0.5, -fs * 0.94, fw, fs * 1.22), PLATE_A * 0.8 * k)
+	UiStyle.text(self, UiStyle.display_font(true, 3), Vector2(-40.0 * u, 0), _feed, fs, Color(_feed_col, k), HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Size of the toast card for `text` (wraps inside the word column).

@@ -612,6 +612,7 @@ func _relayout() -> void:
 
 
 func _rebuild_all() -> void:
+	save_now()                        # its timer goes with the page
 	var page := _page
 	for c in get_children():
 		remove_child(c)
@@ -802,6 +803,12 @@ func _update_value_label(prop: String, v: float) -> void:
 func _queue_save() -> void:
 	if _save_timer != null:
 		_save_timer.start(SAVE_DEBOUNCE_SEC)
+
+
+## Writes what still waits for the debounce (the app goes to the background).
+func save_now() -> void:
+	if _save_timer != null and not _save_timer.is_stopped():
+		_flush_save()
 
 
 func _flush_save() -> void:
