@@ -806,10 +806,11 @@ func _state_word() -> String:
 	return "free"
 
 
-static func _held(f: InputFrame) -> String:
+func _held(f: InputFrame) -> String:
 	var out := PackedStringArray()
 	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active"]:
-		if f.get(k):
+		# With the assists a tap holds these until the next one.
+		if f.get(k) and not (g.settings.guard_tap if k == "guard_held" else g.settings.tech_tap and k.begins_with("tech")):
 			out.append(k)
 	if f.move.length() > 0.01:
 		out.append("move")
