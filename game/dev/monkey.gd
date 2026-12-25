@@ -778,7 +778,7 @@ func _look() -> void:
 	_stuck("the controls stay faint", acting and g.hub.touch.modulate.a < 0.99 and not (g.activity.lesson != null and g.activity.lesson.done()))
 	_stuck("the picture stays covered", g.activity._fade_a > 0.0 and not host.paused, 90)
 	_stuck("a change of scene hangs", g.activity._leaving and not host.paused, 90)
-	_stuck("slow motion without a reason", Engine.time_scale < 0.999 and g.dev.time_scale > 0.999 and not host.paused, 150)
+	_stuck("slow motion without a reason", Engine.time_scale < FightSpeed.chosen() - 0.001 and g.dev.time_scale > 0.999 and not host.paused, 150)
 	_stuck("the menu runs in slow motion", Engine.time_scale < 0.999 and host.paused, 3)
 	_stuck("play input is switched off", playing and g.hub.process_mode == Node.PROCESS_MODE_DISABLED, 3)
 	_stuck("fighters hold their pose", acting and not g.activity.hit_stop.held and g.fighters[g.player.id].process_mode == Node.PROCESS_MODE_DISABLED, 20)

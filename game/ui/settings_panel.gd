@@ -23,6 +23,7 @@ signal practice_requested
 signal practice_selected(id)
 signal difficulty_changed(level: int)
 signal lab_mode_changed(on: bool)
+signal look_changed                     # the player's colour set
 signal reset_progress_requested
 signal quit_to_lab_requested
 signal dev_requested
@@ -30,10 +31,10 @@ signal ui_sound(sound: String)
 signal opened
 signal closed
 
-enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS, ABOUT }
+enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS, ABOUT, LOOK }
 
 const SAVE_DEBOUNCE_SEC := 0.45
-const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About"]
+const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Look"]
 
 var settings: GameSettings = null
 ## The save: Training Path, medals, rival level (optional; those parts are missing without it).
@@ -72,6 +73,7 @@ var _path_scroll: ScrollContainer
 var _path_box: VBoxContainer
 var _path_page: PathPage = null
 var _about: AboutPage
+var _look: LookPage
 var _leave_btn: Button
 var _level_box: Control
 var _resume_btn: Button
@@ -83,6 +85,9 @@ var _save_timer: Timer
 var _anim: Tween
 ## prop name -> {ctl, kind, label?, fmt?}
 var _bindings: Dictionary = {}
+var _assist_head: Control
+## Set to "assist" before opening Settings and the page comes up at that group (the title's first-run line).
+static var jump := ""
 var _preset_buttons: Array[Button] = []
 var _updating := false
 
@@ -202,6 +207,9 @@ func refresh_from_settings() -> void:
 				_update_value_label(prop, float(v))
 			"toggle":
 				(b["ctl"] as CheckButton).button_pressed = bool(v)
+			"choice":
+				for i in (b["buttons"] as Array).size():
+					(b["buttons"][i] as Button).set_pressed_no_signal(b["values"][i] == v)
 	for i in _preset_buttons.size():
 		_preset_buttons[i].button_pressed = GameSettings.PRESETS[i] == settings.layout_preset
 	_rebuild_level()
@@ -261,7 +269,10 @@ func _build() -> void:
 	_build_settings_rows()
 	var ctl := ControlsPage.new(_u, settings, _card)
 	_about = AboutPage.new(_u, _card)
-	_pages = [ov, _practice_scroll, _path_scroll, _settings_scroll, ctl, _about]
+	_look = LookPage.new(_u, settings, _card)
+	_look.picked.connect(func(_id: String) -> void: look_changed.emit())
+	_look.ui_sound.connect(func(sound: String) -> void: ui_sound.emit(sound))
+	_pages = [ov, _practice_scroll, _path_scroll, _settings_scroll, ctl, _about, _look]
 	for p in _pages:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		p.visible = false
@@ -323,6 +334,7 @@ func _build_rail(body: Control) -> void:
 	_nav_button(rail, "Practice", UiStyle.Glyph.GRID, Page.PRACTICE)
 	_nav_button(rail, "Settings", UiStyle.Glyph.SETTINGS, Page.SETTINGS)
 	_nav_button(rail, "Controls", UiStyle.Glyph.STICK, Page.CONTROLS)
+	_nav_button(rail, "Look", UiStyle.Glyph.EMBLEM, Page.LOOK)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -420,6 +432,27 @@ func _add_toggle(prop: String, label: String) -> void:
 	c.toggled.connect(func(on: bool) -> void: _on_toggle(prop, on))
 
 
+## One of a few values, side by side.
+func _add_choice(prop: String, label: String, names: Array, values: Array) -> void:
+	var row := _setting_row(label)
+	row.name = prop.to_pascal_case()
+	var group := ButtonGroup.new()
+	var buttons: Array = []
+	for i in names.size():
+		var b := MenuWidgets.button(String(names[i]), -1, _u, &"SegmentButton")
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2((10.0 if _narrow else (12.0 if names.size() > 2 else 17.0)) * _u, 7.0 * _u)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var value: Variant = values[i]
+		b.pressed.connect(func() -> void: _on_choice(prop, value))
+		row.add_child(b)
+		buttons.append(b)
+	_bindings[prop] = {"kind": "choice", "buttons": buttons, "values": values}
+
+
 func _build_settings_rows() -> void:
 	_section("Duels")
 	_level_box = MenuWidgets.vbox(0)
@@ -451,13 +484,22 @@ func _build_settings_rows() -> void:
 	_add_slider("camera_sensitivity", "Camera sensitivity", GameSettings.SENS_MIN, GameSettings.SENS_MAX, 0.05, "x")
 	_add_toggle("invert_y", "Invert camera up and down")
 
+	_section("Assist")
+	_assist_head = _settings_box.get_child(_settings_box.get_child_count() - 1) as Control
+	_add_choice("fight_speed", "Fight speed", ["100%", "85%", "75%"], FightSpeed.SPEEDS)
+	_add_choice("guard_tap", "Guard", ["Hold", "Tap"], [false, true])
+	_add_choice("tech_tap", "Technique", ["Hold", "Tap"], [false, true])
+	var note := MenuWidgets.body("Below full speed, medals stop at silver. Tap: one press starts, the next one ends.", _u, UiStyle.INK_DIM)
+	note.mouse_filter = Control.MOUSE_FILTER_PASS
+	_settings_box.add_child(note)
+	_add_toggle("reduced_motion", "Reduced motion")
+	_add_toggle("slowmo_assist", "Slow motion on a perfect deflect")
+
 	_section("Comfort and feedback")
 	_add_slider("screen_shake", "Screen shake", 0.0, 1.0, 0.05, "%")
 	_add_slider("flashes", "Flashes", 0.0, 1.0, 0.05, "%")
 	_add_slider("hit_stop", "Weight of impact", 0.0, 1.0, 0.05, "%")
 	_add_toggle("haptics", "Haptics")
-	_add_toggle("reduced_motion", "Reduced motion")
-	_add_toggle("slowmo_assist", "Slow motion on a perfect deflect")
 	_add_toggle("coach_hints", "First-run hints")
 
 	_section("Developer")
@@ -588,6 +630,16 @@ func _bring_up_path() -> void:
 	_path_scroll.scroll_vertical = int(maxf(top - 3.5 * _u, bottom + 1.0 * _u - _path_scroll.size.y))
 
 
+## Settings opened at the Assist group. Wrapped text settles over a few frames after the page was built.
+func _bring_up_assist() -> void:
+	for i in 4:
+		await get_tree().process_frame
+	if _page != Page.SETTINGS or not _open:
+		return
+	MenuWidgets.focus((_bindings["fight_speed"]["buttons"] as Array)[0])
+	_settings_scroll.scroll_vertical = int(_assist_head.global_position.y - _settings_box.global_position.y)
+
+
 # --- layout -------------------------------------------------------------------------------------------
 
 func _relayout() -> void:
@@ -647,8 +699,14 @@ func _show_page(p: int) -> void:
 		_rebuild_lists()
 	if p == Page.PATH and is_inside_tree():
 		_bring_up_path()
+	if p == Page.SETTINGS and jump == "assist" and is_inside_tree():
+		jump = ""
+		_bring_up_assist()
 	if p == Page.ABOUT:
 		_about.open()
+	if p == Page.LOOK:
+		_look.progress = progress
+		_look.open()
 	if p == Page.MAIN:
 		_rebuild_overview()
 	elif p == Page.CONTROLS:
@@ -778,6 +836,15 @@ func _on_toggle(prop: String, on: bool) -> void:
 		return
 	ui_sound.emit("ui_tap")
 	settings.set(prop, on)
+	settings.changed.emit()
+	_queue_save()
+
+
+func _on_choice(prop: String, value: Variant) -> void:
+	if _updating:
+		return
+	ui_sound.emit("ui_tap")
+	settings.set(prop, value)
 	settings.changed.emit()
 	_queue_save()
 

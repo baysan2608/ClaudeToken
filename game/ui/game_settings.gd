@@ -65,6 +65,17 @@ var reduced_motion: bool = false
 ## Gentle slow-motion on decisive moments (accessibility timing assist).
 var slowmo_assist: bool = false
 var show_debug: bool = false
+## Assist: how fast a fight runs (one of FightSpeed.SPEEDS), and whether Guard and the technique are held or tapped on
+## and tapped off. The simulation sees a held button either way.
+var fight_speed: float = 1.0:
+	set(v):
+		var best := 1.0
+		for s: float in FightSpeed.SPEEDS:
+			if absf(s - v) < absf(best - v):
+				best = s
+		fight_speed = best
+var guard_tap: bool = false
+var tech_tap: bool = false
 ## First-run coach still to be shown (the coach switches it off when it is finished or skipped).
 var coach_hints: bool = true
 
@@ -106,6 +117,9 @@ static func load_from(path: String = PATH) -> GameSettings:
 	s.haptics = _b(cfg, "comfort", "haptics", s.haptics)
 	s.reduced_motion = _b(cfg, "comfort", "reduced_motion", s.reduced_motion)
 	s.slowmo_assist = _b(cfg, "comfort", "slowmo_assist", s.slowmo_assist)
+	s.fight_speed = _f(cfg, "assist", "fight_speed", s.fight_speed)
+	s.guard_tap = _b(cfg, "assist", "guard_tap", s.guard_tap)
+	s.tech_tap = _b(cfg, "assist", "tech_tap", s.tech_tap)
 	s.show_debug = _b(cfg, "debug", "show_debug", s.show_debug)
 	s.coach_hints = _b(cfg, "help", "coach_hints", s.coach_hints)
 	return s
@@ -120,6 +134,7 @@ func save(path: String = "") -> int:
 		"comfort": {"screen_shake": screen_shake, "flashes": flashes, "hit_stop": hit_stop, "haptics": haptics,
 			"reduced_motion": reduced_motion, "slowmo_assist": slowmo_assist},
 		"sound": {"music_volume": music_volume, "sfx_volume": sfx_volume},
+		"assist": {"fight_speed": fight_speed, "guard_tap": guard_tap, "tech_tap": tech_tap},
 		"debug": {"show_debug": show_debug},
 		"help": {"coach_hints": coach_hints}})
 
@@ -146,6 +161,9 @@ func reset_to_defaults() -> void:
 	reduced_motion = false
 	slowmo_assist = false
 	show_debug = false
+	fight_speed = 1.0
+	guard_tap = false
+	tech_tap = false
 	coach_hints = true
 	changed.emit()
 
@@ -167,6 +185,9 @@ func copy_from(o: GameSettings) -> void:
 	reduced_motion = o.reduced_motion
 	slowmo_assist = o.slowmo_assist
 	show_debug = o.show_debug
+	fight_speed = o.fight_speed
+	guard_tap = o.guard_tap
+	tech_tap = o.tech_tap
 	coach_hints = o.coach_hints
 
 
@@ -188,6 +209,9 @@ func equals(o: GameSettings) -> bool:
 		and reduced_motion == o.reduced_motion
 		and slowmo_assist == o.slowmo_assist
 		and show_debug == o.show_debug
+		and is_equal_approx(fight_speed, o.fight_speed)
+		and guard_tap == o.guard_tap
+		and tech_tap == o.tech_tap
 		and coach_hints == o.coach_hints
 	)
 

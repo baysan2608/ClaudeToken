@@ -6,7 +6,7 @@ extends Node3D
 
 signal stepped(evs: Array[Dictionary])      # after every simulation step (capture tools)
 
-const PLAYER_COLORS := {"cloth_main": Color(0.29, 0.35, 0.45), "cloth_accent": Color(0.62, 0.5, 0.32),
+const PLAYER_COLORS := {"cloth_main": Color(0.28, 0.29, 0.57), "cloth_accent": Color(0.62, 0.5, 0.32),
 	"wraps": Color(0.8, 0.77, 0.71), "skin": Color(0.71, 0.53, 0.41), "hair": Color(0.36, 0.27, 0.2)}
 const RIVAL_COLORS := {"cloth_main": Color(0.4, 0.2, 0.15), "cloth_accent": Color(0.78, 0.58, 0.28),
 	"wraps": Color(0.72, 0.68, 0.62), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.17, 0.14, 0.12)}
@@ -132,6 +132,9 @@ func _ready() -> void:
 	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
 	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
 	hud.match_hud.menu_pressed.connect(open_menu)
+	hud.match_hud.relaxed_pressed.connect(func() -> void:
+		set_difficulty(0)
+		activity.leave(self, false))
 	hud.match_hud.boon_picked.connect(func(id: String) -> void: activity.take_boon(self, id))
 	hub.auto_open_settings_panel = false     # open_menu decides: never over the title
 	hub.paused_requested.connect(func() -> void: open_menu())
@@ -146,6 +149,7 @@ func _ready() -> void:
 	sp.practice_selected.connect(_on_practice_selected)
 	sp.reset_progress_requested.connect(_reset_progress)
 	sp.quit_to_lab_requested.connect(_quit_to_title)
+	sp.look_changed.connect(_wear_look)
 	sp.ui_sound.connect(audio.ui)
 	sp.progress = progress
 	_apply_settings()
@@ -258,6 +262,7 @@ func _first_dev_request() -> void:
 func load_scenario(id: String) -> void:
 	if not _keep_stage and world != null:
 		_step_quality_up()
+	FightSpeed.new_fight(id)
 	var r := Scenarios.build(id, progress, _seed)
 	if not _keep_stage:
 		_asked_id = id
@@ -291,7 +296,7 @@ func load_scenario(id: String) -> void:
 			continue
 		var fv := FighterView.new()
 		add_child(fv)
-		var pal: Dictionary = PLAYER_COLORS if a.team == 0 else (DUMMY_COLORS if a.is_dummy else RIVAL_COLORS)
+		var pal: Dictionary = Looks.palette(Looks.worn(progress), progress) if a.team == 0 else (DUMMY_COLORS if a.is_dummy else RIVAL_COLORS)
 		var outfit := "player" if a.team == 0 else ("dummy" if a.is_dummy else "mason")
 		if a == opponent and scen_def.has("duel"):
 			var rv := Rivals.get_def(scen_def.duel.rival)
@@ -301,7 +306,7 @@ func load_scenario(id: String) -> void:
 		fv.set_outfit(outfit)
 		fv.snap(a)
 		fighters[a.id] = fv
-	fighters[player.id].set_accent(UiStyle.element_color(player.element))
+	_wear_look()
 	audio.bind(world, player.id)
 	fx.bind(world)
 	fx.fighters = fighters
@@ -404,6 +409,13 @@ func next_activity() -> void:
 
 
 ## Rival level for duels: 0 relaxed, 1 standard, 2 expert. Applies from the next match.
+## The player's fighter in the colours of the Look page (also over a court that is kept).
+func _wear_look() -> void:
+	var fv: FighterView = fighters[player.id]
+	fv.colors.merge(Looks.palette(Looks.worn(progress), progress), true)
+	fv.set_accent(UiStyle.element_color(player.element))
+
+
 func set_difficulty(level: int) -> void:
 	progress.difficulty = clampi(level, 0, 2)
 	progress.save()
@@ -602,7 +614,8 @@ func _on_pause() -> void:
 	_paused = true
 	refresh_hud()
 	get_tree().paused = true
-	Engine.time_scale = 1.0           # the menu moves at its own pace, also over a knockout in slow motion
+	FightSpeed.set_beat(1.0)          # the menu moves at its own pace, also over a knockout in slow motion
+	FightSpeed.set_playing(false)
 	hub.release_all()
 	_idle_screen(true)
 
@@ -633,7 +646,7 @@ func _resume() -> void:
 	refresh_hud()
 	get_tree().paused = false
 	hub.release_all()
-	Engine.time_scale = 1.0
+	FightSpeed.set_playing(not activity.attract)
 
 
 func _resume_and_close() -> void:
@@ -785,6 +798,7 @@ func _reset_progress() -> void:
 
 
 func _exit_tree() -> void:
+	FightSpeed.reset()
 	if launch != null and not audio.is_inside_tree():
 		audio.queue_free()               # closed during the start, before it had its place
 	if capture:
@@ -1029,6 +1043,7 @@ func _update_challenge_text() -> void:
 func _process(dt: float) -> void:
 	if world != null:
 		activity.update(self, dt)
+	FightSpeed.set_playing(not _paused and not activity.attract and (title == null or title.is_leaving()))
 	if Probe.on:
 		Probe.lap(&"hud")
 	if world == null:
@@ -1124,6 +1139,7 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	var ctx := {"element": player.element, "unlocked_elements": unlocked, "tech_label": label,
 		"tech_available": ok, "holding": held != null, "focus": player.focus / Sim.FOCUS_MAX, "stunned": player.stun > 0.0}
 	ctx.merge(attack_ring_context(player))
+	ctx["tech_running"] = player.buffered == "tech" or (player.action != null and player.action.id.ends_with("_tech") and player.action.phase != ActionInst.P.RECOVERY)
 	var rival := TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT) if tgt != null else {"target_screen_pos": null}
 	if marker.target_screen_pos == null and tgt != null:
 		marker = rival

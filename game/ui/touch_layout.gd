@@ -33,8 +33,10 @@ const CHIP_ARC_RADIUS_MM := 12.6
 const TABLET_CHIP_DIAMETER_MM := 8.6
 const TABLET_CHIP_ARC_RADIUS_MM := 13.6
 const TABLET_CHIP_ARC_START_DEG := 168.0
-const CHIP_ARC_START_DEG := 133.0      # turned towards ATTACK: the Air chip stays off EVADE
+const CHIP_ARC_START_DEG := 138.0
 const CHIP_ARC_STEP_DEG := 40.0
+## On a phone the arc closes a little from its Air end: that chip turns towards ATTACK and away from EVADE.
+const PHONE_CHIP_ARC_STEP_DEG := 41.7
 const CANCEL_DISTANCE_MM := 22.0
 const CANCEL_RADIUS_MM := 6.0
 const STICK_GHOST_MM := Vector2(23.0, 21.0)
@@ -184,7 +186,7 @@ func _place(anchor: Vector2, kp: float, ks: float) -> void:
 	var chip_d := TABLET_CHIP_DIAMETER_MM if tablet else CHIP_DIAMETER_MM
 	var chip_from := TABLET_CHIP_ARC_START_DEG if tablet else CHIP_ARC_START_DEG
 	for e in UiStyle.ELEMENT_COUNT:
-		var a := deg_to_rad(chip_from - CHIP_ARC_STEP_DEG * e)
+		var a := deg_to_rad(chip_from - (CHIP_ARC_STEP_DEG if tablet else PHONE_CHIP_ARC_STEP_DEG) * e)
 		centers[Id.ELEM_0 + e] = tech + Vector2(cos(a), -sin(a)) * chip_arc * kp
 		radii[Id.ELEM_0 + e] = chip_d * 0.5 * ks
 	_part_chips()

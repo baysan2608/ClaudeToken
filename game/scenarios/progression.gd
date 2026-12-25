@@ -22,6 +22,7 @@ var medals := {}           # path item id -> best rank 1..3
 var best_time := {}        # path item id -> best seconds
 var best_score := {}       # id -> most points (the Gauntlet)
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
+var look := "court"        # the player's colour set (ui/looks.gd)
 var found := ""             # what load_from() met (SaveFile.last): "restored" and "lost" are told on the title, once
 var _version := VERSION    # of the file, when that is newer
 
@@ -71,6 +72,9 @@ static func load_from(p: String = PATH) -> Progression:
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
+	var lk: Variant = cf.get_value("path", "look", "court")
+	if lk is String and lk != "":
+		pr.look = lk
 	var ver: Variant = cf.get_value("path", "version", VERSION)
 	if ver is int:
 		pr._version = maxi(ver, VERSION)
@@ -95,7 +99,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "best_score": best_score, "difficulty": difficulty}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "best_score": best_score, "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -107,6 +111,7 @@ func reset() -> void:
 	medals.clear()
 	best_time.clear()
 	best_score.clear()
+	look = "court"
 	lab_mode = false
 	found = ""
 	save()
@@ -150,10 +155,15 @@ func keep_score(item_id: String, points: int) -> bool:
 ## Records a finished path item. Medals and times only ever improve. Returns true if this was a
 ## first completion or a better medal.
 func finish_item(item_id: String, rank: int = 0, secs: float = 0.0) -> bool:
+	rank = FightSpeed.cap(rank)      # silver at most for a fight below full speed (Settings > Assist)
+	var before := medals.duplicate()
 	var better := not items.has(item_id) or rank > medal(item_id)
 	items[item_id] = true
 	if rank > medal(item_id):
 		medals[item_id] = clampi(rank, 0, 3)
+		var opened := Looks.news(before, self)
+		if opened != "":
+			Looks.fresh_news = opened
 	if secs > 0.0:
 		best_time[item_id] = minf(float(best_time.get(item_id, INF)), secs)
 	save()

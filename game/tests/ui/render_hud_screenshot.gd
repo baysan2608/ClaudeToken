@@ -10,7 +10,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -183,6 +183,12 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.PATH)
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
+				"look":
+					sp._on_nav(SettingsPanel.Page.LOOK)
+					await _frames(40)
+				"assist":
+					SettingsPanel.jump = "assist"
+					sp._on_nav(SettingsPanel.Page.SETTINGS)
 				"settings", "confirm":
 					sp._on_nav(SettingsPanel.Page.SETTINGS)
 					if shot == "confirm":

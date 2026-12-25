@@ -13,6 +13,7 @@ signal skip_pressed
 signal next_pressed
 signal again_pressed
 signal menu_pressed
+signal relaxed_pressed                 # "Try on Relaxed", offered after the second loss in a row
 signal boon_picked(id: String)
 
 const KO_DELAY_S := 0.15           # match clock, which runs at 0.4 speed then: the blow is seen first
@@ -46,6 +47,8 @@ var _sr := Rect2()
 var _card: ResultCard = null
 var _choice: BoonCard = null       # between two fights of the Gauntlet, where the result stands
 var _card_key := ""
+var _losses := 0                   # duels and Gauntlet runs lost in a row
+var _result_up := false            # the result on show has been counted
 var _reduced := false
 var _spoke := false                # something was drawn last frame
 var _done_t := 0.0                 # seconds the finished lesson's beat has been up
@@ -126,11 +129,27 @@ func _run_data() -> Dictionary:
 		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best %d" % q.best if int(q.best) > 0 else ""), "best": m.new_best},
 			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
 		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
-		"next": "", "again": "New run"}
+		"next": "", "again": "New run", "lost": not q.cleared, "level": q.setting}
 
 
 ## What the card shows now, {} when there is no result.
 func result_data() -> Dictionary:
+	var d := _outcome()
+	if d.is_empty():
+		return d
+	# Below full fight speed (Settings > Assist) the medal stops at silver, as it is saved.
+	if FightSpeed.assisted() and (d.medal == "gold" or d.medal == "silver"):
+		d.medal = "silver"
+		if not (d.scale as Dictionary).is_empty():
+			d.scale.line = "Gold needs full fight speed"
+	# What the medal opened takes the place of the advice line: the card has no room for one more.
+	if Looks.fresh_news != "" and not (d.scale as Dictionary).is_empty():
+		d.scale.line = "%s, under Look" % Looks.fresh_news
+	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
+	return d
+
+
+func _outcome() -> Dictionary:
 	if match_info.active and match_info.phase == "result" and match_info.has("gauntlet"):
 		return _run_data() if match_info.gauntlet.over else {}
 	if match_info.active and match_info.phase == "result":
@@ -147,7 +166,7 @@ func result_data() -> Dictionary:
 			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
 			"rows": rows,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
-			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again"}
+			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level}
 	if trial_info.active and trial_info.done:
 		var t := trial_info
 		var far := float(t.silver) * 1.5
@@ -199,7 +218,10 @@ func _next_line(d: Dictionary) -> String:
 
 func _update_card() -> void:
 	var choice := boon_data()
-	var d := choice if not choice.is_empty() else result_data()
+	var d := choice
+	if choice.is_empty():
+		d = result_data()
+		_count_result(d)
 	var key := "%s %.2f %s" % [d.get("key", ""), _u, _sr]
 	if d.is_empty() or key != _card_key:
 		for c: PanelContainer in [_card, _choice]:
@@ -224,6 +246,21 @@ func _update_card() -> void:
 	else:
 		_card.advance(d, _reduced)
 	_place_card(_shown(), d.t)
+
+
+## Once per result: the losses in a row, and the "new colours" line is used up when its card goes.
+func _count_result(d: Dictionary) -> void:
+	if d.is_empty():
+		if _result_up:
+			_result_up = false
+			Looks.fresh_news = ""
+		return
+	if _result_up:
+		return
+	_result_up = true
+	if d.has("lost"):
+		_losses = _losses + 1 if d.lost else 0
+		d.relaxed = d.lost and _losses >= 2 and int(d.level) > 0
 
 
 func _shown() -> PanelContainer:

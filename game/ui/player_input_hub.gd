@@ -13,6 +13,7 @@ extends Node
 ## set_context(ctx) keys (all optional, absent = unchanged):
 ##   "element": int, "unlocked_elements": Array[int], "tech_label": String,
 ##   "tech_available": bool, "holding": bool,
+##   "tech_running": bool (the sim has the technique running or buffered; ends a tapped technique otherwise),
 ##   "attack_charge": float (s since the player's attack action started while its tap/hold
 ##     decision or charge runs, 0 while its press is buffered, -1 otherwise; the touch charge
 ##     ring follows it), "attack_element": int (that attack's element, -1 = selected),
@@ -148,6 +149,9 @@ func poll_frame() -> InputFrame:
 
 func set_context(ctx: Dictionary) -> void:
 	touch.set_context(ctx)
+	if ctx.has("tech_running"):
+		touch.sync_technique(ctx["tech_running"])
+		desktop.sync_technique(ctx["tech_running"])
 	if ctx.has("unlocked_elements"):
 		desktop.set_unlocked(ctx["unlocked_elements"])
 	if ctx.has("target_screen_pos"):

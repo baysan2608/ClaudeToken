@@ -92,6 +92,14 @@ var _cam_accum := Vector2.ZERO
 
 # --- technique ----------------------------------------------------------------------------
 var _tech_finger := -1
+## Hold or tap (Settings > Assist). In tap mode a button stays on after the finger lifts; a second tap ends it. LATCHED
+## stands in _btn_finger / _tech_finger for "on, with no finger on it".
+const LATCHED := -2
+const LATCH_WAIT := 10           # ticks the sim has to start a tapped technique before the tap is forgotten
+var _guard_latch := false
+var _tech_latch := false
+var _tech_seen := false          # ... the sim has been seen running it
+var _tech_unseen := 0
 var _tech_origin := Vector2.ZERO
 var _tech_pos := Vector2.ZERO
 var _tech_aim := Vector2.ZERO
@@ -350,7 +358,10 @@ func fill_frame(f: InputFrame) -> void:
 	f.attack_held = _btn_finger[TouchLayout.Id.ATTACK] != -1
 	f.guard_pressed = _l_guard_pressed
 	f.guard_released = _l_guard_released
-	f.guard_held = _btn_finger[TouchLayout.Id.GUARD] != -1
+	var guard_tap := settings != null and settings.guard_tap
+	f.guard_held = _guard_latch or (not guard_tap and _btn_finger[TouchLayout.Id.GUARD] != -1)
+	if _tech_latch:
+		_tech_unseen += 1
 	f.evade_pressed = _l_evade
 
 	var tech_active := _tech_finger != -1 and not _tech_cancelled
@@ -395,6 +406,7 @@ func release_all(cancelled: bool = true) -> void:
 	_stick_finger = -1
 	_stick_vec = Vector2.ZERO
 	_cam_finger = -1
+	_drop_guard()
 	for id in TouchLayout.COUNT:
 		if _btn_finger[id] != -1:
 			_btn_finger[id] = -1
@@ -403,6 +415,42 @@ func release_all(cancelled: bool = true) -> void:
 			_l_tech_cancel = true
 		_tech_finger = -1
 		_tech_cancelled = false
+	_tech_latch = false
+	queue_redraw()
+
+
+## What the sim says about the technique (PlayerInputHub.set_context): a tapped technique that the sim has finished,
+## dropped or never started is over here too, so the next tap starts a new one.
+func sync_technique(running: bool) -> void:
+	if not _tech_latch:
+		return
+	if running:
+		_tech_seen = true
+	elif _tech_seen or _tech_unseen > LATCH_WAIT:
+		_drop_tech()
+
+
+## A latched Guard comes down (another action, a release of everything).
+func _drop_guard() -> void:
+	if not _guard_latch:
+		return
+	_guard_latch = false
+	_l_guard_released = true
+	if _btn_finger[TouchLayout.Id.GUARD] == LATCHED:
+		_btn_finger[TouchLayout.Id.GUARD] = -1
+	queue_redraw()
+
+
+## A latched technique is over without a release or a cancel: the sim has already dealt with it.
+func _drop_tech() -> void:
+	if not _tech_latch:
+		return
+	_tech_latch = false
+	if _tech_finger == LATCHED:
+		_tech_finger = -1
+		_btn_finger[TouchLayout.Id.TECH] = -1
+	else:
+		_tech_cancelled = true      # a finger is on it: its lift does nothing
 	queue_redraw()
 
 
@@ -600,15 +648,30 @@ func _release_finger(idx: int, cancelled: bool, pos: Vector2) -> void:
 				TouchLayout.Id.ATTACK:
 					_l_attack_released = true
 				TouchLayout.Id.GUARD:
-					_l_guard_released = true
+					if _guard_latch:
+						if cancelled:
+							_drop_guard()
+						else:
+							_btn_finger[id] = LATCHED
+					elif settings == null or not settings.guard_tap:
+						_l_guard_released = true
 				TouchLayout.Id.TECH:
 					if idx == _tech_finger:
 						if not _tech_cancelled:
 							if cancelled:
 								_l_tech_cancel = true
+							elif settings != null and settings.tech_tap and not _tech_latch:
+								# The first lift of a tap: it stays on.
+								_tech_latch = true
+								_tech_seen = false
+								_tech_unseen = 0
+								_tech_finger = LATCHED
+								_btn_finger[id] = LATCHED
+								return
 							else:
 								_l_tech_released = true
 						_tech_finger = -1
+						_tech_latch = false
 						_tech_cancelled = false
 				TouchLayout.Id.PAUSE:
 					var reach := _layout.hit_radii[TouchLayout.Id.PAUSE] * PAUSE_RELEASE_SLACK
@@ -618,9 +681,14 @@ func _release_finger(idx: int, cancelled: bool, pos: Vector2) -> void:
 
 
 func _press_button(idx: int, id: int, pos: Vector2) -> void:
-	if _btn_finger[id] != -1:
+	if _btn_finger[id] >= 0:
 		_role[idx] = ROLE_DEAD
 		return
+	# Attacking, evading or working the technique lowers a tapped Guard; evading or guarding ends a tapped technique.
+	if id == TouchLayout.Id.ATTACK or id == TouchLayout.Id.EVADE or id == TouchLayout.Id.TECH:
+		_drop_guard()
+	if id == TouchLayout.Id.EVADE or id == TouchLayout.Id.GUARD:
+		_drop_tech()
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 	match id:
 		TouchLayout.Id.ATTACK:
@@ -630,11 +698,23 @@ func _press_button(idx: int, id: int, pos: Vector2) -> void:
 			_attack_sent = false
 		TouchLayout.Id.GUARD:
 			_own_button(idx, id)
-			_l_guard_pressed = true
+			if _guard_latch:
+				_guard_latch = false
+				_l_guard_released = true
+			else:
+				_l_guard_pressed = true
+				_guard_latch = settings != null and settings.guard_tap
 		TouchLayout.Id.EVADE:
 			_own_button(idx, id)
 			_l_evade = true
 		TouchLayout.Id.TECH:
+			if _tech_finger == LATCHED:
+				# The second tap: drag to aim, lift to release. The aim of the first tap stands until then.
+				_own_button(idx, id)
+				_tech_finger = idx
+				_tech_origin = pos
+				_tech_pos = pos
+				return
 			if _tech_finger != -1:
 				_role[idx] = ROLE_DEAD
 				return
@@ -729,6 +809,12 @@ func _cancel_technique() -> void:
 	_l_tech_cancel = true
 	_tech_aim = Vector2.ZERO
 	_tech_aim_active = false
+	if _tech_finger == LATCHED:
+		# No finger will lift: done here.
+		_tech_finger = -1
+		_tech_latch = false
+		_tech_cancelled = false
+		_btn_finger[TouchLayout.Id.TECH] = -1
 
 
 # --- drawing ----------------------------------------------------------------------------------------------
@@ -922,7 +1008,7 @@ func _draw_highlight() -> void:
 
 
 func _draw_tech_aim() -> void:
-	if _tech_finger == -1 or _tech_cancelled:
+	if _tech_finger < 0 or _tech_cancelled:
 		return
 	var col := UiStyle.element_color(_ctx_element).lightened(0.15)
 	var o := _tech_origin
