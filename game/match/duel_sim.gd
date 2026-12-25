@@ -16,11 +16,13 @@ static func run(opts: Dictionary) -> Dictionary:
 	var p: ActorState = r.player
 	var o: ActorState = r.opponent
 	var ai := AiBrain.new(w, o, r.ai_cfg, seed_value * 31 + 7)
+	ai.begin_round()
 	var pilot: RefCounted
 	if String(opts.get("foe", "")) != "":
 		var fd := Rivals.get_def(opts.foe)
 		p.kit = (fd.kit as Dictionary).duplicate()
 		pilot = AiBrain.new(w, p, Rivals.ai_cfg(opts.foe, int(opts.get("foe_level", 1))), seed_value * 17 + 3)
+		(pilot as AiBrain).begin_round()
 	else:
 		pilot = ScriptedPlayer.new(w, p, float(opts.get("skill", 0.5)), seed_value * 17 + 3)
 	var out := {"rival": id, "level": int(opts.get("level", 1)), "seed": seed_value, "winner": "draw", "time": 0.0,

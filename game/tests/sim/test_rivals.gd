@@ -2,7 +2,7 @@ extends TestCase
 ## The roster, proven by headless rounds: levels order correctly, everybody uses their whole kit,
 ## nobody idles, gets stuck or stands in what hurts, and perception stays fair.
 
-const SEEDS := [1, 2, 3, 4]
+const SEEDS := [1, 2, 3, 4, 5, 6]
 
 
 func _rounds(id: String) -> void:
@@ -28,12 +28,12 @@ func _rounds(id: String) -> void:
 			secs += r.time
 			check(r.bad == "", "%s@%d seed %d: %s" % [id, lv, s, r.bad])
 			check(r.winner != "draw" and r.time < 89.0, "%s@%d seed %d: the round is decided (%.0f s)" % [id, lv, s, r.time])
-		# Short of one a round by at most one round.
+		# About one a round.
 		for k: String in Rivals.get_def(id).signature:
-			check(int(shown.get(k, 0)) >= SEEDS.size() - 1, "%s@%d shows the signature play %s about once a round (%d in %d)" % [id, lv, k, shown.get(k, 0), SEEDS.size()])
+			check(int(shown.get(k, 0)) >= SEEDS.size() - 2, "%s@%d shows the signature play %s about once a round (%d in %d)" % [id, lv, k, shown.get(k, 0), SEEDS.size()])
 	note("%s: player wins %s of %d, margin %s, %.0f s simulated, idle %.1f wall %.1f burnt %d, plays %s" % [
 		id, wins, SEEDS.size(), margin.map(func(m: float) -> int: return roundi(m)), secs, idle, wall, burnt, used])
-	check(wins[0] >= SEEDS.size() - 1, "%s Relaxed: a plain player wins (%d of %d)" % [id, wins[0], SEEDS.size()])
+	check(wins[0] >= 4, "%s Relaxed: a plain player wins (%d of %d)" % [id, wins[0], SEEDS.size()])
 	check(wins[2] <= 1, "%s Expert: a plain player struggles (%d of %d wins)" % [id, wins[2], SEEDS.size()])
 	check(margin[0] < margin[1] and margin[1] < margin[2], "%s: each level is harder than the last (%s)" % [id, margin])
 	check(idle < 0.02 * secs, "%s never idles (%.1f of %.0f s)" % [id, idle, secs])

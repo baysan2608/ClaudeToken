@@ -11,6 +11,9 @@ extends RefCounted
 ## AiPlays, walks to that play's range, commits, sometimes chains, then leaves an opening; it
 ## answers threats from its own list and lapses now and then (keys documented in Rivals).
 
+const FIRST_STRIKE := Vector2(1.0, 1.8)    # s after "Fight" (Standard, Expert)
+const NO_BOLT_S := 4.0                     # ... and no lightning before this
+
 var w: CombatWorld
 var me: ActorState
 var cfg := {"aggression": 0.55, "counter": 0.75, "reaction": 0.28, "elements": [0, 2], "drill": "", "interval": 2.6}
@@ -37,6 +40,7 @@ var _await_draw := -1      # wave we decided to draw from, waiting for range
 var _pending_press := ""   # press after an element switch
 var _guard_at := -1.0      # scheduled timed guard press
 var debug_state := ""
+var asleep := false        # match intro, KO, result: no clock runs, nothing is planned (GameActivity)
 
 # --- character play (configs with "plays")
 var nav: AiNav
@@ -53,6 +57,7 @@ var _open_until := 0.0     # defence is down until then (after heavy plays: the 
 var _timed := ""           # answer scheduled for a precise moment: "guard", "attack:<el>", "magma"
 var _timed_body := -1
 var _bolts := {}           # health phase -> true once its lightning is spent
+var _started := 0.0        # when the round began: no strike in the first breath, no bolt as an opener
 var _wall_t := -1e9
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
@@ -75,9 +80,43 @@ func _init(world: CombatWorld, actor: ActorState, config: Dictionary = {}, seed_
 	_next_attack = 1.5 + rng.randf()
 
 
+## "Fight": a clean slate. Nothing planned, seen or held before now counts, and the first strike of
+## their own comes after a breath the player can use (longer on Relaxed). Answers are not held back.
+func begin_round() -> void:
+	asleep = false
+	_seen.clear()
+	_decided.clear()
+	_bolts.clear()
+	stats.clear()
+	_drop_hold()
+	_hold_started = false
+	_hold_draw = false
+	_pending_press = ""
+	_guard_attack = 0
+	_guard_at = -1.0
+	_await_draw = -1
+	_pour_body = -1
+	_wind_body = -1
+	_answered_body = -1
+	_windup = 0
+	_timed = ""
+	plan = ""
+	last_play = ""
+	errand = Vector3(INF, 0, 0)
+	_chain = ""
+	_spent = ""
+	_end_guard = false
+	_open_until = 0.0
+	_wall_t = -1e9
+	_started = _t
+	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
+
+
 func think(dt: float) -> ActorIntent:
-	_t += dt
 	intent.clear()
+	if asleep:
+		return intent
+	_t += dt
 	var foe := w.get_actor(me.lock_target)
 	if me.health <= 0.0:
 		return intent
@@ -813,7 +852,7 @@ func _look_for_punish(foe: ActorState, dist: float) -> void:
 		key = "open_s%d" % (w.tick / 60)
 	elif foe.action != null and foe.action.phase == ActionInst.P.RECOVERY and (foe.action.heavy or foe.action.id in ["pour", "lightning"]):
 		key = "open%d" % foe.action.attack_id
-	if key == "" or _decided.has(key) or not _perceived(key):
+	if key == "" or _decided.has(key) or not _perceived(key) or _t < _started + FIRST_STRIKE.x:
 		return
 	_decided[key] = "punish" if rng.randf() < float(cfg.punish) else "skip"
 	if _decided[key] == "punish":
@@ -877,7 +916,7 @@ func bolt_phase() -> int:
 
 
 func bolt_used() -> bool:
-	return _bolts.has(bolt_phase())
+	return _bolts.has(bolt_phase()) or _t < _started + NO_BOLT_S
 
 
 ## Seconds since the last wall that was raised as a move of its own.

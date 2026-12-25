@@ -25,6 +25,8 @@ extends RefCounted
 ##   [from s, to s, element, button to hold]. Attacks are broken off before anything is thrown, and
 ##   GameActivity clears the ground and gives back what it cost, so the round starts level.
 
+## portrait: how the intro photographs them: "turn" off the line to the player (rad), "eye" height and "dist" (m).
+
 const LEVEL_NAMES := ["Relaxed", "Standard", "Expert"]
 const ORDER := ["mason", "tide", "ember", "vane", "warden"]
 
@@ -36,6 +38,7 @@ const DEFS := {
 		"elements": [0], "kit": {},
 		"palette": {"cloth_main": Color(0.36, 0.33, 0.28), "cloth_accent": Color(0.75, 0.54, 0.29),
 			"wraps": Color(0.72, 0.66, 0.56), "skin": Color(0.5, 0.36, 0.27), "hair": Color(0.2, 0.18, 0.17)},
+		"portrait": {"turn": 0.35, "eye": 0.62, "dist": 3.9},
 		"signature": ["heave", "wall"],
 		"entrance": [[0.15, 2.0, 0, "attack"]],
 		"mind": {
@@ -50,6 +53,7 @@ const DEFS := {
 		"elements": [1], "kit": {},
 		"palette": {"cloth_main": Color(0.17, 0.33, 0.4), "cloth_accent": Color(0.55, 0.74, 0.78),
 			"wraps": Color(0.84, 0.84, 0.8), "skin": Color(0.68, 0.5, 0.38), "hair": Color(0.1, 0.09, 0.1)},
+		"portrait": {"turn": 0.75, "eye": 1.5, "dist": 4.3},
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],
 		"mind": {
@@ -64,6 +68,7 @@ const DEFS := {
 		"elements": [2], "kit": {"magma": true, "heat_draw": true, "lightning": true},
 		"palette": {"cloth_main": Color(0.44, 0.18, 0.13), "cloth_accent": Color(0.9, 0.52, 0.22),
 			"wraps": Color(0.3, 0.27, 0.26), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.22, 0.09, 0.06)},
+		"portrait": {"turn": 0.3, "eye": 1.1, "dist": 3.9},
 		"signature": ["flare", "blaze", "bolt"],
 		"entrance": [[0.2, 0.62, 2, "attack"], [0.75, 1.17, 2, "attack"], [1.3, 1.72, 2, "attack"], [1.85, 2.3, 2, "attack"]],
 		"mind": {
@@ -78,6 +83,7 @@ const DEFS := {
 		"elements": [3, 0], "kit": {"glide": true},
 		"palette": {"cloth_main": Color(0.6, 0.66, 0.6), "cloth_accent": Color(0.34, 0.45, 0.42),
 			"wraps": Color(0.9, 0.9, 0.86), "skin": Color(0.78, 0.6, 0.48), "hair": Color(0.72, 0.68, 0.6)},
+		"portrait": {"turn": 0.95, "eye": 1.75, "dist": 4.6},
 		"signature": ["gust", "rush", "flank"],
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
@@ -92,6 +98,7 @@ const DEFS := {
 		"elements": [1, 2], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true},
 		"palette": {"cloth_main": Color(0.16, 0.18, 0.25), "cloth_accent": Color(0.75, 0.84, 1.0),
 			"wraps": Color(0.48, 0.42, 0.27), "skin": Color(0.55, 0.4, 0.31), "hair": Color(0.6, 0.6, 0.62)},
+		"portrait": {"turn": 0.55, "eye": 0.8, "dist": 4.2},
 		"signature": ["stream", "lance", "bolt"],
 		"entrance": [[0.1, 0.85, 1, "tech"], [0.85, 1.1, 1, "guard"], [1.2, 2.1, 2, "attack"]],
 		"mind": {
@@ -104,7 +111,7 @@ const DEFS := {
 
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
 const LEVELS := [
-	{"reaction": 0.42, "counter": 0.4, "lapse": 0.36, "tempo": 1.75, "combo": 0.35, "openings": 1.6, "tell": 1.35, "punish": 0.15},
+	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 1.9, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15},
 	{"reaction": 0.34, "counter": 0.66, "lapse": 0.26, "tempo": 1.2, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4},
 	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85},
 ]
