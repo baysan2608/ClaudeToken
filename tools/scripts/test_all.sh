@@ -18,6 +18,7 @@ if [[ "${1:-}" == --job ]]; then
     ui_*) a=(--fixed-fps 60 -s res://tests/ui/run_ui_tests.gd -- "--shard=${n#ui_}/$UI") ;;
     match_*) a=(-s res://tests/sim/run_match_tests.gd -- "--shard=${n#match_}/2") ;;
     scripts) a=(-s res://tests/check_scripts.gd) ;;
+    test_scripts) a=(-s res://tests/check_scripts.gd -- --tests) ;;
     *) a=(-s "$(cd "$ROOT/game" && ls tests/*/"$n.gd" | sed 's#^#res://#')") ;;
   esac
   TIMEFORMAT='%U %S'
@@ -36,7 +37,7 @@ for s in "$ROOT"/game/tests/*/run_*_tests.gd; do
   b="$(basename "$s" .gd)"
   case "$b" in run_ui_tests | run_game_tests | run_match_tests) ;; *) names+=("$b") ;; esac
 done
-names+=(scripts)
+names+=(scripts test_scripts)
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 printf '%s\n' "${names[@]}" | xargs -P "$JOBS" -n 1 "${BASH_SOURCE[0]}" --job "$L"
 

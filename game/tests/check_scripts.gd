@@ -1,10 +1,12 @@
 extends SceneTree
 ## Loads every script under the given dirs so parse/type errors surface. Exit 1 on failure.
-## tools/scripts/godot.sh --headless -s res://tests/check_scripts.gd
+## tools/scripts/godot.sh --headless -s res://tests/check_scripts.gd [-- --tests]
+## --tests checks the tests themselves, in a process of its own: next to the developer tools they hold each other at exit.
 func _init() -> void:
 	var bad := 0
 	var n := 0
-	for dir in ["res://core", "res://combat", "res://actors", "res://presentation", "res://ui", "res://scenarios", "res://match", "res://audio", "res://"]:
+	var dirs := ["res://core", "res://combat", "res://actors", "res://presentation", "res://ui", "res://scenarios", "res://match", "res://audio", "res://dev", "res://"]
+	for dir: String in (["res://tests"] if "--tests" in OS.get_cmdline_user_args() else dirs):
 		for f in _list(dir, dir == "res://"):
 			n += 1
 			var s: Script = load(f)
