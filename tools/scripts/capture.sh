@@ -23,7 +23,7 @@ done
 (( FPS >= 10 )) || { echo "--fps must be >= 10" >&2; exit 2; }
 mkdir -p "$OUT"; rm -f "$OUT"/frame_*.jpg "$OUT"/still_*.jpg "$OUT"/sheet.jpg "$OUT"/movie.mp4
 SECS="${SPEC##*:}"
-LIMIT=$(( 90 + ${SECS%.*} * FPS * 2 ))
+LIMIT=$(( 420 + ${SECS%.*} * FPS * 2 ))     # the first run on a new kind of processor compiles every shader: minutes
 [[ " ${EXTRA[*]:-} " == *" --quality="* ]] || EXTRA+=("--quality=2")
 SLOTS="${CAPTURE_SLOTS:-2}"
 while :; do

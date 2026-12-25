@@ -8,6 +8,11 @@ extends RefCounted
 const FALLBACK_DPI := 160.0
 ## Text and HUD grow by up to this much on tablets, which are held further away.
 const TABLET_BOOST := 1.25
+## What the narrowest phone has across, in interface millimetres. A window that is narrower than that (part of an iPad's screen, a
+## window taller than wide) gets smaller interface millimetres instead of cards that do not fit.
+const NARROWEST := 103.5
+## No cut-out or home bar of any device takes a larger share of a side than this.
+const INSET_MAX := 0.30
 
 ## Optional overrides (screenshots, tests, `--dpi=` / `--insets=l,t,r,b` in window pixels after `--`).
 static var dpi_override: float = 0.0
@@ -51,7 +56,14 @@ static func tablet_factor(height_mm: float) -> float:
 ## Viewport units per "interface millimetre": px_per_mm with the tablet boost.
 static func ui_unit(vp: Viewport) -> float:
 	var ppm := px_per_mm(vp)
-	return ppm * tablet_factor(vp.get_visible_rect().size.y / maxf(ppm, 0.01))
+	var vs := vp.get_visible_rect().size
+	# Held at arm's length because it is a tablet, not because the window is tall.
+	var u := ppm * tablet_factor(minf(vs.y, vs.x * 0.75) / maxf(ppm, 0.01))
+	var i := safe_insets(vp)
+	var most := (vs.x - i.x - i.z) / NARROWEST
+	# Headlines and the result card grow with the height (MatchHud.headline_unit): in a tall window they are what has to fit.
+	u = minf(u, most)
+	return u if MatchHud.headline_unit(u, vs.y) <= most * 1.001 else most / MatchHud.TABLET_MAX
 
 
 ## Window pixels per viewport unit (stretch factor).
@@ -76,18 +88,20 @@ static func safe_insets(vp: Viewport) -> Vector4:
 	var safe := DisplayServer.get_display_safe_area()
 	if safe.size.x <= 0 or safe.size.y <= 0:
 		return Vector4.ZERO
-	var win_pos := Vector2(DisplayServer.window_get_position(win.get_window_id()))
-	var sp := Vector2(safe.position) - win_pos
-	var se := Vector2(safe.end) - win_pos
-	var l := maxf(0.0, sp.x)
-	var t := maxf(0.0, sp.y)
-	var r := maxf(0.0, win_size.x - se.x)
-	var b := maxf(0.0, win_size.y - se.y)
-	# A window that is larger than / not inside the screen yields nonsense
-	# insets (desktop). Real notches / home indicators are a few % of an axis.
-	if l > win_size.x * 0.12 or r > win_size.x * 0.12 or t > win_size.y * 0.15 or b > win_size.y * 0.15:
+	return insets_of(win_size, Rect2(Vector2(safe.position - DisplayServer.window_get_position(win.get_window_id())), safe.size), OS.has_feature("mobile")) / s
+
+
+## Insets of a window of `win` pixels whose usable part is `safe` (in the window's own coordinates). On a phone or tablet the answer of
+## the system counts, however one-sided it is. A desktop window can lie anywhere on a screen, where the difference means nothing.
+static func insets_of(win: Vector2, safe: Rect2, mobile: bool) -> Vector4:
+	var l := maxf(0.0, safe.position.x)
+	var t := maxf(0.0, safe.position.y)
+	var r := maxf(0.0, win.x - safe.end.x)
+	var b := maxf(0.0, win.y - safe.end.y)
+	if not mobile and (l > win.x * 0.12 or r > win.x * 0.12 or t > win.y * 0.15 or b > win.y * 0.15):
 		return Vector4.ZERO
-	return Vector4(l, t, r, b) / s
+	var most := win * INSET_MAX
+	return Vector4(minf(l, most.x), minf(t, most.y), minf(r, most.x), minf(b, most.y))
 
 
 ## The part of the viewport clear of notch, rounded corners and home indicator, inset by `margin` units.

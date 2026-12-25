@@ -19,7 +19,10 @@ const KO_RESET_S := 2.5       # a downed player or rival: the knockdown plays, t
 const Q_STEADY_MS := 17.6     # p95 of a display that never misses its 60 Hz
 const Q_WAIT_S := 90.0        # steady this long before the first attempt; doubled after each one that failed
 const Q_WAIT_MAX_S := 720.0
-const Q_PROOF_S := 60.0       # a step down sooner than this after a step up means that it failed
+const Q_PROOF_S := 60.0       # a step down sooner than this after a step up means that it failed; a tier that lasts this long is remembered
+## The very last resort: a device that misses this even at the lowest tier gets an even 30 instead of an uneven 45, from the next court on.
+const Q_HALF_MS := 24.0
+const Q_HALF_S := 12.0
 
 var settings: GameSettings
 var progress: Progression
@@ -59,7 +62,13 @@ var quality := 2             # 2 high, 1 medium, 0 low
 var _auto_quality := true
 var _q_timer := 0.0
 var _q_eval_t := 0.0
-var _q_top := 2              # never above the tier the session started with
+var _q_top := 2              # never above what the device's chip is good for (DeviceTier)
+var _q_mpix := DeviceTier.NO_CAP
+var _q_half := false         # 30 pictures a second
+var _q_half_due := false
+var _q_low_t := 0.0          # how long the lowest tier has been too slow
+var _q_held := -1            # what is written down for the next start
+var _q_model := ""           # "" = nothing is read or written (tests, captures, desktop)
 var _q_steady := 0.0
 var _q_wait := Q_WAIT_S
 var _q_played := 0.0
@@ -69,6 +78,12 @@ var _no_input := InputFrame.new()
 var _menu_due := false       # interrupted while the title handed over: open the menu once the court is there
 var _down := {}              # actor id -> seconds spent at 0 HP
 var dev: DevTools            # test / tuning tools (docs/DEV_TOOLS.md)
+var launch: LaunchLoader = null      # while the court is still being loaded behind the title
+var _launch_to := ""                 # what the player asked for meanwhile
+
+## A normal start shows the title first and loads the court behind it. A tool or a test that builds the game by hand has everything
+## there when _ready returns, unless it asks for the real thing with this switch: null = by itself, else true or false.
+static var staged: Variant = null
 
 
 func _ready() -> void:
@@ -76,8 +91,15 @@ func _ready() -> void:
 	# Test runs start from an empty save and never write the owner's.
 	progress = Progression.scratch() if Progression.under_test() else Progression.load_from()
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var with_title := TitleScreen.wanted()
+	_first_quality()
 	audio = AudioDirector.new()
-	add_child(audio)
+	var in_stages: bool = with_title and (staged if staged != null else DisplayServer.get_name() != "headless" and get_tree().current_scene == self)
+	if in_stages:
+		AudioBuses.ensure()
+		audio.enabled = false         # reads all its sounds when it enters the tree: _launch()
+	else:
+		add_child(audio)
 	arena_view = ArenaView.new()
 	add_child(arena_view)
 	body_views = BodyViews.new()
@@ -126,8 +148,9 @@ func _ready() -> void:
 	sp.ui_sound.connect(audio.ui)
 	sp.progress = progress
 	_apply_settings()
-	audio.ambience(true)
-	audio.follow(self)
+	if audio.is_inside_tree():
+		audio.ambience(true)
+		audio.follow(self)
 	var watch := ScreenWatch.new()
 	add_child(watch)
 	watch.changed.connect(_on_safe_area_changed)
@@ -144,17 +167,20 @@ func _ready() -> void:
 		elif arg.begins_with("--quality="):
 			quality = clampi(int(arg.substr(10)), 0, 2)
 			_auto_quality = false
+			_q_half = false
 	# The per-second perf log grows for the whole session: keep it only for --perf captures.
 	perf.record_session = autoplay != null and autoplay.perf_path != ""
-	# Screen-copy refraction (water/air distortion) only at the higher tiers; must be set
-	# before any effect material is created.
-	VfxMaterials.screen_refraction = quality >= 1
+	_effects_quality()
+	get_viewport().size_changed.connect(_on_window_changed)
 	if autoplay:
 		# Captures never touch the player's real save.
 		progress = Progression.new()
 		progress.path = "user://autoplay_progress.cfg"
 		start = autoplay.scenario
-	var with_title := TitleScreen.wanted()
+	if in_stages:
+		_launch()
+		return
+	LaunchLoader.compile_now(quality)
 	if with_title and not settings.reduced_motion:
 		activity.start_attract(self)
 	else:
@@ -164,6 +190,68 @@ func _ready() -> void:
 	if with_title:
 		_add_coach()
 		_show_title()
+
+
+## The start as the player sees it: the title on a sheet in the colour of the launch picture, then the court behind it.
+## "Play" and the menu pages answer from the first frame; a choice made before the court is there takes effect as soon as it is.
+func _launch() -> void:
+	launch = LaunchLoader.new()
+	add_child(launch)
+	hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
+	_show_title()
+	title.modulate.a = 0.0           # the first frame is the launch picture
+	title.create_tween().tween_property(title, "modulate:a", 1.0, 0.0 if settings.reduced_motion else 0.18)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	launch.mark("title")
+	launch.start(quality)
+	await launch.loaded
+	add_child(audio)
+	move_child(audio, 0)
+	audio.enabled = true
+	_apply_settings()
+	audio.ambience(true)
+	audio.follow(self)
+	await get_tree().process_frame
+	if _launch_to != "":
+		title.live = false
+		load_scenario(_launch_to)
+	elif settings.reduced_motion:
+		load_scenario(next_up())
+	else:
+		activity.start_attract(self)
+	title.live = activity.attract
+	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
+	_idle_screen(not activity.attract)
+	_paused = not activity.attract
+	_apply_settings()
+	launch.mark("court")
+	# The test lab's panel is hundreds of controls. In the store's build it is made when somebody opens it (Settings, Developer).
+	if DevTools.input_allowed(OS.is_debug_build(), OS.has_feature("testlab")) or FileAccess.file_exists(Tuning.PATH):
+		dev = DevTools.attach(self)
+	else:
+		hub.settings_panel.dev_requested.connect(_first_dev_request, CONNECT_ONE_SHOT)
+	_warm_up()
+	_add_coach()
+	refresh_hud()
+	if body_views.pool.warming:
+		await body_views.pool.warmed
+	perf.reset_window()
+	launch.mark("ready")
+	var m := launch.marks
+	print("[launch] title %d ms, shaders %d, files %d, court %d, playable %d (since the engine began; quality %d)"
+		% [m.title, m.shaders, m.loaded, m.court, m.ready, quality])
+	launch.leave(settings.reduced_motion)
+	launch = null
+	if _launch_to != "" and title and not title.is_leaving():
+		var to := _launch_to
+		_launch_to = ""
+		leave_title(to)
+
+
+func _first_dev_request() -> void:
+	dev = DevTools.attach(self)
+	dev._on_dev_requested()
 
 
 func load_scenario(id: String) -> void:
@@ -189,6 +277,7 @@ func load_scenario(id: String) -> void:
 		if "theme" in arena_view:
 			var look_name := String(scen_def.get("theme", ""))
 			arena_view.set("theme", look_name if look_name != "" else "dusk")
+		_effects_quality()
 		arena_view.build(world.arena, quality)
 		_apply_quality()
 		for f in fighters.values():
@@ -327,6 +416,41 @@ func _refresh_menu() -> void:
 		title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
 
 
+## The tier of the first fight: what the device held the last time, else what its chip promises.
+func _first_quality() -> void:
+	var model := OS.get_model_name()
+	var d := DeviceTier.of(model)
+	_q_top = d.top
+	_q_mpix = d.mpix
+	quality = d.start
+	if OS.has_feature("mobile") and not Progression.under_test():
+		_q_model = model
+		var was := DeviceTier.remembered(model)
+		if not was.is_empty():
+			quality = mini(was.tier, _q_top)
+			_q_half = was.half
+			_q_held = quality
+		print("[quality] %s (%s): starting at tier %d of %d%s%s" % [model, d.chip, quality, _q_top, ", 30 fps" if _q_half else "",
+			"" if was.is_empty() else ", as the last time"])
+
+
+func _remember_quality() -> void:
+	_q_held = quality
+	if _q_model != "" and _auto_quality:
+		DeviceTier.remember(_q_model, quality, _q_half)
+
+
+## Reading the picture behind them (water, air, heat) costs too much at the lowest tier. The pool makes its effects once and keeps
+## them, so when a court is loaded at a tier that decides otherwise it has to make them again.
+func _effects_quality() -> void:
+	var reads := quality >= 1
+	var changed := VfxMaterials.screen_refraction != reads
+	VfxMaterials.screen_refraction = reads
+	VfxMaterials.quality = quality
+	if changed and body_views != null and body_views.pool.has_method("remake"):
+		body_views.pool.call("remake")
+
+
 ## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching input handling or attack
 ## readability. Another shadow filter or sample count makes the renderer throw every pipeline away and compile it anew
 ## (docs/PERF.md), a stutter of its own: while the court stays (`playing`) only resolution and glow change, which compile
@@ -334,11 +458,13 @@ func _refresh_menu() -> void:
 func _apply_quality(playing: bool = false) -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.7, 0.85, 1.0][quality]
+	var size := (get_window().size if get_window() != null else Vector2i(vp.get_visible_rect().size))
+	vp.scaling_3d_scale = DeviceTier.scale_for(quality, size, _q_mpix)
 	if arena_view.env and arena_view.env.environment:
 		arena_view.env.environment.glow_enabled = quality >= 1
 	if playing:
 		return
+	Engine.max_fps = 30 if _q_half else 0
 	arena_view.set_quality(quality)
 	vp.msaa_3d = Viewport.MSAA_2X if quality >= 2 else Viewport.MSAA_DISABLED
 
@@ -364,7 +490,13 @@ func _adapt_quality(dt: float) -> void:
 	if _q_eval_t < 0.25:
 		return
 	var st := perf.stats()
-	_q_steady = _q_steady + _q_eval_t if float(st.p95_ms) <= Q_STEADY_MS else 0.0
+	_q_steady = _q_steady + _q_eval_t if float(st.p95_ms) <= Q_STEADY_MS + (Sim.DT * 1000.0 if _q_half else 0.0) else 0.0
+	_q_low_t = _q_low_t + _q_eval_t if quality == 0 and float(st.p95_ms) > Q_HALF_MS and not _q_half else 0.0
+	if _q_low_t > Q_HALF_S and not _q_half_due:
+		_q_half_due = true
+		print("[quality] too slow at the lowest tier (p95 %.1f ms): 30 fps from the next court on" % st.p95_ms)
+	if _q_steady >= Q_PROOF_S and quality != _q_held:
+		_remember_quality()
 	if float(st.p95_ms) > 18.5 and quality > 0:
 		_q_timer += _q_eval_t
 		if _q_timer > 4.0:
@@ -376,6 +508,7 @@ func _adapt_quality(dt: float) -> void:
 			_q_steady = 0.0
 			_apply_quality(true)
 			perf.reset_window()
+			_remember_quality()
 			print("[quality] stepped down to %d (p95 %.1f ms)" % [quality, st.p95_ms])
 	else:
 		_q_timer = 0.0
@@ -387,7 +520,25 @@ func _adapt_quality(dt: float) -> void:
 ## room is left, so the way up is a trial: one tier, after a long steady stretch, only while a new court is being loaded
 ## behind the cover (never in a fight), and with longer waits after each trial that failed.
 func _step_quality_up() -> void:
-	if not _auto_quality or quality >= _q_top or _q_steady < _q_wait:
+	if not _auto_quality:
+		return
+	if _q_half_due and not _q_half:
+		_q_half = true
+		_q_half_due = false
+		_q_steady = 0.0
+		perf.reset_window()
+		_remember_quality()
+		return
+	if _q_steady < _q_wait or quality >= _q_top and not _q_half:
+		return
+	if _q_half:                      # back to 60 first; the tier stays
+		_q_half = false
+		_q_low_t = 0.0
+		_q_steady = 0.0
+		_q_wait = minf(_q_wait * 2.0, Q_WAIT_MAX_S)
+		perf.reset_window()
+		_remember_quality()
+		print("[quality] trying 60 fps again")
 		return
 	quality += 1
 	_q_up_at = _q_played
@@ -395,6 +546,11 @@ func _step_quality_up() -> void:
 	_q_timer = 0.0
 	perf.reset_window()
 	print("[quality] stepped up to %d" % quality)
+
+
+## Another window: another share of it for the 3D picture.
+func _on_window_changed() -> void:
+	_apply_quality(true)
 
 
 ## The notch changed sides: everything that lays itself out once does so again.
@@ -514,9 +670,10 @@ func _show_title() -> void:
 	title = TitleScreen.new()
 	title.settings = settings
 	title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
-	title.live = activity.attract
+	title.live = activity.attract or launch != null and not settings.reduced_motion
 	title.note = UiText.SAVE_NOTE.get(progress.found, "")
-	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
+	if player != null:
+		title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
 	var layer := CanvasLayer.new()
 	layer.name = "TitleLayer"
 	layer.layer = 112     # over the effect warm-up cover (110): the title is there from the first frame
@@ -528,7 +685,7 @@ func _show_title() -> void:
 		if not title.is_leaving():
 			hub.settings_panel.open_page(page))
 	title.ui_sound.connect(audio.ui)
-	_idle_screen(not activity.attract)
+	_idle_screen(not activity.attract and launch == null)
 	_paused = not activity.attract       # the demonstration goes on; a held picture stands
 	hub.release_all()
 	hub.controls_visible = false
@@ -540,6 +697,10 @@ func _show_title() -> void:
 ## Into play: the item the Training Path is at, or `id`.
 func leave_title(id: String = "") -> void:
 	if title == null or title.is_leaving():
+		return
+	if launch != null:
+		_launch_to = id if id != "" else title.target
+		hub.settings_panel.close_panel()
 		return
 	title.leave()
 	hub.settings_panel.close_panel()      # a page opened by the other finger at the same moment
@@ -610,13 +771,16 @@ func _reset_progress() -> void:
 	progress.reset()
 	if title:
 		title.note = ""
-	load_scenario(scenario_id)
+	if world != null:
+		load_scenario(scenario_id)
 	_refresh_menu()
 	if not title:
 		_update_overview()        # the menu is still open, over a new start
 
 
 func _exit_tree() -> void:
+	if launch != null and not audio.is_inside_tree():
+		audio.queue_free()               # closed during the start, before it had its place
 	if capture:
 		capture.report()
 

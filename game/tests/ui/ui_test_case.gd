@@ -63,6 +63,11 @@ func check_vec_near(a: Vector2, b: Vector2, eps: float, msg: String) -> void:
 		failures.append("%s: %s (got %s, expected %s +- %.4f)" % [current_test, msg, str(a), str(b), eps])
 
 
+## The clock for cost limits (see TestCase.work_usec): time waiting for a core on a busy machine does not count.
+static func work_usec() -> int:
+	return TestCase.work_usec()
+
+
 # --- scene helpers --------------------------------------------------------------------------------
 
 func track(n: Node) -> Node:
@@ -101,13 +106,29 @@ func stick_point(c: TouchControls) -> Vector2:
 	return p
 
 
-## name -> [viewport units, units per mm, safe insets in units l,t,r,b]: the four reference screens in landscape.
-const SCREENS := {
+## name -> [viewport units, units per mm, safe insets in units l,t,r,b]: the reference screens in landscape. (A variable: tests/windows
+## puts SHAPES in its place.)
+var SCREENS := {
 	"phone": [Vector2(1558, 720), 11.14, Vector4(86.8, 0, 86.8, 38.8)],     # 2532x1170, 460 dpi
 	"se": [Vector2(1280, 720), 12.32, Vector4.ZERO],                        # 1334x750, 326 dpi
 	"ipad": [Vector2(1280, 960), 4.87, Vector4(0, 22.5, 0, 18.7)],          # 2732x2048, 264 dpi
 	"ipad11": [Vector2(1280, 889), 5.64, Vector4(0, 26, 0, 21.7)],          # 2360x1640, 264 dpi
+	"long": [Vector2(1780, 720), 11.55, Vector4(94, 0, 94, 42)],            # 2670x1080, 440 dpi: longer than any phone of today
 }
+## Shapes that an iPad window can take (it may be made any size, also in the middle of a fight) and phones that fold, with the cut-out on
+## one side only. tests/windows plays the interface tests on them.
+const SHAPES := {
+	"square": [Vector2(1280, 1280), 8.11, Vector4(0, 37.5, 0, 15.6)],       # window 1640x1640 on an iPad
+	"tall": [Vector2(1280, 1842), 8.11, Vector4(0, 37.5, 0, 31.2)],         # 1640x2360, an iPad window taller than wide
+	"half": [Vector2(1280, 1919), 9.74, Vector4(0, 45, 0, 37.5)],           # 1366x2048, half of a 13" iPad
+	"third": [Vector2(1280, 2669), 16.63, Vector4(0, 76.8, 0, 64)],         # 800x1668, a third of an 11" iPad
+	"duo_outer": [Vector2(1280, 880), 11.35, Vector4(158.6, 0, 0, 39.6)],   # 2034x1398, 458 dpi, the cut-out on one side only
+	"duo_inner": [Vector2(1280, 900), 7.08, Vector4(113, 0, 0, 28.3)],      # 2853x2007, 401 dpi, likewise
+}
+
+
+## Screens that are held like a tablet: everything rides up with the hands.
+const TABLETS := ["ipad", "ipad11", "square", "tall", "half", "duo_inner"]
 
 
 ## A viewport with a reference screen's size, density and safe area.

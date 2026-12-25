@@ -2,7 +2,7 @@ extends SceneTree
 ## Renders the real game with its interface at a device's resolution, density and safe area, and saves stills. Not part of
 ## the pass/fail suite (needs a renderer).
 ##   tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --take=title,play --out=/tmp/shots
-## --device  phone (iPhone 12, 2532x1170) | se (1334x750) | ipad (12.9", 2732x2048) | ipad11 (2360x1640) | desktop (1600x900)
+## --device  also square | tall | half | third (iPad windows) | long | duo_outer | duo_inner; phone (iPhone 12, 2532x1170) | se (1334x750) | ipad (12.9", 2732x2048) | ipad11 (2360x1640) | desktop (1600x900)
 ## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
@@ -17,6 +17,13 @@ const DEVICES := {
 	"se": [Vector2i(1334, 750), 326.0, Vector4(0, 0, 0, 0)],
 	"ipad": [Vector2i(2732, 2048), 264.0, Vector4(0, 48, 0, 40)],
 	"ipad11": [Vector2i(2360, 1640), 264.0, Vector4(0, 48, 0, 40)],
+	"square": [Vector2i(1640, 1640), 264.0, Vector4(0, 48, 0, 20)],
+	"tall": [Vector2i(1640, 2360), 264.0, Vector4(0, 48, 0, 40)],
+	"half": [Vector2i(1366, 2048), 264.0, Vector4(0, 48, 0, 40)],
+	"third": [Vector2i(800, 1668), 264.0, Vector4(0, 48, 0, 40)],
+	"long": [Vector2i(2670, 1080), 440.0, Vector4(141, 0, 141, 63)],
+	"duo_outer": [Vector2i(2034, 1398), 458.0, Vector4(252, 0, 0, 63)],
+	"duo_inner": [Vector2i(2853, 2007), 401.0, Vector4(252, 0, 0, 63)],
 	"desktop": [Vector2i(1600, 900), 0.0, Vector4(0, 0, 0, 0)],
 }
 

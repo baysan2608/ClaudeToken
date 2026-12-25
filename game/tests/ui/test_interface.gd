@@ -110,8 +110,8 @@ func test_tablets_are_held_higher() -> void:
 		var l := TouchLayout.new()
 		l.configure(spec[0], spec[2], spec[1], 1.0, "default", false)
 		var up := (l.usable.end.y - l.centers[Id.ATTACK].y) / l.ppm
-		if sc.begins_with("ipad"):
-			check(up > 28.0 and up < 45.0, "%s: attack %.1f mm above the bottom edge" % [sc, up])
+		if sc in TABLETS or sc == "third":
+			check(up > (28.0 if sc.begins_with("ipad") else 24.0) and up < 45.0, "%s: attack %.1f mm above the bottom edge" % [sc, up])
 		else:
 			check(up < 22.0, "%s: attack %.1f mm above the bottom edge" % [sc, up])
 		# Reach of a thumb whose base rests at the screen's lower corner, raised with the grip.
@@ -304,7 +304,7 @@ func test_marker_label_never_overlaps_cards_or_controls() -> void:
 							var c := l.centers[id]
 							check(c.clamp(r.position, r.end).distance_to(c) >= l.radii[id] - 0.01, "%s/%s: label at %s over control %d" % [sc, state, r, id])
 						check(not r.intersects(m.bracket_rect()), "%s: label off the target itself" % sc)
-			check(shown >= (0.65 if sc == "se" else 0.8) * (shown + hidden), "%s: the label finds room where it is needed (%d of %d)" % [sc, shown, shown + hidden])
+			check(shown >= (0.65 if sc in ["se", "duo_outer"] else 0.8) * (shown + hidden), "%s: the label finds room where it is needed (%d of %d)" % [sc, shown, shown + hidden])
 
 
 func test_marker_label_avoids_the_stick_in_use() -> void:
@@ -354,7 +354,7 @@ func test_brackets_stand_around_the_whole_rival() -> void:
 		var m := _marker(hud)
 		var u := Hud.hud_unit(hud.get_viewport())
 		var cam := _camera(hud)
-		check_eq(m.max_mm(), TargetMarker.MAX_TABLET_MM if sc.begins_with("ipad") else TargetMarker.MAX_MM, "%s: limit" % sc)
+		check_eq(m.max_mm(), TargetMarker.MAX_TABLET_MM if sc in TABLETS or sc == "third" else TargetMarker.MAX_MM, "%s: limit" % sc)
 		var framed := 0
 		for dist: float in [3.0, 4.5, 6.0, 8.0, 12.0]:
 			var foot := cam.forward_flat() * dist
@@ -369,8 +369,8 @@ func test_brackets_stand_around_the_whole_rival() -> void:
 			if b.has_point(head) and b.has_point(feet) and b.has_point(shoulder):
 				framed += 1
 			else:
-				check(not sc.begins_with("ipad") and m.bracket_half() >= m.max_mm() * u - 0.01, "%s, %.1f m: head to feet inside the brackets (half %.1f mm)" % [sc, dist, ctx.target_half / u])
-		check(framed >= (5 if sc.begins_with("ipad") else 1), "%s: framed at %d of 5 distances" % [sc, framed])
+				check((not sc in TABLETS or sc in ["tall", "half"]) and m.bracket_half() >= m.max_mm() * u - 0.01, "%s, %.1f m: head to feet inside the brackets (half %.1f mm)" % [sc, dist, ctx.target_half / u])
+		check(framed >= ({"tall": 3, "half": 3}.get(sc, 5) if sc in TABLETS else (0 if sc == "duo_outer" else 1)), "%s: framed at %d of 5 distances" % [sc, framed])
 
 
 func test_chips_fade_over_the_rival_while_a_stone_is_marked() -> void:
@@ -656,7 +656,7 @@ func test_menu_pages_fit_every_screen() -> void:
 				h = (b as MenuWidgets.Card).content.get_combined_minimum_size().y
 			if b.icon != null and b.expand_icon:
 				h = maxf(h, b.custom_minimum_size.y)
-			check(h >= 6.95 * UiScale.px_per_mm(vp), "%s: '%s' is %.1f mm high" % [sc, b.text, h / UiScale.px_per_mm(vp)])
+			check(h >= 6.95 * minf(UiScale.px_per_mm(vp), UiScale.ui_unit(vp)), "%s: '%s' is %.1f mm high" % [sc, b.text, h / UiScale.px_per_mm(vp)])
 		p.close_panel()
 
 

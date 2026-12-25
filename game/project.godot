@@ -8,6 +8,8 @@ config/description="Elemental martial-arts combat laboratory (working title)."
 config/version="0.1.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
+boot_splash/bg_color=Color(0.09019608, 0.09803922, 0.12156863, 1)
+boot_splash/show_image=false
 
 [autoload]
 
@@ -20,6 +22,8 @@ window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/vsync/vsync_mode=1
 window/ios/allow_high_refresh_rate=false
+window/ios/hide_home_indicator=false
+window/ios/suppress_ui_gesture=true
 
 [input_devices]
 

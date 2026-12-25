@@ -39,6 +39,72 @@ which waits for the mix thread (now twice a second and before a beat); type size
 glyphs. That last one also kept **92 MB after one round, 12 MB now**. Rule: scale animated text with `draw_set_transform`, never
 its font size.
 
+## The start
+
+What the player sees: the launch picture in one colour, the title (fades in over the same colour), the court behind it when it is ready.
+"Play", the menu and its pages answer from the title's first frame; a choice made before the court is there is carried out as soon as it is.
+After half a second of loading a thin line at the lower right shows how far it is.
+
+`game/launch/launch_loader.gd` loads in this order, and the order matters: (1) every shader of the game is *asked for*, (2) waited for without
+stopping the game, (3) the standard materials, one per frame, (4) sounds, models and pictures in the background. The list is
+`game/assets/launch/preload.json`. Then `Game` builds the court and the effect pool draws every effect once behind the sheet.
+
+Why shaders first: Godot 4.7 can stand still for ever at a first start (reported to the engine as issue 125817). One thread holds the lock of
+the scene shader while it waits for a shader's compile tasks; those tasks stand in the queue behind pipeline tasks that all need that lock. Seen
+here with a debugger, in the old start with an empty cache. When every compile is started before the first mesh asks for a pipeline, no pipeline
+task can stand in front of one. This holds only for shaders in the list, so the list is tested.
+
+| Command | What it does |
+|---|---|
+| `tools/scripts/godot.sh --headless -s res://tests/ship/launch_assets.gd` | plays through the courts, writes the list and `game/assets/shader_bake/*.tres` anew. **After every change to a `.gdshader`, a `.gdshaderinc` or a new asset**; the tests in `tests/ship` fail until it is done |
+| `tools/scripts/godot.sh --headless -s res://tests/ui/launch_time.gd -- --staged` (or `--at-once`, the old way) | times of one start; with `--render` and `--shot-dir=<dir>` also pictures |
+| `tools/scripts/check_export.py` | what an export really contains |
+
+`game/assets/shader_bake` holds one material for each shader, because Godot's shader baker looks only at materials saved as files and the game makes its own
+in code. Nothing in the game loads these files, so they cost disk space and no memory. Proof with a Linux pack of the same project, each from an empty
+export cache: 18 baked scene shaders without them, 136 with them.
+
+Measured here (busy machine, load 20 to 35; compare the columns, not the numbers):
+
+| From "scripts loaded" | before | now |
+|---|---|---|
+| Headless: first picture of the title | 2066 ms (together with the court) | 465 to 570 ms |
+| Headless: court there, playable | 2098 ms | 1900 to 2800 ms |
+| Rendered by the CPU, empty shader cache: first picture | never, stood still for ever | 1.3 s |
+| Same: court there / playable | never | 164 s / 310 s, of which 108 s without a new picture |
+
+The last line is the compile time of a software driver; a device with baked shaders skips most of it. The title first costs the whole start nothing or a few
+hundred milliseconds. The longest standstill that is left is building the court in one frame (about 200 ms headless).
+**Not measured: any real device.**
+
+## Quality on the first fight
+
+`game/launch/device_tier.gd` maps the device's name (`iPhone15,2`) to its chip, the tier to start with, the highest tier and the most
+pixels the 3D picture may have (a 13" iPad has 5.6 million; its interface stays sharp). Names newer than the table start high, with a cap. What a
+device held for a minute, and every step down, is remembered in `user://device.cfg` until the next version of the app.
+
+| Chips | Start | At most | 3D pixels |
+|---|---|---|---|
+| A12, A13 (iPhone XS to 11, SE 2, iPad 8 and 9) | low | medium | 2.0 to 2.2 million |
+| A14, A15 (iPhone 12, 13, 14, SE 3; iPad 10, mini 6, Air 4) | medium | high | 2.6 to 2.8 |
+| A16 and newer | high | high | 3.0 to 3.8 |
+| M chips | high | high | no cap up to M4, 4.2 for newer iPads |
+
+These are estimates. Correct the table with the results of the checklist below. Only when the lowest tier still takes over 24 ms for
+12 s does the game go to an even 30 pictures a second, and only when the next court is loaded; the simulation stays at 60 steps.
+
+## Window shapes
+
+Since iPadOS 26 a player can give the game's window any shape, and iPhones that fold have the camera on one side only.
+* `UiScale.insets_of`: on a phone or tablet the system's safe area counts, each side for itself, up to 30 %. (Before, one large side switched
+  all of them off.)
+* `UiScale.ui_unit`: a window narrower than the smallest phone gets a smaller interface. In a third of an 11" iPad the menu's buttons are only
+  3.6 to 4.6 mm high (7 mm elsewhere). Better would be a menu in one column (`settings_panel.gd`), or a smallest window size
+  (`UISceneSizeRestrictions`, which needs a line of native code).
+* `tests/windows` plays the interface tests on six such shapes and changes the shape in a fight and in every page of the menu. The device names
+  `square, tall, half, third, long, duo_outer, duo_inner` work in `render_hud_screenshot.gd`.
+* Open: the camera keeps its height, so a tall window sees little to the sides. See "Lines for other files".
+
 ## Endurance
 
 `Monkey` checks after every frame: script and engine errors, finite positions inside the arena, pause and time scale, the interface
@@ -51,13 +117,13 @@ card and past it; a run that saw too little (per ten minutes, for instance 6 kno
 ## Device behaviour that is set or checked by tests
 
 * Orientation: both landscape sides. `ScreenWatch` notices a phone turned over (the notch changes sides, no resize) within 0.25 s.
-* Frame pacing: display link at 60 Hz (`allow_high_refresh_rate=false`), 60 ticks, no `max_fps` on top of it.
+* Frame pacing: display link at 60 Hz (`allow_high_refresh_rate=false`), 60 ticks, no `max_fps` on top of it (but see the 30 fps of last resort above).
 * An open menu draws nothing new and runs in low-processor mode. The still title of reduced motion keeps drawing: the fighters breathe.
 * Quality: down one tier after 4 s over budget, at any moment; in a fight that changes only render scale and glow. Another shadow
   filter or MSAA makes the renderer throw its pipelines away: measured here, a step in a fight compiled 14 to 21 for the picture
   and about 20 for effects, now none. The rest of the step comes with the next court, where the effects are warmed up again. Up one tier only while a new court loads, after 90 s of steady
-  frames; if that does not hold for a minute the wait doubles (at most 12 minutes). Never at a new round. Never above the tier the
-  session started with, never after a fixed `--quality=`.
+  frames; if that does not hold for a minute the wait doubles (at most 12 minutes). Never at a new round. Never above the highest tier
+  of the device's chip, never after a fixed `--quality=`.
 * Going to the background pauses, releases all input and writes progress and settings. Coming back restarts score and wind.
 * Saves (`SaveFile`): written beside, read back, renamed; the state before stays as `.bak`. A damaged file goes to `.damaged`, before
   reading and before writing, and the backup (or a complete new file that was not renamed yet) takes its place. What a newer
@@ -77,26 +143,86 @@ They only prove the Mobile renderer path compiles and draws.
 GPU frame time, thermal throttling, touch latency, haptics, iPad workload, Metal-specific shader issues.
 
 ## Minimum target device (proposal)
-iPhone 12 / A14 (and iPad 9th gen / A13 as the iPad floor). Rationale: Godot 4.7 Mobile renderer over Metal,
-current budgets (≤32 bodies, ≤2 transparent layers per effect, one shadowed directional light, 0.85 render scale fallback).
-Target sustained 60 fps; adaptive quality steps down and, between courts, up again (render scale 1.0 → 0.85 → 0.7, shadows/glow/MSAA off)
-when frame p95 > 18.5 ms for 4 s. After a step the p95 window restarts, so the next decision uses only frames
-rendered at the new tier (at least 240 of them). Input handling and attack telegraphs are never degraded.
-ProMotion devices are capped at 60 Hz (`display/window/ios/allow_high_refresh_rate=false`): the sim runs at 60 Hz,
-so 120 Hz rendering would double the per-second cost for interpolation only.
+iPhone 12 (A14) and the iPads with A14 or an M chip. The project also runs on A12 and A13, starting at the lowest tier, but these are the devices
+with the fault of Godot 4.7.2's Metal driver (transparent effects may show another effect's settings) and without baked shaders; the choices are
+in `docs/APP_STORE.md`, step 9. iOS 17 is the oldest system: Godot 4.7's Metal driver needs 16, Xcode 27 tests from 17 on, and every device with an A12
+runs 17. ProMotion devices stay at 60 Hz (`display/window/ios/allow_high_refresh_rate=false`): the simulation runs at 60 Hz, more pictures would
+only cost battery.
 
-## On-device checklist (do this on the Mac)
-1. `tools/scripts/export_ios.sh <TEAM_ID>` → open `build/ios/Fourfold.xcodeproj`, scheme Release, run on device.
-2. Settings ▸ show debug: the overlay shows fps / avg / p95 / p99 frame time and sim p95.
-3. Play **Molten Exchange** 10–15 min continuously (or autoplay: Edit Scheme ▸ Run ▸ Arguments Passed On Launch, add
-   `--`, `--autoplay=flagship:900` and `--perf=user://perf.json` in that order; the game reads only arguments after `--`).
-   Note quality step-downs printed as `[quality]` in the Xcode console. `user://` is not visible in the Files app
-   (`user_data/accessible_from_files_app=false`): fetch `perf.json` with Xcode ▸ Devices and Simulators ▸ the app ▸
-   Download Container… (it is under `AppData/Documents/`).
-4. Xcode ▸ Debug Navigator: watch CPU, GPU, memory trend (should flatten after ~1 min) and Thermal State.
-   The per-second perf log is kept only for `--perf` runs, so it adds no growth to a normal session.
-5. Instruments ▸ Game Performance (or Metal System Trace) for 2 minutes of combat: report average, p95, p99 frame time,
-   longest hitches, GPU vs CPU bound.
-6. Repeat on iPad. Check layout (safe areas, control size), touch: move + guard + camera simultaneously, technique drag + cancel.
-7. Haptics: block vs deflect vs perfect vs lost control must feel distinct and never continuous.
-8. Background/foreground mid-technique: game pauses, nothing stays held.
+## 30 minutes with a device
+
+Before: `tools/scripts/export_ios.sh <TEAM_ID> release`, scheme **Release**, phone at under 80 % brightness, charged, off the cable for part C, not in Low
+Power Mode. Write into the table at the end; put the console's text (Xcode, bottom right, select all) into `docs/device/<device>.txt`.
+
+**A. The first start (8 min).** Delete the app, install, start. Three times.
+1. The screen turns from the home screen to one dark colour, then the title fades in. A logo, a white or black flash, a jump in colour: note it.
+2. Touch Play the moment it appears. It has to answer. Count the seconds until you can fight.
+3. Console: the `[launch]` line (five times in ms) and the `[quality]` line (device name, chip, tier). **If it ever stands still for over 30 s,
+   pause in Xcode and save the threads**: that is the engine fault described above.
+4. The first use of each element: does the picture catch? The second start must be quicker than the first.
+
+**B. Hands (6 min).** Path, first lesson, then a duel.
+1. Move, guard and turn the camera with three fingers; drag a technique, cancel it. Turn the phone over: the controls move away from the camera.
+2. Each result must *feel* different: block, deflect, perfect guard, a hit taken. No continuous buzzing.
+3. In a technique: swipe to the home screen and back. The game is paused, nothing is still held. A call, or the control centre: the same.
+4. Speaker, then headphones: can you hear the warning before a strike under the music?
+
+**C. Speed and heat (12 min).** Settings, Debug overlay: it shows fps, average, p95 and p99.
+1. Free Spar for ten minutes, or start with the arguments `--`, `--autoplay=flagship:600`, `--perf=user://perf.json` (Edit Scheme, Run, Arguments
+   Passed On Launch, in this order). Note p95 after 1, 5 and 10 minutes.
+2. Xcode, Debug Navigator: Memory must be flat after the first minutes; Energy, Thermal State: Fair is all right, Serious is not.
+3. Any `[quality] stepped down` line? When, and to what? That tier is what the table should start with.
+4. With time left: Instruments, Game Performance, two minutes. Is the processor or the graphics chip the limit? The longest hitch?
+
+**D. iPad only (4 min).** Make the window half as wide, then small, in a fight and in the menu: nothing under the edge, no buttons over each other, the
+fight goes on. On an A12 or A13 look at water, haze and lava for colours or shapes that flicker or do not belong.
+
+| Date | Device, iOS | Start to title / to fight (s) | Tier: start, after 10 min | p95 at 1 / 5 / 10 min | Memory, heat | What was wrong |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+`perf.json` is not visible in the Files app: Xcode, Devices and Simulators, the app, Download Container, `AppData/Documents/`.
+
+## Lines for other files
+
+What the start, the tiers and the window shapes need in files that belong to other work (state: written down, not done):
+
+* **`presentation/vfx/vfx_pool.gd`**: `remake()`, called by `Game._effects_quality()` as soon as it exists, so that effects made at another tier
+  do not keep reading the screen at the lowest one:
+  ```gdscript
+  func remake() -> void:
+  	release_all()
+  	for e: Dictionary in _types.values():
+  		for n: Node in e.free:
+  			_owner_of.erase(n.get_instance_id())
+  			n.queue_free()
+  		e.free.clear()
+  	if _fields != null:
+  		_fields.queue_free()
+  		_fields = null
+  ```
+  And on a first start: while the launch sheet is up nobody waits for the cover, so nothing should be left for the first fight. Add
+  `var patient := false`, take `COMPILE_BUDGET_MS * 6` when it is set (`Game._launch` can set `body_views.pool.patient = true` before
+  `_warm_up()` and false after `warmed`). Keep one effect per frame.
+* **`presentation/vfx/vfx_pool.gd` (WarmCover) and `presentation/arena_view.gd` (Veil)**: colour `LaunchLoader.COLOR` instead of
+  `Color(0.115, 0.105, 0.115)`, or the start changes its shade once.
+* **`presentation/vfx/lava_wave_view.gd`** decides about its haze when it is made: right after `remake()`, nothing to do. `body_views.gd`
+  (`_sync_quality`) already follows the tier.
+* **`presentation/camera_rig.gd`**: in `_apply()`, before `view = pose`, `fov = wide_enough(fov)`, with
+  ```gdscript
+  ## In a window narrower than 4:3 the lens opens so that as much is seen from side to side as at 4:3.
+  func wide_enough(fov: float) -> float:
+  	var a := _aspect()
+  	return fov if a >= 1.333 else minf(96.0, rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) * 1.333 / a)))
+  ```
+* **`ui/title_screen.gd`**: `_tan(FILM_FOV_MAX)` becomes `_tan(_fov_max())` in its three places, with
+  ```gdscript
+  ## A window taller than wide needs a wider lens to get both in beside the menu.
+  func _fov_max() -> float:
+  	var s := get_viewport_rect().size
+  	return clampf(FILM_FOV_MAX * 1.333 * s.y / s.x, FILM_FOV_MAX, 110.0)
+  ```
+  Tried in a copy: with both, `WAITING` in `tests/windows/run_windows_tests.gd` shrinks to the title test on `third` (two of the filmed places
+  still put the rival behind the menu there); the threat arrows and the title on `tall` and `half` pass.
+* **`dev/dev_panel.gd`**: build the panel when it is first opened (about 480 ms of CPU here). Store builds already wait for it; builds with the test
+  lab pay it at every start.
