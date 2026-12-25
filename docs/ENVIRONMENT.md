@@ -63,15 +63,18 @@ machine, set to 100. "Before" had only one set of shaders, so its cost hardly ch
 | 1 medium, dusk | 4 / 2 / 1 / 3 / 4 | 35 | 6 | 45 |
 | 0 low, dusk | 3 / 1 / 1 / 2 / 2 | 27 | 6 | 32 |
 
+Measured again after the storm paving, relief and grate changes, against the commit before them: the whole court costs the same at quality 2 (both themes) and 0;
+floor + walls came out between 0 and 6 % dearer (the 6 % in dusk, a single run on a busy machine).
+
 These are ratios from a processor, not frame times from a phone. Half precision (`mediump`) gains nothing there but does on Apple GPUs.
 Repeat it with `tools/blender_env/bench_court.gd`; its header explains how to compare against an older commit. Run both at the same time:
 on a shared machine separate runs differ by up to a third.
 
 | Budget | limit | Quarter Court | cistern |
 |---|---|---|---|
-| Draw calls per view | 90 | 27-61 | 35-74 |
-| Primitives per view, shadow pass included | 120 k | 35-70 k | 63-117 k |
-| Rebuild with warm caches | 30 ms | 3-21 ms | 3-22 ms |
+| Draw calls per view | 90 | 27-61 | 33-74 |
+| Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k |
+| Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) |
 
 
 ### Themes and further arenas
