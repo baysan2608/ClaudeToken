@@ -261,6 +261,9 @@ func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
 			var r: Dictionary = lab.measure(id, 1, s + 1, 25.0)
 			for k: String in ["foe", "player", "feet", "behind", "covered"]:
 				mean[k] = float(mean.get(k, 0.0)) + float(r[k]) / 4.0
+			# No single round may be a bad one. The worst known (Vane, round 1: docs/TUNING_LOG.md) has 95 % and 79 %.
+			check(r.foe > 0.93, "%s, round %d: rival in frame (%.1f%%)" % [id, s + 1, r.foe * 100.0])
+			check(r.player > 0.77, "%s, round %d: player in frame (%.1f%%)" % [id, s + 1, r.player * 100.0])
 			check(r.clipped == 0, "%s, round %d: never inside something solid (%d frames)" % [id, s + 1, r.clipped])
 			check(r.max_turn < 3.2, "%s, round %d: calm turning (%.1f rad/s)" % [id, s + 1, r.max_turn])
 			check(r.max_jerk < 0.6, "%s, round %d: no jolts (%.2f)" % [id, s + 1, r.max_jerk])
