@@ -116,7 +116,8 @@ comes. Then it is one line. It opens again for the next step, after two misses, 
 `active, id, title, text, unlock, count, goal, time, gold, silver, done, first (this attempt unlocked it), result_time, medal, best_medal,
 best_time, next_id, wait, wait_s, new_best`. While `wait` > 0 the terms are on the screen, nobody acts and `time` stands at 0: 4 s, 2.4 s on
 another attempt, a tap or an attack cuts it to the
-last 0.7 s: "Go", with the controls back.
+last 0.7 s: "Go", with the controls back. `title` is the scenario's title, the same name as on the path and in Practice (`UiText.item_name`); `next_id` is
+filled in once the trial is done.
 
 `Scenarios.path_items(progress)`: `id, title, subtitle, kind ("lesson"|"trial"|"duel"), element (-1 = any), state
 ("locked"|"open"|"done"), medal, chapter, chapter_title`, plus `rival` for duels and `unlock` for trials.
@@ -128,8 +129,9 @@ last 0.7 s: "Go", with the controls back.
 `GameActivity` keeps the rules and the clock and hands all three dictionaries over once per rendered frame with
 `hud.show_activity(match, trial, lesson, dt)`; the interface draws everything. `Hud`: round pips, clocks, lesson card.
 `MatchHud` (its child): name plate, calls, a trial's terms, result card, lesson-done beat. The KO call goes to the corner the fighters leave free
-(`place_call`, fed once with their boxes on screen). `Hud.bars_visible()` is false outside "fight", behind a trial's terms, a result and a finished lesson; nobody acts
-then and the lock marker is off.
+(`place_call`, fed once with their boxes on screen). "Round 2", "Fight" and "Go" stand top middle, above the waiting rival's head (`call_parts`). `Hud.bars_visible()`
+is false outside "fight", behind a trial's terms, a result and a finished lesson; nobody acts then and the lock marker is off. It stays false while "Fight" (0.8 s, play
+runs) and "Go" are up: the call has the top of the screen, then the gauges fade in.
 
 Calls: `Game.load_scenario(id)`, `rematch()`, `next_activity()`, `restart_round()` (score stands, damage and time still count for
 the medal), `set_difficulty(0..2)`, `next_up()` (what Continue starts), `leave_title(id)`; `GameActivity.skip()` (a rival's entrance, a trial's terms, a finished lesson),

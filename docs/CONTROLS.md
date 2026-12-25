@@ -197,7 +197,8 @@ PlayerInputHub (Node)                    game calls poll_frame() once per 60 Hz 
 Game also owns                           (only on a normal launch: TitleScreen.wanted())
  |- CanvasLayer 90  '- Coach              first-run hints; fed one InputFrame per tick by Game
  '- CanvasLayer 110 '- TitleScreen        title; films the demonstration, holds play input
-HandedCamera (CameraRig)                 the follow camera, mirrored for left-handed touch controls
+HandedCamera (CameraRig)                 the follow camera, mirrored for left-handed touch controls; keeps a locked rival
+                                         on the free side of the buttons (`room`)
 GameActivity owns CanvasLayer 105         the short cover between two activities (60: between rounds)
 Hud (Control)                            read-only; mirrors and keeps clear of `hud.touch`
  |- LessonCard (RefCounted)              the running lesson in the word column; drawn by Hud
@@ -459,7 +460,7 @@ tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --
 ```
 
 `--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
-(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,fight,knockout,result,lost,terms,go,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm`.
+(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,terms,go,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm`.
 `--save=fresh|half|done` sets how far the player has come, `--still` is reduced motion, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
 `--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
 and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a
