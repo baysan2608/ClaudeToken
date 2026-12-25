@@ -703,7 +703,7 @@ func _update_challenge_text() -> void:
 	if ch.is_empty():
 		hud.challenge_text = ""
 	elif progress.is_done(ch.id):
-		hud.challenge_text = "✓ %s" % ch.title
+		hud.challenge_text = "✓ %s" % UiText.item_name(scenario_id)
 	else:
 		hud.challenge_text = "%s  %d/%d" % [ch.text, mini(_challenge_n, int(ch.count)), int(ch.count)]
 
@@ -733,6 +733,7 @@ func _process(dt: float) -> void:
 	if title:
 		if title.live and opponent:
 			title.pair = [fighters[player.id].global_position, fighters[opponent.id].global_position]
+			title.walls = world.wall_hit
 		title.update_camera(cam, dt)
 		if title.finished():
 			title.get_parent().queue_free()
@@ -748,7 +749,10 @@ func _process(dt: float) -> void:
 
 ## Where the camera stands beside the player: in the half of the picture the touch controls leave free.
 func _place_camera() -> void:
-	cam.side = -1.0 if settings.left_handed and hub.touch_in_use() else 1.0
+	var touch := hub.touch_in_use()
+	cam.side = -1.0 if settings.left_handed and touch else 1.0
+	var l := hub.touch.get_layout()
+	cam.room = absf(l.inner_edge() / l.viewport_size.x * 2.0 - 1.0) - 0.02 if touch else 1.0
 
 
 func _threat_pos() -> Variant:

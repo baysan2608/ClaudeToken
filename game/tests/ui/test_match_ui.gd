@@ -27,6 +27,7 @@ func _game_on(sc: String, lefty: bool) -> Game:
 	g.progress = _progress()
 	g.hub.force_touch_ui = true
 	g.hub._touch_wanted = true
+	g.hub.last_device = "touch"
 	g.hub._refresh_touch_visibility()
 	g.hub.touch.configure_layout(SCREENS[sc][0], SCREENS[sc][2], SCREENS[sc][1])
 	return g
@@ -369,6 +370,124 @@ func test_the_player_stands_clear_of_the_buttons() -> void:
 					check(near.distance_to(c) >= l.radii[b], "%s %s %s: %s under control %d" % [sc, "lefty" if lefty else "righty", id, r, b])
 
 
+## The rival, locked, as the round begins and for the first seconds of it: on the free side of the buttons, player in view.
+func test_the_rival_stands_clear_of_the_buttons() -> void:
+	for sc: String in ["phone", "se"]:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, lefty)
+			var l := g.hub.touch.get_layout()
+			for id: String in ["duel_mason", "duel_warden"]:
+				g.load_scenario(id)
+				g.activity.duel.round_no = 2
+				g.reset_round(2)
+				var n := 0
+				for i in 60 * 4:
+					_tick(g)
+					if not g.activity.duel.fighting():
+						continue
+					n += 1
+					var r := g.hud.fighter_rect(g.opponent.id)
+					for b in TouchLayout.Id.CANCEL:
+						var c := l.centers[b]
+						check(c.clamp(r.position, r.end).distance_to(c) >= l.radii[b], "%s %s %s, %.1f s: %s under control %d" % [sc, "lefty" if lefty else "righty", id, g.activity.duel.t, r, b])
+					check(Rect2(Vector2.ZERO, l.viewport_size).grow(1.0).encloses(g.hud.fighter_rect()), "%s %s: and the player is in the picture" % [sc, id])
+				check(n > 100, "the round ran")
+
+
+## "Round 2", "Fight" and "Go" stand above the rival's head, off the buttons and with no gauges under them.
+func test_calls_stand_over_the_rival() -> void:
+	for sc: String in SCREENS:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, lefty)
+			var seen := {}
+			for id: String in ["duel_mason", "duel_vane", "stone_rain", "redirect"]:
+				g.load_scenario(id)
+				if g.activity.duel != null:
+					g.activity.duel.wins_player = 1
+					g.activity.duel.wins_rival = 1
+					g.activity.duel.round_no = 3
+					g.reset_round(3)
+				else:
+					g.activity.trial_wait = GameActivity.HANDS_S
+				for i in 60 * 3:
+					_tick(g)
+					var d := g.activity.duel
+					var word := d.headline() if d != null else ("Go" if g.activity.trial_wait > 0.0 else "")
+					if word == "":
+						break
+					seen[word] = true
+					var mh := g.hud.match_hud
+					var what := "%s %s %s '%s'" % [sc, "lefty" if lefty else "righty", id, word]
+					var parts := mh.call_parts(word, d != null and d.phase == "intro")
+					check(absf(parts[0].get_center().x / g.hud.get_viewport_rect().size.x - 0.5) < 0.06, "%s: in the middle" % what)
+					for r in parts:
+						check_clear(g.hud, r, what)
+						check(not r.intersects(g.hud.fighter_rect(g.opponent.id)), "%s: off the rival (%s, %s)" % [what, r, g.hud.fighter_rect(g.opponent.id)])
+					check(not g.hud.bars_visible(), "%s: alone up there" % what)
+			check_eq(seen.keys(), ["Final round", "Fight", "Go"], "%s: every call was seen" % sc)
+
+
+## HandedCamera on the left shoulder shows exactly the mirror image of what CameraRig shows on the right one (but for the
+## portrait, whose text is on the right either way). It rests on
+## the rig's inner methods: this is what notices when one of them changes.
+func test_left_handed_camera_is_the_mirror_image() -> void:
+	var flip := func(v: Vector3) -> Vector3: return Vector3(-v.x, v.y, v.z)
+	var right := CameraRig.new()
+	var left := HandedCamera.new()
+	track(right)
+	track(left)
+	left.side = -1.0
+	var me := Vector3(0.6, 0, 6)
+	var foe := Vector3(-0.4, 0, -4)
+	right.snap_to(me, foe)
+	left.snap_to(flip.call(me), flip.call(foe))
+	right.play_intro(foe, 3.4)
+	left.play_intro(flip.call(foe), 3.4)
+	for i in 60 * 14:
+		if i > 240:
+			me += Vector3(sin(i * 0.013) * 4.0, 0, cos(i * 0.021) * 4.0) * Sim.DT
+			foe += Vector3(cos(i * 0.017) * 5.0, 0, sin(i * 0.011) * 3.0) * Sim.DT
+		if i % 200 == 199:
+			right.add_input(Vector2(0.3, 0.05))
+			left.add_input(Vector2(-0.3, 0.05))
+		var locked: bool = i % 700 < 600
+		right.update_rig(Sim.DT, me, foe if locked else null, null)
+		left.update_rig(Sim.DT, flip.call(me), flip.call(foe) if locked else null, null)
+		var apart: float = (flip.call(right.view.origin) as Vector3).distance_to(left.view.origin) + (flip.call(right.view.basis.z) as Vector3).distance_to(left.view.basis.z)
+		if i * Sim.DT < 3.4 * CameraRig.INTRO_CUT + 0.05:
+			continue
+		check(apart < 0.01, "tick %d%s: %.3f apart" % [i, " in " + right._shot if right.in_shot() else "", apart])
+		if apart >= 0.01:
+			break
+
+
+func test_a_trial_has_one_name() -> void:
+	settings.reduced_motion = true
+	var g := _game()
+	g.progress = _progress("duel_vane")      # its chapter is the last with a trial
+	var path := _path(g.progress)
+	var tiles := PracticePage.new(Scenarios.practice_items(g.progress), g.progress, 8.0, 1)
+	host.root.add_child(tiles)
+	track(tiles)
+	for id: String in TrainingPath.TRIALS:
+		var name := UiText.item_name(id)
+		check(_texts(path.find_child(id, true, false)).contains(name.to_upper()), "%s: on the path" % name)
+		check(_texts(tiles.find_child(id, true, false)).contains(name), "%s: in Practice" % name)
+		check(UiText.up_next(id).contains(name), "%s: as what comes next" % name)
+		g.load_scenario(id)
+		_tick(g)
+		check(g.hud.match_hud.terms_up() and g.hud.match_hud._terms_lines(400.0)[0][0] == name.to_upper(), "%s: on its start card" % name)
+		check_eq(g.trial_info().next_id, "", "nothing comes next before it is done")
+		g.activity.trial_wait = 0.0
+		g.activity.trial_done(g)
+		g.progress.complete(g.scen_def.challenge.id, g.scen_def.challenge.unlock)
+		g._update_challenge_text()
+		g._process(Sim.DT)
+		check(_texts(g.hud.match_hud._card).contains(name.to_upper()), "%s: on its result" % name)
+		check(g.hud.challenge_text.contains(name), "%s: in the pause menu" % name)
+		check_eq(g.trial_info().next_id, TrainingPath.next_after(g.progress, id), "%s: and what follows is known then" % name)
+
+
 func test_trial_states_its_terms_before_the_clock() -> void:
 	settings.reduced_motion = true
 	var g := _game()
@@ -384,10 +503,10 @@ func test_trial_states_its_terms_before_the_clock() -> void:
 	check_eq(g.trial_info().time, 0.0, "the clock waits")
 	g.hud.match_hud.skip_pressed.emit()
 	_tick(g)
-	check(g.hub.controls_visible and g.hud.bars_visible() and not g.hud.match_hud.terms_up() and g.trial_info().time == 0.0, "a tap: controls and gauges are back, the clock still waits for Go")
+	check(g.hub.controls_visible and not g.hud.bars_visible() and not g.hud.match_hud.terms_up() and g.trial_info().time == 0.0, "a tap: the controls are back; Go has the top of the screen and the clock still waits")
 	for i in 45:
 		_tick(g)
-	check(g.activity.trial_wait <= 0.0 and g.trial_info().time > 0.0 and g.hub.controls_visible and g.hud.bars_visible(), "a tap starts it")
+	check(g.activity.trial_wait <= 0.0 and g.trial_info().time > 0.0 and g.hub.controls_visible and g.hud.bars_visible(), "then the clock runs and the gauges are there")
 	for sc: String in SCREENS:
 		for id: String in UiText.TRIAL:
 			var hud := make_hud(sc)
@@ -441,6 +560,9 @@ func test_the_hud_is_the_only_one_that_speaks() -> void:
 	check(g.hud.visible and not g.hud.bars_visible() and not g.hub.controls_visible, "entrance: no gauges, no controls")
 	check(not g.hud.banner_visible() and g.hud.reminder().line == "", "a duel brings no banner and no reminder")
 	g.activity.duel._enter("fight")
+	g._process(Sim.DT)
+	check(not g.hud.bars_visible() and g.hub.controls_visible, "'Fight' has the top of the screen, the controls are there")
+	g.activity.duel.t = DuelMatch.FIGHT_FLASH_S
 	g._process(Sim.DT)
 	check(g.hud.bars_visible() and g.hub.controls_visible, "fight: both are up")
 	check(g.hud._toast_t <= 0.0, "and nothing is said twice")
@@ -578,6 +700,7 @@ func test_attract_behind_the_title_and_a_clean_fight_after() -> void:
 	check(g.hud.visible and g.hub.process_mode == Node.PROCESS_MODE_INHERIT and g.activity._fade_a <= 0.0, "interface back, picture clear")
 	check(g.cam.cam.transform.is_equal_approx(Transform3D.IDENTITY), "camera back on its rig")
 	g.activity.duel._enter("fight")
+	g.activity.duel.t = DuelMatch.FIGHT_FLASH_S
 	g._process(Sim.DT)
 	check(g.hud.bars_visible() and g.hub.controls_visible and not g.coach.active, "ready to fight")
 
@@ -624,6 +747,63 @@ func test_title_films_both_fighters_beside_the_menu() -> void:
 						bad += 1
 						check(false, "%s, %.0f m, %d: x %.2f..%.2f in %s, y %.2f..%.2f, clear %s" % [sc, gap, k, lo, hi, part, top, foot, clear])
 		check(n == 72 and bad == 0, "%s, %s: every place is filmed well (%d bad)" % [sc, q[1], bad])
+
+
+## A minute of the real demonstration on three screens at once, filmed as it goes: both fighters stay in the open part of
+## the picture, no head comes up to the name, and they can be seen.
+func test_title_keeps_a_minute_of_the_fight_in_the_picture() -> void:
+	settings.reduced_motion = false
+	var g := _game()
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.progress = _progress("duel_mason")
+	g.activity.start_attract(g)
+	var films: Array[Dictionary] = []
+	for sc: String in ["se", "phone", "ipad"]:
+		var rig := CameraRig.new()
+		rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		var vp := make_screen(sc)
+		vp.add_child(rig)
+		var title := TitleScreen.new()
+		title.settings = settings
+		title.live = true
+		vp.add_child(title)
+		await host.process_frame
+		await host.process_frame
+		films.append({"sc": sc, "rig": rig, "title": title, "framed": 0, "seen": 0, "touch": 0, "small": 0, "cuts": 0})
+	const N := 3600
+	for i in N:
+		g._physics_process(Sim.DT)
+		for f in films:
+			var rig: CameraRig = f.rig
+			var title: TitleScreen = f.title
+			var c := rig.cam
+			var was := c.global_position
+			rig.arena = g.world.arena
+			title.pair = [g.player.pos, g.opponent.pos] as Array[Vector3]
+			title.walls = g.world.wall_hit
+			title.update_camera(rig, Sim.DT)
+			f.cuts += int(was.distance_to(c.global_position) > 1.0)
+			var size := title.get_viewport_rect().size
+			var part := title.open_part()
+			var framed := true
+			var seen := true
+			for p: Vector3 in title.pair:
+				var a := c.unproject_position(p + c.global_basis.x * -0.35 + Vector3(0, 1.8, 0))
+				var b := c.unproject_position(p + c.global_basis.x * 0.35)
+				var box := Rect2(a, b - a).abs()
+				framed = framed and not c.is_position_behind(p) and a.x / size.x * 2.0 - 1.0 >= part.x and b.x / size.x * 2.0 - 1.0 <= part.y and a.y >= 0.0 and b.y <= size.y
+				seen = seen and g.world.los(c.global_position, p + Vector3(0, 1.4, 0))
+				f.touch += int(title.heading_rect().intersects(Rect2(box.position, Vector2(box.size.x, box.size.y * 0.2))))
+				f.small += int(box.size.y < size.y * 0.10)
+			f.framed += int(framed)
+			f.seen += int(seen)
+	for f in films:
+		check(f.framed >= N * 0.98, "%s: both in the open part %.1f%% of the time" % [f.sc, 100.0 * f.framed / N])
+		check(f.seen >= N * 0.93, "%s: both in sight %.1f%% of the time" % [f.sc, 100.0 * f.seen / N])
+		check_eq(f.touch, 0, "%s: no head at the name" % f.sc)
+		check(f.small < N * 0.02, "%s: nobody is a speck (%.1f%%)" % [f.sc, 100.0 * f.small / N])
+		check(f.cuts <= 30, "%s: %d cuts" % [f.sc, f.cuts])
 
 
 # --- Training Path page ------------------------------------------------------------------------------------------------------------
@@ -688,6 +868,37 @@ func test_path_page_opens_on_the_next_item() -> void:
 		if sc.begins_with("ipad"):
 			check(p._path_scroll.get_global_rect().grow(1.0).encloses(p._path_page.here_head.get_global_rect()), "%s: with its chapter's heading" % sc)
 		p.close_panel()
+
+
+func test_rival_cards_hold_what_is_on_them() -> void:
+	settings.reduced_motion = true
+	for sc: String in SCREENS:
+		for until: String in ["", "les_move", "duel_ember"]:
+			var vp := make_screen(sc)
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _progress(until)
+			vp.add_child(p)
+			p.set_practice_items(Scenarios.practice_items(p.progress))
+			p.open_page(SettingsPanel.Page.PRACTICE)
+			for i in 6:
+				await host.process_frame
+			var row := p._practice_box.find_child("Rivals", true, false) as Control
+			check(p._practice_scroll.get_global_rect().grow(1.0).encloses(row.get_global_rect()), "%s: the five are in view" % sc)
+			check_eq(row.get_child_count(), 5, "all five")
+			for card: Button in row.get_children():
+				var r := card.get_global_rect()
+				var what := "%s '%s' %s" % [sc, until, card.name]
+				var face := _find(card, func(n: Node) -> bool: return n is PracticePage.Face)[0] as Control
+				var name := _find(card, func(n: Node) -> bool: return n is Label)[0] as Label
+				var fr := face.get_global_rect()
+				check(r.grow(-2.0).encloses(fr), "%s: face and medal on the card (%s in %s)" % [what, fr, r])
+				check_near(fr.get_center().x, r.get_center().x, 1.5, "%s: face in the middle" % what)
+				check(fr.size.x >= 7.0 * p._u, "%s: and large enough to know (%.1f mm)" % [what, fr.size.x / p._u])
+				var w := name.get_theme_font("font").get_string_size(name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name.get_theme_font_size("font_size")).x
+				check(w <= name.size.x and w <= r.size.x - 1.6 * p._u, "%s: the name fits (%.0f of %.0f)" % [what, w, r.size.x])
+			check_eq(_texts(p._practice_box).contains(PracticePage.LOCKED_NOTE), until != "", "%s '%s': locked rivals say how they open" % [sc, until])
+			p.close_panel()
 
 
 func test_continue_target() -> void:

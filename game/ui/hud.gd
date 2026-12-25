@@ -189,10 +189,10 @@ func _own_words() -> bool:
 	return match_info.active or lesson_info.active
 
 
-## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, or a lesson
-## says that it is done.
+## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says
+## that it is done, or "Fight" and "Go" have the top of the screen.
 func bars_visible() -> bool:
-	return not (match_info.active and match_info.phase != "fight") and not (trial_info.active and (trial_info.done or match_hud.terms_up())) \
+	return not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
 		and not (lesson_info.active and lesson_info.done)
 
 
@@ -207,7 +207,9 @@ func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> vo
 	match_hud.lane = _lane
 	match_hud.figure = fighter_rect()
 	match_hud.device = device
+	match_hud.touch = touch
 	match_hud.show_state(m, t, l, dt)
+	self_modulate.a = minf(1.0, self_modulate.a + dt * 6.0) if bars_visible() else 0.0      # they fade in; the calls are the child's
 	_point()
 	_lay_ok = false
 
@@ -467,12 +469,8 @@ func _measure_column() -> float:
 	var edge := _sr.position.x + 2.4 * _u
 	var limit := _sr.get_center().x - 2.0 * _u
 	if touch != null and touch.visible:
-		var l := touch.get_layout()
-		limit = INF
-		for i in TouchLayout.Id.CANCEL:
-			var c := l.centers[i].x
-			limit = minf(limit, (_sr.position.x + _sr.end.x - c if mirrored() else c) - l.radii[i])
-		limit -= 1.6 * _u
+		var x := touch.get_layout().inner_edge()
+		limit = (_sr.position.x + _sr.end.x - x if mirrored() else x) - 1.6 * _u
 	_lane = Vector2(edge, limit)
 	if touch == null or not touch.visible:
 		_lane = Vector2.ZERO
@@ -913,9 +911,9 @@ static func threat_dir(forward: Vector3, d: Vector3) -> Vector2:
 	return Vector2(d.dot(forward.cross(Vector3.UP)), -d.dot(forward)).normalized()
 
 
-## The player's fighter on screen, empty when there is none to see. Arrows keep off it.
-func fighter_rect() -> Rect2:
-	var p := world.get_actor(player_id) if world else null
+## A fighter on screen, the player unless `id` says who; empty when there is none to see. Arrows keep off the player.
+func fighter_rect(id: int = player_id) -> Rect2:
+	var p := world.get_actor(id) if world else null
 	if p == null or cam == null or not cam.is_inside_tree():
 		return Rect2()
 	var top: Variant = cam.world_to_screen(p.pos + Vector3(0, Sim.ACTOR_HEIGHT, 0))

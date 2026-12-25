@@ -18,6 +18,8 @@ const KO_DELAY_S := 0.15           # match clock, which runs at 0.4 speed then: 
 ## Text beside the portrait: it leaves before the camera cuts away from the rival.
 const PLATE_IN_S := 0.15
 const CALL_MM := 9.4
+const CALL_W_MM := 50.0
+const CALL_FLOOR := 0.285          # share of the safe height: a round call ends above the head of the rival, who waits below
 ## headline_unit(): growth starts at this height of the screen (interface mm) and ends at this factor.
 const TABLET_MM := 100.0
 const TABLET_MAX := 1.45
@@ -36,6 +38,7 @@ var lane := Vector2.ZERO
 ## The player's fighter on the screen (Hud), and which device the words are for.
 var figure := Rect2()
 var device := "touch"
+var touch: TouchControls = null
 
 var _u := 8.0
 var _sr := Rect2()
@@ -229,10 +232,10 @@ func _draw() -> void:
 				if int(match_info.round) == 1:
 					_plate()
 				else:
-					_call(match_info.headline, _score_line, match_info.phase_time, 0.22, INF)
+					_call(match_info.headline, true, match_info.phase_time, INF)
 			"fight":
 				if match_info.headline != "":
-					_call(match_info.headline, Callable(), match_info.phase_time, 0.22, DuelMatch.FIGHT_FLASH_S)
+					_call(match_info.headline, false, match_info.phase_time, DuelMatch.FIGHT_FLASH_S)
 			"ko":
 				_ko_call()
 	elif lesson_info.active and lesson_info.done:
@@ -240,7 +243,7 @@ func _draw() -> void:
 	elif terms_up():
 		_terms()
 	elif trial_info.active and trial_info.wait > 0.0:
-		_call("Go", Callable(), GameActivity.HANDS_S - trial_info.wait, 0.36, GameActivity.HANDS_S)      # gone when the clock runs
+		_call("Go", false, GameActivity.HANDS_S - trial_info.wait, GameActivity.HANDS_S)      # gone when the clock runs
 
 
 ## Beside the figure: which round and how hard, the name, how they fight, their elements.
@@ -297,43 +300,84 @@ func plate_rect() -> Rect2:
 	return Rect2(x, _sr.position.y + (_sr.size.y - h) * 0.46, w, h)
 
 
-## One word in the middle, in fast and gone after `secs`, on a soft band. `under` draws a line below it.
-func _call(head: String, under: Callable, t: float, at: float, secs: float) -> void:
+## A call's type size: large, but a long word stays between the controls in the upper corners.
+func _call_fs(head: String) -> int:
+	var w := UiStyle.display_font(true, 4).get_string_size(head.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(CALL_MM)).x
+	return floori(_fs(CALL_MM) * minf(1.0, CALL_W_MM * _u / w))
+
+
+## Where a call stands: the word and, `with_line`, the score under it. Top middle, the word always at the same height; it
+## moves aside only as far as a button reaches in at that height.
+func call_parts(head: String, with_line: bool) -> Array[Rect2]:
+	_measure()
+	var u := _u
+	var w := UiStyle.display_font(true, 4).get_string_size(head.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _call_fs(head)).x
+	var top := maxf(_sr.position.y + 0.6 * u, _sr.position.y + _sr.size.y * CALL_FLOOR - (CALL_MM + 6.4) * u)
+	var x := get_viewport_rect().size.x * 0.5
+	var out: Array[Rect2] = [Rect2(x - w * 0.5, top + 1.2 * u, w, (CALL_MM - 0.2) * u)]
+	if with_line:
+		var reach := score_reach()
+		out.append(Rect2(x - reach.x, top + (CALL_MM + 2.0) * u, reach.x + reach.y, 3.6 * u))
+	if touch != null and device == "touch":
+		var l := touch.get_layout()
+		var lo := -INF
+		var hi := INF
+		for i in TouchLayout.Id.CANCEL:
+			var c := l.centers[i]
+			for r in out:
+				if c.y - l.radii[i] > r.end.y or c.y + l.radii[i] < r.position.y:
+					continue
+				if c.x < x:
+					lo = maxf(lo, c.x + l.radii[i] + 0.8 * u - r.position.x)
+				else:
+					hi = minf(hi, c.x - l.radii[i] - 0.8 * u - r.end.x)
+		var shift := clampf(0.0, lo, hi) if lo <= hi else 0.0
+		for i in out.size():
+			out[i].position.x += shift
+	return out
+
+
+## One word up there, in fast and gone after `secs`, on a soft band; `with_line`: and the score under it.
+func _call(head: String, with_line: bool, t: float, secs: float) -> void:
 	var a := smoothstep(0.0, 0.10, t)
 	if secs < INF:
 		a *= 1.0 - smoothstep(secs - 0.2, secs, t)
 	var u := _u
-	var fs := int(_fs(CALL_MM) * (1.0 if _reduced else lerpf(1.22, 1.0, smoothstep(0.0, 0.16, t))))
+	var parts := call_parts(head, with_line)
+	var c := parts[0].get_center()
+	var top := parts[0].position.y - 1.2 * u
+	var wide := maxf(parts[0].size.x, 24.0 * u)
+	UiArt.plate(self, Rect2(c.x - wide, top, wide * 2.0, (CALL_MM + (6.4 if with_line else 2.2)) * u), 0.66 * a, 0.8 * a, maxf(1.0, 0.16 * u))
+	var fs := int(_call_fs(head) * (1.0 if _reduced else lerpf(1.22, 1.0, smoothstep(0.0, 0.16, t))))
 	var f := UiStyle.display_font(true, 4)
 	var w := f.get_string_size(head.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var c := Vector2(get_viewport_rect().size.x * 0.5, _sr.position.y + _sr.size.y * at)
-	var h := (CALL_MM + (6.4 if under.is_valid() else 2.4)) * u
-	UiArt.plate(self, Rect2(c.x - w * 1.0, c.y - h * 0.5, w * 2.0, h), 0.66 * a, 0.8 * a, maxf(1.0, 0.16 * u))
-	var base := c.y + fs * 0.36 - (2.1 * u if under.is_valid() else 0.0)
-	UiStyle.text(self, f, Vector2(c.x - w * 0.5, base), head.to_upper(), fs, Color(UiStyle.INK, a))
-	if under.is_valid():
-		under.call(Vector2(c.x, base + 3.4 * u), a, 0.0)
+	UiStyle.text(self, f, Vector2(c.x - w * 0.5, c.y + fs * 0.36), head.to_upper(), fs, Color(UiStyle.INK, a))
+	if with_line:
+		_score_line(Vector2(parts[1].position.x, parts[1].get_center().y), a, -1.0)
 
 
-## "YOU <> <>   <> <> MASON" around `c`. `side` -1: starts at c.x, 1: ends there, 0: centred.
+## How far the score line reaches to the left and right of its middle.
+func score_reach() -> Vector2:
+	var f := UiStyle.display_font(true, 1)
+	var fs := _fs(UiStyle.T_LABEL)
+	var half := (2.6 + 3.0 * int(match_info.rounds_to_win)) * _u
+	return Vector2(half + f.get_string_size("YOU", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x,
+		half + f.get_string_size(String(match_info.rival_name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+
+
+## "YOU <> <>   <> <> MASON". `side` -1: starts at `c`, 1: ends there.
 func _score_line(c: Vector2, a: float, side: float) -> void:
 	var u := _u
 	var f := UiStyle.display_font(true, 1)
 	var fs := _fs(UiStyle.T_LABEL)
 	var them := String(match_info.rival_name).to_upper()
-	var wy := f.get_string_size("YOU", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var wt := f.get_string_size(them, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var reach := score_reach()
 	var n := int(match_info.rounds_to_win)
-	var pips := n * 3.0 * u
-	var half := 2.6 * u + pips
-	var x := c.x
-	if side < 0.0:
-		x += half + wy
-	elif side > 0.0:
-		x -= half + wt
+	var half := (2.6 + 3.0 * n) * u
+	var x := c.x + (reach.x if side < 0.0 else -reach.y)
 	Hud.pips(self, Vector2(x - 2.6 * u, c.y), n, int(match_info.wins_player), 1.35 * u, -3.0 * u, UiStyle.BRONZE_HI, a)
 	Hud.pips(self, Vector2(x + 2.6 * u, c.y), n, int(match_info.wins_rival), 1.35 * u, 3.0 * u, UiStyle.RIVAL_HEALTH, a)
-	UiStyle.text(self, f, Vector2(x - half - wy, c.y + fs * 0.35), "YOU", fs, Color(UiStyle.INK, a))
+	UiStyle.text(self, f, Vector2(x - reach.x, c.y + fs * 0.35), "YOU", fs, Color(UiStyle.INK, a))
 	UiStyle.text(self, f, Vector2(x + half, c.y + fs * 0.35), them, fs, Color(UiStyle.INK, a))
 
 

@@ -9,7 +9,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -113,7 +113,7 @@ func _enter(id: String) -> void:
 		await _frames(3)
 
 
-const STAGED := {"intro": "duel_ember", "round": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
+const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
 	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "pausetrial": "cold_hands"}
 
 
@@ -152,7 +152,7 @@ func _shot(shot: String) -> void:
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low":
 			await _fight(shot)
-		"intro", "round", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
+		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
 			await _stage(shot)
 		_:
 			_calm()
@@ -200,7 +200,7 @@ func _stage(shot: String) -> void:
 	match shot:
 		"intro":
 			await _until(func() -> bool: return a.duel.t > 1.3)
-		"round", "fight", "knockout", "result", "lost":
+		"round", "call", "fight", "knockout", "result", "lost":
 			a.duel.skip_intro()
 			a.duel.wins_player = 1 if shot != "lost" else 0
 			a.duel.wins_rival = 1
@@ -218,7 +218,11 @@ func _stage(shot: String) -> void:
 				a.duel.round_no = 2
 				a.duel.wins_rival = 0
 				game.reset_round(2)
-				await _until(func() -> bool: return a.duel.t > 0.6)
+				await _until(func() -> bool: return a.duel.t > 1.2)
+			elif shot == "call":
+				a.duel._enter("intro")
+				game.reset_round(2)
+				await _until(func() -> bool: return a.duel.fighting() and a.duel.t > 0.3)
 			else:
 				(game.opponent if shot != "lost" else game.player).health = 0.0
 				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)

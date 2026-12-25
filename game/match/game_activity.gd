@@ -33,6 +33,7 @@ var hit_stop := HitStop.new()
 var trial_time := 0.0              # seconds spent on the current trial attempt
 var trial_rank := 0                # medal earned in this attempt (0 = none yet)
 var trial_end := 0.0               # seconds since the trial was finished
+var trial_next := ""               # ... and what comes after it
 
 ## >= 0: the player's fighter is played by ScriptedPlayer at this skill (attract mode, captures:
 ## `--player=ai` or `--player=ai:0.7`). Camera input still works.
@@ -90,6 +91,7 @@ func begin(g: Game) -> void:
 	_kept_time = -1.0
 	trial_rank = 0
 	trial_end = 0.0
+	trial_next = ""
 	_first_time = false
 	_new_best = false
 	_next_t = 0.0
@@ -443,13 +445,13 @@ func trial_info(g: Game) -> Dictionary:
 	var d: Dictionary = TrainingPath.TRIALS[g.scenario_id]
 	var ch: Dictionary = g.scen_def.challenge
 	var done := trial_rank > 0
-	return {"active": true, "id": g.scenario_id, "title": ch.title, "text": ch.text, "unlock": ch.unlock,
+	return {"active": true, "id": g.scenario_id, "title": UiText.item_name(g.scenario_id), "text": ch.text, "unlock": ch.unlock,
 		"count": int(ch.count) if done else mini(g._challenge_n, int(ch.count)), "goal": int(ch.count), "time": trial_time,
 		"wait": trial_wait, "wait_s": trial_wait_s, "new_best": _new_best,
 		"gold": float(d.gold), "silver": float(d.silver), "done": done, "first": _first_time, "result_time": trial_end,
 		"medal": Progression.MEDALS[trial_rank], "best_medal": Progression.MEDALS[g.progress.medal(g.scenario_id)],
 		"best_time": float(g.progress.best_time.get(g.scenario_id, 0.0)),
-		"next_id": TrainingPath.next_after(g.progress, g.scenario_id)}
+		"next_id": trial_next if done else ""}
 
 
 func lesson_info(g: Game) -> Dictionary:
@@ -618,3 +620,4 @@ func trial_done(g: Game) -> void:
 	if trial_rank > 0:
 		_new_best = trial_time < float(g.progress.best_time.get(g.scenario_id, INF))
 		g.progress.finish_item(g.scenario_id, trial_rank, trial_time)
+	trial_next = TrainingPath.next_after(g.progress, g.scenario_id)

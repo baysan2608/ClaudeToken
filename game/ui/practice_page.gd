@@ -10,6 +10,9 @@ signal lab_mode_picked(on: bool)
 
 const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
+const LOCKED_NOTE := "Each one opens on the Training Path"
+const FACE_MM := 10.6            # a rival's portrait, where the page is wide enough for five of them
+const FACE_MIN_MM := 7.0
 
 var _u := 8.0
 var _small := false
@@ -30,7 +33,8 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		if list.is_empty():
 			continue
 		if g != GROUPS[0]:
-			add_child(MenuWidgets.section(g, u, GROUP_NOTES.get(g, "")))
+			var shut := g == "Duels" and list.any(func(it: Dictionary) -> bool: return it.locked)
+			add_child(MenuWidgets.section(g, u, LOCKED_NOTE if shut else GROUP_NOTES.get(g, "")))
 		if g == "Duels":
 			add_child(_rivals(list))
 			if progress != null:
@@ -64,10 +68,12 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	return h
 
 
-## The five, side by side: face, name, best medal.
+## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.
 func _rivals(list: Array) -> HBoxContainer:
 	var u := _u
 	var h := MenuWidgets.hbox(0.8 * u)
+	h.name = "Rivals"
+	h.resized.connect(_fit_rivals.bind(h))
 	for it: Dictionary in list:
 		var locked: bool = it.locked
 		var card := MenuWidgets.Card.new(0.6 * u)
@@ -77,12 +83,31 @@ func _rivals(list: Array) -> HBoxContainer:
 		var v := MenuWidgets.vbox(0.4 * u)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		card.content.add_child(v)
-		v.add_child(Face.new(it, 10.6 * u))
+		v.add_child(Face.new(it, FACE_MIN_MM * u))
 		var n := MenuWidgets.heading(it.title, UiStyle.T_CAPTION, u, UiStyle.INK_DIM if locked else UiStyle.INK, 0)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.clip_text = true       # its width does not push the card's
 		v.add_child(n)
 		h.add_child(card)
 	return h
+
+
+func _fit_rivals(h: HBoxContainer) -> void:
+	var n := h.get_child_count()
+	var card := h.get_child(0) as MenuWidgets.Card
+	var pad := card.content.get_theme_constant("margin_left") * 2.0
+	var room := (h.size.x - (n - 1) * h.get_theme_constant("separation")) / n - pad
+	if room < FACE_MIN_MM * _u:
+		return                   # not laid out yet
+	var type := UiStyle.type_px(UiStyle.T_CAPTION, _u)
+	var names := h.find_children("", "Label", true, false)
+	for l: Label in names:
+		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, type).x
+		type = mini(type, floori(type * room / (w + 1.0)))
+	for l: Label in names:
+		l.add_theme_font_size_override("font_size", type)
+	for f: Face in h.find_children("", "Control", true, false).filter(func(c: Node) -> bool: return c is Face):
+		f.fit(minf(FACE_MM * _u, room))
 
 
 ## Element, name, and for a trial its medal or the place for one.
@@ -145,12 +170,17 @@ class Face extends Control:
 
 	func _init(item: Dictionary, d: float) -> void:
 		it = item
-		custom_minimum_size = Vector2(d, d * 1.06)
+		custom_minimum_size = Vector2(d, d)
 		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	## Everything drawn, medal included, stays inside a width of `d`.
+	func fit(d: float) -> void:
+		custom_minimum_size = Vector2(d, d)
+		queue_redraw()
+
 	func _draw() -> void:
-		var r := size.x * 0.48
+		var r := size.x * 0.46
 		var c := Vector2(size.x * 0.5, r)
 		MatchArt.portrait(self, it.rival, c, r, 1.0, it.locked)
 		var at := c + Vector2(r * 0.72, r * 0.72)

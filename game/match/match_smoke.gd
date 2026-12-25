@@ -249,7 +249,7 @@ func _watch(m: Dictionary) -> void:
 		_must(not g.cam.in_shot(), "the player has the camera when the round starts")
 		busy = -1
 	if t > 0.5 and stage_t > 0.2:
-		_must(g.hud.visible and (g.hud.bars_visible() == (m.phase == "fight") or m.phase_time < 0.05), "bars only in the fight (%s)" % m.phase)
+		_must(g.hud.visible and (g.hud.bars_visible() == (m.phase == "fight" and m.headline == "") or m.phase_time < 0.05), "bars only in the fight (%s)" % m.phase)
 
 
 func _go(s: String) -> void:

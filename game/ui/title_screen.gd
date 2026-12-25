@@ -11,6 +11,8 @@ signal continue_requested
 signal page_requested(page: int)
 signal ui_sound(sound: String)
 
+const NAME := "FOURFOLD"
+const TRACK := 0.16              # letter spacing, share of the type size
 const BLEND_S := 0.9
 const COVER_S := 0.34            # live: Game covers the picture within this time and changes the court behind it
 ## A command line that names what to play or record goes straight there.
@@ -24,19 +26,27 @@ const SHOT_PLACE := Vector2(0.44, 0.30)
 const SWAY := 0.16               # rad, slowly there and back
 const SWAY_S := 44.0
 
-## Filming the demonstration. Angles are taken off the line between the two: from the side they stand far apart and small,
-## from straight behind one hides the other.
-const FILM_TURNS: Array[float] = [0.30, 0.50, 0.80]
-const FILM_EYE := 1.9
-const FILM_FOV := 40.0
+## Filming the demonstration. A place for the lens is an angle off the line between the two and a focal length: from the
+## side they stand far apart and small, from straight behind one hides the other, and a long lens from further back keeps
+## the far one tall in the narrow part of the picture that the menu leaves.
+const FILM_TURNS: Array[float] = [0.10, 0.17, 0.30, 0.50, 0.80]
+const FILM_LENSES: Array[float] = [40.0, 28.0, 20.0]     # deg, vertical
+const FILM_FOV_CALM := 46.0      # wider than this costs
 const FILM_FOV_MAX := 74.0
-const FILM_NEAR := 3.3           # m between the lens and the nearer fighter, at least
-const FILM_BODY := Vector2(0.55, 1.85)   # half width and height that must be in the picture
-const FILM_FOLLOW := 14.0       # 1/s: how closely the lens follows a dash
-const FILM_SPEED := 0.45         # rad/s
-const FILM_LOOK_S := 0.25        # how often a better place is looked for
+const FILM_EYE := 1.9
+const FILM_NEAR := 4.0           # m between the lens and the nearer fighter, at least
+const FILM_BODY := Vector2(0.48, 1.85)   # half width and height the picture is composed for
+const FILM_HOLD := 0.40          # half width that never leaves the open part, however fast they move
+const FILM_BAND := Vector2(-0.92, 0.86)  # lowest and highest a fighter may reach in the picture (-1..1)
+const FILM_FOLLOW := 14.0        # 1/s: how closely the lens follows a dash
+const FILM_SPEED := 0.45         # rad/s round the pair, and at most FILM_DOLLY m/s
+const FILM_DOLLY := 3.5
+const FILM_TRIES := 3            # places looked at per frame: all of them in a quarter of a second
 const FILM_BAD := 3.0            # cost of a picture in which something is hidden
-const FILM_CUT_S := 0.8          # after this long in such a place the film cuts to a good one
+const FILM_SMALL := 0.36         # a fighter less tall than this (share of the picture) costs, up to FILM_TINY
+const FILM_TINY := 4.0
+const FILM_CUT_S := 0.4          # after this long in a bad place the film cuts to a good one
+const FILM_REST_S := 1.2         # ... but not sooner than this after the last cut
 
 var settings: GameSettings
 ## Where the primary button leads (scenario id), and whether this is the very first start. Set with retarget().
@@ -46,6 +56,8 @@ var fresh := false
 var live := false
 ## Where the two in the demonstration are now, set by Game every frame.
 var pair: Array[Vector3] = []
+## CombatWorld.wall_hit: the walls the two have raised. Set by Game with `pair`.
+var walls := Callable()
 
 var _u := 8.0
 var _rect := Rect2()
@@ -62,10 +74,16 @@ var _was: Array[Vector3] = []     # film: where the two were a frame ago
 var _az := NAN                   # film: direction from the pair to the lens (rad)
 var _az_to := 0.0
 var _az_v := 0.0
+var _lens := 40.0                # film: focal length as a vertical angle (deg)
+var _lens_to := 40.0
 var _eye := Vector3.ZERO
 var _aim := Vector3.ZERO         # yaw, pitch, tangent of half the vertical field of view
-var _look_t := 0.0
+var _try := 0                    # the place looked at next, and the best of this round
+var _best := INF
+var _best_at := Vector2.ZERO
 var _bad_t := 0.0
+var _cut_t := 0.0
+var _heading := {}               # where the name stands: {fs, base, right}
 
 
 ## Developer and test launches go straight into play.
@@ -170,67 +188,139 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 	_exit_from = shot
 
 
-## One frame of the film: keeps the lens where both fighters are in the open part of the picture and nothing stands in
-## front of them, moves it slowly to a better place, and cuts when the present one has been bad for a moment.
+## One frame of the film: keeps both fighters in the open part of the picture with nothing in front of them, moves the
+## lens slowly to a better place, and cuts when the present one has been bad for a moment.
 func _film(arena: ArenaMap, dt: float) -> void:
 	dt = minf(dt, 0.1)
-	_look_t -= dt
+	_cut_t += dt
 	# A new round puts them back in their places: a cut.
-	var fresh_start := is_nan(_az) or _was.size() < 2 or _was[0].distance_to(pair[0]) + _was[1].distance_to(pair[1]) > 1.5
+	if is_nan(_az) or _was.size() < 2 or _was[0].distance_to(pair[0]) + _was[1].distance_to(pair[1]) > 1.5:
+		_cut(arena)
 	_was = pair.duplicate()
-	if _look_t <= 0.0 or fresh_start:
-		_look_t = FILM_LOOK_S
-		var line := atan2(pair[1].x - pair[0].x, pair[1].z - pair[0].z)
-		var best := INF
-		for turn in FILM_TURNS:
-			for q: float in [turn, -turn, PI + turn, PI - turn]:
-				var to := line + q + 0.10 * sin(_t * 0.23)
-				var cost := _film_cost(arena, to) + (0.0 if fresh_start else 0.8 * minf(absf(angle_difference(_az, to)), 1.5))
-				if cost < best:
-					best = cost
-					_az_to = to
-		var hidden := not fresh_start and _film_cost(arena, _az) >= FILM_BAD
-		_bad_t = _bad_t + FILM_LOOK_S if hidden else 0.0
-		if fresh_start or (_bad_t >= FILM_CUT_S and best < FILM_BAD):
-			_az = _az_to
-			_az_v = 0.0
-			_bad_t = 0.0
-			_eye = _film_eye(arena, _az)
-			_aim = _frame(_eye, Vector3(_az + PI, 0.0, 0.0))
-	_az_v = lerpf(_az_v, clampf(angle_difference(_az, _az_to) * 0.9, -FILM_SPEED, FILM_SPEED), 1.0 - exp(-2.0 * dt))
+	for i in FILM_TRIES:
+		_try_next(arena)
+	if _try == 0:
+		_az_to = _best_at.x
+		_lens_to = _best_at.y
+		var hidden := _film_cost(arena, _az, _lens) >= FILM_BAD
+		_bad_t = _bad_t + dt * ceilf(float(_places()) / FILM_TRIES) if hidden else 0.0
+		if _bad_t >= FILM_CUT_S and _best < FILM_BAD and _cut_t > FILM_REST_S:
+			_cut(arena)
+		_best = INF
+	var top := minf(FILM_SPEED, FILM_DOLLY / maxf(_eye.distance_to(pair[0].lerp(pair[1], 0.5)), 1.0))
+	_az_v = lerpf(_az_v, clampf(angle_difference(_az, _az_to) * 0.9, -top, top), 1.0 - exp(-2.0 * dt))
 	_az += _az_v * dt
-	_eye = _eye.lerp(_film_eye(arena, _az), 1.0 - exp(-FILM_FOLLOW * 0.5 * dt))
+	_lens = lerpf(_lens, _lens_to, 1.0 - exp(-0.8 * dt))
+	_eye = _eye.lerp(_film_eye(arena, _az, _lens), 1.0 - exp(-FILM_FOLLOW * 0.5 * dt))
 	if arena != null:
 		_eye = arena.push_out(_eye, 0.3)
-	var want := _frame(_eye, _aim)
+	var want := _frame(_eye, _aim, _tan(_lens))
 	var k := 1.0 - exp(-FILM_FOLLOW * dt)
 	_aim.x = lerp_angle(_aim.x, want.x, k)
 	_aim.y = lerpf(_aim.y, want.y, k)
 	_aim.z = lerpf(_aim.z, want.z, k if want.z > _aim.z else 1.0 - exp(-1.2 * dt))      # opens fast, closes slowly
+	_aim = _frame(_eye, _aim, _aim.z, true)
+	# Too close for any lens: elsewhere, now.
+	if _hopeless() and _cut_t > 0.25:
+		_cut(arena)
 
 
-## The open part of the picture beside the menu: from, to (-1..1).
+## No turn and no lens gets both into the open part from here.
+func _hopeless() -> bool:
+	var a := pair[0] - _eye
+	var b := pair[1] - _eye
+	return _aim.z >= _tan(FILM_FOV_MAX) - 0.001 or minf(Vector2(a.x, a.z).length(), Vector2(b.x, b.z).length()) < 1.6
+
+
+## Puts the lens at the best place there is, at once.
+func _cut(arena: ArenaMap) -> void:
+	_try = 0
+	_best = INF
+	for i in _places():
+		_try_next(arena, true)
+	_az = _best_at.x
+	_az_to = _az
+	_az_v = 0.0
+	_lens = _best_at.y
+	_lens_to = _lens
+	_best = INF
+	_bad_t = 0.0
+	_cut_t = 0.0
+	_eye = _film_eye(arena, _az, _lens)
+	_aim = _frame(_eye, Vector3(_az + PI, 0.0, 0.0), _tan(_lens))
+
+
+func _places() -> int:
+	return FILM_TURNS.size() * FILM_LENSES.size() * 4
+
+
+## Works out one more place and remembers the best of the round.
+func _try_next(arena: ArenaMap, cutting: bool = false) -> void:
+	var turn := FILM_TURNS[(_try / 4) % FILM_TURNS.size()]
+	var lens := FILM_LENSES[_try / (4 * FILM_TURNS.size())]
+	var line := atan2(pair[1].x - pair[0].x, pair[1].z - pair[0].z)
+	var az := line + (PI if _try % 4 > 1 else 0.0) + (turn if _try % 2 == 0 else -turn) + 0.06 * sin(_t * 0.23)
+	var cost := _film_cost(arena, az, lens)
+	if not cutting:
+		cost += 0.8 * minf(absf(angle_difference(_az, az)), 1.5) + 0.012 * absf(lens - _lens)
+	if cost < _best:
+		_best = cost
+		_best_at = Vector2(az, lens)
+	_try = (_try + 1) % _places()
+
+
+static func _tan(deg: float) -> float:
+	return tan(deg_to_rad(deg) * 0.5)
+
+
+## The part of the picture that belongs to the fighters, from and to (-1..1): beside the menu, and beside the name where
+## that costs little. Where the name reaches far into the picture (tablet), they stand below it: see _band.
 func open_part() -> Vector2:
 	var w := get_viewport_rect().size.x
-	return Vector2(_box.position.x + _box.size.x + 1.5 * _u, _rect.end.x) / w * 2.0 - Vector2.ONE
+	var from := _box.position.x + _box.size.x + 1.5 * _u
+	if not _name_above():
+		from = maxf(from, float(_heading.right) + 1.5 * _u)
+	return Vector2(from, _rect.end.x) / w * 2.0 - Vector2.ONE
 
 
-## Where the lens stands in direction `az` from the pair: as near as both still fit beside the menu, or up against what is
-## in the way.
-func _film_eye(arena: ArenaMap, az: float) -> Vector3:
+## Lowest and highest a fighter may reach (-1..1, up).
+func _band() -> Vector2:
+	if not _name_above():
+		return FILM_BAND
+	return Vector2(FILM_BAND.x, 1.0 - 2.0 * heading_rect().end.y / get_viewport_rect().size.y - 0.03)
+
+
+func _name_above() -> bool:
+	return float(_heading.right) > _box.position.x + _box.size.x + 0.05 * get_viewport_rect().size.x
+
+
+## Where the name and the line under it stand.
+func heading_rect() -> Rect2:
+	var x := _rect.position.x + 1.0 * _u
+	var top: float = _heading.base - _heading.fs * 0.82
+	return Rect2(x, top, _heading.right - x, _heading.base + 1.9 * _u - top)
+
+
+## Where the lens stands in direction `az` from the pair: as near as both still fit into the open part, or up against what
+## is in the way.
+func _film_eye(arena: ArenaMap, az: float, lens: float) -> Vector3:
 	var out := Vector3(sin(az), 0.0, cos(az))
 	var half := (pair[1] - pair[0]) * 0.5
 	var part := open_part()
-	var room := (part.y - part.x) * tan(deg_to_rad(FILM_FOV) * 0.5) * _wide()
+	var band := _band()
+	var room := (part.y - part.x) * _tan(lens) * _wide()
 	var across := absf(half.x * out.z - half.z * out.x) + FILM_BODY.x
 	var along := absf(half.dot(out))
-	var d := maxf((across + sqrt(across * across + room * room * along * along)) / room, along + FILM_NEAR)
+	var d := (across + sqrt(across * across + room * room * along * along)) / room
+	d = maxf(d, along + maxf(FILM_NEAR, FILM_BODY.y / ((band.y - band.x) * _tan(lens))))
 	var from := (pair[0] + pair[1]) * 0.5
 	from.y = 1.2
 	var eye := from + out * d
 	eye.y = FILM_EYE
 	if arena == null:
 		return eye
+	# Freely from beside the nearer one on: what stands between the two does not matter here.
+	from = arena.push_out(from + out * along, 0.4)
 	var hit := arena.segment_hit(from, eye, 0.35)
 	if hit >= 0.0:
 		eye = from.lerp(eye, maxf(0.0, hit - 0.02))
@@ -238,13 +328,14 @@ func _film_eye(arena: ArenaMap, az: float) -> Vector3:
 	return eye
 
 
-## Yaw, pitch and lens (tangent of half the vertical angle) that put both fighters, head to feet, into the open part, seen
-## from `eye`; `from` is where to start looking.
-func _frame(eye: Vector3, from: Vector3) -> Vector3:
-	var part := open_part()
+## Yaw, pitch and lens (tangent of half the vertical angle, `lens` or wider) that put both fighters, head to feet, into the
+## open part, seen from `eye`. `from` is where to start looking. With `hold` it turns no further than it must.
+func _frame(eye: Vector3, from: Vector3, lens: float, hold: bool = false) -> Vector3:
+	var part := open_part() * _wide()
+	var band := _band()
+	var body := FILM_HOLD if hold else FILM_BODY.x
 	var aim := from
-	aim.z = tan(deg_to_rad(FILM_FOV) * 0.5)
-	for i in 5:
+	for i in 3 if hold else 5:
 		var lo := Vector2(INF, INF)
 		var hi := -lo
 		var f := _forward(aim)
@@ -255,36 +346,48 @@ func _frame(eye: Vector3, from: Vector3) -> Vector3:
 				var v := p + Vector3(0, h, 0) - eye
 				var z := maxf(v.dot(f), 0.3)
 				var at := Vector2(v.dot(r), v.dot(up)) / z
-				lo = lo.min(at - Vector2(FILM_BODY.x / z, 0.0))
-				hi = hi.max(at + Vector2(FILM_BODY.x / z, 0.0))
-		aim.z = clampf(maxf((hi.x - lo.x) / ((part.y - part.x) * _wide()), (hi.y - lo.y) / 1.6), tan(deg_to_rad(FILM_FOV) * 0.5), tan(deg_to_rad(FILM_FOV_MAX) * 0.5))
-		aim.x -= atan((lo.x + hi.x) * 0.5) - atan((part.x + part.y) * 0.5 * aim.z * _wide())
-		aim.y = clampf(aim.y + atan((lo.y + hi.y) * 0.5) - atan(-0.06 * aim.z), -0.7, 0.5)
+				lo = lo.min(at - Vector2(body / z, 0.0))
+				hi = hi.max(at + Vector2(body / z, 0.0))
+		aim.z = clampf(maxf((hi.x - lo.x) / (part.y - part.x), (hi.y - lo.y) / (band.y - band.x)), lens, _tan(FILM_FOV_MAX))
+		# Turning right by x moves them left by x: anything between these two keeps them inside.
+		var x := Vector2(hi.x - part.y * aim.z, lo.x - part.x * aim.z)
+		var y := Vector2(hi.y - band.y * aim.z, lo.y - band.x * aim.z)
+		aim.x -= atan(_within(0.0 if hold else (x.x + x.y) * 0.5, x))
+		aim.y = clampf(aim.y + atan(_within(0.0 if hold else (lo.y + hi.y) * 0.5 + 0.06 * aim.z, y)), -0.7, 0.5)
 	return aim
+
+
+## `v` between the ends of `span`, or its middle when there is no between.
+static func _within(v: float, span: Vector2) -> float:
+	return clampf(v, span.x, span.y) if span.x <= span.y else (span.x + span.y) * 0.5
 
 
 static func _forward(aim: Vector3) -> Vector3:
 	return Vector3(sin(aim.x) * cos(aim.y), sin(aim.y), cos(aim.x) * cos(aim.y))
 
 
-## What is wrong with the picture from direction `az`: how small the two are, whether one hides the other, whether
-## anything solid stands before them or fills the floor in front of them.
-func _film_cost(arena: ArenaMap, az: float) -> float:
-	var eye := _film_eye(arena, az)
+## What is wrong with the picture from direction `az`: how small the smaller of the two is, whether one hides the other,
+## whether anything solid stands before them or fills the floor in front of them.
+func _film_cost(arena: ArenaMap, az: float, lens: float) -> float:
+	var eye := _film_eye(arena, az, lens)
 	var a := pair[0] - eye
 	var b := pair[1] - eye
 	a.y = 0.0
 	b.y = 0.0
-	var near := minf(a.length(), b.length())
-	if near < 1.6:
+	if minf(a.length(), b.length()) < 2.0 or a.dot(b) < 0.0:
 		return 20.0
 	# Pushed up against something the lens has to open; past its widest the two do not fit.
-	var lens := _frame(eye, Vector3(az + PI, 0.0, 0.0)).z
-	if lens >= tan(deg_to_rad(FILM_FOV_MAX) * 0.5):
+	var wide := _frame(eye, Vector3(az + PI, 0.0, 0.0), _tan(lens)).z
+	if wide >= _tan(FILM_FOV_MAX):
 		return 20.0
-	var cost := maxf(a.length(), b.length()) * 0.09 + (lens / tan(deg_to_rad(FILM_FOV) * 0.5) - 1.0)
+	var tall := FILM_BODY.y * 0.5 / (maxf(a.length(), b.length()) * wide)
+	var cost := FILM_TINY * maxf(0.0, 1.0 - tall / FILM_SMALL) + FILM_BAD * maxf(0.0, wide / _tan(FILM_FOV_CALM) - 1.0)
 	if a.angle_to(b) < FILM_BODY.x / a.length() + FILM_BODY.x / b.length():
 		cost += FILM_BAD
+	if walls.is_valid():
+		for p in pair:
+			if walls.call(eye, p + Vector3(0, 1.4, 0)) >= 0.0 or walls.call(eye, p + Vector3(0, 0.6, 0)) >= 0.0:
+				cost += FILM_BAD
 	if arena == null:
 		return cost
 	for p in pair:
@@ -352,8 +455,20 @@ func _build() -> void:
 	_add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
 	_box.size = _box.get_combined_minimum_size()
 	_box.position.y = _rect.end.y - _box.size.y - 1.0 * _u
+	_measure_heading()
 	grab_default_focus()
 	queue_redraw()
+
+
+func _measure_heading() -> void:
+	var u := _u
+	var room := _box.position.y - _rect.position.y
+	var fs := UiStyle.type_px(clampf(room / u * 0.46, 8.0, clampf(_rect.size.x / u * 0.080, UiStyle.T_DISPLAY, 15.0)), u)
+	var f := UiStyle.display_font(true, 0)
+	var x := _rect.position.x + 1.0 * u + fs * (0.88 + 0.34)
+	for ch in NAME:
+		x += f.get_char_size(ch.unicode_at(0), fs).x + fs * TRACK
+	_heading = {"fs": fs, "base": _box.position.y - maxf(5.0 * u, minf((room - fs * 0.72) * 0.42, 14.0 * u)), "right": x}
 
 
 func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable) -> void:
@@ -396,21 +511,19 @@ func _draw() -> void:
 	UiArt.part(self, UiArt.FADE_R, Rect2(0, 0, w, vr.size.y), Color(0.03, 0.035, 0.05, 0.90))
 	var u := _u
 	var x := _rect.position.x + 1.0 * u
-	var room := _box.position.y - _rect.position.y
-	var fs := UiStyle.type_px(clampf(room / u * 0.46, 8.0, clampf(_rect.size.x / u * 0.080, UiStyle.T_DISPLAY, 15.0)), u)
+	var fs: int = _heading.fs
 	var f := UiStyle.display_font(true, 0)
-	var track := fs * 0.16
 	var k := 1.0 if settings.reduced_motion else ease(clampf(_t / 0.6, 0.0, 1.0), 0.4)
-	var base := _box.position.y - maxf(5.0 * u, minf((room - fs * 0.72) * 0.42, 14.0 * u))
+	var base: float = _heading.base
 	# The sheet folded in four, its quarters in the four element colours at rest.
 	var er := fs * 0.44
 	var ec := Vector2(x + er, base - fs * 0.35)
 	UiArt.glyph(self, UiStyle.Glyph.EMBLEM, ec + Vector2(0, er * 0.08), er * 1.06, Color(0, 0, 0, 0.45))
 	UiArt.glyph(self, UiStyle.Glyph.EMBLEM, ec, er, UiStyle.BRONZE_HI)
 	var px := x + er * 2.0 + fs * 0.34
-	for ch in "FOURFOLD":
+	for ch in NAME:
 		draw_string_outline(f, Vector2(px, base + fs * 0.03), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, fs / 10), Color(0.02, 0.025, 0.03, 0.35))
 		draw_string(f, Vector2(px, base), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, lerpf(0.6, 1.0, k)))
-		px += f.get_char_size(ch.unicode_at(0), fs).x + track
+		px += f.get_char_size(ch.unicode_at(0), fs).x + fs * TRACK
 	var ly := base + 1.7 * u
 	UiArt.part(self, UiArt.FADE_R, Rect2(x, ly, (px - x) * k, maxf(1.0, 0.2 * u)), UiStyle.BRONZE_HI)
