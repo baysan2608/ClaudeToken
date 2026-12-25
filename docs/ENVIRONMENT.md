@@ -125,10 +125,13 @@ light bake leaves those out.
 **Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
 `sky_share`) and `shadow_fill`, light scattered inside the court. Dusk target: shaded paving about 0.05-0.08 linear in the frame.
 
-**First frame.** Until Godot has compiled a surface's specialised pipeline it draws it with a general one. In 4.7.2's Mobile
-renderer that one leaves the directional light out (a stock box with a `StandardMaterial3D` shows it too), so the first frames
-come out sunless. `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in
+**First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.
+
+**Missing sun in cloud captures.** Under the Linux software renderer (Mesa 25.2.8 llvmpipe) surfaces can lose the sun: in the first
+frames, and for good as soon as two small lights touch them, so one lava stone darkens the whole floor. It is a bug of that driver's
+optimiser, not of the game: stock boxes with a `StandardMaterial3D` show it too, and `GALLIVM_PERF=nopt` cures it. Set that variable for
+every capture you judge light by. Apple GPUs do not use this driver.
 
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
 either a wall or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on

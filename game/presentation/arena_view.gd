@@ -24,7 +24,7 @@ const THEMES := {
 		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9, "lamp_spread": 0.0,
 		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0032, "fog_sun": 0.12,
 		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46), "walls": Vector4(0.62, 1.0, 0.26, 0.26),
-		"shadow_fill": Vector3(0.072, 0.070, 0.074), "ambient_tint": Color(0.72, 0.80, 0.97), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
+		"shadow_fill": Vector3(0.072, 0.070, 0.074), "ambient_tint": Color(0.75, 0.81, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
 		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
@@ -43,8 +43,8 @@ const PAVING_TINT := Color(0.70, 0.735, 0.755)
 const PAVING_COOL := 0.80      # 0 warm limestone .. 1 grey
 ## surface name in the dressed mesh -> [texture set, metres per tile, metallic, shader parameters]
 const SURFACES := {
-	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "joint_lift": 0.34}],
-	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32}],
+	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "joint_lift": 0.34, "tint": Color(0.91, 0.90, 0.875)}],
+	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32, "tint": Color(0.93, 0.92, 0.895)}],
 	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
 	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.12, "streaks": 0.0, "stone_tone": 0.10, "tint": Color(0.685, 0.745, 0.86)}],
 	"bronze": ["bronze", 1.0, 1.0, {"tone_range": 0.22, "streaks": 0.25}],
@@ -74,9 +74,8 @@ var _lamps := PackedVector4Array()      # lamp positions, wet themes only
 static var _veiled := false
 
 
-## Short fade-in over the very first court of a session. Until Godot has compiled a surface's specialised pipeline it draws it with
-## a general one that, in 4.7's Mobile renderer, leaves the sun out: the court would open dark and jump to full light. Covers
-## the HUD as well, takes no input, and does not delay the game.
+## Short fade-in over the very first court of a session: hides shaders still being compiled in the first frames. Covers the HUD as
+## well, takes no input, and does not delay the game. (Cloud captures without GALLIVM_PERF=nopt also open sunless: docs/ENVIRONMENT.md.)
 class Veil extends CanvasLayer:
 	const HOLD_FRAMES := 6
 	const HOLD := 0.45
@@ -252,7 +251,7 @@ func _build_light() -> void:
 	sun.shadow_blur = 1.0 + 0.5 * float(t.sun_size)
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.2
-	sun.shadow_opacity = 1.0 if theme == "dusk" else 0.8
+	sun.shadow_opacity = 1.0 if theme == "dusk" else 0.68
 	sun.directional_shadow_split_1 = 0.22
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.86
