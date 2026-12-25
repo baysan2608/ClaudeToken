@@ -16,8 +16,8 @@ The game opens on its title screen, with a demonstration duel running behind it
 **Continue** afterwards, and names what it starts: the next open item of the
 Training Path, or Free Spar once everything is done. Below it: **Training Path**,
 **Practice**, **Settings**, then **Controls** and **Look** side by side. On a
-new save one more line in the corner, **Motion and speed options**, leads to
-Settings > Assist.
+new save one plain line in a corner (bottom right, or top right where the menu is
+in the way), **Motion and speed options**, leads to Settings > Assist.
 
 The first item is a lesson, "Footwork", and each item leads to the next: two more
 lessons, a trial, then the first duel. A lesson explains one step at a time under
@@ -57,12 +57,15 @@ quiet, and finishing "Footwork" puts it away as well.
 
 | Option | What it does |
 |---|---|
-| **Fight speed** 100 / 85 / 75 % | The whole fight runs slower: same rules, same timing windows counted in the fight's own time, so there is more real time for each. Menus and the title stay at full speed. A fight with any slowed stretch saves silver at most (a Gauntlet run counts as one fight). |
+| **Fight speed** 100 / 85 / 75 % | The whole fight runs slower: same rules, same timing windows counted in the fight's own time, so there is more real time for each. Menus and the title stay at full speed. A fight with any slowed stretch saves silver at most and sets no best time or score (a Gauntlet run counts as one fight). |
 | **Guard** Hold / Tap | Tap: one press raises the guard, the next lowers it. The press still opens the deflection window. Attacking, evading or the technique lower it. |
 | **Technique** Hold / Tap | Tap: one tap starts it; touch and drag again to aim, lift to release (keys and pad: press again to release). Evading, guarding or Cancel end it. |
 | **Reduced motion**, **Slow motion on a perfect deflect** | As named. |
 
-The simulation sees held and released buttons either way.
+The simulation sees held and released buttons either way. Lessons, objectives
+and trial terms are worded for the choice (`UiText.TAP_HINTS`, `TAP_STEPS`,
+`TAP_OBJECTIVES`: a new line that says "hold" about Guard or the technique needs
+a tap version there).
 
 ### Look
 
@@ -73,12 +76,14 @@ can be looked at, not worn.
 
 | Set | Opens with |
 |---|---|
-| Court indigo | from the start |
-| Cobalt / Plum / Forest / Saffron / Chalk | silver against Mason / Tide / Ember / Vane / Warden |
+| Indigo | from the start |
+| Rain / Plum / Forest / Saffron / Chalk | silver against Mason / Tide / Ember / Vane / Warden |
 | Laurel | a cleared Gauntlet |
 
-Free play (Practice) also offers the court (Terrace, Cistern) and the light
-(Dusk, Storm); duels, trials and lessons keep their own.
+The sets change tunic and wraps; collar, trim and sash carry the element in hand.
+
+Right under the two Free play cards (Practice) are the court (Terrace, Cistern)
+and the light (Dusk, Storm); duels, trials and lessons keep their own.
 
 ### Touch (iPhone / iPad)
 
@@ -128,7 +133,8 @@ Things worth knowing:
   fills with what you carry (heat drawn from lava, or water), then health, Focus
   (quarter marks) and Balance, on a soft dark plate so they read over any sky.
   Health at 30 or below turns the heart red and darkens the screen edges with a
-  dim red vignette (Flashes scales its pulse); below 15 Focus the gauge and the dial warn you. The
+  dark red vignette, clear over the middle and light along the bottom (Flashes
+  scales its pulse); below 15 Focus the gauge and the dial warn you. The
   words name the more urgent of the two: health first.
 - **Below it**, the one place for words: the objective card when a scenario
   starts, then coach hints and notices. A hint shrinks to one line while an
@@ -508,7 +514,9 @@ Prompts are characters of `res://ui/art/pad_glyphs.ttf`
 `Input.vibrate_handheld(duration_ms, amplitude)` and respects the haptics
 setting. Godot only exposes duration and amplitude; true Core Haptics patterns
 (transient + continuous events, sharpness curves) need a native iOS plugin.
-`Haptics._emit` is the one place to swap that in later.
+`Haptics._emit` is the one place to swap that in later. The pad's motors get the
+same pulses; for a blow (`Haptics.strike`) the HUD reads its weight off the same
+events (`PlayerInputHub.note_blow`, which mirrors `Impact.feel`).
 
 ### Tests and screenshots
 

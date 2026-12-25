@@ -6,6 +6,7 @@ extends SceneTree
 
 const INTERFACE := "res://tests/ui/test_interface.gd"
 const MATCH := "res://tests/ui/test_match_ui.gd"
+const COMFORT := "res://tests/ui/test_comfort.gd"
 const TESTS := {
 	INTERFACE: ["test_hud_and_touch_controls_never_overlap", "test_coach_cards_fit_every_screen", "test_tablets_are_held_higher",
 		"test_marker_label_never_overlaps_cards_or_controls", "test_brackets_stand_around_the_whole_rival",
@@ -13,6 +14,8 @@ const TESTS := {
 	MATCH: ["test_result_card_fits_every_screen_and_hand", "test_name_plate_fits_beside_the_portrait",
 		"test_knockout_call_takes_the_free_corner", "test_strips_stand_clear_under_the_rival", "test_lesson_card_fits_and_points",
 		"test_title_films_both_fighters_beside_the_menu", "test_rival_cards_hold_what_is_on_them"],
+	COMFORT: ["test_look_page_wears_only_open_sets", "test_look_page_words_are_whole_and_readable_in_every_state",
+		"test_free_practice_takes_the_chosen_court_and_light", "test_the_first_start_line_is_plain_text_in_a_corner"],
 	"res://tests/windows/test_resize.gd": [],
 }
 ## What the camera does not do yet in a window taller than wide (docs/PERF.md, "Window shapes"). Take a line out once it does.

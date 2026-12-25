@@ -49,8 +49,6 @@ var controls_suppressed: bool = false:
 			controls_suppressed = v
 			_refresh_touch_visibility()
 
-## A blow (Haptics.strike): its strength is not passed on, so one firm pulse stands for every one.
-const STRIKE_PULSE := [40, 0.75]
 
 ## Device the player used last: "touch", "keys" or "pad" (hint texts follow it).
 var last_device := "keys"
@@ -67,6 +65,9 @@ var _fd := InputFrame.new()
 var _touch_wanted := false
 var _gamepad_active := false
 var _pulses := 0              # Haptics.pulse_count already passed on to the pad
+## The weight (0..1) of the blow behind the last "strike" pulse, and the pulse it was noted for.
+static var _blow := 0.5
+static var _blow_pulse := -1
 var _hud_layer: CanvasLayer
 var _panel_layer: CanvasLayer
 
@@ -165,15 +166,35 @@ func _process(_dt: float) -> void:
 	_pulses = Haptics.pulse_count
 	if last_device != "pad" or Pads.device < 0:
 		return
-	var r := rumble(Haptics.last_kind)
+	var r := rumble(Haptics.last_kind, _blow)
 	Input.start_joy_vibration(Pads.device, r.x, r.y, r.z)
 
 
-## (weak motor, strong motor, seconds) for a kind of pulse.
-static func rumble(kind: String) -> Vector3:
-	var spec: Array = Haptics.KINDS.get(kind, STRIKE_PULSE)
-	var amp: float = spec[1]
-	var secs := maxf(0.06, float(spec[0]) * 0.001 * 2.5)      # motors need longer than a phone's tap to be felt
+## This tick's events, after Impact has pulsed for them (Game's order). Haptics keeps no strength, so it is read off
+## the same events the same way: what lands on the player whole, what the player lands a little less.
+static func note_blow(events: Array[Dictionary], player_id: int) -> void:
+	if Haptics.pulse_count == _blow_pulse or Haptics.last_kind != "strike":
+		return
+	var hand := 0.0
+	for e in events:
+		var p := Impact.power(e)
+		if int(e.get("actor", -1)) == player_id:
+			hand = maxf(hand, p)
+		elif int(e.get("attacker", -1)) == player_id:
+			hand = maxf(hand, p * 0.7)
+	if hand > 0.0:
+		_blow = hand
+		_blow_pulse = Haptics.pulse_count
+
+
+## (weak motor, strong motor, seconds) for a kind of pulse; "strike" goes by the weight of the blow, as on a phone.
+static func rumble(kind: String, blow: float = 0.5) -> Vector3:
+	var amp := lerpf(0.28, 1.0, clampf(blow, 0.0, 1.0))
+	var ms := lerpf(12.0, 58.0, clampf(blow, 0.0, 1.0))
+	if Haptics.KINDS.has(kind):
+		ms = Haptics.KINDS[kind][0]
+		amp = Haptics.KINDS[kind][1]
+	var secs := maxf(0.06, ms * 0.001 * 2.5)      # motors need longer than a phone's tap to be felt
 	return Vector3(amp * 0.7, amp if amp >= 0.7 else amp * 0.4, secs)
 
 

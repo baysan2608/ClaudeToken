@@ -85,6 +85,38 @@ const HINTS := {
 	"les_melt 2": {"any": "Let go to pour. A hot wave bends to your target"},
 	"les_draw 1": {"any": "Tap ATTACK before the heat fades. If it runs out, draw again"},
 }
+## The same lines for a Guard or a Technique set to tap (Settings > Assist): [which of the two, words]. Keys are "lesson
+## step" for a hint, "lesson step title" for a step's short name, and a scenario id for an objective or a trial's "how".
+const TAP_HINTS := {
+	"les_guard 0": ["guard", "Tap GUARD: with Earth selected a wall comes up in front of you"],
+	"les_earth 2": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
+	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
+	"les_ice 1": ["tech", "Switch to FIRE and tap the technique by the ice"],
+	"les_ice 2": ["guard", "WATER, then tap GUARD: the shield boils off, not you"],
+	"les_melt 0": ["tech", "Stand close and tap the technique"],
+	"les_melt 2": ["tech", "Tap again to pour. A hot wave bends to your target"],
+	"les_draw 0": ["tech", "Face the lava and tap the technique"],
+}
+const TAP_STEPS := {"les_melt 1": ["tech", "Wait until it melts"]}
+const TAP_OBJECTIVES := {
+	"les_guard": ["guard", "Tap GUARD to block. Tap it just before impact to turn the stone around."],
+	"les_melt": ["tech", "FIRE technique on a stone: tap, wait until it is liquid, aim, tap again"],
+	"molten_exchange": ["tech", "Tap the Fire technique on the incoming stone. When it melts, tap again to pour it back."],
+	"boulder": ["tech", "Tap the Fire technique on each stone. The 200 kg boulder is too heavy to lift."],
+	"lava_paths": ["tech", "Tap the Fire technique on a stone and wait until it melts. Drag to aim, tap again to pour."],
+	"cold_hands": ["tech", "Tap the Fire technique on a pool to draw its heat. When you are full, use it on nothing to vent."],
+}
+
+
+## `words`, or their tap-mode version from `table` when the control they speak of is set to tap.
+static func _as_set(table: Dictionary, key: String, words: String) -> String:
+	var v: Array = table.get(key, [])
+	if v.is_empty():
+		return words
+	var s := GameSettings.current()
+	return v[1] if (s.guard_tap if v[0] == "guard" else s.tech_tap) else words
+
+
 ## Words in a hint that name a control, and what they are called on a keyboard and on a controller. Touch keeps the word:
 ## the control itself glows.
 const CONTROL_WORDS := {
@@ -124,7 +156,19 @@ static func short_objective(scenario_id: String, full: String) -> String:
 
 ## The scenario's own line is the fallback for one that has no entry here yet.
 static func objective(scenario_id: String, fallback: String) -> String:
-	return "%s. %s" % [trial_goal(scenario_id), TRIAL[scenario_id][1]] if TRIAL.has(scenario_id) else OBJECTIVE.get(scenario_id, fallback)
+	if TRIAL.has(scenario_id):
+		return "%s. %s" % [trial_goal(scenario_id), trial_how(scenario_id)]
+	return _as_set(TAP_OBJECTIVES, scenario_id, OBJECTIVE.get(scenario_id, fallback))
+
+
+## How a trial is done, in a sentence or two.
+static func trial_how(id: String) -> String:
+	return _as_set(TAP_OBJECTIVES, id, TRIAL[id][1])
+
+
+## A lesson step's short name.
+static func step_title(lesson_id: String, step: int, text: String) -> String:
+	return _as_set(TAP_STEPS, "%s %d" % [lesson_id, step], text)
 
 
 ## What a trial counts, with its number: "Send back 3 stones".
@@ -160,10 +204,11 @@ static func clock(v: float) -> String:
 
 
 static func lesson_hint(lesson_id: String, step: int, text: String, device: String) -> String:
-	var own: Dictionary = HINTS.get("%s %d" % [lesson_id, step], {})
+	var key := "%s %d" % [lesson_id, step]
+	var own: Dictionary = HINTS.get(key, {})
 	if own.has(device):
 		return Pads.fill(own[device]) if device == "pad" else own[device]
-	text = own.get("any", text)
+	text = _as_set(TAP_HINTS, key, own.get("any", text))
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])

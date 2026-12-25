@@ -89,7 +89,7 @@ func _lesson(l: Dictionary) -> void:
 			UiStyle.VERDIGRIS.lightened(0.25) if s.done else (UiStyle.BRONZE_HI if s.current else UiStyle.INK_DIM), 4.0 * u))
 		var v := MenuWidgets.vbox(0.1 * u)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_child(MenuWidgets.body(s.text, u, UiStyle.INK if s.current else UiStyle.INK_DIM, s.current))
+		v.add_child(MenuWidgets.body(UiText.step_title(l.id, i, s.text), u, UiStyle.INK if s.current else UiStyle.INK_DIM, s.current))
 		if s.current:
 			v.add_child(MenuWidgets.body(UiText.lesson_hint(l.id, i, s.hint, state.get("device", "touch")), u))
 		h.add_child(v)

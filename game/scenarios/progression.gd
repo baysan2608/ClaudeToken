@@ -145,6 +145,8 @@ func medal(item_id: String) -> int:
 
 ## Keeps the most points ever made. Returns true when these are the most.
 func keep_score(item_id: String, points: int) -> bool:
+	if FightSpeed.assisted():
+		return false       # a slowed run sets no record (Settings > Assist)
 	if points <= int(best_score.get(item_id, 0)):
 		return false
 	best_score[item_id] = points
@@ -164,7 +166,7 @@ func finish_item(item_id: String, rank: int = 0, secs: float = 0.0) -> bool:
 		var opened := Looks.news(before, self)
 		if opened != "":
 			Looks.fresh_news = opened
-	if secs > 0.0:
+	if secs > 0.0 and not FightSpeed.assisted():     # nor does a slowed fight
 		best_time[item_id] = minf(float(best_time.get(item_id, INF)), secs)
 	save()
 	return better

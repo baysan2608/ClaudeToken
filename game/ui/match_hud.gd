@@ -157,7 +157,7 @@ func _outcome() -> Dictionary:
 		var won: bool = m.won
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
 		var pts := rounded_points(m) if won else {}
-		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best},
+		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best and not FightSpeed.assisted()},
 			{"name": "Damage taken", "value": m.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": m.perfects, "unit": ""}]
 		if won:
 			for i in 3:
@@ -173,7 +173,7 @@ func _outcome() -> Dictionary:
 		var line := {"gold": "Gold. Only your own time is left to beat", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
 		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
 			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "",
-			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best}] as Array[Dictionary],
+			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best and not FightSpeed.assisted()}] as Array[Dictionary],
 			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
 			"next": _next_line(t), "again": "Try again"}
 	return {}
@@ -181,7 +181,7 @@ func _outcome() -> Dictionary:
 
 ## "Best 0:26" beside a time that did not beat it, "New best" beside one that did.
 func _best_note(d: Dictionary, minutes: bool) -> String:
-	if d.new_best:
+	if d.new_best and not FightSpeed.assisted():
 		return "New best"
 	return "" if float(d.best_time) <= 0.0 else "Best %s" % (UiText.clock(d.best_time) if minutes else "%.1f" % d.best_time)
 
@@ -562,7 +562,7 @@ func terms_up() -> bool:
 func _terms_lines(w: float) -> Array[Array]:
 	var out: Array[Array] = []
 	for q: Array in [[String(trial_info.title).to_upper(), UiStyle.display_font(true, 3), minf(TERMS_TITLE_MM, w / _u * 0.105)],
-			[UiText.trial_goal(trial_info.id), UiStyle.body_font(true), TERMS_GOAL_MM], [UiText.TRIAL[trial_info.id][1], UiStyle.body_font(), UiStyle.T_BODY]]:
+			[UiText.trial_goal(trial_info.id), UiStyle.body_font(true), TERMS_GOAL_MM], [UiText.trial_how(trial_info.id), UiStyle.body_font(), UiStyle.T_BODY]]:
 		var fs := _fs(q[2])
 		out.append([q[0], q[1], fs, (q[1] as Font).get_multiline_string_size(q[0], HORIZONTAL_ALIGNMENT_CENTER, w, fs).y])
 	return out

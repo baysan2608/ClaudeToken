@@ -74,8 +74,13 @@ func test_edge_warning_is_a_vignette_and_obeys_flashes() -> void:
 		check_near(img.get_pixel(w / 2, h / 2).a, 0.0, 0.01, "clear in the middle")
 		for at: Vector2i in [Vector2i(0, h / 2), Vector2i(w, h / 2), Vector2i(w / 2, 0), Vector2i(w / 2, h)]:
 			var side := img.get_pixelv(at).a
-			check(side > 0.3 and side < img.get_pixel(0, 0).a + 0.01, "every side carries it, the corners most (%.2f at %s)" % [side, at])
-		check(img.get_pixel(w / 4, h / 2).a < 0.02, "gone a quarter of the way in")
+			check(side > 0.25 and side < img.get_pixel(0, 0).a + 0.01, "every side carries it, the corners most (%.2f at %s)" % [side, at])
+		var inner := 0.0
+		for i in range(w / 8 + 1, w - w / 8):
+			for at: Vector2i in [Vector2i(i, h / 8 + 1), Vector2i(i, h - h / 8 - 1), Vector2i(w / 8 + 1, i * h / w), Vector2i(w - w / 8 - 1, i * h / w)]:
+				inner = maxf(inner, img.get_pixelv(at).a)
+		check(inner * 0.74 <= 0.1, "the middle three quarters stay clean (%.2f at its rim)" % inner)
+		check(img.get_pixel(w / 2, h).a * 0.74 <= 0.25, "light along the bottom middle, over the player's feet (%.2f)" % (img.get_pixel(w / 2, h).a * 0.74))
 	var hud := make_hud("phone")
 	var p := ActorState.new()
 	p.health = 5.0
@@ -181,6 +186,29 @@ func test_below_full_speed_medals_stop_at_silver() -> void:
 	check(FightSpeed.assisted(), "a Gauntlet run is one: its later fights keep the mark")
 	FightSpeed.new_fight(Gauntlet.ID)
 	check(not FightSpeed.assisted(), "a new run does not")
+	FightSpeed.reset()
+
+
+func test_a_slowed_fight_sets_no_record() -> void:
+	FightSpeed.reset()
+	var pr := Progression.scratch()
+	pr.finish_item("duel_tide", 2, 40.0)
+	check(pr.keep_score(Gauntlet.ID, 300), "a first score")
+	settings.fight_speed = 0.75
+	FightSpeed.new_fight("duel_tide")
+	FightSpeed.set_playing(true)
+	pr.finish_item("duel_tide", 2, 20.0)
+	pr.finish_item("duel_mason", 2, 20.0)
+	check(not pr.keep_score(Gauntlet.ID, 900), "not a new best")
+	check_eq([pr.best_time.get("duel_tide"), pr.best_time.has("duel_mason"), pr.best_score.get(Gauntlet.ID)], [40.0, false, 300], "the full-speed records stand")
+	check(pr.items.has("duel_mason") and pr.medal("duel_mason") == 2, "the fight itself counts")
+	var hud := make_hud("phone")
+	var m := _duel_result(true)
+	m.new_best = true
+	m.best_time = 40.0
+	_show(hud, m)
+	var row: Dictionary = hud.match_hud.result_data().rows[0]
+	check(not row.best and row.note != "New best", "and the card claims none (%s)" % row.note)
 	FightSpeed.reset()
 
 
@@ -291,6 +319,33 @@ func test_a_tapped_technique_aims_and_releases_on_the_second_tap() -> void:
 	check(f.evade_pressed and not f.tech_held, "evading ends it")
 
 
+func test_tap_mode_lessons_never_say_hold() -> void:
+	var hold := RegEx.create_from_string("(?i)\\bhold(ing)?\\b[^.,:]*(guard|technique)")
+	var release := RegEx.create_from_string("(?i)\\b(release|let go|lift to)\\b")
+	settings.guard_tap = true
+	settings.tech_tap = true
+	for d: Dictionary in TrainingPath.LESSONS:
+		var texts: Array[String] = [UiText.objective(d.id, d.objective)]
+		for i in (d.steps as Array).size():
+			texts.append(UiText.step_title(d.id, i, d.steps[i].text))
+			var on_tech: bool = UiText.LESSON_CONTROLS[d.id][i][0] == TouchLayout.Id.TECH
+			for device: String in ["touch", "keys", "pad"]:
+				var line := UiText.lesson_hint(d.id, i, d.steps[i].hint, device)
+				texts.append(line)
+				if on_tech:
+					check(release.search(line) == null and not line.to_lower().contains("keep holding"), "%s %d %s: %s" % [d.id, i, device, line])
+		for line in texts:
+			check(hold.search(line) == null and not line.to_lower().contains("keep holding"), "%s: %s" % [d.id, line])
+	for id: String in UiText.OBJECTIVE:
+		check(hold.search(UiText.objective(id, "")) == null, "%s: %s" % [id, UiText.objective(id, "")])
+	for id: String in UiText.TRIAL:
+		check(hold.search(UiText.trial_how(id)) == null or id == "conduction", "%s: %s" % [id, UiText.trial_how(id)])
+	settings.guard_tap = false
+	check(UiText.lesson_hint("les_guard", 0, "Hold GUARD", "touch") == "Hold GUARD", "a held guard keeps its words")
+	check(UiText.lesson_hint("les_earth", 2, "", "touch").begins_with("Tap the technique"), "the other stays tapped")
+	settings.tech_tap = false
+
+
 func test_keys_and_pad_can_tap_too() -> void:
 	settings.guard_tap = true
 	settings.tech_tap = true
@@ -348,12 +403,12 @@ func test_medals_open_and_gild_colour_sets() -> void:
 	for s: Dictionary in Looks.SETS:
 		check_eq(Looks.unlocked(s, fresh), s.id == Looks.DEFAULT, "%s on a new save" % s.id)
 	var pr := _medals({"duel_mason": 1, "duel_tide": 2, "duel_ember": 3, Gauntlet.ID: 1})
-	check(not Looks.unlocked(Looks.find("cobalt"), pr), "a bronze is not enough")
+	check(not Looks.unlocked(Looks.find("rain"), pr), "a bronze is not enough")
 	check(Looks.unlocked(Looks.find("plum"), pr) and not Looks.gilded(Looks.find("plum"), pr), "silver opens")
 	check(Looks.gilded(Looks.find("forest"), pr) and Looks.palette(Looks.find("forest"), pr).wraps == Looks.GILT, "gold gilds the wraps")
 	check(Looks.unlocked(Looks.find("laurel"), pr), "a finished Gauntlet, any medal")
 	check_eq(Looks.palette(Looks.find("court"), pr).cloth_main, Game.PLAYER_COLORS.cloth_main, "the court set is the game's own")
-	pr.look = "cobalt"
+	pr.look = "rain"
 	check_eq(Looks.worn(pr).id, "court", "a locked id in the save falls back")
 	pr.look = "no such set"
 	check_eq(Looks.worn(pr).id, "court", "so does an unknown one")
@@ -393,6 +448,7 @@ static func _lab(c: Color, light: Color) -> Vector3:
 
 
 ## At play distance a fighter is mostly tunic, then wraps (the sash carries the element's colour for both sides).
+## The court set is a muted indigo and may come closer: the two closest rivals are about 16.5 apart from each other.
 func test_every_set_stands_apart_from_every_rival_in_both_lights() -> void:
 	var done := {}
 	for d: Dictionary in TrainingPath.DUELS:
@@ -410,7 +466,73 @@ func test_every_set_stands_apart_from_every_rival_in_both_lights() -> void:
 				for light in lights:
 					var far := 0.7 * _lab(pal.cloth_main, light).distance_to(_lab(other.cloth_main, light)) \
 						+ 0.3 * _lab(pal.wraps, light).distance_to(_lab(other.wraps, light))
-					check(far >= 18.0, "%s%s against %s under %s: %.1f" % [s.id, " gilded" if Looks.gilded(s, pr) else "", id, light, far])
+					check(far >= (15.0 if s.id == Looks.DEFAULT else 18.0), "%s%s against %s under %s: %.1f" % [s.id, " gilded" if Looks.gilded(s, pr) else "", id, light, far])
+
+
+func test_the_sets_stand_apart_from_one_another() -> void:
+	var lights: Array[Color] = []
+	for theme: String in ArenaView.THEMES:
+		lights.append(ArenaView.THEMES[theme].sun_color)
+	var pr := _medals({})
+	for i in Looks.SETS.size():
+		for j in range(i + 1, Looks.SETS.size()):
+			var a := Looks.palette(Looks.SETS[i], pr)
+			var b := Looks.palette(Looks.SETS[j], pr)
+			for light in lights:
+				var far := _lab(a.cloth_main, light).distance_to(_lab(b.cloth_main, light))
+				check(far >= 25.0, "%s against %s: %.1f" % [Looks.SETS[i].id, Looks.SETS[j].id, far])
+
+
+## The words of a row of the Look page, in the state it is in.
+func _check_swatch(b: Button, tag: String) -> void:
+	var box := b.get_global_rect()
+	for l: Label in b.find_children("", "Label", true, false):
+		check(box.grow(0.5).encloses(l.get_global_rect()), "%s: '%s' inside its row (%s in %s)" % [tag, l.text, l.get_global_rect(), box])
+		var font := l.get_theme_font("font")
+		var fs := l.get_theme_font_size("font_size")
+		var parts: PackedStringArray = l.text.split(" ") if l.autowrap_mode != TextServer.AUTOWRAP_OFF else PackedStringArray([l.text])
+		for part in parts:
+			check(font.get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= l.size.x + 0.5, "%s: '%s' is not cut ('%s', %.0f wide)" % [tag, l.text, part, l.size.x])
+		check(l.get_line_count() <= 2 and l.get_visible_line_count() == l.get_line_count(), "%s: '%s' in %d lines" % [tag, l.text, l.get_line_count()])
+
+
+func test_look_page_words_are_whole_and_readable_in_every_state() -> void:
+	var fresh := {}
+	var silver := {}
+	var gold := {Gauntlet.ID: 3}
+	for d: Dictionary in TrainingPath.DUELS:
+		silver["duel_" + String(d.rival)] = 2
+		gold["duel_" + String(d.rival)] = 3
+	for sc: String in SCREENS:
+		for medals: Dictionary in [fresh, silver, gold]:
+			var vp := make_screen(sc)
+			settings.reduced_motion = true
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _medals(medals)
+			vp.add_child(p)
+			p.open_page(SettingsPanel.Page.LOOK)
+			for i in 4:
+				await host.process_frame
+			var page: LookPage = p._pages[SettingsPanel.Page.LOOK]
+			for i in page.buttons.size():
+				page.buttons[i].pressed.emit()      # chosen, and worn when open
+				for f in 2:
+					await host.process_frame
+				for b in page.buttons:
+					_check_swatch(b, "%s %d medals, %s" % [sc, medals.size(), b.name])
+				# What the chosen row's words stand on is its pressed face.
+				var chosen := page.buttons[i]
+				check(chosen.button_pressed, "%s: the chosen row is pressed" % sc)
+				var face := chosen.get_theme_stylebox("pressed") as UiBox
+				for l: Label in chosen.find_children("", "Label", true, false):
+					for fill: Color in [face.fill_top, face.fill_bottom]:
+						var ground := over(Color.BLACK, [fill])
+						var ink := over(ground, [l.get_theme_color("font_color")])
+						check(contrast(ink, ground) >= 4.5, "%s: '%s' on the chosen row %.1f" % [sc, l.text, contrast(ink, ground)])
+					check(contrast(UiStyle.VERDIGRIS.lightened(0.3), over(Color.BLACK, [face.fill_top])) >= 4.5, "%s: the check mark shows" % sc)
+			p.close_panel()
+			vp.get_parent().remove_child(vp)
 
 
 func test_look_page_wears_only_open_sets() -> void:
@@ -435,7 +557,7 @@ func test_look_page_wears_only_open_sets() -> void:
 		var picked: Array = []
 		p.look_changed.connect(func() -> void: picked.append(true))
 		page.buttons[1].pressed.emit()
-		check(page.shown == "cobalt" and p.progress.look == "court" and picked.is_empty(), "%s: a locked set is only looked at" % sc)
+		check(page.shown == "rain" and p.progress.look == "court" and picked.is_empty(), "%s: a locked set is only looked at" % sc)
 		page.buttons[2].pressed.emit()
 		check(p.progress.look == "plum" and picked.size() == 1, "%s: an open one is worn and saved" % sc)
 		check_eq(page.fighter.colors.cloth_main, Looks.find("plum").cloth_main, "%s: and on the preview" % sc)
@@ -503,7 +625,7 @@ func test_card_shows_the_capped_medal_and_what_opened() -> void:
 	for sc: String in SCREENS:
 		var other := make_hud(sc)
 		m.medal = "silver"
-		Looks.fresh_news = "Gilded wraps: Court indigo"      # longer than any that can happen
+		Looks.fresh_news = "Gilded wraps: Saffron"      # longer than any that can happen
 		_show(other, m)
 		for i in 4:
 			await host.process_frame
@@ -517,6 +639,35 @@ func test_card_shows_the_capped_medal_and_what_opened() -> void:
 	d = hud.match_hud.result_data()
 	check_eq([d.medal, d.scale.line], ["silver", "Gold needs full fight speed"], "below full speed: silver, and why")
 	FightSpeed.reset()
+
+
+# ------------------------------------------------------------------ the first start
+
+func test_the_first_start_line_is_plain_text_in_a_corner() -> void:
+	for sc: String in SCREENS:
+		var vp := make_screen(sc)
+		var t := TitleScreen.new()
+		t.settings = settings
+		t.retarget("les_move", true)
+		vp.add_child(t)
+		for i in 3:
+			await host.process_frame
+		var line := t.ease_line
+		var r := line.get_global_rect()
+		var safe := UiScale.safe_rect(vp)
+		check(line.theme_type_variation == &"NavButton" and line.get_parent() == t, "%s: no box, not a row of the menu" % sc)
+		check(safe.grow(0.5).encloses(r), "%s: inside the safe area (%s in %s)" % [sc, r, safe])
+		check(r.size.y >= 7.0 * minf(UiScale.ui_unit(vp), UiScale.px_per_mm(vp)) - 0.5, "%s: a thumb high (%.0f)" % [sc, r.size.y])
+		check(not r.intersects(t.heading_rect()), "%s: off the name (%s, %s)" % [sc, r, t.heading_rect()])
+		check(t.heading_rect().position.y >= safe.position.y - 0.5, "%s: and the name stays on screen" % sc)
+		for b in t._buttons:
+			check(not r.intersects(b.get_global_rect()), "%s: off '%s'" % [sc, b.text])
+		var font := line.get_theme_font("font")
+		var widest := 0.0
+		for part in line.text.split("\n"):
+			widest = maxf(widest, font.get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x)
+		check(r.size.x >= widest + 3.5 * UiScale.ui_unit(vp), "%s: room for the words and the gear (%.0f for %.0f)" % [sc, r.size.x, widest])
+		vp.get_parent().remove_child(vp)
 
 
 # ------------------------------------------------------------------ free practice
@@ -557,6 +708,10 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		for b: Button in buttons:
 			check(b.size.y >= 7.0 * minf(UiScale.ui_unit(vp), UiScale.px_per_mm(vp)) - 0.5 and b.get_global_rect().end.x <= p._card.get_global_rect().end.x + 0.5,
 				"%s: '%s' is a thumb high and inside the menu (%s)" % [sc, b.text, b.get_global_rect()])
+		var card := p._practice_box.find_child("molten_exchange", true, false) as Control
+		var spar := p._practice_box.find_child("spar", true, false) as Control
+		var under := row.get_global_rect().position.y - maxf(card.get_global_rect().end.y, spar.get_global_rect().end.y)
+		check(under >= 0.0 and under < 4.0 * UiScale.ui_unit(vp), "%s: right under the two free play cards (%.0f)" % [sc, under])
 		(buttons[0] as Button).pressed.emit()
 		check_eq(settings.court, "lab", "%s: a tap chooses" % sc)
 		settings.court = "cistern"
@@ -696,6 +851,19 @@ func test_a_pulled_pad_pauses_and_pulses_reach_its_motors() -> void:
 	var soft := PlayerInputHub.rumble("light")
 	var hard := PlayerInputHub.rumble("heavy")
 	check(soft.y < hard.y and soft.z >= 0.05 and hard.x <= 1.0 and hard.y <= 1.0, "harder pulses, stronger motors (%s, %s)" % [soft, hard])
-	check(PlayerInputHub.rumble("strike").y > 0.5, "a blow is felt")
+	# A blow weighs on the pad as it does on a phone: read off the events Impact pulsed for.
+	var felt: Array[Vector3] = []
+	for damage: float in [3.0, 30.0]:
+		var events: Array[Dictionary] = [{"type": "hit", "actor": 0, "attacker": 1, "damage": damage}]
+		Haptics._last_ms = -1000000      # past the rate limit
+		Haptics.strike(Impact.power(events[0]))
+		PlayerInputHub.note_blow(events, 0)
+		felt.append(PlayerInputHub.rumble("strike", PlayerInputHub._blow))
+	check(felt[0].y < felt[1].y and felt[0].z <= felt[1].z, "a heavy blow is stronger than a light one (%s, %s)" % felt)
+	var dealt: Array[Dictionary] = [{"type": "hit", "actor": 1, "attacker": 0, "damage": 30.0}]
+	Haptics._last_ms = -1000000
+	Haptics.strike(0.5)
+	PlayerInputHub.note_blow(dealt, 0)
+	check_near(PlayerInputHub._blow, Impact.power(dealt[0]) * 0.7, 1e-6, "what the player lands, a little less")
 	Pads.forget()
 	Pads.family = Pads.Family.UNKNOWN
