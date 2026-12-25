@@ -545,9 +545,29 @@ func test_the_ending_stands_still_with_reduced_motion() -> void:
 	await _frames(30)
 
 
+func test_a_quick_strike_is_seen_before_it_comes() -> void:
+	for q: Array in [["duel_ember@1", "flare"], ["duel_vane@1", "gust"], ["duel_tide@1", "lash"]]:
+		await _fight(q[0])
+		var r := g.opponent
+		g.player.pos = r.pos + r.forward() * 2.6
+		g.player.pos.y = r.pos.y
+		g.ai._next_attack = 1e9
+		_must(g.ai.quick_strike(q[1], int(AiPlays.DEFS[q[1]].element)), "%s can be begun" % q[1])
+		var fv: FighterView = g.fighters[r.id]
+		_must(await _until(func() -> bool: return fv._one_shot == FxDirector.READY[q[1]] and fv._one_shot_t > 0.0, 6), "%s: the rival takes the ready pose (%s)" % [q[1], fv._one_shot])
+		var ticks := 0
+		while r.action == null and ticks < 60:
+			await _frames(1)
+			ticks += 1
+		_must(ticks >= 8 and ticks < 26, "%s: and holds it for %d ticks" % [q[1], ticks])
+		await _frames(2)
+		_must(fv._one_shot != FxDirector.READY[q[1]] or fv._one_shot_t <= 0.0, "%s: then the blow has the body" % q[1])
+
+
 func test_what_the_rivals_say() -> void:
 	g.activity._met.clear()
 	await _play("duel_mason")
+	await _frames(3)
 	var say: Array = g.match_info().say
 	_must(say.size() == 2 and say[0].text == Story.text("mason.before.them"), "a first meeting begins with an exchange")
 	_must(g.hud.match_hud._plate_line().contains(say[0].text), "which stands on the name plate")

@@ -36,13 +36,19 @@ action goes through `ActorIntent`. They see threats only after a reaction delay.
 |---|---|---|---|---|
 | Relaxed | 0.48 s | 42 % | slow, few combos; lets you get up and come close | long |
 | Standard | 0.34 s | 28 % | personality as written | normal |
-| Expert | 0.23 s | 5 % | fast, chains, punishes | short |
+| Expert | 0.26 s | 5 % | fast, chains, punishes | short |
+
+**Quick strikes are announced.** Flare, gust and lash take 0.08 to 0.15 s from the first movement to the blow. Before the button is pressed
+the rival stands planted in a ready pose with a sound of its own (`telegraph` event with `move`), so that the whole warning is `warn` in
+`Rivals.LEVELS`: 0.5 s on Relaxed, 0.37 s on Standard; on Expert there is only the movement. Stepping out of reach is an answer: except on
+Relaxed they then keep the blow back.
 
 The level is one setting for all duels (`Progression.difficulty`). An id can pin it: `duel_mason@2`.
 
 `signature` in the data names the plays a rival is known for; `test_rivals.gd` wants each about once a round at every level.
-`entrance` is what they show during the match intro, with their own body and through `ActorIntent`. It is broken off before
-anything flies, and the round then starts level (Focus, water, ground). `portrait` is where the intro camera stands for them.
+The entrance is the rival's own clip (`FighterView.play_entrance`) with a little of their element at the hands
+(`FxDirector.flourish`). `entrance` in the data is the fallback for a fighter without one: held buttons through `ActorIntent`, broken off
+before anything flies, and the round then starts level (Focus, water, ground). `portrait` is where the intro camera stands for them.
 
 A brain sleeps (`AiBrain.asleep`) whenever nobody may act, so nothing is planned during an entrance. "Fight" calls `begin_round()`:
 clean slate, first strike of their own after 1.0 to 1.8 s (1.6 times that on Relaxed), no lightning in the first 4 s.
@@ -57,6 +63,9 @@ water, corners and (while you charge a bolt) anything conductive.
 
 intro 3.4 s (1.6 s in later rounds; a touch, ATTACK or Enter skips) > fight (90 s, then the healthier fighter wins) > KO 2.6 s > next round or result.
 A rematch follows the difficulty setting of that moment, unless the scenario id pinned a level. Two rounds win. If both go down nobody scores and the round is fought again.
+
+The winner squares up to the camera (`play_victory`); whoever has less health when the clock runs out goes down on one knee
+(`play_defeat`), seen from the front (`play_ko(..., kneeling)`).
 
 **Medal**: start from 100, minus 0.65 per point of damage taken (average per round), minus 0.5 per second over 25 s
 (average per round), plus 6 per perfect deflect or redirected bolt (at most five). Gold from 78, silver from 52, any
@@ -91,6 +100,21 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
 (version 2) adds items, medals, best times and difficulty. Broken values fall back one by one.
 
+## Words
+
+`game/match/story.gd` is the only place with spoken or told lines, one key each. They have character and never advice; advice is the rival's
+`line` and `tell`.
+
+- One line as the first court of a new save opens. It stands over play and goes by itself.
+- Before a duel: the first time in a session a rival is met, their line stands on the name plate (`match_info.say`) and the player answers in the
+  rest of the entrance. A rematch shows how they fight instead. It never makes the entrance longer; a tap ends it.
+- After a duel: beside the result card, two lines after a win, one after a defeat. The buttons do not wait for them.
+- **The ending** (`game/ui/epilogue.gd`): after the first win over the Warden, whichever button is pressed on the result card. Three staged shots with
+  one line each while the storm over the Cistern is let go (the change of sky happens under a dark cover), then the credits over the open
+  court: 48 s. Skip button, Enter, Esc, a gamepad's A, B or Start, or a touch on the button end it at any time. Afterwards the game goes where the button
+  led. `Progression.seen` remembers it (`tell_once`), and the About page then offers "Watch the ending". Reduced motion: still pictures.
+  `GameActivity.start_epilogue(game, then)` shows it from code; nothing is simulated and nothing saved meanwhile.
+
 ## Arenas
 
 `ArenaMap.make(id)`: `lab` (open court, one pool, a separate metal plate) and `cistern` (two basins joined by a channel that
@@ -108,7 +132,7 @@ A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `Arena
 - Low ledges between the lens and the player's feet raise it by up to 0.4 rad.
 - Shots: `play_intro(rival_pos, secs, light, portrait)` (portrait from the lit side, cut to low behind the player's shoulder, easing into the follow
   view; clock fed by `intro_clock`), `play_ko(loser_pos, winner_pos)`, `play_win(winner_pos, loser_pos, light)` (the winner in the left half, the
-  result card in the right), `orbit(radius, height, deg_per_s)` for a title screen, `end_shot(blend_s, only)`. The knockout is a cut to the angle that shows both fighters with nothing in front. Reduced motion: no staged moves, a still title view, no shake.
+  result card in the right), `orbit(radius, height, deg_per_s)` for a title screen, `play_scene(eye, at, fov, secs, eye_to, at_to)` for the ending, `end_shot(blend_s, only)`. The knockout is a cut to the angle that shows both fighters with nothing in front. Reduced motion: no staged moves, a still title view, no shake.
 - Turning is limited to 9 rad/s2, and to 1.5 rad/s (2.4 within arm's reach, 3 when somebody has left the picture). Nose to nose the lens steps back 0.6 m and
   opens by 5 degrees.
 - `Impact.power(event)`: how hard a contact was, 0 to 1, from damage and balance alone. Hit-stop, the camera's push along the blow (`CameraRig.impulse`)
@@ -142,6 +166,8 @@ filled in once the trial is done.
 
 `Scenarios.path_items(progress)`: `id, title, subtitle, kind ("lesson"|"trial"|"duel"), element (-1 = any), state
 ("locked"|"open"|"done"), medal, chapter, chapter_title`, plus `rival` for duels and `unlock` for trials.
+
+`match_info.say`: `[{who, them (true: the rival), text}]`, what is said now, empty most of the time (`Story.exchange`).
 
 `match_info` also carries `round_result ("player"|"rival"|"draw")`, `round_reason ("ko"|"time")` and `best_time` (0: none yet),
 `new_best`, and in the result `points {fight_time, damage_taken, perfects}`: what each of them did to `score`, taken from
