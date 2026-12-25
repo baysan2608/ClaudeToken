@@ -1,0 +1,159 @@
+class_name OverviewPage
+extends VBoxContainer
+## First page of the pause menu: what is going on (the match so far, the lesson's steps, the trial's limits, or the
+## drill's aim), the way to start it over, and the moves of the element in hand.
+
+signal restart_pressed
+signal restart_round_pressed
+
+var state := {}
+var _u := 8.0
+
+
+## `d`: {title, objective, challenge, element, match, lesson, trial, device} (Game._on_pause).
+func _init(d: Dictionary, u: float) -> void:
+	state = d
+	_u = u
+	add_theme_constant_override("separation", int(1.5 * u))
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m: Dictionary = d.get("match", {})
+	var l: Dictionary = d.get("lesson", {})
+	var t: Dictionary = d.get("trial", {})
+	if m.get("active", false):
+		_match(m)
+	elif l.get("active", false):
+		_lesson(l)
+	elif t.get("active", false):
+		_trial(t)
+	else:
+		_drill()
+	add_child(_moves(int(d.get("element", 0))))
+
+
+## What the rail's last row leaves.
+static func leave_word(d: Dictionary) -> String:
+	for q: Array in [["match", "Leave duel"], ["lesson", "Leave lesson"], ["trial", "Leave trial"]]:
+		if (d.get(q[0], {}) as Dictionary).get("active", false):
+			return q[1]
+	return "Title screen"
+
+
+func _row(mark: Control, text: String, col: Color = UiStyle.INK) -> HBoxContainer:
+	var h := MenuWidgets.hbox(1.6 * _u)
+	h.add_child(mark)
+	h.add_child(MenuWidgets.body(text, _u, col))
+	add_child(h)
+	return h
+
+
+func _buttons(list: Array) -> void:
+	var h := MenuWidgets.hbox(1.0 * _u)
+	for q: Array in list:
+		var b := MenuWidgets.button(q[0], UiStyle.Glyph.RESET, _u, &"SegmentButton")
+		b.name = String(q[1]).to_pascal_case()
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void: emit_signal(q[1]))
+		h.add_child(b)
+	add_child(h)
+
+
+func _match(m: Dictionary) -> void:
+	var u := _u
+	var h := MenuWidgets.hbox(2.0 * u)
+	h.add_child(MatchArt.Emblem.new(m.rival, 13.0 * u))
+	var v := MenuWidgets.vbox(0.5 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	var over: bool = m.phase == "result"
+	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else "Round %d" % m.round], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
+	v.add_child(Score.new(m, u))
+	v.add_child(MenuWidgets.body(m.rival_tell, u))
+	add_child(h)
+	_buttons([["Restart match", "restart_pressed"]] if over or int(m.round) == 1 else [["Restart round", "restart_round_pressed"], ["Restart match", "restart_pressed"]])
+
+
+func _lesson(l: Dictionary) -> void:
+	var u := _u
+	for i in (l.steps as Array).size():
+		var s: Dictionary = l.steps[i]
+		var h := MenuWidgets.hbox(1.6 * u)
+		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK if s.done else (UiStyle.Glyph.PLAY if s.current else UiStyle.Glyph.DIAMOND),
+			UiStyle.VERDIGRIS.lightened(0.25) if s.done else (UiStyle.BRONZE_HI if s.current else UiStyle.INK_DIM), 4.0 * u))
+		var v := MenuWidgets.vbox(0.1 * u)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_child(MenuWidgets.body(s.text, u, UiStyle.INK if s.current else UiStyle.INK_DIM, s.current))
+		if s.current:
+			v.add_child(MenuWidgets.body(UiText.lesson_hint(l.id, i, s.hint, state.get("device", "touch")), u))
+		h.add_child(v)
+		if s.current and int(s.goal) > 1:
+			h.add_child(MenuWidgets.Pips.new(l.count, s.goal, 3.0 * u))
+		add_child(h)
+	_buttons([["Start over", "restart_pressed"]])
+
+
+func _trial(t: Dictionary) -> void:
+	var u := _u
+	var h := _row(MenuWidgets.Mark.new(UiStyle.Glyph.FLAG, UiStyle.BRONZE_HI, 4.6 * u), String(state.get("objective", t.text)))
+	if int(t.goal) > 1:
+		h.add_child(MenuWidgets.Pips.new(t.count, t.goal, 3.0 * u))
+	var r := MenuWidgets.hbox(1.0 * u)
+	for q: Array in [["gold", UiText.seconds(t.gold)], ["silver", UiText.seconds(t.silver)], ["bronze", "Any time"]]:
+		r.add_child(MatchArt.Medal.new(q[0], 5.4 * u))
+		var words := MenuWidgets.label(q[1], UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_BODY, u), UiStyle.INK)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(words)
+	add_child(r)
+	if float(t.best_time) > 0.0:
+		_row(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.25), 4.0 * u), "Your best: %.1f s" % t.best_time)
+	else:
+		_row(MenuWidgets.Mark.new(UiStyle.Glyph.DIAMOND, UiStyle.BRONZE_HI, 4.0 * u), "Earns %s for Free Spar and duels" % UiText.technique_name(t.unlock))
+	_buttons([["Start over", "restart_pressed"]])
+
+
+func _drill() -> void:
+	var u := _u
+	if String(state.get("objective", "")) != "":
+		_row(MenuWidgets.Mark.new(UiStyle.Glyph.FLAG, UiStyle.BRONZE_HI, 4.6 * u), state.objective)
+	_buttons([["Start over", "restart_pressed"]])
+
+
+func _moves(element: int) -> Control:
+	var v := MenuWidgets.vbox(1.5 * _u)
+	v.add_child(MenuWidgets.element_tabs(element, _u, func(e: int) -> void:
+		state.element = e
+		_swap_moves.call_deferred(e)))
+	v.add_child(MenuWidgets.moves_list(element, _u))
+	return v
+
+
+func _swap_moves(e: int) -> void:
+	var old := get_child(get_child_count() - 1)
+	remove_child(old)
+	old.queue_free()
+	add_child(_moves(e))
+
+
+## "You <><> <><> Mason" as a layout element.
+class Score extends Control:
+	var m := {}
+	var u := 8.0
+
+	func _init(d: Dictionary, unit: float) -> void:
+		m = d
+		u = unit
+		custom_minimum_size.y = 3.6 * u
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var f := UiStyle.display_font(true, 1)
+		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
+		var y := size.y * 0.5
+		var x := 0.0
+		for q: Array in [["YOU", m.wins_player, UiStyle.BRONZE_HI], [String(m.rival_name).to_upper(), m.wins_rival, UiStyle.RIVAL_HEALTH]]:
+			draw_string(f, Vector2(x, y + fs * 0.35), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiStyle.INK)
+			x += f.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.0 * u
+			Hud.pips(self, Vector2(x, y), m.rounds_to_win, q[1], 1.15 * u, 2.8 * u, q[2])
+			x += int(m.rounds_to_win) * 2.8 * u + 3.0 * u

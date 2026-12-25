@@ -274,23 +274,15 @@ func test_charge_ring_reads_full_on_the_threshold_frame() -> void:
 	poll(c)
 
 
-func test_mastery_toast_names_the_free_spar_kit_and_fits_a_phone() -> void:
-	# Fits: the real toast card (wrapped in the HUD's word column) stays short, inside the safe area and off the controls.
-	var n := 0
+func test_longest_toast_fits_a_phone() -> void:
+	# The toast card (wrapped in the HUD's word column) stays short, inside the safe area and off the controls.
 	for sc in ["phone", "se"]:
 		var hud := make_hud(sc)
-		for s: Dictionary in Scenarios.LIST:
-			var ch: Dictionary = s.get("challenge", {})
-			if ch.is_empty():
-				continue
-			n += 1
-			var text := Game.mastery_toast(ch)
-			check(text.begins_with("Mastered " + String(ch.title)) and text.contains("Free Spar kit"), "toast: " + text)
-			var size := hud.toast_size(text)
-			var r := Rect2(Vector2(hud.column_x(size.x), hud.column_top()), size)
-			check(size.y / Hud.hud_unit(hud.get_viewport()) <= 14.5, "%s: '%s' takes at most three lines" % [sc, text])
-			check_clear(hud, r, "%s toast" % sc)
-	check(n >= 10, "every mastery challenge checked")
+		var text := "Test lab is open: progress and medals do not count until it is closed"
+		var size := hud.toast_size(text)
+		var r := Rect2(Vector2(hud.column_x(size.x), hud.column_top()), size)
+		check(size.y / Hud.hud_unit(hud.get_viewport()) <= 14.5, "%s: '%s' takes at most three lines" % [sc, text])
+		check_clear(hud, r, "%s toast" % sc)
 
 
 # --- touch overlay redraw ---------------------------------------------------------------------------------------

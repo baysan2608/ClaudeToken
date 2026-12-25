@@ -1,14 +1,15 @@
 extends SceneTree
 ## Renders the real game with its interface at a device's resolution, density and safe area, and saves stills. Not part of
 ## the pass/fail suite (needs a renderer).
-##   tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --shots=title,play --out=/tmp/shots
+##   tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --device=phone --take=title,play --out=/tmp/shots
 ## --device  phone (iPhone 12, 2532x1170) | se (1334x750) | ipad (12.9", 2732x2048) | ipad11 (2360x1640) | desktop (1600x900)
-## --shots   any of ALL below   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
+## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
+## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -51,26 +52,50 @@ func _run() -> void:
 	settings.strong_labels = "--strong" in OS.get_cmdline_user_args()
 	settings.layout_preset = _arg("preset", "default")
 	settings.control_scale = float(_arg("control-scale", "1.0"))
+	settings.reduced_motion = "--still" in OS.get_cmdline_user_args()
 	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
 	GameSettings.set_current(settings)
 	RenderingServer.render_loop_enabled = false
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
+	game.progress.path = "user://shot_progress.cfg"
+	_fill_save(_arg("save", "half"))
+	game._refresh_menu()
 	game.hub.force_touch_ui = device != "desktop"
 	game.hub._touch_wanted = device != "desktop"
 	game.hub.last_device = "touch" if device != "desktop" else "keys"
 	game.hub._refresh_touch_visibility()
-	game.progress.path = "user://shot_progress.cfg"
-	game.progress.unlocked = {"magma": true, "heat_draw": true}
-	game.progress.done = {"m_stone_reader": true, "m_cold_hands": true}
-	game.hub.settings_panel.set_practice_items(Scenarios.practice_items(game.progress))
 	if "--flat" in OS.get_cmdline_user_args():
 		game.get_viewport().disable_3d = true
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
-	for shot in _arg("shots", ALL).split(","):
+	for shot in _arg("take", ALL).split(","):
 		await _shot(shot)
 	# The stills are on disk. A normal quit can hang in the software driver's shutdown, so end the process outright.
 	OS.kill(OS.get_process_id())
+
+
+func _fill_save(how: String) -> void:
+	var pr := game.progress
+	var stop := {"fresh": "les_move", "half": "les_melt", "done": ""}[how] as String
+	var k := 0
+	for it in Scenarios.path_items(pr):
+		if it.id == stop:
+			break
+		k += 1
+		var rank := 0 if it.kind == "lesson" else 1 + k % 3
+		if it.kind == "trial":
+			pr.complete(Scenarios.get_def(it.id).challenge.id, it.unlock)
+		pr.finish_item(it.id, rank, 0.0 if it.kind == "lesson" else 21.0 + k)
+
+
+## Waits until `ok` holds; the simulation runs in real time here.
+func _until(ok: Callable, limit_s: float = 90.0) -> void:
+	var t0 := Time.get_ticks_msec()
+	while not ok.call():
+		if Time.get_ticks_msec() - t0 > limit_s * 1000.0:
+			push_error("waited %.0f s for nothing" % limit_s)
+			return
+		await process_frame
 
 
 func _frames(n: int) -> void:
@@ -78,24 +103,35 @@ func _frames(n: int) -> void:
 		await process_frame
 
 
+## Out of the title into scenario `id`.
+func _enter(id: String) -> void:
+	if game.title:
+		game.leave_title(id)
+		await _until(func() -> bool: return game.title == null and game.activity._fade_a <= 0.0)
+	else:
+		game.load_scenario(id)
+		await _frames(3)
+
+
+const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
+	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "pausetrial": "cold_hands"}
+
+
 func _shot(shot: String) -> void:
 	var sp := game.hub.settings_panel
-	if game.coach.active and not shot in ["coach", "fold"]:
+	if shot == "title":
+		await _until(func() -> bool: return game.activity.duel == null or game.activity.duel.fighting() and game.activity.duel.t > 2.0 or not game.activity.attract)
+		await _save(shot)
+		return
+	await _enter(STAGED.get(shot, "molten_exchange"))
+	if not shot in ["coach", "fold"]:
 		game.coach.stop(false)
-	if game.title and shot != "title":
-		game.leave_title()
-		if not shot in ["coach", "fold"]:
-			game.coach.stop(false)
-		game.title._blend = 1.0
 	match shot:
-		"title":
-			await _frames(30)
-			await _save(shot)
-			return
 		"banner":
 			# Held: in play the card folds as soon as the first stone is on its way.
 			game._paused = true
-			game.load_scenario("stone_rain")
+			game.load_scenario("molten_exchange")
+			game.coach.stop(false)
 			await _frames(3)
 			game.hud._banner_t = Hud.BANNER_S * 0.5
 		"coach":
@@ -114,19 +150,27 @@ func _shot(shot: String) -> void:
 			game._paused = true      # held, so that the stone is still in the air when the still is taken
 			await _frames(4)
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
-		"play", "aim", "threat", "low", "ko":
+		"play", "aim", "threat", "low":
 			await _fight(shot)
+		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
+			await _stage(shot)
 		_:
 			_calm()
-			game.hub.open_settings()
-			game.hub.paused_requested.emit()
-			sp.close_panel()
-			game.hub._on_pause()
+			if shot == "pauseduel":
+				game.activity.duel.wins_rival = 1
+				game.activity.duel.round_no = 2
+				await _until(func() -> bool: return game.activity.duel.fighting())
+			elif shot == "pauselesson":
+				game.activity.lesson.step = 1
+				await _frames(3)
+			game.open_menu()
 			match shot:
 				"practice":
 					sp._on_nav(SettingsPanel.Page.PRACTICE)
 				"path":
 					sp._on_nav(SettingsPanel.Page.PATH)
+				"about":
+					sp._on_nav(SettingsPanel.Page.ABOUT)
 				"settings", "confirm":
 					sp._on_nav(SettingsPanel.Page.SETTINGS)
 					if shot == "confirm":
@@ -150,9 +194,73 @@ func _calm() -> void:
 	game.hud._toast_t = 0.0
 
 
+## The moments of a match, a trial and a lesson, reached by playing up to them.
+func _stage(shot: String) -> void:
+	var a := game.activity
+	match shot:
+		"intro":
+			await _until(func() -> bool: return a.duel.t > 1.3)
+		"round", "call", "fight", "knockout", "result", "lost":
+			a.duel.skip_intro()
+			a.duel.wins_player = 1 if shot != "lost" else 0
+			a.duel.wins_rival = 1
+			await _until(func() -> bool: return a.duel.fighting() and a.duel.t > (0.0 if shot == "round" else 2.5))
+			a.duel.fight_time = 71.0
+			a.duel.damage_taken = 46.0
+			a.duel.perfects = 3
+			a.duel.rounds = [{}, {}] as Array[Dictionary]
+			if shot == "fight":
+				a.duel.t = 82.4
+				game.opponent.health = 44.0
+				game.player.health = 71.0
+			elif shot == "round":
+				a.duel._enter("intro")
+				a.duel.round_no = 2
+				a.duel.wins_rival = 0
+				game.reset_round(2)
+				await _until(func() -> bool: return a.duel.t > 1.2)
+			elif shot == "call":
+				a.duel._enter("intro")
+				game.reset_round(2)
+				await _until(func() -> bool: return a.duel.fighting() and a.duel.t > 0.3)
+			else:
+				(game.opponent if shot != "lost" else game.player).health = 0.0
+				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)
+				if shot != "knockout":
+					await _until(func() -> bool: return a.duel.phase == "result" and a.duel.t > 2.2)
+		"trial", "trialwon":
+			a.trial_wait = 0.0
+			a.trial_time = 17.3
+			game._challenge_n = 1
+			game._update_challenge_text()
+			_calm()
+			await _until(func() -> bool: return a.trial_time > 17.6)
+			if shot == "trialwon":
+				a.trial_done(game)
+				await _until(func() -> bool: return a.trial_end > 1.8)
+		"lesson":
+			a.lesson.count = 1
+			await _until(func() -> bool: return a.lesson.time > 0.8)
+		"lessonline":
+			# Folded, with a stone on its way.
+			a._read_t = 0.0
+			await _until(func() -> bool: return game.world.bodies.any(func(b: MatBody) -> bool: return b.alive and b.attack_id != 0 and b.pos.distance_to(game.player.pos) < 5.0))
+		"terms":
+			await _until(func() -> bool: return a.trial_wait_s - a.trial_wait > 0.7)
+		"go":
+			await _until(func() -> bool: return a.trial_wait < 0.4)
+		"lessondone":
+			a.lesson.step = 2
+			game.world.emit("evaded", {"actor": game.player.id})
+			await _until(func() -> bool: return a.lesson.done() and a._next_t < 2.4)
+	game._paused = true
+	await _frames(2)
+
+
 ## A staged moment of play: fingers down, gauges part spent, one challenge step done.
 func _fight(shot: String) -> void:
 	game.load_scenario("stone_rain")
+	game.activity.trial_wait = 0.0
 	_calm()
 	var c := game.hub.touch
 	var l := c.get_layout()
@@ -168,11 +276,6 @@ func _fight(shot: String) -> void:
 	game.opponent.health = 72.0
 	game._challenge_n = 1
 	game._update_challenge_text()
-	if shot == "ko":
-		game.hud.toast(Game.mastery_toast({"title": "Return the Current", "unlock": "redirect_current"}))
-		game.hud.feedback("PERFECT", Color(1.0, 0.90, 0.62))
-		await _frames(8)
-		return
 	if device != "desktop":
 		var s := Vector2(l.stick_ghost.x + 30.0 * sx, l.stick_ghost.y - 20.0)
 		c._input(_ev(0, s, true))

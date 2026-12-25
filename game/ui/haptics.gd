@@ -33,13 +33,15 @@ static var pulse_count: int = 0
 static var last_kind: String = ""
 ## When false the actual OS call is skipped (headless tests, desktop).
 static var hardware_enabled: bool = true
+## True while the fight on screen is not the player's (attract mode behind the title).
+static var muted: bool = false
 
 
 ## Returns true when a pulse was actually emitted.
 static func play(kind: String) -> bool:
 	if not KINDS.has(kind):
 		return false
-	if not GameSettings.current().haptics:
+	if muted or not GameSettings.current().haptics:
 		return false
 	var now := Time.get_ticks_msec()
 	if now - _last_ms < MIN_GAP_MS:
@@ -62,3 +64,4 @@ static func reset_for_tests() -> void:
 	_last_ms = -1000000
 	pulse_count = 0
 	last_kind = ""
+	muted = false

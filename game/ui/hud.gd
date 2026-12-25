@@ -6,6 +6,10 @@ extends Control
 ## the screen stays free for the fight. Every fact is shown once. Also sparse outcome words, off-screen threat arrows, low-health and out-of-Focus
 ## warnings, an optional key strip (desktop, H) and the debug overlay (Settings > show debug).
 ##
+## In a match it also carries the clock and the round pips under the rival's plate, in a trial the time against the next
+## medal, in a lesson the step to do (LessonCard). Whatever is said while nobody can act (name plate, round calls, result)
+## belongs to the MatchHud child; the gauges are away then (bars_visible).
+##
 ## Everything is sized in interface millimetres (hud_unit) and drawn from UiArt's atlas in a few batches.
 
 ## Text sizes (mm). 2.5 mm = 15 pt on an iPhone.
@@ -73,6 +77,14 @@ var blocked_size := Vector2.ZERO:
 	set(v):
 		blocked_size = v
 		_lay_ok = false
+## The running match, trial and lesson (docs/GAME_DESIGN.md, "For the HUD"), set every frame by GameActivity.
+var match_info := {"active": false}
+var trial_info := {"active": false}
+var lesson_info := {"active": false}
+var match_hud := MatchHud.new()
+var lesson_card := LessonCard.new()
+## Which words and keys the hints use: "touch", "keys" or "pad".
+var device := "touch"
 ## Threat arrows on screen in the last frame.
 var arrows_shown := 0
 
@@ -113,7 +125,11 @@ var _u := 7.0
 var _sr := Rect2()
 var _vitals_r := Rect2()
 var _rival_r := Rect2()
+var _strip_r := Rect2()          # clock and rounds, or the trial's time, under the rival's plate
+var _lesson_r := Rect2()
+var _pointing := false           # this HUD has set the touch controls' highlight
 var _column_w := 0.0
+var _lane := Vector2.ZERO       # left and right end of the room beside the touch cluster
 var _end := 0.0                 # bottom of the word column above the toast
 var _cards: Array[Rect2] = []
 # Places an arrow may take, best first: [turn in radians, distance as a fraction of the ellipse].
@@ -124,6 +140,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	match_hud.name = "MatchHud"
+	add_child(match_hud)
 
 
 # --- public API --------------------------------------------------------------------------------
@@ -161,8 +179,55 @@ func objective_text() -> String:
 	return UiText.objective(String(scenario.get("id", "")), objective)
 
 
+## Duels name themselves, trials state their terms before they start and lessons have their card: only a drill needs the
+## banner. A trial keeps the reminder.
 func banner_visible() -> bool:
-	return _banner_t > 0.0 and not banner_blocked
+	return _banner_t > 0.0 and not banner_blocked and not _own_words() and not trial_info.active
+
+
+func _own_words() -> bool:
+	return match_info.active or lesson_info.active
+
+
+## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says
+## that it is done, or "Fight" and "Go" have the top of the screen.
+func bars_visible() -> bool:
+	return not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+		and not (lesson_info.active and lesson_info.done)
+
+
+## The state of play for this frame.
+func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
+	match_info = m
+	trial_info = t
+	lesson_info = l
+	lesson_card.device = device
+	lesson_card.update(l, dt)
+	_layout()
+	match_hud.lane = _lane
+	match_hud.figure = fighter_rect()
+	match_hud.device = device
+	match_hud.touch = touch
+	match_hud.show_state(m, t, l, dt)
+	self_modulate.a = minf(1.0, self_modulate.a + dt * 6.0) if bars_visible() else 0.0      # they fade in; the calls are the child's
+	_point()
+	_lay_ok = false
+
+
+## The control the current lesson step needs glows; while the wrong element is in hand, the right element's chip.
+func _point() -> void:
+	if touch == null:
+		return
+	var want := TouchControls.HL_NONE
+	if lesson_card.visible() and not lesson_card.ticked():
+		var steps: Array = UiText.LESSON_CONTROLS.get(String(lesson_info.id), [])
+		if int(lesson_info.step) < steps.size():
+			var q: Array = steps[lesson_info.step]
+			var p := world.get_actor(player_id) if world else null
+			want = q[0] if int(q[1]) < 0 or p == null or p.element == int(q[1]) else TouchLayout.Id.ELEM_0 + int(q[1])
+	if want != TouchControls.HL_NONE or _pointing:
+		touch.highlight = want
+	_pointing = want != TouchControls.HL_NONE
 
 
 ## This tick's simulation events (after the effects layer has handled them).
@@ -233,7 +298,7 @@ func _process(dt: float) -> void:
 	if touch != null:
 		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps aside.
 		var l := touch.get_layout()
-		touch.ghost_veiled = _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
+		touch.ghost_veiled = lesson_info.active and lesson_info.done or _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
 	_lay_ok = false
 	queue_redraw()
 
@@ -291,16 +356,28 @@ func _draw() -> void:
 	var p := world.get_actor(player_id)
 	if p == null:
 		return
+	if not bars_visible():
+		return
 	_layout()
 	var u := _u
 	_edges(p)      # first, so it lies under the cluster; the touch controls are a layer above
 	var below := _vitals(p, _vitals_r)
 	_rival(world.get_actor(p.lock_target))
-	if banner_visible():
+	if match_info.active:
+		_match_strip(_strip_r)
+	elif trial_info.active:
+		_trial_strip(_strip_r)
+	if _lesson_r.has_area() and lesson_card.folded():
+		_strip(_lesson_r, 1.0)
+		lesson_card.draw_line(self, _lesson_r, u)
+	elif _lesson_r.has_area():
+		_card(_lesson_r, 1.0)
+		lesson_card.draw(self, _lesson_r, u)
+	elif banner_visible():
 		_banner()
 	elif not banner_blocked:
 		_reminder(below)
-	_cards_end = column_end() if banner_blocked or banner_visible() else 0.0
+	_cards_end = column_end() if banner_blocked or banner_visible() or _lesson_r.has_area() else 0.0
 	_toast_card()
 	below = column_end()
 	_feedback(p)
@@ -333,8 +410,22 @@ func _layout() -> void:
 	var p := world.get_actor(player_id) if world else null
 	if p != null and world.get_actor(p.lock_target) != null:
 		_cards.append(_rival_r)
+	_strip_r = _place_strip(p != null and world.get_actor(p.lock_target) != null)
+	if _strip_r.has_area():
+		_cards.append(_strip_r)
 	_end = column_top()
-	if banner_blocked:
+	_lesson_r = Rect2()
+	if lesson_card.visible():
+		if p != null and warning(p) != "":
+			_cards.append(warning_rect(p))
+			_end = _cards[-1].end.y + 0.3 * _u
+		lesson_card.open_list = _sr.size.y > 100.0 * _u
+		var lw := card_width()
+		var ls := lesson_card.line_size(_column_w, _u) if lesson_card.folded() else Vector2(lw, lesson_card.height(lw, _u))
+		_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
+		_cards.append(_lesson_r)
+		_end = _lesson_r.end.y
+	elif banner_blocked:
 		_cards.append(Rect2(Vector2(column_x(blocked_size.x), _end), blocked_size))
 		_end += blocked_size.y
 	elif banner_visible():
@@ -378,12 +469,13 @@ func _measure_column() -> float:
 	var edge := _sr.position.x + 2.4 * _u
 	var limit := _sr.get_center().x - 2.0 * _u
 	if touch != null and touch.visible:
-		var l := touch.get_layout()
-		limit = INF
-		for i in TouchLayout.Id.CANCEL:
-			var c := l.centers[i].x
-			limit = minf(limit, (_sr.position.x + _sr.end.x - c if mirrored() else c) - l.radii[i])
-		limit -= 1.6 * _u
+		var x := touch.get_layout().inner_edge()
+		limit = (_sr.position.x + _sr.end.x - x if mirrored() else x) - 1.6 * _u
+	_lane = Vector2(edge, limit)
+	if touch == null or not touch.visible:
+		_lane = Vector2.ZERO
+	elif mirrored():
+		_lane = Vector2(_sr.position.x + _sr.end.x - limit, _sr.position.x + _sr.end.x - edge)
 	return clampf(limit - edge, 40.0 * _u, 80.0 * _u)
 
 
@@ -464,6 +556,16 @@ func _place_rival() -> Rect2:
 		half = maxf(half, minf(21.0 * u, (hi - lo) * 0.5))
 		cx = (lo + hi) * 0.5
 	return Rect2(cx - half, top, half * 2.0, h)
+
+
+## Under the rival's plate, or in its place while nobody is locked.
+func _place_strip(plate: bool) -> Rect2:
+	if not match_info.active and not trial_info.active:
+		return Rect2()
+	var u := _u
+	var sz := Vector2(25.0, 4.0) * u if match_info.active else Vector2(27.0, 5.4) * u
+	sz.x = minf(sz.x, _rival_r.size.x)
+	return Rect2(Vector2(_rival_r.get_center().x - sz.x * 0.5, _rival_r.end.y + 0.8 * u if plate else _rival_r.position.y), sz)
 
 
 # --- parts ------------------------------------------------------------------------------------------
@@ -597,6 +699,55 @@ func _rival(t: ActorState) -> void:
 	_bar(Rect2(cx - bw * 0.5, hy + 2.3 * u, bw, 0.62 * u), bf, 0.0, UiStyle.WARN if bf < 0.35 else UiStyle.BALANCE, 0.95)
 
 
+## `n` diamonds from `at` onwards, `step` apart, the first `have` filled.
+static func pips(ci: CanvasItem, at: Vector2, n: int, have: int, r: float, step: float, col: Color, a: float = 1.0) -> void:
+	for i in n:
+		var c := at + Vector2(step * i, 0)
+		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL, c, r * 1.35, Color(0.03, 0.035, 0.045, 0.55 * a))
+		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL if i < have else UiStyle.Glyph.DIAMOND, c, r, Color(col if i < have else UiStyle.INK, a if i < have else 0.75 * a))
+
+
+## Rounds taken left and right of the clock: yours on the left, theirs on the right. The clock warns in its last ten seconds.
+func _match_strip(r: Rect2) -> void:
+	var u := _u
+	var c := r.get_center()
+	var left: float = match_info.time_left
+	var late := left <= 10.0
+	UiArt.plate(self, r.grow_individual(r.size.x * 0.16, 0, r.size.x * 0.16, 0), PLATE_A)
+	var n := int(match_info.rounds_to_win)
+	pips(self, c + Vector2(-5.8 * u, 0), n, match_info.wins_player, 1.25 * u, -3.0 * u, UiStyle.BRONZE_HI)
+	pips(self, c + Vector2(5.8 * u, 0), n, match_info.wins_rival, 1.25 * u, 3.0 * u, UiStyle.RIVAL_HEALTH)
+	var fs := _fs(3.3 + (0.35 * _pulse(6.3) if late else 0.0))
+	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(c.x - 6.0 * u, c.y + fs * 0.35), "%d" % ceili(left), fs, UiStyle.WARN if late else UiStyle.INK, HORIZONTAL_ALIGNMENT_CENTER, 12.0 * u)
+
+
+## The trial's clock, the medal it is still good for and how much of that is left.
+func _trial_strip(r: Rect2) -> void:
+	var u := _u
+	var q := trial_standing(trial_info)
+	var col: Color = MatchArt.MEDAL_COLORS[q.medal]
+	UiArt.plate(self, r.grow_individual(r.size.x * 0.16, 0.2 * u, r.size.x * 0.16, 0.2 * u), PLATE_A)
+	var y := r.position.y + 2.0 * u
+	MatchArt.medal(self, q.medal, Vector2(r.position.x + 2.0 * u, y), 1.9 * u)
+	var fs := _fs(3.3)
+	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, UiStyle.INK)
+	var cs := _fs(TEXT_MM)
+	var limit := "%s %d" % [String(q.medal).to_upper(), int(q.limit)] if q.limit > 0.0 else "BRONZE"
+	UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(r.position.x + 10.0 * u, y + cs * 0.35), limit, cs, col.lightened(0.15), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10.4 * u)
+	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, r.size.x - 0.8 * u, 0.7 * u), q.left, 0.0, col, 1.0)
+
+
+## {medal: what the trial's time is still good for, limit: seconds it takes (0: none), left: share of that stretch not used up}.
+static func trial_standing(t: Dictionary) -> Dictionary:
+	var from := 0.0
+	for m: String in ["gold", "silver"]:
+		var limit: float = t[m]
+		if float(t.time) <= limit:
+			return {"medal": m, "limit": limit, "left": (limit - float(t.time)) / maxf(limit - from, 0.01)}
+		from = limit
+	return {"medal": "bronze", "limit": 0.0, "left": 1.0}
+
+
 ## Where the objective banner stands: short of the middle of the screen, because the rival is already coming.
 func banner_rect() -> Rect2:
 	var top := column_top()
@@ -631,6 +782,10 @@ func _banner() -> void:
 
 ## What the reminder says: {line, done, n, of}. A mastered challenge says so for MASTERED_S, then nothing is left to say.
 func reminder() -> Dictionary:
+	if _own_words():
+		return {"line": "", "done": false, "n": 0, "of": 0}
+	if trial_info.active:       # fought again for a better time it still counts, mastered or not
+		return {"line": UiText.short_objective(trial_info.id, ""), "done": false, "n": trial_info.count, "of": trial_info.goal if int(trial_info.goal) > 1 else 0}
 	var ch := _challenge
 	var line := UiText.short_objective(String(scenario.get("id", "")), objective)
 	if ch.done:
@@ -756,9 +911,9 @@ static func threat_dir(forward: Vector3, d: Vector3) -> Vector2:
 	return Vector2(d.dot(forward.cross(Vector3.UP)), -d.dot(forward)).normalized()
 
 
-## The player's fighter on screen, empty when there is none to see. Arrows keep off it.
-func fighter_rect() -> Rect2:
-	var p := world.get_actor(player_id) if world else null
+## A fighter on screen, the player unless `id` says who; empty when there is none to see. Arrows keep off the player.
+func fighter_rect(id: int = player_id) -> Rect2:
+	var p := world.get_actor(id) if world else null
 	if p == null or cam == null or not cam.is_inside_tree():
 		return Rect2()
 	var top: Variant = cam.world_to_screen(p.pos + Vector3(0, Sim.ACTOR_HEIGHT, 0))

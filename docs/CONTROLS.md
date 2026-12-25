@@ -11,17 +11,44 @@ player guide, then a technical section for anyone touching the input layer
 
 ### Starting
 
-The game opens on its title screen, over the live court: **Continue** (the last
-scenario), **Practice**, **Training Path**, **Settings**, **Controls**. There is
-no intro to sit through and Continue hands the camera over in under a second.
+The game opens on its title screen, with a demonstration duel running behind it
+(reduced motion: the still court). The first row says **Play** the first time and
+**Continue** afterwards, and names what it starts: the next open item of the
+Training Path, or Free Spar once everything is done. Below it: **Training Path**,
+**Practice**, **Settings**, **Controls**.
 
-The first time you play, a coach walks through move, look, attack, guard, evade,
+The first item is a lesson, "Footwork", and each item leads to the next: two more
+lessons, a trial, then the first duel. A lesson explains one step at a time under
+your gauges and lights the control it is about. Nothing is thrown at you while
+you read; after 3 s, or once you do it, the card folds to one line. It opens
+again for the next step, and when you keep missing. When the lesson is done the
+next item starts by itself after 3 s, or at a tap on the plate. Trials can be left out, they are never in the way.
+
+If you start in Practice instead, a coach walks through move, look, attack, guard, evade,
 technique and switching element, one short hint at a time. It watches what you
 do: each hint is ticked off when you have done it, anything you already know is
 skipped, and nothing is blocked meanwhile. Your rival holds back until the guard
 hint, then throws one light stone at a time, and stops while you are at half
 health. **Skip** puts it away for good;
-Settings > First-run hints brings it back.
+Settings > First-run hints brings it back. In lessons, trials and duels it keeps
+quiet, and finishing "Footwork" puts it away as well.
+
+### Duels and trials
+
+- **Entrance**: the rival's name, element and character beside them. A touch
+  anywhere, ATTACK or Enter skips it.
+- **Trial terms**: what counts, how it is done and the time for gold and silver.
+  The clock waits for "Go", after 3 s, or at a touch, ATTACK or Enter.
+- **Fight**: under the rival's plate stand the rounds each of you has taken and
+  the round clock, which turns amber for the last ten seconds. In a trial it is
+  the clock with the medal it is still good for and how much of that is left.
+- **Result**: medal, time with your best, damage taken, perfect guards and what
+  each did to your points, where they lie between bronze, silver and gold, and
+  what the next medal takes. After a
+  defeat it says what to look for in that rival. **Next** (or **Try again**) is
+  the large button; **Rematch** and **Menu** stand beside it. The buttons wake
+  after 1.1 s, so a blow still being mashed cannot press one. Arrow keys or D-pad
+  and Enter / A work too.
 
 ### Touch (iPhone / iPad)
 
@@ -89,22 +116,30 @@ Things worth knowing:
 
 ### Menu
 
-Pause opens the menu: **Resume**, **Restart**, **Practice**, **Settings**,
-**Controls**, **Title screen**. The first page shows the objective, the
-challenge and the four moves of an element. Esc or B steps back.
+Pause opens the menu: **Resume**, **Training Path**, **Practice**, **Settings**,
+**Controls**, **Title screen**. Esc or B steps back. The first page fits what you
+are doing: in a duel the score, what to look for in the rival, **Restart round**
+(the score stands) and **Restart match**; in a lesson its steps; in a trial the
+goal, the medal limits and your best; elsewhere the objective. Below that, the
+four moves of an element. The last row reads Leave duel / lesson / trial then.
 
-- **Practice**: every scenario as a card, grouped Flagship / Spar / Drills /
-  Elements / Mastery, with what a drill earns and whether you have mastered it.
-- **Training Path**: the five mastery drills in teaching order with the next
-  one marked, ending in Free Spar.
+- **Training Path**: five chapters of lessons, trials and duels with medals and
+  rival portraits. The item to go on with is large and says so; the page opens
+  on it. A finished chapter is one line with its medals, a tap opens it; a closed
+  one says whom you have to beat.
+- **Practice**: Free Spar, the lab court, the five rivals and their level, trials, drills, and
+  the lab (every technique open; progress does not count while it is on).
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and
   one line per move for each element.
-- **Settings**: control size (0.8x to 1.4x), control opacity, layout (Default /
+- **Settings**: level of the rivals (Relaxed / Standard / Expert), music and
+  effects volume, control size (0.8x to 1.4x), control opacity, layout (Default /
   Compact / Wide), left-handed layout (mirrors everything, your corner of the
-  HUD included), names on every button, camera sensitivity, invert camera,
-  screen shake, flashes, haptics, reduced motion (no sway, no transitions),
+  HUD and the camera's shoulder included), names on every button, camera sensitivity, invert camera,
+  screen shake, weight of impact (how long a heavy hit holds the picture),
+  flashes, haptics, reduced motion (no sway, no transitions),
   slow motion on a perfect deflect, first-run hints, debug overlay, Dev tools,
-  reset settings, reset progress (asks first).
+  reset settings, reset progress (asks first), About (version, credits, licences
+  of the engine and the parts it contains).
 
 ### Controller
 
@@ -157,12 +192,18 @@ PlayerInputHub (Node)                    game calls poll_frame() once per 60 Hz 
  |- DesktopInput (Node)                  keyboard / mouse / gamepad, "ff_*" InputMap actions
  '- CanvasLayer 120 (process ALWAYS)
      '- SettingsPanel (Control)           the menu; pauses the tree (not when opened over the title)
-         '- ControlsPage
+         '- PathPage, PracticePage, OverviewPage, AboutPage, ControlsPage
 
 Game also owns                           (only on a normal launch: TitleScreen.wanted())
  |- CanvasLayer 90  '- Coach              first-run hints; fed one InputFrame per tick by Game
- '- CanvasLayer 110 '- TitleScreen        title; overrides the camera, holds sim and play input
+ '- CanvasLayer 110 '- TitleScreen        title; films the demonstration, holds play input
+HandedCamera (CameraRig)                 the follow camera, mirrored for left-handed touch controls; keeps a locked rival
+                                         on the free side of the buttons (`room`)
+GameActivity owns CanvasLayer 105         the short cover between two activities (60: between rounds)
 Hud (Control)                            read-only; mirrors and keeps clear of `hud.touch`
+ |- LessonCard (RefCounted)              the running lesson in the word column; drawn by Hud
+ '- MatchHud (Control)                   name plate, calls, a trial's terms, lesson-done beat
+     '- ResultCard                       result of a duel or trial, with buttons
 
 GameSettings (RefCounted, user://settings.cfg)   shared via GameSettings.current()
 Haptics (static)                                 Haptics.play(kind)
@@ -189,7 +230,8 @@ hub.settings_panel.quit_to_lab_requested.connect(...)    # the "Title screen" ro
 hub.settings_panel.dev_requested.connect(...)            # Settings > Dev tools; the menu stays open
 hub.settings_panel.ui_sound.connect(audio.ui)            # "ui_tap", "ui_select", "ui_back"
 hub.settings_panel.progress = progression                # completion marks and the Training Path
-hub.settings_panel.set_overview(title, objective, challenge_line, element)   # before it opens
+hub.settings_panel.set_overview({title, objective, challenge, element, match, lesson, trial, device})   # before it opens
+hub.settings_panel.restart_round_requested / difficulty_changed(level) / lab_mode_changed(on)
 hub.settings_panel.open_page(SettingsPanel.Page.PRACTICE)                    # from the title: no tree pause
 
 func _physics_process(_dt):
@@ -222,23 +264,36 @@ touchscreen / mobile platform is detected or a real touch arrives;
 mouse act as a finger for layout testing. `hub.last_device` is "touch", "keys" or
 "pad" (hint texts follow it).
 
-HUD calls: `hud.scenario = def` (a new id shows the objective banner),
+HUD calls: `hud.show_activity(match_info, trial_info, lesson_info, dt)` once per
+rendered frame (dictionaries: `docs/GAME_DESIGN.md`); `hud.match_hud` emits
+`skip_pressed`, `next_pressed`, `again_pressed`, `menu_pressed`;
+`hud.bars_visible()` is false during entrances, trial terms, knockouts, results
+and the beat after a lesson.
+In lessons and duels the banner, reminder and toasts stay silent, a trial keeps
+the reminder: one speaker at a time. Others: `hud.scenario = def` (a new id shows the objective banner),
 `hud.objective`, `hud.challenge_text`, `hud.toast(text)`, `hud.flash("perfect" |
 "evade" | "lightning")`, `hud.feedback(word, colour)`, `hud.observe(events)` once
 per tick with the sim's events. `hud.cards()` lists the rects in use,
 `hud.is_clear(rect)` tells whether a place is free of cards and controls and
 `hud.fighter_rect()` is the player's fighter on screen. The layout is worked out
 once per frame; a new field that changes what is on show must clear `_lay_ok`.
-`UiText.OBJECTIVE` holds the objective sentences; a scenario without an entry
+`UiText.TRIAL` holds the words of the trials (numbers come from the challenge),
+`UiText.OBJECTIVE` the other objective sentences; a scenario without an entry
 shows its own `objective` string.
 
 ### Title and coach rules
 
-- `TitleScreen.wanted()` is false when any argument starts with `--autoplay` or
-  `--scenario`, and in headless runs. Then neither title nor coach exists and
+- `TitleScreen.wanted()` is false when any argument starts with one of
+  `TitleScreen.SCRIPTED` (`--autoplay`, `--scenario`, `--player=`, `--shots=`,
+  `--duel=`), and in headless runs. Then neither title nor coach exists and
   "Title screen" in the menu returns to the flagship drill as before.
-- While the title is up `Game._paused` holds the simulation and the hub is
-  disabled, but the tree is not paused, so the scene stays alive.
+- While the title is up the hub is disabled. With reduced motion `Game._paused`
+  holds the simulation; otherwise `GameActivity.start_attract` runs the
+  demonstration, silent on the haptics and quieter than play. Leaving it covers
+  the picture for 0.3 s, builds the chosen court behind the cover and uncovers
+  it, so a slow load is never seen as a frozen picture. `Game.leave_title(id)`.
+- `Game.next_up()` is what Continue starts. The coach runs only outside
+  lessons, trials and duels.
 - The coach's only touch area is its Skip button; all other touches pass by it.
   Steps: move 0.7 s, turn 26 degrees, one attack press, 0.3 s of guard, one evade, a
   technique held 0.2 s and released (cancelling does not count), one element
@@ -373,6 +428,8 @@ Every value is clamped on load, so a hand-edited file cannot break the layout.
 | `invert_y` | bool | false |
 | `screen_shake` | 0 - 1 | 1.0 |
 | `flashes` | 0 - 1 | 1.0 |
+| `hit_stop` | 0 - 1 | 1.0 (Settings: Weight of impact; off with reduced motion) |
+| `music_volume`, `sfx_volume` | 0 - 1 | 0.9, 1.0 |
 | `haptics` | bool | true |
 | `reduced_motion` | bool | false |
 | `slowmo_assist` | bool | false |
@@ -403,8 +460,8 @@ tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --
 ```
 
 `--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
-(2360x1640) or `desktop`; `--shots=title,coach,fold,banner,play,aim,threat,low,ko,pause,practice,path,settings,controls,keys,pad,moves,confirm`
-picks stills, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
+(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,terms,go,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm`.
+`--save=fresh|half|done` sets how far the player has come, `--still` is reduced motion, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
 `--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
 and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a
 device's density and safe area on a desktop.

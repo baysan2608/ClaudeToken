@@ -419,21 +419,21 @@ func test_settings_panel_flow() -> void:
 	p._input(esc)
 	check(not p.is_open() and log.has("resume"), "Esc later resumes")
 	p.open_panel()
-	p._on_reset_scenario()
-	check(log.has("reset") and not p.is_open(), "reset scenario closes + emits")
+	(p._overview_box.find_child("RestartPressed", true, false) as Button).pressed.emit()
+	check(log.has("reset") and not p.is_open(), "Start over closes + emits")
 	p.open_panel()
 	p._on_quit()
 	check(log.has("quit") and not host.paused, "quit to lab closes + emits")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ui_test_panel.cfg"))
 
 
-## Practice cards in reading order (they sit in one grid per group; the Training Path card is navigation, not a drill).
+## Practice cards in reading order (they sit in one grid per group).
 func _buttons_with_children(box: Node) -> Array[Button]:
 	var out: Array[Button] = []
 	for ch in box.get_children():
 		if ch.is_queued_for_deletion():
 			continue
-		if ch is Button and ch.name != "PathCard":
+		if ch is Button:
 			out.append(ch)
 		else:
 			out.append_array(_buttons_with_children(ch))

@@ -17,6 +17,7 @@ var bad := 0
 var held := 0
 var busy := 0
 var trial_end := 0.0
+var trial_go := -1.0
 var retried := false
 var touched := false
 var opening := 0                   # index into OPENINGS * Rivals.ORDER
@@ -89,11 +90,12 @@ func _physics_process(_dt: float) -> bool:
 					pass
 				elif not touched:
 					touched = true
-					var card := g.activity._card
-					_must(card.panel_rect().encloses(card.next_rect()) and card.next_rect().has_area(), "the button lies in the panel (%s in %s)" % [card.next_rect(), card.panel_rect()])
-					_touch(card.panel_rect().position + Vector2.ONE * 4.0)
-					_must(not g.activity._leaving, "touching the panel does nothing")
-					_touch(card.next_rect().get_center())
+					var card := g.hud.match_hud._card
+					var next := card.primary().get_global_rect()
+					_must(card.get_global_rect().encloses(next) and next.has_area(), "the button lies in the card (%s in %s)" % [next, card.get_global_rect()])
+					_touch(card.global_position + Vector2.ONE * 4.0)
+					_must(not g.activity._leaving, "touching the card does nothing")
+					_touch(next.get_center())
 					_must(g.activity._leaving, "touching Next leaves the result")
 		"lesson":
 			if stage_t > 3.0:
@@ -107,8 +109,16 @@ func _physics_process(_dt: float) -> bool:
 				_must(g.scenario_id == "stone_rain", "after Stone comes its trial (%s)" % g.scenario_id)
 		"trial":
 			var tr := g.trial_info()
-			if stage_t < 2.0:
-				_must(tr.active and not tr.done and absf(tr.time - stage_t) < 0.3 and tr.gold < tr.silver, "the trial's clock runs %s" % tr)
+			if stage_t < 1.0:
+				_must(tr.active and tr.time == 0.0 and tr.wait > 0.0 and g.hud.match_hud.terms_up(), "the terms first, the clock waits %s" % tr)
+				trial_go = -1.0
+			elif trial_go < 0.0:
+				trial_go = stage_t + GameActivity.HANDS_S
+				g.activity.skip()
+			elif stage_t < trial_go:
+				_must(tr.time < 0.1, "Go, and the clock still waits %s" % tr)
+			elif stage_t < trial_go + 1.5:
+				_must(tr.active and not tr.done and absf(tr.time - (stage_t - trial_go)) < 0.3 and tr.gold < tr.silver, "the trial's clock runs %s" % tr)
 			elif not tr.done:
 				g._challenge_n = 2
 				g._challenges([{"type": "perfect_deflect", "actor": g.player.id, "verb": "redirect"}] as Array[Dictionary])
@@ -116,20 +126,24 @@ func _physics_process(_dt: float) -> bool:
 				_must(tr.done and tr.medal == "gold" and tr.first != retried and tr.next_id != "" and tr.next_id != "stone_rain", "the trial ends with a result %s" % tr)
 				trial_end = stage_t
 			elif stage_t < trial_end + 3.0:
-				_must(not g.hud.visible and g.activity._card.visible, "the result is on the screen")
+				_must(not g.hud.bars_visible() and g.hud.match_hud.result_up(), "the result is on the screen")
 				_must(g.player.action == null, "nobody acts behind the result")
 			elif g.scenario_id == "stone_rain" and not retried:
 				retried = true
-				g.activity._leave(g, false)
-				stage_t = 2.5
+				g.activity.leave(g, false)
+				stage_t = trial_end
 			elif retried and stage_t > 3.0:
 				_must(g.scenario_id == "stone_rain", "retry stays")
-				g.activity._leave(g, true)
+				g.hud.match_hud._card.buttons[0].pressed.emit()          # Menu
+				_must(paused and g.hub.settings_panel.is_open() and not g.hud.visible, "the menu opens over a result")
+				g.hub.settings_panel.close_panel()
+				_must(not paused and g.hud.visible and g.hud.match_hud.result_up(), "and gives it back")
+				g.activity.leave(g, true)
 				_go("next")
 		"next":
 			if stage_t > 1.0:
 				_must(g.scenario_id != "stone_rain", "next leads out of the trial (%s)" % g.scenario_id)
-				_must(g.hud.visible or g.match_info().active, "the interface is back")
+				_must(g.hud.visible and not g.hud.match_hud.result_up(), "the interface is back")
 				_go("lab")
 				g.load_scenario("molten_exchange")
 		"lab":
@@ -202,7 +216,7 @@ func _attract() -> bool:
 		return true
 	attract_seen[d.phase] = true
 	_must(g.cam._shot == "orbit", "attract: the camera circles through %s (%s)" % [d.phase, g.cam._shot])
-	_must(not g.hud.visible and not g.hub.controls_visible and g.activity.quiet_view() and not g.activity._card.visible, "attract: no interface in %s" % d.phase)
+	_must(not g.hud.visible and not g.hub.controls_visible and g.activity.quiet_view() and Haptics.muted, "attract: no interface in %s" % d.phase)
 	if d.phase == "fight" and d.t > 3.0 and not attract_seen.has("done"):
 		if d.over() or d.wins_player == 1:
 			attract_seen["done"] = true
@@ -210,7 +224,7 @@ func _attract() -> bool:
 	if attract_seen.has("done") and d.wins_player == 0 and d.phase == "fight":
 		_must(g.progress.medal("duel_vane") == 0, "attract: nothing is won for the save")
 		g.activity.stop_attract(g, "molten_exchange")
-		_must(not g.activity.attract and g.scenario_id == "molten_exchange" and not g.cam.in_shot(), "attract: hands over")
+		_must(not g.activity.attract and g.scenario_id == "molten_exchange" and not g.cam.in_shot() and not Haptics.muted, "attract: hands over")
 		return true
 	return false
 
@@ -235,7 +249,7 @@ func _watch(m: Dictionary) -> void:
 		_must(not g.cam.in_shot(), "the player has the camera when the round starts")
 		busy = -1
 	if t > 0.5 and stage_t > 0.2:
-		_must(g.hud.visible == (m.phase == "fight") or m.phase_time < 0.05, "bars only in the fight (%s)" % m.phase)
+		_must(g.hud.visible and (g.hud.bars_visible() == (m.phase == "fight" and m.headline == "") or m.phase_time < 0.05), "bars only in the fight (%s)" % m.phase)
 
 
 func _go(s: String) -> void:

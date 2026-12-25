@@ -1,0 +1,104 @@
+class_name AboutPage
+extends MenuWidgets.Scroll
+## About: the game's name and version, credits, and the licences of the engine and of everything built into it, read from
+## the running engine (Engine.get_license_text, get_copyright_info, get_license_info). That is a few hundred kilobytes of
+## text, so it is laid out piece by piece: enough for the screen at first, more as the reader gets near its end.
+
+const PIECE := 1400                 # characters per label
+const PIECES_PER_FRAME := 3
+const AHEAD := 1.5                  # pages of text kept ready below the visible one
+
+var _box: VBoxContainer
+var _queue: Array[Array] = []       # [text, is a heading]
+var _at := 0
+
+
+func _init(unit: float, panel: Control) -> void:
+	super(unit, panel)
+	focus_mode = Control.FOCUS_ALL   # arrow keys and the D-pad scroll it
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.mouse_filter = Control.MOUSE_FILTER_PASS
+	m.add_theme_constant_override("margin_right", int(1.4 * u))
+	m.add_theme_constant_override("margin_bottom", int(2.0 * u))
+	add_child(m)
+	_box = MenuWidgets.vbox(1.2 * u)
+	m.add_child(_box)
+
+
+## Fills the page the first time it is shown.
+func open() -> void:
+	if _queue.is_empty():
+		_head()
+		_queue = texts()
+		_more()
+
+
+func _head() -> void:
+	var h := MenuWidgets.hbox(1.8 * u)
+	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.EMBLEM, UiStyle.BRONZE_HI, 9.0 * u))
+	var v := MenuWidgets.vbox(0.2 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(MenuWidgets.heading(String(ProjectSettings.get_setting("application/config/name")), UiStyle.T_HEAD, u, UiStyle.INK, 3))
+	v.add_child(MenuWidgets.body("Version %s" % ProjectSettings.get_setting("application/config/version", ""), u, UiStyle.INK_DIM))
+	h.add_child(v)
+	_box.add_child(h)
+	_box.add_child(MenuWidgets.body("Game design, code, models, animation, sound, music, typeface and interface: original work made for Fourfold.", u))
+	_box.add_child(MenuWidgets.body("Made with Godot Engine %s. Its licence and those of the parts it contains follow." % Engine.get_version_info().string, u))
+
+
+## Every licence as [text, heading?] pieces, in reading order.
+static func texts() -> Array[Array]:
+	var out: Array[Array] = [["Godot Engine", true]]
+	_cut(Engine.get_license_text(), out)
+	out.append(["Third-party parts", true])
+	for part: Dictionary in Engine.get_copyright_info():
+		var lines: PackedStringArray = [part.name]
+		for q: Dictionary in part.parts:
+			for c: String in q.copyright:
+				lines.append("(c) " + c)
+			lines.append("Licence: " + String(q.license))
+		_cut("\n".join(lines), out)
+	var full := Engine.get_license_info()
+	for id: String in full:
+		out.append([id, true])
+		_cut(full[id], out)
+	return out
+
+
+## Cuts long text at line ends, so that no single label takes long to lay out.
+static func _cut(text: String, out: Array[Array]) -> void:
+	text = text.strip_edges()
+	while text.length() > PIECE:
+		var at := text.rfind("\n", PIECE)
+		if at <= 0:
+			at = PIECE
+		out.append([text.substr(0, at), false])
+		text = text.substr(at).trim_prefix("\n")
+	out.append([text, false])
+
+
+func finished() -> bool:
+	return _at >= _queue.size()
+
+
+func _process(_dt: float) -> void:
+	if not is_visible_in_tree() or _queue.is_empty() or finished():
+		return
+	var bar := get_v_scroll_bar()
+	if bar.max_value - bar.value - bar.page < size.y * AHEAD:
+		_more()
+
+
+func _more() -> void:
+	for i in mini(PIECES_PER_FRAME, _queue.size() - _at):
+		var q := _queue[_at]
+		_at += 1
+		_box.add_child(MenuWidgets.section(q[0], u) if q[1] else MenuWidgets.label(q[0], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM, true))
+
+
+func _gui_input(e: InputEvent) -> void:
+	for q: Array in [["ui_down", 1.0], ["ui_up", -1.0]]:
+		if e.is_action_pressed(q[0], true) and (q[1] > 0.0 or scroll_vertical > 0):
+			scroll_vertical += int(12.0 * u * q[1])
+			accept_event()

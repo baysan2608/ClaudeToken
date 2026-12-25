@@ -52,7 +52,7 @@ water, corners and (while you charge a bolt) anything conductive.
 
 `game/match/duel_match.gd` holds the rules, `game_activity.gd` connects them to `Game`.
 
-intro 3.4 s (1.6 s in later rounds; ATTACK skips) > fight (90 s, then the healthier fighter wins) > KO 2.6 s > next round or result.
+intro 3.4 s (1.6 s in later rounds; a touch, ATTACK or Enter skips) > fight (90 s, then the healthier fighter wins) > KO 2.6 s > next round or result.
 A rematch follows the difficulty setting of that moment, unless the scenario id pinned a level. Two rounds win. If both go down nobody scores and the round is fought again.
 
 **Medal**: start from 100, minus 0.65 per point of damage taken (average per round), minus 0.5 per second over 25 s
@@ -97,7 +97,7 @@ A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `Arena
 
 ## Attract mode
 
-`game.activity.start_attract(game, "duel_warden@1")`: a demo duel without end under the circling camera. No player input, HUD, card, touch
+`game.activity.start_attract(game, "duel_ember@1")`: a demo duel without end under the circling camera. No player input, HUD, card, touch
 controls, lock marker, staged shots or saved results. `stop_attract(game, next_id)` hands the court to the player.
 
 ## For the HUD
@@ -108,21 +108,35 @@ medal (""|"bronze"|"silver"|"gold"), best_medal, won, rival, rival_name, rival_l
 time_left, time, damage_taken, damage_dealt, perfects, score, medal_hint (result: what the next medal would have taken), next_id, item_id`.
 
 `Game.lesson_info() -> Dictionary`: `{"active": false}` or
-`active, id, title, step, count, goal, done, steps [{text, hint, done, current, goal}], next_id, next_in`.
+`active, id, title, step, count, goal, done, steps [{text, hint, done, current, goal}], next_id, next_in, reading`. While `reading`
+the lesson card stands open and launchers and partners wait (`GameActivity.explaining()`): 3 s per step, less once the right input
+comes. Then it is one line. It opens again for the next step, after two misses, and after 15 s without progress.
 
 `Game.trial_info() -> Dictionary`: `{"active": false}` or
 `active, id, title, text, unlock, count, goal, time, gold, silver, done, first (this attempt unlocked it), result_time, medal, best_medal,
-best_time, next_id`.
+best_time, next_id, wait, wait_s, new_best`. While `wait` > 0 the terms are on the screen, nobody acts and `time` stands at 0: 4 s, 2.4 s on
+another attempt, a tap or an attack cuts it to the
+last 0.7 s: "Go", with the controls back. `title` is the scenario's title, the same name as on the path and in Practice (`UiText.item_name`); `next_id` is
+filled in once the trial is done.
 
 `Scenarios.path_items(progress)`: `id, title, subtitle, kind ("lesson"|"trial"|"duel"), element (-1 = any), state
 ("locked"|"open"|"done"), medal, chapter, chapter_title`, plus `rival` for duels and `unlock` for trials.
 
-Calls: `Game.load_scenario(id)`, `rematch()`, `next_activity()`, `set_difficulty(0..2)`.
-Until the HUD has a property called `match_info`, `lesson_info` or `trial_info`, Game shows that part itself: `MatchCard` draws the
-name plate, round calls (the KO call in the corner the fighters leave free), score, trial clock and results (buttons, or ATTACK / GUARD for next / again), lessons use the
-objective line and move on after 4 s. When the property exists Game leaves that part to the HUD, which calls the functions
-above. Outside "fight", and behind a trial's result, nobody acts and the lock marker is off; without a `match_info` property the
-bars are hidden too.
+`match_info` also carries `round_result ("player"|"rival"|"draw")`, `round_reason ("ko"|"time")` and `best_time` (0: none yet),
+`new_best`, and in the result `points {fight_time, damage_taken, perfects}`: what each of them did to `score`, taken from
+`DuelMatch.score()` itself.
+
+`GameActivity` keeps the rules and the clock and hands all three dictionaries over once per rendered frame with
+`hud.show_activity(match, trial, lesson, dt)`; the interface draws everything. `Hud`: round pips, clocks, lesson card.
+`MatchHud` (its child): name plate, calls, a trial's terms, result card, lesson-done beat. The KO call goes to the corner the fighters leave free
+(`place_call`, fed once with their boxes on screen). "Round 2", "Fight" and "Go" stand top middle, above the waiting rival's head (`call_parts`). `Hud.bars_visible()`
+is false outside "fight", behind a trial's terms, a result and a finished lesson; nobody acts then and the lock marker is off. It stays false while "Fight" (0.8 s, play
+runs) and "Go" are up: the call has the top of the screen, then the gauges fade in.
+
+Calls: `Game.load_scenario(id)`, `rematch()`, `next_activity()`, `restart_round()` (score stands, damage and time still count for
+the medal), `set_difficulty(0..2)`, `next_up()` (what Continue starts), `leave_title(id)`; `GameActivity.skip()` (a rival's entrance, a trial's terms, a finished lesson),
+`leave(game, forward)` (out of a result, after its 1.1 s lock) and `change(game, callable)` (cover the picture, run it, uncover).
+A finished lesson goes on by itself after 3.2 s (`AUTO_NEXT_S`); at the end of the path the Training Path page opens.
 
 ## How to add
 

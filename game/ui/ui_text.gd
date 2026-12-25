@@ -7,45 +7,39 @@ extends RefCounted
 const SHORT_OBJECTIVE := {
 	"molten_exchange": "Catch, melt, pour",
 	"spar": "Free spar",
-	"stone_rain": "Timed Earth guard",
 	"boulder": "Find what you can hold",
 	"lava_paths": "Melt a stone and pour it",
 	"contest": "Seize the middle stones",
 	"water_ice": "Draw, lash, freeze",
-	"conduction": "One bolt, two targets",
-	"redirect": "Guard as the bolt fires",
-	"cold_hands": "Draw the lava's heat",
-	"updraft": "Reach the high ledge",
 }
 
 ## The objective banner and the pause overview: what to do, in full sentences.
 const OBJECTIVE := {
 	"molten_exchange": "Hold the Fire technique on the incoming stone until it melts, then release to pour it back.",
 	"spar": "A free fight. You have every technique you have mastered so far.",
-	"stone_rain": "Sidestep the stones or hold Guard. With Earth, tap Guard just before a stone lands to send it back.",
 	"boulder": "Hold the Fire technique on each stone. The 200 kg boulder is too heavy to hold.",
 	"lava_paths": "Hold the Fire technique on a stone until it melts. Drag to aim, then release to pour.",
 	"contest": "Lift the middle stones with the Earth technique before your rival does.",
 	"water_ice": "Draw water by the pool with the Water technique. Hold Attack for an ice lance. Fire melts ice.",
-	"conduction": "With Fire, hold Attack until it crackles. Release it at a target standing in water.",
-	"redirect": "Choose Fire and tap Guard the moment the bolt fires.",
-	"cold_hands": "Use the Fire technique on lava to draw its heat. When you are full, use it on nothing to vent.",
-	"updraft": "Ride the Air technique up to the high ledge.",
+}
+
+## Trials: [what counts, how it is done, the reminder]. %d is the number the challenge asks for (Scenarios.LIST).
+const TRIAL := {
+	"stone_rain": ["Send back %d stones", "With Earth, tap Guard just before each one lands.", "Send back stones"],
+	"cold_hands": ["Turn %d lava pools to rock", "Hold the Fire technique on a pool to draw its heat. When you are full, use it on nothing to vent.", "Turn lava to rock"],
+	"updraft": ["Stand on the high ledge", "Ride the Air technique up to it.", "Reach the high ledge"],
+	"conduction": ["Hit two targets with one bolt", "With Fire, hold Attack until it crackles. Aim at a target that stands in water.", "Two targets, one bolt"],
+	"redirect": ["Send one bolt back", "With Fire, tap Guard the moment it is fired.", "Send the bolt back"],
 }
 
 ## Practice cards: one plain sentence each.
 const CARD := {
-	"molten_exchange": "Catch a thrown stone with Fire, melt it and pour it back as lava. Your rival can draw the heat out.",
-	"spar": "A full partner using Earth and Fire. You fight with the techniques you have mastered.",
-	"stone_rain": "Stones on a steady rhythm. Sidestep, guard, or time an Earth guard to send them back.",
-	"boulder": "A launcher fires 20, 45 and 200 kg stones. Not everything can be caught.",
-	"lava_paths": "Pour lava off the terrace, into the cover wall, or into the pool.",
-	"contest": "You and your rival reach for the same stones. Distance and timing decide.",
-	"water_ice": "Draw from the pool, lash, freeze a lance, boil a shield into steam.",
-	"conduction": "Lightning follows water and metal. Bridge the pool and the plate.",
-	"redirect": "Your rival charges lightning. Guard at the last instant to return it.",
-	"cold_hands": "Draw the heat out of the lava pools until they set. Vent when you are full.",
-	"updraft": "The corner ledge is out of reach on foot. Rise to it.",
+	"molten_exchange": "Catch a stone, melt it, pour it back.",
+	"spar": "An open fight with all you have earned.",
+	"boulder": "20, 45 and 200 kg stones. Not all can be held.",
+	"lava_paths": "Pour lava off the terrace, on the wall, in the pool.",
+	"contest": "You and your rival want the same stones.",
+	"water_ice": "Draw, lash, freeze, and boil it all away.",
 }
 
 const TECHNIQUE_NAMES := {
@@ -53,8 +47,47 @@ const TECHNIQUE_NAMES := {
 	"redirect_current": "Return the current", "glide": "Glide",
 }
 
-## The Training Path: the five mastery drills in teaching order, then the spar that uses them all.
-const PATH: Array[String] = ["stone_rain", "cold_hands", "updraft", "conduction", "redirect", "spar"]
+## What each lesson step is done with: [control, element]. The control glows on the touch layout; while another element
+## is in the player's hands, the element's chip glows instead. Element -1: any.
+const LESSON_CONTROLS := {
+	"les_move": [[STICK, -1], [TouchLayout.Id.EVADE, -1], [TouchLayout.Id.EVADE, -1]],
+	"les_guard": [[TouchLayout.Id.GUARD, 0], [TouchLayout.Id.GUARD, 0]],
+	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.TECH, 0]],
+	"les_water": [[TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.TECH, 1], [TouchLayout.Id.ATTACK, 1]],
+	"les_ice": [[TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.TECH, 2], [TouchLayout.Id.GUARD, 1]],
+	"les_fire": [[TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 2]],
+	"les_melt": [[TouchLayout.Id.TECH, 2], [TouchLayout.Id.TECH, 2], [TouchLayout.Id.TECH, 2]],
+	"les_draw": [[TouchLayout.Id.TECH, 2], [TouchLayout.Id.ATTACK, 2]],
+	"les_air": [[TouchLayout.Id.ATTACK, 3], [TouchLayout.Id.ATTACK, 3], [TouchLayout.Id.TECH, 3]],
+	"les_current": [[TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 2]],
+	"les_answers": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 3]],
+}
+const STICK := TouchControls.HL_STICK
+
+## Hints worded for the card: "lesson step" -> device -> text, "any" for all of them. The card is narrow and read in
+## passing: two lines on a small phone. Footwork also teaches how to look around.
+const HINTS := {
+	"les_move 0": {"touch": "Drag anywhere on the left half to run. Drag on the right half to look around.",
+		"keys": "W A S D to run. Arrow keys, or the middle mouse button, to look around.",
+		"pad": "Left stick to run, right stick to look around."},
+	"les_water 1": {"any": "By the pool, hold the technique to draw, let go to throw"},
+	"les_water 2": {"any": "Hold ATTACK until it freezes, then let go"},
+	"les_ice 0": {"any": "Hold ATTACK, let go: it breaks into two chunks"},
+	"les_ice 1": {"any": "Switch to FIRE and hold the technique by the ice"},
+	"les_ice 2": {"any": "WATER, then hold GUARD: the shield boils off, not you"},
+	"les_melt 2": {"any": "Let go to pour. A hot wave bends to your target"},
+	"les_draw 1": {"any": "Tap ATTACK before the heat fades. If it runs out, draw again"},
+}
+## Words in a hint that name a control, and what they are called on a keyboard and on a controller. Touch keeps the word:
+## the control itself glows.
+const CONTROL_WORDS := {
+	"keys": {"ATTACK": "Attack (J)", "GUARD": "Guard (K)", "EVADE": "Evade (Space)", "the technique": "the technique (L)", "The technique": "The technique (L)",
+		"EARTH": "Earth (1)", "WATER": "Water (2)", "FIRE": "Fire (3)", "AIR": "Air (4)"},
+	"pad": {"ATTACK": "Attack (X)", "GUARD": "Guard (RB)", "EVADE": "Evade (B)", "the technique": "the technique (RT)", "The technique": "The technique (RT)",
+		"EARTH": "Earth (D-pad)", "WATER": "Water (D-pad)", "FIRE": "Fire (D-pad)", "AIR": "Air (D-pad)"},
+}
+const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
+const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}
 
 ## Per element: [attack, guard, technique, evade].
 const MOVES: Array = [
@@ -79,12 +112,18 @@ const MOVE_NAMES: Array[String] = ["Attack", "Guard", "Technique", "Evade"]
 
 
 static func short_objective(scenario_id: String, full: String) -> String:
-	return SHORT_OBJECTIVE.get(scenario_id, full)
+	return TRIAL[scenario_id][2] if TRIAL.has(scenario_id) else SHORT_OBJECTIVE.get(scenario_id, full)
 
 
 ## The scenario's own line is the fallback for one that has no entry here yet.
 static func objective(scenario_id: String, fallback: String) -> String:
-	return OBJECTIVE.get(scenario_id, fallback)
+	return "%s. %s" % [trial_goal(scenario_id), TRIAL[scenario_id][1]] if TRIAL.has(scenario_id) else OBJECTIVE.get(scenario_id, fallback)
+
+
+## What a trial counts, with its number: "Send back 3 stones".
+static func trial_goal(id: String) -> String:
+	var line: String = TRIAL[id][0]
+	return line % int(Scenarios.get_def(id).challenge.count) if line.contains("%d") else line
 
 
 static func technique_name(id: String) -> String:
@@ -100,3 +139,48 @@ static func parse_challenge(line: String) -> Dictionary:
 		if p[0].is_valid_int() and p[1].is_valid_int():
 			return {"text": line.substr(0, cut).strip_edges(), "n": int(p[0]), "of": int(p[1]), "done": false}
 	return {"text": line.trim_prefix("✓").strip_edges(), "n": 0, "of": 0, "done": line.begins_with("✓")}
+
+
+## "42 s", "1:35".
+static func seconds(v: float) -> String:
+	var n := roundi(v)
+	return "%d s" % n if n < 60 else "%d:%02d" % [n / 60, n % 60]
+
+
+## The bare number under a caption that says it is a time: "0:42", "1:35".
+static func clock(v: float) -> String:
+	return "%d:%02d" % [roundi(v) / 60, roundi(v) % 60]
+
+
+static func lesson_hint(lesson_id: String, step: int, text: String, device: String) -> String:
+	var own: Dictionary = HINTS.get("%s %d" % [lesson_id, step], {})
+	if own.has(device):
+		return own[device]
+	text = own.get("any", text)
+	var words: Dictionary = CONTROL_WORDS.get(device, {})
+	for w: String in words:
+		text = text.replace(w, words[w])
+	return text
+
+
+## Number (from 1) and title of the Training Path chapter an item belongs to, [0, ""] for anything off the path.
+static func chapter_of(id: String) -> Array:
+	for i in TrainingPath.CHAPTERS.size():
+		if (TrainingPath.CHAPTERS[i].items as Array).has(id.get_slice("@", 0)):
+			return [i + 1, TrainingPath.CHAPTERS[i].title]
+	return [0, ""]
+
+
+## Name of an item without its kind: "Tide", "Cold Hands".
+static func item_name(id: String) -> String:
+	return String(Scenarios.get_def(id).title).trim_prefix("Duel: ")
+
+
+## "Duel with Tide", "Footwork lesson", or "Chapter 2, Water" when `from` was in an earlier chapter; "" for no item.
+static func up_next(id: String, from: String = "") -> String:
+	if id == "":
+		return ""
+	var ch := chapter_of(id)
+	if from != "" and int(chapter_of(from)[0]) > 0 and int(ch[0]) > int(chapter_of(from)[0]):
+		return "Chapter %d, %s" % ch
+	return KIND_LINES.get(TrainingPath.kind_of(id), "%s") % item_name(id)

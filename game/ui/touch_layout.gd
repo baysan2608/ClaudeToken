@@ -193,6 +193,14 @@ func is_stick_side(pos: Vector2) -> bool:
 	return pos.x > split_x if left_handed else pos.x < split_x
 
 
+## Where the buttons end towards the middle of the screen.
+func inner_edge() -> float:
+	var x := INF
+	for i in Id.CANCEL:
+		x = minf(x, (viewport_size.x - centers[i].x if left_handed else centers[i].x) - radii[i])
+	return viewport_size.x - x if left_handed else x
+
+
 ## Which control a touch-down at `pos` lands on (TouchLayout.Id) or NONE.
 ## The nearest control (distance / hit radius) wins. CANCEL is never returned.
 func hit_test(pos: Vector2) -> int:

@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends Control
-## The menu: a navigation rail on the left (Resume, Restart, Practice, Settings, Controls, Title screen) and one page on
-## the right. Pausing opens it on the overview page and pauses the tree (it runs with process_mode ALWAYS); closing
+## The menu: a navigation rail on the left (Resume, Training Path, Practice, Settings, Controls, Leave) and one page on
+## the right: OverviewPage, PathPage, PracticePage, the settings rows built here, ControlsPage, AboutPage. Pausing opens it on the overview page and pauses the tree (it runs with process_mode ALWAYS); closing
 ## resumes. The title screen opens the same pages with open_page(): then the rail offers Back instead and the scene
 ## behind keeps moving.
 ##
@@ -9,16 +9,20 @@ extends Control
 ## sits behind a confirm.
 ##
 ## Signals the game connects to:
-##   resume_requested, reset_requested, practice_requested,
-##   practice_selected(id), reset_progress_requested, quit_to_lab_requested (the Title screen row),
-##   dev_requested (Settings > Developer > Dev tools; the menu stays open, the receiver closes it if it wants to),
+##   resume_requested; reset_requested (start over, rematch) and restart_round_requested from the overview;
+##   practice_requested, practice_selected(id) from Practice and the Training Path; difficulty_changed(0..2);
+##   lab_mode_changed(on); reset_progress_requested; quit_to_lab_requested (the Leave / Title screen row);
+##   dev_requested (Settings > Developer > Dev tools; the menu stays open, the receiver closes it if it wants to);
 ##   ui_sound(name) for menu clicks ("ui_tap", "ui_select", "ui_back")
 
 signal resume_requested
 signal reset_requested
+signal restart_round_requested
 ## Emitted when the player opens the practice list; answer with set_practice_items().
 signal practice_requested
 signal practice_selected(id)
+signal difficulty_changed(level: int)
+signal lab_mode_changed(on: bool)
 signal reset_progress_requested
 signal quit_to_lab_requested
 signal dev_requested
@@ -26,14 +30,13 @@ signal ui_sound(sound: String)
 signal opened
 signal closed
 
-enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS }
+enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS, ABOUT }
 
 const SAVE_DEBOUNCE_SEC := 0.45
-const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls"]
-const GROUP_ORDER: Array[String] = ["Flagship", "Spar", "Drills", "Elements", "Mastery", "Testing"]
+const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About"]
 
 var settings: GameSettings = null
-## Mastery progress for completion marks and the Training Path (optional).
+## The save: Training Path, medals, rival level (optional; those parts are missing without it).
 var progress: Progression = null
 
 var _built := false
@@ -48,6 +51,7 @@ var _from_title := false
 var _page: int = Page.MAIN
 var _practice_items: Array[Dictionary] = []
 var _overview := {"title": "", "objective": "", "challenge": "", "element": 0}
+var _lists_stale := true            # Practice and Training Path are built when they are looked at
 
 var _dim: ColorRect
 var _card: PanelContainer
@@ -66,6 +70,10 @@ var _practice_scroll: ScrollContainer
 var _practice_box: VBoxContainer
 var _path_scroll: ScrollContainer
 var _path_box: VBoxContainer
+var _path_page: PathPage = null
+var _about: AboutPage
+var _leave_btn: Button
+var _level_box: Control
 var _resume_btn: Button
 var _back_btn: Button
 var _confirm_dim: ColorRect
@@ -157,18 +165,27 @@ func close_panel() -> void:
 	closed.emit()
 
 
-## items: Array of {id, title, subtitle, locked: bool}. Safe to call any time.
+## Another page of the open menu.
+func show_page(page: int) -> void:
+	_show_page(page)
+	_focus_page()
+
+
+## items: Scenarios.practice_items. Safe to call any time; also says that the save has changed.
 func set_practice_items(items: Array[Dictionary]) -> void:
 	_practice_items = items.duplicate()
+	_lists_stale = true
+	if _built and _open and (_page == Page.PRACTICE or _page == Page.PATH):
+		_rebuild_lists()
+
+
+## What the overview page shows about the running activity (keys: OverviewPage).
+func set_overview(d: Dictionary) -> void:
+	_overview = d
 	if _built:
-		_rebuild_practice_list()
-
-
-## What the overview page shows about the running scenario. `challenge` is Game's challenge line ("text  1/3").
-func set_overview(title: String, objective: String, challenge: String, element: int) -> void:
-	_overview = {"title": title, "objective": objective, "challenge": challenge, "element": element}
+		_leave_btn.text = OverviewPage.leave_word(d).to_upper()
 	if _built and _open and _page == Page.MAIN:
-		_rebuild_overview()
+		_show_page(Page.MAIN)
 
 
 ## Re-read every bound widget from `settings` (after a reset or external change).
@@ -187,6 +204,7 @@ func refresh_from_settings() -> void:
 				(b["ctl"] as CheckButton).button_pressed = bool(v)
 	for i in _preset_buttons.size():
 		_preset_buttons[i].button_pressed = GameSettings.PRESETS[i] == settings.layout_preset
+	_rebuild_level()
 	_updating = false
 
 
@@ -242,7 +260,8 @@ func _build() -> void:
 	_settings_scroll = _scroll(_settings_box)
 	_build_settings_rows()
 	var ctl := ControlsPage.new(_u, settings, _card)
-	_pages = [ov, _practice_scroll, _path_scroll, _settings_scroll, ctl]
+	_about = AboutPage.new(_u, _card)
+	_pages = [ov, _practice_scroll, _path_scroll, _settings_scroll, ctl, _about]
 	for p in _pages:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		p.visible = false
@@ -256,7 +275,7 @@ func _build() -> void:
 	_save_timer.timeout.connect(_flush_save)
 	add_child(_save_timer)
 
-	_rebuild_practice_list()
+	_lists_stale = true
 	refresh_from_settings()
 
 
@@ -300,7 +319,7 @@ func _build_rail(body: Control) -> void:
 	_back_btn = _rail_button(rail, "Back", UiStyle.Glyph.BACK, &"PrimaryButton", _on_resume)
 	_pause_only = [_resume_btn]
 	_title_only = [_back_btn]
-	_pause_only.append(_rail_button(rail, "Restart", UiStyle.Glyph.RESET, &"NavButton", _on_reset_scenario))
+	_nav_button(rail, "Training Path", UiStyle.Glyph.PATH, Page.PATH)
 	_nav_button(rail, "Practice", UiStyle.Glyph.GRID, Page.PRACTICE)
 	_nav_button(rail, "Settings", UiStyle.Glyph.SETTINGS, Page.SETTINGS)
 	_nav_button(rail, "Controls", UiStyle.Glyph.STICK, Page.CONTROLS)
@@ -308,7 +327,8 @@ func _build_rail(body: Control) -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rail.add_child(fill)
-	_pause_only.append(_rail_button(rail, "Title screen", UiStyle.Glyph.EXIT, &"NavButton", _on_quit))
+	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_quit)
+	_pause_only.append(_leave_btn)
 
 
 func _rail_button(rail: Control, text: String, glyph: int, variation: StringName, on_press: Callable) -> Button:
@@ -343,21 +363,8 @@ func _section(title: String) -> void:
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_top", int(round((1.6 if _settings_box.get_child_count() > 0 else 0.0) * _u)))
 	m.mouse_filter = Control.MOUSE_FILTER_PASS
-	m.add_child(_section_label(title))
+	m.add_child(MenuWidgets.section(title, _u))
 	_settings_box.add_child(m)
-
-
-func _section_label(title: String) -> Control:
-	var h := MenuWidgets.hbox(1.4 * _u)
-	h.add_child(MenuWidgets.heading(title, UiStyle.T_CAPTION, _u, UiStyle.BRONZE_HI, 2))
-	var rule := ColorRect.new()
-	rule.color = Color(UiStyle.BRONZE, 0.40)
-	rule.custom_minimum_size.y = maxf(1.0, 0.14 * _u)
-	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(rule)
-	return h
 
 
 func _row_height() -> float:
@@ -414,6 +421,12 @@ func _add_toggle(prop: String, label: String) -> void:
 
 
 func _build_settings_rows() -> void:
+	_section("Duels")
+	_level_box = MenuWidgets.vbox(0)
+	_settings_box.add_child(_level_box)
+	_section("Sound")
+	_add_slider("music_volume", "Music", 0.0, 1.0, 0.05, "%")
+	_add_slider("sfx_volume", "Effects", 0.0, 1.0, 0.05, "%")
 	_section("Touch controls")
 	_add_slider("control_scale", "Control size", GameSettings.SCALE_MIN, GameSettings.SCALE_MAX, 0.05, "x")
 	_add_slider("control_opacity", "Control opacity", GameSettings.OPACITY_MIN, GameSettings.OPACITY_MAX, 0.05, "%")
@@ -441,6 +454,7 @@ func _build_settings_rows() -> void:
 	_section("Comfort and feedback")
 	_add_slider("screen_shake", "Screen shake", 0.0, 1.0, 0.05, "%")
 	_add_slider("flashes", "Flashes", 0.0, 1.0, 0.05, "%")
+	_add_slider("hit_stop", "Weight of impact", 0.0, 1.0, 0.05, "%")
 	_add_toggle("haptics", "Haptics")
 	_add_toggle("reduced_motion", "Reduced motion")
 	_add_toggle("slowmo_assist", "Slow motion on a perfect deflect")
@@ -455,6 +469,12 @@ func _build_settings_rows() -> void:
 	dev.add_theme_constant_override("icon_max_width", int(3.8 * _u))
 	dev.pressed.connect(func() -> void: ui_sound.emit("ui_select"); dev_requested.emit())
 	_settings_box.add_child(dev)
+
+	_section("About")
+	var about := _button("About and licences")
+	about.name = "AboutButton"
+	about.pressed.connect(func() -> void: _on_nav(Page.ABOUT))
+	_settings_box.add_child(about)
 
 	_section("Data")
 	var defaults := _button("Reset settings")
@@ -491,7 +511,7 @@ func _build_confirm() -> void:
 	var v := MenuWidgets.vbox(2.0 * _u)
 	_confirm_card.add_child(v)
 	v.add_child(MenuWidgets.heading("Reset all progress?", UiStyle.T_HEAD, _u))
-	v.add_child(MenuWidgets.body("This erases every mastered technique and finished drill. It cannot be undone.", _u))
+	v.add_child(MenuWidgets.body("This erases every lesson, medal and technique you have. It cannot be undone.", _u))
 	var h := MenuWidgets.hbox(1.6 * _u)
 	v.add_child(h)
 	_confirm_cancel = _button("Keep progress")
@@ -505,31 +525,21 @@ func _build_confirm() -> void:
 	h.add_child(ok)
 
 
-# --- overview page --------------------------------------------------------------------------------------
+func _rebuild_level() -> void:
+	_clear(_level_box)
+	if progress != null:
+		_level_box.add_child(PracticePage.level_row(progress.difficulty, _u, _on_level))
+
+
+# --- pages built from the state of play --------------------------------------------------------------------
 
 func _rebuild_overview() -> void:
 	_clear(_overview_box)
-	var u := _u
-	if String(_overview.objective) != "":
-		var h := MenuWidgets.hbox(1.6 * u)
-		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.FLAG, UiStyle.BRONZE_HI, 4.6 * u))
-		h.add_child(MenuWidgets.body(_overview.objective, u))
-		_overview_box.add_child(h)
-	if String(_overview.challenge) != "":
-		var ch := UiText.parse_challenge(_overview.challenge)
-		var h2 := MenuWidgets.hbox(1.6 * u)
-		h2.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK if ch.done else UiStyle.Glyph.DIAMOND, UiStyle.VERDIGRIS.lightened(0.25) if ch.done else UiStyle.BRONZE_HI, 4.6 * u))
-		h2.add_child(MenuWidgets.body(("Mastered: " if ch.done else "Challenge: ") + String(ch.text), u))
-		if int(ch.of) > 0:
-			h2.add_child(MenuWidgets.Pips.new(ch.n, ch.of, 3.0 * u))
-		_overview_box.add_child(h2)
-	_overview_box.add_child(MenuWidgets.element_tabs(_overview.element, u, func(e: int) -> void:
-		_overview.element = e
-		_rebuild_overview.call_deferred()))
-	_overview_box.add_child(MenuWidgets.moves_list(_overview.element, u))
+	var page := OverviewPage.new(_overview, _u)
+	page.restart_pressed.connect(_on_restart.bind(reset_requested))
+	page.restart_round_pressed.connect(_on_restart.bind(restart_round_requested))
+	_overview_box.add_child(page)
 
-
-# --- practice and training path -----------------------------------------------------------------------------
 
 func _clear(box: Node) -> void:
 	for c in box.get_children():
@@ -537,45 +547,20 @@ func _clear(box: Node) -> void:
 		c.queue_free()
 
 
-func _rebuild_practice_list() -> void:
+func _rebuild_lists() -> void:
+	_lists_stale = false
 	_clear(_practice_box)
-	_rebuild_path()
-	if _practice_items.is_empty():
-		_practice_box.add_child(MenuWidgets.body("No practice drills available yet.", _u, UiStyle.INK_DIM))
-		return
-	_practice_box.add_child(_path_banner())
-	var groups := {}
-	for item in _practice_items:
-		var t := str(item.get("title", ""))
-		var cut := t.find(" · ")
-		var g := t.substr(0, cut) if cut > 0 else "Drills"
-		if not groups.has(g):
-			groups[g] = []
-		(groups[g] as Array).append(item)
-	var names: Array = groups.keys()
-	names.sort_custom(func(a: String, b: String) -> bool: return _group_rank(a) < _group_rank(b))
-	var cols := _columns()
-	for g: String in names:
-		_practice_box.add_child(_section_label(g))
-		var grid := GridContainer.new()
-		grid.columns = mini(cols, (groups[g] as Array).size())
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grid.add_theme_constant_override("h_separation", int(1.4 * _u))
-		grid.add_theme_constant_override("v_separation", int(1.2 * _u))
-		for item: Dictionary in groups[g]:
-			grid.add_child(_practice_card(item))
-		if (groups[g] as Array).size() % grid.columns != 0:
-			var pad := Control.new()
-			pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			grid.add_child(pad)
-		_practice_box.add_child(grid)
-
-
-func _group_rank(g: String) -> int:
-	var i := GROUP_ORDER.find(g)
-	return i if i >= 0 else GROUP_ORDER.size() - 1
+	_clear(_path_box)
+	var pr := PracticePage.new(_practice_items, progress, _u, _columns())
+	pr.chosen.connect(_on_practice_chosen)
+	pr.difficulty_picked.connect(_on_level)
+	pr.lab_mode_picked.connect(func(on: bool) -> void: ui_sound.emit("ui_tap"); lab_mode_changed.emit(on))
+	_practice_box.add_child(pr)
+	_path_page = null
+	if progress != null:
+		_path_page = PathPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _columns())
+		_path_page.chosen.connect(_on_practice_chosen)
+		_path_box.add_child(_path_page)
 
 
 func _columns() -> int:
@@ -583,135 +568,24 @@ func _columns() -> int:
 	return 2 if w > 160.0 else 1
 
 
-## The scenario definition behind an item, or {} for anything the scenario list does not know.
-static func _def_of(id: String) -> Dictionary:
-	for s in Scenarios.LIST:
-		if s.id == id:
-			return s
-	return {}
-
-
-func _is_done(d: Dictionary) -> bool:
-	var ch: Dictionary = d.get("challenge", {})
-	return progress != null and not ch.is_empty() and progress.is_done(ch.id)
-
-
-func _practice_card(item: Dictionary) -> Button:
-	var u := _u
-	var id := str(item.get("id", ""))
-	var d := _def_of(id)
-	var locked := bool(item.get("locked", false))
-	var done := _is_done(d)
-	var t := str(item.get("title", ""))
-	var cut := t.find(" · ")
-	if cut > 0:
-		t = t.substr(cut + 3)
-	var card := MenuWidgets.Card.new(u)
-	card.disabled = locked
-	card.pressed.connect(func() -> void: _on_practice_chosen(item.get("id", "")))
-	var h := MenuWidgets.hbox(1.8 * u)
-	card.content.add_child(h)
-	var badge: MenuWidgets.Badge
-	if d.is_empty():
-		badge = MenuWidgets.Badge.new(UiStyle.Glyph.LOCK if locked else UiStyle.Glyph.DEV, UiStyle.INK, 8.6 * u)
-	else:
-		var el := int((d.player as Dictionary).element)
-		badge = MenuWidgets.Badge.new(el, UiStyle.element_color(el), 8.6 * u)
-	h.add_child(badge)
-	var v := MenuWidgets.vbox(0.2 * u)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(v)
-	v.add_child(MenuWidgets.heading(t, UiStyle.T_LABEL, u, UiStyle.INK, 1))
-	var line: String = UiText.CARD.get(id, str(item.get("subtitle", "")))
-	if line != "":
-		v.add_child(MenuWidgets.body(line, u, UiStyle.INK_DIM))
-	var ch: Dictionary = d.get("challenge", {})
-	if not ch.is_empty():
-		var c := UiStyle.VERDIGRIS.lightened(0.25) if done else UiStyle.BRONZE_HI
-		var r := MenuWidgets.hbox(1.0 * u)
-		r.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK if done else UiStyle.Glyph.DIAMOND, c, 3.2 * u))
-		var tn := UiText.technique_name(ch.unlock)
-		r.add_child(MenuWidgets.body("Mastered. %s is yours" % tn if done else "%s. Earns %s" % [ch.text, tn], u, c))
-		v.add_child(r)
-	if locked:
-		h.add_child(MenuWidgets.heading("Locked", UiStyle.T_CAPTION, u, UiStyle.INK_DIM, 1))
-		h.modulate.a = 0.6
-	else:
-		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.6 * u))
-	return card
-
-
-func _mastered_count() -> int:
-	var n := 0
-	for id in UiText.PATH:
-		n += int(_is_done(_def_of(id)))
-	return n
-
-
-## First unfinished station of the Training Path (the closing spar once every technique is mastered).
-func next_on_path() -> String:
-	for id in UiText.PATH:
-		var d := _def_of(id)
-		if d.has("challenge") and not _is_done(d):
-			return id
-	return UiText.PATH[UiText.PATH.size() - 1]
-
-
-func _path_banner() -> Button:
-	var u := _u
-	var card := MenuWidgets.Card.new(u)
-	card.name = "PathCard"
-	card.pressed.connect(func() -> void: _on_nav(Page.PATH))
-	var h := MenuWidgets.hbox(1.8 * u)
-	card.content.add_child(h)
-	h.add_child(MenuWidgets.Badge.new(UiStyle.Glyph.PATH, UiStyle.BRONZE_HI, 8.6 * u))
-	var v := MenuWidgets.vbox(0.2 * u)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(v)
-	v.add_child(MenuWidgets.heading("Training Path", UiStyle.T_LABEL, u, UiStyle.BRONZE_HI, 1))
-	v.add_child(MenuWidgets.body("%d of 5 techniques mastered" % _mastered_count(), u, UiStyle.INK_DIM))
-	v.add_child(MenuWidgets.Pips.new(_mastered_count(), 5, 3.4 * u))
-	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.6 * u))
-	return card
-
-
-func _rebuild_path() -> void:
-	_clear(_path_box)
-	var u := _u
-	var next := next_on_path()
-	var intro := MenuWidgets.hbox(1.6 * u)
-	intro.add_child(MenuWidgets.body("Five drills, each earning a technique for Free Spar. Take them in any order.", u, UiStyle.INK_DIM))
-	intro.add_child(MenuWidgets.Pips.new(_mastered_count(), 5, 3.4 * u))
-	_path_box.add_child(intro)
-	for i in UiText.PATH.size():
-		var id := UiText.PATH[i]
-		var d := _def_of(id)
-		var ch: Dictionary = d.get("challenge", {})
-		var done := _is_done(d)
-		var here := id == next
-		var card := MenuWidgets.Card.new(u)
-		card.pressed.connect(func() -> void: _on_practice_chosen(id))
-		if here:
-			var b := UiBox.make(Color(0.24, 0.225, 0.185, 0.95), Color(0.15, 0.145, 0.13, 0.95), UiStyle.BRONZE_HI, maxf(1.0, 0.2 * u), 1.9 * u, 0, 0)
-			card.add_theme_stylebox_override("normal", b)
-		var h := MenuWidgets.hbox(1.8 * u)
-		card.content.add_child(h)
-		var badge := MenuWidgets.Badge.new(UiStyle.Glyph.CHECK if done else UiStyle.Glyph.EMBLEM, UiStyle.BRONZE_HI, 8.0 * u)
-		badge.filled = done
-		if not done and not ch.is_empty():
-			badge.number = str(i + 1)
-		h.add_child(badge)
-		var v := MenuWidgets.vbox(0.2 * u)
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		h.add_child(v)
-		v.add_child(MenuWidgets.heading(UiText.technique_name(ch.unlock) if not ch.is_empty() else String(d.title), UiStyle.T_LABEL, u, UiStyle.INK, 1))
-		v.add_child(MenuWidgets.body("%s: %s" % [d.title, String(ch.text).to_lower().replace("earth", "Earth")] if not ch.is_empty() else UiText.CARD[id], u, UiStyle.INK_DIM))
-		if done:
-			h.add_child(MenuWidgets.heading("Mastered", UiStyle.T_CAPTION, u, UiStyle.VERDIGRIS.lightened(0.25), 1))
-		elif here:
-			h.add_child(MenuWidgets.heading("Next", UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
-		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.6 * u))
-		_path_box.add_child(card)
+## The page opens on the item to go on with, not at its top.
+func _bring_up_path() -> void:
+	# Wrapped text settles over a few frames after the page was built.
+	var last := -1.0
+	for i in 10:
+		await get_tree().process_frame
+		if _path_box.size.y == last and last > 0.0 and i > 1:
+			break
+		last = _path_box.size.y
+	if _page != Page.PATH or _path_page == null or _path_page.here == null or not _open:
+		return
+	# From the chapter's heading on, as long as the item itself is in full view.
+	var here := _path_page.here
+	var shift := _path_scroll.scroll_vertical - _path_scroll.global_position.y
+	var top := _path_page.here_head.global_position.y + shift
+	var bottom := here.get_global_rect().end.y + shift
+	MenuWidgets.focus(here)       # first: following the focus moves the page too, from where it stands now
+	_path_scroll.scroll_vertical = int(maxf(top - 3.5 * _u, bottom + 1.0 * _u - _path_scroll.size.y))
 
 
 # --- layout -------------------------------------------------------------------------------------------
@@ -764,10 +638,16 @@ func _show_page(p: int) -> void:
 	for i in _pages.size():
 		_pages[i].visible = i == p
 	for k: int in _nav:
-		(_nav[k] as Button).button_pressed = k == p or (k == Page.PRACTICE and p == Page.PATH)
+		(_nav[k] as Button).button_pressed = k == p or (k == Page.SETTINGS and p == Page.ABOUT)
 	_title.text = (String(_overview.title) if p == Page.MAIN and String(_overview.title) != "" else PAGE_TITLES[p]).to_upper()
 	if _pages[p] is ScrollContainer:
 		(_pages[p] as ScrollContainer).scroll_vertical = 0
+	if (p == Page.PRACTICE or p == Page.PATH) and _lists_stale:
+		_rebuild_lists()
+	if p == Page.PATH and is_inside_tree():
+		_bring_up_path()
+	if p == Page.ABOUT:
+		_about.open()
 	if p == Page.MAIN:
 		_rebuild_overview()
 	elif p == Page.CONTROLS:
@@ -776,7 +656,7 @@ func _show_page(p: int) -> void:
 
 ## Keyboard / controller focus: the selected navigation row.
 func _focus_page() -> void:
-	var k := Page.PRACTICE if _page == Page.PATH else _page
+	var k := Page.SETTINGS if _page == Page.ABOUT else _page
 	if _nav.has(k):
 		MenuWidgets.focus(_nav[k])
 	elif _from_title:
@@ -813,8 +693,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if _confirm_dim.visible:
 			_confirm_dim.visible = false
-		elif _page == Page.PATH:
-			_on_nav(Page.PRACTICE)
+		elif _page == Page.ABOUT:
+			_on_nav(Page.SETTINGS)
+			_focus_page()
 		elif _page != Page.MAIN and not _from_title:
 			_show_page(Page.MAIN)
 			MenuWidgets.focus(_resume_btn)
@@ -825,7 +706,7 @@ func _input(event: InputEvent) -> void:
 
 func _on_nav(page: int) -> void:
 	ui_sound.emit("ui_tap")
-	if page == Page.PRACTICE and _page != Page.PRACTICE and _page != Page.PATH:
+	if page == Page.PRACTICE and _page != Page.PRACTICE:
 		practice_requested.emit()
 	# Pressing the open page's own row again goes back to the overview.
 	if page == _page and not _from_title:
@@ -839,10 +720,15 @@ func _on_resume() -> void:
 	resume_requested.emit()
 
 
-func _on_reset_scenario() -> void:
+func _on_restart(which: Signal) -> void:
 	ui_sound.emit("ui_select")
 	close_panel()
-	reset_requested.emit()
+	which.emit()
+
+
+func _on_level(level: int) -> void:
+	ui_sound.emit("ui_tap")
+	difficulty_changed.emit(level)
 
 
 func _on_practice() -> void:
