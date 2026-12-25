@@ -142,7 +142,8 @@ func load_scenario(id: String) -> void:
 	intents.clear()
 	if not _keep_stage:
 		if "theme" in arena_view:
-			arena_view.set("theme", String(scen_def.get("theme", "")))
+			var look_name := String(scen_def.get("theme", ""))
+			arena_view.set("theme", look_name if look_name != "" else "dusk")
 		arena_view.build(world.arena, quality)
 		_apply_quality()
 		for f in fighters.values():
