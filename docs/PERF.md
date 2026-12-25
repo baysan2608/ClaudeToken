@@ -103,7 +103,8 @@ Since iPadOS 26 a player can give the game's window any shape, and iPhones that 
   (`UISceneSizeRestrictions`, which needs a line of native code).
 * `tests/windows` plays the interface tests on six such shapes and changes the shape in a fight and in every page of the menu. The device names
   `square, tall, half, third, long, duo_outer, duo_inner` work in `render_hud_screenshot.gd`.
-* Open: the camera keeps its height, so a tall window sees little to the sides. See "Lines for other files".
+* In a window narrower than 4:3 the lens opens until as much is seen from side to side as at 4:3 (`camera_rig.gd` `wide_enough`, `title_screen.gd` `_fov_max`).
+  Only the title on the `third` shape still puts the rival behind the menu in two of the filmed places.
 
 ## Endurance
 
@@ -183,46 +184,7 @@ fight goes on. On an A12 or A13 look at water, haze and lava for colours or shap
 
 `perf.json` is not visible in the Files app: Xcode, Devices and Simulators, the app, Download Container, `AppData/Documents/`.
 
-## Lines for other files
+## Still open
 
-What the start, the tiers and the window shapes need in files that belong to other work (state: written down, not done):
-
-* **`presentation/vfx/vfx_pool.gd`**: `remake()`, called by `Game._effects_quality()` as soon as it exists, so that effects made at another tier
-  do not keep reading the screen at the lowest one:
-  ```gdscript
-  func remake() -> void:
-  	release_all()
-  	for e: Dictionary in _types.values():
-  		for n: Node in e.free:
-  			_owner_of.erase(n.get_instance_id())
-  			n.queue_free()
-  		e.free.clear()
-  	if _fields != null:
-  		_fields.queue_free()
-  		_fields = null
-  ```
-  And on a first start: while the launch sheet is up nobody waits for the cover, so nothing should be left for the first fight. Add
-  `var patient := false`, take `COMPILE_BUDGET_MS * 6` when it is set (`Game._launch` can set `body_views.pool.patient = true` before
-  `_warm_up()` and false after `warmed`). Keep one effect per frame.
-* **`presentation/vfx/vfx_pool.gd` (WarmCover) and `presentation/arena_view.gd` (Veil)**: colour `LaunchLoader.COLOR` instead of
-  `Color(0.115, 0.105, 0.115)`, or the start changes its shade once.
-* **`presentation/vfx/lava_wave_view.gd`** decides about its haze when it is made: right after `remake()`, nothing to do. `body_views.gd`
-  (`_sync_quality`) already follows the tier.
-* **`presentation/camera_rig.gd`**: in `_apply()`, before `view = pose`, `fov = wide_enough(fov)`, with
-  ```gdscript
-  ## In a window narrower than 4:3 the lens opens so that as much is seen from side to side as at 4:3.
-  func wide_enough(fov: float) -> float:
-  	var a := _aspect()
-  	return fov if a >= 1.333 else minf(96.0, rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) * 1.333 / a)))
-  ```
-* **`ui/title_screen.gd`**: `_tan(FILM_FOV_MAX)` becomes `_tan(_fov_max())` in its three places, with
-  ```gdscript
-  ## A window taller than wide needs a wider lens to get both in beside the menu.
-  func _fov_max() -> float:
-  	var s := get_viewport_rect().size
-  	return clampf(FILM_FOV_MAX * 1.333 * s.y / s.x, FILM_FOV_MAX, 110.0)
-  ```
-  Tried in a copy: with both, `WAITING` in `tests/windows/run_windows_tests.gd` shrinks to the title test on `third` (two of the filmed places
-  still put the rival behind the menu there); the threat arrows and the title on `tall` and `half` pass.
 * **`dev/dev_panel.gd`**: build the panel when it is first opened (about 480 ms of CPU here). Store builds already wait for it; builds with the test
   lab pay it at every start.
