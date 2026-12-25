@@ -111,21 +111,49 @@ depend on machine load. A single step can only be as short as the driver's own p
 | heat shimmer | yes | no | no |
 | omni lights lit | 3 | 3 | 3 |
 
-At most two transparent layers per effect. Triangles: stone 420, wall 1150, chip 20, spear 248, ice cluster 336, sprites 2.
+Every single effect body is one transparent layer; particles around it add the rest (see Overdraw). Triangles: flame body 936, stone 420, wall 1150, chip 20, spear 248, ice cluster 336, sprites 2.
 Caps are fixed when a session's fields are created; density follows `Game.quality` at once.
 
-Measured with `capture.sh` at quality 2, 960 x 540 unless noted, whole frame (arena and fighters included), software renderer:
+Measured in stills of real duels at quality 2, 1280 x 592, whole frame (arena, fighters, interface), software renderer. A still court with no effect
+playing takes about 76 draws, so a busy moment adds up to about 18:
 
-| clip | draw calls avg / max | primitives avg / max | texture memory |
+| duel | draw calls | primitives | texture memory |
 |---|---|---|---|
-| show_earth 10 s | 39 / 68 (no HUD) | 32k / 40k | 75 MB |
-| show_fire 10 s | 50 / 75 (no HUD) | 45k / 65k | 75 MB |
-| show_water 12 s | 35 / 63 (no HUD) | 20k / 30k | 75 MB |
-| show_air 12 s | 28 / 46 (no HUD) | 19k / 25k | 75 MB |
-| flagship 14 s, 1280 x 720 | 79 / 84 | 26k / 33k | 89 MB |
-| flagship 12 s, quality 0 | 58 / 61 | 14k / 19k | 29 MB |
+| `duel_ember`, dusk, 6 to 18 s | 87 to 94 | 143k to 163k | 143 MB |
+| `duel_tide`, dusk cistern, 5 to 17 s | 79 to 93 | 161k to 180k | 146 MB |
+| single effects in the storm cistern (`vfx_stage.gd`, no interface) | 78 to 84 | 166k to 173k | 144 MB |
+| flagship chain, 1 to 7 s | 68 to 86 | 129k to 157k | 143 MB |
 
 No timings on a device exist yet.
+
+### Overdraw
+
+Fragments of transparent effect layers, counted by `vfx_stage.gd --overdraw` at quality 2, 960 x 444, game camera, effect done by the player (the near and
+expensive side), at the costliest of the sampled moments. Fully transparent texels count, because they cost the same; what fighters or walls
+would hide counts as well, so these are upper bounds. "Screens" is covered area times layers: 1.0 means every pixel shaded once.
+
+| effect | at | area | layers mean | max | screens |
+|---|---|---|---|---|---|
+| cyclone | 0.60 s | 22.7 % | 3.6 | 12 | 0.82 |
+| updraft | 0.25 s | 10.2 % | 3.9 | 19 | 0.40 |
+| heavy gust | 0.30 s | 6.7 % | 4.1 | 17 | 0.28 |
+| heavy flare | 0.40 s | 4.0 % | 4.1 | 15 | 0.16 |
+| water guard | 0.50 s | 9.5 % | 1.0 | 1 | 0.09 |
+| four contacts at once | 0.05 s | 1.5 % | 4.4 | 16 | 0.07 |
+| marks (two craters, one crack) | 0.50 s | 4.6 % | 1.5 | 3 | 0.07 |
+| lava wave (spatter, scorch, shimmer; the body itself is opaque) | 1.00 s | 5.2 % | 1.1 | 3 | 0.06 |
+| splash | 0.20 s | 1.3 % | 2.4 | 9 | 0.03 |
+| steam | 0.40 s | 1.4 % | 2.1 | 6 | 0.03 |
+| lightning with one hop | 0.05 s | 2.2 % | 1.4 | 10 | 0.03 |
+| whip | 0.15 s | 1.4 % | 1.5 | 9 | 0.02 |
+| ice shatter | 0.10 s | 0.8 % | 1.9 | 6 | 0.02 |
+| strike warning | 0.70 s | 2.0 % | 1.0 | 2 | 0.02 |
+| fire jab | 0.12 s | 0.7 % | 2.0 | 8 | 0.01 |
+| held flame | 0.65 s | 0.6 % | 2.5 | 6 | 0.01 |
+| water stream | 0.40 s | 0.1 % | 1.1 | 2 | 0.00 |
+| ice | 0.30 s | 0.0 % | 0.0 | 0 | 0.00 |
+| heat draw | 0.40 s | 0.3 % | 1.8 | 6 | 0.00 |
+
 
 ## Regenerating assets
 
