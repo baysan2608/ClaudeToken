@@ -215,7 +215,7 @@ func test_health_warning_comes_first() -> void:
 	check_eq(hud.warning(p), "HEALTH LOW", "with Focus too")
 	p.health = 0.0
 	check_eq(hud.warning(p), "", "nothing to warn of any more")
-	check(Hud.EDGE_W <= 0.07 and Hud.EDGE_LOW.get_luminance() < 0.12, "the vignette is narrow and dark")
+	check(Hud.EDGE_LOW.get_luminance() < 0.12, "the edge warning is dark")
 
 
 func test_layout_follows_every_change_at_once() -> void:
@@ -698,7 +698,7 @@ func test_scrolled_pages_fade_where_there_is_more() -> void:
 	check_eq(s.fades(), Vector2(1, 0), "at the end only the upper one")
 	var p := _panel()
 	for page in p._pages:
-		check(page is MenuWidgets.Scroll or page is ControlsPage, "every menu page scrolls that way")
+		check(page is MenuWidgets.Scroll or page is ControlsPage or page is LookPage, "every menu page scrolls that way (the Look page its list)")
 
 
 func test_practice_is_grouped_and_shows_what_is_done() -> void:
@@ -820,14 +820,18 @@ func test_title_menu_and_camera_hand_over() -> void:
 	check(_texts(t).has("CONTINUE") and _texts(t).has("Hold the Line lesson"), "Continue names what it leads to")
 	t.retarget("les_move", true)
 	check(_texts(t).has("PLAY") and not _texts(t).has("CONTINUE") and _texts(t).has("Footwork lesson"), "a first start says Play")
-	check_eq(t._buttons.size(), 5, "rebuilt, not doubled")
+	check_eq(t._buttons.size(), 6, "rebuilt, not doubled")
+	check(t.ease_line != null, "a first start offers the motion and speed options")
 	var pages: Array = []
 	var went := [0]
 	t.page_requested.connect(func(p: int) -> void: pages.append(p))
 	t.continue_requested.connect(func() -> void: went[0] += 1)
 	for b in t._buttons:
 		b.pressed.emit()
-	check(went[0] == 1 and pages == [SettingsPanel.Page.PATH, SettingsPanel.Page.PRACTICE, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS], "every row does its job")
+	check(went[0] == 1 and pages == [SettingsPanel.Page.PATH, SettingsPanel.Page.PRACTICE, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS, SettingsPanel.Page.LOOK], "every row does its job")
+	t.ease_line.pressed.emit()
+	check(pages[-1] == SettingsPanel.Page.SETTINGS and SettingsPanel.jump == "assist", "the line leads to the Assist group")
+	SettingsPanel.jump = ""
 	t.aim_from(Vector3(0, 0, 5), Vector3(0, 0, -5))
 	t.update_camera(cam, 1.0 / 60.0)
 	var a := cam.cam.global_position

@@ -38,10 +38,17 @@ const LINES := {
 	"keys": ["Use W A S D.", "Arrow keys, or drag the middle button.", "Press J or left click. Hold to charge.",
 		"Hold K, or time it to deflect.", "Steer, then press Space.", "Hold L or right click, aim, release.",
 		"Press 1, 2, 3 or 4.", "All moves: Pause, then Controls."],
-	"pad": ["Use the left stick.", "Use the right stick.", "Press X. Hold to charge.",
-		"Hold RB, or time it to deflect.", "Steer, then press B.", "Hold RT, aim with the right stick, release.",
-		"Use the D-pad.", "All moves: Pause, then Controls."],
+	"pad": ["Use {ls}.", "Use {rs}.", "Press {attack}. Hold to charge.",
+		"Hold {guard}, or time it to deflect.", "Steer, then press {evade}.", "Hold {tech}, aim with {rs}, release.",
+		"Use the {dpad} pad.", "All moves: Pause, then Controls."],
 }
+## Guard and technique when Settings > Assist has them tapped on and off.
+const TAP_GUARD := {"touch": "Tap to block or deflect, tap to lower.",
+	"keys": "K blocks or deflects, K again lowers.",
+	"pad": "{guard} blocks or deflects, again lowers."}
+const TAP_TECH := {"touch": "Tap, drag to aim, lift to release.",
+	"keys": "Press L, aim, press L to release.",
+	"pad": "Press {tech}, aim with {rs}, press {tech}."}
 ## What is left of a hint while an attack is on its way.
 const FOLDED: Array[String] = ["Move", "Look around", "Attack", "Hold Guard", "Steer and evade", "Technique", "Switch element", "Stay sharp"]
 
@@ -236,6 +243,24 @@ func _device() -> String:
 	return hub.last_device if hub != null else "touch"
 
 
+## The hint in full, for the device and the way its buttons work.
+func line() -> String:
+	var dev := _device()
+	var text: String = LINES[dev][step]
+	var s := settings if settings != null else GameSettings.current()
+	if step == Step.GUARD and s.guard_tap:
+		text = TAP_GUARD[dev]
+	elif step == Step.TECHNIQUE and s.tech_tap:
+		text = TAP_TECH[dev]
+	return Pads.fill(text)
+
+
+## ... and what is left of it while an attack is on its way.
+func short_line() -> String:
+	var s := settings if settings != null else GameSettings.current()
+	return "Tap Guard" if step == Step.GUARD and s.guard_tap else FOLDED[step]
+
+
 # --- skip button: the only place the coach takes input ----------------------------------------------------
 
 func _input(event: InputEvent) -> void:
@@ -271,10 +296,10 @@ func card_rect() -> Rect2:
 	var u := Hud.hud_unit(get_viewport())
 	if folded():
 		var cs := UiStyle.type_px(UiStyle.T_CAPTION, u)
-		var lw := 6.0 * u + UiStyle.display_font(true, 1).get_string_size(FOLDED[step].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
+		var lw := 6.0 * u + UiStyle.display_font(true, 1).get_string_size(short_line().to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
 		return Rect2(hud.column_x(lw), hud.column_top(), lw, cs * 1.45)
 	var w := minf(hud.column_width(), CARD_MM * u)
-	var th := UiStyle.body_font(true).get_multiline_string_size(LINES[_device()][step], HORIZONTAL_ALIGNMENT_LEFT, _text_width(w, u), UiStyle.type_px(UiStyle.T_BODY, u)).y
+	var th := UiStyle.body_font(true).get_multiline_string_size(line(), HORIZONTAL_ALIGNMENT_LEFT, _text_width(w, u), UiStyle.type_px(UiStyle.T_BODY, u)).y
 	return Rect2(hud.column_x(w), hud.column_top(), w, maxf(5.6 * u + th, 10.4 * u))
 
 
@@ -295,7 +320,7 @@ func _draw() -> void:
 	if folded():
 		_draw_folded(u, a)
 		return
-	var line: String = LINES[_device()][step]
+	var said := line()
 	_card.position.y -= (1.0 - a) * u
 	var h := _card.size.y
 	var inner := _text_width(_card.size.x, u)
@@ -309,7 +334,7 @@ func _draw() -> void:
 	UiArt.glyph(self, glyph, c, 2.2 * u, Color(col, a))
 	var x := _card.position.x + 11.2 * u
 	draw_string(head, Vector2(x, _card.position.y + 3.9 * u), TITLES[step].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, hs, Color(UiStyle.BRONZE_HI, a))
-	draw_multiline_string(body, Vector2(x, _card.position.y + 4.4 * u + body.get_ascent(fs)), line, HORIZONTAL_ALIGNMENT_LEFT, inner, fs, -1, Color(UiStyle.INK, a))
+	draw_multiline_string(body, Vector2(x, _card.position.y + 4.4 * u + body.get_ascent(fs)), said, HORIZONTAL_ALIGNMENT_LEFT, inner, fs, -1, Color(UiStyle.INK, a))
 	# Steps done, as pips on the title line.
 	if step < Step.DONE:
 		var px := x + head.get_string_size(TITLES[step].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, hs).x + 2.6 * u
@@ -331,4 +356,4 @@ func _draw_folded(u: float, a: float) -> void:
 	UiArt.fill(self, r, Color(Hud.STRIP, Hud.STRIP.a * a))
 	var glyph := GLYPHS[step] if GLYPHS[step] >= 0 else _element
 	UiArt.glyph(self, glyph, Vector2(r.position.x + 2.3 * u, r.get_center().y), 1.35 * u, Color(UiStyle.BRONZE_HI, a))
-	draw_string(UiStyle.display_font(true, 1), Vector2(r.position.x + 4.6 * u, r.position.y + fs * 1.05), FOLDED[step].to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, a))
+	draw_string(UiStyle.display_font(true, 1), Vector2(r.position.x + 4.6 * u, r.position.y + fs * 1.05), short_line().to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, a))

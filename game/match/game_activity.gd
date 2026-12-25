@@ -666,7 +666,7 @@ func _ko(g: Game) -> void:
 				loser = a
 		if g.settings != null and not g.settings.reduced_motion:
 			_slow = 1.1 if duel.over() else 0.6
-			Engine.time_scale = KO_SCALE
+			FightSpeed.set_beat(KO_SCALE)
 	elif duel.round_result != "draw":
 		# The clock ran out: nobody fell, so whoever has less left admits it.
 		loser = g.opponent if duel.round_result == "player" else g.player
@@ -676,9 +676,9 @@ func _ko(g: Game) -> void:
 
 
 func _end_slow() -> void:
-	if _slow != 0.0 or Engine.time_scale == KO_SCALE:
+	if _slow != 0.0 or FightSpeed.beat() == KO_SCALE:
 		_slow = 0.0
-		Engine.time_scale = 1.0
+		FightSpeed.set_beat(1.0)
 
 
 # ------------------------------------------------------------------ lessons

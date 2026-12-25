@@ -13,6 +13,7 @@ signal skip_pressed
 signal next_pressed
 signal again_pressed
 signal menu_pressed
+signal relaxed_pressed                 # "Try on Relaxed", offered after the second loss in a row
 signal boon_picked(id: String)
 
 const KO_DELAY_S := 0.15           # match clock, which runs at 0.4 speed then: the blow is seen first
@@ -46,6 +47,8 @@ var _sr := Rect2()
 var _card: ResultCard = null
 var _choice: BoonCard = null       # between two fights of the Gauntlet, where the result stands
 var _card_key := ""
+var _losses := 0                   # duels and Gauntlet runs lost in a row
+var _result_up := false            # the result on show has been counted
 var _reduced := false
 var _spoke := false                # something was drawn last frame
 var _done_t := 0.0                 # seconds the finished lesson's beat has been up
@@ -145,11 +148,27 @@ func _run_data() -> Dictionary:
 		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best %d" % q.best if int(q.best) > 0 else ""), "best": m.new_best},
 			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
 		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
-		"next": "", "again": "New run"}
+		"next": "", "again": "New run", "lost": not q.cleared, "level": q.setting}
 
 
 ## What the card shows now, {} when there is no result.
 func result_data() -> Dictionary:
+	var d := _outcome()
+	if d.is_empty():
+		return d
+	# Below full fight speed (Settings > Assist) the medal stops at silver, as it is saved.
+	if FightSpeed.assisted() and (d.medal == "gold" or d.medal == "silver"):
+		d.medal = "silver"
+		if not (d.scale as Dictionary).is_empty():
+			d.scale.line = "Gold needs full fight speed"
+	# What the medal opened takes the place of the advice line: the card has no room for one more.
+	if Looks.fresh_news != "" and d.has("lost") and not (d.scale as Dictionary).is_empty():
+		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
+	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
+	return d
+
+
+func _outcome() -> Dictionary:
 	if match_info.active and match_info.phase == "result" and match_info.has("gauntlet"):
 		return _run_data() if match_info.gauntlet.over else {}
 	if match_info.active and match_info.phase == "result":
@@ -157,7 +176,7 @@ func result_data() -> Dictionary:
 		var won: bool = m.won
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
 		var pts := rounded_points(m) if won else {}
-		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best},
+		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best and not FightSpeed.assisted()},
 			{"name": "Damage taken", "value": m.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": m.perfects, "unit": ""}]
 		if won:
 			for i in 3:
@@ -166,14 +185,14 @@ func result_data() -> Dictionary:
 			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
 			"rows": rows,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
-			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again"}
+			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level}
 	if trial_info.active and trial_info.done:
 		var t := trial_info
 		var far := float(t.silver) * 1.5
 		var line := {"gold": "Gold. Only your own time is left to beat", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
 		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
 			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "",
-			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best}] as Array[Dictionary],
+			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best and not FightSpeed.assisted()}] as Array[Dictionary],
 			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
 			"next": _next_line(t), "again": "Try again"}
 	return {}
@@ -181,7 +200,7 @@ func result_data() -> Dictionary:
 
 ## "Best 0:26" beside a time that did not beat it, "New best" beside one that did.
 func _best_note(d: Dictionary, minutes: bool) -> String:
-	if d.new_best:
+	if d.new_best and not FightSpeed.assisted():
 		return "New best"
 	return "" if float(d.best_time) <= 0.0 else "Best %s" % (UiText.clock(d.best_time) if minutes else "%.1f" % d.best_time)
 
@@ -218,7 +237,10 @@ func _next_line(d: Dictionary) -> String:
 
 func _update_card() -> void:
 	var choice := boon_data()
-	var d := choice if not choice.is_empty() else result_data()
+	var d := choice
+	if choice.is_empty():
+		d = result_data()
+		_count_result(d)
 	var key := "%s %.2f %s" % [d.get("key", ""), _u, _sr]
 	if d.is_empty() or key != _card_key:
 		for c: PanelContainer in [_card, _choice]:
@@ -243,6 +265,21 @@ func _update_card() -> void:
 	else:
 		_card.advance(d, _reduced)
 	_place_card(_shown(), d.t)
+
+
+## Once per result: the losses in a row, and the "new colours" line is used up when its card goes.
+func _count_result(d: Dictionary) -> void:
+	if d.is_empty():
+		if _result_up:
+			_result_up = false
+			Looks.fresh_news = ""
+		return
+	if _result_up:
+		return
+	_result_up = true
+	if d.has("lost"):
+		_losses = _losses + 1 if d.lost else 0
+		d.relaxed = d.lost and _losses >= 2 and int(d.level) > 0
 
 
 func _shown() -> PanelContainer:
@@ -598,7 +635,7 @@ func terms_up() -> bool:
 func _terms_lines(w: float) -> Array[Array]:
 	var out: Array[Array] = []
 	for q: Array in [[String(trial_info.title).to_upper(), UiStyle.display_font(true, 3), minf(TERMS_TITLE_MM, w / _u * 0.105)],
-			[UiText.trial_goal(trial_info.id), UiStyle.body_font(true), TERMS_GOAL_MM], [UiText.TRIAL[trial_info.id][1], UiStyle.body_font(), UiStyle.T_BODY]]:
+			[UiText.trial_goal(trial_info.id), UiStyle.body_font(true), TERMS_GOAL_MM], [UiText.trial_how(trial_info.id), UiStyle.body_font(), UiStyle.T_BODY]]:
 		var fs := _fs(q[2])
 		out.append([q[0], q[1], fs, (q[1] as Font).get_multiline_string_size(q[0], HORIZONTAL_ALIGNMENT_CENTER, w, fs).y])
 	return out

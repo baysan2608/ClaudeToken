@@ -61,7 +61,7 @@ func folded() -> bool:
 func line_size(room: float, u: float) -> Vector2:
 	var fs := UiStyle.type_px(TITLE_MM, u)
 	var i := shown_step()
-	var w := 5.4 * u + UiStyle.body_font(true).get_string_size(info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + _pips_w(i, u)
+	var w := 5.4 * u + UiStyle.body_font(true).get_string_size(title(i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + _pips_w(i, u)
 	return Vector2(minf(w, room), fs * 1.45)
 
 
@@ -73,9 +73,14 @@ func draw_line(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var green := UiStyle.VERDIGRIS.lightened(0.3)
 	var cy := r.get_center().y
 	UiArt.glyph(ci, UiStyle.Glyph.CHECK if done else UiStyle.Glyph.PLAY, Vector2(r.position.x + 2.2 * u, cy), (1.2 + (0.5 * _pop if done else 0.0)) * u, green if done else UiStyle.BRONZE_HI)
-	ci.draw_string(body, Vector2(r.position.x + 4.4 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT,
+	ci.draw_string(body, Vector2(r.position.x + 4.4 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), title(i), HORIZONTAL_ALIGNMENT_LEFT,
 		r.size.x - 4.6 * u - _pips_w(i, u), fs, green if done else UiStyle.INK)
 	_draw_pips(ci, i, Vector2(r.end.x - _pips_w(i, u) + 0.9 * u, cy), u)
+
+
+## The step's short name, worded for the controls as they are set.
+func title(i: int) -> String:
+	return UiText.step_title(info.id, i, info.steps[i].text)
 
 
 func hint(i: int) -> String:
@@ -112,7 +117,7 @@ func height(w: float, u: float) -> float:
 
 
 func _step_h(i: int, w: float, u: float, with_hint: bool) -> float:
-	var h := UiStyle.body_font(true).get_multiline_string_size(info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, _text_w(i, w, u), UiStyle.type_px(STEP_MM, u)).y + 0.4 * u
+	var h := UiStyle.body_font(true).get_multiline_string_size(title(i), HORIZONTAL_ALIGNMENT_LEFT, _text_w(i, w, u), UiStyle.type_px(STEP_MM, u)).y + 0.4 * u
 	if with_hint and hint(i) != "":
 		h += UiStyle.body_font().get_multiline_string_size(hint(i), HORIZONTAL_ALIGNMENT_LEFT, w - (PAD.x * 2.0 + 4.0) * u, UiStyle.type_px(HINT_MM, u)).y
 	return h
@@ -148,10 +153,10 @@ func _draw_step(ci: CanvasItem, i: int, x: float, y: float, w: float, u: float, 
 	UiArt.glyph(ci, mark, Vector2(x + 1.3 * u, y + body.get_ascent(fs) * 0.62), (1.35 + (0.5 * _pop if i == _step - 1 else 0.0)) * u, green if done else (UiStyle.BRONZE_HI if now else UiStyle.INK_DIM))
 	x += 4.0 * u
 	var tw := _text_w(i, w, u)
-	ci.draw_multiline_string(body, Vector2(x, y + body.get_ascent(fs)), info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, tw, fs, -1, col)
+	ci.draw_multiline_string(body, Vector2(x, y + body.get_ascent(fs)), title(i), HORIZONTAL_ALIGNMENT_LEFT, tw, fs, -1, col)
 	_draw_pips(ci, i, Vector2(x + tw + 1.6 * u, y + body.get_ascent(fs) * 0.62), u)
 	if now and hint(i) != "":
-		y += body.get_multiline_string_size(info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, tw, fs).y + 0.2 * u
+		y += body.get_multiline_string_size(title(i), HORIZONTAL_ALIGNMENT_LEFT, tw, fs).y + 0.2 * u
 		var hf := UiStyle.body_font()
 		var hs := UiStyle.type_px(HINT_MM, u)
 		ci.draw_multiline_string(hf, Vector2(x, y + hf.get_ascent(hs)), hint(i), HORIZONTAL_ALIGNMENT_LEFT, w - (PAD.x * 2.0 + 4.0) * u, hs, -1, Color(UiStyle.INK, 0.55 if done else 0.92))

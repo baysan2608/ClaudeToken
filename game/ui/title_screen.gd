@@ -65,6 +65,8 @@ var _u := 8.0
 var _rect := Rect2()
 var _box: VBoxContainer
 var _buttons: Array[Button] = []
+## On a first start only: a quiet line to the Assist group (speed, hold or tap, reduced motion).
+var ease_line: Button = null
 var _t := 0.0
 var _leaving := false
 var _blend := 0.0
@@ -454,6 +456,7 @@ func _build() -> void:
 		remove_child(c)
 		c.queue_free()
 	_buttons.clear()
+	ease_line = null
 	var vp := get_viewport()
 	_u = MatchHud.headline_unit(UiScale.ui_unit(vp), vp.get_visible_rect().size.y)
 	_rect = UiScale.safe_rect(vp, 3.0 * _u)
@@ -470,12 +473,60 @@ func _build() -> void:
 	_add("Training Path", UiStyle.Glyph.PATH, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PATH))
 	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))
 	_add("Settings", UiStyle.Glyph.SETTINGS, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.SETTINGS))
-	_add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
+	# The last row holds two: six rows of their own would crowd the name off a phone.
+	var controls := _add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
+	var look := _add("Look", UiStyle.Glyph.EMBLEM, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.LOOK))
+	var pair_row := MenuWidgets.hbox(0.8 * _u)
+	_box.add_child(pair_row)
+	for b: Button in [controls, look]:
+		b.reparent(pair_row, false)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if fresh:
+		# Plain words and a small gear, no box: a note beside the menu, not a second thing to press. As high as a button all the same.
+		ease_line = MenuWidgets.button("Motion and speed options", UiStyle.Glyph.SETTINGS, _u, &"NavButton")
+		ease_line.text = "Motion and speed options"
+		ease_line.add_theme_font_override("font", UiStyle.body_font(true))
+		ease_line.add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, _u))
+		ease_line.add_theme_color_override("font_color", UiStyle.INK_DIM)
+		ease_line.add_theme_color_override("font_outline_color", Color(0.02, 0.025, 0.03, 0.75))
+		ease_line.add_theme_constant_override("outline_size", int(0.8 * _u))
+		ease_line.add_theme_constant_override("icon_max_width", int(2.8 * _u))
+		ease_line.add_theme_constant_override("h_separation", int(1.0 * _u))
+		for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+			ease_line.add_theme_color_override(st, UiStyle.INK_DIM)
+		ease_line.custom_minimum_size.y = 7.0 * _u
+		ease_line.pressed.connect(func() -> void:
+			if not _leaving:
+				ui_sound.emit("ui_select")
+				SettingsPanel.jump = "assist"
+				page_requested.emit(SettingsPanel.Page.SETTINGS))
+		add_child(ease_line)
 	_box.size = _box.get_combined_minimum_size()
 	_box.position.y = _rect.end.y - _box.size.y - 1.0 * _u
 	_measure_heading()
+	if ease_line != null:
+		_place_ease_line()
 	grab_default_focus()
 	queue_redraw()
+
+
+## Plain corner text: bottom right when it clears the column, else top right, above the name or beside it (in two lines
+## where the name leaves little room). The column and the name keep their places.
+func _place_ease_line() -> void:
+	var gear := 3.8 * _u      # the button's own minimum does not count an icon that scales
+	var size_of := func() -> Vector2:
+		ease_line.custom_minimum_size.x = 0.0
+		ease_line.custom_minimum_size.x = ease_line.get_combined_minimum_size().x + gear
+		return ease_line.get_combined_minimum_size()
+	var s: Vector2 = size_of.call()
+	var at := _rect.end - s - Vector2(1.0, 1.0) * _u
+	if at.x < _box.position.x + _box.size.x + 2.0 * _u:
+		if _rect.position.y + s.y > heading_rect().position.y and s.x > _rect.end.x - float(_heading.right) - 1.0 * _u:
+			ease_line.text = "Motion and speed\noptions"
+			s = size_of.call()
+		at = Vector2(_rect.end.x - s.x, _rect.position.y)
+	ease_line.size = s
+	ease_line.position = at
 
 
 func _measure_heading() -> void:
@@ -489,7 +540,7 @@ func _measure_heading() -> void:
 	_heading = {"fs": fs, "base": _box.position.y - maxf(5.0 * u, minf((room - fs * 0.72) * 0.42, 14.0 * u)), "right": x}
 
 
-func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable) -> void:
+func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable) -> Button:
 	var b := MenuWidgets.button(text, glyph, _u, &"PrimaryButton" if primary else &"NavButton")
 	b.custom_minimum_size.y = h
 	b.pressed.connect(func() -> void:
@@ -506,6 +557,7 @@ func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable)
 		b.add_child(l)
 	_box.add_child(b)
 	_buttons.append(b)
+	return b
 
 
 func _input(event: InputEvent) -> void:

@@ -15,7 +15,9 @@ The game opens on its title screen, with a demonstration duel running behind it
 (reduced motion: the still court). The first row says **Play** the first time and
 **Continue** afterwards, and names what it starts: the next open item of the
 Training Path, or Free Spar once everything is done. Below it: **Training Path**,
-**Practice**, **Settings**, **Controls**.
+**Practice**, **Settings**, then **Controls** and **Look** side by side. On a
+new save one plain line in a corner (bottom right, or top right where the menu is
+in the way), **Motion and speed options**, leads to Settings > Assist.
 
 The first item is a lesson, "Footwork", and each item leads to the next: two more
 lessons, a trial, then the first duel. A lesson explains one step at a time under
@@ -48,7 +50,40 @@ quiet, and finishing "Footwork" puts it away as well.
   defeat it says what to look for in that rival. **Next** (or **Try again**) is
   the large button; **Rematch** and **Menu** stand beside it. The buttons wake
   after 1.1 s, so a blow still being mashed cannot press one. Arrow keys or D-pad
-  and Enter / A work too.
+  and Enter / A work too. After two losses in a row (not on Relaxed) **Try on
+  Relaxed** stands beside them. A medal that opens colours says so on the card.
+
+### Assist (Settings)
+
+| Option | What it does |
+|---|---|
+| **Fight speed** 100 / 85 / 75 % | The whole fight runs slower: same rules, same timing windows counted in the fight's own time, so there is more real time for each. Menus and the title stay at full speed. A fight with any slowed stretch saves silver at most and sets no best time or score (a Gauntlet run counts as one fight). |
+| **Guard** Hold / Tap | Tap: one press raises the guard, the next lowers it. The press still opens the deflection window. Attacking, evading or the technique lower it. |
+| **Technique** Hold / Tap | Tap: one tap starts it; touch and drag again to aim, lift to release (keys and pad: press again to release). Evading, guarding or Cancel end it. |
+| **Reduced motion**, **Slow motion on a perfect deflect** | As named. |
+
+The simulation sees held and released buttons either way. Lessons, objectives
+and trial terms are worded for the choice (`UiText.TAP_HINTS`, `TAP_STEPS`,
+`TAP_OBJECTIVES`: a new line that says "hold" about Guard or the technique needs
+a tap version there).
+
+### Look
+
+**Look** (title and pause menu) shows your fighter turning slowly (drag to turn
+it) beside the colour sets. A set opens with silver or better against one rival,
+gold turns its wraps gilt, and clearing the Gauntlet opens Laurel. A locked set
+can be looked at, not worn.
+
+| Set | Opens with |
+|---|---|
+| Indigo | from the start |
+| Rain / Plum / Forest / Saffron / Chalk | silver against Mason / Tide / Ember / Vane / Warden |
+| Laurel | a cleared Gauntlet |
+
+The sets change tunic and wraps; collar, trim and sash carry the element in hand.
+
+Right under the two Free play cards (Practice) are the court (Terrace, Cistern)
+and the light (Dusk, Storm); duels, trials and lessons keep their own.
 
 ### Touch (iPhone / iPad)
 
@@ -96,8 +131,10 @@ Things worth knowing:
 
 - **Your corner** (stick side): the active element in its medallion, whose rim
   fills with what you carry (heat drawn from lava, or water), then health, Focus
-  (quarter marks) and Balance. Health at 30 or below turns the heart and the
-  screen edges dark red; below 15 Focus the gauge and the dial warn you. The
+  (quarter marks) and Balance, on a soft dark plate so they read over any sky.
+  Health at 30 or below turns the heart red and darkens the screen edges with a
+  dark red vignette, clear over the middle and light along the bottom (Flashes
+  scales its pulse); below 15 Focus the gauge and the dial warn you. The
   words name the more urgent of the two: health first.
 - **Below it**, the one place for words: the objective card when a scenario
   starts, then coach hints and notices. A hint shrinks to one line while an
@@ -117,7 +154,7 @@ Things worth knowing:
 ### Menu
 
 Pause opens the menu: **Resume**, **Training Path**, **Practice**, **Settings**,
-**Controls**, **Title screen**. Esc or B steps back. The first page fits what you
+**Controls**, **Look**, **Title screen**. Esc or B steps back. The first page fits what you
 are doing: in a duel the score, what to look for in the rival, **Restart round**
 (the score stands) and **Restart match**; in a lesson its steps; in a trial the
 goal, the medal limits and your best; elsewhere the objective. Below that, the
@@ -127,7 +164,7 @@ four moves of an element. The last row reads Leave duel / lesson / trial then.
   rival portraits. The item to go on with is large and says so; the page opens
   on it. A finished chapter is one line with its medals, a tap opens it; a closed
   one says whom you have to beat.
-- **Practice**: Free Spar, the lab court, the five rivals and their level, trials, drills, and
+- **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, drills, and
   the lab (every technique open; progress does not count while it is on).
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and
   one line per move for each element.
@@ -136,12 +173,18 @@ four moves of an element. The last row reads Leave duel / lesson / trial then.
   Compact / Wide), left-handed layout (mirrors everything, your corner of the
   HUD and the camera's shoulder included), names on every button, camera sensitivity, invert camera,
   screen shake, weight of impact (how long a heavy hit holds the picture),
-  flashes, haptics, reduced motion (no sway, no transitions),
-  slow motion on a perfect deflect, first-run hints, debug overlay, Dev tools,
+  flashes, haptics (also the controller's motors), the Assist group above,
+  first-run hints, debug overlay, Dev tools,
   reset settings, reset progress (asks first), About (version, credits, licences
   of the engine and the parts it contains).
 
 ### Controller
+
+Prompts follow the pad that was touched last: Xbox letters, PlayStation shapes,
+Nintendo letters in Nintendo's places, and for an unknown pad a small diagram of
+which of the four buttons is meant. They appear in lesson cards, coach hints and
+Controls > Gamepad. With Haptics on, the pulses a phone would give also drive
+the pad's motors. Unplugging the pad you are playing with pauses the fight.
 
 | Input | Action |
 |---|---|
@@ -436,11 +479,33 @@ Every value is clamped on load, so a hand-edited file cannot break the layout.
 | `show_debug` | bool | false |
 | `coach_hints` | bool | true (the coach turns it off when done or skipped) |
 
+| `fight_speed` (section `assist`) | 1.0, 0.85, 0.75 | 1.0 |
+| `guard_tap`, `tech_tap` (`assist`) | bool | false |
+| `court`, `light` (`practice`) | `lab`/`cistern`, `dusk`/`storm` | `lab`, `dusk` |
+
+The worn colour set is kept with the progress save (`[path] look`).
+
 `GameSettings.current()` is the shared instance; it emits `changed` after the
 panel edits it (saved 0.45 s after the last change and on close). The
 presentation layer should read `screen_shake`, `flashes`, `reduced_motion`
 and `slowmo_assist` from it. `show_debug` draws hit radii, the stick split,
 finger roles and the live move / aim values over the HUD.
+
+### Fight speed
+
+`FightSpeed` (`game/ui/fight_speed.gd`) is the only writer of `Engine.time_scale`.
+The simulation steps one tick per physics tick, so speed is the tick rate
+(`60 * speed`) together with the same time scale: a tick stays 1/60 s of fight
+time. Callers say `set_playing(on)` (a fight is on screen and not paused) and
+`set_beat(k)` (slow motion on top); never write the engine's values directly.
+
+### Pads
+
+`Pads` (`game/ui/pads.gd`) finds the family from the vendor id, else the name.
+Prompts are characters of `res://ui/art/pad_glyphs.ttf`
+(`python3 tools/ui/build_pad_font.py`), a fallback of every interface font, so
+`Pads.fill("Hold {guard}")` is ordinary text. Tokens: `{attack} {evade}
+{guard} {tech} {cancel} {target} {pause} {dpad} {ls} {rs}`.
 
 ### Haptics
 
@@ -449,7 +514,9 @@ finger roles and the live move / aim values over the HUD.
 `Input.vibrate_handheld(duration_ms, amplitude)` and respects the haptics
 setting. Godot only exposes duration and amplitude; true Core Haptics patterns
 (transient + continuous events, sharpness curves) need a native iOS plugin.
-`Haptics._emit` is the one place to swap that in later.
+`Haptics._emit` is the one place to swap that in later. The pad's motors get the
+same pulses; for a blow (`Haptics.strike`) the HUD reads its weight off the same
+events (`PlayerInputHub.note_blow`, which mirrors `Impact.feel`).
 
 ### Tests and screenshots
 
@@ -460,7 +527,7 @@ tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --
 ```
 
 `--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
-(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,terms,go,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm`.
+(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,terms,go,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm`. `--padui=xbox|playstation|nintendo|unknown` shows the prompts of a pad.
 `--save=fresh|half|done` sets how far the player has come, `--still` is reduced motion, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
 `--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
 and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a

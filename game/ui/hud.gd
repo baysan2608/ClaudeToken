@@ -30,9 +30,14 @@ const LOW_FOCUS := 15.0
 ## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
 const STRIP := Color(0.045, 0.05, 0.06, 0.84)
 const PLATE_A := 0.70
+## The player's gauges: a soft dark plate behind them, and on it an empty track that reads as "lost" against a near-black rim.
+const VITALS_PLATE := Color(0.045, 0.05, 0.06, 0.74)
+const TRACK_RIM := Color(0.012, 0.016, 0.024, 0.92)
+const TRACK := Color(0.56, 0.61, 0.70, 0.30)
 ## Low-health vignette: width of each side band (fraction of the screen) and its colour.
-const EDGE_W := 0.065
-const EDGE_LOW := Color(0.30, 0.03, 0.02)
+## The edge warnings are a vignette: all four sides, fading towards the middle (see vignette()).
+const EDGE_LOW := Color(0.20, 0.02, 0.015)   # dark madder: it darkens the edge, it does not haze it
+const EDGE_PERFECT := Color(1.0, 0.88, 0.60)
 ## Attacks from further away than this get no arrow.
 const THREAT_RANGE := 16.0
 const KEYS: Array = [["WASD", "Move"], ["ARROWS", "Look"], ["J", "Attack"], ["K", "Guard"], ["SPACE", "Evade"],
@@ -98,6 +103,7 @@ var _toast_t := 0.0:
 		_lay_ok = false
 var _flash := ""
 var _flash_t := 0.0
+static var _vignette: ImageTexture = null
 var _feed := ""
 var _feed_col := Color.WHITE
 var _feed_t := 0.0
@@ -235,6 +241,7 @@ func _point() -> void:
 
 ## This tick's simulation events (after the effects layer has handled them).
 func observe(events: Array[Dictionary]) -> void:
+	PlayerInputHub.note_blow(events, player_id)
 	for e in events:
 		var mine: bool = e.get("actor", -1) == player_id
 		match String(e.type):
@@ -590,9 +597,9 @@ func _strip(r: Rect2, a: float) -> void:
 
 
 func _bar(r: Rect2, frac: float, trail: float, col: Color, a: float) -> void:
-	var b := maxf(1.0, 0.16 * _u)
-	UiArt.bar(self, r.grow(b), Color(0.03, 0.035, 0.045, 0.66 * a))
-	UiArt.bar(self, r, Color(1, 1, 1, 0.10 * a))
+	var b := maxf(1.0, 0.24 * _u)
+	UiArt.bar(self, r.grow(b), Color(TRACK_RIM, TRACK_RIM.a * a))
+	UiArt.bar(self, r, Color(TRACK, TRACK.a * a))
 	if trail > frac + 0.002:
 		UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(0.93, 0.42, 0.28, 0.85 * a))
 	UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), Color(col, a))
@@ -606,6 +613,7 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var col := UiStyle.element_color(p.element)
 	var r := 4.7 * u
 	var c := o + Vector2(r, r)
+	_vitals_plate(vitals_plate(vr, u), a)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
 	UiStyle.draw_glyph(self, p.element, c, r * 0.52, Color(col, a))
 	# What the fighter carries fills the medallion's rim: heat drawn from lava, or the waterskin.
@@ -890,27 +898,61 @@ func _toast_card() -> void:
 
 ## Side-edge cues only (never a full-screen flash): low health closes in dark madder, a perfect deflect glints. On a
 ## notched phone the band lies almost wholly in the margin beside the controls.
-func _edges(p: ActorState) -> void:
+## How strongly the edges warn, and in what colour. Flashes (Settings) scales both kinds; at 0 there is none.
+func edge_tint(p: ActorState) -> Color:
+	var flashes := GameSettings.current().flashes
 	var a := 0.0
-	var col := UiStyle.DANGER
+	var col := EDGE_LOW
 	if _low_a > 0.0:
 		var depth := 1.0 - clampf(p.health / LOW_HEALTH, 0.0, 1.0)
-		col = EDGE_LOW
-		a = _low_a * lerpf(0.42, 0.62, depth) * lerpf(0.78, 1.0, _pulse(3.2))
+		a = _low_a * lerpf(0.50, 0.74, depth) * lerpf(0.78, 1.0, _pulse(3.2)) * flashes
 	if _flash_t > 0.0 and _flash == "perfect":
-		var k := 0.34 * GameSettings.current().flashes * _flash_t / 0.18
+		var k := 0.42 * flashes * _flash_t / 0.18
 		if k > a:
 			a = k
-			col = Color(1.0, 0.88, 0.60)
-	if a <= 0.005:
+			col = EDGE_PERFECT
+	return Color(col, a)
+
+
+func _edges(p: ActorState) -> void:
+	var tint := edge_tint(p)
+	if tint.a <= 0.005:
 		return
-	var vr := get_viewport_rect()
-	# Two bands of different width: deepest at the very edge and gone quickly.
-	for k: float in [1.0, 0.5]:
-		var w := vr.size.x * EDGE_W * k
-		UiArt.part(self, UiArt.FADE_R, Rect2(0, 0, w, vr.size.y), Color(col, a))
-		# A negative width mirrors the region.
-		draw_texture_rect_region(UiArt.ATLAS, Rect2(vr.size.x - w, 0, -w, vr.size.y), UiArt.FADE_R, Color(col, a))
+	draw_texture_rect(vignette(), get_viewport_rect(), false, tint)
+
+
+## Clear over the middle three quarters, soft towards all four sides, deepest in the corners, and light along the bottom
+## middle, where the player's own feet are. Built once, stretched over the screen.
+static func vignette() -> ImageTexture:
+	if _vignette == null:
+		const N := 128
+		var img := Image.create_empty(N, N, false, Image.FORMAT_RGBA8)
+		for j in N:
+			var v := 2.0 * j / (N - 1) - 1.0
+			for i in N:
+				var h := absf(2.0 * i / (N - 1) - 1.0)
+				# A rounded rectangle rather than a circle: the sides begin as late as the corners do.
+				var d := pow(pow(h, 6.0) + pow(absf(v), 6.0), 1.0 / 6.0)
+				var a := pow(clampf((d - 0.76) / 0.32, 0.0, 1.0), 1.6)
+				a *= lerpf(1.0, lerpf(0.5, 1.0, smoothstep(0.5, 0.95, h)), smoothstep(0.4, 0.8, v))
+				img.set_pixel(i, j, Color(1, 1, 1, a))
+		_vignette = ImageTexture.create_from_image(img)
+	return _vignette
+
+
+## The plate behind the player's medallion and gauges: solid over `r`, shaped like the other strips of the HUD.
+static func vitals_plate(vr: Rect2, u: float) -> Rect2:
+	return Rect2(vr.position - Vector2(0.4, 0.5) * u, vr.size + Vector2(0.4, 1.0) * u)
+
+
+## Soft ends like the rival's strip: a long fade away from the screen's edge, a short one towards it.
+func _vitals_plate(r: Rect2, a: float) -> void:
+	var col := Color(VITALS_PLATE, VITALS_PLATE.a * a)
+	var long := 7.0 * _u
+	var short := 2.0 * _u
+	UiArt.fill(self, r, col)
+	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.end.x, r.position.y, long, r.size.y), UiArt.FADE_R, col)
+	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.position.x - short, r.position.y, -short, r.size.y), UiArt.FADE_R, col)   # negative: mirrored
 
 
 ## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks

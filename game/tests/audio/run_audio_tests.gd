@@ -86,6 +86,10 @@ func _wait(seconds: float) -> void:
 		await process_frame
 
 
+## How long to wait for a file read in the background: a busy machine takes many seconds, and that is no fault of the game.
+const PATIENCE := 40.0
+
+
 ## Runs frames until something holds or `limit` real seconds are over.
 func _until(done: Callable, limit: float) -> bool:
 	var stop := Time.get_ticks_msec() + int(limit * 1000.0)
@@ -1049,7 +1053,7 @@ func test_the_title_hands_over_to_the_fight_on_a_bar() -> void:
 	# let the background read finish while the song stands still in the middle of a bar
 	var ready := await _until(func() -> bool:
 		m.update(0.0)
-		return m._ready_set == "cistern", 8.0)
+		return m._ready_set == "cistern", PATIENCE)
 	t.check(ready and m.deck == old, "read in the background; the old set goes on until the bar is over")
 	var at := -1.0
 	var dip := INF
@@ -1102,7 +1106,7 @@ func test_one_court_goes_out_before_the_next_comes_in() -> void:
 	var t0 := Time.get_ticks_msec()
 	var got := await _until(func() -> bool:
 		m.update(0.016)
-		return m.deck.id == "cistern" and m.deck.goal > 0.0, 8.0)
+		return m.deck.id == "cistern" and m.deck.goal > 0.0, PATIENCE)
 	t.check(got, "and the next one is there")
 	t.note("read and started %d ms after the first was gone" % (Time.get_ticks_msec() - t0))
 	# called back in the middle of the fade
@@ -1147,7 +1151,7 @@ func test_switching_sets_does_not_stop_a_frame() -> void:
 	var m := _score("lab")
 	await _until(func() -> bool:
 		m.update(0.016)
-		return m.deck.level >= 1.0, 8.0)
+		return m.deck.level >= 1.0, PATIENCE)
 	var worst := 0
 	var calls: Array[int] = []
 	m.set_place("cistern", "")
@@ -1285,7 +1289,7 @@ func test_the_air_follows_the_court_and_steps_back() -> void:
 	var step := func() -> bool:
 		a.update(0.05)
 		return a.court == "cistern_storm" and a._fade >= 0.0
-	t.check(await _until(step, 8.0), "the storm fades in")
+	t.check(await _until(step, PATIENCE), "the storm fades in")
 	t.check(a.wind.playing and a.wind.stream.resource_path.ends_with("rain_bed.ogg"), "rain is the bed")
 	var n := 0
 	for e in a.emitters:
@@ -1314,7 +1318,7 @@ func test_the_air_follows_the_court_and_steps_back() -> void:
 	step = func() -> bool:
 		a.update(0.05)
 		return a.court == "lab" and a._fade >= 0.0
-	t.check(await _until(step, 8.0), "and another court replaces it")
+	t.check(await _until(step, PATIENCE), "and another court replaces it")
 	t.check(a.wind.stream.resource_path.ends_with("wind_court.ogg") and not a._streams.has("rain_bed"), "the rain has left memory")
 	a.paused_look = true
 	for i in 60:

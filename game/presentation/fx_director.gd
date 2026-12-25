@@ -64,7 +64,7 @@ func bind(w: CombatWorld) -> void:
 	_step_t.clear()
 	if _slowmo > 0.0:
 		_slowmo = 0.0
-		Engine.time_scale = 1.0
+		FightSpeed.set_beat(1.0)
 	if audio:
 		audio.stop_all_loops()
 
@@ -902,8 +902,8 @@ func update_continuous(dt: float) -> void:
 	_focus_target()
 	if _slowmo > 0.0:
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)
-		if Engine.time_scale != GameActivity.KO_SCALE:      # a knockout has its own, slower beat
-			Engine.time_scale = 0.55 if _slowmo > 0.0 else 1.0
+		if FightSpeed.beat() != GameActivity.KO_SCALE:      # a knockout has its own, slower beat
+			FightSpeed.set_beat(0.55 if _slowmo > 0.0 else 1.0)
 	var live := {}
 	for b in world.bodies:
 		if not b.alive or not b.is_stone():

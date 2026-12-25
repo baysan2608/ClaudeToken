@@ -6,11 +6,12 @@ extends SceneTree
 ## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
+## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -73,6 +74,10 @@ func _run() -> void:
 	game.hub.force_touch_ui = device != "desktop"
 	game.hub._touch_wanted = device != "desktop"
 	game.hub.last_device = "touch" if device != "desktop" else "keys"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--padui="):
+			game.hub.last_device = "pad"
+			Pads.family = ["unknown", "xbox", "playstation", "nintendo"].find(a.get_slice("=", 1))
 	game.hub._refresh_touch_visibility()
 	if "--flat" in OS.get_cmdline_user_args():
 		game.get_viewport().disable_3d = true
@@ -183,6 +188,12 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.PATH)
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
+				"look":
+					sp._on_nav(SettingsPanel.Page.LOOK)
+					await _frames(40)
+				"assist":
+					SettingsPanel.jump = "assist"
+					sp._on_nav(SettingsPanel.Page.SETTINGS)
 				"settings", "confirm":
 					sp._on_nav(SettingsPanel.Page.SETTINGS)
 					if shot == "confirm":

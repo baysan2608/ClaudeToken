@@ -4,7 +4,7 @@ extends PanelContainer
 ## between the medals and what would take it further, what comes next, and the buttons. Built once per result by MatchHud;
 ## advance() then plays it in from the match's own clock, so it waits with everything else while the game is paused.
 
-signal pressed(what: String)      # "next" | "again" | "menu"
+signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed"
 
 const MEDAL_AT := 0.75             # the medal lands; the numbers before it come in one by one
 const BUTTONS_AT := 1.1            # buttons live: later than any blow still being mashed
@@ -81,6 +81,11 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 	col.add_child(_row)
 	_late.append(_row)
 	_button("Menu", "menu", false)
+	if d.get("relaxed", false):
+		# In two lines: three buttons of a small phone's card have no room for it in one.
+		_button("Try on\nRelaxed", "relaxed", false)
+		buttons[-1].name = "Relaxed"
+		buttons[-1].add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, u))
 	_button(d.again, "again", d.next == "")
 	if d.next != "":
 		_button("Next", "next", true)
@@ -204,7 +209,9 @@ class Scale extends VBoxContainer:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(tr)
 		if String(d.line) != "":
-			add_child(MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK))
+			var line := MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK)
+			line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS      # never widens the card
+			add_child(line)
 
 
 class Track extends Control:

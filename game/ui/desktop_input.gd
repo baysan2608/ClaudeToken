@@ -64,6 +64,11 @@ var _l_element := -1
 var _l_pause := false
 var _cam_accum := Vector2.ZERO
 var _last_usec := 0
+# Hold or tap (Settings > Assist): in tap mode a press turns Guard or the technique on, the next one ends it.
+var _guard_latch := false
+var _tech_latch := false
+var _tech_seen := false
+var _tech_unseen := 0
 
 
 func _init() -> void:
@@ -176,7 +181,9 @@ func fill_frame(f: InputFrame) -> void:
 	f.attack_held = _prev[A.ATTACK] == 1
 	f.guard_pressed = _p_latch[A.GUARD] == 1
 	f.guard_released = _r_latch[A.GUARD] == 1
-	f.guard_held = _prev[A.GUARD] == 1
+	f.guard_held = _guard_latch or (not s.guard_tap and _prev[A.GUARD] == 1)
+	if _tech_latch:
+		_tech_unseen += 1
 	f.evade_pressed = _p_latch[A.EVADE] == 1
 
 	f.tech_pressed = _p_latch[A.TECH] == 1
@@ -222,6 +229,7 @@ func cancel_all() -> void:
 	_scan_edges()
 	if is_technique_active():
 		_cancel_technique()
+	_drop_guard()
 	_mouse_state.fill(0)
 	_mmb_drag = false
 	for a in ACTIONS:
@@ -305,10 +313,32 @@ func _scan_edges() -> void:
 
 
 func _on_pressed(i: int) -> void:
+	var s := settings if settings != null else GameSettings.current()
+	if i == A.ATTACK or i == A.EVADE or i == A.TECH:
+		_drop_guard()
+	if i == A.EVADE or i == A.GUARD:
+		_drop_tech()
 	match i:
-		A.ATTACK, A.GUARD, A.EVADE, A.TARGET:
+		A.ATTACK, A.EVADE, A.TARGET:
 			_p_latch[i] = 1
+		A.GUARD:
+			if _guard_latch:
+				_drop_guard()
+			else:
+				_p_latch[i] = 1
+				_guard_latch = s.guard_tap
 		A.TECH:
+			if _tech_latch:
+				# The second tap releases.
+				_r_latch[i] = 1
+				_tech_cancelled_at_release = _tech_cancelled
+				_tech_latch = false
+				_tech_down = false
+				_tech_cancelled = false
+				return
+			_tech_latch = s.tech_tap
+			_tech_seen = false
+			_tech_unseen = 0
 			_p_latch[i] = 1
 			_tech_down = true
 			_tech_cancelled = false
@@ -330,18 +360,56 @@ func _on_pressed(i: int) -> void:
 
 
 func _on_released(i: int) -> void:
+	var s := settings if settings != null else GameSettings.current()
 	match i:
-		A.ATTACK, A.GUARD:
+		A.ATTACK:
 			_r_latch[i] = 1
+		A.GUARD:
+			if not s.guard_tap:
+				_r_latch[i] = 1
 		A.TECH:
+			if s.tech_tap or _tech_latch:
+				return
 			_r_latch[i] = 1
 			_tech_cancelled_at_release = _tech_cancelled
 			_tech_down = false
 			_tech_cancelled = false
 
 
+## What the sim says about the technique (PlayerInputHub.set_context), see TouchControls.sync_technique.
+func sync_technique(running: bool) -> void:
+	if not _tech_latch:
+		return
+	if running:
+		_tech_seen = true
+	elif _tech_seen or _tech_unseen > TouchControls.LATCH_WAIT:
+		_drop_tech()
+
+
+func _drop_guard() -> void:
+	if _guard_latch:
+		_guard_latch = false
+		_r_latch[A.GUARD] = 1
+
+
+## A tapped technique is over without a release or a cancel: the sim has already dealt with it.
+func _drop_tech() -> void:
+	if not _tech_latch:
+		return
+	_tech_latch = false
+	_tech_down = false
+	_tech_cancelled = false
+	_tech_aim_active = false
+	_mouse_aim = Vector2.ZERO
+
+
 func _cancel_technique() -> void:
 	_tech_cancelled = true
+	if _tech_latch:
+		# No key will come up for it: it is over now.
+		_tech_latch = false
+		_tech_down = false
+		_tech_cancelled = false
 	_l_tech_cancel = true
 	_tech_aim_active = false
 	_mouse_aim = Vector2.ZERO

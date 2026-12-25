@@ -13,6 +13,7 @@ extends Node
 ## set_context(ctx) keys (all optional, absent = unchanged):
 ##   "element": int, "unlocked_elements": Array[int], "tech_label": String,
 ##   "tech_available": bool, "holding": bool,
+##   "tech_running": bool (the sim has the technique running or buffered; ends a tapped technique otherwise),
 ##   "attack_charge": float (s since the player's attack action started while its tap/hold
 ##     decision or charge runs, 0 while its press is buffered, -1 otherwise; the touch charge
 ##     ring follows it), "attack_element": int (that attack's element, -1 = selected),
@@ -48,6 +49,7 @@ var controls_suppressed: bool = false:
 			controls_suppressed = v
 			_refresh_touch_visibility()
 
+
 ## Device the player used last: "touch", "keys" or "pad" (hint texts follow it).
 var last_device := "keys"
 
@@ -62,6 +64,10 @@ var _ft := InputFrame.new()
 var _fd := InputFrame.new()
 var _touch_wanted := false
 var _gamepad_active := false
+var _pulses := 0              # Haptics.pulse_count already passed on to the pad
+## The weight (0..1) of the blow behind the last "strike" pulse, and the pulse it was noted for.
+static var _blow := 0.5
+static var _blow_pulse := -1
 var _hud_layer: CanvasLayer
 var _panel_layer: CanvasLayer
 
@@ -107,6 +113,8 @@ func _ready() -> void:
 	touch.pause_requested.connect(_on_pause)
 	desktop.pause_requested.connect(_on_pause)
 	settings.changed.connect(_on_settings_changed)
+	Input.joy_connection_changed.connect(_on_joy_connection)
+	_pulses = Haptics.pulse_count
 
 	_touch_wanted = force_touch_ui or DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
 	if _touch_wanted:
@@ -119,8 +127,9 @@ func _input(event: InputEvent) -> void:
 	MenuWidgets.note_device(event)
 	if event is InputEventScreenTouch:
 		last_device = "touch"
-	elif event is InputEventJoypadButton:
+	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.6):
 		last_device = "pad"
+		Pads.use(event.device)
 	elif event is InputEventKey and not touch.visible:
 		last_device = "keys"
 	if event is InputEventScreenTouch:
@@ -136,6 +145,59 @@ func _input(event: InputEvent) -> void:
 			_refresh_touch_visibility()
 
 
+## The pad in hand is pulled or runs flat: the fight waits (not behind the title, where the hub is off).
+func _on_joy_connection(device: int, connected: bool) -> void:
+	if connected or device != Pads.device:
+		return
+	Pads.forget()
+	if _gamepad_active:            # a phone or tablet gets its thumb controls back
+		_gamepad_active = false
+		_refresh_touch_visibility()
+	if last_device == "pad" and can_process() and not settings_panel.is_open():
+		release_all()
+		_on_pause()
+
+
+## The pulses the hand gets on a phone (Haptics) go to the pad's motors while a pad is being played. Haptics has already
+## asked the Haptics setting and whether the fight is the player's.
+func _process(_dt: float) -> void:
+	if Haptics.pulse_count == _pulses:
+		return
+	_pulses = Haptics.pulse_count
+	if last_device != "pad" or Pads.device < 0:
+		return
+	var r := rumble(Haptics.last_kind, _blow)
+	Input.start_joy_vibration(Pads.device, r.x, r.y, r.z)
+
+
+## This tick's events, after Impact has pulsed for them (Game's order). Haptics keeps no strength, so it is read off
+## the same events the same way: what lands on the player whole, what the player lands a little less.
+static func note_blow(events: Array[Dictionary], player_id: int) -> void:
+	if Haptics.pulse_count == _blow_pulse or Haptics.last_kind != "strike":
+		return
+	var hand := 0.0
+	for e in events:
+		var p := Impact.power(e)
+		if int(e.get("actor", -1)) == player_id:
+			hand = maxf(hand, p)
+		elif int(e.get("attacker", -1)) == player_id:
+			hand = maxf(hand, p * 0.7)
+	if hand > 0.0:
+		_blow = hand
+		_blow_pulse = Haptics.pulse_count
+
+
+## (weak motor, strong motor, seconds) for a kind of pulse; "strike" goes by the weight of the blow, as on a phone.
+static func rumble(kind: String, blow: float = 0.5) -> Vector3:
+	var amp := lerpf(0.28, 1.0, clampf(blow, 0.0, 1.0))
+	var ms := lerpf(12.0, 58.0, clampf(blow, 0.0, 1.0))
+	if Haptics.KINDS.has(kind):
+		ms = Haptics.KINDS[kind][0]
+		amp = Haptics.KINDS[kind][1]
+	var secs := maxf(0.06, ms * 0.001 * 2.5)      # motors need longer than a phone's tap to be felt
+	return Vector3(amp * 0.7, amp if amp >= 0.7 else amp * 0.4, secs)
+
+
 ## Once per simulation tick. The returned object is reused: copy it if you
 ## need to keep it past the next poll.
 func poll_frame() -> InputFrame:
@@ -148,6 +210,9 @@ func poll_frame() -> InputFrame:
 
 func set_context(ctx: Dictionary) -> void:
 	touch.set_context(ctx)
+	if ctx.has("tech_running"):
+		touch.sync_technique(ctx["tech_running"])
+		desktop.sync_technique(ctx["tech_running"])
 	if ctx.has("unlocked_elements"):
 		desktop.set_unlocked(ctx["unlocked_elements"])
 	if ctx.has("target_screen_pos"):

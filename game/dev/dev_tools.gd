@@ -152,7 +152,7 @@ static func input_allowed(debug_build: bool, testlab: bool) -> bool:
 
 
 func _exit_tree() -> void:
-	Engine.time_scale = 1.0
+	FightSpeed.reset()
 
 
 # ================================================================ hooks (Game)

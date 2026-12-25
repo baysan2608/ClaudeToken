@@ -7,6 +7,7 @@ extends VBoxContainer
 signal chosen(id: Variant)
 signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
+signal place_picked(court: String, light: String)
 
 const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
@@ -21,7 +22,8 @@ var _small := false
 
 
 ## `progress` may be null (no level and no lab switch then). `columns`: how many full cards fit side by side.
-func _init(items: Array[Dictionary], progress: Progression, u: float, columns: int) -> void:
+## `settings`: where free practice's court and light are kept (null: no choice of either).
+func _init(items: Array[Dictionary], progress: Progression, u: float, columns: int, settings: GameSettings = null) -> void:
 	_u = u
 	_small = columns < 2
 	add_theme_constant_override("separation", int(1.2 * u))
@@ -48,6 +50,9 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
 		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
+		# Free play's court and light, right under the cards they are for.
+		if g == "Free play" and settings != null:
+			add_child(_place_row(settings))
 	if progress != null:
 		add_child(MenuWidgets.section("Lab", u))
 		var lab := CheckButton.new()
@@ -70,6 +75,21 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	h.add_child(l)
 	h.add_child(MenuWidgets.segments(Rivals.LEVEL_NAMES, level, u, on_pick))
 	return h
+
+
+## "Quarter | Cistern" and "Dusk | Storm" in one row: where the two free play cards above are played, and in what light.
+func _place_row(settings: GameSettings) -> HBoxContainer:
+	var u := _u
+	var box := MenuWidgets.hbox(2.4 * u)
+	box.name = "Place"
+	for court: bool in [true, false]:
+		var seg := MenuWidgets.segments(GameSettings.COURT_NAMES if court else GameSettings.LIGHT_NAMES,
+			GameSettings.COURTS.find(settings.court) if court else GameSettings.LIGHTS.find(settings.light), u, func(i: int) -> void:
+				place_picked.emit(GameSettings.COURTS[i] if court else settings.court, settings.light if court else GameSettings.LIGHTS[i]))
+		seg.name = "Court" if court else "Light"
+		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(seg)
+	return box
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.
