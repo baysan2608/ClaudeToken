@@ -1,19 +1,22 @@
 extends SceneTree
-## Engine close-up renders of the imported fighter with the game's player palette.
-##   tools/scripts/godot.sh --render --resolution 1000x700 -s tools/blender/godot_preview_closeup.gd -- OUT_PREFIX [clip@time] [views] [outfit]
+## Engine close-up renders of the imported fighter in the game's own court: ArenaView's sun, sky, tone mapping and fog, and the
+## tints the game uses, so textures and tints are judged under the conditions they ship in.
+##   tools/scripts/godot.sh --render --resolution 1000x700 -s tools/blender/godot_preview_closeup.gd -- OUT_PREFIX [clip@time] [views] [outfit] [turn]
 ## Writes OUT_PREFIX_<view>.png per view, or one contact strip OUT_PREFIX.png if [views] starts with "strip:".
 ## `clip@time`: seconds, or `c` = contact; default idle@0.  outfit: player (default), mason, tide, ember, vane, dummy, none.
-## Palette = game.gd PLAYER_COLORS (albedo_color is *set* by the game, so textures must be tint-relative).
+## turn: degrees the fighter (and the camera with it) is rotated in the court. The default 20 puts the sun on the front three
+## quarters; 180 is the gameplay direction, seen from behind and half in shade.
+## FOURFOLD_PLAYER=game uses game.gd's PLAYER_COLORS for the player instead of the suggested indigo; FOURFOLD_THEME=storm the other court.
 
 const GLB := "res://assets/characters/fighter.glb"
-const BASE := {"skin": Color(0.78, 0.6, 0.48), "hair": Color(0.12, 0.1, 0.09), "wraps": Color(0.86, 0.83, 0.77)}
-const PAL := {   # suggested tints per outfit (player: suggested indigo; game.gd PLAYER_COLORS still has 0.19, 0.23, 0.31)
+const BASE := {"skin": Color(0.78, 0.6, 0.48), "hair": Color(0.2, 0.16, 0.14), "wraps": Color(0.86, 0.83, 0.77)}
+const PAL := {   # tints per outfit: the player's is a suggestion, the rivals' are those of game/actors/ai/rivals.gd
 	"player": {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32)},
-	"mason": {"cloth_main": Color(0.36, 0.30, 0.23), "cloth_accent": Color(0.55, 0.47, 0.36), "skin": Color(0.55, 0.38, 0.28)},
-	"tide": {"cloth_main": Color(0.17, 0.30, 0.38), "cloth_accent": Color(0.55, 0.66, 0.68), "skin": Color(0.80, 0.63, 0.52)},
-	"ember": {"cloth_main": Color(0.40, 0.17, 0.12), "cloth_accent": Color(0.78, 0.55, 0.24), "skin": Color(0.62, 0.45, 0.34)},
-	"vane": {"cloth_main": Color(0.42, 0.45, 0.42), "cloth_accent": Color(0.74, 0.66, 0.42), "hair": Color(0.45, 0.36, 0.24)},
-	"dummy": {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3), "wraps": Color(0.76, 0.71, 0.62), "skin": Color(0.6, 0.52, 0.42)},
+	"mason": {"cloth_main": Color(0.36, 0.33, 0.28), "cloth_accent": Color(0.75, 0.54, 0.29), "wraps": Color(0.72, 0.66, 0.56), "skin": Color(0.5, 0.36, 0.27), "hair": Color(0.2, 0.18, 0.17)},
+	"tide": {"cloth_main": Color(0.17, 0.33, 0.4), "cloth_accent": Color(0.55, 0.74, 0.78), "wraps": Color(0.84, 0.84, 0.8), "skin": Color(0.68, 0.5, 0.38), "hair": Color(0.1, 0.09, 0.1)},
+	"ember": {"cloth_main": Color(0.44, 0.18, 0.13), "cloth_accent": Color(0.9, 0.52, 0.22), "wraps": Color(0.3, 0.27, 0.26), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.22, 0.09, 0.06)},
+	"vane": {"cloth_main": Color(0.6, 0.66, 0.6), "cloth_accent": Color(0.34, 0.45, 0.42), "wraps": Color(0.9, 0.9, 0.86), "hair": Color(0.72, 0.68, 0.6)},
+	"dummy": {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3), "wraps": Color(0.76, 0.71, 0.62), "skin": Color(0.6, 0.52, 0.42), "hair": Color(0.45, 0.4, 0.33)},
 	"none": {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32)}}
 # view: [camera position, look-at, fov, yaw of fighter degrees]
 const VIEWS := {
@@ -27,6 +30,10 @@ const VIEWS := {
 	"waist": [Vector3(-0.35, 1.15, -1.15), Vector3(0, 1.12, 0), 36.0],
 	"cuffs": [Vector3(0.6, 0.55, 1.0), Vector3(0, 0.42, 0), 34.0],
 	"bust": [Vector3(0.55, 1.55, 1.25), Vector3(0, 1.42, 0), 32.0],
+	"profile": [Vector3(0.95, 1.62, 0.05), Vector3(0, 1.62, 0.02), 28.0],
+	"back34": [Vector3(-0.75, 1.5, -1.35), Vector3(0, 1.3, 0), 36.0],
+	"armpit": [Vector3(1.15, 1.35, -0.75), Vector3(0.1, 1.28, 0), 34.0],
+	"armpit_f": [Vector3(1.2, 1.3, 0.75), Vector3(0.1, 1.28, 0), 34.0],
 	"game": [Vector3(-1.2, 2.0, -4.6), Vector3(0, 0.95, 0), 50.0],
 }
 
@@ -57,40 +64,26 @@ func _run() -> void:
 	var clips: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/fighter_clips.json"))
 	var scene: PackedScene = load(GLB)
 
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.55, 0.62, 0.72)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.sky = Sky.new()
-	var psm := ProceduralSkyMaterial.new()
-	psm.sky_top_color = Color(0.45, 0.6, 0.85)
-	psm.sky_horizon_color = Color(0.85, 0.8, 0.75)
-	psm.ground_bottom_color = Color(0.3, 0.28, 0.26)
-	psm.ground_horizon_color = Color(0.6, 0.55, 0.5)
-	e.sky.sky_material = psm
-	e.ambient_light_energy = 0.8
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.environment = e
-	root.add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, 35, 0)
-	sun.light_energy = 1.3
-	sun.shadow_enabled = true
-	root.add_child(sun)
-	var floor_mi := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(12, 12)
-	floor_mi.mesh = plane
-	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color(0.42, 0.38, 0.34)
-	floor_mi.material_override = fm
-	root.add_child(floor_mi)
+	var court := ArenaView.new()
+	if "theme" in court and OS.get_environment("FOURFOLD_THEME") != "":
+		court.set("theme", OS.get_environment("FOURFOLD_THEME"))
+	root.add_child(court)
+	court.build(ArenaMap.make_lab(), 2)
+	for c in court.get_children():
+		if c is CanvasLayer:              # the opening fade
+			c.queue_free()
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0, 0, 7)       # the player's spawn point, clear of walls and cover
+	pivot.rotation_degrees.y = float(args[4]) if args.size() > 4 else 20.0
+	root.add_child(pivot)
 	var inst: Node3D = scene.instantiate()
-	root.add_child(inst)
+	pivot.add_child(inst)
 	var player: AnimationPlayer = _find(inst, "AnimationPlayer")
 	var cam := Camera3D.new()
-	root.add_child(cam)
+	pivot.add_child(cam)
+	cam.current = true
+	for i in 12:                              # sky radiance, shader variants, the sun's first shadow
+		await process_frame
 	var shots: Array[Image] = []
 	var specs := spec.split(",")
 	for outfit in outfits:
@@ -108,7 +101,7 @@ func _run() -> void:
 			for v in views:
 				var vd: Array = VIEWS[v]
 				cam.fov = vd[2]
-				cam.look_at_from_position(vd[0], vd[1])
+				cam.transform = Transform3D(Basis.looking_at(vd[1] - vd[0]), vd[0])
 				for i in 3:
 					await process_frame
 				await RenderingServer.frame_post_draw
@@ -141,6 +134,7 @@ func _wear(inst: Node3D, outfit: String) -> void:
 				var d: BaseMaterial3D = m.duplicate()
 				var key: String = m.resource_name
 				var pal: Dictionary = PAL.get(outfit, PAL["none"])
+				if outfit == "player" and OS.get_environment("FOURFOLD_PLAYER") == "game":
+					pal = Game.PLAYER_COLORS
 				d.albedo_color = pal.get(key, BASE.get(key, Color.WHITE))
-				d.roughness = 0.82 if key != "skin" else 0.6
 				mi.set_surface_override_material(s, d)
