@@ -29,14 +29,15 @@ SHEET = [("run", 4), ("earth_heavy", 9), ("evade_l", 6), ("fall", 0), ("glide", 
 COVER = {"player": [("trousers", "player_panel"), ("tunic", "player_jacket"), ("arm", "player_jacket")],
          "mason": [("trousers", "mason_leg"), ("tunic", "mason_bib"), ("tunic", "mason_mantle")],
          "tide": [("arm", "tide_coat"), ("tunic", "tide_coat"), ("trousers", "tide_skirt")],
-         "ember": [("tunic", "ember_vest_1"), ("tunic", "ember_vest_0")],
-         "vane": [("arm", "vane_sleeve"), ("tunic", "vane_mantle"), ("vane_mantle", "vane_scarf")],
+         "ember": [("tunic", "ember_vest_1"), ("tunic", "ember_vest_0"), ("ember_vest_0", "ember_vest_1")],
+         "vane": [("arm", "vane_robe"), ("tunic", "vane_jerkin"), ("vane_robe", "vane_jerkin"), ("vane_jerkin", "vane_scarf")],
          "dummy": [("tunic", "dummy_vest")]}
 STRETCH_LIMIT = 2.2         # 99.5th percentile of |edge posed| / |edge as sewn| in any outfit part (97th for the sleeves below)
-UNDERARM_LIMIT = 4.2        # sleeves cut in one with the body: the short strip under the armpit takes the whole swing of a raised arm
+UNDERARM_LIMIT = 2.9        # sleeves cut in one with the body: the short strip under the armpit takes the whole swing of a raised arm
 SLEEVED_LIMIT = 2.4         # 97th percentile of those garments
-SLEEVED = ("player_jacket", "tide_coat", "vane_sleeve")
+SLEEVED = ("player_jacket", "tide_coat", "vane_robe")
 POKE_LIMIT = 5.0            # per cent of the covered area that may come through
+GRAZE = {"vane_scarf": 0.004}          # a rolled scarf only rests on the cloth: its line of contact may wander by this much
 
 
 @cached(CLIP_MODS)
@@ -94,6 +95,7 @@ class Piece:
     def __init__(self, p, d, side):
         import lowpoly as lp
         self.name, self.slot, self.node, self.shade = p.name + ("_r" if side else ""), p.slot, p.node, p.shade
+        self.whole = None
         s = np.array([-1, 1, 1], F)
         self.P, self.T, self.W = d["co"], d["tri"][:, ::-1], d["w"]              # the A frame flips the winding
         self.R = d.get("work", d["co"])               # the shape the cloth was modelled in: natural edge lengths
@@ -109,6 +111,8 @@ def assemble(parts, low, outfit):
     for p in parts:
         if p.node == "body" or p.node.startswith(f"outfit_{outfit}_"):
             out += [Piece(p, low[p.name], s) for s in ((0, 1) if p.mirror else (0,))]
+            if p.source:                                             # a cut-down copy is judged against the whole garment it is a piece of
+                out[-1].whole = Piece(p, low[p.source], 0)
     return out
 
 
@@ -151,14 +155,17 @@ def covered(under, over):
     return (_hit(_tree(over.P, over.T), C, N, 0.075) < 9) & ~((C[:, 2] > 0.965) & (C[:, 2] < 1.075))        # the sash hides that band
 
 
-def poke(under, over, cov, M):
-    """Per cent of the covered area of `under` that is outside `over` in this pose, and where that is on the rest pose."""
+def poke(under, over, cov, M, area=None, graze=0.0, also=()):
+    """Per cent of the covered area of `under` that is outside `over` in this pose, and where that is on the rest pose.
+    area: the covered area of the whole garment, where faces that are never seen have been cut from `under`; also: further layers that hide it just as well."""
     if not cov.any():
         return 0.0, None
     C, N, A = _samples(under.at(M), under.T[cov])
     t = _tree(over.at(M), over.T)
-    out = (_hit(t, C, N, 0.09) > 8) & (_hit(t, C, -N, 0.035) < 8)
-    return 100 * float(A[out].sum() / A.sum()), (_samples(under.P, under.T[cov])[0][out].mean(0) if out.any() else None)
+    out = (_hit(t, C, N, 0.09) > 8) & (np.abs(_hit(t, C, -N, 0.035) - 0.0175 - graze / 2) <= 0.0175 - graze / 2)
+    for q in also:
+        out &= _hit(_tree(q.at(M), q.T), C, N, 0.09) > 8
+    return 100 * float(A[out].sum() / (area or A.sum())), (_samples(under.P, under.T[cov])[0][out].mean(0) if out.any() else None)
 
 
 def check(parts, low, outfits, poses=POSES, log=print):
@@ -166,30 +173,33 @@ def check(parts, low, outfits, poses=POSES, log=print):
     rep, bad = {}, []
     for o in outfits:
         pcs = assemble(parts, low, o)
-        own = [q for q in pcs if q.node != "body" or q.name in ("tunic", "trousers")]
+        own = [q for q in pcs if q.node != "body" or q.name == "trousers"]
         st, pk = {}, {}
-        pairs = [(u, v, covered(u, v)) for a, b in COVER[o] for u in pcs if u.name in (a, a + "_r") for v in pcs if v.name.startswith(b)]
+        pairs = [(u, v, covered(u, v)) for a, b in COVER[o] for u in pcs if u.name in (a, a + "_r", f"{o}_{a}") for v in pcs if v.name.startswith(b)]
         pairs = [x for x in pairs if x[2].sum() > 4]
+        area = {(u.name, v.name): float(_samples(u.whole.P, u.whole.T[covered(u.whole, v)])[2].sum()) for u, v, _ in pairs if u.whole}
         groups = {}
         for u, v, c in pairs:
             groups.setdefault((u.name, v.name.rstrip("LR_r")), []).append((u, v, c))
         for clip, f in poses:
             M = pose_matrices(clip, f)
             for q in own:
-                r, e = stretch(q, q.at(M))
+                full = q.whole or q
+                r, e = stretch(full, full.at(M))
                 x = float(np.percentile(r, 99.5))
                 if x > st.get(q.name, [0])[0]:                 # worst, pose, place, longest edge, worst 97th percentile
                     keep97 = st.get(q.name, [0] * 5)[4]
                     k = e[np.argsort(r)[-max(len(r) // 200, 1)]]
-                    st[q.name] = [round(x, 2), f"{clip}@{f}", np.round(q.P[k[0]], 3).tolist(), round(float(r.max()), 2), keep97]
+                    st[q.name] = [round(x, 2), f"{clip}@{f}", np.round(full.P[k[0]], 3).tolist(), round(float(r.max()), 2), keep97]
                 st[q.name][4] = max(st[q.name][4], round(float(np.percentile(r, 97)), 2))
             for (a, b), g in groups.items():
                 for u, v, c in g:
-                    x, w = poke(u, v, c, M)
+                    x, w = poke(u, v, c, M, area.get((u.name, v.name)), next((g for n, g in GRAZE.items() if v.name.startswith(n)), 0.0),
+                                [q for q in pcs if q is not v and any(v.name.startswith(n) and q.name.startswith(n) for n in GRAZE)])
                     if x > pk.get(f"{a}<{b}", [0])[0]:
                         pk[f"{a}<{b}"] = [round(x, 2), f"{clip}@{f}", np.round(w, 3).tolist()]
         rep[o] = {"stretch": st, "poke": pk}
-        bad += [f"{o}: {k} stretches {v[0]}x in {v[1]}" for k, v in st.items() if "gusset" not in k          # reported only: the armpit lining moves like the skin it copies
+        bad += [f"{o}: {k} stretches {v[0]}x in {v[1]}" for k, v in st.items()
                 if v[0] > (UNDERARM_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT) or v[4] > (SLEEVED_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT)]
         bad += [f"{o}: {k} {v[0]} % comes through in {v[1]}" for k, v in pk.items() if v[0] > POKE_LIMIT]
         if log:

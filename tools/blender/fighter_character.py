@@ -3,6 +3,7 @@ import numpy as np
 
 import clay  # noqa: F401  (bpy first)
 import cloth
+import faces
 import garments_base as gb
 import garments_outfits as go
 import lowpoly as lp
@@ -126,6 +127,10 @@ def w_skirt(relax=14, shin_to_thigh=0.55, hips=0.0, legs=False):
                     q = W[:, i] * t * m
                     W[:, i] -= q
                     W[:, j] += q
+            for s in "LR":                                                       # the tied cuff belongs to the shin, like the cord round it
+                k = sstep(0.445, 0.400, P[:, 2]) * ((P[:, 0] > 0) == (s == "L"))
+                W *= (1 - k)[:, None]
+                W[:, B.index(f"shin.{s}")] += k
             c = np.exp(-(P[:, 0] / 0.045) ** 2) * sstep(0.62, 0.80, P[:, 2])       # the crotch stays with the pelvis
             W *= (1 - c)[:, None]
             W[:, B.index("hips")] += c
@@ -217,26 +222,62 @@ TUNIC_ARM = 0.35
 
 
 _SLEEVE = None
+SLACK = 0.0140          # m^2 of diffusion: how widely the pull of a raised arm spreads through the cloth under the armpit
+
+
+def _slack(b, P, Q):
+    """Spread the arm share b under the armpit over the whole web between sleeve and ribs (workshop pose): cloth there gives way over a
+    hand's breadth instead of tearing along one row of edges."""
+    M = mirror(P)
+    e = np.linalg.norm(P[Q[:, 0]] - P[Q[:, 1]], axis=1).mean()
+    under = (M - sk.SH) @ _UNDER
+    m = sstep(0.015, 0.045, under) * sstep(1.0, 0.75, sk.along(P)[0]) * (M[:, 0] > 0.05) * (M[:, 2] > 1.10)
+    return np.clip(cloth.smooth(b[:, None].astype(F), Q, max(int(round(SLACK / e ** 2)), 1), 0.6, m.astype(F))[:, 0], 0, 1)
+
+
+def _coat_weights(X, reach=None):
+    """Weights of the long-sleeved coat right above the points X (workshop pose); with reach also how closely it covers them."""
+    global _SLEEVE
+    from scipy.spatial import cKDTree
+    if _SLEEVE is None:
+        V, T = go.tide_coat()[:2]
+        _SLEEVE = (cKDTree(V), w_sleeved()(V, T))
+    d, i = _SLEEVE[0].query(X, k=16)
+    w = 1 / np.maximum(d, 4e-3) ** 2
+    W = (_SLEEVE[1][i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+    return W if reach is None else (W, sstep(reach, reach * 0.6, d[:, 0]))
+
+
+def w_like(V, T, weights, k=12):
+    """The weights of the garment (V, T) right below: two layers that must never part."""
+    def f(P, Q):
+        from scipy.spatial import cKDTree
+        d, i = cKDTree(V).query(P, k=k)
+        w = 1 / np.maximum(d, 4e-3) ** 2
+        return cloth.smooth((weights(V, T)[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1).astype(F), Q, 2, 0.6)
+    return f
+
+
+def w_tunic(P, Q):
+    """The tunic moves with the coats worn over it (see _coat_weights), below the sash with the trousers."""
+    W0 = w_top_and_skirt(TUNIC_ARM, coat=True)(P, Q)
+    X = _raised(P, np.zeros(len(P)), lambda a: trunk_share(a, TUNIC_ARM))[0]
+    for _ in range(3):
+        W, t = _coat_weights(X, 0.050)
+        t = (t * sstep(1.06, 1.16, P[:, 2]))[:, None]
+        W = cloth.smooth((W * t + W0 * (1 - t)).astype(F), Q, 2, 0.6)
+        X = 0.5 * X + 0.5 * sk.pose_up(P, W)
+    return W
 
 
 def w_arm(P, Q):
     """Bare arm: takes over the weights of a long sleeve (the coat's) right above it, so it cannot leave a sleeve in any pose.  Its
     root, hidden under the tunic, stays with the trunk, so no gap opens when the arm is raised."""
-    global _SLEEVE
-    from scipy.spatial import cKDTree
     B = lp.ALL_BONES
-    if _SLEEVE is None:
-        V, T = go.tide_coat()[:2]
-        _SLEEVE = (cKDTree(V), w_sleeved()(V, T))
-
-    def sleeve(X):
-        d, i = _SLEEVE[0].query(X, k=16)
-        w = 1 / np.maximum(d, 4e-3) ** 2
-        return (_SLEEVE[1][i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
     a = lp.body_weights(P, Q, 0)[:, sk.ARM_ALL].sum(1)          # tells the inner side of the arm from the ribs next to it
     X, _ = _raised(P, a, lambda a: trunk_share(a, TUNIC_ARM))
     for _ in range(4):
-        W = cloth.smooth(sleeve(X).astype(F), Q, 4, 0.6)
+        W = cloth.smooth(_coat_weights(X).astype(F), Q, 4, 0.6)
         X = 0.5 * X + 0.5 * sk.pose_up(P, W)
     t = 0.9 * sstep(0.010, -0.014, sb.torso(P))[:, None] * (P[:, 2:] > 1.30)
     R = np.zeros_like(W)
@@ -260,7 +301,7 @@ def w_sleeved(relax=3, loose=False, share=TUNIC_ARM):
         a = armhole(P)
         if loose:
             a = np.maximum(a, sstep(0.0, 0.10, (mirror(P) - sk.SH) @ sk.UA))
-        return _upper(P, Q, _soft(trunk_share(_soft(a, Q, 4), share), Q, 5), relax)
+        return _upper(P, Q, _slack(_soft(trunk_share(_soft(a, Q, 4), share), Q, 5), P, Q), relax)
     return f
 
 
@@ -353,13 +394,6 @@ def base_parts():
         out.append(p)
         return p
 
-    def keep_head(C):
-        x, y, z = np.abs(C[:, 0]), C[:, 1], C[:, 2]
-        v = (y > 0.0) & (z > gb.NECK_V - 0.030 + 2.1 * x)
-        return (z > 1.418) & (x < 0.118) | v & (x < 0.118)
-    add("head", crop(*ss.head_skin(), keep_head, fair=True), "skin", "skin", "skin", 2900, seams=SEAM_HEAD, density=1.45, symmetric=True, focus=f_head,
-        magnify=((0.0, 0.095, 1.625), 0.20, 2.2))
-
     def keep_arm(C):
         s = (C - sb.EL) @ sb.FA
         pit = _pit(C) < 1          # ribs and armpit, seen when the arm is raised
@@ -375,13 +409,13 @@ def base_parts():
 
     T = gb.trousers()
     low = cloth.smooth(T[0], T[1], 14, 0.5, sstep(0.44, 0.41, T[0][:, 2]))          # folds come from the normal map
-    add("trousers", (tuck(T[0], 0.004),) + T[1:], "cloth_main", "cloth", "cloth", 1800, proxy=(tuck(low, 0.004), T[1]), seams=SEAM_TROUSERS, density=1.0, two_sided=True, shade=0.96,
+    add("trousers", (tuck(T[0], 0.004),) + T[1:], "cloth_main", "cloth", "cloth", 1800, proxy=(tuck(low, 0.004), T[1]), seams=SEAM_TROUSERS, density=1.0, two_sided=True, shade=0.80,
         weights=w_skirt(3, 0.0, legs=True), focus=f_joint(0.50, 0.10, 0.4))
     T = gb.tunic()
-    add("tunic", (clear_skin(tuck(T[0]), T[1]),) + T[1:], "cloth_main", "cloth", "cloth", 1420, seams=SEAM_TUNIC, density=1.15, two_sided=True, weights=w_top_and_skirt(TUNIC_ARM, coat=True), rim=0.0045)
+    add("tunic", (clear_skin(snug(tuck(T[0])), T[1]),) + T[1:], "cloth_main", "cloth", "cloth", 1420, node="shared", seams=SEAM_TUNIC, density=1.15, two_sided=True, weights=w_tunic, rim=0.0045)
     U, S = gb.shoes()
     add("shoe", crop(U[0], U[1], lambda C: (C[:, 2] > 0.0085) & (C[:, 2] < 0.139), U[2]), "cloth_main", "cloth", "leather", 500, mir=True, seams=SEAM_SHOE,
-        density=1.05, two_sided=True, shade=0.90)
+        density=1.05, two_sided=True, shade=0.72)
     add("sole", S, "wraps", "trim", "sole", 200, mir=True, density=0.75, seams="auto")
     add("collar", gb.collar(), "cloth_accent", "trim", "cloth", 340, density=1.0, seams=[], two_sided=True, weights=w_trunk(0.2))
     V, Q = gb.sash()
@@ -399,16 +433,12 @@ def base_parts():
     def extend(V):
         t = sstep(0.365, 0.400, V[:, 2])[:, None]         # the top end runs on, up inside the trouser leg
         ax = np.array([sb.KN[0], sb.KN[1], 0], F)
-        return (V + t * (np.array([0, 0.004, 0.055], F) - (V - ax) * np.array([0.22, 0.22, 0], F))).astype(F)
+        return (V + t * (np.array([0, 0.002, 0.034], F) - (V - ax) * np.array([0.34, 0.34, 0], F))).astype(F)
     Vp, Qp = smooth_proxy(V, Q, keep)
     V, Q, at = crop(V, Q, keep, at)
     V = extend(V)
     add("tie", gb.ankle_tie(), "cloth_accent", "trim", "cloth", 110, mir=True, seams=[plane((gb.CUFF[0], 0, 0), (1, 0, 0), lambda P: P[:, 1] < gb.CUFF[1])], density=0.9, two_sided=True, weights=w_shin)
     add("shin_wrap", (V.astype(F), Q, at), "wraps", "trim", "wraps", 390, mir=True, seams=SEAM_SHIN, density=0.95, proxy=(extend(Vp), Qp), weights=w_shin)
-    V, Q = gb.eyes()
-    add("eye", crop(V, Q, lambda C: C[:, 1] > 0.0765), "wraps", "trim", "eye", 90, mir=True, density=3.2, weights=w_head)
-    V, Q, at = gb.brows()
-    add("brow", (V, Q, at), "hair", "trim", "brow", 60, mir=True, density=2.0, seams="auto", weights=w_head)
     return out
 
 
@@ -480,6 +510,16 @@ def tuck(V, depth=0.001):
     return V.astype(F)
 
 
+def snug(V, off=0.0065, keep=0.05):
+    """Draw the tunic closer to the ribs above the waist, most of all at the sides: coats and vests need the room."""
+    M = mirror(np.asarray(V, F))
+    d = sb.torso(M) + 0.0045 * sstep(0.120, 0.145, M[:, 0]) * sstep(1.20, 1.23, M[:, 2])          # the lip of the armhole lies closest
+    g = sdf.gradient(lambda P: sb.torso(mirror(P)), np.asarray(V, F))
+    g /= np.maximum(np.linalg.norm(g, axis=1), 1e-6)[:, None]
+    k = sstep(1.085, 1.150, M[:, 2]) * sstep(1.33, 1.27, M[:, 2]) * (0.45 + 0.55 * sstep(0.05, 0.10, M[:, 0]))
+    return (V - g * (np.clip(d - off, 0, 0.03) * (1 - keep) * k)[:, None]).astype(F)
+
+
 def clear_skin(V, Q, gap=0.0075, z0=1.24, n=3):
     """Lift cloth that lies in or on the shoulder, chest and back muscles clear of them."""
     V = V.copy()
@@ -545,6 +585,30 @@ def behind_tails(V, Q, gap=0.007):
         push = np.maximum(push, np.where(V[:, 1] > 0.03, np.maximum(need, 0) * sstep(0.022, 0.006, d[:, 0]), 0))
     V[:, 1] -= push
     return cloth.smooth(V, Q, 2, 0.4)
+
+
+def draw_in(V, Q, under, gap=0.0065, reach=0.050, work=False):
+    """Lay the armholes of a sleeveless garment down on the layer below, so no pocket opens there when the arm moves."""
+    from scipy.spatial import cKDTree
+    from hems import loops
+    R = np.concatenate([V[l] for l in loops(Q)])
+    M = mirror(R)
+    R = R[(M[:, 0] > 0.11) & (M[:, 2] > 1.15)]
+    c, nn = drop_to(V, under[0], _facing(*under, work))
+    r = V - c
+    d = (r * nn).sum(1)
+    on = np.linalg.norm(r - nn * d[:, None], axis=1) < 0.010
+    k = sstep(reach, 0.012, cKDTree(R).query(V)[0]) * on * np.maximum(d - gap, 0)
+    k = cloth.smooth(k[:, None].astype(F), Q, 3, 0.6)
+    return (V - nn * k).astype(F)
+
+
+def sink_under(V, Q, over, by=0.0070):
+    """Press cloth down where another piece lies right on it, so the two do not graze each other in a pose."""
+    from scipy.spatial import cKDTree
+    d = cKDTree(np.concatenate(over)).query(V)[0]
+    k = cloth.smooth(sstep(0.030, 0.014, d)[:, None].astype(F), Q, 3, 0.6)
+    return (V - lp.normals(V, Q) * by * k).astype(F)
 
 
 def drop_hidden(V, Q, at, over, margin=0.030):
@@ -626,14 +690,53 @@ def _pit(C):
 
 def _sink_ribs(V, Q):
     """The part of the arm skin that runs over the ribs stays well inside the cloth."""
-    return V - lp.normals(V, Q) * (0.0110 * sstep(0.008, -0.004, sb.torso(V)) * sstep(1.39, 1.33, V[:, 2]))[:, None]
+    return V - lp.normals(V, Q) * (0.0160 * np.maximum(sstep(0.008, -0.004, sb.torso(V)), sstep(0.018, 0.006, sb.torso(V)) * sstep(0.165, 0.145, V[:, 0]) * sstep(1.27, 1.24, V[:, 2])) * sstep(1.39, 1.33, V[:, 2]))[:, None]
 
 
-def gusset():
-    """Cloth lining of the armpit for set-in sleeves (left)."""
-    V, Q, _ = crop(*ss.arm_skin(), lambda C: (_pit(C) < 1.10) & (C[:, 2] < 1.385) & (C[:, 2] > 1.232), fair=True)
-    V = _sink_ribs(V, Q)
-    return (V + lp.normals(V, Q) * 0.0075 * sstep(1.232, 1.262, V[:, 2])[:, None]).astype(F), Q
+def _keep_head(C):
+    """Face, ears, neck and the V of the throat; the scalp ends well above the hairline, under every hair cut."""
+    x, y, z = np.abs(C[:, 0]), C[:, 1], C[:, 2]
+    v = (y > 0.0) & (z > gb.NECK_V - 0.030 + 2.1 * x)
+    M = C.copy()
+    M[:, 0] = x
+    return ((z > 1.418) | v) & (x < 0.118) & (hr.above_hairline(M) < np.where(z > 1.60, 0.034, 0.060))
+
+
+def _keep_neck(C):
+    """The dummy wears a sack over its head: only throat and nape are left."""
+    return _keep_head(C) & (C[:, 2] < 1.476)
+
+
+FACE_ATLAS = {"player": "face_a", "tide": "face_a", "ember": "face_b", "mason": "face_b", "vane": "skin", "dummy": "skin"}
+
+
+TUNIC_COVER = {"player": ("player_jacket",), "mason": ("mason_mantle", "mason_bib"), "tide": ("tide_coat",), "ember": ("ember_vest_0", "ember_vest_1"),
+               "vane": ("vane_jerkin", "vane_robe"), "dummy": ("dummy_vest",)}
+TUNIC_MARGIN = {"ember": 0.065, "dummy": 0.045, "vane": 0.040}
+
+
+def tunic_part(oid):
+    """The tunic as this outfit wears it: only the faces its other layers leave in sight (cut in fighter_scene.build_low)."""
+    p = Part(f"{oid}_tunic", np.zeros((0, 3)), np.zeros((0, 4), int), "cloth_main", "cloth", "cloth", 0, node=f"outfit_{oid}_tunic", two_sided=True, source="tunic")
+    p.hidden_by, p.margin = TUNIC_COVER[oid], TUNIC_MARGIN.get(oid, 0.032)
+    p.own_rim = oid in ("mason", "ember", "dummy")          # bare arms: its armholes are the edge one sees
+    p.gone = (lambda C: C[:, 2] > 1.100) if oid == "vane" else None          # closed jerkin and undershirt all round
+    return p
+
+
+def head_parts(oid):
+    """Each outfit has its own head: the common sculpt, bent and painted after faces.py."""
+    node, atlas = f"outfit_{oid}_head", FACE_ATLAS[oid]
+    if oid == "dummy":
+        return [Part("dummy_neck", *crop(*ss.head_skin(), _keep_neck, fair=True)[:2], slot="skin", atlas=atlas, kind="skin", tris=300, node=node, seams=SEAM_HEAD, density=0.7,
+                     face=oid)]
+    V, Q, at = crop(*ss.head_skin(), _keep_head, fair=True)
+    head = Part(f"{oid}_face", V, Q, "skin", atlas, "skin", 2640, node=node, attrs=at, seams=SEAM_HEAD, density=1.45, symmetric=True, focus=f_head,
+                magnify=((0.0, 0.095, 1.625), 0.20, 2.2), face=oid, warp=faces.warp(oid))
+    V, Q = gb.eyes()
+    eye = Part(f"{oid}_eye", *crop(V, Q, lambda C: C[:, 1] > 0.0765)[:2], "eye", atlas, "eye", 90, node=node, density=2.6, weights=w_head, face=oid, warp=faces.warp(oid))
+    eye.mirror = True
+    return [head, eye]
 
 
 def outfit_parts(which=OUTFITS):
@@ -656,6 +759,8 @@ def outfit_parts(which=OUTFITS):
         node = f"outfit_{oid}_{k.pop('piece')}"
         p = Part(f"{oid}_{name}", V, Q, *a, node=node, attrs=at, **k)
         p.mirror = mir
+        if name in ("hair", "beard", "band"):
+            p.warp = faces.warp(oid)            # hair and headband sit on that outfit's own skull
         out.append(p)
 
     def sewn(m, old, new):
@@ -663,15 +768,17 @@ def outfit_parts(which=OUTFITS):
         return (follow(m[0], old, new), m[1], m[2], (raise_low(follow(m[3][0], old, new), m[3][1]), m[3][1]))
 
     T = gb.tunic()
-    tunic = (clear_skin(tuck(T[0]), T[1]), T[1], 0.005)
+    tunic = (clear_skin(snug(tuck(T[0])), T[1]), T[1], 0.005)
     collar = gb.collar()[:2] + (0.004,)
     tr_ = gb.trousers()
     trousers = (tuck(tr_[0], 0.004), tr_[1])
     arms = [a + (0.0190,) for a in arms_up()] if set(which) & {"player", "tide", "vane"} else []
     A = {"player": "outfit_a", "mason": "outfit_a", "tide": "outfit_b", "ember": "outfit_b", "vane": "outfit_c", "dummy": "outfit_c"}
+    for oid in which:
+        out.extend(head_parts(oid) + [tunic_part(oid)])
     if "player" in which:
         at = A["player"]
-        add("player", "hair", crop(*hr.hair_player(), _outer_head()), "hair", at, "hair", 1230, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_head)
+        add("player", "hair", crop(*hr.hair_player(), _outer_head()), "hair", at, "hair", 1230, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_head, proxy=remeshed(*hr.hair_player()[:2], 0.0026, _outer_head()))
         add("player", "knot", hr.knot_player(), "hair", at, "hair", 400, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_hair_chain)
         jk = go.player_jacket()
         under = [tunic[:2] + (0.0085,), collar] + arms[:1]
@@ -680,7 +787,9 @@ def outfit_parts(which=OUTFITS):
             grid=lambda V: grid_low(V, *go.PANEL_GRID))
         lifted = lift_over(jk[0], jk[1], under, work=True)
         for k, m in enumerate(go.player_trim()):
-            add("player", f"trim_{k}", sewn(m, jk[0], lifted), "cloth_accent", at, "cloth", 220, piece="jacket", density=0.9, two_sided=True, weights=w_sleeved(), work=True, seams=[])
+            m = sewn(m, jk[0], lifted)
+            m = (tuck(m[0], -0.0045), m[1], m[2], (tuck(raise_low(*m[3], 0.0015), -0.0045), m[3][1]))           # between jacket and sash
+            add("player", f"trim_{k}", m, "cloth_accent", at, "cloth", 220, piece="jacket", density=0.9, two_sided=True, weights=w_sleeved(), work=True, seams=[])
     if "mason" in which:
         at = A["mason"]
         add("mason", "hair", crop(*hr.hair_mason(), _outer_head(), fair=True), "hair", at, "hair", 900, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_head)
@@ -707,33 +816,36 @@ def outfit_parts(which=OUTFITS):
         add("tide", "collar", sewn(go.tide_collar(), ct[0], lifted), "cloth_accent", at, "cloth", 250, piece="coat", density=0.8, two_sided=True, weights=w_sleeved(), work=True, seams=[])
     if "ember" in which:
         at = A["ember"]
-        add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1150, piece="hair", seams="auto", density=0.95, weights=w_head)
+        add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1300, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head, proxy=remeshed(*hr.hair_ember()[:2], 0.0026, _outer_head()))
         add("ember", "band", crop(*hr.headband_ember(), _outer_head(0.001)), "cloth_accent", at, "cloth", 260, piece="hair", seams="auto", density=0.9, two_sided=True, weights=w_head)
         lay = list(go.ember_vest())
-        raw = lay[1][0]
         lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.010,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
-        lay[1] = (lift_over(lay[1][0], lay[1][1], [(lay[0][0], lay[0][1], 0.006), tunic[:2] + (0.012,)]),) + tuple(lay[1][1:])
-        lay[0] = drop_hidden(lay[0][0], lay[0][1], lay[0][2], lay[1][:2])
+        lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.013,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0075)]),) + tuple(lay[1][1:])
+        lay[1] = (draw_in(lay[1][0], lay[1][1], tunic[:2], 0.0085),) + tuple(lay[1][1:])
+        lay[0] = (sink_under(lay[0][0], lay[0][1], [lay[1][0]], 0.0045),) + tuple(lay[0][1:])
         for k, m in enumerate(lay):
-            add("ember", f"vest_{k}", m, "cloth_main", at, "cloth", (1080, 680)[k], piece="vest", seams=SEAM_SIDES, density=0.95, tucked=k == 0, two_sided=True,
-                weights=(w_top_and_skirt(TUNIC_ARM), w_trunk(TUNIC_ARM))[k], rim=0.005, shade=(0.86, 1.06)[k])
+            add("ember", f"vest_{k}", m, "cloth_main", at, "cloth", (700, 1000)[k], piece="vest", seams=SEAM_SIDES, density=0.95, tucked=k == 0, two_sided=True,
+                weights=(_under_vest_w, _over_tunic_w)[k], rim=0.005, shade=(0.80, 1.0)[k])
         add("ember", "collar", go.ember_collar(), "cloth_accent", at, "cloth", 420, piece="vest", density=0.9, two_sided=True, seams="auto", weights=lambda P, Q: _collar_w(P))
-        for k, m in enumerate(go.ember_trim()):
-            add("ember", f"trim_{k}", sewn(m, raw, lay[1][0]), "cloth_accent", at, "cloth", 90, piece="vest", density=0.7, two_sided=True, seams=[], weights=w_trunk(TUNIC_ARM))
+        for k, m in enumerate(go.ember_trim([(tuck(lay[0][0]), lay[0][1]), (lay[1][0], lay[1][1])])):
+            m = (tuck(m[0], -0.0035), m[1], m[2], (tuck(raise_low(*m[3], 0.0022), -0.0035), m[3][1]))
+            add("ember", f"trim_{k}", m, "cloth_accent", at, "cloth", 170, piece="vest", density=0.8, two_sided=True, seams=[], weights=_over_tunic_w)
     if "vane" in which:
         at = A["vane"]
-        add("vane", "hair", crop(*hr.hair_vane(), lambda C: (sh.head_only(C) > -0.0016) & (_hood_inner(C) < -0.0045)), "hair", at, "hair", 390, piece="hood", seams=SEAM_BACK, density=0.8, weights=w_head)
-        add("vane", "hood", crop(*go.vane_hood()[:2], _hood_visible), "cloth_main", at, "cloth", 1000, piece="hood", seams=SEAM_BACK, density=0.95, two_sided=True, weights=lambda P, Q: _hood_w(P))
-        add("vane", "scarf", go.vane_scarf(), "cloth_accent", at, "cloth", 720, piece="hood", seams=SEAM_BACK, density=0.9, two_sided=True, weights=lambda P, Q: _scarf_w(P, Q))
-        sl = go.vane_sleeve()
-        sv = lift_over(sl[0], sl[1], [tunic[:2] + (0.006,), arms[0][:2] + (0.016,)], work=True)
-        mt = go.vane_mantle()
-        mt = drop_hidden(mt[0], mt[1], mt[2] if len(mt) > 2 else {}, go.vane_scarf()[:2], 0.045)
-        add("vane", "mantle", mt, "cloth_main", at, "cloth", 620, piece="robe", seams=SEAM_SIDES, density=0.9, over=[tunic, (sv, sl[1], 0.007), (sv * np.array([-1, 1, 1], F), sl[1][:, ::-1], 0.007)], two_sided=True,
-            weights=w_trunk(0.30, 6, work=True), work=True, rim=0.0045)
-        add("vane", "gusset", gusset(), "wraps", at, "cloth", 128, piece="robe", mir=True, shade=0.86, seams=[], density=0.6, two_sided=True, weights=w_arm)
-        add("vane", "sleeve", (sv, sl[1], sl[2]), "wraps", at, "cloth", 520, piece="robe", mir=True, shade=0.86, seams=SEAM_SLEEVE[1:3], density=0.85, two_sided=True,
-            weights=w_sleeved(loose=True), work=True, rim=0.004, grid=lambda V: go.tube_low(V, go.SLEEVE_GRID, sl[1]))
+        under_hood = lambda C: (sh.head_only(C) > -0.0016) & (_hood_inner(C) < -0.0045)
+        add("vane", "hair", crop(*hr.hair_vane(), under_hood), "hair", at, "hair", 340, piece="hood", seams=SEAM_BACK, density=0.8, weights=w_head, proxy=remeshed(*hr.hair_vane()[:2], 0.0028, under_hood))
+        add("vane", "hood", crop(*go.vane_hood()[:2], _hood_visible), "cloth_main", at, "cloth", 880, piece="hood", seams=SEAM_BACK, density=0.95, two_sided=True, weights=lambda P, Q: _hood_w(P))
+        for k, m in enumerate(go.vane_scarf()):
+            add("vane", f"scarf_{k}", m, "cloth_accent", at, "cloth", 380, piece="hood", seams=[], density=0.9, two_sided=True, weights=_scarf_w, grid=go.scarf_low)
+        jk = go.vane_jerkin()
+        rb = go.vane_robe()
+        rv = lift_over(rb[0], rb[1], [tunic[:2] + (0.0070,)] + arms, work=True)
+        jv = tuck(lift_over(jk[0], jk[1], [tunic[:2] + (0.013,), collar, (rv, rb[1], 0.0075)], work=True))
+        jv = draw_in(jv, jk[1], (rv, rb[1]), work=True)
+        jv, rv = (sink_under(x, q, [m[0] for m in go.vane_scarf()]) for x, q in ((jv, jk[1]), (rv, rb[1])))
+        add("vane", "jerkin", (jv, jk[1], jk[2]), "cloth_main", at, "cloth", 880, piece="robe", seams=SEAM_SIDES, density=0.9, two_sided=True, weights=_jerkin_w(rv, rb[1]), work=True, rim=0.005)
+        add("vane", "robe", drop_hidden(rv, rb[1], rb[2], (jv, jk[1]), 0.065), "wraps", at, "cloth", 1200, piece="robe", shade=0.80, seams=SEAM_SLEEVE, density=0.85, two_sided=True,
+            weights=w_sleeved(), work=True, rim=0.004, focus=f_elbow, ao_self=True)          # no baked shadow of the jerkin, which moves
     if "dummy" in which:
         at = A["dummy"]
         add("dummy", "vest", go.dummy_vest(), "cloth_main", at, "cloth", 1900, piece="vest", seams=SEAM_SIDES, density=0.85, two_sided=True, weights=w_trunk(TUNIC_ARM, 5))
@@ -756,10 +868,35 @@ def _collar_w(P):
 
 def _scarf_w(P, Q):
     """The scarf lies on the shoulders (weights of the cape under it) and only its upper coil turns with the neck."""
+    return _with_neck(w_trunk(TUNIC_ARM, 8, coat=True)(P, Q), P)
+
+
+def _with_neck(W, P):
     t = 0.6 * sstep(1.450, 1.530, P[:, 2])[:, None]
-    W = w_trunk(0.30, 8)(P, Q) * (1 - t)
+    W = W * (1 - t)
     W[:, lp.ALL_BONES.index("neck")] += t[:, 0]
     return W
+
+
+def _over_tunic_w(P, Q):
+    V, T = gb.tunic()[:2]
+    return w_like(V, T, w_tunic)(P, Q)
+
+
+def _under_vest_w(P, Q):
+    """The under vest moves with the short vest over it, below the sash with the trousers."""
+    t = sstep(0.980, 1.060, P[:, 2])[:, None]
+    return _over_tunic_w(P, Q) * t + w_over_trousers(6)(P, Q) * (1 - t)
+
+
+def _jerkin_w(V, T):
+    """The jerkin never parts from the robe under it, and its neckline turns with the scarf round it."""
+    f = w_like(V, T, w_sleeved())
+
+    def g(P, Q):
+        t = sstep(1.385, 1.430, P[:, 2])[:, None]
+        return cloth.smooth((f(P, Q) * (1 - t) + _scarf_w(P, Q) * t).astype(F), Q, 1, 0.5)
+    return g
 
 
 def _hood_w(P):

@@ -105,7 +105,7 @@ def _ss(x):
 
 def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0), lean=3.0, bob=0.02, sway=0.02,
          yaw_amp=5.0, arms="swing", foot_yaw=7.0, bob_phase=None, notes="", pv_heel=-0.075, pv_ball=0.135,
-         arm_amp=0.13, lift_peak=0.5, stance_pitch_hold=(0.12, 0.45), retract=0.04):
+         arm_amp=0.13, lift_peak=0.5, stance_pitch_hold=(0.12, 0.45), retract=0.04, guard=(0.26, 0.02)):
     """Procedural in-place gait.  T cycle time (s), v ground speed (m/s), d travel direction (A-frame unit vector),
     s stance fraction.  Stance footprints move backwards at exactly v (no skating)."""
     N = int(round(T * 30))
@@ -180,8 +180,8 @@ def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0
             spec["hl"], spec["hr"] = rh(1, 0.5), rh(-1, 0.0)
         elif arms == "guard":
             g = 0.012 * math.sin(4 * math.pi * ph)
-            hl = Hd(p=(-0.08, 0.26 + g, 0.02 - g), f=(-0.25, 0.25, 1.0), m=(-0.4, -0.9, 0.0), e=(0.3, 0.3, -1.0))
-            hr = Hd(p=(-0.08, 0.26 - g, 0.02 + g), f=(0.25, 0.25, 1.0), m=(0.4, -0.9, 0.0), e=(-0.3, 0.3, -1.0))
+            hl = Hd(p=(-0.08, guard[0] + g, guard[1] - g), f=(-0.25, 0.25, 1.0), m=(-0.4, -0.9, 0.0), e=(0.3, 0.3, -1.0))
+            hr = Hd(p=(-0.08, guard[0] - g, guard[1] + g), f=(0.25, 0.25, 1.0), m=(0.4, -0.9, 0.0), e=(-0.3, 0.3, -1.0))
             spec["hl"], spec["hr"] = hl, hr
         keys.append((f / 30.0, spec, "lin"))
     base = dict(keys[0][1])
@@ -250,7 +250,7 @@ _reg(gait("strafe_l", 0.9, 1.1, (1, 0), 0.52, -0.09, 0.07, 0, -12, lane=(0.15, 0
 _reg(gait("strafe_r", 0.9, 1.1, (-1, 0), 0.52, -0.09, 0.07, 0, -12, lane=(0.15, 0.10, -0.10), lean=5.0, bob=0.012,
           sway=0.012, yaw_amp=2.5, arms="guard", foot_yaw=5.0, notes="Combat strafe to the character's right, guard up, facing forward."))
 _reg(gait("walk_back", 0.9, 1.0, (0, -1), 0.60, -0.08, 0.06, -6, -22, lane=(0.15, 0.10, -0.08), lean=4.0, bob=0.015,
-          sway=0.015, yaw_amp=3.0, arms="guard", foot_yaw=5.0, pv_heel=0.135, pv_ball=0.135, notes="Backpedal with guard up, toe-first contacts."))
+          sway=0.015, yaw_amp=3.0, arms="guard", guard=(0.34, -0.03), foot_yaw=5.0, pv_heel=0.135, pv_ball=0.135, notes="Backpedal with guard up, toe-first contacts."))
 
 
 # ====================================================================================================
@@ -439,10 +439,10 @@ clip("hit_back", 0.35, False, B_IDLE, [
 
 clip("hit_heavy", 0.6, False, B_IDLE, [
     (0.0, {}, "lin"),
-    (F(3), dict(hp=(0, -0.10, -0.10), hips=(-10, 0, 4), spine=(-6, 0, 0), chest=(-18, 0, 4), neck=(-20, 0, 0), head=(-18, 0, 0),
+    (F(3), dict(hp=(0, -0.10, -0.10), hips=(-10, 0, 4), spine=(-13, 0, 0), chest=(-25, 0, 4), neck=(-13, 0, 0), head=(-10, 0, 0),
                 sl=(8, -2), sr=(8, -2), fl=Fd(pitch=0, lift=0.0),
                 **both(H((0.40, -0.02, 0.12), ((1, 0.2, 0.3), (0, 1, 0)), (0.5, -0.8, 0)))), "in3"),
-    (F(6), dict(hp=(0, -0.18, -0.13), hips=(-14, 0, 6), spine=(-6, 0, 0), chest=(-22, 0, 6), neck=(-12, 0, 0), head=(-10, 0, 0),
+    (F(6), dict(hp=(0, -0.18, -0.13), hips=(-14, 0, 6), spine=(-10, 0, 0), chest=(-25, 0, 6), neck=(-8, 0, 0), head=(-6, 0, 0),
                 fl=Fd(lift=0.10, pitch=25, pv=0.0, y=0.15),
                 **both(H((0.38, -0.05, 0.30), ((0.6, 0.2, 1), (0, 1, 0.2)), (0.5, -0.8, 0)))), "out"),
     (F(10), dict(hp=(0, -0.04, -0.20), hips=(8, 0, 0), spine=(14, 0, 0), chest=(14, 0, 0), neck=(-8, 0, 0), head=(-6, 0, 0),

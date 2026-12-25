@@ -10,8 +10,8 @@ from fighter_skeleton import ALL_BONES, bone_table
 from parts import CACHE, _hash_code, _module_key
 
 ARM_NAME = "FighterArmature"
-SLOTS = ("skin", "cloth_main", "cloth_accent", "wraps", "hair")
-PREVIEW = {"skin": (0.60, 0.40, 0.29), "cloth_main": (0.10, 0.12, 0.19), "cloth_accent": (0.55, 0.40, 0.18), "wraps": (0.70, 0.66, 0.57), "hair": (0.03, 0.025, 0.02)}
+SLOTS = ("skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye")      # the game tints the first five; eyes keep their painted colours
+PREVIEW = {"skin": (0.60, 0.40, 0.29), "cloth_main": (0.10, 0.12, 0.19), "cloth_accent": (0.55, 0.40, 0.18), "wraps": (0.70, 0.66, 0.57), "hair": (0.03, 0.025, 0.02), "eye": (0.10, 0.08, 0.07)}
 
 
 def clear_scene():
@@ -104,6 +104,8 @@ def high_mesh(part, base_only=False):
     e = np.linalg.norm(V[Q[:, 0]] - V[Q[:, 1]], axis=1).mean()
     soft = 9 if e > 0.0055 else 2          # simulated cloth is coarse: round its quads off, or they show as scales in the normal map
     lv = 0
+    if part.face and part.kind == "skin":            # brows, stubble and lips are painted per vertex
+        e, soft = 0.0050, 1
     while e > 0.0034 and len(Q) * 4 ** (lv + 1) < 420000:
         e *= 0.5
         lv += 1
@@ -151,6 +153,54 @@ def _load_low(name, co, tri, uv):
     return ob
 
 
+def visible_faces(low, d, covers, margin=0.030, own_rim=False, gone=None):
+    """Mask of the faces of `d` that no cover hides (hidden = straight above it lies a cover, at least `margin` from its edge)."""
+    from mathutils.bvhtree import BVHTree
+    from scipy.spatial import cKDTree
+    P, T = d["co"], d["tri"][:, ::-1]                    # the A frame flips the winding
+    a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+    C, N = (a + b + c) / 3, np.cross(b - a, c - a)
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+    keep = np.ones(len(T), bool)
+    for nm in covers:
+        V, Q = low[nm]["co"], low[nm]["tri"][:, ::-1]
+        _, first, inv = np.unique(np.round(V, 5), axis=0, return_index=True, return_inverse=True)          # weld the UV cuts
+        e = np.sort(np.ravel(inv)[np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]], Q[:, [2, 0]]])], 1)
+        u, k = np.unique(e, axis=0, return_counts=True)
+        rim = first[np.unique(u[k == 1])]
+        arm = [ALL_BONES.index(f"{b}.{s}") for b in ("upper_arm", "forearm") for s in "LR"]
+        rim = V[rim[low[nm]["w"][rim][:, arm].sum(1) < 0.6]]         # the end of a sleeve swings away with the arm; the trunk stays covered
+        rim = rim[(rim[:, 2] > 1.09) | (rim[:, 2] < 0.95)]          # hems inside the sash never open
+        tree, rt = BVHTree.FromPolygons(V.tolist(), Q.tolist()), cKDTree(rim)
+        for i in np.nonzero(keep)[0]:
+            h = tree.ray_cast((C[i] - N[i] * 0.004).tolist(), N[i].tolist(), 0.080)[0]
+            if h is not None and rt.query(np.array(h))[0] > margin and rt.query(C[i])[0] > margin:
+                keep[i] = False
+    e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
+    if own_rim:
+        u, k = np.unique(e, axis=0, return_counts=True)
+        r = P[np.unique(u[k == 1])]
+        keep |= cKDTree(r[r[:, 2] > 1.10]).query(C)[0] < 0.030
+    if gone is not None:
+        keep &= ~gone(C)
+    # tidy border: close pinholes and notches, then drop specks
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    o = np.lexsort(e.T)
+    s = np.nonzero((e[o][1:] == e[o][:-1]).all(1))[0]
+    i, j = o[s] % len(T), o[s + 1] % len(T)
+    A = coo_matrix((np.ones(2 * len(i)), (np.r_[i, j], np.r_[j, i])), shape=(len(T),) * 2).tocsr()
+    deg = np.asarray(A.sum(1)).ravel()
+    for _ in range(6):
+        keep |= A @ keep.astype(float) >= np.minimum(2, deg)
+    for state in (False, True):                          # small islands of either kind join their surroundings
+        m = np.nonzero(keep == state)[0]
+        _, lab = connected_components(A[m][:, m], directed=False)
+        n = np.bincount(lab)
+        keep[m[n[lab] < 14]] = not state
+    return keep
+
+
 def build_low(parts, log=print):
     """Decimate, cut, unwrap and pack every part.  Returns {part name: dict(co, tri, uv, uv2, w)} (A frame)."""
     import cloth
@@ -158,6 +208,8 @@ def build_low(parts, log=print):
     lp.proxy_weights()              # builds its own scene when not cached
     clear_scene()
     obs = {}
+    derived = [p for p in parts if p.source]
+    parts = [p for p in parts if not p.source]
     for p in parts:
         (V, Q, at), _ = high_mesh(p, base_only=True)
         if p.presmooth:
@@ -227,7 +279,16 @@ def build_low(parts, log=print):
             A = sk._affine(W)[:, :, :3]
             nr = np.linalg.solve(A, lp.from_bl(nw.reshape(-1, 3))[..., None].astype(float))[..., 0]
             d.update(co=sk.unpose(P, W), work=P, nrm=(nr / np.linalg.norm(nr, axis=1, keepdims=True)).astype(np.float32))
+        if p.warp:
+            d.update(co=p.warp(P), work=P)          # `work` = the shape the maps are baked on
         out[p.name] = d
+    for p in derived:
+        d = out[p.source]
+        m = visible_faces(out, d, p.hidden_by, p.margin, p.own_rim, p.gone)
+        c = np.repeat(m, 3)
+        u, inv = np.unique(d["tri"][m], return_inverse=True)
+        out[p.name] = dict(co=d["co"][u], tri=np.reshape(inv, (-1, 3)).astype(np.int32), uv=d["uv"][c], uv2=d["uv2"][c], w=d["w"][u])
+        log(f"[low] {p.name:16s} {len(m)} -> {int(m.sum())} faces in sight")
     return out
 
 
@@ -331,7 +392,7 @@ def build_scene(parts, low):
     arm = make_armature()
     get = make_materials()
     obs = {}
-    for node in dict.fromkeys(p.node for p in parts):
+    for node in dict.fromkeys(p.node for p in parts if p.node != "shared"):
         nm = "FighterMesh" if node == "body" else node
         obs[nm] = make_node_object(nm, [(p, low[p.name]) for p in parts if p.node == node], arm, get)
     return arm, obs

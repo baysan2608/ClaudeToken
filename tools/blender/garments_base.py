@@ -1,5 +1,5 @@
 """Base clothing of the fighter: trousers and sleeveless wrap tunic (cloth-simulated), collar band, sash with knot and
-tails, forearm / shin wraps, split-sole shoes, eyes and brows.  Every function returns (V, Q) or (V, Q, attrs), A frame."""
+tails, forearm / shin wraps, split-sole shoes and eyes.  Every function returns (V, Q) or (V, Q, attrs), A frame."""
 import numpy as np
 
 import clay  # noqa: F401  (bpy first)
@@ -222,7 +222,11 @@ def sash_tails():
         n = n + np.stack([np.sin(t * 5 + k) * 0.18, 0 * t, 0 * t], 1)
         width = w * (0.55 + 0.45 * sstep(0.0, 0.22, t)) * (1 + 0.05 * np.sin(9 * t))
         rip = lambda u, a, k=k: (0.0055 * np.sin(a * 3.2 + 1.7 * k + 4 * u) + 0.0035 * np.sin(a * 7 + u * 3)) * sstep(1.2, 0.0, np.abs(u - 0.25))
-        out.append(strip(c, n, width, 0.0045, 14, nv=13, low_nv=5, ripple=rip, sheet=True))
+        V, Q, at, (Vl, Ql) = strip(c, n, width, 0.0045, 14, nv=13, low_nv=5, ripple=rip, sheet=True)
+        # the free end is cut straight, on a clean slant
+        slant = lambda X: X + np.outer((0.010 if k else -0.012) * sstep(0.90, 1.0, s_of(X)) * np.clip((X[:, 0] - c[-1, 0]) / (w / 2), -1, 1), (0, 0, 1))
+        s_of = lambda X: (c[0, 2] - X[:, 2]) / (c[0, 2] - c[-1, 2])
+        out.append((slant(V).astype(F), Q, at, (slant(Vl).astype(F), Ql)))
     return out
 
 
@@ -372,24 +376,3 @@ def shoes():
 @cached(("sdf", "sculpt_head"))
 def eyes():
     return sdf.surface_nets(sh.eyeballs, (0.010, 0.050, 1.612), (0.055, 0.100, 1.655), 0.0010)
-
-
-BROW = [(0.0140, 1.6515), (0.0220, 1.6545), (0.0330, 1.6575), (0.0440, 1.6575), (0.0540, 1.6530)]
-
-
-@cached(("sdf", "sculpt_head"))
-def brows():
-    pts, _ = resample([(x, 0.1, z) for x, z in BROW], 40)
-    lift = []
-    # march onto the face along -y
-    for p in pts:
-        ys = np.linspace(0.12, 0.03, 600)
-        Pq = np.stack([np.full(600, p[0]), ys, np.full(600, p[2])], 1).astype(F)
-        dd = sh.head_only(Pq)
-        lift.append(ys[np.argmax(dd < 0)])
-    c = np.stack([pts[:, 0], lift, pts[:, 2]], 1).astype(F)
-    n = sdf.gradient(sh.head_only, c)
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    t = np.linspace(0, 1, 40)
-    w = 0.0062 * (0.55 + 0.45 * sstep(0, 0.2, t)) * (1 - 0.72 * sstep(0.35, 1.0, t))
-    return ribbon(_smooth_rows(c, 3) + n * -0.0002, n, w, 0.0034, nv=7, round_edge=0.95)

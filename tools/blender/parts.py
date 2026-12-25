@@ -24,7 +24,7 @@ class Part:
     """
 
     def __init__(self, name, V, Q, slot, atlas, kind, tris, node="body", seams=(), weights="body", density=1.0,
-                 two_sided=False, attrs=None, symmetric=False, relax=0, shade=1.0, rim=0.0, focus=None, magnify=None, presmooth=0, proxy=None, work=False, holes=0):
+                 two_sided=False, attrs=None, symmetric=False, relax=0, shade=1.0, rim=0.0, focus=None, magnify=None, presmooth=0, proxy=None, work=False, holes=0, face=None, warp=None, ao_self=False, source=None):
         self.name, self.V, self.Q = name, np.asarray(V, np.float32), np.asarray(Q)
         self.slot, self.atlas, self.kind, self.tris, self.node = slot, atlas, kind, tris, node
         self.seams, self.weights, self.density, self.two_sided = seams if isinstance(seams, str) else list(seams), weights, density, two_sided
@@ -36,6 +36,10 @@ class Part:
         self.proxy = proxy          # (V, Q) manifold stand-in to decimate instead of the sculpt
         self.work = work            # modelled with the arms lifted (skinning.py): weights are evaluated there, then unposed
         self.holes = holes          # close gaps of up to this many edges in the low poly
+        self.face = face            # faces.py: whose face this is (painting)
+        self.warp = warp            # P -> P, applied to the finished low poly after baking and weighting
+        self.ao_self = ao_self      # occlusion only from the piece itself (loose ends that move about)
+        self.source = source        # no sculpt of its own: a cut-down copy of that part (same maps, same UVs)
         self.magnify = magnify      # (centre, radius m, factor): extra texel density around a point (the face)
 
 

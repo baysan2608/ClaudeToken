@@ -33,6 +33,7 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
+import faces  # noqa: E402
 import fighter_clips as C  # noqa: E402
 import fighter_dsl as dsl  # noqa: E402
 import fighter_pose as fp  # noqa: E402
@@ -41,7 +42,7 @@ import parts as prt  # noqa: E402
 
 TEX_DIR = os.path.join(REPO, "game", "assets", "characters", "textures")
 GEOMETRY = ("sdf", "cloth", "parts", "garment_util", "garments_base", "garments_outfits", "sculpt_body", "sculpt_head", "sculpt_hair", "sculpt_skin",
-            "lowpoly", "skinning", "hems", "fighter_character", "fighter_skeleton", "fighter_scene")
+            "lowpoly", "skinning", "hems", "faces", "fighter_character", "fighter_skeleton", "fighter_scene")
 _GEO_KEY = prt._module_key(GEOMETRY).hexdigest()[:12]
 _TEX_BASE = prt._module_key(("textures", "clay"))
 
@@ -69,8 +70,8 @@ def _bake_key(parts, low):
     h = _TEX_BASE.copy()
     h.update(inspect.getsource(fsc.high_mesh).encode())
     for p in parts:
-        h.update(repr((p.name, p.kind, p.slot, p.shade, p.rim)).encode())
-        for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name][k] for k in ("co", "tri", "uv")] + ([low[p.name]["work"]] if p.work else []):
+        h.update((repr((p.name, p.kind, p.slot, p.shade, p.rim, p.ao_self)) + (faces.key(p.face) if p.face else "")).encode())
+        for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name].get("work", low[p.name]["co"])] + [low[p.name][k] for k in ("tri", "uv")]:
             h.update(np.ascontiguousarray(a).tobytes())
     return h.hexdigest()[:12]
 
@@ -80,6 +81,7 @@ def bake(parts, low, atlases=None, size=1024):
     import textures as tx
     os.makedirs(TEX_DIR, exist_ok=True)
     tx.weave_tile(os.path.join(TEX_DIR, "fighter_weave"))
+    parts = [p for p in parts if not p.source]
     for atlas in dict.fromkeys(p.atlas for p in parts):
         if atlases and atlas not in atlases:
             continue
@@ -95,9 +97,9 @@ def bake(parts, low, atlases=None, size=1024):
                 hi = tx.high_object(p, V, Q, at)
                 lo = fsc.low_object("low_" + p.name, low[p.name], p.slot)
                 items.append((lo, hi, p))
-            res = tx.bake_atlas([(lo, hi, 0.0035 if p.kind in ("eye", "brow") else 0.0085) for lo, hi, p in items], size, log=log,
-                                groups=[p.node.split("_")[1] if p.node != "body" else "body" for _, _, p in items])
-            cov, miss = tx.compose(res, pre, 0.15 if atlas == "skin" else 0.30)
+            res = tx.bake_atlas([(lo, hi, 0.0035 if p.kind == "eye" else 0.0085) for lo, hi, p in items], size, log=log,
+                                groups=[p.name if p.ao_self else p.node.split("_")[1] if p.node.startswith("outfit_") else "body" for _, _, p in items])
+            cov, miss = tx.compose(res, pre, *((0.10, 0.60) if atlas.startswith(("skin", "face")) else (0.30, 1.0)))
             log(f"baked {atlas}: coverage {cov * 100:.0f} %, ray misses {miss * 100:.2f} %, {time.time() - t:.0f} s")
         for m in tx.MAPS:
             shutil.copyfile(f"{pre}_{m}.png", os.path.join(TEX_DIR, f"fighter_{atlas}_{m}.png"))

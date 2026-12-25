@@ -14,7 +14,7 @@ const EXTRA_BONES := ["thumb_1", "thumb_2", "finger_im_1", "finger_im_2", "finge
 const DYNAMIC_BONES := ["sash_tail.L.001", "sash_tail.L.002", "sash_tail.L.003", "sash_tail.R.001", "sash_tail.R.002", "sash_tail.R.003",
 	"hair.001", "hair.002"]          # simulated at runtime, never animated
 const OUTFITS := ["player", "mason", "tide", "ember", "vane", "dummy"]
-const SLOTS := ["skin", "cloth_main", "cloth_accent", "wraps", "hair"]
+const SLOTS := ["skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye"]
 
 var failures := 0
 
@@ -76,6 +76,7 @@ func _run() -> void:
 
 	print("== meshes ==")
 	var by_outfit := {}
+	var heads := {}
 	var textures := {}
 	mi = null
 	for n in inst.find_children("*", "MeshInstance3D", true, false):
@@ -102,18 +103,25 @@ func _run() -> void:
 				_fail("%s default visibility is wrong" % m.name)
 		else:
 			mi = m
-		by_outfit[outfit] = by_outfit.get(outfit, 0) + tris
+		if outfit != "body" and (m.name.ends_with("_head") or m.name.ends_with("_tunic")):
+			heads[outfit] = heads.get(outfit, 0) + tris     # every outfit brings its own head and its own cut of the base tunic
+		else:
+			by_outfit[outfit] = by_outfit.get(outfit, 0) + tris
 		if m.skin == null:
 			_fail("%s is not skinned" % m.name)
 		print("  %-22s %5d tris  visible=%s  %s" % [m.name, tris, m.visible, ", ".join(desc)])
-	print("triangles: ", by_outfit)
+	print("triangles: ", by_outfit, "  heads and tunics: ", heads)
 	for o in OUTFITS:
 		if not by_outfit.has(o):
 			_fail("outfit missing: " + o)
 		elif by_outfit[o] > 4000:
 			_fail("outfit %s over 4000 tris" % o)
-	if by_outfit.get("body", 0) < 10000 or by_outfit.get("body", 0) > 16000:
-		_fail("base fighter outside 10k-16k tris")
+		if not heads.has(o):
+			_fail("head missing: " + o)
+			continue
+		var base: int = by_outfit.get("body", 0) + heads[o]
+		if base < 10000 or base > 16000:
+			_fail("base fighter with the head of %s outside 10k-16k tris: %d" % [o, base])
 	var bytes := 0
 	for path in textures:
 		var tex: Texture2D = textures[path]
@@ -128,6 +136,8 @@ func _run() -> void:
 	var mesh: Mesh = mi.mesh
 	# global AABB of the (rest-pose) mesh
 	var aabb: AABB = mi.global_transform * mi.get_aabb()
+	for n in inst.find_children("outfit_player_head", "MeshInstance3D", true, false):
+		aabb = aabb.merge((n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb())
 	print("base mesh global AABB (rest): pos=", aabb.position, " size=", aabb.size)
 	print("height (y extent): %.3f m  (min y %.3f, max y %.3f)" % [aabb.size.y, aabb.position.y, aabb.end.y])
 	if absf(aabb.size.y - 1.75) > 0.08:
