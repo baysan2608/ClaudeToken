@@ -71,6 +71,9 @@ var _idle := 1.0
 var _turn_v := 0.0             # assist turn speed (rad/s), eased so locks never snap
 var _speed := 0.0              # smoothed player speed
 var _drift := Vector3.ZERO     # smoothed player velocity on the ground
+var _foe_drift := Vector3.ZERO # smoothed velocity of the rival
+var _last_foe := Vector3(INF, 0, 0)
+var _lost := false             # a solid hides the rival
 var _side_skip := 0            # pillars are checked every few frames
 var _last_player := Vector3(INF, 0, 0)
 var _lift := 0.0               # extra elevation when walls pull the camera in
@@ -124,6 +127,9 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 		yaw = atan2(d.x, d.z)
 	_pivot = player_pos + Vector3(0, height, 0)
 	_last_player = Vector3(INF, 0, 0)
+	_last_foe = Vector3(INF, 0, 0)
+	_foe_drift = Vector3.ZERO
+	_lost = false
 	_turn_v = 0.0
 	_speed = 0.0
 	_lift = 0.0
@@ -340,6 +346,15 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		_drift = _drift.lerp(Vector3(v.x, 0, v.z).limit_length(8.0), 1.0 - exp(-6.0 * dt))
 		_speed = lerpf(_speed, minf(Vector2(v.x, v.z).length(), 16.0), 1.0 - exp(-6.0 * dt))
 	_last_player = player_pos
+	if target_pos != null and dt > 0.0:
+		var at := target_pos as Vector3
+		if _last_foe.x != INF:
+			var v := (at - _last_foe) / dt
+			_foe_drift = _foe_drift.lerp(Vector3(v.x, 0, v.z).limit_length(8.0), 1.0 - exp(-6.0 * dt))
+		_last_foe = at
+	else:
+		_last_foe = Vector3(INF, 0, 0)
+		_foe_drift = Vector3.ZERO
 	# Follow: tight on the ground plane, softer in height so steps and jumps don't bounce the frame.
 	var want_pivot := player_pos + Vector3(0, height, 0)
 	var kh := 1.0 - exp(-13.0 * dt)
@@ -416,6 +431,8 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 				diff += clampf((td - diff) * 0.45, -0.4, 0.4)
 		if absf(diff) > 0.7:
 			top = TURN_URGENT
+		elif _lost:
+			top = TURN_NOSE
 		# Room to drift only on the open side: the other way the player's back would cover the rival. A
 		# dodge round a pillar goes all the way.
 		var loose := 0.0
@@ -462,6 +479,8 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 	var saved_side := _cur_shoulder
 	var best := 0
 	var best_cost := INF
+	var lost := false
+	var soon := focus + _foe_drift * 0.4       # a rival about to walk behind a pillar
 	for i in DODGES.size() * 2:
 		var dodge := i / 2 if i % 2 == 0 else ~(i / 2)
 		_cur_shoulder = saved_side
@@ -483,6 +502,9 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 		cost += maxf(0.0, off - 0.6) * 5.0
 		if not arena.has_los(eye, focus + Vector3(0, 1.3, 0)):
 			cost += 0.9
+			lost = lost or dodge == _dodge
+		if not arena.has_los(eye, soon + Vector3(0, 1.3, 0)):
+			cost += 0.5
 		# Nor may a pillar beside the line take over the picture and hide what comes from that side.
 		cost += 7.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov) - 0.04)
 		if dodge == _dodge:
@@ -493,6 +515,7 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 	yaw = saved
 	_cur_shoulder = saved_side
 	_dodge = best
+	_lost = lost
 
 
 ## Share of the frame (0..1) taken by solids within COVER_RANGE of a lens at `eye` that looks along

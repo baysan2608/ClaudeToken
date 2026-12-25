@@ -1315,6 +1315,11 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 			intent.move = nav.steer(nav.toward(foe.pos)) * amount * 0.95   # deep behind cover: walk round it
 		return
 	_choose_footwork(across, dist, band)
+	# Backed into a corner of the court: out of it, along the wall that leads away from them.
+	var c := nav.corner(me.pos)
+	if c != Vector2.ZERO and dist < 9.0 and cfg.has("plays"):
+		intent.move = nav.steer(nav.toward(nav.out_of_corner(c, foe.pos))) * 0.95 * amount
+		return
 	var want := Vector3.ZERO
 	var gait := 0.55
 	var side := across * _strafe
@@ -1333,7 +1338,7 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 		gait = 0.95 if dist > band.y + 1.2 or due else 0.58
 	elif _gap < 0:
 		want = -dir + side * 0.45
-		if nav.room(want, 2.5) < 2.2:
+		if nav.room(want, 2.5) < 2.2 or nav.corner(me.pos + want.normalized() * 2.5) != Vector2.ZERO:
 			want = side - dir * 0.2    # backed up against something: slide out along it
 			if nav.room(want, 2.5) < 1.5:
 				_strafe = -_strafe

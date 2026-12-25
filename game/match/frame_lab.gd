@@ -1,7 +1,7 @@
 extends SceneTree
 ## Measures what the player gets to see of the rival over whole simulated duels, on three screens and for both hands:
 ## share of the time the rival's upper body is more than 40 % hidden behind the player's own, out of the picture or under the buttons, or behind
-## a pillar; the same at close quarters (under 4 m); how fast the view turns and how hard it starts; damage that came from
+## a pillar (cut: a pillar that stands between the fighters themselves); the same at close quarters (under 4 m); how fast the view turns and how hard it starts; damage that came from
 ## outside the picture. Every duel is simulated once and replayed for each camera.
 ##   tools/scripts/godot.sh --headless -s res://match/frame_lab.gd -- [--rivals=mason,ember] [--styles=plain,fire] [--seeds=2] [--first=1] [--level=1]
 
@@ -30,7 +30,7 @@ func _init() -> void:
 			"seeds": seeds = int(kv[1])
 			"first": first = int(kv[1])
 			"level": level = int(kv[1])
-	print("%-8s %-5s %-5s | %7s = %7s %7s %7s | %7s %9s | %8s %8s %8s | %9s" % ["rival", "", "hand", "unseen%", "covered", "outside", "pillar", "close%", "of close", "turn p99", "turn max", "acc p99", "blind dmg"])
+	print("%-8s %-5s %-5s | %7s = %7s %7s %14s | %7s %9s | %8s %8s %8s | %9s" % ["rival", "", "hand", "unseen%", "covered", "outside", "pillar (cut)", "close%", "of close", "turn p99", "turn max", "acc p99", "blind dmg"])
 	var total := {}
 	for id: String in rivals:
 		var reels: Array = []
@@ -62,8 +62,8 @@ static func add(into: Dictionary, r: Dictionary) -> void:
 
 func _row(id: String, sc: String, side: float, r: Dictionary) -> void:
 	var n := maxf(r.n, 1.0)
-	print("%-8s %-5s %-5s | %6.1f%% = %6.1f%% %6.1f%% %6.1f%% | %6.1f%% %8.1f%% | %8.2f %8.2f %8.1f | %4.0f/%4.0f" % [id, sc, "right" if side > 0.0 else "left",
-		100.0 * r.unseen / n, 100.0 * r.covered / n, 100.0 * r.outside / n, 100.0 * r.pillar / n, 100.0 * r.close / n, 100.0 * r.close_unseen / maxf(r.close, 1.0),
+	print("%-8s %-5s %-5s | %6.1f%% = %6.1f%% %6.1f%% %6.1f%% (%4.1f) | %6.1f%% %8.1f%% | %8.2f %8.2f %8.1f | %4.0f/%4.0f" % [id, sc, "right" if side > 0.0 else "left",
+		100.0 * r.unseen / n, 100.0 * r.covered / n, 100.0 * r.outside / n, 100.0 * r.pillar / n, 100.0 * r.cut / n, 100.0 * r.close / n, 100.0 * r.close_unseen / maxf(r.close, 1.0),
 		quantile(r.turn, 0.99), quantile(r.turn, 1.0), quantile(r.acc, 0.99), r.blind, r.damage])
 
 
@@ -121,7 +121,7 @@ static func watch(reel: Dictionary, screen: String, side: float) -> Dictionary:
 	rig.side = side
 	rig.room = absf(l.inner_edge() / l.viewport_size.x * 2.0 - 1.0) - 0.02
 	rig.snap_to(reel.p[0], reel.o[0])
-	var out := {"n": 0, "unseen": 0, "covered": 0, "outside": 0, "pillar": 0, "close": 0, "close_unseen": 0, "blind": 0.0, "damage": 0.0,
+	var out := {"n": 0, "unseen": 0, "covered": 0, "outside": 0, "pillar": 0, "cut": 0, "close": 0, "close_unseen": 0, "blind": 0.0, "damage": 0.0,
 		"turn": PackedFloat32Array(), "acc": PackedFloat32Array()}
 	var seen_at := {}
 	for h: Dictionary in reel.hits:
@@ -140,6 +140,7 @@ static func watch(reel: Dictionary, screen: String, side: float) -> Dictionary:
 		if why != "":
 			out.unseen += 1
 			out[why] += 1
+			out.cut += int(why == "pillar" and not (reel.arena as ArenaMap).has_los(p + Vector3(0, 1.3, 0), o + Vector3(0, 1.3, 0)))
 			out.close_unseen += int(close)
 		for h: Dictionary in seen_at.get(k, []):
 			if not in_picture(rig, h.from + Vector3(0, 0.9, 0)):
