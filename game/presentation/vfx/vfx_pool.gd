@@ -29,8 +29,6 @@ signal warmed
 const COMPILE_BUDGET_MS: int = 3500
 ## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
 const CAPTURE_BUDGET_MS: int = 12000
-## Longest slice of work between two frames while warming.
-const WARM_SLICE_MS: int = 40
 
 ## The node that runs the game. Frozen (process mode, not the tree's pause) while the cover is up, so nobody is attacked behind it.
 var host: Node = null
@@ -130,8 +128,8 @@ func get_fx(key: Variant) -> Node:
 ##
 ## The Mobile renderer builds one pipeline per lit surface and number of omni lights on it (none / one / several) and draws a slower
 ## fallback until that variant exists. So all effects are placed in front of the camera and drawn behind a plain cover once per light count
-## (this touches the arena and the fighters in view too), then the compile queue is waited for. The work is cut into slices with a frame
-## between them, so the app keeps answering the system; `host` stands still meanwhile and `warmed` tells when it goes on.
+## (this touches the arena and the fighters in view too), then the compile queue is waited for. One effect is set up per frame
+## and the app keeps answering the system; `host` stands still meanwhile and `warmed` tells when it goes on.
 ## Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
 func prewarm(at: Vector3, frames: int = 3) -> void:
 	var gpu: bool = RenderingServer.get_rendering_device() != null and is_inside_tree() and get_viewport().get_camera_3d() != null
@@ -176,9 +174,8 @@ static func _is_scripted() -> bool:
 	return false
 
 
-## `blocking`: everything inside the calling frame (captures); otherwise in slices behind the cover.
+## `blocking`: everything inside the calling frame (captures); otherwise one effect per frame behind the cover.
 func _warm_gpu(blocking: bool) -> void:
-	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else COMPILE_BUDGET_MS)
 	var tree: SceneTree = get_tree()
 	var cover: WarmCover = null
 	var host_mode: Node.ProcessMode = host.process_mode if host != null else Node.PROCESS_MODE_INHERIT
@@ -189,6 +186,7 @@ func _warm_gpu(blocking: bool) -> void:
 		await tree.process_frame
 		if host != null:
 			host.process_mode = Node.PROCESS_MODE_DISABLED
+	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else COMPILE_BUDGET_MS)
 	process_mode = Node.PROCESS_MODE_DISABLED      # nothing may finish and hide before it has been drawn
 	VfxMaterials.steady_sunlight(tree.root)
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -197,14 +195,18 @@ func _warm_gpu(blocking: bool) -> void:
 		cam.force_update_transform()
 		at = cam.global_position - cam.global_transform.basis.z.normalized() * 6.0
 	var nodes: Array[Node] = []
-	var slice: int = Time.get_ticks_msec()
+	for v in VfxMesh.ROCK_VARIANTS:                       # rest poses of every sculpt, or the first stone of each kind would cost a frame
+		VfxMesh.rock_hull(v)
+		if not blocking:
+			await tree.process_frame
 	for key in _types.keys():
 		if not (key is String):
 			continue
+		if not blocking and Time.get_ticks_msec() > until:
+			break                             # a very slow start: play now, the rest compiles on first use
 		nodes.append(_warm_one(key, at))
-		if not blocking and Time.get_ticks_msec() - slice > WARM_SLICE_MS:
+		if not blocking:                      # one effect per frame: its first draw compiles its pipelines
 			await tree.process_frame
-			slice = Time.get_ticks_msec()
 	_prewarm_fields(at)
 	if blocking:       # nothing has been processed yet, so transforms are still queued: push them to the renderer now
 		for n in tree.root.find_children("*", "Node3D", true, false):

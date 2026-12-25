@@ -576,17 +576,17 @@ func _updraft(p: Vector3) -> void:
 	var f := _fields()
 	if f == null:
 		return
-	_call(_fx("air_push"), "play", [p + Vector3(0, 0.05, 0), Vector3.UP, 1.05, 2.4, p.y])
+	_call(_fx("air_push"), "play", [p + Vector3(0, 0.05, 0), Vector3.UP, 1.05, 3.6, p.y])          # tall enough to pass the fighter it throws
 	for i in f.amount(20.0):
 		var o := f.in_disc(Vector3.UP)
 		var spin := o.cross(Vector3.UP)
 		var hgt := f.rng.randf()
-		f.puff(VfxFields.DUST, p + o * (0.55 - 0.15 * hgt), spin * 2.8 + Vector3(0, 1.6 + 4.2 * hgt, 0) + o * 0.3, 0.09, 0.26 + 0.16 * f.rng.randf(), 0.75 + 0.45 * f.rng.randf(),
+		f.puff(VfxFields.DUST, p + o * (0.55 - 0.15 * hgt), spin * 2.8 + Vector3(0, 1.6 + 6.4 * hgt, 0) + o * 0.3, 0.09, 0.26 + 0.16 * f.rng.randf(), 0.75 + 0.45 * f.rng.randf(),
 			VfxFields.DUST_TINT, 0.30, 1.9, 0.4, p.y, 1.0, f.rng.randf() * 0.28, 0.10)
 	for i in f.amount(16.0):
 		var o := f.in_disc(Vector3.UP)
-		f.chip(VfxFields.LEAF, p + o * 0.5 + Vector3(0, 0.1, 0), o.cross(Vector3.UP) * 3.0 + Vector3(0, 5.2 * f.rng.randf() + 1.4, 0), f.rng.randf_range(0.060, 0.080), 1.8,
-			f.leaf_tint(), p.y, 9.0, f.rng.randf() * 0.22, 1.4)
+		f.chip(VfxFields.LEAF, p + o * 0.5 + Vector3(0, 0.1, 0), o.cross(Vector3.UP) * 1.6 + Vector3(0, 5.5 * f.rng.randf() + 3.6, 0), f.rng.randf_range(0.060, 0.080), 2.2,
+			f.leaf_tint(), p.y, 9.0, f.rng.randf() * 0.22, 5.0)
 	f.dust_burst(p, Vector3.UP, 0.8)
 
 

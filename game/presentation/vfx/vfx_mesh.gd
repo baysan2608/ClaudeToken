@@ -55,7 +55,7 @@ static func rock_variant(seed_value: int) -> int:
 
 ## A pose counts as rest only if the stone really stands in it: the face on the floor spans at least REST_FACE mean radii every way and
 ## tipping it by 20 degrees any way lifts its centre by at least REST_RISE of its height.
-const REST_FACE: float = 0.6
+const REST_FACE: float = 0.8
 const REST_RISE: float = 0.08
 const REST_MAX: int = 3
 
@@ -65,7 +65,10 @@ const REST_MAX: int = 3
 static func rock_hull(variant: int) -> Dictionary:
 	if _hulls.has(variant):
 		return _hulls[variant]
-	var verts: PackedVector3Array = shape("rock_%d" % variant).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var corners: Dictionary = {}          # seams and flat faces repeat every corner about six times
+	for v in (shape("rock_%d" % variant).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		corners[v] = true
+	var verts := PackedVector3Array(corners.keys())
 	var dirs: Array[Vector3] = []
 	var n: int = 220
 	for i in n:       # Fibonacci sphere

@@ -83,6 +83,8 @@ static func shared(shader_name: String) -> ShaderMaterial:
 ## number of materials changed.
 static func steady_sunlight(root: Node) -> int:
 	var n: int = 0
+	if root == null:       # views driven without a scene around them (soak tests)
+		return n
 	for node in root.find_children("*", "GeometryInstance3D", true, false):
 		n += _to_lambert((node as GeometryInstance3D).material_override)
 		if node is MeshInstance3D:

@@ -17,17 +17,16 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 * **VfxFields** holds every particle of the game in seven MultiMeshes. A particle is written once at spawn; its whole flight
   (drag, gravity, bounces, spin, fade) is evaluated in the vertex shader from one `now` uniform. Running particles cost no CPU,
   spawning allocates no objects, and a busy fight adds at most seven draw calls. Rings overwrite the oldest particle.
-* **VfxLight**: effects ask for light with `drive()`, `VfxLight.arbitrate` lights the best three. Nothing else may add an omni, except the
-  two keep lights in `BodyViews` (see Light variants).
+* **VfxLight**: effects ask for light with `drive()`, `VfxLight.arbitrate` lights the best three. Nothing else may add an omni.
 * **VfxPool** (`body_views.pool`): `get_fx(key)`, `release`, `release_all`, `register`, `set_cap`, `get_stats`, `prewarm(at)`, `fields`,
-  `clear_fields()`. One-shots release themselves; persistent views are released by their owner.
+  `clear_fields()`, signal `warmed` and flag `warming`. One-shots release themselves; persistent views are released by their owner.
 
 ## Effect list
 
 | what | class (pool key, cap) | notes |
 |---|---|---|
-| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, hostile, floor_y)` tumbles in flight, rolls without slipping, settles on a real face, sways when held. `set_thermal(heat, melt)`: glow starts in fissures on the heater's side, then the body sags and drips; `set_crust` skins it over again |
-| Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: lobed overhanging snout, folds, blisters, levees, thin tail. Crust rides on the front, welds to the ground behind it. Embers, spatter, glowing-to-dark scorch, one light, heat shimmer at quality 2 |
+| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, hostile, floor_y)` tumbles in flight, rolls without slipping, sways when held. It settles only on one of up to three broad faces found by `VfxMesh.rock_hull` (support at least 0.8 of the radius across, centre must climb 8 % to tip over); from 40 kg up on the lowest of them. A settled stone sleeps (`is_asleep()`) until it moves, is grabbed or its floor changes. `set_thermal(heat, melt)`: thin fissures from about 15 % heat, corners soften before the first melt, then the body sags and drips; `set_crust` skins it over again |
+| Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: rounded front of three pillow lobes that always meets the floor, soft banks, thin tail. `set_state(melt, crust, speed, heat)`: about half the first metre is open orange melt, plates close over the next one to two, and the simulation's melt and heat drive the closing. The drawn values may fall no faster than `SKIN_RATE` / `GLOW_RATE`, so a quenched ridge keeps red fissures for about 3 s. Embers, spatter, glowing-to-dark scorch, one light, heat shimmer at quality 2 |
 | Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips, damage opens cracks, `burst()` = rubble and dust |
 | Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
 | Water guard | `WaterShieldView` (water_shield, 2) | sheet falling in two or three heavy folds inside an unbroken foam rim, grazing parts fade out, `face(dir)`, `impact(at)` ripple |
@@ -36,14 +35,14 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 | Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | irregular film: dark wet rim, sky reflection, freezes. Child `Mark`; kind "scorch" is written to the mark field |
 | Splash | `SplashFX` (splash, 4) | crown sheet, droplets, ring, optional wet mark |
 | Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4 | puffs are ray-marched sprites relit by the scene's sun |
-| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | simulated 64-frame flame book; fire and its smoke are one premultiplied layer. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
+| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | simulated 64-frame flame book; fire and its smoke are one premultiplied layer. Puffs are spaced evenly along the jet so a light jab stays one tongue; only the root at the hand is cream. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
 | Lightning | `LightningArcFX` (lightning_arc, 4) | thin core, branches, broken afterimage, contact sparks; hops of a conducted bolt leave `web` marks on water / metal |
 | Aim line | `ChargeAimFX` (charge_aim, 2) | |
-| Air | `AirPushFX` 3, `GlideTrailFX` 2 | one torn refraction front, a few broad curved dust sheets, swept floor dust, leaves and grit; aimed up it is an updraft: a rising helix without a front |
+| Air | `AirPushFX` 3, `GlideTrailFX` 2 | one torn refraction front, floor-coloured dust bands that share one turn and pitch and never cross, swept floor dust, leaves of 6 to 8 cm and grit; aimed up it is an updraft: three rising bands of one helix, only the near side drawn, no front |
 | Heat flow | `HeatDrawFX` (heat_draw, 2) | filaments and embers on a curve between matter and hands, either way |
 | Contacts | `ImpactFX` (impact, 6) | see below |
 
-Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web splat`; 10 to 18 s, fading over the last 45 %, 44 at most.
+Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web splat` (crater = broken, tilted paving slabs around a dark bowl); 10 to 18 s, fading over the last 45 %, 44 at most.
 
 ### Contacts must read apart
 
@@ -67,18 +66,24 @@ Hostile stones trail denser dust and carry a faint warm rim. Telegraph shapes (`
 
 ### Light variants and `diffuse_burley`
 
-The Mobile renderer compiles one pipeline per lit surface and omni count (none / one / several), in the background, and draws a fallback pipeline
-until a variant is ready. On the software renderer the sum of `diffuse_burley` and `specular_schlick_ggx` loses the sun in the fallback and in
-some finished variants: that was the charcoal flash of stones and floor. The same surface with `diffuse_lambert` is right from its first frame
-at every omni count, so **every lit effect shader uses `diffuse_lambert`** (a test checks it). Whether real Metal hardware shows the fault is unknown.
+The Mobile renderer compiles one pipeline per lit surface and omni count (none / one / several). On the software renderer the sum of
+`diffuse_burley` and `specular_schlick_ggx` loses the sun in some of those variants, so a surface flickered between lit and dark whenever an
+effect light came or went. With `diffuse_lambert` it is right at every count. Whether real Metal hardware shows the fault is unknown.
 
-* `StandardMaterial3D` defaults to Burley. Fighters and start circles still use it: without an omni nearby they lose the sun for good.
-  Setting `diffuse_mode = DIFFUSE_LAMBERT` there (and in the arena shaders) is the real cure. Until then `BodyViews` keeps one arena-wide
-  light of energy 0.0005 on, which selects the variant that works; next to a second light fighters still darken. Delete
-  `_add_keep_lights` once those materials are changed.
-* `pool.prewarm()` draws everything once per light count behind the launch image and waits for the compile queue, at most 8 s (about 9 s in
-  total on the software renderer, not measured on a device), so no effect hitches on first use.
-* Self-lit matter (lava) sits on `VfxLight.FIELD_LAYER`, so its own lamp does not wash out its crust.
+* **Every lit effect shader uses `diffuse_lambert`** (a test checks it).
+* `VfxMaterials.steady_sunlight(root)` switches every `StandardMaterial3D` below `root` from Burley to Lambert. `BodyViews` runs it on the whole
+  game scene at start and again two frames after any geometry is added, so fighters, props and weapons are covered. The former keep lights are gone.
+* Custom shaders of other owners cannot be switched from outside. Merge step for the arena shaders:
+  `sed -i 's/diffuse_burley/diffuse_lambert/' game/presentation/shaders/*.gdshader`.
+* Self-lit matter (lava, a glowing stone while its lamp is on) sits on `VfxLight.FIELD_LAYER`, so its own lamp does not wash out its crust.
+
+### Prewarm
+
+`pool.prewarm()` sets up one effect per frame, then draws the scene once each with no, one and two omnis, and waits for the compile queue while
+frames keep running. A plain `WarmCover` in the colour of the opening fade hides it and swallows taps, and the game node is paused, so no fight
+time is lost. It gives up after `COMPILE_BUDGET_MS` (3.5 s); whatever is missing then compiles on first use. `pool.warmed` fires at the end:
+`if pool.warming: await pool.warmed`. Scripted captures (`--autoplay`, movie writer) do all of it in one blocking step, so their frames do not
+depend on machine load. A single step can only be as short as the driver's own pipeline creation; that has not been measured on a device.
 
 ## Budgets
 
@@ -94,16 +99,16 @@ at every omni count, so **every lit effect shader uses `diffuse_lambert`** (a te
 At most two transparent layers per effect. Triangles: stone 420, wall 1150, chip 20, spear 248, ice cluster 336, sprites 2.
 Caps are fixed when a session's fields are created; density follows `Game.quality` at once.
 
-Measured with `capture.sh` at quality 2, 960 x 540 (quality 0 at 640 x 360), whole frame (arena, fighters, HUD included), software renderer:
+Measured with `capture.sh` at quality 2, 960 x 540 unless noted, whole frame (arena and fighters included), software renderer:
 
 | clip | draw calls avg / max | primitives avg / max | texture memory |
 |---|---|---|---|
-| show_earth 12 s | 83 / 85 | 31k / 38k | 73 MB |
-| show_fire 14 s | 78 / 84 | 44k / 65k | 73 MB |
-| show_water 14 s | 67 / 75 | 20k / 30k | 73 MB |
-| show_air 12 s | 55 / 74 | 21k / 29k | 73 MB |
-| flagship 12 s | 79 / 83 | 24k / 31k | 73 MB |
-| flagship 12 s, quality 0 | 58 / 61 | 13k / 18k | 27 MB |
+| show_earth 10 s | 39 / 68 (no HUD) | 32k / 40k | 75 MB |
+| show_fire 10 s | 50 / 75 (no HUD) | 45k / 65k | 75 MB |
+| show_water 12 s | 35 / 63 (no HUD) | 20k / 30k | 75 MB |
+| show_air 12 s | 28 / 46 (no HUD) | 19k / 25k | 75 MB |
+| flagship 14 s, 1280 x 720 | 79 / 84 | 26k / 33k | 89 MB |
+| flagship 12 s, quality 0 | 58 / 61 | 14k / 19k | 29 MB |
 
 No timings on a device exist yet.
 
