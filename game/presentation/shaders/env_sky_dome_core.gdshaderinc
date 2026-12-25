@@ -24,7 +24,7 @@ void vertex() {
 	float cell = floor(TIME / 11.0);
 	float t = TIME - cell * 11.0 - 2.0 - 5.0 * hash1(cell);
 	float az = hash1(cell + 7.0) * TAU;
-	v_glow = vec4(normalize(vec3(sin(az), 0.17, -cos(az))), smoothstep(0.0, 0.35, t) * smoothstep(1.7, 0.4, t) * (0.6 + 0.4 * sin(t * 9.0)));
+	v_glow = far_glow.r <= 0.0 ? vec4(0.0) : vec4(normalize(vec3(sin(az), 0.17, -cos(az))), smoothstep(0.0, 0.35, t) * smoothstep(1.7, 0.4, t) * (0.6 + 0.4 * sin(t * 9.0)));
 }
 
 void fragment() {
@@ -35,10 +35,12 @@ void fragment() {
 	float disc = smoothstep(0.99940, 0.99975, sd) * sun_disc;
 	c += sun_glow * disc * 5.0;
 	c = mix(c, cl.rgb, cl.a * (1.0 - 0.5 * disc));
-	float g = max(dot(d, v_glow.xyz), 0.0);
-	g *= g; g *= g; g *= g; g *= g;
-	c += far_glow * g * v_glow.w * (0.35 + 0.65 * cl.a) * (0.4 + dot(cl.rgb, vec3(0.8)));
-	float lat = degrees(asin(clamp(d.y, -1.0, 1.0)));
+	if (v_glow.w > 0.0) {
+		float g = max(dot(d, v_glow.xyz), 0.0);
+		g *= g; g *= g; g *= g; g *= g;
+		c += far_glow * g * v_glow.w * (0.35 + 0.65 * cl.a) * (0.4 + dot(cl.rgb, vec3(0.8)));
+	}
+	float lat = 57.2958 * d.y * (1.0 + 0.1667 * d.y * d.y);      // asin, good to 0.2 degrees below the top of the strip
 	vec4 v = texture(vista_tex, vec2(UV.x, clamp((vista_lat.y - lat) / (vista_lat.y - vista_lat.x), 0.002, 0.995)));   // the top row is fully transparent
 	c = mix(c, v.rgb * (1.0 / 0.62) * vista_tint, v.a);
 	ALBEDO = c;

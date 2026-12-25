@@ -505,11 +505,14 @@ func _build_water(walls_tex: Texture2D = null) -> void:
 	var walls := Vector3(1.12, 1.0, 0.80) / 1.6      # limestone hue; the panorama is stored 1.6 times brighter
 	sp.merge({"ripple_tex": _tex("water_ripple"), "vista_tex": _tex(t.vista), "pool_rect": Vector4(p0.x, p0.y, p1.x, p1.y),
 		"wall_dist": arena.half_size, "wall_sky": walls * (t.amb[0] as Vector3),
-		"wall_sun": walls * _lin(t.sun_color) * float(t.sun_energy), "wall_lamp": (t.lamp as Vector3) * float(t.lamp_power) if walls_tex else Vector3.ZERO,
+		"wall_sun": walls * _lin(t.sun_color) * float(t.sun_energy), "wall_lamp": (t.lamp as Vector3) * float(t.lamp_power),
 		"water_color": (t.water as Vector3) * (_look.get("water_color", Vector3.ONE) as Vector3), "water_depth": arena.pool_level - arena.pool_floor,
 		"ripple": 0.075 + 0.035 * float(t.wind), "rain": 1.0 if float(t.wetness) > 0.0 else 0.0})
 	if walls_tex:
 		sp["walls_tex"] = walls_tex
+	else:      # plain arenas have no panorama: evenly sky-lit walls
+		sp["wall_sun"] = Vector3.ZERO
+		sp["wall_lamp"] = Vector3.ZERO
 	var isles := PackedVector4Array()
 	for r in arena.dry.slice(0, 4):      # array size in env_water_core
 		isles.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))

@@ -19,9 +19,15 @@ vec3 env_sky_gradient(vec3 d) {
 	vec3 c = mix(sky_horizon, sky_mid, smoothstep(0.0, 0.22, h));
 	c = mix(c, sky_zenith, smoothstep(0.12, 0.85, h));
 	float sd = max(dot(d, sun_dir), 0.0);
+	float s2 = sd * sd;
+	float s4 = s2 * s2;
+	float s10 = s4 * s4 * s2;
+	float s80 = s10 * s10;
+	s80 *= s80;
+	s80 *= s80;
 	// broad scatter hugs the horizon on the sun side, tight halo around the disc
 	float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-4), normalize(sun_dir.xz));
-	c += sun_glow * (0.34 * side * side * side * (1.0 - smoothstep(0.0, 0.55, h)) + 0.30 * pow(sd, 10.0) + 0.55 * pow(sd, 90.0));
+	c += sun_glow * (0.34 * side * side * side * (1.0 - smoothstep(0.0, 0.55, h)) + 0.30 * s10 + 0.55 * s80 * s10);
 	return c;
 }
 

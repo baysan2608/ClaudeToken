@@ -114,7 +114,7 @@ void fragment() {
 	mediump vec3 n = vec3(nxy.x, nz, -nxy.y);
 #if ENV_TIER == 2
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
-	v_gloss = 0.030 + 0.02 * damp;
+	v_gloss = (0.030 + 0.02 * damp) * (1.0 - 0.80 * wetness);      // the veiled storm sun leaves a sheen, not a glare that could pass for ice
 	ROUGHNESS = clamp(mix(rough, 0.70 - 0.2 * cov.g, set) - 0.42 * damp, 0.14, 1.0);
 #else
 	ROUGHNESS = 1.0;
@@ -127,7 +127,7 @@ void fragment() {
 		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 		mediump float f = 1.0 - clamp(v.y, 0.0, 1.0);
 		f *= f; f = 0.03 + 0.97 * f * f * f;
-		f *= mix(0.28, 1.0, film / max(wetness, 0.01)) * smoothstep(0.3, 0.9, body + set) * (0.35 + 0.65 * lm.r);
+		f *= mix(0.38, 0.85, film / max(wetness, 0.01)) * smoothstep(0.3, 0.9, body + set) * (0.35 + 0.65 * lm.r);
 		vec3 r = vec3(-v.x + (c.r - 0.45) * 0.10 + nxy.x * 0.25, v.y, -v.z + (c.b - 0.40) * 0.10 - nxy.y * 0.25);
 		vec2 far = (sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4);
 		float hit = min(far.x, far.y);

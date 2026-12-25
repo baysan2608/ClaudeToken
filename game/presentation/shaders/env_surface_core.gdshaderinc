@@ -85,12 +85,12 @@ void fragment() {
 	a *= 1.0 - 0.50 * wet;
 	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
 #if ENV_TIER == 2
-	v_gloss = 0.024 + 0.05 * wet;
+	v_gloss = 0.024 * (1.0 - 0.4 * wet);
 	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), 0.22, wet * 0.8), 0.12, 1.0);
 	if (wetness > 0.0) {
 		mediump float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		f *= f;
-		e += wet_sky * mix(0.04 + 0.9 * f * f, 0.10 + 1.3 * f, 1.0 - side) * wet * ao;      // tops carry a film, sides only a gloss
+		e += wet_sky * mix(0.04 + 0.9 * f * f, 0.06 + 0.9 * f, 1.0 - side) * wet * ao;      // tops carry a film, sides only a gloss
 	}
 #else
 	ROUGHNESS = 1.0;

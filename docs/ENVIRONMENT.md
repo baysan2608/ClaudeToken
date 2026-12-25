@@ -51,7 +51,28 @@ what a player reads. Each tier has its own shader file (`env_ground_low`, `_mid`
 
 ### What a frame costs
 
-@@COST@@
+Texture reads per pixel, and what drawing the court costs on the software renderer. The unit is processor time summed over four fixed cameras
+in the Quarter Court (800 x 370, no MSAA, no glow, shadow lookups included), with the shaders before this tiering, measured at the same time on the same
+machine, set to 100. "Before" had only one set of shaders, so its cost hardly changed with quality.
+
+| | reads: floor / walls / far / sky / water | floor + walls | far buildings | whole court |
+|---|---|---|---|---|
+| before, any quality | 8 / 5 / 5 / 4 / 8 | 100 | 100 | 100 |
+| 2 high, dusk | 5 / 3 / 1 / 4 / 7 | 49 | 6 | 53 |
+| 2 high, storm | 6 / 3 / 1 / 4 / 7 | 47 | 5 | 53 |
+| 1 medium, dusk | 4 / 2 / 1 / 3 / 4 | 35 | 6 | 45 |
+| 0 low, dusk | 3 / 1 / 1 / 2 / 2 | 27 | 6 | 32 |
+
+These are ratios from a processor, not frame times from a phone. Half precision (`mediump`) gains nothing there but does on Apple GPUs.
+Repeat it with `tools/blender_env/bench_court.gd`; its header explains how to compare against an older commit. Run both at the same time:
+on a shared machine separate runs differ by up to a third.
+
+| Budget | limit | Quarter Court | cistern |
+|---|---|---|---|
+| Draw calls per view | 90 | 27-61 | 35-74 |
+| Primitives per view, shadow pass included | 120 k | 35-70 k | 63-117 k |
+| Rebuild with warm caches | 30 ms | 3-21 ms | 3-22 ms |
+
 
 ### Themes and further arenas
 
@@ -104,7 +125,7 @@ streaks and moss so tiling does not show. VRAM-compressed with mipmaps, ASTC 4x4
 **Maps of one court.** Four textures belong to one arena and are only loaded with it: `<court>_light` (sky, bounce, lamps, damp),
 `<court>_tone` (wear, dust, moss and stains as one colour multiplier; alpha = where rain stands first), `<court>_inlay`, and `<court>_walls`: the
 four walls seen from the middle, baked as sky light, sun and lamp light. Pool and wet paving look up their mirror image there, so arches and
-lamps show in the water for one texture read. The cistern adds @@TEX@@ MB of compressed textures, of which 2.7 MB is its masonry set `ashlar`.
+lamps show in the water for one texture read. The cistern adds 11.3 MB of compressed textures, of which 2.7 MB is its masonry set `ashlar`.
 
 **Floor inlay.** Ring, duel line, element discs, starting marks and gutter are not geometry. `build_inlay.py` writes
 `court_<id>_inlay.png`: per material (basalt, bronze, pale stone, joints) the signed distance to its edge. The floor shader

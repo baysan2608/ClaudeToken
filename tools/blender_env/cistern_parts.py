@@ -473,14 +473,6 @@ def in_fountain(k, m, F, c):
     return a
 
 
-def small_lamp(k, m, F, c):
-    """Square lamp recess for the short ends of the walls (no arch)."""
-    k.block("basalt", (c - 0.36, 1.32, 0.03), (c + 0.36, 1.42, 0.40), 0.012, F, "k")
-    k.block("bronze", (c - 0.03, 2.28, -0.02), (c + 0.03, 2.34, R + 0.02), 0.006, F, "k", 0.5)
-    lantern(k, m, F, c, 1.42, 0.06, 1.1)
-    return None
-
-
 # east and west walls: the whole columns stand at u = +-7.4, so their bays are wider there
 SIDE_PIERS, END_PIERS = (-12.0, -7.4, -2.45, 2.45, 7.4, 12.0), (-14, -10, -6, -2, 2, 6, 10, 14)
 WALLS = {
