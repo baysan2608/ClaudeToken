@@ -3,6 +3,7 @@ extends RefCounted
 ## Earth: stone shot (tap) / heavy heave (hold), seize-aim-throw technique.
 ## Verbs: acquire (rip or seize), shape (hold), accelerate (throw), redirect (guard).
 
+const RETURN_TIME := 0.36       # s from the turn of a stone to its contact, at the least (return_speed)
 const LOOSE_RADIUS := 2.6
 const TAP_LIFT := 0.12          # s: a tapped technique still brings the stone up to the hands before it flies
 
@@ -209,6 +210,14 @@ static func _drop(w: CombatWorld, a: ActorState) -> void:
 static func _fizzle(w: CombatWorld, a: ActorState, inst: ActionInst, what: String) -> void:
 	inst.data["fizzle"] = true
 	w.emit("insufficient", {"actor": a.id, "what": what, "move": inst.id})
+
+
+## A stone turned back at somebody close comes slower: whoever threw it gets RETURN_TIME to see it.
+static func return_speed(from: Vector3, to: ActorState, speed: float) -> float:
+	if to == null:
+		return speed
+	var gap := Vector2(to.pos.x - from.x, to.pos.z - from.z).length() - Sim.ACTOR_RADIUS - 0.4
+	return clampf(gap / RETURN_TIME, minf(6.0, speed), speed)
 
 
 ## Launch velocity that reaches `to` from `from` with the given horizontal speed.

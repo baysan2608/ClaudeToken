@@ -57,7 +57,7 @@ const DEFS := {
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],
 		"mind": {
-			"range": [4.6, 7.5], "tempo": 1.55, "patience": 0.5, "risk": 0.5, "combo": 0.45, "restless": 0.7,
+			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7,
 			"plays": {"lash": 2.6, "lance": 2.8, "stream": 2.4, "refill": 4.0},
 			"answers": {"lash": 3.0, "block": 1.6, "dodge": 1.6}, "waves": {"dodge": 1.0},
 			"close": 0.75, "openings": 0.7}},

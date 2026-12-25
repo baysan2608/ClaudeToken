@@ -1432,7 +1432,7 @@ func _body_hits_wall(b: MatBody, w: MatBody) -> void:
 		var tgt := get_actor(b.attack_owner)
 		var dir := (tgt.chest() - b.pos).normalized() if tgt != null else owner.forward()
 		var spd := maxf(Vector2(b.vel.x, b.vel.z).length(), 12.0) * 1.05
-		b.vel = ActEarth.launch_vel(b.pos, tgt.chest(), spd) if tgt != null else dir * spd
+		b.vel = ActEarth.launch_vel(b.pos, tgt.chest(), ActEarth.return_speed(b.pos, tgt, spd)) if tgt != null else dir * spd
 		b.attack_id = new_attack_id()
 		b.attack_owner = owner.id
 		b.hit_set.clear()
@@ -1728,7 +1728,7 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 		if perfect and ge == Sim.Element.EARTH and b.is_stone() and b.mass <= a.max_control_mass:
 			var tgt := get_actor(b.attack_owner)
 			var spd := maxf(Vector2(b.vel.x, b.vel.z).length(), 12.0) * 1.05
-			b.vel = ActEarth.launch_vel(b.pos, tgt.chest(), spd) if tgt != null else a.forward() * spd
+			b.vel = ActEarth.launch_vel(b.pos, tgt.chest(), ActEarth.return_speed(b.pos, tgt, spd)) if tgt != null else a.forward() * spd
 			b.attack_id = new_attack_id()
 			b.attack_owner = a.id
 			b.hit_set.clear()

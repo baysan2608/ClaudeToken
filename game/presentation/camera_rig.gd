@@ -20,11 +20,12 @@ extends Node3D
 const YAW_DEAD := 0.12             # rad: the target may drift this far before the camera turns
 const TURN_CALM := 1.5             # rad/s top assist speed
 const TURN_NOSE := 2.4             # ... with the rival within arm's reach, where one step carries them across the frame
+const SIDE_EVERY := 1.0 / 15.0     # s between two looks round for the better side
 const TURN_URGENT := 3.0           # ... when the target or a threat has left the frame
 const TURN_ACC := 9.0              # rad/s2
 const RADIUS := 0.28               # camera body for collision
 const MIN_DIST := 0.85
-const MAX_SLICE := 1.0 / 30.0      # longer frames are simulated in slices, so slow devices see the same moves
+const MAX_SLICE := 1.0 / 50.0      # longer frames are simulated in slices, so slow devices see the same moves
 const FOV_NEAR := 48.0
 const FOV_FAR := 37.0
 const NOSE_BACK := 0.6             # m
@@ -74,7 +75,7 @@ var _drift := Vector3.ZERO     # smoothed player velocity on the ground
 var _foe_drift := Vector3.ZERO # smoothed velocity of the rival
 var _last_foe := Vector3(INF, 0, 0)
 var _lost := false             # a solid hides the rival
-var _side_skip := 0            # pillars are checked every few frames
+var _side_wait := 0.0         # s until the sides are weighed again
 var _last_player := Vector3(INF, 0, 0)
 var _lift := 0.0               # extra elevation when walls pull the camera in
 var _dodge := 0                # soft lock: index into DODGES, negative (~index) for the other side of the player
@@ -334,8 +335,12 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 	var from := _last_player if _last_player.x != INF else player_pos
 	if n > 1 and from.distance_to(player_pos) > 20.0 * dt:
 		from = player_pos          # placed, not walked
+	var foe: Variant = target_pos
+	var foe_from := _last_foe
 	for i in n:
-		_slice(dt / n, from.lerp(player_pos, float(i + 1) / n), target_pos, threat_pos)
+		if n > 1 and target_pos != null and foe_from.x != INF:
+			foe = foe_from.lerp(target_pos, float(i + 1) / n)
+		_slice(dt / n, from.lerp(player_pos, float(i + 1) / n), foe, threat_pos)
 	_apply()
 
 
@@ -416,9 +421,9 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 	var want_v := 0.0
 	var hand_over := smoothstep(0.35, 1.1, _idle)      # fades in after the player stops dragging
 	if focus != null and hand_over > 0.0:
-		_side_skip -= 1
-		if _side_skip <= 0:
-			_side_skip = 4
+		_side_wait -= dt
+		if _side_wait <= 0.001:
+			_side_wait = SIDE_EVERY
 			_choose_side(player_pos, focus)
 		var gap := Vector2((focus as Vector3).x - player_pos.x, (focus as Vector3).z - player_pos.z).length()
 		var diff := wrapf(_bearing(player_pos, focus) + _beside(_dodge, gap), -PI, PI)
@@ -503,7 +508,7 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 		if not arena.has_los(eye, focus + Vector3(0, 1.3, 0)):
 			cost += 0.9
 			lost = lost or dodge == _dodge
-		if not arena.has_los(eye, soon + Vector3(0, 1.3, 0)):
+		elif not arena.has_los(eye, soon + Vector3(0, 1.3, 0)):
 			cost += 0.5
 		# Nor may a pillar beside the line take over the picture and hide what comes from that side.
 		cost += 7.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov) - 0.04)

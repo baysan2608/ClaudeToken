@@ -126,8 +126,8 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 				if b.is_projectile() and b.attack_owner != a.id:
 					if b.mass < light:
 						# Light projectiles are turned along the push.
-						var spd := b.vel.length()
-						b.vel = (dir * spd * 0.8) + Vector3(0, 1.5, 0)
+						var spd := ActEarth.return_speed(b.pos, w.get_actor(b.attack_owner), b.vel.length() * 0.8)
+						b.vel = (dir * spd) + Vector3(0, 1.5, 0)
 						b.attack_owner = a.id
 						b.attack_id = w.new_attack_id()
 						b.hit_set.clear()
