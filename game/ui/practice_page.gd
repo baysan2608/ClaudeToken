@@ -77,19 +77,43 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	return h
 
 
-## "Quarter | Cistern" and "Dusk | Storm" in one row: where the two free play cards above are played, and in what light.
-func _place_row(settings: GameSettings) -> HBoxContainer:
-	var u := _u
-	var box := MenuWidgets.hbox(2.4 * u)
+## "Quarter | Cistern | Kiln" and the lights that court has, in one row: where the two free play cards above are played.
+func _place_row(settings: GameSettings) -> BoxContainer:
+	var box := MenuWidgets.hbox(2.4 * _u)
 	box.name = "Place"
-	for court: bool in [true, false]:
-		var seg := MenuWidgets.segments(GameSettings.COURT_NAMES if court else GameSettings.LIGHT_NAMES,
-			GameSettings.COURTS.find(settings.court) if court else GameSettings.LIGHTS.find(settings.light), u, func(i: int) -> void:
-				place_picked.emit(GameSettings.COURTS[i] if court else settings.court, settings.light if court else GameSettings.LIGHTS[i]))
-		seg.name = "Court" if court else "Light"
-		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_child(seg)
+	box.add_child(_place_choice("Court", GameSettings.COURTS, GameSettings.COURT_NAMES, settings.court, func(id: String) -> void:
+		place_picked.emit(id, settings.light)
+		var old := box.get_node("Light")
+		box.remove_child(old)
+		old.queue_free()
+		box.add_child(_light_choice(settings))))
+	box.add_child(_light_choice(settings))
 	return box
+
+
+## A narrow page has no room for three more: there one button goes from light to light.
+func _light_choice(settings: GameSettings) -> HBoxContainer:
+	var lights := ArenaView.themes_for(settings.court)
+	if _small:
+		var seg := MenuWidgets.segments(["Light: " + GameSettings.LIGHT_NAMES[settings.light]], -1, _u, Callable())
+		seg.name = "Light"
+		var b := seg.get_child(0) as Button
+		b.toggle_mode = false
+		b.disabled = lights.size() < 2
+		b.pressed.connect(func() -> void:
+			place_picked.emit(settings.court, lights[(lights.find(settings.light) + 1) % lights.size()])
+			b.text = ("Light: " + String(GameSettings.LIGHT_NAMES[settings.light])).to_upper())
+		return seg
+	return _place_choice("Light", lights, GameSettings.LIGHT_NAMES, settings.light, func(id: String) -> void:
+		place_picked.emit(settings.court, id))
+
+
+func _place_choice(nm: String, ids: Array[String], names: Dictionary, now: String, on_pick: Callable) -> HBoxContainer:
+	var seg := MenuWidgets.segments(ids.map(func(id: String) -> String: return names[id]), ids.find(now), _u,
+		func(i: int) -> void: on_pick.call(ids[i]))
+	seg.name = nm
+	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return seg
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.

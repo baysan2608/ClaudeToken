@@ -449,38 +449,39 @@ static func _lab(c: Color, light: Color) -> Vector3:
 
 ## At play distance a fighter is mostly tunic, then wraps (the sash carries the element's colour for both sides).
 ## The court set is a muted indigo and may come closer: the two closest rivals are about 16.5 apart from each other.
-func test_every_set_stands_apart_from_every_rival_in_both_lights() -> void:
+func test_every_set_stands_apart_from_every_rival_in_the_lights_they_meet_in() -> void:
 	var done := {}
 	for d: Dictionary in TrainingPath.DUELS:
 		done["duel_" + String(d.rival)] = 3
 	done[Gauntlet.ID] = 3
-	var lights: Array[Color] = []
-	for theme: String in ArenaView.THEMES:
-		lights.append(ArenaView.THEMES[theme].sun_color)
+	var meet := {}       # rival -> the colours of the light: dusk, storm and the light of their own duel
+	for d: Dictionary in TrainingPath.DUELS:
+		var themes := {"dusk": 1, "storm": 1}
+		themes[d.get("theme", "dusk")] = 1
+		meet[d.rival] = themes.keys().map(func(t: String) -> Color: return ArenaView.THEMES[t].sun_color)
 	for medals: Dictionary in [{}, done]:
 		var pr := _medals(medals)
 		for s: Dictionary in Looks.SETS:
 			var pal := Looks.palette(s, pr)
 			for id: String in Rivals.ORDER:
 				var other: Dictionary = Rivals.get_def(id).palette
-				for light in lights:
+				for light: Color in meet[id]:
 					var far := 0.7 * _lab(pal.cloth_main, light).distance_to(_lab(other.cloth_main, light)) \
 						+ 0.3 * _lab(pal.wraps, light).distance_to(_lab(other.wraps, light))
 					check(far >= (15.0 if s.id == Looks.DEFAULT else 18.0), "%s%s against %s under %s: %.1f" % [s.id, " gilded" if Looks.gilded(s, pr) else "", id, light, far])
 
 
 func test_the_sets_stand_apart_from_one_another() -> void:
-	var lights: Array[Color] = []
-	for theme: String in ArenaView.THEMES:
-		lights.append(ArenaView.THEMES[theme].sun_color)
 	var pr := _medals({})
 	for i in Looks.SETS.size():
 		for j in range(i + 1, Looks.SETS.size()):
 			var a := Looks.palette(Looks.SETS[i], pr)
 			var b := Looks.palette(Looks.SETS[j], pr)
-			for light in lights:
+			for theme: String in ArenaView.THEMES:
+				var light: Color = ArenaView.THEMES[theme].sun_color
 				var far := _lab(a.cloth_main, light).distance_to(_lab(b.cloth_main, light))
-				check(far >= 25.0, "%s against %s: %.1f" % [Looks.SETS[i].id, Looks.SETS[j].id, far])
+				# moonlight takes some of the colour away
+				check(far >= (20.0 if theme == "night" else 25.0), "%s against %s, %s: %.1f" % [Looks.SETS[i].id, Looks.SETS[j].id, theme, far])
 
 
 ## The words of a row of the Look page, in the state it is in.
@@ -681,6 +682,17 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 	back.court = "nowhere"
 	back.light = "noon"
 	check_eq([back.court, back.light], ["lab", "dusk"], "a broken value: the default")
+	for c: String in ArenaMap.ids():
+		check(c in GameSettings.COURTS and GameSettings.COURT_NAMES.has(c), "%s can be chosen" % c)
+		for l: String in ArenaView.themes_for(c):
+			back.court = c
+			back.light = l
+			check_eq([back.court, back.light], [c, l], "%s in this light" % c)
+			check(GameSettings.LIGHT_NAMES.has(l), "%s has a name" % l)
+	back.court = "lab"
+	back.light = "morning"
+	back.court = "kiln"
+	check_eq(back.light, "night", "a court without that light: its own")
 	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
 	host.root.add_child(g)
 	track(g)
@@ -704,7 +716,8 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		var row := p._practice_box.find_child("Place", true, false) as BoxContainer
 		check(row != null, "%s: the choice is on the page" % sc)
 		var buttons := row.find_children("", "Button", true, false)
-		check_eq(buttons.size(), 4, "%s: two courts and two lights" % sc)
+		var one := row.get_node("Light").get_child_count() == 1        # a narrow page: one button that goes through the lights
+		check_eq(buttons.size(), 4 if one else 5, "%s: three courts, and the Cistern's lights" % sc)
 		for b: Button in buttons:
 			check(b.size.y >= 7.0 * minf(UiScale.ui_unit(vp), UiScale.px_per_mm(vp)) - 0.5 and b.get_global_rect().end.x <= p._card.get_global_rect().end.x + 0.5,
 				"%s: '%s' is a thumb high and inside the menu (%s)" % [sc, b.text, b.get_global_rect()])
@@ -714,7 +727,15 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		check(under >= 0.0 and under < 4.0 * UiScale.ui_unit(vp), "%s: right under the two free play cards (%.0f)" % [sc, under])
 		(buttons[0] as Button).pressed.emit()
 		check_eq(settings.court, "lab", "%s: a tap chooses" % sc)
+		var seen := {}
+		for i in 3:
+			(row.get_node("Light").get_child(0 if one else i) as Button).pressed.emit()
+			seen[settings.light] = true
+		check_eq(seen.size(), 3, "%s: and the lights follow the court" % sc)
+		(buttons[2] as Button).pressed.emit()
+		check_eq([settings.court, settings.light], ["kiln", "night"], "%s: the Kiln Yard at night" % sc)
 		settings.court = "cistern"
+		settings.light = "storm"
 		p.close_panel()
 
 

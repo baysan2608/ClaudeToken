@@ -76,18 +76,20 @@ var fight_speed: float = 1.0:
 		fight_speed = best
 var guard_tap: bool = false
 var tech_tap: bool = false
-## Free practice (Practice > Free play): the court and the light over it.
-const COURTS: Array[String] = ["lab", "cistern"]
-const COURT_NAMES: Array[String] = ["Quarter", "Cistern"]
-const LIGHTS: Array[String] = ["dusk", "storm"]      # ArenaView.THEMES
-const LIGHT_NAMES: Array[String] = ["Dusk", "Storm"]
+## Free practice (Practice > Free play): the court and the light over it. Every court has its own lights
+## (ArenaView.themes_for); a light the court does not know becomes its first one.
+const COURTS: Array[String] = ["lab", "cistern", "kiln"]
+const COURT_NAMES := {"lab": "Quarter", "cistern": "Cistern", "kiln": "Kiln"}
+const LIGHT_NAMES := {"dusk": "Dusk", "morning": "Morning", "storm": "Storm", "night": "Night"}
 const FREE_PLAY: Array[String] = ["spar", "molten_exchange"]
 var court: String = "lab":
 	set(v):
 		court = v if v in COURTS else COURTS[0]
+		light = light
 var light: String = "dusk":
 	set(v):
-		light = v if v in LIGHTS else LIGHTS[0]
+		var known := ArenaView.themes_for(court)
+		light = v if v in known else known[0]
 ## First-run coach still to be shown (the coach switches it off when it is finished or skipped).
 var coach_hints: bool = true
 

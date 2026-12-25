@@ -4,8 +4,10 @@ extends RefCounted
 ## so every interaction can be tried; Free Spar uses the techniques the player
 ## has actually unlocked through mastery challenges (Progression). Lessons and duels
 ## (TrainingPath) use the same dictionaries and build(); path_items() lists them all in order.
-## Optional keys: arena ("lab" | "cistern"), theme (ArenaView theme id), duel {rival, level},
-## steps (LessonTracker).
+## Optional keys: arena (an id of ArenaMap.ids(): "lab" the Quarter Court, "cistern", "kiln" the Kiln Yard; default "lab"),
+## theme (a light of ArenaView.themes_for(arena); default "dusk", so a scenario in the kiln names "night"),
+## stones (where loose 20 kg stones lie), stones_c (how warm they lie there, degrees C; default: the air),
+## duel {rival, level}, steps (LessonTracker).
 
 ## Free Spar's all-round partner (same keys as Rivals minds).
 const SPAR_MIND := {"aggression": 0.6, "counter": 0.7, "reaction": 0.28, "lapse": 0.15, "punish": 0.4,
@@ -170,7 +172,8 @@ static func build(id: String, progress: Progression, seed_value: int = 1, arena_
 		dm.facing = 0.0
 		k += 1
 	for sp in d.get("stones", []):
-		var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, Sim.STONE_SHOT_MASS, sp + Vector3(0, 0.25, 0), "scenario")
+		var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, Sim.STONE_SHOT_MASS, sp + Vector3(0, 0.25, 0), "scenario",
+			float(d.get("stones_c", Sim.AMBIENT_C)))
 		b.on_ground = true
 	for pdl in d.get("puddles", []):
 		var b2 := w.spawn_body(Sim.Mat.WATER, Sim.Form.PUDDLE, float(pdl.mass), pdl.pos, "scenario")

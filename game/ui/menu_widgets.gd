@@ -244,7 +244,8 @@ static func segments(names: Array, selected: int, u: float, on_pick: Callable, m
 		b.custom_minimum_size = Vector2(min_w, 7.0 * u)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL if min_w <= 0.0 else Control.SIZE_FILL
-		b.pressed.connect(on_pick.bind(i))
+		if on_pick.is_valid():
+			b.pressed.connect(on_pick.bind(i))
 		h.add_child(b)
 	return h
 

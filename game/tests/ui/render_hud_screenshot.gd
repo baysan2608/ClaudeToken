@@ -80,8 +80,8 @@ func _run() -> void:
 			Pads.family = ["unknown", "xbox", "playstation", "nintendo"].find(a.get_slice("=", 1))
 	game.hub._refresh_touch_visibility()
 	if "--flat" in OS.get_cmdline_user_args():
-		game.get_viewport().disable_3d = true
-	if game.body_views.pool.warming:
+		game.get_viewport().disable_3d = true      # nothing 3D is drawn, so the effects would never finish warming up
+	elif game.body_views.pool.warming:
 		await game.body_views.pool.warmed
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])

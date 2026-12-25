@@ -30,6 +30,8 @@ uniform vec3 mean_color = vec3(0.40, 0.37, 0.32);    // average of color_tex (li
 uniform float calm : hint_range(0.0, 1.0) = 0.62;    // how far joints and stone tones fade out at range
 uniform vec2 calm_span = vec2(4.0, 14.0);           // metres from the camera over which they do
 uniform float lift = 1.0;                            // brightens the paving beyond arm's length (dark weather: fighters stay the darkest shapes)
+uniform vec3 pale_stone = vec3(0.50, 0.46, 0.38);     // third inlay material (linear): pale stone, in the Kiln Yard brick
+uniform float pale_worn : hint_range(0.0, 1.0) = 0.0;     // 1: soot, ash and wear of the tone map lie on it as on the paving
 uniform float star = 0.0;                            // 1: compass star in the centre disc of the inlay
 uniform float baked = 1.0;                           // 0 when the arena has no baked maps
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
@@ -95,7 +97,10 @@ void fragment() {
 	mediump float set = max(cov.r, max(cov.g, cov.b));
 	mediump float grain = 0.72 + 0.62 * c.g;
 	mediump vec3 dark = mix(vec3(0.052, 0.053, 0.057) * grain, vec3(0.26, 0.235, 0.19), cov.a * 0.75);
-	mediump vec3 lime = vec3(0.50, 0.46, 0.38) * grain * (1.0 - 0.45 * cov.a);
+	mediump vec3 lime = pale_stone * grain * (1.0 - 0.45 * cov.a);
+#if ENV_TIER >= 1
+	lime *= mix(vec3(1.0), tn.rgb * 2.0, pale_worn);
+#endif
 	if (star > 0.0 && dot(p, p) < 0.81) {      // drawn from its outline: a texture cannot hold points this sharp underfoot
 		vec2 s1 = star4(p, 0.74, 0.205);
 		vec2 s2 = star4(vec2(p.x + p.y, p.y - p.x) * 0.7071, 0.50, 0.185);

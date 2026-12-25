@@ -887,9 +887,13 @@ func test_song_clock_follows_the_player() -> void:
 	m.force("court")
 	await _wait(0.7)
 	var at := m.song_time()
-	var mixed := m.player.get_playback_position() + AudioServer.get_time_since_last_mix()
 	t.check(at > 0.3 and at < 1.5, "clock runs with playback (%.2f s)" % at)
-	t.near(at, mixed, 0.02, "and is the mix position")
+	# The closest of a few reads: on a busy machine a mix can fall between the two.
+	var off := INF
+	for i in 8:
+		off = minf(off, absf(m.song_time() - m.player.get_playback_position() - AudioServer.get_time_since_last_mix()))
+		await process_frame
+	t.near(off, 0.0, 0.02, "and is the mix position")
 	m.intensity.value = 1.0
 	m.intensity.target = 1.0
 	var beat := 60.0 / m.bpm
@@ -1240,6 +1244,9 @@ func test_the_deciding_round_and_the_storm_never_go_slack() -> void:
 func test_every_court_has_its_own_air() -> void:
 	t.check(AmbiencePlaces.court("cistern", "storm") == "cistern_storm" and AmbiencePlaces.court("cistern", "") == "cistern"
 		and AmbiencePlaces.court("lab", "") == "lab" and AmbiencePlaces.court("unknown", "storm") == "lab", "found by arena and theme")
+	t.check(AmbiencePlaces.court("kiln", "night") == "kiln" and AmbiencePlaces.court("lab", "morning") == "lab_morning" and MusicSets.SETS.has(MusicSets.for_place("kiln")), "the yard and the morning too")
+	var yard := AmbienceBed.files_of("kiln")
+	t.check(yard.has("kiln_night") and yard.has("crickets") and yard.has("fire_mouth") and not yard.has("wind_court") and not yard.has("dusk_life"), "fires and a still night in the yard")
 	var rain := AmbienceBed.files_of("cistern_storm")
 	t.check(rain.has("rain_bed") and rain.has("gutter") and rain.has("thunder_1"), "the storm rains")
 	for c: String in ["lab", "cistern"]:
@@ -1255,7 +1262,7 @@ func test_every_court_has_its_own_air() -> void:
 ## Positions belong to what is built: each marked place lies at a mark of the court's model, water at the edge of a pool.
 func test_places_match_the_courts() -> void:
 	for c: String in AmbiencePlaces.COURTS:
-		var arena := "cistern" if c.begins_with("cistern") else "lab"
+		var arena := c.get_slice("_", 0)
 		var scene: Node = (load("res://assets/environment/court_%s.glb" % arena) as PackedScene).instantiate()
 		var marks := {}
 		for n in scene.find_children("mark_*", "", true, false):

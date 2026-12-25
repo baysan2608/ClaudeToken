@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Render the 360 degree backdrop seen over the Quarter Court walls: eroded mesas standing in evening haze.
 
-  nice -n 10 python tools/blender_env/build_vista.py [--quick] [--resume] [--composite]      (bpy module; about 5-10 min on 4 cores)
-Cycles renders theme-neutral passes once (sun-lit, ambient, depth, coverage; cached in build/scratch/vista), then each
+  nice -n 10 python tools/blender_env/build_vista.py [--quick] [--resume] [--composite] [theme ...]      (bpy module; about 5-10 min on 4 cores)
+Cycles renders theme-neutral passes once (lit by the evening sun, by the morning sun, ambient, depth, coverage; cached in build/scratch/vista), then each
 theme is composited to an RGBA strip: game/assets/textures/vista_<theme>.png, 4096 x 512, azimuth 0..360 degrees with
 north (-Z) in the middle, elevation -6..+30 degrees. The sky dome shader env_sky_dome.gdshader draws it.
 """
@@ -20,6 +20,8 @@ W, H = (2048, 256) if QUICK else (4096, 512)
 LAT0, LAT1 = -6.0, 30.0
 CACHE = os.path.join(ROOT, "build", "scratch", "vista")
 SUN = np.array([-0.80, 0.52, 0.32]); SUN /= np.linalg.norm(SUN)     # court -> sun, Godot axes (matches ArenaView dusk)
+SUN_AM = np.array([0.80, 0.46, -0.38]); SUN_AM /= np.linalg.norm(SUN_AM)      # ... and its morning
+MOON = np.array([0.17, 0.0, -0.985])                                           # azimuth of the moon at night (ArenaView.THEMES.night.moon)
 
 # azimuth deg (0 = north, 90 = east), distance m, radius m, top m above the eye, squash, seed.
 # Composed by hand: open gaps of sky between groups, one tall butte or spire per group, big quiet tables behind.
@@ -185,7 +187,8 @@ def render_passes():
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); bpy.context.collection.objects.link(sun)
     sun.data.energy = math.pi; sun.data.angle = 0.02
     from mathutils import Vector
-    sun.rotation_euler = Vector((SUN[0], -SUN[2], SUN[1])).to_track_quat("Z", "Y").to_euler()
+    aim = lambda d: Vector((d[0], -d[2], d[1])).to_track_quat("Z", "Y").to_euler()
+    sun.rotation_euler = aim(SUN)
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
     bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (1, 1, 1, 1)
     sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"
@@ -206,6 +209,8 @@ def render_passes():
         return a.reshape(H, W, 4)[::-1]
     bg.inputs[1].default_value = 0.0; sun.data.energy = math.pi
     out["sun"] = shot("sun")
+    sun.rotation_euler = aim(SUN_AM)
+    out["sun_am"] = shot("sun_am")
     bg.inputs[1].default_value = 1.0; sun.data.energy = 0.0
     out["amb"] = shot("amb")
     # distance: emissive override
@@ -217,13 +222,20 @@ def render_passes():
     em.cycles.emission_sampling = "NONE"      # otherwise every rock triangle becomes a light and memory explodes
     vl.material_override = em; sc.cycles.use_denoising = False
     out["dist"] = shot("dist")
-    np.savez_compressed(os.path.join(CACHE, "passes_%d.npz" % W), sun=out["sun"][..., :4], amb=out["amb"][..., :3], dist=out["dist"][..., 0])
+    np.savez_compressed(os.path.join(CACHE, "passes_%d.npz" % W), sun=out["sun"][..., :4], sun_am=out["sun_am"][..., :3], amb=out["amb"][..., :3], dist=out["dist"][..., 0])
 
 
 THEMES = {
     # sun, ambient, haze away from / toward the sun, haze distance (m), cloud-sea light and shade, cloud amount
     "dusk": dict(sun=(1.95, 1.04, 0.48), amb=(0.28, 0.36, 0.55), haze=(0.66, 0.48, 0.47), glow=(1.15, 0.66, 0.36), dist=4000.0,
                  lit=(1.22, 0.86, 0.60), shade=(0.47, 0.40, 0.52), cloud=1.0),
+    # morning: the same rocks lit from the other side, clean air, a white cloud sea still lying in the valley
+    "morning": dict(sun=(1.95, 1.62, 1.18), amb=(0.36, 0.52, 0.80), haze=(0.66, 0.78, 0.92), glow=(1.12, 1.02, 0.86), dist=7600.0,
+                    lit=(1.16, 1.13, 1.06), shade=(0.60, 0.70, 0.86), cloud=0.92, sink=1.4, lamp="sun_am", dir=SUN_AM),
+    # night: silhouettes in moonlight over a pale cloud sea (keys as for the storm)
+    "night": dict(haze=(0.050, 0.074, 0.130), glow=(0.120, 0.160, 0.235), dist=3200.0, lit=(0.118, 0.158, 0.236), shade=(0.026, 0.040, 0.076), cloud=1.15, sink=1.6,
+                  slate=(0.0135, 0.0195, 0.036), relief=0.65, far=0.42, mist=0.45, foot=2.2, dir=MOON,
+                  sky=((0.080, 0.118, 0.200), (0.026, 0.048, 0.112), (0.100, 0.135, 0.205), (0.016, 0.025, 0.050))),
     # storm: every mesa is one `slate` value from rim to horizon, a little paler with distance (`far`), with `relief` of the rock's own light and
     # shade left in it; mist takes at most `mist` of the colour, below `foot` degrees. The cloud sea lies low and dark (`sink`: degrees lower
     # than at dusk), so the rock stands on the ground instead of floating on a pale bank. `sky`: ArenaView horizon, mid; cloud lit, shade.
@@ -274,13 +286,14 @@ def slate(th, lum, al, dist, lat):
 def composite(name, th):
     z = np.load(os.path.join(CACHE, "passes_%d.npz" % W))
     al = z["sun"][..., 3].astype(float); inv = 1 / np.maximum(al, 1e-3)[..., None]
-    sun = z["sun"][..., :3] * inv; amb = z["amb"] * inv; solid = al > 0.98
+    sun = z[th.get("lamp", "sun")][..., :3] * inv; amb = z["amb"] * inv; solid = al > 0.98
     near = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
     dist = np.where(al > 0.01, z["dist"][near[0], near[1]] * 5000.0, 9e9)
     lat = np.linspace(LAT1, LAT0, H)[:, None]
     lon = (np.arange(W) + 0.5) / W * 2 * np.pi - np.pi
     d = np.stack([np.sin(lon), np.zeros(W), -np.cos(lon)], -1)
-    sd = d @ (SUN * np.array([1, 0, 1]) / np.hypot(SUN[0], SUN[2]))
+    to = th.get("dir", SUN)
+    sd = d @ (to * np.array([1, 0, 1]) / np.hypot(to[0], to[2]))
     glow = (0.5 + 0.5 * sd) ** 4
     haze = lerp(np.array(th["haze"]), np.array(th["glow"]), glow[:, None])[None]
     warm = lerp(1.0, np.array(th["glow"]) / np.mean(th["glow"]), (glow * 0.7)[:, None])[None]
@@ -314,5 +327,7 @@ if __name__ == "__main__":
     os.makedirs(CACHE, exist_ok=True)
     if "--composite" not in sys.argv or not os.path.exists(os.path.join(CACHE, "passes_%d.npz" % W)):
         render_passes()
+    only = [a for a in sys.argv[1:] if a in THEMES]      # names of themes: composite just these
     for k, v in THEMES.items():
-        composite(k, v)
+        if not only or k in only:
+            composite(k, v)

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders the court alone (no fighters, no HUD) from a list of cameras in one run, with draw/primitive counts per view.
-##   tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [view,view..] [lab|cistern]
+##   tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [view,view..] [lab|cistern|kiln]
 const VIEWS := {
 	"spawn": [Vector3(0, 3.2, 12.3), Vector3(0, 1.6, 7), 62.0], "duel": [Vector3(2.5, 2.1, 6.5), Vector3(-0.5, 1.1, -3), 62.0],
 	"north": [Vector3(-2, 1.7, -4), Vector3(1, 3.0, -16), 62.0], "west": [Vector3(3, 2.4, 1), Vector3(-10, 1.6, -1), 62.0],
@@ -32,6 +32,27 @@ const CISTERN_VIEWS := {
 	"col_sw": [Vector3(-2.2, 1.6, 6.4), Vector3(-4.3, 0.9, 3.6), 50.0], "col_se": [Vector3(2.2, 1.6, 6.4), Vector3(4.3, 0.9, 3.6), 50.0], "flame": [Vector3(-9, 2.2, 1), Vector3(-15.6, 4.2, 7.4), 40.0],
 	"coping": [Vector3(4.1, 2.25, 9.3), Vector3(5.6, 1.3, 7.2), 62.0], "arch": [Vector3(-5.5, 1.7, -11.6), Vector3(-6.5, 1.7, -16), 58.0], "floor": [Vector3(1.8, 1.7, 11.0), Vector3(-0.4, 0, 7.4), 55.0],
 }
+const KILN_VIEWS := {
+	"spawn": [Vector3(0.35, 2.05, 11.2), Vector3(0, 1.0, 0), 62.0], "duel": [Vector3(2.4, 2.1, 8.4), Vector3(-0.6, 1.1, -3), 62.0],
+	"north": [Vector3(-2.5, 1.7, -5), Vector3(1, 3.0, -16), 62.0], "south": [Vector3(2.5, 1.9, 5), Vector3(-1, 2.8, 16), 62.0],
+	"west": [Vector3(1.5, 2.3, 1.4), Vector3(-14, 1.4, -1), 62.0], "east": [Vector3(-1.5, 2.2, 1.6), Vector3(16, 1.4, 0), 62.0],
+	"ledge": [Vector3(-6.0, 1.9, 4.6), Vector3(-13, 0.8, 0), 62.0], "forge": [Vector3(8.0, 1.8, 3.2), Vector3(13.6, 0.9, 0), 58.0],
+	"terrace": [Vector3(-1.0, 2.0, 5.4), Vector3(-5.0, 0.1, 0.5), 60.0], "plate": [Vector3(1.6, 2.1, 4.6), Vector3(6, 0, -0.6), 60.0],
+	"mouth": [Vector3(-6.0, 1.6, -11.0), Vector3(-8, 1.2, -16), 50.0], "gate": [Vector3(1.4, 1.8, -10), Vector3(0.0, 1.8, -16), 60.0],
+	"pots": [Vector3(-3.0, 1.6, -11.8), Vector3(-4, 1.4, -16), 55.0], "tools": [Vector3(4.6, 1.6, -11.8), Vector3(4, 1.4, -16), 55.0],
+	"tiles": [Vector3(-4.6, 1.7, 12.4), Vector3(-6.2, 0.7, 8.9), 55.0], "shoulder": [Vector3(4.0, 1.6, 11.4), Vector3(6.2, 0.4, 8.3), 55.0],
+	"pallet": [Vector3(8.0, 1.8, 13.6), Vector3(10.8, 0.1, 10.8), 55.0], "wood": [Vector3(-11.0, 1.6, -11.8), Vector3(-12, 1.2, -16), 55.0],
+	"trough": [Vector3(-6.9, 1.6, 6.4), Vector3(-9.0, -0.1, 0.0), 58.0], "low": [Vector3(5.5, 0.9, 6.4), Vector3(-8, 1.0, -4), 62.0],
+	"corner_se": [Vector3(14.5, 2.8, 14.5), Vector3(-2, 0.9, -2), 66.0], "top": [Vector3(0, 26, 0.1), Vector3(0, 0, 0), 66.0],
+	"vista_n": [Vector3(-1, 1.9, 6), Vector3(3, 5.6, -16), 62.0], "vista_w": [Vector3(8, 1.9, 4.4), Vector3(-16, 5.4, -1), 62.0],
+	"vista_e": [Vector3(-8, 1.9, 5.4), Vector3(16, 5.0, 0), 62.0], "vista_s": [Vector3(2, 1.9, -7), Vector3(-3, 5.0, 16), 62.0],
+	"floor": [Vector3(1.8, 1.7, 3.4), Vector3(-0.4, 0, 0.2), 55.0],
+	"plate_s": [Vector3(5.2, 2.6, 9.5), Vector3(5.2, 0, 0), 50.0], "plate_n": [Vector3(5.2, 2.6, -9.5), Vector3(5.2, 0, 0), 50.0],
+	"plate_w": [Vector3(-4.6, 2.6, 0.3), Vector3(5.2, 0, 0), 50.0], "plate_e": [Vector3(12.6, 2.6, 3.4), Vector3(5.2, 0, 0), 50.0],
+	"gate_n": [Vector3(0.6, 1.7, -12.6), Vector3(0, 0.4, -16), 55.0], "gate_s": [Vector3(-0.8, 1.7, 9.0), Vector3(0, 0.6, 16), 40.0],
+	"corner_nw": [Vector3(-10.5, 1.8, -10.5), Vector3(-16, 0.8, -16), 60.0], "corner_ne": [Vector3(10.5, 1.8, -8.5), Vector3(16, 0.8, -16), 60.0],
+	"corner_sw": [Vector3(-10.5, 1.8, 10.5), Vector3(-16, 0.8, 16), 60.0], "corner_s_e": [Vector3(10.5, 1.8, 10.5), Vector3(16, 0.8, 16), 60.0],
+}
 var _views: Dictionary = VIEWS
 var _arena := "lab"
 var _cam := Camera3D.new()
@@ -48,9 +69,9 @@ func _initialize() -> void:
 	if a.size() > 1:
 		_view.theme = a[1]
 	var q := int(a[2]) if a.size() > 2 else 2
-	if a.size() > 4 and a[4] == "cistern":
+	if a.size() > 4:
 		_arena = a[4]
-		_views = CISTERN_VIEWS
+		_views = {"cistern": CISTERN_VIEWS, "kiln": KILN_VIEWS}.get(_arena, VIEWS)
 	_names = Array(a[3].split(",")) if a.size() > 3 and a[3] != "all" else _views.keys()
 	DirAccess.make_dir_recursive_absolute(_out)
 	_cam.near = 0.05

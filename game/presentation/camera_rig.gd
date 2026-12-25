@@ -875,7 +875,8 @@ func screen_box(at: Vector3, half_width: float = 0.25, tall: float = 1.8) -> Rec
 		return Rect2()
 	var wide := -lo.z * t * _aspect()
 	var y0 := lo.y / (-lo.z * t)
-	return Rect2((lo.x - half_width) / wide, y0, 2.0 * half_width / wide, hi.y / (-hi.z * t) - y0)
+	# from steeply above the head can be lower in the frame than the feet
+	return Rect2((lo.x - half_width) / wide, y0, 2.0 * half_width / wide, hi.y / (-hi.z * t) - y0).abs()
 
 
 func world_to_screen(p: Vector3) -> Variant:

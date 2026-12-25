@@ -465,7 +465,8 @@ func _fighter_boxes(g: Game) -> Array[Rect2]:
 	for a: ActorState in [g.player, g.opponent]:
 		var b := g.cam.screen_box(a.pos, 0.45)
 		if a.health <= 0.0:
-			b = b.merge(g.cam.screen_box(a.pos + Vector3(a.vel.x, 0, a.vel.z) * 0.35, 1.0, 0.7))
+			var fall := g.cam.screen_box(a.pos + Vector3(a.vel.x, 0, a.vel.z) * 0.35, 1.0, 0.7)
+			b = b.merge(fall) if b.has_area() and fall.has_area() else (fall if fall.has_area() else b)
 		if b.has_area():
 			out.append(b)
 	return out

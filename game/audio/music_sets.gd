@@ -24,7 +24,8 @@ const VOICES := {"": [0.40, 0.30, 0.16, 0.14], "storm": [0.18, 0.46, 0.24, 0.12]
 const VOICE_NAMES: Array[String] = ["lead", "alt", "both", "none"]
 
 
-## The set for a court. `theme` is the scenario's ("" at dusk, "storm" in the rain).
+## The set for a court. The Kiln Yard shares the Quarter Court's: quick, dry drums for a duel of fire; the Cistern's slow
+## set was scored for wet stone. What tells the two places apart is their air (AmbiencePlaces).
 static func for_place(arena_id: String) -> String:
 	return "cistern" if arena_id == "cistern" else "court"
 

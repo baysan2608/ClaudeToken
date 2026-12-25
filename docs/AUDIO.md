@@ -74,6 +74,12 @@ The director only reads the simulation. Music and interface sounds keep running 
 drops 7 dB); world voices pause with it. Playback is restarted after the app regains focus if the driver
 dropped it.
 
+**The Kiln Yard's air** (`kiln` in `ambience_places.gd`, written by `synth_ambience.py`). Bed `kiln_night`: the kilns draw breath about every five
+seconds, embers tick, no wind (-31.5 LUFS, 93 % of its energy below 700 Hz). `crickets`: three, far away, one at a time (-45). `fire_mouth` loops at four
+fires, water laps in both troughs, now and then a kiln settles with a dull knock (`settle_1..3`). Measured, not heard: loop seams at most 0.2 of a
+normal step, and `check_masking.py` finds every warning clear of the bed and the score there. The score is the Quarter Court's set. In the morning the
+Quarter Court (`lab_morning`) has 2 dB more wind, louder cloth, more birds and no insects.
+
 ## Mix
 
 ```

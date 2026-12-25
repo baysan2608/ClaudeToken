@@ -3,7 +3,7 @@
 
   python tools/blender_env/build_inlay.py [build/scratch/arena_lab.json]     about 15 s, numpy only
 Output game/assets/textures/court_<id>_inlay.png, +-17 m like the other floor maps, 2048 px (1.7 cm). Each channel holds the
-distance to the edge of one material, 0.5 = edge, +-RANGE metres: R basalt, G bronze, B pale stone, A joints between inlay stones.
+distance to the edge of one material, 0.5 = edge, +-RANGE metres: R basalt, G bronze, B pale stone (in the Kiln Yard: brick), A joints between inlay stones.
 Distances stay sharp close up and average out in the mip-maps, so thin lines fade with distance instead of breaking into dashes.
 """
 import json
@@ -81,6 +81,46 @@ def main():
         (x0, z0), (x1, z1) = A["pool_min"], A["pool_max"]
         d = np.maximum(np.abs(X) - x1, np.abs(Z) - z1) - 0.46
         np.maximum(basalt, np.minimum(0.075 - np.abs(d - 0.32), np.abs(X) - 5.75), out=basalt)
+    elif A["id"] == "kiln":
+        # iron rails for the kiln cars from gate to gate, a turntable in the middle and a cross track from the terrace to the plate
+        m0, m1 = A["metal_min"], A["metal_max"]
+        d = np.maximum(np.maximum(m0[0] - X, X - m1[0]), np.maximum(m0[1] - Z, Z - m1[1]))
+        np.maximum(basalt, 0.24 - d, out=basalt)
+        np.maximum(joint, np.minimum(0.010 - np.abs(((X + Z) / 0.8) - np.round((X + Z) / 0.8)) * 0.8 * 0.7, 0.23 - d), out=joint)
+        gauge, disc_r = 0.46, 1.90
+        out = r - (disc_r + 0.22)
+        for a, b, end in ((X, Z, far * 0 + 99), (Z, X, 3.0 - np.abs(X))):      # each rail lies in its own course of basalt; short sleepers tie the pair
+            lim = np.minimum(out, end)
+            np.maximum(basalt, np.minimum(0.115 - np.abs(np.abs(a) - gauge), lim), out=basalt)
+            np.maximum(basalt, np.minimum(np.minimum(0.055 - np.abs(b / 1.24 - np.round(b / 1.24)) * 1.24, gauge - np.abs(a)), lim), out=basalt)
+            np.maximum(bronze, np.minimum(0.034 - np.abs(np.abs(a) - gauge), lim), out=bronze)
+        # the turntable: a basalt disc in a bronze race, turned a little out of line, as somebody left it
+        np.maximum(basalt, disc_r + 0.22 - r, out=basalt)
+        ring(0, 0, disc_r + 0.10, 0.045, bronze)
+        ring(0, 0, disc_r - 0.62, 0.022, bronze)
+        a = math.radians(33)
+        U, V = X * math.cos(a) + Z * math.sin(a), -X * math.sin(a) + Z * math.cos(a)
+        np.maximum(bronze, np.minimum(0.040 - np.abs(np.abs(U) - gauge), disc_r - r), out=bronze)
+        np.maximum(joint, np.minimum(0.010 - np.abs(V / 0.62 - np.round(V / 0.62)) * 0.62, disc_r - 0.03 - r), out=joint)
+        for i in range(12):      # bolt heads along the race
+            q = TAU * (i + 0.5) / 12
+            np.maximum(bronze, 0.036 - np.hypot(X - math.cos(q) * (disc_r - 0.16), Z - math.sin(q) * (disc_r - 0.16)), out=bronze)
+        # brick (the third channel here): herringbone aprons before every fire, a course on edge along both sides of the rails
+        ax, az = np.abs(X), np.abs(Z)
+        rect = lambda x0, x1, z0, z1: np.minimum(np.minimum(X - x0, x1 - X), np.minimum(az - z0, z1 - az))
+        aprons = np.maximum.reduce([np.minimum(rect(-10.0, -6.0, 13.35, 15.30), 9), np.minimum(rect(6.0, 10.0, 13.35, 15.30), 9), rect(-12.56, -10.62, -1.0, 4.9), rect(10.62, 13.36, -1.0, 3.3)])
+        np.maximum(basalt, 0.075 - np.abs(aprons), out=basalt)
+        w = 0.15      # brick 15 x 30 cm
+        i, j = np.floor(X / w), np.floor(Z / w)
+        fx, fy, m4 = X / w - i, Z / w - j, np.mod(i - j, 4)
+        du = np.where(m4 == 0, fx, np.where(m4 == 1, 1 - fx, np.minimum(fx, 1 - fx)))
+        dv = np.where(m4 == 3, fy, np.where(m4 == 2, 1 - fy, np.minimum(fy, 1 - fy)))
+        np.maximum(joint, np.minimum(0.0085 - np.minimum(du, dv) * w, aprons - 0.05), out=joint)
+        course = np.minimum.reduce([0.20 - np.abs(ax - 0.80), out - 0.03, 15.31 - az])
+        for sx, sz in A["spawns"]:      # both start marks lie on plain paving
+            course = np.minimum(course, np.hypot(X - sx, Z - sz) - 1.16)
+        np.maximum(joint, np.minimum(0.0085 - np.abs(Z / 0.125 - np.round(Z / 0.125)) * 0.125, course - 0.01), out=joint)
+        brick = np.maximum(aprons, course)
     else:
         # bronze frame around the metal deck, 14 cm wide between fine basalt joints
         m0, m1 = A["metal_min"], A["metal_max"]
@@ -110,7 +150,7 @@ def main():
         rr = np.hypot(X - sx, Z - sz)
         ring(sx, sz, 1.03, 0.042, bronze)
         np.maximum(basalt, np.minimum(0.065 - np.abs(rr - 0.91), spokes(sx, sz, 24) - 0.03), out=basalt)
-    pale = np.minimum(pale, basalt)
+    pale = np.minimum(brick, -basalt) if A["id"] == "kiln" else np.minimum(pale, basalt)
     ch = [np.clip(d / (2 * RANGE) + 0.5, 0, 1) for d in (basalt, bronze, pale, joint)]
     save("court_%s_inlay" % A["id"], np.stack(ch, -1), hq=True, cutout=False)
 
