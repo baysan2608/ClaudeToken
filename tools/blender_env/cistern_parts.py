@@ -8,7 +8,7 @@ import math
 import numpy as np
 import court_parts as cp
 from court_parts import PROUD, R, TAU, awning, ball, boss, brazier, finial, house, lantern, leaf_cell, shrub, tree
-from meshkit import Frame, UP, WORLD
+from meshkit import Frame, UP, WORLD, planar_uv
 
 BASE, TOP = 0.42, 2.97      # the arcade stands between the plinth and the corbel table
 
@@ -23,7 +23,6 @@ def quad_n(k, mat, pts, nrm, tone=0.5, uvo=(0.0, 0.0), uv=None):
     f = [(0, 1, 2), (0, 2, 3)]
     if np.dot(np.cross(P[1] - P[0], P[2] - P[0]) + np.cross(P[2] - P[0], P[3] - P[0]), m) < 0:
         f = [(0, 2, 1), (0, 3, 2)]
-    from meshkit import planar_uv
     k.part(mat).add(P, N, (planar_uv(P, m) if uv is None else np.array(uv, float)) + np.array(uvo), f, tone)
 
 
@@ -257,7 +256,6 @@ def broken_drum(k, c, sec, y0, tops, notches, tone, rr, foot=0.016):
     tops: the stone lies under all of them. notches: [(beds, cleaves)]; what lies above every bed and outside any cleave has split off."""
     from mathutils import Vector
     from mathutils.geometry import tessellate_polygon
-    from meshkit import planar_uv
     pts, nrm = sec
     n = len(pts)
     top = max(d / m[1] for m, d in tops) + 0.4
@@ -336,33 +334,31 @@ def broken_drum(k, c, sec, y0, tops, notches, tone, rr, foot=0.016):
             face(carve([q] if q is not None else [], i), v)
 
 
-def shard(k, x, z, y, r, h, seed, mat="dressed"):
-    """Piece of a broken drum bedded in the paving: a chamfered lump of h = 4 to 6 cm."""
+PLAIN_STONE = np.array((3.27, 0.56))      # metres: middle of the largest slab of the flagstone texture, clear of its joints
+
+
+def shard(k, x, z, y, r, h, seed, mat="paving"):
+    """Piece of a broken drum bedded in the paving: a faceted lump of h = 4 to 6 cm."""
     rr = np.random.default_rng(seed)
     n = int(rr.integers(5, 8))
     a = np.sort((np.arange(n) + rr.uniform(-0.25, 0.25, n)) / n * TAU) + rr.uniform(0, TAU)
     q = r * rr.uniform(0.88, 1.08, n)      # near enough to a circle to stay convex
     sq = rr.uniform(0.5, 0.8); t = rr.uniform(0, math.pi)
     X = np.stack([np.cos(a) * q, np.sin(a) * q * sq], -1) @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]])
-    tilt = rr.uniform(-1, 1, 2); tilt = tilt / np.linalg.norm(tilt) * 0.30
-    H = h * (0.82 + (X @ tilt) / r * 0.6)
-    H = np.clip(H, 0.030, h)
+    top = rr.uniform(-0.3, 0.3, 2) * r * sq
+    H = h * rr.uniform(0.50, 0.85, n)
     lo = np.stack([x + X[:, 0], np.full(n, y - 0.01), z + X[:, 1]], -1)
-    up = np.stack([x + X[:, 0] * 0.97, y + H - 0.006, z + X[:, 1] * 0.97], -1)
-    tp = np.stack([x + X[:, 0] * 0.86, y + H, z + X[:, 1] * 0.86], -1)
+    up = np.stack([x + X[:, 0] * 0.92, y + H, z + X[:, 1] * 0.92], -1)
+    apex = np.array((x + top[0], y + h, z + top[1]))
     tone = float(rr.uniform(0.25, 0.6))
-    for A, B in ((lo, up), (up, tp)):
-        for i in range(n):
-            j = (i + 1) % n
-            v = np.array([A[i], A[j], B[j], B[i]]); m = np.cross(v[1] - v[0], v[2] - v[0])
-            if m @ ((v.mean(0) - (x, y, z)) * (1, 0, 1) + (0, 1e-3, 0)) < 0:
-                m = -m
-            quad_n(k, mat, v, m / np.linalg.norm(m), tone, (seed * 0.37, 0))
-    for i in range(1, n - 1):
-        T = tp[[0, i, i + 1]]; m = np.cross(T[1] - T[0], T[2] - T[0])
-        if m[1] < 0:
-            T, m = T[::-1], -m
-        k.part(mat).add(T, m / np.linalg.norm(m), T[:, [0, 2]] + seed * 0.37, [(0, 1, 2)], tone)
+    for i in range(n):      # sides, and facets rising to one off-centre point
+        j = (i + 1) % n
+        for T in ((lo[i], lo[j], up[j]), (lo[i], up[j], up[i]), (up[i], up[j], apex)):
+            T = np.array(T); m = np.cross(T[1] - T[0], T[2] - T[0])
+            if m @ (T.mean(0) - (x, y - 0.05, z)) < 0:
+                T, m = T[::-1], -m
+            m = m / np.linalg.norm(m)
+            k.part(mat).add(T, m, planar_uv(T - (x, y, z), m) + PLAIN_STONE, [(0, 1, 2)], tone)
 
 
 # ------------------------------------------------------------------ arcade
@@ -800,15 +796,19 @@ def column(k, m, s, seed):
         grid(k, "bronze", P, N, UV, 0.45)
     # what fell: thick lumps bedded in the paving under the largest break, weathered to the colour of the floor
     side = math.radians(B["notch"][0][1][0][0])
-    for i in range(4):
-        a = side + rr.uniform(-0.85, 0.85)
+    put = []
+    for i in range(12):
+        a = side + rr.uniform(-0.95, 0.95)
         d = rr.uniform(0.60, 0.92)
         q = np.array(c) + np.array((math.cos(a), math.sin(a))) * d
         e = np.max(np.abs(q - c))
         q = np.array(c) + (q - c) * max(1.0, 0.60 / e)
         if abs(q[0]) > 4.72 or not 1.70 < abs(q[1]) < 4.12:      # the kerb stays clear
             continue
-        shard(k, q[0], q[1], y0, rr.uniform(0.07, 0.14), rr.uniform(0.044, 0.060), seed * 10 + i, "paving")
+        big = 0.135 - 0.035 * len(put)
+        if big < 0.05 or any(np.hypot(*(q - p)) < big + w + 0.05 for p, w in put):
+            continue
+        put.append((q, big)); shard(k, q[0], q[1], y0, big, 0.040 + 0.16 * big, seed * 10 + i)
     # shadow stand-in: the outline pulled in by the flutes, its top 4 cm under the break, clear of what has split off
     def solid(o, outline, lo, hi):
         k.solids.append(([(o[0] + p[0], lo, o[1] + p[1]) for p in outline], [(o[0] + p[0], h, o[1] + p[1]) for p, h in zip(outline, hi)]))

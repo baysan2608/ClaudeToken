@@ -66,6 +66,8 @@ machine, set to 100. "Before" had only one set of shaders, so its cost hardly ch
 Measured again after the storm paving, relief and grate changes, against the commit before them: the whole court costs the same at quality 2 (both themes) and 0;
 floor + walls came out between 0 and 6 % dearer (the 6 % in dusk, a single run on a busy machine).
 
+The bronze grate of the cistern costs at most 2 % of a frame in either version, too little to tell apart from noise.
+
 These are ratios from a processor, not frame times from a phone. Half precision (`mediump`) gains nothing there but does on Apple GPUs.
 Repeat it with `tools/blender_env/bench_court.gd`; its header explains how to compare against an older commit. Run both at the same time:
 on a shared machine separate runs differ by up to a third.
