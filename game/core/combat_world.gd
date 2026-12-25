@@ -22,6 +22,8 @@ static var DECEL := 42.0
 const GUARD_REST := 0.35         # s after a guard comes down before balance recovers (if nothing hit in the last second)
 const GUARD_FRESH := 3.0         # s a guard can be held for nothing ...
 const GUARD_TIRE := 12.0         # ... then Focus per s; without any it comes down
+const GUARD_STIFF := 1.5         # s of holding still in the arms: a guard raised again now can't be a perfect one
+const GUARD_REFRESH := 3.0       # s of holding the arms forget per s without a guard: blocking blows as they come never tires
 const BRACE_AFTER := 2           # light staggers in a row; the next light hits hurt but no longer interrupt
 const BRACE_FORGET := 1.2        # s without a light hit until that count starts again
 const BALANCE_RISEN := 70.0       # what a knockdown leaves: up again, not two taps from the next fall
@@ -32,7 +34,8 @@ const SLAM_DAMAGE := 1.6         # per m/s above it
 const SLAM_MAX := 7.0
 const DEW_RATE := 0.7            # kg/s
 const DEW_MAX := 4.0             # kg: one ice lance
-const REELING := 0.55            # share of the harm of a blow on somebody still reeling from the last one
+const CHAIN_MAX := 34.0          # health a row of blows can take before its victim could answer; one blow alone never takes as much
+const REELING := 0.7             # share of the harm of a blow on somebody still reeling from the last one
 const REEL_GRACE := 0.15         # s after a light or heavy stagger that still count as reeling: too short to answer in
 const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is kept for its end
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
@@ -661,10 +664,11 @@ func _slam(a: ActorState, out: Vector3) -> void:
 		return
 	var dmg := minf(SLAM_MAX, (into - SLAM_SPEED) * SLAM_DAMAGE + 2.0)
 	a.vel += n * into * 1.15                      # comes off it a little
-	a.health = maxf(0.0, a.health - dmg)
+	dmg = harm(a, dmg)
 	a.balance = maxf(1.0, a.balance - dmg * 2.0)
 	a.balance_idle = 0.0
 	a.stun = maxf(a.stun, 0.3)
+	_mark_chain(a)
 	emit("slam", {"actor": a.id, "attacker": a.last_attacker, "damage": dmg, "speed": into, "at": a.pos - n * Sim.ACTOR_RADIUS, "dir": -n})
 
 
@@ -889,7 +893,7 @@ func _regen(a: ActorState) -> void:
 	elif a.focus_idle > Sim.FOCUS_REGEN_DELAY:
 		a.focus = minf(Sim.FOCUS_MAX, a.focus + Sim.FOCUS_REGEN * Sim.FOCUS_REGEN_BUSY * Sim.DT)
 	if not a.guarding:
-		a.guard_time = maxf(0.0, a.guard_time - Sim.DT)
+		a.guard_time = maxf(0.0, a.guard_time - GUARD_REFRESH * Sim.DT)
 	if a.balance_idle > Sim.BALANCE_REGEN_DELAY:
 		a.balance = minf(Sim.BALANCE_MAX, a.balance + Sim.BALANCE_REGEN * Sim.DT)
 	if a.heat_reserve > 0.0:
@@ -955,7 +959,7 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		bal = 0.0
 	elif tick <= t.reel_until:
 		dmg *= REELING
-	t.health = maxf(0.0, t.health - dmg)
+	dmg = harm(t, dmg)
 	t.balance -= bal
 	t.balance_idle = 0.0
 	t.last_attacker = int(info.get("attacker", -1))
@@ -994,6 +998,25 @@ func _recoil(info: Dictionary) -> void:
 		att.action.data["recoil"] = RECOIL
 
 
+## Takes health, whatever the cause. While the victim has not had the time to answer since the last blow, everything counts
+## towards one chain, and a chain ends at CHAIN_MAX. Returns what was really taken.
+func harm(t: ActorState, dmg: float) -> float:
+	if tick > t.chain_until:
+		t.chain_harm = 0.0
+	else:
+		dmg = clampf(dmg, 0.0, maxf(0.0, CHAIN_MAX - t.chain_harm))
+	t.chain_until = maxi(t.chain_until, tick)
+	t.chain_harm += dmg
+	t.health = maxf(0.0, t.health - dmg)
+	return dmg
+
+
+func _mark_chain(t: ActorState) -> void:
+	if tick > t.chain_until:
+		t.chain_harm = 0.0
+	t.chain_until = tick + ceili((t.stun + REEL_GRACE) * Sim.HZ)
+
+
 func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> void:
 	if t.action != null:
 		interrupt_action(t, "hit")
@@ -1003,6 +1026,7 @@ func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> voi
 	t.stun_kind = kind
 	if kind == "light" or kind == "heavy":
 		t.reel_until = tick + ceili((t.stun + REEL_GRACE) * Sim.HZ)
+	_mark_chain(t)
 	# A press that was waiting its turn outlives a light stagger; a longer one swallows it, and says so.
 	if t.buffered != "" and dur > STUN_BUFFER:
 		_refuse(t, t.buffered, "stunned")
@@ -1678,7 +1702,7 @@ func _contacts() -> void:
 			for a in actors:
 				if a.burn_cd <= 0.0 and _touches_actor(b, a, 0.15):
 					a.burn_cd = 0.8
-					a.health = maxf(0.0, a.health - 3.0)
+					harm(a, 3.0)
 					emit("burn", {"actor": a.id, "body": b.id})
 
 
@@ -1728,7 +1752,7 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 	if b.is_water() and b.phase == Sim.Phase.LIQUID:
 		a.wetness = 1.0
 	if b.is_stone() and b.temp >= Sim.HOT_ROCK_C and res != "block":
-		a.health = maxf(0.0, a.health - 4.0)
+		harm(a, 4.0)
 		emit("burn", {"actor": a.id, "body": b.id})
 	if res == "block" or res == "hit" or res == "knockdown" or res == "guard_break":
 		b.vel = -b.vel * 0.15 + Vector3(0, 1.5, 0)

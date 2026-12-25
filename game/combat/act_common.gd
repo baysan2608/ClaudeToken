@@ -35,8 +35,8 @@ static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorI
 			var since := float(w.tick - a.guard_press_tick) * Sim.DT
 			a.guard_press_tick = w.tick
 			a.guarding = true
-			if since < Moves.GUARD_MASH_LOCK:
-				inst.data["mashed"] = true   # mashing guard never opens a perfect window
+			if since < Moves.GUARD_MASH_LOCK or a.guard_time > CombatWorld.GUARD_STIFF:
+				inst.data["mashed"] = true   # mashing guard, or living behind it, never opens a perfect window
 			a.guard_tick = w.tick
 			if a.element == Sim.Element.EARTH and a.grounded:
 				_raise_wall(w, a, inst)

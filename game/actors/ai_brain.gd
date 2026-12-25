@@ -73,6 +73,7 @@ var _blows: Array[Vector2] = []    # the foe's quick strikes at close quarters: 
 var _rhythm_at := 0.0      # next look at that rhythm
 var _riposte := false      # the guard we hold is there to answer the next blow that meets it
 var _riposte_at := -1.0
+var _press_on := false     # the next play is an answer to hammering or to empty hands: a second blow follows it
 var _empty_id := 0         # the foe's last swing that had no Focus or water behind it
 var _empty_at := INF       # when that will have been noticed
 var _gap := 0              # 1 closing in, -1 backing off, 0 inside the preferred band
@@ -123,6 +124,7 @@ func begin_round() -> void:
 	_ready_until = -1.0
 	_riposte = false
 	_riposte_at = -1.0
+	_press_on = false
 	_started = _t
 	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
 
@@ -865,6 +867,7 @@ func _strike_back(foe: ActorState) -> bool:
 		if cfg.plays.has(id) and AiPlays.usable(self, id, foe) and dist <= float(AiPlays.DEFS[id].range[1]):
 			_count("riposte")
 			_commit(id, foe, dist)
+			_press_on = rng.randf() < float(cfg.get("read", 0.6))
 			return true
 	return false
 
@@ -908,6 +911,7 @@ func _fight(foe: ActorState) -> void:
 		_empty_at = INF
 		_next_attack = minf(_next_attack, _t)
 		_count("empty_hands")
+		_press_on = true
 	if _t < _next_attack:
 		return
 	var d: Dictionary = AiPlays.DEFS[plan]
@@ -944,7 +948,9 @@ func _after_play(foe: ActorState, dist: float) -> void:
 	if _chain != "":
 		return
 	# A wall is raised to throw from: what follows it is the point.
-	if rng.randf() < float(cfg.combo) or (id == "wall" and rng.randf() < 0.75):
+	var go := _press_on
+	_press_on = false
+	if go or rng.randf() < float(cfg.combo) or (id == "wall" and rng.randf() < 0.75):
 		var f := AiPlays.follow_up(self, id, foe, dist)
 		if f != "":
 			_chain = f

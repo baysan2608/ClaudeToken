@@ -158,6 +158,25 @@ func test_nobody_is_juggled() -> void:
 	check(a.stun < down, "and they still get up when they would have")
 
 
+func test_no_chain_takes_more_than_a_third() -> void:
+	_duel()
+	var was := a.health
+	for i in 8:
+		_blow(a, b, 22.0, 30.0)
+		h.step(6)
+	near(was - a.health, CombatWorld.CHAIN_MAX, 1e-6, "eight heavy blows in a row take %.0f" % CombatWorld.CHAIN_MAX)
+	check(CombatWorld.CHAIN_MAX <= 0.35 * Sim.HEALTH_MAX, "no more than 35 % of a life")
+	h.until(func() -> bool: return a.stun <= 0.0, 200)
+	h.step(int(CombatWorld.REEL_GRACE * Sim.HZ) + 3)
+	was = a.health
+	_blow(a, b, 10.0, 5.0)
+	near(was - a.health, 10.0, 1e-6, "back in control the count starts anew")
+	_duel()
+	was = a.health
+	_blow(a, b, 40.0, 5.0)
+	near(was - a.health, 40.0, 1e-6, "one blow alone is never cut")
+
+
 func test_a_guard_cannot_be_held_for_ever() -> void:
 	_duel()
 	h.press(a, "guard")
@@ -170,10 +189,13 @@ func test_a_guard_cannot_be_held_for_ever() -> void:
 	h.press(a, "guard")
 	h.step(20)
 	check(not a.guarding, "out of breath it does not stay up again")
+	check(a.action == null or a.action.data.get("mashed", false), "and it is no perfect guard")
 	h.release(a, "guard")
 	h.step(int(4.0 * Sim.HZ))
 	h.press(a, "guard")
-	h.step(60)
+	h.step(3)
+	check(h.w.perfect_guard(a), "rested, a fresh guard is a perfect one at first")
+	h.step(57)
 	check(a.guarding, "rested it does")
 
 
