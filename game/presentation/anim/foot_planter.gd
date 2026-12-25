@@ -17,6 +17,7 @@ const CONTACT_IN := 0.026         # m, height above its rest contact where a foo
 const CONTACT_OUT := 0.045
 const SOLE_SLACK := 0.02          # m, the most a planted sole may hover
 const LOCK_DRIFT_GAIT := 0.13    # m
+const SKID_MAX := 0.012         # m per frame a foot at the end of that drift may skid; more than that and it is picked up
 const STEP_DRIFT := 0.075         # m, a standing foot steps when it is this far off ...
 const STEP_DRIFT_BOTH := 0.24     # m, ... or this far while the other foot is still in the air
 const STEP_YAW := 0.42            # rad
@@ -110,7 +111,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		yaw = wrapf(_lock_head - heading, -PI, PI)
 		var d := _off.length()
 		if gait:
-			if d > LOCK_DRIFT_GAIT * 1.2:
+			if d > LOCK_DRIFT_GAIT + SKID_MAX:
 				_begin_step(raw, d, spd, 1.0)      # still parked in the old stance: catch up with a step
 			elif d > LOCK_DRIFT_GAIT:
 				_off *= LOCK_DRIFT_GAIT / d

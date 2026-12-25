@@ -4,10 +4,10 @@ extends Node3D
 ## in _physics_process (input -> intents -> step -> events), and renders views
 ## interpolated between the last two sim states in _process.
 
-const PLAYER_COLORS := {"cloth_main": Color(0.19, 0.23, 0.31), "cloth_accent": Color(0.62, 0.5, 0.32),
-	"wraps": Color(0.86, 0.83, 0.77), "skin": Color(0.78, 0.6, 0.48), "hair": Color(0.12, 0.1, 0.09)}
+const PLAYER_COLORS := {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32),
+	"wraps": Color(0.86, 0.83, 0.77), "skin": Color(0.78, 0.6, 0.48), "hair": Color(0.2, 0.16, 0.14)}
 const RIVAL_COLORS := {"cloth_main": Color(0.4, 0.2, 0.15), "cloth_accent": Color(0.78, 0.58, 0.28),
-	"wraps": Color(0.72, 0.68, 0.62), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.08, 0.07, 0.07)}
+	"wraps": Color(0.72, 0.68, 0.62), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.17, 0.14, 0.12)}
 const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3),
 	"wraps": Color(0.76, 0.71, 0.62), "skin": Color(0.6, 0.52, 0.42), "hair": Color(0.45, 0.4, 0.33)}
 const DUMMY_REVIVE_S := 2.0   # a downed practice target stays down this long, then stands at full health

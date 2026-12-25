@@ -124,9 +124,11 @@ func _measure(a: ActorState, fv: FighterView, own: PackedFloat32Array) -> void:
 		if rig.feet[i].planted:
 			var g := world.arena.ground_height(ball.x, ball.z, a.pos.y + 0.02)
 			var g2 := world.arena.ground_height(ankle.x, ankle.z, a.pos.y + 0.02)
+			var heel := ankle + (ankle - ball) * 0.25       # the shoe goes on behind the ankle, and may be all that stands on a rim
+			var g3 := world.arena.ground_height(heel.x, heel.z, a.pos.y + 0.02)
 			var ball_h := ball.y - rig._ball_h
 			var ankle_h := ankle.y - rig._ankle_h
-			max_foot_gap = maxf(max_foot_gap, minf(ball_h, ankle_h) - maxf(g, g2))
+			max_foot_gap = maxf(max_foot_gap, minf(ball_h, ankle_h) - maxf(maxf(g, g2), g3))
 			# Each end against its own ground: toes may droop over an edge, but nothing sinks in.
 			min_sole = minf(min_sole, minf(ball_h - g, ankle_h - g2))
 			if _last_foot.has(key):

@@ -412,7 +412,12 @@ func _animate(a: ActorState, dt: float) -> void:
 				_fade_reaction(0.45, 1.0)
 			"rise":
 				var left := _clip_len("getup") * (1.0 - _clip_share()) if _cur == "getup" else _clip_len("getup")
-				_play("getup", K.GETUP, clampf(left / maxf(a.stun, Sim.DT), 1.0, 4.0), 0.1)
+				# In a hurry the time is saved on the floor and at the end, not while the torso swings up.
+				var pace := left / maxf(a.stun, Sim.DT)
+				var hurry := smoothstep(1.5, 3.0, pace)
+				var at := _clip_share() if _cur == "getup" else 0.0
+				pace *= lerpf(1.0, 0.66 if at > 0.17 and at < 0.45 else 1.3, hurry)
+				_play("getup", K.GETUP, clampf(pace, 1.0, 4.5), 0.1)
 				_fade_reaction(0.45, 1.0)
 			"heavy":
 				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
