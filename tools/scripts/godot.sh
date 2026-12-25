@@ -32,6 +32,10 @@ if [[ "${1:-}" == "--render" ]]; then
     exec "$GODOT_BIN" --path "$ROOT/game" "$@"
   fi
   export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
+  # The software renderer caches machine code; a cloud container can wake up on another CPU, where that code crashes.
+  CPU="$(sed -n 's/^flags[^:]*: //p;s/^model name[^:]*: //p' /proc/cpuinfo | head -2 | md5sum | cut -c1-8)"
+  export MESA_SHADER_CACHE_DIR="${MESA_SHADER_CACHE_DIR:-$HOME/.cache/mesa_$CPU}"
+  mkdir -p "$MESA_SHADER_CACHE_DIR"
   exec xvfb-run -a -s "-screen 0 2800x2100x24" "$GODOT_BIN" --path "$ROOT/game" --audio-driver Dummy "$@"
 fi
 exec "$GODOT_BIN" --path "$ROOT/game" "$@"

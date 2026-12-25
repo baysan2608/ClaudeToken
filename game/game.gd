@@ -4,6 +4,8 @@ extends Node3D
 ## in _physics_process (input -> intents -> step -> events), and renders views
 ## interpolated between the last two sim states in _process.
 
+signal stepped(evs: Array[Dictionary])      # after every simulation step (capture tools)
+
 const PLAYER_COLORS := {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32),
 	"wraps": Color(0.86, 0.83, 0.77), "skin": Color(0.78, 0.6, 0.48), "hair": Color(0.2, 0.16, 0.14)}
 const RIVAL_COLORS := {"cloth_main": Color(0.4, 0.2, 0.15), "cloth_accent": Color(0.78, 0.58, 0.28),
@@ -689,6 +691,7 @@ func _physics_process(_dt: float) -> void:
 	if Probe.on:
 		Probe.lap(&"game")
 	var evs := world.take_events()
+	stepped.emit(evs)
 	audio.sim_tick(evs)
 	if Probe.on:
 		Probe.lap(&"audio")
