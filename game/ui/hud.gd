@@ -136,12 +136,15 @@ var _cards: Array[Rect2] = []
 static var _arrow_tries: Array[Vector2] = []
 
 
+func _init() -> void:
+	match_hud.name = "MatchHud"
+	add_child(match_hud)          # freed with the HUD, also one that never came into the tree
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	match_hud.name = "MatchHud"
-	add_child(match_hud)
 
 
 # --- public API --------------------------------------------------------------------------------

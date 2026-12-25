@@ -21,6 +21,7 @@ const DUCKS := {
 }
 const RIVAL_CHARGE_DB := 9.0      # a rival's charge loop is a warning, not the background it is for you
 const RIVAL_WAVE_DB := 9.0        # likewise a rival's lava wave, which can be walked into unseen
+const FADE_MS := 80                # the app ends: the mix thread needs a few rounds to let go of the sounds just stopped
 const WARN_FOLEY_DB := -6.0       # footsteps, cloth and dashes step back while a warning plays
 
 var enabled := true
@@ -76,6 +77,18 @@ func _exit_tree() -> void:
 	AudioBuses.set_muffle(0.0)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
+	if not _being_replaced():
+		OS.delay_msec(FADE_MS)
+
+
+## True when the game is freed while the app goes on (tests, tools), false when the app itself ends.
+func _being_replaced() -> bool:
+	var n: Node = self
+	while n != null:
+		if n.is_queued_for_deletion():
+			return true
+		n = n.get_parent()
+	return false
 
 
 func _notification(what: int) -> void:

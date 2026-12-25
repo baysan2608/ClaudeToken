@@ -21,6 +21,10 @@ var id := "lab"
 ## are the outline minus these.
 var dry: Array[Rect2] = []
 
+# The corners of `solids` again, side by side: these queries run hundreds of times a tick.
+var _mn := PackedVector3Array()
+var _mx := PackedVector3Array()
+
 
 ## Arena by id ("lab", "cistern"); unknown ids give the lab.
 static func make(arena_id: String) -> ArenaMap:
@@ -102,6 +106,8 @@ static func make_cistern() -> ArenaMap:
 
 func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String) -> void:
 	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm})
+	_mn.append(mn)
+	_mx.append(mx)
 
 
 func in_pool(x: float, z: float) -> bool:
@@ -165,9 +171,11 @@ func base_floor(x: float, z: float) -> float:
 ## (surfaces above from_y + step are walls, not ground).
 func ground_height(x: float, z: float, from_y: float = INF, step: float = Sim.STEP_HEIGHT) -> float:
 	var g := base_floor(x, z)
-	for s in solids:
-		var mn: Vector3 = s.min
-		var mx: Vector3 = s.max
+	for i in _mn.size():
+		var mn := _mn[i]
+		if x < mn.x or z < mn.z:
+			continue
+		var mx := _mx[i]
 		if x >= mn.x and x <= mx.x and z >= mn.z and z <= mx.z:
 			if mx.y <= from_y + step and mx.y > g:
 				g = mx.y
@@ -186,9 +194,12 @@ func surface_at(x: float, z: float, y: float) -> String:
 ## that are too tall to step onto. Returns corrected position.
 func push_out(p: Vector3, r: float, h: float = Sim.ACTOR_HEIGHT, step: float = Sim.STEP_HEIGHT) -> Vector3:
 	var out := p
-	for s in solids:
-		var mn: Vector3 = s.min
-		var mx: Vector3 = s.max
+	# (`out` moves as boxes push: each box is compared with where the point is by then.)
+	for n in _mn.size():
+		var mn := _mn[n]
+		var mx := _mx[n]
+		if out.x + r < mn.x - 0.01 or out.x - r > mx.x + 0.01 or out.z + r < mn.z - 0.01 or out.z - r > mx.z + 0.01:
+			continue
 		if mx.y <= out.y + step or mn.y >= out.y + h:
 			continue
 		var cx := clampf(out.x, mn.x, mx.x)
@@ -221,10 +232,18 @@ func push_out(p: Vector3, r: float, h: float = Sim.ACTOR_HEIGHT, step: float = S
 func segment_hit(a: Vector3, b: Vector3, radius: float = 0.0) -> float:
 	var best := -1.0
 	var d := b - a
-	for s in solids:
-		var mn: Vector3 = s.min - Vector3(radius, radius, radius)
-		var mx: Vector3 = s.max + Vector3(radius, radius, radius)
-		var t := _slab(a, d, mn, mx)
+	var grow := Vector3(radius, radius, radius)
+	# Box around the segment, a little too large: solids outside it are passed over without the exact test.
+	var lo := a.min(b) - grow - Vector3(0.01, 0.01, 0.01)
+	var hi := a.max(b) + grow + Vector3(0.01, 0.01, 0.01)
+	for i in _mn.size():
+		var mn := _mn[i]
+		if mn.x > hi.x or mn.z > hi.z or mn.y > hi.y:
+			continue
+		var mx := _mx[i]
+		if mx.x < lo.x or mx.z < lo.z or mx.y < lo.y:
+			continue
+		var t := _slab(a, d, mn - grow, mx + grow)
 		if t >= 0.0 and (best < 0.0 or t < best):
 			best = t
 	return best

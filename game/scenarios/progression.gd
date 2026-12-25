@@ -43,24 +43,24 @@ static func load_from(p: String = PATH) -> Progression:
 	var pr := Progression.new()
 	pr.path = p
 	var cf := SaveFile.open(p)
-	for t in _list(cf, "progress", "unlocked"):
-		pr.unlocked[String(t)] = true
-	for c in _list(cf, "progress", "done"):
-		pr.done[String(c)] = true
+	for t: String in _words(_list(cf, "progress", "unlocked")):
+		pr.unlocked[t] = true
+	for c: String in _words(_list(cf, "progress", "done")):
+		pr.done[c] = true
 	pr.lab_mode = cf.get_value("progress", "lab_mode", false) == true
 	var last: Variant = cf.get_value("progress", "last_scenario", "molten_exchange")
 	if last is String and last != "":
 		pr.last_scenario = last
-	for i in _list(cf, "path", "items"):
-		pr.items[String(i)] = true
+	for i: String in _words(_list(cf, "path", "items")):
+		pr.items[i] = true
 	var md := _dict(cf, "path", "medals")
-	for k in md:
+	for k: String in _words(md.keys()):
 		if md[k] is int or (md[k] is float and is_finite(md[k])):
-			pr.medals[String(k)] = clampi(int(md[k]), 0, 3)
+			pr.medals[k] = clampi(int(md[k]), 0, 3)
 	var bt := _dict(cf, "path", "best_time")
-	for k in bt:
+	for k: String in _words(bt.keys()):
 		if (bt[k] is int or bt[k] is float) and is_finite(float(bt[k])) and float(bt[k]) > 0.0:
-			pr.best_time[String(k)] = float(bt[k])
+			pr.best_time[k] = float(bt[k])
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
@@ -73,6 +73,11 @@ static func load_from(p: String = PATH) -> Progression:
 static func _list(cf: ConfigFile, section: String, key: String) -> Array:
 	var v: Variant = cf.get_value(section, key, [])
 	return v if v is Array else []
+
+
+## The texts of a list; anything else in it is damage.
+static func _words(list: Array) -> Array:
+	return list.filter(func(w: Variant) -> bool: return w is String or w is StringName)
 
 
 static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:

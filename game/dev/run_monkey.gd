@@ -35,4 +35,5 @@ func _go() -> void:
 	print("  more nodes than half way: ", m._what_grew())
 	print("%d troubles" % bad.size())
 	m.free()
+	OS.delay_msec(AudioDirector.FADE_MS)
 	quit(1 if not bad.is_empty() else 0)

@@ -234,13 +234,12 @@ func toward(goal: Vector3) -> Vector3:
 func _segment_ok(a: Vector3, b: Vector3) -> bool:
 	var d := Vector2(b.x - a.x, b.z - a.z)
 	var n := maxi(1, int(ceil(d.length() / 0.4)))
-	for k in range(1, n + 1):
-		var x := a.x + d.x * k / n
-		var z := a.z + d.y * k / n
-		var c := cell(x, z)
-		if grid.is_point_solid(c) and k < n:
-			return false
-		if not allow_wet and grid.get_point_weight_scale(c) >= WET_WEIGHT and k < n:
+	# cell() written out: this runs for every waypoint of every path, every tick. The goal's own cell may be anything.
+	var h := w.arena.half_size
+	var last := grid.region.size.x - 1
+	for k in range(1, n):
+		var c := Vector2i(clampi(int((a.x + d.x * k / n + h) / CELL), 0, last), clampi(int((a.z + d.y * k / n + h) / CELL), 0, last))
+		if grid.is_point_solid(c) or not allow_wet and grid.get_point_weight_scale(c) >= WET_WEIGHT:
 			return false
 	return true
 
