@@ -19,3 +19,10 @@ func near(a: float, b: float, eps: float, msg: String) -> bool:
 
 func note(s: String) -> void:
 	notes.append("%s: %s" % [current, s])
+
+
+## A clock for cost limits, in microseconds: wall time less the time this thread stood ready but without a core, so that other
+## programs on a busy machine do not count (where the system does not tell, on macOS, it is plain wall time).
+static func work_usec() -> int:
+	var f := FileAccess.open("/proc/self/schedstat", FileAccess.READ) if OS.get_name() == "Linux" else null
+	return Time.get_ticks_usec() - (f.get_line().get_slice(" ", 1).to_int() / 1000 if f != null else 0)
