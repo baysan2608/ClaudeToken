@@ -17,11 +17,12 @@ const DEFS := {
 	"lash": {"element": 1, "range": [0.0, 4.3], "focus": 9.0},
 	"lance": {"element": 1, "range": [3.2, 12.5], "focus": 16.0},
 	"stream": {"element": 1, "range": [2.8, 12.0], "focus": 8.0, "heavy": true},
+	"recall": {"element": 1, "range": [3.0, 12.0], "focus": 8.0},
 	"refill": {"element": 1, "range": [2.0, 30.0], "focus": 0.0, "los": false},
 	"flare": {"element": 2, "range": [0.0, 4.2], "focus": 10.0},
 	"blaze": {"element": 2, "range": [1.5, 5.9], "focus": 24.0, "heavy": true},
 	"bolt": {"element": 2, "range": [4.0, 12.5], "focus": 34.0, "heavy": true},
-	"melt": {"element": 2, "range": [3.5, 11.0], "focus": 46.0, "heavy": true},
+	"melt": {"element": 2, "range": [3.5, 11.0], "focus": 38.0, "heavy": true},
 	"absorb": {"element": 2, "range": [3.0, 14.0], "focus": 4.0, "los": false},
 	"gust": {"element": 3, "range": [0.0, 5.0], "focus": 9.0},
 	"cyclone": {"element": 3, "range": [2.0, 6.4], "focus": 20.0, "heavy": true},
@@ -54,9 +55,11 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"refill":
 			return me.water_carried < 1.6
 		"bolt":
-			return me.has("lightning") and me.focus >= 34.0 and not b.bolt_used()
+			return me.has("lightning") and me.focus >= 34.0 and not b.bolt_used(b.soaked(foe))
 		"melt":
-			return me.has("magma") and b.meltable(6.5) != null
+			return me.has("magma") and (b.meltable(6.5) != null or b.stone_to_walk_to(7.5) != null)
+		"recall":
+			return b.loose_ice(6.5) != null
 		"absorb":
 			return me.has("heat_draw") and me.heat_reserve < 220.0 and me.focus < 88.0 and b.hot_rock(8.0) != null
 		"updraft", "rush", "flank":
@@ -91,8 +94,9 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 0.65
 	match id:
 		"bolt":
-			var conductive := foe.wetness > 0.3 or Conduction.actor_surface_node(b.w, foe) != ""
-			k *= 5.0 if conductive else (1.0 if not b.cfg.elements.has(Sim.Element.WATER) else 0.35)
+			# Best while they stand in what carries it; whoever makes the water themselves keeps the bolt for that.
+			var water := bool(b.cfg.elements.has(Sim.Element.WATER))
+			k *= 5.0 if Conduction.actor_surface_node(b.w, foe) != "" else ((1.2 if water else 5.0) if foe.wetness > 0.3 else (0.2 if water else 1.0))
 			if Conduction.actor_surface_node(b.w, b.me) != "":
 				k *= 0.05             # never while standing on the same conductor
 		"lance", "stream", "lash":
@@ -125,7 +129,8 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"flare", "lash", "gust":
 			return b.quick_strike(id, el)
 		"heave":
-			return b.hold_attack(el, 0.62 * tell + b.rng.randf_range(0.0, 0.25))
+			# Overhead, and there it stays until they commit to something.
+			return b.hold_attack(el, 0.62 * tell, 0.9)
 		"lance":
 			return b.hold_attack(el, 0.5 * tell)
 		"blaze":
@@ -134,7 +139,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			return b.hold_attack(el, 0.45 * tell)
 		"bolt":
 			b.note_bolt()
-			return b.hold_attack(el, 0.92 * tell + b.rng.randf_range(0.0, 0.15))
+			return b.hold_attack(el, 0.92 * tell)     # with "beat" in the config: the crackle and one beat (AiBrain)
 		"seize":
 			var s := b.loose_stone(7.0)
 			return s != null and b.hold_technique(el, s.id, 0.8)
@@ -147,6 +152,9 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"stream":
 			var near := b.pool_distance() < 6.8
 			return b.hold_technique(el, -1, (0.85 if near else 0.4) * tell)
+		"recall":
+			var ice := b.loose_ice(6.5)
+			return ice != null and b.hold_technique(el, ice.id, 0.55 * tell)
 		"refill":
 			if b.pool_distance() > 6.8:
 				b.errand = b.w.arena.nearest_water(b.me.pos)   # walk to the edge first
@@ -158,9 +166,17 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"melt":
 			var m := b.meltable(4.6)
 			if m == null:
+				# Over to a stone first, to the side of it that has the foe behind it: they can see what is coming.
 				var far := b.meltable(6.5)
+				if far == null:
+					far = b.stone_to_walk_to(7.5)
 				if far != null:
-					b.errand = far.pos
+					b.errand_body = far.id
+					var from := far.pos - foe.pos
+					from.y = 0.0
+					b.errand = far.pos + from.normalized() * 1.8
+					if not b.walk_ok(b.errand):
+						b.errand = far.pos
 				return far != null
 			return b.hold_technique(el, m.id, 5.0)
 		"absorb":
@@ -175,7 +191,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			if b.nav.room(side, 4.0) < b.nav.room(-side, 4.0):
 				side = -side
 			b.dash((side + (foe.pos - b.me.pos).normalized() * 0.35).normalized())
-			b.chain("stone" if b.rng.randf() < 0.6 and not walled(foe) else "gust", 0.32)
+			b.chain("stone" if b.rng.randf() < 0.15 and not walled(foe) else "gust", 0.32)
 			return true
 		"updraft":
 			# Up and over: glide to a new angle, then land into a gust.
@@ -187,6 +203,11 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 	return false
 
 
+## A bolt off the end of another play: at the wet, or, for whoever makes the water, only at feet that stand in it.
+static func _carries(b: AiBrain, foe: ActorState) -> bool:
+	return Conduction.actor_surface_node(b.w, foe) != "" if b.cfg.elements.has(Sim.Element.WATER) else foe.wetness >= 0.3
+
+
 ## What naturally follows a play when the combo roll succeeds ("" = nothing).
 static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> String:
 	var opts: Array = []
@@ -195,18 +216,20 @@ static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> S
 		"heave": opts = ["stone"]
 		"wall": opts = ["seize", "heave", "stone"]
 		"seize": opts = ["stone"]
-		"lash": opts = ["lash", "lance", "bolt"]
-		"lance": opts = ["lash", "bolt", "lance"]
+		"lash": opts = ["lash", "lance", "bolt"] if foe.wetness < 0.6 else ["bolt", "lash", "lance"]
+		"lance": opts = ["recall", "lash", "bolt", "lance"]
 		"stream": opts = ["bolt", "lance", "lash"]
+		"recall": opts = ["lash", "lance"]
+		"absorb": opts = ["melt", "blaze"]
 		"flare": opts = ["flare", "blaze"]
 		"blaze": opts = ["flare"]
 		"gust": opts = ["cyclone", "gust", "flank"]
-		"cyclone": opts = ["stone", "rush"]
+		"cyclone": opts = ["rush", "gust"]
 	for o in opts:
 		if b.cfg.plays.has(o) and usable(b, o, foe):
 			var r: Array = DEFS[o].range
 			if dist >= float(r[0]) and dist <= float(r[1]):
-				if (o == "bolt" and foe.wetness < 0.3) or (o == "stone" and walled(foe)):
+				if (o == "bolt" and not _carries(b, foe)) or (o == "stone" and walled(foe)):
 					continue
 				return o
 	return ""

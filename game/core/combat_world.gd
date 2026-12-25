@@ -39,6 +39,8 @@ const REELING := 0.7             # share of the harm of a blow on somebody still
 const REEL_GRACE := 0.15         # s after a light or heavy stagger that still count as reeling: too short to answer in
 const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is kept for its end
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
+const TURN_FOCUS := 10.0          # Focus for turning the other's matter: sent back, or caught out of the air ...
+const TURN_POISE := 15.0          # ... and balance
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
 var arena: ArenaMap
@@ -902,6 +904,14 @@ func _regen(a: ActorState) -> void:
 		ledger.reserve_dissipated += d
 
 
+## The other's matter is theirs no longer (sent back, caught, blown home): breath and footing for whoever did it.
+func reward_turn(a: ActorState, verb: String, body_id: int = -1) -> void:
+	var f := minf(TURN_FOCUS, Sim.FOCUS_MAX - a.focus)
+	a.focus += f
+	a.balance = minf(Sim.BALANCE_MAX, a.balance + TURN_POISE)
+	emit("turned", {"actor": a.id, "verb": verb, "body": body_id, "focus": f})
+
+
 # ============================================================== hits
 
 ## Applies a hit to an actor. info: attacker, attack_id, damage, balance, knock (Vector3),
@@ -1179,6 +1189,7 @@ func take_control(a: ActorState, b: MatBody, strength: float, verb: String) -> v
 	if b.form != Sim.Form.WAVE and b.wave_path.size() > 0:
 		b.wave_path = PackedVector3Array()   # a lifted ridge gathers into a chunk
 		emit("reform", {"body": b.id})
+	var caught := b.attack_id != 0 and b.attack_owner >= 0 and b.attack_owner != a.id
 	b.controller = a.id
 	b.authority = strength
 	b.residual_owner = -1
@@ -1193,6 +1204,8 @@ func take_control(a: ActorState, b: MatBody, strength: float, verb: String) -> v
 	b.touch(a.id, verb, tick)
 	a.held_body = b.id
 	emit("control_won", {"actor": a.id, "body": b.id, "verb": verb})
+	if caught:
+		reward_turn(a, "catch", b.id)
 
 
 ## Releases the held body; with a velocity it becomes a projectile (new attack instance).
@@ -1316,7 +1329,9 @@ func _on_phase_changed(b: MatBody, old_phase: int) -> void:
 			emit("transform", {"body": b.id, "at": b.pos, "from": "stone", "to": "molten", "why": "heated"})
 	elif b.is_water():
 		if b.phase == Sim.Phase.LIQUID and old_phase == Sim.Phase.FROZEN:
-			if b.form == Sim.Form.SHARD or b.form == Sim.Form.CHUNK:
+			if b.controller >= 0:
+				b.form = Sim.Form.STREAM         # ice thawed in the hands is water in the hands
+			elif b.form == Sim.Form.SHARD or b.form == Sim.Form.CHUNK:
 				b.form = Sim.Form.PUDDLE
 				b.vel = Vector3.ZERO
 				b.attack_id = 0
@@ -1444,6 +1459,7 @@ func _body_hits_wall(b: MatBody, w: MatBody) -> void:
 		b.pos += dir * 0.3
 		b.touch(owner.id, "redirect", tick)
 		emit("perfect_deflect", {"actor": owner.id, "body": b.id, "verb": "redirect", "kind": "stone"})
+		reward_turn(owner, "redirect", b.id)
 		return
 	var momentum := b.vel.length() * b.mass
 	w.wall_damage_add(momentum / 900.0)
@@ -1568,7 +1584,7 @@ func _quench(lava: MatBody, water: MatBody, dt: float) -> void:
 	var kg := boil_water(water, applied, lava.pos + Vector3(0, 0.3, 0))
 	if water.form == Sim.Form.PUDDLE and water.mass <= 0.05:
 		decay_body(water, "boiled")
-	if tick % 6 == 0:
+	if tick % 6 == 0 or not water.alive:       # a small puddle is gone in one tick: that is told too
 		emit("steam", {"body": lava.id, "water": water.id, "kg": kg})
 
 
@@ -1727,7 +1743,9 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 	if a.guarding and facing_ok:
 		var perfect := perfect_guard(a)
 		var ge := guard_element(a)
-		if perfect and ge == Sim.Element.EARTH and b.is_stone() and b.mass <= a.max_control_mass:
+		# Like answers like: stone on a wall just raised, water and ice on a shield just raised go back where they came from.
+		var like := (ge == Sim.Element.EARTH and b.is_stone()) or (ge == Sim.Element.WATER and b.is_water())
+		if perfect and like and b.mass <= a.max_control_mass:
 			var tgt := get_actor(b.attack_owner)
 			var spd := maxf(Vector2(b.vel.x, b.vel.z).length(), 12.0) * 1.05
 			b.vel = ActEarth.launch_vel(b.pos, tgt.chest(), ActEarth.return_speed(b.pos, tgt, spd)) if tgt != null else a.forward() * spd
@@ -1737,7 +1755,9 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 			b.hit_set[a.id] = true
 			b.touch(a.id, "redirect", tick)
 			a.blocked_tick = tick
-			emit("perfect_deflect", {"actor": a.id, "body": b.id, "verb": "redirect", "kind": "stone"})
+			var verb := "redirect" if b.is_stone() else "water_return"
+			emit("perfect_deflect", {"actor": a.id, "body": b.id, "verb": verb, "kind": "stone" if b.is_stone() else "water"})
+			reward_turn(a, verb, b.id)
 			return
 		if perfect or (ge == Sim.Element.AIR and b.mass < 30.0):
 			var side := a.forward().cross(Vector3.UP).normalized()

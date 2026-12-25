@@ -121,6 +121,7 @@ var _last_health := 100.0
 var _time := 0.0
 var _low_a := 0.0
 var _nofocus_a := 0.0
+var _turn_t := 0.0             # 1 .. 0 after turning the rival's matter: the Focus it paid lights up
 # Health shown by the trailing segment of each bar (recent damage), per actor id.
 var _trail := {}
 var _reduced := false
@@ -246,8 +247,13 @@ func observe(events: Array[Dictionary]) -> void:
 		var mine: bool = e.get("actor", -1) == player_id
 		match String(e.type):
 			"perfect_deflect":
-				if mine and e.get("verb", "") == "redirect":
+				if mine and e.get("verb", "") in ["redirect", "water_return", "wind"]:
 					feedback("SENT BACK", Color(1.0, 0.90, 0.62))
+			"turned":
+				if mine:
+					_turn_t = 1.0            # the Focus bar shows what it paid
+					if e.get("verb", "") == "catch":
+						feedback("CAUGHT", Color(1.0, 0.90, 0.62))
 			"deflect":
 				if mine and e.get("verb", "") != "lash":
 					feedback("DEFLECTED", UiStyle.INK)
@@ -284,6 +290,7 @@ func _process(dt: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - dt)
 	_flash_t = maxf(0.0, _flash_t - dt)
 	_feed_t = maxf(0.0, _feed_t - dt)
+	_turn_t = maxf(0.0, _turn_t - dt / 0.7)
 	_challenge_pop = maxf(0.0, _challenge_pop - dt * 0.8)
 	var p := world.get_actor(player_id) if world else null
 	if not banner_blocked:
@@ -640,8 +647,10 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var fy := hy + 3.5 * u
 	var fh := 0.95 * u
 	var fw := w * 0.80
-	var fa := maxf(a, _nofocus_a)
-	var fcol := UiStyle.FOCUS.lerp(Color(1.0, 0.55, 0.30), _nofocus_a * _pulse(9.0))
+	var fa := maxf(maxf(a, _nofocus_a), _turn_t)
+	var fcol := UiStyle.FOCUS.lerp(Color(1.0, 0.55, 0.30), _nofocus_a * _pulse(9.0)).lerp(Color(1.0, 0.96, 0.80), _turn_t)
+	if _turn_t > 0.0:
+		UiArt.fill(self, Rect2(bx - 0.3 * u, fy - 0.3 * u, fw + 0.6 * u, fh + 0.6 * u), Color(1.0, 0.90, 0.62, 0.55 * _turn_t))
 	_icon(UiStyle.Glyph.FOCUS, Vector2(x, fy + fh * 0.5), 1.10 * u, Color(fcol, fa))
 	_bar(Rect2(bx, fy, fw, fh), p.focus / Sim.FOCUS_MAX, 0.0, fcol, fa)
 	for k in range(1, 4):

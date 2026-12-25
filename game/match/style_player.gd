@@ -15,10 +15,10 @@ const ALL := ["plain", "earth", "water", "fire", "air", "kiter", "counter", "com
 ## Minds of the thinking styles (keys as in Rivals.DEFS.<id>.mind).
 const MINDS := {
 	"earth": {"elements": [E], "range": [6.5, 10.0], "tempo": 1.5, "patience": 0.5, "risk": 0.5, "combo": 0.5, "restless": 0.7,
-		"plays": {"stone": 3.0, "heave": 1.6, "seize": 2.6, "wall": 0.8}, "answers": {"redirect": 3.0, "block": 1.5, "dodge": 1.5},
+		"plays": {"stone": 3.0, "heave": 1.6, "seize": 2.6, "wall": 0.8}, "answers": {"redirect": 2.4, "catch": 1.6, "block": 1.5, "dodge": 1.5},
 		"waves": {"wall": 3.0, "dodge": 2.0}, "close": 0.7, "openings": 0.4},
 	"water": {"elements": [W], "range": [4.4, 7.5], "tempo": 1.3, "patience": 0.4, "risk": 0.5, "combo": 0.6, "restless": 0.7,
-		"plays": {"lash": 3.0, "lance": 2.6, "stream": 2.0, "refill": 4.0}, "answers": {"lash": 3.0, "block": 1.5, "dodge": 1.5},
+		"plays": {"lash": 3.0, "lance": 2.4, "stream": 2.0, "recall": 2.4, "refill": 4.0}, "answers": {"lash": 3.0, "catch": 2.4, "mirror": 1.6, "block": 1.5, "dodge": 1.5},
 		"waves": {"dodge": 1.0}, "close": 0.6, "openings": 0.4},
 	"fire": {"elements": [F], "range": [3.2, 5.6], "tempo": 1.0, "patience": 0.35, "risk": 0.7, "combo": 0.6, "restless": 0.7,
 		"plays": {"flare": 3.0, "blaze": 2.6, "melt": 2.6, "bolt": 1.6, "absorb": 2.4}, "answers": {"scorch": 4.0, "magma": 2.5, "block": 1.6, "dodge": 2.2},
@@ -33,8 +33,8 @@ const MINDS := {
 		"plays": {"stone": 2.0, "heave": 1.0, "flare": 2.0, "blaze": 1.4, "seize": 1.4}, "answers": {"redirect": 4.0, "gust": 2.0, "magma": 1.5, "scorch": 1.5, "block": 0.6},
 		"waves": {"draw": 3.0, "wall": 3.0, "dodge": 1.0}, "close": 0.9, "openings": 0.2, "punish_bias": 1.0},
 	"combiner": {"elements": [E, W, F, A], "range": [5.0, 8.5], "tempo": 1.3, "patience": 0.45, "risk": 0.65, "combo": 0.6, "restless": 0.7,
-		"plays": {"seize": 4.0, "melt": 4.0, "absorb": 3.0, "stream": 2.0, "bolt": 3.0, "stone": 1.4, "gust": 1.2, "lance": 1.2, "flare": 1.0, "refill": 1.0},
-		"answers": {"redirect": 2.5, "magma": 4.0, "scorch": 2.0, "gust": 2.5, "dodge": 1.0}, "waves": {"draw": 4.0, "wall": 2.0, "dodge": 1.0},
+		"plays": {"seize": 4.0, "melt": 4.0, "absorb": 3.0, "stream": 2.0, "bolt": 3.0, "stone": 1.4, "gust": 1.2, "lance": 1.2, "recall": 2.0, "flare": 1.0, "refill": 1.0},
+		"answers": {"redirect": 2.5, "catch": 2.0, "mirror": 1.0, "magma": 4.0, "scorch": 2.0, "gust": 2.5, "dodge": 1.0}, "waves": {"draw": 4.0, "wall": 2.0, "dodge": 1.0},
 		"close": 0.6, "openings": 0.4},
 }
 

@@ -477,20 +477,28 @@ func _report(s: Soak, cats: Array) -> void:
 
 
 const SOAK_SEED := 11
+const COVER_SEEDS := [11, 12, 13]        # what fires at all is asked of three fights together: one of them alone misses something after most changes to the dice
+const COVER_TICKS := 6000
 
 
 func test_soak_actually_exercises_the_rules() -> void:
 	var s := _soak_for(SOAK_SEED)
 	check(s.h.w.tick == SOAK_TICKS, "ran %d ticks" % s.h.w.tick)
+	var seen := s.event_counts.duplicate()
+	for q: int in COVER_SEEDS:
+		if q != SOAK_SEED:
+			var more := _run_soak(q, COVER_TICKS, false).event_counts
+			for t: String in more:
+				seen[t] = int(seen.get(t, 0)) + int(more[t])
 	var needed := ["action", "hit", "launch", "guard", "evade", "control_won", "flare", "split"]
 	for t in needed:
-		check(int(s.event_counts.get(t, 0)) > 0, "the soak produced '%s' events (%d)" % [t, int(s.event_counts.get(t, 0))])
+		check(int(seen.get(t, 0)) > 0, "the soak produced '%s' events (%d)" % [t, int(seen.get(t, 0))])
 	var kinds := 0
 	for t in ["lightning", "wall", "shatter", "steam", "thermal", "perfect_deflect", "knockdown", "getup", "wave_settle", "drawing", "updraft", "intercept"]:
-		if int(s.event_counts.get(t, 0)) > 0:
+		if int(seen.get(t, 0)) > 0:
 			kinds += 1
 	check(kinds >= 7, "a broad mix of mechanics fired (%d of 12 spot checks)" % kinds)
-	note("events: %s" % [s.event_counts])
+	note("events: %s" % [seen])
 	note("max bodies %d, worst stone drift %.6f kg, worst water drift %.6f kg, worst energy drift %.4f HU, min balance %.1f, heals %d" % [
 		s.max_bodies, s.worst_stone, s.worst_water, s.worst_energy, s.min_balance, s.heals])
 

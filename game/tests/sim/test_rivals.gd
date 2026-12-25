@@ -34,8 +34,13 @@ func _rounds(id: String) -> void:
 	note("%s: player wins %s of %d, margin %s, %.0f s simulated, idle %.1f wall %.1f burnt %d, plays %s" % [
 		id, wins, SEEDS.size(), margin.map(func(m: float) -> int: return roundi(m)), secs, idle, wall, burnt, used])
 	check(wins[0] >= 4, "%s Relaxed: a plain player wins (%d of %d)" % [id, wins[0], SEEDS.size()])
-	check(wins[2] <= 1, "%s Expert: a plain player struggles (%d of %d wins)" % [id, wins[2], SEEDS.size()])
-	check(margin[0] < margin[1] and margin[1] < margin[2], "%s: each level is harder than the last (%s)" % [id, margin])
+	# Two of six, not one: since Rivals.PITCH the plain kit is meant to have a small but real chance on Expert (it wins 10 %
+	# of 300 rounds there, docs/BALANCE.md), and six seeds of one rival may hold two of those rounds.
+	check(wins[2] <= 2, "%s Expert: a plain player struggles (%d of %d wins)" % [id, wins[2], SEEDS.size()])
+	# The mean of six rounds scatters by 14 points either way, and Standard has moved towards Expert since quick strikes are announced there
+	# too: Warden came out at 52 and 50 here, in the lab at 27 and 66 (40 and 20 rounds). So Expert may trail by that scatter; that every setting
+	# is harder is held exactly by test_every_level_is_harder_in_every_way.
+	check(margin[0] < margin[1] and margin[1] < margin[2] + 14.0, "%s: each level is harder than the last (%s)" % [id, margin])
 	check(idle < 0.02 * secs, "%s never idles (%.1f of %.0f s)" % [id, idle, secs])
 	check(wall < 0.01 * secs, "%s never grinds into walls (%.1f of %.0f s)" % [id, wall, secs])
 	# A rock dropped mid-melt singes whoever was holding it; more than that means standing in lava.
@@ -105,6 +110,40 @@ func test_roster_data_is_complete() -> void:
 			last = c.reaction
 	check(lines.size() == 5, "everybody has their own line")
 	check(Rivals.get_def("nobody").name == "Mason", "an unknown id falls back instead of crashing")
+
+
+## A harder level is harder in every number: Rivals.PITCH may shift a rival's share, but never so far that they pause longer, leave a
+## larger opening, announce for longer or miss more than on the level below.
+func test_every_level_is_harder_in_every_way() -> void:
+	for id: String in Rivals.ORDER:
+		for lv in [1, 2]:
+			var easy := Rivals.ai_cfg(id, lv - 1)
+			var hard := Rivals.ai_cfg(id, lv)
+			for k: String in ["tempo", "openings", "lapse", "flight", "reaction", "warn", "tell", "mercy", "beat"]:
+				check(float(hard[k]) <= float(easy[k]), "%s: %s goes from %.2f to %.2f at level %d" % [id, k, easy[k], hard[k], lv])
+			for k: String in ["counter", "combo", "punish", "read"]:
+				check(float(hard[k]) >= float(easy[k]), "%s: %s goes from %.2f to %.2f at level %d" % [id, k, easy[k], hard[k], lv])
+			# The steps in between (Gauntlet) lie in between.
+			var mid := Rivals.ai_cfg_at(id, lv - 0.5)
+			for k: String in ["tempo", "openings", "lapse", "warn"]:
+				check(float(mid[k]) <= float(easy[k]) and float(mid[k]) >= float(hard[k]), "%s: %s halfway" % [id, k])
+		check(Rivals.ai_cfg_at(id, 1.0) == Rivals.ai_cfg(id, 1) and Rivals.ai_cfg_at(id, 2.0) == Rivals.ai_cfg(id, 2), "%s: a whole step is the level itself" % id)
+
+
+## What a player loses on Expert has to be something a hand could have answered: seen 0.30 s before, by somebody free to move.
+## 0.77 was the share before quick strikes became more frequent; docs/BALANCE.md has the measured one.
+func test_expert_can_be_answered() -> void:
+	var all := 0.0
+	var could := 0.0
+	for id: String in Rivals.ORDER:
+		for s in 4:
+			var r := DuelSim.run({"rival": id, "level": 2, "seed": 60 + s, "style": ["plain", "earth", "fire", "air"][s], "skill": 0.5, "measure": true})
+			for x: Dictionary in r.measure.warn:
+				if int(x.on) == 1 and int(x.by) == 2:
+					all += float(x.damage)
+					could += float(x.damage) if x.could[1] else 0.0
+	note("Expert: %.0f %% of %.0f damage could be answered" % [100.0 * could / all, all])
+	check(could / all >= 0.77, "%.0f %% of the damage gives 0.30 s" % (100.0 * could / all))
 
 
 ## Rivals get the player's body: same health, Focus, speed and costs at every level.

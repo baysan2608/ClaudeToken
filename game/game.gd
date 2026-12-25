@@ -1175,8 +1175,9 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 		Sim.Element.EARTH:
 			label = "THROW" if held else "LIFT"
 		Sim.Element.WATER:
-			label = "STREAM" if held else "DRAW"
-			ok = held != null or player.water_carried >= 1.0 or _water_in_reach()
+			var ice := held == null and ActWater.ice_target(world, player, world.aim_dir(player, intents.get(player.id, ActorIntent.new()))) != null
+			label = ("THROW" if held.phase == Sim.Phase.FROZEN else "STREAM") if held else ("SEIZE" if ice else "DRAW")
+			ok = held != null or ice or player.water_carried >= 1.0 or _water_in_reach()
 		Sim.Element.FIRE:
 			if held and held.is_stone():
 				label = "POUR" if held.phase == Sim.Phase.MOLTEN else "HEAT"

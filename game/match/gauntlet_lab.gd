@@ -51,7 +51,7 @@ static func play(setting: int, style: String, skill: float, seed_value: int) -> 
 	var fav: Dictionary = {"plain": 0, "earth": 0, "water": 1, "fire": 2, "air": 3}
 	while not g.over:
 		var r := DuelSim.run({"rival": Rivals.ORDER[g.fight], "level": Gauntlet.level_of(g.fight, setting), "seed": seed_value * 13 + g.fight,
-			"style": style, "skill": skill, "kit": KIT, "health": g.health, "boons": g.boons})
+			"met_at": Gauntlet.step_of(g.fight, setting), "style": style, "skill": skill, "kit": KIT if style != "plain" else {}, "health": g.health, "boons": g.boons})
 		var m := DuelMatch.new()
 		m.level = Gauntlet.level_of(g.fight, setting)
 		m.to_win = 1

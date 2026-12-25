@@ -71,16 +71,37 @@ func test_harder_settings_are_worth_more_and_are_harder() -> void:
 	var last := -1.0
 	for s in 3:
 		var g := Gauntlet.create(s, 1)
-		var levels := 0
+		check(Gauntlet.step_of(4, s) == float(s), "the last fight is fought at the run's own level")
 		for i in 5:
-			levels += Gauntlet.level_of(i, s)
-			check(i == 0 or Gauntlet.level_of(i, s) >= Gauntlet.level_of(i - 1, s), "it never gets easier")
+			if i > 0:
+				check(Gauntlet.step_of(i, s) > Gauntlet.step_of(i - 1, s) or s == 0, "every fight is harder than the last")
+			check(s == 0 or Gauntlet.step_of(i, s) >= Gauntlet.step_of(i, s - 1), "and than the same one a setting below")
 			g.record(_won(), 50.0)
 			if not g.over:
 				g.choose(g.offer[0])
 		check(g.points > last, "setting %d scores more (%.0f)" % [s, g.points])
 		last = g.points
 		check(g.grade() == (2 if s == 0 else 3), "relaxed: silver at most")
+
+
+## The run's step reaches the rival who is met, through the fighter the run has sent in.
+func test_the_rival_takes_the_step_of_the_run() -> void:
+	for at in [0, 2, 4]:
+		var g := Gauntlet.create(1, 1)
+		g.fight = at
+		var id := g.fight_id()
+		var r := Scenarios.build(id, Progression.new(), 1)
+		var p: ActorState = r.player
+		g.enter(p, DuelMatch.from_def(Gauntlet.def(id)))
+		var ai := AiBrain.new(r.world, r.opponent, r.ai_cfg, 3)
+		ai.begin_round()
+		var want := Rivals.ai_cfg_at(Rivals.ORDER[at], Gauntlet.step_of(at, 1))
+		for k: String in ["tempo", "openings", "lapse", "reaction"]:
+			near(float(ai.cfg[k]), float(want[k]), 1e-9, "fight %d: %s" % [at + 1, k])
+		p.met_at = -1.0
+		var other := AiBrain.new(r.world, r.opponent, r.ai_cfg, 3)
+		other.begin_round()
+		near(float(other.cfg.tempo), float(r.ai_cfg.tempo), 1e-9, "an ordinary duel is left alone")
 
 
 func test_one_round_decides_and_carried_health_is_not_damage() -> void:

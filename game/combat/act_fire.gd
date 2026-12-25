@@ -381,6 +381,7 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR and w.perfect_guard(t) and t.forward().dot(dir) < 0.15:
 			# Wind in the face of a flame at the right moment: it goes back where it came from.
 			w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "flame", "kind": "fire"})
+			w.reward_turn(t, "flame")
 			t.blocked_tick = w.tick
 			inst.data["recoil"] = CombatWorld.RECOIL
 			w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": FLAME_BACK * float(d.heavy_damage if heavy else d.damage),

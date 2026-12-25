@@ -36,11 +36,11 @@ action goes through `ActorIntent`. They see threats only after a reaction delay.
 |---|---|---|---|---|
 | Relaxed | 0.48 s | 42 % | slow, few combos; lets you get up and come close | long |
 | Standard | 0.34 s | 28 % | personality as written | normal |
-| Expert | 0.26 s | 5 % | fast, chains, punishes | short |
+| Expert | 0.26 s | 7 to 21 % | fast, chains, punishes | short |
 
 **Quick strikes are announced.** Flare, gust and lash take 0.08 to 0.15 s from the first movement to the blow. Before the button is pressed
 the rival sinks into a ready pose, their element gathering and growing in the hand, with a sound of its own (`telegraph` event with `move`), so that the whole warning is `warn` in
-`Rivals.LEVELS`: 0.5 s on Relaxed, 0.37 s on Standard; on Expert there is only the movement. Stepping out of reach is an answer: except on
+`Rivals.LEVELS`: 0.5 s on Relaxed, 0.37 s on Standard, 0.32 s on Expert. Stepping out of reach is an answer: except on
 Relaxed they then keep the blow back.
 
 The level is one setting for all duels (`Progression.difficulty`). An id can pin it: `duel_mason@2`.
@@ -75,10 +75,11 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.
 
-- Mason, Tide, Ember, Vane, Warden, **one round each**. Levels by the difficulty setting: Relaxed throughout; Standard 0 0 1 1 1; Expert 1 1 1 2 2.
+- Mason, Tide, Ember, Vane, Warden, **one round each**. The run climbs from one level to the next in even steps
+  (`Gauntlet.LADDER`): Relaxed throughout; Standard from Relaxed to Standard; Expert from Standard to Expert. Only the last fight is the full duel.
 - Health stays as the fight left it, plus 45 after a win. One defeat ends the run.
 - After each of the first four wins: one of three boons, each of another element, none twice (`COMBAT_SPEC.md` 10).
-- Points: the duel's own score of every fight won, times 0.75, 1 or 1.25 by its level. The best run is saved (`[path] best_score`).
+- Points: the duel's own score of every fight won, times 0.75 on Relaxed, 1 on Standard, 1.25 on Expert and in between on the steps. The best run is saved (`[path] best_score`).
   All five beaten: a medal by the plain scores' average, same limits as a duel, silver at most on Relaxed.
 - A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there.
 - `match_info.gauntlet`: `fight, fights, beaten, over, cleared, setting, offer, boons, health, mended, next_rival, points, score, medal, time, damage_taken,

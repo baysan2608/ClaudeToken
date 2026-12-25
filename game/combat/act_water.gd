@@ -4,6 +4,10 @@ extends RefCounted
 ## technique. Water must come from somewhere: the pool, a puddle or the 6 kg
 ## waterskin (refilled by standing in the pool). Quantities are tracked exactly.
 
+const ICE_GATHER := 1.6         # m round a piece of ice within which its fragments come along ...
+const ICE_FULL := 4.0           # ... up to a whole lance (kg)
+const ICE_SEEK := 0.6           # s of reaching for ice that somebody stronger holds: then the hands go for water
+const ICE_LIFT := 0.12          # s in the hands before it can fly
 const TAP_DRAW := 0.25          # s: a tapped technique still draws this long: a splash, not a drop
 
 
@@ -67,8 +71,14 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 			inst.data["aim"] = w.aim_dir(a, it)
 			inst.data["aim_active"] = it.aim_active
 			inst.data["face"] = inst.data.aim
-			_draw(w, a, inst, it)
 			var b := w.held(a)
+			if b == null and _seek_ice(w, a, inst, it):
+				return
+			if b != null and b.phase == Sim.Phase.FROZEN:
+				_hold_ice(w, a, inst, it, b)
+				return
+			_draw(w, a, inst, it)
+			b = w.held(a)
 			if b != null:
 				var sway := sin(inst.total * 5.0) * 0.25
 				var side := a.forward().cross(Vector3.UP)
@@ -91,6 +101,57 @@ static func on_interrupt(w: CombatWorld, a: ActorState, inst: ActionInst, reason
 
 
 # ---------------------------------------------------------------------------
+
+static func _ice_filter(b: MatBody) -> bool:
+	return b.is_water() and b.phase == Sim.Phase.FROZEN and (b.form == Sim.Form.SHARD or b.form == Sim.Form.CHUNK) and b.mass > 0.3
+
+
+## Ice this technique would take in hand: a lance on its way here first, then a piece lying nearer than the water's edge.
+static func ice_target(w: CombatWorld, a: ActorState, dir: Vector3) -> MatBody:
+	var b := w.find_body(a, dir, float(Moves.DEFS.water_tech.reach), 65.0, func(x: MatBody) -> bool:
+		return _ice_filter(x) and x.controller != a.id and not (x.is_projectile() and x.attack_owner == a.id))
+	if b == null or (b.is_projectile() and b.vel.dot(a.chest() - b.pos) > 0.0):
+		return b
+	var edge := w.arena.nearest_water(a.pos)
+	return b if Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z).length() < Vector2(edge.x - a.pos.x, edge.z - a.pos.z).length() else null
+
+
+## Water that is hard already is seized like a stone. True while there is something to reach for.
+static func _seek_ice(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> bool:
+	if inst.t > (ICE_SEEK if it.tech_held else TAP_DRAW):
+		return false
+	var b := w.get_body(int(inst.data.get("ice", -1)))
+	if b == null or not _ice_filter(b):
+		b = ice_target(w, a, w.aim_dir(a, it))
+		if b == null:
+			return false
+		inst.data["ice"] = b.id
+		w.emit("target_body", {"actor": a.id, "body": b.id})
+	w.request_grip(a, b, w.grip_strength(a, b, 0.85, float(inst.def.reach)), "seize_ice")
+	return true
+
+
+static func _hold_ice(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent, b: MatBody) -> void:
+	if not inst.data.has("in_hand"):
+		inst.data["in_hand"] = 0.0
+		w.spend_focus(a, minf(a.focus, float(inst.def.cost)))
+		# What broke when it struck becomes one lance again.
+		for o in w.bodies:
+			if o != b and o.alive and o.controller < 0 and o.attack_id == 0 and _ice_filter(o) and o.mass + b.mass <= ICE_FULL + 0.01 \
+					and Vector2(o.pos.x - b.pos.x, o.pos.z - b.pos.z).length() < ICE_GATHER:
+				w.merge_bodies(b, o)
+		b.form = Sim.Form.SHARD
+	inst.data["in_hand"] = float(inst.data.in_hand) + Sim.DT
+	b.hold_point = a.pos + Vector3(0, 1.3, 0) + a.forward() * 0.8
+	if it.tech_held or float(inst.data.in_hand) < ICE_LIFT:
+		return
+	w.set_phase(a, inst, ActionInst.P.ACTIVE)
+	var spd := float(inst.def.ice_speed)
+	var weight := sqrt(clampf(b.mass / ICE_FULL, 0.0, 1.0))
+	b.max_life = Sim.REMNANT_LIFETIME
+	w.release_body(a, ActEarth.launch_vel(b.pos, ActEarth._throw_target(w, a, inst), spd), true, float(inst.def.ice_damage) * weight, float(inst.def.ice_balance) * weight)
+	w.emit("launch", {"actor": a.id, "body": b.id, "speed": spd, "kind": "ice"})
+
 
 static func _draw(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 	var b := w.held(a)

@@ -6,6 +6,7 @@ extends RefCounted
 
 const LIGHT_MASS := 30.0
 const OPEN_WIND_MASS := 46.0     # with the boon of that name
+const WIND_BACK := 0.6           # share of a cyclone that a wall raised at the last moment throws back
 
 
 static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
@@ -101,6 +102,8 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	var cone := float(d.heavy_cone) if heavy else float(d.cone)
 	var knock := float(d.heavy_knock) if heavy else float(d.knock)
 	var dir: Vector3 = inst.data.face
+	if heavy and _breaks_on_stone(w, a, inst, dir, rng_m, cone):
+		return
 	w.emit("gust", {"actor": a.id, "dir": dir, "range": rng_m, "heavy": heavy})
 	for t in w.actors_in_cone(a, dir, rng_m, cone):
 		w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id,
@@ -133,6 +136,7 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 						b.hit_set.clear()
 						b.hit_set[a.id] = true
 						w.emit("deflect", {"actor": a.id, "body": b.id, "verb": "gust", "kind": "stone"})
+						w.reward_turn(a, "gust", b.id)
 					else:
 						# Heavy: small trajectory bend only (impulse / mass).
 						b.vel += dir * (60.0 / b.mass)
@@ -140,3 +144,28 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 				elif b.mass < light:
 					b.vel += dir * (knock * 12.0 / maxf(b.mass, 1.0)) + Vector3(0, 1.0, 0)
 					b.on_ground = false
+
+
+## A cyclone needs somewhere to go. A wall that comes up in front of somebody just as it arrives (a perfect Earth guard) throws it
+## back in the face of whoever called it.
+static func _breaks_on_stone(w: CombatWorld, a: ActorState, inst: ActionInst, dir: Vector3, rng_m: float, cone: float) -> bool:
+	for t in w.actors:
+		if t.team == a.team or t.health <= 0.0 or not t.grounded or not t.guarding or w.guard_element(t) != Sim.Element.EARTH or not w.perfect_guard(t):
+			continue
+		var to := Vector3(t.pos.x - a.pos.x, 0, t.pos.z - a.pos.z)
+		if to.length() > rng_m + Sim.ACTOR_RADIUS or to.normalized().dot(dir) < cos(deg_to_rad(cone)) or t.forward().dot(dir) > 0.15:
+			continue
+		if not w.arena.has_los(a.chest(), t.chest()):
+			continue
+		# Two winds, so that what is seen is what happens: one that ends at the wall ("broken"), and one that goes home.
+		w.emit("gust", {"actor": a.id, "dir": dir, "range": maxf(0.6, to.length() - ActCommon.WALL_DIST - 0.2), "heavy": true, "broken": true})
+		w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "wind", "kind": "air"})
+		w.emit("gust", {"actor": t.id, "dir": -to.normalized(), "range": to.length(), "heavy": true, "returned": true})
+		w.reward_turn(t, "wind")
+		t.blocked_tick = w.tick
+		inst.data["recoil"] = CombatWorld.RECOIL
+		w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": WIND_BACK * float(inst.def.heavy_damage),
+			"balance": WIND_BACK * float(inst.def.heavy_balance), "knock": -dir * WIND_BACK * float(inst.def.heavy_knock) + Vector3(0, 1.5, 0),
+			"kind": "air", "from": t.chest(), "unblockable": true})
+		return true
+	return false

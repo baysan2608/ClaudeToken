@@ -550,6 +550,28 @@ func test_outcome_words_are_sparing() -> void:
 	check_eq(hud._feed, "PERFECT", "so is a perfect deflect")
 
 
+## Turning the rival's matter pays Focus and poise: the player is told every time, in a word and on the Focus bar.
+func test_turning_their_matter_is_told() -> void:
+	for q: Array in [["catch", "", "CAUGHT"], ["redirect", "perfect_deflect", "SENT BACK"], ["water_return", "perfect_deflect", "SENT BACK"],
+			["wind", "perfect_deflect", "SENT BACK"], ["flame", "perfect_deflect", "PERFECT"], ["gust", "deflect", "DEFLECTED"], ["bolt", "lightning_redirect", "RETURNED"]]:
+		var hud := make_hud("phone")
+		hud.player_id = 1
+		var evs: Array[Dictionary] = []
+		if q[1] != "":
+			evs.append({"type": q[1], "actor": 1, "verb": q[0]})
+		evs.append({"type": "turned", "actor": 1, "verb": q[0], "body": -1, "focus": 10.0})
+		if q[1] == "perfect_deflect":
+			hud.flash("perfect")               # FxDirector handles the events first
+		hud.observe(evs)
+		check(hud._feed_t > 0.0 and hud._feed == q[2], "%s: '%s' is called out (%s)" % [q[0], q[2], hud._feed])
+		check(hud._turn_t > 0.0, "%s: the Focus bar lights up" % q[0])
+		var other := make_hud("phone")
+		other.player_id = 1
+		var theirs: Array[Dictionary] = [{"type": "turned", "actor": 2, "verb": q[0], "body": -1, "focus": 10.0}]
+		other.observe(theirs)
+		check(other._feed_t == 0.0 and other._turn_t == 0.0, "%s: not when the rival does it" % q[0])
+
+
 func test_key_strip_toggles_with_h() -> void:
 	var hud := make_hud("ipad")
 	var ev := InputEventKey.new()

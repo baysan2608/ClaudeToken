@@ -108,11 +108,13 @@ func test_a_strong_pulse_is_never_swallowed_by_a_weak_one() -> void:
 	check(not Haptics.strike(0.92), "an equal one waits: no rattling")
 
 
-## From the first sign to the blow, by level: 0.5 s on Relaxed, 0.35 to 0.4 s on Standard, the move alone on Expert.
+## From the first sign to the blow, by level: 0.5 s on Relaxed, 0.35 to 0.4 s on Standard (Vane's wind 0.48 s), and on Expert just what a
+## practised hand needs, 0.30 to 0.35 s. (Expert had no announcement at all until its damage could no longer be answered: docs/BALANCE.md.)
 func test_quick_strikes_are_announced_by_level() -> void:
 	var play := {"ember": "flare", "vane": "gust", "tide": "lash"}
-	var want := [Vector2(0.47, 0.53), Vector2(0.35, 0.40), Vector2(0.07, 0.17)]
+	var want := [Vector2(0.47, 0.53), Vector2(0.35, 0.49), Vector2(0.30, 0.35)]
 	for id: String in play:
+		var last := INF
 		for lv in 3:
 			var h := SimHarness.new(4)
 			var rv := Rivals.get_def(id)
@@ -136,7 +138,9 @@ func test_quick_strikes_are_announced_by_level() -> void:
 					break
 			var warn := hit * Sim.DT
 			check(warn >= want[lv].x and warn <= want[lv].y, "%s@%d: %s lands %.2f s after the first sign" % [id, lv, play[id], warn])
-			check(h.has_event("telegraph", "move", play[id]) == (lv < 2), "%s@%d: a sound of its own only where there is time for it" % [id, lv])
+			check(warn < last, "%s: shorter on every harder level" % id)
+			last = warn
+			check(h.has_event("telegraph", "move", play[id]), "%s@%d: with a sound of its own" % [id, lv])
 
 
 ## Stepping back during the announcement is an answer: they don't swing at the air (except on Relaxed, where that opens them).

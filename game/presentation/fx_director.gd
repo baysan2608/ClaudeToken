@@ -431,6 +431,16 @@ func _event(e: Dictionary) -> void:
 		"control_won":
 			if e.get("verb", "") in ["seize", "magma_grip", "acquire"]:
 				audio.play("stone_rip", _bpos(e.body), -6.0)
+			elif e.get("verb", "") == "seize_ice":
+				audio.play("freeze", _bpos(e.body), -4.0)
+		"turned":
+			# Their matter is mine now. Sending it back has its own sound and flash (perfect_deflect, deflect); a catch has these.
+			if e.get("verb", "") == "catch":
+				audio.play("deflect", _apos(a), -2.0)
+				_haptic("deflect", a)
+				var got := world.get_body(int(e.get("body", -1)))
+				if got != null and got.is_water():
+					_frost(got.pos)
 		"control_fail":
 			if e.get("reason", "") == "mass":
 				audio.play("control_lost", _apos(a))

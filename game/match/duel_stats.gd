@@ -130,7 +130,10 @@ func _bodies(now: int) -> void:
 			start = now
 		_src[b.attack_id] = {"by": a.id, "move": nm, "start": start}
 		var m: Dictionary = _matter.get_or_add(b.id, {"by": -1, "steps": {}})
+		if m.has("from") and int(m.from) != a.id and nm != "redirect" and nm != "gust_return":
+			_add(out.hands[a.id], "rethrown", 1.0)       # the other side threw it last: now it is on its way to them
 		m.by = a.id
+		m["from"] = a.id
 
 
 func _event(e: Dictionary, now: int) -> void:
@@ -163,7 +166,7 @@ func _event(e: Dictionary, now: int) -> void:
 			_add(out.taken[id], "burn", 3.0)
 		"perfect_deflect":
 			_busy = now
-			_add(out.hands[id], {"redirect": "redirect", "flame": "flame_back"}.get(e.get("verb", ""), "perfect"), 1.0)
+			_add(out.hands[id], {"redirect": "redirect", "water_return": "water_return", "flame": "flame_back", "wind": "wind_back"}.get(e.get("verb", ""), "perfect"), 1.0)
 		"lightning_redirect":
 			_add(out.hands[id], "bolt_return", 1.0)
 		"deflect":

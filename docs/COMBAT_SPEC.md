@@ -42,6 +42,8 @@ control (`controller`, `authority`, `residual_owner/authority`), attack instance
   Used by ice shatter and wall crumble.
 * **Merge** (`merge_bodies`): larger absorbs smaller; mass, heat (exact thermal energy) and momentum conserved;
   absorbed id recorded. Used by puddles and pool.
+* A **puddle** has a radius of 0.35·mass^⅓ m (0.3 to 2.2): 4 kg reach 0.56 m, a full stream 0.64 m, 14 kg 0.84 m. It is where one gets wet and what current
+  runs through, so it is drawn as wide as it counts.
 * Caps: 32 bodies, 8 puddles, 6 inert remnants (oldest decays back into the ground; the ledger records it).
 
 ## 4. Thermal rules (`Thermal`)
@@ -69,6 +71,23 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
 * Mass above the fighter's control limit (80 kg) always fails with `control_fail(mass)`.
 * Catching a moving body transfers momentum: pushback on the catcher and Focus ∝ impulse.
 * Releasing as an attack creates a **new attack instance**; each actor can be hit once per instance (`hit_set` + `hits_taken`).
+
+### 5a. Turning their matter
+
+* **It pays.** Whoever makes the other's attack their own gets 10 Focus and 15 Balance at once (`CombatWorld.TURN_FOCUS`, `TURN_POISE`;
+  event `turned {actor, verb, body, focus}`): a stone returned by a perfect guard (`redirect`), a lance or stream (`water_return`), a flying stone or lance seized out of
+  the air (`catch`), a projectile blown home (`gust`), a flame or a bolt sent back (`flame`, `bolt`), a cyclone thrown back (`wind`).
+  An ordinary block pays nothing.
+* **Like answers like.** A perfect Earth guard returns stone, a perfect Water guard returns ice and streams (`perfect_deflect`, verb `water_return`),
+  a perfect Air guard flame, a perfect Fire guard (with *redirect current*) the bolt. Every other perfect guard only turns the thing aside.
+* **Ice is seized like stone.** The Water technique takes a lance on its way here, else a piece of ice nearer than the water's edge (7.5 m, 65°),
+  before it draws water (`ActWater.ice_target`). Fragments within 1.6 m join it up to 4 kg; it is thrown at 20 m/s for 13 damage and 24 Balance, less when lighter, and
+  costs 6 Focus. If somebody stronger holds the ice for 0.6 s, the hands go for water. Ice that thaws in the hands is held water.
+* **A cyclone breaks on a wall raised in time.** A perfect Earth guard throws 60 % of its damage, Balance and push back at the blower, who also
+  recovers 0.14 s later (`perfect_deflect`, verb `wind`). It is told as two winds: `gust {broken}` of the blower ends at the wall, `gust {returned}` of the
+  defender goes home. A gust, or a wall that has stood longer than 0.18 s, changes nothing.
+* **A seized stone costs what a ripped one does**: 6 Focus, once, when it is in hand. One caught out of the air gives 10 back.
+* **A heave is aimed at where a walking target will be** (80 % of the flight, up to 3 m/s). Whoever changes their step is missed.
 
 ## 6. Actions
 
@@ -136,10 +155,11 @@ contests use the hysteresis margin; partial cooling leaves a slower, softened wa
 Built once per discharge. Nodes: pool, metal plate, liquid puddles, actors standing on them. Edges only by geometric contact
 (puddle overlaps pool/plate/another puddle). Pool and plate do **not** touch in the lab, so they are separate unless puddles bridge them.
 Stone, lava and ice never conduct. Charge ≥0.65 s (visible aim line + sound), range 14 m, cost 22 Focus.
-Direct hit 23 (+40% if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
+Direct hit 22 (+25 % if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
 the caster included if they stand in the connected water. One hit per actor per bolt. Barriers (arena walls, earth walls) stop it.
 Counters: break line of sight, leave the water/metal, **grounded stance** (*game rule*: Earth guard on stone takes 40%),
 or **redirect** (*redirect current* technique + Fire element + guard within the perfect window → bolt returns at 80%).
+A rival's bolt keeps a **beat**: it comes 0.55 / 0.40 / 0.28 s (Relaxed / Standard / Expert) after the crackle (`charge_ready`), always.
 
 ## 9. Opponent
 
@@ -149,7 +169,23 @@ reaction delay (default 0.28 s ± jitter), decides once per threat, pays the sam
 
 Personality and level come from `Rivals` (`ai_cfg`). What a brain knows about its opponent it has seen after its delay: a flurry
 (`rhythm`, `read`: it covers up and strikes back, or steps out of the line), a swing with no Focus behind it, a lance being frozen or water held up
-(the moment of release then takes 40 % less time to read). On Relaxed (`mercy`) it lets somebody it has hit find their feet and does not run away.
+(the moment of release then takes 40 % less time to read).
+Rivals seek the deep exchanges: Mason and Tide seize what flies at them, Tide and Warden throw their broken ice again (`recall`), Ember and Warden
+walk to a stone to melt it, Warden follows a soaking with the bolt (again after 9 s at the earliest), and
+whoever has the bolt takes it at once, 4 s after their last, when the other has stood on something that conducts for a reaction time. Three plays in one breath at the most, then a
+pause. Somebody whose own throw is turned stands open for a moment (`stare`: 0.35 of their opening). A heave is held up to 0.9 s until its target
+commits to something. `Rivals.PITCH` holds each rival's own share of a level, so that the path climbs; every rival is at least as hard in tempo, openings,
+lapses, warning and judgement on each level as on the one below (tested). On Relaxed (`mercy`) it lets somebody it has hit find their feet and does not run away.
+
+### 9a. Warning
+
+A quick strike is announced by a ready stance before the button is pressed: 0.50 / 0.37 / 0.32 s from the first sign to the blow on Relaxed, Standard and
+Expert (Vane 0.48 on Standard). Expert had none; a hand needs 0.30 s, so nothing shorter would have been an answer.
+
+### 9b. Steps
+
+A fight of the Gauntlet lies between two levels: `ActorState.met_at` (0 Relaxed, 1 Standard, 2 Expert) makes `AiBrain.begin_round` read
+`Rivals.ai_cfg_at`, which mixes the numbers of the two. The rounds of a duel leave it at -1.
 
 ## 10. Gauntlet boons
 
