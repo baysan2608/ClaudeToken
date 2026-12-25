@@ -179,18 +179,21 @@ func objective_text() -> String:
 	return UiText.objective(String(scenario.get("id", "")), objective)
 
 
-## Duels name themselves and lessons have their card: neither needs the banner or the reminder.
+## Duels name themselves, trials state their terms before they start and lessons have their card: only a drill needs the
+## banner. A trial keeps the reminder.
 func banner_visible() -> bool:
-	return _banner_t > 0.0 and not banner_blocked and not _own_words()
+	return _banner_t > 0.0 and not banner_blocked and not _own_words() and not trial_info.active
 
 
 func _own_words() -> bool:
 	return match_info.active or lesson_info.active
 
 
-## The gauges are up: always, except while a match is between rounds or a trial shows its result.
+## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, or a lesson
+## says that it is done.
 func bars_visible() -> bool:
-	return not (match_info.active and match_info.phase != "fight") and not (trial_info.active and trial_info.done)
+	return not (match_info.active and match_info.phase != "fight") and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+		and not (lesson_info.active and lesson_info.done)
 
 
 ## The state of play for this frame.
@@ -202,6 +205,8 @@ func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> vo
 	lesson_card.update(l, dt)
 	_layout()
 	match_hud.lane = _lane
+	match_hud.figure = fighter_rect()
+	match_hud.device = device
 	match_hud.show_state(m, t, l, dt)
 	_point()
 	_lay_ok = false
@@ -360,7 +365,10 @@ func _draw() -> void:
 		_match_strip(_strip_r)
 	elif trial_info.active:
 		_trial_strip(_strip_r)
-	if _lesson_r.has_area():
+	if _lesson_r.has_area() and lesson_card.folded():
+		_strip(_lesson_r, 1.0)
+		lesson_card.draw_line(self, _lesson_r, u)
+	elif _lesson_r.has_area():
 		_card(_lesson_r, 1.0)
 		lesson_card.draw(self, _lesson_r, u)
 	elif banner_visible():
@@ -411,7 +419,8 @@ func _layout() -> void:
 			_end = _cards[-1].end.y + 0.3 * _u
 		lesson_card.open_list = _sr.size.y > 100.0 * _u
 		var lw := card_width()
-		_lesson_r = Rect2(column_x(lw), _end, lw, lesson_card.height(lw, _u))
+		var ls := lesson_card.line_size(_column_w, _u) if lesson_card.folded() else Vector2(lw, lesson_card.height(lw, _u))
+		_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
 		_cards.append(_lesson_r)
 		_end = _lesson_r.end.y
 	elif banner_blocked:
@@ -778,7 +787,7 @@ func reminder() -> Dictionary:
 	if _own_words():
 		return {"line": "", "done": false, "n": 0, "of": 0}
 	if trial_info.active:       # fought again for a better time it still counts, mastered or not
-		return {"line": UiText.short_objective(trial_info.id, trial_info.text), "done": false, "n": trial_info.count, "of": trial_info.goal if int(trial_info.goal) > 1 else 0}
+		return {"line": UiText.short_objective(trial_info.id, ""), "done": false, "n": trial_info.count, "of": trial_info.goal if int(trial_info.goal) > 1 else 0}
 	var ch := _challenge
 	var line := UiText.short_objective(String(scenario.get("id", "")), objective)
 	if ch.done:

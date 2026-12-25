@@ -62,3 +62,6 @@ tests at four device sizes; no real thumb has tried these values yet.
 | 32 | Low ledges hid the player's feet | up to 0.4 rad of lift when a ledge is in the way | Feet hidden 2 to 5 % in duels; what is left is mostly the 1.65 m columns |
 | 33 | Mashing ATTACK or GUARD at the end of a duel could start the next one unread | results answer only to their buttons, which wake 1.1 s after the card appears | No accidental rematch (tested) |
 | 34 | A finished lesson waited 4 s with nothing on screen but the objective line | done beat with the name of what follows, on after 3.2 s | Title to first duel without opening a menu (tested) |
+| 35 | The lesson card covered the stone the lesson teaches to block | the card is read first (3 s, launcher and partner wait), then folds to one line; back after two misses or 15 s without progress | No stone passes under the interface in any launcher lesson, phone and SE, both hands (tested) |
+| 36 | A trial's clock ran while its banner covered the clock and the rival | terms first, clock at 0.0 for 4 s (1.8 s on another attempt), a tap or an attack starts it | Limits count from "Go" (tested) |
+| 37 | Left-handed, the player stood under the attack cluster | the follow camera is mirrored (`HandedCamera`) | At rest the player is clear of every button, phone and SE, both hands (tested) |

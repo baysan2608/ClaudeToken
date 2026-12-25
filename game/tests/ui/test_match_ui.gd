@@ -17,6 +17,26 @@ func _progress(done_until: String = "les_move") -> Progression:
 	return pr
 
 
+## The real game on a reference screen with its touch controls.
+func _game_on(sc: String, lefty: bool) -> Game:
+	settings.left_handed = lefty
+	settings.reduced_motion = true
+	var vp := make_screen(sc)
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	vp.add_child(g)
+	g.progress = _progress()
+	g.hub.force_touch_ui = true
+	g.hub._touch_wanted = true
+	g.hub._refresh_touch_visibility()
+	g.hub.touch.configure_layout(SCREENS[sc][0], SCREENS[sc][2], SCREENS[sc][1])
+	return g
+
+
+func _tick(g: Game) -> void:
+	g._physics_process(Sim.DT)
+	g._process(Sim.DT)
+
+
 func _find(n: Node, pred: Callable) -> Array[Node]:
 	var out: Array[Node] = []
 	for c in n.get_children():
@@ -58,17 +78,19 @@ func _match(phase: String, won: bool = true, rival: String = "warden", round_no:
 	return a.match_info()
 
 
-func _trial(done: bool, time: float = 17.4) -> Dictionary:
-	return {"active": true, "id": "conduction", "title": "Storm's Path", "text": "Hit 2 targets with one bolt through water", "unlock": "lightning", "count": 1, "goal": 3,
+func _trial(done: bool, time: float = 17.4, wait: float = 0.0, id: String = "conduction") -> Dictionary:
+	return {"active": true, "id": id, "title": Scenarios.get_def(id).title, "text": "Hit 2 targets with one bolt through water", "unlock": "lightning", "count": 1, "goal": 3,
+		"wait": wait, "wait_s": GameActivity.TRIAL_INTRO_S, "new_best": false,
 		"time": time, "gold": 14.0, "silver": 28.0, "done": done, "first": true, "result_time": 1.5, "medal": "silver" if done else "", "best_medal": "", "best_time": 16.2, "next_id": "les_current"}
 
 
-func _lesson(id: String, step: int) -> Dictionary:
+func _lesson(id: String, step: int, reading: bool = true) -> Dictionary:
 	var l := LessonTracker.from_def(Scenarios.get_def(id))
 	l.step = step
 	var d := l.info()
 	d["next_id"] = "les_guard"
 	d["next_in"] = 2.0
+	d["reading"] = reading
 	return d
 
 
@@ -107,10 +129,23 @@ func test_result_card_says_what_counts() -> void:
 	var hud := make_hud("phone")
 	var won := _match("result")
 	won.medal = "silver"
-	won.medal_hint = "Gold: 9 points, take less damage"
 	hud.show_activity(won, NONE, NONE, 0.0)
 	var t := _texts(hud.match_hud._card)
-	check(t.contains("VICTORY") and t.contains("against Warden") and t.contains("points, "), "headline, score and what the next medal takes:\n" + t)
+	check(t.contains("VICTORY") and t.contains("against Warden") and t.contains("Gold from 78") and t.contains("take less damage"), "headline, what the next medal takes and what cost most:\n" + t)
+	check(t.contains("Damage taken") and t.contains("Perfect guards") and not t.contains("New best"), "the numbers have full names")
+	var pts := MatchHud.rounded_points(won)
+	check(pts.fight_time < 0 and pts.damage_taken < pts.fight_time and pts.perfects > 0, "each number says what it did: %s" % pts)
+	check_eq(100 + pts.fight_time + pts.damage_taken + pts.perfects, roundi(won.score), "and they add up to the score")
+	for v: int in pts.values():
+		check(t.contains("%+d" % v), "%+d is on the card" % v)
+	won.new_best = true
+	won.medal = "gold"
+	won.score = 90.0
+	hud.match_hud._card.queue_free()
+	hud.match_hud._card = null
+	hud.show_activity(won, NONE, NONE, 0.0)
+	t = _texts(hud.match_hud._card)
+	check(t.contains("New best") and t.contains("90 points. Gold"), "a gold win says so, and so does a record:\n" + t)
 	check(not t.contains("Chapter 2"), "going back to an earlier chapter opens nothing")
 	hud.show_activity(_match("result", false), NONE, NONE, 0.0)
 	t = _texts(hud.match_hud._card)
@@ -243,6 +278,141 @@ func test_lesson_step_is_ticked_before_the_next() -> void:
 	check(not c.ticked() and c.shown_step() == 1, "a lesson picked up half way ticks nothing")
 	check(UiText.lesson_hint("les_move", 0, "x", "touch").contains("look"), "Footwork teaches looking around as well")
 	check_eq(UiText.lesson_hint("les_guard", 0, "Hold GUARD: with Earth", "keys"), "Hold Guard (K): with Earth", "a keyboard gets its keys")
+
+
+func test_lesson_card_folds_and_comes_back() -> void:
+	settings.reduced_motion = true
+	var g := _game()
+	g.progress = _progress()
+	g.load_scenario("les_guard")
+	var a := g.activity
+	check(a.explaining() and g.lesson_info().reading, "a lesson begins with its card open")
+	var wait := g._launch_t
+	for i in 60:
+		_tick(g)
+	check(is_equal_approx(g._launch_t, wait), "and nothing is launched meanwhile")
+	for i in int(GameActivity.READ_S * 60.0) - 58:
+		_tick(g)
+	check(not a.explaining() and g.hud.lesson_card.folded() and g._launch_t < wait, "then it folds and the launcher starts")
+	for i in GameActivity.MISSES:
+		check(not a.explaining(), "miss %d" % i)
+		g.player.health -= 10.0
+		a._reading(g, a.lesson.current(), "", [] as Array[Dictionary])
+	check(a.explaining(), "two misses open it again")
+	a._reading(g, a.lesson.current(), "progress", [] as Array[Dictionary])
+	check(not a.explaining(), "getting it right folds it")
+	a._reading(g, a.lesson.current(), "step", [] as Array[Dictionary])
+	check(a.explaining(), "the next step is explained")
+	a._read_t = 0.0
+	a._stuck_t = GameActivity.STUCK_S
+	a._reading(g, a.lesson.current(), "", [] as Array[Dictionary])
+	check(a.explaining(), "so is one that leads nowhere")
+	for sc: String in SCREENS:
+		for lefty: bool in [false, true]:
+			var hud := make_hud(sc, lefty)
+			for l: Dictionary in TrainingPath.LESSONS:
+				for i in (l.steps as Array).size():
+					hud.show_activity(NONE, NONE, _lesson(l.id, i, false), 10.0)
+					hud._layout()
+					var u := Hud.hud_unit(hud.get_viewport())
+					check(hud._lesson_r.size.y <= 5.0 * u, "%s %s step %d: one line (%.1f mm)" % [sc, l.id, i, hud._lesson_r.size.y / u])
+					check_clear(hud, hud._lesson_r, "%s %s step %d folded" % [sc, l.id, i])
+
+
+## Every stone a lesson throws can be seen coming: from the plinth to the player nothing of the interface lies over it.
+func test_lesson_stones_come_in_beside_the_words() -> void:
+	for sc: String in ["phone", "se"]:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, lefty)
+			for id: String in ["les_guard", "les_move", "les_air"]:
+				g.load_scenario(id)
+				if g._launcher.is_empty():
+					continue
+				var seen := 0
+				var thrown := 0
+				for i in 60 * 14:
+					_tick(g)
+					g.hud._layout()
+					if g.activity.explaining():
+						continue
+					for b in g.world.bodies:
+						if not b.alive or b.attack_id == 0 or b.attack_owner == g.player.id:
+							continue
+						var c := g.cam.cam
+						if c.is_position_behind(b.pos) or b.pos.distance_to(g.player.chest()) < 1.2:
+							continue
+						seen += 1
+						thrown = maxi(thrown, b.id)
+						var at := c.unproject_position(b.pos)
+						var r := c.unproject_position(b.pos + c.global_basis.x * b.radius).distance_to(at)
+						var box := Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0)
+						for card in g.hud.cards():
+							check(not box.intersects(card), "%s %s %s: stone %s under %s" % [sc, "lefty" if lefty else "righty", id, box, card])
+				check(seen > 20, "%s %s: stones were thrown (%d ticks)" % [sc, id, seen])
+
+
+## At rest, nobody locked, the player stands in the half of the picture the buttons leave free.
+func test_the_player_stands_clear_of_the_buttons() -> void:
+	for sc: String in ["phone", "se"]:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, lefty)
+			for id: String in ["les_guard", "stone_rain", "les_move"]:
+				g.load_scenario(id)
+				for i in 40:
+					_tick(g)
+				var r := g.hud.fighter_rect()
+				check(r.has_area(), "the player is in the picture")
+				var l := g.hub.touch.get_layout()
+				for b in TouchLayout.Id.CANCEL:
+					var c := l.centers[b]
+					var near := Vector2(clampf(c.x, r.position.x, r.end.x), clampf(c.y, r.position.y, r.end.y))
+					check(near.distance_to(c) >= l.radii[b], "%s %s %s: %s under control %d" % [sc, "lefty" if lefty else "righty", id, r, b])
+
+
+func test_trial_states_its_terms_before_the_clock() -> void:
+	settings.reduced_motion = true
+	var g := _game()
+	g.progress = _progress()
+	for q: Array in [[GameActivity.TRIAL_INTRO_S, "first time"], [GameActivity.TRIAL_AGAIN_S, "again, shorter"]]:
+		g.load_scenario("stone_rain")
+		check_eq(g.activity.trial_wait, q[0], q[1])
+	g.load_scenario("cold_hands")
+	_tick(g)
+	check(g.hud.match_hud.terms_up() and not g.hud.bars_visible() and not g.hub.controls_visible and not g.hud.banner_visible(), "the terms have the screen")
+	for i in 60:
+		_tick(g)
+	check_eq(g.trial_info().time, 0.0, "the clock waits")
+	g.hud.match_hud.skip_pressed.emit()
+	for i in 3:
+		_tick(g)
+	check(g.activity.trial_wait <= 0.0 and g.trial_info().time > 0.0 and g.hub.controls_visible and g.hud.bars_visible(), "a tap starts it")
+	for sc: String in SCREENS:
+		for id: String in UiText.TRIAL:
+			var hud := make_hud(sc)
+			hud.show_activity(NONE, _trial(false, 0.0, 2.0, id), NONE, 0.0)
+			var r := hud.match_hud.terms_rect()
+			check(UiScale.safe_rect(hud.get_viewport()).encloses(r), "%s %s: the card fits (%s)" % [sc, id, r])
+
+
+func test_a_finished_lesson_goes_on_at_a_tap() -> void:
+	settings.reduced_motion = true
+	var g := _game_on("se", false)
+	g.load_scenario("les_move")
+	for i in 30:
+		_tick(g)
+	g.activity.lesson.step = 2
+	g.world.emit("evaded", {"actor": g.player.id})
+	_tick(g)
+	check(g.activity.lesson.done(), "done")
+	for i in 60:
+		_tick(g)
+	var r := g.hud.match_hud.lesson_done_rect()
+	check(not r.intersects(g.hud.fighter_rect()), "the plate is off the player (%s, %s)" % [r, g.hud.fighter_rect()])
+	check(g.hub.touch.modulate.a < 0.4 and not g.hud.bars_visible(), "the rest stands back")
+	g.hud.match_hud.skip_pressed.emit()
+	for i in 40:
+		_tick(g)
+	check_eq(g.scenario_id, "les_guard", "a tap goes on at once")
 
 
 # --- hand-over in the real game ----------------------------------------------------------------------------------------------------
@@ -390,7 +560,7 @@ func test_attract_behind_the_title_and_a_clean_fight_after() -> void:
 		g._process(Sim.DT)
 	check(g.world.tick > tick, "it moves")
 	check(not g.hud.visible and not g.hub.controls_visible and g.cam.in_shot(), "no interface, circling camera")
-	check(absf(g.cam.cam.rotation.y) > 0.05, "turned so the fight stands beside the menu")
+	check(g.title.pair.size() == 2, "the title films the two")
 	# A page over the title and back must not hand over the court.
 	g.title.page_requested.emit(SettingsPanel.Page.SETTINGS)
 	g.hub.settings_panel._on_resume()
@@ -408,6 +578,50 @@ func test_attract_behind_the_title_and_a_clean_fight_after() -> void:
 	g.activity.duel._enter("fight")
 	g._process(Sim.DT)
 	check(g.hud.bars_visible() and g.hub.controls_visible and not g.coach.active, "ready to fight")
+
+
+## The demonstration is filmed so that both fighters, head to feet, stand in the open part beside the menu with nothing
+## solid in front of them, wherever they are on the court.
+func test_title_films_both_fighters_beside_the_menu() -> void:
+	settings.reduced_motion = false
+	for q: Array in SCREENS.keys().map(func(k: String) -> Array: return [k, "lab"]) + SCREENS.keys().map(func(k: String) -> Array: return [k, "cistern"]):
+		var sc: String = q[0]
+		var arena := ArenaMap.make(q[1])
+		var vp := make_screen(sc)
+		var rig := CameraRig.new()
+		rig.arena = arena
+		rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF      # as in Game
+		vp.add_child(rig)
+		var title := TitleScreen.new()
+		title.settings = settings
+		title.live = true
+		vp.add_child(title)
+		await host.process_frame
+		await host.process_frame
+		var bad := 0
+		var n := 0
+		for gap: float in [2.0, 5.0, 9.0]:
+			for k in 24:
+				var d := Vector3(sin(TAU * k / 24.0), 0, cos(TAU * k / 24.0)) * gap * 0.5
+				var a := arena.push_out(-d, Sim.ACTOR_RADIUS)
+				var b := arena.push_out(d, Sim.ACTOR_RADIUS)
+				a.y = arena.ground_height(a.x, a.z, 3.0)
+				b.y = arena.ground_height(b.x, b.z, 3.0)
+				title.pair = [a, b] as Array[Vector3]
+				title._az = NAN
+				title.update_camera(rig, Sim.DT)
+				var part := title.open_part()
+				n += 1
+				for p: Vector3 in title.pair:
+					var lo := rig.cam.unproject_position(p + rig.cam.global_basis.x * -0.35).x / vp.size.x * 2.0 - 1.0
+					var hi := rig.cam.unproject_position(p + rig.cam.global_basis.x * 0.35).x / vp.size.x * 2.0 - 1.0
+					var top := rig.cam.unproject_position(p + Vector3(0, 1.8, 0)).y / vp.size.y
+					var foot := rig.cam.unproject_position(p).y / vp.size.y
+					var clear := arena.segment_hit(rig.cam.global_position, p + Vector3(0, 1.4, 0)) < 0.0
+					if lo < part.x or hi > part.y or top < 0.0 or foot > 1.0 or not clear:
+						bad += 1
+						check(false, "%s, %.0f m, %d: x %.2f..%.2f in %s, y %.2f..%.2f, clear %s" % [sc, gap, k, lo, hi, part, top, foot, clear])
+		check(n == 72 and bad == 0, "%s, %s: every place is filmed well (%d bad)" % [sc, q[1], bad])
 
 
 # --- Training Path page ------------------------------------------------------------------------------------------------------------
@@ -434,8 +648,13 @@ func test_path_page_states() -> void:
 	page = _path(_progress("les_melt"))
 	check(page.here.name == "les_melt" and page.here_id == "les_melt", "half: continue with Melt and Pour")
 	check(not _card_of(page, "duel_mason").disabled and _card_of(page, "les_fire") != null, "half: finished items stay open")
+	var one := page.find_child("Chapter ground", true, false) as Button
+	check(one != null and not _card_of(page, "duel_mason").is_visible_in_tree(), "half: a finished chapter is one line")
+	if one != null:
+		one.pressed.emit()
+		check(_card_of(page, "duel_mason").is_visible_in_tree(), "half: a tap opens it")
 	check(_find(page, func(n: Node) -> bool: return n is MatchArt.Medal and n.rank == "silver").size() >= 3, "half: medals are shown")
-	check(_texts(page).contains("Complete") and _texts(page).contains("Opens when you beat Ember"), "half: chapter one complete, four closed")
+	check(_texts(page).contains("Opens when you beat Ember"), "half: chapter one complete, four closed")
 	var got: Array[String] = []
 	page.chosen.connect(func(id: String) -> void: got.append(id))
 	_card_of(page, "duel_tide").pressed.emit()
@@ -464,6 +683,8 @@ func test_path_page_opens_on_the_next_item() -> void:
 		var here := p._path_page.here
 		check(p._path_scroll.get_global_rect().grow(1.0).encloses(here.get_global_rect()), "%s: the next item is in view (%s in %s)" % [sc, here.get_global_rect(), p._path_scroll.get_global_rect()])
 		check(here.has_focus(), "%s: and has the focus" % sc)
+		if sc.begins_with("ipad"):
+			check(p._path_scroll.get_global_rect().grow(1.0).encloses(p._path_page.here_head.get_global_rect()), "%s: with its chapter's heading" % sc)
 		p.close_panel()
 
 
@@ -542,3 +763,4 @@ func test_every_rival_has_a_face() -> void:
 		check(img.get_pixel(int(MatchArt.CELL * (i + 0.5)), 200).a > 0.9, "%s is drawn" % MatchArt.PORTRAITS[i])
 	for i in 3:
 		check(img.get_pixel(int(MatchArt.CELL * (i + 0.5)), int(MatchArt.CELL * 1.5)).a > 0.9, "%s medal is drawn" % MatchArt.MEDALS[i])
+

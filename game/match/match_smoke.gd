@@ -17,6 +17,7 @@ var bad := 0
 var held := 0
 var busy := 0
 var trial_end := 0.0
+var trial_go := -1.0
 var retried := false
 var touched := false
 var opening := 0                   # index into OPENINGS * Rivals.ORDER
@@ -108,8 +109,14 @@ func _physics_process(_dt: float) -> bool:
 				_must(g.scenario_id == "stone_rain", "after Stone comes its trial (%s)" % g.scenario_id)
 		"trial":
 			var tr := g.trial_info()
-			if stage_t < 2.0:
-				_must(tr.active and not tr.done and absf(tr.time - stage_t) < 0.3 and tr.gold < tr.silver, "the trial's clock runs %s" % tr)
+			if stage_t < 1.0:
+				_must(tr.active and tr.time == 0.0 and tr.wait > 0.0 and g.hud.match_hud.terms_up(), "the terms first, the clock waits %s" % tr)
+				trial_go = -1.0
+			elif trial_go < 0.0:
+				trial_go = stage_t
+				g.activity.skip()
+			elif stage_t < trial_go + 1.5:
+				_must(tr.active and not tr.done and absf(tr.time - (stage_t - trial_go)) < 0.3 and tr.gold < tr.silver, "the trial's clock runs %s" % tr)
 			elif not tr.done:
 				g._challenge_n = 2
 				g._challenges([{"type": "perfect_deflect", "actor": g.player.id, "verb": "redirect"}] as Array[Dictionary])
@@ -122,7 +129,7 @@ func _physics_process(_dt: float) -> bool:
 			elif g.scenario_id == "stone_rain" and not retried:
 				retried = true
 				g.activity.leave(g, false)
-				stage_t = 2.0
+				stage_t = trial_end
 			elif retried and stage_t > 3.0:
 				_must(g.scenario_id == "stone_rain", "retry stays")
 				g.hud.match_hud._card.buttons[0].pressed.emit()          # Menu

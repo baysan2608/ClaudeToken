@@ -1,8 +1,10 @@
 class_name LessonCard
 extends RefCounted
 ## The running lesson in the HUD's word column: its name and which step of how many, the step to do now, how to do it, and
-## how often it still has to be done. On a tablet the whole step list stands open. A finished step stays ticked for
-## TICK_S before the next one takes its place. Hud owns it, gives it lesson_info each frame and draws it.
+## how often it still has to be done. On a tablet the whole step list stands open. It is open only while the player reads
+## (lesson_info.reading, GameActivity) and then folds to one line with the step and its pips, so that nothing that flies at
+## the player is hidden by the words about it. A finished step stays ticked for TICK_S before the next one takes its place.
+## Hud owns it, gives it lesson_info each frame and draws it.
 
 const TICK_S := 0.7
 const TITLE_MM := UiStyle.T_CAPTION
@@ -51,6 +53,31 @@ func ticked() -> bool:
 	return _tick > 0.0
 
 
+func folded() -> bool:
+	return ticked() or not info.get("reading", false)
+
+
+## Size of the folded line, no wider than `room`.
+func line_size(room: float, u: float) -> Vector2:
+	var fs := UiStyle.type_px(TITLE_MM, u)
+	var i := shown_step()
+	var w := 5.4 * u + UiStyle.body_font(true).get_string_size(info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + _pips_w(i, u)
+	return Vector2(minf(w, room), fs * 1.45)
+
+
+func draw_line(ci: CanvasItem, r: Rect2, u: float) -> void:
+	var fs := UiStyle.type_px(TITLE_MM, u)
+	var body := UiStyle.body_font(true)
+	var i := shown_step()
+	var done := i < _step
+	var green := UiStyle.VERDIGRIS.lightened(0.3)
+	var cy := r.get_center().y
+	UiArt.glyph(ci, UiStyle.Glyph.CHECK if done else UiStyle.Glyph.PLAY, Vector2(r.position.x + 2.2 * u, cy), (1.2 + (0.5 * _pop if done else 0.0)) * u, green if done else UiStyle.BRONZE_HI)
+	ci.draw_string(body, Vector2(r.position.x + 4.4 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT,
+		r.size.x - 4.6 * u - _pips_w(i, u), fs, green if done else UiStyle.INK)
+	_draw_pips(ci, i, Vector2(r.end.x - _pips_w(i, u) + 0.9 * u, cy), u)
+
+
 func hint(i: int) -> String:
 	return UiText.lesson_hint(info.id, i, info.steps[i].hint, device)
 
@@ -60,8 +87,19 @@ func _pips(i: int) -> int:
 	return n if n > 1 and n <= 6 else 0
 
 
+func _pips_w(i: int, u: float) -> float:
+	return (_pips(i) * 2.5 + 0.8) * u if _pips(i) > 0 else 0.0
+
+
+func _draw_pips(ci: CanvasItem, i: int, at: Vector2, u: float) -> void:
+	var of := _pips(i)
+	var have := of if i < _step else (int(info.count) if i == int(info.step) else 0)
+	for k in of:
+		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL if k < have else UiStyle.Glyph.DIAMOND, at + Vector2(k * 2.5 * u, 0), 1.1 * u, UiStyle.BRONZE_HI if k < have else UiStyle.INK)
+
+
 func _text_w(i: int, w: float, u: float) -> float:
-	return w - (PAD.x * 2.0 + 4.0) * u - (_pips(i) * 2.5 * u + 0.8 * u if _pips(i) > 0 else 0.0)
+	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u)
 
 
 func height(w: float, u: float) -> float:
@@ -111,11 +149,7 @@ func _draw_step(ci: CanvasItem, i: int, x: float, y: float, w: float, u: float, 
 	x += 4.0 * u
 	var tw := _text_w(i, w, u)
 	ci.draw_multiline_string(body, Vector2(x, y + body.get_ascent(fs)), info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, tw, fs, -1, col)
-	var of := _pips(i)
-	var have := of if done else (int(info.count) if i == int(info.step) else 0)
-	for k in of:
-		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL if k < have else UiStyle.Glyph.DIAMOND, Vector2(x + tw + (1.6 + k * 2.5) * u, y + body.get_ascent(fs) * 0.62), 1.1 * u,
-			UiStyle.BRONZE_HI if k < have else UiStyle.INK)
+	_draw_pips(ci, i, Vector2(x + tw + 1.6 * u, y + body.get_ascent(fs) * 0.62), u)
 	if now and hint(i) != "":
 		y += body.get_multiline_string_size(info.steps[i].text, HORIZONTAL_ALIGNMENT_LEFT, tw, fs).y + 0.2 * u
 		var hf := UiStyle.body_font()

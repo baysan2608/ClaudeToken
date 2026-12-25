@@ -1,11 +1,13 @@
 class_name MatchHud
 extends Control
 ## What a match, a trial or a lesson says outside the exchange of blows: the rival's name plate during their entrance,
-## round calls, the knockout call, the result card and the short beat when a lesson is done. A child of Hud, which hands
+## round calls, a trial's terms before its clock starts, the knockout call, the result card and the short beat when a
+## lesson is done. A child of Hud, which hands
 ## it match_info, trial_info and lesson_info (contract: docs/GAME_DESIGN.md, "For the HUD"); the clock, the round pips and
 ## the lesson's steps stand with the gauges and are drawn by Hud and LessonCard.
 ##
-## Input: a touch anywhere skips the entrance; the result card has real buttons (touch, mouse, keyboard, gamepad).
+## Input: a touch anywhere skips the entrance and a trial's terms, a touch on the plate of a finished lesson goes on at
+## once; the result card has real buttons (touch, mouse, keyboard, gamepad).
 
 signal skip_pressed
 signal next_pressed
@@ -20,6 +22,10 @@ const CALL_MM := 9.4
 const TABLET_MM := 100.0
 const TABLET_MAX := 1.45
 const NAME_MM := 9.0
+## A trial's terms: widest and narrowest card, title and goal.
+const TERMS_W := Vector2(50.0, 74.0)
+const TERMS_TITLE_MM := 5.4
+const TERMS_GOAL_MM := 3.3
 
 var match_info := {"active": false}
 var trial_info := {"active": false}
@@ -27,6 +33,9 @@ var lesson_info := {"active": false}
 
 ## Left and right end of the space the touch controls leave free (Hud); zero without them.
 var lane := Vector2.ZERO
+## The player's fighter on the screen (Hud), and which device the words are for.
+var figure := Rect2()
+var device := "touch"
 
 var _u := 8.0
 var _sr := Rect2()
@@ -34,6 +43,7 @@ var _card: ResultCard = null
 var _card_key := ""
 var _reduced := false
 var _done_t := 0.0                 # seconds the finished lesson's beat has been up
+var _done_y := 0.0                 # top of its plate, settled when it appears
 var _call_at := Vector2(0.06, 0.8)     # KO: baseline of the headline (share of the screen) and which way it reads
 var _call_right := false
 
@@ -55,6 +65,8 @@ func show_state(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
 	_reduced = GameSettings.current().reduced_motion
 	_done_t = _done_t + dt if l.active and l.done else 0.0
 	_measure()
+	if l.active and l.done and _done_t <= dt:
+		_done_y = _lesson_done_top()
 	_update_card()
 	queue_redraw()
 
@@ -87,24 +99,59 @@ func result_data() -> Dictionary:
 		var m := match_info
 		var won: bool = m.won
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
-		var tiles := [["Time", m.time, "s"], ["Damage", m.damage_taken, ""], ["Perfect", m.perfects, ""]]
-		if won and float(m.best_time) > 0.0:
-			tiles.insert(1, ["Best", m.best_time, "s"])
+		var pts := rounded_points(m) if won else {}
+		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best},
+			{"name": "Damage taken", "value": m.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": m.perfects, "unit": ""}]
+		if won:
+			for i in 3:
+				rows[i]["points"] = pts[["fight_time", "damage_taken", "perfects"][i]]
 		return {"key": "duel %s %d" % [m.item_id, int(won)], "t": m.phase_time, "head": m.headline, "sub": sub, "accent": MatchArt.rival_color(m.rival),
 			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
-			"tiles": tiles,
-			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": m.medal_hint} if won else {},
+			"rows": rows,
+			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
 			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again"}
 	if trial_info.active and trial_info.done:
 		var t := trial_info
 		var far := float(t.silver) * 1.5
-		var line := {"gold": "Nothing left to beat but your own time", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
+		var line := {"gold": "Gold. Only your own time is left to beat", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
 		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
 			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "",
-			"tiles": [["Time", t.time, "s."], ["Best", t.best_time, "s."]],
+			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best}] as Array[Dictionary],
 			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
 			"next": _next_line(t), "again": "Try again"}
 	return {}
+
+
+## "Best 0:26" beside a time that did not beat it, "New best" beside one that did.
+func _best_note(d: Dictionary, minutes: bool) -> String:
+	if d.new_best:
+		return "New best"
+	return "" if float(d.best_time) <= 0.0 else "Best %s" % (UiText.clock(d.best_time) if minutes else "%.1f" % d.best_time)
+
+
+## match_info.points as whole numbers that add up to the score on the card (100 to begin with).
+static func rounded_points(m: Dictionary) -> Dictionary:
+	var out := {}
+	var most := "damage_taken"
+	var sum := 100
+	for k: String in m.points:
+		out[k] = roundi(m.points[k])
+		sum += out[k]
+		if absf(m.points[k]) > absf(m.points[most]):
+			most = k
+	out[most] += roundi(m.score) - sum
+	return out
+
+
+## The score, what the next medal takes, and what to do about the largest loss.
+static func _advice(m: Dictionary, pts: Dictionary) -> String:
+	var have := "%d points. " % roundi(m.score)
+	if m.medal == "gold":
+		return have + "Gold, nothing left to take"
+	if m.medal == "silver" and int(m.level) == 0:
+		return have + "Gold needs Standard or Expert"
+	var next := "Gold from %d: " % int(DuelMatch.GOLD) if m.medal == "silver" else "Silver from %d: " % int(DuelMatch.SILVER)
+	return have + next + ("take less damage" if int(pts.damage_taken) <= int(pts.fight_time) else "finish sooner")
 
 
 ## "Duel with Tide" / "Chapter 2, Water": where Next leads, "" when the path is finished.
@@ -159,11 +206,18 @@ func grab_default_focus() -> void:
 # --- skipping the entrance --------------------------------------------------------------------
 
 func _input(e: InputEvent) -> void:
-	if not is_visible_in_tree() or not match_info.active or match_info.phase != "intro":
+	if not is_visible_in_tree():
+		return
+	var done: bool = lesson_info.active and lesson_info.done
+	if not done and not (match_info.active and match_info.phase == "intro") and not terms_up():
 		return
 	var tap: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION)
+	if tap and done and not lesson_done_rect().grow(1.0 * _u).has_point(e.position):
+		return
 	if tap or e.is_action_pressed("ui_accept"):
 		skip_pressed.emit()
+		if done:
+			get_viewport().set_input_as_handled()
 
 
 # --- drawing ------------------------------------------------------------------------------------
@@ -175,14 +229,18 @@ func _draw() -> void:
 				if int(match_info.round) == 1:
 					_plate()
 				else:
-					_call(match_info.headline, _score_line, match_info.phase_time, 0.22)
+					_call(match_info.headline, _score_line, match_info.phase_time, 0.22, INF)
 			"fight":
 				if match_info.headline != "":
-					_call(match_info.headline, Callable(), match_info.phase_time, 0.22)
+					_call(match_info.headline, Callable(), match_info.phase_time, 0.22, DuelMatch.FIGHT_FLASH_S)
 			"ko":
 				_ko_call()
 	elif lesson_info.active and lesson_info.done:
 		_lesson_done()
+	elif terms_up():
+		_terms()
+	elif trial_info.active and not trial_info.done and trial_info.time < DuelMatch.FIGHT_FLASH_S:
+		_call("Go", Callable(), trial_info.time, 0.36, DuelMatch.FIGHT_FLASH_S)
 
 
 ## Beside the figure: which round and how hard, the name, how they fight, their elements.
@@ -239,11 +297,11 @@ func plate_rect() -> Rect2:
 	return Rect2(x, _sr.position.y + (_sr.size.y - h) * 0.46, w, h)
 
 
-## One word in the middle, in and out fast, on a soft band. `under` draws a line below it.
-func _call(head: String, under: Callable, t: float, at: float) -> void:
+## One word in the middle, in fast and gone after `secs`, on a soft band. `under` draws a line below it.
+func _call(head: String, under: Callable, t: float, at: float, secs: float) -> void:
 	var a := smoothstep(0.0, 0.10, t)
-	if match_info.phase == "fight":
-		a *= 1.0 - smoothstep(DuelMatch.FIGHT_FLASH_S - 0.2, DuelMatch.FIGHT_FLASH_S, t)
+	if secs < INF:
+		a *= 1.0 - smoothstep(secs - 0.2, secs, t)
 	var u := _u
 	var fs := int(_fs(CALL_MM) * (1.0 if _reduced else lerpf(1.22, 1.0, smoothstep(0.0, 0.16, t))))
 	var f := UiStyle.display_font(true, 4)
@@ -360,6 +418,79 @@ func call_box(right: bool, y: float) -> Rect2:
 	return Rect2(r.position.x / s.x * 2.0 - 1.0, 1.0 - r.end.y / s.y * 2.0, r.size.x / s.x * 2.0, r.size.y / s.y * 2.0)
 
 
+## A trial is about to start: its terms stand in the middle and the clock waits.
+func terms_up() -> bool:
+	return trial_info.active and float(trial_info.wait) > 0.0
+
+
+## Lines of the card from top to bottom: [text, font, size, wrapped height].
+func _terms_lines(w: float) -> Array[Array]:
+	var out: Array[Array] = []
+	for q: Array in [[String(trial_info.title).to_upper(), UiStyle.display_font(true, 3), minf(TERMS_TITLE_MM, w / _u * 0.105)],
+			[UiText.trial_goal(trial_info.id), UiStyle.body_font(true), TERMS_GOAL_MM], [UiText.TRIAL[trial_info.id][1], UiStyle.body_font(), UiStyle.T_BODY]]:
+		var fs := _fs(q[2])
+		out.append([q[0], q[1], fs, (q[1] as Font).get_multiline_string_size(q[0], HORIZONTAL_ALIGNMENT_CENTER, w, fs).y])
+	return out
+
+
+func terms_rect() -> Rect2:
+	_measure()
+	var u := _u
+	var w := clampf(_sr.size.x * 0.5, TERMS_W.x * u, TERMS_W.y * u)
+	var h := 4.4 * u + 14.6 * u
+	for q in _terms_lines(w - 7.0 * u):
+		h += float(q[3])
+	return Rect2(get_viewport_rect().size.x * 0.5 - w * 0.5, _sr.position.y + (_sr.size.y - h) * 0.44, w, h)
+
+
+## Name, what counts, how it is done, the time each medal takes, and how soon it starts.
+func _terms() -> void:
+	var u := _u
+	var left: float = trial_info.wait
+	var t: float = float(trial_info.wait_s) - left
+	var a := smoothstep(0.0, 0.18, t) * smoothstep(0.0, 0.16, left)
+	var r := terms_rect()
+	UiBox.make(Color(0.115, 0.12, 0.138, 0.93 * a), Color(0.055, 0.06, 0.072, 0.94 * a), Color(UiStyle.BRONZE, 0.95 * a), maxf(1.0, 0.17 * u), 3.4 * u, 0, 0).draw(get_canvas_item(), r)
+	var x := r.position.x + 3.5 * u
+	var w := r.size.x - 7.0 * u
+	var y := r.position.y + 2.2 * u
+	var lines := _terms_lines(w)
+	for i in lines.size():
+		var q := lines[i]
+		var f: Font = q[1]
+		draw_multiline_string(f, Vector2(x, y + f.get_ascent(q[2])), q[0], HORIZONTAL_ALIGNMENT_CENTER, w, q[2], -1, Color([UiStyle.INK, UiStyle.BRONZE_HI.lightened(0.25), UiStyle.INK][i], a))
+		y += float(q[3]) + ([1.2, 0.9, 0.0][i]) * u
+	# The limits, side by side.
+	y += 1.2 * u + 2.4 * u
+	var bf := UiStyle.body_font(true)
+	var fs := _fs(UiStyle.T_BODY)
+	var limits: Array[String] = [UiText.seconds(trial_info.gold), UiText.seconds(trial_info.silver), "Any time"]
+	var widths: Array[float] = []
+	var gap := w
+	for words in limits:
+		widths.append(5.2 * u + bf.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		gap -= widths[-1]
+	gap = minf(gap * 0.5, 6.0 * u)
+	var cx := r.get_center().x - (widths[0] + widths[1] + widths[2] + 2.0 * gap) * 0.5
+	for i in 3:
+		MatchArt.medal(self, ["gold", "silver", "bronze"][i], Vector2(cx + 2.2 * u, y), 2.2 * u, a)
+		draw_string(bf, Vector2(cx + 5.2 * u, y + fs * 0.35), limits[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, a))
+		cx += widths[i] + gap
+	y += 2.4 * u + 1.6 * u
+	var cs := _fs(UiStyle.T_CAPTION)
+	var how: String = {"touch": "Tap to start", "keys": "Attack (J) to start", "pad": "Attack (X) to start"}[device]
+	draw_string(UiStyle.body_font(), Vector2(x, y + cs * 0.95), how, HORIZONTAL_ALIGNMENT_CENTER, w, cs, Color(UiStyle.INK, 0.8 * a))
+	y += cs * 1.5
+	_countdown(r.get_center().x, y, clampf(left / maxf(float(trial_info.wait_s), 0.01), 0.0, 1.0), a)
+
+
+## A short bar that runs out.
+func _countdown(cx: float, y: float, left: float, a: float) -> void:
+	var w := 26.0 * _u
+	UiArt.fill(self, Rect2(cx - w * 0.5, y, w, 0.5 * _u), Color(UiStyle.INK, 0.18 * a))
+	UiArt.fill(self, Rect2(cx - w * 0.5, y, w * left, 0.5 * _u), Color(UiStyle.BRONZE_HI, a))
+
+
 ## "LESSON COMPLETE", its name, what comes next and how soon.
 func _lesson_done() -> void:
 	var t := _done_t
@@ -387,13 +518,11 @@ func _lesson_done() -> void:
 		return
 	var b := smoothstep(0.35, 0.6, t)
 	var bs := _fs(3.1)
-	draw_string(UiStyle.body_font(true), Vector2(r.position.x, y + bs * 0.95), line, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, bs, Color(UiStyle.INK, b))
-	# The time left before it starts by itself.
-	var left := clampf(float(lesson_info.get("next_in", 0.0)) / GameActivity.AUTO_NEXT_S, 0.0, 1.0)
-	var bw := 26.0 * u
-	y += bs * 1.5
-	UiArt.fill(self, Rect2(cx - bw * 0.5, y, bw, 0.5 * u), Color(UiStyle.INK, 0.18 * b))
-	UiArt.fill(self, Rect2(cx - bw * 0.5, y, bw * left, 0.5 * u), Color(UiStyle.BRONZE_HI, b))
+	# It starts by itself when the bar has run out; the arrow says that a tap on the plate does it now.
+	var lw := UiStyle.body_font(true).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x
+	draw_string(UiStyle.body_font(true), Vector2(cx - lw * 0.5 - 1.6 * u, y + bs * 0.95), line, HORIZONTAL_ALIGNMENT_LEFT, -1, bs, Color(UiStyle.INK, b))
+	UiArt.glyph(self, UiStyle.Glyph.CHEVRON, Vector2(cx + lw * 0.5 + 0.8 * u, y + bs * 0.62), 1.5 * u, Color(UiStyle.BRONZE_HI, b))
+	_countdown(cx, y + bs * 1.5, clampf(float(lesson_info.get("next_in", 0.0)) / GameActivity.AUTO_NEXT_S, 0.0, 1.0), b)
 
 
 func lesson_next_line() -> String:
@@ -401,14 +530,26 @@ func lesson_next_line() -> String:
 	return "Next: %s" % s if s != "" else ""
 
 
-## High in the lane beside the touch controls, below the gauges.
+## In the lane beside the touch controls, above the player's head.
 func lesson_done_rect() -> Rect2:
+	var sz := _lesson_done_size()
+	var x := get_viewport_rect().size.x * 0.5 - sz.x * 0.5
+	if lane.y > lane.x:
+		x = clampf(x, lane.x, maxf(lane.x, lane.y - sz.x))
+	return Rect2(Vector2(x, _done_y), sz)
+
+
+func _lesson_done_size() -> Vector2:
 	_measure()
 	var u := _u
 	var w := maxf(UiStyle.display_font(true, 3).get_string_size(String(lesson_info.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(6.4)).x,
-		UiStyle.body_font(true).get_string_size(lesson_next_line(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(3.1)).x) + 4.0 * u
-	var h := 1.8 * u + _fs(UiStyle.T_LABEL) + 1.0 * u + _fs(6.4) * 0.92 + 1.0 * u + (_fs(3.1) * 1.5 + 2.0 * u if lesson_next_line() != "" else 0.6 * u)
-	var x := get_viewport_rect().size.x * 0.5 - w * 0.5
-	if lane.y > lane.x:
-		x = clampf(x, lane.x, maxf(lane.x, lane.y - w))
-	return Rect2(x, _sr.position.y + _sr.size.y * 0.24, w, h)
+		UiStyle.body_font(true).get_string_size(lesson_next_line(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(3.1)).x + 5.0 * u) + 4.0 * u
+	return Vector2(w, 1.8 * u + _fs(UiStyle.T_LABEL) + 1.0 * u + _fs(6.4) * 0.92 + 1.0 * u + (_fs(3.1) * 1.5 + 2.0 * u if lesson_next_line() != "" else 0.6 * u))
+
+
+func _lesson_done_top() -> float:
+	var h := _lesson_done_size().y
+	var top := _sr.position.y + _sr.size.y * 0.24
+	if figure.has_area():
+		top = minf(top, figure.position.y - h - 1.5 * _u)
+	return maxf(top, _sr.position.y + 1.2 * _u)

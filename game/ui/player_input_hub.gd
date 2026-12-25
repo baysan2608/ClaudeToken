@@ -175,13 +175,18 @@ func _on_settings_changed() -> void:
 	settings_changed.emit()
 
 
+## The player holds the touch layout, whether or not it is on show right now.
+func touch_in_use() -> bool:
+	return _touch_wanted and not _gamepad_active
+
+
 func _refresh_touch_visibility() -> void:
 	if touch == null:
 		return
 	var menu := settings_panel != null and settings_panel.is_open()
 	if target_marker != null:
 		target_marker.visible = controls_visible and not menu
-	var show := controls_visible and _touch_wanted and not _gamepad_active and not menu
+	var show := controls_visible and touch_in_use() and not menu
 	if touch.visible != show:
 		touch.visible = show
 

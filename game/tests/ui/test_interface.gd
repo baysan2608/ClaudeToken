@@ -251,7 +251,7 @@ func test_mastered_line_goes_after_a_few_seconds() -> void:
 	hud.scenario = {"id": "stone_rain", "title": "Stone Rain"}
 	hud._banner_t = 0.0
 	hud.challenge_text = "Redirect 3 stones  2/3"
-	check(hud.reminder().line == "Timed Earth guard" and hud.reminder().of == 3, "an open challenge keeps its reminder and pips")
+	check(hud.reminder().line == "Send back stones" and hud.reminder().of == 3, "an open challenge keeps its reminder and pips")
 	hud.challenge_text = "✓ Stone Reader"
 	check(hud.reminder().line == "Stone Reader" and hud.reminder().done, "mastering it is said")
 	for i in int((Hud.MASTERED_S + 0.5) * 60.0):
@@ -522,7 +522,8 @@ func test_challenge_line_and_short_copy() -> void:
 	c = UiText.parse_challenge("stand on the high ledge")
 	check(not c.done and c.of == 0, "uncounted challenge")
 	for s: Dictionary in Scenarios.LIST:
-		check(UiText.SHORT_OBJECTIVE.has(s.id) and String(UiText.SHORT_OBJECTIVE[s.id]).length() <= 26, "%s has a short reminder" % s.id)
+		var short := UiText.short_objective(s.id, "")
+		check(short != "" and short.length() <= 26, "%s has a short reminder" % s.id)
 		check(s.has("challenge") or UiText.CARD.has(s.id), "%s has a practice card line" % s.id)
 		var line := UiText.objective(s.id, "")
 		check(line.ends_with(".") and not line.contains("→") and not line.contains(" + ") and not line.contains("("), "%s: the objective is a plain sentence: %s" % [s.id, line])
@@ -530,6 +531,7 @@ func test_challenge_line_and_short_copy() -> void:
 			check(word.length() < 2 or word != word.to_upper() or word.is_valid_int(), "%s: no shouting (%s)" % [s.id, word])
 		if s.has("challenge"):
 			check(UiText.TECHNIQUE_NAMES.has(s.challenge.unlock), "%s: technique named" % s.id)
+			check(int(s.challenge.count) < 2 or line.contains(" %d " % s.challenge.count), "%s: says how many (%s)" % [s.id, line])
 			check(TrainingPath.TRIALS.has(s.id) and int(UiText.chapter_of(s.id)[0]) > 0, "%s is a trial of the Training Path" % s.id)
 	for e in 4:
 		check_eq((UiText.MOVES[e] as Array).size(), 4, "%s: one line per move" % UiStyle.ELEMENT_NAMES[e])
@@ -634,7 +636,7 @@ func test_menu_pages_fit_every_screen() -> void:
 		settings.reduced_motion = true      # no settle-in animation: measure the final place
 		var p := _panel(vp)
 		p.open_page(SettingsPanel.Page.PRACTICE)
-		p.set_overview({"title": "Stone Rain", "objective": UiText.OBJECTIVE.stone_rain, "element": 0})
+		p.set_overview({"title": "Stone Rain", "objective": UiText.objective("stone_rain", ""), "element": 0})
 		check(UiScale.safe_rect(vp).grow(0.5).encloses(Rect2(p._card.position, p._card.size)), "%s: menu inside the safe area" % sc)
 		var need := p._card.get_combined_minimum_size()
 		check(need.y <= p._card.size.y + 0.5, "%s: the rail fits (needs %.0f of %.0f)" % [sc, need.y, p._card.size.y])
@@ -704,9 +706,9 @@ func test_practice_is_grouped_and_shows_what_is_done() -> void:
 	p.open_page(SettingsPanel.Page.PRACTICE)
 	var texts := _texts(p._practice_box)
 	var last := -1
-	for g in ["FREE PLAY", "DUELS", "TRIALS", "DRILLS", "LAB"]:
+	for g in ["Free Spar", "DUELS", "TRIALS", "DRILLS", "LAB"]:
 		var at := texts.find(g)
-		check(at > last, "group %s present and in order" % g)
+		check(at > last, "%s present and in order" % g)
 		last = at
 	var items := Scenarios.practice_items(p.progress)
 	check(items.size() <= 16, "short enough to scan (%d)" % items.size())
@@ -714,11 +716,24 @@ func test_practice_is_grouped_and_shows_what_is_done() -> void:
 		var card := p._practice_box.find_child(it.id, true, false) as Button
 		check(card != null and card.disabled == it.locked, "%s has a card, %s" % [it.id, "locked" if it.locked else "open"])
 	check(items.all(func(it: Dictionary) -> bool: return it.kind != "lesson"), "lessons live on the Training Path only")
-	check("\n".join(texts).contains("Earns Magma grip"), "a trial says what it teaches")
+	check(p.find_child("PathCard", true, false) == null, "the Training Path has its own page")
+	# One column of cards (a phone): tiles, two in a row, a name and a medal, nothing to read.
+	var small := PracticePage.new(items, p.progress, 8.0, 1)
+	track(small)
+	host.root.add_child(small)
+	check(not "\n".join(_texts(small)).contains("Earns"), "a tile has no description")
+	check((small.find_child("stone_rain", true, false).get_parent() as GridContainer).columns == 2, "two in a row")
+	var big := PracticePage.new(items, p.progress, 8.0, 2)
+	track(big)
+	host.root.add_child(big)
+	check("\n".join(_texts(big)).contains("Send back 3 stones. Earns Magma grip"), "a full card says what a trial asks for and teaches")
 	var first: Dictionary = Scenarios.get_def("stone_rain").challenge
 	p.progress.complete(first.id, first.unlock)
 	p.set_practice_items(Scenarios.practice_items(p.progress))
-	check("\n".join(_texts(p._practice_box)).contains("You have Magma grip"), "and afterwards that you have it")
+	big = PracticePage.new(Scenarios.practice_items(p.progress), p.progress, 8.0, 2)
+	track(big)
+	host.root.add_child(big)
+	check("\n".join(_texts(big)).contains("You have Magma grip"), "and afterwards that you have it")
 	# The rivals' level: one choice of three, in both places.
 	var level: Array[int] = []
 	p.difficulty_changed.connect(func(l: int) -> void: level.append(l))

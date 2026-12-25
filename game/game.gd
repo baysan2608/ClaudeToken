@@ -17,7 +17,7 @@ const KO_RESET_S := 2.5       # a downed player or rival: the knockdown plays, t
 var settings: GameSettings
 var progress: Progression
 var hub: PlayerInputHub
-var cam: CameraRig
+var cam: HandedCamera
 var arena_view: ArenaView
 var body_views: BodyViews
 var fx: FxDirector
@@ -67,7 +67,7 @@ func _ready() -> void:
 	add_child(arena_view)
 	body_views = BodyViews.new()
 	add_child(body_views)
-	cam = CameraRig.new()
+	cam = HandedCamera.new()
 	add_child(cam)
 	hud = Hud.new()
 	var hl := CanvasLayer.new()
@@ -91,7 +91,7 @@ func _ready() -> void:
 	UiScale.read_args()
 	hud.touch = hub.touch
 	hub.target_marker.hud = hud
-	hud.match_hud.skip_pressed.connect(func() -> void: activity.skip_intro())
+	hud.match_hud.skip_pressed.connect(func() -> void: activity.skip())
 	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
 	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
 	hud.match_hud.menu_pressed.connect(open_menu)
@@ -205,6 +205,7 @@ func load_scenario(id: String) -> void:
 	var look := opponent.pos if opponent else player.pos + Vector3(0, 0, -5)
 	if world.actors.size() > 1 and opponent == null:
 		look = world.actors[1].pos
+	_place_camera()
 	cam.snap_to(player.pos, look)
 	if not _keep_stage:
 		hub.settings_panel.set_practice_items(Scenarios.practice_items(progress))
@@ -611,7 +612,7 @@ func _ko_tick() -> bool:
 
 func _scenario_tick() -> void:
 	if not _launcher.is_empty():
-		_launch_t -= 0.0 if coach and coach.holds_fire() else Sim.DT
+		_launch_t -= 0.0 if (coach and coach.holds_fire()) or activity.explaining() else Sim.DT
 		var lb := world.get_body(_launch_body)
 		if lb != null and lb.controller >= 0:
 			# Seized off the plinth during the telegraph: it is the holder's stone now (free to
@@ -727,8 +728,11 @@ func _process(dt: float) -> void:
 	body_views.render(alpha)
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
+	_place_camera()
 	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
 	if title:
+		if title.live and opponent:
+			title.pair = [fighters[player.id].global_position, fighters[opponent.id].global_position]
 		title.update_camera(cam, dt)
 		if title.finished():
 			title.get_parent().queue_free()
@@ -740,6 +744,11 @@ func _process(dt: float) -> void:
 	if hud.show_debug:
 		hud.debug_lines = _debug_lines()
 		hud.perf_text = perf.summary()
+
+
+## Where the camera stands beside the player: in the half of the picture the touch controls leave free.
+func _place_camera() -> void:
+	cam.side = -1.0 if settings.left_handed and hub.touch_in_use() else 1.0
 
 
 func _threat_pos() -> Variant:

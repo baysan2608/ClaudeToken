@@ -1,8 +1,8 @@
 class_name ResultCard
 extends PanelContainer
-## The result of a duel or a trial: headline, medal, three numbers, where the result lies between the medals, what comes
-## next, and the buttons. Built once per result by MatchHud; advance() then plays it in from the match's own clock, so it
-## waits with everything else while the game is paused.
+## The result of a duel or a trial: headline, medal, the numbers with what each did to the score, where the result lies
+## between the medals and what would take it further, what comes next, and the buttons. Built once per result by MatchHud;
+## advance() then plays it in from the match's own clock, so it waits with everything else while the game is paused.
 
 signal pressed(what: String)      # "next" | "again" | "menu"
 
@@ -13,7 +13,7 @@ var t := 0.0
 var buttons: Array[Button] = []    # in reading order; the primary one is last
 
 var _u := 8.0
-var _tiles: Array[Tile] = []
+var _rows: Array[Row] = []
 var _medal: MatchArt.Medal = null
 var _late: Array[Control] = []     # come in with the medal
 var _row: HBoxContainer
@@ -25,9 +25,9 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	theme = UiStyle.build_theme(u)
-	var box := UiBox.make(Color(0.115, 0.12, 0.138, 0.95), Color(0.055, 0.06, 0.072, 0.96), Color(UiStyle.BRONZE, 0.95), maxf(1.0, 0.17 * u), 4.2 * u, 3.0 * u, 2.4 * u)
+	var box := UiBox.make(Color(0.115, 0.12, 0.138, 0.95), Color(0.055, 0.06, 0.072, 0.96), Color(UiStyle.BRONZE, 0.95), maxf(1.0, 0.17 * u), 4.2 * u, 3.0 * u, 2.0 * u)
 	add_theme_stylebox_override("panel", box)
-	var col := MenuWidgets.vbox(1.5 * u)
+	var col := MenuWidgets.vbox(1.2 * u)
 	add_child(col)
 
 	var top := MenuWidgets.hbox(1.6 * u)
@@ -56,12 +56,12 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		n.add_child(v)
 		col.add_child(n)
 
-	var tiles := MenuWidgets.hbox(1.2 * u)
-	col.add_child(tiles)
-	for q: Array in d.tiles:
-		var tile := Tile.new(q[0], float(q[1]), q[2], u)
-		_tiles.append(tile)
-		tiles.add_child(tile)
+	var rows := MenuWidgets.vbox(0.1 * u)
+	col.add_child(rows)
+	for q: Dictionary in d.rows:
+		var row := Row.new(q, u)
+		_rows.append(row)
+		rows.add_child(row)
 
 	if not (d.scale as Dictionary).is_empty():
 		var s := Scale.new(d.scale, d.medal, u)
@@ -126,8 +126,8 @@ func live() -> bool:
 func advance(d: Dictionary, still: bool) -> void:
 	t = d.t
 	modulate.a = 1.0 if still else smoothstep(0.0, 0.2, t)
-	for i in _tiles.size():
-		_tiles[i].show_at(1.0 if still else (t - 0.18 - 0.12 * i) / 0.45)
+	for i in _rows.size():
+		_rows[i].show_at(1.0 if still else (t - 0.18 - 0.12 * i) / 0.45)
 	if _medal != null:
 		_medal.t = -1.0 if still else maxf(0.0, t - MEDAL_AT)
 	for c in _late:
@@ -139,23 +139,43 @@ func advance(d: Dictionary, still: bool) -> void:
 		focus_primary()
 
 
-## A number that counts up to its value, with its name below.
-class Tile extends VBoxContainer:
+## "Damage taken      90   -20": a name, a number that counts up to its value, and what it did to the score. A remark
+## ("Best 0:26") stands before the number; a new best gets a check and the colour of success.
+class Row extends HBoxContainer:
 	var _value := 0.0
 	var _unit := ""
 	var _num: Label
 
-	func _init(title: String, value: float, unit: String, u: float) -> void:
-		_value = value
-		_unit = unit
-		size_flags_stretch_ratio = maxi(5, title.length())      # four of them on a small phone: room by the length of their names
-		add_theme_constant_override("separation", 0)
+	## d: {name, value, unit ("" | "s" | "s."), note, best, points}, the last three optional.
+	func _init(d: Dictionary, u: float) -> void:
+		_value = float(d.value)
+		_unit = d.unit
+		add_theme_constant_override("separation", int(1.0 * u))
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_num = MenuWidgets.label("", UiStyle.display_font(true, 0), UiStyle.type_px(4.2, u), UiStyle.INK)
-		add_child(_num)
-		add_child(MenuWidgets.heading(title, UiStyle.T_CAPTION, u, UiStyle.INK_DIM, 1))
+		var n := MenuWidgets.label(d.name, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_BODY, u), UiStyle.INK)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(n)
+		var green := UiStyle.VERDIGRIS.lightened(0.3)
+		if d.get("best", false):
+			add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, green, 2.8 * u))
+		if d.get("note", "") != "":
+			_cell(d.note, UiStyle.body_font(), UiStyle.T_CAPTION, green if d.get("best", false) else UiStyle.INK_DIM, 0.0, u)
+		_num = _cell("", UiStyle.display_font(true, 0), 3.4, UiStyle.INK, 9.0, u)
+		if d.has("points"):
+			var p := int(d.points)
+			_cell("%+d" % p if p != 0 else "0", UiStyle.body_font(true), UiStyle.T_BODY,
+				green if p > 0 else (UiStyle.DANGER if p < 0 else UiStyle.INK_DIM), 5.6, u)
 		show_at(1.0)
+
+	func _cell(text: String, font: Font, mm: float, col: Color, w: float, u: float) -> Label:
+		var l := MenuWidgets.label(text, font, UiStyle.type_px(mm, u), col)
+		l.custom_minimum_size.x = w * u
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(l)
+		return l
 
 	func show_at(k: float) -> void:
 		modulate.a = smoothstep(0.0, 0.4, k)
@@ -169,7 +189,8 @@ class Tile extends VBoxContainer:
 			_num.text = s
 
 
-## Bronze, silver, gold from left to right with a marker where this result landed, and one line about the next step up.
+## Bronze, silver, gold from left to right, the medals over the place where they begin, a marker where this result landed,
+## and one line about the next step up.
 class Scale extends VBoxContainer:
 	func _init(d: Dictionary, rank: String, u: float) -> void:
 		add_theme_constant_override("separation", int(0.6 * u))
@@ -179,11 +200,11 @@ class Scale extends VBoxContainer:
 		tr.d = d
 		tr.rank = rank
 		tr.u = u
-		tr.custom_minimum_size.y = 3.2 * u
+		tr.custom_minimum_size.y = 5.2 * u
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(tr)
 		if String(d.line) != "":
-			add_child(MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM))
+			add_child(MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK))
 
 
 class Track extends Control:
@@ -192,7 +213,7 @@ class Track extends Control:
 	var u := 8.0
 
 	func _draw() -> void:
-		var y := size.y * 0.5
+		var y := size.y - 1.7 * u
 		var h := 1.0 * u
 		var from := 0.0
 		for q: Array in [["bronze", d.silver], ["silver", d.gold], ["gold", 1.0]]:
@@ -200,6 +221,9 @@ class Track extends Control:
 			var x1: float = float(q[1]) * size.x - (0.25 * u if q[1] < 1.0 else 0.0)
 			UiArt.fill(self, Rect2(x0, y - h * 0.5, x1 - x0, h), Color(MatchArt.MEDAL_COLORS[q[0]], 0.95 if q[0] == rank else 0.30))
 			from = q[1]
+		for q: Array in [["silver", d.silver], ["gold", d.gold]]:
+			var on := MatchArt.MEDALS.find(rank) >= MatchArt.MEDALS.find(q[0])
+			MatchArt.medal(self, q[0], Vector2(float(q[1]) * size.x, 1.6 * u), 1.5 * u, 1.0 if on else 0.55)
 		var x := clampf(float(d.at) * size.x, 1.4 * u, size.x - 1.4 * u)
 		UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL, Vector2(x, y), 2.1 * u, Color(0.05, 0.055, 0.065))
 		UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL, Vector2(x, y), 1.55 * u, UiStyle.INK)

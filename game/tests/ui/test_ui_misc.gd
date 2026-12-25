@@ -427,13 +427,13 @@ func test_settings_panel_flow() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ui_test_panel.cfg"))
 
 
-## Practice cards in reading order (they sit in one grid per group; the Training Path card is navigation, not a drill).
+## Practice cards in reading order (they sit in one grid per group).
 func _buttons_with_children(box: Node) -> Array[Button]:
 	var out: Array[Button] = []
 	for ch in box.get_children():
 		if ch.is_queued_for_deletion():
 			continue
-		if ch is Button and ch.name != "PathCard":
+		if ch is Button:
 			out.append(ch)
 		else:
 			out.append_array(_buttons_with_children(ch))

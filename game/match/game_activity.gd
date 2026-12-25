@@ -10,6 +10,17 @@ const RESULT_LOCK_S := 1.2         # result stays up at least this long before a
 const SKIP_INTRO_S := 0.7
 const FADE_S := 0.28
 const AUTO_NEXT_S := 3.2           # after a finished lesson, until the next item starts by itself
+const SKIP_NEXT_S := 0.6           # a finished lesson's plate answers a tap from here on
+const TRIAL_INTRO_S := 4.0         # what the trial asks for, before its clock starts; a tap or an attack starts it at once
+const TRIAL_AGAIN_S := 1.8         # ... on another attempt
+const SKIP_TRIAL_S := 0.4
+const HANDS_S := 0.7               # the controls are back this long before anybody may act
+## A lesson step is explained on an open card and nothing is launched meanwhile; then the card folds to one line, out of
+## the way of what comes flying. It opens again for the next step, after MISSES failures and after STUCK_S of nothing.
+const READ_S := 3.0
+const READ_MIN_S := 1.0            # the right input folds it sooner, but not before this
+const MISSES := 2
+const STUCK_S := 15.0
 const FADE_LAYER := 60             # over the court, under the HUD: between rounds
 const COVER_LAYER := 105           # over HUD and controls, under title and menus: between activities
 const ATTRACT_ORBIT := Vector3(8.0, 3.4, 5.0)     # metres out (a little more on a tablet), metres up, degrees per second
@@ -27,6 +38,10 @@ var trial_end := 0.0               # seconds since the trial was finished
 ## `--player=ai` or `--player=ai:0.7`). Camera input still works.
 var demo_skill := -1.0
 
+## Seconds until the trial's clock starts, and how long this start beat is in all.
+var trial_wait := 0.0
+var trial_wait_s := 0.0
+
 var _demo: ScriptedPlayer = null
 var _fade: ColorRect = null
 var _fade_a := 0.0
@@ -36,6 +51,12 @@ var _next_t := 0.0
 var _keep_lesson := false
 var _kept_time := -1.0             # trial clock carried over a knockdown
 var _first_time := false           # this attempt unlocked the trial's technique
+var _new_best := false             # the last result beat (or set) the best time
+var _tried := ""                   # the trial attempted last
+var _read_t := 0.0                 # > 0: the lesson card stands open
+var _misses := 0
+var _stuck_t := 0.0
+var _health := 0.0                 # the player's, a tick ago
 var _was_quiet := false
 var _leaving := false              # next / rematch already asked for
 ## Attract mode: two rivals' worth of fighting for a title screen. No player input, interface, staged shots
@@ -70,6 +91,7 @@ func begin(g: Game) -> void:
 	trial_rank = 0
 	trial_end = 0.0
 	_first_time = false
+	_new_best = false
 	_next_t = 0.0
 	_leaving = false
 	_then = Callable()
@@ -77,8 +99,17 @@ func begin(g: Game) -> void:
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
 	_demo = ScriptedPlayer.new(g.world, g.player, skill, g._seed) if skill >= 0.0 else null
 	_begin(g)
+	# Scripted captures play from the first tick; one that only watches the trial sees all of it.
+	trial_wait = 0.0
+	if duel == null and lesson == null and TrainingPath.TRIALS.has(g.scenario_id) and trial_time <= 0.0 \
+			and (g.autoplay == null or g.autoplay.mode == g.scenario_id):
+		trial_wait = TRIAL_AGAIN_S if _tried == g.scenario_id else TRIAL_INTRO_S
+	trial_wait_s = trial_wait
+	_tried = g.scenario_id
+	_health = g.player.health
+	_explain()
 	if g.ai != null:
-		g.ai.asleep = _held_still(g)
+		g.ai.asleep = _at_rest(g)
 	if attract:
 		var vs := g.get_viewport().get_visible_rect().size
 		g.cam.orbit(ATTRACT_ORBIT.x + (1.5 if vs.x < 1.6 * vs.y else 0.0), ATTRACT_ORBIT.y, ATTRACT_ORBIT.z)
@@ -130,6 +161,8 @@ func keep_lesson() -> void:
 func gate(g: Game, f: InputFrame) -> void:
 	if props != null:
 		props.tick(g.world, g.player, lesson.current())
+	if lesson != null and _read_t > 0.0 and _read_t < READ_S - READ_MIN_S and _right_input(g, f):
+		_read_t = 0.0
 	if _demo != null and g.opponent != null:
 		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
 	if not _held_still(g):
@@ -139,20 +172,31 @@ func gate(g: Game, f: InputFrame) -> void:
 		g.intents[g.opponent.id] = _entrance(g) if duel != null and duel.phase == "intro" and duel.round_no == 1 else ActorIntent.new()
 	if attract:
 		return
-	if duel != null and duel.phase == "intro" and f.attack_pressed:
-		skip_intro()
+	if f.attack_pressed:
+		skip()
 
 
-## Nobody acts: a duel outside its rounds, or a finished trial waiting for "next" or "retry".
+## Nobody acts: a duel outside its rounds, a trial about to start, or a finished one waiting for "next" or "retry".
 func _held_still(g: Game) -> bool:
 	if duel != null:
 		return not duel.fighting()
-	return trial_rank > 0 and g.autoplay == null
+	return trial_wait > 0.0 or trial_rank > 0 and g.autoplay == null
 
 
-func skip_intro() -> void:
-	if duel != null and duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
-		duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
+## The other side plans nothing: as above, and while a lesson explains its step.
+func _at_rest(g: Game) -> bool:
+	return _held_still(g) or explaining()
+
+
+## The player has seen enough of a rival's entrance, a trial's terms or a finished lesson.
+func skip() -> void:
+	if duel != null:
+		if duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
+			duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
+	elif trial_wait > Sim.DT and trial_wait < trial_wait_s - SKIP_TRIAL_S:
+		trial_wait = Sim.DT
+	elif lesson != null and _next_t > Sim.DT and _next_t < AUTO_NEXT_S - SKIP_NEXT_S:
+		_next_t = Sim.DT
 
 
 ## The result card's buttons: on to the next item, or the same again.
@@ -241,12 +285,16 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_duel_tick(g, evs)
 	elif lesson != null:
 		_lesson_tick(g, evs)
+	elif trial_wait > 0.0:
+		trial_wait = maxf(0.0, trial_wait - Sim.DT)
+		if trial_wait <= 0.0:
+			g.audio.ui("unlock")
 	elif trial_rank == 0:
 		trial_time += Sim.DT
 	else:
 		trial_end += Sim.DT
-	if g.ai != null and g.ai.asleep != _held_still(g):
-		g.ai.asleep = _held_still(g)
+	if g.ai != null and g.ai.asleep != _at_rest(g):
+		g.ai.asleep = _at_rest(g)
 
 
 ## Every rendered frame (real seconds).
@@ -287,6 +335,9 @@ func _dress(g: Game, dt: float) -> void:
 	if duel != null and duel.phase == "ko" and duel.t >= MatchHud.KO_DELAY_S and not _said:
 		_said = true
 		g.hud.match_hud.place_call(_fighter_boxes(g))
+	# Nothing to press while the finished lesson hands over to the next one.
+	var idle := lesson != null and lesson.done()
+	g.hub.touch.modulate.a = move_toward(g.hub.touch.modulate.a, 0.25 if idle else 1.0, dt * 5.0)
 	if attract:
 		g.hud.visible = false
 		g.hub.controls_visible = false
@@ -294,15 +345,16 @@ func _dress(g: Game, dt: float) -> void:
 	if g.hub.target_marker != null:
 		g.hub.target_marker.modulate.a = 0.0 if quiet else 1.0
 	if not attract and (quiet or _was_quiet):
-		var soon := duel != null and duel.phase == "intro" and duel.t > (DuelMatch.INTRO_S if duel.round_no == 1 else DuelMatch.ROUND_INTRO_S) - 0.7
+		var soon := duel != null and duel.phase == "intro" and duel.t > (DuelMatch.INTRO_S if duel.round_no == 1 else DuelMatch.ROUND_INTRO_S) - HANDS_S \
+			or trial_wait > 0.0 and trial_wait < HANDS_S
 		if g.hub.controls_visible == (quiet and not soon):
 			g.hub.controls_visible = not quiet or soon
 	_was_quiet = quiet
 
 
-## True while a duel is between rounds or a trial shows its result: Game hides the lock marker.
+## True while a duel is between rounds or a trial shows its terms or its result: Game hides the lock marker.
 func quiet_view() -> bool:
-	return attract or (duel != null and not duel.fighting()) or trial_rank > 0
+	return attract or (duel != null and not duel.fighting()) or trial_wait > 0.0 or trial_rank > 0
 
 
 ## Where the two are in the picture, the fallen one with the room they need to fall and slide.
@@ -367,7 +419,21 @@ func match_info(g: Game = null) -> Dictionary:
 	d["round_result"] = duel.round_result
 	d["round_reason"] = duel.round_reason
 	d["best_time"] = float(g.progress.best_time.get(duel.item_id, 0.0)) if g != null else 0.0
+	d["new_best"] = _new_best
+	d["points"] = _points() if duel.phase == "result" else {}
 	return d
+
+
+## What each number did to DuelMatch.score(): the difference it makes to have it at its ideal (time, damage) or at nothing.
+func _points() -> Dictionary:
+	var full := duel.score()
+	var out := {}
+	for k: String in ["fight_time", "damage_taken", "perfects"]:
+		var was: Variant = duel.get(k)
+		duel.set(k, 0)
+		out[k] = full - duel.score()
+		duel.set(k, was)
+	return out
 
 
 ## The same for a trial: {"active": false} or the running clock, its limits and the result.
@@ -379,6 +445,7 @@ func trial_info(g: Game) -> Dictionary:
 	var done := trial_rank > 0
 	return {"active": true, "id": g.scenario_id, "title": ch.title, "text": ch.text, "unlock": ch.unlock,
 		"count": int(ch.count) if done else mini(g._challenge_n, int(ch.count)), "goal": int(ch.count), "time": trial_time,
+		"wait": trial_wait, "wait_s": trial_wait_s, "new_best": _new_best,
 		"gold": float(d.gold), "silver": float(d.silver), "done": done, "first": _first_time, "result_time": trial_end,
 		"medal": Progression.MEDALS[trial_rank], "best_medal": Progression.MEDALS[g.progress.medal(g.scenario_id)],
 		"best_time": float(g.progress.best_time.get(g.scenario_id, 0.0)),
@@ -391,6 +458,7 @@ func lesson_info(g: Game) -> Dictionary:
 	var d := lesson.info()
 	d["next_id"] = TrainingPath.next_after(g.progress, lesson.id) if lesson.done() else ""
 	d["next_in"] = _next_t
+	d["reading"] = _read_t > 0.0
 	return d
 
 
@@ -427,6 +495,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 				g.rematch.call_deferred()
 				return
 			if duel.won():
+				_new_best = duel.fight_time < float(g.progress.best_time.get(duel.item_id, INF))
 				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time)
 				g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 			duel.best_medal = g.progress.medal(duel.item_id)
@@ -470,7 +539,10 @@ func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
 				else:
 					g.open_menu.call_deferred(SettingsPanel.Page.PATH)
 		return
-	match lesson.tick(g.world, g.player, evs):
+	var was := lesson.current()
+	var got := lesson.tick(g.world, g.player, evs)
+	_reading(g, was, got, evs)
+	match got:
 		"step":
 			g.audio.ui("unlock")
 		"done":
@@ -483,6 +555,59 @@ func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
 			_next_t = AUTO_NEXT_S
 
 
+## Opens the lesson card on the current step.
+func _explain() -> void:
+	_read_t = READ_S if lesson != null and not lesson.done() else 0.0
+	_misses = 0
+	_stuck_t = 0.0
+
+
+## True while a lesson's card stands open: launchers and partners wait.
+func explaining() -> bool:
+	return lesson != null and _read_t > 0.0
+
+
+## When the card folds and when it comes back. It never opens over an attack that is on its way.
+func _reading(g: Game, step: Dictionary, got: String, evs: Array[Dictionary]) -> void:
+	_read_t = maxf(0.0, _read_t - Sim.DT)
+	_stuck_t += Sim.DT
+	if g.player.health < _health - 0.01:
+		_misses += 1
+	elif step.get("on", "") == "perfect_deflect" and evs.any(func(e: Dictionary) -> bool: return e.type == "block" and e.get("actor", -1) == g.player.id):
+		_misses += 1                       # safe, but too early
+	_health = g.player.health
+	match got:
+		"step":
+			_explain()
+			_read_t += LessonCard.TICK_S       # the finished step stands ticked first
+		"progress":
+			_read_t = 0.0
+			_misses = 0
+			_stuck_t = 0.0
+		"done":
+			_read_t = 0.0
+		_:
+			if (_misses >= MISSES or _stuck_t >= STUCK_S) and not g.world.bodies.any(func(b: MatBody) -> bool: return b.alive and b.attack_id != 0 and b.attack_owner != g.player.id):
+				_explain()
+
+
+## The player is already doing what the step is about. Running and looking around are read about first.
+func _right_input(g: Game, f: InputFrame) -> bool:
+	var q: Array = UiText.LESSON_CONTROLS[lesson.id][lesson.step]
+	if int(q[1]) >= 0 and g.player.element != int(q[1]):
+		return false
+	match int(q[0]):
+		TouchLayout.Id.ATTACK:
+			return f.attack_held
+		TouchLayout.Id.GUARD:
+			return f.guard_held
+		TouchLayout.Id.TECH:
+			return f.tech_held
+		TouchLayout.Id.EVADE:
+			return f.evade_pressed
+	return false
+
+
 # ------------------------------------------------------------------ trials
 
 ## Game's challenge counter reached its goal: the clock stops, the medal is given.
@@ -490,4 +615,5 @@ func trial_done(g: Game) -> void:
 	trial_rank = TrainingPath.trial_medal(g.scenario_id, trial_time)
 	_first_time = not g.progress.is_done(String(g.scen_def.challenge.id))
 	if trial_rank > 0:
+		_new_best = trial_time < float(g.progress.best_time.get(g.scenario_id, INF))
 		g.progress.finish_item(g.scenario_id, trial_rank, trial_time)

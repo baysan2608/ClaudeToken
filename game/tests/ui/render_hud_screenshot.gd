@@ -114,7 +114,7 @@ func _enter(id: String) -> void:
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
-	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "pausetrial": "cold_hands"}
+	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "pausetrial": "cold_hands"}
 
 
 func _shot(shot: String) -> void:
@@ -130,7 +130,7 @@ func _shot(shot: String) -> void:
 		"banner":
 			# Held: in play the card folds as soon as the first stone is on its way.
 			game._paused = true
-			game.load_scenario("stone_rain")
+			game.load_scenario("molten_exchange")
 			await _frames(3)
 			game.hud._banner_t = Hud.BANNER_S * 0.5
 		"coach":
@@ -151,7 +151,7 @@ func _shot(shot: String) -> void:
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low":
 			await _fight(shot)
-		"intro", "round", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessondone":
+		"intro", "round", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms":
 			await _stage(shot)
 		_:
 			_calm()
@@ -224,6 +224,7 @@ func _stage(shot: String) -> void:
 				if shot != "knockout":
 					await _until(func() -> bool: return a.duel.phase == "result" and a.duel.t > 2.2)
 		"trial", "trialwon":
+			a.trial_wait = 0.0
 			a.trial_time = 17.3
 			game._challenge_n = 1
 			game._update_challenge_text()
@@ -235,6 +236,12 @@ func _stage(shot: String) -> void:
 		"lesson":
 			a.lesson.count = 1
 			await _until(func() -> bool: return a.lesson.time > 0.8)
+		"lessonline":
+			# Folded, with a stone on its way.
+			a._read_t = 0.0
+			await _until(func() -> bool: return game.world.bodies.any(func(b: MatBody) -> bool: return b.alive and b.attack_id != 0 and b.pos.distance_to(game.player.pos) < 5.0))
+		"terms":
+			await _until(func() -> bool: return a.trial_wait_s - a.trial_wait > 1.0 and a.trial_wait > 0.0 or a.trial_wait <= 0.0)
 		"lessondone":
 			a.lesson.step = 2
 			game.world.emit("evaded", {"actor": game.player.id})
@@ -246,6 +253,7 @@ func _stage(shot: String) -> void:
 ## A staged moment of play: fingers down, gauges part spent, one challenge step done.
 func _fight(shot: String) -> void:
 	game.load_scenario("stone_rain")
+	game.activity.trial_wait = 0.0
 	_calm()
 	var c := game.hub.touch
 	var l := c.get_layout()
