@@ -174,6 +174,21 @@ def decimate(part, V, Q, attrs):
     return low_rim(ob, part.rim, part.name) if part.rim else ob
 
 
+def _stretch(me):
+    """(spread of the texel density over the surface: 95th / 5th percentile by area, the UVs)."""
+    n = len(me.loops)
+    uv = np.empty(n * 2, F)
+    me.uv_layers[0].data.foreach_get("uv", uv)
+    t = uv.reshape(-1, 3, 2)
+    a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    A = np.array([p.area for p in me.polygons])
+    r = np.sqrt(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2 / np.maximum(A, 1e-12))
+    o = np.argsort(r)
+    c = np.cumsum(A[o]) / A.sum()
+    lo, hi = r[o[np.searchsorted(c, 0.05)]], r[o[min(np.searchsorted(c, 0.95), len(o) - 1)]]
+    return float(hi / max(lo, 1e-9)), uv
+
+
 def cut_and_unwrap(ob, part):
     """Insert the garment seams as edge loops, mark them, unwrap."""
     me = ob.data
@@ -188,8 +203,11 @@ def cut_and_unwrap(ob, part):
             dup.append(f)
         seen.add(k)
     bmesh.ops.delete(bm, geom=dup, context="FACES")
+    drop_crumbs(bm)
     if part.holes:
         bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if len(e.link_faces) == 1], sides=part.holes)
+    if part.kind == "hair":
+        bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len(e.link_faces) > 2])          # pinched sheets cannot be unrolled
     A = lambda v: np.array([v.x, -v.y, v.z], F)
     marked = []
     auto = isinstance(part.seams, str)
@@ -223,7 +241,10 @@ def cut_and_unwrap(ob, part):
         for e in bm.edges:
             if len(e.link_faces) == 2 and e.link_faces[0].normal.angle(e.link_faces[1].normal, 0.0) > lim:
                 e.seam = True
+    open_tubes(bm)
     merge_slivers(bm)
+    open_tubes(bm)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if 2 * f.calc_area() < 6e-5 * max(e.calc_length() for e in f.edges)], context="FACES_ONLY")          # no unwrap for a line
     for f in bm.faces:
         f.smooth = True
         f.select = True
@@ -238,11 +259,115 @@ def cut_and_unwrap(ob, part):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     try:
-        bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.002)
+        best = None
+        for m in ("ANGLE_BASED", "CONFORMAL"):          # angle based is the usual winner, but now and then it blows up
+            bpy.ops.uv.unwrap(method=m, margin=0.002)
+            bpy.ops.uv.average_islands_scale()
+            bpy.ops.object.mode_set(mode="OBJECT")
+            q, uv = _stretch(me)
+            bpy.ops.object.mode_set(mode="EDIT")
+            if best is None or q < best[0] * 0.75:
+                best = (q, uv)
+            if best[0] < 4.0:
+                break
     finally:
         bpy.ops.object.mode_set(mode="OBJECT")
+    me.uv_layers[0].data.foreach_set("uv", best[1])
     if part.magnify:
         magnify(me, *part.magnify)
+
+
+def drop_crumbs(bm, area=3e-5):
+    """Loose scraps left by the decimation (under 0.3 cm2) would only waste texture space."""
+    seen, bad = set(), []
+    for f0 in bm.faces:
+        if f0 in seen:
+            continue
+        isl, stack = [], [f0]
+        seen.add(f0)
+        while stack:
+            f = stack.pop()
+            isl.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in seen:
+                        seen.add(g)
+                        stack.append(g)
+        if sum(f.calc_area() for f in isl) < area:
+            bad += isl
+    if len(bad) < len(bm.faces):
+        bmesh.ops.delete(bm, geom=bad, context="FACES")
+
+
+def open_tubes(bm):
+    """Every island must unroll: while one has several borders (a sleeve), cut the shortest way between them, along the underside if it can."""
+    import heapq
+    for _ in range(12):
+        seen, cut = set(), False
+        for f0 in list(bm.faces):
+            if f0 in seen:
+                continue
+            isl, stack = [], [f0]
+            seen.add(f0)
+            while stack:
+                f = stack.pop()
+                isl.append(f)
+                for e in f.edges:
+                    if not e.seam:
+                        for g in e.link_faces:
+                            if g not in seen:
+                                seen.add(g)
+                                stack.append(g)
+            inside = set(isl)
+            edges = {e for f in isl for e in f.edges}
+            border = {e for e in edges if e.seam or len(e.link_faces) == 1}
+            comp, n = {}, 0
+            adj = {}
+            for e in border:
+                for v in e.verts:
+                    adj.setdefault(v, []).append(e.other_vert(v))
+            for v in adj:
+                if v not in comp:
+                    st = [v]
+                    comp[v] = n
+                    while st:
+                        for w in adj[st.pop()]:
+                            if w not in comp:
+                                comp[w] = n
+                                st.append(w)
+                    n += 1
+            if n < 2:
+                continue
+            size = [0] * n
+            for v in comp:
+                size[comp[v]] += 1
+            k = min(range(n), key=lambda i: size[i])
+            dist, prev, tick = {v: 0.0 for v in comp if comp[v] == k}, {}, 0
+            heap = [(0.0, i, v) for i, v in enumerate(dist)]
+            heapq.heapify(heap)
+            tick = len(heap)
+            goal = None
+            while heap:
+                d, _i, v = heapq.heappop(heap)
+                if d > dist[v]:
+                    continue
+                if v in comp and comp[v] != k:
+                    goal = v
+                    break
+                for e in v.link_edges:
+                    if e in edges and e not in border:
+                        up = sum(f.normal.z for f in e.link_faces if f in inside) / 2
+                        w, nd = e.other_vert(v), d + e.calc_length() * (1.25 + up)
+                        if nd < dist.get(w, 1e9):
+                            dist[w], prev[w] = nd, (v, e)
+                            tick += 1
+                            heapq.heappush(heap, (nd, tick, w))
+            while goal in prev:
+                goal, e = prev[goal]
+                e.seam = True
+                cut = True
+        if not cut:
+            return
 
 
 def merge_slivers(bm, small=0.012):

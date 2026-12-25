@@ -65,7 +65,9 @@ def geometry(outfits):
 
 def _bake_key(parts, low):
     """Everything an atlas depends on: painting code, sculpts and unwrapped low-poly parts."""
+    import inspect
     h = _TEX_BASE.copy()
+    h.update(inspect.getsource(fsc.high_mesh).encode())
     for p in parts:
         h.update(repr((p.name, p.kind, p.slot, p.shade, p.rim)).encode())
         for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name][k] for k in ("co", "tri", "uv")] + ([low[p.name]["work"]] if p.work else []):

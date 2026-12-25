@@ -15,24 +15,28 @@ Original design: nothing here references any existing franchise and no third-par
 | `lowpoly.py`, `textures.py`, `clay.py` | decimation, UV unwrap and packing, skin weights; surface painting and Cycles bakes; clay previews |
 | `fighter_skeleton.py`, `fighter_scene.py` | rest skeleton; node and material set-up |
 | `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue |
+| `skinning.py`, `hems.py` | shared weight fields (armhole, workshop pose); clean garment borders |
 | `validate_fighter.py`, `fighter_preview.py`, `validate_fighter.gd` | validation, Blender side and Godot side |
+| `feet.py`, `deform.py` | foot skate check; cloth stretch and show-through check per outfit and pose (both used by `validate_fighter.py`) |
+| `pose_sheet.py` | six outfits x ten extreme poses rendered by the engine |
 | `godot_preview_closeup.gd` | engine close-ups and contact strips of any clip, view and outfit |
 | `assets_src/fighter.blend` | armature, all meshes, all 47 actions (fake-user, LINEAR keys, 30 fps) |
 | `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 47 animations (no images) |
 | `game/assets/characters/textures/fighter_*.png` | six 1024 px atlases x albedo / normal / orm, plus a tiling 256 px weave detail |
 | `game/assets/characters/fighter_clips.json` | `{clip: {duration, loop, contact, notes, frames}}` |
 | `game/assets/characters/fighter_post_import.gd` + `fighter.glb.import` | loop modes, materials and default outfit at import |
-| `assets_src/fighter_contact_sheet.jpg`, `fighter_deform_check.jpg`, `fighter_foot_report.json`, `fighter_expected_bones.json` | validation output |
+| `assets_src/fighter_contact_sheet.jpg`, `fighter_deform_check.jpg`, `fighter_foot_report.json`, `fighter_deform_report.json`, `fighter_pose_sheet.jpg`, `fighter_expected_bones.json` | validation output |
 
 ## Regenerate
 
 From the repo root:
 
 ```
-/home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py      # seconds for a clip edit; the bakes alone take about 13 min
+/home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py      # seconds for a clip edit; a full build with all bakes takes about 7 to 15 min
 tools/scripts/godot.sh --headless --import
-/home/user/tools/bpyenv/bin/python tools/blender/validate_fighter.py [--skip-feet]
+/home/user/tools/bpyenv/bin/python tools/blender/validate_fighter.py [--skip-feet]      # non-zero exit if a limit is broken
 tools/scripts/godot.sh --headless -s $PWD/tools/blender/validate_fighter.gd -- $PWD/assets_src/fighter_expected_bones.json
+/home/user/tools/bpyenv/bin/python tools/blender/pose_sheet.py
 tools/scripts/godot.sh --render --resolution 640x720 -s $PWD/tools/blender/godot_preview_closeup.gd -- /tmp/look idle@0 strip:full,front,back,bust,face player
 ```
 
@@ -41,10 +45,13 @@ Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer ma
 
 ## Character
 
-* `FighterMesh` (base): **14,898 triangles**, five surfaces. Skin with a sculpted face, wrap tunic, collar, sash with two tails,
+* `FighterMesh` (base): **15,733 triangles**, five surfaces. Skin with a sculpted face, wrap tunic, collar, sash with two tails,
   baggy trousers, wrapped forearms and shins, split-sole shoes. The base has no hair; every outfit brings its own head cover.
 * High-poly sculpts (up to about 400k faces per piece) are baked to normal, occlusion, roughness and albedo maps; folds, seams,
   bandage edges, lips and nails come from those maps, the silhouette from the mesh.
+* Garments with sleeves are modelled with the arms lifted 45 degrees and brought back to the rest pose through their own
+  weights, so the cloth is only stretched half way in either direction. All layers around an armhole read one shared weight
+  field; skirts and apron panels copy the weights of the trousers below them, each side from its own thigh.
 * At most 4 bone influences per vertex. Object transforms are identity. No modifiers in the export.
 * Proportions: shoulder joints at x = +-0.175, hip joints at x = +-0.09, top of the hair about 1.76 m.
 
@@ -52,23 +59,25 @@ Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer ma
 
 Extra skinned `MeshInstance3D` nodes on the same skeleton, named `outfit_<id>_<part>`. The base plus exactly one outfit is a
 complete character. To change it: show every node whose name begins with `outfit_<id>_`, hide the other `outfit_*`. After import
-only `outfit_player_*` is visible. Suggested tints per outfit are in `godot_preview_closeup.gd` (`PAL`).
+only `outfit_player_*` is visible. Suggested tints per outfit are in `godot_preview_closeup.gd` (`PAL`);
+the player's main cloth is an indigo of (0.27, 0.33, 0.46) there, lighter than the (0.19, 0.23, 0.31) of `game.gd`.
 
 | id | nodes | triangles | look |
 |---|---|---|---|
-| `player` | `outfit_player_hair`, `_jacket` | 3,848 | short hair with a topknot, one-sleeved bound jacket, hanging side panel |
-| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | 3,526 | cropped hair, broad leather apron with straps, heavy shoulder wrap |
-| `tide` | `outfit_tide_hair`, `_coat` | 3,789 | side-swept hair with a long braid, coat with a split skirt |
-| `ember` | `outfit_ember_hair`, `_vest` | 3,695 | swept-back hair with a headband, high collar, layered sleeveless vest |
-| `vane` | `outfit_vane_hood`, `_robe` | 3,824 | hood and scarf, short mantle, wide light sleeves |
-| `dummy` | `outfit_dummy_head`, `_vest` | 3,372 | featureless wrapped head, padded quilted vest with belts |
+| `player` | `outfit_player_hair`, `_jacket` | 3,900 | short hair with a topknot, one-sleeved bound jacket, hanging side panel |
+| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | 3,734 | cropped hair, broad leather apron, split in the middle below the belt, heavy shoulder wrap |
+| `tide` | `outfit_tide_hair`, `_coat` | 3,937 | side-swept hair with a long braid, coat with a split skirt |
+| `ember` | `outfit_ember_hair`, `_vest` | 3,715 | swept-back hair with a headband, high collar, layered sleeveless vest |
+| `vane` | `outfit_vane_hood`, `_robe` | 3,911 | hood and scarf, short mantle, wide light sleeves |
+| `dummy` | `outfit_dummy_head`, `_vest` | 3,371 | featureless wrapped head, padded quilted vest with belts |
 
 ## Materials and textures
 
 * Surface materials have the `resource_name` `skin`, `cloth_main`, `cloth_accent`, `wraps` or `hair`; eyes are in `wraps`, brows
-  in `hair`. The textures are near white, so tinting is still "duplicate the surface material and set `albedo_color`".
+  in `hair`. The cloth textures are near white (leather, eyes and lips carry their own colour), so tinting is still "duplicate the surface material and set `albedo_color`".
 * `FighterView` also sets `roughness` (0.82, skin 0.6); it multiplies the baked map.
 * ORM texture: R = ambient occlusion, G = roughness. AO also darkens direct light a little (`ao_light_affect`).
+* Skin uses wrapped diffuse light and a weak red backlight as a cheap stand-in for subsurface scattering; hair is matte with a low specular.
 * Cloth slots use a tiling weave as detail layer on UV2 (UV2 is in metres; tiles per metre in `fighter_post_import.gd`).
 * VRAM compressed (ETC2/ASTC on iOS) with mipmaps, normal maps flagged; about 16 MB for all six atlases together.
 * Mirrored parts (arms, hands, shoes, wraps, eyes) share UVs.
@@ -243,18 +252,27 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
    | group | worst result |
    |---|---|
    | idle, 4 stances, guard, deflect, hit_*, stagger, evades, every other earth / water / fire / lightning / air clip | **0.00 cm** |
-   | `fire_jab`, `fire_release`, `air_push` (rear heel lifts) | 0.49, 0.14, 0.14 cm |
    | `earth_throw`, `lightning_release` (rear foot pivots) | 0.86, 0.64 cm |
-   | `walk`, `run`, `strafe_l/r`, `walk_back` (ground speed compensated) | 1.36, 1.07, 0.61, 0.61, **2.17 cm** |
-   | `jump` (push-off), `land`, `knockdown` (fall), `getup` | 1.27, 1.14, **1.86**, 0.39 cm |
+   | `walk`, `run`, `strafe_l/r`, `walk_back` (ground speed compensated) | 1.04, 1.09, 0.61, 0.61, 0.61 cm |
+   | `jump` (push-off), `knockdown` (fall) | 1.27, 0.87 cm |
 
-   The target is 1.5 cm; `walk_back` (toe roll) and `knockdown` (feet leaving the ground) exceed it. The floor-penetration and
-   IK-reach numbers of the previous mesh were not measured again.
-3. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
+   The validator fails above 1.5 cm. Smaller values of the remaining clips are in the report.
+   The floor-penetration and IK-reach numbers of the first mesh were not measured again.
+3. **Cloth** (`deform.py`, `assets_src/fighter_deform_report.json`; 16 extreme poses per outfit). The validator fails if:
+   * an outfit part stretches more than 2.2x (99.5th percentile of edge length posed / as sewn). Worst: trousers 2.12x, `ember`
+     vest 2.10x, `tide` skirt 2.02x, `mason` mantle 2.01x, apron 1.91x;
+   * a garment with sleeves stretches more than 2.4x at the 97th percentile or 4.2x at the 99.5th. The strip under the arm takes
+     the whole swing, hence the looser limit. Results: player jacket 2.35x / 4.02x, `tide` coat 2.12x / 3.10x, `vane` sleeves 1.61x / 2.64x;
+   * more than 5 % of a covered layer comes through. Worst: tunic through the `tide` coat 4.8 % (same colour, under the arm),
+     trousers through the `tide` skirt 4.5 %, arm through the player jacket 3.4 %.
+   * `vane_gusset`, the hidden lining under the arm, is reported (4.2x) but has no limit.
+
+   `assets_src/fighter_pose_sheet.jpg` shows six outfits x ten poses with the final textures; reviewed by eye, no torn cloth.
+4. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
    triangle budgets, default visibility, no track on a simulated bone, 47 clips with matching lengths and loop modes: all pass.
    Rest height 1.745 m without hair; character **faces +Z**; left hand at +X. Seven clip/time samples of nine bones against
    Blender: **max error 0.01 mm**.
-4. **Engine render** (`godot_preview_closeup.gd` and `tools/scripts/capture.sh`, Forward Mobile on a software rasteriser): all six
+5. **Engine render** (`godot_preview_closeup.gd` and `tools/scripts/capture.sh`, Forward Mobile on a software rasteriser): all six
    outfits in two poses, hands, face and action poses reviewed by eye. Not checked on an iPhone or iPad.
 
 ## Known weaknesses
@@ -263,10 +281,10 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 * The run is stylised: reaching 5.5 m/s with an 0.82 m leg forces a long flight phase, a deep hip dip (0.07 to 0.13 m) and a
   3.3 m stride; it reads as a fast lunging run, not a sprint.
 * Fingers move in two pairs (index + middle, ring + little). The face is not animated: no blinking, no expressions.
-* Without the runtime simulation the sash tails hang stiffly from the hips; a high knee can still pass through them, and `tide`'s
-  long skirt can cut into the thighs in deep stances.
-* Linear-blend skinning: arms raised far above the shoulder lift the jacket like a cape; wrist twist beyond about 90 degrees
-  candy-wraps the forearm (it takes half of the twist). Trouser hems show a slightly ragged intersection with the shin wraps.
+* Without the runtime simulation the sash tails hang stiffly from the hips; a high knee passes through them, which leaves
+  a jagged outline at the tail ends; `tide`'s long skirt can let a little of the thigh through in deep stances.
+* Linear-blend skinning: with the arms overhead the cloth under the armpit is visibly stretched; wrist twist beyond about 90 degrees
+  candy-wraps the forearm (it takes half of the twist).
 * `air_gust` keeps the feet planted and twists the legs up to about 30 degrees against them during the coil; the unwind
   peaks near 30 degrees of body yaw per frame, so it reads as a hard whip. `air_dash`/`earth_lift` start with a fast wrist
   roll (100+ degrees per frame).

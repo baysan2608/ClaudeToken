@@ -671,11 +671,11 @@ def outfit_parts(which=OUTFITS):
     A = {"player": "outfit_a", "mason": "outfit_a", "tide": "outfit_b", "ember": "outfit_b", "vane": "outfit_c", "dummy": "outfit_c"}
     if "player" in which:
         at = A["player"]
-        add("player", "hair", crop(*hr.hair_player(), _outer_head()), "hair", at, "hair", 1310, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_head)
+        add("player", "hair", crop(*hr.hair_player(), _outer_head()), "hair", at, "hair", 1230, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_head)
         add("player", "knot", hr.knot_player(), "hair", at, "hair", 400, piece="hair", seams=SEAM_BACK, density=1.0, weights=w_hair_chain)
         jk = go.player_jacket()
         under = [tunic[:2] + (0.0085,), collar] + arms[:1]
-        add("player", "jacket", jk, "cloth_main", at, "cloth", 1500, focus=f_elbow, piece="jacket", seams=SEAM_SLEEVE, density=1.0, over=under, tucked=True, two_sided=True, weights=w_sleeved(), work=True, rim=0.005)
+        add("player", "jacket", jk, "cloth_main", at, "cloth", 1450, focus=f_elbow, piece="jacket", seams=SEAM_SLEEVE, density=1.0, over=under, tucked=True, two_sided=True, weights=w_sleeved(), work=True, rim=0.005)
         add("player", "panel", go.player_panel(), "cloth_main", at, "cloth", 480, piece="jacket", density=0.95, tucked=True, over=[trousers + (0.012,)], two_sided=True, weights=w_over_trousers(24, knee=0.5), rim=0.0045, seams=[],
             grid=lambda V: grid_low(V, *go.PANEL_GRID))
         lifted = lift_over(jk[0], jk[1], under, work=True)
@@ -707,8 +707,8 @@ def outfit_parts(which=OUTFITS):
         add("tide", "collar", sewn(go.tide_collar(), ct[0], lifted), "cloth_accent", at, "cloth", 250, piece="coat", density=0.8, two_sided=True, weights=w_sleeved(), work=True, seams=[])
     if "ember" in which:
         at = A["ember"]
-        add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1150, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head)
-        add("ember", "band", crop(*hr.headband_ember(), _outer_head(0.001)), "cloth_accent", at, "cloth", 260, piece="hair", seams=SEAM_BACK, density=0.9, two_sided=True, weights=w_head)
+        add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1150, piece="hair", seams="auto", density=0.95, weights=w_head)
+        add("ember", "band", crop(*hr.headband_ember(), _outer_head(0.001)), "cloth_accent", at, "cloth", 260, piece="hair", seams="auto", density=0.9, two_sided=True, weights=w_head)
         lay = list(go.ember_vest())
         raw = lay[1][0]
         lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.010,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
