@@ -3,10 +3,14 @@ extends SceneTree
 ## and styles (StylePlayer), with DuelStats watching. Numbers and reading: docs/BALANCE.md.
 ##   tools/scripts/godot.sh --headless -s res://match/balance_lab.gd -- [--rivals=mason,tide] [--levels=0,1,2]
 ##       [--styles=plain,earth,...] [--skills=0.3,0.7] [--seeds=6] [--jobs=4] [--save=file.json | --load=file.json] [--sections=win,moves,...]
-## Sections: win, style, moves, matter, warn, pace. Work is dealt to `jobs` processes of its own.
+## Sections: path (who wins, by rival and by style, all skills together), deep (the exchanges per minute, by rival), win, style, moves, matter, warn, pace. Work is dealt to `jobs` processes of its own.
 
 const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
-const SECTIONS := ["win", "style", "moves", "matter", "warn", "pace"]
+const SECTIONS := ["path", "deep", "win", "style", "moves", "matter", "warn", "pace"]
+## Exchanges in which matter changes state, comes back, or carries a current (DuelStats "hands").
+const MOLTEN := ["melt", "pour"]
+const RETURNED := ["redirect", "gust_return", "rethrown", "water_return"]
+const CURRENT := ["conduct", "bolt_return"]
 
 var rivals: Array = Rivals.ORDER.duplicate()
 var levels := [0, 1, 2]
@@ -69,7 +73,7 @@ func _fight() -> Array:
 							continue
 						var r := DuelSim.run({"rival": id, "level": lv, "style": st, "skill": sk, "seed": s + first, "kit": KIT if st != "plain" else {}, "measure": true})
 						rows.append({"rival": id, "level": lv, "style": st, "skill": sk, "seed": s + first, "winner": r.winner, "time": r.time,
-							"player": r.hp_player, "foe": r.hp_rival, "m": r.measure, "plays": r.stats})
+							"player": r.hp_player, "foe": r.hp_rival, "m": r.measure, "plays": r.stats, "own": r.stats_player})
 	return rows
 
 
@@ -119,6 +123,10 @@ static func _acc(into: Dictionary, d: Dictionary) -> void:
 
 func _report(rows: Array) -> void:
 	print("%d rounds" % rows.size())
+	if sections.has("path"):
+		_path(rows)
+	if sections.has("deep"):
+		_deep(rows)
 	if sections.has("win"):
 		_wins(rows)
 	if sections.has("pace"):
@@ -132,6 +140,55 @@ func _report(rows: Array) -> void:
 		_matter(rows)
 	if sections.has("warn"):
 		_warn(rows)
+
+
+static func _thinks(r: Dictionary) -> bool:
+	return not String(r.style).begins_with("mash") and r.style != "turtle"
+
+
+static func _share(rows: Array) -> String:
+	return "   -" if rows.is_empty() else "%3d%%" % roundi(100.0 * rows.filter(func(r: Dictionary) -> bool: return r.winner == "player").size() / rows.size())
+
+
+## One line a level: how hard each rival is, how long a round takes, how the styles and skills do. Thinking styles only.
+func _path(rows: Array) -> void:
+	var all := rows.filter(_thinks)
+	for lv: int in levels:
+		var here := all.filter(func(r: Dictionary) -> bool: return int(r.level) == lv)
+		var line := "\nLEVEL %d  %d rounds, player wins %s\n  rival:" % [lv, here.size(), _share(here)]
+		for id: String in rivals:
+			var q := here.filter(func(r: Dictionary) -> bool: return r.rival == id)
+			line += "  %s %s %2.0f s" % [id, _share(q), _median(q.map(func(r: Dictionary) -> float: return float(r.time)))]
+		line += "\n  style:"
+		for st: String in styles:
+			line += "  %s %s" % [st, _share(here.filter(func(r: Dictionary) -> bool: return r.style == st))]
+		line += "\n  skill:"
+		for sk: float in skills:
+			line += "  %.1f %s" % [sk, _share(here.filter(func(r: Dictionary) -> bool: return absf(float(r.skill) - sk) < 0.01))]
+		print(line)
+
+
+## Exchanges per minute, both sides, counted only in duels where somebody has the element for them.
+func _deep(rows: Array) -> void:
+	print("\nDEEP EXCHANGES a minute, both sides (in duels where a kit allows it)\n%-14s%22s%22s%22s" % ["", "melts + pours", "sent back, rethrown", "bolts back, conducted"])
+	var all := rows.filter(_thinks)
+	for lv: int in levels:
+		for id: String in rivals + ["all"]:
+			var line := "%-10s %d  " % [id, lv]
+			for keys: Array in [MOLTEN, RETURNED, CURRENT]:
+				var secs := 0.0
+				var n := 0.0
+				for r: Dictionary in all:
+					if int(r.level) != lv or (id != "all" and r.rival != id):
+						continue
+					if keys != RETURNED and not (r.style in ["fire", "combiner"] or r.rival in ["ember", "warden"]):
+						continue
+					secs += float(r.time)
+					for who: String in ["1", "2"]:
+						for k: String in keys:
+							n += float(r.m.hands[who].get(k, 0.0))
+				line += "%22s" % ("-" if secs <= 0.0 else "%.2f" % (60.0 * n / secs))
+			print(line)
 
 
 ## Player wins in % by style (rows) and rival@level (columns).

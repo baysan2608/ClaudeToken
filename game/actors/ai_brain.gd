@@ -13,6 +13,7 @@ extends RefCounted
 
 const EXPECTED := 0.4         # share of the reaction time saved when the blow has been seen coming
 const FIRST_STRIKE := Vector2(1.0, 1.8)    # s after "Fight" (Standard, Expert)
+const SOAKED_BOLT_S := 7.0                 # between two bolts at somebody who is wet
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -48,6 +49,8 @@ var nav: AiNav
 var plan := ""             # play we are setting up (AiPlays.DEFS)
 var last_play := ""
 var errand := Vector3(INF, 0, 0)   # somewhere to walk to first (a stone, the water's edge)
+var errand_body := -1      # ... and the stone it is about, if any
+var _errands := 0          # walks for the same plan
 var fly_side := 1.0        # which way round the foe an updraft carries us
 var stats := {}            # play / answer -> times used (tests, tuning)
 var _plan_t := 0.0         # seconds spent setting the current plan up
@@ -60,6 +63,7 @@ var _timed_body := -1
 var _bolts := {}           # health phase -> true once its lightning is spent
 var _started := 0.0        # when the round began: no strike in the first breath, no bolt as an opener
 var _wall_t := -1e9
+var _bolt_t := -1e9
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
 var _dash_id := 0          # the foe's last dash at me, and when I will have understood it
@@ -79,6 +83,10 @@ var _riposte_at := -1.0
 var _press_on := false     # the next play is an answer to hammering or to empty hands: a second blow follows it
 var _empty_id := 0         # the foe's last swing that had no Focus or water behind it
 var _empty_at := INF       # when that will have been noticed
+var _catching := false     # the technique in hand is there to take something out of the air and send it back
+var _mine := -1            # my last throw in flight; when it turns against me I stand there and stare for a moment
+var _wait_for := -1.0      # how long a charged blow may still be held back for the right moment
+var _beat_at := INF        # when the charged bolt goes: always the same beat after the crackle (Rivals.LEVELS "beat")
 var _cue := ""             # the quick strike the ready stance announces
 var cue_no := 0            # counts these announcements: what a watching stand-in player gets to see (readying())
 var foe_brain: AiBrain = null      # stand-in players only: whose announcements to watch
@@ -124,6 +132,7 @@ func begin_round() -> void:
 	_end_guard = false
 	_open_until = 0.0
 	_wall_t = -1e9
+	_bolt_t = -1e9
 	_blows.clear()
 	_empty_at = INF
 	_ready_from = INF
@@ -133,6 +142,8 @@ func begin_round() -> void:
 	_press_on = false
 	_dashed = false
 	_dash_at = INF
+	_catching = false
+	_mine = -1
 	_started = _t
 	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
 
@@ -147,6 +158,7 @@ func think(dt: float) -> ActorIntent:
 		return intent
 	if cfg.has("plays"):
 		_watch_rhythm(foe)
+		_watch_mine()
 	if me.stun > 0.0:
 		_hold = ""
 		_riposte = false
@@ -252,6 +264,10 @@ func _continue_holds(foe: ActorState) -> void:
 			if not _hold_started and act != null and act != _hold_from and (act.id == "fire_tech" or act.id == "earth_tech" or act.id == "water_tech" or act.id == "air_tech"):
 				_hold_started = true
 			var done := _t >= _hold_until
+			if _catching and b != null and b.controller == me.id:
+				done = act != null and float(act.data.get("in_hand", 0.0)) >= 0.16     # got it: straight back with it
+			elif _catching and _hold_started and (b == null or not b.alive or b.attack_owner == me.id or b.attack_id == 0):
+				done = true
 			if not _hold_started:
 				# Pressed while busy: the world buffers a press only briefly, so keep pressing
 				# until the technique starts (give up after 1 s or once the target is gone).
@@ -287,10 +303,29 @@ func _continue_holds(foe: ActorState) -> void:
 					hold_attack(int(AiPlays.DEFS[_cue].element), 0.05)
 		"attack":
 			intent.attack_held = true
+			if cfg.has("beat") and me.action != null and me.action.id == "fire_attack" and me.action.data.get("bolt_ready", false):
+				if _beat_at == INF:
+					_beat_at = _t + float(cfg.beat)       # the crackle, a beat, the bolt: a rhythm that can be learned
+				_hold_until = _beat_at
+			else:
+				_beat_at = INF
+			if _wait_for >= 0.0 and _t >= _hold_until:
+				if _t < _hold_until + _wait_for and not _committed(foe):
+					return
+				_wait_for = -1.0
 			if _t >= _hold_until:
+				_beat_at = INF
 				_hold = ""
 				intent.attack_held = false
 				intent.attack_released = true
+
+
+## The foe is in the middle of something and has been for long enough to notice it: the moment a slow blow waits for.
+func _committed(foe: ActorState) -> bool:
+	if foe == null or foe.stun > 0.0:
+		return true
+	var a := foe.action
+	return a != null and a.id != "guard" and a.total >= float(cfg.reaction) * 0.5 and not (a.id == "evade" and a.phase == ActionInst.P.ACTIVE)
 
 
 ## Holding a stone we are melting: let go once it pours well (or no longer can), with the foe in
@@ -606,6 +641,13 @@ func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 			_hold = "guard"
 			_hold_until = _t + 1.6
 			return true
+		"mirror":
+			# Water on a shield just raised goes back: the press belongs right before the contact.
+			if me.element != Sim.Element.WATER:
+				intent.element_select = Sim.Element.WATER
+			_timed = "guard"
+			_guard_at = _t + maxf(0.0, tti - 0.09 - rng.randf_range(0.0, 0.06))
+			return true
 		"redirect":
 			if me.element != Sim.Element.EARTH:
 				intent.element_select = Sim.Element.EARTH
@@ -636,6 +678,14 @@ func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 				intent.element_select = Sim.Element.FIRE
 			_timed_body = b.id
 			_schedule("magma", tti - 4.2 / _speed_of(b) - float(Moves.DEFS.fire_tech.startup))
+			return true
+		"catch":
+			# Out of the air and back: the technique reaches 7.5 m, so it is up as soon as the thought is there.
+			var ce: int = Sim.Element.EARTH if b.is_stone() else Sim.Element.WATER
+			if me.element != ce:
+				intent.element_select = ce
+			_timed_body = b.id
+			_schedule("catch", tti - 5.0 / _speed_of(b) - float(Moves.DEFS.earth_tech.startup))
 			return true
 		"updraft":
 			fly_side = 1.0 if rng.randf() < 0.5 else -1.0
@@ -690,6 +740,10 @@ func _do_timed() -> void:
 		hold_attack(int(what.substr(7)), 0.05)
 	elif what == "magma":
 		hold_technique(Sim.Element.FIRE, _timed_body, 5.0)
+	elif what == "catch":
+		var cb := w.get_body(_timed_body)
+		if cb != null and hold_technique(Sim.Element.EARTH if cb.is_stone() else Sim.Element.WATER, _timed_body, 1.2):
+			_catching = true
 	elif what == "evade":
 		var foe := w.get_actor(me.lock_target)
 		_sidestep(foe.pos if foe != null else me.pos + me.forward())
@@ -748,6 +802,11 @@ func _can_answer(k: String, b: MatBody, tti: float) -> bool:
 			return b.mass <= 25.0 and tti > 0.34 and me.focus >= 6.0 and me.water_carried >= 1.0
 		"scorch":
 			return b.is_water() and b.phase == Sim.Phase.FROZEN and tti > 0.3 and me.focus + me.heat_reserve * 0.1 >= 8.0
+		"catch":
+			return tti > 0.3 and me.focus >= 8.0 and b.mass <= me.max_control_mass and ((b.is_stone() and cfg.elements.has(Sim.Element.EARTH)) \
+				or (b.is_water() and b.phase == Sim.Phase.FROZEN and cfg.elements.has(Sim.Element.WATER)))
+		"mirror":
+			return b.is_water() and cfg.elements.has(Sim.Element.WATER) and tti > 0.18
 		"magma":
 			return b.is_stone() and b.mass <= 25.0 and tti > 0.4 and me.has("magma") and me.focus + me.heat_reserve * 0.1 > 48.0
 	return true
@@ -819,8 +878,15 @@ func _answer_bolt(foe: ActorState) -> bool:
 		_count("return_bolt")
 		if me.element != Sim.Element.FIRE:
 			intent.element_select = Sim.Element.FIRE
-		# The release can't be seen coming, so this is a read: press as the crackle peaks.
-		_schedule("guard", maxf(0.0, 0.65 - foe.action.total) + rng.randf_range(0.02, 0.3))
+		# The crackle can be heard, the release can't be seen: a rival's comes one beat after it (stand-ins have learned that
+		# beat), a person's whenever they like, so this is a read.
+		var to_crackle := float(Moves.DEFS.fire_attack.lightning_min) - foe.action.total
+		if foe_brain != null and foe_brain.cfg.has("beat"):
+			var slip := 0.05 + 0.2 * (1.0 - float(cfg.counter))
+			_timed = "guard"
+			_guard_at = _t + maxf(0.0, to_crackle + float(foe_brain.cfg.beat) - 0.09 + rng.randf_range(-slip, slip))
+		else:
+			_schedule("guard", maxf(0.0, to_crackle) + rng.randf_range(0.02, 0.3))
 		return true
 	_count("cover")
 	if cfg.elements.has(Sim.Element.EARTH):
@@ -833,8 +899,26 @@ func _answer_bolt(foe: ActorState) -> bool:
 	return true
 
 
+## The stone I threw comes back, or hangs in their hands: nobody has a plan for that. A moment without a defence, and
+## it is theirs to use (a third of what a heavy play leaves open).
+func _watch_mine() -> void:
+	var b := w.get_body(_mine) if _mine >= 0 else null
+	if b != null and ((b.attack_owner >= 0 and b.attack_owner != me.id) or (b.controller >= 0 and b.controller != me.id)):
+		_mine = -1
+		_open_until = maxf(_open_until, _t + float(cfg.openings) * STARE)
+		_next_attack = maxf(_next_attack, _open_until)
+		_count("stare")
+		return
+	if b == null or b.attack_id == 0:
+		_mine = -1
+	for x in w.bodies:
+		if x.alive and x.attack_owner == me.id and x.attack_id != 0 and x.controller < 0:
+			_mine = x.id
+
+
 # --- pressure: a single tap up close is too fast to answer, a row of them is not
 
+const STARE := 0.35
 const RHYTHM_S := 2.2             # how far back a rhythm is felt
 const RHYTHM_REACH := 6.0
 const DASH_READ := 10.0
@@ -942,6 +1026,13 @@ func _fight(foe: ActorState) -> void:
 		return
 	if not me.grounded:
 		return
+	if errand.x != INF:
+		# On the way to a stone or to the water: no second thoughts until there, unless somebody else has taken it.
+		var eb := w.get_body(errand_body) if errand_body >= 0 else null
+		if errand_body < 0 or (eb != null and eb.controller < 0 and eb.attack_id == 0):
+			return
+		errand = Vector3(INF, 0, 0)
+		plan = ""
 	# Nobody swings at a rising or falling fighter: it is wasted and unfair.
 	if foe.stun_kind == "knockdown" or foe.stun_kind == "getup":
 		_next_attack = maxf(_next_attack, _t + 0.35)
@@ -974,13 +1065,20 @@ func _fight(foe: ActorState) -> void:
 
 func _commit(id: String, foe: ActorState, dist: float) -> void:
 	errand = Vector3(INF, 0, 0)
+	errand_body = -1
 	if not AiPlays.start(self, id, foe):
 		_next_attack = _t + 0.2
 		plan = ""
 		return
 	if errand.x != INF:
-		_errand_t = 2.5              # not there yet: walk first, then try again
+		_errand_t = 2.0              # not there yet: walk first, then try again, but only once
+		_errands += 1
+		if _errands > 2:
+			errand = Vector3(INF, 0, 0)
+			plan = ""
+			_errands = 0
 		return
+	_errands = 0
 	debug_state = id
 	_count(id)
 	last_play = id
@@ -1047,11 +1145,13 @@ func _look_for_punish(foe: ActorState, dist: float) -> void:
 
 # --- button helpers used by AiPlays
 
-func hold_attack(el: int, secs: float) -> bool:
+## wait: having held it that long, up to so many seconds more until the foe commits to something.
+func hold_attack(el: int, secs: float, wait: float = -1.0) -> bool:
 	if not _switch_then(el, "attack"):
 		return false
 	_hold = "attack"
 	_hold_until = _t + secs
+	_wait_for = wait
 	return true
 
 
@@ -1130,8 +1230,9 @@ func bolt_phase() -> int:
 	return clampi(int((1.0 - me.health / Sim.HEALTH_MAX) * 3.0), 0, 2)
 
 
-func bolt_used() -> bool:
-	return _bolts.has(bolt_phase()) or _t < _started + NO_BOLT_S
+## One bolt in each third of their health; whoever fights with water as well (Warden) may ask again when the foe stands wet.
+func bolt_used(soaked: bool = false) -> bool:
+	return _t < _started + NO_BOLT_S or (_bolts.has(bolt_phase()) and not (soaked and _t - _bolt_t > SOAKED_BOLT_S))
 
 
 ## Seconds since the last wall that was raised as a move of its own.
@@ -1145,6 +1246,12 @@ func note_wall() -> void:
 
 func note_bolt() -> void:
 	_bolts[bolt_phase()] = true
+	_bolt_t = _t
+
+
+## Wet through, or with their feet in something that carries a current.
+func soaked(foe: ActorState) -> bool:
+	return cfg.elements.has(Sim.Element.WATER) and (foe.wetness > 0.6 or Conduction.actor_surface_node(w, foe) != "")
 
 
 # --- what is lying around
@@ -1168,6 +1275,29 @@ func loose_stone(r: float) -> MatBody:
 				bd = d
 				best = b
 	return best
+
+
+## A piece of ice within r that the water technique would take in hand.
+func loose_ice(r: float) -> MatBody:
+	var b := ActWater.ice_target(w, me, w.aim_dir(me, intent))
+	return b if b != null and b.attack_id == 0 and me.pos.distance_to(b.pos) <= r else null
+
+
+## A cold stone within r that could be reached with a few steps, whatever side it lies on.
+func stone_to_walk_to(r: float) -> MatBody:
+	var best: MatBody = null
+	var bd := r
+	for b in w.bodies:
+		if b.alive and b.is_stone() and b.form == Sim.Form.CHUNK and b.controller < 0 and b.attack_id == 0 and b.mass <= 26.0 and b.temp < Sim.HOT_ROCK_C - 40.0:
+			var d := me.pos.distance_to(b.pos)
+			if d < bd and walk_ok(b.pos):
+				bd = d
+				best = b
+	return best
+
+
+func walk_ok(p: Vector3) -> bool:
+	return nav.walkable(p.x, p.z) and not nav.hurts(p.x, p.z)
 
 
 ## A stone the thermal technique would pick to heat right now, within r (cold, light, in front).
@@ -1210,6 +1340,7 @@ func _hold_tech(body_id: int, secs: float) -> void:
 	_hold_started = false
 	_hold_from = me.action
 	_hold_draw = false
+	_catching = false
 
 
 # ------------------------------------------------------------------ opportunities / offense

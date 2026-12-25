@@ -58,6 +58,7 @@ static func discharge(w: CombatWorld, caster: ActorState, aim: Vector3, def: Dic
 		if allow_redirect and target.has("redirect_current") and w.guard_element(target) == Sim.Element.FIRE and w.perfect_guard(target):
 			w.emit("lightning", {"actor": caster.id, "path": out.path, "arcs": [], "blocked": false, "hits": [], "redirected": true})
 			w.emit("lightning_redirect", {"actor": target.id, "from": caster.id})
+			w.reward_turn(target, "bolt")
 			target.hits_taken[attack_id] = w.tick
 			var back := w.new_attack_id()
 			var saved := target.lock_target

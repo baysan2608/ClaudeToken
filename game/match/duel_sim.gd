@@ -92,6 +92,7 @@ static func run(opts: Dictionary) -> Dictionary:
 	if out.winner == "draw" and p.health != o.health:
 		out.winner = "player" if p.health > o.health else "rival"
 	out.stats = ai.stats
+	out.stats_player = (pilot as AiBrain).stats if pilot is AiBrain else {}
 	if meter != null:
 		out.measure = meter.out
 	out.margin = o.health - p.health

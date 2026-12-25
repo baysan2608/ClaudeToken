@@ -49,7 +49,7 @@ const BASE_DEFS := {
 		"anim": "water_whip", "anim_heavy": "water_freeze"},
 	"water_tech": {"module": "water", "element": 1, "startup": 0.15, "active": 0.08, "recovery": 0.3,
 		"cancel": 0.35, "reach": 7.5, "draw_rate": 14.0, "max_draw": 12.0, "speed": 16.0,
-		"damage": 10.0, "balance": 32.0, "cost": 6.0, "anim": "water_draw", "anim_hold": "water_hold", "anim_active": "water_whip"},
+		"damage": 10.0, "balance": 32.0, "cost": 6.0, "ice_speed": 20.0, "ice_damage": 13.0, "ice_balance": 24.0, "anim": "water_draw", "anim_hold": "water_hold", "anim_active": "water_whip"},
 	# ---------------------------------------------------------------- fire
 	"fire_attack": {"module": "fire", "element": 2, "startup": 0.10, "active": 0.08, "recovery": 0.22,
 		"heavy_min": 0.40, "cancel": 0.3, "cancel_heavy": 0.55, "cost_hu": 60.0, "heavy_cost_hu": 160.0,

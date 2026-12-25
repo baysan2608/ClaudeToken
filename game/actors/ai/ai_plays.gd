@@ -17,11 +17,12 @@ const DEFS := {
 	"lash": {"element": 1, "range": [0.0, 4.3], "focus": 9.0},
 	"lance": {"element": 1, "range": [3.2, 12.5], "focus": 16.0},
 	"stream": {"element": 1, "range": [2.8, 12.0], "focus": 8.0, "heavy": true},
+	"recall": {"element": 1, "range": [3.0, 12.0], "focus": 8.0},
 	"refill": {"element": 1, "range": [2.0, 30.0], "focus": 0.0, "los": false},
 	"flare": {"element": 2, "range": [0.0, 4.2], "focus": 10.0},
 	"blaze": {"element": 2, "range": [1.5, 5.9], "focus": 24.0, "heavy": true},
 	"bolt": {"element": 2, "range": [4.0, 12.5], "focus": 34.0, "heavy": true},
-	"melt": {"element": 2, "range": [3.5, 11.0], "focus": 46.0, "heavy": true},
+	"melt": {"element": 2, "range": [3.5, 11.0], "focus": 38.0, "heavy": true},
 	"absorb": {"element": 2, "range": [3.0, 14.0], "focus": 4.0, "los": false},
 	"gust": {"element": 3, "range": [0.0, 5.0], "focus": 9.0},
 	"cyclone": {"element": 3, "range": [2.0, 6.4], "focus": 20.0, "heavy": true},
@@ -54,9 +55,11 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"refill":
 			return me.water_carried < 1.6
 		"bolt":
-			return me.has("lightning") and me.focus >= 34.0 and not b.bolt_used()
+			return me.has("lightning") and me.focus >= 34.0 and not b.bolt_used(b.soaked(foe))
 		"melt":
-			return me.has("magma") and b.meltable(6.5) != null
+			return me.has("magma") and (b.meltable(6.5) != null or b.stone_to_walk_to(7.5) != null)
+		"recall":
+			return b.loose_ice(6.5) != null
 		"absorb":
 			return me.has("heat_draw") and me.heat_reserve < 220.0 and me.focus < 88.0 and b.hot_rock(8.0) != null
 		"updraft", "rush", "flank":
@@ -125,7 +128,8 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"flare", "lash", "gust":
 			return b.quick_strike(id, el)
 		"heave":
-			return b.hold_attack(el, 0.62 * tell + b.rng.randf_range(0.0, 0.25))
+			# Overhead, and there it stays until they commit to something.
+			return b.hold_attack(el, 0.62 * tell, 0.9)
 		"lance":
 			return b.hold_attack(el, 0.5 * tell)
 		"blaze":
@@ -134,7 +138,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			return b.hold_attack(el, 0.45 * tell)
 		"bolt":
 			b.note_bolt()
-			return b.hold_attack(el, 0.92 * tell + b.rng.randf_range(0.0, 0.15))
+			return b.hold_attack(el, 0.92 * tell)     # with "beat" in the config: the crackle and one beat (AiBrain)
 		"seize":
 			var s := b.loose_stone(7.0)
 			return s != null and b.hold_technique(el, s.id, 0.8)
@@ -147,6 +151,9 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"stream":
 			var near := b.pool_distance() < 6.8
 			return b.hold_technique(el, -1, (0.85 if near else 0.4) * tell)
+		"recall":
+			var ice := b.loose_ice(6.5)
+			return ice != null and b.hold_technique(el, ice.id, 0.55 * tell)
 		"refill":
 			if b.pool_distance() > 6.8:
 				b.errand = b.w.arena.nearest_water(b.me.pos)   # walk to the edge first
@@ -158,9 +165,17 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"melt":
 			var m := b.meltable(4.6)
 			if m == null:
+				# Over to a stone first, to the side of it that has the foe behind it: they can see what is coming.
 				var far := b.meltable(6.5)
+				if far == null:
+					far = b.stone_to_walk_to(7.5)
 				if far != null:
-					b.errand = far.pos
+					b.errand_body = far.id
+					var from := far.pos - foe.pos
+					from.y = 0.0
+					b.errand = far.pos + from.normalized() * 1.8
+					if not b.walk_ok(b.errand):
+						b.errand = far.pos
 				return far != null
 			return b.hold_technique(el, m.id, 5.0)
 		"absorb":
@@ -195,9 +210,11 @@ static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> S
 		"heave": opts = ["stone"]
 		"wall": opts = ["seize", "heave", "stone"]
 		"seize": opts = ["stone"]
-		"lash": opts = ["lash", "lance", "bolt"]
-		"lance": opts = ["lash", "bolt", "lance"]
+		"lash": opts = ["lash", "lance", "bolt"] if foe.wetness < 0.6 else ["bolt", "lash", "lance"]
+		"lance": opts = ["recall", "lash", "bolt", "lance"]
 		"stream": opts = ["bolt", "lance", "lash"]
+		"recall": opts = ["lash", "lance"]
+		"absorb": opts = ["melt", "blaze"]
 		"flare": opts = ["flare", "blaze"]
 		"blaze": opts = ["flare"]
 		"gust": opts = ["cyclone", "gust", "flank"]

@@ -5,6 +5,8 @@ extends RefCounted
 
 const RETURN_TIME := 0.36       # s from the turn of a stone to its contact, at the least (return_speed)
 const LOOSE_RADIUS := 2.6
+const LEAD := 0.8               # share of a boulder's flight that its aim looks ahead
+const LEAD_SPEED := 3.0         # m/s: nobody's dash is foreseen
 const TAP_LIFT := 0.12          # s: a tapped technique still brings the stone up to the hands before it flies
 
 
@@ -65,6 +67,8 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 		var bal := float(inst.def.get("heavy_balance", inst.def.balance)) if heavy else float(inst.def.balance)
 		var mass_scale := sqrt(b.mass / Sim.STONE_SHOT_MASS) if not heavy else 1.0
 		var target := _throw_target(w, a, inst)
+		if heavy:
+			target += _lead(w, a, inst, target, spd)
 		var v := launch_vel(b.pos, target, spd)
 		w.release_body(a, v, true, dmg * mass_scale, bal * mass_scale)
 		w.emit("launch", {"actor": a.id, "body": b.id, "speed": spd, "heavy": heavy})
@@ -109,6 +113,9 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 			var dir: Vector3 = inst.data.aim
 			# Held at chest height between the hands (earth_hold), nudged toward the aim.
 			b.hold_point = a.pos + Vector3(0, 1.2, 0) + a.forward() * (0.3 + b.radius) + dir * 0.15
+			if not inst.data.get("paid", false):
+				inst.data["paid"] = true         # a stone that lay there or came flying costs the same effort as one out of the ground
+				w.spend_focus(a, minf(a.focus, float(inst.def.cost)))
 			inst.data["in_hand"] = float(inst.data.get("in_hand", 0.0)) + Sim.DT
 			if not it.tech_held and float(inst.data.in_hand) >= TAP_LIFT:
 				w.set_phase(a, inst, ActionInst.P.ACTIVE)
@@ -144,6 +151,7 @@ static func _seek(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorInte
 	# Nothing to seize: rip a stone out of the ground after a short pull.
 	if inst.t >= float(inst.def.rip_time):
 		if w.spend_focus(a, float(inst.def.cost)):
+			inst.data["paid"] = true
 			_rip(w, a, Sim.STONE_SHOT_MASS)
 		else:
 			w.emit("insufficient", {"actor": a.id, "what": "focus", "move": inst.id})
@@ -176,6 +184,16 @@ static func _throw_target(w: CombatWorld, a: ActorState, inst: ActionInst) -> Ve
 	if t != null:
 		return t.chest() + Vector3(t.vel.x, 0, t.vel.z) * 0.2
 	return a.chest() + a.forward() * 14.0
+
+
+## A boulder is slow: it is thrown at where somebody walking will be, not at where they are. Whoever changes their step while it
+## flies is still missed.
+static func _lead(w: CombatWorld, a: ActorState, inst: ActionInst, target: Vector3, speed: float) -> Vector3:
+	var t := w.get_actor(a.lock_target)
+	if t == null or inst.data.get("aim_active", false):
+		return Vector3.ZERO
+	var flight := Vector2(target.x - a.pos.x, target.z - a.pos.z).length() / speed
+	return Vector3(t.vel.x, 0, t.vel.z).limit_length(LEAD_SPEED) * maxf(0.0, flight * LEAD - 0.2)
 
 
 static func _rip(w: CombatWorld, a: ActorState, mass: float) -> MatBody:
