@@ -1,8 +1,8 @@
 class_name Looks
 extends RefCounted
 ## The player's colour sets. Nothing is bought: a silver medal against a rival opens that set, gold gilds its wraps, and a
-## cleared Gauntlet opens the last one. Only the tunic and the wraps change (the sash takes the element's colour in a
-## fight). The save keeps the id (Progression.look); an unknown or locked id falls back to the court set.
+## cleared Gauntlet opens the last one. Only the tunic and the wraps change: collar, trim and sash take the element's
+## colour (FighterView.set_accent), which is how the element in hand is read. The save keeps the id (Progression.look); an unknown or locked id falls back to the court set.
 
 const DEFAULT := "court"
 const GILT := Color(0.93, 0.68, 0.22)
@@ -10,13 +10,14 @@ const GILT := Color(0.93, 0.68, 0.22)
 static var fresh_news := ""
 ## `from`: the path item whose medal opens the set ("" = always open).
 const SETS: Array[Dictionary] = [
-	{"id": "court", "name": "Court indigo", "from": ""},
-	{"id": "cobalt", "name": "Cobalt", "from": "duel_mason", "cloth_main": Color(0.14, 0.22, 0.66), "wraps": Color(0.86, 0.84, 0.80)},
-	{"id": "plum", "name": "Plum", "from": "duel_tide", "cloth_main": Color(0.45, 0.17, 0.45), "wraps": Color(0.84, 0.76, 0.68)},
-	{"id": "forest", "name": "Forest", "from": "duel_ember", "cloth_main": Color(0.10, 0.38, 0.16), "wraps": Color(0.82, 0.76, 0.62)},
-	{"id": "saffron", "name": "Saffron", "from": "duel_vane", "cloth_main": Color(0.82, 0.55, 0.08), "wraps": Color(0.22, 0.18, 0.20)},
-	{"id": "chalk", "name": "Chalk", "from": "duel_warden", "cloth_main": Color(0.84, 0.81, 0.74), "wraps": Color(0.28, 0.34, 0.55)},
-	{"id": "laurel", "name": "Laurel", "from": Gauntlet.ID, "cloth_main": Color(0.90, 0.88, 0.84), "wraps": Color(0.70, 0.13, 0.20)},
+	{"id": "court", "name": "Indigo", "from": ""},
+	{"id": "rain", "name": "Rain", "from": "duel_mason", "cloth_main": Color(0.50, 0.59, 0.68), "wraps": Color(0.24, 0.27, 0.40)},
+	{"id": "plum", "name": "Plum", "from": "duel_tide", "cloth_main": Color(0.55, 0.27, 0.36), "wraps": Color(0.82, 0.75, 0.67)},
+	{"id": "forest", "name": "Forest", "from": "duel_ember", "cloth_main": Color(0.16, 0.36, 0.18), "wraps": Color(0.80, 0.75, 0.62)},
+	{"id": "saffron", "name": "Saffron", "from": "duel_vane", "cloth_main": Color(0.80, 0.54, 0.23), "wraps": Color(0.23, 0.19, 0.20)},
+	{"id": "chalk", "name": "Chalk", "from": "duel_warden", "cloth_main": Color(0.80, 0.76, 0.67), "wraps": Color(0.28, 0.33, 0.50)},
+	# The top reward: deep wine, with gold wraps from the start.
+	{"id": "laurel", "name": "Laurel", "from": Gauntlet.ID, "cloth_main": Color(0.23, 0.05, 0.07), "wraps": Color(0.86, 0.66, 0.26)},
 ]
 
 
@@ -72,7 +73,7 @@ static func status(s: Dictionary, progress: Progression) -> String:
 	if gilded(s, progress):
 		return "Gilded"
 	if s.from != "" and s.from != Gauntlet.ID:
-		return "Gold gilds the wraps"
+		return "Gold: gilded wraps"
 	return ""
 
 

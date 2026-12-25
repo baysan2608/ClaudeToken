@@ -44,7 +44,7 @@ func _init(u: float, s: GameSettings, card: Control) -> void:
 	_stage.stretch = true
 	_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_stage.size_flags_stretch_ratio = 0.8
+	_stage.size_flags_stretch_ratio = 0.68
 	_stage.mouse_filter = Control.MOUSE_FILTER_STOP
 	_stage.mouse_target = true
 	_stage.gui_input.connect(_on_stage_input)
@@ -196,11 +196,16 @@ func _process(dt: float) -> void:
 	fighter.render(_actor, 1.0, dt)
 
 
-## One colour set: its two cloths side by side, the name, and what it takes or has.
+## One colour set: its two cloths side by side, the name, and what it takes or has. The chosen row keeps a dark face with
+## a bronze edge and side bar, so that its words read like those of every other row.
 class Swatch extends Button:
+	const WORDS_X := 8.4       # where the words begin, in units; the swatch lies before it
+	const MARK_W := 4.8        # room at the right for the lock or the check, when there is one
+
 	var id := ""
 	var locked := false
 	var worn := false
+	var words: VBoxContainer
 	var _main: Color
 	var _trim: Color
 	var _u := 8.0
@@ -214,43 +219,44 @@ class Swatch extends Button:
 		var pal := Looks.palette(s, progress)
 		_main = pal.cloth_main
 		_trim = pal.wraps
-		theme_type_variation = &"SegmentButton"
+		theme_type_variation = &"ChoiceRow"
 		toggle_mode = true
 		focus_mode = Control.FOCUS_ALL
 		mouse_filter = Control.MOUSE_FILTER_PASS
-		alignment = HORIZONTAL_ALIGNMENT_LEFT
 		custom_minimum_size.y = 10.0 * u
-		clip_text = true
-		var words := MenuWidgets.vbox(0.1 * u)
+		words = MenuWidgets.vbox(0.1 * u)
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		words.offset_left = 11.6 * u
-		words.offset_right = -5.0 * u
+		words.offset_left = WORDS_X * u
+		words.offset_right = -(MARK_W if locked or worn else 1.0) * u
 		add_child(words)
-		var title := MenuWidgets.heading(String(s.name), UiStyle.T_LABEL, u, UiStyle.INK, 1)
-		title.clip_text = true
-		words.add_child(title)
+		words.add_child(MenuWidgets.heading(String(s.name), UiStyle.T_LABEL, u, UiStyle.INK, 1))
 		var line := Looks.status(s, progress)
 		if worn and line == "":
 			line = "Worn"
 		if line != "":
-			var l := MenuWidgets.label(line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM)
-			l.clip_text = true
-			words.add_child(l)
+			# Wraps on a narrow card instead of losing its end; the row grows with it.
+			words.add_child(MenuWidgets.label(line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM, true))
 		for c: Control in words.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tooltip_text = ""
+		words.minimum_size_changed.connect(_fit)
+		resized.connect(_fit)
+
+	func _fit() -> void:
+		var h := maxf(10.0 * _u, words.get_combined_minimum_size().y + 1.6 * _u)
+		if absf(h - custom_minimum_size.y) > 0.5:
+			custom_minimum_size.y = h
 
 	func _draw() -> void:
 		var u := _u
-		var box := Rect2(2.0 * u, size.y * 0.5 - 3.2 * u, 7.4 * u, 6.4 * u)
+		var box := Rect2(1.6 * u, size.y * 0.5 - 3.0 * u, 5.4 * u, 6.0 * u)
 		draw_rect(box.grow(0.3 * u), Color(0.02, 0.025, 0.03, 0.9))
 		draw_rect(Rect2(box.position, Vector2(box.size.x * 0.66, box.size.y)), _main)
 		draw_rect(Rect2(box.position + Vector2(box.size.x * 0.66, 0), Vector2(box.size.x * 0.34, box.size.y)), _trim)
-		var c := Vector2(size.x - 3.2 * u, size.y * 0.5)
+		var c := Vector2(size.x - 2.6 * u, size.y * 0.5)
 		if locked:
 			draw_rect(box, Color(0.04, 0.05, 0.07, 0.45))
-			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, 1.6 * u, Color(UiStyle.INK, 0.75))
+			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, 1.5 * u, Color(UiStyle.INK, 0.75))
 		elif worn:
-			UiArt.glyph(self, UiStyle.Glyph.CHECK, c, 1.8 * u, UiStyle.VERDIGRIS.lightened(0.3))
+			UiArt.glyph(self, UiStyle.Glyph.CHECK, c, 1.7 * u, UiStyle.VERDIGRIS.lightened(0.3))

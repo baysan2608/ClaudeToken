@@ -194,6 +194,13 @@ static func build_theme(u: float, forms: bool = true) -> Theme:
 	t.set_color("font_pressed_color", "SegmentButton", INK_DARK)
 	t.set_color("font_hover_pressed_color", "SegmentButton", INK_DARK)
 
+	# A row of a list with words of its own (the Look page): the chosen one stays dark, marked like the menu rail.
+	t.set_type_variation("ChoiceRow", "Button")
+	t.set_stylebox("normal", "ChoiceRow", normal)
+	t.set_stylebox("hover", "ChoiceRow", hover)
+	t.set_stylebox("pressed", "ChoiceRow", nav_on)
+	t.set_stylebox("hover_pressed", "ChoiceRow", nav_on)
+
 	# Toggle rows: flat, the switch carries the state.
 	t.set_font("font", "CheckButton", body_font())
 	t.set_font_size("font_size", "CheckButton", body)

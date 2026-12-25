@@ -6,8 +6,8 @@ extends Node3D
 
 signal stepped(evs: Array[Dictionary])      # after every simulation step (capture tools)
 
-const PLAYER_COLORS := {"cloth_main": Color(0.28, 0.29, 0.57), "cloth_accent": Color(0.62, 0.5, 0.32),
-	"wraps": Color(0.8, 0.77, 0.71), "skin": Color(0.71, 0.53, 0.41), "hair": Color(0.36, 0.27, 0.2)}
+const PLAYER_COLORS := {"cloth_main": Color(0.25, 0.28, 0.44), "cloth_accent": Color(0.62, 0.5, 0.32),
+	"wraps": Color(0.82, 0.78, 0.70), "skin": Color(0.71, 0.53, 0.41), "hair": Color(0.36, 0.27, 0.2)}
 const RIVAL_COLORS := {"cloth_main": Color(0.4, 0.2, 0.15), "cloth_accent": Color(0.78, 0.58, 0.28),
 	"wraps": Color(0.72, 0.68, 0.62), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.17, 0.14, 0.12)}
 const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3),
@@ -409,7 +409,6 @@ func next_activity() -> void:
 	load_scenario(id if id != "" else scenario_id)
 
 
-## Rival level for duels: 0 relaxed, 1 standard, 2 expert. Applies from the next match.
 ## The player's fighter in the colours of the Look page (also over a court that is kept).
 func _wear_look() -> void:
 	var fv: FighterView = fighters[player.id]
@@ -417,6 +416,7 @@ func _wear_look() -> void:
 	fv.set_accent(UiStyle.element_color(player.element))
 
 
+## Rival level for duels: 0 relaxed, 1 standard, 2 expert. Applies from the next match.
 func set_difficulty(level: int) -> void:
 	progress.difficulty = clampi(level, 0, 2)
 	progress.save()
