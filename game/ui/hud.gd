@@ -192,7 +192,7 @@ func _own_words() -> bool:
 ## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, or a lesson
 ## says that it is done.
 func bars_visible() -> bool:
-	return not (match_info.active and match_info.phase != "fight") and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+	return not (match_info.active and match_info.phase != "fight") and not (trial_info.active and (trial_info.done or match_hud.terms_up())) \
 		and not (lesson_info.active and lesson_info.done)
 
 

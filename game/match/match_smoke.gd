@@ -113,8 +113,10 @@ func _physics_process(_dt: float) -> bool:
 				_must(tr.active and tr.time == 0.0 and tr.wait > 0.0 and g.hud.match_hud.terms_up(), "the terms first, the clock waits %s" % tr)
 				trial_go = -1.0
 			elif trial_go < 0.0:
-				trial_go = stage_t
+				trial_go = stage_t + GameActivity.HANDS_S
 				g.activity.skip()
+			elif stage_t < trial_go:
+				_must(tr.time < 0.1, "Go, and the clock still waits %s" % tr)
 			elif stage_t < trial_go + 1.5:
 				_must(tr.active and not tr.done and absf(tr.time - (stage_t - trial_go)) < 0.3 and tr.gold < tr.silver, "the trial's clock runs %s" % tr)
 			elif not tr.done:

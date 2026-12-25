@@ -383,7 +383,9 @@ func test_trial_states_its_terms_before_the_clock() -> void:
 		_tick(g)
 	check_eq(g.trial_info().time, 0.0, "the clock waits")
 	g.hud.match_hud.skip_pressed.emit()
-	for i in 3:
+	_tick(g)
+	check(g.hub.controls_visible and g.hud.bars_visible() and not g.hud.match_hud.terms_up() and g.trial_info().time == 0.0, "a tap: controls and gauges are back, the clock still waits for Go")
+	for i in 45:
 		_tick(g)
 	check(g.activity.trial_wait <= 0.0 and g.trial_info().time > 0.0 and g.hub.controls_visible and g.hud.bars_visible(), "a tap starts it")
 	for sc: String in SCREENS:

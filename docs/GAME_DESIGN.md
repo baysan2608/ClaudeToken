@@ -114,8 +114,9 @@ comes. Then it is one line. It opens again for the next step, after two misses, 
 
 `Game.trial_info() -> Dictionary`: `{"active": false}` or
 `active, id, title, text, unlock, count, goal, time, gold, silver, done, first (this attempt unlocked it), result_time, medal, best_medal,
-best_time, next_id, wait, wait_s, new_best`. While `wait` > 0 the terms are on the screen, nobody acts and `time` stands at 0: 4 s, 1.8 s on
-another attempt, a tap or an attack ends it.
+best_time, next_id, wait, wait_s, new_best`. While `wait` > 0 the terms are on the screen, nobody acts and `time` stands at 0: 4 s, 2.4 s on
+another attempt, a tap or an attack cuts it to the
+last 0.7 s: "Go", with the controls back.
 
 `Scenarios.path_items(progress)`: `id, title, subtitle, kind ("lesson"|"trial"|"duel"), element (-1 = any), state
 ("locked"|"open"|"done"), medal, chapter, chapter_title`, plus `rival` for duels and `unlock` for trials.

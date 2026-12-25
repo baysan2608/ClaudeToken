@@ -11,8 +11,8 @@ const SKIP_INTRO_S := 0.7
 const FADE_S := 0.28
 const AUTO_NEXT_S := 3.2           # after a finished lesson, until the next item starts by itself
 const SKIP_NEXT_S := 0.6           # a finished lesson's plate answers a tap from here on
-const TRIAL_INTRO_S := 4.0         # what the trial asks for, before its clock starts; a tap or an attack starts it at once
-const TRIAL_AGAIN_S := 1.8         # ... on another attempt
+const TRIAL_INTRO_S := 4.0         # what the trial asks for, before its clock starts; a tap or an attack cuts it short
+const TRIAL_AGAIN_S := 2.4         # ... on another attempt
 const SKIP_TRIAL_S := 0.4
 const HANDS_S := 0.7               # the controls are back this long before anybody may act
 ## A lesson step is explained on an open card and nothing is launched meanwhile; then the card folds to one line, out of
@@ -193,8 +193,8 @@ func skip() -> void:
 	if duel != null:
 		if duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
 			duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
-	elif trial_wait > Sim.DT and trial_wait < trial_wait_s - SKIP_TRIAL_S:
-		trial_wait = Sim.DT
+	elif trial_wait > HANDS_S and trial_wait < trial_wait_s - SKIP_TRIAL_S:
+		trial_wait = HANDS_S           # "Go", and the hands on the controls
 	elif lesson != null and _next_t > Sim.DT and _next_t < AUTO_NEXT_S - SKIP_NEXT_S:
 		_next_t = Sim.DT
 
@@ -612,6 +612,7 @@ func _right_input(g: Game, f: InputFrame) -> bool:
 
 ## Game's challenge counter reached its goal: the clock stops, the medal is given.
 func trial_done(g: Game) -> void:
+	trial_wait = 0.0
 	trial_rank = TrainingPath.trial_medal(g.scenario_id, trial_time)
 	_first_time = not g.progress.is_done(String(g.scen_def.challenge.id))
 	if trial_rank > 0:

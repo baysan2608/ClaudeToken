@@ -38,7 +38,7 @@ quiet, and finishing "Footwork" puts it away as well.
 - **Entrance**: the rival's name, element and character beside them. A touch
   anywhere, ATTACK or Enter skips it.
 - **Trial terms**: what counts, how it is done and the time for gold and silver.
-  The clock waits; it starts after 4 s, or at a touch, ATTACK or Enter.
+  The clock waits for "Go", after 3 s, or at a touch, ATTACK or Enter.
 - **Fight**: under the rival's plate stand the rounds each of you has taken and
   the round clock, which turns amber for the last ten seconds. In a trial it is
   the clock with the medal it is still good for and how much of that is left.
@@ -459,7 +459,7 @@ tools/scripts/godot.sh --render -s res://tests/ui/render_hud_screenshot.gd -- --
 ```
 
 `--device` is `phone` (2532x1170), `se` (1334x750), `ipad` (2732x2048), `ipad11`
-(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,fight,knockout,result,lost,terms,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm`.
+(2360x1640) or `desktop`; `--take=` picks stills: `title,coach,fold,banner,play,aim,threat,low,intro,round,fight,knockout,result,lost,terms,go,trial,trialwon,lesson,lessonline,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,about,controls,keys,pad,moves,confirm`.
 `--save=fresh|half|done` sets how far the player has come, `--still` is reduced motion, `--flat` skips the 3D court, `--lefty`, `--strong`, `--preset=`,
 `--control-scale=` and `--scale=` vary the layout. In the game itself `--dpi=460`
 and `--insets=141,0,141,63` (window pixels: left, top, right, bottom) pin a

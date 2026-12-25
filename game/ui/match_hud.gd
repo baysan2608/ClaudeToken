@@ -239,8 +239,8 @@ func _draw() -> void:
 		_lesson_done()
 	elif terms_up():
 		_terms()
-	elif trial_info.active and not trial_info.done and trial_info.time < DuelMatch.FIGHT_FLASH_S:
-		_call("Go", Callable(), trial_info.time, 0.36, DuelMatch.FIGHT_FLASH_S)
+	elif trial_info.active and trial_info.wait > 0.0:
+		_call("Go", Callable(), GameActivity.HANDS_S - trial_info.wait, 0.36, GameActivity.HANDS_S)      # gone when the clock runs
 
 
 ## Beside the figure: which round and how hard, the name, how they fight, their elements.
@@ -420,7 +420,7 @@ func call_box(right: bool, y: float) -> Rect2:
 
 ## A trial is about to start: its terms stand in the middle and the clock waits.
 func terms_up() -> bool:
-	return trial_info.active and float(trial_info.wait) > 0.0
+	return trial_info.active and float(trial_info.wait) > GameActivity.HANDS_S
 
 
 ## Lines of the card from top to bottom: [text, font, size, wrapped height].
@@ -446,8 +446,8 @@ func terms_rect() -> Rect2:
 ## Name, what counts, how it is done, the time each medal takes, and how soon it starts.
 func _terms() -> void:
 	var u := _u
-	var left: float = trial_info.wait
-	var t: float = float(trial_info.wait_s) - left
+	var left: float = trial_info.wait - GameActivity.HANDS_S
+	var t: float = trial_info.wait_s - trial_info.wait
 	var a := smoothstep(0.0, 0.18, t) * smoothstep(0.0, 0.16, left)
 	var r := terms_rect()
 	UiBox.make(Color(0.115, 0.12, 0.138, 0.93 * a), Color(0.055, 0.06, 0.072, 0.94 * a), Color(UiStyle.BRONZE, 0.95 * a), maxf(1.0, 0.17 * u), 3.4 * u, 0, 0).draw(get_canvas_item(), r)
@@ -481,7 +481,7 @@ func _terms() -> void:
 	var how: String = {"touch": "Tap to start", "keys": "Attack (J) to start", "pad": "Attack (X) to start"}[device]
 	draw_string(UiStyle.body_font(), Vector2(x, y + cs * 0.95), how, HORIZONTAL_ALIGNMENT_CENTER, w, cs, Color(UiStyle.INK, 0.8 * a))
 	y += cs * 1.5
-	_countdown(r.get_center().x, y, clampf(left / maxf(float(trial_info.wait_s), 0.01), 0.0, 1.0), a)
+	_countdown(r.get_center().x, y, clampf(left / maxf(trial_info.wait_s - GameActivity.HANDS_S, 0.01), 0.0, 1.0), a)
 
 
 ## A short bar that runs out.
