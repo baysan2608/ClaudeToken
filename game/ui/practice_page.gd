@@ -50,10 +50,9 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
 		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
-	# Free play's court and light, under everything that is played more often.
-	if settings != null and items.any(func(it: Dictionary) -> bool: return it.get("group", "") == "Free play"):
-		add_child(MenuWidgets.section("Free play court", u))
-		add_child(_place_row(settings, columns > 1))
+		# Free play's court and light, right under the cards they are for.
+		if g == "Free play" and settings != null:
+			add_child(_place_row(settings))
 	if progress != null:
 		add_child(MenuWidgets.section("Lab", u))
 		var lab := CheckButton.new()
@@ -78,26 +77,18 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	return h
 
 
-## "Court: Terrace | Cistern" and "Light: Dusk | Storm", for the two free play cards at the top.
-func _place_row(settings: GameSettings, wide: bool) -> BoxContainer:
+## "Terrace | Cistern" and "Dusk | Storm" in one row: where the two free play cards above are played, and in what light.
+func _place_row(settings: GameSettings) -> HBoxContainer:
 	var u := _u
-	var box: BoxContainer = MenuWidgets.hbox(3.0 * u) if wide else MenuWidgets.vbox(0.8 * u)
+	var box := MenuWidgets.hbox(2.4 * u)
 	box.name = "Place"
-	for q: Array in [["Court", GameSettings.COURT_NAMES, GameSettings.COURTS.find(settings.court)],
-			["Light", GameSettings.LIGHT_NAMES, GameSettings.LIGHTS.find(settings.light)]]:
-		var h := MenuWidgets.hbox(1.6 * u)
-		h.name = q[0]
-		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var l := MenuWidgets.label(q[0], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_BODY, u), UiStyle.INK)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		l.custom_minimum_size.x = 8.0 * u
-		h.add_child(l)
-		var court: bool = q[0] == "Court"
-		var seg := MenuWidgets.segments(q[1], q[2], u, func(i: int) -> void:
-			place_picked.emit(GameSettings.COURTS[i] if court else settings.court, settings.light if court else GameSettings.LIGHTS[i]))
+	for court: bool in [true, false]:
+		var seg := MenuWidgets.segments(GameSettings.COURT_NAMES if court else GameSettings.LIGHT_NAMES,
+			GameSettings.COURTS.find(settings.court) if court else GameSettings.LIGHTS.find(settings.light), u, func(i: int) -> void:
+				place_picked.emit(GameSettings.COURTS[i] if court else settings.court, settings.light if court else GameSettings.LIGHTS[i]))
+		seg.name = "Court" if court else "Light"
 		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(seg)
-		box.add_child(h)
+		box.add_child(seg)
 	return box
 
 

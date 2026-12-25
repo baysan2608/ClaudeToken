@@ -475,33 +475,52 @@ func _build() -> void:
 	for b: Button in [controls, look]:
 		b.reparent(pair_row, false)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var aside := false
 	if fresh:
-		ease_line = MenuWidgets.button("Motion and speed options", UiStyle.Glyph.SETTINGS, _u, &"SegmentButton")
+		# Plain words and a small gear, no box: a note beside the menu, not a second thing to press. As high as a button all the same.
+		ease_line = MenuWidgets.button("Motion and speed options", UiStyle.Glyph.SETTINGS, _u, &"NavButton")
+		ease_line.text = "Motion and speed options"
+		ease_line.add_theme_font_override("font", UiStyle.body_font(true))
 		ease_line.add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, _u))
 		ease_line.add_theme_color_override("font_color", UiStyle.INK_DIM)
-		ease_line.add_theme_constant_override("icon_max_width", int(3.0 * _u))
+		ease_line.add_theme_color_override("font_outline_color", Color(0.02, 0.025, 0.03, 0.75))
+		ease_line.add_theme_constant_override("outline_size", int(0.8 * _u))
+		ease_line.add_theme_constant_override("icon_max_width", int(2.8 * _u))
+		ease_line.add_theme_constant_override("h_separation", int(1.0 * _u))
+		for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+			ease_line.add_theme_color_override(st, UiStyle.INK_DIM)
 		ease_line.custom_minimum_size.y = 7.0 * _u
 		ease_line.pressed.connect(func() -> void:
 			if not _leaving:
 				ui_sound.emit("ui_select")
 				SettingsPanel.jump = "assist"
 				page_requested.emit(SettingsPanel.Page.SETTINGS))
-		# In the bottom right corner when it clears the column, else over the buttons.
-		var need := ease_line.get_combined_minimum_size().x
-		aside = _rect.size.x - 1.0 * _u - _box.custom_minimum_size.x >= maxf(need, 48.0 * _u) + 2.0 * _u
-		if aside:
-			add_child(ease_line)
-			ease_line.size = ease_line.get_combined_minimum_size()
-			ease_line.position = _rect.end - ease_line.size - Vector2(1.0, 1.0) * _u
-		else:
-			_box.add_child(ease_line)
-			_box.move_child(ease_line, 0)
+		add_child(ease_line)
 	_box.size = _box.get_combined_minimum_size()
 	_box.position.y = _rect.end.y - _box.size.y - 1.0 * _u
 	_measure_heading()
+	if ease_line != null:
+		_place_ease_line()
 	grab_default_focus()
 	queue_redraw()
+
+
+## Plain corner text: bottom right when it clears the column, else top right, above the name or beside it (in two lines
+## where the name leaves little room). The column and the name keep their places.
+func _place_ease_line() -> void:
+	var gear := 3.8 * _u      # the button's own minimum does not count an icon that scales
+	var size_of := func() -> Vector2:
+		ease_line.custom_minimum_size.x = 0.0
+		ease_line.custom_minimum_size.x = ease_line.get_combined_minimum_size().x + gear
+		return ease_line.get_combined_minimum_size()
+	var s: Vector2 = size_of.call()
+	var at := _rect.end - s - Vector2(1.0, 1.0) * _u
+	if at.x < _box.position.x + _box.size.x + 2.0 * _u:
+		if _rect.position.y + s.y > heading_rect().position.y and s.x > _rect.end.x - float(_heading.right) - 1.0 * _u:
+			ease_line.text = "Motion and speed\noptions"
+			s = size_of.call()
+		at = Vector2(_rect.end.x - s.x, _rect.position.y)
+	ease_line.size = s
+	ease_line.position = at
 
 
 func _measure_heading() -> void:

@@ -36,7 +36,7 @@ const TRACK_RIM := Color(0.012, 0.016, 0.024, 0.92)
 const TRACK := Color(0.56, 0.61, 0.70, 0.30)
 ## Low-health vignette: width of each side band (fraction of the screen) and its colour.
 ## The edge warnings are a vignette: all four sides, fading towards the middle (see vignette()).
-const EDGE_LOW := Color(0.36, 0.035, 0.02)
+const EDGE_LOW := Color(0.20, 0.02, 0.015)   # dark madder: it darkens the edge, it does not haze it
 const EDGE_PERFECT := Color(1.0, 0.88, 0.60)
 ## Attacks from further away than this get no arrow.
 const THREAT_RANGE := 16.0
@@ -103,8 +103,7 @@ var _toast_t := 0.0:
 		_lay_ok = false
 var _flash := ""
 var _flash_t := 0.0
-var _plate_box: StyleBoxFlat = null
-static var _vignette: GradientTexture2D = null
+static var _vignette: ImageTexture = null
 var _feed := ""
 var _feed_col := Color.WHITE
 var _feed_t := 0.0
@@ -242,6 +241,7 @@ func _point() -> void:
 
 ## This tick's simulation events (after the effects layer has handled them).
 func observe(events: Array[Dictionary]) -> void:
+	PlayerInputHub.note_blow(events, player_id)
 	for e in events:
 		var mine: bool = e.get("actor", -1) == player_id
 		match String(e.type):
@@ -613,14 +613,7 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var col := UiStyle.element_color(p.element)
 	var r := 4.7 * u
 	var c := o + Vector2(r, r)
-	if _plate_box == null:
-		_plate_box = StyleBoxFlat.new()
-		_plate_box.anti_aliasing = false      # the shadow is the soft edge
-	_plate_box.set_corner_radius_all(int(4.6 * u))
-	_plate_box.shadow_size = int(2.2 * u)
-	_plate_box.bg_color = Color(VITALS_PLATE, VITALS_PLATE.a * a)
-	_plate_box.shadow_color = Color(VITALS_PLATE, VITALS_PLATE.a * 0.55 * a)
-	draw_style_box(_plate_box, vitals_plate(vr, u))
+	_vitals_plate(vitals_plate(vr, u), a)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
 	UiStyle.draw_glyph(self, p.element, c, r * 0.52, Color(col, a))
 	# What the fighter carries fills the medallion's rim: heat drawn from lava, or the waterskin.
@@ -928,25 +921,38 @@ func _edges(p: ActorState) -> void:
 	draw_texture_rect(vignette(), get_viewport_rect(), false, tint)
 
 
-## Clear in the middle, soft towards all four sides, deepest in the corners. Built once, stretched over the screen.
-static func vignette() -> GradientTexture2D:
+## Clear over the middle three quarters, soft towards all four sides, deepest in the corners, and light along the bottom
+## middle, where the player's own feet are. Built once, stretched over the screen.
+static func vignette() -> ImageTexture:
 	if _vignette == null:
-		var g := Gradient.new()
-		g.offsets = PackedFloat32Array([0.0, 0.58, 0.74, 0.88, 1.0])
-		g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.66), Color(1, 1, 1, 1)])
-		_vignette = GradientTexture2D.new()
-		_vignette.gradient = g
-		_vignette.width = 256
-		_vignette.height = 256
-		_vignette.fill = GradientTexture2D.FILL_RADIAL
-		_vignette.fill_from = Vector2(0.5, 0.5)
-		_vignette.fill_to = Vector2(1.1, 0.5)      # the middle of a side gets about two thirds of a corner
+		const N := 128
+		var img := Image.create_empty(N, N, false, Image.FORMAT_RGBA8)
+		for j in N:
+			var v := 2.0 * j / (N - 1) - 1.0
+			for i in N:
+				var h := absf(2.0 * i / (N - 1) - 1.0)
+				# A rounded rectangle rather than a circle: the sides begin as late as the corners do.
+				var d := pow(pow(h, 6.0) + pow(absf(v), 6.0), 1.0 / 6.0)
+				var a := pow(clampf((d - 0.76) / 0.32, 0.0, 1.0), 1.6)
+				a *= lerpf(1.0, lerpf(0.5, 1.0, smoothstep(0.5, 0.95, h)), smoothstep(0.4, 0.8, v))
+				img.set_pixel(i, j, Color(1, 1, 1, a))
+		_vignette = ImageTexture.create_from_image(img)
 	return _vignette
 
 
-## The soft plate behind the player's medallion and gauges.
+## The plate behind the player's medallion and gauges: solid over `r`, shaped like the other strips of the HUD.
 static func vitals_plate(vr: Rect2, u: float) -> Rect2:
-	return Rect2(vr.position - Vector2(0.6, 0.6) * u, vr.size + Vector2(1.6, 1.2) * u)
+	return Rect2(vr.position - Vector2(0.4, 0.5) * u, vr.size + Vector2(0.4, 1.0) * u)
+
+
+## Soft ends like the rival's strip: a long fade away from the screen's edge, a short one towards it.
+func _vitals_plate(r: Rect2, a: float) -> void:
+	var col := Color(VITALS_PLATE, VITALS_PLATE.a * a)
+	var long := 7.0 * _u
+	var short := 2.0 * _u
+	UiArt.fill(self, r, col)
+	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.end.x, r.position.y, long, r.size.y), UiArt.FADE_R, col)
+	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.position.x - short, r.position.y, -short, r.size.y), UiArt.FADE_R, col)   # negative: mirrored
 
 
 ## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks
