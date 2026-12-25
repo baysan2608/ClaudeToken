@@ -2,8 +2,8 @@ class_name TitleScreen
 extends Control
 ## Title screen, up on the first frame of a normal launch (no intro to sit through) and skipped whenever the command line
 ## asks for a scenario, a capture or a scripted player. Behind it two rivals fight for show (GameActivity's attract mode,
-## `live`): the circling camera is turned aside so they stand in the open right half. With reduced motion the court the
-## player will start on stands still instead, seen from low behind the player.
+## `live`), filmed from wherever both of them fit into the picture beside the menu (_film). With reduced motion the court
+## the player will start on stands still instead, seen from low behind the player.
 ##
 ## Continue leads to the Training Path's next item and says which one; on an empty save the button says Play.
 
@@ -24,12 +24,28 @@ const SHOT_PLACE := Vector2(0.44, 0.30)
 const SWAY := 0.16               # rad, slowly there and back
 const SWAY_S := 44.0
 
+## Filming the demonstration. Angles are taken off the line between the two: from the side they stand far apart and small,
+## from straight behind one hides the other.
+const FILM_TURNS: Array[float] = [0.30, 0.50, 0.80]
+const FILM_EYE := 1.9
+const FILM_FOV := 40.0
+const FILM_FOV_MAX := 74.0
+const FILM_NEAR := 3.3           # m between the lens and the nearer fighter, at least
+const FILM_BODY := Vector2(0.55, 1.85)   # half width and height that must be in the picture
+const FILM_FOLLOW := 14.0       # 1/s: how closely the lens follows a dash
+const FILM_SPEED := 0.45         # rad/s
+const FILM_LOOK_S := 0.25        # how often a better place is looked for
+const FILM_BAD := 3.0            # cost of a picture in which something is hidden
+const FILM_CUT_S := 0.8          # after this long in such a place the film cuts to a good one
+
 var settings: GameSettings
 ## Where the primary button leads (scenario id), and whether this is the very first start. Set with retarget().
 var target := ""
 var fresh := false
 ## A demonstration duel runs behind this screen.
 var live := false
+## Where the two in the demonstration are now, set by Game every frame.
+var pair: Array[Vector3] = []
 
 var _u := 8.0
 var _rect := Rect2()
@@ -42,6 +58,14 @@ var _exit_from := Transform3D()
 var _stand := Vector3.ZERO
 var _facing := Vector3.FORWARD
 var _side := NAN
+var _was: Array[Vector3] = []     # film: where the two were a frame ago
+var _az := NAN                   # film: direction from the pair to the lens (rad)
+var _az_to := 0.0
+var _az_v := 0.0
+var _eye := Vector3.ZERO
+var _aim := Vector3.ZERO         # yaw, pitch, tangent of half the vertical field of view
+var _look_t := 0.0
+var _bad_t := 0.0
 
 
 ## Developer and test launches go straight into play.
@@ -115,7 +139,12 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 	if live:
 		_t += dt
 		_blend += minf(dt, 0.05) / COVER_S if _leaving else 0.0
-		c.transform = Transform3D.IDENTITY if finished() else Transform3D(Basis(Vector3.UP, atan(_place() * _half_w(c))), Vector3.ZERO)
+		if finished():
+			c.transform = Transform3D.IDENTITY
+		elif pair.size() == 2:
+			_film(rig.arena, dt)
+			c.global_transform = Transform3D(Basis.looking_at(_forward(_aim), Vector3.UP), _eye)
+			c.fov = rad_to_deg(2.0 * atan(_aim.z))
 		return
 	if _leaving:
 		_blend = minf(1.0, _blend + dt / BLEND_S)
@@ -139,6 +168,137 @@ func update_camera(rig: CameraRig, dt: float) -> void:
 	shot.basis = Basis(Vector3.UP, atan(_place() * _half_w(c))) * shot.basis
 	c.global_transform = shot
 	_exit_from = shot
+
+
+## One frame of the film: keeps the lens where both fighters are in the open part of the picture and nothing stands in
+## front of them, moves it slowly to a better place, and cuts when the present one has been bad for a moment.
+func _film(arena: ArenaMap, dt: float) -> void:
+	dt = minf(dt, 0.1)
+	_look_t -= dt
+	# A new round puts them back in their places: a cut.
+	var fresh_start := is_nan(_az) or _was.size() < 2 or _was[0].distance_to(pair[0]) + _was[1].distance_to(pair[1]) > 1.5
+	_was = pair.duplicate()
+	if _look_t <= 0.0 or fresh_start:
+		_look_t = FILM_LOOK_S
+		var line := atan2(pair[1].x - pair[0].x, pair[1].z - pair[0].z)
+		var best := INF
+		for turn in FILM_TURNS:
+			for q: float in [turn, -turn, PI + turn, PI - turn]:
+				var to := line + q + 0.10 * sin(_t * 0.23)
+				var cost := _film_cost(arena, to) + (0.0 if fresh_start else 0.8 * minf(absf(angle_difference(_az, to)), 1.5))
+				if cost < best:
+					best = cost
+					_az_to = to
+		var hidden := not fresh_start and _film_cost(arena, _az) >= FILM_BAD
+		_bad_t = _bad_t + FILM_LOOK_S if hidden else 0.0
+		if fresh_start or (_bad_t >= FILM_CUT_S and best < FILM_BAD):
+			_az = _az_to
+			_az_v = 0.0
+			_bad_t = 0.0
+			_eye = _film_eye(arena, _az)
+			_aim = _frame(_eye, Vector3(_az + PI, 0.0, 0.0))
+	_az_v = lerpf(_az_v, clampf(angle_difference(_az, _az_to) * 0.9, -FILM_SPEED, FILM_SPEED), 1.0 - exp(-2.0 * dt))
+	_az += _az_v * dt
+	_eye = _eye.lerp(_film_eye(arena, _az), 1.0 - exp(-FILM_FOLLOW * 0.5 * dt))
+	if arena != null:
+		_eye = arena.push_out(_eye, 0.3)
+	var want := _frame(_eye, _aim)
+	var k := 1.0 - exp(-FILM_FOLLOW * dt)
+	_aim.x = lerp_angle(_aim.x, want.x, k)
+	_aim.y = lerpf(_aim.y, want.y, k)
+	_aim.z = lerpf(_aim.z, want.z, k if want.z > _aim.z else 1.0 - exp(-1.2 * dt))      # opens fast, closes slowly
+
+
+## The open part of the picture beside the menu: from, to (-1..1).
+func open_part() -> Vector2:
+	var w := get_viewport_rect().size.x
+	return Vector2(_box.position.x + _box.size.x + 1.5 * _u, _rect.end.x) / w * 2.0 - Vector2.ONE
+
+
+## Where the lens stands in direction `az` from the pair: as near as both still fit beside the menu, or up against what is
+## in the way.
+func _film_eye(arena: ArenaMap, az: float) -> Vector3:
+	var out := Vector3(sin(az), 0.0, cos(az))
+	var half := (pair[1] - pair[0]) * 0.5
+	var part := open_part()
+	var room := (part.y - part.x) * tan(deg_to_rad(FILM_FOV) * 0.5) * _wide()
+	var across := absf(half.x * out.z - half.z * out.x) + FILM_BODY.x
+	var along := absf(half.dot(out))
+	var d := maxf((across + sqrt(across * across + room * room * along * along)) / room, along + FILM_NEAR)
+	var from := (pair[0] + pair[1]) * 0.5
+	from.y = 1.2
+	var eye := from + out * d
+	eye.y = FILM_EYE
+	if arena == null:
+		return eye
+	var hit := arena.segment_hit(from, eye, 0.35)
+	if hit >= 0.0:
+		eye = from.lerp(eye, maxf(0.0, hit - 0.02))
+	eye.y = maxf(FILM_EYE, arena.ground_height(eye.x, eye.z, 4.0) + 1.3)
+	return eye
+
+
+## Yaw, pitch and lens (tangent of half the vertical angle) that put both fighters, head to feet, into the open part, seen
+## from `eye`; `from` is where to start looking.
+func _frame(eye: Vector3, from: Vector3) -> Vector3:
+	var part := open_part()
+	var aim := from
+	aim.z = tan(deg_to_rad(FILM_FOV) * 0.5)
+	for i in 5:
+		var lo := Vector2(INF, INF)
+		var hi := -lo
+		var f := _forward(aim)
+		var r := f.cross(Vector3.UP).normalized()
+		var up := r.cross(f)
+		for p in pair:
+			for h: float in [0.0, FILM_BODY.y]:
+				var v := p + Vector3(0, h, 0) - eye
+				var z := maxf(v.dot(f), 0.3)
+				var at := Vector2(v.dot(r), v.dot(up)) / z
+				lo = lo.min(at - Vector2(FILM_BODY.x / z, 0.0))
+				hi = hi.max(at + Vector2(FILM_BODY.x / z, 0.0))
+		aim.z = clampf(maxf((hi.x - lo.x) / ((part.y - part.x) * _wide()), (hi.y - lo.y) / 1.6), tan(deg_to_rad(FILM_FOV) * 0.5), tan(deg_to_rad(FILM_FOV_MAX) * 0.5))
+		aim.x -= atan((lo.x + hi.x) * 0.5) - atan((part.x + part.y) * 0.5 * aim.z * _wide())
+		aim.y = clampf(aim.y + atan((lo.y + hi.y) * 0.5) - atan(-0.06 * aim.z), -0.7, 0.5)
+	return aim
+
+
+static func _forward(aim: Vector3) -> Vector3:
+	return Vector3(sin(aim.x) * cos(aim.y), sin(aim.y), cos(aim.x) * cos(aim.y))
+
+
+## What is wrong with the picture from direction `az`: how small the two are, whether one hides the other, whether
+## anything solid stands before them or fills the floor in front of them.
+func _film_cost(arena: ArenaMap, az: float) -> float:
+	var eye := _film_eye(arena, az)
+	var a := pair[0] - eye
+	var b := pair[1] - eye
+	a.y = 0.0
+	b.y = 0.0
+	var near := minf(a.length(), b.length())
+	if near < 1.6:
+		return 20.0
+	# Pushed up against something the lens has to open; past its widest the two do not fit.
+	var lens := _frame(eye, Vector3(az + PI, 0.0, 0.0)).z
+	if lens >= tan(deg_to_rad(FILM_FOV_MAX) * 0.5):
+		return 20.0
+	var cost := maxf(a.length(), b.length()) * 0.09 + (lens / tan(deg_to_rad(FILM_FOV) * 0.5) - 1.0)
+	if a.angle_to(b) < FILM_BODY.x / a.length() + FILM_BODY.x / b.length():
+		cost += FILM_BAD
+	if arena == null:
+		return cost
+	for p in pair:
+		var foot := Vector3(eye.x, p.y, eye.z)
+		for at: Vector3 in [p + Vector3(0, 1.5, 0), p + Vector3(0, 0.15, 0), foot.lerp(p, 0.75) + Vector3(0, 0.05, 0), foot.lerp(p, 0.5) + Vector3(0, 0.05, 0)]:
+			if arena.segment_hit(eye, at) >= 0.0:
+				cost += FILM_BAD
+	return cost
+
+
+## Width of the picture by its height.
+func _wide() -> float:
+	var vs := get_viewport_rect().size
+	return vs.x / maxf(vs.y, 1.0)
 
 
 func _place() -> float:
