@@ -133,25 +133,29 @@ void fragment() {
 		float T = clamp(u_heat * (0.80 + 0.20 * u_heat) + lim * (facing - 0.55) * 0.55 * u_heat * (1.3 - u_heat), 0.0, 1.0);
 		// solid stage: glow only inside fissures, which widen as it heats; molten stage: rafts of skin on bright rock
 		float cover_solid = mix(1.04, 0.72, pow(clamp((T - 0.05) / 0.95, 0.0, 1.0), 0.62));
-		float cover_melt = mix(0.74, 0.98, u_crust) - 0.10 * lim * (facing - 0.5);
+		float cover_melt = mix(0.56, 0.96, u_crust) - 0.10 * lim * (facing - 0.5);
 		// melt pools low and bares itself in places; elsewhere skins have drifted together into one dark raft
 		cover_melt += (0.45 * (patches - 0.5) - 0.12 * dot(rd, u_down)) * (1.0 - 0.8 * u_crust);
-		float cover = mix(cover_solid, clamp(cover_melt, 0.52, 1.02), soft);
+		float cover = mix(cover_solid, clamp(cover_melt, 0.40, 1.02), soft);
 		float e = mix(0.030, 0.045, soft);
 		float glow = smoothstep(cover - e, cover + e, cr.g);
 		float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.06), 0.0, 1.0);
-		float temp = mix(0.29 + 0.21 * T + 0.10 * depth * T + 0.14 * T * smoothstep(0.85, 1.0, depth), 0.42 + 0.18 * smoothstep(0.0, 0.7, depth) + 0.24 * smoothstep(0.85, 1.0, depth) + 0.08 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);
+		// one scale from cherry red through orange to amber; the deepest melt alone goes pale
+		float temp_solid = 0.30 + 0.40 * T + 0.12 * depth * T + 0.10 * T * smoothstep(0.85, 1.0, depth);
+		float temp_melt = 0.60 + 0.17 * smoothstep(0.0, 0.7, depth) + 0.14 * smoothstep(0.85, 1.0, depth) + 0.08 * (cr.a - 0.5);
+		float temp = mix(temp_solid, temp_melt, soft) * mix(1.0, 0.70, u_crust * soft);
 		vec3 skin_c = mix(vec3(0.030, 0.025, 0.023), vec3(0.075, 0.062, 0.055), cr.b) * (0.55 + 0.7 * cr.r);
-		alb = mix(alb, alb * vec3(0.42, 0.34, 0.30), smoothstep(0.10, 0.45, T) * 0.50 + smoothstep(0.45, 1.0, T) * 0.30);       // baked dark, but never ahead of the glow
+		alb = mix(alb, alb * vec3(0.50, 0.38, 0.32), smoothstep(0.12, 0.85, T) * 0.85);       // baked darker only as fast as the glow takes over
 		alb = mix(alb, skin_c, max(soft, u_crust * step(0.02, u_heat)));
 		alb *= 1.0 - glow * 0.9;
-		em = vfx_blackbody(temp) * glow * mix(0.55 + 0.45 * T + 0.35 * depth * T, 0.80 + 0.55 * depth, soft) * smoothstep(0.02, 0.14, hot);
+		em = vfx_blackbody(temp) * glow * smoothstep(0.02, 0.14, hot);
 		// heat bleeding through the thin skin beside every fissure
-		float halo = smoothstep(cover - 0.36, cover, cr.g) * (1.0 - glow);
-		em += vfx_blackbody(0.24 + 0.14 * max(T, soft)) * halo * halo * 0.75 * max(T * T, soft) * (1.0 - 0.7 * u_crust);
-		// incandescence of the body itself: dull red through the skin
-		float body = smoothstep(0.35, 1.0, T) * (1.0 - glow) * (1.0 - 0.75 * u_crust);
-		em += vfx_blackbody(0.16 + 0.20 * T) * body * mix(0.16, 0.08, soft) * (0.35 + 0.9 * cr.r) * mix(0.55, 1.25, facing);
+		float halo = smoothstep(cover - 0.40, cover, cr.g) * (1.0 - glow);
+		em += vfx_blackbody(0.16 + 0.30 * max(T, soft)) * halo * halo * max(T, soft) * (1.0 - 0.6 * u_crust);
+		// incandescence of the body itself: from dull red to full red as it nears the melting point, uneven like a coal
+		float body = smoothstep(0.30, 1.0, T) * (1.0 - glow) * (1.0 - 0.80 * u_crust);
+		float coal = clamp(0.35 + 0.90 * (cr.b - 0.35) + 0.5 * (patches - 0.5), 0.15, 1.0) * mix(0.70, 1.15, facing);
+		em += vfx_blackbody(0.10 + 0.40 * T * coal) * body * mix(0.95, 0.40, soft);
 		float rel = mix(cr.r * 0.5 + 0.5, cr.a * 0.22, glow);
 		n = normalize(mix(n, vfx_bump(VERTEX, n, rel, 0.028), max(soft, u_crust * 0.7 * step(0.02, u_heat))));
 		rough = mix(rough, mix(0.86, 0.46, glow), soft);

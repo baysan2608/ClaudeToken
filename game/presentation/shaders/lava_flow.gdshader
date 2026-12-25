@@ -54,7 +54,7 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	vec3 sd = vec3(-fw.z, 0.0, fw.x);
 	// plan: half an ellipse in front, a ragged rounded lobe where the pour began
 	float tip = 1.0 - clamp((s + NOSE) / NOSE, 0.0, 1.0);        // 1 at the tip, 0 at the shoulder
-	float plan = sqrt(max(1.0 - tip * tip, 0.0));
+	float plan = pow(max(1.0 - pow(tip, 2.6), 0.0), 0.42);          // blunt: a front that pushes, not a prow that cuts
 	float tl = clamp((len - s) / min(0.75, len * 0.5), 0.0, 1.0);
 	float tail_n = textureLod(crust_tex, vec2(x * 0.23 + seed * 0.17, 0.37 + seed * 0.29), 5.0).r - 0.5;
 	tl = clamp(tl - (tail_n * 0.8 + 0.12) * (1.0 - tl) * smoothstep(0.0, 0.2, tl), 0.0, 1.0);
@@ -81,7 +81,7 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	// slow swells and pressure ridges bunching up behind the front
 	float fold = sin((roll - s) * 9.0 + x * 1.4 + lobe) * 0.5 + sin((roll - s) * 5.3 - x * 2.3 + seed) * 0.5;
 	float ride = textureLod(crust_tex, vec2(lat * p.w * 0.55 + seed, (roll - s) * 0.55), 5.0).r - 0.5;
-	h += prof * (0.022 * fold + 0.050 * ride) * near;
+	h += prof * (0.013 * fold + 0.060 * ride) * near;
 	// swelling blisters that rise and sink
 	vec2 bc = vec2(lat * p.w * 2.2, (roll - s) * 2.2);
 	vec2 bi = floor(bc);
@@ -90,10 +90,10 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	float bl = 1.0 - smoothstep(0.0, 0.32, length(fract(bc) - 0.5 - (bh - 0.5) * 0.3));
 	h += bl * step(0.55, bh.x) * smoothstep(0.0, 0.55, ph) * (1.0 - smoothstep(0.86, 0.95, ph)) * 0.055 * near * prof * melt;
 	// the skin bulges over its own toe
-	float over = 0.065 * smoothstep(0.62, 0.90, rho) * (1.0 - smoothstep(0.975, 1.0, rho)) * clamp(crown / 0.35, 0.0, 1.0);
-	float nose = NOSE * (0.86 + 0.32 * lobe) * mix(0.8, 1.0, grow);
+	float over = 0.045 * smoothstep(0.62, 0.90, rho) * (1.0 - smoothstep(0.975, 1.0, rho)) * clamp(crown / 0.35, 0.0, 1.0);
+	float nose = NOSE * (0.90 + 0.16 * lobe) * mix(0.8, 1.0, grow);
 	vec3 q = p.xyz + fw * (tip * nose + out2.y * over) + sd * (lat * hw + out2.x * over);
-	q.y = p.y + h - 0.010;
+	q.y = p.y + h - 0.030;
 	h_out = h;
 	rho_out = rho;
 	at_out = vec2(lat * hw, s < 0.0 ? -tip * nose : s) + vec2(out2.x, -out2.y) * max(crown - h, 0.0) * smoothstep(0.35, 0.7, rho);
@@ -160,9 +160,9 @@ void fragment() {
 	float grain = texture(detail_tex, uv_ride * 2.6).b;
 	// --- crust cover = the part of the surface that has skinned over (the order map is equalised, so a threshold is an area)
 	float cooled = 1.0 - smoothstep(0.0, 0.70, melt);              // the whole flow setting, from the simulation
-	float front = mix(0.62, 0.45, grow);                            // starts as closed as the ball it was poured from
-	float cover = mix(front, 0.80, smoothstep(0.85, 2.7, d));
-	cover = mix(cover, 0.88, smoothstep(2.7, 7.0, d));
+	float front = mix(0.58, 0.34, grow);                            // starts as closed as the ball it was poured from
+	float cover = mix(front, 0.64, smoothstep(0.55, 2.6, d));
+	cover = mix(cover, 0.76, smoothstep(2.6, 7.0, d));
 	cover += 0.05 * smoothstep(0.75, 1.0, v_sx.y) * smoothstep(1.0, 2.0, d) + 0.12 * (skin.b - 0.5);
 	cover = mix(cover, mix(0.84, 0.92, smoothstep(1.0, 3.5, d)), cooled);
 	float residue = smoothstep(0.05, 0.60, heat);                   // set rock: fissures die from orange to dull red to black
@@ -171,20 +171,22 @@ void fragment() {
 	float open = smoothstep(cover - e, cover + e, cr.g);
 	open = mix(open, clamp(1.0 - cover, 0.0, 1.0) * 1.3, far * 0.6);
 	float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.10), 0.0, 1.0);
-	// --- temperature of what is exposed: deep orange, cooler where a new skin forms, never cream
-	float T = 0.44 + 0.16 * depth - 0.10 * smoothstep(0.35, 0.85, skin.a) * (1.0 - depth) + 0.06 * (skin.b - 0.5);
-	T = mix(T, T * 0.84, smoothstep(1.2, 5.0, d));
-	T *= mix(0.80, 1.0, smoothstep(0.0, 0.55, melt)) * mix(0.55, 1.0, residue);
-	vec3 em = vfx_blackbody(T) * open * (0.62 + 0.48 * depth);
-	// thin skin next to a fissure still lets a dull red through
-	float halo = smoothstep(cover - 0.22, cover, cr.g) * (1.0 - open);
-	em += vfx_blackbody(0.34) * halo * halo * 0.75 * residue;
-	// the toe is chilled by the floor and shaded by the bulge above it: a dark line of contact
-	float foot = smoothstep(0.005, 0.070, v_h);
-	em *= mix(0.10, 1.0, foot) * smoothstep(0.02, 0.25, residue);
+	// --- temperature of what is exposed: orange, amber only where the melt is deepest, red where a new skin forms
+	float T = 0.60 + 0.20 * depth - 0.13 * smoothstep(0.35, 0.85, skin.a) * (1.0 - depth) + 0.08 * (skin.b - 0.5);
+	T += 0.13 * smoothstep(0.80, 1.0, depth) * (1.0 - smoothstep(1.0, 4.0, d));
+	T = mix(T, T * 0.88, smoothstep(1.2, 5.0, d));
+	T *= mix(0.78, 1.0, smoothstep(0.0, 0.55, melt)) * mix(0.45, 1.0, residue);
+	vec3 em = vfx_blackbody(T) * open;
+	// thin skin next to a fissure lets the heat through, and the plates themselves stay cherry red while there is melt under them
+	float halo = smoothstep(cover - 0.30, cover, cr.g) * (1.0 - open);
+	float under = residue * smoothstep(0.0, 0.5, melt) * (1.0 - 0.75 * smoothstep(0.8, 4.5, d));
+	em += vfx_blackbody((0.20 + 0.20 * halo) * mix(0.55, 1.0, residue)) * (0.9 * halo + 0.75 * under * (0.35 + 0.65 * cr.b)) * (1.0 - open) * step(0.02, residue);
+	// the toe is chilled by the floor: red while it flows, a dark line of contact once it has set
+	float foot = smoothstep(0.0, 0.055, v_h);
+	em = mix(mix(em * 0.12, vfx_blackbody(0.46) * residue, 0.75 * smoothstep(0.1, 0.6, melt)), em, foot) * smoothstep(0.02, 0.25, residue);
 	// --- crust body: basalt plates of different ages, raised above the melt; dust greys them only once they are cold
 	float cold = 1.0 - residue;
-	vec3 plate = mix(vec3(0.016, 0.014, 0.014), vec3(0.050, 0.043, 0.039), cr.b);
+	vec3 plate = mix(vec3(0.013, 0.012, 0.013), vec3(0.040, 0.036, 0.035), cr.b);
 	plate *= 0.30 + 0.85 * smoothstep(0.15, 0.85, cr.r) + 0.40 * grain;
 	plate = mix(plate, plate * 1.45 + vec3(0.005, 0.0045, 0.004), cold * 0.8);
 	plate *= 1.0 - 0.82 * smoothstep(mix(0.72, 0.80, cold), mix(0.90, 0.95, cold), cr.g);   // gaps between plates stay dark when they close

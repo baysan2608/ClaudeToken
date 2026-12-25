@@ -10,12 +10,13 @@ extends VfxEffect
 ## the heat shimmer above the front.
 
 const SAMPLES: int = 16
-## Fastest the drawn melt (and the glow left after it) may fall, per second: fissures stay open for some 3 s after the flow stops.
-const SKIN_RATE: float = 0.42
-const GLOW_RATE: float = 0.22
+## Fastest the drawn melt (and the glow left after it) may fall, per second: the flow skins over within a second, its
+## last red goes with the simulated temperature or at the latest a second after it.
+const SKIN_RATE: float = 1.1
+const GLOW_RATE: float = 0.55
 
 @export var height_front: float = 0.42
-@export var height_tail: float = 0.075
+@export var height_tail: float = 0.10
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
@@ -152,9 +153,9 @@ func _push_light() -> void:
 	if _front == Vector3.INF:
 		return
 	var g: float = _hot * (0.45 + 0.55 * _hot)
-	_light.position = _front - _dir * 0.35 + Vector3(0.0, 0.55, 0.0)
+	_light.position = _front + _dir * 0.10 + Vector3(0.0, 0.50, 0.0)
 	if g > 0.08:
-		_light.drive(2.6 * g, 3.4 + _hw * 1.6, Color(1.0, 0.44, 0.13))
+		_light.drive(2.2 * g, 3.2 + _hw * 1.6, Color(1.0, 0.38, 0.10))
 	else:
 		_light.off()
 	if _haze != null:

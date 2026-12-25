@@ -1,0 +1,369 @@
+extends SceneTree
+## Stills of single effects in the REAL court, seen by the real game camera: the fight stands still, each cue is played between the two
+## fighters and only the asked moments are drawn, so one run shows many effects.
+##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/vfx_stage.gd -- --scenario=duel_ember \
+##     --cues=flare_p,flare_r@0.1+0.3,lava_p --out=/abs/dir [--theme=storm|dusk] [--quality=0|1|2] [--settle=4.4] [--open] [--hud]
+## cue names: the methods `_cue_*` below; a trailing _r means "done by the rival", 8 m away. Times after @ are seconds after the cue
+## started; without @ the cue's own moments are used. --open hides the fighters.
+## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir
+
+var g: Game
+var f: VfxFields
+var out := "/tmp/stage"
+var _keep: Array[Node] = []
+var _tick_fn := Callable()
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _arg(nm: String, fallback: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + nm + "="):
+			return a.substr(nm.length() + 3)
+	return fallback
+
+
+func _run() -> void:
+	await process_frame
+	out = _arg("out", out)
+	DirAccess.make_dir_recursive_absolute(out)
+	g = (load("res://main.tscn") as PackedScene).instantiate()
+	g.quality = int(_arg("quality", "2"))
+	g._auto_quality = false
+	VfxMaterials.quality = g.quality
+	VfxMaterials.screen_refraction = g.quality >= 1
+	root.add_child(g)
+	g.progress.path = "user://stage_progress.cfg"
+	while g.body_views.pool.warming:
+		await process_frame
+	RenderingServer.render_loop_enabled = false
+	g.hud.visible = "--hud" in OS.get_cmdline_user_args()
+	var auto := _arg("autoplay", "") != ""
+	if not auto:
+		g.load_scenario(_arg("scenario", "duel_ember"))       # must be given on the command line, or the title comes up
+	var theme := _arg("theme", "")
+	if theme != "" and theme != g.arena_view.theme:
+		g.arena_view.theme = theme
+		g.arena_view.build(g.world.arena, g.quality)
+		g._apply_quality()
+	if "--fast" in OS.get_cmdline_user_args():        # for tuning: no multisampling
+		root.msaa_3d = Viewport.MSAA_DISABLED
+	f = g.body_views.pool.fields
+	if auto:
+		await _scripted()
+	else:
+		await _cues()
+	OS.kill(OS.get_process_id())       # a normal quit can hang in the software driver's shutdown
+
+
+func _scripted() -> void:
+	var tick := 0
+	for s in _arg("at", "3").split(","):
+		while tick < int(float(s) * 60.0):
+			await physics_frame
+			tick += 1
+		await process_frame
+		_still("t%05.2f" % float(s))
+
+
+func _cues() -> void:
+	for i in int(float(_arg("settle", "4.4")) * 60.0):
+		await physics_frame
+	g.set_physics_process(false)
+	if "--open" in OS.get_cmdline_user_args():
+		for v in g.fighters.values():
+			(v as Node3D).visible = false
+	for spec in _arg("cues", "flare_p").split(","):
+		var nm := spec.get_slice("@", 0)
+		var rival := nm.ends_with("_r")
+		var base := nm.trim_suffix("_r").trim_suffix("_p")
+		f.clear()
+		_tick_fn = Callable()
+		if not has_method("_cue_" + base):
+			print("no cue ", base)
+			continue
+		var at: Array = call("_cue_" + base, rival)
+		if spec.contains("@"):
+			at = Array(spec.get_slice("@", 1).split("+")).map(func(x: String) -> float: return float(x))
+		var frame := 0
+		for t: float in at:
+			while frame < int(t * 60.0):
+				await process_frame
+				frame += 1
+				if _tick_fn.is_valid():
+					_tick_fn.call(1.0 / 60.0)
+			_still("%s_%.2f" % [nm, t])
+		for n in _keep:
+			g.body_views.pool.release(n)
+		_keep.clear()
+		for i in 40:
+			await process_frame
+
+
+func _still(nm: String) -> void:
+	var t0 := Time.get_ticks_msec()
+	RenderingServer.force_draw(false)
+	root.get_texture().get_image().save_jpg(out.path_join(nm + ".jpg"), 0.92)
+	var info := func(what: RenderingServer.RenderingInfo) -> int: return RenderingServer.get_rendering_info(what)
+	print("%s  draws %d  primitives %d  textures %d MB  %d ms" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20,
+		Time.get_ticks_msec() - t0])
+
+
+# ---------------------------------------------------------------- where things are
+
+func _who(rival: bool) -> ActorState:
+	return g.opponent if rival else g.player
+
+
+func _hand(rival: bool) -> Vector3:
+	return g.fx._hand(_who(rival).id)
+
+
+func _aim(rival: bool) -> Vector3:
+	return (_who(not rival).chest() - _hand(rival)).normalized()
+
+
+func _flat(rival: bool) -> Vector3:
+	var d := _who(not rival).pos - _who(rival).pos
+	d.y = 0.0
+	return d.normalized()
+
+
+## A free spot on the floor `ahead` metres before the player and `side` metres to the right.
+func _spot(ahead: float, side: float = 0.0) -> Vector3:
+	var d := _flat(false)
+	var p := g.player.pos + d * ahead + Vector3(-d.z, 0.0, d.x) * side
+	p.y = g.fx._floor(p + Vector3.UP * 0.2)
+	return p
+
+
+func _take(key: String) -> Node:
+	var n := g.body_views.pool.get_fx(key)
+	_keep.append(n)
+	return n
+
+
+func _send(e: Dictionary) -> void:
+	var evs: Array[Dictionary] = [e]
+	g.fx.handle(evs)
+
+
+# ---------------------------------------------------------------- cues: start something, return the moments worth a still
+
+func _cue_none(_r: bool) -> Array:
+	return [0.0]
+
+
+func _cue_jab(r: bool) -> Array:
+	_send({"type": "flare", "actor": _who(r).id, "dir": _aim(r), "range": 3.2, "heavy": false})
+	return [0.06, 0.16, 0.30]
+
+
+func _cue_flare(r: bool) -> Array:
+	_send({"type": "flare", "actor": _who(r).id, "dir": _aim(r), "range": 5.0, "heavy": true})
+	return [0.08, 0.20, 0.38, 0.6]
+
+
+func _cue_vent(r: bool) -> Array:
+	_send({"type": "vent", "actor": _who(r).id})
+	return [0.12, 0.35]
+
+
+func _cue_charge(r: bool) -> Array:
+	var n := _take("fire_charge") as FireChargeFX
+	n.global_position = _hand(r)
+	_tick_fn = func(dt: float) -> void: n.set_charge(minf(n.get_charge() + dt * 1.6, 1.0))
+	n.set_charge(0.05)
+	return [0.25, 0.65]
+
+
+func _cue_burn(r: bool) -> Array:
+	_send({"type": "hit", "actor": _who(r).id, "attacker": _who(not r).id, "kind": "fire", "damage": 12.0, "result": "stagger"})
+	return [0.05, 0.15]
+
+
+## A flow poured from one fighter toward the other for `secs`, then quenched over `quench` seconds.
+func _lava(r: bool, secs: float, dist: float, quench: float, at: Array) -> Array:
+	var n := _take("lava_wave") as LavaWaveView
+	var d := _flat(r)
+	var from := _who(r).pos + d * 0.9
+	var pts := PackedVector3Array()
+	var ws := PackedFloat32Array()
+	var st := {"t": 0.0}
+	_tick_fn = func(dt: float) -> void:
+		st.t += dt
+		var s: float = minf(st.t / secs, 1.0) * dist
+		pts.clear()
+		ws.clear()
+		var c := maxi(2, int(s / 0.35) + 2)
+		for i in c:
+			var u := float(i) / (c - 1)
+			var p := from + d * s * u
+			p.y = g.fx._floor(p + Vector3.UP * 0.2)
+			pts.append(p)
+			ws.append(1.25 * lerpf(0.55, 1.0, u))
+		var q := clampf((st.t - secs) / quench, 0.0, 1.0) if quench > 0.0 else 0.0
+		n.set_path(pts, ws)
+		n.set_state(1.0 - q, q, 0.0 if st.t > secs else dist / secs, clampf(1.0 - (st.t - secs) / quench * 0.8, 0.0, 1.0) if quench > 0.0 else 1.0)
+	_tick_fn.call(0.02)
+	return at
+
+
+func _cue_lava(r: bool) -> Array:
+	return _lava(r, 1.1, 5.5, 0.0, [0.25, 0.6, 1.0])
+
+
+func _cue_quench(r: bool) -> Array:
+	return _lava(r, 0.8, 4.5, 0.35, [0.95, 1.3, 2.2, 5.0])
+
+
+func _cue_shield(r: bool) -> Array:
+	var n := _take("water_shield") as WaterShieldView
+	n.setup(0.2)
+	n.global_position = _who(r).chest() + _flat(r) * 0.7
+	n.face(_flat(r))
+	return [0.1, 0.5]
+
+
+func _cue_blob(r: bool) -> Array:
+	var n := _take("water_blob") as WaterBlobView
+	n.setup(0.16)
+	n.set_state(0.0)
+	n.global_position = _hand(r) + _flat(r) * 0.35 + Vector3.UP * 0.2
+	_tick_fn = func(dt: float) -> void: n.set_motion(Vector3.ZERO, dt)
+	return [0.4]
+
+
+func _cue_stream(r: bool) -> Array:
+	var n := _take("water_ribbon") as WaterRibbonView
+	var a := _hand(r)
+	var b := _who(not r).chest()
+	var l := a.distance_to(b)
+	var st := {"t": 0.0}
+	_tick_fn = func(dt: float) -> void:
+		st.t += dt
+		var pts := PackedVector3Array()
+		var ws := PackedFloat32Array()
+		for i in 15:
+			var u := i / 14.0
+			var k: float = clampf((st.t - (1.0 - u) * 0.23) * 13.0 / l, 0.0, 1.0)
+			pts.append(a.lerp(b, k) + Vector3(0, sin(k * PI) * 0.35 - 0.16 * (1.0 - u) * (1.0 - u), 0))
+			ws.append(0.13 * lerpf(0.34, 1.10, pow(u, 1.25)))
+		n.set_points(pts, ws)
+		n.set_motion((b - a).normalized() * 13.0, g.fx._floor(a))
+	_tick_fn.call(0.03)
+	return [0.2, 0.4]
+
+
+func _cue_splash(_r: bool) -> Array:
+	var n := g.body_views.pool.get_fx("splash") as SplashFX
+	var p := _spot(3.0, 0.9)
+	n.play(p, Vector3.UP, 1.0, p.y, true)
+	return [0.08, 0.2, 0.36]
+
+
+func _cue_lash(r: bool) -> Array:
+	_send({"type": "lash", "actor": _who(r).id, "dir": _flat(r), "range": 3.6})
+	return [0.1, 0.2]
+
+
+func _cue_steam(_r: bool) -> Array:
+	f.steam_burst(_spot(3.0, 0.6) + Vector3.UP * 0.4, 1.0, _spot(3.0).y)
+	return [0.15, 0.45]
+
+
+func _cue_shatter(_r: bool) -> Array:
+	g.fx._shatter(_spot(2.6, 0.9) + Vector3.UP * 0.9, 3.0)
+	return [0.06, 0.25, 0.8]
+
+
+func _cue_ice(_r: bool) -> Array:
+	for i in 3:
+		var n := _take("ice") as IceView
+		n.setup(0.12 + 0.05 * i, i != 1, i + 3)
+		n.set_melt(0.0)
+		n.track(_spot(2.4 + 0.3 * i, -0.6 + 1.0 * i) + Vector3.UP * (1.1 if i != 1 else 0.2), Vector3.ZERO, i == 1, i != 1, _flat(false), 0.016)
+	return [0.3]
+
+
+func _cue_gust(r: bool) -> Array:
+	_send({"type": "gust", "actor": _who(r).id, "dir": _flat(r), "range": 4.0, "heavy": false})
+	return [0.1, 0.25]
+
+
+func _cue_cyclone(r: bool) -> Array:
+	_send({"type": "gust", "actor": _who(r).id, "dir": _flat(r), "range": 6.0, "heavy": true})
+	return [0.12, 0.28, 0.5]
+
+
+func _cue_updraft(r: bool) -> Array:
+	_send({"type": "updraft", "actor": _who(r).id})
+	return [0.15, 0.35]
+
+
+func _cue_bolt(r: bool) -> Array:
+	var b := _who(not r).chest()
+	_send({"type": "lightning", "actor": _who(r).id, "path": PackedVector3Array([_hand(r), b]),
+		"arcs": [PackedVector3Array([b, _spot(5.5, 1.8) + Vector3.UP * 0.05])], "hits": [1], "blocked": false})
+	return [0.03, 0.08, 0.2]
+
+
+func _cue_aim(r: bool) -> Array:
+	var n := _take("charge_aim") as ChargeAimFX
+	_tick_fn = func(_dt: float) -> void: n.set_aim(_hand(r), _who(not r).chest(), 1.0)
+	_tick_fn.call(0.0)
+	return [0.4]
+
+
+## A row of stones from cold to liquid: the whole colour script of heating at once.
+func _cue_heat(_r: bool) -> Array:
+	var heat := [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.0, 1.0, 1.0]
+	var melt := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 0.65, 1.0]
+	for i in heat.size():
+		var n := _take("stone") as StoneView
+		n.setup(i * 3 + 1, 0.22)
+		n.set_thermal(heat[i], melt[i])
+		n.track(_spot(2.2, -1.9 + 0.55 * i) + Vector3.UP, Vector3.ZERO, false, true, 0.016)
+	return [0.1]
+
+
+func _cue_rest(_r: bool) -> Array:
+	var sizes := [0.2, 0.28, 0.36, 0.45, 0.55]
+	for i in sizes.size():
+		var n := _take("stone") as StoneView
+		n.setup(i * 5 + 2, sizes[i])
+		var p := _spot(3.4, -2.4 + 1.2 * i)
+		n.track(p + Vector3.UP * float(sizes[i]), Vector3.ZERO, true, false, 0.016, Vector3.INF, false, p.y)
+	return [0.1]
+
+
+func _cue_crater(_r: bool) -> Array:
+	for i in 3:
+		var at := _spot(2.0 + 1.3 * i, 1.2 - 1.3 * i)
+		f.mark("crack", at, 0.28 * 3.6, 18.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.10)
+		f.mark("crater", at, 0.28 * 2.3, 18.0, Vector3.UP, Color(0.27, 0.24, 0.20), 1.0)
+	return [0.5]
+
+
+func _cue_impact(_r: bool) -> Array:
+	var at := _spot(3.0, 0.8)
+	f.dust_burst(at, Vector3.UP, 1.3)
+	f.chip_burst(VfxFields.STONE, at + Vector3.UP * 0.04, Vector3.UP, 18.0, 4.6, 0.056, VfxFields.ROCK_TINT * 1.45, at.y, 1.1)
+	f.mark("crack", at, 0.9, 17.0, Vector3.UP, VfxFields.DUST_TINT, 0.95)
+	return [0.1, 0.35, 0.9]
+
+
+func _cue_hit(r: bool) -> Array:
+	_send({"type": "hit", "actor": _who(r).id, "attacker": _who(not r).id, "kind": "stone", "damage": 16.0, "result": "knockdown"})
+	return [0.04, 0.12]
+
+
+func _cue_draw(r: bool) -> Array:
+	var n := _take("heat_draw") as HeatDrawFX
+	var s := _spot(4.5, 0.4) + Vector3.UP * 0.2
+	_tick_fn = func(_dt: float) -> void: n.connect_points(s, _hand(r), 0.3, true, 1.0)
+	_tick_fn.call(0.0)
+	return [0.4]

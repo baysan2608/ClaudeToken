@@ -61,18 +61,18 @@ void fragment() {
 	vec3 em = vec3(0.0);
 	float bump = 1.0;
 	if (fam < 0.5) {              // crack: recessed fractures darker than any floor, crushed pale dust only at the centre
-		alb = mix(v_col.rgb * 0.8, vec3(0.012, 0.011, 0.010), smoothstep(0.0, 0.35, t.g));
-		a *= mix(0.55, 0.95, t.g);
-		em = vfx_blackbody(0.72 * v_k.y) * t.g * 1.8 * step(0.02, v_k.y);
+		alb = mix(v_col.rgb * 0.8, vec3(0.034, 0.030, 0.026), smoothstep(0.0, 0.35, t.g));      // shaded stone, not ink
+		a *= mix(0.55, 0.74, t.g);
+		em = vfx_blackbody(0.72 * v_k.y) * t.g * 1.1 * step(0.02, v_k.y);
 	} else if (fam < 1.5) {       // crater: paving broken into tipped slab pieces over a dark bowl
-		alb = mix(v_col.rgb, v_col.rgb * 0.06, smoothstep(0.0, 1.0, t.g));
+		alb = mix(v_col.rgb, v_col.rgb * 0.15, smoothstep(0.0, 1.0, t.g));
 		a = smoothstep(0.10, 0.55, a);
 		bump = 1.15;
 	} else if (fam < 2.5) {       // scorch: soot, embers that die within seconds
 		alb = vec3(0.013, 0.011, 0.010);
 		a = clamp(a * 0.95, 0.0, 1.0);
 		float T = v_k.y * (0.35 + 0.65 * t.g);
-		em = vfx_blackbody(T * 0.80) * smoothstep(0.03, 0.3, T) * a * 1.8;
+		em = vfx_blackbody(T * 0.80) * smoothstep(0.03, 0.3, T) * a * 1.1;
 		a = max(a, smoothstep(0.1, 0.5, T) * t.r);
 	} else if (fam < 3.5) {       // wet: darkened stone with a film that shines
 		alb = vec3(0.010, 0.011, 0.012);
@@ -101,7 +101,7 @@ void fragment() {
 	} else {                      // molten splat that skins over
 		float T = v_k.y * mix(0.42, 0.92, t.g) * mix(0.55, 1.0, smoothstep(0.35, 0.95, t.r));
 		alb = vec3(0.016, 0.013, 0.012);
-		em = vfx_blackbody(T * 0.84) * smoothstep(0.02, 0.30, T) * 1.4;
+		em = vfx_blackbody(T * 0.84) * smoothstep(0.02, 0.30, T) * 1.1;
 		rough = mix(0.85, 0.35, v_k.y);
 		spec = 0.4;
 		bump = 1.3;

@@ -347,7 +347,7 @@ def _fractures(n, seed, arms, r0, reach, width):
             p, done = q, done + step
     for i in range(arms):
         a = (i + rng.uniform(-0.28, 0.28)) / arms * 2 * np.pi
-        run(np.array([np.cos(a), np.sin(a)]) * r0, a, (reach - r0) * rng.uniform(0.6, 1.0), width * rng.uniform(0.7, 1.0), 1)
+        run(np.array([np.cos(a), np.sin(a)]) * r0, a, (reach - r0) * rng.uniform(0.35, 1.0), width * rng.uniform(0.6, 1.0), 1)
     return img
 
 
@@ -390,12 +390,12 @@ def marks():
         h = np.zeros((t, t)); st = 8.0
         if kind == "crack":
             # crushed stone where it struck, a few dry fractures running out of it. G = 1 inside a fracture, 0 on crushed dust
-            c = _fractures(t, 700 + v, 5 + v, 0.04, 0.95, 0.017)
-            c = np.maximum(c, 0.85 * _fractures(t, 720 + v, 6, 0.02, 0.46, 0.009))
+            c = _fractures(t, 700 + v, 5, 0.04, 0.92, 0.021)
+            c = np.maximum(c, 0.7 * _fractures(t, 720 + v, 3, 0.02, 0.50, 0.012))
             wc = [(fft_noise(t, 710 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.03 for k in range(2)]
-            g, gi, _ = worley(t, 17, 716 + v, 0.95, wc)
+            g, gi, _ = worley(t, 11, 716 + v, 0.95, wc)
             crush = smooth(0.30, 0.20, r + (mid - 0.5) * 0.40 + (gi - 0.5) * 0.22)
-            c = np.maximum(c * smooth(0.05, 0.16, r), crush * smooth(0.12, 0.04, g))       # crushed to bits where it struck
+            c = np.maximum(c * smooth(0.05, 0.16, r), 0.6 * crush * smooth(0.10, 0.03, g))       # crushed to bits where it struck
             cov = np.maximum(c, crush * (0.25 + 0.55 * hi)) * fade
             aux = np.where(c > 0.02, 1.0, 0.0)
             aux = np.maximum(ndi.maximum_filter(aux, 3), 0.0) * smooth(0.0, 0.25, c + 0.2)
@@ -415,21 +415,21 @@ def marks():
             on = smooth(0.0, 0.018, piece)
             # gravel: isotropic, three sizes
             w = [(fft_noise(t, 750 + v * 4 + k, 2.4, 3, 40) - 0.5) * 0.03 for k in range(2)]
-            g1, i1, _ = worley(t, 15, 760 + v, 0.95, w)
-            g2, i2, _ = worley(t, 30, 765 + v, 0.95, w)
+            g1, i1, _ = worley(t, 9, 760 + v, 0.95, w)
+            g2, i2, _ = worley(t, 20, 765 + v, 0.95, w)
             big_g = smooth(0.35, 0.6, i1)
-            stone_h = np.where(big_g > 0.5, smooth(0.0, 0.30, g1), 0.5 * smooth(0.0, 0.30, g2))
+            stone_h = np.where(big_g > 0.5, smooth(0.0, 0.17, g1), 0.5 * smooth(0.0, 0.17, g2))
             stone_t = np.where(big_g > 0.5, i1, i2)
             bowl = smooth(-0.01, 0.02, edge)
             depth = smooth(r_out, 0.05, r)
-            dark = np.clip(0.46 + 0.40 * depth - 0.26 * (stone_t - 0.3) * stone_h + 0.38 * (1 - stone_h), 0, 1)
+            dark = np.clip(0.42 + 0.34 * depth - 0.34 * (stone_t - 0.25) * stone_h + 0.24 * (1 - stone_h), 0, 1)
             face = tone[pid] + 0.20 * (1 - smooth(0.0, 0.05, piece)) + 0.12 * (mid - 0.5) + 0.10 * (hi - 0.5) + 0.25 * drop[pid]
             aux = np.clip(dark * (1 - on) + face * on, 0, 1)
-            c = _fractures(t, 780 + v, 5, 0.52, 0.96, 0.016) * smooth(0.02, -0.02, edge)
+            c = 0.6 * _fractures(t, 780 + v, 3, 0.52, 0.86, 0.016) * smooth(0.02, -0.02, edge)
             # crumbs thrown over the rim
             crumbs = smooth(0.62, 0.70, i2) * smooth(0.10, 0.20, g2) * smooth(0.90, 0.62, r + (mid - 0.5) * 0.3) * smooth(0.02, -0.03, edge)
             cov = np.clip(np.maximum(np.maximum(bowl, c), crumbs * 0.9), 0, 1) * fade
-            aux = np.where(edge < 0, np.where(c > 0.05, 1.0, 0.25 + 0.4 * i2), aux)
+            aux = np.where(edge < 0, np.where(c > 0.05, 0.8, 0.25 + 0.4 * i2), aux)
             h_piece = (along - r_out) * lean[pid] * 0.9 - drop[pid] + 0.05 * mid + 0.03 * hi
             h_gravel = -0.62 - 0.30 * depth + 0.16 * stone_h
             h = np.where(edge < 0, 0.10 * crumbs - 0.5 * c, h_gravel * (1 - on) + h_piece * on)

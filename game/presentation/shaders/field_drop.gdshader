@@ -66,7 +66,7 @@ void fragment() {
 		float taper = mix(0.55, 1.0, smoothstep(1.0, -0.6, v_uv.y));
 		edge = 1.0 - smoothstep(0.80 * taper, taper, v_uv.x * v_uv.x / (taper * taper) + v_uv.y * v_uv.y);
 		float T = mix(0.72, 0.38, v_k.x) * (0.62 + 0.38 * z) * (1.0 - 0.75 * skin);
-		ALBEDO = vfx_blackbody(T) * v_col.rgb * 1.7 + vec3(0.02, 0.012, 0.01) * skin;
+		ALBEDO = vfx_blackbody(T) * v_col.rgb * 1.15 + vec3(0.02, 0.012, 0.01) * skin;
 		ALPHA = edge * v_col.a;
 	} else {
 		float fres = pow(1.0 - z, 2.5);

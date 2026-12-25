@@ -222,6 +222,11 @@ static func tube() -> ArrayMesh:
 	return grid("tube", 44, 12)
 
 
+## Closed tube of burning gas for fire_jet.gdshader: 26 x 18 segments (936 triangles).
+static func fire_tube() -> ArrayMesh:
+	return grid("fire", 26, 18)
+
+
 ## Lava sheet for lava_flow.gdshader: 60 x 18 quads (2160 triangles).
 static func lava_grid() -> ArrayMesh:
 	return grid("lava", 60, 18)
