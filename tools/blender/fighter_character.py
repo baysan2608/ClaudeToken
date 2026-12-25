@@ -431,9 +431,9 @@ def base_parts():
         return (sb.capsule(C, sb.KN, sb.AN, 0.0585, 0.0375) > 0.0005) & (C[:, 2] > 0.118)
 
     def extend(V):
-        t = sstep(0.365, 0.400, V[:, 2])[:, None]         # the top end runs on, up inside the trouser leg
+        t = sstep(0.358, 0.376, V[:, 2])[:, None]         # behind the cord it narrows and runs on, up inside the trouser leg
         ax = np.array([sb.KN[0], sb.KN[1], 0], F)
-        return (V + t * (np.array([0, 0.002, 0.034], F) - (V - ax) * np.array([0.34, 0.34, 0], F))).astype(F)
+        return (V + t * (np.array([0, -0.002, 0.014], F) - (V - ax) * np.array([0.32, 0.32, 0], F))).astype(F)
     Vp, Qp = smooth_proxy(V, Q, keep)
     V, Q, at = crop(V, Q, keep, at)
     V = extend(V)
