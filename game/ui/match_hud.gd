@@ -22,6 +22,9 @@ var match_info := {"active": false}
 var trial_info := {"active": false}
 var lesson_info := {"active": false}
 
+## Left and right end of the space the touch controls leave free (Hud); zero without them.
+var lane := Vector2.ZERO
+
 var _u := 8.0
 var _sr := Rect2()
 var _card: ResultCard = null
@@ -72,18 +75,19 @@ func result_data() -> Dictionary:
 		var m := match_info
 		var won: bool = m.won
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
-		if won and float(m.get("best_time", 0.0)) > 0.0:
-			sub += "   Best %s" % UiText.seconds(m.best_time)
+		var tiles := [["Time", m.time, "s"], ["Damage", m.damage_taken, ""], ["Perfect", m.perfects, ""]]
+		if won and float(m.best_time) > 0.0:
+			tiles.insert(1, ["Best", m.best_time, "s"])
 		return {"key": "duel %s %d" % [m.item_id, int(won)], "t": m.phase_time, "head": m.headline, "sub": sub, "accent": MatchArt.rival_color(m.rival),
 			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
-			"tiles": [["Time", m.time, "s"], ["Damage", m.damage_taken, ""], ["Perfect", m.perfects, ""]],
+			"tiles": tiles,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": m.medal_hint} if won else {},
 			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again"}
 	if trial_info.active and trial_info.done:
 		var t := trial_info
 		var far := float(t.silver) * 1.5
 		var line := {"gold": "Nothing left to beat but your own time", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
-		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is yours from now on" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
+		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
 			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "",
 			"tiles": [["Time", t.time, "s."], ["Best", t.best_time, "s."]],
 			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
@@ -91,7 +95,7 @@ func result_data() -> Dictionary:
 	return {}
 
 
-## "Tide" / "Chapter 2: Water, a lesson": where Next leads, "" when the path is finished.
+## "Duel with Tide" / "Chapter 2, Water": where Next leads, "" when the path is finished.
 func _next_line(d: Dictionary) -> String:
 	return UiText.up_next(String(d.get("next_id", "")), String(d.get("item_id", d.get("id", ""))))
 
@@ -109,19 +113,22 @@ func _update_card() -> void:
 		if _card != null:
 			_card.queue_free()
 		_card_key = key
-		_card = ResultCard.new(d, _u)
+		_card = ResultCard.new(d, _u, _card_w())
 		_card.pressed.connect(func(what: String) -> void: emit_signal(what + "_pressed"))
 		add_child(_card)
 	_card.advance(d, _reduced)
 	_place_card()
 
 
+func _card_w() -> float:
+	return minf(_sr.end.x - 2.0 * _u - (get_viewport_rect().size.x * 0.5 + 0.4 * _u), 64.0 * _u)
+
+
 ## Docked in the right half: the left one belongs to the winner (CameraRig.play_win).
 func _place_card() -> void:
 	var u := _u
 	var full := get_viewport_rect().size
-	var room := _sr.end.x - 2.0 * u - (full.x * 0.5 + 0.4 * u)
-	var w := minf(room, 64.0 * u)
+	var w := _card_w()
 	_card.custom_minimum_size.x = w
 	_card.size = Vector2(w, 0)
 	var h := _card.get_combined_minimum_size().y
@@ -156,10 +163,10 @@ func _draw() -> void:
 				if int(match_info.round) == 1:
 					_plate()
 				else:
-					_call(match_info.headline, _score_line, match_info.phase_time, 0.27)
+					_call(match_info.headline, _score_line, match_info.phase_time, 0.22)
 			"fight":
 				if match_info.headline != "":
-					_call(match_info.headline, Callable(), match_info.phase_time, 0.27)
+					_call(match_info.headline, Callable(), match_info.phase_time, 0.22)
 			"ko":
 				_ko_call()
 	elif lesson_info.active and lesson_info.done:
@@ -248,14 +255,14 @@ func _score_line(c: Vector2, a: float, side: float) -> void:
 	var wt := f.get_string_size(them, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var n := int(match_info.rounds_to_win)
 	var pips := n * 3.0 * u
-	var half := 1.8 * u + pips + 0.8 * u
+	var half := 2.6 * u + pips
 	var x := c.x
 	if side < 0.0:
 		x += half + wy
 	elif side > 0.0:
 		x -= half + wt
-	Hud.pips(self, Vector2(x - 1.8 * u, c.y), n, int(match_info.wins_player), 1.35 * u, -3.0 * u, UiStyle.BRONZE_HI, a)
-	Hud.pips(self, Vector2(x + 1.8 * u, c.y), n, int(match_info.wins_rival), 1.35 * u, 3.0 * u, UiStyle.RIVAL_HEALTH, a)
+	Hud.pips(self, Vector2(x - 2.6 * u, c.y), n, int(match_info.wins_player), 1.35 * u, -3.0 * u, UiStyle.BRONZE_HI, a)
+	Hud.pips(self, Vector2(x + 2.6 * u, c.y), n, int(match_info.wins_rival), 1.35 * u, 3.0 * u, UiStyle.RIVAL_HEALTH, a)
 	UiStyle.text(self, f, Vector2(x - half - wy, c.y + fs * 0.35), "YOU", fs, Color(UiStyle.INK, a))
 	UiStyle.text(self, f, Vector2(x + half, c.y + fs * 0.35), them, fs, Color(UiStyle.INK, a))
 
@@ -295,13 +302,14 @@ func ko_word() -> String:
 
 
 func ko_line() -> String:
+	var what := "match" if maxi(match_info.get("wins_player", 0), match_info.get("wins_rival", 0)) >= int(match_info.get("rounds_to_win", 9)) else "round"
 	match String(match_info.get("round_result", "")):
 		"draw":
 			return "Nobody takes the round"
 		"player":
-			return "The round is yours"
+			return "The %s is yours" % what
 		"rival":
-			return "%s takes the round" % match_info.get("rival_name", "Your rival")
+			return "%s takes the %s" % [match_info.get("rival_name", "Your rival"), what]
 	return ""
 
 
@@ -346,7 +354,7 @@ func _lesson_done() -> void:
 	var r := lesson_done_rect()
 	var u := _u
 	var a := smoothstep(0.0, 0.14, t)
-	UiArt.plate(self, r.grow_individual(r.size.x * 0.35, 0, r.size.x * 0.35, 0), 0.74 * a, 0.8 * a, maxf(1.0, 0.16 * u))
+	UiArt.plate(self, r.grow_individual(r.size.x * 0.12, 0, r.size.x * 0.12, 0), 0.74 * a, 0.8 * a, maxf(1.0, 0.16 * u))
 	var cx := r.get_center().x
 	var y := r.position.y + 1.8 * u
 	var cs := _fs(UiStyle.T_LABEL)
@@ -381,11 +389,14 @@ func lesson_next_line() -> String:
 	return "Next: %s" % s if s != "" else ""
 
 
-## High in the middle, below the rival's plate, off the fighters' feet and the controls.
+## High in the lane beside the touch controls, below the gauges.
 func lesson_done_rect() -> Rect2:
 	_measure()
 	var u := _u
 	var w := maxf(UiStyle.display_font(true, 3).get_string_size(String(lesson_info.get("title", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(6.4)).x,
 		UiStyle.body_font(true).get_string_size(lesson_next_line(), HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(3.1)).x) + 4.0 * u
 	var h := 1.8 * u + _fs(UiStyle.T_LABEL) + 1.0 * u + _fs(6.4) * 0.92 + 1.0 * u + (_fs(3.1) * 1.5 + 2.0 * u if lesson_next_line() != "" else 0.6 * u)
-	return Rect2(get_viewport_rect().size.x * 0.5 - w * 0.5, _sr.position.y + _sr.size.y * 0.24, w, h)
+	var x := get_viewport_rect().size.x * 0.5 - w * 0.5
+	if lane.y > lane.x:
+		x = clampf(x, lane.x, maxf(lane.x, lane.y - w))
+	return Rect2(x, _sr.position.y + _sr.size.y * 0.24, w, h)

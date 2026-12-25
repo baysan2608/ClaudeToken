@@ -35,17 +35,12 @@ const OBJECTIVE := {
 
 ## Practice cards: one plain sentence each.
 const CARD := {
-	"molten_exchange": "Catch a thrown stone with Fire, melt it and pour it back as lava. Your rival can draw the heat out.",
-	"spar": "A full partner using Earth and Fire. You fight with the techniques you have mastered.",
-	"stone_rain": "Stones on a steady rhythm. Sidestep, guard, or time an Earth guard to send them back.",
-	"boulder": "A launcher fires 20, 45 and 200 kg stones. Not everything can be caught.",
-	"lava_paths": "Pour lava off the terrace, into the cover wall, or into the pool.",
-	"contest": "You and your rival reach for the same stones. Distance and timing decide.",
-	"water_ice": "Draw from the pool, lash, freeze a lance, boil a shield into steam.",
-	"conduction": "Lightning follows water and metal. Bridge the pool and the plate.",
-	"redirect": "Your rival charges lightning. Guard at the last instant to return it.",
-	"cold_hands": "Draw the heat out of the lava pools until they set. Vent when you are full.",
-	"updraft": "The corner ledge is out of reach on foot. Rise to it.",
+	"molten_exchange": "Catch a stone, melt it, pour it back.",
+	"spar": "An open fight with all you have earned.",
+	"boulder": "20, 45 and 200 kg stones. Not all can be held.",
+	"lava_paths": "Pour lava off the terrace, on the wall, in the pool.",
+	"contest": "You and your rival want the same stones.",
+	"water_ice": "Draw, lash, freeze, and boil it all away.",
 }
 
 const TECHNIQUE_NAMES := {
@@ -70,11 +65,19 @@ const LESSON_CONTROLS := {
 }
 const STICK := TouchControls.HL_STICK
 
-## Hints that differ by device: "lesson step" -> device -> text. Footwork also teaches how to look around.
+## Hints worded for the card: "lesson step" -> device -> text, "any" for all of them. The card is narrow and read in
+## passing: two lines on a small phone. Footwork also teaches how to look around.
 const HINTS := {
 	"les_move 0": {"touch": "Drag anywhere on the left half to run. Drag on the right half to look around.",
 		"keys": "W A S D to run. Arrow keys, or the middle mouse button, to look around.",
 		"pad": "Left stick to run, right stick to look around."},
+	"les_water 1": {"any": "By the pool, hold the technique to draw, let go to throw"},
+	"les_water 2": {"any": "Hold ATTACK until it freezes, then let go"},
+	"les_ice 0": {"any": "Hold ATTACK, let go: it breaks into two chunks"},
+	"les_ice 1": {"any": "Switch to FIRE and hold the technique by the ice"},
+	"les_ice 2": {"any": "WATER, then hold GUARD: the shield boils off, not you"},
+	"les_melt 2": {"any": "Let go to pour. A hot wave bends to your target"},
+	"les_draw 1": {"any": "Tap ATTACK before the heat fades. If it runs out, draw again"},
 }
 ## Words in a hint that name a control, and what they are called on a keyboard and on a controller. Touch keeps the word:
 ## the control itself glows.
@@ -85,6 +88,7 @@ const CONTROL_WORDS := {
 		"EARTH": "Earth (D-pad)", "WATER": "Water (D-pad)", "FIRE": "Fire (D-pad)", "AIR": "Air (D-pad)"},
 }
 const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
+const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}
 
 ## Per element: [attack, guard, technique, evade].
 const MOVES: Array = [
@@ -142,6 +146,7 @@ static func lesson_hint(lesson_id: String, step: int, text: String, device: Stri
 	var own: Dictionary = HINTS.get("%s %d" % [lesson_id, step], {})
 	if own.has(device):
 		return own[device]
+	text = own.get("any", text)
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])
@@ -161,11 +166,11 @@ static func item_name(id: String) -> String:
 	return String(Scenarios.get_def(id).title).trim_prefix("Duel: ")
 
 
-## "Duel: Tide", or "Chapter 2 opens: Water" when `from` was in an earlier chapter; "" for no item.
+## "Duel with Tide", "Footwork lesson", or "Chapter 2, Water" when `from` was in an earlier chapter; "" for no item.
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
 	var ch := chapter_of(id)
 	if from != "" and int(chapter_of(from)[0]) > 0 and int(ch[0]) > int(chapter_of(from)[0]):
-		return "Chapter %d opens: %s" % ch
-	return "%s: %s" % [KIND_NAMES.get(TrainingPath.kind_of(id), "Practice"), item_name(id)]
+		return "Chapter %d, %s" % ch
+	return KIND_LINES.get(TrainingPath.kind_of(id), "%s") % item_name(id)

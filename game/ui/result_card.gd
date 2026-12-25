@@ -20,7 +20,7 @@ var _row: HBoxContainer
 var _live := false
 
 
-func _init(d: Dictionary, u: float) -> void:
+func _init(d: Dictionary, u: float, w: float) -> void:
 	_u = u
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -35,7 +35,8 @@ func _init(d: Dictionary, u: float) -> void:
 	var words := MenuWidgets.vbox(0.3 * u)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(words)
-	var head := MenuWidgets.heading(d.head, UiStyle.T_TITLE, u, UiStyle.INK, 2)
+	var room := w - (6.0 + (14.6 if d.medal != "" else 0.0)) * u
+	var head := MenuWidgets.heading(d.head, _head_mm(d.head, room, u), u, UiStyle.INK, 2)
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_theme_constant_override("line_spacing", int(-0.6 * u))
@@ -84,6 +85,12 @@ func _init(d: Dictionary, u: float) -> void:
 	if d.next != "":
 		_button("Next", "next", true)
 	advance(d, false)
+
+
+## The headline stays on one line: a long trial name is set smaller, down to the size of a page title.
+static func _head_mm(text: String, room: float, u: float) -> float:
+	var full := UiStyle.display_font(true, 2).get_string_size(text.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(UiStyle.T_TITLE, u)).x
+	return clampf(UiStyle.T_TITLE * room / maxf(1.0, full) * 0.98, UiStyle.T_HEAD, UiStyle.T_TITLE)
 
 
 func _button(text: String, what: String, primary: bool) -> void:

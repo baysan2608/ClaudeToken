@@ -129,6 +129,7 @@ var _strip_r := Rect2()          # clock and rounds, or the trial's time, under 
 var _lesson_r := Rect2()
 var _pointing := false           # this HUD has set the touch controls' highlight
 var _column_w := 0.0
+var _lane := Vector2.ZERO       # left and right end of the room beside the touch cluster
 var _end := 0.0                 # bottom of the word column above the toast
 var _cards: Array[Rect2] = []
 # Places an arrow may take, best first: [turn in radians, distance as a fraction of the ellipse].
@@ -199,6 +200,8 @@ func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> vo
 	lesson_info = l
 	lesson_card.device = device
 	lesson_card.update(l, dt)
+	_layout()
+	match_hud.lane = _lane
 	match_hud.show_state(m, t, l, dt)
 	_point()
 	_lay_ok = false
@@ -288,7 +291,7 @@ func _process(dt: float) -> void:
 	if touch != null:
 		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps aside.
 		var l := touch.get_layout()
-		touch.ghost_veiled = _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
+		touch.ghost_veiled = lesson_info.active and lesson_info.done or _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
 	_lay_ok = false
 	queue_redraw()
 
@@ -461,6 +464,11 @@ func _measure_column() -> float:
 			var c := l.centers[i].x
 			limit = minf(limit, (_sr.position.x + _sr.end.x - c if mirrored() else c) - l.radii[i])
 		limit -= 1.6 * _u
+	_lane = Vector2(edge, limit)
+	if touch == null or not touch.visible:
+		_lane = Vector2.ZERO
+	elif mirrored():
+		_lane = Vector2(_sr.position.x + _sr.end.x - limit, _sr.position.x + _sr.end.x - edge)
 	return clampf(limit - edge, 40.0 * _u, 80.0 * _u)
 
 

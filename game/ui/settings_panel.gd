@@ -185,7 +185,7 @@ func set_overview(d: Dictionary) -> void:
 	if _built:
 		_leave_btn.text = OverviewPage.leave_word(d).to_upper()
 	if _built and _open and _page == Page.MAIN:
-		_rebuild_overview()
+		_show_page(Page.MAIN)
 
 
 ## Re-read every bound widget from `settings` (after a reset or external change).
@@ -571,14 +571,19 @@ func _columns() -> int:
 
 ## The page opens on the item to go on with, not at its top.
 func _bring_up_path() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# Wrapped text settles over a few frames after the page was built.
+	var last := -1.0
+	for i in 10:
+		await get_tree().process_frame
+		if _path_box.size.y == last and last > 0.0 and i > 1:
+			break
+		last = _path_box.size.y
 	if _page != Page.PATH or _path_page == null or _path_page.here == null or not _open:
 		return
 	var here := _path_page.here
 	var top := here.global_position.y - _path_scroll.global_position.y + _path_scroll.scroll_vertical
+	MenuWidgets.focus(here)       # first: following the focus moves the page too, from where it stands now
 	_path_scroll.scroll_vertical = int(top - (_path_scroll.size.y - here.size.y) * 0.4)
-	MenuWidgets.focus(here)
 
 
 # --- layout -------------------------------------------------------------------------------------------

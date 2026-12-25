@@ -523,14 +523,14 @@ func test_challenge_line_and_short_copy() -> void:
 	check(not c.done and c.of == 0, "uncounted challenge")
 	for s: Dictionary in Scenarios.LIST:
 		check(UiText.SHORT_OBJECTIVE.has(s.id) and String(UiText.SHORT_OBJECTIVE[s.id]).length() <= 26, "%s has a short reminder" % s.id)
-		check(UiText.CARD.has(s.id), "%s has a practice card line" % s.id)
+		check(s.has("challenge") or UiText.CARD.has(s.id), "%s has a practice card line" % s.id)
 		var line := UiText.objective(s.id, "")
 		check(line.ends_with(".") and not line.contains("→") and not line.contains(" + ") and not line.contains("("), "%s: the objective is a plain sentence: %s" % [s.id, line])
 		for word in line.replace(".", " ").replace(",", " ").split(" ", false):
 			check(word.length() < 2 or word != word.to_upper() or word.is_valid_int(), "%s: no shouting (%s)" % [s.id, word])
 		if s.has("challenge"):
 			check(UiText.TECHNIQUE_NAMES.has(s.challenge.unlock), "%s: technique named" % s.id)
-			check(s.id in UiText.PATH, "%s is a station of the Training Path" % s.id)
+			check(TrainingPath.TRIALS.has(s.id) and int(UiText.chapter_of(s.id)[0]) > 0, "%s is a trial of the Training Path" % s.id)
 	for e in 4:
 		check_eq((UiText.MOVES[e] as Array).size(), 4, "%s: one line per move" % UiStyle.ELEMENT_NAMES[e])
 
@@ -634,7 +634,7 @@ func test_menu_pages_fit_every_screen() -> void:
 		settings.reduced_motion = true      # no settle-in animation: measure the final place
 		var p := _panel(vp)
 		p.open_page(SettingsPanel.Page.PRACTICE)
-		p.set_overview("Stone Rain", "EVADE + direction, hold GUARD, or tap GUARD just before impact (Earth) to redirect", "redirect 3 stones  1/3", 0)
+		p.set_overview({"title": "Stone Rain", "objective": UiText.OBJECTIVE.stone_rain, "element": 0})
 		check(UiScale.safe_rect(vp).grow(0.5).encloses(Rect2(p._card.position, p._card.size)), "%s: menu inside the safe area" % sc)
 		var need := p._card.get_combined_minimum_size()
 		check(need.y <= p._card.size.y + 0.5, "%s: the rail fits (needs %.0f of %.0f)" % [sc, need.y, p._card.size.y])
@@ -652,6 +652,8 @@ func test_menu_pages_fit_every_screen() -> void:
 			var h := b.get_combined_minimum_size().y
 			if b is MenuWidgets.Card:      # as high as its content once laid out
 				h = (b as MenuWidgets.Card).content.get_combined_minimum_size().y
+			if b.icon != null and b.expand_icon:
+				h = maxf(h, b.custom_minimum_size.y)
 			check(h >= 6.95 * UiScale.px_per_mm(vp), "%s: '%s' is %.1f mm high" % [sc, b.text, h / UiScale.px_per_mm(vp)])
 		p.close_panel()
 
@@ -699,35 +701,33 @@ func test_scrolled_pages_fade_where_there_is_more() -> void:
 
 func test_practice_is_grouped_and_shows_what_is_done() -> void:
 	var p := _panel()
+	p.open_page(SettingsPanel.Page.PRACTICE)
 	var texts := _texts(p._practice_box)
 	var last := -1
-	for g in ["FLAGSHIP", "SPAR", "DRILLS", "ELEMENTS", "MASTERY", "TESTING"]:
+	for g in ["FREE PLAY", "DUELS", "TRIALS", "DRILLS", "LAB"]:
 		var at := texts.find(g)
 		check(at > last, "group %s present and in order" % g)
 		last = at
-	var cards := _find(p._practice_box, func(n: Node) -> bool: return n is Button and n.name != "PathCard")
-	check_eq(cards.size(), Scenarios.practice_items(p.progress).size(), "one card per practice item")
-	check(not "\n".join(texts).contains("Mastered."), "nothing done yet")
-	check_eq(p.next_on_path(), UiText.PATH[0], "the path starts at the first drill")
+	var items := Scenarios.practice_items(p.progress)
+	check(items.size() <= 16, "short enough to scan (%d)" % items.size())
+	for it in items:
+		var card := p._practice_box.find_child(it.id, true, false) as Button
+		check(card != null and card.disabled == it.locked, "%s has a card, %s" % [it.id, "locked" if it.locked else "open"])
+	check(items.all(func(it: Dictionary) -> bool: return it.kind != "lesson"), "lessons live on the Training Path only")
+	check("\n".join(texts).contains("Earns Magma grip"), "a trial says what it teaches")
 	var first: Dictionary = Scenarios.get_def("stone_rain").challenge
 	p.progress.complete(first.id, first.unlock)
 	p.set_practice_items(Scenarios.practice_items(p.progress))
-	check("\n".join(_texts(p._practice_box)).contains("Mastered. Magma grip is yours"), "a finished drill shows what it earned")
-	check(_texts(p._practice_box).has("1 of 5 techniques mastered"), "and counts on the Training Path")
-	check_eq(p.next_on_path(), UiText.PATH[1], "the path moves on")
-	check_eq(_texts(p._path_box).count("NEXT"), 1, "exactly one next station")
-	for id in UiText.PATH:
-		var d := Scenarios.get_def(id)
-		if d.has("challenge"):
-			p.progress.complete(d.challenge.id, d.challenge.unlock)
-	check_eq(p.next_on_path(), "spar", "with everything mastered the path leads to the spar")
-	# Stations are the same choice as the cards.
-	var got: Array = []
-	p.practice_selected.connect(func(id: Variant) -> void: got.append(String(id)))
-	p.open_panel()
-	p._show_page(SettingsPanel.Page.PATH)
-	(_find(p._path_box, func(n: Node) -> bool: return n is Button)[2] as Button).pressed.emit()
-	check(got == [UiText.PATH[2]] and not p.is_open(), "a station starts its drill")
+	check("\n".join(_texts(p._practice_box)).contains("You have Magma grip"), "and afterwards that you have it")
+	# The rivals' level: one choice of three, in both places.
+	var level: Array[int] = []
+	p.difficulty_changed.connect(func(l: int) -> void: level.append(l))
+	for box: Node in [p._practice_box.find_child("Level", true, false), p._level_box]:
+		var segs := _find(box, func(n: Node) -> bool: return n is Button)
+		check_eq(segs.map(func(b: Button) -> String: return b.text), ["RELAXED", "STANDARD", "EXPERT"], "three levels")
+		check(segs[1].button_pressed and not segs[0].button_pressed, "the current one is lit")
+		(segs[2] as Button).pressed.emit()
+	check_eq(level, [2, 2] as Array[int], "and each asks the game")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROGRESS))
 
 
@@ -786,6 +786,7 @@ func test_title_is_skipped_by_scripted_launches() -> void:
 	check(TitleScreen.skipped_by(["--autoplay=flagship"]), "--autoplay=...")
 	check(TitleScreen.skipped_by(["--touchui", "--autoplay"]), "--autoplay")
 	check(TitleScreen.skipped_by(["--scenario=stone_rain"]), "--scenario=...")
+	check(TitleScreen.skipped_by(["--player=ai:0.8"]) and TitleScreen.skipped_by(["--shots=/tmp/a,3"]), "a scripted player, a capture")
 	check(not TitleScreen.skipped_by([]) and not TitleScreen.skipped_by(["--touchui", "--dpi=460"]), "a normal launch shows it")
 	check(not TitleScreen.wanted(), "and headless runs never do")
 
@@ -798,17 +799,20 @@ func test_title_menu_and_camera_hand_over() -> void:
 	cam.snap_to(Vector3(0, 0, 5), Vector3(0, 0, -5))
 	var t := TitleScreen.new()
 	t.settings = settings
-	t.subtitle = "Molten Exchange"
+	t.retarget("les_guard", false)
 	host.root.add_child(t)
 	track(t)
-	check(_texts(t).has("Molten Exchange"), "Continue names what it returns to")
+	check(_texts(t).has("CONTINUE") and _texts(t).has("Hold the Line lesson"), "Continue names what it leads to")
+	t.retarget("les_move", true)
+	check(_texts(t).has("PLAY") and not _texts(t).has("CONTINUE") and _texts(t).has("Footwork lesson"), "a first start says Play")
+	check_eq(t._buttons.size(), 5, "rebuilt, not doubled")
 	var pages: Array = []
 	var went := [0]
 	t.page_requested.connect(func(p: int) -> void: pages.append(p))
 	t.continue_requested.connect(func() -> void: went[0] += 1)
 	for b in t._buttons:
 		b.pressed.emit()
-	check(went[0] == 1 and pages == [SettingsPanel.Page.PRACTICE, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS], "every row does its job")
+	check(went[0] == 1 and pages == [SettingsPanel.Page.PATH, SettingsPanel.Page.PRACTICE, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS], "every row does its job")
 	t.aim_from(Vector3(0, 0, 5), Vector3(0, 0, -5))
 	t.update_camera(cam, 1.0 / 60.0)
 	var a := cam.cam.global_position
@@ -954,7 +958,7 @@ func test_rival_waits_for_the_guard_lesson() -> void:
 	track(g)
 	g._add_coach()
 	g.open_title()
-	g.leave_title()
+	g.leave_title("molten_exchange")
 	var c := g.coach
 	var me := g.player.id
 	# Counts new hostile attacks, runs `s` seconds of play and tells how they were spaced.
@@ -1071,8 +1075,8 @@ func test_title_menu_and_play_in_the_real_game() -> void:
 	check(not sp.is_open() and g._paused and g.title != null and not g.hud.visible, "Back leaves the title up")
 	# Practice starts a drill straight from there.
 	g.title.page_requested.emit(SettingsPanel.Page.PRACTICE)
-	sp._on_practice_chosen("cold_hands")
-	check(g.scenario_id == "cold_hands" and not g._paused and g.hud.visible, "choosing a drill leaves the title and plays it")
+	sp._on_practice_chosen("spar")
+	check(g.scenario_id == "spar" and not g._paused and g.hud.visible, "choosing a drill leaves the title and plays it")
 	check(g.hub.process_mode != Node.PROCESS_MODE_DISABLED and g.coach.active, "input is live and the coach starts")
 	check(g.hud.banner_visible(), "with the objective on screen")
 	check((g.hub.target_marker.get_parent() as CanvasLayer).layer < (g.hud.get_parent() as CanvasLayer).layer, "the lock brackets lie below the HUD")

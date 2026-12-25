@@ -12,7 +12,8 @@ const FADE_S := 0.28
 const AUTO_NEXT_S := 3.2           # after a finished lesson, until the next item starts by itself
 const FADE_LAYER := 60             # over the court, under the HUD: between rounds
 const COVER_LAYER := 105           # over HUD and controls, under title and menus: between activities
-const ATTRACT_DUEL := "duel_warden@1"
+const ATTRACT_ORBIT := Vector3(7.0, 2.4, 5.0)     # metres out, metres up, degrees per second
+const ATTRACT_DUEL := "duel_ember@1"
 
 var duel: DuelMatch = null
 var lesson: LessonTracker = null
@@ -79,7 +80,7 @@ func begin(g: Game) -> void:
 	if g.ai != null:
 		g.ai.asleep = _held_still(g)
 	if attract:
-		g.cam.orbit()
+		g.cam.orbit(ATTRACT_ORBIT.x, ATTRACT_ORBIT.y, ATTRACT_ORBIT.z)
 
 
 func _begin(g: Game) -> void:
@@ -92,6 +93,7 @@ func _begin(g: Game) -> void:
 			duel.level = g.progress.difficulty
 		duel.best_medal = g.progress.medal(duel.item_id)
 		lesson = null
+		props = null
 		_stage_round(g)
 		return
 	if not (_keep_lesson and lesson != null and lesson.id == g.scenario_id):

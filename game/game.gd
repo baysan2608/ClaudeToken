@@ -361,8 +361,8 @@ func _apply_settings() -> void:
 func open_menu(page: int = SettingsPanel.Page.MAIN) -> void:
 	if title and not title.is_leaving():
 		return
-	hub.open_settings()
 	_on_pause()
+	hub.open_settings()
 	if page != SettingsPanel.Page.MAIN:
 		hub.settings_panel.show_page(page)
 
@@ -527,9 +527,7 @@ func _notification(what: int) -> void:
 	# and pause, so nothing stays held or keeps charging in the background.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if hub and not _paused and autoplay == null and (title == null or title.is_leaving()):
-			hub.release_all()
-			hub.open_settings()
-			_on_pause()
+			open_menu()
 
 
 # ================================================================ simulation tick
