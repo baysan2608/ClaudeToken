@@ -40,7 +40,7 @@ func _run() -> void:
 	var all_failures: Array[String] = []
 	for path in SUITES:
 		var script: GDScript = load(path)
-		if script == null:
+		if script == null or not script.can_instantiate():      # a file that does not parse loads all the same, without tests
 			all_failures.append("could not load " + path)
 			continue
 		var methods: Array[String] = []
