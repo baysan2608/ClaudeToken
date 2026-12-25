@@ -125,6 +125,15 @@ func tell_once(id: String) -> bool:
 	return true
 
 
+## The ending belongs to whoever has beaten the Warden: it can be watched from then on, and it is owed until it was shown.
+func ending_earned() -> bool:
+	return items.has("duel_warden") or seen.has("epilogue")
+
+
+func ending_owed() -> bool:
+	return items.has("duel_warden") and not seen.has("epilogue")
+
+
 func kit() -> Dictionary:
 	var k := {}
 	for t in ALL:

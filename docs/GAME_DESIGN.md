@@ -39,7 +39,7 @@ action goes through `ActorIntent`. They see threats only after a reaction delay.
 | Expert | 0.26 s | 5 % | fast, chains, punishes | short |
 
 **Quick strikes are announced.** Flare, gust and lash take 0.08 to 0.15 s from the first movement to the blow. Before the button is pressed
-the rival stands planted in a ready pose with a sound of its own (`telegraph` event with `move`), so that the whole warning is `warn` in
+the rival sinks into a ready pose, their element gathering and growing in the hand, with a sound of its own (`telegraph` event with `move`), so that the whole warning is `warn` in
 `Rivals.LEVELS`: 0.5 s on Relaxed, 0.37 s on Standard; on Expert there is only the movement. Stepping out of reach is an answer: except on
 Relaxed they then keep the blow back.
 
@@ -107,12 +107,13 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
 
 - One line as the first court of a new save opens. It stands over play and goes by itself.
 - Before a duel: the first time in a session a rival is met, their line stands on the name plate (`match_info.say`) and the player answers in the
-  rest of the entrance. A rematch shows how they fight instead. It never makes the entrance longer; a tap ends it.
+  rest of the entrance; the answer fades in the first 0.8 s of the fight. A rematch shows how they fight instead. It never makes the entrance longer; a tap ends it.
 - After a duel: beside the result card, two lines after a win, one after a defeat. The buttons do not wait for them.
-- **The ending** (`game/ui/epilogue.gd`): after the first win over the Warden, whichever button is pressed on the result card. Three staged shots with
+- **The ending** (`game/ui/epilogue.gd`): after the first win over the Warden, whichever way the result card is left: Next, Rematch, Menu, another court, the
+  title. It is owed until shown (`Progression.ending_owed`): if the app is closed on the card, it comes with the next Continue. Three staged shots with
   one line each while the storm over the Cistern is let go (the change of sky happens under a dark cover), then the credits over the open
   court: 48 s. Skip button, Enter, Esc, a gamepad's A, B or Start, or a touch on the button end it at any time. Afterwards the game goes where the button
-  led. `Progression.seen` remembers it (`tell_once`), and the About page then offers "Watch the ending". Reduced motion: still pictures.
+  led. `Progression.seen` remembers it from its start on (`tell_once`). The About page offers "Watch the ending" once the Warden is beaten. Reduced motion: still pictures.
   `GameActivity.start_epilogue(game, then)` shows it from code; nothing is simulated and nothing saved meanwhile.
 
 ## Arenas

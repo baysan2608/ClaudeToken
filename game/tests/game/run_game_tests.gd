@@ -458,10 +458,114 @@ func test_the_ending_plays_once_by_itself() -> void:
 	_must(not g.activity.ending_due(g), "the next win is an ordinary one")
 
 
+func _pad(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = button
+		e.pressed = down
+		Input.parse_input_event(e)
+		await _frames(2)
+
+
+## A save in which nobody has beaten the Warden yet.
+func _before_the_warden() -> void:
+	g.progress.seen.clear()
+	g.progress.items.erase("duel_warden")
+
+
+func test_every_way_out_of_the_wardens_card_leads_to_the_ending() -> void:
+	var sp := g.hub.settings_panel
+	for how: String in ["menu", "pad", "path", "rematch", "title"]:
+		_before_the_warden()
+		await _beat_the_warden()
+		_must(g.activity.ending_due(g) and g.ending_open(), "%s: the ending is owed, and on the About page at once" % how)
+		match how:
+			"menu":
+				g.hud.match_hud.menu_pressed.emit()
+			"pad":
+				g.hud.match_hud.grab_default_focus()
+				await _pad(JOY_BUTTON_A)
+			"path":
+				g.open_menu()
+				await _frames(3)
+				sp.practice_selected.emit("spar")
+			"rematch":
+				g.open_menu()
+				await _frames(3)
+				sp.reset_requested.emit()
+			"title":
+				g.open_menu()
+				await _frames(3)
+				g._quit_to_title()
+		_must(await _until(_ending, 90) and not paused and not sp.is_open(), "%s: leads to it" % how)
+		await _frames(45)
+		g.activity.epilogue.leave()
+		_must(await _until(func() -> bool: return not _ending(), 60), "%s: over" % how)
+		await _frames(60)
+		_must(not g.activity.ending_due(g), "%s: shown, no longer owed" % how)
+		match how:
+			"menu":
+				_must(paused and sp.is_open() and g.scenario_id != "duel_warden", "menu: then the menu, over what the card announced (%s)" % g.scenario_id)
+				g._resume_and_close()
+			"pad":
+				_must(g.scenario_id != "duel_warden" and not paused, "pad: then what Next promised")
+			"path":
+				_must(g.scenario_id == "spar" and not paused, "path: then the court that was picked (%s)" % g.scenario_id)
+			"rematch":
+				_must(g.scenario_id == "duel_warden" and g.activity.duel.phase == "intro" and not g.activity.attract, "rematch: then the Warden again")
+			"title":
+				_must(g.title != null and g.activity.attract, "title: then the title")
+				g.leave_title("spar")
+				await _until(func() -> bool: return g.title == null, 200)
+
+
+func test_an_ending_the_app_was_closed_on_is_shown_after_the_next_launch() -> void:
+	_before_the_warden()
+	await _beat_the_warden()
+	var back := Progression.load_from(g.progress.path)
+	_must(back.ending_owed(), "the save on the disk knows it is owed")
+	for still: bool in [false, true]:
+		g.settings.reduced_motion = still
+		g._apply_settings()
+		g.progress.seen.clear()
+		g.load_scenario("spar")
+		g.activity._leaving = false
+		g.open_title()                      # what a launch comes to: the title over a court
+		await _frames(30)
+		_must(not _ending(), "the title is left alone")
+		g.leave_title("les_water")
+		_must(await _until(_ending, 200), "Continue leads to the ending (reduced motion %s)" % still)
+		await _frames(45)
+		_must(not g._paused and g.activity.epilogue.t > 0.2, "which runs")
+		g.activity.epilogue.leave()
+		await _until(func() -> bool: return not _ending(), 60)
+		await _frames(60)
+		_must(g.scenario_id == "les_water" and g.title == null and not g.activity.attract and g.hub.controls_shown() and not paused, "then the court that was asked for (%s)" % g.scenario_id)
+	g.settings.reduced_motion = false
+	g._apply_settings()
+
+
+func test_a_gamepad_goes_through_the_menus() -> void:
+	await _play("spar")
+	g.open_menu()
+	await _frames(4)
+	await _pad(JOY_BUTTON_B)
+	await _frames(20)
+	_must(not paused and not g.hub.settings_panel.is_open(), "B closes the menu")
+	_must(g.player.action == null, "and is not an evade as well")
+	await _pad(JOY_BUTTON_B)
+	_must(await _until(func() -> bool: return g.player.action != null and g.player.action.id == "evade", 6), "in play it is one")
+	_must(not g.hub.settings_panel.is_open(), "and opens nothing")
+	await _play("duel_mason")
+	await _frames(60)
+	await _pad(JOY_BUTTON_A)
+	_must(g.activity.duel.t >= DuelMatch.INTRO_S - 0.5, "A cuts a rival's entrance short")
+
+
 func test_the_ending_can_be_left_at_any_time() -> void:
 	# By key, by the Skip button (Enter presses what has the focus), by a gamepad's A, and by touch.
-	for how: String in ["escape", "enter", "gamepad", "touch"]:
-		g.progress.seen.clear()
+	for how: String in ["escape", "enter", "gamepad", "gamepad back", "touch"]:
+		_before_the_warden()
 		await _play("spar")
 		g.activity.start_epilogue(g, func() -> void: g.load_scenario("spar"))
 		await _frames(60 if how != "gamepad" else 1160)       # the last one over the credits
@@ -473,12 +577,9 @@ func test_the_ending_can_be_left_at_any_time() -> void:
 			"enter":
 				await _key(KEY_ENTER)
 			"gamepad":
-				for down: bool in [true, false]:
-					var e := InputEventJoypadButton.new()
-					e.button_index = JOY_BUTTON_A
-					e.pressed = down
-					Input.parse_input_event(e)
-					await _frames(2)
+				await _pad(JOY_BUTTON_A)
+			"gamepad back":
+				await _pad(JOY_BUTTON_B)
 			"touch":
 				for down: bool in [true, false]:
 					var e := InputEventMouseButton.new()      # what the engine makes of a finger on a button
@@ -494,12 +595,12 @@ func test_the_ending_can_be_left_at_any_time() -> void:
 
 
 func test_the_ending_again_from_the_about_page() -> void:
-	g.progress.seen.clear()
+	_before_the_warden()
 	await _play("duel_tide")
 	g.open_menu(SettingsPanel.Page.ABOUT)
 	await _frames(3)
 	var about: AboutPage = g.hub.settings_panel._about
-	_must(not about._ending.visible, "not offered before it was seen")
+	_must(not about._ending.visible, "not offered before the Warden is beaten")
 	g._resume_and_close()
 	g.progress.tell_once("epilogue")
 	g.open_menu(SettingsPanel.Page.ABOUT)
@@ -546,7 +647,7 @@ func test_the_ending_stands_still_with_reduced_motion() -> void:
 
 
 func test_a_quick_strike_is_seen_before_it_comes() -> void:
-	for q: Array in [["duel_ember@1", "flare"], ["duel_vane@1", "gust"], ["duel_tide@1", "lash"]]:
+	for q: Array in [["duel_ember@1", "flare"], ["duel_vane@1", "gust"], ["duel_vane@0", "gust"], ["duel_tide@1", "lash"], ["duel_ember@0", "flare"]]:
 		await _fight(q[0])
 		var r := g.opponent
 		g.player.pos = r.pos + r.forward() * 2.6
@@ -556,11 +657,20 @@ func test_a_quick_strike_is_seen_before_it_comes() -> void:
 		var fv: FighterView = g.fighters[r.id]
 		_must(await _until(func() -> bool: return fv._one_shot == FxDirector.READY[q[1]] and fv._one_shot_t > 0.0, 6), "%s: the rival takes the ready pose (%s)" % [q[1], fv._one_shot])
 		var ticks := 0
+		var coil := 0.0
+		var cue: Node = g.fx._readied[r.id].node
+		_must(cue != null, "%s: their element shows at once" % q[1])
 		while r.action == null and ticks < 60:
 			await _frames(1)
 			ticks += 1
-		_must(ticks >= 8 and ticks < 26, "%s: and holds it for %d ticks" % [q[1], ticks])
+			if r.action == null and fv._cur == "air_gust":
+				coil = maxf(coil, fv.ap.current_animation_position)
+		if q[1] == "gust":
+			_must(coil > FighterView.GUST_WINDUP * 0.8 and coil <= FighterView.GUST_WINDUP + 0.001, "level %s: wound up, and held there until the push (%.3f s into the clip)" % [q[0].get_slice("@", 1), coil])
+		_must(fv.rig.land_y < -0.05, "%s: the body sinks (%.2f m)" % [q[1], fv.rig.land_y])
+		_must(ticks >= 8 and ticks < 30, "%s: and holds it for %d ticks" % [q[1], ticks])
 		await _frames(2)
+		_must(g.fx._readied.is_empty(), "%s: the sign goes with the blow" % q[1])
 		_must(fv._one_shot != FxDirector.READY[q[1]] or fv._one_shot_t <= 0.0, "%s: then the blow has the body" % q[1])
 
 
@@ -575,7 +685,9 @@ func test_what_the_rivals_say() -> void:
 	await _frames(50)
 	g.activity.skip()
 	_must(await _until(func() -> bool: return g.activity.duel.phase == "fight", 40), "a tap ends it: never longer than the entrance")
-	_must((g.match_info().say as Array).is_empty(), "nobody talks in a fight")
+	_must(g.player.action == null and g.hub.controls_shown(), "the player has the controls while the answer fades")
+	await _frames(int(MatchHud.ANSWER_OUT_S * 60.0) + 2)
+	_must((g.match_info().say as Array).is_empty(), "then nobody talks in a fight")
 	g.rematch()
 	await _frames(3)
 	_must((g.match_info().say as Array).is_empty() and g.hud.match_hud._plate_line() == Rivals.get_def("mason").line, "a rematch says how they fight instead")

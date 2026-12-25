@@ -66,6 +66,8 @@ func _init() -> void:
 
 
 const TOLD_S := 5.5
+const ANSWER_LEAD_S := 0.4         # the player's answer begins this long before the camera leaves the rival ...
+const ANSWER_OUT_S := 0.8          # ... and is gone this long into the fight, which it never holds up
 const SAY_IN_S := 0.7              # result clock: first line, and the answer SAY_NEXT_S later
 const SAY_NEXT_S := 1.3
 
@@ -92,7 +94,7 @@ func show_state(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
 		_told_t += dt
 		if _told_t >= TOLD_S:
 			_told = ""
-	var speaks: bool = _told != "" or (m.active and (m.phase != "fight" or m.headline != "")) or (l.active and l.done) or t.active
+	var speaks: bool = _told != "" or (m.active and (m.phase != "fight" or m.headline != "" or not m.get("say", []).is_empty())) or (l.active and l.done) or t.active
 	if speaks or _spoke:
 		queue_redraw()
 	_spoke = speaks
@@ -306,6 +308,7 @@ func _draw() -> void:
 				else:
 					_call(match_info.headline, true, match_info.phase_time, INF)
 			"fight":
+				_answer()
 				if match_info.headline != "":
 					_call(match_info.headline, false, match_info.phase_time, DuelMatch.FIGHT_FLASH_S)
 			"ko":
@@ -373,17 +376,24 @@ func _speech_foot() -> Vector2:
 	return Vector2(x, _sr.end.y - 3.0 * _u)
 
 
-## The player's answer, seen from behind their shoulder, in the rest of the entrance.
+## How much of the player's answer is there at `t` of the entrance or of the fight: long enough to be read (two seconds).
+static func answer_alpha(phase: String, t: float) -> float:
+	if phase == "fight":
+		return 1.0 - smoothstep(ANSWER_OUT_S - 0.35, ANSWER_OUT_S, t)
+	var from := DuelMatch.INTRO_S * CameraRig.INTRO_CUT - ANSWER_LEAD_S
+	return smoothstep(from, from + 0.15, t)
+
+
+## The player's answer: it begins under the rival's portrait and goes on over the player's shoulder.
 func _answer() -> void:
 	var say: Array = match_info.get("say", [])
-	var t: float = match_info.phase_time
-	var cut := DuelMatch.INTRO_S * CameraRig.INTRO_CUT
-	if say.size() > 1 and t > cut:
-		var a := smoothstep(cut, cut + 0.15, t) * (1.0 - smoothstep(DuelMatch.INTRO_S - 0.2, DuelMatch.INTRO_S, t))
+	var a := answer_alpha(match_info.phase, match_info.phase_time)
+	if say.size() > 1 and a > 0.0:
 		Epilogue.caption(self, say[1].text, say[1].who, UiStyle.BRONZE_HI, _speech_foot(), 60.0 * _u, _u, a)
 
 
-## Beside the result card, at the winner's feet: one line of the rival and, after a win, the player's.
+## Beside the result card, under the winner's feet (CameraRig.play_win leaves the room): one line of the rival, with their face
+## because the picture may show the other one, and, after a win, the player's.
 func _last_words() -> void:
 	var say: Array = match_info.get("say", [])
 	var card := _shown()
@@ -397,7 +407,7 @@ func _last_words() -> void:
 		var from := SAY_IN_S + i * SAY_NEXT_S
 		var q: Dictionary = say[i]
 		var h := Epilogue.caption(self, q.text, q.who, MatchArt.rival_color(match_info.rival).lightened(0.15) if q.them else UiStyle.BRONZE_HI, foot, right - left - 6.0 * _u, _u,
-			smoothstep(from, from + 0.3, t), 3.0)
+			smoothstep(from, from + 0.3, t), 3.0, match_info.rival if q.them else "")
 		foot.y -= h + 1.6 * _u
 
 

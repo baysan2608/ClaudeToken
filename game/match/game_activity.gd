@@ -69,6 +69,7 @@ var attract := false
 
 var epilogue: Epilogue = null      # while the ending is on the screen; `attract` is true then, and nothing is simulated
 var _after := Callable()           # where the game goes on after it
+var _menu_next := false            # the pause menu opens as soon as the picture is uncovered
 var _met := {}                     # rivals who have said their first word in this session
 var _greet := false                # this duel begins with an exchange
 
@@ -232,12 +233,23 @@ func leave(g: Game, forward: bool) -> void:
 	change(g, func() -> void: start_epilogue(g, func() -> void: g.load_scenario(to)))
 
 
+## The result card's third button. An ending that is due comes first; the menu then opens over what the card announced.
+func leave_to_menu(g: Game) -> void:
+	if not ending_due(g):
+		g.open_menu()
+		return
+	var to := duel.next_id if duel.next_id != "" else g._asked_id
+	change(g, func() -> void: start_epilogue(g, func() -> void:
+		g.load_scenario(to)
+		_menu_next = true))
+
+
 # ------------------------------------------------------------------ the ending
 
-## The Warden has just been beaten and the ending was never shown.
+## The Warden is beaten and the ending was never shown. Asked on every way out of the result card: its three buttons, the
+## pause menu (Game._change_from_menu), the title, and the first court after a launch, should the app have been closed there.
 func ending_due(g: Game) -> bool:
-	return duel != null and gauntlet == null and duel.rival_id == "warden" and duel.phase == "result" and duel.won() \
-		and not g.progress.seen.has("epilogue") and g.autoplay == null
+	return g.progress.ending_owed() and epilogue == null and g.autoplay == null
 
 
 ## Shows the ending; `then` is called over a covered picture when it is over or skipped.
@@ -407,6 +419,9 @@ func update(g: Game, dt: float) -> void:
 	var real := minf(dt / maxf(Engine.time_scale, 0.01), 0.05)      # a cover keeps its pace in slow motion (test lab, knockout)
 	_fade_a = move_toward(_fade_a, 1.0 if between or _then.is_valid() else 0.0, real / FADE_S)
 	_draw_fade()
+	if _menu_next and _fade_a <= 0.0:
+		_menu_next = false
+		g.open_menu()
 	if _then.is_valid() and _fade_a >= 1.0:
 		var what := _then
 		_then = Callable()
@@ -511,9 +526,10 @@ func match_info(g: Game = null) -> Dictionary:
 	return d
 
 
-## What the two say to each other now (Story.exchange): over the entrance of a first meeting and beside the result.
+## What the two say to each other now (Story.exchange): over the entrance of a first meeting, into the first moments of the
+## fight, and beside the result.
 func _exchange() -> Array[Dictionary]:
-	if gauntlet == null and duel.phase == "intro" and duel.round_no == 1 and _greet:
+	if gauntlet == null and duel.round_no == 1 and _greet and (duel.phase == "intro" or duel.phase == "fight" and duel.t < MatchHud.ANSWER_OUT_S):
 		return Story.exchange(duel.rival_id, "before")
 	if gauntlet == null and duel.phase == "result":
 		return Story.exchange(duel.rival_id, "won" if duel.won() else "lost")
@@ -605,7 +621,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			var lost := g.opponent if duel.won() else g.player
-			g.cam.play_win(win.pos, lost.pos, _light(g))
+			g.cam.play_win(win.pos, lost.pos, _light(g), not _exchange().is_empty())
 			_celebrate(g, win, lost)
 
 

@@ -12,7 +12,7 @@ const AHEAD := 1.5                  # pages of text kept ready below the visible
 static var host: WeakRef = null
 
 var _box: VBoxContainer
-var _ending: VBoxContainer          # "Watch the ending", there once it has been seen
+var _ending: VBoxContainer          # "Watch the ending", there once the Warden is beaten
 var _queue: Array[Array] = []       # [text, is a heading]
 var _at := 0
 
