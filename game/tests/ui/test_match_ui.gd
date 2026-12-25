@@ -865,7 +865,7 @@ func test_path_page_opens_on_the_next_item() -> void:
 		var here := p._path_page.here
 		check(p._path_scroll.get_global_rect().grow(1.0).encloses(here.get_global_rect()), "%s: the next item is in view (%s in %s)" % [sc, here.get_global_rect(), p._path_scroll.get_global_rect()])
 		check(here.has_focus(), "%s: and has the focus" % sc)
-		if sc.begins_with("ipad"):
+		if sc in TABLETS:
 			check(p._path_scroll.get_global_rect().grow(1.0).encloses(p._path_page.here_head.get_global_rect()), "%s: with its chapter's heading" % sc)
 		p.close_panel()
 
