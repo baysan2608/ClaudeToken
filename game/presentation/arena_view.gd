@@ -71,19 +71,20 @@ static var _veiled := false
 
 
 ## Short fade-in over the very first court of a session. Until Godot has compiled a surface's specialised pipeline it draws it with
-## a general one that, in 4.7's Mobile renderer, leaves the sun out: the court would open dark and jump to full light. Drawn under
-## the HUD, takes no input, and does not delay the game.
+## a general one that, in 4.7's Mobile renderer, leaves the sun out: the court would open dark and jump to full light. Covers
+## the HUD as well, takes no input, and does not delay the game.
 class Veil extends CanvasLayer:
 	const HOLD_FRAMES := 6
 	const HOLD := 0.45
 	const FADE := 0.45
 	var _t := 0.0
+	var _f := 0.0
 	var _n := 0
 	var _r := ColorRect.new()
 
 	func _init() -> void:
 		name = "Veil"
-		layer = 60
+		layer = 100      # over HUD and touch controls (70, 80), under the settings panel (120)
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		_r.color = Color(0.115, 0.105, 0.115)
 		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,10 +93,13 @@ class Veil extends CanvasLayer:
 
 	func _process(dt: float) -> void:
 		_n += 1
-		_t += minf(dt, 0.1)      # a long first frame must not use the whole hold up
-		var f := (_t - maxf(HOLD, _t if _n <= HOLD_FRAMES else HOLD)) / FADE
-		_r.color.a = 1.0 - smoothstep(0.0, 1.0, f)
-		if f >= 1.0:
+		dt = minf(dt, 0.1)       # a long first frame must not use up the hold or the fade
+		if _n <= HOLD_FRAMES or _t < HOLD:
+			_t += dt
+			return
+		_f += dt / FADE
+		_r.color.a = 1.0 - smoothstep(0.0, 1.0, _f)
+		if _f >= 1.0:
 			queue_free()
 
 

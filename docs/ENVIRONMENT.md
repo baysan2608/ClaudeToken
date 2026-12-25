@@ -86,7 +86,8 @@ in the masonry, and the shadow casters are a separate low-poly mesh.
 
 **Textures.** Tileable albedo, normal and packed ORM (occlusion, roughness, metal or per-stone id) at 1024 px, 512 px for
 small parts. UVs are in metres, so texel density is constant. A shared grunge map adds large-scale variation, rain
-streaks and moss so tiling does not show. VRAM-compressed with mipmaps.
+streaks and moss so tiling does not show. VRAM-compressed with mipmaps: 38 MB in
+all as ASTC/ETC2 on iOS (budget 48 MB).
 
 **Floor inlay.** Ring, duel line, element discs, starting marks and gutter are not geometry. `build_inlay.py` writes
 `court_lab_inlay.png`: per material (basalt, bronze, pale stone, joints) the signed distance to its edge. The floor shader
@@ -115,7 +116,7 @@ vertex colours (floor: `court_lab_light.png`). Channels: `r` open sky, `g` bounc
 **First frame.** Until Godot has compiled a surface's specialised pipeline it draws it with a general one. In 4.7.2's Mobile
 renderer that one leaves the directional light out (a stock box with a `StandardMaterial3D` shows it too), so the first frames
 come out sunless. `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in
-0.45 s, under the HUD and without delaying the game.
+0.45 s, over the HUD and without delaying the game.
 
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
 either a wall or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on
