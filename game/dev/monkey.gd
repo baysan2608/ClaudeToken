@@ -829,7 +829,7 @@ func _places() -> void:
 			_trouble("%s's view has a broken transform" % a.name)
 	for b in g.world.bodies:
 		if b.alive:
-			_must_be_near(b.pos, half + 6.0, "body %s" % b.describe())
+			_must_be_near(b.pos, half, "body %s" % b.describe())
 	var c := g.cam.cam.global_transform
 	if not c.is_finite() or c.origin.length() > 80.0:
 		_trouble("the camera is at %s" % c.origin)

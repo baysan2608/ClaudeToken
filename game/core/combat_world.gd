@@ -1198,6 +1198,15 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		np = b.pos.lerp(np, maxf(0.0, t - 0.02))
 		_body_impact(b, "wall")
 		b.vel = Vector3(-b.vel.x * 0.15, maxf(b.vel.y, 0.0) * 0.2, -b.vel.z * 0.15)
+	else:
+		# Over the court's walls the air ends in line with them: a stone thrown that high comes down inside.
+		var lim := arena.half_size - b.radius * 0.8
+		if absf(np.x) > lim:
+			np.x = signf(np.x) * (lim - 0.01)
+			b.vel.x *= -0.15
+		if absf(np.z) > lim:
+			np.z = signf(np.z) * (lim - 0.01)
+			b.vel.z *= -0.15
 	var g := arena.ground_height(np.x, np.z, np.y + 0.3)
 	if np.y - bottom <= g:
 		np.y = g + bottom

@@ -577,3 +577,20 @@ func test_a_stone_on_raised_paving_slides_when_pushed() -> void:
 		tried += 1
 		check(b.pos.x - from.x > 0.12, "%s: moved %.2f m" % [q.name, b.pos.x - from.x])
 	check(tried > 0, "the Cistern has raised paving")
+
+
+# ================================================================ over the walls
+
+func test_a_stone_thrown_over_the_wall_comes_down_inside_the_court() -> void:
+	for id: String in ["lab", "cistern"]:
+		for dir: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 1).normalized()]:
+			h = SimHarness.new(1)
+			Scenarios.set_arena(h.w, id)
+			var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 45.0, dir * 13.0 + Vector3(0, 4.6, 0), "scenario")
+			b.vel = dir * 24.0 + Vector3(0, 6.0, 0)
+			var e0 := _ident()
+			h.step(400)
+			var half := h.w.arena.half_size
+			check(b.alive and absf(b.pos.x) < half and absf(b.pos.z) < half, "%s %s: it lies in the court (%s)" % [id, dir, b.pos])
+			check(b.on_ground and b.vel.length() < 0.05, "%s %s: and at rest" % [id, dir])
+			check(absf(_ident() - e0) < 1.0, "%s %s: the ledgers balance" % [id, dir])
