@@ -26,9 +26,17 @@ var _mn := PackedVector3Array()
 var _mx := PackedVector3Array()
 
 
-## Arena by id ("lab", "cistern"); unknown ids give the lab.
+## Every court there is, in the order a list should show them.
+static func ids() -> Array[String]:
+	return ["lab", "cistern", "kiln"]
+
+
+## Arena by id (see ids()); unknown ids give the lab.
 static func make(arena_id: String) -> ArenaMap:
-	return make_cistern() if arena_id == "cistern" else make_lab()
+	match arena_id:
+		"cistern": return make_cistern()
+		"kiln": return make_kiln()
+	return make_lab()
 
 
 static func make_lab() -> ArenaMap:
@@ -83,7 +91,7 @@ static func make_cistern() -> ArenaMap:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var c := Vector3(4.3 * sx, 0, 3.6 * sz)
-			a.add_box(c + Vector3(-0.4, 0.0, -0.4), c + Vector3(0.4, 1.65, 0.4), "pillar", "stone",
+			a.add_box(c + Vector3(-0.4, 0.0, -0.4), c + Vector3(0.4, 1.58, 0.4), "pillar", "stone",
 				"pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
 	# The whole ones stand against the side walls, out of every fight's way.
 	for sx in [-1.0, 1.0]:
@@ -102,6 +110,48 @@ static func make_cistern() -> ArenaMap:
 	a.dry = [Rect2(-5.2, -4.6, 10.4, 3.4), Rect2(-5.2, 1.2, 10.4, 3.4),
 		Rect2(a.metal_min, a.metal_max - a.metal_min)]
 	return a
+
+
+## The Kiln Yard: where the potters fire and the smiths quench. North and south are mirror images, so both fighters start
+## with the same ground; left and right are not: on the west a low firing terrace that lava can climb, in front of the
+## chamber kiln, on the east a wide iron plate at floor level in front of the forge. A quench trough runs along each side,
+## out of reach from the middle: water has to be walked to. The two troughs are one body of water (a pipe under the yard
+## joins them) and the plate dips its edge into the east one, so a bolt into any of the three is felt in all of them.
+static func make_kiln() -> ArenaMap:
+	var a := ArenaMap.new()
+	a.id = "kiln"
+	a.pool_min = Vector2(-10.0, -5.4)
+	a.pool_max = Vector2(10.0, 5.4)
+	a.pool_floor = -0.16
+	a.pool_level = -0.03
+	a.metal_min = Vector2(3.0, -2.6)
+	a.metal_max = Vector2(7.6, 2.6)
+	a.metal_top = 0.02
+	var h := a.half_size
+	a.add_box(Vector3(-h - 1, 0, -h - 1), Vector3(h + 1, 3.5, -h), "wall", "stone", "north_wall")
+	a.add_box(Vector3(-h - 1, 0, h), Vector3(h + 1, 3.5, h + 1), "wall", "stone", "south_wall")
+	a.add_box(Vector3(-h - 1, 0, -h), Vector3(-h, 3.5, h), "wall", "stone", "west_wall")
+	a.add_box(Vector3(h, 0, -h), Vector3(h + 1, 3.5, h), "wall", "stone", "east_wall")
+	# Firing terrace: low enough for a lava wave to climb (WAVE_STEP).
+	a.add_box(Vector3(-6.6, 0, -3.2), Vector3(-3.0, 0.22, 3.2), "ledge", "stone", "terrace")
+	# The chamber kiln along the west wall and the forge opposite: both roofs are ledges for an updraft.
+	a.add_box(Vector3(-16.0, 0, -4.6), Vector3(-12.6, 1.8, 4.6), "ledge", "stone", "high_ledge")
+	a.add_box(Vector3(13.4, 0, -2.4), Vector3(16.0, 1.8, 2.4), "ledge", "stone", "forge")
+	for sz: float in [-1.0, 1.0]:
+		var side := "n" if sz < 0.0 else "s"
+		# Offset cover, clear of the middle lane: stacked roof tiles, taller than a fighter's shoulder, on the west ...
+		a._add_mirrored(Vector3(-7.4, 0, 8.6), Vector3(-5.0, 1.6, 9.2), sz, "wall", "tiles_" + side)
+		# ... and the waist-high shoulder of an old brick kiln on the east: it stops lava and low water, not a thrown stone.
+		a._add_mirrored(Vector3(5.2, 0, 7.6), Vector3(7.2, 0.95, 9.0), sz, "wall", "shoulder_" + side)
+		# Pallets of bricks ready for the next firing: one step up.
+		a._add_mirrored(Vector3(9.4, 0, 9.6), Vector3(12.0, 0.35, 12.0), sz, "ledge", "pallet_" + side)
+	a.dry = [Rect2(-7.6, -5.4, 15.2, 10.8)]
+	return a
+
+
+## A box given for the south half (z > 0), laid down there (sz 1) or mirrored to the north (sz -1).
+func _add_mirrored(mn: Vector3, mx: Vector3, sz: float, kind: String, nm: String) -> void:
+	add_box(Vector3(mn.x, mn.y, minf(mn.z * sz, mx.z * sz)), Vector3(mx.x, mx.y, maxf(mn.z * sz, mx.z * sz)), kind, "stone", nm)
 
 
 func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String) -> void:

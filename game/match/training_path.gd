@@ -134,9 +134,11 @@ const LESSONS: Array[Dictionary] = [
 const DUELS: Array[Dictionary] = [
 	{"id": "duel_mason", "rival": "mason", "title": "Duel: Mason", "arena": "lab"},
 	{"id": "duel_tide", "rival": "tide", "title": "Duel: Tide", "arena": "cistern"},
-	{"id": "duel_ember", "rival": "ember", "title": "Duel: Ember", "arena": "lab",
-		"stones": [Vector3(-2.6, 0, 2.2), Vector3(2.6, 0, -2.2), Vector3(4.4, 0, 5.4), Vector3(-4.4, 0, -5.4)]},
-	{"id": "duel_vane", "rival": "vane", "title": "Duel: Vane", "arena": "lab"},
+	{"id": "duel_ember", "rival": "ember", "title": "Duel: Ember", "arena": "kiln", "theme": "night",
+		# drawn from the kilns not long ago: too cool to burn anyone, but a good part of the way to melting
+		"stones_c": 240.0, "stones": [Vector3(-3.6, 0.22, 2.4), Vector3(-3.6, 0.22, -2.4), Vector3(2.6, 0, 4.6), Vector3(2.6, 0, -4.6),
+			Vector3(-3.4, 0, 6.4), Vector3(-3.4, 0, -6.4)]},
+	{"id": "duel_vane", "rival": "vane", "title": "Duel: Vane", "arena": "lab", "theme": "morning"},
 	{"id": "duel_warden", "rival": "warden", "title": "Duel: Warden", "arena": "cistern", "theme": "storm",
 		"stones": [Vector3(-3.0, 0, 6.2), Vector3(3.0, 0, -6.2)]},
 ]
@@ -158,7 +160,7 @@ static func duel_def(d: Dictionary, level: int) -> Dictionary:
 	var rv := Rivals.get_def(d.rival)
 	return {"id": d.id, "group": "Duel", "title": d.title, "subtitle": rv.line,
 		"objective": "", "arena": d.get("arena", "lab"), "theme": d.get("theme", ""),
-		"player": {"element": 0, "kit": "progress"}, "stones": d.get("stones", []),
+		"player": {"element": 0, "kit": "progress"}, "stones": d.get("stones", []), "stones_c": d.get("stones_c", Sim.AMBIENT_C),
 		"duel": {"rival": d.rival, "level": level}}
 
 

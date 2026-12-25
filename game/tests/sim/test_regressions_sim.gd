@@ -525,7 +525,7 @@ func test_cap_decaying_a_steam_cloud_records_its_water() -> void:
 ## A stone over raised paving or overlapping the side of a pillar used to hang there for good, "hitting the wall" in every tick:
 ## thousands of impacts in a duel in the Cistern, and rocks in the air.
 func test_loose_bodies_come_to_rest_on_and_beside_every_solid() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		var ar := ArenaMap.make(id)
 		for q: Dictionary in ar.solids:
 			var mid: Vector3 = (q.min + q.max) * 0.5
@@ -582,7 +582,7 @@ func test_a_stone_on_raised_paving_slides_when_pushed() -> void:
 # ================================================================ over the walls
 
 func test_a_stone_thrown_over_the_wall_comes_down_inside_the_court() -> void:
-	for id: String in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		for dir: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 1).normalized()]:
 			h = SimHarness.new(1)
 			Scenarios.set_arena(h.w, id)

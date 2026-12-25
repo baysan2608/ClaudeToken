@@ -14,7 +14,7 @@ func _free(a: ArenaMap, x: float, z: float) -> bool:
 
 
 func test_every_arena_is_playable() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		var a := ArenaMap.make(id)
 		check(a.id == id, "%s knows its name" % id)
 		for s: Vector3 in [a.player_spawn, a.opponent_spawn]:
@@ -49,7 +49,7 @@ func test_water_is_where_it_looks() -> void:
 ## What makes you wet looks like water: every wet point lies under the drawn surface with no stone on
 ## top, and islands stand above it.
 func test_all_the_water_is_drawn() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		var a := ArenaMap.make(id)
 		var v := ArenaView.new()
 		v.build(a, 2)
@@ -84,6 +84,8 @@ func test_all_the_water_is_drawn() -> void:
 						top = maxf(top, s.max.y)
 				if a.on_metal(x, z):
 					top = maxf(top, a.metal_top)
+				elif a.dry.any(func(r: Rect2) -> bool: return r.has_point(Vector2(x, z))):
+					top = maxf(top, 0.0)       # paving between two troughs: the surface is cut out there (ArenaView._water_mesh)
 				if a.in_pool(x, z):
 					wet += 1
 					if not area.grow(0.01).has_point(Vector2(x, z)) or top > water.position.y:
@@ -182,7 +184,7 @@ func test_lava_crosses_the_bridge_but_not_the_water() -> void:
 
 
 func test_every_spot_can_be_reached_on_foot() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		var a := ArenaMap.make(id)
 		var g := AiNav.grid_for(a)
 		var n: int = g.region.size.x
@@ -309,7 +311,7 @@ func test_player_look_input_beats_every_assist() -> void:
 ## The KO shot cuts to the fallen fighter and keeps them well inside the frame from the first image to
 ## the last, however far apart the two were, while the knockdown still slides them along the floor.
 func test_ko_shot_never_loses_the_fallen_fighter() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		for gap: float in [2.0, 6.0, 14.0]:
 			for turn: float in [0.0, 0.7, 1.57, 2.6]:
 				for fps: int in [60, 10]:
@@ -357,7 +359,7 @@ func _on_screen(rig: CameraRig, at: Vector3) -> Vector2:
 ## The match intro: a full figure with its feet in the picture, then the way back with the rival in
 ## view throughout, over before the round starts, whatever the frame rate.
 func test_intro_shot_hands_over_before_the_fight() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		for light: Vector3 in [Vector3(0.8, 0, -0.3), Vector3(-0.8, 0, 0.3)]:
 			for fps: int in [60, 15, 10]:
 				var a := ArenaMap.make(id)
@@ -423,7 +425,7 @@ func test_intro_always_has_somebody_in_the_picture() -> void:
 
 ## The result: the winner stands whole in the left half, wherever the last blow fell.
 func test_the_winner_gets_the_left_half_of_the_picture() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		var a := ArenaMap.make(id)
 		var rng := RandomNumberGenerator.new()
 		for s in 30:
@@ -460,7 +462,7 @@ func test_camera_moves_at_the_same_speed_at_any_frame_rate() -> void:
 
 
 func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:
-	for id in ["lab", "cistern"]:
+	for id: String in ArenaMap.ids():
 		var a := ArenaMap.make(id)
 		for s in 12:
 			var rng := RandomNumberGenerator.new()
