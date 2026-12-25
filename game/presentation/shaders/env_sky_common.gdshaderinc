@@ -1,4 +1,8 @@
 // Sky colour for a direction (linear). Used by env_sky_dome (visible sky), env_sky (static radiance) and env_water (reflections).
+// ENV_TIER (default 2) sets how many cloud layers are read: 3, 2 or 1.
+#ifndef ENV_TIER
+#define ENV_TIER 2
+#endif
 uniform vec3 sky_zenith = vec3(0.10, 0.17, 0.34);
 uniform vec3 sky_mid = vec3(0.34, 0.38, 0.48);
 uniform vec3 sky_horizon = vec3(0.80, 0.56, 0.42);
@@ -26,12 +30,21 @@ vec4 env_clouds(vec3 d, float t) {
 	float inv = 1.0 / (max(d.y, 0.0) + 0.075);
 	vec2 p = d.xz * inv;
 	vec4 lo = texture(cloud_tex, p * 0.085 + vec2(0.0011, -0.0004) * t);
+#if ENV_TIER >= 1
 	vec4 lo2 = texture(cloud_tex, p * 0.23 + vec2(0.0022, -0.0007) * t + 0.37);
+#else
+	vec4 lo2 = lo;
+#endif
+#if ENV_TIER >= 2
 	float hi = texture(cloud_tex, p * 0.047 + vec2(0.0005, 0.0002) * t + 0.61).b;
+#else
+	float hi = lo2.b;
+#endif
 	float cov = clamp((lo.r * 0.85 + lo2.r * 0.35 - 0.18) * cloud_cover, 0.0, 1.0);
 	float light = clamp(lo.g * 0.7 + lo2.g * 0.4 - 0.05, 0.0, 1.0);
 	float sd = max(dot(d, sun_dir), 0.0);
-	vec3 c = mix(cloud_shade, cloud_lit, light) + sun_glow * pow(sd, 8.0) * (0.25 + 0.6 * (1.0 - cov));
+	sd *= sd; sd *= sd; sd *= sd;
+	vec3 c = mix(cloud_shade, cloud_lit, light) + sun_glow * sd * (0.25 + 0.6 * (1.0 - cov));
 	c *= mix(vec3(1.0), mix(vec3(1.26, 1.0, 0.78), vec3(1.0), smoothstep(0.05, 0.42, d.y)), sun_disc);      // low decks catch the evening light all round
 	float fade = smoothstep(0.0, 0.10, d.y);
 	float a = cov * (0.35 + 0.65 * fade);

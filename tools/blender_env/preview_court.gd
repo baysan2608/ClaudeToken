@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders the court alone (no fighters, no HUD) from a list of cameras in one run, with draw/primitive counts per view.
-##   tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [view,view..]
+##   tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [view,view..] [lab|cistern]
 const VIEWS := {
 	"spawn": [Vector3(0, 3.2, 12.3), Vector3(0, 1.6, 7), 62.0], "duel": [Vector3(2.5, 2.1, 6.5), Vector3(-0.5, 1.1, -3), 62.0],
 	"north": [Vector3(-2, 1.7, -4), Vector3(1, 3.0, -16), 62.0], "west": [Vector3(3, 2.4, 1), Vector3(-10, 1.6, -1), 62.0],
@@ -15,6 +15,21 @@ const VIEWS := {
 	"rack": [Vector3(3.5, 1.5, 14.2), Vector3(5.6, 1.2, 16.4), 70.0], "poolside": [Vector3(6.4, 1.2, 1.5), Vector3(9.5, -0.3, -1), 55.0], "fall": [Vector3(13.4, 1.4, 1.3), Vector3(16, 0.8, 0), 50.0],
 	"gate": [Vector3(0, 2.2, -7), Vector3(0.3, 2.7, -16), 16.0], "star": [Vector3(0.8, 1.7, 2.0), Vector3(0, 0, 0), 50.0], "pennant": [Vector3(0, 2.2, -7), Vector3(0, 5.3, -16), 34.0],
 }
+const CISTERN_VIEWS := {
+	"spawn": [Vector3(0, 3.2, 12.3), Vector3(0, 1.6, 7), 62.0], "duel": [Vector3(2.6, 2.1, 9.2), Vector3(-0.5, 1.0, -3), 62.0],
+	"north": [Vector3(-2.5, 1.7, -6), Vector3(1, 2.9, -16), 62.0], "south": [Vector3(2.5, 1.9, 5), Vector3(-1, 2.7, 16), 62.0],
+	"west": [Vector3(1.5, 2.3, 0.4), Vector3(-14, 1.3, -1), 62.0], "east": [Vector3(4.2, 2.0, 0.6), Vector3(16, 1.4, 0), 62.0],
+	"grate": [Vector3(3.4, 2.1, 3.4), Vector3(0, 0.1, 0), 55.0], "platform": [Vector3(-7.4, 2.0, 7.6), Vector3(-1.5, 0.3, 1.0), 62.0],
+	"column": [Vector3(2.4, 1.6, 6.6), Vector3(4.4, 0.9, 3.6), 50.0], "cover": [Vector3(2.8, 1.7, 11), Vector3(5.2, 0.9, 7.8), 55.0],
+	"ledge": [Vector3(6, 2.6, -6.5), Vector3(13.4, 1.2, -13.6), 62.0], "ledge_sw": [Vector3(-7, 2.6, 7), Vector3(-13.6, 1.2, 13.4), 62.0],
+	"spout": [Vector3(10.8, 1.7, 2.4), Vector3(16, 1.0, 0), 58.0], "basin": [Vector3(-6.4, 1.7, 5.6), Vector3(-10, -0.1, 0.5), 60.0],
+	"low": [Vector3(9.5, 0.9, 6.6), Vector3(-6, 0.7, -2), 62.0], "corner_se": [Vector3(14.5, 2.8, 14.5), Vector3(-2, 0.7, -2), 66.0],
+	"top": [Vector3(0, 26, 0.1), Vector3(0, 0, 0), 66.0], "vista_n": [Vector3(-3, 1.9, 6), Vector3(5, 5.0, -16), 62.0],
+	"vista_e": [Vector3(-8, 1.9, 6.4), Vector3(16, 5.0, 2), 62.0], "vista_s": [Vector3(2, 1.9, -7), Vector3(-3, 5.0, 16), 62.0], "vista_w": [Vector3(8, 1.9, -6.4), Vector3(-16, 5.0, 0), 62.0],
+	"arch": [Vector3(-5.5, 1.7, -11.6), Vector3(-6.5, 1.7, -16), 58.0], "floor": [Vector3(1.8, 1.7, 11.0), Vector3(-0.4, 0, 7.4), 55.0],
+}
+var _views: Dictionary = VIEWS
+var _arena := "lab"
 var _cam := Camera3D.new()
 var _view := ArenaView.new()
 var _names: Array = []
@@ -29,7 +44,10 @@ func _initialize() -> void:
 	if a.size() > 1:
 		_view.theme = a[1]
 	var q := int(a[2]) if a.size() > 2 else 2
-	_names = Array(a[3].split(",")) if a.size() > 3 else VIEWS.keys()
+	if a.size() > 4 and a[4] == "cistern":
+		_arena = a[4]
+		_views = CISTERN_VIEWS
+	_names = Array(a[3].split(",")) if a.size() > 3 and a[3] != "all" else _views.keys()
 	DirAccess.make_dir_recursive_absolute(_out)
 	_cam.near = 0.05
 	_cam.far = 120.0
@@ -38,12 +56,12 @@ func _initialize() -> void:
 	root.add_child(_cam)
 	for k in 3:
 		var t := Time.get_ticks_usec()
-		_view.build(ArenaMap.make_lab(), q)
+		_view.build(ArenaMap.make(_arena), q)
 		print("[build %d] %.2f ms" % [k, (Time.get_ticks_usec() - t) / 1000.0])
 	# a full teardown with warm resource caches: what switching theme or arena costs
 	var t2 := Time.get_ticks_usec()
 	_view._key = ""
-	_view.build(ArenaMap.make_lab(), q)
+	_view.build(ArenaMap.make(_arena), q)
 	print("[rebuild, warm cache] %.2f ms" % ((Time.get_ticks_usec() - t2) / 1000.0))
 	_next()
 
@@ -51,7 +69,7 @@ func _initialize() -> void:
 func _next() -> void:
 	_i += 1
 	if _i < _names.size():
-		var v: Array = VIEWS[_names[_i]]
+		var v: Array = _views[_names[_i]]
 		_cam.fov = v[2]
 		_cam.look_at_from_position(v[0], v[1], Vector3.UP if absf((v[1] - v[0]).normalized().y) < 0.95 else Vector3.FORWARD)
 		_cam.current = true

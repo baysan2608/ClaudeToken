@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the dressed mesh tells the truth about collision.
 
-  python tools/blender_env/check_fit.py [game/assets/environment/court_lab.glb] [build/scratch/arena.json]
+  python tools/blender_env/check_fit.py [lab|cistern]        after build_court.sh, which writes build/scratch/arena_<id>.json
 1. Nothing solid-looking stands proud of a collision box by more than LIMIT inside the space fighters use.
 2. The top and the four sides of every collision box are really covered by surface (worst gap between box and mesh).
 3. Banners never touch the pole or wall behind them: the vertex motion of env_cloth.gdshader, replayed over ten minutes of wind.
@@ -16,8 +16,9 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-GLB = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "game/assets/environment/court_lab.glb")
-ARENA = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "build/scratch/arena.json")
+ID = sys.argv[1] if len(sys.argv) > 1 else "lab"
+GLB = os.path.join(ROOT, "game/assets/environment/court_%s.glb" % ID)
+ARENA = os.path.join(ROOT, "build/scratch/arena_%s.json" % ID)
 LIMIT, COVER, FLOOR = 0.065, 0.10, 0.06      # metres; anything lower than FLOOR is paving relief
 SOFT = ("foliage", "cloth", "flow")
 
@@ -85,13 +86,15 @@ def banners(half, winds=(("dusk", 1.0), ("storm", 2.3))):
 def main():
     A = json.load(open(ARENA)); mesh = load(GLB); half = A["half_size"]
     boxes = [(s["name"], np.array(s["min"], float), np.array(s["max"], float)) for s in A["solids"]]
+    if A["metal_top"] > 0.1:      # a raised deck is walked on like any other box
+        boxes.append(("metal", np.array([A["metal_min"][0], A["pool_floor"], A["metal_min"][1]]), np.array([A["metal_max"][0], A["metal_top"], A["metal_max"][1]])))
     bad = 0
     hard, soft = [], []
     for name, (v, f) in mesh.items():
         zone, mat = name.split("__")[:2]
         if mat == "shadow" or zone.startswith("outside") or zone == "rotor":
             continue
-        (soft if mat in SOFT else hard).append(samples(v, f, 0.3 if mat == "floor" else 0.07))
+        (soft if mat in SOFT else hard).append(samples(v, f, 0.075 if mat == "floor" and ID != "lab" else 0.3 if mat == "floor" else 0.07))
     for label, group in (("hard", hard), ("soft", soft)):
         p = np.concatenate(group)
         q = p[(np.abs(p[:, 0]) < half) & (np.abs(p[:, 2]) < half) & (p[:, 1] > FLOOR) & (p[:, 1] < 2.6)]
@@ -113,7 +116,7 @@ def main():
                 if (ax == 1 and s == 0) or (ax != 1 and abs(face) > half + 0.01):
                     continue
                 o = [i for i in range(3) if i != ax]
-                a, b = (lo, hi) if name.endswith("_wall") and name != "cover_wall" else (mn, mx)
+                a, b = (lo, hi) if name.endswith("_wall") and name != "cover_wall" else (np.maximum(mn, (-99, A["pool_floor"], -99)), mx)
                 if np.any(b[o] - a[o] < 0.05):
                     continue
                 g = np.stack(np.meshgrid(np.linspace(a[o[0]] + 0.04, b[o[0]] - 0.04, 40), np.linspace(a[o[1]] + 0.04, b[o[1]] - 0.04, 24)), -1).reshape(-1, 2)

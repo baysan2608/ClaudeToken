@@ -789,20 +789,36 @@ def rotor(k):
 
 # ------------------------------------------------------------------ shadow proxies
 
+def shadow_box(k, mn, mx, F=WORLD):
+    P = [F.p(u, y, w) for u in (mn[0], mx[0]) for y in (mn[1], mx[1]) for w in (mn[2], mx[2])]
+    c = np.mean(P, 0)
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        v = [P[i] for i in f]; n = np.cross(v[1] - v[0], v[2] - v[0])
+        if np.dot(n, np.mean(v, 0) - c) < 0:
+            v = v[::-1]
+        k.quad("shadow", *v, tone=0)
+
+
+def caster_solids(k, box):
+    """Tall things on the west side reach far across the floor in the low sun: towers as boxes, crowns as rough solids (k.casters)."""
+    for p, q in k.casters:
+        p, q = np.array(p, float), np.array(q, float)
+        if q[1] > 3.9:      # a box (min, max); crowns have small radii in q
+            box(p, q)
+            continue
+        q = q * 0.86
+        V = [(p + q * [math.cos(t) * math.cos(e), math.sin(e), math.sin(t) * math.cos(e)]) for e in np.linspace(-math.pi / 2, math.pi / 2, 5) for t in np.linspace(0, TAU, 8)[:-1]]
+        f = [t for j in range(4) for i in range(7) for a, b, c, d in [(j * 7 + i, j * 7 + (i + 1) % 7, j * 7 + 7 + (i + 1) % 7, j * 7 + 7 + i)] for t in ((a, c, b), (a, d, c))]
+        V = np.array(V); f = [t for t in f if np.linalg.norm(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]])) > 1e-6]
+        f = [t if np.dot(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]]), V[list(t)].mean(0) - p) > 0 else (t[0], t[2], t[1]) for t in f]
+        k.part("shadow").add(V, UP, V[:, [0, 2]], f, 0)
+
+
 def proxies(k, A):
     """A few hundred triangles that stand in for all static shadow casters, tucked just inside the visible surfaces."""
     k.zone = "shadow"
     h = A["half_size"]
-    b = lambda mn, mx, F=WORLD: k.block("shadow", mn, mx, 0.0001, F, "")
-
-    def box(mn, mx, F=WORLD):
-        P = [F.p(u, y, w) for u in (mn[0], mx[0]) for y in (mn[1], mx[1]) for w in (mn[2], mx[2])]
-        c = np.mean(P, 0)
-        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
-            v = [P[i] for i in f]; n = np.cross(v[1] - v[0], v[2] - v[0])
-            if np.dot(n, np.mean(v, 0) - c) < 0:
-                v = v[::-1]
-            k.quad("shadow", *v, tone=0)
+    box = lambda mn, mx, F=WORLD: shadow_box(k, mn, mx, F)
     for name, F in wall_frames(h).items():
         box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.44, 1.0), F)
         box((-h, 2.98, -0.03), (h, 3.44, 0.75), F)
@@ -816,18 +832,7 @@ def proxies(k, A):
         if s["kind"] == "pillar":
             c = 0.5 * (mn + mx)
             box((c[0] - 0.33, mx[1] - 0.05, c[2] - 0.33), (c[0] + 0.33, mx[1] + 0.48, c[2] + 0.33))
-    # tall things on the west side reach far across the floor in the low sun: tower as boxes, crowns and trunks as rough solids
-    for p, q in k.casters:
-        p, q = np.array(p, float), np.array(q, float)
-        if q[1] > 3.9:      # a box (min, max); crowns have small radii in q
-            box(p, q)
-            continue
-        q = q * 0.86
-        V = [(p + q * [math.cos(t) * math.cos(e), math.sin(e), math.sin(t) * math.cos(e)]) for e in np.linspace(-math.pi / 2, math.pi / 2, 5) for t in np.linspace(0, TAU, 8)[:-1]]
-        f = [t for j in range(4) for i in range(7) for a, b, c, d in [(j * 7 + i, j * 7 + (i + 1) % 7, j * 7 + 7 + (i + 1) % 7, j * 7 + 7 + i)] for t in ((a, c, b), (a, d, c))]
-        V = np.array(V); f = [t for t in f if np.linalg.norm(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]])) > 1e-6]
-        f = [t if np.dot(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]]), V[list(t)].mean(0) - p) > 0 else (t[0], t[2], t[1]) for t in f]
-        k.part("shadow").add(V, UP, V[:, [0, 2]], f, 0)
+    caster_solids(k, box)
 
 
 def wall_frames(h):

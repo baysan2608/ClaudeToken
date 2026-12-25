@@ -239,13 +239,14 @@ def save(name, a, normal=False, hq=False, mips=True, sub="", vram=True, cutout=T
     print("  %-28s %4dx%-4d %5.0f KB" % (os.path.basename(p), img.shape[1], img.shape[0], os.path.getsize(p) / 1024))
 
 
-def save_set(name, albedo_lin, height, ao, rough, blue, metres, out=1024, hq=False):
-    """albedo (linear), normal from height, ORM: R = AO, G = roughness, B = per-stone id (stone) or metallic (metal)."""
-    save(name + "_albedo", to_srgb(down(albedo_lin, out)), hq=hq)
+def save_set(name, albedo_lin, height, ao, rough, blue, metres, out=1024):
+    """Two textures per surface, so a full material costs two reads:
+    <name>_color  RGB albedo, A cavity occlusion (1 on the open face, 0 deep in a joint)
+    <name>_detail R, G tangent normal x and y (OpenGL, 0.5 = flat), B roughness, A per-stone id (stone) or metallic (metal)."""
+    save(name + "_color", np.concatenate([to_srgb(down(albedo_lin, out)), down(ao, out)[..., None]], -1), hq=True, cutout=False)
     nv = normal_from_height(height, metres) * 2 - 1
     nv = down(nv, out)
     nv /= np.linalg.norm(nv, axis=-1, keepdims=True)
-    save(name + "_normal", nv * 0.5 + 0.5, normal=True, hq=hq)
     # the id / metal channel must not be averaged across stones
     k = height.shape[0] // out
-    save(name + "_orm", np.stack([down(ao, out), down(rough, out), blue[k // 2::k, k // 2::k]], -1), hq=hq)
+    save(name + "_detail", np.concatenate([nv[..., :2] * 0.5 + 0.5, down(rough, out)[..., None], blue[k // 2::k, k // 2::k][..., None]], -1), hq=True, cutout=False)

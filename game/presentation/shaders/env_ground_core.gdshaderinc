@@ -1,0 +1,146 @@
+// Court paving. World-space flagstones under two baked maps per arena: light (sky, bounce, lamps, damp) and tone (wear, dust, moss,
+// mottling as one colour multiplier; alpha = where rain stands first). The inlay is a signed-distance map, so its lines stay sharp
+// underfoot and dissolve at range instead of breaking into dashes.
+// Beyond a few metres joints, cracks and stone-to-stone tone sink into one calm tone: fighters read first, paving last.
+//   ENV_TIER 2: 5 reads (colour, detail, light, tone, inlay), relief and highlight
+//   ENV_TIER 1: 4 reads, no relief       ENV_TIER 0: 3 reads, no relief, no large-scale tone
+//   ENV_WET   : standing water; + 1 read of the wall panorama for lamp reflections (tiers 1 and 2)
+#include "env_common.gdshaderinc"
+#if ENV_TIER == 2
+#define ENV_GLOSS
+#endif
+#include "env_light.gdshaderinc"
+
+uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+#if ENV_TIER == 2
+uniform sampler2D detail_tex : hint_default_white, repeat_enable, filter_linear_mipmap;
+#endif
+#if ENV_TIER >= 1
+uniform sampler2D tone_tex : source_color, repeat_disable, filter_linear_mipmap;
+#endif
+uniform sampler2D light_tex : hint_default_white, repeat_disable, filter_linear_mipmap;
+uniform sampler2D inlay_tex : hint_default_black, repeat_disable, filter_linear_mipmap;  // tools/blender_env/build_inlay.py
+#ifdef ENV_WET
+uniform sampler2D walls_tex : hint_default_black, repeat_disable, filter_linear_mipmap;
+#endif
+uniform float tile_m = 4.0;
+uniform float map_half = 17.0;                       // the baked maps cover +-this many metres
+uniform vec3 tint : source_color = vec3(1.0);
+uniform vec3 mean_color = vec3(0.40, 0.37, 0.32);    // average of color_tex (linear)
+uniform float calm : hint_range(0.0, 1.0) = 0.62;    // how far joints and stone tones fade out at range
+uniform float star = 0.0;                            // 1: compass star in the centre disc of the inlay
+uniform float baked = 1.0;                           // 0 when the arena has no baked maps
+uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 wet_sky = vec3(0.3);                    // sky colour that standing water shows
+uniform float wall_dist = 16.0;
+
+varying vec3 v_world;
+varying mediump vec4 v_fog;
+varying mediump vec3 v_lamp;
+
+void vertex() {
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_fog = env_fog(v_world, INV_VIEW_MATRIX[3].xyz);
+	v_lamp = lamp_color * env_flicker(TIME);
+}
+
+// Four-point star: signed distance (metres, > 0 inside) to the edge, and which half of its point we are on (+-1).
+vec2 star4(vec2 p, float tip, float waist) {
+	vec2 q = abs(p);
+	float side = q.x > q.y ? sign(p.x) * p.y : -sign(p.y) * p.x;
+	q = q.y > q.x ? q.yx : q;
+	vec2 e = vec2(waist * 0.7071 - tip, waist * 0.7071);
+	return vec2(((q.x - tip) * e.y - q.y * e.x) / -length(e), side);
+}
+
+void fragment() {
+	vec2 p = v_world.xz;
+	vec2 uv = p / tile_m;
+	vec2 muv = p / (map_half * 2.0) + 0.5;
+	mediump vec4 c = texture(color_tex, uv);
+	mediump vec4 lm = mix(vec4(1.0, 0.0, 0.0, 0.0), texture(light_tex, muv), baked);
+	mediump float dist = min(length(VERTEX), 100.0);
+	mediump float body = smoothstep(0.55, 0.95, c.a);     // 1 on stone, 0 down in the joints
+	mediump float ease = calm * smoothstep(4.0, 14.0, dist);
+	mediump float close = 1.0 - smoothstep(3.0, 12.0, dist);
+	mediump vec3 a = mix(c.rgb, mean_color, ease) * tint;
+	mediump float stand = 0.5;
+#if ENV_TIER >= 1
+	mediump vec4 tn = texture(tone_tex, muv);
+	a *= mix(vec3(1.0), tn.rgb * 2.0, baked);
+	stand = tn.a;
+#endif
+	mediump float rough = 0.80;
+	mediump vec2 nxy = vec2(0.0);
+#if ENV_TIER == 2
+	mediump vec4 d = texture(detail_tex, uv);
+	// each stone gets its own tone, re-drawn slowly across the court so the 4 m tile never reads as a pattern
+	a *= 1.0 + 0.10 * (1.0 - ease) * sin(d.a * 57.0 + stand * 9.0);
+	nxy = (d.rg * 2.0 - 1.0) * (1.05 - 0.4 * wetness) * (1.0 - 0.85 * ease);
+	rough = d.b;
+#endif
+	mediump float occ = mix(c.a, 1.0, 0.25 + 0.6 * ease);
+	mediump float damp = lm.a;
+#ifdef ENV_WET
+	mediump float film = wetness * smoothstep(0.42, 0.62, stand + (1.0 - body) * 0.12);      // where water stands
+	damp = max(damp, 0.45 * wetness + 0.6 * film);
+#endif
+	a *= mix(1.0, 0.50, damp);
+
+	// inlay: dressed stones set flush in the paving, so its joints and cracks stop at their edge
+	vec4 sd = (texture(inlay_tex, muv) - 0.5) * 0.24 * baked - (1.0 - baked);
+	mediump vec4 cov = clamp(sd / max(fwidth(sd) * 1.5, vec4(0.004)) + 0.5, 0.0, 1.0);
+	mediump float set = max(cov.r, max(cov.g, cov.b));
+	mediump float grain = 0.72 + 0.62 * c.g;
+	mediump vec3 dark = mix(vec3(0.052, 0.053, 0.057) * grain, vec3(0.26, 0.235, 0.19), cov.a * 0.75);
+	mediump vec3 lime = vec3(0.50, 0.46, 0.38) * grain * (1.0 - 0.45 * cov.a);
+	if (star > 0.0 && dot(p, p) < 0.81) {      // drawn from its outline: a texture cannot hold points this sharp underfoot
+		vec2 s1 = star4(p, 0.74, 0.205);
+		vec2 s2 = star4(vec2(p.x + p.y, p.y - p.x) * 0.7071, 0.50, 0.185);
+		float px = max(length(vec2(length(dFdx(p)), length(dFdy(p)))), 0.003);
+		vec2 c12 = clamp(vec2(s1.x, s2.x) / px + 0.5, 0.0, 1.0);
+		vec2 half_tone = clamp(vec2(s1.y, s2.y) / px + 0.5, 0.0, 1.0);
+		// cut like a compass rose: each point has a pale half and a shaded half; the four long points lie on top
+		cov.b = max(c12.x, c12.y);
+		lime *= mix(mix(1.0, 0.62, half_tone.y), mix(1.0, 0.62, half_tone.x), c12.x);
+	}
+	mediump vec3 ia = mix(mix(dark, lime, cov.b), vec3(0.34, 0.235, 0.105) * grain, cov.g);
+	mediump float seam = 1.0 - smoothstep(0.0, 0.016, abs(max(sd.r, sd.g)));
+	a = mix(a, ia * mix(1.0, 0.55, damp), set) * (1.0 - 0.30 * seam * close);
+	nxy *= 1.0 - set;
+	occ = mix(occ, 1.0, set);
+
+	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
+	mediump vec3 n = vec3(nxy.x, nz, -nxy.y);
+#if ENV_TIER == 2
+	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
+	v_gloss = 0.030 + 0.02 * damp;
+	ROUGHNESS = clamp(mix(rough, 0.70 - 0.2 * cov.g, set) - 0.42 * damp, 0.14, 1.0);
+#else
+	ROUGHNESS = 1.0;
+#endif
+	mediump vec3 amb = env_ambient(n);
+	mediump float ao = occ * (0.25 + 0.75 * lm.r);
+	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
+#ifdef ENV_WET
+	{	// a film of water mirrors the grey sky at a low angle, and every lamp on the walls as a long streak
+		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
+		mediump float f = 1.0 - clamp(v.y, 0.0, 1.0);
+		f *= f; f = 0.03 + 0.97 * f * f * f;
+		f *= mix(0.28, 1.0, film / max(wetness, 0.01)) * smoothstep(0.3, 0.9, body + set) * (0.35 + 0.65 * lm.r);
+		vec3 r = vec3(-v.x + (c.r - 0.45) * 0.10 + nxy.x * 0.25, v.y, -v.z + (c.b - 0.40) * 0.10 - nxy.y * 0.25);
+		vec2 far = (sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4);
+		float hit = min(far.x, far.y);
+		bool side = far.x < far.y;
+		float row = side ? (r.x > 0.0 ? 1.0 : 3.0) : (r.z > 0.0 ? 2.0 : 0.0);
+		float along = side ? p.y + r.z * hit : p.x + r.x * hit;
+		along = row == 0.0 || row == 1.0 ? along : -along;
+		float hy = v_world.y + r.y * hit;
+		mediump float glow = textureLod(walls_tex, vec2(along / 32.0 + 0.5, (row + 1.0 - clamp(0.42 + (hy - 1.9) * 0.10, 0.06, 0.94)) * 0.25), 2.5).b;
+		glow *= smoothstep(9.0, 1.0, hy) / (1.0 + 0.05 * hit);
+		e = e * (1.0 - f) + (wet_sky * smoothstep(1.0, 6.5, hy) + v_lamp * glow * 2.6) * f;
+	}
+#endif
+	ALBEDO = a * mix(1.0, ao, 0.22) * v_fog.a;
+	EMISSION = e * v_fog.a + v_fog.rgb;
+}

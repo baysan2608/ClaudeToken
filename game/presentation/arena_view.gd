@@ -10,8 +10,8 @@ extends Node3D
 const SHADER_DIR := "res://presentation/shaders/"
 const TEX_DIR := "res://assets/textures/"
 const ENV_DIR := "res://assets/environment/"
-## collision signature -> dressed mesh (and its <name>_light / <name>_wear / <name>_inlay floor maps)
-const DRESSED := {"9d84c0e2": "court_lab"}
+## collision signature -> dressed mesh (and its <name>_light / _tone / _inlay floor maps and _walls panorama)
+const DRESSED := {"9d84c0e2": "court_lab", "87c3c0ea": "court_cistern"}
 
 ## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
 const THEMES := {
@@ -23,37 +23,57 @@ const THEMES := {
 		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
 		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9, "lamp_spread": 0.0,
 		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0032, "fog_sun": 0.12,
-		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46), "walls": Vector4(0.62, 1.0, 0.26, 0.26),
+		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46),
+		"amb": [Vector3(0.5380, 0.5440, 0.6919), Vector3(-0.0198, -0.0106, -0.0053), Vector3(0.0046, 0.0110, 0.0563), Vector3(0.0035, 0.0021, 0.0017)],
 		"shadow_fill": Vector3(0.072, 0.070, 0.074), "ambient_tint": Color(0.75, 0.81, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
 		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
-		"ambient": 1.15, "exposure": 1.32, "contrast": 1.52, "saturation": 0.98,
-		"zenith": Vector3(0.080, 0.105, 0.150), "mid": Vector3(0.190, 0.235, 0.290), "horizon": Vector3(0.40, 0.455, 0.50),
-		"glow": Vector3(0.66, 0.64, 0.56), "cloud_lit": Vector3(0.44, 0.50, 0.56), "cloud_shade": Vector3(0.125, 0.150, 0.195),
+		"ambient": 1.48, "exposure": 1.32, "contrast": 1.52, "saturation": 0.98,
+		"zenith": Vector3(0.045, 0.062, 0.098), "mid": Vector3(0.120, 0.152, 0.198), "horizon": Vector3(0.40, 0.440, 0.465),
+		"glow": Vector3(0.50, 0.48, 0.40), "cloud_lit": Vector3(0.350, 0.405, 0.460), "cloud_shade": Vector3(0.058, 0.074, 0.105),
 		"cloud_cover": 1.5, "sun_disc": 0.0, "ground_near": Vector3(0.14, 0.145, 0.15), "ground_far": Vector3(0.20, 0.23, 0.26),
-		"bounce": Vector3(0.20, 0.22, 0.25), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 4.2, "lamp_spread": 0.55,
+		"bounce": Vector3(0.20, 0.22, 0.25), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 5.2, "lamp_spread": 0.55,
 		"fog_color": Color(0.40, 0.47, 0.54), "fog_density": 0.006, "fog_sun": 0.0,
-		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "walls": Vector4(0.24, 0.30, 0.20, 0.20),
+		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "far_glow": Vector3(0.55, 0.62, 0.85),
+		"amb": [Vector3(0.2955, 0.3346, 0.3902), Vector3(-0.0206, -0.0199, -0.0167), Vector3(-0.0103, -0.0007, 0.0157), Vector3(0.0066, 0.0060, 0.0045)],
 		"shadow_fill": Vector3(0.020, 0.022, 0.025), "ambient_tint": Color(0.60, 0.64, 0.70), "sky_share": 0.75, "through": Vector3(0.04, 0.05, 0.03),
-		"haze": Vector4(0.135, 0.165, 0.195, 0.60), "wind": 2.3, "wetness": 0.55, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
+		"haze": Vector4(0.135, 0.165, 0.195, 0.60), "wind": 2.3, "wetness": 0.70, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
 }
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
-const PAVING_TINT := Color(0.70, 0.735, 0.755)
-const PAVING_COOL := 0.80      # 0 warm limestone .. 1 grey
-## surface name in the dressed mesh -> [texture set, metres per tile, metallic, shader parameters]
+const PAVING := {"tint": Color(0.725, 0.738, 0.745), "mean_color": Vector3(0.400, 0.375, 0.345)}
+## surface name in the dressed mesh -> [kind (see SHADERS), texture set, metres per tile, shader parameters]
 const SURFACES := {
-	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "joint_lift": 0.34, "tint": Color(0.91, 0.90, 0.875)}],
-	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32, "tint": Color(0.93, 0.92, 0.895)}],
-	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
-	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.12, "streaks": 0.0, "stone_tone": 0.10, "tint": Color(0.685, 0.745, 0.86)}],
-	"bronze": ["bronze", 1.0, 1.0, {"tone_range": 0.22, "streaks": 0.25}],
-	"plate": ["plate", 2.0, 1.0, {"tone_range": 0.12, "streaks": 0.0, "tint": Color(0.72, 0.76, 0.82)}],
-	"wood": ["wood", 1.0, 0.0, {"tone_range": 0.30, "streaks": 0.25}],
+	"drywall": ["stone", "drywall", 3.5, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "tint": Color(0.91, 0.90, 0.875)}],
+	"ashlar": ["stone", "ashlar", 4.0, {"tone_range": 0.10, "moss": 0.50, "streaks": 0.46, "stone_tone": 0.12, "tint": Color(0.88, 0.885, 0.875)}],
+	"dressed": ["stone", "dressed", 2.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32, "tint": Color(0.93, 0.92, 0.895)}],
+	"basalt": ["stone", "basalt", 2.0, {"tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
+	"clay": ["stone", "dressed", 2.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.20, "tint": Color(0.62, 0.50, 0.43)}],
+	"paving": ["stone", "flagstone", 4.0, {"tone_range": 0.12, "streaks": 0.0, "stone_tone": 0.10, "tint": Color(0.735, 0.735, 0.73)}],
+	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
+	"bronze": ["metal", "bronze", 1.0, {"tone_range": 0.22}],
+	"plate": ["metal", "plate", 2.0, {"tone_range": 0.12, "tint": Color(0.72, 0.76, 0.82)}],
 	# buildings beyond the walls: larger, flatter and paler than the court, so they stay behind it
-	"farwall": ["drywall", 5.4, 0.0, {"tone_range": 0.10, "streaks": 0.12, "stone_tone": 0.09, "joint_lift": 0.40, "contrast": 0.48, "normal_depth": 0.45}],
-	"farplain": ["dressed", 4.0, 0.0, {"tint": Color(0.90, 0.90, 0.92), "tone_range": 0.13, "streaks": 0.16, "stone_tone": 0.0, "contrast": 0.55, "normal_depth": 0.4, "mean_color": Vector3(0.50, 0.42, 0.31)}],
-	"fartrim": ["dressed", 3.0, 0.0, {"tint": Color(0.93, 0.93, 0.94), "tone_range": 0.12, "streaks": 0.14, "stone_tone": 0.0, "contrast": 0.55, "normal_depth": 0.5, "mean_color": Vector3(0.52, 0.44, 0.33)}],
+	"farwall": ["far", "drywall", 5.4, {"tone_range": 0.10, "contrast": 0.48}],
+	"farplain": ["far", "dressed", 4.0, {"tint": Color(0.90, 0.90, 0.92), "tone_range": 0.13, "contrast": 0.55, "mean_color": Vector3(0.50, 0.42, 0.31)}],
+	"fartrim": ["far", "dressed", 3.0, {"tint": Color(0.93, 0.93, 0.94), "tone_range": 0.12, "contrast": 0.55, "mean_color": Vector3(0.52, 0.44, 0.33)}],
+}
+## kind -> shaders for quality 0, 1, 2 (one name: the same at every tier) and draw order among opaque things: near and small first,
+## the floor behind them, then buildings, leaves and at the very end the sky, so hidden pixels are rejected before they are shaded.
+const SHADERS := {
+	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
+	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
+	"basin": [["env_basin_low", "env_basin_mid", "env_basin"], 2], "far": [["env_far"], 3], "cloth": [["env_cloth"], 4], "foliage": [["env_foliage"], 5],
+	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
+	"water": [["env_water_low", "env_water_mid", "env_water"], -8],      # under every effect: splashes and ground marks draw over it
+	"flow": [["env_flow"], 0], "flame": [["env_flame"], 0], "drift": [["env_drift"], 0], "rain": [["env_rain"], 0],
+}
+## What sets one dressed arena apart from another in the same theme: shader parameters by kind.
+const LOOKS := {
+	"court_lab": {"floor": {"star": 1.0}},
+	"court_cistern": {
+		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
+		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
 }
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
@@ -70,7 +90,9 @@ var _mats := {}                 # this view's materials by surface name
 var _rotor: Node3D
 var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
-var _lamps := PackedVector4Array()      # lamp positions, wet themes only
+var _wheel := false              # the rotor is a water wheel (turns about z) instead of a wind vane
+var _look := {}                  # entry of LOOKS
+static var _shaders := {}        # every shader used so far; keeps the tiers of this session compiled
 static var _veiled := false
 
 
@@ -117,9 +139,10 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 		var nm: String = DRESSED.get(arena_signature(a), "")
 		if nm != "" and ResourceLoader.exists(ENV_DIR + nm + ".glb"):
 			_build_dressed(nm)
+			_build_water(_tex(nm + "_walls"))
 		else:
 			_build_plain()
-		_build_water()
+			_build_water()
 		_build_life()
 		if not _veiled and DisplayServer.get_name() != "headless" and not VfxPool.is_scripted():
 			_veiled = true
@@ -140,21 +163,28 @@ func set_quality(q: int) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD,
 		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
 	for d in _drift:
-		d.visible = _quality == 2 or (_quality == 1 and d.name == "Leaves")
+		d.visible = _quality == 2 or (_quality == 1 and d.name != "Motes")
+		if d.name == "Rain":
+			d.multimesh.visible_instance_count = -1 if _quality == 2 else d.multimesh.instance_count / 2
+	for m: ShaderMaterial in _mats.values():
+		var tiers: Array = m.get_meta("tiers")
+		var sh := _shader(tiers[mini(_quality, tiers.size() - 1)])
+		if m.shader != sh:
+			m.shader = sh
 	var move := 1.0 if _quality >= 1 else 0.0
 	_param("cloth", "sway", move)
 	_param("foliage", "sway", move)
-	_param("basin", "motion", move)
 	_param("flame", "motion", move)
-	_param("floor", "lamp_count", _lamps.size() if _quality >= 1 else 0)
-	_param("water", "motion", 1.0 if _quality == 2 else 0.5 * _quality)
 	set_process(_quality >= 1 and _rotor != null)
 
 
 func _process(dt: float) -> void:
 	if _rotor == null or _quality == 0:      # the engine switches processing back on when the node becomes ready
 		return
-	_rotor.rotate_y(dt * 0.55 * float(THEMES[theme].wind))
+	if _wheel:
+		_rotor.rotate_z(-dt * 0.16)
+	else:
+		_rotor.rotate_y(dt * 0.55 * float(THEMES[theme].wind))
 
 
 ## Hash of everything the dressed mesh depends on; a changed ArenaMap falls back to plain boxes instead of lying about cover.
@@ -171,20 +201,36 @@ static func _tex(nm: String) -> Texture2D:
 	return load(TEX_DIR + nm + ".png") as Texture2D
 
 
-## A shader material with the theme's shared light terms already set.
-func _shader_mat(key: String, shader: String, params: Dictionary = {}) -> ShaderMaterial:
+static func _shader(nm: String) -> Shader:
+	if not _shaders.has(nm):
+		_shaders[nm] = load(SHADER_DIR + nm + ".gdshader")
+	return _shaders[nm]
+
+
+static func _lin(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
+
+
+## A shader material of one kind (SHADERS) with the theme's shared light terms already set.
+func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMaterial:
 	if _mats.has(key):
 		return _mats[key]
 	var t: Dictionary = THEMES[theme]
 	var m := ShaderMaterial.new()
-	m.shader = load(SHADER_DIR + shader + ".gdshader")
-	m.set_shader_parameter("bounce_color", t.bounce)
-	m.set_shader_parameter("shadow_fill", t.shadow_fill)
-	m.set_shader_parameter("haze", t.haze)
-	m.set_shader_parameter("lamp_spread", t.lamp_spread)
-	m.set_shader_parameter("lamp_color", (t.lamp as Vector3) * float(t.lamp_power))
-	for k: String in params:
-		m.set_shader_parameter(k, params[k])
+	var tiers: Array = SHADERS[kind][0]
+	m.set_meta("tiers", tiers)
+	m.shader = _shader(tiers[mini(_quality, tiers.size() - 1)])
+	m.render_priority = SHADERS[kind][1]
+	var fog := _lin(t.fog_color)
+	var shared := {"bounce_color": t.bounce, "shadow_fill": t.shadow_fill, "haze": t.haze, "lamp_spread": t.lamp_spread,
+		"lamp_color": (t.lamp as Vector3) * float(t.lamp_power), "amb_c": t.amb[0], "amb_x": t.amb[1], "amb_y": t.amb[2], "amb_z": t.amb[3],
+		"fog": Vector4(fog.x, fog.y, fog.z, t.fog_density), "fog_glow": _lin(t.sun_color) * float(t.sun_energy) * float(t.fog_sun),
+		"sun_dir": (t.sun_dir as Vector3).normalized(), "wetness": t.wetness, "wet_sky": t.mid}
+	shared.merge(_look.get(kind.trim_suffix("_wet"), {}), true)
+	shared.merge(params, true)
+	for k: String in shared:
+		m.set_shader_parameter(k, shared[k])
 	_mats[key] = m
 	return m
 
@@ -205,25 +251,31 @@ func _surface(nm: String) -> Material:
 	var t: Dictionary = THEMES[theme]
 	match nm:
 		"floor":
-			return _shader_mat("floor", "env_ground", {"albedo_tex": _tex("flagstone_albedo"), "normal_tex": _tex("flagstone_normal"),
-				"orm_tex": _tex("flagstone_orm"), "grunge_tex": _tex("grunge"), "baked": 0.0, "wetness": t.wetness, "tint": PAVING_TINT, "cool": PAVING_COOL})
+			var fp := {"color_tex": _tex("flagstone_color"), "detail_tex": _tex("flagstone_detail"), "baked": 0.0}
+			fp.merge(PAVING)
+			return _shader_mat("floor", "floor_wet" if float(t.wetness) > 0.0 else "floor", fp)
 		"basin":
-			return _shader_mat("basin", "env_basin", {"albedo_tex": _tex("basin_albedo"), "normal_tex": _tex("basin_normal"), "orm_tex": _tex("basin_orm"),
-				"ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level, "caustic_color": t.caustic})
+			return _shader_mat("basin", "basin", {"color_tex": _tex("basin_color"), "ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level,
+				"caustic_color": t.caustic})
+		"grate":
+			return _shader_mat("grate", "grate", {"color_tex": _tex("bronze_color"), "ripple_tex": _tex("water_ripple"),
+				"water_drop": arena.metal_top - arena.pool_level, "water_glow": (t.water as Vector3) * 0.9})
 		"flow":
-			return _shader_mat("flow", "env_flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
+			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
 		"cloth":
-			return _shader_mat("cloth", "env_cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
+			return _shader_mat("cloth", "cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
 		"foliage":
-			return _shader_mat("foliage", "env_foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind, "through": t.through,
-				"sun_dir": (t.sun_dir as Vector3).normalized()})
+			return _shader_mat("foliage", "foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind, "through": t.through})
 		"lamp":
-			return _shader_mat("lamp", "env_glow", {"power": sqrt(float(t.lamp_power))})
+			return _shader_mat("lamp", "lamp", {"power": sqrt(float(t.lamp_power))})
 	var s: Array = SURFACES.get(nm, SURFACES["dressed"])
-	var p := {"albedo_tex": _tex(s[0] + "_albedo"), "normal_tex": _tex(s[0] + "_normal"), "orm_tex": _tex(s[0] + "_orm"),
-		"grunge_tex": _tex("grunge"), "tile_m": s[1], "metal": s[2], "wetness": t.wetness}
+	var p := {"color_tex": _tex(s[1] + "_color"), "tile_m": s[2]}
+	if s[0] != "far":
+		p["detail_tex"] = _tex(s[1] + "_detail")
+	if s[0] == "stone":
+		p["grunge_tex"] = _tex("grunge")
 	p.merge(s[3])
-	return _shader_mat(nm, "env_surface", p)
+	return _shader_mat(nm, s[0], p)
 
 
 # ---------------------------------------------------------------- light and sky
@@ -236,7 +288,8 @@ func _clear() -> void:
 	_drift.clear()
 	_rotor = null
 	_flames = null
-	_lamps.clear()
+	_wheel = false
+	_look = {}
 
 
 func _build_light() -> void:
@@ -309,7 +362,8 @@ func _build_sky() -> void:
 	dome.mesh = _dome_mesh()
 	sp["vista_tex"] = _tex(t.vista)
 	sp["vista_tint"] = Vector3.ONE * float(t.vista_gain)
-	dome.material_override = _shader_mat("sky", "env_sky_dome", sp)
+	sp["far_glow"] = t.get("far_glow", Vector3.ZERO)
+	dome.material_override = _shader_mat("sky", "sky", sp)
 	dome.custom_aabb = AABB(Vector3(-500, -500, -500), Vector3(1000, 1000, 1000))
 	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(dome)
@@ -346,6 +400,7 @@ static func _dome_mesh() -> ArrayMesh:
 # ---------------------------------------------------------------- court
 
 func _build_dressed(nm: String) -> void:
+	_look = LOOKS.get(nm, {})
 	var court: Node3D = (load(ENV_DIR + nm + ".glb") as PackedScene).instantiate()
 	court.name = "Court"
 	add_child(court)
@@ -364,22 +419,15 @@ func _build_dressed(nm: String) -> void:
 				mi.extra_cull_margin = 0.5
 		elif String(c.name).begins_with("mark_"):
 			spots.append(c)
-	_param("floor", "light_tex", _tex(nm + "_light"))
-	_param("floor", "wear_tex", _tex(nm + "_wear"))
-	_param("floor", "inlay_tex", _tex(nm + "_inlay"))
+	for map: String in ["light", "tone", "inlay", "walls"]:
+		_param("floor", map + "_tex", _tex(nm + "_" + map))
 	_param("floor", "baked", 1.0)
-	_param("floor", "star", 1.0)
-	if float(THEMES[theme].wetness) > 0.0:
-		for s in spots:
-			var kind := 1.6 if String(s.name).contains("flame") else (1.0 if String(s.name).contains("lamp") else 0.0)
-			if kind > 0.0 and _lamps.size() < 20:      # array size in env_ground
-				_lamps.append(Vector4(s.position.x, s.position.y + 0.1, s.position.z, kind))
-		_param("floor", "lamps", _lamps)
 	var fires: Array[Node3D] = []
 	for s in spots:
 		if String(s.name).contains("flame"):
 			fires.append(s)
-		elif String(s.name).contains("rotor"):
+		elif String(s.name).contains("rotor") or String(s.name).contains("noria"):
+			_wheel = String(s.name).contains("noria")
 			_rotor = Node3D.new()
 			_rotor.name = "Rotor"
 			_rotor.position = s.position
@@ -443,7 +491,7 @@ static func _add_box(st: Dictionary, surf: String, mn: Vector3, mx: Vector3) -> 
 				t.add_vertex(p)
 
 
-func _build_water() -> void:
+func _build_water(walls_tex: Texture2D = null) -> void:
 	var p0 := arena.pool_min
 	var p1 := arena.pool_max
 	if p1.x - p0.x < 0.1 or p1.y - p0.y < 0.1:
@@ -451,19 +499,53 @@ func _build_water() -> void:
 	var t: Dictionary = THEMES[theme]
 	var w := MeshInstance3D.new()
 	w.name = "PoolWater"
-	var pm := PlaneMesh.new()
-	pm.size = p1 - p0
-	w.mesh = pm
+	w.mesh = _water_mesh(p0, p1, arena.dry)
 	w.position = Vector3((p0.x + p1.x) * 0.5, arena.pool_level, (p0.y + p1.y) * 0.5)
 	var sp := _sky_params()
-	sp.merge({"ripple_tex": _tex("water_ripple"), "vista_tex": _tex(t.vista), "pool_rect": Vector4(p0.x, p0.y, p1.x, p1.y), "inlet": Vector2(p1.x, 0.0),
-		"wall_dist": arena.half_size, "wall_light": t.walls, "water_color": t.water, "water_depth": arena.pool_level - arena.pool_floor,
-		"ripple": 0.075 + 0.035 * float(t.wind)})
-	w.material_override = _shader_mat("water", "env_water", sp)
+	var walls := Vector3(1.12, 1.0, 0.80) / 1.6      # limestone hue; the panorama is stored 1.6 times brighter
+	sp.merge({"ripple_tex": _tex("water_ripple"), "vista_tex": _tex(t.vista), "pool_rect": Vector4(p0.x, p0.y, p1.x, p1.y),
+		"wall_dist": arena.half_size, "wall_sky": walls * (t.amb[0] as Vector3),
+		"wall_sun": walls * _lin(t.sun_color) * float(t.sun_energy), "wall_lamp": (t.lamp as Vector3) * float(t.lamp_power) if walls_tex else Vector3.ZERO,
+		"water_color": (t.water as Vector3) * (_look.get("water_color", Vector3.ONE) as Vector3), "water_depth": arena.pool_level - arena.pool_floor,
+		"ripple": 0.075 + 0.035 * float(t.wind), "rain": 1.0 if float(t.wetness) > 0.0 else 0.0})
+	if walls_tex:
+		sp["walls_tex"] = walls_tex
+	var isles := PackedVector4Array()
+	for r in arena.dry.slice(0, 4):      # array size in env_water_core
+		isles.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
+	sp["dry_count"] = isles.size()
+	isles.resize(4)
+	sp["dry"] = isles
+	w.material_override = _shader_mat("water", "water", sp)
 	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Under every VFX layer: splashes, steam and ground marks draw over the surface.
-	(w.material_override as ShaderMaterial).render_priority = -8
 	add_child(w)
+
+
+## The pool outline minus the dry rectangles: exactly what ArenaMap.in_pool() calls water, centred on the outline.
+static func _water_mesh(p0: Vector2, p1: Vector2, dry: Array[Rect2]) -> ArrayMesh:
+	var xs: Array[float] = [p0.x, p1.x]
+	var zs: Array[float] = [p0.y, p1.y]
+	for r in dry:
+		for x: float in [r.position.x, r.end.x]:
+			if x > p0.x and x < p1.x and not xs.has(x):
+				xs.append(x)
+		for z: float in [r.position.y, r.end.y]:
+			if z > p0.y and z < p1.y and not zs.has(z):
+				zs.append(z)
+	xs.sort()
+	zs.sort()
+	var c := (p0 + p1) * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in xs.size() - 1:
+		for j in zs.size() - 1:
+			var m := Vector2(xs[i] + xs[i + 1], zs[j] + zs[j + 1]) * 0.5
+			if dry.any(func(r: Rect2) -> bool: return r.has_point(m)):
+				continue
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				st.add_vertex(Vector3(xs[i + q.x] - c.x, 0.0, zs[j + q.y] - c.y))
+	return st.commit()
 
 
 # ---------------------------------------------------------------- ambient life
@@ -483,7 +565,7 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	_flames = MultiMeshInstance3D.new()
 	_flames.name = "Flames"
 	_flames.multimesh = mm
-	_flames.material_override = _shader_mat("flame", "env_flame", {"grunge_tex": _tex("grunge"), "power": 1.0})
+	_flames.material_override = _shader_mat("flame", "flame", {"grunge_tex": _tex("grunge"), "power": 1.0})
 	_flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flames.custom_aabb = AABB(Vector3(-20, 0, -20), Vector3(40, 6, 40))
 	add_child(_flames)
@@ -496,6 +578,8 @@ func _build_life() -> void:
 		_add_drift("Motes", 110, {"size": 0.016, "leaf": 0.0, "tint": Color(1.0, 0.84, 0.62, t.dust), "velocity": Vector3(0.22, -0.02, -0.09) * w})
 	_add_drift("Leaves", 16, {"size": 0.055, "leaf": 1.0, "tint": Color(0.60, 0.42, 0.20, 1.0), "velocity": Vector3(0.75, -0.16, -0.32) * w,
 		"light": 0.9 if theme == "dusk" else 0.35})
+	if float(t.wetness) > 0.0:
+		_add_drift("Rain", 240, {})
 
 
 func _add_drift(nm: String, count: int, params: Dictionary) -> void:
@@ -514,8 +598,9 @@ func _add_drift(nm: String, count: int, params: Dictionary) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.name = nm
 	mi.multimesh = mm
-	params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
-	mi.material_override = _shader_mat("drift_" + nm, "env_drift", params)
+	if nm != "Rain":
+		params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
+	mi.material_override = _shader_mat("drift_" + nm, "rain" if nm == "Rain" else "drift", params)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, 8, 40))
 	add_child(mi)
