@@ -66,6 +66,7 @@ var _mats := {}                 # this view's materials by surface name
 var _rotor: Node3D
 var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
+var _lamps := PackedVector4Array()      # lamp positions, wet themes only
 static var _veiled := false
 
 
@@ -138,6 +139,7 @@ func set_quality(q: int) -> void:
 	_param("foliage", "sway", move)
 	_param("basin", "motion", move)
 	_param("flame", "motion", move)
+	_param("floor", "lamp_count", _lamps.size() if _quality >= 1 else 0)
 	_param("water", "motion", 1.0 if _quality == 2 else 0.5 * _quality)
 	set_process(_quality >= 1 and _rotor != null)
 
@@ -226,6 +228,7 @@ func _clear() -> void:
 	_drift.clear()
 	_rotor = null
 	_flames = null
+	_lamps.clear()
 
 
 func _build_light() -> void:
@@ -357,6 +360,12 @@ func _build_dressed(nm: String) -> void:
 	_param("floor", "wear_tex", _tex(nm + "_wear"))
 	_param("floor", "inlay_tex", _tex(nm + "_inlay"))
 	_param("floor", "baked", 1.0)
+	if float(THEMES[theme].wetness) > 0.0:
+		for s in spots:
+			var kind := 1.6 if String(s.name).contains("flame") else (1.0 if String(s.name).contains("lamp") else 0.0)
+			if kind > 0.0 and _lamps.size() < 20:      # array size in env_ground
+				_lamps.append(Vector4(s.position.x, s.position.y + 0.1, s.position.z, kind))
+		_param("floor", "lamps", _lamps)
 	var fires: Array[Node3D] = []
 	for s in spots:
 		if String(s.name).contains("flame"):

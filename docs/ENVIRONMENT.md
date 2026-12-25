@@ -42,6 +42,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Cloth, foliage, caustics, vane | still | moving | moving |
 | Water ripples, reflected clouds and mesas | still, none | half, yes | full, yes |
 | Embers over the braziers | no | yes | yes |
+| Lamp reflections on wet paving (storm) | no | yes | yes |
 | Leaves / dust motes | no / no | yes / no | yes / yes |
 
 Walls, cover and floor are identical at every tier. Cost is dropped from light and motion, never from what a player reads.
@@ -118,9 +119,8 @@ come out sunless. `ArenaView.Veil` covers the very first court of a session for 
 
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
 either a wall or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on
-the basin floor instead. Glitter
-comes from ripple facets that lean towards the sun, grouped by a slow swell: a stylisation, since a true mirror shows the sun
-only when looking west.
+the basin floor instead. Glitter comes from ripple facets that lean towards the sun, grouped by a slow swell: a
+stylisation, since a true mirror shows the sun only when looking west.
 
 **Backdrop.** Mesas are modelled and rendered once with Cycles into sun, ambient and distance passes. Each theme is
 graded from those passes into a 4096 x 512 strip.

@@ -23,6 +23,8 @@ uniform vec3 shadow_fill = vec3(0.0);                // light scattered around t
 uniform vec3 dust_color : source_color = vec3(0.72, 0.62, 0.47);
 uniform float baked = 1.0;                           // 0 when the arena has no baked maps
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 lamps[20];                              // position and strength of every flame and lantern in the court
+uniform int lamp_count = 0;                          // 0 unless the stone is wet: their long reflections
 
 varying vec3 v_world;
 
@@ -89,11 +91,27 @@ void fragment() {
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = relief;
 	METALLIC = cov.g * 0.75;
+	float shine = 0.0;
+	if (lamp_count > 0) {
+		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
+		vec2 tilt = (nm.rg - 0.5) * 0.05 + (vec2(g2.r, g2.a) - 0.5) * 0.035;
+		vec3 r = reflect(-v, normalize(vec3(tilt.x, 1.0, tilt.y)));
+		vec2 rh = normalize(r.xz);
+		for (int i = 0; i < lamp_count; i++) {
+			vec3 d = lamps[i].xyz - v_world;
+			float len = length(d);
+			vec2 dh = d.xz / max(length(d.xz), 0.01);
+			float across = rh.x * dh.y - rh.y * dh.x;
+			float up = r.y - d.y / len;
+			shine += lamps[i].w * exp(-across * across * 700.0 - up * up * 22.0) * step(0.0, dot(rh, dh)) / (1.0 + 0.09 * len);
+		}
+		shine *= smoothstep(0.05, 0.6, damp) * (0.05 + 0.95 * pow(1.0 - clamp(v.y, 0.0, 1.0), 4.0)) * body;
+	}
 	ALBEDO = a;
 	ROUGHNESS = clamp(rough - 0.20 * wear * body - 0.42 * damp * (1.0 - moss) - 0.3 * wetness * damp + 0.10 * dust + (g2.b - 0.5) * 0.10, 0.12, 1.0);
 	SPECULAR = 0.38 + 0.25 * damp;
 	float open_sky = lm.r;
 	AO = occ * (0.25 + 0.75 * open_sky);
 	AO_LIGHT_AFFECT = 0.22;
-	EMISSION = a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * open_sky) + env_lamps(lm.b) * env_flicker(TIME));
+	EMISSION = a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * open_sky) + env_lamps(lm.b) * env_flicker(TIME)) + lamp_color * shine * 0.42;
 }
