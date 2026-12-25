@@ -24,6 +24,9 @@ const RIVAL_WAVE_DB := 9.0        # likewise a rival's lava wave, which can be w
 const MIXER_LIMIT_MS := 600        # wait_for_mixer() gives up: no driver is mixing
 const WARN_FOLEY_DB := -6.0       # footsteps, cloth and dashes step back while a warning plays
 
+## Test runners free one game after the other and call wait_for_mixer() once at their end: they set this to false.
+static var waits_at_exit := true
+
 var enabled := true
 var bank := SfxBank.new()
 var pool: VoicePool
@@ -77,7 +80,7 @@ func _exit_tree() -> void:
 	AudioBuses.set_muffle(0.0)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
-	if not _being_replaced():
+	if waits_at_exit and not _being_replaced():
 		wait_for_mixer()
 
 

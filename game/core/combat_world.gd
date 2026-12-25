@@ -1067,6 +1067,13 @@ func _update_bodies() -> void:
 			b.residual_authority = maxf(0.0, b.residual_authority - RESIDUAL_DECAY * dt)
 			if b.residual_authority <= 0.0:
 				b.residual_owner = -1
+		# Most bodies are cold stones lying about: for them everything below comes to this.
+		if b.on_ground and b.controller < 0 and b.mat == Sim.Mat.STONE and b.form == Sim.Form.CHUNK and b.phase == Sim.Phase.SOLID \
+				and b.liquid <= 0.0 and b.temp - Sim.AMBIENT_C <= 0.5 and not b.static_body and b.vel.length() < 0.05:
+			b.rest_time += dt
+			if b.max_life > 0.0 and b.age > b.max_life and b.attack_id == 0:
+				decay_body(b, "lifetime")
+			continue
 		var held_by := get_actor(b.controller) if b.controller >= 0 else null
 		# --- thermal
 		var insulated := held_by != null and b.is_stone() and b.liquid > 0.0 and (held_by.has("magma") or held_by.has("heat_draw"))

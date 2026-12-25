@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Every headless check, one job per core, the longest jobs first: about 200 s of work, so some 50 s on 4 quiet cores.
+# Every headless check, one job per core, the longest jobs first. Measured on 4 cores shared with other programs: 68 s and
+# 231 s of CPU with the tests given priority, up to four minutes without. Never measured on a quiet machine.
 #   tools/scripts/test_all.sh [--import]     --import re-imports assets/scripts first (needed after adding files)
 #   JOBS=8 tools/scripts/test_all.sh         another number of jobs at a time
 # The simulation and interface suites are dealt into shares; game/tests/<area>/run_<area>_tests.gd run by themselves.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 G="$ROOT/tools/scripts/godot.sh"
-SIM=5; UI=3
+SIM=3; UI=3
 
 # One job (called by xargs below): test_all.sh --job <log directory> <name>. Each gets its own user:// data, so parallel
 # runs cannot trip over each other's saves. The exit code and the seconds go to <name>.rc.
@@ -15,11 +16,12 @@ if [[ "${1:-}" == --job ]]; then
   case "$n" in
     sim_*) a=(-s res://tests/run_tests.gd -- "--shard=${n#sim_}/$SIM") ;;
     ui_*) a=(--fixed-fps 60 -s res://tests/ui/run_ui_tests.gd -- "--shard=${n#ui_}/$UI") ;;
+    match_*) a=(-s res://tests/sim/run_match_tests.gd -- "--shard=${n#match_}/2") ;;
     scripts) a=(-s res://tests/check_scripts.gd) ;;
     *) a=(-s "$(cd "$ROOT/game" && ls tests/*/"$n.gd" | sed 's#^#res://#')") ;;
   esac
   TIMEFORMAT='%U %S'
-  { time FOURFOLD_USERDATA="$L/user_$n" timeout 400 "$G" --headless "${a[@]}" >"$L/$n.log" 2>&1; } 2>"$L/$n.cpu"
+  { time FOURFOLD_USERDATA="$L/user_$n" timeout --foreground 400 "$G" --headless "${a[@]}" >"$L/$n.log" 2>&1; } 2>"$L/$n.cpu"
   echo "$? $((SECONDS - b)) $(awk '{ printf "%.0f", $1 + $2 }' "$L/$n.cpu")" >"$L/$n.rc"
   exit 0
 fi
@@ -27,7 +29,7 @@ fi
 L="$(mktemp -d)"
 trap 'rm -rf "$L"' EXIT
 [[ "${1:-}" == "--import" || ! -d "$ROOT/game/.godot" ]] && timeout 300 "$G" --headless --import >"$L/import.log" 2>&1
-names=(run_game_tests run_match_tests)
+names=(run_game_tests match_0 match_1)
 for ((i = 0; i < SIM; i++)); do names+=("sim_$i"); done
 for ((i = 0; i < UI; i++)); do names+=("ui_$i"); done
 for s in "$ROOT"/game/tests/*/run_*_tests.gd; do

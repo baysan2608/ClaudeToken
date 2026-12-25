@@ -18,6 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
+	AudioDirector.waits_at_exit = false
 	await process_frame
 	var filter := ""
 	for a in OS.get_cmdline_user_args():

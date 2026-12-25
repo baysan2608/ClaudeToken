@@ -165,11 +165,11 @@ static func vapor_energy(kg: float) -> float:
 
 ## Passive exchange with ambient air for one tick. Returns HU moved (negative = lost to air).
 static func ambient_step(b: MatBody, dt: float) -> float:
+	if b.mat == Sim.Mat.STONE and b.temp - Sim.AMBIENT_C <= 0.5 and b.liquid <= 0.0:
+		return 0.0
 	var k := Sim.AMBIENT_LOSS * pow(maxf(b.mass, 0.01), 2.0 / 3.0)
 	if b.mat == Sim.Mat.STONE:
 		var over := b.temp - Sim.AMBIENT_C
-		if over <= 0.5 and b.liquid <= 0.0:
-			return 0.0
 		return _stone(b, -k * over / 100.0 * dt)
 	if b.mat == Sim.Mat.WATER:
 		if b.liquid < 1.0 or b.temp < Sim.AMBIENT_C - 0.5:

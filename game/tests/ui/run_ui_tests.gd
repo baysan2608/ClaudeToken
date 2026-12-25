@@ -19,6 +19,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	AudioDirector.waits_at_exit = false
 	# The root window only joins the tree after _initialize returns.
 	await process_frame
 	# Optional filter:  -s res://tests/ui/run_ui_tests.gd -- --only=haptics
