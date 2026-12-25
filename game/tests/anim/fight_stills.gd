@@ -65,6 +65,7 @@ func _run() -> void:
 func _shoot(nm: String, cams: PackedStringArray, who: FighterView) -> void:
 	var own := root.get_camera_3d()
 	var cam := Camera3D.new()
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	root.add_child(cam)
 	for c in cams:
 		if c == "game":

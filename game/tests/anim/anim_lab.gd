@@ -22,6 +22,8 @@ var _cues: Array = []                  # [time, Callable]
 var _cue := 0
 var _focus := Vector3.ZERO
 var _who := 0
+var worn := ["player", "mason"]
+var embedded := false                  # pose_strip steps the take by hand: no court, no camera, no arguments
 
 
 func _ready() -> void:
@@ -29,7 +31,9 @@ func _ready() -> void:
 	var tails := false
 	var stage := false
 	var theme := "dusk"
-	var worn := ["player", "mason"]
+	if embedded:
+		_begin(false)
+		return
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--take="):
 			take = a.substr(7)
@@ -64,6 +68,11 @@ func _ready() -> void:
 		AnimLabTools.bare_stage(av, self)
 	add_child(cam)
 	cam.fov = 34.0
+	_begin(tails)
+
+
+func _begin(tails: bool) -> void:
+	world = h.w
 	p = h.actor("P", Vector3(0, 0, 4), 0, {"magma": true, "lightning": true}, Sim.Element.EARTH)
 	o = h.actor("O", Vector3(0, 0, -4), 1, {}, Sim.Element.FIRE)
 	call("_take_" + take)
@@ -82,6 +91,10 @@ func _ready() -> void:
 	for a in world.actors:
 		views[a.id].snap(a)
 	_focus = _target().pos
+	if embedded:
+		set_process(false)
+		set_physics_process(false)
+		return
 	print("[lab] take %s, %.1f s" % [take, length])
 
 
@@ -117,6 +130,19 @@ func _physics_process(_dt: float) -> void:
 	t += Sim.DT
 	for a in world.actors:
 		views[a.id].push_state(a)
+
+
+## One tick by hand (embedded): sim, view, clip, and the rig's pose left on the skeleton to be read.
+func advance() -> void:
+	_physics_process(Sim.DT)
+	for a in world.actors:
+		var fv: FighterView = views[a.id]
+		fv.ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		fv.skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+		fv.render(a, 1.0, Sim.DT)
+		fv.ap.advance(Sim.DT)
+		if fv.rig.active:
+			fv.rig._process_modification_with_delta(Sim.DT)
 
 
 func _process(dt: float) -> void:
@@ -339,3 +365,20 @@ func _take_tired() -> void:
 		cue(i / 60.0, func() -> void:
 			p.focus = 3.0
 			p.balance = 15.0)
+
+
+## The presentation poses: --take=win / lose; --take=entrance plays the flourish of the rival worn (--outfit=).
+func _take_win() -> void:
+	length = 4.4
+	cue(0.3, func() -> void: views[p.id].play_victory())
+
+
+func _take_lose() -> void:
+	length = 3.0
+	cue(0.3, func() -> void: views[p.id].play_defeat())
+
+
+func _take_entrance() -> void:
+	length = 2.4
+	p.element = {"tide": 1, "ember": 2, "vane": 3, "warden": 1}.get(worn[0], 0)
+	cue(0.3, func() -> void: views[p.id].play_entrance(worn[0]))

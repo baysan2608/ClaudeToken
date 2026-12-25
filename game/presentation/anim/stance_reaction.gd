@@ -15,7 +15,7 @@ const S := FighterAnimRig.S
 ## Clip -> neutral frame at its end instead of its start.
 const CLIPS := {"hit_front": false, "hit_back": false, "hit_heavy": false, "stagger": false,
 	"evade_l": false, "evade_r": false, "evade_back": false, "evade_fwd": false,
-	"knockdown": false, "getup": true}
+	"knockdown": false, "knockdown_fwd": false, "getup": true, "getup_fwd": true}
 const MAX_RISE := 0.05               # m the hips may go above the stance (a hop, never standing up)
 
 ## The neutral frame of one clip, shared by every fighter.

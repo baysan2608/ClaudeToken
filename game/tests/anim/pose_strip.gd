@@ -1,8 +1,9 @@
 extends SceneTree
 ## Whole strips in one rendered frame per row: a clip sampled n times side by side, or several outfits side by side, on a bare
-## floor in the court's own light. Authored clips only (no runtime layers): for those use film.sh.
+## floor in the court's own light. Clip rows show the authored clip; live rows show a take of the animation lab with every
+## runtime layer (cloth, planted feet, springs), sampled n times and frozen side by side: a film strip for the price of a frame.
 ##   tools/scripts/godot.sh --render --resolution 1600x420 -s res://tests/anim/pose_strip.gd -- OUT.png ROW [ROW ...] [options]
-## ROW: clip[@from:to:count] | clip@t1,t2,.. | outfits (all six in their stances)
+## ROW: clip[@from:to:count] | clip@t1,t2,.. | live:take@from:to:count (anim_lab.gd) | outfits (all of them in their stances)
 ## --outfit=player,mason  one row set per outfit   --yaw=60  figures turned to the camera (0 = facing it, 180 = from behind)
 ## --theme=dusk|storm   --height=1.95 metres in view   --gap=1.15 metres between figures   --eye=1.2 camera height   --at=0.93 look-at height
 ## --stage=0 keeps the real court behind the figures (slow)
@@ -101,6 +102,9 @@ func _place(row: String, outfit: String) -> void:
 		for i in times.size():
 			who.append(outfit)
 			clips.append(clip)
+	if clip.begins_with("live:"):
+		_place_live(clip.substr(5), times, outfit)
+		return
 	for i in who.size():
 		var fv := FighterView.new()
 		root.add_child(fv)
@@ -125,3 +129,31 @@ func _place(row: String, outfit: String) -> void:
 
 static func span_end(row: String) -> bool:
 	return not row.contains("@") and row != "outfits"
+
+
+func _place_live(take: String, times: Array[float], outfit: String) -> void:
+	var lab: Node3D = load("res://tests/anim/anim_lab.gd").new()
+	lab.embedded = true
+	lab.take = take
+	lab.worn = [outfit, "mason"]
+	lab.visible = false
+	root.add_child(lab)
+	var live: FighterView = lab.views[lab.p.id]
+	for i in times.size():
+		while lab.t < times[i]:
+			lab.advance()
+		var fv := FighterView.new()
+		root.add_child(fv)
+		fv.setup(i, AnimLabTools.palette(outfit))
+		fv.set_outfit(AnimLabTools.outfit(outfit))
+		fv.rig.active = false
+		fv.position = Vector3((i - (times.size() - 1) * 0.5) * float(_opt.gap), live.position.y - lab.p.ground_y, 4)
+		fv.rotation.y = deg_to_rad(float(_opt.yaw)) + live.rotation.y - PI     # takes start facing -Z
+		fv.model.transform = live.model.transform
+		for b in live.skel.get_bone_count():
+			fv.skel.set_bone_pose(b, live.skel.get_bone_pose(b))
+		for m: ShaderMaterial in fv._surfaces.values():
+			m.set_shader_parameter("blink", live._shown_face.x)
+			m.set_shader_parameter("gaze", Vector2(live._shown_face.y, live._shown_face.z))
+		_views.append(fv)
+	lab.free()

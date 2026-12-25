@@ -26,9 +26,14 @@ enum S { HIPS, SPINE, CHEST, NECK, HEAD, SHO_L, UP_L, FORE_L, HAND_L, SHO_R, UP_
 	THIGH_L, SHIN_L, FOOT_L, TOE_L, THIGH_R, SHIN_R, FOOT_R, TOE_R, COUNT }
 const LEGS_FROM := S.THIGH_L
 
-const LOOK_YAW_MAX := 1.05           # rad (about 60 deg) away from where the clip points the head
-const LOOK_PITCH_MAX := 0.45
+const LOOK_YAW_MAX := 0.92           # rad (about 53 deg) away from where the clip points the head: collars and hood allow no more
+const LOOK_UP_MAX := 0.42
+const LOOK_DOWN_MAX := 0.34          # the chin meets the collar
+const HEAD_TURN_MAX := 1.15          # rad, head against chest, whatever clip and look add up to
+const GAZE_MAX := 0.42               # rad the eyes turn in the head
+const GAZE_UP_MAX := 0.22
 const LOOK_RATE := 7.0               # 1/s
+const GAZE_RATE := 22.0
 const MAX_DROP := 0.40               # m the pelvis may follow a low foot
 const REACH := 0.988                 # share of the leg length used before the pelvis gives way
 const LEAN_W := TAU * 1.9            # lean spring: rocks once past upright after a stop
@@ -95,6 +100,7 @@ var pelvis_shift := 0.0
 var reach_drop := 0.0
 var look_yaw := 0.0
 var look_pitch := 0.0
+var gaze := Vector2.ZERO             # rad the eyes are turned in the head: x + toward the character's left, y + up
 var hand_world := [Vector3.ZERO, Vector3.ZERO]   # [right, left] after all layers
 var hand_frame := -1
 var foot_goal := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])   # world ankle goals (debug, tests)
@@ -207,6 +213,7 @@ func reset() -> void:
 	reaction.neutral = null
 	look_yaw = 0.0
 	look_pitch = 0.0
+	gaze = Vector2.ZERO
 	look_w = 0.0
 	aim_w = 0.0
 	legs_w = 0.0
@@ -469,9 +476,11 @@ func _modify(sk: Skeleton3D) -> void:
 		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.35 + tired * 0.14) \
 		* HitReactor.quat(hits.head, 0.6) * gx
 	l[S.HEAD] = gn.inverse() * gx
-	_head_pos = hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST] + gc * _off[S.NECK] + gn * _off[S.HEAD]
+	var chest_p := hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST]
+	_head_pos = chest_p + gc * _off[S.NECK] + gn * _off[S.HEAD]
 	if dt > 0.0:
-		_track_look(gx, xf, dt)
+		var cf := gc * Vector3(0, 0, 1)
+		_track_look(gx, atan2(cf.x, cf.z), xf, dt)
 
 	# ---- 6. legs, write back
 	last_reach_error = 0.0
@@ -506,7 +515,7 @@ func _modify(sk: Skeleton3D) -> void:
 	sk.set_bone_pose_position(_bi[S.HIPS], _root_q.inverse() * (hp - _root_p))
 	if secondary and lod == 0 and AnimRigSettings.secondary:
 		secondary.update(sk, xf, xq, dt, hp, gh, _head_pos, gx, hp + gh * _off[S.THIGH_L], knee_l,
-			hp + gh * _off[S.THIGH_R], knee_r, floor_y)
+			hp + gh * _off[S.THIGH_R], knee_r, chest_p, chest_p + gc * _off[S.NECK], floor_y)
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	hand_frame = Engine.get_process_frames()
@@ -539,9 +548,10 @@ func _fold_elbow(fore: int) -> void:
 
 ## Head correction toward look_world, relative to where the animation already points the head.
 ## Clamped and low-passed (never a snap); applied from the next frame on.
-func _track_look(head_q: Quaternion, xf: Transform3D, dt: float) -> void:
+func _track_look(head_q: Quaternion, chest_yaw: float, xf: Transform3D, dt: float) -> void:
 	var want_yaw := 0.0
 	var want_pitch := 0.0
+	var eyes := Vector2.ZERO
 	if look_w > 0.004:
 		var fwd := head_q * _head_fwd
 		var to := xf.affine_inverse() * look_world - _head_pos
@@ -552,8 +562,16 @@ func _track_look(head_q: Quaternion, xf: Transform3D, dt: float) -> void:
 			var dy := wrapf(atan2(to.x, to.z) - cur_yaw, -PI, PI)
 			# Beyond comfortable reach the head lets go instead of straining at the limit.
 			var ease_off := 1.0 - smoothstep(1.7, 2.5, absf(dy))
+			var room := HEAD_TURN_MAX * signf(dy) - wrapf(cur_yaw - chest_yaw, -PI, PI)   # what the neck has left on that side
 			want_yaw = clampf(dy, -LOOK_YAW_MAX, LOOK_YAW_MAX) * look_w * ease_off
-			want_pitch = clampf(atan2(to.y, hl) - cur_pitch, -LOOK_PITCH_MAX, LOOK_PITCH_MAX) * look_w * ease_off
+			want_yaw = minf(want_yaw, maxf(room, 0.0)) if dy > 0.0 else maxf(want_yaw, minf(room, 0.0))
+			want_pitch = clampf(atan2(to.y, hl) - cur_pitch, -LOOK_DOWN_MAX, LOOK_UP_MAX) * look_w * ease_off
+			# The eyes are there first and carry whatever the head does not reach.
+			var rest_yaw := wrapf(atan2(to.x, to.z) - atan2(fwd.x, fwd.z), -PI, PI)
+			var rest_pitch := atan2(to.y, hl) - asin(clampf(fwd.y, -1.0, 1.0))
+			if absf(rest_yaw) < 1.5:
+				eyes = Vector2(clampf(rest_yaw, -GAZE_MAX, GAZE_MAX), clampf(rest_pitch, -GAZE_UP_MAX, GAZE_UP_MAX)) * minf(look_w * 1.3, 1.0)
+	gaze = gaze.lerp(eyes, 1.0 - exp(-GAZE_RATE * dt))
 	var k := 1.0 - exp(-LOOK_RATE * dt)
 	look_yaw = lerpf(look_yaw, want_yaw, k)
 	look_pitch = lerpf(look_pitch, want_pitch, k)
