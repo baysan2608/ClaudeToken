@@ -75,11 +75,11 @@ These are ratios from a processor, not frame times from a phone. Half precision 
 Repeat it with `tools/blender_env/bench_court.gd`; its header explains how to compare against an older commit. Run both at the same time:
 on a shared machine separate runs differ by up to a third.
 
-| Budget | limit | Quarter Court | cistern |
-|---|---|---|---|
-| Draw calls per view | 90 | 27-61 | 33-74 |
-| Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k |
-| Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) |
+| Budget | limit | Quarter Court | cistern | Kiln Yard |
+|---|---|---|---|---|
+| Draw calls per view | 90 | 27-61 | 33-74 | 32-79 |
+| Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k | 55-120 k |
+| Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) | 5-14 ms |
 
 
 ### Themes and further arenas
@@ -182,7 +182,8 @@ a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two qu
 (inlay only). `mouth()` builds a fire: soot-black throat, ember bed, flames at the back, brick ring, bars. All of it lies behind the collision plane; what
 glows is `env_mouth`, one opaque read of moving noise, and the light it throws is baked. Outside stand bottle kilns, beehive domes, a climbing kiln,
 the smithy and drying sheds. `mark_kiln` are fires, `mark_hang` the lanterns strung over the yard, `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for
-all of them (`env_smoke`). No light in the yard is a real light except the moon. The brick set is `brick`, the paving `yard` (`tools/textures/kiln_sets.py`):
+all of them (`env_smoke`). The moon is the only real light on the court itself. Fighters and stones, which the bake cannot reach, get three weak lamps without shadows (`fill` in `LOOKS`): the court lies on
+visual layer 11 (`COURT_LAYER`), which these lamps skip. Effect lights still reach it. The brick set is `brick`, the paving `yard` (`tools/textures/kiln_sets.py`):
 the paving is pale and nearly grey, because in the dark it is what every fighter is read against.
 
 **Light.** The sun and its shadows are real time. Sky occlusion, one sun bounce and lamp light are baked with Cycles into
