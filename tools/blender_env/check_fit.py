@@ -4,7 +4,7 @@
   python tools/blender_env/check_fit.py [lab|cistern]        after build_court.sh, which writes build/scratch/arena_<id>.json
 1. Nothing solid-looking stands proud of a collision box by more than LIMIT inside the space fighters use.
 2. The top and the four sides of every collision box are really covered by surface (worst gap between box and mesh).
-   A column may miss the upper part of its box by BREAK: broken tops slope, round shafts leave the corners. Its plinth marks the box.
+   A broken column may miss its box by BREAK: tops slope, flutes have split off, round shafts leave the corners. Its plinth marks the box.
 3. Shadow stand-ins stay behind the surfaces they stand for: seen from any sunlit point, a caster closer than SELF along the sun ray
    may only hide what the masonry hides from the sun as well. Otherwise the near shadow split, whose bias is small, darkens or stipples that surface.
 4. Banners never touch the pole or wall behind them: the vertex motion of env_cloth.gdshader, replayed over ten minutes of wind.
@@ -23,7 +23,7 @@ ID = sys.argv[1] if len(sys.argv) > 1 else "lab"
 GLB = os.path.join(ROOT, "game/assets/environment/court_%s.glb" % ID)
 ARENA = os.path.join(ROOT, "build/scratch/arena_%s.json" % ID)
 LIMIT, COVER, FLOOR = 0.065, 0.10, 0.06      # metres; anything lower than FLOOR is paving relief
-BREAK = 0.34                                 # deepest fall of a broken column top
+BREAK = 0.20                                 # broken columns: 15 cm of fall or bite, up to 20 cm at the corners of the box, which a round shaft leaves
 SUN = np.array([-0.80, 0.52, 0.32]) / np.linalg.norm([-0.80, 0.52, 0.32])      # court -> sun, as in ArenaView.THEMES
 SELF, SHARE = 0.40, 0.01                    # how near a caster counts as standing in for the surface itself; share of points allowed to fail (contact faces between blocks)
 SOFT = ("foliage", "cloth", "flow")

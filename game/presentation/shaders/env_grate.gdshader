@@ -43,7 +43,9 @@ void fragment() {
 	vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 	vec2 px = fwidth(p);
 	float far = smoothstep(0.30, 0.95, px.y / PITCH);
-	float bar = mix(stripes(p.y, PITCH, HALF, px.y), 2.0 * HALF / PITCH, far);
+	// bars finer than a pixel average out; every pair of them stays on as one broad, soft stripe, so range does not turn the grating into a mat
+	float pair = (stripes(p.y, 2.0 * PITCH, 0.5 * PITCH, px.y) - 0.5) * (1.0 - smoothstep(0.6, 1.3, px.y / (2.0 * PITCH)));
+	float bar = mix(stripes(p.y, PITCH, HALF, px.y), 0.42 + 0.84 * pair, far);
 	// ray going down between two bars: how deep until it meets the flank of the next one
 	float z = (fract(p.y / PITCH + 0.5) - 0.5) * PITCH;
 	float slant = v.z / max(v.y, 0.05);                  // z travelled per metre of depth, against the view
@@ -68,15 +70,20 @@ void fragment() {
 	mediump float crown = mix(1.0 - smoothstep(0.2, 0.9, abs(z) / HALF), 0.6, smoothstep(0.05, 0.25, px.y / PITCH));
 	mediump vec3 m = BRONZE * (0.40 + 1.3 * lum);
 	m = mix(m, VERDIGRIS * (0.45 + lum), clamp(0.22 + 0.7 * hollow - 0.25 * crown, 0.0, 0.85));
+	m = mix(m, BRONZE * (0.80 + 0.45 * lum), 0.75 * far);      // at range: warm bronze, not the average of bronze and verdigris
 	mediump float strap = stripes(p.x + STRAP * 0.5, STRAP, STRAP_HALF, px.x);
-	crown = mix(crown, 0.9, strap);
+	crown = mix(crown, 0.9 - 0.35 * far, strap);
 	m *= 0.75 + 0.55 * crown;
 	bar = max(bar, strap);
+	shaft = mix(shaft, vec3(dot(shaft, vec3(0.3, 0.6, 0.1))) * 0.8, 0.5 * far);      // and dark, not green, between them
 	mediump vec3 side = mix(m * (amb * 0.30 + v_gi * 0.4), shaft, 0.45 + 0.35 * far);      // flanks are lit from below, by the water
 	mediump vec3 under = mix(shaft, side, max(flank * (1.0 - far * 0.35), rod));
 	// polished tops mirror the low sky; this is not averaged away with the bars, so at range the deck still gleams like metal
 	mediump float f2 = graze * graze;
-	mediump vec3 sheen = amb * vec3(1.0, 0.82, 0.52) * (0.04 + 0.42 * f2 * f2) * (0.55 + 0.45 * crown) * (1.0 + 0.6 * wetness) * (1.0 - 0.6 * hollow);
+	mediump vec3 sheen = amb * vec3(1.0, 0.70, 0.38) * (0.04 + 0.26 * f2 * f2) * (0.55 + 0.45 * crown) * (1.0 + 0.6 * wetness) * (1.0 - 0.6 * hollow);
+	// the brightest strip of low sky slides along the bars with the viewer: the glint that tells metal from stone
+	mediump float glint = 1.0 / (1.0 + 45.0 * v.x * v.x);
+	sheen += amb * vec3(1.0, 0.66, 0.34) * (0.50 * f2 * glint * glint * (0.35 + 0.65 * crown) * (1.0 - 0.6 * hollow * (1.0 - far)));
 	ALBEDO = m * bar * v_fog.a;
 	v_gloss = bar * (0.4 + 0.6 * crown) * (1.0 - 0.7 * hollow);
 	EMISSION = mix(under, m * (amb * 0.8 + v_gi) + sheen, bar) * v_fog.a + v_fog.rgb;

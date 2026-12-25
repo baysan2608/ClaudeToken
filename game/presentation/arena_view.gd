@@ -306,7 +306,7 @@ func _build_light() -> void:
 	sun.light_energy = t.sun_energy
 	sun.light_angular_distance = 0.0
 	sun.light_specular = 0.7
-	sun.shadow_blur = 1.0 + 0.5 * float(t.sun_size)
+	sun.shadow_blur = 0.5 + 0.2 * float(t.sun_size)      # about two texels: more only spreads the filter's dither
 	sun.shadow_bias = 0.035
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_opacity = 1.0 if theme == "dusk" else 0.68

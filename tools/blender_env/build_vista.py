@@ -224,10 +224,11 @@ THEMES = {
     # sun, ambient, haze away from / toward the sun, haze distance (m), cloud-sea light and shade, cloud amount
     "dusk": dict(sun=(1.95, 1.04, 0.48), amb=(0.28, 0.36, 0.55), haze=(0.66, 0.48, 0.47), glow=(1.15, 0.66, 0.36), dist=4000.0,
                  lit=(1.22, 0.86, 0.60), shade=(0.47, 0.40, 0.52), cloud=1.0),
-    # storm: the air takes its colour from the sky at the same elevation (ArenaView horizon, mid; cloud lit, shade), darker by `air` = (at the
-    # foot, on the upper rock), and lies thick only around the foot: mesas stand as solid slate shapes in front of a paler sky
-    "storm": dict(sun=(0.10, 0.12, 0.14), amb=(0.27, 0.345, 0.43), grey=0.65, haze=(0.34, 0.41, 0.47), glow=(0.46, 0.50, 0.51), dist=2600.0,
-                  lit=(0.40, 0.455, 0.50), shade=(0.21, 0.26, 0.32), cloud=1.5, air=(0.90, 0.74), thin=0.22,
+    # storm: every mesa is one `slate` value from rim to horizon, a little paler with distance (`far`), with `relief` of the rock's own light and
+    # shade left in it; mist takes at most `mist` of the colour, below `foot` degrees. The cloud sea lies low and dark (`sink`: degrees lower
+    # than at dusk), so the rock stands on the ground instead of floating on a pale bank. `sky`: ArenaView horizon, mid; cloud lit, shade.
+    "storm": dict(haze=(0.190, 0.222, 0.258), glow=(0.215, 0.245, 0.275), dist=2600.0, lit=(0.200, 0.236, 0.275), shade=(0.115, 0.138, 0.168), cloud=1.3, sink=3.6,
+                  slate=(0.060, 0.070, 0.083), relief=0.50, far=0.20, mist=0.38, foot=1.7,
                   sky=((0.40, 0.440, 0.465), (0.120, 0.152, 0.198), (0.350, 0.405, 0.460), (0.058, 0.074, 0.105))),
 }
 
@@ -240,7 +241,7 @@ def sky_band(th, lat):
     return lerp(c, lerp(shade, lit, 0.5), (0.65 * (0.35 + 0.65 * smooth(0.0, 0.10, h)))[..., None])
 
 
-def cloud_layers(lat):
+def cloud_layers(lat, sink=0.0):
     """The sea of evening cloud: three billowing banks at different distances. Returns (distance, coverage, light) each."""
     out = []
     for i, (dist, top, scale, seed) in enumerate(((5200, 5.0, 22, 31), (2050, 3.5, 15, 32), (780, 1.9, 9, 33))):
@@ -249,13 +250,25 @@ def cloud_layers(lat):
         fine = spectral(n, seed + 5, 2.0, scale * 5, scale * 60, aniso=(1.4, 1.0))[:H] - 0.5
         b1 = 1 - np.sqrt(raw ** 2 * 4 + 0.004) - 0.30 * np.abs(fine)                                                         # billows: rounded lobes, creased valleys
         env = spectral(n, seed + 9, 1.6, 3, 30)[n // 2][None, :]
-        f = (top + (env - 0.5) * 6.0 + (b1 - 0.4) * 3.6) - lat                                                # degrees below the cloud top
+        f = (top - sink + (env - 0.5) * (6.0 if sink == 0 else 3.0) + (b1 - 0.4) * 3.6) - lat                                                # degrees below the cloud top
         cov = smooth(-0.1, 1.1, f)
         body = ndi.gaussian_filter(f + b1 * 3.0, (n / 900, n / 900), mode=("nearest", "wrap"))
         gy = np.gradient(body, axis=0) * n / 2048
         light = np.clip(0.42 + gy * 1.5 - 0.05 * np.maximum(f, 0), 0, 1) * smooth(9.0, 0.0, f) + 0.12
         out.append((dist, cov, np.clip(light, 0, 1)))
     return out
+
+
+def slate(th, lum, al, dist, lat):
+    """Rock under a storm sky: a flat dark shape. Light and shade of the render stay as relief, its upright streaks mostly smoothed out."""
+    solid = (al > 0.5).astype(float)
+    blur = lambda a, *s: ndi.gaussian_filter(a * solid, s, mode=("nearest", "wrap")) / np.maximum(ndi.gaussian_filter(solid, s, mode=("nearest", "wrap")), 1e-3)
+    lum = lerp(lum, blur(lum, 0.6, 9.0), 0.8)                      # along the beds: calms the streaks, keeps the ledges
+    d = np.clip(lum / np.maximum(blur(lum, 28.0, 60.0), 1e-3) - 1, -0.35, 0.6)
+    c = np.array(th["slate"]) * (1 + th["relief"] * d)[..., None]
+    band = np.broadcast_to(sky_band(th, lat), c.shape)
+    c = lerp(c, band, (th["far"] * smooth(900.0, 4800.0, np.minimum(dist, 9e3)))[..., None])
+    return lerp(c, np.array(th["haze"]), (th["mist"] * smooth(th["foot"], 0.0, lat) * np.ones_like(al))[..., None])
 
 
 def composite(name, th):
@@ -271,18 +284,15 @@ def composite(name, th):
     glow = (0.5 + 0.5 * sd) ** 4
     haze = lerp(np.array(th["haze"]), np.array(th["glow"]), glow[:, None])[None]
     warm = lerp(1.0, np.array(th["glow"]) / np.mean(th["glow"]), (glow * 0.7)[:, None])[None]
-    col = sun * np.array(th["sun"]) + amb * np.array(th["amb"])
-    fog = (1 - np.exp(-np.minimum(dist, 2e4) / th["dist"]) * (0.55 + 0.45 * smooth(-1, 9, lat)))[..., None]
-    if "sky" in th:
-        up = smooth(1.0, 8.0, lat)
-        fog = fog * lerp(1.0, 1.0 - th["thin"], up)[..., None]
-        wet = np.array((0.88, 1.0, 1.12)) * col.mean(-1, keepdims=True)      # rain takes the warmth out of the rock
-        rgb = lerp(lerp(col, wet, th["grey"]), sky_band(th, lat) * lerp(*th["air"], up)[..., None], fog)
+    if "slate" in th:
+        rgb = slate(th, sun.mean(-1) * 0.25 + amb.mean(-1), al, dist, lat)
     else:
+        col = sun * np.array(th["sun"]) + amb * np.array(th["amb"])
+        fog = (1 - np.exp(-np.minimum(dist, 2e4) / th["dist"]) * (0.55 + 0.45 * smooth(-1, 9, lat)))[..., None]
         rgb = lerp(col, haze, fog)
     rock, front_c = np.ones_like(al), np.zeros_like(rgb)        # rock transmittance and cloud standing in front of it
     bg, bg_a = np.zeros_like(rgb), np.zeros_like(al)            # cloud against open sky (premultiplied)
-    for cd, cov, light in cloud_layers(lat):
+    for cd, cov, light in cloud_layers(lat, th.get("sink", 0.0)):
         cov = np.clip(cov * th["cloud"], 0, 1)
         c = lerp(np.array(th["shade"]), np.array(th["lit"]), light[..., None]) * warm
         c = lerp(c, haze, 1 - math.exp(-cd / (th["dist"] * 1.6)))
