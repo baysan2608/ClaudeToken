@@ -3,14 +3,14 @@
     "duration": 2.0,
     "loop": true,
     "contact": null,
-    "notes": "Relaxed bladed ready stance: breathing, slow weight shift, hands open and loose; feet planted.",
+    "notes": "Relaxed bladed ready stance: the ribs open and the shoulders ride up on the breath, sink on the way out; the weight drifts onto the lead leg and back. Feet planted.",
     "frames": 60
   },
   "stance_earth": {
     "duration": 2.0,
     "loop": true,
     "contact": null,
-    "notes": "Wide low horse stance; slow heavy breathing, feet planted.",
+    "notes": "Wide low square stance; one slow heavy breath, the palms press down as it goes out. Feet planted.",
     "frames": 60
   },
   "stance_water": {
@@ -66,7 +66,7 @@
     "duration": 0.9,
     "loop": true,
     "contact": null,
-    "notes": "Backpedal with guard up, toe-first contacts. In-place loop for ground speed 1.0 m/s: stride 0.90 m per cycle (two steps of 0.45 m); stance footprints move backwards at exactly 1.0 m/s, so feet do not skate when the root moves at that speed (scale playback by actual_speed / 1.0). Hips are lowered automatically wherever a planted leg would overstretch.",
+    "notes": "Backpedal: low, the trunk kept forward over the hips, wide feet that reach back toe first; the lead hand measures the distance. In-place loop for ground speed 1.0 m/s: stride 0.90 m per cycle (two steps of 0.45 m); stance footprints move backwards at exactly 1.0 m/s, so feet do not skate when the root moves at that speed (scale playback by actual_speed / 1.0). Hips are lowered automatically wherever a planted leg would overstretch.",
     "frames": 27
   },
   "evade_l": {
@@ -143,7 +143,7 @@
     "duration": 0.3667,
     "loop": false,
     "contact": 0.0667,
-    "notes": "Sharp cross-body parry with hip turn; contact = hand meets the strike.",
+    "notes": "Sharp cross-body parry thrown by the hip; contact = hand meets the strike.",
     "frames": 11
   },
   "earth_wall": {
@@ -157,43 +157,57 @@
     "duration": 0.3667,
     "loop": false,
     "contact": 0.0667,
-    "notes": "Hit from the front: chest and head snap back, arms jerk up; feet planted. contact = impact frame.",
+    "notes": "Hit from the front: the hips are knocked back under a folding trunk, the lead shoulder is driven round, then the head whips back. Feet planted, weight on the heels. contact = impact frame.",
     "frames": 11
   },
   "hit_back": {
     "duration": 0.3667,
     "loop": false,
     "contact": 0.0667,
-    "notes": "Hit from behind: arches back, head thrown up, arms swing back; feet planted.",
+    "notes": "Hit from behind: the hips are pushed out in front, the back arches, then the trunk tips over the lead leg and is caught.",
     "frames": 11
   },
   "hit_heavy": {
     "duration": 0.6,
     "loop": false,
     "contact": 0.1,
-    "notes": "Big balance loss: thrown back, front foot leaves ground, arms fling wide, stumbles forward and recovers.",
+    "notes": "Big balance loss: folded over the blow and shoved back, the rear foot has to step to catch the weight, the trunk whips open over it with one arm flung wide, sinks into the step and pushes back up.",
     "frames": 18
   },
   "knockdown": {
     "duration": 0.7,
     "loop": false,
     "contact": 0.0667,
-    "notes": "Struck, tumbles backward, slams the ground (~0.55 s) and settles lying on the back; ends on LYING pose. contact = first impact. Body extends ~0.9 m behind and ~0.7 m ahead of root.",
+    "notes": "Folded over the blow, swept off both feet, legs whip up as the back comes down with the chin tucked, arms slap the ground (0.57 s), heel drops last. Ends lying on the back. contact = first impact. Body extends ~0.9 m behind and ~0.7 m ahead of root.",
     "frames": 21
   },
   "getup": {
     "duration": 0.8,
     "loop": false,
     "contact": null,
-    "notes": "Lying on back -> heels pulled in -> sit-up -> squat -> stand into the idle ready pose. Feet planted on the idle spots from 0.17 s. contact = null.",
+    "notes": "On the back: knees tucked clear of the floor (the game turns the body in these frames), up over the left hand, weight rolled onto the feet, driven up from a low crouch and settled into the ready pose. Feet planted on the idle spots from 0.3 s. contact = null.",
     "frames": 24
   },
   "stagger": {
     "duration": 0.5,
     "loop": false,
     "contact": 0.1,
-    "notes": "Off-balance wobble in place: arms out, knees give, foot re-plants. Light reaction.",
+    "notes": "Guard broken: rocked back and sideways, one foot re-plants, the knees give and the weight is found again.",
     "frames": 15
+  },
+  "knockdown_fwd": {
+    "duration": 0.7,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Struck from behind: the back arches, the feet cannot keep up, he pitches forward, breaks the fall with both forearms and lands on the chest (0.57 s); the heels kick up and drop last. Ends face down. Body extends ~1.0 m ahead of and ~0.7 m behind root.",
+    "frames": 21
+  },
+  "getup_fwd": {
+    "duration": 0.8,
+    "loop": false,
+    "contact": null,
+    "notes": "Face down: hands under the shoulders, pushed up, one foot drawn under, then the other, up out of a crouch into the ready pose. contact = null.",
+    "frames": 24
   },
   "earth_lift": {
     "duration": 0.4,
@@ -206,14 +220,14 @@
     "duration": 0.4667,
     "loop": false,
     "contact": 0.1667,
-    "notes": "Driving straight punch/push with the right hand; hips drive forward, feet planted. contact = fist lands (0.17 s).",
+    "notes": "Straight fist from the hip: the wide base sinks onto the rear leg, then hips and shoulders turn square through it while the other fist is pulled back; feet planted. contact = fist lands (0.17 s).",
     "frames": 14
   },
   "earth_heavy": {
     "duration": 0.8,
     "loop": false,
     "contact": 0.4667,
-    "notes": "Scoop low, heave overhead, drive forward-down; contact at the end of the heave (0.47 s). Starts/ends in earth stance.",
+    "notes": "Scoop from the ground, heave overhead with the whole back open, drop the hips and drive it forward-down; contact at the end of the heave (0.47 s). Starts/ends in earth stance.",
     "frames": 24
   },
   "earth_hold": {
@@ -227,7 +241,7 @@
     "duration": 0.5,
     "loop": false,
     "contact": 0.3667,
-    "notes": "Flowing S-curve pull from low-and-back to high-and-forward; contact = water released at the top (0.37 s).",
+    "notes": "A wave through the body: sunk low over the rear leg with both palms under the water, rolled up through hips, back and shoulders until the arms carry it high in front; contact = water released at the top (0.37 s).",
     "frames": 15
   },
   "water_hold": {
@@ -241,7 +255,7 @@
     "duration": 0.5,
     "loop": false,
     "contact": 0.2333,
-    "notes": "Wide horizontal arm arc (right arm) with torso whip; contact = arm sweeps through the front (0.23 s).",
+    "notes": "A whole circle: weight rolls back over the rear hip with the arm trailing behind, sinks through and swings up over the lead hip, the other arm opening behind as counterweight; contact = arm sweeps through the front (0.23 s).",
     "frames": 15
   },
   "water_freeze": {
@@ -262,7 +276,7 @@
     "duration": 0.3,
     "loop": false,
     "contact": 0.1,
-    "notes": "Quick lead-hand jab, hips and shoulder snap forward; contact = fist extension (0.1 s).",
+    "notes": "Lead-hand jab thrown by the whole body: the weight drops onto the rear leg with the fist at the chin, then hip, shoulder and fist shoot down one line with the rear heel driven up. contact = fist extension (0.1 s).",
     "frames": 9
   },
   "fire_charge": {
@@ -276,7 +290,7 @@
     "duration": 0.4,
     "loop": false,
     "contact": 0.1,
-    "notes": "Double palm strike from the chambered pose; contact = palms land (0.1 s). Ends in fire stance.",
+    "notes": "Double palm strike from the chambered pose, the whole body behind it in one straight line from the rear heel; contact = palms land (0.1 s). Ends in fire stance.",
     "frames": 12
   },
   "heat_draw": {
@@ -311,14 +325,14 @@
     "duration": 0.3667,
     "loop": false,
     "contact": 0.0667,
-    "notes": "Right-hand two-finger thrust; contact = fingertips land (0.07 s). Ends in a ready pose.",
+    "notes": "Right-hand two-finger thrust: the ring collapses behind the ear, the other fist is pulled to the hip as the arm shoots out; contact = fingertips land (0.07 s).",
     "frames": 11
   },
   "air_push": {
     "duration": 0.3667,
     "loop": false,
     "contact": 0.1333,
-    "notes": "Two-hand open palm push with a small pivot of the hips; stays on the balls of the feet; contact = palms release (0.13 s).",
+    "notes": "A turn that becomes a push: the hips wind away on the ball of the rear foot, spin back and carry both open palms out, rising onto the toes; contact = palms release (0.13 s).",
     "frames": 11
   },
   "air_gust": {
@@ -327,5 +341,68 @@
     "contact": 0.3667,
     "notes": "Big push: coil the torso ~105 deg to the left (hips 30 + spine/chest 75, feet planted), unwind through the front into a two-palm drive; contact = palms drive forward (0.37 s). Total yaw change 105 to -10 deg, ends in air stance.",
     "frames": 18
+  },
+  "victory": {
+    "duration": 2.4,
+    "loop": false,
+    "contact": null,
+    "notes": "Win: lets the breath go, tightens a wrist wrap, squares up and lifts the chin. The game turns the fighter to the camera. Ends in the pose victory_hold loops.",
+    "frames": 72
+  },
+  "victory_hold": {
+    "duration": 3.0,
+    "loop": true,
+    "contact": null,
+    "notes": "Stands at ease, chest open, breathing. Loops.",
+    "frames": 90
+  },
+  "defeat": {
+    "duration": 1.2,
+    "loop": false,
+    "contact": null,
+    "notes": "Beaten: the legs give, down on one knee with a forearm on the other and one hand on the ground, head hanging. Ends in the pose defeat_hold loops.",
+    "frames": 36
+  },
+  "defeat_hold": {
+    "duration": 2.0,
+    "loop": true,
+    "contact": null,
+    "notes": "On one knee, getting the breath back. Loops.",
+    "frames": 60
+  },
+  "entrance_mason": {
+    "duration": 1.8,
+    "loop": false,
+    "contact": 0.5333,
+    "notes": "Mason: stamps his ground, opens the shoulders and drives fist into palm.",
+    "frames": 54
+  },
+  "entrance_tide": {
+    "duration": 2.0,
+    "loop": false,
+    "contact": null,
+    "notes": "Tide: one long unbroken figure of eight that rolls from hip to hip and pours down into her stance.",
+    "frames": 60
+  },
+  "entrance_ember": {
+    "duration": 1.5,
+    "loop": false,
+    "contact": 0.3,
+    "notes": "Ember: right, left, back into the guard with a snap of the shoulders; cannot wait.",
+    "frames": 45
+  },
+  "entrance_vane": {
+    "duration": 1.8,
+    "loop": false,
+    "contact": null,
+    "notes": "Vane: winds up, turns onto one foot with the arms out like a weathercock finding the wind, and lets himself down again.",
+    "frames": 54
+  },
+  "entrance_warden": {
+    "duration": 2.0,
+    "loop": false,
+    "contact": 1.4,
+    "notes": "Warden: gathers both open hands slowly to the sky, then presses it all down in one stroke.",
+    "frames": 60
   }
 }

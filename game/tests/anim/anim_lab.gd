@@ -1,7 +1,9 @@
 extends Node3D
 ## Animation lab: drives real sim fighters through short scripted takes and films them close up, so
 ## the runtime layers can be judged frame by frame. Not part of the game.
-##   game/tests/anim/film.sh <take> <outdir> [fps] [every] [-- --view=side|front|34|back --markers --plain --tails ...]
+##   game/tests/anim/film.sh <take> <outdir> [fps] [every] [-- --view=side|front|34|back|game --markers --plain --tails ...]
+## --stage: only the fighters on a bare floor in the court's light (many times faster to render), --theme=storm the other court's.
+## --outfit=<id>, --rival-outfit=<id>: who is filmed (player, mason, tide, ember, vane, warden, dummy).
 ## Interactive: tools/scripts/godot.sh res://tests/anim/anim_lab.tscn -- --take=run --animdebug
 
 var world: CombatWorld                 # read by FighterView, like Game's
@@ -25,6 +27,9 @@ var _who := 0
 func _ready() -> void:
 	var plain := false
 	var tails := false
+	var stage := false
+	var theme := "dusk"
+	var worn := ["player", "mason"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--take="):
 			take = a.substr(7)
@@ -40,12 +45,23 @@ func _ready() -> void:
 			tails = true
 		elif a == "--rival":
 			_who = 1
+		elif a == "--stage":
+			stage = true
+		elif a.begins_with("--theme="):
+			theme = a.substr(8)
+		elif a.begins_with("--outfit="):
+			worn[0] = a.substr(9)
+		elif a.begins_with("--rival-outfit="):
+			worn[1] = a.substr(15)
 	AnimRigSettings.set_all(not plain)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	world = h.w
 	var av := ArenaView.new()
+	av.theme = theme
 	add_child(av)
-	av.build(world.arena, 2)
+	av.build(world.arena, 1 if stage else 2)
+	if stage:
+		AnimLabTools.bare_stage(av, self)
 	add_child(cam)
 	cam.fov = 34.0
 	p = h.actor("P", Vector3(0, 0, 4), 0, {"magma": true, "lightning": true}, Sim.Element.EARTH)
@@ -54,7 +70,9 @@ func _ready() -> void:
 	for a in world.actors:
 		var fv := FighterView.new()
 		add_child(fv)
-		fv.setup(a.id, (Game.PLAYER_COLORS if a == p else Game.RIVAL_COLORS).duplicate())
+		var id: String = worn[0 if a == p else 1]
+		fv.setup(a.id, AnimLabTools.palette(id))
+		fv.set_outfit(AnimLabTools.outfit(id))
 		if tails:
 			AnimTestRig.add_chains(fv.skel, true)
 			fv.rig.bind_secondary(fv.skel)

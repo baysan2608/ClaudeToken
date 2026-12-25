@@ -33,6 +33,7 @@ const RISE_TURN := Vector2(0.42, 0.98)   # share of the getup clip in which it t
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
 const CONTACT_HOLD := 0.30            # playback speed of a jab held out at contact
 const DEFAULT_OUTFIT := "player"
+const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair"]   # order of the shader's tints
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
 ## detected by comparing numbers, so nothing is allocated per frame.
@@ -62,6 +63,8 @@ var _hand_l := -1
 var _lean := 0.0
 var _fallback_parts := {}
 var _mats := {}                       # slot name + source material id -> this fighter's material
+var _surfaces := {}                   # shared ShaderMaterial of the model -> this fighter's copy
+var _faces: Array[ShaderMaterial] = []   # those with eyes on them (blink, gaze)
 var _outfit_meshes: Array[MeshInstance3D] = []
 
 # ---- runtime layer inputs
@@ -114,6 +117,7 @@ func setup(id: int, palette: Dictionary) -> void:
 		_collect_outfits(model)
 		_show_default_outfit()
 		_recolor(model)
+		_tint()
 		if skel:
 			_hand_r = skel.find_bone("hand.R")
 			_hand_l = skel.find_bone("hand.L")
@@ -150,13 +154,22 @@ func _find(n: Node, cls: String) -> Node:
 
 # ------------------------------------------------------------------ look: colours and outfits
 
-## Tints every mesh of the model (base body and all outfits, shown or not). Materials are matched by
-## slot name (skin, cloth_main, cloth_accent, wraps, hair) and shared between this fighter's meshes.
+## Tints every mesh of the model. The merged surfaces (fighter_surface.gdshader) take one tint per slot; plain materials are
+## matched by slot name (skin, cloth_main, cloth_accent, wraps, hair). Materials are shared between this fighter's meshes.
 func _recolor(n: Node) -> void:
 	var mi := n as MeshInstance3D
 	if mi != null and mi.mesh != null:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for i in mi.mesh.get_surface_count():
+			var sm := mi.mesh.surface_get_material(i) as ShaderMaterial
+			if sm != null:
+				var own: ShaderMaterial = _surfaces.get(sm)
+				if own == null:
+					own = sm.duplicate() as ShaderMaterial
+					_surfaces[sm] = own
+					if sm.get_shader_parameter("eye_axes") != null:
+						_faces.append(own)
+				mi.set_surface_override_material(i, own)
+				continue
 			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
 			if m == null or not colors.has(m.resource_name):
 				continue
@@ -173,8 +186,19 @@ func _recolor(n: Node) -> void:
 		_recolor(c)
 
 
+func _tint() -> void:
+	if _surfaces.is_empty():
+		return
+	var t := PackedColorArray((_surfaces.keys()[0] as ShaderMaterial).get_shader_parameter("tint")).duplicate()
+	for i in SLOTS.size():
+		t[i] = colors.get(SLOTS[i], t[i])
+	for m: ShaderMaterial in _surfaces.values():
+		m.set_shader_parameter("tint", t)
+
+
 func set_accent(c: Color) -> void:
 	colors["cloth_accent"] = c
+	_tint()
 	if model:
 		for key: String in _mats:
 			if key.begins_with("cloth_accent:"):
