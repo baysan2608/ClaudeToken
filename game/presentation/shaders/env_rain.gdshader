@@ -22,7 +22,7 @@ void vertex() {
 	vec3 dir = normalize(vel);
 	vec3 across = normalize(cross(dir, p - cam)) * (0.0030 + 0.00055 * d);
 	vec3 q = p + across * VERTEX.x + dir * VERTEX.y * length(vel) * stretch * 0.5;
-	v_a = strength * smoothstep(1.4, 3.5, d) * smoothstep(11.0, 6.0, d) * (0.5 + 0.5 * c.w);
+	v_a = strength * smoothstep(1.4, 3.5, d) * (1.0 - smoothstep(6.0, 11.0, d)) * (0.5 + 0.5 * c.w);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(q, 1.0);
 }
 

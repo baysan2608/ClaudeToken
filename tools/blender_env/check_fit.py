@@ -4,7 +4,10 @@
   python tools/blender_env/check_fit.py [lab|cistern]        after build_court.sh, which writes build/scratch/arena_<id>.json
 1. Nothing solid-looking stands proud of a collision box by more than LIMIT inside the space fighters use.
 2. The top and the four sides of every collision box are really covered by surface (worst gap between box and mesh).
-3. Banners never touch the pole or wall behind them: the vertex motion of env_cloth.gdshader, replayed over ten minutes of wind.
+   A column may miss the upper part of its box by BREAK: broken tops slope, round shafts leave the corners. Its plinth marks the box.
+3. Shadow stand-ins stay behind the surfaces they stand for: seen from any sunlit point, a caster closer than SELF along the sun ray
+   may only hide what the masonry hides from the sun as well. Otherwise the near shadow split, whose bias is small, darkens or stipples that surface.
+4. Banners never touch the pole or wall behind them: the vertex motion of env_cloth.gdshader, replayed over ten minutes of wind.
 Leaves and cloth are ignored in 1 (soft, on the walls) and reported separately. Exit code 1 on failure.
 """
 import json
@@ -20,6 +23,9 @@ ID = sys.argv[1] if len(sys.argv) > 1 else "lab"
 GLB = os.path.join(ROOT, "game/assets/environment/court_%s.glb" % ID)
 ARENA = os.path.join(ROOT, "build/scratch/arena_%s.json" % ID)
 LIMIT, COVER, FLOOR = 0.065, 0.10, 0.06      # metres; anything lower than FLOOR is paving relief
+BREAK = 0.34                                 # deepest fall of a broken column top
+SUN = np.array([-0.80, 0.52, 0.32]) / np.linalg.norm([-0.80, 0.52, 0.32])      # court -> sun, as in ArenaView.THEMES
+SELF, SHARE = 0.40, 0.01                    # how near a caster counts as standing in for the surface itself; share of points allowed to fail (contact faces between blocks)
 SOFT = ("foliage", "cloth", "flow")
 
 
@@ -83,6 +89,47 @@ def banners(half, winds=(("dusk", 1.0), ("storm", 2.3))):
     return bad
 
 
+def casters(mesh, half, boxes):
+    """Share of sunlit court surface that is wrongly shaded by a shadow stand-in in front of it."""
+    import bpy  # noqa: F401  (mathutils comes with it)
+    from mathutils.bvhtree import BVHTree
+    tris = lambda pick: [(v, f) for n, (v, f) in mesh.items() if pick(*n.split("__")[:2])]
+
+    def tree(parts):
+        o = np.cumsum([0] + [len(v) for v, _ in parts])
+        return BVHTree.FromPolygons(np.concatenate([v for v, _ in parts]).tolist(), np.concatenate([f + a for (_, f), a in zip(parts, o)]).tolist())
+    inside = lambda z, m: not (z.startswith("outside") or z == "rotor") and m not in SOFT + ("lamp",)
+    shadow, solid = tree(tris(lambda z, m: m == "shadow")), tree(tris(lambda z, m: m != "shadow" and inside(z, m)))
+    total, worst = 0, []
+    for name, (v, f) in mesh.items():
+        z, m = name.split("__")[:2]
+        if m == "shadow" or not inside(z, m) or m in ("floor", "basin", "grate"):
+            continue
+        t = v[f]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); area = np.linalg.norm(n, axis=1) / 2
+        lit = n @ SUN > 0.12 * 2 * area
+        if not lit.any():
+            continue
+        f = f[lit]; p = samples(v, f, 0.12)
+        k = np.repeat(np.arange(len(f)), np.ceil(area[lit] / 0.12 ** 2 * 3).astype(int) + 1)
+        p = p + (n[lit] / (2 * area[lit])[:, None])[k] * 0.004
+        keep = (np.abs(p[:, 0]) < half + 1.0) & (np.abs(p[:, 2]) < half + 1.0) & (p[:, 1] > 0.02) & (p[:, 1] < 3.45)
+        for _, mn, mx in boxes:      # faces turned to a wall a few centimetres away are never seen
+            keep &= ~np.all((p + (n[lit] / (2 * area[lit])[:, None])[k] * 0.14 > mn + 0.01) & (p + (n[lit] / (2 * area[lit])[:, None])[k] * 0.14 < mx - 0.01), axis=1) | (np.abs(p) > half)[:, [0, 2]].any(1)
+        p = p[keep]; total += len(p)
+        for q in p:
+            d = shadow.ray_cast(q, SUN, SELF)[3]
+            if d is not None and solid.ray_cast(q, SUN)[3] is None:
+                worst.append((name, d, q))
+    bad = len(worst) / max(total, 1)
+    print("shadow stand-ins in front of the sunlit surface: %.2f %% of %d points" % (100 * bad, total))
+    by = {}
+    for name, d, q in worst:
+        by.setdefault(name, []).append((d, tuple(np.round(q, 2))))
+    for name, w in sorted(by.items(), key=lambda q: -len(q[1]))[:6]:
+        w.sort(); print("   %-18s %5d points, e.g. %.3f m at %s" % (name, len(w), *w[len(w) // 2]))
+    return bad > SHARE
+
+
 def main():
     A = json.load(open(ARENA)); mesh = load(GLB); half = A["half_size"]
     boxes = [(s["name"], np.array(s["min"], float), np.array(s["max"], float)) for s in A["solids"]]
@@ -128,10 +175,10 @@ def main():
                 q = q[~inside]
                 if len(q):
                     worst = max(worst, tree.query(q)[0].max())
-        note = "" if worst <= COVER else "  (recessed: niches and wall bays are set back behind the box)" if name.endswith("_wall") and name != "cover_wall" else "  FAIL"
+        note = "" if worst <= COVER else "  (broken top)" if ID == "cistern" and name.startswith("pillar") and worst <= BREAK else "  (recessed: niches and wall bays are set back behind the box)" if name.endswith("_wall") and name != "cover_wall" else "  FAIL"
         bad += note.endswith("FAIL")
         print("%-12s farthest box point from visible surface %.3f m%s" % (name, worst, note))
-    return bad + banners(half)
+    return bad + casters(mesh, half, boxes) + banners(half)
 
 
 if __name__ == "__main__":

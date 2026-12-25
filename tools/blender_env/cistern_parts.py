@@ -186,48 +186,155 @@ def drum(k, mat, c, half, y0, y1, r=0.12, tone=0.5, turn=0.0, cap=True, step=0.3
     return pts
 
 
-def broken_top(k, mat, c, half, y0, mean, seed, r=0.12, amp=0.055, tone=0.6):
-    """Last drum, snapped off: fluted sides up to an uneven, faceted break. The break stays within a few centimetres of `mean`."""
-    rr = np.random.default_rng(seed)
-    pts, nrm = fluted(half, r)
-    n = len(pts)
-    dirn = rr.uniform(0, TAU)
-    ph = rr.uniform(0, TAU, 5)
+def doric(half, r, flutes=16, depth=0.026, seg=3):
+    """Section of a free-standing column: a square with corners so round that it reads as a round shaft, fluted all the way round.
+    Returns points, normals (x, z), counter-clockwise from +x."""
+    s = half - r
+    lens = [2 * s, r * math.pi / 2] * 4
+    total = sum(lens)
 
-    def height(x, z):
-        s = (x * math.cos(dirn) + z * math.sin(dirn)) / half
-        a = 0.45 * s + 0.35 * math.sin(6.1 * x / half + ph[0]) * math.cos(4.3 * z / half + ph[1]) + 0.30 * abs(math.sin(5.0 * (x + z) / half + ph[2])) - 0.12
-        return mean + amp * max(-1.6, min(1.0, a))
-    P, N, UV = [], [], []
-    per = np.concatenate([[0], np.cumsum([math.dist(pts[i], pts[(i + 1) % n]) for i in range(n)])])
+    def at(d):      # point and normal at arc length d from the middle of the +x side
+        d = (d + s) % total
+        for i in range(8):
+            if d <= lens[i] + 1e-12:
+                break
+            d -= lens[i]
+        a0 = (i // 2) * math.pi / 2
+        if i % 2 == 0:
+            p, n = (half, -s + d), (1.0, 0.0)
+        else:
+            a = d / r
+            p, n = (s + math.cos(a) * r, s + math.sin(a) * r), (math.cos(a), math.sin(a))
+        c, sn = math.cos(a0), math.sin(a0)
+        return np.array((p[0] * c - p[1] * sn, p[0] * sn + p[1] * c)), np.array((n[0] * c - n[1] * sn, n[0] * sn + n[1] * c))
+    pts, nrm = [], []
+    w, g = total / flutes, 0.010
+    for i in range(flutes):
+        for j in range(seg):
+            t = j / (seg - 1)
+            p, n = at(w * (i - 0.5) + g + (w - 2 * g) * t)
+            q = p - n * depth * (4 * t * (1 - t)) ** 0.8
+            v = n + np.array((-n[1], n[0])) * depth * 4 * (1 - 2 * t) / w * 0.9
+            pts.append(tuple(q)); nrm.append(tuple(v / np.linalg.norm(v)))
+    return pts, nrm
+
+
+def shaft(k, c, sec, y0, y1, tone, tops=None, bite=None, foot=0.016):
+    """Fluted drum from y0 to y1, or to one height per section point (tops). bite(x, z, y) -> metres broken out of the side there;
+    broken cells are faceted, and flat like cleaved stone. Returns the section's points at the top."""
+    pts, nrm = sec
+    n = len(pts)
     ring = [i % n for i in range(n + 1)]
-    hs = [height(*p) - 0.012 for p in pts]
-    for t in (0.0, 0.04, 0.5, 1.0):
-        f = 1 - 0.018 / half if t == 0.0 else 1.0
-        P.append([(c[0] + pts[i][0] * f, y0 + (hs[i] - y0) * t, c[1] + pts[i][1] * f) for i in ring])
-        N.append([(nrm[i][0], 0, nrm[i][1]) for i in ring]); UV.append([(per[j], -(y0 + (hs[i] - y0) * t)) for j, i in enumerate(ring)])
-    grid(k, mat, P, N, UV, tone)
-    # the break: rings towards the middle, flat shaded
-    V = [[(c[0] + pts[i][0], hs[i], c[1] + pts[i][1]) for i in range(n)]]
-    for f in (0.90, 0.62, 0.32):
-        V.append([])
+    per = np.concatenate([[0], np.cumsum([math.dist(pts[i], pts[(i + 1) % n]) for i in range(n)])])
+    closed = tops is None      # an unbroken drum ends in a chamfer that meets the next one
+    tops = [y1 - foot] * n if closed else tops
+    rows = [0.0, None] + list(np.linspace(0, 1, max(2, int(math.ceil((y1 - y0) / (0.17 if bite else 0.30)))) + 1)[1:]) + ([2.0] if closed else [])
+    P, N, UV, B = [], [], [], []
+    uo = float(k.r.random()) * 3
+    for a, t in enumerate(rows):
+        P.append([]); N.append([]); UV.append([]); B.append([])
+        for j, i in enumerate(ring):
+            end = t == 0.0 or t == 2.0
+            y = y0 + foot if t is None else y1 if t == 2.0 else y0 + (tops[i] - y0) * t
+            f = foot if end else 0.0
+            d = bite(pts[i][0], pts[i][1], y) if bite and a > 1 else 0.0
+            ln = math.hypot(*pts[i])
+            f = 1 - (f + d) / ln
+            P[-1].append((c[0] + pts[i][0] * f, y, c[1] + pts[i][1] * f)); B[-1].append(d > 0.012)
+            v = np.array((nrm[i][0], (-0.7 if a == 0 else 0.7) if end else 0.0, nrm[i][1])); N[-1].append(v / np.linalg.norm(v)); UV[-1].append((per[j] + uo, uo - y))
+    P, N, UV, B = (np.array(x) for x in (P, N, UV, B))
+    if not B.any():
+        grid(k, "dressed", P, N, UV, tone)
+    else:
+        for a in range(len(rows) - 1):
+            j = 0
+            while j < n:
+                cell = B[a:a + 2, j:j + 2].any()
+                e = j + 1
+                if not cell:
+                    while e < n and not B[a:a + 2, e:e + 2].any():
+                        e += 1
+                    grid(k, "dressed", P[a:a + 2, j:e + 1], N[a:a + 2, j:e + 1], UV[a:a + 2, j:e + 1], tone)
+                else:      # cleaved: two flutes' points at a time, one normal per triangle
+                    e = min(j + 2, n) if j + 2 <= n and B[a:a + 2, j + 1:j + 3].any() else j + 1
+                    q = [P[a, j], P[a, e], P[a + 1, e], P[a + 1, j]]
+                    for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+                        T = np.array(tri); m = np.cross(T[1] - T[0], T[2] - T[0])
+                        if m @ m < 1e-12:
+                            continue
+                        out = T.mean(0) - (c[0], T.mean(0)[1], c[1])
+                        if m @ out < 0:
+                            T, m = T[::-1], -m
+                        k.part("dressed").add(T, m / np.linalg.norm(m), T[:, [0, 1]] * 1.3, [(0, 1, 2)], float(k.r.uniform(0.75, 1.0)))
+                j = e
+    return P[-1, :n][:, [0, 2]] - np.array(c), P[-1, :n, 1]
+
+
+def fracture(k, c, rim, hs, height, rr):
+    """The break across the top of a shaft: rings from the rim to the middle, flat shaded."""
+    ang = lambda q: np.array([math.atan2(p[1], p[0]) for p in q])
+    R0 = [(np.array(p), h) for p, h in zip(rim, hs)]
+    rings = [R0]
+    for m, f, j in ((14, 0.80, 0.10), (6, 0.40, 0.18)):
+        ring = []
+        for i in range(m):      # few, irregular points: broad cleaved facets, not pleats
+            a = TAU * (i + rr.uniform(-0.28, 0.28)) / m
+            k0 = int(np.argmin(np.abs((ang(rim) - a + math.pi) % TAU - math.pi)))
+            q = np.array(rim[k0]) * f * rr.uniform(1 - j, 1 + j)
+            ring.append((q, height(*q) + rr.uniform(-0.016, 0.022)))
+        rings.append(ring)
+    q = np.array(rr.uniform(-0.05, 0.05, 2)); rings.append([(q, height(*q))])
+
+    def emit(*t):
+        T = np.array([(c[0] + q[0], h, c[1] + q[1]) for q, h in t]); m = np.cross(T[1] - T[0], T[2] - T[0])
+        if m @ m < 1e-12:
+            return
+        if m[1] < 0:
+            T, m = T[::-1], -m
+        k.part("dressed").add(T, m / np.linalg.norm(m), T[:, [0, 2]] * 1.3 + c[0], [(0, 1, 2)], float(rr.uniform(0.75, 1.0)))
+    for A, B in zip(rings[:-1], rings[1:]):      # sew two rings with different numbers of points together, always advancing the one that lags
+        for q in (A, B):
+            q.sort(key=lambda e: math.atan2(e[0][1], e[0][0]))
+        if len(B) == 1:
+            for i in range(len(A)):
+                emit(A[i], A[(i + 1) % len(A)], B[0])
+            continue
+        th = lambda q, i: math.atan2(q[i % len(q)][0][1], q[i % len(q)][0][0]) + TAU * (i // len(q))
+        i = j = 0
+        while i < len(A) or j < len(B):
+            if j >= len(B) or (i < len(A) and th(A, i + 1) <= th(B, j + 1)):
+                emit(A[i % len(A)], A[(i + 1) % len(A)], B[j % len(B)]); i += 1
+            else:
+                emit(A[i % len(A)], B[(j + 1) % len(B)], B[j % len(B)]); j += 1
+
+
+def shard(k, x, z, y, r, h, seed, mat="dressed"):
+    """Piece of a broken drum bedded in the paving: a low, irregular, chamfered slab, at most 5 cm high."""
+    rr = np.random.default_rng(seed)
+    n = int(rr.integers(5, 8))
+    a = np.sort((np.arange(n) + rr.uniform(-0.3, 0.3, n)) / n * TAU) + rr.uniform(0, TAU)
+    q = r * rr.uniform(0.65, 1.15, n) 
+    sq = rr.uniform(0.5, 0.8); t = rr.uniform(0, math.pi)
+    X = np.stack([np.cos(a) * q, np.sin(a) * q * sq], -1) @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]])
+    tilt = rr.uniform(-1, 1, 2); tilt = tilt / np.linalg.norm(tilt) * 0.45
+    H = h * (0.62 + (X @ tilt) / r * 0.8)
+    H = np.clip(H, 0.010, h)
+    lo = np.stack([x + X[:, 0], np.full(n, y - 0.01), z + X[:, 1]], -1)
+    up = np.stack([x + X[:, 0] * 0.97, y + H - 0.006, z + X[:, 1] * 0.97], -1)
+    tp = np.stack([x + X[:, 0] * 0.86, y + H, z + X[:, 1] * 0.86], -1)
+    tone = float(rr.uniform(0.45, 0.9))
+    for A, B in ((lo, up), (up, tp)):
         for i in range(n):
-            j = 1.0 if f > 0.8 else rr.uniform(0.88, 1.12)
-            x, z = pts[i][0] * f * j, pts[i][1] * f * j
-            V[-1].append((c[0] + x, height(x, z) + (0.012 if f > 0.8 else rr.uniform(-0.018, 0.018)), c[1] + z))
-    V.append([(c[0], height(0, 0), c[1])] * n)
-    st = 2
-    for a in range(len(V) - 1):
-        for i in range(0, n, st):
-            j = (i + st) % n
-            for tri in ((V[a][i], V[a][j], V[a + 1][j]), (V[a][i], V[a + 1][j], V[a + 1][i])):
-                T = np.array(tri); m = np.cross(T[1] - T[0], T[2] - T[0])
-                if m @ m < 1e-12:
-                    continue
-                if m[1] < 0:
-                    T, m = T[::-1], -m
-                k.part("dressed").add(T, m / np.linalg.norm(m), T[:, [0, 2]] * 1.3 + c[0], [(0, 1, 2)], float(rr.uniform(0.75, 1.0)))
-    return height
+            j = (i + 1) % n
+            v = np.array([A[i], A[j], B[j], B[i]]); m = np.cross(v[1] - v[0], v[2] - v[0])
+            if m @ ((v.mean(0) - (x, y, z)) * (1, 0, 1) + (0, 1e-3, 0)) < 0:
+                m = -m
+            quad_n(k, mat, v, m / np.linalg.norm(m), tone, (seed * 0.37, 0))
+    for i in range(1, n - 1):
+        T = tp[[0, i, i + 1]]; m = np.cross(T[1] - T[0], T[2] - T[0])
+        if m[1] < 0:
+            T, m = T[::-1], -m
+        k.part(mat).add(T, m / np.linalg.norm(m), T[:, [0, 2]] + seed * 0.37, [(0, 1, 2)], tone)
 
 
 # ------------------------------------------------------------------ arcade
@@ -585,26 +692,100 @@ def platform(k, A, s, channel_z):
     box_quads(k, "floor", (x0 + nose - 0.024, x1 - nose + 0.024, z0 + nose - 0.024, z1 - nose + 0.024), H, [], 4.0)      # up to the kerb's rounded back edge
 
 
+# How each of the four columns came down. `low`: how far the break falls on one side and towards where (x, z); `drum`: height of the joint
+# between its two drums; `band`: height of a bronze repair band, if it has one.
+BREAKS = {
+    "pillar_nw": dict(low=0.30, to=(0.86, 0.50), drum=0.96, shape="slope"),
+    "pillar_ne": dict(low=0.05, to=(0.40, 0.90), drum=1.02, shape="slope", slip=(0.030, 0.036), turn=0.17, band=0.66),
+    "pillar_sw": dict(low=0.07, to=(-0.30, -0.95), drum=0.84, shape="slope", bite=(0.80, 0.60)),
+    "pillar_se": dict(low=0.24, to=(-0.94, 0.34), drum=1.08, shape="step", band=1.13),
+}
+
+
 def column(k, m, s, seed):
-    """Broken column: a square base, fluted drums with a bronze repair band, and the break."""
+    """Broken column: a square plinth as wide as the collision box, a round-shouldered fluted shaft in two drums, and the break.
+    No two alike. Casters that follow the real outline are collected in k.solids for `proxies`."""
     c = (0.5 * (s["min"][0] + s["max"][0]), 0.5 * (s["min"][2] + s["max"][2]))
-    H, y0, half = s["max"][1], 0.22, 0.40
+    H, y0, half, r = s["max"][1], 0.22, 0.40, 0.30
+    B = BREAKS[s["name"]]
     rr = np.random.default_rng(seed)
     k.block("basalt", (c[0] - 0.445, y0 - 0.02, c[1] - 0.445), (c[0] + 0.445, y0 + 0.15, c[1] + 0.445), 0.025, WORLD, "b", 0.4, step=0.45)
-    drum(k, "dressed", c, 0.425, y0 + 0.15, y0 + 0.27, 0.14, 0.7, cap=True, flutes=1)
-    y1 = y0 + 0.27 + rr.uniform(0.44, 0.60)
-    drum(k, "dressed", c, half, y0 + 0.27, y1, 0.12, float(rr.uniform(0.3, 0.7)), cap=False)
-    broken_top(k, "dressed", c, half, y1, H - 0.02, seed, 0.12, 0.062, float(rr.uniform(0.3, 0.8)))
-    b = 0.006
-    yb = y1 - 0.045
-    pts, nrm = rounded(half + 0.010, 0.13)
+    # round base: torus and fillet, drawn as one soft profile round the same outline
+    pts, nrm = rounded(0.425, 0.325, 7)
     pts, nrm = pts + pts[:1], nrm + nrm[:1]
     per = np.concatenate([[0], np.cumsum([math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)])])
     P, N, UV = [], [], []
-    for y, f, dy in ((yb, -b, -0.8), (yb + b, 0.0, 0.0), (yb + 0.09 - b, 0.0, 0.0), (yb + 0.09, -b, 0.8)):
-        P.append([(c[0] + p[0] + q[0] * f, y, c[1] + p[1] + q[1] * f) for p, q in zip(pts, nrm)])
-        n = np.array([(q[0], dy, q[1]) for q in nrm], float); N.append(n / np.linalg.norm(n, axis=1, keepdims=True)); UV.append([(s_, -y) for s_ in per])
-    grid(k, "bronze", P, N, UV, 0.45)
+    for d, y, ny in ((-0.030, 0.0, -0.8), (0.0, 0.035, 0.0), (-0.004, 0.070, 0.45), (-0.040, 0.095, 0.9), (-0.044, 0.120, 0.3)):
+        P.append([(c[0] + p[0] + q[0] * d, y0 + 0.15 + y, c[1] + p[1] + q[1] * d) for p, q in zip(pts, nrm)])
+        n = np.array([(q[0], ny, q[1]) for q in nrm], float); N.append(n / np.linalg.norm(n, axis=1, keepdims=True)); UV.append([(t, -y) for t in per])
+    grid(k, "dressed", P, N, UV, 0.7)
+    # lower drum
+    yb, y1 = y0 + 0.25, B["drum"]
+    sec = doric(half, r)
+    slip = np.array(B.get("slip", (0.0, 0.0)))
+    shaft(k, c, sec, yb, y1, float(rr.uniform(0.35, 0.7)))
+    if slip.any():      # its bed shows where the upper drum has slid off it
+        top = [(c[0] + p[0] * 0.962, y1, c[1] + p[1] * 0.962) for p in sec[0]]
+        n = len(top)
+        k.part("dressed").add(top + [(c[0], y1, c[1])], UP, np.array([(p[0], p[2]) for p in top] + [c]), [(i, n, (i + 1) % n) for i in range(n)], 0.55)
+        ca, sa = math.cos(B["turn"]), math.sin(B["turn"])
+        rot = lambda q: (q[0] * ca - q[1] * sa, q[0] * sa + q[1] * ca)
+        up = doric(half - 0.018, r)
+        sec = ([rot(p) for p in up[0]], [rot(p) for p in up[1]])
+    # the break: a fall to one side (or a step down), broken up by a few cleavage planes
+    to = np.array(B["to"]); to = to / np.linalg.norm(to)
+    planes = [(rr.uniform(-0.16, 0.16), rr.uniform(-0.16, 0.16), rr.uniform(0.0, 0.05)) for _ in range(5)]
+
+    def height(x, z):
+        t = (x * to[0] + z * to[1]) / half
+        if B["shape"] == "step":
+            f = min(max((t + 0.02 + 0.22 * math.sin(3.1 * (x * to[1] - z * to[0]) / half)) / 0.22, 0.0), 1.0)
+        else:
+            f = min(max((t + 0.55) / 1.45, 0.0), 1.0) ** 1.3
+        return H - 0.005 - B["low"] * f + min(0.0, min(a * x + b * z + d for a, b, d in planes))
+    bite = None
+    if "bite" in B:      # a wedge has split off one shoulder, down to where the drum held
+        w = np.array(B["bite"]); w = w / np.linalg.norm(w)
+
+        def bite(x, z, y):
+            t = (x * w[0] + z * w[1]) / half
+            side = min(max((t - 0.40 - 0.12 * math.sin(9 * (x * w[1] - z * w[0]))) / 0.30, 0.0), 1.0)
+            return 0.22 * side * min(max((y - 0.94) / 0.34, 0.0), 1.0)
+    cu = (c[0] + slip[0], c[1] + slip[1])
+    hs = [height(*p) - 0.010 for p in sec[0]]
+    rim, hh = shaft(k, cu, sec, y1, H, float(rr.uniform(0.35, 0.8)), hs, bite)
+    fracture(k, cu, rim, hh, height, rr)
+    if "band" in B:
+        yb, b = B["band"], 0.006
+        pts, nrm = rounded(half + 0.008, r + 0.008, 7)
+        up = yb > y1
+        o = cu if up else c
+        pts, nrm = pts + pts[:1], nrm + nrm[:1]
+        P, N, UV = [], [], []
+        per = np.concatenate([[0], np.cumsum([math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)])])
+        for y, f, dy in ((yb, -b, -0.8), (yb + b, 0.0, 0.0), (yb + 0.08 - b, 0.0, 0.0), (yb + 0.08, -b, 0.8)):
+            P.append([(o[0] + p[0] + q[0] * f, y, o[1] + p[1] + q[1] * f) for p, q in zip(pts, nrm)])
+            n = np.array([(q[0], dy, q[1]) for q in nrm], float); N.append(n / np.linalg.norm(n, axis=1, keepdims=True)); UV.append([(s_, -y) for s_ in per])
+        grid(k, "bronze", P, N, UV, 0.45)
+    # what fell: pieces bedded flush in the paving on the side the break faces, close to the plinth
+    side = np.array(B.get("bite", B["to"])); side = side / np.linalg.norm(side)
+    for i in range(5):
+        a = math.atan2(side[1], side[0]) + rr.uniform(-0.85, 0.85)
+        d = rr.uniform(0.58, 0.98)
+        q = np.array(c) + np.array((math.cos(a), math.sin(a))) * d
+        e = np.max(np.abs(q - c))
+        q = np.array(c) + (q - c) * max(1.0, 0.58 / e)
+        if abs(q[0]) > 4.72 or not 1.70 < abs(q[1]) < 4.12:      # the kerb stays clear
+            continue
+        shard(k, q[0], q[1], y0, rr.uniform(0.06, 0.13), rr.uniform(0.028, 0.050), seed * 10 + i)
+    # shadow stand-in: the outline pulled in by the flutes, its top 4 cm under the break
+    def solid(o, outline, lo, hi):
+        k.solids.append(([(o[0] + p[0], lo, o[1] + p[1]) for p in outline], [(o[0] + p[0], h, o[1] + p[1]) for p, h in zip(outline, hi)]))
+    idx = [int(round(i * len(sec[0]) / 10)) for i in range(10)]
+    low = [np.array(doric(half, r)[0][i]) * 0.88 for i in idx]
+    top = [np.array(rim[i]) * 0.86 for i in idx]
+    solid(c, low, y0 + 0.10, [y1 + 0.03] * 10)
+    solid(cu, top, y1, [min(height(*p), hh[i]) - 0.04 for p, i in zip(top, idx)])
 
 
 def whole_column(k, m, s):
@@ -721,6 +902,8 @@ def bridge(k, m, A):
                       (Frame((x1, 0, 0), (0, 0, -1), (-1, 0, 0)), z1 - w + 0.012, False), (Frame((x0, 0, 0), (0, 0, 1), (1, 0, 0)), z1 - w + 0.012, False)):
         k.block("bronze", (-L, t - 0.10, 0.0), (L, t, w), 0.010, F, "" if own else "lr", 0.55, step=0.6)
         k.block("bronze", (-L, A["pool_floor"] - 0.02, 0.03), (L, t - 0.10, 0.06), 0.004, F, "btlr" if not own else "bt", 0.2, step=0.5)
+        for a, b in ((-0.004, 0.022), (w - 0.026, w + 0.002)):      # both edges of the frame are walked bright
+            k.block("worn", (-L - (0.004 if own and a < 0 else 0), t - 0.020, a), (L + (0.004 if own and a < 0 else 0), t + 0.004, b), 0.005, F, "b" if own else "blr", 0.5, step=1.2)
         n = int(2 * L / 0.42)
         for i in range(n):
             u = -L + 2 * L * (i + 0.5) / n
@@ -896,38 +1079,62 @@ def noria(k):
 
 # ------------------------------------------------------------------ shadow stand-ins
 
+def prism(k, lo, up):
+    """Closed caster between two outlines with the same number of points (world space); the top may slope."""
+    lo, up = np.array(lo, float), np.array(up, float)
+    c, n = 0.5 * (lo.mean(0) + up.mean(0)), len(lo)
+    V = np.concatenate([lo, up, up.mean(0)[None]])
+    f = [t for i in range(n) for j in [(i + 1) % n] for t in ((i, j, n + j), (i, n + j, n + i), (n + i, n + j, 2 * n))]
+    f = [t if np.dot(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]]), V[list(t)].mean(0) - c) > 0 else (t[0], t[2], t[1]) for t in f]
+    k.part("shadow").add(V, UP, V[:, [0, 2]], f, 0)
+
+
 def proxies(k, A):
     """Low-poly casters just inside the visible surfaces. The arches are cut out, so sunlight falls into the niches in their shape."""
     k.zone = "shadow"
     h = A["half_size"]
     box = lambda mn, mx, F=WORLD: cp.shadow_box(k, mn, mx, F)
+    W = R + 0.04      # the arcade face lies at R; its caster must stand behind it, or the near shadow split (small bias) darkens the whole wall
     for name, F in cp.wall_frames(h).items():
         piers, bays = WALLS[name]
         box((-h - 0.9, -0.5, 1.00), (h + 0.9, 3.44, 1.05), F)
-        box((-h, TOP + 0.02, -0.02), (h, 3.44, 1.0), F)
+        box((-h, 3.20, 0.0), (h, 3.44, 1.0), F)                  # coping
+        box((-h, TOP + 0.02, 0.10), (h, 3.24, 1.0), F)          # the course between the corbels
         for p in piers:
-            if len(piers) == len(END_PIERS) or abs(p) != 7.4:
-                box((p - 0.24, -0.3, 0.0), (p + 0.24, 3.0, 0.7), F)
-        edge = -h
+            if len(piers) == len(END_PIERS) or abs(p) != 7.4:      # engaged column: half a prism well inside the drums
+                r = 0.27 * math.cos(math.pi / 10) - 0.035
+                q = [(p + math.cos(a) * r, 0.285 + math.sin(a) * r) for a in np.linspace(math.pi, TAU, 6)]
+                prism(k, [F.p(u, 0.0, w) for u, w in q], [F.p(u, 3.0, w) for u, w in q])
+        face = lambda *q: k.quad("shadow", *orient([F.p(u, y, W) for u, y in q], -F.w), tone=0, n=-F.w)
+        edge = -h - W
         for c in sorted(bays):
             r, sp = (1.62, 1.26) if bays[c] is in_fountain else (1.40, 1.34) if bays[c] is in_gate else (RA, SP)
-            for a, b in ((edge, c - r), ):
-                k.quad("shadow", *orient([F.p(a, 0, 0.10), F.p(b, 0, 0.10), F.p(b, 3.0, 0.10), F.p(a, 3.0, 0.10)], -F.w), tone=0, n=-F.w)
+            face((edge, 0), (c - r, 0), (c - r, 3.0), (edge, 3.0))
             t = np.linspace(math.pi, 0, 9)
             for a0, a1 in zip(t[:-1], t[1:]):
                 p, q = (c + math.cos(a0) * r, sp + math.sin(a0) * r), (c + math.cos(a1) * r, sp + math.sin(a1) * r)
-                k.quad("shadow", *orient([F.p(p[0], p[1], 0.10), F.p(q[0], q[1], 0.10), F.p(q[0], 3.0, 0.10), F.p(p[0], 3.0, 0.10)], -F.w), tone=0, n=-F.w)
+                face(p, q, (q[0], 3.0), (p[0], 3.0))
             edge = c + r
-        k.quad("shadow", *orient([F.p(edge, 0, 0.10), F.p(h, 0, 0.10), F.p(h, 3.0, 0.10), F.p(edge, 3.0, 0.10)], -F.w), tone=0, n=-F.w)
+        face((edge, 0), (h + W, 0), (h + W, 3.0), (edge, 3.0))
     for s in A["solids"]:
         if s["name"].endswith("_wall"):
             continue
         mn, mx = np.array(s["min"]), np.array(s["max"])
+        if s["name"] in BREAKS:      # the plinth; the shaft is in k.solids
+            box((mn[0] - 0.02, 0.0, mn[2] - 0.02), (mx[0] + 0.02, 0.34, mx[2] + 0.02))
+            continue
         g = 0.06 if s["kind"] == "pillar" else 0.025
-        box(mn + [g, -0.3 if mn[1] >= 0 else 0.0, g], mx - [g, 0.05 if s["kind"] == "pillar" else 0.03, g])
+        lo = -0.3 if mn[1] >= 0 else 0.0
+        if s["kind"] == "ledge" and mx[1] > 1.0:      # its masonry is set back under the nosing
+            box(mn + [0.09, lo, 0.09], mx - [0.09, 0.03, 0.09])
+            box((mn[0] + 0.02, mx[1] - 0.18, mn[2] + 0.02), mx - [0.02, 0.03, 0.02])
+            continue
+        box(mn + [g, lo, g], mx - [g, 0.05 if s["kind"] == "pillar" else 0.03, g])
         if s["name"].startswith("wall_pillar"):
             c = 0.5 * (mn + mx)
             box((c[0] - 0.33, mx[1] - 0.05, c[2] - 0.33), (c[0] + 0.33, mx[1] + 0.48, c[2] + 0.33))
+    for lo, up in k.solids:
+        prism(k, lo, up)
     x, t, z = A["metal_max"][0], A["metal_top"], A["metal_max"][1]
     for u0, u1 in ((-z, -z + 0.15), (z - 0.15, z)):
         box((-x, t - 0.1, u0), (x, t - 0.02, u1))
@@ -941,7 +1148,7 @@ def build(k, m, A):
         piers, bays = WALLS[name]
         wall(k, m, F, h, piers, bays, VINES[name])
         wall_tops(k, m, F, h, name)
-    k.zone = "court"
+    k.zone, k.solids = "court", []
     ground(k, m, A)
     for i, s in enumerate(A["solids"]):
         nm = s["name"]

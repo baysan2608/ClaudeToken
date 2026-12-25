@@ -28,6 +28,8 @@ uniform float map_half = 17.0;                       // the baked maps cover +-t
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 mean_color = vec3(0.40, 0.37, 0.32);    // average of color_tex (linear)
 uniform float calm : hint_range(0.0, 1.0) = 0.62;    // how far joints and stone tones fade out at range
+uniform vec2 calm_span = vec2(4.0, 14.0);           // metres from the camera over which they do
+uniform float lift = 1.0;                            // brightens the paving beyond arm's length (dark weather: fighters stay the darkest shapes)
 uniform float star = 0.0;                            // 1: compass star in the centre disc of the inlay
 uniform float baked = 1.0;                           // 0 when the arena has no baked maps
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
@@ -61,9 +63,9 @@ void fragment() {
 	mediump vec4 lm = mix(vec4(1.0, 0.0, 0.0, 0.0), texture(light_tex, muv), baked);
 	mediump float dist = min(length(VERTEX), 100.0);
 	mediump float body = smoothstep(0.55, 0.95, c.a);     // 1 on stone, 0 down in the joints
-	mediump float ease = calm * smoothstep(4.0, 14.0, dist);
+	mediump float ease = calm * smoothstep(calm_span.x, calm_span.y, dist);
 	mediump float close = 1.0 - smoothstep(3.0, 12.0, dist);
-	mediump vec3 a = mix(c.rgb, mean_color, ease) * tint;
+	mediump vec3 a = mix(c.rgb, mean_color, ease) * tint * mix(1.0, lift, smoothstep(1.5, 5.0, dist));
 	mediump float stand = 0.5;
 #if ENV_TIER >= 1
 	mediump vec4 tn = texture(tone_tex, muv);
@@ -79,13 +81,13 @@ void fragment() {
 	nxy = (d.rg * 2.0 - 1.0) * (1.05 - 0.4 * wetness) * (1.0 - 0.85 * ease);
 	rough = d.b;
 #endif
-	mediump float occ = mix(c.a, 1.0, 0.25 + 0.6 * ease);
+	mediump float occ = mix(c.a, 1.0, min(0.25 + 0.25 * wetness + 0.6 * ease, 1.0));
 	mediump float damp = max(lm.a, 0.45 * wetness);
 #ifdef ENV_WET
-	mediump float film = wetness * smoothstep(0.42, 0.62, stand + (1.0 - body) * 0.12);      // where water stands
+	mediump float film = wetness * smoothstep(0.42, 0.62, stand + (1.0 - body) * 0.04);      // where water stands
 	damp = max(damp, 0.45 * wetness + 0.6 * film);
 #endif
-	a *= mix(1.0, 0.50, damp);
+	a *= mix(1.0, 0.50, damp * mix(0.5, 1.0, body));      // pale mortar takes up less water than it seems to: dark joints would draw a net
 
 	// inlay: dressed stones set flush in the paving, so its joints and cracks stop at their edge
 	vec4 sd = (texture(inlay_tex, muv) - 0.5) * 0.24 * baked - (1.0 - baked);
@@ -127,7 +129,7 @@ void fragment() {
 		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 		mediump float f = 1.0 - clamp(v.y, 0.0, 1.0);
 		f *= f; f = 0.03 + 0.97 * f * f * f;
-		f *= mix(0.38, 0.85, film / max(wetness, 0.01)) * smoothstep(0.3, 0.9, body + set) * (0.35 + 0.65 * lm.r);
+		f *= mix(0.38, 0.85, film / max(wetness, 0.01)) * mix(0.6, 1.0, smoothstep(0.3, 0.9, body + set)) * (0.35 + 0.65 * lm.r);
 		vec3 r = vec3(-v.x + (c.r - 0.45) * 0.10 + nxy.x * 0.25, v.y, -v.z + (c.b - 0.40) * 0.10 - nxy.y * 0.25);
 		vec2 far = (sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4);
 		float hit = min(far.x, far.y);
@@ -137,7 +139,7 @@ void fragment() {
 		along = row == 0.0 || row == 1.0 ? along : -along;
 		float hy = v_world.y + r.y * hit;
 		mediump float glow = textureLod(walls_tex, vec2(along / 32.0 + 0.5, (row + 1.0 - clamp(0.42 + (hy - 1.9) * 0.10, 0.06, 0.94)) * 0.25), 2.5).b;
-		glow *= smoothstep(9.0, 1.0, hy) / (1.0 + 0.05 * hit);
+		glow *= (1.0 - smoothstep(1.0, 9.0, hy)) / (1.0 + 0.05 * hit);
 		e = e * (1.0 - f) + (wet_sky * smoothstep(1.0, 6.5, hy) + v_lamp * glow * 2.6) * f;
 	}
 #endif

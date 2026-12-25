@@ -224,9 +224,20 @@ THEMES = {
     # sun, ambient, haze away from / toward the sun, haze distance (m), cloud-sea light and shade, cloud amount
     "dusk": dict(sun=(1.95, 1.04, 0.48), amb=(0.28, 0.36, 0.55), haze=(0.66, 0.48, 0.47), glow=(1.15, 0.66, 0.36), dist=4000.0,
                  lit=(1.22, 0.86, 0.60), shade=(0.47, 0.40, 0.52), cloud=1.0),
-    "storm": dict(sun=(0.16, 0.18, 0.20), amb=(0.34, 0.42, 0.50), haze=(0.34, 0.41, 0.47), glow=(0.46, 0.50, 0.51), dist=2600.0,
-                  lit=(0.52, 0.58, 0.62), shade=(0.26, 0.32, 0.39), cloud=1.5),
+    # storm: the air takes its colour from the sky at the same elevation (ArenaView horizon, mid; cloud lit, shade), darker by `air` = (at the
+    # foot, on the upper rock), and lies thick only around the foot: mesas stand as solid slate shapes in front of a paler sky
+    "storm": dict(sun=(0.10, 0.12, 0.14), amb=(0.27, 0.345, 0.43), grey=0.65, haze=(0.34, 0.41, 0.47), glow=(0.46, 0.50, 0.51), dist=2600.0,
+                  lit=(0.40, 0.455, 0.50), shade=(0.21, 0.26, 0.32), cloud=1.5, air=(0.90, 0.74), thin=0.22,
+                  sky=((0.40, 0.440, 0.465), (0.120, 0.152, 0.198), (0.350, 0.405, 0.460), (0.058, 0.074, 0.105))),
 }
+
+
+def sky_band(th, lat):
+    """Mean colour of the theme's sky at an elevation (degrees): env_sky_gradient under its average low cloud."""
+    h = np.sin(np.radians(np.maximum(lat, 0.0)))
+    hor, mid, lit, shade = (np.array(c) for c in th["sky"])
+    c = lerp(hor, mid, smooth(0.0, 0.22, h)[..., None])
+    return lerp(c, lerp(shade, lit, 0.5), (0.65 * (0.35 + 0.65 * smooth(0.0, 0.10, h)))[..., None])
 
 
 def cloud_layers(lat):
@@ -262,7 +273,13 @@ def composite(name, th):
     warm = lerp(1.0, np.array(th["glow"]) / np.mean(th["glow"]), (glow * 0.7)[:, None])[None]
     col = sun * np.array(th["sun"]) + amb * np.array(th["amb"])
     fog = (1 - np.exp(-np.minimum(dist, 2e4) / th["dist"]) * (0.55 + 0.45 * smooth(-1, 9, lat)))[..., None]
-    rgb = lerp(col, haze, fog)
+    if "sky" in th:
+        up = smooth(1.0, 8.0, lat)
+        fog = fog * lerp(1.0, 1.0 - th["thin"], up)[..., None]
+        wet = np.array((0.88, 1.0, 1.12)) * col.mean(-1, keepdims=True)      # rain takes the warmth out of the rock
+        rgb = lerp(lerp(col, wet, th["grey"]), sky_band(th, lat) * lerp(*th["air"], up)[..., None], fog)
+    else:
+        rgb = lerp(col, haze, fog)
     rock, front_c = np.ones_like(al), np.zeros_like(rgb)        # rock transmittance and cloud standing in front of it
     bg, bg_a = np.zeros_like(rgb), np.zeros_like(al)            # cloud against open sky (premultiplied)
     for cd, cov, light in cloud_layers(lat):

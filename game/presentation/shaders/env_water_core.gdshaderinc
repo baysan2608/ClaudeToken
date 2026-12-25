@@ -110,7 +110,7 @@ void fragment() {
 	vec4 vis = texture(vista_tex, vec2(atan(r.x, -r.z) / TAU + 0.5, clamp((30.0 - lat) / 36.0, 0.002, 0.995)));
 	sky = mix(sky, vis.rgb / 0.62, vis.a);
 #endif
-	vec3 refl = mix(sky, wall, wl.a * smoothstep(5.2, 4.9, hy));
+	vec3 refl = mix(sky, wall, wl.a * (1.0 - smoothstep(4.9, 5.2, hy)));
 	vec3 glint = vec3(0.0);
 #if ENV_TIER >= 1
 	if (sun_disc > 0.0) {

@@ -26,7 +26,10 @@ const CISTERN_VIEWS := {
 	"low": [Vector3(9.5, 0.9, 6.6), Vector3(-6, 0.7, -2), 62.0], "corner_se": [Vector3(14.5, 2.8, 14.5), Vector3(-2, 0.7, -2), 66.0],
 	"top": [Vector3(0, 26, 0.1), Vector3(0, 0, 0), 66.0], "vista_n": [Vector3(-3, 1.9, 6), Vector3(5, 5.0, -16), 62.0],
 	"vista_e": [Vector3(-8, 1.9, 6.4), Vector3(16, 5.0, 2), 62.0], "vista_s": [Vector3(2, 1.9, -7), Vector3(-3, 5.0, 16), 62.0], "vista_w": [Vector3(8, 1.9, -6.4), Vector3(-16, 5.0, 0), 62.0],
-	"arch": [Vector3(-5.5, 1.7, -11.6), Vector3(-6.5, 1.7, -16), 58.0], "floor": [Vector3(1.8, 1.7, 11.0), Vector3(-0.4, 0, 7.4), 55.0],
+	"wall12": [Vector3(4, 1.8, -3), Vector3(16, 1.5, -4), 62.0], "wall8": [Vector3(7.5, 1.8, -3.4), Vector3(16, 1.5, -4), 62.0], "wall6": [Vector3(10, 1.8, -3.7), Vector3(16, 1.5, -4), 62.0],
+	"columns": [Vector3(0, 2.0, 10.4), Vector3(0, 0.9, 0), 62.0], "col_nw": [Vector3(-2.2, 1.6, -0.9), Vector3(-4.3, 0.9, -3.6), 50.0], "col_ne": [Vector3(2.2, 1.6, -0.9), Vector3(4.3, 0.9, -3.6), 50.0],
+	"col_sw": [Vector3(-2.2, 1.6, 6.4), Vector3(-4.3, 0.9, 3.6), 50.0], "col_se": [Vector3(2.2, 1.6, 6.4), Vector3(4.3, 0.9, 3.6), 50.0], "flame": [Vector3(-9, 2.2, 1), Vector3(-15.6, 4.2, 7.4), 40.0],
+	"coping": [Vector3(4.1, 2.25, 9.3), Vector3(5.6, 1.3, 7.2), 62.0], "arch": [Vector3(-5.5, 1.7, -11.6), Vector3(-6.5, 1.7, -16), 58.0], "floor": [Vector3(1.8, 1.7, 11.0), Vector3(-0.4, 0, 7.4), 55.0],
 }
 var _views: Dictionary = VIEWS
 var _arena := "lab"

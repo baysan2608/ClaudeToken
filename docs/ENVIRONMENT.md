@@ -99,7 +99,7 @@ nice -n 10 python tools/blender_env/build_vista.py      # backdrop, both themes;
 tools/blender_env/build_court.sh lab                    # or cistern: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
                                                         # --maps-only repeats the maps from the last bake
 python tools/blender_env/build_inlay.py build/scratch/arena_cistern.json    # floor inlay only, 30 s
-python tools/blender_env/check_fit.py cistern           # mesh against collision (6 cm), banners against poles and walls; default lab
+python tools/blender_env/check_fit.py cistern           # mesh against collision (6 cm), shadow stand-ins against the mesh, banners; needs bpy; default lab
 python tools/textures/fit_ambient.py                    # ambient colours per theme, see above
 python tools/textures/build_textures.py --check         # do the committed textures match their generator?
 tools/scripts/godot.sh --headless --import
@@ -152,8 +152,9 @@ Bevels are subdivided exactly like the faces beside them; otherwise hairline cra
 
 **The cistern.** `cistern_parts.py`: arcade walls with voussoirs and engaged columns; lamps, planters, jars, grilles and sluice gates stand in
 the niches; two fountains run down the steps into the basins; the two platform halves have dressed kerbs, and the columns are snapped-off fluted
-drums. The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
-so they do not shimmer. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside stand a
+drums, round-shouldered on a square plinth that marks the collision box. `BREAKS` gives each its own fracture; the highest part always reaches
+the box top, one side may fall up to 34 cm short of it (`check_fit.py`, `BREAK`), and the corners recede 12 cm. The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
+so they do not shimmer; verdigris, cross straps, a sheen along the bars and the lit water between them keep it metal at 5 to 12 m. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside stand a
 broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`).
 
 **Light.** The sun and its shadows are real time. Sky occlusion, one sun bounce and lamp light are baked with Cycles into
@@ -163,7 +164,9 @@ vertex colours (floor: `<court>_light.png`). Channels: `r` open sky, `g` bounce,
 
 **Shadows.** Detail meshes cast none. `shadow__shadow` (shadow only) casts for the whole court,
 and for the tall things on the west side (`k.casters`: water tower, cypresses, pines), whose long shadows cross the open floor. The
-light bake leaves those out.
+light bake leaves those out. A stand-in must lie *behind* the surface it stands for: the near shadow split has so little bias that 6 cm in front
+turns a whole sunlit wall dark as the camera comes within 9 m, while the far split hides it. `check_fit.py` traces the sun ray from every sunlit
+surface and fails above 1 %; what remains is on hidden contact faces between blocks.
 
 **Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
 `sky_share`) and `shadow_fill`, light scattered inside the court. Dusk target: shaded paving about 0.05-0.08 linear in the frame.
@@ -173,7 +176,8 @@ colours), fog and lamp light are computed per vertex, and the highlight is one s
 Opaque surfaces are drawn near to far by `render_priority`: court, floor, basins, far buildings, leaves, and the sky dome last, so nothing hidden
 is shaded.
 
-**Storm.** Wet stone darkens and takes a sheen, standing water collects where `<court>_tone` alpha is high, rain is one MultiMesh moved in the
+**Storm.** Wet stone darkens and takes a sheen; joints darken half as much as stones, and the paving is lighter and calmer than in the sun
+(`WET_PAVING`: joints fade from 2.5 m instead of 4 m), so dark clothes stay the darkest large shapes. standing water collects where `<court>_tone` alpha is high, rain is one MultiMesh moved in the
 vertex shader, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
 a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
 
@@ -191,4 +195,21 @@ the basin floor instead. Glitter comes from ripple facets that lean towards the 
 stylisation, since a true mirror shows the sun only when looking west.
 
 **Backdrop.** Mesas are modelled and rendered once with Cycles into sun, ambient and distance passes. Each theme is
-graded from those passes into a 4096 x 512 strip.
+graded from those passes into a 4096 x 512 strip. In the storm the air over the rock is the sky's own colour at that height, a step darker and
+thickest at the foot (`sky_band`), so the mesas stand as solid slate shapes. If you change the storm sky, repeat its four colours in
+`build_vista.py` (`sky`) and run `--composite` (1 min once the passes are cached).
+
+**Fog on premultiplied cards.** `env_flame` must keep `fog_disabled` and apply `env_fog` itself, scaled by its alpha: engine fog adds its colour to
+a `blend_premul_alpha` card even where alpha is 0 and shows the card as a pale box. `env_flow` and `env_drift` blend with `blend_mix`,
+`env_glow` is opaque; engine fog is right for those.
+
+## Rows for the asset manifest
+
+`docs/ASSET_MANIFEST.md` belongs to another area; these rows replace its arena row and its closing remark about a block-out.
+
+| Asset | Files | Regenerate |
+|---|---|---|
+| Quarter Court | `game/assets/environment/court_lab.glb`, `game/assets/textures/court_lab_{light,tone,inlay,walls}.png` | `tools/blender_env/build_court.sh lab` |
+| Rain cistern | `game/assets/environment/court_cistern.glb`, `game/assets/textures/court_cistern_{light,tone,inlay,walls}.png` | `tools/blender_env/build_court.sh cistern` |
+| Stone, metal, tile, wood sets | `game/assets/textures/<set>_{color,detail}.png`, `basin_color`, `cloth_albedo`, `foliage`, `grunge`, `water_ripple`, `clouds` | `python tools/textures/build_textures.py` |
+| Backdrop strips | `game/assets/textures/vista_{dusk,storm}.png` | `python tools/blender_env/build_vista.py` |

@@ -821,13 +821,18 @@ def proxies(k, A):
     box = lambda mn, mx, F=WORLD: shadow_box(k, mn, mx, F)
     for name, F in wall_frames(h).items():
         box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.44, 1.0), F)
-        box((-h, 2.98, -0.03), (h, 3.44, 0.75), F)
+        box((-h, 3.24, -0.03), (h, 3.44, 0.75), F)
+        box((-h, 2.98, 0.01), (h, 3.24, 0.75), F)
         for p in (-14, -10, -6, -2, 2, 6, 10, 14):
             box((p - 0.27, -0.3, -0.02), (p + 0.27, 3.0, 0.75), F)
     for s in A["solids"]:
         if s["name"].endswith("_wall") and s["name"] != "cover_wall":
             continue
         mn, mx = np.array(s["min"]), np.array(s["max"])
+        if s["kind"] == "ledge" and mx[1] > 1.0:      # its masonry is set back under the nosing
+            box(mn + [0.09, -0.3, 0.09], mx - [0.09, 0.03, 0.09])
+            box((mn[0] + 0.02, mx[1] - 0.18, mn[2] + 0.02), mx - [0.02, 0.03, 0.02])
+            continue
         box(mn + [0.025, -0.3, 0.025], mx - [0.025, 0.03, 0.025])
         if s["kind"] == "pillar":
             c = 0.5 * (mn + mx)

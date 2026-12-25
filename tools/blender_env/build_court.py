@@ -33,7 +33,7 @@ QUICK, MESH_ONLY, MAPS_ONLY = "--quick" in sys.argv, "--mesh-only" in sys.argv, 
 ENV_DIR = os.path.join(ROOT, "game", "assets", "environment")
 CACHE = os.path.join(ROOT, "build", "scratch", "bake")      # raw bakes, so the maps can be repainted without baking again
 FLOOR_EXT = 17.0          # the floor maps cover +-17 m
-ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
+ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "worn": "A08A58", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
        "floor": "A89A80", "ashlar": "A2937A", "clay": "9A6A4C", "grate": "2A2A28", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68"}
 NO_BAKE = {"shadow", "lamp"}
 NO_OCCLUDE = {"shadow", "lamp", "flow", "cloth", "foliage"}

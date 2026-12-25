@@ -1,7 +1,8 @@
 // Brazier flame: one upright camera-facing card per fire (MultiMesh), shaped by scrolling noise. No particles.
+// Fog is applied here: the engine adds its fog colour to a premultiplied card wherever ALPHA is 0, which draws the whole card as a pale box.
 // Premultiplied: the body covers what is behind it, so it stays orange in front of a bright sky; halo and embers only add light.
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 #include "env_common.gdshaderinc"
 
@@ -10,6 +11,7 @@ uniform float power = 1.0;
 uniform float motion : hint_range(0.0, 1.0) = 1.0;    // 0 drops the embers
 
 varying float v_ph;
+varying mediump vec4 v_fog;
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
@@ -17,6 +19,7 @@ void vertex() {
 	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x, 0.0, INV_VIEW_MATRIX[0].z));
 	v_ph = o.x * 0.37 + o.z * 0.73;
 	vec3 w = o + right * VERTEX.x * s + vec3(0.0, VERTEX.y * s, 0.0);
+	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);
 }
 
@@ -35,7 +38,7 @@ void fragment() {
 	// a bed as wide as the bowl that gathers into one leaning tongue; the noise bends it but never cuts an island loose
 	float x = u.x + n * 0.34 * y * (1.2 - y) + n2 * 0.10 * y;
 	float w = mix(0.38, 0.25, smoothstep(0.0, 0.35, y)) * pow(1.0 - y, 0.85) * (1.0 + n2 * 0.6 * (1.0 - y));
-	float side = abs(sin(x * 15.0 + n * 9.0)) * 0.10 * smoothstep(0.35, 0.05, y);     // small licks along the rim
+	float side = abs(sin(x * 15.0 + n * 9.0)) * 0.10 * (1.0 - smoothstep(0.05, 0.35, y));     // small licks along the rim
 	float f = clamp(1.0 - abs(x) / max(w + side, 0.004), 0.0, 1.0) * step(0.001, 1.0 - y) * smoothstep(-0.06, 0.03, u.y);
 	float body = smoothstep(0.02, 0.30, f);
 	float heat = clamp(f * 1.25 * (1.0 - 0.75 * y) + n * 0.25, 0.0, 1.0);
@@ -56,6 +59,6 @@ void fragment() {
 		float spark = 1.0 - smoothstep(0.004, 0.015, length((u - e) * vec2(1.0, 0.7)));
 		col += vec3(2.2, 0.75, 0.16) * spark * (1.0 - life) * motion;
 	}
-	ALBEDO = col * power;
+	ALBEDO = col * power * v_fog.a + v_fog.rgb * a;
 	ALPHA = a;
 }

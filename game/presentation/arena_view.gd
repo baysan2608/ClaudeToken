@@ -42,16 +42,19 @@ const THEMES := {
 }
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
 const PAVING := {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.400, 0.375, 0.345)}
+## In the rain joints and stone tones melt together much closer to the camera, and the paving is a step lighter than the dark clothes on it.
+const WET_PAVING := {"calm": 0.82, "calm_span": Vector2(2.5, 9.0), "lift": 1.18}
 ## surface name in the dressed mesh -> [kind (see SHADERS), texture set, metres per tile, shader parameters]
 const SURFACES := {
 	"drywall": ["stone", "drywall", 3.5, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "tint": Color(0.91, 0.90, 0.875)}],
 	"ashlar": ["stone", "ashlar", 4.0, {"tone_range": 0.10, "moss": 0.50, "streaks": 0.46, "stone_tone": 0.12, "tint": Color(0.88, 0.885, 0.875)}],
 	"dressed": ["stone", "dressed", 2.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32, "tint": Color(0.93, 0.92, 0.895)}],
-	"basalt": ["stone", "basalt", 2.0, {"tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
+	"basalt": ["stone", "basalt", 2.0, {"relief": 0.5, "wet_rough": 0.42, "tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
 	"clay": ["stone", "dressed", 2.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.20, "tint": Color(0.62, 0.50, 0.43)}],
 	"paving": ["stone", "flagstone", 4.0, {"tone_range": 0.12, "streaks": 0.0, "stone_tone": 0.10, "tint": Color(0.735, 0.735, 0.73)}],
 	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
 	"bronze": ["metal", "bronze", 1.0, {"tone_range": 0.22}],
+	"worn": ["metal", "bronze", 1.0, {"tone_range": 0.10, "tint": Color(1.45, 1.40, 1.28)}],      # edges kept bright by feet
 	"plate": ["metal", "plate", 2.0, {"tone_range": 0.12, "tint": Color(0.72, 0.76, 0.82)}],
 	# buildings beyond the walls: larger, flatter and paler than the court, so they stay behind it
 	"farwall": ["far", "drywall", 5.4, {"tone_range": 0.10, "contrast": 0.48}],
@@ -253,6 +256,8 @@ func _surface(nm: String) -> Material:
 		"floor":
 			var fp := {"color_tex": _tex("flagstone_color"), "detail_tex": _tex("flagstone_detail"), "baked": 0.0}
 			fp.merge(PAVING)
+			if float(t.wetness) > 0.0:
+				fp.merge(WET_PAVING)
 			return _shader_mat("floor", "floor_wet" if float(t.wetness) > 0.0 else "floor", fp)
 		"basin":
 			return _shader_mat("basin", "basin", {"color_tex": _tex("basin_color"), "ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level,

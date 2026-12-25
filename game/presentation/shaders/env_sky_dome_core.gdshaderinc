@@ -24,7 +24,7 @@ void vertex() {
 	float cell = floor(TIME / 11.0);
 	float t = TIME - cell * 11.0 - 2.0 - 5.0 * hash1(cell);
 	float az = hash1(cell + 7.0) * TAU;
-	v_glow = far_glow.r <= 0.0 ? vec4(0.0) : vec4(normalize(vec3(sin(az), 0.17, -cos(az))), smoothstep(0.0, 0.35, t) * smoothstep(1.7, 0.4, t) * (0.6 + 0.4 * sin(t * 9.0)));
+	v_glow = far_glow.r <= 0.0 ? vec4(0.0) : vec4(normalize(vec3(sin(az), 0.17, -cos(az))), smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(0.4, 1.7, t)) * (0.6 + 0.4 * sin(t * 9.0)));
 }
 
 void fragment() {

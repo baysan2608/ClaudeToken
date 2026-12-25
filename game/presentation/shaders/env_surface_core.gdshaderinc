@@ -22,6 +22,8 @@ uniform float stone_tone = 0.22;                         // difference between n
 uniform float streaks : hint_range(0.0, 1.0) = 0.35;     // rain streaks and soot on vertical faces
 uniform float moss : hint_range(0.0, 1.0) = 0.0;         // growth where walls meet damp ground
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform float relief : hint_range(0.0, 1.0) = 1.0;       // strength of the normal map
+uniform float wet_rough = 0.22;                          // how smooth the stone gets under a film of rain
 uniform float tide = -1.0;                               // height of an old water line on the walls (m); below 0: none
 uniform vec3 wet_sky = vec3(0.3);
 
@@ -66,7 +68,7 @@ void fragment() {
 #if ENV_TIER == 2
 	mediump vec4 d = texture(detail_tex, v_uv.xy);
 	a *= 1.0 + stone_tone * sin(d.a * 43.0 + g.a * 5.0);      // stones differ from each other and between repeats
-	mediump vec2 nxy = (d.rg * 2.0 - 1.0) * (1.0 - 0.4 * wetness);
+	mediump vec2 nxy = (d.rg * 2.0 - 1.0) * (1.0 - 0.4 * wetness) * relief * mix(0.4, 1.0, smoothstep(0.5, 1.6, -VERTEX.z));      // calmer right in front of the lens
 	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
 	NORMAL = normalize(TANGENT * nxy.x + BINORMAL * nxy.y + NORMAL * nz);
 	amb = max(amb_c + (v_amb - amb_c) * nz + v_amb_t * nxy.x + v_amb_b * nxy.y, vec3(0.0));
@@ -86,7 +88,7 @@ void fragment() {
 	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
 #if ENV_TIER == 2
 	v_gloss = 0.024 * (1.0 - 0.4 * wet);
-	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), 0.22, wet * 0.8), 0.12, 1.0);
+	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), wet_rough, wet * 0.8), 0.12, 1.0);
 	if (wetness > 0.0) {
 		mediump float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		f *= f;
