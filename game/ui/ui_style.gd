@@ -83,8 +83,8 @@ static func _variation(key: String, base: Font, embolden: float, track: int) -> 
 		v.base_font = base
 		v.variation_embolden = embolden
 		v.spacing_glyph = track
-		if base != ThemeDB.fallback_font:
-			v.fallbacks = [ThemeDB.fallback_font]
+		# Controller prompts (Pads) are letters of their own font, behind every other one.
+		v.fallbacks = [ThemeDB.fallback_font, Pads.FONT] if base != ThemeDB.fallback_font else [Pads.FONT]
 		_fonts[key] = v
 	return _fonts[key]
 

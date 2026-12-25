@@ -6,6 +6,7 @@ extends SceneTree
 ## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
+## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
@@ -73,6 +74,10 @@ func _run() -> void:
 	game.hub.force_touch_ui = device != "desktop"
 	game.hub._touch_wanted = device != "desktop"
 	game.hub.last_device = "touch" if device != "desktop" else "keys"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--padui="):
+			game.hub.last_device = "pad"
+			Pads.family = ["unknown", "xbox", "playstation", "nintendo"].find(a.get_slice("=", 1))
 	game.hub._refresh_touch_visibility()
 	if "--flat" in OS.get_cmdline_user_args():
 		game.get_viewport().disable_3d = true

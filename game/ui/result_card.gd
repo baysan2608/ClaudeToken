@@ -209,7 +209,9 @@ class Scale extends VBoxContainer:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(tr)
 		if String(d.line) != "":
-			add_child(MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK))
+			var line := MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK)
+			line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS      # never widens the card
+			add_child(line)
 
 
 class Track extends Control:

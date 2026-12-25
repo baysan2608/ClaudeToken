@@ -76,7 +76,7 @@ const STICK := TouchControls.HL_STICK
 const HINTS := {
 	"les_move 0": {"touch": "Drag anywhere on the left half to run. Drag on the right half to look around.",
 		"keys": "W A S D to run. Arrow keys, or the middle mouse button, to look around.",
-		"pad": "Left stick to run, right stick to look around."},
+		"pad": "{ls} to run, {rs} to look around."},
 	"les_water 1": {"any": "By the pool, hold the technique to draw, let go to throw"},
 	"les_water 2": {"any": "Hold ATTACK until it freezes, then let go"},
 	"les_ice 0": {"any": "Hold ATTACK, let go: it breaks into two chunks"},
@@ -90,8 +90,8 @@ const HINTS := {
 const CONTROL_WORDS := {
 	"keys": {"ATTACK": "Attack (J)", "GUARD": "Guard (K)", "EVADE": "Evade (Space)", "the technique": "the technique (L)", "The technique": "The technique (L)",
 		"EARTH": "Earth (1)", "WATER": "Water (2)", "FIRE": "Fire (3)", "AIR": "Air (4)"},
-	"pad": {"ATTACK": "Attack (X)", "GUARD": "Guard (RB)", "EVADE": "Evade (B)", "the technique": "the technique (RT)", "The technique": "The technique (RT)",
-		"EARTH": "Earth (D-pad)", "WATER": "Water (D-pad)", "FIRE": "Fire (D-pad)", "AIR": "Air (D-pad)"},
+	"pad": {"ATTACK": "Attack {attack}", "GUARD": "Guard {guard}", "EVADE": "Evade {evade}", "the technique": "the technique {tech}", "The technique": "The technique {tech}",
+		"EARTH": "Earth {dpad}", "WATER": "Water {dpad}", "FIRE": "Fire {dpad}", "AIR": "Air {dpad}"},
 }
 const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
 const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}
@@ -162,12 +162,12 @@ static func clock(v: float) -> String:
 static func lesson_hint(lesson_id: String, step: int, text: String, device: String) -> String:
 	var own: Dictionary = HINTS.get("%s %d" % [lesson_id, step], {})
 	if own.has(device):
-		return own[device]
+		return Pads.fill(own[device]) if device == "pad" else own[device]
 	text = own.get("any", text)
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])
-	return text
+	return Pads.fill(text) if device == "pad" else text
 
 
 ## Number (from 1) and title of the Training Path chapter an item belongs to, [0, ""] for anything off the path.

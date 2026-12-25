@@ -7,8 +7,8 @@ signal picked(id: String)       # an open set was chosen and saved
 signal ui_sound(sound: String)
 
 const TURN := 0.45              # rad/s
-const LOOK_AT := Vector3(0, 0.93, 0)
-const CAMERA_AT := Vector3(0, 1.22, 3.75)
+const LOOK_AT := Vector3(0, 0.89, 0)
+const CAMERA_AT := Vector3(0, 1.22, 4.05)
 const START_YAW := 0.45         # three-quarter view
 
 var progress: Progression = null

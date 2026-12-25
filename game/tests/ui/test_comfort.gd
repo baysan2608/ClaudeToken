@@ -497,9 +497,20 @@ func test_card_shows_the_capped_medal_and_what_opened() -> void:
 	Looks.fresh_news = "New colours: Chalk"
 	_show(hud, m)
 	var d := hud.match_hud.result_data()
-	check_eq([d.medal, d.scale.line], ["gold", "New colours: Chalk, under Look"], "what the medal opened")
+	check_eq([d.medal, d.scale.line], ["gold", "Gold. New colours: Chalk"], "what the medal opened")
 	_show(hud, {"active": false})
 	check_eq(Looks.fresh_news, "", "said once")
+	for sc: String in SCREENS:
+		var other := make_hud(sc)
+		m.medal = "silver"
+		Looks.fresh_news = "Gilded wraps: Court indigo"      # longer than any that can happen
+		_show(other, m)
+		for i in 4:
+			await host.process_frame
+		_show(other, m)
+		var safe := UiScale.safe_rect(other.get_viewport())
+		check(safe.grow(0.5).encloses(other.match_hud._card.get_global_rect()), "%s: the line does not widen the card" % sc)
+		_show(other, {"active": false})
 	settings.fight_speed = 0.75
 	FightSpeed.set_playing(true)
 	_show(hud, m)
@@ -540,7 +551,7 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		for i in 4:
 			await host.process_frame
 		var row := p._practice_box.find_child("Place", true, false) as BoxContainer
-		check(row != null, "%s: the choice is under Free play" % sc)
+		check(row != null, "%s: the choice is on the page" % sc)
 		var buttons := row.find_children("", "Button", true, false)
 		check_eq(buttons.size(), 4, "%s: two courts and two lights" % sc)
 		for b: Button in buttons:
@@ -550,3 +561,141 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		check_eq(settings.court, "lab", "%s: a tap chooses" % sc)
 		settings.court = "cistern"
 		p.close_panel()
+
+
+# ------------------------------------------------------------------ controllers
+
+func test_the_pad_family_comes_from_its_maker_or_its_name() -> void:
+	for q: Array in [[{"vendor_id": 0x045E}, "Controller", Pads.Family.XBOX], [{"vendor_id": "1356"}, "Wireless Controller", Pads.Family.PLAYSTATION],
+			[{"vendor_id": "0x057e"}, "Gamepad", Pads.Family.NINTENDO], [{}, "DualSense Wireless Controller", Pads.Family.PLAYSTATION],
+			[{}, "Xbox Wireless Controller", Pads.Family.XBOX], [{}, "Pro Controller", Pads.Family.NINTENDO],
+			[{"raw_name": "XInput Gamepad"}, "Gamepad", Pads.Family.XBOX], [{"vendor_id": 0x2DC8}, "8BitDo Pad", Pads.Family.UNKNOWN], [{}, "", Pads.Family.UNKNOWN]]:
+		check_eq(Pads.family_of(q[0], q[1]), q[2], "%s '%s'" % [q[0], q[1]])
+
+
+func test_every_prompt_is_a_shape_in_the_interface_fonts() -> void:
+	var fonts: Array[Font] = [UiStyle.body_font(), UiStyle.body_font(true), UiStyle.display_font(), UiStyle.display_font(false, 1)]
+	var buttons: Array = Pads.ROLES.keys() + ["south"] + Pads.SHARED.keys()
+	for family: int in Pads.Family.values():
+		var seen := {}
+		for b: String in buttons:
+			var g := Pads.glyph(b, family)
+			check(g.length() == 1 and Pads.FONT.has_char(g.unicode_at(0)), "family %d has a shape for %s" % [family, b])
+			for f in fonts:
+				check(f.has_char(g.unicode_at(0)), "... and %s can draw it" % f)
+			seen[g] = true
+		check_eq(seen.size(), buttons.size(), "family %d: no two alike" % family)
+	check(Pads.glyph("attack", Pads.Family.XBOX) != Pads.glyph("attack", Pads.Family.PLAYSTATION), "the families differ")
+	check_eq(Pads.fill("Hold {guard}.", Pads.Family.XBOX), "Hold %s." % char(0xE015), "braces become the shape")
+
+
+func test_lessons_hints_and_help_name_the_pad_in_hand() -> void:
+	var was := Pads.family
+	for family: int in Pads.Family.values():
+		Pads.family = family
+		for d: Dictionary in TrainingPath.LESSONS:
+			for i in (d.steps as Array).size():
+				var line := UiText.lesson_hint(d.id, i, d.steps[i].hint, "pad")
+				check(not line.contains("{") and not line.contains("(X)") and not line.contains("RB") and not line.contains("RT"), "%s %d: %s" % [d.id, i, line])
+		check(UiText.lesson_hint("les_guard", 0, "Hold GUARD", "pad").contains(Pads.glyph("guard")), "Guard by its shape")
+	for sc: String in SCREENS:
+		var hud := make_hud(sc)
+		hud.device = "pad"
+		var card := LessonCard.new()
+		card.device = "pad"
+		var u := Hud.hud_unit(hud.get_viewport())
+		for d: Dictionary in TrainingPath.LESSONS:
+			var l := _lesson_info(d.id)
+			for i in (d.steps as Array).size():
+				l.step = i
+				card.update(l, 1.0)
+				var w := minf(hud.column_width(), 62.0 * u)
+				for family: int in Pads.Family.values():
+					Pads.family = family
+					var h := card.height(w, u)
+					check(h <= 0.5 * UiScale.safe_rect(hud.get_viewport()).size.y or hud.get_viewport_rect().size.y > 100.0 * u,
+						"%s %s %d family %d: the card stays in the upper half (%.0f mm)" % [sc, d.id, i, family, h / u])
+	var tapped := Coach.new()
+	tapped.settings = settings
+	tapped.hub = PlayerInputHub.new()
+	for family: int in Pads.Family.values():
+		Pads.family = family
+		for dev: String in Coach.LINES:
+			tapped.hub.last_device = dev
+			for tap: bool in [false, true]:
+				settings.guard_tap = tap
+				settings.tech_tap = tap
+				for i in Coach.Step.DONE + 1:
+					tapped.step = i
+					check(not tapped.line().contains("{") and tapped.line() != "", "%s %d: %s" % [dev, i, tapped.line()])
+	settings.guard_tap = true
+	tapped.hub.last_device = "touch"
+	tapped.step = Coach.Step.GUARD
+	check(tapped.line().begins_with("Tap") and tapped.short_line() == "Tap Guard", "tap mode says tap")
+	tapped.hub.free()
+	tapped.free()
+	Pads.family = was
+
+
+func _lesson_info(id: String) -> Dictionary:
+	return load("res://tests/ui/test_match_ui.gd").new()._lesson(id, 0)
+
+
+## The coach cards, with the words of tap mode, stay short on every screen.
+func test_tap_hints_fit_the_coach_card() -> void:
+	settings.guard_tap = true
+	settings.tech_tap = true
+	for sc: String in SCREENS:
+		var hud := make_hud(sc)
+		var hub := PlayerInputHub.new()
+		hub.settings = settings
+		hub.force_touch_ui = true
+		host.root.add_child(hub)
+		track(hub)
+		var c := Coach.new()
+		c.hud = hud
+		c.hub = hub
+		c.settings = settings
+		hud.get_viewport().add_child(c)
+		for dev: String in Coach.LINES:
+			hub.last_device = dev
+			for i: int in [Coach.Step.GUARD, Coach.Step.TECHNIQUE]:
+				c.step = i
+				var h := c.card_rect().size.y / Hud.hud_unit(hud.get_viewport())
+				check(h <= 13.5, "%s %s %d: a short card (%.1f mm)" % [sc, dev, i, h])
+
+
+func test_a_pulled_pad_pauses_and_pulses_reach_its_motors() -> void:
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	settings.coach_hints = false
+	host.root.add_child(g)
+	track(g)
+	g.progress = Progression.scratch()
+	g.load_scenario("spar")
+	var hub := g.hub
+	hub.process_mode = Node.PROCESS_MODE_INHERIT
+	var press := InputEventJoypadButton.new()
+	press.device = 3
+	press.button_index = JOY_BUTTON_A
+	press.pressed = true
+	hub._input(press)
+	check(hub.last_device == "pad" and Pads.device == 3, "the pad in hand")
+	var asked: Array = []
+	hub.paused_requested.connect(func() -> void: asked.append(true))
+	hub._on_joy_connection(1, false)
+	check(asked.is_empty(), "another pad leaving is not ours")
+	hub._on_joy_connection(3, false)
+	check(asked.size() == 1 and host.paused and hub.settings_panel.is_open(), "ours: the fight waits")
+	hub.settings_panel.close_panel()
+	host.paused = false
+	hub.last_device = "touch"
+	hub.process_mode = Node.PROCESS_MODE_INHERIT
+	Pads.device = 3
+	hub._on_joy_connection(3, false)
+	check_eq(asked.size(), 1, "playing by touch: an idle pad may run flat")
+	var soft := PlayerInputHub.rumble("light")
+	var hard := PlayerInputHub.rumble("heavy")
+	check(soft.y < hard.y and soft.z >= 0.05 and hard.x <= 1.0 and hard.y <= 1.0, "harder pulses, stronger motors (%s, %s)" % [soft, hard])
+	check(PlayerInputHub.rumble("strike").y > 0.5, "a blow is felt")
+	Pads.forget()
+	Pads.family = Pads.Family.UNKNOWN

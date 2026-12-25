@@ -33,23 +33,23 @@ const KEY_ROWS: Array = [
 ]
 ## What the controller does beyond a single press: under the drawing on a tablet, where there is room.
 const PAD_NOTES: Array = [
-	[UiStyle.Glyph.ATTACK, "Charge", "Hold X until the strike is charged, then let go."],
-	[UiStyle.Glyph.GUARD, "Timed guard", "Press RB just before a hit to deflect it. Hold it to block."],
-	[UiStyle.Glyph.EMBLEM, "Technique", "Hold RT, aim with the right stick, let go. LB calls it off."],
-	[UiStyle.Glyph.EVADE, "Evade", "Steer with the left stick, then press B."],
+	[UiStyle.Glyph.ATTACK, "Charge", "Hold {attack} until the strike is charged, then let go."],
+	[UiStyle.Glyph.GUARD, "Timed guard", "Press {guard} just before a hit to deflect it. Hold it to block."],
+	[UiStyle.Glyph.EMBLEM, "Technique", "Hold {tech}, aim with {rs}, let go. {cancel} calls it off."],
+	[UiStyle.Glyph.EVADE, "Evade", "Steer with {ls}, then press {evade}."],
 ]
-## [label, short label, detail, control's centre on the pad drawing (unit space), its radius, column: -1 left, 1 right,
+## [label ("{...}" = this pad's shape, Pads), short label, detail, control's centre on the pad drawing (unit space), its radius, column: -1 left, 1 right,
 ## 0 = straight up or down from the control]. Each column is listed from top to bottom, so the leaders never cross.
 const PAD_CALLOUTS: Array = [
-	["LB", "LB", "Cancel", Vector2(-0.74, -0.56), 0.16, -1],
+	["{cancel}", "{cancel}", "Cancel", Vector2(-0.74, -0.56), 0.16, -1],
 	["Left stick", "L stick", "Move", Vector2(-0.62, -0.20), 0.19, -1],
 	["D-pad", "D-pad", "Elements", Vector2(-0.28, 0.17), 0.17, -1],
-	["RT", "RT", "Technique", Vector2(0.66, -0.71), 0.16, 1],
-	["RB", "RB", "Guard", Vector2(0.74, -0.56), 0.16, 1],
-	["Y", "Y", "Next target", Vector2(0.62, -0.39), 0.085, 1],
-	["B", "B", "Evade", Vector2(0.81, -0.20), 0.085, 1],
-	["X", "X", "Attack", Vector2(0.43, -0.20), 0.085, 1],
-	["Start", "Start", "Pause", Vector2(0.13, -0.24), 0.05, 0],
+	["{tech}", "{tech}", "Technique", Vector2(0.66, -0.71), 0.16, 1],
+	["{guard}", "{guard}", "Guard", Vector2(0.74, -0.56), 0.16, 1],
+	["{target}", "{target}", "Next target", Vector2(0.62, -0.39), 0.085, 1],
+	["{evade}", "{evade}", "Evade", Vector2(0.81, -0.20), 0.085, 1],
+	["{attack}", "{attack}", "Attack", Vector2(0.43, -0.20), 0.085, 1],
+	["{pause}", "{pause}", "Pause", Vector2(0.13, -0.24), 0.05, 0],
 	["Right stick", "R stick", "Look, aim", Vector2(0.26, 0.17), 0.19, 0],
 ]
 
@@ -98,7 +98,16 @@ func _init(unit: float, s: GameSettings, panel: Control = null) -> void:
 	show_tab(tab)
 
 
+var _family := -1             # the pad the gamepad page was built for
+
+
+func _process(_dt: float) -> void:
+	if tab == Tab.PAD and _family != Pads.family and is_visible_in_tree():
+		show_tab(Tab.PAD)
+
+
 func show_tab(i: int) -> void:
+	_family = Pads.family
 	tab = i
 	_tabs[i].button_pressed = true
 	for c in _page.get_children():
@@ -143,7 +152,7 @@ func _legend(rows: Array) -> void:
 		var v := MenuWidgets.vbox(0)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.add_child(MenuWidgets.heading(r[1], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
-		v.add_child(MenuWidgets.body(r[2], u))
+		v.add_child(MenuWidgets.body(Pads.fill(r[2]), u))
 		h.add_child(v)
 		g.add_child(h)
 	_page.add_child(g)
@@ -158,7 +167,7 @@ func _pad_list() -> void:
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c: Array in PAD_CALLOUTS:
 		var h := MenuWidgets.hbox(1.2 * u)
-		h.add_child(Cap.new(u, String(c[1]).to_upper()))
+		h.add_child(Cap.new(u, Pads.fill(c[1]) if String(c[1]).begins_with("{") else String(c[1]).to_upper()))
 		var l := MenuWidgets.label(c[2], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(l)
@@ -364,6 +373,8 @@ class Cap extends Control:
 		u = unit
 		t = text
 		fs = UiStyle.type_px(UiStyle.T_CAPTION, u)
+		if t.unicode_at(0) >= 0xE000:      # a pad's shape: larger than a word to be read
+			fs = int(fs * 1.5)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var w := UiStyle.display_font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		custom_minimum_size = Vector2(maxf(w + 2.2 * u, 5.6 * u), 5.6 * u)
@@ -448,12 +459,12 @@ class PadDiagram extends Control:
 			var dp: Vector2 = _at(Vector2(-0.28, 0.17) + (q[0] as Vector2))
 			UiArt.round_part(self, UiArt.KNOB, dp, 0.07 * k, UiStyle.element_color(q[1]))
 			UiArt.glyph(self, q[1], dp, 0.042 * k, UiStyle.INK_DARK)
-		for q: Array in [[Vector2(0.62, -0.39), "Y"], [Vector2(0.81, -0.20), "B"], [Vector2(0.62, -0.01), "A"], [Vector2(0.43, -0.20), "X"]]:
+		for q: Array in [[Vector2(0.62, -0.39), "north"], [Vector2(0.81, -0.20), "east"], [Vector2(0.62, -0.01), "south"], [Vector2(0.43, -0.20), "west"]]:
 			var fp := _at(q[0])
 			UiArt.round_part(self, UiArt.DISH, fp, 0.085 * k, Color.WHITE, UiArt.DISH_R)
-			UiArt.round_part(self, UiArt.RING, fp, 0.085 * k, Color(UiStyle.INK, 0.35 if q[1] == "A" else 0.9))
-			var ff := int(0.125 * k)
-			draw_string(UiStyle.display_font(), fp + Vector2(-0.1 * k, ff * 0.36), q[1], HORIZONTAL_ALIGNMENT_CENTER, 0.2 * k, ff, Color(UiStyle.INK, 0.4 if q[1] == "A" else 1.0))
+			# The shape brings its own rim; the one the game does not use is dim.
+			var ff := int(0.19 * k)
+			draw_string(UiStyle.display_font(), fp + Vector2(-0.12 * k, ff * 0.35), Pads.glyph(q[1]), HORIZONTAL_ALIGNMENT_CENTER, 0.24 * k, ff, Color(UiStyle.INK, 0.4 if q[1] == "south" else 1.0))
 		for sx in [-0.13, 0.13]:
 			UiArt.round_part(self, UiArt.KNOB, _at(Vector2(sx, -0.24)), 0.05 * k, Color(0.8, 0.8, 0.8))
 		_callouts(k)
@@ -470,16 +481,17 @@ class PadDiagram extends Control:
 			var side: int = c[5]
 			var at := _at(c[3])
 			var rim: float = float(c[4]) * k
+			var label := Pads.fill(c[0]) if String(c[0]).begins_with("{") else String(c[0]).to_upper()
+			var lfs := int(fs * 1.6) if String(c[0]).begins_with("{") else fs
 			if side == 0:
 				# Name and action on one line, straight above or below the pad.
 				var up: bool = (c[3] as Vector2).y < 0.0
-				var name := String(c[0]).to_upper()
-				var nw := df.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 1.2 * u
+				var nw := df.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x + 1.2 * u
 				var total := nw + bf.get_string_size(c[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				var x := size.x * 0.5 - total * 0.5
 				var y := 0.8 * u + fs * 0.8 if up else size.y - fs * 0.35
 				_leader(PackedVector2Array([at + Vector2(0, -rim if up else rim), Vector2(at.x, y + 0.7 * u if up else y - fs * 0.95)]))
-				draw_string(df, Vector2(x, y), name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiStyle.BRONZE_HI)
+				draw_string(df, Vector2(x, y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, UiStyle.BRONZE_HI)
 				draw_string(bf, Vector2(x + nw, y), c[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiStyle.INK)
 				continue
 			# Rows of a column share the drawing's height evenly.
@@ -491,7 +503,7 @@ class PadDiagram extends Control:
 			var inner := size.x * 0.5 + side * 1.22 * k
 			var out := _at(Vector2(side * 1.13, 0)).x
 			var pts := PackedVector2Array()
-			if c[0] == "X":
+			if c[0] == "{attack}":
 				# Under A, clear of the other three.
 				pts.append_array([at + Vector2(0.5, 0.866) * rim, _at(Vector2(0.505, 0.03)), _at(Vector2(0.60, 0.135)), Vector2(out, _at(Vector2(0, 0.135)).y)])
 			else:
@@ -501,7 +513,7 @@ class PadDiagram extends Control:
 			var w := size.x * 0.5 - 1.22 * k - 1.0 * u
 			var tx := 0.0 if side < 0 else inner + 1.0 * u
 			var al := HORIZONTAL_ALIGNMENT_RIGHT if side < 0 else HORIZONTAL_ALIGNMENT_LEFT
-			draw_string(df, Vector2(tx, ly - 0.25 * u), String(c[0]).to_upper(), al, w, fs, UiStyle.BRONZE_HI)
+			draw_string(df, Vector2(tx, ly - 0.25 * u), label, al, w, lfs, UiStyle.BRONZE_HI)
 			draw_string(bf, Vector2(tx, ly + 2.55 * u), c[2], al, w, fs, UiStyle.INK)
 
 	func _leader(pts: PackedVector2Array) -> void:

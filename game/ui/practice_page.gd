@@ -50,8 +50,10 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
 		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
-		if g == "Free play" and settings != null:
-			add_child(_place_row(settings, columns > 1))
+	# Free play's court and light, under everything that is played more often.
+	if settings != null and items.any(func(it: Dictionary) -> bool: return it.get("group", "") == "Free play"):
+		add_child(MenuWidgets.section("Free play court", u))
+		add_child(_place_row(settings, columns > 1))
 	if progress != null:
 		add_child(MenuWidgets.section("Lab", u))
 		var lab := CheckButton.new()
@@ -76,7 +78,7 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	return h
 
 
-## "Court: Terrace | Cistern" and "Light: Dusk | Storm", for the two free play cards above.
+## "Court: Terrace | Cistern" and "Light: Dusk | Storm", for the two free play cards at the top.
 func _place_row(settings: GameSettings, wide: bool) -> BoxContainer:
 	var u := _u
 	var box: BoxContainer = MenuWidgets.hbox(3.0 * u) if wide else MenuWidgets.vbox(0.8 * u)

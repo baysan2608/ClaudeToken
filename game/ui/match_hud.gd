@@ -143,8 +143,8 @@ func result_data() -> Dictionary:
 		if not (d.scale as Dictionary).is_empty():
 			d.scale.line = "Gold needs full fight speed"
 	# What the medal opened takes the place of the advice line: the card has no room for one more.
-	if Looks.fresh_news != "" and not (d.scale as Dictionary).is_empty():
-		d.scale.line = "%s, under Look" % Looks.fresh_news
+	if Looks.fresh_news != "" and d.has("lost") and not (d.scale as Dictionary).is_empty():
+		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
 	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
 	return d
 
