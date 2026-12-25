@@ -4,7 +4,7 @@ from stone_sets import N, _chips, _cracks
 from texlib import *
 
 
-def brick():
+def brick(wash=False):
     """Kiln brickwork, 2 m tile: 24 courses of hand-struck brick, every sixth a course of headers; burnt ends, glaze drips, soot."""
     M, n, s = 2.0, N, 2600
     r = rng(s)
@@ -45,7 +45,22 @@ def brick():
     alb = lerp(alb, dark * 0.35, (crack * 0.6)[..., None])
     glaze = over * smooth(0.55, 0.75, broad)
     rough = 0.88 - 0.34 * glaze + 0.08 * (fine - 0.5) - 0.06 * bloom
-    save_set("brick", alb, h, ao, rough, ident[ids], M)
+    if not wash:
+        save_set("brick", alb, h, ao, rough, ident[ids], M)
+        return
+    # the same bond under many coats of lime: brick shows where it has flaked, soot and hands have greyed it
+    coat = np.clip(0.93 - 0.80 * smooth(0.66, 0.80, broad * 0.55 + mid * 0.45) - 0.55 * chip - 0.35 * crack - 0.25 * pits, 0.06, 1.0)
+    lime = to_lin(srgb("BDBAB2")) * (0.74 + 0.26 * mid + 0.12 * (tone[ids] - 0.5))[..., None] * (0.90 + 0.20 * fine)[..., None]
+    grime = smooth(0.40, 0.85, spectral(n, s + 72, 2.0, 1, 24, aniso=(1.0, 2.2)))
+    lime = lerp(lime, to_lin(srgb("6E6A68")), (grime * 0.45)[..., None])
+    alb = lerp(alb, lime * (0.80 + 0.20 * top)[..., None], coat[..., None])
+    save_set("limewash", alb, h * (1 - 0.45 * coat), 1 - (1 - ao) * (1 - 0.35 * coat), rough * (1 - coat) + 0.92 * coat, ident[ids], M)
+    print("  limewash: mean colour (linear) %s" % np.round(alb.mean((0, 1)), 3))
+
+
+def limewash():
+    """Kiln brickwork under lime: the pale band behind the fighters."""
+    brick(True)
 
 
 def yard():

@@ -21,7 +21,7 @@ import texlib
 
 SETS = {"flagstone": st.flagstone, "drywall": st.drywall, "ashlar": st.ashlar, "dressed": st.dressed, "basalt": st.basalt, "basin": st.basin,
         "plate": mc.plate, "bronze": mc.bronze, "grunge": mc.grunge, "cloth": mc.cloth, "foliage": mc.foliage, "wood": mc.wood, "clouds": mc.clouds,
-        "brick": ks.brick, "yard": ks.yard}
+        "brick": ks.brick, "limewash": ks.limewash, "yard": ks.yard}
 
 
 def main(args):
