@@ -60,7 +60,7 @@ const THEMES := {
 		"zenith": Vector3(0.010, 0.020, 0.056), "mid": Vector3(0.026, 0.048, 0.112), "horizon": Vector3(0.080, 0.118, 0.200),
 		"glow": Vector3(0.075, 0.098, 0.140), "cloud_lit": Vector3(0.100, 0.135, 0.205), "cloud_shade": Vector3(0.016, 0.025, 0.050),
 		"cloud_cover": 0.72, "sun_disc": 0.0, "ground_near": Vector3(0.060, 0.050, 0.052), "ground_far": Vector3(0.050, 0.060, 0.090),
-		"moon": Vector4(0.165, 0.260, -0.951, 0.030), "stars": 1.0,
+		"moon": Vector4(0.165, 0.260, -0.951, 0.030), "stars": 1.0, "fires": Vector3(1.05, 0.50, 0.21), "rim": Vector3(0.16, 0.26, 0.44),
 		"bounce": Vector3(3.20, 1.05, 0.26), "lamp": Vector3(1.0, 0.55, 0.22), "lamp_power": 1.05, "lamp_spread": 0.20, "panes": 0.70,
 		"fog_color": Color(0.20, 0.26, 0.38), "fog_density": 0.0034, "fog_sun": 0.0,
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
@@ -88,7 +88,11 @@ const SURFACES := {
 	"yardtop": ["stone", "yard", 4.0, {"tide": -1.0, "tone_range": 0.12, "streaks": 0.0, "tint": Color(0.74, 0.70, 0.68)}],
 	"glaze": ["stone", "dressed", 2.0, {"tide": -1.0, "tone_range": 0.55, "streaks": 0.0, "relief": 0.3, "tint": Color(0.30, 0.46, 0.50)}],
 	"iron": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "relief": 0.6, "tint": Color(0.80, 0.78, 0.80)}],
+	"rust": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.60, "streaks": 0.0, "relief": 0.8, "tint": Color(1.30, 0.94, 0.76)}],
 	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
+	# weathered boards and the split ends of firewood; brick under lime, the band of wall that dark clothes are seen against
+	"oak": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.25, "tint": Color(1.28, 1.42, 1.62)}],
+	"limewash": ["stone", "limewash", 2.0, {"tide": -1.0, "tone_range": 0.62, "streaks": 0.30, "stone_tone": 0.06}],
 	"bronze": ["metal", "bronze", 1.0, {"tone_range": 0.22}],
 	"worn": ["metal", "bronze", 1.0, {"tone_range": 0.10, "tint": Color(1.45, 1.40, 1.28)}],      # edges kept bright by feet
 	"plate": ["metal", "plate", 2.0, {"tone_range": 0.12, "tint": Color(0.72, 0.76, 0.82)}],
@@ -96,7 +100,7 @@ const SURFACES := {
 	"farwall": ["far", "drywall", 5.4, {"tone_range": 0.10, "contrast": 0.48}],
 	"farplain": ["far", "dressed", 4.0, {"tint": Color(0.90, 0.90, 0.92), "tone_range": 0.13, "contrast": 0.55, "mean_color": Vector3(0.50, 0.42, 0.31)}],
 	"fartrim": ["far", "dressed", 3.0, {"tint": Color(0.93, 0.93, 0.94), "tone_range": 0.12, "contrast": 0.55, "mean_color": Vector3(0.52, 0.44, 0.33)}],
-	"farbrick": ["far", "brick", 2.6, {"tint": Color(0.70, 0.69, 0.71), "tone_range": 0.14, "contrast": 0.70, "mean_color": Vector3(0.20, 0.13, 0.10)}],
+	"farbrick": ["far", "brick", 2.6, {"tint": Color(0.70, 0.69, 0.71), "tone_range": 0.55, "contrast": 0.70, "mean_color": Vector3(0.20, 0.13, 0.10)}],
 	"farroof": ["far", "wood", 1.2, {"tint": Color(0.86, 0.66, 0.56), "tone_range": 0.40, "contrast": 0.60, "mean_color": Vector3(0.20, 0.13, 0.10)}],
 }
 ## kind -> shaders for quality 0, 1, 2 (one name: the same at every tier) and draw order among opaque things: near and small first,
@@ -116,13 +120,11 @@ const LOOKS := {
 		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
 	"court_kiln": {
-		"paving": ["yard", {"tint": Color(0.79, 0.87, 0.92), "mean_color": Vector3(0.317, 0.271, 0.234), "calm": 0.70, "calm_span": Vector2(3.0, 12.0)}],
-		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(0.80, 0.56, 0.46), "fire": true,
-		# warm light for whoever fights here; the court itself has it baked and lies on COURT_LAYER, out of their reach (place, energy, reach)
-		"fill": [[Vector3(-12.2, 1.6, 0.0), 2.6, 21.0], [Vector3(13.0, 1.6, 0.0), 2.6, 21.0], [Vector3(0.0, 5.6, 3.0), 2.2, 17.0]],
-		"@plate": {"tint": Color(0.46, 0.50, 0.58)}, "foliage": {"tint": Color(0.52, 0.56, 0.62)}},
+		"paving": ["yard", {"tint": Color(0.84, 0.865, 0.875), "mean_color": Vector3(0.317, 0.271, 0.234), "calm": 0.70, "calm_span": Vector2(3.0, 12.0)}],
+		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
+		"floor": {"pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0},
+		"@plate": {"tint": Color(0.56, 0.55, 0.56), "sheen": 0.18, "rough_min": 0.74}, "foliage": {"tint": Color(0.52, 0.56, 0.62)}},
 }
-const COURT_LAYER := 1 << 10     # visual layer of a court whose fighters have lights of their own
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
 
@@ -327,6 +329,8 @@ func _surface(nm: String) -> Material:
 			return _shader_mat("cloth", "cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
 		"foliage":
 			return _shader_mat("foliage", "foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind, "through": t.through})
+		"pane":      # lit windows and chimney mouths beyond the walls: deep amber, never white
+			return _shader_mat("pane", "lamp", {"power": 0.95, "pale": 0.0, "lamp_color": Vector3(1.0, 0.34, 0.055)})
 		"lamp":
 			return _shader_mat("lamp", "lamp", {"power": t.get("panes", clampf(sqrt(float(t.lamp_power)), 0.95, 1.1)), "pale": 0.35 if theme != "night" else 0.08})
 		"mouth":
@@ -390,6 +394,8 @@ func _build_sky() -> void:
 		sm.set_shader_parameter(k, sp[k])
 	sm.set_shader_parameter("ground_near", t.ground_near)
 	sm.set_shader_parameter("ground_far", t.ground_far)
+	sm.set_shader_parameter("fires", t.get("fires", Vector3.ZERO))
+	sm.set_shader_parameter("rim", t.get("rim", Vector3.ZERO))
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME   # fast filter, runs once: the shader has no TIME
@@ -510,26 +516,6 @@ func _build_dressed(nm: String) -> void:
 				_rotor.add_child(c)
 	_build_flames(fires)
 	_build_smoke(stacks)
-	_build_fill()
-
-
-## Fire light on fighters and stones where the court's own is baked: a few plain lights without shadows that see nothing else.
-func _build_fill() -> void:
-	if not _look.has("fill"):
-		return
-	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		mi.layers = COURT_LAYER
-	for f: Array in _look.fill:
-		var l := OmniLight3D.new()
-		l.name = "Fill"
-		l.position = f[0]
-		l.light_color = Color(1.0, 0.62, 0.34)
-		l.light_energy = f[1]
-		l.omni_range = f[2]
-		l.omni_attenuation = 0.8
-		l.light_specular = 0.4
-		l.light_cull_mask = 0xFFFFF & ~COURT_LAYER & ~VfxLight.FIELD_LAYER
-		add_child(l)
 
 
 ## Undressed arenas: the collision boxes themselves, bevel-free, with metre-scaled UVs and the same materials.

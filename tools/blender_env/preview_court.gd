@@ -47,6 +47,11 @@ const KILN_VIEWS := {
 	"vista_n": [Vector3(-1, 1.9, 6), Vector3(3, 5.6, -16), 62.0], "vista_w": [Vector3(8, 1.9, 4.4), Vector3(-16, 5.4, -1), 62.0],
 	"vista_e": [Vector3(-8, 1.9, 5.4), Vector3(16, 5.0, 0), 62.0], "vista_s": [Vector3(2, 1.9, -7), Vector3(-3, 5.0, 16), 62.0],
 	"floor": [Vector3(1.8, 1.7, 3.4), Vector3(-0.4, 0, 0.2), 55.0],
+	"plate_s": [Vector3(5.2, 2.6, 9.5), Vector3(5.2, 0, 0), 50.0], "plate_n": [Vector3(5.2, 2.6, -9.5), Vector3(5.2, 0, 0), 50.0],
+	"plate_w": [Vector3(-4.6, 2.6, 0.3), Vector3(5.2, 0, 0), 50.0], "plate_e": [Vector3(12.6, 2.6, 3.4), Vector3(5.2, 0, 0), 50.0],
+	"gate_n": [Vector3(0.6, 1.7, -12.6), Vector3(0, 0.4, -16), 55.0], "gate_s": [Vector3(-0.8, 1.7, 9.0), Vector3(0, 0.6, 16), 40.0],
+	"corner_nw": [Vector3(-10.5, 1.8, -10.5), Vector3(-16, 0.8, -16), 60.0], "corner_ne": [Vector3(10.5, 1.8, -8.5), Vector3(16, 0.8, -16), 60.0],
+	"corner_sw": [Vector3(-10.5, 1.8, 10.5), Vector3(-16, 0.8, 16), 60.0], "corner_s_e": [Vector3(10.5, 1.8, 10.5), Vector3(16, 0.8, 16), 60.0],
 }
 var _views: Dictionary = VIEWS
 var _arena := "lab"

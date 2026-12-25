@@ -15,6 +15,7 @@ from meshkit import Frame, UP, WORLD
 
 TOP = 2.86        # wall faces end here, under the corbel course
 BASE = 0.40
+WASH = 2.36       # up to here the walls are limewashed: a pale, cool band behind the fighters, brick only above it
 
 
 # ------------------------------------------------------------------ pots and goods
@@ -108,8 +109,15 @@ def face(k, F, u0, u1, y0, y1, arches, mat, step=0.5, w=R):
 HB = 1.70         # half a bay between piers
 
 
-def solid_bay(k, F, c, holes=(), mat="brick"):
-    k.panel(mat, c - HB, c + HB, BASE, TOP, R, F, holes, step=0.55)
+def upper_band(k, F, a, b):
+    """Bare brick over the limewash, with the string course that parts them."""
+    k.block("brick", (a, WASH - 0.05, 0.045), (b, WASH + 0.05, R + 0.03), 0.010, F, "klr", 0.35, step=1.0, uvo=(0, 0))
+    k.panel("brick", a, b, WASH + 0.04, TOP, R, F, step=0.55)
+
+
+def solid_bay(k, F, c, holes=()):
+    k.panel("limewash", c - HB, c + HB, BASE, WASH, R, F, holes, step=0.45, tone=0.55)
+    upper_band(k, F, c - HB, c + HB)
 
 
 def bay_plain(k, m, F, c):
@@ -120,16 +128,17 @@ def bay_plain(k, m, F, c):
 
 def bay_mouth(k, m, F, c):
     a = mouth(k, m, F, c, 0.78, 0.98, 0.98, 0.44, 1.0, 6, 15, 0.26, 0.0, 1.25)
-    face(k, F, c - HB, c + HB, BASE, TOP, [(*a, 0.44)], "soot")
+    face(k, F, c - HB, c + HB, BASE, WASH, [(*a, 0.44)], "limewash", 0.3)
+    upper_band(k, F, c - HB, c + HB)
     k.block("basalt", (c - 0.98, 0.30, PROUD), (c + 0.98, 0.45, R + 0.1), 0.016, F, "k")      # sill
     for s in (-1, 1):      # damper irons beside the ring
         k.tube("iron", [(c + s * 1.36, 0.62, 0.10), (c + s * 1.36, 2.30, 0.10)], 0.020, 5, 0.5, F)
         k.block("iron", (c + s * 1.36 - 0.09, 1.86, 0.06), (c + s * 1.36 + 0.09, 2.02, 0.15), 0.01, F, "k", 0.6)
 
 
-def alcove(k, F, c, half=1.36, y0=0.42, y1=2.36, d=0.66, mat="brick"):
-    h = cp.recess(k, F, c, half, y0, y1, d, "soot", "soot")
-    solid_bay(k, F, c, [h], mat)
+def alcove(k, F, c, half=1.36, y0=0.42, y1=WASH, d=0.66):
+    h = cp.recess(k, F, c, half, y0, y1, d, "limewash", "brick")
+    solid_bay(k, F, c, [h])
     k.block("wood", (c - half - 0.14, y1, 0.02), (c + half + 0.14, y1 + 0.17, R + 0.04), 0.018, F, "k", turn=True)      # lintel
     k.block("basalt", (c - half - 0.06, y0 - 0.09, PROUD + 0.01), (c + half + 0.06, y0, R + 0.10), 0.014, F, "k")
     return h
@@ -147,18 +156,54 @@ def bay_pots(k, m, F, c):
 
 
 def bay_wood(k, m, F, c):
-    """Split firewood, end grain to the yard."""
+    """Split firewood, end grain to the yard: quarter and half wedges packed point against bark, no two alike."""
     alcove(k, F, c, d=0.60)
-    y, j = 0.42, 0
-    while y < 2.05:
-        r, n = 0.085 + 0.01 * (j % 2), 14 - j % 2
-        for i in range(n):
-            u = c - 1.30 + 2.60 * (i + 0.5) / n
-            if y > 1.55 and i > 9 - (y - 1.55) * 6:      # somebody has been taking from this end
+    y, j = 0.425, 0
+    while y < 2.02:
+        h = k.r.uniform(0.150, 0.205)
+        end = c + 1.33 - max(0.0, y - 1.45) * k.r.uniform(1.2, 1.7)      # somebody has been taking from this end
+        lo, hi = [c - 1.34], [c - 1.34 + k.r.uniform(0.0, 0.10)]      # the feet and heads of the splits, taking turns
+        while max(lo[-1], hi[-1]) < end:
+            top = len(lo) > len(hi)
+            (hi if top else lo).append((hi if top else lo)[-1] + k.r.uniform(0.15, 0.27))
+        quads, a, b = [], 0, 0
+        while a + 1 < len(lo) or b + 1 < len(hi):
+            up = b + 1 >= len(hi) or (a + 1 < len(lo) and lo[a + 1] <= hi[b + 1])      # wedge standing on its bark, or hanging from it
+            if up:
+                quads.append([(lo[a], 0.0), (0.5 * (lo[a] + lo[a + 1]), -0.022 if j else 0.0), (lo[a + 1], 0.0), (hi[b], h)]); a += 1
+            else:
+                quads.append([(hi[b], h), (lo[a], 0.0), (hi[b + 1], h), (0.5 * (hi[b] + hi[b + 1]), h + 0.016)]); b += 1
+        while quads and quads[-1][0][1] > 0:      # nothing hangs over the end of the pile
+            quads.pop()
+        skip = False
+        for i, q in enumerate(quads):
+            if skip:
+                skip = False
                 continue
-            rr = r * k.r.uniform(0.86, 1.06); w = 0.22 + k.r.uniform(-0.04, 0.07)
-            k.lathe("wood", (u, y + r, w), [(0.0, 0.0), (rr, 0.0), (rr, 0.32)], 6, F, "w", float(k.r.uniform(0.3, 1.0)), a0=(a := k.r.uniform(0, 1)), a1=a + TAU)
-        y += r * 1.80; j += 1
+            q = np.array(q)
+            if i + 1 < len(quads) and k.r.random() < 0.22:      # a split left whole: two wedges in one
+                n = np.array(quads[i + 1]); q = np.concatenate([q, n]); skip = True
+                m0 = q.mean(0); o = np.argsort(np.arctan2(q[:, 1] - m0[1], q[:, 0] - m0[0])); q = q[o]
+                q = q[np.r_[True, np.linalg.norm(np.diff(q, axis=0), axis=1) > 0.004]]
+            m0 = q.mean(0)
+            q = m0 + (q - m0) * (1 - 0.007 / np.maximum(np.linalg.norm(q - m0, axis=1, keepdims=True), 0.02)) + [0, y]
+            if q[:, 0].max() > c + 1.35:
+                continue
+            w0, w1 = 0.20 + k.r.uniform(-0.05, 0.06), 0.56
+            t, rot, off = float(k.r.random()), k.r.uniform(0, TAU), k.r.random(2) * 5
+            V = [F.p(u, v, w0) for u, v in q]
+            f = [(0, e, e + 1) for e in range(1, len(q) - 1)]
+            f = [t_ if np.dot(np.cross(V[t_[1]] - V[t_[0]], V[t_[2]] - V[t_[0]]), -F.w) > 0 else (t_[0], t_[2], t_[1]) for t_ in f]
+            d = q - q.mean(0)
+            k.part("oak").add(V, -F.w, np.stack([d[:, 0] * math.cos(rot) - d[:, 1] * math.sin(rot), d[:, 0] * math.sin(rot) + d[:, 1] * math.cos(rot)], -1) + off, f, 0.35 + 0.65 * t)
+            for e in range(len(q)):
+                p0, p1 = q[e], q[(e + 1) % len(q)]
+                nn = np.array((p1[1] - p0[1], p0[0] - p1[0])); mid = 0.5 * (p0 + p1) - q.mean(0)
+                nn = nn / (np.linalg.norm(nn) + 1e-9) * (1 if nn @ mid > 0 else -1)
+                if nn[1] < -0.3:      # undersides: they lie on the row below
+                    continue
+                quad_n(k, "wood", [F.p(*p0, w0), F.p(*p1, w0), F.p(*p1, w1), F.p(*p0, w1)], F.d((nn[0], nn[1], 0)), 0.0, off)
+        y += h + 0.004; j += 1
 
 
 def bay_tools(k, m, F, c):
@@ -207,7 +252,10 @@ def bay_tiles(k, m, F, c):
 def bay_gate(k, m, F, c):
     """Cart gate: the rails run out under two iron-bound leaves; a lantern on each side."""
     hw, sp = 1.24, 1.42
-    face(k, F, c - HB, c + HB, 0.0, TOP, [(c, hw, sp, 0.0)], "brick")
+    face(k, F, c - HB, c + HB, 0.0, TOP, [(c, hw, sp, 0.0)], "limewash")
+    k.block("basalt", (c - 1.56, -0.12, -0.02), (c + 1.56, 0.052, 0.64), 0.014, F, "blrk", 0.4, step=0.6)      # threshold, from the paving to behind the leaves
+    for s in (-1, 1):
+        k.block("iron", (c + s * 0.46 - 0.034, 0.045, -0.021), (c + s * 0.46 + 0.034, 0.060, 0.36), 0.004, F, "bk", 0.7)
     k.panel("soot", c - hw, c + hw, 0, sp + hw, 0.62, F, step=0.7)
     for s in (-1, 1):
         k.quad("soot", *orient([F.p(c + s * hw, 0, R), F.p(c + s * hw, 0, 0.62), F.p(c + s * hw, sp, 0.62), F.p(c + s * hw, sp, R)], F.d((-s, 0, 0))), tone=0.4, step=0.4, n=F.d((-s, 0, 0)))
@@ -222,7 +270,7 @@ def bay_gate(k, m, F, c):
         for i in range(n):
             u0, u1 = c + s * (0.012 + i * hw / n), c + s * (0.012 + (i + 1) * hw / n - 0.008)
             h = sp + math.sqrt(max(hw ** 2 - max(abs(u0 - c), abs(u1 - c)) ** 2, 0.02))
-            k.block("wood", (min(u0, u1), 0.05, 0.36), (max(u0, u1), h - 0.01, 0.44), 0.008, F, "kb", float(0.1 + 0.4 * k.r.random()), step=0.9)
+            k.block("oak", (min(u0, u1), 0.05, 0.36), (max(u0, u1), h - 0.01, 0.44), 0.008, F, "kb", float(0.1 + 0.4 * k.r.random()), step=0.9)
         for y in (0.34, 1.10, 1.86):
             w = min(hw - 0.04, math.sqrt(max(hw ** 2 - max(y + 0.12 - sp, 0) ** 2, 0)) - 0.04)
             k.block("iron", (min(c + s * 0.03, c + s * w), y, 0.335), (max(c + s * 0.03, c + s * w), y + 0.12, 0.365), 0.006, F, "k", 0.5)
@@ -284,9 +332,12 @@ def wall(k, m, F, half, name):
     bays = WALLS[name]
     for c, fn in bays.items():
         fn(k, m, F, c)
+        if fn in (bay_pots, bay_wood, bay_tiles, bay_gate):      # baked only: these recesses would be black holes behind a dark fighter
+            m.add("wash", F.p(c, 1.7, -1.3), 0.75)
     for s in (-1, 1):      # the last metre and a half beside the corner piers
         a, b = sorted((s * 14.3, s * (half + 0.3)))
-        k.panel("brick", a, b, BASE, TOP, R, F, step=0.55)
+        k.panel("limewash", a, b, BASE, WASH, R, F, step=0.45, tone=0.45)
+        upper_band(k, F, a, b)
     # dark stone foot, open where the gate is
     gates = [c for c, fn in bays.items() if fn is bay_gate]
     n = int(half * 2 / 1.6)
@@ -308,7 +359,7 @@ def wall(k, m, F, half, name):
     for i in range(n):
         u = -half + 2 * half * (i + 0.5) / n
         k.block("brick", (u - 0.10, TOP, 0.02), (u + 0.10, TOP + 0.12, R + 0.03), 0.006, F, "ktb")
-    k.panel("soot", -half, half, TOP - 0.01, 3.0, R + 0.01, F, step=1.0)
+    k.panel("soot", -half - 0.3, half + 0.3, TOP - 0.01, 3.0, R + 0.01, F, step=1.0)
     for i in range(16):
         a, b = -half + 2 * i, -half + 2 * i + 2
         k.block("brick", (a, TOP + 0.12, PROUD + 0.01), (b, 3.26, 0.40), 0.012, F, "klr", 0.5, step=0.7, uvo=(0, 0))
@@ -316,16 +367,15 @@ def wall(k, m, F, half, name):
     roof_tiles(k, F, -half, half, -0.05, 1.05, 3.325, 3.375, 0.30)
     for u in LAMPS[name]:
         bracket_lamp(k, m, F, u)
+        m.add("wash", F.p(u, 2.75, -0.95), 1.0)      # baked only: the pool each lantern lays on the limewash behind the fighters
 
 
-def rope(k, m, x0, x1, z, y, sag, n, s=1.15):
-    """Lanterns on a chain across the yard, well above everybody."""
-    cat = lambda t: y - sag * 4 * t * (1 - t)
-    P = [(x0 + (x1 - x0) * t, cat(t), z) for t in np.linspace(0, 1, 17)]
-    k.tube("iron", P, 0.014, 4, 0.3)
-    for i in range(n):
-        t = (i + 0.5) / n
-        x, yy = x0 + (x1 - x0) * t, cat(t)
+def rope(k, m, x0, x1, z, y, sag, at, s=0.92):
+    """Lanterns on a chain across the yard, over its two sides only: the middle stays free for the health bars and the timer."""
+    cat = lambda x: y - sag * 4 * (x - x0) * (x1 - x) / (x1 - x0) ** 2
+    k.tube("iron", [(x, cat(x), z) for x in np.linspace(x0, x1, 17)], 0.014, 4, 0.3)
+    for x in at:
+        yy = cat(x)
         k.tube("iron", [(x, yy, z), (x, yy - 0.30, z)], 0.009, 4, 0.3)
         lantern(k, m, WORLD, x, yy - 0.28 - 0.62 * s, z, s)
         m.items[-1] = ("hang", *m.items[-1][1:])      # stronger than those on the walls: they light the ground everybody fights on
@@ -378,7 +428,7 @@ def kiln_ledge(k, m, s, front):
             arch += [(*mouth(k, m, F, u, 0.20, 0.66, 0.5, 0.42, 0.8, 0, 7, 0.13, -0.015, 0.5, 0.03), 0.42) for u in (-1.65, 1.65)]
         elif i == front:
             arch = [(*mouth(k, m, F, u, 0.29, 0.66, 0.62, 0.36, 0.95, 3, 9, 0.16, -0.015, 1.0, 0.03), 0.36) for u in np.linspace(-L + 0.95, L - 0.95, 5)]
-        face(k, F, -L, L, 0.20, H - 0.14, arch, "soot" if i == front else "brick", 0.4, 0.03)
+        face(k, F, -L, L, 0.20, H - 0.14, arch, "brick", 0.3, 0.03)
         if i == front:
             step_ = (2 * L - 1.9) / 4
             for u in ((-L + 0.95 + step_ * (j + 0.5)) for j in range(4)) if not forge else (-1.02, 1.02):      # iron buckstays between the holes
@@ -511,6 +561,8 @@ def ground(k, m, A):
     for p, q in (((m0x, m1z), (m1x, m1z)), ((m1x, m0z), (m0x, m0z)), ((m0x, m0z), (m0x, m1z))):
         k.quad("plate", (p[0], -0.02, p[1]), (q[0], -0.02, q[1]), (q[0], t, q[1]), (p[0], t, p[1]), tone=0.5, step=0.75)
     k.quad("plate", *orient([(m1x, fy, m0z), (m1x, fy, m1z), (m1x, t, m1z), (m1x, t, m0z)], (1, 0, 0)), tone=0.4, step=0.6, n=(1, 0, 0))
+    for a0, a1, b0, b1 in ((m0x, m1x, m0z, m0z + 0.15), (m0x, m1x, m1z - 0.15, m1z), (m0x, m0x + 0.15, m0z + 0.15, m1z - 0.15), (m1x - 0.15, m1x, m0z + 0.15, m1z - 0.15)):
+        k.block("rust", (a0, t - 0.004, b0), (a1, t + 0.007, b1), 0.003, WORLD, "b", 0.5, step=0.7)      # angle iron round the sheets, rusted
     mx_ = 0.5 * (m0x + m1x)
     for a, b in (((m0x, 0.0), (m1x, 0.0)), ((mx_, m0z), (mx_, m1z))):      # lap joints
         along = a[1] == b[1]
@@ -523,24 +575,60 @@ def ground(k, m, A):
 
 # ------------------------------------------------------------------ beyond the walls
 
+def spy_hole(k, m, P, n, r, spring, heat=0.62):
+    """Round-headed fire hole of a kiln beyond the walls: hot in the middle and dark at the rim, a sooty collar, and round it a patch of brick
+    fine enough to hold the glow. P(u, v, out) is the brick's surface, n its normal; the hole's foot lies at v = 0."""
+    arc = [(-r, 0.0), (r, 0.0)] + [(math.cos(t) * r, spring + math.sin(t) * r) for t in np.linspace(0, math.pi, 7)]
+    size = spring + r
+    V = [P(u, v, 0.05) for u, v in arc] + [P(0, 0.42 * size, 0.05)]
+    c = len(arc)
+    turn = lambda V, t_: t_ if np.dot(np.cross(V[t_[1]] - V[t_[0]], V[t_[2]] - V[t_[0]]), n) > 0 else (t_[0], t_[2], t_[1])
+    k.part("mouth").add(V, n, [(u * 1.3, 0.30 + v / size * 0.65) for u, v in arc] + [(0.0, 0.36)], [turn(V, (i, (i + 1) % c, c)) for i in range(c)], [heat * 0.45] * c + [heat * 1.25], 1.0)
+    mid = 0.45 * size
+    ring = [(math.cos(t), math.sin(t)) for t in np.linspace(0, TAU, 13)[:-1]]
+    loops = []
+    for d, out, t in ((0.0, 0.10, 0.0), (0.085, 0.10, 0.05), (0.10, 0.035, 0.1), (0.45, 0.030, 0.38), (1.0, 0.008, 0.5)):
+        L = []
+        for cx, sy in ring:      # from the arch outwards to a circle
+            e = min(1.0, d / 1.0)
+            ax = max(-r, min(r, cx * 1.5 * r)); ay = min(max(sy * 1.3 * size * 0.5 + mid, 0.0), spring + math.sqrt(max(r * r - ax * ax, 0.0)))
+            q = np.array((ax, ay)) + np.array((cx, sy)) * d * (1 - e * 0.1)
+            L.append((P(q[0], q[1], out), t * (0.55 if sy > 0.3 else 1.0)))      # soot licks upwards
+        loops.append(L)
+    V = [q for L in loops for q, _ in L]; T = [t for L in loops for _, t in L]
+    w = len(ring)
+    f = [t_ for a in range(len(loops) - 1) for i in range(w) for t_ in ((a * w + i, a * w + (i + 1) % w, (a + 1) * w + (i + 1) % w), (a * w + i, (a + 1) * w + (i + 1) % w, (a + 1) * w + i))]
+    o = V[0]; side = np.cross(UP, n); side = side / np.linalg.norm(side)
+    N = []      # normals of the brick itself, so the patch cannot be told from it
+    for L in loops:
+        for q, _ in L:
+            u, v = float((q - o) @ side), float(q[1] - o[1])
+            g = np.cross(P(u + 0.05, v, 0) - P(u - 0.05, v, 0), P(u, v + 0.05, 0) - P(u, v - 0.05, 0)); N.append(g / np.linalg.norm(g) * (1 if g @ n > 0 else -1))
+    k.part("farbrick").add(V, N, [(float((q - o) @ side), -float(q[1] - o[1])) for q in V], [turn(V, t_) for t_ in f], T)
+    m.add("kiln", P(0, mid, 0.45), 0.10)
+    m.add("kiln", P(0, mid, 1.0), 0.40)
+
+
 def bottle_kiln(k, m, x, z, r, h, y0=-3.0, lights=6, turn=0.0):
     """Bottle kiln: battered brick drum drawn in to a neck, iron bands, a ring of spy holes that glow, smoke from the mouth."""
     prof = [(1.02, 0.0), (1.03, 0.24), (0.98, 0.42), (0.84, 0.57), (0.60, 0.72), (0.42, 0.84), (0.34, 0.93), (0.335, 0.965), (0.40, 0.972), (0.40, 1.0), (0.29, 1.0), (0.28, 0.95)]
     P = [(a * r, y0 + b * (h - y0)) for a, b in prof]
-    k.lathe("farbrick", (x, 0.0, z), P, 22, WORLD, tone=float(k.r.uniform(0.35, 0.65)))
+    k.lathe("farbrick", (x, 0.0, z), P, 22, WORLD, tone=0.5)
     rad = lambda y: float(np.interp(y, [q[1] for q in P[:8]], [q[0] for q in P[:8]]))
     for y in (0.36, 0.50, 0.64, 0.78):
         yy = y0 + y * (h - y0); g = rad(yy)
         k.lathe("iron", (x, yy, z), [(g + 0.01, -0.09), (g + 0.07, -0.08), (g + 0.05, 0.08), (g - 0.02, 0.09)], 22, WORLD, tone=0.4)
+    yy = y0 + 0.57 * (h - y0); g = rad(yy)
     for i in range(lights):
         a = TAU * (i + 0.5) / lights + turn
-        d = np.array((math.cos(a), 0.0, math.sin(a)))
-        yy = y0 + 0.57 * (h - y0); g = rad(yy)
-        F = Frame(np.array((x, 0.0, z)) + d * g, np.cross(UP, d) * -1.0, -d)
-        k.block("basalt", (-0.34, yy - 0.42, -0.16), (0.34, yy + 0.44, 0.5), 0.03, F, "k", 0.05)
-        k.quad("lamp", *orient([F.p(-0.22, yy - 0.30, -0.175), F.p(0.22, yy - 0.30, -0.175), F.p(0.22, yy + 0.30, -0.175), F.p(-0.22, yy + 0.30, -0.175)], d), tone=0.62, n=d)
-        m.add("kiln", F.p(0, yy, -0.8), 0.55)
-    k.lathe("lamp", (x, h, z), [(0.0, -0.22), (0.29 * r, -0.22)], 14, WORLD, tone=0.7)
+        if math.cos(a) * -x + math.sin(a) * -z < -0.25 * math.hypot(x, z):
+            continue      # nobody ever sees that side
+
+        def skin(u, v, out, a=a):      # point on the brick, u metres round and v metres up from the hole, `out` proud of it
+            q = rad(yy + v) + out; b_ = a - u / g
+            return np.array((x + math.cos(b_) * q, yy + v, z + math.sin(b_) * q))
+        spy_hole(k, m, skin, np.array((math.cos(a), 0.12, math.sin(a))), 0.29, 0.30)
+    k.lathe("pane", (x, h, z), [(0.0, -0.22), (0.29 * r, -0.22)], 14, WORLD, tone=0.7)
     m.add("smoke", (x, h, z), r * 0.36)
 
 
@@ -549,7 +637,7 @@ def beehive(k, m, x, z, r, h, y0=-1.0):
     prof = [(math.cos(a), math.sin(a)) for a in np.linspace(0, math.pi / 2 * 0.86, 7)]
     k.lathe("farbrick", (x, y0, z), [(1.0 * r, 0.0), (1.0 * r, (h - y0) * 0.36)] + [(q * r, (h - y0) * (0.36 + 0.64 * s)) for q, s in prof[1:]], 20, WORLD, tone=0.5)
     k.lathe("farbrick", (x, h - 0.35, z), [(0.42, 0.0), (0.40, 1.25), (0.50, 1.28), (0.50, 1.45), (0.33, 1.45)], 12, WORLD, tone=0.4)
-    k.lathe("lamp", (x, h + 0.95, z), [(0.0, 0.0), (0.34, 0.0)], 10, WORLD, tone=0.6)
+    k.lathe("pane", (x, h + 0.95, z), [(0.0, 0.0), (0.34, 0.0)], 10, WORLD, tone=0.6)
     m.add("smoke", (x, h + 1.0, z), 0.62)
 
 
@@ -573,9 +661,18 @@ def shed(k, F, half, y0, eave, ridge, depth, roof="farroof"):
 
 
 def lit_window(k, m, F, u, y, w, hh, wd=0.0, tone=0.45, power=0.0):
+    """Window of a house: small panes between mullions, some brighter than others, a few houses' windows dark."""
     k.block("basalt", (u - w / 2 - 0.08, y - 0.08, wd - 0.06), (u + w / 2 + 0.08, y + hh + 0.08, wd + 0.1), 0.02, F, "k", 0.05)
-    k.quad("lamp", *orient([F.p(u - w / 2, y, wd - 0.075), F.p(u + w / 2, y, wd - 0.075), F.p(u + w / 2, y + hh, wd - 0.075), F.p(u - w / 2, y + hh, wd - 0.075)], -F.w), tone=tone, n=-F.w)
-    k.block("wood", (u - 0.03, y, wd - 0.10), (u + 0.03, y + hh, wd - 0.06), 0.004, F, "bkt", 0.1)
+    dark = not power and k.r.random() < 0.38
+    nu, nv = max(2, int(round(w / 0.36))), 2
+    x, yy = np.linspace(u - w / 2, u + w / 2, nu + 1), np.linspace(y, y + hh, nv + 1)
+    for i in range(nu):
+        for j in range(nv):
+            t = 0.05 if dark else tone * k.r.uniform(0.45, 1.25) * (1.0 if j == 0 else 0.8)
+            k.quad("pane", *orient([F.p(x[i], yy[j], wd - 0.075), F.p(x[i + 1], yy[j], wd - 0.075), F.p(x[i + 1], yy[j + 1], wd - 0.075), F.p(x[i], yy[j + 1], wd - 0.075)], -F.w), tone=t, n=-F.w)
+    for q in x[1:-1]:
+        k.block("wood", (q - 0.022, y, wd - 0.10), (q + 0.022, y + hh, wd - 0.06), 0.004, F, "bkt", 0.0)
+    k.block("wood", (u - w / 2, yy[1] - 0.022, wd - 0.10), (u + w / 2, yy[1] + 0.022, wd - 0.06), 0.004, F, "lrk", 0.0)
     if power:
         m.add("hang", F.p(u, y + hh * 0.5, wd - 0.9), power)
 
@@ -616,10 +713,7 @@ def outside(k, m):
         f = [(0, j, j + 1) if np.dot(np.cross(front[j] - front[0], front[j + 1] - front[0]), -F.w) > 0 else (0, j + 1, j) for j in range(1, 10)]
         k.part("farbrick").add(front, -F.w, [(u, -yy) for u, yy in ring], f, 0.35)
         for u in (-2.0, 0.0, 2.0):
-            hh = 0.62 if u else 0.80
-            k.block("basalt", (u - 0.30, 0.42, -0.10), (u + 0.30, 0.42 + hh + 0.16, 0.1), 0.02, F, "k", 0.05)
-            k.quad("lamp", *orient([F.p(u - 0.2, 0.52, -0.115), F.p(u + 0.2, 0.52, -0.115), F.p(u + 0.2, 0.52 + hh, -0.115), F.p(u - 0.2, 0.52 + hh, -0.115)], -F.w), tone=0.66 - 0.05 * i, n=-F.w)
-        m.add("kiln", F.p(0, 1.1, -1.0), 0.8)
+            spy_hole(k, m, lambda a_, v, out, u=u, F=F: F.p(u + a_, 0.50 + v, -out), -F.w, 0.24 if u else 0.33, 0.28, 0.66 - 0.04 * i)
     x, y = -19.2 - n * 2.7 - 1.0, 3.2 + n * 1.15
     k.block("farbrick", (x - 1.1, y - 6, -2.6), (x + 1.1, y + 7.6, -0.4), 0.05, W, "b", 0.5, step=1.6, taper=0.28)
     k.block("basalt", (x - 1.0, y + 7.5, -2.5), (x + 1.0, y + 7.9, -0.5), 0.05, W, "b", 0.2)
@@ -640,7 +734,7 @@ def outside(k, m):
     m.add("kiln", (17.9, 4.2, -2.4), 0.8); m.add("kiln", (17.9, 4.2, 2.4), 0.8)
     k.block("farbrick", (17.0, 3.0, -1.0), (18.7, 9.4, 1.0), 0.05, W, "b", 0.4, step=1.4, taper=0.20)
     k.block("basalt", (17.05, 9.3, -0.95), (18.65, 9.7, 0.95), 0.05, W, "b", 0.2)
-    k.quad("lamp", (17.4, 9.72, -0.5), (17.4, 9.72, 0.5), (18.3, 9.72, 0.5), (18.3, 9.72, -0.5), tone=0.5, n=(0, 1, 0))
+    k.quad("pane", (17.4, 9.72, -0.5), (17.4, 9.72, 0.5), (18.3, 9.72, 0.5), (18.3, 9.72, -0.5), tone=0.5, n=(0, 1, 0))
     m.add("smoke", (17.85, 9.7, 0.0), 0.85)
     bottle_kiln(k, m, 25.0, -15.0, 3.2, 11.6, lights=6, turn=0.9)
     beehive(k, m, 21.5, 11.5, 3.0, 5.7)
@@ -667,8 +761,8 @@ def proxies(k, A):
     h = A["half_size"]
     box = lambda mn, mx, F=WORLD: cp.shadow_box(k, mn, mx, F)
     for name, F in cp.wall_frames(h).items():
-        box((-h - 0.9, -0.5, 1.02), (h + 0.9, 3.40, 1.06), F)
-        box((-h, 3.24, 0.03), (h, 3.315, 1.0), F)
+        box((-h - 1.06, -0.5, 1.02), (h + 1.06, 3.40, 1.06), F)      # the four meet at the corners, or the moon shines through
+        box((-h - 1.0, 3.24, 0.03), (h + 1.0, 3.315, 1.0), F)
         for p in PIERS:
             box((p - 0.25, 0.0, 0.03), (p + 0.25, 2.9, 0.18), F)
     for s in A["solids"]:
@@ -707,7 +801,25 @@ def build(k, m, A):
         elif nm.startswith("pallet"):
             pallet(k, s)
     k.zone = "lights"
-    for z in (-9.4, 0.0, 9.4):
-        rope(k, m, -h - 0.4, h + 0.4, z, 5.9, 0.8, 5)
+    for z, at in ((-9.4, (-13.0, -8.4, 8.4, 13.0)), (9.4, (-13.0, -8.4, 8.4, 13.0))):
+        rope(k, m, -h - 0.4, h + 0.4, z, 6.7, 0.6, at)
+    for q in ((-8, 13.0), (8, 13.0), (-8, -13.0), (8, -13.0), (-10.3, -2.6), (-10.3, 2.6), (11.3, 0.0)):      # baked only: how far the fires reach into the yard
+        m.add("kiln", (q[0], 3.0, q[1]), 0.55)
     outside(k, m)
     proxies(k, A)
+    soot(k, m)
+
+
+def soot(k, m):
+    """Smoke over the fires: limewash and brick near a mouth, most of all above it, take a darker tone."""
+    fires = [np.array(p) for kind, p, _ in m.items if kind == "kiln" and p[1] < 1.6]
+    for (zone, mat), part in k.parts.items():
+        if mat != "limewash":
+            continue
+        for v, t in zip(part.v, part.t):
+            for f in fires:
+                d = v - f
+                rise = d[:, 1]
+                flat = np.hypot(d[:, 0], d[:, 2])
+                s = np.exp(-(flat / (0.75 + 0.18 * np.maximum(rise, 0))) ** 2) * np.where(rise > 0, np.exp(-rise / 1.9), np.exp(-(rise / 0.7) ** 2))
+                t *= 1 - 0.95 * s

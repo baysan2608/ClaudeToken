@@ -178,13 +178,23 @@ pair of them stays on as one broad soft stripe, the colour turns to plain bronze
 broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`).
 
 **The Kiln Yard.** `kiln_parts.py`: brick walls under a course of roof tiles; bays with barred fire mouths, pot shelves, split wood, stacked tiles, tools and
-a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two quench troughs, a riveted iron plate, rails with a turntable
-(inlay only). `mouth()` builds a fire: soot-black throat, ember bed, flames at the back, brick ring, bars. All of it lies behind the collision plane; what
-glows is `env_mouth`, one opaque read of moving noise, and the light it throws is baked. Outside stand bottle kilns, beehive domes, a climbing kiln,
-the smithy and drying sheds. `mark_kiln` are fires, `mark_hang` the lanterns strung over the yard, `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for
-all of them (`env_smoke`). The moon is the only real light on the court itself. Fighters and stones, which the bake cannot reach, get three weak lamps without shadows (`fill` in `LOOKS`): the court lies on
-visual layer 11 (`COURT_LAYER`), which these lamps skip. Effect lights still reach it. The brick set is `brick`, the paving `yard` (`tools/textures/kiln_sets.py`):
-the paving is pale and nearly grey, because in the dark it is what every fighter is read against.
+a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two quench troughs, an iron plate in a rusted angle frame, rails with a turntable
+(inlay only). Up to 2.36 m (`WASH`) the bays are limewashed brick (set `limewash`, the same bond as `brick`) and the gate is weathered timber: Ember's dark red
+clothes are seen against a pale band, not against dark brick. `soot()` darkens it over every fire. `mouth()` builds a fire: soot-black throat, ember bed, flames
+at the back, brick ring, bars. All of it lies behind the collision plane; what glows is `env_mouth`, opaque, two reads of moving noise, and the light it throws is
+baked. Marks named `wash`, and the `kiln` marks 3 m up in the yard, exist for the bake only: what the lanterns lay on the walls, and how far the fires reach.
+Outside stand bottle kilns, beehive domes, a climbing kiln, the smithy and drying sheds. `spy_hole()` gives the kilns round-headed fire holes with a patch of finer
+brick round each for its halo; `pane` are the windows of the houses. `mark_kiln` are fires, `mark_hang` the lanterns over the two sides of the yard (none over the
+middle, where the health bars and the timer are), `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for all of them (`env_smoke`).
+The moon is the only real light: no omni is spent here, so all three belong to `VfxLight`. Fighters and stones, which the bake cannot reach, get their fire light
+from the sky resource, which nobody sees: `env_sky` adds a warm band low on every side (`fires`) and a cool lobe below the moon (`rim`). That costs nothing per frame
+and adds no pipeline (counted over 14 s of a duel with fire: none compiled while drawing, two specialised versions in the background). `sheen` and `rough_min` of `env_metal` keep the plate dark from every side. In the floor map the third inlay channel is brick here
+(`pale_stone`, `pale_worn`): herringbone aprons before the fires, a course along the rails. The paving set is `yard` (`tools/textures/kiln_sets.py`): pale and
+nearly grey, because in the dark it is what every fighter is read against; `floor_maps` lays soot fans, ash, clay dust, scorched rings and wet kerbs on it.
+Do warm stones make Ember's duel hotter? A little. Computer against computer, 1056 rounds per court (16 fresh seeds per cell), per minute with the 95 % spread:
+Quarter Court with four cold stones 1.27 melts (1.18-1.35) and 1.09 pours (1.01-1.18); this court with its six stones at 265 C 1.41 (1.30-1.51) and 1.16
+(1.07-1.26). The melts are up by a tenth, just outside chance; the pours are not proven to change. Sixteen warm stones all over the yard gave 1.48 melts
+(8 seeds): how often the rivals choose to melt sets the limit, not how many stones lie about.
 
 **Light.** The sun and its shadows are real time. Sky occlusion, one sun bounce and lamp light are baked with Cycles into
 vertex colours (floor: `<court>_light.png`). Channels: `r` open sky, `g` bounce, `b` lamp, `a` tone of the piece;

@@ -225,6 +225,7 @@ func test_the_yard_is_always_night() -> void:
 	v.theme = "dusk"
 	v.build(ArenaMap.make("kiln"), 1)
 	check(v.theme == "night" and v.get_node_or_null("Court") != null and v.get_node_or_null("Smoke") != null, "the yard at night (%s)" % v.theme)
+	check(v.find_children("*", "Light3D", true, false).size() == 1, "one light, the moon: every lamp and fire of the court is baked or drawn (the three omnis belong to VfxLight)")
 	v.build(ArenaMap.make("lab"), 1)
 	check(v.theme == "dusk" and v.get_node_or_null("Smoke") == null, "the Quarter Court afterwards (%s)" % v.theme)
 	v.theme = "morning"

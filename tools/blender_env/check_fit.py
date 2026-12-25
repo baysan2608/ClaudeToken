@@ -150,7 +150,7 @@ def main():
             d = np.minimum(d, np.linalg.norm(np.maximum(0, np.maximum(mn - q, q - mx)), axis=1))
         w = q[d.argmax()]
         print("%s surface proud of collision below 2.6 m: max %.3f m at (%.2f, %.2f, %.2f)" % (label, d.max(), *w))
-        bad += label == "hard" and d.max() > LIMIT
+        bad += label == "hard" and d.max() > LIMIT + 1e-4      # a tenth of a millimetre for rounding
     p = np.concatenate(hard); tree = cKDTree(p)
     far = np.min([np.linalg.norm(np.maximum(0, np.maximum(mn - p, p - mx)), axis=1) for _, mn, mx in boxes], 0)
     print("highest paving relief away from solids: %.3f m" % p[(far > 0.10) & (np.abs(p[:, 0]) < half) & (np.abs(p[:, 2]) < half) & (p[:, 1] < 0.5), 1].max())

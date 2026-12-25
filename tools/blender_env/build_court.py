@@ -37,10 +37,10 @@ CACHE = os.path.join(ROOT, "build", "scratch", "bake")      # raw bakes, so the 
 FLOOR_EXT = 17.0          # the floor maps cover +-17 m
 ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "worn": "A08A58", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
        "floor": "A89A80", "ashlar": "A2937A", "clay": "9A6A4C", "grate": "2A2A28", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68",
-       "brick": "7A4E40", "soot": "3A2E2B", "glaze": "3C5558", "iron": "3E3E42", "yardtop": "9A8C80", "farbrick": "6E4A3E", "farroof": "7A5443"}
-WATTS = {"lamp": 16.0, "flame": 60.0, "kiln": 90.0, "hang": 300.0}      # radiant power of a mark of strength 1; hang: lanterns high over the yard
-NO_BAKE = {"shadow", "lamp", "mouth"}
-NO_OCCLUDE = {"shadow", "lamp", "mouth", "flow", "cloth", "foliage"}
+       "brick": "7A4E40", "soot": "3A2E2B", "glaze": "3C5558", "iron": "3E3E42", "yardtop": "9A8C80", "limewash": "A09A8E", "oak": "8C7C62", "rust": "4A3426", "farbrick": "6E4A3E", "farroof": "7A5443"}
+WATTS = {"lamp": 16.0, "flame": 60.0, "kiln": 90.0, "hang": 300.0, "wash": 60.0}      # radiant power of a mark of strength 1; hang: lanterns high over the yard, wash: what the wall lanterns lay on the walls
+NO_BAKE = {"shadow", "lamp", "pane", "mouth"}
+NO_OCCLUDE = {"shadow", "lamp", "pane", "mouth", "flow", "cloth", "foliage"}
 
 
 def g2b(v):
@@ -250,7 +250,10 @@ def floor_maps(A, name, floor):
     for k, gain in (("sky", 1.0), ("bounce", 2.0), ("lamp", 1.0)):
         a = floor[k][idx[0], idx[1]]
         a = ndi.gaussian_filter(ndi.median_filter(a, 3), n / 1024 * 1.2, mode="nearest")
-        a = np.clip(a * gain, 0, 1)
+        a = a * gain
+        if A["id"] == "kiln" and k == "bounce":
+            a = 1.25 * a / (1 + 1.05 * a)      # fire light: soft and wide, without a burnt spot before the mouths
+        a = np.clip(a, 0, 1)
         ch.append(a if n == 1024 else ndi.zoom(a, 1024 / n, order=1))
 
     m = 1024
@@ -284,7 +287,7 @@ def floor_maps(A, name, floor):
         inner = A["dry"][0][2]
         dp = np.minimum(box_d(-p1[0] - 0.32, -inner + 0.32, p0[1] - 0.32, p1[1] + 0.32), box_d(inner - 0.32, p1[0] + 0.32, p0[1] - 0.32, p1[1] + 0.32))
         dc = np.full_like(X, 9.0)
-        reach = 0.75
+        reach = 1.35      # everything is quenched here: wet kerbs, splashes, drips on the way back
     else:
         # feet: the ring, the duel line, the ways to gate, water and deck
         wear = np.maximum.reduce([0.95 * smooth(6.6, 3.2, r + (big - 0.5) * 3), 1.0 * seg(0, -15, 0, 9.5, 1.5), 0.8 * seg(0, 0, 7, -1, 1.2), 0.8 * seg(0, 0, -6, -1, 1.2),
@@ -307,14 +310,27 @@ def floor_maps(A, name, floor):
     moss = smooth(0.35, 0.8, damp) * smooth(0.55, 0.80, fine) * 0.5
     if A["id"] == "kiln":      # no moss here: soot in fans before every fire, ash swept towards the walls
         fan = np.zeros_like(X)
-        for z in (-8.0, 8.0):
-            fan = np.maximum(fan, np.maximum(smooth(3.4, 0.4, np.hypot(X - z, (Z + 16) * 0.8) + n1), smooth(3.4, 0.4, np.hypot(X - z, (Z - 16) * 0.8) + n1)))
-        for x, r1 in ((-12.6, 2.2), (13.4, 2.8)):
-            fan = np.maximum(fan, smooth(r1, 0.2, np.hypot((X - x), np.maximum(np.abs(Z) - 3.4, 0)) + n1))
+        for x, z in ((-8, 16), (8, 16), (-8, -16), (8, -16)):
+            fan = np.maximum(fan, smooth(4.6, 0.6, np.hypot(X - x, (Z - z) * 0.80) + n1 * 1.6))
+        for x, r1, l in ((-12.6, 2.6, 3.6), (13.4, 3.2, 1.2)):
+            fan = np.maximum(fan, smooth(r1, 0.2, np.hypot((X - x), np.maximum(np.abs(Z) - l, 0)) + n1))
         fan = np.maximum(fan, 0.8 * smooth(0.55, 0.0, box_d(-6.6, -3.0, -3.2, 3.2) + 0.5 * n1) * (np.abs(Z) < 4.2))
-        c = lerp(c, np.array([0.40, 0.37, 0.36]) * (0.8 + 0.4 * fine)[..., None], (np.clip(fan * (0.35 + 0.9 * mid), 0, 1) * 0.62)[..., None])
-        ash = smooth(0.45, 0.85, broad) * (1 - 0.8 * wear)
-        c = lerp(c, np.array([1.22, 1.18, 1.14]), (ash * 0.35)[..., None])
+        # clay: slip and brick dust trodden out from the pot shelves, the tile stacks and the pallets
+        clay = np.zeros_like(X)
+        for x, z, r1 in ((-4, -15.6, 2.8), (-12, 15.4, 2.8), (15.6, -8, 2.8), (-15.6, 8, 2.8), (-6.2, 8.9, 2.4), (-6.2, -8.9, 2.4), (10.7, 10.8, 2.6), (10.7, -10.8, 2.6), (6.2, 8.3, 2.0), (6.2, -8.3, 2.0)):
+            clay = np.maximum(clay, smooth(r1, 0.5, np.hypot(X - x, Z - z) + n1 * 1.5))
+        c = lerp(c, np.array([0.98, 0.66, 0.50]) * (0.85 + 0.35 * fine)[..., None], (np.clip(clay * (0.30 + 0.9 * mid), 0, 1) * 0.55)[..., None])
+        # where ware was drawn and stones lay cooling: scorched rings with a bed of pale ash, out in the yard too
+        for x, z, r1 in ((-2.8, 6.2, 1.2), (2.7, 4.4, 1.1), (2.8, 8.4, 0.9), (4.0, 11.2, 1.3), (-3.6, 12.0, 1.0), (13.0, 6.2, 1.3), (-13.2, 7.6, 1.2)):
+            for s_ in (-1, 1):
+                q = np.hypot(X - x, Z - s_ * z) + n1 * 0.7
+                c = lerp(c, np.array([0.50, 0.46, 0.45]), (np.exp(-((q - r1 * 0.8) / (0.42 * r1)) ** 2) * (0.35 + 0.6 * mid) * 0.70)[..., None])
+                c = lerp(c, np.array([1.20, 1.13, 1.05]), (smooth(r1 * 0.75, r1 * 0.2, q) * 0.50)[..., None])
+        # ash swept towards the walls and carted along the rails, black grime where the wheels run
+        ash = np.maximum(smooth(0.45, 0.85, broad) * (1 - 0.8 * wear) * 0.6, smooth(0.95, 0.1, np.abs(np.abs(X) - 1.45) + n1 * 0.8) * smooth(0.30, 0.65, mid))
+        c = lerp(c, np.array([1.26, 1.20, 1.13]), (ash * 0.42)[..., None])
+        c = lerp(c, np.array([0.40, 0.37, 0.36]) * (0.8 + 0.4 * fine)[..., None], (np.clip(fan * (0.35 + 0.95 * mid), 0, 1) * 0.74)[..., None])
+        c = lerp(c, np.array([0.55, 0.50, 0.48]), (smooth(0.35, 0.0, np.abs(np.abs(X) - 0.46) + n1 * 0.2) * smooth(0.35, 0.7, mid) * 0.45)[..., None])
     else:
         c = lerp(c, np.array([0.34, 0.42, 0.22]), (moss * 0.6)[..., None])
     stand = np.clip(0.75 * pool + 0.25 * fine - 0.12 * wear, 0, 1)      # rain gathers in these hollows first

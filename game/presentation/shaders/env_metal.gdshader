@@ -10,6 +10,8 @@ uniform sampler2D detail_tex : hint_default_white, repeat_enable, filter_linear_
 uniform float tile_m = 1.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float tone_range = 0.2;
+uniform float sheen : hint_range(0.0, 1.0) = 1.0;        // how much of a mirror it is; less: forged iron, dark from every side
+uniform float rough_min = 0.05;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 
 varying vec2 v_uv;
@@ -29,9 +31,9 @@ void fragment() {
 	mediump vec3 a = c.rgb * tint * (1.0 + tone_range * (COLOR.a - 0.5) * 1.6);
 	NORMAL_MAP = vec3(d.rg, 1.0);
 	ALBEDO = a * v_fog.a;
-	METALLIC = d.a;
-	ROUGHNESS = clamp(d.b - 0.18 * wetness, 0.05, 1.0);
-	SPECULAR = 0.5 * v_fog.a;
+	METALLIC = d.a * sheen;
+	ROUGHNESS = clamp(d.b - 0.18 * wetness, rough_min, 1.0);
+	SPECULAR = 0.5 * sheen * v_fog.a;
 	AO = c.a * (0.25 + 0.75 * COLOR.r);
 	AO_LIGHT_AFFECT = 0.22;
 	EMISSION = a * c.a * v_gi * v_fog.a + v_fog.rgb;
