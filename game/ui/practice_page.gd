@@ -1,10 +1,10 @@
 class_name PracticePage
 extends VBoxContainer
-## Practice: the way back to the Training Path, free play, the five rivals with their level, trials, open drills, and the
-## lab switch. Built from Scenarios.practice_items; items without a group land with the drills.
+## Practice: free play, the five rivals with their level, trials, open drills, and the lab switch. Built from
+## Scenarios.practice_items; items without a group land with the drills. On a phone everything but the rivals is a small
+## tile, two in a row, so that free play, the rivals and their level are in view at once and the rest is one swipe away.
 
 signal chosen(id: Variant)
-signal path_requested
 signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
 
@@ -12,24 +12,25 @@ const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
 
 var _u := 8.0
+var _small := false
 
 
-## `progress` may be null (no path card, no level, no lab switch then).
+## `progress` may be null (no level and no lab switch then). `columns`: how many full cards fit side by side.
 func _init(items: Array[Dictionary], progress: Progression, u: float, columns: int) -> void:
 	_u = u
+	_small = columns < 2
 	add_theme_constant_override("separation", int(1.2 * u))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if items.is_empty():
 		add_child(MenuWidgets.body("No practice drills available yet.", u, UiStyle.INK_DIM))
 		return
-	if progress != null:
-		add_child(_path_card(progress))
 	for g in GROUPS:
 		var list := items.filter(func(it: Dictionary) -> bool: return String(it.get("group", "Drills")) == g)
 		if list.is_empty():
 			continue
-		add_child(MenuWidgets.section(g, u, GROUP_NOTES.get(g, "")))
+		if g != GROUPS[0]:
+			add_child(MenuWidgets.section(g, u, GROUP_NOTES.get(g, "")))
 		if g == "Duels":
 			add_child(_rivals(list))
 			if progress != null:
@@ -37,8 +38,8 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			continue
 		var cells: Array[Control] = []
 		for it: Dictionary in list:
-			cells.append(_card(it))
-		add_child(MenuWidgets.grid(columns, cells, u))
+			cells.append(_tile(it) if _small else _card(it))
+		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
 	if progress != null:
 		add_child(MenuWidgets.section("Lab", u))
 		var lab := CheckButton.new()
@@ -63,26 +64,6 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	return h
 
 
-func _path_card(progress: Progression) -> MenuWidgets.Card:
-	var u := _u
-	var path := Scenarios.path_items(progress)
-	var next := TrainingPath.next_open(progress)
-	var card := MenuWidgets.Card.new(u)
-	card.name = "PathCard"
-	card.pressed.connect(func() -> void: path_requested.emit())
-	var h := MenuWidgets.hbox(1.8 * u)
-	card.content.add_child(h)
-	h.add_child(MenuWidgets.Badge.new(UiStyle.Glyph.PATH, UiStyle.BRONZE_HI, 8.0 * u))
-	var v := MenuWidgets.vbox(0.1 * u)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(v)
-	v.add_child(MenuWidgets.heading("Training Path", UiStyle.T_LABEL, u, UiStyle.BRONZE_HI, 1))
-	v.add_child(MenuWidgets.line("Next: %s" % UiText.up_next(next) if next != "" else "Complete", u))
-	h.add_child(MenuWidgets.label("%d of %d" % [PathPage.done_count(path), path.size()], UiStyle.display_font(true, 0), UiStyle.type_px(UiStyle.T_LABEL, u), UiStyle.INK))
-	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.4 * u))
-	return card
-
-
 ## The five, side by side: face, name, best medal.
 func _rivals(list: Array) -> HBoxContainer:
 	var u := _u
@@ -102,6 +83,27 @@ func _rivals(list: Array) -> HBoxContainer:
 		v.add_child(n)
 		h.add_child(card)
 	return h
+
+
+## Element, name, and for a trial its medal or the place for one.
+func _tile(it: Dictionary) -> MenuWidgets.Card:
+	var u := _u
+	var card := MenuWidgets.Card.new(0.72 * u)
+	card.name = str(it.get("id", ""))
+	card.disabled = bool(it.get("locked", false))
+	card.size_flags_vertical = Control.SIZE_FILL
+	card.pressed.connect(func() -> void: chosen.emit(it.get("id", "")))
+	var h := MenuWidgets.hbox(1.0 * u)
+	card.content.add_child(h)
+	var el := int(it.get("element", -1))
+	h.add_child(MenuWidgets.Mark.new(el if el >= 0 else UiStyle.Glyph.DEV, UiStyle.element_color(el) if el >= 0 else UiStyle.INK, 3.8 * u))
+	var l := MenuWidgets.label(str(it.get("title", "")), UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK, true)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.y = 5.6 * u
+	h.add_child(l)
+	if it.get("kind", "") == "trial":
+		h.add_child(MatchArt.Medal.new(it.medal, 4.6 * u))
+	return card
 
 
 func _card(it: Dictionary) -> MenuWidgets.Card:
@@ -124,7 +126,7 @@ func _card(it: Dictionary) -> MenuWidgets.Card:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	v.add_child(MenuWidgets.heading(str(it.get("title", "")), UiStyle.T_LABEL, u, UiStyle.INK, 1))
-	var words: String = "%s. %s %s" % [it.goal, "You have" if it.state == "done" else "Earns", UiText.technique_name(it.unlock)] if trial else UiText.CARD.get(id, str(it.get("subtitle", "")))
+	var words: String = "%s. %s %s" % [UiText.trial_goal(id), "You have" if it.state == "done" else "Earns", UiText.technique_name(it.unlock)] if trial else UiText.CARD.get(id, str(it.get("subtitle", "")))
 	if words != "":
 		v.add_child(MenuWidgets.body(words, u, UiStyle.INK_DIM))
 	if locked:

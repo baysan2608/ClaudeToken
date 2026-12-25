@@ -553,7 +553,6 @@ func _rebuild_lists() -> void:
 	_clear(_path_box)
 	var pr := PracticePage.new(_practice_items, progress, _u, _columns())
 	pr.chosen.connect(_on_practice_chosen)
-	pr.path_requested.connect(func() -> void: _on_nav(Page.PATH))
 	pr.difficulty_picked.connect(_on_level)
 	pr.lab_mode_picked.connect(func(on: bool) -> void: ui_sound.emit("ui_tap"); lab_mode_changed.emit(on))
 	_practice_box.add_child(pr)
@@ -580,10 +579,13 @@ func _bring_up_path() -> void:
 		last = _path_box.size.y
 	if _page != Page.PATH or _path_page == null or _path_page.here == null or not _open:
 		return
+	# From the chapter's heading on, as long as the item itself is in full view.
 	var here := _path_page.here
-	var top := here.global_position.y - _path_scroll.global_position.y + _path_scroll.scroll_vertical
+	var shift := _path_scroll.scroll_vertical - _path_scroll.global_position.y
+	var top := _path_page.here_head.global_position.y + shift
+	var bottom := here.get_global_rect().end.y + shift
 	MenuWidgets.focus(here)       # first: following the focus moves the page too, from where it stands now
-	_path_scroll.scroll_vertical = int(top - (_path_scroll.size.y - here.size.y) * 0.4)
+	_path_scroll.scroll_vertical = int(maxf(top - 3.5 * _u, bottom + 1.0 * _u - _path_scroll.size.y))
 
 
 # --- layout -------------------------------------------------------------------------------------------

@@ -1,13 +1,14 @@
 class_name PathPage
 extends VBoxContainer
 ## The Training Path: a summary, then chapter by chapter its lessons, trials and duel with what has been done. Exactly one
-## item is the one to go on with; it is larger, says so, and is where the page opens. Chapters still closed fold to one
-## line that says what opens them.
+## item is the one to go on with; it is larger, says so, and is where the page opens. Finished chapters fold to one line
+## with their medals, which opens them; chapters still closed to one that says what does.
 
 signal chosen(id: String)
 
 var here: MenuWidgets.Card = null      # the card to continue with; null when everything is done
 var here_id := ""
+var here_head: Control = null          # the heading of its chapter
 
 var _u := 8.0
 var _cols := 1
@@ -58,24 +59,57 @@ func _chapter(no: int, list: Array, blocker: String) -> void:
 	gap.custom_minimum_size.y = 0.6 * u
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(gap)
-	var all := done_count(list) == list.size()
-	add_child(MenuWidgets.section("%d  %s" % [no, list[0].chapter_title], u, "" if closed else ("Complete" if all else "%d of %d" % [done_count(list), list.size()]),
-		UiStyle.INK_DIM if closed else UiStyle.BRONZE_HI))
-	if closed:
-		add_child(_closed(list, blocker))
-		return
+	var title := "%d  %s" % [no, list[0].chapter_title]
+	var into: Container = self
+	if done_count(list) == list.size():
+		into = MenuWidgets.vbox(1.0 * u)
+		into.visible = false
+		add_child(_finished(title, list, into))
+		add_child(into)
+	else:
+		var head := MenuWidgets.section(title, u, "" if closed else "%d of %d" % [done_count(list), list.size()], UiStyle.INK_DIM if closed else UiStyle.BRONZE_HI)
+		add_child(head)
+		if closed:
+			add_child(_closed(list, blocker))
+			return
+		if list.any(func(it: Dictionary) -> bool: return it.id == here_id):
+			here_head = head
 	var cells: Array[Control] = []
 	for it: Dictionary in list:
 		if it.id == here_id:
 			if not cells.is_empty():
-				add_child(MenuWidgets.grid(_cols, cells, u))
+				into.add_child(MenuWidgets.grid(_cols, cells, u))
 				cells = []
-			here = _card(it, true)
-			add_child(here)
+			here = _card(it, true, no)
+			into.add_child(here)
 		else:
 			cells.append(_card(it, false))
 	if not cells.is_empty():
-		add_child(MenuWidgets.grid(_cols, cells, u))
+		into.add_child(MenuWidgets.grid(_cols, cells, u))
+
+
+## The one line of a finished chapter: its name, its medals, and an arrow that turns when it is open.
+func _finished(title: String, list: Array, body: Control) -> MenuWidgets.Card:
+	var u := _u
+	var card := MenuWidgets.Card.new(0.8 * u)
+	card.name = "Chapter " + String(list[0].chapter)
+	var h := MenuWidgets.hbox(1.2 * u)
+	h.custom_minimum_size.y = 5.0 * u
+	card.content.add_child(h)
+	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.25), 3.6 * u))
+	var t := MenuWidgets.heading(title, UiStyle.T_LABEL, u, UiStyle.INK, 1)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	for it: Dictionary in list:
+		if it.kind != "lesson":
+			h.add_child(MatchArt.Medal.new(it.medal, 4.4 * u))
+	var arrow := Arrow.new(3.2 * u)
+	h.add_child(arrow)
+	card.pressed.connect(func() -> void:
+		body.visible = not body.visible
+		arrow.down = body.visible)
+	return card
 
 
 ## One line for a chapter that is still closed: a lock, what opens it, and who waits at its end.
@@ -89,7 +123,7 @@ func _closed(list: Array, blocker: String) -> Control:
 	return h
 
 
-func _card(it: Dictionary, lead: bool) -> MenuWidgets.Card:
+func _card(it: Dictionary, lead: bool, chapter: int = 0) -> MenuWidgets.Card:
 	var u := _u
 	var locked: bool = it.state == "locked"
 	var card := MenuWidgets.Card.new(u * (1.0 if lead else 0.8))
@@ -106,10 +140,13 @@ func _card(it: Dictionary, lead: bool) -> MenuWidgets.Card:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	if lead:
-		v.add_child(MenuWidgets.heading("Continue here", UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 2))
+		var top := MenuWidgets.hbox(1.6 * u)
+		top.add_child(MenuWidgets.heading("Continue here", UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 2))
+		top.add_child(MenuWidgets.line("Chapter %d" % chapter, u))
+		v.add_child(top)
 	v.add_child(MenuWidgets.heading(it.title, UiStyle.T_HEAD if lead else UiStyle.T_LABEL, u, UiStyle.INK, 1))
 	if lead:
-		v.add_child(MenuWidgets.body("%s. Earns %s" % [it.subtitle, UiText.technique_name(it.unlock)] if it.kind == "trial" else String(it.subtitle), u, UiStyle.INK))
+		v.add_child(MenuWidgets.body("%s. Earns %s" % [UiText.trial_goal(it.id), UiText.technique_name(it.unlock)] if it.kind == "trial" else String(it.subtitle), u, UiStyle.INK))
 	else:
 		var words := String(UiText.KIND_NAMES[it.kind])
 		if locked:
@@ -136,8 +173,13 @@ func _card(it: Dictionary, lead: bool) -> MenuWidgets.Card:
 func _badge(it: Dictionary, d: float) -> Control:
 	if it.kind == "duel":
 		return MatchArt.Emblem.new(it.rival, d, it.state == "locked")
-	var col := UiStyle.element_color(it.element) if int(it.element) >= 0 else UiStyle.INK
-	return Dial.new(MatchArt.Glyph.TRIAL if it.kind == "trial" else MatchArt.Glyph.LESSON, col, d)
+	var el := int(it.element)
+	var col := UiStyle.element_color(el) if el >= 0 else UiStyle.INK
+	if it.kind == "trial":
+		return Dial.new(MatchArt.Glyph.TRIAL, col, d)
+	if it.id == "les_move":
+		return Dial.new(MatchArt.Glyph.LESSON, col, d)
+	return MenuWidgets.Badge.new(el if el >= 0 else UiStyle.Glyph.EMBLEM, col, d)
 
 
 ## A stone dial with one of MatchArt's glyphs.
@@ -157,3 +199,20 @@ class Dial extends Control:
 		UiArt.round_part(self, UiArt.DISC, size * 0.5, r, Color.WHITE)
 		UiArt.round_part(self, UiArt.RING, size * 0.5, r, Color(col, 0.75))
 		MatchArt.glyph(self, g, size * 0.5, r * 0.52, col)
+
+
+## Points right, or down when what it stands for is open.
+class Arrow extends Control:
+	var down := false:
+		set(v):
+			down = v
+			queue_redraw()
+
+	func _init(d: float) -> void:
+		custom_minimum_size = Vector2(d, d)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_set_transform(size * 0.5, PI * 0.5 if down else 0.0)
+		UiArt.glyph(self, UiStyle.Glyph.CHEVRON, Vector2.ZERO, minf(size.x, size.y) * 0.46, UiStyle.BRONZE_HI)

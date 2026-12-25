@@ -7,30 +7,29 @@ extends RefCounted
 const SHORT_OBJECTIVE := {
 	"molten_exchange": "Catch, melt, pour",
 	"spar": "Free spar",
-	"stone_rain": "Timed Earth guard",
 	"boulder": "Find what you can hold",
 	"lava_paths": "Melt a stone and pour it",
 	"contest": "Seize the middle stones",
 	"water_ice": "Draw, lash, freeze",
-	"conduction": "One bolt, two targets",
-	"redirect": "Guard as the bolt fires",
-	"cold_hands": "Draw the lava's heat",
-	"updraft": "Reach the high ledge",
 }
 
 ## The objective banner and the pause overview: what to do, in full sentences.
 const OBJECTIVE := {
 	"molten_exchange": "Hold the Fire technique on the incoming stone until it melts, then release to pour it back.",
 	"spar": "A free fight. You have every technique you have mastered so far.",
-	"stone_rain": "Sidestep the stones or hold Guard. With Earth, tap Guard just before a stone lands to send it back.",
 	"boulder": "Hold the Fire technique on each stone. The 200 kg boulder is too heavy to hold.",
 	"lava_paths": "Hold the Fire technique on a stone until it melts. Drag to aim, then release to pour.",
 	"contest": "Lift the middle stones with the Earth technique before your rival does.",
 	"water_ice": "Draw water by the pool with the Water technique. Hold Attack for an ice lance. Fire melts ice.",
-	"conduction": "With Fire, hold Attack until it crackles. Release it at a target standing in water.",
-	"redirect": "Choose Fire and tap Guard the moment the bolt fires.",
-	"cold_hands": "Use the Fire technique on lava to draw its heat. When you are full, use it on nothing to vent.",
-	"updraft": "Ride the Air technique up to the high ledge.",
+}
+
+## Trials: [what counts, how it is done, the reminder]. %d is the number the challenge asks for (Scenarios.LIST).
+const TRIAL := {
+	"stone_rain": ["Send back %d stones", "With Earth, tap Guard just before each one lands.", "Send back stones"],
+	"cold_hands": ["Turn %d lava pools to rock", "Hold the Fire technique on a pool to draw its heat. When you are full, use it on nothing to vent.", "Turn lava to rock"],
+	"updraft": ["Stand on the high ledge", "Ride the Air technique up to it.", "Reach the high ledge"],
+	"conduction": ["Hit two targets with one bolt", "With Fire, hold Attack until it crackles. Aim at a target that stands in water.", "Two targets, one bolt"],
+	"redirect": ["Send one bolt back", "With Fire, tap Guard the moment it is fired.", "Send the bolt back"],
 }
 
 ## Practice cards: one plain sentence each.
@@ -113,12 +112,18 @@ const MOVE_NAMES: Array[String] = ["Attack", "Guard", "Technique", "Evade"]
 
 
 static func short_objective(scenario_id: String, full: String) -> String:
-	return SHORT_OBJECTIVE.get(scenario_id, full)
+	return TRIAL[scenario_id][2] if TRIAL.has(scenario_id) else SHORT_OBJECTIVE.get(scenario_id, full)
 
 
 ## The scenario's own line is the fallback for one that has no entry here yet.
 static func objective(scenario_id: String, fallback: String) -> String:
-	return OBJECTIVE.get(scenario_id, fallback)
+	return "%s. %s" % [trial_goal(scenario_id), TRIAL[scenario_id][1]] if TRIAL.has(scenario_id) else OBJECTIVE.get(scenario_id, fallback)
+
+
+## What a trial counts, with its number: "Send back 3 stones".
+static func trial_goal(id: String) -> String:
+	var line: String = TRIAL[id][0]
+	return line % int(Scenarios.get_def(id).challenge.count) if line.contains("%d") else line
 
 
 static func technique_name(id: String) -> String:
