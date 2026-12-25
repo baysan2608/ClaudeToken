@@ -1584,7 +1584,7 @@ func _quench(lava: MatBody, water: MatBody, dt: float) -> void:
 	var kg := boil_water(water, applied, lava.pos + Vector3(0, 0.3, 0))
 	if water.form == Sim.Form.PUDDLE and water.mass <= 0.05:
 		decay_body(water, "boiled")
-	if tick % 6 == 0:
+	if tick % 6 == 0 or not water.alive:       # a small puddle is gone in one tick: that is told too
 		emit("steam", {"body": lava.id, "water": water.id, "kg": kg})
 
 

@@ -10,12 +10,12 @@ extends RefCounted
 const ID := "gauntlet"
 const TITLE := "The Gauntlet"
 const OPENS_WITH := "duel_mason"            # beaten once, and the run is open
-const MEND := 60.0                          # health given back after a win
+const MEND := 45.0                          # health given back after a win
 const CHOICES := 3
 const DEEP_SKIN_KG := 10.0
 ## How hard each fight is, by the difficulty the run was started at: 0 Relaxed, 1 Standard, 2 Expert, and steps between them
 ## (Rivals.ai_cfg_at). The last fight of a run is the duel of that name at that difficulty; the ones before lead up to it.
-const LADDER := [[0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.35, 0.6, 0.8, 1.0], [1.0, 1.25, 1.5, 1.75, 2.0]]
+const LADDER := [[0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.2, 0.4, 0.7, 1.0], [1.0, 1.25, 1.5, 1.75, 2.0]]
 const WORTH := Vector2(0.75, 0.25)          # what a fight counts: this much on Relaxed, and that much more a level
 
 ## What a boon does is a rule the simulation already has, with another number: ActorState.boons is read where that number
