@@ -124,7 +124,8 @@ cuts a low platform; a metal grate is the only level line across it, for feet, l
 quench troughs lie left and right, 7.6 m from the centre, so water is always in sight and always a walk. Half-way to the east trough, and
 touching it, lies a large iron plate: whoever fights there stands on a conductor. Opposite is a firing terrace 0.22 m high that lava
 climbs. Stacks of tiles and broken kiln shoulders give cover off the centre line; the chamber kiln and the forge are ledges for an updraft. In
-Ember's duel six stones start warm from the fire (`stones_c`, 240 C), so they melt a little sooner.
+Ember's duel six stones start warm from the fire (`stones_c`, 265 C) between the start marks and the turntable, where both stand anyway. That
+makes melts only a little more frequent (measured in `ENVIRONMENT.md`, The Kiln Yard).
 `ArenaMap.ids()` lists the courts, `ArenaView.themes_for(id)` their lights. Every rival has a place and an hour: Mason the Quarter Court at
 dusk, Tide the Cistern, Ember the Kiln Yard at night, Vane the Quarter Court in the morning, the Warden the Cistern in the storm.
 A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `ArenaView.theme` if it has that property).

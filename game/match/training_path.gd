@@ -135,9 +135,10 @@ const DUELS: Array[Dictionary] = [
 	{"id": "duel_mason", "rival": "mason", "title": "Duel: Mason", "arena": "lab"},
 	{"id": "duel_tide", "rival": "tide", "title": "Duel: Tide", "arena": "cistern"},
 	{"id": "duel_ember", "rival": "ember", "title": "Duel: Ember", "arena": "kiln", "theme": "night",
-		# drawn from the kilns not long ago: too cool to burn anyone, but a good part of the way to melting
-		"stones_c": 240.0, "stones": [Vector3(-3.6, 0.22, 2.4), Vector3(-3.6, 0.22, -2.4), Vector3(2.6, 0, 4.6), Vector3(2.6, 0, -4.6),
-			Vector3(-3.4, 0, 6.4), Vector3(-3.4, 0, -6.4)]},
+		# drawn from the kilns not long ago: too cool to burn anyone, but a good part of the way to melting. They lie where the two
+		# usually stand, between start mark and turntable. Measured gain in melts is small (docs/ENVIRONMENT.md, The Kiln Yard)
+		"stones_c": 265.0, "stones": [Vector3(-1.0, 0, 4.0), Vector3(-1.0, 0, -4.0), Vector3(1.0, 0, 1.6), Vector3(1.0, 0, -1.6),
+			Vector3(-2.8, 0, 6.2), Vector3(-2.8, 0, -6.2)]},
 	{"id": "duel_vane", "rival": "vane", "title": "Duel: Vane", "arena": "lab", "theme": "morning"},
 	{"id": "duel_warden", "rival": "warden", "title": "Duel: Warden", "arena": "cistern", "theme": "storm",
 		"stones": [Vector3(-3.0, 0, 6.2), Vector3(3.0, 0, -6.2)]},
