@@ -7,7 +7,17 @@ extends RefCounted
 const MEMORY := 8                # recent (position, mass) pairs, to size impacts and splashes
 const FLY_MIN_SPEED := 4.0
 const TELLS := {"earth_attack": "tell_earth", "earth_heavy": "tell_earth_heavy", "heat_draw": "tell_heat",
-	"lightning": "tell_lightning"}
+	"lightning": "tell_lightning",
+	# quick strikes: quiet, short, for the balance pass to trigger (docs/AUDIO.md, "Events")
+	"flare": "tell_flare", "gust": "tell_gust", "lash": "tell_lash"}
+## What a blow is made of, by the kind the simulation reports: a second layer over the plain hit, so that every element hurts
+## in its own voice. Lava keeps its splat (effect layer) and adds the flame.
+const STRUCK := {"stone": "hit_stone", "hot_stone": "hit_stone", "stream": "hit_water", "water": "hit_water", "ice": "hit_ice",
+	"fire": "hit_fire", "lava": "hit_fire", "air": "hit_air", "lightning": "hit_bolt", "fire_water": "hit_fire", "fire_air": "hit_fire"}
+const STRUCK_DMG := Vector2(4.0, 24.0)     # damage at the ends of ...
+const STRUCK_DB := Vector2(-5.0, 1.5)      # ... this range of levels
+const STRUCK_BLOCK_DB := -8.0              # what still comes through a guard
+const STEAM_AS_MASS := 8.0                 # a kilogram boiled off sounds as much as this much stone
 
 var audio: AudioDirector
 var world: CombatWorld
@@ -21,6 +31,7 @@ var _down := {}                  # actor id -> true while at 0 HP
 var _fly := {}                   # body id -> frame it was last hostile
 var _fly_gone: Array[int] = []
 var _frame := 0
+var _batch: Array[Dictionary] = []
 
 
 func _init(director: AudioDirector) -> void:
@@ -90,6 +101,7 @@ func hostile_wave_at(at: Vector3) -> bool:
 
 ## Call before the effect layer handles the same events, so their sounds can be sized by mass.
 func handle(events: Array[Dictionary]) -> void:
+	_batch = events
 	for e in events:
 		var type: String = e.get("type", "")
 		var b: MatBody = world.get_body(e.body) if e.has("body") and e.body is int else null
@@ -102,6 +114,23 @@ func handle(events: Array[Dictionary]) -> void:
 					var nm: String = TELLS.get(e.get("move", ""), "")
 					if nm != "":
 						audio.play(nm, a.chest(), 0.0, 0.02)
+			"hit":
+				if a != null:
+					var x := clampf(inverse_lerp(STRUCK_DMG.x, STRUCK_DMG.y, float(e.get("damage", 6.0))), 0.0, 1.0)
+					_struck(e, a, lerpf(STRUCK_DB.x, STRUCK_DB.y, x))
+			"block":
+				if a != null and not e.has("wall"):
+					_struck(e, a, STRUCK_BLOCK_DB)
+			"stagger":
+				# the simulation tells a broken guard only here; a knockdown comes with a "hit" unless a perfect guard caused it
+				var how: String = e.get("kind", "")
+				if a != null and how == "guard_break":
+					audio.play("guard_break", a.chest())
+				elif a != null and how == "knockdown" and not _in_batch("hit", "actor", a.id):
+					audio.play("knockdown", a.chest())
+			"steam":
+				if b != null:
+					remember(b.pos, float(e.get("kg", 0.5)) * STEAM_AS_MASS)
 			"charge_ready":
 				if a != null:
 					audio.play("charge_ready", a.chest(), 0.0 if a.id != player_id else -3.0, 0.0)
@@ -140,6 +169,24 @@ func handle(events: Array[Dictionary]) -> void:
 					audio.play("ice_crack", b.pos, -2.0)
 
 
+func _struck(e: Dictionary, a: ActorState, db: float) -> void:
+	var nm: String = STRUCK.get(e.get("kind", ""), "")
+	var id := int(e.get("body", -1))
+	if nm == "hit_water" and id >= 0:
+		var b := world.get_body(id)
+		if (b != null and b.phase == Sim.Phase.FROZEN) or _in_batch("shatter", "body", id):
+			nm = "hit_ice"                     # the hit calls every drop of it water
+	if nm != "":
+		audio.play(nm, a.chest(), db, 0.06)
+
+
+func _in_batch(type: String, key: String, id: int) -> bool:
+	for e in _batch:
+		if e.get("type", "") == type and int(e.get(key, -1)) == id:
+			return true
+	return false
+
+
 ## Stingers on a fighter going down (practice targets do not count).
 func watch_health() -> void:
 	if world == null:
@@ -154,6 +201,8 @@ func watch_health() -> void:
 		if _down.has(a.id):
 			continue
 		_down[a.id] = true
+		if audio.moments != null and audio.moments.in_duel():
+			continue                 # a duel announces its own knockouts and results
 		if a.id == player_id:
 			audio.music.stinger("defeat", 0.25)
 		elif me != null and a.team != me.team and me.health > 0.0:

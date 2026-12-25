@@ -18,10 +18,10 @@ func _initialize() -> void:
 			seeds = int(a.substr(8))
 	var m := MusicDirector.new()
 	root.add_child(m)
-	m.load_score()
+	m.force("court")
 	var clock := [0.0]
 	m.position_source = func() -> float: return clock[0]
-	var loop_s := (load("res://assets/audio/music/bed.ogg") as AudioStream).get_length()
+	var loop_s := m.deck.loop_s
 	var progress := Progression.new()
 	progress.path = "user://measure_progress.cfg"
 	for scenario in SCENARIOS:
@@ -34,9 +34,9 @@ func _initialize() -> void:
 			var me: AiBrain
 			var down_t := NEW_ROUND_S
 			for i in 4:
-				m.gains[i] = 0.0
-				m._hold[i] = 0.0
-				m._entering[i] = 0
+				m.deck.gains[i] = 0.0
+				m.deck.hold[i] = 0.0
+				m.deck.entering[i] = 0
 			m.intensity.reset()
 			m.intensity.value = 0.0
 			for tick in int(minutes * 60.0 * Sim.HZ):

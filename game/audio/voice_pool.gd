@@ -9,6 +9,8 @@ extends Node
 
 const ONE_SHOTS := 24
 const LOOPS := 14
+const PHONE_ONE_SHOTS := 16     # a phone mixes this many at most (its processor is also drawing at 60 to 120 Hz)
+const PHONE_LOOPS := 10
 const NEAR_M := 3.5             # no gain or loss inside this: the player's own sounds are 2-3.5 m away
 const ROLLOFF := 0.6            # beyond it, this fraction of inverse distance (-6 dB at 11 m)
 const WARN_NEAR_M := 4.0
@@ -57,12 +59,12 @@ var _stack_at := -1000           # when the current burst of big sounds began (m
 var _stack_n := 0
 
 
-func _init() -> void:
-	for i in ONE_SHOTS:
+func _init(phone: bool = OS.has_feature("mobile")) -> void:
+	for i in PHONE_ONE_SHOTS if phone else ONE_SHOTS:
 		var v := Voice.new()
 		v.player = _make_player()
 		voices.append(v)
-	for i in LOOPS:
+	for i in PHONE_LOOPS if phone else LOOPS:
 		var l := Loop.new()
 		l.player = _make_player()
 		loops.append(l)
