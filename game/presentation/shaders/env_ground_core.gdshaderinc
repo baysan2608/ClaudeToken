@@ -80,7 +80,7 @@ void fragment() {
 	rough = d.b;
 #endif
 	mediump float occ = mix(c.a, 1.0, 0.25 + 0.6 * ease);
-	mediump float damp = lm.a;
+	mediump float damp = max(lm.a, 0.45 * wetness);
 #ifdef ENV_WET
 	mediump float film = wetness * smoothstep(0.42, 0.62, stand + (1.0 - body) * 0.12);      // where water stands
 	damp = max(damp, 0.45 * wetness + 0.6 * film);

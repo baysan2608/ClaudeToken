@@ -2,7 +2,8 @@
 """Build a dressed court mesh from its collision map and bake its light.
 
   tools/blender_env/build_court.sh [lab|cistern]     dump ArenaMap, build, bake (about 4-8 min on 4 cores)
-  ... --quick      few bake samples; --mesh-only no bake at all (both for layout work); --maps-only repaint the maps from the last bake
+  ... --quick      few bake samples; --mesh-only no bake at all (both for layout work); --maps-only repaint the maps from the last bake;
+        --keep-light new mesh with the last bake, for small shifts that keep every vertex
 Outputs, with <name> = court_lab or court_cistern:
   game/assets/environment/<name>.glb        merged by zone and material
   game/assets/textures/<name>_light.png     floor: R open sky, G sun bounce x 2, B lamp light, A damp
@@ -27,6 +28,7 @@ from texlib import ROOT, lerp, norm01, save, smooth, spectral, srgb, to_lin, to_
 from scipy import ndimage as ndi
 from build_vista import SUN
 
+KEEP = "--keep-light" in sys.argv
 QUICK, MESH_ONLY, MAPS_ONLY = "--quick" in sys.argv, "--mesh-only" in sys.argv, "--maps-only" in sys.argv
 ENV_DIR = os.path.join(ROOT, "game", "assets", "environment")
 CACHE = os.path.join(ROOT, "build", "scratch", "bake")      # raw bakes, so the maps can be repainted without baking again
@@ -311,9 +313,15 @@ def main():
     print("triangles", tot, "sum", sum(tot.values()), "surfaces", len(kit.parts), flush=True)
     if MESH_ONLY:
         light = {}
+    elif KEEP:
+        z = np.load(raw)
+        light = {(q.split("|")[1], q.split("|")[2]): dict(zip(("sky", "bounce", "lamp"), z[q])) for q in z.files if q.startswith("v|")}
+        for key, part in kit.parts.items():
+            if key in light and light[key]["sky"].size != part.count:
+                sys.exit("--keep-light: %s has changed its vertex count, bake again" % (key,))
     else:
         light, floor, pano = bake_light(kit, marks)
-        np.savez_compressed(raw, pano=pano, **floor)
+        np.savez_compressed(raw, pano=pano, **floor, **{"v|%s|%s" % q: np.stack([l[c] for c in ("sky", "bounce", "lamp")]) for q, l in light.items()})
         floor_maps(A, name, floor)
         save(name + "_walls", pano, hq=True, cutout=False)
     for o in list(bpy.data.objects):

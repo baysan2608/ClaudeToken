@@ -1,6 +1,6 @@
 // The visible sky: gradient, sun, drifting cloud decks and the rendered mesa backdrop, in one opaque full-sky draw.
 // Drawn on an inward sphere pinned to the far plane, after everything opaque (render_priority), so walls and trees hide it before it
-// costs anything. Reads: one for the backdrop plus 3, 2 or 1 cloud layers by ENV_TIER.
+// costs anything. It must write depth: without that the engine moves it to the transparent pass, over flames and effects. Reads: one for the backdrop plus 3, 2 or 1 cloud layers by ENV_TIER.
 #include "env_sky_common.gdshaderinc"
 
 uniform sampler2D vista_tex : source_color, repeat_enable, filter_linear_mipmap;

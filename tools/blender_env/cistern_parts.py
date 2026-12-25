@@ -509,7 +509,7 @@ def wall(k, m, F, half, piers, bays, vines):
     cornice(k, F, half)
     for u in vines:
         for j in range(3):
-            vine(k, F, u + (j - 1) * 0.42 + k.r.uniform(-0.1, 0.1), 3.52, -0.035, k.r.uniform(0.7, 1.7), 0.62)
+            vine(k, F, u + (j - 1) * 0.42 + k.r.uniform(-0.1, 0.1), 3.52, -0.062, k.r.uniform(0.7, 1.7), 0.62)
         shrub(k, F, u, 3.48, 0.30, 0.42, 0.9, 5, 0.6)
 
 
@@ -723,9 +723,10 @@ def bridge(k, m, A):
     into a shaft; the frame's skirts reach below the water line, so the basins' surface ends exactly at its edge."""
     (x0, z0), (x1, z1), t = A["metal_min"], A["metal_max"], A["metal_top"]
     w = 0.15
-    k.quad("grate", (x0 + w, t - 0.006, z0 + w), (x0 + w, t - 0.006, z1 - w), (x1 - w, t - 0.006, z1 - w), (x1 - w, t - 0.006, z0 + w), tone=0.5, step=0.6, n=(0, 1, 0))
+    e = w - 0.012      # tucked under the frame's rounded inner edge
+    k.quad("grate", (x0 + e, t - 0.006, z0 + e), (x0 + e, t - 0.006, z1 - e), (x1 - e, t - 0.006, z1 - e), (x1 - e, t - 0.006, z0 + e), tone=0.5, step=0.6, n=(0, 1, 0))
     for F, L, own in ((Frame((0, 0, z1), (1, 0, 0), (0, 0, -1)), x1, True), (Frame((0, 0, z0), (-1, 0, 0), (0, 0, 1)), x1, True),
-                      (Frame((x1, 0, 0), (0, 0, -1), (-1, 0, 0)), z1 - w, False), (Frame((x0, 0, 0), (0, 0, 1), (1, 0, 0)), z1 - w, False)):
+                      (Frame((x1, 0, 0), (0, 0, -1), (-1, 0, 0)), z1 - w + 0.012, False), (Frame((x0, 0, 0), (0, 0, 1), (1, 0, 0)), z1 - w + 0.012, False)):
         k.block("bronze", (-L, t - 0.10, 0.0), (L, t, w), 0.010, F, "" if own else "lr", 0.55, step=0.6)
         k.block("bronze", (-L, A["pool_floor"] - 0.02, 0.03), (L, t - 0.10, 0.06), 0.004, F, "btlr" if not own else "bt", 0.2, step=0.5)
         n = int(2 * L / 0.42)

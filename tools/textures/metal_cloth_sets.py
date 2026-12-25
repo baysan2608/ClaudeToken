@@ -291,7 +291,7 @@ def wood():
 
 
 def clouds():
-    """Tiling cloud deck, 1024, seen from below on a plane overhead: R low layer cover, G its sun-side light, B high streaks, A big gaps.
+    """Tiling cloud deck, 1024, seen from below on a plane overhead: R low layer cover, G its sun-side light, B high streaks.
     The light is marched once towards the evening sun (Godot -X, slightly +Z), so drifting the texture keeps it valid."""
     n, s = 1024, 2300
     a = spectral(n, s, 3.0, 2, 200, aniso=(1.0, 1.4))
@@ -310,5 +310,4 @@ def clouds():
     hi = spectral(n, s + 8, 2.0, 2, 300, aniso=(2.2, 0.35))
     hi = warp(hi, (spectral(n, s + 9, 3.0, 1, 8) - 0.5) * 120, 0 * a)
     hi = smooth(0.42, 0.95, hi) * smooth(0.35, 0.65, spectral(n, s + 11, 2.6, 1, 6))
-    gaps = norm01(spectral(n, s + 13, 2.4, 1, 6))
-    save("clouds", np.stack([dens, light, hi, gaps], -1), hq=True)
+    save("clouds", np.stack([dens, light, hi], -1), hq=True)

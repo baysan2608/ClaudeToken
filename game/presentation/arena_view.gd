@@ -41,7 +41,7 @@ const THEMES := {
 		"haze": Vector4(0.135, 0.165, 0.195, 0.60), "wind": 2.3, "wetness": 0.70, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
 }
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
-const PAVING := {"tint": Color(0.725, 0.738, 0.745), "mean_color": Vector3(0.400, 0.375, 0.345)}
+const PAVING := {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.400, 0.375, 0.345)}
 ## surface name in the dressed mesh -> [kind (see SHADERS), texture set, metres per tile, shader parameters]
 const SURFACES := {
 	"drywall": ["stone", "drywall", 3.5, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "tint": Color(0.91, 0.90, 0.875)}],

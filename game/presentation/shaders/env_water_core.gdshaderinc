@@ -75,7 +75,7 @@ void fragment() {
 		vec2 q = (fract(p * 3.1) - 0.3 - 0.4 * h) / 3.1;
 		float qd = length(q);
 		float ring = (qd - age * 0.22) * 55.0;
-		slope += q / max(qd, 0.01) * sin(ring) * exp(-ring * ring * 0.18) * (1.0 - smoothstep(0.0, 0.62, age)) * (1.0 - smoothstep(6.0, 14.0, dist)) * 0.30;
+		slope += q / max(qd, 0.01) * sin(ring) * exp(-ring * ring * 0.18) * (1.0 - smoothstep(0.0, 0.62, age)) * (1.0 - smoothstep(5.0, 13.0, dist)) * 0.20;
 	}
 #endif
 	vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
