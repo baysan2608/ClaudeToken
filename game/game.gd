@@ -306,8 +306,8 @@ func next_up() -> String:
 ## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
 	var id := TrainingPath.next_after(progress, scenario_id)
-	if activity.duel != null and activity.duel.phase == "result":
-		id = activity.duel.next_id if activity.duel.won() else scenario_id
+	if activity.duel != null and activity.duel.phase == "result" and not activity.duel.won():
+		id = scenario_id
 	load_scenario(id if id != "" else scenario_id)
 
 

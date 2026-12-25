@@ -75,6 +75,8 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 1.7                      # break a held guard with weight, not taps
 	if b.under_pressure() and (bool(DEFS[id].get("heavy", false)) or (id == "lance" and dist < 4.5)):
 		k *= 1.0 - 0.8 * float(b.cfg.get("read", 0.0))     # no long wind-up in the face of a flurry
+	if float(b.cfg.get("mercy", 0.0)) > 0.0 and bool(DEFS[id].get("heavy", false)):
+		k *= 0.65
 	match id:
 		"bolt":
 			var conductive := foe.wetness > 0.3 or Conduction.actor_surface_node(b.w, foe) != ""

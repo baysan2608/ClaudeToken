@@ -30,6 +30,7 @@ const SLAM_DAMAGE := 1.6         # per m/s above it
 const SLAM_MAX := 9.0
 const DEW_RATE := 0.7            # kg/s
 const DEW_MAX := 4.0             # kg: one ice lance
+const REELING := 0.7             # a blow on somebody still reeling from the last one: no chain takes a third of a life
 const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is kept for its end
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
@@ -931,6 +932,8 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		# Already on the floor: half the harm, and they get up as they would have.
 		dmg *= DOWNED
 		bal = 0.0
+	elif t.stun > 0.0 and (t.stun_kind == "light" or t.stun_kind == "heavy"):
+		dmg *= REELING
 	t.health = maxf(0.0, t.health - dmg)
 	t.balance -= bal
 	t.balance_idle = 0.0

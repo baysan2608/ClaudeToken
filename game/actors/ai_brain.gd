@@ -11,6 +11,7 @@ extends RefCounted
 ## AiPlays, walks to that play's range, commits, sometimes chains, then leaves an opening; it
 ## answers threats from its own list and lapses now and then (keys documented in Rivals).
 
+const EXPECTED := 0.4         # share of the reaction time saved when the blow has been seen coming
 const FIRST_STRIKE := Vector2(1.0, 1.8)    # s after "Fight" (Standard, Expert)
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
@@ -65,6 +66,8 @@ var _draw_floor := 700.0   # keep drawing until the rock is this cool
 var _windup := 0           # foe's throw we answered during its wind-up (attack id)
 var _wind_body := -1       # stone in the foe's hands during a visible wind-up
 var _wind_seen := 0.0      # when that wind-up was first seen
+var _ready_from := INF     # since when the foe has been seen holding water to throw or a lance to loose
+var _ready_until := -1.0
 var _answered_body := -1   # that throw's stone: don't answer it again once it flies
 var _blows: Array[Vector2] = []    # the foe's quick strikes at close quarters: [seen at, attack id]
 var _rhythm_at := 0.0      # next look at that rhythm
@@ -116,6 +119,8 @@ func begin_round() -> void:
 	_wall_t = -1e9
 	_blows.clear()
 	_empty_at = INF
+	_ready_from = INF
+	_ready_until = -1.0
 	_riposte = false
 	_riposte_at = -1.0
 	_started = _t
@@ -334,6 +339,13 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 		_perceived(pk)
 		_pour_body = foe.held_body
 		_pour_seen = _seen[pk]
+	# A lance being frozen, water held in the air: whoever has watched that needs only the moment of release, not the
+	# time it takes to understand what is coming.
+	if foe != null and foe.action != null and cfg.has("plays") and ((foe.action.id == "water_attack" and foe.action.phase == ActionInst.P.CHARGE) \
+			or (foe.action.id == "water_tech" and foe.action.phase == ActionInst.P.CHANNEL and foe.held_body >= 0)):
+		if _t > _ready_until:
+			_ready_from = _t
+		_ready_until = _t + 0.3
 	# Incoming material attacks.
 	for b in w.bodies:
 		if not b.alive or b.attack_id == 0 or b.attack_owner == me.id or b.controller >= 0:
@@ -369,6 +381,8 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 				_wind_body = -1
 				if not _seen.has(key):
 					_seen[key] = _wind_seen      # seen coming since the wind-up
+			if not _seen.has(key) and _t <= _ready_until and _t - _ready_from >= float(cfg.reaction) and foe != null and b.attack_owner == foe.id:
+				_seen[key] = _t - float(cfg.reaction) * EXPECTED
 			if b.id == _answered_body:
 				_answered_body = -1
 				_windup = 0
@@ -786,7 +800,7 @@ func _watch_rhythm(foe: ActorState) -> void:
 	# Empty hands: the swing comes, nothing leaves it. Whoever sees that needn't wait for a better moment.
 	if act != null and bool(act.data.get("fizzle", false)) and act.attack_id != _empty_id and act.phase == ActionInst.P.RECOVERY:
 		_empty_id = act.attack_id
-		if rng.randf() < float(cfg.get("read", 0.6)):
+		if rng.randf() < float(cfg.get("read", 0.6)) and float(cfg.get("mercy", 0.0)) <= 0.0:
 			_empty_at = _t + float(cfg.reaction)
 	while not _blows.is_empty() and _t - _blows[0].x > RHYTHM_S:
 		_blows.pop_front()
@@ -880,6 +894,9 @@ func _fight(foe: ActorState) -> void:
 	if foe.stun_kind == "knockdown" or foe.stun_kind == "getup":
 		_next_attack = maxf(_next_attack, _t + 0.35)
 		return
+	# On Relaxed they let somebody they have just hit find their feet and come closer first.
+	if foe.stun > 0.0 and float(cfg.get("mercy", 0.0)) > 0.0:
+		_next_attack = maxf(_next_attack, _t + float(cfg.mercy))
 	_look_for_punish(foe, dist)
 	if plan == "" or not AiPlays.usable(self, plan, foe) or _plan_t > lerpf(2.2, 4.5, float(cfg.patience)):
 		_pick_plan(foe, dist)
@@ -956,6 +973,8 @@ func _pick_plan(foe: ActorState, dist: float) -> void:
 ## A visible heavy recovery or stagger is an invitation: react to it (after the usual delay).
 func _look_for_punish(foe: ActorState, dist: float) -> void:
 	var key := ""
+	if float(cfg.get("mercy", 0.0)) > 0.0 and foe.stun > 0.0:
+		return
 	if foe.stun_kind == "guard_break" or foe.stun_kind == "heavy":
 		key = "open_s%d" % (w.tick / 60)
 	elif foe.action != null and foe.action.phase == ActionInst.P.RECOVERY and (foe.action.heavy or foe.action.id in ["pour", "lightning"]):
@@ -1283,6 +1302,8 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 				_strafe = -_strafe
 				want = -side - dir * 0.2
 		gait = 0.95 if dist < band.x - 1.8 else 0.58
+		if float(cfg.get("mercy", 0.0)) > 0.0:
+			gait = 0.42                # Relaxed: whoever comes for them gets there
 	else:
 		match _foot:
 			"circle":

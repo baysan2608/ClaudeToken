@@ -104,16 +104,16 @@ const DEFS := {
 		"mind": {
 			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65,
 			"plays": {"lance": 2.2, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 3.6, "melt": 2.4,
-				"absorb": 4.6, "refill": 3.0},
+				"absorb": 6.5, "refill": 3.0},
 			"answers": {"magma": 2.4, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
 			"close": 0.7, "openings": 0.6}},
 }
 
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
 const LEVELS := [
-	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3},
-	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.85},
-	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92},
+	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3, "mercy": 1.2},
+	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.92, "mercy": 0.0},
+	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0},
 ]
 
 
@@ -143,5 +143,6 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 	cfg["tell"] = lv.tell
 	cfg["rhythm"] = lv.rhythm
 	cfg["read"] = lv.read
+	cfg["mercy"] = lv.mercy
 	cfg["aggression"] = cfg.risk
 	return cfg
