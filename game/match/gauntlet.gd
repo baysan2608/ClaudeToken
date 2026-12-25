@@ -10,12 +10,13 @@ extends RefCounted
 const ID := "gauntlet"
 const TITLE := "The Gauntlet"
 const OPENS_WITH := "duel_mason"            # beaten once, and the run is open
-const MEND := 45.0                          # health given back after a win
+const MEND := 60.0                          # health given back after a win
 const CHOICES := 3
 const DEEP_SKIN_KG := 10.0
-## Level of each fight, by the difficulty the run was started at.
-const WEIGHT := [0.75, 1.0, 1.25]           # ... and what a fight at that level is worth
-const LADDER := [[0, 0, 0, 0, 0], [0, 0, 0, 0, 1], [1, 1, 1, 2, 2]]
+## How hard each fight is, by the difficulty the run was started at: 0 Relaxed, 1 Standard, 2 Expert, and steps between them
+## (Rivals.ai_cfg_at). The last fight of a run is the duel of that name at that difficulty; the ones before lead up to it.
+const LADDER := [[0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.35, 0.6, 0.8, 1.0], [1.0, 1.25, 1.5, 1.75, 2.0]]
+const WORTH := Vector2(0.75, 0.25)          # what a fight counts: this much on Relaxed, and that much more a level
 
 ## What a boon does is a rule the simulation already has, with another number: ActorState.boons is read where that number
 ## is used, and matter and heat keep their books as ever.
@@ -70,8 +71,17 @@ func fight_id() -> String:
 	return "%s@%d-%d" % [ID, fight, setting]
 
 
-static func level_of(fight_no: int, run_setting: int) -> int:
+static func step_of(fight_no: int, run_setting: int) -> float:
 	return LADDER[clampi(run_setting, 0, 2)][fight_no]
+
+
+## What the cards call it, and what the court is built for: the setting of the run.
+static func level_of(_fight_no: int, run_setting: int) -> int:
+	return clampi(run_setting, 0, 2)
+
+
+static func worth(fight_no: int, run_setting: int) -> float:
+	return WORTH.x + WORTH.y * step_of(fight_no, run_setting)
 
 
 ## The court of a fight: the rival's own duel, under this mode's name.
@@ -94,6 +104,7 @@ static func is_open(progress: Progression) -> bool:
 ## The fighter as the run has left them, and a match of one round.
 func enter(a: ActorState, m: DuelMatch) -> void:
 	a.health = health
+	a.met_at = step_of(fight, setting)
 	for b in boons:
 		a.boons[b] = true
 	if a.boons.has("deep_skin"):
@@ -114,7 +125,7 @@ func record(m: DuelMatch, health_left: float) -> void:
 		over = true
 		return
 	marks += maxf(0.0, m.score())
-	points += maxf(0.0, m.score()) * WEIGHT[level_of(fight, setting)]
+	points += maxf(0.0, m.score()) * worth(fight, setting)
 	beaten += 1
 	health = health_left
 	if beaten >= fight_count():

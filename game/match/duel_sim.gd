@@ -6,7 +6,7 @@ extends RefCounted
 
 ## opts: rival, level, seed, skill, arena ("" = the duel's own), limit s, foe ("" = scripted player,
 ## or a rival id), foe_level, style (a StylePlayer in the player's place), kit (what the player has unlocked),
-## health and boons (a fight of the Gauntlet: what the player comes in with),
+## health, boons and met_at (a fight of the Gauntlet: what the player comes in with),
 ## measure (true: "measure" in the result holds DuelStats.out; the player is actor 1).
 static func run(opts: Dictionary) -> Dictionary:
 	var id := String(opts.get("rival", "mason"))
@@ -18,6 +18,7 @@ static func run(opts: Dictionary) -> Dictionary:
 	var p: ActorState = r.player
 	var o: ActorState = r.opponent
 	var ai := AiBrain.new(w, o, r.ai_cfg, seed_value * 31 + 7)
+	p.met_at = float(opts.get("met_at", -1.0))
 	ai.begin_round()
 	if opts.has("kit"):
 		p.kit = (opts.kit as Dictionary).duplicate()
