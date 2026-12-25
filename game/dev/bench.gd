@@ -317,8 +317,8 @@ func _report(data: Array[Dictionary]) -> void:
 	var real := 0
 	for i in range(from, n):
 		real += int(repeats[i] > SPIKE_MS)
-	print("  %d frames took over %.0f ms in some run; %d of them repeat, the rest are not the game's%s" % [hurt_frames, SPIKE_MS, real,
-		" (no core during %.0f%% of the time of all such frames)" % (100.0 * hurt_waiting / hurt) if hurt_waiting > 0.0 else ""])
+	print("  %d frames took over %.0f ms in some run; %d of them repeat, the rest did not come back at the same frame of the same duel%s" % [hurt_frames, SPIKE_MS, real,
+		" (waiting for a core explains %.0f%% of the time of all such frames)" % (100.0 * hurt_waiting / hurt) if hurt_waiting > 0.0 else ""])
 	if csv != "":
 		var f := FileAccess.open(csv, FileAccess.WRITE)
 		f.store_line("frame,repeats,fastest,no core," + ",".join(names) + ",what")

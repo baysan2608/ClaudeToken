@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Every headless check, one job per core, the longest jobs first. Measured on 4 cores shared with other programs: 68 s and
-# 231 s of CPU with the tests given priority, up to four minutes without. Never measured on a quiet machine.
+# Every headless check, one job per core, the longest jobs first: 221 s of CPU. Measured on 4 cores that other programs
+# were using too: 136 s; 68 s when the tests were given priority over them. Never measured on a quiet machine.
 #   tools/scripts/test_all.sh [--import]     --import re-imports assets/scripts first (needed after adding files)
 #   JOBS=8 tools/scripts/test_all.sh         another number of jobs at a time
 # The simulation and interface suites are dealt into shares; game/tests/<area>/run_<area>_tests.gd run by themselves.

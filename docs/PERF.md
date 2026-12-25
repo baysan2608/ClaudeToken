@@ -4,26 +4,31 @@
 
 | What | Command |
 |---|---|
-| Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- --runs=3 --seconds=70 --duel=duel_mason@2 [--csv=<file>]` |
+| Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- [--runs=7] --seconds=70 --duel=duel_mason@2 [--csv=<file>]` |
 | The monkey: the whole app at random, from one seed | `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30 [--no-lab]` |
 | State changes, saves, phone settings and 1.6 minutes of monkey (in `test_all.sh`) | `tools/scripts/godot.sh --headless -s res://tests/game/run_game_tests.gd [-- --only=<part of a name> --seed=7]` |
-| Everything | `tools/scripts/test_all.sh [--import]`, one job per core; `KEEP_LOGS=<dir>` keeps the logs |
+| Everything (221 s of CPU; 136 s on 4 cores shared with other programs) | `tools/scripts/test_all.sh [--import]`, one job per core; `KEEP_LOGS=<dir>` keeps the logs |
 
-The benchmark plays the same seeded duel several times and counts every frame with its fastest run, so a busy machine blurs
-the numbers less. It covers scripts, scene updates and layout with a renderer that draws nothing: **no GPU and no driver time**.
+The benchmark plays the same seeded duel seven times. What a frame costs is, system by system, the least any run needed: that
+**repeats**. What does not come back at the same frame of the same duel is most likely the machine, but that is not proven: waiting
+for a core explains only part of it (7 % for Mason below). For the worst frames it prints what repeats, what came on top, and how long the
+main thread was ready but had no core (`/proc/self/schedstat`, Linux only); frames over 8 ms are listed as spikes only when they
+repeat. It covers scripts, scene updates and layout with a renderer that draws nothing: **no GPU and no driver time**.
 `Probe` (`game/dev/probe.gd`) does the timing and costs one test per system when it is off.
 
 ## Main thread per 60 Hz frame (this container's CPU, busy with other work; expert rivals, 2 rounds)
 
-| Duel | mean | p99 | worst frame | before: mean / p99 / worst |
-|---|---|---|---|---|
-| Mason | 1.39 ms | 2.35 | 9.6 (result card) | 1.47 / 2.51 / **34.6** |
-| Tide (Cistern) | 1.77 | 3.03 | 3.9 | 1.98 / 3.16 / 11.7 |
-| Ember | 1.45 | 2.39 | 5.5 | 1.52 / 2.48 / 9.6 |
-| Vane | 1.47 | 2.53 | 5.3 | 1.53 / 2.46 / 11.4 |
-| Warden (Cistern) | 1.67 | 3.09 | 15.1 (result card) | not measured |
+Every frame with its fastest of 7 runs; the older columns are from 3 runs, which by itself makes them a little slower.
 
-Budget: mean 5, p99 9, no frame over 16 ms after the first second; the tool says whether it was kept. By system (Tide, mean):
+| Duel | mean | p99 | worst frame | last time: mean / p99 / worst | at first |
+|---|---|---|---|---|---|
+| Mason | 1.41 ms | 2.32 | 10.4 (result card, 7 of 7 runs) | 1.39 / 2.35 / 9.6 | 1.47 / 2.51 / **34.6** |
+| Tide (Cistern) | 1.62 | 2.55 | 3.8 | 1.77 / 3.03 / 3.9 | 1.98 / 3.16 / 11.7 |
+| Ember | 1.43 | 2.26 | 5.5 | 1.45 / 2.39 / 5.5 | 1.52 / 2.48 / 9.6 |
+| Vane | 1.40 | 2.21 | 3.9 | 1.47 / 2.53 / 5.3 | 1.53 / 2.46 / 11.4 |
+| Warden (Cistern) | 1.45 | 2.40 | 8.4 (result card, 7 of 7 runs) | 1.67 / 3.09 / 15.1 | not measured |
+
+Budget: mean 5, p99 9, no frame over 16 ms after the first second; the tool says whether it was kept. By system (Tide, mean, last time):
 effects 0.34, fighters 0.30, simulation 0.21, camera 0.16, touch 0.16, end-of-frame engine work 0.14, HUD 0.13, sound 0.11,
 AI 0.10, rest 0.07. Two objects are created per frame. The numbers are for finding what to fix and for noticing a step back;
 what an iPhone needs has to be measured on one.
@@ -38,20 +43,25 @@ its font size.
 
 `Monkey` checks after every frame: script and engine errors, finite positions inside the arena, pause and time scale, the interface
 hidden or shown as the state wants it, input held after a change, sounds left playing; once a minute, at rest, the numbers of
-nodes, objects, resources, orphans and the memory. Last run: seeds 21 and 31, 20 minutes each, nothing found (seeds 11, 12 and 22
-before the last fixes). Memory settles near 180 to 230 MB in this headless build.
+nodes, objects, resources, orphans and the memory. Every 30 s it starts a duel through the menu and mostly keeps at it to the result
+card and past it; a run that saw too little (per ten minutes, for instance 6 knockouts, 3 later rounds, 3 results, a rematch, a
+"Next": `MUST_SEE`, `MUST_HAPPEN`) fails. Last run: seeds 301 to 304, 12 minutes each: nothing found,
+25 to 36 knockouts, 9 to 12 results and 5 to 8 rematches in each. Memory settles near 180 to 230 MB in this headless build.
 
 ## Device behaviour that is set or checked by tests
 
 * Orientation: both landscape sides. `ScreenWatch` notices a phone turned over (the notch changes sides, no resize) within 0.25 s.
 * Frame pacing: display link at 60 Hz (`allow_high_refresh_rate=false`), 60 ticks, no `max_fps` on top of it.
 * An open menu draws nothing new and runs in low-processor mode. The still title of reduced motion keeps drawing: the fighters breathe.
-* Quality: down one tier after 4 s over budget, at any moment. Up one tier only while a new court loads, after 90 s of steady
+* Quality: down one tier after 4 s over budget, at any moment; in a fight that changes only render scale and glow. Another shadow
+  filter or MSAA makes the renderer throw its pipelines away: measured here, a step in a fight compiled 14 to 21 for the picture
+  and about 20 for effects, now none. The rest of the step comes with the next court, where the effects are warmed up again. Up one tier only while a new court loads, after 90 s of steady
   frames; if that does not hold for a minute the wait doubles (at most 12 minutes). Never at a new round. Never above the tier the
   session started with, never after a fixed `--quality=`.
 * Going to the background pauses, releases all input and writes progress and settings. Coming back restarts score and wind.
-* Saves (`SaveFile`): written beside, read back, renamed; the state before stays as `.bak`. A damaged file goes to `.damaged` and
-  the backup is read. What a newer version wrote is kept.
+* Saves (`SaveFile`): written beside, read back, renamed; the state before stays as `.bak`. A damaged file goes to `.damaged`, before
+  reading and before writing, and the backup (or a complete new file that was not renamed yet) takes its place. What a newer
+  version wrote is kept, after a restore too. The title says so when progress was restored or lost.
 
 ## Earlier measurements (Linux container, no GPU, no iOS device)
 

@@ -60,6 +60,7 @@ var _settle_at := SETTLE_EVERY
 var _bout := false                      # on the way to a duel, or in one, that is to be played to its end
 var _bout_at := 0                       # frame at which the next one is due
 var _bout_from := 0
+var _pupil_until := 0                   # till then it stays with the lesson it began after a duel
 var _phase := ""                        # of the duel, a frame ago
 var _answered := ""                     # "rematch" or "on": pressed on a result card, the court has not changed yet
 var _answered_in := ""
@@ -280,6 +281,12 @@ func _step() -> void:
 ## One step towards the end of a duel. False: this time something else may happen.
 func _bout_goes_on() -> bool:
 	if not _bout:
+		if frames < _pupil_until and g.activity.lesson != null and g.hub.controls_shown():
+			if rng.randf() < 0.8:
+				_use_a_control()
+			else:
+				_use_keys()
+			return true
 		if frames < _bout_at:
 			return false
 		_did("wants a duel")
@@ -324,10 +331,17 @@ func _bout_goes_on() -> bool:
 func _end_bout() -> void:
 	_bout = false
 	_bout_at = frames + BOUT_EVERY
-	if rng.randf() < 0.35:
+	var then := rng.randf()
+	if then < 0.35:
 		_did("to the title, and watches")
 		g._quit_to_title()
 		_next = frames + 300
+	elif then < 0.7:
+		var ids := TrainingPath.LESSONS.map(func(l: Dictionary) -> String: return l.id)
+		var id: String = ids[rng.randi() % ids.size()]
+		_did("takes the lesson " + id)
+		g._on_practice_selected(id)
+		_pupil_until = frames + 480
 
 
 ## A button by what it says or by its name; elsewhere on the screen if it is not there yet.
