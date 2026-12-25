@@ -70,6 +70,22 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
 * Catching a moving body transfers momentum: pushback on the catcher and Focus ∝ impulse.
 * Releasing as an attack creates a **new attack instance**; each actor can be hit once per instance (`hit_set` + `hits_taken`).
 
+### 5a. Turning their matter
+
+* **It pays.** Whoever makes the other's attack their own gets 10 Focus and 15 Balance at once (`CombatWorld.TURN_FOCUS`, `TURN_POISE`;
+  event `turned {actor, verb, body, focus}`): a stone or lance returned by a perfect guard (`redirect`), a flying stone or lance seized out of
+  the air (`catch`), a projectile blown home (`gust`), a flame or a bolt sent back (`flame`, `bolt`), a cyclone thrown back (`wind`).
+  An ordinary block pays nothing.
+* **Like answers like.** A perfect Earth guard returns stone, a perfect Water guard returns ice and streams (`perfect_deflect`, verb `water_return`),
+  a perfect Air guard flame, a perfect Fire guard (with *redirect current*) the bolt. Every other perfect guard only turns the thing aside.
+* **Ice is seized like stone.** The Water technique takes a lance on its way here, else a piece of ice nearer than the water's edge (7.5 m, 65°),
+  before it draws water. Fragments within 1.6 m join it up to 4 kg; it is thrown at 20 m/s for 13 damage and 24 Balance, less when lighter, and
+  costs 6 Focus. If somebody stronger holds the ice for 0.6 s, the hands go for water. Ice that thaws in the hands is held water.
+* **A cyclone breaks on a wall raised in time.** A perfect Earth guard throws 60 % of its damage, Balance and push back at the blower, who also
+  recovers 0.14 s later (`perfect_deflect`, verb `wind`). A gust, or a wall that has stood longer than 0.18 s, changes nothing.
+* **A seized stone costs what a ripped one does**: 6 Focus, once, when it is in hand. One caught out of the air gives 10 back.
+* **A heave is aimed at where a walking target will be** (80 % of the flight, up to 3 m/s). Whoever changes their step is missed.
+
 ## 6. Actions
 
 Each move (`Moves.DEFS`) has startup (anticipation, input acknowledged on frame 1), active, recovery and cancel rules.
@@ -136,10 +152,11 @@ contests use the hysteresis margin; partial cooling leaves a slower, softened wa
 Built once per discharge. Nodes: pool, metal plate, liquid puddles, actors standing on them. Edges only by geometric contact
 (puddle overlaps pool/plate/another puddle). Pool and plate do **not** touch in the lab, so they are separate unless puddles bridge them.
 Stone, lava and ice never conduct. Charge ≥0.65 s (visible aim line + sound), range 14 m, cost 22 Focus.
-Direct hit 23 (+40% if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
+Direct hit 22 (+25 % if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
 the caster included if they stand in the connected water. One hit per actor per bolt. Barriers (arena walls, earth walls) stop it.
 Counters: break line of sight, leave the water/metal, **grounded stance** (*game rule*: Earth guard on stone takes 40%),
 or **redirect** (*redirect current* technique + Fire element + guard within the perfect window → bolt returns at 80%).
+A rival's bolt keeps a **beat**: it comes 0.55 / 0.40 / 0.28 s (Relaxed / Standard / Expert) after the crackle (`charge_ready`), always.
 
 ## 9. Opponent
 
@@ -149,7 +166,11 @@ reaction delay (default 0.28 s ± jitter), decides once per threat, pays the sam
 
 Personality and level come from `Rivals` (`ai_cfg`). What a brain knows about its opponent it has seen after its delay: a flurry
 (`rhythm`, `read`: it covers up and strikes back, or steps out of the line), a swing with no Focus behind it, a lance being frozen or water held up
-(the moment of release then takes 40 % less time to read). On Relaxed (`mercy`) it lets somebody it has hit find their feet and does not run away.
+(the moment of release then takes 40 % less time to read).
+Rivals seek the deep exchanges: Mason and Tide seize what flies at them, Tide and Warden throw their broken ice again (`recall`), Ember and Warden
+walk to a stone to melt it, Warden follows a soaking with the bolt (again after 7 s at the earliest). Three plays in one breath at the most, then a
+pause. Somebody whose own throw is turned stands open for a moment (`stare`: 0.35 of their opening). A heave is held up to 0.9 s until its target
+commits to something. `Rivals.PITCH` holds each rival's own share of a level, so that the path climbs. On Relaxed (`mercy`) it lets somebody it has hit find their feet and does not run away.
 
 ## 10. Gauntlet boons
 
