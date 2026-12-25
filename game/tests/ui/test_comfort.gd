@@ -564,6 +564,53 @@ func test_look_page_wears_only_open_sets() -> void:
 		check_eq(page.fighter.colors.cloth_main, Looks.find("plum").cloth_main, "%s: and on the preview" % sc)
 		p.close_panel()
 		check(not page.is_processing(), "%s: nothing is drawn once the menu is closed" % sc)
+		await host.process_frame
+		check(page.fighter == null and page._view.get_child_count() == 0 and page._view.size.x <= 2, "%s: and nothing kept for it (%s)" % [sc, page._view.size])
+		p.open_page(SettingsPanel.Page.LOOK)
+		await host.process_frame
+		check(page.fighter != null and page._view.size.x > 100, "%s: until it is opened again (%s)" % [sc, page._view.size])
+		p.close_panel()
+
+
+## The engine sends a button that is hidden its release at once when that happens inside an input event.
+func test_a_page_that_closes_under_a_finger_presses_nothing() -> void:
+	settings.reduced_motion = true
+	for q: Array in [[SettingsPanel.Page.LOOK, "Plum"], [SettingsPanel.Page.PRACTICE, "spar"], [SettingsPanel.Page.PRACTICE, "Light"]]:
+		var p := SettingsPanel.new()
+		p.settings = settings
+		p.progress = _medals({"duel_tide": 2})
+		host.root.add_child(p)
+		track(p)
+		p.set_practice_items(Scenarios.practice_items(p.progress))
+		p.open_page(q[0])
+		for i in 6:
+			await host.process_frame
+		var said: Array = []
+		p.look_changed.connect(func() -> void: said.append("look"))
+		p.practice_selected.connect(func(id: Variant) -> void: said.append(id))
+		var b := p._pages[q[0]].find_child(q[1], true, false) as Control
+		if not b is BaseButton:
+			b = b.get_child(0)
+		var light := settings.light
+		var finger := InputEventScreenTouch.new()
+		finger.pressed = true
+		finger.position = host.root.get_final_transform() * b.get_global_rect().get_center()
+		Input.parse_input_event(finger)
+		await host.process_frame
+		check((b as BaseButton).get_draw_mode() != BaseButton.DRAW_NORMAL, "%s is under the finger" % q[1])
+		var esc := InputEventKey.new()
+		esc.keycode = KEY_ESCAPE
+		esc.physical_keycode = KEY_ESCAPE
+		esc.pressed = true
+		Input.parse_input_event(esc)
+		await host.process_frame
+		check(is_instance_valid(b) and not b.is_visible_in_tree(), "%s: Esc leaves the page" % q[1])
+		check_eq([said, settings.light], [[], light], "%s: and that is no choice" % q[1])
+		for e: InputEvent in [finger, esc]:
+			e.set("pressed", false)
+			Input.parse_input_event(e)
+		await host.process_frame
+		p.close_panel()
 
 
 # ------------------------------------------------------------------ the result card

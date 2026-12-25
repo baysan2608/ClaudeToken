@@ -618,6 +618,9 @@ func _apply_settings() -> void:
 func open_menu(page: int = SettingsPanel.Page.MAIN) -> void:
 	if title and not title.is_leaving():
 		return
+	if activity.attract:
+		_menu_due = true              # the title is still handing over: the menu opens over the court to come
+		return
 	_on_pause()
 	hub.open_settings()
 	if page != SettingsPanel.Page.MAIN:
@@ -809,6 +812,8 @@ func _drop_title() -> void:
 
 ## The menu's way out. Scripted launches have no title: they return to the flagship drill.
 func _quit_to_title() -> void:
+	if activity.epilogue != null:
+		return                        # the ending leads on by itself
 	_resume_and_close()
 	if activity.ending_due(self):
 		activity.start_epilogue(self, _quit_to_title)
@@ -868,10 +873,7 @@ func _notification(what: int) -> void:
 		if hub == null or progress == null:
 			return
 		if not _paused and autoplay == null and (title == null or title.is_leaving()):
-			if activity.attract:
-				_menu_due = true      # the court is still loading behind the title's fade: the menu opens over it, not over the demonstration
-			else:
-				open_menu()
+			open_menu()
 		_save_all()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and progress != null:
 		_save_all()

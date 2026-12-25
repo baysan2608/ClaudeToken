@@ -326,6 +326,19 @@ func test_wall_blocked_stone_does_not_grind_the_wall_down() -> void:
 	check(bad.is_empty(), "stones stuck against / inside a rising wall and ground it down: %s" % ", ".join(bad))
 
 
+func test_no_wall_rises_beyond_the_edge_of_the_court() -> void:
+	_duel(Sim.Element.EARTH, Sim.Element.EARTH, Vector3(0, 0, 15.4), Vector3(0, 0, 0))
+	p.facing = 0.0
+	var focus := p.focus
+	if p.forward().z < 0.0:
+		p.facing = PI
+	h.press(p, "guard")
+	h.step(1)
+	check(p.guarding or p.action != null, "setup: the guard goes up")
+	check(h.w.get_body(p.wall_body) == null, "no wall outside the court")
+	check(p.focus >= focus - 0.01, "and a guard without one costs no Focus (%.1f of %.1f)" % [p.focus, focus])
+
+
 func test_inert_stone_never_damages_a_wall() -> void:
 	# Only attacks hurt walls: an inert stone that ends up inside a raised wall's volume must not
 	# register impacts every tick (and must not hang frozen in mid-air).

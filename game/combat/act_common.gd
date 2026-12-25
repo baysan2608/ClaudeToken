@@ -115,13 +115,15 @@ static func _raise_wall(w: CombatWorld, a: ActorState, inst: ActionInst) -> void
 	if old != null and old.alive:
 		# One wall at a time: the old wall stops being maintained and sinks.
 		a.wall_body = -1
+	# No flat ground in front, or the court ends there: a plain guard, and it costs nothing.
+	var p := a.pos + a.forward() * WALL_DIST
+	p.y = w.arena.ground_height(p.x, p.z, a.pos.y)
+	var lim := w.arena.half_size - 0.3
+	if absf(p.y - a.pos.y) > 0.3 or absf(p.x) > lim or absf(p.z) > lim:
+		return
 	if not w.spend_focus(a, 3.0 if a.boons.has("quick_wall") else WALL_COST):
 		w.emit("insufficient", {"actor": a.id, "what": "focus", "move": "wall"})
 		return
-	var p := a.pos + a.forward() * WALL_DIST
-	p.y = w.arena.ground_height(p.x, p.z, a.pos.y)
-	if absf(p.y - a.pos.y) > 0.3:
-		return   # no flat ground in front: plain guard
 	var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.WALL, Sim.WALL_MASS, p, "ground@%.1f,%.1f" % [p.x, p.z])
 	w.mass_ledger.ground_taken += Sim.WALL_MASS
 	b.wall_yaw = a.facing

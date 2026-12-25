@@ -79,7 +79,6 @@ func _init(u: float, s: GameSettings, card: Control) -> void:
 ## Rebuild the list and dress the preview from the save (the page opens, a medal was won, progress was reset).
 func open() -> void:
 	shown = Looks.worn(progress).id
-	_build_stage()
 	_dress()
 	_rebuild()
 	_orient()
@@ -91,10 +90,23 @@ func _orient() -> void:
 	_scroll.size_flags_stretch_ratio = 1.0
 
 
+## The fighter and the picture they are drawn into are there only while the page is seen: a fight has better use for the
+## memory.
 func _wake() -> void:
 	var on := is_visible_in_tree()
 	set_process(on)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if on:
+		_stage.stretch = true
+		_build_stage()
+		_dress()
+	elif _turntable != null:
+		for c in _view.get_children():
+			c.queue_free()
+		_turntable = null
+		fighter = null
+		_stage.stretch = false
+		_view.size = Vector2i(2, 2)
 
 
 func _build_stage() -> void:
@@ -155,6 +167,7 @@ func _rebuild() -> void:
 		var b := Swatch.new(s, progress, s.id == worn, _u)
 		b.button_pressed = s.id == shown
 		var id: String = s.id
+		MenuWidgets.quiet_when_hidden(b)
 		b.pressed.connect(func() -> void: _on_pick(id))
 		_list.add_child(b)
 		buttons.append(b)

@@ -89,6 +89,7 @@ class Card extends Button:
 	var content := MarginContainer.new()
 
 	func _init(u: float) -> void:
+		MenuWidgets.quiet_when_hidden(self)
 		mouse_filter = Control.MOUSE_FILTER_PASS   # so a drag that starts on a card scrolls the page
 		focus_mode = Control.FOCUS_ALL
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -211,8 +212,18 @@ static func hbox(sep: float) -> HBoxContainer:
 	return h
 
 
+## A button that disappears under the finger (Esc, a pad's B, the app going away) gets its release from the engine at once
+## and would count as pressed: erased progress, a duel nobody chose. This keeps it silent.
+static func quiet_when_hidden(b: BaseButton) -> void:
+	b.visibility_changed.connect(func() -> void:
+		if not b.is_visible_in_tree():
+			b.set_block_signals(true)
+			b.set_block_signals.call_deferred(false))
+
+
 static func button(text: String, glyph: int, u: float, variation: StringName = &"") -> Button:
 	var b := Button.new()
+	quiet_when_hidden(b)
 	b.text = text.to_upper()
 	b.focus_mode = Control.FOCUS_ALL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -435,6 +435,9 @@ func test_the_ending_plays_once_by_itself() -> void:
 	_must(await _until(_ending, 60), "Next leads to it")
 	_must(g.progress.seen.has("epilogue") and Progression.load_from(g.progress.path).seen.has("epilogue"), "it is remembered on disk")
 	_must(not g.hud.visible and not g.hub.controls_shown() and g.cam._shot == "scene", "no interface, a staged camera")
+	g.open_menu()
+	g._quit_to_title()
+	_must(_ending() and g.title == null and not paused and not g.hub.settings_panel.is_open(), "neither a menu nor the title comes between")
 	var health := g.player.health
 	var themes := {}
 	var shots := {}
