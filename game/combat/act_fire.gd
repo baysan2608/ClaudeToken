@@ -14,6 +14,7 @@ extends RefCounted
 static var GRIP_WINDOW := 0.25      # after startup, how long the magma grip reaches for a stone
 const INCOMING_RANGE := 14.0   # incoming projectiles can be selected from this far
 const VENT_MIN := 40.0
+const FLAME_BACK := 0.6        # share of a flame that a perfect Air guard sends home
 
 
 static func preview(w: CombatWorld, a: ActorState, dir: Vector3) -> Dictionary:
@@ -376,6 +377,14 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_water"})
 			t.blocked_tick = w.tick
 			inst.data["recoil"] = CombatWorld.RECOIL
+			continue
+		if t.guarding and w.guard_element(t) == Sim.Element.AIR and w.perfect_guard(t) and t.forward().dot(dir) < 0.15:
+			# Wind in the face of a flame at the right moment: it goes back where it came from.
+			w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "flame", "kind": "fire"})
+			t.blocked_tick = w.tick
+			inst.data["recoil"] = CombatWorld.RECOIL
+			w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": FLAME_BACK * float(d.heavy_damage if heavy else d.damage),
+				"balance": FLAME_BACK * float(d.heavy_balance if heavy else d.balance), "knock": -dir * 1.5, "kind": "fire", "from": t.chest(), "unblockable": true})
 			continue
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR:
 			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_air"})

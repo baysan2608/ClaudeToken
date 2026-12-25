@@ -62,6 +62,9 @@ var _started := 0.0        # when the round began: no strike in the first breath
 var _wall_t := -1e9
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
+var _dash_id := 0          # the foe's last dash at me, and when I will have understood it
+var _dash_at := INF
+var _dashed := false       # a dash is part of the play in progress
 var _draw_floor := 700.0   # keep drawing until the rock is this cool
 var _windup := 0           # foe's throw we answered during its wind-up (attack id)
 var _wind_body := -1       # stone in the foe's hands during a visible wind-up
@@ -125,6 +128,8 @@ func begin_round() -> void:
 	_riposte = false
 	_riposte_at = -1.0
 	_press_on = false
+	_dashed = false
+	_dash_at = INF
 	_started = _t
 	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
 
@@ -456,6 +461,25 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 					intent.move = (me.pos - foe.pos).normalized()
 					_press("evade")
 				return true
+	# Somebody dashing in is about to strike: the gust at the end of it is too quick to see, the dash is not.
+	if cfg.has("plays") and foe != null:
+		if foe.action != null and foe.action.id == "air_dash" and foe.action.phase == ActionInst.P.ACTIVE and foe.action.attack_id != _dash_id:
+			var to := me.pos - foe.pos
+			to.y = 0.0
+			if to.length() < DASH_READ and to.normalized().dot(foe.action.data.dir) > 0.6:
+				_dash_id = foe.action.attack_id
+				_dash_at = _t + float(cfg.reaction) + rng.randf_range(-0.05, 0.05)
+		if _t >= _dash_at and not stamp_only:
+			var late := _t - _dash_at > 0.15
+			_dash_at = INF
+			if not late and me.pos.distance_to(foe.pos) < RHYTHM_REACH and rng.randf() > float(cfg.lapse) and rng.randf() < float(cfg.counter):
+				_drop_hold()
+				_count("read_dash")
+				_press("guard")
+				_hold = "guard"
+				_hold_until = _t + 0.45
+				_riposte = true
+				return true
 	# Forget threats perceived long ago (undecided ones too, e.g. taps nobody can react to).
 	if _seen.size() > 64:
 		for k in _seen.keys():
@@ -576,12 +600,12 @@ func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 		"dodge":
 			_sidestep(b.pos)
 			return true
-		"gust", "lash":
-			# Swat the stone: the strike must be active while it is still a few metres out.
-			var el := Sim.Element.AIR if decision == "gust" else Sim.Element.WATER
+		"gust", "lash", "scorch":
+			# Swat it (or melt the ice): the strike must be active while it is still a few metres out.
+			var el: int = {"gust": Sim.Element.AIR, "lash": Sim.Element.WATER, "scorch": Sim.Element.FIRE}[decision]
 			if me.element != el:
 				intent.element_select = el
-			var su := float(Moves.DEFS.air_attack.startup if decision == "gust" else Moves.DEFS.water_attack.startup)
+			var su := float(Moves.DEFS[["", "water_attack", "fire_attack", "air_attack"][el]].startup)
 			_schedule("attack:%d" % el, tti - 2.6 / _speed_of(b) - su)
 			return true
 		"magma":
@@ -700,6 +724,8 @@ func _can_answer(k: String, b: MatBody, tti: float) -> bool:
 			return b.mass < ActAir.LIGHT_MASS and tti > 0.3 and me.focus >= 6.0
 		"lash":
 			return b.mass <= 25.0 and tti > 0.34 and me.focus >= 6.0 and me.water_carried >= 1.0
+		"scorch":
+			return b.is_water() and b.phase == Sim.Phase.FROZEN and tti > 0.3 and me.focus + me.heat_reserve * 0.1 >= 8.0
 		"magma":
 			return b.is_stone() and b.mass <= 25.0 and tti > 0.4 and me.has("magma") and me.focus + me.heat_reserve * 0.1 > 48.0
 	return true
@@ -789,6 +815,7 @@ func _answer_bolt(foe: ActorState) -> bool:
 
 const RHYTHM_S := 2.2             # how far back a rhythm is felt
 const RHYTHM_REACH := 6.0
+const DASH_READ := 10.0
 
 
 ## Notes every quick strike the foe starts at close quarters, once it can have been seen.
@@ -957,7 +984,10 @@ func _after_play(foe: ActorState, dist: float) -> void:
 			_chain_at = _t + rng.randf_range(0.05, 0.22)
 			return
 	_next_attack = _t + float(cfg.tempo) * rng.randf_range(0.7, 1.25)
-	if bool(AiPlays.DEFS[id].get("heavy", false)):
+	# Landing after a dash (and the blow it carried) is as open as the end of a heavy play.
+	var landed := _dashed
+	_dashed = false
+	if bool(AiPlays.DEFS[id].get("heavy", false)) or landed:
 		_open_until = _t + float(cfg.openings) * rng.randf_range(0.8, 1.2)
 		_next_attack = maxf(_next_attack, _open_until + 0.05)
 
@@ -1029,6 +1059,7 @@ func hold_ends_in_guard() -> void:
 
 
 func dash(dir: Vector3) -> void:
+	_dashed = true
 	intent.move = nav.steer(dir)
 	if me.element != Sim.Element.AIR and cfg.elements.has(Sim.Element.AIR):
 		me_select(Sim.Element.AIR)

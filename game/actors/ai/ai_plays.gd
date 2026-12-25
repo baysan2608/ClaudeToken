@@ -79,6 +79,8 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 1.7                      # break a held guard with weight, not taps
 	if walled(foe) and id in ["stone", "seize"]:
 		k *= 0.35                     # a light stone on a raised wall may come straight back
+	if foe.element == Sim.Element.AIR and int(DEFS[id].element) == Sim.Element.EARTH and id != "wall":
+		k *= 1.6 if id == "heave" else 0.6    # wind turns a light stone round, not a boulder
 	if b.under_pressure() and (bool(DEFS[id].get("heavy", false)) or (id == "lance" and dist < 4.5)):
 		k *= 1.0 - 0.8 * float(b.cfg.get("read", 0.0))     # no long wind-up in the face of a flurry
 	if float(b.cfg.get("mercy", 0.0)) > 0.0 and bool(DEFS[id].get("heavy", false)):

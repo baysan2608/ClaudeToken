@@ -213,6 +213,25 @@ func test_a_blow_on_the_guard_opens_the_striker() -> void:
 	check(int(length[true]) >= int(length[false]) + 6, "the blocked striker recovers later (%s)" % [length])
 
 
+func test_wind_sends_a_flame_home() -> void:
+	for early: int in [30, 4]:
+		_duel(Sim.Element.FIRE, 3.0, Sim.Element.AIR)
+		if early > 10:
+			h.press(b, "guard")
+			h.step(early)
+		h.press(a, "attack")
+		h.step(3)
+		h.release(a, "attack")
+		if early < 10:
+			h.press(b, "guard")
+		h.step(30)
+		check(b.health == Sim.HEALTH_MAX, "the wind keeps the flame off")
+		if early > 10:
+			check(a.health == Sim.HEALTH_MAX and not h.has_event("perfect_deflect"), "a guard that was up already only blocks")
+		else:
+			near(Sim.HEALTH_MAX - a.health, float(Moves.DEFS.fire_attack.damage) * ActFire.FLAME_BACK, 1e-6, "raised at the last moment it turns the flame round")
+
+
 func test_thrown_into_a_wall_hurts_and_says_so() -> void:
 	_duel()
 	a.pos = Vector3(h.w.arena.half_size - 1.6, 0, 8)

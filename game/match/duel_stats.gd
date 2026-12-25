@@ -156,7 +156,7 @@ func _event(e: Dictionary, now: int) -> void:
 			_add(out.taken[id], "burn", 3.0)
 		"perfect_deflect":
 			_busy = now
-			_add(out.hands[id], "redirect" if e.get("verb", "") == "redirect" else "perfect", 1.0)
+			_add(out.hands[id], {"redirect": "redirect", "flame": "flame_back"}.get(e.get("verb", ""), "perfect"), 1.0)
 		"lightning_redirect":
 			_add(out.hands[id], "bolt_return", 1.0)
 		"deflect":
