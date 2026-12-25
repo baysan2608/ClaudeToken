@@ -884,6 +884,8 @@ func _settle_and_count() -> void:
 		await host.process_frame
 	if g.hub.settings_panel.is_open():
 		g._resume_and_close()
+	g.settings.court = "lab"           # always in the same court: each has its own number of nodes
+	g.settings.light = "dusk"
 	g.load_scenario("spar")
 	g.dev.set_ai(false)
 	for i in SETTLE:
