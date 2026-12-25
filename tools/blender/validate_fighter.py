@@ -33,6 +33,8 @@ import fighter_pose as fp  # noqa: E402
 import fighter_preview as pv  # noqa: E402
 
 SKATE_LIMIT_CM = 1.5
+# Feet that are thrown, dragged or drawn under a falling body: reported, not limited (the runtime plants or frees them).
+DRAGGED = {"hit_heavy", "stagger", "knockdown", "knockdown_fwd", "getup_fwd", "victory", "defeat"}
 
 SHEET_POSES = [
     ("rest", None), ("idle", 0), ("stance_earth", 0), ("stance_water", 0), ("stance_fire", 0), ("stance_air", 0),
@@ -301,7 +303,7 @@ def main():
             wr = e.get("worst_run")
             wtxt = f" worst frames {wr['frames'][0]}-{wr['frames'][1]}" if wr and e["sole_skate_cm"] > 0.5 else ""
             print(f"   {name:18s} skate {e['sole_skate_cm']:6.2f} cm  ({e['contact_runs']} runs){wtxt}{extra}")
-            if e["sole_skate_cm"] > SKATE_LIMIT_CM:
+            if e["sole_skate_cm"] > SKATE_LIMIT_CM and name not in DRAGGED:
                 bad.append(f"{name}: sole skates {e['sole_skate_cm']} cm")
     if not a.skip_sheet:
         png_dir = a.png_dir or os.path.join(REPO, "build", "validate")

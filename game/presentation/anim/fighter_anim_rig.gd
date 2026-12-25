@@ -103,6 +103,9 @@ var look_pitch := 0.0
 var gaze := Vector2.ZERO             # rad the eyes are turned in the head: x + toward the character's left, y + up
 var hand_world := [Vector3.ZERO, Vector3.ZERO]   # [right, left] after all layers
 var hand_frame := -1
+var ground_shadow: FighterGroundShadow = null
+var _ankles := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+var _toes := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var foot_goal := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])   # world ankle goals (debug, tests)
 var last_reach_error := 0.0
 
@@ -519,6 +522,22 @@ func _modify(sk: Skeleton3D) -> void:
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	hand_frame = Engine.get_process_frames()
+	if ground_shadow:
+		_place_shadow(sk, xf)
+
+
+func _place_shadow(sk: Skeleton3D, xf: Transform3D) -> void:
+	var g := Vector2(floor_y, floor_y)
+	var h := Vector2.ZERO
+	for i in 2:
+		var t := xf * sk.get_bone_global_pose(_bi[S.FOOT_L if i == 0 else S.FOOT_R])
+		_ankles[i] = t.origin
+		_toes[i] = t.basis.y                       # bones point along +Y
+		if lod == 0 and ik_w > 0.2:
+			g[i] = feet[i].ground
+		h[i] = maxf(t.origin.y - _ankle_h - g[i], 0.0)
+	ground_shadow.place(xf.origin, _ankles, _toes, g, h, xf * sk.get_bone_global_pose(_bi[S.HIPS]).origin,
+		xf * sk.get_bone_global_pose(_bi[S.HEAD]).origin, floor_y)
 
 
 ## Straightens the lead (left) arm of a jab along the line it already points, a little toward straight

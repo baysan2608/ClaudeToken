@@ -152,6 +152,12 @@ func _place_live(take: String, times: Array[float], outfit: String) -> void:
 		fv.model.transform = live.model.transform
 		for b in live.skel.get_bone_count():
 			fv.skel.set_bone_pose(b, live.skel.get_bone_pose(b))
+		var spots := FighterGroundShadow.new()
+		fv.add_child(spots)
+		for k in 3:
+			spots.multimesh.set_instance_transform(k, live.rig.ground_shadow.multimesh.get_instance_transform(k))
+			spots.multimesh.set_instance_custom_data(k, live.rig.ground_shadow.multimesh.get_instance_custom_data(k))
+		spots.global_transform = fv.global_transform * live.global_transform.affine_inverse() * live.rig.ground_shadow.global_transform
 		for m: ShaderMaterial in fv._surfaces.values():
 			m.set_shader_parameter("blink", live._shown_face.x)
 			m.set_shader_parameter("gaze", Vector2(live._shown_face.y, live._shown_face.z))

@@ -151,6 +151,9 @@ func setup(id: int, palette: Dictionary) -> void:
 			if not rig.is_rig_ready():
 				rig.free()
 				rig = null
+			else:
+				rig.ground_shadow = FighterGroundShadow.new()
+				add_child(rig.ground_shadow)
 	else:
 		_build_fallback()
 	if "--animdebug" in OS.get_cmdline_user_args():
@@ -858,9 +861,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	if lod >= 2:
 		if rig.active:
 			rig.active = false
+			rig.ground_shadow.visible = false
 			rig.reset()
 		return
 	rig.active = true
+	rig.ground_shadow.visible = true
 	rig.lod = lod
 	var world: CombatWorld = _parent_game.get("world") if _parent_game else null
 	rig.arena = world.arena if world else null

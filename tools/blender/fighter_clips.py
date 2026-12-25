@@ -491,8 +491,10 @@ clip("stagger", 0.5, False, B_IDLE, [
                 hr=Hd(p=(-0.36, 0.10, -0.12), f=(-1, 0.3, -0.2), m=(0, 0, -1), e=(-0.6, -0.4, -0.5)),
                 hl=Hd(p=(0.10, 0.28, -0.26), f=(0, 1, -0.3), m=(-1, 0, 0), e=(0.8, -0.5, -0.8))), "io"),
     (F(10), dict(hp=(0.02, -0.01, -0.13), hips=(5, 3, -8), spine=(9, -3, -3), chest=(7, -3, -3), neck=(-6, 2, 7), head=(-6, 2, 8), sl=(0, 0), sr=(0, 0),
+                 fr=Fd(lift=0.05, pitch=-8, pv=0.0, x=-0.165),
                  hr=Hd(p=(-0.10, 0.22, -0.30), f=(0, 1, -0.3), m=(1, 0, 0), e=(-0.6, -0.5, -1)),
                  hl=Hd(p=(0.08, 0.26, -0.30), f=(0, 1, -0.3), m=(-1, 0, 0), e=(0.6, -0.5, -1))), "io"),
+    (F(13), dict(fr=dict(B_IDLE["fr"])), "io"),
     (F(15), {"_base": True}, "io"),
 ], contact=F(3), notes="Guard broken: rocked back and sideways, one foot re-plants, the knees give and the weight is found again.")
 

@@ -782,12 +782,12 @@
   }
  },
  "stagger": {
-  "sole_skate_cm": 4.0,
-  "contact_runs": 76,
+  "sole_skate_cm": 0.0,
+  "contact_runs": 38,
   "worst_run": {
-   "vertex": 362,
+   "vertex": 286,
    "frames": [
-    6,
+    0,
     15
    ]
   },
@@ -803,14 +803,9 @@
     ]
    },
    "R": {
-    "ankle_cm": 2.8,
-    "ball_cm": 2.8,
-    "runs": [
-     [
-      6,
-      15
-     ]
-    ]
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": []
    }
   }
  },
@@ -1739,12 +1734,12 @@
   }
  },
  "entrance_vane": {
-  "sole_skate_cm": 13.14,
+  "sole_skate_cm": 0.81,
   "contact_runs": 170,
   "worst_run": {
-   "vertex": 190,
+   "vertex": 302,
    "frames": [
-    38,
+    0,
     54
    ]
   },
@@ -1760,8 +1755,8 @@
     ]
    },
    "R": {
-    "ankle_cm": 6.57,
-    "ball_cm": 6.57,
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
     "runs": [
      [
       0,

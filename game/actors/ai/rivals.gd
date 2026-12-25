@@ -96,7 +96,7 @@ const DEFS := {
 		"line": "Keeper of the Cistern. Soaks the ground you stand on, then asks the storm to find you.",
 		"tell": "Water first, then fire: when you are wet and he switches, get off the water.",
 		"elements": [1, 2], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true},
-		"palette": {"cloth_main": Color(0.16, 0.18, 0.25), "cloth_accent": Color(0.34, 0.43, 0.57),
+		"palette": {"cloth_main": Color(0.19, 0.18, 0.21), "cloth_accent": Color(0.62, 0.6, 0.58),
 			"wraps": Color(0.48, 0.42, 0.27), "skin": Color(0.55, 0.4, 0.31), "hair": Color(0.6, 0.6, 0.62)},
 		"portrait": {"turn": 0.55, "eye": 0.8, "dist": 4.2},
 		"signature": ["stream", "lance", "bolt"],

@@ -54,12 +54,12 @@ backward recoil; a perfect guard also plays the `deflect` clip. A block that cos
 blow: about 10 cm of head travel, 9 degrees of torso, elbows driven in (`fold`) and a knee dip. A broken guard always counts as heavy. Heavy hits from behind use `hit_back`.
 
 ### Knockdowns
-The clip falls backward. `FighterView._begin_fall` notes the heading that faces the blow (0 from the front, 90 degrees from the side, 180 from
-behind) and `_turn_fall` spins the model there during the first 0.34 s, while the body topples. The reaction layer is counter-turned by the same
-amount (`reaction.yaw = _fall_to - _fall_yaw`, springs via `HitReactor.turn`), so the body tips along the blow from the first frame whichever way
-it faces: struck from behind he pitches forward, twists in the air and lands on his back with the head leading. A small bounce when he hits the floor.
-The heading is kept while he lies. It unwinds only from 42 % to 98 % of the getup clip (`RISE_TURN`), when the feet carry him; foot
-planting is on again from there, so the turn is stepped. The sim holds the facing still during any stun, so nothing else turns him.
+Struck from the front or the side he falls backward (`knockdown`, `getup`); a blow from behind (more than 0.3 along the facing, `FROM_BEHIND`) throws
+him onto his hands (`knockdown_fwd`, `getup_fwd`), so the two read differently. `_begin_fall` notes the heading that faces the blow (or turns the back to it) and
+`_turn_fall` spins the model there about the hips during the first 0.34 s, while the body topples. The reaction layer is counter-turned by the same
+amount (`reaction.yaw`, springs via `HitReactor.turn`), so the body tips along the blow from the first frame whichever way it faces.
+The heading is kept while he lies and unwinds only during the rise (`RISE_TURN` per clip: from, to, feet down), most of it while the weight is on hands and
+one knee. The rise is paced (slow off the floor, slow up from the knee, quicker between) so its end is not abrupt. The sim holds the facing still during any stun.
 A downed fighter who is struck again (the sim drops the `knockdown` kind then) stays on the floor and gets up in the last 0.6 s of the stun (`_stun_pose`).
 
 ### The jab
@@ -73,11 +73,22 @@ Two slow waves move the weight between planted feet, breathing speeds up and dee
 health), the guard rises when an attack is less than about 0.9 s away, and without an opponent for 4 s the stance relaxes to `idle` with
 small glances.
 
+### Face
+`_animate_face` writes `blink` and `gaze` to the face material, and only when they change. A blink about every three seconds, never in the middle of a
+strike; lids squint when hit, hang when spent, shut when beaten on the floor. The eyes lead the head toward the opponent (`rig.gaze`, at most about 25 degrees).
+
+### Contact shadow
+`fighter_ground_shadow.gd`: a dark spot under each foot (fades as the foot leaves the ground) and a faint wide one under the body, long when it lies.
+One draw per fighter, placed by the rig after the final pose. It is what grounds the fighters where the sun is weak (Cistern).
+
+### Poses for the match
+A pose plays, is held (`victory_hold`, `defeat_hold`) and ends with the next action, hit, movement or `snap()`. See the API below.
+
 ### Cloth and hair
 Chains `sash_tail.L.001..`, `sash_tail.R.001..` and any chain of bones named `hair*` are found by name at `setup()`; none = no cost.
 Own position-based solver instead of `SpringBoneSimulator3D`, whose stiffness and drag apply per frame (look depends on frame rate
 and slow motion) and which flings chains on a teleport. Ours is per second, sub-stepped, carries chains through teleports, clamps
-speeds and collides with thighs, pelvis and floor. If bones are added after `setup()`, call `rig.bind_secondary(skel)`.
+speeds and collides with thighs, pelvis, back (hair) and floor; contacts have grip, so tails settle instead of sliding on the thigh. If bones are added after `setup()`, call `rig.bind_secondary(skel)`.
 
 ## Tuning
 
@@ -91,11 +102,11 @@ speeds and collides with thighs, pelvis and floor. If bones are added after `set
 | lean per acceleration, bank per turn | `FighterView._drive_rig` | 0.0085 rad per m/s2 (max 9 deg), 0.0105 (max 11 deg) |
 | lean and landing springs | `FighterAnimRig.LEAN_*`, `LAND_*` | 1.9 Hz / 0.58; 2.3 Hz / 0.60 |
 | run posture | `RUN_RISE`, `RUN_LEAN` | +5.5 cm, +5 deg over the clip |
-| head look limits | `LOOK_*` | 60 deg yaw, 26 deg pitch, lets go beyond about 100 deg |
+| head look limits | `LOOK_*`, `HEAD_TURN_MAX` | 53 deg yaw, 24 up, 19 down, lets go beyond about 100 deg |
 | hit springs | `HitReactor` constants | 2.1 to 2.6 Hz, damping 0.38 to 0.55, clamp 0.6 rad / 13 cm |
 | sash | `FighterSecondaryMotion._add_chain` | stiffness 5 /s, drag 2.6 /s |
 | block weight | `HitReactor.block`, `FighterView._react_to_sim` | second number of each term is the heavy share; knee dip 1.7 m/s |
-| fall turn, turn back | `FighterView.FALL_SPIN`, `RISE_TURN` | 0.34 s; 42 to 98 % of getup (at most 11 deg per tick) |
+| fall turn, turn back | `FighterView.FALL_SPIN`, `RISE_TURN` | 0.34 s; 13 to 46 % of `getup`, 20 to 60 % of `getup_fwd` |
 | jab accent | `FighterAnimRig.PUNCH_*`, `FighterView.CONTACT_HOLD` | in 0.05 s, out 0.20 s; 0.3 speed |
 | settle after an attack | `FighterView.SETTLE_FROM`, `SETTLE_TIME` | 80 % of the clip, 0.24 s |
 
@@ -109,10 +120,12 @@ restarts are detected by comparing packed ints (`_key`), so clip selection build
 
 ## API for other code
 `setup`, `set_accent`, `push_state`, `snap`, `render`, `play_one_shot`, `hand_position` are unchanged. New on `FighterView`:
-* `set_outfit(id)`: shows `outfit_<id>_*` meshes, hides other `outfit_*` ones (ids: player, mason, tide, ember, vane, dummy). `setup()` already
+* `set_outfit(id)`: shows `outfit_<id>_*` meshes, hides other `outfit_*` ones (ids: player, mason, tide, ember, vane, warden, dummy). `setup()` already
   shows one default (`player`, else the first found), and an id without meshes keeps what is worn. **The game has to call it per fighter**;
-  nothing does yet. `setup()` recolours outfit meshes by the same five material slot names.
-* `play_victory()`, `play_defeat()`: play the first existing clip of `victory/win/bow` or `defeat/kneel/lose`, return its length (0 = none).
+  `Game` does. `setup()` tints them by the palette's five slot names.
+* `play_victory(face_camera := true)`, `play_defeat()`, `play_entrance(rival_id)`: start the pose and return its length in seconds, 0.0 when the clip is missing or
+  the fighter lies on the floor. The winner turns to the camera in 0.7 s and holds. Entrances exist for `mason`, `tide`, `ember`, `vane`, `warden` and end in the stance.
+* `has_clip(name)`. Nodes: `outfit_<id>_body`, `outfit_<id>_shadow`, `GroundShadow`.
 
 Call `snap()` after moving a fighter by hand (scenario start, round reset). A jump of more than 25 m/s in one tick is treated as a teleport anyway.
 
@@ -122,6 +135,9 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
 * Film a take: `game/tests/anim/film.sh <take> <outdir> [fps] [cols] [-- --view=side|front|34|back|low --markers --plain --tails]`.
   Takes are the `_take_*` functions in `game/tests/anim/anim_lab.gd` (run, strafe, turns, pivot, stances, attacks, run_attack, guard_walk,
   hits, hit_sides, block, gust, jab, mash, knockdown, knock_back, knock_side, knock_twice, edges, steps, jump, evade, tired, idle). `--plain` turns every layer off for comparison, `--tails` adds temporary cloth bones.
+* **Film strip in one picture** (by far the fastest way to judge motion): `tools/scripts/godot.sh --render --resolution 1900x300 -s res://tests/anim/pose_strip.gd -- out.jpg ROW...`
+  with rows such as `fire_jab@0:0.3:10` (the clip) or `live:knock_back@0.4:2.4:9` (a take with every runtime layer); `--outfit= --yaw= --gap= --theme=storm`.
+* Frames of a real duel from close cameras: `... -s res://tests/anim/fight_stills.gd -- --out=DIR --scenario=duel_warden --at=2,6 --cams=game,player,rival`.
 * Tests: `tools/scripts/godot.sh --headless -s res://tests/anim/run_anim_tests.gd [-- filter]` (part of `test_all.sh`). `AnimTestStage`
   measures joint speed (total, and what the rig adds beyond the authored clip), planted-foot slide, sole height and invalid poses for
   any situation, over all fighters on the stage. A script error inside a test fails it.
