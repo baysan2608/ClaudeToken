@@ -370,6 +370,15 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	for i in 3:
 		_run_at(25.0, 20.0)
 	_must(g.quality == 0, "down to the lowest (%d)" % g.quality)
+	_must(not g._q_half and Engine.max_fps == 0, "still 60 as long as this court stands")
+	g.load_scenario("duel_mason")
+	_must(g._q_half and Engine.max_fps == 30, "too slow even there: an even 30 on the next court")
+	_run_at(33.3, Game.Q_WAIT_MAX_S + 5.0)
+	g.load_scenario("duel_mason")
+	_must(not g._q_half and Engine.max_fps == 0 and g.quality == 0, "60 is tried again after a long steady stretch")
+	g._q_half_due = false
+	g._q_low_t = 0.0
+	g._q_wait = Game.Q_WAIT_S
 	g.quality = 2
 	g._q_steady = 0.0
 	g.perf.reset_window()

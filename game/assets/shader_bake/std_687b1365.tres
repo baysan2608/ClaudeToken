@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+diffuse_mode = 1
+roughness_texture_channel = 1
+normal_enabled = true
+ao_enabled = true
+detail_enabled = true
+detail_blend_mode = 3
+detail_uv_layer = 1

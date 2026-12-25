@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://presentation/shaders/field_mark.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+metadata/source = "ad9f5676143151ea"
