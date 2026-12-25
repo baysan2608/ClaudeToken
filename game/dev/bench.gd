@@ -25,7 +25,6 @@ var _rows: Array[PackedInt32Array] = []       # per frame: microseconds by syste
 var _what: PackedStringArray = []             # per frame: what happened
 var _made: PackedInt32Array = []              # per frame: objects created
 var _serial := 0
-var _evs := ""
 var _phase := ""
 var _thumb := -1
 
@@ -260,6 +259,11 @@ func _report(data: Array[Dictionary]) -> void:
 	var sum_made := 0
 	for i in range(from, n):
 		sum_made += made[i]
+	var all := total.slice(from)
+	all.sort()
+	var got := {"mean": _mean(total, from), "p99": all[int(0.99 * (all.size() - 1))], "max": all[-1]}
+	var over: Array = FRAME_BUDGET.keys().filter(func(k: String) -> bool: return got[k] > FRAME_BUDGET[k])
+	print("  budget: mean %.0f, p99 %.0f, no frame over %.0f ms: %s" % [FRAME_BUDGET.mean, FRAME_BUDGET.p99, FRAME_BUDGET.max, "kept" if over.is_empty() else "MISSED (%s)" % ", ".join(over)])
 	print("  objects made per frame: %.0f; at the end %d objects, %d nodes" % [sum_made / float(n - from), data[0].objects, data[0].nodes])
 	var order := range(from, n)
 	order.sort_custom(func(a: int, b: int) -> bool: return total[a] > total[b])

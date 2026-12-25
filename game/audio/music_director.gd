@@ -4,7 +4,7 @@ extends Node
 ## AudioStreamSynchronized and crossfaded by MusicIntensity, one-shot stingers on top, and a short
 ## duck under big impacts. New layers enter on a beat of the music itself; layers leave slowly.
 
-const SYNC_S := 0.25             # how often the song clock is read from the driver
+const SYNC_S := 0.5              # how often, at least, the song clock is read from the driver (and before every beat)
 const DIR := "res://assets/audio/music/"
 const STEMS: Array[String] = ["bed", "pulse", "drums", "tension"]
 const HEADROOM_DB := -6.0        # the score sits under hits and well under warnings
@@ -137,6 +137,9 @@ func _beat_due(dt: float) -> bool:
 	var ahead := posmod(beat - _beat, beats)      # counts through the loop point
 	if ahead == 0 or ahead >= beats - 2:          # a small step back is mix-clock jitter
 		return false
+	if _sync_t > 0.0 and _sync_t < SYNC_S:        # the clock ran on by itself: ask the driver before a layer enters on it
+		_sync_t = 0.0
+		return _beat_due(0.0)
 	_beat = beat
 	return ENTRY_LEAD_S - fmod(led, beat_s) >= ENTRY_MIN_LEAD_S
 

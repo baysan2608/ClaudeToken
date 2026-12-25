@@ -321,6 +321,22 @@ func test_project_asks_for_landscape_and_sixty_frames() -> void:
 	_must(Engine.physics_ticks_per_second == 60 and Engine.max_fps == 0, "one simulation tick a frame, no second pacer on top")
 
 
+func test_an_open_menu_draws_nothing_new() -> void:
+	# While the menu is open the app runs in low-processor mode: a frame is drawn only when something changed.
+	await _play("duel_mason")
+	for page: int in [SettingsPanel.Page.MAIN, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS]:
+		g.open_menu(page)
+		await _frames(60)
+		var drawn := 0
+		for i in 30:
+			RenderingServer.force_draw(false)      # without a display nobody else does, and it marks everything as shown
+			await process_frame
+			drawn += int(RenderingServer.has_changed())
+		_must(drawn == 0, "page %d: %d of 30 frames had something new" % [page, drawn])
+		g._resume_and_close()
+	await _frames(2)
+
+
 func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	await _play("duel_mason")
 	g.quality = 2

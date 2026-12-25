@@ -438,7 +438,8 @@ func _check_tick(s: Soak) -> void:
 		s.note("water_mass", "water mass drifted %.5f kg" % wd)
 
 
-func _run_soak(seed_value: int, ticks: int = SOAK_TICKS) -> Soak:
+## `watch` false: the same fight without looking for violations (the looking changes nothing in it).
+func _run_soak(seed_value: int, ticks: int = SOAK_TICKS, watch: bool = true) -> Soak:
 	var s := _make_soak(seed_value)
 	var w := s.h.w
 	for k in ticks:
@@ -451,7 +452,8 @@ func _run_soak(seed_value: int, ticks: int = SOAK_TICKS) -> Soak:
 		for e in s.h.log:
 			s.event_counts[e.type] = int(s.event_counts.get(e.type, 0)) + 1
 		s.h.log.clear()
-		_check_tick(s)
+		if watch:
+			_check_tick(s)
 		if k % 600 == 599:
 			var d := absf(w.system_energy() - w.ledger_balance() - s.e0)
 			if d > s.worst_energy:
@@ -539,7 +541,7 @@ func test_soak_balance_stays_in_its_documented_range() -> void:
 
 func test_soak_is_deterministic_for_a_seed() -> void:
 	var first := _soak_for(SOAK_SEED)
-	var again := _run_soak(SOAK_SEED)
+	var again := _run_soak(SOAK_SEED, SOAK_TICKS, false)
 	check(first.checkpoints.size() == again.checkpoints.size(), "same number of checkpoints")
 	var diverged := -1
 	for k in mini(first.checkpoints.size(), again.checkpoints.size()):
@@ -550,5 +552,5 @@ func test_soak_is_deterministic_for_a_seed() -> void:
 	check(first.final_hash == again.final_hash, "same seed: identical final state hash (%d vs %d)" % [first.final_hash, again.final_hash])
 	check(first.event_counts == again.event_counts, "same seed: identical event counts")
 	# A different seed must really play differently (the hash is sensitive): compare tick 6000.
-	var other := _run_soak(SOAK_SEED + 1, 6000)
+	var other := _run_soak(SOAK_SEED + 1, 6000, false)
 	check(other.final_hash != first.checkpoints[9], "a different seed gives a different state at tick 6000")

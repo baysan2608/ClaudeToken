@@ -1,6 +1,58 @@
-# Performance
+# Performance and staying power
 
-## What was measured here (Linux container, no GPU, no iOS device)
+## Tools
+
+| What | Command |
+|---|---|
+| Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- --runs=3 --seconds=70 --duel=duel_mason@2 [--csv=<file>]` |
+| The monkey: the whole app at random, from one seed | `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30 [--no-lab]` |
+| State changes, saves, phone settings and 1.6 minutes of monkey (in `test_all.sh`) | `tools/scripts/godot.sh --headless -s res://tests/game/run_game_tests.gd [-- --only=<part of a name> --seed=7]` |
+| Everything | `tools/scripts/test_all.sh [--import]`, one job per core; `KEEP_LOGS=<dir>` keeps the logs |
+
+The benchmark plays the same seeded duel several times and counts every frame with its fastest run, so a busy machine blurs
+the numbers less. It covers scripts, scene updates and layout with a renderer that draws nothing: **no GPU and no driver time**.
+`Probe` (`game/dev/probe.gd`) does the timing and costs one test per system when it is off.
+
+## Main thread per 60 Hz frame (this container's CPU, busy with other work; expert rivals, 2 rounds)
+
+| Duel | mean | p99 | worst frame | before: mean / p99 / worst |
+|---|---|---|---|---|
+| Mason | 1.39 ms | 2.35 | 9.6 (result card) | 1.47 / 2.51 / **34.6** |
+| Tide (Cistern) | 1.77 | 3.03 | 3.9 | 1.98 / 3.16 / 11.7 |
+| Ember | 1.45 | 2.39 | 5.5 | 1.52 / 2.48 / 9.6 |
+| Vane | 1.47 | 2.53 | 5.3 | 1.53 / 2.46 / 11.4 |
+| Warden (Cistern) | 1.67 | 3.09 | 15.1 (result card) | not measured |
+
+Budget: mean 5, p99 9, no frame over 16 ms after the first second; the tool says whether it was kept. By system (Tide, mean):
+effects 0.34, fighters 0.30, simulation 0.21, camera 0.16, touch 0.16, end-of-frame engine work 0.14, HUD 0.13, sound 0.11,
+AI 0.10, rest 0.07. Two objects are created per frame. The numbers are for finding what to fix and for noticing a step back;
+what an iPhone needs has to be measured on one.
+
+What the peaks were: menu icons painted pixel by pixel for a result card that has none (now drawn once, and only for pages with
+form controls); rock shapes computed when the first stone of a kind appeared (now during the warm-up); reading the song position,
+which waits for the mix thread (now twice a second and before a beat); type sizes that moved with an animation, each a new set of
+glyphs. That last one also kept **92 MB after one round, 12 MB now**. Rule: scale animated text with `draw_set_transform`, never
+its font size.
+
+## Endurance
+
+`Monkey` checks after every frame: script and engine errors, finite positions inside the arena, pause and time scale, the interface
+hidden or shown as the state wants it, input held after a change, sounds left playing; once a minute, at rest, the numbers of
+nodes, objects, resources, orphans and the memory.
+
+## Device behaviour that is set or checked by tests
+
+* Orientation: both landscape sides. `ScreenWatch` notices a phone turned over (the notch changes sides, no resize) within 0.25 s.
+* Frame pacing: display link at 60 Hz (`allow_high_refresh_rate=false`), 60 ticks, no `max_fps` on top of it.
+* An open menu draws nothing new and runs in low-processor mode. The still title of reduced motion keeps drawing: the fighters breathe.
+* Quality: down one tier after 4 s over budget, at any moment. Up one tier only while a new court loads, after 90 s of steady
+  frames; if that does not hold for a minute the wait doubles (at most 12 minutes). Never at a new round. Never above the tier the
+  session started with, never after a fixed `--quality=`.
+* Going to the background pauses, releases all input and writes progress and settings. Coming back restarts score and wind.
+* Saves (`SaveFile`): written beside, read back, renamed; the state before stays as `.bak`. A damaged file goes to `.damaged` and
+  the backup is read. What a newer version wrote is kept.
+
+## Earlier measurements (Linux container, no GPU, no iOS device)
 
 | Run | Scene / settings | Result |
 |---|---|---|
@@ -16,7 +68,7 @@ GPU frame time, thermal throttling, touch latency, haptics, iPad workload, Metal
 ## Minimum target device (proposal)
 iPhone 12 / A14 (and iPad 9th gen / A13 as the iPad floor). Rationale: Godot 4.7 Mobile renderer over Metal,
 current budgets (≤32 bodies, ≤2 transparent layers per effect, one shadowed directional light, 0.85 render scale fallback).
-Target sustained 60 fps; adaptive quality steps down (render scale 1.0 → 0.85 → 0.7, shadows/glow/MSAA off)
+Target sustained 60 fps; adaptive quality steps down and, between courts, up again (render scale 1.0 → 0.85 → 0.7, shadows/glow/MSAA off)
 when frame p95 > 18.5 ms for 4 s. After a step the p95 window restarts, so the next decision uses only frames
 rendered at the new tier (at least 240 of them). Input handling and attack telegraphs are never degraded.
 ProMotion devices are capped at 60 Hz (`display/window/ios/allow_high_refresh_rate=false`): the sim runs at 60 Hz,
