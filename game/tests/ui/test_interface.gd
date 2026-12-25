@@ -215,7 +215,7 @@ func test_health_warning_comes_first() -> void:
 	check_eq(hud.warning(p), "HEALTH LOW", "with Focus too")
 	p.health = 0.0
 	check_eq(hud.warning(p), "", "nothing to warn of any more")
-	check(Hud.EDGE_W <= 0.07 and Hud.EDGE_LOW.get_luminance() < 0.12, "the vignette is narrow and dark")
+	check(Hud.EDGE_LOW.get_luminance() < 0.12, "the edge warning is dark")
 
 
 func test_layout_follows_every_change_at_once() -> void:

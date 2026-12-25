@@ -33,7 +33,7 @@ const CHIP_ARC_RADIUS_MM := 12.6
 const TABLET_CHIP_DIAMETER_MM := 8.6
 const TABLET_CHIP_ARC_RADIUS_MM := 13.6
 const TABLET_CHIP_ARC_START_DEG := 168.0
-const CHIP_ARC_START_DEG := 138.0
+const CHIP_ARC_START_DEG := 133.0      # turned towards ATTACK: the Air chip stays off EVADE
 const CHIP_ARC_STEP_DEG := 40.0
 const CANCEL_DISTANCE_MM := 22.0
 const CANCEL_RADIUS_MM := 6.0
@@ -44,6 +44,19 @@ const GRIP_RISE := 0.2
 const GRIP_MAX_MM := 16.0
 const HIT_SLOP := 1.12
 const MIN_HIT_MM := 5.0
+## Thumb safety: EVADE answers at least this far from its centre, a chip never wins a touch that EVADE is about as near
+## to (its distance counts CHIP_HANDICAP times), and no chip comes closer to a button than CHIP_GAP_MM, whatever the
+## preset and size (CHIP_SPACE_MM between two chips).
+const EVADE_HIT_MM := 7.2
+const CHIP_HANDICAP := 1.25
+const CHIP_GAP_MM := 1.2
+const CHIP_SPACE_MM := 0.4
+## ... and no chip's centre closer to EVADE's than this: a thumb 7 mm from EVADE's centre still gets EVADE.
+const CHIP_EVADE_MM := 11.0
+const CHIP_SEARCH_MM := 18.0
+const CHIP_SEARCH_STEP_MM := 0.3
+
+static var _offsets := PackedVector2Array()      # places to try around a chip's spot, nearest first (mm)
 
 # --- inputs ---------------------------------------------------------------------
 var viewport_size := Vector2(1280, 720)
@@ -142,6 +155,7 @@ func recompute() -> void:
 
 	for i in COUNT:
 		hit_radii[i] = maxf(radii[i] * HIT_SLOP, MIN_HIT_MM * ppm)
+	hit_radii[Id.EVADE] = maxf(hit_radii[Id.EVADE], EVADE_HIT_MM * ppm)
 	hit_radii[Id.CANCEL] = radii[Id.CANCEL]
 
 	if left_handed:
@@ -173,12 +187,60 @@ func _place(anchor: Vector2, kp: float, ks: float) -> void:
 		var a := deg_to_rad(chip_from - CHIP_ARC_STEP_DEG * e)
 		centers[Id.ELEM_0 + e] = tech + Vector2(cos(a), -sin(a)) * chip_arc * kp
 		radii[Id.ELEM_0 + e] = chip_d * 0.5 * ks
+	_part_chips()
 	# Cancel zone: further out along the corner -> technique direction.
 	var dir := (tech - anchor).normalized()
 	radii[Id.CANCEL] = CANCEL_RADIUS_MM * ks
 	# Always clear of the aim ring, even when the cluster is small.
 	var min_dist := aim_radius + radii[Id.CANCEL] + 0.8 * radii[Id.TECH] + 1.5 * ppm
 	centers[Id.CANCEL] = tech + dir * maxf(CANCEL_DISTANCE_MM * kp, min_dist)
+
+
+## A chip whose spot on the arc is too close to a button (or to another chip) moves to the nearest spot that is not.
+## Buttons never move for a chip.
+func _part_chips() -> void:
+	# Air, the one next to EVADE, chooses first.
+	for e in range(UiStyle.ELEMENT_COUNT - 1, -1, -1):
+		var c := Id.ELEM_0 + e
+		var ideal := centers[c]
+		if _chip_fits(e, ideal):
+			continue
+		if _offsets.is_empty():
+			_offsets = _search_offsets()
+		for o in _offsets:
+			if _chip_fits(e, ideal + o * ppm):
+				centers[c] = ideal + o * ppm
+				break
+
+
+## Chip `e` at `at` keeps its distance from the buttons and from the chips before it.
+func _chip_fits(e: int, at: Vector2) -> bool:
+	var r := radii[Id.ELEM_0 + e]
+	for b in [Id.EVADE, Id.ATTACK, Id.TECH, Id.GUARD, Id.TARGET]:
+		var need: float = r + radii[b] + CHIP_GAP_MM * ppm
+		if b == Id.EVADE:
+			need = maxf(need, CHIP_EVADE_MM * ppm)
+		if at.distance_squared_to(centers[b]) < need * need:
+			return false
+	for f in range(e + 1, UiStyle.ELEMENT_COUNT):
+		var space := r + radii[Id.ELEM_0 + f] + CHIP_SPACE_MM * ppm
+		if at.distance_squared_to(centers[Id.ELEM_0 + f]) < space * space:
+			return false
+	return true
+
+
+static func _search_offsets() -> PackedVector2Array:
+	var list: Array[Vector2] = []
+	var n := int(CHIP_SEARCH_MM / CHIP_SEARCH_STEP_MM)
+	for x in range(-n, n + 1):
+		for y in range(-n, n + 1):
+			var v := Vector2(x, y) * CHIP_SEARCH_STEP_MM
+			if v.length_squared() <= CHIP_SEARCH_MM * CHIP_SEARCH_MM:
+				list.append(v)
+	# Downwards (towards ATTACK) is preferred to upwards (towards TARGET).
+	var cost := func(v: Vector2) -> float: return v.x * v.x + v.y * v.y * (3.0 if v.y < 0.0 else 1.0)
+	list.sort_custom(func(p: Vector2, q: Vector2) -> bool: return cost.call(p) < cost.call(q))
+	return PackedVector2Array(list)
 
 
 func _touches_pause() -> bool:
@@ -208,6 +270,8 @@ func hit_test(pos: Vector2) -> int:
 	var best_score := 1.0
 	for i in Id.CANCEL:
 		var d := pos.distance_to(centers[i]) / hit_radii[i]
+		if i >= Id.ELEM_0:
+			d *= CHIP_HANDICAP
 		if d < best_score:
 			best_score = d
 			best = i
