@@ -18,6 +18,7 @@ func _init() -> void:
 	_mat = VfxMaterials.make("fire_jet")
 	_mat.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
 	_mat.set_shader_parameter("seed", 2.6)
+	_mat.set_shader_parameter("grain", 3.2)
 	_mat.render_priority = 4
 	_body = MeshInstance3D.new()
 	_body.name = "Body"
@@ -61,7 +62,7 @@ func advance(dt: float) -> void:
 	var f: VfxFields = fields()
 	var r: RandomNumberGenerator = f.rng
 	var p: Vector3 = global_position if is_inside_tree() else position
-	_run += dt * (1.5 + 1.3 * _charge)
+	_run += dt * (2.2 + 1.6 * _charge)
 	_mat.set_shader_parameter("run", _run)
 	_emit += dt * (13.0 + 10.0 * _charge) * maxf(VfxFields.DENSITY[VfxMaterials.quality], 0.7)
 	while _emit > 1.0:
@@ -82,6 +83,6 @@ func _apply_flicker() -> void:
 	_mat.set_shader_parameter("root", -0.10 - 0.06 * _charge)
 	_mat.set_shader_parameter("head", h * (0.92 + 0.08 * fl))
 	_mat.set_shader_parameter("girth", base_size * (0.16 + 0.34 * _charge) * fl)
-	_mat.set_shader_parameter("burn", 0.26 + 0.12 * (1.0 - _charge))
+	_mat.set_shader_parameter("burn", 0.34 + 0.12 * (1.0 - _charge))
 	_light.position = Vector3(0.0, 0.25, 0.0)
 	_light.drive((0.25 + 1.0 * _charge * _charge) * fl, 1.8 + 2.4 * _charge, FireBurstFX.LIGHT_COLOR)

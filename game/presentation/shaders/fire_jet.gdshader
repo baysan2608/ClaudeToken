@@ -18,6 +18,7 @@ uniform float seed = 0.0;
 uniform float lift = 0.0;            // metres the hot gas has risen at the head
 uniform float splay = 0.0;           // 1 = pressed flat against something at the head
 uniform float bright = 1.0;
+uniform float grain = 1.0;           // finer tongues for a small flame
 uniform vec3 up_local = vec3(0.0, 1.0, 0.0);     // world up in the node's space
 
 varying float v_u;
@@ -31,8 +32,8 @@ vec3 skin(float u, float a, out float tip) {
 	vec2 dir = vec2(cos(a), sin(a));
 	// big lobes rolling along the skin, stretched with the flow
 	float turn = a / 6.2831853;
-	float n = textureLod(noise_tex, vec2(turn * 2.0 + seed, (root + s) * 0.34 - run * 0.30), 1.0).r;
-	float m = textureLod(noise_tex, vec2(turn * 3.0 - seed * 1.7, (root + s) * 0.62 - run * 0.52), 1.0).r;
+	float n = textureLod(noise_tex, vec2(turn * 2.0 + seed, (root + s) * 0.34 * grain - run * 0.30), 1.0).r;
+	float m = textureLod(noise_tex, vec2(turn * 3.0 - seed * 1.7, (root + s) * 0.62 * grain - run * 0.52), 1.0).r;
 	float swell = pow(clamp(u * 1.08, 0.0, 1.0), 0.62);
 	float r = girth * (0.20 + 0.80 * swell);
 	r *= 0.50 + 0.72 * n + 0.38 * m;
@@ -43,7 +44,7 @@ vec3 skin(float u, float a, out float tip) {
 	s += tip * (n - 0.42) * len * 0.75 * (1.0 - splay);
 	vec3 p = vec3(dir.x * r, root + s, dir.y * r);
 	// the column snakes a little and its hot end floats up
-	float w = (root + s) * 2.6 - run * 1.6 + seed * 6.0;
+	float w = (root + s) * 2.6 * grain - run * 1.6 + seed * 6.0;
 	p.xz += vec2(sin(w), cos(w * 0.83 + 1.0)) * girth * 0.20 * u;
 	p += up_local * lift * u * u;
 	return p;
@@ -61,7 +62,7 @@ void vertex() {
 	n = dot(n, vec3(cos(a), 0.0, sin(a))) < 0.0 ? -n : n;
 	v_u = UV.x;
 	v_tip = tip;
-	v_q = vec2(UV.y, p.y);
+	v_q = vec2(UV.y, p.y * grain);
 	VERTEX = (MODELVIEW_MATRIX * vec4(p, 1.0)).xyz;
 	v_n = normalize(mat3(MODELVIEW_MATRIX) * n);
 	NORMAL = v_n;
@@ -75,7 +76,8 @@ void fragment() {
 	float c = texture(noise_tex, vec2(v_q.x * 5.0 + 0.4, v_q.y * 0.70 - run * 0.95 + seed)).b;
 	float gas = a * 0.62 + b * 0.24 + (1.0 - c) * 0.20;
 	float thick = pow(nv, 0.85);
-	float eat = mix(0.10, 0.74, smoothstep(0.12, 1.0, burn)) + 0.20 * v_tip * v_tip;       // burns out from the head and the thin places
+	float eat = mix(0.10, 0.74, smoothstep(0.12, 1.0, burn)) + 0.20 * v_tip * v_tip;       // burns out from the head and the thin places,
+	eat += 0.95 * smoothstep(0.10, 0.75, burn) * (1.0 - smoothstep(0.0, 0.45, v_u));      // and from the end that has let go of the hand
 	float m = thick * 0.92 + (gas - 0.52) * 1.05 - eat;
 	float body = smoothstep(0.02, 0.21, m);
 	float heat = smoothstep(0.02, 0.66, m) * mix(1.0, 0.78, smoothstep(0.10, 0.95, burn)) * mix(1.0, 0.88, v_tip);

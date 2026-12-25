@@ -11,7 +11,7 @@ uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linea
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float age : hint_range(0.0, 1.0) = 0.0;
 uniform float strength = 1.0;        // distortion strength multiplier (0 disables the refraction)
-uniform float max_offset = 0.0075;    // max screen-UV offset (~1.2 % of the screen)
+uniform float max_offset = 0.011;     // max screen-UV offset (~1 % of the screen)
 uniform float opacity = 0.55;
 
 varying float v_y;

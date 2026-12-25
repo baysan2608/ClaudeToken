@@ -70,7 +70,7 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	float pillow = 1.0 - smoothstep(1.0, 3.2, s);
 	// banks swell and pinch over metres, never in teeth
 	float side = sign(x);
-	float wob = 1.0 + 0.075 * sin((travel - s) * 1.7 + side * 1.3 + seed) + 0.045 * sin((travel - s) * 3.1 - side * 0.7);
+	float wob = 1.0 + 0.105 * sin((travel - s) * 1.7 + side * 1.3 + seed) + 0.060 * sin((travel - s) * 3.1 - side * 0.7);
 	float hw = max(p.w, 0.02) * wob * taper * mix(0.45, 1.0, grow);
 	// height along the flow: full body behind the front, long thin tail
 	float body = mix(h_tail, h_front * mix(0.66, 1.0, melt), exp(-pow(max(s - 0.10, 0.0) / 1.45, 1.35)));
@@ -138,11 +138,12 @@ void vertex() {
 
 void fragment() {
 	float d = v_sx.x;                  // metres behind the tip
-	float sc = 0.62;
+	float sc = 0.50;
 	vec3 nrm = normalize(v_nrm);
-	vec2 warp = vec2(0.0, 0.05 * sin(v_at.x * 5.0 + seed));
-	vec2 uv_ride = vec2(v_at.x, roll - v_at.y) * sc + warp + seed * 0.37;
-	vec2 uv_weld = vec2(v_at.x, travel - v_at.y) * sc * 0.92 + seed * 0.61;
+	// folds bow downstream, because the middle of a flow runs faster than its banks, and wander, so they never line up as stripes
+	vec2 at = vec2(v_at.x * 1.55 + 0.16 * sin(v_at.y * 2.3 + seed), v_at.y + 0.62 * v_at.x * v_at.x + 0.09 * sin(v_at.x * 6.0 + v_at.y * 1.1 + seed));
+	vec2 uv_ride = vec2(at.x, roll - at.y) * sc + seed * 0.37;
+	vec2 uv_weld = vec2(at.x, travel - at.y) * sc * 0.92 + seed * 0.61;
 	float weld = smoothstep(1.2, 2.4, d);
 	// parallax: the crust stands a few centimetres proud of the melt
 	vec3 v = normalize(VIEW);

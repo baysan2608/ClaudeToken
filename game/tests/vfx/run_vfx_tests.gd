@@ -223,18 +223,18 @@ func _run() -> void:
 	quit(0 if _fails == 0 else 1)
 
 
-## Every pose a stone may come to rest in stands on a broad face that holds it, and a heavy stone picks the lowest.
+## Every pose a stone may come to rest in stands on a broad face that holds it, and a heavy stone picks the steadiest.
 func _rest_poses() -> void:
 	for v in VfxMesh.ROCK_VARIANTS:
 		var verts: PackedVector3Array = VfxMesh.shape("rock_%d" % v).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var rest: PackedVector3Array = VfxMesh.rock_hull(v).rest
 		_check(rest.size() >= 1 and rest.size() <= VfxMesh.REST_MAX, "rock %d has 1..3 rest poses (%d)" % [v, rest.size()])
-		var last: float = 0.0
+		var last: float = -INF
 		for d in rest:
 			var q: Dictionary = VfxMesh.rest_quality(verts, d)
 			_check(q.face >= VfxMesh.REST_FACE and q.rise >= VfxMesh.REST_RISE, "rock %d stands firmly (face %.2f, rise %.2f)" % [v, q.face, q.rise])
-			_check(q.height >= last, "lowest pose first")
-			last = q.height
+			_check(VfxMesh.tipsy(q) >= last - 1e-5, "steadiest pose first")
+			last = VfxMesh.tipsy(q)
 
 
 ## FxDirector must end a flare at whatever the simulation says stopped it.

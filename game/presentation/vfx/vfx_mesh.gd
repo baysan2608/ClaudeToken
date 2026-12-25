@@ -61,7 +61,7 @@ const REST_MAX: int = 3
 
 
 ## Support data of a rock variant: "pts" = the few extreme points that can touch a floor, "rest" = up to REST_MAX directions (object
-## space) that point down when the rock lies on one of its strong faces, lowest centre first. Worked out once per sculpt.
+## space) that point down when the rock lies on one of its strong faces, steadiest first. Worked out once per sculpt.
 static func rock_hull(variant: int) -> Dictionary:
 	if _hulls.has(variant):
 		return _hulls[variant]
@@ -107,8 +107,8 @@ static func rock_hull(variant: int) -> Dictionary:
 		var pose: Dictionary = rest_quality(verts, d)
 		if pose.face >= REST_FACE and pose.rise >= REST_RISE:
 			found.append(pose)
-	# the pose with the lowest centre first: that is where a heavy stone ends up
-	found.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.height < q.height)
+	# the pose with the lowest centre on the broadest foot first: that is where a heavy stone ends up, without an undercut that looks tipsy
+	found.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return tipsy(p) < tipsy(q))
 	var rest := PackedVector3Array()
 	for f in found.slice(0, REST_MAX):
 		rest.append(f.dir)
@@ -145,6 +145,11 @@ static func _height(verts: PackedVector3Array, d: Vector3) -> float:
 	for v in verts:
 		best = maxf(best, v.dot(d))
 	return best
+
+
+## Rank of a pose from rest_quality(): the lower, the steadier it looks.
+static func tipsy(pose: Dictionary) -> float:
+	return pose.height - 0.45 * pose.face
 
 
 ## How well a rock stands with `d` pointing down: {dir, height, face: smallest width of the contact face, rise: least relative lift of the

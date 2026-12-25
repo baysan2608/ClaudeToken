@@ -1,14 +1,16 @@
 // Embers, metal/stone sparks, electric sparks and heat motes: quads stretched along their screen-space
-// velocity. Additive, one draw call. COLOR.rgb = colour at birth, COLOR.a = brightness.
+// velocity. Embers cover what is behind them (premultiplied) and keep their orange against a bright court; the rest adds light. COLOR.rgb = colour at birth, COLOR.a = brightness.
 // kind 0 ember (black-body cooling, flutters), 1 spark (hard, bounces), 2 mote (soft, slow).
 shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
+render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
 
+#include "res://presentation/shaders/vfx_common.gdshaderinc"
 #include "res://presentation/shaders/vfx_field.gdshaderinc"
 
 varying vec2 v_uv;
 varying vec3 v_col;
 varying float v_soft;
+varying float v_cover;
 
 void vertex() {
 	float age = now - INSTANCE_CUSTOM.x;
@@ -49,10 +51,15 @@ void vertex() {
 		float tw = 0.75 + 0.25 * sin(seed * 90.0 + age * (30.0 + 30.0 * seed));
 		vec3 col = COLOR.rgb;
 		float fade = 1.0 - smoothstep(0.55, 1.0, k);
-		if (kind < 0.5) {   // cooling: yellow -> orange -> dull red
-			col *= mix(vec3(1.0), vec3(0.75, 0.22, 0.06), smoothstep(0.1, 0.9, k));
+		float show = tw * fade * dim * smoothstep(0.0, 0.04, k);
+		if (kind < 0.5) {   // cooling: amber -> orange -> dull red
+			col = vfx_blackbody(mix(0.92, 0.42, smoothstep(0.0, 0.9, k)));
+			v_col = col * show * min(0.6 + 0.2 * COLOR.a, 1.1);
+			v_cover = show * 0.85;
+		} else {
+			v_col = col * COLOR.a * show * expo;
+			v_cover = 0.0;
 		}
-		v_col = col * COLOR.a * tw * fade * dim * smoothstep(0.0, 0.04, k);
 		v_soft = kind > 1.5 ? 1.0 : 0.0;
 		VERTEX = vp;
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
@@ -66,6 +73,7 @@ void fragment() {
 	float body = exp(-x * 5.0 / (tail * tail)) * (1.0 - smoothstep(0.45, 1.0, v_uv.y)) * smoothstep(-1.0, 0.5, v_uv.y);
 	float d = max(1.0 - x - y, 0.0);
 	float a = mix(body, d * d, v_soft);
-	ALBEDO = v_col;
-	ALPHA = a * (1.0 - smoothstep(0.85, 1.0, max(abs(v_uv.x), abs(v_uv.y))));
+	a *= 1.0 - smoothstep(0.85, 1.0, max(abs(v_uv.x), abs(v_uv.y)));
+	ALBEDO = v_col * a;
+	ALPHA = v_cover * a;
 }

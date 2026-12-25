@@ -5,6 +5,9 @@ extends SceneTree
 ##     --cues=flare_p,flare_r@0.1+0.3,lava_p --out=/abs/dir [--theme=storm|dusk] [--quality=0|1|2] [--settle=4.4] [--open] [--hud]
 ## cue names: the methods `_cue_*` below; a trailing _r means "done by the rival", 8 m away. Times after @ are seconds after the cue
 ## started; without @ the cue's own moments are used. --open hides the fighters.
+## --overdraw measures instead of drawing: every transparent effect shader is swapped for one that adds 1/32 per fragment, on black, and
+## each moment prints how much of the screen the effect touches and how many layers it lays there (fully transparent texels included,
+## because they cost the same).
 ## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir
 
 var g: Game
@@ -12,6 +15,8 @@ var f: VfxFields
 var out := "/tmp/stage"
 var _keep: Array[Node] = []
 var _tick_fn := Callable()
+var _count_layers := false
+var _idle := PackedFloat32Array()      # layers per sampled pixel with no cue playing
 
 
 func _initialize() -> void:
@@ -29,6 +34,9 @@ func _run() -> void:
 	await process_frame
 	out = _arg("out", out)
 	DirAccess.make_dir_recursive_absolute(out)
+	_count_layers = "--overdraw" in OS.get_cmdline_user_args()
+	if _count_layers:
+		_swap_shaders()
 	g = (load("res://main.tscn") as PackedScene).instantiate()
 	g.quality = int(_arg("quality", "2"))
 	g._auto_quality = false
@@ -51,6 +59,8 @@ func _run() -> void:
 	if "--fast" in OS.get_cmdline_user_args():        # for tuning: no multisampling
 		root.msaa_3d = Viewport.MSAA_DISABLED
 	f = g.body_views.pool.fields
+	if _count_layers:
+		_black_stage()
 	if auto:
 		await _scripted()
 	else:
@@ -75,6 +85,8 @@ func _cues() -> void:
 	if "--open" in OS.get_cmdline_user_args():
 		for v in g.fighters.values():
 			(v as Node3D).visible = false
+	if _count_layers:
+		_still("idle")
 	for spec in _arg("cues", "flare_p").split(","):
 		var nm := spec.get_slice("@", 0)
 		var rival := nm.ends_with("_r")
@@ -105,11 +117,74 @@ func _cues() -> void:
 func _still(nm: String) -> void:
 	var t0 := Time.get_ticks_msec()
 	RenderingServer.force_draw(false)
+	if _count_layers:
+		_layers(nm)
+		return
 	root.get_texture().get_image().save_jpg(out.path_join(nm + ".jpg"), 0.92)
 	var info := func(what: RenderingServer.RenderingInfo) -> int: return RenderingServer.get_rendering_info(what)
 	print("%s  draws %d  primitives %d  textures %d MB  %d ms" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20,
 		Time.get_ticks_msec() - t0])
+
+
+# ---------------------------------------------------------------- overdraw
+
+const STEP: float = 1.0 / 32.0
+
+## Fills the shader cache with counting versions of all transparent effect shaders, before anything asks for them.
+func _swap_shaders() -> void:
+	var blend := RegEx.create_from_string("blend_(mix|premul_alpha|add)")
+	for file in DirAccess.get_files_at(VfxMaterials.SHADER_DIR):
+		var nm := file.get_basename()
+		if file.get_extension() != "gdshader" or nm.begins_with("env_"):
+			continue
+		var code := (load(VfxMaterials.SHADER_DIR + file) as Shader).code
+		if blend.search(code) == null:
+			continue
+		if not code.contains("void fragment()"):         # variants keep their body in <name>_core.gdshaderinc
+			var core := VfxMaterials.SHADER_DIR + nm.trim_suffix("_lite") + "_core.gdshaderinc"
+			code = code.replace("#include \"%s\"" % core, (load(core) as ShaderInclude).code)
+		code = blend.sub(code, "blend_add")
+		if not code.contains("unshaded"):
+			code = code.replace("blend_add", "blend_add, unshaded")
+		var end := code.rfind("}")
+		var counting := Shader.new()
+		counting.code = code.substr(0, end) + "\tALBEDO = vec3(%f);\n\tALPHA = 1.0;\n}\n" % STEP
+		VfxMaterials._shaders[nm] = counting
+
+
+func _black_stage() -> void:
+	g.arena_view.visible = false
+	for v in g.fighters.values():
+		(v as Node3D).visible = false
+	for we in root.find_children("*", "WorldEnvironment", true, false):
+		var e := Environment.new()
+		e.background_mode = Environment.BG_COLOR
+		e.background_color = Color.BLACK
+		e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		(we as WorldEnvironment).environment = e
+
+
+func _layers(nm: String) -> void:
+	var img := root.get_texture().get_image()
+	img.convert(Image.FORMAT_RGB8)
+	var d := img.get_data()
+	var now := PackedFloat32Array()
+	for i in range(0, d.size(), 9):                      # every third pixel is plenty
+		now.append(Color8(d[i], 0, 0).srgb_to_linear().r / STEP)
+	if nm == "idle":
+		_idle = now
+		return
+	var hit := 0
+	var sum := 0.0
+	var top := 0.0
+	for i in now.size():
+		var l := now[i] - _idle[i]
+		if l > 0.4:
+			hit += 1
+			sum += l
+			top = maxf(top, l)
+	print("%s  covers %.1f %%  layers %.1f mean %.0f max  total %.2f screens" % [nm, 100.0 * hit / now.size(), sum / maxi(hit, 1), top, sum / now.size()])
 
 
 # ---------------------------------------------------------------- where things are

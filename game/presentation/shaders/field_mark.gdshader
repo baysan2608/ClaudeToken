@@ -64,9 +64,9 @@ void fragment() {
 		alb = mix(v_col.rgb * 0.8, vec3(0.034, 0.030, 0.026), smoothstep(0.0, 0.35, t.g));      // shaded stone, not ink
 		a *= mix(0.55, 0.74, t.g);
 		em = vfx_blackbody(0.72 * v_k.y) * t.g * 1.1 * step(0.02, v_k.y);
-	} else if (fam < 1.5) {       // crater: paving broken into tipped slab pieces over a dark bowl
+	} else if (fam < 1.5) {       // crater: loose rubble and dust around a shallow bowl of dark earth
 		alb = mix(v_col.rgb, v_col.rgb * 0.15, smoothstep(0.0, 1.0, t.g));
-		a = smoothstep(0.10, 0.55, a);
+		a = smoothstep(0.04, 0.80, a);
 		bump = 1.15;
 	} else if (fam < 2.5) {       // scorch: soot, embers that die within seconds
 		alb = vec3(0.013, 0.011, 0.010);

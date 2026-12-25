@@ -1,7 +1,7 @@
 class_name LightningArcFX
 extends VfxEffect
-## Lightning along a gameplay conduction path: a jagged main bolt that passes exactly through the given points, side
-## branches that fork again, and a cooling afterimage, as ONE camera-facing additive ribbon mesh built once per strike.
+## Lightning along a gameplay conduction path: a jagged main bolt that passes exactly through the given points, a few
+## short side branches, and a cooling afterimage, as ONE camera-facing ribbon mesh built once per strike. The trunk always dominates.
 ## 90 ms of light, 260 ms of afterimage; a brief budgeted light sits near the struck end. Contact sparks go to the shared fields.
 ##
 ##   strike(points, seed, sparks)    points: world-space path (>= 2 points); same seed -> same bolt.
@@ -13,9 +13,9 @@ const AFTER: float = 0.26
 const DURATION: float = STRIKE + AFTER
 const LIGHT_CAP: float = 4.5
 const SEG_LEN: float = 0.22
-const MAX_BRANCHES: int = 6
+const MAX_BRANCHES: int = 4
 
-@export var half_width: float = 0.085
+@export var half_width: float = 0.125
 @export var intensity: float = 1.0
 
 var _mesh: ArrayMesh
@@ -25,6 +25,7 @@ var _light: VfxLight
 var _age: float = 0.0
 var _playing: bool = false
 var _range: float = 6.0
+var _calm: float = 1.0
 
 var _verts: PackedVector3Array = PackedVector3Array()
 var _tans: PackedVector3Array = PackedVector3Array()
@@ -68,23 +69,24 @@ func strike(points: PackedVector3Array, seed_value: int, sparks: float = 1.0, fl
 	_col.clear()
 	_idx.clear()
 	_build_main(points)
-	_emit_polyline(_poly, half_width, 0.0, 0.0)
+	var trunk: float = half_width * lerpf(0.30, 1.0, clampf(sparks, 0.0, 1.0))       # conducted hops are thinner than the strike
+	_emit_polyline(_poly, trunk, 0.0, 0.0)
 	var main_len: float = _poly_length(_poly)
 	var main_poly: PackedVector3Array = _poly.duplicate()
 	var count: int = 0
 	if main_len > 0.8 and main_poly.size() > 4:
-		count = clampi(int(main_len * 0.7) + _rng.randi_range(1, 2), 2, MAX_BRANCHES if VfxMaterials.quality > 0 else 3)
+		count = clampi(int(main_len * 0.4) + _rng.randi_range(0, 1), 1, MAX_BRANCHES if VfxMaterials.quality > 0 else 2)
 	for b in count:
 		var m: int = clampi(int(main_poly.size() * (0.08 + 0.84 * (b + _rng.randf()) / count)), 1, main_poly.size() - 2)
 		var at: float = float(m) / main_poly.size()
 		var tdir: Vector3 = (main_poly[m + 1] - main_poly[m - 1]).normalized()
 		_build_branch(main_poly[m], tdir, 1.0)
-		_emit_polyline(_poly, half_width * _rng.randf_range(0.42, 0.62), 0.5, at)
-		if _poly.size() > 4 and _rng.randf() < 0.7:
+		_emit_polyline(_poly, trunk * _rng.randf_range(0.30, 0.45), 0.5, at)
+		if _poly.size() > 4 and _rng.randf() < 0.45:
 			var twig: Vector3 = _poly[2]
 			var td: Vector3 = (_poly[3] - _poly[1]).normalized()
 			_build_branch(twig, td, 0.55)
-			_emit_polyline(_poly, half_width * 0.32, 1.0, at)
+			_emit_polyline(_poly, trunk * 0.22, 1.0, at)
 	_commit()
 	var end: Vector3 = points[points.size() - 1]
 	_light.position = main_poly[0].lerp(end, 0.7)
@@ -94,6 +96,8 @@ func strike(points: PackedVector3Array, seed_value: int, sparks: float = 1.0, fl
 		var back: Vector3 = (main_poly[main_poly.size() - 2] - end).normalized()
 		f.hard_sparks(end, (back + Vector3.UP * 0.6).normalized(), 16.0 * sparks, 6.0, Color(0.72, 0.84, 1.0), floor_y, 0.9, 3.6)
 		f.hard_sparks(points[0], (points[1] - points[0]).normalized(), 6.0 * sparks, 3.0, Color(0.72, 0.84, 1.0), floor_y, 1.0, 2.6)
+	_calm = VfxMaterials.flash_scale()
+	_mat.set_shader_parameter("steady", 0.0 if _calm >= 1.0 else 1.0)
 	_age = 0.0
 	_playing = true
 	visible = true
@@ -129,10 +133,11 @@ func advance(dt: float) -> void:
 
 func _apply(t: float) -> void:
 	_mat.set_shader_parameter("age", t)
-	_mat.set_shader_parameter("intensity", intensity)
+	var calm: float = intensity * _calm
+	_mat.set_shader_parameter("intensity", lerpf(calm, intensity, 0.5))       # the bolt itself must stay readable, its glare need not
 	# instantaneous attack, gone inside ~90 ms, one weaker re-strike
-	var e: float = exp(-t * 24.0) * (0.7 + 0.3 * sin(t * 140.0)) + (0.3 * exp(-(t - 0.07) * 34.0) if t >= 0.07 else 0.0)
-	_light.drive(LIGHT_CAP * intensity * clampf(e, 0.0, 1.0), _range, Color(0.62, 0.74, 1.0))
+	var e: float = exp(-t * 24.0) * (0.7 + 0.3 * sin(t * 140.0) * (1.0 if _calm >= 1.0 else 0.0)) + (0.3 * exp(-(t - 0.07) * 34.0) if t >= 0.07 and _calm >= 1.0 else 0.0)
+	_light.drive(LIGHT_CAP * calm * clampf(e, 0.0, 1.0), _range, Color(0.62, 0.74, 1.0))
 
 
 # ---- geometry ---------------------------------------------------------------------------

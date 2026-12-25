@@ -83,13 +83,13 @@ func _emit(o: Vector3, floor_y: float) -> void:
 	for i in n:
 		var u: float = (i + r.randf() * 0.8) / n
 		var reach: float = _length * (0.22 + 0.80 * u) * r.randf_range(0.94, 1.05)
-		var d: Vector3 = f.in_cone(_dir, 0.12 + 0.10 * u)
+		var d: Vector3 = _lifted(f.in_cone(_dir, 0.12 + 0.10 * u))
 		var s1: float = (0.15 + 0.12 * u) * w * k * r.randf_range(0.85, 1.25)
 		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.32 + 0.16 * r.randf() + 0.08 * u, 0.95, drag, 1.8, 0.16, 0.55 + 0.35 * u, 0.03 + r.randf() * 0.05, 0.0)
 	# the rolling head: fat, slow, turns into the smoke
 	for i in f.amount(2.0 if light else 4.0):
 		var u: float = r.randf_range(0.55, 0.95)
-		_tongue(f, o, o + _dir * _length * u * 0.35, f.in_cone(_dir, 0.22) * _length * r.randf_range(1.8, 3.0), 0.10 * k, (0.20 + 0.12 * r.randf()) * w * k, 0.46 + 0.22 * r.randf(),
+		_tongue(f, o, o + _dir * _length * u * 0.35, _lifted(f.in_cone(_dir, 0.22)) * _length * r.randf_range(1.8, 3.0), 0.10 * k, (0.20 + 0.12 * r.randf()) * w * k, 0.46 + 0.22 * r.randf(),
 			0.90, 4.0, 2.4, 0.07, 1.0, 0.05 + r.randf() * 0.08, 0.0)
 	if stopped:
 		_splay(f, o, w)
@@ -104,6 +104,13 @@ func _emit(o: Vector3, floor_y: float) -> void:
 		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or light else 3.2)
 		f.spark(VfxFields.EMBER, o + _dir * _length * 0.1, ev, 0.010 + 0.013 * r.randf(),
 			0.5 + 0.8 * r.randf(), Color(1.0, 0.36, 0.07), 2.4 if light else 3.0, 2.6, -0.9, floor_y, 0.35, r.randf() * 0.08)
+
+
+## Fire never licks downward out of a level jet: a tongue thrown below the axis would lie on the floor as a loose leaf.
+func _lifted(d: Vector3) -> Vector3:
+	if d.y >= _dir.y or _dir.y < -0.35:
+		return d
+	return Vector3(d.x, _dir.y + (_dir.y - d.y) * 0.6, d.z).normalized()
 
 
 ## One flame sprite. Against a stop its resting point is pulled back until the sprite itself ends at the plane.

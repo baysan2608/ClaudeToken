@@ -1,8 +1,8 @@
 // Visible heat flowing along a curve between matter and hands: five wavering filaments and a stream of embers riding the
-// same curve, in one additive mesh animated entirely here. UV.x along (0 matter .. 1 hands), UV.y across,
+// same curve, in one premultiplied mesh animated entirely here. UV.x along (0 matter .. 1 hands), UV.y across,
 // COLOR = (lane, phase, kind: 0 filament / 1 ember, size).
 shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
+render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
 
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 
@@ -77,6 +77,7 @@ void fragment() {
 		a = c * c * l * l * ends * 2.2;
 		T = 0.52 + 0.24 * c * l;
 	}
-	ALBEDO = vfx_blackbody(T) * a * gain * 1.5;
-	ALPHA = 1.0;
+	a = clamp(a * gain, 0.0, 1.0);
+	ALBEDO = vfx_blackbody(T + 0.10) * a;
+	ALPHA = a * 0.85;
 }

@@ -41,6 +41,17 @@ static func make(shader_name: String) -> ShaderMaterial:
 
 
 ## Scene exposure, undone in every self-lit effect (uniform `expo`, vfx_common.gdshaderinc) so fire looks the same in both themes.
+## How bright sudden light may be (lightning, its lamp, contact flashes): 1, or less when the player asked for a calm picture. The settings are
+## read by name, so effects also work in tools that run without them and pick up a "reduced_flashes" option as soon as one exists.
+static func flash_scale() -> float:
+	var s: GameSettings = GameSettings.current()
+	if s == null:
+		return 1.0
+	if s.get("reduced_flashes") == true:
+		return 0.35
+	return 0.55 if s.reduced_motion else 1.0
+
+
 static func set_exposure(tonemap_exposure: float) -> void:
 	var e: float = clampf(0.92 / maxf(tonemap_exposure, 0.1), 0.3, 1.5)
 	if is_equal_approx(e, _expo):

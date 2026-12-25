@@ -73,6 +73,14 @@ func _sweep(o: Vector3, d: Vector3, radius: float, length: float, floor_y: float
 		var p: Vector3 = Vector3(o.x, floor_y + 0.06, o.z) + flat * (0.4 + u * length * 0.55) + side * x * radius * (0.35 + 0.65 * u)
 		f.puff(VfxFields.DUST, p, flat * speed * r.randf_range(0.35, 0.8) + side * (x * 1.6 + r.randfn() * 0.6) + Vector3.UP * 0.3, 0.10, 0.30 + 0.30 * r.randf(),
 			0.55 + 0.45 * r.randf(), VfxFields.DUST_TINT, 0.32, 3.0, 0.12, floor_y, r.randf_range(-1, 1), u * 0.13, 0.12)
+	# the pressure front itself, rolling over the floor: a low bow of dust that bends back at its ends, so it points where the blast goes
+	var rows: int = f.amount(8.0 + 6.0 * radius)
+	for i in rows:
+		var x: float = (float(i) + 0.5) / float(rows) * 2.0 - 1.0 + r.randfn() * 0.04
+		var bow: float = 1.0 - 0.45 * x * x
+		var p: Vector3 = Vector3(o.x, floor_y + 0.10, o.z) + flat * (0.9 * bow) + side * x * radius * 0.32
+		f.puff(VfxFields.DUST, p, (flat * bow + side * x * 0.22 * radius) * speed * 1.55 + Vector3.UP * 0.25, 0.16, 0.38 + 0.18 * r.randf() + 0.09 * radius,
+			0.55 + 0.30 * r.randf(), VfxFields.DUST_TINT * (0.72 if i % 2 == 0 else 1.10), 0.60, 3.4, 0.05, floor_y, r.randf_range(-1, 1), 0.02 + r.randf() * 0.03, 0.10)
 	# the same dust in mid-air, smeared along the cone
 	for i in f.amount(5.0 + 4.0 * radius):
 		var v: Vector3 = f.in_cone(d, 0.26 * clampf(radius, 0.6, 1.6)) * length * r.randf_range(1.6, 3.4)

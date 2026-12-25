@@ -7,7 +7,7 @@ uniform sampler2D flow_tex : filter_linear_mipmap, repeat_enable;     // RG ripp
 uniform vec3 sun_dir = vec3(0.62, 0.62, 0.48);
 uniform vec3 sun_color = vec3(1.6, 1.38, 1.12);
 uniform vec3 absorb = vec3(0.78, 0.22, 0.12);        // per metre-ish of water, tuned for small volumes
-uniform vec3 body_color = vec3(0.012, 0.066, 0.100); // light scattered back out of the volume
+uniform vec3 body_color = vec3(0.010, 0.064, 0.125); // light scattered back out of the volume
 uniform vec3 sky_top = vec3(0.30, 0.40, 0.55);
 uniform vec3 sky_low = vec3(0.52, 0.48, 0.44);
 
@@ -23,7 +23,7 @@ vec4 water_shade(vec3 n, vec3 v, vec2 screen_uv, float thick, float bend, float 
 	float spec = pow(clamp(dot(n, h), 0.0, 1.0), 260.0) * 9.0 + pow(clamp(dot(n, h), 0.0, 1.0), 40.0) * 0.35;
 	// light that went through and gathers on the far side of the volume
 	float through = pow(clamp(dot(n, -light_v), 0.0, 1.0), 2.0) * (1.0 - nv * 0.6);
-	vec3 scatter = body_color * sun_color * (0.35 + 0.65 * clamp(dot(n, light_v) * 0.5 + 0.5, 0.0, 1.0)) + vec3(0.09, 0.34, 0.42) * sun_color * through * 0.20;
+	vec3 scatter = body_color * sun_color * (0.35 + 0.65 * clamp(dot(n, light_v) * 0.5 + 0.5, 0.0, 1.0)) + vec3(0.08, 0.32, 0.50) * sun_color * through * 0.20;
 	scatter += vec3(0.38, 0.58, 0.62) * sun_color * caustic * caustic * (0.06 + 0.50 * through);
 	vec3 foam_c = vec3(0.80, 0.86, 0.88) * (0.22 + 0.42 * sun_color * clamp(dot(n, light_v) * 0.6 + 0.4, 0.0, 1.0));
 	vec3 refl = sky * fres + sun_color * spec;
