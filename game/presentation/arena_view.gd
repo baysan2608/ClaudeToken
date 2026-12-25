@@ -16,16 +16,16 @@ const DRESSED := {"9d84c0e2": "court_lab"}
 ## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
 const THEMES := {
 	"dusk": {
-		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.85, 0.67), "sun_energy": 2.15, "sun_size": 0.6,
-		"ambient": 1.12, "exposure": 0.94, "contrast": 1.38, "saturation": 0.98,
-		"zenith": Vector3(0.080, 0.155, 0.360), "mid": Vector3(0.30, 0.38, 0.56), "horizon": Vector3(0.88, 0.60, 0.42),
-		"glow": Vector3(1.10, 0.60, 0.28), "cloud_lit": Vector3(1.10, 0.80, 0.60), "cloud_shade": Vector3(0.36, 0.35, 0.47),
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.765, 0.49), "sun_energy": 2.60, "sun_size": 0.6,
+		"ambient": 1.12, "exposure": 0.92, "contrast": 1.38, "saturation": 1.07,
+		"zenith": Vector3(0.085, 0.140, 0.330), "mid": Vector3(0.40, 0.37, 0.50), "horizon": Vector3(1.02, 0.62, 0.40),
+		"glow": Vector3(1.15, 0.60, 0.27), "cloud_lit": Vector3(1.32, 0.80, 0.50), "cloud_shade": Vector3(0.43, 0.34, 0.46),
 		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
 		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9, "lamp_spread": 0.0,
 		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0032, "fog_sun": 0.12,
 		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46), "walls": Vector4(0.62, 1.0, 0.26, 0.26),
-		"shadow_fill": Vector3(0.082, 0.070, 0.061), "ambient_tint": Color(0.86, 0.84, 0.86), "sky_share": 0.55, "through": Vector3(0.95, 0.80, 0.30),
-		"wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
+		"shadow_fill": Vector3(0.072, 0.070, 0.074), "ambient_tint": Color(0.72, 0.80, 0.97), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
+		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
 		"ambient": 1.15, "exposure": 1.32, "contrast": 1.52, "saturation": 0.98,
@@ -36,20 +36,24 @@ const THEMES := {
 		"fog_color": Color(0.40, 0.47, 0.54), "fog_density": 0.006, "fog_sun": 0.0,
 		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "walls": Vector4(0.24, 0.30, 0.20, 0.20),
 		"shadow_fill": Vector3(0.020, 0.022, 0.025), "ambient_tint": Color(0.60, 0.64, 0.70), "sky_share": 0.75, "through": Vector3(0.04, 0.05, 0.03),
-		"wind": 2.3, "wetness": 0.55, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
+		"haze": Vector4(0.135, 0.165, 0.195, 0.60), "wind": 2.3, "wetness": 0.55, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
 }
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
-const PAVING_TINT := Color(0.71, 0.735, 0.785)
+const PAVING_TINT := Color(0.70, 0.735, 0.755)
 const PAVING_COOL := 0.80      # 0 warm limestone .. 1 grey
 ## surface name in the dressed mesh -> [texture set, metres per tile, metallic, shader parameters]
 const SURFACES := {
-	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42}],
+	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42, "joint_lift": 0.34}],
 	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32}],
 	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
 	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.12, "streaks": 0.0, "stone_tone": 0.10, "tint": Color(0.685, 0.745, 0.86)}],
 	"bronze": ["bronze", 1.0, 1.0, {"tone_range": 0.22, "streaks": 0.25}],
 	"plate": ["plate", 2.0, 1.0, {"tone_range": 0.12, "streaks": 0.0, "tint": Color(0.72, 0.76, 0.82)}],
 	"wood": ["wood", 1.0, 0.0, {"tone_range": 0.30, "streaks": 0.25}],
+	# buildings beyond the walls: larger, flatter and paler than the court, so they stay behind it
+	"farwall": ["drywall", 5.4, 0.0, {"tone_range": 0.10, "streaks": 0.12, "stone_tone": 0.09, "joint_lift": 0.40, "contrast": 0.48, "normal_depth": 0.45}],
+	"farplain": ["dressed", 4.0, 0.0, {"tint": Color(0.90, 0.90, 0.92), "tone_range": 0.13, "streaks": 0.16, "stone_tone": 0.0, "contrast": 0.55, "normal_depth": 0.4, "mean_color": Vector3(0.50, 0.42, 0.31)}],
+	"fartrim": ["dressed", 3.0, 0.0, {"tint": Color(0.93, 0.93, 0.94), "tone_range": 0.12, "streaks": 0.14, "stone_tone": 0.0, "contrast": 0.55, "normal_depth": 0.5, "mean_color": Vector3(0.52, 0.44, 0.33)}],
 }
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
@@ -177,6 +181,7 @@ func _shader_mat(key: String, shader: String, params: Dictionary = {}) -> Shader
 	m.shader = load(SHADER_DIR + shader + ".gdshader")
 	m.set_shader_parameter("bounce_color", t.bounce)
 	m.set_shader_parameter("shadow_fill", t.shadow_fill)
+	m.set_shader_parameter("haze", t.haze)
 	m.set_shader_parameter("lamp_spread", t.lamp_spread)
 	m.set_shader_parameter("lamp_color", (t.lamp as Vector3) * float(t.lamp_power))
 	for k: String in params:
@@ -364,6 +369,7 @@ func _build_dressed(nm: String) -> void:
 	_param("floor", "wear_tex", _tex(nm + "_wear"))
 	_param("floor", "inlay_tex", _tex(nm + "_inlay"))
 	_param("floor", "baked", 1.0)
+	_param("floor", "star", 1.0)
 	if float(THEMES[theme].wetness) > 0.0:
 		for s in spots:
 			var kind := 1.6 if String(s.name).contains("flame") else (1.0 if String(s.name).contains("lamp") else 0.0)

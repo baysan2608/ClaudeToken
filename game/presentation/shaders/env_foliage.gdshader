@@ -31,7 +31,8 @@ void fragment() {
 	float alpha = clamp(c.a * (1.0 + 0.22 * lod), 0.0, 1.0);
 	float open_sky = COLOR.a;
 	vec3 a = mix(c.rgb, vec3(dot(c.rgb, vec3(0.30, 0.59, 0.11))), 0.28) * tint * mix(vec3(0.86, 0.98, 0.92), vec3(1.20, 1.06, 0.84), UV2.y) * mix(0.55, 1.10, open_sky);
-	ALBEDO = a;
+	float air = env_haze(v_world);
+	ALBEDO = a * (1.0 - air);
 	ALPHA = clamp((alpha - 0.42) / max(fwidth(alpha), 0.06) + 0.5, 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	ROUGHNESS = 0.7;
@@ -42,5 +43,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.65;
 	vec3 to_cam = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 	float behind = pow(clamp(dot(-to_cam, sun_dir) * 0.5 + 0.5, 0.0, 1.0), 3.0);
-	EMISSION = a * (bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b + through * behind * open_sky * open_sky);
+	EMISSION = a * (bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b + through * behind * open_sky * open_sky) * (1.0 - air) + haze.rgb * air;
 }

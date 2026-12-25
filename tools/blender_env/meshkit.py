@@ -84,15 +84,17 @@ class Kit:
         U = planar_uv(P, n) + np.array(uvo) if uv is None else (np.array(uv[0]) * (1 - s) + np.array(uv[1]) * s) * (1 - t) + (np.array(uv[3]) * (1 - s) + np.array(uv[2]) * s) * t
         self.part(mat).add(P, n, U, F, self.r.random() if tone is None else tone, extra)
 
-    def block(self, mat, mn, mx, bevel=0.018, frame=WORLD, skip="", tone=None, step=None, jitter=0.0, taper=0.0):
+    def block(self, mat, mn, mx, bevel=0.018, frame=WORLD, skip="", tone=None, step=None, jitter=0.0, taper=0.0, uvo=None, turn=False):
         """Chamfered block with face-weighted normals (flat faces, soft edges). Local axes u, y, w.
         skip: any of 'lrbtfk' = -u, +u, bottom, top, front (-w), back (+w). taper narrows the top (batter), in metres per side.
-        Far away an upper chamfer is thinner than a pixel; a low `Kit.rim` shades it like the face below, so it cannot flicker."""
+        uvo: UV offset in metres (random when not given); pieces of one run share it so the masonry carries on across them. turn: swap U and V
+        (timber lying down). Far away an upper chamfer is thinner than a pixel; a low `Kit.rim` shades it like the face below, so it cannot flicker."""
         mn, mx = np.array(mn, float), np.array(mx, float)
         if jitter:
             mn[[0, 2]] += self.r.normal(0, jitter, 2); mx[[0, 2]] += self.r.normal(0, jitter, 2)
         tone = self.r.random() if tone is None else tone
-        uvo = self.r.random(2) * 7.0
+        rnd = self.r.random(2) * 7.0
+        uvo = rnd if uvo is None else np.asarray(uvo, float)
         b = min(bevel, 0.45 * (mx - mn).min())
         axes = [("l", 0, -1), ("r", 0, 1), ("b", 1, -1), ("t", 1, 1), ("f", 2, -1), ("k", 2, 1)]
         flip = np.dot(np.cross(frame.d((1, 0, 0)), frame.d((0, 1, 0))), frame.d((0, 0, 1))) < 0
@@ -115,7 +117,8 @@ class Kit:
             if np.dot(fn, frame.d(main_n)) < 0:
                 f = [(x, z, y) for x, y, z in f]
             nn = np.stack([frame.d(x) for x in normals])
-            P.add(v, nn, planar_uv(v, frame.d(main_n)) + uvo, f, tone)
+            uv = planar_uv(v, frame.d(main_n))
+            P.add(v, nn, (uv[:, ::-1] if turn else uv) + uvo, f, tone)
 
         def corner(ax, s, su, sv):
             o = [i for i in (0, 1, 2) if i != ax]
@@ -144,7 +147,11 @@ class Kit:
                 v = world(np.array(cs)); nw = frame.d(nrm)
                 if np.dot(np.cross(v[1] - v[0], v[2] - v[0]), nw) < 0:
                     v = v[::-1]
-                self.quad(mat, *v, tone=tone, step=step, uvo=uvo, n=nw)
+                uv = None
+                if turn or uvo is not rnd:      # planar UV of the un-shifted corners, so neighbours in a run line up
+                    uv = planar_uv(np.array(v), nw)
+                    uv = (uv[:, ::-1] if turn else uv) + uvo
+                self.quad(mat, *v, tone=tone, step=step, uvo=uvo, n=nw, uv=uv)
             else:
                 emit(cs, [nrm] * 4, nrm)
         # chamfers between neighbouring faces

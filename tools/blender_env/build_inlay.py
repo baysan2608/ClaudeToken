@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the court floor inlay (ring, duel lines, element discs, starting marks, gutter) as signed distances.
+"""Draw the court floor inlay (ring, duel lines, element discs, starting marks, deck frame, gutter) as signed distances.
 
   python tools/blender_env/build_inlay.py [build/scratch/arena.json]     about 15 s, numpy only
 Output game/assets/textures/court_lab_inlay.png, +-17 m like the other floor maps, 2048 px (1.7 cm). Each channel holds the
@@ -50,6 +50,11 @@ def main():
     n = int(round(2 * h / 1.4))
     k = (along + h) / (2 * h) * n
     np.maximum(joint, np.minimum(0.011 - np.abs(k - np.round(k)) * 2 * h / n, in_gutter - 0.01), out=joint)
+    # bronze frame around the metal deck, 14 cm wide between fine basalt joints
+    m0, m1 = A["metal_min"], A["metal_max"]
+    d = np.maximum(np.maximum(m0[0] - X, X - m1[0]), np.maximum(m0[1] - Z, Z - m1[1]))
+    np.maximum(basalt, 0.19 - d, out=basalt)
+    np.maximum(bronze, 0.15 - d, out=bronze)
     # court ring: basalt voussoirs between two bronze channels
     ring(0, 0, 5.5, 0.30, basalt)
     for rad in (5.155, 5.845):
@@ -62,18 +67,9 @@ def main():
         for i, z in enumerate(np.arange(1.5, 5.0, 0.5)):
             w = 0.24 if i % 2 else 0.13
             seg((-w, s * z), (w, s * z), 0.026, bronze)
-    # centre: eight-point star of pale stone on a basalt disc
+    # centre disc; its compass star is drawn by env_ground.gdshader from an exact outline (points too fine for 1.7 cm texels)
     np.maximum(basalt, 0.84 - r, out=basalt)
     ring(0, 0, 0.875, 0.045, bronze)
-    a = np.arctan2(Z, X)
-    for first, tip, waist in ((0.0, 0.72, 0.20), (TAU / 8, 0.46, 0.17)):
-        k = np.abs((a - first + TAU / 8) % (TAU / 4) - TAU / 8)       # folded to one half point: tip at 0, waist at 45 degrees
-        px, pz = r * np.cos(k), r * np.sin(k)
-        b = np.array([waist * math.cos(TAU / 8), waist * math.sin(TAU / 8)]); e = b - (tip, 0)
-        nrm = np.array([-e[1], e[0]]) / np.hypot(*e)
-        d = (px - tip) * nrm[0] + pz * nrm[1]
-        np.maximum(pale, d if (0 - tip) * nrm[0] > 0 else -d, out=pale)
-    np.maximum(joint, np.minimum(0.007 - spokes(0, 0, 8), 0.70 - r), out=joint)
     # element quarters: each mark is pale stone set in its own calm basalt disc
     for e, ang in (("air", -135), ("water", -45), ("earth", 45), ("fire", 135)):
         cx, cz = 3.35 * math.cos(math.radians(ang)), 3.35 * math.sin(math.radians(ang))

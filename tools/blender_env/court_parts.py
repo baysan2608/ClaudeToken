@@ -9,7 +9,7 @@ import sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "textures"))
 from metal_cloth_sets import glyph_lines
-from meshkit import Frame, WORLD
+from meshkit import Frame, UP, WORLD
 
 R = 0.16        # panel recess behind the collision plane
 PROUD = -0.05   # plinths and pilasters stand this far into the court
@@ -52,9 +52,28 @@ def brazier(k, m, F, u, y, w, s=1.0):
     m.add("flame", F.p(u, y + 0.44 * s, w), s)
 
 
-def ball(k, F, c, r, mat="dressed"):
+def finial(k, F, c, r, mat="bronze"):
     p = [(math.sin(a) * r, -math.cos(a) * r) for a in np.linspace(0.02, math.pi - 0.02, 7)]
     k.lathe(mat, c, p, 10, F, tone=float(k.r.random()))
+
+
+def ball(k, F, c, r, mat="dressed", n=6):
+    """Dressed stone ball: a cube blown up to a sphere, so the grain is laid on in six patches and never pinches at a pole.
+    Every ball is turned its own way."""
+    tone = float(k.r.random())
+    q, _ = np.linalg.qr(np.random.default_rng(int(tone * 1e9)).normal(size=(3, 3)))
+    g = np.tan(np.linspace(-math.pi / 4, math.pi / 4, n + 1))
+    a, b = (x.ravel() for x in np.meshgrid(g, g))
+    for ax in range(3):
+        for s in (-1.0, 1.0):
+            p = np.empty((len(a), 3)); p[:, ax] = s; p[:, (ax + 1) % 3] = a; p[:, (ax + 2) % 3] = b
+            p /= np.linalg.norm(p, axis=1, keepdims=True)
+            d = p @ q.T
+            V, N = np.array([F.p(*(np.array(c) + r * x)) for x in d]), np.array([F.d(x) for x in d])
+            f = [t for j in range(n) for i in range(n) for o in [j * (n + 1) + i] for t in ((o, o + 1, o + n + 2), (o, o + n + 2, o + n + 1))]
+            if np.dot(np.cross(V[1] - V[0], V[n + 2] - V[0]), N[0]) < 0:
+                f = [(x, z, y) for x, y, z in f]
+            k.part(mat).add(V, N, np.stack([a, b], -1) * r * 0.9 + tone * 7 + ax * 1.3 + s, f, tone)
 
 
 def leaf_cell(q):
@@ -91,7 +110,8 @@ CROWNS = {
 
 def tree(k, F, u, y, w, h, spread, kind="umbrella"):
     """Bent trunk, a few limbs and a crown of leaf-mass cards laid over lobes. Card normals follow the lobes, not the cards; the tone
-    channel carries how open each corner is to the sky, so undersides and the gaps between lobes go dark."""
+    channel carries how open each corner is to the sky, so undersides and the gaps between lobes go dark.
+    Returns the lobes (centre, radii) for shadow stand-ins."""
     r = k.r
     trunk_h = {"umbrella": 0.76, "round": 0.58, "column": 0.62, "bush": 0.12}[kind]
     lean = r.uniform(-0.10, 0.10, 2) * h * (0.3 if kind == "column" else 1.0)
@@ -134,6 +154,7 @@ def tree(k, F, u, y, w, h, spread, kind="umbrella"):
             x0, y0, x1, y1 = leaf_cell(int(r.integers(2)))
             t = float(r.random())
             k.part("foliage").add([F.p(*q) for q in P], N, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], T, [[0.6, t]] * 4)
+    return lobes
 
 
 def cloth(k, F, u0, u1, y0, y1, w, cell, nu=6, nv=12, fold=0.016, sway=1.0, belly=0.0):
@@ -242,7 +263,7 @@ def bay_banner(cell):
         k.tube("bronze", [(c - 0.80, 2.74, 0.055), (c + 0.80, 2.74, 0.055)], 0.022, 6, 0.6, F)
         for s in (-1, 1):
             k.block("bronze", (c + s * 0.72 - 0.03, 2.68, 0.045), (c + s * 0.72 + 0.03, 2.80, R + 0.01), 0.006, F, "k", 0.5)
-            ball(k, F, (c + s * 0.82, 2.74, 0.055), 0.04, "bronze")
+            finial(k, F, (c + s * 0.82, 2.74, 0.055), 0.04)
         cloth(k, F, c - 0.62, c + 0.62, 0.72, 2.73, 0.075, cell)
         return []
     return f
@@ -268,7 +289,7 @@ def bay_balls(k, m, F, c):
     h = alcove(k, F, c)
     for j, (y, r) in enumerate(((0.62, 0.195), (1.14, 0.165), (1.62, 0.135))):
         for w in (0.20, 0.46):
-            k.block("wood", (c - 1.29, y - 0.07, w - 0.035), (c + 1.29, y, w + 0.035), 0.008, F, "lr")
+            k.block("wood", (c - 1.29, y - 0.07, w - 0.045), (c + 1.29, y, w + 0.045), 0.014, F, "lr", turn=True)
         n = 6 + j
         for i in range(n):
             if (i * 7 + j * 3) % 11 != 5:
@@ -281,7 +302,7 @@ def bay_balls(k, m, F, c):
 def bay_staves(k, m, F, c):
     h = alcove(k, F, c)
     for y in (0.95, 1.80):
-        k.block("wood", (c - 1.29, y, 0.38), (c + 0.35, y + 0.09, 0.46), 0.01, F, "lr")
+        k.block("wood", (c - 1.29, y, 0.38), (c + 0.35, y + 0.09, 0.46), 0.014, F, "lr", turn=True)
     for i in range(7):
         u = c - 1.12 + i * 0.21
         t = k.r.uniform(-0.04, 0.04)
@@ -301,6 +322,7 @@ def bay_staves(k, m, F, c):
 
 def bay_gate(k, m, F, c):
     hw, top = 1.24, 2.62
+    k.panel("basalt", c - hw - 0.36, c + hw + 0.36, 0, 2.90, 0.61, F, tone=0.0)      # backs the chamfer grooves, which would let the sky through
     k.panel("drywall", c - hw, c + hw, 0, top, 0.60, F, step=0.6)
     for s in (-1, 1):
         u0 = c + s * hw
@@ -437,17 +459,17 @@ def wall(k, m, F, half, H, bays, tops):
     n = int(round(2 * half / 2.0))
     for i in range(n):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
-        k.block("basalt", (a, 2.95, PROUD + 0.005), (b, 3.14, 0.35), 0.016, F, "k")
+        k.block("basalt", (a, 2.95, PROUD + 0.005), (b, 3.14, 0.35), 0.016, F, "klr")
     for i in range(8):
-        k.block("bronze", (-half + 4 * i + 0.02, 3.015, PROUD - 0.008), (-half + 4 * i + 3.98, 3.065, PROUD + 0.02), 0.005, F, "k", 0.55)
+        k.block("bronze", (-half + 4 * i, 3.015, PROUD - 0.008), (-half + 4 * i + 4, 3.065, PROUD + 0.02), 0.005, F, "klr", 0.55)
     n = int(round(2 * half / 1.33))
     for i in range(n):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
-        k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kb")
+        k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kblr")
         k.rim = 0.25
-        k.block("dressed", (a + 0.0015, 3.25, -0.06), (b - 0.0015, 3.50, 1.08), 0.035, F, "klr", step=0.7, tone=0.4 + 0.2 * k.r.random())
+        # closed joints: a gap or groove is under a pixel from the court and breaks into dashes; grain and tone change instead
+        k.block("dressed", (a, 3.25, -0.06), (b, 3.50, 1.08), 0.035, F, "klr", step=0.7, tone=(0.30 if i % 2 else 0.58) + 0.2 * k.r.random())
         k.rim = 1.0
-    k.panel("basalt", -half, half, 3.10, 3.44, 0.05, F, step=2.0, tone=0.0)      # closes the hairline joints
     for u, kind in tops:
         if kind == "lantern":
             k.block("dressed", (u - 0.24, 3.50, 0.16), (u + 0.24, 3.80, 0.64), 0.03, F, "b")
@@ -456,9 +478,12 @@ def wall(k, m, F, half, H, bays, tops):
             cell = int(kind[-1])
             k.block("basalt", (u - 0.2, 3.50, 0.22), (u + 0.2, 3.72, 0.62), 0.03, F, "b")
             k.tube("wood", [(u, 3.6, 0.42), (u, 7.05, 0.42)], [0.05, 0.035], 7, 0.4, F)
-            k.tube("bronze", [(u - 0.45, 6.72, 0.40), (u + 0.45, 6.72, 0.40)], 0.02, 5, 0.6, F)
+            # the cloth hangs 0.24 m in front of the pole; env_cloth lets it blow back 0.05 m at most
+            k.tube("bronze", [(u - 0.46, 6.72, 0.18), (u + 0.46, 6.72, 0.18)], 0.02, 5, 0.6, F)
+            k.tube("bronze", [(u, 6.72, 0.17), (u, 6.72, 0.42)], 0.022, 5, 0.6, F)
+            k.tube("bronze", [(u, 6.71, 0.20), (u, 6.44, 0.41)], 0.014, 4, 0.6, F)
             k.lathe("bronze", (u, 7.05, 0.42), [(0.05, 0.0), (0.075, 0.05), (0.03, 0.12), (0.0, 0.26)], 8, F, tone=0.7)
-            cloth(k, F, u - 0.42, u + 0.42, 4.15, 6.70, 0.33, cell, 5, 12, 0.03, 4.0)
+            cloth(k, F, u - 0.42, u + 0.42, 4.15, 6.70, 0.18, cell, 5, 12, 0.03, 4.0)
         elif kind == "vane":
             k.block("basalt", (u - 0.2, 3.50, 0.22), (u + 0.2, 3.70, 0.62), 0.03, F, "b")
             k.tube("bronze", [(u, 3.6, 0.42), (u, 5.5, 0.42)], [0.035, 0.02], 6, 0.5, F)
@@ -613,41 +638,73 @@ def floor(k, m, A):
         k.block("bronze", (x1 + 0.01, -0.02, z - 0.03 if s < 0 else z - 0.01), (h - 0.03, 0.008, z + 0.01 if s < 0 else z + 0.03), 0.004, WORLD, "b", 0.55)
     k.part("flow").add([(a, -0.045, -0.18), (a, -0.045, 0.18), (b, -0.022, 0.18), (b, -0.022, -0.18)], (0, 1, 0), [(-0.18, b - a), (0.18, b - a), (0.18, 0), (-0.18, 0)], [(0, 1, 2), (0, 2, 3)], 0.0, [[0.35, -1], [0.35, 1], [0.6, 1], [0.6, -1]])
 
-    # metal deck, framed in cast bronze, flush with the collision box
+    # metal deck, flush with the collision box; its bronze frame lies in the floor inlay, so it cannot break up at range
     t = A["metal_top"]
     k.quad("plate", (m0[0], t, m0[1]), (m0[0], t, m1[1]), (m1[0], t, m1[1]), (m1[0], t, m0[1]), tone=0.5, step=0.75, n=(0, 1, 0))
-    for a, b, c, d in ((m0[0] - 0.10, m1[0] + 0.10, m0[1] - 0.10, m0[1]), (m0[0] - 0.10, m1[0] + 0.10, m1[1], m1[1] + 0.10), (m0[0] - 0.10, m0[0], m0[1], m1[1]), (m1[0], m1[0] + 0.10, m0[1], m1[1])):
-        k.block("bronze", (a, -0.02, c), (b, t + 0.004, d), 0.007, WORLD, "b", 0.5, step=0.75)
+    for p, q in (((m0[0], m1[1]), (m1[0], m1[1])), ((m1[0], m1[1]), (m1[0], m0[1])), ((m1[0], m0[1]), (m0[0], m0[1])), ((m0[0], m0[1]), (m0[0], m1[1]))):
+        k.quad("plate", (p[0], -0.02, p[1]), (q[0], -0.02, q[1]), (q[0], t, q[1]), (p[0], t, p[1]), tone=0.5, step=0.75)
 
 
 # ------------------------------------------------------------------ beyond the walls
 
+def house(k, F, half, y0, y1, depth, base=0.0, windows=(), taper=0.08):
+    """Lime-washed block seen over the walls: stone foot, plain render, cap course, dark windows. Front face at w = 0."""
+    if base > y0:
+        k.block("farwall", (-half - 0.06, y0, -0.06), (half + 0.06, base, depth), 0.05, F, "bk", 0.5, step=2.4, uvo=(0, 0))
+        k.block("fartrim", (-half - 0.10, base, -0.10), (half + 0.10, base + 0.14, depth), 0.03, F, "k", step=3.0)
+    k.block("farplain", (-half, max(y0, base), 0.0), (half, y1, depth), 0.05, F, "bk", step=2.0, taper=taper)
+    k.block("fartrim", (-half - 0.12, y1 - 0.02, -0.12), (half + 0.12, y1 + 0.24, depth + 0.1), 0.05, F, "", step=3.0)
+    for u, y, wd, h, lit in windows:
+        k.block("basalt", (u - wd / 2, y, -0.05), (u + wd / 2, y + h, 0.12), 0.02, F, "k", 0.05)
+        k.block("fartrim", (u - wd / 2 - 0.12, y - 0.13, -0.12), (u + wd / 2 + 0.12, y + 0.01, 0.12), 0.02, F, "k")
+        if lit:
+            k.quad("lamp", F.p(u - wd / 2 + 0.08, y + 0.08, -0.065), F.p(u + wd / 2 - 0.08, y + 0.08, -0.065), F.p(u + wd / 2 - 0.08, y + h - 0.08, -0.065),
+                   F.p(u - wd / 2 + 0.08, y + h - 0.08, -0.065), tone=0.28, n=-F.w)
+
+
+def tower(k, F, stages, base_y, s_top, lantern_h=1.6):
+    """Tapering survey tower: masonry foot, plain shafts with quoins, open belvedere under a timber roof. F: origin on the axis, w = 0 there."""
+    for i, (y0, y1, s) in enumerate(stages):
+        k.block("farwall" if i == 0 else "farplain", (-s, y0, -s), (s, y1, s), 0.05, F, "b", 0.5, step=1.6, taper=0.12)
+        k.block("fartrim", (-s - 0.05, y1 - 0.02, -s - 0.05), (s + 0.05, y1 + 0.24, s + 0.05), 0.05, F, "")
+        if i:
+            n = int((y1 - y0 - 0.24) / 0.62)      # long-and-short quoins hold the corners of the plain shafts
+            for q in range(n):
+                a, b = y0 + 0.24 + (y1 - y0 - 0.26) * q / n, y0 + 0.24 + (y1 - y0 - 0.26) * (q + 1) / n
+                t = 0.12 * (a - y0) / (y1 - y0)
+                for sx in (-1, 1):
+                    w = 0.62 if (q + (sx > 0)) % 2 else 0.40
+                    x0, x1 = sorted((sx * (s - t + 0.03), sx * (s - t - w)))
+                    k.block("fartrim", (x0, a + 0.015, -s + t - 0.03), (x1, b - 0.015, -s + t + 0.4), 0.02, F, "k")
+            for x in (-0.36 * s, 0.36 * s):
+                k.block("basalt", (x - 0.24, y0 + 1.0, -s - 0.02), (x + 0.24, y0 + 2.3, -s + 0.16), 0.02, F, "k", 0.05)
+                k.block("fartrim", (x - 0.34, y0 + 0.86, -s - 0.10), (x + 0.34, y0 + 1.0, -s + 0.16), 0.02, F, "k")
+    y = base_y
+    k.block("basalt", (-s_top, y, -s_top), (s_top, y + 0.30, s_top), 0.05, F, "b")
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            c = s_top - 0.35
+            k.block("fartrim", (sx * c - 0.2, y + 0.30, sz * c - 0.2), (sx * c + 0.2, y + 0.30 + lantern_h, sz * c + 0.2), 0.04, F, "bt")
+    k.block("wood", (-s_top, y + 0.30 + lantern_h, -s_top), (s_top, y + 0.48 + lantern_h, s_top), 0.04, F, turn=True)
+
+
+WEST_TOWER = (-26.8, 14.3)      # its shadow crosses the south half of the ring at dusk (see proxies)
+
+
 def outside(k, m):
-    """Mid-ground seen over the walls: wind-vane tower, aqueduct, upper terraces, awnings, trees. Never casts gameplay shadows."""
+    """Mid-ground seen over the walls: wind-vane tower, aqueduct, upper terraces, awnings, trees. Larger, plainer and paler than the court
+    (materials far*). Only the west side casts shadows into the court: k.casters collects what `proxies` needs for that."""
     k.zone = "outside_n"
     k.rim = 0.0
+    k.casters = []
     W = WORLD
     # survey tower with the great wind vane, north-east of the gate
     tx, tz = 10.5, -31.0
-    for i, (y0, y1, s) in enumerate(((-3, 3.6, 2.5), (3.6, 7.2, 2.15), (7.2, 10.2, 1.85))):
-        k.block("drywall", (tx - s, y0, tz - s), (tx + s, y1, tz + s), 0.05, W, "bf", 0.5, step=1.2, taper=0.14)
-        k.block("dressed", (tx - s - 0.05, y1 - 0.02, tz - s - 0.05), (tx + s + 0.05, y1 + 0.24, tz + s + 0.05), 0.05, W, "f")
-        for x in (-0.7, 0.7) if i else ():
-            k.block("basalt", (tx + x - 0.24, y0 + 1.0, tz + s - 0.06), (tx + x + 0.24, y0 + 2.3, tz + s + 0.02), 0.02, W, "f", 0.05)
-            k.block("dressed", (tx + x - 0.34, y0 + 0.86, tz + s - 0.06), (tx + x + 0.34, y0 + 1.0, tz + s + 0.10), 0.02, W, "f")
-    k.block("basalt", (tx - 1.95, 10.42, tz - 1.95), (tx + 1.95, 10.72, tz + 1.95), 0.05, W, "bf")
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            k.block("dressed", (tx + sx * 1.6 - 0.2, 10.72, tz + sz * 1.6 - 0.2), (tx + sx * 1.6 + 0.2, 12.3, tz + sz * 1.6 + 0.2), 0.04, W, "b")
-    k.block("wood", (tx - 1.95, 12.3, tz - 1.95), (tx + 1.95, 12.48, tz + 1.95), 0.04, W)
+    tower(k, Frame((tx, 0, tz), (1, 0, 0), (0, 0, -1)), ((-3, 3.6, 2.5), (3.6, 7.2, 2.15), (7.2, 10.2, 1.85)), 10.42, 1.95)
     k.lathe("bronze", (tx, 12.48, tz), [(0.5, 0.0), (0.42, 0.25), (0.16, 0.45), (0.12, 1.2)], 10, W, tone=0.3)
     m.add("rotor", (tx, 13.7, tz))
     # lower wing with windows and an awning, west of the gate
-    k.block("drywall", (-15, -3, -29), (-6.5, 5.2, -23), 0.06, W, "bf", step=1.6, taper=0.1)
-    k.block("dressed", (-15.15, 5.18, -29.1), (-6.35, 5.45, -22.85), 0.05, W, "f", step=2.0)
-    for x in np.arange(-14, -7, 1.7):
-        k.block("basalt", (x - 0.3, 3.75, -23.12), (x + 0.3, 4.75, -22.93), 0.02, W, "f", 0.05)
-        k.block("dressed", (x - 0.42, 3.62, -23.12), (x + 0.42, 3.76, -22.86), 0.02, W, "f")
+    house(k, Frame((-10.75, 0, -23.0), (1, 0, 0), (0, 0, -1)), 4.25, -3, 5.2, 6.0, windows=[(u, 3.75, 0.6, 1.0, False) for u in np.arange(-3.25, 3.7, 1.7)])
     for x, y in ((-13.5, 7.6), (-8.5, 8.0)):
         k.tube("wood", [(x, 5.3, -23.6), (x, y + 0.2, -23.6)], 0.07, 6, 0.4); k.tube("wood", [(x, 5.3, -27.2), (x, y + 0.9, -27.2)], 0.07, 6, 0.4)
     awning(k, W, [(-13.9, 7.6, -23.4), (-8.1, 8.0, -23.4), (-8.3, 8.8, -27.4), (-13.7, 8.5, -27.4)], 0, 0.5)
@@ -661,46 +718,44 @@ def outside(k, m):
     span, top = 5.2, 7.4
     for i in range(-15, 5):
         u = i * span
-        k.block("drywall", (u - 0.65, -6, 0), (u + 0.65, 4.6, 1.5), 0.05, F, "bkt", step=3.0, taper=0.05)
-        k.block("dressed", (u - 0.75, 4.55, -0.08), (u + 0.75, 4.80, 1.55), 0.04, F, "k")
+        k.block("farwall", (u - 0.65, -6, 0), (u + 0.65, 4.6, 1.5), 0.05, F, "bkt", step=3.0, taper=0.05, uvo=(0, 0))
+        k.block("fartrim", (u - 0.75, 4.55, -0.08), (u + 0.75, 4.80, 1.55), 0.04, F, "k")
         r = span / 2 - 0.62
         t = np.linspace(0, math.pi, 11)
         ax, ay = u + span / 2 + np.cos(t) * r, 4.80 + np.sin(t) * r
         for j in range(10):
-            k.quad("drywall", *[F.p(*q) for q in ((ax[j + 1], ay[j + 1], 0.0), (ax[j], ay[j], 0.0), (ax[j], top, 0.0), (ax[j + 1], top, 0.0))][::-1 if False else 1], tone=0.5, n=-F.w)
-            k.quad("dressed", F.p(ax[j], ay[j], 0.0), F.p(ax[j + 1], ay[j + 1], 0.0), F.p(ax[j + 1], ay[j + 1], 1.5), F.p(ax[j], ay[j], 1.5), tone=0.3, n=F.d((-math.cos(t[j]), -math.sin(t[j]), 0)))
-        for a, b in ((u - 0.62, u + 0.62),):
-            k.quad("drywall", F.p(a, 4.8, 0), F.p(b, 4.8, 0), F.p(b, top, 0), F.p(a, top, 0), tone=0.5, n=-F.w)
-        k.block("dressed", (u - span / 2, top, -0.10), (u + span / 2, top + 0.22, 1.6), 0.03, F, "k")
-        k.block("dressed", (u - span / 2, top + 0.22, 0.0), (u + span / 2, top + 0.75, 0.3), 0.03, F, "bk")
+            k.quad("farwall", *[F.p(*q) for q in ((ax[j + 1], ay[j + 1], 0.0), (ax[j], ay[j], 0.0), (ax[j], top, 0.0), (ax[j + 1], top, 0.0))], tone=0.5, n=-F.w)
+            k.quad("fartrim", F.p(ax[j], ay[j], 0.0), F.p(ax[j + 1], ay[j + 1], 0.0), F.p(ax[j + 1], ay[j + 1], 1.5), F.p(ax[j], ay[j], 1.5), tone=0.3, n=F.d((-math.cos(t[j]), -math.sin(t[j]), 0)))
+        k.quad("farwall", F.p(u - 0.62, 4.8, 0), F.p(u + 0.62, 4.8, 0), F.p(u + 0.62, top, 0), F.p(u - 0.62, top, 0), tone=0.5, n=-F.w)
+        k.block("fartrim", (u - span / 2, top, -0.10), (u + span / 2, top + 0.22, 1.6), 0.03, F, "klr")
+        k.block("fartrim", (u - span / 2, top + 0.22, 0.0), (u + span / 2, top + 0.75, 0.3), 0.03, F, "bklr")
     for x, z, h, s, kind in ((20.5, -10.0, 9.2, 1.4, "column"), (21.4, -7.6, 7.6, 1.2, "column"), (21.0, 8.5, 7.9, 2.7, "umbrella"), (20.0, 14.0, 6.4, 1.9, "round")):
         tree(k, W, x, -1.0, z, h + 1.0, s, kind)
 
     k.zone = "outside_w"
-    # upper terraces climbing the mesa shoulder, with awnings and lit windows
+    # upper terraces climbing the mesa shoulder, with awnings and lit windows; one block each, so the masonry has no seams
     for x0, x1, y, z0, z1 in ((-23.5, -20.0, 4.9, -20, 13), (-30.0, -23.5, 7.2, -15, 17), (-38.0, -30.0, 9.8, -9, 12)):
-        n = int((z1 - z0) / 5.5)
-        for i in range(n):
-            a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
-            k.block("drywall", (x0, -3, a), (x1, y, b), 0.002, W, "bk", step=1.8, taper=0.0)      # no open joints: nothing stands behind them
-            k.block("dressed", (x0, y, a), (x1 + 0.12, y + 0.24, b), 0.04, W, "l")
-    for x, y, z, w, h in ((-28.5, 7.2, -8.0, 5.0, 3.1), (-28.0, 7.2, 7.5, 6.0, 2.7), (-35.0, 9.8, -1.5, 7.0, 3.6)):
-        k.block("drywall", (x - 2.2, y, z - w / 2), (x + 2.2, y + h, z + w / 2), 0.05, W, "bl", step=1.5, taper=0.08)
-        k.block("dressed", (x - 2.35, y + h, z - w / 2 - 0.15), (x + 2.35, y + h + 0.22, z + w / 2 + 0.15), 0.05, W, "")
-        for i in range(int(w / 1.6)):
-            zz = z - w / 2 + 1.0 + i * 1.6
-            k.block("basalt", (x + 2.05, y + 0.9, zz - 0.32), (x + 2.20, y + 2.0, zz + 0.32), 0.02, W, "l", 0.1)
-            k.quad("lamp", (x + 2.215, y + 0.98, zz + 0.24), (x + 2.215, y + 0.98, zz - 0.24), (x + 2.215, y + 1.92, zz - 0.24), (x + 2.215, y + 1.92, zz + 0.24), tone=0.28, n=(1, 0, 0))
+        k.block("farwall", (x0, -3, z0), (x1, y, z1), 0.002, W, "b", 0.5, step=1.8, uvo=(0, 0))
+        k.block("fartrim", (x0, y, z0 - 0.1), (x1 + 0.12, y + 0.24, z1 + 0.1), 0.04, W, "l", 0.5, step=2.4)
+    for x, y, z, w, h in ((-26.3, 7.2, -8.0, 5.0, 3.1), (-25.8, 7.2, 7.0, 6.0, 2.7), (-32.8, 9.8, -1.5, 7.0, 3.6)):
+        n = int(w / 1.6)
+        house(k, Frame((x, 0, z), (0, 0, -1), (-1, 0, 0)), w / 2, y, y + h, 4.4, windows=[((i - (n - 1) / 2) * 1.6, y + 0.9, 0.64, 1.1, True) for i in range(n)])
+    # water tower on the south shoulder: a slender mark against the low sun
+    tx, tz = WEST_TOWER
+    F = Frame((tx, 0, tz), (0, 0, -1), (-1, 0, 0))
+    tower(k, F, ((5.0, 11.6, 1.30), (11.6, 15.6, 1.10)), 15.82, 1.25, 1.7)
+    k.lathe("bronze", (tx, 18.0, tz), [(0.40, 0.0), (0.33, 0.2), (0.10, 0.4), (0.06, 1.5), (0.0, 1.9)], 8, W, tone=0.3)
+    k.casters += [((tx - 1.2, 4, tz - 1.2), (tx + 1.2, 11.8, tz + 1.2)), ((tx - 1.05, 11.8, tz - 1.05), (tx + 1.05, 16.1, tz + 1.05)), ((tx - 1.25, 17.8, tz - 1.25), (tx + 1.25, 18.0, tz + 1.25))]
+    k.casters += [((tx + sx * 0.9 - 0.2, 16.1, tz + sz * 0.9 - 0.2), (tx + sx * 0.9 + 0.2, 17.8, tz + sz * 0.9 + 0.2)) for sx in (-1, 1) for sz in (-1, 1)]
     awning(k, W, [(-23.3, 7.4, 1.5), (-23.3, 7.6, -5.5), (-20.0, 6.4, -5.3), (-20.0, 6.3, 1.3)], 1, 0.35)
     for z in (1.4, -5.4):
         k.tube("wood", [(-20.05, 4.9, z), (-20.05, 6.5, z)], 0.06, 6, 0.4)
     for x, y, z, h, s, kind in ((-21.5, 4.9, 9.5, 4.4, 2.2, "umbrella"), (-21.6, 4.9, -14.5, 3.8, 1.6, "round"), (-21.0, 4.9, -10.6, 1.6, 0.95, "bush"), (-21.2, 4.9, 5.6, 1.4, 0.85, "bush"),
-                                (-26.0, 7.2, 1.0, 4.8, 0.95, "column"), (-26.4, 7.2, 3.0, 4.0, 0.80, "column"), (-25.0, 7.2, -12.5, 1.8, 1.1, "bush"), (-32.0, 9.8, 8.5, 5.0, 2.9, "umbrella")):
-        tree(k, W, x, y, z, h, s, kind)
+                                (-24.6, 7.2, 1.0, 7.2, 1.25, "column"), (-25.0, 7.2, -1.6, 5.8, 1.05, "column"), (-25.0, 7.2, -12.5, 1.8, 1.1, "bush"), (-32.0, 9.8, 8.5, 5.0, 2.9, "umbrella")):
+        k.casters += [tuple(q) for q in tree(k, W, x, y, z, h, s, kind)] if h > 3 and y < 9 else tree(k, W, x, y, z, h, s, kind)[:0]
 
     k.zone = "outside_s"
-    k.block("drywall", (-9, -3, 23), (9, 4.8, 30), 0.06, W, "bk", step=1.8, taper=0.1)
-    k.block("dressed", (-9.15, 4.78, 22.85), (9.15, 5.05, 30), 0.05, W, "k", step=2.5)
+    house(k, Frame((0, 0, 23.0), (-1, 0, 0), (0, 0, 1)), 9.0, -3, 4.8, 7.0, taper=0.1, windows=[(u, 3.4, 0.7, 0.8, False) for u in (-7.4, -5.0, 5.0, 7.4)])
     for x in (-7.5, -2.5, 2.5, 7.5):
         k.tube("wood", [(x, 5.0, 23.4), (x, 7.3, 23.4)], 0.07, 6, 0.4)
     awning(k, W, [(-7.8, 7.2, 23.2), (-2.2, 7.3, 23.2), (-2.4, 8.3, 27.6), (-7.6, 8.2, 27.6)], 1, 0.45)
@@ -761,6 +816,18 @@ def proxies(k, A):
         if s["kind"] == "pillar":
             c = 0.5 * (mn + mx)
             box((c[0] - 0.33, mx[1] - 0.05, c[2] - 0.33), (c[0] + 0.33, mx[1] + 0.48, c[2] + 0.33))
+    # tall things on the west side reach far across the floor in the low sun: tower as boxes, crowns and trunks as rough solids
+    for p, q in k.casters:
+        p, q = np.array(p, float), np.array(q, float)
+        if q[1] > 3.9:      # a box (min, max); crowns have small radii in q
+            box(p, q)
+            continue
+        q = q * 0.86
+        V = [(p + q * [math.cos(t) * math.cos(e), math.sin(e), math.sin(t) * math.cos(e)]) for e in np.linspace(-math.pi / 2, math.pi / 2, 5) for t in np.linspace(0, TAU, 8)[:-1]]
+        f = [t for j in range(4) for i in range(7) for a, b, c, d in [(j * 7 + i, j * 7 + (i + 1) % 7, j * 7 + 7 + (i + 1) % 7, j * 7 + 7 + i)] for t in ((a, c, b), (a, d, c))]
+        V = np.array(V); f = [t for t in f if np.linalg.norm(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]])) > 1e-6]
+        f = [t if np.dot(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]]), V[list(t)].mean(0) - p) > 0 else (t[0], t[2], t[1]) for t in f]
+        k.part("shadow").add(V, UP, V[:, [0, 2]], f, 0)
 
 
 def wall_frames(h):

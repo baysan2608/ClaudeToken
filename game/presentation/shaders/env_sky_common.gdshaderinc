@@ -32,6 +32,7 @@ vec4 env_clouds(vec3 d, float t) {
 	float light = clamp(lo.g * 0.7 + lo2.g * 0.4 - 0.05, 0.0, 1.0);
 	float sd = max(dot(d, sun_dir), 0.0);
 	vec3 c = mix(cloud_shade, cloud_lit, light) + sun_glow * pow(sd, 8.0) * (0.25 + 0.6 * (1.0 - cov));
+	c *= mix(vec3(1.0), mix(vec3(1.26, 1.0, 0.78), vec3(1.0), smoothstep(0.05, 0.42, d.y)), sun_disc);      // low decks catch the evening light all round
 	float fade = smoothstep(0.0, 0.10, d.y);
 	float a = cov * (0.35 + 0.65 * fade);
 	vec3 hc = mix(cloud_lit, cloud_shade, 0.25);

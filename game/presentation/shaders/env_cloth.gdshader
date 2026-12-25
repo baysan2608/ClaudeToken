@@ -9,6 +9,8 @@ uniform float sway = 1.0;          // 0 stops the vertex motion
 uniform float wind = 1.0;
 uniform float through = 0.38;
 
+const float BACK = 0.05;           // tools/blender_env/check_fit.py holds the banners to this
+
 varying float v_fold;
 
 void vertex() {
@@ -18,7 +20,12 @@ void vertex() {
 	float t = TIME * (0.8 + 0.5 * wind);
 	float gust = 0.6 + 0.4 * sin(t * 0.37 + ph * 0.15);
 	float s = (sin(t * 1.9 + ph + w.y * 2.3) * 0.6 + sin(t * 3.1 + ph * 1.7 - w.y * 3.4) * 0.3) * gust;
-	VERTEX += NORMAL * s * f * 0.036 * wind + vec3(0.9, 0.0, -0.4) * f * f * 0.010 * gust * wind;
+	// cloth normals point away from the pole or wall behind: blowing outwards is free, inwards the cloth stops after BACK metres
+	vec3 lean = vec3(0.9, 0.0, -0.4) * f * f * 0.010 * gust * wind;
+	float into = dot(lean, NORMAL);
+	float push = s * f * 0.036 * wind + abs(into);
+	push = 0.5 * (push - BACK + sqrt((push + BACK) * (push + BACK) + 0.0009)) + 0.5 * (BACK - sqrt(BACK * BACK + 0.0009));
+	VERTEX += NORMAL * push + (lean - NORMAL * into);
 	v_fold = s * f;
 }
 

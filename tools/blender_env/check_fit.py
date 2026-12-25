@@ -4,9 +4,11 @@
   python tools/blender_env/check_fit.py [game/assets/environment/court_lab.glb] [build/scratch/arena.json]
 1. Nothing solid-looking stands proud of a collision box by more than LIMIT inside the space fighters use.
 2. The top and the four sides of every collision box are really covered by surface (worst gap between box and mesh).
+3. Banners never touch the pole or wall behind them: the vertex motion of env_cloth.gdshader, replayed over ten minutes of wind.
 Leaves and cloth are ignored in 1 (soft, on the walls) and reported separately. Exit code 1 on failure.
 """
 import json
+import math
 import os
 import struct
 import sys
@@ -20,21 +22,22 @@ LIMIT, COVER, FLOOR = 0.065, 0.10, 0.06      # metres; anything lower than FLOOR
 SOFT = ("foliage", "cloth", "flow")
 
 
-def load(path):
+def load(path, attrs=("POSITION",)):
     b = open(path, "rb").read()
     n = struct.unpack("<I", b[12:16])[0]
     g = json.loads(b[20:20 + n]); data = b[20 + n + 8:]
 
     def acc(i):
         a = g["accessors"][i]; v = g["bufferViews"][a["bufferView"]]
-        t = {5126: "<f4", 5123: "<u2", 5125: "<u4"}[a["componentType"]]; k = {"SCALAR": 1, "VEC3": 3}[a["type"]]
+        t = {5126: "<f4", 5123: "<u2", 5125: "<u4"}[a["componentType"]]; k = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[a["type"]]
         return np.frombuffer(data, t, a["count"] * k, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k)
     out = {}
     for nd in g["nodes"]:
         if "mesh" in nd:
             t = np.array(nd.get("translation", (0, 0, 0)))
             for p in g["meshes"][nd["mesh"]]["primitives"]:
-                out[nd["name"]] = (acc(p["attributes"]["POSITION"]) + t, acc(p["indices"]).reshape(-1, 3))
+                a = [acc(p["attributes"][k]) for k in attrs]
+                out[nd["name"]] = (a[0] + t, *a[1:], acc(p["indices"]).reshape(-1, 3))
     return out
 
 
@@ -44,6 +47,39 @@ def samples(v, f, step=0.07):
     r = np.random.default_rng(1); k = np.repeat(np.arange(len(f)), np.ceil(area / step ** 2 * 3).astype(int) + 1)
     a, b = r.random((2, len(k), 1)); m = (a + b > 1); a, b = np.where(m, 1 - a, a), np.where(m, 1 - b, b)
     return t[k, 0] + (t[k, 1] - t[k, 0]) * a + (t[k, 2] - t[k, 0]) * b
+
+
+BACK = 0.05                                  # as in env_cloth.gdshader
+
+
+def banners(half, winds=(("dusk", 1.0), ("storm", 2.3))):
+    """Smallest gap between every banner on the court walls and what hangs behind it: the pole (top) or the masonry panel."""
+    bad = 0
+    ax = {"north": (2, -1), "south": (2, 1), "east": (0, 1), "west": (0, -1)}
+    for name, (v, n, uv2, _) in load(GLB, ("POSITION", "NORMAL", "TEXCOORD_1")).items():
+        zone, mat = name.split("__")[:2]
+        if mat != "cloth" or zone not in ax:
+            continue
+        i, sg = ax[zone]
+        f = uv2[:, 0]; top = v[:, 1] > 4.0
+        for theme, wind in winds:
+            low = np.array([9.0, 9.0])
+            for TIME in np.arange(0, 600, 0.23):
+                ph = v[:, 0] * 1.3 + v[:, 2] * 1.7; t = TIME * (0.8 + 0.5 * wind)
+                gust = 0.6 + 0.4 * np.sin(t * 0.37 + ph * 0.15)
+                s = (np.sin(t * 1.9 + ph + v[:, 1] * 2.3) * 0.6 + np.sin(t * 3.1 + ph * 1.7 - v[:, 1] * 3.4) * 0.3) * gust
+                lean = np.array([0.9, 0, -0.4]) * (f * f * 0.010 * gust * wind)[:, None]
+                into = (lean * n).sum(1)
+                push = s * f * 0.036 * wind + np.abs(into)
+                e = 0.0009
+                push = 0.5 * (push - BACK + np.sqrt((push + BACK) ** 2 + e)) + 0.5 * (BACK - math.sqrt(BACK ** 2 + e))
+                w = ((v + n * push[:, None] + lean - n * into[:, None])[:, i] * sg) - half
+                for k, (m, back) in enumerate(((top, 0.42 - 0.05), (~top, 0.16))):
+                    if m.any():
+                        low[k] = min(low[k], (back - w[m]).min())
+            print("banners %-6s %-6s gap to pole %s, to wall %.3f m" % (zone, theme, "%.3f m" % low[0] if low[0] < 9 else "-", low[1]))
+            bad += low.min() <= 0.0
+    return bad
 
 
 def main():
@@ -92,7 +128,7 @@ def main():
         note = "" if worst <= COVER else "  (recessed: niches and wall bays are set back behind the box)" if name.endswith("_wall") and name != "cover_wall" else "  FAIL"
         bad += note.endswith("FAIL")
         print("%-12s farthest box point from visible surface %.3f m%s" % (name, worst, note))
-    return bad
+    return bad + banners(half)
 
 
 if __name__ == "__main__":

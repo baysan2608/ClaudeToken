@@ -50,6 +50,7 @@ Walls, cover and floor are identical at every tier. Cost is dropped from light a
 ### Themes and further arenas
 
 `ArenaView.THEMES` holds the presets: sun, sky, cloud, fog, bounce, lamp and water colours, wind, wetness and backdrop.
+`haze` is the air colour and strength outside the walls.
 The sun **direction** is shared with the light baked into the mesh. Changing it means rebaking the court and backdrop.
 
 `ArenaView.DRESSED` maps a hash of the collision numbers (`ArenaView.arena_signature`) to a dressed mesh. If
@@ -64,9 +65,9 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 ```sh
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
 nice -n 10 python tools/blender_env/build_vista.py      # backdrop, both themes; --resume continues, --composite regrades
-tools/blender_env/build_court.sh                        # mesh + light bake; --quick for a noisy preview bake
+tools/blender_env/build_court.sh                        # mesh + light bake; --quick noisy bake, --mesh-only no bake (12 s, layout work)
 python tools/blender_env/build_inlay.py                 # floor inlay only (also part of build_court.sh), 30 s
-python tools/blender_env/check_fit.py                   # does the mesh still match collision?
+python tools/blender_env/check_fit.py                   # mesh against collision, banners against poles and walls
 python tools/textures/build_textures.py --check         # do the committed textures match their generator?
 tools/scripts/godot.sh --headless --import
 ```
@@ -95,6 +96,15 @@ turns it into crisp edges close up; in the mip-maps the distances average out, s
 dashes. Paving joints, cracks and stone tones also sink into one calm tone from about 5 m to 15 m (`calm`), and `cool` pulls
 the paving towards grey, so fighters stand out.
 
+The compass star is the exception: `env_ground` computes its outline (`star4`), because 1.7 cm texels cannot hold such points.
+
+**Backdrop buildings.** Everything outside the walls uses its own materials, `farwall`, `farplain` and `fartrim`: larger blocks, about
+half the contrast, mostly plain render. `env_haze` adds air by distance from the *court*, not the camera, so court wall and backdrop
+stay two value bands from any view point.
+
+**Banners.** `env_cloth` lets cloth blow outwards freely but at most `BACK` = 5 cm towards the pole or wall behind it. `check_fit.py`
+replays ten minutes of wind in both themes and fails if any banner touches; repeat its formula there if you change the shader.
+
 **Trees.** `tree()` lays leaf-mass cards over a few lobes (`CROWNS`: umbrella, round, column, bush). Normals follow the lobes
 and `COLOR.a` holds how open each corner is to the sky. Leaves glow when lit from behind. The cut-out uses alpha to coverage,
 which needs MSAA (quality 2); other tiers get a plain cut.
@@ -108,7 +118,9 @@ vertex colours (floor: `court_lab_light.png`). Channels: `r` open sky, `g` bounc
 `UV2.x` is sway or foam weight (2 = spray card),
 `UV2.y` the position across running water or the tint of a leaf card. Because the channels are separate, each theme tints them at run time.
 
-**Shadows.** Detail meshes cast none. `shadow__shadow` (shadow only) casts for the whole court.
+**Shadows.** Detail meshes cast none. `shadow__shadow` (shadow only) casts for the whole court,
+and for the tall things on the west side (`k.casters`: water tower, cypresses, pines), whose long shadows cross the open floor. The
+light bake leaves those out.
 
 **Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
 `sky_share`) and `shadow_fill`, light scattered inside the court. Dusk target: shaded paving about 0.05-0.08 linear in the frame.

@@ -222,8 +222,8 @@ def render_passes():
 
 THEMES = {
     # sun, ambient, haze away from / toward the sun, haze distance (m), cloud-sea light and shade, cloud amount
-    "dusk": dict(sun=(1.70, 1.02, 0.56), amb=(0.30, 0.38, 0.54), haze=(0.60, 0.50, 0.52), glow=(1.10, 0.66, 0.38), dist=4200.0,
-                 lit=(1.05, 0.80, 0.62), shade=(0.46, 0.42, 0.52), cloud=1.0),
+    "dusk": dict(sun=(1.95, 1.04, 0.48), amb=(0.28, 0.36, 0.55), haze=(0.66, 0.48, 0.47), glow=(1.15, 0.66, 0.36), dist=4000.0,
+                 lit=(1.22, 0.86, 0.60), shade=(0.47, 0.40, 0.52), cloud=1.0),
     "storm": dict(sun=(0.16, 0.18, 0.20), amb=(0.34, 0.42, 0.50), haze=(0.34, 0.41, 0.47), glow=(0.46, 0.50, 0.51), dist=2600.0,
                   lit=(0.52, 0.58, 0.62), shade=(0.26, 0.32, 0.39), cloud=1.5),
 }
@@ -232,7 +232,7 @@ THEMES = {
 def cloud_layers(lat):
     """The sea of evening cloud: three billowing banks at different distances. Returns (distance, coverage, light) each."""
     out = []
-    for i, (dist, top, scale, seed) in enumerate(((5200, 3.0, 22, 31), (2050, 1.6, 15, 32), (780, 0.3, 9, 33))):
+    for i, (dist, top, scale, seed) in enumerate(((5200, 5.0, 22, 31), (2050, 3.5, 15, 32), (780, 1.9, 9, 33))):
         n = W
         raw = spectral(n, seed, 2.5, scale, scale * 14, aniso=(1.5, 1.0))[:H] - 0.5
         fine = spectral(n, seed + 5, 2.0, scale * 5, scale * 60, aniso=(1.4, 1.0))[:H] - 0.5

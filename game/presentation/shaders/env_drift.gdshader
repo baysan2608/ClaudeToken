@@ -33,6 +33,7 @@ void vertex() {
 	} else {
 		q = p + (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * s;
 	}
+	v_a *= smoothstep(1.2, 3.0, distance(p, INV_VIEW_MATRIX[3].xyz));      // nothing sails past right in front of the lens
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(q, 1.0);
 }
 

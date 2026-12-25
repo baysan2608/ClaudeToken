@@ -2,7 +2,7 @@
 """Build the dressed Quarter Court mesh from the collision map and bake its light.
 
   tools/blender_env/build_court.sh              dump ArenaMap, build, bake (about 3-6 min on 4 cores)
-  tools/blender_env/build_court.sh --quick      few bake samples, for layout work
+  tools/blender_env/build_court.sh --quick      few bake samples; --mesh-only no bake at all: both for layout work
 Outputs game/assets/environment/court_lab.glb (merged by zone and material) and game/assets/textures/court_lab_light.png
 (floor light: R sky visibility, G sun bounce, B lamp light) and court_lab_wear.png (R wear, G damp and moss, B dust drift).
 The floor inlay is drawn by build_inlay.py.
@@ -22,12 +22,12 @@ from texlib import ROOT, gauss, lerp, save, smooth, spectral, srgb, to_lin
 from scipy import ndimage as ndi
 from build_vista import SUN
 
-QUICK = "--quick" in sys.argv
+QUICK, MESH_ONLY = "--quick" in sys.argv, "--mesh-only" in sys.argv
 ENV_DIR = os.path.join(ROOT, "game", "assets", "environment")
 NAME = "court_lab"
 FLOOR_EXT = 17.0          # the floor maps cover +-17 m
 ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
-       "floor": "A89A80", "paving": "A89A80", "foliage": "5A6238", "cloth": "8A7A68"}
+       "floor": "A89A80", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68"}
 NO_BAKE = {"shadow", "lamp"}
 NO_OCCLUDE = {"shadow", "lamp", "flow", "cloth", "foliage"}
 
@@ -217,8 +217,11 @@ def main():
     for (z, m), p in kit.parts.items():
         tot[z] = tot.get(z, 0) + sum(len(f) for f in p.f)
     print("triangles", tot, "sum", sum(tot.values()), "surfaces", len(kit.parts), flush=True)
-    light, floor = bake_light(kit, marks)
-    floor_maps(A, floor)
+    if MESH_ONLY:
+        light = {}
+    else:
+        light, floor = bake_light(kit, marks)
+        floor_maps(A, floor)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     mats = {}

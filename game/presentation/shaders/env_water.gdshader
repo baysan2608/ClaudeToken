@@ -73,8 +73,13 @@ void fragment() {
 	// broken glitter: small steep facets that lean towards the sun, grouped into streaks by the swell
 	float lean = dot(n1 + n2, normalize(sun_dir.xz));
 	float away = smoothstep(5.0, 15.0, dist);              // far ripples average out, so fewer and softer ones have to do
-	float facet = smoothstep(mix(0.125, 0.050, away), mix(0.19, 0.105, away), lean) * smoothstep(-0.01, 0.05, dot(n0, normalize(sun_dir.xz)));
-	glint += sun_glow * facet * mix(1.7, 0.75, away) * sun_disc;
+	// a finer octave, squeezed along the view, cuts each facet into short soft sparks a few centimetres long
+	vec2 vd = normalize(v.xz + 1e-4);
+	vec2 fp = vec2(dot(p, vd) * 0.9, dot(p, vec2(-vd.y, vd.x)) * 2.6);
+	float spark = motion > 0.0 ? texture(ripple_tex, fp * 1.15 + vec2(0.05, 0.031) * t).b : 0.5;
+	float facet = smoothstep(mix(0.075, 0.035, away), mix(0.24, 0.13, away), lean) * smoothstep(-0.02, 0.06, dot(n0, normalize(sun_dir.xz)));
+	facet *= mix(smoothstep(0.14, 0.50, spark), 0.5, away * 0.6);
+	glint += sun_glow * facet * facet * mix(7.0, 2.6, away) * sun_disc;
 
 	// rim: a bright meniscus where the water climbs the stone, then broken foam reaching 15-20 cm out
 	vec2 dm = min(p - pool_rect.xy, pool_rect.zw - p);
@@ -97,7 +102,7 @@ void fragment() {
 	c = mix(c, cloud_lit * 0.80, foam);
 	a = max(a, foam * 0.9);
 	c += glint;
-	a = clamp(a + dot(glint, vec3(0.33)) * 0.5, 0.0, 1.0);
+	a = clamp(a + dot(glint, vec3(0.33)) * 0.22, 0.0, 1.0);
 	ALBEDO = c;
 	ALPHA = a;
 }
