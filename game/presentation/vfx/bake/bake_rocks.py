@@ -45,6 +45,11 @@ def fbm(p, f, octv=4, off=0.0):
     return noise.fractal(Vector((p[0] * f + off, p[1] * f + off * 1.7, p[2] * f - off)), 1.0, 2.0, octv, noise_basis="PERLIN_ORIGINAL")
 
 
+def smooth01(t):
+    t = min(max(t, 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
 def coords(me):
     a = np.empty(len(me.vertices) * 3)
     me.vertices.foreach_get("co", a)
@@ -57,47 +62,58 @@ def setco(me, a):
 
 
 def rock_high(seed):
-    """Convex fracture body (soft-min of planes), conchoidal scoops, bedding steps, pits and grain."""
+    """Quarried block: big fracture planes, then planar cuts struck across its corners with crisp chamfers; on top bedding steps, a few
+    hairline fractures and grain. No round scoops: they read as sockets and carved clay."""
     rng = np.random.default_rng(seed)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=7, radius=1.0)
     ob = bpy.context.object
     me = ob.data
     d = coords(me)
     d /= np.linalg.norm(d, axis=1, keepdims=True)
-    n = []
-    while len(n) < 11:      # well spread fracture planes: confident big facets, no slivers
-        c = rng.normal(size=3); c /= np.linalg.norm(c)
-        if all(c @ q < 0.72 for q in n):
-            n.append(c)
-    n = np.array(n)
-    dist = rng.uniform(0.70, 0.98, len(n))
-    sq = np.array([rng.uniform(1.02, 1.16), rng.uniform(0.92, 1.06), rng.uniform(0.80, 0.92)])
+
+    def spread(count, lim, seedn):
+        while len(seedn) < count:
+            c = rng.normal(size=3); c /= np.linalg.norm(c)
+            if all(c @ q < lim for q in seedn):
+                seedn.append(c)
+        return seedn
+    n = spread(9, 0.62, [])
+    dist = list(rng.uniform(0.72, 0.98, len(n)))
+    sq = np.array([rng.uniform(1.04, 1.20), rng.uniform(0.90, 1.05), rng.uniform(0.78, 0.92)])
     dd = d / sq
-    r = dist[None, :] / np.maximum(dd @ n.T, 1e-3)
-    k = 26.0
-    rad = -np.log(np.exp(-k * np.minimum(r, 1.35)).sum(1) + math.exp(-k * 1.22)) / k
-    p = d * rad[:, None]
-    # conchoidal flakes struck off the edges
-    for _ in range(9):
-        c = rng.normal(size=3); c /= np.linalg.norm(c)
-        j = np.argmax(d @ c)
-        R = rng.uniform(0.28, 0.6)
-        o = p[j] * 1.0 + c * R * rng.uniform(0.62, 0.84)
-        v = p - o
-        l = np.linalg.norm(v, axis=1)
-        m = l < R
-        p[m] = o + v[m] / l[m][:, None] * R
+
+    def body(ns, ds, k):
+        r = np.array(ds)[None, :] / np.maximum(dd @ np.array(ns).T, 1e-3)
+        m = np.minimum(r, 1.6)
+        lo = m.min(1, keepdims=True)
+        return (lo[:, 0] - np.log(np.exp(-k * (m - lo)).sum(1)) / k)
+    rad = body(n, dist, 70.0)
+    for _ in range(8):      # corner cuts: take the farthest corner that is left and slice it off flat
+        cand = dd * rad[:, None]
+        ln = np.linalg.norm(cand, axis=1)
+        c = cand[np.argmax(ln * rng.uniform(0.86, 1.0, len(ln)))]
+        l = np.linalg.norm(c); c = c / l + rng.normal(0, 0.16, 3); c /= np.linalg.norm(c)
+        n.append(c); dist.append(l * rng.uniform(0.80, 0.90))
+        rad = body(n, dist, 70.0)
+    for _ in range(26):     # spalls: small flat chips knocked off the remaining edges, so no edge runs clean
+        cand = dd * rad[:, None]
+        ln = np.linalg.norm(cand, axis=1)
+        c = cand[np.argmax(ln * rng.uniform(0.70, 1.0, len(ln)))]
+        l = np.linalg.norm(c); c = c / l + rng.normal(0, 0.10, 3); c /= np.linalg.norm(c)
+        n.append(c); dist.append(l * rng.uniform(0.935, 0.975))
+        rad = body(n, dist, 90.0)
+    p = d * np.minimum(rad, 1.35)[:, None]
     bed = rng.normal(size=3) * [0.4, 0.4, 1.0]; bed /= np.linalg.norm(bed)
     out = p.copy()
     off = seed * 3.7
     for i in range(len(p)):
         q = p[i]
-        h = q @ bed * 6.5 + fbm(q, 1.6, 3, off) * 1.6
+        h = q @ bed * 5.0 + fbm(q, 1.2, 2, off) * 1.0
         step = (h - math.floor(h))
-        s = 0.036 * (min(step * 5.0, 1.0) - 0.5) * (0.35 + max(0.0, fbm(q, 1.3, 2, off + 9)) * 1.6)
-        c = noise.voronoi(Vector(q * 1.75) + Vector((off, 0, 0)))[0]
-        crack = -0.055 * math.exp(-((c[1] - c[0]) / 0.035) ** 2) * min(1.0, max(0.0, fbm(q, 1.1, 2, off + 4) * 5.0))
-        g = 0.045 * fbm(q, 2.6, 4, off + 2) + 0.013 * fbm(q, 13.0, 3, off + 6)
+        s = 0.044 * (min(step * 9.0, 1.0) - 0.5) * smooth01(fbm(q, 1.1, 2, off + 9) * 3.0 + 0.25)      # ledges along the bedding, in places
+        c = noise.voronoi(Vector(q * 1.25) + Vector((off, 0, 0)))[0]
+        crack = -0.030 * math.exp(-((c[1] - c[0]) / 0.016) ** 2) * smooth01(fbm(q, 1.0, 2, off + 4) * 4.0 - 0.6)
+        g = 0.020 * fbm(q, 2.2, 3, off + 2) + 0.016 * fbm(q, 7.0, 3, off + 6) + 0.007 * fbm(q, 28.0, 2, off + 7)
         out[i] = q + d[i] * (s + crack + g)
     out /= np.linalg.norm(out, axis=1).mean()
     setco(me, out)

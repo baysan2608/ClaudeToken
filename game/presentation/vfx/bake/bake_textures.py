@@ -109,15 +109,14 @@ def lava_crust():
     f3 = np.exp(-(np.maximum(d3, 0) / 0.16) ** 1.0) * (0.10 + 0.42 * smooth(0.55, 0.95, id2))
     order = np.maximum(np.maximum(f1, f2), f3) + 0.10 * patch + 0.035 * fft_noise(n, 24, 1.8, 8, 128)
     order = equalise(ndi.gaussian_filter(order, 0.7, mode="wrap"))
-    # relief: slabs with rolled edges, ropy folds in some plates, cindery rubble in others
+    # relief: solid slabs with a raised, rolled lip along every rift, tilted a little against each other, clinkery grain on
+    # top. Nothing directional: long folds read as wood grain once the rock is cold.
     y, x = np.meshgrid(np.arange(n) / n, np.arange(n) / n, indexing="ij")
-    ang = (id1 * 2.2 - 1.1) + (id2 - 0.5) * 0.5
-    ph = (x * np.cos(ang) + y * np.sin(ang)) * 46 + (fft_noise(n, 31, 3.0, 1, 10) - 0.5) * 26
-    ropes = np.abs(np.sin(ph)) ** 0.7
-    rough = fft_noise(n, 32, 1.7, 6, 200)
-    ropy = smooth(0.35, 0.6, id1)
-    slab = smooth(0.0, 0.16, d1) * 0.32 + smooth(0.0, 0.2, d2) * 0.22 + smooth(0, 0.25, d3) * 0.08
-    h = slab + (id2 - 0.5) * 0.12 + ropes * ropy * 0.15 + rough * (0.26 - 0.10 * ropy)
+    lip = np.exp(-((d1 - 0.15) / 0.07) ** 2) * 0.16 + np.exp(-((d2 - 0.17) / 0.08) ** 2) * 0.11
+    knob = np.maximum(fft_noise(n, 31, 2.0, 8, 60) - 0.45, 0) ** 0.8
+    rough = fft_noise(n, 32, 1.5, 10, 230)
+    slab = smooth(0.0, 0.11, d1) * 0.36 + smooth(0.0, 0.13, d2) * 0.24 + smooth(0, 0.22, d3) * 0.10
+    h = slab + lip + (id2 - 0.5) * 0.20 + (id1 - 0.5) * 0.12 + knob * 0.16 + rough * 0.15
     tone = 0.55 * id2 + 0.45 * fft_noise(n, 33, 2.0, 2, 60)
     sw = (fft_noise(n, 41, 3.0, 1, 8) - 0.5)
     streak = fft_noise(n, 42, 2.2, 2, 90, (0.35, 1.7))
@@ -356,7 +355,10 @@ def marks():
             ray = fft_noise(t, 760 + v, 2.0, 2, 40)
             pol = ndi.map_coordinates(ray, [((th + np.pi) / (2 * np.pi) * t) % t, r * 26], order=1, mode="grid-wrap")
             rr = r + (lo - 0.5) * 0.35 + (pol - 0.5) * 0.42 * smooth(0.1, 0.6, r)
-            cov = smooth(0.86, 0.22, rr) * (0.72 + 0.4 * mid) * fade
+            # burnt patches break up into crumbs of soot toward the edge instead of blurring out
+            crumb = fft_noise(t, 770 + v, 1.7, 5, 110)
+            heart = smooth(0.95, 0.15, rr)
+            cov = smooth(0.20, 0.50, heart * 0.95 + (crumb - 0.5) * 0.85) * (0.45 + 0.55 * heart) * (0.62 + 0.5 * mid) * fade
             aux = np.clip(smooth(0.62, 0.30, rr + (hi - 0.5) * 0.3) * smooth(0.35, 0.75, mid), 0, 1)
             h = 0.25 * hi + 0.2 * mid
         elif kind == "wet":
