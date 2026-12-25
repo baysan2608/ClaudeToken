@@ -14,6 +14,7 @@ const BODY_FADE := 1.9                 # m of hip height at which the body's is
 const OVER := 0.012                    # m above the floor
 
 var dark := PackedFloat32Array([0.0, 0.0, 0.0])      # left foot, right foot, body: as last placed
+var reach := PackedVector2Array([FOOT, FOOT, Vector2(BODY, BODY)])       # the same: half width and length, m
 
 
 func _init() -> void:
@@ -56,5 +57,6 @@ func place(at: Vector3, feet: PackedVector3Array, ahead: PackedVector3Array, gro
 
 func _spot(i: int, c: Vector3, f: Vector3, half: Vector2, k: float) -> void:
 	dark[i] = k
+	reach[i] = half
 	multimesh.set_instance_transform(i, Transform3D(Basis(Vector3(f.z, 0.0, -f.x) * half.x, Vector3.UP, f * half.y), c))
 	multimesh.set_instance_custom_data(i, Color(k, 0.0, 0.0))

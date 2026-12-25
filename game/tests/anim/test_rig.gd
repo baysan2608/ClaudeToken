@@ -582,9 +582,12 @@ func test_contact_shadow_follows_the_feet() -> void:
 	st.h.it(p).move = Vector3.ZERO
 	st.run(30)
 	var standing := g.dark[2]
+	var spot := standing * g.reach[2].x * g.reach[2].y
 	_down_blow(p.forward())
 	st.run(48)
-	check(g.dark[2] > standing + 0.2, "a body on the floor darkens it (%.2f, standing %.2f)" % [g.dark[2], standing])
+	# The deep earth stance is dark underneath as well: a lying body is darker still, and over nearly twice the area.
+	var lying := g.dark[2] * g.reach[2].x * g.reach[2].y
+	check(g.dark[2] > standing + 0.05 and lying > spot * 1.7, "a body on the floor darkens it (%.2f, standing %.2f; in all %.2f and %.2f)" % [g.dark[2], standing, lying, spot])
 	_done()
 
 
