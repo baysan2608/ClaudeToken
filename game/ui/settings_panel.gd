@@ -593,9 +593,10 @@ func _rebuild_lists() -> void:
 	_lists_stale = false
 	_clear(_practice_box)
 	_clear(_path_box)
-	var pr := PracticePage.new(_practice_items, progress, _u, _columns())
+	var pr := PracticePage.new(_practice_items, progress, _u, _columns(), settings)
 	pr.chosen.connect(_on_practice_chosen)
 	pr.difficulty_picked.connect(_on_level)
+	pr.place_picked.connect(_on_place)
 	pr.lab_mode_picked.connect(func(on: bool) -> void: ui_sound.emit("ui_tap"); lab_mode_changed.emit(on))
 	_practice_box.add_child(pr)
 	_path_page = null
@@ -798,6 +799,15 @@ func _on_practice_chosen(id: Variant) -> void:
 	ui_sound.emit("ui_select")
 	close_panel()
 	practice_selected.emit(id)
+
+
+## Free practice's court and light: used by the next free play that starts.
+func _on_place(court: String, light: String) -> void:
+	ui_sound.emit("ui_tap")
+	settings.court = court
+	settings.light = light
+	settings.changed.emit()
+	_queue_save()
 
 
 func _on_quit() -> void:

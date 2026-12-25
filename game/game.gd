@@ -263,7 +263,8 @@ func load_scenario(id: String) -> void:
 	if not _keep_stage and world != null:
 		_step_quality_up()
 	FightSpeed.new_fight(id)
-	var r := Scenarios.build(id, progress, _seed)
+	var place := settings.place_for(id)      # free practice: the chosen court and light
+	var r := Scenarios.build(id, progress, _seed, place.get("arena", ""))
 	if not _keep_stage:
 		_asked_id = id
 	scenario_id = r.def.id
@@ -281,7 +282,7 @@ func load_scenario(id: String) -> void:
 	intents.clear()
 	if not _keep_stage:
 		if "theme" in arena_view:
-			var look_name := String(scen_def.get("theme", ""))
+			var look_name := String(place.get("theme", scen_def.get("theme", "")))
 			arena_view.set("theme", look_name if look_name != "" else "dusk")
 		_effects_quality()
 		arena_view.build(world.arena, quality)

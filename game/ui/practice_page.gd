@@ -7,6 +7,7 @@ extends VBoxContainer
 signal chosen(id: Variant)
 signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
+signal place_picked(court: String, light: String)
 
 const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
@@ -21,7 +22,8 @@ var _small := false
 
 
 ## `progress` may be null (no level and no lab switch then). `columns`: how many full cards fit side by side.
-func _init(items: Array[Dictionary], progress: Progression, u: float, columns: int) -> void:
+## `settings`: where free practice's court and light are kept (null: no choice of either).
+func _init(items: Array[Dictionary], progress: Progression, u: float, columns: int, settings: GameSettings = null) -> void:
 	_u = u
 	_small = columns < 2
 	add_theme_constant_override("separation", int(1.2 * u))
@@ -48,6 +50,8 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
 		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
+		if g == "Free play" and settings != null:
+			add_child(_place_row(settings, columns > 1))
 	if progress != null:
 		add_child(MenuWidgets.section("Lab", u))
 		var lab := CheckButton.new()
@@ -70,6 +74,29 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	h.add_child(l)
 	h.add_child(MenuWidgets.segments(Rivals.LEVEL_NAMES, level, u, on_pick))
 	return h
+
+
+## "Court: Terrace | Cistern" and "Light: Dusk | Storm", for the two free play cards above.
+func _place_row(settings: GameSettings, wide: bool) -> BoxContainer:
+	var u := _u
+	var box: BoxContainer = MenuWidgets.hbox(3.0 * u) if wide else MenuWidgets.vbox(0.8 * u)
+	box.name = "Place"
+	for q: Array in [["Court", GameSettings.COURT_NAMES, GameSettings.COURTS.find(settings.court)],
+			["Light", GameSettings.LIGHT_NAMES, GameSettings.LIGHTS.find(settings.light)]]:
+		var h := MenuWidgets.hbox(1.6 * u)
+		h.name = q[0]
+		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var l := MenuWidgets.label(q[0], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_BODY, u), UiStyle.INK)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.custom_minimum_size.x = 8.0 * u
+		h.add_child(l)
+		var court: bool = q[0] == "Court"
+		var seg := MenuWidgets.segments(q[1], q[2], u, func(i: int) -> void:
+			place_picked.emit(GameSettings.COURTS[i] if court else settings.court, settings.light if court else GameSettings.LIGHTS[i]))
+		seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(seg)
+		box.add_child(h)
+	return box
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.

@@ -506,3 +506,47 @@ func test_card_shows_the_capped_medal_and_what_opened() -> void:
 	d = hud.match_hud.result_data()
 	check_eq([d.medal, d.scale.line], ["silver", "Gold needs full fight speed"], "below full speed: silver, and why")
 	FightSpeed.reset()
+
+
+# ------------------------------------------------------------------ free practice
+
+func test_free_practice_takes_the_chosen_court_and_light() -> void:
+	settings.court = "cistern"
+	settings.light = "storm"
+	check_eq(settings.save(), OK, "saved")
+	var back := GameSettings.load_from(TEST_CFG)
+	check_eq([back.court, back.light], ["cistern", "storm"], "and read back")
+	back.court = "nowhere"
+	back.light = "noon"
+	check_eq([back.court, back.light], ["lab", "dusk"], "a broken value: the default")
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	host.root.add_child(g)
+	track(g)
+	g.progress = Progression.scratch()
+	g.load_scenario("spar")
+	check_eq([g.world.arena.id, g.arena_view.theme], ["cistern", "storm"], "Free Spar there")
+	g.load_scenario("molten_exchange")
+	check_eq(g.world.arena.id, "cistern", "the other free play too")
+	g.load_scenario("duel_mason")
+	check_eq([g.world.arena.id, g.arena_view.theme], ["lab", "dusk"], "a duel keeps its own")
+	for sc: String in SCREENS:
+		var vp := make_screen(sc)
+		var p := SettingsPanel.new()
+		p.settings = settings
+		p.progress = Progression.scratch()
+		vp.add_child(p)
+		p.set_practice_items(Scenarios.practice_items(p.progress))
+		p.open_page(SettingsPanel.Page.PRACTICE)
+		for i in 4:
+			await host.process_frame
+		var row := p._practice_box.find_child("Place", true, false) as BoxContainer
+		check(row != null, "%s: the choice is under Free play" % sc)
+		var buttons := row.find_children("", "Button", true, false)
+		check_eq(buttons.size(), 4, "%s: two courts and two lights" % sc)
+		for b: Button in buttons:
+			check(b.size.y >= 7.0 * minf(UiScale.ui_unit(vp), UiScale.px_per_mm(vp)) - 0.5 and b.get_global_rect().end.x <= p._card.get_global_rect().end.x + 0.5,
+				"%s: '%s' is a thumb high and inside the menu (%s)" % [sc, b.text, b.get_global_rect()])
+		(buttons[0] as Button).pressed.emit()
+		check_eq(settings.court, "lab", "%s: a tap chooses" % sc)
+		settings.court = "cistern"
+		p.close_panel()

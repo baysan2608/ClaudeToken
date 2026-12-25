@@ -76,6 +76,18 @@ var fight_speed: float = 1.0:
 		fight_speed = best
 var guard_tap: bool = false
 var tech_tap: bool = false
+## Free practice (Practice > Free play): the court and the light over it.
+const COURTS: Array[String] = ["lab", "cistern"]
+const COURT_NAMES: Array[String] = ["Terrace", "Cistern"]
+const LIGHTS: Array[String] = ["dusk", "storm"]      # ArenaView.THEMES
+const LIGHT_NAMES: Array[String] = ["Dusk", "Storm"]
+const FREE_PLAY: Array[String] = ["spar", "molten_exchange"]
+var court: String = "lab":
+	set(v):
+		court = v if v in COURTS else COURTS[0]
+var light: String = "dusk":
+	set(v):
+		light = v if v in LIGHTS else LIGHTS[0]
 ## First-run coach still to be shown (the coach switches it off when it is finished or skipped).
 var coach_hints: bool = true
 
@@ -120,6 +132,8 @@ static func load_from(path: String = PATH) -> GameSettings:
 	s.fight_speed = _f(cfg, "assist", "fight_speed", s.fight_speed)
 	s.guard_tap = _b(cfg, "assist", "guard_tap", s.guard_tap)
 	s.tech_tap = _b(cfg, "assist", "tech_tap", s.tech_tap)
+	s.court = str(cfg.get_value("practice", "court", s.court))
+	s.light = str(cfg.get_value("practice", "light", s.light))
 	s.show_debug = _b(cfg, "debug", "show_debug", s.show_debug)
 	s.coach_hints = _b(cfg, "help", "coach_hints", s.coach_hints)
 	return s
@@ -135,8 +149,14 @@ func save(path: String = "") -> int:
 			"reduced_motion": reduced_motion, "slowmo_assist": slowmo_assist},
 		"sound": {"music_volume": music_volume, "sfx_volume": sfx_volume},
 		"assist": {"fight_speed": fight_speed, "guard_tap": guard_tap, "tech_tap": tech_tap},
+		"practice": {"court": court, "light": light},
 		"debug": {"show_debug": show_debug},
 		"help": {"coach_hints": coach_hints}})
+
+
+## The court and light a scenario is played in instead of its own: {} for everything but free practice.
+func place_for(scenario_id: String) -> Dictionary:
+	return {"arena": court, "theme": light} if scenario_id in FREE_PLAY else {}
 
 
 ## Persist the shared instance.
@@ -164,6 +184,8 @@ func reset_to_defaults() -> void:
 	fight_speed = 1.0
 	guard_tap = false
 	tech_tap = false
+	court = "lab"
+	light = "dusk"
 	coach_hints = true
 	changed.emit()
 
@@ -188,6 +210,8 @@ func copy_from(o: GameSettings) -> void:
 	fight_speed = o.fight_speed
 	guard_tap = o.guard_tap
 	tech_tap = o.tech_tap
+	court = o.court
+	light = o.light
 	coach_hints = o.coach_hints
 
 
@@ -212,6 +236,8 @@ func equals(o: GameSettings) -> bool:
 		and is_equal_approx(fight_speed, o.fight_speed)
 		and guard_tap == o.guard_tap
 		and tech_tap == o.tech_tap
+		and court == o.court
+		and light == o.light
 		and coach_hints == o.coach_hints
 	)
 
