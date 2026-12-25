@@ -54,7 +54,7 @@ const BASE_DEFS := {
 	"fire_attack": {"module": "fire", "element": 2, "startup": 0.10, "active": 0.08, "recovery": 0.22,
 		"heavy_min": 0.40, "cancel": 0.3, "cancel_heavy": 0.55, "cost_hu": 60.0, "heavy_cost_hu": 160.0,
 		"range": 4.6, "cone": 18.0, "heavy_range": 6.5, "heavy_cone": 26.0,
-		"damage": 7.0, "balance": 10.0, "heavy_damage": 17.0, "heavy_balance": 30.0,
+		"damage": 7.0, "balance": 10.0, "heavy_damage": 15.0, "heavy_balance": 30.0,
 		"heat": 60.0, "heavy_heat": 160.0, "lightning_min": 0.65,
 		"anim": "fire_jab", "anim_charge": "fire_charge", "anim_active": "fire_release"},
 	"lightning": {"module": "fire", "element": 2, "startup": 0.0, "active": 0.12, "recovery": 0.40, "cancel": 0.6,

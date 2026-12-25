@@ -249,3 +249,21 @@ func test_both_sides_seek_the_exchange() -> void:
 	check(n.molten * per >= 1.5, "stone is melted and poured (%.1f a minute)" % (n.molten * per))
 	check(n.returned * per >= 1.0, "matter goes back (%.1f a minute)" % (n.returned * per))
 	check(n.current >= 1, "the current finds its way (%d)" % n.current)
+
+
+## However good the dice are, a rival takes a breath after three plays.
+func test_no_phrase_is_longer_than_three_plays() -> void:
+	_setup(E, F, 8.0)
+	var ai := AiBrain.new(h.w, o, Rivals.ai_cfg("ember", 2), 3)
+	ai.cfg.combo = 1.0
+	ai.begin_round()
+	ai._t = 10.0
+	ai._spent = "flare"
+	for k in CombatWorld.CHAIN_MAX as int:
+		ai._after_play(p, 3.0)
+		if ai._chain == "":
+			check(ai._phrase == 1 and k == AiBrain.PHRASE - 1 and ai._next_attack > ai._t, "a pause after %d" % (k + 1))
+			return
+		ai._spent = ai._chain
+		ai._chain = ""
+	check(false, "no end to it")

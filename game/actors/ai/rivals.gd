@@ -122,8 +122,8 @@ const LEVELS := [
 ## every level. Judgement and rhythm only, as in LEVELS; docs/BALANCE.md says what it was measured with.
 const PITCH := {
 	"mason": [{"openings": 1.3, "tempo": 1.2}, {"lapse": 1.4, "openings": 1.6, "counter": 0.75}, {"lapse": 3.0, "openings": 2.0, "tempo": 1.2, "counter": 0.85}],
-	"tide": [{}, {"lapse": 1.5, "openings": 1.8, "tempo": 1.15}, {"lapse": 4.5, "openings": 2.4, "tempo": 1.45, "counter": 0.8}],
-	"ember": [{}, {"lapse": 1.5, "openings": 2.0, "tempo": 1.5, "combo": 0.8}, {"lapse": 3.5, "openings": 2.4, "tempo": 1.6, "counter": 0.85}],
+	"tide": [{}, {"lapse": 1.2, "openings": 1.3}, {"lapse": 4.5, "openings": 2.4, "tempo": 1.45, "counter": 0.8}],
+	"ember": [{}, {"lapse": 1.35, "openings": 1.7, "tempo": 1.35, "combo": 0.85}, {"lapse": 3.5, "openings": 2.4, "tempo": 1.6, "counter": 0.85}],
 	"vane": [{}, {"lapse": 1.4, "tempo": 0.68, "openings": 0.8}, {"lapse": 2.5, "openings": 1.8, "tempo": 1.3, "counter": 0.85}],
 	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.2, "tempo": 0.85}],
 }
