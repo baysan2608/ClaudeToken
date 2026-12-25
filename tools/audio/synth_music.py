@@ -1,231 +1,58 @@
 #!/usr/bin/env python3
-"""Fourfold music and ambience synthesiser.
+"""Fourfold score synthesiser: renders the written music of score.py with the models of instruments.py.
 
-Writes game/assets/audio/music/*.ogg plus music.json, all from scratch (oscillators, modal banks, filtered noise).
+Writes game/assets/audio/music/*.ogg plus music.json, all from scratch.
 
-    python3 tools/audio/synth_music.py                  # everything (about 1 min)
-    python3 tools/audio/synth_music.py --only drums victory
-    python3 tools/audio/synth_music.py --wav DIR        # also keep the uncompressed renders (for analysis)
+    python3 tools/audio/synth_music.py                       # everything, four processes (about 3 min)
+    python3 tools/audio/synth_music.py --only court_lead victory
+    python3 tools/audio/synth_music.py --wav DIR             # also keep uncompressed renders (analyze_music.py, preview.py)
+    python3 tools/audio/synth_music.py --check               # only the composition rules
 
-Needs numpy, scipy and ffmpeg with libvorbis. Encoding uses the bit-exact flags, so two runs give identical files.
+Needs numpy, scipy and ffmpeg with libvorbis. Encoding is bit-exact, so two runs give identical files.
 
-The score of the Quarter Court
-------------------------------
-90 BPM, 4/4, 16 bars (42.667 s, exactly 1 881 600 samples), modal on D with no third (D E G A C, plus an E-flat
-rub in the tension layer). Four stems of identical length that loop sample-exactly and stack:
+    court_*     the Quarter Court: 90 BPM, 40 bars, bamboo flute and plucked zither over frame drums
+    cistern_*   the Cistern: 72 BPM in 12/8, 32 bars, struck dulcimer and viol over barrel drums, bowls and a wet room
+    theme_*     title and menus: 60 BPM, 20 bars
+    ending      credits: 58 s, plays once
+    stingers    1 to 2 s each, on notes that sit in every set (D E G A C)
 
-    bed      low drone, sparse bronze bowls, isolated plucked strings, a faint frame-drum breath
-    pulse    frame-drum heartbeat, muted plucked ostinato, wood ticks
-    drums    full frame-drum / clapper / stone pattern with fills
-    tension  bowed-string tremolo and risers, marcato low bows, grit sixteenths, bronze swells
-
-Every event and every reverb tail wraps around the loop end, so the seam is periodic by construction.
+A set is six stems of one length that loop sample-exactly: bed, pulse, drums, tension, lead, alt. MusicDirector decides
+at run time which sound. Every event and every reverb tail wraps around the loop end, so the seam is periodic.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing as mp
+import os
 import subprocess
 import sys
+import time
 import wave
 import zlib
 from pathlib import Path
 
-import numpy as np
-from scipy import signal
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")      # one worker per stem is parallel enough
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
+import numpy as np  # noqa: E402
+from scipy import signal  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import synth_sfx as S  # noqa: E402  (shared primitives; importing does not render anything)
+import instruments as I  # noqa: E402
+import meters as M  # noqa: E402
+import score as W  # noqa: E402
+import synth_sfx as S  # noqa: E402
 from analyze_sfx import loudest  # noqa: E402
 
 SR = S.SR
-TWO_PI = S.TWO_PI
 OUT = Path(__file__).resolve().parents[2] / "game" / "assets" / "audio" / "music"
-
-BPM = 90
-BEATS_PER_BAR = 4
-BARS = 16
-BEAT = SR * 60 // BPM           # 29 400 samples
-BAR = BEAT * BEATS_PER_BAR
-LOOP_N = BAR * BARS             # 1 881 600 samples
-LOOP_S = LOOP_N / SR
-
-# pitches (Hz)
-D2, A2, C3, D3, E3, G3, A3 = 73.42, 110.00, 130.81, 146.83, 164.81, 196.00, 220.00
-C4, D4, EB4, E4, G4, A4, BB4 = 261.63, 293.66, 311.13, 329.63, 392.00, 440.00, 466.16
-D5, E5, A5 = 587.33, 659.26, 880.00
+ROLES = ("bed", "pulse", "drums", "tension", "lead", "alt")
+ns, tarr, hz = I.ns, I.tarr, W.hz
 
 
 def rng(name: str) -> np.random.Generator:
-    return np.random.default_rng([S.MASTER_SEED, zlib.crc32(("music:" + name).encode())])
-
-
-def ns(t: float) -> int:
-    return int(round(t * SR))
-
-
-def tarr(n: int) -> np.ndarray:
-    return np.arange(n) / SR
-
-
-def fade_tail(x, sec=0.03):
-    k = min(ns(sec), len(x) // 2)
-    x[-k:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(k) / k)
-    return x
-
-
-def bp(x, lo, hi, order=2):
-    return S.filt(x, "bp", (lo, hi), order)
-
-
-def lp(x, fc, order=2):
-    return S.filt(x, "lp", fc, order)
-
-
-def hp(x, fc, order=2):
-    return S.filt(x, "hp", fc, order)
-
-
-# ---------------------------------------------------------------------------
-# instruments (mono, one event each)
-# ---------------------------------------------------------------------------
-
-MEMBRANE = np.array([1.0, 1.593, 2.136, 2.296, 2.653, 2.917, 3.501])
-
-
-def frame_drum(r, f0, strike="doum", vel=1.0):
-    """Struck skin: circular-membrane modes with a tension pitch glide, plus the hand/beater slap."""
-    n = ns(1.3 if strike == "doum" else 0.6)
-    t = tarr(n)
-    if strike == "doum":
-        amps = [0.85, 0.62, 0.40, 0.32, 0.22, 0.16, 0.10]
-        taus = [0.30, 0.19, 0.15, 0.13, 0.11, 0.085, 0.07]
-        slap = bp(S.white(r, n), 260, 2600) * np.exp(-t / 0.016) * 0.8 + bp(S.white(r, n), 1800, 5000) * np.exp(-t / 0.004) * 0.3
-    elif strike == "tek":
-        amps = [0.16, 0.55, 0.45, 0.55, 0.40, 0.34, 0.26]
-        taus = [0.10, 0.085, 0.075, 0.065, 0.055, 0.048, 0.04]
-        slap = bp(S.white(r, n), 1700, 7000) * np.exp(-t / 0.006) * 0.75
-    else:   # ghost finger tap
-        amps = [0.10, 0.25, 0.22, 0.30, 0.22, 0.18, 0.12]
-        taus = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.022]
-        slap = bp(S.white(r, n), 1200, 5000) * np.exp(-t / 0.004) * 0.45
-    glide = 1.0 + 0.09 * vel * np.exp(-t / 0.022)
-    base = TWO_PI * np.cumsum(f0 * glide) / SR
-    y = np.zeros(n)
-    for ratio, a, tau in zip(MEMBRANE, amps, taus):
-        y += a * np.sin(ratio * base + r.uniform(-0.3, 0.3)) * np.exp(-t / (tau * (0.9 + 0.2 * r.random())))
-    y = np.tanh(2.2 * y) / np.tanh(2.2)
-    y = (y + slap * (0.6 + 0.4 * vel)) * (1 - np.exp(-t / 0.0007))
-    return fade_tail(y * vel, 0.08)
-
-
-def wood(r, f, vel=1.0):
-    """Wooden block / clapper: three short inharmonic modes and a dry click."""
-    n = ns(0.25)
-    t = tarr(n)
-    y = np.zeros(n)
-    for ratio, a, tau in ((1.0, 1.0, 0.040), (2.57, 0.45, 0.018), (4.9, 0.2, 0.008)):
-        y += a * np.sin(TWO_PI * f * ratio * t) * np.exp(-t / tau)
-    y += 0.5 * bp(S.white(r, n), 1800, 6500) * np.exp(-t / 0.0022)
-    return fade_tail(y * (1 - np.exp(-t / 0.0003)) * vel)
-
-
-def stone(r, f, vel=1.0):
-    """Two struck stones: brittle inharmonic partials with grit."""
-    n = ns(0.3)
-    t = tarr(n)
-    y = np.zeros(n)
-    for ratio, a, tau in ((1.0, 1.0, 0.030), (2.31, 0.6, 0.022), (3.87, 0.35, 0.012), (5.9, 0.2, 0.008)):
-        y += a * np.sin(TWO_PI * f * ratio * (1 + r.uniform(-0.01, 0.01)) * t + r.uniform(0, 6)) * np.exp(-t / tau)
-    y += 0.6 * bp(S.white(r, n), 2500, 9000) * np.exp(-t / 0.003)
-    return fade_tail(y * (1 - np.exp(-t / 0.0003)) * vel)
-
-
-def grain(r, vel=1.0, lo=3500, hi=9000):
-    """A tiny scrape of grit (shaker-like sixteenth)."""
-    n = ns(0.09)
-    t = tarr(n)
-    env = (1 - np.exp(-t / 0.006)) * np.exp(-t / 0.018)
-    return fade_tail(bp(S.white(r, n), lo, hi) * env * vel)
-
-
-def pluck(r, f, vel=1.0, tau=0.9, pos=0.17, bright=1.0):
-    """Plucked gut-like string on a wooden body (additive: harmonics with position comb and damping)."""
-    n = ns(min(6 * tau, 3.5) + 0.05)
-    t = tarr(n)
-    y = np.zeros(n)
-    for k in range(1, 28):
-        fk = k * f * np.sqrt(1 + 0.00012 * k * k)
-        if fk > 7500:
-            break
-        a = np.sin(np.pi * k * pos) / k ** 1.05 * np.exp(-k / (11.0 * bright))
-        y += a * np.sin(TWO_PI * fk * t) * np.exp(-t * (1 + 0.11 * k ** 1.45) / tau)
-    y *= 1 - np.exp(-t / 0.0015)
-    y += 0.10 * bp(S.white(r, n), 1400, 5200) * np.exp(-t / 0.004)
-    body = y + 0.9 * bp(y, 150, 300, 1) + 0.45 * bp(y, 900, 1700, 1)
-    return fade_tail(body * vel, 0.06)
-
-
-def bowed(r, f, dur, vel=1.0, att=0.5, rel=0.6, trem=0.0, f_end=None, bright=1.0):
-    """Bowed string: two slightly detuned sawtooth-like voices, bow noise, wooden-body formants. trem > 0 adds
-    irregular bow-stroke tremolo; f_end slides the pitch (riser / fall)."""
-    n = ns(dur)
-    t = tarr(n)
-    base_f = np.full(n, f)
-    if f_end is not None:
-        u = np.clip(t / dur, 0, 1)
-        base_f = f * (f_end / f) ** (u * u * (3 - 2 * u))
-    vib = 1 + 0.0042 * np.sin(TWO_PI * 5.2 * t + r.uniform(0, 6)) * np.clip((t - 0.25) / 0.6, 0, 1)
-    jit = 1 + 0.0016 * S.norm_std(lp(S.white(r, n), 9))
-    y = np.zeros(n)
-    for det in (0.9978, 1.0024):
-        ph = TWO_PI * np.cumsum(base_f * det * vib * jit) / SR + r.uniform(0, 6)
-        top = float(np.max(base_f)) * det
-        for k in range(1, 24):
-            if k * top > 8500:
-                break
-            y += np.sin(k * ph) * (1.0 / k) * np.exp(-k / (14.0 * bright))
-    noise = bp(S.white(r, n), 1800, 5200) * 0.05
-    y = y + noise * (1 + 0.6 * np.sin(TWO_PI * np.cumsum(base_f) / SR))
-    body = 0.45 * lp(y, 1500) + 0.9 * bp(y, 240, 380, 1) + 0.8 * bp(y, 600, 850, 1) + 0.55 * bp(y, 1300, 1800, 1)
-    body += 0.3 * bp(y, 2500, 3200, 1)
-    env = np.minimum(1.0, t / max(att, 1e-3))
-    env = 0.5 - 0.5 * np.cos(np.pi * env)
-    r_u = np.clip((dur - t) / max(rel, 1e-3), 0, 1)
-    env *= 0.5 - 0.5 * np.cos(np.pi * r_u)
-    if trem > 0:
-        rate = 11.0 * np.exp(0.12 * S.norm_std(lp(S.white(r, n), 3)))
-        stroke = 0.5 - 0.5 * np.cos(TWO_PI * np.cumsum(rate) / SR)
-        env = env * (1 - trem + trem * stroke ** 0.6)
-    return body * env * vel
-
-
-def bronze(r, f, vel=1.0, tau=3.0, strike=1.0):
-    """Struck bronze plate / bowl: beating partial pairs, long inharmonic ring, soft mallet."""
-    n = ns(min(tau * 3.2, 9.0))
-    t = tarr(n)
-    y = np.zeros(n)
-    for ratio, a, tm in ((1.0, 1.0, 1.0), (1.0037, 0.7, 0.9), (2.005, 0.42, 0.62), (2.414, 0.3, 0.45),
-                         (3.012, 0.22, 0.34), (4.53, 0.1, 0.2), (5.37, 0.06, 0.13)):
-        y += a * np.sin(TWO_PI * f * ratio * t + r.uniform(0, 1.0)) * np.exp(-t / (tau * tm))
-    y *= 1 - np.exp(-t / 0.004)
-    y += strike * 0.35 * lp(S.white(r, n), 1800) * np.exp(-t / 0.006)
-    return fade_tail(y * vel, 0.6)
-
-
-def bronze_swell(r, f, dur, vel=1.0):
-    """A rolled bronze plate: crescendo into a soft edge."""
-    n = ns(dur)
-    t = tarr(n)
-    y = np.zeros(n)
-    for ratio, a in ((1.0, 1.0), (2.005, 0.6), (2.414, 0.5), (3.012, 0.4), (4.53, 0.25), (5.37, 0.2),
-                     (6.8, 0.12)):
-        for det in (0.997, 1.004):
-            y += a * np.sin(TWO_PI * f * ratio * det * t + r.uniform(0, 6))
-    y += 1.4 * S.norm_std(bp(S.white(r, n), 2000, 6500))
-    roll = 0.75 + 0.25 * np.sin(TWO_PI * np.cumsum(np.linspace(7, 16, n)) / SR)
-    env = (t / dur) ** 2.6 * np.clip((dur - t) / 0.06, 0, 1)
-    return y * env * roll * vel * 0.25
+    return np.random.default_rng([S.MASTER_SEED, zlib.crc32(("score:" + name).encode())])
 
 
 # ---------------------------------------------------------------------------
@@ -234,442 +61,989 @@ def bronze_swell(r, f, dur, vel=1.0):
 
 
 class Bus:
-    """Stereo dry buffer + mono reverb send, periodic (loop=True) or open-ended."""
+    """Stereo dry buffer and a stereo send into one room; periodic (loop) or open-ended."""
 
-    def __init__(self, n: int, loop: bool):
-        self.n = n
-        self.loop = loop
+    def __init__(self, n: int, loop: bool, r):
+        self.n, self.loop, self.r = n, loop, r
         self.dry = np.zeros((2, n))
-        self.send = np.zeros(n)
+        self.send = np.zeros((2, n))
 
     def put(self, x, at: int, gain=1.0, pan=0.0, rev=0.2):
+        if not self.loop and at >= self.n:
+            return
         a = (pan + 1) * np.pi / 4
         for ch, g in enumerate((np.cos(a), np.sin(a))):
             S.add_at(self.dry[ch], x, at, gain * g * 1.3, wrap=self.loop, check=False)
-        S.add_at(self.send, x, at, gain * rev, wrap=self.loop, check=False)
+            g2 = 0.35 + 0.65 * g                       # the room hears a source from both sides
+            S.add_at(self.send[ch], x, at, gain * rev * g2, wrap=self.loop, check=False)
 
-    def add_stereo(self, left, right, gain=1.0, rev=0.2):
-        self.dry[0] += gain * left
-        self.dry[1] += gain * right
-        self.send += gain * rev * 0.5 * (left + right)
-
-    def mixdown(self, name: str, rt60=2.2, pre=0.018, damp=4200.0, wet=1.0):
-        """Stereo room: decorrelated noise IRs; circular convolution for loops so tails wrap seamlessly."""
-        r = rng(name + ":ir")
-        ln = ns(rt60 * 1.1)
-        t = tarr(ln)
+    def mixdown(self, room: str, wet=1.0) -> np.ndarray:
+        ir = I.room_ir(room)
         out = np.zeros((2, self.n))
         for ch in range(2):
-            ir = r.standard_normal(ln) * np.exp(-6.9078 * t / rt60) * (1 - np.exp(-t / 0.012))
-            ir = lp(ir, damp)
-            ir = hp(ir, 140)
-            for dt, g in ((0.011 + 0.004 * ch, 2.2), (0.023 - 0.005 * ch, 1.6), (0.041 + 0.003 * ch, 1.1)):
-                ir[ns(dt)] += g * np.sqrt(np.mean(ir ** 2)) * 12
-            ir /= np.sqrt(np.sum(ir ** 2))
-            ir = np.concatenate([np.zeros(ns(pre)), ir])
             if self.loop:
-                size = self.n
-                h = np.zeros(size)
-                h[:len(ir)] = ir
-                out[ch] = np.fft.irfft(np.fft.rfft(self.send) * np.fft.rfft(h), size)
+                h = np.zeros(self.n)
+                k = min(ir.shape[1], self.n)
+                h[:k] = ir[ch, :k]
+                out[ch] = np.fft.irfft(np.fft.rfft(self.send[ch]) * np.fft.rfft(h), self.n)
             else:
-                out[ch] = signal.fftconvolve(self.send, ir)[:self.n]
+                out[ch] = signal.fftconvolve(self.send[ch], ir[ch])[:self.n]
         return self.dry + wet * out
 
 
-def speaker_eq(x: np.ndarray, low_db: float, presence_db: float, loop: bool) -> np.ndarray:
-    """Zero-phase tilt for phone and tablet speakers: trim what they cannot reproduce, lift the slap and wood.
-    Circular for loops (stays exactly periodic)."""
+def eq(x, bells=(), low_db=0.0, low_hz=140.0, high_db=0.0, high_hz=6000.0, loop=True):
+    """Zero-phase equaliser: shelves and bells (Hz, dB, octaves). Circular for loops, so they stay periodic."""
     n = x.shape[-1]
-    size = n if loop else 1 << int(np.ceil(np.log2(n * 2)))
+    size = n if loop else 1 << int(np.ceil(np.log2(n * 1.5)))
     f = np.maximum(np.fft.rfftfreq(size, 1.0 / SR), 1.0)
-    low = 10 ** (low_db / 20 / (1 + (f / 140.0) ** 4))
-    pres = 10 ** (presence_db / 20 * np.exp(-0.5 * (np.log2(f / 1900.0) / 1.2) ** 2))
-    return np.fft.irfft(np.fft.rfft(x, size) * low * pres, size)[..., :n]
+    db = low_db / (1 + (f / low_hz) ** 4) + high_db / (1 + (high_hz / f) ** 4)
+    for fc, g, octv in bells:
+        db = db + g * np.exp(-0.5 * (np.log2(f / fc) / octv) ** 2)
+    return np.fft.irfft(np.fft.rfft(x, size) * 10 ** (db / 20), size)[..., :n]
 
 
-def finish(x: np.ndarray, loud: float, loop: bool, peak_ceiling=-4.0, hp_hz=38.0, drive=1.6, low_db=0.0,
-           presence_db=0.0) -> np.ndarray:
-    """High-pass, soft-limit and level a stereo render to a K-weighted short-window loudness."""
+def comp(x, thr_db, ratio, att=0.006, rel=0.12, loop=True, make=0.0):
+    """Feed-forward compressor, stereo linked, gain computed per millisecond. Twice around for loops."""
+    hop = 44
+    p = np.max(np.abs(x), axis=0)
+    m = len(p) // hop + 1
+    e = np.pad(p, (0, m * hop - len(p))).reshape(m, hop).max(axis=1)
+    lvl = 20 * np.log10(np.maximum(e, 1e-6))
+    want = -np.maximum(lvl - thr_db, 0) * (1 - 1 / ratio)
+    ka, kr = np.exp(-hop / SR / att), np.exp(-hop / SR / rel)
+    g, out = 0.0, np.empty(m)
+    for turn in range(2 if loop else 1):
+        for i in range(m):
+            k = ka if want[i] < g else kr
+            g = want[i] + (g - want[i]) * k
+            out[i] = g
+    gain = 10 ** ((np.interp(np.arange(x.shape[1]) / hop - 0.5, np.arange(m), out) + make) / 20)
+    return x * gain
+
+
+def ceiling(x, ceil_db):
+    """Smooth knee into a peak ceiling; only the few loudest strikes reach it."""
+    c = 10 ** (ceil_db / 20)
+    knee = c * 0.7
+    mag = np.abs(x)
+    over = mag > knee
+    y = x.copy()
+    y[over] = np.sign(x[over]) * (knee + (c - knee) * np.tanh((mag[over] - knee) / (c - knee)))
+    return y
+
+
+def peak_ride(sums, ceil_db):
+    """Gain per sample that keeps every one of the given periodic mixes under a true peak: dips 12 ms wide, nothing else."""
+    hop, n = 32, sums[0].shape[1]
+    top = np.zeros(n // hop)
+    for x in sums:
+        for ch in x:
+            up = np.abs(signal.resample_poly(np.concatenate([ch[-64:], ch, ch[:64]]), 4, 1))[256:256 + 4 * n]
+            top = np.maximum(top, up.reshape(-1, hop * 4).max(axis=1))
+    want = np.minimum(1.0, 10 ** (ceil_db / 20) / np.maximum(top, 1e-9))
+    k = 9
+    low = np.min(np.stack([np.roll(want, i) for i in range(-k, k + 1)]), axis=0)
+    h = np.hanning(2 * k + 1)[1:-1]
+    m = (len(h) - 1) // 2
+    soft = np.convolve(np.concatenate([low[-m:], low, low[:m]]), h / h.sum(), "valid")
+    at = (np.arange(n) - hop / 2) / hop
+    return np.interp(at, np.arange(-1, len(soft) + 1), np.concatenate([soft[-1:], soft, soft[:1]]))
+
+
+def master(x, lufs, loop, ceil_db=-3.0, hp_hz=36.0):
+    """High-pass, level to an integrated loudness, tame what still exceeds the ceiling."""
     x = x.copy()
-    if low_db or presence_db:
-        x = speaker_eq(x, low_db, presence_db, loop)
     for ch in range(2):
         if loop:
             x[ch] = S.circ_hp(x[ch] - x[ch].mean(), hp_hz)
         else:
             x[ch] = signal.sosfiltfilt(signal.butter(2, hp_hz, "highpass", fs=SR, output="sos"), x[ch])
+    for _ in range(3):
+        x = ceiling(x * 10 ** ((lufs - M.lufs(x)) / 20), ceil_db)
     if not loop:
         k = ns(0.25)
         x[:, -k:] *= 0.5 + 0.5 * np.cos(np.pi * np.arange(k) / k)
-        x[:, :ns(0.002)] *= np.linspace(0, 1, ns(0.002))
+        x[:, :ns(0.0015)] *= np.linspace(0, 1, ns(0.0015))
         x[:, -1] = 0.0
-    # level first, then tame the transients that exceed the ceiling (smooth knee, no gain pumping)
-    for _ in range(2):
-        g = 10 ** ((loud - loudest(x.T, 0.4)) / 20)
-        x *= g
-        ceil = 10 ** (peak_ceiling / 20)
-        knee = ceil * 0.62
-        mag = np.abs(x)
-        over = mag > knee
-        x[over] = np.sign(x[over]) * (knee + (ceil - knee) * np.tanh(drive * (mag[over] - knee) / (ceil - knee)) /
-                                      np.tanh(drive * 4))
-        x = np.clip(x, -ceil, ceil)
     return x
 
 
-# ---------------------------------------------------------------------------
-# stems
-# ---------------------------------------------------------------------------
+class Clock:
+    """Bars and beats of a piece in samples."""
 
+    def __init__(self, p: dict):
+        self.p = p
+        self.bar = SR * 60 * p["beats_per_bar"] / p["bpm"]
+        self.unit = self.bar / p["unit_per_bar"]
+        self.unit_s = self.unit / SR
+        self.n = int(round(self.bar * p["bars"]))
 
-def at(bar: int, beat: float = 0.0) -> int:
-    """Sample position of (bar 0-based, beat 0-based)."""
-    return int(round(bar * BAR + beat * BEAT))
+    def at(self, bar, unit=0.0) -> int:
+        return int(round(bar * self.bar + unit * self.unit))
 
 
 def human(r, pos: int, ms=4.0) -> int:
-    return pos + int(r.normal(0, ms / 1000 * SR * 0.6))
+    return pos + int(np.clip(r.normal(0, ms * 0.6), -ms * 1.5, ms * 1.5) / 1000 * SR)
 
 
-def periodic_drone(r, f, harmonics, cycles_swell, phase, lpf):
-    """Exactly periodic drone: every partial completes whole cycles per loop."""
-    n = LOOP_N
-    t = np.arange(n) / SR
-    out = np.zeros((2, n))
-    for ch in range(2):
-        for det, amp in ((0, 1.0), (3 + ch, 0.6), (-2 - ch, 0.5)):
-            base = round(f * LOOP_S) + det
-            for k in range(1, harmonics + 1):
-                fk = base * k / LOOP_S
-                if fk > lpf * 3:
-                    break
-                a = amp / k ** 1.1 / np.sqrt(1 + (fk / lpf) ** 4)
-                out[ch] += a * np.sin(TWO_PI * fk * t + r.uniform(0, 6))
-        swell = 0.72 + 0.28 * np.sin(TWO_PI * cycles_swell * np.arange(n) / n + phase + 0.5 * ch)
-        out[ch] *= swell
+def phrases(notes, clock, gap=0.05):
+    """Splits a line at its rests into breaths: lists of (start s, length s, midi, tongued), start relative to the breath."""
+    out, cur = [], []
+    for a, d, m, tg in notes:
+        a_s, d_s = a * clock.unit_s, d * clock.unit_s
+        if cur and a_s > cur[-1][0] + cur[-1][1] + gap:
+            out.append(cur)
+            cur = []
+        cur.append((a_s, d_s, m, tg))
+    if cur:
+        out.append(cur)
     return out
 
 
-def stem_bed():
-    r = rng("bed")
-    bus = Bus(LOOP_N, True)
-    for f, harm, cyc, ph, gain, cut in ((D2, 10, 2, -1.2, 0.20, 520), (A2, 8, 3, 1.4, 0.10, 620),
-                                        (D3, 6, 5, 2.6, 0.035, 900)):
-        d = periodic_drone(r, f, harm, cyc, ph, cut * 1.6)
-        bus.add_stereo(d[0], d[1], gain, rev=0.25)
-    # air moving over the drone, very low
-    for ch in range(2):
-        air = S.snoise(r, LOOP_N, S.m_bp(700, 2600)) * S.loop_mod(r, LOOP_N, 0.25, 0.7)
-        bus.dry[ch] += 0.006 * air
-    for bar, f, g, pan in ((0, D4, 0.20, -0.35), (4, A3, 0.17, 0.4), (8, E4, 0.14, 0.15), (10.5, A4, 0.07, -0.5),
-                           (12, C4, 0.15, -0.15)):
-        bus.put(bronze(r, f, 1.0, 2.8), at(0, bar * 4), g, pan, rev=0.7)
-    # isolated plucked notes: punctuation, never a tune
-    for bar, beat, f, g, pan in ((1, 2.0, D3, 0.55, -0.2), (2, 0.5, A2, 0.45, 0.1), (3, 3.5, D3, 0.25, 0.3),
-                                 (5, 2.5, E3, 0.45, 0.25), (6, 1.0, D3, 0.5, -0.1), (7, 3.0, A2, 0.3, -0.3),
-                                 (9, 1.5, G3, 0.4, -0.25), (10, 3.0, A3, 0.3, 0.3), (13, 2.0, D3, 0.5, 0.2),
-                                 (14, 0.0, A2, 0.45, -0.15), (15, 2.5, C3, 0.35, 0.1)):
-        bus.put(pluck(r, f, 1.0, 1.1, 0.16, 0.8), human(r, at(bar, beat), 8), g * 0.55, pan, rev=0.55)
-    # slow bowed breaths
-    for bar, f, dur, g, pan in ((2, D3, 7.0, 0.10, -0.4), (6, A3, 6.0, 0.06, 0.4), (10, E3, 7.0, 0.09, 0.3),
-                                (13.5, D3, 6.0, 0.08, -0.3)):
-        bus.put(bowed(r, f, dur, 1.0, att=3.0, rel=3.0, bright=0.6), at(0, bar * 4), g, pan, rev=0.6)
-    for bar in (0, 8):
-        bus.put(frame_drum(r, 94, "doum", 0.7), at(bar, 0), 0.20, 0.0, rev=0.5)
-        bus.put(frame_drum(r, 94, "doum", 0.45), at(bar, 0.75), 0.12, 0.0, rev=0.5)
-    for bar, beat, pan in ((3, 2.0, 0.6), (7, 1.5, -0.55), (11, 3.0, 0.5), (15, 1.0, -0.6)):
-        bus.put(stone(r, 1350 + 200 * r.random(), 1.0), at(bar, beat), 0.05, pan, rev=0.9)
-    return finish(bus.mixdown("bed", rt60=3.0, wet=0.75), -23.0, True, low_db=-5.0, presence_db=2.0)
+def sing(r, voice, notes, clock, shape=0.18, base=0.78, longest=6.5, **kw):
+    """Plays a written line on a flute or bow: yields (sample position, sound). Phrases breathe: they swell towards their
+    longest high note; a phrase that is too long for one breath is taken in two."""
+    for ph in phrases(notes, clock):
+        while ph:
+            t0 = ph[0][0]
+            cut = next((i for i, q in enumerate(ph) if i > 1 and q[0] - t0 > longest and q[3]), len(ph))
+            part, ph = ph[:cut], ph[cut:]
+            hi = max(range(len(part)), key=lambda i: part[i][2] + 2.0 * part[i][1])
+            ev = []
+            for i, (a, d, m, tg) in enumerate(part):
+                dist = abs(i - hi) / max(len(part) - 1, 1)
+                v = base + shape * (1 - dist) + 0.03 * r.normal()
+                slur = i > 0 and not tg
+                held = d if i + 1 < len(part) and not part[i + 1][3] else d * 0.93
+                ev.append((a - t0, held, hz(m), float(np.clip(v, 0.3, 1.1)), slur))
+            yield int(round(t0 * SR)), level(voice(r, ev, **kw), ev)
 
 
-def stem_pulse():
-    r = rng("pulse")
-    bus = Bus(LOOP_N, True)
-    patterns = {
-        "a": [D3, None, D3, A2, None, D3, None, E3],
-        "b": [D3, None, C3, D3, None, A2, None, C3],
-        "c": [D3, None, D3, G3, None, D3, A2, None],
-        "t": [D3, None, D3, A3, None, G3, E3, C3],   # turnaround
-    }
-    form = "aaabaaatccbcaaat"
-    for bar in range(BARS):
-        for step, f in enumerate(patterns[form[bar]]):
-            if f is None:
+def level(x, ev, amount=0.75):
+    """A body answers some notes louder than others. Evens a line out by `amount` of that difference."""
+    n = len(x)
+    w = ns(0.09) | 1
+    h = np.hanning(w) / np.sum(np.hanning(w))
+    env = np.sqrt(np.maximum(signal.fftconvolve(x ** 2, h, mode="same"), 1e-12))
+    want = np.zeros(n)
+    for a, d, _f, v, _s in ev:
+        want[ns(a):min(ns(a + d), n)] = v
+    want = np.maximum(signal.fftconvolve(want, np.hanning(w) / np.sum(np.hanning(w)), mode="same"), 1e-4)
+    on = want > 0.2
+    ratio = np.log(env / want)
+    mid = np.median(ratio[on])
+    corr = np.where(on, -(ratio - mid) * amount, 0.0)
+    corr = signal.fftconvolve(np.clip(corr, -1.2, 0.9), h, mode="same")
+    y = x * np.exp(corr)
+    return y / max(np.percentile(np.abs(y), 99.5), 1e-9) * np.max([v for *_, v, _ in ev])
+
+
+# ---------------------------------------------------------------------------
+# I. the Quarter Court
+# ---------------------------------------------------------------------------
+
+
+def pads(bus, r, p, c, bars_each, gain, bright, rev, chop=0.96, pans=(-0.55, 0.5, 0.0), press=0.8):
+    """Three quiet bows on the chords, each holding its note through as long as the next chord allows."""
+    har = p["harmony"]
+    for v in range(3):
+        b = 0
+        while b < p["bars"]:
+            nm = W.CHORDS[har[b]][1][v]
+            e = b + bars_each
+            while e < p["bars"] and W.CHORDS[har[e]][1][v] == nm and e - b < 4:
+                e += bars_each
+            dur = (e - b) * c.bar / SR
+            x = I.bowed_line(r, [(0, dur * 0.5, hz(nm), 0.62, False), (dur * 0.5, dur * 0.5 * chop + 0.35, hz(nm), 0.7, True)],
+                             bright=bright, press=press, vib=6)
+            t = tarr(len(x))
+            env = np.clip(t / 1.1, 0, 1) ** 1.3 * np.clip((dur + 0.5 - t) / 0.9, 0, 1)
+            bus.put(x * env, c.at(b) - ns(0.25) + ns(0.05 * v), gain * (1.0 - 0.12 * v), pans[v], rev=rev)
+            b = e
+
+
+def deep_roots(bus, r, p, c, gain):
+    """The root of the chord, bowed deep, a new bow every two bars. Headphones only: a phone does not play it."""
+    dur = 2 * c.bar / SR
+    for bar in range(0, p["bars"], 2):
+        m = W.midi(W.CHORDS[p["harmony"][bar]][0])
+        m += 12 if m < 36 else 0
+        x = I.bowed_line(r, [(0, dur * 1.03, hz(m), 0.7, False)], bright=0.6, vib=3)
+        bus.put(x * np.clip(tarr(len(x)) / 0.6, 0, 1), c.at(bar), gain, 0.0, rev=0.25)
+
+
+def court_bed():
+    p, r = W.COURT, rng("court_bed")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    pads(b, r, p, c, 2, 0.16, 0.5, 0.55)
+    # a drone string plucked slowly, fifth - octave - octave - root, the oldest accompaniment there is
+    for bar in range(p["bars"]):
+        root = W.CHORDS[p["harmony"][bar]][0]
+        m = W.midi(root)
+        for beat, off, v in ((0, 0, 0.9), (1, 19, 0.5), (2, 12, 0.62), (3, 12, 0.45)):
+            f = hz(m + off)
+            x = I.string(r, f, v, ring=2.8, high=0.5, pos=0.22, touch=0.0022, body_kind="bass", take=(bar + beat) % 3)
+            b.put(x, human(r, c.at(bar, beat), 9), 0.115, (-0.3, 0.35, -0.1, 0.25)[beat], rev=0.35)
+    deep_roots(b, r, p, c, 0.11)
+    for sec, notes in enumerate((("D4", "A4"), ("D4", "E5"), ("Bb3", "F4"), ("G4", "D5"), ("D4", "A4"))):
+        for k, nm in enumerate(notes):
+            b.put(I.bowl(r, hz(nm), 1.0, 3.4, 0.25), c.at(sec * 8 + 2 * k, 0), 0.11 - 0.03 * k, -0.4 + 0.8 * k, rev=0.8)
+        b.put(I.drum(r, 92, "doum", 0.7), c.at(sec * 8), 0.16, 0.0, rev=0.5)
+    for bar, u, f, pan in ((3, 2.5, 1450, 0.6), (13, 3.5, 1320, -0.6), (22, 1.5, 1520, 0.5), (31, 3, 1380, -0.55), (38, 2.5, 1480, 0.55)):
+        b.put(I.stones(r, f, 1.0), c.at(bar, u), 0.05, pan, rev=0.9)
+    return b.mixdown(p["room"], 0.85), dict(low_db=2.0, bells=[(290, -4.0, 0.6), (900, 1.0, 1.0)])
+
+
+def court_pulse():
+    p, r = W.COURT, rng("court_pulse")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    # eighth-note figures: 0 root, 5 fifth, 8 octave, 7 lower seventh ... per bar of a two-bar call and answer
+    figs = {"a": (0, None, 12, 7, None, 12, None, 10), "b": (0, None, 12, 12, None, 7, None, 5), "c": (0, 12, None, 7, 0, None, 12, None),
+            "d": (0, None, None, 12, None, 7, 10, 12), "e": (0, None, 7, None, 12, None, 7, 5), "t": (0, 7, 12, None, 14, 12, 10, 7)}
+    form = "abadabat" "abacabet" "eeccddet" "cdcdeeat" "abadcbat"
+    for bar in range(p["bars"]):
+        root = W.midi(W.CHORDS[p["harmony"][bar]][0])
+        root += 12 if root < 40 else 0
+        for step, off in enumerate(figs[form[bar]]):
+            if off is None:
                 continue
-            accent = 1.0 if step in (0, 3, 6) else 0.66
-            note = pluck(r, f, accent, 0.30, 0.12, 0.9 + 0.2 * accent)
-            bus.put(note, human(r, at(bar, step * 0.5), 3), 0.40, -0.28, rev=0.16)
-        # heartbeat
-        bus.put(frame_drum(r, 100, "doum", 0.85), human(r, at(bar, 0.0)), 0.46, 0.0, rev=0.16)
-        bus.put(frame_drum(r, 100, "doum", 0.55), human(r, at(bar, 2.5)), 0.32, 0.0, rev=0.16)
-        if bar % 2 == 1:
-            bus.put(frame_drum(r, 168, "ka", 0.8), human(r, at(bar, 1.75)), 0.22, 0.2, rev=0.2)
-        if bar % 4 == 3:
-            bus.put(frame_drum(r, 168, "tek", 0.6), human(r, at(bar, 3.5)), 0.20, 0.2, rev=0.25)
-        for beat, f, g in ((1.5, 760, 0.10), (3.0, 640, 0.075)):
-            bus.put(wood(r, f * (1 + 0.01 * r.random()), 1.0), human(r, at(bar, beat)), g, 0.45, rev=0.25)
-    return finish(bus.mixdown("pulse", rt60=1.4, wet=0.55), -22.0, True, low_db=-5.0, presence_db=4.0)
+            acc = {0: 1.0, 3: 0.86, 6: 0.8}.get(step, 0.66)
+            x = I.string(r, hz(root + off), acc, ring=0.8, high=0.3, pos=0.12, touch=0.0008, noise=0.3, body_kind="zither",
+                         stop=0.17 if step % 2 else 0.24, take=(bar + step) % 4)
+            b.put(x, human(r, c.at(bar, step * 0.5), 3.5), 0.42, -0.25, rev=0.14)
+        half = 16 <= bar < 24
+        b.put(I.drum(r, 98, "doum", 0.85), human(r, c.at(bar, 0)), 0.46, 0.0, rev=0.14)
+        if not half or bar % 2:
+            b.put(I.drum(r, 98, "doum", 0.6), human(r, c.at(bar, 2.5)), 0.34, 0.0, rev=0.14)
+        b.put(I.drum(r, 176, "ka", 0.75), human(r, c.at(bar, 1.75 if bar % 2 else 3.5)), 0.24, 0.22, rev=0.2)
+        for u, f, g in ((1.0, 690, 0.12), (3.0, 620, 0.10)) if not half else ((2.0, 655, 0.13),):
+            b.put(I.clapper(r, f, 0.8, 0.032), human(r, c.at(bar, u)), g, 0.4, rev=0.3)
+        if form[bar] == "t":
+            for k, u in enumerate((3.0, 3.25, 3.5, 3.75)):
+                b.put(I.drum(r, 182, "tek", 0.5 + 0.12 * k), human(r, c.at(bar, u), 2), 0.22, 0.2, rev=0.2)
+    return b.mixdown(p["room"], 0.5), dict(low_db=0.0, bells=[(2000, 3.0, 1.0)])
 
 
-def stem_drums():
-    r = rng("drums")
-    bus = Bus(LOOP_N, True)
-    # sixteenth grid: D = big drum, d = big drum soft, T = rim, g = ghost, W = clapper, S = stone
-    main = [
-        {"D": (0, 6), "d": (3, 10), "T": (4, 12), "g": (7, 9, 15), "W": (8,)},
-        {"D": (0, 10), "d": (3, 6, 11), "T": (4, 12), "g": (2, 14, 15), "W": (8, 13)},
-        {"D": (0, 6, 8), "d": (3,), "T": (4, 12), "g": (7, 10, 14), "W": (11,)},
-        {"D": (0, 3, 10), "d": (6, 8), "T": (4, 12, 14), "g": (13, 15), "W": (2, 11)},
-    ]
-    for bar in range(BARS):
-        p = main[bar % 4]
-        fill = bar % 8 == 7
-        for key, steps in p.items():
+COURT_GROOVES = {   # sixteenths. D big drum, d softer, T rim, S slap, g ghost, W clappers, s stones
+    "a": {"D": (0, 6), "d": (3, 10), "T": (4, 12), "g": (7, 9, 15), "W": (8,)},
+    "b": {"D": (0, 10), "d": (3, 6, 11), "T": (4, 12), "g": (2, 14, 15), "W": (8, 13)},
+    "c": {"D": (0, 6, 8), "d": (3,), "T": (4, 12), "g": (7, 10, 14), "W": (11,)},
+    "d": {"D": (0, 3, 10), "d": (6, 8), "T": (4, 12, 14), "g": (13, 15), "W": (2, 11)},
+    # half time: room for the long notes of the middle section
+    "h": {"D": (0,), "d": (7, 10), "S": (8,), "g": (3, 5, 13, 15), "s": (12,)},
+    "i": {"D": (0, 11), "d": (6,), "S": (8,), "g": (2, 5, 14), "s": (4, 12)},
+    # the cell itself as a drum rhythm: short long short long
+    "m": {"D": (0, 2), "S": (8, 10), "g": (5, 6, 13, 15), "W": (2, 10)},
+    "n": {"D": (0, 2, 13), "S": (8, 10), "T": (5,), "g": (6, 14, 15), "W": (2, 10), "s": (12,)},
+}
+FILLS = ["dgTg D.TT dgTT", "ggTT ddTT DDSS", "D.d. S.S. DdTS", "TgTg dgdg DTDS", "D... .TgT DSDS"]
+
+
+def court_drums():
+    p, r = W.COURT, rng("court_drums")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    kit = {"D": (124, "doum", 0.62, -0.06, 0.13), "d": (136, "doum", 0.36, 0.2, 0.13), "T": (188, "tek", 0.40, -0.3, 0.18),
+           "S": (150, "slap", 0.58, -0.12, 0.22), "g": (222, "ka", 0.26, 0.36, 0.14)}
+    form = "abacabdF" "abcdabcF" "hihihihF" "mnmnmndF" "abcdmnaF"
+
+    def hit(key, pos, v):
+        if key == "W":
+            b.put(I.clapper(r, 1010, v), pos, 0.24, 0.5, rev=0.3)
+        elif key == "s":
+            b.put(I.stones(r, 1420, v), pos, 0.20, 0.55, rev=0.35)
+        else:
+            f, kind, g, pan, rev = kit[key]
+            b.put(I.drum(r, f, kind, v), pos, g, pan, rev=rev)
+
+    for bar in range(p["bars"]):
+        sec = bar // 8
+        g = form[bar]
+        if g == "F":
+            for key, steps in COURT_GROOVES["h" if sec == 2 else "a"].items():
+                for s in steps:
+                    if s < 4:
+                        hit(key, human(r, c.at(bar, s * 0.25), 3), 0.9)
+            for k, ch in enumerate(FILLS[sec].replace(" ", "")):
+                if ch != ".":
+                    hit(ch, human(r, c.at(bar, 1 + k * 0.25), 2.5), 0.55 + 0.5 * k / 11)
+            continue
+        for key, steps in COURT_GROOVES[g].items():
             for s in steps:
-                if fill and s >= 8:
-                    continue
-                pos = human(r, at(bar, s * 0.25), 3.5)
-                v = 0.85 + 0.3 * r.random()
-                if key == "D":
-                    bus.put(frame_drum(r, 126, "doum", v), pos, 0.62 if s == 0 else 0.5, -0.08, rev=0.14)
-                elif key == "d":
-                    bus.put(frame_drum(r, 134, "doum", v * 0.7), pos, 0.33, 0.22, rev=0.14)
-                elif key == "T":
-                    bus.put(frame_drum(r, 185, "tek", v), pos, 0.42, -0.3, rev=0.2)
-                elif key == "g":
-                    bus.put(frame_drum(r, 220, "ka", v * 0.8), pos, 0.24, 0.35, rev=0.15)
-                elif key == "W":
-                    bus.put(wood(r, 1040 + 30 * r.random(), v), pos, 0.20, 0.5, rev=0.3)
-        if fill:
-            hits = [(8, "d"), (9, "g"), (10, "T"), (11, "g"), (12, "d"), (12.5, "g"), (13, "T"), (13.5, "g"),
-                    (14, "d"), (14.5, "T"), (15, "T"), (15.5, "D")]
-            for k, (s, key) in enumerate(hits):
-                cres = 0.55 + 0.6 * k / len(hits)
-                pos = human(r, at(bar, s * 0.25), 2.5)
-                if key == "d":
-                    bus.put(frame_drum(r, 126, "doum", cres), pos, 0.42 * cres, 0.15, rev=0.2)
-                elif key == "T":
-                    bus.put(frame_drum(r, 190, "tek", cres), pos, 0.42 * cres, -0.25, rev=0.2)
-                elif key == "D":
-                    bus.put(frame_drum(r, 96, "doum", 1.0), pos, 0.45, 0.0, rev=0.2)
-                else:
-                    bus.put(frame_drum(r, 230, "ka", cres), pos, 0.3 * cres, 0.35, rev=0.2)
+                acc = 1.0 if s == 0 else 0.86
+                hit(key, human(r, c.at(bar, s * 0.25), 3.5), acc * r.uniform(0.86, 1.08))
         if bar % 4 == 0:
-            bus.put(frame_drum(r, 90, "doum", 1.0), at(bar, 0), 0.5, 0.0, rev=0.45)
-            bus.put(stone(r, 980, 1.0), at(bar, 0), 0.22, -0.55, rev=0.5)
-        if bar % 2 == 1:
-            bus.put(stone(r, 1500, 0.8), human(r, at(bar, 3.75)), 0.13, 0.6, rev=0.4)
-    return finish(bus.mixdown("drums", rt60=1.3, wet=0.5), -19.0, True, peak_ceiling=-5.0, low_db=-8.0, presence_db=5.0)
+            b.put(I.drum(r, 84, "barrel", 1.0), c.at(bar), 0.5, 0.0, rev=0.35)
+        if bar % 8 == 0:
+            b.put(I.gong(r, 196, 0.8, 1.8), c.at(bar), 0.16, -0.5, rev=0.5)
+    x = b.mixdown(p["room"], 0.5)
+    return comp(x, -18, 2.6, 0.006, 0.09), dict(low_db=-1.0, bells=[(420, 1.0, 0.8), (2200, 4.5, 1.1)])
 
 
-def stem_tension():
-    r = rng("tension")
-    bus = Bus(LOOP_N, True)
-    # tremolo clusters that swell and rub
-    for bar, a, b, dur, g in ((0, D4, EB4, 5.6, 0.26), (2, A4, BB4, 5.6, 0.16), (4, D4, EB4, 5.6, 0.28),
-                              (8, E4, D4, 5.6, 0.25), (10, BB4, A4, 5.6, 0.17), (12, D4, EB4, 5.6, 0.29)):
-        bus.put(bowed(r, a, dur, 1.0, att=2.6, rel=1.4, trem=0.75), at(bar), g, -0.55, rev=0.45)
-        bus.put(bowed(r, b, dur - 0.5, 1.0, att=3.0, rel=1.2, trem=0.75), at(bar, 0.6), g * 0.8, 0.55, rev=0.45)
-    # risers into the half and the top of the loop
-    for bar, f0, f1, pan in ((6, D4, A4, -0.2), (14, D4, D5, 0.2)):
-        bus.put(bowed(r, f0, 5.33, 1.0, att=4.6, rel=0.12, trem=0.55, f_end=f1, bright=1.3), at(bar), 0.34, pan,
-                rev=0.4)
-    for bar, f in ((7, D4), (15, A3)):
-        bus.put(bronze_swell(r, f, 2.66, 1.0), at(bar), 0.55, 0.0, rev=0.4)
-        bus.put(bronze(r, f, 1.0, 1.6, 1.3), at((bar + 1) % BARS), 0.20, 0.0, rev=0.7)
-    for bar in range(BARS):
-        # marcato low bow
-        root = D2 if bar % 8 not in (3, 7) else C3 / 2
-        bus.put(bowed(r, root * 2, 0.42, 1.0, att=0.02, rel=0.2, bright=1.2), human(r, at(bar, 0.0)), 0.42, -0.1,
-                rev=0.2)
-        bus.put(bowed(r, root * 2, 0.24, 1.0, att=0.015, rel=0.12, bright=1.2), human(r, at(bar, 1.5)), 0.26, -0.1,
-                rev=0.2)
-        bus.put(bowed(r, (root if bar % 4 != 2 else A2 / 2) * 2, 0.3, 1.0, att=0.015, rel=0.15, bright=1.2),
-                human(r, at(bar, 2.75)), 0.34, 0.1, rev=0.2)
-        # grit sixteenths, 3+3+2 accents
+def tremolo(bus, r, c, bar, unit, nm, dur, gain, pan, rev=0.35, end=None, dep=0.8, bright=1.1, att=0.45, rel=0.12):
+    """Tremolo bow that grows; `end` slides it up on the way."""
+    f0 = hz(nm)
+    notes = [(0, dur, f0, 0.9, False)]
+    x = I.bowed_line(r, notes, bright=bright, press=1.3, trem=dep, vib=4)
+    if end is not None:
+        u = np.clip(tarr(len(x)) / dur, 0, 1)
+        x = I.warp(x, (hz(end) / f0) ** (u * u * (3 - 2 * u)))
+        dur *= 0.76
+    t = tarr(len(x))
+    x = x * np.clip(t / (dur * att), 0, 1) ** 1.6 * np.clip((dur - t) / (dur * rel), 0, 1)
+    x /= max(np.percentile(np.abs(x), 99.5), 1e-9)
+    bus.put(x, c.at(bar, unit), gain, pan, rev=rev)
+
+
+def court_tension():
+    p, r = W.COURT, rng("court_tension")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    bar_s = c.bar / SR
+    # pairs a step apart, rubbing, that follow the harmony; every second pair is a bar long and higher
+    rub = {"D": ("D4", "Eb4"), "C": ("D4", "Eb4"), "G": ("D4", "C4"), "A": ("E4", "F4"), "F": ("C4", "Db4"), "Bb": ("F4", "E4")}
+    for bar in range(0, p["bars"], 2):
+        lo, hi = rub[p["harmony"][bar]]
+        if bar % 8 == 6:
+            continue
+        tremolo(b, r, c, bar, 0, lo, bar_s * 2.05, 0.20, -0.5)
+        tremolo(b, r, c, bar, 1, hi, bar_s * 1.7, 0.15, 0.5)
+    for sec, (f0, f1) in enumerate((("D4", "A4"), ("D4", "D5"), ("E4", "A4"), ("D4", "D5"), ("D4", "A4"))):
+        tremolo(b, r, c, sec * 8 + 6, 0, f0, bar_s * 2.6, 0.25, 0.15 * (-1) ** sec, end=f1, dep=0.6, bright=1.3, att=0.9, rel=0.03)
+        b.put(I.gong_swell(r, 147 if sec % 2 else 131, bar_s, 1.0), c.at(sec * 8 + 7), 0.34, 0.0, rev=0.4)
+    # low bows: a stabbing answer to the drums
+    figs = ((0, 1.5, 2.75), (0, 0.5, 2.5), (0, 1.5, 2.0, 3.25), (0, 2.75, 3.5))
+    for bar in range(p["bars"]):
+        root = W.midi(W.CHORDS[p["harmony"][bar]][0]) + 12
+        for k, u in enumerate(figs[bar % 4 if bar % 8 != 7 else 2]):
+            d = 0.40 if k == 0 else 0.24
+            x = I.bowed_line(r, [(0, d, hz(root + (0, 0, 7, 12)[k]), 1.0, False)], bright=1.5, press=2.2, vib=0)
+            t = tarr(len(x))
+            x = x * np.clip(t / 0.012, 0, 1) * np.exp(-np.maximum(t - 0.05, 0) / (d * 0.45))
+            x /= max(np.max(np.abs(x)), 1e-9)
+            b.put(x, human(r, c.at(bar, u), 3), 0.36 if k == 0 else 0.26, -0.12 + 0.12 * k, rev=0.2)
         for s in range(16):
-            acc = 1.0 if s in (0, 3, 6, 8, 11, 14) else 0.42
-            if bar % 8 >= 6:
-                acc *= 1.0 + 0.3 * (s / 16)
-            bus.put(grain(r, acc * (0.85 + 0.3 * r.random())), human(r, at(bar, s * 0.25), 2.5), 0.085,
-                    0.5 if s % 2 else 0.3, rev=0.12)
-    return finish(bus.mixdown("tension", rt60=2.0, wet=0.6), -20.5, True, low_db=-3.0, presence_db=2.0)
+            acc = 1.0 if s in (0, 3, 6, 8, 11, 14) else 0.45
+            acc *= 1.0 + (0.35 * s / 16 if bar % 8 >= 6 else 0)
+            b.put(I.shaker(r, acc * r.uniform(0.85, 1.15)), human(r, c.at(bar, s * 0.25), 3), 0.20, 0.45 if s % 2 else 0.25, rev=0.1)
+    return b.mixdown(p["room"], 0.6), dict(low_db=-3.0, bells=[(2800, -2.0, 0.8), (700, 1.5, 0.9)])
+
+
+def court_lead():
+    p, r = W.COURT, rng("court_lead")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    for pos, x in sing(r, I.flute_line, W.parse(p["lead"], 4), c):
+        b.put(x, human(r, pos, 6), 0.5, -0.12, rev=0.42)
+    return b.mixdown(p["room"], 0.9), dict(low_db=-6.0, low_hz=260, bells=[(2600, -1.5, 0.8)])
+
+
+def pick_line(b, r, notes, c, gain, pan, rev, body_kind="zither", ring=2.0, graces=True):
+    """A written line on the zither: accents on long notes, a grace or a pushed string now and then, never on every note."""
+    last = None
+    for i, (a, d, m, _tg) in enumerate(notes):
+        v = float(np.clip(0.66 + 0.16 * min(d, 1.5) + 0.07 * r.normal(), 0.4, 1.0))
+        x = I.string(r, hz(m), v, ring=min(ring, 0.7 + d * c.unit_s * 2.2), high=1.0, pos=0.13, touch=0.0005, body_kind=body_kind, take=i % 3)
+        long = d * c.unit_s >= 0.6
+        if long and last is not None and r.random() < 0.45:
+            x = I.slide_in(x, 200 if m > last else -100, 0.075)
+        elif long:
+            x = I.shake(x, 14, 5.6)
+        pos = human(r, int(a * c.unit), 5)
+        b.put(x, pos, gain, pan, rev=rev)
+        if graces and long and r.random() < 0.35:
+            g = I.string(r, hz(m + 12 if m < 69 else m - 12), 0.42, ring=0.9, high=0.35, pos=0.1, touch=0.0008, body_kind=body_kind)
+            b.put(g, pos + ns(0.012), gain * 0.7, pan + 0.08, rev=rev)
+        last = m
+
+
+def court_alt():
+    p, r = W.COURT, rng("court_alt")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    pick_line(b, r, W.parse(p["alt"], 4), c, 0.42, 0.28, 0.3)
+    return b.mixdown(p["room"], 0.8), dict(low_db=-3.0, bells=[(1500, 1.5, 1.0)])
 
 
 # ---------------------------------------------------------------------------
-# stingers
+# II. the Cistern
 # ---------------------------------------------------------------------------
 
 
-# Victory and defeat say everything within STINGER_RESOLVE_S: the round resets 2.5 s after a KO, about 2.2 s
-# into the cue, and whatever still rings then is faded out. Short rings, a short room.
-STINGER_RESOLVE_S = 1.9
-STINGER_S = 3.0
+def cistern_bed():
+    p, r = W.CISTERN, rng("cistern_bed")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    pads(b, r, p, c, 2, 0.17, 0.42, 0.75, pans=(-0.6, 0.55, 0.05), press=0.6)
+    bar_s = c.bar / SR
+    # bowls with water in them: rubbed until they sing, or struck and tilted
+    for bar in range(p["bars"]):
+        _, pad, _ = W.CHORDS[p["harmony"][bar]]
+        if bar % 4 == 0:
+            b.put(I.bowl(r, hz(W.midi(pad[1]) + 12), 1.0, 5.0, 0.1, rub=bar_s * 0.9), c.at(bar), 0.09, -0.35, rev=0.8)
+        if bar % 4 == 2:
+            b.put(I.bowl(r, hz(W.midi(pad[2]) + 12), 1.0, 4.0, 0.1, rub=bar_s * 0.7), c.at(bar, 3), 0.07, 0.45, rev=0.8)
+        for u, k, v in (((5, 1, 0.8), (9, 2, 0.5)) if bar % 3 == 1 else ((8, 2, 0.6),) if bar % 3 == 2 else ((0, 1, 0.7),)):
+            b.put(I.bowl(r, hz(W.midi(pad[k]) + 24), v, 2.6, 0.45, bend=38), human(r, c.at(bar, u), 9), 0.055, r.uniform(-0.7, 0.7), rev=0.95)
+    # a low pipe far down the vault: the cell in slow notes
+    for bar, nm, d in ((1, "A3", 0.8), (6, "Bb3", 1.4), (11, "C4", 1.5), (17, "D4", 1.6), (22, "E4", 1.3), (27, "D4", 1.1), (31, "A3", 0.9)):
+        x = I.flute_line(r, [(0, d * bar_s, hz(nm), 0.8, False)], air=0.9, dark=0.9)
+        t = tarr(len(x))
+        b.put(x * np.clip(t / 0.7, 0, 1) ** 1.5, c.at(bar, 6), 0.10, 0.3, rev=1.0)
+    deep_roots(b, r, p, c, 0.13)
+    return b.mixdown(p["room"], 0.9), dict(low_db=-2.0, bells=[(240, -1.5, 0.6)])
 
 
-def short_ring(x, start=STINGER_RESOLVE_S, end=STINGER_S - 0.15):
-    """Closes a stereo render: untouched up to `start`, falling away to nothing by `end`."""
+def cistern_pulse():
+    p, r = W.CISTERN, rng("cistern_pulse")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    figs = {"a": ((0, 0, 1.0), (2, 0, 0.5), (3, 7, 0.75), (5, 0, 0.5), (6, 0, 0.9), (8, 10, 0.55), (9, 12, 0.72), (11, 7, 0.5)),
+            "b": ((0, 0, 1.0), (3, 12, 0.7), (4, 7, 0.5), (6, 0, 0.85), (7, 0, 0.45), (9, 7, 0.7), (10, 8, 0.5), (11, 7, 0.5)),
+            "c": ((0, 0, 1.0), (1, 7, 0.5), (2, 12, 0.6), (6, 0, 0.9), (7, 7, 0.5), (8, 12, 0.6)),
+            "t": ((0, 0, 1.0), (3, 7, 0.7), (4, 8, 0.6), (5, 7, 0.55), (6, 12, 0.8), (7, 10, 0.6), (8, 8, 0.6), (9, 7, 0.8), (10, 5, 0.65), (11, 3, 0.65))}
+    form = "aabaabat" "abababat" "ccaaccbt" "abcaabat"
+    for bar in range(p["bars"]):
+        root = W.midi(W.CHORDS[p["harmony"][bar]][0])
+        root += 12 if root < 40 else 0
+        minor = p["harmony"][bar] in ("Ap", "Dp", "Gp")
+        for k, (u, off, v) in enumerate(figs[form[bar]]):
+            off = {10: 10 if minor else 9, 8: 8 if p["harmony"][bar] in ("Ap", "Dp") else 9, 3: 3 if minor else 4}.get(off, off)
+            if p["harmony"][bar] == "Bbp" and off == 5:
+                off = 4
+            x = I.string(r, hz(root + off), v, ring=1.5, high=0.35, pos=0.16, touch=0.0014, noise=0.2, body_kind="bass", stop=0.34, take=k % 4)
+            b.put(x, human(r, c.at(bar, u), 4), 0.50, 0.18, rev=0.18)
+        b.put(I.drum(r, 78, "barrel", 0.8), human(r, c.at(bar, 0)), 0.40, 0.0, rev=0.2)
+        b.put(I.drum(r, 78, "barrel", 0.5), human(r, c.at(bar, 10 if bar % 2 else 6)), 0.30, 0.0, rev=0.2)
+        # drops: small hard sounds with a long room, the same places in the bar, so that the ear counts them
+        for u, f, g in ((3, 1180, 0.13), (9, 1560, 0.10)) if bar % 2 == 0 else ((3, 1180, 0.13), (7, 1320, 0.07), (9, 1560, 0.10)):
+            b.put(I.clapper(r, f, 0.75, 0.02), human(r, c.at(bar, u), 3), g, -0.45, rev=0.55)
+    return b.mixdown(p["room"], 0.5), dict(low_db=-3.5, bells=[(1900, 4.0, 1.0), (330, -3.0, 0.6)])
+
+
+CISTERN_GROOVES = {   # eighths. B barrel, b softer, O tom, r rim, W clappers, s stones
+    "a": {"B": (0,), "b": (4, 10), "O": (6,), "r": (2, 3, 5, 8, 9, 11), "W": (9,)},
+    "b": {"B": (0, 7), "b": (5,), "O": (3, 9), "r": (2, 4, 8, 10, 11), "W": (6,)},
+    "c": {"B": (0, 6), "b": (2, 8), "O": (4, 10), "r": (1, 3, 5, 7, 9, 11)},              # three across four
+    "d": {"B": (0, 4, 8), "O": (6,), "r": (2, 3, 9, 10), "W": (3, 9), "s": (11,)},          # four across three
+    "m": {"B": (0, 1), "O": (6, 7), "r": (3, 4, 9, 10, 11), "W": (1, 7)},                   # the cell
+    "s": {"B": (0,), "O": (9,), "r": (5, 11), "s": (3,)},
+}
+CISTERN_FILLS = ["O.OrOObOOBBO", "OrrOrrOOrBOO", "BO.BO.BOOBOO", "OOOBrrOOBBBB"]
+
+
+def cistern_drums():
+    p, r = W.CISTERN, rng("cistern_drums")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    kit = {"B": (84, "barrel", 0.64, 0.0, 0.15), "b": (92, "barrel", 0.38, 0.12, 0.15), "O": (132, "tom", 0.55, -0.25, 0.2),
+           "r": (128, "barrel_rim", 0.22, 0.34, 0.2)}
+    form = "ababacaF" "bcbcbdbF" "ssaassdF" "mamabdcF"
+
+    def hit(key, pos, v):
+        if key == "W":
+            b.put(I.clapper(r, 860, v, 0.06), pos, 0.25, -0.5, rev=0.4)
+        elif key == "s":
+            b.put(I.stones(r, 1180, v), pos, 0.22, 0.55, rev=0.5)
+        else:
+            f, kind, g, pan, rev = kit[key]
+            b.put(I.drum(r, f, kind, v), pos, g, pan, rev=rev)
+
+    for bar in range(p["bars"]):
+        g = form[bar]
+        if g == "F":
+            for k, ch in enumerate(CISTERN_FILLS[bar // 8]):
+                if ch != ".":
+                    hit(ch, human(r, c.at(bar, k), 3), 0.55 + 0.5 * k / 11)
+            continue
+        for key, steps in CISTERN_GROOVES[g].items():
+            for s in steps:
+                acc = 1.0 if s == 0 else 0.92 if s % 3 == 0 else 0.76
+                hit(key, human(r, c.at(bar, s), 4), acc * r.uniform(0.86, 1.08))
+        if bar % 8 == 0:
+            b.put(I.gong(r, 110, 1.0, 3.0), c.at(bar), 0.26, 0.4, rev=0.45)
+    x = b.mixdown(p["room"], 0.42)
+    return comp(x, -18, 2.6, 0.006, 0.10), dict(low_db=-5.0, bells=[(480, 1.0, 0.8), (2300, 5.0, 1.1)])
+
+
+def cistern_tension():
+    p, r = W.CISTERN, rng("cistern_tension")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    bar_s = c.bar / SR
+    rub = {"Ap": ("E3", "F3", "Bb3"), "Bbp": ("F3", "E3", "A3"), "Gp": ("D3", "Eb3", "A3"), "Dp": ("F3", "E3", "A3"), "Fp": ("C3", "B2", "G3"),
+           "Cp": ("G3", "F#3", "C4")}
+    for bar in range(0, p["bars"], 2):
+        lo, hi, top = rub[p["harmony"][bar]]
+        if bar % 8 == 6:
+            continue
+        tremolo(b, r, c, bar, 0, lo, bar_s * 2.05, 0.22, -0.55, bright=1.3)
+        tremolo(b, r, c, bar, 4, hi, bar_s * 1.6, 0.15, 0.55, bright=1.3)
+        tremolo(b, r, c, bar + 1, 0, top, bar_s * 1.0, 0.13, 0.1, bright=1.2)
+    for sec, (f0, f1) in enumerate((("A3", "E4"), ("A3", "A4"), ("Bb3", "E4"), ("A3", "A4"))):
+        tremolo(b, r, c, sec * 8 + 6, 0, f0, bar_s * 2.6, 0.27, -0.1, end=f1, dep=0.65, bright=1.4, att=0.9, rel=0.03)
+        b.put(I.gong_swell(r, 110, bar_s * 1.0, 1.0), c.at(sec * 8 + 7), 0.36, 0.0, rev=0.45)
+        # a rubbed bowl that bends down: something large moves under the water
+        x = I.bowl(r, hz("Bb4"), 1.0, 3.0, 0.2, rub=1.2)
+        u = np.clip(tarr(len(x)) / 3.5, 0, 1)
+        b.put(I.warp(x, 2 ** (-3 * u / 12)), c.at(sec * 8 + 3), 0.10, 0.6, rev=0.9)
+    for bar in range(p["bars"]):
+        root = W.midi(W.CHORDS[p["harmony"][bar]][0])
+        root += 12 if root < 36 else 0
+        for k, u in enumerate(((0, 4, 8) if bar % 2 else (0, 1, 7))):
+            x = I.bowed_line(r, [(0, 0.34, hz(root + (0, 0, 7)[k]), 1.0, False)], bright=1.7, press=2.4, vib=0)
+            t = tarr(len(x))
+            x = x * np.clip(t / 0.012, 0, 1) * np.exp(-np.maximum(t - 0.06, 0) / 0.16)
+            x /= max(np.max(np.abs(x)), 1e-9)
+            b.put(x, human(r, c.at(bar, u), 3), 0.36 if k == 0 else 0.27, 0.1 - 0.12 * k, rev=0.25)
+        for s in range(12):
+            acc = 1.0 if s % 3 == 0 else 0.5
+            b.put(I.shaker(r, acc * r.uniform(0.85, 1.15), 0.09, 2600, 7200), human(r, c.at(bar, s), 4), 0.17, -0.4 if s % 2 else -0.2, rev=0.2)
+    return b.mixdown(p["room"], 0.55), dict(low_db=-3.0, bells=[(320, -2.0, 0.6), (900, 1.5, 0.9)])
+
+
+def cistern_lead():
+    p, r = W.CISTERN, rng("cistern_lead")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    for i, (a, d, m, _t) in enumerate(W.parse(p["lead"], 12)):
+        v = float(np.clip(0.68 + 0.05 * min(d, 6) + 0.05 * r.normal(), 0.4, 1.0))
+        x = I.string(r, hz(m), v, ring=2.4, high=1.2, pos=0.17, touch=0.0004, noise=0.4, course=3, spread=0.8, body_kind="dulcimer", take=i % 3)
+        pos = human(r, int(a * c.unit), 5)
+        b.put(x, pos, 0.36, -0.24, rev=0.34)
+        if d >= 5:                       # long notes are rolled: the hammers bounce, softer and closer
+            k, gap, at = 0, 0.155, 0.42
+            while at < d * c.unit_s - 0.25 and k < 9:
+                y = I.string(r, hz(m), round(0.40 - 0.02 * k, 2), ring=1.6, high=0.9, pos=0.17, touch=0.0005, noise=0.2, course=3, spread=0.8,
+                             body_kind="dulcimer", take=k % 3)
+                b.put(y, pos + ns(at) + int(r.normal(0, 90)), 0.30, -0.24 + 0.06 * (-1) ** k, rev=0.34)
+                at += gap
+                gap *= 0.985
+                k += 1
+    return b.mixdown(p["room"], 0.8), dict(low_db=-3.0, bells=[(2200, 1.5, 0.8)])
+
+
+def cistern_alt():
+    p, r = W.CISTERN, rng("cistern_alt")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    for pos, x in sing(r, I.bowed_line, W.parse(p["alt"], 12), c, shape=0.22, longest=4.5, bright=1.15, vib=15):
+        b.put(x, human(r, pos, 7), 0.42, 0.2, rev=0.36)
+    return b.mixdown(p["room"], 0.85), dict(low_db=-3.0, bells=[(300, -2.5, 0.6), (1700, 3.0, 0.9)])
+
+
+# ---------------------------------------------------------------------------
+# III. title and menus
+# ---------------------------------------------------------------------------
+
+
+def theme_bed():
+    p, r = W.THEME, rng("theme_bed")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    pads(b, r, p, c, 2, 0.17, 0.5, 0.6, press=0.5)
+    shapes = ((0, 7, 12, 14, 19, 14, 12, 7), (0, 7, 12, 16, 19, 16, 12, 7), (0, 12, 7, 14, 12, 19, 14, 7))
+    for bar in range(p["bars"]):
+        chord = p["harmony"][bar]
+        root = W.midi(W.CHORDS[chord][0]) + (12 if W.midi(W.CHORDS[chord][0]) < 40 else 0)
+        third = {"Em": 3, "Asus": 5}.get(chord, 4)
+        shape = shapes[(0, 1, 2, 1)[bar % 4]]
+        for s, off in enumerate(shape):
+            if (bar % 4 == 3 and s in (3, 5, 7)) or (s and r.random() < 0.10):
+                continue
+            off = 12 + third if off == 16 else off
+            x = I.string(r, hz(root + off), 0.72 if s == 0 else 0.5 + 0.08 * r.random(), ring=2.6, high=0.9, pos=0.18, touch=0.0008,
+                         body_kind="zither", take=(s + bar) % 3)
+            b.put(x, human(r, c.at(bar, s * 0.5), 10), 0.26, -0.35 + 0.1 * s, rev=0.45)
+        if bar % 2 == 0:
+            nm = W.midi(W.CHORDS[chord][1][1 + (bar // 2) % 2]) + 12
+            b.put(I.bowl(r, hz(nm), 0.8, 4.0, 0.2), c.at(bar, 2 if bar % 4 else 0), 0.085, 0.5 if bar % 4 else -0.45, rev=0.8)
+        if bar % 4 == 0:
+            b.put(I.drum(r, 88, "doum", 0.55), c.at(bar), 0.20, 0.0, rev=0.6)
+            b.put(I.drum(r, 88, "doum", 0.35), c.at(bar, 0.75), 0.15, 0.0, rev=0.6)
+    deep_roots(b, r, p, c, 0.80)
+    return b.mixdown(p["room"], 0.9), dict(low_db=5.0, bells=[(260, -4.0, 0.7), (2200, 2.0, 0.9)])
+
+
+def theme_lead():
+    p, r = W.THEME, rng("theme_lead")
+    c = Clock(p)
+    b = Bus(c.n, True, r)
+    for pos, x in sing(r, I.flute_line, W.parse(p["lead"], 4), c, base=0.66, shape=0.2, air=1.1, dark=0.15):
+        b.put(x, human(r, pos, 8), 0.5, 0.08, rev=0.5)
+    # a second pipe answers from across the hall, a third below, only at the ends of phrases
+    for bar, u, nm, d in ((1, 3, "A4", 0.9), (3, 3, "C5", 0.9), (7, 3, "F#4", 1.0), (9, 3, "G4", 0.9), (13, 3, "G4", 0.9), (15, 2.6, "B4", 1.2)):
+        x = I.flute_line(r, [(0, d, hz(nm), 0.55, False)], air=1.0, dark=0.35)
+        b.put(x, c.at(bar, u), 0.22, -0.5, rev=0.8)
+    return b.mixdown(p["room"], 0.95), dict(low_db=-6.0, low_hz=240, bells=[(2600, -1.5, 0.8)])
+
+
+# ---------------------------------------------------------------------------
+# IV. the ending
+# ---------------------------------------------------------------------------
+
+
+def ending():
+    p, r = W.ENDING, rng("ending")
+    c = Clock(p)
+    n = c.n + ns(p["tail_s"])
+    b = Bus(n, False, r)
+    lead = W.parse(p["lead"], 4)
+    part = lambda a, z: [x for x in lead if a * 4 <= x[0] < z * 4]  # noqa: E731
+    shift = lambda ln, o: [(a, d, m + o, t) for a, d, m, t in ln]  # noqa: E731
+    pads(b, r, p, c, 1, 0.15, 0.6, 0.55, press=0.6)
+    for bar in range(16):                                            # drone and arpeggio, thicker by the phrase
+        root = W.midi(W.CHORDS[p["harmony"][bar]][0])
+        root += 12 if root < 38 else 0
+        offs = (0, None, 7, None, 12, None, 7, None) if bar < 4 else (0, 7, 12, 14, 12, 7, 12, 7) if bar < 15 else (0, 7, 12, 19)
+        for s, off in enumerate(offs):
+            if off is None:
+                continue
+            x = I.string(r, hz(root + off), 0.75 if s == 0 else 0.52, ring=2.2, high=0.8, pos=0.18, touch=0.0008, take=(s + bar) % 3)
+            b.put(x, human(r, c.at(bar, s * 0.5), 7), 0.20, -0.4 + 0.1 * s, rev=0.35)
+    pick_line(b, r, part(0, 4), c, 0.42, 0.25, 0.4)                  # zither alone
+    for pos, x in sing(r, I.flute_line, part(4, 8), c, base=0.7):     # then the flute
+        b.put(x, pos, 0.42, -0.15, rev=0.45)
+    for pos, x in sing(r, I.bowed_line, shift(part(8, 12), -12), c, bright=1.1, vib=14):      # the viol
+        b.put(x, pos, 0.40, 0.2, rev=0.35)
+    for grp, g in ((part(8, 12), 0.18), (part(12, 16), 0.26)):       # struck strings over it
+        for i, (a, d, m, _t) in enumerate(grp):
+            x = I.string(r, hz(m), 0.8, ring=2.2, high=1.1, pos=0.17, touch=0.0004, course=3, spread=0.8, body_kind="dulcimer", take=i % 3)
+            b.put(x, human(r, int(a * c.unit), 5), g, -0.3, rev=0.35)
+    for pos, x in sing(r, I.flute_line, part(12, 16), c, base=0.8):   # and all of them
+        b.put(x, pos, 0.40, -0.1, rev=0.45)
+    for pos, x in sing(r, I.bowed_line, shift(part(12, 16), -12), c, bright=1.2, vib=14):
+        b.put(x, pos, 0.30, 0.3, rev=0.4)
+    for bar in range(4, 16):                                         # drums walk in with the flute
+        v = 0.55 + 0.03 * (bar - 4)
+        for u, kind, f, g in ((0, "doum", 104, 0.40), (2.5, "doum", 104, 0.26), (1.0, "ka", 180, 0.12), (3.0, "tek", 186, 0.14)):
+            if bar == 15 and u > 0:
+                continue
+            b.put(I.drum(r, f, kind, v), human(r, c.at(bar, u)), g, 0.0 if kind == "doum" else 0.3, rev=0.3)
+        if bar >= 8 and bar < 15:
+            for s in (1.5, 2.0, 3.5, 3.75):
+                b.put(I.drum(r, 150 if s != 2.0 else 128, "slap" if s != 2.0 else "tom", v), human(r, c.at(bar, s)), 0.16, -0.25, rev=0.3)
+            b.put(I.drum(r, 82, "barrel", v), c.at(bar), 0.32, 0.0, rev=0.3)
+    deep_roots(b, r, p, c, 0.45)
+    b.put(I.gong_swell(r, 147, c.bar / SR, 0.9), c.at(14), 0.20, 0.0, rev=0.4)
+    for k, nm in enumerate(("D3", "A3", "D4", "E4", "A4", "D5")):     # the last chord, spread by hand
+        b.put(I.string(r, hz(nm), 0.9, ring=4.5, high=0.6, pos=0.16, touch=0.0012, take=k % 3), c.at(15) + ns(0.028 * k), 0.24, -0.5 + 0.2 * k, rev=0.5)
+    b.put(I.gong(r, 147, 1.0, 4.0), c.at(15), 0.24, 0.0, rev=0.5)
+    b.put(I.drum(r, 80, "barrel", 1.0), c.at(15), 0.5, 0.0, rev=0.5)
+    for k, nm in enumerate(("A4", "D5", "E5", "C5", "D5")):           # and the cell once more, on bowls, leaving
+        b.put(I.bowl(r, hz(nm) * 2, 0.6 - 0.05 * k, 3.5, 0.35), c.at(15, 3.2) + ns(0.0) + ns((0, 0.4, 1.35, 1.75, 2.7)[k]), 0.07, -0.4 + 0.2 * k, rev=0.9)
+    x = b.mixdown(p["room"], 0.8)
+    t = tarr(n)
+    x = x * np.clip((n / SR - t) / 2.2, 0, 1) ** 1.2
+    return comp(x, -16, 1.8, 0.015, 0.2, loop=False), dict(low_db=-1.5, bells=[(260, -2.0, 0.6), (3000, 0.8, 0.9)])
+
+
+# ---------------------------------------------------------------------------
+# V. stingers: one gesture each, over by two seconds, on tones every set contains (D E G A C)
+# ---------------------------------------------------------------------------
+
+
+def shut(x, start, end):
+    """Untouched to `start`, gone by `end`: a round or a card comes next."""
     t = np.arange(x.shape[1]) / SR
     u = np.clip((t - start) / (end - start), 0, 1)
-    return x * (10 ** (-30 * u / 20)) * (0.5 + 0.5 * np.cos(np.pi * u))
+    return x * 10 ** (-30 * u / 20) * (0.5 + 0.5 * np.cos(np.pi * u))
 
 
-def stinger_victory():
-    r = rng("victory")
-    bus = Bus(ns(STINGER_S), False)
-    bus.put(frame_drum(r, 90, "doum", 1.0), 0, 0.75, 0.0, rev=0.35)
-    for k, (t, f) in enumerate(((0.02, D3), (0.17, A3), (0.32, E4), (0.60, A4))):
-        bus.put(pluck(r, f, 1.0, 0.6, 0.14, 1.1), ns(t), 0.55 - 0.03 * k, -0.45 + 0.3 * k, rev=0.4)
-    bus.put(frame_drum(r, 170, "tek", 0.8), ns(0.32), 0.35, 0.3, rev=0.35)
-    bus.put(frame_drum(r, 80, "doum", 1.0), ns(0.62), 0.8, 0.0, rev=0.4)
-    bus.put(bronze(r, D4, 1.0, 0.6, 1.2), ns(0.62), 0.34, -0.2, rev=0.45)
-    bus.put(bronze(r, A4, 1.0, 0.5), ns(0.66), 0.18, 0.3, rev=0.45)
-    for f, pan, g in ((D3, -0.4, 0.20), (A3, 0.4, 0.17), (E4, 0.0, 0.09)):
-        bus.put(bowed(r, f, 1.9, 1.0, att=0.3, rel=1.0, bright=0.9), ns(0.58), g, pan, rev=0.35)
-    x = short_ring(bus.mixdown("victory", rt60=1.3, wet=0.7))
-    return finish(x, -15.0, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
+class Stinger:
+    def __init__(self, name, dur, hold, room="court"):
+        self.r, self.dur, self.hold, self.room = rng(name), dur, hold, room
+        self.b = Bus(ns(dur), False, self.r)
+
+    def pluck(self, t, nm, v=0.9, g=0.40, pan=0.0, ring=1.6, course=1, rev=0.3, slide=0):
+        x = I.string(self.r, hz(nm), v, ring=ring, high=1.0, pos=0.15, touch=0.0005, course=course, spread=0.8,
+                     body_kind="dulcimer" if course > 1 else "zither")
+        self.b.put(I.slide_in(x, slide, 0.07) if slide else x, ns(t), g, pan, rev=rev)
+
+    def drum(self, t, f, kind, v=1.0, g=0.5, pan=0.0, rev=0.25):
+        self.b.put(I.drum(self.r, f, kind, v), ns(t), g, pan, rev=rev)
+
+    def bow(self, t, notes, g=0.3, pan=0.0, rev=0.3, **kw):
+        ev = [(a, d, hz(nm), v, s) for a, d, nm, v, s in notes]
+        self.b.put(level(I.bowed_line(self.r, ev, **kw), ev, 0.6), ns(t), g, pan, rev=rev)
+
+    def pipe(self, t, notes, g=0.35, pan=0.0, rev=0.35, **kw):
+        ev = [(a, d, hz(nm), v, s) for a, d, nm, v, s in notes]
+        self.b.put(level(I.flute_line(self.r, ev, **kw), ev, 0.6), ns(t), g, pan, rev=rev)
+
+    def bowl(self, t, nm, v=0.9, g=0.2, pan=0.0, ring=2.0, hard=0.4, rev=0.5, **kw):
+        self.b.put(I.bowl(self.r, hz(nm), v, ring, hard, **kw), ns(t), g, pan, rev=rev)
+
+    def gong(self, t, f, v=1.0, g=0.3, ring=1.6, rev=0.35):
+        self.b.put(I.gong(self.r, f, v, ring), ns(t), g, 0.0, rev=rev)
+
+    def done(self):
+        x = self.b.mixdown(self.room, 0.6)
+        return shut(x, self.hold, self.dur - 0.02), dict(low_db=-2.0, bells=[(1900, 1.5, 1.1)], loop=False)
 
 
-def stinger_defeat():
-    r = rng("defeat")
-    bus = Bus(ns(STINGER_S), False)
-    bus.put(frame_drum(r, 76, "doum", 1.0), 0, 0.85, 0.0, rev=0.45)
-    bus.put(frame_drum(r, 76, "doum", 0.6), ns(0.55), 0.5, 0.0, rev=0.45)
-    bus.put(frame_drum(r, 72, "doum", 0.4), ns(1.30), 0.4, 0.0, rev=0.5)
-    # the fall: both bows sag while the two plucked notes step down to rest on the low A
-    bus.put(bowed(r, D3, 2.1, 1.0, att=0.15, rel=1.0, f_end=C3, bright=0.75), ns(0.05), 0.34, -0.25, rev=0.4)
-    bus.put(bowed(r, A2, 2.1, 1.0, att=0.3, rel=1.0, f_end=A2 * 0.985, bright=0.6), ns(0.05), 0.30, 0.25, rev=0.4)
-    bus.put(bowed(r, EB4, 1.4, 1.0, att=0.5, rel=0.8, f_end=D4, bright=0.5), ns(0.4), 0.08, 0.0, rev=0.5)
-    bus.put(bronze(r, A2, 1.0, 0.8, 0.8), ns(0.02), 0.22, 0.0, rev=0.45)
-    bus.put(pluck(r, D3, 1.0, 0.55, 0.2, 0.55), ns(0.85), 0.4, 0.15, rev=0.45)
-    bus.put(pluck(r, A2, 1.0, 0.65, 0.2, 0.5), ns(1.32), 0.42, -0.15, rev=0.45)
-    x = short_ring(bus.mixdown("defeat", rt60=1.3, wet=0.7))
-    return finish(x, -16.5, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
+def st_round_start():
+    s = Stinger("round_start", 1.7, 0.85)
+    s.drum(0, 176, "tek", 0.8, 0.3, 0.25)
+    s.drum(0.14, 176, "tek", 0.9, 0.3, -0.25)
+    s.drum(0.30, 84, "barrel", 1.1, 0.75)
+    s.b.put(I.clapper(s.r, 980, 1.0), ns(0.30), 0.35, 0.3, rev=0.3)
+    s.pluck(0.02, "A3", 0.8, 0.40, -0.2)
+    s.pluck(0.30, "D4", 1.0, 0.5, 0.1, course=2)
+    s.pluck(0.305, "A4", 0.9, 0.3, 0.25, course=2)
+    return s.done()
 
 
-def stinger_mastery():
-    r = rng("mastery")
-    bus = Bus(ns(5.0), False)
-    bus.put(wood(r, 820, 1.0), 0, 0.3, -0.3, rev=0.3)
-    bus.put(wood(r, 1100, 1.0), ns(0.16), 0.3, 0.3, rev=0.3)
-    bus.put(frame_drum(r, 72, "doum", 1.0), ns(0.33), 0.7, 0.0, rev=0.45)
-    for k, f in enumerate((D4, E4, A4, D5)):
-        bus.put(pluck(r, f, 1.0, 1.2, 0.13, 1.2), ns(0.36 + 0.085 * k), 0.34, -0.5 + 0.33 * k, rev=0.55)
-    bus.put(bronze(r, D5, 1.0, 1.5), ns(0.66), 0.22, -0.3, rev=0.8)
-    bus.put(bronze(r, A5, 1.0, 1.1), ns(0.76), 0.11, 0.35, rev=0.8)
-    bus.put(bronze(r, D3, 1.0, 2.0), ns(0.66), 0.22, 0.0, rev=0.6)
-    for f, pan in ((A3, -0.35), (E4, 0.35)):
-        bus.put(bowed(r, f, 3.2, 1.0, att=0.7, rel=2.0, bright=0.8), ns(0.6), 0.11, pan, rev=0.6)
-    return finish(bus.mixdown("mastery", rt60=2.4, wet=0.8), -16.0, False, peak_ceiling=-3.0, low_db=-4.0, presence_db=2.0)
+def st_knockout():
+    s = Stinger("knockout", 1.9, 1.0)
+    s.drum(0, 72, "barrel", 1.2, 0.9)
+    s.drum(0.004, 128, "slap", 1.1, 0.5, 0.15)
+    s.gong(0.0, 98, 1.0, 0.5, 1.8)
+    s.bow(0.02, [(0, 1.1, "D3", 1.0, False)], 0.32, -0.2, bright=1.5, press=2)
+    s.bow(0.02, [(0, 1.1, "A2", 1.0, False)], 0.30, 0.2, bright=1.4, press=2)
+    s.drum(0.42, 84, "barrel", 0.55, 0.45)
+    x, e = s.done()
+    return x, {**e, "bells": [(400, -6.0, 0.35), (2200, 4.0, 1.1)]}
+
+
+def st_victory():
+    s = Stinger("victory", 2.4, 1.45)
+    for k, (t, nm) in enumerate(((0, "A4"), (0.10, "D5"), (0.38, "E5"), (0.48, "G5"))):
+        s.pluck(t, nm, 0.95, 0.36, -0.3 + 0.2 * k, course=3)
+    s.pluck(0.76, "A5", 1.0, 0.34, 0.1, course=3)
+    s.pipe(0, [(0, 0.10, "A4", 0.8, False), (0.10, 0.28, "D5", 0.95, True), (0.38, 0.10, "E5", 0.85, True), (0.48, 0.28, "G5", 0.95, True),
+               (0.76, 0.85, "A5", 1.0, True)], 0.36, -0.1)
+    s.drum(0, 104, "doum", 0.9, 0.5)
+    s.drum(0.38, 184, "tek", 0.8, 0.25, 0.3)
+    s.drum(0.76, 84, "barrel", 1.1, 0.7)
+    s.gong(0.76, 147, 0.9, 0.22, 1.4)
+    for nm, pan in (("D3", -0.4), ("A3", 0.4)):
+        s.bow(0.74, [(0, 1.1, nm, 0.9, False)], 0.2, pan)
+    return s.done()
+
+
+def st_defeat():
+    s = Stinger("defeat", 2.4, 1.5)
+    s.drum(0, 76, "barrel", 1.0, 0.7)
+    s.drum(0.62, 76, "barrel", 0.55, 0.45)
+    s.bow(0.02, [(0, 0.16, "E4", 0.9, False), (0.16, 0.46, "C4", 0.9, True), (0.62, 0.16, "D4", 0.75, True), (0.78, 0.85, "A3", 0.8, True)], 0.42, -0.1, bright=0.8, vib=8)
+    s.bow(0.02, [(0, 0.62, "A2", 0.9, False), (0.62, 1.0, "D3", 0.75, True)], 0.26, 0.25, bright=0.7)
+    s.pluck(0.02, "A3", 0.7, 0.26, 0.2)
+    s.pluck(0.78, "D3", 0.7, 0.36, -0.2)
+    s.bowl(0.78, "A4", 0.6, 0.10, 0.4, 1.6, 0.2)
+    return s.done()
+
+
+def st_medal():
+    s = Stinger("medal", 2.0, 1.2, "hall")
+    for k, (t, nm) in enumerate(((0, "D5"), (0.09, "A5"), (0.18, "D6"), (0.36, "E6"))):
+        s.bowl(t, nm, 0.95, 0.24 - 0.02 * k, -0.45 + 0.3 * k, 1.8, 0.75)
+        s.pluck(t, nm if k < 2 else nm[0] + "5", 0.9, 0.26, 0.3 - 0.2 * k, course=2)
+    s.drum(0, 104, "doum", 0.8, 0.42)
+    s.drum(0.36, 98, "doum", 0.9, 0.5)
+    return s.done()
+
+
+def st_chapter():
+    s = Stinger("chapter", 2.3, 1.5, "hall")
+    s.drum(0, 80, "barrel", 1.1, 0.7)
+    s.gong(0, 110, 1.0, 0.30, 2.0)
+    s.pipe(0.06, [(0, 0.17, "A4", 0.8, False), (0.17, 0.48, "D5", 0.95, True), (0.65, 0.17, "E5", 0.85, True), (0.82, 1.0, "C5", 0.9, True)], 0.34, -0.15)
+    for t, nm in ((0.06, "A4"), (0.23, "D5"), (0.71, "E5"), (0.88, "C5")):
+        s.pluck(t, nm, 0.9, 0.28, 0.25, course=3)
+    for nm, pan in (("D3", -0.45), ("A3", 0.45), ("G3", 0.0)):
+        s.bow(0.05, [(0, 1.7, nm, 0.85, False)], 0.19, pan)
+    s.drum(0.88, 98, "doum", 0.9, 0.5)
+    return s.done()
+
+
+def st_technique():
+    s = Stinger("technique", 2.1, 1.3, "hall")
+    for k, nm in enumerate(("D4", "A4", "C5", "D5", "E5", "A5")):
+        s.pluck(0.045 * k, nm, 0.85, 0.27, -0.5 + 0.2 * k)
+    s.pipe(0.26, [(0, 0.09, "D5", 0.7, False), (0.09, 0.95, "E5", 0.95, True)], 0.34, 0.0, air=1.3)
+    s.bowl(0.35, "A5", 0.8, 0.16, 0.4, 2.0, 0.5)
+    s.bowl(0.35, "E5", 0.8, 0.14, -0.4, 2.0, 0.5)
+    s.drum(0.35, 104, "doum", 0.9, 0.5)
+    return s.done()
+
+
+def st_rival_earth():
+    s = Stinger("rival_earth", 2.1, 1.3)
+    for t, v in ((0, 1.1), (0.14, 0.8), (0.56, 1.0), (0.70, 0.9)):       # the cell as four blows
+        s.drum(t, 76, "barrel", v, 0.75)
+        s.b.put(I.stones(s.r, 760, v), ns(t), 0.34, 0.3, rev=0.4)
+    s.pluck(0.0, "D3", 1.0, 0.45, -0.2, course=2)
+    s.pluck(0.70, "D3", 1.0, 0.5, -0.2, course=2)
+    s.pluck(0.70, "A3", 0.9, 0.3, 0.2, course=2)
+    return s.done()
+
+
+def st_rival_water():
+    s = Stinger("rival_water", 2.1, 1.35, "cistern")
+    for k, (t, nm) in enumerate(((0, "A5"), (0.12, "D6"), (0.24, "C6"), (0.40, "A5"), (0.60, "G5"))):
+        s.bowl(t, nm, 0.9 - 0.07 * k, 0.20, -0.5 + 0.25 * k, 1.8, 0.45, bend=60)
+    for k, nm in enumerate(("D5", "C5", "A4", "G4", "E4", "D4")):
+        s.pluck(0.03 + 0.075 * k, nm, 0.75, 0.26, 0.5 - 0.18 * k, course=2)
+    s.pipe(0.55, [(0, 0.12, "E4", 0.7, False), (0.12, 0.9, "D4", 0.9, True)], 0.34, 0.1, dark=0.8)
+    s.drum(0.55, 92, "barrel", 0.8, 0.45)
+    return s.done()
+
+
+def st_rival_fire():
+    s = Stinger("rival_fire", 1.9, 1.15)
+    for t, nm, v in ((0, "A3", 0.9), (0.09, "A3", 0.8), (0.18, "A3", 0.9), (0.27, "D4", 1.0), (0.45, "E4", 1.0), (0.54, "E4", 0.9), (0.63, "G4", 1.1)):
+        x = I.bowed_line(s.r, [(0, 0.13 if t < 0.6 else 0.7, hz(nm), v, False)], bright=1.9, press=3.0, vib=9)
+        x = x * np.clip(tarr(len(x)) / 0.006, 0, 1)
+        s.b.put(x / np.max(np.abs(x)), ns(t), 0.40, -0.15, rev=0.25)
+        s.b.put(I.bowed_line(s.r, [(0, 0.12 if t < 0.6 else 0.7, hz(nm) / 1.5, v, False)], bright=1.6, press=2.5, vib=0) * 0.6, ns(t), 0.3, 0.2, rev=0.25)
+    for k, t in enumerate((0, 0.09, 0.18, 0.27, 0.45, 0.54, 0.63)):
+        s.drum(t, 150 if k not in (3, 6) else 118, "slap" if k not in (3, 6) else "doum", 0.8 + 0.05 * k, 0.36, 0.25 * (-1) ** k)
+    s.b.put(I.shaker(s.r, 1.0, 0.5), ns(0.63), 0.5, 0.0, rev=0.3)
+    x, e = s.done()
+    return x, {**e, "bells": [(2600, 7.0, 1.1), (240, -3.0, 0.6)]}
+
+
+def st_rival_air():
+    s = Stinger("rival_air", 2.1, 1.35, "hall")
+    s.pipe(0, [(0, 0.12, "D5", 0.8, False), (0.12, 0.10, "E5", 0.8, True), (0.22, 0.10, "G5", 0.85, True), (0.32, 0.42, "A5", 1.0, True),
+               (0.74, 0.12, "G5", 0.8, True), (0.86, 0.75, "E5", 0.9, True)], 0.42, 0.1, air=1.8)
+    s.pipe(0.36, [(0, 0.35, "D5", 0.6, False), (0.40, 0.75, "A4", 0.65, True)], 0.22, -0.5, air=1.6)
+    for k, t in enumerate((0.0, 0.32, 0.86)):
+        s.b.put(I.shaker(s.r, 0.8, 0.16, 2200, 7000), ns(t), 0.45, -0.4 + 0.4 * k, rev=0.4)
+    s.drum(0.32, 196, "ka", 0.9, 0.3, -0.2)
+    s.drum(0.86, 112, "doum", 0.7, 0.34)
+    return s.done()
 
 
 # ---------------------------------------------------------------------------
-# ambience
+# tables
 # ---------------------------------------------------------------------------
 
-
-def amb_mesa():
-    """Evening wind on a high mesa: deep moving air, a broad mid rush that rises and falls in gusts, faint hiss of
-    grit. Periodic over 40 s, decorrelated left/right, no events (events are separate positional one-shots)."""
-    r = rng("mesa")
-    n = ns(40.0)
-    out = np.zeros((2, n))
-    x = np.arange(n) / n
-    gust = 0.55 + 0.22 * np.sin(TWO_PI * 3 * x + 0.4) + 0.14 * np.sin(TWO_PI * 5 * x + 2.2) \
-        + 0.09 * np.sin(TWO_PI * 11 * x + 4.0)
-    for ch in range(2):
-        g = np.roll(gust, ch * ns(0.7))
-        low = S.snoise(r, n, S.mprod(S.m_pow(-0.6), S.m_bp(60, 340, 2))) * S.loop_mod(r, n, 0.35, 0.35)
-        rush = S.tv_loop(S.snoise(r, n, S.m_bp(220, 2200)), "bp",
-                         430 * 2 ** (1.1 * (g - 0.55)) * (1 + 0.06 * ch), 0.9, block=256)
-        ridge = S.tv_loop(S.snoise(r, n, S.m_bp(400, 3000)), "bp", 900 * 2 ** (1.6 * (g - 0.55)), 3.5, block=256)
-        hiss = S.snoise(r, n, S.m_bp(2800, 7500)) * S.loop_mod(r, n, 1.3, 0.7)
-        out[ch] = 0.85 * low * (0.6 + 0.4 * g) + 0.75 * S.norm_std(rush) * g ** 1.6 \
-            + 0.16 * S.norm_std(ridge) * np.clip(g - 0.45, 0, None) ** 1.5 * 2 + 0.05 * hiss * g ** 2
-    out = finish(out, -30.0, True, peak_ceiling=-12.0, hp_hz=45)
-    return out
-
-
-def amb_spout():
-    """A distant water spout into a stone cistern: thin falling stream, splashing body, plinks (mono, 7 s loop)."""
-    r = rng("spout")
-    L = 7.0
-    n = ns(L)
-    flow = S.snoise(r, n, S.m_bp(900, 4200)) * S.loop_mod(r, n, 9, 0.35) * (0.8 + 0.2 * S.lfo(n, 2, 1.0))
-    body = S.snoise(r, n, S.m_bp(260, 900)) * S.loop_mod(r, n, 6, 0.6)
-    bub = S._bubbles(r, n, S.strat(r, 120, L), 500, 2400, 0.008, 0.035, 0.7, 0.9, wrap=True)
-    glug = S._bubbles(r, n, S.strat(r, 11, L), 180, 420, 0.03, 0.07, 0.5, 1.0, wrap=True)
-    mono = 0.55 * flow + 0.4 * body + 0.8 * bub + 0.6 * glug
-    st = finish(np.stack([mono, mono]), -22.0, True, peak_ceiling=-6.0, hp_hz=120)
-    return st[:1]
-
-
-STEMS = {"bed": stem_bed, "pulse": stem_pulse, "drums": stem_drums, "tension": stem_tension}
-STINGERS = {"victory": stinger_victory, "defeat": stinger_defeat, "mastery": stinger_mastery}
-AMBIENCE = {"amb_mesa": amb_mesa, "amb_spout": amb_spout}
-FULL_GAINS = (0.72, 1.0, 1.0, 1.0)     # MusicIntensity.layer_gains(1.0)
-QUALITY = {"bed": 3.5, "pulse": 4.0, "drums": 4.0, "tension": 3.5, "victory": 4.0, "defeat": 4.0,
-           "mastery": 4.0, "amb_mesa": 2.0, "amb_spout": 2.0}
+# integrated loudness of each stem; the sum is then moved to SET_LUFS
+STEMS = {
+    "court": {"bed": (court_bed, -26.0), "pulse": (court_pulse, -23.0), "drums": (court_drums, -20.0), "tension": (court_tension, -22.5),
+              "lead": (court_lead, -22.0), "alt": (court_alt, -23.0)},
+    "cistern": {"bed": (cistern_bed, -26.0), "pulse": (cistern_pulse, -23.0), "drums": (cistern_drums, -20.0),
+                "tension": (cistern_tension, -22.5), "lead": (cistern_lead, -22.5), "alt": (cistern_alt, -22.5)},
+    "theme": {"bed": (theme_bed, -21.5), "lead": (theme_lead, -20.0)},
+}
+SET_LUFS = -16.0
+FULL = {"court": {"bed": 0.72, "alt": 0.0}, "cistern": {"bed": 0.72, "alt": 0.0}, "theme": {}}      # what sounds when everything is up
+SONGS = {"ending": (ending, -16.0)}
+STINGERS = {"round_start": (st_round_start, -17.0), "knockout": (st_knockout, -16.0), "victory": (st_victory, -16.0),
+            "defeat": (st_defeat, -17.5), "medal": (st_medal, -17.0), "chapter": (st_chapter, -16.0), "technique": (st_technique, -17.0),
+            "rival_earth": (st_rival_earth, -16.5), "rival_water": (st_rival_water, -17.0), "rival_fire": (st_rival_fire, -16.5),
+            "rival_air": (st_rival_air, -17.0)}
+# Vorbis quality; a negative number is a bit rate in kbit/s, for stems of steady noise that quality 0 spends too much on
+QUALITY = {"bed": -56, "pulse": 0.0, "drums": 1.0, "tension": -56, "lead": 0.0, "alt": 0.0, "song": 3.0, "theme": 2.0, "sting": 3.5}
 
 
 def encode(x: np.ndarray, path: Path, q: float):
-    ch = x.shape[0]
+    how = ["-q:a", str(q)] if q >= 0 else ["-b:a", f"{-q:g}k"]
     raw = np.ascontiguousarray(x.T).astype("<f4").tobytes()
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", str(ch), "-i", "-",
-                    "-map_metadata", "-1", "-c:a", "libvorbis", "-q:a", str(q), "-flags:a", "+bitexact",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", str(x.shape[0]), "-i", "-",
+                    "-map_metadata", "-1", "-c:a", "libvorbis", *how, "-flags:a", "+bitexact",
                     "-fflags", "+bitexact", str(path)], input=raw, check=True)
 
 
 def write_wav(x: np.ndarray, path: Path):
-    q = np.clip(np.round(x.T * 32767), -32768, 32767).astype("<i2")
+    q = np.clip(np.round(np.atleast_2d(x).T * 32767), -32768, 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
-        w.setnchannels(x.shape[0])
+        w.setnchannels(q.shape[1])
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(q.tobytes())
 
 
+def render_job(job):
+    """One stem, song or stinger, equalised and levelled on its own. Runs in a worker."""
+    kind, name = job
+    if kind == "stem":
+        st, role = name
+        x, e = STEMS[st][role][0]()
+        # nothing worth hearing lies under 60 Hz: only drums and roots may go near it
+        return job, master(eq(x, **e), STEMS[st][role][1], True, -4.0, 42.0 if role in ("drums", "pulse", "bed") else 80.0)
+    fn, loud = (SONGS if kind == "song" else STINGERS)[name]
+    x, e = fn()
+    e.setdefault("loop", False)
+    return job, master(eq(x, **e), loud, False, -2.0)
+
+
+def describe(x, loop, kind, path):
+    return {"kind": kind, "loop": loop, "samples": int(x.shape[1]), "channels": int(x.shape[0]),
+            "peak_db": round(M.true_peak(x), 2), "lufs": round(M.lufs(x), 2), "loudness_db": round(float(loudest(x.T, 0.1)), 2),
+            "kib": round(path.stat().st_size / 1024)}
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Render the Fourfold score and ambience.")
+    ap = argparse.ArgumentParser(description="Render the Fourfold score.")
     ap.add_argument("--out", type=Path, default=OUT)
-    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--only", nargs="*", help="names such as court_lead, ending, victory; a set name renders its stems")
     ap.add_argument("--wav", type=Path, help="also write uncompressed renders here")
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args(argv)
+    facts = {k: W.check(k, p) for k, p in W.PIECES.items()}
+    for k, v in facts.items():
+        print(k, v)
+    if a.check:
+        return 0
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.wav:
+        a.wav.mkdir(parents=True, exist_ok=True)
+    want = lambda n, s="": not a.only or n in a.only or s in a.only  # noqa: E731
+    # a set is levelled as a whole, so all its stems are rendered when one is asked for
+    sets = [s for s in STEMS if any(want(f"{s}_{r}", s) for r in STEMS[s])]
+    jobs = [("stem", (s, r)) for s in sets for r in STEMS[s]]
+    jobs += [("song", n) for n in SONGS if want(n)] + [("stinger", n) for n in STINGERS if want(n)]
+    done, began = {}, time.time()
+    with mp.get_context("fork").Pool(a.jobs) as pool:
+        for job, x in pool.imap_unordered(render_job, jobs, chunksize=1):
+            done[job] = x
+            print(f"  rendered {job[1]} {time.time() - began:.0f} s", flush=True)
     meta_path = a.out / "music.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-    meta.update({"bpm": BPM, "beats_per_bar": BEATS_PER_BAR, "bars": BARS, "sample_rate": SR,
-                 "loop_samples": LOOP_N, "stems": list(STEMS), "stingers": list(STINGERS),
-                 "ambience": list(AMBIENCE)})
-    files = meta.setdefault("files", {})
-    stems = {}
-    for group, table, loop in (("stem", STEMS, True), ("stinger", STINGERS, False), ("ambience", AMBIENCE, True)):
-        for name, fn in table.items():
-            if a.only and name not in a.only:
-                continue
-            x = fn()
-            if group == "stem":
-                stems[name] = x
-            encode(x, a.out / f"{name}.ogg", QUALITY[name])
+    files = meta.get("files", {})
+    set_info = meta.get("sets", {})
+    for s in sets:
+        p = W.PIECES[s]
+        stems = {r: done[("stem", (s, r))] for r in STEMS[s]}
+        g = {r: FULL[s].get(r, 1.0) for r in stems}
+        move = 10 ** ((SET_LUFS - M.lufs(sum(g[r] * stems[r] for r in stems))) / 20)
+        stems = {r: ceiling(x * move, -4.5 if r == "drums" else -5.5) for r, x in stems.items()}
+        full = sum(g[r] * stems[r] for r in stems)
+        other = full if "alt" not in stems else full - stems["lead"] + stems["alt"]
+        ride = peak_ride([full, other], -1.6)          # the same few dips on every stem, so that they still belong together
+        stems = {r: x * ride for r, x in stems.items()}
+        full = full * ride
+        for r, x in stems.items():
+            nm = f"{s}_{r}"
+            encode(x, a.out / f"{nm}.ogg", QUALITY["theme"] if s == "theme" else QUALITY[r])
             if a.wav:
-                a.wav.mkdir(parents=True, exist_ok=True)
-                write_wav(x, a.wav / f"{name}.wav")
-            seam = float(np.max(np.abs(x[:, 0] - x[:, -1]))) if loop else 0.0
-            files[name] = {"kind": group, "loop": loop, "samples": int(x.shape[1]), "channels": int(x.shape[0]),
-                           "peak_db": round(float(20 * np.log10(np.max(np.abs(x)))), 2),
-                           "loudness_db": round(float(loudest(x.T, 0.4)), 2)}
-            print(f"{name:10s} {x.shape[1] / SR:7.3f} s  peak {files[name]['peak_db']:6.2f}  loud "
-                  f"{files[name]['loudness_db']:6.2f}  seam {seam:.4f}  "
-                  f"{(a.out / f'{name}.ogg').stat().st_size / 1024:7.1f} KiB")
-    if len(stems) == len(STEMS):
-        # everything the director can play at once, at its full-intensity layer gains (loudest 100 ms)
-        full = sum(g * stems[n] for n, g in zip(STEMS, FULL_GAINS))
-        meta["full_mix_loudness_db"] = round(float(loudest(full.T, 0.1)), 2)
-    meta["files"] = {k: files[k] for k in sorted(files)}
-    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
-    total = sum(p.stat().st_size for p in a.out.glob("*.ogg"))
-    print(f"total {total / 1024 / 1024:.2f} MiB")
+                write_wav(x, a.wav / f"{nm}.wav")
+            files[nm] = describe(x, True, "stem", a.out / f"{nm}.ogg")
+        c = Clock(p)
+        set_info[s] = {"bpm": p["bpm"], "beats_per_bar": p["beats_per_bar"], "bars": p["bars"], "section_bars": p["section_bars"],
+                       "loop_samples": c.n, "stems": list(stems), "full_lufs": round(M.lufs(full), 2),
+                       "full_true_peak_db": round(M.true_peak(full), 2), "full_mix_loudness_db": round(float(loudest(full.T, 0.1)), 2),
+                       "cell_count": facts[s]["lead"]["cell"]}
+        print(s, set_info[s], f"{sum(files[f'{s}_{r}']['kib'] for r in stems) / 1024:.2f} MiB")
+    for (kind, n), x in done.items():
+        if kind == "stem":
+            continue
+        encode(x, a.out / f"{n}.ogg", QUALITY["song" if kind == "song" else "sting"])
+        if a.wav:
+            write_wav(x, a.wav / f"{n}.wav")
+        files[n] = describe(x, False, kind, a.out / f"{n}.ogg")
+        print(f"{n:14s}", files[n])
+    known = {f"{s}_{r}" for s in STEMS for r in STEMS[s]} | set(SONGS) | set(STINGERS)
+    meta = {"sample_rate": SR, "sets": {k: set_info[k] for k in STEMS if k in set_info}, "songs": list(SONGS), "stingers": list(STINGERS),
+            "files": {k: files[k] for k in sorted(files) if k in known}}
+    meta_path.write_text(json.dumps(meta, indent=1) + "\n")
+    print(f"total {sum(p.stat().st_size for p in a.out.glob('*.ogg')) / 1024 / 1024:.2f} MiB")
     return 0
 
 

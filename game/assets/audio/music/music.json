@@ -1,97 +1,336 @@
 {
-  "bpm": 90,
-  "beats_per_bar": 4,
-  "bars": 16,
-  "sample_rate": 44100,
-  "loop_samples": 1881600,
-  "stems": [
+ "sample_rate": 44100,
+ "sets": {
+  "court": {
+   "bpm": 90,
+   "beats_per_bar": 4,
+   "bars": 40,
+   "section_bars": 8,
+   "loop_samples": 4704000,
+   "stems": [
     "bed",
     "pulse",
     "drums",
-    "tension"
-  ],
-  "stingers": [
-    "victory",
-    "defeat",
-    "mastery"
-  ],
-  "ambience": [
-    "amb_mesa",
-    "amb_spout"
-  ],
-  "files": {
-    "amb_mesa": {
-      "kind": "ambience",
-      "loop": true,
-      "samples": 1764000,
-      "channels": 2,
-      "peak_db": -12.94,
-      "loudness_db": -30.0
-    },
-    "amb_spout": {
-      "kind": "ambience",
-      "loop": true,
-      "samples": 308700,
-      "channels": 1,
-      "peak_db": -6.58,
-      "loudness_db": -21.97
-    },
-    "bed": {
-      "kind": "stem",
-      "loop": true,
-      "samples": 1881600,
-      "channels": 2,
-      "peak_db": -11.77,
-      "loudness_db": -23.0
-    },
-    "defeat": {
-      "kind": "stinger",
-      "loop": false,
-      "samples": 132300,
-      "channels": 2,
-      "peak_db": -3.54,
-      "loudness_db": -16.46
-    },
-    "drums": {
-      "kind": "stem",
-      "loop": true,
-      "samples": 1881600,
-      "channels": 2,
-      "peak_db": -5.37,
-      "loudness_db": -18.98
-    },
-    "mastery": {
-      "kind": "stinger",
-      "loop": false,
-      "samples": 220500,
-      "channels": 2,
-      "peak_db": -3.72,
-      "loudness_db": -15.99
-    },
-    "pulse": {
-      "kind": "stem",
-      "loop": true,
-      "samples": 1881600,
-      "channels": 2,
-      "peak_db": -4.66,
-      "loudness_db": -21.99
-    },
-    "tension": {
-      "kind": "stem",
-      "loop": true,
-      "samples": 1881600,
-      "channels": 2,
-      "peak_db": -9.38,
-      "loudness_db": -20.5
-    },
-    "victory": {
-      "kind": "stinger",
-      "loop": false,
-      "samples": 132300,
-      "channels": 2,
-      "peak_db": -3.33,
-      "loudness_db": -14.9
-    }
+    "tension",
+    "lead",
+    "alt"
+   ],
+   "full_lufs": -16.01,
+   "full_true_peak_db": -1.6,
+   "full_mix_loudness_db": -12.54,
+   "cell_count": 4
   },
-  "full_mix_loudness_db": -13.65
+  "cistern": {
+   "bpm": 72,
+   "beats_per_bar": 4,
+   "bars": 32,
+   "section_bars": 8,
+   "loop_samples": 4704000,
+   "stems": [
+    "bed",
+    "pulse",
+    "drums",
+    "tension",
+    "lead",
+    "alt"
+   ],
+   "full_lufs": -16.01,
+   "full_true_peak_db": -1.6,
+   "full_mix_loudness_db": -11.98,
+   "cell_count": 5
+  },
+  "theme": {
+   "bpm": 60,
+   "beats_per_bar": 4,
+   "bars": 20,
+   "section_bars": 4,
+   "loop_samples": 3528000,
+   "stems": [
+    "bed",
+    "lead"
+   ],
+   "full_lufs": -16.0,
+   "full_true_peak_db": -4.53,
+   "full_mix_loudness_db": -13.6,
+   "cell_count": 3
+  }
+ },
+ "songs": [
+  "ending"
+ ],
+ "stingers": [
+  "round_start",
+  "knockout",
+  "victory",
+  "defeat",
+  "medal",
+  "chapter",
+  "technique",
+  "rival_earth",
+  "rival_water",
+  "rival_fire",
+  "rival_air"
+ ],
+ "files": {
+  "chapter": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 101430,
+   "channels": 2,
+   "peak_db": -6.48,
+   "lufs": -16.0,
+   "loudness_db": -15.55,
+   "kib": 30
+  },
+  "cistern_alt": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -11.86,
+   "lufs": -22.65,
+   "loudness_db": -20.1,
+   "kib": 712
+  },
+  "cistern_bed": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -12.94,
+   "lufs": -26.15,
+   "loudness_db": -22.42,
+   "kib": 529
+  },
+  "cistern_drums": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -5.29,
+   "lufs": -20.17,
+   "loudness_db": -15.8,
+   "kib": 830
+  },
+  "cistern_lead": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -8.47,
+   "lufs": -22.65,
+   "loudness_db": -16.25,
+   "kib": 588
+  },
+  "cistern_pulse": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -6.18,
+   "lufs": -23.16,
+   "loudness_db": -17.96,
+   "kib": 616
+  },
+  "cistern_tension": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -8.78,
+   "lufs": -22.65,
+   "loudness_db": -17.31,
+   "kib": 687
+  },
+  "court_alt": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -8.32,
+   "lufs": -23.3,
+   "loudness_db": -18.61,
+   "kib": 584
+  },
+  "court_bed": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -15.09,
+   "lufs": -26.3,
+   "loudness_db": -24.6,
+   "kib": 576
+  },
+  "court_drums": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -5.56,
+   "lufs": -20.31,
+   "loudness_db": -17.29,
+   "kib": 853
+  },
+  "court_lead": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -12.16,
+   "lufs": -22.3,
+   "loudness_db": -19.52,
+   "kib": 727
+  },
+  "court_pulse": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -6.14,
+   "lufs": -23.32,
+   "loudness_db": -16.94,
+   "kib": 593
+  },
+  "court_tension": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -7.54,
+   "lufs": -22.8,
+   "loudness_db": -18.73,
+   "kib": 712
+  },
+  "defeat": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 105840,
+   "channels": 2,
+   "peak_db": -7.29,
+   "lufs": -17.5,
+   "loudness_db": -17.88,
+   "kib": 27
+  },
+  "ending": {
+   "kind": "song",
+   "loop": false,
+   "samples": 2554860,
+   "channels": 2,
+   "peak_db": -5.43,
+   "lufs": -16.0,
+   "loudness_db": -14.65,
+   "kib": 671
+  },
+  "knockout": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 83790,
+   "channels": 2,
+   "peak_db": -3.03,
+   "lufs": -16.01,
+   "loudness_db": -12.19,
+   "kib": 23
+  },
+  "medal": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 88200,
+   "channels": 2,
+   "peak_db": -5.47,
+   "lufs": -17.0,
+   "loudness_db": -14.6,
+   "kib": 22
+  },
+  "rival_air": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 92610,
+   "channels": 2,
+   "peak_db": -8.36,
+   "lufs": -17.0,
+   "loudness_db": -17.56,
+   "kib": 29
+  },
+  "rival_earth": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 92610,
+   "channels": 2,
+   "peak_db": -3.16,
+   "lufs": -16.52,
+   "loudness_db": -14.17,
+   "kib": 23
+  },
+  "rival_fire": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 83790,
+   "channels": 2,
+   "peak_db": -7.29,
+   "lufs": -16.5,
+   "loudness_db": -15.98,
+   "kib": 27
+  },
+  "rival_water": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 92610,
+   "channels": 2,
+   "peak_db": -7.86,
+   "lufs": -17.0,
+   "loudness_db": -17.7,
+   "kib": 28
+  },
+  "round_start": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 74970,
+   "channels": 2,
+   "peak_db": -3.02,
+   "lufs": -17.01,
+   "loudness_db": -13.22,
+   "kib": 19
+  },
+  "technique": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 92610,
+   "channels": 2,
+   "peak_db": -6.88,
+   "lufs": -17.0,
+   "loudness_db": -16.3,
+   "kib": 27
+  },
+  "theme_bed": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 3528000,
+   "channels": 2,
+   "peak_db": -8.71,
+   "lufs": -19.76,
+   "loudness_db": -17.22,
+   "kib": 782
+  },
+  "theme_lead": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 3528000,
+   "channels": 2,
+   "peak_db": -8.54,
+   "lufs": -18.26,
+   "loudness_db": -15.67,
+   "kib": 845
+  },
+  "victory": {
+   "kind": "stinger",
+   "loop": false,
+   "samples": 105840,
+   "channels": 2,
+   "peak_db": -5.42,
+   "lufs": -16.0,
+   "loudness_db": -15.53,
+   "kib": 30
+  }
+ }
 }
