@@ -22,11 +22,11 @@ Everything here is a **game rule**, not real physics. Where a rule is fantasy, i
 | mass | kg (gameplay scale) | stone radius = 0.18·(m/10)^⅓ m (20 kg ≈ 0.45 m stone) |
 | temperature | °C (game) | ambient 20, stone melts at 1000 |
 | heat | **HU** | stone c = 0.01 HU/(kg·°C), latent 10 HU/kg; water c = 0.05, fusion 3.3, vapour 22 |
-| Focus | 0–100 | regen 14/s after 0.7 s idle; generating heat costs 1 Focus per 10 HU |
+| Focus | 0–100 | regen 14/s after 0.7 s idle; generating heat costs 1 Focus per 10 HU, per 16 HU straight into a stone held in the hands |
 | Balance | 0–100 | 0 → knockdown; regen 22/s after 1 s |
 | Heat reserve | 0–500 HU | dissipates 12 HU/s |
 
-A 20 kg stone needs ≈196 HU to reach 1000 °C and 200 HU more to fully melt (≈40 Focus generated from scratch).
+A 20 kg stone needs ≈196 HU to reach 1000 °C and 200 HU more to fully melt (≈25 Focus from scratch in a magma grip).
 
 ## 3. Material bodies (`MatBody`)
 
@@ -73,10 +73,34 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
 ## 6. Actions
 
 Each move (`Moves.DEFS`) has startup (anticipation, input acknowledged on frame 1), active, recovery and cancel rules.
-Tap vs hold is decided at `max(startup, 0.18 s)`. Recovery can be cancelled into guard/evade only after the move's
-`cancel` fraction. Held techniques/charges can always be cancelled by guard/evade (explicit cancel) or the cancel zone.
-Presses during non-cancellable states are buffered for 0.15 s. Element switching affects only the **next** action.
+Tap vs hold is decided at `max(startup, 0.18 s)`. Element switching affects only the **next** action.
 Hits interrupt (light 0.26 s, heavy 0.5 s, knockdown 1.1 s + getup with i-frames). Interrupted actions drop held material with its state intact.
+
+What may break off what (`CombatWorld.can_cancel`):
+
+| Running | Evade, guard | Attack, technique |
+|---|---|---|
+| Wind-up | yes, until the strike; what was paid stays paid, what was in hand drops | no |
+| Charge, held technique | yes | no |
+| Recovery | from the move's `cancel` share (taps 0.3, heavies 0.55 to 0.6, techniques 0.35) | the same element at the end; **another element from the same point: a flow** (event `flow`) |
+| Evade's recovery | guard yes, evade no | yes |
+| Guard | evade | yes: it is lowered for anything |
+| Getting up | in the last 0.4 s | no |
+
+**No press is silent.** A press that cannot act waits 0.30 s (`Moves.BASE_BUFFER_TIME`), with the element chosen when it was made. It waits
+through a stagger that has at most 0.35 s left, and outlives a light one that hits meanwhile. Two buttons in one tick: defence first, the other
+right behind it. A second evade waits for the first. Whatever still comes to nothing emits `refused {actor, press, why: stunned|busy|replaced}`
+(or `insufficient`); the interface answers with a dull tick.
+
+Rules against hammering and juggling:
+
+- **Brace**: the third light blow within 1.2 s of the last still hurts but interrupts nobody (result `braced`).
+- **Reeling**: a blow on somebody still staggered, or back in control for less than 0.15 s, does 70 %. **Down**: on a knocked-down fighter 50 %, no balance damage, no longer stay on the floor.
+  They rise with 70 Balance.
+- **Recoil**: a close strike that meets a guard recovers 0.14 s later. A held guard regenerates neither Focus nor Balance.
+- **Out of breath**: while an action runs Focus comes back at 12 % of the rate.
+- **Slam**: knocked into a solid faster than 4.5 m/s costs up to 7 health (event `slam`).
+- **Dew**: with Water chosen and empty hands a skin below 4 kg refills by 0.7 kg/s from the air. `mass_ledger.evaporated` falls by the same amount.
 
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
 |---|---|---|---|---|
@@ -112,7 +136,7 @@ contests use the hysteresis margin; partial cooling leaves a slower, softened wa
 Built once per discharge. Nodes: pool, metal plate, liquid puddles, actors standing on them. Edges only by geometric contact
 (puddle overlaps pool/plate/another puddle). Pool and plate do **not** touch in the lab, so they are separate unless puddles bridge them.
 Stone, lava and ice never conduct. Charge ≥0.65 s (visible aim line + sound), range 14 m, cost 22 Focus.
-Direct hit 24 (+50% if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
+Direct hit 23 (+40% if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
 the caster included if they stand in the connected water. One hit per actor per bolt. Barriers (arena walls, earth walls) stop it.
 Counters: break line of sight, leave the water/metal, **grounded stance** (*game rule*: Earth guard on stone takes 40%),
 or **redirect** (*redirect current* technique + Fire element + guard within the perfect window → bolt returns at 80%).
@@ -123,7 +147,26 @@ or **redirect** (*redirect current* technique + Fire element + guard within the 
 reaction delay (default 0.28 s ± jitter), decides once per threat, pays the same costs and uses only its kit
 (`elements`, techniques). Tunables: `aggression`, `counter` (chance to pick the best counter), `reaction`, drills.
 
-## 10. Extension plan (not implemented)
+Personality and level come from `Rivals` (`ai_cfg`). What a brain knows about its opponent it has seen after its delay: a flurry
+(`rhythm`, `read`: it covers up and strikes back, or steps out of the line), a swing with no Focus behind it, a lance being frozen or water held up
+(the moment of release then takes 40 % less time to read). On Relaxed (`mercy`) it lets somebody it has hit find their feet and does not run away.
+
+## 10. Gauntlet boons
+
+`ActorState.boons` (id -> true) changes a number where the rule uses it; ledgers see the changed amount and stay exact.
+
+| Boon | Rule |
+|---|---|
+| Quarry Hand | the heave costs what a stone costs (7 Focus, was 14) |
+| Quick Wall | a wall costs 3 Focus (8) |
+| Deep Skin | the waterskin holds 10 kg (6) |
+| Strong Draw | water is drawn at twice the rate |
+| Slow Coals | for a stone they touched last, a third of the time passes in the exchange of heat with the air |
+| Banked Fire | the reserve does not leak |
+| Light Step | evade and air dash cost half |
+| Open Wind | gusts turn stones up to 45 kg (30) |
+
+## 11. Extension plan (not implemented)
 
 Metal (conductive manipulable bodies: `mat=METAL`, conductivity node, magnetic-style control), sand (granular split/merge
 clouds using CLOUD form), mist (water CLOUD that conducts weakly and blocks sight), vortex (air CLOUD with angular

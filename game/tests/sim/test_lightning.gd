@@ -4,7 +4,7 @@ extends TestCase
 ## Bystanders share the caster's team so they are never auto-targeted: the lock target is always T.
 
 const BOLT_COST := 22.0
-const DMG := 24.0          # Moves.DEFS.lightning.damage
+const DMG := 22.0          # Moves.DEFS.lightning.damage
 const BUDGET := 26.0       # Moves.DEFS.lightning.conduct_budget
 
 var h: SimHarness
@@ -178,7 +178,7 @@ func test_wet_target_takes_more_damage_than_dry() -> void:
 		h.step(1)
 		dmg[wet] = _lost(t)
 	near(dmg[0.0], DMG, 1e-6, "dry damage")
-	near(dmg[1.0], DMG * 1.5, 1e-6, "soaked damage is 1.5x")
+	near(dmg[1.0], DMG * Conduction.WET_FACTOR, 1e-6, "soaked damage is multiplied by the wet factor")
 	check(dmg[1.0] > dmg[0.0], "wet takes more than dry")
 	# The bonus switches on just above 0.3 wetness (wetness decays ~0.0008 in the strike tick).
 	for case in [[0.3015, true], [0.2995, false]]:
@@ -190,7 +190,7 @@ func test_wet_target_takes_more_damage_than_dry() -> void:
 		t.wetness = case[0]
 		h.release(c, "attack")
 		h.step(1)
-		var expected := DMG * 1.5 if case[1] else DMG
+		var expected := DMG * Conduction.WET_FACTOR if case[1] else DMG
 		near(_lost(t), expected, 1e-6, "wetness %.4f: damage" % case[0])
 
 
@@ -207,7 +207,7 @@ func test_pool_conducts_to_bystander_but_not_to_the_metal_plate() -> void:
 	check(on_metal.surface == "metal" and not on_metal.in_water, "setup: M stands on the metal plate")
 	check(not on_stone.in_water, "setup: S stands beside the pool")
 	_strike()
-	near(_lost(t), DMG * 1.5, 1e-6, "T (soaked) takes the direct hit")
+	near(_lost(t), DMG * Conduction.WET_FACTOR, 1e-6, "T (soaked) takes the direct hit")
 	check(_lost(in_pool) > 0.0, "the bystander in the pool is hurt by conduction (%.1f)" % _lost(in_pool))
 	check(on_metal.health == 100.0, "the metal plate is disconnected from the pool: M unhurt")
 	check(on_stone.health == 100.0, "a dry bystander next to the pool is unhurt")
@@ -216,7 +216,7 @@ func test_pool_conducts_to_bystander_but_not_to_the_metal_plate() -> void:
 	var conduct := h.last_event("conduct")
 	check(not conduct.is_empty() and conduct.nodes == ["pool"], "graph reached only the pool (%s)" % [conduct.get("nodes")])
 	# Conducted damage is the budget (single victim) x soaked bonus.
-	near(_lost(in_pool), BUDGET * 1.5, 1e-6, "single conducted victim gets the whole budget, soaked")
+	near(_lost(in_pool), BUDGET * Conduction.WET_FACTOR, 1e-6, "single conducted victim gets the whole budget, soaked")
 	h.step(180)
 	check(_hits_on(t) == 1 and _hits_on(in_pool) == 1, "no later ticks add damage")
 
@@ -312,13 +312,13 @@ func test_conducted_damage_is_a_bounded_budget_split_between_victims() -> void:
 		check(_hits_on(b) <= 1, "%s hit at most once (%d)" % [b.name, _hits_on(b)])
 		if lost > 0.0:
 			hit += 1
-			total += lost / 1.5   # undo the soaked bonus
+			total += lost / Conduction.WET_FACTOR   # undo the soaked bonus
 	check(hit >= 1, "someone was hit by conduction")
 	check(total <= BUDGET + 1e-6, "conducted damage (%.2f before the wet bonus) stays within the %.0f budget" % [total, BUDGET])
 	check(hit < bystanders.size(), "the budget runs out before 8 victims are all hurt (%d hit)" % hit)
 	var per_share := total / float(hit)
 	check(per_share >= 5.0 - 1e-6, "each conducted hit is at least MIN_SHARE (%.2f)" % per_share)
-	near(_lost(t), DMG * 1.5, 1e-6, "direct hit unaffected by the budget")
+	near(_lost(t), DMG * Conduction.WET_FACTOR, 1e-6, "direct hit unaffected by the budget")
 
 
 # ---------------------------------------------------------------- barriers

@@ -13,6 +13,7 @@ signal skip_pressed
 signal next_pressed
 signal again_pressed
 signal menu_pressed
+signal boon_picked(id: String)
 
 const KO_DELAY_S := 0.15           # match clock, which runs at 0.4 speed then: the blow is seen first
 ## Text beside the portrait: it leaves before the camera cuts away from the rival.
@@ -43,6 +44,7 @@ var touch: TouchControls = null
 var _u := 8.0
 var _sr := Rect2()
 var _card: ResultCard = null
+var _choice: BoonCard = null       # between two fights of the Gauntlet, where the result stands
 var _card_key := ""
 var _reduced := false
 var _spoke := false                # something was drawn last frame
@@ -81,7 +83,7 @@ func show_state(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
 
 ## True while the result card is up.
 func result_up() -> bool:
-	return _card != null and _card.visible
+	return _shown() != null and _shown().visible
 
 
 func _measure() -> void:
@@ -101,8 +103,36 @@ func _fs(mm: float) -> int:
 
 # --- the result card --------------------------------------------------------------------------
 
+## The choice between two fights of the Gauntlet, {} when there is none.
+func boon_data() -> Dictionary:
+	if not match_info.active or match_info.phase != "result" or not match_info.has("gauntlet") or match_info.gauntlet.over:
+		return {}
+	var q: Dictionary = match_info.gauntlet
+	if q.offer.is_empty():
+		return {}
+	return {"key": "boon %d" % q.fight, "t": match_info.phase_time, "fight": q.beaten, "fights": q.fights, "mended": q.mended,
+		"next": Rivals.get_def(q.next_rival).name, "offer": q.offer}
+
+
+## The whole run on the ordinary result card.
+func _run_data() -> Dictionary:
+	var m := match_info
+	var q: Dictionary = m.gauntlet
+	var line := "%d on average. %s" % [roundi(q.score), {"gold": "Gold, nothing left to take", "silver": "Gold from %d" % int(DuelMatch.GOLD) if int(q.setting) > 0 else "Gold needs Standard or Expert",
+		"bronze": "Silver from %d" % int(DuelMatch.SILVER)}.get(q.medal, "")]
+	return {"key": "run %d" % q.beaten, "t": m.phase_time, "head": "Gauntlet run" if q.cleared else "Run over",
+		"sub": "All five beaten on one life" if q.cleared else "%d of %d beaten. %s was too much" % [q.beaten, q.fights, m.rival_name],
+		"accent": MatchArt.rival_color(m.rival), "medal": q.medal, "note": "" if q.cleared else m.rival_tell, "note_title": "" if q.cleared else "What to look for",
+		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best %d" % q.best if int(q.best) > 0 else ""), "best": m.new_best},
+			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
+		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
+		"next": "", "again": "New run"}
+
+
 ## What the card shows now, {} when there is no result.
 func result_data() -> Dictionary:
+	if match_info.active and match_info.phase == "result" and match_info.has("gauntlet"):
+		return _run_data() if match_info.gauntlet.over else {}
 	if match_info.active and match_info.phase == "result":
 		var m := match_info
 		var won: bool = m.won
@@ -168,23 +198,36 @@ func _next_line(d: Dictionary) -> String:
 
 
 func _update_card() -> void:
-	var d := result_data()
+	var choice := boon_data()
+	var d := choice if not choice.is_empty() else result_data()
+	var key := "%s %.2f %s" % [d.get("key", ""), _u, _sr]
+	if d.is_empty() or key != _card_key:
+		for c: PanelContainer in [_card, _choice]:
+			if c != null:
+				c.queue_free()
+		_card = null
+		_choice = null
+		_card_key = ""
 	if d.is_empty():
-		if _card != null:
-			_card.queue_free()
-			_card = null
-			_card_key = ""
 		return
-	var key := "%s %.2f %s" % [d.key, _u, _sr]
-	if _card == null or key != _card_key:
-		if _card != null:
-			_card.queue_free()
+	if _shown() == null:
 		_card_key = key
-		_card = ResultCard.new(d, _u, _card_w())
-		_card.pressed.connect(func(what: String) -> void: emit_signal(what + "_pressed"))
-		add_child(_card)
-	_card.advance(d, _reduced)
-	_place_card()
+		if choice.is_empty():
+			_card = ResultCard.new(d, _u, _card_w())
+			_card.pressed.connect(func(what: String) -> void: emit_signal(what + "_pressed"))
+		else:
+			_choice = BoonCard.new(d, _u, _card_w())
+			_choice.picked.connect(func(id: String) -> void: boon_picked.emit(id))
+		add_child(_shown())
+	if _choice != null:
+		_choice.advance(d, _reduced)
+	else:
+		_card.advance(d, _reduced)
+	_place_card(_shown(), d.t)
+
+
+func _shown() -> PanelContainer:
+	return _choice if _choice != null else _card
 
 
 func _card_w() -> float:
@@ -192,23 +235,26 @@ func _card_w() -> float:
 
 
 ## Docked in the right half: the left one belongs to the winner (CameraRig.play_win).
-func _place_card() -> void:
+func _place_card(c: PanelContainer, t: float) -> void:
 	var u := _u
 	var full := get_viewport_rect().size
 	var w := _card_w()
-	_card.custom_minimum_size.x = w
-	_card.size = Vector2(w, 0)
-	var h := _card.get_combined_minimum_size().y
-	_card.size = Vector2(w, h)
+	c.custom_minimum_size.x = w
+	c.size = Vector2(w, 0)
+	var h := c.get_combined_minimum_size().y
+	c.size = Vector2(w, h)
 	var x := minf(full.x * 0.75 - w * 0.5, _sr.end.x - 2.0 * u - w)
-	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, _card.t)) * 4.0 * u
-	_card.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))
+	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, t)) * 4.0 * u
+	c.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))
 
 
 ## Keyboard / controller: onto the primary button.
 func grab_default_focus() -> void:
 	if result_up():
-		_card.focus_primary()
+		if _choice != null:
+			_choice.focus_primary()
+		else:
+			_card.focus_primary()
 
 
 # --- skipping the entrance --------------------------------------------------------------------

@@ -53,7 +53,7 @@ func test_hit_actor_deduplicates_by_attack_id() -> void:
 		check(h.w.hit_actor(p, info) == "dup", "repeat %d with the same attack id is a dup" % k)
 	near(p.health, 90.0, 1e-9, "no extra damage from repeats")
 	check(h.w.hit_actor(p, _hit_info(o, 10.0, 5.0)) == "hit", "a new attack id hits again")
-	near(p.health, 80.0, 1e-9, "second attack applied")
+	near(p.health, 100.0 - 10.0 - 10.0 * CombatWorld.REELING, 1e-9, "second attack applied")
 	# Evaded attacks are deduplicated too: one 'evaded' event, then silence.
 	p.iframes = 1.0
 	var ev := _hit_info(o, 10.0, 5.0)
@@ -551,7 +551,7 @@ func test_knockdown_getup_and_return_to_idle() -> void:
 	var res := h.w.hit_actor(p, _hit_info(o, 5.0, 30.0))
 	check(res == "knockdown", "balance reaching 0 knocks down (%s)" % res)
 	check(p.stun_kind == "knockdown" and p.stun > 0.0, "stunned, kind knockdown (%s %.2f)" % [p.stun_kind, p.stun])
-	check(p.balance == 45.0, "balance is restored for the get-up (%.0f)" % p.balance)
+	check(p.balance == CombatWorld.BALANCE_RISEN, "balance is restored for the get-up (%.0f)" % p.balance)
 	check(p.action == null, "nothing running")
 	# A press while down is not executed and does not linger.
 	h.step(5)

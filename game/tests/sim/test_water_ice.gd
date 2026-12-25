@@ -59,6 +59,11 @@ func _puddles() -> Array[MatBody]:
 
 # ---------------------------------------------------------------- ice lance
 
+## Kilograms the skin has gathered from the air so far (CombatWorld._gather_dew books them as evaporated < 0).
+func _dew() -> float:
+	return -float(h.w.mass_ledger.evaporated)
+
+
 func test_held_water_attack_creates_frozen_shard_from_waterskin() -> void:
 	_setup()
 	var base := h.w.water_mass()
@@ -74,7 +79,7 @@ func test_held_water_attack_creates_frozen_shard_from_waterskin() -> void:
 	check(shard.liquid == 0.0 and shard.temp < 0.0, "ice: liquid 0, below freezing (%.1f)" % shard.temp)
 	near(shard.mass, float(Moves.DEFS.water_attack.shard_mass), 1e-9, "shard takes the configured mass")
 	check(shard.origin == "waterskin:%d" % w.id, "provenance: drawn from W's waterskin (%s)" % shard.origin)
-	near(w.water_carried, 6.0 - shard.mass, 1e-9, "waterskin lost exactly the shard mass")
+	near(w.water_carried, 6.0 - shard.mass + _dew(), 1e-9, "waterskin lost exactly the shard mass, less the dew since")
 	check(shard.attack_owner == w.id and shard.attack_id != 0, "shard is W's attack")
 	check(shard.damage == float(Moves.DEFS.water_attack.heavy_damage), "heavy damage")
 	near(h.w.water_mass(), base, 1e-9, "no water created or destroyed by freezing")
@@ -106,7 +111,7 @@ func test_ice_lance_needs_water() -> void:
 	h.step(60)
 	check(h.events("insufficient").any(func(x): return x.actor == w.id and x.what == "water"), "told there is not enough water")
 	check(not h.has_event("launch"), "no shard without water")
-	near(w.water_carried, 0.9, 1e-9, "waterskin untouched")
+	near(w.water_carried, 0.9 + _dew(), 1e-9, "waterskin untouched, but for the dew")
 	check(w.action == null, "no stuck action after the fizzle")
 
 
@@ -118,13 +123,13 @@ func test_ice_lance_takes_what_the_waterskin_has() -> void:
 	check(shard != null, "1.0 kg of water is enough for a lance")
 	if shard == null:
 		return
-	near(shard.mass, 1.0, 1e-9, "shard takes all the water that was there")
-	near(w.water_carried, 0.0, 1e-9, "waterskin empty")
+	check(shard.mass >= 1.0 and shard.mass < 2.0, "shard takes all the water that was there (%.2f kg)" % shard.mass)
+	near(shard.mass + w.water_carried, 1.0 + _dew(), 1e-9, "and nothing else: one kilogram and the dew")
 	near(h.w.water_mass(), base, 1e-9, "conserved")
-	# 1 kg is the smallest shard that still splits when it shatters.
+	var shard_mass := shard.mass
 	h.until(func(): return h.has_event("shatter"), 120)
 	var split := h.last_event("split")
-	check(not split.is_empty() and absf(float(split.mass) - 0.5) < 1e-9, "a 1 kg shard splits into 0.5 kg halves")
+	check(not split.is_empty() and absf(float(split.mass) - shard_mass * 0.5) < 1e-9, "the smallest shard splits into halves")
 	_step_conserved(300, base, "1 kg shard fragments")
 
 
@@ -135,8 +140,8 @@ func test_repeated_lances_drain_waterskin_then_fizzle() -> void:
 	check(first != null and absf(first.mass - 4.0) < 1e-9, "first lance: 4 kg")
 	h.until(func(): return w.action == null, 90)
 	var second := _lance()
-	check(second != null and absf(second.mass - 2.0) < 1e-9, "second lance: only 2 kg left")
-	near(w.water_carried, 0.0, 1e-9, "waterskin empty after two lances")
+	check(second != null and second.mass < 4.0, "second lance: only what is left")
+	near(second.mass + w.water_carried, 2.0 + _dew(), 1e-9, "waterskin empty after two lances, but for the dew")
 	h.until(func(): return w.action == null, 90)
 	var launches_before := h.events("launch").size()
 	h.press(w, "attack")
@@ -254,7 +259,7 @@ func test_fragments_melt_into_puddle_and_water_mass_is_conserved_every_tick() ->
 		near(left[0].mass, shard.mass, 1e-9, "the puddle holds the whole shard mass")
 		check(left[0].absorbed.size() == 1, "the merge recorded the absorbed fragment")
 		check(left[0].phase == Sim.Phase.LIQUID, "puddle is liquid (conductive)")
-	check(h.w.mass_ledger.evaporated == 0.0, "nothing evaporated")
+	check(h.w.mass_ledger.evaporated <= 0.0, "nothing evaporated")
 	near(h.w.water_mass(), base, 1e-6, "conserved after melting")
 
 
@@ -399,7 +404,7 @@ func test_draw_without_pool_uses_the_waterskin() -> void:
 	check(held != null and held.origin == "waterskin:%d" % w.id, "draws from the waterskin when nothing else is in reach")
 	if held != null:
 		near(held.mass, 6.0, 1e-9, "takes the whole waterskin")
-	near(w.water_carried, 0.0, 1e-9, "waterskin empty")
+	near(w.water_carried, _dew(), 1e-9, "waterskin empty, but for the dew")
 	near(h.w.water_mass(), total0, 1e-9, "conserved")
 	h.cancel_tech(w)
 	h.step(120)

@@ -1,0 +1,167 @@
+class_name Gauntlet
+extends RefCounted
+## The five rivals one after another on one life: one round each, growing difficulty, only MEND health back after a win,
+## and one of three boons to choose between fights. Pure rules, no scene tree: GameActivity carries a run from court to
+## court, tests and the lab drive it the same way. Every fight is a DuelMatch, its score() is the score.
+##
+## A fight's scenario id carries the run: "gauntlet@2-1" is the third fight of a run at the Standard setting; plain
+## "gauntlet" is the first fight at the player's setting.
+
+const ID := "gauntlet"
+const TITLE := "The Gauntlet"
+const OPENS_WITH := "duel_mason"            # beaten once, and the run is open
+const MEND := 45.0                          # health given back after a win
+const CHOICES := 3
+const DEEP_SKIN_KG := 10.0
+## Level of each fight, by the difficulty the run was started at.
+const WEIGHT := [0.75, 1.0, 1.25]           # ... and what a fight at that level is worth
+const LADDER := [[0, 0, 0, 0, 0], [0, 0, 1, 1, 1], [1, 1, 1, 2, 2]]
+
+## What a boon does is a rule the simulation already has, with another number: ActorState.boons is read where that number
+## is used, and matter and heat keep their books as ever.
+const BOONS := {
+	"quarry": {"element": 0, "name": "Quarry Hand", "text": "A boulder costs no more Focus than a stone."},
+	"quick_wall": {"element": 0, "name": "Quick Wall", "text": "Raising a wall costs 3 Focus instead of 8."},
+	"deep_skin": {"element": 1, "name": "Deep Skin", "text": "Your waterskin holds 10 kg instead of 6."},
+	"strong_draw": {"element": 1, "name": "Strong Draw", "text": "Water comes to your hands twice as fast."},
+	"slow_coals": {"element": 2, "name": "Slow Coals", "text": "Stones you touch stay hot three times as long."},
+	"banked_fire": {"element": 2, "name": "Banked Fire", "text": "The heat in your reserve no longer fades."},
+	"light_step": {"element": 3, "name": "Light Step", "text": "Evading costs half the Focus."},
+	"open_wind": {"element": 3, "name": "Open Wind", "text": "Your wind turns stones of up to 45 kg."},
+}
+
+var setting := 1                            # 0 relaxed, 1 standard, 2 expert: the whole run
+var fight := 0                              # 0-based, the one being fought
+var health := Sim.HEALTH_MAX                # going into that fight
+var boons: Array[String] = []
+var offer: Array[String] = []               # to choose from now, [] when there is nothing to choose
+var points := 0.0                           # with the levels' weight: what is saved as the best
+var marks := 0.0                            # the plain scores: what the medal goes by
+var time := 0.0
+var damage := 0.0
+var perfects := 0
+var beaten := 0
+var over := false
+var rng := RandomNumberGenerator.new()
+
+
+static func create(level: int, seed_value: int) -> Gauntlet:
+	var r := Gauntlet.new()
+	r.setting = clampi(level, 0, 2)
+	r.rng.seed = seed_value
+	return r
+
+
+static func fight_count() -> int:
+	return Rivals.ORDER.size()
+
+
+static func is_id(id: String) -> bool:
+	return id.get_slice("@", 0) == ID
+
+
+## [fight, setting] of a scenario id; setting -1: the player's.
+static func parse(id: String) -> Array[int]:
+	var tail := id.get_slice("@", 1) if id.contains("@") else ""
+	return [clampi(int(tail.get_slice("-", 0)), 0, fight_count() - 1), clampi(int(tail.get_slice("-", 1)), 0, 2) if tail.contains("-") else -1]
+
+
+func fight_id() -> String:
+	return "%s@%d-%d" % [ID, fight, setting]
+
+
+static func level_of(fight_no: int, run_setting: int) -> int:
+	return LADDER[clampi(run_setting, 0, 2)][fight_no]
+
+
+## The court of a fight: the rival's own duel, under this mode's name.
+static func def(id: String, progress_setting: int = 1) -> Dictionary:
+	var at := parse(id)
+	var run_setting: int = at[1] if at[1] >= 0 else progress_setting
+	for d in TrainingPath.DUELS:
+		if d.rival == Rivals.ORDER[at[0]]:
+			var out := TrainingPath.duel_def(d, level_of(at[0], run_setting))
+			out.merge({"id": ID, "title": TITLE, "gauntlet": {"fight": at[0], "setting": run_setting}}, true)
+			return out
+	return {}
+
+
+## Open once Mason has been beaten (or in the lab).
+static func is_open(progress: Progression) -> bool:
+	return progress.lab_mode or progress.items.has(OPENS_WITH)
+
+
+## The fighter as the run has left them, and a match of one round.
+func enter(a: ActorState, m: DuelMatch) -> void:
+	a.health = health
+	for b in boons:
+		a.boons[b] = true
+	if a.boons.has("deep_skin"):
+		a.skin_max = DEEP_SKIN_KG
+	m.to_win = 1
+	m.start_health = health
+	m.title = "Fight %d of %d" % [fight + 1, fight_count()]
+	m.item_id = ID
+
+
+## The fight is decided. Books it and lays out the choice, or ends the run.
+func record(m: DuelMatch, health_left: float) -> void:
+	time += m.fight_time
+	damage += m.damage_taken
+	perfects += m.perfects
+	offer.clear()
+	if not m.won():
+		over = true
+		return
+	marks += maxf(0.0, m.score())
+	points += maxf(0.0, m.score()) * WEIGHT[level_of(fight, setting)]
+	beaten += 1
+	health = health_left
+	if beaten >= fight_count():
+		over = true
+		return
+	_lay_out()
+
+
+## Three boons of three elements, none that is carried already; one for the hands the next rival fills is always possible.
+func _lay_out() -> void:
+	var by := {}
+	for id: String in BOONS:
+		if not boons.has(id):
+			(by.get_or_add(int(BOONS[id].element), []) as Array).append(id)
+	var els := by.keys()
+	while offer.size() < CHOICES and not els.is_empty():
+		var el: int = els.pop_at(rng.randi_range(0, els.size() - 1))
+		offer.append(by[el][rng.randi_range(0, by[el].size() - 1)])
+
+
+## The choice is made: on to the next fight. False when that boon was not offered.
+func choose(id: String) -> bool:
+	if not offer.has(id):
+		return false
+	boons.append(id)
+	offer.clear()
+	health = minf(Sim.HEALTH_MAX, health + MEND)
+	fight += 1
+	return true
+
+
+## 0..100+ like a duel's, over all five fights: the ones not reached count nothing.
+func score() -> float:
+	return marks / fight_count()
+
+
+## Medal rank by the duel's thresholds; only a finished run earns one, and silver at most on Relaxed.
+func grade() -> int:
+	if beaten < fight_count():
+		return 0
+	var s := score()
+	return mini(3 if s >= DuelMatch.GOLD else (2 if s >= DuelMatch.SILVER else 1), 2 if setting == 0 else 3)
+
+
+## For the HUD (docs/GAME_DESIGN.md).
+func info() -> Dictionary:
+	return {"fight": fight, "fights": fight_count(), "beaten": beaten, "over": over, "cleared": beaten >= fight_count(), "setting": setting,
+		"offer": offer.duplicate(), "boons": boons.duplicate(), "health": health, "mended": minf(Sim.HEALTH_MAX, health + MEND),
+		"next_rival": Rivals.ORDER[fight + 1] if fight + 1 < fight_count() else "", "points": roundi(points), "score": score(),
+		"medal": Progression.MEDALS[grade()], "time": time, "damage_taken": damage, "perfects": perfects}

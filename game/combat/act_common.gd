@@ -17,7 +17,7 @@ static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorI
 			inst.data["dir"] = dir
 			inst.data["controls_motion"] = true
 			inst.data["face"] = a.forward()
-			w.spend_focus(a, minf(a.focus, float(inst.def.cost)))
+			w.spend_focus(a, minf(a.focus, float(inst.def.cost) * (0.5 if a.boons.has("light_step") else 1.0)))
 			a.iframes = float(inst.def.iframes)
 			# Which clip: relative to facing.
 			var f := a.forward()
@@ -35,8 +35,8 @@ static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorI
 			var since := float(w.tick - a.guard_press_tick) * Sim.DT
 			a.guard_press_tick = w.tick
 			a.guarding = true
-			if since < Moves.GUARD_MASH_LOCK:
-				inst.data["mashed"] = true   # mashing guard never opens a perfect window
+			if since < Moves.GUARD_MASH_LOCK or a.guard_time > CombatWorld.GUARD_STIFF:
+				inst.data["mashed"] = true   # mashing guard, or living behind it, never opens a perfect window
 			a.guard_tick = w.tick
 			if a.element == Sim.Element.EARTH and a.grounded:
 				_raise_wall(w, a, inst)
@@ -96,7 +96,7 @@ static func _end_guard(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		var b := w.held(a)
 		if b != null and b.is_water():
 			# Shield water returns to the waterskin; overflow falls as a puddle.
-			var back := minf(b.mass, 6.0 - a.water_carried)
+			var back := minf(b.mass, a.skin_max - a.water_carried)
 			# The waterskin holds water at ambient: the heat (or cold) of the returned kg leaves the ledger.
 			w.ledger.removed += back * (Sim.WATER_C * (b.temp - Sim.AMBIENT_C) - Sim.WATER_LATENT_FUSION * (1.0 - b.liquid))
 			a.water_carried += back
@@ -115,7 +115,7 @@ static func _raise_wall(w: CombatWorld, a: ActorState, inst: ActionInst) -> void
 	if old != null and old.alive:
 		# One wall at a time: the old wall stops being maintained and sinks.
 		a.wall_body = -1
-	if not w.spend_focus(a, WALL_COST):
+	if not w.spend_focus(a, 3.0 if a.boons.has("quick_wall") else WALL_COST):
 		w.emit("insufficient", {"actor": a.id, "what": "focus", "move": "wall"})
 		return
 	var p := a.pos + a.forward() * WALL_DIST

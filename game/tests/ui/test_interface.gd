@@ -711,7 +711,7 @@ func test_practice_is_grouped_and_shows_what_is_done() -> void:
 		check(at > last, "%s present and in order" % g)
 		last = at
 	var items := Scenarios.practice_items(p.progress)
-	check(items.size() <= 16, "short enough to scan (%d)" % items.size())
+	check(items.size() <= 17, "short enough to scan (%d)" % items.size())
 	for it in items:
 		var card := p._practice_box.find_child(it.id, true, false) as Button
 		check(card != null and card.disabled == it.locked, "%s has a card, %s" % [it.id, "locked" if it.locked else "open"])

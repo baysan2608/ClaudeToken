@@ -14,6 +14,9 @@ Learn one idea by doing it, use it against somebody who is good at that idea, ge
    result's "Next" both lead past it. The clock starts at once, keeps running over a knockdown, and stops at the goal.
 3. **Duel**: best of three against a rival who lives by the chapter's idea. Winning opens the next chapter.
 
+4. **The Gauntlet**: all five rivals on one life. Opens with the first win over Mason and is what "Continue" and the last duel's "Next"
+   lead to once the path is walked.
+
 Free Spar and the lab scenarios stay available all the time. "Lab mode" opens everything.
 
 ## Rivals
@@ -31,8 +34,8 @@ action goes through `ActorIntent`. They see threats only after a reaction delay.
 
 | Level | Reaction | Drops a defence | Pace | Opening after heavy plays |
 |---|---|---|---|---|
-| Relaxed | 0.48 s | 42 % | slow, few combos | long |
-| Standard | 0.34 s | 26 % | personality as written | normal |
+| Relaxed | 0.48 s | 42 % | slow, few combos; lets you get up and come close | long |
+| Standard | 0.34 s | 28 % | personality as written | normal |
 | Expert | 0.23 s | 5 % | fast, chains, punishes | short |
 
 The level is one setting for all duels (`Progression.difficulty`). An id can pin it: `duel_mason@2`.
@@ -58,6 +61,20 @@ A rematch follows the difficulty setting of that moment, unless the scenario id 
 **Medal**: start from 100, minus 0.65 per point of damage taken (average per round), minus 0.5 per second over 25 s
 (average per round), plus 6 per perfect deflect or redirected bolt (at most five). Gold from 78, silver from 52, any
 win is at least bronze. Relaxed gives silver at most. Trials: gold and silver time limits in `TrainingPath.TRIALS`.
+
+## The Gauntlet
+
+`game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.
+
+- Mason, Tide, Ember, Vane, Warden, **one round each**. Levels by the difficulty setting: Relaxed throughout; Standard 0 0 1 1 1; Expert 1 1 1 2 2.
+- Health stays as the fight left it, plus 45 after a win. One defeat ends the run.
+- After each of the first four wins: one of three boons, each of another element, none twice (`COMBAT_SPEC.md` 10).
+- Points: the duel's own score of every fight won, times 0.75, 1 or 1.25 by its level. The best run is saved (`[path] best_score`).
+  All five beaten: a medal by the plain scores' average, same limits as a duel, silver at most on Relaxed.
+- A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there.
+- `match_info.gauntlet`: `fight, fights, beaten, over, cleared, setting, offer, boons, health, mended, next_rival, points, score, medal, time, damage_taken,
+  perfects, best`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
+  `GameActivity.take_boon(game, id)`. The boons are focusable buttons: touch, keyboard and gamepad choose the same way.
 
 ## Training path
 
@@ -92,7 +109,11 @@ A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `Arena
 - Shots: `play_intro(rival_pos, secs, light, portrait)` (portrait from the lit side, cut to low behind the player's shoulder, easing into the follow
   view; clock fed by `intro_clock`), `play_ko(loser_pos, winner_pos)`, `play_win(winner_pos, loser_pos, light)` (the winner in the left half, the
   result card in the right), `orbit(radius, height, deg_per_s)` for a title screen, `end_shot(blend_s, only)`. The knockout is a cut to the angle that shows both fighters with nothing in front. Reduced motion: no staged moves, a still title view, no shake.
-- `HitStop`: heavy hits, perfect deflects and bolts hold the world for 2 to 5 ticks. Input is queued, the simulation
+- Turning is limited to 9 rad/s2, and to 1.5 rad/s (2.4 within arm's reach, 3 when somebody has left the picture). Nose to nose the lens steps back 0.6 m and
+  opens by 5 degrees.
+- `Impact.power(event)`: how hard a contact was, 0 to 1, from damage and balance alone. Hit-stop, the camera's push along the blow (`CameraRig.impulse`)
+  and the haptic pulse (`Haptics.strike`) all come from it, so equal harm feels equal in every element.
+- `HitStop`: a contact of power 0.28 and up holds the world for 1 to 5 ticks (a stone 2, a lance 3, a blaze 4, a heave, a bolt, a pour 5). Input is queued, the simulation
   computes the same result. Off with reduced motion or `GameSettings.hit_stop = 0` (read if the setting exists).
 
 ## Attract mode
@@ -150,6 +171,10 @@ A finished lesson goes on by itself after 3.2 s (`AUTO_NEXT_S`); at the end of t
   the lists in `test_path_cistern.gd` (spawns, reachability).
 
 ## Tools
+
+- `balance_lab.gd`, `input_lab.gd`, `frame_lab.gd`, `gauntlet_lab.gd` in `game/match/`: win rates and what every move earns, waiting time of every press,
+  how long the rival is out of sight, whole Gauntlet runs. How to run them and what they said: `BALANCE.md`.
+- `game/dev/shot_gauntlet.gd`: stills of the Gauntlet's screens.
 
 - `tools/scripts/godot.sh --headless -s res://match/duel_lab.gd -- --rivals=ember --levels=0,1,2 --seeds=12 --stats`: win rates, margins, time
   spent idle, stuck or wet, and which plays were used.

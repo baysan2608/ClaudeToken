@@ -23,20 +23,18 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 		return
 	var want := 0
 	for e in evs:
+		if String(e.type) == "block":
+			continue
 		var mine: bool = int(e.get("actor", -1)) == player_id or int(e.get("attacker", -1)) == player_id
-		match String(e.type):
-			"hit":
-				if e.get("result", "") == "knockdown" or e.get("kind", "") == "lightning":
-					want = maxi(want, 5)
-				elif float(e.get("damage", 0.0)) >= 14.0:
-					want = maxi(want, 4)
-				elif float(e.get("damage", 0.0)) >= 7.0 and mine:
-					want = maxi(want, 2)
-			"perfect_deflect", "lightning_redirect":
-				want = maxi(want, 4 if mine else 2)
+		want = maxi(want, ticks(Impact.power(e) * (1.0 if mine else 0.7)))
 	if want > 0 and _cool <= 0 and _freeze <= 0:
 		_freeze = mini(MAX_FREEZE, int(round(want * strength)))
 		_cool = GAP
+
+
+## Ticks a contact of this strength (Impact.power) holds the world: nothing for a brush, MAX_FREEZE for the worst.
+static func ticks(power: float) -> int:
+	return clampi(int(round((power - 0.1) * 6.4)), 0, MAX_FREEZE) if power >= 0.28 else 0
 
 
 func clear() -> void:

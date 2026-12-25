@@ -119,7 +119,7 @@ func test_heavy_contacts_hold_the_world_and_light_ones_do_not() -> void:
 	var hs := HitStop.new()
 	hs.feel([{"type": "hit", "actor": 2, "attacker": 1, "damage": 4.0}], 1)
 	check(not hs.holding(), "a jab does not stop the world")
-	hs.feel([{"type": "hit", "actor": 2, "attacker": 1, "damage": 24.0}], 1)
+	hs.feel([{"type": "hit", "actor": 2, "attacker": 1, "damage": 24.0, "balance": 15.0}], 1)
 	var n := 0
 	while hs.holding():
 		n += 1

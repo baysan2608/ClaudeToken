@@ -57,7 +57,7 @@ const DEFS := {
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],
 		"mind": {
-			"range": [4.6, 7.5], "tempo": 1.55, "patience": 0.5, "risk": 0.5, "combo": 0.45, "restless": 0.7,
+			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7,
 			"plays": {"lash": 2.6, "lance": 2.8, "stream": 2.4, "refill": 4.0},
 			"answers": {"lash": 3.0, "block": 1.6, "dodge": 1.6}, "waves": {"dodge": 1.0},
 			"close": 0.75, "openings": 0.7}},
@@ -74,7 +74,7 @@ const DEFS := {
 		"mind": {
 			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75,
 			"plays": {"flare": 4.0, "blaze": 2.4, "melt": 3.0, "bolt": 1.6, "absorb": 2.4},
-			"answers": {"magma": 3.0, "block": 1.6, "dodge": 2.2}, "waves": {"draw": 5.0, "dodge": 1.5},
+			"answers": {"magma": 3.0, "scorch": 2.5, "block": 1.6, "dodge": 2.2}, "waves": {"draw": 5.0, "dodge": 1.5},
 			"close": 0.45, "openings": 0.75}},
 	"vane": {
 		"name": "Vane", "outfit": "vane",
@@ -104,16 +104,16 @@ const DEFS := {
 		"mind": {
 			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65,
 			"plays": {"lance": 2.2, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 3.6, "melt": 2.4,
-				"absorb": 4.6, "refill": 3.0},
-			"answers": {"magma": 2.4, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
+				"absorb": 6.5, "refill": 3.0},
+			"answers": {"magma": 2.4, "scorch": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
 			"close": 0.7, "openings": 0.6}},
 }
 
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
 const LEVELS := [
-	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 1.9, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15},
-	{"reaction": 0.34, "counter": 0.66, "lapse": 0.26, "tempo": 1.2, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4},
-	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85},
+	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3, "mercy": 1.2},
+	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.92, "mercy": 0.0},
+	{"reaction": 0.26, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0},
 ]
 
 
@@ -141,5 +141,8 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 	cfg["combo"] = clampf(float(cfg.combo) * float(lv.combo), 0.0, 0.9)
 	cfg["openings"] = float(cfg.openings) * float(lv.openings)
 	cfg["tell"] = lv.tell
+	cfg["rhythm"] = lv.rhythm
+	cfg["read"] = lv.read
+	cfg["mercy"] = lv.mercy
 	cfg["aggression"] = cfg.risk
 	return cfg

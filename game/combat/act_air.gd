@@ -5,6 +5,7 @@ extends RefCounted
 ## heavy stones barely move, lava waves are unaffected, fire is only dispersed by an air guard.
 
 const LIGHT_MASS := 30.0
+const OPEN_WIND_MASS := 46.0     # with the boon of that name
 
 
 static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
@@ -106,6 +107,7 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			"damage": d.heavy_damage if heavy else d.damage, "balance": d.heavy_balance if heavy else d.balance,
 			"knock": dir * knock + Vector3(0, 1.5, 0), "kind": "air", "from": a.chest()})
 	var cos_lim := cos(deg_to_rad(cone))
+	var light := OPEN_WIND_MASS if a.boons.has("open_wind") else LIGHT_MASS
 	for b in w.bodies:
 		if not b.alive or b.controller >= 0 or b.static_body:
 			continue
@@ -122,10 +124,10 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 				pass   # air does not move these
 			_:
 				if b.is_projectile() and b.attack_owner != a.id:
-					if b.mass < LIGHT_MASS:
+					if b.mass < light:
 						# Light projectiles are turned along the push.
-						var spd := b.vel.length()
-						b.vel = (dir * spd * 0.8) + Vector3(0, 1.5, 0)
+						var spd := ActEarth.return_speed(b.pos, w.get_actor(b.attack_owner), b.vel.length() * 0.8)
+						b.vel = (dir * spd) + Vector3(0, 1.5, 0)
 						b.attack_owner = a.id
 						b.attack_id = w.new_attack_id()
 						b.hit_set.clear()
@@ -135,6 +137,6 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 						# Heavy: small trajectory bend only (impulse / mass).
 						b.vel += dir * (60.0 / b.mass)
 						w.emit("bend", {"actor": a.id, "body": b.id})
-				elif b.mass < LIGHT_MASS:
+				elif b.mass < light:
 					b.vel += dir * (knock * 12.0 / maxf(b.mass, 1.0)) + Vector3(0, 1.0, 0)
 					b.on_ground = false

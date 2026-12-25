@@ -32,10 +32,10 @@ func test_earth_tech_tap_with_a_stone_in_reach_leaves_no_orphan_hold() -> void:
 		h.step(hold)
 		h.release(a, "tech")
 		h.step(60)
-		check(_events_for("whiff", a).size() == 1, "hold %d: the tap whiffs" % hold)
-		check(_events_for("control_won", a).is_empty(), "hold %d: no grip is granted after the whiff" % hold)
+		# A tapped technique seizes and throws (it used to end empty-handed).
+		check(_events_for("launch", a).size() == 1, "hold %d: the tap throws" % hold)
 		check(a.held_body == -1 and s.controller == -1, "hold %d: no orphan hold (held %d, stone ctl %d)" % [hold, a.held_body, s.controller])
-		check(s.pos.distance_to(rest) < 0.05, "hold %d: the stone stays where it lay (%s, was %s)" % [hold, s.pos, rest])
+		check(s.pos.distance_to(rest) > 1.0, "hold %d: the stone is on its way (%s, was %s)" % [hold, s.pos, rest])
 
 
 func test_magma_grip_on_the_last_window_tick_whiffs_without_holding() -> void:

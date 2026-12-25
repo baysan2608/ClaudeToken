@@ -20,6 +20,7 @@ var path := PATH
 var items := {}            # finished path items (lessons and duels): id -> true
 var medals := {}           # path item id -> best rank 1..3
 var best_time := {}        # path item id -> best seconds
+var best_score := {}       # id -> most points (the Gauntlet)
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var found := ""             # what load_from() met (SaveFile.last): "restored" and "lost" are told on the title, once
 var _version := VERSION    # of the file, when that is newer
@@ -63,6 +64,10 @@ static func load_from(p: String = PATH) -> Progression:
 	for k: String in _words(bt.keys()):
 		if (bt[k] is int or bt[k] is float) and is_finite(float(bt[k])) and float(bt[k]) > 0.0:
 			pr.best_time[k] = float(bt[k])
+	var bs := _dict(cf, "path", "best_score")
+	for k: String in _words(bs.keys()):
+		if (bs[k] is int or bs[k] is float) and is_finite(float(bs[k])) and float(bs[k]) > 0.0:
+			pr.best_score[k] = int(bs[k])
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
@@ -90,7 +95,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "difficulty": difficulty}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "best_score": best_score, "difficulty": difficulty}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -101,6 +106,7 @@ func reset() -> void:
 	items.clear()
 	medals.clear()
 	best_time.clear()
+	best_score.clear()
 	lab_mode = false
 	found = ""
 	save()
@@ -130,6 +136,15 @@ func complete(challenge_id: String, unlock: String) -> bool:
 ## Best medal rank (0 none .. 3 gold) for a path item.
 func medal(item_id: String) -> int:
 	return int(medals.get(item_id, 0))
+
+
+## Keeps the most points ever made. Returns true when these are the most.
+func keep_score(item_id: String, points: int) -> bool:
+	if points <= int(best_score.get(item_id, 0)):
+		return false
+	best_score[item_id] = points
+	save()
+	return true
 
 
 ## Records a finished path item. Medals and times only ever improve. Returns true if this was a

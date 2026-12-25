@@ -3,7 +3,9 @@ extends RefCounted
 ## Earth: stone shot (tap) / heavy heave (hold), seize-aim-throw technique.
 ## Verbs: acquire (rip or seize), shape (hold), accelerate (throw), redirect (guard).
 
+const RETURN_TIME := 0.36       # s from the turn of a stone to its contact, at the least (return_speed)
 const LOOSE_RADIUS := 2.6
+const TAP_LIFT := 0.12          # s: a tapped technique still brings the stone up to the hands before it flies
 
 
 static func _stone_filter(b: MatBody) -> bool:
@@ -38,7 +40,7 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 		# Heavy: gather more stone from the ground (mass budget, extra Focus).
 		var b := w.held(a)
 		var extra := float(inst.def.heavy_mass) - (b.mass if b != null else 0.0)
-		if b != null and extra > 0.0 and w.spend_focus(a, float(inst.def.heavy_cost) - float(inst.def.cost)):
+		if b != null and extra > 0.0 and w.spend_focus(a, float(inst.def.heavy_cost) - float(inst.def.cost) if not a.boons.has("quarry") else 0.0):
 			# Ground stone arrives at ambient: total heat is unchanged, so temperature dilutes.
 			var e := b.thermal_energy()
 			b.mass += extra
@@ -98,14 +100,17 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 			inst.data["face"] = inst.data.aim
 			if b == null:
 				_seek(w, a, inst, it)
-				if inst.phase == ActionInst.P.CHANNEL and not it.tech_held and w.held(a) == null:
+				inst.data["in_hand"] = 0.0
+				# A tap is a whole move: seize (or rip) and throw. It only fails if there is nothing to get hold of.
+				if inst.phase == ActionInst.P.CHANNEL and not it.tech_held and w.held(a) == null and inst.t > float(inst.def.rip_time) + 0.05:
 					w.emit("whiff", {"actor": a.id, "move": inst.id})
 					w.set_phase(a, inst, ActionInst.P.RECOVERY)
 				return
 			var dir: Vector3 = inst.data.aim
 			# Held at chest height between the hands (earth_hold), nudged toward the aim.
 			b.hold_point = a.pos + Vector3(0, 1.2, 0) + a.forward() * (0.3 + b.radius) + dir * 0.15
-			if not it.tech_held:
+			inst.data["in_hand"] = float(inst.data.get("in_hand", 0.0)) + Sim.DT
+			if not it.tech_held and float(inst.data.in_hand) >= TAP_LIFT:
 				w.set_phase(a, inst, ActionInst.P.ACTIVE)
 				_throw_held(w, a, inst)
 
@@ -205,6 +210,14 @@ static func _drop(w: CombatWorld, a: ActorState) -> void:
 static func _fizzle(w: CombatWorld, a: ActorState, inst: ActionInst, what: String) -> void:
 	inst.data["fizzle"] = true
 	w.emit("insufficient", {"actor": a.id, "what": what, "move": inst.id})
+
+
+## A stone turned back at somebody close comes slower: whoever threw it gets RETURN_TIME to see it.
+static func return_speed(from: Vector3, to: ActorState, speed: float) -> float:
+	if to == null:
+		return speed
+	var gap := Vector2(to.pos.x - from.x, to.pos.z - from.z).length() - Sim.ACTOR_RADIUS - 0.4
+	return clampf(gap / RETURN_TIME, minf(6.0, speed), speed)
 
 
 ## Launch velocity that reaches `to` from `from` with the given horizontal speed.

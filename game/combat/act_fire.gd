@@ -14,6 +14,7 @@ extends RefCounted
 static var GRIP_WINDOW := 0.25      # after startup, how long the magma grip reaches for a stone
 const INCOMING_RANGE := 14.0   # incoming projectiles can be selected from this far
 const VENT_MIN := 40.0
+const FLAME_BACK := 0.6        # share of a flame that a perfect Air guard sends home
 
 
 static func preview(w: CombatWorld, a: ActorState, dir: Vector3) -> Dictionary:
@@ -207,6 +208,7 @@ static func _heat_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: Acto
 			w.set_phase(a, inst, ActionInst.P.RECOVERY)
 			return
 		if not it.tech_held and inst.t > 0.05:
+			w.emit("whiff", {"actor": a.id, "move": "magma_grip", "body": b.id, "dist": dist})
 			w.set_phase(a, inst, ActionInst.P.RECOVERY)
 		return
 	# Holding: between the cupped hands (magma_hold pose) and pour heat in at a bounded rate.
@@ -216,9 +218,9 @@ static func _heat_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: Acto
 		# Never spend the Focus needed to keep holding molten mass (≈2 s of upkeep): running dry
 		# stalls the conversion partway with the stone still in hand, it doesn't drop it.
 		var keep := Sim.HOLD_UPKEEP_FOCUS * 2.0
-		var affordable := a.heat_reserve + maxf(0.0, a.focus - keep) * Sim.HU_PER_FOCUS
+		var affordable := a.heat_reserve + maxf(0.0, a.focus - keep) * Sim.GRIP_HU_PER_FOCUS
 		want = minf(want, affordable)
-		var paid := w.pay_heat(a, want) if want > 0.0 else 0.0
+		var paid := w.pay_heat(a, want, true, Sim.GRIP_HU_PER_FOCUS) if want > 0.0 else 0.0
 		if paid < float(d.heat_rate) * Sim.DT * 0.5 and not inst.data.get("starved", false):
 			inst.data["starved"] = true
 			w.emit("insufficient", {"actor": a.id, "what": "focus", "move": "heat"})
@@ -373,9 +375,21 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	for t in w.actors_in_cone(a, dir, rng_m, cone):
 		if shielded.has(t.id):
 			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_water"})
+			t.blocked_tick = w.tick
+			inst.data["recoil"] = CombatWorld.RECOIL
+			continue
+		if t.guarding and w.guard_element(t) == Sim.Element.AIR and w.perfect_guard(t) and t.forward().dot(dir) < 0.15:
+			# Wind in the face of a flame at the right moment: it goes back where it came from.
+			w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "flame", "kind": "fire"})
+			t.blocked_tick = w.tick
+			inst.data["recoil"] = CombatWorld.RECOIL
+			w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": FLAME_BACK * float(d.heavy_damage if heavy else d.damage),
+				"balance": FLAME_BACK * float(d.heavy_balance if heavy else d.balance), "knock": -dir * 1.5, "kind": "fire", "from": t.chest(), "unblockable": true})
 			continue
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR:
 			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_air"})
+			t.blocked_tick = w.tick
+			inst.data["recoil"] = CombatWorld.RECOIL
 			continue
 		var res := w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id,
 			"damage": d.heavy_damage if heavy else d.damage, "balance": d.heavy_balance if heavy else d.balance,

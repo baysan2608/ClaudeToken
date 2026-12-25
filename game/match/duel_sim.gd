@@ -5,7 +5,9 @@ extends RefCounted
 
 
 ## opts: rival, level, seed, skill, arena ("" = the duel's own), limit s, foe ("" = scripted player,
-## or a rival id), foe_level.
+## or a rival id), foe_level, style (a StylePlayer in the player's place), kit (what the player has unlocked),
+## health and boons (a fight of the Gauntlet: what the player comes in with),
+## measure (true: "measure" in the result holds DuelStats.out; the player is actor 1).
 static func run(opts: Dictionary) -> Dictionary:
 	var id := String(opts.get("rival", "mason"))
 	var seed_value := int(opts.get("seed", 1))
@@ -17,16 +19,26 @@ static func run(opts: Dictionary) -> Dictionary:
 	var o: ActorState = r.opponent
 	var ai := AiBrain.new(w, o, r.ai_cfg, seed_value * 31 + 7)
 	ai.begin_round()
+	if opts.has("kit"):
+		p.kit = (opts.kit as Dictionary).duplicate()
+	p.health = float(opts.get("health", Sim.HEALTH_MAX))
+	for b: String in opts.get("boons", []):
+		p.boons[b] = true
+	if p.boons.has("deep_skin"):
+		p.skin_max = Gauntlet.DEEP_SKIN_KG
 	var pilot: RefCounted
 	if String(opts.get("foe", "")) != "":
 		var fd := Rivals.get_def(opts.foe)
 		p.kit = (fd.kit as Dictionary).duplicate()
 		pilot = AiBrain.new(w, p, Rivals.ai_cfg(opts.foe, int(opts.get("foe_level", 1))), seed_value * 17 + 3)
 		(pilot as AiBrain).begin_round()
+	elif String(opts.get("style", "")) != "":
+		pilot = StylePlayer.create(opts.style, w, p, float(opts.get("skill", 0.5)), seed_value * 17 + 3)
 	else:
 		pilot = ScriptedPlayer.new(w, p, float(opts.get("skill", 0.5)), seed_value * 17 + 3)
 	var out := {"rival": id, "level": int(opts.get("level", 1)), "seed": seed_value, "winner": "draw", "time": 0.0,
 		"idle": 0.0, "wall": 0.0, "wet": 0.0, "burnt": 0, "rev": 0.0, "far": 0.0, "bad": "", "launches": 0, "events": {}}
+	var meter := DuelStats.new(w, [p.id, o.id]) if opts.get("measure", false) else null
 	var limit := int(float(opts.get("limit", 90.0)) * Sim.HZ)
 	var hist: Array[Vector3] = []
 	var still := 0
@@ -56,7 +68,10 @@ static func run(opts: Dictionary) -> Dictionary:
 			out.wet += Sim.DT
 		if o.pos.distance_to(p.pos) > 14.0:
 			out.far += Sim.DT
-		for e in w.take_events():
+		var evs := w.take_events()
+		if meter != null:
+			meter.observe(evs)
+		for e in evs:
 			var a := int(e.get("actor", -1))
 			if e.type == "burn" and a == o.id:
 				out.burnt += 1
@@ -76,5 +91,7 @@ static func run(opts: Dictionary) -> Dictionary:
 	if out.winner == "draw" and p.health != o.health:
 		out.winner = "player" if p.health > o.health else "rival"
 	out.stats = ai.stats
+	if meter != null:
+		out.measure = meter.out
 	out.margin = o.health - p.health
 	return out

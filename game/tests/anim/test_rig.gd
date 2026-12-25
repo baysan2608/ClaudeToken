@@ -136,6 +136,7 @@ func test_every_new_hit_restarts_the_reaction() -> void:
 		st.run(20)
 		for i in 4:
 			p.balance = 100.0
+			p.light_run = 0        # a third light blow in a row no longer staggers (CombatWorld.BRACE_AFTER)
 			_strike(p.forward(), 3.0, spec[1])
 			st.run(1)
 			check(fv._cur == spec[2] and fv.ap.is_playing() and fv.ap.current_animation_position < 0.03,

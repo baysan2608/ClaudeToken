@@ -22,6 +22,7 @@ var balance := Sim.BALANCE_MAX
 var focus := Sim.FOCUS_MAX
 var heat_reserve := 0.0
 var wetness := 0.0
+var skin_max := 6.0          # kg the waterskin holds
 var water_carried := 6.0     # kg in the waterskin (refills from sources)
 var focus_idle := 0.0        # time since the last Focus spend
 var balance_idle := 0.0
@@ -31,6 +32,7 @@ var elements := [true, true, true, true]
 ## Unlocked techniques: magma, heat_draw, lightning, redirect_current, updraft, ice_shard
 var kit := {}
 var max_control_mass := 80.0
+var boons := {}              # rule changes won in the Gauntlet (Gauntlet.BOONS): id -> true
 
 var action: ActionInst = null
 var stun := 0.0              # hitstun / stagger remaining
@@ -38,20 +40,30 @@ var stun_kind := ""          # "light", "heavy", "knockdown", "getup", "guard_br
 var iframes := 0.0
 var guarding := false
 var guard_tick := -1000      # tick guard was pressed (perfect window)
+var guard_time := 0.0         # s of holding a guard still in the arms; runs off three times as fast (CombatWorld.GUARD_FRESH)
 var guard_press_tick := -1000
 var held_body := -1
 var lock_target := -1
 var hits_taken := {}         # attack_id -> tick (dedup)
+var light_run := 0           # light staggers in a row (CombatWorld.BRACE_AFTER)
+var light_tick := -1000
+var reel_until := -1000       # tick up to which a further blow counts as part of the same chain (CombatWorld.REELING)
+var chain_until := -1000     # tick up to which harm adds to the same chain (CombatWorld.harm)
+var chain_harm := 0.0
+var last_attacker := -1
+var blocked_tick := -1000    # last time a strike met this guard
 var burn_cd := 0.0           # contact burn cooldown
 var wall_body := -1
 
 var buffered := ""           # buffered press: "attack", "evade", "tech", "guard"
 var buffered_tick := -1000
+var buffered_element := 0
 var attack_hold := 0.0
 
 # Telemetry for presentation
 var last_hit_dir := Vector3.ZERO
 var last_result := ""
+var focus_spent := 0.0       # total this round (measurements)
 
 
 func forward() -> Vector3:

@@ -8,7 +8,7 @@ extends CameraRig
 ## the free side of it (a small phone; elsewhere they stand clear anyway). With `side` 1 and `room` 1 it is CameraRig itself.
 
 const RIVAL_HALF := 0.55         # m: half a stance and a hand's width of air
-const GIVE_MAX := 0.18           # rad
+const GIVE_MAX := 0.30           # rad
 
 var side := 1.0
 var room := 1.0                  # share of the half picture on the buttons' side

@@ -15,6 +15,7 @@ const EDGE_WEIGHT := 1.6      # beside a wall: walkable, but the middle of the c
 const WET_WEIGHT := 5.0
 const POOL_PAD := 0.4         # keep this far from the water's edge (momentum, cut corners)
 const REPATH_S := 0.45
+const CORNER := 4.6           # m from both walls: the corner of the court
 
 static var _grids := {}       # arena signature -> AStarGrid2D (solids and weights never change)
 
@@ -140,6 +141,22 @@ func room(dir: Vector3, reach: float) -> float:
 		if _bad(p.x, p.z):
 			return SAMPLE * (k - 1)
 	return reach
+
+
+## The corner of the court this spot belongs to (signs of x and z), ZERO for the open floor: nowhere to go but past the foe, and the
+## pillars there hide everybody from everybody.
+func corner(p: Vector3) -> Vector2:
+	var lim := w.arena.half_size - CORNER
+	return Vector2(signf(p.x), signf(p.z)) if absf(p.x) > lim and absf(p.z) > lim else Vector2.ZERO
+
+
+## The way out of a corner: along whichever wall leads away from the foe, on this side of the pillars.
+func out_of_corner(c: Vector2, foe: Vector3) -> Vector3:
+	var far := w.arena.half_size - CORNER - 2.0
+	var wall := w.arena.half_size - 2.2
+	var a := Vector3(c.x * far, 0.0, c.y * wall)
+	var b := Vector3(c.x * wall, 0.0, c.y * far)
+	return a if a.distance_to(foe) > b.distance_to(foe) else b
 
 
 func _clear(v: Vector3, reach: float) -> bool:

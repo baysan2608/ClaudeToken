@@ -46,7 +46,9 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 			# Part of the rhythm, not a place to live: one now and then, never two in a row.
 			return b.since_wall() > 4.0
 		"lash", "lance":
-			return me.water_carried >= 1.0 or me.in_water
+			# Water held as a shield comes back to the skin when the guard goes down.
+			var b_held := b.w.held(me)
+			return me.water_carried + (b_held.mass if b_held != null and b_held.is_water() else 0.0) >= 1.0 or me.in_water
 		"stream":
 			return me.water_carried >= 3.0 or b.pool_distance() < 6.8
 		"refill":
@@ -62,6 +64,10 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 	return true
 
 
+static func walled(foe: ActorState) -> bool:
+	return foe.guarding and foe.element == Sim.Element.EARTH
+
+
 ## Situation multiplier on the personality's weight.
 static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 	var r: Array = DEFS[id].range
@@ -71,6 +77,14 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 0.4
 	if foe.guarding and bool(DEFS[id].get("heavy", false)):
 		k *= 1.7                      # break a held guard with weight, not taps
+	if walled(foe) and id in ["stone", "seize"]:
+		k *= 0.35                     # a light stone on a raised wall may come straight back
+	if foe.element == Sim.Element.AIR and int(DEFS[id].element) == Sim.Element.EARTH and id != "wall":
+		k *= 1.6 if id == "heave" else 0.6    # wind turns a light stone round, not a boulder
+	if b.under_pressure() and (bool(DEFS[id].get("heavy", false)) or (id == "lance" and dist < 4.5)):
+		k *= 1.0 - 0.8 * float(b.cfg.get("read", 0.0))     # no long wind-up in the face of a flurry
+	if float(b.cfg.get("mercy", 0.0)) > 0.0 and bool(DEFS[id].get("heavy", false)):
+		k *= 0.65
 	match id:
 		"bolt":
 			var conductive := foe.wetness > 0.3 or Conduction.actor_surface_node(b.w, foe) != ""
@@ -155,7 +169,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			if b.nav.room(side, 4.0) < b.nav.room(-side, 4.0):
 				side = -side
 			b.dash((side + (foe.pos - b.me.pos).normalized() * 0.35).normalized())
-			b.chain("stone" if b.rng.randf() < 0.6 else "gust", 0.32)
+			b.chain("stone" if b.rng.randf() < 0.6 and not walled(foe) else "gust", 0.32)
 			return true
 		"updraft":
 			# Up and over: glide to a new angle, then land into a gust.
@@ -186,7 +200,7 @@ static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> S
 		if b.cfg.plays.has(o) and usable(b, o, foe):
 			var r: Array = DEFS[o].range
 			if dist >= float(r[0]) and dist <= float(r[1]):
-				if o == "bolt" and foe.wetness < 0.3:
+				if (o == "bolt" and foe.wetness < 0.3) or (o == "stone" and walled(foe)):
 					continue
 				return o
 	return ""

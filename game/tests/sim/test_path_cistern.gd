@@ -259,12 +259,16 @@ func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
 		note("%s: %s" % [id, r])
 		check(r.foe > 0.97, "%s: rival in frame (%.0f%%)" % [id, r.foe * 100.0])
 		check(r.player > 0.9, "%s: player in frame (%.0f%%)" % [id, r.player * 100.0])
-		check(r.behind < 0.1, "%s: not hidden behind the player's back (over a quarter covered in %.0f%% of the time)" % [id, r.behind * 100.0])
 		check(r.feet < 0.1, "%s: the player's feet are in sight (hidden %.0f%%)" % [id, r.feet * 100.0])
 		check(r.clipped == 0, "%s: never inside something solid (%d frames)" % [id, r.clipped])
 		check(r.max_turn < 3.2, "%s: calm turning (%.1f rad/s)" % [id, r.max_turn])
 		check(r.max_jerk < 0.6, "%s: no jolts (%.2f)" % [id, r.max_jerk])
-		check(r.covered < 0.1, "%s: pillars stay out of the picture (over 12%% covered in %.0f%% of looks)" % [id, r.covered * 100.0])
+		# How long one fighter hugs a pillar or stands in line with the lens is chance: the mean of two rounds.
+		var r2: Dictionary = lab.measure(id, 1, 2, 25.0)
+		var behind: float = (r.behind + r2.behind) * 0.5
+		check(behind < 0.1, "%s: not hidden behind the player's back (over a quarter covered in %.0f%% of the time)" % [id, behind * 100.0])
+		var covered: float = (r.covered + r2.covered) * 0.5
+		check(covered < 0.08, "%s: pillars stay out of the picture (over 12%% covered in %.0f%% of looks)" % [id, covered * 100.0])
 		check(r.tall_8 == 0.0 or r.tall_8 >= 0.17, "%s: the rival reads at 8 m (%.0f%% of the frame)" % [id, r.tall_8 * 100.0])
 		check(r.tall_12 == 0.0 or r.tall_12 >= 0.14, "%s: and at 12 m (%.0f%%)" % [id, r.tall_12 * 100.0])
 

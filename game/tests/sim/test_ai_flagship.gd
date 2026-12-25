@@ -50,17 +50,19 @@ func _play(seed_value: int, counter: float, reaction: float = 0.28) -> Dictionar
 
 func test_ai_counters_player_wave() -> void:
 	var ok := 0
+	var drew := 0
 	var tried := 0
 	for s in [3, 5, 8, 13, 21]:
 		var r := _play(s, 1.0)
 		note(r.dbg)
 		if r.poured:
 			tried += 1
-			if r.countered and r.drew:
-				ok += 1
-	note("AI drew heat and solidified %d of %d player waves" % [ok, tried])
+			ok += 1 if r.countered else 0
+			drew += 1 if r.countered and r.drew else 0
+	note("AI stopped %d of %d player waves, %d by drawing their heat (else: a wall)" % [ok, tried, drew])
 	check(tried >= 4, "player managed to pour in most runs (%d)" % tried)
 	check(ok >= tried - 1 and ok > 0, "AI counters the wave in ordinary play (%d/%d)" % [ok, tried])
+	check(drew * 2 > tried, "mostly by drawing the heat out of it (%d/%d)" % [drew, tried])
 
 
 func test_ai_without_counter_gets_hit() -> void:

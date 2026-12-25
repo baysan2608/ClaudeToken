@@ -10,6 +10,8 @@ signal lab_mode_picked(on: bool)
 
 const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
+const GAUNTLET_NOTE := "All five on one life, a boon after each."
+const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
 const LOCKED_NOTE := "Each one opens on the Training Path"
 const FACE_MM := 10.6            # a rival's portrait, where the page is wide enough for five of them
 const FACE_MIN_MM := 7.0
@@ -37,6 +39,8 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			add_child(MenuWidgets.section(g, u, LOCKED_NOTE if shut else GROUP_NOTES.get(g, "")))
 		if g == "Duels":
 			add_child(_rivals(list))
+			for run in items.filter(func(it: Dictionary) -> bool: return it.get("group", "") == "Gauntlet"):
+				add_child(_gauntlet(run))
 			if progress != null:
 				add_child(level_row(progress.difficulty, u, func(i: int) -> void: difficulty_picked.emit(i)))
 			continue
@@ -108,6 +112,27 @@ func _fit_rivals(h: HBoxContainer) -> void:
 		l.add_theme_font_size_override("font_size", type)
 	for f: Face in h.find_children("", "Control", true, false).filter(func(c: Node) -> bool: return c is Face):
 		f.fit(minf(FACE_MM * _u, room))
+
+
+## The five of them in one go: a card as wide as the row of faces above it.
+func _gauntlet(it: Dictionary) -> MenuWidgets.Card:
+	var u := _u
+	var card := MenuWidgets.Card.new(0.9 * u)
+	card.name = str(it.id)
+	card.disabled = it.locked
+	card.pressed.connect(func() -> void: chosen.emit(it.id))
+	var h := MenuWidgets.hbox(1.4 * u)
+	card.content.add_child(h)
+	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK if it.locked else UiStyle.Glyph.FLAG, UiStyle.INK_DIM if it.locked else UiStyle.BRONZE_HI, 4.4 * u))
+	var v := MenuWidgets.vbox(0.1 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	v.add_child(MenuWidgets.heading(it.title, UiStyle.T_LABEL, u, UiStyle.INK_DIM if it.locked else UiStyle.INK, 1))
+	v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (GAUNTLET_NOTE if int(it.best) == 0 else "%s Best: %d points." % [GAUNTLET_NOTE, it.best]), u, UiStyle.INK_DIM))
+	if it.medal != "":
+		h.add_child(MatchArt.Medal.new(it.medal, 5.6 * u))
+	return card
 
 
 ## Element, name, and for a trial its medal or the place for one.

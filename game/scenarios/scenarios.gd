@@ -84,6 +84,8 @@ static func get_def(id: String) -> Dictionary:
 	for s in LIST:
 		if s.id == id:
 			return s
+	if Gauntlet.is_id(id):
+		return Gauntlet.def(id)
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 
@@ -94,7 +96,7 @@ static func path_items(progress: Progression) -> Array[Dictionary]:
 	return TrainingPath.items(progress)
 
 
-## What the Practice page offers, group by group: {id, group, title, subtitle, kind: "free" | "duel" | "trial" | "drill",
+## What the Practice page offers, group by group: {id, group, title, subtitle, kind: "free" | "duel" | "gauntlet" | "trial" | "drill",
 ## element, state, medal, locked}; duels also carry their rival, trials what they ask for (goal) and teach (unlock).
 ## Lessons are played from the training path only.
 static func practice_items(progress: Progression) -> Array[Dictionary]:
@@ -110,6 +112,9 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 			var d := it.duplicate()
 			d.merge({"group": "Duels", "locked": it.state == "locked"})
 			out.append(d)
+	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
+		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "locked": not Gauntlet.is_open(progress),
+		"best": int(progress.best_score.get(Gauntlet.ID, 0))})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")
@@ -129,7 +134,7 @@ static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictio
 ## Builds the world for a scenario. Returns {world, player, opponent, ai_cfg, launcher, def}.
 ## arena_id overrides the scenario's arena (tests, tuning).
 static func build(id: String, progress: Progression, seed_value: int = 1, arena_id: String = "") -> Dictionary:
-	var d := get_def(id)
+	var d := get_def(id) if not Gauntlet.is_id(id) else Gauntlet.def(id, progress.difficulty)
 	var w := CombatWorld.new(seed_value)
 	set_arena(w, arena_id if arena_id != "" else String(d.get("arena", "lab")))
 	var pd: Dictionary = d.player
