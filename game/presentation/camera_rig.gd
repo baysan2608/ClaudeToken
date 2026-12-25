@@ -11,8 +11,9 @@ extends Node3D
 ## Staged shots (match intro, KO, title orbit) replace the follow camera; any look input drops back to
 ## the player's own view. With reduced_motion they become plain cuts or stills.
 ##
-##   play_intro(rival_pos, secs)         rival's portrait, then a dolly back over the player's shoulder
+##   play_intro(rival_pos, secs)         rival's portrait, cut to low behind the player, easing into the follow view
 ##   play_ko(loser_pos, winner_pos)      cut to the fallen fighter with the winner behind (until end_shot())
+##   play_win(winner_pos, loser_pos)     cut to the winner, left in the frame; the right half is for the result
 ##   orbit(radius, height, deg_per_s)    title / attract mode: circles the fight (until end_shot())
 ##   end_shot(blend_s)                   back to the follow camera
 
@@ -27,8 +28,15 @@ const FOV_FAR := 37.0
 const PHONE := 2.16                # aspect assumed without a viewport (tests)
 const VIEW_TILT := -0.165          # rad: how far below level the follow camera looks
 const COVER_RANGE := 6.0           # solids nearer than this to the lens count as foreground
-const INTRO_FOV := 38.0
-const INTRO_SIDE := 0.40           # the rival stands this far left of centre (share of the half frame): the name plate has the rest
+const SHOULDER_NEAR := 1.3         # shoulder offset with the rival at 5 m or less: their body must stay beside the player's
+const BODY_HALF := 0.3             # m: half the width of a fighting stance, for keeping silhouettes apart
+const APART := 0.03                # rad of floor to see between the two
+const DODGES: Array[float] = [0.0, 0.26, 0.52, 0.8, 1.1]    # rad beyond the smallest clear angle, tried on both sides
+const MAX_DODGE := 1.15            # ... but never so far that the rival nears the edge of the frame
+const PORTRAIT_FOV := 38.0
+const PORTRAIT_SIDE := 0.40        # the figure stands this far left of centre (share of the half frame): text has the rest
+const INTRO_CUT := 0.64            # share of the intro that belongs to the portrait
+const SHOULDER_FOV := 42.0
 const KO_FOV := 46.0
 const KO_DIST := 3.5
 
@@ -58,13 +66,14 @@ var _drift := Vector3.ZERO     # smoothed player velocity on the ground
 var _side_skip := 0            # pillars are checked every few frames
 var _last_player := Vector3(INF, 0, 0)
 var _lift := 0.0               # extra elevation when walls pull the camera in
-var _avoid := 0.0              # rad: soft-lock offset that keeps pillars out of the shot
+var _dodge := 0                # soft lock: index into DODGES, negative (~index) for the other side of the player
 var _close := 0.0              # 0..1: fighters nose to nose
+var _near := 0.0               # 0..1: near enough for one to stand in front of the other
 var _fov := FOV_NEAR
 var _shake := 0.0
 var _shake_t := 0.0
 # Staged shot
-var _shot := ""                # "", "intro", "ko", "orbit"
+var _shot := ""                # "", "intro", "ko", "win", "orbit"
 var _shot_t := 0.0
 var _shot_len := 0.0
 var _clock := -1.0             # intro: seconds on the match clock (-1 = count frames)
@@ -72,8 +81,9 @@ var _released := false         # end_shot() was called: blend back by rate, not 
 var _blend := 0.0              # 0 = follow camera, 1 = staged pose
 var _blend_to := 0.0
 var _blend_rate := 2.0
-var _shot_a := Vector3.ZERO    # intro: rival; ko: loser; orbit: centre
-var _shot_b := Vector3.ZERO    # ko: winner
+var _shot_a := Vector3.ZERO    # intro: rival; ko: loser; win: winner
+var _shot_b := Vector3.ZERO    # ko: winner; win: loser
+var _look_at := {}             # intro: how this rival is photographed (turn, dist, eye), see Rivals "portrait"
 var _light := Vector3.ZERO     # flat direction the light travels: portraits are taken from the lit side
 var _side := 1.0               # intro: which side of the rival the portrait is taken from
 var _ko_turn := 0.5            # ko: eye's angle off the line winner -> loser
@@ -106,7 +116,8 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_turn_v = 0.0
 	_speed = 0.0
 	_lift = 0.0
-	_avoid = 0.0
+	_dodge = 0
+	_near = 0.0
 	_frame = 0.0
 	_idle = 1.0
 	_shot = ""
@@ -144,14 +155,15 @@ func shake(amount: float) -> void:
 
 # ------------------------------------------------------------------ staged shots
 
-## Match intro: the rival's portrait, then a dolly back to the player's shoulder that is over before
-## `secs`. `light` is the direction the key light travels. Feed intro_clock() from the match so the
-## shot and the match can never drift apart.
-func play_intro(rival_pos: Vector3, secs: float, light: Vector3 = Vector3.ZERO) -> void:
+## Match intro: the rival's portrait, a cut to low behind the player's shoulder with the rival beyond,
+## then the last metre back into the follow view, over before `secs`. `light` is the direction the key
+## light travels. Feed intro_clock() from the match so the shot and the match can never drift apart.
+func play_intro(rival_pos: Vector3, secs: float, light: Vector3 = Vector3.ZERO, portrait: Dictionary = {}) -> void:
 	if reduced_motion:
 		return
 	_start_shot("intro", secs)
 	_shot_a = rival_pos
+	_look_at = portrait
 	_light = Vector3(light.x, 0, light.z)
 	var r := _toward(_pivot, rival_pos).cross(Vector3.UP)
 	_side = 1.0 if _light.length() < 0.05 or _light.dot(r) <= 0.0 else -1.0
@@ -212,6 +224,34 @@ func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 		_shot_b = winner_pos
 
 
+## Result: the winner, full figure, left of the middle, from the loser's side of the fight and wherever
+## the view is clear and lit. Held until end_shot().
+func play_win(winner_pos: Vector3, loser_pos: Vector3, light: Vector3 = Vector3.ZERO) -> void:
+	if reduced_motion:
+		return
+	_start_shot("win", 0.0)
+	_shot_a = winner_pos
+	_shot_b = loser_pos
+	_look_at = {}
+	_blend = 1.0
+	_blend_to = 1.0
+	light.y = 0.0
+	var best := INF
+	for turn: float in [0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]:
+		var eye := _portrait_eye(turn, 4.2, 1.15)
+		var to := _toward(eye, winner_pos)
+		var look := atan2(to.x, to.z)
+		var cost := absf(turn) * 0.25 + 2.5 * maxf(0.0, 1.0 - Vector2(eye.x - winner_pos.x, eye.z - winner_pos.z).length() / 4.2)
+		cost += 2.0 * _foreground(eye, look, PORTRAIT_FOV)
+		if light.length() > 0.05:
+			cost += 0.35 * maxf(0.0, -light.normalized().dot(to))      # from the shaded side
+		var fallen := Vector2(loser_pos.x - eye.x, loser_pos.z - eye.z).length()
+		cost += maxf(0.0, 1.6 - fallen)                               # not from on top of the other one
+		if cost < best:
+			best = cost
+			_ko_turn = turn
+
+
 ## Title / attract mode: a slow circle around the fight. Held until end_shot().
 func orbit(radius: float = 9.5, height_m: float = 3.0, deg_per_s: float = 6.0) -> void:
 	_start_shot("orbit", 0.0)
@@ -230,11 +270,14 @@ func orbit(radius: float = 9.5, height_m: float = 3.0, deg_per_s: float = 6.0) -
 	_blend_to = 1.0
 
 
-func end_shot(blend_s: float = 0.7) -> void:
+## Back to the follow camera; with `only`, just when that shot is running.
+func end_shot(blend_s: float = 0.7, only: String = "") -> void:
+	if only != "" and _shot != only:
+		return
 	_blend_to = 0.0
 	_released = true
 	_blend_rate = 1.0 / maxf(blend_s, 0.05)
-	if reduced_motion or _shot == "ko":
+	if reduced_motion or _shot in ["ko", "win"] or (_shot == "intro" and view.origin.distance_to(_follow_pose().origin) > 3.0):
 		_blend = 0.0           # there is no good way through the fighters: cut back
 	if _blend <= 0.0:
 		_shot = ""
@@ -285,6 +328,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	var sep := 6.0
 	if target_pos != null:
 		sep = Vector2((target_pos as Vector3).x - player_pos.x, (target_pos as Vector3).z - player_pos.z).length()
+	_near = lerpf(_near, clampf((9.0 - sep) / 4.0, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	_close = lerpf(_close, clampf((4.5 - sep) / 2.5, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
 	var want_dist := distance + clampf((sep - 7.0) * 0.1, -0.3, 0.7) + (0.3 if threat_pos != null and sep > 5.0 else 0.0)
@@ -328,16 +372,23 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 		if _side_skip <= 0:
 			_side_skip = 4
 			_choose_side(player_pos, focus)
-		var diff := wrapf(_bearing(player_pos, focus) + _avoid, -PI, PI)
+		var gap := Vector2((focus as Vector3).x - player_pos.x, (focus as Vector3).z - player_pos.z).length()
+		var diff := wrapf(_bearing(player_pos, focus) + _beside(_dodge, gap), -PI, PI)
 		var top := TURN_CALM
 		if threat_pos != null and target_pos != null:
-			# Something dangerous outside the frame pulls the view part of the way toward it.
+			# Something dangerous outside the frame pulls the view part of the way toward it, as far as the
+			# rival stays in the picture.
 			var td := _bearing(player_pos, threat_pos)
 			if absf(td) > 0.75:
-				diff = lerpf(diff, td, 0.45)
+				diff += clampf((td - diff) * 0.45, -0.4, 0.4)
 		if absf(diff) > 0.7:
 			top = TURN_URGENT
-		var over := absf(diff) - (YAW_DEAD if _avoid == 0.0 else 0.0)    # a dodge round a pillar goes all the way
+		# Room to drift only on the open side: the other way the player's back would cover the rival. A
+		# dodge round a pillar goes all the way.
+		var loose := 0.0
+		if _dodge == 0 or _dodge == -1:
+			loose = YAW_DEAD * 2.0 if (diff < 0.0) == (_dodge == 0) else 0.0
+		var over := absf(diff) - loose
 		if over > 0.0:
 			want_v = signf(diff) * minf(top, over * 3.2) * hand_over
 	var ease_rate := 7.0 if absf(want_v) > absf(_turn_v) else 10.0
@@ -347,9 +398,24 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 		yaw = wrapf(yaw, -PI, PI)
 
 
-## A pillar behind the player or in front of the rival: look for the smallest turn that clears the
-## shot (off the exact line to the rival, who stays well inside the frame). The current choice gets
-## a bonus so the view doesn't waver between two sides.
+## The turn (rad, off the exact line to the target) that belongs to a dodge index. Positive puts the
+## target to the right of the player in the frame, which is where the shoulder offset has it anyway;
+## negative indices go round the other side. The smallest turn on either side is the one that keeps
+## the two silhouettes apart, worked out from where the lens is and how far away they are.
+func _beside(dodge: int, gap: float) -> float:
+	var d := maxf(_cur_dist * cos(minf(pitch + _lift, 1.25)), 0.6)
+	var far := d + maxf(gap, 0.8)
+	var need := BODY_HALF / d + BODY_HALF / far + APART
+	var given := _cur_shoulder * (1.0 / d - 1.0 / far)
+	var k := far / maxf(gap, 0.8)
+	if dodge >= 0:
+		return clampf(k * (need - given), -0.05, 0.45) + DODGES[dodge]
+	return -clampf(k * (need + given), 0.0, 0.7) - DODGES[~dodge]
+
+
+## The rival behind the player's back, a pillar behind the player or in front of the rival: look for the
+## smallest turn that clears the shot (off the exact line to the rival, who stays well inside the
+## frame). The current choice gets a bonus so the view doesn't waver between two sides.
 func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 	if arena == null:
 		return
@@ -360,12 +426,17 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 	var base := atan2(d.x, d.z)
 	var saved := yaw
 	var saved_side := _cur_shoulder
-	var best := 0.0
+	var best := 0
 	var best_cost := INF
-	for k: float in [0.0, 0.26, -0.26, 0.52, -0.52, 0.8, -0.8, 1.1, -1.1]:
+	for i in DODGES.size() * 2:
+		var dodge := i / 2 if i % 2 == 0 else ~(i / 2)
+		_cur_shoulder = saved_side
+		var k := _beside(dodge, gap)
+		if absf(k) > MAX_DODGE and dodge != 0:
+			continue
 		yaw = base + k
 		var dir := _offset_dir()
-		_cur_shoulder = minf(saved_side, _free_side(shoulder))
+		_cur_shoulder = minf(saved_side, _free_side(saved_side))
 		var got := _reach(dir, distance)
 		var eye := _pivot + _right() * _cur_shoulder + dir * got
 		# Where the player will be in a moment: turn before the pillar arrives, not after.
@@ -380,14 +451,14 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 			cost += 0.9
 		# Nor may a pillar beside the line take over the picture and hide what comes from that side.
 		cost += 7.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov) - 0.04)
-		if is_equal_approx(k, _avoid):
+		if dodge == _dodge:
 			cost -= 0.25
 		if cost < best_cost:
 			best_cost = cost
-			best = k
+			best = dodge
 	yaw = saved
 	_cur_shoulder = saved_side
-	_avoid = best
+	_dodge = best
 
 
 ## Share of the frame (0..1) taken by solids within COVER_RANGE of a lens at `eye` that looks along
@@ -478,7 +549,7 @@ func _reach(dir: Vector3, want: float) -> float:
 ## Walls pull the camera in at once (never clip) and let it out slowly; low cover it looks over; when pulled in it rises and
 ## looks down over the fighter instead of filling the screen with their back.
 func _collide(dt: float, want_dist: float) -> void:
-	var want_side := shoulder * lerpf(1.0, 1.25, _close)
+	var want_side := lerpf(shoulder, SHOULDER_NEAR, _near)
 	_cur_shoulder = minf(_free_side(want_side), lerpf(_cur_shoulder, want_side, 1.0 - exp(-4.0 * dt)))
 	# Measured along the un-lifted direction (stable: lifting doesn't change its own input).
 	var saved := _lift
@@ -495,6 +566,7 @@ func _collide(dt: float, want_dist: float) -> void:
 			if _reach(_offset_dir(), want_dist) > want_dist * 0.85:
 				want_lift = over
 				break
+	want_lift = maxf(want_lift, _lift_over_ledge(want_lift, limit))
 	_lift = saved
 	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
 	if _lift > 0.01:
@@ -506,29 +578,42 @@ func _collide(dt: float, want_dist: float) -> void:
 		_cur_dist = lerpf(_cur_dist, limit, 1.0 - exp(-3.0 * dt))
 
 
+## Low ledges between the lens and the player's feet make them look sunk into the floor: a little higher
+## sees over most of them. Returns the lift wanted (0: nothing in the way). Leaves _lift changed; _collide puts it back.
+func _lift_over_ledge(from: float, limit: float) -> float:
+	if arena == null or _last_player.x == INF:
+		return 0.0
+	var feet := _last_player + Vector3(0, 0.1, 0)
+	for add: float in [0.0, 0.1, 0.2, 0.3, 0.4]:
+		_lift = from + add
+		if arena.segment_hit(_pivot + _right() * _cur_shoulder + _offset_dir() * limit, feet) < 0.0:
+			return _lift if add > 0.0 else 0.0
+	return from + 0.25          # right at the edge: the shins at least
+
+
 func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 	if _shot == "":
 		return
 	_shot_t += dt
 	match _shot:
 		"intro":
-			# Full figure from the lit side with room for the feet, then back past the player's
-			# shoulder; the look target stays on the rival all the way.
 			if _clock >= 0.0:
 				_shot_t = _clock
-			var f := _toward(_shot_a, player_pos)
-			var k := clampf(_shot_t / maxf(_shot_len, 0.1), 0.0, 1.0)
-			var d := lerpf(4.35, 3.9, k)
-			var eye := _shot_a + f.rotated(Vector3.UP, _side * 0.5) * d + Vector3(0, 1.3, 0)
-			if arena != null:
-				eye = arena.push_out(eye, 0.3)
-			var to := _toward(eye, _shot_a)
-			var off := INTRO_SIDE * tan(deg_to_rad(INTRO_FOV) * 0.5) * _aspect() * d
-			_stage(eye, _shot_a + Vector3(0, 0.98, 0) + to.cross(Vector3.UP) * off, INTRO_FOV)
+			var cut := _shot_len * INTRO_CUT
+			if _shot_t < cut:
+				# Full figure from the lit side with room for the feet.
+				var d := float(_look_at.get("dist", 4.2)) * lerpf(1.03, 0.94, _shot_t / cut)
+				_stage_portrait(_portrait_eye(_side * float(_look_at.get("turn", 0.5)), d, float(_look_at.get("eye", 1.3)), player_pos))
+			else:
+				# Low behind the player's shoulder, the rival beyond.
+				var f := _toward(player_pos, _shot_a)
+				var low := _free(player_pos + Vector3(0, 1.3, 0), player_pos - f * 2.7 + f.cross(Vector3.UP) * 1.05 + Vector3(0, 1.1, 0))
+				_stage(low, _shot_a + Vector3(0, 1.0, 0), SHOULDER_FOV)
 			if not _released:
-				var a := _shot_len * 0.52
-				_blend = 1.0 - clampf((_shot_t - a) / maxf(_shot_len - 0.3 - a, 0.1), 0.0, 1.0)
+				_blend = 1.0 - clampf((_shot_t - cut) / maxf(_shot_len - 0.25 - cut, 0.1), 0.0, 1.0)
 				_blend_to = _blend
+		"win":
+			_stage_portrait(_portrait_eye(_ko_turn, 4.2 - minf(_shot_t * 0.08, 0.5), 1.15))
 		"ko":
 			var want := _ko_eye(_ko_turn)
 			_eye = want if _eye.x == INF else _eye.lerp(want, 1.0 - exp(-9.0 * dt))
@@ -539,18 +624,32 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			var c := player_pos
 			if target_pos != null:
 				c = (player_pos + (target_pos as Vector3)) * 0.5
-			_orbit_centre = _orbit_centre.lerp(c + Vector3(0, 1.1, 0), 1.0 - exp(-1.2 * dt))
+			_orbit_centre = _orbit_centre.lerp(c + Vector3(0, 1.1, 0), 1.0 - exp(-1.2 * dt)) if _eye.x != INF else c + Vector3(0, 1.1, 0)
+			var wide := _orbit.x + clampf((player_pos.distance_to(target_pos) - 8.0) * 0.4, 0.0, 3.0) if target_pos != null else _orbit.x
 			# Something solid in front of the lens: rise over it and hurry past.
 			var blocked := arena != null and not arena.has_los(_eye if _eye.x != INF else _orbit_centre, _orbit_centre)
 			_orbit_up = lerpf(_orbit_up, 1.0 if blocked else 0.0, 1.0 - exp(-(2.5 if blocked else 0.7) * dt))
 			_orbit_ang += deg_to_rad(_orbit.z) * dt * (1.0 + 2.5 * _orbit_up)
-			var e := _orbit_centre + Vector3(sin(_orbit_ang) * _orbit.x, _orbit.y - 1.1 + 2.6 * _orbit_up, cos(_orbit_ang) * _orbit.x)
+			var e := _orbit_centre + Vector3(sin(_orbit_ang) * wide, _orbit.y - 1.1 + 2.6 * _orbit_up, cos(_orbit_ang) * wide)
 			var lim := (arena.half_size if arena != null else 16.0) - 0.4
 			e = Vector3(clampf(e.x, -lim, lim), e.y, clampf(e.z, -lim, lim))
 			_stage(_glide(arena.push_out(e, 0.5) if arena != null else e, dt), _orbit_centre, 46.0)
 	_blend = move_toward(_blend, _blend_to, _blend_rate * dt)
 	if _blend <= 0.0 and _blend_to <= 0.0:
 		_shot = ""
+
+
+## Where a portrait of the fighter at _shot_a is taken from: `turn` off the line to `toward` (the other fighter).
+func _portrait_eye(turn: float, dist: float, eye_h: float, toward: Vector3 = _shot_b) -> Vector3:
+	return _free(_shot_a + Vector3(0, 1.1, 0), _shot_a + _toward(_shot_a, toward).rotated(Vector3.UP, turn) * dist + Vector3(0, eye_h, 0))
+
+
+## Full figure, left of the middle.
+func _stage_portrait(eye: Vector3) -> void:
+	var to := _toward(eye, _shot_a)
+	var d := Vector2(eye.x - _shot_a.x, eye.z - _shot_a.z).length()
+	var off := PORTRAIT_SIDE * tan(deg_to_rad(PORTRAIT_FOV) * 0.5) * _aspect() * d
+	_stage(eye, _shot_a + Vector3(0, 0.98, 0) + to.cross(Vector3.UP) * off, PORTRAIT_FOV)
 
 
 func _stage(eye: Vector3, at: Vector3, fov: float) -> void:
@@ -657,6 +756,19 @@ func _between(follow: Transform3D, k: float) -> Transform3D:
 	if arena != null:
 		eye = arena.push_out(eye, 0.2)
 	return _look(eye, at)
+
+
+## A standing figure's box in the frame, -1..1 edge to edge (x right, y up); empty when behind the lens.
+func screen_box(at: Vector3, half_width: float = 0.25, tall: float = 1.8) -> Rect2:
+	var t := tan(deg_to_rad(view_fov) * 0.5)
+	var inv := view.affine_inverse()
+	var lo := inv * at
+	var hi := inv * (at + Vector3(0, tall, 0))
+	if lo.z > -0.3 or hi.z > -0.3:
+		return Rect2()
+	var wide := -lo.z * t * _aspect()
+	var y0 := lo.y / (-lo.z * t)
+	return Rect2((lo.x - half_width) / wide, y0, 2.0 * half_width / wide, hi.y / (-hi.z * t) - y0)
 
 
 func world_to_screen(p: Vector3) -> Variant:

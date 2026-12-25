@@ -254,11 +254,13 @@ func test_rivals_leave_the_water_when_lightning_is_coming() -> void:
 
 func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
 	var lab: GDScript = load("res://match/camera_lab.gd")
-	for id in ["warden", "tide", "mason"]:
+	for id: String in Rivals.ORDER:
 		var r: Dictionary = lab.measure(id, 1, 1, 25.0)
 		note("%s: %s" % [id, r])
 		check(r.foe > 0.97, "%s: rival in frame (%.0f%%)" % [id, r.foe * 100.0])
 		check(r.player > 0.9, "%s: player in frame (%.0f%%)" % [id, r.player * 100.0])
+		check(r.behind < 0.1, "%s: not hidden behind the player's back (over a quarter covered in %.0f%% of the time)" % [id, r.behind * 100.0])
+		check(r.feet < 0.1, "%s: the player's feet are in sight (hidden %.0f%%)" % [id, r.feet * 100.0])
 		check(r.clipped == 0, "%s: never inside something solid (%d frames)" % [id, r.clipped])
 		check(r.max_turn < 3.2, "%s: calm turning (%.1f rad/s)" % [id, r.max_turn])
 		check(r.max_jerk < 0.6, "%s: no jolts (%.2f)" % [id, r.max_jerk])
@@ -284,7 +286,8 @@ func test_player_look_input_beats_every_assist() -> void:
 	check(absf(wrapf(rig.yaw - y, -PI, PI)) < 0.01, "the view stays where the thumb holds it")
 	for k in 180:
 		rig.update_rig(Sim.DT, p, foe, null)
-	check(absf(rig._bearing(p, foe)) < 0.2, "let go: it eases back to the rival (%.2f)" % rig._bearing(p, foe))
+	check(absf(rig._bearing(p, foe)) < 0.3, "let go: it eases back to the rival (%.2f)" % rig._bearing(p, foe))
+	check(absf(rig.screen_box(foe).get_center().x) < 0.35, "... who stands near the middle (%s)" % rig.screen_box(foe))
 	rig.play_intro(foe, 3.0)
 	rig.update_rig(Sim.DT, p, foe, null)
 	check(rig.in_shot(), "intro shot runs")
@@ -371,6 +374,67 @@ func test_intro_shot_hands_over_before_the_fight() -> void:
 				rig.free()
 
 
+## At no moment of the entrance is the picture an empty floor: somebody always fills a quarter of its height.
+func test_intro_always_has_somebody_in_the_picture() -> void:
+	for id: String in Rivals.ORDER:
+		for skip_at: float in [9.0, 0.9]:
+			var r := Scenarios.build("duel_%s@1" % id, Progression.new(), 1)
+			var a: ArenaMap = r.world.arena
+			var p: Vector3 = r.player.pos
+			var o: Vector3 = r.opponent.pos
+			var rig := CameraRig.new()
+			rig.arena = a
+			rig.snap_to(p, o)
+			rig.play_intro(o, DuelMatch.INTRO_S, Vector3(0.6, 0, -0.4), Rivals.get_def(id).portrait)
+			var t := 0.0
+			var cuts := 0
+			var last := Vector3(INF, 0, 0)
+			while t < DuelMatch.INTRO_S + 0.3:
+				t += Sim.DT
+				if t >= skip_at and t < DuelMatch.INTRO_S - 0.5:
+					t = DuelMatch.INTRO_S - 0.5
+				if t < DuelMatch.INTRO_S:
+					rig.intro_clock(t)
+				else:
+					rig.end_shot(0.2, "intro")
+				rig.update_rig(Sim.DT, p, o, null)
+				var best := 0.0
+				for at: Vector3 in [p, o]:
+					var b := rig.screen_box(at)
+					if b.has_area() and absf(b.get_center().x) < 0.9 and b.end.y < 1.0 and b.end.y > -0.5:
+						best = maxf(best, b.size.y * 0.5)
+				check(best > 0.25, "%s, %.2f s: a fighter fills the frame (%.0f%%)" % [id, t, best * 100.0])
+				var step := rig.view.origin.distance_to(last) if last.x != INF else 0.0
+				cuts += int(step > 1.0)
+				check(step < 0.12 or step > 1.0, "%s, %.2f s: eased or cut, never a rush (%.2f m in a tick)" % [id, t, step])
+				last = rig.view.origin
+			check(cuts == 1, "%s: one cut (%d)" % [id, cuts])
+			check(rig.view.origin.distance_to(rig._follow_pose().origin) < 0.01, "%s: ends in the player's view" % id)
+			rig.free()
+
+
+## The result: the winner stands whole in the left half, wherever the last blow fell.
+func test_the_winner_gets_the_left_half_of_the_picture() -> void:
+	for id in ["lab", "cistern"]:
+		var a := ArenaMap.make(id)
+		var rng := RandomNumberGenerator.new()
+		for s in 30:
+			rng.seed = s
+			var win := a.push_out(Vector3(rng.randf_range(-14, 14), 0, rng.randf_range(-14, 14)), 0.5)
+			win.y = a.ground_height(win.x, win.z, 3.0)
+			var lost := a.push_out(win + Vector3(rng.randf_range(1.5, 9), 0, 0).rotated(Vector3.UP, rng.randf() * TAU), 0.5)
+			var rig := CameraRig.new()
+			rig.arena = a
+			rig.snap_to(win, lost)
+			rig.play_win(win, lost, Vector3(0.6, 0, -0.4))
+			for k in 3:
+				rig.update_rig(1.0, win, lost, null)
+				var b := rig.screen_box(win)
+				check(b.end.x < 0.05 and b.position.x > -0.95 and b.position.y > -1.0 and b.end.y < 1.0, "%s seed %d: whole and on the left %s" % [id, s, b])
+				check(a.has_los(rig.view.origin, win + Vector3(0, 1.3, 0)), "%s seed %d: nothing in front" % [id, s])
+			rig.free()
+
+
 ## Slow frames get the same camera, not a slower one.
 func test_camera_moves_at_the_same_speed_at_any_frame_rate() -> void:
 	var yaws := []
@@ -420,6 +484,7 @@ func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:
 	still.snap_to(Vector3(0, 0, 8), Vector3(0, 0, -8))
 	still.play_intro(Vector3(0, 0, -8), 3.0)
 	still.play_ko(Vector3(0, 0, -8), Vector3(0, 0, 8))
+	still.play_win(Vector3(0, 0, 8), Vector3(0, 0, -8))
 	check(not still.in_shot(), "reduced motion: no staged moves")
 	still.orbit()
 	still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
