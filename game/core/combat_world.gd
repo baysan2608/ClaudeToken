@@ -19,6 +19,19 @@ static var WALK_MAX := 1.8
 const RUN_STICK := 0.62
 static var ACCEL := 34.0
 static var DECEL := 42.0
+const GUARD_REST := 0.35         # s after a guard comes down before balance recovers (if nothing hit in the last second)
+const BRACE_AFTER := 2           # light staggers in a row; the next light hits hurt but no longer interrupt
+const BRACE_FORGET := 1.2        # s without a light hit until that count starts again
+const BALANCE_RISEN := 70.0       # what a knockdown leaves: up again, not two taps from the next fall
+const DOWNED := 0.5             # share of the harm a fallen fighter takes
+const RECOIL := 0.14             # s added to the recovery of a close strike that met a guard
+const SLAM_SPEED := 4.5          # m/s: thrown against something solid faster than this hurts
+const SLAM_DAMAGE := 1.6         # per m/s above it
+const SLAM_MAX := 9.0
+const DEW_RATE := 0.7            # kg/s
+const DEW_MAX := 4.0             # kg: one ice lance
+const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is kept for its end
+const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
 var arena: ArenaMap
@@ -270,46 +283,84 @@ func _process_intent(a: ActorState, it: ActorIntent) -> void:
 	if press != "":
 		if _try_start(a, press, it):
 			a.buffered = ""   # the newest explicit press supersedes an older buffered one
+		elif press == "guard" and a.action != null and a.action.id == "guard" and a.action.phase == ActionInst.P.CHANNEL:
+			pass              # already up
+		elif a.stun > STUN_BUFFER and a.stun_kind != "getup":
+			_refuse(a, press, "stunned")
 		else:
+			if a.buffered != "" and a.buffered != press:
+				_refuse(a, a.buffered, "replaced")
 			a.buffered = press
+			a.buffered_element = a.element
 			a.buffered_tick = tick
-	elif a.buffered != "" and tick - a.buffered_tick <= int(Moves.BUFFER_TIME * Sim.HZ):
-		if _try_start(a, a.buffered, it):
+	elif a.buffered != "":
+		if _try_start(a, a.buffered, it, a.buffered_element):
 			a.buffered = ""
-	else:
-		a.buffered = ""
+		elif a.stun > 0.0:
+			a.buffered_tick = tick    # it waits for the end of the stagger, then the clock runs
+		elif a.buffered == "evade" and a.action != null and a.action.id in ["evade", "air_dash"]:
+			pass                      # a double tap is two evades
+		elif tick - a.buffered_tick > int(Moves.BUFFER_TIME * Sim.HZ):
+			_refuse(a, a.buffered, "busy")
+			a.buffered = ""
 	# Guard held without an action (e.g. pressed during an uncancelable recovery and still held)
 	if it.guard_held and a.action == null and a.stun <= 0.0:
 		_try_start(a, "guard", it)
 
 
-func can_cancel(a: ActorState, into: String) -> bool:
+## A press that comes to nothing says so (the interface answers with a dull tick), so no button is ever silent.
+func _refuse(a: ActorState, press: String, why: String) -> void:
+	emit("refused", {"actor": a.id, "press": press, "why": why})
+
+
+## May `into` ("evade", "guard", "attack", "tech") start now?
+##   wind-up            evade and guard break it off until the strike: what was in hand drops, what was paid stays paid
+##   charge, channel    evade and guard
+##   recovery           evade and guard from the move's cancel point (heavy moves: later); from the same point an attack or
+##                      technique of ANOTHER element flows out of it. The same element waits for the end
+##   evade's recovery   everything but another evade; a guard being lowered likewise
+##   getting up         evade and guard in the last part of the rise
+func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
+	var away := into == "guard" or into == "evade"
 	if a.stun > 0.0:
-		return false
+		return away and a.stun_kind == "getup" and a.stun <= RISE_FREE
 	if a.action == null:
 		return true
 	var inst := a.action
 	var d := inst.def
 	if inst.id == "guard":
 		return into != "guard"
-	if inst.phase == ActionInst.P.CHANNEL or inst.phase == ActionInst.P.CHARGE:
-		# Holding a technique / charge: guard and evade are explicit cancels.
-		return into == "guard" or into == "evade"
-	if inst.phase == ActionInst.P.RECOVERY and d.has("cancel"):
-		var rec: float = d.recovery
-		if rec <= 0.0 or inst.t / rec >= float(d.cancel):
-			return into == "guard" or into == "evade"
+	match inst.phase:
+		ActionInst.P.STARTUP, ActionInst.P.CHANNEL, ActionInst.P.CHARGE:
+			return away
+		ActionInst.P.RECOVERY:
+			if inst.id == "evade" or inst.id == "air_dash":
+				return into != "evade"
+			if d.has("cancel") and inst.t >= _recovery_of(inst) * cancel_point(inst) - 1e-6:
+				return away or (element if element >= 0 else a.element) != inst.element
 	return false
 
 
-func _try_start(a: ActorState, press: String, it: ActorIntent) -> bool:
-	if not can_cancel(a, press):
+## Share of the recovery that has to pass before anything can follow.
+static func cancel_point(inst: ActionInst) -> float:
+	return float(inst.def.get("cancel_heavy", inst.def.cancel)) if inst.heavy else float(inst.def.cancel)
+
+
+## `element`: the one in hand when the button went down (a press that waited keeps it, whatever was picked since).
+func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1) -> bool:
+	var el := element if element >= 0 else a.element
+	if not can_cancel(a, press, el):
 		return false
+	if a.stun > 0.0:
+		a.stun = 0.0              # up from the ground a moment early
+		a.stun_kind = ""
 	if a.action != null:
+		if a.action.phase == ActionInst.P.RECOVERY and (press == "attack" or press == "tech") and a.action.def.has("cancel"):
+			emit("flow", {"actor": a.id, "from": a.action.id, "element": el})
 		interrupt_action(a, "cancel:" + press)
 	match press:
 		"evade":
-			var id := "air_dash" if a.element == Sim.Element.AIR else "evade"
+			var id := "air_dash" if el == Sim.Element.AIR else "evade"
 			if a.focus < float(Moves.DEFS[id].cost) * 0.5:
 				emit("insufficient", {"actor": a.id, "what": "focus"})
 				id = "evade"
@@ -317,10 +368,10 @@ func _try_start(a: ActorState, press: String, it: ActorIntent) -> bool:
 		"guard":
 			start_action(a, "guard", it)
 		"tech":
-			var tid: String = ["earth_tech", "water_tech", "fire_tech", "air_tech"][a.element]
+			var tid: String = ["earth_tech", "water_tech", "fire_tech", "air_tech"][el]
 			start_action(a, tid, it)
 		"attack":
-			var aid: String = ["earth_attack", "water_attack", "fire_attack", "air_attack"][a.element]
+			var aid: String = ["earth_attack", "water_attack", "fire_attack", "air_attack"][el]
 			start_action(a, aid, it)
 	return true
 
@@ -396,12 +447,16 @@ func _tick_action(a: ActorState, it: ActorIntent) -> void:
 				set_phase(a, inst, ActionInst.P.RECOVERY)
 		ActionInst.P.RECOVERY:
 			_dispatch_tick(a, inst, it)
-			if a.action == inst and inst.phase == ActionInst.P.RECOVERY and inst.t >= float(d.recovery):
+			if a.action == inst and inst.phase == ActionInst.P.RECOVERY and inst.t >= _recovery_of(inst):
 				finish_action(a, inst)
 
 
 func _startup_of(_a: ActorState, inst: ActionInst) -> float:
 	return float(inst.data.get("startup", inst.def.startup))
+
+
+func _recovery_of(inst: ActionInst) -> float:
+	return float(inst.def.recovery) + float(inst.data.get("recoil", 0.0))
 
 
 func _active_of(inst: ActionInst) -> float:
@@ -555,8 +610,11 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if a.gliding:
 			a.vel.y = maxf(a.vel.y, -float(Moves.DEFS.air_tech.glide_fall))
 	var np := a.pos + a.vel * dt
+	var free := np
 	np = arena.push_out(np, Sim.ACTOR_RADIUS)
 	np = _push_out_walls(np, Sim.ACTOR_RADIUS)
+	if a.stun > 0.0:
+		_slam(a, np - free)
 	var g := arena.ground_height(np.x, np.z, a.pos.y)
 	if np.y <= g + 0.001 and a.vel.y <= 0.0:
 		if not a.grounded:
@@ -578,22 +636,52 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	_update_surface(a)
 
 
+## Knocked into something solid: the part of the speed that went into it hurts and shakes the balance.
+func _slam(a: ActorState, out: Vector3) -> void:
+	out.y = 0.0
+	if out.length() < 0.01 or a.health <= 0.0:
+		return
+	var n := out.normalized()
+	var into := -(a.vel.x * n.x + a.vel.z * n.z)
+	if into < SLAM_SPEED:
+		return
+	var dmg := minf(SLAM_MAX, (into - SLAM_SPEED) * SLAM_DAMAGE + 2.0)
+	a.vel += n * into * 1.15                      # comes off it a little
+	a.health = maxf(0.0, a.health - dmg)
+	a.balance = maxf(1.0, a.balance - dmg * 2.0)
+	a.balance_idle = 0.0
+	a.stun = maxf(a.stun, 0.3)
+	emit("slam", {"actor": a.id, "attacker": a.last_attacker, "damage": dmg, "speed": into, "at": a.pos - n * Sim.ACTOR_RADIUS, "dir": -n})
+
+
 func _update_surface(a: ActorState) -> void:
 	a.in_water = arena.in_pool(a.pos.x, a.pos.z) and a.pos.y < arena.pool_level and a.grounded
 	if a.in_water:
 		a.wetness = 1.0
-		var take := minf(6.0 - a.water_carried, pool.mass)
+		var take := minf(a.skin_max - a.water_carried, pool.mass)
 		if take > 0.0:
 			# The waterskin holds water at ambient: the heat the drawn kg carried leaves the ledger.
 			ledger.removed += take * (Sim.WATER_C * (pool.temp - Sim.AMBIENT_C) - Sim.WATER_LATENT_FUSION * (1.0 - pool.liquid))
 			a.water_carried += take
 			pool.mass -= take
+	else:
+		_gather_dew(a)
 	a.surface = arena.surface_at(a.pos.x, a.pos.z, a.pos.y)
 	if a.surface == "stone" and a.grounded:
 		var pd := puddle_at(a.pos)
 		if pd != null:
 			a.surface = "puddle"
 			a.wetness = maxf(a.wetness, 0.5)
+
+
+## Water as the chosen element, with nothing in the hands, draws the damp out of the air: a dry skin never leaves a water fighter without a blow. The air keeps the
+## books (mass_ledger.evaporated falls); the skin holds its water at ambient, so no heat moves.
+func _gather_dew(a: ActorState) -> void:
+	if a.element != Sim.Element.WATER or a.water_carried >= DEW_MAX or a.held_body >= 0 or a.health <= 0.0:
+		return
+	var m := minf(DEW_RATE * Sim.DT, DEW_MAX - a.water_carried)
+	a.water_carried += m
+	mass_ledger.evaporated -= m
 
 
 func _separate_actors() -> void:
@@ -739,16 +827,16 @@ func puddle_at(p: Vector3) -> MatBody:
 
 # ============================================================== resources
 
-## Pays heat for an action: reserve first, then Focus at HU_PER_FOCUS. Returns HU paid.
-func pay_heat(a: ActorState, hu: float, allow_partial: bool = true) -> float:
+## Pays heat for an action: reserve first, then Focus at `per_focus` HU. Returns HU paid.
+func pay_heat(a: ActorState, hu: float, allow_partial: bool = true, per_focus: float = Sim.HU_PER_FOCUS) -> float:
 	var from_res := minf(a.heat_reserve, hu)
 	var rest := hu - from_res
-	var focus_need := rest / Sim.HU_PER_FOCUS
+	var focus_need := rest / per_focus
 	if focus_need > a.focus + 1e-6:
 		if not allow_partial:
 			return 0.0
 		focus_need = a.focus
-		rest = focus_need * Sim.HU_PER_FOCUS
+		rest = focus_need * per_focus
 	a.heat_reserve -= from_res
 	spend_focus(a, focus_need)
 	ledger.generated += rest
@@ -765,6 +853,7 @@ func spend_focus(a: ActorState, f: float) -> bool:
 	if a.focus + 1e-6 < f:
 		return false
 	a.focus = maxf(0.0, a.focus - f)
+	a.focus_spent += f
 	a.focus_idle = 0.0
 	return true
 
@@ -772,14 +861,17 @@ func spend_focus(a: ActorState, f: float) -> bool:
 func _regen(a: ActorState) -> void:
 	a.focus_idle += Sim.DT
 	a.balance_idle += Sim.DT
-	if a.focus_idle > Sim.FOCUS_REGEN_DELAY and a.action == null:
+	# A held guard is a stance, not a rest: neither breath nor balance comes back behind it.
+	if a.guarding:
+		a.balance_idle = minf(a.balance_idle, Sim.BALANCE_REGEN_DELAY - GUARD_REST)
+	elif a.focus_idle > Sim.FOCUS_REGEN_DELAY and a.action == null:
 		a.focus = minf(Sim.FOCUS_MAX, a.focus + Sim.FOCUS_REGEN * Sim.DT)
 	elif a.focus_idle > Sim.FOCUS_REGEN_DELAY:
-		a.focus = minf(Sim.FOCUS_MAX, a.focus + Sim.FOCUS_REGEN * 0.4 * Sim.DT)
+		a.focus = minf(Sim.FOCUS_MAX, a.focus + Sim.FOCUS_REGEN * Sim.FOCUS_REGEN_BUSY * Sim.DT)
 	if a.balance_idle > Sim.BALANCE_REGEN_DELAY:
 		a.balance = minf(Sim.BALANCE_MAX, a.balance + Sim.BALANCE_REGEN * Sim.DT)
 	if a.heat_reserve > 0.0:
-		var d := minf(a.heat_reserve, Sim.RESERVE_DISSIPATE * Sim.DT)
+		var d := minf(a.heat_reserve, Sim.RESERVE_DISSIPATE * Sim.DT) if not a.boons.has("banked_fire") else 0.0
 		a.heat_reserve -= d
 		ledger.reserve_dissipated += d
 
@@ -801,13 +893,14 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 	var bal: float = info.balance
 	var kind: String = info.get("kind", "")
 	if t.iframes > 0.0:
-		emit("evaded", {"actor": t.id, "attack": aid, "kind": kind})
+		emit("evaded", {"actor": t.id, "attacker": info.get("attacker", -1), "attack": aid, "kind": kind})
 		t.last_result = "evaded"
 		return "evaded"
 	if t.guarding and facing_ok and not info.get("unblockable", false):
 		if perfect_guard(t):
-			emit("perfect_deflect", {"actor": t.id, "attacker": info.get("attacker", -1), "kind": kind})
+			emit("perfect_deflect", {"actor": t.id, "attacker": info.get("attacker", -1), "attack": aid, "kind": kind})
 			t.last_result = "perfect"
+			t.blocked_tick = tick
 			var att := get_actor(info.get("attacker", -1))
 			if att != null and att.pos.distance_to(t.pos) < 3.0:
 				att.balance -= 18.0
@@ -815,43 +908,66 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 				if att.balance <= 0.0:
 					# Balance 0 is a knockdown for the attacker too.
 					_stagger(att, "knockdown", 1.1, info)
-					att.balance = 45.0
+					att.balance = BALANCE_RISEN
 			return "perfect"
-		t.health -= dmg * 0.12
+		t.health = maxf(0.0, t.health - dmg * 0.12)
 		t.balance -= bal * 0.55
 		t.balance_idle = 0.0
 		var kb: Vector3 = info.get("knock", Vector3.ZERO)
 		t.vel += kb * 0.35
-		emit("block", {"actor": t.id, "attacker": info.get("attacker", -1), "kind": kind})
+		emit("block", {"actor": t.id, "attacker": info.get("attacker", -1), "attack": aid, "damage": dmg * 0.12, "kind": kind})
 		t.last_result = "block"
+		t.blocked_tick = tick
+		_recoil(info)
 		if t.balance <= 0.0:
 			_stagger(t, "guard_break", 0.7, info)
 			t.balance = 35.0
 			return "guard_break"
 		return "block"
 	if kind == "lightning" and t.wetness > 0.3:
-		dmg *= 1.5
+		dmg *= Conduction.WET_FACTOR
+	var downed := t.stun_kind == "knockdown" and t.stun > 0.0
+	if downed:
+		# Already on the floor: half the harm, and they get up as they would have.
+		dmg *= DOWNED
+		bal = 0.0
 	t.health = maxf(0.0, t.health - dmg)
 	t.balance -= bal
 	t.balance_idle = 0.0
+	t.last_attacker = int(info.get("attacker", -1))
 	var knock: Vector3 = info.get("knock", Vector3.ZERO)
 	t.vel += knock
 	if knock.y > 0.0:
 		t.grounded = false
 	t.last_hit_dir = -to_src.normalized() if to_src.length() > 0.01 else -t.forward()
 	var res := "hit"
-	if t.balance <= 0.0:
+	if downed:
+		pass
+	elif t.balance <= 0.0:
 		_stagger(t, "knockdown", 1.1, info)
-		t.balance = 45.0
+		t.balance = BALANCE_RISEN
 		res = "knockdown"
 	elif bal >= 25.0:
 		_stagger(t, "heavy", 0.5, info)
+		t.light_run = 0
 	else:
-		_stagger(t, "light", 0.26, info)
+		t.light_run = t.light_run + 1 if tick - t.light_tick < int(BRACE_FORGET * Sim.HZ) else 1
+		t.light_tick = tick
+		if t.light_run > BRACE_AFTER:
+			res = "braced"            # a flurry can't hold anybody for ever: they stand it and may strike back
+		else:
+			_stagger(t, "light", 0.26, info)
 	emit("hit", {"actor": t.id, "attacker": info.get("attacker", -1), "damage": dmg, "kind": kind,
-		"result": res, "body": info.get("body", -1)})
+		"result": res, "body": info.get("body", -1), "attack": aid, "balance": bal})
 	t.last_result = res
 	return res
+
+
+## A close strike that is caught on a guard bounces: the striker is open a moment longer.
+func _recoil(info: Dictionary) -> void:
+	var att := get_actor(info.get("attacker", -1))
+	if att != null and att.action != null and att.action.attack_id == int(info.attack_id) and att.action.phase == ActionInst.P.ACTIVE:
+		att.action.data["recoil"] = RECOIL
 
 
 func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> void:
@@ -1083,7 +1199,9 @@ func _update_bodies() -> void:
 				release_body(held_by, Vector3.ZERO, false)
 				held_by = null
 		elif not b.static_body and b.form != Sim.Form.CLOUD:
-			ledger.ambient += Thermal.ambient_step(b, dt)
+			# Slow Coals: a third of the time passes for the heat of a stone its bearer has touched.
+			var slow := b.is_stone() and b.last_actor >= 0 and get_actor(b.last_actor) != null and get_actor(b.last_actor).boons.has("slow_coals")
+			ledger.ambient += Thermal.ambient_step(b, dt / 3.0 if slow else dt)
 		var old_phase := b.phase
 		if Thermal.update_phase(b):
 			emit("phase", {"body": b.id, "from": Sim.PHASE_NAMES[old_phase], "to": Sim.PHASE_NAMES[b.phase]})
@@ -1277,6 +1395,8 @@ func _body_hits_wall(b: MatBody, w: MatBody) -> void:
 	b.vel = -b.vel * 0.12
 	b.vel.y = 1.0
 	b.attack_id = 0
+	if owner != null:
+		owner.blocked_tick = tick
 	emit("block", {"actor": owner.id if owner != null else -1, "body": b.id, "kind": "wall", "wall": w.id})
 	if b.is_stone() and b.liquid > 0.0:
 		pass
@@ -1561,6 +1681,7 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 			b.hit_set.clear()
 			b.hit_set[a.id] = true
 			b.touch(a.id, "redirect", tick)
+			a.blocked_tick = tick
 			emit("perfect_deflect", {"actor": a.id, "body": b.id, "verb": "redirect", "kind": "stone"})
 			return
 		if perfect or (ge == Sim.Element.AIR and b.mass < 30.0):
@@ -1569,6 +1690,7 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 				side = -side
 			b.vel = side * b.vel.length() * 0.5 + Vector3(0, 2.5, 0)
 			b.attack_id = 0
+			a.blocked_tick = tick
 			emit("deflect" if not perfect else "perfect_deflect", {"actor": a.id, "body": b.id, "verb": "deflect", "kind": "stone"})
 			return
 	var res := hit_actor(a, {"attacker": b.attack_owner, "attack_id": b.attack_id, "damage": b.damage,

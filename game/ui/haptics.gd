@@ -54,6 +54,20 @@ static func play(kind: String) -> bool:
 	return true
 
 
+## A blow of strength `power` (0..1, Impact.power): short and soft to long and hard, the same for every element.
+static func strike(power: float) -> bool:
+	if muted or not GameSettings.current().haptics:
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _last_ms < MIN_GAP_MS:
+		return false
+	_last_ms = now
+	pulse_count += 1
+	last_kind = "strike"
+	_emit(int(lerpf(12.0, 58.0, clampf(power, 0.0, 1.0))), lerpf(0.28, 1.0, clampf(power, 0.0, 1.0)))
+	return true
+
+
 static func _emit(duration_ms: int, amplitude: float) -> void:
 	if hardware_enabled:
 		Input.vibrate_handheld(duration_ms, amplitude)

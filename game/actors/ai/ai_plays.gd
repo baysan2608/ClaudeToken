@@ -46,7 +46,9 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 			# Part of the rhythm, not a place to live: one now and then, never two in a row.
 			return b.since_wall() > 4.0
 		"lash", "lance":
-			return me.water_carried >= 1.0 or me.in_water
+			# Water held as a shield comes back to the skin when the guard goes down.
+			var b_held := b.w.held(me)
+			return me.water_carried + (b_held.mass if b_held != null and b_held.is_water() else 0.0) >= 1.0 or me.in_water
 		"stream":
 			return me.water_carried >= 3.0 or b.pool_distance() < 6.8
 		"refill":
@@ -71,6 +73,8 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 0.4
 	if foe.guarding and bool(DEFS[id].get("heavy", false)):
 		k *= 1.7                      # break a held guard with weight, not taps
+	if b.under_pressure() and (bool(DEFS[id].get("heavy", false)) or (id == "lance" and dist < 4.5)):
+		k *= 1.0 - 0.8 * float(b.cfg.get("read", 0.0))     # no long wind-up in the face of a flurry
 	match id:
 		"bolt":
 			var conductive := foe.wetness > 0.3 or Conduction.actor_surface_node(b.w, foe) != ""

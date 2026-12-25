@@ -108,6 +108,7 @@ func _ready() -> void:
 	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
 	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
 	hud.match_hud.menu_pressed.connect(open_menu)
+	hud.match_hud.boon_picked.connect(func(id: String) -> void: activity.take_boon(self, id))
 	hub.auto_open_settings_panel = false     # open_menu decides: never over the title
 	hub.paused_requested.connect(func() -> void: open_menu())
 	hub.settings_changed.connect(_apply_settings)
@@ -243,7 +244,9 @@ func reset_round(round_no: int) -> void:
 	var el := player.element
 	_keep_stage = true
 	_seed += round_no
-	load_scenario("%s@%d" % [scenario_id, activity.duel.level])
+	load_scenario("%s@%d" % [scenario_id, activity.duel.level] if activity.gauntlet == null else activity.gauntlet.fight_id())
+	if activity.gauntlet != null:
+		activity.gauntlet.enter(player, activity.duel)      # a drawn fight again, as it began
 	_seed -= round_no
 	_keep_stage = false
 	player.element = el
@@ -269,6 +272,9 @@ func trial_info() -> Dictionary:
 ## scenario id asked for a level ("duel_mason@2").
 func rematch() -> void:
 	_seed += 101      # the rival doesn't repeat itself
+	if activity.gauntlet != null and scenario_id == Gauntlet.ID:
+		load_scenario(Gauntlet.ID)       # one life: again means from the first fight
+		return
 	load_scenario(_asked_id if _asked_id.get_slice("@", 0) == scenario_id else scenario_id)
 
 
@@ -280,7 +286,7 @@ func restart() -> void:
 ## This round of the duel again; the rounds already decided stand. What was lost in it still counts for the medal.
 func restart_round() -> void:
 	var d := activity.duel
-	if d == null or d.phase == "result":
+	if d == null or d.phase == "result" or activity.gauntlet != null:
 		restart()
 		return
 	if d.phase == "fight":
@@ -290,18 +296,18 @@ func restart_round() -> void:
 		reset_round(d.round_no)
 
 
-## Where the Training Path goes on; Free Spar once it is finished.
+## Where the Training Path goes on; the Gauntlet once it is finished.
 func next_up() -> String:
 	var id := TrainingPath.next_open(progress)
-	return id if id != "" else "spar"
+	return id if id != "" else Gauntlet.ID
 
 
 ## The next open item on the training path (what next_id in match_info, lesson_info, trial_info names).
 ## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
 	var id := TrainingPath.next_after(progress, scenario_id)
-	if activity.duel != null and activity.duel.phase == "result" and not activity.duel.won():
-		id = scenario_id
+	if activity.duel != null and activity.duel.phase == "result":
+		id = activity.duel.next_id if activity.duel.won() else scenario_id
 	load_scenario(id if id != "" else scenario_id)
 
 
@@ -694,6 +700,7 @@ func _physics_process(_dt: float) -> void:
 		Probe.lap(&"audio")
 	if dev:
 		dev.observe(evs)
+	activity.impact.feel(world, evs, player.id, cam, audio)
 	fx.handle(evs)
 	if Probe.on:
 		Probe.lap(&"effects")

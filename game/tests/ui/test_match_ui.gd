@@ -903,7 +903,7 @@ func test_rival_cards_hold_what_is_on_them() -> void:
 
 func test_continue_target() -> void:
 	var g := _game()
-	for q: Array in [["les_move", "les_move"], ["les_earth", "les_earth"], ["duel_tide", "duel_tide"], ["", "spar"]]:
+	for q: Array in [["les_move", "les_move"], ["les_earth", "les_earth"], ["duel_tide", "duel_tide"], ["", "gauntlet"]]:
 		g.progress = _progress(q[0])
 		check_eq(g.next_up(), q[1], "a save that reached '%s' goes on there" % q[0])
 	# A trial left out does not hold the path up.

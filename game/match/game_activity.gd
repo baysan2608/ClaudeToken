@@ -28,9 +28,11 @@ const ATTRACT_ORBIT := Vector3(8.0, 3.4, 5.0)     # metres out (a little more on
 const ATTRACT_DUEL := "duel_ember@1"
 
 var duel: DuelMatch = null
+var gauntlet: Gauntlet = null      # the run this duel is a fight of
 var lesson: LessonTracker = null
 var props: LessonProps = null      # what the lesson's steps need, kept in supply
 var hit_stop := HitStop.new()
+var impact := Impact.new()
 var trial_time := 0.0              # seconds spent on the current trial attempt
 var trial_rank := 0                # medal earned in this attempt (0 = none yet)
 var trial_end := 0.0               # seconds since the trial was finished
@@ -123,6 +125,7 @@ func _begin(g: Game) -> void:
 		_stage_round(g)
 		return
 	duel = DuelMatch.from_def(g.scen_def)
+	_join_gauntlet(g)
 	if duel != null:
 		if duel.level < 0 or int(g.scen_def.duel.level) < 0:
 			duel.level = g.progress.difficulty
@@ -432,6 +435,9 @@ func match_info(g: Game = null) -> Dictionary:
 	d["best_time"] = float(g.progress.best_time.get(duel.item_id, 0.0)) if g != null else 0.0
 	d["new_best"] = _new_best
 	d["points"] = _points() if duel.phase == "result" else {}
+	if gauntlet != null:
+		d["gauntlet"] = gauntlet.info()
+		d["gauntlet"]["best"] = int(g.progress.best_score.get(Gauntlet.ID, 0)) if g != null else 0
 	return d
 
 
@@ -505,16 +511,54 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if attract:
 				g.rematch.call_deferred()
 				return
-			if duel.won():
+			if gauntlet != null:
+				_gauntlet_result(g)
+			elif duel.won():
 				_new_best = duel.fight_time < float(g.progress.best_time.get(duel.item_id, INF))
 				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time)
 				g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 			duel.best_medal = g.progress.medal(duel.item_id)
 			duel.next_id = TrainingPath.next_after(g.progress, duel.item_id) if duel.won() else duel.item_id
+			if gauntlet != null:
+				duel.next_id = ""
+			elif duel.next_id == "" and Gauntlet.is_open(g.progress):
+				duel.next_id = Gauntlet.ID           # the path is walked: now all of them in one go
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			g.cam.play_win(win.pos, (g.opponent if duel.won() else g.player).pos, _light(g))
 			_celebrate(g, win)
+
+
+# ------------------------------------------------------------------ the Gauntlet
+
+## The first fight starts a new run, the later ones go on with it.
+func _join_gauntlet(g: Game) -> void:
+	if duel == null or not g.scen_def.has("gauntlet"):
+		gauntlet = null
+		return
+	var at: Dictionary = g.scen_def.gauntlet
+	if gauntlet == null or int(at.fight) == 0 or gauntlet.over or gauntlet.fight != int(at.fight):
+		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed)
+		gauntlet.fight = int(at.fight)
+	gauntlet.enter(g.player, duel)
+
+
+func _gauntlet_result(g: Game) -> void:
+	gauntlet.record(duel, g.player.health)
+	duel.medal = gauntlet.grade()
+	if gauntlet.over:
+		_new_best = g.progress.keep_score(Gauntlet.ID, roundi(gauntlet.points))
+		if duel.medal > 0:
+			g.progress.finish_item(Gauntlet.ID, duel.medal, gauntlet.time)
+		g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+
+
+## The choice between two fights: takes the boon and goes on.
+func take_boon(g: Game, id: String) -> void:
+	if gauntlet == null or _leaving or duel == null or duel.phase != "result" or duel.t < RESULT_LOCK_S or not gauntlet.choose(id):
+		return
+	g.audio.ui("unlock")
+	change(g, func() -> void: g.load_scenario(gauntlet.fight_id()))
 
 
 func _ko(g: Game) -> void:

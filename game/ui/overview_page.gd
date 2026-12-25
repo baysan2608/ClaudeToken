@@ -68,10 +68,15 @@ func _match(m: Dictionary) -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	var over: bool = m.phase == "result"
-	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else "Round %d" % m.round], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
+	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else "Fight %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
 	v.add_child(Score.new(m, u))
 	v.add_child(MenuWidgets.body(m.rival_tell, u))
 	add_child(h)
+	if m.has("gauntlet"):
+		if not (m.gauntlet.boons as Array).is_empty():
+			add_child(MenuWidgets.body("You carry: " + ", ".join((m.gauntlet.boons as Array).map(func(q: String) -> String: return Gauntlet.BOONS[q].name)), u, UiStyle.INK_DIM))
+		_buttons([["New run", "restart_pressed"]])
+		return
 	_buttons([["Restart match", "restart_pressed"]] if over or int(m.round) == 1 else [["Restart round", "restart_round_pressed"], ["Restart match", "restart_pressed"]])
 
 

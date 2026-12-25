@@ -13,6 +13,7 @@ const SAVE_NOTE := {
 const SHORT_OBJECTIVE := {
 	"molten_exchange": "Catch, melt, pour",
 	"spar": "Free spar",
+	"gauntlet": "The Gauntlet",
 	"boulder": "Find what you can hold",
 	"lava_paths": "Melt a stone and pour it",
 	"contest": "Seize the middle stones",

@@ -1,0 +1,288 @@
+extends SceneTree
+## Measures the balance over large batches of rounds: every rival at every level against stand-in players of several skills
+## and styles (StylePlayer), with DuelStats watching. Numbers and reading: docs/BALANCE.md.
+##   tools/scripts/godot.sh --headless -s res://match/balance_lab.gd -- [--rivals=mason,tide] [--levels=0,1,2]
+##       [--styles=plain,earth,...] [--skills=0.3,0.7] [--seeds=6] [--jobs=4] [--save=file.json | --load=file.json] [--sections=win,moves,...]
+## Sections: win, style, moves, matter, warn, pace. Work is dealt to `jobs` processes of its own.
+
+const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
+const SECTIONS := ["win", "style", "moves", "matter", "warn", "pace"]
+
+var rivals: Array = Rivals.ORDER.duplicate()
+var levels := [0, 1, 2]
+var styles: Array = StylePlayer.ALL.duplicate()
+var skills := [0.3, 0.7]
+var seeds := 4
+var first := 1
+var jobs := 4
+var shard := -1
+var save := ""
+var sections: Array = SECTIONS.duplicate()
+
+
+func _init() -> void:
+	var load_from := ""
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=")
+		match kv[0]:
+			"rivals": rivals = Array(kv[1].split(","))
+			"levels": levels = Array(kv[1].split(",")).map(func(x: String) -> int: return int(x))
+			"styles": styles = Array(kv[1].split(","))
+			"skills": skills = Array(kv[1].split(",")).map(func(x: String) -> float: return float(x))
+			"seeds": seeds = int(kv[1])
+			"first": first = int(kv[1])
+			"jobs": jobs = int(kv[1])
+			"shard": shard = int(kv[1])
+			"save": save = kv[1]
+			"load": load_from = kv[1]
+			"sections": sections = Array(kv[1].split(","))
+	if shard >= 0:
+		_store(save, _fight())
+		quit()
+		return
+	var rows: Array = []
+	if load_from != "":
+		rows = JSON.parse_string(FileAccess.get_file_as_string(load_from))
+	else:
+		rows = _spread()
+		if save != "":
+			_store(save, rows)
+	_report(rows)
+	quit()
+
+
+func _store(path: String, rows: Array) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(rows))
+
+
+func _fight() -> Array:
+	var rows: Array = []
+	var k := 0
+	for id: String in rivals:
+		for lv: int in levels:
+			for st: String in styles:
+				for sk: float in _skills_of(st):
+					for s in seeds:
+						k += 1
+						if shard >= 0 and k % jobs != shard:
+							continue
+						var r := DuelSim.run({"rival": id, "level": lv, "style": st, "skill": sk, "seed": s + first, "kit": KIT if st != "plain" else {}, "measure": true})
+						rows.append({"rival": id, "level": lv, "style": st, "skill": sk, "seed": s + first, "winner": r.winner, "time": r.time,
+							"player": r.hp_player, "foe": r.hp_rival, "m": r.measure, "plays": r.stats})
+	return rows
+
+
+## Mashers and turtles have no skill to vary.
+func _skills_of(st: String) -> Array:
+	return [0.5] if st == "turtle" or st.begins_with("mash") else skills
+
+
+func _spread() -> Array:
+	var tmp := OS.get_user_data_dir() + "/balance_%d_" % OS.get_process_id()
+	var pids: Array[int] = []
+	for j in jobs:
+		pids.append(OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://match/balance_lab.gd", "--",
+			"--shard=%d" % j, "--jobs=%d" % jobs, "--seeds=%d" % seeds, "--first=%d" % first, "--rivals=" + ",".join(rivals), "--styles=" + ",".join(styles),
+			"--levels=" + ",".join(levels.map(func(x: int) -> String: return str(x))), "--skills=" + ",".join(skills.map(func(x: float) -> String: return str(x))),
+			"--save=%s%d.json" % [tmp, j]]))
+	var rows: Array = []
+	for j in jobs:
+		while OS.is_process_running(pids[j]):
+			OS.delay_msec(100)
+		var p := "%s%d.json" % [tmp, j]
+		rows.append_array(JSON.parse_string(FileAccess.get_file_as_string(p)))
+		DirAccess.remove_absolute(p)
+	return rows
+
+
+# ------------------------------------------------------------------ the tables
+
+static func _median(v: Array, q: float = 0.5) -> float:
+	if v.is_empty():
+		return 0.0
+	v.sort()
+	return v[clampi(int(v.size() * q), 0, v.size() - 1)]
+
+
+static func _sum(d: Dictionary) -> float:
+	var s := 0.0
+	for k: String in d:
+		s += float(d[k])
+	return s
+
+
+static func _acc(into: Dictionary, d: Dictionary) -> void:
+	for k: String in d:
+		into[k] = float(into.get(k, 0.0)) + float(d[k])
+
+
+func _report(rows: Array) -> void:
+	print("%d rounds" % rows.size())
+	if sections.has("win"):
+		_wins(rows)
+	if sections.has("pace"):
+		_pace(rows)
+	if sections.has("style"):
+		_styles(rows)
+	if sections.has("moves"):
+		_moves(rows, "1", "Player's side, all styles")
+		_moves(rows, "2", "Rivals")
+	if sections.has("matter"):
+		_matter(rows)
+	if sections.has("warn"):
+		_warn(rows)
+
+
+## Player wins in % by style (rows) and rival@level (columns).
+func _wins(rows: Array) -> void:
+	print("\nPLAYER WINS %")
+	var head := "%-16s" % ""
+	for id: String in rivals:
+		for lv: int in levels:
+			head += "%5s%d" % [id.left(4), lv]
+	print(head + "    all")
+	for st: String in styles:
+		for sk: float in _skills_of(st):
+			var line := "%-11s %.1f " % [st, sk]
+			var all := [0, 0]
+			for id: String in rivals:
+				for lv: int in levels:
+					var n := 0
+					var win := 0
+					for r: Dictionary in rows:
+						if r.style == st and absf(float(r.skill) - sk) < 0.01 and r.rival == id and int(r.level) == lv:
+							n += 1
+							win += int(r.winner == "player")
+					line += "%6s" % ("-" if n == 0 else str(roundi(100.0 * win / n)))
+					all[0] += win
+					all[1] += n
+			print(line + "%7d" % roundi(100.0 * all[0] / maxf(1, all[1])))
+
+
+func _pace(rows: Array) -> void:
+	print("\nPACE            time med  p10  p90  >80 s  quiet med  max  stun % of time (player)  worst chain dmg p95 max  secs max  (thinking styles only)")
+	for id: String in rivals:
+		for lv: int in levels:
+			var t := []
+			var q := []
+			var c := []
+			var cs := []
+			var stun := 0.0
+			var secs := 0.0
+			for r: Dictionary in rows:
+				if r.rival == id and int(r.level) == lv and not String(r.style).begins_with("mash") and r.style != "turtle":
+					t.append(float(r.time))
+					q.append(float(r.m.quiet))
+					c.append(float(r.m.chain["1"].damage))
+					cs.append(float(r.m.chain["1"].secs))
+					stun += float(r.m.stuck["1"])
+					secs += float(r.time)
+			if t.is_empty():
+				continue
+			print("%-8s %d %12.1f %5.1f %5.1f %5.1f%% %8.1f %6.1f %12.1f%% %24.0f %4.0f %9.1f" % [id, lv, _median(t), _median(t, 0.1), _median(t, 0.9),
+				100.0 * t.filter(func(x: float) -> bool: return x > 80.0).size() / t.size(), _median(q), _median(q, 1.0), 100.0 * stun / secs, _median(c, 0.95), _median(c, 1.0), _median(cs, 1.0)])
+
+
+func _styles(rows: Array) -> void:
+	print("\nSTYLES       skill  dmg/s dealt  taken   dealt with (share of damage)")
+	for st: String in styles:
+		for sk: float in _skills_of(st):
+			var secs := 0.0
+			var d := {}
+			var tk := {}
+			for r: Dictionary in rows:
+				if r.style == st and absf(float(r.skill) - sk) < 0.01:
+					secs += float(r.time)
+					_acc(d, r.m.dealt["1"])
+					_acc(tk, r.m.taken["1"])
+			print("%-11s  %.1f %10.2f %8.2f   %s" % [st, sk, _sum(d) / secs, _sum(tk) / secs, _shares(d, 6)])
+
+
+static func _shares(d: Dictionary, n: int) -> String:
+	var keys := d.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return float(d[a]) > float(d[b]))
+	var out := PackedStringArray()
+	var all := maxf(_sum(d), 0.001)
+	for k: String in keys.slice(0, n):
+		out.append("%s %d" % [k, roundi(100.0 * float(d[k]) / all)])
+	return ", ".join(out)
+
+
+func _moves(rows: Array, who: String, title: String) -> void:
+	print("\nMOVES: %s\n%-22s uses/min  land%%  dmg/use  dmg/Focus  dmg/s of its time" % [title, ""])
+	var u := {}
+	var l := {}
+	var d := {}
+	var f := {}
+	var s := {}
+	var secs := 0.0
+	for r: Dictionary in rows:
+		secs += float(r.time)
+		_acc(u, r.m.uses[who])
+		_acc(l, r.m.landed[who])
+		_acc(d, r.m.dealt[who])
+		_acc(f, r.m.focus[who])
+		_acc(s, r.m.secs[who])
+	var base := {}
+	for k: String in s:
+		base[k] = true
+	for k: String in d:
+		base[k] = true
+	var keys := base.keys()
+	keys.sort()
+	for k: String in keys:
+		var uses := float(u.get(k, 0.0))
+		print("%-22s %7.2f %6s %7.2f %9s %12.2f" % [k, 60.0 * uses / secs, "%d" % roundi(100.0 * float(l.get(k, 0.0)) / uses) if uses > 0.0 else "-",
+			float(d.get(k, 0.0)) / maxf(uses, 1.0), "%.2f" % (float(d.get(k, 0.0)) / float(f[k])) if float(f.get(k, 0.0)) > 1.0 else "-", float(d.get(k, 0.0)) / maxf(float(s.get(k, 0.0)), 0.01) if s.has(k) else 0.0])
+
+
+func _matter(rows: Array) -> void:
+	print("\nMATTER CHANGING HANDS, per minute (both sides)")
+	for st: String in ["all"] + styles:
+		var h := {}
+		var secs := 0.0
+		for r: Dictionary in rows:
+			if st == "all" or r.style == st:
+				secs += float(r.time)
+				_acc(h, r.m.hands["1"])
+				_acc(h, r.m.hands["2"])
+		var line := PackedStringArray()
+		var keys := h.keys()
+		keys.sort_custom(func(a: String, b: String) -> bool: return float(h[a]) > float(h[b]))
+		for k: String in keys:
+			line.append("%s %.2f" % [k, 60.0 * float(h[k]) / secs])
+		print("%-11s %s" % [st, ", ".join(line)])
+
+
+func _warn(rows: Array) -> void:
+	print("\nDAMAGE TO THE PLAYER BY LEVEL: share that could be answered at 0.25 / 0.30 / 0.35 s, and why not at 0.30 s")
+	for lv: int in levels:
+		var could := [0.0, 0.0, 0.0]
+		var why := {}
+		var all := 0.0
+		for r: Dictionary in rows:
+			if int(r.level) != lv or String(r.style).begins_with("mash"):
+				continue
+			for x: Dictionary in r.m.warn:
+				if int(x.on) == 1 and int(x.by) == 2:
+					all += float(x.damage)
+					for k in 3:
+						could[k] += float(x.damage) if x.could[k] else 0.0
+					_acc(why, {x.why: float(x.damage)})
+		if all > 0.0:
+			print("level %d  %3d %% %3d %% %3d %%   %s" % [lv, roundi(100.0 * could[0] / all), roundi(100.0 * could[1] / all), roundi(100.0 * could[2] / all), _shares(why, 5)])
+	print("\nWARNING GIVEN BY RIVALS' HITS, s (level 0-1 | 2)            hits  min  p10  med   under 0.35 s | hits  min  p10  med  under 0.35 s")
+	var by := {}
+	for r: Dictionary in rows:
+		for x: Dictionary in r.m.warn:
+			if int(x.by) == 2 and int(x.on) == 1:
+				var k := String(x.move) + (" (heavy)" if x.heavy else "")
+				by.get_or_add(k, [[], []])[1 if int(r.level) == 2 else 0].append(float(x.lead))
+	var keys := by.keys()
+	keys.sort()
+	for k: String in keys:
+		var line := "%-50s" % k
+		for part: Array in by[k]:
+			line += "%14d %5.2f %4.2f %4.2f %8d %%" % [part.size(), _median(part, 0.0), _median(part, 0.1), _median(part), roundi(100.0 * part.filter(func(v: float) -> bool: return v < 0.345).size() / maxf(1, part.size()))]
+		print(line)

@@ -4,6 +4,8 @@ extends RefCounted
 ## technique. Water must come from somewhere: the pool, a puddle or the 6 kg
 ## waterskin (refilled by standing in the pool). Quantities are tracked exactly.
 
+const TAP_DRAW := 0.25          # s: a tapped technique still draws this long: a splash, not a drop
+
 
 static func _water_filter(b: MatBody) -> bool:
 	return b.is_water() and b.phase == Sim.Phase.LIQUID and (b.form == Sim.Form.PUDDLE) and b.mass > 0.5
@@ -71,7 +73,7 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 				var sway := sin(inst.total * 5.0) * 0.25
 				var side := a.forward().cross(Vector3.UP)
 				b.hold_point = a.pos + Vector3(0, 1.3 + 0.15 * sin(inst.total * 3.0), 0) + a.forward() * 0.8 + side * sway
-				if not it.tech_held:
+				if not it.tech_held and (inst.t >= TAP_DRAW or b.mass >= 4.0):
 					w.set_phase(a, inst, ActionInst.P.ACTIVE)
 					_stream(w, a, inst)
 			elif not it.tech_held:
@@ -95,7 +97,7 @@ static func _draw(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorInte
 	var maxm := float(inst.def.max_draw)
 	if b != null and b.mass >= maxm - 0.01:
 		return
-	var rate := float(inst.def.draw_rate) * Sim.DT
+	var rate := float(inst.def.draw_rate) * Sim.DT * (2.0 if a.boons.has("strong_draw") else 1.0)
 	var reach := float(inst.def.reach)
 	# Source priority: pool (if near), puddle in the aim cone, then the waterskin.
 	var src: MatBody = null
@@ -208,7 +210,9 @@ static func _ice_lance(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	shard.attack_owner = a.id
 	shard.hit_set.clear()
 	shard.hit_set[a.id] = true
-	shard.damage = float(d.heavy_damage)
-	shard.balance_damage = float(d.heavy_balance)
+	# A thin lance from the last drops hurts less.
+	var weight := sqrt(clampf(shard.mass / want, 0.0, 1.0))
+	shard.damage = float(d.heavy_damage) * weight
+	shard.balance_damage = float(d.heavy_balance) * weight
 	shard.max_life = Sim.REMNANT_LIFETIME
 	w.emit("launch", {"actor": a.id, "body": shard.id, "speed": d.shard_speed, "kind": "ice"})

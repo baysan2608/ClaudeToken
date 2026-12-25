@@ -22,6 +22,9 @@ var level := 1
 var item_id := ""               # training-path item this duel belongs to
 var phase := "intro"
 var t := 0.0                    # seconds in this phase
+var to_win := ROUNDS_TO_WIN     # Gauntlet: one round decides
+var start_health := Sim.HEALTH_MAX      # ... and the player comes as the last fight left them
+var title := ""                 # ... and the entrance says which fight it is
 var round_no := 1
 var wins_player := 0
 var wins_rival := 0
@@ -104,7 +107,7 @@ func _finish_round(player: ActorState, rival: ActorState, reason: String) -> voi
 	else:
 		round_result = "rival"
 		wins_rival += 1
-	var hurt := Sim.HEALTH_MAX - player.health
+	var hurt := start_health - player.health
 	damage_taken += hurt
 	damage_dealt += Sim.HEALTH_MAX - rival.health
 	rounds.append({"result": round_result, "reason": reason, "time": t, "damage_taken": hurt})
@@ -113,7 +116,7 @@ func _finish_round(player: ActorState, rival: ActorState, reason: String) -> voi
 
 ## Somebody has the rounds they need.
 func over() -> bool:
-	return wins_player >= ROUNDS_TO_WIN or wins_rival >= ROUNDS_TO_WIN
+	return wins_player >= to_win or wins_rival >= to_win
 
 
 ## The player doesn't want to look at the entrance again: half a second to the start.
@@ -122,7 +125,7 @@ func skip_intro() -> void:
 
 
 func won() -> bool:
-	return wins_player >= ROUNDS_TO_WIN
+	return wins_player >= to_win
 
 
 ## 0..100+: start from full marks, lose them for damage and dawdling, win some back for perfect
@@ -144,6 +147,8 @@ func grade() -> int:
 func headline() -> String:
 	match phase:
 		"intro":
+			if title != "":
+				return title
 			return "Round %d" % round_no if wins_player + wins_rival < 2 else "Final round"
 		"fight":
 			return "Fight" if t < FIGHT_FLASH_S else ""
@@ -185,7 +190,7 @@ func medal_hint() -> String:
 ## Everything a HUD needs (contract documented in docs/GAME_DESIGN.md).
 func info() -> Dictionary:
 	var rv := Rivals.get_def(rival_id)
-	return {"active": true, "phase": phase, "phase_time": t, "round": round_no, "rounds_to_win": ROUNDS_TO_WIN,
+	return {"active": true, "phase": phase, "phase_time": t, "round": round_no, "rounds_to_win": to_win,
 		"wins_player": wins_player, "wins_rival": wins_rival, "headline": headline(), "detail": detail(),
 		"medal": Progression.MEDALS[medal], "best_medal": Progression.MEDALS[best_medal], "won": phase == "result" and won(),
 		"rival": rival_id, "rival_name": rv.name, "rival_line": rv.line, "rival_tell": rv.tell,

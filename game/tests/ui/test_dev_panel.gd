@@ -560,6 +560,7 @@ func test_dev_late_guard_is_measured_from_the_press() -> void:
 	_boot("spar")
 	_touch_ui()
 	dev.set_ai(false)
+	game.activity.hit_stop.strength = 0.0      # a held frame is no time in the simulation
 	_tick(10)
 	var guard := game.hub.touch.get_layout().centers[TouchLayout.Id.GUARD]
 	for stun in [10.0, 30.0]:          # light and heavy stagger

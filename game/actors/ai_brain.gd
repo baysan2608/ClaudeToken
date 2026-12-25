@@ -66,6 +66,12 @@ var _windup := 0           # foe's throw we answered during its wind-up (attack 
 var _wind_body := -1       # stone in the foe's hands during a visible wind-up
 var _wind_seen := 0.0      # when that wind-up was first seen
 var _answered_body := -1   # that throw's stone: don't answer it again once it flies
+var _blows: Array[Vector2] = []    # the foe's quick strikes at close quarters: [seen at, attack id]
+var _rhythm_at := 0.0      # next look at that rhythm
+var _riposte := false      # the guard we hold is there to answer the next blow that meets it
+var _riposte_at := -1.0
+var _empty_id := 0         # the foe's last swing that had no Focus or water behind it
+var _empty_at := INF       # when that will have been noticed
 var _gap := 0              # 1 closing in, -1 backing off, 0 inside the preferred band
 var _foot := "circle"      # footwork mood: "circle", "hold", "in", "out"
 var _foot_t := 0.0
@@ -108,6 +114,10 @@ func begin_round() -> void:
 	_end_guard = false
 	_open_until = 0.0
 	_wall_t = -1e9
+	_blows.clear()
+	_empty_at = INF
+	_riposte = false
+	_riposte_at = -1.0
 	_started = _t
 	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
 
@@ -120,8 +130,12 @@ func think(dt: float) -> ActorIntent:
 	var foe := w.get_actor(me.lock_target)
 	if me.health <= 0.0:
 		return intent
+	if cfg.has("plays"):
+		_watch_rhythm(foe)
 	if me.stun > 0.0:
 		_hold = ""
+		_riposte = false
+		_riposte_at = -1.0
 		_pending_press = ""
 		_guard_at = -1.0
 		_chain = ""
@@ -133,6 +147,8 @@ func think(dt: float) -> ActorIntent:
 		debug_state = "stunned"
 		return intent
 	nav.refresh(foe)
+	if _strike_back(foe):
+		return intent
 	_continue_holds(foe)
 	if _pending_press != "":
 		_press(_pending_press)
@@ -182,6 +198,8 @@ func think(dt: float) -> ActorIntent:
 	if _react_to_threats(foe, _t < _open_until):
 		return intent
 	if foe == null:
+		return intent
+	if cfg.has("plays") and _break_rhythm(foe):
 		return intent
 	if cfg.drill == "passive":
 		debug_state = "passive"
@@ -751,6 +769,92 @@ func _answer_bolt(foe: ActorState) -> bool:
 	return true
 
 
+# --- pressure: a single tap up close is too fast to answer, a row of them is not
+
+const RHYTHM_S := 2.2             # how far back a rhythm is felt
+const RHYTHM_REACH := 6.0
+
+
+## Notes every quick strike the foe starts at close quarters, once it can have been seen.
+func _watch_rhythm(foe: ActorState) -> void:
+	if foe == null:
+		return
+	var act := foe.action
+	if act != null and act.id.ends_with("_attack") and me.pos.distance_to(foe.pos) < float(act.def.get("range", RHYTHM_REACH)) + 0.4 \
+			and (_blows.is_empty() or int(_blows[-1].y) != act.attack_id):
+		_blows.append(Vector2(_t, act.attack_id))
+	# Empty hands: the swing comes, nothing leaves it. Whoever sees that needn't wait for a better moment.
+	if act != null and bool(act.data.get("fizzle", false)) and act.attack_id != _empty_id and act.phase == ActionInst.P.RECOVERY:
+		_empty_id = act.attack_id
+		if rng.randf() < float(cfg.get("read", 0.6)):
+			_empty_at = _t + float(cfg.reaction)
+	while not _blows.is_empty() and _t - _blows[0].x > RHYTHM_S:
+		_blows.pop_front()
+
+
+func under_pressure() -> bool:
+	return _blows.size() >= 2 and _t - _blows[-1].x < 1.2
+
+
+## Somebody who keeps swinging gives themselves away: cover up and strike back off the block, or step out of the line.
+## How many blows it takes and how surely it is read are the level's (Rivals.LEVELS: rhythm, read).
+func _break_rhythm(foe: ActorState) -> bool:
+	if _t < _rhythm_at or not me.grounded or (me.action != null and me.action.phase != ActionInst.P.RECOVERY):
+		return false
+	var n := 0
+	for b in _blows:
+		n += int(_t - b.x >= float(cfg.reaction))
+	if n < int(cfg.get("rhythm", 3)) or me.pos.distance_to(foe.pos) > RHYTHM_REACH:
+		return false
+	_rhythm_at = _t + rng.randf_range(0.35, 0.6)
+	if rng.randf() > float(cfg.get("read", 0.6)):
+		return false
+	_open_until = 0.0
+	# Out of breath, stepping aside is no answer either; and nobody hides behind the guard all round.
+	if rng.randf() < lerpf(0.5, 0.9, float(cfg.close)) or me.focus < 30.0:
+		_rhythm_at += 0.5
+		_count("ride")
+		_press("guard")
+		_hold = "guard"
+		_hold_until = _t + rng.randf_range(0.6, 1.0)
+		_riposte = true
+	elif AiPlays.usable(self, "flank", foe) and _spent == "":
+		_count("slip_past")
+		_commit("flank", foe, me.pos.distance_to(foe.pos))    # the wind goes round and strikes from the side
+	else:
+		_rhythm_at += 1.0
+		_count("step_off")
+		_sidestep(foe.pos)
+		_next_attack = minf(_next_attack, _t + 0.4)
+	return true
+
+
+## The blow met the guard: down with it and hit back while they recoil.
+func _strike_back(foe: ActorState) -> bool:
+	if not _riposte or foe == null:
+		return false
+	if _hold != "guard":
+		_riposte = false
+		_riposte_at = -1.0
+		return false
+	if _riposte_at < 0.0:
+		if w.tick - me.blocked_tick <= 2:
+			_riposte_at = _t + rng.randf_range(0.1, 0.18) * (1.0 + float(cfg.reaction))
+		return false
+	if _t < _riposte_at:
+		return false
+	_riposte = false
+	_riposte_at = -1.0
+	_hold = ""
+	var dist := me.pos.distance_to(foe.pos)
+	for id: String in ["flare", "lash", "gust", "stone"]:
+		if cfg.plays.has(id) and AiPlays.usable(self, id, foe) and dist <= float(AiPlays.DEFS[id].range[1]):
+			_count("riposte")
+			_commit(id, foe, dist)
+			return true
+	return false
+
+
 # ------------------------------------------------------------------ character offence
 
 ## Plan -> walk to its range -> commit -> maybe chain -> leave an opening.
@@ -783,6 +887,10 @@ func _fight(foe: ActorState) -> void:
 			debug_state = "breathe"
 			return
 	debug_state = "plan " + plan
+	if _t >= _empty_at:
+		_empty_at = INF
+		_next_attack = minf(_next_attack, _t)
+		_count("empty_hands")
 	if _t < _next_attack:
 		return
 	var d: Dictionary = AiPlays.DEFS[plan]

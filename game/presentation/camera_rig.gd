@@ -19,12 +19,16 @@ extends Node3D
 
 const YAW_DEAD := 0.12             # rad: the target may drift this far before the camera turns
 const TURN_CALM := 1.5             # rad/s top assist speed
+const TURN_NOSE := 2.4             # ... with the rival within arm's reach, where one step carries them across the frame
 const TURN_URGENT := 3.0           # ... when the target or a threat has left the frame
+const TURN_ACC := 9.0              # rad/s2
 const RADIUS := 0.28               # camera body for collision
 const MIN_DIST := 0.85
 const MAX_SLICE := 1.0 / 30.0      # longer frames are simulated in slices, so slow devices see the same moves
 const FOV_NEAR := 48.0
 const FOV_FAR := 37.0
+const NOSE_BACK := 0.6             # m
+const NOSE_WIDE := 5.0             # degrees
 const PHONE := 2.16                # aspect assumed without a viewport (tests)
 const VIEW_TILT := -0.165          # rad: how far below level the follow camera looks
 const COVER_RANGE := 6.0           # solids nearer than this to the lens count as foreground
@@ -33,6 +37,9 @@ const BODY_HALF := 0.3             # m: half the width of a fighting stance, for
 const APART := 0.03                # rad of floor to see between the two
 const DODGES: Array[float] = [0.0, 0.26, 0.52, 0.8, 1.1]    # rad beyond the smallest clear angle, tried on both sides
 const MAX_DODGE := 1.15            # ... but never so far that the rival nears the edge of the frame
+const KNOCK := 2.4                 # m/s: what the hardest blow gives the lens (about 5 cm of travel)
+const KNOCK_K := 520.0             # spring and damping: out and back within a fifth of a second
+const KNOCK_D := 30.0
 const PORTRAIT_FOV := 38.0
 const PORTRAIT_SIDE := 0.40        # the figure stands this far left of centre (share of the half frame): text has the rest
 const INTRO_CUT := 0.64            # share of the intro that belongs to the portrait
@@ -55,6 +62,7 @@ var reduced_motion := false
 var cam: Camera3D
 var view := Transform3D.IDENTITY   # this frame's camera pose and lens, before shake (also valid without a scene tree)
 var view_fov := FOV_NEAR
+var aspect := 0.0              # > 0: the shape of the screen, instead of asking the viewport (measuring tools)
 var _pivot := Vector3.ZERO
 var _cur_dist := 4.5
 var _cur_shoulder := 0.85
@@ -72,6 +80,9 @@ var _near := 0.0               # 0..1: near enough for one to stand in front of 
 var _fov := FOV_NEAR
 var _shake := 0.0
 var _shake_t := 0.0
+var _knock := Vector3.ZERO     # where a blow has pushed the lens, m
+var _knock_v := Vector3.ZERO
+var _knock_new := false        # an impulse came since the last frame
 # Staged shot
 var _shot := ""                # "", "intro", "ko", "win", "orbit"
 var _shot_t := 0.0
@@ -127,6 +138,8 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_cur_dist = distance
 	_cur_dist = _reach(_offset_dir(), distance)
 	_fov = FOV_NEAR
+	_knock = Vector3.ZERO
+	_knock_v = Vector3.ZERO
 	_apply()
 
 
@@ -148,9 +161,20 @@ func add_input(delta: Vector2) -> void:
 
 
 func shake(amount: float) -> void:
-	if reduced_motion:
-		return
+	if reduced_motion or _knock_new:
+		return                 # this very contact has already moved the lens, by its own weight
 	_shake = maxf(_shake, amount * shake_scale)
+
+
+## A blow of strength `power` (0..1, Impact.power) that went along `dir`: the lens is pushed that way and springs back once,
+## with a tremble only for the heavy ones.
+func impulse(dir: Vector3, power: float) -> void:
+	if reduced_motion or shake_scale <= 0.0:
+		return
+	_knock_new = true
+	_knock_v += (dir * power * KNOCK + Vector3.DOWN * power * KNOCK * 0.25) * shake_scale
+	_knock_v = _knock_v.limit_length(KNOCK * 1.2)
+	_shake = maxf(_shake, maxf(0.0, power - 0.35) * 0.9 * shake_scale)
 
 
 # ------------------------------------------------------------------ staged shots
@@ -331,13 +355,22 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	_near = lerpf(_near, clampf((9.0 - sep) / 4.0, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	_close = lerpf(_close, clampf((4.5 - sep) / 2.5, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
-	var want_dist := distance + clampf((sep - 7.0) * 0.1, -0.3, 0.7) + (0.3 if threat_pos != null and sep > 5.0 else 0.0)
-	var want_fov := remap(clampf(sep, 4.0, 14.0), 4.0, 14.0, FOV_NEAR, FOV_FAR)
+	# Nose to nose: a step back and a wider lens, or a sidestep takes the rival out of the picture.
+	var want_dist := distance + clampf((sep - 7.0) * 0.1, -0.3, 0.7) + NOSE_BACK * _close + (0.3 if threat_pos != null and sep > 5.0 else 0.0)
+	var want_fov := remap(clampf(sep, 4.0, 14.0), 4.0, 14.0, FOV_NEAR, FOV_FAR) + NOSE_WIDE * _close
 	if not reduced_motion:
 		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
 	_fov = lerpf(_fov, want_fov, 1.0 - exp(-4.0 * dt))
 	_collide(dt, want_dist)
 	_balance(dt, player_pos, target_pos)
+	_knock_new = false
+	if _knock != Vector3.ZERO or _knock_v != Vector3.ZERO:
+		for i in 4:
+			_knock_v += (-_knock * KNOCK_K - _knock_v * KNOCK_D) * dt * 0.25
+			_knock += _knock_v * dt * 0.25
+		if _knock.length_squared() < 1e-7 and _knock_v.length_squared() < 1e-4:
+			_knock = Vector3.ZERO
+			_knock_v = Vector3.ZERO
 	if _shake > 0.001:
 		_shake_t += dt
 		_shake = maxf(0.0, _shake - dt * 3.2)
@@ -374,7 +407,7 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 			_choose_side(player_pos, focus)
 		var gap := Vector2((focus as Vector3).x - player_pos.x, (focus as Vector3).z - player_pos.z).length()
 		var diff := wrapf(_bearing(player_pos, focus) + _beside(_dodge, gap), -PI, PI)
-		var top := TURN_CALM
+		var top := lerpf(TURN_CALM, TURN_NOSE, _close)
 		if threat_pos != null and target_pos != null:
 			# Something dangerous outside the frame pulls the view part of the way toward it, as far as the
 			# rival stays in the picture.
@@ -391,8 +424,9 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 		var over := absf(diff) - loose
 		if over > 0.0:
 			want_v = signf(diff) * minf(top, over * 3.2) * hand_over
+	# Eased, and never started or stopped harder than TURN_ACC: the picture swings, it doesn't jerk.
 	var ease_rate := 7.0 if absf(want_v) > absf(_turn_v) else 10.0
-	_turn_v = lerpf(_turn_v, want_v, 1.0 - exp(-ease_rate * dt))
+	_turn_v = move_toward(_turn_v, lerpf(_turn_v, want_v, 1.0 - exp(-ease_rate * dt)), TURN_ACC * dt)
 	yaw += _turn_v * dt
 	if absf(yaw) > TAU:
 		yaw = wrapf(yaw, -PI, PI)
@@ -495,6 +529,8 @@ func _foreground(eye: Vector3, look_yaw: float, fov: float) -> float:
 
 
 func _aspect() -> float:
+	if aspect > 0.0:
+		return aspect
 	if cam == null or not cam.is_inside_tree():
 		return PHONE
 	var v := cam.get_viewport().get_visible_rect().size
@@ -739,6 +775,8 @@ func _apply() -> void:
 	else:
 		cam.position = Vector3.ZERO
 		cam.rotation.z = 0.0
+	if _knock != Vector3.ZERO and _shot == "":
+		cam.position += pose.basis.inverse() * _knock
 
 
 ## Pose k (0 follow .. 1 staged) of the way: the eye travels and the look target travels, and the view

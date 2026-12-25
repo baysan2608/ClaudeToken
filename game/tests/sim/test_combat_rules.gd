@@ -551,7 +551,7 @@ func test_knockdown_getup_and_return_to_idle() -> void:
 	var res := h.w.hit_actor(p, _hit_info(o, 5.0, 30.0))
 	check(res == "knockdown", "balance reaching 0 knocks down (%s)" % res)
 	check(p.stun_kind == "knockdown" and p.stun > 0.0, "stunned, kind knockdown (%s %.2f)" % [p.stun_kind, p.stun])
-	check(p.balance == 45.0, "balance is restored for the get-up (%.0f)" % p.balance)
+	check(p.balance == CombatWorld.BALANCE_RISEN, "balance is restored for the get-up (%.0f)" % p.balance)
 	check(p.action == null, "nothing running")
 	# A press while down is not executed and does not linger.
 	h.step(5)

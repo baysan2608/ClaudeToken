@@ -111,9 +111,9 @@ const DEFS := {
 
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
 const LEVELS := [
-	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 1.9, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15},
-	{"reaction": 0.34, "counter": 0.66, "lapse": 0.26, "tempo": 1.2, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4},
-	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85},
+	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3},
+	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.85},
+	{"reaction": 0.23, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92},
 ]
 
 
@@ -141,5 +141,7 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 	cfg["combo"] = clampf(float(cfg.combo) * float(lv.combo), 0.0, 0.9)
 	cfg["openings"] = float(cfg.openings) * float(lv.openings)
 	cfg["tell"] = lv.tell
+	cfg["rhythm"] = lv.rhythm
+	cfg["read"] = lv.read
 	cfg["aggression"] = cfg.risk
 	return cfg
