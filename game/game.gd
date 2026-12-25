@@ -367,7 +367,7 @@ func open_title() -> void:
 	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
 	var layer := CanvasLayer.new()
 	layer.name = "TitleLayer"
-	layer.layer = 110
+	layer.layer = 112     # over the effect warm-up cover (110): the title is there from the first frame
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
 	layer.add_child(title)

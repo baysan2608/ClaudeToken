@@ -135,7 +135,7 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 	var gpu: bool = RenderingServer.get_rendering_device() != null and is_inside_tree() and get_viewport().get_camera_3d() != null
 	warming = true
 	if gpu:
-		await _warm_gpu(_is_scripted())
+		await _warm_gpu(is_scripted())
 	else:
 		await _warm_cpu(at, frames)
 	warming = false
@@ -165,7 +165,8 @@ func _warm_one(key: String, at: Vector3) -> Node:
 	return node
 
 
-static func _is_scripted() -> bool:
+## Captures and autoplay: no covers or fades, everything is prepared inside the first frame.
+static func is_scripted() -> bool:
 	if Engine.get_write_movie_path() != "":
 		return true
 	for a in OS.get_cmdline_user_args():

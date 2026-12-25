@@ -112,21 +112,6 @@ static func _to_lambert(m: Material) -> int:
 	return changed
 
 
-const ARENA_SHADERS: Array[String] = ["arena_ground", "metal_plate", "ledge_stone", "pool_water"]
-
-
-## Shared arena material (arena_ground / metal_plate / ledge_stone / pool_water). One instance per
-## shader so wetness can be driven globally; duplicate() it for a local variation.
-static func arena(shader_name: String) -> ShaderMaterial:
-	return shared(shader_name)
-
-
-## "Global" wetness 0..1 for every shared arena surface (flagstones, metal, ledge stone).
-static func set_arena_wetness(w: float) -> void:
-	for n in ["arena_ground", "metal_plate", "ledge_stone"]:
-		shared(n).set_shader_parameter("wetness", clampf(w, 0.0, 1.0))
-
-
 ## Water material: water_globe / water_tube / water_shield / water_crown, or its "_lite" variant without the screen read
 ## (see screen_refraction).
 static func make_water(kind: String) -> ShaderMaterial:
