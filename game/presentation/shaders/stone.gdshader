@@ -1,82 +1,169 @@
-// Stone / molten blob / cooled rock — one material, continuous thermal state.
-// Used by StoneView and EarthWallView (one ShaderMaterial per view; plain uniforms carry the state.
-// NOTE: `instance uniform`s were tried first but proved unreliable under the Mobile renderer).
-// Mesh contract: CUSTOM0 = (relaxed blob position xyz, per-vertex random w); NORMAL = flat face normal.
+// Rock continuum for loose stones and the guard wall: baked facets (atlas: RG normal, B occlusion, A edge wear) plus tiling
+// grain. The same surface heats (hairline fissures light up first on the side facing the heater, then the whole body goes
+// incandescent), softens (vertices relax toward a sagging, wobbling blob), and skins over with crust plates again.
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx, cull_back;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 
-#include "res://presentation/shaders/vfx_rock.gdshaderinc"
+#include "res://presentation/shaders/vfx_common.gdshaderinc"
 
-uniform sampler3D noise_vol : filter_linear, repeat_disable;
-uniform float wobble_amount = 0.04;
-uniform float noise_scale = 0.36;
-uniform float plate_scale = 2.3;
-
+uniform sampler2D atlas_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D crust_tex : filter_linear_mipmap, repeat_enable;    // R relief, G cover order, B plate tone, A streaks
+uniform vec3 tint : source_color = vec3(0.43, 0.39, 0.337);
+uniform vec3 dust_tint : source_color = vec3(0.70, 0.62, 0.50);
+uniform float u_seed = 0.0;
 uniform float u_heat = 0.0;
 uniform float u_melt = 0.0;
 uniform float u_crust = 0.0;
-uniform float u_seed = 0.0;
-uniform float u_damage = 0.0;
+uniform float u_dust = 0.35;          // pale dust on up-facing faces
+uniform float u_wet = 0.0;
+uniform vec3 u_down = vec3(0.0, -1.0, 0.0);      // world down, object space
+uniform vec3 u_side = vec3(0.0);                 // direction to the heater / drawing hands, object space
+uniform vec3 u_stretch = vec3(0.0);              // object-space elongation from acceleration
+uniform float u_time = 0.0;
+uniform float u_threat = 0.0;                    // hostile projectile: faint warm rim so it separates from the floor
+uniform float u_wall = 0.0;                      // 1 = guard wall mesh (per slab rise delay in COLOR.r)
 uniform float u_rise = 1.0;
-uniform float u_rise_height = 1.0;
-uniform float u_detail = 1.0;   // >1 = finer plates / grain (large objects such as walls)
+uniform float u_damage = 0.0;
 
-varying vec3 v_p;
+varying vec3 v_rest;
+varying vec3 v_rn;
+varying float v_drip;
+
+vec3 soften(vec3 p, vec3 d, float s) {
+	// slow oscillation of the molten body, heavier than water: low frequency, small amplitude
+	float w = sin(dot(d, vec3(3.1, 2.3, 1.7)) + u_time * 2.1) * 0.5 + sin(dot(d, vec3(-2.2, 3.7, 2.9)) - u_time * 1.6) * 0.5;
+	vec3 blob = d * (0.93 + 0.055 * w);
+	vec3 q = mix(p, blob, s * 0.88);
+	float h = dot(q, u_down);
+	vec3 lat = q - u_down * h;
+	// sag: weight gathers at the bottom, the top slumps and flattens
+	lat *= 1.0 + s * (0.16 * smoothstep(-0.4, 0.8, h) - 0.10 * smoothstep(0.2, 1.0, -h));
+	h = mix(h, h * (h > 0.0 ? 0.92 : 0.80), s);
+	vec3 q2 = lat + u_down * h;
+	// two slow drips pulling out of the underside
+	float d1 = pow(max(dot(d, normalize(u_down + vec3(0.22, 0.05, -0.16))), 0.0), 22.0);
+	float d2 = pow(max(dot(d, normalize(u_down + vec3(-0.30, -0.04, 0.24))), 0.0), 34.0);
+	q2 += u_down * s * (d1 * 0.30 * (0.6 + 0.4 * sin(u_time * 1.3)) + d2 * 0.24 * (0.6 + 0.4 * sin(u_time * 1.7 + 2.0)));
+	return q2 + u_stretch * dot(q2, u_stretch);
+}
 
 void vertex() {
-	float melt = u_melt;
-	float rnd = CUSTOM0.w;
-	vec3 blob = CUSTOM0.xyz;
-	v_p = VERTEX;
-	// vertices relax toward the smooth blob at slightly different times so the rock slumps unevenly
-	float mv = smoothstep(0.08, 0.9, melt * 1.3 - rnd * 0.3);
-	vec3 dir = normalize(blob + vec3(1e-5));
-	vec3 pos = mix(VERTEX, blob, mv);
-	// viscous slump: flatten the bottom, bulge the belly
-	float sag = smoothstep(0.3, 1.0, melt);
-	pos.y *= 1.0 - 0.16 * sag;
-	pos.xz *= 1.0 + 0.07 * sag;
-	// slow viscous wobble along the blob normal (stills as the crust forms)
-	float calm = 1.0 - 0.9 * u_crust;
-	float wob = (sin(TIME * 1.15 + dir.x * 3.7 + u_seed) + sin(TIME * 0.83 + dir.y * 4.3 + u_seed * 1.7) + sin(TIME * 1.37 + dir.z * 3.1 + u_seed * 0.6)) * (wobble_amount * 0.3333);
-	pos += dir * wob * smoothstep(0.25, 1.0, melt) * calm;
-	// earth wall rise (rnd carries the per-block delay for wall meshes; stones keep u_rise = 1)
-	float r = clamp(u_rise * 1.5 - rnd * 0.5, 0.0, 1.0);
-	r = 1.0 - pow(1.0 - r, 3.0);
-	pos.y -= (1.0 - r) * u_rise_height;
-	VERTEX = pos;
-	NORMAL = normalize(mix(NORMAL, dir, smoothstep(0.08, 0.75, melt)));
+	v_rest = VERTEX;
+	v_rn = NORMAL;
+	if (u_wall > 0.5) {
+		float delay = COLOR.r;
+		float t = clamp((u_rise - delay * 0.35) / 0.65, 0.0, 1.0);
+		t = 1.0 - pow(1.0 - t, 3.0);
+		float crumble = u_damage * u_damage * 0.06 * (COLOR.g - 0.5);
+		VERTEX.y += (t - 1.0) * 1.18;
+		VERTEX.x += crumble * VERTEX.y * 2.0;
+		VERTEX.z += crumble * VERTEX.y * 3.0 + (1.0 - t) * 0.05 * (COLOR.g - 0.5);
+	} else {
+		float pre = smoothstep(0.30, 1.0, u_heat) * 0.26;        // corners round off and the body settles before it lets go
+		float s = mix(pre, 1.0, smoothstep(0.02, 1.0, u_melt));
+		if (s > 0.001) {
+			vec3 d = normalize(VERTEX);
+			vec3 tx = TANGENT;
+			vec3 bx = cross(NORMAL, TANGENT);
+			vec3 p = soften(VERTEX, d, s);
+			vec3 pt = soften(normalize(d + tx * 0.08) * length(VERTEX), normalize(d + tx * 0.08), s);
+			vec3 pb = soften(normalize(d + bx * 0.08) * length(VERTEX), normalize(d + bx * 0.08), s);
+			vec3 sn = cross(pt - p, pb - p);
+			sn = dot(sn, d) < 0.0 ? -sn : sn;
+			NORMAL = normalize(mix(NORMAL, normalize(sn + d * 1e-5), s));
+			TANGENT = normalize(TANGENT - NORMAL * dot(TANGENT, NORMAL));
+			BINORMAL = normalize(cross(NORMAL, TANGENT));
+			VERTEX = p;
+		}
+	}
+}
+
+vec4 crust_tri(vec3 p, vec3 w) {
+	vec4 a = texture(crust_tex, p.zy + 0.13);
+	vec4 b = texture(crust_tex, p.xz + 0.37);
+	vec4 c = texture(crust_tex, p.xy + 0.71);
+	return a * w.x + b * w.y + c * w.z;
 }
 
 void fragment() {
-	vec3 off = vec3(fract(u_seed * 0.1371), fract(u_seed * 0.2913), fract(u_seed * 0.4573)) * 2.0;
-	vec3 pp = v_p * u_detail;
-	vec4 n1 = texture(noise_vol, vfx_smooth_uvw(vfx_mirror(pp * noise_scale + 0.5 + off), 32.0));
-	vec4 n2 = texture(noise_vol, vfx_smooth_uvw(vfx_mirror(pp * noise_scale * 2.7 + 0.31 + off), 32.0));
-	// organic crack network: analytic Voronoi, domain-warped by the smooth noise
-	vec3 vgrad;
-	vec4 vr = vfx_voronoi3(pp * plate_scale + off * 3.0 + (n1.gba - 0.5) * 0.55, vgrad);
-	float ed = vr.y;
-	float grain = mix(n2.a, n1.a, 0.35);
-	float lowf = n1.r;
-	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	float flick = 0.93 + 0.07 * sin(TIME * 2.3 + lowf * 12.0 + u_seed);
-
-	vec3 albedo; float rough; vec3 emis; float dh; float hgrain; float fissure;
-	rock_surface(ed, vr.z, vr.w, lowf, grain, wn.y, flick, u_heat, u_melt, u_crust, u_damage, 0.165, albedo, rough, emis, dh, hgrain, fissure);
-
-	// derivative-free relief: tilt the normal by the analytic plate-profile gradient (object space -> view space)
-	float relief = mix(0.055, 0.085, smoothstep(0.0, 0.7, max(u_melt, u_crust)));
-	float sc_m = 1.0;
-	vec3 g_view = mat3(VIEW_MATRIX) * (mat3(MODEL_MATRIX) * (vgrad * dh * plate_scale * u_detail * relief / max(sc_m, 1e-3)));
-	g_view -= NORMAL * dot(g_view, NORMAL);
-	NORMAL = normalize(NORMAL - g_view);
-	// fine rock grain: tiny derivative bump (smooth input, no stipple)
-	float sc = length(MODEL_MATRIX[0].xyz);
-	NORMAL = vfx_bump(VERTEX, NORMAL, hgrain, 0.35 * sc);
-
-	ALBEDO = albedo;
+	vec4 at = texture(atlas_tex, UV);
+	float tile = u_wall > 0.5 ? 6.5 : 7.5;
+	vec4 det = texture(detail_tex, UV * tile + u_seed * 0.17);
+	vec4 fine = texture(detail_tex, UV.yx * tile * 3.3 + u_seed * 0.29);         // second octave: holds up when the stone is near the camera
+	float soft = smoothstep(0.08, 0.95, u_melt);
+	vec2 nb = (at.rg * 2.0 - 1.0) * (1.0 - soft * 0.92);
+	vec2 nd = ((det.rg * 2.0 - 1.0) * 0.62 + (fine.gr * 2.0 - 1.0) * 0.45) * (1.0 - soft);
+	vec3 nt = normalize(vec3(nb + nd, 1.0));
+	vec3 n = normalize(TANGENT * nt.x + BINORMAL * nt.y * -1.0 + NORMAL * nt.z);
+	float ao = mix(at.b, 1.0, soft);
+	float cav = det.b;
+	float edge = smoothstep(0.68, 0.88, at.a) * (1.0 - soft);
+	float crev = smoothstep(0.46, 0.25, at.a) * (1.0 - soft);
+	// stone body: quiet value steps, tone drift per stone, worn pale edges, dark fractures
+	float tone = 0.86 + 0.28 * fract(u_seed * 0.6180);
+	float patches = texture(detail_tex, UV * 1.3 + u_seed * 0.31).b;
+	vec3 alb = tint * tone * (0.62 + 0.32 * cav + 0.18 * det.a + 0.22 * fine.b) * (0.80 + 0.40 * patches);
+	alb = mix(alb, alb * vec3(1.16, 1.02, 0.86), smoothstep(0.35, 0.8, patches) * 0.55);
+	alb = mix(alb, vec3(0.62, 0.57, 0.50) * (0.7 + 0.5 * det.a), edge * 0.34);
+	alb *= 1.0 - 0.60 * crev;
+	alb *= mix(0.45, 1.0, ao);
+	float up = (INV_VIEW_MATRIX * vec4(n, 0.0)).y;
+	float dust = smoothstep(0.35, 0.95, up) * u_dust * (0.45 + 0.75 * cav) * (1.0 - edge * 0.5);
+	alb = mix(alb, dust_tint * 0.80, clamp(dust, 0.0, 0.75));
+	float rough = mix(0.93, 0.78, edge);
+	if (u_damage > 0.0) {
+		float dk = smoothstep(1.0 - u_damage * 0.26, 1.05 - u_damage * 0.26, texture(crust_tex, UV * 1.6 + 0.2).g);
+		alb = mix(alb, vec3(0.018, 0.016, 0.014), dk * 0.92);
+	}
+	alb *= mix(1.0, 0.5, u_wet);
+	rough = mix(rough, 0.35, u_wet);
+	vec3 em = vec3(0.0);
+	float spec = 0.35;
+	float hot = max(u_heat, u_melt);
+	if (hot > 0.004) {
+		vec3 rn = normalize(v_rn);
+		vec3 rd = normalize(v_rest);
+		vec3 w = pow(abs(mix(rn, rd, soft)), vec3(5.0));
+		w /= w.x + w.y + w.z;
+		vec4 cr = crust_tri(v_rest * mix(0.46, 0.33, soft) + u_seed * 0.071 + vec3(0.0, u_time * 0.010 * soft, 0.0), w);
+		float facing = dot(rd, u_side) * 0.5 + 0.5;
+		float lim = smoothstep(0.0, 1.0, length(u_side));
+		// local temperature: the heater's side leads by up to a third
+		float T = clamp(u_heat * (0.80 + 0.20 * u_heat) + lim * (facing - 0.55) * 0.55 * u_heat * (1.3 - u_heat), 0.0, 1.0);
+		// solid stage: glow only inside fissures, which widen as it heats; molten stage: rafts of skin on bright rock
+		float cover_solid = mix(1.04, 0.72, pow(clamp((T - 0.05) / 0.95, 0.0, 1.0), 0.62));
+		float cover_melt = mix(0.74, 0.98, u_crust) - 0.10 * lim * (facing - 0.5);
+		// melt pools low and bares itself in places; elsewhere skins have drifted together into one dark raft
+		cover_melt += (0.45 * (patches - 0.5) - 0.12 * dot(rd, u_down)) * (1.0 - 0.8 * u_crust);
+		float cover = mix(cover_solid, clamp(cover_melt, 0.52, 1.02), soft);
+		float e = mix(0.030, 0.045, soft);
+		float glow = smoothstep(cover - e, cover + e, cr.g);
+		float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.06), 0.0, 1.0);
+		float temp = mix(0.29 + 0.21 * T + 0.10 * depth * T + 0.14 * T * smoothstep(0.85, 1.0, depth), 0.42 + 0.18 * smoothstep(0.0, 0.7, depth) + 0.24 * smoothstep(0.85, 1.0, depth) + 0.08 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);
+		vec3 skin_c = mix(vec3(0.030, 0.025, 0.023), vec3(0.075, 0.062, 0.055), cr.b) * (0.55 + 0.7 * cr.r);
+		alb = mix(alb, alb * vec3(0.42, 0.34, 0.30), smoothstep(0.10, 0.45, T) * 0.50 + smoothstep(0.45, 1.0, T) * 0.30);       // baked dark, but never ahead of the glow
+		alb = mix(alb, skin_c, max(soft, u_crust * step(0.02, u_heat)));
+		alb *= 1.0 - glow * 0.9;
+		em = vfx_blackbody(temp) * glow * mix(0.55 + 0.45 * T + 0.35 * depth * T, 0.80 + 0.55 * depth, soft) * smoothstep(0.02, 0.14, hot);
+		// heat bleeding through the thin skin beside every fissure
+		float halo = smoothstep(cover - 0.36, cover, cr.g) * (1.0 - glow);
+		em += vfx_blackbody(0.24 + 0.14 * max(T, soft)) * halo * halo * 0.75 * max(T * T, soft) * (1.0 - 0.7 * u_crust);
+		// incandescence of the body itself: dull red through the skin
+		float body = smoothstep(0.35, 1.0, T) * (1.0 - glow) * (1.0 - 0.75 * u_crust);
+		em += vfx_blackbody(0.16 + 0.20 * T) * body * mix(0.16, 0.08, soft) * (0.35 + 0.9 * cr.r) * mix(0.55, 1.25, facing);
+		float rel = mix(cr.r * 0.5 + 0.5, cr.a * 0.22, glow);
+		n = normalize(mix(n, vfx_bump(VERTEX, n, rel, 0.028), max(soft, u_crust * 0.7 * step(0.02, u_heat))));
+		rough = mix(rough, mix(0.86, 0.46, glow), soft);
+		spec *= 1.0 - 0.85 * max(glow, soft);       // melt shines by itself: no sun highlight may bleach it to cream
+	}
+	if (u_threat > 0.0) {
+		float rim = pow(1.0 - clamp(dot(n, normalize(VIEW)), 0.0, 1.0), 3.0);
+		em += vec3(0.75, 0.44, 0.20) * rim * u_threat * 0.45;
+	}
+	NORMAL = n;
+	ALBEDO = alb;
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.28, 0.5, smoothstep(0.0, 0.6, u_melt) * (1.0 - u_crust));
-	EMISSION = emis;
+	SPECULAR = spec;
+	EMISSION = em;
 }

@@ -1,25 +1,23 @@
-// Camera-facing lightning ribbon (billboarded in the vertex stage so the strip always faces the
-// camera without rebuilding the mesh). Additive, unshaded, one draw call for main bolt + branches.
-// Mesh contract (two vertices per polyline point):
-//   VERTEX = point (world space, node must be identity / top_level)   NORMAL = smoothed tangent
-//   UV = (side 0/1, distance along bolt in m)
-//   COLOR = (half width / 0.25 m, branch life 0..1, 0, brightness variation)
+// Lightning ribbon, billboarded in the vertex stage: a hair-thin white core, a tight blue-white sheath, then an afterimage
+// that thins, breaks into beads and dies. Additive, one draw for main bolt and all branches.
+//   VERTEX = point (world space)   NORMAL = tangent   UV = (side 0/1, metres along the bolt)
+//   COLOR = (half width / 0.25 m, order 0 main .. 1 last twig, start fraction along the main bolt, random)
 shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled;
+render_mode blend_add, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 
-uniform float age : hint_range(0.0, 1.0) = 0.0;      // 0..1 over the strike duration
-uniform float duration = 0.2;
+uniform float age = 0.0;             // seconds
+uniform float strike = 0.09;         // bright phase
+uniform float after = 0.26;          // afterimage length
 uniform float intensity = 1.0;
-uniform vec3 core_color : source_color = vec3(1.0, 0.96, 1.0);
-uniform vec3 halo_color : source_color = vec3(0.42, 0.52, 1.0);
-uniform float jitter = 0.028;
+uniform vec3 core_color = vec3(0.92, 0.96, 1.0);
+uniform vec3 sheath_color = vec3(0.34, 0.50, 1.0);
 
-varying float v_across;
-varying float v_dist;
-varying float v_life;
-varying float v_var;
+varying float v_x;
+varying float v_d;
+varying vec3 v_c;
+varying float v_w;
 
-float hash11(float p) {
+float h11(float p) {
 	p = fract(p * 0.1031);
 	p *= p + 33.33;
 	p *= p + p;
@@ -27,40 +25,40 @@ float hash11(float p) {
 }
 
 void vertex() {
-	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 tdir = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec3 to_cam = CAMERA_POSITION_WORLD - wpos;
-	vec3 side = cross(tdir, to_cam);
-	side = side / max(length(side), 1e-5);
+	vec3 wp = VERTEX;
+	vec3 cam = CAMERA_POSITION_WORLD - wp;
+	float dist = length(cam);
+	vec3 side = cross(normalize(NORMAL), cam / dist);
+	side /= max(length(side), 1e-4);
 	float s = UV.x * 2.0 - 1.0;
-	float step_t = floor(age * duration * 40.0);
-	// quantised wiggle: the bolt re-seats itself a few times while it lives (crackle)
-	vec3 j = vec3(hash11(UV.y * 17.0 + step_t * 3.7), hash11(UV.y * 23.0 + step_t * 5.3 + 1.0), hash11(UV.y * 29.0 + step_t * 7.1 + 2.0)) - 0.5;
-	wpos += j * jitter * 2.0;
-	float hw = COLOR.r * 0.25;
-	wpos += side * s * hw;
-	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wpos, 1.0);
-	v_across = s;
-	v_dist = UV.y;
-	v_life = COLOR.g;
-	v_var = COLOR.a;
+	float st = floor(age * 45.0);
+	vec3 j = vec3(h11(UV.y * 17.0 + st * 3.7), h11(UV.y * 23.0 + st * 5.3 + 1.0), h11(UV.y * 29.0 + st * 7.1 + 2.0)) - 0.5;
+	wp += j * 0.035 * step(age, strike);
+	wp.y += max(age - strike, 0.0) * 0.12 * sin(UV.y * 3.0);        // the channel drifts as it cools
+	float hw = COLOR.r * 0.25 * mix(1.0, 0.45, smoothstep(strike, strike + after, age));
+	hw = max(hw, dist * 0.004);
+	wp += side * s * hw;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(wp, 1.0);
+	v_x = s;
+	v_d = UV.y;
+	v_c = COLOR.gba;
+	v_w = hw / (dist * 0.0011);        // half width in pixels-ish
 }
 
 void fragment() {
-	float x = abs(v_across);
-	float core = exp(-x * x * 20.0);
-	float halo = exp(-x * x * 2.4);
-	// strike flash, then flicker with a couple of re-strikes, then fade
-	float t = age;
-	float step_t = floor(t * duration * 60.0);
-	float flick = mix(0.35, 1.0, step(0.45, hash11(step_t * 1.31 + 3.0)));
-	float env = (1.0 - smoothstep(0.55, 1.0, t)) * mix(1.0, flick, smoothstep(0.08, 0.3, t));
-	// branches die earlier than the main bolt
-	float life_mask = 1.0 - smoothstep(0.25 + 0.5 * v_life, 0.4 + 0.6 * v_life, t) * (1.0 - step(0.999, v_life));
-	// small brightness crackle along the bolt
-	float var_b = 0.85 + 0.30 * sin(v_dist * 9.0 + step_t * 2.3 + hash11(step_t) * 6.0) * v_var;
-	float e = env * life_mask * var_b * intensity;
-	vec3 c = core_color * core * 3.0 + halo_color * halo * 1.5;
-	ALBEDO = c * e;
-	ALPHA = clamp((core + halo * 0.7) * e, 0.0, 1.0);
+	float x = abs(v_x);
+	float core_w = clamp(1.4 / v_w, 0.055, 0.5);
+	float core = 1.0 - smoothstep(core_w * 0.55, core_w * 1.25, x);
+	float sheath = pow(max(1.0 - x, 0.0), 3.5);
+	float reach = smoothstep(0.0, 0.028, age - v_c.y * 0.03);        // runs down the path in two frames
+	float st = floor(age * 45.0);
+	float flick = age < strike ? mix(0.65, 1.0, h11(st * 1.31 + 3.0)) : 0.0;
+	flick += age > strike * 0.7 && age < strike * 1.25 ? 0.7 * h11(st + 8.0) : 0.0;
+	flick *= mix(1.0, 0.55, v_c.x);
+	float k = clamp((age - strike) / after, 0.0, 1.0);
+	float bead = smoothstep(k * 1.15 - 0.15, k * 1.15 + 0.1, 0.5 + 0.5 * sin(v_d * 21.0 + v_c.z * 40.0) * sin(v_d * 8.0 + 1.0));
+	float ghost = step(strike, age) * (1.0 - k) * (1.0 - k) * bead * mix(0.8, 0.25, v_c.x);
+	vec3 c = core_color * core * (3.6 * flick + 1.0 * ghost) + sheath_color * sheath * (0.75 * flick + 0.55 * ghost);
+	ALBEDO = c * intensity * reach;
+	ALPHA = 1.0;
 }

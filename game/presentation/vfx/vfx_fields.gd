@@ -1,0 +1,335 @@
+class_name VfxFields
+extends Node3D
+## Shared GPU particle fields: every chip, droplet, ember, puff, flame, ground mark and contact flash of
+## the game lives in one of seven MultiMeshes, i.e. at most seven draw calls however busy a fight gets.
+##
+## A particle is written ONCE (one instance transform + colour + custom) and its whole life is evaluated in
+## the vertex shader from the `now` uniform (see shaders/vfx_field.gdshaderinc), so running particles
+## cost no CPU and spawning allocates nothing. Rings are strictly capped (CAPS x quality scale); the oldest
+## particle is overwritten first. A field with nothing alive is hidden and costs nothing.
+##
+## Owned by VfxPool (`pool.fields`). Time runs in _process, so a paused tree freezes every particle;
+## set manual_time and call advance(dt) to drive it from tests.
+
+enum { PUFF, SPARK, DROP, CHIP, MARK, FLAME, FLASH }
+const FIELD_COUNT: int = 7
+const NAMES: Array[String] = ["Puffs", "Sparks", "Drops", "Chips", "Marks", "Flames", "Flashes"]
+const SHADERS: Array[String] = ["field_puff", "field_spark", "field_drop", "field_chip", "field_mark", "field_flame", "field_flash"]
+## Hard caps at quality 2; CAP_SCALE for quality 0 / 1 / 2. Flashes (combat readability) never shrink.
+const CAPS: Array[int] = [200, 320, 260, 170, 44, 150, 16]
+const CAP_SCALE: Array[float] = [0.45, 0.72, 1.0]
+## Fraction of the asked-for burst size actually emitted at each quality tier.
+const DENSITY: Array[float] = [0.5, 0.75, 1.0]
+const PRIORITY: Array[int] = [4, 6, 3, 0, -20, 5, 8]
+
+# puff kinds
+const DUST: float = 0.0
+const STEAM: float = 1.0
+const SMOKE: float = 2.0
+# spark kinds
+const EMBER: float = 0.0
+const HARD_SPARK: float = 1.0
+const MOTE: float = 2.0
+# drop kinds
+const WATER: float = 0.0
+const MOLTEN: float = 1.0
+# chip kinds
+const STONE: float = 0.0
+const CLOD: float = 1.0
+const ICE: float = 2.0
+const HOT: float = 3.0
+const LEAF: float = 4.0
+
+## Atlas tile pairs of tex/marks.png (a random one of the two is used).
+const TILE: Dictionary = {"crack": 0, "crater": 2, "scorch": 4, "wet": 6, "frost": 8, "dust": 10, "web": 12, "splat": 14}
+
+const DUST_TINT := Color(0.47, 0.40, 0.31)
+const ROCK_TINT := Color(0.27, 0.235, 0.195)
+const EMBER_TINT := Color(1.0, 0.52, 0.13)
+
+var manual_time: bool = false
+var now: float = 0.0
+var rng := RandomNumberGenerator.new()
+
+var _mm: Array[MultiMesh] = []
+var _mi: Array[MultiMeshInstance3D] = []
+var _mat: Array[ShaderMaterial] = []
+var _cursor: PackedInt32Array = PackedInt32Array()
+var _used: PackedInt32Array = PackedInt32Array()
+var _dead_at: PackedFloat32Array = PackedFloat32Array()
+var _sun: DirectionalLight3D = null
+var _sun_dir := Vector3(0.62, 0.62, 0.48)
+var _sun_checked: float = -1.0
+
+
+func _init() -> void:
+	name = "Fields"
+	top_level = true
+	rng.seed = 60221
+	_cursor.resize(FIELD_COUNT)
+	_used.resize(FIELD_COUNT)
+	_dead_at.resize(FIELD_COUNT)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	for i in FIELD_COUNT:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = VfxMesh.shape("chip_0") if i == CHIP else quad
+		mm.instance_count = maxi(int(CAPS[i] * CAP_SCALE[VfxMaterials.quality]), 1) if i != FLASH else CAPS[i]
+		mm.visible_instance_count = 0
+		mm.custom_aabb = AABB(Vector3(-40, -12, -40), Vector3(80, 40, 80))
+		var m: ShaderMaterial = VfxMaterials.make(SHADERS[i])
+		m.render_priority = PRIORITY[i]
+		var mi := MultiMeshInstance3D.new()
+		mi.name = NAMES[i]
+		mi.multimesh = mm
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i == CHIP and VfxMaterials.quality >= 1 \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i == CHIP or i == MARK:
+			mi.layers = VfxLight.FIELD_LAYER       # sun and sky only: their bounds touch every omni in the arena
+		mi.visible = false
+		add_child(mi)
+		_mm.append(mm)
+		_mi.append(mi)
+		_mat.append(m)
+	_mat[PUFF].set_shader_parameter("puff_tex", VfxTextures.tex("puff"))
+	_mat[CHIP].set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
+	_mat[MARK].set_shader_parameter("mark_tex", VfxTextures.tex("marks"))
+	_mat[FLAME].set_shader_parameter("book", VfxTextures.tex("flame_book"))
+	_push_light()
+
+
+func _process(delta: float) -> void:
+	if not manual_time:
+		advance(delta)
+
+
+func advance(dt: float) -> void:
+	now += dt
+	var any: bool = false
+	for i in FIELD_COUNT:
+		if _used[i] == 0:
+			continue
+		if now >= _dead_at[i]:
+			_used[i] = 0
+			_cursor[i] = 0
+			_mm[i].visible_instance_count = 0
+			_mi[i].visible = false
+			continue
+		any = true
+		_mat[i].set_shader_parameter("now", now)
+	if not any and now > 60.0:
+		now = 0.0                      # keep the clock small so vertex-shader ages stay precise
+		_sun_checked = -1.0
+	if is_inside_tree():
+		if now - _sun_checked > 2.0 or _sun_checked < 0.0:
+			_sun_checked = now
+			_find_light()
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		VfxLight.arbitrate(cam.global_position if cam else Vector3.ZERO, dt)
+
+
+## Hide everything at once (scenario reload).
+func clear() -> void:
+	for i in FIELD_COUNT:
+		_used[i] = 0
+		_cursor[i] = 0
+		_dead_at[i] = 0.0
+		_mm[i].visible_instance_count = 0
+		_mi[i].visible = false
+	_sun_checked = -1.0
+
+
+func alive_count(field: int) -> int:
+	return _used[field]
+
+
+func cap(field: int) -> int:
+	return _mm[field].instance_count
+
+
+## Direction toward the sun and its colour, read from the scene's DirectionalLight3D: puffs, droplets and
+## the water shader are lit to match whatever the environment uses.
+func sun_direction() -> Vector3:
+	return _sun_dir
+
+
+func _find_light() -> void:
+	if _sun == null or not is_instance_valid(_sun) or not _sun.is_inside_tree():
+		_sun = null
+		var found: Array[Node] = get_tree().root.find_children("*", "DirectionalLight3D", true, false)
+		for n in found:
+			if (n as DirectionalLight3D).visible:
+				_sun = n
+				break
+	_push_light()
+
+
+func _push_light() -> void:
+	var col := Vector3(1.6, 1.38, 1.12)
+	if _sun != null:
+		_sun_dir = _sun.global_transform.basis.z.normalized()
+		var c: Color = _sun.light_color.srgb_to_linear()
+		col = Vector3(c.r, c.g, c.b) * _sun.light_energy
+	for i in [PUFF, DROP]:
+		_mat[i].set_shader_parameter("sun_dir", _sun_dir)
+		_mat[i].set_shader_parameter("sun_color", col)
+	VfxMaterials.set_sun(_sun_dir, col)
+
+
+## The fighter the player is watching. Dust, steam and smoke between the camera and this point turn thin, so the locked
+## opponent stays readable through any burst. INF = nobody.
+func set_focus(p: Vector3) -> void:
+	_mat[PUFF].set_shader_parameter("focus", Vector4(p.x, p.y, p.z, 1.0) if p != Vector3.INF else Vector4.ZERO)
+
+
+# ---------------------------------------------------------------- raw spawning
+
+func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: float) -> void:
+	var i: int = _cursor[f]
+	var mm: MultiMesh = _mm[f]
+	mm.set_instance_transform(i, xf)
+	mm.set_instance_color(i, col)
+	mm.set_instance_custom_data(i, Color(birth, life, kind, rng.randf()))
+	i += 1
+	if i > _used[f]:
+		_used[f] = i
+		mm.visible_instance_count = i
+		_mi[f].visible = true
+		_mat[f].set_shader_parameter("now", now)
+	_cursor[f] = 0 if i >= mm.instance_count else i
+	_dead_at[f] = maxf(_dead_at[f], birth + life + 0.02)
+
+
+## Soft puff. lift > 0 rises. `delay` staggers births inside a burst. `stretch` smears it along its flight (per m/s).
+func puff(kind: float, pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, tint: Color, alpha: float,
+		drag: float = 2.0, lift: float = 0.25, floor_y: float = -1000.0, spin: float = 0.0, delay: float = 0.0, stretch: float = 0.0) -> void:
+	_put(PUFF, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos),
+		Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0)), now + delay, life, kind)
+
+
+func spark(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, bright: float,
+		drag: float = 1.2, gravity: float = 5.0, floor_y: float = -1000.0, flutter: float = 0.05, delay: float = 0.0) -> void:
+	_put(SPARK, Transform3D(vel, Vector3(size, size * 0.35, drag), Vector3(gravity, floor_y, flutter), pos),
+		Color(tint.r, tint.g, tint.b, bright), now + delay, life, kind)
+
+
+func drop(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, alpha: float = 0.9,
+		floor_y: float = -1000.0, delay: float = 0.0, gravity: float = 11.0) -> void:
+	_put(DROP, Transform3D(vel, Vector3(size, size * 0.6, 0.25), Vector3(gravity, floor_y, 0.0), pos),
+		Color(tint.r, tint.g, tint.b, alpha), now + delay, life, kind)
+
+
+func chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, floor_y: float,
+		spin: float = 14.0, delay: float = 0.0, gravity: float = 13.0) -> void:
+	_put(CHIP, Transform3D(vel, Vector3(size, 0.0, 1.6), Vector3(gravity, floor_y, spin), pos),
+		tint, now + delay, life, kind)
+
+
+## Ground / wall residue. kind: a TILE key. Fades over the last 45 % of its life.
+func mark(kind: String, pos: Vector3, radius: float, life: float, normal: Vector3 = Vector3.UP, tint: Color = DUST_TINT,
+		alpha: float = 1.0, glow_life: float = 0.0, grow: float = 0.0, yaw: float = INF, delay: float = 0.0) -> void:
+	var t: float = float(int(TILE[kind]) + rng.randi() % 2)
+	var y: float = rng.randf() * TAU if yaw == INF else yaw
+	var lift: float = 0.012 + 0.010 * rng.randf()
+	_put(MARK, Transform3D(Vector3(radius, y, grow), normal, Vector3(glow_life, lift, life * 0.45), pos), tint_a(tint, alpha), now + delay, life, t)
+
+
+## Flipbook flame that burns out into smoke. stretch elongates it along its velocity; core 0..1 lets its densest gas go yellow-white.
+func flame(pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, bright: float, drag: float = 3.0,
+		lift: float = 1.2, stretch: float = 0.0, smoke: float = 0.5, delay: float = 0.0, core: float = 1.0) -> void:
+	_put(FLAME, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, stretch, smoke), pos),
+		Color(core, 1, 1, bright), now + delay, life, 0.0)
+
+
+## Contact flash (FLASH_* kinds in ImpactFX). dir aims directional kinds; screen-aligned.
+func flash(kind: float, pos: Vector3, dir: Vector3, size: float, life: float, tint: Color, bright: float, delay: float = 0.0) -> void:
+	_put(FLASH, Transform3D(dir, Vector3(size, 0.0, 0.0), Vector3.ZERO, pos), Color(tint.r, tint.g, tint.b, bright), now + delay, life, kind)
+
+
+## Dry leaf: sunlit yellow, madder red or almost black green. Never the tan of the paving, against which it has to be seen.
+func leaf_tint() -> Color:
+	var g: float = rng.randf_range(0.85, 1.15)
+	match rng.randi() % 5:
+		0, 1:
+			return Color(0.80, 0.50, 0.10) * g
+		2, 3:
+			return Color(0.075, 0.095, 0.030) * g
+	return Color(0.42, 0.085, 0.030) * g
+
+
+static func tint_a(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, a)
+
+
+# ---------------------------------------------------------------- burst recipes
+
+func amount(n: float) -> int:
+	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
+
+
+func in_cone(n: Vector3, spread: float) -> Vector3:
+	var v := Vector3(rng.randfn(), rng.randfn(), rng.randfn())
+	return (n + v * spread * 0.6).normalized()
+
+
+func in_disc(n: Vector3) -> Vector3:
+	var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+	v -= n * v.dot(n)
+	return v.normalized() if v.length_squared() > 1e-5 else Vector3.RIGHT
+
+
+## Low ring of dust pushed out along the surface plus a few lofted puffs.
+func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TINT) -> void:
+	var fy: float = pos.y
+	for i in amount(6.0 + 7.0 * strength):
+		var out: Vector3 = in_disc(n)
+		var sp: float = (0.9 + 1.7 * rng.randf()) * (0.6 + 0.8 * strength)
+		var low: bool = i % 3 != 0
+		var v: Vector3 = out * sp + n * (0.15 if low else 0.9) * (0.5 + strength * 0.8)
+		var s1: float = (0.36 + 0.32 * rng.randf()) * (0.65 + 0.55 * strength)
+		puff(DUST, pos + out * 0.10 * strength + n * 0.05, v, s1 * 0.35, s1, 0.7 + 0.7 * rng.randf() * (0.7 + 0.5 * strength),
+			tint, (0.50 if low else 0.36) * minf(0.7 + 0.4 * strength, 1.1), 3.4, 0.10, fy, rng.randf_range(-0.8, 0.8), rng.randf() * 0.04)
+
+
+## Bouncing fragments thrown off a surface.
+func chip_burst(kind: float, pos: Vector3, n: Vector3, count: float, speed: float, size: float, tint: Color, floor_y: float, spread: float = 0.9) -> void:
+	for i in amount(count):
+		var v: Vector3 = in_cone(n, spread) * speed * (0.35 + 0.9 * rng.randf())
+		var s: float = size * (0.35 + 1.0 * rng.randf() * rng.randf() + 0.15)
+		var g: float = rng.randf_range(0.82, 1.15)
+		chip(kind, pos + n * 0.03, v, s, 1.1 + 1.1 * rng.randf(), Color(tint.r * g, tint.g * g, tint.b * g), floor_y, 8.0 + 14.0 * rng.randf())
+
+
+func ember_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y: float, bright: float = 2.4) -> void:
+	for i in amount(count):
+		spark(EMBER, pos, in_cone(n, 0.9) * speed * (0.3 + rng.randf()), 0.010 + 0.014 * rng.randf(), 0.5 + 0.8 * rng.randf(),
+			EMBER_TINT, bright * (0.6 + 0.7 * rng.randf()), 1.6, rng.randf_range(-0.6, 4.0), floor_y, 0.25)
+
+
+func hard_sparks(pos: Vector3, n: Vector3, count: float, speed: float, tint: Color, floor_y: float, spread: float = 0.6, bright: float = 3.0) -> void:
+	for i in amount(count):
+		spark(HARD_SPARK, pos, in_cone(n, spread) * speed * (0.35 + 0.9 * rng.randf()), 0.007 + 0.007 * rng.randf(), 0.22 + 0.35 * rng.randf(),
+			tint, bright, 0.0, 12.0, floor_y)
+
+
+func molten_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y: float) -> void:
+	for i in amount(count):
+		drop(MOLTEN, pos, in_cone(n, 0.8) * speed * (0.4 + 0.8 * rng.randf()), 0.022 + 0.040 * rng.randf() * rng.randf(), 0.9, Color.WHITE, 1.0, floor_y)
+
+
+func droplet_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y: float, spread: float = 0.55, size: float = 0.026) -> void:
+	for i in amount(count):
+		drop(WATER, pos, in_cone(n, spread) * speed * (0.4 + 0.8 * rng.randf()), size * (0.4 + 1.1 * rng.randf() * rng.randf()), 0.9,
+			Color(0.80, 0.92, 0.98), 0.95, floor_y, rng.randf() * 0.03)
+
+
+func steam_burst(pos: Vector3, amount01: float, floor_y: float, spread: float = 0.20) -> void:
+	for i in amount(3.0 + 4.0 * amount01):
+		var o := Vector3(rng.randfn(), 0.3 * rng.randfn(), rng.randfn()) * spread
+		var s1: float = (0.28 + 0.20 * rng.randf()) * (0.7 + 0.4 * amount01)
+		puff(STEAM, pos + o, Vector3(o.x * 1.6, 0.5 + 0.6 * rng.randf(), o.z * 1.6), s1 * 0.3, s1, 0.6 + 0.4 * rng.randf(),
+			Color(0.92, 0.95, 0.98), 0.20, 1.5, 0.35, floor_y, rng.randf_range(-0.35, 0.35), rng.randf() * 0.15)

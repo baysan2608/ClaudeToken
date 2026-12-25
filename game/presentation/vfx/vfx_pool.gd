@@ -11,9 +11,10 @@ extends Node
 ##
 ## Caps (per type, built-ins) -- when the cap is reached get_fx() recycles the OLDEST active
 ## instance (reset + reuse) if `recycle_oldest` is true, otherwise returns null:
-##   stone 24, earth_wall 6, lava_wave 4, water_ribbon 4, water_blob 3,
-##   fire_burst 4, fire_charge 2, lightning_arc 3, charge_aim 2, air_push 3, glide_trail 2,
-##   dust_puff 8, steam 6, splash 6, ember 4, scorch_decal 8
+##   stone 24, earth_wall 6, lava_wave 4, water_ribbon 4, water_blob 3, water_shield 2, ice 6,
+##   fire_burst 4, fire_charge 2, lightning_arc 4, charge_aim 2, air_push 3, glide_trail 2, heat_draw 2,
+##   dust_puff 8, steam 6, splash 4, ember 4, impact 6, scorch_decal 8
+## Particles and ground marks do not live in these nodes but in `fields` (VfxFields), shared by all of them.
 ## Pooled nodes stay children of the pool node (their own transform is global, so the pool can
 ## live anywhere in the tree, ideally a plain Node under the world root).
 
@@ -21,8 +22,30 @@ extends Node
 @export var recycle_oldest: bool = true
 @export var default_cap: int = 8
 
+## Emitted once when prewarm() is over and the cover starts to fade: the game may start its intro now.
+signal warmed
+
+## Longest time prewarm() keeps the cover up while pipelines compile; later variants finish in the background.
+const COMPILE_BUDGET_MS: int = 3500
+## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
+const CAPTURE_BUDGET_MS: int = 12000
+
+## The node that runs the game. Frozen (process mode, not the tree's pause) while the cover is up, so nobody is attacked behind it.
+var host: Node = null
+## True from prewarm() until `warmed`.
+var warming: bool = false
+
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
+var _fields: VfxFields = null
+
+## The shared particle / mark fields. Built on first use, so VfxMaterials.quality and screen_refraction are known.
+var fields: VfxFields:
+	get:
+		if _fields == null:
+			_fields = VfxFields.new()
+			add_child(_fields)
+		return _fields
 
 
 func _init() -> void:
@@ -31,15 +54,19 @@ func _init() -> void:
 	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
 	register("water_ribbon", func() -> Node: return WaterRibbonView.new(), 4)
 	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
+	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
+	register("ice", func() -> Node: return IceView.new(), 6)
 	register("fire_burst", func() -> Node: return FireBurstFX.new(), 4)
 	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
-	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 3)
+	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
 	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
 	register("air_push", func() -> Node: return AirPushFX.new(), 3)
 	register("glide_trail", func() -> Node: return GlideTrailFX.new(), 2)
+	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
+	register("impact", func() -> Node: return ImpactFX.new(), 6)
 	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
-	register("splash", func() -> Node: return SplashFX.new(), 6)
+	register("splash", func() -> Node: return SplashFX.new(), 4)
 	register("ember", func() -> Node: return EmberFX.new(), 4)
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)
 
@@ -47,6 +74,12 @@ func _init() -> void:
 ## Register (or replace) a type. `factory` returns a fresh Node.
 func register(key: Variant, factory: Callable, cap: int) -> void:
 	_types[key] = {"factory": factory, "cap": cap, "free": [], "active": []}
+
+
+## Drop every running particle and mark (scenario reload).
+func clear_fields() -> void:
+	if _fields != null:
+		_fields.clear()
 
 
 func set_cap(key: Variant, cap: int) -> void:
@@ -91,26 +124,177 @@ func get_fx(key: Variant) -> Node:
 	return node
 
 
-## Warm every built-in effect type once so shader pipelines compile during loading instead of on
-## the first hit. Call while a loading screen covers the view, with the camera looking at `at`
-## (the effects are drawn tiny for a couple of frames, then released). `frames` = frames to hold.
+## Compile the pipelines of every built-in effect before the fight becomes visible.
+##
+## The Mobile renderer builds one pipeline per lit surface and number of omni lights on it (none / one / several) and draws a slower
+## fallback until that variant exists. So all effects are placed in front of the camera and drawn behind a plain cover once per light count
+## (this touches the arena and the fighters in view too), then the compile queue is waited for. One effect is set up per frame
+## and the app keeps answering the system; `host` stands still meanwhile and `warmed` tells when it goes on.
+## Without a GPU (headless tests) or a camera it only cycles the effects for `frames` frames at `at`.
 func prewarm(at: Vector3, frames: int = 3) -> void:
-	var warmed: Array[Node] = []
+	var gpu: bool = RenderingServer.get_rendering_device() != null and is_inside_tree() and get_viewport().get_camera_3d() != null
+	warming = true
+	if gpu:
+		await _warm_gpu(_is_scripted())
+	else:
+		await _warm_cpu(at, frames)
+	warming = false
+	warmed.emit()
+
+
+func _warm_cpu(at: Vector3, frames: int) -> void:
+	var nodes: Array[Node] = []
+	for key in _types.keys():
+		if key is String:
+			nodes.append(_warm_one(key, at))
+	_prewarm_fields(at)
+	for _i in frames:
+		await get_tree().process_frame
+		for node in nodes:
+			if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
+				node.call("advance", 0.016)
+	for node in nodes:
+		release(node)
+	fields.clear()
+
+
+func _warm_one(key: String, at: Vector3) -> Node:
+	var node: Node = get_fx(key)
+	if node != null:
+		_prewarm_node(key, node, at)
+	return node
+
+
+static func _is_scripted() -> bool:
+	if Engine.get_write_movie_path() != "":
+		return true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autoplay="):
+			return true
+	return false
+
+
+## `blocking`: everything inside the calling frame (captures); otherwise one effect per frame behind the cover.
+func _warm_gpu(blocking: bool) -> void:
+	var tree: SceneTree = get_tree()
+	var cover: WarmCover = null
+	var host_mode: Node.ProcessMode = host.process_mode if host != null else Node.PROCESS_MODE_INHERIT
+	if not blocking:
+		cover = WarmCover.new()
+		tree.root.add_child.call_deferred(cover)
+		await tree.process_frame          # let the game place its camera and fighters once
+		await tree.process_frame
+		if host != null:
+			host.process_mode = Node.PROCESS_MODE_DISABLED
+	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else COMPILE_BUDGET_MS)
+	process_mode = Node.PROCESS_MODE_DISABLED      # nothing may finish and hide before it has been drawn
+	VfxMaterials.steady_sunlight(tree.root)
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var at: Vector3 = Vector3.ZERO
+	if cam != null:
+		cam.force_update_transform()
+		at = cam.global_position - cam.global_transform.basis.z.normalized() * 6.0
+	var nodes: Array[Node] = []
+	for v in VfxMesh.ROCK_VARIANTS:                       # rest poses of every sculpt, or the first stone of each kind would cost a frame
+		VfxMesh.rock_hull(v)
+		if not blocking:
+			await tree.process_frame
 	for key in _types.keys():
 		if not (key is String):
 			continue
-		var node: Node = get_fx(key)
-		if node == null:
-			continue
-		warmed.append(node)
-		_prewarm_node(key, node, at)
-	for _i in frames:
-		await get_tree().process_frame
-		for node in warmed:
-			if is_instance_valid(node) and node.has_method("advance") and not (node is StoneView):
-				node.call("advance", 0.016)
-	for node in warmed:
+		if not blocking and Time.get_ticks_msec() > until:
+			break                             # a very slow start: play now, the rest compiles on first use
+		nodes.append(_warm_one(key, at))
+		if not blocking:                      # one effect per frame: its first draw compiles its pipelines
+			await tree.process_frame
+	_prewarm_fields(at)
+	if blocking:       # nothing has been processed yet, so transforms are still queued: push them to the renderer now
+		for n in tree.root.find_children("*", "Node3D", true, false):
+			(n as Node3D).force_update_transform()
+	var lamps: Array[OmniLight3D] = []
+	for i in 2:
+		var l := OmniLight3D.new()
+		l.light_energy = 0.001
+		l.omni_range = 60.0
+		l.visible = false
+		l.light_cull_mask = 0xFFFFF & ~VfxLight.FIELD_LAYER
+		add_child(l)
+		l.position = at + Vector3(0.0, 3.0, 0.0)
+		l.force_update_transform()
+		lamps.append(l)
+	for lit in 3:
+		for i in 2:
+			lamps[i].visible = i < lit
+		if blocking:
+			RenderingServer.force_draw(false)
+		else:
+			await tree.process_frame
+			await RenderingServer.frame_post_draw
+	for l in lamps:
+		l.visible = false
+		l.queue_free()
+	# Pipeline variants compile as low priority tasks of the engine's worker pool, in order: once tasks queued behind them have run, they are done.
+	for _round in 2:
+		var ids: Array[int] = []
+		for _i in maxi(OS.get_processor_count(), 1):
+			ids.append(WorkerThreadPool.add_task(OS.delay_msec.bind(4), false, "vfx pipeline barrier"))
+		for id in ids:
+			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < until:
+				if blocking:
+					OS.delay_msec(1)
+				else:
+					await tree.process_frame
+			if WorkerThreadPool.is_task_completed(id):
+				WorkerThreadPool.wait_for_task_completion(id)
+	for node in nodes:
 		release(node)
+	fields.clear()
+	process_mode = Node.PROCESS_MODE_INHERIT
+	if not blocking:
+		if is_instance_valid(host):
+			host.process_mode = host_mode
+		cover.leave()
+
+
+## Plain cover over the court, HUD and touch controls while the pipelines compile: the colour of the opening fade, no text, swallows
+## taps, fades out in a third of a second.
+class WarmCover extends CanvasLayer:
+	const FADE: float = 0.35
+	var _r := ColorRect.new()
+	var _f: float = -1.0
+
+	func _init() -> void:
+		name = "WarmCover"
+		layer = 110
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		_r.color = Color(0.115, 0.105, 0.115)
+		_r.mouse_filter = Control.MOUSE_FILTER_STOP
+		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(_r)
+
+	func leave() -> void:
+		_f = 0.0
+		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(dt: float) -> void:
+		if _f < 0.0:
+			return
+		_f += minf(dt, 0.1) / FADE
+		_r.color.a = 1.0 - smoothstep(0.0, 1.0, _f)
+		if _f >= 1.0:
+			queue_free()
+
+
+## One live particle per field (and per lit variant that has its own branch) so all seven pipelines compile.
+func _prewarm_fields(at: Vector3) -> void:
+	var f: VfxFields = fields
+	f.puff(VfxFields.DUST, at, Vector3.ZERO, 0.05, 0.05, 9.0, Color.WHITE, 0.5)
+	f.spark(VfxFields.EMBER, at, Vector3.ZERO, 0.02, 9.0, Color.WHITE, 1.0, 1.0, 0.0)
+	f.drop(VfxFields.WATER, at, Vector3.ZERO, 0.02, 9.0, Color.WHITE, 1.0, -1000.0, 0.0, 0.5)
+	f.chip(VfxFields.STONE, at, Vector3.ZERO, 0.02, 9.0, Color.WHITE, at.y)
+	f.mark("scorch", at, 0.05, 9.0)
+	f.flame(at, Vector3.ZERO, 0.05, 0.05, 9.0, 0.5)
+	f.flash(ImpactFX.HIT, at, Vector3.UP, 0.05, 9.0, Color.WHITE, 0.5)
 
 
 func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
@@ -129,11 +313,20 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 			node.set_state(1.0, 0.3, 1.0)
 		"water_ribbon":
 			node.set_points(PackedVector3Array([at, at + Vector3(tiny, 0, 0)]), PackedFloat32Array([tiny * 0.2, tiny * 0.2]))
-			node.set_state(0.5)
 		"water_blob":
 			node.setup(tiny)
 			node.position = at
 			node.set_state(0.5)
+		"water_shield":
+			node.setup(tiny)
+			node.position = at
+		"ice":
+			node.setup(tiny, true)
+			node.position = at
+		"heat_draw":
+			node.connect_points(at, at + Vector3(tiny, tiny, 0.0), tiny, true)
+		"impact":
+			pass
 		"fire_burst":
 			node.play(at, Vector3.UP, tiny, 0.3)
 		"fire_charge":
@@ -154,7 +347,7 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"steam":
 			node.play(at, 0.1)
 		"scorch_decal":
-			node.place(at, tiny, "scorch", 1.0)
+			node.place(at, tiny, "wet", 5.0)
 
 
 ## Return a node to its pool (safe to call twice).
