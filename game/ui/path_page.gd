@@ -108,15 +108,15 @@ func _card(it: Dictionary, lead: bool) -> MenuWidgets.Card:
 	if lead:
 		v.add_child(MenuWidgets.heading("Continue here", UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 2))
 	v.add_child(MenuWidgets.heading(it.title, UiStyle.T_HEAD if lead else UiStyle.T_LABEL, u, UiStyle.INK, 1))
-	var words := String(it.subtitle)
-	if it.kind == "trial":
-		words = "%s. Earns %s" % [it.subtitle, UiText.technique_name(it.unlock)]
-	if locked:
-		words = "Finish this chapter's lessons first"
 	if lead:
-		v.add_child(MenuWidgets.body(words, u, UiStyle.INK))
+		v.add_child(MenuWidgets.body("%s. Earns %s" % [it.subtitle, UiText.technique_name(it.unlock)] if it.kind == "trial" else String(it.subtitle), u, UiStyle.INK))
 	else:
-		v.add_child(MenuWidgets.line("%s  ·  %s" % [UiText.KIND_NAMES[it.kind], words], u))
+		var words := String(UiText.KIND_NAMES[it.kind])
+		if locked:
+			words = "Finish this chapter's lessons first"
+		elif it.kind == "trial":
+			words += "  ·  " + UiText.technique_name(it.unlock)
+		v.add_child(MenuWidgets.line(words, u))
 	if lead:
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.PLAY, UiStyle.BRONZE_HI, 5.6 * u))
 	elif locked:

@@ -16,6 +16,9 @@ const KO_DELAY_S := 0.15           # match clock, which runs at 0.4 speed then: 
 ## Text beside the portrait: it leaves before the camera cuts away from the rival.
 const PLATE_IN_S := 0.15
 const CALL_MM := 9.4
+## headline_unit(): growth starts at this height of the screen (interface mm) and ends at this factor.
+const TABLET_MM := 100.0
+const TABLET_MAX := 1.45
 const NAME_MM := 9.0
 
 var match_info := {"active": false}
@@ -39,6 +42,9 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	visibility_changed.connect(func() -> void:       # the menu closed again: back onto the result's primary button
+		if is_visible_in_tree():
+			grab_default_focus.call_deferred())
 
 
 ## Once per rendered frame, from Hud.
@@ -61,6 +67,12 @@ func result_up() -> bool:
 func _measure() -> void:
 	_u = Hud.hud_unit(get_viewport())
 	_sr = UiScale.safe_rect(get_viewport())
+	_u = headline_unit(_u, _sr.size.y)
+
+
+## Unit for words that are few and stand alone (calls, result, title menu): on a tablet they grow with the screen.
+static func headline_unit(u: float, height: float) -> float:
+	return u * clampf(height / (TABLET_MM * u), 1.0, TABLET_MAX)
 
 
 func _fs(mm: float) -> int:
@@ -138,7 +150,7 @@ func _place_card() -> void:
 	_card.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))
 
 
-## Keyboard / controller: back onto the primary button (after the menu closed).
+## Keyboard / controller: onto the primary button.
 func grab_default_focus() -> void:
 	if result_up():
 		_card.focus_primary()

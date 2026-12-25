@@ -117,7 +117,7 @@ func test_result_card_says_what_counts() -> void:
 	check(t.contains("DEFEATED") and t.contains("get off the water") and not t.contains("NEXT"), "a loss shows the rival's tell and no way on")
 	hud.show_activity(NONE, _trial(true), NONE, 0.0)
 	t = _texts(hud.match_hud._card)
-	check(t.contains("Lightning is now yours") and t.contains("Gold: 14 s or less") and t.contains("17.4 s") and t.contains("16.2 s"), "a trial: technique, next limit, time and best:\n" + t)
+	check(t.contains("Lightning is now yours") and t.contains("Gold: 14 s or less") and t.contains("17.4") and t.contains("16.2"), "a trial: technique, next limit, time and best:\n" + t)
 	check_eq(UiText.up_next("les_water", "duel_mason"), "Chapter 2, Water", "a won duel opens the next chapter")
 	check_eq(UiText.up_next("duel_tide", "les_ice"), "Duel with Tide", "otherwise the item is named")
 	check_eq(UiText.up_next(""), "", "nothing left")
@@ -161,7 +161,7 @@ func test_name_plate_fits_beside_the_portrait() -> void:
 			var r := hud.match_hud.plate_rect()
 			check(UiScale.safe_rect(hud.get_viewport()).encloses(r), "%s %s: the plate is on the screen (%s)" % [sc, rival, r])
 			check(r.position.x >= hud.get_viewport_rect().size.x * 0.5, "%s %s: the figure's side stays free" % [sc, rival])
-			var name_w := UiStyle.display_font(true, 3).get_string_size(rival.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(MatchHud.NAME_MM, Hud.hud_unit(hud.get_viewport()))).x
+			var name_w := UiStyle.display_font(true, 3).get_string_size(rival.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(MatchHud.NAME_MM, hud.match_hud._u)).x
 			check(name_w <= r.size.x, "%s %s: the name fits" % [sc, rival])
 
 
@@ -316,6 +316,10 @@ func test_path_flows_from_the_title_to_the_first_duel() -> void:
 	g._process(Sim.DT)
 	check(g.lesson_info().active and g.hud.visible and not g.coach.active, "the lesson teaches, the coach keeps quiet")
 	var order: Array[String] = [g.scenario_id]
+	g.activity.lesson.step = 2
+	g.world.emit("evaded", {"actor": g.player.id})
+	g._physics_process(Sim.DT)
+	check(g.activity.lesson.done() and not settings.coach_hints, "Footwork done: the coach is not needed any more")
 	for k in 4:
 		var a := g.activity
 		if a.lesson != null:
@@ -332,7 +336,9 @@ func test_path_flows_from_the_title_to_the_first_duel() -> void:
 			g._process(Sim.DT)
 		order.append(g.scenario_id)
 	check_eq(order, ["les_move", "les_guard", "les_earth", "stone_rain", "duel_mason"] as Array[String], "the first chapter runs by itself")
-	check(not settings.coach_hints, "Footwork done: the coach is not needed any more")
+	settings.coach_hints = true
+	g.load_scenario("spar")
+	check(g.coach.active and settings.coach_hints, "asked for again in Settings, the hints come back")
 
 
 func test_restart_round_keeps_the_match() -> void:

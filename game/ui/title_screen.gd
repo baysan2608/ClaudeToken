@@ -176,7 +176,7 @@ func _build() -> void:
 		c.queue_free()
 	_buttons.clear()
 	var vp := get_viewport()
-	_u = UiScale.ui_unit(vp)
+	_u = MatchHud.headline_unit(UiScale.ui_unit(vp), vp.get_visible_rect().size.y)
 	_rect = UiScale.safe_rect(vp, 3.0 * _u)
 	theme = UiStyle.build_theme(_u)
 	var tall := _rect.size.y / _u

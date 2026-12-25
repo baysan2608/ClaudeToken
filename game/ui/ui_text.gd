@@ -142,6 +142,11 @@ static func seconds(v: float) -> String:
 	return "%d s" % n if n < 60 else "%d:%02d" % [n / 60, n % 60]
 
 
+## The bare number under a caption that says it is a time: "0:42", "1:35".
+static func clock(v: float) -> String:
+	return "%d:%02d" % [roundi(v) / 60, roundi(v) % 60]
+
+
 static func lesson_hint(lesson_id: String, step: int, text: String, device: String) -> String:
 	var own: Dictionary = HINTS.get("%s %d" % [lesson_id, step], {})
 	if own.has(device):

@@ -12,7 +12,7 @@ const FADE_S := 0.28
 const AUTO_NEXT_S := 3.2           # after a finished lesson, until the next item starts by itself
 const FADE_LAYER := 60             # over the court, under the HUD: between rounds
 const COVER_LAYER := 105           # over HUD and controls, under title and menus: between activities
-const ATTRACT_ORBIT := Vector3(7.0, 2.4, 5.0)     # metres out, metres up, degrees per second
+const ATTRACT_ORBIT := Vector3(8.0, 3.4, 5.0)     # metres out (a little more on a tablet), metres up, degrees per second
 const ATTRACT_DUEL := "duel_ember@1"
 
 var duel: DuelMatch = null
@@ -80,7 +80,8 @@ func begin(g: Game) -> void:
 	if g.ai != null:
 		g.ai.asleep = _held_still(g)
 	if attract:
-		g.cam.orbit(ATTRACT_ORBIT.x, ATTRACT_ORBIT.y, ATTRACT_ORBIT.z)
+		var vs := g.get_viewport().get_visible_rect().size
+		g.cam.orbit(ATTRACT_ORBIT.x + (1.5 if vs.x < 1.6 * vs.y else 0.0), ATTRACT_ORBIT.y, ATTRACT_ORBIT.z)
 
 
 func _begin(g: Game) -> void:
@@ -473,6 +474,9 @@ func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
 		"step":
 			g.audio.ui("unlock")
 		"done":
+			if lesson.id == "les_move" and g.settings.coach_hints:
+				g.settings.coach_hints = false       # it teaches the same things
+				g.settings.save()
 			g.progress.finish_item(lesson.id)
 			g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 			g.audio.ui("unlock")

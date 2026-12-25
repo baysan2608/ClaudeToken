@@ -148,6 +148,7 @@ class Tile extends VBoxContainer:
 	func _init(title: String, value: float, unit: String, u: float) -> void:
 		_value = value
 		_unit = unit
+		size_flags_stretch_ratio = maxi(5, title.length())      # four of them on a small phone: room by the length of their names
 		add_theme_constant_override("separation", 0)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -161,9 +162,9 @@ class Tile extends VBoxContainer:
 		var v := _value * smoothstep(0.0, 1.0, k)
 		var s := "%d" % roundi(v)
 		if _unit == "s.":
-			s = "%.1f s" % v
+			s = "%.1f" % v
 		elif _unit == "s":
-			s = UiText.seconds(v)
+			s = UiText.clock(v)
 		if _num.text != s:
 			_num.text = s
 

@@ -725,7 +725,7 @@ func _trial_strip(r: Rect2) -> void:
 	var fs := _fs(3.3)
 	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, UiStyle.INK)
 	var cs := _fs(TEXT_MM)
-	var limit := "%s %s" % [String(q.medal).to_upper(), UiText.seconds(q.limit).to_upper()] if q.limit > 0.0 else "BRONZE"
+	var limit := "%s %d" % [String(q.medal).to_upper(), int(q.limit)] if q.limit > 0.0 else "BRONZE"
 	UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(r.position.x + 10.0 * u, y + cs * 0.35), limit, cs, col.lightened(0.15), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10.4 * u)
 	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, r.size.x - 0.8 * u, 0.7 * u), q.left, 0.0, col, 1.0)
 

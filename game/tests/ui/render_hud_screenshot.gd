@@ -89,7 +89,7 @@ func _fill_save(how: String) -> void:
 
 
 ## Waits until `ok` holds; the simulation runs in real time here.
-func _until(ok: Callable, limit_s: float = 30.0) -> void:
+func _until(ok: Callable, limit_s: float = 90.0) -> void:
 	var t0 := Time.get_ticks_msec()
 	while not ok.call():
 		if Time.get_ticks_msec() - t0 > limit_s * 1000.0:

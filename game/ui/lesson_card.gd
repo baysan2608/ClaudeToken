@@ -1,6 +1,6 @@
 class_name LessonCard
 extends RefCounted
-## The running lesson in the HUD's word column: its name with one diamond per step, the step to do now, how to do it, and
+## The running lesson in the HUD's word column: its name and which step of how many, the step to do now, how to do it, and
 ## how often it still has to be done. On a tablet the whole step list stands open. A finished step stays ticked for
 ## TICK_S before the next one takes its place. Hud owns it, gives it lesson_info each frame and draws it.
 
@@ -89,11 +89,7 @@ func draw(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var title := String(info.title).to_upper()
 	ci.draw_string(f, Vector2(x, y + ts * 0.82), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, UiStyle.BRONZE_HI)
 	var n: int = (info.steps as Array).size()
-	for i in n:
-		var on := i < _step
-		var big := 1.0 + (0.8 * _pop if i == _step - 1 else 0.0)
-		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL if on else UiStyle.Glyph.DIAMOND, Vector2(r.end.x - (PAD.x + 1.0 + (n - 1 - i) * 2.5) * u, y + ts * 0.46), 1.05 * u * big,
-			UiStyle.BRONZE_HI if on or i == shown_step() else UiStyle.INK_DIM)
+	ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, y + ts * 0.82), "%d OF %d" % [shown_step() + 1, n], HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
 	y += ts * 1.2
 	if not open_list:
 		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)

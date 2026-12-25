@@ -60,3 +60,5 @@ tests at four device sizes; no real thumb has tried these values yet.
 | 30 | A threat behind the player turned the camera so far that the rival left the picture | the pull is limited to 0.4 rad | Ember in frame 100 % (was 98.8 %) |
 | 31 | Plain player won only 19 of 30 Relaxed rounds against Mason | Relaxed: reaction 0.42 to 0.48 s, counters 0.4 to 0.3, lapses 0.36 to 0.42, pace 1.75 to 1.9, openings 1.6 to 2.0 | 24 of 30 |
 | 32 | Low ledges hid the player's feet | up to 0.4 rad of lift when a ledge is in the way | Feet hidden 2 to 5 % in duels; what is left is mostly the 1.65 m columns |
+| 33 | Mashing ATTACK or GUARD at the end of a duel could start the next one unread | results answer only to their buttons, which wake 1.1 s after the card appears | No accidental rematch (tested) |
+| 34 | A finished lesson waited 4 s with nothing on screen but the objective line | done beat with the name of what follows, on after 3.2 s | Title to first duel without opening a menu (tested) |

@@ -485,14 +485,11 @@ func _quit_to_title() -> void:
 		load_scenario("molten_exchange")
 
 
-## The coach is for players who go straight to a free court. On the Training Path the lessons teach, and the first one
-## finished ends the coach for good.
+## The coach is for players who go straight to a free court. On the Training Path the lessons teach, and finishing
+## "Footwork" switches the coach off (GameActivity).
 func _teach() -> void:
 	if coach == null or activity.attract or (title and not title.is_leaving()):
 		return
-	if progress.items.has("les_move") and settings.coach_hints:
-		settings.coach_hints = false
-		settings.save()
 	if activity.duel != null or activity.lesson != null or activity.trial_info(self).active:
 		coach.stop(false)
 	else:
