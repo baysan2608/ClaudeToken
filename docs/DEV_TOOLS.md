@@ -110,3 +110,10 @@ iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
   the menu's choice.
 - The badge and the closed-panel readout can cover scenery. The rival was checked clear of them when locked on at
   normal distances; turning the camera by hand can still put something behind them.
+
+## Stills of a real duel
+
+`game/dev/duel_stills.gd` plays any scenario with the scripted player and draws only the moments you ask for (seconds after the
+start, or the first time a simulation event happens). Much faster than filming on a machine without a GPU; its header lists the options.
+
+    tools/scripts/godot.sh --render --resolution 1280x592 -s res://dev/duel_stills.gd -- --scenario=duel_ember --at=5,8 --event=hit,transform --out=/abs/dir

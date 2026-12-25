@@ -272,7 +272,7 @@ func _surface(nm: String) -> Material:
 		"foliage":
 			return _shader_mat("foliage", "foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind, "through": t.through})
 		"lamp":
-			return _shader_mat("lamp", "lamp", {"power": sqrt(float(t.lamp_power))})
+			return _shader_mat("lamp", "lamp", {"power": clampf(sqrt(float(t.lamp_power)), 0.95, 1.1)})
 	var s: Array = SURFACES.get(nm, SURFACES["dressed"])
 	var p := {"color_tex": _tex(s[1] + "_color"), "tile_m": s[2]}
 	if s[0] != "far":
