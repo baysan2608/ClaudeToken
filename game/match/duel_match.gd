@@ -9,7 +9,7 @@ extends RefCounted
 ## stepping so bodies settle and stances breathe.
 
 const ROUNDS_TO_WIN := 2
-const INTRO_S := 3.0            # first round: names, the camera comes round to the player
+const INTRO_S := 3.4            # first round: the rival, then the two of them
 const ROUND_INTRO_S := 1.6      # later rounds
 const FIGHT_FLASH_S := 0.8      # "Fight" stays up this long into the round
 const KO_S := 2.6
@@ -172,6 +172,16 @@ func detail() -> String:
 	return ""
 
 
+## Result: what the next medal would have taken ("" when there is nothing better to get).
+func medal_hint() -> String:
+	if phase != "result" or not won() or medal >= 3:
+		return ""
+	var s := roundi(score())
+	if medal == 2 and level == 0:
+		return "Gold is for Standard and Expert"
+	return "%d points, %s from %d" % ([s, "gold", int(GOLD)] if medal == 2 else [s, "silver", int(SILVER)])
+
+
 ## Everything a HUD needs (contract documented in docs/GAME_DESIGN.md).
 func info() -> Dictionary:
 	var rv := Rivals.get_def(rival_id)
@@ -183,7 +193,7 @@ func info() -> Dictionary:
 		"score_line": "%d - %d" % [wins_player, wins_rival] if round_no > 1 else "", "level": level, "level_name": Rivals.LEVEL_NAMES[maxi(level, 0)],
 		"time_left": maxf(0.0, ROUND_LIMIT_S - t) if phase == "fight" else ROUND_LIMIT_S,
 		"time": fight_time, "damage_taken": damage_taken, "damage_dealt": damage_dealt, "perfects": perfects,
-		"score": score(), "next_id": next_id, "item_id": item_id}
+		"score": score(), "medal_hint": medal_hint(), "next_id": next_id, "item_id": item_id}
 
 
 ## Fight the same rival again from round one.

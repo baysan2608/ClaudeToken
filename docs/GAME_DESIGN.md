@@ -31,7 +31,7 @@ action goes through `ActorIntent`. They see threats only after a reaction delay.
 
 | Level | Reaction | Drops a defence | Pace | Opening after heavy plays |
 |---|---|---|---|---|
-| Relaxed | 0.42 s | 36 % | slow, few combos | long |
+| Relaxed | 0.48 s | 42 % | slow, few combos | long |
 | Standard | 0.34 s | 26 % | personality as written | normal |
 | Expert | 0.23 s | 5 % | fast, chains, punishes | short |
 
@@ -39,7 +39,10 @@ The level is one setting for all duels (`Progression.difficulty`). An id can pin
 
 `signature` in the data names the plays a rival is known for; `test_rivals.gd` wants each about once a round at every level.
 `entrance` is what they show during the match intro, with their own body and through `ActorIntent`. It is broken off before
-anything flies, and the round then starts level (Focus, water, ground).
+anything flies, and the round then starts level (Focus, water, ground). `portrait` is where the intro camera stands for them.
+
+A brain sleeps (`AiBrain.asleep`) whenever nobody may act, so nothing is planned during an entrance. "Fight" calls `begin_round()`:
+clean slate, first strike of their own after 1.0 to 1.8 s (1.6 times that on Relaxed), no lightning in the first 4 s.
 
 `AiBrain` runs perceive, defend, plan, move, commit. A plan is an `AiPlays` entry: a range, a cost and the buttons to
 hold. The rival walks to the range of the plan first, so spacing tells you what is coming. `AiNav` keeps feet off lava,
@@ -49,7 +52,7 @@ water, corners and (while you charge a bolt) anything conductive.
 
 `game/match/duel_match.gd` holds the rules, `game_activity.gd` connects them to `Game`.
 
-intro 3.0 s (1.6 s in later rounds; ATTACK skips) > fight (90 s, then the healthier fighter wins) > KO 2.6 s > next round or result.
+intro 3.4 s (1.6 s in later rounds; ATTACK skips) > fight (90 s, then the healthier fighter wins) > KO 2.6 s > next round or result.
 A rematch follows the difficulty setting of that moment, unless the scenario id pinned a level. Two rounds win. If both go down nobody scores and the round is fought again.
 
 **Medal**: start from 100, minus 0.65 per point of damage taken (average per round), minus 0.5 per second over 25 s
@@ -83,17 +86,26 @@ A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `Arena
   picture height at 8 m and 14 % at 12 m. The point between the fighters is centred, with a dead zone. It turns round pillars, weighs
   how much of the picture they would cover, and never enters a solid. Looking around always wins: the lock waits, staged
   shots end. Long frames are integrated in slices, so it moves at the same speed at any frame rate.
-- Shots: `play_intro(rival_pos, secs, light)` (portrait from the lit side, clock fed by `intro_clock`), `play_ko(loser_pos, winner_pos)`, `orbit(radius, height, deg_per_s)` for a title screen,
-  `end_shot()`. The knockout is a cut to the angle that shows both fighters with nothing in front. Reduced motion: no staged moves, a still title view, no shake.
+- The two silhouettes stay apart: up close the shoulder offset widens (0.85 to 1.3 m) and the soft lock settles on the smallest turn that
+  leaves floor between them, with room to drift only on the open side. The rival is more than a quarter covered in 1 to 7 % of the time.
+- Low ledges between the lens and the player's feet raise it by up to 0.4 rad.
+- Shots: `play_intro(rival_pos, secs, light, portrait)` (portrait from the lit side, cut to low behind the player's shoulder, easing into the follow
+  view; clock fed by `intro_clock`), `play_ko(loser_pos, winner_pos)`, `play_win(winner_pos, loser_pos, light)` (the winner in the left half, the
+  result card in the right), `orbit(radius, height, deg_per_s)` for a title screen, `end_shot(blend_s, only)`. The knockout is a cut to the angle that shows both fighters with nothing in front. Reduced motion: no staged moves, a still title view, no shake.
 - `HitStop`: heavy hits, perfect deflects and bolts hold the world for 2 to 5 ticks. Input is queued, the simulation
   computes the same result. Off with reduced motion or `GameSettings.hit_stop = 0` (read if the setting exists).
+
+## Attract mode
+
+`game.activity.start_attract(game, "duel_warden@1")`: a demo duel without end under the circling camera. No player input, HUD, card, touch
+controls, lock marker, staged shots or saved results. `stop_attract(game, next_id)` hands the court to the player.
 
 ## For the HUD
 
 `Game.match_info() -> Dictionary`: `{"active": false}` or
 `active, phase ("intro"|"fight"|"ko"|"result"), phase_time, round, rounds_to_win, wins_player, wins_rival, headline, detail,
 medal (""|"bronze"|"silver"|"gold"), best_medal, won, rival, rival_name, rival_line, rival_tell, rival_element, rival_elements, score_line, level, level_name,
-time_left, time, damage_taken, damage_dealt, perfects, score, next_id, item_id`.
+time_left, time, damage_taken, damage_dealt, perfects, score, medal_hint (result: what the next medal would have taken), next_id, item_id`.
 
 `Game.lesson_info() -> Dictionary`: `{"active": false}` or
 `active, id, title, step, count, goal, done, steps [{text, hint, done, current, goal}], next_id, next_in`.
@@ -107,7 +119,7 @@ best_time, next_id`.
 
 Calls: `Game.load_scenario(id)`, `rematch()`, `next_activity()`, `set_difficulty(0..2)`.
 Until the HUD has a property called `match_info`, `lesson_info` or `trial_info`, Game shows that part itself: `MatchCard` draws the
-name plate, round calls, score, trial clock and results (buttons, or ATTACK / GUARD for next / again), lessons use the
+name plate, round calls (the KO call in the corner the fighters leave free), score, trial clock and results (buttons, or ATTACK / GUARD for next / again), lessons use the
 objective line and move on after 4 s. When the property exists Game leaves that part to the HUD, which calls the functions
 above. Outside "fight", and behind a trial's result, nobody acts and the lock marker is off; without a `match_info` property the
 bars are hidden too.
@@ -128,6 +140,6 @@ bars are hidden too.
 - `tools/scripts/godot.sh --headless -s res://match/duel_lab.gd -- --rivals=ember --levels=0,1,2 --seeds=12 --stats`: win rates, margins, time
   spent idle, stuck or wet, and which plays were used.
 - `tools/scripts/godot.sh --headless -s res://match/camera_lab.gd -- --seeds=3 [--trace]`: framing, rival size, how much of the
-  picture cover takes, turning speed, clipping.
+  picture cover takes, how often the player hides the rival or a ledge the player's feet, turning speed, clipping.
 - `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://match/match_smoke.gd`: the real game from intro to result, rematch, lesson, trial, lab.
 - `tools/scripts/capture.sh duel_warden@1:12 /abs/out -- --player=ai:0.8`: film a duel with both sides played.

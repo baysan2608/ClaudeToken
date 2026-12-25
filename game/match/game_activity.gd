@@ -35,6 +35,18 @@ var _first_time := false           # this attempt unlocked the trial's technique
 var _card: MatchCard = null        # plain match interface, while the HUD has none
 var _was_quiet := false
 var _leaving := false              # next / rematch already asked for
+## Attract mode: two rivals' worth of fighting for a title screen. No player input, interface, staged shots
+## or saved results, and the duel starts over when it ends. Set through start_attract() / stop_attract().
+var attract := false
+
+## The winner's flourish, by the element in their hands; then they stand easy.
+const WIN_CLIPS := ["earth_heavy", "water_whip", "fire_release", "air_gust"]
+const EASY_CLIP := "idle"
+
+var _posing := -1                  # actor id of the winner while they pose
+var _pose_t := 0.0                 # seconds until the flourish gives way to standing easy
+var _frozen := false
+var _said := false                 # the KO headline has its place
 var _stage_bodies := {}            # bodies that lay on the court when the entrance began
 
 
@@ -57,8 +69,18 @@ func begin(g: Game) -> void:
 	_first_time = false
 	_next_t = 0.0
 	_leaving = false
+	_relax(g)
 	_add_card(g)
-	_demo = ScriptedPlayer.new(g.world, g.player, demo_skill, g._seed) if demo_skill >= 0.0 else null
+	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
+	_demo = ScriptedPlayer.new(g.world, g.player, skill, g._seed) if skill >= 0.0 else null
+	_begin(g)
+	if g.ai != null:
+		g.ai.asleep = _held_still(g)
+	if attract:
+		g.cam.orbit()
+
+
+func _begin(g: Game) -> void:
 	if g._keep_stage and duel != null:
 		_stage_round(g)
 		return
@@ -78,6 +100,20 @@ func begin(g: Game) -> void:
 		_show_lesson(g)
 
 
+## Title screens: two fighters at it for as long as nobody interrupts, seen by the circling camera.
+func start_attract(g: Game, duel_id: String = "duel_warden@1") -> void:
+	attract = true
+	g.load_scenario(duel_id)
+
+
+## Ends attract mode and hands the court to the player.
+func stop_attract(g: Game, next_id: String = "") -> void:
+	if not attract:
+		return
+	attract = false
+	g.load_scenario(next_id if next_id != "" else TrainingPath.next_open(g.progress))
+
+
 ## A downed player starts again where they were: lesson steps stay done, a trial's clock runs on.
 func keep_lesson() -> void:
 	_keep_lesson = lesson != null
@@ -90,12 +126,14 @@ func gate(g: Game, f: InputFrame) -> void:
 	if props != null:
 		props.tick(g.world, g.player, lesson.current())
 	if _demo != null and g.opponent != null:
-		g.intents[g.player.id] = _demo.think(Sim.DT)
+		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
 	if not _held_still(g):
 		return
 	g.intents[g.player.id] = ActorIntent.new()
 	if g.opponent != null:
 		g.intents[g.opponent.id] = _entrance(g) if duel != null and duel.phase == "intro" and duel.round_no == 1 else ActorIntent.new()
+	if attract:
+		return
 	if duel != null and duel.phase == "intro":
 		if f.attack_pressed:
 			_skip(g)
@@ -115,8 +153,7 @@ func _held_still(g: Game) -> bool:
 
 func _skip(g: Game) -> void:
 	if duel != null and duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
-		duel.skip_intro()
-		g.cam.end_shot(0.4)
+		duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
 
 
 ## The result has been read: on to the next item, or the same again.
@@ -179,6 +216,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		trial_time += Sim.DT
 	else:
 		trial_end += Sim.DT
+	if g.ai != null and g.ai.asleep != _held_still(g):
+		g.ai.asleep = _held_still(g)
 
 
 ## Every rendered frame (real seconds).
@@ -187,11 +226,16 @@ func update(g: Game, dt: float) -> void:
 		_slow -= dt / maxf(Engine.time_scale, 0.05)
 		if _slow <= 0.0:
 			_end_slow()
+	_freeze(g, hit_stop.held)
 	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
 		var lost := g.opponent if duel.round_result == "player" else g.player
 		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
 	if duel != null and duel.phase == "intro" and duel.round_no == 1:
 		g.cam.intro_clock(duel.t)
+	if _posing >= 0:
+		_pose_t -= dt
+		if _pose_t <= 0.0 and _pose_t + dt > 0.0:
+			_play_clip(g, _posing, EASY_CLIP, 1e6)
 	_dress(g)
 	var want := 0.0
 	if duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S:
@@ -215,9 +259,21 @@ func update(g: Game, dt: float) -> void:
 ## The controls come back a moment before the round, so a thumb can already be down.
 func _dress(g: Game) -> void:
 	if _card != null:
-		_card.show_state(match_info() if not hud_handles(g, "match_info") else {"active": false},
-			trial_info(g) if not hud_handles(g, "trial_info") else {"active": false})
+		_card.show_state(match_info() if not attract and not hud_handles(g, "match_info") else {"active": false},
+			trial_info(g) if not attract and not hud_handles(g, "trial_info") else {"active": false})
+		if duel != null and duel.phase == "ko" and duel.t >= MatchCard.KO_DELAY_S and not _said:
+			_said = true
+			_card.place_call(_fighter_boxes(g))
+	if attract:
+		g.hud.visible = false
+		g.hub.controls_visible = false
+		if g.hub.target_marker != null:
+			g.hub.target_marker.modulate.a = 0.0
+		_was_quiet = true
+		return
 	var quiet := quiet_view()
+	if g.hub.target_marker != null:
+		g.hub.target_marker.modulate.a = 0.0 if quiet else 1.0
 	if quiet or _was_quiet:
 		if not hud_handles(g, "match_info"):
 			g.hud.visible = not quiet
@@ -229,12 +285,57 @@ func _dress(g: Game) -> void:
 
 ## True while a duel is between rounds or a trial shows its result: Game hides the lock marker.
 func quiet_view() -> bool:
-	return (duel != null and not duel.fighting()) or trial_rank > 0
+	return attract or (duel != null and not duel.fighting()) or trial_rank > 0
 
 
-## Multiplier for animation time (0 while the world is held on a contact).
-func view_scale() -> float:
-	return 0.0 if hit_stop.held else 1.0
+## Where the two are in the picture, the fallen one with the room they need to fall and slide.
+func _fighter_boxes(g: Game) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for a: ActorState in [g.player, g.opponent]:
+		var b := g.cam.screen_box(a.pos, 0.45)
+		if a.health <= 0.0:
+			b = b.merge(g.cam.screen_box(a.pos + Vector3(a.vel.x, 0, a.vel.z) * 0.35, 1.0, 0.7))
+		if b.has_area():
+			out.append(b)
+	return out
+
+
+# ------------------------------------------------------------------ the winner
+
+func _play_clip(g: Game, id: int, clip: String, secs: float) -> void:
+	if g.fighters.has(id):
+		g.fighters[id].play_one_shot(clip, secs)
+
+
+## The winner lets go: a last flourish in their own element, then weapons down.
+func _celebrate(g: Game, a: ActorState) -> void:
+	var clip: String = WIN_CLIPS[a.element]
+	_posing = a.id
+	_pose_t = g.fighters[a.id]._clip_len(clip) + 0.1
+	_play_clip(g, a.id, clip, _pose_t + 1.0)
+
+
+func _relax(g: Game) -> void:
+	if _posing >= 0:
+		_play_clip(g, _posing, EASY_CLIP, 0.0)
+	_posing = -1
+	_said = false
+
+## While the world is held on a contact the picture stands on its latest state: both ends of the
+## interpolation are the same, and the fighters' animation players rest.
+func _freeze(g: Game, on: bool) -> void:
+	if on == _frozen:
+		return
+	_frozen = on
+	for a in g.world.actors:
+		var f: Node3D = g.fighters.get(a.id)
+		if f == null:
+			continue
+		f.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+		if on:
+			f.push_state(a)
+	if on:
+		g.body_views.push_state()
 
 
 func apply_settings(s: GameSettings) -> void:
@@ -296,10 +397,15 @@ func _add_card(g: Game) -> void:
 func _stage_round(g: Game) -> void:
 	if g.opponent == null:
 		return
-	if duel.round_no == 1:
-		var sun: Variant = g.arena_view.get("sun")
-		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, -(sun as DirectionalLight3D).global_basis.z if sun is DirectionalLight3D else Vector3.ZERO)
+	if duel.round_no == 1 and not attract:
+		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, _light(g), Rivals.get_def(duel.rival_id).get("portrait", {}))
 	_say(g)
+
+
+## The way the key light travels.
+func _light(g: Game) -> Vector3:
+	var sun: Variant = g.arena_view.get("sun")
+	return -(sun as DirectionalLight3D).global_basis.z if sun is DirectionalLight3D else Vector3.ZERO
 
 
 func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
@@ -307,21 +413,28 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 		"fight":
 			if duel.round_no == 1:
 				_end_entrance(g)
-				if g.cam.in_shot():
-					g.cam.end_shot(0.2)
-			g.audio.ui("unlock" if duel.round_no == 1 else "tick")
+				g.cam.end_shot(0.2, "intro")
+			g.ai.begin_round()
+			if not attract:
+				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
 			_say(g)
 		"ko":
 			_ko(g)
 		"reset":
 			g.reset_round(duel.round_no)
 		"result":
+			if attract:
+				g.rematch.call_deferred()
+				return
 			if duel.won():
 				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time)
 				g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 			duel.best_medal = g.progress.medal(duel.item_id)
 			duel.next_id = TrainingPath.next_after(g.progress, duel.item_id) if duel.won() else duel.item_id
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
+			var win := g.player if duel.won() else g.opponent
+			g.cam.play_win(win.pos, (g.opponent if duel.won() else g.player).pos, _light(g))
+			_celebrate(g, win)
 			_say(g)
 		_:
 			if duel.fighting() and duel.t >= DuelMatch.FIGHT_FLASH_S and duel.t < DuelMatch.FIGHT_FLASH_S + Sim.DT:
@@ -338,7 +451,7 @@ func _ko(g: Game) -> void:
 		if g.settings != null and not g.settings.reduced_motion:
 			_slow = 1.1 if duel.over() else 0.6
 			Engine.time_scale = 0.4
-	if loser != null and duel.round_result != "draw":
+	if loser != null and duel.round_result != "draw" and not attract:
 		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos)
 	_say(g)
 

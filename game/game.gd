@@ -40,6 +40,9 @@ var _launch_t := 0.0
 var _launch_i := 0
 var _launch_body := -1
 var _challenge_n := 0
+var activity := GameActivity.new()   # duel rounds, lesson steps, trial medals, hit-stop
+var _asked_id := ""          # what load_scenario was asked for; a rival level only if the caller pinned one
+var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 var _seed := 1
 var _paused := false
 var quality := 2             # 2 high, 1 medium, 0 low
@@ -47,9 +50,6 @@ var _auto_quality := true
 var _q_timer := 0.0
 var _q_eval_t := 0.0
 var _down := {}              # actor id -> seconds spent at 0 HP
-var activity := GameActivity.new()   # duel rounds, lesson steps, trial medals, hit-stop
-var _asked_id := ""          # what load_scenario was asked for; a rival level only if the caller pinned one
-var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 
 
 func _ready() -> void:
@@ -281,9 +281,9 @@ func _apply_settings() -> void:
 	cam.invert_y = settings.invert_y
 	cam.shake_scale = settings.screen_shake
 	cam.reduced_motion = settings.reduced_motion
+	activity.apply_settings(settings)
 	hud.show_debug = settings.show_debug
 	fx.settings = settings
-	activity.apply_settings(settings)
 
 
 func _on_pause() -> void:
@@ -358,15 +358,15 @@ func _physics_process(_dt: float) -> void:
 			cam.add_input(f.cam_delta)
 			activity.hit_stop.keep(f)     # nothing pressed during the hold is lost
 		return
+	f = activity.hit_stop.take(f)
 	if autoplay:
 		f = autoplay.frame(self)
 	cam.add_input(f.cam_delta)
-	f = activity.hit_stop.take(f)
 	intents[player.id] = pc.build(f, cam.yaw)
 	if ai:
 		intents[opponent.id] = ai.think(Sim.DT)
-	activity.gate(self, f)
 	_scenario_tick()
+	activity.gate(self, f)
 	var t0 := Time.get_ticks_usec()
 	world.step(intents)
 	perf.sim_us(Time.get_ticks_usec() - t0)
@@ -524,16 +524,15 @@ func _update_challenge_text() -> void:
 # ================================================================ presentation
 
 func _process(dt: float) -> void:
+	if world != null:
+		activity.update(self, dt)
 	if world == null:
 		return
 	perf.frame(dt)
 	_adapt_quality(dt)
 	var alpha := Engine.get_physics_interpolation_fraction()
-	if activity.hit_stop.held:
-		alpha = 1.0
-	activity.update(self, dt)
 	for a in world.actors:
-		fighters[a.id].render(a, alpha, dt * activity.view_scale())
+		fighters[a.id].render(a, alpha, dt)
 	body_views.render(alpha)
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
@@ -541,10 +540,7 @@ func _process(dt: float) -> void:
 	if capture:
 		capture.apply(self, dt)
 	fx.update_continuous(dt)
-	var ctx := _hud_context(tgt)
-	if activity.quiet_view():
-		ctx["target_screen_pos"] = null
-	hub.set_context(ctx)
+	hub.set_context(_hud_context(tgt))
 	if hud.show_debug:
 		hud.debug_lines = _debug_lines()
 		hud.perf_text = perf.summary()

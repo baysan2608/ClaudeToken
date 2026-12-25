@@ -29,3 +29,8 @@
 | 25 | Cistern duels opened with 17 m of walking | spawns 8.5 to 7 m from the middle | Same distance as the lab court |
 | 26 | "Draw the Heat" finished by itself and could run dry | steps need the player's own act; used-up lava, stones and water come back through the ledgers | No lesson completes in 60 idle seconds or blocks after wasting everything (tested) |
 | 27 | Backed against a low pillar the camera ended in the player's neck (player out of frame in 13 % of a Cistern round) | the boom rises over low cover instead of shortening, never over the court wall | Out of frame 2 % in Warden rounds, 9 % for Mason (the full-height lab wall) |
+| 28 | Rivals planned during the entrance: attacks 0.05 to 0.7 s after "Fight" in half the rounds, Warden's bolt as an opener | brains sleep outside the fight; `begin_round()` wipes the slate, first strike after 1.0 to 1.8 s, no bolt for 4 s | First strike 1.25 s or later, first hit 2.0 s or later against an idle player (20 real-game rounds, tested) |
+| 29 | The player's back covered the rival (over a quarter hidden in 15 to 41 % of the time) | wider shoulder offset up close, soft lock keeps the smallest clear angle | 1 to 7 % (`camera_lab.gd`, 4 seeds, standing boxes) |
+| 30 | A threat behind the player turned the camera so far that the rival left the picture | the pull is limited to 0.4 rad | Ember in frame 100 % (was 98.8 %) |
+| 31 | Plain player won only 19 of 30 Relaxed rounds against Mason | Relaxed: reaction 0.42 to 0.48 s, counters 0.4 to 0.3, lapses 0.36 to 0.42, pace 1.75 to 1.9, openings 1.6 to 2.0 | 24 of 30 |
+| 32 | Low ledges hid the player's feet | up to 0.4 rad of lift when a ledge is in the way | Feet hidden 2 to 5 % in duels; what is left is mostly the 1.65 m columns |

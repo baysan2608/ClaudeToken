@@ -9,7 +9,7 @@ const MAX_FREEZE := 5
 const GAP := 14                  # ticks between freezes: flurries stay fluid
 
 var strength := 1.0              # 0..1; 0 = off (also set to 0 for reduced motion)
-var held := false                # the current physics tick is held: draw the last state, frozen
+var held := false                # the current physics tick is held (GameActivity freezes the views)
 
 var _freeze := 0
 var _cool := 0
@@ -70,8 +70,11 @@ func keep(f: InputFrame) -> void:
 func take(f: InputFrame) -> InputFrame:
 	if _queue.is_empty():
 		return f
+	var look := f.cam_delta
 	keep(f)
-	return _queue.pop_front()
+	var out: InputFrame = _queue.pop_front()
+	out.cam_delta = look          # looking around is never queued: it belongs to now
+	return out
 
 
 ## Folding keeps order: a frame that starts a new press can't join one that already pressed or

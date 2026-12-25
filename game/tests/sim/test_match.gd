@@ -189,6 +189,20 @@ func test_no_input_is_lost_or_reordered_during_hit_stop() -> void:
 			check(a == c, "seed %d: every %s edge arrives once and in order (%d sent, %d got)" % [s, b, a.size(), c.size()])
 
 
+func test_looking_around_is_not_queued_or_dropped() -> void:
+	var hs := HitStop.new()
+	var a := InputFrame.new()
+	a.attack_pressed = true
+	a.cam_delta = Vector2(0.5, 0)
+	hs.keep(a)                    # Game has already turned the camera by this one
+	var b := InputFrame.new()
+	b.attack_pressed = true
+	b.cam_delta = Vector2(0.1, 0.2)
+	var out := hs.take(b)
+	check(out.attack_pressed and out.cam_delta == Vector2(0.1, 0.2), "the frame after a hold turns the camera by its own look only (%s)" % out.cam_delta)
+	check(hs.take(InputFrame.new()).attack_pressed, "the second press follows")
+
+
 ## Holding ticks changes when the simulation steps, never what it computes.
 func test_hit_stop_does_not_change_the_result() -> void:
 	var play := func(stop: bool) -> Array:
