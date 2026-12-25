@@ -5,12 +5,15 @@ extends RefCounted
 ##
 ## Writing: into "<file>.tmp", read back, then renamed over the old file, so an app that is killed half way leaves either
 ## the old save or the new one, never half of one. The save before it stays as "<file>.bak".
-## Reading: a file that cannot be parsed, or that ends early, is put aside as "<file>.damaged" and the
-## backup is read instead. Sections and keys this build does not know (a newer version wrote them) are kept when it saves.
+## Reading: a file that cannot be parsed, or that ends early, is put aside as "<file>.damaged" and the backup takes its
+## place at once, so the next save builds on it. Sections and keys this build does not know (a newer version wrote them)
+## are kept when it saves.
 
 const HEAD := "file"               # first section of the file: {keys: how many values follow}
 
-## Why the last open() did not return the file itself: "" (it did), "missing", "restored" (from the backup) or "lost".
+## What the last open() found: "" (the file, or a newer one whose writing was finished but for the rename), "missing",
+## "restored" (the file was damaged or gone, this is the backup: the state one save earlier) or "lost" (nothing readable).
+## The next open() or store() of any file overwrites it: read it at once.
 static var last := ""
 
 
@@ -18,18 +21,26 @@ static var last := ""
 static func open(path: String) -> ConfigFile:
 	last = ""
 	var cf := _read(path)
-	if cf != null:
-		return cf
+	return cf if cf != null else _mend(path)
+
+
+## The file itself is no good: puts it aside and the newest whole copy in its place. Sets `last`. Never null.
+static func _mend(path: String) -> ConfigFile:
 	var had := FileAccess.file_exists(path)
 	if had:
 		DirAccess.rename_absolute(path, path + ".damaged")
 		push_warning("%s is damaged: put aside as %s.damaged" % [path, path.get_file()])
-	# Without the file itself a finished .tmp is the newest there is: the app died between writing it and renaming it.
-	for spare: String in [path + ".tmp", path + ".bak"]:
-		cf = _read(spare, spare.ends_with(".tmp"))
-		if cf != null:
-			last = "restored"
-			return cf
+	# A finished .tmp is the newest there is: the app died between writing it and renaming it.
+	var cf := _read(path + ".tmp", true)
+	if cf != null:
+		DirAccess.rename_absolute(path + ".tmp", path)
+		return cf
+	cf = _read(path + ".bak")
+	if cf != null:
+		last = "restored"
+		if DirAccess.copy_absolute(path + ".bak", path + ".tmp") == OK:
+			DirAccess.rename_absolute(path + ".tmp", path)
+		return cf
 	last = "lost" if had else "missing"
 	return ConfigFile.new()
 
@@ -39,8 +50,8 @@ static func open(path: String) -> ConfigFile:
 static func store(path: String, values: Dictionary, owned: Array[String] = []) -> int:
 	var cf := _read(path)
 	var good := cf != null
-	if cf == null:
-		cf = ConfigFile.new()
+	if not good:                       # damaged since it was read
+		cf = _mend(path)
 	for section: String in owned:
 		if cf.has_section(section):
 			cf.erase_section(section)

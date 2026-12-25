@@ -500,6 +500,7 @@ func _show_title() -> void:
 	title.settings = settings
 	title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
 	title.live = activity.attract
+	title.note = UiText.SAVE_NOTE.get(progress.found, "")
 	title.aim_from(player.pos, opponent.pos if opponent else Vector3.ZERO)
 	var layer := CanvasLayer.new()
 	layer.name = "TitleLayer"
@@ -538,6 +539,7 @@ func leave_title(id: String = "") -> void:
 
 func _begin_play(id: String) -> void:
 	_paused = false
+	progress.found = ""              # the title has told it
 	if activity.attract:
 		activity.stop_attract(self, id)
 		_apply_settings()
@@ -591,6 +593,8 @@ func _add_coach() -> void:
 
 func _reset_progress() -> void:
 	progress.reset()
+	if title:
+		title.note = ""
 	load_scenario(scenario_id)
 	_refresh_menu()
 	if not title:

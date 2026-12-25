@@ -43,7 +43,7 @@ func _run() -> void:
 		g.free()
 	else:
 		await _singles(warnings)
-	await create_timer(0.5, true, false, true).timeout
+	AudioDirector.wait_for_mixer()
 	quit()
 
 

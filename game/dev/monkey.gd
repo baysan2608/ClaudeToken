@@ -6,6 +6,9 @@ extends Node
 ## can be repeated.
 ##   the long one: tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30
 ##   the short one: game/tests/game/run_game_tests.gd (part of tools/scripts/test_all.sh)
+## Pure chance hardly ever finishes a duel, so every BOUT_EVERY it goes for one through the menu and mostly keeps at it
+## until the result card has been answered (_bout); a run that did not get past a knockout, a second round, a result, a
+## rematch and the way on is itself a failure (MUST_SEE).
 ## It checks after every frame what must hold in any state (_look) and, back in the same quiet state once a minute,
 ## that nothing has piled up (_settle_and_count).
 
@@ -16,6 +19,17 @@ const MAX_TROUBLES := 12
 
 ## How much more there may be of something in the second half of a run than in the first.
 const ROOM := {"nodes": 6, "kept_nodes": 120, "objects": 500, "resources": 20, "memory_kb": 16384}
+
+const BOUT_EVERY := 1800           # frames from the end of one duel that was played through to the start of the next
+const BOUT_LIMIT := 7200           # one that takes longer than this is let go
+const STRAY := 0.03                # during it: the chance for each thing done to be any of the usual ones, calls and menus included
+## What every ten minutes must contain at least: seconds in a state (`visits`), and how often something came to pass
+## (`moments`). A run under four minutes must have seen a little of each.
+const MUST_SEE := {"duel intro": 8.0, "duel fight": 40.0, "duel ko": 8.0, "duel intro, later round": 3.0, "duel fight, later round": 12.0,
+	"duel result": 8.0, "lesson": 5.0, "title live": 5.0}
+const MUST_HAPPEN := {"knockout": 6, "a later round begins": 3, "duel decided": 3, "rematch": 1, "on from a duel": 1}
+const SHORT_SEE := {"duel fight": 3.0, "duel ko": 1.0, "duel fight, later round": 1.0, "duel result": 1.0}
+const SHORT_HAPPEN := {"knockout": 2, "a later round begins": 1, "duel decided": 1}
 
 const FREE := ["spar", "molten_exchange", "boulder", "lava_paths", "contest", "water_ice"]
 
@@ -28,6 +42,7 @@ var diary: PackedStringArray = []       # what was done last
 var counts: Array[Dictionary] = []
 var census: Array[Dictionary] = []      # kind of node -> how many, at the same moments
 var visits := {}                        # what the run came past: state -> frames
+var moments := {}                       # what came to pass, how often
 var with_lab := true
 var verbose := false
 
@@ -41,6 +56,13 @@ var _lab_until := 0
 var _quiet_since := 0                   # frame of the last touch or key
 var _next := 0
 var _settling := 0
+var _settle_at := SETTLE_EVERY
+var _bout := false                      # on the way to a duel, or in one, that is to be played to its end
+var _bout_at := 0                       # frame at which the next one is due
+var _bout_from := 0
+var _phase := ""                        # of the duel, a frame ago
+var _answered := ""                     # "rematch" or "on": pressed on a result card, the court has not changed yet
+var _answered_in := ""
 var _told := {}
 var _mem_peak := 0
 
@@ -91,6 +113,8 @@ func play(tree: SceneTree, minutes: float) -> PackedStringArray:
 	tree.root.add_child(self)
 	g.hub.force_touch_ui = true
 	g.hub._touch_wanted = true
+	g.hud.match_hud.again_pressed.connect(_on_answer.bind("rematch"))
+	g.hud.match_hud.next_pressed.connect(_on_answer.bind("on"))
 	if minutes > 4.0:
 		await _tour()
 	var until := int(minutes * 3600.0)
@@ -99,9 +123,14 @@ func play(tree: SceneTree, minutes: float) -> PackedStringArray:
 		frames += 1
 		_step()
 		_look()
-	if frames % SETTLE_EVERY != 0:
+	while _settling > 0:
+		await tree.process_frame
+	if counts.is_empty() or frames - int(counts[-1].at) > SETTLE:
 		await _settle_and_count()
 	_judge_counts()
+	if troubles.size() < MAX_TROUBLES:
+		for what in _missed(minutes):
+			_trouble("this run proves little: " + what)
 	_let_go()
 	_come_back()
 	tree.paused = false
@@ -199,12 +228,15 @@ func _step() -> void:
 		return
 	if _settling > 0:
 		return
-	if frames % SETTLE_EVERY == 0:
+	if frames >= _settle_at and not _bout:
+		_settle_at = frames + SETTLE_EVERY
 		_settle_and_count()
 		return
 	if frames < _next:
 		return
 	_next = frames + int(rng.randf_range(2.0, 34.0))
+	if _bout_goes_on():
+		return
 	var menu := g.hub.settings_panel.is_open()
 	var roll := rng.randf()
 	if menu or (g.title and not g.title.is_leaving()):
@@ -241,6 +273,129 @@ func _step() -> void:
 		_play_in_the_lab()
 	elif roll < 0.96:
 		_pad()
+
+
+# ------------------------------------------------------------------ a duel from the menu to the way on
+
+## One step towards the end of a duel. False: this time something else may happen.
+func _bout_goes_on() -> bool:
+	if not _bout:
+		if frames < _bout_at:
+			return false
+		_did("wants a duel")
+		_bout = true
+		_bout_from = frames
+		_leave_the_lab()
+		g.dev.set_quality_mode(2)
+	if frames - _bout_from > BOUT_LIMIT:
+		_did("gives the duel up")
+		_end_bout()
+		return false
+	if rng.randf() < STRAY:
+		return false
+	var sp := g.hub.settings_panel
+	var d := g.activity.duel if not g.activity.attract else null
+	if g.title and not g.title.is_leaving() and not sp.is_open():
+		_press("Practice")
+	elif sp.is_open() and d != null and d.phase != "result" and not sp.opened_from_title():
+		_press("Resume")
+	elif sp.is_open():
+		_pick_a_duel()
+	elif d == null:
+		if g.title == null:
+			_tap(g.hub.touch.get_layout().centers[TouchLayout.Id.PAUSE])
+			if not g.hub.controls_shown():
+				_key(KEY_ESCAPE, 2)
+	elif d.phase == "fight":
+		var roll := rng.randf()
+		if roll < 0.12 + d.t * 0.01:
+			_hurry()
+		elif roll < 0.8:
+			_use_a_control()
+		else:
+			_use_keys()
+	elif d.phase == "result":
+		_press("Again" if rng.randf() < 0.5 else "Next")
+	elif rng.randf() < 0.3:
+		_tap(_anywhere())
+	return true
+
+
+func _end_bout() -> void:
+	_bout = false
+	_bout_at = frames + BOUT_EVERY
+
+
+## A button by what it says or by its name; elsewhere on the screen if it is not there yet.
+func _press(what: String) -> void:
+	for b in _buttons():
+		if b.name == what or String(b.get("text")).to_lower() == what.to_lower():
+			_did("button '%s'" % what)
+			_tap(b.get_global_rect().get_center())
+			return
+
+
+func _pick_a_duel() -> void:
+	var sp := g.hub.settings_panel
+	if sp._page != SettingsPanel.Page.PRACTICE:
+		_press("Practice")
+		return
+	var open := _buttons().filter(func(b: BaseButton) -> bool: return b.name.begins_with("duel_"))
+	if open.is_empty():
+		_did("every duel open")
+		g.set_lab_mode(true)
+	else:
+		_press((open[rng.randi() % open.size()] as BaseButton).name)
+
+
+func _on_answer(what: String) -> void:
+	if g.activity._leaving and g.activity.duel != null:
+		_answered = what
+		_answered_in = g.scenario_id
+
+
+func _came_to_pass(what: String) -> void:
+	moments[what] = int(moments.get(what, 0)) + 1
+
+
+func _watch_the_duel() -> void:
+	var d := g.activity.duel if not g.activity.attract else null
+	var now := d.phase if d != null else ""
+	if now != _phase:
+		if now == "ko" and d.round_reason == "ko":
+			_came_to_pass("knockout")
+		elif now == "fight" and d.round_no > 1:
+			_came_to_pass("a later round begins")
+		elif now == "result":
+			_came_to_pass("duel decided")
+			_came_to_pass("duel won" if d.won() else "duel lost")
+		_phase = now
+	if _answered != "" and not g.activity._leaving:
+		if _answered == "rematch" and g.scenario_id == _answered_in and now == "intro" and d.round_no == 1:
+			_came_to_pass("rematch")
+		elif _answered == "on" and now != "result":
+			_came_to_pass("on from a duel")
+		_answered = ""
+		if _bout:
+			_end_bout()
+
+
+## What a run of this length should have come past and did not.
+func _missed(minutes: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	var short := minutes < 4.0
+	if minutes < 1.5:
+		return out
+	var see: Dictionary = SHORT_SEE if short else MUST_SEE
+	var happen: Dictionary = SHORT_HAPPEN if short else MUST_HAPPEN
+	var share := 1.0 if short else minutes / 10.0
+	for k: String in see:
+		if visits.get(k, 0) / 60.0 < see[k] * share:
+			out.append("%.1f s of '%s', %.1f wanted" % [visits.get(k, 0) / 60.0, k, see[k] * share])
+	for k: String in happen:
+		if moments.get(k, 0) < floorf(happen[k] * share):
+			out.append("'%s' %d times, %d wanted" % [k, moments.get(k, 0), floorf(happen[k] * share)])
+	return out
 
 
 func _anywhere() -> Vector2:
@@ -586,6 +741,7 @@ func _look() -> void:
 		if mem > _mem_peak + 7:
 			print("  memory %d -> %d MB [%s] %s; %s" % [_mem_peak, mem, _clock(), _state(), "; ".join(diary.slice(-3))])
 		_mem_peak = maxi(_mem_peak, mem)
+	_watch_the_duel()
 	var s := _state_word()
 	visits[s] = int(visits.get(s, 0)) + 1
 	var sp := g.hub.settings_panel
@@ -624,7 +780,7 @@ func _state_word() -> String:
 	if g.title:
 		return "title leaving" if g.title.is_leaving() else ("title live" if a.attract else "title still")
 	if a.duel != null:
-		return "duel " + a.duel.phase
+		return "duel " + a.duel.phase + (", later round" if a.duel.round_no > 1 and a.duel.phase in ["intro", "fight"] else "")
 	if a.lesson != null:
 		return "lesson done" if a.lesson.done() else "lesson"
 	if g.trial_info().active:

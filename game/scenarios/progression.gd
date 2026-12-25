@@ -21,6 +21,7 @@ var items := {}            # finished path items (lessons and duels): id -> true
 var medals := {}           # path item id -> best rank 1..3
 var best_time := {}        # path item id -> best seconds
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
+var found := ""             # what load_from() met (SaveFile.last): "restored" and "lost" are told on the title, once
 var _version := VERSION    # of the file, when that is newer
 
 
@@ -43,6 +44,7 @@ static func load_from(p: String = PATH) -> Progression:
 	var pr := Progression.new()
 	pr.path = p
 	var cf := SaveFile.open(p)
+	pr.found = SaveFile.last
 	for t: String in _words(_list(cf, "progress", "unlocked")):
 		pr.unlocked[t] = true
 	for c: String in _words(_list(cf, "progress", "done")):
@@ -100,6 +102,7 @@ func reset() -> void:
 	medals.clear()
 	best_time.clear()
 	lab_mode = false
+	found = ""
 	save()
 
 

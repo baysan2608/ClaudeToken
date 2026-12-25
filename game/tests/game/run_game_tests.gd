@@ -75,14 +75,14 @@ func _run() -> void:
 			fails.append("monkey, seed %d: %s" % [seed_no, bad])
 		_must(m.visits.size() >= 5 or minutes < 1.0, "the monkey saw %d kinds of state" % m.visits.size())
 		n += 1
-		print("  %s  monkey: %.1f minutes, %d kinds of state  (%d ms)" % ["ok   " if m.troubles.is_empty() else "FAIL ", m.frames / 3600.0, m.visits.size(), Time.get_ticks_msec() - began])
+		print("  %s  monkey: %.1f minutes, %d kinds of state, %s  (%d ms)" % ["ok   " if m.troubles.is_empty() else "FAIL ", m.frames / 3600.0, m.visits.size(), m.moments, Time.get_ticks_msec() - began])
 		m.free()
 	_clean()
 	print("")
 	for f in fails:
 		print("FAIL  ", f)
 	print("Game tests: %d tests, %d checks, %d failures" % [n, checks, fails.size()])
-	OS.delay_msec(AudioDirector.FADE_MS)      # or the sounds of the last game count as leaked
+	AudioDirector.wait_for_mixer()      # or the sounds of the last game count as leaked
 	quit(0 if fails.is_empty() else 1)
 
 
@@ -475,6 +475,64 @@ func test_progress_of_an_older_and_a_newer_version() -> void:
 	var cf := SaveFile.open(p)
 	_must(cf.get_value("season", "points", 0) == 120 and cf.get_value("progress", "future", 0) == 5 and cf.get_value("path", "version") == 9, "what a newer version added is still there after a save")
 	_must((cf.get_value("path", "items") as Array).has("les_earth"), "with what was earned since")
+
+
+func _damage(path: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[pa")
+	f.close()
+
+
+func test_newer_data_survives_a_restore() -> void:
+	var p := DIR + "progress.cfg"
+	SaveFile.remove(p)
+	SaveFile.store(p, {"path": {"items": ["les_move"]}, "future": {"gold": 7}})
+	SaveFile.store(p, {"path": {"items": ["les_move", "les_earth"]}})
+	_damage(p)
+	var pr := Progression.load_from(p)
+	_must(pr.found == "restored" and pr.items.has("les_move"), "the backup is read (%s)" % pr.found)
+	_must(FileAccess.get_file_as_string(p).contains("gold") and SaveFile.open(p) != null and SaveFile.last == "", "and stands in the file's place at once")
+	pr.save()
+	_must(SaveFile.open(p).get_value("future", "gold", 0) == 7, "what a newer version wrote is still there after the next save")
+	# Damaged between reading and writing.
+	SaveFile.store(p, {"path": {"items": ["les_move"]}})
+	DirAccess.remove_absolute(p + ".damaged")
+	_damage(p)
+	_must(SaveFile.store(p, {"path": {"items": ["les_guard"]}}) == OK and FileAccess.file_exists(p + ".damaged"), "a damaged file is put aside, not overwritten")
+	var cf := SaveFile.open(p)
+	_must(cf.get_value("path", "items") == ["les_guard"] and cf.get_value("future", "gold", 0) == 7, "the new save builds on the backup")
+	# An app that ended before the rename lost nothing.
+	DirAccess.rename_absolute(p, p + ".tmp")
+	_must(Progression.load_from(p).found == "" and FileAccess.file_exists(p) and not FileAccess.file_exists(p + ".tmp"), "a finished new file is taken over without a word")
+
+
+func test_title_tells_of_damaged_progress() -> void:
+	var p := DIR + "progress.cfg"
+	var was := g.progress
+	await _title()
+	_must(not _says("could not be read") and not _says("damaged"), "nothing to tell")
+	for lost: bool in [false, true]:
+		await _play("spar")
+		_some_progress(p)
+		_damage(p)
+		if lost:
+			_damage(p + ".bak")
+		g.progress = Progression.load_from(p)
+		GameSettings.load_from(DIR + "other.cfg")       # another file read since does not matter
+		g.open_title()
+		await _frames(3)
+		_must(_says("could not be read") if lost else _says("damaged"), "the title says so (%s)" % g.progress.found)
+		await _title()
+		await _play("spar")
+		await _title()
+		_must(not _says("could not be read") and not _says("damaged"), "once")
+	await _play("spar")
+	g.progress = was
+
+
+## The title's own words.
+func _says(what: String) -> bool:
+	return g.title.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.contains(what))
 
 
 func test_settings_and_tuning_survive_a_damaged_file() -> void:

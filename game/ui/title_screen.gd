@@ -54,6 +54,8 @@ var target := ""
 var fresh := false
 ## A demonstration duel runs behind this screen.
 var live := false
+## Words over the buttons (UiText.SAVE_NOTE), or "".
+var note := ""
 ## Where the two in the demonstration are now, set by Game every frame.
 var pair: Array[Vector3] = []
 ## CombatWorld.wall_hit: the walls the two have raised. Set by Game with `pair`.
@@ -456,6 +458,8 @@ func _build() -> void:
 	_box.position = Vector2(_rect.position.x + 1.0 * _u, 0)
 	_box.custom_minimum_size.x = 58.0 * _u
 	add_child(_box)
+	if note != "":
+		_box.add_child(MenuWidgets.label(note, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.WARN))
 	_add("Play" if fresh else "Continue", UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
 	_add("Training Path", UiStyle.Glyph.PATH, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PATH))
 	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))

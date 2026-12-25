@@ -32,8 +32,9 @@ func _go() -> void:
 	words.sort()
 	for w: String in words:
 		print("  %-32s %6.1f s" % [w, m.visits[w] / 60.0])
+	print("  came to pass: ", m.moments)
 	print("  more nodes than half way: ", m._what_grew())
 	print("%d troubles" % bad.size())
 	m.free()
-	OS.delay_msec(AudioDirector.FADE_MS)
+	AudioDirector.wait_for_mixer()
 	quit(1 if not bad.is_empty() else 0)

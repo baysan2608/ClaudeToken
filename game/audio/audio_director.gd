@@ -21,7 +21,7 @@ const DUCKS := {
 }
 const RIVAL_CHARGE_DB := 9.0      # a rival's charge loop is a warning, not the background it is for you
 const RIVAL_WAVE_DB := 9.0        # likewise a rival's lava wave, which can be walked into unseen
-const FADE_MS := 80                # the app ends: the mix thread needs a few rounds to let go of the sounds just stopped
+const MIXER_LIMIT_MS := 600        # wait_for_mixer() gives up: no driver is mixing
 const WARN_FOLEY_DB := -6.0       # footsteps, cloth and dashes step back while a warning plays
 
 var enabled := true
@@ -78,7 +78,22 @@ func _exit_tree() -> void:
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
 	if not _being_replaced():
-		OS.delay_msec(FADE_MS)
+		wait_for_mixer()
+
+
+## Holds the main thread until the mixer has let go of every sound stopped so far. To be called before the app ends, or what
+## those sounds were playing counts as leaked: a stopped sound is dropped in the next whole round of the mix, and a round
+## lasts 10 to 20 ms on a phone but 93 ms with the driver of headless runs. A round that is under way may be past the
+## sound already, so two are waited for.
+static func wait_for_mixer() -> void:
+	var rounds := 2
+	var began := Time.get_ticks_msec()
+	var was := AudioServer.get_time_since_last_mix()
+	while rounds > 0 and Time.get_ticks_msec() - began < MIXER_LIMIT_MS:
+		OS.delay_msec(1)
+		var since := AudioServer.get_time_since_last_mix()
+		rounds -= int(since < was)
+		was = since
 
 
 ## True when the game is freed while the app goes on (tests, tools), false when the app itself ends.

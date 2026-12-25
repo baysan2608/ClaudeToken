@@ -79,4 +79,5 @@ func _run() -> void:
 	for f in all_failures:
 		print("    ", f)
 	print("UI tests: %d tests, %d checks, %d failed tests, %d failures" % [total_tests, total_checks, failed_tests.size(), all_failures.size()])
+	AudioDirector.wait_for_mixer()
 	quit(0 if all_failures.is_empty() else 1)
