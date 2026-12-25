@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 (( FPS >= 10 )) || { echo "--fps must be >= 10" >&2; exit 2; }
-mkdir -p "$OUT"; rm -f "$OUT"/frame_*.jpg "$OUT"/sheet.jpg "$OUT"/movie.avi
+mkdir -p "$OUT"; rm -f "$OUT"/frame_*.jpg "$OUT"/still_*.jpg "$OUT"/sheet.jpg "$OUT"/movie.mp4
 SECS="${SPEC##*:}"
 LIMIT=$(( 90 + ${SECS%.*} * FPS * 2 ))
 [[ " ${EXTRA[*]:-} " == *" --quality="* ]] || EXTRA+=("--quality=2")
@@ -33,16 +33,24 @@ while :; do
   done
   sleep 1
 done
-timeout "$LIMIT" "$ROOT/tools/scripts/godot.sh" --render --resolution "$SIZE" --write-movie "$OUT/movie.avi" --fixed-fps "$FPS" \
-  -- "--autoplay=$SPEC" --stats "${EXTRA[@]}" >"$OUT/log.txt" 2>&1 9>&- || echo "capture exit $? (see $OUT/log.txt)"
+OUT="$(cd "$OUT" && pwd)"
+STEP=$(awk -v f="$FPS" -v e="$EVERY" 'BEGIN { n = int(f * e + 0.5); print (n < 1 ? 1 : n) }')
+(( MP4 )) && NTH=1 || NTH=$STEP     # a video needs every frame, stills only every STEP-th
+timeout "$LIMIT" "$ROOT/tools/scripts/godot.sh" --render --resolution "$SIZE" --fixed-fps "$FPS" --disable-vsync \
+  -- "--autoplay=$SPEC" "--shots=$OUT,$NTH" --stats "${EXTRA[@]}" >"$OUT/log.txt" 2>&1 9>&- || echo "capture exit $? (see $OUT/log.txt)"
 exec 9>&-
-ffmpeg -loglevel error -y -i "$OUT/movie.avi" -vf "fps=1/$EVERY" -q:v 3 "$OUT/frame_%03d.jpg"
+if (( MP4 )); then
+  ffmpeg -loglevel error -y -framerate "$FPS" -i "$OUT/frame_%03d.jpg" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
+    -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart "$OUT/movie.mp4"
+  k=0; i=0
+  for f in $(ls "$OUT"/frame_*.jpg | sort -V); do    # keep every STEP-th as a still
+    i=$((i + 1))
+    if (( i % STEP == 0 )); then k=$((k + 1)); mv -f "$f" "$OUT/$(printf 'still_%03d.jpg' $k)"; else rm -f "$f"; fi
+  done
+  for f in "$OUT"/still_*.jpg; do mv -f "$f" "${f/still_/frame_}"; done
+fi
 N=$(ls "$OUT"/frame_*.jpg | wc -l)
 ROWS=$(( (N + 2) / 3 )); (( ROWS <= 5 )) || ROWS=5   # the sheet holds at most 15 frames
-ffmpeg -loglevel error -y -i "$OUT/movie.avi" -vf "fps=1/$EVERY,scale=640:-2,tile=3x$ROWS" -frames:v 1 -q:v 4 "$OUT/sheet.jpg"
-if [[ $MP4 == 1 ]]; then
-  ffmpeg -loglevel error -y -i "$OUT/movie.avi" -an -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart "$OUT/movie.mp4"
-fi
-rm -f "$OUT/movie.avi"
+ffmpeg -loglevel error -y -i "$OUT/frame_%03d.jpg" -vf "scale=640:-2,tile=3x$ROWS" -frames:v 1 -q:v 4 "$OUT/sheet.jpg"
 grep -E "SCRIPT ERROR|SHADER ERROR|^ERROR: .*(shader|Shader)|\[stats\]|\[quality\]" "$OUT/log.txt" | sort | uniq -c | head -20 || true
 echo "$(ls "$OUT"/frame_*.jpg | wc -l) frames, sheet: $OUT/sheet.jpg"

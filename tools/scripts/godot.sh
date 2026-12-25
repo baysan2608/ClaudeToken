@@ -32,6 +32,6 @@ if [[ "${1:-}" == "--render" ]]; then
     exec "$GODOT_BIN" --path "$ROOT/game" "$@"
   fi
   export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
-  exec xvfb-run -a -s "-screen 0 1600x900x24" "$GODOT_BIN" --path "$ROOT/game" --audio-driver Dummy "$@"
+  exec xvfb-run -a -s "-screen 0 2800x2100x24" "$GODOT_BIN" --path "$ROOT/game" --audio-driver Dummy "$@"
 fi
 exec "$GODOT_BIN" --path "$ROOT/game" "$@"

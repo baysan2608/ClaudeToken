@@ -1,6 +1,6 @@
 extends SceneTree
 ## Screenshots of the running game with the dev panel, at the real window size
-## (tools/scripts/capture.sh records 1280x720 movies, which crops device sizes).
+## (capture.sh films the whole window; this one also sets density and notch).
 ##   tools/scripts/godot.sh --render --resolution 2532x1170 --fixed-fps 10 -s res://dev/shot_panel.gd -- \
 ##       --autoplay=flagship:9999 --touchui --devdpi=460 --out=/abs/dir --panels=fight,tuning
 ## Add --notch=1 to lay the panel out with an iPhone's landscape safe area.

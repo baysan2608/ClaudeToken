@@ -4,6 +4,7 @@ extends RefCounted
 ##   --cam=px,py,pz,lx,ly,lz[,fov]   fixed camera (position, look-at point)
 ##   --cam=orbit:who,dist,height,deg_per_s[,start_deg][,fov]   orbit "player" or "opponent"
 ##   --nohud                          hide HUD and touch UI
+##   --shots=dir,n                    save every n-th drawn frame at the full window size as dir/frame_NNN.jpg
 ##   --stats                          print draw calls / primitives / video memory at exit
 ## Used by tools/scripts/capture.sh. Never changes the simulation.
 
@@ -11,6 +12,9 @@ var fixed := false
 var orbit := ""
 var nohud := false
 var stats := false
+var shots_dir := ""
+var shots_every := 1
+var _shot_frames := 0
 var _p := PackedFloat64Array()
 var _t := 0.0
 var _frames := 0
@@ -37,6 +41,12 @@ static func from_args() -> CaptureTools:
 			used = true
 		elif a == "--nohud":
 			c.nohud = true
+			used = true
+		elif a.begins_with("--shots="):
+			var v := a.substr(8)
+			c.shots_dir = v.get_slice(",", 0)
+			c.shots_every = maxi(1, int(v.get_slice(",", 1)))
+			RenderingServer.frame_post_draw.connect(c._save_frame)
 			used = true
 		elif a == "--stats":
 			c.stats = true
@@ -73,6 +83,14 @@ func apply(g: Game, dt: float) -> void:
 		_prims += n
 		_draws_max = maxf(_draws_max, d)
 		_prims_max = maxf(_prims_max, n)
+
+
+func _save_frame() -> void:
+	_shot_frames += 1
+	if _shot_frames % shots_every != 0:
+		return
+	var img := (Engine.get_main_loop() as SceneTree).root.get_texture().get_image()
+	img.save_jpg("%s/frame_%03d.jpg" % [shots_dir, _shot_frames / shots_every], 0.93)
 
 
 func report() -> void:
