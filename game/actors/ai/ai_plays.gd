@@ -94,8 +94,9 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 0.65
 	match id:
 		"bolt":
-			var conductive := foe.wetness > 0.3 or Conduction.actor_surface_node(b.w, foe) != ""
-			k *= 5.0 if conductive else (1.0 if not b.cfg.elements.has(Sim.Element.WATER) else 0.35)
+			# Best while they stand in what carries it; whoever makes the water themselves keeps the bolt for that.
+			var water := bool(b.cfg.elements.has(Sim.Element.WATER))
+			k *= 5.0 if Conduction.actor_surface_node(b.w, foe) != "" else ((1.2 if water else 5.0) if foe.wetness > 0.3 else (0.2 if water else 1.0))
 			if Conduction.actor_surface_node(b.w, b.me) != "":
 				k *= 0.05             # never while standing on the same conductor
 		"lance", "stream", "lash":
@@ -190,7 +191,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			if b.nav.room(side, 4.0) < b.nav.room(-side, 4.0):
 				side = -side
 			b.dash((side + (foe.pos - b.me.pos).normalized() * 0.35).normalized())
-			b.chain("stone" if b.rng.randf() < 0.35 and not walled(foe) else "gust", 0.32)
+			b.chain("stone" if b.rng.randf() < 0.15 and not walled(foe) else "gust", 0.32)
 			return true
 		"updraft":
 			# Up and over: glide to a new angle, then land into a gust.
@@ -200,6 +201,11 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			b.chain("cyclone" if b.rng.randf() < 0.5 else "gust", 0.15)
 			return true
 	return false
+
+
+## A bolt off the end of another play: at the wet, or, for whoever makes the water, only at feet that stand in it.
+static func _carries(b: AiBrain, foe: ActorState) -> bool:
+	return Conduction.actor_surface_node(b.w, foe) != "" if b.cfg.elements.has(Sim.Element.WATER) else foe.wetness >= 0.3
 
 
 ## What naturally follows a play when the combo roll succeeds ("" = nothing).
@@ -218,12 +224,12 @@ static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> S
 		"flare": opts = ["flare", "blaze"]
 		"blaze": opts = ["flare"]
 		"gust": opts = ["cyclone", "gust", "flank"]
-		"cyclone": opts = ["stone", "rush"]
+		"cyclone": opts = ["rush", "gust"]
 	for o in opts:
 		if b.cfg.plays.has(o) and usable(b, o, foe):
 			var r: Array = DEFS[o].range
 			if dist >= float(r[0]) and dist <= float(r[1]):
-				if (o == "bolt" and foe.wetness < 0.3) or (o == "stone" and walled(foe)):
+				if (o == "bolt" and not _carries(b, foe)) or (o == "stone" and walled(foe)):
 					continue
 				return o
 	return ""

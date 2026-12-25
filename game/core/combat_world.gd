@@ -1755,8 +1755,9 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 			b.hit_set[a.id] = true
 			b.touch(a.id, "redirect", tick)
 			a.blocked_tick = tick
-			emit("perfect_deflect", {"actor": a.id, "body": b.id, "verb": "redirect" if b.is_stone() else "water_return", "kind": "stone" if b.is_stone() else "water"})
-			reward_turn(a, "redirect", b.id)
+			var verb := "redirect" if b.is_stone() else "water_return"
+			emit("perfect_deflect", {"actor": a.id, "body": b.id, "verb": verb, "kind": "stone" if b.is_stone() else "water"})
+			reward_turn(a, verb, b.id)
 			return
 		if perfect or (ge == Sim.Element.AIR and b.mass < 30.0):
 			var side := a.forward().cross(Vector3.UP).normalized()

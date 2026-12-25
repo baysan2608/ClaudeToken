@@ -116,7 +116,7 @@ func update_radius() -> void:
 
 
 func update_radius_puddle() -> void:
-	radius = clampf(sqrt(mass / (PI * 10.0)), 0.3, 2.2)
+	radius = clampf(0.35 * pow(mass, 1.0 / 3.0), 0.3, 2.2)     # more water lies deeper too: 4 kg 0.56 m, 14 kg 0.84 m
 
 
 func wall_damage_add(x: float) -> void:

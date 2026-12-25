@@ -102,9 +102,9 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	var cone := float(d.heavy_cone) if heavy else float(d.cone)
 	var knock := float(d.heavy_knock) if heavy else float(d.knock)
 	var dir: Vector3 = inst.data.face
-	w.emit("gust", {"actor": a.id, "dir": dir, "range": rng_m, "heavy": heavy})
 	if heavy and _breaks_on_stone(w, a, inst, dir, rng_m, cone):
 		return
+	w.emit("gust", {"actor": a.id, "dir": dir, "range": rng_m, "heavy": heavy})
 	for t in w.actors_in_cone(a, dir, rng_m, cone):
 		w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id,
 			"damage": d.heavy_damage if heavy else d.damage, "balance": d.heavy_balance if heavy else d.balance,
@@ -157,7 +157,10 @@ static func _breaks_on_stone(w: CombatWorld, a: ActorState, inst: ActionInst, di
 			continue
 		if not w.arena.has_los(a.chest(), t.chest()):
 			continue
+		# Two winds, so that what is seen is what happens: one that ends at the wall ("broken"), and one that goes home.
+		w.emit("gust", {"actor": a.id, "dir": dir, "range": maxf(0.6, to.length() - ActCommon.WALL_DIST - 0.2), "heavy": true, "broken": true})
 		w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "wind", "kind": "air"})
+		w.emit("gust", {"actor": t.id, "dir": -to.normalized(), "range": to.length(), "heavy": true, "returned": true})
 		w.reward_turn(t, "wind")
 		t.blocked_tick = w.tick
 		inst.data["recoil"] = CombatWorld.RECOIL

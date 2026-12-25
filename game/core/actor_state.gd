@@ -33,6 +33,7 @@ var elements := [true, true, true, true]
 var kit := {}
 var max_control_mass := 80.0
 var boons := {}              # rule changes won in the Gauntlet (Gauntlet.BOONS): id -> true
+var met_at := -1.0           # a fight of the Gauntlet: how hard the rival takes them, 0 to 2 with steps between (Rivals.ai_cfg_at); -1: as chosen
 
 var action: ActionInst = null
 var stun := 0.0              # hitstun / stagger remaining

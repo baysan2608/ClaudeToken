@@ -13,7 +13,8 @@ extends RefCounted
 
 const EXPECTED := 0.4         # share of the reaction time saved when the blow has been seen coming
 const FIRST_STRIKE := Vector2(1.0, 1.8)    # s after "Fight" (Standard, Expert)
-const SOAKED_BOLT_S := 7.0                 # between two bolts at somebody who is wet
+const SOAKED_BOLT_S := 9.0                 # between two bolts at somebody who is wet
+const STORM_BOLT_S := 4.0                  # ... at somebody who stands in what carries the current
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -66,6 +67,7 @@ var _wall_t := -1e9
 var _bolt_t := -1e9
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
+var _on_wet := INF         # since when the foe has been standing in something that carries a current
 var _dash_id := 0          # the foe's last dash at me, and when I will have understood it
 var _dash_at := INF
 var _dashed := false       # a dash is part of the play in progress
@@ -109,6 +111,9 @@ func _init(world: CombatWorld, actor: ActorState, config: Dictionary = {}, seed_
 ## their own comes after a breath the player can use (longer on Relaxed). Answers are not held back.
 func begin_round() -> void:
 	asleep = false
+	for a in w.actors:
+		if a.team != me.team and a.met_at >= 0.0 and cfg.has("rival"):
+			cfg.merge(Rivals.ai_cfg_at(cfg.rival, a.met_at), true)      # a fight of the Gauntlet
 	_seen.clear()
 	_decided.clear()
 	_bolts.clear()
@@ -128,6 +133,8 @@ func begin_round() -> void:
 	plan = ""
 	last_play = ""
 	errand = Vector3(INF, 0, 0)
+	errand_body = -1
+	_errands = 0
 	_chain = ""
 	_spent = ""
 	_end_guard = false
@@ -143,6 +150,7 @@ func begin_round() -> void:
 	_press_on = false
 	_dashed = false
 	_dash_at = INF
+	_on_wet = INF
 	_catching = false
 	_mine = -1
 	_phrase = 1
@@ -778,7 +786,7 @@ func _weighted(options: Dictionary) -> String:
 
 
 func _answer_projectile(b: MatBody, tti: float) -> String:
-	if rng.randf() < float(cfg.lapse):
+	if rng.randf() < float(cfg.get("flight", cfg.lapse)):
 		_count("lapse")
 		return "none"
 	var opts := {}
@@ -1049,6 +1057,9 @@ func _fight(foe: ActorState) -> void:
 		if plan == "":
 			debug_state = "breathe"
 			return
+	if _storm_can_find(foe, dist):
+		plan = "bolt"
+		_next_attack = minf(_next_attack, _t)
 	debug_state = "plan " + plan
 	if _t >= _empty_at:
 		_empty_at = INF
@@ -1069,6 +1080,8 @@ func _fight(foe: ActorState) -> void:
 func _commit(id: String, foe: ActorState, dist: float) -> void:
 	errand = Vector3(INF, 0, 0)
 	errand_body = -1
+	if id != plan:
+		_errands = 0                 # a follow-up of its own, not another walk for the plan
 	if not AiPlays.start(self, id, foe):
 		_next_attack = _t + 0.2
 		plan = ""
@@ -1117,8 +1130,23 @@ func _after_play(foe: ActorState, dist: float) -> void:
 		_next_attack = maxf(_next_attack, _open_until + 0.05)
 
 
+## Whoever has the bolt waits for this: they stand in what carries a current, and I don't. Seen after the
+## usual delay; the crackle and its beat still give them the time to step off.
+func _storm_can_find(foe: ActorState, dist: float) -> bool:
+	if not cfg.plays.has("bolt") or Conduction.actor_surface_node(w, foe) == "":
+		_on_wet = INF
+		return false
+	if _on_wet == INF:
+		_on_wet = _t
+	if _t - _on_wet < float(cfg.reaction) or _t < _open_until or Conduction.actor_surface_node(w, me) != "" or not AiPlays.usable(self, "bolt", foe):
+		return false
+	var r: Array = AiPlays.DEFS.bolt.range
+	return dist >= float(r[0]) and dist <= float(r[1]) and w.los(me.chest(), foe.chest())
+
+
 func _pick_plan(foe: ActorState, dist: float) -> void:
 	_plan_t = 0.0
+	_errands = 0
 	var opts := {}
 	for id in cfg.plays:
 		if AiPlays.usable(self, id, foe):
@@ -1237,7 +1265,7 @@ func bolt_phase() -> int:
 
 ## One bolt in each third of their health; whoever fights with water as well (Warden) may ask again when the foe stands wet.
 func bolt_used(soaked: bool = false) -> bool:
-	return _t < _started + NO_BOLT_S or (_bolts.has(bolt_phase()) and not (soaked and _t - _bolt_t > SOAKED_BOLT_S))
+	return _t < _started + NO_BOLT_S or (_bolts.has(bolt_phase()) and not (soaked and _t - _bolt_t > (SOAKED_BOLT_S if _on_wet == INF else STORM_BOLT_S)))
 
 
 ## Seconds since the last wall that was raised as a move of its own.

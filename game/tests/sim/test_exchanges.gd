@@ -55,6 +55,7 @@ func test_turning_their_matter_pays() -> void:
 	check(at.size() >= 3, "a wall in time turns the stone (%s)" % [at])
 	var t := h.last_event("turned")
 	check(int(t.get("actor", -1)) == p.id and float(t.get("focus", 0.0)) == CombatWorld.TURN_FOCUS, "and pays Focus: %s" % t)
+	check(t.get("verb", "") == "redirect", "under its own name")
 	# An ordinary block pays nothing.
 	_setup(F, E, 9.0)
 	_guarded("attack", 1, 4)
@@ -66,6 +67,7 @@ func test_water_answers_water() -> void:
 	var at := _window(W, W, 9.0, 34, "water_return")
 	check(at.size() >= 3, "a shield in time sends the lance back (%s)" % [at])
 	base = h.w.water_mass()
+	check(h.last_event("turned").get("verb", "") == "water_return", "named as what it is: %s" % h.last_event("turned"))
 	check(h.events("hit").any(func(e: Dictionary) -> bool: return e.actor == o.id), "and it strikes whoever threw it")
 	check(not h.events("hit").any(func(e: Dictionary) -> bool: return e.actor == p.id), "not whoever sent it back")
 	h.step(300)
@@ -142,6 +144,12 @@ func test_a_cyclone_breaks_on_a_wall_raised_in_time() -> void:
 	var mine := h.events("hit").filter(func(e: Dictionary) -> bool: return e.actor == o.id)
 	check(mine.size() == 1 and is_equal_approx(float(mine[0].damage), ActAir.WIND_BACK * float(Moves.DEFS.air_attack.heavy_damage)), "its share comes home once: %s" % [mine])
 	check(p.health == Sim.HEALTH_MAX, "whoever raised the wall is unhurt")
+	# What is drawn follows these two: one wind that ends at the wall, and one from there back to its owner.
+	var winds := h.events("gust")
+	check(winds.size() == 2, "two winds are sent (%d)" % winds.size())
+	if winds.size() == 2:
+		check(winds[0].actor == o.id and winds[0].get("broken", false) and float(winds[0].range) < p.pos.distance_to(o.pos) - ActCommon.WALL_DIST, "theirs stops short of the wall: %s" % winds[0])
+		check(winds[1].actor == p.id and winds[1].get("returned", false) and (winds[1].dir as Vector3).dot((o.pos - p.pos).normalized()) > 0.9, "the other goes home: %s" % winds[1])
 	# A gust, a wall that has stood for a while, another element: nothing of the kind.
 	check(_window(E, A, 4.0, 1, "wind").is_empty(), "a gust is no cyclone")
 	check(_window(W, A, 4.0, 30, "wind").is_empty(), "a shield is no wall")
@@ -199,6 +207,26 @@ func test_rivals_walk_to_where_their_plan_reaches() -> void:
 			var band := ai._band()
 			var r: Array = AiPlays.DEFS[id].range
 			check(band.x < band.y and band.x < float(r[1]) and band.y <= float(r[1]) and band.y > float(r[0]), "%s from %s: stands at %s, reaches %s" % [id, range_, band, r])
+
+
+## The walks allowed for one plan are that plan's: a new plan or a new round starts with all of them.
+func test_an_errand_ends_with_its_plan() -> void:
+	_setup(E, F, 10.0)
+	var ai := AiBrain.new(h.w, o, Rivals.ai_cfg("ember", 1), 3)
+	ai._errands = 2
+	ai.errand_body = 7
+	ai.begin_round()
+	check(ai._errands == 0 and ai.errand_body == -1, "a new round knows nothing of the last one's walk")
+	ai._errands = 2
+	ai._pick_plan(p, 6.0)
+	check(ai._errands == 0, "nor a new plan of the old one's")
+	# A play of its own at the end of another (a chain) is not one more walk for the plan either.
+	var far := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, o.pos + Vector3(-5.5, 0.3, 0), "test")
+	o.focus = 90.0
+	ai.plan = "flare"
+	ai._errands = 2
+	ai._commit("melt", p, 8.0)
+	check(ai.errand.x != INF and ai.errand_body == far.id and ai._errands == 1, "it may still walk to its stone (%s, %d)" % [ai.errand, ai._errands])
 
 
 ## Nobody loses health without something that says why, and nobody is held longer than a chain may last.

@@ -88,9 +88,9 @@ const DEFS := {
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
 			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95,
-			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 0.7},
+			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 0.4},
 			"answers": {"gust": 5.0, "dodge": 2.5}, "waves": {"updraft": 4.0, "dodge": 2.0},
-			"close": 0.5, "openings": 0.6}},
+			"close": 0.9, "openings": 0.6}},
 	"warden": {
 		"name": "Warden", "outfit": "warden",
 		"line": "Keeper of the Cistern. Soaks the ground you stand on, then asks the storm to find you.",
@@ -103,7 +103,7 @@ const DEFS := {
 		"entrance": [[0.1, 0.85, 1, "tech"], [0.85, 1.1, 1, "guard"], [1.2, 2.1, 2, "attack"]],
 		"mind": {
 			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65,
-			"plays": {"lance": 2.0, "recall": 1.6, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 3.6, "melt": 2.4,
+			"plays": {"lance": 2.0, "recall": 1.6, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 2.8, "melt": 2.4,
 				"absorb": 6.5, "refill": 3.0},
 			"answers": {"magma": 2.4, "scorch": 1.5, "catch": 1.5, "mirror": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
 			"close": 0.7, "openings": 0.6}},
@@ -111,21 +111,23 @@ const DEFS := {
 
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
 ## warn: seconds between the first sign of a quick strike (flare, gust, lash) and its blow. What the move's own start-up does
-##   not fill they spend planted in a ready stance, with a sound of its own; 0 = nothing but the start-up (0.10 to 0.16 s).
+##   not fill they spend planted in a ready stance, with a sound of its own. Never under 0.30: a hand needs that much, on Expert too.
 const LEVELS := [
 	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3, "mercy": 1.2, "warn": 0.5, "beat": 0.55},
 	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.37, "beat": 0.4},
-	{"reaction": 0.26, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.0, "beat": 0.28},
+	{"reaction": 0.26, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.32, "beat": 0.28},
 ]
 
 ## The climb: each rival's own share of the level, times the values above, so that the path gets harder in its order at
 ## every level. Judgement and rhythm only, as in LEVELS; docs/BALANCE.md says what it was measured with.
+##   flight      lapses with something that flies, as a share of the other lapses (Vane on Standard: somebody who has nothing but stones to
+##               throw must be able to hit her)
 const PITCH := {
-	"mason": [{"openings": 1.5, "tempo": 1.3, "lapse": 1.3}, {"lapse": 1.4, "openings": 1.6, "counter": 0.75}, {"lapse": 3.0, "openings": 2.0, "tempo": 1.2, "counter": 0.85}],
-	"tide": [{}, {"lapse": 1.2, "openings": 1.3}, {"lapse": 4.5, "openings": 2.4, "tempo": 1.45, "counter": 0.8}],
-	"ember": [{}, {"lapse": 1.35, "openings": 1.7, "tempo": 1.35, "combo": 0.85}, {"lapse": 3.5, "openings": 2.4, "tempo": 1.6, "counter": 0.85}],
-	"vane": [{}, {"lapse": 1.4, "tempo": 0.68, "openings": 0.8}, {"lapse": 2.5, "openings": 1.8, "tempo": 1.3, "counter": 0.85}],
-	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.2, "tempo": 0.85}],
+	"mason": [{"openings": 1.5, "tempo": 1.3, "lapse": 1.3}, {"lapse": 1.4, "flight": 1.25, "openings": 1.6, "counter": 0.75}, {"lapse": 2.4, "flight": 2.6, "openings": 2.0, "tempo": 1.12, "counter": 0.85}],
+	"tide": [{}, {"lapse": 1.35, "openings": 1.7, "tempo": 1.1}, {"lapse": 4.2, "flight": 1.75, "openings": 2.5, "tempo": 1.45, "counter": 0.8}],
+	"ember": [{}, {"lapse": 1.12, "openings": 1.45, "tempo": 1.36, "combo": 0.85}, {"lapse": 1.6, "flight": 3.4, "openings": 1.3, "tempo": 1.2, "counter": 0.9}],
+	"vane": [{"lapse": 1.3}, {"lapse": 0.98, "flight": 1.95, "tempo": 0.57, "openings": 0.4, "warn": 1.25}, {"lapse": 3.5, "flight": 2.2, "openings": 0.7, "tempo": 0.95, "counter": 0.75, "combo": 0.75}],
+	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.4, "flight": 2.4, "tempo": 0.85}],
 }
 
 
@@ -159,7 +161,28 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 	cfg["warn"] = lv.warn
 	cfg["beat"] = lv.beat
 	var pitch: Dictionary = (PITCH[id] as Array)[cfg.level] if PITCH.has(id) else {}
+	cfg["flight"] = 1.0
 	for k: String in pitch:
 		cfg[k] = float(cfg[k]) * float(pitch[k])
+	cfg["flight"] = float(cfg.flight) * float(cfg.lapse)
 	cfg["aggression"] = cfg.risk
+	return cfg
+
+
+## The same between two levels (0.0 to 2.0): every number of judgement and rhythm lies that far from one to the next. Only the Gauntlet
+## asks for it. Mercy, a way of behaving rather than a number, stays up to the middle.
+static func ai_cfg_at(id: String, at: float) -> Dictionary:
+	var lo := clampi(floori(at), 0, LEVELS.size() - 1)
+	var cfg := ai_cfg(id, lo)
+	var k := clampf(at - lo, 0.0, 1.0)
+	if k <= 0.0 or lo >= LEVELS.size() - 1:
+		return cfg
+	var hi := ai_cfg(id, lo + 1)
+	for key: String in cfg:
+		if cfg[key] is float:
+			cfg[key] = lerpf(cfg[key], hi[key], k)
+	for key: String in ["level", "rhythm"]:
+		cfg[key] = roundi(lerpf(float(cfg[key]), float(hi[key]), k))
+	if k > 0.5:
+		cfg["mercy"] = hi.mercy
 	return cfg
