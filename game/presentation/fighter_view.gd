@@ -21,6 +21,7 @@ const STANCES: Array[String] = ["stance_earth", "stance_water", "stance_fire", "
 const LOD_NEAR := 22.0                # m to the camera: beyond this no feet, look-at or cloth
 const LOD_FAR := 40.0                 # beyond this plain clips only (rig off)
 const LOD_DUMMY := 11.0               # practice dummies drop to the reduced level already here
+const MESH_DETAIL := [0.35, 0.8, 1.0]  # by quality tier: below 1 the coarser meshes come in sooner
 const BEHIND := 3.0                   # m: fighters further than this behind the camera are reduced
 const RELAX_AFTER := 4.0              # s without an opponent before the fighting stance relaxes
 const THREAT_SCAN := 3                # frames between threat scans
@@ -29,14 +30,22 @@ const SETTLE_FROM := 0.8              # share of an attack clip after which its 
 const GUST_WINDUP := 0.24              # s into air_gust: arms drawn back, held while charging
 const SETTLE_TIME := 0.24             # s
 const FALL_SPIN := 0.34               # s of the knockdown clip in which the body is spun to face the blow
-const RISE_TURN := Vector2(0.42, 0.98)   # share of the getup clip in which it turns back: feet under it, never lying
+const FROM_BEHIND := 0.3              # blow along the facing by more than this: thrown forward, onto the hands
+## How the body gets back to facing the fight. x..y: share of the clip in which most of the turn happens, while the
+## clip holds the feet off the floor; z: from here the feet carry the body (and step the rest of the turn).
+const RISE_TURN := {"getup": Vector3(0.13, 0.46, 0.41), "getup_fwd": Vector3(0.20, 0.60, 0.56)}
+const RISE_FREE := 0.82               # part of the turn made before the feet are down
+const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
+const BLINK_TIME := 0.15              # s
+const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
 const CONTACT_HOLD := 0.30            # playback speed of a jab held out at contact
 const DEFAULT_OUTFIT := "player"
+const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair"]   # order of the shader's tints
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
 ## detected by comparing numbers, so nothing is allocated per frame.
-enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT }
+enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT, POSE }
 
 var actor_id := -1
 var ap: AnimationPlayer
@@ -48,6 +57,7 @@ var outfit := ""
 var rig: FighterAnimRig = null
 var is_dummy := false
 var lod := 0
+var _mesh_tier := -1                   # quality the meshes are set to
 
 var _cur := ""
 var _cur_key := -1
@@ -62,6 +72,8 @@ var _hand_l := -1
 var _lean := 0.0
 var _fallback_parts := {}
 var _mats := {}                       # slot name + source material id -> this fighter's material
+var _surfaces := {}                   # shared ShaderMaterial of the model -> this fighter's copy
+var _faces: Array[ShaderMaterial] = []   # those with eyes on them (blink, gaze)
 var _outfit_meshes: Array[MeshInstance3D] = []
 
 # ---- runtime layer inputs
@@ -86,6 +98,14 @@ var _fall_from := 0.0                 # ... where the turn started
 var _fall_to := 0.0                   # ... and where it ends (the body faces where the blow came from)
 var _fall_k := 0.0                    # 0 = straight back .. 1 = from the side or behind
 var _down := false                    # falling, lying or getting up
+var _fall_clip := "knockdown"         # ... and the clips for it (backward or forward)
+var _rise_clip := "getup"
+var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
+var _to_camera := 0.0                 # 1 = the model is turned toward the camera
+var _camera_turn := false
+var _blink_t := 2.0
+var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
+var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
 var _settling := false                # the action is recovering but its clip is done: back into the stance
@@ -114,6 +134,7 @@ func setup(id: int, palette: Dictionary) -> void:
 		_collect_outfits(model)
 		_show_default_outfit()
 		_recolor(model)
+		_tint()
 		if skel:
 			_hand_r = skel.find_bone("hand.R")
 			_hand_l = skel.find_bone("hand.L")
@@ -132,6 +153,9 @@ func setup(id: int, palette: Dictionary) -> void:
 			if not rig.is_rig_ready():
 				rig.free()
 				rig = null
+			else:
+				rig.ground_shadow = FighterGroundShadow.new()
+				add_child(rig.ground_shadow)
 	else:
 		_build_fallback()
 	if "--animdebug" in OS.get_cmdline_user_args():
@@ -150,13 +174,22 @@ func _find(n: Node, cls: String) -> Node:
 
 # ------------------------------------------------------------------ look: colours and outfits
 
-## Tints every mesh of the model (base body and all outfits, shown or not). Materials are matched by
-## slot name (skin, cloth_main, cloth_accent, wraps, hair) and shared between this fighter's meshes.
+## Tints every mesh of the model. The merged surfaces (fighter_surface.gdshader) take one tint per slot; plain materials are
+## matched by slot name (skin, cloth_main, cloth_accent, wraps, hair). Materials are shared between this fighter's meshes.
 func _recolor(n: Node) -> void:
 	var mi := n as MeshInstance3D
 	if mi != null and mi.mesh != null:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		for i in mi.mesh.get_surface_count():
+			var sm := mi.mesh.surface_get_material(i) as ShaderMaterial
+			if sm != null:
+				var own: ShaderMaterial = _surfaces.get(sm)
+				if own == null:
+					own = sm.duplicate() as ShaderMaterial
+					_surfaces[sm] = own
+					if sm.get_shader_parameter("eye_axes") != null:
+						_faces.append(own)
+				mi.set_surface_override_material(i, own)
+				continue
 			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
 			if m == null or not colors.has(m.resource_name):
 				continue
@@ -173,8 +206,19 @@ func _recolor(n: Node) -> void:
 		_recolor(c)
 
 
+func _tint() -> void:
+	if _surfaces.is_empty():
+		return
+	var t := PackedColorArray((_surfaces.keys()[0] as ShaderMaterial).get_shader_parameter("tint")).duplicate()
+	for i in SLOTS.size():
+		t[i] = colors.get(SLOTS[i], t[i])
+	for m: ShaderMaterial in _surfaces.values():
+		m.set_shader_parameter("tint", t)
+
+
 func set_accent(c: Color) -> void:
 	colors["cloth_accent"] = c
+	_tint()
 	if model:
 		for key: String in _mats:
 			if key.begins_with("cloth_accent:"):
@@ -258,11 +302,15 @@ func snap(a: ActorState) -> void:
 	_fall_yaw = 0.0
 	_fall_to = 0.0
 	_down = false
+	_end_pose()
+	_one_shot_t = 0.0
+	_to_camera = 0.0
 	_deflect_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
 	if model:
 		model.rotation.y = 0.0
+		model.position = Vector3.ZERO
 	if rig:
 		rig.stance = a.element + 1
 		rig.floor_y = a.pos.y
@@ -284,27 +332,46 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 
 
 func play_one_shot(clip: String, dur: float = 0.35) -> void:
+	_pose = ""
+	_camera_turn = false
 	_one_shot = clip
 	_one_shot_t = dur
 	_cur_key = -1
 
 
-## Round-end poses. Each plays the first of its clips that the model has and returns its length;
-## with none of them it does nothing and returns 0 (the fighter keeps its stance).
-func play_victory() -> float:
-	return _play_first(["victory", "win", "bow"])
+## Presentation poses: clips the simulation knows nothing about. Each returns the length of its clip, or 0 when the
+## model has none (or the body is on the floor): the fighter then simply keeps its stance. Win and defeat are held
+## until the next one-shot, a new action, or snap() (round reset).
+##   victory  wins, squares up to the camera (face_camera)      victory_hold  breathes there
+##   defeat   sinks onto one knee                               defeat_hold   gets the breath back
+##   entrance_<rival id>  a flourish that starts and ends in the rival's own stance
+func play_victory(face_camera: bool = true) -> float:
+	var d := _play_first(["victory", "win", "bow"], "victory_hold")
+	_camera_turn = d > 0.0 and face_camera
+	return d
 
 
 func play_defeat() -> float:
-	return _play_first(["defeat", "kneel", "lose"])
+	return _play_first(["defeat", "kneel", "lose"], "defeat_hold")
 
 
-func _play_first(names: Array[String]) -> float:
+func play_entrance(rival_id: String) -> float:
+	return _play_first(["entrance_" + rival_id], "")
+
+
+func has_clip(clip: String) -> bool:
+	return ap != null and ap.has_animation(clip)
+
+
+func _play_first(names: Array[String], then: String) -> float:
+	if _down:
+		return 0.0
 	for c in names:
-		if ap != null and ap.has_animation(c):
+		if has_clip(c):
 			var looped := ap.get_animation(c).loop_mode != Animation.LOOP_NONE
 			var d := 3.0 if looped else _clip_len(c)
 			play_one_shot(c, d)
+			_pose = then if has_clip(then) else ""
 			return d
 	return 0.0
 
@@ -395,29 +462,37 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
 	_play(c, key, clampf(contact / maxf(remaining, 0.03), 0.5, 2.5), clampf(remaining * 0.42, 0.02, 0.07))
 
 
+func _end_pose() -> void:
+	_pose = ""
+	_camera_turn = false
+
+
 func _animate(a: ActorState, dt: float) -> void:
+	if _pose != "" and (a.stun > 0.0 or a.action != null):
+		_end_pose()
+		_one_shot_t = 0.0
 	if _one_shot_t > 0.0:
 		_one_shot_t -= dt
 		if _one_shot == "deflect":
 			_deflect_t = 0.0                            # already being shown: do not parry twice
-		_play(_one_shot, K.ONE_SHOT, 1.0, 0.05)
+		_play(_one_shot, K.ONE_SHOT, 1.0, 0.05 if _one_shot == "deflect" else 0.16)
 		return
 	if a.stun > 0.0:
 		match _stun_pose(a):
 			"knockdown":
-				_play("knockdown", K.KNOCKDOWN, 1.0, 0.05)
+				_play(_fall_clip, K.KNOCKDOWN, 1.0, 0.05)
 				_fade_reaction(lerpf(0.30, FALL_SPIN * 1.7, _fall_k), lerpf(0.05, FALL_SPIN * 1.1, _fall_k))
 			"getup":
-				_play("getup", K.GETUP, _clip_len("getup") / 0.75, 0.1)
+				_play(_rise_clip, K.GETUP, _clip_len(_rise_clip) / 0.75, 0.1)
 				_fade_reaction(0.45, 1.0)
 			"rise":
-				var left := _clip_len("getup") * (1.0 - _clip_share()) if _cur == "getup" else _clip_len("getup")
-				# In a hurry the time is saved on the floor and at the end, not while the torso swings up.
+				var left := _clip_len(_rise_clip) * (1.0 - _clip_share()) if _cur == _rise_clip else _clip_len(_rise_clip)
+				# In a hurry the time is saved in the crouch and at the end, not while the torso swings up and the legs drive.
 				var pace := left / maxf(a.stun, Sim.DT)
 				var hurry := smoothstep(1.5, 3.0, pace)
-				var at := _clip_share() if _cur == "getup" else 0.0
-				pace *= lerpf(1.0, 0.66 if at > 0.17 and at < 0.45 else 1.3, hurry)
-				_play("getup", K.GETUP, clampf(pace, 1.0, 4.5), 0.1)
+				var at := _clip_share() if _cur == _rise_clip else 0.0
+				pace *= lerpf(1.0, 0.74 if at < 0.27 or (at > 0.64 and at < 0.80) else 1.7, hurry)
+				_play(_rise_clip, K.GETUP, clampf(pace, 1.0, 4.5), 0.1)
 				_fade_reaction(0.45, 1.0)
 			"heavy":
 				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
@@ -438,6 +513,11 @@ func _animate(a: ActorState, dt: float) -> void:
 		return
 	var hv := Vector3(a.vel.x, 0, a.vel.z)
 	var spd := hv.length()
+	if _pose != "":
+		if spd < 0.6:
+			_play(_pose, K.POSE, 1.0, 0.2)
+			return
+		_end_pose()
 	if spd < 0.3:
 		_play(STANCES[a.element], K.GAIT, 1.0, 0.22, -1.0, true)
 		return
@@ -464,7 +544,7 @@ func _animate(a: ActorState, dt: float) -> void:
 func _stun_pose(a: ActorState) -> String:
 	if not _down or a.stun_kind == "knockdown" or a.stun_kind == "getup":
 		return a.stun_kind
-	return "knockdown" if a.stun > RISE_FAST and _cur == "knockdown" else "rise"
+	return "knockdown" if a.stun > RISE_FAST and _cur == _fall_clip else "rise"
 
 
 ## How far the current one-off clip is through (0..1; 1 once it has ended).
@@ -476,7 +556,7 @@ func _clip_share() -> float:
 
 ## Direction of the blow -> which recoil clip (true = from behind) and how far it is turned.
 func _aim_recoil(a: ActorState) -> bool:
-	var from_back := a.last_hit_dir.dot(a.forward()) > 0.3
+	var from_back := a.last_hit_dir.dot(a.forward()) > FROM_BEHIND
 	var d := a.last_hit_dir
 	_hit_yaw = 0.0
 	if d.x * d.x + d.z * d.z > 1e-4:
@@ -491,26 +571,49 @@ func _fade_reaction(from: float, to: float) -> void:
 		rig.react_w = smoothstep(from, to, _clip_share())
 
 
-## The knockdown clip falls backward. While it topples, the body is spun to face where the blow came
-## from (up to half a turn, from behind); all the while the reaction layer tips it along the blow
-## itself, whichever way it is facing. It keeps that heading on the floor and turns back only while
-## the feet carry it.
+## The knockdown clip falls backward, knockdown_fwd forward. While it topples, the body is spun (a quarter turn at
+## most) until that is the way the blow went; all the while the reaction layer tips it along the blow itself,
+## whichever way it is facing. It keeps that heading on the floor. Getting up it turns back about its own hips while
+## the feet are in the air, and the hips come back over the root as the legs take the weight.
 func _turn_fall(a: ActorState, dt: float) -> void:
 	var was := _fall_yaw
-	if _down and _cur == "knockdown":
-		_fall_yaw = lerpf(_fall_from, _fall_to, smoothstep(0.0, FALL_SPIN, _clip_share() * _clip_len("knockdown")))
-	elif _down and _cur == "getup":
-		_fall_yaw = _fall_to * (1.0 - smoothstep(RISE_TURN.x, RISE_TURN.y, _clip_share()))
+	var shift := Vector3.ZERO
+	if _down and _cur == _fall_clip:
+		_fall_yaw = lerpf(_fall_from, _fall_to, smoothstep(0.0, FALL_SPIN, _clip_share() * _clip_len(_fall_clip)))
+	elif _down and _cur == _rise_clip:
+		var u := _clip_share()
+		var turn: Vector3 = RISE_TURN[_rise_clip]
+		_fall_yaw = _fall_to * (1.0 - RISE_FREE * smoothstep(turn.x, turn.y, u) - (1.0 - RISE_FREE) * smoothstep(turn.y, 0.9, u))
+		var hips := Vector3(0, 0, LYING_HIPS[_rise_clip])
+		shift = (hips.rotated(Vector3.UP, _fall_to) - hips.rotated(Vector3.UP, _fall_yaw)) * (1.0 - smoothstep(turn.x, 0.8, u))
 	elif _fall_yaw != 0.0:
 		_fall_yaw *= exp(-13.0 * dt)
 		if absf(_fall_yaw) < 0.001:
 			_fall_yaw = 0.0
 	if a.stun <= 0.0:
 		_down = false
-	model.rotation.y = _fall_yaw
+	_turn_to_camera(dt)
+	model.rotation.y = _fall_yaw + _camera_yaw() * smoothstep(0.0, 1.0, _to_camera)
+	model.position.x = shift.x
+	model.position.z = shift.z
 	if rig != null and _down:
 		rig.reaction.yaw = _fall_to - _fall_yaw
 		rig.hits.turn(was - _fall_yaw)
+
+
+## A win pose faces the audience: the model (never the actor) turns to the camera, the feet stepping round under it.
+func _turn_to_camera(dt: float) -> void:
+	_to_camera = move_toward(_to_camera, 1.0 if _camera_turn else 0.0, dt / 0.7)
+
+
+func _camera_yaw() -> float:
+	if _to_camera <= 0.0 or not is_inside_tree():
+		return 0.0
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return 0.0
+	var to := cam.global_position - global_position
+	return wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
 
 
 ## Evade clip from the evade direction relative to the facing it started with, so the clip always
@@ -685,9 +788,9 @@ func _react_to_sim(a: ActorState) -> void:
 	_prev_health = a.health
 	_prev_balance = a.balance
 	if a.stun_kind == "knockdown" and a.stun > 0.0:
-		if not _down or _cur == "getup":
+		if not _down or _cur == _rise_clip:
 			_begin_fall(a)
-		if not _slammed and _cur == "knockdown" and _clip_share() * _clip_len("knockdown") > 0.55:
+		if not _slammed and _cur == _fall_clip and _clip_share() * _clip_len(_fall_clip) > 0.55:
 			_slammed = true
 			rig.hits.slam(0.9)
 
@@ -699,6 +802,11 @@ func _begin_fall(a: ActorState) -> void:
 	_fall_yaw = wrapf(_fall_yaw, -PI, PI)
 	_fall_from = _fall_yaw
 	_fall_to = _fall_yaw
+	var forward := a.last_result == "knockdown" and a.last_hit_dir.dot(a.forward()) > FROM_BEHIND and clips.has("knockdown_fwd") and clips.has("getup_fwd")
+	_fall_clip = "knockdown_fwd" if forward else "knockdown"
+	_rise_clip = "getup_fwd" if forward else "getup"
+	if forward:
+		to = -to
 	if a.last_result == "knockdown" and to.x * to.x + to.z * to.z > 0.01:
 		_fall_to += wrapf(atan2(to.x, to.z) - a.facing - _fall_yaw, -PI, PI)
 	_fall_k = clampf(absf(_fall_to - _fall_from) / (PI * 0.5), 0.0, 1.0)
@@ -741,9 +849,12 @@ func _compute_lod(a: ActorState) -> int:
 			l = 1
 		elif d > BEHIND and to.dot(-cam.global_transform.basis.z) < -0.2 * d:
 			l = 1
-	if _parent_game and int(_parent_game.get("quality")) == 0:
-		l = maxi(l, 1)
-	return l
+	var tier := int(_parent_game.get("quality")) if _parent_game else 2
+	if tier != _mesh_tier:
+		_mesh_tier = tier
+		for mi in _outfit_meshes:
+			mi.lod_bias = MESH_DETAIL[clampi(tier, 0, 2)]
+	return maxi(l, 1) if tier == 0 else l
 
 
 func _drive_rig(a: ActorState, dt: float) -> void:
@@ -755,9 +866,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	if lod >= 2:
 		if rig.active:
 			rig.active = false
+			rig.ground_shadow.visible = false
 			rig.reset()
 		return
 	rig.active = true
+	rig.ground_shadow.visible = true
 	rig.lod = lod
 	var world: CombatWorld = _parent_game.get("world") if _parent_game else null
 	rig.arena = world.arena if world else null
@@ -776,7 +889,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.world_vel = _vel_s
 	rig.local_vel = Vector2(_vel_s.dot(r), _vel_s.dot(f))
 	var inst := a.action
-	var free := a.grounded and inst == null and a.stun <= 0.0 and _one_shot_t <= 0.0
+	var free := a.grounded and inst == null and a.stun <= 0.0 and _one_shot_t <= 0.0 and _pose == ""
 	_settling = _is_settling(a)
 	var at_rest := free or _settling
 	if at_rest and not rig.loco_on:
@@ -812,7 +925,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	# ---- feet: on the ground in every pose that keeps them down
 	var lifts := inst != null and not _settling and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	# Getting up, the feet take over once they carry the body: turning back into the fight is stepped.
-	var down := a.stun > 0.0 and _down and not (_cur == "getup" and _clip_share() > RISE_TURN.x)
+	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
 	rig.ik_target_w = 1.0 if (a.grounded and not lifts and not down) else 0.0
 	rig.braced = inst != null and inst.id == "guard" and legs < 0.5
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)
@@ -839,6 +952,9 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	tired = maxf(tired, (1.0 - smoothstep(10.0, 40.0, a.health)) * 0.8)
 	rig.fatigue_target = tired if (at_rest or (inst != null and inst.id == "guard")) else tired * 0.25
 	rig.tick(dt)
+	if not _faces.is_empty():
+		_busy = a.stun > 0.0 or (inst != null and not _settling)
+		_animate_face(a, dt)
 	if AnimRigSettings.debug_draw:
 		if _debug_draw == null:
 			_debug_draw = AnimDebugDraw.new()
@@ -882,6 +998,13 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 	var w := 0.0
 	if off or lod > 0 or is_dummy:
 		pass
+	elif _camera_turn:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			rig.look_world = cam.global_position
+			w = 0.8 * _to_camera
+	elif _pose == "defeat_hold" or _one_shot_t > 0.0 and _one_shot == "defeat":
+		pass
 	elif _threat != Vector3.INF and _threat_t < 1.1:
 		rig.look_world = _threat
 		w = 0.85
@@ -902,6 +1025,32 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 	elif a.action != null and not _settling:
 		w = minf(w, 0.7 if a.action.id == "guard" else 0.45)
 	rig.look_target_w = w
+
+
+## Eyelids and eyes. A blink about every three seconds, never in the middle of a strike, screwed shut for a moment
+## when hit, heavy when spent; the gaze comes from the rig. Written to the face material only when it changes.
+func _animate_face(a: ActorState, dt: float) -> void:
+	var shut := 0.0
+	if lod == 0:
+		_blink_t -= dt
+		if _blink_t <= 0.0 and _busy:
+			_blink_t = 0.2                              # after the strike, not in it
+		elif _blink_t <= -BLINK_TIME:
+			_blink_t = 1.6 + fposmod(_calm_t * 3.3 + global_position.x * 7.7 + rig.seed_phase + _hit_serial, 2.9)
+		if _blink_t < 0.0:
+			shut = minf(sin(clampf(-_blink_t / BLINK_TIME, 0.0, 1.0) * PI) * 1.5, 1.0)
+		shut = maxf(shut, 0.22 * rig.fatigue + 0.08)
+		if a.stun > 0.0 and rig.hits.awake:
+			shut = maxf(shut, clampf(rig.hits.torso.length() * 4.0, 0.0, 0.85))
+	if a.stun_kind == "knockdown" and a.stun > 0.0 and a.health <= 0.0:
+		shut = 1.0
+	var face := Vector3(snappedf(shut, 0.05), snappedf(rig.gaze.x * EYE_R, 0.0003), snappedf(rig.gaze.y * EYE_R, 0.0003))
+	if face == _shown_face:
+		return
+	_shown_face = face
+	for m in _faces:
+		m.set_shader_parameter("blink", face.x)
+		m.set_shader_parameter("gaze", Vector2(face.y, face.z))
 
 
 # ------------------------------------------------------------------ fallback mannequin

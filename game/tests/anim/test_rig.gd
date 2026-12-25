@@ -215,7 +215,7 @@ func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void
 				var d := absf(rad_to_deg(wrapf(fv.model.rotation.y - last[0], -PI, PI)))
 				last[0] = fv.model.rotation.y
 				var line: Vector2 = b[1]
-				if fv._cur == "knockdown" and line.length() > 0.25:
+				if fv._cur.begins_with("knockdown") and line.length() > 0.25:
 					var i := 0 if b[0] > 0.5 else 1
 					off[i] = maxf(off[i], absf(rad_to_deg(line.angle_to(along))))
 				if k > 24:
@@ -376,6 +376,7 @@ func test_cloth_hangs_streams_and_stays_out_of_the_legs() -> void:
 	check(sec.chain_count == 3 and sec.point_count() == 8, "two sash tails and one hair chain are found")
 	var tip := sec.point(2) - fv.global_position
 	check(tip.y < 0.85, "the sash hangs down at rest (tip at %.2f m)" % tip.y)
+	check(sec.energy() < 0.05, "and is calm there (%.3f)" % sec.energy())
 	st.h.it(p).move = Vector3(0, 0, -1)
 	var worst := 0.0
 	var lift := 0.0
@@ -390,6 +391,29 @@ func test_cloth_hangs_streams_and_stays_out_of_the_legs() -> void:
 				worst = maxf(worst, FighterSecondaryMotion.THIGH_R - q.distance_to(sec.point(i)))
 	check(worst < 0.035, "tails stay out of the thighs while running (deepest %.1f mm)" % (worst * 1000.0))
 	check(lift > 0.80, "tails stream behind a runner (tip up to %.2f m)" % lift)
+	_done()
+
+
+## However the head is thrown about, a braid never comes round in front of the face or stands up over it.
+func test_hair_stays_behind_the_head() -> void:
+	_stage(true)
+	st.run(60)
+	var sec := fv.rig.secondary
+	var worst := [-1.0, -1.0]
+	var look := func(_k: int) -> void:
+		var t := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HEAD])
+		var d := t.basis.orthonormalized().inverse() * (sec.point(7) - sec.point(6)).normalized()
+		worst[0] = maxf(worst[0], d.dot(fv.rig._head_fwd))
+		worst[1] = maxf(worst[1], d.y)
+	for from: Vector3 in [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, -1)]:
+		_strike(from, 12.0, 40.0)
+		st.run(50, look)
+	for move: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		st.h.it(p).move = move
+		st.h.press(p, "evade")
+		st.run(45, look)
+	check(worst[0] < 0.30, "the braid stays behind the ears (%.2f ahead)" % worst[0])
+	check(worst[1] < 0.55, "and does not stand up (%.2f)" % worst[1])
 	_done()
 
 
@@ -432,6 +456,136 @@ func test_set_outfit_switches_and_recolours() -> void:
 	var b: BaseMaterial3D = model.get_node("outfit_tide_coat").get_surface_override_material(0)
 	check(a != null and a == b and a.albedo_color.is_equal_approx(Color(0.2, 0.4, 0.6)), "outfit meshes share the fighter's recoloured material")
 	v.free()
+
+
+## The imported fighter: one body and one shadow mesh per outfit, few surfaces, and tints of its own for each fighter.
+func test_merged_outfits_are_cheap_and_tinted_per_fighter() -> void:
+	_stage()
+	var other: FighterView = st.views[o.id]
+	for id: String in ["player", "mason", "tide", "ember", "vane", "warden", "dummy"]:
+		fv.set_outfit(id)
+		check(fv.outfit == id, "outfit %s exists" % id)
+		var tris := 0
+		var draws := 0
+		for mi: MeshInstance3D in fv.model.find_children("*", "MeshInstance3D", true, false):
+			if not mi.is_visible_in_tree():
+				continue
+			var shadow := mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			check(shadow or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s: %s draws once, not in both passes" % [id, mi.name])
+			for s in mi.mesh.get_surface_count():
+				draws += 1
+				tris += mi.mesh.surface_get_array_index_len(s) / 3
+		check(draws <= 7 and draws > 1, "%s: %d surfaces, body and shadow" % [id, draws])
+		check(tris <= 22500 and tris > 10000, "%s: %d triangles, body and shadow" % [id, tris])
+	st.quality = 0
+	AnimRigSettings.force_lod = -1
+	st.run(1)
+	check(fv._outfit_meshes[0].lod_bias < 0.5, "the lowest quality uses the coarser meshes sooner")
+	fv.colors["cloth_main"] = Color.RED
+	fv._tint()
+	var mine: ShaderMaterial = fv._surfaces.values()[0]
+	var theirs: ShaderMaterial = other._surfaces.values()[0]
+	check(PackedColorArray(mine.get_shader_parameter("tint"))[1].is_equal_approx(Color.RED), "a tint reaches the material")
+	check(not PackedColorArray(theirs.get_shader_parameter("tint"))[1].is_equal_approx(Color.RED), "and stays on its own fighter")
+	_done()
+
+
+func test_a_blow_from_behind_throws_the_fighter_on_the_hands() -> void:
+	for deg: float in [0.0, 90.0, 180.0]:
+		_stage()
+		st.run(40)
+		_down_blow(p.forward().rotated(Vector3.UP, deg_to_rad(deg)))
+		var seen := {}
+		st.run(112, func(_k: int) -> void: seen[fv._cur] = true)
+		var fwd := deg > 150.0
+		check(seen.has("knockdown_fwd") == fwd and seen.has("getup_fwd") == fwd, "from %d deg: %s" % [deg, seen.keys()])
+		check(seen.has("knockdown") != fwd and seen.has("getup") != fwd, "from %d deg: one kind of fall only" % deg)
+		_done()
+
+
+func test_win_defeat_and_entrance_poses() -> void:
+	for id: String in ["mason", "tide", "ember", "vane", "warden"]:
+		_stage()
+		st.run(10)
+		var d := fv.play_entrance(id)
+		check(d > 0.8 and d < 3.0, "%s has an entrance (%.2f s)" % [id, d])
+		st.run(5)
+		check(fv._cur == "entrance_" + id, "%s plays it" % id)
+		st.run(int(d * 60.0) + 20)
+		check(not fv._cur.begins_with("entrance"), "%s goes back to the stance" % id)
+		_done()
+	_stage()
+	check(fv.play_entrance("nobody") == 0.0 and not fv.has_clip("entrance_nobody"), "an unknown rival has none and nothing breaks")
+	var cam := Camera3D.new()
+	st.add_child(cam)
+	cam.global_position = p.pos + Vector3(4, 1.5, 1)
+	cam.make_current()
+	st.run(20)
+	var d := fv.play_victory()
+	st.run(int(d * 60.0) + 60)
+	check(fv._cur == "victory_hold", "the winner holds the pose (%s)" % fv._cur)
+	var to := cam.global_position - fv.global_position
+	var off := absf(rad_to_deg(wrapf(fv.model.global_rotation.y - atan2(to.x, to.z), -PI, PI)))
+	check(off < 5.0, "and faces the camera (%.1f deg off)" % off)
+	st.h.it(p).move = Vector3(0, 0, 1)
+	st.run(90)
+	check(fv._cur != "victory_hold" and absf(fv.model.rotation.y) < 0.05, "until he walks on")
+	st.h.it(p).move = Vector3.ZERO
+	fv.play_defeat()
+	st.run(110)
+	check(fv._cur == "defeat_hold", "the beaten one stays on the knee (%s)" % fv._cur)
+	fv.snap(p)
+	st.run(2)
+	check(not fv._cur.begins_with("defeat"), "a round reset clears the pose")
+	_down_blow(p.forward())
+	st.run(40)
+	check(fv.play_victory() == 0.0, "nobody poses while lying on the floor")
+	_done()
+
+
+func test_faces_blink_and_the_gaze_stays_in_the_eyes() -> void:
+	_stage()
+	var blinks := 0
+	var shut := false
+	var wide := [0.0, 0.0]
+	var min_gaze := 9.0
+	for k in 900:
+		if k % 150 == 0:
+			o.pos = p.pos + Vector3(3.0 * sin(k * 1.3), 0, -4)
+		st.run(1)
+		var m := fv._faces[0]
+		var lid: float = m.get_shader_parameter("blink")
+		if lid > 0.6 and not shut:
+			blinks += 1
+		shut = lid > 0.6
+		var g: Vector2 = m.get_shader_parameter("gaze")
+		wide[0] = maxf(wide[0], absf(g.x))
+		wide[1] = maxf(wide[1], absf(g.y))
+		min_gaze = minf(min_gaze, absf(g.x))
+	check(blinks >= 3 and blinks <= 10, "%d blinks in 15 s" % blinks)
+	check(wide[0] < 0.0065 and wide[1] < 0.0045, "irises stay between the lids (%.1f, %.1f mm)" % [wide[0] * 1000.0, wide[1] * 1000.0])
+	check(wide[0] - min_gaze > 0.0005, "the eyes move")
+	_done()
+
+
+func test_contact_shadow_follows_the_feet() -> void:
+	_stage()
+	st.run(60)
+	var g := fv.rig.ground_shadow
+	check(g.dark[0] > 0.5 and g.dark[1] > 0.5 and g.dark[2] > 0.1, "standing feet are dark underneath %s" % g.dark)
+	var gone := false
+	st.h.it(p).move = Vector3(0, 0, 1)
+	for k in 60:
+		st.run(1)
+		gone = gone or minf(g.dark[0], g.dark[1]) < 0.2
+	check(gone, "a swinging foot leaves its spot")
+	st.h.it(p).move = Vector3.ZERO
+	st.run(30)
+	var standing := g.dark[2]
+	_down_blow(p.forward())
+	st.run(48)
+	check(g.dark[2] > standing + 0.2, "a body on the floor darkens it (%.2f, standing %.2f)" % [g.dark[2], standing])
+	_done()
 
 
 func test_landing_stopping_banking_and_look() -> void:

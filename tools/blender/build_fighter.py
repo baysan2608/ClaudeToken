@@ -2,6 +2,7 @@
 """Build the Fourfold fighter from nothing.
 
     /home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py            # run from the repo root
+    /home/user/tools/bpyenv/bin/python tools/blender/build_fighter.py --clips    # after editing clips only: about a minute
 
 Writes
     assets_src/fighter.blend                              (armature + skinned meshes + all actions, fake-user'd)
@@ -132,24 +133,45 @@ SPEC_ORDER = [
     "idle", "stance_earth", "stance_water", "stance_fire", "stance_air", "walk", "run", "strafe_l", "strafe_r", "walk_back",
     "evade_l", "evade_r", "evade_back", "evade_fwd", "jump", "fall", "land", "glide", "air_dash",
     "guard", "deflect", "earth_wall",
-    "hit_front", "hit_back", "hit_heavy", "knockdown", "getup", "stagger",
+    "hit_front", "hit_back", "hit_heavy", "knockdown", "getup", "stagger", "knockdown_fwd", "getup_fwd",
     "earth_lift", "earth_throw", "earth_heavy", "earth_hold",
     "water_draw", "water_hold", "water_whip", "water_freeze", "water_shield",
     "fire_jab", "fire_charge", "fire_release", "heat_draw", "magma_hold", "pour", "lightning_charge", "lightning_release",
     "air_push", "air_gust",
+    "victory", "victory_hold", "defeat", "defeat_hold", "entrance_mason", "entrance_tide", "entrance_ember", "entrance_vane", "entrance_warden",
 ]
+
+
+def reopen(blend):
+    """Armature and meshes of the last full build, without its actions: enough for a clip edit, no sculpt or bake needed."""
+    bpy.ops.wm.open_mainfile(filepath=blend)
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
+    arm = bpy.data.objects[fsc.ARM_NAME]
+    return arm, {o.name: o for o in bpy.data.objects if o.type == "MESH"}
 
 
 def build(args):
     t0 = time.time()
-    parts, low = geometry(("player", "mason", "tide", "ember", "vane", "dummy") if args.outfits is None else tuple(x for x in args.outfits.split(",") if x))
-    if not args.no_bake:
-        bake(parts, low, args.atlas.split(",") if args.atlas else None)
-    arm, meshes = fsc.build_scene(parts, low)
+    if args.clips:
+        arm, meshes = reopen(os.path.join(REPO, "assets_src", "fighter.blend"))
+    else:
+        arm, meshes = model(args)
     rig = fp.RigModel(arm)
     for nm, ob in meshes.items():
         log(f"{nm}: {len(ob.data.vertices)} verts, {len(ob.data.polygons)} tris, materials {[m.name for m in ob.data.materials]}")
+    export(args, arm, meshes, rig, t0)
+    return arm, meshes
 
+
+def model(args):
+    parts, low = geometry(("player", "mason", "tide", "ember", "vane", "dummy") if args.outfits is None else tuple(x for x in args.outfits.split(",") if x))
+    if not args.no_bake:
+        bake(parts, low, args.atlas.split(",") if args.atlas else None)
+    return fsc.build_scene(parts, low)
+
+
+def export(args, arm, meshes, rig, t0):
     missing = [n for n in SPEC_ORDER if n not in C.CLIPS]
     extra = [n for n in C.CLIPS if n not in SPEC_ORDER]
     if missing or extra:
@@ -247,7 +269,6 @@ def build(args):
     check_glb(glb_path, SPEC_ORDER)
     patch_godot_import(glb_path + ".import", clips_json)
     print(f"[fighter] done in {time.time() - t0:.1f}s")
-    return arm, meshes, clips_json
 
 
 POST_IMPORT = "res://assets/characters/fighter_post_import.gd"
@@ -297,6 +318,7 @@ def check_glb(path, expect):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
+    ap.add_argument("--clips", action="store_true", help="only the animation: model and rig are taken from assets_src/fighter.blend (a minute)")
     ap.add_argument("--no-bake", action="store_true")
     ap.add_argument("--atlas", default=None, help="bake only these atlases (comma separated)")
     ap.add_argument("--outfits", default=None, help="build only these outfits (comma separated; empty = base only)")

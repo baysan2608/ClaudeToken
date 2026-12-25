@@ -6,8 +6,8 @@ extends Node3D
 
 signal stepped(evs: Array[Dictionary])      # after every simulation step (capture tools)
 
-const PLAYER_COLORS := {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32),
-	"wraps": Color(0.86, 0.83, 0.77), "skin": Color(0.78, 0.6, 0.48), "hair": Color(0.2, 0.16, 0.14)}
+const PLAYER_COLORS := {"cloth_main": Color(0.29, 0.35, 0.45), "cloth_accent": Color(0.62, 0.5, 0.32),
+	"wraps": Color(0.8, 0.77, 0.71), "skin": Color(0.71, 0.53, 0.41), "hair": Color(0.36, 0.27, 0.2)}
 const RIVAL_COLORS := {"cloth_main": Color(0.4, 0.2, 0.15), "cloth_accent": Color(0.78, 0.58, 0.28),
 	"wraps": Color(0.72, 0.68, 0.62), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.17, 0.14, 0.12)}
 const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3),

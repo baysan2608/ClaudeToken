@@ -1,7 +1,9 @@
 extends Node3D
 ## Animation lab: drives real sim fighters through short scripted takes and films them close up, so
 ## the runtime layers can be judged frame by frame. Not part of the game.
-##   game/tests/anim/film.sh <take> <outdir> [fps] [every] [-- --view=side|front|34|back --markers --plain --tails ...]
+##   game/tests/anim/film.sh <take> <outdir> [fps] [every] [-- --view=side|front|34|back|game --markers --plain --tails ...]
+## --stage: only the fighters on a bare floor in the court's light (many times faster to render), --theme=storm the other court's.
+## --outfit=<id>, --rival-outfit=<id>: who is filmed (player, mason, tide, ember, vane, warden, dummy).
 ## Interactive: tools/scripts/godot.sh res://tests/anim/anim_lab.tscn -- --take=run --animdebug
 
 var world: CombatWorld                 # read by FighterView, like Game's
@@ -20,11 +22,18 @@ var _cues: Array = []                  # [time, Callable]
 var _cue := 0
 var _focus := Vector3.ZERO
 var _who := 0
+var worn := ["player", "mason"]
+var embedded := false                  # pose_strip steps the take by hand: no court, no camera, no arguments
 
 
 func _ready() -> void:
 	var plain := false
 	var tails := false
+	var stage := false
+	var theme := "dusk"
+	if embedded:
+		_begin(false)
+		return
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--take="):
 			take = a.substr(7)
@@ -40,21 +49,39 @@ func _ready() -> void:
 			tails = true
 		elif a == "--rival":
 			_who = 1
+		elif a == "--stage":
+			stage = true
+		elif a.begins_with("--theme="):
+			theme = a.substr(8)
+		elif a.begins_with("--outfit="):
+			worn[0] = a.substr(9)
+		elif a.begins_with("--rival-outfit="):
+			worn[1] = a.substr(15)
 	AnimRigSettings.set_all(not plain)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	world = h.w
 	var av := ArenaView.new()
+	av.theme = theme
 	add_child(av)
-	av.build(world.arena, 2)
+	av.build(world.arena, 1 if stage else 2)
+	if stage:
+		AnimLabTools.bare_stage(av, self)
 	add_child(cam)
 	cam.fov = 34.0
+	_begin(tails)
+
+
+func _begin(tails: bool) -> void:
+	world = h.w
 	p = h.actor("P", Vector3(0, 0, 4), 0, {"magma": true, "lightning": true}, Sim.Element.EARTH)
 	o = h.actor("O", Vector3(0, 0, -4), 1, {}, Sim.Element.FIRE)
 	call("_take_" + take)
 	for a in world.actors:
 		var fv := FighterView.new()
 		add_child(fv)
-		fv.setup(a.id, (Game.PLAYER_COLORS if a == p else Game.RIVAL_COLORS).duplicate())
+		var id: String = worn[0 if a == p else 1]
+		fv.setup(a.id, AnimLabTools.palette(id))
+		fv.set_outfit(AnimLabTools.outfit(id))
 		if tails:
 			AnimTestRig.add_chains(fv.skel, true)
 			fv.rig.bind_secondary(fv.skel)
@@ -64,6 +91,10 @@ func _ready() -> void:
 	for a in world.actors:
 		views[a.id].snap(a)
 	_focus = _target().pos
+	if embedded:
+		set_process(false)
+		set_physics_process(false)
+		return
 	print("[lab] take %s, %.1f s" % [take, length])
 
 
@@ -99,6 +130,19 @@ func _physics_process(_dt: float) -> void:
 	t += Sim.DT
 	for a in world.actors:
 		views[a.id].push_state(a)
+
+
+## One tick by hand (embedded): sim, view, clip, and the rig's pose left on the skeleton to be read.
+func advance() -> void:
+	_physics_process(Sim.DT)
+	for a in world.actors:
+		var fv: FighterView = views[a.id]
+		fv.ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		fv.skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+		fv.render(a, 1.0, Sim.DT)
+		fv.ap.advance(Sim.DT)
+		if fv.rig.active:
+			fv.rig._process_modification_with_delta(Sim.DT)
 
 
 func _process(dt: float) -> void:
@@ -321,3 +365,20 @@ func _take_tired() -> void:
 		cue(i / 60.0, func() -> void:
 			p.focus = 3.0
 			p.balance = 15.0)
+
+
+## The presentation poses: --take=win / lose; --take=entrance plays the flourish of the rival worn (--outfit=).
+func _take_win() -> void:
+	length = 4.4
+	cue(0.3, func() -> void: views[p.id].play_victory())
+
+
+func _take_lose() -> void:
+	length = 3.0
+	cue(0.3, func() -> void: views[p.id].play_defeat())
+
+
+func _take_entrance() -> void:
+	length = 2.4
+	p.element = {"tide": 1, "ember": 2, "vane": 3, "warden": 1}.get(worn[0], 0)
+	cue(0.3, func() -> void: views[p.id].play_entrance(worn[0]))

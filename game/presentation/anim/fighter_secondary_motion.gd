@@ -9,12 +9,20 @@ extends RefCounted
 ## with frame rate and slow motion, and a teleport or round reset flings the chains across the
 ## screen. Here everything is expressed per second, positions are world space, long frames are
 ## sub-stepped, a teleport carries the chain along, and speeds are clamped, so it cannot blow up.
-## Collisions: both thighs (capsules), the pelvis (sphere) and the floor.
+## Collisions: tails against both thighs (capsules as thick as trousers with a coat over them), the
+## pelvis (sphere) and the floor; hair against the back and the neck. Cloth that lies on the body is
+## carried along by it (CONTACT_GRIP), which is what lets a tail come to rest on a moving leg.
 
 const SASH_PREFIXES: Array[String] = ["sash_tail.L", "sash_tail.R"]
 const GRAVITY := 13.0
-const THIGH_R := 0.098
-const PELVIS_R := 0.132
+const THIGH_R := 0.122                # the tails hang 0.133 m from the thigh axis at rest
+const PELVIS_R := 0.150
+const BACK_R := 0.128                 # chest .. neck, seen by hair
+const BRAID := 0.34                   # m: a braid hangs this far below its last bone, which carries all of it
+const HAIR_ROOT := 0.87                # cosine of how far the first hair bone (it sits in the scalp) may swing: 30 deg
+const HAIR_SWING := 0.26               # ... and the ones after it, from their parent: 75 deg
+const CLOTH_SWING := -0.5
+const CONTACT_GRIP := 0.45            # share of the sliding speed lost per contact step
 const MAX_SPEED := 9.0                # m/s, hard clamp per point
 const TELEPORT := 1.2                 # m in one frame (beyond any dash)
 const H_MAX := 1.0 / 58.0
@@ -81,9 +89,9 @@ func _add_chain(sk: Skeleton3D, bones: PackedInt32Array, head: bool, sash: bool)
 	_count.append(bones.size())
 	_on_head.append(1 if head else 0)
 	_collide.append(1 if sash else 0)
-	_stiff.append(5.0 if sash else 26.0)
-	_drag.append(2.6 if sash else 5.0)
-	_grav.append(1.0 if sash else 0.25)
+	_stiff.append(7.0 if sash else 16.0)
+	_drag.append(4.2 if sash else 5.0)
+	_grav.append(1.0 if sash else 0.35)
 	_anchor.append(Vector3.ZERO)
 	for i in bones.size():
 		var r := sk.get_bone_rest(bones[i])
@@ -91,7 +99,7 @@ func _add_chain(sk: Skeleton3D, bones: PackedInt32Array, head: bool, sash: bool)
 		if i + 1 < bones.size():
 			tail = sk.get_bone_rest(bones[i + 1]).origin
 		elif i > 0:
-			tail = Vector3(0, _len[_len.size() - 1] * 0.9, 0)
+			tail = Vector3(0, BRAID if head else _len[_len.size() - 1] * 0.9, 0)
 		_bone.append(bones[i])
 		_off.append(r.origin)
 		_rest_q.append(r.basis.get_rotation_quaternion())
@@ -125,13 +133,15 @@ func point(i: int) -> Vector3:
 ## hips / head = final global transforms of those bones; hip_l.. knee_r = thigh axes.
 func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: Vector3, hips_q: Quaternion,
 		head_p: Vector3, head_q: Quaternion, hip_l: Vector3, knee_l: Vector3, hip_r: Vector3, knee_r: Vector3,
-		floor_y: float) -> void:
+		chest: Vector3, neck: Vector3, floor_y: float) -> void:
 	_time += dt
 	var a_l := xf * hip_l
 	var b_l := xf * knee_l
 	var a_r := xf * hip_r
 	var b_r := xf * knee_r
 	var pc := xf * (hips_p + Vector3(0, -0.01, 0))
+	var c_c := xf * chest
+	var c_n := xf * neck
 	var steps := clampi(ceili(dt / H_MAX), 1, 3)
 	var h := dt / steps
 	for c in chain_count:
@@ -140,6 +150,7 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 		var f := _first[c]
 		var n := _count[c]
 		var anchor := pp + pq * _off[f]
+		var back := pq * Vector3(_off[f].x, 0.0, _off[f].z).normalized()      # hair grows from the back of the head
 		var old := _anchor[c]
 		if not _live:
 			_settle(f, n, anchor, pq)
@@ -155,7 +166,8 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 			var pull := 1.0 - exp(-_stiff[c] * h)
 			var g := Vector3(0, -GRAVITY * _grav[c] * h, 0)
 			# A little turbulence that grows with the chain's own speed keeps running cloth alive.
-			var flut := sin(_time * 9.0 + c * 2.1) * 0.35 * h
+			var carry := (anchor - old) / dt
+			var flut := sin(_time * 9.0 + c * 2.1) * 0.35 * h * clampf(carry.length() - 1.0, 0.0, 3.0)
 			for s in range(1, steps + 1):
 				var prev := old.lerp(anchor, float(s) / steps)
 				var gq := pq
@@ -167,25 +179,41 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 					v += Vector3(v.z, 0.0, -v.x) * flut
 					var x := x0 + v * h
 					x = x.lerp(prev + rest_dir * _len[i], pull)
+					var free_x := x
 					if _collide[c]:
-						x = _out_capsule(x, a_l, b_l)
-						x = _out_capsule(x, a_r, b_r)
+						x = _out_capsule(x, a_l, b_l, THIGH_R)
+						x = _out_capsule(x, a_r, b_r, THIGH_R)
 						var dp := x - pc
 						var dl := dp.length_squared()
 						if dl < PELVIS_R * PELVIS_R and dl > 1e-8:
 							x = pc + dp * (PELVIS_R / sqrt(dl))
+					else:
+						x = _out_capsule(x, c_c, c_n, BACK_R)
 					if x.y < floor_y + 0.02:
 						x.y = floor_y + 0.02
+					var touching := x != free_x
 					var seg := x - prev
 					var sl := seg.length()
 					seg = seg / sl if sl > 1e-5 else rest_dir
-					# never fold back over the parent: at most about 120 degrees from rest
+					# Hair stays behind the ears whatever the head does; nothing folds back over its parent.
+					var limit := CLOTH_SWING
+					if _on_head[c]:
+						limit = HAIR_ROOT if i == f else HAIR_SWING
+						var ahead := -seg.dot(back)
+						if ahead > 0.0:
+							seg = (seg + back * ahead).normalized()
+							touching = true
 					var cs := seg.dot(rest_dir)
-					if cs < -0.5:
-						seg = (seg - rest_dir * (cs + 0.5)).normalized()
+					if cs < limit:
+						var side := seg - rest_dir * cs
+						seg = rest_dir * limit + side * (sqrt(1.0 - limit * limit) / maxf(side.length(), 1e-4))
+						touching = true
 					x = prev + seg * _len[i]
 					_p[i] = x
-					_v[i] = ((x - x0) / h).limit_length(MAX_SPEED)
+					v = (x - x0) / h
+					if touching:
+						v = v.lerp(carry, CONTACT_GRIP)
+					_v[i] = v.limit_length(MAX_SPEED)
 					gq = _swing(rest_dir, seg) * rq
 					prev = x
 		elif old != anchor:                       # no time passed: carry the chain along rigidly
@@ -224,12 +252,12 @@ static func _swing(a: Vector3, b: Vector3) -> Quaternion:
 	return Quaternion(a, b)
 
 
-static func _out_capsule(x: Vector3, a: Vector3, b: Vector3) -> Vector3:
+static func _out_capsule(x: Vector3, a: Vector3, b: Vector3, radius: float) -> Vector3:
 	var ab := b - a
 	var t := clampf((x - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
 	var c := a + ab * t
 	var d := x - c
 	var l2 := d.length_squared()
-	if l2 >= THIGH_R * THIGH_R or l2 < 1e-8:
+	if l2 >= radius * radius or l2 < 1e-8:
 		return x
-	return c + d * (THIGH_R / sqrt(l2))
+	return c + d * (radius / sqrt(l2))
