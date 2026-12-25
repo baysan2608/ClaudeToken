@@ -32,6 +32,7 @@ var _stations: Dictionary = {
 	"shield": [1.2, [0.1, 0.5, 0.8, 1.1], Vector3(0.9, 1.7, 2.8), Vector3(0.0, 1.1, 0.0), 42.0],
 	"ice": [2.0, [0.2, 0.5, 0.9, 1.15, 1.35, 1.9], Vector3(0.0, 1.4, 3.2), Vector3(0.0, 0.8, 0.0), 42.0],
 	"fire": [1.7, [0.35, 0.72, 0.80, 0.90, 1.05, 1.3], Vector3(0.6, 1.8, 5.0), Vector3(0.6, 1.1, 0.0), 45.0],
+	"fireblock": [0.9, [0.08, 0.15, 0.22, 0.32, 0.5, 0.8], Vector3(0.6, 1.8, 4.2), Vector3(0.6, 1.1, 0.0), 45.0],
 	"lightning": [0.8, [0.10, 0.17, 0.24, 0.34], Vector3(0.0, 1.8, 5.2), Vector3(0.0, 1.0, 0.0), 45.0],
 	"air": [1.0, [0.10, 0.2, 0.3, 0.45, 0.6, 0.9], Vector3(0.4, 1.9, 5.6), Vector3(0.6, 0.8, 0.0), 48.0],
 	"wall": [2.4, [0.08, 0.2, 0.45, 1.2, 1.7, 2.0], Vector3(1.2, 1.6, 4.0), Vector3(0.0, 0.5, 0.0), 45.0],
@@ -388,6 +389,23 @@ func _st_fire(init: bool) -> void:
 		(_pool.get_fx("fire_burst") as FireBurstFX).play(STAGE + Vector3(-0.7, 1.3, 0.1), Vector3(1, 0, 0), 3.2, 1.0, 0.0)
 
 
+## The same jet stopped by a water guard: nothing passes the sheet.
+func _st_fireblock(init: bool) -> void:
+	if init:
+		_post(Vector3(-1.2, 0, 0.0))
+		_post(Vector3(2.0, 0, 0.0))
+		var s: WaterShieldView = _pool.get_fx("water_shield")
+		s.setup(0.17)
+		s.position = STAGE + Vector3(1.25, 1.2, 0)
+		s.face(Vector3(-1, 0, 0))
+		_n["s"] = s
+		return
+	if _once("go", 0.03):
+		(_pool.get_fx("fire_burst") as FireBurstFX).play(STAGE + Vector3(-0.7, 1.3, 0.1), Vector3(1, 0, 0), 1.75, 1.0, 0.0, Vector3(-1, 0, 0))
+		(_pool.get_fx("impact") as ImpactFX).block(STAGE + Vector3(1.1, 1.3, 0), Vector3(1, 0, 0), 0.6, 0.0, Sim.Element.FIRE, ImpactFX.WATER_GUARD)
+		(_n["s"] as WaterShieldView).impact(STAGE + Vector3(1.1, 1.3, 0))
+
+
 func _st_lightning(init: bool) -> void:
 	if init:
 		_post(Vector3(-2.2, 0, 0.0))
@@ -406,7 +424,7 @@ func _st_air(init: bool) -> void:
 		return
 	if _once("go", 0.05):
 		(_pool.get_fx("air_push") as AirPushFX).play(STAGE + Vector3(-1.3, 1.25, 0.0), Vector3(1, 0, 0), 2.0, 5.5, 0.0)
-		(_pool.get_fx("impact") as ImpactFX).ring(STAGE + Vector3(-0.4, 1.25, 0.0), Vector3(1, 0, 0), 1.3, 0.34, Color(0.86, 0.9, 0.88), 0.55)
+		(_pool.get_fx("air_push") as AirPushFX).play(STAGE + Vector3(3.4, 0.05, 0.6), Vector3.UP, 1.05, 3.0, 0.0)
 
 
 func _st_wall(init: bool) -> void:

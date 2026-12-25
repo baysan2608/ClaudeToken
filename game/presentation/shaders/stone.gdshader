@@ -89,22 +89,24 @@ vec4 crust_tri(vec3 p, vec3 w) {
 
 void fragment() {
 	vec4 at = texture(atlas_tex, UV);
-	vec4 det = texture(detail_tex, UV * (u_wall > 0.5 ? 6.5 : 7.5) + u_seed * 0.17);
+	float tile = u_wall > 0.5 ? 6.5 : 7.5;
+	vec4 det = texture(detail_tex, UV * tile + u_seed * 0.17);
+	vec4 fine = texture(detail_tex, UV.yx * tile * 3.3 + u_seed * 0.29);         // second octave: holds up when the stone is near the camera
 	float soft = smoothstep(0.1, 0.8, u_melt);
 	vec2 nb = (at.rg * 2.0 - 1.0) * (1.0 - soft * 0.92);
-	vec2 nd = (det.rg * 2.0 - 1.0) * 0.55 * (1.0 - soft);
+	vec2 nd = ((det.rg * 2.0 - 1.0) * 0.62 + (fine.gr * 2.0 - 1.0) * 0.45) * (1.0 - soft);
 	vec3 nt = normalize(vec3(nb + nd, 1.0));
 	vec3 n = normalize(TANGENT * nt.x + BINORMAL * nt.y * -1.0 + NORMAL * nt.z);
 	float ao = mix(at.b, 1.0, soft);
 	float cav = det.b;
-	float edge = smoothstep(0.56, 0.80, at.a) * (1.0 - soft);
+	float edge = smoothstep(0.68, 0.88, at.a) * (1.0 - soft);
 	float crev = smoothstep(0.46, 0.25, at.a) * (1.0 - soft);
 	// stone body: quiet value steps, tone drift per stone, worn pale edges, dark fractures
 	float tone = 0.86 + 0.28 * fract(u_seed * 0.6180);
 	float patches = texture(detail_tex, UV * 1.3 + u_seed * 0.31).b;
-	vec3 alb = tint * tone * (0.66 + 0.40 * cav + 0.22 * det.a) * (0.80 + 0.40 * patches);
+	vec3 alb = tint * tone * (0.62 + 0.32 * cav + 0.18 * det.a + 0.22 * fine.b) * (0.80 + 0.40 * patches);
 	alb = mix(alb, alb * vec3(1.16, 1.02, 0.86), smoothstep(0.35, 0.8, patches) * 0.55);
-	alb = mix(alb, vec3(0.62, 0.57, 0.50) * (0.7 + 0.5 * det.a), edge * 0.45);
+	alb = mix(alb, vec3(0.62, 0.57, 0.50) * (0.7 + 0.5 * det.a), edge * 0.34);
 	alb *= 1.0 - 0.60 * crev;
 	alb *= mix(0.45, 1.0, ao);
 	float up = (INV_VIEW_MATRIX * vec4(n, 0.0)).y;
@@ -131,19 +133,19 @@ void fragment() {
 		float T = clamp(u_heat * (0.80 + 0.20 * u_heat) + lim * (facing - 0.55) * 0.55 * u_heat * (1.3 - u_heat), 0.0, 1.0);
 		// solid stage: glow only inside fissures, which widen as it heats; molten stage: rafts of skin on bright rock
 		float cover_solid = mix(1.04, 0.70, smoothstep(0.05, 1.0, T));
-		float cover_melt = mix(0.50, 0.97, u_crust) - 0.12 * lim * (facing - 0.5);
+		float cover_melt = mix(0.74, 0.98, u_crust) - 0.10 * lim * (facing - 0.5);
 		// melt pools low and bares itself in places; elsewhere skins have drifted together into one dark raft
-		cover_melt += (0.95 * (patches - 0.5) - 0.20 * dot(rd, u_down)) * (1.0 - 0.8 * u_crust);
-		float cover = mix(cover_solid, clamp(cover_melt, 0.16, 1.02), soft);
-		float e = mix(0.035, 0.13, soft);
+		cover_melt += (0.45 * (patches - 0.5) - 0.12 * dot(rd, u_down)) * (1.0 - 0.8 * u_crust);
+		float cover = mix(cover_solid, clamp(cover_melt, 0.52, 1.02), soft);
+		float e = mix(0.030, 0.045, soft);
 		float glow = smoothstep(cover - e, cover + e, cr.g);
 		float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.06), 0.0, 1.0);
-		float temp = mix(0.24 + 0.26 * T + 0.24 * depth * T, 0.46 + 0.34 * depth + 0.10 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);
+		float temp = mix(0.24 + 0.26 * T + 0.10 * depth * T + 0.14 * T * smoothstep(0.85, 1.0, depth), 0.42 + 0.18 * smoothstep(0.0, 0.7, depth) + 0.24 * smoothstep(0.85, 1.0, depth) + 0.08 * (cr.a - 0.5), soft) * mix(1.0, 0.62, u_crust * soft);
 		vec3 skin_c = mix(vec3(0.030, 0.025, 0.023), vec3(0.075, 0.062, 0.055), cr.b) * (0.55 + 0.7 * cr.r);
 		alb = mix(alb, alb * vec3(0.42, 0.34, 0.30), smoothstep(0.15, 0.9, T) * 0.8);       // baked dark as it heats
 		alb = mix(alb, skin_c, max(soft, u_crust * step(0.02, u_heat)));
 		alb *= 1.0 - glow * 0.9;
-		em = vfx_blackbody(temp) * glow * mix(0.4 + 0.7 * T + 0.7 * depth * T, 0.85 + 1.25 * depth, soft) * smoothstep(0.02, 0.18, hot);
+		em = vfx_blackbody(temp) * glow * mix(0.4 + 0.6 * T + 0.35 * depth * T, 0.80 + 0.55 * depth, soft) * smoothstep(0.02, 0.18, hot);
 		// heat bleeding through the thin skin beside every fissure
 		float halo = smoothstep(cover - 0.36, cover, cr.g) * (1.0 - glow);
 		em += vfx_blackbody(0.24 + 0.14 * max(T, soft)) * halo * halo * 0.75 * max(T * T, soft) * (1.0 - 0.7 * u_crust);

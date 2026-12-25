@@ -9,6 +9,7 @@ extends RefCounted
 class Slot:
 	extends RefCounted
 	var dist: float = 0.0
+	var gap: float = 0.2        # metres to the next puff of the flight wake (random, so it never beads)
 	var clock: float = 0.0
 	var held_t: float = 0.0
 	var was_held: bool = false
@@ -43,19 +44,22 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 			_land(b, pos, floor_y, s.last_vel, heat, f)
 		s.dist += sp * dt
 		if not b.on_ground and sp > 4.0:
-			# airborne: a thin tail of shed dust; hostile stones trail more so they read against the floor
-			var step: float = 0.18 if hostile else 0.26
-			while s.dist > step:
-				s.dist -= step
-				var back: Vector3 = pos - b.vel / sp * (r * 0.7 + s.dist)
+			# airborne: a short ragged wake of shed dust that drags after the stone and is gone within about 1.5 m, so the eye stays
+			# on the stone. A hostile one tears a denser wake; its silhouette is carried by the rim light.
+			var dv: Vector3 = b.vel / sp
+			while s.dist > s.gap:
+				s.dist -= s.gap
+				s.gap = (0.17 if hostile else 0.24) * f.rng.randf_range(0.4, 1.6)
+				var back: Vector3 = pos - dv * (r * 0.7 + s.dist)
 				if heat < 0.35:
-					f.puff(VfxFields.DUST, back + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * r * 0.25, b.vel * 0.10, r * 0.62, r * (1.15 + 0.6 * f.rng.randf()),
-						0.50 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.40 if hostile else 0.27, 2.0, 0.0, floor_y, f.rng.randf_range(-1, 1))
+					var big: float = f.rng.randf_range(0.5, 1.8)
+					f.puff(VfxFields.DUST, back + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * r * 0.38, b.vel * f.rng.randf_range(0.25, 0.35), r * 0.55 * big, r * 1.15 * big,
+						f.rng.randf_range(0.25, 0.42), VfxFields.DUST_TINT, 0.17 if hostile else 0.11, 1.6, 0.0, floor_y, f.rng.randf_range(-1, 1), -s.dist / sp, 0.30)
 					if f.rng.randf() < 0.22:
 						f.chip(VfxFields.STONE, back, b.vel * 0.35 + Vector3(f.rng.randfn(), 0.6, f.rng.randfn()), 0.012 + 0.014 * f.rng.randf(), 1.0, VfxFields.ROCK_TINT * 1.4, floor_y)
 				else:
 					f.spark(VfxFields.EMBER, back, b.vel * 0.2 + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * 0.6, 0.012, 0.6 + 0.5 * f.rng.randf(), VfxFields.EMBER_TINT, 2.4, 1.6, -0.3, floor_y, 0.25)
-					f.puff(VfxFields.SMOKE, back, b.vel * 0.08, r * 0.4, r * 1.3, 0.7, Color(0.10, 0.09, 0.085), 0.24, 1.6, 0.4, floor_y)
+					f.puff(VfxFields.SMOKE, back, b.vel * 0.28, r * 0.35, r * f.rng.randf_range(0.7, 1.3), 0.40, Color(0.10, 0.09, 0.085), 0.20, 1.6, 0.3, floor_y, 0.0, 0.0, 0.14)
 		elif b.on_ground and sp > 0.6:
 			while s.dist > 0.20:
 				s.dist -= 0.20
@@ -98,15 +102,17 @@ static func _land(b: MatBody, pos: Vector3, floor_y: float, vel: Vector3, heat: 
 
 
 static func steam(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, f: VfxFields) -> void:
-	# a cloud body lives 2.6 s; it feeds puffs in proportion to the vapour in it, front-loaded
-	var k: float = clampf(b.mass * 6.0, 0.15, 1.0) * clampf(1.0 - b.age / 1.9, 0.0, 1.0)
-	s.clock += dt * 15.0 * k * VfxFields.DENSITY[VfxMaterials.quality]
+	# The hiss is over within a second although the cloud body lives 2.6 s: thin, low rags that curl off the contact and are gone
+	# below head height, so neither fighter nor the next move is ever hidden behind them.
+	var k: float = clampf(b.mass * 6.0, 0.25, 1.0) * clampf(1.0 - b.age / 0.9, 0.0, 1.0)
+	s.clock += dt * 9.0 * k * VfxFields.DENSITY[VfxMaterials.quality]
 	while s.clock > 1.0:
 		s.clock -= 1.0
-		var o := Vector3(f.rng.randfn(), 0.0, f.rng.randfn()) * (0.16 + 0.22 * k)
-		var s1: float = (0.40 + 0.45 * f.rng.randf()) * (0.6 + 0.7 * k)
-		f.puff(VfxFields.STEAM, Vector3(pos.x, maxf(pos.y - 0.25, floor_y + 0.05), pos.z) + o, Vector3(o.x, 1.1 + 1.0 * f.rng.randf(), o.z), s1 * 0.28, s1,
-			1.2 + 1.1 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.24, 1.1, 0.9, floor_y, f.rng.randf_range(-0.35, 0.35))
+		var o := Vector3(f.rng.randfn(), 0.0, f.rng.randfn()) * 0.30
+		var s1: float = 0.24 + 0.20 * f.rng.randf()
+		var y: float = clampf(pos.y - 0.45, floor_y + 0.10, floor_y + 0.75) + 0.2 * f.rng.randfn()
+		f.puff(VfxFields.STEAM, Vector3(pos.x, maxf(y, floor_y + 0.05), pos.z) + o, Vector3(o.x * 1.4, 0.45 + 0.45 * f.rng.randf(), o.z * 1.4), s1 * 0.30, s1,
+			0.55 + 0.30 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.17, 1.6, 0.3, floor_y, f.rng.randf_range(-0.5, 0.5))
 
 
 static func ice(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, f: VfxFields) -> void:

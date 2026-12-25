@@ -1,6 +1,6 @@
 // Contact flashes: procedural shapes on one quad each. The silhouette carries the meaning, the colour only supports it.
 // kind 0 block (dull squashed shock disc, lies across the blow), 1 deflect (single crescent swept to the exit side),
-// 2 perfect (two crisp rings and four rays), 3 hit (jagged star), 4 ring (thin pressure ring in a world plane).
+// 2 perfect (a struck ring that breaks into six arcs), 3 hit (jagged star), 4 ring (soft uneven pressure front in a world plane).
 // Instance: col 0 direction, col 1.x radius. COLOR = tint, brightness.
 shader_type spatial;
 render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
@@ -10,6 +10,7 @@ render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_d
 varying vec2 v_uv;
 varying vec4 v_col;
 varying vec3 v_k;     // life phase, kind, seed
+varying flat float v_seed;     // the same seed, not interpolated: safe to hash
 
 void vertex() {
 	float age = now - INSTANCE_CUSTOM.x;
@@ -42,6 +43,7 @@ void vertex() {
 		v_uv = c;
 		v_col = COLOR;
 		v_k = vec3(k, kind, INSTANCE_CUSTOM.w);
+		v_seed = INSTANCE_CUSTOM.w;
 		VERTEX = vp;
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
 	}
@@ -75,18 +77,29 @@ void fragment() {
 		light = smoothstep(0.16 * span, 0.0, abs(qr - at)) * span * (1.0 - k) * 1.5;
 		body = light * 0.35;
 	} else if (v_k.y < 2.5) {
-		float a = 0.30 + 0.52 * e;
-		float broken = 0.55 + 0.45 * sin(an * 5.0 + v_k.z * 30.0) * sin(an * 2.0 - v_k.z * 11.0);   // thick and thin like a struck gong, not a drawn circle
-		light = ringf(r, a, 0.010 + 0.016 * broken) * (0.7 + 0.7 * broken);
-		light += smoothstep(0.12, 0.0, abs(r - a)) * 0.16;
-		// short uneven splinters thrown off the rim (never through the centre: that would read as a crosshair)
-		float sp = abs(sin(an * 4.5 + v_k.z * 50.0)) * 0.6 + abs(sin(an * 2.0 + v_k.z * 23.0)) * 0.4;
-		sp = sp * sp * sp;
-		sp = sp * sp * sp * sp;
-		float ray = sp * smoothstep(a - 0.02, a + 0.01, r) * smoothstep(a + 0.02 + 0.30 * sp, a, r);
-		light += ray * 1.5;
+		// a struck rim, not a drawn circle: six uneven arcs of hot matter that thin out and drift apart as they fly
+		float sd = v_k.z * 40.0;
+		float seg = (an / 6.2831853 + 0.5) * 6.0 + 0.32 * sin(an * 2.0 + sd) + 0.17 * sin(an * 3.0 - sd * 1.7);
+		float cell = floor(seg);
+		float h1 = field_hash(mod(cell, 6.0) * 0.13 + 0.1, v_seed + 0.37);
+		float mid = abs(fract(seg) - 0.5) * 2.0;                         // 0 in the middle of an arc, 1 at a break
+		float cut = 1.0 - mix(-0.16, 0.45 + 0.35 * h1, smoothstep(0.08, 1.0, k));
+		float arc = 1.0 - smoothstep(cut - 0.16, cut + 0.02, mid);
+		float a = 0.30 + (0.40 + 0.16 * h1) * e;
+		float rough = sin(an * 23.0 + sd) * 0.4 + sin(an * 41.0 - sd * 2.0) * 0.3 + sin(an * 9.0 + sd * 3.0) * 0.5;
+		float thick = (0.014 + 0.036 * (0.5 + 0.5 * sin(an * 5.0 + sd)) * (0.6 + 0.4 * h1)) * (1.0 - mid * 0.7) * (1.0 - k * 0.55);
+		float rr = r - a - rough * 0.006;
+		light = (1.0 - smoothstep(thick * 0.35, thick + 0.010, abs(rr))) * arc * (0.45 + 0.75 * h1 + 0.25 * rough);
+		light += smoothstep(0.10, 0.0, abs(rr)) * arc * 0.10;
+		// splinters: hair-thin sparks leaving the rim along its normal
+		float si = floor((an / 6.2831853 + 0.5) * 34.0);
+		float sf = abs(fract((an / 6.2831853 + 0.5) * 34.0) - 0.5) * 2.0;
+		float sh = field_hash(si * 0.031, v_seed + 0.71);
+		float r0 = a + 0.02 + 0.10 * e * sh;
+		float r1 = r0 + 0.05 + 0.17 * sh * (1.0 - k);
+		light += step(0.62, sh) * (1.0 - smoothstep(0.0, 0.16, sf)) * smoothstep(r0 - 0.01, r0 + 0.01, r) * (1.0 - smoothstep(r0, r1, r)) * 1.3;
 		light += exp(-r * r * 60.0) * exp(-k * 9.0) * 1.6;
-		light *= (1.0 - k) * (1.0 - k * 0.3);
+		light *= 1.0 - smoothstep(0.25, 1.0, k);
 		body = light * 0.30;
 	} else if (v_k.y < 3.5) {
 		float n = 0.0;
@@ -99,7 +112,7 @@ void fragment() {
 	} else {
 		float a = 0.15 + 0.80 * e;
 		float fall = smoothstep(a - 0.30, a, r) * (1.0 - smoothstep(a, a + 0.02, r));
-		light = (fall * 0.35 + ringf(r, a, 0.006) * 0.5) * (1.0 - k);
+		light = fall * (0.30 + 0.25 * sin(an * 3.0 + v_k.z * 30.0)) * (1.0 - k);
 		body = light * 0.4;
 	}
 	ALBEDO = v_col.rgb * v_col.a * light;

@@ -32,13 +32,11 @@ void fragment() {
 	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	float soft = smoothstep(0.04, 0.55, ndv);
 
-	// travelling pressure band (long soft tail) + three thin wave crests
-	float band = smoothstep(front - 0.5, front - 0.03, y) * (1.0 - smoothstep(front - 0.03, front + 0.04, y));
-	float c1 = exp(-(y - front) * (y - front) * 169.0);
-	float c2 = exp(-(y - front + 0.17) * (y - front + 0.17) * 169.0) * 0.6;
-	float c3 = exp(-(y - front + 0.34) * (y - front + 0.34) * 169.0) * 0.35;
-	float rings = c1 + c2 + c3;
-	float mask = (0.55 * band + 1.0 * rings) * fade * base * soft;
+	// one pressure front, torn into pieces: no ring of it is ever complete
+	float torn = smoothstep(0.42, 0.72, texture(noise_tex, vec2(UV.x * 3.0, age * 0.9 + y * 0.35)).r);
+	float at = front + 0.10 * (texture(noise_tex, vec2(UV.x * 2.0 + 0.4, 0.3)).r - 0.5);
+	float band = smoothstep(at - 0.40, at - 0.03, y) * (1.0 - smoothstep(at - 0.03, at + 0.05, y));
+	float mask = band * (0.25 + 0.75 * torn) * fade * base * soft;
 
 	vec2 uv = vec2(UV.x * 2.0, y * 1.0 - age * 2.5);
 	vec2 nv = vec2(texture(noise_tex, uv).r, texture(noise_tex, uv + vec2(0.31, 0.77)).r) - 0.5;
@@ -48,7 +46,6 @@ void fragment() {
 #else
 	vec3 col = textureLod(screen_tex, SCREEN_UV + off, 0.0).rgb;
 #endif
-	col += vec3(0.050, 0.052, 0.050) * rings * soft * fade * base;   // crest highlight (reads over flat colour)
 	ALBEDO = col;
 	ALPHA = clamp(mask * opacity * 1.5, 0.0, 1.0);
 }

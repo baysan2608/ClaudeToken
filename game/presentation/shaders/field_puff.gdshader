@@ -10,6 +10,7 @@ uniform sampler2D puff_tex : filter_linear_mipmap, repeat_disable;
 uniform vec3 sun_dir = vec3(0.4, 0.6, 0.6);          // toward the sun, world space
 uniform vec3 sun_color = vec3(1.5, 1.25, 1.0);
 uniform vec3 sky_color = vec3(0.34, 0.38, 0.44);
+uniform vec4 focus = vec4(0.0);                      // chest of the watched fighter (w = 1): puffs in front of it thin out
 
 varying vec2 v_uv;
 varying vec4 v_col;
@@ -37,6 +38,16 @@ void vertex() {
 			ang = (seed - 0.5) * 1.6 + MODEL_MATRIX[2].z * age;   // steam / smoke keep their lit side up
 		}
 		vec2 c = VERTEX.xy;
+		float stretch = floor(COLOR.a) * 0.02;                     // packed by VfxFields.puff()
+		if (stretch > 0.0) {
+			// torn along its flight: the sprite's x axis follows the velocity
+			vec2 vv = (mat3(VIEW_MATRIX) * f.vel).xy;
+			float sp = length(vv);
+			float st = 1.0 + min(sp * stretch, 2.0);
+			ang = sp > 0.05 ? atan(vv.y, vv.x) : ang;
+			c *= vec2(sqrt(st) * 1.15, 1.0 / sqrt(st));
+			c *= mix(1.0, st, 0.35);
+		}
 		vec2 rc = vec2(c.x * cos(ang) - c.y * sin(ang), c.x * sin(ang) + c.y * cos(ang));
 		vec3 vp = (VIEW_MATRIX * vec4(f.pos, 1.0)).xyz;
 		float near = smoothstep(0.5, 1.6, -vp.z);
@@ -48,7 +59,19 @@ void vertex() {
 		float tile = floor(seed * 3.999);
 		v_uv = (UV + vec2(mod(tile, 2.0), floor(tile * 0.5))) * 0.5;
 		v_col = COLOR;
-		v_col.a *= smoothstep(0.0, 0.07, k) * (1.0 - smoothstep(0.45, 1.0, k));
+		v_col.a = fract(COLOR.a) * smoothstep(0.0, 0.07, k) * (1.0 - smoothstep(0.45, 1.0, k));
+		if (INSTANCE_CUSTOM.z > 1.5) {
+			v_col.a *= 1.0 - smoothstep(0.8, 1.5, f.pos.y - p0.y);                   // smoke thins out as it climbs: no lone puffs in the sky
+		} else if (INSTANCE_CUSTOM.z > 0.5 && MODEL_MATRIX[2].y > -900.0) {
+			v_col.a *= 1.0 - smoothstep(0.95, 1.65, f.pos.y - MODEL_MATRIX[2].y);    // steam is gone below head height
+		}
+		if (focus.w > 0.5) {
+			vec3 fp = (VIEW_MATRIX * vec4(focus.xyz, 1.0)).xyz;
+			// size of the gap between the puff and the silhouette (0.45 x 1.0 m), seen from the camera at the target's depth
+			vec2 gap = max(abs(vp.xy / max(-vp.z, 0.1) * -fp.z - fp.xy) - vec2(0.45, 1.0) - size * 0.6 * fp.z / min(vp.z, -0.1), vec2(0.0));
+			float front = smoothstep(-0.2, 0.35, vp.z - fp.z);
+			v_col.a *= mix(1.0, mix(0.22, 1.0, smoothstep(0.0, 0.5, length(gap))), front);
+		}
 		float wy = (INV_VIEW_MATRIX * vec4(vp, 1.0)).y;
 		v_fade = vec3(k, near * smoothstep(MODEL_MATRIX[2].y - 0.01, MODEL_MATRIX[2].y + 0.05 + size * 0.22, wy), INSTANCE_CUSTOM.z);
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);

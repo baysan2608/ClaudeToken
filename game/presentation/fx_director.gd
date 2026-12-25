@@ -26,6 +26,7 @@ var _transient: Array[Dictionary] = []
 var _loop_bodies := {}       # stone body id -> last position (its heat/lava/draw loops may be on)
 var _step_t := {}
 var _slowmo := 0.0
+var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 
 
@@ -120,9 +121,16 @@ func _contact(e: Dictionary, a: int) -> void:
 			im.deflect(at, dir, out, 1.0, fy)
 		_:
 			var kind := String(e.get("kind", ""))
-			im.block(at, dir, clampf(b.mass / 24.0, 0.4, 1.3) if b != null else 0.6, fy, kind.begins_with("fire") or kind == "lava")
-			if ac != null and views and views.view_of(_held_shield(ac)) is WaterShieldView:
-				(views.view_of(_held_shield(ac)) as WaterShieldView).impact(at)
+			var shield := views.view_of(_held_shield(ac)) as WaterShieldView if ac != null and views else null
+			var guard := ImpactFX.ARMS
+			if kind == "fire_water" or shield != null:
+				guard = ImpactFX.WATER_GUARD
+			elif w != null or (ac != null and ac.wall_body >= 0):
+				guard = ImpactFX.STONE_GUARD
+			if shield != null:
+				at = shield.global_position - dir * 0.05
+				shield.impact(at)
+			im.block(at, dir, clampf(b.mass / 24.0, 0.4, 1.3) if b != null else 0.6, fy, _hit_element(e), guard)
 
 
 func _held_shield(ac: ActorState) -> int:
@@ -166,6 +174,7 @@ func _toast(text: String) -> void:
 
 
 func handle(events: Array[Dictionary]) -> void:
+	_batch = events
 	for e in events:
 		_event(e)
 
@@ -306,13 +315,17 @@ func _event(e: Dictionary) -> void:
 			_call(_fx("ember"), "play", [_bpos(e.body) + Vector3(0, 0.25, 0), Vector3.UP, 1.0, _floor(_bpos(e.body))])
 		"steam", "steam_block":
 			audio.play("steam_hiss", _bpos(e.get("body", -1)), -3.0)
-			# The vapour itself is a body (MatterTrails.steam); this is the violent hiss at the contact.
-			_call(_fx("steam"), "play", [_bpos(e.get("body", -1)) + Vector3(0, 0.3, 0), 0.8 if e.type == "steam_block" else 0.45])
+			# The vapour itself is a body and draws its own puffs (MatterTrails.steam). Never both: they stacked into a wall of white.
+			if not _cloud_near(_bpos(e.get("body", -1)), 2.2):
+				_call(_fx("steam"), "play", [_bpos(e.get("body", -1)) + Vector3(0, 0.1, 0), 0.35])
 		"flare":
 			var dir: Vector3 = e.dir
 			var o := _hand(a)
-			_call(_fx("fire_burst"), "play", [o, dir, float(e.range), 1.0 if e.get("heavy", false) else 0.6, _floor(o)])
-			_scorch_floor(o, dir, float(e.range), e.get("heavy", false))
+			var stop := flame_stop(a, o, dir, float(e.range), _batch)
+			_call(_fx("fire_burst"), "play", [o, dir, float(stop.length), 1.0 if e.get("heavy", false) else 0.6, _floor(o), stop.normal])
+			if stop.guard == "water":
+				_contact_steam(o + dir * float(stop.length), stop.normal)
+			_scorch_floor(o, dir, float(stop.length), e.get("heavy", false))
 			audio.play("fire_release" if e.get("heavy", false) else "fire_jab", o)
 		"vent":
 			var o2 := _apos(a)
@@ -346,26 +359,20 @@ func _event(e: Dictionary) -> void:
 			if _fields():
 				_fields().mark("web", world.get_actor(a).pos, 0.9, 0.5, Vector3.UP, Color.WHITE, 0.8, 0.0, 0.12)
 		"gust":
-			# Tap: a narrow palm push. Hold (cyclone): a wide, long blast doubled by a tighter inner
-			# cone, with dust torn up in front of the feet, so it reads as clearly the bigger move.
+			# Tap: a narrow palm push. Hold (cyclone): a wide, long blast with dust torn up in front of the feet, so it reads as
+			# clearly the bigger move. No drawn rings: air shows through dust, leaves and one torn refraction front.
 			var heavy: bool = e.get("heavy", false)
 			var o3 := _apos(a)
 			var gd: Vector3 = e.dir
 			var rng := float(e.range)
 			var gf := _floor(o3)
-			var im := _fx("impact") as ImpactFX
 			if heavy:
-				_call(_fx("air_push"), "play", [o3, gd, 2.4, rng * 1.15, gf])
-				_call(_fx("air_push"), "play", [o3, gd, 1.3, rng * 0.8])
-				if im:
-					im.ring(o3 + gd * 0.9, gd, 1.5, 0.34, Color(0.86, 0.90, 0.88), 0.55)
+				_call(_fx("air_push"), "play", [o3, gd, 2.2, rng * 1.15, gf])
 				var ga := world.get_actor(a)
 				if ga and ga.grounded:
 					_call(_fx("dust_puff"), "play", [ga.pos + gd * 0.6, (gd + Vector3.UP).normalized(), 1.2])
 			else:
 				_call(_fx("air_push"), "play", [o3, gd, 0.85, rng * 0.85, gf])
-				if im:
-					im.ring(o3 + gd * 0.7, gd, 0.60, 0.24, Color(0.86, 0.90, 0.88), 0.45)
 			audio.play("air_gust" if heavy else "air_push", o3)
 		"disperse":
 			pass
@@ -406,6 +413,64 @@ func _event(e: Dictionary) -> void:
 		"reserve_full":
 			if a == player_id:
 				_toast("Heat reserve full: vent it")
+
+
+## Where a flame thrown from `o` ends: at a held water shield, at whoever blocked it this tick, at a raised wall or at the
+## arena, whichever comes first. Presentation only: the simulation has already decided who was hit.
+## Returns {length, normal (ZERO = nothing in the way), guard: "" | "water" | "body" | "wall"}.
+func flame_stop(a: int, o: Vector3, dir: Vector3, reach: float, batch: Array[Dictionary] = []) -> Dictionary:
+	var out := {"length": reach, "normal": Vector3.ZERO, "guard": ""}
+	for ac in world.actors:
+		if ac.id == a:
+			continue
+		var b := world.get_body(_held_shield(ac))
+		if b == null:
+			continue
+		var n := -ac.forward()
+		n = n if n.dot(dir) < -0.5 else -dir       # raised toward the attacker
+		var t := (b.pos - o).dot(n) / dir.dot(n)
+		if t > -0.4 and t < float(out.length) and (o + dir * t - b.pos).length() < 1.2:
+			out = {"length": maxf(t - 0.05, 0.25), "normal": n, "guard": "water"}
+	for e in batch:
+		if not (e.type in ["block", "deflect", "perfect_deflect"]) or int(e.get("attacker", -1)) != a or not String(e.get("kind", "")).begins_with("fire"):
+			continue
+		var t := (_apos(int(e.actor)) - o).dot(dir) - 0.55       # just in front of the arms (a shield may have boiled away)
+		if t < float(out.length) - 0.3 or out.guard == "":
+			out = {"length": clampf(t, 0.25, reach), "normal": -dir, "guard": "water" if e.kind == "fire_water" else "body"}
+	var far := o + dir * reach
+	for t: float in [world.arena.segment_hit(o, far) if world.arena else -1.0, world.wall_hit(o, far)]:
+		if t >= 0.0 and t * reach < float(out.length):
+			out = {"length": maxf(t * reach, 0.25), "normal": -dir, "guard": "wall"}
+	return out
+
+
+## Loose dust, steam and smoke in front of the opponent the player is locked to is drawn thin.
+func _focus_target() -> void:
+	var f := _fields()
+	var me := world.get_actor(player_id)
+	if f == null or me == null:
+		return
+	var t := world.get_actor(me.lock_target)
+	if t == null and world.actors.size() == 2:
+		t = world.actors[0] if world.actors[1] == me else world.actors[1]
+	f.set_focus(t.chest() if t != null and t != me else Vector3.INF)
+
+
+func _cloud_near(p: Vector3, r: float) -> bool:
+	for b in world.bodies:
+		if b.alive and b.form == Sim.Form.CLOUD and b.pos.distance_to(p) < r:
+			return true
+	return false
+
+
+## Flame on a water guard: a flat burst of vapour running off the face of the sheet, gone before the next move.
+func _contact_steam(p: Vector3, n: Vector3) -> void:
+	var f := _fields()
+	if f == null:
+		return
+	for i in f.amount(5.0):
+		var o := f.in_disc(n)
+		f.puff(VfxFields.STEAM, p + o * 0.2 + n * 0.10, o * 1.7 + n * 0.5, 0.07, 0.30, 0.45 + 0.25 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.26, 4.0, 0.2, _floor(p), f.rng.randf_range(-0.4, 0.4), 0.05 * f.rng.randf())
 
 
 ## Stone torn out of the floor: a broken bowl, cracks around it, clods thrown up and out, dust.
@@ -506,18 +571,22 @@ func _conduct_mark(p: Vector3) -> void:
 	f.hard_sparks(at + Vector3(0, 0.03, 0), Vector3.UP, 7.0, 2.6, Color(0.70, 0.83, 1.0), at.y, 1.2, 2.8)
 
 
-## Air column lifting the fighter: dust spiralling up in a ring, leaves carried with it.
+## Air column lifting the fighter: dust and leaves wound into a rising helix two to three metres high.
 func _updraft(p: Vector3) -> void:
 	var f := _fields()
 	if f == null:
 		return
-	for i in f.amount(14.0):
+	_call(_fx("air_push"), "play", [p + Vector3(0, 0.05, 0), Vector3.UP, 1.05, 3.0, p.y])
+	for i in f.amount(20.0):
 		var o := f.in_disc(Vector3.UP)
 		var spin := o.cross(Vector3.UP)
-		f.puff(VfxFields.DUST, p + o * 0.45, spin * 2.6 + Vector3(0, 2.2 + 2.0 * f.rng.randf(), 0) + o * 0.4, 0.10, 0.36, 0.8 + 0.4 * f.rng.randf(), VfxFields.DUST_TINT, 0.30, 2.2, 0.3, p.y, 1.0, f.rng.randf() * 0.12)
-	for i in f.amount(8.0):
+		var hgt := f.rng.randf()
+		f.puff(VfxFields.DUST, p + o * (0.55 - 0.15 * hgt), spin * 2.8 + Vector3(0, 1.6 + 4.2 * hgt, 0) + o * 0.3, 0.09, 0.26 + 0.16 * f.rng.randf(), 0.75 + 0.45 * f.rng.randf(),
+			VfxFields.DUST_TINT, 0.30, 1.9, 0.4, p.y, 1.0, f.rng.randf() * 0.28, 0.10)
+	for i in f.amount(16.0):
 		var o := f.in_disc(Vector3.UP)
-		f.chip(VfxFields.LEAF, p + o * 0.5 + Vector3(0, 0.1, 0), o.cross(Vector3.UP) * 3.0 + Vector3(0, 3.4 * f.rng.randf() + 1.0, 0), 0.042, 1.6, Color(0.30, 0.27, 0.12), p.y, 9.0, f.rng.randf() * 0.1, 1.4)
+		f.chip(VfxFields.LEAF, p + o * 0.5 + Vector3(0, 0.1, 0), o.cross(Vector3.UP) * 3.0 + Vector3(0, 5.2 * f.rng.randf() + 1.4, 0), 0.058, 1.8,
+			Color(0.52, 0.36, 0.13).lerp(Color(0.30, 0.33, 0.13), f.rng.randf()), p.y, 9.0, f.rng.randf() * 0.22, 1.4)
 	f.dust_burst(p, Vector3.UP, 0.8)
 
 
@@ -633,6 +702,7 @@ func _dash_trail(a: int, dir: Vector3) -> void:
 func update_continuous(dt: float) -> void:
 	## Per frame: loops and held effects driven by current state.
 	_update_transient(dt)
+	_focus_target()
 	if _slowmo > 0.0:
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)
 		Engine.time_scale = 0.55 if _slowmo > 0.0 else 1.0

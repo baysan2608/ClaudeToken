@@ -180,6 +180,12 @@ func _push_light() -> void:
 	VfxMaterials.set_sun(_sun_dir, col)
 
 
+## The fighter the player is watching. Dust, steam and smoke between the camera and this point turn thin, so the locked
+## opponent stays readable through any burst. INF = nobody.
+func set_focus(p: Vector3) -> void:
+	_mat[PUFF].set_shader_parameter("focus", Vector4(p.x, p.y, p.z, 1.0) if p != Vector3.INF else Vector4.ZERO)
+
+
 # ---------------------------------------------------------------- raw spawning
 
 func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: float) -> void:
@@ -198,11 +204,11 @@ func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: 
 	_dead_at[f] = maxf(_dead_at[f], birth + life + 0.02)
 
 
-## Soft puff. lift > 0 rises. `delay` staggers births inside a burst.
+## Soft puff. lift > 0 rises. `delay` staggers births inside a burst. `stretch` smears it along its flight (per m/s).
 func puff(kind: float, pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, tint: Color, alpha: float,
-		drag: float = 2.0, lift: float = 0.25, floor_y: float = -1000.0, spin: float = 0.0, delay: float = 0.0) -> void:
+		drag: float = 2.0, lift: float = 0.25, floor_y: float = -1000.0, spin: float = 0.0, delay: float = 0.0, stretch: float = 0.0) -> void:
 	_put(PUFF, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos),
-		Color(tint.r, tint.g, tint.b, alpha), now + delay, life, kind)
+		Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0)), now + delay, life, kind)
 
 
 func spark(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, bright: float,
@@ -310,9 +316,9 @@ func droplet_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y
 			Color(0.80, 0.92, 0.98), 0.95, floor_y, rng.randf() * 0.03)
 
 
-func steam_burst(pos: Vector3, amount01: float, floor_y: float, spread: float = 0.22) -> void:
-	for i in amount(4.0 + 7.0 * amount01):
+func steam_burst(pos: Vector3, amount01: float, floor_y: float, spread: float = 0.20) -> void:
+	for i in amount(3.0 + 4.0 * amount01):
 		var o := Vector3(rng.randfn(), 0.3 * rng.randfn(), rng.randfn()) * spread
-		var s1: float = (0.42 + 0.35 * rng.randf()) * (0.6 + 0.6 * amount01)
-		puff(STEAM, pos + o, Vector3(o.x * 1.2, 0.8 + 1.1 * rng.randf(), o.z * 1.2), s1 * 0.3, s1, 1.0 + 1.0 * rng.randf(),
-			Color(0.92, 0.95, 0.98), 0.25, 1.3, 0.9, floor_y, rng.randf_range(-0.35, 0.35), rng.randf() * 0.25)
+		var s1: float = (0.28 + 0.20 * rng.randf()) * (0.7 + 0.4 * amount01)
+		puff(STEAM, pos + o, Vector3(o.x * 1.6, 0.5 + 0.6 * rng.randf(), o.z * 1.6), s1 * 0.3, s1, 0.6 + 0.4 * rng.randf(),
+			Color(0.92, 0.95, 0.98), 0.20, 1.5, 0.35, floor_y, rng.randf_range(-0.35, 0.35), rng.randf() * 0.15)

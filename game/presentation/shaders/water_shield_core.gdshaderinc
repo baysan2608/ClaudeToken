@@ -1,5 +1,5 @@
-// Guarding water: a curved sheet thrown up in front of the fighter. Water climbs from the bottom edge, folds over the rim as
-// foam and falls back at the sides; the middle is thin enough to see the opponent through. VERTEX = unit dome patch,
+// Guarding water: a curved sheet thrown up in front of the fighter, falling in two or three heavy folds inside an unbroken lip of
+// foam; the middle is thin enough to see the opponent through. VERTEX = unit dome patch,
 // UV = (-1..1, -1..1) across the sheet.
 #include "res://presentation/shaders/water_surface.gdshaderinc"
 uniform float flow = 0.0;
@@ -27,26 +27,36 @@ void fragment() {
 	if (dot(n0, v) < 0.0) {
 		n0 = -n0;
 	}
+	float facing = dot(n0, v);
 	float r = length(v_c);
-	vec4 a = texture(flow_tex, vec2(v_c.x * 0.42 + 0.1 * v_c.y * v_c.x, v_c.y * 0.42 - flow * 0.55));
-	vec4 b = texture(flow_tex, vec2(v_c.x * 0.70 + 0.4, v_c.y * 0.70 - flow * 0.85));
-	float ang = atan(v_c.y, v_c.x);
-	float rim_n = 0.075 * sin(ang * 5.0 + flow * 2.0) + 0.05 * sin(ang * 11.0 - flow * 3.1) + 0.05 * (a.b - 0.5);
-	float rim = 0.83 + rim_n;
-	float inside = 1.0 - smoothstep(rim - 0.02, rim, r);
-	// the rim breaks into fingers that thin out before they let go
-	inside *= 1.0 - smoothstep(rim - 0.16, rim, r) * smoothstep(0.55, 0.25, a.b) * 0.9;
+	// water falls: everything slides down the sheet. Two or three heavy folds wander slowly, finer ripples run faster on them.
+	float drift = texture(flow_tex, vec2(v_c.x * 0.16 + 0.2, v_c.y * 0.09 + flow * 0.13)).r - 0.5;
+	float ph = v_c.x * 5.0 + drift * 5.0 + 0.7 * sin(flow * 0.8);
+	float fold = sin(ph) * 0.7 + sin(ph * 1.9 + 1.3) * 0.3;
+	float slope = cos(ph) * 0.7 + cos(ph * 1.9 + 1.3) * 0.57;
+	vec4 a = texture(flow_tex, vec2(v_c.x * 0.50, v_c.y * 0.20 + flow * 0.42));
+	vec4 b = texture(flow_tex, vec2(v_c.x * 0.85 + 0.4, v_c.y * 0.30 + flow * 0.62));
 	vec2 rip = (a.rg + b.rg - 1.0);
-	vec3 n = normalize(n0 + vec3(rip * 0.55, 0.0));
-	float edge = smoothstep(rim - 0.26, rim - 0.02, r);
-	float lace = smoothstep(0.42, 0.90, a.b * 0.75 + b.b * 0.35 + 0.22 * edge);
-	float foam = edge * edge * lace * 0.80 + smoothstep(0.84, 0.99, b.b) * 0.16;
+	// up in view space, so the folds light correctly from any side
+	vec3 across = normalize(cross(VIEW_MATRIX[1].xyz, n0) + vec3(1e-4, 0.0, 0.0));
+	vec3 n = normalize(n0 + across * (slope * 0.28 + rip.x * 0.20) + VIEW_MATRIX[1].xyz * rip.y * 0.10);
+	// rim: one unbroken lip of foam, a little uneven, shedding downward at the sides
+	float ang = atan(v_c.y, v_c.x);
+	float rim = 0.93 + 0.030 * sin(ang * 3.0 + flow * 1.3) + 0.022 * sin(ang * 7.0 - flow * 2.1) + 0.02 * (a.b - 0.5);
+	float inside = 1.0 - smoothstep(rim - 0.035, rim + 0.01, r);
+	float lip = smoothstep(rim - 0.20, rim - 0.05, r);
+	float foam = lip * (0.52 + 0.42 * b.b) + smoothstep(0.72, 1.0, fold) * smoothstep(0.30, 0.85, a.b * 0.7 + b.b * 0.4) * 0.34;
 	if (hit01 > 0.0) {
 		float d = distance(v_c, hit_at);
 		foam += exp(-(d - hit01 * 1.8) * (d - hit01 * 1.8) * 49.0) * (1.0 - hit01) * 0.7;
 	}
-	float thick = 0.10 + 0.50 * edge + 0.14 * a.b;
-	vec4 w = water_shade(n, v, SCREEN_UV, thick, 0.045, foam, b.a, normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
-	ALBEDO = w.rgb;
-	ALPHA = w.a * inside;
+	float thick = 0.20 + 0.16 * (fold * 0.5 + 0.5) + 0.34 * lip;
+	vec3 sun_v = normalize(mat3(VIEW_MATRIX) * sun_dir);
+	vec4 w = water_shade(n, v, SCREEN_UV, thick, 0.016, clamp(foam, 0.0, 0.92), b.a * 0.7, sun_v, normalize(VIEW_MATRIX[1].xyz));
+	// clear blue of the element, carried by the folds: reads as a guard from behind without hiding the opponent
+	float lit = 0.40 + 0.60 * clamp(dot(n, sun_v) * 0.5 + 0.5, 0.0, 1.0);
+	vec3 blue = vec3(0.075, 0.37, 0.62) * lit * (0.62 + 0.38 * fold);
+	ALBEDO = mix(w.rgb, blue * sun_color * 0.75, (0.36 + 0.18 * fold) * (1.0 - clamp(foam, 0.0, 1.0)));
+	// seen edge-on the two halves of the bowl overlap: let the grazing parts go instead of stacking them into a hard band
+	ALPHA = clamp(w.a * inside * mix(0.30, 1.0, smoothstep(0.08, 0.50, facing)) * mix(0.90, 1.0, lip), 0.0, 1.0);
 }

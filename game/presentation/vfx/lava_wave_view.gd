@@ -33,6 +33,7 @@ var _dir := Vector3.FORWARD
 var _hw: float = 0.5
 var _emit: float = 0.0
 var _scorch_at: float = 0.0
+var _scorch_gap: float = 0.15
 
 
 func _init() -> void:
@@ -40,6 +41,7 @@ func _init() -> void:
 	_mat.set_shader_parameter("crust_tex", VfxTextures.tex("lava_crust"))
 	_mat.set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
 	_mi = MeshInstance3D.new()
+	_mi.layers = VfxLight.FIELD_LAYER       # it glows by itself: its own lamp hangs so close that it would wash the crust brown
 	_mi.name = "Flow"
 	_mi.mesh = VfxMesh.lava_grid()
 	_mi.material_override = _mat
@@ -155,6 +157,7 @@ func reset() -> void:
 	_time = 0.0
 	_emit = 0.0
 	_scorch_at = 0.0
+	_scorch_gap = 0.15
 	_front = Vector3.INF
 	_light.off()
 	if _haze != null:
@@ -175,10 +178,13 @@ func advance(dt: float) -> void:
 		return
 	var f: VfxFields = fields()
 	var side := Vector3(-_dir.z, 0.0, _dir.x)
-	# floor scorched under the front; the marks keep glowing at the banks for a moment after it passed
-	if _travel - _scorch_at > 0.5 or _scorch_at == 0.0:
-		_scorch_at = maxf(_travel, 0.001)
-		f.mark("scorch", _front - _dir * 0.2, _hw * 1.55, 18.0, Vector3.UP, Color.WHITE, 0.92, 0.75, 0.0)
+	# floor scorched where the front passed. Only a front that really advances burns the floor: a settled ridge that gets a new
+	# view (picked up, put down, drawn from) must not relight the ground under it.
+	if _speed > 0.3 and _travel - _scorch_at > _scorch_gap:
+		_scorch_at = _travel
+		_scorch_gap = f.rng.randf_range(0.80, 1.20)
+		f.mark("scorch", _front + _dir * 0.10 + side * f.rng.randfn() * _hw * 0.18, _hw * f.rng.randf_range(0.95, 1.35), 13.0, Vector3.UP, Color.WHITE,
+			f.rng.randf_range(0.50, 0.68), 0.45, 0.0)
 	_emit += dt * (4.0 + 9.0 * minf(_speed, 3.0) / 3.0) * _melt * VfxFields.DENSITY[VfxMaterials.quality]
 	while _emit > 1.0:
 		_emit -= 1.0

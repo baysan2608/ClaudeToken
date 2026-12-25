@@ -35,9 +35,9 @@ vec4 water_shade(vec3 n, vec3 v, vec2 screen_uv, float thick, float bend, float 
 #else
 	vec2 off = -n.xy * bend;
 	vec3 bg;
-	bg.r = textureLod(screen_tex, screen_uv + off * 0.96, thick * 1.2).r;
+	bg.r = textureLod(screen_tex, screen_uv + off * 0.985, thick * 1.2).r;
 	bg.g = textureLod(screen_tex, screen_uv + off, thick * 1.2).g;
-	bg.b = textureLod(screen_tex, screen_uv + off * 1.05, thick * 1.2).b;
+	bg.b = textureLod(screen_tex, screen_uv + off * 1.02, thick * 1.2).b;
 	vec3 trans = exp(-absorb * thick * 1.15);
 	vec3 c = bg * trans * (1.0 - fres) + scatter * (0.35 + 0.95 * thick) + refl;
 	c = mix(c, foam_c, clamp(foam, 0.0, 1.0));

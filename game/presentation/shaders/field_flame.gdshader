@@ -58,9 +58,10 @@ void fragment() {
 	vec2 hd = v_k.z > 0.5 ? t.ba : t.rg;
 	float heat = clamp(hd.x * 1.15, 0.0, 1.0);
 	float dens = clamp(hd.y, 0.0, 1.0);
-	// hot core yellow, skin orange, last tongues deep red; the ramp follows both local heat and age
-	float T = heat * mix(1.0, 0.62, smoothstep(0.15, 0.8, v_life));
-	vec3 fire = vfx_blackbody(0.30 + 0.66 * T) * smoothstep(0.05, 0.55, heat) * (0.55 + 1.45 * T);
+	// Orange is the colour of the flame; only the densest gas of the first moments (the root of a jet) goes yellow-white.
+	float T = heat * mix(1.0, 0.70, smoothstep(0.15, 0.8, v_life));
+	float core = smoothstep(0.72, 1.0, heat) * (1.0 - smoothstep(0.05, 0.30, v_life));
+	vec3 fire = vfx_blackbody(0.30 + 0.30 * T + 0.30 * core) * smoothstep(0.05, 0.50, heat) * (0.45 + 0.85 * T * T + 0.45 * core);
 	float soot = dens * v_k.y * smoothstep(0.12, 0.6, v_life);
 	float al = clamp(soot * (1.0 - 0.65 * heat) * 0.75 + smoothstep(0.08, 0.5, heat) * 0.40, 0.0, 1.0);
 	ALBEDO = (fire * v_k.x + vec3(0.050, 0.044, 0.040) * soot) * v_k.w;

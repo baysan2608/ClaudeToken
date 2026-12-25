@@ -23,7 +23,8 @@ func _init() -> void:
 	_mat_cone = VfxMaterials.make_air_push()
 	_mat_streak = VfxMaterials.make("air_streak")
 	_cone = _part("Cone", VfxMesh.cone_mesh(), _mat_cone)
-	_streaks = _part("Streaks", VfxMesh.wind_ribbons(), _mat_streak)
+	_mat_streak.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
+	_streaks = _part("Streaks", VfxMesh.wind_ribbons(7), _mat_streak)
 	reset()
 
 
@@ -42,7 +43,11 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y: 
 	var d: Vector3 = dir.normalized() if dir.length_squared() > 1e-8 else Vector3.FORWARD
 	_place(Transform3D(Basis(FireBurstFX._quat_up_to(d)), origin))
 	_body.scale = Vector3(maxf(radius, 0.05), maxf(length, 0.1), maxf(radius, 0.05))
-	_cone.visible = VfxMaterials.quality >= 1
+	var rising: bool = d.y > 0.7                       # an updraft: tight helix, no pressure front
+	_cone.visible = VfxMaterials.quality >= 1 and not rising
+	_mat_streak.set_shader_parameter("curl", 2.1 if rising else 1.0)
+	_mat_streak.set_shader_parameter("rising", 1.0 if rising else 0.0)
+	_mat_streak.set_shader_parameter("floor_y", floor_y if floor_y != INF else -1000.0)
 	_age = 0.0
 	_playing = true
 	visible = true
@@ -61,18 +66,25 @@ func _sweep(o: Vector3, d: Vector3, radius: float, length: float, floor_y: float
 	flat = flat.normalized()
 	var side := Vector3(-flat.z, 0.0, flat.x)
 	var speed: float = length * 2.4
-	for i in f.amount(9.0 + 6.0 * radius):
+	# sheets of floor dust torn along the blast; they fan out and shear instead of travelling in a row
+	for i in f.amount(9.0 + 7.0 * radius):
 		var u: float = r.randf()
-		var x: float = r.randf_range(-1.0, 1.0) * radius * (0.35 + 0.65 * u)
-		var p: Vector3 = Vector3(o.x, floor_y + 0.06, o.z) + flat * (0.4 + u * length * 0.55) + side * x
-		f.puff(VfxFields.DUST, p, flat * speed * r.randf_range(0.35, 0.8) + side * x * 0.8 + Vector3.UP * 0.25, 0.10, 0.34 + 0.28 * r.randf(),
-			0.55 + 0.45 * r.randf(), VfxFields.DUST_TINT, 0.34, 3.0, 0.12, floor_y, r.randf_range(-1, 1), u * 0.13)
-	for i in f.amount(8.0 + 5.0 * radius):
-		var p: Vector3 = Vector3(o.x, floor_y + 0.1 + 0.9 * r.randf(), o.z) + flat * r.randf_range(0.3, length * 0.45) + side * r.randfn() * radius * 0.4
-		var leaf: bool = r.randf() < 0.55
-		var tint: Color = Color(0.34, 0.27, 0.12).lerp(Color(0.24, 0.29, 0.13), r.randf()) if leaf else VfxFields.ROCK_TINT * 1.2
-		f.chip(VfxFields.LEAF, p, flat * speed * r.randf_range(0.5, 1.1) + Vector3.UP * r.randf_range(0.4, 1.8), 0.045 if leaf else 0.014, 1.4 + r.randf(), tint,
-			floor_y, 9.0, r.randf() * 0.08, 1.6)
+		var x: float = r.randf_range(-1.0, 1.0)
+		var p: Vector3 = Vector3(o.x, floor_y + 0.06, o.z) + flat * (0.4 + u * length * 0.55) + side * x * radius * (0.35 + 0.65 * u)
+		f.puff(VfxFields.DUST, p, flat * speed * r.randf_range(0.35, 0.8) + side * (x * 1.6 + r.randfn() * 0.6) + Vector3.UP * 0.3, 0.10, 0.30 + 0.30 * r.randf(),
+			0.55 + 0.45 * r.randf(), VfxFields.DUST_TINT, 0.32, 3.0, 0.12, floor_y, r.randf_range(-1, 1), u * 0.13, 0.12)
+	# the same dust in mid-air, smeared along the cone
+	for i in f.amount(5.0 + 4.0 * radius):
+		var v: Vector3 = f.in_cone(d, 0.26 * clampf(radius, 0.6, 1.6)) * length * r.randf_range(1.6, 3.4)
+		f.puff(VfxFields.DUST, o + d * 0.3 - Vector3(0.0, 0.25, 0.0), v, 0.08, (0.18 + 0.16 * r.randf()) * minf(0.7 + 0.3 * radius, 1.3), 0.45 + 0.25 * r.randf(),
+			VfxFields.DUST_TINT * 1.1, 0.20, 3.2, 0.0, floor_y, 0.0, r.randf() * 0.08, 0.14)
+	# leaves and grit big enough to follow with the eye from the gameplay camera
+	for i in f.amount(8.0 + 9.0 * radius):
+		var p: Vector3 = Vector3(o.x, floor_y + 0.1 + 1.0 * r.randf(), o.z) + flat * r.randf_range(0.3, length * 0.45) + side * r.randfn() * radius * 0.4
+		var leaf: bool = r.randf() < 0.6
+		var tint: Color = Color(0.52, 0.36, 0.13).lerp(Color(0.30, 0.33, 0.13), r.randf()) if leaf else VfxFields.ROCK_TINT * 1.3
+		f.chip(VfxFields.LEAF, p, flat * speed * r.randf_range(0.5, 1.1) + side * r.randfn() * 1.2 + Vector3.UP * r.randf_range(0.6, 2.4), r.randf_range(0.055, 0.075) if leaf else 0.032,
+			1.4 + r.randf(), tint, floor_y, 9.0, r.randf() * 0.08, 1.6)
 
 
 func is_playing() -> bool:

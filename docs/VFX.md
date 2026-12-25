@@ -17,7 +17,8 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 * **VfxFields** holds every particle of the game in seven MultiMeshes. A particle is written once at spawn; its whole flight
   (drag, gravity, bounces, spin, fade) is evaluated in the vertex shader from one `now` uniform. Running particles cost no CPU,
   spawning allocates no objects, and a busy fight adds at most seven draw calls. Rings overwrite the oldest particle.
-* **VfxLight**: effects ask for light with `drive()`, `VfxLight.arbitrate` lights the best three. Nothing else may add an omni.
+* **VfxLight**: effects ask for light with `drive()`, `VfxLight.arbitrate` lights the best three. Nothing else may add an omni, except the
+  two keep lights in `BodyViews` (see Light variants).
 * **VfxPool** (`body_views.pool`): `get_fx(key)`, `release`, `release_all`, `register`, `set_cap`, `get_stats`, `prewarm(at)`, `fields`,
   `clear_fields()`. One-shots release themselves; persistent views are released by their owner.
 
@@ -29,16 +30,16 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 | Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: lobed overhanging snout, folds, blisters, levees, thin tail. Crust rides on the front, welds to the ground behind it. Embers, spatter, glowing-to-dark scorch, one light, heat shimmer at quality 2 |
 | Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips, damage opens cracks, `burst()` = rubble and dust |
 | Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
-| Water guard | `WaterShieldView` (water_shield, 2) | climbing sheet with foam rim, `face(dir)`, `impact(at)` ripple |
+| Water guard | `WaterShieldView` (water_shield, 2) | sheet falling in two or three heavy folds inside an unbroken foam rim, grazing parts fade out, `face(dir)`, `impact(at)` ripple |
 | Stream, whip | `WaterRibbonView` (water_ribbon, 4) | tube along the last 14 ticks, rope bulges, sheds droplets; `set_sheet(1)` for the whip |
 | Ice | `IceView` (ice, 6) | faceted spear or cluster, internal fracture planes, frost, `set_melt` |
 | Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | irregular film: dark wet rim, sky reflection, freezes. Child `Mark`; kind "scorch" is written to the mark field |
 | Splash | `SplashFX` (splash, 4) | crown sheet, droplets, ring, optional wet mark |
 | Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4 | puffs are ray-marched sprites relit by the scene's sun |
-| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | simulated 64-frame flame book; fire and its smoke are one premultiplied layer |
+| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | simulated 64-frame flame book; fire and its smoke are one premultiplied layer. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
 | Lightning | `LightningArcFX` (lightning_arc, 4) | thin core, branches, broken afterimage, contact sparks; hops of a conducted bolt leave `web` marks on water / metal |
 | Aim line | `ChargeAimFX` (charge_aim, 2) | |
-| Air | `AirPushFX` 3, `GlideTrailFX` 2 | refraction front, bent dust strands, swept floor dust, leaves and grit |
+| Air | `AirPushFX` 3, `GlideTrailFX` 2 | one torn refraction front, a few broad curved dust sheets, swept floor dust, leaves and grit; aimed up it is an updraft: a rising helix without a front |
 | Heat flow | `HeatDrawFX` (heat_draw, 2) | filaments and embers on a curve between matter and hands, either way |
 | Contacts | `ImpactFX` (impact, 6) | see below |
 
@@ -48,12 +49,30 @@ Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web spla
 
 | | shape | matter |
 |---|---|---|
-| block | dull, wide pressure disc, no bright line | dust and chips falling at the guard |
+| block | dull, wide pressure disc, no bright line | by material: stone chips and dust, water drops and mist, embers, or a puff of air |
 | deflect | thin crescent sweeping toward the exit direction | sparks along the new path |
-| perfect | one bright struck ring with splinters on its rim, the only closed bright shape in the game | sparks thrown back at the attacker, floor ring |
+| perfect | six uneven bright arcs of one circle that break and drift apart within 0.23 s, hair-thin splinters on the rim | sparks thrown back at the attacker, floor ring |
 | hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow |
 
+`ImpactFX.block(pos, dir, strength, floor_y, element, guard)` takes the attack's element and what it met (`ARMS`, `WATER_GUARD`, `STONE_GUARD`).
+
 Hostile stones trail denser dust and carry a faint warm rim. Telegraph shapes (`FLASH` field) keep their full cap at every quality tier.
+
+### Keeping the opponent visible
+
+* `FxDirector.flame_stop()` asks the simulation what a flare met (held shield, block event of the same tick, guard wall, arena cover) and
+  shortens the jet to it. Contact with water makes a small low puff, not a cloud.
+* A steam body already puffs on its own (`MatterTrails.steam`), so event steam next to one is skipped. Steam thins out 1 to 1.6 m above the floor.
+* `fields.set_focus(point)`: puffs between the camera and the locked opponent drop to about a fifth of their opacity.
+
+### Light variants
+
+The Mobile renderer compiles one pipeline per lit surface and omni count (none / one / several), in the background. Until a variant is ready the
+surface is drawn without the sun, which showed as charcoal stones and floor. `pool.prewarm()` therefore draws everything once per count behind
+the launch image and waits for the compile queue (at most 8 s; about 9 s in total on the software renderer, not measured on a device).
+Plain `StandardMaterial3D` surfaces (fighters, start circles) never left the fallback without an omni light on our software renderer, so
+`BodyViews` keeps one arena-wide light of energy 0.0005 on. Check on a device whether that is needed there; if not, delete `_add_keep_lights`.
+Self-lit matter (lava) sits on `VfxLight.FIELD_LAYER`, so its own lamp does not wash out its crust.
 
 ## Budgets
 
@@ -106,8 +125,7 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
 * `tools/scripts/godot.sh --render --fixed-fps 30 --resolution 640x360 res://tests/vfx/vfx_gallery.tscn -- --out=/abs/dir [station ...] [--q=0|1|2]`
-  writes one contact sheet per station: rock rockclose heat lava lavaclose water globe shield ice fire lightning air wall contacts marks steam.
-* The software renderer compiles pipelines slowly; an effect's first frames may be drawn by the engine's fallback shader and look unlit. Judge from the second use on.
+  writes one contact sheet per station: rock rockclose heat lava lavaclose water globe shield ice fire lightning air wall contacts marks steam fireblock.
 
 ## Known limitations
 

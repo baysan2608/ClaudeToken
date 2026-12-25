@@ -120,6 +120,16 @@ func _run() -> void:
 	for i in 40:
 		fb.advance(0.02)
 	_check(not fb.is_playing(), "fire burst finished")
+	# a stopped jet: no flame may come to rest behind the plane that stopped it, whatever the size of the sprite
+	for q in 3:
+		VfxMaterials.quality = q
+		for len_ in [0.4, 1.2, 2.6]:
+			fb.play(Vector3(1, 1, 1), Vector3(1, 0, 0.3), len_, 1.0, 0.0, Vector3(-1, 0, 0))
+			_check(fb.farthest <= len_ + 0.001, "flames end at the guard (%.2f of %.2f m)" % [fb.farthest, len_])
+	VfxMaterials.quality = 2
+	fb.play(Vector3.ZERO, Vector3.FORWARD, 3.0, 1.0)
+	_check(fb.farthest > 2.4, "an open jet uses its range (%.2f of 3 m)" % fb.farthest)
+	_flame_stops(root_node)
 	var fc: FireChargeFX = pool.get_fx("fire_charge")
 	fc.set_charge(0.5)
 	fc.advance(0.1)
@@ -189,3 +199,33 @@ func _run() -> void:
 	await process_frame
 	print("vfx: %d passed, %d failed" % [_checks - _fails, _fails])
 	quit(0 if _fails == 0 else 1)
+
+
+## FxDirector must end a flare at whatever the simulation says stopped it.
+func _flame_stops(parent: Node) -> void:
+	var w := CombatWorld.new(1)
+	var kit: Dictionary = ActorState.new().techniques if "techniques" in ActorState.new() else {}
+	var atk := w.add_actor("a", Vector3(0, 0, 0), 0, kit, Sim.Element.FIRE)
+	var def := w.add_actor("d", Vector3(0, 0, -3), 1, kit, Sim.Element.WATER)
+	def.facing = 0.0
+	var fx := FxDirector.new()
+	parent.add_child(fx)
+	fx.world = w
+	var dir := (def.pos - atk.pos).normalized()
+	def.facing = atan2(dir.x, dir.z) if ActorState.new().forward().z > 0.0 else atan2(dir.x, dir.z) + PI
+	var o := atk.chest()
+	var open := fx.flame_stop(atk.id, o, dir, 4.5)
+	_check(open.guard == "" and is_equal_approx(open.length, 4.5), "nothing in the way: full range (%s)" % open)
+	var hit := fx.flame_stop(atk.id, o, dir, 4.5, [{"type": "hit", "actor": def.id, "attacker": atk.id, "kind": "fire"}] as Array[Dictionary])
+	_check(hit.guard == "", "a flare that hits is not cut")
+	var blk := fx.flame_stop(atk.id, o, dir, 4.5, [{"type": "block", "actor": def.id, "attacker": atk.id, "kind": "fire_water"}] as Array[Dictionary])
+	_check(blk.guard == "water" and blk.length < 2.7, "a blocked flare ends before the defender (%s)" % blk)
+	var sh := w.spawn_body(Sim.Mat.WATER, Sim.Form.BLOB, 3.0, def.chest() - dir * 0.8, "test")
+	sh.controller = def.id
+	sh.last_verb = "shield"
+	var s := fx.flame_stop(atk.id, o, dir, 4.5)
+	_check(s.guard == "water" and s.length <= 2.2 and s.length > 1.8, "a held shield stops the flame at its sheet (%s)" % s)
+	_check((s.normal as Vector3).dot(dir) < -0.5, "the stop faces the flame")
+	var cover := fx.flame_stop(atk.id, Vector3(-3.7, 1.0, 1.5), Vector3(0, 0, -1), 4.5)
+	_check(cover.guard == "wall" and cover.length < 2.4, "arena cover stops the flame (%s)" % cover)
+	fx.queue_free()
