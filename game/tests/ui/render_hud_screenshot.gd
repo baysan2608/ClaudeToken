@@ -6,6 +6,7 @@ extends SceneTree
 ## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
+## --tier=0|1|2 graphics quality of the court (default 1)
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
@@ -55,8 +56,9 @@ func _run() -> void:
 	settings.reduced_motion = "--still" in OS.get_cmdline_user_args()
 	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
 	GameSettings.set_current(settings)
-	RenderingServer.render_loop_enabled = false
 	game = (load("res://main.tscn") as PackedScene).instantiate()
+	game.quality = int(_arg("tier", "1"))      # 2 = full quality, several seconds per frame here
+	game._auto_quality = false
 	root.add_child(game)
 	game.progress.path = "user://shot_progress.cfg"
 	_fill_save(_arg("save", "half"))
@@ -67,6 +69,9 @@ func _run() -> void:
 	game.hub._refresh_touch_visibility()
 	if "--flat" in OS.get_cmdline_user_args():
 		game.get_viewport().disable_3d = true
+	if game.body_views.pool.warming:
+		await game.body_views.pool.warmed
+	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("take", ALL).split(","):
 		await _shot(shot)
