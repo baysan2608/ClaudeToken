@@ -7,6 +7,7 @@ extends RefCounted
 const REACT := [0.25, 0.30, 0.35]     # s: how fast a person answers something they see
 const FREE_TICKS := 9                 # this long in control again ends a chain of hits
 const HEAVY_DAMAGE := 14.0
+const CUE_TICKS := 32                 # an announcement older than this belonged to a strike that was called off
 const HEAVY_BALANCE := 25.0
 
 var out := {"dealt": {}, "taken": {}, "uses": {}, "secs": {}, "focus": {}, "landed": {}, "hands": {}, "quiet": 0.0, "stuck": {}, "chain": {},
@@ -24,6 +25,7 @@ var _hurt := {}           # actor id -> {dmg, from}: the chain running now
 var _busy := 0            # tick of the last thing worth watching
 var _matter := {}         # body id -> {by: last holder, steps: {}}
 var _gust := {}
+var _cue := {}            # actor id -> [tick, move id] of the last quick strike that was announced
 
 
 func _init(w: CombatWorld, ids: Array[int]) -> void:
@@ -52,6 +54,8 @@ func observe(evs: Array[Dictionary]) -> void:
 	for e in evs:
 		if e.type == "deflect" and e.get("verb", "") == "gust":
 			_gust[e.body] = now
+		elif e.type == "telegraph" and AiPlays.QUICK.has(e.move):
+			_cue[e.actor] = [now, AiPlays.QUICK[e.move]]
 	for id in _ids:
 		_action(_w.get_actor(id), now)
 	_bodies(now)
@@ -71,6 +75,9 @@ func _action(a: ActorState, now: int) -> void:
 		var start := now
 		if inst.id in ["lightning", "pour"] and not o.is_empty():
 			start = int(o.start)
+		if _cue.has(a.id) and _cue[a.id][1] == inst.id and now - int(_cue[a.id][0]) <= CUE_TICKS:
+			start = int(_cue[a.id][0])
+			_cue.erase(a.id)
 		if not o.is_empty():
 			_add(out.uses[a.id], o.move, 1.0)
 		_open[a.id] = {"inst": inst, "start": start, "move": inst.id}

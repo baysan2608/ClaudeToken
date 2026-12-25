@@ -19,10 +19,14 @@ var hud: Node = null         # receives toast(text) / flash(kind)
 
 ## Seconds a water-draw stream outlives the latest "draw_water" report (reported every 8 ticks).
 const DRAW_HOLD := 0.2
+## The stance that announces a quick strike (AiBrain.quick_strike), by move.
+const READY := {"flare": "fire_charge", "lash": "water_hold", "gust": "air_gust"}
+const GUARD_BREAK_DAMAGE := 18.0      # the burst of a broken guard is drawn like a hit this hard
 
 var _charge_fx := {}         # actor id -> Node (FireChargeFX / ChargeAimFX)
 ## Short-lived driven views: water lash arcs, water-draw streams (kind "draw"), dash trails ("dash").
 var _transient: Array[Dictionary] = []
+var _readied := {}           # actor id -> true while the stance before a quick strike is shown
 var _loop_bodies := {}       # stone body id -> last position (its heat/lava/draw loops may be on)
 var _loop_keys := {}         # stone body id -> its three loop keys, made once instead of every frame
 var _actor_keys := {}
@@ -47,6 +51,7 @@ func bind(w: CombatWorld) -> void:
 	_heat_fx.clear()
 	_charge_fx.clear()
 	_transient.clear()
+	_readied.clear()
 	_loop_bodies.clear()
 	_loop_keys.clear()
 	_step_t.clear()
@@ -140,6 +145,23 @@ func _contact(e: Dictionary, a: int) -> void:
 			im.block(at, dir, clampf(b.mass / 24.0, 0.4, 1.3) if b != null else 0.6, fy, _hit_element(e), guard)
 
 
+## The guard gives way: the block's own sparks are drawn already (same tick), this is what goes through. CombatCues has the
+## sound, Impact the camera's knock and the hand for the player's own contacts.
+func _guard_broken(e: Dictionary, a: int) -> void:
+	var ac := world.get_actor(a)
+	if ac == null:
+		return
+	var at := ac.chest()
+	var dir := _blow_dir(e, at)
+	dir = Vector3(dir.x, 0.0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else -ac.forward()
+	var im := _fx("impact") as ImpactFX
+	if im:
+		im.hit(at - dir * 0.34, dir, GUARD_BREAK_DAMAGE, -1, _floor(at))
+	if ac.grounded:
+		_call(_fx("dust_puff"), "play", [ac.pos, dir, 0.9])
+	_shake(0.45)
+
+
 func _held_shield(ac: ActorState) -> int:
 	for b in world.bodies:
 		if b.alive and b.controller == ac.id and b.last_verb == "shield":
@@ -180,8 +202,39 @@ func _toast(text: String) -> void:
 		hud.call("toast", text)
 
 
+## A quick strike announced: the body gathers itself and a little of the element stirs where it will come from. The sound
+## is CombatCues'. Let go the moment the fighter does anything else.
+func _announce(a: int, move: String, secs: float) -> void:
+	var fv: FighterView = fighters.get(a, null)
+	if fv == null:
+		return
+	fv.play_one_shot(READY[move], secs + 0.1)
+	_readied[a] = true
+	match move:
+		"flare":
+			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.35, _floor(_apos(a))])
+		"lash":
+			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.25, _floor(_apos(a)), false])
+		"gust":
+			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.5])
+
+
+func _let_go_ready() -> void:
+	for id: int in _readied.keys():
+		var a := world.get_actor(id)
+		var fv: FighterView = fighters.get(id, null)
+		if a == null or fv == null:
+			_readied.erase(id)
+		elif a.action != null or a.stun > 0.0:
+			_readied.erase(id)
+			if fv._one_shot in READY.values():
+				fv.play_one_shot("", 0.0)
+
+
 func handle(events: Array[Dictionary]) -> void:
 	_batch = events
+	if not _readied.is_empty():
+		_let_go_ready()
 	for e in events:
 		_event(e)
 
@@ -202,27 +255,21 @@ func _event(e: Dictionary) -> void:
 				im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
 			if big and world.get_actor(a) and world.get_actor(a).grounded:
 				_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.7])
-			_haptic("heavy" if big else "light", a)
-			_haptic("light", e.get("attacker", -1))
 			_shake(0.6 if big else 0.25)
 			if e.get("result", "") == "knockdown":
 				audio.play("knockdown", _apos(a))
 		"block":
 			audio.play("block", _apos(a) if a >= 0 else _bpos(e.get("body", -1)))
-			_haptic("block", a)
 			_shake(0.15)
 			_contact(e, a)
 			if e.get("kind", "") == "fire_water":
 				audio.play("steam_hiss", _apos(a))
-		"guard_break":
-			audio.play("guard_break", _apos(a))
 		"deflect":
 			audio.play("deflect", _apos(a))
 			_haptic("deflect", a)
 			_contact(e, a)
 		"perfect_deflect":
 			audio.play("perfect_deflect", _apos(a))
-			_haptic("perfect", a)
 			_shake(0.2)
 			_contact(e, a)
 			if hud and a == player_id:
@@ -263,7 +310,8 @@ func _event(e: Dictionary) -> void:
 			audio.play("stone_rip", _bpos(e.body))
 			_rip_out(int(e.body))
 		"telegraph":
-			pass
+			if READY.has(e.get("move", "")):
+				_announce(a, String(e.move), float(e.get("time", 0.3)))
 		"launch":
 			var kind := String(e.get("kind", ""))
 			if kind == "stream":
@@ -358,7 +406,6 @@ func _event(e: Dictionary) -> void:
 				hud.call("flash", "lightning")
 		"lightning_redirect":
 			audio.play("lightning_redirect", _apos(a))
-			_haptic("perfect", a)
 		"conduct":
 			audio.play("conduct_buzz", _apos(a))
 		"grounded":
@@ -412,7 +459,8 @@ func _event(e: Dictionary) -> void:
 		"reform":
 			_call(_fx("dust_puff"), "play", [_bpos(e.body), Vector3.UP, 0.6])
 		"stagger":
-			pass
+			if e.get("kind", "") == "guard_break":
+				_guard_broken(e, a)
 		"burn":
 			audio.play("fire_ignite", _apos(a), -6.0)
 		"conversion_interrupted":

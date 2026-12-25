@@ -110,10 +110,12 @@ const DEFS := {
 }
 
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
+## warn: seconds between the first sign of a quick strike (flare, gust, lash) and its blow. What the move's own start-up does
+##   not fill they spend planted in a ready stance, with a sound of its own; 0 = nothing but the start-up (0.10 to 0.16 s).
 const LEVELS := [
-	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3, "mercy": 1.2},
-	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.92, "mercy": 0.0},
-	{"reaction": 0.26, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0},
+	{"reaction": 0.48, "counter": 0.3, "lapse": 0.42, "tempo": 2.7, "combo": 0.35, "openings": 2.0, "tell": 1.35, "punish": 0.15, "rhythm": 5, "read": 0.3, "mercy": 1.2, "warn": 0.5},
+	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.37},
+	{"reaction": 0.26, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.0},
 ]
 
 
@@ -144,5 +146,6 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 	cfg["rhythm"] = lv.rhythm
 	cfg["read"] = lv.read
 	cfg["mercy"] = lv.mercy
+	cfg["warn"] = lv.warn
 	cfg["aggression"] = cfg.risk
 	return cfg
