@@ -46,9 +46,9 @@ Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer ma
 
 ## Character
 
-* `FighterMesh` (base): **10,447 triangles**: arms, hands, collar, sash with two tails, baggy trousers, wrapped forearms and
+* `FighterMesh` (base): **10,451 triangles**: arms, hands, collar, sash with two tails, baggy trousers, wrapped forearms and
   shins, split-sole shoes. Every outfit adds its own head (2,780; `dummy` 1,330) and its own cut of the common wrap tunic
-  (173 to 1,432: only the faces its other layers leave in sight), so base + head + tunic is **13,000 to 14,659** on screen.
+  (173 to 1,432: only the faces its other layers leave in sight), so base + head + tunic is **13,003 to 14,663** on screen.
 * High-poly sculpts (up to about 400k faces per piece) are baked to normal, occlusion, roughness and albedo maps; folds, seams,
   bandage edges, lips and nails come from those maps, the silhouette from the mesh.
 * Garments with sleeves are modelled with the arms lifted 45 degrees and brought back to the rest pose through their own
