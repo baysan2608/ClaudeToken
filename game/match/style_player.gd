@@ -23,7 +23,7 @@ const MINDS := {
 	"fire": {"elements": [F], "range": [3.2, 5.6], "tempo": 1.0, "patience": 0.35, "risk": 0.7, "combo": 0.6, "restless": 0.7,
 		"plays": {"flare": 3.0, "blaze": 2.6, "melt": 2.6, "bolt": 1.6, "absorb": 2.4}, "answers": {"magma": 2.5, "block": 1.6, "dodge": 2.2},
 		"waves": {"draw": 4.0, "dodge": 1.5}, "close": 0.5, "openings": 0.4},
-	"air": {"elements": [A], "range": [3.6, 6.5], "tempo": 1.0, "patience": 0.35, "risk": 0.6, "combo": 0.65, "restless": 0.9,
+	"air": {"elements": [A], "range": [4.8, 6.8], "tempo": 1.0, "patience": 0.35, "risk": 0.6, "combo": 0.65, "restless": 0.9,
 		"plays": {"gust": 3.0, "cyclone": 3.0, "rush": 2.6, "flank": 1.4, "updraft": 1.4}, "answers": {"gust": 4.0, "dodge": 2.0, "block": 1.0},
 		"waves": {"updraft": 3.0, "dodge": 2.0}, "close": 0.35, "openings": 0.4},
 	"kiter": {"elements": [E, W, A], "range": [10.5, 13.5], "tempo": 1.5, "patience": 0.6, "risk": 0.2, "combo": 0.35, "restless": 0.95,

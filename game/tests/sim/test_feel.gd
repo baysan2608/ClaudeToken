@@ -137,6 +137,15 @@ func test_nobody_is_juggled() -> void:
 	h.step(4)
 	_blow(a, b, 20.0, 10.0)
 	near(was - a.health, 20.0 * CombatWorld.REELING, 1e-6, "the next one, while they reel, hurts less")
+	# Control that comes back for a blink is no chance to answer: still the same chain. A moment later it is a new blow.
+	for pause: Array in [[2, CombatWorld.REELING], [int(CombatWorld.REEL_GRACE * Sim.HZ) + 3, 1.0]]:
+		_duel()
+		_blow(a, b, 20.0, 30.0)
+		h.until(func() -> bool: return a.stun <= 0.0, 60)
+		h.step(int(pause[0]))
+		was = a.health
+		_blow(a, b, 20.0, 10.0)
+		near(was - a.health, 20.0 * float(pause[1]), 1e-6, "%d ticks after the stagger" % int(pause[0]))
 	a.balance = 5.0
 	h.step(60)
 	a.balance = 5.0
@@ -147,6 +156,25 @@ func test_nobody_is_juggled() -> void:
 	_blow(a, b, 20.0, 40.0)
 	near(was - a.health, 20.0 * CombatWorld.DOWNED, 1e-6, "on the floor: half")
 	check(a.stun < down, "and they still get up when they would have")
+
+
+func test_a_guard_cannot_be_held_for_ever() -> void:
+	_duel()
+	h.press(a, "guard")
+	h.step(int((CombatWorld.GUARD_FRESH - 0.2) * Sim.HZ))
+	check(a.guarding and a.focus >= Sim.FOCUS_MAX - 8.01, "the first seconds cost no more than the wall")
+	var held := CombatWorld.GUARD_FRESH - 0.2 + h.until(func() -> bool: return not a.guarding, 1200) * Sim.DT
+	check(held < 12.0 and a.focus < 1.0, "then it eats Focus until it comes down (%.1f s)" % held)
+	h.release(a, "guard")
+	h.step(20)
+	h.press(a, "guard")
+	h.step(20)
+	check(not a.guarding, "out of breath it does not stay up again")
+	h.release(a, "guard")
+	h.step(int(4.0 * Sim.HZ))
+	h.press(a, "guard")
+	h.step(60)
+	check(a.guarding, "rested it does")
 
 
 func test_a_blow_on_the_guard_opens_the_striker() -> void:

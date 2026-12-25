@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs whole Gauntlets with stand-in players: how many are cleared, where runs end, what they score, and what each boon
 ## does to the odds. Numbers and reading: docs/BALANCE.md.
-##   tools/scripts/godot.sh --headless -s res://match/gauntlet_lab.gd -- [--runs=8] [--settings=0,1,2] [--styles=plain,combiner] [--skill=0.6]
+##   tools/scripts/godot.sh --headless -s res://match/gauntlet_lab.gd -- [--runs=8] [--settings=0,1,2] [--styles=plain,combiner] [--skill=0.6] [--first=1]
 
 const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
 
@@ -11,6 +11,7 @@ func _init() -> void:
 	var settings: Array = [0, 1, 2]
 	var styles: Array = ["plain", "earth", "water", "fire", "air", "combiner", "mash"]
 	var skill := 0.6
+	var first := 1
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
 		match kv[0]:
@@ -18,6 +19,7 @@ func _init() -> void:
 			"settings": settings = Array(kv[1].split(",")).map(func(x: String) -> int: return int(x))
 			"styles": styles = Array(kv[1].split(","))
 			"skill": skill = float(kv[1])
+			"first": first = int(kv[1])
 	print("%-9s %-10s %8s %14s %8s %8s   beaten in each run" % ["setting", "style", "cleared", "beaten (mean)", "points", "secs"])
 	var boon := {}
 	for s: int in settings:
@@ -27,7 +29,7 @@ func _init() -> void:
 			var points := 0.0
 			var secs := 0.0
 			for k in runs:
-				var g := play(s, st, skill, k + 1)
+				var g := play(s, st, skill, k + first)
 				cleared += int(g.beaten == Gauntlet.fight_count())
 				beaten.append(g.beaten)
 				points += g.points / runs

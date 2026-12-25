@@ -4,7 +4,7 @@ extends TestCase
 ## Bystanders share the caster's team so they are never auto-targeted: the lock target is always T.
 
 const BOLT_COST := 22.0
-const DMG := 24.0          # Moves.DEFS.lightning.damage
+const DMG := 22.0          # Moves.DEFS.lightning.damage
 const BUDGET := 26.0       # Moves.DEFS.lightning.conduct_budget
 
 var h: SimHarness

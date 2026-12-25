@@ -20,6 +20,8 @@ const RUN_STICK := 0.62
 static var ACCEL := 34.0
 static var DECEL := 42.0
 const GUARD_REST := 0.35         # s after a guard comes down before balance recovers (if nothing hit in the last second)
+const GUARD_FRESH := 3.0         # s a guard can be held for nothing ...
+const GUARD_TIRE := 12.0         # ... then Focus per s; without any it comes down
 const BRACE_AFTER := 2           # light staggers in a row; the next light hits hurt but no longer interrupt
 const BRACE_FORGET := 1.2        # s without a light hit until that count starts again
 const BALANCE_RISEN := 70.0       # what a knockdown leaves: up again, not two taps from the next fall
@@ -27,10 +29,11 @@ const DOWNED := 0.5             # share of the harm a fallen fighter takes
 const RECOIL := 0.14             # s added to the recovery of a close strike that met a guard
 const SLAM_SPEED := 4.5          # m/s: thrown against something solid faster than this hurts
 const SLAM_DAMAGE := 1.6         # per m/s above it
-const SLAM_MAX := 9.0
+const SLAM_MAX := 7.0
 const DEW_RATE := 0.7            # kg/s
 const DEW_MAX := 4.0             # kg: one ice lance
-const REELING := 0.7             # a blow on somebody still reeling from the last one: no chain takes a third of a life
+const REELING := 0.55            # share of the harm of a blow on somebody still reeling from the last one
+const REEL_GRACE := 0.15         # s after a light or heavy stagger that still count as reeling: too short to answer in
 const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is kept for its end
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
@@ -875,10 +878,18 @@ func _regen(a: ActorState) -> void:
 	# A held guard is a stance, not a rest: neither breath nor balance comes back behind it.
 	if a.guarding:
 		a.balance_idle = minf(a.balance_idle, Sim.BALANCE_REGEN_DELAY - GUARD_REST)
+		a.guard_time += Sim.DT
+		if a.guard_time > GUARD_FRESH and a.action != null and a.action.id == "guard":
+			spend_focus(a, minf(a.focus, GUARD_TIRE * Sim.DT))
+			if a.focus <= 0.0 and a.action.phase == ActionInst.P.CHANNEL:
+				emit("insufficient", {"actor": a.id, "what": "focus"})
+				set_phase(a, a.action, ActionInst.P.RECOVERY)
 	elif a.focus_idle > Sim.FOCUS_REGEN_DELAY and a.action == null:
 		a.focus = minf(Sim.FOCUS_MAX, a.focus + Sim.FOCUS_REGEN * Sim.DT)
 	elif a.focus_idle > Sim.FOCUS_REGEN_DELAY:
 		a.focus = minf(Sim.FOCUS_MAX, a.focus + Sim.FOCUS_REGEN * Sim.FOCUS_REGEN_BUSY * Sim.DT)
+	if not a.guarding:
+		a.guard_time = maxf(0.0, a.guard_time - Sim.DT)
 	if a.balance_idle > Sim.BALANCE_REGEN_DELAY:
 		a.balance = minf(Sim.BALANCE_MAX, a.balance + Sim.BALANCE_REGEN * Sim.DT)
 	if a.heat_reserve > 0.0:
@@ -942,7 +953,7 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		# Already on the floor: half the harm, and they get up as they would have.
 		dmg *= DOWNED
 		bal = 0.0
-	elif t.stun > 0.0 and (t.stun_kind == "light" or t.stun_kind == "heavy"):
+	elif tick <= t.reel_until:
 		dmg *= REELING
 	t.health = maxf(0.0, t.health - dmg)
 	t.balance -= bal
@@ -990,6 +1001,8 @@ func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> voi
 	t.gliding = false
 	t.stun = maxf(t.stun, dur)
 	t.stun_kind = kind
+	if kind == "light" or kind == "heavy":
+		t.reel_until = tick + ceili((t.stun + REEL_GRACE) * Sim.HZ)
 	# A press that was waiting its turn outlives a light stagger; a longer one swallows it, and says so.
 	if t.buffered != "" and dur > STUN_BUFFER:
 		_refuse(t, t.buffered, "stunned")

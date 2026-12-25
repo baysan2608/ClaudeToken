@@ -3,7 +3,7 @@ extends SceneTree
 ## share of the time the rival's upper body is more than 40 % hidden behind the player's own, out of the picture or under the buttons, or behind
 ## a pillar; the same at close quarters (under 4 m); how fast the view turns and how hard it starts; damage that came from
 ## outside the picture. Every duel is simulated once and replayed for each camera.
-##   tools/scripts/godot.sh --headless -s res://match/frame_lab.gd -- [--rivals=mason,ember] [--styles=plain,fire] [--seeds=2] [--level=1]
+##   tools/scripts/godot.sh --headless -s res://match/frame_lab.gd -- [--rivals=mason,ember] [--styles=plain,fire] [--seeds=2] [--first=1] [--level=1]
 
 ## name -> [size in points, safe-area insets (left, top, right, bottom), points per mm]
 const SCREENS := {
@@ -20,6 +20,7 @@ func _init() -> void:
 	var rivals: Array = Rivals.ORDER
 	var styles := ["plain", "fire", "earth"]
 	var seeds := 2
+	var first := 1
 	var level := 1
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
@@ -27,6 +28,7 @@ func _init() -> void:
 			"rivals": rivals = Array(kv[1].split(","))
 			"styles": styles = Array(kv[1].split(","))
 			"seeds": seeds = int(kv[1])
+			"first": first = int(kv[1])
 			"level": level = int(kv[1])
 	print("%-8s %-5s %-5s | %7s = %7s %7s %7s | %7s %9s | %8s %8s %8s | %9s" % ["rival", "", "hand", "unseen%", "covered", "outside", "pillar", "close%", "of close", "turn p99", "turn max", "acc p99", "blind dmg"])
 	var total := {}
@@ -34,7 +36,7 @@ func _init() -> void:
 		var reels: Array = []
 		for st: String in styles:
 			for s in seeds:
-				reels.append(film(id, level, st, s + 1))
+				reels.append(film(id, level, st, s + first))
 		for sc: String in SCREENS:
 			for side: float in [1.0, -1.0]:
 				var r := {}

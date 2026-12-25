@@ -58,7 +58,7 @@ const BASE_DEFS := {
 		"heat": 60.0, "heavy_heat": 160.0, "lightning_min": 0.65,
 		"anim": "fire_jab", "anim_charge": "fire_charge", "anim_active": "fire_release"},
 	"lightning": {"module": "fire", "element": 2, "startup": 0.0, "active": 0.12, "recovery": 0.40, "cancel": 0.6,
-		"range": 14.0, "damage": 24.0, "balance": 40.0, "conduct_budget": 26.0, "max_hops": 4,
+		"range": 14.0, "damage": 22.0, "balance": 40.0, "conduct_budget": 26.0, "max_hops": 4,
 		"cost": 22.0, "anim": "lightning_release"},
 	"fire_tech": {"module": "fire", "element": 2, "startup": 0.12, "draw_startup": 0.35, "active": 0.08, "recovery": 0.26,
 		"cancel": 0.35, "reach": 5.0, "draw_range": 9.0, "heat_rate": 650.0, "draw_rate": 260.0,
