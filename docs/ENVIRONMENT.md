@@ -77,8 +77,8 @@ on a shared machine separate runs differ by up to a third.
 
 | Budget | limit | Quarter Court | cistern | Kiln Yard |
 |---|---|---|---|---|
-| Draw calls per view | 90 | 27-61 | 33-74 | 32-79 |
-| Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k | 55-120 k |
+| Draw calls per view | 90 | 27-61 | 33-74 | 31-89 |
+| Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k | 45-118 k |
 | Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) | 5-14 ms |
 
 
@@ -188,7 +188,8 @@ brick round each for its halo; `pane` are the windows of the houses. `mark_kiln`
 middle, where the health bars and the timer are), `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for all of them (`env_smoke`).
 The moon is the only real light: no omni is spent here, so all three belong to `VfxLight`. Fighters and stones, which the bake cannot reach, get their fire light
 from the sky resource, which nobody sees: `env_sky` adds a warm band low on every side (`fires`) and a cool lobe below the moon (`rim`). That costs nothing per frame
-and adds no pipeline (counted over 14 s of a duel with fire: none compiled while drawing, two specialised versions in the background). `sheen` and `rough_min` of `env_metal` keep the plate dark from every side. In the floor map the third inlay channel is brick here
+and adds no pipeline (counted over 14 s of a duel with fire: none compiled while drawing, two specialised versions in the background).
+`sheen` and `rough_min` of `env_metal` keep the plate dark from every side. In the floor map the third inlay channel is brick here
 (`pale_stone`, `pale_worn`): herringbone aprons before the fires, a course along the rails. The paving set is `yard` (`tools/textures/kiln_sets.py`): pale and
 nearly grey, because in the dark it is what every fighter is read against; `floor_maps` lays soot fans, ash, clay dust, scorched rings and wet kerbs on it.
 Do warm stones make Ember's duel hotter? A little. Computer against computer, 1056 rounds per court (16 fresh seeds per cell), per minute with the 95 % spread:

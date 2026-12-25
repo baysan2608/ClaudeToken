@@ -91,7 +91,7 @@ const SURFACES := {
 	"rust": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.60, "streaks": 0.0, "relief": 0.8, "tint": Color(1.30, 0.94, 0.76)}],
 	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
 	# weathered boards and the split ends of firewood; brick under lime, the band of wall that dark clothes are seen against
-	"oak": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.25, "tint": Color(1.28, 1.42, 1.62)}],
+	"oak": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.25, "tint": Color(1.44, 1.60, 1.84)}],
 	"limewash": ["stone", "limewash", 2.0, {"tide": -1.0, "tone_range": 0.62, "streaks": 0.30, "stone_tone": 0.06}],
 	"bronze": ["metal", "bronze", 1.0, {"tone_range": 0.22}],
 	"worn": ["metal", "bronze", 1.0, {"tone_range": 0.10, "tint": Color(1.45, 1.40, 1.28)}],      # edges kept bright by feet
