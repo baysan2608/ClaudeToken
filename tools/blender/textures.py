@@ -31,18 +31,26 @@ def _base(n, rgb):
     return np.tile(np.array(rgb, F), (n, 1))
 
 
+def scalp(M):
+    """0..1 where hair grows: a stippled fade into the skin along the common hairline of all hair cuts (M: |x|)."""
+    import sculpt_hair as hr
+    h = hr.above_hairline(M) + 0.0030 * noise(M, 0.0035, 71) + 0.0020 * noise(M, 0.012, 72)
+    ear = (M[:, 0] > 0.0745) & (M[:, 1] < 0.02)
+    return 0.92 * sstep(-0.0075, 0.0060, h) * ~ear
+
+
 def paint_skin(part, V, Q, N, C, at):
     n = len(V)
     M = V.copy()
     M[:, 0] = np.abs(M[:, 0])
     x, y, z = M.T
-    rgb = _base(n, (0.90, 0.885, 0.87))
-    rgb = rgb * (1 + 0.035 * noise(V, 0.045, 1) + 0.020 * noise(V, 0.014, 2))[:, None]
+    rgb = _base(n, (0.965, 0.945, 0.925))
+    rgb = rgb * (1 + 0.018 * noise(V, 0.045, 1) + 0.014 * noise(V, 0.014, 2))[:, None]
     red = np.zeros(n)
     rough = np.full(n, 1.0)
     h = np.zeros(n)
     if part.name == "head":
-        red = np.maximum(red, 0.55 * gauss((x - 0.046, 0.020), (z - 1.606, 0.016), (y - 0.070, 0.04)))        # cheeks
+        red = np.maximum(red, 0.62 * gauss((x - 0.043, 0.022), (z - 1.600, 0.018), (y - 0.070, 0.04)))        # cheeks
         red = np.maximum(red, 0.60 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
         red = np.maximum(red, 0.65 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
         red = np.maximum(red, 0.35 * gauss((x - 0.032, 0.017), (z - 1.634, 0.012), (y - 0.085, 0.02)))         # lids
@@ -63,7 +71,8 @@ def paint_skin(part, V, Q, N, C, at):
         rgb = mix(rgb, (0.62, 0.48, 0.45), 0.40 * gauss((x - 0.032, 0.020), (z - 1.6400, 0.0075), (y - 0.08, 0.02)))
         # forehead highlight, stubble shadow on the jaw
         jaw = sstep(1.592, 1.565, z) * sstep(1.500, 1.522, z) * sstep(-0.005, 0.02, y) * (1 - lip)
-        rgb = mix(rgb, rgb * (0.90, 0.92, 0.95), 0.55 * jaw)
+        rgb = mix(rgb, rgb * (0.92, 0.93, 0.95), 0.45 * jaw)
+        rgb = mix(rgb, rgb * (0.20, 0.19, 0.19), scalp(M))
         rough = rough + 0.06 * jaw - 0.10 * gauss((x, 0.02), (z - 1.600, 0.03), (y - 0.1, 0.02))
     elif part.name == "hand":
         L = sb.hand_local(V)
@@ -80,8 +89,8 @@ def paint_skin(part, V, Q, N, C, at):
     else:
         d = np.linalg.norm(M - sb.EL, axis=1)
         red = 0.35 * np.exp(-(d / 0.035) ** 2) + 0.18 * np.exp(-(np.linalg.norm(M - sb.SH, axis=1) / 0.06) ** 2)
-    rgb = mix(rgb, rgb * (1.02, 0.76, 0.70), np.clip(red, 0, 1))
-    rgb = rgb * mix((1, 1, 1), (0.93, 0.74, 0.70), np.clip(-C * 1.6, 0, 0.8)) * (1 + np.clip(C * 0.9, -0.22, 0.08))[:, None]
+    rgb = mix(rgb, rgb * (1.02, 0.80, 0.73), np.clip(red, 0, 1))
+    rgb = rgb * mix((1, 1, 1), (0.98, 0.82, 0.77), np.clip(-C * 1.2, 0, 0.7)) * (1 + np.clip(C * 0.5, -0.10, 0.06))[:, None]
     return rgb, rough, h
 
 
@@ -92,12 +101,12 @@ def paint_eye(part, V, Q, N, C, at):
     g = np.array([-0.03, 1.0, -0.02])
     g /= np.linalg.norm(g)
     a = np.degrees(np.arccos(np.clip(q @ g, -1, 1)))
-    rgb = _base(len(V), (1.0, 0.985, 0.97))
-    rgb = mix(rgb, (0.86, 0.66, 0.60), 0.6 * sstep(38, 68, a))
+    rgb = _base(len(V), (0.37, 0.33, 0.30))                       # linear; the wraps tint is near white: a warm grey sclera, never paper white
+    rgb = mix(rgb, (0.25, 0.16, 0.135), 0.75 * sstep(30, 62, a))
     ang = np.arctan2(q[:, 2], q[:, 0])
     iris = sstep(25.5, 24.0, a)
     fib = 0.75 + 0.25 * np.sin(ang * 23 + 2 * np.sin(ang * 7))
-    icol = mix(np.array((0.30, 0.185, 0.095)), np.array((0.50, 0.33, 0.17)), sstep(22, 11, a) * fib)
+    icol = mix(np.array((0.085, 0.045, 0.022)), np.array((0.19, 0.105, 0.048)), sstep(22, 11, a) * fib)
     icol = icol * (0.55 + 0.75 * sstep(0.5, -0.8, q[:, 2] / np.sin(np.radians(25))))[:, None]
     icol = mix(icol, (0.05, 0.035, 0.03), sstep(21.0, 24.5, a))
     rgb = mix(rgb, icol, iris)
@@ -106,34 +115,35 @@ def paint_eye(part, V, Q, N, C, at):
     c = np.array([0.26, 1.0, 0.235])
     c /= np.linalg.norm(c)
     b = np.degrees(np.arccos(np.clip(q @ c, -1, 1)))
-    rgb = mix(rgb, (1.0, 1.0, 1.0), sstep(5.2, 3.8, b))
-    rgb = rgb * (1 - 0.55 * sstep(0.10, 0.36, q[:, 2]))[:, None]
+    rgb = mix(rgb, (0.92, 0.92, 0.92), sstep(4.4, 3.2, b))
+    rgb = rgb * (1 - 0.72 * sstep(0.02, 0.33, q[:, 2]))[:, None] * (1 - 0.25 * sstep(-0.10, -0.30, q[:, 2]))[:, None]
     return rgb, np.full(len(V), 0.12), np.zeros(len(V))
 
 
 def paint_cloth(part, V, Q, N, C, at, tone=1.0, contrast=1.0):
     n = len(V)
-    rgb = _base(n, (0.86, 0.86, 0.86))
+    rgb = _base(n, (0.94, 0.94, 0.94))
     rgb = rgb * (1 + 0.050 * noise(V, 0.11, 21) + 0.030 * noise(V, 0.030, 22))[:, None]
     rough = np.full(n, 0.90) - 0.05 * noise(V, 0.06, 23)
     h = np.zeros(n)
     # worn, sun-bleached ridges and deep folds
     c = np.clip(C, -0.6, 0.6) * contrast
-    rgb = rgb * (1 + np.where(c > 0, 0.42, 0.62) * c)[:, None]
+    rgb = rgb * (1 + np.where(c > 0, 0.45, 0.45) * c)[:, None]
     if "seam" in at:
         s = at["seam"]
         h -= 0.0011 * np.exp(-(s / 0.0016) ** 2)
         h += 0.0007 * np.exp(-((s - 0.0050) / 0.0026) ** 2)
         rgb = rgb * (1 - 0.42 * np.exp(-(s / 0.0018) ** 2) + 0.10 * np.exp(-((s - 0.0050) / 0.0024) ** 2))[:, None]
         rgb = rgb * (1 - 0.16 * np.exp(-((s - 0.0092) / 0.0010) ** 2))[:, None]
+        rgb = rgb * (1 + 0.10 * sstep(0.016, 0.004, s) * (0.6 + 0.6 * noise(V, 0.010, 26)))[:, None]          # rubbed along the seams
     if "edge" in at:
         e = at["edge"]
         fray = np.exp(-(e / 0.0030) ** 2) * (0.7 + 0.5 * noise(V, 0.006, 24))
-        rgb = rgb * (1 + 0.20 * fray)[:, None]
+        rgb = rgb * (1 + 0.30 * fray + 0.12 * sstep(0.013, 0.003, e))[:, None]
         h -= 0.0009 * np.exp(-((e - 0.0095) / 0.0013) ** 2)
         rgb = rgb * (1 - 0.32 * np.exp(-((e - 0.0095) / 0.0014) ** 2))[:, None]
     if "rim" in at:
-        rgb = rgb * (1 - 0.25 * at["rim"])[:, None]
+        rgb = rgb * (1 - 0.12 * at["rim"])[:, None]
     # dust and scuffs towards the ground
     z = V[:, 2]
     dust = sstep(0.62, 0.36, z) * (0.6 + 0.6 * noise(V, 0.05, 25))
@@ -165,12 +175,27 @@ def paint_wraps(part, V, Q, N, C, at):
 
 
 def paint_hair(part, V, Q, N, C, at):
+    """Matt hair: strand streaks along the combing direction carry the detail, not the gloss."""
     n = len(V)
-    rgb = _base(n, (0.80, 0.775, 0.75))
     c = np.clip(C, -0.7, 0.7)
-    rgb = rgb * (1 + 0.95 * c)[:, None]
-    rgb = rgb * (1 + 0.12 * noise(V, 0.018, 41) + 0.10 * noise(V * (3.0, 3.0, 0.6), 0.006, 42))[:, None]
-    return np.clip(rgb, 0.05, 1.0), np.full(n, 0.55) - 0.10 * np.clip(c, 0, 1), np.zeros(n)
+    ctr = np.array({"player": (0, -0.098, 1.722), "tide": (0, -0.10, 1.66), "ember": (0, -0.12, 1.72), "vane": (0.02, -0.02, 1.76)}.get(part.name.split("_")[0], (0, -0.02, 1.80)), F)
+    q = V - ctr
+    if part.name.endswith("braid"):
+        w = V[:, 0] * 420 + V[:, 2] * 160
+    elif part.name.endswith("knot"):
+        w = np.arctan2(q[:, 0], q[:, 2]) * 34
+    else:
+        w = np.arctan2(q[:, 0], q[:, 1]) * 46 + 9 * np.arctan2(q[:, 2] + 0.03, np.hypot(q[:, 0], q[:, 1]))
+    w = w + 2.2 * noise(V, 0.030, 44)
+    st = 0.55 * np.sin(w) + 0.30 * np.sin(2.7 * w + 1.3) + 0.25 * np.sin(6.1 * w + 0.4)
+    if part.name.startswith("mason"):
+        st = 1.2 * noise(V, 0.0032, 45)                     # cropped curls and beard: a short nap
+    rgb = _base(n, (0.80, 0.77, 0.74))
+    rgb = rgb * (1 + 0.80 * c)[:, None] * (1 + 0.30 * st)[:, None] * (1 + 0.10 * noise(V, 0.018, 41))[:, None]
+    # roots darker, sun-bleached tips and edges
+    d = sh.head_only(V)
+    rgb = rgb * (0.72 + 0.34 * sstep(0.001, 0.016, d))[:, None]
+    return np.clip(rgb, 0.05, 1.0), np.full(n, 0.97) - 0.05 * np.clip(st, 0, 1), 0.00022 * st
 
 
 def paint_brow(part, V, Q, N, C, at):
@@ -192,7 +217,7 @@ def paint_leather(part, V, Q, N, C, at):
     v = noise(V, 0.0055, 61)
     crack = np.exp(-(v / 0.10) ** 2)
     rgb = rgb * (1 - 0.10 * crack)[:, None] * (1 + 0.08 * noise(V, 0.09, 62))[:, None]
-    tint = (1.0, 0.85, 0.68) if part.slot == "wraps" else (1.02, 1.0, 0.96)        # bandages are tinted off-white: keep hide brown
+    tint = (0.46, 0.27, 0.155) if part.slot == "wraps" else (1.02, 1.0, 0.96)        # bandages are tinted off-white: keep hide brown
     return rgb * tint, np.full(len(V), 0.72) + 0.08 * noise(V, 0.03, 63), h - 0.00025 * crack
 
 
@@ -351,7 +376,7 @@ def save(path, rgb):
     Image.fromarray(a, "RGB").save(path, optimize=True)
 
 
-def compose(res, prefix, ao_in_albedo=0.45):
+def compose(res, prefix, ao_in_albedo=0.30):
     """Write <prefix>_albedo/_normal/_orm.png."""
     # texels whose rays missed the sculpt have alpha but no data; treat black normals as holes
     cov = res["albedo"][..., 3] > 0.5
@@ -360,7 +385,7 @@ def compose(res, prefix, ao_in_albedo=0.45):
     alb = dilate(res["albedo"][..., :3], ok)
     nrm = dilate(res["normal"][..., :3], ok)
     rgh = dilate(res["rough"][..., :1].repeat(3, -1), ok)
-    a = np.clip(ao[..., :1], 0.30, 1)         # layers that touch would otherwise turn pitch black
+    a = np.clip(ao[..., :1], 0.34, 1)         # layers that touch would otherwise turn pitch black
     alb = alb * (1 - ao_in_albedo + ao_in_albedo * a ** 1.2)
     n = nrm * 2 - 1
     n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)

@@ -210,12 +210,12 @@ def hair_ember():
 def headband_ember():
     def f(P):
         zc = 1.6890 - 0.16 * (P[:, 1] - 0.09) * -1.0 * 0.55 - 0.004
-        t = sh.skull(P) - 0.0060
+        t = sh.skull(P) - 0.0060 - 0.0130 * sstep(0.030, -0.070, P[:, 1])          # over the hair at the back
         z = P[:, 2] - zc
         q1, q2 = np.abs(t) - 0.0060, np.abs(z) - 0.0105
         d = np.hypot(np.maximum(q1 + 0.002, 0), np.maximum(q2 + 0.002, 0)) + np.minimum(np.maximum(q1, q2) + 0.002, 0) - 0.002
         d = d + 0.0009 * np.sin(z * 900 + 2 * np.sin(theta(P) * 0.05))
-        return smin(d * 0.85, ellipsoid(P, (0.010, -0.113, 1.594 + 0.012), (0.014, 0.011, 0.012)), 0.004)
+        return smin(d * 0.85, ellipsoid(P, (0.012, -0.129, 1.667), (0.019, 0.013, 0.015)), 0.005)
     return _grid(f, (-0.12, -0.15, 1.56), (0.12, 0.13, 1.73), 0.0017)
 
 

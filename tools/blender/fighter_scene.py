@@ -60,7 +60,7 @@ def make_armature():
 _BONE_SEGS = None
 
 
-def outward(V, Q):
+def outward(V, Q, work=False):
     """True when the faces point away from the nearest bone (majority vote): fixes hand-built sheets."""
     e = np.sort(np.concatenate([Q[:, [i, (i + 1) % Q.shape[1]]] for i in range(Q.shape[1])]), 1)
     if (np.unique(e, axis=0, return_counts=True)[1] > 1).all():         # closed: the signed volume decides
@@ -77,6 +77,10 @@ def outward(V, Q):
     n = np.cross(V[Q[:, 1]] - V[Q[:, 0]], V[Q[:, 2]] - V[Q[:, 0]])
     best, vec = np.full(len(c), 1e9), np.zeros_like(c)
     for a, b in _BONE_SEGS:
+        if work and max(abs(a[0]), abs(b[0])) > 0.17:            # arms are lifted in the workshop pose
+            import skinning as sk
+            m = np.array([np.sign(a[0] + b[0]), 1, 1], np.float32)
+            a, b = sk.lift((a * m)[None])[0] * m, sk.lift((b * m)[None])[0] * m
         ab = b - a
         t = np.clip((c - a) @ ab / (ab @ ab), 0, 1)
         d = c - a - t[:, None] * ab
@@ -90,13 +94,13 @@ def high_mesh(part, base_only=False):
     """Rimmed and refined sculpt used for baking."""
     import lowpoly as lp
     V, Q, at = part.V, part.Q, part.attrs
-    if not outward(V, Q):
+    if not outward(V, Q, part.work):
         Q = Q[:, ::-1]
-    if part.rim:
-        V, Q, at = lp.add_rim(V, Q, at, part.rim)
     base = (V, Q, at)
     if base_only:
         return base, None
+    if part.rim:
+        V, Q, at = lp.add_rim(V, Q, at, part.rim)
     e = np.linalg.norm(V[Q[:, 0]] - V[Q[:, 1]], axis=1).mean()
     lv = 0
     while e > 0.0034 and len(Q) * 4 ** (lv + 1) < 420000:
@@ -112,7 +116,7 @@ def _part_key(p, V, Q):
     h = _module_key(("lowpoly",))
     h.update(np.ascontiguousarray(V).tobytes())
     h.update(np.ascontiguousarray(Q).tobytes())
-    h.update(repr((p.tris, p.symmetric, p.magnify, p.rim) + (("fit",) if p.node != "body" else ())).encode())
+    h.update(repr((p.tris, p.symmetric, p.magnify, p.rim, p.holes) + (("fit",) if p.node != "body" else ())).encode())
     for f in [p.focus] + (list(p.seams) if not isinstance(p.seams, str) else [p.seams]):
         if callable(f):
             _hash_code(h, f.__code__, f.__globals__, set())
@@ -162,6 +166,8 @@ def build_low(parts, log=print):
             V = V + lp.normals(V, Q) * 0.0022      # flat facets must not cut into the scalp
         if p.proxy is not None:
             V, Q = p.proxy
+            if not outward(V, Q, p.work):
+                Q = Q[:, ::-1]
         path = os.path.join(CACHE, f"part_{p.name}_{_part_key(p, V, Q)}.pkl")
         if os.path.exists(path):
             obs[p.name] = _load_low(p.name, *pickle.load(open(path, "rb")))
@@ -211,14 +217,23 @@ def build_low(parts, log=print):
                     W[:, i] = 0
         else:
             W = p.weights(P, T)
-        out[p.name] = dict(co=P, tri=T, uv=uv.reshape(-1, 2), uv2=uv2.reshape(-1, 2), w=lp.limit(np.array(W, np.float32)))
+        W = lp.limit(np.array(W, np.float32))
+        d = dict(co=P, tri=T, uv=uv.reshape(-1, 2), uv2=uv2.reshape(-1, 2), w=W)
+        if p.work:                      # modelled with the arms lifted: skin it back into the rest pose of the rig
+            import skinning as sk
+            nw = np.empty(len(P) * 3, np.float32)
+            me.vertices.foreach_get("normal", nw)
+            A = sk._affine(W)[:, :, :3]
+            nr = np.linalg.solve(A, lp.from_bl(nw.reshape(-1, 3))[..., None].astype(float))[..., 0]
+            d.update(co=sk.unpose(P, W), work=P, nrm=(nr / np.linalg.norm(nr, axis=1, keepdims=True)).astype(np.float32))
+        out[p.name] = d
     return out
 
 
 def low_object(name, d, slot):
     """Single-part object in the A frame -> Blender, for baking."""
     import clay
-    ob = clay.mesh_object(name, d["co"], d["tri"][:, ::-1])
+    ob = clay.mesh_object(name, d.get("work", d["co"]), d["tri"][:, ::-1])
     # mesh_object flips the winding once more, so loops come out in the stored order
     me = ob.data
     me.uv_layers.new(name="UVMap").data.foreach_set("uv", d["uv"].ravel())
@@ -250,7 +265,7 @@ def make_materials(tex_dir=None):
 def make_node_object(name, items, arm_ob, get_mat):
     """items: [(part, low dict)].  Joins the parts (and mirrored copies) into one skinned object."""
     import lowpoly as lp
-    co, tri, uv, uv2, W, mi = [], [], [], [], [], []
+    co, tri, uv, uv2, W, mi, nrm = [], [], [], [], [], [], []
     slots = []
     n = 0
     two = {}
@@ -269,6 +284,8 @@ def make_node_object(name, items, arm_ob, get_mat):
                 T = T[:, ::-1]
                 u, u2 = u.reshape(-1, 3, 2)[:, ::-1].reshape(-1, 2), u2.reshape(-1, 3, 2)[:, ::-1].reshape(-1, 2)
                 w = lp.mirror_weights(w)
+            nn = d.get("nrm", np.zeros_like(P))
+            nrm.append(nn * np.array([-1, 1, 1], np.float32) if side else nn)
             co.append(P)
             tri.append(T + n)
             uv.append(u)
@@ -288,6 +305,13 @@ def make_node_object(name, items, arm_ob, get_mat):
     me.polygons.foreach_set("material_index", np.array(mi, np.int32))
     me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.concatenate(uv).ravel())
     me.uv_layers.new(name="Detail").data.foreach_set("uv", np.concatenate(uv2).ravel())
+    N = np.concatenate(nrm)
+    if np.abs(N).max() > 0:             # cloth modelled in the workshop pose keeps the normals it was baked with (0 = automatic)
+        N[:, 1] *= -1
+        auto = np.empty(len(N) * 3, np.float32)
+        me.vertices.foreach_get("normal", auto)
+        N = np.where(np.linalg.norm(N, axis=1, keepdims=True) > 0.5, N, auto.reshape(-1, 3))
+        me.normals_split_custom_set_from_vertices(N.tolist())
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     W = np.concatenate(W)

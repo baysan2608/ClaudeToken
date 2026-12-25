@@ -68,6 +68,7 @@ GRIPS = {
     "air_gust": [(0, OPEN, OPEN), (6, CUP, CUP), (11, OPEN, OPEN), (18, OPEN, OPEN)],
 }
 
+PACK = 4.5                                       # degrees that each finger pair leans towards the other in a fist
 CURL = {"1": 80.0, "2": 100.0, "3": 58.0}        # degrees per joint at curl 1
 
 
@@ -115,6 +116,8 @@ def finger_pose(side, g):
             m = Matrix.Rotation(a * DEG, 3, "X")
             if k == "1":
                 m = Matrix.Rotation(sx * fan * spr * DEG, 3, "Z") @ m
+                # a closing hand packs the two finger pairs side by side
+                m = Matrix.Rotation(sx * (PACK if grp == "im" else -PACK) * min(c, 1.0) ** 2 * DEG, 3, "Y") @ m
             out[f"finger_{grp}_{k}.{side}"] = m.to_quaternion()
     # thumb: aimed at hand-space targets (joint, tip), closing over the curled fingers or opening away from the palm
     r1, r2 = _thumb_rest(side)

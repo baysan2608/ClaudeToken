@@ -105,7 +105,7 @@ def _ss(x):
 
 def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0), lean=3.0, bob=0.02, sway=0.02,
          yaw_amp=5.0, arms="swing", foot_yaw=7.0, bob_phase=None, notes="", pv_heel=-0.075, pv_ball=0.135,
-         arm_amp=0.13, lift_peak=0.5, stance_pitch_hold=(0.12, 0.45)):
+         arm_amp=0.13, lift_peak=0.5, stance_pitch_hold=(0.12, 0.45), retract=0.04):
     """Procedural in-place gait.  T cycle time (s), v ground speed (m/s), d travel direction (A-frame unit vector),
     s stance fraction.  Stance footprints move backwards at exactly v (no skating)."""
     N = int(round(T * 30))
@@ -139,7 +139,9 @@ def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0
                     pv = pv_ball
             else:
                 u = (phi - s) / (1 - s)
-                o = -a + 2 * a * _ss(u)
+                # near the ground the foot keeps travelling with the ground, so it neither slides off nor slides in
+                ts, w = (1 - s) * T, _ss((u - 0.07) / 0.86)
+                o = (-a - v * retract * math.tanh(u * ts / retract)) * (1 - w) + (a + v * retract * math.tanh((1 - u) * ts / retract)) * w
                 z = lift * math.sin(math.pi * min(max(u, 0.0), 1.0) ** (1.0 + (0.5 - lift_peak)))
                 if u < 0.45:
                     pitch = to_pitch * (1 - _ss(u / 0.45))
@@ -242,7 +244,7 @@ _reg(gait("walk", 0.9, 1.4, (0, 1), 0.62, -0.05, 0.07, 20, -28, lean=3.0, bob=0.
           arms="swing", foot_yaw=6.0, arm_amp=0.13, notes="Natural forward walk, relaxed opposite arm swing."))
 _reg(gait("run", 0.6, 5.5, (0, 1), 0.22, -0.10, 0.30, 5, -45, lean=12.0, bob=0.035, sway=0.015, yaw_amp=9.0,
           arms="run", foot_yaw=4.0, bob_phase=0.38, lane=(0.11, 0, 0), pv_heel=0.04, pv_ball=0.135,
-          stance_pitch_hold=(0.15, 0.5), lift_peak=0.35, notes="Forward run, forefoot-ish contacts, 90-degree arm drive, 12 deg lean."))
+          stance_pitch_hold=(0.15, 0.5), lift_peak=0.35, retract=0.02, notes="Forward run, forefoot-ish contacts, 90-degree arm drive, 12 deg lean."))
 _reg(gait("strafe_l", 0.9, 1.1, (1, 0), 0.52, -0.09, 0.07, 0, -12, lane=(0.15, 0.10, -0.10), lean=5.0, bob=0.012,
           sway=0.012, yaw_amp=2.5, arms="guard", foot_yaw=5.0, notes="Combat strafe to the character's left, guard up, facing forward."))
 _reg(gait("strafe_r", 0.9, 1.1, (-1, 0), 0.52, -0.09, 0.07, 0, -12, lane=(0.15, 0.10, -0.10), lean=5.0, bob=0.012,
@@ -346,7 +348,7 @@ clip("land", 0.3, False, FALL_POSE, [
                 fl=Fd(x=0.17, y=0.12, lift=0, pitch=0, pv=0, yaw=7), fr=Fd(x=-0.17, y=-0.12, lift=0, pitch=0, pv=0, yaw=-24),
                 hl=H((0.12, 0.26, -0.18), PALM_IN, (0.8, -0.3, -0.8)), hr=Hd(p=(-0.12, 0.26, -0.18), f=(0, 1, 0.1), m=(1, 0, 0), e=(-0.8, -0.3, -0.8))), "in"),
     (F(4), dict(hp=(0, 0.02, -0.25), hips=(12, 0, 0), spine=(20, 0, 0), chest=(10, 0, 0), neck=(-18, 0, 0), head=(-10, 0, 0)), "out"),
-    (F(9), {"_base": True}, "io"),
+    (F(9), dict(B_IDLE), "io"),
 ], contact=F(2), notes="Touchdown at contact (0.07 s), knees absorb, rise to ready. Feet planted from contact on.")
 
 GLIDE = merged(
@@ -477,11 +479,12 @@ BASES["lying"] = LYING
 
 clip("knockdown", 0.7, False, B_IDLE, [
     (0.0, {}, "lin"),
-    (F(2), merged(dict(hp=(0, -0.07, -0.07), hips=(-6, 0, 3), spine=(-6, 0, 0), chest=(-12, 0, 4), neck=(-14, 0, 0), head=(-12, 0, 0)),
+    (F(2), merged(dict(hp=(0, -0.07, -0.07), hips=(-6, 0, 3), spine=(-6, 0, 0), chest=(-12, 0, 4), neck=(-14, 0, 0), head=(-12, 0, 0), fr=Fd(pv=0.135)),
                   both(H((0.28, 0.0, 0.0), ((0, 0.5, -0.6), (-1, 0, 0)), (0.6, -0.8, -0.5)))), "in3"),
     (F(6), merged(dict(hp=(0, -0.20, -0.30), hips=(-30, 0, 4), spine=(-4, 0, 0), chest=(-8, 0, 4), neck=(-14, 0, 0), head=(-12, 0, 0),
                        fl=Fd(lift=0.10, y=0.25, pitch=-20, pv=0.0), fr=Fd(pitch=-15, pv=0.135)),
                   both(H((0.40, -0.05, 0.12), ((1, 0.2, 0.3), (0, 1, 0)), (0.5, -0.8, 0)))), "in"),
+    (F(8), dict(fl=Fd(lift=0.17, y=0.28), fr=Fd(lift=0.09, pitch=-13, pv=0.135)), "out"),
     (F(11), merged(dict(hp=(0, -0.30, -0.55), hips=(-62, 0, 3), spine=(-3, 0, 0), chest=(-4, 0, 0), neck=(0, 0, 0), head=(0, 0, 0),
                         fl=Fd(lift=0.38, y=0.42, pitch=-10, pv=0.0, kup=1.0), fr=Fd(lift=0.22, y=0.34, pitch=-10, pv=0.0, kup=1.0)),
                    both(H((0.36, -0.10, 0.10), ((1, 0.2, 0.3), (0, 1, 0)), (0.5, -0.8, 0)))), "in"),
@@ -530,13 +533,13 @@ clip("earth_lift", 0.4, False, B_EARTH, [
 
 clip("earth_throw", 0.45, False, B_EARTH, [
     (0.0, {}, "lin"),
-    (F(3), dict(hp=(0, -0.04, -0.21), hips=(0, 0, -24), spine=(2, 0, -9), chest=(4, 0, -12), neck=(-2, 0, 20), head=(-2, 0, 20),
+    (F(3), dict(hp=(0, -0.04, -0.21), hips=(0, 0, -24), spine=(2, 0, -9), chest=(4, 0, -12), neck=(-2, 0, 20), head=(-2, 0, 20), fr=Fd(pv=0.135),
                 hr=Hd(p=(0.14, 0.10, -0.30), f=(0, 1, 0), m=(1, 0, 0), e=(-0.8, -0.8, -0.4)),
                 hl=Hd(p=(-0.05, 0.20, -0.14), f=(0, 0.7, 0.7), m=(-1, 0, 0), e=(0.6, -0.4, -0.8))), "out"),
     (F(5), dict(hp=(0, 0.10, -0.23), hips=(2, 0, 20), spine=(5, 0, 7), chest=(9, 0, 12), neck=(-5, 0, -18), head=(-5, 0, -18),
                 sr=(0, 12), sl=(0, -3), fr=Fd(pitch=-22, pv=0.135), hr=Hd(p=(-0.02, 0.84, 1.16), f=(0, 1, 0), m=(1, 0, 0), e=(-0.4, -0.8, -0.5), sp="rt")), "in3"),
     (F(7), dict(hp=(0, 0.12, -0.24), hips=(3, 0, 23), chest=(10, 0, 14), hr=Hd(p=(-0.02, 0.87, 1.15), f=(0, 1, 0), m=(1, 0, 0), sp="rt")), "out"),
-    (F(10), dict(hp=(0, 0.04, -0.21), hips=(0, 0, 5), spine=(2, 0, 2), chest=(4, 0, 3), sr=(0, 2), sl=(0, 0), fr=Fd(pitch=0, pv=0.0),
+    (F(10), dict(hp=(0, 0.04, -0.21), hips=(0, 0, 5), spine=(2, 0, 2), chest=(4, 0, 3), sr=(0, 2), sl=(0, 0), fr=Fd(pitch=0),
                  hr=Hd(p=(-0.02, 0.36, -0.08), f=(-0.1, 1, 0), m=(1, 0, 0)), neck=(-2, 0, -4), head=(-2, 0, -4)), "io"),
     (F(14), {"_base": True}, "io"),
 ], contact=F(5), notes="Driving straight punch/push with the right hand; hips drive forward, feet planted. contact = fist lands (0.17 s).")

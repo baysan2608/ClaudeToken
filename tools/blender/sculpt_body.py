@@ -60,10 +60,10 @@ def arm(P):
 W, HD, HU, HN, HL = (np.array(v, F) if not isinstance(v, float) else v for v in hand_frame())
 # finger: (across offset u, knuckle s, length, radius at the base, radius at the tip)
 FINGERS = {
-    "index": (0.0330, 0.0915, 0.0700, 0.0099, 0.0080),
-    "middle": (0.0116, 0.0945, 0.0765, 0.0101, 0.0082),
-    "ring": (-0.0116, 0.0905, 0.0710, 0.0097, 0.0079),
-    "pinky": (-0.0325, 0.0830, 0.0560, 0.0088, 0.0072),
+    "index": (0.0322, 0.0915, 0.0700, 0.0102, 0.0083),
+    "middle": (0.0114, 0.0945, 0.0765, 0.0104, 0.0085),
+    "ring": (-0.0112, 0.0905, 0.0710, 0.0101, 0.0082),
+    "pinky": (-0.0316, 0.0830, 0.0560, 0.0092, 0.0076),
 }
 THUMB = [(0.0220, 0.0235, 0.0060), (0.0560, 0.0440, 0.0140), (0.0850, 0.0530, 0.0190), (0.1090, 0.0570, 0.0205)]
 
@@ -79,7 +79,7 @@ def hand_local(P):
 
 def finger_sdf(Q, name):
     u, s0, ln, r0, r1 = FINGERS[name]
-    fan = u * 0.16
+    fan = u * 0.09
     j = [(s0, u, 0.0), (s0 + ln * 0.46, u + fan * 0.46, 0.0010), (s0 + ln * 0.76, u + fan * 0.76, 0.0022),
          (s0 + ln - r1, u + fan, 0.0040)]
     d = polyline(Q, j, [r0, r0 * 0.96, r0 * 0.90, r1])

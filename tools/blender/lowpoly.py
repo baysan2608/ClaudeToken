@@ -83,6 +83,26 @@ def add_rim(V, Q, attrs, depth):
     return V2, np.concatenate([Q, q1, q2]), at
 
 
+def low_rim(ob, depth, name):
+    """The turned-in hem of the game mesh: one clean strip along the open edges of the decimated sheet."""
+    me = ob.data
+    co = np.empty(len(me.vertices) * 3, F)
+    me.vertices.foreach_get("co", co)
+    T = np.empty(len(me.polygons) * 3, np.int32)
+    me.loops.foreach_get("vertex_index", T)
+    V, T = from_bl(co.reshape(-1, 3)), T.reshape(-1, 3)[:, ::-1]
+    n0 = len(V)
+    V2, T2, at = add_rim(V, T, {}, depth)
+    k = (len(V2) - n0) // 2
+    if k <= 0:
+        return ob
+    V2[n0:n0 + k] = V2[n0:n0 + k] * 0.55 + V2[n0 + k:] * 0.45        # one slanted strip instead of two
+    T2 = T2[(T2 < n0 + k).all(1)]
+    bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.meshes.remove(me)
+    return clay.mesh_object("low_" + name, V2[:n0 + k], T2)
+
+
 def subdivide(V, Q, attrs, levels=1, soft=2):
     """Quad midpoint subdivision followed by light smoothing (attributes are interpolated)."""
     for _ in range(levels):
@@ -145,7 +165,13 @@ def decimate(part, V, Q, attrs):
         ob.vertex_groups.clear()
         ob.data = me2
         bpy.data.meshes.remove(me)
-    return ob
+    elif Q.shape[1] == 4:
+        md = ob.modifiers.new("Tri", "TRIANGULATE")
+        me2 = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        ob.modifiers.clear()
+        ob.data = me2
+        bpy.data.meshes.remove(me)
+    return low_rim(ob, part.rim, part.name) if part.rim else ob
 
 
 def cut_and_unwrap(ob, part):
@@ -162,6 +188,8 @@ def cut_and_unwrap(ob, part):
             dup.append(f)
         seen.add(k)
     bmesh.ops.delete(bm, geom=dup, context="FACES")
+    if part.holes:
+        bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if len(e.link_faces) == 1], sides=part.holes)
     A = lambda v: np.array([v.x, -v.y, v.z], F)
     marked = []
     auto = isinstance(part.seams, str)

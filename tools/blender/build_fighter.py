@@ -41,7 +41,7 @@ import parts as prt  # noqa: E402
 
 TEX_DIR = os.path.join(REPO, "game", "assets", "characters", "textures")
 GEOMETRY = ("sdf", "cloth", "parts", "garment_util", "garments_base", "garments_outfits", "sculpt_body", "sculpt_head", "sculpt_hair", "sculpt_skin",
-            "lowpoly", "fighter_character", "fighter_skeleton", "fighter_scene")
+            "lowpoly", "skinning", "hems", "fighter_character", "fighter_skeleton", "fighter_scene")
 _GEO_KEY = prt._module_key(GEOMETRY).hexdigest()[:12]
 _TEX_BASE = prt._module_key(("textures", "clay"))
 
@@ -54,7 +54,8 @@ def geometry(outfits):
     """(parts list, packed low-poly data)."""
     import fighter_character as fc
     parts = fc.base_parts() + fc.outfit_parts(outfits)
-    p = os.path.join(prt.CACHE, f"low_{_GEO_KEY}_{len(parts)}.pkl")
+    tag = "" if len(outfits) == 6 else "_" + "_".join(outfits)
+    p = os.path.join(prt.CACHE, f"low_{_GEO_KEY}_{len(parts)}{tag}.pkl")
     if os.path.exists(p):
         return parts, pickle.load(open(p, "rb"))
     low = fsc.build_low(parts, log)
@@ -67,7 +68,7 @@ def _bake_key(parts, low):
     h = _TEX_BASE.copy()
     for p in parts:
         h.update(repr((p.name, p.kind, p.slot, p.shade, p.rim)).encode())
-        for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name][k] for k in ("co", "tri", "uv")]:
+        for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name][k] for k in ("co", "tri", "uv")] + ([low[p.name]["work"]] if p.work else []):
             h.update(np.ascontiguousarray(a).tobytes())
     return h.hexdigest()[:12]
 
@@ -94,7 +95,7 @@ def bake(parts, low, atlases=None, size=1024):
                 items.append((lo, hi, p))
             res = tx.bake_atlas([(lo, hi, 0.0035 if p.kind in ("eye", "brow") else 0.0085) for lo, hi, p in items], size, log=log,
                                 groups=[p.node.split("_")[1] if p.node != "body" else "body" for _, _, p in items])
-            cov, miss = tx.compose(res, pre)
+            cov, miss = tx.compose(res, pre, 0.15 if atlas == "skin" else 0.30)
             log(f"baked {atlas}: coverage {cov * 100:.0f} %, ray misses {miss * 100:.2f} %, {time.time() - t:.0f} s")
         for m in tx.MAPS:
             shutil.copyfile(f"{pre}_{m}.png", os.path.join(TEX_DIR, f"fighter_{atlas}_{m}.png"))

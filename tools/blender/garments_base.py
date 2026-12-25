@@ -11,6 +11,7 @@ from fighter_skeleton import LEFT_REST as J, SASH_L, SASH_R
 from parts import cached
 from sdf import (F, box, capsule, ellipsoid, flat_capsule, interp, noise, norm, polyline, smax, smin, sphere, sstep, sub, v3)
 
+from hems import band, fair, strip
 from garment_util import (TAU, _smooth_rows, cast_front, drop_to, leg_y, mirror, project, resample, ribbon, trousers_field)
 
 SCULPT = ("sdf", "sculpt_body", "garment_util")
@@ -37,7 +38,16 @@ def baggy_field(P0):
     return smax(d, np.minimum(0.0085 - P[:, 0], (0.800 - P[:, 2]) * 0.5), 0.010)
 
 
-@cached(SCULPT + ("cloth",))
+CUFF, CUFF_R = (0.0895, 0.026, 0.374), 0.0640          # where the trouser leg is tied, just outside the shin wraps
+
+
+@cached(("hems", "garment_util"))
+def ankle_tie():
+    """Twisted cord round the left trouser cuff; it covers the hem."""
+    return band(CUFF, CUFF_R + 0.0030, CUFF_R + 0.0030, 0.0150, 0.0080, nseg=18, tilt=(0.0, -0.05), twist=26)
+
+
+@cached(SCULPT + ("cloth", "hems"))
 def trousers():
     V, Q = cloth.shell(baggy_field, (-0.3, -0.25, 0.20), (0.3, 0.25, 1.15), 0.0085,
                        lambda C: (C[:, 2] < 1.035) & (C[:, 2] > 0.330))
@@ -45,14 +55,14 @@ def trousers():
     rest = V.copy()
     tgt = V.copy()
     lo = z < 0.348
-    c = np.stack([np.sign(V[:, 0]) * 0.0905, leg_y(z)], 1)
+    c = np.stack([np.sign(V[:, 0]) * CUFF[0], np.full(len(z), CUFF[1])], 1)
     r = np.linalg.norm(V[:, :2] - c, axis=1)
-    tgt[lo, :2] = (c + (V[:, :2] - c) / r[:, None] * 0.048)[lo]
-    tgt[lo, 2] = 0.388 + (z[lo] - 0.340) * 0.5
+    tgt[lo, :2] = (c + (V[:, :2] - c) / r[:, None] * CUFF_R)[lo]
+    tgt[lo, 2] = CUFF[2] + (z[lo] - 0.340) * 0.7
     pin = np.where(lo, 1.0, 0.0)
     pin[z > 0.995] = 1.0
     O = cloth.simulate(V, Q, under_mesh(), pin, frames=42, target=tgt, bend=0.5, stiff=15, move_frames=22)
-    O = cloth.smooth(O, Q, 3, 0.5)
+    O = fair(cloth.smooth(O, Q, 3, 0.5), Q)
     # garment seams, measured on the flat (pre-simulation) shape
     a = np.abs(rest[:, 0]) - 0.097
     side = np.where(np.abs(rest[:, 0]) > 0.097, np.abs(rest[:, 1] - leg_y(rest[:, 2])), 1.0)
@@ -86,7 +96,7 @@ def _neck_open(C):
     return v | ring
 
 
-@cached(SCULPT + ("cloth",))
+@cached(SCULPT + ("cloth", "hems"))
 def tunic():
     def keep(C):
         P = mirror(C)
@@ -121,6 +131,7 @@ def tunic():
     O = cloth.simulate(V, Q, col, pin, frames=36, target=T, bend=0.35, stiff=12, shrink=-0.008, move_frames=18, quality=6)
     O = cloth.smooth(O, Q, 3, 0.5)
     O = cloth.smooth(O, Q, 14, 0.5, sstep(1.33, 1.38, z) * 0.9)          # calm yoke across the shoulders
+    O = fair(O, Q, 0.010)
     seam = np.where((np.abs(rest[:, 1] + 0.004) < 0.03) & (rest[:, 2] < 1.30), np.abs(rest[:, 1] + 0.004), 1.0)
     seam = np.minimum(seam, np.where(rest[:, 1] < 0, np.abs(rest[:, 0]), 1.0))
     seam = np.minimum(seam, np.where(rest[:, 2] < 0.86, np.abs(rest[:, 2] - 0.815), 1.0))     # hem stitch
@@ -137,7 +148,7 @@ def collar_paths():
     return over + under[::-1][1:]
 
 
-@cached(SCULPT + ("cloth",))
+@cached(SCULPT + ("hems", "garment_util"))
 def collar():
     """Folded band along the neckline; the character's left side crosses on top."""
     path, s = resample(collar_paths(), 170)
@@ -152,7 +163,7 @@ def collar():
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     c = _smooth_rows(c, 60)
     lift = 0.0060 - 0.013 * sstep(s[-1] - 0.052, s[-1] - 0.020, s) + 0.0055 * sstep(s[-1] * 0.50, s[-1] * 0.30, s) + 0.004 * sstep(0.10, 0.0, s)
-    return ribbon(c + n * lift[:, None], n, 0.034, 0.0070, nv=9)
+    return strip(c + n * lift[:, None], n, 0.034, 0.0070, nseg=46)
 
 
 # --- sash -----------------------------------------------------------------------------------------------------------
@@ -198,18 +209,19 @@ def sash():
     return sdf.surface_nets(sash_field, (-0.22, -0.18, 0.94), (0.22, 0.19, 1.12), 0.0030)
 
 
-@cached(("fighter_skeleton",))
+@cached(("fighter_skeleton", "hems", "garment_util"))
 def sash_tails():
     out = []
     for k, (chain, w) in enumerate(((SASH_L, 0.058), (SASH_R, 0.052))):
         pts = [np.array(chain[0]) + (0.0, -0.004, 0.020)] + [np.array(p) for p in chain]
         c, s = resample(pts, 70)
         t = s / s[-1]
+        c = c + np.stack([0.003 * t, 0.010 * sstep(0.08, 0.30, t), 0 * t], 1)          # hangs clear of skirts and panels
         n = np.stack([0.45 + 0.35 * t + 0 * t, 1 - 0.2 * t, 0.05 + 0 * t], 1)
         n = n + np.stack([np.sin(t * 5 + k) * 0.18, 0 * t, 0 * t], 1)
         width = w * (0.55 + 0.45 * sstep(0.0, 0.22, t)) * (1 + 0.05 * np.sin(9 * t))
         rip = lambda u, a, k=k: (0.0055 * np.sin(a * 3.2 + 1.7 * k + 4 * u) + 0.0035 * np.sin(a * 7 + u * 3)) * sstep(1.2, 0.0, np.abs(u - 0.25))
-        out.append(ribbon(c, n, width, 0.0045, nv=13, ripple=rip))
+        out.append(strip(c, n, width, 0.0045, 14, nv=13, low_nv=5, ripple=rip, sheet=True))
     return out
 
 

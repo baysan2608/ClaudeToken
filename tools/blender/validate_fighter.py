@@ -8,7 +8,10 @@
   2. foot planting: (a) bone variance of the ankle/ball over every run of frames where the foot is meant to be planted
      (non-gait clips), (b) mesh-level sole skating: shoe sole vertices in ground contact (z < 8 mm) must not move
      horizontally (gait clips compensate the ground speed)
-  3. expected bone positions for a few clip/frames, used by validate_fighter.gd to cross-check the Godot import
+  3. every outfit skinned over the extreme clip poses (deform.py): cloth stretch and layers coming through each other
+  4. expected bone positions for a few clip/frames, used by validate_fighter.gd to cross-check the Godot import
+
+Exit code 1 when a sole skates more than SKATE_LIMIT_CM or a deformation limit of deform.py is exceeded.
 """
 import argparse
 import json
@@ -28,6 +31,8 @@ import fighter_clips as C  # noqa: E402
 import fighter_dsl as dsl  # noqa: E402
 import fighter_pose as fp  # noqa: E402
 import fighter_preview as pv  # noqa: E402
+
+SKATE_LIMIT_CM = 1.5
 
 SHEET_POSES = [
     ("rest", None), ("idle", 0), ("stance_earth", 0), ("stance_water", 0), ("stance_fire", 0), ("stance_air", 0),
@@ -259,6 +264,7 @@ def main():
     ap.add_argument("--png-dir", default=None, help="where the full-size PNG sheets go (default: build/validate)")
     ap.add_argument("--skip-sheet", action="store_true")
     ap.add_argument("--skip-feet", action="store_true")
+    ap.add_argument("--skip-deform", action="store_true")
     a = ap.parse_args(sys.argv[1:])
     os.makedirs(a.out_dir, exist_ok=True)
     bpy.ops.wm.open_mainfile(filepath=a.blend)
@@ -279,6 +285,7 @@ def main():
           f"armature scale {tuple(arm.scale)}, rot {tuple(arm.rotation_euler)}")
     print(f"[validate] tris: {sum(len(p.vertices) - 2 for p in me.polygons)}; materials: {[m.name for m in me.materials]}")
 
+    bad = []
     dump_expected(arm, clips, os.path.join(a.out_dir, "fighter_expected_bones.json"))
     if not a.skip_feet:
         rep = foot_report(arm, mesh_ob, rig, clips)
@@ -294,12 +301,24 @@ def main():
             wr = e.get("worst_run")
             wtxt = f" worst frames {wr['frames'][0]}-{wr['frames'][1]}" if wr and e["sole_skate_cm"] > 0.5 else ""
             print(f"   {name:18s} skate {e['sole_skate_cm']:6.2f} cm  ({e['contact_runs']} runs){wtxt}{extra}")
+            if e["sole_skate_cm"] > SKATE_LIMIT_CM:
+                bad.append(f"{name}: sole skates {e['sole_skate_cm']} cm")
     if not a.skip_sheet:
         png_dir = a.png_dir or os.path.join(REPO, "build", "validate")
         os.makedirs(png_dir, exist_ok=True)
         sheet(arm, clips, os.path.join(png_dir, "fighter_contact_sheet.png"), os.path.join(a.out_dir, "fighter_contact_sheet.jpg"))
         deform_check(arm, rig, os.path.join(png_dir, "fighter_deform_check.png"), os.path.join(a.out_dir, "fighter_deform_check.jpg"))
+    if not a.skip_deform:                 # last: it clears the scene
+        import build_fighter as bf
+        import deform
+        outfits = tuple(deform.COVER)
+        rep, b = deform.check(*bf.geometry(outfits), outfits)
+        with open(os.path.join(a.out_dir, "fighter_deform_report.json"), "w") as fh:
+            json.dump(rep, fh, indent=1)
+        bad += b
+    print("[validate] " + ("FAILED\n   " + "\n   ".join(bad) if bad else "all limits met"))
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

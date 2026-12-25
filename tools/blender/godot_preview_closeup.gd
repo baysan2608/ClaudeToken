@@ -7,14 +7,14 @@ extends SceneTree
 
 const GLB := "res://assets/characters/fighter.glb"
 const BASE := {"skin": Color(0.78, 0.6, 0.48), "hair": Color(0.12, 0.1, 0.09), "wraps": Color(0.86, 0.83, 0.77)}
-const PAL := {   # suggested tints per outfit (player = game.gd PLAYER_COLORS)
-	"player": {"cloth_main": Color(0.19, 0.23, 0.31), "cloth_accent": Color(0.62, 0.5, 0.32)},
+const PAL := {   # suggested tints per outfit (player: suggested indigo; game.gd PLAYER_COLORS still has 0.19, 0.23, 0.31)
+	"player": {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32)},
 	"mason": {"cloth_main": Color(0.36, 0.30, 0.23), "cloth_accent": Color(0.55, 0.47, 0.36), "skin": Color(0.55, 0.38, 0.28)},
 	"tide": {"cloth_main": Color(0.17, 0.30, 0.38), "cloth_accent": Color(0.55, 0.66, 0.68), "skin": Color(0.80, 0.63, 0.52)},
 	"ember": {"cloth_main": Color(0.40, 0.17, 0.12), "cloth_accent": Color(0.78, 0.55, 0.24), "skin": Color(0.62, 0.45, 0.34)},
 	"vane": {"cloth_main": Color(0.42, 0.45, 0.42), "cloth_accent": Color(0.74, 0.66, 0.42), "hair": Color(0.45, 0.36, 0.24)},
 	"dummy": {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3), "wraps": Color(0.76, 0.71, 0.62), "skin": Color(0.6, 0.52, 0.42)},
-	"none": {"cloth_main": Color(0.19, 0.23, 0.31), "cloth_accent": Color(0.62, 0.5, 0.32)}}
+	"none": {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32)}}
 # view: [camera position, look-at, fov, yaw of fighter degrees]
 const VIEWS := {
 	"full": [Vector3(1.1, 1.25, 2.9), Vector3(0, 0.9, 0), 32.0],
