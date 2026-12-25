@@ -1,117 +1,123 @@
 # Balance
 
 What the labs in `game/match/` measure, what they said last, and what is still weak. Every number below comes from a run on the state of
-December 2026 (`TUNING_LOG.md` up to row 85) with the command given beside it; run it again after any change to costs, damage, timing or the
+December 2026 (`TUNING_LOG.md` up to row 96) with the command given beside it; run it again after any change to costs, damage, timing or the
 rivals, and replace the table. Everything runs the real simulation without pictures, and the same seeds give the same result.
 
 **Who plays.** Rivals are the game's own (`AiBrain`). The player is a stand-in: `ScriptedPlayer` has a `skill` from 0 (slow, careless) to 1, which
 sets how late and how reliably it answers; `StylePlayer` gives it a favourite element or habit (`plain` has no unlocked technique; `earth`,
 `water`, `fire`, `air` lean on theirs; `mash` hammers buttons). These are yardsticks, not people. Compare a table with an older one; do not read
-"54 %" as what a person will win.
+"54 %" as what a person will win. One thing they are given that nobody else has: they know which cue belongs to which blow and, by skill, the beat between a crackle
+and its bolt (`foe_brain.cfg.beat`). So every number about returned bolts says what somebody can do who has learnt that beat, not a newcomer.
 
 ## How to run them
 
 | Lab | Question | Command after `tools/scripts/godot.sh --headless -s res://match/` | Took here (4 cores) |
 |---|---|---|---|
-| `balance_lab.gd` | Who wins, how long, with what, how deep, and with how much warning? | `balance_lab.gd -- --styles=plain,earth,water,fire,air --skills=0.3,0.5,0.7 --seeds=10 --first=701 --levels=1 --jobs=4 --save=/tmp/b.json` | 3 min, 750 rounds a level |
+| `balance_lab.gd` | Who wins, how long, with what, how deep, and with how much warning? | `balance_lab.gd -- --styles=plain,earth,water,fire,air --skills=0.3,0.5,0.7 --seeds=10 --first=701,5001,9001,20001 --levels=1 --jobs=4 --save=/tmp/b.json` | 9 to 15 min, 3000 rounds a level |
 | `situation_lab.gd` | Which element answers which situation? | `situation_lab.gd` | about 5 min, one process |
 | `input_lab.gd` | How long does a press wait? | `input_lab.gd` | seconds |
 | `frame_lab.gd` | Can you see the rival? | `frame_lab.gd -- --styles=plain,fire --seeds=2 --first=1` (and `--first=3`) | 2 to 4 min each |
-| `gauntlet_lab.gd` | How far does one life go? | `gauntlet_lab.gd -- --runs=32 --styles=plain,combiner --skill=0.6 --first=100` | 2 to 5 min each |
+| `gauntlet_lab.gd` | How far does one life go? | `gauntlet_lab.gd -- --runs=32 --settings=1 --styles=plain --skill=0.6 --first=500` | 2 to 5 min each |
 | `duel_lab.gd` | A quick look at one rival after a change | `duel_lab.gd -- --rivals=ember --seeds=8 --stats` | under a minute |
 | `camera_lab.gd` | Calm camera, nothing in the way? | `camera_lab.gd -- --seeds=4` | under a minute |
 
-`balance_lab.gd -- --load=/tmp/b.json --sections=path,deep,win,warn` prints a saved run again. A cell of 6 rounds moves by 17 points with one round, so look at
-rows, columns and sums, and use `--seeds=20` on two rivals before believing a single cell. The bands the tests hold are in
+`balance_lab.gd -- --load=/tmp/b.json --sections=path,deep,win,warn` prints a saved run again. **One block of seeds is not enough**: with 750 rounds a
+rival still moves by up to 13 points from block to block (Tide: 74, 69, 61, 74), which is how the last edition of this page came to claim more than was true. Name several
+blocks with `--first`; the lab pools them and prints the standard error. The bands the tests hold are in
 `tests/sim/test_rivals.gd`.
 
 ## Who wins?
 
-Rounds won by the player, skills 0.3, 0.5 and 0.7 together, styles plain, earth, water, fire and air. Standard and Expert: 150 rounds a cell, Relaxed:
-90 (Mason 180). "Before" is the state of `TUNING_LOG.md` row 63.
+Rounds won by the player, skills 0.3, 0.5 and 0.7 together, styles plain, earth, water, fire and air, seed blocks 701, 5001, 9001 and 20001 pooled. Standard 3000 rounds,
+Expert 1500, Relaxed 600; ± is one standard error. "Before" is the state of `TUNING_LOG.md` row 85: Standard measured by the reviewer over the same four blocks, Expert and
+Relaxed over one block of 750 and 540.
 
 | | Mason | Tide | Ember | Vane | Warden | all |
 |---|---|---|---|---|---|---|
-| Relaxed, before | 99 % | 97 % | 99 % | 100 % | 98 % | 98 % |
-| **Relaxed** | 99 % | 98 % | 98 % | 100 % | 100 % | 98 % |
-| Standard, before | 72 % | 60 % | 54 % | 73 % | 63 % | 65 % |
-| **Standard** | 73 % | 72 % | 67 % | 53 % | 45 % | 62 % |
-| Expert, before | 21 % | 1 % | 26 % | 11 % | 6 % | 13 % |
-| **Expert** | 34 % | 21 % | 17 % | 19 % | 7 % | 20 % |
+| Relaxed, before | 99 % | 98 % | 98 % | 100 % | 100 % | 98 % |
+| **Relaxed** | 98 ± 2 | 99 ± 1 | 97 ± 2 | 100 | 96 ± 2 | 98 % |
+| Standard, before | 75 % | 65 % | 68 % | 58 % | 45 % | 62 % |
+| **Standard** | 81 ± 2 | 70 ± 2 | 69 ± 2 | 62 ± 2 | 47 ± 3 | 66 % |
+| Expert, before | 34 % | 21 % | 17 % | 19 % | 7 % | 20 % |
+| **Expert** | 39 ± 3 | 30 ± 3 | 26 ± 3 | 25 ± 3 | 16 ± 3 | 27 % |
+| Standard, plain kit, before | 47 % | 42 % | 59 % | 19 % | 20 % | 37 % |
+| **Standard, plain kit** | 57 ± 5 | 55 ± 5 | 55 ± 5 | 29 ± 5 | 23 ± 4 | 44 % |
+| **Expert, plain kit** | 15 ± 5 | 15 ± 5 | 13 ± 5 | 7 ± 4 | 2 ± 2 | 10 % |
 
-| Style | Standard, before | Standard | Expert, before | Expert | | Skill | Standard, before | Standard | Expert |
-|---|---|---|---|---|---|---|---|---|---|
-| plain | 41 % | 38 % | 0 % | 3 % | | 0.3 | 45 % | 45 % | 12 % |
-| earth | 84 % | 68 % | 16 % | 12 % | | 0.5 | 65 % | 66 % | 15 % |
-| water | 74 % | 69 % | 7 % | 13 % | | 0.7 | 84 % | 75 % | 32 % |
-| fire | 59 % | 71 % | 20 % | 37 % | | | | | |
-| air | 64 % | 65 % | 22 % | 33 % | | | | | |
+| Style | Standard, before | Standard | skill 0.3 / 0.5 / 0.7 | Expert | skill 0.3 / 0.5 / 0.7 |
+|---|---|---|---|---|---|
+| plain | 37 % | 44 ± 3 | 23 / 46 / 62 | 10 ± 2 | 5 / 6 / 20 |
+| earth | 71 % | 71 ± 2 | 52 / 76 / 85 | 27 ± 3 | 4 / 23 / 54 |
+| water | 70 % | 73 ± 2 | 57 / 74 / 88 | 24 ± 3 | 9 / 24 / 40 |
+| fire | 73 % | 75 ± 2 | 65 / 74 / 86 | 38 ± 3 | 27 / 35 / 53 |
+| air | 60 % | 66 ± 2 | 42 / 70 / 86 | 36 ± 3 | 20 / 29 / 59 |
 
-- The path climbs on Standard. Mason and Tide are level within the noise (three other batches of 525 to 750 rounds put Tide 5 points below to 5 above him),
-  and the largest step, 14 points, is the one to Vane. A batch of other seeds moves a rival by about 5 points.
-- On Expert Warden is the end, and nobody is a wall. Each rival's share of a level is in `Rivals.PITCH`: lapses, openings, tempo and the chance of the
-  best answer, never health, damage or speed.
-- The four elements lie within 6 points on Standard. What did most was no number but a fault: a flare was planned from where it can't reach, and
-  they stood there until the plan had gone stale.
-- The plain kit wins 3 % on Expert. The path unlocks the techniques long before; an interface that offers Expert to somebody without them should say so.
+- The path never goes down on Standard or Expert. Tide and Ember are level within the error on Standard, as are Ember and Vane on Expert; the largest step on Standard, 15 points,
+  is the one to Warden.
+- The four elements lie within **9 points** on Standard. The last edition said 6 from one block; pooled, that state had 13. What closed it was a wider light gust (cone 35 to 42°)
+  and a blaze that does 14 and not 15.
+- Each rival's share of a level is in `Rivals.PITCH`: lapses (those with something that flies apart), openings, tempo, warning and the chance of the best answer, never
+  health, damage or speed. Every one of them gets no easier from level to level (`test_every_level_is_harder_in_every_way`); Vane was slower on Expert than on Standard before.
+- Expert is won more often than before although its rivals answer more: what the player gained is the 0.32 s of warning (below).
 
 ## How long does a round take?
 
 | Median round, s | Mason | Tide | Ember | Vane | Warden |
 |---|---|---|---|---|---|
-| Relaxed | 27 (33) | 25 (26) | 23 (22) | 26 (31) | 27 (28) |
-| Standard | 36 (47) | 33 (36) | 29 (30) | 39 (46) | 33 (36) |
-| Expert | 39 (52) | 31 (27) | 27 (31) | 36 (40) | 27 (28) |
+| Relaxed | 26 (27) | 25 (25) | 24 (23) | 27 (26) | 27 (27) |
+| Standard | 35 (36) | 32 (33) | 30 (29) | 38 (39) | 33 (33) |
+| Expert | 40 (39) | 29 (31) | 28 (27) | 37 (36) | 29 (27) |
 
-In brackets: before. Rounds beyond 80 s: none against Mason on Standard (7 %), 3 % on Expert (6 %), at most 1 % elsewhere. The median longest pause without a
-contact is 1.9 to 2.6 s. The player cannot act for 3 to 11 % of a round. The worst chain costs 29 health on Standard (31), 34 on Expert (34).
+In brackets: before. Rounds beyond 80 s: at most 0.8 %. The median longest pause without a contact is 1.9 to 2.6 s. The player cannot act for 2 to 10 % of a round. The worst
+chain costs 34 health on Standard and Expert (Mason), 28 on Relaxed.
 
 ## Are the deep exchanges sought?
 
-A minute, both sides together, on Standard. Melts, pours and currents are counted in duels where one of the two has the technique.
+A minute, both sides together, on Standard, 3000 rounds. Melts, pours and currents are counted in duels where one of the two has the technique. A bolt **sent back** and a bolt
+that **runs through water or metal** are two different things and stand apart now; the last edition added them up.
 
-| | melts and pours | sent back or thrown again | bolts back, conducted |
-|---|---|---|---|
-| aim | 1.5 | 1 | 0.3 |
-| before, all | 1.6 | 3.2 | 0.08 |
-| **now, all** | **4.4** | **3.7** | **0.38** |
-| against Mason | 3.8 | 8.8 | 0 |
-| against Tide | 0 | 2.2 | 0 |
-| against Ember | 5.7 | 0.9 | 0.37 |
-| against Vane | 5.2 | 3.8 | 0 |
-| against Warden | 3.8 | 2.2 | 0.58 |
+| | melts and pours | sent back or thrown again | bolts sent back | conducted |
+|---|---|---|---|---|
+| **all** | **4.3** | **3.1** | **0.30** | **0.14** |
+| against Mason | 4.3 | 7.9 | 0 | 0 |
+| against Tide | 0 | 1.7 | 0 | 0 |
+| against Ember | 6.0 | 1.1 | 0.39 | 0.05 |
+| against Vane | 2.3 | 2.3 | 0 | 0.02 |
+| **against Warden** | 3.9 | 2.0 | 0.39 | **0.28** (0.16) |
 
-- "Before" is measured with the same lab on the state before this pass (600 rounds); counted over every duel, whatever the kits, melts and pours are now 2.1 a minute.
-- Why they were rare: a stone to melt lay outside the technique's cone and nobody walked round it; the bolt came at a random moment, so returning it
-  was luck; sending something back paid nothing; and ice was dead matter once it had struck.
-- Of the current's 0.38 most are bolts sent back by the player's side. Conduction through water alone stays rare (0.04 a minute over all duels).
+In brackets: before. Warden plans the pair now: he wets the ground, and when the other has stood on something that conducts for a reaction time the bolt comes at once (4 s after his
+last one at the earliest). A puddle reaches further, so that soaked ground is ground one sees (4 kg 0.56 m, was 0.36).
+
+**Read the 0.28 with care.** It is a mean of two worlds. Against the plain kit, which cannot return a bolt, Warden conducts 1.2 times a minute; against somebody with *redirect current*
+0.01 to 0.06 times, because the same bolt is sent back (0.3 to 0.7 a minute). The pair exists where the player has no answer to it but leaving the water.
 
 ## Can you see it coming?
 
 Seconds from the first sign to the blow, median, and the share of hits under 0.35 s.
 
-| | Relaxed | Standard | Expert |
-|---|---|---|---|
-| gust (`air_attack`) | 0.50, none | 0.38, none | 0.12, all |
-| flare (`fire_attack`) | 0.50, none | 0.37, none | 0.08, all |
-| lash (`water_attack`) | 0.50, none | 0.37, none | 0.15, all |
-| stone | 0.50, 3 % | 0.53, 1 % | 0.53, 1 % |
-| blaze | 0.47, none | 0.47, none | 0.47, none |
-| cyclone | 0.62, none | 0.53, none | 0.43, none |
-| lance | 0.88, none | 0.80, none | 0.72, none |
-| heave | 2.07, none | 1.50, none | 1.40, none |
-| bolt | 1.22, 10 % of 29 | 1.07, 6 % | 0.93, 6 % |
+| | Relaxed | Standard | Expert | Expert, before |
+|---|---|---|---|---|
+| gust (`air_attack`) | 0.50, none | 0.47, none | 0.33 | 0.12 |
+| flare (`fire_attack`) | 0.50, none | 0.37, none | 0.32 | 0.08 |
+| lash (`water_attack`) | 0.50, none | 0.37, none | 0.32 | 0.15 |
+| stone | 0.55, 2 % | 0.52, 2 % | 0.52, 1 % | 0.53 |
+| blaze | 0.47, none | 0.47, none | 0.47, none | 0.47 |
+| cyclone | 0.62, none | 0.53, none | 0.43, none | 0.43 |
+| lance | 0.92, none | 0.80, none | 0.72, none | 0.72 |
+| heave | 1.92, none | 1.50, none | 1.37, none | 1.40 |
+| bolt | 1.22, none | 1.07, 4 % | 0.93, 6 % | 0.93 |
 
 | Share of the damage a player could have answered | at 0.25 s | at 0.30 s | at 0.35 s | before, at 0.30 s |
 |---|---|---|---|---|
-| Relaxed | 98 % | 97 % | 95 % | 99 % |
-| Standard | 99 % | 98 % | 96 % | 99 % |
-| Expert | 70 % | 70 % | 69 % | 77 % |
+| Relaxed | 99 % | 98 % | 96 % | 97 % |
+| Standard | 98 % | 98 % | 96 % | 98 % |
+| **Expert** | 98 % | **98 %** | 72 % | 70 % |
 
+- Expert's quick strikes had no warning at all. They have a short ready stance now, 0.32 s from its first sign to the blow. Less would not have helped: what counts as answerable needs
+  0.30 s, so 0.20 to 0.24 s would have left the 70 % where it was. `test_expert_can_be_answered` holds it above 77 %.
+- 0.32 s is little. Whoever needs 0.35 s still loses a quarter of that damage without a chance; there the answer is distance and a guard that is already up.
 - What cannot be read on Standard is left to chance: a stone sent back from close by, fire on the ground, loose stones, one's own cyclone thrown back.
-- The bolts "without warning" are the player's own coming back, or current through water.
-- Expert quick strikes stay faster than anybody reacts, and Ember now reaches her target more often, so their share grew. The answer there is distance and a guard
-  that is already up.
 
 ## What does each move earn?
 
@@ -119,21 +125,20 @@ The player's side on Standard, all styles together.
 
 | Move | Lands | Damage a use | per Focus | per second of its time |
 |---|---|---|---|---|
-| Bolt | 74 % | 16.2 | 0.71 | 26.9 |
-| Pour | 29 % | 7.0 | 5.2 | 12.3 |
-| Blaze | 46 % | 6.9 | 0.65 | 11.8 |
-| Flare | 82 % | 5.7 | 1.03 | 10.7 |
-| Lance | 51 % | 7.2 | 1.00 | 10.1 |
-| Seized stone | 48 % | 7.6 | 1.21 | 8.3 |
-| Lash | 82 % | 6.6 | 0.42 | 7.8 |
-| Cyclone | 35 % | 4.6 | 0.81 | 7.7 |
-| Gust | 59 % | 4.2 | 0.65 | 7.6 |
-| Heave | 23 % | 5.4 | 0.76 | 6.7 |
-| Stone | 34 % | 3.1 | 0.33 | 5.0 |
-| Stream or thrown ice | 32 % | 3.8 | 2.2 | 4.4 |
+| Bolt | 75 % | 16.5 | 0.70 | 27.4 |
+| Pour | 30 % | 7.1 | 5.4 | 12.5 |
+| Blaze | 45 % | 6.4 | 0.60 | 11.1 |
+| Flare | 80 % | 5.6 | 1.01 | 10.6 |
+| Lance | 53 % | 7.4 | 1.03 | 10.3 |
+| Seized stone | 51 % | 8.2 | 1.31 | 8.7 |
+| Lash | 83 % | 6.7 | 0.43 | 7.9 |
+| Gust | 58 % | 4.1 | 0.66 | 7.5 |
+| Cyclone | 34 % | 4.5 | 0.79 | 7.4 |
+| Heave | 24 % | 5.7 | 0.80 | 7.0 |
+| Stone | 36 % | 3.3 | 0.34 | 5.2 |
+| Stream or thrown ice | 34 % | 4.1 | 2.4 | 4.7 |
 
-- The seized stone costs 6 Focus now (it earned 10.7 damage per Focus before) and is still the best thing Earth can do with its time.
-- Matter changes hands all the time (a minute, both sides, all duels): 4.7 walls, 4.4 freezes, 3.1 stolen and 2.4 re-thrown bodies, 3.0 perfect guards.
+Matter changes hands all the time (a minute, both sides, all duels): 4.6 walls, 4.4 freezes, 2.7 stolen and 2.0 re-thrown bodies, 3.2 perfect guards.
 
 ## Which element answers what?
 
@@ -143,19 +148,19 @@ Points (damage done minus taken, and a little for Focus) of the best answer of e
 |---|---|---|---|---|---|
 | a stone from 10 m | -11 | 15 | 9 | **28** | 11 |
 | a boulder from 10 m | -27 | **27** | 0 | 21 | 0 |
-| an ice lance from 9 m | -18 | 9 | **18** (0) | 0 | 17 |
+| an ice lance from 9 m | -18 | 9 | **18** | 0 | 17 |
 | a thrown stream from 8 m | -7 | **19** | 13 | 9 | 7 |
 | a lava wave from 8 m | -30 | 27 | **37** | 28 | 0 |
-| a blaze at 4 m | -18 | 0 | **20** | 8 | 11 |
+| a blaze at 4 m | -17 | 0 | **20** | 8 | 10 |
 | a bolt from 9 m | -26 | 11 | 0 | **22** | 0 |
-| a cyclone at 5 m | -17 | **10** (0) | 0 | 0 | 9 |
+| a cyclone at 5 m | -17 | **10** | 0 | 0 | 9 |
 | a guard that stays up, 4 m | 0 | **2** | 2 | 2 | 1 |
 | somebody 13 m away | 0 | **26** | 20 | 25 | 0 |
 | somebody standing in water | 0 | 26 | 20 | **30** | 0 |
 | somebody with a wall behind them | 0 | **26** | 20 | 25 | 23 |
 | a hot rock lying near | 0 | **33** | 20 | 25 | 0 |
 
-In brackets: before, where an element had no answer (0 means: gets away unhurt). Every attack now has a real answer in at least two elements, the cyclone included: a wall
+0 means: gets away unhurt. Every attack now has a real answer in at least two elements, the cyclone included: a wall
 raised just in time throws it back.
 
 ## How long does a press wait?
@@ -178,46 +183,45 @@ of a long move is forgotten on purpose. Guard is never lost: it is a held button
 
 ## Can you see the rival?
 
-Share of the time the rival's upper body is hidden, out of the picture or under the buttons. 40 duels on Standard, 8 against each rival, in two runs.
+Share of the time the rival's upper body is hidden, out of the picture or under the buttons. 40 duels on Standard, 8 against each rival, in two runs of the final state (seeds 1 and 2, 3 and 4).
 
 | Screen | right-handed | left-handed |
 |---|---|---|
-| small phone | 1.3 to 1.4 % | 1.3 to 1.5 % |
-| phone | 0.5 to 0.8 % | 0.7 to 0.9 % |
-| iPad | 0.3 to 0.4 % | 0.3 % |
+| small phone | 1.4 to 1.6 % | 1.0 to 1.2 % |
+| phone | 0.8 to 1.0 % | 0.6 % |
+| iPad | 0.4 % | 0.3 % |
 
-Worst: Vane on a small phone, 2.0 to 3.6 %. Of about 3200 damage 6 to 10 came from outside the picture. The view turns at 3.4 rad/s at most, and
-99 % of the time below 1.5.
+Worst: Vane on a small phone, 2.7 to 5.4 % right-handed, 3.3 to 3.8 % left-handed (she came to 4.6 % before). Of about 2950 damage at most 13 came from outside the picture. The view turns at 3.3 rad/s
+at most, and 99 % of the time below 1.6.
 
 ## How far does one life go?
 
-32 runs a row, skill 0.6. `combiner` plays with every technique unlocked and puts elements together. A Standard run is four fights on Relaxed and Warden on
-Standard now; it was two and three.
+Skill 0.6. A run climbs in steps between the levels (`Gauntlet.LADDER`, `Rivals.ai_cfg_at`): Standard at 0, 0.2, 0.4, 0.7 and 1 (0 is Relaxed, 1 Standard), Expert at 1, 1.25, 1.5, 1.75 and
+2. Before, a Standard run was four fights on Relaxed and then Warden. `combiner` has every technique and puts elements together.
 
-| Setting | Player | All five beaten, before | All five beaten | Rivals beaten (mean) | Points (mean) |
-|---|---|---|---|---|---|
-| Relaxed | plain | 81 % | 84 % | 4.7 | 267 |
-| Relaxed | combiner | 100 % | 100 % | 5.0 | 297 |
-| Standard | plain | 0 % | 13 % | 4.0 | 225 |
-| Standard | combiner | 41 % | 44 % | 4.4 | 267 |
-| Standard | earth, water, fire, air | | 50, 78, 69, 38 % | 4.4 to 4.8 | 261 to 304 |
-| Expert | plain | 0 % | 0 % | 0.9 | 52 |
-| Expert | combiner | 0 % | 0 % | 1.4 | 90 |
+| Setting | Player | Runs | All five beaten, before | All five beaten | Rivals beaten (mean) | Points (mean) |
+|---|---|---|---|---|---|---|
+| Relaxed | plain | 40 | 84 % | 87 % | 4.8 | 274 |
+| **Standard** | **plain** | **256** | 13 % of 32 | **11 ± 2 %** | 3.6 | 205 |
+| Standard | combiner | 64 | 44 % | 34 % | 4.0 | 247 |
+| Standard | earth, water, fire, air | 64 each | 50, 78, 69, 38 % | 42, 51, 53, 28 % | 4.0 to 4.5 | 238 to 288 |
+| Expert | plain | 40 | 0 % | 0 % | 1.0 | 64 |
+| Expert | combiner | 40 | 0 % | 0 % | 1.4 | 92 |
 
-A first clear on Standard is possible and rare for the plain kit; it falls at Warden. With three Relaxed fights and two on Standard the plain kit cleared 0 of 32, at skill 0.75
-2 of 40. Points still count what the fight's level is worth, so bests from before stay comparable, but the most a Standard run can give fell by a ninth.
+Where the 256 plain Standard runs ended: at Mason 2, Tide 3, Ember 22, Vane 71, Warden 129; 29 got through. The climb is felt from the third fight on; the first two only
+wear one down.
 
 ## Open weaknesses
 
-1. **The plain kit against Vane** wins 20 % on Standard where it wins 53 and 60 % against Tide and Ember before her, and 17 % against Warden: without a technique the path steps
-   there instead of climbing. Tapped stones are what she sends back.
-2. **Expert favours Fire and Air** (37 and 33 %) over Earth and Water (12 and 13 %): there a rival catches nearly everything that has to fly.
-3. **Expert quick strikes** cannot be answered on sight; 30 % of the damage there has no warning a hand could use.
-4. **The heave** still lands one time in four to five, although it is now aimed ahead and held until its target commits. It earns its place by breaking guards.
-5. **Hammering buttons with all four elements** wins 24 % on Standard (33 % before) but 14 % on Expert (50 rounds each, skill 0.5), more than the plain kit's 3 %: there
-   variety beats care with one element.
-6. **Conduction through water** stays rare; only Warden seeks it.
-7. **Unlike elements in the Gauntlet**: Water clears a Standard run twice as often as Air.
-8. The camera table above was not measured again after the rivals came closer in this pass.
-9. These players are scripts, and they know the rival's beat by skill. Whether 0.40 s after a crackle can be learned by a hand, whether 0.37 s feels like a warning, and whether
-   Relaxed is too kind, only people can say.
+1. **The plain kit falls by half between Ember and Vane** on Standard (55 to 29 %). It was 59 to 19. Tapped stones are what she sends back; more lapses with things that fly
+   help, and any more of them makes her easy for Earth and Fire.
+2. **Half of all Standard Gauntlet runs still end at Warden**, and hardly any before Ember.
+3. **Elements against rivals are far from even**: Water beats Ember in 88 % and Vane in 67 % of the rounds, Fire beats Mason in 95 %. The sums are close, the cells are not meant to be, but 95 is much.
+4. **Expert favours Fire and Air** (38 and 36 %) over Earth and Water (27 and 24 %): there a rival catches nearly everything that has to fly.
+5. **Air at low skill** is still the weakest element on Standard: 42 % where the others have 52 to 65.
+6. **Conduction hardly happens to anybody who can return a bolt** (above), and outside Warden's duels it is an accident.
+7. **The heave** still lands one time in four. It earns its place by breaking guards.
+8. **Hammering buttons with all four elements** wins 25 % on Standard and 17 % on Expert (100 rounds each, skill 0.5, blocks 701 and 5001), on Expert more than the plain kit's 10 %.
+9. **Vane on a small phone** is hidden up to 5 % of the time, mostly by leaving the picture.
+10. These players are scripts, and they know the rival's beat by skill. Whether 0.40 s after a crackle can be learned by a hand, whether 0.32 s on Expert feels like a warning, and whether
+    Relaxed is too kind, only people can say.
