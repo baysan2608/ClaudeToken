@@ -214,15 +214,3 @@ stand on the ground. If you change the storm sky, repeat its four colours in
 **Fog on premultiplied cards.** `env_flame` must keep `fog_disabled` and apply `env_fog` itself, scaled by its alpha: engine fog adds its colour to
 a `blend_premul_alpha` card even where alpha is 0 and shows the card as a pale box. `env_flow` and `env_drift` blend with `blend_mix`,
 `env_glow` is opaque; engine fog is right for those.
-
-## Rows for the asset manifest
-
-`docs/ASSET_MANIFEST.md` belongs to another area. When merging, replace its row "Arena (floor, walls, ledges, pool, metal plate)" with these, delete the
-remark "the arena is a clean courtyard block-out with procedural materials", and then delete this section.
-
-| Asset | Origin | Source / generator | Export path | Runtime use | Regenerate |
-|---|---|---|---|---|---|
-| Quarter Court (mesh, baked light, floor maps) | Procedural Blender (bpy 4.5.14) script | `tools/blender_env/build_court.py`, `court_parts.py`, `meshkit.py`, `build_inlay.py` | `game/assets/environment/court_lab.glb`, `game/assets/textures/court_lab_{light,tone,inlay,walls}.png` | `ArenaView` | `tools/blender_env/build_court.sh lab` |
-| Rain cistern (mesh, baked light, floor maps) | Procedural Blender (bpy 4.5.14) script | the same with `cistern_parts.py` | `game/assets/environment/court_cistern.glb`, `game/assets/textures/court_cistern_{light,tone,inlay,walls}.png` | `ArenaView` | `tools/blender_env/build_court.sh cistern` |
-| Stone, metal, tile, wood, cloth, leaf, water and cloud textures | Procedural (numpy, scipy) | `tools/textures/*.py` | `game/assets/textures/<set>_{color,detail}.png` and single maps | `env_*` shaders | `"$BPY_PYTHON" tools/textures/build_textures.py` |
-| Backdrop strips (mesas, cloud sea) | Procedural Blender (Cycles) render | `tools/blender_env/build_vista.py` | `game/assets/textures/vista_{dusk,storm}.png` | `ArenaView` sky dome, water | `"$BPY_PYTHON" tools/blender_env/build_vista.py` |
