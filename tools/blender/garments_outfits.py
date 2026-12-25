@@ -581,6 +581,13 @@ def vane_sleeve():
     pin = np.where(row < 5, 1.0, 0.0)
     O = cloth.simulate(V, Q, dressed_work(), pin, frames=40, bend=0.9, stiff=16)
     O = fair(cloth.smooth(O, Q, 3, 0.5), Q, 0.016)
+    # room for the point of the elbow, which would come through the coarse low poly once the arm bends
+    ax = np.asarray(sk.FA, F) / np.linalg.norm(sk.FA)
+    r = O - np.asarray(sk.EL, F)
+    along = r @ ax
+    r = r - along[:, None] * ax
+    O = O + r / np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-6) * (0.011 * np.exp(-(along / 0.055) ** 2))[:, None]
+    O = O.astype(F)
     return O, Q, {"edge": np.minimum((nz - 1 - row) * 0.0065, row * 0.0065 + 0.006).astype(F)}
 
 

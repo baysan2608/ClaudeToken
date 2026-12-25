@@ -68,7 +68,7 @@ the player's main cloth is an indigo of (0.27, 0.33, 0.46) there, lighter than t
 | `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | 3,734 | cropped hair, broad leather apron, split in the middle below the belt, heavy shoulder wrap |
 | `tide` | `outfit_tide_hair`, `_coat` | 3,937 | side-swept hair with a long braid, coat with a split skirt |
 | `ember` | `outfit_ember_hair`, `_vest` | 3,715 | swept-back hair with a headband, high collar, layered sleeveless vest |
-| `vane` | `outfit_vane_hood`, `_robe` | 3,911 | hood and scarf, short mantle, wide light sleeves |
+| `vane` | `outfit_vane_hood`, `_robe` | 3,987 | hood and scarf, short mantle, wide light sleeves |
 | `dummy` | `outfit_dummy_head`, `_vest` | 3,371 | featureless wrapped head, padded quilted vest with belts |
 
 ## Materials and textures
@@ -265,9 +265,10 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
      the whole swing, hence the looser limit. Results: player jacket 2.35x / 4.02x, `tide` coat 2.12x / 3.10x, `vane` sleeves 1.61x / 2.64x;
    * more than 5 % of a covered layer comes through. Worst: tunic through the `tide` coat 4.8 % (same colour, under the arm),
      trousers through the `tide` skirt 4.5 %, arm through the player jacket 3.4 %.
-   * `vane_gusset`, the hidden lining under the arm, is reported (4.2x) but has no limit.
+   * `vane_gusset`, the hidden lining under the arm, is reported (3.1x) but has no limit.
 
-   `assets_src/fighter_pose_sheet.jpg` shows six outfits x ten poses with the final textures; reviewed by eye, no torn cloth.
+   `assets_src/fighter_pose_sheet.jpg` shows six outfits x ten poses with the final textures; reviewed by eye, no torn cloth. Seen in close-ups: a
+   speck of elbow through the `vane` sleeve in `water_whip`, and small dark scraps of the tunic at the back of its armhole in `guard` and `fire_jab`.
 4. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
    triangle budgets, default visibility, no track on a simulated bone, 47 clips with matching lengths and loop modes: all pass.
    Rest height 1.745 m without hair; character **faces +Z**; left hand at +X. Seven clip/time samples of nine bones against

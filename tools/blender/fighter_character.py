@@ -631,9 +631,9 @@ def _sink_ribs(V, Q):
 
 def gusset():
     """Cloth lining of the armpit for set-in sleeves (left)."""
-    V, Q, _ = crop(*ss.arm_skin(), lambda C: (_pit(C) < 0.96) & (C[:, 2] < 1.375), fair=True)
+    V, Q, _ = crop(*ss.arm_skin(), lambda C: (_pit(C) < 1.10) & (C[:, 2] < 1.385) & (C[:, 2] > 1.232), fair=True)
     V = _sink_ribs(V, Q)
-    return (V + lp.normals(V, Q) * 0.0035).astype(F), Q
+    return (V + lp.normals(V, Q) * 0.0075 * sstep(1.232, 1.262, V[:, 2])[:, None]).astype(F), Q
 
 
 def outfit_parts(which=OUTFITS):
@@ -731,7 +731,7 @@ def outfit_parts(which=OUTFITS):
         mt = drop_hidden(mt[0], mt[1], mt[2] if len(mt) > 2 else {}, go.vane_scarf()[:2], 0.045)
         add("vane", "mantle", mt, "cloth_main", at, "cloth", 620, piece="robe", seams=SEAM_SIDES, density=0.9, over=[tunic, (sv, sl[1], 0.007), (sv * np.array([-1, 1, 1], F), sl[1][:, ::-1], 0.007)], two_sided=True,
             weights=w_trunk(0.30, 6, work=True), work=True, rim=0.0045)
-        add("vane", "gusset", gusset(), "cloth_main", at, "cloth", 90, piece="robe", mir=True, seams=[], density=0.6, two_sided=True, weights=w_arm)
+        add("vane", "gusset", gusset(), "wraps", at, "cloth", 128, piece="robe", mir=True, shade=0.86, seams=[], density=0.6, two_sided=True, weights=w_arm)
         add("vane", "sleeve", (sv, sl[1], sl[2]), "wraps", at, "cloth", 520, piece="robe", mir=True, shade=0.86, seams=SEAM_SLEEVE[1:3], density=0.85, two_sided=True,
             weights=w_sleeved(loose=True), work=True, rim=0.004, grid=lambda V: go.tube_low(V, go.SLEEVE_GRID, sl[1]))
     if "dummy" in which:
