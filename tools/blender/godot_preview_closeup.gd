@@ -3,21 +3,12 @@ extends SceneTree
 ## tints the game uses, so textures and tints are judged under the conditions they ship in.
 ##   tools/scripts/godot.sh --render --resolution 1000x700 -s tools/blender/godot_preview_closeup.gd -- OUT_PREFIX [clip@time] [views] [outfit] [turn]
 ## Writes OUT_PREFIX_<view>.png per view, or one contact strip OUT_PREFIX.png if [views] starts with "strip:".
-## `clip@time`: seconds, or `c` = contact; default idle@0.  outfit: player (default), mason, tide, ember, vane, dummy, none.
+## `clip@time`: seconds, or `c` = contact; default idle@0.  outfit: player (default), mason, tide, ember, vane, warden, dummy.
 ## turn: degrees the fighter (and the camera with it) is rotated in the court. The default 20 puts the sun on the front three
 ## quarters; 180 is the gameplay direction, seen from behind and half in shade.
-## FOURFOLD_PLAYER=game uses game.gd's PLAYER_COLORS for the player instead of the suggested indigo; FOURFOLD_THEME=storm the other court.
+## FOURFOLD_THEME=storm: the other court.
 
 const GLB := "res://assets/characters/fighter.glb"
-const BASE := {"skin": Color(0.78, 0.6, 0.48), "hair": Color(0.2, 0.16, 0.14), "wraps": Color(0.86, 0.83, 0.77)}
-const PAL := {   # tints per outfit: the player's is a suggestion, the rivals' are those of game/actors/ai/rivals.gd
-	"player": {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32)},
-	"mason": {"cloth_main": Color(0.36, 0.33, 0.28), "cloth_accent": Color(0.75, 0.54, 0.29), "wraps": Color(0.72, 0.66, 0.56), "skin": Color(0.5, 0.36, 0.27), "hair": Color(0.2, 0.18, 0.17)},
-	"tide": {"cloth_main": Color(0.17, 0.33, 0.4), "cloth_accent": Color(0.55, 0.74, 0.78), "wraps": Color(0.84, 0.84, 0.8), "skin": Color(0.68, 0.5, 0.38), "hair": Color(0.1, 0.09, 0.1)},
-	"ember": {"cloth_main": Color(0.44, 0.18, 0.13), "cloth_accent": Color(0.9, 0.52, 0.22), "wraps": Color(0.3, 0.27, 0.26), "skin": Color(0.62, 0.45, 0.34), "hair": Color(0.22, 0.09, 0.06)},
-	"vane": {"cloth_main": Color(0.6, 0.66, 0.6), "cloth_accent": Color(0.34, 0.45, 0.42), "wraps": Color(0.9, 0.9, 0.86), "hair": Color(0.72, 0.68, 0.6)},
-	"dummy": {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Color(0.4, 0.36, 0.3), "wraps": Color(0.76, 0.71, 0.62), "skin": Color(0.6, 0.52, 0.42), "hair": Color(0.45, 0.4, 0.33)},
-	"none": {"cloth_main": Color(0.27, 0.33, 0.46), "cloth_accent": Color(0.62, 0.5, 0.32)}}
 # view: [camera position, look-at, fov, yaw of fighter degrees]
 const VIEWS := {
 	"full": [Vector3(1.1, 1.25, 2.9), Vector3(0, 0.9, 0), 32.0],
@@ -128,13 +119,13 @@ func _wear(inst: Node3D, outfit: String) -> void:
 		var mi := n as MeshInstance3D
 		if mi.name.begins_with("outfit_"):
 			mi.visible = mi.name.begins_with("outfit_%s_" % outfit)
+		var pal := AnimLabTools.palette(outfit)
 		for s in mi.mesh.get_surface_count():
-			var m := mi.mesh.surface_get_material(s)
-			if m is BaseMaterial3D:
-				var d: BaseMaterial3D = m.duplicate()
-				var key: String = m.resource_name
-				var pal: Dictionary = PAL.get(outfit, PAL["none"])
-				if outfit == "player" and OS.get_environment("FOURFOLD_PLAYER") == "game":
-					pal = Game.PLAYER_COLORS
-				d.albedo_color = pal.get(key, BASE.get(key, Color.WHITE))
+			var m := mi.mesh.surface_get_material(s) as ShaderMaterial
+			if m != null:
+				var d: ShaderMaterial = m.duplicate()
+				var t := PackedColorArray(m.get_shader_parameter("tint")).duplicate()
+				for i in FighterView.SLOTS.size():
+					t[i] = pal[FighterView.SLOTS[i]]
+				d.set_shader_parameter("tint", t)
 				mi.set_surface_override_material(s, d)

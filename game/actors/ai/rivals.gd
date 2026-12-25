@@ -92,11 +92,11 @@ const DEFS := {
 			"answers": {"gust": 4.0, "dodge": 3.0}, "waves": {"updraft": 4.0, "dodge": 2.0},
 			"close": 0.2, "openings": 0.6}},
 	"warden": {
-		"name": "Warden", "outfit": "ember",
+		"name": "Warden", "outfit": "warden",
 		"line": "Keeper of the Cistern. Soaks the ground you stand on, then asks the storm to find you.",
 		"tell": "Water first, then fire: when you are wet and he switches, get off the water.",
 		"elements": [1, 2], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true},
-		"palette": {"cloth_main": Color(0.16, 0.18, 0.25), "cloth_accent": Color(0.52, 0.64, 0.86),
+		"palette": {"cloth_main": Color(0.16, 0.18, 0.25), "cloth_accent": Color(0.34, 0.43, 0.57),
 			"wraps": Color(0.48, 0.42, 0.27), "skin": Color(0.55, 0.4, 0.31), "hair": Color(0.6, 0.6, 0.62)},
 		"portrait": {"turn": 0.55, "eye": 0.8, "dist": 4.2},
 		"signature": ["stream", "lance", "bolt"],

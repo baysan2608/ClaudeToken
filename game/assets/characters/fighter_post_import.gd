@@ -12,6 +12,10 @@ const TEX := "res://assets/characters/textures/fighter_%s_%s.png"
 const SHADER := "res://assets/characters/fighter_surface%s.gdshader"
 const DEFAULT_OUTFIT := "player"
 const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye"]
+## Layers that lift the one under them through themselves when the arms go up: m they are eased out by, per part and slot.
+const EASE := {"vane_robe:cloth_main": 0.008}
+## An outfit put together from garments of the others: part -> m it is moved out along its normals, to lie over the rest.
+const TAILORED := {"warden": {"tide_tunic": 0.0, "tide_coat": 0.0, "mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
 const SHADOW_TRIS := 3000
 const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible surface: it never darkens what it stands for
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
@@ -36,6 +40,11 @@ func _post_import(scene: Node) -> Object:
 			common.append(mi)
 	for id: String in worn:
 		_merge(scene, skel, id, common + (worn[id] as Array))
+	for id: String in TAILORED:
+		var parts: Array = common.duplicate()
+		for part: String in TAILORED[id]:
+			parts.append(skel.find_child("outfit_" + part, false, false))
+		_merge(scene, skel, id, parts, TAILORED[id])
 	for id: String in worn:
 		for mi: MeshInstance3D in worn[id]:
 			mi.free()
@@ -73,7 +82,7 @@ class Lump:
 	var eye_axes := Vector4.ZERO
 
 
-func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array) -> void:
+func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dictionary = {}) -> void:
 	var lumps := {}
 	for mi: MeshInstance3D in parts:
 		for s in mi.mesh.get_surface_count():
@@ -84,7 +93,8 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array) -> void:
 				lumps[atlas] = Lump.new()
 			var l: Lump = lumps[atlas]
 			l.open = l.open or src.cull_mode == BaseMaterial3D.CULL_DISABLED
-			_add(l, mi.mesh.surface_get_arrays(s), slot)
+			var part := String(mi.name).trim_prefix("outfit_")
+			_add(l, mi.mesh.surface_get_arrays(s), slot, float(ease_out.get(part, 0.0)) + float(EASE.get("%s:%s" % [part, SLOTS[slot]], 0.0)))
 	var im := ImporterMesh.new()
 	var atlases := lumps.keys()
 	atlases.sort()
@@ -122,10 +132,13 @@ func _node(scene: Node, skel: Skeleton3D, like: MeshInstance3D, nm: String, mesh
 	return mi
 
 
-func _add(l: Lump, a: Array, slot: int) -> void:
+func _add(l: Lump, a: Array, slot: int, out: float) -> void:
 	var from := l.v.size()
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	if out != 0.0:
+		for i in v.size():
+			v[i] += n[i] * out
 	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else uv
 	var c := PackedColorArray()

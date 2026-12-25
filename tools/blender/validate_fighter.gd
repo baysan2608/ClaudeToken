@@ -13,8 +13,7 @@ const BONES := ["root", "hips", "spine", "chest", "neck", "head", "shoulder.L", 
 const EXTRA_BONES := ["thumb_1", "thumb_2", "finger_im_1", "finger_im_2", "finger_im_3", "finger_rp_1", "finger_rp_2", "finger_rp_3"]   # x .L/.R
 const DYNAMIC_BONES := ["sash_tail.L.001", "sash_tail.L.002", "sash_tail.L.003", "sash_tail.R.001", "sash_tail.R.002", "sash_tail.R.003",
 	"hair.001", "hair.002"]          # simulated at runtime, never animated
-const OUTFITS := ["player", "mason", "tide", "ember", "vane", "dummy"]
-const SLOTS := ["skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye"]
+const OUTFITS := ["player", "mason", "tide", "ember", "vane", "warden", "dummy"]
 
 var failures := 0
 
@@ -75,53 +74,44 @@ func _run() -> void:
 		_fail("bone count %d != %d" % [skel.get_bone_count(), want_bones])
 
 	print("== meshes ==")
-	var by_outfit := {}
-	var heads := {}
 	var textures := {}
 	mi = null
-	for n in inst.find_children("*", "MeshInstance3D", true, false):
-		var m := n as MeshInstance3D
+	for o: String in OUTFITS:
+		var body := inst.find_child("outfit_%s_body" % o, true, false) as MeshInstance3D
+		var caster := inst.find_child("outfit_%s_shadow" % o, true, false) as MeshInstance3D
+		if body == null or caster == null:
+			_fail("outfit missing: " + o)
+			continue
+		if o == "player":
+			mi = body
 		var tris := 0
 		var desc := PackedStringArray()
-		for s in m.mesh.get_surface_count():
-			var idx: PackedInt32Array = m.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
-			tris += idx.size() / 3
-			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
-			desc.append("%s %d" % [mat.resource_name if mat else "<none>", idx.size() / 3])
-			if mat == null or not SLOTS.has(mat.resource_name):
-				_fail("%s surface %d: bad material slot" % [m.name, s])
+		for s in body.mesh.get_surface_count():
+			var n: int = body.mesh.surface_get_array_index_len(s) / 3
+			tris += n
+			var mat := body.mesh.surface_get_material(s) as ShaderMaterial
+			desc.append("%s %d" % [mat.resource_name if mat else "<none>", n])
+			if mat == null:
+				_fail("%s surface %d has no fighter material" % [body.name, s])
 				continue
-			for t in [mat.albedo_texture, mat.normal_texture, mat.roughness_texture, mat.ao_texture, mat.detail_albedo, mat.detail_normal]:
-				if t != null:
+			for map: String in ["albedo_tex", "normal_tex", "orm_tex", "weave_normal"]:
+				var t: Texture2D = mat.get_shader_parameter(map)
+				if t == null:
+					_fail("%s/%s has no %s" % [body.name, mat.resource_name, map])
+				else:
 					textures[t.resource_path] = t
-			if mat.albedo_texture == null or mat.normal_texture == null or mat.roughness_texture == null:
-				_fail("%s/%s has no baked maps" % [m.name, mat.resource_name])
-		var outfit := "body"
-		if m.name.begins_with("outfit_"):
-			outfit = m.name.get_slice("_", 1)
-			if m.visible != (outfit == "player"):
-				_fail("%s default visibility is wrong" % m.name)
-		else:
-			mi = m
-		if outfit != "body" and (m.name.ends_with("_head") or m.name.ends_with("_tunic")):
-			heads[outfit] = heads.get(outfit, 0) + tris     # every outfit brings its own head and its own cut of the base tunic
-		else:
-			by_outfit[outfit] = by_outfit.get(outfit, 0) + tris
-		if m.skin == null:
-			_fail("%s is not skinned" % m.name)
-		print("  %-22s %5d tris  visible=%s  %s" % [m.name, tris, m.visible, ", ".join(desc)])
-	print("triangles: ", by_outfit, "  heads and tunics: ", heads)
-	for o in OUTFITS:
-		if not by_outfit.has(o):
-			_fail("outfit missing: " + o)
-		elif by_outfit[o] > 4000:
-			_fail("outfit %s over 4000 tris" % o)
-		if not heads.has(o):
-			_fail("head missing: " + o)
-			continue
-		var base: int = by_outfit.get("body", 0) + heads[o]
-		if base < 10000 or base > 16000:
-			_fail("base fighter with the head of %s outside 10k-16k tris: %d" % [o, base])
+		var shade: int = caster.mesh.surface_get_array_index_len(0) / 3
+		print("  %-20s %5d tris in %d surfaces, shadow %d  visible=%s  %s" % [body.name, tris, body.mesh.get_surface_count(), shade, body.visible, ", ".join(desc)])
+		if tris < 10000 or tris > 20000:
+			_fail("%s outside 10k-20k tris: %d" % [o, tris])
+		if body.mesh.get_surface_count() > 6 or caster.mesh.get_surface_count() != 1 or shade > 4500:
+			_fail("%s: at most 6 surfaces and one light shadow" % o)
+		if body.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or caster.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			_fail("%s: the shadow comes from the stand-in only" % o)
+		if body.visible != (o == "player") or caster.visible != body.visible:
+			_fail("%s default visibility is wrong" % o)
+		if body.skin == null or caster.skin == null:
+			_fail("%s is not skinned" % o)
 	var bytes := 0
 	for path in textures:
 		var tex: Texture2D = textures[path]
@@ -136,8 +126,6 @@ func _run() -> void:
 	var mesh: Mesh = mi.mesh
 	# global AABB of the (rest-pose) mesh
 	var aabb: AABB = mi.global_transform * mi.get_aabb()
-	for n in inst.find_children("outfit_player_head", "MeshInstance3D", true, false):
-		aabb = aabb.merge((n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb())
 	print("base mesh global AABB (rest): pos=", aabb.position, " size=", aabb.size)
 	print("height (y extent): %.3f m  (min y %.3f, max y %.3f)" % [aabb.size.y, aabb.position.y, aabb.end.y])
 	if absf(aabb.size.y - 1.75) > 0.08:

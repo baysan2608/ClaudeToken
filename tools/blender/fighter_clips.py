@@ -1044,7 +1044,7 @@ clip("entrance_vane", 1.8, False, B_AIR, [
                 hl=Hd(p=(0.30, 0.30, 0.20), f=(0.7, 0.7, 0.5), m=(0, 0.4, -1), e=(0.6, -0.8, -0.3)), hr=Hd(p=(-0.42, 0.02, 0.10), f=(-1, 0.1, 0.4), m=(0, 0.3, -1), e=(-0.4, -1, -0.2))), "io"),
     (0.95, dict(hp=(0.02, 0.05, 0.010), hips=(0, 2, -30), hl=Hd(p=(0.22, 0.38, 0.14)), hr=Hd(p=(-0.40, 0.06, 0.02))), "io"),
     (1.27, dict(hp=(0.0, -0.01, -0.10), hips=(2, 0, -18), spine=(1, 0, -4), chest=(1, 0, -4), neck=(-2, 0, 11), head=(-3, 0, 14), sl=(0, 0), sr=(0, 0), fl=Fd(pitch=-11, pv=0.13),
-                fr=Fd(x=-0.197, y=-0.017, lift=0.0, yaw=-30, pitch=-13, pv=0.13),
+                fr=Fd(x=-0.13, y=-0.13, lift=0.0, yaw=-30, pitch=-13, pv=0.13),
                 hl=Hd(p=(0.04, 0.40, -0.06), f=(0.1, 0.55, 1), m=(-0.35, 1, 0.0)), hr=Hd(p=(-0.04, 0.22, -0.24), f=(0.1, 0.6, 1), m=(0.6, 1, 0.0), e=(-0.6, -0.5, -1.0))), "in"),
     (1.80, {"_base": True}, "io"),
 ], notes="Vane: winds up, turns onto one foot with the arms out like a weathercock finding the wind, and lets himself down again.")
