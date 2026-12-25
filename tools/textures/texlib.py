@@ -221,8 +221,9 @@ detect_3d/compress_to=0
 """
 
 
-def save(name, a, normal=False, hq=False, mips=True, sub="", vram=True):
-    """Write a PNG (values 0..1, already display-encoded for albedo) and its Godot import settings if they do not exist."""
+def save(name, a, normal=False, hq=False, mips=True, sub="", vram=True, cutout=True):
+    """Write a PNG (values 0..1, already display-encoded for albedo) and its Godot import settings if they do not exist.
+    cutout=False: a fourth channel is data, not transparency, so the importer must not bleed colour into it."""
     d = os.path.join(TEX_DIR, sub)
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, name + ".png")
@@ -234,7 +235,7 @@ def save(name, a, normal=False, hq=False, mips=True, sub="", vram=True):
         b = lambda v: "true" if v else "false"
         with open(imp, "w") as f:
             f.write(IMPORT.format(src=src, mode=2 if vram else 0, hq=b(hq), nrm=1 if normal else 2, mips=b(mips),
-                                  fix=b(img.ndim == 3 and img.shape[2] == 4)))
+                                  fix=b(cutout and img.ndim == 3 and img.shape[2] == 4)))
     print("  %-28s %4dx%-4d %5.0f KB" % (os.path.basename(p), img.shape[1], img.shape[0], os.path.getsize(p) / 1024))
 
 

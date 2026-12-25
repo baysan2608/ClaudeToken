@@ -10,12 +10,15 @@ const VIEWS := {
 	"vista_w": [Vector3(6, 1.9, 5), Vector3(-10, 4.6, 0), 62.0], "floor": [Vector3(1.8, 1.7, 3.4), Vector3(-0.6, 0, 0.2), 55.0],
 	"wall": [Vector3(6.2, 1.6, -12.2), Vector3(4.6, 1.7, -16), 55.0], "top": [Vector3(0, 26, 0.1), Vector3(0, 0, 0), 66.0],
 	"corner_se": [Vector3(14.5, 2.6, 14.5), Vector3(-2, 0.9, -2), 66.0], "plate": [Vector3(-5.2, 2.2, 3.6), Vector3(-9, 0, -1), 60.0],
+	"base": [Vector3(-12.5, 1.5, 6), Vector3(-16, 0.1, 3), 50.0], "tree": [Vector3(0, 2.2, -7), Vector3(-6, 5, -18), 35.0], "flame": [Vector3(9, 2.5, -9), Vector3(13, 3.9, -13), 35.0],
+	"roof": [Vector3(3, 2.4, 1), Vector3(-26, 7.6, 11.5), 6.0], "coping": [Vector3(3, 2.4, 1), Vector3(-16, 3.4, -6), 14.0],
+	"rack": [Vector3(3.5, 1.5, 14.2), Vector3(5.6, 1.2, 16.4), 70.0], "poolside": [Vector3(6.4, 1.2, 1.5), Vector3(9.5, -0.3, -1), 55.0], "fall": [Vector3(13.4, 1.4, 1.3), Vector3(16, 0.8, 0), 50.0],
 }
 var _cam := Camera3D.new()
 var _view := ArenaView.new()
 var _names: Array = []
 var _i := -1
-var _wait := 10
+var _wait := 14
 var _out := ""
 
 

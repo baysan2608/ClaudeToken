@@ -40,7 +40,8 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Sun shadow reach, atlas | 42 m, 2048 | 42 m, 2048 | 42 m, 4096, two splits |
 | Shadow filter | hard | very low | low |
 | Cloth, foliage, caustics, vane | still | moving | moving |
-| Water ripples | still | half | full |
+| Water ripples, reflected clouds and mesas | still, none | half, yes | full, yes |
+| Embers over the braziers | no | yes | yes |
 | Leaves / dust motes | no / no | yes / no | yes / yes |
 
 Walls, cover and floor are identical at every tier. Cost is dropped from light and motion, never from what a player reads.
@@ -63,7 +64,9 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
 nice -n 10 python tools/blender_env/build_vista.py      # backdrop, both themes; --resume continues, --composite regrades
 tools/blender_env/build_court.sh                        # mesh + light bake; --quick for a noisy preview bake
+python tools/blender_env/build_inlay.py                 # floor inlay only (also part of build_court.sh), 30 s
 python tools/blender_env/check_fit.py                   # does the mesh still match collision?
+python tools/textures/build_textures.py --check         # do the committed textures match their generator?
 tools/scripts/godot.sh --headless --import
 ```
 
@@ -84,19 +87,40 @@ in the masonry, and the shadow casters are a separate low-poly mesh.
 small parts. UVs are in metres, so texel density is constant. A shared grunge map adds large-scale variation, rain
 streaks and moss so tiling does not show. VRAM-compressed with mipmaps.
 
-**Mesh.** `court_parts.py` lays out wall bays, buttresses, coping, niches, inlays, pool, channel and the buildings
+**Floor inlay.** Ring, duel line, element discs, starting marks and gutter are not geometry. `build_inlay.py` writes
+`court_lab_inlay.png`: per material (basalt, bronze, pale stone, joints) the signed distance to its edge. The floor shader
+turns it into crisp edges close up; in the mip-maps the distances average out, so thin lines fade instead of breaking into
+dashes. Paving joints, cracks and stone tones also sink into one calm tone from about 5 m to 15 m (`calm`), and `cool` pulls
+the paving towards grey, so fighters stand out.
+
+**Trees.** `tree()` lays leaf-mass cards over a few lobes (`CROWNS`: umbrella, round, column, bush). Normals follow the lobes
+and `COLOR.a` holds how open each corner is to the sky. Leaves glow when lit from behind. The cut-out uses alpha to coverage,
+which needs MSAA (quality 2); other tiers get a plain cut.
+
+**Mesh.** `court_parts.py` lays out wall bays, buttresses, coping, niches, pool, channel and the buildings
 outside, using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
 Bevels are subdivided exactly like the faces beside them; otherwise hairline cracks appear.
 
 **Light.** The sun and its shadows are real time. Sky occlusion, one sun bounce and lamp light are baked with Cycles into
 vertex colours (floor: `court_lab_light.png`). Channels: `r` open sky, `g` bounce, `b` lamp, `a` tone of the piece;
-`UV2.x` is sway or foam weight. Because the channels are separate, each theme tints them at run time.
+`UV2.x` is sway or foam weight (2 = spray card),
+`UV2.y` the position across running water or the tint of a leaf card. Because the channels are separate, each theme tints them at run time.
 
 **Shadows.** Detail meshes cast none. `shadow__shadow` (shadow only) casts for the whole court.
 
+**Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
+`sky_share`) and `shadow_fill`, light scattered inside the court. Dusk target: shaded paving about 0.05-0.08 linear in the frame.
+
+**First frame.** Until Godot has compiled a surface's specialised pipeline it draws it with a general one. In 4.7.2's Mobile
+renderer that one leaves the directional light out (a stock box with a `StandardMaterial3D` shows it too), so the first frames
+come out sunless. `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in
+0.45 s, under the HUD and without delaying the game.
+
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
 either a wall or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on
-the basin floor instead.
+the basin floor instead. Glitter
+comes from ripple facets that lean towards the sun, grouped by a slow swell: a stylisation, since a true mirror shows the sun
+only when looking west.
 
 **Backdrop.** Mesas are modelled and rendered once with Cycles into sun, ambient and distance passes. Each theme is
 graded from those passes into a 4096 x 512 strip.

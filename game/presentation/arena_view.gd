@@ -10,40 +10,43 @@ extends Node3D
 const SHADER_DIR := "res://presentation/shaders/"
 const TEX_DIR := "res://assets/textures/"
 const ENV_DIR := "res://assets/environment/"
-## collision signature -> dressed mesh (and its <name>_light / <name>_wear floor maps)
+## collision signature -> dressed mesh (and its <name>_light / <name>_wear / <name>_inlay floor maps)
 const DRESSED := {"9d84c0e2": "court_lab"}
 
 ## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
 const THEMES := {
 	"dusk": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.85, 0.67), "sun_energy": 2.15, "sun_size": 0.6,
-		"ambient": 0.90, "exposure": 0.94, "contrast": 1.48, "saturation": 0.98,
+		"ambient": 1.12, "exposure": 0.94, "contrast": 1.38, "saturation": 0.98,
 		"zenith": Vector3(0.080, 0.155, 0.360), "mid": Vector3(0.30, 0.38, 0.56), "horizon": Vector3(0.88, 0.60, 0.42),
 		"glow": Vector3(1.10, 0.60, 0.28), "cloud_lit": Vector3(1.10, 0.80, 0.60), "cloud_shade": Vector3(0.36, 0.35, 0.47),
 		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
-		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9,
+		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9, "lamp_spread": 0.0,
 		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0032, "fog_sun": 0.12,
 		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46), "walls": Vector4(0.62, 1.0, 0.26, 0.26),
+		"shadow_fill": Vector3(0.082, 0.070, 0.061), "ambient_tint": Color(0.86, 0.84, 0.86), "sky_share": 0.55, "through": Vector3(0.95, 0.80, 0.30),
 		"wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
-		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.72, 0.82, 1.0), "sun_energy": 0.62, "sun_size": 3.0,
-		"ambient": 1.15, "exposure": 1.42, "contrast": 1.45, "saturation": 0.98,
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
+		"ambient": 1.15, "exposure": 1.32, "contrast": 1.52, "saturation": 0.98,
 		"zenith": Vector3(0.080, 0.105, 0.150), "mid": Vector3(0.190, 0.235, 0.290), "horizon": Vector3(0.40, 0.455, 0.50),
-		"glow": Vector3(0.24, 0.27, 0.29), "cloud_lit": Vector3(0.44, 0.50, 0.56), "cloud_shade": Vector3(0.125, 0.150, 0.195),
-		"cloud_cover": 1.7, "sun_disc": 0.0, "ground_near": Vector3(0.14, 0.145, 0.15), "ground_far": Vector3(0.20, 0.23, 0.26),
-		"bounce": Vector3(0.20, 0.22, 0.25), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 2.1,
-		"fog_color": Color(0.40, 0.47, 0.54), "fog_density": 0.0095, "fog_sun": 0.0,
+		"glow": Vector3(0.66, 0.64, 0.56), "cloud_lit": Vector3(0.44, 0.50, 0.56), "cloud_shade": Vector3(0.125, 0.150, 0.195),
+		"cloud_cover": 1.5, "sun_disc": 0.0, "ground_near": Vector3(0.14, 0.145, 0.15), "ground_far": Vector3(0.20, 0.23, 0.26),
+		"bounce": Vector3(0.20, 0.22, 0.25), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 4.2, "lamp_spread": 0.55,
+		"fog_color": Color(0.40, 0.47, 0.54), "fog_density": 0.006, "fog_sun": 0.0,
 		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "walls": Vector4(0.24, 0.30, 0.20, 0.20),
+		"shadow_fill": Vector3(0.020, 0.022, 0.025), "ambient_tint": Color(0.60, 0.64, 0.70), "sky_share": 0.75, "through": Vector3(0.04, 0.05, 0.03),
 		"wind": 2.3, "wetness": 0.55, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
 }
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
-const PAVING_TINT := Color(0.80, 0.82, 0.86)
+const PAVING_TINT := Color(0.71, 0.735, 0.785)
+const PAVING_COOL := 0.80      # 0 warm limestone .. 1 grey
 ## surface name in the dressed mesh -> [texture set, metres per tile, metallic, shader parameters]
 const SURFACES := {
 	"drywall": ["drywall", 3.5, 0.0, {"tone_range": 0.10, "moss": 0.55, "streaks": 0.42}],
 	"dressed": ["dressed", 2.0, 0.0, {"tone_range": 0.17, "moss": 0.30, "streaks": 0.32}],
-	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.55, "streaks": 0.20}],
-	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.16, "streaks": 0.0, "tint": PAVING_TINT}],
+	"basalt": ["basalt", 2.0, 0.0, {"tone_range": 0.22, "moss": 0.45, "streaks": 0.20, "tint": Color(1.10, 1.09, 1.06)}],
+	"paving": ["flagstone", 4.0, 0.0, {"tone_range": 0.12, "streaks": 0.0, "stone_tone": 0.10, "tint": Color(0.685, 0.745, 0.86)}],
 	"bronze": ["bronze", 1.0, 1.0, {"tone_range": 0.22, "streaks": 0.25}],
 	"plate": ["plate", 2.0, 1.0, {"tone_range": 0.12, "streaks": 0.0, "tint": Color(0.72, 0.76, 0.82)}],
 	"wood": ["wood", 1.0, 0.0, {"tone_range": 0.30, "streaks": 0.25}],
@@ -63,6 +66,36 @@ var _mats := {}                 # this view's materials by surface name
 var _rotor: Node3D
 var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
+static var _veiled := false
+
+
+## Short fade-in over the very first court of a session. Until Godot has compiled a surface's specialised pipeline it draws it with
+## a general one that, in 4.7's Mobile renderer, leaves the sun out: the court would open dark and jump to full light. Drawn under
+## the HUD, takes no input, and does not delay the game.
+class Veil extends CanvasLayer:
+	const HOLD_FRAMES := 6
+	const HOLD := 0.45
+	const FADE := 0.45
+	var _t := 0.0
+	var _n := 0
+	var _r := ColorRect.new()
+
+	func _init() -> void:
+		name = "Veil"
+		layer = 60
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		_r.color = Color(0.115, 0.105, 0.115)
+		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(_r)
+
+	func _process(dt: float) -> void:
+		_n += 1
+		_t += minf(dt, 0.1)      # a long first frame must not use the whole hold up
+		var f := (_t - maxf(HOLD, _t if _n <= HOLD_FRAMES else HOLD)) / FADE
+		_r.color.a = 1.0 - smoothstep(0.0, 1.0, f)
+		if f >= 1.0:
+			queue_free()
 
 
 func build(a: ArenaMap, quality: int = 1) -> void:
@@ -80,6 +113,9 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 			_build_plain()
 		_build_water()
 		_build_life()
+		if not _veiled and DisplayServer.get_name() != "headless":
+			_veiled = true
+			add_child(Veil.new())
 	set_quality(quality)
 
 
@@ -101,6 +137,7 @@ func set_quality(q: int) -> void:
 	_param("cloth", "sway", move)
 	_param("foliage", "sway", move)
 	_param("basin", "motion", move)
+	_param("flame", "motion", move)
 	_param("water", "motion", 1.0 if _quality == 2 else 0.5 * _quality)
 	set_process(_quality >= 1 and _rotor != null)
 
@@ -133,6 +170,8 @@ func _shader_mat(key: String, shader: String, params: Dictionary = {}) -> Shader
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADER_DIR + shader + ".gdshader")
 	m.set_shader_parameter("bounce_color", t.bounce)
+	m.set_shader_parameter("shadow_fill", t.shadow_fill)
+	m.set_shader_parameter("lamp_spread", t.lamp_spread)
 	m.set_shader_parameter("lamp_color", (t.lamp as Vector3) * float(t.lamp_power))
 	for k: String in params:
 		m.set_shader_parameter(k, params[k])
@@ -157,16 +196,17 @@ func _surface(nm: String) -> Material:
 	match nm:
 		"floor":
 			return _shader_mat("floor", "env_ground", {"albedo_tex": _tex("flagstone_albedo"), "normal_tex": _tex("flagstone_normal"),
-				"orm_tex": _tex("flagstone_orm"), "grunge_tex": _tex("grunge"), "baked": 0.0, "wetness": t.wetness, "tint": PAVING_TINT})
+				"orm_tex": _tex("flagstone_orm"), "grunge_tex": _tex("grunge"), "baked": 0.0, "wetness": t.wetness, "tint": PAVING_TINT, "cool": PAVING_COOL})
 		"basin":
 			return _shader_mat("basin", "env_basin", {"albedo_tex": _tex("basin_albedo"), "normal_tex": _tex("basin_normal"), "orm_tex": _tex("basin_orm"),
 				"ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level, "caustic_color": t.caustic})
 		"flow":
-			return _shader_mat("flow", "env_flow", {"ripple_tex": _tex("water_ripple"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
+			return _shader_mat("flow", "env_flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
 		"cloth":
 			return _shader_mat("cloth", "env_cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
 		"foliage":
-			return _shader_mat("foliage", "env_foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind})
+			return _shader_mat("foliage", "env_foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind, "through": t.through,
+				"sun_dir": (t.sun_dir as Vector3).normalized()})
 		"lamp":
 			return _shader_mat("lamp", "env_glow", {"power": sqrt(float(t.lamp_power))})
 	var s: Array = SURFACES.get(nm, SURFACES["dressed"])
@@ -231,6 +271,9 @@ func _build_sky() -> void:
 	e.background_color = Color((t.horizon as Vector3).x, (t.horizon as Vector3).y, (t.horizon as Vector3).z).linear_to_srgb()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = t.ambient
+	# part of the fill is one neutral colour, so shaded walls and shaded floor share a hue
+	e.ambient_light_color = t.ambient_tint
+	e.ambient_light_sky_contribution = t.sky_share
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = t.exposure
@@ -312,6 +355,7 @@ func _build_dressed(nm: String) -> void:
 			spots.append(c)
 	_param("floor", "light_tex", _tex(nm + "_light"))
 	_param("floor", "wear_tex", _tex(nm + "_wear"))
+	_param("floor", "inlay_tex", _tex(nm + "_inlay"))
 	_param("floor", "baked", 1.0)
 	var fires: Array[Node3D] = []
 	for s in spots:
@@ -412,8 +456,8 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.95, 1.25)
-	qm.center_offset = Vector3(0, 0.60, 0)
+	qm.size = Vector2(1.10, 1.70)      # the shader's card space: 0.55 m to each side, from 0.10 m below the embers upwards
+	qm.center_offset = Vector3(0, 0.75, 0)
 	mm.mesh = qm
 	mm.instance_count = spots.size()
 	for i in spots.size():

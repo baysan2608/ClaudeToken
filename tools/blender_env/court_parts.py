@@ -57,46 +57,83 @@ def ball(k, F, c, r, mat="dressed"):
     k.lathe(mat, c, p, 10, F, tone=float(k.r.random()))
 
 
-def shrub(k, F, u, y, w, h, wid, n=5, sway=1.0, crown=None):
-    """Crossed leaf-spray cards. Normals lean outwards from the middle so the clump shades as one soft mass."""
+def leaf_cell(q):
+    """UV corners of an atlas cell: 0 and 1 round leaf masses, 2 broad spray, 3 narrow spray."""
+    x0, y0 = (q % 2) * 0.5 + 0.004, (q // 2) * 0.5 + 0.004
+    return x0, y0, x0 + 0.492, y0 + (0.492 if q < 2 else 0.462)
+
+
+def shrub(k, F, u, y, w, h, wid, n=7, sway=1.0):
+    """Crossed leaf-spray cards. Normals lean outwards from the middle and the foot is darker, so the clump shades as one mass."""
     for i in range(n):
-        a = math.pi * (i + k.r.uniform(-0.2, 0.2)) / n
-        cu, cw = u + k.r.uniform(-0.12, 0.12) * wid, w + k.r.uniform(-0.08, 0.08) * wid
-        hh = h * k.r.uniform(0.8, 1.15); ww = hh * k.r.uniform(0.85, 1.05)
+        a = math.pi * (i + k.r.uniform(-0.3, 0.3)) / n
+        cu, cw = u + k.r.uniform(-0.16, 0.16) * wid, w + k.r.uniform(-0.10, 0.10) * wid
+        hh = h * k.r.uniform(0.75, 1.2); ww = hh * k.r.uniform(0.95, 1.2)
         du, dw = math.cos(a) * ww / 2, math.sin(a) * ww / 2 * min(1.0, wid)
-        q = int(k.r.integers(4)); x0, y0 = (q % 2) * 0.5 + 0.01, (q // 2) * 0.5 + 0.01
-        x1, y1 = x0 + 0.48, y0 + 0.455
+        x0, y0, x1, y1 = leaf_cell(2 + int(k.r.random() < 0.4))
         if k.r.random() < 0.5:
             x0, x1 = x1, x0
         P = [F.p(cu - du, y, cw - dw), F.p(cu + du, y, cw + dw), F.p(cu + du, y + hh, cw + dw), F.p(cu - du, y + hh, cw - dw)]
         nn = [F.d((-du * 1.2, 0.5, -dw * 1.2 - 0.35)), F.d((du * 1.2, 0.5, dw * 1.2 - 0.35)), F.d((du, 1.0, dw - 0.2)), F.d((-du, 1.0, -dw - 0.2))]
         nn = [v / np.linalg.norm(v) for v in nn]
-        k.part("foliage").add(P, nn, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], float(k.r.random()), [0, 0, sway, sway])
+        t = k.r.random()
+        k.part("foliage").add(P, nn, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], [0.30, 0.30, 0.95, 0.95], [[0, t], [0, t], [sway, t], [sway, t]])
 
 
-def tree(k, F, u, y, w, h, spread, cards=95):
-    """Wind-shaped umbrella tree: bent trunk, a few limbs, a flat layered crown of leaf cards."""
-    lean = k.r.uniform(-0.12, 0.12, 2) * h
-    top = np.array([u + lean[0], y + h * 0.78, w + lean[1]])
-    k.tube("wood", [(u, y, w), (u + lean[0] * 0.2, y + h * 0.3, w + lean[1] * 0.1), tuple(0.5 * (np.array([u, y, w]) + top) + [0.1, 0.1 * h, 0]), tuple(top)], [0.055 * h * 0.5, 0.04 * h * 0.5, 0.03 * h * 0.5, 0.012 * h], 6, 0.3, F)
-    for i in range(5):
-        a = TAU * i / 5 + k.r.uniform(0, 1)
-        e = top + [math.cos(a) * spread * 0.62, h * k.r.uniform(0.02, 0.12), math.sin(a) * spread * 0.62]
-        s = top - [0, h * k.r.uniform(0.10, 0.28), 0]
-        k.tube("wood", [tuple(s), tuple(0.55 * s + 0.45 * e + [0, -0.02 * h, 0]), tuple(e)], [0.018 * h, 0.012 * h, 0.005 * h], 4, 0.3, F)
-    for i in range(cards):
-        a, rr = k.r.uniform(0, TAU), spread * math.sqrt(k.r.random())
-        lay = k.r.random()
-        c = top + [math.cos(a) * rr, h * (0.02 + 0.20 * lay * (1 - 0.7 * (rr / spread) ** 2)), math.sin(a) * rr]
-        s = spread * k.r.uniform(0.26, 0.42)
-        b, tilt = k.r.uniform(0, TAU), k.r.uniform(-0.5, 0.5)
-        ax = np.array([math.cos(b), 0.15 * tilt, math.sin(b)]); ay = np.array([-math.sin(b) * tilt, 0.62, math.cos(b) * tilt])
-        q = int(k.r.integers(4)); x0, y0 = (q % 2) * 0.5 + 0.01, (q // 2) * 0.5 + 0.01
-        P = [c - ax * s - ay * s * 0.7, c + ax * s - ay * s * 0.7, c + ax * s + ay * s * 0.7, c - ax * s + ay * s * 0.7]
-        cen = top + [0, -0.15 * h, 0]
-        N = [(p - cen) / np.linalg.norm(p - cen) for p in P]
-        k.part("foliage").add([F.p(*p) for p in P], [F.d(n) for n in N], [(x0, y0 + .455), (x0 + .48, y0 + .455), (x0 + .48, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)],
-                              float(0.25 + 0.5 * lay + 0.25 * k.r.random()), 0.6)
+# crown shapes: lobes as (x, y, z, radius, flatness) in units of the tree's spread, measured from the top of the trunk
+CROWNS = {
+    "umbrella": [(0.0, 0.16, 0.0, 0.58, 0.42), (0.55, 0.06, 0.18, 0.46, 0.42), (-0.52, 0.10, 0.22, 0.44, 0.42), (0.12, 0.04, -0.58, 0.44, 0.42), (-0.30, 0.0, -0.42, 0.40, 0.42), (0.20, 0.02, 0.60, 0.40, 0.42)],
+    "round": [(0.0, 0.30, 0.0, 0.62, 0.85), (0.48, 0.02, 0.10, 0.48, 0.80), (-0.44, 0.10, 0.20, 0.50, 0.80), (0.05, -0.05, 0.46, 0.42, 0.80), (-0.10, 0.0, -0.48, 0.46, 0.80), (0.22, 0.52, -0.12, 0.36, 0.80)],
+    "column": [(0.0, -1.7, 0.0, 0.40, 1.5), (0.03, -1.1, 0.02, 0.46, 1.5), (-0.03, -0.45, -0.02, 0.46, 1.5), (0.02, 0.2, 0.02, 0.42, 1.5), (-0.02, 0.8, 0.0, 0.34, 1.7), (0.0, 1.35, 0.0, 0.22, 2.2)],
+    "bush": [(0.0, 0.25, 0.0, 0.55, 0.75), (0.55, 0.12, 0.12, 0.42, 0.75), (-0.50, 0.15, -0.10, 0.45, 0.75)],
+}
+
+
+def tree(k, F, u, y, w, h, spread, kind="umbrella"):
+    """Bent trunk, a few limbs and a crown of leaf-mass cards laid over lobes. Card normals follow the lobes, not the cards; the tone
+    channel carries how open each corner is to the sky, so undersides and the gaps between lobes go dark."""
+    r = k.r
+    trunk_h = {"umbrella": 0.76, "round": 0.58, "column": 0.62, "bush": 0.12}[kind]
+    lean = r.uniform(-0.10, 0.10, 2) * h * (0.3 if kind == "column" else 1.0)
+    top = np.array([u + lean[0], y + h * trunk_h, w + lean[1]])
+    g = h * (0.024 if kind != "column" else 0.014)
+    if kind != "bush":
+        k.tube("wood", [(u, y, w), (u + lean[0] * 0.2, y + h * trunk_h * 0.4, w + lean[1] * 0.1), tuple(0.5 * (np.array([u, y, w]) + top) + [0.1, 0.1 * h, 0]), tuple(top), tuple(top + [0, 0.22 * spread, 0])], [g * 1.2, g * 0.9, g * 0.7, g * 0.5, g * 0.1], 6, 0.3, F)
+    turn, stretch = r.uniform(0, TAU), r.uniform(0.9, 1.12)
+    ct, st = math.cos(turn), math.sin(turn)
+    lobes = []
+    for x, dy, z, rad, flat in CROWNS[kind]:
+        j = 0.015 if kind == "column" else 0.05
+        x, z = x + r.normal(0, j), z + r.normal(0, j)
+        c = top + np.array([(x * ct - z * st) * stretch, dy + r.normal(0, 0.03), x * st + z * ct]) * spread
+        R = np.array([rad, rad * flat, rad]) * spread * r.uniform(0.9, 1.1)
+        lobes.append((c, R))
+        if kind in ("umbrella", "round"):
+            s = top - [0, h * r.uniform(0.08, 0.24), 0]; e = c - [0, R[1] * 0.4, 0]
+            k.tube("wood", [tuple(s), tuple(0.55 * s + 0.45 * e + [0, -0.02 * h, 0]), tuple(e)], [g * 0.55, g * 0.36, g * 0.14], 4, 0.3, F)
+    C = np.mean([c for c, _ in lobes], 0); lo = min(c[1] - R[1] for c, R in lobes); hi = max(c[1] + R[1] for c, R in lobes)
+    for c, R in lobes:
+        area = R[0] * (R[0] + R[1])
+        s0 = min(0.52, 0.36 * float(R.min()) + 0.18)
+        for i in range(int(4.4 * area / s0 ** 2) + 5):
+            d = r.normal(size=3); d /= np.linalg.norm(d)
+            if d[1] < -0.35:
+                d[1] *= -0.6; d /= np.linalg.norm(d)
+            p = c + d * R * r.uniform(0.62, 0.98)
+            s = s0 * r.uniform(0.75, 1.15)
+            f = d * [1, 0.6, 1] + r.normal(0, 0.55, 3); f /= np.linalg.norm(f)      # card faces outwards, loosely
+            ax = np.cross(f, r.normal(size=3)); ax /= np.linalg.norm(ax); ay = np.cross(f, ax)
+            P = [p - ax * s - ay * s, p + ax * s - ay * s, p + ax * s + ay * s, p - ax * s + ay * s]
+            N, T = [], []
+            for q in P:
+                m = (q - c) / R; m /= np.linalg.norm(m) + 1e-6
+                n = 0.65 * m + 0.35 * (q - C) / (np.linalg.norm(q - C) + 1e-6) + [0, 0.15, 0]
+                N.append(F.d(n / np.linalg.norm(n)))
+                buried = max([0.0] + [1 - np.linalg.norm((q - c2) / R2) for c2, R2 in lobes])
+                T.append(float(np.clip(0.18 + 0.50 * (0.5 + 0.5 * m[1]) + 0.40 * (q[1] - lo) / (hi - lo) - 0.9 * buried, 0.08, 1.0)))
+            x0, y0, x1, y1 = leaf_cell(int(r.integers(2)))
+            t = float(r.random())
+            k.part("foliage").add([F.p(*q) for q in P], N, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], T, [[0.6, t]] * 4)
 
 
 def cloth(k, F, u0, u1, y0, y1, w, cell, nu=6, nv=12, fold=0.016, sway=1.0, belly=0.0):
@@ -223,7 +260,7 @@ def bay_planter(k, m, F, c):
         k.block("dressed", (c - 1.30 + i * 0.8667, 0.42, -0.03), (c - 1.30 + (i + 1) * 0.8667, 0.90, 0.16), 0.02, F, "")
     k.quad("basalt", F.p(c - 1.3, 0.84, 0.15), F.p(c + 1.3, 0.84, 0.15), F.p(c + 1.3, 0.84, 0.66), F.p(c - 1.3, 0.84, 0.66), tone=0.1, step=0.5, n=(0, 1, 0))
     for i in range(7):
-        shrub(k, F, c - 1.08 + i * 0.36, 0.80, 0.42 + k.r.uniform(-0.08, 0.05), k.r.uniform(0.55, 1.15), 0.40, 4)
+        shrub(k, F, c - 1.08 + i * 0.36, 0.80, 0.42 + k.r.uniform(-0.08, 0.05), k.r.uniform(0.55, 1.15), 0.40, 7)
     return [h]
 
 
@@ -341,20 +378,23 @@ def bay_spout(k, m, F, c):
     V, UV, X, L = [], [], [], 0.0
     for i, (y, w) in enumerate(sheet):
         L += math.dist(sheet[i], sheet[i - 1]) if i else 0
-        for s in np.linspace(-1, 1, 5):
-            V.append(F.p(c + s * (0.38 - 0.02 * i), y, w)); UV.append((s * 0.38, L)); X.append([0.15, 0.2, 0.3, 0.45, 0.65, 1.0][i])
+        for s in np.linspace(-1, 1, 5):      # the edge flutters out a little: the shader tears it into strands
+            V.append(F.p(c + s * (0.40 - 0.006 * i), y, w - 0.012 * (1 - s * s))); UV.append((s * 0.38, L)); X.append(([0.15, 0.2, 0.3, 0.45, 0.65, 1.0][i], s))
     f = [t for i in range(5) for j in range(4) for a in [i * 5 + j] for t in ((a, a + 1, a + 6), (a, a + 6, a + 5))]
     P.add(V, -F.w, UV, f, 0.5, X)
     q = [(c - hw, 0.09), (c + hw, 0.09), (c + hw, 0.60), (c - hw, 0.60)]
-    P.add([F.p(u, 0.53, w) for u, w in q], (0, 1, 0), [(u - c, w * 0.4) for u, w in q], [(0, 1, 2), (0, 2, 3)], 0.0, [0.25, 0.25, 0.5, 0.5])
+    P.add([F.p(u, 0.53, w) for u, w in q], (0, 1, 0), [(u - c, w * 0.4) for u, w in q], [(0, 1, 2), (0, 2, 3)], 0.0, [[0.25, 0], [0.25, 0], [0.5, 0], [0.5, 0]])
     V, UV, X, L = [], [], [], 0.0
     lip = [(0.53, 0.10), (0.525, -0.025), (0.45, -0.045), (0.20, -0.05), (-0.02, -0.055)]
     for i, (y, w) in enumerate(lip):
         L += math.dist(lip[i], lip[i - 1]) if i else 0
         for s in (-1, 0, 1):
-            V.append(F.p(c + s * 0.19, y, w)); UV.append((s * 0.19, L)); X.append([0.2, 0.25, 0.4, 0.6, 1.0][i])
+            V.append(F.p(c + s * 0.19, y, w)); UV.append((s * 0.19, L)); X.append(([0.3, 0.4, 0.5, 0.7, 1.0][i], s * 0.55))
     f = [t for i in range(4) for j in range(2) for a in [i * 3 + j] for t in ((a, a + 1, a + 4), (a, a + 4, a + 3))]
     P.add(V, -F.w, UV, f, 0.5, X)
+    # spray where the water lands: soft upright cards, marked by a foam weight of 2
+    for u0, u1, y0, y1, w in ((-0.62, 0.62, 0.47, 0.86, 0.095), (-0.50, 0.50, 0.49, 0.74, 0.20), (-0.34, 0.34, -0.03, 0.20, -0.058)):
+        P.add([F.p(c + a, b, w) for a, b in ((u0, y0), (u1, y0), (u1, y1), (u0, y1))], -F.w, [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)], 0.5, [[2.0, 0.0]] * 4)
     m.add("spout", F.p(c, 0.55, 0.12))
     return [h]
 
@@ -404,7 +444,9 @@ def wall(k, m, F, half, H, bays, tops):
     for i in range(n):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
         k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kb")
-        k.block("dressed", (a + 0.003, 3.25, -0.06), (b - 0.003, 3.50, 1.08), 0.035, F, "k", step=0.7)
+        k.rim = 0.25
+        k.block("dressed", (a + 0.0015, 3.25, -0.06), (b - 0.0015, 3.50, 1.08), 0.035, F, "klr", step=0.7, tone=0.4 + 0.2 * k.r.random())
+        k.rim = 1.0
     k.panel("basalt", -half, half, 3.10, 3.44, 0.05, F, step=2.0, tone=0.0)      # closes the hairline joints
     for u, kind in tops:
         if kind == "lantern":
@@ -469,9 +511,9 @@ def ledge(k, m, mn, mx, name):
             k.block("dressed", (a - (0.045 if i == 0 and si < 2 else 0), H - th, -0.045), (b + (0.045 if i == n - 1 and si < 2 else 0), H, nose), 0.022, F, "b" if H < 1 else "", step=0.6)
     P = [(x0 + nose, H - 0.004, z0 + nose), (x0 + nose, H - 0.004, z1 - nose), (x1 - nose, H - 0.004, z1 - nose), (x1 - nose, H - 0.004, z0 + nose)]
     k.quad("paving", *[np.array(p) for p in P], tone=0.5, step=0.5, n=(0, 1, 0), uvo=(0.37, 0.81))
-    b = nose + 0.05
+    b = nose + 0.055
     if min(x1 - x0, z1 - z0) > 2.5:
-        k.strip("bronze", [(x0 + b, z0 + b), (x1 - b, z0 + b), (x1 - b, z1 - b), (x0 + b, z1 - b)], 0.05, H - 0.001, 0.5, True)
+        k.strip("basalt", [(x0 + b, z0 + b), (x1 - b, z0 + b), (x1 - b, z1 - b), (x0 + b, z1 - b)], 0.11, H - 0.001, 0.5, True)
 
 
 def cover_wall(k, m, mn, mx):
@@ -514,7 +556,7 @@ def pillar(k, m, mn, mx):
 # ------------------------------------------------------------------ floor
 
 def floor(k, m, A):
-    """Paving, court ring, duel line, element quarters, perimeter drain, pool, channel and metal deck."""
+    """Paving, pool, channel and metal deck."""
     h = A["half_size"]
     p0, p1 = A["pool_min"], A["pool_max"]
     m0, m1 = A["metal_min"], A["metal_max"]
@@ -529,79 +571,7 @@ def floor(k, m, A):
                 continue
             k.quad("floor", (xs[i], 0, zs[j]), (xs[i], 0, zs[j + 1]), (xs[i + 1], 0, zs[j + 1]), (xs[i + 1], 0, zs[j]), tone=0.5, step=4.0, n=(0, 1, 0))
 
-    def slab(mat, poly, y=0.004, tone=None, step=None):
-        o = k.r.random(2) * 6
-        P = [np.array([x, y, z]) for x, z in poly]
-        if np.cross(P[1] - P[0], P[2] - P[0])[1] < 0:
-            P = P[::-1]
-        k.quad(mat, *P, tone=tone, step=step, uvo=o, n=(0, 1, 0))
-
-    def arc(r, a0, a1, n):
-        return [(math.cos(a) * r, math.sin(a) * r) for a in np.linspace(a0, a1, n)]
-
-    # perimeter: basalt gutter course and a bronze drain line
-    g = 0.012
-    n = int(round(2 * h / 1.4))
-    for i in range(n):
-        a, b = -h + 2 * h * i / n + g / 2, -h + 2 * h * (i + 1) / n - g / 2
-        for s in (-1, 1):
-            zz = sorted((s * (h - 0.05), s * (h - 0.62)))
-            slab("basalt", [(a, zz[0]), (b, zz[0]), (b, zz[1]), (a, zz[1])], step=0.8)
-            if abs(a) < h - 0.6 and abs(b) < h - 0.6 and not (s > 0 and a < 0.18 and b > -0.18):
-                slab("basalt", [(zz[0], a), (zz[1], a), (zz[1], b), (zz[0], b)], step=0.8)
-    q = h - 0.70
-    k.strip("bronze", [(q, 0.25), (q, q), (-q, q), (-q, -q), (q, -q), (q, -0.25)], 0.09, 0.005, 0.2)
-    k.strip("basalt", [(h - 0.33, 0.25), (h - 0.33, h - 0.33), (0.33 - h, h - 0.33), (0.33 - h, 0.33 - h), (h - 0.33, 0.33 - h), (h - 0.33, -0.25)], 0.60, 0.0022, 0.0)
-    # court ring: basalt voussoirs between two bronze channels
-    N = 44
-    k.strip("dressed", arc(5.5, 0, TAU, 65)[:-1], 0.64, 0.0018, 0.35, True)      # pale lime bed showing in the joints
-    for i in range(N):
-        a0, a1 = TAU * i / N + 0.0017, TAU * (i + 1) / N - 0.0017
-        am = 0.5 * (a0 + a1)
-        for b0, b1 in ((a0, am), (am, a1)):
-            slab("basalt", [(math.cos(b0) * 5.20, math.sin(b0) * 5.20), (math.cos(b1) * 5.20, math.sin(b1) * 5.20), (math.cos(b1) * 5.80, math.sin(b1) * 5.80), (math.cos(b0) * 5.80, math.sin(b0) * 5.80)], tone=(i * 0.37) % 1.0)
-    for r, w in ((5.14, 0.075), (5.86, 0.075)):
-        k.strip("bronze", arc(r, 0, TAU, 97)[:-1], w, 0.006, 0.55, True)
-    # the two axes of the court: north-south is the duel line; east-west joins the metal deck to the water
-    k.strip("bronze", [(0, -5.10), (0, -0.86)], 0.07, 0.006, 0.6); k.strip("bronze", [(0, 5.10), (0, 0.86)], 0.07, 0.006, 0.6)
-    k.strip("bronze", [(-5.10, 0), (-0.86, 0)], 0.07, 0.006, 0.6); k.strip("bronze", [(5.10, 0), (0.86, 0)], 0.07, 0.006, 0.6)
-    for z in np.arange(1.5, 5.0, 0.5):
-        w = 0.22 if abs(z * 2 % 2) < 0.01 else 0.12
-        for s in (-1, 1):
-            k.strip("bronze", [(-w, s * z), (w, s * z)], 0.035, 0.0055, 0.6)
-    # centre: compass star of basalt and pale stone inside a bronze ring
-    slab_y = 0.0045
-    k.lathe("basalt", (0, slab_y, 0), [(0.78, 0.0), (0.0, 0.0)], 32, WORLD, tone=0.35)
-    for i in range(8):
-        a = TAU * i / 8
-        L = 0.68 if i % 2 == 0 else 0.42
-        for s, tn in ((-1, 0.95), (1, 0.25)):
-            tip = np.array([math.cos(a) * L, 0.006, math.sin(a) * L]); sh = a + s * TAU / 16
-            sp = np.array([math.cos(sh) * 0.17, 0.006, math.sin(sh) * 0.17])
-            v = [np.array([0, 0.006, 0]), tip, sp]
-            if np.cross(v[1] - v[0], v[2] - v[0])[1] < 0:
-                v = [v[0], v[2], v[1]]
-            k.part("dressed").add(v, (0, 1, 0), [(p[0], p[2]) for p in v], [(0, 1, 2)], tn)
-    k.strip("bronze", arc(0.82, 0, TAU, 49)[:-1], 0.075, 0.0065, 0.6, True)
-    # element quarters, each mark facing the centre line of its corner
-    for e, ang in (("air", -135), ("water", -45), ("earth", 45), ("fire", 135)):
-        a = math.radians(ang)
-        cx, cz = math.cos(a) * 3.35, math.sin(a) * 3.35
-        k.strip("bronze", [(cx + math.cos(t) * 0.80, cz + math.sin(t) * 0.80) for t in np.linspace(0, TAU, 41)[:-1]], 0.04, 0.0055, 0.5, True)
-        for ln in glyph_lines(e):
-            if len(ln) > 16:
-                ln = ln[::2] + ([ln[-1]] if len(ln) % 2 == 0 else [])
-            pts = [(cx + x * 0.46, cz + y * 0.46) for x, y in ln]
-            pts = [p for i, p in enumerate(pts) if i == 0 or math.dist(p, pts[i - 1]) > 1e-3]
-            cl = math.dist(pts[0], pts[-1]) < 1e-3
-            k.strip("bronze", pts[:-1] if cl else pts, 0.055, 0.0055, 0.7, cl)
-    # starting marks for both fighters
-    for sx, sz in A["spawns"]:
-        k.strip("bronze", [(sx + x, sz + z) for x, z in arc(1.0, 0, TAU, 57)[:-1]], 0.06, 0.006, 0.65, True)
-        for i in range(24):
-            a0, a1 = TAU * i / 24 + 0.02, TAU * (i + 1) / 24 - 0.02
-            slab("basalt", [(sx + math.cos(a0) * 0.84, sz + math.sin(a0) * 0.84), (sx + math.cos(a1) * 0.84, sz + math.sin(a1) * 0.84), (sx + math.cos(a1) * 0.96, sz + math.sin(a1) * 0.96), (sx + math.cos(a0) * 0.96, sz + math.sin(a0) * 0.96)], 0.0045)
-
+    # ring, duel line, element discs, starting marks and the gutter are drawn by the floor shader (build_inlay.py)
     # pool: limestone coping, bronze corner cramps, tiled sides, an inner step, tiled bottom
     x0, x1, z0, z1 = p0[0], p1[0], p0[1], p1[1]
     fy = A["pool_floor"]
@@ -641,7 +611,7 @@ def floor(k, m, A):
         P = [(a, -0.13, z), (b, -0.13, z), (b, 0.0, z), (a, 0.0, z)]
         k.quad("basin", *(P if s > 0 else P[::-1]), tone=0.4, step=0.5, n=(0, 0, -s))
         k.block("bronze", (x1 + 0.01, -0.02, z - 0.03 if s < 0 else z - 0.01), (h - 0.03, 0.008, z + 0.01 if s < 0 else z + 0.03), 0.004, WORLD, "b", 0.55)
-    k.part("flow").add([(a, -0.045, -0.18), (a, -0.045, 0.18), (b, -0.022, 0.18), (b, -0.022, -0.18)], (0, 1, 0), [(-0.18, b - a), (0.18, b - a), (0.18, 0), (-0.18, 0)], [(0, 1, 2), (0, 2, 3)], 0.0, [0.35, 0.35, 0.6, 0.6])
+    k.part("flow").add([(a, -0.045, -0.18), (a, -0.045, 0.18), (b, -0.022, 0.18), (b, -0.022, -0.18)], (0, 1, 0), [(-0.18, b - a), (0.18, b - a), (0.18, 0), (-0.18, 0)], [(0, 1, 2), (0, 2, 3)], 0.0, [[0.35, -1], [0.35, 1], [0.6, 1], [0.6, -1]])
 
     # metal deck, framed in cast bronze, flush with the collision box
     t = A["metal_top"]
@@ -655,12 +625,13 @@ def floor(k, m, A):
 def outside(k, m):
     """Mid-ground seen over the walls: wind-vane tower, aqueduct, upper terraces, awnings, trees. Never casts gameplay shadows."""
     k.zone = "outside_n"
+    k.rim = 0.0
     W = WORLD
     # survey tower with the great wind vane, north-east of the gate
     tx, tz = 10.5, -31.0
     for i, (y0, y1, s) in enumerate(((-3, 3.6, 2.5), (3.6, 7.2, 2.15), (7.2, 10.2, 1.85))):
         k.block("drywall", (tx - s, y0, tz - s), (tx + s, y1, tz + s), 0.05, W, "bf", 0.5, step=1.2, taper=0.14)
-        k.block("dressed", (tx - s - 0.05, y1 - 0.02, tz - s - 0.05), (tx + s + 0.05, y1 + 0.24, tz + s + 0.05), 0.05, W, "bf")
+        k.block("dressed", (tx - s - 0.05, y1 - 0.02, tz - s - 0.05), (tx + s + 0.05, y1 + 0.24, tz + s + 0.05), 0.05, W, "f")
         for x in (-0.7, 0.7) if i else ():
             k.block("basalt", (tx + x - 0.24, y0 + 1.0, tz + s - 0.06), (tx + x + 0.24, y0 + 2.3, tz + s + 0.02), 0.02, W, "f", 0.05)
             k.block("dressed", (tx + x - 0.34, y0 + 0.86, tz + s - 0.06), (tx + x + 0.34, y0 + 1.0, tz + s + 0.10), 0.02, W, "f")
@@ -673,15 +644,16 @@ def outside(k, m):
     m.add("rotor", (tx, 13.7, tz))
     # lower wing with windows and an awning, west of the gate
     k.block("drywall", (-15, -3, -29), (-6.5, 5.2, -23), 0.06, W, "bf", step=1.6, taper=0.1)
-    k.block("dressed", (-15.15, 5.18, -29.1), (-6.35, 5.45, -22.85), 0.05, W, "bf", step=2.0)
+    k.block("dressed", (-15.15, 5.18, -29.1), (-6.35, 5.45, -22.85), 0.05, W, "f", step=2.0)
     for x in np.arange(-14, -7, 1.7):
         k.block("basalt", (x - 0.3, 3.75, -23.12), (x + 0.3, 4.75, -22.93), 0.02, W, "f", 0.05)
         k.block("dressed", (x - 0.42, 3.62, -23.12), (x + 0.42, 3.76, -22.86), 0.02, W, "f")
     for x, y in ((-13.5, 7.6), (-8.5, 8.0)):
         k.tube("wood", [(x, 5.3, -23.6), (x, y + 0.2, -23.6)], 0.07, 6, 0.4); k.tube("wood", [(x, 5.3, -27.2), (x, y + 0.9, -27.2)], 0.07, 6, 0.4)
     awning(k, W, [(-13.9, 7.6, -23.4), (-8.1, 8.0, -23.4), (-8.3, 8.8, -27.4), (-13.7, 8.5, -27.4)], 0, 0.5)
-    for x, z, h, s in ((-3.4, -21.5, 7.6, 2.5), (3.6, -22.5, 6.9, 2.1), (16.5, -22.0, 8.2, 2.7), (-20.0, -22.5, 8.8, 3.0)):
-        tree(k, W, x, -1.0, z, h + 1.0, s)
+    for x, z, h, s, kind in ((-3.8, -21.5, 6.6, 2.0, "round"), (4.2, -22.5, 8.6, 1.35, "column"), (5.8, -24.0, 7.4, 1.2, "column"), (16.5, -22.0, 8.2, 2.8, "umbrella"),
+                             (-19.0, -22.5, 9.0, 3.2, "umbrella"), (-16.9, -20.5, 6.2, 1.5, "round")):
+        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
 
     k.zone = "outside_e"
     # aqueduct striding away to the north-east; it feeds the fountain in the east wall
@@ -701,8 +673,8 @@ def outside(k, m):
             k.quad("drywall", F.p(a, 4.8, 0), F.p(b, 4.8, 0), F.p(b, top, 0), F.p(a, top, 0), tone=0.5, n=-F.w)
         k.block("dressed", (u - span / 2, top, -0.10), (u + span / 2, top + 0.22, 1.6), 0.03, F, "k")
         k.block("dressed", (u - span / 2, top + 0.22, 0.0), (u + span / 2, top + 0.75, 0.3), 0.03, F, "bk")
-    for x, z, h, s in ((20.5, -9.0, 7.4, 2.4), (21.0, 8.5, 7.9, 2.6), (20.0, 14.5, 6.6, 2.1)):
-        tree(k, W, x, -1.0, z, h + 1.0, s)
+    for x, z, h, s, kind in ((20.5, -10.0, 9.2, 1.4, "column"), (21.4, -7.6, 7.6, 1.2, "column"), (21.0, 8.5, 7.9, 2.7, "umbrella"), (20.0, 14.0, 6.4, 1.9, "round")):
+        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
 
     k.zone = "outside_w"
     # upper terraces climbing the mesa shoulder, with awnings and lit windows
@@ -710,11 +682,11 @@ def outside(k, m):
         n = int((z1 - z0) / 5.5)
         for i in range(n):
             a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
-            k.block("drywall", (x0, -3, a), (x1, y, b), 0.04, W, "bk", step=1.8, taper=0.0)
-            k.block("dressed", (x0, y, a), (x1 + 0.12, y + 0.24, b), 0.04, W, "b")
+            k.block("drywall", (x0, -3, a), (x1, y, b), 0.002, W, "bk", step=1.8, taper=0.0)      # no open joints: nothing stands behind them
+            k.block("dressed", (x0, y, a), (x1 + 0.12, y + 0.24, b), 0.04, W, "l")
     for x, y, z, w, h in ((-28.5, 7.2, -8.0, 5.0, 3.1), (-28.0, 7.2, 7.5, 6.0, 2.7), (-35.0, 9.8, -1.5, 7.0, 3.6)):
         k.block("drywall", (x - 2.2, y, z - w / 2), (x + 2.2, y + h, z + w / 2), 0.05, W, "bl", step=1.5, taper=0.08)
-        k.block("dressed", (x - 2.35, y + h, z - w / 2 - 0.15), (x + 2.35, y + h + 0.22, z + w / 2 + 0.15), 0.05, W, "l")
+        k.block("dressed", (x - 2.35, y + h, z - w / 2 - 0.15), (x + 2.35, y + h + 0.22, z + w / 2 + 0.15), 0.05, W, "")
         for i in range(int(w / 1.6)):
             zz = z - w / 2 + 1.0 + i * 1.6
             k.block("basalt", (x + 2.05, y + 0.9, zz - 0.32), (x + 2.20, y + 2.0, zz + 0.32), 0.02, W, "l", 0.1)
@@ -722,18 +694,21 @@ def outside(k, m):
     awning(k, W, [(-23.3, 7.4, 1.5), (-23.3, 7.6, -5.5), (-20.0, 6.4, -5.3), (-20.0, 6.3, 1.3)], 1, 0.35)
     for z in (1.4, -5.4):
         k.tube("wood", [(-20.05, 4.9, z), (-20.05, 6.5, z)], 0.06, 6, 0.4)
-    for x, y, z, h, s in ((-21.5, 4.9, 9.5, 4.2, 2.1), (-22.0, 4.9, -14.5, 4.6, 2.4), (-26.5, 7.2, 1.0, 4.4, 2.3), (-32.5, 9.8, 8.0, 5.0, 2.8)):
-        tree(k, W, x, y, z, h, s)
+    for x, y, z, h, s, kind in ((-21.5, 4.9, 9.5, 4.4, 2.2, "umbrella"), (-21.6, 4.9, -14.5, 3.8, 1.6, "round"), (-21.0, 4.9, -10.6, 1.6, 0.95, "bush"), (-21.2, 4.9, 5.6, 1.4, 0.85, "bush"),
+                                (-26.0, 7.2, 1.0, 4.8, 0.95, "column"), (-26.4, 7.2, 3.0, 4.0, 0.80, "column"), (-25.0, 7.2, -12.5, 1.8, 1.1, "bush"), (-32.0, 9.8, 8.5, 5.0, 2.9, "umbrella")):
+        tree(k, W, x, y, z, h, s, kind)
 
     k.zone = "outside_s"
     k.block("drywall", (-9, -3, 23), (9, 4.8, 30), 0.06, W, "bk", step=1.8, taper=0.1)
-    k.block("dressed", (-9.15, 4.78, 22.85), (9.15, 5.05, 30), 0.05, W, "bk", step=2.5)
+    k.block("dressed", (-9.15, 4.78, 22.85), (9.15, 5.05, 30), 0.05, W, "k", step=2.5)
     for x in (-7.5, -2.5, 2.5, 7.5):
         k.tube("wood", [(x, 5.0, 23.4), (x, 7.3, 23.4)], 0.07, 6, 0.4)
     awning(k, W, [(-7.8, 7.2, 23.2), (-2.2, 7.3, 23.2), (-2.4, 8.3, 27.6), (-7.6, 8.2, 27.6)], 1, 0.45)
     awning(k, W, [(2.2, 7.3, 23.2), (7.8, 7.2, 23.2), (7.6, 8.2, 27.6), (2.4, 8.3, 27.6)], 0, 0.45)
-    for x, z, h, s in ((-12.5, 21.5, 7.8, 2.6), (12.5, 22.0, 8.4, 2.8), (0.2, 21.8, 6.0, 1.7), (-19.5, 20.5, 8.4, 2.8), (20.0, 21.0, 7.6, 2.5)):
-        tree(k, W, x, -1.0, z, h + 1.0, s)
+    for x, z, h, s, kind in ((-12.5, 21.5, 7.8, 2.7, "umbrella"), (12.0, 22.0, 8.8, 1.4, "column"), (13.6, 21.0, 7.2, 1.15, "column"), (0.2, 21.8, 5.6, 1.5, "round"),
+                             (-19.5, 20.5, 6.8, 2.2, "round"), (20.0, 21.0, 8.0, 2.8, "umbrella")):
+        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
+    k.rim = 1.0
 
 
 def rotor(k):

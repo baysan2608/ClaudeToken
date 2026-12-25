@@ -5,7 +5,8 @@
   tools/blender_env/build_court.sh --quick      few bake samples, for layout work
 Outputs game/assets/environment/court_lab.glb (merged by zone and material) and game/assets/textures/court_lab_light.png
 (floor light: R sky visibility, G sun bounce, B lamp light) and court_lab_wear.png (R wear, G damp and moss, B dust drift).
-Vertex colours: R sky visibility, G sun bounce x 2, B lamp light, A per-piece tone. UV2.x: sway or foam weight.
+The floor inlay is drawn by build_inlay.py.
+Vertex colours: R sky visibility, G sun bounce x 2, B lamp light, A per-piece tone. UV2.x: sway or foam weight, UV2.y: position across running water (-1..1).
 """
 import json
 import math
@@ -231,7 +232,7 @@ def main():
         out = zone.startswith("outside")
         c = np.stack([np.clip(l["sky"], 0, 1), np.clip(l["bounce"] * 2, 0, 1), np.clip(l["lamp"], 0, 1), np.clip(t, 0, 1)], -1)
         m = mats.get(mat) or mats.setdefault(mat, bpy.data.materials.new(mat))
-        zones.setdefault(zone, []).append(new_mesh(zone + "__" + mat, v, f, n, uv, np.stack([x, np.zeros_like(x)], -1), c, m))
+        zones.setdefault(zone, []).append(new_mesh(zone + "__" + mat, v, f, n, uv, x, c, m))
     for i, (kind, p, power) in enumerate(marks.items):
         e = bpy.data.objects.new("mark_%s_%d" % (kind, i), None); bpy.context.collection.objects.link(e)
         e.location = (p[0], -p[2], p[1]); e.scale = (power, power, power)

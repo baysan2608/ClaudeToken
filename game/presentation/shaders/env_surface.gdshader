@@ -13,10 +13,12 @@ uniform float tile_m = 2.0;                              // metres covered by on
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float metal : hint_range(0.0, 1.0) = 0.0;        // 1: ORM.b is metallic; 0: ORM.b is a per-stone id
 uniform float tone_range = 0.16;
+uniform float stone_tone = 0.22;                         // difference between neighbouring stones of one texture
 uniform float streaks : hint_range(0.0, 1.0) = 0.35;     // rain streaks and soot on vertical faces
 uniform float moss : hint_range(0.0, 1.0) = 0.0;         // growth where walls meet damp ground
 uniform float normal_depth = 1.0;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 shadow_fill = vec3(0.0);                    // light scattered around the court into its shadows (linear)
 
 varying vec3 v_world;
 varying float v_up;
@@ -35,14 +37,14 @@ void fragment() {
 	float side = 1.0 - smoothstep(0.35, 0.8, abs(v_up));
 	// large, slow change of tone hides the tile; stones also differ from each other and between repeats
 	a *= 1.0 + tone_range * ((COLOR.a - 0.5) * 1.6 + (g1.r - 0.5) * 1.7);
-	a *= mix(1.0 + 0.22 * sin(orm.b * 43.0 + g1.a * 5.0), 1.0, metal);
+	a *= mix(1.0 + stone_tone * sin(orm.b * 43.0 + g1.a * 5.0), 1.0, metal);
 	float leak = texture(grunge_tex, wp * vec2(0.23, 0.11)).g;
 	a *= 1.0 - streaks * side * smoothstep(0.48, 0.95, leak);
 	float low = (1.0 - smoothstep(0.0, 0.55, v_world.y)) * side;
 	float m = moss * clamp(low * 1.6 * smoothstep(0.42, 0.75, g1.r) + (1.0 - COLOR.r) * 0.15, 0.0, 1.0);
 	a = mix(a, vec3(0.085, 0.095, 0.045) * (0.6 + 0.9 * g1.b), m * 0.8);
 	a *= 1.0 - 0.22 * low;
-	float ao = orm.r * COLOR.r;
+	float ao = orm.r * (0.25 + 0.75 * COLOR.r);     // niches keep their masonry readable
 	float wet = wetness * (0.4 + 0.6 * smoothstep(0.3, 0.7, g1.a));
 	NORMAL_MAP = texture(normal_tex, uv).rgb;
 	NORMAL_MAP_DEPTH = normal_depth * (1.0 - 0.4 * wet);
@@ -53,5 +55,5 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.22;
 	// baked indirect light: metals show it through their colour as well, just weaker
-	EMISSION = a * orm.r * (bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b * env_flicker(TIME)) * mix(1.0, 0.55, metal);
+	EMISSION = a * orm.r * (bounce_color * COLOR.g + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME)) * mix(1.0, 0.55, metal);
 }

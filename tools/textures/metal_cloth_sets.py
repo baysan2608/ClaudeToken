@@ -208,49 +208,69 @@ def cloth():
 
 
 def foliage():
-    """Leaf-spray atlas, 512 RGBA (cutout): four sprays of small grey-green leaves and dry stems."""
-    k = 4
-    W = 512 * k
+    """Leaf atlas, 1024 RGBA (cutout). Top: two round leaf masses for tree crowns, thinning towards a ragged rim. Bottom: a broad and a
+    narrow upright spray for shrubs. Inner leaves are painted first and darker, so each mass has depth of its own."""
+    k = 3
+    W = 1024 * k
     r = rng(1900)
     col = Image.new("RGB", (W, W), (74, 82, 52)); al = Image.new("L", (W, W), 0)
     dc, da = ImageDraw.Draw(col), ImageDraw.Draw(al)
     half = W // 2
-    for q in range(4):
-        ox, oy = (q % 2) * half + half / 2, (q // 2) * half + half * 0.93
-        narrow = q in (1, 3)
+    greens = np.array([[104, 114, 68], [88, 102, 62], [122, 124, 78], [132, 118, 70]])
+
+    def leaf(q, x, y, a, L, w, f):
+        ax, ay = np.cos(a), np.sin(a)
+        u = np.linspace(0, 1, 7)
+        prof = np.sin(np.pi * u ** 0.8) * w
+        P = [(x + ax * L * i - ay * p, y + ay * L * i + ax * p) for i, p in zip(u, prof)] + [(x + ax * L * i + ay * p, y + ay * L * i - ax * p) for i, p in zip(u[::-1], prof[::-1])]
+        X, Y = [p[0] for p in P], [p[1] for p in P]
+        if min(X) < (q % 2) * half + 10 or max(X) > (q % 2 + 1) * half - 10 or min(Y) < (q // 2) * half + 10 or max(Y) > (q // 2 + 1) * half - 4:
+            return
+        c = greens[r.choice(4, p=[0.4, 0.35, 0.17, 0.08])] * f
+        dc.polygon(P, fill=tuple(int(np.clip(v, 0, 255)) for v in c)); da.polygon(P, fill=255)
+        dc.line([(x, y), (x + ax * L, y + ay * L)], fill=tuple(int(np.clip(v * 1.15, 0, 255)) for v in c), width=k)
+
+    for q in (0, 1):
+        ox, oy = (q % 2 + 0.5) * half, 0.5 * half
+        lob = [(r.uniform(0, 2 * np.pi), r.uniform(0.06, 0.13), n) for n in (2, 3, 5, 7)]      # wavy outline
+        todo = []
+        for i in range(620):
+            a = r.uniform(0, 2 * np.pi); t = np.sqrt(r.random())
+            rim = 0.36 * (1 + sum(m * np.cos(n * a + p) for p, m, n in lob))
+            if t > 0.80 and r.random() < 0.45:
+                continue
+            todo.append((t + r.normal(0, 0.12), a, t * rim * half))
+        for key, a, d in sorted(todo, key=lambda v: v[0] * 0.6 + r.random() * 0.8):
+            L = k * r.uniform(26, 44)
+            depth = np.clip(key * 0.6 + r.random() * 0.5, 0, 1)
+            leaf(q, ox + np.cos(a) * d, oy + np.sin(a) * d * 0.92, a + r.normal(0, 0.8), L, L * r.uniform(0.20, 0.30), 0.62 + 0.50 * depth)
+    for q in (2, 3):
+        ox, oy = (q % 2) * half + half / 2, half + half * 0.93
+        narrow = q == 3
         leaves = []
-        for b in range(15 if not narrow else 20):
-            a = np.radians(r.uniform(-168, -12) if not narrow else r.uniform(-140, -40))
-            L = half * r.uniform(0.42, 0.80)
+        for b in range(26 if not narrow else 30):
+            a = np.radians(r.uniform(-172, -8) if not narrow else r.uniform(-145, -35))
+            L = half * r.uniform(0.36, 0.84)
             bend = r.normal(0, 0.45)
-            pts = [(ox + np.cos(a + bend * t) * L * t * (0.58 if not narrow else 0.62), oy + np.sin(a + bend * t) * L * t) for t in np.linspace(0, 1, 16)]
-            dc.line(pts, fill=(86, 70, 48), width=3 * k); da.line(pts, fill=255, width=2 * k)
-            for t in range(3, 16):
+            pts = [(ox + np.cos(a + bend * t) * L * t * 0.60, oy + np.sin(a + bend * t) * L * t) for t in np.linspace(0, 1, 22)]
+            dc.line(pts, fill=(86, 74, 50), width=3 * k); da.line(pts, fill=255, width=3 * k)
+            for t in range(3, 22):
                 for side in (-1, 1):
-                    if r.random() < 0.12:
-                        continue
-                    leaves.append((pts[t], a + bend * t / 15 + side * r.uniform(0.35, 1.1), t / 15))
+                    if r.random() > 0.10:
+                        leaves.append((pts[t], a + bend * t / 21 + side * r.uniform(0.35, 1.1), t / 21))
         r.shuffle(leaves)
         for (x, y), a, t in leaves:
-            L = k * (r.uniform(15, 25) if not narrow else r.uniform(20, 36)); w = L * (0.30 if not narrow else 0.13)
-            ax, ay = np.cos(a), np.sin(a)
-            u = np.linspace(0, 1, 9)
-            prof = np.sin(np.pi * u ** 0.8) * w
-            P = [(x + ax * L * i - ay * p, y + ay * L * i + ax * p) for i, p in zip(u, prof)] + [(x + ax * L * i + ay * p, y + ay * L * i - ax * p) for i, p in zip(u[::-1], prof[::-1])]
-            if min(p[0] for p in P) < (q % 2) * half + 6 or max(p[0] for p in P) > (q % 2 + 1) * half - 6 or min(p[1] for p in P) < (q // 2) * half + 6 or max(p[1] for p in P) > (q // 2 + 1) * half - 2:
-                continue
-            f = r.uniform(0.62, 1.18) * (0.72 + 0.42 * t)
-            c = np.array([[104, 112, 66], [88, 102, 62], [124, 122, 76], [140, 118, 66]][r.choice(4, p=[0.4, 0.35, 0.17, 0.08])]) * f
-            dc.polygon(P, fill=tuple(int(np.clip(v, 0, 255)) for v in c)); da.polygon(P, fill=255)
-            dc.line([(x, y), (x + ax * L, y + ay * L)], fill=tuple(int(np.clip(v * 1.18, 0, 255)) for v in c), width=k)
+            L = k * (r.uniform(22, 36) if not narrow else r.uniform(30, 54))
+            leaf(q, x, y, a, L, L * (0.27 if not narrow else 0.11), r.uniform(0.66, 1.12) * (0.70 + 0.42 * t))
     c = np.asarray(col, float) / 255.0; a = np.asarray(al, float) / 255.0
+    c, a = down(c, 1024), down(a, 1024)
     # bleed leaf colour outwards so mip-maps have no dark fringe
-    num = c * a[..., None]; den = a.copy(); fill = np.zeros_like(c); wsum = np.zeros_like(a) + 1e-6
-    for s in (3, 9, 27, 81):
-        g = np.exp(-s / 12.0) + 1e-3
-        fill += np.stack([ndi.gaussian_filter(num[..., i], s) for i in range(3)], -1) * g; wsum += ndi.gaussian_filter(den, s) * g
+    fill = np.zeros_like(c); wsum = np.zeros_like(a) + 1e-6
+    for s in (2, 6, 18, 54):
+        g = np.exp(-s / 8.0) + 1e-3
+        fill += np.stack([ndi.gaussian_filter(c[..., i] * a, s) for i in range(3)], -1) * g; wsum += ndi.gaussian_filter(a, s) * g
     c = c * a[..., None] + (fill / wsum[..., None]) * (1 - a[..., None])
-    save("foliage", np.concatenate([down(c, 512), down(a, 512)[..., None]], -1), hq=True)
+    save("foliage", np.concatenate([c, a[..., None]], -1), hq=True)
 
 
 def wood():

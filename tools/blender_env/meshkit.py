@@ -33,7 +33,9 @@ class Part:
     def add(self, v, n, uv, f, tone, extra=0.0):
         v = np.asarray(v, float)
         self.v.append(v); self.n.append(np.broadcast_to(np.asarray(n, float), v.shape).copy()); self.uv.append(np.asarray(uv, float))
-        self.t.append(np.full(len(v), tone)); self.x.append(np.broadcast_to(np.asarray(extra, float), (len(v),)).copy())
+        self.t.append(np.broadcast_to(np.asarray(tone, float), (len(v),)).copy())
+        x = np.asarray(extra, float)      # one weight per vertex, or (weight, second value) pairs: UV2 in the glb
+        self.x.append(np.broadcast_to(x, (len(v), 2)).copy() if x.ndim == 2 else np.stack([np.broadcast_to(x, (len(v),)), np.zeros(len(v))], -1))
         self.f.append(np.asarray(f, int).reshape(-1, 3) + self.count)
         self.count += len(v)
 
@@ -56,6 +58,7 @@ class Kit:
     def __init__(self, seed=1):
         self.parts = {}
         self.zone = "court"
+        self.rim = 1.0        # how far the upper chamfer of a block turns towards the sky (see block)
         self.r = np.random.default_rng(seed)
 
     def part(self, mat):
@@ -83,7 +86,8 @@ class Kit:
 
     def block(self, mat, mn, mx, bevel=0.018, frame=WORLD, skip="", tone=None, step=None, jitter=0.0, taper=0.0):
         """Chamfered block with face-weighted normals (flat faces, soft edges). Local axes u, y, w.
-        skip: any of 'lrbtfk' = -u, +u, bottom, top, front (-w), back (+w). taper narrows the top (batter), in metres per side."""
+        skip: any of 'lrbtfk' = -u, +u, bottom, top, front (-w), back (+w). taper narrows the top (batter), in metres per side.
+        Far away an upper chamfer is thinner than a pixel; a low `Kit.rim` shades it like the face below, so it cannot flicker."""
         mn, mx = np.array(mn, float), np.array(mx, float)
         if jitter:
             mn[[0, 2]] += self.r.normal(0, jitter, 2); mx[[0, 2]] += self.r.normal(0, jitter, 2)
@@ -160,7 +164,12 @@ class Kit:
                         ea, ec = (mx[a] if sa > 0 else mn[a]), (mx[c] if sc > 0 else mn[c])
                         p[a], p[c] = (ea, ec - sc * b) if face == 0 else (ea - sa * b, ec)
                         q.append(p)
-                    emit(q, [na, na, nc, nc], (na + nc) * np.array([1.0, 1.02, 0.98]))
+                    ma, mc = na, nc
+                    if self.rim < 1.0 and 1 in (a, c) and (sa if a == 1 else sc) > 0:
+                        side, up = (nc, na) if a == 1 else (na, nc)
+                        m = side * (1 - self.rim) + up * self.rim; m = m / np.linalg.norm(m)
+                        ma, mc = (m, nc) if a == 1 else (na, m)
+                    emit(q, [ma, ma, mc, mc], (na + nc) * np.array([1.0, 1.02, 0.98]))
         for sx in (-1, 1):
             for sy in (-1, 1):
                 for sz in (-1, 1):
