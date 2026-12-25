@@ -20,7 +20,7 @@ import math
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 
-from fighter_skeleton import BONE_ORDER, A, LEFT_REST, SIDES
+from fighter_skeleton import ANIM_BONES, BONE_ORDER, A, LEFT_REST, SIDES
 
 DEG = math.pi / 180.0
 FPS = 30
@@ -478,7 +478,7 @@ def bake_action(arm_ob, name, frames, fps=FPS):
     arm_ob.animation_data.action = act
     prev = {}
     for f, (ql, hips_loc) in enumerate(frames):
-        for bone in BONE_ORDER:
+        for bone in ANIM_BONES:
             if bone == "root":
                 continue
             q = ql[bone].copy()

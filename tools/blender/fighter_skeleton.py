@@ -61,9 +61,65 @@ BONE_ORDER = [
     "thigh.R", "shin.R", "foot.R", "toe.R",
 ]
 
+# --- added bones: articulated hands, sash tails, hair chain ----------------------------------------------------------
+# Hand bones are children of hand.X; they continue inside the (unchanged) hand bone, which still ends at the fingertip.
+# finger_im_* = index + middle finger, finger_rp_* = ring + pinky (three phalanges each); thumb_1 = metacarpal, thumb_2 = rest.
+FINGER_PARTS = ("thumb_1", "thumb_2", "finger_im_1", "finger_im_2", "finger_im_3", "finger_rp_1", "finger_rp_2", "finger_rp_3")
+FINGER_BONES = [f"{n}.{s}" for s in SIDES for n in FINGER_PARTS]
+SASH_BONES = [f"sash_tail.{s}.{k:03d}" for s in SIDES for k in (1, 2, 3)]
+HAIR_BONES = ["hair.001", "hair.002"]
+SECONDARY_BONES = SASH_BONES + HAIR_BONES          # simulated by the runtime; never animated in clips
+ALL_BONES = BONE_ORDER + FINGER_BONES + SASH_BONES + HAIR_BONES
+ANIM_BONES = BONE_ORDER + FINGER_BONES              # bones that clips animate (rotation tracks)
+
+# sash tail chains (A frame).  The knot sits on the left front hip; both tails fall over the left thigh, one shorter.
+SASH_L = [(0.105, 0.118, 1.000), (0.128, 0.128, 0.885), (0.142, 0.128, 0.770), (0.150, 0.122, 0.655)]
+SASH_R = [(0.075, 0.128, 1.000), (0.080, 0.140, 0.905), (0.084, 0.143, 0.810), (0.086, 0.140, 0.715)]
+# hair chain: a knot on the back of the crown, then the tail / braid that hangs from it
+HAIR_CHAIN = [(0.0, -0.066, 1.716), (0.0, -0.118, 1.706), (0.0, -0.150, 1.600)]
+
+
+def hand_frame():
+    """Left hand frame in the A frame: wrist W, unit direction hd (wrist -> fingertip), u (thumb side, forward),
+    n (palm normal, medial), and hand length L."""
+    W = Vector(_L["wrist"])
+    T = Vector(_L["fingertip"])
+    L = (T - W).length
+    hd = (T - W).normalized()
+    u = Vector((0, 1, 0))
+    u = (u - hd * u.dot(hd)).normalized()
+    n = -(hd.cross(u)).normalized()           # left hand: palm faces +x*-1 (medial)
+    return W, hd, u, n, L
+
+
+def hand_pts(side):
+    """Finger bone joints (A frame) -> dict name -> (head, tail)."""
+    W, hd, u, n, L = hand_frame()
+
+    def P(s, uo=0.0, no=0.0):
+        return W + hd * s + u * uo + n * no
+    # joint positions match the finger sculpt in sculpt_body.py (group axis between the two fingers)
+    th = [P(0.0220, 0.0235, 0.0060), P(0.0560, 0.0440, 0.0140), P(0.1130, 0.0575, 0.0208)]
+    im = [P(0.0930, 0.0205), P(0.1265, 0.0215), P(0.1485, 0.0222, 0.001), P(0.1690, 0.0228, 0.003)]
+    rp = [P(0.0870, -0.0205), P(0.1165, -0.0215), P(0.1360, -0.0222, 0.001), P(0.1540, -0.0228, 0.003)]
+    pts = {"thumb_1": (th[0], th[1]), "thumb_2": (th[1], th[2])}
+    for g, j in (("im", im), ("rp", rp)):
+        for i in range(3):
+            pts[f"finger_{g}_{i + 1}"] = (j[i], j[i + 1])
+    if side == "R":
+        pts = {k: (Vector(mirror_x(a)), Vector(mirror_x(b))) for k, (a, b) in pts.items()}
+    return pts
+
+
 # which world direction the Z axis of the bone should face (Blender coordinates)
 _FWD = Vector((0, -1, 0))
 _UP = Vector((0, 0, 1))
+
+
+def _palm(side):
+    """Palm normal in Blender coordinates: every finger bone's Z axis points out of the palm."""
+    n = hand_frame()[3]
+    return A(n.x if side == "L" else -n.x, n.y, n.z)
 
 
 def _lr(side, key):
@@ -100,6 +156,21 @@ def bone_table():
                               tail=A(*_lr(s, "ball")), roll=_UP, connect=True)
         t[f"toe.{s}"] = dict(parent=f"foot.{s}", head=A(*_lr(s, "ball")),
                              tail=A(*_lr(s, "toe_tip")), roll=_UP, connect=True)
+    # --- added bones
+    for s in SIDES:
+        for k, (h, tl) in hand_pts(s).items():
+            nm = f"{k}.{s}"
+            par = f"hand.{s}" if k.endswith("_1") else f"{k[:-1]}{int(k[-1]) - 1}.{s}"
+            t[nm] = dict(parent=par, head=A(*h), tail=A(*tl), roll=_palm(s), connect=not k.endswith("_1"))
+        chain = SASH_L if s == "L" else SASH_R
+        for i in range(3):
+            nm = f"sash_tail.{s}.{i + 1:03d}"
+            t[nm] = dict(parent="hips" if i == 0 else f"sash_tail.{s}.{i:03d}", head=A(*chain[i]), tail=A(*chain[i + 1]),
+                         roll=_FWD, connect=i > 0)
+    for i in range(2):
+        nm = f"hair.{i + 1:03d}"
+        t[nm] = dict(parent="head" if i == 0 else "hair.001", head=A(*HAIR_CHAIN[i]), tail=A(*HAIR_CHAIN[i + 1]),
+                     roll=_FWD, connect=i > 0)
     return t
 
 

@@ -37,40 +37,43 @@ def _relaxed_hands():
 
 
 B_IDLE = merged(
-    dict(hp=(0, 0, -0.04), hips=(0, 0, 0), spine=(2, 0, 0), chest=(2, 0, 0), neck=(-1, 0, 0), head=(-3, 0, 0),
+    dict(hp=(-0.010, 0, -0.055), hips=(0, 0, -11), spine=(3, 0, -3), chest=(3, 0, -3), neck=(-2, 0, 7), head=(-4, 0, 9),
          sl=(-2, 0), sr=(-2, 0)),
-    _relaxed_hands(),
-    dict(fl=Fd(x=0.15, y=0.07, yaw=7), fr=Fd(x=-0.15, y=-0.06, yaw=-7)),
+    dict(hl=Hd(p=(-0.03, 0.25, -0.36), f=(-0.25, 1.0, -0.35), m=(-1, -0.1, 0.0), e=(0.8, -0.5, -1.0)),
+         hr=Hd(p=(0.03, 0.19, -0.40), f=(0.15, 1.0, -0.60), m=(1, 0, 0.2), e=(-0.8, -0.6, -1.0))),
+    dict(fl=Fd(x=0.17, y=0.12, yaw=6), fr=Fd(x=-0.17, y=-0.12, yaw=-24)),
 )
 
 B_EARTH = merged(
-    dict(hp=(0, 0.0, -0.20), hips=(0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), neck=(-2, 0, 0), head=(-3, 0, 0),
+    dict(hp=(0, 0.0, -0.225), hips=(0, 0, -4), spine=(3, 0, -2), chest=(3, 0, -2), neck=(-3, 0, 4), head=(-5, 0, 4),
          sl=(-2, 0), sr=(-2, 0)),
-    both(Hd(p=(-0.04, 0.32, -0.30), f=(0, 1, 0), m=(0, 0, -1), e=(1.0, -0.3, -0.6))),
-    dict(fl=Fd(x=0.34, y=0.03, yaw=30), fr=Fd(x=-0.34, y=0.03, yaw=-30)),
+    dict(hl=Hd(p=(-0.02, 0.35, -0.22), f=(-0.2, 1, 0.25), m=(-0.35, 0, -1), e=(1.0, -0.3, -0.6)),
+         hr=Hd(p=(0.03, 0.28, -0.32), f=(0.25, 1, 0.1), m=(0.35, 0, -1), e=(-1.0, -0.3, -0.6))),
+    dict(fl=Fd(x=0.36, y=0.05, yaw=32), fr=Fd(x=-0.36, y=0.01, yaw=-34)),
 )
 
 B_WATER = merged(
-    dict(hp=(0, 0, -0.10), hips=(0, 0, -18), spine=(1, 0, -6), chest=(1, 0, -6), neck=(-1, 0, 10), head=(-2, 0, 18),
+    dict(hp=(0, -0.02, -0.125), hips=(0, 0, -20), spine=(1, 0, -6), chest=(1, 0, -6), neck=(-1, 0, 10), head=(-2, 0, 18),
          sl=(-1, 0), sr=(-1, 0)),
     dict(hl=Hd(p=(0.04, 0.30, -0.06), f=(0.1, 1, 0.1), m=(-0.3, 0, -1), e=(0.9, -0.4, -0.5)),
          hr=Hd(p=(0.04, 0.16, -0.26), f=(0.0, 1, -0.3), m=(0.5, 0, -1), e=(-0.6, -0.5, -1.0))),
-    dict(fl=Fd(x=0.18, y=0.20, yaw=10), fr=Fd(x=-0.16, y=-0.20, yaw=-40)),
+    dict(fl=Fd(x=0.18, y=0.25, yaw=8), fr=Fd(x=-0.18, y=-0.23, yaw=-46)),
 )
 
 B_FIRE = merged(
-    dict(hp=(0, 0.02, -0.10), hips=(0, 0, -15), spine=(7, 0, -5), chest=(4, 0, -5), neck=(-5, 0, 11), head=(-4, 0, 14),
+    dict(hp=(0, 0.02, -0.125), hips=(0, 0, -17), spine=(7, 0, -5), chest=(4, 0, -5), neck=(-5, 0, 11), head=(-4, 0, 14),
          sl=(0, 2), sr=(0, 2)),
     dict(hl=Hd(p=(0.0, 0.30, 0.00), f=(0, 0.6, 0.8), m=(-1, 0, 0), e=(0.3, 0.0, -1.0)),
          hr=Hd(p=(0.02, 0.20, -0.04), f=(0, 0.6, 0.8), m=(1, 0, 0), e=(-0.3, 0.0, -1.0))),
-    dict(fl=Fd(x=0.13, y=0.30, yaw=-3, pitch=-8, pv=0.13), fr=Fd(x=-0.13, y=-0.24, yaw=-38, pitch=-10, pv=0.13)),
+    dict(fl=Fd(x=0.14, y=0.33, yaw=-3, pitch=-8, pv=0.13), fr=Fd(x=-0.15, y=-0.29, yaw=-40, pitch=-13, pv=0.13)),
 )
 
 B_AIR = merged(
-    dict(hp=(0, 0, -0.02), hips=(0, 0, 0), spine=(-2, 0, 0), chest=(-2, 0, 0), neck=(0, 0, 0), head=(-1, 0, 0),
+    dict(hp=(0, -0.01, -0.035), hips=(0, 0, -16), spine=(-2, 0, -4), chest=(-3, 0, -4), neck=(1, 0, 11), head=(-1, 0, 13),
          sl=(2, 0), sr=(2, 0)),
-    both(Hd(p=(0.10, 0.26, -0.12), f=(0.15, 0.4, 1), m=(-0.2, 1, 0.0), e=(0.5, -0.5, -1.0))),
-    dict(fl=Fd(x=0.12, y=0.08, yaw=6, pitch=-9, pv=0.13), fr=Fd(x=-0.12, y=-0.07, yaw=-6, pitch=-9, pv=0.13)),
+    dict(hl=Hd(p=(0.03, 0.40, -0.02), f=(0.1, 0.55, 1), m=(-0.35, 1, 0.0), e=(0.5, -0.5, -1.0)),
+         hr=Hd(p=(-0.03, 0.20, -0.20), f=(0.1, 0.6, 1), m=(0.6, 1, 0.0), e=(-0.6, -0.5, -1.0))),
+    dict(fl=Fd(x=0.13, y=0.15, yaw=2, pitch=-11, pv=0.13), fr=Fd(x=-0.13, y=-0.13, yaw=-30, pitch=-13, pv=0.13)),
 )
 
 BASES = {"idle": B_IDLE, "earth": B_EARTH, "water": B_WATER, "fire": B_FIRE, "air": B_AIR}
@@ -102,7 +105,7 @@ def _ss(x):
 
 def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0), lean=3.0, bob=0.02, sway=0.02,
          yaw_amp=5.0, arms="swing", foot_yaw=7.0, bob_phase=None, notes="", pv_heel=-0.075, pv_ball=0.135,
-         arm_amp=0.13, lift_peak=0.5, stance_pitch_hold=(0.12, 0.45)):
+         arm_amp=0.13, lift_peak=0.5, stance_pitch_hold=(0.12, 0.45), retract=0.04, guard=(0.26, 0.02)):
     """Procedural in-place gait.  T cycle time (s), v ground speed (m/s), d travel direction (A-frame unit vector),
     s stance fraction.  Stance footprints move backwards at exactly v (no skating)."""
     N = int(round(T * 30))
@@ -136,7 +139,9 @@ def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0
                     pv = pv_ball
             else:
                 u = (phi - s) / (1 - s)
-                o = -a + 2 * a * _ss(u)
+                # near the ground the foot keeps travelling with the ground, so it neither slides off nor slides in
+                ts, w = (1 - s) * T, _ss((u - 0.07) / 0.86)
+                o = (-a - v * retract * math.tanh(u * ts / retract)) * (1 - w) + (a + v * retract * math.tanh((1 - u) * ts / retract)) * w
                 z = lift * math.sin(math.pi * min(max(u, 0.0), 1.0) ** (1.0 + (0.5 - lift_peak)))
                 if u < 0.45:
                     pitch = to_pitch * (1 - _ss(u / 0.45))
@@ -175,8 +180,8 @@ def gait(name, T, v, d, s, hip_z, lift, hs_pitch, to_pitch, lane=(0.13, 0.0, 0.0
             spec["hl"], spec["hr"] = rh(1, 0.5), rh(-1, 0.0)
         elif arms == "guard":
             g = 0.012 * math.sin(4 * math.pi * ph)
-            hl = Hd(p=(-0.08, 0.26 + g, 0.02 - g), f=(-0.25, 0.25, 1.0), m=(-0.4, -0.9, 0.0), e=(0.3, 0.3, -1.0))
-            hr = Hd(p=(-0.08, 0.26 - g, 0.02 + g), f=(0.25, 0.25, 1.0), m=(0.4, -0.9, 0.0), e=(-0.3, 0.3, -1.0))
+            hl = Hd(p=(-0.08, guard[0] + g, guard[1] - g), f=(-0.25, 0.25, 1.0), m=(-0.4, -0.9, 0.0), e=(0.3, 0.3, -1.0))
+            hr = Hd(p=(-0.08, guard[0] - g, guard[1] + g), f=(0.25, 0.25, 1.0), m=(0.4, -0.9, 0.0), e=(-0.3, 0.3, -1.0))
             spec["hl"], spec["hr"] = hl, hr
         keys.append((f / 30.0, spec, "lin"))
     base = dict(keys[0][1])
@@ -202,13 +207,16 @@ def _reg(cd):
 # ====================================================================================================
 clip("idle", 2.0, True, B_IDLE, [
     (0.0, {}, "sp"),
-    (1.0, dict(chest=(3.2, 0, 0), spine=(3.0, 0, 0), neck=(-2, 0, 0), head=(-4.2, 0.6, 0.8), sl=(0.5, 0), sr=(0.5, 0),
-               hp=(0.004, 0, -0.034)), "sp"),
-], notes="Relaxed ready stance, breathing; feet planted.")
+    (0.5, dict(hp=(0.004, 0.004, -0.050), hips=(0, 0.8, -11.5), chest=(4.0, -0.4, -3), spine=(3.6, -0.4, -3), neck=(-2.6, 0, 7), head=(-4.8, 0.6, 10), sl=(0.8, 0), sr=(0.4, 0),
+               hl=Hd(p=(-0.032, 0.252, -0.352))), "sp"),
+    (1.0, dict(hp=(0.014, 0.002, -0.052), hips=(0, 1.2, -12), chest=(4.2, -0.6, -2.6), spine=(3.6, -0.6, -2.6), neck=(-2.8, 0, 7), head=(-5, 0.8, 9.6), sl=(1.0, 0), sr=(1.0, 0),
+               hl=Hd(p=(-0.034, 0.250, -0.350)), hr=Hd(p=(0.034, 0.194, -0.392))), "sp"),
+    (1.5, dict(hp=(0.002, -0.002, -0.058), hips=(0, 0.4, -11), chest=(3.2, 0, -3), spine=(3.0, 0, -3), neck=(-2.2, 0, 7), head=(-4.2, 0, 8.6), sl=(-0.6, 0), sr=(-0.2, 0)), "sp"),
+], notes="Relaxed bladed ready stance: breathing, slow weight shift, hands open and loose; feet planted.")
 
 clip("stance_earth", 2.0, True, B_EARTH, [
     (0.0, {}, "sp"),
-    (1.0, dict(hp=(0, 0, -0.213), chest=(1.5, 0, 0), spine=(0.5, 0, 0), sl=(0.5, 0), sr=(0.5, 0)), "sp"),
+    (1.0, dict(hp=(0, 0.004, -0.238), chest=(4.5, 0, -2), spine=(3.5, 0, -2), sl=(0.5, 0), sr=(0.5, 0)), "sp"),
 ], notes="Wide low horse stance; slow heavy breathing, feet planted.")
 
 clip("stance_water", 2.4, True, B_WATER, [
@@ -220,27 +228,29 @@ clip("stance_water", 2.4, True, B_WATER, [
 
 clip("stance_fire", 1.2, True, B_FIRE, [
     (0.0, {}, "sp"),
-    (0.3, dict(hp=(0, 0.02, -0.12)), "sp"),
+    (0.3, dict(hp=(0, 0.022, -0.148), spine=(8, 0, -5.5), sl=(1.5, 2), sr=(1.5, 2)), "sp"),
     (0.6, dict(), "sp"),
-    (0.9, dict(hp=(0, 0.02, -0.12)), "sp"),
+    (0.9, dict(hp=(0, 0.022, -0.148), spine=(8, 0, -5.5), sl=(1.5, 2), sr=(1.5, 2)), "sp"),
 ], notes="Forward pressure stance with light bounce.")
 
 clip("stance_air", 2.0, True, B_AIR, [
     (0.0, {}, "sp"),
-    (1.0, dict(hp=(0.02, 0, -0.03), head=(-1, 2, 2)), "sp"),
+    (0.5, dict(hp=(0.018, 0.004, -0.044), hips=(0, 1.5, -17), hl=Hd(p=(0.045, 0.395, 0.005)), hr=Hd(p=(-0.02, 0.215, -0.215))), "sp"),
+    (1.0, dict(hp=(0.006, 0.012, -0.030), hips=(0, 0, -15), hl=Hd(p=(0.030, 0.410, 0.010)), hr=Hd(p=(-0.045, 0.21, -0.19)), sl=(4, 0), sr=(4, 0)), "sp"),
+    (1.5, dict(hp=(-0.012, 0.004, -0.044), hips=(0, -1.5, -16), hl=Hd(p=(0.010, 0.400, -0.025)), hr=Hd(p=(-0.05, 0.19, -0.185))), "sp"),
 ], notes="Light on the balls of the feet, open palms.")
 
 _reg(gait("walk", 0.9, 1.4, (0, 1), 0.62, -0.05, 0.07, 20, -28, lean=3.0, bob=0.018, sway=0.022, yaw_amp=5.0,
           arms="swing", foot_yaw=6.0, arm_amp=0.13, notes="Natural forward walk, relaxed opposite arm swing."))
 _reg(gait("run", 0.6, 5.5, (0, 1), 0.22, -0.10, 0.30, 5, -45, lean=12.0, bob=0.035, sway=0.015, yaw_amp=9.0,
           arms="run", foot_yaw=4.0, bob_phase=0.38, lane=(0.11, 0, 0), pv_heel=0.04, pv_ball=0.135,
-          stance_pitch_hold=(0.15, 0.5), lift_peak=0.35, notes="Forward run, forefoot-ish contacts, 90-degree arm drive, 12 deg lean."))
+          stance_pitch_hold=(0.15, 0.5), lift_peak=0.35, retract=0.02, notes="Forward run, forefoot-ish contacts, 90-degree arm drive, 12 deg lean."))
 _reg(gait("strafe_l", 0.9, 1.1, (1, 0), 0.52, -0.09, 0.07, 0, -12, lane=(0.15, 0.10, -0.10), lean=5.0, bob=0.012,
           sway=0.012, yaw_amp=2.5, arms="guard", foot_yaw=5.0, notes="Combat strafe to the character's left, guard up, facing forward."))
 _reg(gait("strafe_r", 0.9, 1.1, (-1, 0), 0.52, -0.09, 0.07, 0, -12, lane=(0.15, 0.10, -0.10), lean=5.0, bob=0.012,
           sway=0.012, yaw_amp=2.5, arms="guard", foot_yaw=5.0, notes="Combat strafe to the character's right, guard up, facing forward."))
 _reg(gait("walk_back", 0.9, 1.0, (0, -1), 0.60, -0.08, 0.06, -6, -22, lane=(0.15, 0.10, -0.08), lean=4.0, bob=0.015,
-          sway=0.015, yaw_amp=3.0, arms="guard", foot_yaw=5.0, pv_heel=0.135, pv_ball=0.135, notes="Backpedal with guard up, toe-first contacts."))
+          sway=0.015, yaw_amp=3.0, arms="guard", guard=(0.34, -0.03), foot_yaw=5.0, pv_heel=0.135, pv_ball=0.135, notes="Backpedal with guard up, toe-first contacts."))
 
 
 # ====================================================================================================
@@ -270,7 +280,7 @@ def mo(o):
 # ====================================================================================================
 def evade(name, d, notes):
     dx, dy = d
-    fl0, fr0 = (0.15, 0.07), (-0.15, -0.06)
+    fl0, fr0 = (0.17, 0.12), (-0.17, -0.12)
     low_hands = both(H((0.10, 0.20, -0.30), PALM_IN, (0.8, -0.3, -1.0)))
     flight = dict(
         hp=(0.17 * dx, 0.15 * dy, -0.10),
@@ -335,10 +345,10 @@ clip("fall", 0.8, True, FALL_POSE, [
 clip("land", 0.3, False, FALL_POSE, [
     (0.0, {}, "lin"),
     (F(2), dict(hp=(0, 0, 0.0), hips=(8, 0, 0), spine=(8, 0, 0), chest=(6, 0, 0),
-                fl=Fd(x=0.15, y=0.07, lift=0, pitch=0, pv=0, yaw=7), fr=Fd(x=-0.15, y=-0.06, lift=0, pitch=0, pv=0, yaw=-7),
+                fl=Fd(x=0.17, y=0.12, lift=0, pitch=0, pv=0, yaw=7), fr=Fd(x=-0.17, y=-0.12, lift=0, pitch=0, pv=0, yaw=-24),
                 hl=H((0.12, 0.26, -0.18), PALM_IN, (0.8, -0.3, -0.8)), hr=Hd(p=(-0.12, 0.26, -0.18), f=(0, 1, 0.1), m=(1, 0, 0), e=(-0.8, -0.3, -0.8))), "in"),
     (F(4), dict(hp=(0, 0.02, -0.25), hips=(12, 0, 0), spine=(20, 0, 0), chest=(10, 0, 0), neck=(-18, 0, 0), head=(-10, 0, 0)), "out"),
-    (F(9), {"_base": True}, "io"),
+    (F(9), dict(B_IDLE), "io"),
 ], contact=F(2), notes="Touchdown at contact (0.07 s), knees absorb, rise to ready. Feet planted from contact on.")
 
 GLIDE = merged(
@@ -393,7 +403,7 @@ clip("earth_wall", 0.4, False, B_EARTH, [
                 fr=Fd(lift=0.10, pitch=-8, pv=0.0),
                 hl=H((0.08, 0.20, -0.42), PALM_UPIN, (0.9, -0.2, -0.8)), hr=Hd(p=(-0.08, 0.20, -0.42), f=(0, 1, 0.3), m=(0.8, 0, 0.6), e=(-0.9, -0.2, -0.8))), "out"),
     (F(4), dict(fr=Fd(lift=0.20, pitch=-14), hp=(0.0, 0, -0.18)), "io"),
-    (F(5), dict(hp=(0, 0.02, -0.26), fr=Fd(lift=0.0, pitch=0, pv=0.0, x=-0.34, y=0.03), spine=(8, 0, 0), chest=(8, 0, 0)), "in3"),
+    (F(5), dict(hp=(0, 0.02, -0.26), fr=Fd(lift=0.0, pitch=0, pv=0.0, x=-0.36, y=0.01), spine=(8, 0, 0), chest=(8, 0, 0)), "in3"),
     (F(8), dict(hp=(0, 0.0, -0.20), spine=(-2, 0, 0), chest=(-2, 0, 0),
                 hl=H((0.06, 0.34, -0.10), PALM_UP, (0.9, -0.2, -0.8)), hr=Hd(p=(-0.06, 0.34, -0.10), f=(0, 1, 0.3), m=(0, 0, 1), e=(-0.9, -0.2, -0.8))), "out"),
     (F(10), dict(hp=(0, 0.0, -0.16), spine=(-5, 0, 0), chest=(-6, 0, 0), neck=(2, 0, 0),
@@ -429,14 +439,14 @@ clip("hit_back", 0.35, False, B_IDLE, [
 
 clip("hit_heavy", 0.6, False, B_IDLE, [
     (0.0, {}, "lin"),
-    (F(3), dict(hp=(0, -0.10, -0.10), hips=(-10, 0, 4), spine=(-6, 0, 0), chest=(-18, 0, 4), neck=(-20, 0, 0), head=(-18, 0, 0),
+    (F(3), dict(hp=(0, -0.10, -0.10), hips=(-10, 0, 4), spine=(-13, 0, 0), chest=(-25, 0, 4), neck=(-13, 0, 0), head=(-10, 0, 0),
                 sl=(8, -2), sr=(8, -2), fl=Fd(pitch=0, lift=0.0),
                 **both(H((0.40, -0.02, 0.12), ((1, 0.2, 0.3), (0, 1, 0)), (0.5, -0.8, 0)))), "in3"),
-    (F(6), dict(hp=(0, -0.18, -0.13), hips=(-14, 0, 6), spine=(-6, 0, 0), chest=(-22, 0, 6), neck=(-12, 0, 0), head=(-10, 0, 0),
-                fl=Fd(lift=0.10, pitch=25, pv=0.0, y=0.10),
+    (F(6), dict(hp=(0, -0.18, -0.13), hips=(-14, 0, 6), spine=(-10, 0, 0), chest=(-25, 0, 6), neck=(-8, 0, 0), head=(-6, 0, 0),
+                fl=Fd(lift=0.10, pitch=25, pv=0.0, y=0.15),
                 **both(H((0.38, -0.05, 0.30), ((0.6, 0.2, 1), (0, 1, 0.2)), (0.5, -0.8, 0)))), "out"),
     (F(10), dict(hp=(0, -0.04, -0.20), hips=(8, 0, 0), spine=(14, 0, 0), chest=(14, 0, 0), neck=(-8, 0, 0), head=(-6, 0, 0),
-                 fl=Fd(lift=0.0, pitch=0, pv=0.0, y=0.07),
+                 fl=Fd(lift=0.0, pitch=0, pv=0.0, y=0.12),
                  **both(H((0.16, 0.28, -0.26), PALM_DOWN, (0.8, -0.3, -0.8)))), "io"),
     (F(14), dict(hp=(0, 0.0, -0.12), hips=(3, 0, 0), spine=(7, 0, 0), chest=(5, 0, 0), neck=(-3, 0, 0), head=(-3, 0, 0),
                  **both(H((0.10, 0.22, -0.38), PALM_IN, (0.8, -0.4, -1)))), "io"),
@@ -469,11 +479,12 @@ BASES["lying"] = LYING
 
 clip("knockdown", 0.7, False, B_IDLE, [
     (0.0, {}, "lin"),
-    (F(2), merged(dict(hp=(0, -0.07, -0.07), hips=(-6, 0, 3), spine=(-6, 0, 0), chest=(-12, 0, 4), neck=(-14, 0, 0), head=(-12, 0, 0)),
+    (F(2), merged(dict(hp=(0, -0.07, -0.07), hips=(-6, 0, 3), spine=(-6, 0, 0), chest=(-12, 0, 4), neck=(-14, 0, 0), head=(-12, 0, 0), fr=Fd(pv=0.135)),
                   both(H((0.28, 0.0, 0.0), ((0, 0.5, -0.6), (-1, 0, 0)), (0.6, -0.8, -0.5)))), "in3"),
     (F(6), merged(dict(hp=(0, -0.20, -0.30), hips=(-30, 0, 4), spine=(-4, 0, 0), chest=(-8, 0, 4), neck=(-14, 0, 0), head=(-12, 0, 0),
                        fl=Fd(lift=0.10, y=0.25, pitch=-20, pv=0.0), fr=Fd(pitch=-15, pv=0.135)),
                   both(H((0.40, -0.05, 0.12), ((1, 0.2, 0.3), (0, 1, 0)), (0.5, -0.8, 0)))), "in"),
+    (F(8), dict(fl=Fd(lift=0.17, y=0.28), fr=Fd(lift=0.09, pitch=-13, pv=0.135)), "out"),
     (F(11), merged(dict(hp=(0, -0.30, -0.55), hips=(-62, 0, 3), spine=(-3, 0, 0), chest=(-4, 0, 0), neck=(0, 0, 0), head=(0, 0, 0),
                         fl=Fd(lift=0.38, y=0.42, pitch=-10, pv=0.0, kup=1.0), fr=Fd(lift=0.22, y=0.34, pitch=-10, pv=0.0, kup=1.0)),
                    both(H((0.36, -0.10, 0.10), ((1, 0.2, 0.3), (0, 1, 0)), (0.5, -0.8, 0)))), "in"),
@@ -492,7 +503,7 @@ clip("getup", 0.8, False, LYING, [
                 fl=Fd(x=0.15, y=0.30, lift=0.05, yaw=7, pitch=0, pv=0.0, kup=1.5), fr=Fd(x=-0.15, y=0.28, lift=0.05, yaw=-7, pitch=0, pv=0.0, kup=1.5),
                 **both(H((0.28, -0.03, -0.34), ((0, 1, 0.1), (-1, 0, 0)), (0.9, 0.5, -0.3)))), "io"),
     (F(5), dict(neck=(28, 0, 0), head=(22, 0, 0), chest=(8, 0, 0),
-                fl=Fd(x=0.15, y=0.07, lift=0.0, yaw=7, pitch=0, pv=0.0, kup=1.5), fr=Fd(x=-0.15, y=-0.06, lift=0.0, yaw=-7, pitch=0, pv=0.0, kup=1.5)), "io"),
+                fl=Fd(x=0.17, y=0.12, lift=0.0, yaw=7, pitch=0, pv=0.0, kup=1.5), fr=Fd(x=-0.17, y=-0.12, lift=0.0, yaw=-24, pitch=0, pv=0.0, kup=1.5)), "io"),
     (F(9), dict(hp=(0, -0.28, -0.68), hips=(-72, 0, 0), spine=(30, 0, 0), chest=(25, 0, 0), neck=(-10, 0, 0), head=(-10, 0, 0),
                 fl=Fd(kup=1.0), fr=Fd(kup=1.0),
                 **both(H((0.16, 0.30, -0.16), PALM_DOWN, (0.9, -0.2, -0.8)))), "io"),
@@ -522,14 +533,14 @@ clip("earth_lift", 0.4, False, B_EARTH, [
 
 clip("earth_throw", 0.45, False, B_EARTH, [
     (0.0, {}, "lin"),
-    (F(3), dict(hp=(0, -0.04, -0.21), hips=(0, 0, -14), spine=(0, 0, -6), chest=(2, 0, -8), neck=(0, 0, 12), head=(0, 0, 10),
+    (F(3), dict(hp=(0, -0.04, -0.21), hips=(0, 0, -24), spine=(2, 0, -9), chest=(4, 0, -12), neck=(-2, 0, 20), head=(-2, 0, 20), fr=Fd(pv=0.135),
                 hr=Hd(p=(0.14, 0.10, -0.30), f=(0, 1, 0), m=(1, 0, 0), e=(-0.8, -0.8, -0.4)),
                 hl=Hd(p=(-0.05, 0.20, -0.14), f=(0, 0.7, 0.7), m=(-1, 0, 0), e=(0.6, -0.4, -0.8))), "out"),
-    (F(5), dict(hp=(0, 0.10, -0.23), hips=(2, 0, 12), spine=(4, 0, 4), chest=(8, 0, 8), neck=(-4, 0, -12), head=(-4, 0, -10),
-                sr=(0, 8), hr=Hd(p=(0.17, 0.56, 0.0), f=(0, 1, 0), m=(1, 0, 0), e=(-0.4, -0.8, -0.5))), "in3"),
-    (F(7), dict(hp=(0, 0.12, -0.24), hips=(3, 0, 14), chest=(9, 0, 10), hr=Hd(p=(0.17, 0.58, 0.01))), "out"),
-    (F(10), dict(hp=(0, 0.04, -0.21), hips=(0, 0, 5), spine=(2, 0, 2), chest=(4, 0, 3), sr=(0, 2),
-                 hr=Hd(p=(0.13, 0.34, -0.08)), neck=(-2, 0, -4), head=(-2, 0, -4)), "io"),
+    (F(5), dict(hp=(0, 0.10, -0.23), hips=(2, 0, 20), spine=(5, 0, 7), chest=(9, 0, 12), neck=(-5, 0, -18), head=(-5, 0, -18),
+                sr=(0, 12), sl=(0, -3), fr=Fd(pitch=-22, pv=0.135), hr=Hd(p=(-0.02, 0.84, 1.16), f=(0, 1, 0), m=(1, 0, 0), e=(-0.4, -0.8, -0.5), sp="rt")), "in3"),
+    (F(7), dict(hp=(0, 0.12, -0.24), hips=(3, 0, 23), chest=(10, 0, 14), hr=Hd(p=(-0.02, 0.87, 1.15), f=(0, 1, 0), m=(1, 0, 0), sp="rt")), "out"),
+    (F(10), dict(hp=(0, 0.04, -0.21), hips=(0, 0, 5), spine=(2, 0, 2), chest=(4, 0, 3), sr=(0, 2), sl=(0, 0), fr=Fd(pitch=0),
+                 hr=Hd(p=(-0.02, 0.36, -0.08), f=(-0.1, 1, 0), m=(1, 0, 0)), neck=(-2, 0, -4), head=(-2, 0, -4)), "io"),
     (F(14), {"_base": True}, "io"),
 ], contact=F(5), notes="Driving straight punch/push with the right hand; hips drive forward, feet planted. contact = fist lands (0.17 s).")
 
@@ -649,13 +660,14 @@ clip("water_shield", 1.6, True, WATER_SHIELD, _shield_keys(),
 # ====================================================================================================
 clip("fire_jab", 0.3, False, B_FIRE, [
     (0.0, {}, "lin"),
-    (F(1), dict(hp=(0, -0.01, -0.11), hips=(0, 0, -19), spine=(7, 0, -6), chest=(4, 0, -7), neck=(-5, 0, 14), head=(-4, 0, 16),
+    (F(1), dict(hp=(0, -0.012, -0.135), hips=(0, 0, -13), spine=(7, 0, -3), chest=(4, 0, -2), neck=(-5, 0, 8), head=(-4, 0, 10),
                 hl=Hd(p=(-0.04, 0.24, 0.0))), "out"),
-    (F(3), dict(hp=(0, 0.07, -0.12), hips=(0, 0, -10), spine=(8, 0, -9), chest=(6, 0, -11), neck=(-6, 0, 18), head=(-5, 0, 20), sl=(2, 12),
-                hl=Hd(p=(-0.02, 0.56, 0.04), f=(0, 1, 0), m=(-1, 0, 0), e=(0.5, -0.3, -1.0)),
+    (F(3), dict(hp=(0.01, 0.10, -0.145), hips=(1, 0, -24), spine=(9, 0, -10), chest=(7, 0, -13), neck=(-7, 0, 22), head=(-6, 0, 25), sl=(3, 14), sr=(0, -4),
+                fr=Fd(pitch=-26, pv=0.13),
+                hl=Hd(p=(0.02, 0.84, 1.29), f=(0, 1, 0), m=(-1, 0, 0), e=(0.5, -0.3, -1.0), sp="rt"),
                 hr=Hd(p=(0.04, 0.18, 0.02), f=(0, 0.5, 0.9), m=(1, 0, 0))), "in3"),
-    (F(5), dict(hp=(0, 0.05, -0.11), hips=(0, 0, -14), spine=(7, 0, -7), chest=(5, 0, -8), sl=(1, 6),
-                hl=Hd(p=(-0.05, 0.40, 0.03))), "out"),
+    (F(5), dict(hp=(0, 0.06, -0.13), hips=(0, 0, -19), spine=(7, 0, -7), chest=(5, 0, -8), neck=(-6, 0, 15), head=(-5, 0, 19), sl=(1, 6), sr=(0, 0), fr=Fd(pitch=-18, pv=0.13),
+                hl=Hd(p=(0.14, 0.40, 0.03), f=(0.25, 1, 0.2), m=(-1, 0.2, 0))), "out"),
     (F(9), dict(B_FIRE, _base=True), "io"),
 ], contact=F(3), notes="Quick lead-hand jab, hips and shoulder snap forward; contact = fist extension (0.1 s).")
 
