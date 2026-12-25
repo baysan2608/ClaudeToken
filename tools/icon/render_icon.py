@@ -1,11 +1,18 @@
 """Render the Fourfold app icon (original design) with Blender Cycles.
 
-    /home/user/tools/bpyenv/bin/python tools/icon/render_icon.py [--size 1024] [--samples 160] [--out game/assets/icon/icon_1024.png]
+    /home/user/tools/bpyenv/bin/python tools/icon/render_icon.py [--only light,dark,tinted,layers] [--size 1024] [--samples 160]
 (or: blender -b -P tools/icon/render_icon.py). Four element crescents (stone, water, molten rock, wind-carved pale stone)
-turn around a bronze hub on a basalt plate. Opaque, square, no text; iOS rounds the corners itself.
+turn around a bronze hub on a basalt plate. Square, no text; iOS rounds the corners itself.
+
+  light   game/assets/icon/icon_1024.png          opaque, the default icon and the one on the store page
+  dark    game/assets/icon/icon_1024_dark.png     no plate: iOS puts its own dark background behind it
+  tinted  game/assets/icon/icon_1024_tinted.png   grey on black, iOS colours it with the user's tint
+  layers  tools/icon/layers/{1_plate,2_bronze,3_blades}.png   for Icon Composer (docs/APP_STORE.md, optional): the engine's
+          exporter writes the three flat pictures above and cannot carry a layered .icon file
 """
 import argparse, math, os, sys
 import bpy
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -13,7 +20,7 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [a for a in 
 ap = argparse.ArgumentParser()
 ap.add_argument("--size", type=int, default=1024)
 ap.add_argument("--samples", type=int, default=160)
-ap.add_argument("--out", default=os.path.join(ROOT, "game/assets/icon/icon_1024.png"))
+ap.add_argument("--only", default="light,dark,tinted,layers")
 A = ap.parse_args(argv)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -167,18 +174,19 @@ def torus(r, minor, z, mat):
 
 bronze = mat_bronze()
 bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 0, -0.05))
-bpy.context.object.data.materials.append(mat_basalt())
-crescent("air", 90, mat_air(), relief=0.02, relief_size=0.5)
-crescent("fire", 180, mat_fire(), relief=0.07, relief_size=0.2)
-crescent("water", 270, mat_water(), relief=0.05, relief_size=0.3)
-crescent("earth", 0, mat_earth(), relief=0.16, relief_size=0.14, kind="VORONOI")
-torus(0.40, 0.024, 0.03, bronze)
-torus(1.24, 0.012, 0.0, bronze)
+plate = bpy.context.object
+plate.data.materials.append(mat_basalt())
+blades = [crescent("air", 90, mat_air(), relief=0.02, relief_size=0.5),
+          crescent("fire", 180, mat_fire(), relief=0.07, relief_size=0.2),
+          crescent("water", 270, mat_water(), relief=0.05, relief_size=0.3),
+          crescent("earth", 0, mat_earth(), relief=0.16, relief_size=0.14, kind="VORONOI")]
+rings = [torus(0.40, 0.024, 0.03, bronze), torus(1.24, 0.012, 0.0, bronze)]
 bpy.ops.mesh.primitive_uv_sphere_add(radius=0.2, segments=96, ring_count=48, location=(0, 0, 0.08))
 hub = bpy.context.object
 hub.scale.z = 0.7
 hub.data.materials.append(bronze)
 bpy.ops.object.shade_smooth()
+rings.append(hub)
 
 
 def area(loc, target, size, power, color):
@@ -218,7 +226,44 @@ sc.view_settings.view_transform = "Filmic"   # AgX washes the lava out to pink
 sc.view_settings.look = "High Contrast"
 sc.view_settings.exposure = 0.45
 sc.render.image_settings.file_format = "PNG"
-sc.render.image_settings.color_mode = "RGB"  # App Store icons must be opaque
-sc.render.filepath = A.out
-bpy.ops.render.render(write_still=True)
-print("icon:", A.out)
+
+
+def shoot(path, seen, opaque, shadows=True):
+    """Renders the objects in `seen`; the others still light and reflect, but leave no shadow on it unless `shadows`."""
+    for o in [plate] + blades + rings:
+        o.visible_camera = o in seen
+        o.visible_shadow = shadows or o in seen
+    sc.render.film_transparent = not opaque
+    sc.render.image_settings.color_mode = "RGB" if opaque else "RGBA"   # the default icon must be opaque
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    print("icon:", path)
+
+
+def grey(src, dst):
+    """The tinted icon: luminance on black, stretched so that the four blades read as light on dark."""
+    from PIL import Image
+    im = np.asarray(Image.open(src).convert("RGBA")).astype(np.float64) / 255.0
+    y = im[..., :3] @ np.array([0.2126, 0.7152, 0.0722])
+    lo, hi = np.percentile(y[im[..., 3] > 0.9], [2.0, 98.0])
+    y = np.clip((y - lo) / (hi - lo), 0.0, 1.0) ** 0.8 * 0.80 + 0.20
+    out = np.round(y * im[..., 3] * 255.0).astype(np.uint8)
+    Image.fromarray(np.stack([out] * 3, -1), "RGB").save(dst, optimize=True)
+    print("icon:", dst)
+
+
+icons = os.path.join(ROOT, "game/assets/icon")
+layers = os.path.join(HERE, "layers")
+only = A.only.split(",")
+everything = [plate] + blades + rings
+if "light" in only:
+    shoot(os.path.join(icons, "icon_1024.png"), everything, True)
+if "dark" in only:
+    shoot(os.path.join(icons, "icon_1024_dark.png"), blades + rings, False, shadows=True)
+if "tinted" in only:
+    grey(os.path.join(icons, "icon_1024_dark.png"), os.path.join(icons, "icon_1024_tinted.png"))
+if "layers" in only:
+    os.makedirs(layers, exist_ok=True)
+    shoot(os.path.join(layers, "1_plate.png"), [plate], True, shadows=False)
+    shoot(os.path.join(layers, "2_bronze.png"), rings, False, shadows=False)
+    shoot(os.path.join(layers, "3_blades.png"), blades, False, shadows=False)
