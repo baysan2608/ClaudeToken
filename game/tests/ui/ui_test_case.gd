@@ -63,6 +63,11 @@ func check_vec_near(a: Vector2, b: Vector2, eps: float, msg: String) -> void:
 		failures.append("%s: %s (got %s, expected %s +- %.4f)" % [current_test, msg, str(a), str(b), eps])
 
 
+## The clock for cost limits (see TestCase.work_usec): time waiting for a core on a busy machine does not count.
+static func work_usec() -> int:
+	return TestCase.work_usec()
+
+
 # --- scene helpers --------------------------------------------------------------------------------
 
 func track(n: Node) -> Node:
