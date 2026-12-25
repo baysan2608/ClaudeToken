@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Build the dressed Quarter Court mesh from the collision map and bake its light.
+"""Build a dressed court mesh from its collision map and bake its light.
 
-  tools/blender_env/build_court.sh              dump ArenaMap, build, bake (about 3-6 min on 4 cores)
-  tools/blender_env/build_court.sh --quick      few bake samples; --mesh-only no bake at all: both for layout work
-Outputs game/assets/environment/court_lab.glb (merged by zone and material) and game/assets/textures/court_lab_light.png
-(floor light: R sky visibility, G sun bounce, B lamp light) and court_lab_wear.png (R wear, G damp and moss, B dust drift).
+  tools/blender_env/build_court.sh [lab|cistern]     dump ArenaMap, build, bake (about 4-8 min on 4 cores)
+  ... --quick      few bake samples; --mesh-only no bake at all (both for layout work); --maps-only repaint the maps from the last bake;
+        --keep-light new mesh with the last bake, for small shifts that keep every vertex
+Outputs, with <name> = court_lab or court_cistern:
+  game/assets/environment/<name>.glb        merged by zone and material
+  game/assets/textures/<name>_light.png     floor: R open sky, G sun bounce x 2, B lamp light, A damp
+  game/assets/textures/<name>_tone.png      floor: RGB colour multiplier / 2 (wear, dust, moss, broad mottling), A where rain stands first
+  game/assets/textures/<name>_walls.png     the four walls as the water mirrors them, one row of 128 px each (north, east, south, west),
+                                            u = -16..16 m, 0..5.2 m high: R under open sky, G sunlit, B lamps, A coverage
 The floor inlay is drawn by build_inlay.py.
 Vertex colours: R sky visibility, G sun bounce x 2, B lamp light, A per-piece tone. UV2.x: sway or foam weight, UV2.y: position across running water (-1..1).
 """
@@ -16,18 +21,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "textures")]
 import bpy
 import numpy as np
+import cistern_parts
 import court_parts as cp
 from meshkit import Kit
-from texlib import ROOT, gauss, lerp, save, smooth, spectral, srgb, to_lin
+from texlib import ROOT, lerp, norm01, save, smooth, spectral, srgb, to_lin, to_srgb
 from scipy import ndimage as ndi
 from build_vista import SUN
 
-QUICK, MESH_ONLY = "--quick" in sys.argv, "--mesh-only" in sys.argv
+KEEP = "--keep-light" in sys.argv
+QUICK, MESH_ONLY, MAPS_ONLY = "--quick" in sys.argv, "--mesh-only" in sys.argv, "--maps-only" in sys.argv
 ENV_DIR = os.path.join(ROOT, "game", "assets", "environment")
-NAME = "court_lab"
+CACHE = os.path.join(ROOT, "build", "scratch", "bake")      # raw bakes, so the maps can be repainted without baking again
 FLOOR_EXT = 17.0          # the floor maps cover +-17 m
-ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
-       "floor": "A89A80", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68"}
+ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "worn": "A08A58", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
+       "floor": "A89A80", "ashlar": "A2937A", "clay": "9A6A4C", "grate": "2A2A28", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68"}
 NO_BAKE = {"shadow", "lamp"}
 NO_OCCLUDE = {"shadow", "lamp", "flow", "cloth", "foliage"}
 
@@ -126,9 +133,10 @@ def bake_light(kit, marks):
     pm = bpy.data.materials.new("probe"); pm.use_nodes = True
     probe = new_mesh("probe", V, F, uv=UV, uv2=UV, mat=pm)
     fm = bpy.data.materials.new("floorbake"); fm.use_nodes = True
-    E = FLOOR_EXT
-    fl = new_mesh("floorbake", np.array([(-E, 0.012, -E), (-E, 0.012, E), (E, 0.012, E), (E, 0.012, -E)]), np.array([(0, 1, 2), (0, 2, 3)]),
-                  uv=np.array([(0, 0), (0, 1), (1, 1), (1, 0)], float), uv2=np.zeros((4, 2)), mat=fm)
+    # the floor surface itself, whatever height it lies at, laid out in plan
+    fv, _, _, _, _, ff = kit.parts[("court", "floor")].arrays()
+    fuv = fv[:, [0, 2]] / (2 * FLOOR_EXT) + 0.5
+    fl = new_mesh("floorbake", fv + [0, 0.012, 0], ff, uv=fuv, uv2=fuv, mat=fm)
     for o in (probe, fl):
         o.visible_diffuse = o.visible_glossy = o.visible_shadow = o.visible_transmission = o.visible_camera = False
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); bpy.context.collection.objects.link(sun)
@@ -155,73 +163,167 @@ def bake_light(kit, marks):
         out[name] = bake_image(sc, probe, side, side, sp, d).ravel()[:M]
         floor[name] = bake_image(sc, fl, fr, fr, max(16, sp // 2), d)
         print("baked", name, float(out[name].mean()), float(floor[name].mean()), flush=True)
+    floor["mask"] = coverage(fv, ff, fr)
+    pano = mirror_walls(sc, bg, sun, lamps, marks, (probe, fl))
     res, o = {}, 0
     for key, n in keys:
         res[key] = {k: out[k][o:o + n] for k in out}; o += n
-    return res, floor
+    return res, floor, pano
 
 
-def floor_maps(A, floor):
-    """Soften the floor bake, fill under the solids, and paint the wear map that follows how the court is used."""
+def coverage(v, f, n):
+    """Which floor texels are floor at all (its triangles come in axis-aligned pairs, so their boxes will do)."""
+    m = np.zeros((n, n), bool)
+    q = ((v[f][:, :, [0, 2]] / (2 * FLOOR_EXT) + 0.5) * n)
+    for lo, hi in zip(np.floor(q.min(1) + 0.5).astype(int), np.floor(q.max(1) + 0.5).astype(int)):
+        m[max(lo[1], 0):hi[1], max(lo[0], 0):hi[0]] = True
+    return m
+
+
+WALL_H, WALL_W, WALL_ROW = 5.2, 1024, 128
+
+
+def mirror_walls(sc, bg, sun, lamps, marks, hide):
+    """Photograph the four walls straight on, for the reflections in water and wet stone."""
+    import tempfile
+    from mathutils import Matrix, Vector
+    for o in hide:
+        o.hide_render = True
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); bpy.context.collection.objects.link(cam); sc.camera = cam
+    cam.data.type = "ORTHO"; cam.data.ortho_scale = 32.0; cam.data.clip_end = 5.6
+    r = sc.render
+    r.resolution_x, r.resolution_y, r.resolution_percentage = WALL_W, WALL_ROW, 100
+    r.pixel_aspect_y = (WALL_H / WALL_ROW) / (32.0 / WALL_W); r.film_transparent = True
+    r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_mode = "RGBA"; r.image_settings.color_depth = "32"
+    sc.cycles.samples = 12 if QUICK else 64
+    rows = []
+    for name in ("north", "east", "south", "west"):      # row order the water shader expects
+        F = cp.wall_frames(16.0)[name]
+        o, u, w = F.p(0, WALL_H / 2, -5.0), F.u, F.w
+        b = lambda q: Vector((q[0], -q[2], q[1]))
+        cam.matrix_world = Matrix.Translation(b(o)) @ Matrix((b(u), Vector((0, 0, 1)), b(-w))).transposed().to_4x4()
+        ch = {}
+        for p in ("sky", "sun", "lamp"):
+            bg[0].default_value = (1, 1, 1, 1); bg[1].default_value = 1.0 if p == "sky" else 0.0
+            sun.data.energy = math.pi if p == "sun" else 0.0
+            for l in lamps:
+                l.data.energy = l["e"] if p == "lamp" else 0.0
+            path = os.path.join(tempfile.mkdtemp(), "w.exr"); r.filepath = path
+            bpy.ops.render.render(write_still=True)
+            img = bpy.data.images.load(path); a = np.empty(WALL_W * WALL_ROW * 4, np.float32); img.pixels.foreach_get(a); bpy.data.images.remove(img); os.remove(path)
+            a = a.reshape(WALL_ROW, WALL_W, 4)[::-1]
+            ch[p], ch["a"] = a[..., :3].mean(-1), a[..., 3]
+        X, Y = np.meshgrid((np.arange(WALL_W) + 0.5) / WALL_W * 32 - 16, (1 - (np.arange(WALL_ROW) + 0.5) / WALL_ROW) * WALL_H)
+        for kind, p, power in marks.items:      # the flames themselves
+            d = np.array(p) - F.o
+            if kind not in ("lamp", "flame") or not -5.0 < d @ F.w < 1.5:
+                continue
+            c, hw, hh = (p[1] + (0.30 if kind == "flame" else 0.0), 0.20 if kind == "flame" else 0.09, 0.34 if kind == "flame" else 0.17)
+            e = np.exp(-(((X - d @ F.u) / (hw * power)) ** 2 + ((Y - c) / (hh * power)) ** 2) ** 1.5)
+            ch["lamp"] = np.maximum(ch["lamp"], e); ch["a"] = np.maximum(ch["a"], np.minimum(1.0, 1.4 * e))
+        rows.append(np.stack([np.clip(ch["sky"] * 1.6, 0, 1), np.clip(ch["sun"] * 1.6, 0, 1), np.clip(ch["lamp"], 0, 1), np.clip(ch["a"], 0, 1)], -1))
+        print("mirror", name, [round(float(rows[-1][..., i].mean()), 3) for i in range(4)], flush=True)
+    return np.concatenate(rows)
+
+
+def floor_maps(A, name, floor):
+    """Soften the floor bake, fill under the solids, and paint what use, water and weather did to the stone."""
     n = floor["sky"].shape[0]
     g = (np.arange(n) + 0.5) / n * 2 * FLOOR_EXT - FLOOR_EXT
     Z, X = np.meshgrid(g, g, indexing="ij")
-    solid = (np.abs(X) > A["half_size"] + 0.02) | (np.abs(Z) > A["half_size"] + 0.02)
+    raised = ("platform_n", "platform_s", "east_step", "west_step") if A["id"] == "cistern" else ()      # floor material on top
+    solid = ~floor["mask"]
     for s in A["solids"]:
-        solid |= (X > s["min"][0] - 0.03) & (X < s["max"][0] + 0.03) & (Z > s["min"][2] - 0.03) & (Z < s["max"][2] + 0.03)
+        if s["name"] not in raised:
+            solid |= (X > s["min"][0] - 0.03) & (X < s["max"][0] + 0.03) & (Z > s["min"][2] - 0.03) & (Z < s["max"][2] + 0.03)
     idx = ndi.distance_transform_edt(solid, return_distances=False, return_indices=True)
     ch = []
     for k, gain in (("sky", 1.0), ("bounce", 2.0), ("lamp", 1.0)):
         a = floor[k][idx[0], idx[1]]
         a = ndi.gaussian_filter(ndi.median_filter(a, 3), n / 1024 * 1.2, mode="nearest")
-        ch.append(np.clip(a * gain, 0, 1))
-    save(NAME + "_light", np.stack(ch, -1), hq=True)
+        a = np.clip(a * gain, 0, 1)
+        ch.append(a if n == 1024 else ndi.zoom(a, 1024 / n, order=1))
 
     m = 1024
     g = (np.arange(m) + 0.5) / m * 2 * FLOOR_EXT - FLOOR_EXT
     Z, X = np.meshgrid(g, g, indexing="ij")
-    big, mid = spectral(m, 21, 2.2, 2, 14), spectral(m, 22, 1.8, 6, 120)
+    big, mid, fine = spectral(m, 21, 2.2, 2, 14), spectral(m, 22, 1.8, 6, 120), norm01(spectral(m, 23, 1.2, 24, 420))
+    broad = norm01(spectral(m, 24, 2.0, 1.4, 60)); pool = norm01(spectral(m, 25, 2.6, 4, 60))
     r = np.hypot(X, Z)
 
     def seg(ax, az, bx, bz, w):
         t = np.clip(((X - ax) * (bx - ax) + (Z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 + 1e-9), 0, 1)
         return np.exp(-((np.hypot(X - ax - t * (bx - ax), Z - az - t * (bz - az)) + (big - 0.5) * 1.6) / w) ** 2)
-    # feet: the ring, the duel line, the ways to gate, water and deck
-    wear = np.maximum.reduce([0.95 * smooth(6.6, 3.2, r + (big - 0.5) * 3), 1.0 * seg(0, -15, 0, 9.5, 1.5), 0.8 * seg(0, 0, 7, -1, 1.2), 0.8 * seg(0, 0, -6, -1, 1.2),
-                              0.55 * seg(0, 8, 10.5, 9.5, 1.0), 0.6 * seg(0, -14, 11, -5, 1.0), 0.5 * seg(-4, 8, -14, 9, 1.0)])
-    wear = np.clip(wear * (0.55 + 0.9 * mid), 0, 1)
 
     def box_d(x0, x1, z0, z1):
         dx = np.maximum(np.maximum(x0 - X, X - x1), 0); dz = np.maximum(np.maximum(z0 - Z, Z - z1), 0)
         return np.hypot(dx, dz)
     p0, p1 = A["pool_min"], A["pool_max"]
-    dp = box_d(p0[0] - 0.3, p1[0] + 0.3, p0[1] - 0.3, p1[1] + 0.3)
-    dc = box_d(p1[0], A["half_size"], -0.2, 0.2)
+    n1 = (mid - 0.5) * 1.4
     edge = A["half_size"] - np.maximum(np.abs(X), np.abs(Z))
+    if A["id"] == "cistern":
+        # feet: across the bridge, along both banks, up to the gate
+        wear = np.maximum.reduce([1.0 * seg(0, -9.5, 0, 9.5, 1.3), 0.7 * seg(-9, 7.0, 9, 7.0, 1.0), 0.7 * seg(-9, -7.0, 9, -7.0, 1.0), 0.8 * seg(0, 9, 0, 16, 1.1),
+                                  0.55 * seg(0, -9, 0, -15.5, 1.0), 0.45 * seg(9, 7, 13.5, 4.5, 0.9), 0.45 * seg(-9, -7, -13.5, -4.5, 0.9)])
+        dp = np.minimum(box_d(p0[0] - 0.46, -5.2, p0[1] - 0.46, p1[1] + 0.46), box_d(5.2, p1[0] + 0.46, p0[1] - 0.46, p1[1] + 0.46))
+        dc = np.minimum(box_d(p1[0], A["half_size"], -0.2, 0.2), box_d(-A["half_size"], p0[0], -0.2, 0.2))
+        reach = 1.25
+    else:
+        # feet: the ring, the duel line, the ways to gate, water and deck
+        wear = np.maximum.reduce([0.95 * smooth(6.6, 3.2, r + (big - 0.5) * 3), 1.0 * seg(0, -15, 0, 9.5, 1.5), 0.8 * seg(0, 0, 7, -1, 1.2), 0.8 * seg(0, 0, -6, -1, 1.2),
+                                  0.55 * seg(0, 8, 10.5, 9.5, 1.0), 0.6 * seg(0, -14, 11, -5, 1.0), 0.5 * seg(-4, 8, -14, 9, 1.0)])
+        dp = box_d(p0[0] - 0.3, p1[0] + 0.3, p0[1] - 0.3, p1[1] + 0.3)
+        dc = box_d(p1[0], A["half_size"], -0.2, 0.2)
+        reach = 0.85
+    wear = np.clip(wear * (0.55 + 0.9 * mid), 0, 1)
     ds = np.full_like(X, 9.0)
     for s in A["solids"]:
-        if not (s["name"].endswith("_wall") and s["name"] != "cover_wall"):
+        if not (s["name"].endswith("_wall") and s["name"] != "cover_wall") and s["name"] not in raised:
             ds = np.minimum(ds, box_d(s["min"][0], s["max"][0], s["min"][2], s["max"][2]))
-    n1 = (mid - 0.5) * 1.4
-    damp = np.maximum.reduce([smooth(0.85, 0.05, dp + n1 * 0.9) * 0.85, smooth(0.55, 0.0, dc + n1 * 0.6) * 0.9, smooth(1.0, 0.1, edge + n1 * 1.2) * 0.75 * smooth(0.4, 0.62, big), smooth(0.55, 0.0, ds + n1 * 0.7) * 0.6])
+    damp = np.maximum.reduce([smooth(reach, 0.05, dp + n1 * 0.9) * 0.85, smooth(0.55, 0.0, dc + n1 * 0.6) * 0.9, smooth(1.0, 0.1, edge + n1 * 1.2) * 0.75 * smooth(0.4, 0.62, big), smooth(0.55, 0.0, ds + n1 * 0.7) * 0.6])
     dust = np.clip(smooth(0.50, 0.72, big) * 0.6 + smooth(1.6, 0.0, edge + n1) * 0.7 + smooth(0.9, 0.0, ds + n1) * 0.5, 0, 1) * (1 - 0.8 * wear) * (1 - damp)
-    save(NAME + "_wear", np.stack([wear, np.clip(damp, 0, 1), dust], -1), hq=True)
+    damp = np.clip(damp * (0.60 + 0.65 * fine), 0, 1)
+    # colour: everything the shader multiplies onto the paving, kept around 0.5
+    c = np.ones((m, m, 3)) * (0.86 + 0.28 * broad)[..., None] * (0.95 + 0.10 * fine)[..., None]
+    c *= (1 + 0.17 * wear)[..., None]
+    c = lerp(c, np.array([1.30, 1.16, 0.96]) * (0.62 + 0.30 * fine)[..., None], (np.clip(dust * (0.45 + 0.9 * fine), 0, 1) * 0.30)[..., None])
+    moss = smooth(0.35, 0.8, damp) * smooth(0.55, 0.80, fine) * 0.5
+    c = lerp(c, np.array([0.34, 0.42, 0.22]), (moss * 0.6)[..., None])
+    stand = np.clip(0.75 * pool + 0.25 * fine - 0.12 * wear, 0, 1)      # rain gathers in these hollows first
+    save(name + "_light", np.stack(ch + [damp], -1), hq=True, cutout=False)
+    save(name + "_tone", np.concatenate([to_srgb(np.clip(c * 0.5, 0, 1)), stand[..., None]], -1), hq=True, cutout=False)
 
 
 def main():
     A = json.load(open(sys.argv[sys.argv.index("--arena") + 1]))
+    name = "court_" + A["id"]
+    os.makedirs(CACHE, exist_ok=True)
+    raw = os.path.join(CACHE, name + ".npz")
+    if MAPS_ONLY:
+        z = np.load(raw)
+        floor_maps(A, name, {k: z[k] for k in ("sky", "bounce", "lamp", "mask")})
+        save(name + "_walls", z["pano"], hq=True, cutout=False)
+        return
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit, marks = Kit(11), cp.Marks()
-    cp.build_lab(kit, marks, A)
+    {"lab": cp.build_lab, "cistern": cistern_parts.build}[A["id"]](kit, marks, A)
     tot = {}
     for (z, m), p in kit.parts.items():
         tot[z] = tot.get(z, 0) + sum(len(f) for f in p.f)
     print("triangles", tot, "sum", sum(tot.values()), "surfaces", len(kit.parts), flush=True)
     if MESH_ONLY:
         light = {}
+    elif KEEP:
+        z = np.load(raw)
+        light = {(q.split("|")[1], q.split("|")[2]): dict(zip(("sky", "bounce", "lamp"), z[q])) for q in z.files if q.startswith("v|")}
+        for key, part in kit.parts.items():
+            if key in light and light[key]["sky"].size != part.count:
+                sys.exit("--keep-light: %s has changed its vertex count, bake again" % (key,))
     else:
-        light, floor = bake_light(kit, marks)
-        floor_maps(A, floor)
+        light, floor, pano = bake_light(kit, marks)
+        np.savez_compressed(raw, pano=pano, **floor, **{"v|%s|%s" % q: np.stack([l[c] for c in ("sky", "bounce", "lamp")]) for q, l in light.items()})
+        floor_maps(A, name, floor)
+        save(name + "_walls", pano, hq=True, cutout=False)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     mats = {}
@@ -240,7 +342,7 @@ def main():
         e = bpy.data.objects.new("mark_%s_%d" % (kind, i), None); bpy.context.collection.objects.link(e)
         e.location = (p[0], -p[2], p[1]); e.scale = (power, power, power)
     os.makedirs(ENV_DIR, exist_ok=True)
-    path = os.path.join(ENV_DIR, NAME + ".glb")
+    path = os.path.join(ENV_DIR, name + ".glb")
     bpy.context.scene["arena_signature"] = A["signature"]
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=False, export_materials="EXPORT", export_normals=True,
                               export_tangents=False, export_texcoords=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False,

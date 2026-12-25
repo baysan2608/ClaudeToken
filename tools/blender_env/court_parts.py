@@ -789,34 +789,18 @@ def rotor(k):
 
 # ------------------------------------------------------------------ shadow proxies
 
-def proxies(k, A):
-    """A few hundred triangles that stand in for all static shadow casters, tucked just inside the visible surfaces."""
-    k.zone = "shadow"
-    h = A["half_size"]
-    b = lambda mn, mx, F=WORLD: k.block("shadow", mn, mx, 0.0001, F, "")
+def shadow_box(k, mn, mx, F=WORLD):
+    P = [F.p(u, y, w) for u in (mn[0], mx[0]) for y in (mn[1], mx[1]) for w in (mn[2], mx[2])]
+    c = np.mean(P, 0)
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        v = [P[i] for i in f]; n = np.cross(v[1] - v[0], v[2] - v[0])
+        if np.dot(n, np.mean(v, 0) - c) < 0:
+            v = v[::-1]
+        k.quad("shadow", *v, tone=0)
 
-    def box(mn, mx, F=WORLD):
-        P = [F.p(u, y, w) for u in (mn[0], mx[0]) for y in (mn[1], mx[1]) for w in (mn[2], mx[2])]
-        c = np.mean(P, 0)
-        for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
-            v = [P[i] for i in f]; n = np.cross(v[1] - v[0], v[2] - v[0])
-            if np.dot(n, np.mean(v, 0) - c) < 0:
-                v = v[::-1]
-            k.quad("shadow", *v, tone=0)
-    for name, F in wall_frames(h).items():
-        box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.44, 1.0), F)
-        box((-h, 2.98, -0.03), (h, 3.44, 0.75), F)
-        for p in (-14, -10, -6, -2, 2, 6, 10, 14):
-            box((p - 0.27, -0.3, -0.02), (p + 0.27, 3.0, 0.75), F)
-    for s in A["solids"]:
-        if s["name"].endswith("_wall") and s["name"] != "cover_wall":
-            continue
-        mn, mx = np.array(s["min"]), np.array(s["max"])
-        box(mn + [0.025, -0.3, 0.025], mx - [0.025, 0.03, 0.025])
-        if s["kind"] == "pillar":
-            c = 0.5 * (mn + mx)
-            box((c[0] - 0.33, mx[1] - 0.05, c[2] - 0.33), (c[0] + 0.33, mx[1] + 0.48, c[2] + 0.33))
-    # tall things on the west side reach far across the floor in the low sun: tower as boxes, crowns and trunks as rough solids
+
+def caster_solids(k, box):
+    """Tall things on the west side reach far across the floor in the low sun: towers as boxes, crowns as rough solids (k.casters)."""
     for p, q in k.casters:
         p, q = np.array(p, float), np.array(q, float)
         if q[1] > 3.9:      # a box (min, max); crowns have small radii in q
@@ -828,6 +812,32 @@ def proxies(k, A):
         V = np.array(V); f = [t for t in f if np.linalg.norm(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]])) > 1e-6]
         f = [t if np.dot(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]]), V[list(t)].mean(0) - p) > 0 else (t[0], t[2], t[1]) for t in f]
         k.part("shadow").add(V, UP, V[:, [0, 2]], f, 0)
+
+
+def proxies(k, A):
+    """A few hundred triangles that stand in for all static shadow casters, tucked just inside the visible surfaces."""
+    k.zone = "shadow"
+    h = A["half_size"]
+    box = lambda mn, mx, F=WORLD: shadow_box(k, mn, mx, F)
+    for name, F in wall_frames(h).items():
+        box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.44, 1.0), F)
+        box((-h, 3.24, -0.03), (h, 3.44, 0.75), F)
+        box((-h, 2.98, 0.01), (h, 3.24, 0.75), F)
+        for p in (-14, -10, -6, -2, 2, 6, 10, 14):
+            box((p - 0.27, -0.3, -0.02), (p + 0.27, 3.0, 0.75), F)
+    for s in A["solids"]:
+        if s["name"].endswith("_wall") and s["name"] != "cover_wall":
+            continue
+        mn, mx = np.array(s["min"]), np.array(s["max"])
+        if s["kind"] == "ledge" and mx[1] > 1.0:      # its masonry is set back under the nosing
+            box(mn + [0.09, -0.3, 0.09], mx - [0.09, 0.03, 0.09])
+            box((mn[0] + 0.02, mx[1] - 0.18, mn[2] + 0.02), mx - [0.02, 0.03, 0.02])
+            continue
+        box(mn + [0.025, -0.3, 0.025], mx - [0.025, 0.03, 0.025])
+        if s["kind"] == "pillar":
+            c = 0.5 * (mn + mx)
+            box((c[0] - 0.33, mx[1] - 0.05, c[2] - 0.33), (c[0] + 0.33, mx[1] + 0.48, c[2] + 0.33))
+    caster_solids(k, box)
 
 
 def wall_frames(h):

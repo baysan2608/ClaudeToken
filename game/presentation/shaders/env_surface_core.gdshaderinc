@@ -1,0 +1,102 @@
+// Dressed stone, masonry and timber of the court. Mesh UVs are in metres, so texel density is the same on every piece.
+// Baked vertex light (tools/blender_env/build_court.py): COLOR.r open sky, .g sun bounce x 2, .b lamps, .a per-piece tone.
+//   ENV_TIER 2: 3 reads (colour, detail, grunge), relief, highlight, wet sheen
+//   ENV_TIER 1: 2 reads (colour, grunge), vertex normals       ENV_TIER 0: 1 read, vertex normals
+#include "env_common.gdshaderinc"
+#if ENV_TIER == 2
+#define ENV_GLOSS
+#endif
+#include "env_light.gdshaderinc"
+
+uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap;
+#if ENV_TIER == 2
+uniform sampler2D detail_tex : hint_default_white, repeat_enable, filter_linear_mipmap;
+#endif
+#if ENV_TIER >= 1
+uniform sampler2D grunge_tex : hint_default_white, repeat_enable, filter_linear_mipmap;
+#endif
+uniform float tile_m = 2.0;                              // metres covered by one texture tile
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float tone_range = 0.16;
+uniform float stone_tone = 0.22;                         // difference between neighbouring stones of one texture
+uniform float streaks : hint_range(0.0, 1.0) = 0.35;     // rain streaks and soot on vertical faces
+uniform float moss : hint_range(0.0, 1.0) = 0.0;         // growth where walls meet damp ground
+uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform float relief : hint_range(0.0, 1.0) = 1.0;       // strength of the normal map
+uniform float wet_rough = 0.22;                          // how smooth the stone gets under a film of rain
+uniform float tide = -1.0;                               // height of an old water line on the walls (m); below 0: none
+uniform vec3 wet_sky = vec3(0.3);
+
+varying vec4 v_uv;                      // xy: texture, zw: slow grunge along the wall
+varying vec4 v_pos;                     // x: height, y: 1 on upright faces, z: open sky, w: tone of the piece
+varying mediump vec4 v_fog;
+varying mediump vec3 v_gi;              // bounce, fill and lamps
+varying mediump vec3 v_amb;             // sky light along the face normal, and its change along tangent and binormal
+#if ENV_TIER == 2
+varying mediump vec3 v_amb_t;
+varying mediump vec3 v_amb_b;
+#endif
+
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_uv = vec4(UV / tile_m, vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
+	v_pos = vec4(w.y, 1.0 - smoothstep(0.35, 0.8, abs(n.y)), COLOR.r, COLOR.a);
+	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
+	v_gi = bounce_color * COLOR.g + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME);
+	v_amb = env_ambient(n);
+#if ENV_TIER == 2
+	vec3 t = (MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz;
+	vec3 b = (MODEL_MATRIX * vec4(BINORMAL, 0.0)).xyz;
+	v_amb_t = env_ambient(t) - amb_c;
+	v_amb_b = env_ambient(b) - amb_c;
+#endif
+}
+
+void fragment() {
+	mediump vec4 c = texture(color_tex, v_uv.xy);
+	mediump vec3 a = c.rgb * tint;
+	mediump float side = v_pos.y;
+	mediump float open_sky = v_pos.z;
+	mediump float low = (1.0 - smoothstep(0.0, 0.55, v_pos.x)) * side;
+	mediump vec4 g = vec4(0.5);
+	mediump vec3 amb = v_amb;
+#if ENV_TIER >= 1
+	g = texture(grunge_tex, v_uv.zw);
+	a *= 1.0 - streaks * side * smoothstep(0.10, 0.45, open_sky) * smoothstep(0.48, 0.95, g.g);      // no rain inside alcoves
+#endif
+#if ENV_TIER == 2
+	mediump vec4 d = texture(detail_tex, v_uv.xy);
+	a *= 1.0 + stone_tone * sin(d.a * 43.0 + g.a * 5.0);      // stones differ from each other and between repeats
+	mediump vec2 nxy = (d.rg * 2.0 - 1.0) * (1.0 - 0.4 * wetness) * relief * mix(0.4, 1.0, smoothstep(0.5, 1.6, -VERTEX.z));      // calmer right in front of the lens
+	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
+	NORMAL = normalize(TANGENT * nxy.x + BINORMAL * nxy.y + NORMAL * nz);
+	amb = max(amb_c + (v_amb - amb_c) * nz + v_amb_t * nxy.x + v_amb_b * nxy.y, vec3(0.0));
+#endif
+	a *= 1.0 + tone_range * ((v_pos.w - 0.5) * 1.6 + (g.r - 0.5) * 1.7);
+	// an old water line: stone below it stays darker and greener, a pale crust of lime marks where the surface stood
+	mediump float line = tide + (g.r - 0.5) * 0.12;
+	mediump float below = side * (1.0 - smoothstep(line - 0.14, line + 0.02, v_pos.x)) * step(0.0, tide);
+	a *= mix(vec3(1.0), vec3(0.70, 0.75, 0.70), below);
+	a = mix(a, vec3(0.56, 0.53, 0.46), side * step(0.0, tide) * smoothstep(0.30, 0.75, g.b) * 0.40 * (1.0 - smoothstep(0.0, 0.06, abs(v_pos.x - line - 0.01))));
+	a = mix(a, vec3(0.050, 0.075, 0.028) * (0.5 + c.g * 2.0), side * step(0.0, tide) * 0.8 * (1.0 - smoothstep(-0.03, 0.05 + 0.05 * g.r, v_pos.x)));     // slime where basin water laps
+	mediump float m = moss * clamp((low * 1.6 + below * 0.35) * smoothstep(0.42, 0.75, g.r) + (1.0 - open_sky) * 0.15, 0.0, 1.0);
+	a = mix(a, vec3(0.085, 0.095, 0.045) * (0.6 + 0.9 * g.b), m * 0.8) * (1.0 - 0.22 * low);
+	mediump float ao = c.a * (0.25 + 0.75 * open_sky);     // niches keep their masonry readable
+	mediump float wet = wetness * (0.4 + 0.6 * smoothstep(0.3, 0.7, g.a));
+	a *= 1.0 - 0.50 * wet;
+	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
+#if ENV_TIER == 2
+	v_gloss = 0.024 * (1.0 - 0.4 * wet);
+	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), wet_rough, wet * 0.8), 0.12, 1.0);
+	if (wetness > 0.0) {
+		mediump float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		f *= f;
+		e += wet_sky * mix(0.04 + 0.9 * f * f, 0.06 + 0.9 * f, 1.0 - side) * wet * ao;      // tops carry a film, sides only a gloss
+	}
+#else
+	ROUGHNESS = 1.0;
+#endif
+	ALBEDO = a * mix(1.0, ao, 0.22) * v_fog.a;
+	EMISSION = e * v_fog.a + v_fog.rgb;
+}

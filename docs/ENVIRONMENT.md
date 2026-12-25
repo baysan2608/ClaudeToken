@@ -1,6 +1,6 @@
-# The Quarter Court (environment)
+# The courts (environment)
 
-How the arena is drawn, how to rebuild every asset, and what other code may rely on. Collision lives in
+How the two arenas (the Quarter Court, `lab`, and the rain cistern, `cistern`) are drawn, how to rebuild every asset, and what other code may rely on. Collision lives in
 `game/core/arena_map.gd` and is the authority; everything here only draws it.
 
 ## At a glance
@@ -9,10 +9,10 @@ How the arena is drawn, how to rebuild every asset, and what other code may rely
 |---|---|
 | Runtime view | `game/presentation/arena_view.gd` (`ArenaView`) |
 | Shaders | `game/presentation/shaders/env_*.gdshader`, shared code in `env_common` / `env_sky_common.gdshaderinc` |
-| Dressed mesh | `game/assets/environment/court_lab.glb` |
+| Dressed meshes | `game/assets/environment/court_lab.glb`, `court_cistern.glb` |
 | Textures | `game/assets/textures/*.png` |
 | Texture generator | `tools/textures/` (numpy) |
-| Mesh, light bake, backdrop | `tools/blender_env/` (bpy) |
+| Mesh, light bake, backdrop | `tools/blender_env/` (bpy); layout in `court_parts.py` and `cistern_parts.py` |
 
 ## Using it
 
@@ -25,7 +25,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (the glb: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Motes`, `Leaves`, `Flames`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Motes`, `Leaves`, `Rain`, `Flames`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -37,12 +37,47 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Sun shadow reach, atlas | 42 m, 2048 | 42 m, 2048 | 42 m, 4096, two splits |
 | Shadow filter | hard | very low | low |
 | Cloth, foliage, caustics, vane | still | moving | moving |
-| Water ripples, reflected clouds and mesas | still, none | half, yes | full, yes |
+| Water ripples, reflected mesas, reflected clouds | still, no, no | yes, yes, no | yes, yes, yes |
+| Relief (normal maps) | metal only | metal only | walls, floor, metal |
+| Large-scale wear on walls (streaks, moss, tone) | no | yes | yes |
+| Highlights on stone | no | no | yes |
 | Embers over the braziers | no | yes | yes |
 | Lamp reflections on wet paving (storm) | no | yes | yes |
-| Leaves / dust motes | no / no | yes / no | yes / yes |
+| Leaves / rain streaks / dust motes | no / no / no | yes / half / no | yes / yes / yes |
 
-Walls, cover and floor are identical at every tier. Cost is dropped from light and motion, never from what a player reads.
+The shape and colour of walls, cover, floor and inlay are the same at every tier. Cost is dropped from relief, light and motion, never from
+what a player reads. Each tier has its own shader file (`env_ground_low`, `_mid`, and `env_ground` for high; the code is in
+`env_ground_core.gdshaderinc`, and so on), so a tier never pays for a branch it does not take. `ArenaView.SHADERS` lists them.
+
+### What a frame costs
+
+Texture reads per pixel, and what drawing the court costs on the software renderer. The unit is processor time summed over four fixed cameras
+in the Quarter Court (800 x 370, no MSAA, no glow, shadow lookups included), with the shaders before this tiering, measured at the same time on the same
+machine, set to 100. "Before" had only one set of shaders, so its cost hardly changed with quality.
+
+| | reads: floor / walls / far / sky / water | floor + walls | far buildings | whole court |
+|---|---|---|---|---|
+| before, any quality | 8 / 5 / 5 / 4 / 8 | 100 | 100 | 100 |
+| 2 high, dusk | 5 / 3 / 1 / 4 / 7 | 49 | 6 | 53 |
+| 2 high, storm | 6 / 3 / 1 / 4 / 7 | 47 | 5 | 53 |
+| 1 medium, dusk | 4 / 2 / 1 / 3 / 4 | 35 | 6 | 45 |
+| 0 low, dusk | 3 / 1 / 1 / 2 / 2 | 27 | 6 | 32 |
+
+Measured again after the storm paving, relief and grate changes, against the commit before them: the whole court costs the same at quality 2 (both themes) and 0;
+floor + walls came out between 0 and 6 % dearer (the 6 % in dusk, a single run on a busy machine).
+
+The bronze grate of the cistern costs at most 2 % of a frame in either version, too little to tell apart from noise.
+
+These are ratios from a processor, not frame times from a phone. Half precision (`mediump`) gains nothing there but does on Apple GPUs.
+Repeat it with `tools/blender_env/bench_court.gd`; its header explains how to compare against an older commit. Run both at the same time:
+on a shared machine separate runs differ by up to a third.
+
+| Budget | limit | Quarter Court | cistern |
+|---|---|---|---|
+| Draw calls per view | 90 | 27-61 | 33-74 |
+| Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k |
+| Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) |
+
 
 ### Themes and further arenas
 
@@ -53,7 +88,11 @@ The sun **direction** is shared with the light baked into the mesh. Changing it 
 `ArenaView.DRESSED` maps a hash of the collision numbers (`ArenaView.arena_signature`) to a dressed mesh. If
 `arena_map.gd` changes, the hash no longer matches and the view falls back to plain textured boxes that match collision,
 so cover is never drawn where it does not exist. After a deliberate change, rebuild the court and put the signature that
-`build_court.sh` writes into `build/scratch/arena.json` in `DRESSED`.
+`build_court.sh` writes into `build/scratch/arena_<id>.json` in `DRESSED`. `ArenaView.LOOKS` holds what differs between arenas in
+one theme: the cistern has a darker, greener basin, growth at the water line, and an old water line about 1 m up its walls (`tide`).
+
+After changing sky colours, `ambient`, `ambient_tint` or `sky_share` of a theme, run `python tools/textures/fit_ambient.py` and paste the
+`"amb"` line it prints into `THEMES`: the shaders take their ambient light from those four colours, not from the sky.
 
 ## Rebuilding the assets
 
@@ -62,9 +101,11 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 ```sh
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
 nice -n 10 python tools/blender_env/build_vista.py      # backdrop, both themes; --resume continues, --composite regrades
-tools/blender_env/build_court.sh                        # mesh + light bake; --quick noisy bake, --mesh-only no bake (12 s, layout work)
-python tools/blender_env/build_inlay.py                 # floor inlay only (also part of build_court.sh), 30 s
-python tools/blender_env/check_fit.py                   # mesh against collision, banners against poles and walls
+tools/blender_env/build_court.sh lab                    # or cistern: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
+                                                        # --maps-only repeats the maps from the last bake
+python tools/blender_env/build_inlay.py build/scratch/arena_cistern.json    # floor inlay only, 30 s
+python tools/blender_env/check_fit.py cistern           # mesh against collision (6 cm), shadow stand-ins against the mesh, banners; needs bpy; default lab
+python tools/textures/fit_ambient.py                    # ambient colours per theme, see above
 python tools/textures/build_textures.py --check         # do the committed textures match their generator?
 tools/scripts/godot.sh --headless --import
 ```
@@ -72,30 +113,34 @@ tools/scripts/godot.sh --headless --import
 Look at the result without the game around it:
 
 ```sh
-tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [views]
+tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [views] [lab|cistern]
 ```
 
 It saves one still per camera and prints draw calls, primitives, texture memory and build times.
 
-`court_lab.glb.import` turns mesh LODs, shadow meshes and lightmap UVs off. Keep it that way: automatic LODs open cracks
+`court_*.glb.import` turn mesh LODs, shadow meshes and lightmap UVs off. Keep it that way: automatic LODs open cracks
 in the masonry, and the shadow casters are a separate low-poly mesh.
 
 ## How it is made
 
-**Textures.** Tileable albedo, normal and packed ORM (occlusion, roughness, metal or per-stone id) at 1024 px, 512 px for
-small parts. UVs are in metres, so texel density is constant. A shared grunge map adds large-scale variation, rain
-streaks and moss so tiling does not show. VRAM-compressed with mipmaps: 38 MB in
-all as ASTC/ETC2 on iOS (budget 48 MB).
+**Textures.** Two per set at 1024 px (512 px for small parts): `<set>_color` (albedo; alpha = cavity shading) and `<set>_detail` (normal xy,
+roughness, and per-stone id or metal). UVs are in metres, so texel density is constant. A shared grunge map adds large-scale variation, rain
+streaks and moss so tiling does not show. VRAM-compressed with mipmaps, ASTC 4x4 on iOS.
+
+**Maps of one court.** Four textures belong to one arena and are only loaded with it: `<court>_light` (sky, bounce, lamps, damp),
+`<court>_tone` (wear, dust, moss and stains as one colour multiplier; alpha = where rain stands first), `<court>_inlay`, and `<court>_walls`: the
+four walls seen from the middle, baked as sky light, sun and lamp light. Pool and wet paving look up their mirror image there, so arches and
+lamps show in the water for one texture read. The cistern adds 11.3 MB of compressed textures, of which 2.7 MB is its masonry set `ashlar`.
 
 **Floor inlay.** Ring, duel line, element discs, starting marks and gutter are not geometry. `build_inlay.py` writes
-`court_lab_inlay.png`: per material (basalt, bronze, pale stone, joints) the signed distance to its edge. The floor shader
+`court_<id>_inlay.png`: per material (basalt, bronze, pale stone, joints) the signed distance to its edge. The floor shader
 turns it into crisp edges close up; in the mip-maps the distances average out, so thin lines fade instead of breaking into
-dashes. Paving joints, cracks and stone tones also sink into one calm tone from about 5 m to 15 m (`calm`), and `cool` pulls
-the paving towards grey, so fighters stand out.
+dashes. Paving joints, cracks and stone tones also sink into one calm tone from about 4 m to 14 m (`calm`). The paving is greyer
+than the walls and its joints are pale mortar, not dark gaps, so fighters stand out.
 
-The compass star is the exception: `env_ground` computes its outline (`star4`), because 1.7 cm texels cannot hold such points.
+The compass star is the exception: the floor shader computes its outline (`star4`), because 1.7 cm texels cannot hold such points.
 
-**Backdrop buildings.** Everything outside the walls uses its own materials, `farwall`, `farplain` and `fartrim`: larger blocks, about
+**Backdrop buildings.** Everything outside the walls uses its own cheap shader (`env_far`) and materials, `farwall`, `farplain` and `fartrim`: larger blocks, about
 half the contrast, mostly plain render. `env_haze` adds air by distance from the *court*, not the camera, so court wall and backdrop
 stay two value bands from any view point.
 
@@ -110,17 +155,42 @@ which needs MSAA (quality 2); other tiers get a plain cut.
 outside, using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
 Bevels are subdivided exactly like the faces beside them; otherwise hairline cracks appear.
 
+**The cistern.** `cistern_parts.py`: arcade walls with voussoirs and engaged columns; lamps, planters, jars, grilles and sluice gates stand in
+the niches; two fountains run down the steps into the basins; the two platform halves have dressed kerbs, and the columns are snapped-off fluted
+drums, round-shouldered on a square plinth that marks the collision box. `BREAKS` lists the flat cleavage planes of each: sloping tops, split-off
+flutes, a wedge out of the side, a slipped upper drum. `broken_drum` cuts the fluted drum by them exactly, so every break is a crisp facet with its own
+normal, texture in metres and a darker tone. Against its box a column falls at most 15 cm short at the top or in the side; at the box corners, which a
+round shaft leaves anyway, up to 22 cm (`check_fit.py`, `BREAK`). Closing that rest needs lower or narrower pillar boxes in `arena_map.gd`. The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
+so they do not shimmer; verdigris, cross straps, a sheen along the bars and the lit water between them keep it metal close up. Where bars get finer than a pixel, every
+pair of them stays on as one broad soft stripe, the colour turns to plain bronze, and a glint of low sky moves along the bars with the viewer. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside stand a
+broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`).
+
 **Light.** The sun and its shadows are real time. Sky occlusion, one sun bounce and lamp light are baked with Cycles into
-vertex colours (floor: `court_lab_light.png`). Channels: `r` open sky, `g` bounce, `b` lamp, `a` tone of the piece;
+vertex colours (floor: `<court>_light.png`). Channels: `r` open sky, `g` bounce, `b` lamp, `a` tone of the piece;
 `UV2.x` is sway or foam weight (2 = spray card),
 `UV2.y` the position across running water or the tint of a leaf card. Because the channels are separate, each theme tints them at run time.
 
 **Shadows.** Detail meshes cast none. `shadow__shadow` (shadow only) casts for the whole court,
 and for the tall things on the west side (`k.casters`: water tower, cypresses, pines), whose long shadows cross the open floor. The
-light bake leaves those out.
+light bake leaves those out. A stand-in must lie *behind* the surface it stands for: the near shadow split has so little bias that 6 cm in front
+turns a whole sunlit wall dark as the camera comes within 9 m, while the far split hides it. `check_fit.py` traces the sun ray from every sunlit
+surface and fails above 1 %; what remains is on hidden contact faces between blocks.
+
+**Shadow edges.** `shadow_blur` stays near two shadow texels. The engine spreads the same few samples over a wider blur with a dither pattern, which shows
+as grain on the niche backs; a softer edge is not worth it.
 
 **Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
 `sky_share`) and `shadow_fill`, light scattered inside the court. Dusk target: shaded paving about 0.05-0.08 linear in the frame.
+
+**Cheap light.** The environment shaders do their own ambient, fog and highlight. Ambient is a first-order fit of the theme's sky (four
+colours), fog and lamp light are computed per vertex, and the highlight is one short formula. Only bronze still reads the sky cubemap.
+Opaque surfaces are drawn near to far by `render_priority`: court, floor, basins, far buildings, leaves, and the sky dome last, so nothing hidden
+is shaded.
+
+**Storm.** Wet stone darkens and takes a sheen; joints darken half as much as stones, and the paving is lighter and calmer than in the sun
+(`WET_PAVING`: joints fade from 2.5 m instead of 4 m), so dark clothes stay the darkest large shapes. standing water collects where `<court>_tone` alpha is high, rain is one MultiMesh moved in the
+vertex shader, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
+a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.
@@ -131,9 +201,28 @@ optimiser, not of the game: stock boxes with a `StandardMaterial3D` show it too,
 every capture you judge light by. Apple GPUs do not use this driver.
 
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
-either a wall or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on
+either a wall (`<court>_walls`) or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on
 the basin floor instead. Glitter comes from ripple facets that lean towards the sun, grouped by a slow swell: a
 stylisation, since a true mirror shows the sun only when looking west.
 
 **Backdrop.** Mesas are modelled and rendered once with Cycles into sun, ambient and distance passes. Each theme is
-graded from those passes into a 4096 x 512 strip.
+graded from those passes into a 4096 x 512 strip. In the storm (`slate`) all rock has one dark value from rim to horizon, a little paler with distance; only
+its ledges stay as relief, mist takes at most 38 % below 1.7 degrees, and the cloud sea lies lower and darker than at dusk (`sink`), so the mesas
+stand on the ground. If you change the storm sky, repeat its four colours in
+`build_vista.py` (`sky`) and run `--composite` (1 min once the passes are cached).
+
+**Fog on premultiplied cards.** `env_flame` must keep `fog_disabled` and apply `env_fog` itself, scaled by its alpha: engine fog adds its colour to
+a `blend_premul_alpha` card even where alpha is 0 and shows the card as a pale box. `env_flow` and `env_drift` blend with `blend_mix`,
+`env_glow` is opaque; engine fog is right for those.
+
+## Rows for the asset manifest
+
+`docs/ASSET_MANIFEST.md` belongs to another area. When merging, replace its row "Arena (floor, walls, ledges, pool, metal plate)" with these, delete the
+remark "the arena is a clean courtyard block-out with procedural materials", and then delete this section.
+
+| Asset | Origin | Source / generator | Export path | Runtime use | Regenerate |
+|---|---|---|---|---|---|
+| Quarter Court (mesh, baked light, floor maps) | Procedural Blender (bpy 4.5.14) script | `tools/blender_env/build_court.py`, `court_parts.py`, `meshkit.py`, `build_inlay.py` | `game/assets/environment/court_lab.glb`, `game/assets/textures/court_lab_{light,tone,inlay,walls}.png` | `ArenaView` | `tools/blender_env/build_court.sh lab` |
+| Rain cistern (mesh, baked light, floor maps) | Procedural Blender (bpy 4.5.14) script | the same with `cistern_parts.py` | `game/assets/environment/court_cistern.glb`, `game/assets/textures/court_cistern_{light,tone,inlay,walls}.png` | `ArenaView` | `tools/blender_env/build_court.sh cistern` |
+| Stone, metal, tile, wood, cloth, leaf, water and cloud textures | Procedural (numpy, scipy) | `tools/textures/*.py` | `game/assets/textures/<set>_{color,detail}.png` and single maps | `env_*` shaders | `"$BPY_PYTHON" tools/textures/build_textures.py` |
+| Backdrop strips (mesas, cloud sea) | Procedural Blender (Cycles) render | `tools/blender_env/build_vista.py` | `game/assets/textures/vista_{dusk,storm}.png` | `ArenaView` sky dome, water | `"$BPY_PYTHON" tools/blender_env/build_vista.py` |

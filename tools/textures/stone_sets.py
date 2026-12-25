@@ -66,11 +66,11 @@ def flagstone():
     tool2 = spectral(n, s + 41, 0.7, 30, 260, aniso=(6.0, 1.0))
     t = np.where(r.random(k)[ids] < 0.5, tool, tool2) * smooth(0.45, 0.9, r.random(k))[ids]
     grit = spectral(n, s + 44, 0.7, 60, 600)
-    h = top * (0.013 + lift[ids] * 0.0011 + (U * tx[ids] + V * ty[ids]) * 0.0010) + skin * (0.35 + 0.65 * top)
+    h = top * (0.010 + lift[ids] * 0.0011 + (U * tx[ids] + V * ty[ids]) * 0.0010) + skin * (0.35 + 0.65 * top)
     h += (t - 0.3) * 0.0011 * top - crack * 0.0035 * top + (1 - top) * (grit - 0.5) * 0.004
     h -= chip * 0.0055 * top
     # worn, slightly rounded arris
-    h -= 0.0028 * (1 - smooth(0.012, 0.06, d)) * top
+    h -= 0.0022 * (1 - smooth(0.012, 0.06, d)) * top
     ao = ao_from_height(h, M, (0.006, 0.018, 0.05), 1.2)
 
     alb = LIME[None, None] * (0.80 + 0.34 * tone[ids])[..., None]
@@ -81,7 +81,7 @@ def flagstone():
     alb *= (0.90 + 0.20 * mid)[..., None] * (0.93 + 0.14 * fine)[..., None]
     # rusty iron staining drifting through the bedding, fossil-pale flecks
     iron = smooth(0.60, 0.85, spectral(n, s + 63, 2.0, 2, 60)) * smooth(0.3, 0.9, r.random(k))[ids]
-    alb = lerp(alb, alb * np.array([1.12, 0.86, 0.60]), (iron * 0.55)[..., None])
+    alb = lerp(alb, alb * np.array([1.08, 0.90, 0.72]), (iron * 0.40)[..., None])
     flecks = smooth(0.74, 0.82, spectral(n, s + 66, 0.8, 80, 420))
     alb = lerp(alb, LIME * 1.35, (flecks * 0.30)[..., None])
     # edges: pale worn arrises and spalls, grime creeping in from the joint
@@ -89,17 +89,20 @@ def flagstone():
     edge = 1 - smooth(0.010, 0.045, d)
     alb *= (1 + 0.20 * edge * top * smooth(0.4, 0.7, mid))[..., None]
     grime = (1 - smooth(0.0, 0.11, d)) * smooth(0.35, 0.75, spectral(n, s + 70, 1.8, 3, 60))
-    alb *= (1 - 0.40 * grime)[..., None]
+    alb *= (1 - 0.20 * grime)[..., None]
     alb *= (1 - 0.45 * pits * 0.7)[..., None]
-    dirt = to_lin(srgb("5A4F40")) * (0.62 + 0.55 * grit[..., None])
+    # joints are filled with a grey lime mortar a step below the stone: they draw the slabs without netting the whole court
+    dirt = to_lin(srgb("8B8478")) * (0.72 + 0.40 * grit[..., None])
     alb = lerp(dirt, alb, top[..., None])
-    alb = lerp(alb, dirt * 0.5, (crack * 0.7)[..., None])
+    alb = lerp(alb, dirt * 0.45, (crack * 0.6)[..., None])
     moss = (1 - smooth(0.004, 0.035, d)) * smooth(0.62, 0.80, spectral(n, s + 80, 1.9, 2, 70))
-    mossc = to_lin(srgb("5C6444")) * (0.5 + 0.7 * grit[..., None])
-    alb = lerp(alb, mossc, (moss * 0.75)[..., None])
+    mossc = to_lin(srgb("6A6E58")) * (0.6 + 0.6 * grit[..., None])
+    alb = lerp(alb, mossc, (moss * 0.45)[..., None])
     h += moss * grit * 0.004
     rough = 0.80 - 0.16 * smooth(0.4, 0.8, broad) * top + 0.10 * (1 - top) + 0.10 * (fine - 0.5) + 0.1 * moss
-    save_set("flagstone", alb, h, ao, rough, ident[ids], M, hq=True)
+    # greyer than the walls, so skin, cloth and effects stand out against it
+    alb = lerp(alb, (alb @ np.array([0.30, 0.59, 0.11]))[..., None] * np.array([1.02, 1.0, 0.98]), 0.80)
+    save_set("flagstone", alb, h, ao, rough, ident[ids], M)
 
 
 def drywall():
@@ -142,7 +145,42 @@ def drywall():
     lich = smooth(0.70, 0.80, spectral(n, s + 81, 1.5, 6, 160)) * top
     alb = lerp(alb, to_lin(srgb("8E8C6E")) * (0.8 + 0.4 * fine[..., None]), (lich * 0.45)[..., None])
     rough = 0.90 - 0.10 * band + 0.06 * (fine - 0.5)
-    save_set("drywall", alb, h, ao, rough, ident[ids], M, hq=True)
+    # light finds its way into the open joints, otherwise the wall turns into a black grid
+    alb = lerp(alb, LIME * 0.52, (0.36 * (1 - smooth(0.35, 0.85, ao)))[..., None]); ao = lerp(ao, 1.0, 0.36)
+    save_set("drywall", alb, h, ao, rough, ident[ids], M)
+
+
+def ashlar():
+    """Big coursed blocks of a reservoir wall, 4 m tile: tight joints, water-worn arrises, punched faces, lime sweat and old runs."""
+    M, n, s = 4.0, N, 1900
+    rows = np.array([0.50, 0.42, 0.54, 0.46, 0.38, 0.52, 0.44, 0.50])
+    rows *= M / rows.sum()
+    rm = courses(rows, M, 0.80, 1.45, s)
+    ids, d, U, V = rect_fields(n, M, rm, s, wobble=0.004, corner=(0.012, 0.035))
+    r = rng(s + 50)
+    k = len(rm)
+    ident, tone, warmth, lift = r.random(k), r.random(k), r.random(k), r.normal(0, 1, k)
+    chip = _chips(d, s + 11, 0.060, M, 0.10)
+    top = smooth(0.0035, 0.018, d)
+    skin, broad, mid, fine, pits = _surface(n, s + 20, M)
+    punch = spectral(n, s + 40, 0.9, 40, 260, aniso=(1.6, 1.0))
+    eaten = smooth(0.55, 0.80, spectral(n, s + 42, 1.9, 3, 70)) * smooth(-0.2, 0.9, V)      # the lower half of a block weathers back
+    h = top * (0.016 + lift[ids] * 0.0022) + skin * 0.9 + (punch - 0.5) * 0.0042 * top - eaten * 0.006 * top * (0.5 + 0.8 * mid) - chip * 0.009 * top
+    h -= 0.0040 * (1 - smooth(0.010, 0.060, d)) * top
+    ao = ao_from_height(h, M, (0.008, 0.024, 0.06), 1.05)
+    alb = LIME * 0.94 * (0.80 + 0.32 * tone[ids])[..., None]
+    alb = alb * lerp(np.array([0.92, 0.985, 1.05]), np.array([1.05, 1.0, 0.91]), warmth[ids][..., None])
+    strata = spectral(n, s + 60, 1.7, 2, 90, aniso=(1.0, 3.5))
+    alb *= (0.84 + 0.32 * strata)[..., None] * (0.91 + 0.18 * mid)[..., None] * (0.94 + 0.12 * fine)[..., None]
+    alb *= (1 - 0.22 * eaten - 0.30 * pits)[..., None]
+    sweat = smooth(0.58, 0.80, spectral(n, s + 70, 1.6, 2, 110, aniso=(4.5, 1.0)))      # lime carried out of the joints
+    alb = lerp(alb, to_lin(srgb("CBC3AE")) * (0.80 + 0.35 * mid)[..., None], (sweat * 0.42 * top)[..., None])
+    arris = (1 - smooth(0.014, 0.045, d)) * top
+    alb *= (1 + 0.16 * arris * smooth(0.35, 0.7, mid))[..., None]
+    joint = to_lin(srgb("6E6657")) * (0.60 + 0.55 * fine[..., None])
+    alb = lerp(joint, alb, top[..., None])
+    rough = 0.86 - 0.10 * broad + 0.06 * (fine - 0.5) - 0.06 * sweat
+    save_set("ashlar", alb, h, ao, rough, ident[ids], M)
 
 
 def dressed():
