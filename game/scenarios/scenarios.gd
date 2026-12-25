@@ -2,7 +2,17 @@ class_name Scenarios
 extends RefCounted
 ## Resettable lab scenarios. Practice scenarios grant a temporary "practice kit"
 ## so every interaction can be tried; Free Spar uses the techniques the player
-## has actually unlocked through mastery challenges (Progression).
+## has actually unlocked through mastery challenges (Progression). Lessons and duels
+## (TrainingPath) use the same dictionaries and build(); path_items() lists them all in order.
+## Optional keys: arena ("lab" | "cistern"), theme (ArenaView theme id), duel {rival, level},
+## steps (LessonTracker).
+
+## Free Spar's all-round partner (same keys as Rivals minds).
+const SPAR_MIND := {"aggression": 0.6, "counter": 0.7, "reaction": 0.28, "lapse": 0.15, "punish": 0.4,
+	"range": [5.5, 9.0], "tempo": 1.6, "patience": 0.45, "risk": 0.6, "combo": 0.4, "restless": 0.6, "tell": 1.0,
+	"plays": {"stone": 3.0, "heave": 1.6, "seize": 2.0, "flare": 2.4, "blaze": 1.4, "melt": 2.2, "absorb": 1.0},
+	"answers": {"redirect": 2.5, "block": 2.5, "dodge": 1.5}, "waves": {"draw": 5.0, "wall": 2.0, "dodge": 0.6},
+	"close": 0.7, "openings": 0.7}
 
 const LIST: Array[Dictionary] = [
 	{"id": "molten_exchange", "group": "Flagship", "title": "Molten Exchange",
@@ -14,7 +24,7 @@ const LIST: Array[Dictionary] = [
 		"subtitle": "Full sparring partner (earth + fire). Uses your unlocked techniques.",
 		"objective": "Spar. Your kit = techniques you've mastered.",
 		"player": {"element": 0, "kit": "progress"},
-		"opponent": {"kit": {"heat_draw": true}, "elements": [0, 2], "ai": {"aggression": 0.6, "counter": 0.7}}},
+		"opponent": {"kit": {"heat_draw": true, "magma": true}, "elements": [0, 2], "ai": SPAR_MIND}},
 	{"id": "stone_rain", "group": "Drills", "title": "Stone Rain",
 		"subtitle": "Stones on a rhythm: sidestep, guard, time an Earth guard to send them back.",
 		"objective": "EVADE + direction, hold GUARD, or tap GUARD just before impact (Earth) to redirect",
@@ -74,11 +84,29 @@ static func get_def(id: String) -> Dictionary:
 	for s in LIST:
 		if s.id == id:
 			return s
-	return LIST[0]
+	var p := TrainingPath.find(id)
+	return p if not p.is_empty() else LIST[0]
+
+
+## The training path in order: {id, title, subtitle, kind: lesson|trial|duel, element,
+## state: locked|open|done, medal: ""|bronze|silver|gold, chapter, chapter_title}.
+static func path_items(progress: Progression) -> Array[Dictionary]:
+	return TrainingPath.items(progress)
 
 
 static func practice_items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var next := TrainingPath.next_open(progress)
+	if next != "":
+		out.append({"id": "__next", "title": "Training path · Continue", "subtitle": "Next: %s" % get_def(next).title, "locked": false})
+	for it in path_items(progress):
+		if it.kind == "trial":
+			continue                  # listed with its drill below
+		var mark := {"gold": "● ", "silver": "◐ ", "bronze": "○ "}.get(it.medal, "✓ " if it.state == "done" else "") as String
+		out.append({"id": it.id, "title": "%s · %s" % ["Lesson" if it.kind == "lesson" else "Duel", it.title],
+			"subtitle": mark + String(it.subtitle), "locked": it.state == "locked"})
+	out.append({"id": "__difficulty", "title": "Duels · Rival level: %s" % Rivals.LEVEL_NAMES[progress.difficulty],
+		"subtitle": "Tap to change. Relaxed rivals react late and lapse often; gold medals need Standard or higher.", "locked": false})
 	for s in LIST:
 		var sub: String = s.subtitle
 		var ch: Dictionary = s.get("challenge", {})
@@ -92,9 +120,11 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 
 
 ## Builds the world for a scenario. Returns {world, player, opponent, ai_cfg, launcher, def}.
-static func build(id: String, progress: Progression, seed_value: int = 1) -> Dictionary:
+## arena_id overrides the scenario's arena (tests, tuning).
+static func build(id: String, progress: Progression, seed_value: int = 1, arena_id: String = "") -> Dictionary:
 	var d := get_def(id)
 	var w := CombatWorld.new(seed_value)
+	set_arena(w, arena_id if arena_id != "" else String(d.get("arena", "lab")))
 	var pd: Dictionary = d.player
 	var kit: Dictionary
 	if pd.kit is String:
@@ -107,13 +137,19 @@ static func build(id: String, progress: Progression, seed_value: int = 1) -> Dic
 	p.facing = PI
 	var o: ActorState = null
 	var ai_cfg := {}
-	if d.has("opponent"):
+	if d.has("duel"):
+		var level := int(d.duel.level)
+		if level < 0:
+			level = progress.difficulty
+		d = d.duplicate(true)
+		d.duel.level = clampi(level, 0, 2)
+		var rv := Rivals.get_def(d.duel.rival)
+		ai_cfg = Rivals.ai_cfg(d.duel.rival, d.duel.level)
+		o = _add_opponent(w, rv.name, rv.kit, rv.elements)
+	elif d.has("opponent"):
 		var od: Dictionary = d.opponent
-		o = w.add_actor("Rival", w.arena.opponent_spawn, 1, od.kit, int(od.elements[0]))
-		o.elements = [false, false, false, false]
-		for e in od.elements:
-			o.elements[e] = true
-		ai_cfg = (od.ai as Dictionary).duplicate()
+		o = _add_opponent(w, String(od.get("name", "Rival")), od.kit, od.elements)
+		ai_cfg = (od.ai as Dictionary).duplicate(true)
 		ai_cfg["elements"] = od.elements
 	var k := 0
 	for dp in d.get("dummies", []):
@@ -135,3 +171,19 @@ static func build(id: String, progress: Progression, seed_value: int = 1) -> Dic
 		b3.wave_path = PackedVector3Array([lp + Vector3(-0.6, 0, 0), lp + Vector3(0.6, 0, 0.2)])
 	w.take_events()
 	return {"world": w, "player": p, "opponent": o, "ai_cfg": ai_cfg, "launcher": d.get("launcher", {}), "def": d}
+
+
+static func _add_opponent(w: CombatWorld, nm: String, kit: Dictionary, elements: Array) -> ActorState:
+	var o := w.add_actor(nm, w.arena.opponent_spawn, 1, kit, int(elements[0]))
+	o.elements = [false, false, false, false]
+	for e in elements:
+		o.elements[e] = true
+	return o
+
+
+## Swaps the arena of a freshly built world (before anyone is added).
+static func set_arena(w: CombatWorld, arena_id: String) -> void:
+	if arena_id == w.arena.id:
+		return
+	w.arena = ArenaMap.make(arena_id)
+	w.pool.pos = w.arena.pool_centre()

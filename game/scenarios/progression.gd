@@ -1,30 +1,81 @@
 class_name Progression
 extends RefCounted
-## Saved mastery progress: unlocked techniques and completed challenges.
-## user://progress.cfg. "Reset progress" in the pause menu clears it.
+## Saved progress: unlocked techniques, completed challenges, training-path results and the chosen
+## difficulty. user://progress.cfg. "Reset progress" in the pause menu clears it.
+##
+## File format. Section [progress] is version 1 and never changes meaning, so older builds can still
+## read newer files; [path] was added in version 2. A missing or damaged value falls back to its
+## default instead of losing the rest of the save.
 
 const PATH := "user://progress.cfg"
+const VERSION := 2
 const ALL := ["magma", "heat_draw", "lightning", "redirect_current", "glide"]
+const MEDALS := ["", "bronze", "silver", "gold"]   # index = rank
 
 var unlocked := {}
 var done := {}
 var lab_mode := false      # testing: everything unlocked
 var last_scenario := "molten_exchange"
 var path := PATH
+var items := {}            # finished path items (lessons and duels): id -> true
+var medals := {}           # path item id -> best rank 1..3
+var best_time := {}        # path item id -> best seconds
+var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
+
+
+## True inside the test runners (-s res://tests/...).
+static func under_test() -> bool:
+	for a in OS.get_cmdline_args():
+		if a.begins_with("res://tests/"):
+			return true
+	return false
+
+
+## An empty save in a file of its own (one per process: test suites run side by side).
+static func scratch() -> Progression:
+	var pr := Progression.new()
+	pr.path = "user://test_progress_%d.cfg" % OS.get_process_id()
+	return pr
 
 
 static func load_from(p: String = PATH) -> Progression:
 	var pr := Progression.new()
 	pr.path = p
 	var cf := ConfigFile.new()
-	if cf.load(p) == OK:
-		for t in cf.get_value("progress", "unlocked", []):
-			pr.unlocked[t] = true
-		for c in cf.get_value("progress", "done", []):
-			pr.done[c] = true
-		pr.lab_mode = cf.get_value("progress", "lab_mode", false)
-		pr.last_scenario = cf.get_value("progress", "last_scenario", "molten_exchange")
+	if cf.load(p) != OK:
+		return pr
+	for t in _list(cf, "progress", "unlocked"):
+		pr.unlocked[String(t)] = true
+	for c in _list(cf, "progress", "done"):
+		pr.done[String(c)] = true
+	pr.lab_mode = cf.get_value("progress", "lab_mode", false) == true
+	var last: Variant = cf.get_value("progress", "last_scenario", "molten_exchange")
+	if last is String and last != "":
+		pr.last_scenario = last
+	for i in _list(cf, "path", "items"):
+		pr.items[String(i)] = true
+	var md := _dict(cf, "path", "medals")
+	for k in md:
+		if md[k] is int or md[k] is float:
+			pr.medals[String(k)] = clampi(int(md[k]), 0, 3)
+	var bt := _dict(cf, "path", "best_time")
+	for k in bt:
+		if (bt[k] is int or bt[k] is float) and float(bt[k]) > 0.0:
+			pr.best_time[String(k)] = float(bt[k])
+	var df: Variant = cf.get_value("path", "difficulty", 1)
+	if df is int or df is float:
+		pr.difficulty = clampi(int(df), 0, 2)
 	return pr
+
+
+static func _list(cf: ConfigFile, section: String, key: String) -> Array:
+	var v: Variant = cf.get_value(section, key, [])
+	return v if v is Array else []
+
+
+static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
+	var v: Variant = cf.get_value(section, key, {})
+	return v if v is Dictionary else {}
 
 
 func save() -> void:
@@ -33,12 +84,20 @@ func save() -> void:
 	cf.set_value("progress", "done", done.keys())
 	cf.set_value("progress", "lab_mode", lab_mode)
 	cf.set_value("progress", "last_scenario", last_scenario)
+	cf.set_value("path", "version", VERSION)
+	cf.set_value("path", "items", items.keys())
+	cf.set_value("path", "medals", medals)
+	cf.set_value("path", "best_time", best_time)
+	cf.set_value("path", "difficulty", difficulty)
 	cf.save(path)
 
 
 func reset() -> void:
 	unlocked.clear()
 	done.clear()
+	items.clear()
+	medals.clear()
+	best_time.clear()
 	lab_mode = false
 	save()
 
@@ -62,3 +121,21 @@ func complete(challenge_id: String, unlock: String) -> bool:
 	unlocked[unlock] = true
 	save()
 	return fresh
+
+
+## Best medal rank (0 none .. 3 gold) for a path item.
+func medal(item_id: String) -> int:
+	return int(medals.get(item_id, 0))
+
+
+## Records a finished path item. Medals and times only ever improve. Returns true if this was a
+## first completion or a better medal.
+func finish_item(item_id: String, rank: int = 0, secs: float = 0.0) -> bool:
+	var better := not items.has(item_id) or rank > medal(item_id)
+	items[item_id] = true
+	if rank > medal(item_id):
+		medals[item_id] = clampi(rank, 0, 3)
+	if secs > 0.0:
+		best_time[item_id] = minf(float(best_time.get(item_id, INF)), secs)
+	save()
+	return better

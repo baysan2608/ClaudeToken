@@ -9,7 +9,7 @@ extends Control
 ## there they may grow around a rival at sparring range.
 const MIN_MM := 2.0
 const MAX_MM := 4.4
-const MAX_TABLET_MM := 14.5
+const MAX_TABLET_MM := 20.0
 const TABLET_FROM_MM := 100.0        # screen height
 ## Narrowest they get (half width, mm), and a standing fighter's width as a share of its height.
 const MIN_WIDTH_MM := 1.5

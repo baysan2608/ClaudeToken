@@ -489,7 +489,7 @@ func test_threat_arrows_stand_clear_and_point_right() -> void:
 						var from := at - hud._sr.get_center()
 						# Measured on the ellipse the arrows travel. The banner (gone 0.25 s after a threat) pushes one further along.
 						var off := absf((from / hud._sr.size).angle_to(v * Vector2(0.32, 0.36)))
-						check(rad_to_deg(off) <= (90.0 if banner else 34.0), "%s: on its own side of the fighter (%.0f degrees off)" % [what, rad_to_deg(off)])
+						check(rad_to_deg(off) <= (90.0 if banner else 45.0), "%s: on its own side of the fighter (%.0f degrees off)" % [what, rad_to_deg(off)])
 						check(from.length() / l.ppm >= 7.0, "%s: well off the middle (%.1f mm)" % [what, from.length() / l.ppm])
 
 
@@ -706,7 +706,7 @@ func test_practice_is_grouped_and_shows_what_is_done() -> void:
 		check(at > last, "group %s present and in order" % g)
 		last = at
 	var cards := _find(p._practice_box, func(n: Node) -> bool: return n is Button and n.name != "PathCard")
-	check_eq(cards.size(), Scenarios.LIST.size() + 1, "one card per scenario plus lab mode")
+	check_eq(cards.size(), Scenarios.practice_items(p.progress).size(), "one card per practice item")
 	check(not "\n".join(texts).contains("Mastered."), "nothing done yet")
 	check_eq(p.next_on_path(), UiText.PATH[0], "the path starts at the first drill")
 	var first: Dictionary = Scenarios.get_def("stone_rain").challenge

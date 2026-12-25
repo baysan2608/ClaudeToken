@@ -7,6 +7,12 @@ extends RefCounted
 ## cfg keys: aggression 0..1, counter 0..1 (chance to use the best counter),
 ## reaction s, elements Array[int], drill String ("" = free sparring,
 ## "stone_rain", "passive", "lightning"), interval s (drills).
+## A config with "plays" (Rivals.ai_cfg) fights as a character instead: it plans a play from
+## AiPlays, walks to that play's range, commits, sometimes chains, then leaves an opening; it
+## answers threats from its own list and lapses now and then (keys documented in Rivals).
+
+const FIRST_STRIKE := Vector2(1.0, 1.8)    # s after "Fight" (Standard, Expert)
+const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
 var me: ActorState
@@ -30,13 +36,39 @@ var _hold_started := false # tech hold: our technique action has actually begun
 var _hold_from: ActionInst = null  # action that was running when the tech hold was pressed
 var _hold_draw := false    # the tech hold is a heat draw: stand still (_draw_sets_in_time assumes it)
 var _guard_attack := 0     # foe attack instance a guard hold answers (kept up while it charges)
-var _detour := 1.0         # which way round the pool we turn (+1 / -1)
-var _detour_t := 0.0       # > 0 shortly after detouring (probe further: no edge dithering)
 var _await_draw := -1      # wave we decided to draw from, waiting for range
 var _pending_press := ""   # press after an element switch
 var _guard_at := -1.0      # scheduled timed guard press
-var _last_mode := ""
 var debug_state := ""
+var asleep := false        # match intro, KO, result: no clock runs, nothing is planned (GameActivity)
+
+# --- character play (configs with "plays")
+var nav: AiNav
+var plan := ""             # play we are setting up (AiPlays.DEFS)
+var last_play := ""
+var errand := Vector3(INF, 0, 0)   # somewhere to walk to first (a stone, the water's edge)
+var fly_side := 1.0        # which way round the foe an updraft carries us
+var stats := {}            # play / answer -> times used (tests, tuning)
+var _plan_t := 0.0         # seconds spent setting the current plan up
+var _errand_t := 0.0
+var _chain := ""           # queued follow-up
+var _chain_at := 0.0
+var _open_until := 0.0     # defence is down until then (after heavy plays: the punish window)
+var _timed := ""           # answer scheduled for a precise moment: "guard", "attack:<el>", "magma"
+var _timed_body := -1
+var _bolts := {}           # health phase -> true once its lightning is spent
+var _started := 0.0        # when the round began: no strike in the first breath, no bolt as an opener
+var _wall_t := -1e9
+var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
+var _spent := ""           # play in progress: its tempo and opening start when it really ends
+var _draw_floor := 700.0   # keep drawing until the rock is this cool
+var _windup := 0           # foe's throw we answered during its wind-up (attack id)
+var _wind_body := -1       # stone in the foe's hands during a visible wind-up
+var _wind_seen := 0.0      # when that wind-up was first seen
+var _answered_body := -1   # that throw's stone: don't answer it again once it flies
+var _gap := 0              # 1 closing in, -1 backing off, 0 inside the preferred band
+var _foot := "circle"      # footwork mood: "circle", "hold", "in", "out"
+var _foot_t := 0.0
 
 
 func _init(world: CombatWorld, actor: ActorState, config: Dictionary = {}, seed_value: int = 3) -> void:
@@ -44,39 +76,96 @@ func _init(world: CombatWorld, actor: ActorState, config: Dictionary = {}, seed_
 	me = actor
 	cfg.merge(config, true)
 	rng.seed = seed_value
+	nav = AiNav.new(world, actor)
 	_next_attack = 1.5 + rng.randf()
 
 
+## "Fight": a clean slate. Nothing planned, seen or held before now counts, and the first strike of
+## their own comes after a breath the player can use (longer on Relaxed). Answers are not held back.
+func begin_round() -> void:
+	asleep = false
+	_seen.clear()
+	_decided.clear()
+	_bolts.clear()
+	stats.clear()
+	_drop_hold()
+	_hold_started = false
+	_hold_draw = false
+	_pending_press = ""
+	_guard_attack = 0
+	_guard_at = -1.0
+	_await_draw = -1
+	_pour_body = -1
+	_wind_body = -1
+	_answered_body = -1
+	_windup = 0
+	_timed = ""
+	plan = ""
+	last_play = ""
+	errand = Vector3(INF, 0, 0)
+	_chain = ""
+	_spent = ""
+	_end_guard = false
+	_open_until = 0.0
+	_wall_t = -1e9
+	_started = _t
+	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
+
+
 func think(dt: float) -> ActorIntent:
-	_t += dt
 	intent.clear()
+	if asleep:
+		return intent
+	_t += dt
 	var foe := w.get_actor(me.lock_target)
 	if me.health <= 0.0:
 		return intent
 	if me.stun > 0.0:
 		_hold = ""
 		_pending_press = ""
+		_guard_at = -1.0
+		_chain = ""
+		_end_guard = false
+		_windup = 0
+		if _spent != "":
+			_spent = ""               # interrupted: regroup briefly, no opening to pay
+			_next_attack = _t + me.stun + float(cfg.tempo) * 0.35
 		debug_state = "stunned"
 		return intent
+	nav.refresh(foe)
 	_continue_holds(foe)
 	if _pending_press != "":
 		_press(_pending_press)
 		_pending_press = ""
 		return intent
 	if _guard_at >= 0.0 or _hold != "" or _await_draw >= 0:
-		_react_to_threats(foe, true)   # keep perceiving while busy; decide once free
+		# Keep perceiving while busy; decide once free. A character may also bail out of an open
+		# charge or channel to defend itself (guard and evade cancel those by the rules).
+		if _can_bail():
+			if _react_to_threats(foe):
+				_count("bail")
+				return intent
+		else:
+			_react_to_threats(foe, true)
 	if _guard_at >= 0.0:
-		if _t >= _guard_at:
-			_press("guard")
-			_hold = "guard"
-			_hold_until = _t + 0.45
+		if _windup != 0 and foe != null and (foe.action == null or foe.action.attack_id != _windup or foe.action.phase == ActionInst.P.CHARGE) \
+				and _answered_body >= 0 and w.get_body(_answered_body) != null and w.get_body(_answered_body).attack_id == 0:
+			_guard_at = -1.0          # they held it back (or dropped it): don't flinch
+			_answered_body = -1
+			_windup = 0
+		elif _t >= _guard_at:
 			_guard_at = -1.0
-		_move_tactical(foe, 0.0)
+			_do_timed()
+		else:
+			_move_tactical(foe, 0.6)
 		return intent
 	if _hold != "":
 		# No walking while drawing: approaching the foe (and so their wave) can make a draw
 		# that was estimated to set the lava in time arrive too late.
-		_move_tactical(foe, 0.0 if _hold == "tech" and _hold_draw else 0.3)
+		if not me.grounded and _hold == "tech":
+			_fly(foe)
+		else:
+			_move_tactical(foe, 0.0 if _hold == "tech" and _hold_draw else 0.3)
 		return intent
 	if _await_draw >= 0:
 		var wb := w.get_body(_await_draw)
@@ -90,7 +179,7 @@ func think(dt: float) -> ActorIntent:
 			if me.element != Sim.Element.FIRE:
 				intent.element_select = Sim.Element.FIRE
 			return intent
-	if _react_to_threats(foe):
+	if _react_to_threats(foe, _t < _open_until):
 		return intent
 	if foe == null:
 		return intent
@@ -99,7 +188,10 @@ func think(dt: float) -> ActorIntent:
 		return intent
 	if _opportunities(foe):
 		return intent
-	_offense(foe)
+	if cfg.has("plays"):
+		_fight(foe)
+	else:
+		_offense(foe)
 	_move_tactical(foe, 1.0)
 	return intent
 
@@ -123,32 +215,59 @@ func _continue_holds(foe: ActorState) -> void:
 			intent.tech_held = true
 			var b := w.get_body(_hold_body)
 			var act := me.action
-			if not _hold_started and act != null and act != _hold_from and (act.id == "fire_tech" or act.id == "earth_tech"):
+			if not _hold_started and act != null and act != _hold_from and (act.id == "fire_tech" or act.id == "earth_tech" or act.id == "water_tech" or act.id == "air_tech"):
 				_hold_started = true
 			var done := _t >= _hold_until
 			if not _hold_started:
 				# Pressed while busy: the world buffers a press only briefly, so keep pressing
 				# until the technique starts (give up after 1 s or once the target is gone).
-				done = done or _t - _hold_start > 1.0 or b == null or not b.alive
+				done = done or _t - _hold_start > 1.0 or (_hold_body >= 0 and (b == null or not b.alive))
 				intent.tech_pressed = not done
 			elif act == null:
 				done = true
 			elif act.id == "fire_tech" and String(act.data.get("mode", "")) == "DRAW":
 				# Keep drawing until the lava has set (or we can't anymore).
-				if b == null or not b.alive or (b.phase == Sim.Phase.SOLID and b.temp < 700.0) or me.heat_reserve >= Sim.RESERVE_MAX - 5.0 or me.focus < 2.0:
+				if b == null or not b.alive or (b.phase == Sim.Phase.SOLID and b.temp < _draw_floor) or me.heat_reserve >= Sim.RESERVE_MAX - 5.0 or me.focus < 2.0:
 					done = true
-			elif act.id == "earth_tech":
-				done = done or (w.held(me) != null and _t >= _hold_until - 0.0)
+			elif act.id == "fire_tech" and b != null and b.controller == me.id:
+				done = _melt_done(b, foe, done)
 			if done:
 				_hold = ""
-				intent.tech_held = false
-				intent.tech_released = true
+				if _end_guard and act != null:
+					# Guard cancels the draw and keeps the water as a shield; letting the guard go
+					# returns it to the waterskin.
+					_press("guard")
+					_hold = "guard"
+					_hold_until = _t + 0.35
+				else:
+					intent.tech_held = false
+					intent.tech_released = true
+				_end_guard = false
 		"attack":
 			intent.attack_held = true
 			if _t >= _hold_until:
 				_hold = ""
 				intent.attack_held = false
 				intent.attack_released = true
+
+
+## Holding a stone we are melting: let go once it pours well (or no longer can), with the foe in
+## reach of the wave and in sight.
+func _melt_done(b: MatBody, foe: ActorState, timeout: bool) -> bool:
+	if timeout or foe == null:
+		return true
+	var broke := me.focus < Sim.HOLD_UPKEEP_FOCUS * 2.0 + 1.0 and me.heat_reserve < 1.0
+	if b.phase != Sim.Phase.MOLTEN:
+		return broke
+	if b.liquid < 0.96 and not broke:
+		return false
+	var reach := float(Moves.DEFS.pour.base_budget) + float(Moves.DEFS.pour.budget_per_kg) * b.mass
+	return broke or (me.pos.distance_to(foe.pos) < reach and w.los(me.chest(), foe.chest()))
+
+
+func _can_bail() -> bool:
+	return cfg.has("plays") and (_hold == "attack" or (_hold == "tech" and not _hold_draw)) and me.grounded and me.action != null \
+		and me.action.id != "guard" and (me.action.phase == ActionInst.P.CHARGE or me.action.phase == ActionInst.P.CHANNEL)
 
 
 func _press(what: String) -> void:
@@ -215,8 +334,8 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 				continue
 			if _decided.has(key):
 				continue
-			_decided[key] = _choose_wave_response(b, to.length())
-			return _act_on(_decided[key], b)
+			_decided[key] = _choose_wave_response(b, to.length()) if not cfg.has("plays") else _answer_wave(b, to.length())
+			return _act_on(_decided[key], b, to.length() / maxf(b.vel.length(), 1.0))
 		elif b.is_projectile():
 			var rel := me.chest() - b.pos
 			var closing := b.vel.dot(rel.normalized())
@@ -228,17 +347,49 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 			miss.y *= 0.5
 			if miss.length() > 1.6:
 				continue
+			if b.id == _wind_body:
+				_wind_body = -1
+				if not _seen.has(key):
+					_seen[key] = _wind_seen      # seen coming since the wind-up
+			if b.id == _answered_body:
+				_answered_body = -1
+				_windup = 0
+				_decided[key] = "read"   # already answered from its wind-up
 			if not _perceived(key) or stamp_only:
 				continue
 			if _decided.has(key):
 				continue
-			_decided[key] = _choose_projectile_response(b, tti)
+			_decided[key] = _choose_projectile_response(b, tti) if not cfg.has("plays") else _answer_projectile(b, tti)
 			return _act_on(_decided[key], b, tti)
+	# A stone being torn up close by: the wind-up is the telegraph, the flight is too short to react to.
+	if cfg.has("plays") and foe != null and foe.action != null and foe.action.id == "earth_attack" \
+			and foe.action.phase == ActionInst.P.STARTUP and foe.held_body >= 0:
+		var gap := foe.pos.distance_to(me.pos)
+		var key := "wind%d" % foe.action.attack_id
+		_perceived(key)
+		_wind_body = foe.held_body
+		_wind_seen = _seen[key]
+		if gap < 9.0 and _perceived(key) and not stamp_only and not _decided.has(key):
+			var sb := w.get_body(foe.held_body)
+			var tti := maxf(0.0, float(foe.action.def.startup) - foe.action.total) + maxf(0.1, gap - 1.2) / float(foe.action.def.speed)
+			_decided[key] = _answer_projectile(sb, tti)
+			if _decided[key] == "dodge":
+				_drop_hold()
+				_schedule("evade", tti - 0.1)
+			elif _decided[key] != "none":
+				_act_on(_decided[key], sb, tti)
+			else:
+				return false
+			_windup = foe.action.attack_id
+			_answered_body = sb.id
+			return true
 	# Visible lightning charge from the foe.
 	if foe != null and foe.action != null and foe.action.id == "fire_attack" and foe.action.phase == ActionInst.P.CHARGE and foe.has("lightning"):
 		var key := "bolt%d" % foe.action.attack_id
 		if _perceived(key) and not stamp_only and not _decided.has(key):
 			_decided[key] = "bolt"
+			if cfg.has("plays"):
+				return _answer_bolt(foe)
 			if me.surface != "stone":
 				intent.move = Vector3(-1, 0, 0) if me.pos.x > 0.0 else Vector3(1, 0, 0)
 				_press("evade")
@@ -260,6 +411,8 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 			var key := "m%d" % foe.action.attack_id
 			if _perceived(key) and not stamp_only and not _decided.has(key):
 				_decided[key] = "melee"
+				if cfg.has("plays"):
+					return _answer_strike(foe)
 				if rng.randf() < float(cfg.counter):
 					_press("guard")
 					_hold = "guard"
@@ -357,6 +510,8 @@ func _choose_projectile_response(b: MatBody, tti: float) -> String:
 
 func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 	debug_state = decision
+	if decision != "none":
+		_drop_hold()
 	match decision:
 		"draw":
 			if me.pos.distance_to(b.pos) > float(Moves.DEFS.fire_tech.draw_range) - 0.5:
@@ -375,7 +530,8 @@ func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 			if me.element != Sim.Element.EARTH:
 				intent.element_select = Sim.Element.EARTH
 			# Time the guard press so the stone meets the rising wall inside the perfect window.
-			var wall_lead := (1.25 / maxf(b.vel.length(), 1.0))
+			var wall_lead := 1.25 / _speed_of(b)
+			_timed = "guard"
 			_guard_at = _t + maxf(0.0, tti - wall_lead - 0.09 - rng.randf_range(0.0, 0.06))
 			return true
 		"block":
@@ -384,17 +540,443 @@ func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 			_hold_until = _t + tti + 0.25
 			return true
 		"dodge":
-			var side := me.forward().cross(Vector3.UP)
-			if rng.randf() < 0.5:
-				side = -side
-			intent.move = side
-			_press("evade")
+			_sidestep(b.pos)
+			return true
+		"gust", "lash":
+			# Swat the stone: the strike must be active while it is still a few metres out.
+			var el := Sim.Element.AIR if decision == "gust" else Sim.Element.WATER
+			if me.element != el:
+				intent.element_select = el
+			var su := float(Moves.DEFS.air_attack.startup if decision == "gust" else Moves.DEFS.water_attack.startup)
+			_schedule("attack:%d" % el, tti - 2.6 / _speed_of(b) - su)
+			return true
+		"magma":
+			# Catch it: the grip window (0.25 s, 5 m reach) opens after the 0.12 s startup.
+			if me.element != Sim.Element.FIRE:
+				intent.element_select = Sim.Element.FIRE
+			_timed_body = b.id
+			_schedule("magma", tti - 4.2 / _speed_of(b) - float(Moves.DEFS.fire_tech.startup))
+			return true
+		"updraft":
+			fly_side = 1.0 if rng.randf() < 0.5 else -1.0
+			if me.element != Sim.Element.AIR:
+				intent.element_select = Sim.Element.AIR
+			_schedule("lift", tti - 0.35)
 			return true
 	return false
 
 
+## Flight speed of an incoming stone (one still in the thrower's hands: the speed it will leave with).
+func _speed_of(b: MatBody) -> float:
+	return maxf(b.vel.length(), 1.0) if b.attack_id != 0 else float(Moves.DEFS.earth_attack.speed)
+
+
+## A defensive decision replaces the charge or technique in hand.
+func _drop_hold() -> void:
+	if _hold == "":
+		return
+	_hold = ""
+	_end_guard = false
+	_chain = ""
+	intent.attack_held = false
+	intent.attack_released = false
+	intent.tech_held = false
+	intent.tech_released = false
+
+
+## Evade off the line of something coming from `from`, toward the side with room.
+func _sidestep(from: Vector3) -> void:
+	var line := me.pos - from
+	line.y = 0.0
+	var side := (line.normalized() if line.length() > 0.1 else me.forward()).cross(Vector3.UP)
+	var l := nav.room(-side, 3.0)
+	var r := nav.room(side, 3.0)
+	if l > r + 0.3 or (absf(l - r) <= 0.3 and rng.randf() < 0.5):
+		side = -side
+	intent.move = side
+	_press("evade")
+
+
+func _schedule(what: String, delay: float) -> void:
+	_timed = what
+	_guard_at = _t + maxf(0.0, delay + rng.randf_range(-0.03, 0.03) * (2.0 - float(cfg.counter)))
+
+
+## A scheduled answer comes due.
+func _do_timed() -> void:
+	var what := _timed
+	_timed = ""
+	if what.begins_with("attack:"):
+		hold_attack(int(what.substr(7)), 0.05)
+	elif what == "magma":
+		hold_technique(Sim.Element.FIRE, _timed_body, 5.0)
+	elif what == "evade":
+		var foe := w.get_actor(me.lock_target)
+		_sidestep(foe.pos if foe != null else me.pos + me.forward())
+	elif what == "lift":
+		hold_technique(Sim.Element.AIR, -1, 0.7)
+	else:
+		_press("guard")
+		_hold = "guard"
+		_hold_until = _t + 0.45
+
+
+# ------------------------------------------------------------------ character answers
+
+func _count(key: String) -> void:
+	stats[key] = int(stats.get(key, 0)) + 1
+
+
+func _weighted(options: Dictionary) -> String:
+	var sum := 0.0
+	for k in options:
+		sum += float(options[k])
+	if sum <= 0.0:
+		return ""
+	var r := rng.randf() * sum
+	for k in options:
+		r -= float(options[k])
+		if r <= 0.0:
+			return k
+	return options.keys().back()
+
+
+func _answer_projectile(b: MatBody, tti: float) -> String:
+	if rng.randf() < float(cfg.lapse):
+		_count("lapse")
+		return "none"
+	var opts := {}
+	if rng.randf() < float(cfg.counter):
+		for k in cfg.answers:
+			if _can_answer(k, b, tti):
+				opts[k] = cfg.answers[k]
+	# Outside its favourite counters (or when none fits) it just gets out of the way or covers up.
+	var pick := _weighted(opts)
+	if pick == "":
+		pick = "dodge" if rng.randf() < 0.65 else "block"
+	_count(pick)
+	return pick
+
+
+func _can_answer(k: String, b: MatBody, tti: float) -> bool:
+	match k:
+		"redirect":
+			return b.is_stone() and b.mass <= me.max_control_mass and cfg.elements.has(Sim.Element.EARTH) and tti > 0.18
+		"gust":
+			return b.mass < ActAir.LIGHT_MASS and tti > 0.3 and me.focus >= 6.0
+		"lash":
+			return b.mass <= 25.0 and tti > 0.34 and me.focus >= 6.0 and me.water_carried >= 1.0
+		"magma":
+			return b.is_stone() and b.mass <= 25.0 and tti > 0.4 and me.has("magma") and me.focus + me.heat_reserve * 0.1 > 48.0
+	return true
+
+
+func _answer_wave(b: MatBody, dist: float) -> String:
+	if rng.randf() < float(cfg.lapse):
+		_count("lapse")
+		return "none"
+	var opts := {}
+	if rng.randf() < float(cfg.counter):
+		for k in cfg.waves:
+			match String(k):
+				"draw":
+					if me.has("heat_draw") and me.focus >= 10.0 and me.heat_reserve < Sim.RESERVE_MAX - 60.0 \
+							and w.los(me.chest(), b.pos + Vector3(0, 0.3, 0)) and _draw_sets_in_time(b):
+						opts[k] = cfg.waves[k]
+				"wall":
+					if me.focus >= 10.0 and dist > 3.0:
+						opts[k] = cfg.waves[k]
+				"updraft":
+					if me.focus >= 15.0 and me.grounded:
+						opts[k] = cfg.waves[k]
+				_:
+					opts[k] = cfg.waves[k]
+	var pick := _weighted(opts)
+	if pick == "":
+		pick = "dodge"
+	_count("wave_" + pick)
+	return pick
+
+
+func _answer_strike(foe: ActorState) -> bool:
+	if rng.randf() < float(cfg.lapse):
+		_count("lapse")
+		return false
+	_drop_hold()
+	if rng.randf() < float(cfg.close):
+		_count("cover")
+		_press("guard")
+		_hold = "guard"
+		_hold_until = _t + 0.4
+		_guard_attack = foe.action.attack_id
+	else:
+		_count("slip")
+		var away := (me.pos - foe.pos).normalized()
+		var side := away.cross(Vector3.UP) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var d := (away + side * 0.8).normalized()
+		if nav.room(d, 2.5) < 2.0:
+			d = side
+		intent.move = d
+		_press("evade")
+	return true
+
+
+## The foe is charging lightning: get off conductors, then ground it, return it, or break the line.
+func _answer_bolt(foe: ActorState) -> bool:
+	if rng.randf() < float(cfg.lapse):
+		_count("lapse")
+		return false
+	_drop_hold()
+	if Conduction.actor_surface_node(w, me) != "":
+		_count("off_conductor")
+		var out := nav.escape()
+		intent.move = out if out != Vector3.ZERO else (me.pos - foe.pos).normalized()
+		_press("evade")
+		return true
+	if me.has("redirect_current") and rng.randf() < float(cfg.counter) * 0.7:
+		_count("return_bolt")
+		if me.element != Sim.Element.FIRE:
+			intent.element_select = Sim.Element.FIRE
+		# The release can't be seen coming, so this is a read: press as the crackle peaks.
+		_schedule("guard", maxf(0.0, 0.65 - foe.action.total) + rng.randf_range(0.02, 0.3))
+		return true
+	_count("cover")
+	if cfg.elements.has(Sim.Element.EARTH):
+		hold_guard(Sim.Element.EARTH, 0.9)
+	else:
+		_press("guard")
+		_hold = "guard"
+		_hold_until = _t + 0.9
+	_guard_attack = foe.action.attack_id
+	return true
+
+
+# ------------------------------------------------------------------ character offence
+
+## Plan -> walk to its range -> commit -> maybe chain -> leave an opening.
+func _fight(foe: ActorState) -> void:
+	_plan_t += Sim.DT
+	if me.action != null:
+		return
+	var dist := me.pos.distance_to(foe.pos)
+	if _spent != "" and _t >= _next_attack:
+		_after_play(foe, dist)
+	if _spent != "":
+		return
+	if _chain != "":
+		if _t >= _chain_at:
+			var c := _chain
+			_chain = ""
+			if AiPlays.DEFS.has(c) and AiPlays.usable(self, c, foe):
+				_commit(c, foe, dist)
+		return
+	if not me.grounded:
+		return
+	# Nobody swings at a rising or falling fighter: it is wasted and unfair.
+	if foe.stun_kind == "knockdown" or foe.stun_kind == "getup":
+		_next_attack = maxf(_next_attack, _t + 0.35)
+		return
+	_look_for_punish(foe, dist)
+	if plan == "" or not AiPlays.usable(self, plan, foe) or _plan_t > lerpf(2.2, 4.5, float(cfg.patience)):
+		_pick_plan(foe, dist)
+		if plan == "":
+			debug_state = "breathe"
+			return
+	debug_state = "plan " + plan
+	if _t < _next_attack:
+		return
+	var d: Dictionary = AiPlays.DEFS[plan]
+	var r: Array = d.range
+	if dist < float(r[0]) or dist > float(r[1]):
+		return                       # _move_tactical is taking us there
+	if bool(d.get("los", true)) and not w.los(me.chest(), foe.chest()):
+		return
+	_commit(plan, foe, dist)
+
+
+func _commit(id: String, foe: ActorState, dist: float) -> void:
+	errand = Vector3(INF, 0, 0)
+	if not AiPlays.start(self, id, foe):
+		_next_attack = _t + 0.2
+		plan = ""
+		return
+	if errand.x != INF:
+		_errand_t = 2.5              # not there yet: walk first, then try again
+		return
+	debug_state = id
+	_count(id)
+	last_play = id
+	plan = ""
+	_spent = id
+	_next_attack = _t + 0.3
+
+
+## The play is over (its action has ended): chain on, or rest for the character's tempo. Heavy plays
+## that are not chained leave the defence down for a moment: the punish window.
+func _after_play(foe: ActorState, dist: float) -> void:
+	var id := _spent
+	_spent = ""
+	if _chain != "":
+		return
+	# A wall is raised to throw from: what follows it is the point.
+	if rng.randf() < float(cfg.combo) or (id == "wall" and rng.randf() < 0.75):
+		var f := AiPlays.follow_up(self, id, foe, dist)
+		if f != "":
+			_chain = f
+			_chain_at = _t + rng.randf_range(0.05, 0.22)
+			return
+	_next_attack = _t + float(cfg.tempo) * rng.randf_range(0.7, 1.25)
+	if bool(AiPlays.DEFS[id].get("heavy", false)):
+		_open_until = _t + float(cfg.openings) * rng.randf_range(0.8, 1.2)
+		_next_attack = maxf(_next_attack, _open_until + 0.05)
+
+
+func _pick_plan(foe: ActorState, dist: float) -> void:
+	_plan_t = 0.0
+	var opts := {}
+	for id in cfg.plays:
+		if AiPlays.usable(self, id, foe):
+			opts[id] = float(cfg.plays[id]) * AiPlays.fit(self, id, foe, dist)
+	# Patient fighters keep Focus in hand for defence.
+	if me.focus < lerpf(10.0, 34.0, float(cfg.patience)):
+		for id in opts:
+			if float(AiPlays.DEFS[id].focus) > 0.4 * me.focus:
+				opts[id] *= 0.25
+	plan = _weighted(opts)
+
+
+## A visible heavy recovery or stagger is an invitation: react to it (after the usual delay).
+func _look_for_punish(foe: ActorState, dist: float) -> void:
+	var key := ""
+	if foe.stun_kind == "guard_break" or foe.stun_kind == "heavy":
+		key = "open_s%d" % (w.tick / 60)
+	elif foe.action != null and foe.action.phase == ActionInst.P.RECOVERY and (foe.action.heavy or foe.action.id in ["pour", "lightning"]):
+		key = "open%d" % foe.action.attack_id
+	if key == "" or _decided.has(key) or not _perceived(key) or _t < _started + FIRST_STRIKE.x:
+		return
+	_decided[key] = "punish" if rng.randf() < float(cfg.punish) else "skip"
+	if _decided[key] == "punish":
+		_next_attack = minf(_next_attack, _t)
+		_pick_plan(foe, dist)
+
+
+# --- button helpers used by AiPlays
+
+func hold_attack(el: int, secs: float) -> bool:
+	if not _switch_then(el, "attack"):
+		return false
+	_hold = "attack"
+	_hold_until = _t + secs
+	return true
+
+
+func hold_guard(el: int, secs: float) -> bool:
+	if not _switch_then(el, "guard"):
+		return false
+	_hold = "guard"
+	_hold_until = _t + secs
+	return true
+
+
+func hold_technique(el: int, body_id: int, secs: float) -> bool:
+	if not _switch_then(el, "tech"):
+		return false
+	_hold_tech(body_id, secs)
+	_end_guard = false
+	return true
+
+
+func draw_down_to(temp: float) -> bool:
+	_draw_floor = temp
+	return true
+
+
+func hold_ends_in_guard() -> void:
+	_end_guard = true
+
+
+func dash(dir: Vector3) -> void:
+	intent.move = nav.steer(dir)
+	if me.element != Sim.Element.AIR and cfg.elements.has(Sim.Element.AIR):
+		me_select(Sim.Element.AIR)
+	_press("evade")
+
+
+func me_select(el: int) -> void:
+	intent.element_select = el
+
+
+func chain(id: String, delay: float) -> void:
+	_chain = id
+	_chain_at = _t + maxf(0.0, _hold_until - _t if _hold != "" else 0.0) + delay
+
+
+func bolt_phase() -> int:
+	return clampi(int((1.0 - me.health / Sim.HEALTH_MAX) * 3.0), 0, 2)
+
+
+func bolt_used() -> bool:
+	return _bolts.has(bolt_phase()) or _t < _started + NO_BOLT_S
+
+
+## Seconds since the last wall that was raised as a move of its own.
+func since_wall() -> float:
+	return _t - _wall_t
+
+
+func note_wall() -> void:
+	_wall_t = _t
+
+
+func note_bolt() -> void:
+	_bolts[bolt_phase()] = true
+
+
+# --- what is lying around
+
+func pool_distance() -> float:
+	var n := w.arena.nearest_water(me.pos)
+	return Vector2(n.x - me.pos.x, n.z - me.pos.z).length()
+
+
+## A stone worth throwing within r, roughly in front (the technique only reaches into its cone).
+func loose_stone(r: float) -> MatBody:
+	var best: MatBody = null
+	var bd := r
+	for b in w.bodies:
+		if b.alive and b.is_stone() and b.controller < 0 and b.attack_id == 0 and b.form == Sim.Form.CHUNK \
+				and b.phase != Sim.Phase.MOLTEN and b.mass <= me.max_control_mass:
+			var to := b.pos - me.pos
+			to.y = 0.0
+			var d := to.length()
+			if d < bd and (d < 1.0 or to.normalized().dot(me.forward()) > 0.5):
+				bd = d
+				best = b
+	return best
+
+
+## A stone the thermal technique would pick to heat right now, within r (cold, light, in front).
+func meltable(r: float) -> MatBody:
+	var pv := ActFire.preview(w, me, w.aim_dir(me, intent))
+	if String(pv.mode) != "HEAT" or not pv.ok:
+		return null
+	var b := w.get_body(int(pv.body))
+	if b == null or not b.is_stone() or b.mass > 26.0 or b.controller >= 0 or b.attack_id != 0:
+		return null
+	return b if me.pos.distance_to(b.pos) <= r else null
+
+
+func hot_rock(r: float) -> MatBody:
+	var pv := ActFire.preview(w, me, w.aim_dir(me, intent))
+	if String(pv.mode) != "DRAW" or not pv.ok:
+		return null
+	var b := w.get_body(int(pv.body))
+	return b if b != null and b.controller < 0 and me.pos.distance_to(b.pos) <= r else null
+
+
 func _start_draw(b: MatBody) -> void:
 	debug_state = "draw"
+	_draw_floor = 700.0
 	_hold_tech(b.id, 4.0)
 	_hold_draw = true
 	if me.element != Sim.Element.FIRE:
@@ -509,83 +1091,135 @@ func _nearby_rock() -> MatBody:
 	return null
 
 
+# ------------------------------------------------------------------ footwork
+
+## Distance band to stand at: the plan's own range when a strike is due, else the preferred one.
+func _band() -> Vector2:
+	if not cfg.has("plays"):
+		var ag := float(cfg.aggression)
+		return Vector2(6.5 - 2.0 * ag, 11.0 - 2.0 * ag)
+	var pref: Array = cfg.range
+	var band := Vector2(float(pref[0]), float(pref[1]))
+	if plan != "" and _t > _next_attack - 0.5:
+		var r: Array = AiPlays.DEFS[plan].range
+		# Step just inside the play's range: near its far edge when closing, its near edge when backing off.
+		if band.x > float(r[1]) - 0.4:
+			band = Vector2(maxf(float(r[0]), float(r[1]) - 1.6), float(r[1]) - 0.4)
+		elif band.y < float(r[0]) + 0.4:
+			band = Vector2(float(r[0]) + 0.4, float(r[0]) + 2.0)
+	return band
+
+
+## Footwork: hold the right distance, circle with intent, keep the foe in sight, stay on good ground.
+## amount scales the stick (0 = stand still). Walking gaits keep facing the foe; it only runs to
+## close a real gap or to get out of trouble.
 func _move_tactical(foe: ActorState, amount: float) -> void:
 	if foe == null or amount <= 0.0:
 		return
+	var out := nav.escape()
+	if out != Vector3.ZERO:
+		intent.move = out            # standing in something that hurts beats everything else
+		return
+	if errand.x != INF:
+		_errand_t -= Sim.DT
+		nav.allow_wet = cfg.elements.has(Sim.Element.WATER)
+		var there := Vector2(errand.x - me.pos.x, errand.z - me.pos.z).length() < 1.0
+		var hv := nav.toward(errand)
+		nav.allow_wet = false
+		if there or _errand_t <= 0.0:
+			errand = Vector3(INF, 0, 0)
+		else:
+			intent.move = hv * minf(1.0, amount * 1.2)
+			return
 	var to := foe.pos - me.pos
 	to.y = 0
 	var dist := to.length()
 	if dist < 0.01:
 		return
 	var dir := to / dist
-	var side := dir.cross(Vector3.UP) * _strafe
+	var across := dir.cross(Vector3.UP)
+	var band := _band()
 	# Cover between us (arena geometry, not guard walls): side-step toward whichever side
 	# regains sight and don't flip strafe until it does; pushing toward the foe only grinds into the wall.
 	var blind := not w.arena.has_los(me.chest(), foe.chest())
 	if blind:
-		var probe := dir.cross(Vector3.UP) * 2.0
-		var pos_ok := w.arena.has_los(me.chest() + probe, foe.chest())
-		if pos_ok != w.arena.has_los(me.chest() - probe, foe.chest()):
+		var pos_ok := w.arena.has_los(me.chest() + across * 2.0, foe.chest())
+		if pos_ok != w.arena.has_los(me.chest() - across * 2.0, foe.chest()):
 			_strafe = 1.0 if pos_ok else -1.0
-		side = dir.cross(Vector3.UP) * _strafe
-	_strafe_t -= Sim.DT
-	if _strafe_t <= 0.0 and not blind:
-		_strafe_t = rng.randf_range(1.2, 2.8)
-		if rng.randf() < 0.5:
-			_strafe = -_strafe
+			intent.move = nav.steer(across * _strafe) * amount * 0.95
+		else:
+			intent.move = nav.steer(nav.toward(foe.pos)) * amount * 0.95   # deep behind cover: walk round it
+		return
+	_choose_footwork(across, dist, band)
 	var want := Vector3.ZERO
-	var lo := 6.5 - 2.0 * float(cfg.aggression)
-	var hi := 11.0 - 2.0 * float(cfg.aggression)
-	if dist > hi:
-		want = dir
-	elif dist < lo:
-		want = -dir
-	elif not blind and _wet(side, 2.0) and not _wet(-side, 2.0):
-		# Holding range but strafing into the pool: strafe the other way round.
+	var gait := 0.55
+	var side := across * _strafe
+	# Hysteresis on both edges of the band: once closing (or backing off), finish the job.
+	var slack := minf(0.5, (band.y - band.x) * 0.3)
+	if dist > band.y:
+		_gap = 1
+	elif dist < band.x:
+		_gap = -1
+	elif (_gap > 0 and dist < band.y - slack) or (_gap < 0 and dist > band.x + slack):
+		_gap = 0
+	if _gap > 0:
+		want = nav.toward(foe.pos) + side * 0.35
+		# Run to close a real gap, or when a strike is due and strolling isn't getting us there.
+		var due := plan != "" and _t > _next_attack - 0.5 and (float(cfg.get("risk", 0.0)) >= 0.5 or _plan_t > 1.2)
+		gait = 0.95 if dist > band.y + 1.2 or due else 0.58
+	elif _gap < 0:
+		want = -dir + side * 0.45
+		if nav.room(want, 2.5) < 2.2:
+			want = side - dir * 0.2    # backed up against something: slide out along it
+			if nav.room(want, 2.5) < 1.5:
+				_strafe = -_strafe
+				want = -side - dir * 0.2
+		gait = 0.95 if dist < band.x - 1.8 else 0.58
+	else:
+		match _foot:
+			"circle":
+				want = side
+			"in":
+				want = side * 0.7 + dir * 0.7
+			"out":
+				want = side * 0.7 - dir * 0.7
+			_:
+				return                 # stand and watch
+	want = nav.steer(want.normalized())
+	intent.move = want.limit_length(1.0) * gait * amount
+
+
+## Changes mood every second or two: circling, drifting in or out, or planting the feet. Direction
+## only flips with the mood, or when the chosen side runs out of floor.
+func _choose_footwork(across: Vector3, dist: float, band: Vector2) -> void:
+	_strafe_t -= Sim.DT
+	_foot_t -= Sim.DT
+	if _foot_t <= 0.0:
+		var restless := float(cfg.get("restless", 0.75))
+		var r := rng.randf()
+		if r > restless:
+			_foot = "hold"
+			_foot_t = rng.randf_range(0.5, 1.3)
+		else:
+			var mid := (band.x + band.y) * 0.5
+			_foot = "circle" if rng.randf() < 0.55 else ("in" if dist > mid else "out")
+			_foot_t = rng.randf_range(1.0, 2.4)
+			if rng.randf() < 0.35:
+				_strafe = -_strafe
+				_strafe_t = 1.2
+	if _strafe_t <= 0.0 and nav.room(across * _strafe, 2.0) < 1.6 and nav.room(across * -_strafe, 2.0) > 1.6:
 		_strafe = -_strafe
-		_strafe_t = maxf(_strafe_t, 1.2)
-		side = -side
-	want = side if blind else want + side * 0.45
-	# Don't wander into the pool unless chasing: steer round it.
-	want = _around_pool(want)
-	intent.move = want.limit_length(1.0) * amount * (0.55 if dist < hi else 0.9)
+		_strafe_t = 1.5
 
 
-func _around_pool(want: Vector3) -> Vector3:
-	## Turns `want` away from the pool by the smallest angle that keeps the path ahead dry.
-	## It keeps turning the same way round unless the other way is clearly (>= 30 deg) shorter,
-	## and probes further while detouring, so the step can't flip back and forth at the edge
-	## and a foe across the pool is reached by going round it.
-	var reach := 2.0 if _detour_t > 0.0 else 1.5
-	_detour_t -= Sim.DT
-	if want.length() < 0.01 or not _wet(want, reach):
-		return want
-	_detour_t = 1.0
-	var k := _turn_steps(want, _detour, reach)
-	var k_other := _turn_steps(want, -_detour, reach)
-	if k_other + 2 <= k:
-		_detour = -_detour
-		k = k_other
-	if k > 12:
-		return want   # deep in the pool already: just keep going
-	return want.rotated(Vector3.UP, _detour * k * PI / 12.0)
-
-
-func _wet(v: Vector3, reach: float) -> bool:
-	## Do the next `reach` metres along v come within 0.4 m of the pool? (Sampled every
-	## 0.25 m with a margin, so corners aren't cut and momentum doesn't carry us in.)
-	var a := w.arena
-	var n := v.normalized()
-	for k in range(1, int(reach / 0.25) + 1):
-		var p := me.pos + n * (0.25 * k)
-		if p.x > a.pool_min.x - 0.4 and p.x < a.pool_max.x + 0.4 and p.z > a.pool_min.y - 0.4 and p.z < a.pool_max.y + 0.4:
-			return true
-	return false
-
-
-func _turn_steps(v: Vector3, sense: float, reach: float) -> int:
-	## 15 deg steps v must turn (sense +1 / -1) before its path is dry; 13 = no dry heading.
-	for k in range(1, 13):
-		if not _wet(v.rotated(Vector3.UP, sense * k * PI / 12.0), reach):
-			return k
-	return 13
+## Airborne on an updraft: swing round the foe instead of hanging in front of them.
+func _fly(foe: ActorState) -> void:
+	if foe == null:
+		return
+	var to := foe.pos - me.pos
+	to.y = 0.0
+	if to.length() < 0.1:
+		return
+	var dir := to.normalized()
+	var v := dir.cross(Vector3.UP) * fly_side + dir * clampf((to.length() - 4.0) * 0.4, -0.8, 0.8)
+	intent.move = v.normalized()

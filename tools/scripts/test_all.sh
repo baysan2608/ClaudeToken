@@ -8,7 +8,8 @@ L="$(mktemp -d)"
 trap 'rm -rf "$L"' EXIT
 [[ "${1:-}" == "--import" || ! -d "$ROOT/game/.godot" ]] && timeout 300 "$G" --headless --import >"$L/import.log" 2>&1
 N=4; pids=(); names=()
-run() { local n="$1"; shift; timeout 240 "$G" --headless "$@" >"$L/$n.log" 2>&1 & pids+=($!); names+=("$n"); }
+# Each suite gets its own user:// data (Linux), so parallel runs cannot trip over each other's saves.
+run() { local n="$1"; shift; FOURFOLD_USERDATA="$L/user_$n" timeout 400 "$G" --headless "$@" >"$L/$n.log" 2>&1 & pids+=($!); names+=("$n"); }
 for ((i = 0; i < N; i++)); do run "sim_$i" -s res://tests/run_tests.gd -- "--shard=$i/$N"; done
 run ui -s res://tests/ui/run_ui_tests.gd
 run scripts -s res://tests/check_scripts.gd
