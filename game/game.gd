@@ -62,6 +62,7 @@ var _q_steady := 0.0
 var _q_wait := Q_WAIT_S
 var _q_played := 0.0
 var _q_up_at := -1.0         # _q_played at the last step up, -1 = none open
+var _q_warm := -1            # the tier whose pipelines are compiled, -1 = launch
 var _no_input := InputFrame.new()
 var _menu_due := false       # interrupted while the title handed over: open the menu once the court is there
 var _down := {}              # actor id -> seconds spent at 0 HP
@@ -156,9 +157,7 @@ func _ready() -> void:
 	else:
 		load_scenario(start if not with_title else next_up())
 	dev = DevTools.attach(self)
-	# Compile every effect's shaders once, out of sight under the floor, so the first
-	# lava or lightning of a session doesn't hitch or flash unlit.
-	body_views.pool.prewarm(Vector3(0, -6, 0))
+	_warm_up()
 	if with_title:
 		_add_coach()
 		_show_title()
@@ -235,6 +234,8 @@ func load_scenario(id: String) -> void:
 	_teach()
 	if autoplay:
 		autoplay.bind(self)
+	if not _keep_stage and _q_warm >= 0 and _q_warm != quality and not body_views.pool.warming:
+		_warm_up()
 
 
 ## Next round of a duel: a fresh world on the same stage, no rebuilding of views.
@@ -323,16 +324,27 @@ func _refresh_menu() -> void:
 		title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
 
 
-## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching
-## input handling or attack readability.
-func _apply_quality() -> void:
+## Quality tiers trade secondary cost (resolution, shadows, glow) before ever touching input handling or attack
+## readability. Another shadow filter or sample count makes the renderer throw every pipeline away and compile it anew
+## (docs/PERF.md), a stutter of its own: while the court stays (`playing`) only resolution and glow change, which compile
+## nothing. The rest follows with the next court, behind the cover (_warm_up).
+func _apply_quality(playing: bool = false) -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = [0.7, 0.85, 1.0][quality]
-	arena_view.set_quality(quality)
 	if arena_view.env and arena_view.env.environment:
 		arena_view.env.environment.glow_enabled = quality >= 1
+	if playing:
+		return
+	arena_view.set_quality(quality)
 	vp.msaa_3d = Viewport.MSAA_2X if quality >= 2 else Viewport.MSAA_DISABLED
+
+
+## Compiles every effect's shaders out of sight under the floor, so the first lava or lightning doesn't hitch or flash
+## unlit. The fight waits meanwhile.
+func _warm_up() -> void:
+	_q_warm = quality
+	body_views.pool.prewarm(Vector3(0, -6, 0))
 
 
 func _adapt_quality(dt: float) -> void:
@@ -359,7 +371,7 @@ func _adapt_quality(dt: float) -> void:
 			_q_wait = minf(_q_wait * 2.0, Q_WAIT_MAX_S) if _q_up_at >= 0.0 and _q_played - _q_up_at < Q_PROOF_S else Q_WAIT_S
 			_q_up_at = -1.0
 			_q_steady = 0.0
-			_apply_quality()
+			_apply_quality(true)
 			perf.reset_window()
 			print("[quality] stepped down to %d (p95 %.1f ms)" % [quality, st.p95_ms])
 	else:

@@ -1,21 +1,25 @@
 extends SceneTree
 ## What the main thread costs per frame, system by system, over a whole duel (docs/PERF.md):
-##   tools/scripts/godot.sh --headless -s res://dev/bench.gd [-- --runs=5 --seconds=75 --duel=duel_tide@2 --csv=<file>]
+##   tools/scripts/godot.sh --headless -s res://dev/bench.gd [-- --runs=7 --seconds=75 --duel=duel_tide@2 --csv=<file>]
 ## Both fighters are played by the game (rival AI, ScriptedPlayer), with HUD, touch controls, effects, camera and sound;
 ## a robot thumb works the stick and the buttons so the touch controls draw what they would for a player.
 ##
-## The same seeded duel is played in `runs` processes, frame for frame, and every frame counts with its fastest run:
-## what other programs did to one run drops out, what the game does in that frame every time stays. The dummy renderer
-## draws nothing: this is the script and scene cost, without the GPU driver's share.
+## The same seeded duel is played in `runs` processes, frame for frame. What the game does in a frame it does in every run,
+## in the same system; what other programs did to a run hits another frame or another system each time. So a system counts
+## with its fastest run, and a frame is a spike of the game only as far as the systems' fastest runs add up to one
+## ("repeats"). What the fastest whole run took on top is shown beside it ("besides"), with the time the main thread was
+## ready to run but had no core ("no core", Linux only): a frame somebody else interrupted. The dummy renderer draws
+## nothing: this is the script and scene cost, without the GPU driver's share.
 ## "deferred" is what the engine calls at the end of a frame: transform flushes, layout, bones without a script.
 
 const SKIP_S := 1.0              # the first second is loading
 const FRAME_BUDGET := {"mean": 5.0, "p99": 9.0, "max": 16.0}      # ms, docs/PERF.md
+const SPIKE_MS := 8.0            # half a frame: worth a look
 const NOT_THE_GAME := [&"stand-in player"]
 
 var g: Game
 var out := ""                    # this process is one run: write the frames here
-var runs := 5
+var runs := 7
 var seconds := 75.0
 var duel := "duel_tide@2"
 var csv := ""
@@ -24,6 +28,8 @@ var _names: Array[StringName] = []
 var _rows: Array[PackedInt32Array] = []       # per frame: microseconds by system
 var _what: PackedStringArray = []             # per frame: what happened
 var _made: PackedInt32Array = []              # per frame: objects created
+var _waits: PackedInt32Array = []             # per frame: microseconds without a core
+var _wait0 := 0
 var _serial := 0
 var _phase := ""
 var _thumb := -1
@@ -122,11 +128,13 @@ func _frame_begins() -> void:
 	Probe.on = true
 	Probe.take()
 	_serial = _object_serial()
+	_wait0 = _waited()
 	Probe.skip()
 
 
 func _frame_ends() -> void:
 	Probe.lap(&"deferred")
+	_waits.append(_waited() - _wait0)
 	var made := _object_serial() - _serial
 	var got := Probe.take()
 	var row := PackedInt32Array()
@@ -164,6 +172,12 @@ static func _object_serial() -> int:
 	return (RefCounted.new().get_instance_id() & 0x7FFFFFFFFFFFFFFF) >> 24
 
 
+## Microseconds this thread has spent ready to run, waiting for a core (0 where the system does not tell).
+static func _waited() -> int:
+	var f := FileAccess.open("/proc/self/schedstat", FileAccess.READ) if OS.get_name() == "Linux" else null
+	return f.get_line().get_slice(" ", 1).to_int() / 1000 if f != null else 0
+
+
 ## The stick is always being moved a little; every half second a button is pressed.
 func _robot_thumb() -> void:
 	var l := g.hub.touch.get_layout()
@@ -192,7 +206,7 @@ func _touch(i: int, at: Vector2, down: bool) -> void:
 
 func _write() -> void:
 	var f := FileAccess.open(out, FileAccess.WRITE)
-	f.store_var({"names": _names, "rows": _rows, "what": _what, "made": _made,
+	f.store_var({"names": _names, "rows": _rows, "what": _what, "made": _made, "waits": _waits,
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT)})
 
 
@@ -228,58 +242,88 @@ func _report(data: Array[Dictionary]) -> void:
 		for k: StringName in d.names:
 			if not names.has(k) and not NOT_THE_GAME.has(k):
 				names.append(k)
-	var total := PackedFloat64Array()
+	var fastest := PackedFloat64Array()      # per frame: the whole frame in its fastest run
+	var waited := PackedFloat64Array()       # ... and how long that run had no core
+	var over_in: PackedInt32Array = []       # ... and in how many runs it took longer than SPIKE_MS
+	var hurt := 0.0                          # everything beyond that, over all runs, and how much of it was waiting
+	var hurt_waiting := 0.0
+	var hurt_frames := 0
+	var repeats := PackedFloat64Array()      # per frame: the systems' fastest runs added up
 	var by := {}
 	for k in names:
 		by[k] = PackedFloat64Array()
+	var from := int(SKIP_S * 60.0)
 	for i in n:
 		var best := INF
+		var best_wait := 0.0
+		var over := 0
 		var row := {}
 		for d in data:
 			var sum := 0.0
-			var these := {}
 			for k in names:
 				var at: int = d.names.find(k)
 				var v: float = d.rows[i][at] / 1000.0 if at >= 0 and at < d.rows[i].size() else 0.0
-				these[k] = v
 				sum += v
 				row[k] = minf(row.get(k, INF), v)
-			best = minf(best, sum)
-		total.append(best)
+			var wait: float = d.waits[i] / 1000.0
+			if sum < best:
+				best = sum
+				best_wait = wait
+			if sum > SPIKE_MS and i >= from:
+				over += 1
+				hurt += sum
+				hurt_waiting += minf(wait, sum)
+		fastest.append(best)
+		waited.append(best_wait)
+		over_in.append(over)
+		hurt_frames += int(over > 0)
+		var every := 0.0
 		for k in names:
 			by[k].append(row[k])
-	var from := int(SKIP_S * 60.0)
+			every += row[k]
+		repeats.append(every)
 	print("%s, %.0f s, %d runs: ms per frame on the main thread" % [duel, seconds, data.size()])
-	print("  %-10s %7s %7s %7s %7s" % ["system", "mean", "p95", "p99", "max"])
+	print("  %-13s %7s %7s %7s %7s" % ["system", "mean", "p95", "p99", "max"])
 	names.sort_custom(func(a: StringName, b: StringName) -> bool: return _mean(by[a], from) > _mean(by[b], from))
 	for k in names:
 		_line(k, by[k], from)
-	_line(&"all", total, from)
+	_line(&"all, repeats", repeats, from)
+	_line(&"fastest run", fastest, from)
 	var made: PackedInt32Array = data[0].made
 	var sum_made := 0
 	for i in range(from, n):
 		sum_made += made[i]
-	var all := total.slice(from)
+	var all := fastest.slice(from)
 	all.sort()
-	var got := {"mean": _mean(total, from), "p99": all[int(0.99 * (all.size() - 1))], "max": all[-1]}
-	var over: Array = FRAME_BUDGET.keys().filter(func(k: String) -> bool: return got[k] > FRAME_BUDGET[k])
-	print("  budget: mean %.0f, p99 %.0f, no frame over %.0f ms: %s" % [FRAME_BUDGET.mean, FRAME_BUDGET.p99, FRAME_BUDGET.max, "kept" if over.is_empty() else "MISSED (%s)" % ", ".join(over)])
+	var worst := 0.0
+	for i in range(from, n):
+		worst = maxf(worst, repeats[i])
+	# Mean and p99 include whatever else ran on this machine; the spike is the game's own.
+	var got := {"mean": _mean(fastest, from), "p99": all[int(0.99 * (all.size() - 1))], "max": worst}
+	var missed: Array = FRAME_BUDGET.keys().filter(func(k: String) -> bool: return got[k] > FRAME_BUDGET[k])
+	print("  budget: mean %.0f, p99 %.0f, no frame that repeats over %.0f ms: %s" % [FRAME_BUDGET.mean, FRAME_BUDGET.p99, FRAME_BUDGET.max, "kept" if missed.is_empty() else "MISSED (%s)" % ", ".join(missed)])
 	print("  objects made per frame: %.0f; at the end %d objects, %d nodes" % [sum_made / float(n - from), data[0].objects, data[0].nodes])
 	var order := range(from, n)
-	order.sort_custom(func(a: int, b: int) -> bool: return total[a] > total[b])
-	print("  worst frames:")
+	order.sort_custom(func(a: int, b: int) -> bool: return repeats[a] > repeats[b])
+	print("  worst frames that repeat (ms):")
+	print("    %8s %7s %8s %8s   %s" % ["at", "repeats", "besides", "no core", "runs over %.0f ms" % SPIKE_MS])
 	for i: int in order.slice(0, 12):
 		var top := names.duplicate()
 		top.sort_custom(func(a: StringName, b: StringName) -> bool: return by[a][i] > by[b][i])
 		var parts := PackedStringArray()
 		for k: StringName in top.slice(0, 3):
 			parts.append("%s %.1f" % [k, by[k][i]])
-		print("    %6.2f s  %5.1f ms  %-46s %s" % [i / 60.0, total[i], ", ".join(parts), data[0].what[i]])
+		print("    %6.2f s %7.1f %8.1f %8.1f   %d of %d   %-46s %s" % [i / 60.0, repeats[i], fastest[i] - repeats[i], waited[i], over_in[i], data.size(), ", ".join(parts), data[0].what[i]])
+	var real := 0
+	for i in range(from, n):
+		real += int(repeats[i] > SPIKE_MS)
+	print("  %d frames took over %.0f ms in some run; %d of them repeat, the rest are not the game's%s" % [hurt_frames, SPIKE_MS, real,
+		" (no core during %.0f%% of the time of all such frames)" % (100.0 * hurt_waiting / hurt) if hurt_waiting > 0.0 else ""])
 	if csv != "":
 		var f := FileAccess.open(csv, FileAccess.WRITE)
-		f.store_line("frame,total," + ",".join(names) + ",what")
+		f.store_line("frame,repeats,fastest,no core," + ",".join(names) + ",what")
 		for i in n:
-			var cells := PackedStringArray([str(i), "%.3f" % total[i]])
+			var cells := PackedStringArray([str(i), "%.3f" % repeats[i], "%.3f" % fastest[i], "%.3f" % waited[i]])
 			for k in names:
 				cells.append("%.3f" % by[k][i])
 			f.store_line(",".join(cells) + "," + String(data[0].what[i]))
@@ -303,4 +347,4 @@ static func _line(what: StringName, v: PackedFloat64Array, from: int) -> void:
 	var s := v.slice(from)
 	s.sort()
 	var n := s.size()
-	print("  %-10s %7.2f %7.2f %7.2f %7.2f" % [what, _mean(v, from), s[int(0.95 * (n - 1))], s[int(0.99 * (n - 1))], s[n - 1]])
+	print("  %-13s %7.2f %7.2f %7.2f %7.2f" % [what, _mean(v, from), s[int(0.95 * (n - 1))], s[int(0.99 * (n - 1))], s[n - 1]])

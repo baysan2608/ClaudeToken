@@ -1161,7 +1161,19 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 	if b.vel.length() > b.max_speed:
 		b.vel = b.vel.normalized() * b.max_speed
 	var np := b.pos + b.vel * dt
-	var t := arena.segment_hit(b.pos, np, b.radius * 0.8)
+	var bottom := b.radius * (0.25 if b.form == Sim.Form.BLOB else 0.8)
+	# What lies under the body is ground (below), only the sides of a solid stop it.
+	var feet := b.pos.y - bottom
+	var t := arena.segment_hit(b.pos, np, b.radius * 0.8, feet + 0.02)
+	if t == 0.0:
+		# It overlaps a side already, let go or grown there: moved clear of it, or it would hang in the air for good.
+		var out := arena.push_out(Vector3(b.pos.x, feet, b.pos.z), b.radius * 0.8 + 0.01, bottom + b.radius * 0.8, 0.02)
+		out.y = b.pos.y
+		np += out - b.pos
+		t = arena.segment_hit(out, np, b.radius * 0.8, feet + 0.02)
+		b.pos = out
+		if t == 0.0:
+			t = -1.0       # past a corner: nearer to it than the grown box, but clear of the stone itself
 	var hit_wall_body: MatBody = null
 	for w in bodies:
 		if w.alive and w.form == Sim.Form.WALL and w.wall_rise > 0.3 and w != b and point_in_wall(np, w, b.radius * 0.7):
@@ -1180,7 +1192,6 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		_body_impact(b, "wall")
 		b.vel = Vector3(-b.vel.x * 0.15, maxf(b.vel.y, 0.0) * 0.2, -b.vel.z * 0.15)
 	var g := arena.ground_height(np.x, np.z, np.y + 0.3)
-	var bottom := b.radius * (0.25 if b.form == Sim.Form.BLOB else 0.8)
 	if np.y - bottom <= g:
 		np.y = g + bottom
 		if b.vel.y < -2.0 and b.attack_id != 0:

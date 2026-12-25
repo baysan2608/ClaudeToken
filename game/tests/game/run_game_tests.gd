@@ -345,13 +345,20 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	g._q_steady = 0.0
 	_run_at(25.0, 20.0)
 	_must(g.quality == 1, "a device that cannot hold 60 gets the next tier (%d)" % g.quality)
+	# Shadow filter and sample count recompile every pipeline: that waits for the next court.
+	_must(is_equal_approx(root.scaling_3d_scale, 0.85) and root.msaa_3d == Viewport.MSAA_2X and g.arena_view._quality == 2, "at once only in resolution")
+	g.load_scenario("duel_mason")
+	_must(g.quality == 1 and root.msaa_3d == Viewport.MSAA_DISABLED and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up")
+	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
+	g.load_scenario("duel_mason")
+	_must(not g.body_views.pool.warming, "which is not repeated without a change")
 	_run_at(16.6, Game.Q_WAIT_S + 5.0)
 	_must(g.quality == 1, "however smooth it runs then, not during the fight")
 	g.activity.duel.round_no = 2
 	g.reset_round(2)
 	_must(g.quality == 1, "nor at a new round")
 	g.load_scenario("duel_mason")
-	_must(g.quality == 2, "on a new court it tries again")
+	_must(g.quality == 2 and root.msaa_3d == Viewport.MSAA_2X and g.body_views.pool.warming, "on a new court it tries again")
 	_run_at(25.0, 20.0)
 	_must(g.quality == 1, "and gives in again")
 	_run_at(16.6, Game.Q_WAIT_S + 5.0)

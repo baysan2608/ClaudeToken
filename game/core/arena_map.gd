@@ -228,14 +228,16 @@ func push_out(p: Vector3, r: float, h: float = Sim.ACTOR_HEIGHT, step: float = S
 	return out
 
 
-## First hit of segment a->b against solids (inflated by radius). Returns t in 0..1, or -1.
-func segment_hit(a: Vector3, b: Vector3, radius: float = 0.0) -> float:
+## First hit of segment a->b against solids (inflated by radius). Returns t in 0..1, or -1. Solids whose top is below
+## `floor_y` do not count.
+func segment_hit(a: Vector3, b: Vector3, radius: float = 0.0, floor_y: float = -INF) -> float:
 	var best := -1.0
 	var d := b - a
 	var grow := Vector3(radius, radius, radius)
 	# Box around the segment, a little too large: solids outside it are passed over without the exact test.
 	var lo := a.min(b) - grow - Vector3(0.01, 0.01, 0.01)
 	var hi := a.max(b) + grow + Vector3(0.01, 0.01, 0.01)
+	lo.y = maxf(lo.y, floor_y)
 	for i in _mn.size():
 		var mn := _mn[i]
 		if mn.x > hi.x or mn.z > hi.z or mn.y > hi.y:

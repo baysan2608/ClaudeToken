@@ -16,7 +16,7 @@ class GameProbe extends Game:
 		reloads.append(id)
 		_challenge_n = 0
 
-	func _apply_quality() -> void:
+	func _apply_quality(_playing: bool = false) -> void:
 		applied.append(quality)
 
 

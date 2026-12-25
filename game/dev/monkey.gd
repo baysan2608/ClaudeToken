@@ -315,7 +315,7 @@ func _bout_goes_on() -> bool:
 		else:
 			_use_keys()
 	elif d.phase == "result":
-		_press("Again" if rng.randf() < 0.5 else "Next")
+		_press("Next" if rng.randf() < 0.7 else "Again")       # there is no Next after a lost duel
 	elif rng.randf() < 0.3:
 		_tap(_anywhere())
 	return true
@@ -324,6 +324,10 @@ func _bout_goes_on() -> bool:
 func _end_bout() -> void:
 	_bout = false
 	_bout_at = frames + BOUT_EVERY
+	if rng.randf() < 0.35:
+		_did("to the title, and watches")
+		g._quit_to_title()
+		_next = frames + 300
 
 
 ## A button by what it says or by its name; elsewhere on the screen if it is not there yet.

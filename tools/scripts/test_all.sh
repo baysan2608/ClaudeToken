@@ -18,8 +18,9 @@ if [[ "${1:-}" == --job ]]; then
     scripts) a=(-s res://tests/check_scripts.gd) ;;
     *) a=(-s "$(cd "$ROOT/game" && ls tests/*/"$n.gd" | sed 's#^#res://#')") ;;
   esac
-  FOURFOLD_USERDATA="$L/user_$n" timeout 400 "$G" --headless "${a[@]}" >"$L/$n.log" 2>&1
-  echo "$? $((SECONDS - b))" >"$L/$n.rc"
+  TIMEFORMAT='%U %S'
+  { time FOURFOLD_USERDATA="$L/user_$n" timeout 400 "$G" --headless "${a[@]}" >"$L/$n.log" 2>&1; } 2>"$L/$n.cpu"
+  echo "$? $((SECONDS - b)) $(awk '{ printf "%.0f", $1 + $2 }' "$L/$n.cpu")" >"$L/$n.rc"
   exit 0
 fi
 
@@ -37,16 +38,18 @@ names+=(scripts)
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 printf '%s\n' "${names[@]}" | xargs -P "$JOBS" -n 1 "${BASH_SOURCE[0]}" --job "$L"
 
-rc=0
+rc=0; all=0
+printf '%-18s %5s %5s\n' "" time CPU
 for n in "${names[@]}"; do
-  code=255; secs=0
-  [[ -s "$L/$n.rc" ]] && read -r code secs <"$L/$n.rc"
+  code=255; secs=0; cpu=0
+  [[ -s "$L/$n.rc" ]] && read -r code secs cpu <"$L/$n.rc"
+  all=$((all + cpu))
   if [[ "$code" == 0 ]]; then st=ok; else st="FAILED ($code)"; rc=1; fi
   if grep -q "SCRIPT ERROR" "$L/$n.log"; then st="$st, SCRIPT ERRORS"; rc=1; fi
   if grep -q "still in use at exit\|were leaked" "$L/$n.log"; then st="$st, LEAKS AT EXIT"; rc=1; fi
-  printf '%-16s %-10s %3s s  %s\n' "$n" "$st" "$secs" "$(grep -E '[0-9]+ (tests|scripts)|checked|[0-9]+ passed' "$L/$n.log" | tail -1)"
+  printf '%-18s %4s s %4s s  %-8s %s\n' "$n" "$secs" "$cpu" "$st" "$(grep -E '[0-9]+ (tests|scripts)|checked|[0-9]+ passed' "$L/$n.log" | tail -1)"
   [[ "$st" == ok ]] || grep -E -A4 "FAIL|SCRIPT ERROR|at exit|leaked" "$L/$n.log" | head -40
 done
 [[ -n "${KEEP_LOGS:-}" ]] && mkdir -p "$KEEP_LOGS" && cp "$L"/*.log "$KEEP_LOGS"/
-echo "$([[ $rc == 0 ]] && echo "all green" || echo "NOT GREEN") in $SECONDS s"
+echo "$([[ $rc == 0 ]] && echo "all green" || echo "NOT GREEN") in $SECONDS s, $all s of CPU"
 exit $rc
