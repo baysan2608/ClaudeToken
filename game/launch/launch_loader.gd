@@ -5,7 +5,7 @@ extends CanvasLayer
 ##
 ## The order matters, not only the time. Every shader is created first and every mesh after that: the engine's mobile renderer can lock
 ## up for good when a mesh with a new shader arrives while the pipelines of an earlier mesh occupy all worker threads (docs/PERF.md,
-## "The start"). `BAKE_DIR` holds one material per shader for that, and for baking the shaders into the app (tests/ship/shader_bake.gd).
+## "The start"). `BAKE_DIR` holds one material per shader for that, and for baking the shaders into the app (tests/ship/launch_assets.gd).
 
 ## The launch picture, the engine's start colour (project.godot) and the first frame of the title. 8 bits exactly: #17191F.
 const COLOR := Color8(0x17, 0x19, 0x1F)
@@ -161,6 +161,25 @@ func leave(calm: bool) -> void:
 	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(_sheet, "modulate:a", 0.0, FADE_S).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(queue_free)
+
+
+## The same order for a start without a title (captures, benchmarks, stills): compiles every shader and comes back when that is done.
+static func compile_now(tier: int) -> void:
+	if RenderingServer.get_rendering_device() == null:
+		return
+	var held: Array[Resource] = []
+	for f in bake_files(tier):
+		var m := load(f) as ShaderMaterial
+		if m != null and m.shader != null:
+			m.shader.get_rid()
+			held.append(m)
+	var flags: Array[int] = []
+	for i in maxi(OS.get_processor_count(), 1) * 2:
+		flags.append(WorkerThreadPool.add_task(OS.delay_msec.bind(1), true, "launch flag"))
+	for id in flags:
+		while not WorkerThreadPool.is_task_completed(id):
+			OS.delay_msec(2)
+		WorkerThreadPool.wait_for_task_completion(id)
 
 
 ## One material for every shader the court may use at this tier. A shader that comes in two or three weights is only needed in one.

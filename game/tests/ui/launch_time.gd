@@ -38,7 +38,7 @@ func _run() -> void:
 	print("[time] Game._ready done               %6d ms" % (Time.get_ticks_msec() - began))
 	_last = Time.get_ticks_msec()
 	_shot("0")
-	while t_ready < 0 and Time.get_ticks_msec() - began < 120000:
+	while t_ready < 0 and Time.get_ticks_msec() - began < 900000:
 		if real:
 			await RenderingServer.frame_post_draw
 		else:

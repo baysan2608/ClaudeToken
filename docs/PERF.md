@@ -71,7 +71,7 @@ Measured here (busy machine, load 20 to 35; compare the columns, not the numbers
 | Headless: first picture of the title | 2066 ms (together with the court) | 465 to 570 ms |
 | Headless: court there, playable | 2098 ms | 1900 to 2800 ms |
 | Rendered by the CPU, empty shader cache: first picture | never, stood still for ever | 1.3 s |
-| Same: court there / playable | never | 96 s / 226 s, of which 49 s without a new picture |
+| Same: court there / playable | never | 164 s / 310 s, of which 108 s without a new picture |
 
 The last line is the compile time of a software driver; a device with baked shaders skips most of it. The title first costs the whole start nothing or a few
 hundred milliseconds. The longest standstill that is left is building the court in one frame (about 200 ms headless).
@@ -222,6 +222,7 @@ What the start, the tiers and the window shapes need in files that belong to oth
   	var s := get_viewport_rect().size
   	return clampf(FILM_FOV_MAX * 1.333 * s.y / s.x, FILM_FOV_MAX, 110.0)
   ```
-  WAITNOTE
+  Tried in a copy: with both, `WAITING` in `tests/windows/run_windows_tests.gd` shrinks to the title test on `third` (two of the filmed places
+  still put the rival behind the menu there); the threat arrows and the title on `tall` and `half` pass.
 * **`dev/dev_panel.gd`**: build the panel when it is first opened (about 480 ms of CPU here). Store builds already wait for it; builds with the test
   lab pay it at every start.

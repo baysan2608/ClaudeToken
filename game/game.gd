@@ -179,6 +179,7 @@ func _ready() -> void:
 	if in_stages:
 		_launch()
 		return
+	LaunchLoader.compile_now(quality)
 	if with_title and not settings.reduced_motion:
 		activity.start_attract(self)
 	else:
