@@ -57,7 +57,7 @@ void fragment() {
 	float st = floor(age * 45.0);
 	float flick = age < strike ? mix(mix(0.65, 1.0, h11(st * 1.31 + 3.0)), 0.8, steady) : 0.0;
 	flick += age > strike * 0.7 && age < strike * 1.25 ? 0.7 * h11(st + 8.0) * (1.0 - steady) : 0.0;
-	flick *= mix(1.0, 0.38, sqrt(v_c.x));
+	flick *= mix(1.0, 0.24, sqrt(v_c.x));
 	float k = clamp((age - strike) / after, 0.0, 1.0);
 	float bead = smoothstep(k * 1.15 - 0.15, k * 1.15 + 0.1, 0.5 + 0.5 * sin(v_d * 21.0 + v_c.z * 40.0) * sin(v_d * 8.0 + 1.0));
 	float ghost = step(strike, age) * (1.0 - k) * (1.0 - k) * bead * mix(0.8, 0.25, v_c.x);

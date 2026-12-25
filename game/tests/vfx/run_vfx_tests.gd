@@ -217,10 +217,66 @@ func _run() -> void:
 	for t in VfxTextures.BAKED:
 		_check(VfxTextures.tex(t) != null, "baked texture %s loads" % t)
 
+	_heat_and_light(pool)
+
 	pool.queue_free()
 	await process_frame
 	print("vfx: %d passed, %d failed" % [_checks - _fails, _fails])
 	quit(0 if _fails == 0 else 1)
+
+
+## Heat is told by hue at any scene exposure, covers what is behind it, stops at a guard; sudden light obeys the comfort settings.
+func _heat_and_light(pool: VfxPool) -> void:
+	# additive fire bleaches to cream on a sunlit court: everything burning must be able to cover its background
+	for sh in ["fire_jet", "field_flame", "field_spark", "heat_draw", "lightning", "charge_aim"]:
+		var code: String = (load("res://presentation/shaders/%s.gdshader" % sh) as Shader).code
+		_check(code.contains("blend_premul_alpha"), "%s covers its background" % sh)
+		_check(code.contains("expo") or code.contains("vfx_blackbody"), "%s follows the scene exposure" % sh)
+	var m: ShaderMaterial = VfxMaterials.make("fire_jet")
+	VfxMaterials.set_exposure(1.32)
+	_check(absf(float(m.get_shader_parameter("expo")) - 0.92 / 1.32) < 1e-3, "a brighter exposure dims self-lit effects by as much")
+	_check(absf(float(VfxMaterials.make("fire_jet").get_shader_parameter("expo")) - 0.92 / 1.32) < 1e-3, "materials made later get it too")
+	VfxMaterials.set_exposure(0.92)
+	_check(absf(float(m.get_shader_parameter("expo")) - 1.0) < 1e-3, "and it comes back")
+	# the body of a stopped jet ends in front of the guard at every moment of its life
+	var fb: FireBurstFX = pool.get_fx("fire_burst")
+	fb.play(Vector3.ZERO, Vector3.FORWARD, 1.4, 1.0, 0.0, Vector3.BACK)
+	var body: ShaderMaterial = (fb.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override
+	var worst: float = 0.0
+	var was_root: float = 0.0
+	while fb.is_playing():
+		worst = maxf(worst, body.get_shader_parameter("head"))
+		_check(float(body.get_shader_parameter("root")) >= was_root - 1e-4, "the flame lets go of the hand and never returns")
+		was_root = body.get_shader_parameter("root")
+		fb.advance(1.0 / 30.0)
+	_check(worst > 1.0 and worst <= 1.4, "the body of a stopped jet reaches the guard but not through it (%.2f of 1.4 m)" % worst)
+	# comfort: less glare, no flicker, yet the bolt is still drawn
+	var cfg: GameSettings = GameSettings.current()
+	var before: bool = cfg.reduced_motion
+	cfg.reduced_motion = false
+	var la: LightningArcFX = pool.get_fx("lightning_arc")
+	var path := PackedVector3Array([Vector3.ZERO, Vector3(4, 0, 1)])
+	la.strike(path, 5)
+	var bolt: ShaderMaterial = (la.get_node("Bolt") as MeshInstance3D).material_override
+	var full: float = bolt.get_shader_parameter("intensity")
+	_check(float(bolt.get_shader_parameter("steady")) == 0.0, "lightning flickers by default")
+	cfg.reduced_motion = true
+	la.strike(path, 5)
+	_check(VfxMaterials.flash_scale() < 1.0, "comfort setting lowers sudden light")
+	_check(float(bolt.get_shader_parameter("steady")) == 1.0, "no flicker with the comfort setting")
+	var calm: float = bolt.get_shader_parameter("intensity")
+	_check(calm < full and calm > 0.4 * full, "the calm bolt is dimmer but readable")
+	cfg.reduced_motion = before
+	# the trunk is the widest line of a bolt: width sits in the red vertex channel, order in green
+	var cols: PackedColorArray = (la.get_node("Bolt") as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var trunk: float = 0.0
+	var fork: float = 0.0
+	for c in cols:
+		if c.g < 0.1:
+			trunk = maxf(trunk, c.r)
+		else:
+			fork = maxf(fork, c.r)
+	_check(fork > 0.0 and fork < 0.5 * trunk, "forks stay thinner than half the trunk (%.2f / %.2f)" % [fork, trunk])
 
 
 ## Every pose a stone may come to rest in stands on a broad face that holds it, and a heavy stone picks the steadiest.

@@ -139,7 +139,10 @@ func _swap_shaders() -> void:
 		if file.get_extension() != "gdshader" or nm.begins_with("env_"):
 			continue
 		var code := (load(VfxMaterials.SHADER_DIR + file) as Shader).code
-		if blend.search(code) == null:
+		if blend.search(code) == null:                   # opaque matter only hides what is behind it
+			var black := Shader.new()
+			black.code = code.substr(0, code.rfind("}")) + "\tALBEDO = vec3(0.0);\n\tEMISSION = vec3(0.0);\n\tSPECULAR = 0.0;\n}\n"
+			VfxMaterials._shaders[nm] = black
 			continue
 		if not code.contains("void fragment()"):         # variants keep their body in <name>_core.gdshaderinc
 			var core := VfxMaterials.SHADER_DIR + nm.trim_suffix("_lite") + "_core.gdshaderinc"
@@ -155,6 +158,7 @@ func _swap_shaders() -> void:
 
 func _black_stage() -> void:
 	g.arena_view.visible = false
+	(g.hub.target_marker.get_parent() as CanvasLayer).visible = false
 	for v in g.fighters.values():
 		(v as Node3D).visible = false
 	for we in root.find_children("*", "WorldEnvironment", true, false):

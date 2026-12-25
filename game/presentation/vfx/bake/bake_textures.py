@@ -234,64 +234,6 @@ def puff_atlas():
     save("puff", *big)
 
 
-# ---------------------------------------------------------------------------------- flame flipbook
-def flame_book():
-    """8 x 8 flipbook of a 2D buoyant fluid simulation (a fuel puff that ignites, rolls and burns out).
-    R = heat, G = density (flame + soot opacity), B/A = same for a second, mirrored-seed simulation."""
-    n, frames, tile = 192, 64, 128
-    chans = []
-    for v in range(2):
-        rng = np.random.default_rng(500 + v)
-        yy, xx = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
-        u = np.zeros((n, n)); w = np.zeros((n, n)); T = np.zeros((n, n)); D = np.zeros((n, n)); F = np.zeros((n, n))
-        kx = np.fft.fftfreq(n)[None, :]; ky = np.fft.fftfreq(n)[:, None]
-        k2 = kx * kx + ky * ky; k2[0, 0] = 1
-        turb = [fft_noise(n, 510 + v * 10 + i, 2.6, 3, 24) - 0.5 for i in range(2)]
-        for k in range(9):
-            cx, cy = n * 0.5 + rng.normal(0, 13), n * 0.5 + rng.normal(0, 13)
-            F += np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * rng.uniform(7, 14) ** 2))
-        F = np.clip(F, 0, 1.4) * (0.6 + 0.8 * fft_noise(n, 540 + v, 2.0, 4, 40))
-        hs, ds = [], []
-        sub = 6
-        for step in range(frames * sub):
-            t = step / (frames * sub)
-            burn = np.minimum(F, 0.011 * (F > 0.02) * (0.4 + F))
-            F -= burn; T += burn * 7.5; D += burn * 6.0
-            curl = np.gradient(w, axis=1) - np.gradient(u, axis=0)
-            gy, gx = np.gradient(np.abs(curl))
-            l = np.sqrt(gx * gx + gy * gy) + 1e-5
-            u += 0.42 * gy / l * curl; w += -0.42 * gx / l * curl
-            w -= 0.034 * T - 0.002 * D
-            u += turb[0] * 0.045 * T; w += turb[1] * 0.045 * T
-            div_boost = burn * 1.6   # expansion of the ignited gas
-            U, W = np.fft.fft2(u), np.fft.fft2(w)
-            dv = 1j * 2 * np.pi * (kx * U + ky * W) - np.fft.fft2(div_boost)
-            U += 1j * kx * dv / (2 * np.pi * k2); W += 1j * ky * dv / (2 * np.pi * k2)
-            u, w = np.fft.ifft2(U).real * 0.992, np.fft.ifft2(W).real * 0.992
-            m = np.maximum(T, 0) + 0.3 * D + 1e-6   # follow the puff: advect in the frame of the hot gas
-            co = [yy - (w - (w * m).sum() / m.sum()), xx - (u - (u * m).sum() / m.sum())]
-            u, w, T, D, F = [ndi.map_coordinates(q, co, order=1, mode="constant") for q in (u, w, T, D, F)]
-            T = np.maximum(T - 0.0016 - 0.0075 * T, 0); D *= 0.9965
-            if step % sub == sub - 1:
-                hs.append(T.copy()); ds.append(D.copy())
-        hs, ds = np.array(hs), np.array(ds)
-        hs /= np.percentile(hs[hs > 0.05], 97); ds /= np.percentile(ds[ds > 0.05], 90)
-        rr = np.sqrt(((xx / n - 0.5) / 0.47) ** 2 + ((yy / n - 0.5) / 0.47) ** 2)
-        win = smooth(1.0, 0.8, rr)
-        for arr in (hs, ds):
-            book = np.zeros((tile * 8, tile * 8))
-            for f in range(frames):
-                im = np.clip(ndi.zoom(np.clip(arr[f], 0, 1.2) * win, tile / n, order=1), 0, 1)
-                book[(f // 8) * tile:(f // 8 + 1) * tile, (f % 8) * tile:(f % 8 + 1) * tile] = im
-            chans.append(book)
-    save("flame_book", *chans)
-
-
-# ---------------------------------------------------------------------------------- ground marks
-MARKS = ["crack_a", "crack_b", "crater_a", "crater_b", "scorch_a", "scorch_b", "wet_a", "wet_b",
-         "frost_a", "frost_b", "dust_a", "dust_b", "web_a", "web_b", "splat_a", "splat_b"]
-
-
 def _radial_cracks(n, seed, arms, reach, width, rough=0.35, branch=True):
     """Distance-field drawing of fracture lines that wander outward from the impact point."""
     rng = np.random.default_rng(seed)
@@ -459,7 +401,7 @@ def marks():
     save("marks", *big)
 
 
-ALL = {f.__name__: f for f in (lava_crust, rock_detail, water_flow, ice_detail, puff_atlas, flame_book, marks)}
+ALL = {f.__name__: f for f in (lava_crust, rock_detail, water_flow, ice_detail, puff_atlas, marks)}
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
