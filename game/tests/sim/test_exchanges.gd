@@ -267,3 +267,14 @@ func test_no_phrase_is_longer_than_three_plays() -> void:
 		ai._spent = ai._chain
 		ai._chain = ""
 	check(false, "no end to it")
+
+
+## A held heave waits for its target to commit, and may not know of it before it could have been seen.
+func test_a_held_blow_waits_no_shorter_than_eyes_need() -> void:
+	for lv in 3:
+		_setup(F, E, 10.0)
+		var ai := AiBrain.new(h.w, o, Rivals.ai_cfg("mason", lv), 3)
+		check(not ai._committed(p), "standing still is no commitment")
+		h.press(p, "attack")
+		var seen := h.until(func() -> bool: return ai._committed(p), 60) * Sim.DT
+		check(seen >= float(ai.cfg.reaction) - Sim.DT, "level %d: noticed after %.2f s, needs %.2f" % [lv, seen, ai.cfg.reaction])

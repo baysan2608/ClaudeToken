@@ -110,6 +110,6 @@ tests at four device sizes; no real thumb has tried these values yet.
 | 80 | Mason and Vane took 46 s on Standard | Mason from 6.5 to 9.5 m (8 to 11), tempo 1.6 (2.1), less waiting, fewer walls; Vane from 4.6 to 7.4 m, tempo 1.15 (1.3) | Medians 36 and 39 s |
 | 81 | The path went up, down and up | `Rivals.PITCH`: each rival's own lapses, openings and tempo per level | Standard 73, 72, 67, 53, 45 %, Expert 34, 21, 17, 19, 7 % |
 | 82 | Five stones in a row from Vane at somebody who couldn't get out of it | three plays in one phrase at the most (`AiBrain.PHRASE`) | Tested |
-| 83 | A rival holding a heave let go at the first tick of a move it could not have seen yet | it waits for a commitment older than its reaction time | Read in the code; the perception test covers defence only |
+| 83 | A rival holding a heave let go at the first tick of a move it could not have seen yet | it waits for a commitment older than its reaction time | Tested at all three levels |
 | 84 | The Gauntlet on Standard climbed faster than a first run could | four fights on Relaxed, Warden on Standard (was two and three). Points keep the levels' weight, so older bests still compare: a run now earns less per early fight | Plain kit 0 → 13 % cleared, every technique 41 → 44 % (32 runs each) |
 | 85 | On Relaxed Mason, the first of all, was the one the plain kit lost to most (83 % won) | tempo and openings × 1.3 and 1.5, more lapses, on Relaxed only | 97 % of 36 rounds; the wall still shows about once a round |

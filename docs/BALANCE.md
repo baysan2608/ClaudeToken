@@ -214,8 +214,10 @@ A first clear on Standard is possible and rare for the plain kit; it falls at Wa
 2. **Expert favours Fire and Air** (37 and 33 %) over Earth and Water (12 and 13 %): there a rival catches nearly everything that has to fly.
 3. **Expert quick strikes** cannot be answered on sight; 30 % of the damage there has no warning a hand could use.
 4. **The heave** still lands one time in four to five, although it is now aimed ahead and held until its target commits. It earns its place by breaking guards.
-5. **Conduction through water** stays rare; only Warden seeks it.
-6. **Unlike elements in the Gauntlet**: Water clears a Standard run twice as often as Air.
-7. The camera table above was not measured again after the rivals came closer in this pass.
-8. These players are scripts, and they know the rival's beat by skill. Whether 0.40 s after a crackle can be learned by a hand, whether 0.37 s feels like a warning, and whether
+5. **Hammering buttons with all four elements** wins 24 % on Standard (33 % before) but 14 % on Expert (50 rounds each, skill 0.5), more than the plain kit's 3 %: there
+   variety beats care with one element.
+6. **Conduction through water** stays rare; only Warden seeks it.
+7. **Unlike elements in the Gauntlet**: Water clears a Standard run twice as often as Air.
+8. The camera table above was not measured again after the rivals came closer in this pass.
+9. These players are scripts, and they know the rival's beat by skill. Whether 0.40 s after a crackle can be learned by a hand, whether 0.37 s feels like a warning, and whether
    Relaxed is too kind, only people can say.
