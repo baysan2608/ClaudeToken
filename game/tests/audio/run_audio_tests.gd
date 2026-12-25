@@ -1236,6 +1236,9 @@ func test_the_deciding_round_and_the_storm_never_go_slack() -> void:
 func test_every_court_has_its_own_air() -> void:
 	t.check(AmbiencePlaces.court("cistern", "storm") == "cistern_storm" and AmbiencePlaces.court("cistern", "") == "cistern"
 		and AmbiencePlaces.court("lab", "") == "lab" and AmbiencePlaces.court("unknown", "storm") == "lab", "found by arena and theme")
+	t.check(AmbiencePlaces.court("kiln", "night") == "kiln" and AmbiencePlaces.court("lab", "morning") == "lab_morning" and MusicSets.SETS.has(MusicSets.for_place("kiln")), "the yard and the morning too")
+	var yard := AmbienceBed.files_of("kiln")
+	t.check(yard.has("kiln_night") and yard.has("crickets") and yard.has("fire_mouth") and not yard.has("wind_court") and not yard.has("dusk_life"), "fires and a still night in the yard")
 	var rain := AmbienceBed.files_of("cistern_storm")
 	t.check(rain.has("rain_bed") and rain.has("gutter") and rain.has("thunder_1"), "the storm rains")
 	for c: String in ["lab", "cistern"]:
@@ -1251,7 +1254,7 @@ func test_every_court_has_its_own_air() -> void:
 ## Positions belong to what is built: each marked place lies at a mark of the court's model, water at the edge of a pool.
 func test_places_match_the_courts() -> void:
 	for c: String in AmbiencePlaces.COURTS:
-		var arena := "cistern" if c.begins_with("cistern") else "lab"
+		var arena := c.get_slice("_", 0)
 		var scene: Node = (load("res://assets/environment/court_%s.glb" % arena) as PackedScene).instantiate()
 		var marks := {}
 		for n in scene.find_children("mark_*", "", true, false):
@@ -1278,6 +1281,7 @@ func test_places_match_the_courts() -> void:
 
 
 func test_the_air_follows_the_court_and_steps_back() -> void:
+	const HANG := 30.0      # s of wall clock: with every suite running at once on a busy machine reading a court has taken over 8 s
 	var d := _director()
 	d.ambient.set_court("cistern", "storm")
 	d.ambient.set_on(true)
@@ -1285,7 +1289,7 @@ func test_the_air_follows_the_court_and_steps_back() -> void:
 	var step := func() -> bool:
 		a.update(0.05)
 		return a.court == "cistern_storm" and a._fade >= 0.0
-	t.check(await _until(step, 8.0), "the storm fades in")
+	t.check(await _until(step, HANG), "the storm fades in")
 	t.check(a.wind.playing and a.wind.stream.resource_path.ends_with("rain_bed.ogg"), "rain is the bed")
 	var n := 0
 	for e in a.emitters:
@@ -1314,7 +1318,7 @@ func test_the_air_follows_the_court_and_steps_back() -> void:
 	step = func() -> bool:
 		a.update(0.05)
 		return a.court == "lab" and a._fade >= 0.0
-	t.check(await _until(step, 8.0), "and another court replaces it")
+	t.check(await _until(step, HANG), "and another court replaces it")
 	t.check(a.wind.stream.resource_path.ends_with("wind_court.ogg") and not a._streams.has("rain_bed"), "the rain has left memory")
 	a.paused_look = true
 	for i in 60:

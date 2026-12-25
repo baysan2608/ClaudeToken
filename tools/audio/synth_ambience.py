@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The air of the two courts: stereo beds, loops that sit at real places, and rare single events. From scratch, no samples.
+"""The air of the courts: stereo beds, loops that sit at real places, and rare single events. From scratch, no samples.
 
     python3 tools/audio/synth_ambience.py [--only rain_bed flame] [--wav DIR]
 
@@ -163,6 +163,44 @@ def dusk_life():
     return 0.35 * out + 0.9 * wet
 
 
+def kiln_night():
+    """The yard after dark, no wind in it: the kilns draw one slow breath after another, embers tick all round, the night is still."""
+    r = rng("kiln_night")
+    n = ns(37.0)
+    x = np.arange(n) / n
+    breath = 0.5 - 0.5 * np.cos(TAU * 7 * x + 0.6 * np.sin(TAU * 2 * x + 1.0))      # about five seconds a breath, never quite even
+    out = np.zeros((2, n))
+    for ch in range(2):
+        b = np.roll(breath, ch * ns(0.35))
+        draught = S.tv_loop(S.snoise(r, n, S.mprod(S.m_pow(-0.4), S.m_bp(90, 1100, 2))), "bp", 175 * 2 ** (0.75 * b), 1.3, block=256)
+        flue = sum(a * S.norm_std(S.snoise(r, n, S.m_bp(f * 0.97, f * 1.03, 3))) * S.loop_mod(r, n, 0.2, 0.6) for f, a in ((98, 0.5), (147, 0.32), (221, 0.14)))
+        still = S.snoise(r, n, S.mprod(S.m_pow(-0.9), S.m_bp(200, 1600, 1))) * S.loop_mod(r, n, 0.3, 0.3)
+        out[ch] = S.norm_std(draught) * (0.35 + 0.65 * b) + 0.45 * flue * (0.5 + 0.5 * b) + 0.22 * S.norm_std(still)
+    embers = drops(r, n, 5.5, [tick(r, f * 0.7, f * 1.35, 0.0035, 0.0010) for f in np.geomspace(320, 1500, 9)], 0.9, 0.55 + 0.45 * breath)
+    ir = I.room_ir("court")
+    wet = np.stack([cconv(embers[c], ir[c]) for c in range(2)])
+    return out + 0.10 * embers / max(np.std(embers), 1e-9) + 0.20 * wet / max(np.std(wet), 1e-9)
+
+
+def crickets():
+    """Three crickets a long way down the hill, one at a time, with long rests."""
+    r = rng("crickets")
+    n = ns(41.0)
+    t = np.arange(n) / n
+    out = np.zeros((2, n))
+    for f, per_s, at, dur, pan, amp in ((4480, 1.55, 0.04, 0.30, 0.2, 0.7), (4260, 1.32, 0.40, 0.26, 0.85, 0.6), (4850, 1.74, 0.72, 0.22, 0.5, 0.4)):
+        u = (t - at) % 1.0 / dur
+        env = np.where(u < 1, np.sin(np.pi * np.clip(u, 0, 1)) ** 0.6, 0.0)
+        k = round(per_s * n / SR)
+        ph = (k * t) % 1.0      # a chirp is three quick strokes, then a pause
+        stroke = np.where(ph < 0.42, np.clip(np.sin(TAU * ph / 0.28), 0, 1) ** 1.3, 0.0) * np.interp(ph, [0, 0.42], [0.75, 1.0])
+        car = S.snoise(r, n, S.m_bp(f * 0.994, f * 1.006, 3))
+        for ch, w in enumerate((np.cos(pan * np.pi / 2), np.sin(pan * np.pi / 2))):
+            out[ch] += amp * w * S.norm_std(car) * stroke * env
+    ir = I.room_ir("court")
+    return 0.22 * out + 1.0 * np.stack([cconv(out[c], ir[c]) for c in range(2)])
+
+
 # ------------------------------------------------------------------ loops at a place (mono, periodic)
 
 
@@ -216,6 +254,20 @@ def flame():
     buf = np.zeros(n)
     S.crackle(r, buf, S.strat(r, 26, L), 1800, 5200, 0.0008, 0.003, 1.0, 2.0, wrap=True)
     return (body + 0.08 * hiss + 0.5 * buf)[None]
+
+
+def fire_mouth():
+    """In front of a kiln mouth: the draught pulls through the bars in a low flutter, coals tick and settle."""
+    r, L = rng("fire_mouth"), 10.0
+    n = ns(L)
+    fl = np.clip(S.loop_mod(r, n, 4.5, 0.9), 0, 3)
+    body = S.norm_std(S.snoise(r, n, S.mprod(S.m_pow(-0.8), S.m_bp(110, 620, 1)))) * fl ** 1.2
+    pull = S.norm_std(S.tv_loop(S.snoise(r, n, S.m_bp(180, 1400)), "bp", 330 * 2 ** (0.5 * (fl - 1)), 1.6, block=256)) * fl
+    buf = np.zeros(n)
+    S.crackle(r, buf, S.strat(r, 34, L), 900, 3400, 0.0010, 0.0045, 1.0, 2.0, wrap=True)
+    for at in S.strat(r, 3, L):      # a coal drops through
+        S.add_at(buf, tick(r, 240, 780, 0.016, 0.002) * 6.0, ns(at), r.uniform(0.4, 0.8), wrap=True, check=False)
+    return (body + 0.45 * pull + 0.40 * buf)[None]
 
 
 def banner():
@@ -311,6 +363,20 @@ def drip(k):
     return (x + 1.4 * np.convolve(x[:ns(0.4)], ir[:n], "full")[:n] * np.linspace(1, 0, n) ** 1.5)[None]
 
 
+def settle(k):
+    """Fired clay giving way as it cools: a dull knock deep inside a kiln, sometimes a second one after it."""
+    r = rng(f"settle{k}")
+    n = ns(1.6)
+    x = np.zeros(n)
+    f = (188, 226, 164)[k]
+    for at, a in ((0.0, 1.0), *(((0.17, 0.5),) if k != 1 else ())):
+        for m, g, tau in ((1.0, 1.0, 0.055), (2.63, 0.40, 0.026), (4.1, 0.16, 0.014)):
+            S.add_at(x, ping(r, f * m * r.uniform(0.98, 1.02), tau, dur=0.4, soft=0.003), ns(at), a * g, check=False)
+        S.add_at(x, tick(r, 300, 900, 0.012, 0.002) * 3.0, ns(at), 0.3 * a, check=False)
+    ir = I.room_ir("court").mean(axis=0)
+    return (0.5 * x + 1.2 * np.convolve(x[:ns(0.6)], ir[:n], "full")[:n] * np.linspace(1, 0, n))[None]
+
+
 def bird(k):
     """A bird settling for the night, a long way outside: two to four soft sliding notes with the hills in them."""
     r = rng(f"bird{k}")
@@ -330,12 +396,13 @@ def bird(k):
 
 # name -> (render, loop, loudness, quality). Loudness: see docs/AUDIO.md, "The air".
 BEDS = {"wind_court": (wind_court, True, -31.0, 0.0), "air_cistern": (air_cistern, True, -32.0, 0.0), "rain_bed": (rain_bed, True, -29.0, 1.0),
-        "dusk_life": (dusk_life, True, -40.0, 0.0)}
+        "dusk_life": (dusk_life, True, -40.0, 0.0), "kiln_night": (kiln_night, True, -31.5, 0.0), "crickets": (crickets, True, -45.0, 0.0)}
 PLACES = {"spout": (spout, True, -24.0, 1.0), "gutter": (gutter, True, -25.0, 1.0), "lapping": (lapping, True, -27.0, 0.0),
-          "flame": (flame, True, -30.0, 0.0), "banner": (banner, True, -28.0, 0.0), "wheel": (wheel, True, -27.0, 0.0)}
+          "flame": (flame, True, -30.0, 0.0), "fire_mouth": (fire_mouth, True, -28.0, 0.0), "banner": (banner, True, -28.0, 0.0), "wheel": (wheel, True, -27.0, 0.0)}
 EVENTS = {}
 for _k in range(3):
     EVENTS[f"thunder_{_k + 1}"] = ((lambda k=_k: thunder(k)), False, -27.0, 0.0)
+    EVENTS[f"settle_{_k + 1}"] = ((lambda k=_k: settle(k)), False, -31.0, 0.0)
     EVENTS[f"gust_{_k + 1}"] = ((lambda k=_k: gust(k)), False, -29.0, 0.0)
 for _k in range(5):
     EVENTS[f"drip_{_k + 1}"] = ((lambda k=_k: drip(k)), False, -30.0, 1.0)

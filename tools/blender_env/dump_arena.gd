@@ -1,5 +1,5 @@
 extends SceneTree
-## Writes the collision truth of an arena as JSON for build_court.py: dump_arena.gd -- <out.json> [lab|cistern]. Run through build_court.sh.
+## Writes the collision truth of an arena as JSON for build_court.py: dump_arena.gd -- <out.json> [lab|cistern|kiln]. Run through build_court.sh.
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var a := ArenaMap.make(args[1] if args.size() > 1 else "lab")

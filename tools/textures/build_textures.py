@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the Quarter Court textures (deterministic, no inputs, no downloads).
+"""Regenerate the tiling textures of the courts (deterministic, no inputs, no downloads).
 
   python tools/textures/build_textures.py            every tiling set and atlas (about 2 min)
   python tools/textures/build_textures.py flagstone  only the named ones
@@ -14,12 +14,14 @@ import sys
 import tempfile
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kiln_sets as ks
 import metal_cloth_sets as mc
 import stone_sets as st
 import texlib
 
 SETS = {"flagstone": st.flagstone, "drywall": st.drywall, "ashlar": st.ashlar, "dressed": st.dressed, "basalt": st.basalt, "basin": st.basin,
-        "plate": mc.plate, "bronze": mc.bronze, "grunge": mc.grunge, "cloth": mc.cloth, "foliage": mc.foliage, "wood": mc.wood, "clouds": mc.clouds}
+        "plate": mc.plate, "bronze": mc.bronze, "grunge": mc.grunge, "cloth": mc.cloth, "foliage": mc.foliage, "wood": mc.wood, "clouds": mc.clouds,
+        "brick": ks.brick, "yard": ks.yard}
 
 
 def main(args):

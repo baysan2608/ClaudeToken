@@ -5,6 +5,7 @@ render_mode unshaded, shadows_disabled;
 #include "env_common.gdshaderinc"
 
 uniform float power = 1.0;
+uniform float pale = 0.35;      // how far the pane burns out towards white
 
 varying float v_ph;
 
@@ -17,5 +18,5 @@ void fragment() {
 	float core = 0.55 + 0.45 * abs(dot(normalize(NORMAL), VIEW));
 	// Only the hue of the lamp light: how strongly it lights the walls (more in the storm) says nothing about the pane itself.
 	vec3 hue = lamp_color / max(max(lamp_color.r, max(lamp_color.g, lamp_color.b)), 1e-3);
-	ALBEDO = mix(hue, vec3(1.0, 0.86, 0.62), 0.35 * core) * 1.8 * COLOR.a * core * env_flicker(TIME + v_ph) * power;
+	ALBEDO = mix(hue, vec3(1.0, 0.86, 0.62), pale * core) * 1.8 * COLOR.a * core * env_flicker(TIME + v_ph) * power;
 }

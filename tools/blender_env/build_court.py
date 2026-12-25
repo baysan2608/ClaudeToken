@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Build a dressed court mesh from its collision map and bake its light.
 
-  tools/blender_env/build_court.sh [lab|cistern]     dump ArenaMap, build, bake (about 4-8 min on 4 cores)
+  tools/blender_env/build_court.sh [lab|cistern|kiln]     dump ArenaMap, build, bake (about 4-8 min on 4 cores)
   ... --quick      few bake samples; --mesh-only no bake at all (both for layout work); --maps-only repaint the maps from the last bake;
         --keep-light new mesh with the last bake, for small shifts that keep every vertex
-Outputs, with <name> = court_lab or court_cistern:
+Outputs, with <name> = court_lab, court_cistern or court_kiln:
   game/assets/environment/<name>.glb        merged by zone and material
   game/assets/textures/<name>_light.png     floor: R open sky, G sun bounce x 2, B lamp light, A damp
   game/assets/textures/<name>_tone.png      floor: RGB colour multiplier / 2 (wear, dust, moss, broad mottling), A where rain stands first
   game/assets/textures/<name>_walls.png     the four walls as the water mirrors them, one row of 128 px each (north, east, south, west),
                                             u = -16..16 m, 0..5.2 m high: R under open sky, G sunlit, B lamps, A coverage
+The Kiln Yard is only seen at night: there the "sun bounce" pass, channel G everywhere, holds the light of the kiln mouths instead.
 The floor inlay is drawn by build_inlay.py.
 Vertex colours: R sky visibility, G sun bounce x 2, B lamp light, A per-piece tone. UV2.x: sway or foam weight, UV2.y: position across running water (-1..1).
 """
@@ -23,6 +24,7 @@ import bpy
 import numpy as np
 import cistern_parts
 import court_parts as cp
+import kiln_parts
 from meshkit import Kit
 from texlib import ROOT, lerp, norm01, save, smooth, spectral, srgb, to_lin, to_srgb
 from scipy import ndimage as ndi
@@ -34,9 +36,11 @@ ENV_DIR = os.path.join(ROOT, "game", "assets", "environment")
 CACHE = os.path.join(ROOT, "build", "scratch", "bake")      # raw bakes, so the maps can be repainted without baking again
 FLOOR_EXT = 17.0          # the floor maps cover +-17 m
 ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "worn": "A08A58", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
-       "floor": "A89A80", "ashlar": "A2937A", "clay": "9A6A4C", "grate": "2A2A28", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68"}
-NO_BAKE = {"shadow", "lamp"}
-NO_OCCLUDE = {"shadow", "lamp", "flow", "cloth", "foliage"}
+       "floor": "A89A80", "ashlar": "A2937A", "clay": "9A6A4C", "grate": "2A2A28", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68",
+       "brick": "7A4E40", "soot": "3A2E2B", "glaze": "3C5558", "iron": "3E3E42", "yardtop": "9A8C80", "farbrick": "6E4A3E", "farroof": "7A5443"}
+WATTS = {"lamp": 16.0, "flame": 60.0, "kiln": 90.0, "hang": 300.0}      # radiant power of a mark of strength 1; hang: lanterns high over the yard
+NO_BAKE = {"shadow", "lamp", "mouth"}
+NO_OCCLUDE = {"shadow", "lamp", "mouth", "flow", "cloth", "foliage"}
 
 
 def g2b(v):
@@ -144,22 +148,24 @@ def bake_light(kit, marks):
     sun.rotation_euler = Vector((SUN[0], -SUN[2], SUN[1])).to_track_quat("Z", "Y").to_euler(); sun.data.angle = 0.02
     lamps = []
     for kind, p, power in marks.items:
-        if kind not in ("lamp", "flame"):
+        if kind not in WATTS:
             continue
         l = bpy.data.objects.new("l", bpy.data.lights.new("l", "POINT")); bpy.context.collection.objects.link(l)
-        q = p if kind == "lamp" else (p[0], p[1] + 0.25, p[2])
+        q = p if kind != "flame" else (p[0], p[1] + 0.25, p[2])
         l.location = (q[0], -q[2], q[1]); l.data.shadow_soft_size = 0.12
-        l["e"] = (16.0 if kind == "lamp" else 60.0) * power
+        l["e"] = WATTS[kind] * power
+        l["fire"] = kind == "kiln"
         lamps.append(l)
+    kilns = any(l["fire"] for l in lamps)      # a night court: fire light takes the place of the sun
     fr = 256 if QUICK else 1024
     sp = 24 if QUICK else 160
     out, floor = {}, {}
     for name in ("sky", "bounce", "lamp"):
         bg[0].default_value = (1, 1, 1, 1); bg[1].default_value = 1.0 if name == "sky" else 0.0
-        sun.data.energy = math.pi if name == "bounce" else 0.0      # pi: a sun of energy 1 in Godot terms
+        sun.data.energy = math.pi if name == "bounce" and not kilns else 0.0      # pi: a sun of energy 1 in Godot terms
         for l in lamps:
-            l.data.energy = l["e"] if name == "lamp" else 0.0
-        d = name != "bounce"
+            l.data.energy = l["e"] if name == ("bounce" if l["fire"] else "lamp") else 0.0
+        d = name != "bounce" or kilns
         out[name] = bake_image(sc, probe, side, side, sp, d).ravel()[:M]
         floor[name] = bake_image(sc, fl, fr, fr, max(16, sp // 2), d)
         print("baked", name, float(out[name].mean()), float(floor[name].mean()), flush=True)
@@ -205,9 +211,9 @@ def mirror_walls(sc, bg, sun, lamps, marks, hide):
         ch = {}
         for p in ("sky", "sun", "lamp"):
             bg[0].default_value = (1, 1, 1, 1); bg[1].default_value = 1.0 if p == "sky" else 0.0
-            sun.data.energy = math.pi if p == "sun" else 0.0
+            sun.data.energy = math.pi if p == "sun" and not any(l["fire"] for l in lamps) else 0.0
             for l in lamps:
-                l.data.energy = l["e"] if p == "lamp" else 0.0
+                l.data.energy = l["e"] if p == ("sun" if l["fire"] else "lamp") else 0.0
             path = os.path.join(tempfile.mkdtemp(), "w.exr"); r.filepath = path
             bpy.ops.render.render(write_still=True)
             img = bpy.data.images.load(path); a = np.empty(WALL_W * WALL_ROW * 4, np.float32); img.pixels.foreach_get(a); bpy.data.images.remove(img); os.remove(path)
@@ -216,6 +222,9 @@ def mirror_walls(sc, bg, sun, lamps, marks, hide):
         X, Y = np.meshgrid((np.arange(WALL_W) + 0.5) / WALL_W * 32 - 16, (1 - (np.arange(WALL_ROW) + 0.5) / WALL_ROW) * WALL_H)
         for kind, p, power in marks.items:      # the flames themselves
             d = np.array(p) - F.o
+            if kind == "kiln" and -5.0 < d @ F.w < 0.5 and p[1] < 1.6:
+                e = np.exp(-(((X - d @ F.u) / (0.42 * power)) ** 2 + ((Y - p[1]) / (0.50 * power)) ** 2) ** 1.5)
+                ch["sun"] = np.maximum(ch["sun"], e)
             if kind not in ("lamp", "flame") or not -5.0 < d @ F.w < 1.5:
                 continue
             c, hw, hh = (p[1] + (0.30 if kind == "flame" else 0.0), 0.20 if kind == "flame" else 0.09, 0.34 if kind == "flame" else 0.17)
@@ -231,7 +240,7 @@ def floor_maps(A, name, floor):
     n = floor["sky"].shape[0]
     g = (np.arange(n) + 0.5) / n * 2 * FLOOR_EXT - FLOOR_EXT
     Z, X = np.meshgrid(g, g, indexing="ij")
-    raised = ("platform_n", "platform_s", "east_step", "west_step") if A["id"] == "cistern" else ()      # floor material on top
+    raised = ("platform_n", "platform_s", "east_step", "west_step") if A["id"] == "cistern" else ("terrace",) if A["id"] == "kiln" else ()      # floor material on top
     solid = ~floor["mask"]
     for s in A["solids"]:
         if s["name"] not in raised:
@@ -268,6 +277,14 @@ def floor_maps(A, name, floor):
         dp = np.minimum(box_d(p0[0] - 0.46, -5.2, p0[1] - 0.46, p1[1] + 0.46), box_d(5.2, p1[0] + 0.46, p0[1] - 0.46, p1[1] + 0.46))
         dc = np.minimum(box_d(p1[0], A["half_size"], -0.2, 0.2), box_d(-A["half_size"], p0[0], -0.2, 0.2))
         reach = 1.25
+    elif A["id"] == "kiln":
+        # feet and barrows: the rails from gate to gate, the ways to both troughs, the kilns and the forge
+        wear = np.maximum.reduce([1.0 * seg(0, -15.5, 0, 15.5, 1.5), 0.6 * seg(-11.2, -7, -11.2, 7, 0.9), 0.6 * seg(11.8, -7, 11.8, 7, 0.9), 0.55 * seg(0, 0, -11, 7, 1.1), 0.55 * seg(0, 0, 11, -7, 1.1),
+                                  0.5 * seg(-12, -11, 12, -11, 1.2), 0.5 * seg(-12, 11.5, 12, 11.5, 1.2)])
+        inner = A["dry"][0][2]
+        dp = np.minimum(box_d(-p1[0] - 0.32, -inner + 0.32, p0[1] - 0.32, p1[1] + 0.32), box_d(inner - 0.32, p1[0] + 0.32, p0[1] - 0.32, p1[1] + 0.32))
+        dc = np.full_like(X, 9.0)
+        reach = 0.75
     else:
         # feet: the ring, the duel line, the ways to gate, water and deck
         wear = np.maximum.reduce([0.95 * smooth(6.6, 3.2, r + (big - 0.5) * 3), 1.0 * seg(0, -15, 0, 9.5, 1.5), 0.8 * seg(0, 0, 7, -1, 1.2), 0.8 * seg(0, 0, -6, -1, 1.2),
@@ -288,7 +305,18 @@ def floor_maps(A, name, floor):
     c *= (1 + 0.17 * wear)[..., None]
     c = lerp(c, np.array([1.30, 1.16, 0.96]) * (0.62 + 0.30 * fine)[..., None], (np.clip(dust * (0.45 + 0.9 * fine), 0, 1) * 0.30)[..., None])
     moss = smooth(0.35, 0.8, damp) * smooth(0.55, 0.80, fine) * 0.5
-    c = lerp(c, np.array([0.34, 0.42, 0.22]), (moss * 0.6)[..., None])
+    if A["id"] == "kiln":      # no moss here: soot in fans before every fire, ash swept towards the walls
+        fan = np.zeros_like(X)
+        for z in (-8.0, 8.0):
+            fan = np.maximum(fan, np.maximum(smooth(3.4, 0.4, np.hypot(X - z, (Z + 16) * 0.8) + n1), smooth(3.4, 0.4, np.hypot(X - z, (Z - 16) * 0.8) + n1)))
+        for x, r1 in ((-12.6, 2.2), (13.4, 2.8)):
+            fan = np.maximum(fan, smooth(r1, 0.2, np.hypot((X - x), np.maximum(np.abs(Z) - 3.4, 0)) + n1))
+        fan = np.maximum(fan, 0.8 * smooth(0.55, 0.0, box_d(-6.6, -3.0, -3.2, 3.2) + 0.5 * n1) * (np.abs(Z) < 4.2))
+        c = lerp(c, np.array([0.40, 0.37, 0.36]) * (0.8 + 0.4 * fine)[..., None], (np.clip(fan * (0.35 + 0.9 * mid), 0, 1) * 0.62)[..., None])
+        ash = smooth(0.45, 0.85, broad) * (1 - 0.8 * wear)
+        c = lerp(c, np.array([1.22, 1.18, 1.14]), (ash * 0.35)[..., None])
+    else:
+        c = lerp(c, np.array([0.34, 0.42, 0.22]), (moss * 0.6)[..., None])
     stand = np.clip(0.75 * pool + 0.25 * fine - 0.12 * wear, 0, 1)      # rain gathers in these hollows first
     save(name + "_light", np.stack(ch + [damp], -1), hq=True, cutout=False)
     save(name + "_tone", np.concatenate([to_srgb(np.clip(c * 0.5, 0, 1)), stand[..., None]], -1), hq=True, cutout=False)
@@ -306,7 +334,7 @@ def main():
         return
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit, marks = Kit(11), cp.Marks()
-    {"lab": cp.build_lab, "cistern": cistern_parts.build}[A["id"]](kit, marks, A)
+    {"lab": cp.build_lab, "cistern": cistern_parts.build, "kiln": kiln_parts.build}[A["id"]](kit, marks, A)
     tot = {}
     for (z, m), p in kit.parts.items():
         tot[z] = tot.get(z, 0) + sum(len(f) for f in p.f)

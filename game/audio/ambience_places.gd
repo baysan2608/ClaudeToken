@@ -25,6 +25,52 @@ const COURTS := {
 				"at": [Vector3(-30, 9, -26), Vector3(24, 12, -38), Vector3(-36, 6, 12), Vector3(33, 8, 24)]},
 		},
 	},
+	"lab_morning": {      # Vane's hour: more wind and cloth, awake birds, no insects yet
+		"beds": {"wind_court": 2.0},
+		"places": [
+			LAB_SPOUT,
+			{"file": "lapping", "at": Vector3(10.0, 0.1, -1.0), "db": -3.0, "unit": 3.0, "water": true},
+			{"file": "flame", "at": Vector3(13.0, 3.64, -13.0), "db": -2.0, "unit": 3.5, "mark": "flame"},
+			{"file": "banner", "at": Vector3(15.8, 2.2, -8.0), "db": 1.0, "unit": 4.5},
+			{"file": "banner", "at": Vector3(-15.8, 2.2, 8.0), "db": 1.0, "unit": 4.5},
+		],
+		"events": {
+			"vane": {"files": ["vane_creak"], "every": [9.0, 22.0], "at": [Vector3(10.5, 13.7, -31.0)], "db": 4.0, "unit": 26.0, "mark": "rotor"},
+			"bird": {"files": ["bird_1", "bird_2", "bird_3", "bird_4"], "every": [5.0, 15.0], "db": 2.0, "unit": 34.0,
+				"at": [Vector3(-30, 9, -26), Vector3(24, 12, -38), Vector3(-36, 6, 12), Vector3(33, 8, 24)]},
+		},
+	},
+	"lab_storm": {      # no rival waits here in the rain, but the practice page can ask for it
+		"beds": {"rain_bed": 0.0},
+		"places": [
+			LAB_SPOUT,
+			{"file": "gutter", "at": Vector3(-15.8, 0.5, 4.0), "db": 1.0, "unit": 4.5},
+			{"file": "gutter", "at": Vector3(4.0, 0.5, -15.8), "db": 1.0, "unit": 4.5},
+			{"file": "lapping", "at": Vector3(10.0, 0.1, -1.0), "db": 0.0, "unit": 3.0, "water": true},
+			{"file": "flame", "at": Vector3(13.0, 3.64, -13.0), "db": 1.0, "unit": 3.5, "mark": "flame"},
+			{"file": "banner", "at": Vector3(15.8, 2.2, -8.0), "db": 1.0, "unit": 4.5},
+		],
+		"events": {
+			"vane": {"files": ["vane_creak"], "every": [9.0, 22.0], "at": [Vector3(10.5, 13.7, -31.0)], "db": 4.0, "unit": 26.0, "mark": "rotor"},
+			"gust": {"files": ["gust_1", "gust_2", "gust_3"], "every": [9.0, 22.0], "db": 2.0, "wide": true},
+			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true},
+		},
+	},
+	"kiln": {      # always night there
+		"beds": {"kiln_night": 0.0, "crickets": 0.0},
+		"places": [
+			{"file": "fire_mouth", "at": Vector3(-12.5, 0.7, 0.0), "db": 1.0, "unit": 4.5, "mark": "kiln"},
+			{"file": "fire_mouth", "at": Vector3(13.3, 0.9, 0.0), "db": 1.0, "unit": 4.0, "mark": "kiln"},
+			{"file": "fire_mouth", "at": Vector3(8.0, 0.9, -15.9), "db": 0.0, "unit": 4.0, "mark": "kiln"},
+			{"file": "fire_mouth", "at": Vector3(-8.0, 0.9, 15.9), "db": 0.0, "unit": 4.0, "mark": "kiln"},
+			{"file": "lapping", "at": Vector3(8.8, 0.1, 0.0), "db": -4.0, "unit": 3.0, "water": true},
+			{"file": "lapping", "at": Vector3(-8.8, 0.1, 0.0), "db": -4.0, "unit": 3.0, "water": true},
+		],
+		"events": {
+			"settle": {"files": ["settle_1", "settle_2", "settle_3"], "every": [9.0, 24.0], "db": 2.0, "unit": 9.0,
+				"at": [Vector3(-14.3, 1.0, -2.5), Vector3(14.7, 1.0, 1.0), Vector3(-9.5, 4.0, -24.0), Vector3(13.5, 4.0, -27.0)]},
+		},
+	},
 	"cistern": {
 		"beds": {"air_cistern": 0.0, "dusk_life": -5.0},
 		"places": [

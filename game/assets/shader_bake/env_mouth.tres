@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://presentation/shaders/env_mouth.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+metadata/source = "3cf48e151e6dbabe"

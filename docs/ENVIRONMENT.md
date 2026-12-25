@@ -1,6 +1,6 @@
 # The courts (environment)
 
-How the two arenas (the Quarter Court, `lab`, and the rain cistern, `cistern`) are drawn, how to rebuild every asset, and what other code may rely on. Collision lives in
+How the three arenas (the Quarter Court, `lab`; the rain cistern, `cistern`; the Kiln Yard, `kiln`) are drawn, how to rebuild every asset, and what other code may rely on. Collision lives in
 `game/core/arena_map.gd` and is the authority; everything here only draws it.
 
 ## At a glance
@@ -9,23 +9,26 @@ How the two arenas (the Quarter Court, `lab`, and the rain cistern, `cistern`) a
 |---|---|
 | Runtime view | `game/presentation/arena_view.gd` (`ArenaView`) |
 | Shaders | `game/presentation/shaders/env_*.gdshader`, shared code in `env_common` / `env_sky_common.gdshaderinc` |
-| Dressed meshes | `game/assets/environment/court_lab.glb`, `court_cistern.glb` |
+| Dressed meshes | `game/assets/environment/court_lab.glb`, `court_cistern.glb`, `court_kiln.glb` |
 | Textures | `game/assets/textures/*.png` |
 | Texture generator | `tools/textures/` (numpy) |
-| Mesh, light bake, backdrop | `tools/blender_env/` (bpy); layout in `court_parts.py` and `cistern_parts.py` |
+| Mesh, light bake, backdrop | `tools/blender_env/` (bpy); layout in `court_parts.py`, `cistern_parts.py` and `kiln_parts.py` |
 
 ## Using it
 
 ```gdscript
-arena_view.theme = "storm"             # "dusk" (default) or "storm"; set before build()
+arena_view.theme = "storm"             # one of ArenaView.themes_for(arena.id); set before build()
 arena_view.build(world.arena, quality)
 arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 ```
 
+- `ArenaMap.ids()` lists the courts, `ArenaView.themes_for(id)` the lights that suit each, the usual one first: `lab` dusk, morning, storm;
+  `cistern` dusk, storm; `kiln` night. `build()` replaces a light the court cannot have (the yard is always night, nowhere else is) and
+  leaves the one it used in `theme`.
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (the glb: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Motes`, `Leaves`, `Rain`, `Flames`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Motes`, `Leaves`, `Sparks`, `Rain`, `Flames`, `Smoke`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -83,13 +86,22 @@ on a shared machine separate runs differ by up to a third.
 
 `ArenaView.THEMES` holds the presets: sun, sky, cloud, fog, bounce, lamp and water colours, wind, wetness and backdrop.
 `haze` is the air colour and strength outside the walls.
-The sun **direction** is shared with the light baked into the mesh. Changing it means rebaking the court and backdrop.
+The sun **direction** at dusk is shared with the light baked into the mesh. Changing it means rebaking the court and backdrop.
+
+**Morning** (Quarter Court, the duel with Vane). The sun stands low on the other side, so the west walls are lit and the east ones lie in
+shade. The baked bounce belongs to the evening sun and is kept low (`bounce`); the mesas have a second sun pass (`sun_am` in
+`build_vista.py`). `panes` turns the lanterns down, `wind` 1.7 moves cloth and leaves.
+
+**Night** (Kiln Yard). Moonlight from the north against fire. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
+kiln mouths instead of sunlight, so `bounce` is the colour of fire in this theme, `lamp` that of the lanterns, and the theme and the court
+only exist together. `moon` is the disc (direction, radius in radians), `stars` their strength; the key light itself comes from higher up
+than the disc, or its shadows would cross the whole yard. If you change the sky's colours, repeat them in `build_vista.py` (`night`, `sky`).
 
 `ArenaView.DRESSED` maps a hash of the collision numbers (`ArenaView.arena_signature`) to a dressed mesh. If
 `arena_map.gd` changes, the hash no longer matches and the view falls back to plain textured boxes that match collision,
 so cover is never drawn where it does not exist. After a deliberate change, rebuild the court and put the signature that
 `build_court.sh` writes into `build/scratch/arena_<id>.json` in `DRESSED`. `ArenaView.LOOKS` holds what differs between arenas in
-one theme: the cistern has a darker, greener basin, growth at the water line, and an old water line about 1 m up its walls (`tide`).
+one theme (by shader kind, or for one surface as `"@name"`): the yard has its own paving; the cistern has a darker, greener basin, growth at the water line, and an old water line about 1 m up its walls (`tide`).
 
 After changing sky colours, `ambient`, `ambient_tint` or `sky_share` of a theme, run `python tools/textures/fit_ambient.py` and paste the
 `"amb"` line it prints into `THEMES`: the shaders take their ambient light from those four colours, not from the sky.
@@ -100,8 +112,8 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 
 ```sh
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
-nice -n 10 python tools/blender_env/build_vista.py      # backdrop, both themes; --resume continues, --composite regrades
-tools/blender_env/build_court.sh lab                    # or cistern: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
+nice -n 10 python tools/blender_env/build_vista.py      # backdrop, all themes; --resume continues, --composite regrades, names pick themes
+tools/blender_env/build_court.sh lab                    # or cistern, kiln: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
                                                         # --maps-only repeats the maps from the last bake
 python tools/blender_env/build_inlay.py build/scratch/arena_cistern.json    # floor inlay only, 30 s
 python tools/blender_env/check_fit.py cistern           # mesh against collision (6 cm), shadow stand-ins against the mesh, banners; needs bpy; default lab
@@ -113,7 +125,7 @@ tools/scripts/godot.sh --headless --import
 Look at the result without the game around it:
 
 ```sh
-tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [views] [lab|cistern]
+tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [views] [lab|cistern|kiln]
 ```
 
 It saves one still per camera and prints draw calls, primitives, texture memory and build times.
@@ -159,11 +171,19 @@ Bevels are subdivided exactly like the faces beside them; otherwise hairline cra
 the niches; two fountains run down the steps into the basins; the two platform halves have dressed kerbs, and the columns are snapped-off fluted
 drums, round-shouldered on a square plinth that marks the collision box. `BREAKS` lists the flat cleavage planes of each: sloping tops, split-off
 flutes, a wedge out of the side, a slipped upper drum. `broken_drum` cuts the fluted drum by them exactly, so every break is a crisp facet with its own
-normal, texture in metres and a darker tone. Against its box a column falls at most 15 cm short at the top or in the side; at the box corners, which a
-round shaft leaves anyway, up to 22 cm (`check_fit.py`, `BREAK`). Closing that rest needs lower or narrower pillar boxes in `arena_map.gd`. The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
+normal, texture in metres and a darker tone. The box ends where most of the break lies (1.58 m): the highest splinters stand up to 5 cm over it, the lowest
+corners and flutes stay behind it (`check_fit.py`, `BREAK`). The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
 so they do not shimmer; verdigris, cross straps, a sheen along the bars and the lit water between them keep it metal close up. Where bars get finer than a pixel, every
 pair of them stays on as one broad soft stripe, the colour turns to plain bronze, and a glint of low sky moves along the bars with the viewer. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside stand a
 broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`).
+
+**The Kiln Yard.** `kiln_parts.py`: brick walls under a course of roof tiles; bays with barred fire mouths, pot shelves, split wood, stacked tiles, tools and
+a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two quench troughs, a riveted iron plate, rails with a turntable
+(inlay only). `mouth()` builds a fire: soot-black throat, ember bed, flames at the back, brick ring, bars. All of it lies behind the collision plane; what
+glows is `env_mouth`, one opaque read of moving noise, and the light it throws is baked. Outside stand bottle kilns, beehive domes, a climbing kiln,
+the smithy and drying sheds. `mark_kiln` are fires, `mark_hang` the lanterns strung over the yard, `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for
+all of them (`env_smoke`). No light in the yard is a real light except the moon. The brick set is `brick`, the paving `yard` (`tools/textures/kiln_sets.py`):
+the paving is pale and nearly grey, because in the dark it is what every fighter is read against.
 
 **Light.** The sun and its shadows are real time. Sky occlusion, one sun bounce and lamp light are baked with Cycles into
 vertex colours (floor: `<court>_light.png`). Channels: `r` open sky, `g` bounce, `b` lamp, `a` tone of the piece;

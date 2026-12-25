@@ -81,6 +81,30 @@ def main():
         (x0, z0), (x1, z1) = A["pool_min"], A["pool_max"]
         d = np.maximum(np.abs(X) - x1, np.abs(Z) - z1) - 0.46
         np.maximum(basalt, np.minimum(0.075 - np.abs(d - 0.32), np.abs(X) - 5.75), out=basalt)
+    elif A["id"] == "kiln":
+        # iron rails for the kiln cars from gate to gate, a turntable in the middle and a cross track from the terrace to the plate
+        m0, m1 = A["metal_min"], A["metal_max"]
+        d = np.maximum(np.maximum(m0[0] - X, X - m1[0]), np.maximum(m0[1] - Z, Z - m1[1]))
+        np.maximum(basalt, 0.24 - d, out=basalt)
+        np.maximum(joint, np.minimum(0.010 - np.abs(((X + Z) / 0.8) - np.round((X + Z) / 0.8)) * 0.8 * 0.7, 0.23 - d), out=joint)
+        gauge, disc_r = 0.46, 1.90
+        out = r - (disc_r + 0.22)
+        for a, b, end in ((X, Z, far * 0 + 99), (Z, X, 3.0 - np.abs(X))):      # each rail lies in its own course of basalt; short sleepers tie the pair
+            lim = np.minimum(out, end)
+            np.maximum(basalt, np.minimum(0.115 - np.abs(np.abs(a) - gauge), lim), out=basalt)
+            np.maximum(basalt, np.minimum(np.minimum(0.055 - np.abs(b / 1.24 - np.round(b / 1.24)) * 1.24, gauge - np.abs(a)), lim), out=basalt)
+            np.maximum(bronze, np.minimum(0.034 - np.abs(np.abs(a) - gauge), lim), out=bronze)
+        # the turntable: a basalt disc in a bronze race, turned a little out of line, as somebody left it
+        np.maximum(basalt, disc_r + 0.22 - r, out=basalt)
+        ring(0, 0, disc_r + 0.10, 0.045, bronze)
+        ring(0, 0, disc_r - 0.62, 0.022, bronze)
+        a = math.radians(33)
+        U, V = X * math.cos(a) + Z * math.sin(a), -X * math.sin(a) + Z * math.cos(a)
+        np.maximum(bronze, np.minimum(0.040 - np.abs(np.abs(U) - gauge), disc_r - r), out=bronze)
+        np.maximum(joint, np.minimum(0.010 - np.abs(V / 0.62 - np.round(V / 0.62)) * 0.62, disc_r - 0.03 - r), out=joint)
+        for i in range(12):
+            q = TAU * (i + 0.5) / 12
+            np.maximum(pale, 0.085 - np.hypot(X - math.cos(q) * (disc_r - 0.28), Z - math.sin(q) * (disc_r - 0.28)), out=pale)
     else:
         # bronze frame around the metal deck, 14 cm wide between fine basalt joints
         m0, m1 = A["metal_min"], A["metal_max"]

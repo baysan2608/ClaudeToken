@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild a dressed court from ArenaMap: build_court.sh [lab|cistern] [--quick|--mesh-only|--maps-only] (see build_court.py).
+# Rebuild a dressed court from ArenaMap: build_court.sh [lab|cistern|kiln] [--quick|--mesh-only|--maps-only] (see build_court.py).
 # BPY_PYTHON overrides the Python that has the bpy module.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

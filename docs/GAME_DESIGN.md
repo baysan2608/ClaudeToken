@@ -93,8 +93,8 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 |---|---|---|---|
 | Ground | Footwork, Hold the Line, Stone | Stone Rain | Mason |
 | Water | Water, Ice and Steam | | Tide (Cistern) |
-| Fire | Flame, Melt and Pour, Draw the Heat | Cold Hands | Ember |
-| Air and Current | Air, Current | Updraft, Conduction, Redirect | Vane |
+| Fire | Flame, Melt and Pour, Draw the Heat | Cold Hands | Ember (Kiln Yard, night) |
+| Air and Current | Air, Current | Updraft, Conduction, Redirect | Vane (morning) |
 | The Cistern | Four Answers | | Warden (Cistern, storm) |
 
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
@@ -120,6 +120,13 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
 
 `ArenaMap.make(id)`: `lab` (open court, one pool, a separate metal plate) and `cistern` (two basins joined by a channel that
 cuts a low platform; a metal grate is the only level line across it, for feet, lava and lightning alike).
+`kiln`, the potters' and smiths' yard at night: north and south are mirror images. The middle lane is open for its whole length. Two
+quench troughs lie left and right, 7.6 m from the centre, so water is always in sight and always a walk. Half-way to the east trough, and
+touching it, lies a large iron plate: whoever fights there stands on a conductor. Opposite is a firing terrace 0.22 m high that lava
+climbs. Stacks of tiles and broken kiln shoulders give cover off the centre line; the chamber kiln and the forge are ledges for an updraft. In
+Ember's duel six stones start warm from the fire (`stones_c`, 240 C), so they melt a little sooner.
+`ArenaMap.ids()` lists the courts, `ArenaView.themes_for(id)` their lights. Every rival has a place and an hour: Mason the Quarter Court at
+dusk, Tide the Cistern, Ember the Kiln Yard at night, Vane the Quarter Court in the morning, the Warden the Cistern in the storm.
 A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `ArenaView.theme` if it has that property).
 
 ## Camera and weight

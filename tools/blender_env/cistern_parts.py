@@ -753,7 +753,7 @@ def column(k, m, s, seed):
     """Broken column: a square plinth as wide as the collision box, a round-shouldered fluted shaft in two drums, and the break.
     No two alike. Casters that follow the real outline are collected in k.solids for `proxies`."""
     c = (0.5 * (s["min"][0] + s["max"][0]), 0.5 * (s["min"][2] + s["max"][2]))
-    H, y0, half, r = s["max"][1], 0.22, 0.40, 0.30
+    H, y0, half, r = s["max"][1] + 0.07, 0.22, 0.40, 0.30      # the highest splinters stand up to 5 cm over the box, most of the break lies at its top
     B = BREAKS[s["name"]]
     rr = np.random.default_rng(seed)
     k.block("basalt", (c[0] - 0.445, y0 - 0.02, c[1] - 0.445), (c[0] + 0.445, y0 + 0.15, c[1] + 0.445), 0.025, WORLD, "b", 0.4, step=0.45)

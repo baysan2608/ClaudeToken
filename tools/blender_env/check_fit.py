@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the dressed mesh tells the truth about collision.
 
-  python tools/blender_env/check_fit.py [lab|cistern]        after build_court.sh, which writes build/scratch/arena_<id>.json
+  python tools/blender_env/check_fit.py [lab|cistern|kiln]   after build_court.sh, which writes build/scratch/arena_<id>.json
 1. Nothing solid-looking stands proud of a collision box by more than LIMIT inside the space fighters use.
 2. The top and the four sides of every collision box are really covered by surface (worst gap between box and mesh).
    A broken column may miss its box by BREAK: tops slope, flutes have split off, round shafts leave the corners. Its plinth marks the box.
@@ -22,11 +22,11 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 ID = sys.argv[1] if len(sys.argv) > 1 else "lab"
 GLB = os.path.join(ROOT, "game/assets/environment/court_%s.glb" % ID)
 ARENA = os.path.join(ROOT, "build/scratch/arena_%s.json" % ID)
-LIMIT, COVER, FLOOR = 0.065, 0.10, 0.06      # metres; anything lower than FLOOR is paving relief
+LIMIT, COVER, FLOOR = 0.050 if ID == "kiln" else 0.065, 0.10, 0.06      # metres; anything lower than FLOOR is paving relief
 BREAK = 0.20                                 # broken columns: 15 cm of fall or bite, up to 20 cm at the corners of the box, which a round shaft leaves
-SUN = np.array([-0.80, 0.52, 0.32]) / np.linalg.norm([-0.80, 0.52, 0.32])      # court -> sun, as in ArenaView.THEMES
+SUNS = {"lab": ((-0.80, 0.52, 0.32), (0.80, 0.46, -0.38)), "cistern": ((-0.80, 0.52, 0.32),), "kiln": ((0.32, 0.62, -0.72),)}      # court -> sun or moon, as in ArenaView.THEMES
 SELF, SHARE = 0.40, 0.01                    # how near a caster counts as standing in for the surface itself; share of points allowed to fail (contact faces between blocks)
-SOFT = ("foliage", "cloth", "flow")
+SOFT = ("foliage", "cloth", "flow", "mouth")
 
 
 def load(path, attrs=("POSITION",)):
@@ -59,7 +59,7 @@ def samples(v, f, step=0.07):
 BACK = 0.05                                  # as in env_cloth.gdshader
 
 
-def banners(half, winds=(("dusk", 1.0), ("storm", 2.3))):
+def banners(half, winds=(("dusk", 1.0), ("morning", 1.7), ("storm", 2.3))):
     """Smallest gap between every banner on the court walls and what hangs behind it: the pole (top) or the masonry panel."""
     bad = 0
     ax = {"north": (2, -1), "south": (2, 1), "east": (0, 1), "west": (0, -1)}
@@ -89,7 +89,7 @@ def banners(half, winds=(("dusk", 1.0), ("storm", 2.3))):
     return bad
 
 
-def casters(mesh, half, boxes):
+def casters(mesh, half, boxes, SUN):
     """Share of sunlit court surface that is wrongly shaded by a shadow stand-in in front of it."""
     import bpy  # noqa: F401  (mathutils comes with it)
     from mathutils.bvhtree import BVHTree
@@ -175,10 +175,10 @@ def main():
                 q = q[~inside]
                 if len(q):
                     worst = max(worst, tree.query(q)[0].max())
-        note = "" if worst <= COVER else "  (broken top)" if ID == "cistern" and name.startswith("pillar") and worst <= BREAK else "  (recessed: niches and wall bays are set back behind the box)" if name.endswith("_wall") and name != "cover_wall" else "  FAIL"
+        note = "" if worst <= COVER else "  (broken top)" if ID == "cistern" and name.startswith("pillar") and worst <= BREAK else "  (fire mouths: deep behind the box, hearth and bars fill them)" if ID == "kiln" and name in ("high_ledge", "forge") and worst <= 0.45 else "  (recessed: niches and wall bays are set back behind the box)" if name.endswith("_wall") and name != "cover_wall" else "  FAIL"
         bad += note.endswith("FAIL")
         print("%-12s farthest box point from visible surface %.3f m%s" % (name, worst, note))
-    return bad + casters(mesh, half, boxes) + banners(half)
+    return bad + sum(casters(mesh, half, boxes, np.array(s) / np.linalg.norm(s)) for s in SUNS[ID]) + banners(half)
 
 
 if __name__ == "__main__":
