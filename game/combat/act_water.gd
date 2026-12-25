@@ -6,6 +6,7 @@ extends RefCounted
 
 const ICE_GATHER := 1.6         # m round a piece of ice within which its fragments come along ...
 const ICE_FULL := 4.0           # ... up to a whole lance (kg)
+const ICE_SEEK := 0.6           # s of reaching for ice that somebody stronger holds: then the hands go for water
 const ICE_LIFT := 0.12          # s in the hands before it can fly
 const TAP_DRAW := 0.25          # s: a tapped technique still draws this long: a splash, not a drop
 
@@ -117,7 +118,7 @@ static func ice_target(w: CombatWorld, a: ActorState, dir: Vector3) -> MatBody:
 
 ## Water that is hard already is seized like a stone. True while there is something to reach for.
 static func _seek_ice(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> bool:
-	if not it.tech_held and inst.t > TAP_DRAW:
+	if inst.t > (ICE_SEEK if it.tech_held else TAP_DRAW):
 		return false
 	var b := w.get_body(int(inst.data.get("ice", -1)))
 	if b == null or not _ice_filter(b):

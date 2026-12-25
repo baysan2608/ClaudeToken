@@ -476,7 +476,7 @@ func _report(s: Soak, cats: Array) -> void:
 		check(list.is_empty(), "%s violations: %s" % [c, "; ".join(list)])
 
 
-const SOAK_SEED := 11
+const SOAK_SEED := 12                    # 11 no longer meets lightning in its minute since a seized piece of ice changed the dice
 
 
 func test_soak_actually_exercises_the_rules() -> void:

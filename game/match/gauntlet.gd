@@ -15,7 +15,7 @@ const CHOICES := 3
 const DEEP_SKIN_KG := 10.0
 ## Level of each fight, by the difficulty the run was started at.
 const WEIGHT := [0.75, 1.0, 1.25]           # ... and what a fight at that level is worth
-const LADDER := [[0, 0, 0, 0, 0], [0, 0, 1, 1, 1], [1, 1, 1, 2, 2]]
+const LADDER := [[0, 0, 0, 0, 0], [0, 0, 0, 1, 1], [1, 1, 1, 2, 2]]
 
 ## What a boon does is a rule the simulation already has, with another number: ActorState.boons is read where that number
 ## is used, and matter and heat keep their books as ever.

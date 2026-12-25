@@ -190,7 +190,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			if b.nav.room(side, 4.0) < b.nav.room(-side, 4.0):
 				side = -side
 			b.dash((side + (foe.pos - b.me.pos).normalized() * 0.35).normalized())
-			b.chain("stone" if b.rng.randf() < 0.6 and not walled(foe) else "gust", 0.32)
+			b.chain("stone" if b.rng.randf() < 0.35 and not walled(foe) else "gust", 0.32)
 			return true
 		"updraft":
 			# Up and over: glide to a new angle, then land into a gust.

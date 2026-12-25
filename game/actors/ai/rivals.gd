@@ -88,9 +88,9 @@ const DEFS := {
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
 			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95,
-			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 1.5},
+			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 0.7},
 			"answers": {"gust": 5.0, "dodge": 2.5}, "waves": {"updraft": 4.0, "dodge": 2.0},
-			"close": 0.2, "openings": 0.6}},
+			"close": 0.5, "openings": 0.6}},
 	"warden": {
 		"name": "Warden", "outfit": "warden",
 		"line": "Keeper of the Cistern. Soaks the ground you stand on, then asks the storm to find you.",
@@ -121,10 +121,10 @@ const LEVELS := [
 ## The climb: each rival's own share of the level, times the values above, so that the path gets harder in its order at
 ## every level. Judgement and rhythm only, as in LEVELS; docs/BALANCE.md says what it was measured with.
 const PITCH := {
-	"mason": [{"openings": 1.3, "tempo": 1.2}, {"lapse": 1.5, "openings": 1.8, "counter": 0.75}, {"lapse": 3.0, "openings": 2.0, "tempo": 1.2, "counter": 0.85}],
+	"mason": [{"openings": 1.3, "tempo": 1.2}, {"lapse": 1.4, "openings": 1.6, "counter": 0.75}, {"lapse": 3.0, "openings": 2.0, "tempo": 1.2, "counter": 0.85}],
 	"tide": [{}, {"lapse": 1.5, "openings": 1.8, "tempo": 1.15}, {"lapse": 4.5, "openings": 2.4, "tempo": 1.45, "counter": 0.8}],
 	"ember": [{}, {"lapse": 1.5, "openings": 2.0, "tempo": 1.5, "combo": 0.8}, {"lapse": 3.5, "openings": 2.4, "tempo": 1.6, "counter": 0.85}],
-	"vane": [{}, {"lapse": 0.95, "openings": 1.1, "tempo": 0.92}, {"lapse": 2.5, "openings": 1.8, "tempo": 1.3, "counter": 0.85}],
+	"vane": [{}, {"lapse": 1.4, "tempo": 0.68, "openings": 0.8}, {"lapse": 2.5, "openings": 1.8, "tempo": 1.3, "counter": 0.85}],
 	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.2, "tempo": 0.85}],
 }
 

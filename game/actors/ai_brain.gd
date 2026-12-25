@@ -86,6 +86,7 @@ var _empty_at := INF       # when that will have been noticed
 var _catching := false     # the technique in hand is there to take something out of the air and send it back
 var _mine := -1            # my last throw in flight; when it turns against me I stand there and stare for a moment
 var _wait_for := -1.0      # how long a charged blow may still be held back for the right moment
+var _phrase := 1           # which play of the running phrase this is
 var _beat_at := INF        # when the charged bolt goes: always the same beat after the crackle (Rivals.LEVELS "beat")
 var _cue := ""             # the quick strike the ready stance announces
 var cue_no := 0            # counts these announcements: what a watching stand-in player gets to see (readying())
@@ -144,6 +145,7 @@ func begin_round() -> void:
 	_dash_at = INF
 	_catching = false
 	_mine = -1
+	_phrase = 1
 	_started = _t
 	_next_attack = _t + rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y) * (1.6 if int(cfg.get("level", 1)) == 0 else 1.0)
 
@@ -325,7 +327,7 @@ func _committed(foe: ActorState) -> bool:
 	if foe == null or foe.stun > 0.0:
 		return true
 	var a := foe.action
-	return a != null and a.id != "guard" and a.total >= float(cfg.reaction) * 0.5 and not (a.id == "evade" and a.phase == ActionInst.P.ACTIVE)
+	return a != null and a.id != "guard" and a.total >= float(cfg.reaction) and not (a.id == "evade" and a.phase == ActionInst.P.ACTIVE)
 
 
 ## Holding a stone we are melting: let go once it pours well (or no longer can), with the foe in
@@ -919,6 +921,7 @@ func _watch_mine() -> void:
 # --- pressure: a single tap up close is too fast to answer, a row of them is not
 
 const STARE := 0.35
+const PHRASE := 3                 # plays in one breath at the most, however good the dice are: then comes a pause
 const RHYTHM_S := 2.2             # how far back a rhythm is felt
 const RHYTHM_REACH := 6.0
 const DASH_READ := 10.0
@@ -1097,12 +1100,14 @@ func _after_play(foe: ActorState, dist: float) -> void:
 	# A wall is raised to throw from: what follows it is the point.
 	var go := _press_on
 	_press_on = false
-	if go or rng.randf() < float(cfg.combo) or (id == "wall" and rng.randf() < 0.75):
+	if _phrase < PHRASE and (go or rng.randf() < float(cfg.combo) or (id == "wall" and rng.randf() < 0.75)):
 		var f := AiPlays.follow_up(self, id, foe, dist)
 		if f != "":
+			_phrase += 1
 			_chain = f
 			_chain_at = _t + rng.randf_range(0.05, 0.22)
 			return
+	_phrase = 1
 	_next_attack = _t + float(cfg.tempo) * rng.randf_range(0.7, 1.25)
 	# Landing after a dash (and the blow it carried) is as open as the end of a heavy play.
 	var landed := _dashed
