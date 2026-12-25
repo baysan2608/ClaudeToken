@@ -6,7 +6,7 @@ extends SceneTree
 ## Seconds of the tests that take long (the runner prints the longest of each run); every other one counts as LIGHT_S.
 const HEAVY_S := {"test_warden_fights_well": 11.0, "test_tide_fights_well": 9.0, "test_soak": 14.0, "test_vane_fights_well": 7.0,
 	"test_no_lesson_completes_itself_or_dead_ends": 7.0, "test_mason_fights_well": 4.0, "test_ember_fights_well": 4.0,
-	"test_camera_keeps_both_fighters_and_never_enters_a_wall": 3.5, "test_every_scenario_runs_with_invariants": 2.5,
+	"test_camera_keeps_both_fighters_and_never_enters_a_wall": 7.0, "test_every_scenario_runs_with_invariants": 2.5,
 	"test_staged_shots_stay_out_of_walls_and_respect_reduced_motion": 1.6, "test_ko_shot_never_loses_the_fallen_fighter": 1.3,
 	"test_contest_chance_is_rolled_once_per_hold": 1.4, "test_evade_iframes_make_a_timed_stone_pass": 0.9}
 const LIGHT_S := 0.06

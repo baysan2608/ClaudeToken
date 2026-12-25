@@ -36,6 +36,7 @@ static func run(opts: Dictionary) -> Dictionary:
 		pilot = StylePlayer.create(opts.style, w, p, float(opts.get("skill", 0.5)), seed_value * 17 + 3)
 	else:
 		pilot = ScriptedPlayer.new(w, p, float(opts.get("skill", 0.5)), seed_value * 17 + 3)
+	pilot.set("foe_brain", ai)       # mashers and turtles have no use for it
 	var out := {"rival": id, "level": int(opts.get("level", 1)), "seed": seed_value, "winner": "draw", "time": 0.0,
 		"idle": 0.0, "wall": 0.0, "wet": 0.0, "burnt": 0, "rev": 0.0, "far": 0.0, "bad": "", "launches": 0, "events": {}}
 	var meter := DuelStats.new(w, [p.id, o.id]) if opts.get("measure", false) else null

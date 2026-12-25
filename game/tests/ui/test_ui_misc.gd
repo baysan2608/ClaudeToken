@@ -92,8 +92,8 @@ func test_ui_scale_helpers_do_not_blow_up() -> void:
 
 func test_haptics_rate_limit_and_setting() -> void:
 	Haptics.reset_for_tests()
-	check(Haptics.play("block"), "first pulse plays")
-	check(not Haptics.play("heavy"), "second pulse within 60 ms is dropped")
+	check(Haptics.play("heavy"), "first pulse plays")
+	check(not Haptics.play("block"), "a weaker pulse within 60 ms is dropped")
 	check_eq(Haptics.pulse_count, 1, "only one pulse")
 	check(not Haptics.play("nonsense"), "unknown kind ignored")
 	OS.delay_msec(Haptics.MIN_GAP_MS + 10)

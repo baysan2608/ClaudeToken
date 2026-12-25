@@ -86,7 +86,19 @@ var _launch_to := ""                 # what the player asked for meanwhile
 static var staged: Variant = null
 
 
+## A gamepad presses buttons with A and goes back with B in every menu, on the result card and in the ending. The engine's own
+## actions know keys only. In play both do nothing: nothing has the focus and no menu is there to go back from.
+static func _pad_in_menus() -> void:
+	for q: Array in [[&"ui_accept", JOY_BUTTON_A], [&"ui_cancel", JOY_BUTTON_B]]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = q[1]
+		e.device = -1                    # any pad
+		if not InputMap.action_has_event(q[0], e):
+			InputMap.action_add_event(q[0], e)
+
+
 func _ready() -> void:
+	_pad_in_menus()
 	settings = GameSettings.current()
 	# Test runs start from an empty save and never write the owner's.
 	progress = Progression.scratch() if Progression.under_test() else Progression.load_from()
@@ -131,7 +143,7 @@ func _ready() -> void:
 	hud.match_hud.skip_pressed.connect(func() -> void: activity.skip())
 	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
 	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
-	hud.match_hud.menu_pressed.connect(open_menu)
+	hud.match_hud.menu_pressed.connect(func() -> void: activity.leave_to_menu(self))
 	hud.match_hud.boon_picked.connect(func(id: String) -> void: activity.take_boon(self, id))
 	hub.auto_open_settings_panel = false     # open_menu decides: never over the title
 	hub.paused_requested.connect(func() -> void: open_menu())
@@ -148,6 +160,7 @@ func _ready() -> void:
 	sp.quit_to_lab_requested.connect(_quit_to_title)
 	sp.ui_sound.connect(audio.ui)
 	sp.progress = progress
+	AboutPage.host = weakref(self)
 	_apply_settings()
 	if audio.is_inside_tree():
 		audio.ambience(true)
@@ -400,8 +413,11 @@ func next_up() -> String:
 ## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
 	var id := TrainingPath.next_after(progress, scenario_id)
-	if activity.duel != null and activity.duel.phase == "result" and not activity.duel.won():
-		id = scenario_id
+	if activity.duel != null and activity.duel.phase == "result":
+		if not activity.duel.won():
+			id = scenario_id
+		elif id == "":
+			id = activity.duel.next_id       # the path is walked: what the result card has announced
 	load_scenario(id if id != "" else scenario_id)
 
 
@@ -647,6 +663,14 @@ func _resume_and_close() -> void:
 ## The menu closes over a covered picture; the load happens behind it.
 func _change_from_menu(what: Callable) -> void:
 	_resume_and_close()
+	if activity.ending_due(self):
+		var asked := _asked_id
+		activity.start_epilogue(self, func() -> void:
+			if what == restart or what == restart_round:
+				load_scenario(asked)           # the court they meant went with the ending
+			else:
+				what.call())
+		return
 	what.call()
 	activity.uncover(self)
 
@@ -722,6 +746,13 @@ func leave_title(id: String = "") -> void:
 
 
 func _begin_play(id: String) -> void:
+	if activity.ending_due(self):
+		# The app was closed on the Warden's result card.
+		var to := id if id != "" else _asked_id
+		activity.start_epilogue(self, func() -> void:
+			load_scenario(to)
+			_begin_play(""))
+		return
 	_paused = false
 	progress.found = ""              # the title has told it
 	if activity.attract:
@@ -733,9 +764,28 @@ func _begin_play(id: String) -> void:
 	refresh_hud()
 	hud.show_banner()
 	_teach()
+	if progress.items.is_empty() and progress.done.is_empty() and progress.tell_once("opening"):
+		hud.match_hud.tell(Story.text("opening"))
 	if _menu_due:
 		_menu_due = false
 		open_menu()
+
+
+## The ending can be seen from the About page by whoever has beaten the Warden.
+func ending_open() -> bool:
+	return world != null and launch == null and activity.epilogue == null and progress.ending_earned()
+
+
+## The ending again, from the About page: over the title it leads back there, over a court that activity starts over.
+func watch_ending() -> void:
+	if not ending_open():
+		return
+	var asked := _asked_id
+	var back: Callable = open_title if title != null else (func() -> void: load_scenario(asked))
+	_resume_and_close()
+	if title:
+		_drop_title()
+	activity.start_epilogue(self, back)
 
 
 func _drop_title() -> void:
@@ -746,6 +796,9 @@ func _drop_title() -> void:
 ## The menu's way out. Scripted launches have no title: they return to the flagship drill.
 func _quit_to_title() -> void:
 	_resume_and_close()
+	if activity.ending_due(self):
+		activity.start_epilogue(self, _quit_to_title)
+		return
 	if TitleScreen.wanted():
 		open_title()
 	else:
@@ -820,7 +873,7 @@ func _save_all() -> void:
 # ================================================================ simulation tick
 
 func _physics_process(_dt: float) -> void:
-	if _paused or world == null:
+	if _paused or world == null or activity.epilogue != null:
 		return
 	# The keyboard is read by asking, whatever the hub's process mode: nothing pressed at the title reaches the demonstration.
 	var f := hub.poll_frame() if not activity.attract else _no_input

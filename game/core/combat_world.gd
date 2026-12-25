@@ -1017,7 +1017,7 @@ func _mark_chain(t: ActorState) -> void:
 	t.chain_until = tick + ceili((t.stun + REEL_GRACE) * Sim.HZ)
 
 
-func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> void:
+func _stagger(t: ActorState, kind: String, dur: float, info: Dictionary) -> void:
 	if t.action != null:
 		interrupt_action(t, "hit")
 	t.guarding = false
@@ -1031,7 +1031,9 @@ func _stagger(t: ActorState, kind: String, dur: float, _info: Dictionary) -> voi
 	if t.buffered != "" and dur > STUN_BUFFER:
 		_refuse(t, t.buffered, "stunned")
 		t.buffered = ""
-	emit("stagger", {"actor": t.id, "kind": kind})
+	# Who did it; -1 when nobody did, or when their own blow came back at them.
+	var by := int(info.get("attacker", -1))
+	emit("stagger", {"actor": t.id, "kind": kind, "attacker": by if by != t.id else -1})
 
 
 func perfect_guard(t: ActorState) -> bool:

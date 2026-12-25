@@ -64,6 +64,10 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 	return true
 
 
+## The quick strikes: over before anybody can react to the move itself, so the level decides how long they are announced.
+const QUICK := {"flare": "fire_attack", "lash": "water_attack", "gust": "air_attack"}
+
+
 static func walled(foe: ActorState) -> bool:
 	return foe.guarding and foe.element == Sim.Element.EARTH
 
@@ -116,8 +120,10 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 	var tell := float(b.cfg.get("tell", 1.0))
 	var el := int(d.element)
 	match id:
-		"stone", "flare", "lash", "gust":
+		"stone":
 			return b.hold_attack(el, 0.05)
+		"flare", "lash", "gust":
+			return b.quick_strike(id, el)
 		"heave":
 			return b.hold_attack(el, 0.62 * tell + b.rng.randf_range(0.0, 0.25))
 		"lance":

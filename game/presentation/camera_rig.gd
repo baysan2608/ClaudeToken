@@ -13,7 +13,9 @@ extends Node3D
 ##
 ##   play_intro(rival_pos, secs)         rival's portrait, cut to low behind the player, easing into the follow view
 ##   play_ko(loser_pos, winner_pos)      cut to the fallen fighter with the winner behind (until end_shot())
-##   play_win(winner_pos, loser_pos)     cut to the winner, left in the frame; the right half is for the result
+##   play_win(winner_pos, loser_pos)     cut to the winner, left in the frame; the right half is for the result; `words`: room
+##                                       under their feet for what the two say
+##   play_scene(eye, at, fov, secs, ...)  the ending: one authored shot, moving slowly or not at all (until end_shot())
 ##   orbit(radius, height, deg_per_s)    title / attract mode: circles the fight (until end_shot())
 ##   end_shot(blend_s)                   back to the follow camera
 
@@ -42,6 +44,7 @@ const KNOCK := 2.4                 # m/s: what the hardest blow gives the lens (
 const KNOCK_K := 520.0             # spring and damping: out and back within a fifth of a second
 const KNOCK_D := 30.0
 const PORTRAIT_FOV := 38.0
+const WORDS_ROOM := 0.13             # of the frame's height: how far a winner stands higher when there are lines under them
 const PORTRAIT_SIDE := 0.40        # the figure stands this far left of centre (share of the half frame): text has the rest
 const INTRO_CUT := 0.64            # share of the intro that belongs to the portrait
 const SHOULDER_FOV := 42.0
@@ -88,7 +91,7 @@ var _knock := Vector3.ZERO     # where a blow has pushed the lens, m
 var _knock_v := Vector3.ZERO
 var _knock_new := false        # an impulse came since the last frame
 # Staged shot
-var _shot := ""                # "", "intro", "ko", "win", "orbit"
+var _shot := ""                # "", "intro", "ko", "win", "orbit", "scene"
 var _shot_t := 0.0
 var _shot_len := 0.0
 var _clock := -1.0             # intro: seconds on the match clock (-1 = count frames)
@@ -101,11 +104,14 @@ var _shot_b := Vector3.ZERO    # ko: winner; win: loser
 var _look_at := {}             # intro: how this rival is photographed (turn, dist, eye), see Rivals "portrait"
 var _light := Vector3.ZERO     # flat direction the light travels: portraits are taken from the lit side
 var _side := 1.0               # intro: which side of the rival the portrait is taken from
+var _words := false            # win: there are lines under the winner
 var _ko_turn := 0.5            # ko: eye's angle off the line winner -> loser
 var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
 var _orbit_ang := 0.0
 var _orbit_up := 0.0           # 0..1: risen to look over a pillar
 var _eye := Vector3(INF, 0, 0)
+var _scene: Array[Vector3] = []  # scene: eye and target at the start, eye and target at the end
+var _scene_fov := 40.0
 var _orbit_centre := Vector3.ZERO
 var _pose := Transform3D.IDENTITY
 var _pose_at := Vector3.ZERO
@@ -209,8 +215,9 @@ func intro_clock(t: float) -> void:
 
 ## KO beat: cuts to the fallen fighter with the winner behind them, on whichever side the view is
 ## clear. A cut, not a move: any path from behind the player to this side of the fight has to swing
-## through the fighters. Held until end_shot().
-func play_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
+## through the fighters. Held until end_shot(). `kneeling`: the clock beat them and nobody fell, so they are seen from the
+## front quarter, where the bowed head is, instead of from behind.
+func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false) -> void:
 	if reduced_motion:
 		return
 	var was := view.origin
@@ -224,11 +231,16 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 	if arena != null:
 		stops = arena.push_out(stops, Sim.ACTOR_RADIUS)
 	var best := INF
-	for turn: float in [0.5, -0.5, 0.75, -0.75, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5]:
-		var cost := 0.0
+	var turns: Array[float] = [2.0, -2.0, 2.3, -2.3, 1.7, -1.7, 2.6, -2.6, 1.4, -1.4]
+	if not kneeling:
+		turns = [0.5, -0.5, 0.75, -0.75, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5]
+	for turn in turns:
+		var cost := 0.3 * (absf(absf(turn) - 2.0) - absf(turn)) if kneeling else 0.0
+		var seen := 0.0
 		for at: Vector3 in [loser_pos, stops]:
 			_shot_a = at
-			cost = maxf(cost, _ko_cost(turn))
+			seen = maxf(seen, _ko_cost(turn))
+		cost += seen
 		# Stay on the side of the fight the player has been watching from, if that is as good.
 		if (was - loser_pos).cross(winner_pos - loser_pos).y * (_ko_eye(turn) - _shot_a).cross(winner_pos - _shot_a).y < 0.0:
 			cost += 0.12
@@ -257,10 +269,11 @@ func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 
 ## Result: the winner, full figure, left of the middle, from the loser's side of the fight and wherever
 ## the view is clear and lit. Held until end_shot().
-func play_win(winner_pos: Vector3, loser_pos: Vector3, light: Vector3 = Vector3.ZERO) -> void:
+func play_win(winner_pos: Vector3, loser_pos: Vector3, light: Vector3 = Vector3.ZERO, words: bool = false) -> void:
 	if reduced_motion:
 		return
 	_start_shot("win", 0.0)
+	_words = words
 	_shot_a = winner_pos
 	_shot_b = loser_pos
 	_look_at = {}
@@ -301,6 +314,22 @@ func orbit(radius: float = 9.5, height_m: float = 3.0, deg_per_s: float = 6.0) -
 	_blend_to = 1.0
 
 
+## The lens that shows as much from side to side on a screen of shape `at` as `fov` does on a phone (vertical degrees): what an
+## authored shot has at its left and right is there on a tablet too, with more above and below.
+static func same_width(fov: float, at: float) -> float:
+	return fov if at >= PHONE else rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) * PHONE / maxf(at, 0.5)))
+
+
+## An authored shot, composed for a phone (same_width): the lens glides from `eye` to `eye_to` in `secs`, looking from `at` to `at_to`. With reduced motion it is
+## a still picture taken from the start. Held until end_shot().
+func play_scene(eye: Vector3, at: Vector3, fov: float, secs: float, eye_to: Vector3 = eye, at_to: Vector3 = at) -> void:
+	_start_shot("scene", maxf(secs, 0.1))
+	_scene = [eye, at, eye if reduced_motion else eye_to, at if reduced_motion else at_to]
+	_scene_fov = fov
+	_blend = 1.0
+	_blend_to = 1.0
+
+
 ## Back to the follow camera; with `only`, just when that shot is running.
 func end_shot(blend_s: float = 0.7, only: String = "") -> void:
 	if only != "" and _shot != only:
@@ -308,7 +337,7 @@ func end_shot(blend_s: float = 0.7, only: String = "") -> void:
 	_blend_to = 0.0
 	_released = true
 	_blend_rate = 1.0 / maxf(blend_s, 0.05)
-	if reduced_motion or _shot in ["ko", "win"] or (_shot == "intro" and view.origin.distance_to(_follow_pose().origin) > 3.0):
+	if reduced_motion or _shot in ["ko", "win", "scene"] or (_shot == "intro" and view.origin.distance_to(_follow_pose().origin) > 3.0):
 		_blend = 0.0           # there is no good way through the fighters: cut back
 	if _blend <= 0.0:
 		_shot = ""
@@ -677,13 +706,16 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 				_blend = 1.0 - clampf((_shot_t - cut) / maxf(_shot_len - 0.25 - cut, 0.1), 0.0, 1.0)
 				_blend_to = _blend
 		"win":
-			_stage_portrait(_portrait_eye(_ko_turn, 4.2 - minf(_shot_t * 0.08, 0.5), 1.15))
+			_stage_portrait(_portrait_eye(_ko_turn, (4.7 if _words else 4.2) - minf(_shot_t * 0.08, 0.5), 1.15), WORDS_ROOM if _words else 0.0)
 		"ko":
 			var want := _ko_eye(_ko_turn)
 			_eye = want if _eye.x == INF else _eye.lerp(want, 1.0 - exp(-9.0 * dt))
 			if arena != null:
 				_eye = arena.push_out(_eye, 0.16)
 			_stage(_eye, _ko_at(_eye), KO_FOV)
+		"scene":
+			var k := clampf(_shot_t / _shot_len, 0.0, 1.0)
+			_stage(_scene[0].lerp(_scene[2], k), _scene[1].lerp(_scene[3], k), same_width(_scene_fov, _aspect()))
 		"orbit":
 			var c := player_pos
 			if target_pos != null:
@@ -708,12 +740,12 @@ func _portrait_eye(turn: float, dist: float, eye_h: float, toward: Vector3 = _sh
 	return _free(_shot_a + Vector3(0, 1.1, 0), _shot_a + _toward(_shot_a, toward).rotated(Vector3.UP, turn) * dist + Vector3(0, eye_h, 0))
 
 
-## Full figure, left of the middle.
-func _stage_portrait(eye: Vector3) -> void:
+## Full figure, left of the middle, `up` (share of the frame's height) above where it stands by itself.
+func _stage_portrait(eye: Vector3, up: float = 0.0) -> void:
 	var to := _toward(eye, _shot_a)
 	var d := Vector2(eye.x - _shot_a.x, eye.z - _shot_a.z).length()
-	var off := PORTRAIT_SIDE * tan(deg_to_rad(PORTRAIT_FOV) * 0.5) * _aspect() * d
-	_stage(eye, _shot_a + Vector3(0, 0.98, 0) + to.cross(Vector3.UP) * off, PORTRAIT_FOV)
+	var half := tan(deg_to_rad(PORTRAIT_FOV) * 0.5) * d
+	_stage(eye, _shot_a + Vector3(0, 0.98 - 2.0 * half * up, 0) + to.cross(Vector3.UP) * PORTRAIT_SIDE * half * _aspect(), PORTRAIT_FOV)
 
 
 func _stage(eye: Vector3, at: Vector3, fov: float) -> void:

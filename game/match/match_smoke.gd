@@ -256,7 +256,7 @@ func _watch(m: Dictionary) -> void:
 		return
 	if m.phase == "intro" and m.round == 1 and m.phase_time > 0.1:
 		busy = maxi(busy, 0)
-		busy += int(g.opponent.action != null)
+		busy += int(g.opponent.action != null or String(g.fighters[g.opponent.id]._one_shot).begins_with("entrance_") and g.fighters[g.opponent.id]._one_shot_t > 0.0)
 		_must(not g.world.bodies.any(func(b: MatBody) -> bool: return b.attack_id != 0), "nothing is thrown during the entrance")
 	if m.phase == "fight" and m.round == 1 and busy >= 0 and m.phase_time < 0.03:
 		_must(busy > 20, "the rival made an entrance (%d ticks)" % busy)

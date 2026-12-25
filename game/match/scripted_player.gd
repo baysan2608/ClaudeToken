@@ -10,6 +10,7 @@ var me: ActorState
 var skill := 0.5              # 0 = first minutes, 1 = attentive
 var intent := ActorIntent.new()
 var rng := RandomNumberGenerator.new()
+var foe_brain: AiBrain = null    # who announces quick strikes (AiBrain.readying); null: none are seen
 
 var _t := 0.0
 var _next := 1.2
@@ -93,6 +94,11 @@ func _defend(foe: ActorState) -> bool:
 			return _answer(b.form == Sim.Form.WAVE, b.pos)
 	if foe.action != null and foe.action.phase == ActionInst.P.CHARGE and me.pos.distance_to(foe.pos) < 13.0:
 		var key := "c%d" % foe.action.attack_id
+		if _notice(key):
+			_seen[key] = -1.0
+			return _answer(false, foe.pos)
+	if foe_brain != null and foe_brain.readying() != "" and me.pos.distance_to(foe.pos) < 5.5:
+		var key := "q%d" % foe_brain.cue_no
 		if _notice(key):
 			_seen[key] = -1.0
 			return _answer(false, foe.pos)

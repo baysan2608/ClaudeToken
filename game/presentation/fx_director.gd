@@ -19,10 +19,19 @@ var hud: Node = null         # receives toast(text) / flash(kind)
 
 ## Seconds a water-draw stream outlives the latest "draw_water" report (reported every 8 ticks).
 const DRAW_HOLD := 0.2
+## The stance that announces a quick strike (AiBrain.quick_strike), by move.
+const READY := {"flare": "fire_charge", "lash": "water_hold", "gust": "air_gust"}
+## ... and how the body gathers itself meanwhile, on top of the clip: hips down and back (m), let go with the blow.
+const READY_CROUCH := 0.15
+const READY_BACK := 0.10
+const COIL_BY := 0.55                 # share of the announcement after which the coil of a one-off clip is complete, and held
+const WIND_TINT := Vector3(0.60, 0.53, 0.43)        # a dash tears up dust ...
+const SWIRL_TINT := Vector3(0.93, 0.98, 0.97)       # ... air gathered around a body is pale against the paving
 
 var _charge_fx := {}         # actor id -> Node (FireChargeFX / ChargeAimFX)
 ## Short-lived driven views: water lash arcs, water-draw streams (kind "draw"), dash trails ("dash").
 var _transient: Array[Dictionary] = []
+var _readied := {}           # actor id -> {move, t, secs, node, emit} while the stance before a quick strike is shown
 var _loop_bodies := {}       # stone body id -> last position (its heat/lava/draw loops may be on)
 var _loop_keys := {}         # stone body id -> its three loop keys, made once instead of every frame
 var _actor_keys := {}
@@ -45,8 +54,11 @@ func bind(w: CombatWorld) -> void:
 			if is_instance_valid(n):
 				views.pool.release(n)
 	_heat_fx.clear()
+	for id: int in _readied:
+		_drop_cue(_readied[id])
 	_charge_fx.clear()
 	_transient.clear()
+	_readied.clear()
 	_loop_bodies.clear()
 	_loop_keys.clear()
 	_step_t.clear()
@@ -140,6 +152,49 @@ func _contact(e: Dictionary, a: int) -> void:
 			im.block(at, dir, clampf(b.mass / 24.0, 0.4, 1.3) if b != null else 0.6, fy, _hit_element(e), guard)
 
 
+## The guard gives way: a plate in the colour of what they guarded with stands where the arms were and flies to pieces, the
+## arms are thrown open, and the player is told in words. No star: that is a hit, and this is the other thing. CombatCues has
+## the sound, Impact the camera's knock and the hand for the player's own contacts.
+func _guard_broken(e: Dictionary, a: int) -> void:
+	var ac := world.get_actor(a)
+	if ac == null:
+		return
+	var at := ac.chest()
+	var dir := _blow_dir(e, at)
+	dir = Vector3(dir.x, 0.0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else -ac.forward()
+	_shatter_guard(at - dir * 0.42 + Vector3(0, 0.08, 0), dir, ac.element, _floor(at))
+	if ac.grounded:
+		_call(_fx("dust_puff"), "play", [ac.pos, dir, 0.9])
+	var fv: FighterView = fighters.get(a, null)
+	if fv != null and fv.rig != null:
+		var hits := fv.rig.hits
+		hits.hit(Basis(Vector3.UP, -ac.facing) * dir, 0.7)
+		hits.arm_l_v += Vector3(0, 0, 11.0)
+		hits.arm_r_v += Vector3(0, 0, -11.0)
+	if hud and a == player_id:
+		hud.call("feedback", "GUARD BROKEN", UiStyle.DANGER.lightened(0.45))
+	_shake(0.45)
+
+
+## Shards standing in a disc across the blow, driven out and through.
+func _shatter_guard(at: Vector3, dir: Vector3, element: int, floor_y: float) -> void:
+	var f := _fields()
+	if f == null:
+		return
+	var c := UiStyle.element_color(element)
+	var tint := Color(c.r * c.r, c.g * c.g, c.b * c.b) * 1.25        # deeper than on the interface: it stands against pale stone
+	f.flash(ImpactFX.BLOCK, at, dir, 0.95, 0.26, tint, 2.2)
+	var kind := VfxFields.HOT if element == Sim.Element.FIRE else VfxFields.ICE      # splinters with a light of their own
+	for ring: Vector3 in [Vector3(0.14, 5.0, 0.085), Vector3(0.36, 11.0, 0.070), Vector3(0.54, 12.0, 0.052)]:    # radius, how many, size
+		var n := f.amount(ring.y)
+		var turn := f.rng.randf() * TAU
+		for i in n:
+			var o := dir.cross(Vector3.UP).normalized().rotated(dir, turn + TAU * i / n)
+			f.chip(kind, at + o * ring.x, o * (1.6 + 3.4 * ring.x + 1.2 * f.rng.randf()) + dir * (1.4 * f.rng.randf()) + Vector3(0, 1.1, 0),
+				ring.z * f.rng.randf_range(0.8, 1.25), 0.85 + 0.5 * f.rng.randf(), tint * f.rng.randf_range(0.85, 1.2), floor_y, 9.0 + 8.0 * f.rng.randf())
+	f.hard_sparks(at, (dir + Vector3.UP * 0.4).normalized(), 10.0, 5.0, tint.lightened(0.35), floor_y, 1.2, 2.4)
+
+
 func _held_shield(ac: ActorState) -> int:
 	for b in world.bodies:
 		if b.alive and b.controller == ac.id and b.last_verb == "shield":
@@ -180,8 +235,149 @@ func _toast(text: String) -> void:
 		hud.call("toast", text)
 
 
+## A quick strike announced: the body gathers itself, and their element grows where it will come from until the blow falls:
+## a flame in the hand, a ring of water round it, pale air wound round the body. The sound is CombatCues'. Let go the moment
+## the fighter does anything else.
+func _announce(a: int, move: String, secs: float) -> void:
+	var fv: FighterView = fighters.get(a, null)
+	if fv == null:
+		return
+	if _readied.has(a):
+		_drop_cue(_readied[a])
+	fv.play_one_shot(READY[move], secs + 0.1)
+	var q := {"move": move, "t": 0.0, "secs": maxf(secs, 0.05), "node": null, "emit": 0.0}
+	match move:
+		"flare":
+			q.node = _hold("fire_charge")
+			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.35, _floor(_apos(a))])
+		"lash":
+			q.node = _hold("water_ribbon")
+			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.25, _floor(_apos(a)), false])
+		"gust":
+			q.node = _wind_trail(0.42, SWIRL_TINT, 0.85)
+			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.5])
+	_readied[a] = q
+
+
+func _wind_trail(width: float, tint: Vector3, opacity: float) -> Node:
+	var tr := _hold("glide_trail") as GlideTrailFX
+	if tr != null:
+		tr.set_width(width)
+		tr._mat.set_shader_parameter("tint", tint)
+		tr._mat.set_shader_parameter("opacity", opacity)
+		tr.begin(null)
+	return tr
+
+
+## Every frame of the announcement.
+func _update_cues(dt: float) -> void:
+	for a: int in _readied:
+		var q: Dictionary = _readied[a]
+		var ac := world.get_actor(a)
+		var fv: FighterView = fighters.get(a, null)
+		if ac == null or fv == null:
+			continue
+		q.t = float(q.t) + dt
+		var t := float(q.t)
+		var secs := float(q.secs)
+		var k := clampf(t / secs, 0.0, 1.0)
+		if t > secs + 0.1:
+			_drop_cue(q)                    # they kept the blow back
+			continue
+		if fv.ap != null and fv._cur == READY.gust and fv._one_shot_t > 0.0 and dt > 0.0:
+			# This clip is the strike itself: only its coil belongs here, wound up and held until the button goes down.
+			var left := FighterView.GUST_WINDUP - fv.ap.current_animation_position
+			fv.ap.speed_scale = clampf(left / maxf(secs * COIL_BY - t, dt), 0.0, 2.0)
+		if fv.rig != null and fv.rig.active:
+			var on := smoothstep(0.0, 0.4, k)
+			fv.rig.land_v -= READY_CROUCH * FighterAnimRig.LAND_W * FighterAnimRig.LAND_W * on * dt
+			fv.rig.hits.pelvis_v.z -= READY_BACK * HitReactor.W_PELVIS * HitReactor.W_PELVIS * on * dt
+			fv.rig.hits.awake = true
+		var n: Node = q.node
+		if n == null or not is_instance_valid(n):
+			continue
+		match String(q.move):
+			"flare":
+				(n as Node3D).global_position = _hand(a)
+				n.call("set_charge", lerpf(0.25, 1.0, k))
+			"lash":
+				_water_ring(n, _hand(a), ac.forward(), t, k)
+			"gust":
+				_air_swirl(n as GlideTrailFX, ac.pos, t, k)
+
+
+## Water running round the fist in a widening loop, on edge toward whoever it is meant for.
+func _water_ring(n: Node, at: Vector3, fwd: Vector3, t: float, k: float) -> void:
+	var side := fwd.cross(Vector3.UP)
+	var pts := PackedVector3Array()
+	var rad := PackedFloat32Array()
+	var r := lerpf(0.20, 0.50, k)
+	for i in 14:
+		var u := float(i) / 13.0
+		var ang := u * TAU * lerpf(0.5, 0.94, k) - t * 13.0
+		pts.append(at + (side * cos(ang) + Vector3.UP * sin(ang)) * r + fwd * 0.12 * sin(ang * 2.0))
+		rad.append(lerpf(0.035, 0.085, k) * (0.35 + 0.65 * sin(u * PI)))
+	n.call("set_points", pts, rad)
+
+
+## Pale air wound round the body from the feet up, faster and tighter as it goes.
+func _air_swirl(n: GlideTrailFX, feet: Vector3, t: float, k: float) -> void:
+	var f := _fields()
+	for i in 3:
+		var s := t - 0.005 * (2 - i)
+		var ang := s * 17.0
+		var r := lerpf(0.80, 0.50, k)
+		n.push(feet + Vector3(cos(ang) * r, lerpf(0.25, 1.45, k) + 0.12 * sin(ang * 0.5), sin(ang) * r))
+	if f != null:
+		for i in f.amount(2.0):
+			var ang := f.rng.randf() * TAU
+			var o := Vector3(cos(ang), 0.0, sin(ang))
+			f.puff(VfxFields.STEAM, feet + o * lerpf(0.85, 0.55, k) + Vector3(0, 0.15 + 1.3 * f.rng.randf(), 0), o.cross(Vector3.UP) * -3.2 - o * 1.0 + Vector3(0, 0.6, 0), 0.06, 0.20, 0.24,
+				Color(SWIRL_TINT.x, SWIRL_TINT.y, SWIRL_TINT.z), 0.30, 2.0, 0.1, feet.y, 0.0, 0.0, 0.16)
+
+
+func _drop_cue(q: Dictionary) -> void:
+	var n: Node = q.node
+	q.node = null
+	if n == null or not is_instance_valid(n):
+		return
+	if n is GlideTrailFX:
+		(n as GlideTrailFX).end()           # thins out, then goes back by itself
+	elif views and views.pool:
+		views.pool.release(n)
+
+
+## A little of their element at a fighter's hands (a rival's entrance). For the eye only.
+func flourish(a: int, element: int) -> void:
+	if world == null or world.get_actor(a) == null:
+		return
+	match element:
+		Sim.Element.FIRE:
+			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.6, _floor(_apos(a))])
+		Sim.Element.WATER:
+			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.4, _floor(_apos(a)), false])
+		_:
+			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.9 if element == Sim.Element.EARTH else 0.6])
+
+
+func _let_go_ready() -> void:
+	for id: int in _readied.keys():
+		var a := world.get_actor(id)
+		var fv: FighterView = fighters.get(id, null)
+		if a == null or fv == null:
+			_drop_cue(_readied[id])
+			_readied.erase(id)
+		elif a.action != null or a.stun > 0.0:
+			_drop_cue(_readied[id])
+			_readied.erase(id)
+			if fv._one_shot in READY.values():
+				fv.play_one_shot("", 0.0)
+
+
 func handle(events: Array[Dictionary]) -> void:
 	_batch = events
+	if not _readied.is_empty():
+		_let_go_ready()
 	for e in events:
 		_event(e)
 
@@ -202,27 +398,21 @@ func _event(e: Dictionary) -> void:
 				im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
 			if big and world.get_actor(a) and world.get_actor(a).grounded:
 				_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.7])
-			_haptic("heavy" if big else "light", a)
-			_haptic("light", e.get("attacker", -1))
 			_shake(0.6 if big else 0.25)
 			if e.get("result", "") == "knockdown":
 				audio.play("knockdown", _apos(a))
 		"block":
 			audio.play("block", _apos(a) if a >= 0 else _bpos(e.get("body", -1)))
-			_haptic("block", a)
 			_shake(0.15)
 			_contact(e, a)
 			if e.get("kind", "") == "fire_water":
 				audio.play("steam_hiss", _apos(a))
-		"guard_break":
-			audio.play("guard_break", _apos(a))
 		"deflect":
 			audio.play("deflect", _apos(a))
 			_haptic("deflect", a)
 			_contact(e, a)
 		"perfect_deflect":
 			audio.play("perfect_deflect", _apos(a))
-			_haptic("perfect", a)
 			_shake(0.2)
 			_contact(e, a)
 			if hud and a == player_id:
@@ -263,7 +453,8 @@ func _event(e: Dictionary) -> void:
 			audio.play("stone_rip", _bpos(e.body))
 			_rip_out(int(e.body))
 		"telegraph":
-			pass
+			if READY.has(e.get("move", "")):
+				_announce(a, String(e.move), float(e.get("time", 0.3)))
 		"launch":
 			var kind := String(e.get("kind", ""))
 			if kind == "stream":
@@ -358,7 +549,6 @@ func _event(e: Dictionary) -> void:
 				hud.call("flash", "lightning")
 		"lightning_redirect":
 			audio.play("lightning_redirect", _apos(a))
-			_haptic("perfect", a)
 		"conduct":
 			audio.play("conduct_buzz", _apos(a))
 		"grounded":
@@ -412,7 +602,8 @@ func _event(e: Dictionary) -> void:
 		"reform":
 			_call(_fx("dust_puff"), "play", [_bpos(e.body), Vector3.UP, 0.6])
 		"stagger":
-			pass
+			if e.get("kind", "") == "guard_break":
+				_guard_broken(e, a)
 		"burn":
 			audio.play("fire_ignite", _apos(a), -6.0)
 		"conversion_interrupted":
@@ -698,17 +889,16 @@ func _dash_trail(a: int, dir: Vector3) -> void:
 	var ac := world.get_actor(a)
 	if ac and ac.grounded:
 		_call(_fx("dust_puff"), "play", [ac.pos, (Vector3.UP - dir * 0.8).normalized(), 0.35])
-	var tr := _hold("glide_trail")
+	var tr := _wind_trail(0.18, WIND_TINT, 0.46)
 	if tr == null:
 		return
-	tr.call("set_width", 0.18)
-	tr.call("begin", null)
 	_transient.append({"node": tr, "t": 0.0, "dur": 0.28, "actor": a, "kind": "dash"})
 
 
 func update_continuous(dt: float) -> void:
 	## Per frame: loops and held effects driven by current state.
 	_update_transient(dt)
+	_update_cues(dt)
 	_focus_target()
 	if _slowmo > 0.0:
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)

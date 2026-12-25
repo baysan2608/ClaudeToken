@@ -272,17 +272,19 @@ func _warn(rows: Array) -> void:
 					_acc(why, {x.why: float(x.damage)})
 		if all > 0.0:
 			print("level %d  %3d %% %3d %% %3d %%   %s" % [lv, roundi(100.0 * could[0] / all), roundi(100.0 * could[1] / all), roundi(100.0 * could[2] / all), _shares(why, 5)])
-	print("\nWARNING GIVEN BY RIVALS' HITS, s (level 0-1 | 2)            hits  min  p10  med   under 0.35 s | hits  min  p10  med  under 0.35 s")
+	print("\nWARNING GIVEN BY RIVALS' HITS ON THE PLAYER, s from the first sign to the blow: hits / shortest tenth / median / share under 0.35 s")
+	print("%-34s%s" % ["", "".join(levels.map(func(lv: int) -> String: return "%-28s" % Rivals.LEVEL_NAMES[lv]))])
 	var by := {}
 	for r: Dictionary in rows:
 		for x: Dictionary in r.m.warn:
 			if int(x.by) == 2 and int(x.on) == 1:
 				var k := String(x.move) + (" (heavy)" if x.heavy else "")
-				by.get_or_add(k, [[], []])[1 if int(r.level) == 2 else 0].append(float(x.lead))
+				((by.get_or_add(k, {}) as Dictionary).get_or_add(int(r.level), []) as Array).append(float(x.lead))
 	var keys := by.keys()
 	keys.sort()
 	for k: String in keys:
-		var line := "%-50s" % k
-		for part: Array in by[k]:
-			line += "%14d %5.2f %4.2f %4.2f %8d %%" % [part.size(), _median(part, 0.0), _median(part, 0.1), _median(part), roundi(100.0 * part.filter(func(v: float) -> bool: return v < 0.345).size() / maxf(1, part.size()))]
+		var line := "%-34s" % k
+		for lv: int in levels:
+			var v: Array = by[k].get(lv, [])
+			line += "%-28s" % ("-" if v.is_empty() else "%5d  %.2f  %.2f  %3d %%" % [v.size(), _median(v, 0.1), _median(v), roundi(100.0 * v.filter(func(q: float) -> bool: return q < 0.345).size() / v.size())])
 		print(line)

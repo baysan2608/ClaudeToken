@@ -29,7 +29,7 @@ var _pour_seen := 0.0      # when that pour was first seen
 var _next_attack := 2.0
 var _strafe := 1.0
 var _strafe_t := 0.0
-var _hold := ""            # "tech", "guard", "attack" while holding
+var _hold := ""            # "tech", "guard", "attack" while holding; "ready": the stance before a quick strike, no button yet
 var _hold_until := 0.0
 var _hold_body := -1
 var _hold_start := 0.0
@@ -79,6 +79,9 @@ var _riposte_at := -1.0
 var _press_on := false     # the next play is an answer to hammering or to empty hands: a second blow follows it
 var _empty_id := 0         # the foe's last swing that had no Focus or water behind it
 var _empty_at := INF       # when that will have been noticed
+var _cue := ""             # the quick strike the ready stance announces
+var cue_no := 0            # counts these announcements: what a watching stand-in player gets to see (readying())
+var foe_brain: AiBrain = null      # stand-in players only: whose announcements to watch
 var _gap := 0              # 1 closing in, -1 backing off, 0 inside the preferred band
 var _foot := "circle"      # footwork mood: "circle", "hold", "in", "out"
 var _foot_t := 0.0
@@ -193,7 +196,8 @@ func think(dt: float) -> ActorIntent:
 		if not me.grounded and _hold == "tech":
 			_fly(foe)
 		else:
-			_move_tactical(foe, 0.0 if _hold == "tech" and _hold_draw else 0.3)
+			# The stance before a quick strike is planted: standing still is part of the sign.
+			_move_tactical(foe, 0.0 if (_hold == "tech" and _hold_draw) or _hold == "ready" else 0.3)
 		return intent
 	if _await_draw >= 0:
 		var wb := w.get_body(_await_draw)
@@ -273,6 +277,14 @@ func _continue_holds(foe: ActorState) -> void:
 					intent.tech_held = false
 					intent.tech_released = true
 				_end_guard = false
+		"ready":
+			if _t >= _hold_until:
+				_hold = ""
+				var reach := float(Moves.DEFS[AiPlays.QUICK[_cue]].range)
+				if foe == null or (me.pos.distance_to(foe.pos) > reach + 0.5 and float(cfg.get("mercy", 0.0)) <= 0.0):
+					_count("held_back")       # they saw it and stepped away: no use swinging (on Relaxed they swing all the same)
+				else:
+					hold_attack(int(AiPlays.DEFS[_cue].element), 0.05)
 		"attack":
 			intent.attack_held = true
 			if _t >= _hold_until:
@@ -296,6 +308,8 @@ func _melt_done(b: MatBody, foe: ActorState, timeout: bool) -> bool:
 
 
 func _can_bail() -> bool:
+	if _hold == "ready":
+		return me.grounded and me.action == null
 	return cfg.has("plays") and (_hold == "attack" or (_hold == "tech" and not _hold_draw)) and me.grounded and me.action != null \
 		and me.action.id != "guard" and (me.action.phase == ActionInst.P.CHARGE or me.action.phase == ActionInst.P.CHANNEL)
 
@@ -460,6 +474,14 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 				else:
 					intent.move = (me.pos - foe.pos).normalized()
 					_press("evade")
+				return true
+	# The stance before a quick strike (stand-in players: a rival never gets to see one, players don't announce theirs).
+	if foe_brain != null and foe_brain.readying() != "" and foe != null \
+			and me.pos.distance_to(foe.pos) < float(Moves.DEFS[AiPlays.QUICK[foe_brain.readying()]].range) + 0.5:
+		var key := "cue%d" % foe_brain.cue_no
+		if _perceived(key) and not stamp_only and not _decided.has(key):
+			_decided[key] = "melee"
+			if _answer_strike(foe):
 				return true
 	# Somebody dashing in is about to strike: the gust at the end of it is too quick to see, the dash is not.
 	if cfg.has("plays") and foe != null:
@@ -768,7 +790,7 @@ func _answer_strike(foe: ActorState) -> bool:
 		_press("guard")
 		_hold = "guard"
 		_hold_until = _t + 0.4
-		_guard_attack = foe.action.attack_id
+		_guard_attack = foe.action.attack_id if foe.action != null else 0
 	else:
 		_count("slip")
 		var away := (me.pos - foe.pos).normalized()
@@ -912,7 +934,7 @@ func _fight(foe: ActorState) -> void:
 	if _spent != "":
 		return
 	if _chain != "":
-		if _t >= _chain_at:
+		if _t >= _chain_at - quick_wait(_chain):       # announced during the pause, not after it
 			var c := _chain
 			_chain = ""
 			if AiPlays.DEFS.has(c) and AiPlays.usable(self, c, foe):
@@ -1031,6 +1053,35 @@ func hold_attack(el: int, secs: float) -> bool:
 	_hold = "attack"
 	_hold_until = _t + secs
 	return true
+
+
+## How long a quick strike is announced before the button goes down (Rivals.LEVELS "warn"), 0 for every other play.
+func quick_wait(id: String) -> float:
+	var warn := float(cfg.get("warn", 0.0))
+	return maxf(0.0, warn - float(Moves.DEFS[AiPlays.QUICK[id]].startup)) if warn > 0.0 and AiPlays.QUICK.has(id) else 0.0
+
+
+## Flare, lash, gust: a planted stance and a sound first, then the tap. No Focus is spent before the tap, and a threat can
+## still turn it into a defence.
+func quick_strike(id: String, el: int) -> bool:
+	var wait := quick_wait(id)
+	if wait < Sim.DT:
+		return hold_attack(el, 0.05)
+	if not cfg.elements.has(el) or not me.elements[el]:
+		return false
+	if me.element != el:
+		intent.element_select = el
+	_hold = "ready"
+	_hold_until = _t + wait
+	_cue = id
+	cue_no += 1
+	w.emit("telegraph", {"actor": me.id, "move": id, "time": wait})
+	return true
+
+
+## The quick strike being announced right now, "" for none.
+func readying() -> String:
+	return _cue if _hold == "ready" else ""
 
 
 func hold_guard(el: int, secs: float) -> bool:
