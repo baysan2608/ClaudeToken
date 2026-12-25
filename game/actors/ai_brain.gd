@@ -1453,6 +1453,11 @@ func _band() -> Vector2:
 			band = Vector2(maxf(float(r[0]), float(r[1]) - 1.6), float(r[1]) - 0.4)
 		elif band.y < float(r[0]) + 0.4:
 			band = Vector2(float(r[0]) + 0.4, float(r[0]) + 2.0)
+		else:
+			# Both agree on part of the way: that part. (Without this a flare was planned from where it can't reach, and
+			# they stood there until the plan had gone stale.)
+			var near := maxf(band.x, float(r[0]) + 0.4)
+			band = Vector2(minf(near, float(r[1]) - 0.9), minf(band.y, float(r[1]) - 0.4))
 	return band
 
 

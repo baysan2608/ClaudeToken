@@ -42,8 +42,8 @@ const DEFS := {
 		"signature": ["heave", "wall"],
 		"entrance": [[0.15, 2.0, 0, "attack"]],
 		"mind": {
-			"range": [8.0, 11.0], "tempo": 2.1, "patience": 0.8, "risk": 0.3, "combo": 0.25, "restless": 0.35,
-			"plays": {"heave": 3.0, "stone": 2.6, "seize": 2.6, "wall": 3.0},
+			"range": [6.5, 9.5], "tempo": 1.6, "patience": 0.55, "risk": 0.4, "combo": 0.35, "restless": 0.35,
+			"plays": {"heave": 3.0, "stone": 2.6, "seize": 2.6, "wall": 2.4},
 			"answers": {"catch": 2.5, "redirect": 2.5, "block": 2.5, "dodge": 0.5}, "waves": {"wall": 5.0, "dodge": 1.0},
 			"close": 0.85, "openings": 0.95}},
 	"tide": {
@@ -87,8 +87,8 @@ const DEFS := {
 		"signature": ["gust", "rush", "flank"],
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
-			"range": [5.5, 8.5], "tempo": 1.3, "patience": 0.35, "risk": 0.6, "combo": 0.6, "restless": 0.95,
-			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.6, "updraft": 2.4, "stone": 1.5},
+			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95,
+			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 1.5},
 			"answers": {"gust": 5.0, "dodge": 2.5}, "waves": {"updraft": 4.0, "dodge": 2.0},
 			"close": 0.2, "openings": 0.6}},
 	"warden": {
@@ -117,6 +117,16 @@ const LEVELS := [
 	{"reaction": 0.34, "counter": 0.6, "lapse": 0.28, "tempo": 1.35, "combo": 0.75, "openings": 1.1, "tell": 1.15, "punish": 0.4, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.37, "beat": 0.4},
 	{"reaction": 0.26, "counter": 0.95, "lapse": 0.05, "tempo": 0.78, "combo": 1.25, "openings": 0.6, "tell": 0.95, "punish": 0.85, "rhythm": 2, "read": 0.92, "mercy": 0.0, "warn": 0.0, "beat": 0.28},
 ]
+
+## The climb: each rival's own share of the level, times the values above, so that the path gets harder in its order at
+## every level. Judgement and rhythm only, as in LEVELS; docs/BALANCE.md says what it was measured with.
+const PITCH := {
+	"mason": [{}, {"lapse": 1.5, "openings": 1.8, "counter": 0.75}, {}],
+	"tide": [{}, {"lapse": 1.5, "openings": 1.8, "tempo": 1.15}, {}],
+	"ember": [{}, {"lapse": 1.2, "openings": 1.3}, {}],
+	"vane": [{}, {"lapse": 0.75, "openings": 0.8, "tempo": 0.9}, {}],
+	"warden": [{}, {"lapse": 0.8, "tempo": 0.9}, {}],
+}
 
 
 static func get_def(id: String) -> Dictionary:
@@ -148,5 +158,8 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 	cfg["mercy"] = lv.mercy
 	cfg["warn"] = lv.warn
 	cfg["beat"] = lv.beat
+	var pitch: Dictionary = (PITCH[id] as Array)[cfg.level] if PITCH.has(id) else {}
+	for k: String in pitch:
+		cfg[k] = float(cfg[k]) * float(pitch[k])
 	cfg["aggression"] = cfg.risk
 	return cfg
