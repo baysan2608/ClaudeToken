@@ -918,7 +918,9 @@ func test_continue_target() -> void:
 		check_eq(g.next_up(), q[1], "a save that reached '%s' goes on there" % q[0])
 	# A trial left out does not hold the path up.
 	g.progress = _progress("stone_rain")
-	check_eq(g.next_up(), "duel_mason", "trials are offered, never in the way")
+	check_eq(g.next_up(), "stone_rain", "a trial is offered in its place")
+	TrainingPath.note_offered(g.progress, "stone_rain")
+	check_eq(g.next_up(), "duel_mason", "once, and never in the way")
 
 
 # --- about, settings, art ------------------------------------------------------------------------------------------------------------

@@ -24,6 +24,7 @@ const Q_PROOF_S := 60.0       # a step down sooner than this after a step up mea
 ## The very last resort: a device that misses this even at the lowest tier gets an even 30 instead of an uneven 45, from the next court on.
 const Q_HALF_MS := 24.0
 const Q_HALF_S := 12.0
+const Q_CALM_S := 1.0         # after the window has changed
 
 var settings: GameSettings
 var progress: Progression
@@ -59,6 +60,7 @@ var _asked_id := ""          # what load_scenario was asked for; a rival level o
 var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 var _seed := 1
 var _paused := false
+var awake := true            # the screen is kept on; the engine starts that way
 var _count := 0.0            # > 0: the court still stands after the menu closed (RESUME_S)
 var quality := 2             # 2 high, 1 medium, 0 low
 var _auto_quality := true
@@ -67,6 +69,7 @@ var _q_eval_t := 0.0
 var _q_top := 2              # never above what the device's chip is good for (DeviceTier)
 var _q_mpix := DeviceTier.NO_CAP
 var _q_half := false         # 30 pictures a second
+var _q_calm := 0.0           # s until frame times count again
 var _q_half_due := false
 var _q_low_t := 0.0          # how long the lowest tier has been too slow
 var _q_held := -1            # what is written down for the next start
@@ -169,6 +172,7 @@ func _ready() -> void:
 	sp.resume_requested.connect(_resume)
 	sp.closed.connect(_resume)
 	sp.reset_requested.connect(func() -> void: _change_from_menu(restart))
+	sp.skip_requested.connect(func() -> void: _change_from_menu(next_activity))
 	sp.restart_round_requested.connect(func() -> void: _change_from_menu(restart_round))
 	sp.difficulty_changed.connect(set_difficulty)
 	sp.lab_mode_changed.connect(set_lab_mode)
@@ -264,11 +268,9 @@ func _launch() -> void:
 	_paused = not activity.attract
 	_apply_settings()
 	launch.mark("court")
-	# The test lab's panel is hundreds of controls. In the store's build it is made when somebody opens it (Settings, Developer).
-	if DevTools.input_allowed(OS.is_debug_build(), OS.has_feature("testlab")) or FileAccess.file_exists(Tuning.PATH):
+	# The test lab is no part of the store's build: Settings has no way into it there.
+	if hub.settings_panel.dev_rows or FileAccess.file_exists(Tuning.PATH):
 		dev = DevTools.attach(self)
-	else:
-		hub.settings_panel.dev_requested.connect(_first_dev_request, CONNECT_ONE_SHOT)
 	body_views.pool.patient = _launch_to == ""
 	_warm_up()
 	_add_coach()
@@ -289,11 +291,6 @@ func _launch() -> void:
 		var to := _launch_to
 		_launch_to = ""
 		leave_title(to)
-
-
-func _first_dev_request() -> void:
-	dev = DevTools.attach(self)
-	dev._on_dev_requested()
 
 
 func load_scenario(id: String) -> void:
@@ -367,6 +364,7 @@ func load_scenario(id: String) -> void:
 		hub.release_all()
 		if not activity.attract:
 			progress.last_scenario = scenario_id
+			TrainingPath.note_offered(progress, scenario_id)
 			progress.save()
 	activity.begin(self)
 	_teach()
@@ -569,6 +567,11 @@ func _adapt_quality(dt: float) -> void:
 	## Up again: _step_quality_up().
 	if not _auto_quality:
 		return
+	if _q_calm > 0.0:
+		_q_calm -= dt
+		_q_timer = 0.0
+		_q_low_t = 0.0
+		perf.reset_window()
 	if perf.window_frames() < 240:
 		_q_eval_t = 0.0
 		return
@@ -635,8 +638,11 @@ func _step_quality_up() -> void:
 
 
 ## Another window: another share of it for the 3D picture.
+## A drag of its edge draws everything at a new size every frame: those frame times say nothing about the device.
 func _on_window_changed() -> void:
 	_apply_quality(true)
+	perf.reset_window()
+	_q_calm = Q_CALM_S
 
 
 ## The notch changed sides: everything that lays itself out once does so again.
@@ -645,7 +651,7 @@ func _on_safe_area_changed() -> void:
 		hub.touch.relayout()
 	hub.settings_panel._relayout()
 	if title and not title.is_leaving():
-		title._build()
+		title.rebuild_soon()
 
 
 func _apply_settings() -> void:
@@ -656,6 +662,8 @@ func _apply_settings() -> void:
 	cam.reduced_motion = settings.reduced_motion
 	activity.apply_settings(settings)
 	hud.device = hub.last_device
+	if settings.show_debug and not hub.settings_panel.dev_rows:
+		settings.show_debug = false      # left on by a build that had the switch; this one has no way to turn it off
 	hud.show_debug = settings.show_debug
 	fx.settings = settings
 	audio.apply_settings(settings)
@@ -690,16 +698,28 @@ func _on_pause() -> void:
 	FightSpeed.set_playing(false)
 	hub.release_all()
 	_idle_screen(true)
+	_keep_awake()                     # this node stands still with the court: _process() would not say it
 
 
 func _update_overview() -> void:
-	hub.settings_panel.set_overview({"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
+	var after := TrainingPath.next_after(progress, scenario_id) if TrainingPath.TRIALS.has(scenario_id) and not TrainingPath.is_done(progress, scenario_id) else ""
+	hub.settings_panel.set_overview({"skip_to": after if after != scenario_id else "",
+		"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
 		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device})
 
 
 ## The HUD is there in play: not over the title or its demonstration, not under the menu, not in the lab's free camera.
 func refresh_hud() -> void:
 	hud.visible = not _paused and not activity.attract and (title == null or title.is_leaving()) and not (dev and dev.free_camera)
+
+
+## The device may lock itself over the title, the menu and a result, never while something is played or shown.
+func _keep_awake() -> void:
+	var played := not activity.attract and (title == null or title.is_leaving()) and not activity.over()
+	var on := not _paused and (played or activity.epilogue != null or autoplay != null)
+	if on != awake:
+		awake = on
+		DisplayServer.screen_set_keep_on(on)
 
 
 ## Over a picture that stands still the screen is drawn again only when something on it changes.
@@ -1218,6 +1238,7 @@ func _process(dt: float) -> void:
 				_fetch_next()
 	if launch != null and title != null:
 		title.loaded = launch.progress
+	_keep_awake()
 	FightSpeed.set_playing(not _paused and not activity.attract and (title == null or title.is_leaving()))
 	if Probe.on:
 		Probe.lap(&"hud")
@@ -1288,26 +1309,27 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	var ok := true
 	var marker := {"target_screen_pos": null}
 	var held := world.held(player)
+	var words: Dictionary = UiText.TECH_LABELS[player.element]
 	match player.element:
 		Sim.Element.EARTH:
-			label = "THROW" if held else "LIFT"
+			label = words.held if held else words.free
 		Sim.Element.WATER:
 			var ice := held == null and ActWater.ice_target(world, player, world.aim_dir(player, intents.get(player.id, ActorIntent.new()))) != null
-			label = ("THROW" if held.phase == Sim.Phase.FROZEN else "STREAM") if held else ("SEIZE" if ice else "DRAW")
+			label = (words.held_ice if held.phase == Sim.Phase.FROZEN else words.held) if held else (words.ice if ice else words.free)
 			ok = held != null or ice or player.water_carried >= 1.0 or _water_in_reach()
 		Sim.Element.FIRE:
 			if held and held.is_stone():
-				label = "POUR" if held.phase == Sim.Phase.MOLTEN else "HEAT"
+				label = words.held_molten if held.phase == Sim.Phase.MOLTEN else words.held
 			else:
 				var pv := ActFire.preview(world, player, world.aim_dir(player, intents.get(player.id, ActorIntent.new())))
-				label = String(pv.mode) if pv.mode != "" else "—"
+				label = words.get(pv.mode, words.none)
 				ok = pv.ok
 				var pb := world.get_body(pv.body)
 				if pb and not (pb.attack_id != 0 and pb.attack_owner == player.id):    # not on the player's own wave
 					# The dial names the verb and the plate names the rival: the marker only adds the weight.
 					marker = TargetMarker.frame(cam, pb.pos - Vector3(0, pb.radius, 0), pb.radius * 2.0, "%d kg%s" % [int(pb.mass), ", too heavy" if pv.reason == "mass" else ""])
 		Sim.Element.AIR:
-			label = "GLIDE" if not player.grounded and player.has("glide") else "LIFT"
+			label = words.air if not player.grounded and player.has("glide") else words.free
 	var unlocked: Array[int] = []
 	for i in 4:
 		if player.elements[i]:
@@ -1321,7 +1343,7 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	if marker.target_screen_pos == null and tgt != null:
 		marker = rival
 	ctx.merge(marker)
-	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0)})
+	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0), "rival_framed": marker != rival})
 	return ctx
 
 

@@ -493,6 +493,59 @@ func _run_at(ms: float, secs: float) -> void:
 		g._adapt_quality(ms / 1000.0)
 
 
+## Drawing at a new size every frame is slow on any device: no reason to take detail away.
+func test_a_window_being_dragged_says_nothing_about_the_device() -> void:
+	await _play("duel_mason")
+	g.quality = 2
+	g._q_wait = Game.Q_WAIT_S
+	g._q_up_at = -1.0
+	g.perf.reset_window()
+	for i in 20:
+		_run_at(60.0, 0.5)
+		g._on_window_changed()
+	_must(g.quality == 2, "ten seconds of dragging at 60 ms a frame cost no tier (%d)" % g.quality)
+	_run_at(60.0, Game.Q_CALM_S * 0.9)
+	_must(g.quality == 2 and g.perf.window_frames() == 0, "nor does the second after it count")
+	_run_at(16.6, 20.0)
+	_must(g.quality == 2, "then it runs as before")
+	_run_at(25.0, 20.0)
+	_must(g.quality == 1, "and a device that is slow by itself still gets the next tier")
+	g.quality = 2
+	g._apply_quality(true)
+	g.perf.reset_window()
+
+
+func test_the_screen_stays_on_while_something_is_played() -> void:
+	await _play("duel_mason")
+	await process_frame
+	_must(g.awake, "in a duel")
+	g.open_menu()
+	await process_frame
+	await process_frame
+	_must(not g.awake, "in the pause menu the device may lock itself")
+	g.hub.settings_panel.close_panel()
+	await process_frame
+	await process_frame
+	_must(g.awake, "back in the duel it may not")
+	g.activity.duel._enter("result")
+	await process_frame
+	await process_frame
+	_must(not g.awake, "over the result it may")
+	await _play("les_move")
+	await process_frame
+	await process_frame
+	_must(g.awake, "in a lesson, where the thumbs may rest, it may not")
+	await _play("spar")
+	g.activity.start_epilogue(g, func() -> void: g.load_scenario("spar"))
+	await process_frame
+	await process_frame
+	_must(g.activity.epilogue != null and g.awake, "nor in the film")
+	await _frames(60)
+	g.activity.epilogue.leave()
+	await _until(func() -> bool: return g.activity.epilogue == null, 600)
+	await _play("les_move")
+
+
 func test_words_that_pop_make_no_new_glyphs() -> void:
 	# A type size that moves with an animation costs a set of glyphs (up to 8 MB) for every step of it, kept for good.
 	# On a screen of another size every size is new, so the calls of one round show what they cost.

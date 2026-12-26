@@ -54,6 +54,28 @@ const TECHNIQUE_NAMES := {
 	"redirect_current": "Return the current", "glide": "Glide",
 }
 
+## The word on the technique dial: what a press would do now, per element (Sim.Element). No two elements share one: the dial
+## changes its word with the element, and the word says whose it is.
+const TECH_LABELS := [
+	{"free": "LIFT", "held": "THROW"},
+	{"free": "DRAW", "ice": "SEIZE", "held": "STREAM", "held_ice": "HURL"},
+	{"HEAT": "HEAT", "DRAW": "DRAIN", "VENT": "VENT", "held": "HEAT", "held_molten": "POUR", "none": "—"},
+	{"free": "RISE", "air": "GLIDE"},
+]
+
+## A trial's pause page: the way on without it.
+const SKIP_TO := "Skip, on to %s"
+
+## Why a move did not happen ("insufficient": what the simulation says was missing) and why a hold broke ("control_lost").
+const REFUSED := {"focus": "Not enough Focus", "water": "No water nearby", "target": "Nothing in reach", "sight": "No line of sight", "mass": "Too heavy"}
+const LOST_HOLD := {"contest": "They pulled it from your grip", "range": "Too far away to hold", "focus": "No Focus left to hold it"}
+const TOO_HEAVY := "Too heavy to control"
+const RESERVE_FULL := "Heat reserve full: vent it"
+## A technique that is not the player's yet is named by the trial that earns it.
+const EARN_IN := "Earn this in %s"
+## What the Fire technique wants to do, and the technique that takes.
+const MODE_TECHNIQUE := {"HEAT": "magma", "DRAW": "heat_draw"}
+
 ## What each lesson step is done with: [control, element]. The control glows on the touch layout; while another element
 ## is in the player's hands, the element's chip glows instead. Element -1: any.
 const LESSON_CONTROLS := {
@@ -177,6 +199,26 @@ static func step_title(lesson_id: String, step: int, text: String) -> String:
 static func trial_goal(id: String) -> String:
 	var line: String = TRIAL[id][0]
 	return line % int(Scenarios.get_def(id).challenge.count) if line.contains("%d") else line
+
+
+## The line for an "insufficient" event, "" for one that needs no words.
+static func refused(e: Dictionary) -> String:
+	var what := String(e.get("what", ""))
+	if what == "technique":
+		return earn_line(String(MODE_TECHNIQUE.get(e.get("mode", ""), "")))
+	return REFUSED.get(what, "")
+
+
+static func lost_hold(e: Dictionary) -> String:
+	return LOST_HOLD.get(e.get("reason", ""), "You lost your grip")
+
+
+## "Earn this in Cold Hands" for a technique some trial unlocks, else "".
+static func earn_line(technique: String) -> String:
+	for id: String in TrainingPath.TRIALS:
+		if String(Scenarios.get_def(id).challenge.unlock) == technique:
+			return EARN_IN % item_name(id)
+	return ""
 
 
 static func technique_name(id: String) -> String:

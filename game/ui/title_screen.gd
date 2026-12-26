@@ -14,6 +14,7 @@ signal ui_sound(sound: String)
 const NAME := "FOURFOLD"
 const TRACK := 0.16              # letter spacing, share of the type size
 const BLEND_S := 0.9
+const STILL_S := 0.15
 const COVER_S := 0.34            # live: Game covers the picture within this time and changes the court behind it
 ## A command line that names what to play or record goes straight there.
 const SCRIPTED: Array[String] = ["--autoplay", "--scenario", "--player=", "--shots=", "--duel="]
@@ -56,6 +57,7 @@ var fresh := false
 var waiting := ""
 var loaded := 0.0
 var _shown := 0.0
+var _still := 0.0                # s until the layout follows a change of size, 0 = it has
 ## A demonstration duel runs behind this screen.
 var live := false
 ## Words over the buttons (UiText.SAVE_NOTE), or "".
@@ -136,7 +138,12 @@ func _ready() -> void:
 	if settings == null:
 		settings = GameSettings.current()
 	_build()
-	get_viewport().size_changed.connect(_build)
+	get_viewport().size_changed.connect(rebuild_soon)
+
+
+## The window or its safe area changed: a new layout once it has kept its size for STILL_S. A drag changes it every frame.
+func rebuild_soon() -> void:
+	_still = STILL_S
 
 
 func is_leaving() -> bool:
@@ -485,7 +492,7 @@ func _build() -> void:
 	_add("Settings", UiStyle.Glyph.SETTINGS, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.SETTINGS))
 	# The last row holds two: six rows of their own would crowd the name off a phone.
 	var controls := _add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
-	var look := _add("Look", UiStyle.Glyph.EMBLEM, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.LOOK))
+	var look := _add("Colours", UiStyle.Glyph.EMBLEM, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.LOOK))
 	var pair_row := MenuWidgets.hbox(0.8 * _u)
 	_box.add_child(pair_row)
 	for b: Button in [controls, look]:
@@ -606,6 +613,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(dt: float) -> void:
+	if _still > 0.0:
+		_still -= dt
+		if _still <= 0.0:
+			_still = 0.0
+			_build()
 	_shown = maxf(_shown, lerpf(_shown, loaded, 1.0 - exp(-10.0 * dt)))
 	if waiting != "" and not _buttons.is_empty():
 		var line := _buttons[0].get_node_or_null("Loaded") as Control

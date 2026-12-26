@@ -9,7 +9,7 @@ extends Control
 ## sits behind a confirm.
 ##
 ## Signals the game connects to:
-##   resume_requested; reset_requested (start over, rematch) and restart_round_requested from the overview;
+##   resume_requested; reset_requested (start over, rematch) and restart_round_requested, skip_requested from the overview;
 ##   practice_requested, practice_selected(id) from Practice and the Training Path; difficulty_changed(0..2);
 ##   lab_mode_changed(on); reset_progress_requested; quit_to_lab_requested (the Leave / Title screen row);
 ##   dev_requested (Settings > Developer > Dev tools; the menu stays open, the receiver closes it if it wants to);
@@ -18,6 +18,7 @@ extends Control
 signal resume_requested
 signal reset_requested
 signal restart_round_requested
+signal skip_requested                   # a trial left for the item after it
 ## Emitted when the player opens the practice list; answer with set_practice_items().
 signal practice_requested
 signal practice_selected(id)
@@ -34,11 +35,13 @@ signal closed
 enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS, ABOUT, LOOK }
 
 const SAVE_DEBOUNCE_SEC := 0.45
-const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Look"]
+const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Colours"]
 
 var settings: GameSettings = null
 ## The save: Training Path, medals, rival level (optional; those parts are missing without it).
 var progress: Progression = null
+## The Developer rows exist: in debug builds and the test lab's, never in the store's.
+var dev_rows := DevTools.input_allowed(OS.is_debug_build(), OS.has_feature("testlab"))
 
 var _built := false
 var _u := 8.0
@@ -334,7 +337,7 @@ func _build_rail(body: Control) -> void:
 	_nav_button(rail, "Practice", UiStyle.Glyph.GRID, Page.PRACTICE)
 	_nav_button(rail, "Settings", UiStyle.Glyph.SETTINGS, Page.SETTINGS)
 	_nav_button(rail, "Controls", UiStyle.Glyph.STICK, Page.CONTROLS)
-	_nav_button(rail, "Look", UiStyle.Glyph.EMBLEM, Page.LOOK)
+	_nav_button(rail, "Colours", UiStyle.Glyph.EMBLEM, Page.LOOK)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -493,7 +496,7 @@ func _build_settings_rows() -> void:
 	note.mouse_filter = Control.MOUSE_FILTER_PASS
 	_settings_box.add_child(note)
 	_add_toggle("reduced_motion", "Reduced motion")
-	_add_toggle("slowmo_assist", "Slow motion on a perfect deflect")
+	_add_toggle("slowmo_assist", "Slow motion on a perfect guard")
 
 	_section("Comfort and feedback")
 	_add_slider("screen_shake", "Screen shake", 0.0, 1.0, 0.05, "%")
@@ -502,15 +505,16 @@ func _build_settings_rows() -> void:
 	_add_toggle("haptics", "Haptics")
 	_add_toggle("coach_hints", "First-run hints")
 
-	_section("Developer")
-	_add_toggle("show_debug", "Debug overlay")
-	var dev := _button("Dev tools")
-	dev.name = "DevTools"
-	dev.icon = MenuWidgets.icon(UiStyle.Glyph.DEV)
-	dev.expand_icon = true
-	dev.add_theme_constant_override("icon_max_width", int(3.8 * _u))
-	dev.pressed.connect(func() -> void: ui_sound.emit("ui_select"); dev_requested.emit())
-	_settings_box.add_child(dev)
+	if dev_rows:
+		_section("Developer")
+		_add_toggle("show_debug", "Debug overlay")
+		var dev := _button("Dev tools")
+		dev.name = "DevTools"
+		dev.icon = MenuWidgets.icon(UiStyle.Glyph.DEV)
+		dev.expand_icon = true
+		dev.add_theme_constant_override("icon_max_width", int(3.8 * _u))
+		dev.pressed.connect(func() -> void: ui_sound.emit("ui_select"); dev_requested.emit())
+		_settings_box.add_child(dev)
 
 	_section("About")
 	var about := _button("About and licences")
@@ -580,6 +584,7 @@ func _rebuild_overview() -> void:
 	var page := OverviewPage.new(_overview, _u)
 	page.restart_pressed.connect(_on_restart.bind(reset_requested))
 	page.restart_round_pressed.connect(_on_restart.bind(restart_round_requested))
+	page.skip_pressed.connect(_on_restart.bind(skip_requested))
 	_overview_box.add_child(page)
 
 
@@ -644,8 +649,8 @@ func _bring_up_assist() -> void:
 # --- layout -------------------------------------------------------------------------------------------
 
 func _relayout() -> void:
-	if not _built:
-		return
+	if not _built or not _open:
+		return                        # _open_at() does it: a window being dragged does not rebuild pages nobody sees
 	var vp := get_viewport()
 	var new_u := UiScale.ui_unit(vp)
 	if absf(new_u - _u) > 0.25:

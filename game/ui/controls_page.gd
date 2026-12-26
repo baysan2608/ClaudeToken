@@ -17,6 +17,12 @@ const TOUCH_LEGEND: Array = [
 	[UiStyle.Glyph.DIAMOND_FILL, "Elements", "Tap one of the four chips to switch."],
 	[UiStyle.Glyph.TARGET, "Target", "Tap to lock on to the next opponent."],
 ]
+## The three gauges at the top of the screen, below the controls on every tab but Gamepad, whose drawing fills the page.
+const GAUGE_LEGEND: Array = [
+	[UiStyle.Glyph.HEALTH, "Health", "At zero the round is lost."],
+	[UiStyle.Glyph.FOCUS, "Focus", "Pays for every move. Returns when you pause."],
+	[UiStyle.Glyph.BALANCE, "Balance", "Every hit takes some. Empty, and you fall."],
+]
 ## [keys, action, glyph or -1]
 const KEY_ROWS: Array = [
 	[["W", "A", "S", "D"], "Move", UiStyle.Glyph.STICK],
@@ -34,7 +40,7 @@ const KEY_ROWS: Array = [
 ## What the controller does beyond a single press: under the drawing on a tablet, where there is room.
 const PAD_NOTES: Array = [
 	[UiStyle.Glyph.ATTACK, "Charge", "Hold {attack} until the strike is charged, then let go."],
-	[UiStyle.Glyph.GUARD, "Timed guard", "Press {guard} just before a hit to deflect it. Hold it to block."],
+	[UiStyle.Glyph.GUARD, "Perfect guard", "Press {guard} just before a hit to deflect it. Hold it to block."],
 	[UiStyle.Glyph.EMBLEM, "Technique", "Hold {tech}, aim with {rs}, let go. {cancel} calls it off."],
 	[UiStyle.Glyph.EVADE, "Evade", "Steer with {ls}, then press {evade}."],
 ]
@@ -118,10 +124,12 @@ func show_tab(i: int) -> void:
 		Tab.TOUCH:
 			_page.add_child(TouchDiagram.new(u, settings, roomy(), _scroll))
 			_legend(TOUCH_LEGEND)
+			_gauges()
 			_page.add_child(MenuWidgets.body("Size, opacity, layout and left-handed mode are in Settings.", u, UiStyle.INK_DIM))
 		Tab.KEYS:
 			for k: Array in KEY_ROWS:
 				_page.add_child(KeyRow.new(u, k))
+			_gauges()
 		Tab.PAD:
 			if get_viewport_width() < 118.0 * u:
 				_pad_list()      # too narrow for a drawing with words beside it
@@ -133,11 +141,18 @@ func show_tab(i: int) -> void:
 		Tab.MOVES when roomy():
 			_page.add_child(MenuWidgets.moves_grid(u))
 			_page.add_child(MenuWidgets.body("Evade is a sidestep the way you steer. With Air it is a long dash.", u))
+			_gauges()
 		Tab.MOVES:
 			_page.add_child(MenuWidgets.element_tabs(element, u, func(e: int) -> void:
 				element = e
 				show_tab.call_deferred(Tab.MOVES)))
 			_page.add_child(MenuWidgets.moves_list(element, u))
+			_gauges()
+
+
+func _gauges() -> void:
+	_page.add_child(MenuWidgets.section("Gauges", u))
+	_legend(GAUGE_LEGEND)
 
 
 func _legend(rows: Array) -> void:

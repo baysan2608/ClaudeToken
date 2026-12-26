@@ -265,3 +265,220 @@ func test_a_save_from_before_the_new_steps_is_not_sent_back() -> void:
 		for id: String in ch.items:
 			all[id] = true
 	check_eq(all.size(), 21, "and no item has been added to the path")
+
+
+# --- the way to a technique --------------------------------------------------------------------------------------------------------
+
+func _path() -> Array[String]:
+	var out: Array[String] = []
+	for ch in TrainingPath.CHAPTERS:
+		out.append_array(ch.items)
+	return out
+
+
+## Plays the whole path without fighting: `go` names the next item, every other trial is skipped (or all of them).
+func _walk(g: Game, go: Callable, skip_all: bool) -> Array[String]:
+	var met: Array[String] = []
+	var id: String = g.next_up()
+	var skip := true
+	while met.size() < 60 and id != Gauntlet.ID and not met.has(id):
+		g.load_scenario(id)
+		met.append(id)
+		if not TrainingPath.TRIALS.has(id):
+			g.progress.finish_item(id, 1)
+		elif skip or skip_all:
+			skip = false
+		else:
+			var ch: Dictionary = Scenarios.get_def(id).challenge
+			g.progress.complete(ch.id, ch.unlock)
+			skip = true
+		id = go.call()
+	return met
+
+
+func test_continue_and_next_both_meet_every_trial_once() -> void:
+	var g := _game_on("phone")
+	for skip_all: bool in [false, true]:
+		for how: String in ["title", "next"]:
+			g.progress = _progress()
+			var met := _walk(g, g.next_up if how == "title" else g._after_this, skip_all)
+			check_eq(met, _path(), "by %s alone, %s: every item once, in the order of the path" % [how, "every trial skipped" if skip_all else "some skipped"])
+	# A trial that was left behind chapters ago does not call a player back.
+	g.progress = _progress(["les_move", "les_guard", "les_earth", "duel_mason", "les_water"])
+	check_eq(g.next_up(), "les_ice", "a save from before goes on where it was")
+	g.progress = _progress(["les_move", "les_guard", "les_earth"])
+	check_eq(g.next_up(), "stone_rain", "the trial before the next duel is offered")
+	g.load_scenario("stone_rain")
+	check_eq(g.next_up(), "duel_mason", "once")
+
+
+func test_a_trial_can_be_skipped_from_its_pause_page() -> void:
+	for sc in JUDGED:
+		var g := _game_on(sc, ["les_move", "les_guard", "les_earth"])
+		g.load_scenario("stone_rain")
+		_tick(g, 2)
+		g.open_menu()
+		var sp := g.hub.settings_panel
+		var b := sp._overview_box.find_child("SkipPressed", true, false) as Button
+		check(b != null and b.text == "SKIP, ON TO MASON", "%s: the button says where it leads (%s)" % [sc, b.text if b else ""])
+		if b != null:
+			await host.process_frame
+			var fs := b.get_theme_font_size("font_size")
+			var need := b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			check(b.size.x >= need + 2.0 * sp._u, "%s: and there is room for it (%.0f of %.0f)" % [sc, need, b.size.x])
+			b.pressed.emit()
+			check(g.scenario_id == "duel_mason" and not sp.is_open(), "%s: and does" % sc)
+			g.open_menu()
+			check(sp._overview_box.find_child("SkipPressed", true, false) == null, "a duel has none")
+			sp.close_panel()
+		host.paused = false
+
+
+# --- words -------------------------------------------------------------------------------------------------------------------------
+
+func test_what_is_refused_is_said_in_plain_words() -> void:
+	var words: Array[String] = [UiText.TOO_HEAVY, UiText.RESERVE_FULL]
+	# Everything the simulation gives as a reason, from its own source.
+	var what := RegEx.create_from_string("\"what\": \"(\\w+)\"|_fizzle\\(w, a, inst, \"(\\w+)\"|\"reason\": \"(\\w+)\"")
+	var reasons := {}
+	var broken := {}
+	for f in ["act_air", "act_common", "act_earth", "act_fire", "act_water"]:
+		for line in FileAccess.get_file_as_string("res://combat/%s.gd" % f).split("\n"):
+			if line.contains("draw_break"):
+				continue           # lets go without a word
+			for m in what.search_all(line):
+				for i in range(1, 4):
+					if m.get_string(i) != "":
+						(broken if line.contains("control_lost") else reasons)[m.get_string(i)] = true
+	check(reasons.size() >= 5, "reasons found: %s" % [reasons.keys()])
+	for r: String in reasons:
+		for mode: String in ["HEAT", "DRAW"]:
+			var t := UiText.refused({"what": r, "mode": mode})
+			check(t != "", "%s has its words" % r)
+			words.append(t)
+	var core := FileAccess.get_file_as_string("res://core/combat_world.gd")
+	for m in RegEx.create_from_string("\"control_lost\", \\{[^}]*\"reason\": \"(\\w+)\"").search_all(core):
+		broken[m.get_string(1)] = true
+	check(broken.size() >= 3, "ways to lose a hold: %s" % [broken.keys()])
+	for r: String in broken:
+		check(UiText.LOST_HOLD.has(r), "%s has its words" % r)
+		words.append(UiText.lost_hold({"reason": r}))
+	for t in words:
+		check(not RegEx.create_from_string("[()\\[\\]{}_%]").search(t), "'%s' holds no internal word" % t)
+	check_eq(UiText.refused({"what": "technique", "mode": "DRAW"}), "Earn this in Cold Hands", "a missing technique says where it is earned")
+	check_eq(UiText.refused({"what": "technique", "mode": "HEAT"}), "Earn this in Stone Rain", "both of them")
+	for id: String in TrainingPath.TRIALS:
+		check(UiText.earn_line(String(Scenarios.get_def(id).challenge.unlock)).ends_with(UiText.item_name(id)), "%s is named" % id)
+
+
+func test_no_two_elements_share_a_technique_word() -> void:
+	var whose := {}
+	for e in UiText.TECH_LABELS.size():
+		for word: String in (UiText.TECH_LABELS[e] as Dictionary).values():
+			check(whose.get(word, e) == e, "%s belongs to one element" % word)
+			whose[word] = e
+	check_eq(UiText.TECH_LABELS.size(), UiStyle.ELEMENT_COUNT, "every element has its words")
+	# And the dial says them.
+	var g := _game_on("phone")
+	g.load_scenario("spar")
+	for e: int in [Sim.Element.EARTH, Sim.Element.WATER, Sim.Element.AIR]:
+		g.player.element = e
+		check((UiText.TECH_LABELS[e] as Dictionary).values().has(g._hud_context(null).tech_label), "element %d: %s" % [e, g._hud_context(null).tech_label])
+
+
+func test_the_store_build_has_no_developer_rows() -> void:
+	for allowed: bool in [true, false]:
+		var vp := make_screen("phone")
+		var p := SettingsPanel.new()
+		p.settings = settings
+		p.dev_rows = allowed
+		vp.add_child(p)
+		p.open_page(SettingsPanel.Page.SETTINGS)
+		var said := PackedStringArray()
+		for l in p.find_children("*", "Label", true, false) + p.find_children("*", "Button", true, false):
+			said.append(String(l.get("text")).to_lower())
+		var all := " | ".join(said)
+		for word: String in ["developer", "debug", "dev tools"]:
+			check(all.contains(word) == allowed, "rows %s: '%s'" % ["there" if allowed else "gone", word])
+		check((p.find_child("DevTools", true, false) != null) == allowed, "and no way into the test lab")
+		check(not all.contains("perfect deflect"), "it is a perfect guard everywhere")
+	# A debug overlay that a developer's build has left on.
+	var g := _game_on("phone")
+	g.hub.settings_panel.dev_rows = false
+	settings.show_debug = true
+	g._apply_settings()
+	check(not g.hud.show_debug and not settings.show_debug, "a stored debug overlay is switched off")
+
+
+func test_the_rival_keeps_faint_brackets_while_a_stone_is_marked() -> void:
+	var vp := make_screen("phone")
+	var hub := PlayerInputHub.new()
+	hub.force_touch_ui = true
+	vp.add_child(hub)
+	var ctx := {"element": 2, "target_screen_pos": Vector2(600, 400), "target_half": 20.0, "target_label": "45 kg",
+		"rival_screen_pos": Vector2(900, 300), "rival_half": 60.0, "rival_framed": true}
+	hub.set_context(ctx)
+	var m := hub.target_marker
+	for i in 60:
+		m._process(Sim.DT)
+	check(m.rival_rect().has_point(Vector2(900, 300)) and m.bracket_rect().has_point(Vector2(600, 400)), "both are framed")
+	check(m._rival_a > 0.2 and m._rival_a < 0.5 and m._alpha == 1.0, "the stone brightly, the rival faintly")
+	check(not m.rival_rect().intersects(m.bracket_rect()), "each its own")
+	ctx.rival_framed = false
+	ctx.target_screen_pos = Vector2(900, 300)
+	hub.set_context(ctx)
+	m._process(Sim.DT)
+	check(not m.rival_rect().has_area(), "one pair when the marker has the rival")
+
+
+func test_the_controls_page_explains_the_gauges() -> void:
+	var vp := make_screen("se")
+	var p := SettingsPanel.new()
+	p.settings = settings
+	vp.add_child(p)
+	p.open_page(SettingsPanel.Page.CONTROLS)
+	var ctl := p._pages[SettingsPanel.Page.CONTROLS] as ControlsPage
+	for t: int in [ControlsPage.Tab.TOUCH, ControlsPage.Tab.KEYS, ControlsPage.Tab.MOVES]:
+		ctl.show_tab(t)
+		var said := ""
+		for l in ctl._page.find_children("*", "Label", true, false):
+			said += String((l as Label).text).to_lower() + "|"
+		for q: Array in ControlsPage.GAUGE_LEGEND:
+			check(said.contains(String(q[1]).to_lower() + "|") and said.contains(String(q[2]).to_lower()), "%s tab: %s" % [ControlsPage.TAB_NAMES[t], q[1]])
+
+
+func test_a_window_being_dragged_rebuilds_nothing_each_frame() -> void:
+	# A closed menu is built again when somebody opens it.
+	var vp := make_screen("phone")
+	var p := SettingsPanel.new()
+	p.settings = settings
+	vp.add_child(p)
+	p.open_page(SettingsPanel.Page.SETTINGS)
+	p.close_panel()
+	var card := p._card
+	var u := p._u
+	for i in 10:
+		vp.size = Vector2i(2000 - i * 90, 1000 - i * 45)
+	check(p._card == card and p._u == u, "a closed menu does not follow the window")
+	p.open_page(SettingsPanel.Page.SETTINGS)
+	check(p._card != card and is_equal_approx(p._u, UiScale.ui_unit(vp)), "it has the new size when it opens")
+	card = p._card
+	vp.size = Vector2i(2000, 1000)
+	check(p._card != card, "an open one follows at once")
+	p.close_panel()
+	# The title waits until the edge has come to rest.
+	vp = make_screen("phone")
+	var t := TitleScreen.new()
+	t.settings = settings
+	vp.add_child(t)
+	await host.process_frame
+	var built := t._buttons[0]
+	check(built.is_inside_tree(), "the title stands")
+	for i in 30:
+		vp.size = Vector2i(2000 - i * 20, 1000 - i * 10)
+		t._process(Sim.DT)
+	check(is_instance_valid(built) and built.is_inside_tree() and not built.is_queued_for_deletion(), "it keeps its buttons while the size changes")
+	for i in 12:
+		t._process(Sim.DT)
+	var now := t._buttons[0]
+	check(now != built and now.is_inside_tree(), "and follows once it has been still for %.2f s" % TitleScreen.STILL_S)

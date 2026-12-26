@@ -221,25 +221,41 @@ static func _element(id: String, d: Dictionary) -> int:
 	return int(TRIALS[id].element) if TRIALS.has(id) else int(d.player.element)
 
 
-## The first thing not done yet that can be played, else "" (everything done).
+## What Continue leads to: the first lesson or duel not done yet, else "" (everything done). A trial on the way there, right
+## before it, comes first, once: tried or skipped, it is left to the player's own choice.
 static func next_open(progress: Progression) -> String:
+	var trials: Array[String] = []
+	var left := ""
 	for it in items(progress):
-		if it.state == "open" and it.kind != "trial":
-			return it.id
-	for it in items(progress):
-		if it.state == "open":
-			return it.id
-	return ""
+		if it.kind != "trial":
+			if it.state == "open":
+				return trials[0] if not trials.is_empty() else String(it.id)
+			trials.clear()               # behind the player: nobody is sent back
+		elif it.state == "open":
+			left = String(it.id) if left == "" else left
+			if not offered(progress, it.id):
+				trials.append(String(it.id))
+	return left
+
+
+## The trial `id` has been on the court once.
+static func offered(progress: Progression, id: String) -> bool:
+	return progress.seen.has("trial_" + id)
+
+
+static func note_offered(progress: Progression, id: String) -> void:
+	if TRIALS.has(id):
+		progress.seen["trial_" + id] = true
 
 
 ## What to offer after finishing (or leaving) `id`: the next item on the path that is open and not
 ## done, in path order, else the first open one anywhere, else "". Trials are optional but offered in
-## their place, because each one unlocks a technique for the duels that follow; leaving a trial goes
-## straight on to the item after it.
+## their place, once, because each one unlocks a technique for the duels that follow; leaving a trial
+## goes straight on to the item after it.
 static func next_after(progress: Progression, id: String) -> String:
 	var seen := false
 	for it in items(progress):
-		if seen and it.state == "open":
+		if seen and it.state == "open" and not (it.kind == "trial" and offered(progress, it.id)):
 			return it.id
 		if it.id == id.get_slice("@", 0):
 			seen = true

@@ -41,10 +41,16 @@ func update(dt: float) -> void:
 	if _t > 0.0:
 		return
 	_t = PERIOD
-	audio.music.set_place(game.world.arena.id if game.world != null else "lab", String(game.scen_def.get("theme", "")))
-	audio.ambient.set_court(game.world.arena.id if game.world != null else "lab", String(game.scen_def.get("theme", "")))
+	var arena := game.world.arena.id if game.world != null else "lab"
+	audio.music.set_place(arena, light())
+	audio.ambient.set_court(arena, light())
 	audio.music.set_state(state())
 	_watch_duel()
+
+
+## The light on the court as it stands there: free practice may have another one than the scenario names.
+func light() -> String:
+	return String(game.arena_view.theme) if game.world != null and game.arena_view != null else ""
 
 
 func state() -> String:
