@@ -466,6 +466,7 @@
 		"env_sky",
 		"env_sky_dome",
 		"env_smoke",
+		"env_splash",
 		"env_surface",
 		"env_surface_fade",
 		"env_water",

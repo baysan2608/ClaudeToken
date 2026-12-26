@@ -28,7 +28,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (the glb: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Motes`, `Leaves`, `Sparks`, `Rain`, `Flames`, `Smoke`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -229,8 +229,9 @@ Opaque surfaces are drawn near to far by `render_priority`: court, floor, basins
 is shaded.
 
 **Storm.** Wet stone darkens and takes a sheen; joints darken half as much as stones, and the paving is lighter and calmer than in the sun
-(`WET_PAVING`: joints fade from 2.5 m instead of 4 m), so dark clothes stay the darkest large shapes. standing water collects where `<court>_tone` alpha is high, rain is one MultiMesh moved in the
-vertex shader, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
+(`WET_PAVING`: joints fade from 2.5 m instead of 4 m), so dark clothes stay the darkest large shapes. standing water collects where `<court>_tone` alpha is high, rain is one MultiMesh of 620 streaks moved in the
+vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 1900 spots on every level of the paving) shows rings in the film of water and drops thrown up for a
+fifth of a second each, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
 a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
