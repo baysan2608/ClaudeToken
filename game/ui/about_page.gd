@@ -8,11 +8,12 @@ const PIECE := 1400                 # characters per label
 const PIECES_PER_FRAME := 3
 const AHEAD := 1.5                  # pages of text kept ready below the visible one
 
-## The Game (weakly): has ending_open() and watch_ending(). Null in tools that show the menu alone.
+## The Game (weakly): has ending_open(), watch_ending(), prologue_open() and watch_prologue(). Null in tools that show the menu alone.
 static var host: WeakRef = null
 
 var _box: VBoxContainer
 var _ending: VBoxContainer          # "Watch the ending", there once the Warden is beaten
+var _first: VBoxContainer           # "Play the first night", there once it was played or passed by
 var _queue: Array[Array] = []       # [text, is a heading]
 var _at := 0
 
@@ -38,6 +39,7 @@ func open() -> void:
 		_more()
 	var g: Object = host.get_ref() if host != null else null
 	_ending.visible = g != null and bool(g.call("ending_open"))
+	_first.visible = g != null and g.has_method("prologue_open") and bool(g.call("prologue_open"))
 
 
 func _head() -> void:
@@ -57,6 +59,13 @@ func _head() -> void:
 	_ending.add_child(b)
 	_ending.add_child(MenuWidgets.body("Under a minute, and you can leave at any time. A duel, lesson or trial in progress starts over.", u, UiStyle.INK_DIM))
 	_box.add_child(_ending)
+	_first = MenuWidgets.vbox(0.6 * u)
+	var f := MenuWidgets.button("Play the first night", UiStyle.Glyph.PLAY, u)
+	f.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	f.pressed.connect(func() -> void: host.get_ref().call("watch_prologue"))
+	_first.add_child(f)
+	_first.add_child(MenuWidgets.body("How it begins: under a minute, one button. What is in progress starts over.", u, UiStyle.INK_DIM))
+	_box.add_child(_first)
 	_box.add_child(MenuWidgets.body("Made with Godot Engine %s. Its licence and those of the parts it contains follow." % Engine.get_version_info().string, u))
 
 

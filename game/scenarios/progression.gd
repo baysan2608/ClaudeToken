@@ -147,6 +147,11 @@ func ending_earned() -> bool:
 	return items.has("duel_warden") or seen.has("epilogue")
 
 
+## A save on which nothing has happened yet begins with the night in the storm (Prologue).
+func prologue_due() -> bool:
+	return items.is_empty() and done.is_empty() and not seen.has("prologue") and not seen.has("opening") and not lab_mode
+
+
 func ending_owed() -> bool:
 	return items.has("duel_warden") and not seen.has("epilogue")
 

@@ -213,18 +213,18 @@ static func follow_up(b: AiBrain, id: String, foe: ActorState, dist: float) -> S
 	var opts: Array = []
 	match id:
 		"stone": opts = ["stone", "seize", "rush"]
-		"heave": opts = ["stone"]
+		"heave": opts = ["melt", "stone"]
 		"wall": opts = ["seize", "heave", "stone"]
 		"seize": opts = ["stone"]
 		"lash": opts = ["lash", "lance", "bolt"] if foe.wetness < 0.6 else ["bolt", "lash", "lance"]
-		"lance": opts = ["recall", "lash", "bolt", "lance"]
+		"lance": opts = ["recall", "lash", "bolt", "cyclone", "lance"]
 		"stream": opts = ["bolt", "lance", "lash"]
 		"recall": opts = ["lash", "lance"]
 		"absorb": opts = ["melt", "blaze"]
 		"flare": opts = ["flare", "blaze"]
 		"blaze": opts = ["flare"]
 		"gust": opts = ["cyclone", "gust", "flank"]
-		"cyclone": opts = ["rush", "gust"]
+		"cyclone": opts = ["lance", "rush", "gust"]
 	for o in opts:
 		if b.cfg.plays.has(o) and usable(b, o, foe):
 			var r: Array = DEFS[o].range

@@ -88,6 +88,8 @@ static func get_def(id: String) -> Dictionary:
 			return s
 	if Gauntlet.is_id(id):
 		return Gauntlet.def(id)
+	if id == Prologue.ID:
+		return Prologue.scenario()
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 
@@ -159,6 +161,7 @@ static func build(id: String, progress: Progression, seed_value: int = 1, arena_
 	var ppos: Vector3 = pd.get("pos", w.arena.player_spawn)
 	var p := w.add_actor("You", ppos, 0, kit, int(pd.element))
 	p.facing = PI
+	p.health = float(pd.get("health", Sim.HEALTH_MAX))
 	var o: ActorState = null
 	var ai_cfg := {}
 	if d.has("duel"):
@@ -175,6 +178,7 @@ static func build(id: String, progress: Progression, seed_value: int = 1, arena_
 		o = _add_opponent(w, String(od.get("name", "Rival")), od.kit, od.elements)
 		ai_cfg = (od.ai as Dictionary).duplicate(true)
 		ai_cfg["elements"] = od.elements
+		o.pos = od.get("pos", o.pos)
 	var k := 0
 	var targets: Array = d.get("dummies", [])
 	for dp in targets:

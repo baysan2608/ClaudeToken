@@ -80,6 +80,9 @@ var attract := false
 var epilogue: Epilogue = null      # while the ending is on the screen; `attract` is true then, and nothing is simulated
 var _after := Callable()           # where the game goes on after it
 var _menu_next := false            # the pause menu opens as soon as the picture is uncovered
+var prologue: Prologue = null      # the staged first fight; `lesson` holds its three lines meanwhile
+var _staged: PrologueView = null   # what is only shown of it: shots, Skip, his gesture
+var _prologue_then := Callable()   # where the game goes on after it, when it was asked for (Game.watch_prologue)
 var _met := {}                     # rivals who have said their first word in this session
 var _greet := false                # this duel begins with an exchange
 
@@ -123,9 +126,15 @@ func begin(g: Game) -> void:
 	_then = Callable()
 	_said = false
 	_greet = duel != null and g._keep_stage and _greet
+	var was_prologue := prologue != null
+	_end_prologue(g)
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
 	_demo = ScriptedPlayer.new(g.world, g.player, skill, g._seed) if skill >= 0.0 else null
 	_begin(g)
+	if g.scenario_id == Prologue.ID and not attract:
+		_begin_prologue(g)
+	elif was_prologue and opening_due(g):
+		tell_opening(g)
 	if gauntlet != null and not gauntlet.offer.is_empty():
 		_choose_again(g)
 	# Scripted captures play from the first tick; one that only watches the trial sees all of it.
@@ -195,6 +204,9 @@ func keep_lesson() -> void:
 ## Before the step. Blanks the intents while nobody may act (match intro, KO, result), except that the
 ## rival makes an entrance; keeps a lesson's props in supply.
 func gate(g: Game, f: InputFrame) -> void:
+	if prologue != null:
+		_prologue_gate(g, f)
+		return
 	if props != null:
 		props.tick(g.world, g.player, lesson.current())
 	if lesson != null and explaining() and not telling and _right_input(g, f):
@@ -230,7 +242,7 @@ func _held_still(g: Game) -> bool:
 
 ## The other side plans nothing: as above, and while a lesson explains its step.
 func _at_rest(g: Game) -> bool:
-	return _held_still(g) or explaining()
+	return prologue != null or _held_still(g) or explaining()
 
 
 ## The player has seen enough of a rival's entrance, a trial's terms or a finished lesson.
@@ -413,6 +425,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 	hit_stop.feel(evs, g.player.id)
 	if duel != null:
 		_duel_tick(g, evs)
+	elif prologue != null:
+		_prologue_tick(g, evs)
 	elif lesson != null:
 		_lesson_tick(g, evs)
 	elif trial_wait > 0.0:
@@ -445,6 +459,10 @@ func update(g: Game, dt: float) -> void:
 		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
 	if duel != null and duel.phase == "intro" and duel.round_no == 1:
 		g.cam.intro_clock(duel.t)
+	if prologue != null:
+		_staged.advance(dt / maxf(Engine.time_scale, 0.05))
+		if _slow <= 0.0:
+			FightSpeed.set_beat(prologue.pace(g.player))
 	_dress(g, dt)
 	var between: bool = duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S
 	if between and _fade_a <= 0.0 and not _then.is_valid():
@@ -482,10 +500,15 @@ func _dress(g: Game, dt: float) -> void:
 		g.hub.target_marker.modulate.a = 0.0 if quiet else 1.0
 	if not attract and (quiet or _was_quiet):
 		var soon := duel != null and duel.phase == "intro" and duel.t > (DuelMatch.INTRO_S if duel.round_no == 1 else DuelMatch.ROUND_INTRO_S) - HANDS_S \
-			or trial_wait > 0.0 and trial_wait < HANDS_S
+			or trial_wait > 0.0 and trial_wait < HANDS_S or prologue != null and prologue.hands_free()
 		if g.hub.controls_visible == (quiet and not soon):
 			g.hub.controls_visible = not quiet or soon
 	_was_quiet = quiet
+
+
+## Nothing has happened on this save, and the first lesson is on.
+func opening_due(g: Game) -> bool:
+	return lesson != null and prologue == null and not attract and g.progress.items.is_empty() and g.progress.done.is_empty() and g.progress.tell_once("opening")
 
 
 ## The first court of a new save opens with one line and nothing else on the screen. It goes by itself or with a touch; then
@@ -498,6 +521,9 @@ func tell_opening(g: Game) -> void:
 
 func told_out(g: Game) -> void:
 	telling = false
+	if prologue != null:
+		_staged.told_out()
+		return
 	g.hub.controls_visible = true
 	_explain()
 
@@ -509,7 +535,7 @@ func over() -> bool:
 
 ## True while a duel is between rounds or a trial shows its terms or its result: Game hides the lock marker.
 func quiet_view() -> bool:
-	return attract or telling or (duel != null and not duel.fighting()) or trial_wait > 0.0 or trial_rank > 0
+	return attract or telling or prologue != null or (duel != null and not duel.fighting()) or trial_wait > 0.0 or trial_rank > 0
 
 
 ## Where the two are in the picture, the fallen one with the room they need to fall and slide.
@@ -621,11 +647,83 @@ func trial_info(g: Game) -> Dictionary:
 func lesson_info(g: Game) -> Dictionary:
 	if lesson == null:
 		return {"active": false}
+	if prologue != null and not prologue.teaching():
+		return {"active": false, "bare": true}
 	var d := lesson.info()
+	if prologue != null:
+		d.merge({"next_id": "", "next_in": 0.0, "reading": true, "bare": true}, true)
+		return d
 	d["next_id"] = TrainingPath.next_after(g.progress, lesson.id) if lesson.done() else ""
 	d["next_in"] = _next_t
 	d["reading"] = _read_t > 0.0
 	return d
+
+
+# ------------------------------------------------------------------ the prologue
+
+func _begin_prologue(g: Game) -> void:
+	prologue = Prologue.new()
+	_staged = PrologueView.new(g)
+	_staged.skipped.connect(func() -> void: change(g, _after_prologue.bind(g)))
+	g.hub.controls_visible = false
+
+
+## Another court is there, whatever led to it. It has been told now, unless the title came up in the middle of it: then the next
+## Play begins with it again.
+func _end_prologue(g: Game) -> void:
+	if prologue == null:
+		return
+	prologue = null
+	_staged.close()
+	_staged = null
+	lesson = null
+	FightSpeed.set_beat(1.0)
+	if attract or g.scenario_id == Prologue.ID:
+		return
+	_prologue_then = Callable()
+	g.progress.tell_once("prologue")
+
+
+func _after_prologue(g: Game) -> void:
+	var then := _prologue_then
+	if then.is_valid():
+		then.call()
+	else:
+		g.load_scenario(TrainingPath.next_open(g.progress))
+
+
+## Both sides' intents: his from the script, the player's with nothing but the technique in them.
+func _prologue_gate(g: Game, f: InputFrame) -> void:
+	if f.attack_pressed or f.tech_pressed:
+		_staged.hurry()
+	var it: ActorIntent = g.intents[g.player.id]
+	if _demo != null:
+		it = ActorIntent.new()
+		it.tech_held = prologue.shown_hands(g.world, g.player)
+	g.intents[g.player.id] = prologue.filter(g.world, g.player, it)
+	g.intents[g.opponent.id] = prologue.act(g.world, g.opponent, g.player)
+
+
+func _prologue_tick(g: Game, evs: Array[Dictionary]) -> void:
+	var was := prologue.phase
+	prologue.tick(g.world, g.opponent, g.player, evs, _staged.telling())
+	var at := prologue.step(g.world, g.player)
+	if at > lesson.step and prologue.teaching():
+		g.audio.ui("unlock")
+	lesson.step = at
+	if prologue.phase == was:
+		return
+	match prologue.phase:
+		"down":
+			g.world._stagger(g.player, "knockdown", 60.0, {})
+			g.fx.falling(g.player)
+			hit_stop.knock(KO_HOLD)
+			Haptics.play("knockout")
+			if not g.settings.reduced_motion:
+				_slow = 1.1
+			g.cam.play_ko(g.player.pos, g.opponent.pos)
+		"over":
+			change(g, _after_prologue.bind(g))
 
 
 # ------------------------------------------------------------------ duels

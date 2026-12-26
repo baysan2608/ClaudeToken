@@ -79,6 +79,7 @@ const MODE_TECHNIQUE := {"HEAT": "magma", "DRAW": "heat_draw"}
 ## What each lesson step is done with: [control, element]. The control glows on the touch layout; while another element
 ## is in the player's hands, the element's chip glows instead. Element -1: any.
 const LESSON_CONTROLS := {
+	"prologue": [[TouchLayout.Id.TECH, -1], [TouchLayout.Id.TECH, -1], [NOTHING, -1]],
 	"les_move": [[STICK, -1], [TouchLayout.Id.EVADE, -1], [TouchLayout.Id.EVADE, -1]],
 	"les_guard": [[TouchLayout.Id.GUARD, 0], [TouchLayout.Id.GUARD, 0]],
 	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [NOTHING, -1],
@@ -112,6 +113,8 @@ const HINTS := {
 ## The same lines for a Guard or a Technique set to tap (Settings > Assist): [which of the two, words]. Keys are "lesson
 ## step" for a hint, "lesson step title" for a step's short name, and a scenario id for an objective or a trial's "how".
 const TAP_HINTS := {
+	"prologue 0": ["tech", "Tap the technique"],
+	"prologue 2": ["tech", "Tap once more and pour it back at him"],
 	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall in front of you"],
 	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
@@ -121,7 +124,7 @@ const TAP_HINTS := {
 	"les_melt 2": ["tech", "Tap again to pour. A hot wave bends to your target"],
 	"les_draw 0": ["tech", "Face the lava and tap the technique"],
 }
-const TAP_STEPS := {"les_melt 1": ["tech", "Wait until it melts"]}
+const TAP_STEPS := {"prologue 1": ["tech", "Wait"], "prologue 2": ["tech", "Now"], "les_melt 1": ["tech", "Wait until it melts"]}
 const TAP_OBJECTIVES := {
 	"les_guard": ["guard", "Tap GUARD to block. Tap it just before impact to turn the stone around."],
 	"les_melt": ["tech", "FIRE technique on a stone: tap, wait until it is liquid, aim, tap again"],

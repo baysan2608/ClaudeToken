@@ -28,7 +28,15 @@ func _open_court(id: String) -> void:
 	for a in ArenaMap.ids():
 		for t in ArenaView.themes_for(a):
 			game._warmed["%s/%s" % [a, t]] = true
-	await _enter(id)
+	if game.title:
+		game._drop_title()
+		game._paused = false
+		game.hub.process_mode = Node.PROCESS_MODE_INHERIT
+		game.hub.controls_visible = true
+		game.activity.stop_attract(game, id)
+		game._apply_settings()
+	else:
+		game.load_scenario(id)
 	await _frames(3)
 
 

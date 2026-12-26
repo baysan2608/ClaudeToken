@@ -4,7 +4,8 @@ extends RefCounted
 ## Who says what when is decided by GameActivity (before and after a duel) and Epilogue; nothing here is a hint about
 ## how to fight, that is Rivals' "line" and "tell".
 ##
-## Keys:  opening                    once, as the first court of a new save opens
+## Keys:  prologue                   over the storm, before the staged first fight of a new save (Prologue)
+##        opening                    once, as the first court of a new save opens
 ##        <rival>.before.them/you    the entrance of a duel, first meeting of a session with this rival
 ##        <rival>.won.them/you       the player has beaten them
 ##        <rival>.lost.them          they have beaten the player
@@ -12,6 +13,7 @@ extends RefCounted
 ##        credits.*                  the lines over the open court
 const TEXT := {
 	"you": "You",
+	"prologue": "First there was the storm, and the man who kept it.",
 	"opening": "Every court begins the same way: with someone standing in it.",
 
 	"mason.before.them": "I laid half these stones. Mind them.",

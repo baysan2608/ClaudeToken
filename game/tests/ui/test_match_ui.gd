@@ -613,9 +613,15 @@ func test_path_flows_from_the_title_to_the_first_duel() -> void:
 	g.progress = _progress()
 	g._add_coach()
 	g.open_title()
-	check(g.title.fresh and g.title.target == "les_move" and g.scenario_id == "les_move", "first start: Play leads to Footwork, already on the court behind the title")
+	check(g.title.fresh and g.title.target == Prologue.ID and g.scenario_id == Prologue.ID, "first start: Play leads to the night it began, already on the court behind the title")
 	g.title.continue_requested.emit()
 	g._process(Sim.DT)
+	check(g.activity.prologue != null and not g.activity.telling and not g.progress.seen.has("opening"), "which comes before everything else")
+	g.activity._staged.t = 5.0
+	g.activity._staged.leave()
+	for i in 40:
+		g._process(Sim.DT)
+	check(g.scenario_id == "les_move" and g.activity.prologue == null and g.progress.seen.has("prologue"), "skipped: Footwork (%s)" % g.scenario_id)
 	check(g.activity.telling and g.hud.visible and not g.hub.controls_visible, "one line first, and nothing beside it")
 	g.activity.told_out(g)
 	check(g.lesson_info().active and g.hub.controls_visible and not g.coach.active, "then the lesson teaches, the coach keeps quiet")

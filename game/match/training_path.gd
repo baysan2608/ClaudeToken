@@ -19,6 +19,8 @@ const CHAPTERS: Array[Dictionary] = [
 	{"id": "fire", "title": "Fire", "items": ["les_fire", "les_melt", "les_draw", "cold_hands", "duel_ember"]},
 	{"id": "current", "title": "Air and Current", "items": ["les_air", "updraft", "les_current", "conduction", "redirect", "duel_vane"]},
 	{"id": "warden", "title": "The Cistern", "items": ["les_answers", "duel_warden"]},
+	# opened by the ending: everybody again, in any order
+	{"id": "second", "title": "Second Meetings", "items": ["duel_mason_2", "duel_tide_2", "duel_ember_2", "duel_vane_2", "duel_warden_2"]},
 ]
 
 ## Trials: lab scenarios with a challenge; medal limits are seconds to finish it.
@@ -148,6 +150,14 @@ const DUELS: Array[Dictionary] = [
 	{"id": "duel_vane", "rival": "vane", "title": "Duel: Vane", "arena": "lab", "theme": "morning"},
 	{"id": "duel_warden", "rival": "warden", "title": "Duel: Warden", "arena": "cistern", "theme": "storm",
 		"stones": [Vector3(-3.0, 0, 6.2), Vector3(3.0, 0, -6.2)]},
+	# The second meetings (Rivals.SECOND): another court or another light each.
+	{"id": "duel_mason_2", "rival": "mason_2", "title": "Duel: Mason II", "arena": "kiln", "theme": "night",
+		# fresh from the kilns, near his side and near yours: his first boulders are half melted already
+		"stones_c": 265.0, "stones": [Vector3(-1.6, 0, 4.4), Vector3(1.6, 0, -4.4), Vector3(2.4, 0, 2.0), Vector3(-2.4, 0, -2.0)]},
+	{"id": "duel_tide_2", "rival": "tide_2", "title": "Duel: Tide II", "arena": "lab", "theme": "storm"},
+	{"id": "duel_ember_2", "rival": "ember_2", "title": "Duel: Ember II", "arena": "cistern"},
+	{"id": "duel_vane_2", "rival": "vane_2", "title": "Duel: Vane II", "arena": "cistern", "theme": "storm"},
+	{"id": "duel_warden_2", "rival": "warden_2", "title": "Duel: Warden II", "arena": "lab", "theme": "morning"},
 ]
 
 
