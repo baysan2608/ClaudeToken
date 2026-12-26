@@ -39,10 +39,13 @@ func _run() -> void:
 	root.add_child(cam)
 	for spec in _arg("cues", "column").split(","):
 		g.load_scenario(_arg("scenario", "duel_tide"))
-		g.ai = null
 		g.hud.visible = false
-		for i in 270:
+		g.activity.skip()
+		for i in 400:
 			await physics_frame
+			if i > 60 and (g.activity.duel == null or g.activity.duel.phase == "fight"):
+				break
+		g.ai = null
 		var shot: Array = call("_cue_" + spec)
 		cam.look_at_from_position(shot[1], shot[2])
 		var frame := 0

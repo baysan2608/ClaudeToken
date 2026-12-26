@@ -294,7 +294,7 @@ func test_call_in_every_phase_of_a_duel() -> void:
 		_must(g.world.tick == tick, "%s: nothing moves meanwhile" % phase)
 		_tell(NOTIFICATION_APPLICATION_FOCUS_IN)
 		g._resume_and_close()
-		await _frames(int(Game.RESUME_S * 60.0) + 3 if phase == "fight" else 3)
+		await _frames(int(Game.RESUME_S * 60.0) + 3 if phase == "fight" else 3 + (GameActivity.KO_HOLD if phase == "ko" else 0))      # a knockout begins with a hold
 		_must(not paused and g.world.tick > tick, "%s: and goes on" % phase)
 
 

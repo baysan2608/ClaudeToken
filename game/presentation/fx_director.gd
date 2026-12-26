@@ -927,7 +927,8 @@ func _update_transient(dt: float) -> void:
 			_draw_ribbon(tr, n)
 			continue
 		if kind == "pass":
-			n.call("push", (tr.at as Vector3) + (tr.dir as Vector3) * 26.0 * float(tr.t))
+			var gone := 24.0 * float(tr.t)                # round the head, not through the air like a wire
+			n.call("push", (tr.at as Vector3) + (tr.dir as Vector3) * gone + (tr.side as Vector3) * 0.16 * sin(gone * 1.7) + Vector3(0, -0.10 * gone, 0))
 			continue
 		if kind == "dash":
 			var fv: FighterView = fighters.get(tr.actor, null)
@@ -1042,10 +1043,17 @@ func _gone_past(e: Dictionary, a: int) -> void:
 		_slow_wait = 0.0
 	var dir := _blow_dir(e, ear)
 	dir = Vector3(dir.x, 0.0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else ac.forward()
-	var tr := _wind_trail(0.07, SWIRL_TINT, 0.7)
+	var side := dir.cross(Vector3.UP)
+	var from := ear + side * 0.34 - dir * 0.9
+	var tr := _wind_trail(0.10, SWIRL_TINT, 0.30)
 	if tr != null:
-		_transient.append({"node": tr, "t": 0.0, "dur": 0.11, "kind": "pass", "actor": a, "dir": dir,
-			"at": ear + dir.cross(Vector3.UP) * 0.34 - dir * 1.3})
+		_transient.append({"node": tr, "t": 0.0, "dur": 0.08, "kind": "pass", "actor": a, "dir": dir, "side": side, "at": from})
+	var f := _fields()
+	if f != null:                        # and what it drags along
+		for i in f.amount(7.0):
+			var u := f.rng.randf()
+			f.puff(VfxFields.STEAM, from + dir * 1.8 * u + side * f.rng.randfn() * 0.07 + Vector3(0, f.rng.randfn() * 0.10, 0), dir * (5.0 + 3.0 * f.rng.randf()) + side * 0.8,
+				0.05, 0.17, 0.26, Color(SWIRL_TINT.x, SWIRL_TINT.y, SWIRL_TINT.z), 0.20, 5.0, 0.0, _floor(ear), 0.0, 0.05 * u)
 
 
 ## A body thrown against a wall: dust knocked out of the joints where the back met it, grit running down.
@@ -1057,7 +1065,11 @@ func _wall_dust(e: Dictionary) -> void:
 	var at: Vector3 = e.at + Vector3(0, 1.05, 0) + n * 0.05
 	var k := Impact.power(e)
 	var fy := _floor(at + n * 0.2)
-	f.dust_burst(at, n, 0.5 + 0.7 * k)
+	f.dust_burst(at, n, 0.6 + 0.8 * k)
+	var up := n.cross(Vector3.UP).normalized()
+	for i in f.amount(10.0 + 6.0 * k):              # driven out along the wall on both sides of the body, where it can be seen
+		var o := (up * f.rng.randf_range(-1.0, 1.0) + Vector3.UP * f.rng.randf_range(-0.7, 1.0)).normalized()
+		f.puff(VfxFields.DUST, at + o * 0.26, o * (1.6 + 1.6 * f.rng.randf()) + n * 0.5, 0.11, 0.34 + 0.16 * k, 0.55 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.42, 3.2, 0.0, fy)
 	f.chip_burst(VfxFields.STONE, at, (n + Vector3.UP * 0.2).normalized(), 5.0 + 7.0 * k, 1.8, 0.030, VfxFields.ROCK_TINT * 1.5, fy, 1.0)
 	for i in f.amount(6.0):
 		f.puff(VfxFields.DUST, at + n * 0.05 + f.in_disc(n) * 0.35, Vector3(0, -0.5 - 0.6 * f.rng.randf(), 0) + n * 0.35, 0.10, 0.34, 0.7 + 0.4 * f.rng.randf(),
