@@ -116,8 +116,8 @@ func handle(events: Array[Dictionary]) -> void:
 					var nm: String = TELLS.get(e.get("move", ""), "")
 					if nm != "":
 						audio.play(nm, a.chest(), 0.0, 0.02)
-				if a != null and e.get("move", "") == "ice_lance":
-					audio.play("freeze", a.chest(), -3.0 if a.id == player_id else -6.0)      # the ice forms now, not when it flies
+				if a != null and a.id != player_id and e.get("move", "") == "ice_lance":
+					audio.play("freeze", a.chest(), -6.0)          # the ice forms now, not when it flies
 			"charge_full":
 				if a != null and a.id == player_id:
 					audio.play(FULL[e.move], a.chest(), 0.0, 0.0)
@@ -144,6 +144,9 @@ func handle(events: Array[Dictionary]) -> void:
 			"action":
 				if a != null and e.get("phase", "") == "startup":
 					audio.play("cloth", a.chest(), 0.0 if a.id != player_id else -2.0, 0.08)
+				elif a != null and a.id == player_id and e.get("move", "") == "water_attack" and e.get("phase", "") == "charge" \
+						and a.action != null and a.action.data.has("told"):
+					audio.play("freeze", a.chest(), -3.0)          # your own: once it is sure that it is ice you are making
 			"guard":
 				if a != null:
 					audio.play("guard_up", a.chest())

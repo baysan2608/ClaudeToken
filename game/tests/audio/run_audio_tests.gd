@@ -1487,6 +1487,7 @@ func test_charged_moves_are_announced_and_your_own_answers() -> void:
 			v.player.stop()
 		d.sim_tick([{"type": "telegraph", "actor": me.id, "move": mv, "time": 0.3}] as Array[Dictionary])
 		t.check(not _heard(d).has(tell), "your own is not")
+		t.check(d.pool.playing_group("freeze") == 0, "nor does ice form before it is sure to be a charge")
 	for tell: String in ["tell_ice", "tell_cyclone", "tell_blaze"]:
 		t.check((d.bank.groups[tell] as PackedStringArray).size() >= 2, "%s has two takes" % tell)
 		var level := d.bank.loudness(tell) + d.bank.volume(tell)

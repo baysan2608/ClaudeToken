@@ -4,7 +4,7 @@ extends SceneTree
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/impact_stage.gd -- --scenario=duel_tide \
 ##     --cues=column,step,fall --out=/abs/dir [--theme=storm]
 ## The scenario must be given on the command line, or the title comes up. Cues: the methods `_cue_*` below; each returns
-## [seconds to draw at, camera position, point looked at].
+## [seconds to draw at, camera position, point looked at], or without a position for the game's own camera.
 
 var g: Game
 var out := "/tmp/impact"
@@ -46,16 +46,22 @@ func _run() -> void:
 			if i > 60 and (g.activity.duel == null or g.activity.duel.phase == "fight"):
 				break
 		g.ai = null
-		var shot: Array = call("_cue_" + spec)
-		cam.look_at_from_position(shot[1], shot[2])
+		g.world.actors.map(func(a: ActorState) -> void: a.balance = 100.0)
+		var shot: Array = await call("_cue_" + spec)
+		if shot.size() > 1:
+			cam.make_current()
+			cam.look_at_from_position(shot[1], shot[2])
 		var frame := 0
 		for t: float in shot[0]:
 			while frame < int(t * 60.0):
 				await physics_frame
 				await process_frame
 				frame += 1
-			cam.make_current()
-			cam.look_at_from_position(shot[1], shot[2])
+			if shot.size() > 1:
+				cam.make_current()
+				cam.look_at_from_position(shot[1], shot[2])
+			else:
+				g.cam.cam.make_current()
 			RenderingServer.force_draw(false)
 			root.get_texture().get_image().save_jpg(out.path_join("%s_%.2f.jpg" % [spec, t]), 0.92)
 			print("%s_%.2f" % [spec, t])
@@ -104,7 +110,80 @@ func _cue_slam() -> Array:
 	g.player.last_attacker = g.opponent.id
 	g.player.stun = 0.5
 	physics_frame.connect(func() -> void: g.player.vel = Vector3(0, 0, 11.0), CONNECT_ONE_SHOT)
-	return [[0.12, 0.2, 0.32], Vector3(1.4, 1.7, 0.6), Vector3(4.2, 1.0, 2.6)]
+	return [[0.117, 0.134, 0.15, 0.167, 0.2, 0.25, 0.32, 0.5], Vector3(1.4, 1.7, 0.6), Vector3(4.2, 1.0, 2.6)]
+
+
+## The same seen by the game's own camera.
+func _cue_slam_play() -> Array:
+	await _face_off(Vector3(4.2, 0, 0.6), 4.0)
+	g.opponent.vel = Vector3.ZERO
+	g.player.pos = Vector3(4.2, 0, 1.9)
+	g.player.last_attacker = g.opponent.id
+	g.player.stun = 0.5
+	physics_frame.connect(func() -> void: g.player.vel = Vector3(0, 0, 11.0), CONNECT_ONE_SHOT)
+	return [[0.10, 0.117, 0.134, 0.15, 0.2, 0.25, 0.32, 0.5]]
+
+
+## The two facing each other as in a fight, seen by the game's own camera once it has come to rest.
+func _face_off(at: Vector3, apart: float) -> void:
+	g.player.pos = at + Vector3(0, 0, apart * 0.5)
+	g.opponent.pos = at - Vector3(0, 0, apart * 0.5)
+	g.intents[g.opponent.id] = ActorIntent.new()
+	for i in 100:
+		await physics_frame
+		await process_frame
+
+
+## A lash that meets a perfect guard, the whole exchange simulated. The seconds count from the contact.
+func _cue_perfect() -> Array:
+	await _face_off(Vector3(0, 0, 3), 3.0)
+	g.opponent.element = Sim.Element.WATER
+	g.player.element = Sim.Element.FIRE
+	var it: ActorIntent = g.intents[g.opponent.id]
+	it.attack_pressed = true
+	it.attack_held = true
+	await physics_frame
+	await physics_frame
+	it.attack_pressed = false
+	it.attack_held = false
+	it.attack_released = true
+	await physics_frame
+	it.attack_released = false
+	for i in 40:
+		if i == 5:
+			Input.action_press(&"ff_guard")
+		await physics_frame
+		await process_frame
+		if g.opponent.stun_kind == "rebuff":
+			break
+	Input.action_release(&"ff_guard")
+	print("opening ", g.opponent.stun)
+	return [[0.02, 0.14, 0.25, 0.4, 0.55, 0.7, 0.85, 1.1]]
+
+
+## What goes past the player, by the game's own camera: evaded_<element>.
+func _evaded(kind: String) -> Array:
+	await _face_off(Vector3(0, 0, 3), 5.0)
+	g.player.iframes = 0.3
+	g.player.vel = Vector3(4.0, 0, 0)
+	g.world.hit_actor(g.player, {"attacker": g.opponent.id, "attack_id": g.world.new_attack_id(), "damage": 9.0, "balance": 12.0, "kind": kind, "from": g.opponent.chest()})
+	return [[0.034, 0.084, 0.134, 0.2]]
+
+
+func _cue_evaded_fire() -> Array:
+	return await _evaded("fire")
+
+
+func _cue_evaded_water() -> Array:
+	return await _evaded("water")
+
+
+func _cue_evaded_stone() -> Array:
+	return await _evaded("stone")
+
+
+func _cue_evaded_air() -> Array:
+	return await _evaded("air")
 
 
 ## A gust goes past somebody who is not where it was meant for.

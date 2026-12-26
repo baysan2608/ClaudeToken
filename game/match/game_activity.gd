@@ -105,6 +105,7 @@ func _init() -> void:
 ## End of load_scenario().
 func begin(g: Game) -> void:
 	hit_stop.clear()
+	g.fx.hit_stop = hit_stop           # a slow beat waits for the hold
 	_end_slow()
 	if telling:                        # another court in the middle of the opening line: it stays behind
 		telling = false

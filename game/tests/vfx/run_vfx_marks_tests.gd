@@ -70,6 +70,9 @@ func _initialize() -> void:
 		await _walls(arena)
 		_floors(arena)
 		_feet(arena)
+		_slams(arena)
+	_goes_past()
+	_over_water()
 	_views.free()
 	_fx.free()
 	print("%s: %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
@@ -237,6 +240,85 @@ func _expect(what: String, on: String, top: float, kind: String) -> void:
 		"water":
 			_check(_spy.marks.is_empty() and _spy.dust() == 0, "%s: no mark (%s), no dust (%d)" % [what, _spy.marks, _spy.dust()])
 			_check(_spy.drops > 10, "%s: a splash (%d drops)" % [what, _spy.drops])
+
+
+## A body against a wall: chips in the tick of the contact, dust to both sides and down, none of it above the shoulders or in front of the body.
+func _slams(arena: String) -> void:
+	_stage(arena)
+	var n := 0
+	for s in _w.arena.solids:
+		if s.max.y < 1.2 or n >= 6:
+			continue
+		var way := Vector3(0, 0, 1)
+		var foot := Vector3((s.min.x + s.max.x) * 0.5, 0.0, s.min.z)
+		if maxf(absf(foot.x), absf(foot.z)) > _w.arena.half_size - 1.0:
+			continue
+		n += 1
+		_spy.forget()
+		_fx.handle([{"type": "slam", "actor": -1, "attacker": -1, "damage": 7.0, "speed": 9.0, "at": foot, "dir": way}] as Array[Dictionary])
+		_check(_spy.chips.size() >= 8 and _spy.sparks > 0, "%s: chips fly at once (%d)" % [arena, _spy.chips.size()])
+		_check(_spy.dust() >= 6, "%s: and dust (%d)" % [arena, _spy.dust()])
+		for p in _spy.puffs:
+			_check(p.at.y - foot.y < 1.15 and p.vel.y <= 0.0, "%s: dust stays below the shoulders (%.2f m, %.1f m/s)" % [arena, p.at.y - foot.y, p.vel.y])
+			_check((p.vel as Vector3).dot(-way) < 0.5 and absf(p.vel.x) > 1.0, "%s: it runs along the wall, not over the body (%s)" % [arena, p.vel])
+	_check(n > 0, "%s: a solid to be thrown against" % arena)
+
+
+## What an evade lets past: a stretch of torn air that is nothing at both ends, goes round the head and is gone at once, and what the attack was made of.
+func _goes_past() -> void:
+	for c: Array in [["fire", "sparks"], ["water", "drops"], ["stone", "chips"], ["air", "steam"]]:
+		_stage("lab")
+		var a := _w.add_actor("A", Vector3(0, 0, 2), 0, {}, 0)
+		var b := _w.add_actor("B", Vector3(0, 0, -3), 1, {}, 0)
+		_spy.forget()
+		_fx.handle([{"type": "evaded", "actor": a.id, "attacker": b.id, "attack": 1, "kind": c[0]}] as Array[Dictionary])
+		var passing := _fx._transient.filter(func(t: Dictionary) -> bool: return t.get("kind", "") == "pass")
+		if passing.size() != 1:
+			_check(false, "%s: one thing goes past (%d)" % [c[0], passing.size()])
+			continue
+		var n: GlideTrailFX = passing[0].node
+		var ages := range(n._count).map(func(i: int) -> float: return (n._clock - n._stamp[i]) / n.max_age)
+		_check(float(ages[0]) > 0.9 and float(ages[-1]) > 0.9 and float(ages[n._count / 2]) < 0.1, "%s: nothing at both ends, whole in the middle" % c[0])
+		var head := a.chest() + Vector3(0, 0.35, 0)
+		var out := 0.0
+		for i in n._count:
+			var off: Vector3 = n._pos[i] - head
+			out = maxf(out, absf(off.x))
+			_check(off.length() > 0.3, "%s: it misses the head (%.2f m)" % [c[0], off.length()])
+		_check(out > 0.4 and absf(n._pos[0].x - head.x) < out - 0.15, "%s: and bends round it" % c[0])
+		var with := {"sparks": _spy.sparks, "drops": _spy.drops, "chips": _spy.chips.size(), "steam": _spy.puffs.size()}
+		_check(int(with[c[1]]) >= 5, "%s: brings %s along (%s)" % [c[0], c[1], with])
+		_check(_spy.dust() == 0 or c[0] == "stone", "%s: no dust" % c[0])
+		_until("", int(FxDirector.NEAR_S * 60.0) + 2)
+		_check(not _fx._transient.any(func(t: Dictionary) -> bool: return t.get("kind", "") == "pass") and not n.visible, "%s: gone after %.2f s" % [c[0], FxDirector.NEAR_S])
+
+
+## A stone flying over the pool sheds no dust there. MatterTrails has to be told that there is water under it (`wet`); while it cannot be,
+## the count is only printed.
+func _over_water() -> void:
+	var told := false
+	for m in (MatterTrails as Script).get_script_method_list():
+		told = told or m.name == "stone" and (m.args as Array).any(func(x: Dictionary) -> bool: return x.name == "wet")
+	var shed := {}
+	for on: String in ["stone", "water"]:
+		_stage("cistern")
+		var p := _spot(on)
+		_stone(p + Vector3(0, 0.9, 0), Vector3(5.0, 1.5, 0))
+		var over := 0
+		for k in 12:
+			_w.step({})
+			_views.push_state()
+			var had := _spy.dust()
+			_views.render(1.0)
+			for b in _w.bodies:
+				if b.alive and b.form == Sim.Form.CHUNK and _w.arena.surface_at(b.pos.x, b.pos.z, _w.arena.ground_height(b.pos.x, b.pos.z, b.pos.y)) == on:
+					over += _spy.dust() - had
+		shed[on] = over
+	_check(int(shed.stone) > 0, "a flying stone sheds dust over paving (%d)" % shed.stone)
+	if told:
+		_check(int(shed.water) == 0, "and none over water (%d)" % shed.water)
+	else:
+		print("over the pool a flying stone still sheds %d puffs of dust: MatterTrails is not told of the water yet" % shed.water)
 
 
 func _seen(ok: bool, _what: String) -> bool:

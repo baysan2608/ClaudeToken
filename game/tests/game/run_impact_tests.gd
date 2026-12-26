@@ -197,6 +197,101 @@ func test_a_knockout_stands_still_and_is_felt_twice() -> void:
 		_must(await _until(func() -> bool: return Haptics.last_kind == "body_down", 200), "and another when the body lands (%s)" % Haptics.last_kind)
 
 
+## Keeps in `out` where head and hands are drawn (after every layer of the rig), in the fighter's own space.
+func _watch(fv: FighterView, out: Array[Vector3]) -> void:
+	var sk := fv.rig.get_skeleton()
+	sk.skeleton_updated.connect(func() -> void:
+		var k := 0
+		for s: int in [FighterAnimRig.S.HEAD, FighterAnimRig.S.HAND_L, FighterAnimRig.S.HAND_R]:
+			out[k] = sk.get_bone_global_pose(fv.rig._bi[s]).origin
+			k += 1)
+
+
+## How far they are, on average, from the nearest moment of the stance (m).
+static func _apart(now_: Array[Vector3], stance: Array[Array]) -> float:
+	var best := INF
+	for b in stance:
+		best = minf(best, ((b[0] as Vector3).distance_to(now_[0]) + (b[1] as Vector3).distance_to(now_[1]) + (b[2] as Vector3).distance_to(now_[2])) / 3.0)
+	return best
+
+
+## Thrown off by your perfect guard he looks open for as long as he is: nothing like his stance until a tenth of a second before he is free.
+func test_a_striker_thrown_off_looks_open_until_he_is_free() -> void:
+	for id: String in ["duel_mason", "duel_ember", "duel_vane"]:
+		await _fight(id)
+		var p := g.player
+		var o := g.opponent
+		p.pos = Vector3(0, p.pos.y, 4.0)
+		o.pos = Vector3(0, o.pos.y, 1.2)
+		var fv: FighterView = g.fighters[o.id]
+		var drawn: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+		_watch(fv, drawn)
+		await _frames(40)
+		var stance: Array[Array] = []               # it breathes: a whole round of it
+		for k in 320:
+			await _frames(1)
+			stance.append(drawn.duplicate())
+		g.world.start_action(o, "fire_attack", ActorIntent.new())
+		o.action.phase = ActionInst.P.ACTIVE
+		var secs := g.world.open_after(o.action)
+		g.world.rebuff(o, p, secs)
+		_must(o.stun_kind == "rebuff" and secs > 0.4, "%s: he stands open for %.2f s" % [id, secs])
+		var least := 9.0
+		var early := 0.0
+		var said: Array[String] = []
+		while o.stun > 0.0:
+			await _frames(1)
+			var d := _apart(drawn, stance)
+			if secs - o.stun > 0.25 and o.stun > 0.12:      # after the swing from back to front
+				least = minf(least, d)
+			if secs - o.stun < 0.2:
+				early = maxf(early, d)
+			if int(o.stun * 60.0) % 6 == 0:
+				said.append("%.2f" % d)
+		_must(early > 0.3, "%s: he is thrown (%.2f m; %s)" % [id, early, said])
+		_must(least > 0.15, "%s: and stays out of his stance (%.2f m at the least; %s)" % [id, least, said])
+		await _frames(4)
+		_must(fv._one_shot_t <= 0.0 and g.fx._reeling.is_empty() and fv._cur != "stagger", "%s: then the body is his again (%s)" % [id, fv._cur])
+		# Struck while he stands open: the blow is what is seen.
+		g.world.rebuff(o, p, secs)
+		await _frames(12)
+		_must(fv._cur == "stagger", "%s: thrown off again (%s)" % [id, fv._cur])
+		g.world.hit_actor(o, {"attacker": p.id, "attack_id": g.world.new_attack_id(), "damage": 14.0, "balance": 30.0, "kind": "fire", "from": p.chest()})
+		await _until(func() -> bool: return g.fx._reeling.is_empty(), 12)
+		await _frames(2)
+		_must(fv._cur != "stagger", "%s: the answer lands on him, not on the reeling (%s)" % [id, fv._cur])
+		await _frames(60)
+
+
+## Your perfect guard right after another contact: held all the same, and the slow beat begins with the first tick after the hold.
+func test_a_perfect_guard_in_a_flurry_is_felt() -> void:
+	await _fight()
+	var p := g.player
+	var o := g.opponent
+	g.settings.slowmo_assist = false
+	for before: bool in [false, true]:
+		await _frames(40)
+		if before:
+			g.world.hit_actor(o, {"attacker": p.id, "attack_id": g.world.new_attack_id(), "damage": 9.0, "balance": 12.0, "kind": "fire", "from": p.chest()})
+			await _until(func() -> bool: return g.activity.hit_stop._freeze > 0, 5)
+			await _until(func() -> bool: return not g.activity.hit_stop.busy(), 10)
+			for k in 5:
+				await physics_frame
+		g.world.emit("perfect_deflect", {"actor": p.id, "attacker": o.id, "attack": g.world.new_attack_id(), "kind": "fire"})
+		await _until(func() -> bool: return g.activity.hit_stop.busy(), 5)
+		var tick := g.world.tick
+		var held := 0
+		while g.world.tick == tick and held < 20:
+			_must(FightSpeed.beat() == 1.0, "the slow beat waits for the hold")
+			await _frames(1)
+			held += 1
+		_must(held >= 4 and held <= 6, "%s: the world stands still for %d ticks" % ["after a hit" if before else "alone", held])
+		await _frames(1)
+		_must(FightSpeed.beat() < 1.0, "%s: and goes slowly at once (%.2f)" % ["after a hit" if before else "alone", FightSpeed.beat()])
+		await _until(func() -> bool: return FightSpeed.beat() == 1.0, 60)
+		_must(FightSpeed.beat() == 1.0, "until it is over")
+
+
 func test_your_blow_that_throws_them_down_closes_the_lens_for_a_moment() -> void:
 	await _fight()
 	var cam := g.cam

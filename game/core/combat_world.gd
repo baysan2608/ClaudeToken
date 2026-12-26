@@ -32,6 +32,7 @@ const CHARGED := {"water_attack": "ice_lance", "fire_attack": "blaze", "air_atta
 const RECOIL := 0.14             # s added to the recovery of a close strike that met a guard
 const REBUFF := 28.0             # Balance a close strike costs its striker when it meets a perfect guard, at any range
 const REBUFF_MORE := 0.17        # s the striker stands open longer than after an ordinary block: ten ticks to answer in
+const REBUFF_SHOVE := 1.6        # m/s he is pushed back with: half a foot (0.14 m), so that the answer still reaches him
 const SLAM_SPEED := 4.5          # m/s: thrown against something solid faster than this hurts
 const SLAM_DAMAGE := 1.6         # per m/s above it
 const SLAM_MAX := 7.0
@@ -417,6 +418,8 @@ func start_action(a: ActorState, id: String, it: ActorIntent, pre: Dictionary = 
 func set_phase(a: ActorState, inst: ActionInst, p: int) -> void:
 	inst.phase = p
 	inst.t = 0.0
+	if p == ActionInst.P.ACTIVE:
+		_untell(a, inst)
 	emit("action", {"actor": a.id, "move": inst.id, "phase": inst.phase_name(), "heavy": inst.heavy})
 	if p == ActionInst.P.DONE:
 		if a.action == inst:
@@ -561,6 +564,14 @@ func _tell_charge(a: ActorState, inst: ActionInst) -> void:
 		return
 	inst.data["told"] = true
 	emit("telegraph", {"actor": a.id, "move": CHARGED[inst.id], "time": maxf(0.0, float(inst.def.heavy_min) - inst.total)})
+
+
+## What was announced does not come after all: the button was let go a moment after the time of a tap, or the blaze before it could be a bolt.
+func _untell(a: ActorState, inst: ActionInst) -> void:
+	if inst.data.has("told") and not inst.heavy:
+		emit("telegraph_off", {"actor": a.id, "move": CHARGED[inst.id]})
+	if inst.data.has("bolt_told") and inst.id == "fire_attack":
+		emit("telegraph_off", {"actor": a.id, "move": "lightning"})
 
 
 # ============================================================== actor movement
@@ -1042,6 +1053,7 @@ func rebuff(att: ActorState, by: ActorState, secs: float, cost: float = REBUFF) 
 		return
 	var away := Vector3(att.pos.x - by.pos.x, 0.0, att.pos.z - by.pos.z)
 	att.last_hit_dir = away.normalized() if away.length() > 0.01 else -att.forward()
+	att.vel += att.last_hit_dir * maxf(0.0, REBUFF_SHOVE - att.vel.dot(att.last_hit_dir))
 	var info := {"attacker": by.id}
 	if not unbalance(att, cost, info):
 		_stagger(att, "rebuff", secs, info)

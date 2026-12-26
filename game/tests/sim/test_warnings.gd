@@ -68,6 +68,39 @@ func test_a_blaze_is_never_announced_as_a_bolt_nor_a_tap_as_a_charge() -> void:
 		check(not h.has_event("charge_full"), "and is never full")
 
 
+## Let go after every number of ticks: what was announced and not called off is what comes, and nothing comes that is called off.
+func test_what_is_announced_comes_or_is_called_off() -> void:
+	var charged := ["earth_heavy", "ice_lance", "blaze", "cyclone"]
+	for el in 4:
+		for hold in range(1, 46):
+			var h := SimHarness.new(2)
+			var a := h.actor("A", Vector3.ZERO, 1, {"lightning": true}, el)
+			h.actor("B", Vector3(0, 0, 9), 0, {}, 0)
+			h.step(5)
+			h.press(a, "attack")
+			h.step(hold)
+			h.release(a, "attack")
+			var heavy := [false]
+			var bolt := [false]
+			for k in 70:
+				h.step(1)
+				if a.action != null and a.action.phase == ActionInst.P.ACTIVE:
+					heavy[0] = heavy[0] or a.action.heavy
+					bolt[0] = bolt[0] or a.action.id == "lightning"
+			var open: Array[String] = []
+			for e: Dictionary in h.log:
+				if e.type == "telegraph" and (e.move == charged[el] or e.move == "lightning"):
+					open.append(String(e.move))
+				elif e.type == "telegraph_off":
+					check(open.has(String(e.move)), "%d ticks: only what was announced is called off (%s)" % [hold, e.move])
+					open.erase(String(e.move))
+			var what := "element %d held for %d ticks" % [el, hold]
+			if bolt[0]:
+				check(open.has("lightning"), "%s: the bolt was announced (%s)" % [what, open])
+			else:
+				check(open == ([charged[el]] if heavy[0] else []), "%s: announced %s, %s" % [what, open, "charged" if heavy[0] else "a tap"])
+
+
 func test_a_full_charge_says_so_once_when_it_can_be_let_go() -> void:
 	var want := ["heave", "ice_lance", "blaze", "cyclone"]
 	for el in 4:

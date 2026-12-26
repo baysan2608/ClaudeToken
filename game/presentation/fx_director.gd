@@ -40,15 +40,27 @@ const CHARGE_LOOP := {"earth_attack": "earth_charge_loop", "water_attack": "wate
 	"air_attack": "air_charge_loop"}
 const NEAR_GAP := 24                      # ticks: one evade tells of one attack going past, however many drops it had
 const NEAR_BEAT := 0.08                  # s of slow beat with it
+const NEAR_S := 0.18                     # s in which what went past is gone again
+const NEAR_LONG := 2.3                   # m of torn air drawn at a time ...
+const NEAR_WIDE := 0.52                  # ... and its width in the middle: it is seen from behind, five metres off
+## What a thing that goes past drags along, by its element (earth, water, fire, air): [tint, opacity].
+const NEAR_LOOK := [[Vector3(0.62, 0.50, 0.36), 0.85], [Vector3(0.30, 0.64, 0.82), 0.90], [Vector3(0.95, 0.27, 0.04), 1.0], [Vector3(0.93, 0.98, 0.97), 0.80]]
 const FALL_TICKS := 33                    # from the knockdown to the back on the floor (the fall clip, FighterView)
 const MARK_MIN := 0.12                   # m: a smaller mark is not worth drawing
 const WALL_MARK_S := 6.0                 # s a mark on a wall or column stays: at eye level it would pile up
 const PERFECT_BEAT := 0.12               # s of slow beat after your perfect guard (settings.slowmo_assist: 0.22)
-const PERFECT_HOLD := HitStop.MAX_FREEZE / 60.0
+## A striker thrown off by a perfect guard: the part of the stagger clip in which he is out of balance (s from its start; it is stretched over
+## the opening), the time he needs to find his feet again at the end, and how he hangs there meanwhile: knees giving, folded, guard down.
+const REEL_OUT := Vector2(0.19, 0.27)
+const REEL_BACK := 0.16
+const REEL_SINK := 0.17                  # m
+const REEL_FOLD := 0.30                  # rad
+const REEL_ARMS := 0.35                  # rad
 var _slowmo := 0.0
 var _near := {}                          # actor id -> tick of the last attack that went past them
 var _falls := {}                         # actor id -> tick at which the falling body meets the floor
-var _slow_wait := 0.0                   # s until it begins
+var hit_stop: HitStop = null             # GameActivity's: a slow beat begins when its hold is over
+var _reeling := {}                       # actor id -> s of the opening after a perfect guard, while it lasts
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 
@@ -76,7 +88,7 @@ func bind(w: CombatWorld) -> void:
 	_step_t.clear()
 	_falls.clear()
 	_near.clear()
-	_slow_wait = 0.0
+	_reeling.clear()
 	if _slowmo > 0.0:
 		_slowmo = 0.0
 		FightSpeed.set_beat(1.0)
@@ -189,6 +201,62 @@ func _guard_broken(e: Dictionary, a: int) -> void:
 	if hud and a == player_id:
 		hud.call("feedback", "GUARD BROKEN", UiStyle.DANGER.lightened(0.45))
 	_shake(0.45)
+
+
+## A strike that met a perfect guard throws its striker off: he is knocked back, his arms fly open, and he looks as open as he is until
+## just before he may act again. FighterView has no picture of its own for this stun, so the stagger clip is played from here.
+func _thrown_off(a: int) -> void:
+	var ac := world.get_actor(a)
+	var fv: FighterView = fighters.get(a, null)
+	if ac == null or fv == null:
+		return
+	_reeling[a] = maxf(ac.stun, 0.05)
+	fv.play_one_shot("stagger", ac.stun + 0.5)                 # ends with the stun (_let_go_reels), not by itself
+	fv._play("stagger", FighterView.K.ONE_SHOT, 1.0, 0.04)     # at once: this is a blow, not a gesture
+	if ac.grounded:
+		_floor_dust(ac.pos, (ac.last_hit_dir + Vector3.UP * 0.5).normalized(), 0.35)
+	if fv.rig != null:
+		var hits := fv.rig.hits
+		hits.hit(Basis(Vector3.UP, -ac.facing) * ac.last_hit_dir, 1.0)
+		hits.arm_l_v += Vector3(0, 0, 9.0)
+		hits.arm_r_v += Vector3(0, 0, -9.0)
+
+
+## The clip is half a second long, the opening seven tenths: thrown back at its own pace, out of balance for as long as it takes,
+## and on his feet just as he is free.
+func _update_reels(dt: float) -> void:
+	for a: int in _reeling:
+		var ac := world.get_actor(a)
+		var fv: FighterView = fighters.get(a, null)
+		if ac == null or fv == null or fv.ap == null or fv._cur != "stagger" or ac.stun_kind != "rebuff":
+			continue
+		var at := fv.ap.current_animation_position if fv.ap.is_playing() else fv._clip_len("stagger")
+		if at < REEL_OUT.x:
+			fv.ap.speed_scale = 1.0
+		elif at < REEL_OUT.y:
+			fv.ap.speed_scale = clampf((REEL_OUT.y - at) / maxf(ac.stun - REEL_BACK, Sim.DT), 0.05, 2.0)
+		else:
+			fv.ap.speed_scale = clampf((fv._clip_len("stagger") - at) / maxf(ac.stun, Sim.DT), 0.5, 2.0)
+		if dt > 0.0 and at > REEL_OUT.x * 0.5 and fv.rig != null and fv.rig.active and not (hit_stop != null and hit_stop.held):
+			var on := clampf(ac.stun / REEL_BACK - 1.0, 0.0, 1.0) * dt
+			var hits := fv.rig.hits
+			fv.rig.land_v -= REEL_SINK * FighterAnimRig.LAND_W * FighterAnimRig.LAND_W * on
+			hits.torso_v += HitReactor.tip_axis(Vector3(0, 0, 1)) * REEL_FOLD * HitReactor.W_TORSO * HitReactor.W_TORSO * on
+			hits.arm_l_v += Vector3(0, 0, REEL_ARMS * HitReactor.W_ARM * HitReactor.W_ARM * on)
+			hits.arm_r_v -= Vector3(0, 0, REEL_ARMS * HitReactor.W_ARM * HitReactor.W_ARM * on)
+			hits.awake = true
+
+
+## Free again, or struck while he stood open: the body belongs to FighterView again.
+func _let_go_reels() -> void:
+	for id: int in _reeling.keys():
+		var a := world.get_actor(id)
+		if a != null and a.stun > 0.0 and a.stun_kind == "rebuff":
+			continue
+		_reeling.erase(id)
+		var fv: FighterView = fighters.get(id, null)
+		if fv != null and fv._one_shot == "stagger":
+			fv.play_one_shot("", 0.0)
 
 
 ## Shards standing in a disc across the blow, driven out and through.
@@ -393,6 +461,8 @@ func handle(events: Array[Dictionary]) -> void:
 	_batch = events
 	if not _readied.is_empty():
 		_let_go_ready()
+	if not _reeling.is_empty():
+		_let_go_reels()
 	for e in events:
 		_event(e)
 
@@ -438,7 +508,6 @@ func _event(e: Dictionary) -> void:
 			if a == player_id and settings and (settings.slowmo_assist or not settings.reduced_motion):
 				# A beat to see it land: it begins when the hold (HitStop) lets go. The setting makes it longer.
 				_slowmo = 0.22 if settings.slowmo_assist else PERFECT_BEAT
-				_slow_wait = PERFECT_HOLD if not settings.reduced_motion else 0.0
 			var fv: FighterView = fighters.get(a, null)
 			if fv and world.get_actor(a) and world.get_actor(a).action != null and world.get_actor(a).action.id == "guard" and world.get_actor(a).wall_body < 0:
 				fv.play_one_shot("deflect", 0.3)
@@ -644,6 +713,8 @@ func _event(e: Dictionary) -> void:
 				falling(world.get_actor(a))
 			if e.get("kind", "") == "guard_break":
 				_guard_broken(e, a)
+			if e.get("kind", "") == "rebuff":
+				_thrown_off(a)
 		"burn":
 			audio.play("fire_ignite", _apos(a), -6.0)
 		"conversion_interrupted":
@@ -917,7 +988,7 @@ func _update_transient(dt: float) -> void:
 		var kind := String(tr.get("kind", "lash"))
 		if float(tr.t) >= float(tr.dur) or not is_instance_valid(n):
 			if is_instance_valid(n):
-				if kind == "dash" or kind == "pass":
+				if kind == "dash":
 					n.call("end")   # the trail fades out, then returns itself to the pool
 				else:
 					views.pool.release(n)
@@ -927,8 +998,7 @@ func _update_transient(dt: float) -> void:
 			_draw_ribbon(tr, n)
 			continue
 		if kind == "pass":
-			var gone := 24.0 * float(tr.t)                # round the head, not through the air like a wire
-			n.call("push", (tr.at as Vector3) + (tr.dir as Vector3) * gone + (tr.side as Vector3) * 0.16 * sin(gone * 1.7) + Vector3(0, -0.10 * gone, 0))
+			_draw_pass(n as GlideTrailFX, tr)
 			continue
 		if kind == "dash":
 			var fv: FighterView = fighters.get(tr.actor, null)
@@ -1040,40 +1110,97 @@ func _gone_past(e: Dictionary, a: int) -> void:
 	_haptic("near", a)
 	if a == player_id and settings and not settings.reduced_motion and _slowmo <= 0.0:
 		_slowmo = NEAR_BEAT
-		_slow_wait = 0.0
 	var dir := _blow_dir(e, ear)
 	dir = Vector3(dir.x, 0.0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else ac.forward()
 	var side := dir.cross(Vector3.UP)
-	var from := ear + side * 0.34 - dir * 0.9
-	var tr := _wind_trail(0.10, SWIRL_TINT, 0.30)
+	if Vector2(ac.vel.x, ac.vel.z).dot(Vector2(side.x, side.z)) > 0.0:
+		side = -side                     # it goes by on the side he has just left
+	var el := _hit_element(e)
+	if el < 0:
+		el = Sim.Element.AIR
+	var look: Array = NEAR_LOOK[el]
+	var tr := _wind_trail(NEAR_WIDE, look[0], look[1])
 	if tr != null:
-		_transient.append({"node": tr, "t": 0.0, "dur": 0.08, "kind": "pass", "actor": a, "dir": dir, "side": side, "at": from})
+		var q := {"node": tr, "t": 0.0, "dur": NEAR_S, "kind": "pass", "actor": a, "dir": dir, "side": side, "at": ear}
+		_transient.append(q)
+		_draw_pass(tr, q)
+	_dragged_along(el, ear, dir, side)
+
+
+## Where something that goes past `ear` is after `s` metres (0 = beside it): straight at the head, round it, and on behind it.
+static func _past(ear: Vector3, dir: Vector3, side: Vector3, s: float) -> Vector3:
+	var near := exp(-s * s / 0.45)
+	return ear + dir * s + side * (0.10 + 0.40 * near) + Vector3(0, 0.10 * near - 0.05 * s, 0)
+
+
+## The torn air itself: a stretch of that way, widest in its middle and nothing at both ends, that runs along it and thins out as it goes.
+## A trail's points narrow and fade with their age, so each is given the age its place asks for.
+func _draw_pass(n: GlideTrailFX, tr: Dictionary) -> void:
+	var x := clampf(float(tr.t) / float(tr.dur), 0.0, 1.0)
+	var mid := lerpf(-0.8, 1.5, x)
+	n._count = GlideTrailFX.POINTS
+	n._clock = maxf(n._clock, 1.0)
+	for i in GlideTrailFX.POINTS:
+		var u := 2.0 * i / (GlideTrailFX.POINTS - 1.0) - 1.0
+		var full := (1.0 - u * u) * (1.0 - 0.75 * x * x)
+		n._pos[i] = _past(tr.at, tr.dir, tr.side, mid + 0.5 * NEAR_LONG * u)
+		n._stamp[i] = n._clock - n.max_age * clampf(1.0 - full, 0.0, 0.94)
+
+
+## What comes with it, along the same way: drops, embers and flame, grit and dust, or rags of air and a leaf.
+func _dragged_along(el: int, ear: Vector3, dir: Vector3, side: Vector3) -> void:
 	var f := _fields()
-	if f != null:                        # and what it drags along
-		for i in f.amount(7.0):
-			var u := f.rng.randf()
-			f.puff(VfxFields.STEAM, from + dir * 1.8 * u + side * f.rng.randfn() * 0.07 + Vector3(0, f.rng.randfn() * 0.10, 0), dir * (5.0 + 3.0 * f.rng.randf()) + side * 0.8,
-				0.05, 0.17, 0.26, Color(SWIRL_TINT.x, SWIRL_TINT.y, SWIRL_TINT.z), 0.20, 5.0, 0.0, _floor(ear), 0.0, 0.05 * u)
+	if f == null:
+		return
+	var fy := _floor(ear)
+	for i in f.amount(12.0):
+		var s := lerpf(-1.0, 0.9, f.rng.randf())
+		var p := _past(ear, dir, side, s) + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * 0.07
+		var v := (_past(ear, dir, side, s + 0.1) - _past(ear, dir, side, s)) * 10.0 * f.rng.randf_range(4.0, 8.0) + side * 0.6
+		var late := maxf(0.0, s + 0.9) / 1.9 * NEAR_S * 0.7
+		match el:
+			Sim.Element.FIRE:
+				f.spark(VfxFields.EMBER, p, v, 0.016 + 0.014 * f.rng.randf(), 0.30 + 0.25 * f.rng.randf(), VfxFields.EMBER_TINT, 2.6, 3.0, 1.0, fy, 0.2, late)
+				if i % 2 == 0:
+					f.flame(p, v * 0.9, 0.07, 0.15, 0.20, 1.0, 2.0, 0.2, 0.30, 0.2, late)
+			Sim.Element.WATER:
+				f.drop(VfxFields.WATER, p, v, 0.018 + 0.022 * f.rng.randf(), 0.5, Color(0.80, 0.92, 0.98), 0.95, fy, late)
+			Sim.Element.EARTH:
+				f.chip(VfxFields.STONE, p, v, 0.018 + 0.022 * f.rng.randf(), 0.8, VfxFields.ROCK_TINT * 1.5, fy, 14.0, late)
+				if i % 2 == 0:
+					f.puff(VfxFields.DUST, p, v * 0.6, 0.08, 0.24, 0.34, VfxFields.DUST_TINT, 0.34, 4.0, 0.0, fy, 0.0, late, 0.25)
+			_:
+				f.puff(VfxFields.STEAM, p, v * 0.8, 0.08, 0.24, 0.32, Color(SWIRL_TINT.x, SWIRL_TINT.y, SWIRL_TINT.z), 0.34, 4.0, 0.0, fy, 0.0, late, 0.30)
+				if i % 6 == 0:
+					f.chip(VfxFields.LEAF, p, v * 0.7, 0.06, 0.9, f.leaf_tint(), fy, 9.0, late, 3.0)
 
 
-## A body thrown against a wall: dust knocked out of the joints where the back met it, grit running down.
+## A body thrown against a wall. The blow is there on the tick of the contact: a hard flash where the back meets the stone, and chips off it to
+## both sides. The dust comes out from behind the body, along the wall and down, below the shoulders: it never hides who was hit.
 func _wall_dust(e: Dictionary) -> void:
 	var f := _fields()
 	if f == null:
 		return
 	var n := -(e.dir as Vector3).normalized()
-	var at: Vector3 = e.at + Vector3(0, 1.05, 0) + n * 0.05
+	var foot: Vector3 = e.at
+	var fy := _floor(foot + n * 0.2)
+	var at := foot + Vector3(0, 0.95, 0) + n * 0.04
 	var k := Impact.power(e)
-	var fy := _floor(at + n * 0.2)
-	f.dust_burst(at, n, 0.6 + 0.8 * k)
-	var up := n.cross(Vector3.UP).normalized()
-	for i in f.amount(10.0 + 6.0 * k):              # driven out along the wall on both sides of the body, where it can be seen
-		var o := (up * f.rng.randf_range(-1.0, 1.0) + Vector3.UP * f.rng.randf_range(-0.7, 1.0)).normalized()
-		f.puff(VfxFields.DUST, at + o * 0.26, o * (1.6 + 1.6 * f.rng.randf()) + n * 0.5, 0.11, 0.34 + 0.16 * k, 0.55 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.42, 3.2, 0.0, fy)
-	f.chip_burst(VfxFields.STONE, at, (n + Vector3.UP * 0.2).normalized(), 5.0 + 7.0 * k, 1.8, 0.030, VfxFields.ROCK_TINT * 1.5, fy, 1.0)
-	for i in f.amount(6.0):
-		f.puff(VfxFields.DUST, at + n * 0.05 + f.in_disc(n) * 0.35, Vector3(0, -0.5 - 0.6 * f.rng.randf(), 0) + n * 0.35, 0.10, 0.34, 0.7 + 0.4 * f.rng.randf(),
-			VfxFields.DUST_TINT, 0.34, 2.4, 0.5, fy, 0.0, 0.12 * f.rng.randf())
+	var along := n.cross(Vector3.UP).normalized()
+	f.flash(ImpactFX.HIT, at + Vector3(0, -0.1, 0), n, 0.42 + 0.16 * k, 0.10, Color(1.0, 0.88, 0.68), 1.6)
+	for side: float in [-1.0, 1.0]:
+		var out := along * side
+		var edge := at + out * 0.32                       # beside the body, not behind it: seen from the first frame
+		f.chip_burst(VfxFields.STONE, edge, (out + n * 0.45 + Vector3.UP * 0.35).normalized(), 5.0 + 5.0 * k, 3.4 + 1.6 * k, 0.050, VfxFields.ROCK_TINT * 1.6, fy, 0.7)
+		f.hard_sparks(edge, (out + n * 0.3).normalized(), 3.0 + 4.0 * k, 5.0, Color(1.0, 0.80, 0.50), fy, 0.8, 2.4)
+		for i in f.amount(5.0 + 4.0 * k):
+			var u := f.rng.randf()
+			var p := foot + out * (0.16 + 0.12 * u) + n * 0.03 + Vector3(0, 0.35 + 0.65 * u, 0)
+			f.puff(VfxFields.DUST, p, out * f.rng.randf_range(1.4, 3.2) + Vector3(0, -0.3 - 0.9 * f.rng.randf(), 0) + n * 0.25, 0.14, 0.34 + 0.14 * k, 0.45 + 0.30 * f.rng.randf(),
+				VfxFields.DUST_TINT, lerpf(0.55, 0.30, u), 4.0, 0.0, fy)
+	for i in f.amount(5.0):                          # grit running down the wall afterwards
+		f.chip(VfxFields.STONE, foot + along * f.rng.randf_range(-0.5, 0.5) + n * 0.04 + Vector3(0, 0.5 + 0.6 * f.rng.randf(), 0), n * 0.3, 0.016 + 0.012 * f.rng.randf(), 1.0,
+			VfxFields.ROCK_TINT * 1.5, fy, 10.0, 0.05 + 0.25 * f.rng.randf())
 
 
 ## Air dash: a faint wind streak along the dash path.
@@ -1088,10 +1215,9 @@ func update_continuous(dt: float) -> void:
 	## Per frame: loops and held effects driven by current state.
 	_update_transient(dt)
 	_update_cues(dt)
+	_update_reels(dt)
 	_focus_target()
-	if _slow_wait > 0.0:
-		_slow_wait -= dt / maxf(Engine.time_scale, 0.1)
-	elif _slowmo > 0.0:
+	if _slowmo > 0.0 and not (hit_stop != null and hit_stop.busy()):       # first the hold, then the beat
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)
 		if FightSpeed.beat() != GameActivity.KO_SCALE:      # a knockout has its own, slower beat
 			FightSpeed.set_beat(0.55 if _slowmo > 0.0 else 1.0)

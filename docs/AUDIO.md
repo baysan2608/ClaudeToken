@@ -50,7 +50,7 @@ script change that produced them.
   `hit_heavy` belongs to every charged move that lands (`Impact.big`), `hit_light` to every tap.
 * **A guard** sounds by what it stopped: level -1.5 to +3 dB, pitch 1.10 down to 0.84. The contact has a dry tick at 1-3 kHz for a phone's speaker.
 * **Your own charge**: a loop per element while the button is down (`earth_`, `water_`, `fire_`, `air_charge_loop`), a short rising tick when it can be let go
-  (`full_*`), and `freeze` once while the ice forms, not as it flies. `near_miss` when an attack goes past you as you evade, `body_slam` for a body against a wall.
+  (`full_*`), and `freeze` once while the ice forms, not as it flies (your own from the moment it is sure to be a lance: a tap held a little long is silent). `near_miss` when an attack goes past you as you evade, `body_slam` for a body against a wall.
 * **Score** (original): 90 BPM, 4/4, 16 bars (42.667 s, 1,881,600 samples per stem), D mode without a third.
   Frame drums, wood and stone strikes, bowed and plucked string models, low drones and bronze resonances.
   Stems: `bed`, `pulse`, `drums`, `tension`. Stingers: `victory`, `defeat`, `mastery`. `victory` and `defeat`

@@ -198,7 +198,13 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
   `true`: dust and marks are for the caller. `_floor_dust` and `_floor_mark` go through it; steps, dashes, landings and falls do too.
 * A projectile's mark lies on the face it struck, 1 cm off it, no larger than that face has room for (`impact.room`), 6 s on walls and columns. No face, no mark.
   Chips leave on the free side.
+* A body against a wall (`_wall_dust`): flash and chips in the tick of the contact, dust from behind the body along the wall and down, never above the shoulders.
+* What an evade lets past (`_gone_past`): a stretch of torn air, 2.3 m long and nothing at both ends, that bends round the head within 0.18 s, in the colour of the attack,
+  with what it is made of (embers, drops, grit, rags of air).
+* A striker thrown off by a perfect guard (`_thrown_off`, `_update_reels`): the `stagger` clip from here, because `FighterView` has no case for the stun `rebuff`. Thrown back at its own
+  pace, then folded with the guard down for as long as he is open, on his feet in the last 0.16 s.
+* A stone flying over the pool still sheds its dust: `MatterTrails.stone` has to be told (`wet`). `run_vfx_marks_tests.gd` prints the count until it is, then demands none.
 * `tests/vfx/run_vfx_marks_tests.gd` throws 1000 stones at the walls and columns of the three courts and checks every mark; `tests/vfx/impact_stage.gd` draws
-  stills of a column, a wall, the pool, a step, a fall, an evade, a slam.
+  stills of a column, a wall, the pool, a step, a fall, a slam, and by the game's own camera of a perfect guard (`perfect`), of what goes past (`evaded_fire` ...) and of a slam (`slam_play`).
 * `CameraRig.punch()`: 5.5 degrees narrower in 0.08 s, back in 0.5 s, when your blow breaks a guard or throws them down. Never in a staged shot, with reduced motion,
   under a drag, or twice in 2 s, and never so far that a fighter leaves the frame.

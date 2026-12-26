@@ -76,6 +76,7 @@ func test_a_thrown_off_striker_shows_it_and_can_be_punished() -> void:
 	h.until(func() -> bool: return h.has_event("perfect_deflect"), 30)
 	check(a.stun_kind == "rebuff" and a.stun > 0.4, "the strike is over and the body reels (%s, %.2f s)" % [a.stun_kind, a.stun])
 	check(a.last_hit_dir.dot(Vector3(0, 0, 1)) > 0.9, "away from the guard (%s)" % a.last_hit_dir)
+	check(a.vel.dot(Vector3(0, 0, 1)) >= CombatWorld.REBUFF_SHOVE * 0.8, "with a short step back (%s)" % a.vel)
 	var e := h.last_event("stagger")
 	check(e.get("kind", "") == "rebuff" and int(e.actor) == a.id and int(e.attacker) == d.id, "and says who did it (%s)" % e)
 	# A tap from the guard gets there while he is open.
@@ -86,6 +87,27 @@ func test_a_thrown_off_striker_shows_it_and_can_be_punished() -> void:
 	h.until(func() -> bool: return h.has_event("hit", "actor", a.id) or a.stun <= 0.0, 90)
 	check(h.has_event("hit", "actor", a.id) and a.health < 100.0, "the answer lands before he is free again")
 	near(100.0 - a.health, float(Moves.DEFS.fire_attack.damage), 0.01, "with its whole weight: he is open, not already reeling from a blow")
+
+
+## The step back never takes him out of reach of the answer: whoever turns a strike at its full range can still give the same one back.
+func test_the_step_back_leaves_him_in_reach() -> void:
+	for s: Array in STRIKES.slice(0, 3):
+		var h := SimHarness.new(1)
+		var far := float(Moves.DEFS[_def(s)].range) - 0.2
+		var a := h.actor("ATT", Vector3(0, 0, far), 0, {}, s[0])
+		var d := h.actor("DEF", Vector3.ZERO, 1, {}, Sim.Element.FIRE if s[0] != Sim.Element.FIRE else Sim.Element.WATER)
+		h.step(30)
+		d.guarding = true
+		d.guard_tick = h.w.tick
+		h.w.start_action(a, _def(s), ActorIntent.new())
+		a.action.phase = ActionInst.P.ACTIVE
+		h.w.rebuff(a, d, h.w.open_after(a.action))
+		d.guarding = false
+		var from := a.pos
+		h.step(20)
+		var back := a.pos.distance_to(from)
+		check(back > 0.08 and back < 0.19, "%s: %.2f m back" % [s[1], back])
+		check(d.pos.distance_to(a.pos) < float(Moves.DEFS[_def(s)].range), "%s: still within its own range (%.2f m)" % [s[1], d.pos.distance_to(a.pos)])
 
 
 func test_a_perfect_guard_is_felt_like_nothing_else() -> void:
