@@ -523,13 +523,13 @@ func test_win_defeat_and_entrance_poses() -> void:
 	st.run(20)
 	var d := fv.play_victory()
 	st.run(int(d * 60.0) + 60)
-	check(fv._cur == "victory_hold", "the winner holds the pose (%s)" % fv._cur)
+	check(fv._cur == "victory_player_hold", "the winner holds the pose (%s)" % fv._cur)
 	var to := cam.global_position - fv.global_position
 	var off := absf(rad_to_deg(wrapf(fv.model.global_rotation.y - atan2(to.x, to.z), -PI, PI)))
 	check(off < 5.0, "and faces the camera (%.1f deg off)" % off)
 	st.h.it(p).move = Vector3(0, 0, 1)
 	st.run(90)
-	check(fv._cur != "victory_hold" and absf(fv.model.rotation.y) < 0.05, "until he walks on")
+	check(fv._cur != "victory_player_hold" and absf(fv.model.rotation.y) < 0.05, "until he walks on")
 	st.h.it(p).move = Vector3.ZERO
 	fv.play_defeat()
 	st.run(110)

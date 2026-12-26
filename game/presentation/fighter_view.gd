@@ -39,7 +39,21 @@ const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips li
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
-const CONTACT_HOLD := 0.30            # playback speed of a jab held out at contact
+const CONTACT_HOLD := 0.30            # playback speed of a fire strike held out at contact
+const HOLD_PACE := 0.5                # victory_<outfit>_hold is baked at twice its pace
+## Quick taps of one element run through its three strikes; the third is thrown with the leg. All three meet the sim's contact
+## at the same moment and end in the same stance, so which one is shown never matters to the fight.
+const CHAINS := {"earth_attack": ["earth_throw", "earth_fist", "earth_kick"], "water_attack": ["water_whip", "water_back", "water_sweep"],
+	"fire_attack": ["fire_jab", "fire_cross", "fire_kick"], "air_attack": ["air_push", "air_palm", "air_kick"]}
+const CHAIN_GAP := 0.45               # s after a tap has ended in which the next one goes on with the chain (0.8 .. 1.0 s from tap to tap)
+const KICKS := {"earth_kick": true, "water_sweep": true, "fire_kick": true, "air_kick": true}
+## What each light strike lands with (FighterAnimRig.L): its effect leaves from there.
+const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnimRig.L.HAND_L, "earth_kick": FighterAnimRig.L.FOOT_R,
+	"water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
+	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
+	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
+const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
+const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
 ## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
 ## behind that tells the rival from their own court at 6 m and more (moon, lamps, evening sky), `lift` how much of their own colour comes back there.
@@ -84,6 +98,7 @@ var _mats := {}                       # slot name + source material id -> this f
 var _surfaces := {}                   # shared ShaderMaterial of the model -> this fighter's copy
 var _faces: Array[ShaderMaterial] = []   # those with eyes on them (blink, gaze)
 var _outfit_meshes: Array[MeshInstance3D] = []
+var _skins := {}                       # mesh -> the skin it was imported with
 
 # ---- runtime layer inputs
 var _parent_game: Node = null         # the Game root (has .world and .quality), if any
@@ -109,6 +124,11 @@ var _fall_k := 0.0                    # 0 = straight back .. 1 = from the side o
 var _down := false                    # falling, lying or getting up
 var _fall_clip := "knockdown"         # ... and the clips for it (backward or forward)
 var _rise_clip := "getup"
+var _chain := 0                       # which strike of the element's chain is shown
+var _chain_move := ""                 # ... of this move ("" = the next tap starts anew)
+var _chain_id := -1                   # ... for this attack
+var _chain_gap := 0.0                 # s since that attack ended
+var _limb_at := {}                    # clip -> where its limb is at contact, in the body's frame
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
@@ -166,6 +186,7 @@ func setup(id: int, palette: Dictionary) -> void:
 			else:
 				rig.ground_shadow = FighterGroundShadow.new()
 				add_child(rig.ground_shadow)
+				_be()
 	else:
 		_build_fallback()
 	if "--animdebug" in OS.get_cmdline_user_args():
@@ -266,9 +287,27 @@ func set_outfit(id: String) -> void:
 	if not known:
 		return
 	outfit = id
+	_limb_at.clear()
 	for m in _outfit_meshes:
 		m.visible = String(m.name).begins_with(prefix)
+		if m.visible and skel != null:
+			if not _skins.has(m):
+				_skins[m] = m.skin
+			m.skin = FighterBuild.skin_for(id, _skins[m], skel)
+	_be()
 	_light_up()
+
+
+## The build and the bearing that go with the outfit.
+func _be() -> void:
+	if rig == null:
+		return
+	rig.fit(skel, FighterBuild.of(outfit))
+	rig.style.wear({})
+	for id: String in Rivals.DEFS:
+		if Rivals.DEFS[id].outfit == outfit:
+			rig.style.wear(Rivals.DEFS[id].get("style", {}))
+			break
 
 
 ## Never more than one outfit on screen, even before (or without) a set_outfit call.
@@ -325,6 +364,7 @@ func snap(a: ActorState) -> void:
 	_fall_to = 0.0
 	_down = false
 	_end_pose()
+	_chain_move = ""
 	_one_shot_t = 0.0
 	_to_camera = 0.0
 	_deflect_t = 0.0
@@ -364,28 +404,30 @@ func play_one_shot(clip: String, dur: float = 0.35) -> void:
 ## Presentation poses: clips the simulation knows nothing about. Each returns the length of its clip, or 0 when the
 ## model has none (or the body is on the floor): the fighter then simply keeps its stance. Win and defeat are held
 ## until the next one-shot, a new action, or snap() (round reset).
-##   victory  wins, squares up to the camera (face_camera)      victory_hold  breathes there
+##   victory_<outfit>  wins in his own way, squares up to the camera (face_camera)   victory_<outfit>_hold  breathes there
+##   victory, victory_hold   the same for an outfit that has none of its own
 ##   defeat   sinks onto one knee                               defeat_hold   gets the breath back
 ##   entrance_<rival id>  a flourish that starts and ends in the rival's own stance
 func play_victory(face_camera: bool = true) -> float:
-	var d := _play_first(["victory", "win", "bow"], "victory_hold")
+	var d := _play_first(["victory_" + outfit, "victory"], true)
 	_camera_turn = d > 0.0 and face_camera
 	return d
 
 
 func play_defeat() -> float:
-	return _play_first(["defeat", "kneel", "lose"], "defeat_hold")
+	return _play_first(["defeat"], true)
 
 
 func play_entrance(rival_id: String) -> float:
-	return _play_first(["entrance_" + rival_id], "")
+	return _play_first(["entrance_" + rival_id], false)
 
 
 func has_clip(clip: String) -> bool:
 	return ap != null and ap.has_animation(clip)
 
 
-func _play_first(names: Array[String], then: String) -> float:
+## The first of these the model has; `held`: its <clip>_hold goes on afterwards.
+func _play_first(names: Array[String], held: bool) -> float:
 	if _down:
 		return 0.0
 	for c in names:
@@ -393,12 +435,15 @@ func _play_first(names: Array[String], then: String) -> float:
 			var looped := ap.get_animation(c).loop_mode != Animation.LOOP_NONE
 			var d := 3.0 if looped else _clip_len(c)
 			play_one_shot(c, d)
-			_pose = then if has_clip(then) else ""
+			_pose = c + "_hold" if held and has_clip(c + "_hold") else ""
 			return d
 	return 0.0
 
 
+## Where the hand is. In a light strike the right one means what the blow lands with: the other hand, or the foot of a kick.
 func hand_position(right: bool = true) -> Vector3:
+	if right and _in_light_strike():
+		return _limb_position(_cur)
 	# The rig caches the final (layered) hand positions each frame it runs.
 	if rig and rig.active and rig.hand_frame >= Engine.get_process_frames() - 1:
 		return rig.hand_world[0 if right else 1]
@@ -406,6 +451,22 @@ func hand_position(right: bool = true) -> Vector3:
 	if skel and idx >= 0:
 		return skel.global_transform * skel.get_bone_global_pose(idx).origin
 	return global_position + global_transform.basis * Vector3(0.25 if right else -0.25, 1.2, 0.45)
+
+
+func _in_light_strike() -> bool:
+	var kind := _cur_key & 31
+	return rig != null and rig.active and ap != null and (kind == K.PHASE or kind == K.STRIKE) and LIMB.has(_cur)
+
+
+## The sim tells of a blow on the tick it lands, a frame before the body is drawn there: from LIMB_EARLY before the contact on,
+## the answer is the place of the contact itself.
+func _limb_position(c: String) -> Vector3:
+	var left := _contact(c) - ap.current_animation_position
+	if left > 0.0 and left < LIMB_EARLY * maxf(ap.speed_scale, 1.0):
+		if not _limb_at.has(c):
+			_limb_at[c] = rig.limb_in(ap.get_animation(c), _contact(c), LIMB[c])
+		return skel.global_transform * (_limb_at[c] as Vector3)
+	return rig.limb_world(LIMB[c])
 
 
 # ------------------------------------------------------------------ animation selection
@@ -490,6 +551,7 @@ func _end_pose() -> void:
 
 
 func _animate(a: ActorState, dt: float) -> void:
+	_chain_gap += dt
 	if _pose != "" and (a.stun > 0.0 or a.action != null):
 		_end_pose()
 		_one_shot_t = 0.0
@@ -500,6 +562,7 @@ func _animate(a: ActorState, dt: float) -> void:
 		_play(_one_shot, K.ONE_SHOT, 1.0, 0.05 if _one_shot == "deflect" else 0.16)
 		return
 	if a.stun > 0.0:
+		_chain_move = ""
 		match _stun_pose(a):
 			"knockdown":
 				_play(_fall_clip, K.KNOCKDOWN, 1.0, 0.05)
@@ -537,7 +600,7 @@ func _animate(a: ActorState, dt: float) -> void:
 	var spd := hv.length()
 	if _pose != "":
 		if spd < 0.6:
-			_play(_pose, K.POSE, 1.0, 0.2)
+			_play(_pose, K.POSE, 1.0 if _pose == "victory_hold" or _pose == "defeat_hold" else HOLD_PACE, 0.2)
 			return
 		_end_pose()
 	if spd < 0.3:
@@ -650,6 +713,19 @@ func _evade_clip(a: ActorState, inst: ActionInst) -> String:
 	return "evade_r" if rd > 0.0 else "evade_l"
 
 
+## The strike of the element's chain that this tap shows (CHAINS).
+func _tap(a: ActorState, inst: ActionInst) -> String:
+	var chain: Array = CHAINS[inst.id]
+	if inst.attack_id != _chain_id:
+		_chain = (_chain + 1) % chain.size() if _chain_move == inst.id and _chain_gap <= CHAIN_GAP else 0
+		_chain_id = inst.attack_id
+		_chain_move = inst.id
+		if not has_clip(chain[_chain]) or (KICKS.has(chain[_chain]) and not a.grounded):
+			_chain = 0                                  # nothing to stand on
+	_chain_gap = 0.0
+	return chain[_chain]
+
+
 func _animate_action(a: ActorState, inst: ActionInst) -> void:
 	var ph := inst.phase
 	var P := ActionInst.P
@@ -658,9 +734,19 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 	var strike := _key(K.STRIKE, id)
 	var hold := _key(K.HOLD, id)
 	var su := float(inst.data.get("startup", inst.def.startup))
+	var tap := ""
+	if inst.heavy or ph == P.CHARGE:
+		_chain_move = ""
+		_chain = 0
+	elif CHAINS.has(inst.id):
+		tap = _tap(a, inst)
 	match inst.id:
 		"evade":
 			_play(_evade_clip(a, inst), _key(K.EVADE, id), _clip_len("evade_l") / 0.42, 0.04)
+			if rig != null:
+				# Out of the stance and back into it, but in between the dodge as it was drawn, whatever the stance.
+				var at := _clip_share()
+				rig.react_w = 1.0 - smoothstep(0.0, 0.16, at) + smoothstep(0.60, 0.92, at)
 		"air_dash":
 			_play("air_dash", _key(K.DASH, id), 1.0, 0.04)
 		"guard":
@@ -672,11 +758,13 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play("guard", K.GUARD, 1.0, 0.08)
 		"earth_attack":
 			if ph == P.STARTUP:
-				_play_aligned("earth_lift", key, su - inst.total)
+				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
 			elif ph == P.CHARGE:
 				_play("earth_hold", hold, 1.0, 0.12)
+			elif KICKS.has(tap):
+				_play(tap, strike, 1.0, 0.04, CONTINUE)     # stamped up and kicked away in one
 			else:
-				_strike("earth_heavy" if inst.heavy else "earth_throw", strike, 0.05)
+				_strike("earth_heavy" if inst.heavy else tap, strike, 0.05)
 		"earth_tech":
 			if ph == P.ACTIVE or ph == P.RECOVERY:
 				_strike("earth_throw", strike, 0.05)
@@ -684,13 +772,13 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play("earth_hold", hold, 1.0, 0.15)
 		"water_attack":
 			if ph == P.STARTUP:
-				_play_aligned("water_whip", key, su - inst.total, true)
+				_play_aligned(tap, key, su - inst.total, true)
 			elif ph == P.CHARGE:
 				_play("water_hold", hold, 1.0, 0.12)
 			elif inst.heavy:
 				_strike("water_freeze", strike, 0.05)
 			else:
-				_play("water_whip", strike, 1.0, 0.04, CONTINUE)
+				_play(tap, strike, 1.0, 0.04, CONTINUE)
 		"water_tech":
 			if ph == P.STARTUP:
 				_play("water_draw", key, 1.0, 0.08)
@@ -700,7 +788,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_strike("water_whip", strike, 0.04)
 		"fire_attack":
 			if ph == P.STARTUP:
-				_play_aligned("fire_jab", key, su - inst.total, true)
+				_play_aligned(tap, key, su - inst.total, true)
 			elif ph == P.CHARGE:
 				if inst.data.get("bolt_ready", false):
 					_play("lightning_charge", _key(K.CHARGE_BOLT, id), 1.0, 0.15)
@@ -709,9 +797,9 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			elif inst.heavy:
 				_strike("fire_release", strike, 0.04)
 			else:
-				# The arm stays out while the flare burns, then comes back over the whole recovery.
+				# The limb stays out while the flare burns, then comes back over the whole recovery.
 				var back := maxf(float(inst.def.recovery), 0.1)
-				_play("fire_jab", strike, CONTACT_HOLD if ph == P.ACTIVE else clampf((_clip_len("fire_jab") - _contact("fire_jab")) * 0.85 / back, 0.4, 1.0), 0.03, CONTINUE)
+				_play(tap, strike, CONTACT_HOLD if ph == P.ACTIVE else clampf((_clip_len(tap) - _contact(tap)) * 0.85 / back, 0.4, 1.2), 0.03, CONTINUE)
 		"lightning":
 			_strike("lightning_release", strike, 0.03, 0.02)
 		"fire_tech":
@@ -731,7 +819,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			_play("fire_release", strike, 1.0, 0.05)
 		"air_attack":
 			if ph == P.STARTUP:
-				_play_aligned("air_push", key, su - inst.total, true)
+				_play_aligned(tap, key, su - inst.total, true)
 			elif ph == P.CHARGE:
 				# Wind up and hold there: a long charge must not play the release early.
 				var left := GUST_WINDUP - (ap.current_animation_position if ap != null and _cur == "air_gust" else 0.0)
@@ -739,7 +827,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			elif inst.heavy:
 				_strike("air_gust", strike, 0.04)
 			else:
-				_play("air_push", strike, 1.0, 0.04, CONTINUE)
+				_play(tap, strike, 1.0, 0.04, CONTINUE)
 		"air_tech":
 			if ph == P.STARTUP:
 				_play("jump", key, 1.0, 0.05)
@@ -915,7 +1003,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	_settling = _is_settling(a)
 	var at_rest := free or _settling
 	if at_rest and not rig.loco_on:
-		rig.begin_transition(SETTLE_TIME if _settling else (0.30 if spd < 1.0 else 0.20), true)
+		rig.begin_transition(SETTLE_TIME * rig.style.settle if _settling else (0.30 if spd < 1.0 else 0.20), true)
 	rig.loco_on = at_rest
 	var target := world.get_actor(a.lock_target) if world else null
 	if target != null and target.health > 0.0 and target.pos.distance_squared_to(a.pos) < 20.0 * 20.0:
@@ -933,15 +1021,19 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 			legs = smoothstep(0.25, 0.7, spd)
 		elif ph == ActionInst.P.STARTUP or ph == ActionInst.P.RECOVERY:
 			legs = smoothstep(0.7, 1.3, spd) * 0.8 if inst.id != "evade" and inst.id != "air_dash" else 0.0
-	rig.legs_target = legs
-	# ---- a jab is thrown by the whole body: hips drive, chest turns in, the arm straightens
-	rig.punch_target = 1.0 if inst != null and _cur == "fire_jab" and a.stun <= 0.0 and (inst.phase == ActionInst.P.ACTIVE \
+	var kicking := inst != null and not _settling and KICKS.has(_cur)
+	rig.legs_target = 0.0 if kicking else legs
+	rig.pivoting = kicking
+	# ---- a straight punch is thrown by the whole body: hips drive, chest turns in, the arm straightens
+	if PUNCH_SIDE.has(_cur):
+		rig.punch_side = PUNCH_SIDE[_cur]
+	rig.punch_target = 1.0 if inst != null and PUNCH_SIDE.has(_cur) and a.stun <= 0.0 and (inst.phase == ActionInst.P.ACTIVE \
 		or (inst.phase == ActionInst.P.STARTUP and inst.data.get("released", false) and _contact(_cur) - ap.current_animation_position < 0.055)) else 0.0
 	# ---- lean into acceleration and into turns (centripetal: speed x yaw rate), on the ground
 	var lean := Vector2.ZERO
 	if a.grounded and a.stun <= 0.0:
 		var k := 1.0 if inst == null else 0.55
-		lean.x = clampf(_acc_s.dot(f) * 0.0085, -0.16, 0.13) * k
+		lean.x = clampf(_acc_s.dot(f) * 0.0125, -0.24, 0.20) * k      # into the start, back against the stop
 		lean.y = clampf(-rig.local_vel.y * _yaw_rate_s * 0.0105 + _acc_s.dot(r) * 0.0065, -0.20, 0.20) * k
 	rig.lean_target = lean
 	# ---- feet: on the ground in every pose that keeps them down
@@ -968,6 +1060,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	# ---- presence
 	# A held charge breathes too, so a long wind-up is never a still image.
 	var holds := a.grounded and inst != null and a.stun <= 0.0 and (inst.phase == ActionInst.P.CHARGE or inst.phase == ActionInst.P.CHANNEL)
+	# How they carry themselves: all of it at rest and on the move, some behind a guard, none of it once a strike is on its way.
+	var bearing := 0.0
+	if a.grounded and a.stun <= 0.0 and _one_shot_t <= 0.0 and _pose == "":
+		bearing = 1.0 if at_rest else (0.55 if inst.id == "guard" else 0.0)
+	rig.style_target = bearing
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))

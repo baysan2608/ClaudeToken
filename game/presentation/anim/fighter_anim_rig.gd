@@ -25,6 +25,7 @@ const SLOTS: Array[String] = ["hips", "spine", "chest", "neck", "head",
 enum S { HIPS, SPINE, CHEST, NECK, HEAD, SHO_L, UP_L, FORE_L, HAND_L, SHO_R, UP_R, FORE_R, HAND_R,
 	THIGH_L, SHIN_L, FOOT_L, TOE_L, THIGH_R, SHIN_R, FOOT_R, TOE_R, COUNT }
 const LEGS_FROM := S.THIGH_L
+enum L { HAND_R, HAND_L, FOOT_R }    # what a strike lands with (limb_world, limb_in)
 
 const LOOK_YAW_MAX := 0.92           # rad (about 53 deg) away from where the clip points the head: collars and hood allow no more
 const LOOK_UP_MAX := 0.42
@@ -38,14 +39,14 @@ const MAX_DROP := 0.40               # m the pelvis may follow a low foot
 const REACH := 0.988                 # share of the leg length used before the pelvis gives way
 const LEAN_W := TAU * 1.9            # lean spring: rocks once past upright after a stop
 const LEAN_Z := 0.58
-const RUN_RISE := 0.055              # m
-const RUN_LEAN := 0.09               # rad
+const RUN_RISE := 0.035              # m
+const RUN_LEAN := 0.05               # rad
 const LAND_W := TAU * 2.3            # landing compression spring
 const LAND_Z := 0.60
 const PUNCH_IN := 0.050              # s, a jab's body drive reaches full by contact ...
 const PUNCH_OUT := 0.20              # ... and lets go over the recovery
 const PUNCH_DRIVE := Vector3(0.0, -0.020, 0.060)   # m, pelvis
-const PUNCH_YAW := 0.17              # rad, chest turns the striking (left) shoulder forward
+const PUNCH_YAW := 0.17              # rad, chest turns the striking shoulder forward
 const PUNCH_LEAN := 0.07             # rad, torso over the lead leg
 const PUNCH_REACH := 0.965           # share of the arm's length at full extension
 
@@ -71,7 +72,10 @@ var floor_y := 0.0                   # the sim's ground height at the fighter
 var arena: ArenaMap = null
 var lod := 0                         # 0 full, 1 reduced (no feet, look, cloth), rig off beyond
 var seed_phase := 0.0
-var punch_target := 0.0              # lead-hand strike accent (hips, chest, arm)
+var punch_target := 0.0              # straight punch accent (hips, chest, arm)
+var punch_side := 1.0                # ... thrown with the left hand (1) or the right (-1)
+var pivoting := false                # a kick: the standing foot turns on its ball
+var style_target := 0.0              # how much of `style` is worn
 var react_w := 1.0                   # 1 = the reaction clip rides on the stance, 0 = the plain clip
 
 # ---- parts ----
@@ -82,6 +86,7 @@ var feet: Array[FootPlanter] = [FootPlanter.new(), FootPlanter.new()]
 var secondary: FighterSecondaryMotion = null
 var leg := LegIK.new()
 var reaction := StanceReaction.new()
+var style := FighterStyle.new()
 
 # ---- state ----
 var legs_w := 0.0
@@ -103,6 +108,7 @@ var look_pitch := 0.0
 var gaze := Vector2.ZERO             # rad the eyes are turned in the head: x + toward the character's left, y + up
 var hand_world := [Vector3.ZERO, Vector3.ZERO]   # [right, left] after all layers
 var hand_frame := -1
+var foot_world := Vector3.ZERO       # ball of the right foot after all layers
 var ground_shadow: FighterGroundShadow = null
 var _ankles := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var _toes := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
@@ -114,9 +120,12 @@ var _step_dt := 0.0
 var _time := 0.0
 var _breath := 0.0
 var _bi := PackedInt32Array()        # slot -> bone
-var _off := PackedVector3Array()     # slot -> rest offset from the parent
+var _off0 := PackedVector3Array()    # slot -> rest offset from the parent, as the clips were made for
+var _off := PackedVector3Array()     # ... and in this fighter's build (fit)
+var leg_k := 1.0                     # length of the legs against the clips': hips and strides go with it
 var _root_q := Quaternion.IDENTITY
 var _root_p := Vector3.ZERO
+var _rest_h := Vector2(0.085, 0.04)
 var _ankle_h := 0.085                # rest heights of ankle and ball over a flat floor
 var _ball_h := 0.04
 var _leg_len := 0.82
@@ -158,7 +167,9 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 		_root_p = rg.origin
 	_ankle_h = sk.get_bone_global_rest(_bi[S.FOOT_L]).origin.y
 	_ball_h = sk.get_bone_global_rest(_bi[S.TOE_L]).origin.y
+	_rest_h = Vector2(_ankle_h, _ball_h)
 	_leg_len = _off[S.SHIN_L].length() + _off[S.FOOT_L].length()
+	_off0 = _off.duplicate()
 	_head_fwd = (sk.get_bone_global_rest(_bi[S.HEAD]).basis.inverse() * Vector3(0, 0, 1)).normalized()
 	sampler = AnimClipSampler.new(PackedStringArray(SLOTS))
 	for s in S.COUNT:
@@ -167,6 +178,22 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 		loco.bind(ap, sampler)
 		StanceReaction.prepare(ap, sampler, _off, _root_q, _root_p)
 	bind_secondary(sk)
+
+
+## Takes on a build (FighterBuild): the same clips on other bones.
+func fit(sk: Skeleton3D, build: Dictionary) -> void:
+	for s in range(1, S.COUNT):
+		_off[s] = FighterBuild.offset(build, SLOTS[s], _off0[s])
+	for b in sk.get_bone_count():
+		if b != _bi[S.HIPS]:                             # the clips move the hips, nothing moves the others
+			sk.set_bone_pose_position(b, FighterBuild.offset(build, sk.get_bone_name(b), sk.get_bone_rest(b).origin))
+	leg_k = FighterBuild.leg_scale(build)
+	_ankle_h = _rest_h.x * leg_k
+	_ball_h = _rest_h.y * leg_k
+	_leg_len = _off[S.SHIN_L].length() + _off[S.FOOT_L].length()
+	if secondary:
+		secondary.fit(sk, build)
+	reset()
 
 
 ## (Re)detects cloth and hair chains; call again if bones are added to the skeleton afterwards.
@@ -235,6 +262,8 @@ func tick(dt_in: float) -> void:
 	_step_dt = dt
 	_time += dt
 	var set_ := AnimRigSettings
+	loco.stride_k = leg_k * lerpf(1.0, style.step, style.w)
+	loco.tempo = style.tempo
 	loco.update(dt, local_vel, stance)
 	legs_w = move_toward(legs_w, legs_target if set_.loco_blend else 0.0, dt / 0.12)
 	ik_w = move_toward(ik_w, ik_target_w if (set_.foot_ik and lod == 0) else 0.0, dt / (0.09 if ik_target_w > ik_w else 0.07))
@@ -244,6 +273,7 @@ func tick(dt_in: float) -> void:
 	aim_w = lerpf(aim_w, aim_target_w if set_.look_at else 0.0, 1.0 - exp(-16.0 * dt))
 	ready_w = lerpf(ready_w, ready_target if set_.presence else 0.0, 1.0 - exp(-9.0 * dt))
 	fatigue = lerpf(fatigue, fatigue_target if set_.presence else 0.0, 1.0 - exp(-1.6 * dt))
+	style.tick(dt, style_target if (set_.presence and lod == 0) else 0.0, loco.gait_w, loco.w[LocomotionBlender.C.WALK] + loco.w[LocomotionBlender.C.RUN])
 	idle_w = lerpf(idle_w, idle_target if set_.presence else 0.0, 1.0 - exp(-4.0 * dt))
 	_breath = fposmod(_breath + dt * lerpf(1.7, 4.6, fatigue), TAU)
 	if set_.lean:
@@ -255,7 +285,7 @@ func tick(dt_in: float) -> void:
 			lean += lean_v * h
 			land_v += (-land_y * (LAND_W * LAND_W) - land_v * (2.0 * LAND_Z * LAND_W)) * h
 			land_y += land_v * h
-		lean = lean.limit_length(0.26)
+		lean = lean.limit_length(0.30)
 		land_y = clampf(land_y, -0.24, 0.035)
 	else:
 		lean = Vector2.ZERO
@@ -301,7 +331,7 @@ func _modify(sk: Skeleton3D) -> void:
 			l[s] = sk.get_bone_pose_rotation(_bi[s])
 		_hp = sk.get_bone_pose_position(_bi[S.HIPS])
 		if reaction.neutral != null and react_w > 0.001 and AnimRigSettings.loco_blend and loco.sample_stance(sampler, stance):
-			_hp = reaction.apply(l, _hp, sampler.rots, sampler.hips_pos, _off, _root_q, _root_p, react_w)
+			_hp = reaction.apply(l, _hp, sampler.rots, sampler.hips_pos, _off0, _root_q, _root_p, react_w)
 		# ---- 2. gait legs under the action: hips and legs walk, the chest keeps its aim
 		if legs_w > 0.01 and loco.gait_w > 0.05:
 			loco.sample(sampler, true, min_w, LEGS_FROM)
@@ -313,6 +343,8 @@ func _modify(sk: Skeleton3D) -> void:
 				_hp = _hp.lerp(sampler.hips_pos, legs_w)
 				for s in range(LEGS_FROM, S.COUNT):
 					l[s] = l[s].slerp(sampler.rots[s], legs_w)
+
+	_hp *= leg_k                     # longer legs carry the hips higher and take longer steps
 
 	# ---- 3. transition
 	if _tr_pending:
@@ -359,18 +391,27 @@ func _modify(sk: Skeleton3D) -> void:
 			var gf := gs * l[b + 2]
 			var a := hp + gh * _off[b] + gt * _off[b + 1] + gs * _off[b + 2]
 			var toe := gf * _off[b + 3]
+			a.x += (style.width if i == 0 else -style.width) * style.w
+			if gait:
+				a.z *= lerpf(1.0, style.step, style.w)
 			var fp := feet[i]
 			var aw := xf * a
 			var tw := xq * toe                       # ankle -> ball, world
 			var bw := aw + tw
 			var head := atan2(tw.x, tw.z)
 			var back := Vector3(-tw.x, 0.0, -tw.z)
+			fp.pivot = pivoting
 			if dt > 0.0:
 				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h)
 				fp.update(dt, bw, head, hgt, back, floor_y, world_vel, xf.origin, gait, braced, urgency, feet[1 - i], arena)
 			var turn := Quaternion(Vector3.UP, fp.yaw)
 			var fw := xq * gf
 			var ankle_from_ball := -tw
+			var heel := style.heel * style.w if fp.planted and not gait else 0.0
+			if heel > 0.002:                             # up on the ball of the foot, on top of what the clip does
+				var hq := Quaternion(Vector3(cos(head), 0.0, -sin(head)), heel)
+				fw = hq * fw
+				ankle_from_ball = hq * ankle_from_ball
 			if absf(fp.tilt) > 0.002:
 				var tq := Quaternion(Vector3(cos(head), 0.0, -sin(head)), fp.tilt)
 				fw = tq * fw
@@ -402,6 +443,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var br_amp := (0.007 + 0.040 * fatigue) * maxf(idle_w, fatigue)
 	var ph := _time + seed_phase
 	var body := Vector3(0.0, land_y + pelvis_shift - 0.035 * ready_w - 0.035 * fatigue + br * br_amp * 0.12, 0.0)
+	body += style.shift
 	var sway := 0.0
 	if idle_w > 0.01:
 		# Two slow incommensurate waves: the weight drifts from foot to foot and never repeats.
@@ -434,17 +476,21 @@ func _modify(sk: Skeleton3D) -> void:
 		hp.y -= reach_drop * ik_w
 	var tired := fatigue * (0.45 + 0.55 * idle_w)
 	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3 + PUNCH_LEAN * jab
+	pitch += style.lean * style.w
 	var roll := lean.y - sway * 0.018
 	var torso := hits.torso
 	var hip_share := 0.30 * ik_w                    # hips lean only when the feet are pinned by IK
 	gh = Quaternion(Vector3(1, 0, 0), pitch * hip_share) * Quaternion(Vector3(0, 0, 1), roll * hip_share) \
 		* HitReactor.quat(torso, 0.25 * ik_w) * gh
+	var spine_from := gh
+	if style.rolls:
+		gh = Quaternion.IDENTITY.slerp(style.roll_q, ik_w) * gh          # the hips roll under a trunk that hardly does
 	l[S.HIPS] = _root_q.inverse() * gh
 	var half := (1.0 - hip_share) * 0.5
 	var t_half := (1.0 - 0.25 * ik_w) * 0.5
 	var breathe := br * br_amp
-	var ay := aim_yaw * aim_w - PUNCH_YAW * jab
-	var gs2 := gh * l[S.SPINE]
+	var ay := aim_yaw * aim_w - PUNCH_YAW * punch_side * jab
+	var gs2 := spine_from * l[S.SPINE]
 	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 0.9) * gs2
 	l[S.SPINE] = gh.inverse() * gs2
@@ -457,19 +503,24 @@ func _modify(sk: Skeleton3D) -> void:
 	var arm_pitch := -0.20 * ready_w + 0.42 * tired + breathe * 1.2
 	var qa_l := HitReactor.quat(hits.arm_l) * Quaternion(Vector3(1, 0, 0), arm_pitch)
 	var qa_r := HitReactor.quat(hits.arm_r) * Quaternion(Vector3(1, 0, 0), arm_pitch)
+	if style.w > 0.004:
+		qa_l = style.arm(true) * qa_l
+		qa_r = style.arm(false) * qa_r
+		_bend_elbow(S.FORE_L, style.elbow * style.arm_w)
+		_bend_elbow(S.FORE_R, style.elbow * style.arm_w)
 	var gsl := gc * l[S.SHO_L]
 	l[S.UP_L] = gsl.inverse() * qa_l * gsl * l[S.UP_L]
 	var gsr := gc * l[S.SHO_R]
 	l[S.UP_R] = gsr.inverse() * qa_r * gsr * l[S.UP_R]
 	if absf(hits.fold) > 0.002:
-		_fold_elbow(S.FORE_L)
-		_fold_elbow(S.FORE_R)
+		_bend_elbow(S.FORE_L, hits.fold)
+		_bend_elbow(S.FORE_R, hits.fold)
 	# neck and head: stay more level than the banked torso, whip with hits, look at the target
 	if jab > 0.001:
 		_extend_arm(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], jab)
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
-	gn = Quaternion(ax_n, look_pitch * 0.4) * Quaternion(Vector3.UP, look_yaw * 0.35 + PUNCH_YAW * jab) \
+	gn = Quaternion(ax_n, look_pitch * 0.4 - style.chin * style.w) * Quaternion(Vector3.UP, look_yaw * 0.35 + PUNCH_YAW * punch_side * jab) \
 		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.3 - breathe * 0.4) \
 		* HitReactor.quat(hits.head, 0.4) * gn
 	l[S.NECK] = gc.inverse() * gn
@@ -521,6 +572,7 @@ func _modify(sk: Skeleton3D) -> void:
 			hp + gh * _off[S.THIGH_R], knee_r, chest_p, chest_p + gc * _off[S.NECK], floor_y)
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
+	foot_world = xf * sk.get_bone_global_pose(_bi[S.TOE_R]).origin
 	hand_frame = Engine.get_process_frames()
 	if ground_shadow:
 		_place_shadow(sk, xf)
@@ -540,29 +592,52 @@ func _place_shadow(sk: Skeleton3D, xf: Transform3D) -> void:
 		xf * sk.get_bone_global_pose(_bi[S.HEAD]).origin, floor_y)
 
 
-## Straightens the lead (left) arm of a jab along the line it already points, a little toward straight
+## Where the wrists and the ball of the right foot were drawn last.
+func limb_world(limb: L) -> Vector3:
+	return foot_world if limb == L.FOOT_R else hand_world[limb]
+
+
+## The same in a clip at time t, in skeleton space and without any layer on top.
+func limb_in(anim: Animation, t: float, limb: L) -> Vector3:
+	sampler.prepare(anim)
+	sampler.begin()
+	sampler.add(anim, t, 1.0)
+	sampler.finish()
+	var g := _root_q
+	var p := _root_p + _root_q * sampler.hips_pos * leg_k
+	var chain: Array = [S.HIPS, S.THIGH_R, S.SHIN_R, S.FOOT_R, S.TOE_R] if limb == L.FOOT_R else \
+		([S.HIPS, S.SPINE, S.CHEST, S.SHO_R, S.UP_R, S.FORE_R, S.HAND_R] if limb == L.HAND_R else [S.HIPS, S.SPINE, S.CHEST, S.SHO_L, S.UP_L, S.FORE_L, S.HAND_L])
+	for s: int in chain:
+		if s != S.HIPS:
+			p += g * _off[s]
+		g = g * sampler.rots[s]
+	return p
+
+
+## Straightens the arm of a straight punch (punch_side) along the line it already points, a little toward straight
 ## ahead, whatever the clip's own extension is. gc, cp: the chest's rotation and origin.
 func _extend_arm(gc: Quaternion, cp: Vector3, w: float) -> void:
-	var gs := gc * _l[S.SHO_L]
-	var gu := gs * _l[S.UP_L]
-	var gf := gu * _l[S.FORE_L]
-	var a := cp + gc * _off[S.SHO_L] + gs * _off[S.UP_L]
-	var b := a + gu * _off[S.FORE_L]
-	var c := b + gf * _off[S.HAND_L]
-	var dir := ((c - a).normalized() + Vector3(-0.10, 0.05, 1.0)).normalized()
-	var goal := a + dir * ((_off[S.FORE_L].length() + _off[S.HAND_L].length()) * PUNCH_REACH)
+	var sho := S.SHO_L if punch_side > 0.0 else S.SHO_R
+	var gs := gc * _l[sho]
+	var gu := gs * _l[sho + 1]
+	var gf := gu * _l[sho + 2]
+	var a := cp + gc * _off[sho] + gs * _off[sho + 1]
+	var b := a + gu * _off[sho + 2]
+	var c := b + gf * _off[sho + 3]
+	var dir := ((c - a).normalized() + Vector3(-0.10 * punch_side, 0.05, 1.0)).normalized()
+	var goal := a + dir * ((_off[sho + 2].length() + _off[sho + 3].length()) * PUNCH_REACH)
 	leg.solve(a, b, c, gu, gf, c.lerp(goal, w))
-	_l[S.UP_L] = gs.inverse() * leg.thigh_q
-	_l[S.FORE_L] = leg.thigh_q.inverse() * leg.shin_q
+	_l[sho + 1] = gs.inverse() * leg.thigh_q
+	_l[sho + 2] = leg.thigh_q.inverse() * leg.shin_q
 
 
-## A guarded blow drives the forearm back toward the chest: closes the elbow in its own plane.
-func _fold_elbow(fore: int) -> void:
+## Closes the elbow in its own plane (a guarded blow drives the forearm back toward the chest), or opens it.
+func _bend_elbow(fore: int, angle: float) -> void:
 	var up := _off[fore]                             # shoulder -> elbow, upper arm space
 	var fw := _l[fore] * _off[fore + 1]              # elbow -> wrist, upper arm space
 	var ax := up.cross(fw)
 	if ax.length_squared() > 1e-8:
-		_l[fore] = Quaternion(ax.normalized(), hits.fold) * _l[fore]
+		_l[fore] = Quaternion(ax.normalized(), angle) * _l[fore]
 
 
 ## Head correction toward look_world, relative to where the animation already points the head.

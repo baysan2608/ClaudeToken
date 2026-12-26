@@ -139,6 +139,9 @@ SPEC_ORDER = [
     "fire_jab", "fire_charge", "fire_release", "heat_draw", "magma_hold", "pour", "lightning_charge", "lightning_release",
     "air_push", "air_gust",
     "victory", "victory_hold", "defeat", "defeat_hold", "entrance_mason", "entrance_tide", "entrance_ember", "entrance_vane", "entrance_warden",
+    "earth_fist", "earth_kick", "water_back", "water_sweep", "fire_cross", "fire_kick", "air_palm", "air_kick",
+    "victory_player", "victory_player_hold", "victory_mason", "victory_mason_hold", "victory_tide", "victory_tide_hold",
+    "victory_ember", "victory_ember_hold", "victory_vane", "victory_vane_hold", "victory_warden", "victory_warden_hold",
 ]
 
 
