@@ -1,13 +1,18 @@
 extends SceneTree
 ## Stills of the fighters in the real game: a scripted duel runs without drawing, and at the chosen moments one picture is taken
 ## per camera. Close cameras follow the fighters, so clothes, hands and faces can be judged in poses that really happen.
-##   tools/scripts/godot.sh --render --resolution 960x444 -s res://tests/anim/fight_stills.gd -- --scenario=duel_tide --at=1.4,3,6.5
+##   tools/scripts/godot.sh --render --resolution 960x444 --fixed-fps 60 -s res://tests/anim/fight_stills.gd -- --scenario=duel_tide[,..] --at=1.4,3,6.5
 ##     --out=/abs/dir [--cams=game,player,rival,player_face,rival_face,pair] [--quality=1] [--skill=0.85] [--hud]
 ##     [--when=<clip>[,<clip>..]]  also when either fighter has been in one of these clips for 0.1 s (first time each)
+##     [--do=2.0:attack,2.3:attack,3:evade_l,4:evade_back,..]  the player waits, except for these taps (attack, guard, evade_<l|r|fwd|back>, element_<0..3>)
+##     [--result=win,loss]  the duel is decided as soon as it starts; times then count from the result card. [--calm] the rival only stands there
+##     [--touchui --devdpi=460]  with the touch controls, as on a device
 ## Prints draw calls and triangles per picture, and what the two fighters alone cost (visible against hidden).
 
 var game: Game
 var out := "/tmp/stills"
+var full := Vector2i.ZERO                # the size of the pictures; what goes on between them is drawn small (warming up a court takes minutes otherwise)
+const SMALL := Vector2i(320, 180)
 
 
 func _initialize() -> void:
@@ -23,9 +28,10 @@ func _arg(nm: String, fallback: String) -> String:
 
 func _run() -> void:
 	await process_frame
+	full = root.size
+	root.size = SMALL
 	out = _arg("out", out)
 	DirAccess.make_dir_recursive_absolute(out)
-	var id := _arg("scenario", "duel_mason")
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	game.quality = int(_arg("quality", "1"))
 	game._auto_quality = false
@@ -35,8 +41,24 @@ func _run() -> void:
 		await process_frame
 	RenderingServer.render_loop_enabled = false
 	game.activity.demo_skill = float(_arg("skill", "0.85"))
+	for id in _arg("scenario", "duel_mason").split(","):
+		for result in _arg("result", "").split(","):
+			await _fight(id, result)
+	print("done")
+	OS.kill(OS.get_process_id())           # a normal quit can hang in the software driver's shutdown
+
+
+func _fight(id: String, result: String) -> void:
 	game.load_scenario(id)
 	game.hud.visible = "--hud" in OS.get_cmdline_user_args()
+	var script := _arg("do", "")
+	if script != "":
+		game.autoplay = Autoplay.new("stills:9999")
+		game.autoplay.show = Hands.new(script)
+	var calm := "--calm" in OS.get_cmdline_user_args()
+	if result != "":
+		await _decide(result == "win")
+		id += "_" + result
 	var times := PackedFloat32Array()
 	for s in _arg("at", "3").split(","):
 		times.append(float(s))
@@ -50,19 +72,77 @@ func _run() -> void:
 		await process_frame
 		tick += 1
 		var t := tick / 60.0
+		if calm and game.activity.duel != null and game.activity.duel.phase == "fight":
+			game.ai = null
 		for fv: FighterView in game.fighters.values():
 			var k := want.find(fv._cur)
 			if k >= 0 and fv.ap.current_animation_position > 0.1:
 				want.remove_at(k)
-				_shoot("%s_%s_%.1f" % [id, fv._cur, t], cams, fv)
+				await _shoot("%s_%s_%.1f" % [id, fv._cur, t], cams, fv)
 		if t >= times[next]:
 			next += 1
-			_shoot("%s_%.1f" % [id, t], cams, game.fighters[game.player.id])
-	print("done")
-	OS.kill(OS.get_process_id())           # a normal quit can hang in the software driver's shutdown
+			await _shoot("%s_%.1f" % [id, t], cams, game.fighters[game.player.id])
+
+
+## Has the running duel end now, one way or the other, by a last blow.
+func _decide(won: bool) -> void:
+	var d := game.activity.duel
+	for i in 600:
+		await physics_frame
+		if d.phase == "fight":
+			break
+	d.wins_player = d.to_win - 1
+	d.wins_rival = d.to_win - 1
+	for i in 900:
+		var lost := game.opponent if won else game.player
+		if d.phase == "fight" and lost.health > 0.0:
+			var win := game.player if won else game.opponent
+			game.world.hit_actor(lost, {"attack_id": game.world.new_attack_id(), "damage": 500.0, "balance": 200.0, "attacker": win.id,
+				"from": win.pos, "knock": (lost.pos - win.pos).normalized() * 6.0, "kind": "t"})
+		await physics_frame
+		await process_frame
+		if d.phase == "result":
+			return
+
+
+## The player's hands: taps at given moments.
+class Hands:
+	var taps: Array = []
+	var held := ""
+	var left := 0
+
+	func _init(script: String) -> void:
+		for one in script.split(","):
+			taps.append([float(one.get_slice(":", 0)), one.get_slice(":", 1)])
+
+	func frame(_g: Game, f: InputFrame, t: float) -> void:
+		f.move = Vector2.ZERO
+		if held != "":
+			left -= 1
+			if left <= 0:
+				f.set(held + "_held", false)
+				f.set(held + "_released", true)
+				held = ""
+		if taps.is_empty() or t < taps[0][0]:
+			return
+		var what: String = taps.pop_front()[1]
+		if what.begins_with("element_"):
+			f.element_select = int(what.get_slice("_", 1))
+		elif what.begins_with("evade"):
+			f.move = {"l": Vector2(-1, 0), "r": Vector2(1, 0), "fwd": Vector2(0, 1), "back": Vector2(0, -1)}.get(what.get_slice("_", 1), Vector2.ZERO)
+			f.evade_pressed = true
+		else:
+			f.set(what + "_pressed", true)
+			f.set(what + "_held", true)
+			held = what
+			left = 3
 
 
 func _shoot(nm: String, cams: PackedStringArray, who: FighterView) -> void:
+	game.set_physics_process(false)
+	root.size = full
+	for i in 8:
+		await process_frame               # the interface lays itself out anew
 	var own := root.get_camera_3d()
 	var cam := Camera3D.new()
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -108,6 +188,9 @@ func _shoot(nm: String, cams: PackedStringArray, who: FighterView) -> void:
 			all.x - rest.x, all.y - rest.y, ", ".join(game.fighters.values().map(func(v: FighterView) -> String: return v._cur))])
 	own.current = true
 	cam.free()
+	root.size = SMALL
+	game.set_physics_process(true)
+	await process_frame
 
 
 func _cost() -> Vector2i:

@@ -1,6 +1,6 @@
 # Fighter rig and animation (`fighter.glb`)
 
-One articulated fighter (about 1.75 m) with seven exchangeable outfits, baked textures and 58 in-place animation clips, generated
+One articulated fighter (about 1.75 m) with seven exchangeable outfits, baked textures and 78 in-place animation clips, generated
 entirely by script from an empty Blender scene. Gameplay code moves the character; the animation is presentation only.
 Original design: nothing here references any existing franchise and no third-party asset is used.
 
@@ -15,14 +15,15 @@ Original design: nothing here references any existing franchise and no third-par
 | `parts.py`, `fighter_character.py` | cache and part record; the parts list: triangle budgets, UV cuts, weights, outfit membership |
 | `lowpoly.py`, `textures.py`, `clay.py` | decimation, UV unwrap and packing, skin weights; surface painting and Cycles bakes; clay previews |
 | `fighter_skeleton.py`, `fighter_scene.py` | rest skeleton; node and material set-up |
-| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue |
+| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py`, `clips_strikes.py`, `clips_victory.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue; the second and third strike of each tap; how each of the six wins |
 | `skinning.py`, `hems.py` | shared weight fields (armhole, workshop pose); clean garment borders |
 | `validate_fighter.py`, `fighter_preview.py`, `validate_fighter.gd` | validation, Blender side and Godot side |
 | `feet.py`, `deform.py` | foot skate check; cloth stretch and show-through check per outfit and pose (both used by `validate_fighter.py`) |
+| `quick_look.py` | strips of clips straight from the glb, or of the running game from `.pose` files, in a second and without the engine (below) |
 | `pose_sheet.py` | six outfits x ten extreme poses rendered by the engine |
 | `godot_preview_closeup.gd` | engine close-ups and contact strips of any clip, view and outfit |
-| `assets_src/fighter.blend` | armature, all meshes, all 58 actions (fake-user, LINEAR keys, 30 fps) |
-| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 58 animations (no images) |
+| `assets_src/fighter.blend` | armature, all meshes, all 78 actions (fake-user, LINEAR keys, 30 fps) |
+| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 78 animations (no images) |
 | `game/assets/characters/textures/fighter_*.png` | eight 1024 px atlases x albedo / normal / orm, plus a tiling 256 px weave detail |
 | `game/assets/characters/fighter_clips.json` | `{clip: {duration, loop, contact, notes, frames}}` |
 | `game/assets/characters/fighter_post_import.gd` + `fighter.glb.import` | loop modes, materials and default outfit at import |
@@ -40,6 +41,15 @@ tools/scripts/godot.sh --headless --import
 tools/scripts/godot.sh --headless -s $PWD/tools/blender/validate_fighter.gd -- $PWD/assets_src/fighter_expected_bones.json
 /home/user/tools/bpyenv/bin/python tools/blender/pose_sheet.py
 tools/scripts/godot.sh --render --resolution 640x720 -s $PWD/tools/blender/godot_preview_closeup.gd -- /tmp/look idle@0 strip:full,front,back,bust,face player
+```
+
+**Looking at clips without rendering.** `quick_look.py OUT.jpg ROW...` draws the skinned mesh itself. A ROW is `fire_kick@0,3,6`, `victory_vane/vane` or a
+`FILE.pose@frames` written by the running game (`game/tests/anim/pose_dump.gd`: every runtime layer, build and bearing included); `+` puts several side by side.
+`--black` gives silhouettes, `--measure` prints the widths of the outline at shoulders and hips and its height, `--yaw= --pitch= --gap= --h=` the view:
+
+```
+tools/scripts/godot.sh --headless -s res://tests/anim/pose_dump.gd -- $PWD/build/poses stand/mason tap/mason evade_l_fire --every=3
+/home/user/tools/bpyenv/bin/python tools/blender/quick_look.py build/look.jpg build/poses/stand_mason.pose@0,9 fire_kick --black --yaw=60
 ```
 
 Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer match the textures), `--atlas a,b`, `--fresh`,
@@ -174,8 +184,8 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
   Durations are therefore multiples of 1/30 s: a requested 0.35 s clip is 11 frames = 0.3667 s, 0.45 s is 0.4667 s; the
   json and the Godot `Animation.length` carry the real values. Contacts are snapped to the nearest frame the same way.
 * Loops: the last key repeats the first (frame N == frame 0) and the length is N/30, so wrapping is seamless.
-  Loop flags live in `fighter_clips.json` and are applied at import by `fighter_post_import.gd` (verified: 22 looping clips
-  import with `LOOP_LINEAR`, the other 36 with `LOOP_NONE`).
+  Loop flags live in `fighter_clips.json` and are applied at import by `fighter_post_import.gd` (verified: 28 looping clips
+  import with `LOOP_LINEAR`, the other 50 with `LOOP_NONE`).
 * **Root policy**: `root` has no tracks at all, in no clip. `hips` has rotation + local position (bob/shift/lowering); every
   other deform bone has a rotation track. The 16 finger bones have rotation tracks in every clip too, so no pose
   leaks from one clip into the next.
@@ -193,7 +203,7 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
   the design ground speed, so feet do not skate when the root moves at that speed (scale playback by actual / design speed).
   Hips are lowered automatically wherever a planted leg would overstretch.
 
-## Clips (58)
+## Clips (78)
 
 `frames` x 1/30 = duration. "spec" shows the requested value where 30 fps quantisation changes it.
 
@@ -205,14 +215,14 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `stance_fire` | 36 | 1.200 | loop | - | Forward pressure, fists up, light bounce (two per loop) |
 | `stance_air` | 60 | 2.000 | loop | - | Light on the balls of the feet, open palms, slow sway |
 | `walk` | 27 | 0.900 | loop | - | Natural walk, 1.4 m/s, **stride 1.26 m per cycle** (two 0.63 m steps) |
-| `run` | 18 | 0.600 | loop | - | Forward run, 5.5 m/s, **stride 3.30 m per cycle** (two 1.65 m steps), 12 deg lean; hips dip 0.07 to 0.13 m |
+| `run` | 18 | 0.600 | loop | - | Forward run, forefoot-ish contacts, the whole body falls 9 deg forward from the ankles, the trunk 11 deg more; 5.5 m/s, **stride 3.30 m per cycle**; fists drive from the hip to the breastbone against the hips' turn. |
 | `strafe_l` | 27 | 0.900 | loop | - | Combat strafe left, guard up, 1.1 m/s, stride 0.99 m per cycle |
 | `strafe_r` | 27 | 0.900 | loop | - | Combat strafe right, 1.1 m/s, stride 0.99 m per cycle |
 | `walk_back` | 27 | 0.900 | loop | - | Backpedal: low, the trunk kept forward over the hips, wide feet that reach back toe first; the lead hand measures the distance. In-place loop for ground speed 1.0 m/s: stride 0.90 m per cycle (two steps of 0.45 m); stance footprints move backwards at exactly 1.0 m/s, so feet do not skate when the root moves at that speed (scale playback by actual_speed / 1.0). Hips are lowered automatically wherever a planted leg would overstretch. |
-| `evade_l` | 14 | 0.467 (spec 0.45) | once | 0.200 | Low sidestep/hop left; contact = apex of the dodge |
-| `evade_r` | 14 | 0.467 (spec 0.45) | once | 0.200 | Mirror of `evade_l` |
-| `evade_back` | 14 | 0.467 (spec 0.45) | once | 0.200 | Backward hop with lean away, low silhouette |
-| `evade_fwd` | 14 | 0.467 (spec 0.45) | once | 0.200 | Forward dive-step, head low |
+| `evade_l` | 14 | 0.467 | once | 0.167 | Under the line to the character's left: off the far leg, hips 25 cm down, the shoulder dipping and one hand low; the far leg crosses in front and lands, the near leg comes out from behind it. contact = the crossing foot lands. |
+| `evade_r` | 14 | 0.467 | once | 0.167 | The same to the character's right. contact = the crossing foot lands. |
+| `evade_back` | 14 | 0.467 | once | 0.200 | A skip back: the hips go first, the front leg trails out ahead and comes in last, hands between him and the blow. contact = the rear foot lands. |
+| `evade_fwd` | 14 | 0.467 | once | 0.200 | Under the attack: a long low lunge off the rear leg, chest over the thigh, the right hand skimming the floor ahead, the left arm streaming back. contact = the front foot lands. |
 | `jump` | 9 | 0.300 | once | 0.167 | Crouch, explosive extension, feet leave the ground at contact; ends rising |
 | `fall` | 24 | 0.800 | loop | - | Airborne descent, arms up/out, legs staggered |
 | `land` | 9 | 0.300 | once | 0.067 | Touchdown at contact, knees absorb, rise to ready; feet planted from contact |
@@ -229,14 +239,20 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `stagger` | 15 | 0.500 | once | 0.100 | Guard broken: rocked back and sideways, one foot re-plants, the knees give and the weight is found again. |
 | `earth_lift` | 12 | 0.400 | once | 0.200 | Stomp at 0.1 s then hands pull a stone up; contact = stone pops |
 | `earth_throw` | 14 | 0.467 | once | 0.167 | Straight fist from the hip: the wide base sinks onto the rear leg, then hips and shoulders turn square through it while the other fist is pulled back; feet planted. contact = fist lands (0.17 s). |
+| `earth_fist` | 14 | 0.467 | once | 0.167 | The other hand: earth_throw with left and right exchanged, for the second stone of a chain; ends in the same stance. contact = fist lands (0.17 s). |
+| `earth_kick` | 18 | 0.600 | once | 0.233 | A stamp brings the stone up, the same leg leaves the floor and drives it off with the sole, straight ahead at chest height; comes down heavily into the horse stance. contact = foot meets the stone (0.23 s, the end of the start-up). The left foot stands and turns on its ball. |
 | `earth_heavy` | 24 | 0.800 | once | 0.467 (spec ~0.45) | Scoop low, heave overhead, drive forward-down |
 | `earth_hold` | 36 | 1.200 | loop | - | Both hands cupped around a mass at chest height, strained tremble |
 | `water_draw` | 15 | 0.500 | once | 0.367 (spec ~0.35) | Flowing pull from low-back to high-forward |
 | `water_hold` | 48 | 1.600 | loop | - | Both hands circling a sphere of water, continuous, opposite phase |
 | `water_whip` | 15 | 0.500 | once | 0.233 | A whole circle: weight rolls back over the rear hip with the arm trailing behind, sinks through and swings up over the lead hip, the other arm opening behind as counterweight; contact = arm sweeps through the front (0.23 s). |
+| `water_back` | 15 | 0.500 | once | 0.233 | The same arm on its way back: gathered at the far shoulder over the lead leg, the hips unroll onto the rear leg and draw a long backhand across the front; opens wide behind. contact = arm sweeps through the front (0.23 s). |
+| `water_sweep` | 18 | 0.600 | once | 0.233 | Low sweep: sinks onto the lead leg with one hand to the floor, the straight right leg draws a wide arc over the ground from behind to the far side, and the turn carries the body up again. contact = the leg passes in front (0.23 s). The left foot stands and turns on its ball. |
 | `water_freeze` | 12 | 0.400 | once | 0.267 (spec ~0.25) | Reach out open, clench both fists with a shoulder squeeze |
 | `water_shield` | 48 | 1.600 | loop | - | Arms rounded like a shield, hands slowly orbiting, low stance |
 | `fire_jab` | 9 | 0.300 | once | 0.100 | Lead-hand jab thrown by the whole body: the weight drops onto the rear leg with the fist at the chin, then hip, shoulder and fist shoot down one line with the rear heel driven up. contact = fist extension (0.1 s). |
+| `fire_cross` | 9 | 0.300 | once | 0.100 | Rear cross: the coil goes back over the rear leg, then heel, hip and shoulder turn over the lead foot and the right fist goes straight down the line, left fist back at the chin. contact = fist extension (0.1 s), as fire_jab. |
+| `fire_kick` | 12 | 0.400 | once | 0.100 | Roundhouse off the rear leg: the knee is thrown up and out, the hip turns over the standing foot and the shin whips round into the line at chest height, the trunk leaning away; snapped back and set down behind. contact = foot arrives (0.1 s). The left foot stands and turns on its ball. |
 | `fire_charge` | 24 | 0.800 | loop | - | Fists chambered at the hips, coiled forward, tense vibration |
 | `fire_release` | 12 | 0.400 | once | 0.100 | Double palm strike from the chambered pose, the whole body behind it in one straight line from the rear heel; contact = palms land (0.1 s). Ends in fire stance. |
 | `heat_draw` | 48 | 1.600 | loop | - | Rooted stance, open palms pull toward the chest then push out |
@@ -245,11 +261,25 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `lightning_charge` | 36 | 1.200 | loop | - | Arms trace a 0.25 m ring in front of the chest, fingers extended |
 | `lightning_release` | 11 | 0.367 | once | 0.067 | Right-hand two-finger thrust: the ring collapses behind the ear, the other fist is pulled to the hip as the arm shoots out; contact = fingertips land (0.07 s). |
 | `air_push` | 11 | 0.367 (spec 0.35) | once | 0.133 (spec ~0.12) | Two-hand open palm push with a small hip pivot |
+| `air_palm` | 11 | 0.367 | once | 0.133 | One palm off a turn: the body winds away to the right, spins over the lead foot up onto the toes and the right palm goes out at arm's length, the left arm streaming behind like a vane. contact = palm lands (0.13 s), as air_push. |
+| `air_kick` | 14 | 0.467 | once | 0.133 | Crescent kick: the straight right leg swings up from outside, crosses the front at head height with the sole turned in and falls away to the other side; arms spread like wings, up on the ball of the left foot. contact = the foot crosses the line (0.13 s). |
 | `air_gust` | 18 | 0.600 | once | 0.367 (spec ~0.35) | Big push: torso coils ~105 deg left over 0.23 s (feet planted), unwinds through the front into a two-palm drive, settles to air stance; total yaw change 105 to -10 deg |
 | `knockdown_fwd` | 21 | 0.700 | once | 0.067 | Struck from behind: the back arches, the feet cannot keep up, he pitches forward, breaks the fall with both forearms and lands on the chest (0.57 s); the heels kick up and drop last. Ends face down. Body extends ~1.0 m ahead of and ~0.7 m behind root. |
 | `getup_fwd` | 24 | 0.800 | once | - | Face down: hands under the shoulders, pushed up, one foot drawn under, then the other, up out of a crouch into the ready pose. contact = null. |
 | `victory` | 72 | 2.400 | once | - | Win: lets the breath go, tightens a wrist wrap, squares up and lifts the chin. The game turns the fighter to the camera. Ends in the pose victory_hold loops. |
 | `victory_hold` | 90 | 3.000 | loop | - | Stands at ease, chest open, breathing. Loops. |
+| `victory_player` | 78 | 2.600 | once | - | The player closes the form: the feet come together, the hands go out and up in one round and meet before the chest, fist in palm; a small bow. |
+| `victory_player_hold` | 51 | 1.700 | loop | - | What victory_player ends in, breathing. Loops; played at half speed. |
+| `victory_mason` | 75 | 2.500 | once | - | Mason dusts the stone off his palms, plants himself and folds his arms. |
+| `victory_mason_hold` | 60 | 2.000 | loop | - | What victory_mason ends in, breathing. Loops; played at half speed. |
+| `victory_tide` | 81 | 2.700 | once | - | Tide lifts her sleeve, strokes the water down it with the other hand and lets it run off her fingers, watching it go. |
+| `victory_tide_hold` | 66 | 2.200 | loop | - | What victory_tide ends in, breathing. Loops; played at half speed. |
+| `victory_ember` | 69 | 2.300 | once | - | Ember lifts her fist to her lips, blows it out like a lamp and tosses it up beside her shoulder, the other hand on her hip. |
+| `victory_ember_hold` | 36 | 1.200 | loop | - | What victory_ember ends in, breathing. Loops; played at half speed. |
+| `victory_vane` | 78 | 2.600 | once | - | Vane opens her arms, turns until the wind is in her face and lets it take her sleeves. |
+| `victory_vane_hold` | 69 | 2.300 | loop | - | What victory_vane ends in, breathing. Loops; played at half speed. |
+| `victory_warden` | 78 | 2.600 | once | - | The Warden presses the last of it down, puts his hands behind his back and nods, once. |
+| `victory_warden_hold` | 75 | 2.500 | loop | - | What victory_warden ends in, breathing. Loops; played at half speed. |
 | `defeat` | 36 | 1.200 | once | - | Beaten: the legs give, down on one knee with a forearm on the other and one hand on the ground, head hanging. Ends in the pose defeat_hold loops. |
 | `defeat_hold` | 60 | 2.000 | loop | - | On one knee, getting the breath back. Loops. |
 | `entrance_mason` | 54 | 1.800 | once | 0.533 | Mason: stamps his ground, opens the shoulders and drives fist into palm. |
@@ -258,8 +288,7 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `entrance_vane` | 54 | 1.800 | once | - | Vane: winds up, turns onto one foot with the arms out like a weathercock finding the wind, and lets himself down again. |
 | `entrance_warden` | 60 | 2.000 | once | 1.400 | Warden: gathers both open hands slowly to the sky, then presses it all down in one stroke. |
 
-Simplified clips (kept deliberately simple, mostly pose-to-pose): `fall`, `glide`, `air_dash`, `evade_*` (hop is a
-stylised lean-and-lift, not a physical step), `stagger`, `water_freeze`, `earth_hold`, `magma_hold`. `knockdown`/`getup`
+Simplified clips (kept deliberately simple, mostly pose-to-pose): `fall`, `glide`, `air_dash`, `stagger`, `water_freeze`, `earth_hold`, `magma_hold`. `knockdown`/`getup`
 use the whole-body lying pose (root stays put; the body then extends about 0.9 m behind and 0.7 m ahead of the root).
 
 ## Validation results
@@ -276,13 +305,14 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 
    | group | worst result |
    |---|---|
-   | idle, 4 stances, guard, deflect, hit_*, stagger, evades, every other earth / water / fire / lightning / air clip | **0.00 cm** |
+   | idle, 4 stances, guard, deflect, hit_*, stagger, every other earth / water / fire / lightning / air clip | **0.00 cm** |
    | `earth_throw`, `lightning_release` (rear foot pivots) | 0.86, 0.64 cm |
    | `walk`, `run`, `strafe_l/r`, `walk_back` (ground speed compensated) | 1.04, 1.09, 0.61, 0.61, 0.61 cm |
    | `jump` (push-off), `knockdown` (fall) | 1.27, 0.87 cm |
 
    The validator fails above 1.5 cm, except for clips in which the feet are thrown or dragged on purpose (`DRAGGED`: `hit_heavy`, `stagger`, the falls,
-   `getup_fwd`, `victory`, `defeat`; the runtime frees or plants the feet there). Smaller values of the remaining clips are in the report.
+   `getup_fwd`, `defeat`, the wins; the runtime frees or plants the feet there), turn on the ball of the standing foot (the kicks, `fire_cross`, `air_palm`) or step against
+   ground that goes by (the evades: the 2.8 m of the simulation are in the clip). Smaller values of the remaining clips are in the report.
    The floor-penetration and IK-reach numbers of the first mesh were not measured again.
 3. **Cloth** (`deform.py`, `assets_src/fighter_deform_report.json`; 16 extreme poses per outfit). The validator fails if:
    * an outfit part stretches more than 2.2x (99.5th percentile of edge length posed / as sewn). Worst: tunic 2.20x (at the
@@ -297,7 +327,7 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 
    `assets_src/fighter_pose_sheet.jpg` shows six outfits x ten poses with the final textures; reviewed by eye, no torn cloth.
 4. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
-   triangle budgets, default visibility, no track on a simulated bone, 58 clips with matching lengths and loop modes: all pass.
+   triangle budgets, default visibility, no track on a simulated bone, 78 clips with matching lengths and loop modes: all pass.
    Rest height 1.74 m without head cover; character **faces +Z**; left hand at +X. Seven clip/time samples of nine bones against
    Blender: **max error 0.01 mm**.
 5. **Engine render** (`godot_preview_closeup.gd` and `tools/scripts/capture.sh`, Forward Mobile on a software rasteriser): all six

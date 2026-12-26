@@ -176,13 +176,13 @@
   }
  },
  "run": {
-  "sole_skate_cm": 1.09,
+  "sole_skate_cm": 1.32,
   "contact_runs": 62,
   "worst_run": {
-   "vertex": 306,
+   "vertex": 368,
    "frames": [
-    1,
-    4
+    10,
+    13
    ]
   }
  },
@@ -220,24 +220,20 @@
   }
  },
  "evade_l": {
-  "sole_skate_cm": 0.0,
-  "contact_runs": 152,
+  "sole_skate_cm": 87.2,
+  "contact_runs": 76,
   "worst_run": {
-   "vertex": 286,
+   "vertex": 345,
    "frames": [
-    0,
-    3
+    5,
+    14
    ]
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 4.67,
+    "ball_cm": 4.67,
     "runs": [
-     [
-      0,
-      3
-     ],
      [
       9,
       14
@@ -245,15 +241,11 @@
     ]
    },
    "R": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 58.77,
+    "ball_cm": 63.27,
     "runs": [
      [
-      0,
-      3
-     ],
-     [
-      9,
+      5,
       14
      ]
     ]
@@ -261,38 +253,30 @@
   }
  },
  "evade_r": {
-  "sole_skate_cm": 0.0,
-  "contact_runs": 152,
+  "sole_skate_cm": 70.8,
+  "contact_runs": 76,
   "worst_run": {
-   "vertex": 94,
+   "vertex": 283,
    "frames": [
-    0,
-    3
+    5,
+    14
    ]
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 52.81,
+    "ball_cm": 54.92,
     "runs": [
      [
-      0,
-      3
-     ],
-     [
-      9,
+      5,
       14
      ]
     ]
    },
    "R": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 4.67,
+    "ball_cm": 4.67,
     "runs": [
-     [
-      0,
-      3
-     ],
      [
       9,
       14
@@ -302,12 +286,12 @@
   }
  },
  "evade_back": {
-  "sole_skate_cm": 0.0,
-  "contact_runs": 152,
+  "sole_skate_cm": 41.61,
+  "contact_runs": 93,
   "worst_run": {
-   "vertex": 62,
+   "vertex": 364,
    "frames": [
-    9,
+    6,
     14
    ]
   },
@@ -317,25 +301,17 @@
     "ball_cm": 0.0,
     "runs": [
      [
-      0,
-      3
-     ],
-     [
       9,
       14
      ]
     ]
    },
    "R": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 30.68,
+    "ball_cm": 32.54,
     "runs": [
      [
-      0,
-      3
-     ],
-     [
-      9,
+      6,
       14
      ]
     ]
@@ -343,26 +319,22 @@
   }
  },
  "evade_fwd": {
-  "sole_skate_cm": 0.0,
-  "contact_runs": 152,
+  "sole_skate_cm": 40.24,
+  "contact_runs": 76,
   "worst_run": {
-   "vertex": 94,
+   "vertex": 306,
    "frames": [
-    0,
-    3
+    6,
+    14
    ]
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 32.32,
+    "ball_cm": 32.32,
     "runs": [
      [
-      0,
-      3
-     ],
-     [
-      9,
+      6,
       14
      ]
     ]
@@ -372,11 +344,7 @@
     "ball_cm": 0.0,
     "runs": [
      [
-      0,
-      3
-     ],
-     [
-      9,
+      12,
       14
      ]
     ]
@@ -1107,10 +1075,10 @@
   }
  },
  "water_freeze": {
-  "sole_skate_cm": 0.0,
-  "contact_runs": 76,
+  "sole_skate_cm": 1.01,
+  "contact_runs": 154,
   "worst_run": {
-   "vertex": 261,
+   "vertex": 318,
    "frames": [
     0,
     12
@@ -1128,8 +1096,8 @@
     ]
    },
    "R": {
-    "ankle_cm": 0.0,
-    "ball_cm": 0.0,
+    "ankle_cm": 3.64,
+    "ball_cm": 1.12,
     "runs": [
      [
       0,
@@ -1798,6 +1766,672 @@
      [
       0,
       60
+     ]
+    ]
+   }
+  }
+ },
+ "earth_fist": {
+  "sole_skate_cm": 1.05,
+  "contact_runs": 137,
+  "worst_run": {
+   "vertex": 302,
+   "frames": [
+    0,
+    14
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 4.69,
+    "ball_cm": 0.31,
+    "runs": [
+     [
+      0,
+      14
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      14
+     ]
+    ]
+   }
+  }
+ },
+ "earth_kick": {
+  "sole_skate_cm": 11.58,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 282,
+   "frames": [
+    0,
+    18
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.8,
+    "ball_cm": 4.6,
+    "runs": [
+     [
+      0,
+      18
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      14,
+      18
+     ]
+    ]
+   }
+  }
+ },
+ "water_back": {
+  "sole_skate_cm": 1.07,
+  "contact_runs": 125,
+  "worst_run": {
+   "vertex": 364,
+   "frames": [
+    0,
+    15
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      15
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 5.37,
+    "ball_cm": 1.52,
+    "runs": [
+     [
+      0,
+      15
+     ]
+    ]
+   }
+  }
+ },
+ "water_sweep": {
+  "sole_skate_cm": 23.7,
+  "contact_runs": 147,
+  "worst_run": {
+   "vertex": 282,
+   "frames": [
+    0,
+    18
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 3.66,
+    "ball_cm": 9.59,
+    "runs": [
+     [
+      0,
+      18
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": []
+   }
+  }
+ },
+ "fire_cross": {
+  "sole_skate_cm": 6.36,
+  "contact_runs": 123,
+  "worst_run": {
+   "vertex": 345,
+   "frames": [
+    0,
+    9
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 1.03,
+    "ball_cm": 0.04,
+    "runs": [
+     [
+      0,
+      9
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 6.73,
+    "ball_cm": 1.83,
+    "runs": [
+     [
+      0,
+      9
+     ]
+    ]
+   }
+  }
+ },
+ "fire_kick": {
+  "sole_skate_cm": 19.26,
+  "contact_runs": 116,
+  "worst_run": {
+   "vertex": 282,
+   "frames": [
+    0,
+    12
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 1.31,
+    "ball_cm": 6.32,
+    "runs": [
+     [
+      0,
+      12
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      10,
+      12
+     ]
+    ]
+   }
+  }
+ },
+ "air_palm": {
+  "sole_skate_cm": 14.25,
+  "contact_runs": 119,
+  "worst_run": {
+   "vertex": 187,
+   "frames": [
+    3,
+    9
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.63,
+    "ball_cm": 0.02,
+    "runs": [
+     [
+      0,
+      11
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 6.08,
+    "ball_cm": 5.75,
+    "runs": [
+     [
+      0,
+      11
+     ]
+    ]
+   }
+  }
+ },
+ "air_kick": {
+  "sole_skate_cm": 18.9,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 282,
+   "frames": [
+    0,
+    14
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 2.28,
+    "ball_cm": 7.63,
+    "runs": [
+     [
+      0,
+      14
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      11,
+      14
+     ]
+    ]
+   }
+  }
+ },
+ "victory_player": {
+  "sole_skate_cm": 3.87,
+  "contact_runs": 138,
+  "worst_run": {
+   "vertex": 306,
+   "frames": [
+    0,
+    12
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      9
+     ],
+     [
+      23,
+      78
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      15,
+      78
+     ]
+    ]
+   }
+  }
+ },
+ "victory_player_hold": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 19,
+   "frames": [
+    0,
+    51
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      51
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      51
+     ]
+    ]
+   }
+  }
+ },
+ "victory_mason": {
+  "sole_skate_cm": 0.7,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 283,
+   "frames": [
+    11,
+    75
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      12,
+      75
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      12
+     ],
+     [
+      22,
+      75
+     ]
+    ]
+   }
+  }
+ },
+ "victory_mason_hold": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 258,
+   "frames": [
+    0,
+    60
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      60
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      60
+     ]
+    ]
+   }
+  }
+ },
+ "victory_tide": {
+  "sole_skate_cm": 12.07,
+  "contact_runs": 136,
+  "worst_run": {
+   "vertex": 345,
+   "frames": [
+    0,
+    81
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      47,
+      81
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 5.67,
+    "ball_cm": 6.99,
+    "runs": [
+     [
+      0,
+      81
+     ]
+    ]
+   }
+  }
+ },
+ "victory_tide_hold": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 90,
+  "worst_run": {
+   "vertex": 64,
+   "frames": [
+    0,
+    66
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      66
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      66
+     ]
+    ]
+   }
+  }
+ },
+ "victory_ember": {
+  "sole_skate_cm": 10.59,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 306,
+   "frames": [
+    0,
+    69
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 6.73,
+    "ball_cm": 6.57,
+    "runs": [
+     [
+      0,
+      69
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      5
+     ],
+     [
+      19,
+      69
+     ]
+    ]
+   }
+  }
+ },
+ "victory_ember_hold": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 323,
+   "frames": [
+    0,
+    36
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      36
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      36
+     ]
+    ]
+   }
+  }
+ },
+ "victory_vane": {
+  "sole_skate_cm": 24.77,
+  "contact_runs": 280,
+  "worst_run": {
+   "vertex": 302,
+   "frames": [
+    0,
+    78
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 17.07,
+    "ball_cm": 16.73,
+    "runs": [
+     [
+      0,
+      78
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": []
+   }
+  }
+ },
+ "victory_vane_hold": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 104,
+  "worst_run": {
+   "vertex": 364,
+   "frames": [
+    0,
+    69
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      69
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      69
+     ]
+    ]
+   }
+  }
+ },
+ "victory_warden": {
+  "sole_skate_cm": 5.77,
+  "contact_runs": 142,
+  "worst_run": {
+   "vertex": 345,
+   "frames": [
+    0,
+    6
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      12
+     ],
+     [
+      29,
+      78
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      20,
+      78
+     ]
+    ]
+   }
+  }
+ },
+ "victory_warden_hold": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 250,
+   "frames": [
+    0,
+    75
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      75
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      75
      ]
     ]
    }

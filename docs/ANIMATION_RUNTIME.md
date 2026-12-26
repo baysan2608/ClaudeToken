@@ -29,7 +29,7 @@ Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer
 * While a gait runs, the clip does the stepping and locks only absorb small errors. A guard that is shoved back drags its feet.
 * A foot past an edge deeper than 0.42 m is pulled back onto the ledge; toes droop over an edge, a heel hangs off one.
 * The pelvis follows the lower foot by 62 %, then further only as much as the leg length needs.
-* Off (weight fades in about 0.08 s) while airborne, evading, knocked down or getting up.
+* Off (weight fades in about 0.08 s) while airborne, evading (the evade clips step against the ground that goes by), knocked down or getting up.
 
 ### Reactions ride on the stance
 Hit, stagger, evade, knockdown and getup clips are authored from the tall idle pose. `StanceReaction` measures the clip against its own
@@ -40,7 +40,7 @@ sides, `hit_back` from behind (`FighterView._aim_recoil`). `react_w` fades betwe
 leaves the stance during its first 30 % (from the side or behind: once it is turned), getting up arrives in it. Fighters struck in the air use the plain clip.
 
 A new hit always restarts its clip (`_play`: a new key rewinds a one-off clip; `CONTINUE` keeps the position where startup and release share
-a clip: `water_whip`, `fire_jab`).
+a clip: `water_whip`, `fire_jab` and their chains).
 
 ### Recovery
 Once an attack clip is 80 % through while the sim still holds the fighter in recovery, the body eases into the stance or gait in 0.24 s
@@ -53,6 +53,25 @@ once per new hit with a strength from damage and lost balance; the head follows 
 backward recoil; a perfect guard also plays the `deflect` clip. A block that costs 4 to 13 balance or more grows from a tap (3 cm) into a real
 blow: about 10 cm of head travel, 9 degrees of torso, elbows driven in (`fold`) and a knee dip. A broken guard always counts as heavy. Heavy hits from behind use `hit_back`.
 
+### A tap is a combination
+`FighterView.CHAINS` names three clips per tap: jab, rear cross, roundhouse; whip, backhand, low sweep; push, palm off a turn, crescent kick; fist, other fist,
+stone kicked off. All three have the contact time of the first and end in the same stance, so nothing in the simulation knows of them. `_tap` moves on by one when the
+next tap of the same element starts within `CHAIN_GAP` (0.45 s) of the end of the last, about 0.8 to 1.0 s from tap to tap; a stun, a charge, another element or
+`snap()` start over. Rivals strike through the same code.
+`hand_position()` answers for the limb that strikes (`LIMB`: a hand or the right foot) while a light strike is on, and names the place of the contact itself for the last
+0.05 s before it, because the simulation reports a blow a frame before the body is drawn there. So flames, lashes and gusts leave from the foot of a kick.
+During a kick the standing foot is locked to its spot and turns on its ball (`rig.pivoting`, `FootPlanter.pivot`).
+
+### Builds
+Six people wear the one rig (`fighter_build.gd`, `BUILDS`, by outfit; none for `player` and `dummy`). Lengths are rest offsets of the bones, girth is in the skin: each outfit
+mesh gets a `Skin` of its own whose bind poses are scaled along the bones' axes. The skeleton has no scale, clothes and shadow follow their weights, and it costs nothing per
+frame. Thigh, shin and foot share one factor (`rig.leg_k`), so the angles of the clips stay valid and only hips and strides grow with them. The capsule of the simulation is the same for all.
+
+### Bearing
+`fighter_style.gd` lays a rival's numbers (`Rivals.DEFS.<id>.style`) over the clips: width, height, lean, chin, hands, heels, a roll, a shift, a bounce or a drift, the tempo of the
+stance, the length of the step and the time to settle. It is worn at rest and on the move, by 55 % behind a guard, and gone 0.10 s after a strike begins, so
+wind-ups look the same on everybody. The hands are left alone where the gait swings them.
+
 ### Knockdowns
 Struck from the front or the side he falls backward (`knockdown`, `getup`); a blow from behind (more than 0.3 along the facing, `FROM_BEHIND`) throws
 him onto his hands (`knockdown_fwd`, `getup_fwd`), so the two read differently. `_begin_fall` notes the heading that faces the blow (or turns the back to it) and
@@ -61,6 +80,8 @@ amount (`reaction.yaw`, springs via `HitReactor.turn`), so the body tips along t
 The heading is kept while he lies and unwinds only during the rise (`RISE_TURN` per clip: from, to, feet down), most of it while the weight is on hands and
 one knee. The rise is paced (slow off the floor, slow up from the knee, quicker between) so its end is not abrupt. The sim holds the facing still during any stun.
 A downed fighter who is struck again (the sim drops the `knockdown` kind then) stays on the floor and gets up in the last 0.6 s of the stun (`_stun_pose`).
+**Room to lie** (`fall_room.gd`): the simulation knows an upright capsule only. Where head or feet would end inside a wall, a ledge or beyond a rim, the picture of the body slides
+along its own line while it falls (up to 0.85 m), or turns if that is not enough, and is back over the capsule when he stands up.
 
 ### The jab
 `fire_jab` reaches its contact pose with the sim's startup end and is then held at 30 % speed through the active phase (`CONTACT_HOLD`), with the
@@ -82,7 +103,7 @@ strike; lids squint when hit, hang when spent, shut when beaten on the floor. Th
 One draw per fighter, placed by the rig after the final pose. It is what grounds the fighters where the sun is weak (Cistern).
 
 ### Poses for the match
-A pose plays, is held (`victory_hold`, `defeat_hold`) and ends with the next action, hit, movement or `snap()`. See the API below.
+`play_victory()` takes `victory_<outfit>` and falls back to `victory`. A pose plays, is held (`<clip>_hold`) and ends with the next action, hit, movement or `snap()`. See the API below.
 
 ### Cloth and hair
 Chains `sash_tail.L.001..`, `sash_tail.R.001..` and any chain of bones named `hair*` are found by name at `setup()`; none = no cost.
@@ -99,15 +120,17 @@ speeds and collides with thighs, pelvis, back (hair) and floor; contacts have gr
 | gait weight response | `LocomotionBlender.WEIGHT_RATE` | 13 /s |
 | walk to run | `RUN_FROM`, `RUN_TO` | 2.2 to 3.8 m/s |
 | step trigger, time, height | `FootPlanter.STEP_*` | 7.5 cm / 24 deg; 0.10 to 0.24 s; 3 to 11 cm |
-| lean per acceleration, bank per turn | `FighterView._drive_rig` | 0.0085 rad per m/s2 (max 9 deg), 0.0105 (max 11 deg) |
+| lean per acceleration, bank per turn | `FighterView._drive_rig` | 0.0125 rad per m/s2 (max 14 deg forward, 11 back), 0.0105 (max 11 deg) |
 | lean and landing springs | `FighterAnimRig.LEAN_*`, `LAND_*` | 1.9 Hz / 0.58; 2.3 Hz / 0.60 |
-| run posture | `RUN_RISE`, `RUN_LEAN` | +5.5 cm, +5 deg over the clip |
+| run posture | `RUN_RISE`, `RUN_LEAN` | +3.5 cm, +3 deg over the clip |
 | head look limits | `LOOK_*`, `HEAD_TURN_MAX` | 53 deg yaw, 24 up, 19 down, lets go beyond about 100 deg |
 | hit springs | `HitReactor` constants | 2.1 to 2.6 Hz, damping 0.38 to 0.55, clamp 0.6 rad / 13 cm |
 | sash | `FighterSecondaryMotion._add_chain` | stiffness 5 /s, drag 2.6 /s |
 | block weight | `HitReactor.block`, `FighterView._react_to_sim` | second number of each term is the heavy share; knee dip 1.7 m/s |
 | fall turn, turn back | `FighterView.FALL_SPIN`, `RISE_TURN` | 0.34 s; 13 to 46 % of `getup`, 20 to 60 % of `getup_fwd` |
 | jab accent | `FighterAnimRig.PUNCH_*`, `FighterView.CONTACT_HOLD` | in 0.05 s, out 0.20 s; 0.3 speed |
+| chain | `FighterView.CHAINS`, `CHAIN_GAP`, `LIMB`, `KICKS` | next strike within 0.45 s of the end of the last |
+| builds, bearing | `FighterBuild.BUILDS`; `Rivals.DEFS.<id>.style` with `FighterStyle` | see there; out in 0.10 s, in within 0.35 s |
 | settle after an attack | `FighterView.SETTLE_FROM`, `SETTLE_TIME` | 80 % of the clip, 0.24 s |
 
 ## Detail levels
@@ -138,6 +161,8 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
   hits, hit_sides, block, gust, jab, mash, knockdown, knock_back, knock_side, knock_twice, edges, steps, jump, evade, tired, idle). `--plain` turns every layer off for comparison, `--tails` adds temporary cloth bones.
 * **Film strip in one picture** (by far the fastest way to judge motion): `tools/scripts/godot.sh --render --resolution 1900x300 -s res://tests/anim/pose_strip.gd -- out.jpg ROW...`
   with rows such as `fire_jab@0:0.3:10` (the clip) or `live:knock_back@0.4:2.4:9` (a take with every runtime layer); `--outfit= --yaw= --gap= --theme=storm`.
+* The same without rendering, in seconds: `tests/anim/pose_dump.gd` and `tools/blender/quick_look.py` (docs/ANIMATION.md).
+* `fight_stills.gd` also plays by script (`--do=2:attack,2.4:attack,3:evade_l --calm`) and shows result cards (`--result=win,loss --hud --touchui`).
 * Frames of a real duel from close cameras: `... -s res://tests/anim/fight_stills.gd -- --out=DIR --scenario=duel_warden --at=2,6 --cams=game,player,rival`.
 * Tests: `tools/scripts/godot.sh --headless -s res://tests/anim/run_anim_tests.gd [-- filter]` (part of `test_all.sh`). `AnimTestStage`
   measures joint speed (total, and what the rig adds beyond the authored clip), planted-foot slide, sole height and invalid poses for
@@ -145,4 +170,5 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
 
 ## Adding clips or bones
 A new action clip needs nothing here. A new gait needs an entry in `LocomotionBlender` (clip, stride per cycle, left foot touching down at
-phase 0). Changing leg proportions is safe: ankle, ball and leg length are read from the rest pose.
+phase 0). Changing leg proportions is safe: ankle, ball and leg length are read from the rest pose, and per fighter from `FighterBuild`. A new light strike needs a
+place in `CHAINS`, `LIMB` and, if it is a kick, `KICKS`.
