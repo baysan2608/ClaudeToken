@@ -325,7 +325,7 @@ func _process(dt: float) -> void:
 	if p:
 		var busy := p.action != null or p.stun > 0.0 or p.health < _last_health - 0.01 or p.focus < 99.0 or p.heat_reserve > 0.0 or p.health < Sim.HEALTH_MAX - 0.5
 		_last_health = p.health
-		_calm = 0.0 if busy else _calm + dt
+		_calm = 0.0 if busy or gauge() != "" else _calm + dt
 		_low_a = move_toward(_low_a, 1.0 if p.health > 0.0 and p.health <= LOW_HEALTH else 0.0, dt * 3.0)
 		_nofocus_a = move_toward(_nofocus_a, 1.0 if p.focus < LOW_FOCUS else 0.0, dt * 5.0)
 		_follow(p, dt)
@@ -758,8 +758,8 @@ func gauge() -> String:
 func _gauge_glow(r: Rect2, icon_at: Vector2, col: Color) -> void:
 	var k := _pulse(4.2)
 	var light := col.lightened(0.45)
-	UiArt.fill(self, r.grow((0.75 + 0.35 * k) * _u), Color(light, 0.16 + 0.22 * k))
-	UiArt.fill(self, r.grow(0.38 * _u), Color(light, 0.45 + 0.5 * k))
+	UiArt.fill(self, r.grow((0.95 + 0.45 * k) * _u), Color(light, 0.26 + 0.24 * k))
+	UiArt.fill(self, r.grow(0.46 * _u), Color(light, 0.65 + 0.35 * k))
 	if icon_at.is_finite():
 		UiArt.round_part(self, UiArt.GLOW, icon_at, 2.4 * _u, Color(light, 0.35 + 0.4 * k), 0.62)
 

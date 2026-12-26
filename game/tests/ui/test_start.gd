@@ -482,3 +482,25 @@ func test_a_window_being_dragged_rebuilds_nothing_each_frame() -> void:
 		t._process(Sim.DT)
 	var now := t._buttons[0]
 	check(now != built and now.is_inside_tree(), "and follows once it has been still for %.2f s" % TitleScreen.STILL_S)
+
+
+func test_a_tablet_lists_three_steps_at_a_time() -> void:
+	var c := LessonCard.new()
+	c.open_list = true
+	var steps := []
+	for i in 8:
+		steps.append({"text": "Step %d" % i, "hint": "How", "goal": 1})
+	var tallest := 0.0
+	var info := {"active": true, "id": "les_earth", "title": "Stone", "steps": steps, "count": 0, "done": false, "reading": true, "step": 0}
+	for i in 8:
+		info.step = i
+		c.update(info, 1.0)
+		c.update(info, 1.0)
+		var from := c.first_listed()
+		check(from <= i and i < from + LessonCard.LIST and from >= 0 and from + LessonCard.LIST <= 8, "step %d of 8 is on a list from %d" % [i, from])
+		tallest = maxf(tallest, c.height(500.0, 10.0))
+	info.steps = steps.slice(0, 2)
+	info.step = 1
+	c.update(info, 1.0)
+	check_eq(c.first_listed(), 0, "a short lesson shows all of itself")
+	check(tallest < 300.0, "and the card keeps its size (%.0f)" % tallest)

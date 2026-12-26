@@ -551,6 +551,7 @@ func _show_waiting(go: Button) -> void:
 		b.disabled = true
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.modulate.a = 0.38
+		b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))      # only fainter, no box of its own
 
 
 ## Plain corner text: bottom right when it clears the column, else top right, above the name or beside it (in two lines

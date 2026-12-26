@@ -173,7 +173,7 @@ are doing: in a duel the score, what to look for in the rival, **Restart round**
 goal, the medal limits and your best; elsewhere the objective. Below that, the
 four moves of an element. The last row reads Leave duel / lesson / trial then.
 When something may hit you at once, the court stands still for 0.8 s after
-**Resume**, with a ring that closes; what you press meanwhile is kept, so a guard
+**Resume**, under "Ready" and a line that runs out; what you press meanwhile is kept, so a guard
 is up when the fight goes on.
 
 - **Training Path**: five chapters of lessons, trials and duels with medals and

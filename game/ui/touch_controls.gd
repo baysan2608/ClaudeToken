@@ -1076,7 +1076,7 @@ func _draw_highlight() -> void:
 			return
 	elif highlight >= 0 and highlight < TouchLayout.COUNT:
 		c = _layout.centers[highlight]
-		r = _layout.radii[highlight] * 1.06
+		r = _layout.radii[highlight] * (1.26 if highlight >= TouchLayout.Id.ELEM_0 and highlight <= TouchLayout.Id.ELEM_3 else 1.06)      # the chips are small, and coloured themselves
 	else:
 		return
 	UiArt.round_part(self, UiArt.HALO, c, r * (1.0 + 0.10 * k), Color(1.0, 0.93, 0.74, 0.55 + 0.45 * k), UiArt.DISH_R)

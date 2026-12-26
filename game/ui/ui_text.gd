@@ -98,7 +98,7 @@ const NOTHING := TouchControls.HL_NONE
 ## Hints worded for the card: "lesson step" -> device -> text, "any" for all of them. The card is narrow and read in
 ## passing: two lines on a small phone. Footwork also teaches how to look around.
 const HINTS := {
-	"les_move 0": {"touch": "Drag anywhere on the left half to run. Drag on the right half to look around.",
+	"les_move 0": {"touch": "Drag on the left half to run, on the right half to look around.",
 		"keys": "W A S D to run. Arrow keys, or the middle mouse button, to look around.",
 		"pad": "{ls} to run, {rs} to look around."},
 	"les_water 1": {"any": "By the pool, hold the technique to draw, let go to throw"},

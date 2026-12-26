@@ -1,12 +1,13 @@
 class_name LessonCard
 extends RefCounted
 ## The running lesson in the HUD's word column: its name and which step of how many, the step to do now, how to do it, and
-## how often it still has to be done. On a tablet the whole step list stands open. It is open only while the player reads
+## how often it still has to be done. On a tablet up to LIST steps stand in it. It is open only while the player reads
 ## (lesson_info.reading, GameActivity) and then folds to one line with the step and its pips, so that nothing that flies at
 ## the player is hidden by the words about it. A finished step stays ticked for TICK_S before the next one takes its place.
 ## Hud owns it, gives it lesson_info each frame and draws it.
 
 const TICK_S := 0.7
+const LIST := 3                    # steps on the open list: the last one done, the one to do, the next
 const TITLE_MM := UiStyle.T_CAPTION
 const STEP_MM := 3.1
 const HINT_MM := UiStyle.T_CAPTION
@@ -19,7 +20,7 @@ const TAP_S := 0.35
 
 var info := {"active": false}
 var device := "touch"
-var open_list := false             # room for every step (tablet)
+var open_list := false             # room for several steps (tablet)
 
 var _key := ""
 var _step := 0
@@ -56,6 +57,11 @@ func visible() -> bool:
 ## The step on show: the one before the current one while its tick stands.
 func shown_step() -> int:
 	return clampi(_step - (1 if _tick > 0.0 else 0), 0, (info.steps as Array).size() - 1)
+
+
+## The first step on the open list. A longer lesson than LIST moves through it: eight steps at once are a wall of text.
+func first_listed() -> int:
+	return clampi(shown_step() - 1, 0, maxi((info.steps as Array).size() - LIST, 0))
 
 
 func ticked() -> bool:
@@ -141,7 +147,7 @@ func _text_w(i: int, w: float, u: float) -> float:
 func height(w: float, u: float) -> float:
 	var h := PAD.y * 2.0 * u + UiStyle.type_px(TITLE_MM, u) * 1.2
 	if open_list:
-		for i in (info.steps as Array).size():
+		for i in range(first_listed(), mini(first_listed() + LIST, (info.steps as Array).size())):
 			h += _step_h(i, w, u, i == shown_step() and not ticked()) + 0.7 * u
 		return h
 	return h + _step_h(shown_step(), w, u, true)
@@ -168,7 +174,7 @@ func draw(ci: CanvasItem, r: Rect2, u: float) -> void:
 	if not open_list:
 		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)
 		return
-	for i in n:
+	for i in range(first_listed(), mini(first_listed() + LIST, n)):
 		var now := i == shown_step() and not ticked()
 		_draw_step(ci, i, x, y, r.size.x, u, now)
 		y += _step_h(i, r.size.x, u, now) + 0.7 * u

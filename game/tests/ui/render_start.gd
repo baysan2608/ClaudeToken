@@ -24,9 +24,8 @@ func _shot(shot: String) -> void:
 		"opening":
 			game.leave_title()
 			await _until(func() -> bool: return game.title == null and not game.body_views.pool.warming and game.activity.telling)
-			var from := game.hud._time
 			for at: float in [0.5, 1.6, 3.6]:
-				await _until(func() -> bool: return game.hud._time - from >= at)
+				await _until(func() -> bool: return game.hud.match_hud._told_t >= at or not game.activity.telling)
 				await _held("opening_%02d" % int(at * 10.0))
 		"les_move", "les_guard", "les_earth":
 			await _lesson(shot)
@@ -64,6 +63,26 @@ func _shot(shot: String) -> void:
 			await _held(shot)
 		_:
 			await super(shot)
+
+
+## A court's first visit is warmed up behind a cover, which needs frames that are really drawn.
+func _until(ok: Callable, limit_s: float = 90.0) -> void:
+	var t0 := Time.get_ticks_msec()
+	var warm := -1
+	while not ok.call():
+		var now := Time.get_ticks_msec()
+		if game.body_views.pool.warming and warm < 0:
+			warm = now
+		elif warm >= 0 and not game.body_views.pool.warming:
+			print("behind the cover for %d ms" % (now - warm))
+			warm = -1
+			t0 = now
+		if warm < 0 and now - t0 > limit_s * 1000.0:
+			push_error("waited %.0f s for nothing" % limit_s)
+			break
+		RenderingServer.render_loop_enabled = warm >= 0
+		await process_frame
+	RenderingServer.render_loop_enabled = false
 
 
 func _held(shot: String) -> void:
@@ -112,6 +131,9 @@ func _fulfil(s: Dictionary) -> void:
 	else:
 		var e: Dictionary = (s.get("is", {}) as Dictionary).duplicate()
 		e[s.get("by", "actor")] = p.id
+		if e.get("move", "") == "water_attack":
+			p.element = Sim.Element.WATER
 		if s.has("by"):
 			e["actor"] = game.world.actors[1].id
+		e.merge({"body": -1, "pos": p.chest()})
 		game.world.emit(s.on, e)

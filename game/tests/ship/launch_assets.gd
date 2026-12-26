@@ -33,8 +33,7 @@ func _run() -> void:
 	TitleScreen.forced = true
 	var g: Game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(g)
-	for i in 10:
-		await process_frame
+	await settle(g)
 	var files := court_files(g)
 	var shaders := court_shaders()
 	want.merge(standard_files(g))
@@ -87,7 +86,24 @@ static func show_court(g: Game, key: String) -> void:
 		g._drop_title()
 	g.activity.attract = false
 	g.load_scenario("spar")
+	await settle(g)
+
+
+## Waits until everything this court plays has been read, and lets go of what was fetched for the next one: the lists must not depend on
+## how fast the disk was today.
+static func settle(g: Game) -> void:
 	for i in 10:
+		await g.get_tree().process_frame
+	var until := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < until:
+		await g.get_tree().process_frame
+		var a := g.audio
+		if g.court_files.key != "":
+			g.court_files.built(g.court_files.key)
+		elif g.launch == null and g.world != null and not g.court_files.is_processing():
+			if a == null or a.music._loading == "":
+				break
+	for i in 3:
 		await g.get_tree().process_frame
 
 
@@ -223,9 +239,12 @@ static func court_shaders() -> PackedStringArray:
 # ------------------------------------------------------------------ files
 
 ## Everything the running court holds that takes time to read, the largest first.
-static func court_files(node: Node) -> PackedStringArray:
+## The air of the court is named by its own table: the one before it may still be fading.
+static func court_files(g: Game) -> PackedStringArray:
 	var size := {}
-	for n in node.find_children("*", "", true, false):      # models are let go once their nodes exist: these name them
+	for f in AmbienceBed.files_of(AmbiencePlaces.court(g.world.arena.id, String(g.arena_view.theme))):
+		size[AmbienceBed.path(f)] = FileAccess.get_file_as_bytes(AmbienceBed.path(f)).size()
+	for n in g.find_children("*", "", true, false):      # models are let go once their nodes exist: these name them
 		var f := n.scene_file_path
 		if f == "" and n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 			f = (n as MeshInstance3D).mesh.resource_path.get_slice("::", 0)
@@ -233,7 +252,7 @@ static func court_files(node: Node) -> PackedStringArray:
 			size[f] = FileAccess.get_file_as_bytes(f).size()
 	for ext in LISTED:
 		for f in find("res://", ext):
-			if not f.begins_with(BAKE_DIR) and ResourceLoader.has_cached(f):
+			if not f.begins_with(BAKE_DIR) and not f.begins_with(AmbiencePlaces.DIR) and ResourceLoader.has_cached(f):
 				size[f] = FileAccess.get_file_as_bytes(f).size()
 	var out: Array = size.keys()
 	for f: String in out:
