@@ -25,7 +25,8 @@ silhouette and palette (outfit parts, not just recolours).
 **A rival must be found at a glance.** At 8 m the upper body is at least 12 L* lighter or darker than the 30 pixels on either side of it, in every court
 and light the rival fights in, on average over the places they stand in. Three means, no drawn outline: the palette (`Rivals`), the court behind them
 (`ArenaView.LOOKS`), and light from behind (`FighterView.LIT`, `LIT_RIVAL`: moon in the Kiln Yard, lamps in the storm, evening sky at dusk) that grows
-from 6 to 14 m, so close-ups stay natural. Measure with `dev/duel_stills.gd --read`. The palettes must also stay apart from every outfit of
+from 6 to 14 m, so close-ups stay natural. A single place may be closer, but not below 8 L* unless half of the body is 12 L* clear (Mason's pale mantle over
+his dark apron averages out to wall and is still plain to see). Measure with `dev/duel_stills.gd --read`; it prints the worst place beside the mean. The palettes must also stay apart from every outfit of
 the player (`tests/ui/test_comfort.gd`).
 
 ## Motion

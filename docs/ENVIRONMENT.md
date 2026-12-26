@@ -103,7 +103,7 @@ so cover is never drawn where it does not exist. After a deliberate change, rebu
 `build_court.sh` writes into `build/scratch/arena_<id>.json` in `DRESSED`. `ArenaView.LOOKS` holds what differs between arenas in
 one theme (by shader kind, or for one surface as `"@name"`): the yard has its own paving, and greyer, darker walls and tile racks up to head height, so Ember and her clothes stand out before them; the cistern has a darker, greener basin, growth at the water line, and an old water line about 1 m up its walls (`tide`).
 
-After changing sky colours, `ambient`, `ambient_tint` or `sky_share` of a theme, run `python tools/textures/fit_ambient.py` and paste the
+After changing sky colours, `ambient`, `ambient_tint` or `sky_share` of a theme, run `python tools/textures/fit_ambient.py` (any Python 3 with numpy and Pillow, such as the `BPY_PYTHON` of `build_court.sh`, /home/user/tools/bpyenv/bin/python where these assets were made; one second) and paste the
 `"amb"` line it prints into `THEMES`: the shaders take their ambient light from those four colours, not from the sky.
 
 ## Rebuilding the assets
@@ -216,7 +216,7 @@ as grain on the niche backs; a softer edge is not worth it.
 make visible warm pools (`lamp_power`, `lamp_spread`). Dark clothes in the shade are carried by the fighters' own rim and lift (docs/ART_DIRECTION.md), not by a brighter shade.
 
 **Cover that gives way.** Walls and pillars lower than `CameraRig.LOW_COVER` (2.3 m) do not stop the camera's boom; it looks over them. What then stands between the
-lens and the player fades in a dither pattern. Only these pieces may: `_cut_covers` cuts them out of the merged court mesh once a session and gives them the
+lens and the player goes in 0.12 s and comes back in 0.40 s, in a dither pattern that is only there while it does; its lowest 25 cm stay. Only these pieces may: `_cut_covers` cuts them out of the merged court mesh once a session and gives them the
 `*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
 because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
 
