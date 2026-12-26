@@ -26,7 +26,7 @@ const THEMES := {
 		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46),
 		"amb": [Vector3(0.3555, 0.3594, 0.4571), Vector3(-0.0131, -0.0070, -0.0035), Vector3(0.0030, 0.0073, 0.0372), Vector3(0.0023, 0.0014, 0.0011)],
 		"shadows": 1.0, "leaf_light": 0.9, "shadow_fill": Vector3(0.034, 0.035, 0.040), "ambient_tint": Color(0.75, 0.81, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
-		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
+		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "mirror": 1.25, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
 		"ambient": 1.48, "exposure": 1.32, "contrast": 1.52, "saturation": 0.98,
@@ -38,7 +38,7 @@ const THEMES := {
 		"water": Vector3(0.020, 0.060, 0.075), "caustic": Vector3(0.10, 0.13, 0.15), "far_glow": Vector3(0.55, 0.62, 0.85),
 		"amb": [Vector3(0.2955, 0.3346, 0.3902), Vector3(-0.0206, -0.0199, -0.0167), Vector3(-0.0103, -0.0007, 0.0157), Vector3(0.0066, 0.0060, 0.0045)],
 		"shadows": 0.68, "leaf_light": 0.35, "shadow_fill": Vector3(0.020, 0.022, 0.025), "ambient_tint": Color(0.60, 0.64, 0.70), "sky_share": 0.75, "through": Vector3(0.04, 0.05, 0.03),
-		"haze": Vector4(0.135, 0.165, 0.195, 0.60), "wind": 2.3, "wetness": 0.70, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
+		"haze": Vector4(0.135, 0.165, 0.195, 0.60), "wind": 2.3, "wetness": 0.70, "mirror": 0.62, "dust": 0.0, "vista": "vista_storm", "vista_gain": 1.0},
 	# clean and cool, the sun still low and on the other side of the court; the bounce baked for the evening sun is kept low
 	"morning": {
 		"sun_dir": Vector3(0.80, 0.46, -0.38), "sun_color": Color(1.0, 0.87, 0.65), "sun_energy": 3.40, "sun_size": 0.6,
@@ -51,7 +51,7 @@ const THEMES := {
 		"water": Vector3(0.026, 0.120, 0.140), "caustic": Vector3(0.95, 0.90, 0.75),
 		"amb": [Vector3(0.3392, 0.4492, 0.6660), Vector3(0.0168, 0.0152, 0.0112), Vector3(-0.0224, 0.0047, 0.0706), Vector3(-0.0102, -0.0092, -0.0066)],
 		"shadows": 1.0, "leaf_light": 0.8, "shadow_fill": Vector3(0.036, 0.044, 0.058), "ambient_tint": Color(0.70, 0.82, 1.0), "sky_share": 0.45, "through": Vector3(0.62, 0.78, 0.26),
-		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "dust": 0.16, "vista": "vista_morning", "vista_gain": 1.0},
+		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "vista": "vista_morning", "vista_gain": 1.0},
 	# moonlight against fire. The Kiln Yard's meshes keep the light of the kiln mouths where the others keep the sun's bounce, so
 	# "bounce" is fire here and this theme belongs to that court alone. "moon" is the disc on the sky; its light comes from higher up.
 	"night": {
@@ -66,7 +66,7 @@ const THEMES := {
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
 		"amb": [Vector3(0.0692, 0.1113, 0.3020), Vector3(0.0008, 0.0010, 0.0013), Vector3(-0.0090, -0.0027, 0.0082), Vector3(-0.0019, -0.0024, -0.0032)],
 		"shadows": 0.80, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.010, 0.016, 0.018),
-		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
+		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
 ## The lights each court was dressed for, the usual one first.
 const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
@@ -116,7 +116,8 @@ const SHADERS := {
 }
 ## What sets one dressed arena apart from another in the same theme: shader parameters by kind, or for one surface ("@name").
 const LOOKS := {
-	"court_lab": {"floor": {"star": 1.0}},
+	# the rubble masonry a little deeper than the paving and the pillars, or pale clothes and sunlit wall are one tone
+	"court_lab": {"floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
 	"court_cistern": {
 		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
@@ -156,7 +157,9 @@ var _wheel := false              # the rotor is a water wheel (turns about z) in
 var _look := {}                  # entry of LOOKS
 var _covers: Array[AABB] = []   # the pieces that may fade
 var _gone := PackedFloat32Array()   # ... and how far each has
-var _faded := false              # the materials still hold a fade
+var _cover_mats: Array[ShaderMaterial] = []      # the materials of those pieces, and what they were last told
+var _sent_a := Vector4.ZERO
+var _sent_b := Vector4.ZERO
 static var _split := {}          # "<court>/<mesh>" -> [mesh without the cover, mesh of the cover]: cutting takes some ms, once a session
 static var _shaders := {}        # every shader used so far; keeps the tiers of this session compiled
 static var current_light := "dusk"   # the theme of the court built last, for whoever stands in it (FighterView)
@@ -267,26 +270,36 @@ func _process(dt: float) -> void:
 func _fade_covers(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var rig := cam.get_parent() as CameraRig if cam != null else null
-	var most := [-1, -1]             # the two that have gone furthest
+	var first := -1                  # the two that have gone furthest
+	var second := -1
 	for i in _covers.size():
 		var want := 1.0 if rig != null and rig.screens(_covers[i]) else 0.0
 		_gone[i] = move_toward(_gone[i], want, dt / (FADE_IN if want > _gone[i] else FADE_OUT))
 		if _gone[i] > 0.0:
-			if most[0] < 0 or _gone[i] > _gone[most[0]]:
-				most = [i, most[0]]
-			elif most[1] < 0 or _gone[i] > _gone[most[1]]:
-				most[1] = i
-	if most[0] < 0 and not _faded:
-		return
-	_faded = most[0] >= 0
-	for k in 2:
-		var v := Vector4.ZERO
-		if most[k] >= 0:
-			var b := _covers[most[k]]
-			v = Vector4(b.get_center().x, b.get_center().z, Vector2(b.size.x, b.size.z).length() * 0.5 + 0.2, smoothstep(0.0, 1.0, _gone[most[k]]))
-		for key: String in _mats:
-			if key.begins_with("cover_"):
-				(_mats[key] as ShaderMaterial).set_shader_parameter(["fade_a", "fade_b"][k], v)
+			if first < 0 or _gone[i] > _gone[first]:
+				second = first
+				first = i
+			elif second < 0 or _gone[i] > _gone[second]:
+				second = i
+	var a := _fade_of(first)
+	var b := _fade_of(second)
+	if a != _sent_a:
+		_sent_a = a
+		for m in _cover_mats:
+			m.set_shader_parameter(&"fade_a", a)
+	if b != _sent_b:
+		_sent_b = b
+		for m in _cover_mats:
+			m.set_shader_parameter(&"fade_b", b)
+
+
+## Where piece `i` of the cover stands and how far it has gone, as env_fade.gdshaderinc wants it.
+func _fade_of(i: int) -> Vector4:
+	if i < 0:
+		return Vector4.ZERO
+	var box := _covers[i]
+	var c := box.get_center()
+	return Vector4(c.x, c.z, Vector2(box.size.x, box.size.z).length() * 0.5 + 0.2, smoothstep(0.0, 1.0, _gone[i]))
 
 
 ## The lights (THEMES) that suit a court, the usual one first; build() falls back to that one.
@@ -343,6 +356,8 @@ func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMa
 	for k: String in shared:
 		m.set_shader_parameter(k, shared[k])
 	_mats[key] = m
+	if key.begins_with("cover_"):
+		_cover_mats.append(m)
 	return m
 
 
@@ -406,7 +421,9 @@ func _clear() -> void:
 	_drift.clear()
 	_covers.clear()
 	_gone.clear()
-	_faded = false
+	_cover_mats.clear()
+	_sent_a = Vector4.ZERO
+	_sent_b = Vector4.ZERO
 	_rotor = null
 	_flames = null
 	_wheel = false
@@ -417,7 +434,7 @@ func _clear() -> void:
 func _lend_look() -> void:
 	var t: Dictionary = THEMES[theme]
 	var rock: Array = ROCK.get(arena.id, ROCK.lab)
-	VfxMaterials.set_court({"sky_top": t.zenith, "sky_mid": t.mid, "sky_low": t.horizon, "fill": (t.amb as Array)[0],
+	VfxMaterials.set_court({"sky_top": t.zenith, "sky_mid": t.mid, "sky_low": t.horizon, "fill": (t.amb as Array)[0], "mirror": t.get("mirror", 1.0),
 		"tint": rock[0], "ground_tint": rock[1], "wall_c": Vector3(0.30, 0.20, 0.15) if arena.id == "kiln" else Vector3(0.45, 0.37, 0.27)})
 
 

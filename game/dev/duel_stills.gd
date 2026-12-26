@@ -5,15 +5,19 @@ extends SceneTree
 ##   [--quality=0|1|2] [--skill=0..1 of the scripted player, default 0.85] [--nohud] [--event=<sim event>,...]
 ## --event: also a still two frames after the first sim event of each of these types (hit, transform, merge, ...), up to the last --at.
 ## --read: measures how well the rival stands out instead of playing the duel. The two are put 8 m apart (--gap) at six places of the court, each is
-## drawn with and without the rival, and the CIE lightness of the rival's upper body is compared with the 30 px on either side of it.
+## drawn with and without the rival, and the CIE lightness of the rival's upper body is compared with the 30 px on either side of it: the
+## means, the share of the body that is at least 12 L* off (light mantle over dark apron: the mean may be the wall's and nobody overlooks
+## them), and the hue (how far apart the means are in CIE a*b*). The last line has the mean of all places and the worst value of each.
 ## --theme=<light> for another light, --player: the player in the rival's place, --stone=<m>: also a hostile stone of that radius raised beside them
-## (the darker half of its pixels, the brightest 15 %, and what is around it).
+## (the darker half of its pixels, the brightest 15 %, what is around it, and how far the hue of that edge is from the surroundings', CIE a*b*).
 ## Particles that live on the GPU have had no frames to move in: judge those in capture.sh. Prints draw calls, primitives and texture memory.
 
 var game: Game
 var out := "/tmp/stills"
 var _seen: Array[String] = []
-var _light := PackedFloat32Array()      # --read: lightness of every pixel of what was measured last
+var _light := PackedFloat32Array()      # --read: lightness of every pixel of what was measured last,
+var _tones := PackedVector3Array()      # ... the same as CIE L*a*b*, and the mean of what is around it
+var _tone_around := Vector3.ZERO
 
 
 func _initialize() -> void:
@@ -112,6 +116,7 @@ func _read(id: String) -> void:
 		stone = game.body_views.pool.get_fx("stone") as StoneView
 		stone.setup(3, float(_arg("stone", "0.36")))
 	var sum := Vector3.ZERO
+	var least := Vector3.INF
 	var arena: ArenaMap = game.world.arena
 	var places: Array = PLACES[arena.id]
 	for k in places.size():
@@ -139,17 +144,33 @@ func _read(id: String) -> void:
 		_still(nm)
 		var with := root.get_texture().get_image()
 		var row := _apart(with, game.fighters[seen.id])
-		var line := "%s  body %.0f  around %.0f  apart %.0f" % [nm, row.x, row.y, absf(row.x - row.y)]
+		var off := 0
+		for l in _light:
+			off += int(absf(l - row.y) >= 12.0)
+		var share := 100.0 * off / maxi(_light.size(), 1)
+		var hue := _hue_apart(_mean(_tones))
+		var line := "%s  body %.0f  around %.0f  apart %.0f  clear of it %.0f %%  hue apart %.0f" % [nm, row.x, row.y, absf(row.x - row.y), share, hue]
+		least = least.min(Vector3(absf(row.x - row.y), share, hue))
 		sum += Vector3(row.x, row.y, absf(row.x - row.y)) / places.size()
 		if stone != null:
 			var st := _apart(with, stone, 1.0)
-			_light.sort()
-			var half := Array(_light.slice(0, _light.size() / 2))
-			var rim := Array(_light.slice(int(_light.size() * 0.85)))
-			var add := func(x: float, y: float) -> float: return x + y
-			line += "   stone body %.0f  rim %.0f  around %.0f" % [half.reduce(add, 0.0) / maxi(half.size(), 1), rim.reduce(add, 0.0) / maxi(rim.size(), 1), st.y]
+			_tones.sort()                    # by lightness
+			var body := _mean(_tones.slice(0, _tones.size() / 2))
+			var rim := _mean(_tones.slice(int(_tones.size() * 0.85)))
+			line += "   stone body %.0f  rim %.0f  around %.0f  hue apart %.0f" % [body.x, rim.x, st.y, _hue_apart(rim)]
 		print("[read] ", line)
-	print("[read] %s %s  mean: body %.0f  around %.0f  apart %.0f" % [id, game.arena_view.theme, sum.x, sum.y, sum.z])
+	print("[read] %s %s  mean: body %.0f  around %.0f  apart %.0f   worst: apart %.0f, clear %.0f %%, hue %.0f" % [id, game.arena_view.theme, sum.x, sum.y, sum.z, least.x, least.y, least.z])
+
+
+func _hue_apart(t: Vector3) -> float:
+	return Vector2(t.y - _tone_around.y, t.z - _tone_around.z).length()
+
+
+static func _mean(v: PackedVector3Array) -> Vector3:
+	var t := Vector3.ZERO
+	for x in v:
+		t += x
+	return t / maxi(v.size(), 1)
 
 
 ## (lightness of the upper part of `what`, lightness of the 30 px either side of it), CIE L*.
@@ -178,6 +199,8 @@ func _apart(with: Image, what: Node3D, part: float = 0.52) -> Vector2:
 			top = mini(top, y)
 			bottom = maxi(bottom, y)
 	_light.clear()
+	_tones.clear()
+	_tone_around = Vector3.ZERO
 	var body := 0.0
 	var n := 0
 	var around := 0.0
@@ -191,17 +214,29 @@ func _apart(with: Image, what: Node3D, part: float = 0.52) -> Vector2:
 			var c0 := without.get_pixel(x, y)
 			if x < r.x or x > r.y:
 				around += _lightness(c0)
+				_tone_around += _lab(c0)
 				m += 1
 			elif absf(c.r - c0.r) + absf(c.g - c0.g) + absf(c.b - c0.b) > 0.06:
 				body += _lightness(c)
 				_light.append(_lightness(c))
+				_tones.append(_lab(c))
 				n += 1
+	_tone_around /= maxi(m, 1)
 	return Vector2(body / maxi(n, 1), around / maxi(m, 1))
 
 
 static func _lightness(c: Color) -> float:
 	var y := c.srgb_to_linear().get_luminance()
 	return 116.0 * pow(y, 1.0 / 3.0) - 16.0 if y > 0.008856 else 903.3 * y
+
+
+static func _lab(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	var f := func(t: float) -> float: return pow(t, 1.0 / 3.0) if t > 0.008856 else 7.787 * t + 16.0 / 116.0
+	var x: float = f.call((0.4124 * l.r + 0.3576 * l.g + 0.1805 * l.b) / 0.9505)
+	var y: float = f.call(0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b)
+	var z: float = f.call((0.0193 * l.r + 0.1192 * l.g + 0.9505 * l.b) / 1.089)
+	return Vector3(116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z))
 
 
 func _still(nm: String) -> void:

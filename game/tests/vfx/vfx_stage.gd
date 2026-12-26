@@ -8,6 +8,8 @@ extends SceneTree
 ## --overdraw measures instead of drawing: every transparent effect shader is swapped for one that adds 1/32 per fragment, on black, and
 ## each moment prints how much of the screen the effect touches and how many layers it lays there (fully transparent texels included,
 ## because they cost the same).
+## --read: for the puddle cues, how far the water is from the paving it lies on: CIE lightness of each pool with and without the film, at about 5, 9 and
+## 11 m from the lens. At least 10 L* apart, darker or brighter, is the bar.
 ## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir
 
 var g: Game
@@ -108,6 +110,8 @@ func _cues() -> void:
 				if _tick_fn.is_valid():
 					_tick_fn.call(1.0 / 60.0)
 			_still("%s_%.2f" % [nm, t])
+			if base == "puddle" and "--read" in OS.get_cmdline_user_args():
+				_read_water(nm)
 		for n in _keep:
 			g.body_views.pool.release(n)
 		_keep.clear()
@@ -130,6 +134,42 @@ func _still(nm: String) -> void:
 	print("%s  draws %d  primitives %d  textures %d MB  %d ms" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20,
 		Time.get_ticks_msec() - t0])
+
+
+## The film against the bare paving under it, pool by pool.
+func _read_water(nm: String) -> void:
+	var with := root.get_texture().get_image()
+	var films := g.body_views.pool.find_children("*", "ScorchDecal", true, false).filter(func(n: Node) -> bool: return (n as Node3D).visible)
+	var cam := root.get_camera_3d()
+	for n: Node3D in films:
+		n.visible = false
+		RenderingServer.force_draw(false)
+		RenderingServer.force_draw(false)
+		var bare := root.get_texture().get_image()
+		n.visible = true
+		var a := 0.0
+		var b := 0.0
+		var off := 0.0
+		var c := 0
+		for y in with.get_height():
+			for x in with.get_width():
+				var p := with.get_pixel(x, y)
+				var q := bare.get_pixel(x, y)
+				if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02:
+					var l := _lightness(p)
+					var l0 := _lightness(q)
+					a += l
+					b += l0
+					off += absf(l - l0)
+					c += 1
+		if c > 40:
+			print("[read] %s  %.1f m from the lens  water %.0f  paving %.0f  apart %.0f (pixel by pixel %.0f)  %d px" % [nm,
+				cam.global_position.distance_to(n.global_position), a / c, b / c, absf(a - b) / c, off / c, c])
+
+
+static func _lightness(c: Color) -> float:
+	var y := c.srgb_to_linear().get_luminance()
+	return 116.0 * pow(y, 1.0 / 3.0) - 16.0 if y > 0.008856 else 903.3 * y
 
 
 # ---------------------------------------------------------------- overdraw
@@ -447,10 +487,10 @@ func _cue_threat(_r: bool) -> Array:
 	return [0.1]
 
 
-## Water on the floor before the player (three sizes), and with _r the same water spilled at the nearest edge of a raised floor.
+## Water on the floor beside and before the player (three sizes), and with _r the same water spilled at the nearest edge of a raised floor.
 func _cue_puddle(r: bool) -> Array:
 	var w := g.world
-	var spots: Array[Vector3] = [_spot(2.0, -1.0), _spot(3.6, 0.9), _spot(6.0, -0.6)]
+	var spots: Array[Vector3] = [_spot(-0.2, 1.7), _spot(3.6, 0.9), _spot(6.0, -0.6)]
 	if r:
 		spots.clear()
 		for s: Dictionary in w.arena.solids:

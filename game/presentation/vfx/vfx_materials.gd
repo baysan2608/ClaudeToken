@@ -20,9 +20,10 @@ static var _sun_dir := Vector3(0.62, 0.62, 0.48)
 static var _sun_col := Vector3(1.6, 1.38, 1.12)
 
 ## What the court lends the effects that lie in it (ArenaView.build -> set_court): sky overhead, half way up and at the horizon, the colour
-## of its walls, the light from everywhere, the tint of loose rock and a tint for the dust and rubble on its floor.
+## of its walls, the light from everywhere, the tint of loose rock, a tint for the dust and rubble on its floor,
+## and how bright a puddle may mirror it all.
 static var _court := {"sky_top": Vector3(0.085, 0.140, 0.330), "sky_mid": Vector3(0.40, 0.37, 0.50), "sky_low": Vector3(1.02, 0.62, 0.40),
-	"wall_c": Vector3(0.45, 0.37, 0.27), "fill": Vector3(0.36, 0.36, 0.46), "tint": Color(0.43, 0.39, 0.337), "ground_tint": Vector3.ONE}
+	"wall_c": Vector3(0.45, 0.37, 0.27), "fill": Vector3(0.36, 0.36, 0.46), "tint": Color(0.43, 0.39, 0.337), "ground_tint": Vector3.ONE, "mirror": 1.0}
 static var _court_users: Array[WeakRef] = []
 
 static var _shaders: Dictionary = {}
@@ -90,7 +91,7 @@ static func _follow_court(m: ShaderMaterial) -> void:
 
 
 static func _lend(m: ShaderMaterial) -> void:
-	for p: String in {"puddle": ["sky_top", "sky_mid", "sky_low", "wall_c", "fill"], "stone": ["tint"], "field_mark": ["ground_tint"]}.get(
+	for p: String in {"puddle": ["sky_top", "sky_mid", "sky_low", "wall_c", "fill", "mirror"], "stone": ["tint"], "field_mark": ["ground_tint"]}.get(
 			m.shader.resource_path.get_file().get_basename(), []):
 		m.set_shader_parameter(p, _court[p])
 
