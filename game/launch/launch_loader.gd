@@ -16,6 +16,10 @@ const SHADER_BUDGET_US := 6000   # per frame: the title keeps its 60 Hz
 const AT_ONCE := 12              # files under way; the engine reads as many at a time as it has threads to spare
 const LINE_AFTER_S := 0.5        # a start faster than this shows no line at all
 const FADE_S := 0.45
+const LOADED_SHARE := 0.9        # of the line; the rest is the court being set up and warmed (settle)
+const SETTLE_S := 1.6
+## Where the demonstration behind the title is fought (GameActivity.ATTRACT_DUEL).
+const FIRST_COURT := "kiln/night"
 
 signal loaded
 
@@ -23,6 +27,8 @@ signal loaded
 var progress := 0.0
 ## What the start took, in ms since the engine began: {"title", "shaders", "loaded", "court", "ready"}.
 var marks := {}
+## The title shows the progress itself, on the button that was pressed.
+var quiet := false
 
 var _sheet := ColorRect.new()
 var _line := Control.new()
@@ -65,7 +71,7 @@ func start(tier: int) -> void:
 	_shaders.assign(Array(all).filter(func(f: String) -> bool: return not _standard(f)))
 	_standards.assign(Array(all).filter(_standard))
 	_files = list_files()
-	_whole = maxf(1.0, _shaders.size() * 2.0 + _standards.size() + _files.size())
+	_whole = maxf(1.0, _shaders.size() * 2.0 + _standards.size() + _files.size()) / LOADED_SHARE
 	_stage = 1
 
 
@@ -133,6 +139,8 @@ func _step() -> void:
 			_stage = 0
 			mark("loaded")
 			loaded.emit()
+	elif _stage == 5:
+		progress = lerpf(progress, 0.995, 1.0 - exp(-get_process_delta_time() / SETTLE_S))
 
 
 func _flag() -> void:
@@ -146,6 +154,24 @@ func _exit_tree() -> void:
 	for f in _open:                      # closed in the middle of it: the engine wants its files collected
 		ResourceLoader.load_threaded_get(f)
 	_open.clear()
+
+
+## One material per shader that has been compiled: whoever goes on holding them keeps the shaders.
+func shaders_held() -> Array[Resource]:
+	return _held.filter(func(r: Resource) -> bool: return r is ShaderMaterial and r.resource_path.begins_with(BAKE_DIR))
+
+
+## The same for another tier, not compiled yet.
+static func materials(tier: int) -> Array[Resource]:
+	var out: Array[Resource] = []
+	for f in bake_files(tier):
+		out.append(load(f))
+	return out
+
+
+## Everything is read; what is left has no parts to count, so the line creeps on towards its end.
+func settle() -> void:
+	_stage = 5
 
 
 ## The court is there and warmed up: the sheet goes, and with it the hold on whatever the court did not take.
@@ -209,10 +235,18 @@ static func bake_files(tier: int) -> PackedStringArray:
 	return out
 
 
-## Files the first court needs, the heaviest first. Written by tests/ship/launch_assets.gd; one that is gone is skipped.
-static func list_files() -> PackedStringArray:
+## Files a court needs ("arena/theme"), the heaviest first; for any but FIRST_COURT only what that one does not have.
+## "" is what the start loads. Written by tests/ship/launch_assets.gd; one that is gone is skipped.
+static func list_files(court: String = "") -> PackedStringArray:
 	var out := PackedStringArray()
-	for f: Variant in _list().get("files", []):
+	var j := _list()
+	var courts: Variant = j.get("courts", {})
+	var names := []
+	if court in ["", FIRST_COURT] and j.get("files") is Array:
+		names.append_array(j.files)
+	if courts is Dictionary and (courts as Dictionary).get(court) is Array:
+		names.append_array(courts[court])
+	for f: Variant in names:
 		if ResourceLoader.exists(String(f)):
 			out.append(String(f))
 	return out
@@ -227,18 +261,25 @@ func _process(dt: float) -> void:
 	_t += dt
 	_step()
 	_shown = maxf(_shown, lerpf(_shown, progress, 1.0 - exp(-10.0 * dt)))
-	_line.modulate.a = move_toward(_line.modulate.a, 1.0 if _t > LINE_AFTER_S and not _leaving else 0.0, dt / 0.4)
+	_line.modulate.a = move_toward(_line.modulate.a, 1.0 if _t > LINE_AFTER_S and not _leaving and not quiet else 0.0, dt / 0.4)
 	if _line.modulate.a > 0.0:
 		_line.queue_redraw()
 
 
 ## Low in the open part of the picture, where the court will be: a hair of bronze that fills from the left.
 func _draw_line() -> void:
-	var vp := get_viewport()
+	draw_progress(_line, _shown)
+
+
+## The line itself, `share` (0..1) of it filled, with a word over it if there is one.
+static func draw_progress(ci: Control, share: float, word: String = "") -> void:
+	var vp := ci.get_viewport()
 	var u := UiScale.ui_unit(vp)
 	var safe := UiScale.safe_rect(vp, 4.0 * u)
 	var w := minf(40.0 * u, safe.size.x * 0.28)
 	var h := maxf(1.0, roundf(0.22 * u))
 	var at := Vector2(safe.end.x - w, safe.end.y - h).round()
-	_line.draw_rect(Rect2(at, Vector2(w, h)), Color(UiStyle.INK, 0.14))
-	_line.draw_rect(Rect2(at, Vector2(roundf(w * clampf(_shown, 0.0, 1.0)), h)), Color(UiStyle.BRONZE_HI, 0.9))
+	ci.draw_rect(Rect2(at, Vector2(w, h)), Color(UiStyle.INK, 0.14))
+	ci.draw_rect(Rect2(at, Vector2(roundf(w * clampf(share, 0.0, 1.0)), h)), Color(UiStyle.BRONZE_HI, 0.9))
+	if word != "":
+		ci.draw_string(UiStyle.display_font(true, 2), at - Vector2(0, 1.6 * u), word, HORIZONTAL_ALIGNMENT_LEFT, w, UiStyle.type_px(UiStyle.T_CAPTION, u), Color(UiStyle.INK, 0.9))

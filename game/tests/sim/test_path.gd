@@ -40,7 +40,7 @@ func test_items_have_everything_a_menu_needs() -> void:
 	for l in TrainingPath.LESSONS:
 		check(seen.has(l.id), "lesson %s is on the path" % l.id)
 		for s: Dictionary in l.steps:
-			check(s.has("text") and s.has("hint") and (s.has("on") or s.has("travel") or s.has("above") or s.has("steam")), "%s: step '%s' can be read and detected" % [l.id, s.get("text", "")])
+			check(s.has("text") and s.has("hint") and (s.has("on") or ["travel", "above", "steam", "focus_below", "focus_above", "element"].any(func(k: String) -> bool: return s.has(k))), "%s: step '%s' can be read and detected" % [l.id, s.get("text", "")])
 
 
 func test_the_path_opens_step_by_step() -> void:
@@ -139,7 +139,7 @@ func test_trial_medals() -> void:
 const DRILLS := {
 	"les_move": ["run", "evade", "evade_stone"],
 	"les_guard": ["guard:0", "perfect"],
-	"les_earth": ["tap:0:9", "hold:0:0.9:9", "tech:0:0.7:9"],
+	"les_earth": ["tap:0:9", "hold:0:0.9:9", "tap:0:9", "drain", "wait", "tech:0:0.7:9", "swing:1", "back"],
 	"les_water": ["tap:1:3", "tech:1:0.9:9", "hold:1:1.0:9"],
 	"les_ice": ["hold:1:1.0:7", "boil", "guard:1"],
 	"les_fire": ["tap:2:3", "hold:2:0.8:3"],
@@ -220,6 +220,73 @@ func _lesson(id: String, limit: float = 45.0) -> void:
 	check(tr.done(), "%s can be finished by following its hints (stuck at step %d: %s)" % [id, tr.step + 1, tr.line()])
 	check(tr.info().done == tr.done() and tr.info().steps.size() == tr.steps.size(), "%s: info for the HUD" % id)
 	note("%s: steps at %s" % [id, steps_seen])
+
+
+## Someone new taps slowly, and may not see that speed is what a step is about. Every step of Stone ends for them too.
+func test_a_slow_hand_finishes_stone() -> void:
+	for every: float in [0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0]:
+		_open("les_earth")
+		var took: Array[String] = []
+		var last := 0.0
+		for k in 60 * 200:
+			t = k
+			var d := String(DRILLS.les_earth[tr.step])
+			if d.begins_with("tap") or d == "drain" or d.begins_with("swing"):
+				# One tap at a time, whatever the gauges say.
+				var it := h.it(p)
+				it.clear()
+				if d.begins_with("swing") and p.element != 1:
+					it.element_select = 1
+				elif k % int(every * 60.0) == 0:
+					it.attack_pressed = true
+					it.attack_released = true
+			else:
+				_drill(d)
+			var res := _tick()
+			if res != "step" and res != "done":
+				continue
+			var secs := k * Sim.DT - last
+			last = k * Sim.DT
+			took.append("%.0f" % secs)
+			check(secs <= 32.0, "a tap every %.2f s: step %d takes %.0f s" % [every, took.size(), secs])
+			_held = ""
+			_cool = 20
+			if res == "done":
+				break
+		check(tr.done(), "a tap every %.2f s ends the lesson (stuck at %s)" % [every, tr.line()])
+		note("a tap every %.2f s: the steps take %s s" % [every, took])
+
+
+## Slower gauges are the practice step's alone, and they still answer to a pause.
+func test_a_practice_gauge_returns_after_a_longer_rest() -> void:
+	_open("les_earth")
+	tr.step = 3
+	p.focus = 50.0
+	p.focus_idle = 0.0
+	h.it(p).clear()
+	for k in 60 * 2:
+		_tick()
+	check(p.focus == 50.0, "two seconds of rest: not yet (%.1f)" % p.focus)
+	for k in 60 * 2:
+		_tick()
+	check(p.focus > 55.0, "it does return (%.1f)" % p.focus)
+	for k in 60 * 20:
+		_tick()
+	p.focus = 50.0
+	for k in 60 * 5:
+		_tick()
+	check(p.focus == 50.0, "not any more once the step has gone on for long (%.1f)" % p.focus)
+	p.focus = 4.0
+	for k in 60 * 5:
+		_tick()
+	check(p.focus >= 14.9, "but nobody is left with empty hands (%.1f)" % p.focus)
+	_open("les_water")
+	p.focus = 50.0
+	p.focus_idle = 0.0
+	h.it(p).clear()
+	for k in 60 * 2:
+		_tick()
+	check(p.focus > 60.0, "elsewhere it returns as in a fight (%.1f)" % p.focus)
 
 
 ## Nothing completes by itself, and no lesson runs dry: at every step the student first stands about
@@ -338,6 +405,17 @@ func _drill(d: String) -> void:
 	var to := _goal() - p.pos
 	to.y = 0.0
 	match part[0]:
+		"drain", "swing":      # strikes whatever is left, and wherever the target is
+			if part[0] == "swing" and p.element != int(part[1]):
+				it.element_select = int(part[1])
+			elif p.action == null and _cool <= 0:
+				it.attack_pressed = true
+				it.attack_released = true
+				_cool = 24
+		"back":
+			it.element_select = 1 if p.element == 0 else 0
+		"wait":
+			pass
 		"run":
 			it.move = Vector3(sin(t * 0.03), 0, cos(t * 0.03))
 		"evade":

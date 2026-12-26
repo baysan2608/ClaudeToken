@@ -15,16 +15,26 @@ The game opens on its title screen, with a demonstration duel running behind it
 (reduced motion: the still court). The first row says **Play** the first time and
 **Continue** afterwards, and names what it starts: the next open item of the
 Training Path, or Free Spar once everything is done. Below it: **Training Path**,
-**Practice**, **Settings**, then **Controls** and **Look** side by side. On a
+**Practice**, **Settings**, then **Controls** and **Colours** side by side. On a
 new save one plain line in a corner (bottom right, or top right where the menu is
 in the way), **Motion and speed options**, leads to Settings > Assist.
+
+If you press Play before the court has been read from the phone, the button says
+**Loading**, fills up, and the court opens by itself.
 
 The first item is a lesson, "Footwork", and each item leads to the next: two more
 lessons, a trial, then the first duel. A lesson explains one step at a time under
 your gauges and lights the control it is about. Nothing is thrown at you while
 you read; after 3 s, or once you do it, the card folds to one line. It opens
-again for the next step, and when you keep missing. When the lesson is done the
-next item starts by itself after 3 s, or at a tap on the plate. Trials can be left out, they are never in the way.
+again for the next step, when you keep missing, and at a tap on the line. When the lesson is done the
+next item starts by itself after 3 s, or at a tap on the plate. A trial is offered once, in its place before the duel. Its pause page has **Skip**, and once it has
+been on the screen Continue and Next go on to the duel.
+
+On a new save the screen shows only what has been taught: the stick, the camera
+and EVADE in "Footwork", GUARD in "Hold the Line", ATTACK, then the TECHNIQUE
+dial and the element chips in "Stone", Target in the first duel. A control that
+arrives glows once. What you have seen stays, and Practice, duels and saves from
+before always show everything. Keyboard and pad work from the start.
 
 If you start in Practice instead, a coach walks through move, look, attack, guard, evade,
 technique and switching element, one short hint at a time. It watches what you
@@ -60,16 +70,16 @@ quiet, and finishing "Footwork" puts it away as well.
 | **Fight speed** 100 / 85 / 75 % | The whole fight runs slower: same rules, same timing windows counted in the fight's own time, so there is more real time for each. Menus and the title stay at full speed. A fight with any slowed stretch saves silver at most and sets no best time or score (a Gauntlet run counts as one fight). |
 | **Guard** Hold / Tap | Tap: one press raises the guard, the next lowers it. The press still opens the deflection window. Attacking, evading or the technique lower it. |
 | **Technique** Hold / Tap | Tap: one tap starts it; touch and drag again to aim, lift to release (keys and pad: press again to release). Evading, guarding or Cancel end it. |
-| **Reduced motion**, **Slow motion on a perfect deflect** | As named. |
+| **Reduced motion**, **Slow motion on a perfect guard** | As named. |
 
 The simulation sees held and released buttons either way. Lessons, objectives
 and trial terms are worded for the choice (`UiText.TAP_HINTS`, `TAP_STEPS`,
 `TAP_OBJECTIVES`: a new line that says "hold" about Guard or the technique needs
 a tap version there).
 
-### Look
+### Colours
 
-**Look** (title and pause menu) shows your fighter turning slowly (drag to turn
+**Colours** (title and pause menu) shows your fighter turning slowly (drag to turn
 it) beside the colour sets. A set opens with silver or better against one rival,
 gold turns its wraps gilt, and clearing the Gauntlet opens Laurel. A locked set
 can be looked at, not worn.
@@ -109,7 +119,7 @@ On an iPad the clusters sit higher, where the hands hold a tablet.
 | **ATTACK** | Tap for a fast strike. Hold (about a fifth of a second; a quarter for Earth) for a charged attack; a ring fills around the button as the strike winds up, and releasing once it is full delivers the charge. A press made while the previous move is still recovering is kept for up to 0.15 s; the ring stays empty until the strike actually starts. |
 | **GUARD** | Hold to block. The moment you press is the timed deflection window: press just before a hit lands to deflect instead of merely blocking. |
 | **EVADE** | Tap. The direction you are steering decides where you go. |
-| **TECHNIQUE** | Press to acquire / shape the technique for the selected element. While you keep holding, drag the *same finger* to aim (a ring shows the range, an arrow the direction). Lift to commit. The word on the dial says what it will do right now (LIFT, THROW, HEAT, VENT, ...); it is dim when nothing is in reach. While you hold it, or when Focus runs short, a gold gauge around it shows your Focus. |
+| **TECHNIQUE** | Press to acquire / shape the technique for the selected element. While you keep holding, drag the *same finger* to aim (a ring shows the range, an arrow the direction). Lift to commit. The word on the dial says what it will do right now, and no two elements share one: LIFT, THROW (Earth), DRAW, SEIZE, STREAM, HURL (Water), HEAT, DRAIN, VENT, POUR (Fire), RISE, GLIDE (Air); it is dim when nothing is in reach. While you hold it, or when Focus runs short, a gold gauge around it shows your Focus. |
 | **CANCEL** | A round red zone appears beyond the aim ring while you hold TECHNIQUE. Drag into it, or tap it with a second finger, to abort. Lifting the finger anywhere else commits. |
 | **Element chips** | Four small chips in an arc over the technique dial: Earth, Water, Fire, Air, each with its own glyph and colour; the filled one is active. Tap to switch. A chip that would cover your locked rival or the marked stone turns faint until they part. Locked elements are dimmed, show a padlock and do nothing. They are disabled while a technique is held. |
 | **Target** (crosshair) | Cycle the lock-on target. |
@@ -145,7 +155,10 @@ Things worth knowing:
 - **Top centre**: your rival's element, name, health and balance.
 - **Brackets** frame your locked rival, or the stone your Fire technique would
   take, with its weight. They lie under everything else and take the size and
-  shape of what they frame.
+  shape of what they frame. While they are on a stone your rival keeps a faint pair.
+- When a move is refused, the line below your corner says why in plain words:
+  no stone in reach, too heavy, the reserve is full, or "Earn this in Cold Hands"
+  for a technique that a trial still has to unlock.
 - Single words over the fighter mark what changes your next move: PERFECT,
   DEFLECTED, EVADED, GUARD BROKEN, KNOCKDOWN, SENT BACK, RETURNED.
 - An arrow around the fighter points at an attack coming from off screen; it
@@ -154,11 +167,14 @@ Things worth knowing:
 ### Menu
 
 Pause opens the menu: **Resume**, **Training Path**, **Practice**, **Settings**,
-**Controls**, **Look**, **Title screen**. Esc or B steps back. The first page fits what you
+**Controls**, **Colours**, **Title screen**. Esc or B steps back. The first page fits what you
 are doing: in a duel the score, what to look for in the rival, **Restart round**
 (the score stands) and **Restart match**; in a lesson its steps; in a trial the
 goal, the medal limits and your best; elsewhere the objective. Below that, the
 four moves of an element. The last row reads Leave duel / lesson / trial then.
+When something may hit you at once, the court stands still for 0.8 s after
+**Resume**, under "Ready" and a line that runs out; what you press meanwhile is kept, so a guard
+is up when the fight goes on.
 
 - **Training Path**: five chapters of lessons, trials and duels with medals and
   rival portraits. The item to go on with is large and says so; the page opens
@@ -167,16 +183,19 @@ four moves of an element. The last row reads Leave duel / lesson / trial then.
 - **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, drills, and
   the lab (every technique open; progress does not count while it is on).
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and
-  one line per move for each element.
+  one line per move for each element, with the three gauges explained below.
 - **Settings**: level of the rivals (Relaxed / Standard / Expert), music and
   effects volume, control size (0.8x to 1.4x), control opacity, layout (Default /
   Compact / Wide), left-handed layout (mirrors everything, your corner of the
   HUD and the camera's shoulder included), names on every button, camera sensitivity, invert camera,
   screen shake, weight of impact (how long a heavy hit holds the picture),
   flashes, haptics (also the controller's motors), the Assist group above,
-  first-run hints, debug overlay, Dev tools,
-  reset settings, reset progress (asks first), About (version, credits, licences
-  of the engine and the parts it contains).
+  first-run hints, reset settings, reset progress (asks first), About (version, credits, licences
+  of the engine and the parts it contains). Debug builds and the test lab's have two
+  rows more: debug overlay and Dev tools. The store's build has neither.
+
+The screen stays on during duels, lessons, trials and the ending. Over the title, the
+menu and a result it may go dark as the phone is set.
 
 ### Controller
 
@@ -270,7 +289,7 @@ hub.settings_panel.practice_requested.connect(func(): hub.settings_panel.set_pra
 hub.settings_panel.practice_selected.connect(func(id): ...)
 hub.settings_panel.reset_progress_requested.connect(...)
 hub.settings_panel.quit_to_lab_requested.connect(...)    # the "Title screen" row
-hub.settings_panel.dev_requested.connect(...)            # Settings > Dev tools; the menu stays open
+hub.settings_panel.dev_requested.connect(...)            # Settings > Dev tools (settings_panel.dev_rows); the menu stays open
 hub.settings_panel.ui_sound.connect(audio.ui)            # "ui_tap", "ui_select", "ui_back"
 hub.settings_panel.progress = progression                # completion marks and the Training Path
 hub.settings_panel.set_overview({title, objective, challenge, element, match, lesson, trial, device})   # before it opens
@@ -283,7 +302,8 @@ func _physics_process(_dt):
                       "attack_charge": 0.05, "attack_element": 2,
                       "focus": 0.8, "stunned": false,
                       "target_screen_pos": Vector2(640, 300), "target_half": 30.0, "target_aspect": 0.56, "target_label": "",
-                      "rival_screen_pos": Vector2(640, 300), "rival_half": 30.0 })
+                      "rival_screen_pos": Vector2(640, 300), "rival_half": 30.0, "rival_framed": false,
+                      "hidden_controls": 0 })
     var f := hub.poll_frame()
 ```
 
@@ -293,7 +313,10 @@ height, label, aspect)` builds the four target keys (`"target_half"` is half the
 target's height on screen, `"target_aspect"` its width / height). The brackets
 grow to 4.4 mm half height on phones, 14.5 mm on tablets. `"rival_screen_pos"` /
 `"rival_half"` are the locked opponent whatever the marker frames: element chips
-fade over either. Set `hub.target_marker.hud` so that the label keeps
+fade over either; `"rival_framed": true` keeps faint brackets on them while the marker is on
+something else. `"hidden_controls"` is a mask of controls that are not taught yet
+(`TaughtControls.hidden(progress, id, step)`): not drawn, and a touch there belongs to the
+stick or the camera. A control that leaves the mask glows once. Set `hub.target_marker.hud` so that the label keeps
 off the HUD and the controls, or hides when there is no room. `"attack_charge"` is the seconds
 since the player's attack action started while its tap/hold decision or charge
 runs (0 while the press waits in the sim's buffer, -1 when no attack is running

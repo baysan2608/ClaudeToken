@@ -2,7 +2,8 @@ extends SceneTree
 ## Writes what the start of the app needs to know beforehand (all of it is made from the project, never edited by hand):
 ##   assets/shader_bake/<shader>.tres   one material per .gdshader of the project
 ##   assets/shader_bake/std_<key>.tres  one per kind of standard material on the first court (they become shaders too)
-##   assets/launch/preload.json         the files the first court loads, for LaunchLoader
+##   assets/launch/preload.json         the shaders of every court in every light and the files each of them loads, for LaunchLoader
+##                                      (first court) and CourtFiles (all others)
 ##   tools/scripts/godot.sh --headless -s res://tests/ship/launch_assets.gd
 ##
 ## Why the materials exist: the exporter's shader baker compiles the shaders of `Material` files and of nothing else, and ours are put
@@ -32,9 +33,20 @@ func _run() -> void:
 	TitleScreen.forced = true
 	var g: Game = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(g)
-	for i in 10:
-		await process_frame
+	await settle(g)
+	var files := court_files(g)
+	var shaders := court_shaders()
 	want.merge(standard_files(g))
+	var courts := {}
+	for key in courts_and_lights():
+		await show_court(g, key)
+		want.merge(standard_files(g))
+		for s in court_shaders():
+			if not shaders.has(s):
+				shaders.append(s)
+		if not courts.has(key):
+			courts[key] = Array(court_files(g)).filter(func(f: String) -> bool: return not files.has(f))
+	shaders.sort()
 	var changed := 0
 	DirAccess.make_dir_recursive_absolute(BAKE_DIR)
 	for f in DirAccess.get_files_at(BAKE_DIR):
@@ -45,14 +57,54 @@ func _run() -> void:
 		if not FileAccess.file_exists(BAKE_DIR + f) or FileAccess.get_file_as_string(BAKE_DIR + f) != want[f]:
 			_write(BAKE_DIR + f, want[f])
 			changed += 1
-	var files := court_files(g)
 	DirAccess.make_dir_recursive_absolute(LIST.get_base_dir())
-	_write(LIST, JSON.stringify({"about": "Written by tests/ship/launch_assets.gd: what the first court loads, the heaviest first.", "shaders": court_shaders(), "files": files}, "\t") + "\n")
+	_write(LIST, JSON.stringify({"about": "Written by tests/ship/launch_assets.gd: the shaders of every court in every light, the files of the first court, the heaviest first, and what the others need besides.",
+		"shaders": shaders, "files": files, "courts": courts}, "\t") + "\n")
 	print("%d materials for the shader baker (%d changed), %d files to load at the start" % [want.size(), changed, files.size()])
 	g.queue_free()
 	await process_frame
 	await process_frame
 	quit()
+
+
+## Every court in every light it can be played in, "arena/theme".
+static func courts_and_lights() -> PackedStringArray:
+	var out := PackedStringArray()
+	for arena: String in ArenaView.LIGHTS:
+		for theme in ArenaView.themes_for(arena):
+			out.append("%s/%s" % [arena, theme])
+	return out
+
+
+## Free practice on that court, at the highest tier.
+static func show_court(g: Game, key: String) -> void:
+	g.settings.court = key.get_slice("/", 0)
+	g.settings.light = key.get_slice("/", 1)
+	g._auto_quality = false
+	g.quality = 2
+	if g.title != null:
+		g._drop_title()
+	g.activity.attract = false
+	g.load_scenario("spar")
+	await settle(g)
+
+
+## Waits until everything this court plays has been read, and lets go of what was fetched for the next one: the lists must not depend on
+## how fast the disk was today.
+static func settle(g: Game) -> void:
+	for i in 10:
+		await g.get_tree().process_frame
+	var until := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < until:
+		await g.get_tree().process_frame
+		var a := g.audio
+		if g.court_files.key != "":
+			g.court_files.built(g.court_files.key)
+		elif g.launch == null and g.world != null and not g.court_files.is_processing():
+			if a == null or a.music._loading == "":
+				break
+	for i in 3:
+		await g.get_tree().process_frame
 
 
 static func _write(path: String, text: String) -> void:
@@ -187,9 +239,12 @@ static func court_shaders() -> PackedStringArray:
 # ------------------------------------------------------------------ files
 
 ## Everything the running court holds that takes time to read, the largest first.
-static func court_files(node: Node) -> PackedStringArray:
+## The air of the court is named by its own table: the one before it may still be fading.
+static func court_files(g: Game) -> PackedStringArray:
 	var size := {}
-	for n in node.find_children("*", "", true, false):      # models are let go once their nodes exist: these name them
+	for f in AmbienceBed.files_of(AmbiencePlaces.court(g.world.arena.id, String(g.arena_view.theme))):
+		size[AmbienceBed.path(f)] = FileAccess.get_file_as_bytes(AmbienceBed.path(f)).size()
+	for n in g.find_children("*", "", true, false):      # models are let go once their nodes exist: these name them
 		var f := n.scene_file_path
 		if f == "" and n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 			f = (n as MeshInstance3D).mesh.resource_path.get_slice("::", 0)
@@ -197,7 +252,7 @@ static func court_files(node: Node) -> PackedStringArray:
 			size[f] = FileAccess.get_file_as_bytes(f).size()
 	for ext in LISTED:
 		for f in find("res://", ext):
-			if not f.begins_with(BAKE_DIR) and ResourceLoader.has_cached(f):
+			if not f.begins_with(BAKE_DIR) and not f.begins_with(AmbiencePlaces.DIR) and ResourceLoader.has_cached(f):
 				size[f] = FileAccess.get_file_as_bytes(f).size()
 	var out: Array = size.keys()
 	for f: String in out:

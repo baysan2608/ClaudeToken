@@ -5,12 +5,13 @@ extends VBoxContainer
 
 signal restart_pressed
 signal restart_round_pressed
+signal skip_pressed
 
 var state := {}
 var _u := 8.0
 
 
-## `d`: {title, objective, challenge, element, match, lesson, trial, device} (Game._on_pause).
+## `d`: {title, objective, challenge, element, match, lesson, trial, skip_to, device} (Game._update_overview).
 func _init(d: Dictionary, u: float) -> void:
 	state = d
 	_u = u
@@ -50,7 +51,7 @@ func _row(mark: Control, text: String, col: Color = UiStyle.INK) -> HBoxContaine
 func _buttons(list: Array) -> void:
 	var h := MenuWidgets.hbox(1.0 * _u)
 	for q: Array in list:
-		var b := MenuWidgets.button(q[0], UiStyle.Glyph.RESET, _u, &"SegmentButton")
+		var b := MenuWidgets.button(q[0], UiStyle.Glyph.PLAY if q[1] == "skip_pressed" else UiStyle.Glyph.RESET, _u, &"SegmentButton")
 		b.name = String(q[1]).to_pascal_case()
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -115,7 +116,8 @@ func _trial(t: Dictionary) -> void:
 		_row(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.25), 4.0 * u), "Your best: %.1f s" % t.best_time)
 	else:
 		_row(MenuWidgets.Mark.new(UiStyle.Glyph.DIAMOND, UiStyle.BRONZE_HI, 4.0 * u), "Earns %s for Free Spar and duels" % UiText.technique_name(t.unlock))
-	_buttons([["Start over", "restart_pressed"]])
+	var on := String(state.get("skip_to", ""))
+	_buttons([["Start over", "restart_pressed"]] if on == "" else [["Start over", "restart_pressed"], [UiText.SKIP_TO % UiText.item_name(on), "skip_pressed"]])
 
 
 func _drill() -> void:

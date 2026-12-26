@@ -8,7 +8,8 @@ extends RefCounted
 ## its own duel unlocks when the chapter's lessons are done. Trials are optional side work that
 ## unlocks techniques for the player's own kit.
 ##
-## Lesson steps are checked by LessonTracker (see there for the condition keys).
+## Lesson steps are checked by LessonTracker (see there for the condition keys). "gauge" names the gauge a step is about: it
+## glows meanwhile (Hud). "rest" slows gauges down for the step (LessonProps).
 
 const DUMMY_LINE := Vector3(0, 0, 1.0)
 
@@ -34,28 +35,33 @@ const LESSONS: Array[Dictionary] = [
 		"subtitle": "Move, evade, and step through an attack instead of away from it.",
 		"objective": "Keep moving. EVADE goes where the stick points.",
 		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 5)},
-		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6, "delay": 9.0},
+		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6},
 		"steps": [
 			{"text": "Run the court", "hint": "Push the stick all the way: small push walks, full push runs", "travel": 14.0},
 			{"text": "Evade twice", "hint": "Hold a direction and press EVADE", "on": "evade", "count": 2},
-			{"text": "Evade through a stone", "hint": "Evade as the stone reaches you: the first instant can't be hit", "on": "evaded", "count": 1}]},
+			{"text": "Evade a stone", "hint": "Evade as it reaches you: that instant can't be hit", "on": "evaded", "count": 1}]},
 	{"id": "les_guard", "group": "Lesson", "title": "Hold the Line", "lesson_element": 0,
 		"subtitle": "A held guard is safe. A late guard is better.",
 		"objective": "Hold GUARD to block. Tap it just before impact to turn the stone around.",
 		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 5)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.8},
 		"steps": [
-			{"text": "Block two stones", "hint": "Hold GUARD: with Earth selected a wall comes up in front of you", "on": "block", "count": 2},
+			{"text": "Block twice", "hint": "Hold GUARD: Earth raises a wall in front of you", "on": "block", "count": 2},
 			{"text": "Perfect guard", "hint": "Let the stone come close, then tap GUARD at the last moment", "on": "perfect_deflect", "count": 1}]},
 	{"id": "les_earth", "group": "Lesson", "title": "Stone", "lesson_element": 0,
-		"subtitle": "Tap for speed, hold for weight, or pick up what is already lying there.",
+		"subtitle": "Tap for speed, hold for weight, or pick up what is already lying there. And what it costs.",
 		"objective": "EARTH: tap ATTACK, hold ATTACK, then use the technique",
 		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 6)},
 		"dummies": [Vector3(0, 0, -2)], "stones": [Vector3(1.6, 0, 4.2)],
 		"steps": [
 			{"text": "Hit the target with a stone", "hint": "Tap ATTACK", "on": "hit", "by": "attacker", "is": {"kind": "stone"}},
 			{"text": "Heave a boulder", "hint": "Hold ATTACK until the stone is overhead, then let go", "on": "launch", "is": {"heavy": true}},
-			{"text": "Seize a loose stone and throw it", "hint": "Hold the technique to lift, drag to aim, release to throw", "on": "control_won", "is": {"verb": "seize"}, "needs": {"stones": 1}}]},
+			{"text": "Topple the target", "hint": "Strike fast: Balance, its lower gauge, refills when you pause", "on": "stagger", "by": "attacker", "is": {"kind": "knockdown"}, "gauge": "balance", "rest": 3.2},
+			{"text": "Spend your Focus", "hint": "Moves cost Focus. Throw stone after stone, without a pause", "focus_below": 15.0, "gauge": "focus", "rest": 3.2},
+			{"text": "Let it come back", "hint": "Stand still for a moment. Focus returns when you pause", "focus_above": 60.0, "gauge": "focus"},
+			{"text": "Throw a loose stone", "hint": "Hold the technique to lift, drag to aim, release to throw", "on": "control_won", "is": {"verb": "seize"}, "needs": {"stones": 1}},
+			{"text": "Switch to Water and strike", "hint": "Choose WATER, then tap ATTACK", "on": "action", "is": {"move": "water_attack", "phase": "active"}, "needs": {"water": 1.0}},
+			{"text": "Switch back", "hint": "Choose EARTH. You can switch at any time, even in a fight", "element": 0}]},
 	{"id": "les_water", "group": "Lesson", "title": "Water", "lesson_element": 1,
 		"subtitle": "Water has to come from somewhere: the pool, a puddle, or the skin on your belt.",
 		"objective": "WATER: lash up close, draw from the pool, lance from afar",
@@ -63,7 +69,7 @@ const LESSONS: Array[Dictionary] = [
 		"dummies": [Vector3(4.6, 0, -2.6), Vector3(2.0, 0, -8)],
 		"steps": [
 			{"text": "Lash a target", "hint": "Get within a few steps and tap ATTACK", "on": "hit", "by": "attacker", "is": {"kind": "water"}, "needs": {"water": 1.0}},
-			{"text": "Throw a stream from the pool", "hint": "By the pool, hold the technique to draw water, release to throw it", "on": "launch", "is": {"kind": "stream"}},
+			{"text": "Throw a stream", "hint": "By the pool, hold the technique to draw water, release to throw it", "on": "launch", "is": {"kind": "stream"}},
 			{"text": "Throw an ice lance", "hint": "Hold ATTACK until the water freezes, then release", "on": "launch", "is": {"kind": "ice"}, "needs": {"water": 4.0}}]},
 	{"id": "les_ice", "group": "Lesson", "title": "Ice and Steam", "lesson_element": 1,
 		"subtitle": "The same water, three ways: hard, wet, gone.",
@@ -71,16 +77,16 @@ const LESSONS: Array[Dictionary] = [
 		"player": {"element": 1, "kit": {}, "pos": Vector3(3.4, 0, 3.5)},
 		"dummies": [Vector3(2.6, 0, -3.2)], "puddle": Vector3(2.8, 0, -1.4),
 		"steps": [
-			{"text": "Shatter a lance on the target", "hint": "WATER, hold ATTACK, release. It breaks into two chunks of ice", "on": "shatter", "needs": {"water": 4.0}},
+			{"text": "Shatter a lance", "hint": "WATER, hold ATTACK, release. It breaks into two chunks of ice", "on": "shatter", "needs": {"water": 4.0}},
 			{"text": "Boil it away", "hint": "The ice melts where it fell. Switch to FIRE, stand by it and hold the technique until it steams", "steam": 0.3, "during": ["fire_tech", "fire_attack"], "needs": {"puddle": 4.0}},
-			{"text": "Shield yourself with water", "hint": "Switch to WATER and hold GUARD: the shield boils off instead of you", "on": "shield", "needs": {"water": 1.6}}]},
+			{"text": "Shield with water", "hint": "Switch to WATER and hold GUARD: the shield boils off instead of you", "on": "shield", "needs": {"water": 1.6}}]},
 	{"id": "les_fire", "group": "Lesson", "title": "Flame", "lesson_element": 2,
 		"subtitle": "Fast, close and hungry: every flame is paid for with Focus.",
 		"objective": "FIRE: tap ATTACK for a flare, hold it for a blaze",
 		"player": {"element": 2, "kit": {}, "pos": Vector3(0, 0, 3)},
 		"dummies": [Vector3(0, 0, -1.2)],
 		"steps": [
-			{"text": "Land three flares", "hint": "Stay within a few steps and tap ATTACK", "on": "hit", "by": "attacker", "is": {"kind": "fire"}, "count": 3},
+			{"text": "Land 3 flares", "hint": "Stay within a few steps and tap ATTACK", "on": "hit", "by": "attacker", "is": {"kind": "fire"}, "count": 3},
 			{"text": "Release a blaze", "hint": "Hold ATTACK, then release: wider, longer, knocks harder", "on": "flare", "is": {"heavy": true}}]},
 	{"id": "les_melt", "group": "Lesson", "title": "Melt and Pour", "lesson_element": 2,
 		"subtitle": "A stone is lava that hasn't been asked properly.",
@@ -88,26 +94,26 @@ const LESSONS: Array[Dictionary] = [
 		"player": {"element": 2, "kit": {"magma": true}, "pos": Vector3(0, 0, 5)},
 		"dummies": [Vector3(0, 0, -3)], "stones": [Vector3(0, 0, 3.2), Vector3(1.4, 0, 3.8), Vector3(-1.4, 0, 3.8)],
 		"steps": [
-			{"text": "Grip a stone with Fire", "hint": "Stand close and hold the technique", "on": "control_won", "is": {"verb": "magma_grip"}, "needs": {"stones": 1}},
-			{"text": "Keep holding until it melts", "hint": "Watch the cracks: dull, orange, then liquid", "on": "transform", "is": {"to": "molten"}, "during": ["fire_tech"], "needs": {"stones": 1}},
-			{"text": "Pour the wave into the target", "hint": "Release to pour. The wave bends toward your target while it is hot", "on": "hit", "by": "attacker", "is": {"kind": "lava"}, "needs": {"stones": 1}}]},
+			{"text": "Grip a stone", "hint": "Stand close and hold the technique", "on": "control_won", "is": {"verb": "magma_grip"}, "needs": {"stones": 1}},
+			{"text": "Hold until it melts", "hint": "Watch the cracks: dull, orange, then liquid", "on": "transform", "is": {"to": "molten"}, "during": ["fire_tech"], "needs": {"stones": 1}},
+			{"text": "Pour the wave", "hint": "Release to pour. The wave bends toward your target while it is hot", "on": "hit", "by": "attacker", "is": {"kind": "lava"}, "needs": {"stones": 1}}]},
 	{"id": "les_draw", "group": "Lesson", "title": "Draw the Heat", "lesson_element": 2,
 		"subtitle": "Lava is only dangerous while it is hot. Take the heat and keep it.",
 		"objective": "FIRE technique on lava draws its heat into your reserve",
 		"player": {"element": 2, "kit": {"heat_draw": true}, "pos": Vector3(0, 0, 4)},
 		"lava": [Vector3(0, 0, -1.5)], "dummies": [Vector3(3.2, 0, 1.0)],
 		"steps": [
-			{"text": "Draw the lava until it sets", "hint": "Face the lava and hold the technique", "on": "transform", "is": {"to": "rock"}, "during": ["fire_tech"], "reserve": 60.0, "needs": {"lava": 1}},
+			{"text": "Draw until it sets", "hint": "Face the lava and hold the technique", "on": "transform", "is": {"to": "rock"}, "during": ["fire_tech"], "reserve": 60.0, "needs": {"lava": 1}},
 			{"text": "Spend the heat", "hint": "Tap ATTACK while there is heat: it pays for the flame. It fades by itself, so draw again if it runs out", "on": "flare", "is": {"from_reserve": true}, "needs": {"heat": 20.0}}]},
 	{"id": "les_air", "group": "Lesson", "title": "Air", "lesson_element": 3,
 		"subtitle": "Air rarely wins by hitting. It decides where everything else goes.",
 		"objective": "AIR: push, turn a stone around, and leave the ground",
 		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 4)},
 		"dummies": [Vector3(0, 0, 0)],
-		"launcher": {"pos": Vector3(-4, 1.5, -9), "masses": [20.0], "interval": 2.8, "delay": 6.0},
+		"launcher": {"pos": Vector3(-4, 1.5, -9), "masses": [20.0], "interval": 2.8},
 		"steps": [
 			{"text": "Push the target", "hint": "Tap ATTACK for a palm push, hold it for a cyclone", "on": "hit", "by": "attacker", "is": {"kind": "air"}},
-			{"text": "Turn a stone around", "hint": "Tap ATTACK as the stone comes into reach: light stones become yours", "on": "deflect", "count": 1},
+			{"text": "Send a stone back", "hint": "Tap ATTACK as it comes into reach: light stones fly back", "on": "deflect", "count": 1},
 			{"text": "Ride an updraft", "hint": "The technique lifts you over waves and onto ledges", "on": "updraft"}]},
 	{"id": "les_current", "group": "Lesson", "title": "Current", "lesson_element": 2,
 		"subtitle": "Lightning takes the straight line first, then every wet and metal thing it touches.",
@@ -115,8 +121,8 @@ const LESSONS: Array[Dictionary] = [
 		"player": {"element": 2, "kit": {"lightning": true}, "pos": Vector3(4.2, 0, 3.6)},
 		"dummies": [Vector3(8.5, -0.3, -1), Vector3(11.5, -0.3, 1.2)],
 		"steps": [
-			{"text": "Charge until it crackles", "hint": "Hold ATTACK: the sound changes and an aim line appears", "on": "charge_ready"},
-			{"text": "Let the pool carry the bolt", "hint": "Strike one target in the water: the other is standing in it too", "on": "conduct", "victims": 2}]},
+			{"text": "Charge a bolt", "hint": "Hold ATTACK until it crackles and an aim line appears", "on": "charge_ready"},
+			{"text": "Strike the pool", "hint": "Strike one target in the water: the other is standing in it too", "on": "conduct", "victims": 2}]},
 	{"id": "les_answers", "group": "Lesson", "title": "Four Answers", "lesson_element": -1,
 		"subtitle": "One opponent, four elements. Switch while your hands are busy.",
 		"objective": "Land a hit with every element",
@@ -215,25 +221,41 @@ static func _element(id: String, d: Dictionary) -> int:
 	return int(TRIALS[id].element) if TRIALS.has(id) else int(d.player.element)
 
 
-## The first thing not done yet that can be played, else "" (everything done).
+## What Continue leads to: the first lesson or duel not done yet, else "" (everything done). A trial on the way there, right
+## before it, comes first, once: tried or skipped, it is left to the player's own choice.
 static func next_open(progress: Progression) -> String:
+	var trials: Array[String] = []
+	var left := ""
 	for it in items(progress):
-		if it.state == "open" and it.kind != "trial":
-			return it.id
-	for it in items(progress):
-		if it.state == "open":
-			return it.id
-	return ""
+		if it.kind != "trial":
+			if it.state == "open":
+				return trials[0] if not trials.is_empty() else String(it.id)
+			trials.clear()               # behind the player: nobody is sent back
+		elif it.state == "open":
+			left = String(it.id) if left == "" else left
+			if not offered(progress, it.id):
+				trials.append(String(it.id))
+	return left
+
+
+## The trial `id` has been on the court once.
+static func offered(progress: Progression, id: String) -> bool:
+	return progress.seen.has("trial_" + id)
+
+
+static func note_offered(progress: Progression, id: String) -> void:
+	if TRIALS.has(id):
+		progress.seen["trial_" + id] = true
 
 
 ## What to offer after finishing (or leaving) `id`: the next item on the path that is open and not
 ## done, in path order, else the first open one anywhere, else "". Trials are optional but offered in
-## their place, because each one unlocks a technique for the duels that follow; leaving a trial goes
-## straight on to the item after it.
+## their place, once, because each one unlocks a technique for the duels that follow; leaving a trial
+## goes straight on to the item after it.
 static func next_after(progress: Progression, id: String) -> String:
 	var seen := false
 	for it in items(progress):
-		if seen and it.state == "open":
+		if seen and it.state == "open" and not (it.kind == "trial" and offered(progress, it.id)):
 			return it.id
 		if it.id == id.get_slice("@", 0):
 			seen = true

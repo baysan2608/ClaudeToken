@@ -180,9 +180,9 @@ func folded() -> bool:
 	return _fold_t > 0.0
 
 
-## Hints wait while the objective banner is up.
+## Hints wait while the opening line or the objective banner is up.
 func waiting() -> bool:
-	return hud != null and hud._banner_t > 0.0 and step == Step.MOVE and _alpha <= 0.0
+	return hud != null and hud.match_hud.telling() or hud != null and hud._banner_t > 0.0 and step == Step.MOVE and _alpha <= 0.0
 
 
 func _process(dt: float) -> void:

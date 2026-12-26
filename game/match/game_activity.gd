@@ -16,12 +16,17 @@ const TRIAL_INTRO_S := 4.0         # what the trial asks for, before its clock s
 const TRIAL_AGAIN_S := 2.4         # ... on another attempt
 const SKIP_TRIAL_S := 0.4
 const HANDS_S := 0.7               # the controls are back this long before anybody may act
-## A lesson step is explained on an open card and nothing is launched meanwhile; then the card folds to one line, out of
-## the way of what comes flying. It opens again for the next step, after MISSES failures and after STUCK_S of nothing.
-const READ_S := 3.0
-const READ_MIN_S := 1.0            # the right input folds it sooner, but not before this
+## A lesson step is explained on an open card and nothing is launched meanwhile. It folds to one line with the first right
+## input; in a step with something flying at the player (under_fire) also by itself, once there was time to read it. It
+## opens again for the next step, after MISSES failures, after STUCK_S of nothing, and for a tap on the line.
+const READ_S := 3.0                # never less than this
+const READ_WORD_S := 0.33          # 180 words a minute
+const READ_MIN_S := 1.0            # no input folds it before this
+const RUN_FIRST_S := 0.8           # running is the right input once it has gone on for this long
 const MISSES := 2
 const STUCK_S := 15.0
+## Steps about something that comes flying: the launcher works in these only.
+const STONE_STEPS: Array[String] = ["evaded", "block", "perfect_deflect", "deflect"]
 const FADE_LAYER := 60             # over the court, under the HUD: between rounds
 const COVER_LAYER := 105           # over HUD and controls, under title and menus: between activities
 const ATTRACT_ORBIT := Vector3(8.0, 3.4, 5.0)     # metres out (a little more on a tablet), metres up, degrees per second
@@ -57,7 +62,11 @@ var _kept_time := -1.0             # trial clock carried over a knockdown
 var _first_time := false           # this attempt unlocked the trial's technique
 var _new_best := false             # the last result beat (or set) the best time
 var _tried := ""                   # the trial attempted last
+var telling := false               # the opening line has the screen: no card, no controls, nobody acts
 var _read_t := 0.0                 # > 0: the lesson card stands open
+var _shown_t := 0.0                # ... and has for this long
+var _run_t := 0.0                  # ... with the player running
+var _device := "touch"             # the words on the card are for this one
 var _misses := 0
 var _stuck_t := 0.0
 var _health := 0.0                 # the player's, a tick ago
@@ -96,6 +105,10 @@ func _init() -> void:
 func begin(g: Game) -> void:
 	hit_stop.clear()
 	_end_slow()
+	if telling:                        # another court in the middle of the opening line: it stays behind
+		telling = false
+		g.hud.match_hud.forget()
+		g.hub.controls_visible = true
 	trial_time = maxf(0.0, _kept_time)
 	_kept_time = -1.0
 	trial_rank = 0
@@ -119,6 +132,7 @@ func begin(g: Game) -> void:
 	trial_wait_s = trial_wait
 	_tried = g.scenario_id
 	_health = g.player.health
+	_device = g.hub.last_device
 	_explain()
 	if g.ai != null:
 		g.ai.asleep = _at_rest(g)
@@ -179,7 +193,7 @@ func keep_lesson() -> void:
 func gate(g: Game, f: InputFrame) -> void:
 	if props != null:
 		props.tick(g.world, g.player, lesson.current())
-	if lesson != null and _read_t > 0.0 and _read_t < READ_S - READ_MIN_S and _right_input(g, f):
+	if lesson != null and explaining() and not telling and _right_input(g, f):
 		_read_t = 0.0
 	if _demo != null and g.opponent != null:
 		if Probe.on:
@@ -195,11 +209,16 @@ func gate(g: Game, f: InputFrame) -> void:
 	if attract:
 		return
 	if f.attack_pressed:
-		skip()
+		if telling:
+			g.hud.match_hud.hush()
+		else:
+			skip()
 
 
 ## Nobody acts: a duel outside its rounds, a trial about to start, or a finished one waiting for "next" or "retry".
 func _held_still(g: Game) -> bool:
+	if telling:
+		return true
 	if duel != null:
 		return not duel.fighting()
 	return trial_wait > 0.0 or trial_rank > 0 and g.autoplay == null
@@ -278,6 +297,11 @@ func start_epilogue(g: Game, then: Callable) -> void:
 	epilogue.ended.connect(_end_epilogue.bind(g))
 	_fade_a = 0.0
 	_draw_fade()
+
+
+## Another place to go to when the film is over.
+func after_epilogue(then: Callable) -> void:
+	_after = then
 
 
 func _end_epilogue(g: Game) -> void:
@@ -434,6 +458,7 @@ func update(g: Game, dt: float) -> void:
 ## before the round, so a thumb can already be down.
 func _dress(g: Game, dt: float) -> void:
 	g.hud.device = g.hub.last_device
+	_device = g.hub.last_device
 	g.hud.show_activity(match_info(g) if not attract else {"active": false}, trial_info(g), lesson_info(g), dt)
 	if duel != null and duel.phase == "ko" and duel.t >= MatchHud.KO_DELAY_S and not _said:
 		_said = true
@@ -454,9 +479,28 @@ func _dress(g: Game, dt: float) -> void:
 	_was_quiet = quiet
 
 
+## The first court of a new save opens with one line and nothing else on the screen. It goes by itself or with a touch; then
+## the first card, the gauges and the controls come up.
+func tell_opening(g: Game) -> void:
+	telling = true
+	g.hud.match_hud.tell(Story.text("opening"))
+	g.hub.controls_visible = false
+
+
+func told_out(g: Game) -> void:
+	telling = false
+	g.hub.controls_visible = true
+	_explain()
+
+
+## The item is finished and leads on to the next one.
+func over() -> bool:
+	return lesson != null and lesson.done() or duel != null and duel.phase == "result" or trial_rank > 0
+
+
 ## True while a duel is between rounds or a trial shows its terms or its result: Game hides the lock marker.
 func quiet_view() -> bool:
-	return attract or (duel != null and not duel.fighting()) or trial_wait > 0.0 or trial_rank > 0
+	return attract or telling or (duel != null and not duel.fighting()) or trial_wait > 0.0 or trial_rank > 0
 
 
 ## Where the two are in the picture, the fallen one with the room they need to fall and slide.
@@ -685,6 +729,8 @@ func _end_slow() -> void:
 # ------------------------------------------------------------------ lessons
 
 func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
+	if telling:
+		return
 	if lesson.done():
 		if _next_t > 0.0 and g.autoplay == null:
 			_next_t -= Sim.DT
@@ -713,20 +759,47 @@ func _lesson_tick(g: Game, evs: Array[Dictionary]) -> void:
 
 ## Opens the lesson card on the current step.
 func _explain() -> void:
-	_read_t = READ_S if lesson != null and not lesson.done() else 0.0
+	_read_t = read_time() if lesson != null and not lesson.done() else 0.0
+	_shown_t = 0.0
+	_run_t = 0.0
 	_misses = 0
 	_stuck_t = 0.0
 
 
-## True while a lesson's card stands open: launchers and partners wait.
+## How long the current step's card takes to read.
+func read_time() -> float:
+	var s := lesson.current()
+	var words := "%s %s" % [UiText.step_title(lesson.id, lesson.step, s.text), UiText.lesson_hint(lesson.id, lesson.step, s.get("hint", ""), _device)]
+	return maxf(READ_S, words.split(" ", false).size() * READ_WORD_S)
+
+
+## Something comes flying at the player in this step, or somebody does: its card can't wait for them.
+func under_fire() -> bool:
+	return lesson != null and not lesson.done() and (lesson.partner or stones_due())
+
+
+## The launcher works in the steps that need its stones.
+func stones_due() -> bool:
+	return lesson == null or STONE_STEPS.has(String(lesson.current().get("on", "")))
+
+
+## A tap on the folded line: the card once more.
+func show_card() -> void:
+	if lesson != null and not lesson.done() and not explaining():
+		_explain()
+
+
+## True while a lesson's card stands open or the opening line is told: launchers and partners wait.
 func explaining() -> bool:
-	return lesson != null and _read_t > 0.0
+	return telling or lesson != null and _read_t > 0.0
 
 
 ## When the card folds and when it comes back. It never opens over an attack that is on its way.
 func _reading(g: Game, step: Dictionary, got: String, evs: Array[Dictionary]) -> void:
-	_read_t = maxf(0.0, _read_t - Sim.DT)
-	_stuck_t += Sim.DT
+	_shown_t += Sim.DT
+	if under_fire():
+		_read_t = maxf(0.0, _read_t - Sim.DT)
+	_stuck_t = _stuck_t + Sim.DT if _read_t <= 0.0 else 0.0
 	if g.player.health < _health - 0.01:
 		_misses += 1
 	elif step.get("on", "") == "perfect_deflect" and evs.any(func(e: Dictionary) -> bool: return e.type == "block" and e.get("actor", -1) == g.player.id):
@@ -736,6 +809,7 @@ func _reading(g: Game, step: Dictionary, got: String, evs: Array[Dictionary]) ->
 		"step":
 			_explain()
 			_read_t += LessonCard.TICK_S       # the finished step stands ticked first
+			_shown_t = -LessonCard.TICK_S
 		"progress":
 			_read_t = 0.0
 			_misses = 0
@@ -747,8 +821,13 @@ func _reading(g: Game, step: Dictionary, got: String, evs: Array[Dictionary]) ->
 				_explain()
 
 
-## The player is already doing what the step is about. Running and looking around are read about first.
+## The player is already doing what the step is about.
 func _right_input(g: Game, f: InputFrame) -> bool:
+	if _shown_t < 0.0:
+		return false                # the step before still stands there, ticked
+	_run_t += Sim.DT if f.move.length() > 0.35 else 0.0
+	if _shown_t < READ_MIN_S:
+		return false
 	var q: Array = UiText.LESSON_CONTROLS[lesson.id][lesson.step]
 	if int(q[1]) >= 0 and g.player.element != int(q[1]):
 		return false
@@ -761,6 +840,8 @@ func _right_input(g: Game, f: InputFrame) -> bool:
 			return f.tech_held
 		TouchLayout.Id.EVADE:
 			return f.evade_pressed
+		TouchControls.HL_STICK:
+			return _run_t >= RUN_FIRST_S
 	return false
 
 

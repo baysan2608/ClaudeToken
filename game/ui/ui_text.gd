@@ -54,12 +54,35 @@ const TECHNIQUE_NAMES := {
 	"redirect_current": "Return the current", "glide": "Glide",
 }
 
+## The word on the technique dial: what a press would do now, per element (Sim.Element). No two elements share one: the dial
+## changes its word with the element, and the word says whose it is.
+const TECH_LABELS := [
+	{"free": "LIFT", "held": "THROW"},
+	{"free": "DRAW", "ice": "SEIZE", "held": "STREAM", "held_ice": "HURL"},
+	{"HEAT": "HEAT", "DRAW": "DRAIN", "VENT": "VENT", "held": "HEAT", "held_molten": "POUR", "none": "—"},
+	{"free": "RISE", "air": "GLIDE"},
+]
+
+## A trial's pause page: the way on without it.
+const SKIP_TO := "Skip, on to %s"
+
+## Why a move did not happen ("insufficient": what the simulation says was missing) and why a hold broke ("control_lost").
+const REFUSED := {"focus": "Not enough Focus", "water": "No water nearby", "target": "Nothing in reach", "sight": "No line of sight", "mass": "Too heavy"}
+const LOST_HOLD := {"contest": "They pulled it from your grip", "range": "Too far away to hold", "focus": "No Focus left to hold it"}
+const TOO_HEAVY := "Too heavy to control"
+const RESERVE_FULL := "Heat reserve full: vent it"
+## A technique that is not the player's yet is named by the trial that earns it.
+const EARN_IN := "Earn this in %s"
+## What the Fire technique wants to do, and the technique that takes.
+const MODE_TECHNIQUE := {"HEAT": "magma", "DRAW": "heat_draw"}
+
 ## What each lesson step is done with: [control, element]. The control glows on the touch layout; while another element
 ## is in the player's hands, the element's chip glows instead. Element -1: any.
 const LESSON_CONTROLS := {
 	"les_move": [[STICK, -1], [TouchLayout.Id.EVADE, -1], [TouchLayout.Id.EVADE, -1]],
 	"les_guard": [[TouchLayout.Id.GUARD, 0], [TouchLayout.Id.GUARD, 0]],
-	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.TECH, 0]],
+	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [NOTHING, -1],
+		[TouchLayout.Id.TECH, 0], [TouchLayout.Id.ATTACK, 1], [NOTHING, 0]],
 	"les_water": [[TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.TECH, 1], [TouchLayout.Id.ATTACK, 1]],
 	"les_ice": [[TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.TECH, 2], [TouchLayout.Id.GUARD, 1]],
 	"les_fire": [[TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 2]],
@@ -70,11 +93,12 @@ const LESSON_CONTROLS := {
 	"les_answers": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 3]],
 }
 const STICK := TouchControls.HL_STICK
+const NOTHING := TouchControls.HL_NONE
 
 ## Hints worded for the card: "lesson step" -> device -> text, "any" for all of them. The card is narrow and read in
 ## passing: two lines on a small phone. Footwork also teaches how to look around.
 const HINTS := {
-	"les_move 0": {"touch": "Drag anywhere on the left half to run. Drag on the right half to look around.",
+	"les_move 0": {"touch": "Drag on the left half to run, on the right half to look around.",
 		"keys": "W A S D to run. Arrow keys, or the middle mouse button, to look around.",
 		"pad": "{ls} to run, {rs} to look around."},
 	"les_water 1": {"any": "By the pool, hold the technique to draw, let go to throw"},
@@ -88,8 +112,8 @@ const HINTS := {
 ## The same lines for a Guard or a Technique set to tap (Settings > Assist): [which of the two, words]. Keys are "lesson
 ## step" for a hint, "lesson step title" for a step's short name, and a scenario id for an objective or a trial's "how".
 const TAP_HINTS := {
-	"les_guard 0": ["guard", "Tap GUARD: with Earth selected a wall comes up in front of you"],
-	"les_earth 2": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
+	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall in front of you"],
+	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
 	"les_ice 1": ["tech", "Switch to FIRE and tap the technique by the ice"],
 	"les_ice 2": ["guard", "WATER, then tap GUARD: the shield boils off, not you"],
@@ -175,6 +199,26 @@ static func step_title(lesson_id: String, step: int, text: String) -> String:
 static func trial_goal(id: String) -> String:
 	var line: String = TRIAL[id][0]
 	return line % int(Scenarios.get_def(id).challenge.count) if line.contains("%d") else line
+
+
+## The line for an "insufficient" event, "" for one that needs no words.
+static func refused(e: Dictionary) -> String:
+	var what := String(e.get("what", ""))
+	if what == "technique":
+		return earn_line(String(MODE_TECHNIQUE.get(e.get("mode", ""), "")))
+	return REFUSED.get(what, "")
+
+
+static func lost_hold(e: Dictionary) -> String:
+	return LOST_HOLD.get(e.get("reason", ""), "You lost your grip")
+
+
+## "Earn this in Cold Hands" for a technique some trial unlocks, else "".
+static func earn_line(technique: String) -> String:
+	for id: String in TrainingPath.TRIALS:
+		if String(Scenarios.get_def(id).challenge.unlock) == technique:
+			return EARN_IN % item_name(id)
+	return ""
 
 
 static func technique_name(id: String) -> String:

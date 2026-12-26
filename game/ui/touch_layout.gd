@@ -267,10 +267,13 @@ func inner_edge() -> float:
 
 ## Which control a touch-down at `pos` lands on (TouchLayout.Id) or NONE.
 ## The nearest control (distance / hit radius) wins. CANCEL is never returned.
-func hit_test(pos: Vector2) -> int:
+## `hidden` (1 << Id) lists controls that are not there: a touch on their place belongs to the stick or the camera.
+func hit_test(pos: Vector2, hidden: int = 0) -> int:
 	var best := NONE
 	var best_score := 1.0
 	for i in Id.CANCEL:
+		if hidden & (1 << i) != 0:
+			continue
 		var d := pos.distance_to(centers[i]) / hit_radii[i]
 		if i >= Id.ELEM_0:
 			d *= CHIP_HANDICAP

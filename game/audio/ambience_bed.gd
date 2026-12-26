@@ -30,6 +30,7 @@ var _next := {}                  # event name -> seconds
 var _streams := {}               # file -> stream, of the court that plays
 var _want := ""
 var _loading: PackedStringArray = []
+var _broken := ""                # a court with a file that cannot be read: not asked for again
 var _since_warning := 100.0
 var _trim := 0.0                 # warning and pause, dB
 var _fade := DOWN_DB             # the whole court in and out, dB
@@ -157,7 +158,7 @@ func _follow() -> void:
 		_loading.clear()
 		_take()
 		return
-	if _want == court:
+	if _want == court or _want == _broken:
 		return
 	if court != "" and _fade > DOWN_DB:
 		return                       # still fading out: never two courts in memory
@@ -167,12 +168,17 @@ func _follow() -> void:
 		ResourceLoader.load_threaded_request(path(f))
 
 
-## The files are here: put everything in its place and start it.
+## The files are here: put everything in its place and start it. Courts share files, so all of them are looked for: when
+## another court has been asked for meanwhile, the next _follow() reads what that one needs.
 func _take() -> void:
-	court = _want if _streams.has(files_of(_want)[0]) else ""
-	if court == "":
-		_streams.clear()             # asked for something else meanwhile
-		return
+	var need := files_of(_want)
+	for f in need:
+		if _streams.get(f) == null:
+			court = ""
+			_broken = _want if _streams.has_all(Array(need)) else ""
+			_streams.clear()
+			return
+	court = _want
 	var c: Dictionary = AmbiencePlaces.COURTS[court]
 	var i := 0
 	for f: String in c.beds:

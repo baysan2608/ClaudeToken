@@ -287,12 +287,18 @@ func test_lesson_card_folds_and_comes_back() -> void:
 	g.progress = _progress()
 	g.load_scenario("les_guard")
 	var a := g.activity
+	a.lesson.step = 0
+	while not GameActivity.STONE_STEPS.has(String(a.lesson.current().get("on", ""))):
+		a.lesson.step += 1
+	a._explain()
 	check(a.explaining() and g.lesson_info().reading, "a lesson begins with its card open")
 	var wait := g._launch_t
+	var words := a.read_time()
+	check(words >= GameActivity.READ_S, "it stands for at least three seconds (%.1f)" % words)
 	for i in 60:
 		_tick(g)
 	check(is_equal_approx(g._launch_t, wait), "and nothing is launched meanwhile")
-	for i in int(GameActivity.READ_S * 60.0) - 58:
+	for i in int(words * 60.0) - 58:
 		_tick(g)
 	check(not a.explaining() and g.hud.lesson_card.folded() and g._launch_t < wait, "then it folds and the launcher starts")
 	for i in GameActivity.MISSES:
@@ -329,6 +335,8 @@ func test_lesson_stones_come_in_beside_the_words() -> void:
 				g.load_scenario(id)
 				if g._launcher.is_empty():
 					continue
+				while not g.activity.stones_due():
+					g.activity.lesson.step += 1
 				var seen := 0
 				var thrown := 0
 				for i in 60 * 14:
@@ -608,7 +616,9 @@ func test_path_flows_from_the_title_to_the_first_duel() -> void:
 	check(g.title.fresh and g.title.target == "les_move" and g.scenario_id == "les_move", "first start: Play leads to Footwork, already on the court behind the title")
 	g.title.continue_requested.emit()
 	g._process(Sim.DT)
-	check(g.lesson_info().active and g.hud.visible and not g.coach.active, "the lesson teaches, the coach keeps quiet")
+	check(g.activity.telling and g.hud.visible and not g.hub.controls_visible, "one line first, and nothing beside it")
+	g.activity.told_out(g)
+	check(g.lesson_info().active and g.hub.controls_visible and not g.coach.active, "then the lesson teaches, the coach keeps quiet")
 	var order: Array[String] = [g.scenario_id]
 	g.activity.lesson.step = 2
 	g.world.emit("evaded", {"actor": g.player.id})
@@ -908,7 +918,9 @@ func test_continue_target() -> void:
 		check_eq(g.next_up(), q[1], "a save that reached '%s' goes on there" % q[0])
 	# A trial left out does not hold the path up.
 	g.progress = _progress("stone_rain")
-	check_eq(g.next_up(), "duel_mason", "trials are offered, never in the way")
+	check_eq(g.next_up(), "stone_rain", "a trial is offered in its place")
+	TrainingPath.note_offered(g.progress, "stone_rain")
+	check_eq(g.next_up(), "duel_mason", "once, and never in the way")
 
 
 # --- about, settings, art ------------------------------------------------------------------------------------------------------------

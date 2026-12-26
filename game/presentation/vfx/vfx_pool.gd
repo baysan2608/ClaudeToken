@@ -29,6 +29,8 @@ signal warmed
 const COMPILE_BUDGET_MS: int = 3500
 ## At the first start the title is up and nobody waits for the cover: nothing should be left over for the first fight.
 const PATIENT_BUDGET_MS: int = 21000
+## Somebody has pressed Play and waits (hurry): this much longer at most.
+const HURRY_BUDGET_MS: int = 2500
 ## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
 const CAPTURE_BUDGET_MS: int = 12000
 
@@ -38,6 +40,9 @@ var host: Node = null
 var warming: bool = false
 ## Set while the launch sheet is up (Game._launch): prewarm() may take PATIENT_BUDGET_MS.
 var patient: bool = false
+## What the cover says it is waiting for, once it has stood for WarmCover.AFTER_S ("" = only the line).
+var cover_name: String = ""
+var _until: int = 0              # Time.get_ticks_msec() at which warming up ends, done or not
 
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
@@ -146,6 +151,12 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 	warmed.emit()
 
 
+## Somebody waits now: what is not compiled within HURRY_BUDGET_MS compiles in the background.
+func hurry() -> void:
+	patient = false
+	_until = mini(_until, Time.get_ticks_msec() + HURRY_BUDGET_MS)
+
+
 func _warm_cpu(at: Vector3, frames: int) -> void:
 	for v in VfxMesh.ROCK_VARIANTS:
 		VfxMesh.rock_hull(v)
@@ -188,13 +199,13 @@ func _warm_gpu(blocking: bool) -> void:
 	var cover: WarmCover = null
 	var host_mode: Node.ProcessMode = host.process_mode if host != null else Node.PROCESS_MODE_INHERIT
 	if not blocking:
-		cover = WarmCover.new()
+		cover = WarmCover.new(cover_name)
 		tree.root.add_child.call_deferred(cover)
 		await tree.process_frame          # let the game place its camera and fighters once
 		await tree.process_frame
 		if host != null:
 			host.process_mode = Node.PROCESS_MODE_DISABLED
-	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else (PATIENT_BUDGET_MS if patient else COMPILE_BUDGET_MS))
+	_until = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else (PATIENT_BUDGET_MS if patient else COMPILE_BUDGET_MS))
 	process_mode = Node.PROCESS_MODE_DISABLED      # nothing may finish and hide before it has been drawn
 	VfxMaterials.steady_sunlight(tree.root)
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -206,11 +217,16 @@ func _warm_gpu(blocking: bool) -> void:
 	for v in VfxMesh.ROCK_VARIANTS:                       # rest poses of every sculpt, or the first stone of each kind would cost a frame
 		VfxMesh.rock_hull(v)
 		if not blocking:
+			cover.progress = 0.2 * (v + 1) / VfxMesh.ROCK_VARIANTS
 			await tree.process_frame
+	var made: int = 0
 	for key in _types.keys():
+		made += 1
+		if cover != null:
+			cover.progress = lerpf(0.2, 0.65, float(made) / _types.size())
 		if not (key is String):
 			continue
-		if not blocking and Time.get_ticks_msec() > until:
+		if not blocking and Time.get_ticks_msec() > _until:
 			break                             # a very slow start: play now, the rest compiles on first use
 		nodes.append(_warm_one(key, at))
 		if not blocking:                      # one effect per frame: its first draw compiles its pipelines
@@ -242,15 +258,17 @@ func _warm_gpu(blocking: bool) -> void:
 		l.visible = false
 		l.queue_free()
 	# Pipeline variants compile as low priority tasks of the engine's worker pool, in order: once tasks queued behind them have run, they are done.
+	var waits: int = Time.get_ticks_msec()
 	for _round in 2:
 		var ids: Array[int] = []
 		for _i in maxi(OS.get_processor_count(), 1):
 			ids.append(WorkerThreadPool.add_task(OS.delay_msec.bind(4), false, "vfx pipeline barrier"))
 		for id in ids:
-			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < until:
+			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < _until:
 				if blocking:
 					OS.delay_msec(1)
-				else:
+				else:                 # nothing to count in here: the line runs towards the end of the time allowed
+					cover.progress = lerpf(0.65, 1.0, float(Time.get_ticks_msec() - waits) / maxi(_until - waits, 1))
 					await tree.process_frame
 			if WorkerThreadPool.is_task_completed(id):
 				WorkerThreadPool.wait_for_task_completion(id)
@@ -265,14 +283,22 @@ func _warm_gpu(blocking: bool) -> void:
 		cover.leave()
 
 
-## Plain cover over the court, HUD and touch controls while the pipelines compile: the colour of the opening fade, no text, swallows
-## taps, fades out in a third of a second.
+## Plain cover over the court, HUD and touch controls while the pipelines compile: the colour of the opening fade, swallows taps, fades
+## out in a third of a second. When it has stood for AFTER_S it says what is coming, over the same thin line as at the start.
 class WarmCover extends CanvasLayer:
 	const FADE: float = 0.35
+	const AFTER_S: float = 0.4
+	## 0..1 of what is to be done.
+	var progress: float = 0.0
+	var _shown: float = 0.0
+	var _says := Control.new()
+	var _what: String = ""
+	var _born: int = Time.get_ticks_msec()
 	var _r := ColorRect.new()
 	var _f: float = -1.0
 
-	func _init() -> void:
+	func _init(what: String = "") -> void:
+		_what = what.to_upper()
 		name = "WarmCover"
 		layer = 110
 		process_mode = Node.PROCESS_MODE_ALWAYS
@@ -280,16 +306,34 @@ class WarmCover extends CanvasLayer:
 		_r.mouse_filter = Control.MOUSE_FILTER_STOP
 		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(_r)
+		_says.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_says.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_says.modulate.a = 0.0
+		_says.draw.connect(_draw_line)
+		_r.add_child(_says)
+
+	func _draw_line() -> void:
+		LaunchLoader.draw_progress(_says, _shown, _what)
 
 	func leave() -> void:
+		progress = 1.0
 		_f = 0.0
 		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(dt: float) -> void:
+		# On a slow device the time allowed runs out before the work does: the line then follows the time.
+		var spent := minf(float(Time.get_ticks_msec() - _born) / COMPILE_BUDGET_MS, 0.95)
+		_shown = maxf(_shown, lerpf(_shown, clampf(maxf(progress, spent), 0.0, 1.0), 1.0 - exp(-10.0 * dt)))
 		if _f < 0.0:
+			var late := (Time.get_ticks_msec() - _born) / 1000.0 - AFTER_S      # by the clock: frames are long in here
+			if late > 0.0:
+				_says.modulate.a = minf(late / 0.25, 1.0)
+				_says.queue_redraw()
 			return
 		_f += minf(dt, 0.1) / FADE
 		_r.color.a = 1.0 - smoothstep(0.0, 1.0, _f)
+		_says.modulate.a = minf(_says.modulate.a, _r.color.a)
+		_says.queue_redraw()
 		if _f >= 1.0:
 			queue_free()
 

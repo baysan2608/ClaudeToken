@@ -14,6 +14,7 @@ signal ui_sound(sound: String)
 const NAME := "FOURFOLD"
 const TRACK := 0.16              # letter spacing, share of the type size
 const BLEND_S := 0.9
+const STILL_S := 0.15
 const COVER_S := 0.34            # live: Game covers the picture within this time and changes the court behind it
 ## A command line that names what to play or record goes straight there.
 const SCRIPTED: Array[String] = ["--autoplay", "--scenario", "--player=", "--shots=", "--duel="]
@@ -52,6 +53,11 @@ var settings: GameSettings
 ## Where the primary button leads (scenario id), and whether this is the very first start. Set with retarget().
 var target := ""
 var fresh := false
+## Play was pressed while the court is still being loaded: the item it leads to. `loaded` (0..1, set by Game) is how far that is.
+var waiting := ""
+var loaded := 0.0
+var _shown := 0.0
+var _still := 0.0                # s until the layout follows a change of size, 0 = it has
 ## A demonstration duel runs behind this screen.
 var live := false
 ## Words over the buttons (UiText.SAVE_NOTE), or "".
@@ -115,6 +121,12 @@ func retarget(id: String, first_start: bool) -> void:
 		_build()
 
 
+## The press is answered at once: the button says so and shows how far the loading is, everything else steps back.
+func hold(id: String) -> void:
+	waiting = id
+	_build()
+
+
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -126,7 +138,12 @@ func _ready() -> void:
 	if settings == null:
 		settings = GameSettings.current()
 	_build()
-	get_viewport().size_changed.connect(_build)
+	get_viewport().size_changed.connect(rebuild_soon)
+
+
+## The window or its safe area changed: a new layout once it has kept its size for STILL_S. A drag changes it every frame.
+func rebuild_soon() -> void:
+	_still = STILL_S
 
 
 func is_leaving() -> bool:
@@ -469,13 +486,13 @@ func _build() -> void:
 	add_child(_box)
 	if note != "":
 		_box.add_child(MenuWidgets.label(note, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.WARN))
-	_add("Play" if fresh else "Continue", UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
+	var go := _add("Loading" if waiting != "" else ("Play" if fresh else "Continue"), UiStyle.Glyph.PLAY, row, true, func() -> void: continue_requested.emit())
 	_add("Training Path", UiStyle.Glyph.PATH, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PATH))
 	_add("Practice", UiStyle.Glyph.GRID, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.PRACTICE))
 	_add("Settings", UiStyle.Glyph.SETTINGS, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.SETTINGS))
 	# The last row holds two: six rows of their own would crowd the name off a phone.
 	var controls := _add("Controls", UiStyle.Glyph.STICK, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.CONTROLS))
-	var look := _add("Look", UiStyle.Glyph.EMBLEM, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.LOOK))
+	var look := _add("Colours", UiStyle.Glyph.EMBLEM, row, false, func() -> void: page_requested.emit(SettingsPanel.Page.LOOK))
 	var pair_row := MenuWidgets.hbox(0.8 * _u)
 	_box.add_child(pair_row)
 	for b: Button in [controls, look]:
@@ -501,6 +518,8 @@ func _build() -> void:
 				SettingsPanel.jump = "assist"
 				page_requested.emit(SettingsPanel.Page.SETTINGS))
 		add_child(ease_line)
+	if waiting != "":
+		_show_waiting(go)
 	_box.size = _box.get_combined_minimum_size()
 	_box.position.y = _rect.end.y - _box.size.y - 1.0 * _u
 	_measure_heading()
@@ -508,6 +527,31 @@ func _build() -> void:
 		_place_ease_line()
 	grab_default_focus()
 	queue_redraw()
+
+
+## The pressed button stays as bright as it was and carries the line; the others cannot be pressed and look it.
+func _show_waiting(go: Button) -> void:
+	go.disabled = true
+	go.add_theme_stylebox_override("disabled", go.get_theme_stylebox("normal"))
+	go.add_theme_color_override("font_disabled_color", UiStyle.INK_DARK)
+	go.add_theme_color_override("icon_disabled_color", UiStyle.INK_DARK)
+	var line := Control.new()
+	line.name = "Loaded"
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	line.draw.connect(func() -> void:
+		var h := maxf(2.0, roundf(0.7 * _u))
+		var x := 2.6 * _u
+		var w := line.size.x - 2.0 * x
+		var y := line.size.y - h - roundf(0.7 * _u)
+		line.draw_rect(Rect2(x, y, w, h), Color(UiStyle.INK_DARK, 0.22))
+		line.draw_rect(Rect2(x, y, roundf(w * clampf(maxf(_shown, 0.02), 0.0, 1.0)), h), Color(UiStyle.INK_DARK, 0.9)))
+	go.add_child(line)
+	for b in _buttons.slice(1) + ([ease_line] if ease_line != null else []):
+		b.disabled = true
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.modulate.a = 0.38
+		b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))      # only fainter, no box of its own
 
 
 ## Plain corner text: bottom right when it clears the column, else top right, above the name or beside it (in two lines
@@ -549,7 +593,7 @@ func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable)
 			on_press.call())
 	if primary and target != "":
 		# "CONTINUE" with what it leads to on the same line.
-		var l := MenuWidgets.label(UiText.up_next(target), UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), Color(UiStyle.INK_DARK, 0.85))
+		var l := MenuWidgets.label(UiText.up_next(waiting if waiting != "" else target), UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), Color(UiStyle.INK_DARK, 0.85))
 		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		l.offset_right = -2.6 * _u
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -569,7 +613,17 @@ func _input(event: InputEvent) -> void:
 		MenuWidgets.note_device(event)
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if _still > 0.0:
+		_still -= dt
+		if _still <= 0.0:
+			_still = 0.0
+			_build()
+	_shown = maxf(_shown, lerpf(_shown, loaded, 1.0 - exp(-10.0 * dt)))
+	if waiting != "" and not _buttons.is_empty():
+		var line := _buttons[0].get_node_or_null("Loaded") as Control
+		if line != null:
+			line.queue_redraw()
 	if not _leaving and not settings.reduced_motion and _t < 1.5:
 		queue_redraw()
 

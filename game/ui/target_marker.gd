@@ -14,6 +14,8 @@ const TABLET_FROM_MM := 100.0        # screen height
 ## Narrowest they get (half width, mm), and a standing fighter's width as a share of its height.
 const MIN_WIDTH_MM := 1.5
 const FIGHTER_ASPECT := 0.56
+## While the brackets are on a stone, the locked rival keeps a pair this strong.
+const FAINT := 0.38
 
 ## Whose cards and controls the label keeps clear of.
 var hud: Hud
@@ -26,6 +28,9 @@ var _shown_half := -1.0
 var _aspect := 1.0           # width / height
 var _alpha := 0.0
 var _label := ""
+var _rival_pos := Vector2.INF     # the locked rival while the brackets are elsewhere
+var _rival_half := 0.0
+var _rival_a := 0.0
 
 
 func _init() -> void:
@@ -66,6 +71,16 @@ func set_target(pos: Variant, label: Variant = null, half: float = -1.0, aspect:
 	queue_redraw()
 
 
+## The locked rival, framed faintly while the marker is on something else; null: nobody, or the marker has them.
+func set_rival(pos: Variant, half: float) -> void:
+	if pos is Vector2:
+		_rival_pos = pos
+		_rival_half = half
+	elif _rival_pos.is_finite():
+		_rival_pos = Vector2.INF
+		queue_redraw()
+
+
 func set_label(label: String) -> void:
 	_label = label
 	queue_redraw()
@@ -91,7 +106,11 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(_shown_half, _half):
 			_shown_half = _half if _half < 0.0 or _shown_half < 0.0 else lerpf(_shown_half, _half, k)
 			changed = true
-	if changed:
+	var rival := FAINT if _rival_pos.is_finite() else 0.0
+	if _rival_a != rival:
+		_rival_a = rival if reduced or rival == 0.0 else move_toward(_rival_a, rival, delta * 3.0)
+		changed = true
+	if changed or _rival_a > 0.0:
 		queue_redraw()
 
 
@@ -108,10 +127,21 @@ func bracket_half() -> float:
 
 ## Where the brackets are drawn: around the target, kept on screen.
 func bracket_rect() -> Rect2:
+	return _around(_shown_pos, bracket_half(), _aspect)
+
+
+## Where the locked rival's faint brackets are drawn, an empty rect when there are none.
+func rival_rect() -> Rect2:
+	if not _rival_pos.is_finite():
+		return Rect2()
+	var u := Hud.hud_unit(get_viewport())
+	return _around(_rival_pos, clampf(_rival_half * 1.12, MIN_MM * u, max_mm() * u), FIGHTER_ASPECT)
+
+
+func _around(at: Vector2, h: float, aspect: float) -> Rect2:
 	var vp := get_viewport_rect().size
-	var h := bracket_half()
-	var r := Vector2(minf(h, maxf(h * _aspect, MIN_WIDTH_MM * Hud.hud_unit(get_viewport()))), h)
-	return Rect2(_shown_pos.clamp(r, vp - r) - r, r * 2.0)
+	var r := Vector2(minf(h, maxf(h * aspect, MIN_WIDTH_MM * Hud.hud_unit(get_viewport()))), h)
+	return Rect2(at.clamp(r, vp - r) - r, r * 2.0)
 
 
 ## Where the label goes: above the brackets, else below or beside them, else an empty rect (hidden).
@@ -132,11 +162,15 @@ func label_rect() -> Rect2:
 
 
 func _draw() -> void:
+	var u := Hud.hud_unit(get_viewport())
+	var w := maxf(2.0, 0.34 * u)
+	if _rival_a > 0.01 and _rival_pos.is_finite():
+		var q := rival_rect()
+		_brackets(q.grow(0.10 * u), w + 0.20 * u, Color(0.03, 0.035, 0.045, 0.6 * _rival_a))
+		_brackets(q, w, Color(1.0, 0.94, 0.80, _rival_a))
 	if _alpha <= 0.01:
 		return
-	var u := Hud.hud_unit(get_viewport())
 	var b := bracket_rect()
-	var w := maxf(2.0, 0.34 * u)
 	_brackets(b.grow(0.14 * u), w + 0.28 * u, Color(0.03, 0.035, 0.045, 0.50 * _alpha))
 	_brackets(b, w, Color(1.0, 0.94, 0.80, 0.92 * _alpha))
 	var l := label_rect()

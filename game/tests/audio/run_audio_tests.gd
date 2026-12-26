@@ -1339,6 +1339,38 @@ func test_the_air_follows_the_court_and_steps_back() -> void:
 	_done(d)
 
 
+## Courts share files (a spout, a flame). A read that ends after another court was asked for must not start that one in part.
+func test_a_court_sounds_only_when_all_its_files_are_there() -> void:
+	var a := AmbienceBed.new()
+	root.add_child(a)
+	a.on = true
+	for from: String in AmbiencePlaces.COURTS:
+		for to: String in AmbiencePlaces.COURTS:
+			if from == to:
+				continue
+			a._stop_all()
+			for f in AmbienceBed.files_of(from):
+				a._streams[f] = load(AmbienceBed.path(f))
+			a._want = to
+			a._take()
+			var whole := true
+			for f in AmbienceBed.files_of(to):
+				whole = whole and AmbienceBed.files_of(from).has(f)
+			t.check((a.court == to) == whole and (a.court == "") == not whole, "%s asked for with the files of %s: %s" % [to, from, a.court if a.court != "" else "silent"])
+			var silent := 0
+			for i in a.emitters.size():
+				silent += 1 if a.court != "" and i < (AmbiencePlaces.COURTS[a.court].places as Array).size() and a.emitters[i].stream == null else 0
+			t.check(silent == 0, "and no place without its sound")
+	# And then it is read after all.
+	a._stop_all()
+	var step := func() -> bool:
+		a.update(0.05)
+		return a.court == a._want
+	t.check(await _until(step, PATIENCE), "%s is read next" % a._want)
+	a.set_on(false)
+	a.free()
+
+
 ## Thunder starts slowly and stays dark; the lightning warning is quick and bright (also measured by check_masking.py).
 func test_thunder_is_no_warning() -> void:
 	for k in 3:
@@ -1498,6 +1530,22 @@ func test_the_game_tells_the_score_where_it_is() -> void:
 	await process_frame
 	look.call()
 	t.check(d.music.place == "court" and d.music.mood == "" and d.ambient._want == "lab", "the sandbox is the first court at dusk")
+	# Free practice may stand on any court in any light: what is heard is what is seen, not what the scenario names.
+	var heard := {}
+	for arena: String in ArenaView.LIGHTS:
+		for theme in ArenaView.themes_for(arena):
+			g.settings.court = arena
+			g.settings.light = theme
+			g.load_scenario("spar")
+			await process_frame
+			look.call()
+			var key := "%s/%s" % [arena, theme]
+			t.check(g.world.arena.id == arena and String(g.arena_view.theme) == theme, "free practice on %s" % key)
+			t.check(d.ambient._want == AmbiencePlaces.court(arena, theme), "%s sounds like %s" % [key, d.ambient._want])
+			t.check((d.music.mood == "storm") == (theme == "storm"), "%s: its score is %s" % [key, d.music.mood if d.music.mood != "" else "calm"])
+			heard[d.ambient._want] = true
+	for c: String in AmbiencePlaces.COURTS:
+		t.check(heard.has(c), "%s can be heard" % c)
 	var duel := DuelMatch.new()
 	t.check(mo.result_stinger(duel) == "defeat", "a lost duel")
 	duel.wins_player = DuelMatch.ROUNDS_TO_WIN

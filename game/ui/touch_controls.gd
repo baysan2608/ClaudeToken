@@ -44,6 +44,10 @@ const PAUSE_RELEASE_SLACK := 1.8
 const FOCUS_SHOWN := 0.30
 ## An element chip over the locked rival or the marked stone fades to this much of its opacity.
 const CHIP_VEIL := 0.35
+## How far the glowing ring around the resting stick reaches, in stick radii.
+const GHOST_REACH := 1.06
+## A control that has just been taught glows for this long, three slow pulses.
+const NEW_S := 2.7
 ## `highlight` values besides TouchLayout.Id: nothing, or the movement stick.
 const HL_NONE := -1
 const HL_STICK := -2
@@ -58,6 +62,14 @@ var ghost_veiled := false:
 		if v != ghost_veiled:
 			ghost_veiled = v
 			queue_redraw()
+## The resting stick (sketch and glowing ring) is drawn below this height: a card stands above it. Drawing only.
+var ghost_top := 0.0:
+	set(v):
+		if absf(v - ghost_top) > 0.5:
+			ghost_top = v
+			queue_redraw()
+## Sees every touch before the controls do (Hud.tapped); true = it is used up.
+var first_look := Callable()
 ## Control the coach is pointing at (TouchLayout.Id, HL_STICK or HL_NONE). Drawing only.
 var highlight: int = HL_NONE:
 	set(v):
@@ -127,6 +139,7 @@ var _ctx_available := true
 var _ctx_holding := false
 var _ctx_focus := 1.0            # 0..1, in 1/50 steps
 var _ctx_stunned := false
+var _ctx_hidden := 0             # controls a new player has not come to yet, 1 << TouchLayout.Id (TaughtControls)
 var _ctx_target := Vector2.INF   # what the marker frames, on screen (INF = nothing) ...
 var _ctx_target_half := Vector2.ZERO         # ... and its half size there
 var _ctx_rival := Vector2.INF    # the locked opponent, which may be standing elsewhere
@@ -140,6 +153,7 @@ var _attack_sent := false        # this hold's press has reached the sim (fill_f
 var _vis_press := PackedFloat32Array()
 var _chip_flash := PackedFloat32Array()
 var _chip_veil := PackedFloat32Array()
+var _new := PackedFloat32Array()            # seconds of glow left for a control that has just appeared
 var _cancel_alpha := 0.0
 var _cancel_near := 0.0
 var _attack_t := 0.0
@@ -160,6 +174,7 @@ func _init() -> void:
 	_vis_press.resize(TouchLayout.COUNT)
 	_chip_flash.resize(UiStyle.ELEMENT_COUNT)
 	_chip_veil.resize(UiStyle.ELEMENT_COUNT)
+	_new.resize(TouchLayout.COUNT)
 
 
 func _ready() -> void:
@@ -266,6 +281,16 @@ func set_context(ctx: Dictionary) -> bool:
 		var st := bool(ctx["stunned"])
 		changed = changed or st != _ctx_stunned
 		_ctx_stunned = st
+	if ctx.has("hidden_controls"):
+		var hid := int(ctx["hidden_controls"])
+		if hid != _ctx_hidden:
+			for i in TouchLayout.COUNT:
+				if _ctx_hidden & ~hid & (1 << i) != 0:
+					_new[i] = NEW_S
+				elif hid & (1 << i) != 0:
+					_new[i] = 0.0
+			_ctx_hidden = hid
+			changed = true
 	if ctx.has("target_screen_pos"):
 		# No redraw by itself: _process fades the chips when one covers or uncovers the target.
 		_ctx_target = ctx["target_screen_pos"] if ctx["target_screen_pos"] is Vector2 else Vector2.INF
@@ -300,7 +325,7 @@ func live_shapes() -> Array:
 
 ## True while element chip `e` lies over the locked rival or over the stone that is marked.
 func chip_covers_target(e: int) -> bool:
-	return _chip_over(e, _ctx_rival, _ctx_rival_half) or _chip_over(e, _ctx_target, _ctx_target_half)
+	return is_there(TouchLayout.Id.ELEM_0 + e) and ( _chip_over(e, _ctx_rival, _ctx_rival_half) or _chip_over(e, _ctx_target, _ctx_target_half))
 
 
 func _chip_over(e: int, at: Vector2, half: Vector2) -> bool:
@@ -308,6 +333,11 @@ func _chip_over(e: int, at: Vector2, half: Vector2) -> bool:
 		return false
 	var c := _layout.centers[TouchLayout.Id.ELEM_0 + e]
 	return c.distance_to(c.clamp(at - half, at + half)) < _layout.radii[TouchLayout.Id.ELEM_0 + e]
+
+
+## False while a new player has not been shown control `id` (TouchLayout.Id) yet.
+func is_there(id: int) -> bool:
+	return _ctx_hidden & (1 << id) == 0
 
 
 func is_element_unlocked(e: int) -> bool:
@@ -490,6 +520,9 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if event is InputEventScreenTouch and first_look.is_valid() and first_look.call(event):
+		_mark_handled()
+		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
@@ -532,6 +565,10 @@ func _process(delta: float) -> void:
 				dirty = true
 		elif p > 0.0:
 			_vis_press[i] = 0.0 if reduced else maxf(0.0, p - delta * 7.0)
+			dirty = true
+	for i in TouchLayout.COUNT:
+		if _new[i] > 0.0 and is_visible_in_tree():
+			_new[i] = maxf(0.0, _new[i] - delta)
 			dirty = true
 	for e in UiStyle.ELEMENT_COUNT:
 		if _chip_flash[e] > 0.0:
@@ -591,7 +628,7 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 		_cancel_technique()
 		_role[idx] = ROLE_DEAD
 		return
-	var hit := _layout.hit_test(pos)
+	var hit := _layout.hit_test(pos, _ctx_hidden)
 	if hit != TouchLayout.NONE:
 		_press_button(idx, hit, pos)
 	elif _layout.is_stick_side(pos):
@@ -833,6 +870,9 @@ func _draw() -> void:
 	_draw_stick(op)
 	_draw_camera_touch(op)
 	var chip_dim := 0.35 if tech_live else 1.0
+	for i in TouchLayout.COUNT:
+		if _new[i] > 0.0:
+			_draw_new(i)
 	for e in UiStyle.ELEMENT_COUNT:
 		_draw_chip(e, op * chip_dim * lerpf(1.0, CHIP_VEIL, _chip_veil[e]))
 	var ready := 0.45 if _ctx_stunned else 1.0
@@ -855,13 +895,21 @@ func _label_px() -> int:
 	return UiStyle.type_px(UiStyle.T_CAPTION, _layout.ppm)
 
 
+## Middle of the resting stick: at its place, or lower when a card reaches down there, and never off the screen.
+func ghost_center() -> Vector2:
+	var c := _layout.stick_ghost
+	var lowest := maxf(c.y, _layout.viewport_size.y - _layout.stick_radius * GHOST_REACH)
+	c.y = clampf(ghost_top + _layout.stick_radius * GHOST_REACH, c.y, lowest)
+	return c
+
+
 func _draw_stick(op: float) -> void:
 	var r := _layout.stick_radius
 	# Resting ghost, always faintly there so the left thumb finds its zone.
-	if _stick_finger == -1 and not (ghost_veiled and highlight != HL_STICK):
+	if _stick_finger == -1 and not ghost_veiled:
 		var hint := op * 0.42 * (1.0 - _stick_alpha)
 		if hint > 0.01:
-			var gc := _layout.stick_ghost
+			var gc := ghost_center()
 			UiArt.round_part(self, UiArt.DISH, gc, r * 0.92, Color(1, 1, 1, hint * 0.55), UiArt.DISH_R)
 			UiArt.round_part(self, UiArt.HALO, gc, r * 0.92, Color(UiStyle.INK, hint * 0.8), UiArt.DISH_R)
 			UiArt.glyph(self, UiStyle.Glyph.STICK, gc, r * 0.40, Color(UiStyle.INK, hint * 1.3))
@@ -883,6 +931,9 @@ func _draw_camera_touch(op: float) -> void:
 
 ## One round control: dial, glyph, optional label. `ready` < 1 dims a control that cannot act right now.
 func _draw_dial(id: int, glyph: int, label: String, op: float, ready: float) -> void:
+	if not is_there(id):
+		return
+	op *= _come(id)
 	var c := _layout.centers[id]
 	var p := _vis_press[id]
 	var r := _layout.radii[id] * _press_scale(p)
@@ -897,6 +948,25 @@ func _draw_dial(id: int, glyph: int, label: String, op: float, ready: float) -> 
 	else:
 		UiStyle.draw_glyph(self, glyph, c - Vector2(0, r * 0.20), r * 0.36, ink, 0.4)
 		_draw_label(label, c + Vector2(0, r * 0.62), ink, r * 1.72)
+
+
+## 0..1 while a new control fades in.
+func _come(id: int) -> float:
+	return 1.0 if _new[id] <= 0.0 or settings != null and settings.reduced_motion else clampf((NEW_S - _new[id]) / 0.35, 0.0, 1.0)
+
+
+## Light around a control that was not there before: soft pulses that grow weaker (a steady rim with reduced motion).
+func _draw_new(id: int) -> void:
+	var c := _layout.centers[id]
+	var r := _layout.radii[id]
+	var left := _new[id] / NEW_S
+	var warm := Color(1.0, 0.93, 0.74)
+	if settings != null and settings.reduced_motion:
+		UiArt.round_part(self, UiArt.HALO, c, r * 1.10, Color(warm, minf(1.0, left * 4.0)), UiArt.DISH_R)
+		return
+	var k := 0.5 - 0.5 * cos((1.0 - left) * TAU * 3.0)
+	UiArt.round_part(self, UiArt.GLOW, c, r * (1.25 + 0.35 * k), Color(warm, 0.75 * k * minf(1.0, left * 1.6)), 0.62)
+	UiArt.round_part(self, UiArt.HALO, c, r * (1.06 + 0.12 * k), Color(warm, (0.35 + 0.65 * k) * minf(1.0, left * 2.5)), UiArt.DISH_R)
 
 
 func _press_scale(p: float) -> float:
@@ -925,6 +995,9 @@ func _draw_charge_ring() -> void:
 
 func _draw_technique(op: float) -> void:
 	var id := TouchLayout.Id.TECH
+	if not is_there(id):
+		return
+	op *= _come(id)
 	var c := _layout.centers[id]
 	var p := _vis_press[id]
 	var r := _layout.radii[id] * _press_scale(p)
@@ -955,6 +1028,9 @@ func _draw_technique(op: float) -> void:
 ## Element chips. Selected = filled with the element colour, dark glyph. Locked = padlock, dimmed.
 func _draw_chip(e: int, op: float) -> void:
 	var id := TouchLayout.Id.ELEM_0 + e
+	if not is_there(id):
+		return
+	op *= _come(id)
 	var c := _layout.centers[id]
 	var p := maxf(_vis_press[id], _chip_flash[e] * 0.7)
 	var r := _layout.radii[id] * _press_scale(_vis_press[id])
@@ -994,13 +1070,13 @@ func _draw_highlight() -> void:
 	var c := Vector2.ZERO
 	var r := 0.0
 	if highlight == HL_STICK:
-		c = _layout.stick_ghost
-		r = _layout.stick_radius * 0.95
+		c = ghost_center()
+		r = _layout.stick_radius * 0.92
 		if _stick_finger != -1:
 			return
 	elif highlight >= 0 and highlight < TouchLayout.COUNT:
 		c = _layout.centers[highlight]
-		r = _layout.radii[highlight] * 1.06
+		r = _layout.radii[highlight] * (1.26 if highlight >= TouchLayout.Id.ELEM_0 and highlight <= TouchLayout.Id.ELEM_3 else 1.06)      # the chips are small, and coloured themselves
 	else:
 		return
 	UiArt.round_part(self, UiArt.HALO, c, r * (1.0 + 0.10 * k), Color(1.0, 0.93, 0.74, 0.55 + 0.45 * k), UiArt.DISH_R)

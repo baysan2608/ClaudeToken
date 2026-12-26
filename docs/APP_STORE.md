@@ -14,6 +14,7 @@ remaining steps when something is missing. Tested on Linux with stand-ins for th
 | Xcode project | `tools/scripts/export_ios.sh <TEAM_ID> release` writes `build/ios/Fourfold.xcodeproj` (iPhone and iPad, landscape, iOS 17 or later, A12 or newer) |
 | Check of what is exported | `tools/scripts/check_export.py` (Linux or Mac): launch picture, icons, Info.plist, privacy manifest, no tests or tools in the pack |
 | Launch | No engine logo. One plain colour (`#17191F`) from the launch picture to the title; the title is there before the court is loaded |
+| Test tools | The rows "Debug overlay" and "Dev tools" in Settings exist only in debug builds and builds with the feature `testlab`; a release has neither |
 | Shaders | Baked into the pack by a Mac export (A14 and newer); the script stops in release mode when they are missing |
 | Icon | light, dark and tinted, `tools/icon/render_icon.py`; for a layered icon see step 7 |
 | Info.plist | Action games, Game Mode, extended gamepad, full screen, no non-exempt encryption |

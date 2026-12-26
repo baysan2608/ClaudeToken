@@ -7,11 +7,11 @@ were changed by feel are in `TUNING_LOG.md`.
 
 Learn one idea by doing it, use it against somebody who is good at that idea, get a medal, open the next chapter.
 
-1. **Lesson** (20 to 60 s): two or three steps, each checked from what happens in the simulation. No timer, no fail state,
+1. **Lesson** (20 to 60 s): two or three steps (Stone, the first with a target: eight short ones), each checked from what happens in the simulation. No timer, no fail state,
    and no dead end: a step that needs a stone, water, lava or heat gets it back when it is used up (`LessonProps`).
 2. **Trial** (optional): one of the lab's mastery challenges against the clock. Unlocks a technique for the player's own kit.
-   The path offers it in its place in the list; it never blocks a chapter, and the practice menu's "Continue" and the
-   result's "Next" both lead past it. The clock starts at once, keeps running over a knockdown, and stops at the goal.
+   The path offers it once, right before the duel it stands in front of (`TrainingPath.next_open`, remembered in `Progression.seen`); it never
+   blocks a chapter, its pause page has "Skip", and from then on "Continue" and "Next" both lead past it. The clock starts at once, keeps running over a knockdown, and stops at the goal.
 3. **Duel**: best of three against a rival who lives by the chapter's idea. Winning opens the next chapter.
 
 4. **The Gauntlet**: all five rivals on one life. Opens with the first win over Mason and is what "Continue" and the last duel's "Next"
@@ -101,12 +101,31 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
 (version 2) adds items, medals, best times and difficulty. Broken values fall back one by one.
 
+## The first ten minutes
+
+- **One thing at a time.** The opening line stands alone; the lesson card comes when it has gone, and nothing is
+  thrown before the card has folded. The card folds to a line that reopens at a tap.
+- **Controls as they are taught** (`TaughtControls.TAUGHT`): in the first chapter's lessons a control that is still to come is neither drawn nor
+  listening. It glows when it arrives. `Progression.seen` keeps what has been shown (`control_<id>`); a won duel, lab mode, Practice and
+  duels show everything.
+- **Stone** (`les_earth`) teaches the gauges as well: topple the target (Balance), spend the Focus, let it come back, then throw a loose stone, switch to
+  Water and strike, switch back. A step with `"gauge"` makes that gauge glow. Lesson conditions `focus_below`, `focus_above` and `element` are
+  states, not events (`lesson_tracker.gd`); the first two count only once they have been on the other side. `"rest"` makes the gauges of such a
+  step wait longer before they fill (`lesson_props.gd`), so that a slow hand gets there too (`test_a_slow_hand_finishes_stone`).
+- **Words on a phone.** An open card has room for a one-line title and two lines of hint above the fighter's head
+  (`test_no_card_reaches_the_fighter`). The opening line stands above the fighter, not across.
+- **No waiting for the app.** `CourtFiles` reads the court that Play leads to while the title stands, then the next one while the present one is
+  played. `game/assets/launch/preload.json` lists shaders and files of every court (written by `tests/ship/launch_assets.gd`). If Play is
+  pressed earlier, the button says Loading and the lesson starts by itself. A new court or light warms its effects behind the cover, which
+  names what comes and shows a line once it has stood for 0.4 s.
+- **Why not.** A refused move says why (`UiText.refused`): a technique still to be earned names its trial.
+
 ## Words
 
 `game/match/story.gd` is the only place with spoken or told lines, one key each. They have character and never advice; advice is the rival's
 `line` and `tell`.
 
-- One line as the first court of a new save opens. It stands over play and goes by itself.
+- One line as the first lesson of a new save opens, alone on the screen; the lesson card waits for it, and a tap ends it.
 - Before a duel: the first time in a session a rival is met, their line stands on the name plate (`match_info.say`) and the player answers in the
   rest of the entrance; the answer fades in the first 0.8 s of the fight. A rematch shows how they fight instead. It never makes the entrance longer; a tap ends it.
 - After a duel: beside the result card, two lines after a win, one after a defeat. The buttons do not wait for them.

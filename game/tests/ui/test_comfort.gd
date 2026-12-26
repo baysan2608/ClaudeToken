@@ -342,7 +342,7 @@ func test_tap_mode_lessons_never_say_hold() -> void:
 		check(hold.search(UiText.trial_how(id)) == null or id == "conduction", "%s: %s" % [id, UiText.trial_how(id)])
 	settings.guard_tap = false
 	check(UiText.lesson_hint("les_guard", 0, "Hold GUARD", "touch") == "Hold GUARD", "a held guard keeps its words")
-	check(UiText.lesson_hint("les_earth", 2, "", "touch").begins_with("Tap the technique"), "the other stays tapped")
+	check(UiText.lesson_hint("les_earth", 5, "", "touch").begins_with("Tap the technique"), "the other stays tapped")
 	settings.tech_tap = false
 
 

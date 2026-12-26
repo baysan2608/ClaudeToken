@@ -166,8 +166,9 @@ static func build(id: String, progress: Progression, seed_value: int = 1, arena_
 		ai_cfg = (od.ai as Dictionary).duplicate(true)
 		ai_cfg["elements"] = od.elements
 	var k := 0
-	for dp in d.get("dummies", []):
-		var dm := w.add_actor("Target %d" % (k + 1), dp, 1, {}, 0)
+	var targets: Array = d.get("dummies", [])
+	for dp in targets:
+		var dm := w.add_actor("Target %d" % (k + 1) if targets.size() > 1 else "Target", dp, 1, {}, 0)
 		dm.is_dummy = true
 		dm.facing = 0.0
 		k += 1

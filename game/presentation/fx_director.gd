@@ -231,7 +231,7 @@ func _shake(amount: float) -> void:
 
 
 func _toast(text: String) -> void:
-	if hud and hud.has_method("toast"):
+	if text != "" and hud and hud.has_method("toast"):
 		hud.call("toast", text)
 
 
@@ -446,19 +446,16 @@ func _event(e: Dictionary) -> void:
 				audio.play("control_lost", _apos(a))
 				_haptic("lost_control", a)
 				if a == player_id:
-					_toast("Too heavy to control")
+					_toast(UiText.TOO_HEAVY)
 		"control_lost":
 			audio.play("control_lost", _bpos(e.body))
 			_haptic("lost_control", a)
 			if a == player_id:
-				_toast("Lost control (%s)" % e.get("reason", ""))
+				_toast(UiText.lost_hold(e))
 		"insufficient":
 			if a == player_id:
 				audio.ui("challenge_fail", -8.0)
-				var what := String(e.get("what", ""))
-				var msg := {"focus": "Not enough Focus", "water": "No water nearby", "target": "Nothing to work",
-					"technique": "Technique not learned", "sight": "No line of sight", "mass": "Too heavy"}
-				_toast(msg.get(what, what))
+				_toast(UiText.refused(e))
 		"rip":
 			audio.play("stone_rip", _bpos(e.body))
 			_rip_out(int(e.body))
@@ -620,7 +617,7 @@ func _event(e: Dictionary) -> void:
 			audio.play("control_lost", _bpos(e.body), -4.0)
 		"reserve_full":
 			if a == player_id:
-				_toast("Heat reserve full: vent it")
+				_toast(UiText.RESERVE_FULL)
 
 
 ## Where a flame thrown from `o` ends: at a held water shield, at whoever blocked it this tick, at a raised wall or at the

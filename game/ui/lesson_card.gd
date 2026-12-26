@@ -1,31 +1,42 @@
 class_name LessonCard
 extends RefCounted
 ## The running lesson in the HUD's word column: its name and which step of how many, the step to do now, how to do it, and
-## how often it still has to be done. On a tablet the whole step list stands open. It is open only while the player reads
+## how often it still has to be done. On a tablet up to LIST steps stand in it. It is open only while the player reads
 ## (lesson_info.reading, GameActivity) and then folds to one line with the step and its pips, so that nothing that flies at
 ## the player is hidden by the words about it. A finished step stays ticked for TICK_S before the next one takes its place.
 ## Hud owns it, gives it lesson_info each frame and draws it.
 
 const TICK_S := 0.7
+const LIST := 3                    # steps on the open list: the last one done, the one to do, the next
 const TITLE_MM := UiStyle.T_CAPTION
 const STEP_MM := 3.1
 const HINT_MM := UiStyle.T_CAPTION
 const PAD := Vector2(2.4, 1.5)
+## A tap on the folded line opens it: the line is this much taller to a finger, and the finger stays about where it was (mm)
+## and not for long (s), because a thumb that comes down there may as well be after the stick.
+const TAP_GROW_MM := 2.2
+const TAP_SLACK_MM := 3.0
+const TAP_S := 0.35
 
 var info := {"active": false}
 var device := "touch"
-var open_list := false             # room for every step (tablet)
+var open_list := false             # room for several steps (tablet)
+var compact := false               # a phone: no heading, the count stands beside the step, and the card ends above the fighter's head
 
 var _key := ""
 var _step := 0
 var _tick := 0.0                   # > 0: the step before is still shown, ticked
 var _pop := 0.0
+var _finger := -1                  # came down on the folded line ...
+var _finger_at := Vector2.ZERO
+var _finger_t := 0.0               # ... this long ago
 
 
 func update(l: Dictionary, dt: float) -> void:
 	info = l
 	_tick = maxf(0.0, _tick - dt)
 	_pop = maxf(0.0, _pop - dt * 3.0)
+	_finger_t += dt
 	if not l.active:
 		_key = ""
 		return
@@ -49,12 +60,39 @@ func shown_step() -> int:
 	return clampi(_step - (1 if _tick > 0.0 else 0), 0, (info.steps as Array).size() - 1)
 
 
+## The first step on the open list. A longer lesson than LIST moves through it: eight steps at once are a wall of text.
+func first_listed() -> int:
+	return clampi(shown_step() - 1, 0, maxi((info.steps as Array).size() - LIST, 0))
+
+
 func ticked() -> bool:
 	return _tick > 0.0
 
 
 func folded() -> bool:
 	return ticked() or not info.get("reading", false)
+
+
+## True when `e` completes a tap on the folded line `r`. A touch is only watched, never kept from the controls under it.
+func tapped(e: InputEvent, r: Rect2, u: float) -> bool:
+	if not visible() or not folded() or ticked() or not r.has_area():
+		_finger = -1
+		return false
+	var box := r.grow(TAP_GROW_MM * u)
+	if e is InputEventMouseButton:
+		return e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION and r.has_point(e.position)
+	if not e is InputEventScreenTouch:
+		return false
+	if e.pressed:
+		if box.has_point(e.position):
+			_finger = e.index
+			_finger_at = e.position
+			_finger_t = 0.0
+		return false
+	if e.index != _finger:
+		return false
+	_finger = -1
+	return not e.canceled and _finger_t <= TAP_S and e.position.distance_to(_finger_at) <= TAP_SLACK_MM * u
 
 
 ## Size of the folded line, no wider than `room`.
@@ -103,14 +141,25 @@ func _draw_pips(ci: CanvasItem, i: int, at: Vector2, u: float) -> void:
 		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL if k < have else UiStyle.Glyph.DIAMOND, at + Vector2(k * 2.5 * u, 0), 1.1 * u, UiStyle.BRONZE_HI if k < have else UiStyle.INK)
 
 
+func _count_text() -> String:
+	return "%d OF %d" % [shown_step() + 1, (info.steps as Array).size()]
+
+
+## Room the count takes beside the step.
+func _count_w(u: float) -> float:
+	if not compact or open_list:
+		return 0.0
+	return UiStyle.display_font(true, 2).get_string_size(_count_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(TITLE_MM, u)).x + 1.6 * u
+
+
 func _text_w(i: int, w: float, u: float) -> float:
-	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u)
+	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u) - _count_w(u)
 
 
 func height(w: float, u: float) -> float:
-	var h := PAD.y * 2.0 * u + UiStyle.type_px(TITLE_MM, u) * 1.2
+	var h := PAD.y * 2.0 * u + (0.0 if compact and not open_list else UiStyle.type_px(TITLE_MM, u) * 1.2)
 	if open_list:
-		for i in (info.steps as Array).size():
+		for i in range(first_listed(), mini(first_listed() + LIST, (info.steps as Array).size())):
 			h += _step_h(i, w, u, i == shown_step() and not ticked()) + 0.7 * u
 		return h
 	return h + _step_h(shown_step(), w, u, true)
@@ -129,15 +178,20 @@ func draw(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var y := r.position.y + PAD.y * u
 	var f := UiStyle.display_font(true, 2)
 	var ts := UiStyle.type_px(TITLE_MM, u)
+	if compact and not open_list:
+		var base := y + UiStyle.body_font(true).get_ascent(UiStyle.type_px(STEP_MM, u))      # on the step's own line
+		ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, base), _count_text(), HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
+		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)
+		return
 	var title := String(info.title).to_upper()
 	ci.draw_string(f, Vector2(x, y + ts * 0.82), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, UiStyle.BRONZE_HI)
 	var n: int = (info.steps as Array).size()
-	ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, y + ts * 0.82), "%d OF %d" % [shown_step() + 1, n], HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
+	ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, y + ts * 0.82), _count_text(), HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
 	y += ts * 1.2
 	if not open_list:
 		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)
 		return
-	for i in n:
+	for i in range(first_listed(), mini(first_listed() + LIST, n)):
 		var now := i == shown_step() and not ticked()
 		_draw_step(ci, i, x, y, r.size.x, u, now)
 		y += _step_h(i, r.size.x, u, now) + 0.7 * u
