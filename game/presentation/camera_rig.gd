@@ -6,7 +6,7 @@ extends Node3D
 ## ArenaMap, so walls and pillars never clip through the lens. Free-standing cover lower than LOW_COVER does not stop the
 ## boom: the lens passes over it, and what then stands before the player fades (`screens`, drawn by ArenaView).
 ##
-## The lens is long (43 to 30 degrees, vertical) so the rival stays readable on a phone; what that costs
+## The lens is long (48 to 37 degrees, vertical) so the rival stays readable on a phone; what that costs
 ## at the edges is paid back by the threat pull here and the off-screen arrows of the HUD.
 ##
 ## Staged shots (match intro, KO, title orbit) replace the follow camera; any look input drops back to
@@ -34,8 +34,8 @@ const MEND := 2.2                  # rad/s
 const CALM := 3.0                  # rad/s: aim and mending together, while there is a choice
 const SHORT_WIDE := 20.0           # degrees the lens opens when a wall has pushed it right up to the player
 const MAX_SLICE := 1.0 / 50.0      # longer frames are simulated in slices, so slow devices see the same moves
-const FOV_NEAR := 43.0
-const FOV_FAR := 30.0
+const FOV_NEAR := 48.0
+const FOV_FAR := 37.0
 const NOSE_BACK := 0.6             # m
 const NOSE_WIDE := 5.0             # degrees
 const PHONE := 2.16                # aspect assumed without a viewport (tests)
@@ -64,7 +64,7 @@ var arena: ArenaMap:
 			_sort_solids()
 var yaw := PI                 # camera looks along (sin(yaw), 0, cos(yaw))
 var pitch := 0.21              # radians above horizontal
-var distance := 5.2
+var distance := 4.5
 var height := 1.5
 var shoulder := 0.85          # camera sits this far to the player's right
 # Not applied by add_input: the input producers already fold them into cam_delta.
@@ -80,7 +80,7 @@ var aspect := 0.0              # > 0: the shape of the screen, instead of asking
 var _walls: ArenaMap           # `arena` without its low cover: what stops the boom
 var _covers: Array[AABB] = []  # the low cover, in the order of `arena.solids`
 var _pivot := Vector3.ZERO
-var _cur_dist := 5.2
+var _cur_dist := 4.5
 var _cur_shoulder := 0.85
 var _frame := 0.0              # rad: turns the lens (not the aim) so both fighters sit either side of the middle
 var _idle := 1.0
@@ -673,7 +673,10 @@ func _sort_solids() -> void:
 		if is_low_cover(s):
 			_covers.append(AABB(s.min, s.max - s.min))
 		else:
-			_walls.add_box(s.min, s.max, s.kind, s.surface, s.name)
+			var top: Vector3 = s.max
+			if s.kind == "wall" and maxf(maxf(absf(s.min.x), absf(top.x)), maxf(absf(s.min.z), absf(top.z))) > arena.half_size:
+				top.y = 20.0            # the walls round the court: a lifted boom must not look in from outside
+			_walls.add_box(s.min, top, s.kind, s.surface, s.name)
 
 
 ## Height the lens needs at (x, z) to stay above low cover, falling away softly beside it, so passing over one never jolts.

@@ -273,7 +273,6 @@ func test_every_loose_stone_has_a_contact_spot() -> void:
 	var spots := StoneSpots.new()
 	var s := StoneView.new()
 	s.spots = spots
-	(Engine.get_main_loop() as SceneTree).root.add_child(s)
 	s.setup(3, 0.3)
 	var id := s.get_instance_id()
 	for i in 40:
@@ -290,6 +289,7 @@ func test_every_loose_stone_has_a_contact_spot() -> void:
 	s.track(Vector3(1, 0.24, 2), Vector3.ZERO, true, false, Sim.DT, Vector3.INF, 0.0, 0.0)
 	check(spots.visible and spots.dark(id) > 0.0, "and back when it lands")
 	s.visible = false
+	s.notification(Node3D.NOTIFICATION_VISIBILITY_CHANGED)      # off-tree nobody else tells it
 	check(spots.dark(id) == 0.0 and not spots.visible, "a stone put away takes its spot along, and nothing is drawn")
 	s.free()
 	spots.free()

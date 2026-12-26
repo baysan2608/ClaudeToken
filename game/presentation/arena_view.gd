@@ -16,7 +16,7 @@ const DRESSED := {"9d84c0e2": "court_lab", "f8080ad8": "court_cistern", "214f640
 ## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
 const THEMES := {
 	"dusk": {
-		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.730, 0.425), "sun_energy": 3.60, "sun_size": 0.6,
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.745, 0.455), "sun_energy": 3.60, "sun_size": 0.6,
 		"ambient": 0.74, "exposure": 0.92, "contrast": 1.38, "saturation": 1.07,
 		"zenith": Vector3(0.085, 0.140, 0.330), "mid": Vector3(0.40, 0.37, 0.50), "horizon": Vector3(1.02, 0.62, 0.40),
 		"glow": Vector3(1.15, 0.60, 0.27), "cloud_lit": Vector3(1.32, 0.80, 0.50), "cloud_shade": Vector3(0.43, 0.34, 0.46),
