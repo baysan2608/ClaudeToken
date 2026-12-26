@@ -7,6 +7,9 @@
 #define ENV_GLOSS
 #endif
 #include "env_light.gdshaderinc"
+#ifdef ENV_FADE
+#include "env_fade.gdshaderinc"
+#endif
 
 uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap;
 #if ENV_TIER == 2
@@ -43,6 +46,9 @@ void vertex() {
 	v_uv = vec4(UV / tile_m, vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
 	v_pos = vec4(w.y, 1.0 - smoothstep(0.35, 0.8, abs(n.y)), COLOR.r, COLOR.a);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
+#ifdef ENV_FADE
+	v_fade = env_fade(w);
+#endif
 	v_gi = bounce_color * COLOR.g + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME);
 	v_amb = env_ambient(n);
 #if ENV_TIER == 2
@@ -54,6 +60,9 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef ENV_FADE
+	if (env_faded(FRAGCOORD.xy)) discard;
+#endif
 	mediump vec4 c = texture(color_tex, v_uv.xy);
 	mediump vec3 a = c.rgb * tint;
 	mediump float side = v_pos.y;

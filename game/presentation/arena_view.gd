@@ -16,16 +16,16 @@ const DRESSED := {"9d84c0e2": "court_lab", "f8080ad8": "court_cistern", "214f640
 ## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
 const THEMES := {
 	"dusk": {
-		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.765, 0.49), "sun_energy": 2.60, "sun_size": 0.6,
-		"ambient": 1.12, "exposure": 0.92, "contrast": 1.38, "saturation": 1.07,
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.730, 0.425), "sun_energy": 3.60, "sun_size": 0.6,
+		"ambient": 0.74, "exposure": 0.92, "contrast": 1.38, "saturation": 1.07,
 		"zenith": Vector3(0.085, 0.140, 0.330), "mid": Vector3(0.40, 0.37, 0.50), "horizon": Vector3(1.02, 0.62, 0.40),
 		"glow": Vector3(1.15, 0.60, 0.27), "cloud_lit": Vector3(1.32, 0.80, 0.50), "cloud_shade": Vector3(0.43, 0.34, 0.46),
 		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
-		"bounce": Vector3(1.10, 0.74, 0.46), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.9, "lamp_spread": 0.0,
+		"bounce": Vector3(0.78, 0.50, 0.29), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 2.1, "lamp_spread": 0.12,
 		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0032, "fog_sun": 0.12,
 		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46),
-		"amb": [Vector3(0.5380, 0.5440, 0.6919), Vector3(-0.0198, -0.0106, -0.0053), Vector3(0.0046, 0.0110, 0.0563), Vector3(0.0035, 0.0021, 0.0017)],
-		"shadows": 1.0, "leaf_light": 0.9, "shadow_fill": Vector3(0.072, 0.070, 0.074), "ambient_tint": Color(0.75, 0.81, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
+		"amb": [Vector3(0.3555, 0.3594, 0.4571), Vector3(-0.0131, -0.0070, -0.0035), Vector3(0.0030, 0.0073, 0.0372), Vector3(0.0023, 0.0014, 0.0011)],
+		"shadows": 1.0, "leaf_light": 0.9, "shadow_fill": Vector3(0.034, 0.035, 0.040), "ambient_tint": Color(0.75, 0.81, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
 		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
@@ -107,6 +107,7 @@ const SURFACES := {
 ## the floor behind them, then buildings, leaves and at the very end the sky, so hidden pixels are rejected before they are shaded.
 const SHADERS := {
 	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
+	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
 	"basin": [["env_basin_low", "env_basin_mid", "env_basin"], 2], "far": [["env_far"], 3], "cloth": [["env_cloth"], 4], "foliage": [["env_foliage"], 5],
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
@@ -123,8 +124,19 @@ const LOOKS := {
 		"paving": ["yard", {"tint": Color(0.84, 0.865, 0.875), "mean_color": Vector3(0.317, 0.271, 0.234), "calm": 0.70, "calm_span": Vector2(3.0, 12.0)}],
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
 		"floor": {"pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0},
+		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
+		"@limewash": {"tint": Color(0.60, 0.62, 0.68)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
+		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
+		"@cover_wood": {"tint": Color(0.52, 0.50, 0.50)}, "@cover_soot": {"tint": Color(0.36, 0.35, 0.36)},
 		"@plate": {"tint": Color(0.56, 0.55, 0.56), "sheen": 0.18, "rough_min": 0.74}, "foliage": {"tint": Color(0.52, 0.56, 0.62)}},
 }
+## Loose rock per court (stones, guard walls), and what dust and rubble on its floor are multiplied with. In the Quarter Court the rock is darker
+## and cooler than the honey-coloured walls, so a stone in the air is not taken for a piece of wall; the Kiln Yard's floor is dark rust.
+const ROCK := {"lab": [Color(0.335, 0.335, 0.345), Vector3.ONE], "cistern": [Color(0.40, 0.375, 0.34), Vector3.ONE], "kiln": [Color(0.43, 0.38, 0.33), Vector3(0.92, 0.58, 0.36)]}
+## Free-standing cover taller than this and low enough for the lens to pass over (CameraRig.LOW_COVER) can hide a fighter: it fades.
+const FADE_FROM := 1.2
+const FADE_IN := 0.12            # s until such a piece has given way, and until it is back
+const FADE_OUT := 0.40
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
 
@@ -142,8 +154,14 @@ var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
 var _wheel := false              # the rotor is a water wheel (turns about z) instead of a wind vane
 var _look := {}                  # entry of LOOKS
+var _covers: Array[AABB] = []   # the pieces that may fade
+var _gone := PackedFloat32Array()   # ... and how far each has
+var _faded := false              # the materials still hold a fade
+static var _split := {}          # "<court>/<mesh>" -> [mesh without the cover, mesh of the cover]: cutting takes some ms, once a session
 static var _shaders := {}        # every shader used so far; keeps the tiers of this session compiled
+static var current_light := "dusk"   # the theme of the court built last, for whoever stands in it (FighterView)
 static var _veiled := false
+static var _shadow_tier := -1    # the quality the engine's shadow settings were last set for
 
 
 ## Short fade-in over the very first court of a session: hides shaders still being compiled in the first frames. Covers the HUD as
@@ -182,6 +200,7 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 	arena = a
 	if not THEMES.has(theme) or (theme == "night") != (a.id == "kiln"):      # the fire baked into one court is sunlight in the others
 		theme = themes_for(a.id)[0]
+	current_light = theme
 	var key := "%s/%s" % [arena_signature(a), theme]
 	if key != _key:
 		_key = key
@@ -196,6 +215,7 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 			_build_plain()
 			_build_water()
 		_build_life()
+		_lend_look()
 		if not _veiled and DisplayServer.get_name() != "headless" and not VfxPool.is_scripted():
 			_veiled = true
 			add_child(Veil.new())
@@ -211,9 +231,11 @@ func set_quality(q: int) -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = SHADOW_FAR[_quality]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if _quality == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
-	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[_quality], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD,
-		RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
+	if _shadow_tier != _quality:      # said again, even with the same values, both throw every compiled pipeline away
+		_shadow_tier = _quality
+		RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[_quality], true)
+		RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD,
+			RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
 	for d in _drift:
 		d.visible = _quality == 2 or (_quality == 1 and d.name != "Motes")
 		if d.name == "Rain":
@@ -227,16 +249,44 @@ func set_quality(q: int) -> void:
 	_param("cloth", "sway", move)
 	_param("foliage", "sway", move)
 	_param("flame", "motion", move)
-	set_process(_quality >= 1 and _rotor != null)
+	set_process((_quality >= 1 and _rotor != null) or not _covers.is_empty())
 
 
 func _process(dt: float) -> void:
+	if not _covers.is_empty():
+		_fade_covers(dt)
 	if _rotor == null or _quality == 0:      # the engine switches processing back on when the node becomes ready
 		return
 	if _wheel:
 		_rotor.rotate_z(-dt * 0.16)
 	else:
 		_rotor.rotate_y(dt * 0.55 * float(THEMES[theme].wind))
+
+
+## Cover the lens looks over (CameraRig) gives way while it stands between the lens and the player.
+func _fade_covers(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var rig := cam.get_parent() as CameraRig if cam != null else null
+	var most := [-1, -1]             # the two that have gone furthest
+	for i in _covers.size():
+		var want := 1.0 if rig != null and rig.screens(_covers[i]) else 0.0
+		_gone[i] = move_toward(_gone[i], want, dt / (FADE_IN if want > _gone[i] else FADE_OUT))
+		if _gone[i] > 0.0:
+			if most[0] < 0 or _gone[i] > _gone[most[0]]:
+				most = [i, most[0]]
+			elif most[1] < 0 or _gone[i] > _gone[most[1]]:
+				most[1] = i
+	if most[0] < 0 and not _faded:
+		return
+	_faded = most[0] >= 0
+	for k in 2:
+		var v := Vector4.ZERO
+		if most[k] >= 0:
+			var b := _covers[most[k]]
+			v = Vector4(b.get_center().x, b.get_center().z, Vector2(b.size.x, b.size.z).length() * 0.5 + 0.2, smoothstep(0.0, 1.0, _gone[most[k]]))
+		for key: String in _mats:
+			if key.begins_with("cover_"):
+				(_mats[key] as ShaderMaterial).set_shader_parameter(["fade_a", "fade_b"][k], v)
 
 
 ## The lights (THEMES) that suit a court, the usual one first; build() falls back to that one.
@@ -286,8 +336,9 @@ func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMa
 		"lamp_color": (t.lamp as Vector3) * float(t.lamp_power), "amb_c": t.amb[0], "amb_x": t.amb[1], "amb_y": t.amb[2], "amb_z": t.amb[3],
 		"fog": Vector4(fog.x, fog.y, fog.z, t.fog_density), "fog_glow": _lin(t.sun_color) * float(t.sun_energy) * float(t.fog_sun),
 		"sun_dir": (t.sun_dir as Vector3).normalized(), "wetness": t.wetness, "wet_sky": t.mid}
-	shared.merge(_look.get(kind.trim_suffix("_wet"), {}), true)
+	shared.merge(_look.get(kind.trim_suffix("_wet").trim_suffix("_fade"), {}), true)
 	shared.merge(params, true)
+	shared.merge(_look.get("@" + key.trim_prefix("cover_"), {}), true)
 	shared.merge(_look.get("@" + key, {}), true)
 	for k: String in shared:
 		m.set_shader_parameter(k, shared[k])
@@ -306,8 +357,8 @@ func _param(key: String, nm: String, v: Variant) -> void:
 		(_mats[key] as ShaderMaterial).set_shader_parameter(nm, v)
 
 
-## Material for a surface of the dressed mesh (or of the plain boxes).
-func _surface(nm: String) -> Material:
+## Material for a surface of the dressed mesh (or of the plain boxes); `cover`: on free-standing cover, which may fade.
+func _surface(nm: String, cover: bool = false) -> Material:
 	var t: Dictionary = THEMES[theme]
 	match nm:
 		"floor":
@@ -342,7 +393,7 @@ func _surface(nm: String) -> Material:
 	if s[0] == "stone":
 		p["grunge_tex"] = _tex("grunge")
 	p.merge(s[3])
-	return _shader_mat(nm, s[0], p)
+	return _shader_mat("cover_" + nm, s[0] + "_fade", p) if cover else _shader_mat(nm, s[0], p)
 
 
 # ---------------------------------------------------------------- light and sky
@@ -353,10 +404,21 @@ func _clear() -> void:
 		c.queue_free()
 	_mats.clear()
 	_drift.clear()
+	_covers.clear()
+	_gone.clear()
+	_faded = false
 	_rotor = null
 	_flames = null
 	_wheel = false
 	_look = {}
+
+
+## What the effects lying in this court take from it: mirrored sky and walls, the light from everywhere, the tint of rock and rubble.
+func _lend_look() -> void:
+	var t: Dictionary = THEMES[theme]
+	var rock: Array = ROCK.get(arena.id, ROCK.lab)
+	VfxMaterials.set_court({"sky_top": t.zenith, "sky_mid": t.mid, "sky_low": t.horizon, "fill": (t.amb as Array)[0],
+		"tint": rock[0], "ground_tint": rock[1], "wall_c": Vector3(0.30, 0.20, 0.15) if arena.id == "kiln" else Vector3(0.45, 0.37, 0.27)})
 
 
 func _build_light() -> void:
@@ -477,6 +539,7 @@ func _build_dressed(nm: String) -> void:
 	var court: Node3D = (load(ENV_DIR + nm + ".glb") as PackedScene).instantiate()
 	court.name = "Court"
 	add_child(court)
+	_find_covers()
 	var spots: Array[Node3D] = []
 	for c in court.get_children():
 		if c is MeshInstance3D:
@@ -488,6 +551,8 @@ func _build_dressed(nm: String) -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				continue
 			mi.material_override = _surface(surf)
+			if part[0] == "court" and surf != "paving" and SURFACES.has(surf) and not _covers.is_empty():
+				_cut_covers(nm, mi, surf)
 			if surf == "cloth" or surf == "foliage":
 				mi.extra_cull_margin = 0.5
 		elif String(c.name).begins_with("mark_"):
@@ -516,6 +581,123 @@ func _build_dressed(nm: String) -> void:
 				_rotor.add_child(c)
 	_build_flames(fires)
 	_build_smoke(stacks)
+
+
+func _find_covers() -> void:
+	for s in arena.solids:
+		if CameraRig.is_low_cover(s) and float(s.max.y) > FADE_FROM:
+			_covers.append(AABB(s.min, s.max - s.min))
+	_gone.resize(_covers.size())
+
+
+## Gives the free-standing cover in a merged court mesh a mesh (one for all pieces) and a material of its own.
+func _cut_covers(court_nm: String, mi: MeshInstance3D, surf: String) -> void:
+	var key := court_nm + "/" + String(mi.name)
+	if not _split.has(key):
+		_split[key] = _cut(mi.mesh as ArrayMesh, _covers)
+	var cut: Array = _split[key]
+	if cut.is_empty():
+		return
+	if cut[0] == null:      # nothing else in the court is made of it
+		mi.material_override = _surface(surf, true)
+		return
+	mi.mesh = cut[0]
+	var c := MeshInstance3D.new()
+	c.name = "cover__" + surf
+	c.mesh = cut[1]
+	c.material_override = _surface(surf, true)
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_child(c)
+
+
+## [the mesh without the triangles that lie in one of the boxes, a mesh of those], or [] if there are none. Paving relief stays.
+static func _cut(mesh: ArrayMesh, boxes: Array[AABB]) -> Array:
+	var grown: Array[AABB] = []
+	var bounds := mesh.get_aabb()
+	for b in boxes:
+		var g := AABB(b.position - Vector3(0.2, -0.03, 0.2), b.size + Vector3(0.4, 0.2, 0.4))
+		if bounds.intersects(g):
+			grown.append(g)
+	if grown.is_empty():
+		return []
+	var arr := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var in_box := PackedByteArray()
+	in_box.resize(v.size())
+	var found := false
+	for i in v.size():
+		var p := v[i]
+		for g in grown:
+			if g.has_point(p):
+				in_box[i] = 1
+				found = true
+				break
+	if not found:
+		return []
+	var rest := PackedInt32Array()
+	var mine := PackedInt32Array()
+	for t in range(0, ix.size(), 3):
+		# A foot that goes below the paving counts by its upper corners.
+		if in_box[ix[t]] + in_box[ix[t + 1]] + in_box[ix[t + 2]] >= 1 and _near_box(v[ix[t]], v[ix[t + 1]], v[ix[t + 2]], grown):
+			mine.append_array(ix.slice(t, t + 3))
+		else:
+			rest.append_array(ix.slice(t, t + 3))
+	if mine.is_empty():
+		return []
+	if rest.is_empty():
+		return [null, null]
+	var flags := mesh.surface_get_format(0) & (Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+	var out := []
+	for part: PackedInt32Array in [rest, mine]:
+		out.append(_with_indices(arr, part, flags))
+	return out
+
+
+static func _near_box(a: Vector3, b: Vector3, c: Vector3, boxes: Array[AABB]) -> bool:
+	for g in boxes:
+		var w := g.grow(0.12)
+		w.position.y -= 1.0
+		w.size.y += 1.0
+		if w.has_point(a) and w.has_point(b) and w.has_point(c):
+			return true
+	return false
+
+
+## The surface `arr` with other triangles and only the vertices they use.
+static func _with_indices(arr: Array, ix: PackedInt32Array, flags: int) -> ArrayMesh:
+	var n := (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var at := PackedInt32Array()
+	at.resize(n)
+	at.fill(-1)
+	var used := PackedInt32Array()
+	for k in ix.size():
+		var i := ix[k]
+		if at[i] < 0:
+			at[i] = used.size()
+			used.append(i)
+		ix[k] = at[i]
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	for a in Mesh.ARRAY_MAX:
+		if arr[a] == null or a == Mesh.ARRAY_INDEX:
+			continue
+		var from: Variant = arr[a]
+		var wide: int = from.size() / n       # tangents: four numbers a vertex
+		var to: Variant = from.duplicate()
+		to.resize(used.size() * wide)
+		if wide == 1:
+			for k in used.size():
+				to[k] = from[used[k]]
+		else:
+			for k in used.size():
+				for j in wide:
+					to[k * wide + j] = from[used[k] * wide + j]
+		out[a] = to
+	out[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out, [], {}, flags)
+	return m
 
 
 ## Undressed arenas: the collision boxes themselves, bevel-free, with metre-scaled UVs and the same materials.
