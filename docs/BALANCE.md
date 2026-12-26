@@ -75,7 +75,7 @@ Relaxed over one block of 750 and 540.
 | Guard broken a round, player / rival, after | 0.00 / 0.00 | 0.00 / 0.01 | 0.00 / 0.00 | 0.00 / 0.00 | 0.01 / 0.01 | 0.00 / 0.01 |
 | Thrown off by a perfect guard, player / rival (new) | 0.27 / 0.00 | 0.70 / 0.00 | 0.50 / 0.10 | 0.64 / 1.07 | 0.72 / 0.05 | 0.57 / 0.24 |
 
-The climb and the level hold, every cell within two points. Rivals use it more often than these scripted players do, because they strike from close up less.
+The climb and the level hold, every cell within two points. Rivals make more perfect guards than these scripted players (1.3 to 0.6 a round), so the players are thrown off more often.
 Knockdowns stay rare (one in seven rounds) and broken guards hardly happen (one in a hundred, as before): both are moments that a fight of three rounds may not show at all.
 A rival does not yet hunt somebody thrown off by a perfect guard as he does one whose guard is broken; he meets it with the plays he has. Printed by the lab's section `falls`.
 
