@@ -191,3 +191,14 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 * Marks are flat quads: they do not wrap over edges, and a patch across a ledge floats.
 * Water refracts opaque geometry only. Two overlapping water effects do not see each other.
 * A globe swaps to the ice mesh once fully frozen; the swap is covered by frost and mist, not morphed.
+
+## Marks and ground (FxDirector)
+
+* `_on_stone(p, strength)` is the one place that knows what the ground is: a splash with a ring on water, sparks and chips on metal, and only on stone
+  `true`: dust and marks are for the caller. `_floor_dust` and `_floor_mark` go through it; steps, dashes, landings and falls do too.
+* A projectile's mark lies on the face it struck, 1 cm off it, no larger than that face has room for (`impact.room`), 6 s on walls and columns. No face, no mark.
+  Chips leave on the free side.
+* `tests/vfx/run_vfx_marks_tests.gd` throws 1000 stones at the walls and columns of the three courts and checks every mark; `tests/vfx/impact_stage.gd` draws
+  stills of a column, a wall, the pool, a step, a fall, an evade, a slam.
+* `CameraRig.punch()`: 5.5 degrees narrower in 0.08 s, back in 0.5 s, when your blow breaks a guard or throws them down. Never in a staged shot, with reduced motion,
+  under a drag, or twice in 2 s, and never so far that a fighter leaves the frame.

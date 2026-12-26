@@ -5,7 +5,7 @@ library, the adaptive score, the stingers and the ambience. Runtime code is in `
 
 | Item | Location |
 |---|---|
-| Effects generator | `tools/audio/synth_sfx.py` -> `game/assets/audio/*.wav` + `manifest.json` (132 mono WAV, 8.8 MiB) |
+| Effects generator | `tools/audio/synth_sfx.py` -> `game/assets/audio/*.wav` + `manifest.json` (194 mono WAV, 12.1 MiB) |
 | Music and ambience generator | `tools/audio/synth_music.py` -> `game/assets/audio/music/*.ogg` + `music.json` (9 files, 2.6 MiB) |
 | Checks | `tools/audio/validate_sfx.py` (files), `tools/audio/analyze_sfx.py` (loudness, spectra, PNG sheets), `game/tests/audio/run_audio_tests.gd` (in game) |
 | Python dependencies | `tools/audio/requirements.txt`; `ffmpeg` with libvorbis for the OGG files |
@@ -39,10 +39,18 @@ script change that produced them.
   sounds have 2-4 takes (`hit_light`, `hit_light_2`, ...) sharing a manifest `group`; the game never repeats a
   take twice in a row and adds small random pitch and level changes. Stone has three impact weights, a heavy
   rip and a tumble; water has splash sizes and ice cracks; footsteps differ on stone, water and metal.
-* **Warnings**: `tell_earth`, `tell_earth_heavy`, `tell_heat`, `tell_lightning`, `tell_launch` and
+* **Warnings**: `tell_earth`, `tell_earth_heavy`, `tell_ice`, `tell_blaze`, `tell_cyclone`, `tell_heat`, `tell_lightning`, `tell_launch` and
   `charge_ready` are distinct rising patterns, positioned at the rival; hostile stone, water and ice in flight
   carry their own loop (`*_fly_loop`), so direction can be heard. A rival's charge loop is played 9 dB louder
   than your own and with the warning distance curve; so is a rival's lava wave (`lava_wave_loop`, +9 dB).
+* **On the moment**: what answers a press or a contact reaches half of its peak within 40 ms (`ON_CONTACT` in `validate_sfx.py`; most need
+  under 10). A swell that gives such a sound its size sits in its tail (`front()` in `synth_sfx.py`). The wall is the one exception: a tearing rush from
+  the press on, the slam at 0.13 s, when the wall stands. Before: evade 84-93 ms, whip 67-81, cyclone 208-217, wall 423, dash 123.
+* **The jab** has five takes built as five blows (fist, forearm, slap, open hand, crack): a mean third-octave distance of 9.0 dB between two of them, 3.0 before.
+  `hit_heavy` belongs to every charged move that lands (`Impact.big`), `hit_light` to every tap.
+* **A guard** sounds by what it stopped: level -1.5 to +3 dB, pitch 1.10 down to 0.84. The contact has a dry tick at 1-3 kHz for a phone's speaker.
+* **Your own charge**: a loop per element while the button is down (`earth_`, `water_`, `fire_`, `air_charge_loop`), a short rising tick when it can be let go
+  (`full_*`), and `freeze` once while the ice forms, not as it flies. `near_miss` when an attack goes past you as you evade, `body_slam` for a body against a wall.
 * **Score** (original): 90 BPM, 4/4, 16 bars (42.667 s, 1,881,600 samples per stem), D mode without a third.
   Frame drums, wood and stone strikes, bowed and plucked string models, low drones and bronze resonances.
   Stems: `bed`, `pulse`, `drums`, `tension`. Stingers: `victory`, `defeat`, `mastery`. `victory` and `defeat`
@@ -64,7 +72,7 @@ script change that produced them.
 | `ambience_bed.gd` (`AmbienceBed`) | wind, spouts, vane creaks |
 | `audio_buses.gd` (`AudioBuses`) | bus layout, volumes, low-health low-pass |
 
-Public calls: `play(name_or_group, pos, vol_db, pitch_var)`, `ui(name, vol_db)`, `step(pos)`,
+Public calls: `play(name_or_group, pos, vol_db, pitch_var, pitch)`, `ui(name, vol_db)`, `step(pos)`,
 `loop(key, name, on, pos, vol_db)`, `keyed_loop(key, name, on, pos, vol_db, pitch)`, `stop_all_loops()`,
 `ambience(on)`, `bind(world, player_id)`, `sim_tick(events)` (before `FxDirector.handle`), `apply_settings(settings)`.
 `apply_settings` reads `music_volume`, `sfx_volume` and `ambience_volume` (0..1) if the settings object has
@@ -136,7 +144,7 @@ manifest at load time and also embedded in each WAV's `smpl` chunk; the score an
 
 ## Verification and limits
 
-Verified from measurements and tests, **not by ear**: peaks and DC of every WAV, loop seams (WAV data and the
+Verified from measurements and tests, **not by ear**: peaks and DC of every WAV, time to half of the peak, loop seams (WAV data and the
 engine's OGG decoder), equal stem lengths, variant picking, voice caps and priorities, cue triggering, intensity
 and layering logic, entry timing against the music clock, level order and warning margins, wiring into the game
 scene, and captures of the real mix (`measure_mix.gd`). A listening pass on iPhone and iPad speakers and on headphones is still needed, in particular for the
@@ -155,54 +163,90 @@ interruption handling is written but has not been run on a device.
 | `step_stone_4` | movement |  | 0.19 | -12.5 | 2 |
 | `land` | movement |  | 0.46 | -7.5 | 3 |
 | `land_2` | movement |  | 0.46 | -7 | 3 |
-| `evade_whoosh` | movement |  | 0.40 | -7.5 | 2 |
-| `evade_whoosh_2` | movement |  | 0.40 | -9 | 2 |
-| `evade_whoosh_3` | movement |  | 0.41 | -8.5 | 2 |
-| `dash_air` | movement |  | 0.58 | -7.5 | 2 |
-| `whoosh_light` | combat |  | 0.30 | -8 | 3 |
-| `whoosh_light_2` | combat |  | 0.32 | -6.5 | 3 |
-| `whoosh_light_3` | combat |  | 0.32 | -7.5 | 3 |
-| `whoosh_heavy` | combat |  | 0.59 | -10.5 | 3 |
-| `whoosh_heavy_2` | combat |  | 0.59 | -11 | 3 |
+| `evade_whoosh` | movement |  | 0.42 | -6.5 | 2 |
+| `evade_whoosh_2` | movement |  | 0.42 | -7.5 | 2 |
+| `evade_whoosh_3` | movement |  | 0.42 | -10 | 2 |
+| `dash_air` | movement |  | 0.58 | -5 | 2 |
+| `whoosh_light` | combat |  | 0.30 | -6.5 | 3 |
+| `whoosh_light_2` | combat |  | 0.32 | -8.5 | 3 |
+| `whoosh_light_3` | combat |  | 0.32 | -7 | 3 |
+| `whoosh_heavy` | combat |  | 0.60 | -11 | 3 |
+| `whoosh_heavy_2` | combat |  | 0.60 | -12 | 3 |
 | `hit_light` | combat |  | 0.22 | -2 | 4 |
-| `hit_light_2` | combat |  | 0.23 | -1.5 | 4 |
-| `hit_light_3` | combat |  | 0.22 | -1.5 | 4 |
+| `hit_light_2` | combat |  | 0.33 | -2 | 4 |
+| `hit_light_3` | combat |  | 0.17 | -4 | 4 |
+| `hit_light_4` | combat |  | 0.28 | -4.5 | 4 |
+| `hit_light_5` | combat |  | 0.27 | 0 | 4 |
 | `hit_heavy` | combat |  | 0.51 | -1.5 | 3 |
 | `hit_heavy_2` | combat |  | 0.50 | -1.5 | 3 |
 | `hit_heavy_3` | combat |  | 0.50 | -2.5 | 3 |
-| `block` | combat |  | 0.32 | -1.5 | 3 |
-| `block_2` | combat |  | 0.36 | -1.5 | 3 |
-| `block_3` | combat |  | 0.34 | -1 | 3 |
+| `block` | combat |  | 0.32 | -0.5 | 3 |
+| `block_2` | combat |  | 0.37 | -2 | 3 |
+| `block_3` | combat |  | 0.35 | -1.5 | 3 |
 | `deflect` | combat |  | 0.86 | -5 | 3 |
-| `deflect_2` | combat |  | 0.91 | -5.5 | 3 |
-| `perfect_deflect` | combat |  | 0.90 | -2.5 | 2 |
-| `control_lost` | combat |  | 0.58 | -7 | 2 |
-| `guard_break` | combat |  | 1.10 | 0 | 2 |
+| `deflect_2` | combat |  | 0.92 | -4.5 | 3 |
+| `deflect_3` | combat |  | 0.87 | -5 | 3 |
+| `perfect_deflect` | combat |  | 1.01 | -4 | 2 |
+| `perfect_deflect_2` | combat |  | 0.98 | -3 | 2 |
+| `control_lost` | combat |  | 0.62 | -8.5 | 2 |
+| `control_lost_2` | combat |  | 0.61 | -8 | 2 |
+| `guard_break` | combat |  | 1.02 | -2 | 2 |
+| `guard_break_2` | combat |  | 1.01 | -2.5 | 2 |
+| `guard_break_3` | combat |  | 0.99 | -2 | 2 |
 | `knockdown` | combat |  | 1.20 | -0.5 | 2 |
 | `knockdown_2` | combat |  | 1.20 | -1.5 | 2 |
-| `stone_rip` | earth |  | 1.00 | -4 | 2 |
-| `stone_rip_2` | earth |  | 1.02 | -5 | 2 |
+| `knockdown_3` | combat |  | 1.20 | -2 | 2 |
+| `near_miss` | combat |  | 0.50 | -8.5 | 2 |
+| `near_miss_2` | combat |  | 0.48 | -8.5 | 2 |
+| `near_miss_3` | combat |  | 0.50 | -8.5 | 2 |
+| `body_slam` | combat |  | 0.80 | -2 | 2 |
+| `body_slam_2` | combat |  | 0.83 | -2.5 | 2 |
+| `hit_stone` | combat |  | 0.45 | -3 | 3 |
+| `hit_stone_2` | combat |  | 0.48 | -2.5 | 3 |
+| `hit_stone_3` | combat |  | 0.45 | -4.5 | 3 |
+| `hit_water` | combat |  | 0.48 | -6.5 | 3 |
+| `hit_water_2` | combat |  | 0.49 | -7 | 3 |
+| `hit_water_3` | combat |  | 0.55 | -6.5 | 3 |
+| `hit_ice` | combat |  | 0.46 | -3 | 3 |
+| `hit_ice_2` | combat |  | 0.41 | -6.5 | 3 |
+| `hit_ice_3` | combat |  | 0.45 | -6 | 3 |
+| `hit_fire` | combat |  | 0.54 | -7.5 | 3 |
+| `hit_fire_2` | combat |  | 0.59 | -7.5 | 3 |
+| `hit_fire_3` | combat |  | 0.57 | -8 | 3 |
+| `hit_air` | combat |  | 0.55 | -7 | 3 |
+| `hit_air_2` | combat |  | 0.55 | -7.5 | 3 |
+| `hit_air_3` | combat |  | 0.55 | -7.5 | 3 |
+| `hit_bolt` | combat |  | 0.45 | -5.5 | 3 |
+| `hit_bolt_2` | combat |  | 0.45 | -5 | 3 |
+| `hit_bolt_3` | combat |  | 0.45 | -5.5 | 3 |
+| `stone_rip` | earth |  | 0.98 | -5 | 2 |
+| `stone_rip_2` | earth |  | 0.99 | -3.5 | 2 |
 | `stone_launch` | earth |  | 0.75 | -6.5 | 3 |
 | `stone_launch_2` | earth |  | 0.75 | -6 | 3 |
+| `stone_launch_3` | earth |  | 0.75 | -6 | 3 |
 | `stone_impact_1` | earth |  | 0.70 | -2 | 4 |
 | `stone_impact_2` | earth |  | 0.72 | -4 | 4 |
+| `stone_impact_3` | earth |  | 0.64 | -1.5 | 4 |
 | `stone_roll_loop` | earth | yes | 2.00 | -15 | 2 |
-| `wall_raise` | earth |  | 1.18 | -2 | 2 |
-| `wall_crumble` | earth |  | 1.20 | -3 | 2 |
+| `wall_raise` | earth |  | 1.20 | -3 | 2 |
+| `wall_crumble` | earth |  | 1.20 | -1.5 | 2 |
 | `heat_crackle_loop` | thermal | yes | 2.00 | -16 | 2 |
-| `melt_rise` | thermal |  | 1.11 | -6.5 | 2 |
+| `melt_rise` | thermal |  | 1.14 | -2.5 | 2 |
+| `melt_rise_2` | thermal |  | 1.15 | -4.5 | 2 |
 | `lava_bubble_loop` | thermal | yes | 2.00 | -17.5 | 2 |
 | `lava_wave_loop` | thermal | yes | 2.00 | -13 | 2 |
 | `lava_splat` | thermal |  | 0.70 | -5.5 | 3 |
 | `lava_splat_2` | thermal |  | 0.70 | -5.5 | 3 |
-| `crust_hiss` | thermal |  | 1.05 | -13.5 | 2 |
+| `crust_hiss` | thermal |  | 1.10 | -5.5 | 2 |
+| `crust_hiss_2` | thermal |  | 1.10 | -2.5 | 2 |
 | `cool_crack` | thermal |  | 0.74 | -9.5 | 3 |
 | `cool_crack_2` | thermal |  | 0.72 | -8 | 3 |
 | `heat_draw_loop` | thermal | yes | 2.00 | -16 | 2 |
 | `vent_heat` | thermal |  | 0.93 | -7 | 2 |
 | `water_draw_loop` | water | yes | 2.00 | -14 | 2 |
-| `water_whip` | water |  | 0.46 | -5.5 | 3 |
-| `water_whip_2` | water |  | 0.45 | -5.5 | 3 |
+| `water_whip` | water |  | 0.45 | -5.5 | 3 |
+| `water_whip_2` | water |  | 0.46 | -6 | 3 |
+| `water_whip_3` | water |  | 0.46 | -5.5 | 3 |
 | `water_splash` | water |  | 0.82 | -9.5 | 3 |
 | `water_splash_2` | water |  | 0.80 | -9 | 3 |
 | `water_splash_3` | water |  | 0.83 | -9.5 | 3 |
@@ -211,23 +255,28 @@ interruption handling is written but has not been run on a device.
 | `ice_shatter` | water |  | 0.96 | -3.5 | 3 |
 | `ice_shatter_2` | water |  | 0.84 | -3.5 | 3 |
 | `ice_melt_drip` | water |  | 0.89 | -14.5 | 3 |
-| `steam_hiss` | water |  | 1.00 | -9.5 | 2 |
+| `steam_hiss` | water |  | 1.25 | -6 | 2 |
+| `steam_hiss_2` | water |  | 1.25 | -6.5 | 2 |
+| `steam_hiss_3` | water |  | 1.25 | -7 | 2 |
 | `fire_jab` | fire |  | 0.32 | -5 | 3 |
 | `fire_jab_2` | fire |  | 0.32 | -4.5 | 3 |
 | `fire_jab_3` | fire |  | 0.32 | -4 | 3 |
 | `fire_charge_loop` | fire | yes | 2.00 | -14.5 | 1 |
 | `fire_release` | fire |  | 1.20 | -3.5 | 2 |
 | `fire_release_2` | fire |  | 1.20 | -3.5 | 2 |
-| `fire_ignite` | fire |  | 0.89 | -10 | 3 |
+| `fire_ignite` | fire |  | 0.83 | -11 | 3 |
+| `fire_ignite_2` | fire |  | 0.85 | -11 | 3 |
+| `fire_ignite_3` | fire |  | 0.85 | -11.5 | 3 |
 | `lightning_charge_loop` | lightning | yes | 2.00 | -9.5 | 1 |
 | `lightning_strike` | lightning |  | 1.20 | 0 | 2 |
 | `lightning_strike_2` | lightning |  | 1.20 | 0 | 2 |
 | `lightning_redirect` | lightning |  | 1.20 | -1 | 2 |
 | `conduct_buzz` | lightning |  | 0.60 | -6 | 2 |
-| `air_push` | air |  | 0.56 | -6.5 | 3 |
+| `air_push` | air |  | 0.56 | -7 | 3 |
 | `air_push_2` | air |  | 0.56 | -7 | 3 |
-| `air_gust` | air |  | 0.90 | -9 | 2 |
-| `air_gust_2` | air |  | 0.92 | -9 | 2 |
+| `air_push_3` | air |  | 0.56 | -6.5 | 3 |
+| `air_gust` | air |  | 0.95 | -5.5 | 2 |
+| `air_gust_2` | air |  | 0.95 | -5.5 | 2 |
 | `glide_loop` | air | yes | 2.00 | -18.5 | 1 |
 | `ui_tap` | ui |  | 0.11 | -8.5 | 4 |
 | `ui_select` | ui |  | 0.40 | -12.5 | 3 |
@@ -236,7 +285,8 @@ interruption handling is written but has not been run on a device.
 | `element_water` | ui |  | 0.34 | -11 | 2 |
 | `element_fire` | ui |  | 0.34 | -10 | 2 |
 | `element_air` | ui |  | 0.34 | -12.5 | 2 |
-| `unlock` | ui |  | 1.45 | -5 | 1 |
+| `unlock` | ui |  | 1.20 | -6 | 1 |
+| `tick` | ui |  | 0.28 | -2.5 | 2 |
 | `challenge_fail` | ui |  | 0.89 | -8 | 1 |
 | `cloth` | movement |  | 0.29 | -20.5 | 3 |
 | `cloth_2` | movement |  | 0.23 | -19.5 | 3 |
@@ -259,7 +309,8 @@ interruption handling is written but has not been run on a device.
 | `stone_tumble` | earth |  | 0.97 | -8 | 2 |
 | `stone_tumble_2` | earth |  | 0.96 | -8.5 | 2 |
 | `stone_fly_loop` | earth | yes | 1.50 | -2.5 | 2 |
-| `lava_pour` | thermal |  | 1.45 | -6 | 2 |
+| `lava_pour` | thermal |  | 1.50 | -7 | 2 |
+| `lava_pour_2` | thermal |  | 1.49 | -7.5 | 2 |
 | `water_splash_big` | water |  | 1.45 | -8 | 2 |
 | `water_splash_big_2` | water |  | 1.45 | -8 | 2 |
 | `ice_crack` | water |  | 0.49 | -5.5 | 3 |
@@ -270,13 +321,32 @@ interruption handling is written but has not been run on a device.
 | `spark` | lightning |  | 0.28 | -4 | 2 |
 | `spark_2` | lightning |  | 0.28 | -5.5 | 2 |
 | `charge_ready` | lightning |  | 0.45 | -0.5 | 1 |
-| `air_bend` | air |  | 0.55 | -11.5 | 2 |
-| `air_bend_2` | air |  | 0.55 | -11 | 2 |
+| `air_bend` | air |  | 0.55 | -11 | 2 |
+| `air_bend_2` | air |  | 0.55 | -11.5 | 2 |
 | `tell_earth` | cue |  | 0.50 | -1.5 | 2 |
 | `tell_earth_2` | cue |  | 0.50 | -1 | 2 |
 | `tell_earth_heavy` | cue |  | 0.84 | -0.5 | 1 |
 | `tell_lightning` | cue |  | 0.70 | 0 | 1 |
 | `tell_heat` | cue |  | 0.41 | -3 | 2 |
+| `tell_flare` | cue |  | 0.23 | -7 | 2 |
+| `tell_flare_2` | cue |  | 0.23 | -7 | 2 |
+| `tell_gust` | cue |  | 0.30 | -6.5 | 2 |
+| `tell_gust_2` | cue |  | 0.30 | -6 | 2 |
+| `tell_lash` | cue |  | 0.23 | -6 | 2 |
+| `tell_lash_2` | cue |  | 0.23 | -6 | 2 |
+| `tell_ice` | cue |  | 0.34 | -1.5 | 2 |
+| `tell_ice_2` | cue |  | 0.35 | -2 | 2 |
+| `tell_cyclone` | cue |  | 0.37 | -1 | 2 |
+| `tell_cyclone_2` | cue |  | 0.37 | 0 | 2 |
+| `tell_blaze` | cue |  | 0.35 | -2 | 2 |
+| `tell_blaze_2` | cue |  | 0.35 | -2 | 2 |
+| `earth_charge_loop` | earth | yes | 2.00 | -14 | 1 |
+| `water_charge_loop` | water | yes | 2.00 | -12.5 | 1 |
+| `air_charge_loop` | air | yes | 2.00 | -11 | 1 |
+| `full_earth` | earth |  | 0.21 | -3.5 | 1 |
+| `full_water` | water |  | 0.25 | -8.5 | 1 |
+| `full_fire` | fire |  | 0.21 | -5.5 | 1 |
+| `full_air` | air |  | 0.23 | -7.5 | 1 |
 | `tell_launch` | cue |  | 0.55 | 0 | 1 |
 | `vane_creak` | ambience |  | 1.45 | -17 | 1 |
 | `vane_creak_2` | ambience |  | 1.45 | -17.5 | 1 |
