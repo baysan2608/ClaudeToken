@@ -268,11 +268,18 @@ func _process(dt: float) -> void:
 
 ## Low in the open part of the picture, where the court will be: a hair of bronze that fills from the left.
 func _draw_line() -> void:
-	var vp := get_viewport()
+	draw_progress(_line, _shown)
+
+
+## The line itself, `share` (0..1) of it filled, with a word over it if there is one.
+static func draw_progress(ci: Control, share: float, word: String = "") -> void:
+	var vp := ci.get_viewport()
 	var u := UiScale.ui_unit(vp)
 	var safe := UiScale.safe_rect(vp, 4.0 * u)
 	var w := minf(40.0 * u, safe.size.x * 0.28)
 	var h := maxf(1.0, roundf(0.22 * u))
 	var at := Vector2(safe.end.x - w, safe.end.y - h).round()
-	_line.draw_rect(Rect2(at, Vector2(w, h)), Color(UiStyle.INK, 0.14))
-	_line.draw_rect(Rect2(at, Vector2(roundf(w * clampf(_shown, 0.0, 1.0)), h)), Color(UiStyle.BRONZE_HI, 0.9))
+	ci.draw_rect(Rect2(at, Vector2(w, h)), Color(UiStyle.INK, 0.14))
+	ci.draw_rect(Rect2(at, Vector2(roundf(w * clampf(share, 0.0, 1.0)), h)), Color(UiStyle.BRONZE_HI, 0.9))
+	if word != "":
+		ci.draw_string(UiStyle.display_font(true, 2), at - Vector2(0, 1.6 * u), word, HORIZONTAL_ALIGNMENT_LEFT, w, UiStyle.type_px(UiStyle.T_CAPTION, u), Color(UiStyle.INK, 0.9))

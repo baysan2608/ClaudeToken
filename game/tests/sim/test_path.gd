@@ -222,6 +222,73 @@ func _lesson(id: String, limit: float = 45.0) -> void:
 	note("%s: steps at %s" % [id, steps_seen])
 
 
+## Someone new taps slowly, and may not see that speed is what a step is about. Every step of Stone ends for them too.
+func test_a_slow_hand_finishes_stone() -> void:
+	for every: float in [0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0]:
+		_open("les_earth")
+		var took: Array[String] = []
+		var last := 0.0
+		for k in 60 * 200:
+			t = k
+			var d := String(DRILLS.les_earth[tr.step])
+			if d.begins_with("tap") or d == "drain" or d.begins_with("swing"):
+				# One tap at a time, whatever the gauges say.
+				var it := h.it(p)
+				it.clear()
+				if d.begins_with("swing") and p.element != 1:
+					it.element_select = 1
+				elif k % int(every * 60.0) == 0:
+					it.attack_pressed = true
+					it.attack_released = true
+			else:
+				_drill(d)
+			var res := _tick()
+			if res != "step" and res != "done":
+				continue
+			var secs := k * Sim.DT - last
+			last = k * Sim.DT
+			took.append("%.0f" % secs)
+			check(secs <= 32.0, "a tap every %.2f s: step %d takes %.0f s" % [every, took.size(), secs])
+			_held = ""
+			_cool = 20
+			if res == "done":
+				break
+		check(tr.done(), "a tap every %.2f s ends the lesson (stuck at %s)" % [every, tr.line()])
+		note("a tap every %.2f s: the steps take %s s" % [every, took])
+
+
+## Slower gauges are the practice step's alone, and they still answer to a pause.
+func test_a_practice_gauge_returns_after_a_longer_rest() -> void:
+	_open("les_earth")
+	tr.step = 3
+	p.focus = 50.0
+	p.focus_idle = 0.0
+	h.it(p).clear()
+	for k in 60 * 2:
+		_tick()
+	check(p.focus == 50.0, "two seconds of rest: not yet (%.1f)" % p.focus)
+	for k in 60 * 2:
+		_tick()
+	check(p.focus > 55.0, "it does return (%.1f)" % p.focus)
+	for k in 60 * 20:
+		_tick()
+	p.focus = 50.0
+	for k in 60 * 5:
+		_tick()
+	check(p.focus == 50.0, "not any more once the step has gone on for long (%.1f)" % p.focus)
+	p.focus = 4.0
+	for k in 60 * 5:
+		_tick()
+	check(p.focus >= 14.9, "but nobody is left with empty hands (%.1f)" % p.focus)
+	_open("les_water")
+	p.focus = 50.0
+	p.focus_idle = 0.0
+	h.it(p).clear()
+	for k in 60 * 2:
+		_tick()
+	check(p.focus > 60.0, "elsewhere it returns as in a fight (%.1f)" % p.focus)
+
+
 ## Nothing completes by itself, and no lesson runs dry: at every step the student first stands about
 ## for a minute, then everything the step could use is taken away (stones, lava, puddles, heat, the
 ## water in the skin; the targets are shoved across the court), and then the hints still lead to the end.

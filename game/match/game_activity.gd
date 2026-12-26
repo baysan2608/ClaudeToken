@@ -105,6 +105,10 @@ func _init() -> void:
 func begin(g: Game) -> void:
 	hit_stop.clear()
 	_end_slow()
+	if telling:                        # another court in the middle of the opening line: it stays behind
+		telling = false
+		g.hud.match_hud.forget()
+		g.hub.controls_visible = true
 	trial_time = maxf(0.0, _kept_time)
 	_kept_time = -1.0
 	trial_rank = 0

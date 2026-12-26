@@ -27,6 +27,8 @@ const FEED_S := 0.75
 const LOW_HEALTH := 30.0
 ## Below this much Focus no charge or technique can start or be kept up for long.
 const LOW_FOCUS := 15.0
+const GLOW_STEPS := 7              # layers of the light round a gauge
+const COMPACT_MM := 65.0           # a screen lower than this has no room for a heading on the lesson card
 ## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
 const STRIP := Color(0.045, 0.05, 0.06, 0.84)
 const PLATE_A := 0.70
@@ -461,6 +463,7 @@ func _layout() -> void:
 			_cards.append(warning_rect(p))
 			_end = _cards[-1].end.y + 0.3 * _u
 		lesson_card.open_list = _sr.size.y > 100.0 * _u
+		lesson_card.compact = _sr.size.y < COMPACT_MM * _u
 		var lw := card_width()
 		var ls := lesson_card.line_size(_column_w, _u) if lesson_card.folded() else Vector2(lw, lesson_card.height(lw, _u))
 		_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
@@ -758,10 +761,12 @@ func gauge() -> String:
 func _gauge_glow(r: Rect2, icon_at: Vector2, col: Color) -> void:
 	var k := _pulse(4.2)
 	var light := col.lightened(0.45)
-	UiArt.fill(self, r.grow((0.95 + 0.45 * k) * _u), Color(light, 0.26 + 0.24 * k))
-	UiArt.fill(self, r.grow(0.46 * _u), Color(light, 0.65 + 0.35 * k))
+	# In the bar's own slant, fainter with every step outwards; the nearest one is almost solid.
+	for i in range(GLOW_STEPS, 0, -1):
+		var g := lerpf(0.42, 1.5 + 0.35 * k, float(i - 1) / (GLOW_STEPS - 1)) * _u
+		UiArt.bar(self, r.grow_individual(minf(g, 0.75 * _u), g, g, g), Color(light, (0.10 + 0.08 * k) if i > 1 else (0.6 + 0.35 * k)))
 	if icon_at.is_finite():
-		UiArt.round_part(self, UiArt.GLOW, icon_at, 2.4 * _u, Color(light, 0.35 + 0.4 * k), 0.62)
+		UiArt.round_part(self, UiArt.GLOW, icon_at, 1.9 * _u, Color(light, 0.3 + 0.3 * k), 0.62)
 
 
 ## `n` diamonds from `at` onwards, `step` apart, the first `have` filled.

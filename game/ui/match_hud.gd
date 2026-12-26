@@ -70,6 +70,9 @@ func _init() -> void:
 			grab_default_focus.call_deferred())
 
 
+const TOLD_W_MM := 78.0
+const TOLD_MM := 3.3                # Epilogue.caption's own size
+const TOLD_TOP := 0.14             # share of the safe height above the line
 const TOLD_WORD_S := 0.33          # tell(): how long a line stands ...
 const TOLD_FADE_S := 0.35          # ... between coming and going
 const TOLD_TAP_S := 0.5            # the tap that began the game does not take it away
@@ -87,6 +90,11 @@ func tell(line: String) -> void:
 
 func telling() -> bool:
 	return _told != ""
+
+
+## Takes the line away without a word to anybody: it belonged to a court that is gone.
+func forget() -> void:
+	_told = ""
 
 
 func hush() -> void:
@@ -375,7 +383,7 @@ func offered(e: InputEvent) -> bool:
 func _draw() -> void:
 	if _told != "":
 		var a := smoothstep(0.0, TOLD_FADE_S, _told_t) * (1.0 - smoothstep(told_s(_told) - TOLD_FADE_S, told_s(_told), _told_t))
-		Epilogue.caption(self, _told, "", UiStyle.BRONZE_HI, _speech_foot(), 78.0 * _u, _u, a)
+		Epilogue.caption(self, _told, "", UiStyle.BRONZE_HI, told_foot(), TOLD_W_MM * _u, _u, a)
 	if _count > 0.0:
 		_ready_call()
 	if match_info.active:
@@ -450,6 +458,20 @@ func _plate_line() -> String:
 
 
 ## Middle of the lower edge between the controls: speech stands on this point.
+## tell() speaks of the fighter on the court: it stands in the sky above them, in the middle of the screen, and not over
+## their legs like what somebody says.
+func told_foot() -> Vector2:
+	return Vector2(get_viewport_rect().size.x * 0.5, _sr.position.y + TOLD_TOP * _sr.size.y + Epilogue.caption_height(_told, TOLD_W_MM * _u, _u, TOLD_MM))
+
+
+## The plate behind the line, soft ends included.
+func told_rect() -> Rect2:
+	var foot := told_foot()
+	var h := Epilogue.caption_height(_told, TOLD_W_MM * _u, _u, TOLD_MM)
+	var w := TOLD_W_MM * _u
+	return Rect2(foot.x - w * 0.5, foot.y - h - 1.4 * _u, w, h + 2.8 * _u)
+
+
 func _speech_foot() -> Vector2:
 	var x := (lane.x + lane.y) * 0.5 if lane.y > lane.x else get_viewport_rect().size.x * 0.5
 	return Vector2(x, _sr.end.y - 3.0 * _u)

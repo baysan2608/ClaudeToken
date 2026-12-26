@@ -40,6 +40,8 @@ var host: Node = null
 var warming: bool = false
 ## Set while the launch sheet is up (Game._launch): prewarm() may take PATIENT_BUDGET_MS.
 var patient: bool = false
+## What the cover says it is waiting for, once it has stood for WarmCover.AFTER_S ("" = only the line).
+var cover_name: String = ""
 var _until: int = 0              # Time.get_ticks_msec() at which warming up ends, done or not
 
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
@@ -197,7 +199,7 @@ func _warm_gpu(blocking: bool) -> void:
 	var cover: WarmCover = null
 	var host_mode: Node.ProcessMode = host.process_mode if host != null else Node.PROCESS_MODE_INHERIT
 	if not blocking:
-		cover = WarmCover.new()
+		cover = WarmCover.new(cover_name)
 		tree.root.add_child.call_deferred(cover)
 		await tree.process_frame          # let the game place its camera and fighters once
 		await tree.process_frame
@@ -216,7 +218,11 @@ func _warm_gpu(blocking: bool) -> void:
 		VfxMesh.rock_hull(v)
 		if not blocking:
 			await tree.process_frame
+	var made: int = 0
 	for key in _types.keys():
+		made += 1
+		if cover != null:
+			cover.progress = 0.65 * made / _types.size()
 		if not (key is String):
 			continue
 		if not blocking and Time.get_ticks_msec() > _until:
@@ -251,6 +257,7 @@ func _warm_gpu(blocking: bool) -> void:
 		l.visible = false
 		l.queue_free()
 	# Pipeline variants compile as low priority tasks of the engine's worker pool, in order: once tasks queued behind them have run, they are done.
+	var waits: int = Time.get_ticks_msec()
 	for _round in 2:
 		var ids: Array[int] = []
 		for _i in maxi(OS.get_processor_count(), 1):
@@ -259,7 +266,8 @@ func _warm_gpu(blocking: bool) -> void:
 			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < _until:
 				if blocking:
 					OS.delay_msec(1)
-				else:
+				else:                 # nothing to count in here: the line runs towards the end of the time allowed
+					cover.progress = lerpf(0.65, 1.0, float(Time.get_ticks_msec() - waits) / maxi(_until - waits, 1))
 					await tree.process_frame
 			if WorkerThreadPool.is_task_completed(id):
 				WorkerThreadPool.wait_for_task_completion(id)
@@ -274,14 +282,22 @@ func _warm_gpu(blocking: bool) -> void:
 		cover.leave()
 
 
-## Plain cover over the court, HUD and touch controls while the pipelines compile: the colour of the opening fade, no text, swallows
-## taps, fades out in a third of a second.
+## Plain cover over the court, HUD and touch controls while the pipelines compile: the colour of the opening fade, swallows taps, fades
+## out in a third of a second. When it has stood for AFTER_S it says what is coming, over the same thin line as at the start.
 class WarmCover extends CanvasLayer:
 	const FADE: float = 0.35
+	const AFTER_S: float = 0.4
+	## 0..1 of what is to be done.
+	var progress: float = 0.0
+	var _shown: float = 0.0
+	var _says := Control.new()
+	var _what: String = ""
+	var _born: int = Time.get_ticks_msec()
 	var _r := ColorRect.new()
 	var _f: float = -1.0
 
-	func _init() -> void:
+	func _init(what: String = "") -> void:
+		_what = what.to_upper()
 		name = "WarmCover"
 		layer = 110
 		process_mode = Node.PROCESS_MODE_ALWAYS
@@ -289,16 +305,31 @@ class WarmCover extends CanvasLayer:
 		_r.mouse_filter = Control.MOUSE_FILTER_STOP
 		_r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		add_child(_r)
+		_says.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_says.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_says.modulate.a = 0.0
+		_says.draw.connect(_draw_line)
+		_r.add_child(_says)
+
+	func _draw_line() -> void:
+		LaunchLoader.draw_progress(_says, _shown, _what)
 
 	func leave() -> void:
+		progress = 1.0
 		_f = 0.0
 		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(dt: float) -> void:
+		_shown = maxf(_shown, lerpf(_shown, clampf(progress, 0.0, 1.0), 1.0 - exp(-10.0 * dt)))
 		if _f < 0.0:
+			if Time.get_ticks_msec() - _born > AFTER_S * 1000.0:
+				_says.modulate.a = move_toward(_says.modulate.a, 1.0, dt / 0.25)
+				_says.queue_redraw()
 			return
 		_f += minf(dt, 0.1) / FADE
 		_r.color.a = 1.0 - smoothstep(0.0, 1.0, _f)
+		_says.modulate.a = minf(_says.modulate.a, _r.color.a)
+		_says.queue_redraw()
 		if _f >= 1.0:
 			queue_free()
 

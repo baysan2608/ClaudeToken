@@ -21,6 +21,7 @@ const TAP_S := 0.35
 var info := {"active": false}
 var device := "touch"
 var open_list := false             # room for several steps (tablet)
+var compact := false               # a phone: no heading, the count stands beside the step, and the card ends above the fighter's head
 
 var _key := ""
 var _step := 0
@@ -140,12 +141,23 @@ func _draw_pips(ci: CanvasItem, i: int, at: Vector2, u: float) -> void:
 		UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL if k < have else UiStyle.Glyph.DIAMOND, at + Vector2(k * 2.5 * u, 0), 1.1 * u, UiStyle.BRONZE_HI if k < have else UiStyle.INK)
 
 
+func _count_text() -> String:
+	return "%d OF %d" % [shown_step() + 1, (info.steps as Array).size()]
+
+
+## Room the count takes beside the step.
+func _count_w(u: float) -> float:
+	if not compact or open_list:
+		return 0.0
+	return UiStyle.display_font(true, 2).get_string_size(_count_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(TITLE_MM, u)).x + 1.6 * u
+
+
 func _text_w(i: int, w: float, u: float) -> float:
-	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u)
+	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u) - _count_w(u)
 
 
 func height(w: float, u: float) -> float:
-	var h := PAD.y * 2.0 * u + UiStyle.type_px(TITLE_MM, u) * 1.2
+	var h := PAD.y * 2.0 * u + (0.0 if compact and not open_list else UiStyle.type_px(TITLE_MM, u) * 1.2)
 	if open_list:
 		for i in range(first_listed(), mini(first_listed() + LIST, (info.steps as Array).size())):
 			h += _step_h(i, w, u, i == shown_step() and not ticked()) + 0.7 * u
@@ -166,10 +178,15 @@ func draw(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var y := r.position.y + PAD.y * u
 	var f := UiStyle.display_font(true, 2)
 	var ts := UiStyle.type_px(TITLE_MM, u)
+	if compact and not open_list:
+		var base := y + UiStyle.body_font(true).get_ascent(UiStyle.type_px(STEP_MM, u))      # on the step's own line
+		ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, base), _count_text(), HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
+		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)
+		return
 	var title := String(info.title).to_upper()
 	ci.draw_string(f, Vector2(x, y + ts * 0.82), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, UiStyle.BRONZE_HI)
 	var n: int = (info.steps as Array).size()
-	ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, y + ts * 0.82), "%d OF %d" % [shown_step() + 1, n], HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
+	ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, y + ts * 0.82), _count_text(), HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
 	y += ts * 1.2
 	if not open_list:
 		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)

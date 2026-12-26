@@ -129,6 +129,30 @@ func test_card_and_ring_stand_apart() -> void:
 			check(ring.end.y <= t.get_layout().viewport_size.y + 0.5, "%s: and whole (%s)" % [sc, ring])
 
 
+## The open card stays until the player has begun: it must not lie on the fighter it speaks to.
+func test_no_card_reaches_the_fighter() -> void:
+	for sc in JUDGED:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, [], lefty)
+			for l: Dictionary in TrainingPath.LESSONS:
+				g.load_scenario(l.id)
+				_tick(g, 30)
+				for tapped: bool in [false, true]:
+					settings.guard_tap = tapped
+					settings.tech_tap = tapped
+					for i in (l.steps as Array).size():
+						g.activity.lesson.step = i
+						g.hud.lesson_card._key = ""        # no tick for the step before
+						g.activity._explain()
+						_tick(g, 1)
+						g.hud._layout()
+						var r := g.hud._lesson_r
+						check(r.has_area() and not g.hud.lesson_card.folded(), "%s %s step %d: open" % [sc, l.id, i + 1])
+						check(not r.grow(0.3 * g.hud._u).intersects(g.hud.fighter_rect()), "%s %s step %d (tap %s): card %s, fighter %s" % [sc, l.id, i + 1, tapped, r, g.hud.fighter_rect()])
+				settings.guard_tap = false
+				settings.tech_tap = false
+
+
 func test_the_opening_line_stands_alone() -> void:
 	for sc in JUDGED:
 		var g := _game_on(sc)
@@ -141,6 +165,11 @@ func test_the_opening_line_stands_alone() -> void:
 		_tick(g, 8)
 		check(not g.hud.match_hud.telling() and g.hud.bars_visible() and g.hub.touch.visible, "%s: then card and controls" % sc)
 		check(g.activity.explaining() and g.activity._shown_t < 0.3, "%s: the card has all its time" % sc)
+		g.activity.tell_opening(g)
+		_tick(g, 30)
+		var line := g.hud.match_hud.told_rect()
+		check(UiScale.safe_rect(g.get_viewport()).encloses(line), "%s: the line is on the screen (%s)" % [sc, line])
+		check(not line.grow(2.0 * g.hud._u).intersects(g.hud.fighter_rect()), "%s: and leaves the one it speaks of alone (%s, %s)" % [sc, line, g.hud.fighter_rect()])
 	# A thumb that is already looking for the stick has it at once.
 	var g := _game_on("phone")
 	g.load_scenario("les_move")
@@ -156,6 +185,42 @@ func test_the_opening_line_stands_alone() -> void:
 	g.hud.match_hud._input(e)
 	check(not g.activity.telling and g.hub.touch.visible, "a touch ends it")
 	check_eq(g.hub.touch.finger_role(0), TouchControls.ROLE_STICK, "and the same thumb is on the stick")
+
+
+## The app was put away in the middle of the opening line, and the player chooses something else from the menu.
+func test_the_opening_line_stays_behind_with_its_court() -> void:
+	for to: String in ["duel_mason", "les_guard", "stone_rain", "spar"]:
+		var g := _game_on("phone")
+		g.load_scenario("les_move")
+		g.activity.tell_opening(g)
+		_tick(g, 30)
+		g.open_menu()
+		check(g.activity.telling, "the line waits under the menu")
+		g.hub.settings_panel.practice_selected.emit(to)
+		host.paused = false
+		check(g.scenario_id == to and not g.activity.telling and not g.hud.match_hud.telling(), "%s: no line" % to)
+		_tick(g, 2)
+		if g.activity.duel != null:
+			for i in 60 * 12:
+				if g.activity.duel.fighting():
+					break
+				_tick(g)
+			check(g.activity.duel.fighting(), "the round begins")
+		elif g.activity.trial_wait > 0.0:
+			for i in 60 * 6:
+				if g.activity.trial_wait <= 0.0:
+					break
+				_tick(g)
+		check(g.hub.controls_visible and g.hub.touch.visible and g.hud.bars_visible() or g.activity.duel != null and g.hub.controls_visible, "%s: the controls are there" % to)
+		check(not g.activity._held_still(g), "%s: and what they say counts" % to)
+		g.activity._read_t = 0.0
+		var f := InputFrame.new()
+		f.evade_pressed = true
+		var it := ActorIntent.new()
+		it.evade_pressed = true
+		g.intents[g.player.id] = it
+		g.activity.gate(g, f)
+		check((g.intents[g.player.id] as ActorIntent).evade_pressed, "%s: input gets through on the first tick" % to)
 
 
 # --- controls that come as they are taught -----------------------------------------------------------------------------------------

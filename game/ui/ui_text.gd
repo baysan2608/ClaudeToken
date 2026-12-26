@@ -112,7 +112,7 @@ const HINTS := {
 ## The same lines for a Guard or a Technique set to tap (Settings > Assist): [which of the two, words]. Keys are "lesson
 ## step" for a hint, "lesson step title" for a step's short name, and a scenario id for an objective or a trial's "how".
 const TAP_HINTS := {
-	"les_guard 0": ["guard", "Tap GUARD: with Earth selected a wall comes up in front of you"],
+	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall in front of you"],
 	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
 	"les_ice 1": ["tech", "Switch to FIRE and tap the technique by the ice"],

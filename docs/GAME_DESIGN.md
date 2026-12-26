@@ -108,12 +108,16 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
 - **Controls as they are taught** (`TaughtControls.TAUGHT`): in the first chapter's lessons a control that is still to come is neither drawn nor
   listening. It glows when it arrives. `Progression.seen` keeps what has been shown (`control_<id>`); a won duel, lab mode, Practice and
   duels show everything.
-- **Stone** (`les_earth`) teaches the gauges as well: knock the target down (Balance), spend the Focus, let it come back, then seize a stone, switch to
+- **Stone** (`les_earth`) teaches the gauges as well: topple the target (Balance), spend the Focus, let it come back, then throw a loose stone, switch to
   Water and strike, switch back. A step with `"gauge"` makes that gauge glow. Lesson conditions `focus_below`, `focus_above` and `element` are
-  states, not events (`lesson_tracker.gd`); the first two count only once they have been on the other side.
+  states, not events (`lesson_tracker.gd`); the first two count only once they have been on the other side. `"rest"` makes the gauges of such a
+  step wait longer before they fill (`lesson_props.gd`), so that a slow hand gets there too (`test_a_slow_hand_finishes_stone`).
+- **Words on a phone.** An open card has room for a one-line title and two lines of hint above the fighter's head
+  (`test_no_card_reaches_the_fighter`). The opening line stands above the fighter, not across.
 - **No waiting for the app.** `CourtFiles` reads the court that Play leads to while the title stands, then the next one while the present one is
   played. `game/assets/launch/preload.json` lists shaders and files of every court (written by `tests/ship/launch_assets.gd`). If Play is
-  pressed earlier, the button says Loading and the lesson starts by itself. A new court or light warms its effects behind the cover.
+  pressed earlier, the button says Loading and the lesson starts by itself. A new court or light warms its effects behind the cover, which
+  names what comes and shows a line once it has stood for 0.4 s.
 - **Why not.** A refused move says why (`UiText.refused`): a technique still to be earned names its trial.
 
 ## Words

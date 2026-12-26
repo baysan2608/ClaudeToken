@@ -11,16 +11,24 @@ extends RefCounted
 ##   water: kg   water in the skin, topped up from the pool
 ##   puddle: kg  water or ice lying around (or in hand) to work on
 ## Targets that were knocked away always walk back to their mark.
+##
+## "rest": s     the player's Focus and the targets' Balance come back only after this long without a loss (in a fight it takes
+##               about a second), and not at all once the step has gone on for PATIENCE_S. The steps with it ask for quick strikes;
+##               this way a hand that strikes every other second gets there as well.
 
 const WAIT_S := 1.6                # missing this long before it is brought back
 const NEAR := 4.5                  # m: a stone out of the Fire grip's reach might as well be gone
 const WELL_UP := 420.0             # HU/s
 const SKIN_RATE := 3.0             # kg/s
+const PATIENCE_S := 12.0
 
 var def := {}
 var _missing := {}                 # what -> seconds
 var _home := {}                    # target id -> its mark
 var _away := {}                    # target id -> seconds off the mark
+var _step := {}                    # the step of the last tick, and for how long already
+var _step_t := 0.0
+var _gauge := {}                   # "rest": actor id -> [the gauge a tick ago, seconds since it last fell]
 
 
 static func from_def(d: Dictionary) -> LessonProps:
@@ -41,6 +49,35 @@ func tick(w: CombatWorld, player: ActorState, step: Dictionary) -> void:
 		if float(_missing[what]) >= WAIT_S:
 			_bring(w, player, what, amount)
 	_targets(w)
+	_rest(w, player, step)
+
+
+## Holds the pause clock of a gauge below the mark at which it begins to fill (CombatWorld counts it up).
+func _rest(w: CombatWorld, player: ActorState, step: Dictionary) -> void:
+	if not is_same(step, _step):
+		_step = step
+		_step_t = 0.0
+		_gauge.clear()
+	_step_t += Sim.DT
+	if not step.has("rest"):
+		return
+	for a in w.actors:
+		if a != player and not a.is_dummy:
+			continue
+		var now := a.focus if a == player else a.balance
+		var g: Array = _gauge.get(a.id, [now, 0.0])
+		g[1] = 0.0 if now < float(g[0]) - 0.001 else float(g[1]) + Sim.DT
+		g[0] = now
+		_gauge[a.id] = g
+		# Focus that is already as low as the step wants it always comes back: spending it has to begin somewhere.
+		var over := _step_t > PATIENCE_S and (a != player or step.has("focus_below") and now >= float(step.focus_below))
+		if float(g[1]) >= float(step.rest) and not over:
+			continue
+		if a == player:
+			a.focus_idle = minf(a.focus_idle, Sim.FOCUS_REGEN_DELAY - 2.0 * Sim.DT)
+		else:
+			a.balance_idle = minf(a.balance_idle, Sim.BALANCE_REGEN_DELAY - 2.0 * Sim.DT)
+
 
 
 func _has(w: CombatWorld, player: ActorState, what: String, amount: float) -> bool:
