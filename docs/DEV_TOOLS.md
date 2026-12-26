@@ -106,8 +106,7 @@ iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
 
 ## Limits
 - Touch was checked with injected events, not on a real device.
-- The pause menu's "Dev tools" row (when present) opens the panel in any build; hiding that row in player releases is
-  the menu's choice.
+- A store build has no Developer section in Settings and cannot open the panel; debug builds and the `testlab` feature have both.
 - The badge and the closed-panel readout can cover scenery. The rival was checked clear of them when locked on at
   normal distances; turning the camera by hand can still put something behind them.
 
