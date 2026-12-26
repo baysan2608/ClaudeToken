@@ -41,6 +41,15 @@ const EYE_R := 0.0125                 # m, eyeball radius: how far the iris trav
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
 const CONTACT_HOLD := 0.30            # playback speed of a jab held out at contact
 const DEFAULT_OUTFIT := "player"
+## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
+## behind that tells the rival from their own court at 6 m and more (moon, lamps, evening sky), `lift` how much of their own colour comes back there.
+const LIT := {
+	"dusk": {"sheen": Vector3(0.50, 0.58, 0.72), "gain": 0.16, "rim": Vector3(1.10, 1.02, 1.05), "lift": 0.16},
+	"morning": {"sheen": Vector3(0.50, 0.62, 0.80), "gain": 0.16, "rim": Vector3(1.3, 1.36, 1.42), "lift": 0.18},
+	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
+	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.62, 0.84, 1.25), "lift": 0.22}}
+## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
+const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.4, 2.0), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
 const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair"]   # order of the shader's tints
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
@@ -135,6 +144,7 @@ func setup(id: int, palette: Dictionary) -> void:
 		_show_default_outfit()
 		_recolor(model)
 		_tint()
+		_light_up()
 		if skel:
 			_hand_r = skel.find_bone("hand.R")
 			_hand_l = skel.find_bone("hand.L")
@@ -216,6 +226,17 @@ func _tint() -> void:
 		m.set_shader_parameter("tint", t)
 
 
+## Takes the light of the court they stand in (set_outfit calls it: what it is worth depends on who they are).
+func _light_up() -> void:
+	var l: Dictionary = LIT.get(ArenaView.current_light, LIT.dusk)
+	var own: Vector2 = LIT_RIVAL.get(outfit, Vector2(0.7, 0.7))
+	for m: ShaderMaterial in _surfaces.values():
+		m.set_shader_parameter("sheen_color", l.sheen)
+		m.set_shader_parameter("sheen", l.gain)
+		m.set_shader_parameter("rim_color", (l.rim as Vector3) * own.x)
+		m.set_shader_parameter("far_lift", float(l.lift) * own.y)
+
+
 func set_accent(c: Color) -> void:
 	colors["cloth_accent"] = c
 	_tint()
@@ -247,6 +268,7 @@ func set_outfit(id: String) -> void:
 	outfit = id
 	for m in _outfit_meshes:
 		m.visible = String(m.name).begins_with(prefix)
+	_light_up()
 
 
 ## Never more than one outfit on screen, even before (or without) a set_outfit call.
