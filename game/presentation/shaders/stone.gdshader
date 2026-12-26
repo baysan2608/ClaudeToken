@@ -163,10 +163,12 @@ void fragment() {
 		spec *= 1.0 - 0.85 * max(glow, soft);       // melt shines by itself: no sun highlight may bleach it to cream
 	}
 	if (u_threat > 0.0) {
-		// the smooth outline, not the facets: a rim that is narrow on a raised stone and wide on one that comes
-		float nv = clamp(dot(normalize(mix(n, normalize(NORMAL), 0.55)), normalize(VIEW)), 0.0, 1.0);
-		float rim = smoothstep(mix(0.42, 0.62, u_threat), 0.10, nv);
-		em += vec3(1.0, 0.50, 0.16) * rim * (0.20 + 0.60 * u_threat * u_threat) * expo;
+		// The outline of the lump, not its facets (one of those would light up as a whole and pass for pale stone): an ember edge, narrow on
+		// a raised stone, wider and brighter on one that comes. Its hue is no stone's: limestone, sand and lamplight are all yellower.
+		vec3 lump = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * v_rest);
+		float nv = clamp(dot(normalize(lump + 0.35 * normalize(NORMAL)), normalize(VIEW)), 0.0, 1.0);
+		float rim = smoothstep(mix(0.42, 0.52, u_threat), 0.16, nv);
+		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim) * rim * (0.70 + 0.75 * u_threat * u_threat) * expo;
 	}
 	NORMAL = n;
 	ALBEDO = alb;
