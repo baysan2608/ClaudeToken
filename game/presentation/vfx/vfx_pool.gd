@@ -217,12 +217,13 @@ func _warm_gpu(blocking: bool) -> void:
 	for v in VfxMesh.ROCK_VARIANTS:                       # rest poses of every sculpt, or the first stone of each kind would cost a frame
 		VfxMesh.rock_hull(v)
 		if not blocking:
+			cover.progress = 0.2 * (v + 1) / VfxMesh.ROCK_VARIANTS
 			await tree.process_frame
 	var made: int = 0
 	for key in _types.keys():
 		made += 1
 		if cover != null:
-			cover.progress = 0.65 * made / _types.size()
+			cover.progress = lerpf(0.2, 0.65, float(made) / _types.size())
 		if not (key is String):
 			continue
 		if not blocking and Time.get_ticks_msec() > _until:
@@ -320,7 +321,9 @@ class WarmCover extends CanvasLayer:
 		_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _process(dt: float) -> void:
-		_shown = maxf(_shown, lerpf(_shown, clampf(progress, 0.0, 1.0), 1.0 - exp(-10.0 * dt)))
+		# On a slow device the time allowed runs out before the work does: the line then follows the time.
+		var spent := minf(float(Time.get_ticks_msec() - _born) / COMPILE_BUDGET_MS, 0.95)
+		_shown = maxf(_shown, lerpf(_shown, clampf(maxf(progress, spent), 0.0, 1.0), 1.0 - exp(-10.0 * dt)))
 		if _f < 0.0:
 			var late := (Time.get_ticks_msec() - _born) / 1000.0 - AFTER_S      # by the clock: frames are long in here
 			if late > 0.0:

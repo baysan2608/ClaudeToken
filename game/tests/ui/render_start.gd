@@ -31,12 +31,15 @@ func _shot(shot: String) -> void:
 			await _lesson(shot)
 		"cover":
 			# Another court for the first time: what stands there while its effects are prepared.
-			await _until(func() -> bool: return not game.body_views.pool.warming)
+			if game.title != null:
+				game.leave_title("les_guard")
+			await _until(func() -> bool: return game.title == null and not game.body_views.pool.warming and root.get_node_or_null(^"WarmCover") == null)
 			game.load_scenario("duel_tide")
 			RenderingServer.render_loop_enabled = true
 			var t0 := Time.get_ticks_msec()
-			while game.body_views.pool.warming and Time.get_ticks_msec() - t0 < 2500:
+			while game.body_views.pool.warming and (root.get_node_or_null(^"WarmCover") == null or root.get_node(^"WarmCover")._shown < 0.4):
 				await process_frame
+			await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/%s_%s.png" % [out_dir, device, shot])
 			print("cover: %d ms after the call, still warming: %s" % [Time.get_ticks_msec() - t0, game.body_views.pool.warming])
