@@ -354,8 +354,8 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 * `air_gust` keeps the feet planted and twists the legs up to about 30 degrees against them during the coil; the unwind
   peaks near 30 degrees of body yaw per frame, so it reads as a hard whip. `air_dash`/`earth_lift` start with a fast wrist
   roll (100+ degrees per frame).
-* `evade_*` and `jump` are short stylised hops (feet planted until take-off, then airborne). The evade/jump contact is
-  "apex/take-off", not an impact.
+* `evade_*` step against the ground the simulation covers (2.8 m in 0.3 s): seen in place, without the game moving him, the feet slide. Their contact is the
+  landing foot, that of `jump` the take-off; neither is an impact.
 * Asymmetries: the left foot is always the lead foot in stances; `earth_throw`, `water_whip`, `lightning_release` use the
   right arm, `fire_jab` the left. Only the evades and strafes come as left/right pairs (mirrors).
 * Lying poses (`knockdown`, `getup`) extend far from the root (0.9 m behind, 0.7 m ahead); the game must place the root
