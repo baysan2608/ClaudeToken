@@ -76,18 +76,18 @@ void fragment() {
 	float c = texture(noise_tex, vec2(v_q.x * 5.0 + 0.4, v_q.y * 0.70 - run * 0.95 + seed)).b;
 	float gas = a * 0.62 + b * 0.24 + (1.0 - c) * 0.20;
 	float thick = pow(nv, 0.85);
-	float eat = mix(0.10, 0.74, smoothstep(0.12, 1.0, burn)) + 0.20 * v_tip * v_tip;       // burns out from the head and the thin places,
-	eat += 0.95 * smoothstep(0.10, 0.75, burn) * (1.0 - smoothstep(0.0, 0.45, v_u));      // and from the end that has let go of the hand
+	float eat = mix(0.04, 0.55, smoothstep(0.12, 1.0, burn)) + 0.18 * v_tip * v_tip;       // burns out from the head and the thin places,
+	eat += 0.80 * smoothstep(0.10, 0.75, burn) * (1.0 - smoothstep(0.0, 0.45, v_u));      // and from the end that has let go of the hand
 	float m = thick * 0.92 + (gas - 0.52) * 1.05 - eat;
-	float body = smoothstep(0.02, 0.21, m);
-	float heat = smoothstep(0.02, 0.66, m) * mix(1.0, 0.78, smoothstep(0.10, 0.95, burn)) * mix(1.0, 0.88, v_tip);
-	// colour script: maroon rim, red-orange skin, orange body, yellow only in the core near the hand
-	float core = smoothstep(0.62, 1.0, heat) * (1.0 - smoothstep(0.10, 0.75, v_u + burn * 0.8));
+	float body = smoothstep(0.0, 0.45, m);      // a wide ramp: gas thins out, it has no cut edge
+	float heat = smoothstep(0.02, 0.66, m) * mix(1.0, 0.60, smoothstep(0.35, 1.0, burn)) * mix(1.0, 0.88, v_tip);
+	// colour script: maroon rim, red-orange skin, orange body, yellow in the core until most of the gas has burnt
+	float core = smoothstep(0.52, 0.95, heat) * (1.0 - 0.75 * smoothstep(0.35, 0.95, v_u)) * (1.0 - smoothstep(0.50, 0.78, burn));
 	vec3 col = vfx_blackbody(0.32 + 0.46 * smoothstep(0.0, 0.80, heat) + 0.22 * core);
 	float smoke = smoothstep(0.45, 1.0, burn) * (1.0 - heat);
 	col = mix(col, vec3(0.045, 0.030, 0.024) * expo, smoke * 0.8);
 	float al = body * mix(0.93, 0.55, smoothstep(0.55, 1.0, burn));
-	al *= smoothstep(0.25, 0.8, -VERTEX.z) * (1.0 - smoothstep(0.90, 1.0, burn));
+	al *= smoothstep(0.25, 0.8, -VERTEX.z) * (1.0 - smoothstep(0.72, 1.0, burn));
 	ALBEDO = col * bright * al;
 	ALPHA = al;
 }

@@ -8,7 +8,7 @@ extends VfxEffect
 
 const DURATION: float = 0.62
 const LIGHT_PEAK: float = 2.6
-const LIGHT_COLOR := Color(1.0, 0.42, 0.13)
+const LIGHT_COLOR := Color(1.0, 0.55, 0.20)        # towards yellow: in blue shade a redder light turns pink
 
 var _light: VfxLight
 var _body: MeshInstance3D
@@ -79,18 +79,18 @@ func _emit(o: Vector3, floor_y: float) -> void:
 	var drag: float = 5.2
 	var light: bool = _intensity < 0.8
 	# licks thrown off the skin of the jet: evenly spaced along it, so they stay part of one flame
-	var n: int = f.amount(5.0 if light else 9.0)
+	var n: int = f.amount(3.0 if light else 6.0)
 	for i in n:
 		var u: float = (i + r.randf() * 0.8) / n
 		var reach: float = _length * (0.22 + 0.80 * u) * r.randf_range(0.94, 1.05)
 		var d: Vector3 = _lifted(f.in_cone(_dir, 0.12 + 0.10 * u))
-		var s1: float = (0.15 + 0.12 * u) * w * k * r.randf_range(0.85, 1.25)
-		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.32 + 0.16 * r.randf() + 0.08 * u, 0.95, drag, 1.8, 0.16, 0.55 + 0.35 * u, 0.03 + r.randf() * 0.05, 0.0)
+		var s1: float = (0.21 + 0.14 * u) * w * k * r.randf_range(0.88, 1.20)
+		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.32 + 0.16 * r.randf() + 0.08 * u, 0.95, drag, 1.8, 0.16, 0.55 + 0.35 * u, 0.03 + r.randf() * 0.05, 0.6 - 0.2 * u)
 	# the rolling head: fat, slow, turns into the smoke
-	for i in f.amount(2.0 if light else 4.0):
+	for i in f.amount(2.0 if light else 3.0):
 		var u: float = r.randf_range(0.55, 0.95)
-		_tongue(f, o, o + _dir * _length * u * 0.35, _lifted(f.in_cone(_dir, 0.22)) * _length * r.randf_range(1.8, 3.0), 0.10 * k, (0.20 + 0.12 * r.randf()) * w * k, 0.46 + 0.22 * r.randf(),
-			0.90, 4.0, 2.4, 0.07, 1.0, 0.05 + r.randf() * 0.08, 0.0)
+		_tongue(f, o, o + _dir * _length * u * 0.35, _lifted(f.in_cone(_dir, 0.22)) * _length * r.randf_range(1.8, 3.0), 0.10 * k, (0.27 + 0.13 * r.randf()) * w * k, 0.46 + 0.22 * r.randf(),
+			0.90, 4.0, 2.4, 0.07, 1.0, 0.05 + r.randf() * 0.08, 0.5)
 	if stopped:
 		_splay(f, o, w)
 	var upward: bool = _dir.y > 0.7
@@ -130,10 +130,10 @@ func _tongue(f: VfxFields, o: Vector3, p: Vector3, v: Vector3, s0: float, s1: fl
 func _splay(f: VfxFields, o: Vector3, w: float) -> void:
 	var r: RandomNumberGenerator = f.rng
 	var at: Vector3 = o + _dir * (_length - 0.10) + _stop * 0.04
-	for i in f.amount(5.0 + 3.0 * _intensity):
+	for i in f.amount(4.0 + 2.0 * _intensity):
 		var out: Vector3 = f.in_disc(_stop)
-		var s1: float = (0.13 + 0.09 * r.randf()) * w
-		f.flame(at + out * 0.08, out * r.randf_range(2.4, 4.6) * w + _stop * 0.5, 0.05, s1, 0.24 + 0.16 * r.randf(), 0.95, 5.0, 1.2, 0.26, 0.5, 0.04 + 0.10 * r.randf(), 0.0)
+		var s1: float = (0.17 + 0.11 * r.randf()) * w
+		f.flame(at + out * 0.08, out * r.randf_range(2.4, 4.6) * w + _stop * 0.5, 0.05, s1, 0.24 + 0.16 * r.randf(), 0.95, 5.0, 1.2, 0.26, 0.5, 0.04 + 0.10 * r.randf(), 0.45)
 
 
 func is_playing() -> bool:

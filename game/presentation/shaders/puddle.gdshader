@@ -1,14 +1,20 @@
-// Standing water on the floor: an irregular shallow film. The stone below shows through darkened (alpha), the sky and sun
-// reflect on top. frozen turns the film into frosted, cracked ice. One alpha-blended quad, no screen read.
+// Standing water on the floor: an irregular shallow film. The paving shows through it, darkened; the court's walls and sky mirror in it, more
+// the flatter one looks. frozen turns the film into frosted, cracked ice. One quad, premultiplied, no screen read.
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back, unshaded, shadows_disabled;
+render_mode blend_premul_alpha, depth_draw_never, cull_back, unshaded, shadows_disabled;
 
 uniform sampler2D flow_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D ice_tex : filter_linear_mipmap, repeat_enable;
 uniform vec3 sun_dir = vec3(0.62, 0.62, 0.48);
 uniform vec3 sun_color = vec3(1.6, 1.38, 1.12);
-uniform vec3 sky_top = vec3(0.34, 0.42, 0.55);
-uniform vec3 sky_low = vec3(0.60, 0.54, 0.48);
+// the light of the court (VfxMaterials.set_court)
+uniform vec3 sky_top = vec3(0.085, 0.140, 0.330);
+uniform vec3 sky_mid = vec3(0.40, 0.37, 0.50);
+uniform vec3 sky_low = vec3(1.02, 0.62, 0.40);
+uniform vec3 wall_c = vec3(0.45, 0.37, 0.27);      // colour of the court's walls
+uniform vec2 court = vec2(16.0, 3.6);              // half its width and the top of its walls, metres
+uniform vec3 fill = vec3(0.36, 0.36, 0.46);
+uniform vec4 shore = vec4(-1000.0, -1000.0, 1000.0, 1000.0);     // the film ends here (min x, min z, max x, max z): ledges, walls, the pool
 uniform float seed = 0.0;
 uniform float fade = 1.0;
 uniform float spread = 1.0;
@@ -31,34 +37,50 @@ void fragment() {
 	float rim = (0.84 + lobe) * mix(0.35, 1.0, spread);
 	float d = (rim - r) * v_scale;                 // metres inside the shore line
 	vec2 wp = v_world.xz;
+	vec2 out_dir = c / max(r, 1e-3);
+	// held back by an edge: the shore runs along it, a hand's breadth away, not quite straight
+	vec4 room = vec4(wp - shore.xy, shore.zw - wp) - 0.05 - 0.025 * sin(vec4(wp.y, wp.x, wp.y, wp.x) * 9.0 + seed);
+	float edge = min(min(room.x, room.y), min(room.z, room.w));
+	if (edge < d) {
+		d = edge;
+		out_dir = edge == room.x ? vec2(-1.0, 0.0) : edge == room.y ? vec2(0.0, -1.0) : edge == room.z ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+	}
 	vec4 a = texture(flow_tex, wp * 0.55 + vec2(TIME * 0.030, TIME * 0.018));
 	vec4 b = texture(flow_tex, wp * 0.90 - vec2(TIME * 0.022, -TIME * 0.035));
 	float wet = smoothstep(-0.10, 0.02, d);        // damp stone just outside the film
 	float film = smoothstep(0.0, 0.035, d);
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float men = 1.0 - smoothstep(0.0, 0.07, d);    // meniscus: the surface curls down at the shore
-	vec2 out_dir = c / max(r, 1e-3);
-	vec3 n = normalize(vec3((a.r + b.r - 1.0) * 0.16 + out_dir.x * men * 0.55, 1.0, (a.g + b.g - 1.0) * 0.16 + out_dir.y * men * 0.55));
+	vec3 n = normalize(vec3((a.r + b.r - 1.0) * 0.17 + out_dir.x * men * 0.55, 1.0, (a.g + b.g - 1.0) * 0.17 + out_dir.y * men * 0.55));
 	float nv = clamp(dot(n, v), 0.0, 1.0);
-	float fres = 0.03 + 0.97 * pow(1.0 - nv, 3.6);
+	float fres = 0.03 + 0.97 * pow(1.0 - nv, 4.6);
 	vec3 rf = reflect(-v, n);
-	vec3 sky = mix(sky_low, sky_top, smoothstep(0.0, 0.7, rf.y));
+	// the mirror: the wall the reflected look meets, sunny or in shade, and the sky above it
+	vec3 sky = mix(sky_low, sky_mid, smoothstep(0.10, 0.34, rf.y));
+	sky = mix(sky, sky_top, smoothstep(0.30, 0.90, rf.y));
+	vec2 way = (court.x - wp * sign(rf.xz)) / max(abs(rf.xz), vec2(1e-3));
+	float up = v_world.y + rf.y * min(way.x, way.y);
+	vec2 face = way.x < way.y ? vec2(-sign(rf.x), 0.0) : vec2(0.0, -sign(rf.z));
+	vec3 wall = wall_c * (fill + 0.55 * sun_color * max(dot(face, sun_dir.xz), 0.0)) * mix(0.55, 1.0, smoothstep(0.2, court.y, up));
+	sky = mix(wall, sky, smoothstep(-0.12, 0.12, up - court.y));
 	float hs = clamp(dot(rf, sun_dir), 0.0, 1.0);
 	float glint = pow(hs, 420.0) * 7.0 + pow(hs, 24.0) * 0.10;
 	float depth = smoothstep(0.0, 0.45, d);
-	vec3 water_c = mix(vec3(0.020, 0.030, 0.032), vec3(0.022, 0.085, 0.105), depth);
-	float caustic = b.a * a.b * depth * 0.16;
-	vec3 col = water_c + sky * fres * film * 0.55 + sun_color * glint * film + vec3(0.25, 0.45, 0.45) * caustic;
-	col += sky * smoothstep(0.03, 0.0, abs(d - 0.012)) * 0.07;
-	float al = wet * 0.60 + film * (0.10 + 0.16 * depth) + fres * film * 0.75;
+	float caustic = b.a * a.b * depth;
+	vec3 col = sky * fres * film + sun_color * glint * film;
+	col += sky_low * smoothstep(0.10, 0.34, abs(a.r + b.r - 1.0)) * film * (0.05 + 0.55 * fres);       // a ripple that catches the bright horizon
+	col += fill * vec3(0.10, 0.13, 0.13) * caustic * film;                          // light dancing on the stone below
+	col += (sky_mid * 0.5 + sky_low * 0.5) * smoothstep(0.035, 0.0, abs(d - 0.016)) * 0.42;      // the bright line where the film curls down
+	float dark = wet * 0.30 + film * (0.24 + 0.14 * depth);                         // what the wet stone loses, looked at from above
+	float al = 1.0 - (1.0 - dark) * (1.0 - fres * film);
 	if (frozen > 0.001) {
 		vec4 ice = texture(ice_tex, wp * 0.55);
-		float fr = smoothstep(1.0 - frozen, 1.2 - frozen, 0.35 + 0.35 * ice.g + (1.0 - depth) * 0.4);
+		float fr = smoothstep(1.0 - frozen, 1.2 - frozen, 0.35 + 0.35 * ice.g + (1.0 - depth) * 0.4) * film;
 		vec3 ic = mix(vec3(0.20, 0.36, 0.44), vec3(0.72, 0.82, 0.88), clamp(ice.g * 0.55 + ice.a * 0.7 + (1.0 - depth) * 0.4, 0.0, 1.0));
-		ic = ic * (0.45 + 0.35 * sun_color * max(sun_dir.y, 0.2)) + sky * fres * 0.6 + sun_color * pow(hs, 50.0) * 0.8;
-		col = mix(col, ic, fr * film);
-		al = mix(al, 0.90, fr * film);
+		ic = ic * (fill * 1.1 + 0.30 * sun_color * max(sun_dir.y, 0.2)) + sky * fres * 0.6 + sun_color * pow(hs, 50.0) * 0.8;
+		col = mix(col, ic * 0.90, fr);
+		al = mix(al, 0.90, fr);
 	}
-	ALBEDO = col;
+	ALBEDO = col * fade;
 	ALPHA = clamp(al, 0.0, 1.0) * fade;
 }

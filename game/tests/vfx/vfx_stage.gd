@@ -14,6 +14,7 @@ var g: Game
 var f: VfxFields
 var out := "/tmp/stage"
 var _keep: Array[Node] = []
+var _wet: Array[MatBody] = []          # water put down by a cue
 var _tick_fn := Callable()
 var _count_layers := false
 var _idle := PackedFloat32Array()      # layers per sampled pixel with no cue playing
@@ -110,6 +111,10 @@ func _cues() -> void:
 		for n in _keep:
 			g.body_views.pool.release(n)
 		_keep.clear()
+		for b in _wet:
+			g.world.remove_body(b, "stage")
+		_wet.clear()
+		g.body_views.push_state()
 		for i in 40:
 			await process_frame
 
@@ -415,8 +420,51 @@ func _cue_rest(_r: bool) -> Array:
 		var n := _take("stone") as StoneView
 		n.setup(i * 5 + 2, sizes[i])
 		var p := _spot(3.4, -2.4 + 1.2 * i)
-		n.track(p + Vector3.UP * float(sizes[i]), Vector3.ZERO, true, false, 0.016, Vector3.INF, false, p.y)
+		n.track(p + Vector3.UP * float(sizes[i]), Vector3.ZERO, true, false, 0.016, Vector3.INF, 0.0, p.y)
 	return [0.1]
+
+
+## The same stone resting on the floor, lifted a hand's breadth, held high and in flight.
+func _cue_lift(_r: bool) -> Array:
+	var up := [0.0, 0.25, 0.9, 1.1]
+	for i in up.size():
+		var n := _take("stone") as StoneView
+		n.setup(i * 5 + 2, 0.32)
+		var p := _spot(3.2, -1.8 + 1.2 * i)
+		for k in 12:
+			n.track(p + Vector3.UP * (0.8 * 0.32 + float(up[i])), Vector3.ZERO if i < 3 else _flat(false) * 9.0, i == 0, i == 1 or i == 2, 0.016, Vector3.INF, 0.0, p.y)
+	return [0.1]
+
+
+## A hostile stone: at rest in its owner's grip, about to be thrown, and on its way to the player.
+func _cue_threat(_r: bool) -> Array:
+	for i in 3:
+		var n := _take("stone") as StoneView
+		n.setup(i * 5 + 2, 0.30)
+		var p := _who(true).pos + _flat(true) * (0.6 + 1.6 * i) + Vector3(_flat(true).z, 0.0, -_flat(true).x) * (1.4 - 0.5 * i) + Vector3.UP * 1.4
+		for k in 40:
+			n.track(p, Vector3.ZERO if i < 2 else _flat(true) * 12.0, false, i < 2, 0.016, Vector3.INF, [0.5, 1.0, 1.0][i], g.fx._floor(p))
+	return [0.1]
+
+
+## Water on the floor before the player (three sizes), and with _r the same water spilled at the nearest edge of a raised floor.
+func _cue_puddle(r: bool) -> Array:
+	var w := g.world
+	var spots: Array[Vector3] = [_spot(2.0, -1.0), _spot(3.6, 0.9), _spot(6.0, -0.6)]
+	if r:
+		spots.clear()
+		for s: Dictionary in w.arena.solids:
+			if s.kind == "ledge" and (s.max as Vector3).y < 0.7:
+				var mx: Vector3 = s.max
+				var mn: Vector3 = s.min
+				spots.append(Vector3(clampf(g.player.pos.x, mn.x + 0.9, mx.x - 0.9), mx.y, mn.z + 0.35 if absf(mn.z - g.player.pos.z) < absf(mx.z - g.player.pos.z) else mx.z - 0.35))
+	for i in spots.size():
+		var b := w.spawn_body(Sim.Mat.WATER, Sim.Form.PUDDLE, [4.0, 10.0, 16.0][i % 3], spots[i], "stage")
+		b.on_ground = true
+		b.update_radius_puddle()
+		_wet.append(b)
+	g.body_views.push_state()
+	return [1.5]
 
 
 func _cue_crater(_r: bool) -> Array:

@@ -8,6 +8,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert, specula
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 
 uniform float now = 0.0;
+uniform vec3 ground_tint = vec3(1.0);        // dust and rubble take the colour of the court's floor (ArenaView.ROCK)
 uniform sampler2D mark_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 
 varying vec2 v_uv;
@@ -56,16 +57,20 @@ void fragment() {
 	float env = v_k.x;
 	float a = t.r;
 	vec3 alb = v_col.rgb;
+	vec2 loc = fract(v_uv * 4.0) * 2.0 - 1.0;
+	if (fam < 1.5 || (fam > 4.5 && fam < 5.5)) {
+		alb *= ground_tint;
+	}
 	float rough = 0.95;
 	float spec = 0.2;
 	vec3 em = vec3(0.0);
 	float bump = 1.0;
 	if (fam < 0.5) {              // crack: recessed fractures darker than any floor, crushed pale dust only at the centre
-		alb = mix(v_col.rgb * 0.8, vec3(0.034, 0.030, 0.026), smoothstep(0.0, 0.35, t.g));      // shaded stone, not ink
+		alb = mix(alb * 0.8, vec3(0.034, 0.030, 0.026), smoothstep(0.0, 0.35, t.g));      // shaded stone, not ink
 		a *= mix(0.55, 0.74, t.g);
 		em = vfx_blackbody(0.72 * v_k.y) * t.g * 1.1 * step(0.02, v_k.y);
 	} else if (fam < 1.5) {       // crater: loose rubble and dust around a shallow bowl of dark earth
-		alb = mix(v_col.rgb, v_col.rgb * 0.15, smoothstep(0.0, 1.0, t.g));
+		alb = mix(alb, alb * 0.15, smoothstep(0.0, 1.0, t.g));
 		a = smoothstep(0.04, 0.80, a);
 		bump = 1.15;
 	} else if (fam < 2.5) {       // scorch: soot, embers that die within seconds
@@ -84,7 +89,8 @@ void fragment() {
 		rough = 0.45;
 		spec = 0.6;
 		a *= 0.62;
-	} else if (fam < 5.5) {       // dust ring
+	} else if (fam < 5.5) {       // dust ring: pale where it was thrown to, swept bare and dark where the weight came down
+		alb *= mix(0.22, 1.0, smoothstep(0.18, 0.62, length(loc)));
 		a *= 0.75;
 		rough = 1.0;
 		spec = 0.0;
