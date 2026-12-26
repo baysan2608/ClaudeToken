@@ -797,6 +797,9 @@ func _resume_and_close() -> void:
 ## The menu closes over a covered picture; the load happens behind it.
 func _change_from_menu(what: Callable) -> void:
 	_resume_and_close()
+	if activity.epilogue != null:
+		activity.after_epilogue(what)      # the film keeps its court until it is over
+		return
 	if activity.ending_due(self):
 		var asked := _asked_id
 		activity.start_epilogue(self, func() -> void:

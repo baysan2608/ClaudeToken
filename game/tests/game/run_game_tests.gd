@@ -540,9 +540,11 @@ func test_the_screen_stays_on_while_something_is_played() -> void:
 	await process_frame
 	await process_frame
 	_must(g.activity.epilogue != null and g.awake, "nor in the film")
+	g._on_practice_selected("les_guard")
+	_must(g.activity.epilogue != null and g.scenario_id.begins_with("duel_warden"), "a court asked for meanwhile does not take the film's away")
 	await _frames(60)
 	g.activity.epilogue.leave()
-	await _until(func() -> bool: return g.activity.epilogue == null, 600)
+	_must(await _until(func() -> bool: return g.activity.epilogue == null and g.scenario_id == "les_guard", 600), "it comes when the film is over")
 	await _play("les_move")
 
 

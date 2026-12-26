@@ -295,6 +295,11 @@ func start_epilogue(g: Game, then: Callable) -> void:
 	_draw_fade()
 
 
+## Another place to go to when the film is over.
+func after_epilogue(then: Callable) -> void:
+	_after = then
+
+
 func _end_epilogue(g: Game) -> void:
 	epilogue.get_parent().queue_free()
 	epilogue = null
