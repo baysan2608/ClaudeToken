@@ -101,10 +101,25 @@ static func settle(g: Game) -> void:
 		if g.court_files.key != "":
 			g.court_files.built(g.court_files.key)
 		elif g.launch == null and g.world != null and not g.court_files.is_processing():
-			if a == null or a.music._loading == "":
+			if a == null or _own_music_only(a.music):
 				break
 	for i in 3:
 		await g.get_tree().process_frame
+
+
+## Nothing but this court's own score is in memory. The game lets the last one play to its bar line first, which on a busy machine is
+## longer than the court takes: here it goes at once.
+static func _own_music_only(m: MusicDirector) -> bool:
+	if not m.on:
+		return true
+	var want := m.wanted_set()
+	for d: MusicDeck in m.decks:
+		if d.id != "" and d.id != want:
+			d.empty()
+	for id: String in MusicSets.SETS:        # the mixing thread holds on to it for a moment longer
+		if id != want and MusicSets.is_fight(id) and ResourceLoader.has_cached(MusicSets.files(id)[0]):
+			return false
+	return m._loading == "" and m._ready_set == "" and m.deck.id == want
 
 
 static func _write(path: String, text: String) -> void:
