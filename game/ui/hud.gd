@@ -764,7 +764,7 @@ func _gauge_glow(r: Rect2, icon_at: Vector2, col: Color) -> void:
 	# In the bar's own slant, fainter with every step outwards; the nearest one is almost solid.
 	for i in range(GLOW_STEPS, 0, -1):
 		var g := lerpf(0.42, 1.5 + 0.35 * k, float(i - 1) / (GLOW_STEPS - 1)) * _u
-		UiArt.bar(self, r.grow_individual(minf(g, 0.75 * _u), g, g, g), Color(light, (0.10 + 0.08 * k) if i > 1 else (0.6 + 0.35 * k)))
+		UiArt.bar(self, r.grow_individual(minf(g, 0.75 * _u), g, g, g), Color(light, lerpf(0.2, 0.03, float(i - 1) / (GLOW_STEPS - 1)) * (0.6 + 0.4 * k) if i > 1 else 0.6 + 0.35 * k))
 	if icon_at.is_finite():
 		UiArt.round_part(self, UiArt.GLOW, icon_at, 1.9 * _u, Color(light, 0.3 + 0.3 * k), 0.62)
 

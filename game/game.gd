@@ -545,7 +545,7 @@ func _warm_up() -> void:
 		_warm_tier = quality
 		_warmed.clear()
 	_warmed[court_key()] = true
-	body_views.pool.cover_name = UiText.up_next(scenario_id.get_slice("@", 0))
+	body_views.pool.cover_name = UiText.up_next(scenario_id.get_slice("@", 0)) if not activity.attract else ""
 	body_views.pool.prewarm(Vector3(0, -6, 0))
 
 

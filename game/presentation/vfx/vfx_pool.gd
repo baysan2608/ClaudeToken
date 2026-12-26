@@ -322,8 +322,9 @@ class WarmCover extends CanvasLayer:
 	func _process(dt: float) -> void:
 		_shown = maxf(_shown, lerpf(_shown, clampf(progress, 0.0, 1.0), 1.0 - exp(-10.0 * dt)))
 		if _f < 0.0:
-			if Time.get_ticks_msec() - _born > AFTER_S * 1000.0:
-				_says.modulate.a = move_toward(_says.modulate.a, 1.0, dt / 0.25)
+			var late := (Time.get_ticks_msec() - _born) / 1000.0 - AFTER_S      # by the clock: frames are long in here
+			if late > 0.0:
+				_says.modulate.a = minf(late / 0.25, 1.0)
 				_says.queue_redraw()
 			return
 		_f += minf(dt, 0.1) / FADE
