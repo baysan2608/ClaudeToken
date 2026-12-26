@@ -169,7 +169,7 @@ func advance(dt: float) -> void:
 func _apply(t: float, dt: float) -> void:
 	# the body: out of the hand in about 90 ms, lets go of it, burns out from the head
 	var stopped: bool = _stop != Vector3.ZERO
-	var reach: float = maxf(_length - 0.06, 0.08) if stopped else _length * 0.88
+	var reach: float = maxf(_length - 0.06, 0.08) if stopped else _length * 0.94
 	var out: float = 1.0 - exp(-(t + 0.012) * 17.0)
 	var gone: float = clampf((t - 0.15) / (_life - 0.10), 0.0, 1.0)
 	_run += dt * _length * (5.5 * exp(-t * 6.0) + 0.8)

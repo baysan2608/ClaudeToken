@@ -49,6 +49,8 @@ The first device session decides most of what comes next: follow the checklist i
 - Godot cannot read the system's Reduce Motion setting on iOS; the game offers its own.
 
 ## Next
+**Paused:** two unfinished pieces (movement, reasons to come back) are kept in `docs/paused/`, whose README says how to go on.
+
 1. The device session above. 2. Listening to the sound (`docs/AUDIO.md` has a checklist). 3. The open items of
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
