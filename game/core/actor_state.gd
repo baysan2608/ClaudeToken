@@ -37,7 +37,7 @@ var met_at := -1.0           # a fight of the Gauntlet: how hard the rival takes
 
 var action: ActionInst = null
 var stun := 0.0              # hitstun / stagger remaining
-var stun_kind := ""          # "light", "heavy", "knockdown", "getup", "guard_break", "bound"
+var stun_kind := ""          # "light", "heavy", "knockdown", "getup", "guard_break", "rebuff" (own strike met a perfect guard), "bound"
 var iframes := 0.0
 var guarding := false
 var guard_tick := -1000      # tick guard was pressed (perfect window)

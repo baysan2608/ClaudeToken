@@ -29,6 +29,8 @@ const BRACE_FORGET := 1.2        # s without a light hit until that count starts
 const BALANCE_RISEN := 70.0       # what a knockdown leaves: up again, not two taps from the next fall
 const DOWNED := 0.5             # share of the harm a fallen fighter takes
 const RECOIL := 0.14             # s added to the recovery of a close strike that met a guard
+const REBUFF := 28.0             # Balance a close strike costs its striker when it meets a perfect guard, at any range
+const REBUFF_MORE := 0.17        # s the striker stands open longer than after an ordinary block: ten ticks to answer in
 const SLAM_SPEED := 4.5          # m/s: thrown against something solid faster than this hurts
 const SLAM_DAMAGE := 1.6         # per m/s above it
 const SLAM_MAX := 7.0
@@ -938,13 +940,10 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 			t.last_result = "perfect"
 			t.blocked_tick = tick
 			var att := get_actor(info.get("attacker", -1))
-			if att != null and att.pos.distance_to(t.pos) < 3.0:
-				att.balance -= 18.0
-				att.balance_idle = 0.0
-				if att.balance <= 0.0:
-					# Balance 0 is a knockdown for the attacker too.
-					_stagger(att, "knockdown", 1.1, info)
-					att.balance = BALANCE_RISEN
+			if strikes_now(att, aid):
+				rebuff(att, t, open_after(att.action))
+			elif att != null and att.pos.distance_to(t.pos) < 3.0:
+				unbalance(att, 18.0, info)
 			return "perfect"
 		t.health = maxf(0.0, t.health - dmg * 0.12)
 		t.balance -= bal * 0.55
@@ -1004,8 +1003,41 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 ## A close strike that is caught on a guard bounces: the striker is open a moment longer.
 func _recoil(info: Dictionary) -> void:
 	var att := get_actor(info.get("attacker", -1))
-	if att != null and att.action != null and att.action.attack_id == int(info.attack_id) and att.action.phase == ActionInst.P.ACTIVE:
+	if strikes_now(att, int(info.attack_id)):
 		att.action.data["recoil"] = RECOIL
+
+
+## True while `a` stands in the very strike `attack_id` (a close one: what flies has left its thrower's hands).
+func strikes_now(a: ActorState, attack_id: int) -> bool:
+	return a != null and a.action != null and a.action.attack_id == attack_id and a.action.phase == ActionInst.P.ACTIVE
+
+
+## How long a striker stands open after a perfect guard: the rest of the strike as after a block, and REBUFF_MORE.
+func open_after(inst: ActionInst) -> float:
+	return maxf(0.0, _active_of(inst) - inst.t) + float(inst.def.recovery) + RECOIL + REBUFF_MORE
+
+
+## A close strike met a perfect guard of `by`: the striker is thrown off balance and stands open for `secs`. `cost`: what is
+## still to pay when the same guard has already hurt him with his own blow.
+func rebuff(att: ActorState, by: ActorState, secs: float, cost: float = REBUFF) -> void:
+	if att.health <= 0.0 or att.stun_kind == "knockdown" and att.stun > 0.0:
+		return
+	var away := Vector3(att.pos.x - by.pos.x, 0.0, att.pos.z - by.pos.z)
+	att.last_hit_dir = away.normalized() if away.length() > 0.01 else -att.forward()
+	var info := {"attacker": by.id}
+	if not unbalance(att, cost, info):
+		_stagger(att, "rebuff", secs, info)
+
+
+## Takes Balance outside a hit. Balance 0 is a knockdown here too: true when it came to that.
+func unbalance(a: ActorState, cost: float, info: Dictionary) -> bool:
+	a.balance -= cost
+	a.balance_idle = 0.0
+	if a.balance > 0.0:
+		return false
+	_stagger(a, "knockdown", 1.1, info)
+	a.balance = BALANCE_RISEN
+	return true
 
 
 ## Takes health, whatever the cause. While the victim has not had the time to answer since the last blow, everything counts

@@ -11,7 +11,7 @@ const CUE_TICKS := 32                 # an announcement older than this belonged
 const HEAVY_BALANCE := 25.0
 
 var out := {"dealt": {}, "taken": {}, "uses": {}, "secs": {}, "focus": {}, "landed": {}, "hands": {}, "quiet": 0.0, "stuck": {}, "chain": {},
-	"warn": [], "tax": {}}
+	"warn": [], "tax": {}, "falls": {}}
 
 var _w: CombatWorld
 var _ids: Array[int] = []
@@ -38,7 +38,7 @@ func _init(w: CombatWorld, ids: Array[int]) -> void:
 		_free[id] = 0
 		_run[id] = 1000
 		_hurt[id] = {}
-		for k: String in ["dealt", "taken", "uses", "secs", "focus", "landed", "hands", "tax"]:
+		for k: String in ["dealt", "taken", "uses", "secs", "focus", "landed", "hands", "tax", "falls"]:
 			out[k][id] = {}
 		out.stuck[id] = 0.0
 		out.chain[id] = {"damage": 0.0, "secs": 0.0}
@@ -158,6 +158,9 @@ func _event(e: Dictionary, now: int) -> void:
 				_add(out.dealt[e.attacker], "slam", float(e.damage))
 				_add(out.landed[e.attacker], "slam", 1.0)
 			_add(out.taken[id], "slam", float(e.damage))
+		"stagger":
+			if _ids.has(id) and e.kind in ["knockdown", "guard_break", "rebuff"]:
+				_add(out.falls[id], e.kind, 1.0)
 		"flow":
 			_add(out.hands[id], "flow", 1.0)
 		"evaded":

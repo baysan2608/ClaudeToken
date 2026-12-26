@@ -7,6 +7,8 @@ extends RefCounted
 const FULL := 38.0               # damage + a third of the balance damage that counts as 1
 const DOWN := 0.85               # a fall is never less than this
 const GUARD_BREAK := 0.8         # a broken guard costs little health and the exchange: it weighs like a heavy hit
+const PERFECT := 0.9             # the best thing a player can do weighs like the worst that can happen to him: the full hold
+const PERFECT_KNOCK := 0.55      # ... but the camera stands firm, as he does
 const REFUSE_GAP := 24           # ticks between two "no" cues: a hammered button ticks, it doesn't rattle
 
 var _refused_at := -1000
@@ -26,7 +28,7 @@ static func power(e: Dictionary) -> float:
 		"stagger":
 			return GUARD_BREAK if e.get("kind", "") == "guard_break" else 0.0    # the other staggers come with their hit
 		"perfect_deflect", "lightning_redirect":
-			return 0.62
+			return PERFECT
 	return 0.0
 
 
@@ -49,6 +51,7 @@ func feel(w: CombatWorld, evs: Array[Dictionary], player_id: int, cam: CameraRig
 	var dir := Vector3.ZERO
 	var hand := 0.0
 	var broken := false
+	var perfect := false
 	for e in evs:
 		if e.type == "refused":
 			if int(e.actor) == player_id and e.why != "replaced" and _tick - _refused_at >= REFUSE_GAP:
@@ -67,6 +70,9 @@ func feel(w: CombatWorld, evs: Array[Dictionary], player_id: int, cam: CameraRig
 		# What lands on you is felt whole; what you land, a little less.
 		hand = maxf(hand, p * (1.0 if took else 0.7))
 		broken = broken or took and e.type == "stagger"
+		if e.type == "perfect_deflect" or e.type == "lightning_redirect":
+			perfect = perfect or took
+			p = PERFECT_KNOCK
 		if p * (1.0 if took else 0.6) > best:
 			best = p * (1.0 if took else 0.6)
 			dir = direction(w, e)
@@ -74,5 +80,7 @@ func feel(w: CombatWorld, evs: Array[Dictionary], player_id: int, cam: CameraRig
 		cam.impulse(dir, best)
 	if broken:
 		Haptics.play("guard_break")
+	elif perfect:
+		Haptics.play("perfect")
 	elif hand > 0.0:
 		Haptics.strike(hand)

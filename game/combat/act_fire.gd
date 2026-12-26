@@ -374,8 +374,14 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		w.emit("steam_block", {"actor": a.id, "body": b.id})
 	for t in w.actors_in_cone(a, dir, rng_m, cone):
 		if shielded.has(t.id):
-			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_water"})
 			t.blocked_tick = w.tick
+			if w.perfect_guard(t) and t.forward().dot(dir) < 0.15:
+				# Water raised into the flame at the right moment: it is out before it has arrived, and the striker with it.
+				w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "quench", "kind": "fire_water"})
+				if w.strikes_now(a, inst.attack_id):
+					w.rebuff(a, t, w.open_after(inst))
+				continue
+			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_water"})
 			inst.data["recoil"] = CombatWorld.RECOIL
 			continue
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR and w.perfect_guard(t) and t.forward().dot(dir) < 0.15:
@@ -384,8 +390,11 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			w.reward_turn(t, "flame")
 			t.blocked_tick = w.tick
 			inst.data["recoil"] = CombatWorld.RECOIL
+			var open := w.open_after(inst)
+			var singed := FLAME_BACK * float(d.heavy_balance if heavy else d.balance)
 			w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": FLAME_BACK * float(d.heavy_damage if heavy else d.damage),
-				"balance": FLAME_BACK * float(d.heavy_balance if heavy else d.balance), "knock": -dir * 1.5, "kind": "fire", "from": t.chest(), "unblockable": true})
+				"balance": singed, "knock": -dir * 1.5, "kind": "fire", "from": t.chest(), "unblockable": true})
+			w.rebuff(a, t, open, maxf(0.0, CombatWorld.REBUFF - singed))
 			continue
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR:
 			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_air"})

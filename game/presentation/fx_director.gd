@@ -36,7 +36,10 @@ var _loop_bodies := {}       # stone body id -> last position (its heat/lava/dra
 var _loop_keys := {}         # stone body id -> its three loop keys, made once instead of every frame
 var _actor_keys := {}
 var _step_t := {}
+const PERFECT_BEAT := 0.12               # s of slow beat after your perfect guard (settings.slowmo_assist: 0.22)
+const PERFECT_HOLD := HitStop.MAX_FREEZE / 60.0
 var _slowmo := 0.0
+var _slow_wait := 0.0                   # s until it begins
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 
@@ -62,6 +65,7 @@ func bind(w: CombatWorld) -> void:
 	_loop_bodies.clear()
 	_loop_keys.clear()
 	_step_t.clear()
+	_slow_wait = 0.0
 	if _slowmo > 0.0:
 		_slowmo = 0.0
 		FightSpeed.set_beat(1.0)
@@ -417,8 +421,12 @@ func _event(e: Dictionary) -> void:
 			_contact(e, a)
 			if hud and a == player_id:
 				hud.call("flash", "perfect")
-			if a == player_id and settings and settings.slowmo_assist:
-				_slowmo = 0.22
+			if e.get("kind", "") == "fire_water":
+				audio.play("steam_hiss", _apos(a))
+			if a == player_id and settings and (settings.slowmo_assist or not settings.reduced_motion):
+				# A beat to see it land: it begins when the hold (HitStop) lets go. The setting makes it longer.
+				_slowmo = 0.22 if settings.slowmo_assist else PERFECT_BEAT
+				_slow_wait = PERFECT_HOLD if not settings.reduced_motion else 0.0
 			var fv: FighterView = fighters.get(a, null)
 			if fv and world.get_actor(a) and world.get_actor(a).action != null and world.get_actor(a).action.id == "guard" and world.get_actor(a).wall_body < 0:
 				fv.play_one_shot("deflect", 0.3)
@@ -907,7 +915,9 @@ func update_continuous(dt: float) -> void:
 	_update_transient(dt)
 	_update_cues(dt)
 	_focus_target()
-	if _slowmo > 0.0:
+	if _slow_wait > 0.0:
+		_slow_wait -= dt / maxf(Engine.time_scale, 0.1)
+	elif _slowmo > 0.0:
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)
 		if FightSpeed.beat() != GameActivity.KO_SCALE:      # a knockout has its own, slower beat
 			FightSpeed.set_beat(0.55 if _slowmo > 0.0 else 1.0)
