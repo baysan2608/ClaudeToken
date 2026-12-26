@@ -50,6 +50,17 @@ const KNOCK := 2.4                 # m/s: what the hardest blow gives the lens (
 const KNOCK_K := 520.0             # spring and damping: out and back within a fifth of a second
 const KNOCK_D := 30.0
 const PORTRAIT_FOV := 38.0
+## Knocked down, the player lies up to a metre behind where they stood, as a rule towards the lens: the camera goes down to them, back and
+## along with the body, and turns by what is still outside, until they are on their feet.
+const FALL_LOW := 0.35             # m the pivot sinks
+const FALL_ALONG := 0.55           # m it moves towards the head
+const FALL_BACK := 0.7             # m the boom grows
+const FALL_ROOM := 8.0             # how much more a free boom counts when the side is chosen
+const FALL_OFF_WALL := 1.0         # m it keeps from a wall they were thrown against: room for the boom along that wall
+const FALL_WIDE := 16.0            # degrees the lens opens further with a wall behind them
+const FALL_RISE := 0.2            # rad the boom rises instead, when a wall lets it grow no longer
+## Where head, hips and feet of a fallen fighter are, m along the fall and up (the clips "knockdown" and "knockdown_fwd").
+const LYING := {"back": [Vector2(1.08, 0.14), Vector2(0.31, 0.15), Vector2(-0.45, 0.30)], "front": [Vector2(1.0, 0.14), Vector2(-0.12, 0.15), Vector2(-0.80, 0.15)]}
 const WORDS_ROOM := 0.13             # of the frame's height: how far a winner stands higher when there are lines under them
 const PORTRAIT_SIDE := 0.40        # the figure stands this far left of centre (share of the half frame): text has the rest
 const INTRO_CUT := 0.64            # share of the intro that belongs to the portrait
@@ -72,6 +83,8 @@ var sensitivity := 1.0
 var invert_y := false
 var shake_scale := 1.0
 var reduced_motion := false
+
+var watched: ActorState        # whose falls it follows; left empty, the player of the Game this camera is in
 
 var cam: Camera3D
 var view := Transform3D.IDENTITY   # this frame's camera pose and lens, before shake (also valid without a scene tree)
@@ -99,6 +112,9 @@ var _near := 0.0               # 0..1: near enough for one to stand in front of 
 var _fov := FOV_NEAR
 var _mend := Vector2.ZERO      # rad: turned (right, up) to keep both in the picture with a wall behind the player
 var _short := 0.0              # 0..1: how far walls have shortened the boom
+var _down := 0.0               # 0..1: the player has been knocked over
+var _falling := false
+var _fall := Vector3.ZERO      # flat direction from their feet to their head
 var _shake := 0.0
 var _shake_t := 0.0
 var _knock := Vector3.ZERO     # where a blow has pushed the lens, m
@@ -167,6 +183,8 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_fov = FOV_NEAR
 	_short = 1.0 - _boom_share()
 	_mend = Vector2.ZERO
+	_down = 0.0
+	_falling = false
 	_knock = Vector3.ZERO
 	_knock_v = Vector3.ZERO
 	_apply()
@@ -406,13 +424,17 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		_last_foe = Vector3(INF, 0, 0)
 		_foe_drift = Vector3.ZERO
 	# Follow: tight on the ground plane, softer in height so steps and jumps don't bounce the frame.
-	var want_pivot := player_pos + Vector3(0, height, 0)
+	_follow_fall(dt)
+	var want_pivot := player_pos + Vector3(0, height - FALL_LOW * _down, 0) + _fall * FALL_ALONG * _down * _boom_share()
 	var kh := 1.0 - exp(-(13.0 + 17.0 * _short) * dt)      # close up a lag of a hand's width is a lot
 	_pivot.x = lerpf(_pivot.x, want_pivot.x, kh)
 	_pivot.z = lerpf(_pivot.z, want_pivot.z, kh)
 	_pivot.y = lerpf(_pivot.y, want_pivot.y, 1.0 - exp(-8.0 * dt))
 	if arena != null:
 		_pivot = arena.push_out(_pivot, RADIUS + 0.04)     # the lag must not cut through a corner
+		if _down > 0.0:
+			var room := _walls.push_out(_pivot, RADIUS + FALL_OFF_WALL) - _pivot
+			_pivot += room * _down * (1.0 - smoothstep(0.05, 0.4, minf(absf(room.x), absf(room.z))))      # (in a corner there is none to gain)
 	_assist(dt, player_pos, target_pos, threat_pos)
 	var sep := 6.0
 	if target_pos != null:
@@ -421,7 +443,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	_close = lerpf(_close, clampf((4.5 - sep) / 2.5, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
 	# Nose to nose: a step back and a wider lens, or a sidestep takes the rival out of the picture.
-	var want_dist := distance + clampf((sep - 7.0) * 0.1, -0.3, 0.7) + NOSE_BACK * _close + (0.3 if threat_pos != null and sep > 5.0 else 0.0)
+	var want_dist := distance + clampf((sep - 7.0) * 0.1, -0.3, 0.7) + NOSE_BACK * _close + (0.3 if threat_pos != null and sep > 5.0 else 0.0) + FALL_BACK * _down
 	var want_fov := remap(clampf(sep, 4.0, 14.0), 4.0, 14.0, FOV_NEAR, FOV_FAR) + NOSE_WIDE * _close
 	if not reduced_motion:
 		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
@@ -432,11 +454,12 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	_balance(dt, player_pos, target_pos)
 	var mend := _mend
 	_mend = Vector2.ZERO
-	if _short > 0.05 or mend != Vector2.ZERO:
+	if _short > 0.05 or _down > 0.0 or mend != Vector2.ZERO:
 		var way := (_missing() - mend) * (1.0 - exp(-14.0 * dt))
 		# on top of the aim's own turn, but the two together stay a calm turn
 		var side := MEND if way.x * _turn_v >= 0.0 else clampf(CALM - absf(_turn_v), 0.4, MEND)
-		_mend = mend + way.clamp(Vector2(-side, -MEND) * dt, Vector2(side, MEND) * dt)
+		var tilt := MEND * (1.0 + 0.6 * _down)
+		_mend = mend + way.clamp(Vector2(-side, -tilt) * dt, Vector2(side, tilt) * dt)
 		if _mend.length_squared() < 1e-7:
 			_mend = Vector2.ZERO
 	_knock_new = false
@@ -451,6 +474,34 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		_shake_t += dt
 		_shake = maxf(0.0, _shake - dt * 3.2)
 	_update_shot(dt, player_pos, target_pos)
+
+
+func _follow_fall(dt: float) -> void:
+	var a := watched
+	if a == null and is_inside_tree():
+		a = get_parent().get("player") as ActorState
+	var on := a != null and a.stun > 0.0 and a.stun_kind == "knockdown"
+	if on and not _falling:
+		_fall = fall_of(a)
+	_falling = on
+	_down = lerpf(_down, 1.0 if on else 0.0, 1.0 - exp(-(7.0 if on else 3.5) * dt))
+	if not on and _down < 0.005:
+		_down = 0.0
+
+
+## Which way a fighter who is being knocked down falls: along the blow, as FighterView shows it, or else on their back.
+static func fall_of(a: ActorState) -> Vector3:
+	var d := Vector3(a.last_hit_dir.x, 0.0, a.last_hit_dir.z)
+	return d.normalized() if a.last_result == "knockdown" and d.length() > 0.1 else -a.forward()
+
+
+## How much of `far` metres along `dir` from a fighter's feet lies before the wall: what sticks into the wall nobody can see.
+static func free_along(map: ArenaMap, from: Vector3, dir: Vector3, far: float) -> float:
+	if map == null or absf(far) < 0.05:
+		return far
+	var o := from + Vector3(0, 1.0, 0)
+	var t := map.segment_hit(o, o + dir * far, 0.06)
+	return far if t < 0.0 else far * t
 
 
 ## Aims the lens at the middle between the fighters. The aim (yaw) is not touched, so sticks and drags
@@ -558,7 +609,7 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 		var th := _wall_hit(_pivot + _drift * 0.45, next)
 		if th >= 0.0:
 			got = minf(got, lerpf(distance * th, got, 0.35))
-		var cost := absf(k) + 2.2 * (1.0 - got / distance)
+		var cost := absf(k) + (2.2 + FALL_ROOM * _down) * (1.0 - got / distance)
 		var off := atan2(gap * sin(absf(k)), got + gap * cos(k))     # where the rival lands in the frame
 		cost += maxf(0.0, off - 0.6) * 5.0
 		if not arena.has_los(eye, focus + Vector3(0, 1.3, 0)):
@@ -738,6 +789,7 @@ func _collide(dt: float, want_dist: float) -> void:
 			if _reach(_offset_dir(), want_dist) > want_dist * 0.85:
 				want_lift = over
 				break
+	want_lift += FALL_RISE * _down * clampf(1.4 - 2.0 * limit / want_dist, 0.0, 1.0)
 	want_lift = maxf(want_lift, _lift_over_ledge(want_lift, limit))
 	_lift = saved
 	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
@@ -907,10 +959,11 @@ func _follow_pose() -> Transform3D:
 
 
 ## With a wall behind the player the lens is so close that a step or a dodge carries a fighter over the edge of the picture: it then
-## turns by what is missing (x right, y up), for the rival first and for the player last, who therefore always wins.
+## turns by what is missing (x right, y up), for the rival first and for the player last, who therefore always wins. The same for a
+## player lying on the floor, from the feet to the head.
 func _missing() -> Vector2:
 	var pose := _follow_pose()
-	var half_v := deg_to_rad(_fov + SHORT_WIDE * _short) * 0.5
+	var half_v := deg_to_rad(_lens()) * 0.5
 	var half_h := atan(tan(half_v) * _aspect())
 	var turn := Vector2.ZERO
 	var inv := pose.affine_inverse()
@@ -923,12 +976,27 @@ func _missing() -> Vector2:
 		var a := Vector2(atan2(q.x, -q.z), atan2(q.y, maxf(Vector2(q.x, q.z).length(), 0.2)))
 		a = a.clamp(-room - Vector2(0.7, 0.5), room + Vector2(0.7, 0.5))
 		turn = turn.clamp(a - room, a + room)
-	return turn * smoothstep(0.05, 0.35, _short)
+	turn *= smoothstep(0.05, 0.35, _short)
+	if _down > 0.0 and _last_player.x != INF:
+		var lies := turn
+		var room := Vector2(half_h, half_v) * 0.86
+		for part: Vector2 in LYING.back:
+			var q := inv * (_last_player + _fall * free_along(arena, _last_player, _fall, part.x) + Vector3(0, part.y, 0))
+			var a := Vector2(atan2(q.x, -q.z), atan2(q.y, maxf(-q.z, 0.2)))
+			a = a.clamp(-room - Vector2(0.9, 0.9), room + Vector2(0.9, 0.9))
+			lies = lies.clamp(a - room, a + room)
+		turn = turn.lerp(lies, smoothstep(0.0, 0.6, _down))
+	return turn
+
+
+## The lens with what a wall behind the player adds to it.
+func _lens() -> float:
+	return _fov + (SHORT_WIDE + FALL_WIDE * _down) * _short
 
 
 func _apply() -> void:
 	var pose := _follow_pose()
-	var fov := _fov + SHORT_WIDE * _short
+	var fov := _lens()
 	if _blend > 0.0:
 		var k := smoothstep(0.0, 1.0, _blend)
 		pose = _between(pose, k)

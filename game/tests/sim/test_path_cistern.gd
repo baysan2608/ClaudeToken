@@ -280,6 +280,29 @@ func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
 		check(mean.covered < 0.08, "%s: pillars stay out of the picture (over 12%% covered in %.0f%% of looks)" % [id, mean.covered * 100.0])
 
 
+## Thrown on their back the player lies towards the lens: head, hips and feet stay in the picture. A player who only stands there meets
+## that often, in the open, against walls and in corners; Vane's gusts throw the fighting one against walls as well.
+func test_camera_follows_the_player_to_the_floor() -> void:
+	var lab: GDScript = load("res://match/camera_lab.gd")
+	var all := 0.0
+	for id: String in Rivals.ORDER:
+		var down := 0.0
+		var out := 0.0
+		for s in 6:
+			for idle: bool in [true, false] if id == "vane" else [true]:
+				var r: Dictionary = lab.measure(id, 2, s + 1, 25.0, false, idle)
+				down += r.down_n
+				out += r.down_out
+				check(r.max_down_gone <= 0.3, "%s, round %d: the fallen player is never out of the picture for long (%.2f s)" % [id, s + 1, r.max_down_gone])
+				check(r.player >= 0.97, "%s, round %d: player in frame (%.1f%%)" % [id, s + 1, r.player * 100.0])
+				check(r.clipped == 0, "%s, round %d: never inside something solid (%d frames)" % [id, s + 1, r.clipped])
+				check(r.max_turn < 3.2, "%s, round %d: calm turning (%.1f rad/s)" % [id, s + 1, r.max_turn])
+		note("%s: down for %.1f s, out of the picture for %.2f s" % [id, down / 60.0, out / 60.0])
+		check(out <= 0.03 * down, "%s: fallen player whole in the picture (%.1f%%)" % [id, 100.0 - 100.0 * out / maxf(down, 1.0)])
+		all += down
+	check(all > 300.0, "there were knockdowns to look at (%.0f s)" % (all / 60.0))
+
+
 func test_player_look_input_beats_every_assist() -> void:
 	var rig := CameraRig.new()
 	rig.arena = _arena()
