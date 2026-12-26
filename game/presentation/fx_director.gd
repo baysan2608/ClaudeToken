@@ -1012,10 +1012,11 @@ func _update_transient(dt: float) -> void:
 		var pts := PackedVector3Array()
 		var rad := PackedFloat32Array()
 		var reach := float(tr.range) * (0.4 + 0.6 * sin(x * PI))
+		var drop := clampf(o.y - _floor(o) - 0.14, 0.0, 0.4)       # off a sweeping foot it skims the floor
 		for i in 8:
 			var u := float(i) / 7.0
 			var ang := lerpf(-1.1, 1.1, clampf(x * 1.6 - (1.0 - u) * 0.6, 0.0, 1.0))
-			var p := o + (d * cos(ang) + side * sin(ang)) * reach * u + Vector3(0, -0.4 * u, 0)
+			var p := o + (d * cos(ang) + side * sin(ang)) * reach * u + Vector3(0, -drop * u, 0)
 			pts.append(p)
 			rad.append(lerpf(0.05, 0.13, sin(minf(u * 1.25, 1.0) * PI * 0.5)) * (1.0 - x * 0.5))
 		n.call("set_points", pts, rad)

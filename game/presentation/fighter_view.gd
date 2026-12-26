@@ -29,12 +29,14 @@ const CONTINUE := -2.0                # _play: a running clip keeps its position
 const SETTLE_FROM := 0.8              # share of an attack clip after which its recovery eases into the stance
 const GUST_WINDUP := 0.24              # s into air_gust: arms drawn back, held while charging
 const SETTLE_TIME := 0.24             # s
+const FALL_DRIFT := 0.12              # s for which the push of a knockdown goes on, had it stayed as fast as at first
 const FALL_SPIN := 0.34               # s of the knockdown clip in which the body is spun to face the blow
 const FROM_BEHIND := 0.3              # blow along the facing by more than this: thrown forward, onto the hands
 ## How the body gets back to facing the fight. x..y: share of the clip in which most of the turn happens, while the
 ## clip holds the feet off the floor; z: from here the feet carry the body (and step the rest of the turn).
 const RISE_TURN := {"getup": Vector3(0.13, 0.46, 0.41), "getup_fwd": Vector3(0.20, 0.60, 0.56)}
 const RISE_FREE := 0.82               # part of the turn made before the feet are down
+const LYING := {"knockdown": Vector2(1.12, 0.66), "knockdown_fwd": Vector2(0.94, 0.74)}   # m from the root to the end of the head, of the feet
 const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
@@ -119,6 +121,9 @@ var _vis_y := 0.0
 var _vis_init := false
 var _fall_yaw := 0.0                  # model yaw: knockdowns turn the body so it falls along the blow
 var _fall_from := 0.0                 # ... where the turn started
+var _room := FallRoom.new()
+var _lie := Vector3.ZERO               # which way the body lies (world, unit, towards the head)
+var _lie_slide := 0.0                  # m along _lie: how far it is moved to have room for the head and the feet
 var _fall_to := 0.0                   # ... and where it ends (the body faces where the blow came from)
 var _fall_k := 0.0                    # 0 = straight back .. 1 = from the side or behind
 var _down := false                    # falling, lying or getting up
@@ -663,7 +668,12 @@ func _fade_reaction(from: float, to: float) -> void:
 func _turn_fall(a: ActorState, dt: float) -> void:
 	var was := _fall_yaw
 	var shift := Vector3.ZERO
+	var settle := 0.0
 	if _down and _cur == _fall_clip:
+		settle = 1.0
+		var size: Vector2 = LYING[_fall_clip] * (rig.leg_k if rig != null else 1.0)
+		_room.level = a.ground_y
+		_lie_slide = lerpf(_lie_slide, _room.slide(global_position, _lie, size.x, size.y).x, 1.0 - exp(-9.0 * dt))
 		_fall_yaw = lerpf(_fall_from, _fall_to, smoothstep(0.0, FALL_SPIN, _clip_share() * _clip_len(_fall_clip)))
 	elif _down and _cur == _rise_clip:
 		var u := _clip_share()
@@ -671,6 +681,7 @@ func _turn_fall(a: ActorState, dt: float) -> void:
 		_fall_yaw = _fall_to * (1.0 - RISE_FREE * smoothstep(turn.x, turn.y, u) - (1.0 - RISE_FREE) * smoothstep(turn.y, 0.9, u))
 		var hips := Vector3(0, 0, LYING_HIPS[_rise_clip])
 		shift = (hips.rotated(Vector3.UP, _fall_to) - hips.rotated(Vector3.UP, _fall_yaw)) * (1.0 - smoothstep(turn.x, 0.8, u))
+		settle = 1.0 - smoothstep(turn.x, turn.y + 0.1, u)
 	elif _fall_yaw != 0.0:
 		_fall_yaw *= exp(-13.0 * dt)
 		if absf(_fall_yaw) < 0.001:
@@ -679,6 +690,10 @@ func _turn_fall(a: ActorState, dt: float) -> void:
 		_down = false
 	_turn_to_camera(dt)
 	model.rotation.y = _fall_yaw + _camera_yaw() * smoothstep(0.0, 1.0, _to_camera)
+	if settle > 0.0:
+		shift += (_lie * _lie_slide * settle).rotated(Vector3.UP, -rotation.y)
+	else:
+		_lie_slide = 0.0
 	model.position.x = shift.x
 	model.position.z = shift.z
 	if rig != null and _down:
@@ -919,7 +934,19 @@ func _begin_fall(a: ActorState) -> void:
 		to = -to
 	if a.last_result == "knockdown" and to.x * to.x + to.z * to.z > 0.01:
 		_fall_to += wrapf(atan2(to.x, to.z) - a.facing - _fall_yaw, -PI, PI)
+	_room.begin(rig.arena if rig != null else null, a.pos)
+	_lie = Vector3(0, 0, 1 if forward else -1).rotated(Vector3.UP, a.facing + _fall_to)
+	var size: Vector2 = LYING[_fall_clip] * (rig.leg_k if rig != null else 1.0)
+	var turn := _room.turn(_where_it_ends(a), _lie, size.x, size.y)
+	_fall_to += turn
+	_lie = _lie.rotated(Vector3.UP, turn)
 	_fall_k = clampf(absf(_fall_to - _fall_from) / (PI * 0.5), 0.0, 1.0)
+
+
+## About where the push of the blow lets go of him.
+func _where_it_ends(a: ActorState) -> Vector3:
+	var p := a.pos + Vector3(a.vel.x, 0.0, a.vel.z) * FALL_DRIFT
+	return rig.arena.push_out(p, Sim.ACTOR_RADIUS) if rig != null and rig.arena != null else p
 
 
 static func _newest_hit_tick(a: ActorState) -> int:
