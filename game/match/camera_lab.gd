@@ -3,7 +3,7 @@ extends SceneTree
 ## stands (share of the frame height, at 7 to 9 m and 11 to 13 m), how often solids near the lens cover
 ## more than COVER_LIMIT of the picture, how often the player's body covers more than a quarter of the
 ## rival, how often a ledge hides the player's feet, how close the lens gets, how fast it turns, whether it ever sits
-## inside something solid.
+## inside something solid, the longest time without the player (max gone, s) and the worst single round.
 ##   tools/scripts/godot.sh --headless -s res://match/camera_lab.gd -- [--rivals=mason,tide] [--seeds=2] [--trace]
 
 const COVER_LIMIT := 0.12
@@ -20,7 +20,7 @@ func _init() -> void:
 			seeds = int(a.substr(8))
 		elif a == "--trace":
 			trace = true
-	print("rival     foe in frame  player in frame  hidden  pulled in  min dist  max turn  max jerk  clipped  tall@8 m  tall@12 m  covered  worst  behind you  >half  feet hidden")
+	print("rival     foe in frame  player in frame  hidden  pulled in  min dist  max turn  max jerk  clipped  tall@8 m  tall@12 m  covered  worst  behind you  >half  feet hidden  max gone  worst round: foe, player")
 	for id: String in rivals:
 		var sum := {}
 		var tall := {"tall_8": [], "tall_12": []}
@@ -30,16 +30,20 @@ func _init() -> void:
 				if tall.has(k):
 					if r[k] > 0.0:
 						tall[k].append(r[k])
-				elif k == "min_dist":
+				elif k.begins_with("min_"):
 					sum[k] = minf(sum.get(k, INF), r[k])
+				elif k == "foe" or k == "player":
+					sum[k] = float(sum.get(k, 0.0)) + float(r[k]) / seeds
+					sum["least_" + k] = minf(sum.get("least_" + k, INF), r[k])
 				elif k.begins_with("max_"):
 					sum[k] = maxf(sum.get(k, 0.0), r[k])
 				else:
 					sum[k] = float(sum.get(k, 0.0)) + float(r[k]) / seeds
-		print("%-9s %11.1f%% %15.1f%% %6.1f%% %9.1f%% %9.2f %9.2f %9.2f %8d %8.1f%% %9.1f%% %7.1f%% %5.1f%% %9.1f%% %5.1f%% %11.1f%%" % [id, 100.0 * sum.foe, 100.0 * sum.player,
+		print("%-9s %11.1f%% %15.1f%% %6.1f%% %9.1f%% %9.2f %9.2f %9.2f %8d %8.1f%% %9.1f%% %7.1f%% %5.1f%% %9.1f%% %5.1f%% %11.1f%% %8.2fs %6.1f%% %6.1f%%" % [id, 100.0 * sum.foe, 100.0 * sum.player,
 			100.0 * sum.hidden, 100.0 * sum.pulled, sum.min_dist, sum.max_turn, sum.max_jerk, int(sum.clipped),
 			100.0 * _mean(tall.tall_8), 100.0 * _mean(tall.tall_12), 100.0 * sum.covered, 100.0 * sum.max_cover,
-			100.0 * sum.behind, 100.0 * sum.behind_half, 100.0 * sum.feet])
+			100.0 * sum.behind, 100.0 * sum.behind_half, 100.0 * sum.feet,
+			sum.max_gone, 100.0 * sum.least_foe, 100.0 * sum.least_player])
 	quit()
 
 
@@ -90,10 +94,11 @@ static func measure(rival: String, level: int, seed_value: int, secs: float, tra
 	var rig := CameraRig.new()
 	rig.arena = w.arena
 	rig.snap_to(p.pos, o.pos)
-	var out := {"foe": 0.0, "player": 0.0, "hidden": 0.0, "pulled": 0.0, "min_dist": INF, "max_turn": 0.0, "max_jerk": 0.0, "clipped": 0, "covered": 0.0, "max_cover": 0.0, "behind": 0.0, "behind_half": 0.0, "feet": 0.0,
+	var out := {"foe": 0.0, "player": 0.0, "hidden": 0.0, "pulled": 0.0, "min_dist": INF, "max_turn": 0.0, "max_jerk": 0.0, "clipped": 0, "covered": 0.0, "max_cover": 0.0, "behind": 0.0, "behind_half": 0.0, "feet": 0.0, "max_gone": 0.0,
 		"tall_8": 0.0, "tall_12": 0.0}
 	var size := {"tall_8": [], "tall_12": []}
 	var looks := 0
+	var gone := 0.0
 	var n := 0
 	var last_yaw := rig.yaw
 	var last_v := 0.0
@@ -112,11 +117,14 @@ static func measure(rival: String, level: int, seed_value: int, secs: float, tra
 		var eye := rig.view.origin
 		var foe_in := in_frame(rig, o.chest())
 		out.foe += float(foe_in)
-		out.player += float(in_frame(rig, p.chest()))
+		var me := in_frame(rig, p.chest())
+		out.player += float(me)
+		gone = 0.0 if me else gone + Sim.DT
+		out.max_gone = maxf(out.max_gone, gone)
 		var ov := overlap(rig, p.pos, o.pos)
 		out.behind += float(ov > 0.25)
 		out.behind_half += float(ov > 0.5)
-		out.feet += float(not w.arena.has_los(eye, p.pos + Vector3(0, 0.1, 0)))
+		out.feet += float(not rig._walls.has_los(eye, p.pos + Vector3(0, 0.1, 0)))      # (low cover fades)
 		out.hidden += float(not w.arena.has_los(eye, o.chest() + Vector3(0, 0.3, 0)))
 		var gap := p.pos.distance_to(o.pos)
 		if absf(gap - 8.0) < 1.0:
