@@ -434,10 +434,11 @@ func restart_round() -> void:
 		reset_round(d.round_no)
 
 
-## Where the Training Path goes on; the Gauntlet once it is finished.
+## Where Continue leads: into the Gauntlet run that was left last, else to where the Training Path goes on, and to the
+## Gauntlet once that is finished.
 func next_up() -> String:
 	var id := TrainingPath.next_open(progress)
-	return id if id != "" else Gauntlet.ID
+	return id if id != "" and not (progress.last_scenario == Gauntlet.ID and not progress.run.is_empty()) else Gauntlet.door(progress)
 
 
 ## The next open item on the training path (what next_id in match_info, lesson_info, trial_info names).

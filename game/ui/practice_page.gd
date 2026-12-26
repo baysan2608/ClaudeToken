@@ -13,6 +13,8 @@ const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
+const CONTINUE_RUN := "Continue the run"
+const RUN_NOTE := "Fight %d of %d. %s, %d health, %d boon%s."
 const LOCKED_NOTE := "Each one opens on the Training Path"
 const FACE_MM := 10.6            # a rival's portrait, where the page is wide enough for five of them
 const FACE_MIN_MM := 7.0
@@ -158,13 +160,33 @@ func _fit_rivals(h: HBoxContainer) -> void:
 		f.fit(minf(FACE_MM * _u, room))
 
 
-## The five of them in one go: a card as wide as the row of faces above it.
-func _gauntlet(it: Dictionary) -> MenuWidgets.Card:
+## The five of them in one go: a card as wide as the row of faces above it. A run that was left goes on from this card, and
+## a small button beside it starts another.
+func _gauntlet(it: Dictionary) -> Control:
+	var card := _run_card(it)
+	var on: Dictionary = it.get("run", {})
+	if on.is_empty():
+		return card
+	var h := MenuWidgets.hbox(0.8 * _u)
+	h.name = "Run"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(card)
+	var b := MenuWidgets.button("New run", -1, _u, &"SegmentButton")
+	b.name = "NewRun"
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	b.pressed.connect(func() -> void: chosen.emit(Gauntlet.ID))
+	h.add_child(b)
+	return h
+
+
+func _run_card(it: Dictionary) -> MenuWidgets.Card:
 	var u := _u
+	var on: Dictionary = it.get("run", {})
 	var card := MenuWidgets.Card.new(0.9 * u)
 	card.name = str(it.id)
 	card.disabled = it.locked
-	card.pressed.connect(func() -> void: chosen.emit(it.id))
+	card.pressed.connect(func() -> void: chosen.emit(on.get("id", it.id)))
 	var h := MenuWidgets.hbox(1.4 * u)
 	card.content.add_child(h)
 	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK if it.locked else UiStyle.Glyph.FLAG, UiStyle.INK_DIM if it.locked else UiStyle.BRONZE_HI, 4.4 * u))
@@ -172,8 +194,11 @@ func _gauntlet(it: Dictionary) -> MenuWidgets.Card:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
-	v.add_child(MenuWidgets.heading(it.title, UiStyle.T_LABEL, u, UiStyle.INK_DIM if it.locked else UiStyle.INK, 1))
-	v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (GAUNTLET_NOTE if int(it.best) == 0 else "%s Best: %d points." % [GAUNTLET_NOTE, it.best]), u, UiStyle.INK_DIM))
+	v.add_child(MenuWidgets.heading(it.title if on.is_empty() else CONTINUE_RUN, UiStyle.T_LABEL, u, UiStyle.INK_DIM if it.locked else UiStyle.INK, 1))
+	if not on.is_empty():
+		v.add_child(MenuWidgets.body(RUN_NOTE % [on.fight, Gauntlet.fight_count(), on.level, on.health, on.boons, "" if int(on.boons) == 1 else "s"], u, UiStyle.INK_DIM))
+	else:
+		v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (GAUNTLET_NOTE if int(it.best) == 0 else "%s Best: %d points." % [GAUNTLET_NOTE, it.best]), u, UiStyle.INK_DIM))
 	if it.medal != "":
 		h.add_child(MatchArt.Medal.new(it.medal, 5.6 * u))
 	return card

@@ -116,7 +116,7 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 			out.append(d)
 	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
 		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "locked": not Gauntlet.is_open(progress),
-		"best": int(progress.best_score.get(Gauntlet.ID, 0))})
+		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress)})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")
@@ -126,6 +126,16 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar":
 			out.append(_practice_item(s, "Drills", "drill"))
 	return out
+
+
+## The Gauntlet run that waits to be taken up again: {id, fight (from 1), level, health, boons}, {} for none.
+static func _open_run(progress: Progression) -> Dictionary:
+	var r := Gauntlet.from_dict(progress.run)
+	if r == null:
+		return {}
+	var mended := 0.0 if r.offer.is_empty() else Gauntlet.MEND        # won, and only the choice is missing
+	return {"id": r.door_id(), "fight": Gauntlet.fight_ahead(r.door_id()), "level": Rivals.LEVEL_NAMES[r.setting],
+		"health": ceili(minf(Sim.HEALTH_MAX, r.health + mended)), "boons": r.boons.size()}
 
 
 static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictionary:

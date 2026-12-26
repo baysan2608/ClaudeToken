@@ -586,7 +586,7 @@ func test_the_ending_plays_once_by_itself() -> void:
 	_must(g.activity.duel.won() and g.activity.ending_due(g), "the first win over the Warden asks for the ending")
 	g.activity.leave(g, true)
 	_must(await _until(_ending, 60), "Next leads to it")
-	_must(g.progress.seen.has("epilogue") and Progression.load_from(g.progress.path).seen.has("epilogue"), "it is remembered on disk")
+	_must(Progression.load_from(g.progress.path).ending_owed(), "closed in the middle of it, the next launch offers it again")
 	_must(not g.hud.visible and not g.hub.controls_shown() and g.cam._shot == "scene", "no interface, a staged camera")
 	g.open_menu()
 	g._quit_to_title()
@@ -604,6 +604,7 @@ func test_the_ending_plays_once_by_itself() -> void:
 	_must(themes.size() == 2 and shots.size() == Epilogue.SHOTS.size(), "storm, then dusk, in %d shots (%s)" % [shots.size(), themes.keys()])
 	_must(g.player.health == health, "nobody fights")
 	_must(await _until(func() -> bool: return not _ending(), 200), "it ends by itself")
+	_must(g.progress.seen.has("epilogue") and Progression.load_from(g.progress.path).seen.has("epilogue"), "and only now it is remembered on disk")
 	_must(g.scenario_id == Gauntlet.ID or g.scenario_id != "duel_warden", "and leads to what the result card announced (%s)" % g.scenario_id)
 	await _until(func() -> bool: return g.activity._fade_a <= 0.0, 60)
 	_must(g.hud.visible and not g.activity.attract and not Haptics.muted and g.hub.process_mode == Node.PROCESS_MODE_INHERIT and not g.cam.in_shot() or g.activity.duel != null and g.activity.duel.phase == "intro",

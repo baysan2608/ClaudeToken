@@ -126,6 +126,8 @@ func begin(g: Game) -> void:
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
 	_demo = ScriptedPlayer.new(g.world, g.player, skill, g._seed) if skill >= 0.0 else null
 	_begin(g)
+	if gauntlet != null and not gauntlet.offer.is_empty():
+		_choose_again(g)
 	# Scripted captures play from the first tick; one that only watches the trial sees all of it.
 	trial_wait = 0.0
 	if duel == null and lesson == null and TrainingPath.TRIALS.has(g.scenario_id) and trial_time <= 0.0 \
@@ -277,7 +279,6 @@ func ending_due(g: Game) -> bool:
 func start_epilogue(g: Game, then: Callable) -> void:
 	if epilogue != null:
 		return
-	g.progress.tell_once("epilogue")
 	attract = true
 	Haptics.muted = true
 	_after = then
@@ -306,7 +307,9 @@ func after_epilogue(then: Callable) -> void:
 	_after = then
 
 
+## Told only now, to its end or skipped: an app that is closed in the middle of it owes it again.
 func _end_epilogue(g: Game) -> void:
+	g.progress.tell_once("epilogue")
 	epilogue.get_parent().queue_free()
 	epilogue = null
 	attract = false
@@ -668,7 +671,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if gauntlet != null:
 				duel.next_id = ""
 			elif duel.next_id == "" and Gauntlet.is_open(g.progress):
-				duel.next_id = Gauntlet.ID           # the path is walked: now all of them in one go
+				duel.next_id = Gauntlet.door(g.progress)      # the path is walked: now all of them in one go
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			var lost := g.opponent if duel.won() else g.player
@@ -678,15 +681,22 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 
 # ------------------------------------------------------------------ the Gauntlet
 
-## The first fight starts a new run, the later ones go on with it.
+## The first fight starts a new run, the later ones go on with it; one that was left, or that the app was closed on, goes on
+## from the save (Progression.run) with the fight it stood at.
 func _join_gauntlet(g: Game) -> void:
 	if duel == null or not g.scen_def.has("gauntlet"):
 		gauntlet = null
 		return
 	var at: Dictionary = g.scen_def.gauntlet
-	if gauntlet == null or int(at.fight) == 0 or gauntlet.over or gauntlet.fight != int(at.fight):
+	var kept := Gauntlet.from_dict(g.progress.run)
+	if kept != null and kept.door_id() == g._asked_id:
+		gauntlet = kept
+		FightSpeed._assisted = g.progress.run.get("slowed", false) == true
+	elif gauntlet == null or int(at.fight) == 0 or gauntlet.over or gauntlet.fight != int(at.fight):
 		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed)
 		gauntlet.fight = int(at.fight)
+		if int(at.fight) == 0:
+			_keep_run(g, {})              # a new run gives up the one that was left
 	gauntlet.enter(g.player, duel)
 
 
@@ -697,13 +707,31 @@ func _gauntlet_result(g: Game) -> void:
 		_new_best = g.progress.keep_score(Gauntlet.ID, roundi(gauntlet.points))
 		if duel.medal > 0:
 			g.progress.finish_item(Gauntlet.ID, duel.medal, gauntlet.time)
-		g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+	_keep_run(g, {} if gauntlet.over else gauntlet.to_dict(FightSpeed.assisted()))
+
+
+func _keep_run(g: Game, d: Dictionary) -> void:
+	if attract or g.autoplay != null:
+		return
+	g.progress.keep_run(d)
+	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+
+
+## A run that was left over the choice of a boon: the court of the fight that is won, and the choice.
+func _choose_again(g: Game) -> void:
+	duel.wins_player = duel.to_win
+	duel.round_result = "player"
+	duel._enter("result")
+	g.cam.end_shot(0.0)
+	g.cam.play_win(g.player.pos, g.opponent.pos, _light(g), false)
+	_celebrate(g, g.player, g.opponent)
 
 
 ## The choice between two fights: takes the boon and goes on.
 func take_boon(g: Game, id: String) -> void:
 	if gauntlet == null or _leaving or duel == null or duel.phase != "result" or duel.t < RESULT_LOCK_S or not gauntlet.choose(id):
 		return
+	_keep_run(g, gauntlet.to_dict(FightSpeed.assisted()))
 	g.audio.ui("unlock")
 	change(g, func() -> void: g.load_scenario(gauntlet.fight_id()))
 

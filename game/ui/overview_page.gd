@@ -34,6 +34,8 @@ func _init(d: Dictionary, u: float) -> void:
 
 ## What the rail's last row leaves.
 static func leave_word(d: Dictionary) -> String:
+	if (d.get("match", {}) as Dictionary).has("gauntlet"):
+		return "Leave run"
 	for q: Array in [["match", "Leave duel"], ["lesson", "Leave lesson"], ["trial", "Leave trial"]]:
 		if (d.get(q[0], {}) as Dictionary).get("active", false):
 			return q[1]
@@ -76,6 +78,8 @@ func _match(m: Dictionary) -> void:
 	if m.has("gauntlet"):
 		if not (m.gauntlet.boons as Array).is_empty():
 			add_child(MenuWidgets.body("You carry: " + ", ".join((m.gauntlet.boons as Array).map(func(q: String) -> String: return Gauntlet.BOONS[q].name)), u, UiStyle.INK_DIM))
+		if int(m.gauntlet.fight) > 0 or not (m.gauntlet.offer as Array).is_empty():
+			add_child(MenuWidgets.body("Leave, and the run waits for you at fight %d." % (int(m.gauntlet.fight) + (1 if m.gauntlet.offer.is_empty() else 2)), u, UiStyle.INK_DIM))
 		_buttons([["New run", "restart_pressed"]])
 		return
 	_buttons([["Restart match", "restart_pressed"]] if over or int(m.round) == 1 else [["Restart round", "restart_round_pressed"], ["Restart match", "restart_pressed"]])

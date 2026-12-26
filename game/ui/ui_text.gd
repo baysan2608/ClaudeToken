@@ -149,6 +149,7 @@ const CONTROL_WORDS := {
 	"pad": {"ATTACK": "Attack {attack}", "GUARD": "Guard {guard}", "EVADE": "Evade {evade}", "the technique": "the technique {tech}", "The technique": "The technique {tech}",
 		"EARTH": "Earth {dpad}", "WATER": "Water {dpad}", "FIRE": "Fire {dpad}", "AIR": "Air {dpad}"},
 }
+const RUN_ON := "Your run, fight %d of %d"
 const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
 const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}
 
@@ -276,6 +277,8 @@ static func item_name(id: String) -> String:
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
+	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:
+		return RUN_ON % [Gauntlet.fight_ahead(id), Gauntlet.fight_count()]
 	var ch := chapter_of(id)
 	if from != "" and int(chapter_of(from)[0]) > 0 and int(ch[0]) > int(chapter_of(from)[0]):
 		return "Chapter %d, %s" % ch
