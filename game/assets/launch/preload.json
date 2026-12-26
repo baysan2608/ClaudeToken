@@ -444,6 +444,7 @@
 		"res://assets/audio/ambience/settle_2.ogg"
 	],
 	"shaders": [
+		"air_front",
 		"air_push",
 		"air_streak",
 		"charge_aim",

@@ -1,15 +1,21 @@
 class_name AirPushFX
 extends VfxEffect
-## Air pushed out of the palms. Air has no colour of its own, so it is shown by what it moves: bent strands of dust, a sheet of dust swept off
-## the floor, leaves and grit tumbling downwind, and (quality >= 1) a faint refraction at the pressure front.
+## Air pushed out of the palms: a torn front of pale, compressed air that races out, long threads of wind behind it, and what it moves: a sheet
+## of dust swept off the floor, leaves and grit tumbling downwind, and (quality >= 1) a faint refraction at the pressure front.
 ##
 ##   play(origin, dir, radius, length, floor_y)     radius at the far end; floor_y = INF skips the ground sweep
 
 const DURATION: float = 0.6
+const FRONT_S: float = 0.36                 # s until the front has thinned out
 
 var _body: Node3D
 var _cone: MeshInstance3D
 var _streaks: MeshInstance3D
+var _front: MeshInstance3D
+var _mat_front: ShaderMaterial
+var _reach: float = 1.0
+var _wide: float = 1.0
+var _heading := Quaternion.IDENTITY
 var _mat_cone: ShaderMaterial
 var _mat_streak: ShaderMaterial
 var _age: float = 0.0
@@ -25,6 +31,14 @@ func _init() -> void:
 	_cone = _part("Cone", VfxMesh.cone_mesh(), _mat_cone)
 	_mat_streak.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
 	_streaks = _part("Streaks", VfxMesh.wind_ribbons(7), _mat_streak)
+	_mat_front = VfxMaterials.make("air_front")
+	_mat_front.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
+	_front = MeshInstance3D.new()
+	_front.name = "Front"
+	_front.mesh = VfxMesh.dome()
+	_front.material_override = _mat_front
+	_front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_front)
 	reset()
 
 
@@ -48,6 +62,13 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y: 
 	_mat_streak.set_shader_parameter("phase", fields().rng.randf() * TAU)
 	_mat_streak.set_shader_parameter("rising", 1.0 if rising else 0.0)
 	_mat_streak.set_shader_parameter("floor_y", floor_y if floor_y != INF else -1000.0)
+	_front.visible = not rising
+	if not rising:
+		# in this node's space, whose +Y is the way it blows
+		_heading = FireBurstFX._quat_up_to(d).inverse() * Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).get_rotation_quaternion()
+		_reach = length
+		_wide = radius
+		_mat_front.set_shader_parameter("seed", fields().rng.randf())
 	_age = 0.0
 	_playing = true
 	visible = true
@@ -121,3 +142,10 @@ func _apply(t: float) -> void:
 	var n: float = clampf(t / DURATION, 0.0, 1.0)
 	_mat_cone.set_shader_parameter("age", n)
 	_mat_streak.set_shader_parameter("age", n)
+	if _front.visible:
+		var k: float = clampf(t / FRONT_S, 0.0, 1.0)
+		var out: float = 1.0 - exp(-t * 11.0)            # most of the way within a tenth of a second, like the blast itself
+		var w: float = lerpf(0.28, 0.42 + 0.42 * _wide, out)
+		_front.transform = Transform3D(Basis(_heading) * Basis.from_scale(Vector3(w * 1.25, w * 0.86, w)), Vector3.UP * (0.35 + (_reach - 0.35) * out))
+		_front.visible = k < 1.0
+		_mat_front.set_shader_parameter("age", k)

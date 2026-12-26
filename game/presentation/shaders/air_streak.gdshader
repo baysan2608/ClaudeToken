@@ -1,6 +1,6 @@
 // Bent sheets of dust carried by an air push: a few soft, tapered bands that race down the cone, or climb a helix in an updraft.
 // All bands of one gust turn the same way at the same pitch and keep their own lane, so they run side by side and never cross; they are
-// combed into fine filaments by noise stretched along the flow. Air shows only through what it carries: the colour is that of floor dust, with
+// combed into fine filaments by noise stretched along the flow. Pale like the front they follow (air_front.gdshader), with
 // a lit crest and a shaded belly, so a band has a volume and stands out from pale paving as well as from dark stone.
 // VfxMesh.wind_ribbons(); the node's scale maps unit cone space. UV = (side, along the ribbon)   COLOR = (lane, radius, delay, speed)
 shader_type spatial;
@@ -8,8 +8,8 @@ render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, fog_disabled, 
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float age : hint_range(0.0, 1.0) = 0.0;
-uniform vec3 tint = vec3(0.62, 0.455, 0.30);
-uniform vec3 shade = vec3(0.150, 0.120, 0.100);
+uniform vec3 tint = vec3(0.86, 0.88, 0.84);
+uniform vec3 shade = vec3(0.225, 0.225, 0.220);
 uniform float expo = 1.0;             // see vfx_common.gdshaderinc
 uniform float opacity = 0.58;         // also the cap
 uniform float rising = 0.0;           // 1 = updraft: three bands on one helix that keeps its girth
