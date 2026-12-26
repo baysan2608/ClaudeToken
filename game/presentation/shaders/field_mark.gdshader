@@ -76,7 +76,7 @@ void fragment() {
 	} else if (fam < 2.5) {       // scorch: soot, embers that die within seconds
 		alb = vec3(0.013, 0.011, 0.010);
 		a = clamp(a * 0.95, 0.0, 1.0);
-		float T = v_k.y * (0.35 + 0.65 * t.g);
+		float T = pow(v_k.y, 5.0) * (0.35 + 0.65 * t.g);      // out with the flame that made it
 		em = vfx_blackbody(T * 0.80) * smoothstep(0.03, 0.3, T) * a * 1.1;
 		a = max(a, smoothstep(0.1, 0.5, T) * t.r);
 	} else if (fam < 3.5) {       // wet: darkened stone with a film that shines

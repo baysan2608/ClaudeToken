@@ -35,7 +35,7 @@ void vertex() {
 		vp.xy += (up * (c.y + 0.12) * st + vec2(up.y, -up.x) * c.x * flip / sqrt(st)) * size * 2.0;
 		v_uv = vec2(c.x * 2.0, c.y + 0.5);
 		float near = smoothstep(1.4, 3.4, -vp.z);        // a lick that flies past the lens must not fill the picture
-		v_k = vec4(COLOR.a, MODEL_MATRIX[2].z, seed, smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.70, 1.0, k)) * near);
+		v_k = vec4(COLOR.a, MODEL_MATRIX[2].z, seed, smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.80, 1.0, k)) * near);
 		v_life = vec3(k, age, COLOR.r);
 		VERTEX = vp;
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
@@ -53,16 +53,19 @@ void fragment() {
 	float a = texture(noise_tex, vec2(x * 0.30 + s, y * 0.34 - v_life.y * 1.25)).r;
 	float b = texture(noise_tex, vec2(x * 0.80 - s, y * 0.75 - v_life.y * 2.10)).r;
 	float gas = a * 0.58 + b * 0.42;
-	float eat = mix(0.06, 0.55, smoothstep(0.15, 1.0, v_life.x)) + 0.20 * y;
+	float late = smoothstep(0.50, 1.0, v_life.x);
+	float eat = mix(0.06, 0.45, smoothstep(0.15, 1.0, v_life.x)) + 0.20 * y;
+	eat += late * (0.55 * y + 0.55 * smoothstep(0.75, 0.15, thick));       // the end comes from the tip and the sides inwards: no leaf shape is left over
 	float m = thick * 0.95 + (gas - 0.50) * 2.0 - eat;
 	float cover = smoothstep(0.0, 0.45, m);          // a wide ramp: gas thins out, it has no cut edge
-	float heat = smoothstep(0.02, 0.85, m) * mix(1.0, 0.66, y) * mix(1.0, 0.58, smoothstep(0.35, 1.0, v_life.x));      // dies by getting darker, not by falling to pieces
+	float heat = smoothstep(0.02, 0.85, m) * mix(1.0, 0.66, y) * mix(1.0, 0.42, smoothstep(0.35, 0.95, v_life.x));      // dies by getting darker, not by falling to pieces
 	float core = smoothstep(0.55, 0.95, heat) * (1.0 - smoothstep(0.45, 0.75, v_life.x)) * v_life.z;
 	vec3 fire = vfx_blackbody(0.36 + 0.42 * smoothstep(0.0, 0.90, heat) + 0.18 * core);
-	float ash = smoothstep(0.48, 0.85, v_life.x);           // the last third is a wisp of smoke with an ember in it, not a pale red ghost
-	fire = mix(fire, vec3(0.050, 0.038, 0.032) * expo, ash * (1.0 - 0.7 * heat));
-	cover *= 1.0 - 0.45 * ash;
-	float soot = smoothstep(0.02, 0.45, thick * 0.9 + (gas - 0.5) - 0.25) * v_k.y * smoothstep(0.20, 0.60, v_life.x) * 0.55 * (1.0 - cover);
+	float ash = smoothstep(0.48, 0.85, v_life.x);           // the last third is a wisp of smoke with an ember in it
+	fire = mix(fire, vec3(0.120, 0.034, 0.016) * expo, late * (1.0 - 0.5 * heat));      // dark red-brown first,
+	fire = mix(fire, vec3(0.050, 0.038, 0.032) * expo, ash * (1.0 - 0.6 * heat));       // then soot
+	cover *= 1.0 - 0.35 * ash;
+	float soot = smoothstep(0.0, 0.50, thick * 0.9 + (gas - 0.5) - 0.12) * v_k.y * smoothstep(0.20, 0.55, v_life.x) * 0.60 * (1.0 - cover);
 	ALBEDO = (fire * cover * 0.92 * v_k.x + vec3(0.050, 0.038, 0.032) * expo * soot) * v_k.w;
 	ALPHA = clamp(cover * 0.92 + soot, 0.0, 1.0) * v_k.w;
 }

@@ -49,7 +49,7 @@ func play(origin: Vector3, dir: Vector3, length: float, intensity: float = 1.0, 
 	_length = maxf(length, 0.1)
 	_intensity = clampf(intensity, 0.1, 2.0)
 	_stop = stop_normal.normalized() if stop_normal != Vector3.ZERO else Vector3.ZERO
-	_life = 0.40 if _intensity < 0.8 else 0.58
+	_life = 0.40 if _intensity < 0.8 else 0.54
 	farthest = 0.0
 	_place_at(origin)
 	_age = 0.0
@@ -76,29 +76,34 @@ func _emit(o: Vector3, floor_y: float) -> void:
 	# a jet cut short by a guard keeps the girth of a full one
 	var k: float = clampf(maxf(_length, 2.2 if stopped else 0.0) / 3.0, 0.05, 1.5)
 	var w: float = 0.62 + 0.38 * _intensity
-	var drag: float = 5.2
+	var drag: float = 8.0           # thrown hard, stopped at once: from then on the licks only rise, together
 	var light: bool = _intensity < 0.8
-	# licks thrown off the skin of the jet: evenly spaced along it, so they stay part of one flame
-	var n: int = f.amount(3.0 if light else 6.0)
+	# Licks thrown off the skin of the jet, evenly spaced along its outer half and close to its axis, so they stay part of one flame. They all
+	# burn out in the same moment as the body: a lick that outlives its fire is a loose leaf.
+	var last: float = _life - 0.02
+	var n: int = f.amount(3.0 if light else 5.0)
 	for i in n:
-		var u: float = (i + r.randf() * 0.8) / n
-		var reach: float = _length * (0.22 + 0.80 * u) * r.randf_range(0.94, 1.05)
-		var d: Vector3 = _lifted(f.in_cone(_dir, 0.12 + 0.10 * u))
+		var u: float = (i + r.randf() * 0.5) / n
+		var reach: float = _length * (0.42 + 0.56 * u) * r.randf_range(0.97, 1.03)
+		var d: Vector3 = _lifted(f.in_cone(_dir, minf(0.12 + 0.05 * u, 0.42 / _length)))
+		var wait: float = 0.03 + r.randf() * 0.04
 		var s1: float = (0.21 + 0.14 * u) * w * k * r.randf_range(0.88, 1.20)
-		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, 0.32 + 0.16 * r.randf() + 0.08 * u, 0.95, drag, 1.8, 0.16, 0.55 + 0.35 * u, 0.03 + r.randf() * 0.05, 0.6 - 0.2 * u)
+		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, last + 0.06 * r.randf() - wait, 0.95, drag, 1.8, 0.10, 0.65 + 0.35 * u, wait, 0.6 - 0.2 * u)
 	# the rolling head: fat, slow, turns into the smoke
-	for i in f.amount(2.0 if light else 3.0):
+	for i in f.amount(2.0):
 		var u: float = r.randf_range(0.55, 0.95)
-		_tongue(f, o, o + _dir * _length * u * 0.35, _lifted(f.in_cone(_dir, 0.22)) * _length * r.randf_range(1.8, 3.0), 0.10 * k, (0.27 + 0.13 * r.randf()) * w * k, 0.46 + 0.22 * r.randf(),
-			0.90, 4.0, 2.4, 0.07, 1.0, 0.05 + r.randf() * 0.08, 0.5)
+		var wait: float = 0.05 + r.randf() * 0.05
+		_tongue(f, o, o + _dir * _length * u * 0.35, _lifted(f.in_cone(_dir, minf(0.09, 0.3 / _length))) * _length * r.randf_range(2.6, 4.0), 0.10 * k, (0.29 + 0.13 * r.randf()) * w * k,
+			last + 0.08 * r.randf() - wait, 0.90, 6.0, 2.4, 0.05, 1.0, wait, 0.5)
 	if stopped:
 		_splay(f, o, w)
 	var upward: bool = _dir.y > 0.7
 	if VfxMaterials.quality >= 1:       # dark smoke above and behind the head: the edge that reads against a bright court
-		for i in f.amount(3.0 * _intensity):
-			var p: Vector3 = o + _dir * _length * (r.randf_range(0.35, 0.5) if upward else r.randf_range(0.5, 1.05)) + Vector3.UP * 0.22 * k
-			f.puff(VfxFields.SMOKE, p, _dir * 0.7 + Vector3.UP * 0.6, 0.18 * k, 0.60 * k, 0.8 if upward else 0.9 + 0.4 * r.randf(), Color(0.060, 0.050, 0.044), 0.36 if upward else 0.52, 1.6, 0.35,
-				floor_y, r.randf_range(-0.5, 0.5), 0.09 + 0.12 * r.randf())
+		var puffs: int = f.amount(3.0 * _intensity)
+		for i in puffs:
+			var p: Vector3 = o + _dir * _length * (r.randf_range(0.35, 0.5) if upward else 0.45 + 0.55 * (i + r.randf()) / puffs) + Vector3.UP * 0.22 * k
+			f.puff(VfxFields.SMOKE, p, _dir * 0.7 + Vector3.UP * 0.6, 0.30 * k, (0.60 if upward else 0.74) * k, 0.8 if upward else 0.85 + 0.3 * r.randf(), Color(0.060, 0.050, 0.044), 0.36 if upward else 0.48, 1.6, 0.35,
+				floor_y, r.randf_range(-0.5, 0.5), 0.07 + 0.08 * r.randf())
 	# embers: slow and orange in a jab, thrown farther by the heavy release
 	for i in f.amount(8.0 + 10.0 * _intensity):
 		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or light else 3.2)
@@ -176,7 +181,7 @@ func _apply(t: float, dt: float) -> void:
 	_mat.set_shader_parameter("burn", clampf((t - 0.09) / (_life - 0.09), 0.0, 1.0))
 	_mat.set_shader_parameter("lift", (1.3 * t * t + 0.10 * t) * (0.4 if stopped else 1.0))
 	# fast attack (~15 ms), fast decay, travelling with the head of the jet
-	var e: float = (1.0 - exp(-t * 70.0)) * exp(-t * 5.5)
+	var e: float = (1.0 - exp(-t * 70.0)) * exp(-t * 5.5) * (1.0 - smoothstep(0.20, _life, t))
 	_light.position = _dir * maxf(_length * (0.30 + 0.45 * out), minf(0.9, _length)) + Vector3.UP * 0.1
 	_light.drive(LIGHT_PEAK * _intensity * e, 2.6 + _length * 1.0, LIGHT_COLOR)
 
