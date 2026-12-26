@@ -61,6 +61,24 @@ Relaxed over one block of 750 and 540.
   health, damage or speed. Every one of them gets no easier from level to level (`test_every_level_is_harder_in_every_way`); Vane was slower on Expert than on Standard before.
 - Expert is won more often than before although its rivals answer more: what the player gained is the 0.32 s of warning (below).
 
+### The perfect guard that costs the striker something
+
+`TUNING_LOG.md` row I1: a close strike that meets a perfect guard loses its striker 28 Balance and 0.17 s more than a block, and pushes him back 0.14 m. Standard, the same 3000 rounds
+(seed blocks 701, 5001, 9001, 20001; skills 0.3, 0.5, 0.7; five styles) before and after; ± is one standard error.
+
+| | Mason | Tide | Ember | Vane | Warden | all |
+|---|---|---|---|---|---|---|
+| Won by the player, before | 81 ± 2 | 70 ± 2 | 67 ± 2 | 62 ± 2 | 47 ± 3 | 65 % |
+| **after** | 82 ± 2 | 71 ± 2 | 67 ± 2 | 62 ± 2 | 47 ± 3 | 65 % |
+| Knocked down a round, player / rival, before | 0.02 / 0.10 | 0.01 / 0.06 | 0.00 / 0.07 | 0.05 / 0.04 | 0.02 / 0.06 | 0.02 / 0.07 |
+| **after** | 0.04 / 0.10 | 0.02 / 0.06 | 0.01 / 0.08 | 0.10 / 0.12 | 0.06 / 0.06 | 0.04 / 0.08 |
+| Guard broken a round, player / rival, after | 0.00 / 0.00 | 0.00 / 0.01 | 0.00 / 0.00 | 0.00 / 0.01 | 0.01 / 0.01 | 0.00 / 0.01 |
+| Thrown off by a perfect guard, player / rival (new) | 0.27 / 0.00 | 0.72 / 0.00 | 0.52 / 0.09 | 0.69 / 1.05 | 0.70 / 0.04 | 0.58 / 0.24 |
+
+The climb and the level hold, every cell within two points. Rivals make more perfect guards than these scripted players (1.3 to 0.6 a round), so the players are thrown off more often.
+Knockdowns stay rare (one in eight rounds) and broken guards hardly happen (one in a hundred, as before): both are moments that a fight of three rounds may not show at all.
+A rival does not yet hunt somebody thrown off by a perfect guard as he does one whose guard is broken; he meets it with the plays he has. Printed by the lab's section `falls`.
+
 ## How long does a round take?
 
 | Median round, s | Mason | Tide | Ember | Vane | Warden |

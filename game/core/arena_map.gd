@@ -240,6 +240,61 @@ func surface_at(x: float, z: float, y: float) -> String:
 	return "stone"
 
 
+## The upright face of a solid that a body at `p`, moving along `dir`, meets within `reach`: {at: the point on it, normal: out of
+## the stone, room: how far the nearest edge of that face is from there}. Empty when there is none.
+func face_at(p: Vector3, dir: Vector3, reach: float) -> Dictionary:
+	var out := {}
+	var best := INF
+	for i in _mn.size():
+		var mn := _mn[i]
+		var mx := _mx[i]
+		if p.x < mn.x - reach or p.x > mx.x + reach or p.z < mn.z - reach or p.z > mx.z + reach or p.y < mn.y or p.y > mx.y + reach:
+			continue
+		var q := p.clamp(mn, mx)
+		for axis: int in [0, 2]:
+			for side: float in [-1.0, 1.0]:
+				var n := Vector3.ZERO
+				n[axis] = side
+				var at := q
+				at[axis] = mx[axis] if side > 0.0 else mn[axis]
+				var gap := (p[axis] - at[axis]) * side
+				if gap < -reach * 0.5 or dir.dot(n) > -0.02 * dir.length():
+					continue                   # behind that face, or not going into it
+				var score := p.distance_to(at) + 0.1 * (1.0 + dir.normalized().dot(n))
+				if p.distance_to(at) > reach or score >= best or _in_solid(at + n * 0.05, i):
+					continue
+				best = score
+				var across := 2 - axis
+				out = {"at": at, "normal": n, "room": minf(minf(at[across] - mn[across], mx[across] - at[across]), mx.y - at.y)}
+	return out
+
+
+func _in_solid(p: Vector3, but: int = -1) -> bool:
+	for i in _mn.size():
+		if i != but and p.x > _mn[i].x and p.x < _mx[i].x and p.y > _mn[i].y and p.y < _mx[i].y and p.z > _mn[i].z and p.z < _mx[i].z:
+			return true
+	return false
+
+
+## How much of a round mark of radius `want` the floor at `p` (on its surface) has room for: what lies under it has the same
+## height and is the same matter all round. Something that stands on that floor does not count, it only hides its share.
+func floor_room(p: Vector3, want: float) -> float:
+	var here := surface_at(p.x, p.z, p.y)
+	for k: float in [1.0, 0.8, 0.6, 0.45, 0.3]:
+		var r := want * k
+		var whole := true
+		for i in 8:
+			var x := p.x + cos(TAU * i / 8.0) * r
+			var z := p.z + sin(TAU * i / 8.0) * r
+			var g := ground_height(x, z, p.y + 0.01, 0.0)
+			if absf(g - p.y) > 0.015 or surface_at(x, z, g) != here:
+				whole = false
+				break
+		if whole:
+			return r
+	return 0.0
+
+
 ## Pushes a vertical capsule (centre x/z, feet y, radius r, height h) out of solids
 ## that are too tall to step onto. Returns corrected position.
 func push_out(p: Vector3, r: float, h: float = Sim.ACTOR_HEIGHT, step: float = Sim.STEP_HEIGHT) -> Vector3:

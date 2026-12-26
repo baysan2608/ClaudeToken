@@ -117,8 +117,13 @@ Rules against hammering and juggling:
 - **Reeling**: a blow on somebody still staggered, or back in control for less than 0.15 s, does 70 %. **Down**: on a knocked-down fighter 50 %, no balance damage, no longer stay on the floor.
   They rise with 70 Balance.
 - **Recoil**: a close strike that meets a guard recovers 0.14 s later. A held guard regenerates neither Focus nor Balance.
+- **Perfect guard** (pressed 0.18 s before contact or less): a close strike loses its striker 28 Balance and stops him dead (stagger `rebuff`); he is free
+  0.17 s later than after a plain block, whatever he struck with and whatever element guarded. Water that quenches a flame and Air that sends it back do the same
+  (`CombatWorld.rebuff`, `unbalance`, `open_after`) and 0.14 m further away, still within the reach of the same strike. What flies back at him (stone, lance, bolt) is its own reward and costs him nothing more.
 - **Out of breath**: while an action runs Focus comes back at 12 % of the rate.
 - **Slam**: knocked into a solid faster than 4.5 m/s costs up to 7 health (event `slam`).
+- **What events carry**: `block` has `full_damage` and `full_balance`, the blow without the guard. `impact` has `dir` (the way it came), `at`, `normal` and `room`
+  (the face it met and how far that face goes on around the point, `ArenaMap.face_at`); `normal` is zero when it met no flat face.
 - **Dew**: with Water chosen and empty hands a skin below 4 kg refills by 0.7 kg/s from the air. `mass_ledger.evaporated` falls by the same amount.
 
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
@@ -181,6 +186,12 @@ lapses, warning and judgement on each level as on the one below (tested). On Rel
 
 A quick strike is announced by a ready stance before the button is pressed: 0.50 / 0.37 / 0.32 s from the first sign to the blow on Relaxed, Standard and
 Expert (Vane 0.48 on Standard). Expert had none; a hand needs 0.30 s, so nothing shorter would have been an answer.
+
+**Every charged move is announced by its own name** (event `telegraph {actor, move, time}`): `earth_heavy` as the stone is torn up, `ice_lance`, `blaze` and
+`cyclone` as soon as the time of a tap is over and the button is still down (and there is Focus for it), `lightning` only from 0.50 s on, when a blaze would have
+been let go. If the button goes up before it is a charge after all (6 to 10 ticks), or the blaze is let go before it could be a bolt,
+`telegraph_off {actor, move}` takes the name back as the strike leaves: what was announced and not taken back is what comes. At the shortest hold of the hardest level that is 0.33 s (cyclone) to 1.28 s (heave) before the release (`tests/sim/test_warnings.gd`). When the hold
+reaches `heavy_min`, `charge_full {actor, move}` says so once.
 
 ### 9b. Steps
 

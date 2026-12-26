@@ -6,13 +6,19 @@ extends RefCounted
 ## the world is held are queued so no press, release or tap is ever lost and their order is kept.
 
 const MAX_FREEZE := 5
-const GAP := 14                  # ticks between freezes: flurries stay fluid
+const GAP := 14                  # ticks between freezes: flurries stay fluid ...
+const STRONGER := 2              # ... but a contact worth this many ticks more than the last hold needn't wait for it
+const FROM := 0.2                # Impact.power below this is a brush: a splinter, a burn, spray
+const LEAST := 2                 # a clean blow you give or take holds this long at least: one tick can't be felt
+
+const GUARD_WHOLE := 0.8         # a blow of this strength on a guard holds two ticks, the other heavy ones one
 
 var strength := 1.0              # 0..1; 0 = off (also set to 0 for reduced motion)
 var held := false                # the current physics tick is held (GameActivity freezes the views)
 
 var _freeze := 0
 var _cool := 0
+var _last := 0                   # ticks the last hold was worth, at full strength
 var _queue: Array[InputFrame] = []
 
 
@@ -22,24 +28,47 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 	if strength <= 0.0:
 		return
 	var want := 0
+	var best := false            # the player turned a blow with a perfect guard: that is always felt, whatever came just before
 	for e in evs:
-		if String(e.type) == "block":
-			continue
 		var mine: bool = int(e.get("actor", -1)) == player_id or int(e.get("attacker", -1)) == player_id
-		want = maxi(want, ticks(Impact.power(e) * (1.0 if mine else 0.7)))
-	if want > 0 and _cool <= 0 and _freeze <= 0:
-		_freeze = mini(MAX_FREEZE, int(round(want * strength)))
+		best = best or String(e.type) in ["perfect_deflect", "lightning_redirect"] and int(e.get("actor", -1)) == player_id
+		if String(e.type) == "block":
+			want = maxi(want, guard_ticks(Impact.full(e)) if mine else 0)
+			continue
+		want = maxi(want, ticks(Impact.power(e) * (1.0 if mine else 0.7)))      # a blow from FROM up: LEAST at least
+	if want > 0 and (best or _cool <= 0 and _freeze <= 0 or want >= _last + STRONGER):
+		_freeze = maxi(_freeze, mini(MAX_FREEZE, int(round(want * strength))))
 		_cool = GAP
+		_last = want
 
 
 ## Ticks a contact of this strength (Impact.power) holds the world: nothing for a brush, MAX_FREEZE for the worst.
 static func ticks(power: float) -> int:
-	return clampi(int(round((power - 0.1) * 6.4)), 0, MAX_FREEZE) if power >= 0.28 else 0
+	return clampi(LEAST + int(round((power - 0.24) * 4.4)), LEAST, MAX_FREEZE) if power >= FROM else 0
+
+
+## The same for a guard, by what the blow would have been worth without it: only the heavy ones, and never as long as a hit.
+static func guard_ticks(full: float) -> int:
+	return 0 if full < Impact.big_from() else 2 if full >= GUARD_WHOLE else 1
+
+
+## The world stands still for `n` ticks, whatever was before (a knockout). Nothing when hit-stop is off.
+func knock(n: int) -> void:
+	if strength > 0.0:
+		_freeze = maxi(_freeze, maxi(MAX_FREEZE, int(round(n * strength))))
+		_cool = GAP
+		_last = MAX_FREEZE
+
+
+## True while the world is held or about to be.
+func busy() -> bool:
+	return held or _freeze > 0
 
 
 func clear() -> void:
 	_freeze = 0
 	_cool = 0
+	_last = 0
 	held = false
 	_queue.clear()
 

@@ -124,13 +124,32 @@ func test_heavy_contacts_hold_the_world_and_light_ones_do_not() -> void:
 	while hs.holding():
 		n += 1
 	check(n == 4, "a heavy hit holds four ticks (%d)" % n)
-	hs.feel([{"type": "perfect_deflect", "actor": 1}], 1)
+	hs.feel([{"type": "hit", "actor": 2, "attacker": 1, "damage": 24.0, "balance": 15.0}], 1)
 	check(not hs.holding(), "no stutter: a second stop right behind the first is dropped")
 	for k in HitStop.GAP:
 		hs.holding()
 	hs.strength = 0.0
 	hs.feel([{"type": "perfect_deflect", "actor": 1}], 1)
 	check(not hs.holding(), "off means off")
+
+
+## In a fast exchange the moment that matters is still felt: your perfect guard always, and anything clearly heavier than what came before.
+func test_a_stronger_contact_does_not_wait_for_the_gap() -> void:
+	var tap := {"type": "hit", "actor": 2, "attacker": 1, "damage": 6.0, "balance": 8.0}
+	var heavy := {"type": "hit", "actor": 2, "attacker": 1, "damage": 24.0, "balance": 40.0}
+	var mine := {"type": "perfect_deflect", "actor": 1, "attacker": 2}
+	var his := {"type": "perfect_deflect", "actor": 2, "attacker": 1}
+	for c: Array in [[tap, mine, 5], [heavy, mine, 5], [mine, mine, 5], [tap, heavy, 5], [heavy, tap, 0], [tap, tap, 0], [heavy, his, 0]]:
+		for gap: int in [6, 10, 13]:
+			var hs := HitStop.new()
+			hs.feel([c[0]] as Array[Dictionary], 1)
+			for k in gap:
+				hs.holding()
+			hs.feel([c[1]] as Array[Dictionary], 1)
+			var n := 0
+			while hs.holding():
+				n += 1
+			check(n == int(c[2]), "%s after %s, %d ticks later: holds %d, not %d" % [c[1].type, c[0].type, gap, n, c[2]])
 
 
 ## Random button mashing with random holds: every press and release reaches the simulation once, in

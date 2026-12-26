@@ -7,6 +7,8 @@ extends RefCounted
 ##
 ## Kinds: "light" (UI tick / light hit), "block", "deflect" (timed guard),
 ## "perfect" (perfect deflect / perfect evade), "heavy" (taking a heavy hit),
+## "near" (an attack goes past you as you evade), "ready" (your charge is full),
+## "knockout" and "body_down" (the blow that ends a round, and the body meeting the floor),
 ## "guard_break" (your guard gave way), "lost_control" (technique lost control), "transform" (phase / form change).
 ##
 ## LIMITS (documented, not hidden): Godot exposes only duration + amplitude.
@@ -23,17 +25,28 @@ const KINDS := {
 	"light": [12, 0.30],
 	"block": [26, 0.55],
 	"deflect": [20, 0.70],
-	"perfect": [38, 0.95],
+	"perfect": [24, 1.0],
 	"heavy": [48, 1.0],
 	"guard_break": [66, 1.0],
+	"near": [16, 0.55],
+	"ready": [10, 0.40],
+	"knockout": [90, 1.0],
+	"body_down": [54, 0.95],
 	"lost_control": [60, 0.80],
 	"transform": [70, 0.60],
+}
+
+## Kinds that knock twice: [ms from the start of the first pulse to the second, duration_ms, amplitude 0..1]. Two short ones
+## close together are told apart from every blow without looking; nothing else in the game does it.
+const SECOND := {
+	"perfect": [72, 30, 1.0],
 }
 
 static var _last_ms: int = -1000000
 static var _last_weight := 0.0
 ## Test / diagnostics hooks.
-static var pulse_count: int = 0
+static var pulse_count: int = 0          # a pair counts once ...
+static var second_count: int = 0         # ... its second pulse here
 static var last_kind: String = ""
 ## When false the actual OS call is skipped (headless tests, desktop).
 static var hardware_enabled: bool = true
@@ -43,7 +56,26 @@ static var muted: bool = false
 
 ## Returns true when a pulse was actually emitted.
 static func play(kind: String) -> bool:
-	return KINDS.has(kind) and _pulse(kind, int(KINDS[kind][0]), float(KINDS[kind][1]))
+	if not KINDS.has(kind) or not _pulse(kind, int(KINDS[kind][0]), float(KINDS[kind][1])):
+		return false
+	if SECOND.has(kind):
+		_again(kind)
+	return true
+
+
+static func _again(kind: String) -> void:
+	var s: Array = SECOND[kind]
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	# The clock of the hand, not of the fight: neither the hold nor the slow beat stretches it.
+	tree.create_timer(float(s[0]) * 0.001, true, false, true).timeout.connect(func() -> void:
+		if muted or not GameSettings.current().haptics:
+			return
+		_last_ms = Time.get_ticks_msec()
+		_last_weight = float(s[1]) * float(s[2])
+		second_count += 1
+		_emit(int(s[1]), float(s[2])))
 
 
 ## A blow of strength `power` (0..1, Impact.power): short and soft to long and hard, the same for every element.
@@ -77,5 +109,6 @@ static func reset_for_tests() -> void:
 	_last_ms = -1000000
 	_last_weight = 0.0
 	pulse_count = 0
+	second_count = 0
 	last_kind = ""
 	muted = false
