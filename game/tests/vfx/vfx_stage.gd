@@ -291,6 +291,19 @@ func _cue_flare(r: bool) -> Array:
 	return [0.08, 0.20, 0.38, 0.6]
 
 
+## Heavy flame seen from the side, thrown from 3 m at somebody it goes through: its head and what it leaves behind them.
+func _cue_through(r: bool) -> Array:
+	var a := _who(r)
+	var d := _flat(false)
+	var o := a.chest() + Vector3(-d.z, 0.0, d.x) * 2.4 + d * 1.8
+	_call_burst(o, (a.chest() - o).normalized(), 4.6)
+	return [0.08, 0.13, 0.20, 0.30]
+
+
+func _call_burst(o: Vector3, dir: Vector3, length: float) -> void:
+	(_take("fire_burst") as FireBurstFX).play(o, dir, length, 1.0, g.fx._floor(o), Vector3.ZERO)
+
+
 func _cue_vent(r: bool) -> Array:
 	_send({"type": "vent", "actor": _who(r).id})
 	return [0.12, 0.35]
@@ -421,6 +434,23 @@ func _cue_gust(r: bool) -> Array:
 func _cue_cyclone(r: bool) -> Array:
 	_send({"type": "gust", "actor": _who(r).id, "dir": _flat(r), "range": 6.0, "heavy": true})
 	return [0.12, 0.28, 0.5]
+
+
+## The same two as whoever they are meant for sees them: thrown from 3.6 m, the light one and the heavy one.
+func _cue_blown(r: bool) -> Array:
+	_blow(r, 4.0, false)
+	return [0.06, 0.12, 0.20, 0.32]
+
+
+func _cue_blownhard(r: bool) -> Array:
+	_blow(r, 6.0, true)
+	return [0.06, 0.12, 0.20, 0.32]
+
+
+func _blow(r: bool, reach: float, heavy: bool) -> void:
+	var a := _who(not r)
+	var d := _flat(r)
+	(_take("air_push") as AirPushFX).play(a.chest() - d * 3.6, d, 1.5 if heavy else 0.9, reach, g.fx._floor(a.pos + Vector3.UP * 0.2))
 
 
 func _cue_updraft(r: bool) -> Array:

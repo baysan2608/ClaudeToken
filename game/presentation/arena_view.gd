@@ -113,6 +113,7 @@ const SHADERS := {
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
 	"water": [["env_water_low", "env_water_mid", "env_water"], -8],      # under every effect: splashes and ground marks draw over it
 	"mouth": [["env_mouth"], 0], "smoke": [["env_smoke"], 0], "flow": [["env_flow"], 0], "flame": [["env_flame"], 0], "drift": [["env_drift"], 0], "rain": [["env_rain"], 0],
+	"splash": [["env_splash"], 0],
 }
 ## What sets one dressed arena apart from another in the same theme: shader parameters by kind, or for one surface ("@name").
 const LOOKS := {
@@ -241,7 +242,7 @@ func set_quality(q: int) -> void:
 			RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
 	for d in _drift:
 		d.visible = _quality == 2 or (_quality == 1 and d.name != "Motes")
-		if d.name == "Rain":
+		if d.name in ["Rain", "Splashes"]:
 			d.multimesh.visible_instance_count = -1 if _quality == 2 else d.multimesh.instance_count / 2
 	for m: ShaderMaterial in _mats.values():
 		var tiers: Array = m.get_meta("tiers")
@@ -898,7 +899,41 @@ func _build_life() -> void:
 	if float(t.get("sparks", 0.0)) > 0.0:      # from the chimneys, burning out as they rise
 		_add_drift("Sparks", 44, {"size": 0.013, "leaf": 0.0, "tint": Color(1.0, 0.55, 0.20, 0.9), "light": 3.2, "velocity": Vector3(0.30, 0.62, -0.10)})
 	if float(t.wetness) > 0.0:
-		_add_drift("Rain", 240, {})
+		_add_drift("Rain", 620, {})
+		_add_splashes(1900)
+
+
+## Drops hitting the paving, on every level of it; the pool has rings of its own.
+func _add_splashes(count: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 77
+	var h: float = arena.half_size - 0.6
+	var at := PackedVector3Array()
+	while at.size() < count:
+		var p := Vector3(r.randf_range(-h, h), 0.0, r.randf_range(-h, h))
+		p.y = arena.ground_height(p.x, p.z)
+		if p.y < 1.3 and arena.surface_at(p.x, p.z, p.y) != "water":
+			at.append(p)
+		elif r.randf() < 0.0005:
+			break
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2, 2)
+	mm.mesh = qm
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
+		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), float(i % 2)))
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Splashes"
+	mi.multimesh = mm
+	mi.material_override = _shader_mat("splashes", "splash", {})
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-h, -0.5, -h), Vector3(h * 2.0, 2.5, h * 2.0))
+	add_child(mi)
+	_drift.append(mi)
 
 
 func _add_drift(nm: String, count: int, params: Dictionary) -> void:
