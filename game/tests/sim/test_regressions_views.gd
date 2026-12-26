@@ -215,3 +215,81 @@ func test_puddle_mark_follows_the_live_radius() -> void:
 		bv.render(1.0)
 		near(mark.scale.x * n.scale.x * 0.5, b.radius, 0.02, "the wet mark matches the puddle at mass %.0f" % mass)
 	_free_views(bv)
+
+
+func test_puddle_ends_at_ledges_walls_and_the_pool() -> void:
+	var h := SimHarness.new(1)
+	h.w.arena = ArenaMap.make_cistern()
+	var bv := BodyViews.new()
+	bv.bind(h.w)
+	var a := h.w.arena
+	# on the platform a hand's breadth from its edge, below the same edge, at a wall's foot and in the open
+	var step: Dictionary = a.solid_named("east_step")
+	var mn: Vector3 = step.min
+	var on := bv._shore(Vector3(mn.x + 0.2, 0.35, 0.0), 0.9)
+	check(is_equal_approx(on.x, mn.x), "on the step it ends at the step's edge (%.2f)" % on.x)
+	check(on.z > mn.x + 1.0, "and keeps its size away from it")
+	var below := bv._shore(Vector3(mn.x - 0.3, 0.0, 0.0), 0.9)
+	check(is_equal_approx(below.z, mn.x), "below the step it ends at the step's foot (%.2f)" % below.z)
+	var wall := bv._shore(Vector3(0.0, 0.0, -a.half_size + 0.4), 0.9)
+	check(is_equal_approx(wall.y, -a.half_size), "a wall stops it (%.2f)" % wall.y)
+	var free := bv._shore(Vector3(0.0, 0.0, -10.0), 0.9)
+	check(is_equal_approx(free.z - free.x, 1.8) and is_equal_approx(free.w - free.y, 1.8), "in the open it is round")
+	# what the shader is given is this rectangle
+	var b := h.w.spawn_body(Sim.Mat.WATER, Sim.Form.PUDDLE, 14.0, Vector3(mn.x + 0.2, 0.35, 0.0), "test")
+	b.on_ground = true
+	b.update_radius_puddle()
+	bv.push_state()
+	var n := bv.view_of(b.id) as ScorchDecal
+	check((n._mat.get_shader_parameter("shore") as Vector4).x >= mn.x - 0.001, "the film is told where to end")
+	_free_views(bv)
+
+
+func test_a_rivals_stone_is_a_threat_before_it_flies() -> void:
+	var h := SimHarness.new(1)
+	var me := h.actor("P", Vector3(0, 0, 4), 0, {}, Sim.Element.EARTH)
+	var foe := h.actor("O", Vector3(0, 0, -4), 1, {}, Sim.Element.EARTH)
+	var bv := BodyViews.new()
+	bv.bind(h.w)
+	var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(0, 1.2, -3), "test")
+	check(bv._threat(b) == 0.0, "a stone nobody holds is just a stone")
+	b.controller = me.id
+	check(bv._threat(b) == 0.0, "nor is the player's own")
+	b.controller = foe.id
+	check(is_equal_approx(bv._threat(b), 0.5), "raised by the rival it warns")
+	foe.action = ActionInst.new()
+	foe.action.id = "earth_attack"
+	foe.action.def = Moves.DEFS.earth_attack
+	foe.action.t = float(foe.action.def.startup) * 0.5
+	var half := bv._threat(b)
+	check(half > 0.6 and half < 0.9, "the warning swells through the wind-up (%.2f)" % half)
+	foe.action.phase = ActionInst.P.ACTIVE
+	check(bv._threat(b) == 1.0, "and is full when it leaves the hand")
+	foe.action = null
+	_free_views(bv)
+
+
+func test_every_loose_stone_has_a_contact_spot() -> void:
+	var spots := StoneSpots.new()
+	var s := StoneView.new()
+	s.spots = spots
+	s.setup(3, 0.3)
+	var id := s.get_instance_id()
+	for i in 40:
+		s.track(Vector3(1, 0.24, 2), Vector3.ZERO, true, false, Sim.DT, Vector3.INF, 0.0, 0.0)
+	var rest := spots.dark(id)
+	check(rest > 0.8, "dark under a stone at rest (%.2f)" % rest)
+	for i in 40:
+		s.track(Vector3(1, 1.1, 2), Vector3.ZERO, false, true, Sim.DT, Vector3.INF, 0.0, 0.0)
+	var up := spots.dark(id)
+	check(up > 0.0 and up < rest * 0.5, "fainter under a lifted one (%.2f)" % up)
+	for i in 40:
+		s.track(Vector3(1, 4.0, 2), Vector3.ZERO, false, true, Sim.DT, Vector3.INF, 0.0, 0.0)
+	check(spots.dark(id) == 0.0, "gone under one high in the air")
+	s.track(Vector3(1, 0.24, 2), Vector3.ZERO, true, false, Sim.DT, Vector3.INF, 0.0, 0.0)
+	check(spots.visible and spots.dark(id) > 0.0, "and back when it lands")
+	s.visible = false
+	s.notification(Node3D.NOTIFICATION_VISIBILITY_CHANGED)      # off-tree nobody else tells it
+	check(spots.dark(id) == 0.0 and not spots.visible, "a stone put away takes its spot along, and nothing is drawn")
+	s.free()
+	spots.free()

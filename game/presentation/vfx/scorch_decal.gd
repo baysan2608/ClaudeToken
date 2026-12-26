@@ -5,11 +5,12 @@ extends VfxEffect
 ##
 ##   place(pos, radius, kind, lifetime, normal)    kind = "scorch" | "wet"; normal defaults to UP
 ##
-## "wet": an irregular, shallow water film (shader puddle.gdshader): darkened floor, sky reflection, sun glint,
-## slow ripples, soft foam-free rim. The child node "Mark" is a unit quad whose scale is the diameter, so
+## "wet": an irregular, shallow water film (shader puddle.gdshader): the floor shows through darkened, court and sky mirror in it, sun glint,
+## slow ripples, soft foam-free rim; it ends where set_shore() says. The child node "Mark" is a unit quad whose scale is the diameter, so
 ## owners resize a puddle by scaling this node. set_state(frozen) turns the film to frosted ice.
 
 const LIFT: float = 0.02
+const OPEN := Vector4(-1000.0, -1000.0, 1000.0, 1000.0)
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
@@ -24,6 +25,7 @@ func _init() -> void:
 	_mat.set_shader_parameter("flow_tex", VfxTextures.tex("water_flow"))
 	_mat.set_shader_parameter("ice_tex", VfxTextures.tex("ice_detail"))
 	VfxMaterials._follow_sun(_mat)
+	VfxMaterials._follow_court(_mat)
 	_mat.render_priority = -10
 	_mi = MeshInstance3D.new()
 	_mi.name = "Mark"
@@ -59,6 +61,11 @@ func set_state(frozen01: float) -> void:
 	_mat.set_shader_parameter("frozen", clampf(frozen01, 0.0, 1.0))
 
 
+## Where the film must end, in the world: (min x, min z, max x, max z). A ledge's edge, a wall's foot, the rim of the pool.
+func set_shore(limits: Vector4) -> void:
+	_mat.set_shader_parameter("shore", limits)
+
+
 func is_playing() -> bool:
 	return _playing
 
@@ -68,6 +75,7 @@ func reset() -> void:
 	_age = 0.0
 	visible = false
 	_mat.set_shader_parameter("frozen", 0.0)
+	set_shore(OPEN)
 	set_process(false)
 
 

@@ -293,12 +293,8 @@ func _goes_past() -> void:
 		_check(not _fx._transient.any(func(t: Dictionary) -> bool: return t.get("kind", "") == "pass") and not n.visible, "%s: gone after %.2f s" % [c[0], FxDirector.NEAR_S])
 
 
-## A stone flying over the pool sheds no dust there. MatterTrails has to be told that there is water under it (`wet`); while it cannot be,
-## the count is only printed.
+## A stone flying over the pool sheds no dust there: MatterTrails is told that there is water under it (`wet`).
 func _over_water() -> void:
-	var told := false
-	for m in (MatterTrails as Script).get_script_method_list():
-		told = told or m.name == "stone" and (m.args as Array).any(func(x: Dictionary) -> bool: return x.name == "wet")
 	var shed := {}
 	for on: String in ["stone", "water"]:
 		_stage("cistern")
@@ -315,10 +311,7 @@ func _over_water() -> void:
 					over += _spy.dust() - had
 		shed[on] = over
 	_check(int(shed.stone) > 0, "a flying stone sheds dust over paving (%d)" % shed.stone)
-	if told:
-		_check(int(shed.water) == 0, "and none over water (%d)" % shed.water)
-	else:
-		print("over the pool a flying stone still sheds %d puffs of dust: MatterTrails is not told of the water yet" % shed.water)
+	_check(int(shed.water) == 0, "and none over water (%d)" % shed.water)
 
 
 func _seen(ok: bool, _what: String) -> bool:

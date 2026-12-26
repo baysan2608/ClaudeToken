@@ -16,6 +16,8 @@ const HEAVY_RADIUS: float = 0.283
 const BED: float = 0.09
 
 @export var use_light: bool = true
+## Where its contact shadow is drawn: the pool's (set when it enters the tree below a VfxPool), or null.
+var spots: StoneSpots = null
 
 var _mesh_inst: MeshInstance3D
 var _mat: ShaderMaterial
@@ -96,12 +98,13 @@ func set_radius(radius: float) -> void:
 
 
 ## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none). floor_y: ground height below it;
-## a resting stone is seated on it even if the body was placed a little high.
-func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, hostile: bool = false, floor_y: float = INF) -> void:
+## a resting stone is seated on it even if the body was placed a little high. threat 0..1: how much of a danger to the player it is
+## (0.5 raised by the rival, swelling to 1 before the throw, 1 in flight): the rim light widens and the body darkens with it.
+func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, threat: float = 0.0, floor_y: float = INF) -> void:
 	_time += dt
 	if _asleep:
 		if on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \
-				and hands == Vector3.INF and _heat < 0.004 and _melt < 0.004 and not hostile:
+				and hands == Vector3.INF and _heat < 0.004 and _melt < 0.004 and threat <= 0.0:
 			return
 		_asleep = false
 	var speed: float = vel.length()
@@ -153,12 +156,18 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 		_q = (Quaternion(_w / wl, wl * dt) * _q).normalized()
 	_apply_rotation()
 	position = pos + bob + Vector3(0.0, _lift, 0.0)
+	if spots != null:
+		if floor_y != INF:
+			var low: float = VfxMesh.support(_variant, (_q.inverse() * Vector3.DOWN) * _shape) * r
+			spots.put(get_instance_id(), Vector3(position.x, floor_y, position.z), r, maxf(position.y - low - floor_y, 0.0), maxf(_heat * 0.7, _melt))
+		else:
+			spots.drop(get_instance_id())
 	# --- state the shader needs in object space
 	if hands != Vector3.INF:
 		_side = _side.lerp((hands - pos).normalized(), 1.0 - exp(-dt * 5.0))
 	else:
 		_side = _side.lerp(Vector3.ZERO, 1.0 - exp(-dt * 1.5))
-	_threat = move_toward(_threat, 1.0 if hostile else 0.0, dt * 6.0)
+	_threat = move_toward(_threat, threat, dt * 6.0)
 	if _threat != _threat_sent:
 		_threat_sent = _threat
 		_mat.set_shader_parameter("u_threat", _threat)
@@ -257,6 +266,18 @@ func reset() -> void:
 		_mat.set_shader_parameter(p, Vector3.ZERO)
 	_mat.set_shader_parameter("u_threat", 0.0)
 	_apply()
+
+
+func _enter_tree() -> void:
+	var pool := get_parent() as VfxPool
+	if pool != null:
+		spots = pool.fields.spots
+
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_VISIBILITY_CHANGED and not visible) or what == NOTIFICATION_EXIT_TREE:
+		if spots != null and is_instance_valid(spots):
+			spots.drop(get_instance_id())
 
 
 func get_radius() -> float:

@@ -6,6 +6,10 @@ extends RefCounted
 ## Spawns into the shared fields only; per-body state lives in a small Slot kept by BodyViews.
 
 
+const PALE_DUST := Color(0.70, 0.62, 0.50)
+const DARK_DUST := Color(0.070, 0.060, 0.052)
+
+
 class Slot:
 	extends RefCounted
 	var dist: float = 0.0
@@ -18,7 +22,8 @@ class Slot:
 	var first: bool = true
 
 
-static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float, hostile: bool, dt: float, f: VfxFields) -> void:
+static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float, hostile: bool, dt: float, f: VfxFields, wet := false) -> void:
+	# wet: there is water under it, not paving. It sheds no dust there, and what it does to the surface is FxDirector's splash.
 	var held: bool = b.controller >= 0
 	var sp: float = b.vel.length()
 	var r: float = b.radius
@@ -37,15 +42,17 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 			s.clock -= 1.0
 			var o := Vector3(f.rng.randfn() * 0.5, -0.75, f.rng.randfn() * 0.5) * r
 			f.chip(VfxFields.STONE, pos + o, b.vel * 0.3 + Vector3(f.rng.randfn() * 0.2, -0.2, f.rng.randfn() * 0.2), 0.008 + 0.016 * f.rng.randf(), 1.2, VfxFields.ROCK_TINT * 1.5, floor_y, 12.0)
-			if f.rng.randf() < 0.4:
+			if not wet and f.rng.randf() < 0.4:
 				f.puff(VfxFields.DUST, pos + o, Vector3(0.0, -0.5, 0.0), 0.04, 0.16, 0.7, VfxFields.DUST_TINT, 0.26, 1.5, -0.3, floor_y)
 	else:
-		if b.on_ground and not s.was_ground and s.last_vel.length() > 2.2:
+		if b.on_ground and not s.was_ground and s.last_vel.length() > 2.2 and not wet:
 			_land(b, pos, floor_y, s.last_vel, heat, f)
 		s.dist += sp * dt
-		if not b.on_ground and sp > 4.0:
+		if wet and heat < 0.35:
+			s.dist = 0.0
+		elif not b.on_ground and sp > 4.0:
 			# airborne: a short ragged wake of shed dust that drags after the stone and is gone within about 1.5 m, so the eye stays
-			# on the stone. A hostile one tears a denser wake; its silhouette is carried by the rim light.
+			# on the stone. A hostile one tears a denser wake, pale with a dark core: it reads against the bright wall and against the shade.
 			var dv: Vector3 = b.vel / sp
 			while s.dist > s.gap:
 				s.dist -= s.gap
@@ -54,7 +61,9 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 				if heat < 0.35:
 					var big: float = f.rng.randf_range(0.5, 1.8)
 					f.puff(VfxFields.DUST, back + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * r * 0.38, b.vel * f.rng.randf_range(0.25, 0.35), r * 0.55 * big, r * 1.15 * big,
-						f.rng.randf_range(0.25, 0.42), VfxFields.DUST_TINT, 0.17 if hostile else 0.11, 1.6, 0.0, floor_y, f.rng.randf_range(-1, 1), -s.dist / sp, 0.30)
+						f.rng.randf_range(0.25, 0.42), PALE_DUST if hostile else VfxFields.DUST_TINT, 0.26 if hostile else 0.11, 1.6, 0.0, floor_y, f.rng.randf_range(-1, 1), -s.dist / sp, 0.30)
+					if hostile:
+						f.puff(VfxFields.SMOKE, back, b.vel * 0.42, r * 0.50, r * 0.72, 0.24, DARK_DUST, 0.42, 1.2, 0.0, floor_y, f.rng.randf_range(-1, 1), -s.dist / sp, 0.55)
 					if f.rng.randf() < 0.22:
 						f.chip(VfxFields.STONE, back, b.vel * 0.35 + Vector3(f.rng.randfn(), 0.6, f.rng.randfn()), 0.012 + 0.014 * f.rng.randf(), 1.0, VfxFields.ROCK_TINT * 1.4, floor_y)
 				else:

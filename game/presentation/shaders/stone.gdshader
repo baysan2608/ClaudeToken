@@ -21,7 +21,7 @@ uniform vec3 u_down = vec3(0.0, -1.0, 0.0);      // world down, object space
 uniform vec3 u_side = vec3(0.0);                 // direction to the heater / drawing hands, object space
 uniform vec3 u_stretch = vec3(0.0);              // object-space elongation from acceleration
 uniform float u_time = 0.0;
-uniform float u_threat = 0.0;                    // hostile projectile: faint warm rim so it separates from the floor
+uniform float u_threat = 0.0;                    // hostile: 0.5 raised, swelling to 1 before the throw, 1 in flight: dark body, warm rim
 uniform float u_wall = 0.0;                      // 1 = guard wall mesh (per slab rise delay in COLOR.r)
 uniform float u_rise = 1.0;
 uniform float u_damage = 0.0;
@@ -118,6 +118,7 @@ void fragment() {
 	}
 	alb *= mix(1.0, 0.5, u_wet);
 	rough = mix(rough, 0.35, u_wet);
+	alb *= 1.0 - 0.62 * u_threat;            // the danger is a dark shape with a burning edge, whatever is behind it
 	vec3 em = vec3(0.0);
 	float spec = 0.35;
 	float hot = max(u_heat, u_melt);
@@ -162,8 +163,12 @@ void fragment() {
 		spec *= 1.0 - 0.85 * max(glow, soft);       // melt shines by itself: no sun highlight may bleach it to cream
 	}
 	if (u_threat > 0.0) {
-		float rim = pow(1.0 - clamp(dot(n, normalize(VIEW)), 0.0, 1.0), 3.0);
-		em += vec3(0.75, 0.44, 0.20) * rim * u_threat * 0.45;
+		// The outline of the lump, not its facets (one of those would light up as a whole and pass for pale stone): an ember edge, narrow on
+		// a raised stone, wider and brighter on one that comes. Its hue is no stone's: limestone, sand and lamplight are all yellower.
+		vec3 lump = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * v_rest);
+		float nv = clamp(dot(normalize(lump + 0.35 * normalize(NORMAL)), normalize(VIEW)), 0.0, 1.0);
+		float rim = smoothstep(mix(0.42, 0.52, u_threat), 0.16, nv);
+		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim) * rim * (0.70 + 0.75 * u_threat * u_threat) * expo;
 	}
 	NORMAL = n;
 	ALBEDO = alb;

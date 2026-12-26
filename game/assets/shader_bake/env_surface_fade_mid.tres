@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://presentation/shaders/env_surface_fade_mid.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+metadata/source = "bdc6eec2d1daef27"

@@ -50,6 +50,7 @@ const EMBER_TINT := Color(1.0, 0.52, 0.13)
 var manual_time: bool = false
 var now: float = 0.0
 var rng := RandomNumberGenerator.new()
+var spots: StoneSpots = null            # contact shadows of the loose stones
 
 var _mm: Array[MultiMesh] = []
 var _mi: Array[MultiMeshInstance3D] = []
@@ -99,6 +100,9 @@ func _init() -> void:
 	_mat[CHIP].set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
 	_mat[MARK].set_shader_parameter("mark_tex", VfxTextures.tex("marks"))
 	_mat[FLAME].set_shader_parameter("noise_tex", VfxTextures.noise_2d())
+	VfxMaterials._follow_court(_mat[MARK])
+	spots = StoneSpots.new()
+	add_child(spots)
 	_push_light()
 
 

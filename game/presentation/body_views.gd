@@ -117,9 +117,9 @@ func render(alpha: float) -> void:
 					sv.set_radius(b.radius)
 				sv.set_thermal(heat, b.liquid)
 				sv.set_crust(_crust(b))
-				var hostile := _hostile(b)
-				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), hostile, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
-				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, hostile, dt, pool.fields)
+				var threat := _threat(b)
+				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
+				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, _floor_at(p)) == "water")
 			"wave":
 				_update_wave(b, n, p, v)
 			"wall":
@@ -190,12 +190,24 @@ func _floor_at(p: Vector3) -> float:
 	return world.arena.ground_height(p.x, p.z, p.y + 0.2)
 
 
-## An armed projectile thrown by the other side.
-func _hostile(b: MatBody) -> bool:
-	if not b.is_projectile():
-		return false
-	var o := world.get_actor(b.attack_owner)
-	return o != null and o.team != 0
+## How much of a danger to the player a stone is, 0..1: 1 thrown by the other side, about half while the rival only holds it, swelling to 1
+## through the wind-up of the throw.
+func _threat(b: MatBody) -> float:
+	if b.is_projectile():
+		var o := world.get_actor(b.attack_owner)
+		return 1.0 if o != null and o.team != 0 else 0.0
+	var by := world.get_actor(b.controller) if b.controller >= 0 else null
+	if by == null or by.team == 0:
+		return 0.0
+	var act := by.action
+	if act == null or act.id != "earth_attack":
+		return 0.5
+	match act.phase:
+		ActionInst.P.STARTUP:
+			return lerpf(0.5, 1.0, clampf(act.t / maxf(float(act.def.startup), 0.01), 0.0, 1.0))
+		ActionInst.P.CHARGE, ActionInst.P.ACTIVE:
+			return 1.0
+	return 0.5
 
 
 ## Where heat enters or leaves the body right now (the hands of whoever heats or draws it), or INF.
@@ -314,6 +326,45 @@ func _fit_puddle(b: MatBody, n: Node3D, v: Dictionary) -> void:
 	n.scale = Vector3(k, 1.0, k)
 	# Pooled nodes live under the pool (a plain Node): their local transform is their world one.
 	n.position = b.pos + Vector3(0.0, ScorchDecal.LIFT, 0.0)
+	(n as ScorchDecal).set_shore(_shore(b.pos, b.radius))
+
+
+## The part of the floor a puddle may cover, as (min x, min z, max x, max z): it ends at the edge of the ledge it lies on, at the foot of
+## anything that stands on that floor, and at the rim of the pool.
+func _shore(at: Vector3, r: float) -> Vector4:
+	var s := Vector4(at.x - r, at.z - r, at.x + r, at.z + r)
+	var a := world.arena
+	if a == null:
+		return s
+	var on := false
+	for box: Dictionary in a.solids:
+		var mn: Vector3 = box.min
+		var mx: Vector3 = box.max
+		if absf(mx.y - at.y) < 0.05:
+			if at.x >= mn.x and at.x <= mx.x and at.z >= mn.z and at.z <= mx.z:
+				s = Vector4(maxf(s.x, mn.x), maxf(s.y, mn.z), minf(s.z, mx.x), minf(s.w, mx.z))
+				on = true
+		elif mx.y > at.y and mn.y < at.y + 0.3:
+			s = _cut(s, at, Rect2(mn.x, mn.z, mx.x - mn.x, mx.z - mn.z))
+	if not on:
+		# along the pool's edge: the nearest stone side that keeps the most
+		var pool_rect := Rect2(a.pool_min, a.pool_max - a.pool_min)
+		if not a.in_pool(at.x, at.z) and not pool_rect.has_point(Vector2(at.x, at.z)):
+			s = _cut(s, at, pool_rect)
+	return s
+
+
+## Shorten the rectangle on the one side where it loses least, so that it no longer reaches into `r`.
+static func _cut(s: Vector4, at: Vector3, r: Rect2) -> Vector4:
+	if s.x >= r.end.x or s.z <= r.position.x or s.y >= r.end.y or s.w <= r.position.y:
+		return s
+	var gaps := [at.x - r.end.x, r.position.x - at.x, at.z - r.end.y, r.position.y - at.z]
+	match gaps.find(gaps.max()):
+		0: s.x = maxf(s.x, r.end.x)
+		1: s.z = minf(s.z, r.position.x)
+		2: s.y = maxf(s.y, r.end.y)
+		3: s.w = minf(s.w, r.position.y)
+	return s
 
 
 func _update_wave(b: MatBody, n: Node3D, p: Vector3, v: Dictionary) -> void:

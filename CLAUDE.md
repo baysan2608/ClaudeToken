@@ -4,8 +4,8 @@ Original elemental martial-arts combat lab for iPhone/iPad, Godot 4.7.2 (GDScrip
 
 - Godot project: `game/` (source of truth). iOS: `tools/scripts/export_ios.sh <APPLE_TEAM_ID>` → `build/ios/Fourfold.xcodeproj`.
 - Run: `tools/scripts/godot.sh` (finds /Applications/Godot.app on macOS; override with `GODOT_BIN`).
-- Before committing, `tools/scripts/test_all.sh` must be all green (17 suites; add `--import` after merging assets). The main ones alone:
-  `tools/scripts/godot.sh --headless -s res://tests/run_tests.gd` (327) ·
+- Before committing, `tools/scripts/test_all.sh` must be all green (18 suites; add `--import` after merging assets). The main ones alone:
+  `tools/scripts/godot.sh --headless -s res://tests/run_tests.gd` (342) ·
   `tools/scripts/godot.sh --headless -s res://tests/ui/run_ui_tests.gd` (215) ·
   `tools/scripts/godot.sh --headless -s res://tests/check_scripts.gd`.
 - Architecture: `game/core` + `game/combat` = authoritative 60 Hz sim (no scene tree; tests drive it via `tests/sim/sim_harness.gd`);
