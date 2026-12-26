@@ -1,0 +1,149 @@
+extends SceneTree
+## Stills of contacts in the real courts, simulated: a stone against a column, a wall, the pool; a step, an evade and a fall in water
+## and on stone. One run draws a few chosen moments of each.
+##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/impact_stage.gd -- --scenario=duel_tide \
+##     --cues=column,step,fall --out=/abs/dir [--theme=storm]
+## The scenario must be given on the command line, or the title comes up. Cues: the methods `_cue_*` below; each returns
+## [seconds to draw at, camera position, point looked at].
+
+var g: Game
+var out := "/tmp/impact"
+var cam: Camera3D
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _arg(nm: String, fallback: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + nm + "="):
+			return a.substr(nm.length() + 3)
+	return fallback
+
+
+func _run() -> void:
+	await process_frame
+	out = _arg("out", out)
+	DirAccess.make_dir_recursive_absolute(out)
+	g = (load("res://main.tscn") as PackedScene).instantiate()
+	g.quality = 2
+	g._auto_quality = false
+	root.add_child(g)
+	g.progress.path = "user://stage_progress.cfg"
+	while g.body_views.pool.warming:
+		await process_frame
+	RenderingServer.render_loop_enabled = false
+	cam = Camera3D.new()
+	cam.fov = 45.0
+	root.add_child(cam)
+	for spec in _arg("cues", "column").split(","):
+		g.load_scenario(_arg("scenario", "duel_tide"))
+		g.ai = null
+		g.hud.visible = false
+		for i in 270:
+			await physics_frame
+		var shot: Array = call("_cue_" + spec)
+		cam.look_at_from_position(shot[1], shot[2])
+		var frame := 0
+		for t: float in shot[0]:
+			while frame < int(t * 60.0):
+				await physics_frame
+				await process_frame
+				frame += 1
+			cam.make_current()
+			cam.look_at_from_position(shot[1], shot[2])
+			RenderingServer.force_draw(false)
+			root.get_texture().get_image().save_jpg(out.path_join("%s_%.2f.jpg" % [spec, t]), 0.92)
+			print("%s_%.2f" % [spec, t])
+	OS.kill(OS.get_process_id())       # a normal quit can hang in the software driver's shutdown
+
+
+func _stone(at: Vector3, vel: Vector3) -> void:
+	var b := g.world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, at, "stage")
+	b.attack_id = g.world.new_attack_id()
+	b.attack_owner = g.player.id
+	b.vel = vel
+
+
+func _side() -> Vector3:
+	return Vector3(6.6, 0, 0) if g.world.arena.in_pool(6.6, 0) else Vector3(8.8, 0, 0)
+
+
+func _away() -> void:
+	g.opponent.pos = Vector3(0, 0, -12)
+	g.player.pos = Vector3(0, 0, 12)
+
+
+func _cue_column() -> Array:
+	_away()
+	_stone(Vector3(4.2, 1.1, 0.4), Vector3(0.6, 0.6, 16.0))
+	return [[0.18, 0.3, 1.2], Vector3(1.6, 1.7, 1.2), Vector3(4.2, 0.9, 3.4)]
+
+
+func _cue_wall() -> Array:
+	_away()
+	_stone(Vector3(-10.0, 1.3, 9.0), Vector3(-15.0, 1.4, 3.0))
+	return [[0.42, 0.55, 1.6], Vector3(-12.2, 1.7, 7.2), Vector3(-16.0, 1.0, 10.0)]
+
+
+## A plain piece of the outer wall, hit at chest height.
+func _cue_plain() -> Array:
+	_away()
+	_stone(Vector3(-11.0, 1.4, -6.2), Vector3(-15.0, 2.2, 0.0))
+	return [[0.36, 0.45, 1.3], Vector3(-12.6, 1.8, -3.6), Vector3(-16.0, 1.2, -6.4)]
+
+
+## Thrown against a column by a gust.
+func _cue_slam() -> Array:
+	_away()
+	g.player.pos = Vector3(4.2, 0, 1.6)
+	g.player.last_attacker = g.opponent.id
+	g.player.stun = 0.5
+	physics_frame.connect(func() -> void: g.player.vel = Vector3(0, 0, 11.0), CONNECT_ONE_SHOT)
+	return [[0.12, 0.2, 0.32], Vector3(1.4, 1.7, 0.6), Vector3(4.2, 1.0, 2.6)]
+
+
+## A gust goes past somebody who is not where it was meant for.
+func _cue_past() -> Array:
+	_away()
+	g.opponent.pos = Vector3(0, 0, 9.0)
+	g.fx.handle([{"type": "evaded", "actor": g.player.id, "attacker": g.opponent.id, "attack": 1, "kind": "air"}] as Array[Dictionary])
+	return [[0.06, 0.1, 0.16], Vector3(2.6, 1.5, 13.6), Vector3(0, 1.2, 12.0)]
+
+
+func _cue_pool() -> Array:
+	_away()
+	var p := _side()
+	_stone(p + Vector3(0, 1.6, -2.0), Vector3(0, -6.0, 8.0))
+	return [[0.26, 0.34, 0.5, 1.0], p + Vector3(2.6, 1.5, 3.0), p]
+
+
+func _cue_step() -> Array:
+	_away()
+	var p := _side()
+	g.player.pos = p + Vector3(0, -0.16, 1.4)
+	g.player.vel = Vector3(0, 0, -4.0)
+	g.fx._step_t[g.player.id] = 0.9
+	physics_frame.connect(func() -> void: g.player.vel = Vector3(0, 0, -3.4))
+	return [[0.10, 0.16, 0.30], p + Vector3(2.4, 0.9, 1.6), p + Vector3(0, 0.3, 0.6)]
+
+
+func _cue_fall() -> Array:
+	_away()
+	var p := _side()
+	g.player.pos = p + Vector3(0, -0.16, 0)
+	g.world._stagger(g.player, "knockdown", 1.1, {})
+	return [[0.45, 0.62, 0.70, 0.85], p + Vector3(3.0, 1.4, 2.2), p + Vector3(0, 0.3, 0.3)]
+
+
+func _cue_fall_dry() -> Array:
+	_away()
+	g.world._stagger(g.player, "knockdown", 1.1, {})
+	return [[0.62, 0.75], Vector3(3.0, 1.4, 14.2), Vector3(0, 0.3, 12.3)]
+
+
+func _cue_evade_dry() -> Array:
+	_away()
+	g.fx.handle([{"type": "evade", "actor": g.player.id, "dir": Vector3(1, 0, 0), "dash": false}] as Array[Dictionary])
+	return [[0.1, 0.25], Vector3(2.0, 1.0, 14.2), Vector3(0, 0.3, 12.0)]

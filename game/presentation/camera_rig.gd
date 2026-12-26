@@ -190,6 +190,46 @@ func impulse(dir: Vector3, power: float) -> void:
 	_shake = maxf(_shake, maxf(0.0, power - 0.35) * 0.9 * shake_scale)
 
 
+const PUNCH_DEG := 5.5               # what the lens closes by when your blow breaks a guard or throws them down
+const PUNCH_IN := 0.08               # s
+const PUNCH_OUT := 0.5
+const PUNCH_EVERY := 2.0             # s between two
+var _punch_t := 100.0                # s since the last one, on the clock of the player
+var _punch_deg := 0.0                # degrees taken off the lens this frame
+
+
+## The lens leans in: PUNCH_DEG narrower within PUNCH_IN, eased back over PUNCH_OUT; eye and aim stay where they are. `start`
+## asks for one (refused with reduced motion, during a staged shot, or too soon after the last); update_rig() calls it once a
+## frame with the time that has passed. The player's drag ends it, and it never closes further than keeps both fighters in the frame.
+func punch(dt: float, start: bool = false, player_pos: Vector3 = Vector3.INF, target_pos: Variant = null) -> void:
+	if start:
+		if not reduced_motion and _shot == "" and _punch_t >= PUNCH_EVERY:
+			_punch_t = 0.0
+		return
+	_punch_t += dt / maxf(Engine.time_scale, 0.1)
+	var want := 0.0
+	if _punch_t < PUNCH_IN:
+		want = PUNCH_DEG * smoothstep(0.0, PUNCH_IN, _punch_t)
+	elif _punch_t < PUNCH_IN + PUNCH_OUT:
+		want = PUNCH_DEG * (1.0 - smoothstep(PUNCH_IN, PUNCH_IN + PUNCH_OUT, _punch_t))
+	if reduced_motion or _shot != "" or _idle < 0.05 and _punch_t < PUNCH_IN + PUNCH_OUT:
+		_punch_t = maxf(_punch_t, PUNCH_IN + PUNCH_OUT)
+		want = move_toward(_punch_deg, 0.0, 40.0 * dt)
+	if want > 0.0:
+		var was := view_fov + _punch_deg                       # the lens without it
+		var half := tan(deg_to_rad(was) * 0.5)
+		var seen := tan(deg_to_rad(view_fov) * 0.5) / half     # the boxes below are measured through the lens as it is
+		var least := 0.0
+		for p: Variant in [player_pos, target_pos]:
+			var box := screen_box(p) if p is Vector3 and p != Vector3.INF else Rect2()
+			if box.size.x <= 0.0:
+				continue
+			least = maxf(least, maxf(absf(box.position.x), absf(box.end.x)) * seen)
+			least = maxf(least, box.end.y * seen)                # heads; feet may already stand below the frame
+		want = clampf(was - rad_to_deg(2.0 * atan(half * minf(1.0, least / 0.97))), 0.0, want)
+	_punch_deg = want
+
+
 # ------------------------------------------------------------------ staged shots
 
 ## Match intro: the rival's portrait, a cut to low behind the player's shoulder with the rival beyond,
@@ -370,6 +410,7 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 		if n > 1 and target_pos != null and foe_from.x != INF:
 			foe = foe_from.lerp(target_pos, float(i + 1) / n)
 		_slice(dt / n, from.lerp(player_pos, float(i + 1) / n), foe, threat_pos)
+	punch(dt, false, player_pos, target_pos)
 	_apply()
 
 
@@ -824,7 +865,7 @@ func _apply() -> void:
 		var k := smoothstep(0.0, 1.0, _blend)
 		pose = _between(pose, k)
 		fov = lerpf(fov, _pose_fov, k)
-	fov = wide_enough(fov)
+	fov = wide_enough(fov) - _punch_deg
 	view = pose
 	view_fov = fov
 	if cam == null:

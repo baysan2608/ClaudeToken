@@ -36,9 +36,18 @@ var _loop_bodies := {}       # stone body id -> last position (its heat/lava/dra
 var _loop_keys := {}         # stone body id -> its three loop keys, made once instead of every frame
 var _actor_keys := {}
 var _step_t := {}
+const CHARGE_LOOP := {"earth_attack": "earth_charge_loop", "water_attack": "water_charge_loop", "fire_attack": "fire_charge_loop",
+	"air_attack": "air_charge_loop"}
+const NEAR_GAP := 24                      # ticks: one evade tells of one attack going past, however many drops it had
+const NEAR_BEAT := 0.08                  # s of slow beat with it
+const FALL_TICKS := 33                    # from the knockdown to the back on the floor (the fall clip, FighterView)
+const MARK_MIN := 0.12                   # m: a smaller mark is not worth drawing
+const WALL_MARK_S := 6.0                 # s a mark on a wall or column stays: at eye level it would pile up
 const PERFECT_BEAT := 0.12               # s of slow beat after your perfect guard (settings.slowmo_assist: 0.22)
 const PERFECT_HOLD := HitStop.MAX_FREEZE / 60.0
 var _slowmo := 0.0
+var _near := {}                          # actor id -> tick of the last attack that went past them
+var _falls := {}                         # actor id -> tick at which the falling body meets the floor
 var _slow_wait := 0.0                   # s until it begins
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
@@ -65,6 +74,8 @@ func bind(w: CombatWorld) -> void:
 	_loop_bodies.clear()
 	_loop_keys.clear()
 	_step_t.clear()
+	_falls.clear()
+	_near.clear()
 	_slow_wait = 0.0
 	if _slowmo > 0.0:
 		_slowmo = 0.0
@@ -168,7 +179,7 @@ func _guard_broken(e: Dictionary, a: int) -> void:
 	dir = Vector3(dir.x, 0.0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else -ac.forward()
 	_shatter_guard(at - dir * 0.42 + Vector3(0, 0.08, 0), dir, ac.element, _floor(at))
 	if ac.grounded:
-		_call(_fx("dust_puff"), "play", [ac.pos, dir, 0.9])
+		_floor_dust(ac.pos, dir, 0.9)
 	var fv: FighterView = fighters.get(a, null)
 	if fv != null and fv.rig != null:
 		var hits := fv.rig.hits
@@ -259,7 +270,7 @@ func _announce(a: int, move: String, secs: float) -> void:
 			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.25, _floor(_apos(a)), false])
 		"gust":
 			q.node = _wind_trail(0.42, SWIRL_TINT, 0.85)
-			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.5])
+			_floor_dust(world.get_actor(a).pos, Vector3.UP, 0.5)
 	_readied[a] = q
 
 
@@ -361,7 +372,7 @@ func flourish(a: int, element: int) -> void:
 		Sim.Element.WATER:
 			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.4, _floor(_apos(a)), false])
 		_:
-			_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.9 if element == Sim.Element.EARTH else 0.6])
+			_floor_dust(world.get_actor(a).pos, Vector3.UP, 0.9 if element == Sim.Element.EARTH else 0.6)
 
 
 func _let_go_ready() -> void:
@@ -401,12 +412,13 @@ func _event(e: Dictionary) -> void:
 				var hd := _blow_dir(e, at)
 				im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
 			if big and world.get_actor(a) and world.get_actor(a).grounded:
-				_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, 0.7])
+				_floor_dust(world.get_actor(a).pos, Vector3.UP, 0.7)
 			_shake(0.6 if big else 0.25)
 			if e.get("result", "") == "knockdown":
 				audio.play("knockdown", _apos(a))
 		"block":
-			audio.play("block", _apos(a) if a >= 0 else _bpos(e.get("body", -1)))
+			var full := Impact.full(e)                       # a guard under a heavy blow: louder and lower than under a tap
+			audio.play("block", _apos(a) if a >= 0 else _bpos(e.get("body", -1)), lerpf(-1.5, 3.0, full), 0.04, lerpf(1.10, 0.84, full))
 			_shake(0.15)
 			_contact(e, a)
 			if e.get("kind", "") == "fire_water":
@@ -431,8 +443,14 @@ func _event(e: Dictionary) -> void:
 			if fv and world.get_actor(a) and world.get_actor(a).action != null and world.get_actor(a).action.id == "guard" and world.get_actor(a).wall_body < 0:
 				fv.play_one_shot("deflect", 0.3)
 		"evaded":
+			_gone_past(e, a)
 			if a == player_id and hud:
 				hud.call("flash", "evade")
+		"slam":
+			audio.play("body_slam", e.at + Vector3(0, 1.0, 0), lerpf(-4.0, 1.5, Impact.power(e)))
+			_wall_dust(e)
+		"charge_full":
+			_haptic("ready", a)
 		"intercept":
 			audio.play("block", _bpos(e.body), -4.0)
 			_haptic("light", a)
@@ -475,7 +493,7 @@ func _event(e: Dictionary) -> void:
 			if kind == "stream":
 				audio.play("water_whip", _bpos(e.body))
 			elif kind == "ice":
-				audio.play("freeze", _bpos(e.body))
+				audio.play("whoosh_heavy", _bpos(e.body), -2.0)        # and it cracks loose (CombatCues); it froze while it was held
 			else:
 				audio.play("stone_launch", _bpos(e.body))
 				audio.play("whoosh_heavy" if e.get("heavy", false) else "whoosh_light", _bpos(e.body), -3.0)
@@ -509,7 +527,8 @@ func _event(e: Dictionary) -> void:
 					if _fields():
 						_fields().chip_burst(VfxFields.STONE, p + Vector3(0, 0.2, 0), Vector3.UP, 5.0, 1.4, 0.02, Color(0.09, 0.08, 0.075), _floor(p), 1.2)
 				"ice":
-					audio.play("freeze", p)
+					if not _batch.any(func(x: Dictionary) -> bool: return x.type == "launch" and x.get("kind", "") == "ice"):
+						audio.play("freeze", p)
 					_frost(p)
 				"water":
 					audio.play("ice_melt_drip", p)
@@ -556,8 +575,8 @@ func _event(e: Dictionary) -> void:
 				_conduct_mark(arc[0])
 				_conduct_mark(arc[arc.size() - 1])
 			if e.get("blocked", false) or (e.get("hits", []) as Array).is_empty():
-				if _fields():
-					_fields().mark("scorch", Vector3(last.x, _floor(last), last.z), 0.40, 12.0, Vector3.UP, Color.WHITE, 0.9, 0.6)
+				if last.y - _floor(last) < 0.6:          # one that ends in a wall or in the air leaves the floor alone
+					_floor_mark("scorch", Vector3(last.x, _floor(last), last.z), 0.40, 12.0, Color.WHITE, 0.9, 0.6)
 			audio.play("lightning_strike", pts[pts.size() - 1])
 			_shake(0.35)
 			if hud:
@@ -582,7 +601,7 @@ func _event(e: Dictionary) -> void:
 				_call(_fx("air_push"), "play", [o3, gd, 2.2, rng * 1.15, gf])
 				var ga := world.get_actor(a)
 				if ga and ga.grounded:
-					_call(_fx("dust_puff"), "play", [ga.pos + gd * 0.6, (gd + Vector3.UP).normalized(), 1.2])
+					_floor_dust(ga.pos + gd * 0.6, (gd + Vector3.UP).normalized(), 1.2)
 			else:
 				_call(_fx("air_push"), "play", [o3, gd, 0.85, rng * 0.85, gf])
 			audio.play("air_gust" if heavy else "air_push", o3)
@@ -595,28 +614,34 @@ func _event(e: Dictionary) -> void:
 				_transient.append({"node": rib, "t": 0.0, "dur": 0.28, "actor": a, "dir": e.dir, "range": float(e.range)})
 				rib.call("set_sheet", 1.0)
 			var lp := _apos(a) + (e.dir as Vector3) * float(e.range) * 0.8
-			_call(_fx("splash"), "play", [Vector3(lp.x, _floor(lp), lp.z), Vector3.UP, 0.5])
+			var wet := _ground(lp)
+			_call(_fx("splash"), "play", [wet.at, Vector3.UP, 0.5, wet.at.y, wet.on == "stone"])
 		"shield":
 			audio.play("water_splash", _apos(a), -6.0)
 		"draw_water":
 			_draw_stream(a, e.get("at", _apos(a)), int(e.get("body", -1)))
 		"evade":
 			audio.play("dash_air" if e.get("dash", false) else "evade_whoosh", _apos(a))
+			_push_off_feet(a, e.get("dir", Vector3.ZERO), 0.35 if e.get("dash", false) else 0.22)
 			if e.get("dash", false):
-				_dash_trail(a, e.get("dir", Vector3.ZERO))
+				_dash_trail(a)
 		"updraft":
 			audio.play("air_gust", _apos(a), -4.0)
 			_updraft(world.get_actor(a).pos)
 		"land":
 			if float(e.get("speed", 0.0)) > 3.0:
-				audio.play("land", world.get_actor(a).pos)
-				_call(_fx("dust_puff"), "play", [world.get_actor(a).pos, Vector3.UP, clampf(float(e.speed) / 11.0, 0.35, 1.2)])
+				var down: Vector3 = world.get_actor(a).pos
+				if _ground(down).on != "water":             # there the splash is all there is to hear (CombatCues)
+					audio.play("land", down)
+				_floor_dust(down, Vector3.UP, clampf(float(e.speed) / 11.0, 0.35, 1.2))
 		"element":
 			if a == player_id:
 				audio.ui("element_" + ["earth", "water", "fire", "air"][int(e.element)])
 		"reform":
-			_call(_fx("dust_puff"), "play", [_bpos(e.body), Vector3.UP, 0.6])
+			_floor_dust(_bpos(e.body), Vector3.UP, 0.6)
 		"stagger":
+			if e.get("kind", "") == "knockdown":
+				falling(world.get_actor(a))
 			if e.get("kind", "") == "guard_break":
 				_guard_broken(e, a)
 		"burn":
@@ -694,8 +719,10 @@ func _rip_out(id: int) -> void:
 		return
 	var at := Vector3(b.pos.x, _floor(b.pos + Vector3(0, 0.4, 0)), b.pos.z)
 	var k := clampf(b.radius / 0.25, 0.7, 1.8)
-	f.mark("crack", at, b.radius * 3.6, 18.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.10)
-	f.mark("crater", at, b.radius * 2.3, 18.0, Vector3.UP, Color(0.27, 0.24, 0.20), 1.0)
+	if not _on_stone(at, 0.8 * k):
+		return
+	_floor_mark("crack", at, b.radius * 3.6, 18.0, VfxFields.DUST_TINT, 0.95, 0.0, 0.10)
+	_floor_mark("crater", at, b.radius * 2.3, 18.0, Color(0.27, 0.24, 0.20), 1.0)
 	f.chip_burst(VfxFields.CLOD, at, Vector3.UP, 15.0 * k, 3.3, 0.050 * k, Color(0.25, 0.215, 0.17), at.y, 0.75)
 	f.chip_burst(VfxFields.STONE, at, Vector3.UP, 7.0 * k, 3.0, 0.040 * k, VfxFields.ROCK_TINT * 1.5, at.y, 0.95)
 	f.dust_burst(at, Vector3.UP, 0.95 * k)
@@ -717,26 +744,96 @@ func _push_off(id: int) -> void:
 	f.chip_burst(VfxFields.STONE, b.pos - d * b.radius * 0.7, (Vector3.UP * 0.6 - d).normalized(), 6.0, 2.0, 0.024, VfxFields.ROCK_TINT * 1.5, _floor(b.pos), 1.0)
 
 
-## A projectile striking the arena. `on` tells floor from wall / pillar.
+## What the ground under `p` is made of ("stone", "metal", "water") and how high its surface lies there, the water's included.
+func _ground(p: Vector3) -> Dictionary:
+	var y := _floor(p)
+	var on := world.arena.surface_at(p.x, p.z, y) if world and world.arena else "stone"
+	return {"on": on, "at": Vector3(p.x, world.arena.pool_level if on == "water" else y, p.z)}
+
+
+## Something strikes the ground at `p` with strength 0..2. On water it throws up a crown and a ring, on metal sparks: that is all
+## there is to see, and the answer is false. True on stone: dust, chips and marks are the caller's.
+func _on_stone(p: Vector3, strength: float) -> bool:
+	var g := _ground(p)
+	var f := _fields()
+	if g.on == "stone" or f == null:
+		return g.on == "stone"
+	var at: Vector3 = g.at
+	if g.on == "water":
+		_splash(at, strength)
+	else:
+		f.hard_sparks(at + Vector3(0, 0.02, 0), Vector3.UP, 4.0 + 8.0 * strength, 3.4 + 1.6 * strength, Color(1.0, 0.80, 0.50), at.y, 1.5, 2.4)
+		f.chip_burst(VfxFields.STONE, at, Vector3.UP, 2.0 + 5.0 * strength, 2.4, 0.026, VfxFields.ROCK_TINT * 1.5, at.y, 1.1)
+	return false
+
+
+## The surface of the pool broken at `at`: a crown, and a low ring of water running out over the surface from it.
+func _splash(at: Vector3, strength: float) -> void:
+	var f := _fields()
+	if f == null:
+		return
+	_call(_fx("splash"), "play", [at, Vector3.UP, clampf(strength, 0.12, 1.5), at.y, false])
+	var turn := f.rng.randf() * TAU
+	var many := f.amount(9.0 + 12.0 * strength)
+	for i in many:
+		var a := turn + TAU * (float(i) + 0.5 * f.rng.randf()) / many
+		var o := Vector3(cos(a), 0.0, sin(a))
+		f.drop(VfxFields.WATER, at + o * (0.10 + 0.10 * strength), o * (1.1 + 1.0 * strength) + Vector3(0, 0.55 + 0.5 * strength * f.rng.randf(), 0),
+			0.012 + 0.014 * strength * f.rng.randf(), 0.7, Color(0.80, 0.92, 0.98), 0.9, at.y)
+		if i % 3 == 0:
+			f.puff(VfxFields.STEAM, at + o * 0.16 + Vector3(0, 0.02, 0), o * (0.9 + 1.1 * strength), 0.05, 0.16 + 0.16 * strength, 0.45, Color(0.90, 0.95, 0.98), 0.24, 2.6, 0.0, at.y)
+
+
+## A mark on the floor, no larger than the piece of floor it lies on; none on water or metal.
+func _floor_mark(kind: String, at: Vector3, radius: float, life: float, tint: Color, alpha: float = 1.0, glow_life: float = 0.0, grow: float = 0.0,
+		yaw: float = INF, delay: float = 0.0) -> void:
+	var f := _fields()
+	if f == null or _ground(at).on != "stone":
+		return
+	var r := world.arena.floor_room(at, radius)
+	if r >= MARK_MIN:
+		f.mark(kind, at, r, life, Vector3.UP, tint, alpha, glow_life, grow, yaw, delay)
+
+
+## Dust kicked up by a body: feet, a fall, a wind along the floor. Off stone it is a splash or a few sparks.
+func _floor_dust(p: Vector3, n: Vector3, strength: float) -> void:
+	if _on_stone(p, strength * 0.7):
+		_call(_fx("dust_puff"), "play", [p, n, strength])
+
+
+## A projectile striking the arena: the simulation says where, on which face, and which way it came.
 func _impact(e: Dictionary) -> void:
 	var f := _fields()
 	var b := world.get_body(int(e.body))
 	if f == null or b == null:
 		return
-	var fy := _floor(b.pos)
-	var d := b.vel.normalized() if b.vel.length() > 0.5 else Vector3.DOWN
 	var k := clampf(float(e.mass) / 30.0, 0.35, 1.5) * clampf(float(e.speed) / 12.0, 0.5, 1.2)
 	if not b.is_stone():
 		return
-	var ground := b.pos.y - fy < b.radius * 1.4
-	var n := Vector3.UP if ground else -Vector3(d.x, 0.0, d.z).normalized()
-	var at := Vector3(b.pos.x, fy, b.pos.z) if ground else b.pos - n * b.radius
+	var at: Vector3 = e.get("at", b.pos)
+	var n: Vector3 = e.get("normal", Vector3.ZERO)
+	var came: Vector3 = e.get("dir", Vector3.DOWN)
+	var ground := n.y > 0.5
+	var fy := at.y if ground else _floor(at + n * 0.1)
+	if ground and not _on_stone(at, 0.45 + 0.8 * k):
+		return
+	var marked := n != Vector3.ZERO
+	if not marked:
+		n = -Vector3(came.x, 0.0, came.z).normalized() if absf(came.y) < 0.99 else Vector3.UP       # only which way it flies back
+	# Chips and dust leave on the free side, a little the way the stone was going.
+	var off := (n + 0.45 * came.bounce(n)).normalized()
 	var hot := Thermal.heat01(b) > 0.4
-	f.dust_burst(at, n, 0.5 + 0.8 * k)
-	f.chip_burst(VfxFields.HOT if hot else VfxFields.STONE, at + n * 0.04, n, 9.0 + 9.0 * k, 3.0 + 1.6 * k, 0.040 + 0.016 * k, VfxFields.ROCK_TINT * 1.45, fy, 1.1)
-	f.hard_sparks(at, n, 5.0 * k, 5.0, Color(1.0, 0.76, 0.42), fy, 1.1, 2.2)
-	f.mark("crack", at, b.radius * (2.2 + k), 17.0, n, VfxFields.DUST_TINT, 0.95)
-	f.mark("dust", at, b.radius * (3.0 + k), 12.0, n, Color(0.58, 0.51, 0.41), 0.6, 0.0, 0.3)
+	f.dust_burst(at + n * 0.03, n, 0.5 + 0.8 * k)
+	f.chip_burst(VfxFields.HOT if hot else VfxFields.STONE, at + n * 0.04, off, 9.0 + 9.0 * k, 3.0 + 1.6 * k, 0.040 + 0.016 * k, VfxFields.ROCK_TINT * 1.45, fy, 1.1)
+	f.hard_sparks(at + n * 0.03, off, 5.0 * k, 5.0, Color(1.0, 0.76, 0.42), fy, 1.1, 2.2)
+	if ground:
+		_floor_mark("crack", at, b.radius * (2.2 + k), 17.0, VfxFields.DUST_TINT, 0.95)
+		_floor_mark("dust", at, b.radius * (3.0 + k), 12.0, Color(0.58, 0.51, 0.41), 0.6, 0.0, 0.3)
+	elif marked:
+		var room := float(e.get("room", 0.0))
+		if room >= MARK_MIN:
+			f.mark("crack", at + n * 0.01, minf(b.radius * (2.2 + k), room), WALL_MARK_S, n, VfxFields.DUST_TINT, 0.95)
+			f.mark("dust", at + n * 0.01, minf(b.radius * (3.0 + k), room), WALL_MARK_S * 0.8, n, Color(0.58, 0.51, 0.41), 0.5)
 	if b.liquid > 0.3:
 		_call(_fx("ember"), "play", [at + n * 0.1, n, 1.2, fy])
 
@@ -751,7 +848,11 @@ func _shatter(p: Vector3, mass: float) -> void:
 	f.droplet_burst(p, Vector3.UP, 8.0 * k, 2.6, fy, 1.4, 0.014)
 	for i in f.amount(5.0 * k):
 		f.puff(VfxFields.STEAM, p, Vector3(f.rng.randfn(), 0.4, f.rng.randfn()) * 0.9, 0.12, 0.45, 0.8, Color(0.86, 0.94, 1.0), 0.26, 2.4, -0.15, fy)
-	f.mark("frost", Vector3(p.x, fy, p.z), 0.55 * k, 12.0, Vector3.UP, Color(0.70, 0.82, 0.88), 0.85, 0.0, 0.25)
+	var g := _ground(p)
+	if g.on == "water" and p.y - float(g.at.y) < 0.5:
+		_splash(g.at, 0.35 * k)
+	elif g.on == "stone":
+		_floor_mark("frost", Vector3(p.x, fy, p.z), 0.55 * k, 12.0, Color(0.70, 0.82, 0.88), 0.85, 0.0, 0.25)
 
 
 func _frost(p: Vector3) -> void:
@@ -771,7 +872,7 @@ func _scorch_floor(o: Vector3, dir: Vector3, rng_m: float, heavy: bool) -> void:
 	if f == null or not heavy:
 		return
 	var end := o + dir * rng_m * 0.75
-	f.mark("scorch", Vector3(end.x, _floor(end), end.z), 0.85, 14.0, Vector3.UP, Color.WHITE, 0.75, 0.7, 0.0, INF, 0.12)
+	_floor_mark("scorch", Vector3(end.x, _floor(end), end.z), 0.85, 14.0, Color.WHITE, 0.75, 0.7, 0.0, INF, 0.12)
 
 
 ## Current crawling over a puddle or metal plate.
@@ -816,7 +917,7 @@ func _update_transient(dt: float) -> void:
 		var kind := String(tr.get("kind", "lash"))
 		if float(tr.t) >= float(tr.dur) or not is_instance_valid(n):
 			if is_instance_valid(n):
-				if kind == "dash":
+				if kind == "dash" or kind == "pass":
 					n.call("end")   # the trail fades out, then returns itself to the pool
 				else:
 					views.pool.release(n)
@@ -824,6 +925,9 @@ func _update_transient(dt: float) -> void:
 			continue
 		if kind == "draw":
 			_draw_ribbon(tr, n)
+			continue
+		if kind == "pass":
+			n.call("push", (tr.at as Vector3) + (tr.dir as Vector3) * 26.0 * float(tr.t))
 			continue
 		if kind == "dash":
 			var fv: FighterView = fighters.get(tr.actor, null)
@@ -899,11 +1003,69 @@ func _draw_ribbon(tr: Dictionary, n: Node) -> void:
 	n.call("set_state", 0.0)
 
 
-## Air dash: a faint wind streak along the dash path plus a puff where it pushed off the ground.
-func _dash_trail(a: int, dir: Vector3) -> void:
+## The foot that shoves the body aside or forward leaves a small puff behind it; in the pool it throws water.
+func _push_off_feet(a: int, dir: Vector3, strength: float) -> void:
 	var ac := world.get_actor(a)
 	if ac and ac.grounded:
-		_call(_fx("dust_puff"), "play", [ac.pos, (Vector3.UP - dir * 0.8).normalized(), 0.35])
+		_floor_dust(ac.pos, (Vector3.UP - dir * 0.8).normalized(), strength)
+
+
+## This body goes down now: what it does to the floor comes when it arrives there.
+func falling(a: ActorState) -> void:
+	if a != null and not _falls.has(a.id):
+		_falls[a.id] = world.tick + FALL_TICKS
+
+
+## A thrown body meets the floor (FighterView's fall clip): dust or water under it.
+func _body_down(a: ActorState) -> void:
+	if a.health <= 0.0:
+		Haptics.play("body_down")          # the end of a round is felt twice, whoever lies there
+	if _ground(a.pos).on == "water":
+		audio.play("water_splash", a.pos)
+		_splash(_ground(a.pos).at, 1.1)
+	else:
+		_floor_dust(a.pos, Vector3.UP, 0.8)
+
+
+## An attack goes past a body that is not there any more: the rush of it by the ear, a hair of torn air along its way, and for the
+## player a tick in the hand and the shortest of beats. One evade, one of each.
+func _gone_past(e: Dictionary, a: int) -> void:
+	var ac := world.get_actor(a)
+	if ac == null or world.tick - int(_near.get(a, -NEAR_GAP)) < NEAR_GAP:
+		return
+	_near[a] = world.tick
+	var ear := ac.chest() + Vector3(0, 0.35, 0)
+	audio.play("near_miss", ear, 0.0 if a == player_id else -6.0)
+	_haptic("near", a)
+	if a == player_id and settings and not settings.reduced_motion and _slowmo <= 0.0:
+		_slowmo = NEAR_BEAT
+		_slow_wait = 0.0
+	var dir := _blow_dir(e, ear)
+	dir = Vector3(dir.x, 0.0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else ac.forward()
+	var tr := _wind_trail(0.07, SWIRL_TINT, 0.7)
+	if tr != null:
+		_transient.append({"node": tr, "t": 0.0, "dur": 0.11, "kind": "pass", "actor": a, "dir": dir,
+			"at": ear + dir.cross(Vector3.UP) * 0.34 - dir * 1.3})
+
+
+## A body thrown against a wall: dust knocked out of the joints where the back met it, grit running down.
+func _wall_dust(e: Dictionary) -> void:
+	var f := _fields()
+	if f == null:
+		return
+	var n := -(e.dir as Vector3).normalized()
+	var at: Vector3 = e.at + Vector3(0, 1.05, 0) + n * 0.05
+	var k := Impact.power(e)
+	var fy := _floor(at + n * 0.2)
+	f.dust_burst(at, n, 0.5 + 0.7 * k)
+	f.chip_burst(VfxFields.STONE, at, (n + Vector3.UP * 0.2).normalized(), 5.0 + 7.0 * k, 1.8, 0.030, VfxFields.ROCK_TINT * 1.5, fy, 1.0)
+	for i in f.amount(6.0):
+		f.puff(VfxFields.DUST, at + n * 0.05 + f.in_disc(n) * 0.35, Vector3(0, -0.5 - 0.6 * f.rng.randf(), 0) + n * 0.35, 0.10, 0.34, 0.7 + 0.4 * f.rng.randf(),
+			VfxFields.DUST_TINT, 0.34, 2.4, 0.5, fy, 0.0, 0.12 * f.rng.randf())
+
+
+## Air dash: a faint wind streak along the dash path.
+func _dash_trail(a: int) -> void:
 	var tr := _wind_trail(0.18, WIND_TINT, 0.46)
 	if tr == null:
 		return
@@ -951,9 +1113,10 @@ func update_continuous(dt: float) -> void:
 			_actor_keys[a.id] = PackedStringArray(["a%dcharge" % a.id, "a%dglide" % a.id, "a%dwater" % a.id])
 		var akeys: PackedStringArray = _actor_keys[a.id]
 		var inst := a.action
-		var charging := inst != null and inst.phase == ActionInst.P.CHARGE and inst.id == "fire_attack"
+		var winding := inst != null and inst.phase == ActionInst.P.CHARGE and CHARGE_LOOP.has(inst.id)
+		var charging := winding and inst.id == "fire_attack"
 		var bolt: bool = charging and inst.data.get("bolt_ready", false)
-		audio.loop(akeys[0], "lightning_charge_loop" if bolt else "fire_charge_loop", charging, a.chest(), -4.0)
+		audio.loop(akeys[0], "lightning_charge_loop" if bolt else CHARGE_LOOP[inst.id] if winding else "", winding, a.chest(), -4.0)
 		audio.loop(akeys[1], "glide_loop", a.gliding, a.chest())
 		var drawing_water := inst != null and inst.id == "water_tech" and inst.phase == ActionInst.P.CHANNEL
 		audio.loop(akeys[2], "water_draw_loop", drawing_water, a.chest(), -6.0)
@@ -965,6 +1128,12 @@ func update_continuous(dt: float) -> void:
 			if _step_t[a.id] >= 1.0:
 				_step_t[a.id] = 0.0
 				audio.step(a.pos)
+				if a.in_water:
+					_splash(Vector3(a.pos.x, world.arena.pool_level, a.pos.z) + Vector3(a.vel.x, 0.0, a.vel.z) * 0.06, clampf(0.10 + 0.05 * spd, 0.12, 0.38))
+		if _falls.has(a.id) and world.tick >= int(_falls[a.id]) and a.grounded:
+			_falls.erase(a.id)
+			if a.stun_kind == "knockdown":
+				_body_down(a)
 
 
 ## Heat streaming between matter and hands while a body is heated (toward it) or drawn from (toward the hands).

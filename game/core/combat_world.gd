@@ -28,6 +28,7 @@ const BRACE_AFTER := 2           # light staggers in a row; the next light hits 
 const BRACE_FORGET := 1.2        # s without a light hit until that count starts again
 const BALANCE_RISEN := 70.0       # what a knockdown leaves: up again, not two taps from the next fall
 const DOWNED := 0.5             # share of the harm a fallen fighter takes
+const CHARGED := {"water_attack": "ice_lance", "fire_attack": "blaze", "air_attack": "cyclone"}      # what an attack held down becomes
 const RECOIL := 0.14             # s added to the recovery of a close strike that met a guard
 const REBUFF := 28.0             # Balance a close strike costs its striker when it meets a perfect guard, at any range
 const REBUFF_MORE := 0.17        # s the striker stands open longer than after an ordinary block: ten ticks to answer in
@@ -461,6 +462,10 @@ func _tick_action(a: ActorState, it: ActorIntent) -> void:
 			if a.action == inst and inst.phase == ActionInst.P.STARTUP and inst.total >= _startup_of(a, inst) - 1e-6:
 				_enter_after_startup(a, inst, it)
 		ActionInst.P.CHARGE, ActionInst.P.CHANNEL:
+			if inst.phase == ActionInst.P.CHARGE and inst.heavy and not inst.data.has("full") and inst.total >= float(d.get("heavy_min", INF)) - 1e-6:
+				inst.data["full"] = true
+				if inst.data.has("told") or not CHARGED.has(inst.id):       # there is Focus for it
+					emit("charge_full", {"actor": a.id, "move": CHARGED.get(inst.id, "heave")})
 			_dispatch_tick(a, inst, it)
 		ActionInst.P.ACTIVE:
 			_dispatch_tick(a, inst, it)
@@ -541,9 +546,21 @@ func attack_after_startup(a: ActorState, inst: ActionInst, it: ActorIntent) -> i
 	if inst.total < Moves.HOLD_THRESHOLD - 1e-6:
 		# Not decided yet: stay in startup until release or the hold threshold.
 		inst.data["startup"] = Moves.HOLD_THRESHOLD
+		_tell_charge(a, inst)
 		return ActionInst.P.STARTUP
 	inst.heavy = true
+	_tell_charge(a, inst)
 	return ActionInst.P.CHARGE
+
+
+## The warning that a charged move is coming, named by what it will be. It is given as soon as the time of a tap is over and the
+## button is still down, a moment before the charge itself begins, so that even one let go at the first chance was announced 0.3 s
+## before. Not given when there is no Focus for it: then a tap is what comes. (Stone tells of its heave as it is torn up: ActEarth.)
+func _tell_charge(a: ActorState, inst: ActionInst) -> void:
+	if inst.data.has("told") or not CHARGED.has(inst.id) or a.focus < float(inst.def.get("heavy_cost", 0.0)) - float(inst.def.get("cost", 0.0)):
+		return
+	inst.data["told"] = true
+	emit("telegraph", {"actor": a.id, "move": CHARGED[inst.id], "time": maxf(0.0, float(inst.def.heavy_min) - inst.total)})
 
 
 # ============================================================== actor movement
@@ -950,7 +967,8 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		t.balance_idle = 0.0
 		var kb: Vector3 = info.get("knock", Vector3.ZERO)
 		t.vel += kb * 0.35
-		emit("block", {"actor": t.id, "attacker": info.get("attacker", -1), "attack": aid, "damage": dmg * 0.12, "kind": kind})
+		emit("block", {"actor": t.id, "attacker": info.get("attacker", -1), "attack": aid, "damage": dmg * 0.12, "kind": kind,
+			"full_damage": dmg, "full_balance": bal})      # full_*: what it would have been without the guard
 		t.last_result = "block"
 		t.blocked_tick = tick
 		_recoil(info)
@@ -1416,7 +1434,7 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		return
 	if t >= 0.0:
 		np = b.pos.lerp(np, maxf(0.0, t - 0.02))
-		_body_impact(b, "wall")
+		_body_impact(b, "wall", arena.face_at(np, Vector3(b.vel.x, 0.0, b.vel.z), b.radius * 1.4 + 0.1))
 		b.vel = Vector3(-b.vel.x * 0.15, maxf(b.vel.y, 0.0) * 0.2, -b.vel.z * 0.15)
 	else:
 		# Over the court's walls the air ends in line with them: a stone thrown that high comes down inside.
@@ -1431,7 +1449,7 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 	if np.y - bottom <= g:
 		np.y = g + bottom
 		if b.vel.y < -2.0 and b.attack_id != 0:
-			_body_impact(b, "ground")
+			_body_impact(b, "ground", {"at": Vector3(np.x, g, np.z), "normal": Vector3.UP})
 		if b.mat == Sim.Mat.WATER and b.phase == Sim.Phase.LIQUID:
 			b.pos = np
 			_water_to_puddle(b)
@@ -1464,8 +1482,11 @@ func _quench_contact(b: MatBody, dt: float) -> void:
 		_quench(b, pd, dt)
 
 
-func _body_impact(b: MatBody, what: String) -> void:
-	emit("impact", {"body": b.id, "on": what, "speed": b.vel.length(), "mass": b.mass})
+## `face`: where it struck (ArenaMap.face_at): {at, normal, room (of an upright face)}, empty when no side of a solid was found.
+## The event is told before the body turns: `dir` is the way it came.
+func _body_impact(b: MatBody, what: String, face: Dictionary) -> void:
+	emit("impact", {"body": b.id, "on": what, "speed": b.vel.length(), "mass": b.mass, "dir": b.vel.normalized(),
+		"at": face.get("at", b.pos), "normal": face.get("normal", Vector3.ZERO), "room": face.get("room", 0.0)})
 	if b.form == Sim.Form.SHARD:
 		_shatter(b)
 		return
@@ -1500,7 +1521,7 @@ func _body_hits_wall(b: MatBody, w: MatBody) -> void:
 	b.attack_id = 0
 	if owner != null:
 		owner.blocked_tick = tick
-	emit("block", {"actor": owner.id if owner != null else -1, "body": b.id, "kind": "wall", "wall": w.id})
+	emit("block", {"actor": owner.id if owner != null else -1, "body": b.id, "kind": "wall", "wall": w.id, "full_damage": b.damage, "full_balance": b.balance_damage})
 	if b.is_stone() and b.liquid > 0.0:
 		pass
 	if w.wall_damage >= 1.0:

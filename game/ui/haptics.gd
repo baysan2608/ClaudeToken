@@ -7,6 +7,8 @@ extends RefCounted
 ##
 ## Kinds: "light" (UI tick / light hit), "block", "deflect" (timed guard),
 ## "perfect" (perfect deflect / perfect evade), "heavy" (taking a heavy hit),
+## "near" (an attack goes past you as you evade), "ready" (your charge is full),
+## "knockout" and "body_down" (the blow that ends a round, and the body meeting the floor),
 ## "guard_break" (your guard gave way), "lost_control" (technique lost control), "transform" (phase / form change).
 ##
 ## LIMITS (documented, not hidden): Godot exposes only duration + amplitude.
@@ -26,6 +28,10 @@ const KINDS := {
 	"perfect": [24, 1.0],
 	"heavy": [48, 1.0],
 	"guard_break": [66, 1.0],
+	"near": [16, 0.55],
+	"ready": [10, 0.40],
+	"knockout": [90, 1.0],
+	"body_down": [54, 0.95],
 	"lost_control": [60, 0.80],
 	"transform": [70, 0.60],
 }

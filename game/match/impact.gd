@@ -9,6 +9,8 @@ const DOWN := 0.85               # a fall is never less than this
 const GUARD_BREAK := 0.8         # a broken guard costs little health and the exchange: it weighs like a heavy hit
 const PERFECT := 0.9             # the best thing a player can do weighs like the worst that can happen to him: the full hold
 const PERFECT_KNOCK := 0.55      # ... but the camera stands firm, as he does
+const BLOCK := Vector2(0.18, 0.50)    # a guard under a tap .. under the heaviest blow there is: always less than the blow itself
+const BLOCK_FROM := 0.25         # full strength (as an open body would feel it) at the lower end
 const REFUSE_GAP := 24           # ticks between two "no" cues: a hammered button ticks, it doesn't rattle
 
 static var _big_from := 0.0
@@ -25,12 +27,17 @@ static func power(e: Dictionary) -> float:
 		"slam":
 			return clampf(0.35 + float(e.get("damage", 0.0)) / 14.0, 0.35, 1.0)
 		"block":
-			return 0.22 if e.has("attack") else 0.15
+			return lerpf(BLOCK.x, BLOCK.y, clampf(inverse_lerp(BLOCK_FROM, 1.0, full(e)), 0.0, 1.0)) if e.has("full_damage") else 0.15
 		"stagger":
 			return GUARD_BREAK if e.get("kind", "") == "guard_break" else 0.0    # the other staggers come with their hit
 		"perfect_deflect", "lightning_redirect":
 			return PERFECT
 	return 0.0
+
+
+## What a blow that met a guard would have been worth without it (the simulation says so with every block); 0 = not known.
+static func full(e: Dictionary) -> float:
+	return clampf((float(e.get("full_damage", 0.0)) + float(e.get("full_balance", 0.0)) / 3.0) / FULL, 0.0, 1.0)
 
 
 ## Does this blow sound and look like a heavy one? The line runs half-way between the strongest tap and the weakest charged move
@@ -105,6 +112,8 @@ func feel(w: CombatWorld, evs: Array[Dictionary], player_id: int, cam: CameraRig
 		# What lands on you is felt whole; what you land, a little less.
 		hand = maxf(hand, p * (1.0 if took else 0.7))
 		broken = broken or took and e.type == "stagger"
+		if gave and not took and (e.type == "stagger" or e.get("result", "") == "knockdown"):
+			cam.punch(0.0, true)               # your blow broke their guard or threw them down: the lens leans in
 		if e.type == "perfect_deflect" or e.type == "lightning_redirect":
 			perfect = perfect or took
 			p = PERFECT_KNOCK

@@ -6,7 +6,7 @@
     python3 tools/audio/validate_sfx.py --spectrograms DIR deflect block lava_wave_loop
 
 Checks per file: format (16-bit mono 44.1 kHz), duration, peak dBFS, RMS, clipping, DC offset,
-silence at start/end (one-shots), loop seam (|last-first| and its ratio to the typical sample step,
+silence at start/end (one-shots), time to half of the peak for what answers a press or a contact, loop seam (|last-first| and its ratio to the typical sample step,
 plus RMS continuity across the seam), manifest agreement.  Exit status is non-zero on any failure.
 """
 from __future__ import annotations
@@ -33,6 +33,28 @@ def load(path: Path):
         raw = w.readframes(n)
     x = np.frombuffer(raw, dtype="<i2").astype(np.float64)
     return x, (ch, sw, sr)
+
+
+# Sounds that answer a press or a contact in the simulation: heard later than HALF_MS they belong to nothing (what takes longer to
+# read, a warning, a state, a rise, is left out). Their size may come afterwards. The one exception is the wall: its slam is the
+# moment it stands, 0.14 s after the press (EarthWallView), so the sound starts at once and slams then.
+HALF_MS = 40.0
+ON_CONTACT = {
+    "evade_whoosh", "dash_air", "guard_up", "land", "whoosh_light", "whoosh_heavy",
+    "fire_jab", "fire_release", "fire_ignite", "vent_heat", "water_whip", "water_splash", "water_splash_big", "freeze", "ice_crack", "ice_shatter",
+    "air_push", "air_gust", "air_bend", "stone_rip", "stone_rip_heavy", "stone_launch", "wall_crumble",
+    "stone_impact", "stone_impact_small", "stone_impact_heavy", "lava_splat", "lightning_strike", "lightning_redirect", "spark",
+    "hit_light", "hit_heavy", "hit_stone", "hit_water", "hit_ice", "hit_fire", "hit_air", "hit_bolt", "block", "deflect", "perfect_deflect",
+    "guard_break", "knockdown", "body_slam", "near_miss", "full_earth", "full_water", "full_fire", "full_air",
+}
+SLAMS = {"wall_raise": (120.0, 150.0)}          # half of the peak not before, nor after
+
+
+def half_peak_ms(xf) -> float:
+    """Time until the level (RMS over 4 ms) has reached half of its peak."""
+    k = int(0.004 * SR)
+    e = np.sqrt(np.convolve(xf ** 2, np.ones(k) / k, "same"))
+    return 1000.0 * float(np.argmax(e >= 0.5 * e.max())) / SR
 
 
 def db(v):
@@ -107,6 +129,12 @@ def analyse(path: Path, entry: dict | None):
             out["fail"].append("non-zero first/last sample (click risk)")
         if out["tail_db"] > -40:
             out["fail"].append(f"tail cut off ({out['tail_db']:.0f} dB re peak in last 10 ms)")
+        group = str(entry.get("group", path.stem)) if entry else path.stem
+        out["half_ms"] = half_peak_ms(xf)
+        if group in ON_CONTACT and out["half_ms"] > HALF_MS:
+            out["fail"].append(f"comes too late: half of its peak after {out['half_ms']:.0f} ms (at most {HALF_MS:.0f})")
+        if group in SLAMS and not SLAMS[group][0] <= out["half_ms"] <= SLAMS[group][1]:
+            out["fail"].append(f"slam at {out['half_ms']:.0f} ms, belongs within {SLAMS[group][0]:.0f} to {SLAMS[group][1]:.0f}")
     if entry is not None and abs(entry["duration_s"] - out["dur"]) > 0.002:
         out["fail"].append("manifest duration mismatch")
     return out
@@ -189,7 +217,7 @@ def main():
         if not p.exists():
             continue
         m = analyse(p, manifest[name])
-        seam = "" if m["loop"] else f"tail {m['tail_db']:.0f} dB"
+        seam = "" if m["loop"] else f"tail {m['tail_db']:.0f} dB  half peak {m['half_ms']:.0f} ms"
         if m["loop"]:
             seam = (f"seam {m['seam_abs']:.5f} ({m['seam_x_rms']:.1f}x rms-step, {m['seam_x_max']:.2f}x max-step) | "
                     f"rms jump 25ms {m['seam_rms25']:.2f} dB (p{m['seam_pct25']:.0f}) | "
@@ -204,6 +232,10 @@ def main():
         ok &= determinism()
     if args.spectrograms:
         spectrograms(d, Path(args.spectrograms[0]), args.spectrograms[1:])
+    groups = {str(e.get("group", n)) for n, e in manifest.items()}
+    if (ON_CONTACT | set(SLAMS)) - groups:
+        print("the contact rule names unknown sounds:", sorted((ON_CONTACT | set(SLAMS)) - groups))
+        ok = False
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

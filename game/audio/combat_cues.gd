@@ -7,7 +7,7 @@ extends RefCounted
 const MEMORY := 8                # recent (position, mass) pairs, to size impacts and splashes
 const FLY_MIN_SPEED := 4.0
 const TELLS := {"earth_attack": "tell_earth", "earth_heavy": "tell_earth_heavy", "heat_draw": "tell_heat",
-	"lightning": "tell_lightning",
+	"lightning": "tell_lightning", "ice_lance": "tell_ice", "cyclone": "tell_cyclone", "blaze": "tell_blaze",
 	# quick strikes: quiet, short, for the balance pass to trigger (docs/AUDIO.md, "Events")
 	"flare": "tell_flare", "gust": "tell_gust", "lash": "tell_lash"}
 ## What a blow is made of, by the kind the simulation reports: a second layer over the plain hit, so that every element hurts
@@ -16,7 +16,9 @@ const STRUCK := {"stone": "hit_stone", "hot_stone": "hit_stone", "stream": "hit_
 	"fire": "hit_fire", "lava": "hit_fire", "air": "hit_air", "lightning": "hit_bolt", "fire_water": "hit_fire", "fire_air": "hit_fire"}
 const STRUCK_DMG := Vector2(4.0, 24.0)     # damage at the ends of ...
 const STRUCK_DB := Vector2(-5.0, 1.5)      # ... this range of levels
-const STRUCK_BLOCK_DB := -8.0              # what still comes through a guard
+const STRUCK_BLOCK_DB := Vector2(-10.0, -4.0)   # what still comes through a guard, under a tap and under the heaviest blow
+## Your own charge is full: one short rising tick in the voice of its element.
+const FULL := {"heave": "full_earth", "ice_lance": "full_water", "blaze": "full_fire", "cyclone": "full_air"}
 const STEAM_AS_MASS := 8.0                 # a kilogram boiled off sounds as much as this much stone
 
 var audio: AudioDirector
@@ -114,13 +116,18 @@ func handle(events: Array[Dictionary]) -> void:
 					var nm: String = TELLS.get(e.get("move", ""), "")
 					if nm != "":
 						audio.play(nm, a.chest(), 0.0, 0.02)
+				if a != null and e.get("move", "") == "ice_lance":
+					audio.play("freeze", a.chest(), -3.0 if a.id == player_id else -6.0)      # the ice forms now, not when it flies
+			"charge_full":
+				if a != null and a.id == player_id:
+					audio.play(FULL[e.move], a.chest(), 0.0, 0.0)
 			"hit":
 				if a != null:
 					var x := clampf(inverse_lerp(STRUCK_DMG.x, STRUCK_DMG.y, float(e.get("damage", 6.0))), 0.0, 1.0)
 					_struck(e, a, lerpf(STRUCK_DB.x, STRUCK_DB.y, x))
 			"block":
 				if a != null and not e.has("wall"):
-					_struck(e, a, STRUCK_BLOCK_DB)
+					_struck(e, a, lerpf(STRUCK_BLOCK_DB.x, STRUCK_BLOCK_DB.y, Impact.full(e)))
 			"stagger":
 				# the simulation tells a broken guard only here; a knockdown comes with a "hit" unless a perfect guard caused it
 				var how: String = e.get("kind", "")
@@ -145,7 +152,7 @@ func handle(events: Array[Dictionary]) -> void:
 					audio.play("cloth", a.pos, 2.0, 0.08)
 			"land":
 				if a != null and (a.surface == "water" or a.surface == "puddle"):
-					audio.play("water_splash", a.pos, -7.0)
+					audio.play("water_splash", a.pos, -3.0 if a.surface == "water" else -7.0)
 			"spawn":
 				if b != null and e.get("origin", "") == "launcher":
 					audio.play("tell_launch", b.pos, 0.0, 0.02)

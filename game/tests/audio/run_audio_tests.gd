@@ -291,7 +291,7 @@ func test_audio_budgets() -> void:
 func test_variants_do_not_repeat() -> void:
 	var bank := SfxBank.new()
 	bank.load_library()
-	t.check((bank.groups.get("hit_light", PackedStringArray()) as PackedStringArray).size() >= 3, "hit_light has takes")
+	t.check((bank.groups.get("hit_light", PackedStringArray()) as PackedStringArray).size() >= 5, "hit_light has takes")
 	var last := ""
 	var seen := {}
 	for i in 60:
@@ -1461,6 +1461,48 @@ func test_quick_strikes_have_a_quiet_warning() -> void:
 		v.player.stop()
 	d.sim_tick([{"type": "telegraph", "actor": f[1].id, "move": "flare"}] as Array[Dictionary])
 	t.check(not _heard(d).has("tell_flare"), "your own are not")
+	_done(d)
+
+
+## Each heavy attack of a rival has a warning of its own, two takes of it, between the quiet ones and the bolt in level; your own charge is
+## silent in that voice but ticks when it is full, and the ice is heard forming while it is held, not again as it flies.
+func test_charged_moves_are_announced_and_your_own_answers() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var d := _director()
+	d.bind(h.w, me.id)
+	var used := {}
+	for mv: String in ["earth_heavy", "ice_lance", "blaze", "cyclone", "lightning"]:
+		var tell: String = CombatCues.TELLS[mv]
+		t.check(not used.has(tell), "%s has a voice of its own" % mv)
+		used[tell] = true
+		for v in d.pool.voices:
+			v.player.stop()
+		d.sim_tick([{"type": "telegraph", "actor": rival.id, "move": mv, "time": 0.3}] as Array[Dictionary])
+		t.check(_heard(d).has(tell), "a rival's %s is announced (%s)" % [mv, _heard(d)])
+		t.check(d.pool.playing_group("freeze") == (1 if mv == "ice_lance" else 0), "and the ice is heard forming, nothing else")
+		for v in d.pool.voices:
+			v.player.stop()
+		d.sim_tick([{"type": "telegraph", "actor": me.id, "move": mv, "time": 0.3}] as Array[Dictionary])
+		t.check(not _heard(d).has(tell), "your own is not")
+	for tell: String in ["tell_ice", "tell_cyclone", "tell_blaze"]:
+		t.check((d.bank.groups[tell] as PackedStringArray).size() >= 2, "%s has two takes" % tell)
+		var level := d.bank.loudness(tell) + d.bank.volume(tell)
+		t.check(level > d.bank.loudness("tell_flare") + d.bank.volume("tell_flare") + 1.0 and level < d.bank.loudness("tell_lightning") + d.bank.volume("tell_lightning"),
+			"%s stands between a quick strike and the bolt (%.1f dB)" % [tell, level])
+	for mv: String in CombatCues.FULL:
+		for v in d.pool.voices:
+			v.player.stop()
+		d.sim_tick([{"type": "charge_full", "actor": rival.id, "move": mv}] as Array[Dictionary])
+		t.check(_heard(d).is_empty(), "a rival's full %s says nothing more" % mv)
+		d.sim_tick([{"type": "charge_full", "actor": me.id, "move": mv}] as Array[Dictionary])
+		t.check(d.pool.playing_group(CombatCues.FULL[mv]) == 1, "yours ticks: %s" % mv)
+	for v in d.pool.voices:
+		v.player.stop()
+	d.sim_tick([{"type": "launch", "actor": me.id, "body": -1, "kind": "ice"}] as Array[Dictionary])
+	t.check(d.pool.playing_group("freeze") == 0, "no second frost as it leaves")
 	_done(d)
 
 

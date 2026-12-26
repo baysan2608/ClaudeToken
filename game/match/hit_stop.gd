@@ -10,6 +10,8 @@ const GAP := 14                  # ticks between freezes: flurries stay fluid
 const FROM := 0.2                # Impact.power below this is a brush: a splinter, a burn, spray
 const LEAST := 2                 # a clean blow you give or take holds this long at least: one tick can't be felt
 
+const GUARD_WHOLE := 0.8         # a blow of this strength on a guard holds two ticks, the other heavy ones one
+
 var strength := 1.0              # 0..1; 0 = off (also set to 0 for reduced motion)
 var held := false                # the current physics tick is held (GameActivity freezes the views)
 
@@ -25,9 +27,10 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 		return
 	var want := 0
 	for e in evs:
-		if String(e.type) == "block":
-			continue
 		var mine: bool = int(e.get("actor", -1)) == player_id or int(e.get("attacker", -1)) == player_id
+		if String(e.type) == "block":
+			want = maxi(want, guard_ticks(Impact.full(e)) if mine else 0)
+			continue
 		want = maxi(want, ticks(Impact.power(e) * (1.0 if mine else 0.7)))      # a blow from FROM up: LEAST at least
 	if want > 0 and _cool <= 0 and _freeze <= 0:
 		_freeze = mini(MAX_FREEZE, int(round(want * strength)))
@@ -37,6 +40,23 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 ## Ticks a contact of this strength (Impact.power) holds the world: nothing for a brush, MAX_FREEZE for the worst.
 static func ticks(power: float) -> int:
 	return clampi(LEAST + int(round((power - 0.24) * 4.4)), LEAST, MAX_FREEZE) if power >= FROM else 0
+
+
+## The same for a guard, by what the blow would have been worth without it: only the heavy ones, and never as long as a hit.
+static func guard_ticks(full: float) -> int:
+	return 0 if full < Impact.big_from() else 2 if full >= GUARD_WHOLE else 1
+
+
+## The world stands still for `n` ticks, whatever was before (a knockout). Nothing when hit-stop is off.
+func knock(n: int) -> void:
+	if strength > 0.0:
+		_freeze = maxi(_freeze, maxi(MAX_FREEZE, int(round(n * strength))))
+		_cool = GAP
+
+
+## True while the world is held or about to be.
+func busy() -> bool:
+	return held or _freeze > 0
 
 
 func clear() -> void:

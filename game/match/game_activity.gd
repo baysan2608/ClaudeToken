@@ -6,6 +6,7 @@ extends RefCounted
 ## contact (HitStop), the KO slow beat and the short fade between rounds. Nothing in here changes how
 ## the simulation resolves anything: it only decides when it steps and who may act.
 
+const KO_HOLD := 7                # ticks the world stands still on the blow that ends a round, before the slow beat
 const KO_SCALE := 0.4             # Engine.time_scale in the first moment of a knockout
 const RESULT_LOCK_S := 1.2         # result stays up at least this long before a press moves on
 const SKIP_INTRO_S := 0.7
@@ -426,7 +427,11 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 func update(g: Game, dt: float) -> void:
 	if epilogue != null:
 		epilogue.advance(dt / maxf(Engine.time_scale, 0.05))
-	if _slow > 0.0:
+	if _slow > 0.0 and hit_stop.busy():
+		pass                                      # first the hold, at full stop, then the slow beat
+	elif _slow > 0.0 and FightSpeed.beat() != KO_SCALE:
+		FightSpeed.set_beat(KO_SCALE)
+	elif _slow > 0.0:
 		_slow -= dt / maxf(Engine.time_scale, 0.05)
 		if _slow <= 0.0:
 			_end_slow()
@@ -708,10 +713,12 @@ func _ko(g: Game) -> void:
 		for a: ActorState in [g.player, g.opponent]:
 			if a.health <= 0.0:
 				g.world._stagger(a, "knockdown", 60.0, {})     # stays down until the round is reset
+				g.fx.falling(a)                                       # this one comes too late for this tick's events
 				loser = a
+		hit_stop.knock(KO_HOLD)
+		Haptics.play("knockout")                                      # and once more when the body lands (FxDirector)
 		if g.settings != null and not g.settings.reduced_motion:
 			_slow = 1.1 if duel.over() else 0.6
-			FightSpeed.set_beat(KO_SCALE)
 	elif duel.round_result != "draw":
 		# The clock ran out: nobody fell, so whoever has less left admits it.
 		loser = g.opponent if duel.round_result == "player" else g.player

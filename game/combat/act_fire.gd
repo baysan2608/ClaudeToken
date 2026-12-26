@@ -14,6 +14,7 @@ extends RefCounted
 static var GRIP_WINDOW := 0.25      # after startup, how long the magma grip reaches for a stone
 const INCOMING_RANGE := 14.0   # incoming projectiles can be selected from this far
 const VENT_MIN := 40.0
+const BOLT_TOLD := 0.5         # s of charging after which it is a bolt that is coming: a blaze would have been let go by now
 const FLAME_BACK := 0.6        # share of a flame that a perfect Air guard sends home
 
 
@@ -96,8 +97,6 @@ static func after_startup(w: CombatWorld, a: ActorState, inst: ActionInst, it: A
 static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) -> void:
 	match inst.id:
 		"fire_attack":
-			if p == ActionInst.P.CHARGE and a.has("lightning"):
-				w.emit("telegraph", {"actor": a.id, "move": "lightning", "time": inst.def.lightning_min})
 			if p == ActionInst.P.ACTIVE:
 				_flare(w, a, inst)
 		"fire_tech":
@@ -123,6 +122,9 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 			inst.data["face"] = w.aim_dir(a, it)
 			if inst.phase == ActionInst.P.CHARGE:
 				var can_bolt := a.has("lightning") and a.focus >= float(Moves.DEFS.lightning.cost)
+				if can_bolt and inst.total >= BOLT_TOLD and not inst.data.has("bolt_told"):
+					inst.data["bolt_told"] = true
+					w.emit("telegraph", {"actor": a.id, "move": "lightning", "time": maxf(0.0, float(inst.def.lightning_min) - inst.total)})
 				if can_bolt and inst.total >= float(inst.def.lightning_min) and not inst.data.get("bolt_ready", false):
 					inst.data["bolt_ready"] = true
 					w.emit("charge_ready", {"actor": a.id, "move": "lightning"})
@@ -372,6 +374,7 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		if b.controller >= 0:
 			shielded[b.controller] = true
 		w.emit("steam_block", {"actor": a.id, "body": b.id})
+	var full := {"actor": -1, "attacker": a.id, "full_damage": d.heavy_damage if heavy else d.damage, "full_balance": d.heavy_balance if heavy else d.balance}
 	for t in w.actors_in_cone(a, dir, rng_m, cone):
 		if shielded.has(t.id):
 			t.blocked_tick = w.tick
@@ -381,7 +384,7 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 				if w.strikes_now(a, inst.attack_id):
 					w.rebuff(a, t, w.open_after(inst))
 				continue
-			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_water"})
+			w.emit("block", {"kind": "fire_water"}.merged(full).merged({"actor": t.id}, true))
 			inst.data["recoil"] = CombatWorld.RECOIL
 			continue
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR and w.perfect_guard(t) and t.forward().dot(dir) < 0.15:
@@ -397,7 +400,7 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			w.rebuff(a, t, open, maxf(0.0, CombatWorld.REBUFF - singed))
 			continue
 		if t.guarding and w.guard_element(t) == Sim.Element.AIR:
-			w.emit("block", {"actor": t.id, "attacker": a.id, "kind": "fire_air"})
+			w.emit("block", {"kind": "fire_air"}.merged(full).merged({"actor": t.id}, true))
 			t.blocked_tick = w.tick
 			inst.data["recoil"] = CombatWorld.RECOIL
 			continue

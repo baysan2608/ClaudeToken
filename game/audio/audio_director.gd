@@ -19,6 +19,7 @@ const DUCKS := {
 	"charge_ready": [-3.0, 0.3], "tell_lightning": [-4.0, 0.7], "tell_earth": [-3.5, 0.5],
 	"tell_earth_heavy": [-4.0, 0.8], "tell_heat": [-3.5, 0.45], "tell_launch": [-3.5, 0.55],
 	"tell_flare": [-2.5, 0.3], "tell_gust": [-2.5, 0.3], "tell_lash": [-2.5, 0.3],
+	"tell_ice": [-3.0, 0.4], "tell_cyclone": [-3.0, 0.4], "tell_blaze": [-3.0, 0.4], "body_slam": [-3.0, 0.25],
 }
 ## Sounds that grow with what is moved, melted or boiled: group -> [light kg, heavy kg]. Heavier is louder and lower.
 const ENERGY := {
@@ -195,7 +196,7 @@ func set_volumes(music_v: float, sfx_v: float, ambience_v: float) -> void:
 
 
 ## A world sound. `nm` is a sound or a variant group; impacts, rips and splashes are sized by mass.
-func play(nm: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.04) -> void:
+func play(nm: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.04, pitch: float = 1.0) -> void:
 	if not enabled:
 		return
 	var take := resolve(nm, pos)
@@ -210,7 +211,7 @@ func play(nm: String, pos: Vector3, vol_db: float = 0.0, pitch_var: float = 0.04
 	vol_db += much * ENERGY_DB
 	var p := pool.play(s, group, bank.cap(take), bank.priority(take), pos,
 		bank.volume(take) + vol_db + _rng.randf_range(-0.8, 0.6),
-		(1.0 + _rng.randf_range(-pitch_var, pitch_var)) * (1.0 - much * ENERGY_PITCH),
+		pitch * (1.0 + _rng.randf_range(-pitch_var, pitch_var)) * (1.0 - much * ENERGY_PITCH),
 		warning)
 	if p != null and warning:
 		_warn_t = maxf(_warn_t, s.get_length())
