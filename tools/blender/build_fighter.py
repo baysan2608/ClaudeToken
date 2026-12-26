@@ -142,6 +142,7 @@ SPEC_ORDER = [
     "earth_fist", "earth_kick", "water_back", "water_sweep", "fire_cross", "fire_kick", "air_palm", "air_kick",
     "victory_player", "victory_player_hold", "victory_mason", "victory_mason_hold", "victory_tide", "victory_tide_hold",
     "victory_ember", "victory_ember_hold", "victory_vane", "victory_vane_hold", "victory_warden", "victory_warden_hold",
+    "guard_mason", "guard_tide", "guard_ember", "guard_vane", "guard_warden",
 ]
 
 

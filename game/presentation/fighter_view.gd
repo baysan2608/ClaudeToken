@@ -134,6 +134,7 @@ var _chain_move := ""                 # ... of this move ("" = the next tap star
 var _chain_id := -1                   # ... for this attack
 var _chain_gap := 0.0                 # s since that attack ended
 var _limb_at := {}                    # clip -> where its limb is at contact, in the body's frame
+var _guard_clip := "guard"            # guard_<outfit> where the outfit has its own
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
@@ -292,6 +293,7 @@ func set_outfit(id: String) -> void:
 	if not known:
 		return
 	outfit = id
+	_guard_clip = "guard_" + id if has_clip("guard_" + id) else "guard"
 	_limb_at.clear()
 	for m in _outfit_meshes:
 		m.visible = String(m.name).begins_with(prefix)
@@ -770,7 +772,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			elif _deflect_t > 0.0:
 				_play("deflect", _key(K.DEFLECT, _hit_serial), 1.0, 0.03, 0.02)
 			else:
-				_play("guard", K.GUARD, 1.0, 0.08)
+				_play(_guard_clip, K.GUARD, 1.0, 0.08)
 		"earth_attack":
 			if ph == P.STARTUP:
 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
@@ -1092,6 +1094,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	if a.grounded and a.stun <= 0.0 and _one_shot_t <= 0.0 and _pose == "":
 		bearing = 1.0 if at_rest else (0.55 if inst.id == "guard" else 0.0)
 	rig.style_target = bearing
+	rig.style.hands_own = _cur == _guard_clip and _guard_clip != "guard"
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))

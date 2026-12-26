@@ -544,5 +544,40 @@
     "contact": null,
     "notes": "What victory_warden ends in, breathing. Loops; played at half speed.",
     "frames": 75
+  },
+  "guard_mason": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Mason's guard: forearms crossed before the face like a barred gate, wide and low. Loops.",
+    "frames": 48
+  },
+  "guard_tide": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Tide's guard: sits back on the rear leg, the lead palm out to turn the blow aside, the other hand under its elbow. Loops.",
+    "frames": 48
+  },
+  "guard_ember": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Ember's guard: fists at the temples, elbows on the ribs, folded over them. Loops.",
+    "frames": 48
+  },
+  "guard_vane": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Vane's guard: turned edge on, one arm arched over the brow, the other palm low before the hip, up on the lead toes. Loops.",
+    "frames": 48
+  },
+  "guard_warden": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "The Warden's guard: upright, the lead palm held out against the blow, the other hand behind his back. Loops.",
+    "frames": 48
   }
 }

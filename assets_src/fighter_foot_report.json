@@ -2436,5 +2436,170 @@
     ]
    }
   }
+ },
+ "guard_mason": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 258,
+   "frames": [
+    0,
+    48
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   }
+  }
+ },
+ "guard_tide": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 90,
+  "worst_run": {
+   "vertex": 230,
+   "frames": [
+    0,
+    48
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   }
+  }
+ },
+ "guard_ember": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 98,
+  "worst_run": {
+   "vertex": 364,
+   "frames": [
+    0,
+    48
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   }
+  }
+ },
+ "guard_vane": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 92,
+  "worst_run": {
+   "vertex": 3,
+   "frames": [
+    0,
+    48
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   }
+  }
+ },
+ "guard_warden": {
+  "sole_skate_cm": 0.0,
+  "contact_runs": 76,
+  "worst_run": {
+   "vertex": 296,
+   "frames": [
+    0,
+    48
+   ]
+  },
+  "planted_bone_variance": {
+   "L": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   },
+   "R": {
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
+    "runs": [
+     [
+      0,
+      48
+     ]
+    ]
+   }
+  }
  }
 }

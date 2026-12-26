@@ -2,9 +2,10 @@ extends SceneTree
 ## Stills of the fighters in the real game: a scripted duel runs without drawing, and at the chosen moments one picture is taken
 ## per camera. Close cameras follow the fighters, so clothes, hands and faces can be judged in poses that really happen.
 ##   tools/scripts/godot.sh --render --resolution 960x444 --fixed-fps 60 -s res://tests/anim/fight_stills.gd -- --scenario=duel_tide[,..] --at=1.4,3,6.5
-##     --out=/abs/dir [--cams=game,player,rival,player_face,rival_face,pair] [--quality=1] [--skill=0.85] [--hud]
-##     [--when=<clip>[,<clip>..]]  also when either fighter has been in one of these clips for 0.1 s (first time each)
+##     --out=/abs/dir [--cams=game,player,rival,player_face,rival_face,player_side,pair] [--quality=1] [--skill=0.85] [--hud]
+##     [--when=<clip>[@s][,<clip>..]]  also when either fighter is s (0.1) into one of these clips (first time each)
 ##     [--do=2.0:attack,2.3:attack,3:evade_l,4:evade_back,..]  the player waits, except for these taps (attack, guard, evade_<l|r|fwd|back>, element_<0..3>)
+##     [--trace]  prints every clip as it begins
 ##     [--result=win,loss]  the duel is decided as soon as it starts; times then count from the result card. [--calm] the rival only stands there
 ##     [--touchui --devdpi=460]  with the touch controls, as on a device
 ## Prints draw calls and triangles per picture, and what the two fighters alone cost (visible against hidden).
@@ -37,10 +38,9 @@ func _run() -> void:
 	game._auto_quality = false
 	root.add_child(game)
 	game.progress.path = "user://stills_progress.cfg"
-	while game.body_views.pool.warming:
-		await process_frame
+	await _ready_to_show()
 	RenderingServer.render_loop_enabled = false
-	game.activity.demo_skill = float(_arg("skill", "0.85"))
+	game.activity.demo_skill = float(_arg("skill", "0.85")) if _arg("do", "") == "" else -1.0
 	for id in _arg("scenario", "duel_mason").split(","):
 		for result in _arg("result", "").split(","):
 			await _fight(id, result)
@@ -48,8 +48,19 @@ func _run() -> void:
 	OS.kill(OS.get_process_id())           # a normal quit can hang in the software driver's shutdown
 
 
+## A new court comes up behind a cover, for as long as its effects need to be drawn once.
+func _ready_to_show() -> void:
+	for i in 4:
+		await process_frame
+	while game.body_views.pool.warming or root.get_node_or_null(^"WarmCover") != null:
+		await process_frame
+
+
 func _fight(id: String, result: String) -> void:
+	RenderingServer.render_loop_enabled = true
 	game.load_scenario(id)
+	await _ready_to_show()
+	RenderingServer.render_loop_enabled = false
 	game.hud.visible = "--hud" in OS.get_cmdline_user_args()
 	var script := _arg("do", "")
 	if script != "":
@@ -65,6 +76,8 @@ func _fight(id: String, result: String) -> void:
 	times.sort()
 	var cams := _arg("cams", "game").split(",")
 	var want := _arg("when", "").split(",", false)
+	var trace := "--trace" in OS.get_cmdline_user_args()
+	var seen := {}
 	var tick := 0
 	var next := 0
 	while next < times.size():
@@ -75,10 +88,15 @@ func _fight(id: String, result: String) -> void:
 		if calm and game.activity.duel != null and game.activity.duel.phase == "fight":
 			game.ai = null
 		for fv: FighterView in game.fighters.values():
-			var k := want.find(fv._cur)
-			if k >= 0 and fv.ap.current_animation_position > 0.1:
-				want.remove_at(k)
-				await _shoot("%s_%s_%.1f" % [id, fv._cur, t], cams, fv)
+			if trace and seen.get(fv, "") != fv._cur:
+				seen[fv] = fv._cur
+				print("%6.2f  fighter %d  %s  (duel: %s)" % [t, fv.actor_id, fv._cur, game.activity.duel.phase if game.activity.duel != null else "-"])
+			for k in want.size():
+				var at := want[k].get_slice("@", 1) if "@" in want[k] else "0.1"
+				if want[k].get_slice("@", 0) == fv._cur and fv.ap.current_animation_position > float(at) - 0.001:
+					want.remove_at(k)
+					await _shoot("%s_%s@%s" % [id, fv._cur, at], cams, fv)
+					break
 		if t >= times[next]:
 			next += 1
 			await _shoot("%s_%.1f" % [id, t], cams, game.fighters[game.player.id])
@@ -140,6 +158,7 @@ class Hands:
 
 func _shoot(nm: String, cams: PackedStringArray, who: FighterView) -> void:
 	game.set_physics_process(false)
+	Engine.time_scale = 0.0                # nobody moves on while the picture is made ready
 	root.size = full
 	for i in 8:
 		await process_frame               # the interface lays itself out anew
@@ -165,6 +184,9 @@ func _shoot(nm: String, cams: PackedStringArray, who: FighterView) -> void:
 				cam.fov = 26.0
 			elif c.ends_with("back"):
 				from = at - f * 2.6 + r * 1.3 + Vector3(0, 0.5, 0)
+			elif c.ends_with("side"):
+				at.y -= 0.1
+				from = at + r * 4.2 + f * 0.8 + Vector3(0, 0.35, 0)
 			elif c == "pair":
 				var mid := (foe.global_position + me.global_position) * 0.5 + Vector3(0, 0.9, 0)
 				var ax := (foe.global_position - me.global_position)
@@ -189,6 +211,7 @@ func _shoot(nm: String, cams: PackedStringArray, who: FighterView) -> void:
 	own.current = true
 	cam.free()
 	root.size = SMALL
+	Engine.time_scale = 1.0
 	game.set_physics_process(true)
 	await process_frame
 

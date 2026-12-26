@@ -18,6 +18,8 @@ const FADE_IN := 0.35
 
 var w := 0.0
 var arm_w := 0.0                     # the same for the hands: they are left alone where they swing
+var hands_own := false               # the clip on screen is this rival's own: it says where the hands are
+var _hands_w := 1.0
 var width := 0.0
 var lean := 0.0
 var chin := 0.0
@@ -65,7 +67,8 @@ func wear(d: Dictionary) -> void:
 func tick(dt: float, target: float, gait_w: float, swing: float) -> void:
 	w = move_toward(w, target, dt / (FADE_OUT if target < w else FADE_IN))
 	_t += dt * _pulse
-	arm_w = w * (1.0 - clampf(swing, 0.0, 1.0))
+	_hands_w = move_toward(_hands_w, 0.0 if hands_own else 1.0, dt / FADE_OUT)
+	arm_w = w * (1.0 - clampf(swing, 0.0, 1.0)) * _hands_w
 	if w < 0.004:
 		shift = Vector3.ZERO
 		rolls = false

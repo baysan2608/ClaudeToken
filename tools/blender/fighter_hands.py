@@ -97,6 +97,11 @@ GRIPS = {
     "victory_vane_hold": [(0, OPEN, OPEN)],
     "victory_warden": [(0, RELAX, RELAX), (12, BLADE, BLADE), (28, RELAX, RELAX), (42, SOFT, LOOSE_FIST)],
     "victory_warden_hold": [(0, SOFT, LOOSE_FIST)],
+    "guard_mason": FIST,
+    "guard_tide": [(0, BLADE, SOFT), (24, SOFT, BLADE)],
+    "guard_ember": FIST,
+    "guard_vane": OPEN,
+    "guard_warden": [(0, OPEN, LOOSE_FIST)],
 }
 
 PACK = 4.5                                       # degrees that each finger pair leans towards the other in a fist

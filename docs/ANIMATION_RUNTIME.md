@@ -71,6 +71,8 @@ frame. Thigh, shin and foot share one factor (`rig.leg_k`), so the angles of the
 `fighter_style.gd` lays a rival's numbers (`Rivals.DEFS.<id>.style`) over the clips: width, height, lean, chin, hands, heels, a roll, a shift, a bounce or a drift, the tempo of the
 stance, the length of the step and the time to settle. It is worn at rest and on the move, by 55 % behind a guard, and gone 0.10 s after a strike begins, so
 wind-ups look the same on everybody. The hands are left alone where the gait swings them.
+Behind a guard each rival has a clip of his own, `guard_<outfit>` (none: `guard`): Mason's crossed forearms, Tide's palm out over the rear leg, Ember's shell,
+Vane edge on with an arm over her brow, the Warden's one raised hand. It places the hands itself (`style.hands_own`); block, parry and recoil are the same for all.
 
 ### Knockdowns
 Struck from the front or the side he falls backward (`knockdown`, `getup`); a blow from behind (more than 0.3 along the facing, `FROM_BEHIND`) throws

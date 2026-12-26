@@ -13,7 +13,7 @@ extends RefCounted
 const BUILDS := {
 	"mason": {"leg": 1.02, "torso": 1.07, "arm": 1.05, "shoulders": 1.18, "chest": Vector2(1.16, 1.13), "waist": Vector2(1.18, 1.17), "hips": 1.17,
 		"seat": Vector2(1.17, 1.10), "arm_w": 1.20, "leg_w": 1.13, "neck": 0.94, "neck_w": 1.16, "head": 1.03, "hand": 1.12},
-	"tide": {"leg": 1.00, "torso": 0.98, "arm": 0.98, "shoulders": 0.78, "chest": Vector2(0.84, 0.92), "waist": Vector2(0.86, 0.90), "hips": 1.05,
+	"tide": {"leg": 1.00, "torso": 0.98, "arm": 0.98, "shoulders": 0.75, "chest": Vector2(0.82, 0.92), "waist": Vector2(0.86, 0.90), "hips": 1.05,
 		"seat": Vector2(1.04, 0.99), "arm_w": 0.86, "leg_w": 0.94, "neck": 1.05, "neck_w": 0.88, "head": 0.97, "hand": 0.92},
 	"ember": {"leg": 0.90, "torso": 0.95, "arm": 0.94, "shoulders": 1.10, "chest": Vector2(1.09, 1.08), "waist": Vector2(1.00, 1.02), "hips": 0.90,
 		"seat": Vector2(0.92, 1.00), "arm_w": 1.16, "leg_w": 0.98, "neck": 0.92, "neck_w": 1.05, "head": 1.00, "hand": 1.04},

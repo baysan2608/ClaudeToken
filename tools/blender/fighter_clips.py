@@ -1145,3 +1145,4 @@ clip("entrance_warden", 2.0, False, B_WATER, [
 
 import clips_strikes  # noqa: E402,F401  (registers itself in CLIPS: the second and third strikes of the quick chains)
 import clips_victory  # noqa: E402,F401  (one win per outfit)
+import clips_guards  # noqa: E402,F401  (one guard per rival)
