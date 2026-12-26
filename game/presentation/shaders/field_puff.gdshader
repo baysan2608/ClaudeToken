@@ -15,7 +15,7 @@ uniform vec4 focus = vec4(0.0);                      // chest of the watched fig
 varying vec2 v_uv;
 varying vec4 v_col;
 varying vec3 v_light;      // x right, y up, z toward the camera, in sprite space
-varying vec3 v_fade;       // x erosion, y floor/near fade, z kind
+varying vec4 v_fade;       // x erosion, y near fade, z kind, w height over the floor / depth of the fade
 
 void vertex() {
 	float age = now - INSTANCE_CUSTOM.x;
@@ -73,7 +73,8 @@ void vertex() {
 			v_col.a *= mix(1.0, mix(0.22, 1.0, smoothstep(0.0, 0.5, length(gap))), front);
 		}
 		float wy = (INV_VIEW_MATRIX * vec4(vp, 1.0)).y;
-		v_fade = vec3(k, near * smoothstep(MODEL_MATRIX[2].y - 0.01, MODEL_MATRIX[2].y + 0.05 + size * 0.22, wy), INSTANCE_CUSTOM.z);
+		// per pixel, not per corner: a sprite that reaches through the floor would otherwise be cut by it in a straight line
+		v_fade = vec4(k, near, INSTANCE_CUSTOM.z, min((wy - MODEL_MATRIX[2].y + 0.01) / (0.06 + size * 0.22), 1.0e3));
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
 	}
 }
@@ -94,5 +95,5 @@ void fragment() {
 	lit = mix(lit, 0.35 + 0.65 * lit, steam * 0.6);       // steam scatters light deep into its volume
 	vec3 c = v_col.rgb * (sun_color * lit * 0.62 + sky_color * (0.65 + 0.55 * t.b));
 	ALBEDO = c;
-	ALPHA = clamp(a * v_col.a * v_fade.y, 0.0, 1.0);
+	ALPHA = clamp(a * v_col.a * v_fade.y * smoothstep(0.0, 1.0, v_fade.w), 0.0, 1.0);
 }

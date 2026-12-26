@@ -291,6 +291,19 @@ func _cue_flare(r: bool) -> Array:
 	return [0.08, 0.20, 0.38, 0.6]
 
 
+## Heavy flame seen from the side, thrown from 3 m at somebody it goes through: its head and what it leaves behind them.
+func _cue_through(r: bool) -> Array:
+	var a := _who(r)
+	var d := _flat(false)
+	var o := a.chest() + Vector3(-d.z, 0.0, d.x) * 2.4 + d * 1.8
+	_call_burst(o, (a.chest() - o).normalized(), 4.6)
+	return [0.08, 0.13, 0.20, 0.30]
+
+
+func _call_burst(o: Vector3, dir: Vector3, length: float) -> void:
+	(_take("fire_burst") as FireBurstFX).play(o, dir, length, 1.0, g.fx._floor(o), Vector3.ZERO)
+
+
 func _cue_vent(r: bool) -> Array:
 	_send({"type": "vent", "actor": _who(r).id})
 	return [0.12, 0.35]

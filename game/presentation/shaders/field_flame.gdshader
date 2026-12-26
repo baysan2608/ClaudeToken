@@ -59,6 +59,7 @@ void fragment() {
 	float m = thick * 0.95 + (gas - 0.50) * 2.0 - eat;
 	float cover = smoothstep(0.0, 0.45, m);          // a wide ramp: gas thins out, it has no cut edge
 	float heat = smoothstep(0.02, 0.85, m) * mix(1.0, 0.66, y) * mix(1.0, 0.42, smoothstep(0.35, 0.95, v_life.x));      // dies by getting darker, not by falling to pieces
+	heat *= mix(0.55, 1.0, smoothstep(0.36, 0.62, b * 0.65 + a * 0.35));       // folds in the gas, as in the jet: never one even orange
 	float core = smoothstep(0.55, 0.95, heat) * (1.0 - smoothstep(0.45, 0.75, v_life.x)) * v_life.z;
 	vec3 fire = vfx_blackbody(0.36 + 0.42 * smoothstep(0.0, 0.90, heat) + 0.18 * core);
 	float ash = smoothstep(0.48, 0.85, v_life.x);           // the last third is a wisp of smoke with an ember in it
