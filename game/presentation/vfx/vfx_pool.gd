@@ -29,6 +29,8 @@ signal warmed
 const COMPILE_BUDGET_MS: int = 3500
 ## At the first start the title is up and nobody waits for the cover: nothing should be left over for the first fight.
 const PATIENT_BUDGET_MS: int = 21000
+## Somebody has pressed Play and waits (hurry): this much longer at most.
+const HURRY_BUDGET_MS: int = 2500
 ## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
 const CAPTURE_BUDGET_MS: int = 12000
 
@@ -38,6 +40,7 @@ var host: Node = null
 var warming: bool = false
 ## Set while the launch sheet is up (Game._launch): prewarm() may take PATIENT_BUDGET_MS.
 var patient: bool = false
+var _until: int = 0              # Time.get_ticks_msec() at which warming up ends, done or not
 
 var _types: Dictionary = {}  # key -> {factory: Callable, cap: int, free: Array, active: Array}
 var _owner_of: Dictionary = {}  # instance_id -> type entry
@@ -146,6 +149,12 @@ func prewarm(at: Vector3, frames: int = 3) -> void:
 	warmed.emit()
 
 
+## Somebody waits now: what is not compiled within HURRY_BUDGET_MS compiles in the background.
+func hurry() -> void:
+	patient = false
+	_until = mini(_until, Time.get_ticks_msec() + HURRY_BUDGET_MS)
+
+
 func _warm_cpu(at: Vector3, frames: int) -> void:
 	for v in VfxMesh.ROCK_VARIANTS:
 		VfxMesh.rock_hull(v)
@@ -194,7 +203,7 @@ func _warm_gpu(blocking: bool) -> void:
 		await tree.process_frame
 		if host != null:
 			host.process_mode = Node.PROCESS_MODE_DISABLED
-	var until: int = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else (PATIENT_BUDGET_MS if patient else COMPILE_BUDGET_MS))
+	_until = Time.get_ticks_msec() + (CAPTURE_BUDGET_MS if blocking else (PATIENT_BUDGET_MS if patient else COMPILE_BUDGET_MS))
 	process_mode = Node.PROCESS_MODE_DISABLED      # nothing may finish and hide before it has been drawn
 	VfxMaterials.steady_sunlight(tree.root)
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -210,7 +219,7 @@ func _warm_gpu(blocking: bool) -> void:
 	for key in _types.keys():
 		if not (key is String):
 			continue
-		if not blocking and Time.get_ticks_msec() > until:
+		if not blocking and Time.get_ticks_msec() > _until:
 			break                             # a very slow start: play now, the rest compiles on first use
 		nodes.append(_warm_one(key, at))
 		if not blocking:                      # one effect per frame: its first draw compiles its pipelines
@@ -247,7 +256,7 @@ func _warm_gpu(blocking: bool) -> void:
 		for _i in maxi(OS.get_processor_count(), 1):
 			ids.append(WorkerThreadPool.add_task(OS.delay_msec.bind(4), false, "vfx pipeline barrier"))
 		for id in ids:
-			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < until:
+			while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() < _until:
 				if blocking:
 					OS.delay_msec(1)
 				else:

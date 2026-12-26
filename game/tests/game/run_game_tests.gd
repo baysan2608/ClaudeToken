@@ -50,6 +50,7 @@ func _run() -> void:
 	g.hub.force_touch_ui = true
 	g.hub._touch_wanted = true
 	await _frames(5)
+	g.progress.tell_once("opening")      # its own test asks for it
 	var n := 0
 	var names: Array[String] = []
 	for m in get_script().get_script_method_list():
@@ -109,6 +110,14 @@ func _until(ok: Callable, limit: int) -> bool:
 
 func _tell(what: int) -> void:
 	root.propagate_notification(what)
+
+
+func _touch(at: Vector2, down: bool, finger: int = 0) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = finger
+	e.position = at
+	e.pressed = down
+	g.hub.touch._input(e)
 
 
 func _key(k: Key) -> void:
@@ -285,8 +294,97 @@ func test_call_in_every_phase_of_a_duel() -> void:
 		_must(g.world.tick == tick, "%s: nothing moves meanwhile" % phase)
 		_tell(NOTIFICATION_APPLICATION_FOCUS_IN)
 		g._resume_and_close()
-		await _frames(3)
+		await _frames(int(Game.RESUME_S * 60.0) + 3 if phase == "fight" else 3)
 		_must(not paused and g.world.tick > tick, "%s: and goes on" % phase)
+
+
+## Back into a running fight: the court stands for a moment with live controls, and nothing pressed meanwhile is lost.
+func test_the_menu_gives_the_fight_back_with_a_count() -> void:
+	await _fight("duel_mason")
+	_must(await _until(func() -> bool: return g.activity.duel.phase == "fight" and g.activity.duel.t > 0.5, 600), "in the fight")
+	await _frames(10)
+	var l := g.hub.touch.get_layout()
+	g.open_menu()
+	await _frames(5)
+	g._resume_and_close()
+	var tick := g.world.tick
+	_must(g.counting() and g.hub.touch.visible and g.hud.visible and not paused, "the menu is gone, the controls are up")
+	await _frames(20)
+	# The thumb finds GUARD in the middle of the count and stays there.
+	_touch(l.centers[TouchLayout.Id.GUARD], true)
+	await _frames(int(Game.RESUME_S * 60.0) - 24)
+	_must(g.world.tick == tick and g.counting(), "no tick runs during the count (%d)" % (g.world.tick - tick))
+	_must(g.fighters[g.player.id].process_mode == Node.PROCESS_MODE_DISABLED, "and the fighters stand")
+	_must(await _until(func() -> bool: return g.world.tick > tick, 12), "then it goes on")
+	_must(g.world.tick == tick + 1 and g.player.action != null and g.player.action.id == "guard" and g.player.action.total <= Sim.DT * 1.5, "the held guard counts from the first tick (%s)" % (g.player.action.id if g.player.action else "none"))
+	await _frames(30)
+	_must(g.player.action != null and g.player.action.id == "guard" and g.fighters[g.player.id].process_mode != Node.PROCESS_MODE_DISABLED, "and holds")
+	_touch(l.centers[TouchLayout.Id.GUARD], false)
+	await _frames(40)
+	# A tap in the count is there as well, once.
+	g.open_menu()
+	await _frames(3)
+	g._resume_and_close()
+	await _frames(10)
+	_touch(l.centers[TouchLayout.Id.EVADE], true)
+	await _frames(3)
+	_touch(l.centers[TouchLayout.Id.EVADE], false)
+	var evades := [0]
+	var count := func(evs: Array[Dictionary]) -> void:
+		evades[0] += evs.filter(func(e: Dictionary) -> bool: return e.type == "evade" and e.actor == g.player.id).size()
+	g.stepped.connect(count)
+	await _until(func() -> bool: return not g.counting(), 80)
+	await _frames(20)
+	g.stepped.disconnect(count)
+	_must(evades[0] == 1, "an evade tapped in the count comes once (%d)" % evades[0])
+
+
+func test_a_second_pause_cancels_the_count() -> void:
+	await _fight("duel_mason")
+	await _until(func() -> bool: return g.activity.duel.phase == "fight" and g.activity.duel.t > 0.5, 600)
+	g.open_menu()
+	await _frames(3)
+	g._resume_and_close()
+	await _frames(20)
+	var tick := g.world.tick
+	_touch(g.hub.touch.get_layout().centers[TouchLayout.Id.ATTACK], true)
+	await _frames(3)
+	_tell(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_must(paused and not g.counting() and g.hub.settings_panel.is_open(), "a call in the count: the menu again")
+	await _frames(80)
+	_must(g.world.tick == tick, "nothing has moved")
+	_touch(Vector2.ZERO, false)
+	g._resume_and_close()
+	_must(g.counting() and is_equal_approx(g._count, Game.RESUME_S), "and the whole count again")
+	await _frames(int(Game.RESUME_S * 60.0) + 8)
+	_must(g.world.tick > tick and g.player.action == null, "without what was pressed before the second pause")
+
+
+func test_no_count_where_nothing_can_happen() -> void:
+	for q: Array in [["les_move", ""], ["les_guard", ""], ["cold_hands", ""], ["duel_mason", "intro"], ["duel_mason", "result"], ["stone_rain", "wait"]]:
+		await _play(q[0])
+		if q[1] == "result":
+			g.activity.duel.skip_intro()
+			await _until(func() -> bool: return g.activity.duel.phase == "fight", 300)
+			g.activity.duel.wins_player = 2
+			g.activity.duel.item_id = "duel_mason"
+			g.activity.duel._enter("result")
+		await _frames(3)
+		g.open_menu()
+		await _frames(3)
+		g._resume_and_close()
+		_must(not g.counting() and not paused, "%s %s: straight back" % q)
+		var tick := g.world.tick
+		await _frames(3)
+		_must(g.world.tick > tick, "%s %s: it goes on" % q)
+	# From the menu into another court: that begins by itself, without a count.
+	await _fight("duel_mason")
+	await _until(func() -> bool: return g.activity.duel.phase == "fight", 600)
+	g.open_menu()
+	await _frames(3)
+	g._change_from_menu(g.restart)
+	_must(not g.counting(), "a restart does not count")
+	await _frames(40)
 
 
 func test_phone_turned_over() -> void:
@@ -555,6 +653,8 @@ func test_a_gamepad_goes_through_the_menus() -> void:
 	await _pad(JOY_BUTTON_B)
 	await _frames(20)
 	_must(not paused and not g.hub.settings_panel.is_open(), "B closes the menu")
+	await _until(func() -> bool: return not g.counting(), 60)
+	await _frames(3)
 	_must(g.player.action == null, "and is not an evade as well")
 	await _pad(JOY_BUTTON_B)
 	_must(await _until(func() -> bool: return g.player.action != null and g.player.action.id == "evade", 6), "in play it is one")
@@ -698,13 +798,14 @@ func test_what_the_rivals_say() -> void:
 	g.progress.reset()
 	await _title()
 	g.hud.match_hud.tell("")
-	g.leave_title("spar")
+	g.leave_title("les_move")
 	await _until(func() -> bool: return g.hud.match_hud._told != "", 200)
 	await _frames(3)
 	_must(g.hud.match_hud._told == Story.text("opening"), "a new save opens with one line (%s)" % g.hud.match_hud._told)
-	_must(g.hub.controls_shown() and not paused, "and the controls are there")
-	await _frames(int(MatchHud.TOLD_S * 60.0) + 60)
+	_must(not g.hub.controls_shown() and not g.hud.bars_visible() and not g.hud.banner_visible() and not paused, "and with nothing else: no controls, no gauges, no card")
+	await _frames(int(MatchHud.told_s(g.hud.match_hud._told) * 60.0) + 10)
 	_must(g.hud.match_hud._told == "" and not g.progress.tell_once("opening"), "which goes by itself and is told once")
+	_must(g.hub.controls_shown() and g.hud.bars_visible(), "then the controls are there")
 
 
 # ------------------------------------------------------------------ what is saved

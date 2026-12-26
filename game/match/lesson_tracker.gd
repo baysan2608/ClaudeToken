@@ -14,6 +14,9 @@ extends RefCounted
 ##     reserve: hu           the player holds at least this much heat at that moment
 ##   travel: metres          distance covered on foot
 ##   above: metres           standing on ground at least this high
+##   focus_below: points      the player has spent Focus down to this during the step
+##   focus_above: points      and has let it come back to this
+##   element: Sim.Element     the player has switched to it during the step (or the one before)
 ##   steam: kg               that much steam hangs in the air (with "during": while making it)
 ##
 ## Events without an actor say nothing about who caused them: give such a step "during" as well, so a
@@ -23,10 +26,12 @@ extends RefCounted
 var id := ""
 var title := ""
 var steps: Array = []
+var partner := false       # somebody fights back in this one
 var step := 0
 var count := 0
 var time := 0.0
 var _travel := 0.0
+var _armed := false        # focus and element steps: the player has been on the other side of the mark, so reaching it counts
 var _last := Vector3(INF, 0, 0)
 
 
@@ -37,6 +42,7 @@ static func from_def(d: Dictionary) -> LessonTracker:
 	l.id = d.id
 	l.title = d.title
 	l.steps = d.steps
+	l.partner = d.has("opponent")
 	return l
 
 
@@ -69,6 +75,21 @@ func tick(w: CombatWorld, player: ActorState, evs: Array[Dictionary]) -> String:
 	elif s.has("above"):
 		if player.grounded and player.pos.y >= float(s.above):
 			count += 1
+	elif s.has("focus_below"):
+		if player.focus >= float(s.focus_below):
+			_armed = true
+		elif _armed:
+			count += 1
+	elif s.has("focus_above"):
+		if player.focus < float(s.focus_above) * 0.5:
+			_armed = true
+		elif _armed and player.focus >= float(s.focus_above):
+			count += 1
+	elif s.has("element"):
+		if player.element != int(s.element):
+			_armed = true
+		elif _armed:
+			count += 1
 	elif s.has("steam"):
 		if player.action != null and (s.get("during", [player.action.id]) as Array).has(player.action.id):
 			for b in w.bodies:
@@ -87,6 +108,8 @@ func tick(w: CombatWorld, player: ActorState, evs: Array[Dictionary]) -> String:
 	count = 0
 	_travel = 0.0
 	_last = Vector3(INF, 0, 0)
+	# These two undo what the step before has asked for.
+	_armed = not done() and (steps[step].has("focus_above") or steps[step].has("element"))
 	return "done" if done() else "step"
 
 
@@ -120,7 +143,7 @@ func info() -> Dictionary:
 	var list: Array[Dictionary] = []
 	for i in steps.size():
 		list.append({"text": steps[i].text, "hint": steps[i].get("hint", ""), "done": i < step, "current": i == step,
-			"goal": int(steps[i].get("count", 1))})
+			"goal": int(steps[i].get("count", 1)), "gauge": String(steps[i].get("gauge", ""))})
 	return {"active": true, "id": id, "title": title, "step": step, "count": count, "goal": goal(), "done": done(), "steps": list}
 
 

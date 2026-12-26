@@ -40,7 +40,7 @@ func test_items_have_everything_a_menu_needs() -> void:
 	for l in TrainingPath.LESSONS:
 		check(seen.has(l.id), "lesson %s is on the path" % l.id)
 		for s: Dictionary in l.steps:
-			check(s.has("text") and s.has("hint") and (s.has("on") or s.has("travel") or s.has("above") or s.has("steam")), "%s: step '%s' can be read and detected" % [l.id, s.get("text", "")])
+			check(s.has("text") and s.has("hint") and (s.has("on") or ["travel", "above", "steam", "focus_below", "focus_above", "element"].any(func(k: String) -> bool: return s.has(k))), "%s: step '%s' can be read and detected" % [l.id, s.get("text", "")])
 
 
 func test_the_path_opens_step_by_step() -> void:
@@ -139,7 +139,7 @@ func test_trial_medals() -> void:
 const DRILLS := {
 	"les_move": ["run", "evade", "evade_stone"],
 	"les_guard": ["guard:0", "perfect"],
-	"les_earth": ["tap:0:9", "hold:0:0.9:9", "tech:0:0.7:9"],
+	"les_earth": ["tap:0:9", "hold:0:0.9:9", "tap:0:9", "drain", "wait", "tech:0:0.7:9", "swing:1", "back"],
 	"les_water": ["tap:1:3", "tech:1:0.9:9", "hold:1:1.0:9"],
 	"les_ice": ["hold:1:1.0:7", "boil", "guard:1"],
 	"les_fire": ["tap:2:3", "hold:2:0.8:3"],
@@ -338,6 +338,17 @@ func _drill(d: String) -> void:
 	var to := _goal() - p.pos
 	to.y = 0.0
 	match part[0]:
+		"drain", "swing":      # strikes whatever is left, and wherever the target is
+			if part[0] == "swing" and p.element != int(part[1]):
+				it.element_select = int(part[1])
+			elif p.action == null and _cool <= 0:
+				it.attack_pressed = true
+				it.attack_released = true
+				_cool = 24
+		"back":
+			it.element_select = 1 if p.element == 0 else 0
+		"wait":
+			pass
 		"run":
 			it.move = Vector3(sin(t * 0.03), 0, cos(t * 0.03))
 		"evade":

@@ -10,6 +10,7 @@ extends Control
 ## once; the result card has real buttons (touch, mouse, keyboard, gamepad).
 
 signal skip_pressed
+signal told_out                        # the line of tell() is over, by itself or for a touch
 signal next_pressed
 signal again_pressed
 signal menu_pressed
@@ -57,6 +58,7 @@ var _call_at := Vector2(0.06, 0.8)     # KO: baseline of the headline (share of 
 var _call_right := false
 var _told := ""                    # a line told over the court (tell()), and for how long already
 var _told_t := 0.0
+var _count := 0.0                  # count_down()
 
 
 func _init() -> void:
@@ -68,17 +70,40 @@ func _init() -> void:
 			grab_default_focus.call_deferred())
 
 
-const TOLD_S := 5.5
+const TOLD_WORD_S := 0.33          # tell(): how long a line stands ...
+const TOLD_FADE_S := 0.35          # ... between coming and going
+const TOLD_TAP_S := 0.5            # the tap that began the game does not take it away
 const ANSWER_LEAD_S := 0.4         # the player's answer begins this long before the camera leaves the rival ...
 const ANSWER_OUT_S := 0.8          # ... and is gone this long into the fight, which it never holds up
 const SAY_IN_S := 0.7              # result clock: first line, and the answer SAY_NEXT_S later
 const SAY_NEXT_S := 1.3
 
 
-## A line of the story over the open court. It is only read: play goes on under it.
+## A line of the story over the open court, alone on the screen (GameActivity.tell_opening). A touch takes it away.
 func tell(line: String) -> void:
 	_told = line
 	_told_t = 0.0
+
+
+func telling() -> bool:
+	return _told != ""
+
+
+func hush() -> void:
+	if _told != "":
+		_told = ""
+		told_out.emit()
+
+
+## Back from the menu into a fight: `left` (1 .. 0) of the moment in which the court still stands (Game.RESUME_S).
+func count_down(left: float) -> void:
+	_count = left
+	queue_redraw()
+
+
+## Seconds tell() takes for `line`.
+static func told_s(line: String) -> float:
+	return line.split(" ", false).size() * TOLD_WORD_S + TOLD_FADE_S * 2.0
 
 
 ## Once per rendered frame, from Hud.
@@ -95,8 +120,8 @@ func show_state(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> void:
 	# Most of a fight has nothing to say up here.
 	if _told != "":
 		_told_t += dt
-		if _told_t >= TOLD_S:
-			_told = ""
+		if _told_t >= told_s(_told):
+			hush()
 	var speaks: bool = _told != "" or (m.active and (m.phase != "fight" or m.headline != "" or not m.get("say", []).is_empty())) or (l.active and l.done) or t.active
 	if speaks or _spoke:
 		queue_redraw()
@@ -316,26 +341,43 @@ func grab_default_focus() -> void:
 # --- skipping the entrance --------------------------------------------------------------------
 
 func _input(e: InputEvent) -> void:
+	if offered(e):
+		get_viewport().set_input_as_handled()
+
+
+## A touch, click or key for whatever stands here. True = it is used up. While the touch controls are up they get every
+## touch first and ask here (TouchControls.first_look, through Hud).
+func offered(e: InputEvent) -> bool:
 	if not is_visible_in_tree():
-		return
+		return false
 	var done: bool = lesson_info.active and lesson_info.done
-	if not done and not (match_info.active and match_info.phase == "intro") and not terms_up():
-		return
+	if not telling() and not done and not (match_info.active and match_info.phase == "intro") and not terms_up():
+		return false
 	var tap: bool = (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION)
+	if telling():
+		if (tap or e.is_action_pressed("ui_accept")) and _told_t >= TOLD_TAP_S:
+			hush()
+			# The controls are back with it, and the same thumb is already on them.
+			if tap and touch != null and touch.is_visible_in_tree():
+				touch._input(e)
+				return e is InputEventScreenTouch
+		return false
 	if tap and done and not lesson_done_rect().grow(1.0 * _u).has_point(e.position):
-		return
+		return false
 	if tap or e.is_action_pressed("ui_accept"):
 		skip_pressed.emit()
-		if done:
-			get_viewport().set_input_as_handled()
+		return done
+	return false
 
 
 # --- drawing ------------------------------------------------------------------------------------
 
 func _draw() -> void:
 	if _told != "":
-		var a := smoothstep(0.4, 1.2, _told_t) * (1.0 - smoothstep(TOLD_S - 0.8, TOLD_S, _told_t))
+		var a := smoothstep(0.0, TOLD_FADE_S, _told_t) * (1.0 - smoothstep(told_s(_told) - TOLD_FADE_S, told_s(_told), _told_t))
 		Epilogue.caption(self, _told, "", UiStyle.BRONZE_HI, _speech_foot(), 78.0 * _u, _u, a)
+	if _count > 0.0:
+		_ready_call()
 	if match_info.active:
 		match String(match_info.phase):
 			"intro":
@@ -690,6 +732,17 @@ func _terms() -> void:
 	draw_string(UiStyle.body_font(), Vector2(x, y + cs * 0.95), how, HORIZONTAL_ALIGNMENT_CENTER, w, cs, Color(UiStyle.INK, 0.8 * a))
 	y += cs * 1.5
 	_countdown(r.get_center().x, y, clampf(left / maxf(trial_info.wait_s - GameActivity.HANDS_S, 0.01), 0.0, 1.0), a)
+
+
+## "READY" over a bar that runs out: small and high, so that the fight under it can be read.
+func _ready_call() -> void:
+	var u := _u
+	var fs := _fs(5.0)
+	var c := Vector2(_sr.get_center().x, _sr.position.y + _sr.size.y * 0.30)
+	var a := 1.0 if _reduced else smoothstep(0.0, 0.12, 1.0 - _count) * smoothstep(0.0, 0.08, _count)
+	UiArt.plate(self, Rect2(c.x - 24.0 * u, c.y - 5.6 * u, 48.0 * u, 9.6 * u), 0.72 * a)
+	UiStyle.text(self, UiStyle.display_font(true, 3), Vector2(c.x - 24.0 * u, c.y), "READY", fs, Color(UiStyle.INK, a), HORIZONTAL_ALIGNMENT_CENTER, 48.0 * u)
+	_countdown(c.x, c.y + 1.8 * u, _count, a)
 
 
 ## A short bar that runs out.

@@ -40,6 +40,8 @@ const EDGE_LOW := Color(0.20, 0.02, 0.015)   # dark madder: it darkens the edge,
 const EDGE_PERFECT := Color(1.0, 0.88, 0.60)
 ## Attacks from further away than this get no arrow.
 const THREAT_RANGE := 16.0
+signal lesson_line_tapped            # the folded lesson card is asked for again
+
 const KEYS: Array = [["WASD", "Move"], ["ARROWS", "Look"], ["J", "Attack"], ["K", "Guard"], ["SPACE", "Evade"],
 	["L", "Technique"], ["1-4", "Element"], ["TAB", "Target"], ["ESC", "Pause"]]
 
@@ -113,7 +115,6 @@ var _banner_t := 0.0:
 		_lay_ok = false
 var _mastered_t := 0.0
 var _challenge := {"done": false, "n": 0, "of": 0, "text": ""}    # challenge_text, parsed once when it changes
-var _cards_end := 0.0
 var _challenge_pop := 0.0
 var _alpha := 0.55
 var _calm := 0.0
@@ -192,7 +193,7 @@ func objective_text() -> String:
 ## Duels name themselves, trials state their terms before they start and lessons have their card: only a drill needs the
 ## banner. A trial keeps the reminder.
 func banner_visible() -> bool:
-	return _banner_t > 0.0 and not banner_blocked and not _own_words() and not trial_info.active
+	return _banner_t > 0.0 and not banner_blocked and not _own_words() and not trial_info.active and not match_hud.telling()
 
 
 func _own_words() -> bool:
@@ -203,7 +204,7 @@ func _own_words() -> bool:
 ## that it is done, or "Fight" and "Go" have the top of the screen.
 func bars_visible() -> bool:
 	return not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
-		and not (lesson_info.active and lesson_info.done)
+		and not (lesson_info.active and lesson_info.done) and not match_hud.telling()
 
 
 ## The state of play for this frame.
@@ -277,6 +278,26 @@ static func hud_unit(vp: Viewport) -> float:
 	return vp.get_visible_rect().size.y * 0.0092
 
 
+## Everything on this layer that can be touched. True = the event is used up here. The touch controls hand over every event
+## before they look at it themselves (TouchControls.first_look); without them it comes from the tree.
+func tapped(e: InputEvent) -> bool:
+	if not is_visible_in_tree():
+		return false
+	if match_hud.offered(e):
+		return true
+	if bars_visible() and lesson_card.tapped(e, _lesson_r, _u):
+		lesson_line_tapped.emit()
+		return e is InputEventMouseButton
+	return false
+
+
+func _input(e: InputEvent) -> void:
+	if (e is InputEventMouseButton or e is InputEventScreenTouch) and bars_visible() and is_visible_in_tree() and lesson_card.tapped(e, _lesson_r, _u):
+		lesson_line_tapped.emit()
+		if e is InputEventMouseButton:
+			get_viewport().set_input_as_handled()
+
+
 # --- per frame ---------------------------------------------------------------------------------
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -313,9 +334,13 @@ func _process(dt: float) -> void:
 			_follow(t, dt)
 	_alpha = lerpf(_alpha, 0.62 if _calm > 2.5 else 1.0, 1.0 - exp(-6.0 * dt))
 	if touch != null:
-		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps aside.
-		var l := touch.get_layout()
-		touch.ghost_veiled = lesson_info.active and lesson_info.done or _cards_end > l.stick_ghost.y - l.stick_radius + 1.5 * _u
+		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps down.
+		_layout()
+		var low := _end if banner_blocked or banner_visible() or _lesson_r.has_area() else 0.0
+		if _toast_t > 0.0:
+			low = maxf(low, toast_rect().end.y)
+		touch.ghost_top = low + 0.8 * _u if low > 0.0 else 0.0
+		touch.ghost_veiled = lesson_info.active and lesson_info.done
 	_lay_ok = false
 	queue_redraw()
 
@@ -394,7 +419,6 @@ func _draw() -> void:
 		_banner()
 	elif not banner_blocked:
 		_reminder(below)
-	_cards_end = column_end() if banner_blocked or banner_visible() or _lesson_r.has_area() else 0.0
 	_toast_card()
 	below = column_end()
 	_feedback(p)
@@ -639,6 +663,8 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var bx := x + 1.9 * u
 	var w := vr.end.x - bx
 	var hy := o.y + 0.9 * u
+	if gauge() == "focus":
+		_gauge_glow(Rect2(bx, hy + 3.5 * u, w * 0.80, 0.95 * u), Vector2(x, hy + 3.5 * u + 0.475 * u), UiStyle.FOCUS)
 	var hcol := UiStyle.HEALTH.lerp(UiStyle.DANGER, _low_a)
 	var beat := _low_a * _pulse(7.0)
 	_icon(UiStyle.Glyph.HEALTH, Vector2(x, hy + BAR_MM * u * 0.5), (1.12 + 0.18 * beat) * u, Color(hcol, maxf(a, _low_a)))
@@ -716,7 +742,26 @@ func _rival(t: ActorState) -> void:
 	_bar(Rect2(rr.position.x, hy, rr.size.x, 1.35 * u), t.health / Sim.HEALTH_MAX, float(_trail.get(t.id, t.health)) / Sim.HEALTH_MAX, UiStyle.RIVAL_HEALTH, 1.0)
 	var bf := t.balance / Sim.BALANCE_MAX
 	var bw := rr.size.x * 0.74
+	if gauge() == "balance":
+		_gauge_glow(Rect2(cx - bw * 0.5, hy + 2.3 * u, bw, 0.62 * u), Vector2.INF, UiStyle.BALANCE)
 	_bar(Rect2(cx - bw * 0.5, hy + 2.3 * u, bw, 0.62 * u), bf, 0.0, UiStyle.WARN if bf < 0.35 else UiStyle.BALANCE, 0.95)
+
+
+## The gauge the lesson step is about ("focus", "balance"), or "".
+func gauge() -> String:
+	if not lesson_info.active or lesson_info.done or int(lesson_info.step) >= lesson_info.steps.size():
+		return ""
+	return String(lesson_info.steps[lesson_info.step].get("gauge", ""))
+
+
+## Light behind a gauge and its icon while a lesson speaks of it.
+func _gauge_glow(r: Rect2, icon_at: Vector2, col: Color) -> void:
+	var k := _pulse(4.2)
+	var light := col.lightened(0.45)
+	UiArt.fill(self, r.grow((0.75 + 0.35 * k) * _u), Color(light, 0.16 + 0.22 * k))
+	UiArt.fill(self, r.grow(0.38 * _u), Color(light, 0.45 + 0.5 * k))
+	if icon_at.is_finite():
+		UiArt.round_part(self, UiArt.GLOW, icon_at, 2.4 * _u, Color(light, 0.35 + 0.4 * k), 0.62)
 
 
 ## `n` diamonds from `at` onwards, `step` apart, the first `have` filled.
@@ -901,7 +946,6 @@ func _toast_card() -> void:
 	var fs := _fs(TOAST_MM)
 	var r := toast_rect()
 	_card(r, k)
-	_cards_end = r.end.y
 	draw_multiline_string(f, Vector2(r.position.x + 2.5 * u, r.position.y + 1.1 * u + f.get_ascent(fs)), _toast, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 5.0 * u + 1.0, fs, -1, Color(UiStyle.INK, k))
 
 

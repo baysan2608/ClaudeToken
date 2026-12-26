@@ -21,6 +21,7 @@ extends Node
 ##     screen: the brackets take its size), "target_aspect": float (its width / height), "target_label": String,
 ##   "rival_screen_pos": Vector2 or null, "rival_half": float (the locked opponent, whatever the marker frames: element
 ##     chips fade over either),
+##   "hidden_controls": int (1 << TouchLayout.Id of controls that are not there yet, see TaughtControls),
 ##   "focus": float (0..1, the gauge around the technique dial), "stunned": bool (dims what cannot act)
 
 signal paused_requested

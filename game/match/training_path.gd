@@ -8,7 +8,8 @@ extends RefCounted
 ## its own duel unlocks when the chapter's lessons are done. Trials are optional side work that
 ## unlocks techniques for the player's own kit.
 ##
-## Lesson steps are checked by LessonTracker (see there for the condition keys).
+## Lesson steps are checked by LessonTracker (see there for the condition keys). "gauge" names the gauge a step is about: it
+## glows meanwhile (Hud).
 
 const DUMMY_LINE := Vector3(0, 0, 1.0)
 
@@ -34,7 +35,7 @@ const LESSONS: Array[Dictionary] = [
 		"subtitle": "Move, evade, and step through an attack instead of away from it.",
 		"objective": "Keep moving. EVADE goes where the stick points.",
 		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 5)},
-		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6, "delay": 9.0},
+		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6},
 		"steps": [
 			{"text": "Run the court", "hint": "Push the stick all the way: small push walks, full push runs", "travel": 14.0},
 			{"text": "Evade twice", "hint": "Hold a direction and press EVADE", "on": "evade", "count": 2},
@@ -48,14 +49,19 @@ const LESSONS: Array[Dictionary] = [
 			{"text": "Block two stones", "hint": "Hold GUARD: with Earth selected a wall comes up in front of you", "on": "block", "count": 2},
 			{"text": "Perfect guard", "hint": "Let the stone come close, then tap GUARD at the last moment", "on": "perfect_deflect", "count": 1}]},
 	{"id": "les_earth", "group": "Lesson", "title": "Stone", "lesson_element": 0,
-		"subtitle": "Tap for speed, hold for weight, or pick up what is already lying there.",
+		"subtitle": "Tap for speed, hold for weight, or pick up what is already lying there. And what it costs.",
 		"objective": "EARTH: tap ATTACK, hold ATTACK, then use the technique",
 		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 6)},
 		"dummies": [Vector3(0, 0, -2)], "stones": [Vector3(1.6, 0, 4.2)],
 		"steps": [
 			{"text": "Hit the target with a stone", "hint": "Tap ATTACK", "on": "hit", "by": "attacker", "is": {"kind": "stone"}},
 			{"text": "Heave a boulder", "hint": "Hold ATTACK until the stone is overhead, then let go", "on": "launch", "is": {"heavy": true}},
-			{"text": "Seize a loose stone and throw it", "hint": "Hold the technique to lift, drag to aim, release to throw", "on": "control_won", "is": {"verb": "seize"}, "needs": {"stones": 1}}]},
+			{"text": "Knock the target down", "hint": "Its lower gauge is Balance. Keep hitting before it fills up again: empty, and it falls", "on": "stagger", "by": "attacker", "is": {"kind": "knockdown"}, "gauge": "balance"},
+			{"text": "Spend your Focus", "hint": "Every move is paid for with Focus. Keep throwing until the gauge warns you", "focus_below": 15.0, "gauge": "focus"},
+			{"text": "Let it come back", "hint": "Stand still for a moment. Focus returns when you pause", "focus_above": 60.0, "gauge": "focus"},
+			{"text": "Seize a loose stone and throw it", "hint": "Hold the technique to lift, drag to aim, release to throw", "on": "control_won", "is": {"verb": "seize"}, "needs": {"stones": 1}},
+			{"text": "Switch to Water and strike", "hint": "Choose WATER, then tap ATTACK", "on": "action", "is": {"move": "water_attack", "phase": "active"}, "needs": {"water": 1.0}},
+			{"text": "Switch back", "hint": "Choose EARTH. You can switch at any time, even in the middle of a fight", "element": 0}]},
 	{"id": "les_water", "group": "Lesson", "title": "Water", "lesson_element": 1,
 		"subtitle": "Water has to come from somewhere: the pool, a puddle, or the skin on your belt.",
 		"objective": "WATER: lash up close, draw from the pool, lance from afar",
@@ -104,7 +110,7 @@ const LESSONS: Array[Dictionary] = [
 		"objective": "AIR: push, turn a stone around, and leave the ground",
 		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 4)},
 		"dummies": [Vector3(0, 0, 0)],
-		"launcher": {"pos": Vector3(-4, 1.5, -9), "masses": [20.0], "interval": 2.8, "delay": 6.0},
+		"launcher": {"pos": Vector3(-4, 1.5, -9), "masses": [20.0], "interval": 2.8},
 		"steps": [
 			{"text": "Push the target", "hint": "Tap ATTACK for a palm push, hold it for a cyclone", "on": "hit", "by": "attacker", "is": {"kind": "air"}},
 			{"text": "Turn a stone around", "hint": "Tap ATTACK as the stone comes into reach: light stones become yours", "on": "deflect", "count": 1},

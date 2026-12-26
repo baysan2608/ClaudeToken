@@ -59,7 +59,8 @@ const TECHNIQUE_NAMES := {
 const LESSON_CONTROLS := {
 	"les_move": [[STICK, -1], [TouchLayout.Id.EVADE, -1], [TouchLayout.Id.EVADE, -1]],
 	"les_guard": [[TouchLayout.Id.GUARD, 0], [TouchLayout.Id.GUARD, 0]],
-	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.TECH, 0]],
+	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [NOTHING, -1],
+		[TouchLayout.Id.TECH, 0], [TouchLayout.Id.ATTACK, 1], [NOTHING, 0]],
 	"les_water": [[TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.TECH, 1], [TouchLayout.Id.ATTACK, 1]],
 	"les_ice": [[TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.TECH, 2], [TouchLayout.Id.GUARD, 1]],
 	"les_fire": [[TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 2]],
@@ -70,6 +71,7 @@ const LESSON_CONTROLS := {
 	"les_answers": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 1], [TouchLayout.Id.ATTACK, 2], [TouchLayout.Id.ATTACK, 3]],
 }
 const STICK := TouchControls.HL_STICK
+const NOTHING := TouchControls.HL_NONE
 
 ## Hints worded for the card: "lesson step" -> device -> text, "any" for all of them. The card is narrow and read in
 ## passing: two lines on a small phone. Footwork also teaches how to look around.
@@ -89,7 +91,7 @@ const HINTS := {
 ## step" for a hint, "lesson step title" for a step's short name, and a scenario id for an objective or a trial's "how".
 const TAP_HINTS := {
 	"les_guard 0": ["guard", "Tap GUARD: with Earth selected a wall comes up in front of you"],
-	"les_earth 2": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
+	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
 	"les_ice 1": ["tech", "Switch to FIRE and tap the technique by the ice"],
 	"les_ice 2": ["guard", "WATER, then tap GUARD: the shield boils off, not you"],

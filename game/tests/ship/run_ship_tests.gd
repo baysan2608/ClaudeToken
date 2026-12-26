@@ -131,6 +131,43 @@ func test_every_shader_has_its_material_for_the_baker() -> void:
 		_must(want.has(f) or f.begins_with("std_") and load(LaunchLoader.BAKE_DIR + f) is BaseMaterial3D, "%s belongs to no shader any more: %s" % [f, Assets.HOW])
 
 
+## A shader or a model met for the first time on a court stops the picture there. So the list knows all of them, in every light.
+func test_the_start_list_covers_every_court_and_light() -> void:
+	var title := CourtFiles.key_of(CourtFiles.court_of(GameActivity.ATTRACT_DUEL, GameSettings.new()))
+	_must(title == LaunchLoader.FIRST_COURT, "LaunchLoader.FIRST_COURT is where the demonstration is fought: " + title)
+	var g := _start()
+	await _there(g)
+	var held: PackedStringArray = LaunchLoader._list().get("shaders", [])
+	var first := LaunchLoader.list_files()
+	var keys: PackedStringArray = Assets.courts_and_lights()
+	_must(keys.size() >= 6, "courts and lights: %s" % keys)
+	for key in keys:
+		await Assets.show_court(g, key)
+		_must(g.court_key() == key, "%s stands (%s)" % [key, g.court_key()])
+		_must(g._warm_tier == 2 and g._warmed.has(key), "%s was warmed up behind the cover on its first visit" % key)
+		for s in Assets.court_shaders():
+			_must(held.has(s), "%s: the shader %s is not on the start list: %s" % [key, s, Assets.HOW])
+		var own := LaunchLoader.list_files(key)
+		_must(not own.is_empty(), "%s has its list" % key)
+		for f in Assets.court_files(g):
+			_must(first.has(f) or own.has(f), "%s: %s is not on its list: %s" % [key, f, Assets.HOW])
+	await _stop(g)
+
+
+func test_the_next_court_is_read_while_the_title_is_up() -> void:
+	var g := _start()
+	await _there(g)
+	_must(g.title.target == "les_move" and g.court_key() == LaunchLoader.FIRST_COURT, "Play leads to another court than the title shows")
+	_must(await _until(func() -> bool: return g.court_files.ready_for("les_move", g.settings), 600), "its files arrive by themselves")
+	var key := CourtFiles.key_of(CourtFiles.court_of("les_move", g.settings))
+	for f in LaunchLoader.list_files(key):
+		_must(ResourceLoader.has_cached(f), "%s is there" % f)
+	g.leave_title()
+	_must(await _until(func() -> bool: return g.title == null, 300) and g.court_key() == key, "Play leads there")
+	_must(g.court_files._held.is_empty(), "and nothing is held twice")
+	await _stop(g)
+
+
 func test_only_the_weights_of_the_tier_are_compiled() -> void:
 	for tier in 3:
 		var names: Array = Array(LaunchLoader.bake_files(tier)).map(func(f: String) -> String: return f.get_file().get_basename())
@@ -185,6 +222,7 @@ func test_launch_shows_the_title_before_there_is_a_court() -> void:
 	# What the start list is for: the court found everything ready. New files must be written into it.
 	var files: PackedStringArray = Assets.court_files(g)
 	var listed := LaunchLoader.list_files()
+	listed.append_array(LaunchLoader.list_files(CourtFiles.key_of(CourtFiles.court_of(g.title.target, g.settings))))      # read behind the title
 	var missing: Array = Array(files).filter(func(f: String) -> bool: return not listed.has(f))
 	_must(missing.size() <= files.size() / 10, "%d of %d files of the court are not on the start list (%s ...): %s" % [missing.size(), files.size(), missing.slice(0, 3), Assets.HOW])
 	for f in files:
@@ -204,8 +242,32 @@ func test_play_pressed_early_leads_straight_into_the_lesson() -> void:
 	_must(await _there(g), "the court comes")
 	_must(g.scenario_id == to and not g.activity.attract, "it is the court that was asked for (%s)" % g.scenario_id)
 	_must(await _until(func() -> bool: return g.title == null, 300), "and the title goes by itself")
-	_must(not g._paused and g.hub.controls_visible and g.coach != null, "into play")
+	_must(not g._paused and g.activity.telling and g.coach != null, "into play, with the opening line")
 	await _stop(g)
+
+
+func test_play_answers_at_once_while_the_court_is_loaded() -> void:
+	for wait: int in [1, 4, 30]:
+		var g := _start()
+		await _frames(wait)
+		if g.launch == null:
+			break
+		var go := g.title._buttons[0]
+		var pulses := Haptics.pulse_count
+		var had := g.settings.haptics
+		g.settings.haptics = true
+		Haptics._last_ms = -1000000
+		go.pressed.emit()
+		await _frames(1)
+		g.settings.haptics = had
+		_must(Haptics.pulse_count > pulses, "frame %d: a pulse" % wait)
+		go = g.title._buttons[0]
+		_must(go.text == "LOADING" and go.get_node_or_null("Loaded") != null, "frame %d: the button says so and has the line (%s)" % [wait, go.text])
+		_must(go.modulate.a == 1.0 and g.title._buttons.slice(1).all(func(b: Button) -> bool: return b.disabled and b.modulate.a < 0.5), "the others step back")
+		_must(g.launch == null or g.launch.quiet, "one line, not two")
+		_must(not g.body_views.pool.patient, "from now on nobody has time")
+		_must(await _until(func() -> bool: return g.title == null, 3000) and g.scenario_id == "les_move", "and it leads there")
+		await _stop(g)
 
 
 func test_menu_pages_open_while_the_court_is_loaded() -> void:

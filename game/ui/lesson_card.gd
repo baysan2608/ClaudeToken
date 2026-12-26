@@ -11,6 +11,11 @@ const TITLE_MM := UiStyle.T_CAPTION
 const STEP_MM := 3.1
 const HINT_MM := UiStyle.T_CAPTION
 const PAD := Vector2(2.4, 1.5)
+## A tap on the folded line opens it: the line is this much taller to a finger, and the finger stays about where it was (mm)
+## and not for long (s), because a thumb that comes down there may as well be after the stick.
+const TAP_GROW_MM := 2.2
+const TAP_SLACK_MM := 3.0
+const TAP_S := 0.35
 
 var info := {"active": false}
 var device := "touch"
@@ -20,12 +25,16 @@ var _key := ""
 var _step := 0
 var _tick := 0.0                   # > 0: the step before is still shown, ticked
 var _pop := 0.0
+var _finger := -1                  # came down on the folded line ...
+var _finger_at := Vector2.ZERO
+var _finger_t := 0.0               # ... this long ago
 
 
 func update(l: Dictionary, dt: float) -> void:
 	info = l
 	_tick = maxf(0.0, _tick - dt)
 	_pop = maxf(0.0, _pop - dt * 3.0)
+	_finger_t += dt
 	if not l.active:
 		_key = ""
 		return
@@ -55,6 +64,28 @@ func ticked() -> bool:
 
 func folded() -> bool:
 	return ticked() or not info.get("reading", false)
+
+
+## True when `e` completes a tap on the folded line `r`. A touch is only watched, never kept from the controls under it.
+func tapped(e: InputEvent, r: Rect2, u: float) -> bool:
+	if not visible() or not folded() or ticked() or not r.has_area():
+		_finger = -1
+		return false
+	var box := r.grow(TAP_GROW_MM * u)
+	if e is InputEventMouseButton:
+		return e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION and r.has_point(e.position)
+	if not e is InputEventScreenTouch:
+		return false
+	if e.pressed:
+		if box.has_point(e.position):
+			_finger = e.index
+			_finger_at = e.position
+			_finger_t = 0.0
+		return false
+	if e.index != _finger:
+		return false
+	_finger = -1
+	return not e.canceled and _finger_t <= TAP_S and e.position.distance_to(_finger_at) <= TAP_SLACK_MM * u
 
 
 ## Size of the folded line, no wider than `room`.

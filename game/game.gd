@@ -15,6 +15,7 @@ const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Colo
 const DUMMY_REVIVE_S := 2.0   # a downed practice target stays down this long, then stands at full health
 const ATTRACT_SFX := 0.35     # effects volume behind the title, share of the setting
 const KO_RESET_S := 2.5       # a downed player or rival: the knockdown plays, then the round resets
+const RESUME_S := 0.8         # back from the menu into a running fight: the court stands this long, the controls are live
 ## Automatic quality, the way back up (_step_quality_up), in seconds of play.
 const Q_STEADY_MS := 17.6     # p95 of a display that never misses its 60 Hz
 const Q_WAIT_S := 90.0        # steady this long before the first attempt; doubled after each one that failed
@@ -58,6 +59,7 @@ var _asked_id := ""          # what load_scenario was asked for; a rival level o
 var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 var _seed := 1
 var _paused := false
+var _count := 0.0            # > 0: the court still stands after the menu closed (RESUME_S)
 var quality := 2             # 2 high, 1 medium, 0 low
 var _auto_quality := true
 var _q_timer := 0.0
@@ -73,13 +75,20 @@ var _q_steady := 0.0
 var _q_wait := Q_WAIT_S
 var _q_played := 0.0
 var _q_up_at := -1.0         # _q_played at the last step up, -1 = none open
-var _q_warm := -1            # the tier whose pipelines are compiled, -1 = launch
+var _warmed := {}            # "arena/theme" -> true: their pipelines are compiled for the tier of now (_warm_tier)
+var _warm_tier := -1
+var _shaders: Array[Resource] = []   # every court's, held by one material each: a shader let go takes its pipelines with it
 var _no_input := InputFrame.new()
 var _menu_due := false       # interrupted while the title handed over: open the menu once the court is there
 var _down := {}              # actor id -> seconds spent at 0 HP
 var dev: DevTools            # test / tuning tools (docs/DEV_TOOLS.md)
 var launch: LaunchLoader = null      # while the court is still being loaded behind the title
 var _launch_to := ""                 # what the player asked for meanwhile
+var _was_over := false
+var _taught_step := -1               # the lesson step _hidden_mask is for
+var _hidden_mask := 0
+var _taught_new := false
+var court_files: CourtFiles          # reads the next court's files while this one is on the screen
 
 ## A normal start shows the title first and loads the court behind it. A tool or a test that builds the game by hand has everything
 ## there when _ready returns, unless it asks for the real thing with this switch: null = by itself, else true or false.
@@ -112,6 +121,8 @@ func _ready() -> void:
 		audio.enabled = false         # reads all its sounds when it enters the tree: _launch()
 	else:
 		add_child(audio)
+	court_files = CourtFiles.new()
+	add_child(court_files)
 	arena_view = ArenaView.new()
 	add_child(arena_view)
 	body_views = BodyViews.new()
@@ -140,7 +151,10 @@ func _ready() -> void:
 	UiScale.read_args()
 	hud.touch = hub.touch
 	hub.target_marker.hud = hud
+	hub.touch.first_look = hud.tapped
+	hud.lesson_line_tapped.connect(func() -> void: activity.show_card())
 	hud.match_hud.skip_pressed.connect(func() -> void: activity.skip())
+	hud.match_hud.told_out.connect(func() -> void: activity.told_out(self))
 	hud.match_hud.next_pressed.connect(func() -> void: activity.leave(self, true))
 	hud.match_hud.again_pressed.connect(func() -> void: activity.leave(self, false))
 	hud.match_hud.menu_pressed.connect(func() -> void: activity.leave_to_menu(self))
@@ -224,6 +238,12 @@ func _launch() -> void:
 	launch.mark("title")
 	launch.start(quality)
 	await launch.loaded
+	launch.settle()
+	var first := _launch_to if _launch_to != "" else (next_up() if settings.reduced_motion else "")
+	if first != "":
+		court_files.want(first, settings)
+		if not court_files.ready_for(first, settings):
+			await court_files.arrived
 	add_child(audio)
 	move_child(audio, 0)
 	audio.enabled = true
@@ -249,7 +269,7 @@ func _launch() -> void:
 		dev = DevTools.attach(self)
 	else:
 		hub.settings_panel.dev_requested.connect(_first_dev_request, CONNECT_ONE_SHOT)
-	body_views.pool.patient = true
+	body_views.pool.patient = _launch_to == ""
 	_warm_up()
 	_add_coach()
 	refresh_hud()
@@ -261,8 +281,10 @@ func _launch() -> void:
 	var m := launch.marks
 	print("[launch] title %d ms, shaders %d, files %d, court %d, playable %d (since the engine began; quality %d)"
 		% [m.title, m.shaders, m.loaded, m.court, m.ready, quality])
+	_shaders = launch.shaders_held()
 	launch.leave(settings.reduced_motion)
 	launch = null
+	_fetch_next()
 	if _launch_to != "" and title and not title.is_leaving():
 		var to := _launch_to
 		_launch_to = ""
@@ -277,6 +299,7 @@ func _first_dev_request() -> void:
 func load_scenario(id: String) -> void:
 	if not _keep_stage and world != null:
 		_step_quality_up()
+	_end_count()
 	FightSpeed.new_fight(id)
 	var place := settings.place_for(id)      # free practice: the chosen court and light
 	var r := Scenarios.build(id, progress, _seed, place.get("arena", ""))
@@ -293,6 +316,7 @@ func load_scenario(id: String) -> void:
 	_launch_i = 0
 	_launch_body = -1
 	_challenge_n = 0
+	_taught_step = -1
 	_down.clear()
 	intents.clear()
 	if not _keep_stage:
@@ -348,8 +372,11 @@ func load_scenario(id: String) -> void:
 	_teach()
 	if autoplay:
 		autoplay.bind(self)
-	if not _keep_stage and _q_warm >= 0 and _q_warm != quality and not body_views.pool.warming:
-		_warm_up()
+	if not _keep_stage:
+		court_files.built(court_key())
+		# During the start _launch() does it.
+		if launch == null and _warm_tier >= 0 and (_warm_tier != quality or not _warmed.has(court_key())) and not body_views.pool.warming:
+			_warm_up()
 
 
 ## Next round of a duel: a fresh world on the same stage, no rebuilding of views.
@@ -418,13 +445,17 @@ func next_up() -> String:
 ## The next open item on the training path (what next_id in match_info, lesson_info, trial_info names).
 ## In a trial that is not finished: leaves it for the item after it.
 func next_activity() -> void:
+	load_scenario(_after_this())
+
+
+func _after_this() -> String:
 	var id := TrainingPath.next_after(progress, scenario_id)
 	if activity.duel != null and activity.duel.phase == "result":
 		if not activity.duel.won():
 			id = scenario_id
 		elif id == "":
 			id = activity.duel.next_id       # the path is walked: what the result card has announced
-	load_scenario(id if id != "" else scenario_id)
+	return id if id != "" else scenario_id
 
 
 ## The player's fighter in the colours of the Look page (also over a court that is kept).
@@ -507,10 +538,28 @@ func _apply_quality(playing: bool = false) -> void:
 
 
 ## Compiles every effect's shaders out of sight under the floor, so the first lava or lightning doesn't hitch or flash
-## unlit. The fight waits meanwhile.
+## unlit. The fight waits meanwhile. Every court and every light brings pipelines of its own, so each has its turn at its
+## first visit, and again after a change of quality.
 func _warm_up() -> void:
-	_q_warm = quality
+	if _warm_tier != quality:
+		if not _shaders.is_empty():
+			_shaders = LaunchLoader.materials(quality)
+		_warm_tier = quality
+		_warmed.clear()
+	_warmed[court_key()] = true
 	body_views.pool.prewarm(Vector3(0, -6, 0))
+
+
+## The court on the screen, "arena/theme".
+func court_key() -> String:
+	return "%s/%s" % [world.arena.id, arena_view.theme]
+
+
+## The title or a result card names what comes next: its court is read behind it.
+func _fetch_next() -> void:
+	var id := title.target if title != null else _after_this()
+	if world != null and CourtFiles.key_of(CourtFiles.court_of(id, settings)) != court_key():
+		court_files.want(id, settings)
 
 
 func _adapt_quality(dt: float) -> void:
@@ -632,6 +681,7 @@ func _on_pause() -> void:
 		return
 	if title:
 		_drop_title()                 # only its last fade is left
+	_end_count()
 	_update_overview()
 	_paused = true
 	refresh_hud()
@@ -669,6 +719,53 @@ func _resume() -> void:
 	get_tree().paused = false
 	hub.release_all()
 	FightSpeed.set_playing(not activity.attract)
+	if _in_danger():
+		_count = RESUME_S
+		activity.hit_stop.held = true      # the picture stands as on a heavy blow
+		hud.match_hud.count_down(1.0)
+
+
+## Something may hit the player at once: a round that is on, a rival or a launcher at work, an attack in the air.
+func _in_danger() -> bool:
+	if world == null or activity.attract or autoplay != null or player.health <= 0.0:
+		return false
+	if activity.duel != null:
+		return activity.duel.phase == "fight"
+	if activity.trial_rank > 0 or activity.trial_wait > 0.0:
+		return false
+	if hud.threatened():
+		return true
+	if activity.lesson != null:
+		return activity.under_fire() and not activity.explaining()
+	return opponent != null and opponent.health > 0.0 or not _launcher.is_empty()
+
+
+## The count after the menu is on: nothing is simulated, what is pressed is kept.
+func counting() -> bool:
+	return _count > 0.0
+
+
+## One tick of it. Returns true while the court still stands.
+func _count_tick(f: InputFrame) -> bool:
+	if _count <= 0.0:
+		return false
+	_count -= 1.0 / Engine.physics_ticks_per_second       # real time, whatever speed the fight is set to
+	if _count <= Sim.DT * 0.5:
+		_count = 0.0
+		hud.match_hud.count_down(0.0)
+		return false
+	hud.match_hud.count_down(_count / RESUME_S)
+	cam.add_input(f.cam_delta)
+	activity.hit_stop.keep(f)
+	return true
+
+
+## Another pause, or another court: the count and what was pressed in it are off.
+func _end_count() -> void:
+	if _count > 0.0:
+		_count = 0.0
+		activity.hit_stop.clear()
+		hud.match_hud.count_down(0.0)
 
 
 func _resume_and_close() -> void:
@@ -719,6 +816,8 @@ func _show_title() -> void:
 	title = TitleScreen.new()
 	title.settings = settings
 	title.retarget(next_up(), progress.items.is_empty() and progress.done.is_empty())
+	if launch == null:
+		_fetch_next()
 	title.live = activity.attract or launch != null and not settings.reduced_motion
 	title.note = UiText.SAVE_NOTE.get(progress.found, "")
 	if player != null:
@@ -748,8 +847,18 @@ func leave_title(id: String = "") -> void:
 	if title == null or title.is_leaving():
 		return
 	if launch != null:
+		if _launch_to != "":
+			return
 		_launch_to = id if id != "" else title.target
 		hub.settings_panel.close_panel()
+		launch.quiet = true
+		title.hold(_launch_to)
+		if body_views.pool.warming:
+			body_views.pool.hurry()
+		var was := Haptics.muted
+		Haptics.muted = false            # the demonstration may have begun behind the button
+		Haptics.play("light")
+		Haptics.muted = was
 		return
 	title.leave()
 	hub.settings_panel.close_panel()      # a page opened by the other finger at the same moment
@@ -781,8 +890,8 @@ func _begin_play(id: String) -> void:
 	refresh_hud()
 	hud.show_banner()
 	_teach()
-	if progress.items.is_empty() and progress.done.is_empty() and progress.tell_once("opening"):
-		hud.match_hud.tell(Story.text("opening"))
+	if activity.lesson != null and progress.items.is_empty() and progress.done.is_empty() and progress.tell_once("opening"):
+		activity.tell_opening(self)
 	if _menu_due:
 		_menu_due = false
 		open_menu()
@@ -896,6 +1005,8 @@ func _physics_process(_dt: float) -> void:
 	var f := hub.poll_frame() if not activity.attract else _no_input
 	if Probe.on:
 		Probe.lap(&"touch")
+	if _count_tick(f):
+		return
 	if activity.hit_stop.holding():
 		if autoplay == null:
 			cam.add_input(f.cam_delta)
@@ -1000,7 +1111,7 @@ func _ko_tick() -> bool:
 
 func _scenario_tick() -> void:
 	if not _launcher.is_empty():
-		_launch_t -= 0.0 if (coach and coach.holds_fire()) or activity.explaining() else Sim.DT
+		_launch_t -= 0.0 if (coach and coach.holds_fire()) or activity.explaining() or not activity.stones_due() else Sim.DT
 		var lb := world.get_body(_launch_body)
 		if lb != null and lb.controller >= 0:
 			# Seized off the plinth during the telegraph: it is the holder's stone now (free to
@@ -1101,6 +1212,12 @@ func _update_challenge_text() -> void:
 func _process(dt: float) -> void:
 	if world != null:
 		activity.update(self, dt)
+		if _was_over != activity.over():
+			_was_over = not _was_over
+			if _was_over and not activity.attract:
+				_fetch_next()
+	if launch != null and title != null:
+		title.loaded = launch.progress
 	FightSpeed.set_playing(not _paused and not activity.attract and (title == null or title.is_leaving()))
 	if Probe.on:
 		Probe.lap(&"hud")
@@ -1197,6 +1314,7 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 			unlocked.append(i)
 	var ctx := {"element": player.element, "unlocked_elements": unlocked, "tech_label": label,
 		"tech_available": ok, "holding": held != null, "focus": player.focus / Sim.FOCUS_MAX, "stunned": player.stun > 0.0}
+	ctx["hidden_controls"] = _hidden_controls()
 	ctx.merge(attack_ring_context(player))
 	ctx["tech_running"] = player.buffered == "tech" or (player.action != null and player.action.id.ends_with("_tech") and player.action.phase != ActionInst.P.RECOVERY)
 	var rival := TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT) if tgt != null else {"target_screen_pos": null}
@@ -1205,6 +1323,19 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	ctx.merge(marker)
 	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0)})
 	return ctx
+
+
+## The first lessons bring the touch controls one by one. What has been on the screen once stays.
+func _hidden_controls() -> int:
+	var step := activity.lesson.step if activity.lesson != null else 0
+	if step != _taught_step:
+		_taught_step = step
+		_hidden_mask = TaughtControls.hidden(progress, scenario_id, step)
+		_taught_new = _hidden_mask != 0
+	if _taught_new and hub.touch.is_visible_in_tree():
+		_taught_new = false
+		TaughtControls.note(progress, _hidden_mask)
+	return _hidden_mask
 
 
 ## The touch charge ring follows the sim, not the finger: "attack_charge" is the seconds since
