@@ -390,7 +390,7 @@ func _event(e: Dictionary) -> void:
 	var a: int = e.get("actor", -1)
 	match String(e.type):
 		"hit":
-			var big: bool = e.get("result", "") == "knockdown" or float(e.get("damage", 0.0)) >= 15.0
+			var big := Impact.big(e)
 			audio.play("hit_heavy" if big else "hit_light", _apos(a))
 			if e.get("kind", "") == "lava":
 				audio.play("lava_splat", _apos(a))

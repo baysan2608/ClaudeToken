@@ -52,7 +52,7 @@ func on_event(e: Dictionary) -> void:
 			add = IMPULSE["guard_break"]
 		else:
 			return
-	if type == "hit" and (e.get("result", "") == "knockdown" or float(e.get("damage", 0.0)) >= 15.0):
+	if type == "hit" and Impact.big(e):
 		add = 0.42
 	if type == "impact" and float(e.get("speed", 0.0)) < 3.0:
 		return

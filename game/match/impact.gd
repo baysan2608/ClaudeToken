@@ -11,6 +11,7 @@ const PERFECT := 0.9             # the best thing a player can do weighs like th
 const PERFECT_KNOCK := 0.55      # ... but the camera stands firm, as he does
 const REFUSE_GAP := 24           # ticks between two "no" cues: a hammered button ticks, it doesn't rattle
 
+static var _big_from := 0.0
 var _refused_at := -1000
 var _tick := 0
 
@@ -30,6 +31,40 @@ static func power(e: Dictionary) -> float:
 		"perfect_deflect", "lightning_redirect":
 			return PERFECT
 	return 0.0
+
+
+## Does this blow sound and look like a heavy one? The line runs half-way between the strongest tap and the weakest charged move
+## of the move table, so new numbers move it along; a knockdown is always above it.
+static func big(e: Dictionary) -> bool:
+	return power(e) >= big_from()
+
+
+static func big_from() -> float:
+	if _big_from <= 0.0:
+		var tap := 0.0
+		var charged := 1.0
+		for m: Array in blows():
+			var p := power({"type": "hit", "damage": m[2], "balance": m[3]})
+			if m[1]:
+				charged = minf(charged, p)
+			else:
+				tap = maxf(tap, p)
+		_big_from = (tap + charged) * 0.5
+	return _big_from
+
+
+## Every blow of the move table: [name, charged or a technique, damage, balance].
+static func blows() -> Array[Array]:
+	var out: Array[Array] = []
+	for id: String in Moves.BASE_DEFS:
+		var d: Dictionary = Moves.BASE_DEFS[id]
+		if d.has("damage"):
+			out.append([id, not id.ends_with("_attack"), d.damage, d.balance])
+		if d.has("heavy_damage"):
+			out.append([id + " charged", true, d.heavy_damage, d.heavy_balance])
+		if d.has("ice_damage"):
+			out.append([id + " ice", true, d.ice_damage, d.ice_balance])
+	return out
 
 
 ## Which way the struck body was pushed (flat), ZERO when unknown.

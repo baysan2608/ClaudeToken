@@ -7,6 +7,8 @@ extends RefCounted
 
 const MAX_FREEZE := 5
 const GAP := 14                  # ticks between freezes: flurries stay fluid
+const FROM := 0.2                # Impact.power below this is a brush: a splinter, a burn, spray
+const LEAST := 2                 # a clean blow you give or take holds this long at least: one tick can't be felt
 
 var strength := 1.0              # 0..1; 0 = off (also set to 0 for reduced motion)
 var held := false                # the current physics tick is held (GameActivity freezes the views)
@@ -26,7 +28,7 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 		if String(e.type) == "block":
 			continue
 		var mine: bool = int(e.get("actor", -1)) == player_id or int(e.get("attacker", -1)) == player_id
-		want = maxi(want, ticks(Impact.power(e) * (1.0 if mine else 0.7)))
+		want = maxi(want, ticks(Impact.power(e) * (1.0 if mine else 0.7)))      # a blow from FROM up: LEAST at least
 	if want > 0 and _cool <= 0 and _freeze <= 0:
 		_freeze = mini(MAX_FREEZE, int(round(want * strength)))
 		_cool = GAP
@@ -34,7 +36,7 @@ func feel(evs: Array[Dictionary], player_id: int) -> void:
 
 ## Ticks a contact of this strength (Impact.power) holds the world: nothing for a brush, MAX_FREEZE for the worst.
 static func ticks(power: float) -> int:
-	return clampi(int(round((power - 0.1) * 6.4)), 0, MAX_FREEZE) if power >= 0.28 else 0
+	return clampi(LEAST + int(round((power - 0.24) * 4.4)), LEAST, MAX_FREEZE) if power >= FROM else 0
 
 
 func clear() -> void:
