@@ -101,7 +101,7 @@ than the disc, or its shadows would cross the whole yard. If you change the sky'
 `arena_map.gd` changes, the hash no longer matches and the view falls back to plain textured boxes that match collision,
 so cover is never drawn where it does not exist. After a deliberate change, rebuild the court and put the signature that
 `build_court.sh` writes into `build/scratch/arena_<id>.json` in `DRESSED`. `ArenaView.LOOKS` holds what differs between arenas in
-one theme (by shader kind, or for one surface as `"@name"`): the yard has its own paving; the cistern has a darker, greener basin, growth at the water line, and an old water line about 1 m up its walls (`tide`).
+one theme (by shader kind, or for one surface as `"@name"`): the yard has its own paving, and greyer, darker walls and tile racks up to head height, so Ember and her clothes stand out before them; the cistern has a darker, greener basin, growth at the water line, and an old water line about 1 m up its walls (`tide`).
 
 After changing sky colours, `ambient`, `ambient_tint` or `sky_share` of a theme, run `python tools/textures/fit_ambient.py` and paste the
 `"amb"` line it prints into `THEMES`: the shaders take their ambient light from those four colours, not from the sky.
@@ -212,7 +212,16 @@ surface and fails above 1 %; what remains is on hidden contact faces between blo
 as grain on the niche backs; a softer edge is not worth it.
 
 **Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
-`sky_share`) and `shadow_fill`, light scattered inside the court. Dusk target: shaded paving about 0.05-0.08 linear in the frame.
+`sky_share`) and `shadow_fill`, light scattered inside the court. At dusk the sun is worth about 3.5 times the shade on the paving (morning 4.3), and the lanterns
+make visible warm pools (`lamp_power`, `lamp_spread`). Dark clothes in the shade are carried by the fighters' own rim and lift (docs/ART_DIRECTION.md), not by a brighter shade.
+
+**Cover that gives way.** Walls and pillars lower than `CameraRig.LOW_COVER` (2.3 m) do not stop the camera's boom; it looks over them. What then stands between the
+lens and the player fades in a dither pattern. Only these pieces may: `_cut_covers` cuts them out of the merged court mesh once a session and gives them the
+`*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
+because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
+
+**Changing courts.** `directional_shadow_atlas_set_size` and `directional_soft_shadow_filter_set_quality` throw away every compiled pipeline, even when told the same
+value again. `_shadow_tier` remembers what was said last; call them nowhere else.
 
 **Cheap light.** The environment shaders do their own ambient, fog and highlight. Ambient is a first-order fit of the theme's sky (four
 colours), fog and lamp light are computed per vertex, and the highlight is one short formula. Only bronze still reads the sky cubemap.

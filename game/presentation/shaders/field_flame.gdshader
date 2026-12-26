@@ -34,8 +34,8 @@ void vertex() {
 		float flip = seed > 0.5 ? -1.0 : 1.0;
 		vp.xy += (up * (c.y + 0.12) * st + vec2(up.y, -up.x) * c.x * flip / sqrt(st)) * size * 2.0;
 		v_uv = vec2(c.x * 2.0, c.y + 0.5);
-		float near = smoothstep(0.35, 1.2, -vp.z);
-		v_k = vec4(COLOR.a, MODEL_MATRIX[2].z, seed, smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.62, 1.0, k)) * near);
+		float near = smoothstep(1.4, 3.4, -vp.z);        // a lick that flies past the lens must not fill the picture
+		v_k = vec4(COLOR.a, MODEL_MATRIX[2].z, seed, smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.70, 1.0, k)) * near);
 		v_life = vec3(k, age, COLOR.r);
 		VERTEX = vp;
 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
@@ -59,6 +59,9 @@ void fragment() {
 	float heat = smoothstep(0.02, 0.85, m) * mix(1.0, 0.66, y) * mix(1.0, 0.58, smoothstep(0.35, 1.0, v_life.x));      // dies by getting darker, not by falling to pieces
 	float core = smoothstep(0.55, 0.95, heat) * (1.0 - smoothstep(0.45, 0.75, v_life.x)) * v_life.z;
 	vec3 fire = vfx_blackbody(0.36 + 0.42 * smoothstep(0.0, 0.90, heat) + 0.18 * core);
+	float ash = smoothstep(0.48, 0.85, v_life.x);           // the last third is a wisp of smoke with an ember in it, not a pale red ghost
+	fire = mix(fire, vec3(0.050, 0.038, 0.032) * expo, ash * (1.0 - 0.7 * heat));
+	cover *= 1.0 - 0.45 * ash;
 	float soot = smoothstep(0.02, 0.45, thick * 0.9 + (gas - 0.5) - 0.25) * v_k.y * smoothstep(0.20, 0.60, v_life.x) * 0.55 * (1.0 - cover);
 	ALBEDO = (fire * cover * 0.92 * v_k.x + vec3(0.050, 0.038, 0.032) * expo * soot) * v_k.w;
 	ALPHA = clamp(cover * 0.92 + soot, 0.0, 1.0) * v_k.w;

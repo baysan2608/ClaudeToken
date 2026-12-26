@@ -17,6 +17,8 @@ CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWa
 * **VfxFields** holds every particle of the game in seven MultiMeshes. A particle is written once at spawn; its whole flight
   (drag, gravity, bounces, spin, fade) is evaluated in the vertex shader from one `now` uniform. Running particles cost no CPU,
   spawning allocates no objects, and a busy fight adds at most seven draw calls. Rings overwrite the oldest particle.
+* **StoneSpots** (`fields.spots`): the contact shadows of all loose stones, one MultiMesh, one draw. A `StoneView` below a `VfxPool` keeps its own
+  spot (`put`, `drop`): dark and small at rest, wider and fainter as it rises, gone at 1.7 m; a stone that glows casts next to none.
 * **VfxLight**: effects ask for light with `drive()`, `VfxLight.arbitrate` lights the best three. Nothing else may add an omni.
 * **VfxPool** (`body_views.pool`): `get_fx(key)`, `release`, `release_all`, `register`, `set_cap`, `get_stats`, `prewarm(at)`, `fields`,
   `clear_fields()`, signal `warmed` and flag `warming`. One-shots release themselves; persistent views are released by their owner.
@@ -32,6 +34,8 @@ intensity**:
   the body and smoke gathers at the head, so the outline also holds against a bright background. A test checks the blend modes.
 * The storm theme is exposed 1.4 times brighter. `VfxFields` reads the scene's exposure and passes it to `VfxMaterials.set_exposure()` (uniform
   `expo` in every self-lit shader) and `VfxLight.scene_scale`, so a flame has the same colour in both.
+* `VfxMaterials.set_court()` hands every effect the look of the court it lies in (`ArenaView._lend_look`): the sky and walls a puddle mirrors, the light
+  from everywhere, the tint of loose rock and of the rubble on this floor. Values per court: `ArenaView.ROCK`. Materials made later get them too.
 * `VfxLight` falls off gently (`omni_attenuation` 0.75) and a jet's lamp stays 0.9 m ahead of the hand: a fighter close by is tinted, not burnt out.
 * `VfxMaterials.flash_scale()` scales sudden light: 1; 0.55 with `GameSettings.reduced_motion`; 0.35 if a setting named `reduced_flashes` is ever added
   and true (it is read by name). Below 1, lightning neither flickers nor strokes twice. The warning before a strike is never dimmed.
@@ -40,17 +44,17 @@ intensity**:
 
 | what | class (pool key, cap) | notes |
 |---|---|---|
-| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, hostile, floor_y)` tumbles in flight, rolls without slipping, sways when held. It settles only on one of up to three broad faces found by `VfxMesh.rock_hull` (support at least 0.8 of the radius across, centre must climb 8 % to tip over); from 40 kg up on the steadiest of them (`VfxMesh.tipsy`: low centre, broad foot), bedded 9 % of its radius into the ground. A settled stone sleeps (`is_asleep()`) until it moves, is grabbed or its floor changes. `set_thermal(heat, melt)`: from about 12 % heat fissures light up cherry red, turn orange with the temperature while the skin between them darkens and then glows dull red itself; corners soften before the first melt, then the body sags and drips; `set_crust` skins it over again |
+| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, threat, floor_y)` tumbles in flight, rolls without slipping, sways when held. It settles only on one of up to three broad faces found by `VfxMesh.rock_hull` (support at least 0.8 of the radius across, centre must climb 8 % to tip over); from 40 kg up on the steadiest of them (`VfxMesh.tipsy`: low centre, broad foot), bedded 9 % of its radius into the ground. A settled stone sleeps (`is_asleep()`) until it moves, is grabbed or its floor changes. `set_thermal(heat, melt)`: from about 12 % heat fissures light up cherry red, turn orange with the temperature while the skin between them darkens and then glows dull red itself; corners soften before the first melt, then the body sags and drips; `set_crust` skins it over again |
 | Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: blunt, rounded front of three pillow lobes that always meets the floor, wandering banks, thick tail. `set_state(melt, crust, speed, heat)`: about 60 % of the front is open melt, a quarter still behind it; plates in between glow dull red from below and folds bow downstream. The simulation's melt and heat drive the closing; the drawn values may fall no faster than `SKIN_RATE` / `GLOW_RATE`, so a quenched flow skins over within a second and loses its last red about 2 s after. Embers, spatter, glowing-to-dark scorch, one lamp just ahead of the front, heat shimmer at quality 2 |
 | Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips, damage opens cracks, `burst()` = rubble and dust |
 | Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
 | Water guard | `WaterShieldView` (water_shield, 2) | a wave thrown up and held: crest of foam, two or three heavy folds sliding down, lower edge torn into strings of different length. Clear blue carried by the folds, thin enough to see the opponent through; `face(dir)`, `impact(at)` ripple |
 | Stream, whip | `WaterRibbonView` (water_ribbon, 4) | tube along the last 14 ticks, rope bulges, sheds droplets; `set_sheet(1)` for the whip |
 | Ice | `IceView` (ice, 6) | faceted spear or cluster, internal fracture planes, frost, `set_melt` |
-| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | irregular film: dark wet rim, sky reflection, freezes. Child `Mark`; kind "scorch" is written to the mark field |
+| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: from above the paving shows through, darkened; at a flat angle it is a mirror of the court's walls and sky, with a bright shore line, so it is easy to find. Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
 | Splash | `SplashFX` (splash, 4) | crown sheet whose foot runs out thin over the floor and whose wall tears into strings as it falls, droplets, ring, optional wet mark |
 | Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4 | puffs are ray-marched sprites relit by the scene's sun |
-| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | one connected body (`fire_jet.gdshader` on `VfxMesh.fire_tube()`, 936 triangles, one layer): noise-torn tongues, yellow only in the core near the hand, orange body, dark red rim; it shoots out in 90 ms, lets go of the hand and burns out from both ends. Around it a few procedural licks (`field_flame.gdshader`), dark smoke and embers. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
+| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | one connected body (`fire_jet.gdshader` on `VfxMesh.fire_tube()`, 936 triangles, one layer): noise-torn tongues with a soft edge, a yellow core until about three quarters of its life, orange body, dark red rim; it shoots out in 90 ms, lets go of the hand and dies by going dark and smoky, not by breaking into pieces. Around it three to six large licks with a core of their own (`field_flame.gdshader`), dark smoke and embers. Its lamp is (1.0, 0.55, 0.20): blue shade turns orange, not pink. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
 | Lightning | `LightningArcFX` (lightning_arc, 4) | one trunk, at most four short forks less than half as wide, broken afterimage, contact sparks; a dark blue sheath keeps it readable on sunlit stone. Hops of a conducted bolt are thinner and leave `web` marks on water / metal |
 | Aim line, strike warning | `ChargeAimFX` (charge_aim, 2) | crackling line that calms as the charge fills, and a corona at the hand whose arcs grow longer and denser until the strike |
 | Air | `AirPushFX` 3, `GlideTrailFX` 2 | one torn refraction front, bands of dust combed into filaments with a lit crest and a shaded belly, a bow wave of dust rolling over the floor in the direction of the blast, leaves of 6 to 8 cm and grit; aimed up it is an updraft: three rising bands of one helix, only the near side drawn, no front |
@@ -70,7 +74,10 @@ Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web spla
 
 `ImpactFX.block(pos, dir, strength, floor_y, element, guard)` takes the attack's element and what it met (`ARMS`, `WATER_GUARD`, `STONE_GUARD`).
 
-Hostile stones trail denser dust and carry a faint warm rim. Telegraph shapes (`FLASH` field) keep their full cap at every quality tier.
+Dust marks are dark in the middle and pale at the rim, so nothing brightens the floor where a stone touches it.
+
+A rival's stone is a dark body with a burning edge: `BodyViews._threat` is 0.5 while it is held, swells to 1 through the throw's startup, and stays 1 in
+flight. Its dust is pale around a dark core. Your own stones keep their plain colour. Telegraph shapes (`FLASH` field) keep their full cap at every quality tier.
 
 ### Keeping the opponent visible
 
@@ -181,6 +188,7 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
 * **`tests/vfx/vfx_stage.gd`: stills of single effects between the two fighters in the real court, by the real game camera** (usage in its header):
   `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/vfx_stage.gd -- --scenario=duel_ember --cues=flare_p@0.1+0.3,flare_r --out=/abs/dir [--theme=storm] [--quality=N] [--overdraw]`.
+  Cues for matter at rest: `rest`, `lift`, `threat` (a rival's stone held, about to go, flying), `puddle`, `puddle_r` (spilled at a ledge).
   Judge effects here and in `dev/duel_stills.gd`; the gallery below flatters them.
 * `tools/scripts/godot.sh --render --fixed-fps 30 --resolution 640x360 res://tests/vfx/vfx_gallery.tscn -- --out=/abs/dir [station ...] [--q=0|1|2]`
   writes one contact sheet per station: rock rockclose heat lava lavaclose water globe shield ice fire lightning air wall contacts marks steam fireblock.
@@ -188,6 +196,6 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 ## Known limitations
 
 * Chips and drops bounce on a flat floor at the height given at spawn; they do not see ledges or walls.
-* Marks are flat quads: they do not wrap over edges, and a patch across a ledge floats.
+* Marks and contact spots are flat quads: they do not wrap over edges, and one across a ledge floats. Puddles do end there.
 * Water refracts opaque geometry only. Two overlapping water effects do not see each other.
 * A globe swaps to the ice mesh once fully frozen; the swap is covered by frost and mist, not morphed.

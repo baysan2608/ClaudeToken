@@ -95,10 +95,10 @@ func _emit(o: Vector3, floor_y: float) -> void:
 		_splay(f, o, w)
 	var upward: bool = _dir.y > 0.7
 	if VfxMaterials.quality >= 1:       # dark smoke above and behind the head: the edge that reads against a bright court
-		for i in f.amount(5.0 * _intensity):
-			var p: Vector3 = o + _dir * _length * r.randf_range(0.35, 0.5 if upward else 0.9) + Vector3.UP * 0.12 * k
-			f.puff(VfxFields.SMOKE, p, _dir * 0.7 + Vector3.UP * 0.6, 0.16 * k, 0.58 * k, 0.8 if upward else 0.9 + 0.4 * r.randf(), Color(0.060, 0.050, 0.044), 0.34, 1.6, 0.35,
-				floor_y, r.randf_range(-0.5, 0.5), 0.14 + 0.12 * r.randf())
+		for i in f.amount(3.0 * _intensity):
+			var p: Vector3 = o + _dir * _length * (r.randf_range(0.35, 0.5) if upward else r.randf_range(0.5, 1.05)) + Vector3.UP * 0.22 * k
+			f.puff(VfxFields.SMOKE, p, _dir * 0.7 + Vector3.UP * 0.6, 0.18 * k, 0.60 * k, 0.8 if upward else 0.9 + 0.4 * r.randf(), Color(0.060, 0.050, 0.044), 0.36 if upward else 0.52, 1.6, 0.35,
+				floor_y, r.randf_range(-0.5, 0.5), 0.09 + 0.12 * r.randf())
 	# embers: slow and orange in a jab, thrown farther by the heavy release
 	for i in f.amount(8.0 + 10.0 * _intensity):
 		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or light else 3.2)

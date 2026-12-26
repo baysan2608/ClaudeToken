@@ -22,6 +22,12 @@ Adult athletes, about 7.5 heads, clear martial silhouette from 12 m away on a ph
 broad sash with two tails, tapered trousers, wrapped forearms and shins, split-sole shoes. Player indigo/ochre, rivals each own a
 silhouette and palette (outfit parts, not just recolours).
 
+**A rival must be found at a glance.** At 8 m the upper body is at least 12 L* lighter or darker than the 30 pixels on either side of it, in every court
+and light the rival fights in, on average over the places they stand in. Three means, no drawn outline: the palette (`Rivals`), the court behind them
+(`ArenaView.LOOKS`), and light from behind (`FighterView.LIT`, `LIT_RIVAL`: moon in the Kiln Yard, lamps in the storm, evening sky at dusk) that grows
+from 6 to 14 m, so close-ups stay natural. Measure with `dev/duel_stills.gd --read`. The palettes must also stay apart from every outfit of
+the player (`tests/ui/test_comfort.gd`).
+
 ## Motion
 Weight first: anticipation, contact, follow-through, settle. Feet stay planted, hips lead, cloth and hair arrive late. Input response is
 never delayed for animation; the pose may lag, the simulation may not.

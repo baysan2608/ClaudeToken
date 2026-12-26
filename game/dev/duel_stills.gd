@@ -6,12 +6,14 @@ extends SceneTree
 ## --event: also a still two frames after the first sim event of each of these types (hit, transform, merge, ...), up to the last --at.
 ## --read: measures how well the rival stands out instead of playing the duel. The two are put 8 m apart (--gap) at six places of the court, each is
 ## drawn with and without the rival, and the CIE lightness of the rival's upper body is compared with the 30 px on either side of it.
-## --theme=<light> for another light, --player: the player in the rival's place, --stone=<m>: also a hostile stone of that radius raised beside them.
+## --theme=<light> for another light, --player: the player in the rival's place, --stone=<m>: also a hostile stone of that radius raised beside them
+## (the darker half of its pixels, the brightest 15 %, and what is around it).
 ## Particles that live on the GPU have had no frames to move in: judge those in capture.sh. Prints draw calls, primitives and texture memory.
 
 var game: Game
 var out := "/tmp/stills"
 var _seen: Array[String] = []
+var _light := PackedFloat32Array()      # --read: lightness of every pixel of what was measured last
 
 
 func _initialize() -> void:
@@ -131,10 +133,8 @@ func _read(id: String) -> void:
 			await process_frame
 			for who: ActorState in [near, seen]:
 				game.fighters[who.id].render(who, 1.0, 1.0 / 60.0)
-		if stone != null:
-			var side := Vector3(-d.z, 0.0, d.x)
-			stone.global_position = Vector3.ZERO
-			stone.track(seen.pos + side * 1.25 + Vector3.UP * 1.5, Vector3.ZERO, false, true, 0.016, Vector3.INF, 1.0, seen.pos.y)
+			if stone != null:           # some frames long: its place is interpolated and the threat swells
+				stone.track(seen.pos + Vector3(-d.z, 0.0, d.x) * 1.25 + Vector3.UP * 1.5, Vector3.ZERO, false, true, 0.05, Vector3.INF, 1.0, seen.pos.y)
 		var nm := "%s_%s_%d" % [id, game.arena_view.theme, k + 1]
 		_still(nm)
 		var with := root.get_texture().get_image()
@@ -143,7 +143,11 @@ func _read(id: String) -> void:
 		sum += Vector3(row.x, row.y, absf(row.x - row.y)) / places.size()
 		if stone != null:
 			var st := _apart(with, stone, 1.0)
-			line += "   stone %.0f  around %.0f  apart %.0f" % [st.x, st.y, absf(st.x - st.y)]
+			_light.sort()
+			var half := Array(_light.slice(0, _light.size() / 2))
+			var rim := Array(_light.slice(int(_light.size() * 0.85)))
+			var add := func(x: float, y: float) -> float: return x + y
+			line += "   stone body %.0f  rim %.0f  around %.0f" % [half.reduce(add, 0.0) / maxi(half.size(), 1), rim.reduce(add, 0.0) / maxi(rim.size(), 1), st.y]
 		print("[read] ", line)
 	print("[read] %s %s  mean: body %.0f  around %.0f  apart %.0f" % [id, game.arena_view.theme, sum.x, sum.y, sum.z])
 
@@ -173,6 +177,7 @@ func _apart(with: Image, what: Node3D, part: float = 0.52) -> Vector2:
 			rows[y] = Vector2i(x0, x1)
 			top = mini(top, y)
 			bottom = maxi(bottom, y)
+	_light.clear()
 	var body := 0.0
 	var n := 0
 	var around := 0.0
@@ -189,6 +194,7 @@ func _apart(with: Image, what: Node3D, part: float = 0.52) -> Vector2:
 				m += 1
 			elif absf(c.r - c0.r) + absf(c.g - c0.g) + absf(c.b - c0.b) > 0.06:
 				body += _lightness(c)
+				_light.append(_lightness(c))
 				n += 1
 	return Vector2(body / maxi(n, 1), around / maxi(m, 1))
 

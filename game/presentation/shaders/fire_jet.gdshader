@@ -87,7 +87,7 @@ void fragment() {
 	float smoke = smoothstep(0.45, 1.0, burn) * (1.0 - heat);
 	col = mix(col, vec3(0.045, 0.030, 0.024) * expo, smoke * 0.8);
 	float al = body * mix(0.93, 0.55, smoothstep(0.55, 1.0, burn));
-	al *= smoothstep(0.25, 0.8, -VERTEX.z) * (1.0 - smoothstep(0.72, 1.0, burn));
+	al *= smoothstep(0.7, 2.2, -VERTEX.z) * (1.0 - smoothstep(0.72, 1.0, burn));
 	ALBEDO = col * bright * al;
 	ALPHA = al;
 }
