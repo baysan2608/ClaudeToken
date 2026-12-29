@@ -532,6 +532,139 @@ def shepard(L, f0=27.5, noct=10, center=500.0, sigma=1.1, harm=((1, 1.0),)):
     return y
 
 
+# --- the four elements as they arise in nature (docs/AUDIO.md, "How the elements are made") ---------
+
+
+def bubbles(r, n, times, lo, hi, slope=2.0, rise=0.10, shallow=0.35, loud=1.0, wrap=False, out=None):
+    """Water sounds because air is caught in it: every bubble rings once. Radius lo..hi in mm, small ones far more often (power
+    law `slope`); pitch 3.26 m/s / radius (Minnaert); damping by heat and radiation; those near the surface chirp upward."""
+    out = np.zeros(n) if out is None else out
+    m = len(times)
+    if m == 0:
+        return out
+    u, k = r.random(m), 1.0 - slope
+    rad = (lo ** k + u * (hi ** k - lo ** k)) ** (1 / k) if abs(k) > 1e-6 else lo * (hi / lo) ** u
+    d = (130.0 / rad + 227.7 * rad ** -1.5) * r.uniform(1.0, 2.2, m)                                # neighbours damp each other: a crowd rings shorter than one
+    f0 = np.minimum(3260.0 / rad, 15000.0)
+    up = np.where(r.random(m) < shallow, r.uniform(0.3, 1.0, m), 0.0) * rise * d
+    a = (rad / hi) ** loud * (0.15 + 0.85 * r.random(m) ** 2)
+    ph = r.uniform(0, 0.6, m)
+    for i, tt in enumerate(times):
+        k = tarr(max(int(6.0 / d[i] * SR), 60))
+        ring = np.sin(TWO_PI * f0[i] * (k + 0.5 * up[i] * k * k) + ph[i]) * np.exp(-d[i] * k) * (1 - np.exp(-k * f0[i] * 2.0))
+        add_at(out, ring, int(tt * SR), a[i], wrap, check=False)
+    return out
+
+
+def drops(r, n, times, lo=1.1, hi=3.2, amp=1.0, wrap=False):
+    """A drop that falls into water: a tick as it lands and, 4 to 14 ms later, the one bubble it drags under, which chirps."""
+    out = np.zeros(n)
+    for tt in times:
+        a = amp * r.uniform(0.35, 1.0)
+        add_at(out, burst(r, 0.006, lo=3500, hi=12000, att=0.0001, tau=0.0008), int(tt * SR), 0.16 * a, wrap, check=False)
+        rad = r.uniform(lo, hi)
+        add_at(out, dsine(3260.0 / rad, 0.006 * rad ** 0.9, g=r.uniform(0.12, 0.45)), int((tt + r.uniform(0.004, 0.014)) * SR), a, wrap, check=False)
+    return out
+
+
+def slap(r, dur, size=1.0, bright=1.0):
+    """A sheet of water that hits something flat: the higher the band the sooner it is over; under it the air it traps."""
+    n = ns(dur)
+    out = np.zeros(n)
+    for lo, hi, tau, g in ((160 / size, 700 / size, 0.050 * size, 0.75), (650, 2200, 0.026 * size, 1.0), (2000, 6000, 0.013, 0.62 * bright), (5500, 13000, 0.006, 0.34 * bright)):
+        place(out, burst(r, 0.02, lo=lo, hi=hi, att=0.0012, tau=tau), 0.0, g, check=False)
+    place(out, dsine(3260.0 / (13.0 * size), 0.030 * size, g=0.25), 0.004, 1.0, check=False)
+    return out
+
+
+def flicker(r, n, depth, lo=8.0, hi=12.0, wrap=False):
+    """Level of a flame, 1 on average: it breathes 8 to 12 times a second and never evenly."""
+    x = snoise(r, n, lambda f: np.exp(-0.5 * ((f - 0.5 * (lo + hi)) / (0.5 * (hi - lo))) ** 2)) if wrap else fnoise(r, n, lo=lo, hi=hi)
+    slow = snoise(r, n, m_lp(3.0)) if wrap else fnoise(r, n, hi=3.0)
+    y = np.exp(depth * (np.clip(x, -2.2, 2.2) + 0.45 * np.clip(slow, -2, 2)))
+    return y / y.mean()
+
+
+def flame(r, n, wrap=False, depth=0.42, low=110.0):
+    """Burning gas: a roar that falls with pitch, whose level flickers; what is louder is also brighter."""
+    e = flicker(r, n, depth, wrap=wrap)
+    band = (lambda lo, hi: snoise(r, n, m_bp(lo, hi))) if wrap else (lambda lo, hi: fnoise(r, n, lo=lo, hi=hi))
+    return 1.0 * band(low, 380) * e + 0.62 * band(350, 1100) * e ** 1.5 + 0.26 * band(1000, 3200) * e ** 2.2 + 0.10 * band(3000, 9000) * e ** 3
+
+
+def snaps(r, n, times, wrap=False, lo=900, hi=5200):
+    """Wood and gas that crackle: at random, in small volleys, most of them faint and a few loud (power law)."""
+    out = np.zeros(n)
+    for tt in times:
+        a = min(0.10 * (1.0 - r.random()) ** -0.75, 1.0)
+        for k in range(1 + r.poisson(0.7)):
+            add_at(out, burst(r, 0.004, lo=1800, att=0.0001, tau=r.uniform(0.0004, 0.0012)), int((tt + 0.007 * k * r.uniform(0.6, 1.6)) * SR), a * 0.7 ** k, wrap, check=False)
+            add_at(out, dsine(float(np.exp(r.uniform(np.log(lo), np.log(hi)))), r.uniform(0.0008, 0.003), phase=r.uniform(0, 6)), int(tt * SR), 0.8 * a * 0.7 ** k, wrap, check=False)
+    return out
+
+
+def knock(r, kg, hard=1.0, dead=1.0):
+    """One stone struck by another: a handful of modes, uneven like no bell, lower with the cube root of the mass and dead within
+    a few swings; a hard contact is short and lets the high ones speak."""
+    base = 1500.0 * (4.0 / kg) ** (1 / 3) * r.uniform(0.93, 1.07)
+    ratio = np.array([1.0, 1.47, 2.09, 2.56, 3.39, 4.25, 5.6]) * r.uniform(0.95, 1.05, 7)
+    amps = np.array([0.7, 1.0, 0.85, 0.7, 0.55, 0.42, 0.3]) * r.uniform(0.6, 1.0, 7) * np.exp(-ratio / (4.0 * hard))
+    return modal(base * ratio, amps, 9.0 / (np.pi * base * ratio ** 0.8) / dead, dur=0.05, phase=r.uniform(0, 1.5))
+
+
+def rattle(r, n, times, kg_lo, kg_hi, wrap=False, slope=1.8, hard=1.0):
+    """Rubble: single small knocks, light ones often and heavy ones seldom, louder when heavier."""
+    out = np.zeros(n)
+    k = 1.0 - slope
+    for tt in times:
+        kg = (kg_lo ** k + r.random() * (kg_hi ** k - kg_lo ** k)) ** (1 / k)
+        a = (kg / kg_hi) ** 0.33 * r.uniform(0.3, 1.0)
+        add_at(out, knock(r, kg, hard), int(tt * SR), a, wrap, check=False)
+        add_at(out, burst(r, 0.004, lo=1500, hi=9000, att=0.0001, tau=0.0011), int(tt * SR), 0.55 * a, wrap, check=False)
+    return out
+
+
+def scrape(r, n, rate, lo, hi, wrap=False):
+    """Stone dragged over stone: it sticks and slips, `rate` times a second and unevenly, each slip a grain of its own."""
+    t, env = 0.0, np.zeros(n)
+    while t < n / SR:
+        t += r.gamma(2.2, 1.0 / (2.2 * rate))
+        tau = r.uniform(0.25, 0.8) / rate
+        k = tarr(int(5 * tau * SR))
+        add_at(env, (1 - np.exp(-k / 0.0006)) * np.exp(-k / tau), int(t * SR), r.random() ** 1.5 + 0.1, wrap, check=False)
+    env = 0.12 + env / np.percentile(env, 95)
+    x = snoise(r, n, m_bp(lo, hi)) + 0.35 * snoise(r, n, m_bp(hi, 3.2 * hi))
+    return x * env
+
+
+def vortices(r, n, speed, sizes, wrap=False, gust=0.10, q=4.5):
+    """Wind: air that sheds eddies behind what it passes sings at 0.2 * speed / width, so the pitch rises and falls with the speed
+    and the level with a power of it. speed: m/s over time; sizes: widths in m."""
+    g = snoise(r, n, m_lp(7.0)) if wrap else fnoise(r, n, hi=7.0)
+    u = np.maximum(np.asarray(speed) * np.exp(gust * np.clip(g, -2.5, 2.5)), 0.5)
+    out = np.zeros(n)
+    top = float(np.max(u))
+    for i, d in enumerate(sizes):
+        f = np.clip(0.2 * u / d, 60.0, 9000.0)
+        if wrap:
+            v = tv_loop(snoise(r, n, m_bp(60, 12000)), "bp", f, q) * loop_mod(r, n, 11, 0.35)
+        else:
+            v = tv_biquad(white(r, n), "bp", f, q) * np.exp(0.35 * np.clip(fnoise(r, n, hi=11), -2, 2))
+        out += norm_std(v) * r.uniform(0.7, 1.0) * 0.93 ** i
+    broad = snoise(r, n, mprod(m_bp(150, 2600), m_pow(-0.35))) if wrap else fnoise(r, n, lo=150, hi=2600)
+    return (norm_std(out) + 0.55 * broad) * (u / top) ** 2.2
+
+
+def leaves(r, n, times, wrap=False):
+    """Dry leaves in the wind: papery flutters, a few beats each."""
+    out = np.zeros(n)
+    for tt in times:
+        beat, a = r.uniform(0.009, 0.020), r.uniform(0.3, 1.0)
+        for k in range(r.integers(2, 6)):
+            add_at(out, burst(r, 0.008, lo=2600, hi=9500, att=0.0008, tau=0.0028), int((tt + k * beat * r.uniform(0.8, 1.2)) * SR), a * 0.8 ** k, wrap, check=False)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # MOVEMENT
 # ---------------------------------------------------------------------------
@@ -820,22 +953,21 @@ def body_slam(r):
      fade_out=0.05, variants=3, group="hit_stone")
 def hit_stone(r):
     n = ns(0.5)
-    b = vr(r, 430, 0.14)
-    out = mixn(n, (modal(b * np.array([1, 1.71, 2.62, 4.1]), [1.0, 0.8, 0.5, 0.3], [0.030, 0.022, 0.015, 0.009]), 0.9),
-               (burst(r, 0.08, lo=600, hi=3400, att=0.0003, tau=0.012), 1.0), (click(r, 0.002, lo=1500), 0.7),
-               (_debris(r, n, 0.05, 0.42, 24, 900, 4200, 0.0015, 0.006, 0.5, 1.4), 0.55))
-    return reverb(r, out, 0.18, 0.10, 5000)
+    kg = vr(r, 14.0, 0.3)
+    out = mixn(n, (knock(r, kg, dead=1.25), 0.9), (thump(0.1, 390, 210, 0.010, 0.024, drive=1.8), 0.75), (burst(r, 0.08, lo=600, hi=3400, att=0.0003, tau=0.012), 0.95), (click(r, 0.002, lo=1500), 0.65),
+               (rattle(r, n, 0.04 + np.sort(r.random(20) ** 1.4) * 0.38, 0.02, 0.5), 0.5))
+    place(out, knock(r, kg * 0.7), r.uniform(0.008, 0.014), 0.5)
+    return reverb(r, out, 0.18, 0.09, 5000)
 
 
 @sfx("hit_water", "combat", -16, 3, "Struck by water: a flat wet slap that opens downward, drops flung off it.", crest=16.0,
      fade_out=0.06, variants=3, group="hit_water")
 def hit_water(r):
     n = ns(0.55)
-    t = tarr(n)
-    slap = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, vr(r, 1700, 0.15)), (0.05, 850), (0.4, 420)], log=True), 1.2))
-    spray = fnoise(r, n, lo=3000, hi=9000) * ad(t, 0.012, 0.07)
-    dr = _bubbles(r, n, 0.02 + np.sort(r.random(34) ** 1.4) * 0.45, 800, 3600, 0.006, 0.018, 0.7, 0.8)
-    return mixn(n, (slap * ad(t, 0.0015, 0.045), 1.0), (spray, 0.12), (dr, 0.95), (thump(0.15, 340, 170, 0.015, 0.03, drive=1.4), 0.45))
+    dr = drops(r, n, 0.05 + np.sort(r.random(13) ** 1.3) * 0.42, 0.9, 2.8, 0.8)
+    crowd = bubbles(r, n, r.exponential(0.055, 260) + 0.002, 0.5, vr(r, 7.0, 0.15), 1.7, 0.10)
+    spray = bubbles(r, n, 0.004 + r.exponential(0.07, 420), 0.24, 0.8, 2.0, 0.0)
+    return mixn(n, (slap(r, 0.5, vr(r, 0.95, 0.08)), 1.0), (norm_std(crowd), 0.26), (norm_std(spray), 0.13), (dr, 0.55))
 
 
 @sfx("hit_ice", "combat", -16, 3, "Struck by ice: a glassy snap with splinters.", crest=18.0, fade_out=0.05, variants=3, group="hit_ice")
@@ -854,12 +986,11 @@ def hit_ice(r):
 def hit_fire(r):
     n = ns(0.6)
     t = tarr(n)
-    wall = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 400), (0.03, vr(r, 3600, 0.15)), (0.15, 1300), (0.6, 500)], log=True), 1.1))
-    wall *= ad(t, 0.012, 0.10) * (1 + 0.5 * fnoise(r, n, hi=26))
-    tk = np.zeros(n)
-    crackle(r, tk, 0.03 + np.sort(r.random(30) ** 1.2) * 0.5, 1400, 6000, 0.0008, 0.004, amp=0.9)
-    return mixn(n, (wall, 1.0), (thump(0.25, 230, 92, 0.03, 0.06, att=0.006, drive=2.2), 0.7), (tk, 0.55),
-                (fnoise(r, n, lo=2600, hi=7500) * ad(t, 0.02, 0.09), 0.22))
+    wall = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 400), (0.03, vr(r, 3200, 0.15)), (0.15, 1100), (0.6, 420)], log=True), 1.0))
+    wall *= ad(t, 0.012, 0.10)
+    lick = flame(r, n, depth=0.5) * ad(t, 0.03, 0.17)
+    return mixn(n, (wall, 0.85), (norm_std(lick), 0.45), (thump(0.25, 220, 92, 0.03, 0.06, att=0.006, drive=1.6), 0.6),
+                (snaps(r, n, 0.03 + np.sort(r.random(26) ** 1.2) * 0.5), 0.8))
 
 
 @sfx("hit_air", "combat", -16, 3, "Struck by wind: a hollow pop, like a sail filling, and the air rushing on past.", crest=15.0,
@@ -939,45 +1070,42 @@ def stone_launch(r):
     return reverb(r, out, 0.3, 0.12, 5000)
 
 
-def _impact(r, thump_f, ring_base, n_debris, debris_hi, shatter, dur=0.9):
+def _impact(r, kg, n_debris, shatter, dur=0.9):
     n = ns(dur)
-    out = mixn(n,
-               (click(r, 0.003, lo=1800), 0.75),
-               (burst(r, 0.12, lo=500, hi=5200, att=0.0004, tau=0.02), 0.85),
-               (thump(0.5, thump_f, thump_f * 0.41, 0.026, 0.10, drive=3.2), 0.55),
-               (thump(0.3, thump_f * 0.55, thump_f * 0.28, 0.03, 0.08, drive=2.2), 0.25),
-               (thump(0.2, thump_f * 2.0, thump_f * 1.2, 0.012, 0.045, drive=1.8), 0.9),
-               (burst(r, 0.2, lo=200, hi=1100, att=0.0008, tau=0.05), 0.6),
-               (_stone_ring(ring_base, 1.0, 0.4), 0.55),
-               (_debris(r, n, 0.03, 0.55, n_debris, 300, debris_hi, 0.002, 0.011, 0.55, 1.2), 0.55))
+    out = mixn(n, (click(r, 0.0022, lo=1800), 0.7), (burst(r, 0.12, lo=500, hi=4600, att=0.0003, tau=0.016), 0.8),
+               (thump(0.3, 210 * (20 / kg) ** 0.33, 88, 0.014, 0.05, drive=1.8), 0.85), (burst(r, 0.2, lo=130, hi=800, att=0.0008, tau=0.045), 0.65),
+               (rattle(r, n, 0.03 + np.sort(r.random(n_debris) ** 1.9) * 0.62, 0.02, 1.2), 0.55),
+               (fnoise(r, n, lo=900, hi=5200) * ad(tarr(n), 0.03, 0.10), 0.045))
+    for k, tt in enumerate((0.0, r.uniform(0.007, 0.012), r.uniform(0.022, 0.034))):                # it never lands on one point: two or three corners
+        place(out, knock(r, kg * r.uniform(0.7, 1.4)), tt, 0.95 * 0.6 ** k)
+        place(out, click(r, 0.0016, lo=1600), tt, 0.35 * 0.6 ** k)
     if shatter:
-        place(out, click(r, 0.003, lo=1200), 0.012, 0.5)
-        place(out, click(r, 0.003, lo=900), 0.031, 0.4)
-        place(out, burst(r, 0.12, lo=700, hi=4800, att=0.0004, tau=0.03), 0.014, 0.5)
-        place(out, burst(r, 0.3, lo=3200, att=0.01, tau=0.1), 0.02, 0.12)
-    return reverb(r, out, 0.4, 0.2, 5200)
+        for tt, g in ((0.012, 0.6), (0.031, 0.45), (0.055, 0.3)):
+            place(out, click(r, 0.003, lo=1000), tt, g)
+            place(out, knock(r, kg * 0.25, 1.4), tt, 0.7 * g)
+        place(out, burst(r, 0.12, lo=700, hi=4800, att=0.0004, tau=0.03), 0.014, 0.4)
+    return reverb(r, out, 0.4, 0.15, 5200)
 
 
 @sfx("stone_impact_1", "earth", -14, 4, "Boulder/stone hit: solid body thud, dead stone ring, a spray of debris.",
      crest=17.0, group="stone_impact")
 def stone_impact_1(r):
-    return _impact(r, 170, 520, 42, 2600, False)
+    return _impact(r, 24.0, 30, False)
 
 
 @sfx("stone_impact_2", "earth", -14, 4, "Stone hit, cracking/crumbling variant: split-crack, lower thump, more debris.",
      crest=17.0, group="stone_impact")
 def stone_impact_2(r):
-    return _impact(r, 128, 740, 105, 4600, True, 0.9)
+    return _impact(r, 30.0, 85, True, 0.9)
 
 
 @sfx("stone_impact_3", "earth", -14, 4, "Stone hit, dry variant: a flat slap of rock on rock, short, with a skittering chip.",
      crest=17.0, group="stone_impact")
 def stone_impact_3(r):
-    x = _impact(r, 148, 910, 60, 3400, False, 0.8)
-    chip = np.zeros(len(x))
-    for k, tt in enumerate((0.11, 0.19, 0.25, 0.295, 0.33)):
-        place(chip, modal([2100 * 1.05 ** k, 3370], [1.0, 0.5], [0.010, 0.006]), tt, 0.75 ** k, check=False)
-    return x + 0.35 * chip * np.max(np.abs(x))
+    x = _impact(r, 15.0, 40, False, 0.8)
+    for k, tt in enumerate((0.11, 0.19, 0.25, 0.295, 0.33)):                                       # one chip skips away
+        place(x, knock(r, 0.35), tt, 0.32 * 0.75 ** k, check=False)
+    return x
 
 
 @sfx("stone_roll_loop", "earth", -24, 2, "Boulder rolling: lumpy low rumble, gritty mids, pebble ticks (loop 2.0 s).",
@@ -1212,16 +1340,10 @@ def heat_draw_loop(r):
 def vent_heat(r):
     n = ns(0.88)
     t = tarr(n)
-    env = ad(t, 0.07, 0.27)
-    roar = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 2600), (0.12, 2400), (0.88, 600)], log=True), 0.7))
-    roar *= env * (1 + 0.4 * fnoise(r, n, hi=25))
-    low = fnoise(r, n, hi=420, order=2) * ad(t, 0.05, 0.3)
-    breath = fnoise(r, n, lo=2500, hi=8500) * ad(t, 0.04, 0.2)
-    tk = np.zeros(n)
-    crackle(r, tk, poisson(r, 0.8, 40, lambda x: 0.2 + 0.8 * np.exp(-(x - 0.15) / 0.3) if x > 0.12 else 0.0), 1400,
-            5200, 0.001, 0.004, amp=0.8)
-    out = mixn(n, (roar, 1.0), (low, 0.7), (breath, 0.28), (tk, 0.5))
-    place(out, thump(0.3, 78, 48, 0.04, 0.11, drive=2.6), 0.015, 0.75)
+    push = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 2500), (0.12, 2000), (0.88, 520)], log=True), 0.7)) * ad(t, 0.030, 0.17)
+    burn = norm_std(flame(r, n, depth=0.45)) * ad(t, 0.05, 0.27)
+    out = mixn(n, (push, 0.8), (burn, 0.75), (snaps(r, n, poisson(r, 0.8, 38, lambda x: np.exp(-x / 0.4))), 0.8))
+    place(out, thump(0.3, 84, 50, 0.04, 0.11, drive=2.0), 0.010, 0.75)
     return reverb(r, out, 0.3, 0.1, 4500)
 
 
@@ -1235,72 +1357,60 @@ def vent_heat(r):
 def water_draw_loop(r):
     L = 2.0
     n = ns(L)
-    flow = snoise(r, n, m_bp(350, 3600)) * loop_mod(r, n, 7, 0.35)
-    ph = r.uniform(0, TWO_PI)
-    sw = tv_loop(snoise(r, n, m_bp(150, 6000)), "bp", 1000 * 2 ** (1.0 * lfo(n, 2, ph)), 3.2)
-    times = []
-    while len(times) < 56:
-        tt = r.uniform(0, L)
-        if r.random() < 0.25 + 0.75 * (0.5 + 0.5 * np.sin(TWO_PI * 2 * tt / L + ph - 1.2)):
-            times.append(tt)
-    bub = _bubbles(r, n, np.array(times), 500, 2800, 0.012, 0.04, 0.7, 0.8, wrap=True)
-    low = snoise(r, n, m_bp(90, 450)) * loop_mod(r, n, 3, 0.4)
-    out = mixn(n, (flow, 0.6), (norm_std(sw), 0.45), (bub, 0.95), (low, 0.25))
-    return out * (0.8 + 0.2 * lfo(n, 4, ph + 0.4))
+    glug = np.concatenate([tt + np.sort(r.random(9)) * 0.085 for tt in strat(r, 11, L)])       # air rushes in where water leaves: in gulps
+    deep = bubbles(r, n, glug, 2.2, 10.0, 1.4, 0.16, 0.8, 0.45, wrap=True)
+    run = 0.5 + 0.5 * lfo(n, 2, r.uniform(0, 6))
+    t = r.uniform(0, L, 5200)
+    t = t[r.random(len(t)) < 0.35 + 0.65 * run[(t * SR).astype(int)]]
+    stream = bubbles(r, n, t, 0.45, 4.5, 2.1, 0.06, wrap=True)
+    foam = bubbles(r, n, strat(r, 4000, L), 0.22, 0.9, 2.0, 0.0, wrap=True)
+    fall = drops(r, n, strat(r, 17, L), 1.0, 2.6, 1.0, wrap=True)
+    wash = snoise(r, n, m_bp(260, 1500)) * loop_mod(r, n, 8, 0.5)
+    return mixn(n, (norm_std(deep), 0.55), (norm_std(stream), 0.70), (fall, 1.1), (wash, 0.20), (norm_std(foam), 0.20))
 
 
 @sfx("water_whip", "water", -18, 3, "Water lash: the wet crack on the strike itself, the sheet rushing out behind it, then droplet spray.",
      crest=17.0, fade_out=0.06, variants=3)
 def water_whip(r):
     n = ns(0.46)
+    t = tarr(n)
     cr = vr(r, 0.010, 0.3)
     out = np.zeros(n)
-    sheet = whoosh(r, 0.40, [(0, vr(r, 3600, 0.12)), (0.10, 2300), (0.40, 700)], q=1.9, body=0.15, air=0.1, env=front(ns(0.40), 0.012, 0.085, 0.25, 1.3, 2.2))
-    place(out, sheet, 0.0, 0.62, check=False)
-    place(out, click(r, 0.002, lo=2000), cr, 1.0)
-    place(out, burst(r, 0.12, lo=800, hi=8000, att=0.0003, tau=0.016), cr, 0.85)
-    place(out, dsine(2300, 0.012), cr, 0.3)
-    place(out, thump(0.1, 380, 190, 0.01, 0.03, drive=1.5), cr, 0.35)
-    place(out, burst(r, 0.3, lo=3200, hi=11000, att=0.003, tau=0.07), cr, 0.35)
-    dr = _bubbles(r, n, np.sort(r.uniform(cr + 0.01, 0.42, 16)), 1500, 5200, 0.006, 0.016, 0.5, 0.35)
-    return out + dr
+    place(out, slap(r, 0.3, 0.62, 1.7), cr, 1.0)
+    place(out, click(r, 0.0016, lo=2600), cr, 0.8)
+    torn = np.clip(1.0 + 0.9 * fnoise(r, n, hi=90), 0.05, None)                                  # the rope of water tears into drops as it flies
+    rope = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, vr(r, 2600, 0.12)), (0.09, 1700), (0.46, 620)], log=True), 1.2))
+    out += 0.42 * rope * torn * front(n, 0.010, 0.075, 0.22, 1.3, 2.2)
+    out += 0.26 * norm_std(bubbles(r, n, cr + r.exponential(0.075, 420), 0.32, 4.0, 1.9, 0.08))
+    out += drops(r, n, np.sort(r.uniform(cr + 0.07, 0.41, 9)), 0.8, 2.2, 0.55)
+    return out * np.clip((0.46 - t) / 0.02, 0, 1)
 
 
 @sfx("water_splash", "water", -16, 3, "Splash: bright noise burst that darkens, droplet/bubble scatter, watery body.",
      crest=15.0, fade_out=0.08, variants=3)
 def water_splash(r):
     n = ns(0.8)
-    t = tarr(n)
-    sp = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 8500), (0.15, 4200), (0.8, 900)], log=True), 0.8))
-    sp = sp * ad(t, 0.002, 0.17) * (1 + 0.4 * fnoise(r, n, hi=60))
-    times = np.sort(r.exponential(0.22, 70))
-    times = times[times < 0.7]
-    bub = _bubbles(r, n, times, 600, 3600, 0.01, 0.04, 0.65, 0.7)
-    out = mixn(n, (sp, 0.9), (bub, 0.6),
-               (thump(0.25, 210, 105, 0.02, 0.06, drive=1.4), 0.35),
-               (fnoise(r, n, lo=2500, hi=9000) * ad(t, 0.01, 0.22), 0.14),
-               (burst(r, 0.15, lo=200, hi=1500, att=0.002, tau=0.05), 0.4))
-    return reverb(r, out, 0.3, 0.12, 6500)
+    dive = bubbles(r, n, 0.012 + r.exponential(0.075, 150), 1.6, vr(r, 11.0, 0.12), 1.3, 0.14, 0.6)     # what the body drags under
+    crowd = bubbles(r, n, r.exponential(0.13, 900), 0.4, 3.5, 2.0, 0.08)
+    foam = bubbles(r, n, r.exponential(0.16, 1800), 0.22, 0.9, 2.0, 0.0)
+    fall = drops(r, n, 0.12 + np.sort(r.beta(1.6, 2.6, 26)) * 0.62, 0.9, 3.0, 0.75)
+    return reverb(r, mixn(n, (slap(r, 0.6, 1.15, 1.3), 1.0), (norm_std(dive), 0.24), (norm_std(crowd), 0.27), (norm_std(foam), 0.17), (fall, 0.75)), 0.3, 0.09, 6500)
 
 
-@sfx("water_shield_loop", "water", -26, 1, "Water barrier: smooth shimmering flow, glassy partials and liquid wobble "
+@sfx("water_shield_loop", "water", -26, 2, "A body of water held in the air: it sways and laps over itself and drips "
      "(loop 2.0 s).", loop=True, crest=11.0)
 def water_shield_loop(r):
     L = 2.0
     n = ns(L)
-    t = np.arange(n) / SR
     ph = r.uniform(0, TWO_PI)
-    flow = snoise(r, n, m_bp(220, 2600)) * loop_mod(r, n, 2.5, 0.3) * (0.8 + 0.2 * lfo(n, 1, ph))
-    wob = tv_loop(snoise(r, n, m_bp(200, 5000)), "bp", 700 * 2 ** (0.7 * lfo(n, 1, ph + 2.0)), 5.0) * 0.5
-    wob += tv_loop(snoise(r, n, m_bp(200, 6000)), "bp", 1500 * 2 ** (0.6 * lfo(n, 2, ph + 0.5)), 5.0) * 0.4
-    shim = np.zeros(n)
-    for f, c, a in ((587.5, 3, 1.0), (880.0, 5, 0.7), (1318.5, 4, 0.5), (1760.0, 6, 0.3)):
-        f = round(f * L) / L
-        shim += a * np.sin(TWO_PI * f * t + r.uniform(0, 6)) * (0.55 + 0.45 * lfo(n, c, r.uniform(0, 6)))
-    bub = _bubbles(r, n, strat(r, 14, L), 1200, 4200, 0.008, 0.025, 0.7, 0.35, wrap=True)
-    air = snoise(r, n, m_bp(4000, 9000)) * loop_mod(r, n, 9, 0.5)
-    out = mixn(n, (flow, 0.7), (norm_std(wob), 0.45), (shim, 0.14), (bub, 0.4), (air, 0.05))
-    return out
+    sway = np.clip(lfo(n, 3, ph), 0, 1) ** 1.6                                                    # it swings back and forth and laps over itself
+    t = r.uniform(0, L, 3600)
+    t = t[r.random(len(t)) < 0.10 + 0.90 * sway[(t * SR).astype(int)]]
+    lap = bubbles(r, n, t, 0.7, 7.5, 1.8, 0.10, 0.5, wrap=True)
+    heave = tv_loop(snoise(r, n, m_bp(90, 2600)), "bp", 330 * 2 ** (0.8 * lfo(n, 3, ph - 0.5)), 1.6) * (0.15 + 0.85 * sway)
+    drip = drops(r, n, strat(r, 9, L), 1.2, 3.0, 1.0, wrap=True)
+    skin = bubbles(r, n, strat(r, 500, L), 0.3, 0.9, 2.0, 0.0, wrap=True)
+    return mixn(n, (norm_std(lap), 0.62), (norm_std(heave), 0.34), (drip, 1.5), (norm_std(skin), 0.07))
 
 
 @sfx("freeze", "water", -20, 2, "Water crystallizing: dense glassy crunch grains, icy twinkles, cold hiss "
@@ -1390,14 +1500,10 @@ def steam_hiss(r):
 def fire_jab(r):
     n = ns(0.32)
     t = tarr(n)
-    flare = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, vr(r, 7000, 0.15)), (0.12, vr(r, 2200, 0.2)), (0.32, 700)], log=True), 0.8))
-    flare *= ad(t, 0.0012, 0.07)
-    tk = np.zeros(n)
-    crackle(r, tk, np.sort(r.uniform(0.01, 0.22, 10)), 1500, 5500, 0.0008, 0.004, amp=0.8)
-    return mixn(n, (flare, 1.0),
-                (thump(0.2, vr(r, 150, 0.15), 75, 0.02, 0.05, drive=2.5), 0.85),
-                (click(r, 0.002, lo=2800), 0.45), (tk, 0.5),
-                (fnoise(r, n, lo=2200, hi=7500) * ad(t, 0.01, 0.07), 0.14))
+    flare = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, vr(r, 5200, 0.15)), (0.10, vr(r, 1700, 0.2)), (0.32, 520)], log=True), 0.8)) * ad(t, 0.0014, 0.055)
+    lick = flame(r, n, depth=0.5) * ad(t, 0.02, 0.095)
+    return mixn(n, (flare, 0.85), (norm_std(lick), 0.38), (thump(0.2, vr(r, 160, 0.15), 78, 0.02, 0.05, drive=2.0), 0.8),
+                (click(r, 0.002, lo=2800), 0.3), (snaps(r, n, np.sort(r.uniform(0.01, 0.24, 12))), 0.7))
 
 
 @sfx("fire_charge_loop", "fire", -22, 1, "Fire energy building: low roar with flutter, flame hiss and crackle, "
@@ -1405,14 +1511,9 @@ def fire_jab(r):
 def fire_charge_loop(r):
     L = 2.0
     n = ns(L)
-    roar = snoise(r, n, m_bp(110, 1700, 2)) * loop_mod(r, n, 12, 0.5) * loop_mod(r, n, 4, 0.25)
-    low = snoise(r, n, mprod(m_lp(260, 2), m_hp(40))) * loop_mod(r, n, 2, 0.35)
-    hiss = snoise(r, n, m_bp(3200, 9000)) * loop_mod(r, n, 20, 0.8)
-    cr = np.zeros(n)
-    crackle(r, cr, strat(r, 46, L), 1000, 6000, 0.0008, 0.005, amp=1.0, power=2.0, wrap=True)
     rise = shepard(L, 27.5, 10, 330.0, 0.9, harm=((1, 1.0), (2, 0.3)))
-    out = mixn(n, (roar, 0.9), (low, 0.8), (hiss, 0.2), (cr, 0.55), (norm_std(rise), 0.16))
-    return warm(out, 1.4)
+    out = mixn(n, (norm_std(flame(r, n, wrap=True, depth=0.42)), 1.0), (snaps(r, n, np.sort(r.uniform(0, L, 40)), wrap=True), 1.5), (norm_std(rise), 0.11))
+    return warm(out, 1.2)
 
 
 @sfx("fire_release", "fire", -12, 2, "Fire blast release: pressure thump, wide roar that falls in pitch, whoosh, "
@@ -1420,17 +1521,11 @@ def fire_charge_loop(r):
 def fire_release(r):
     n = ns(1.4)
     t = tarr(n)
-    roar = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 5600), (0.3, 1900), (1.05, 520)], log=True), 0.7))
-    roar *= ad(t, 0.012, 0.3) * (1 + 0.35 * fnoise(r, n, hi=40))
-    low = fnoise(r, n, hi=420, order=2) * ad(t, 0.01, 0.36)
-    sw = whoosh(r, 0.3, [(0, 500), (0.14, 3200), (0.3, 1500)], q=1.2, p=1.2, qq=1.8)
-    tk = np.zeros(n)
-    crackle(r, tk, poisson(r, 1.0, 55, lambda x: np.exp(-x / 0.4)), 1200, 6000, 0.0008, 0.005, amp=0.9)
-    out = mixn(n, (roar, 1.0), (low, 0.8), (sw, 0.5), (tk, 0.55),
-               (thump(0.5, 98, 42, 0.04, 0.14, drive=3.4), 1.15),
-               (click(r, 0.003, lo=2000), 0.35),
-               (fnoise(r, n, lo=5000) * ad(t, 0.01, 0.25), 0.12))
-    return reverb(r, out, 0.5, 0.2, 5000)
+    roar = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 4800), (0.25, 1700), (1.05, 460)], log=True), 0.7)) * ad(t, 0.012, 0.20)
+    burn = norm_std(flame(r, n, depth=0.5)) * ad(t, 0.05, 0.34)
+    out = mixn(n, (roar, 1.0), (burn, 0.72), (snaps(r, n, poisson(r, 1.15, 60, lambda x: np.exp(-x / 0.45))), 1.1),
+               (thump(0.5, 98, 42, 0.04, 0.14, drive=2.8), 1.05), (click(r, 0.003, lo=2000), 0.3))
+    return reverb(r, out, 0.5, 0.16, 4500)
 
 
 @sfx("fire_ignite", "fire", -18, 3, "Ignition: a spark, and the air itself catches in one round 'fwoomp' "
@@ -1568,27 +1663,22 @@ def conduct_buzz(r):
      crest=15.0, fade_out=0.06, variants=3)
 def air_push(r):
     n = ns(0.56)
-    t = tarr(n)
-    g = whoosh(r, 0.56, [(0, vr(r, 1300, 0.12)), (0.03, vr(r, 2500, 0.12)), (0.56, 520)], q=1.5, body=0.35, air=0.25,
-               env=front(n, 0.010, 0.085, 0.33, 1.1, 2.2))
-    return mixn(n, (g, 1.0),
-                (thump(0.2, 230, 135, 0.03, 0.05, drive=1.3), 0.45),
-                (burst(r, 0.1, lo=1500, hi=8000, att=0.003, tau=0.035), 0.40),
-                (fnoise(r, n, lo=260, hi=900) * ad(t, 0.02, 0.2), 0.16))
+    v = curve(n, [(0, vr(r, 15, 0.1)), (0.03, vr(r, 27, 0.1)), (0.56, 6)])
+    g = vortices(r, n, v, (0.0022, 0.0036, 0.0065, 0.013), q=2.6) * front(n, 0.010, 0.10, 0.33, 1.1, 2.2)
+    return mixn(n, (g, 1.0), (thump(0.2, 230, 135, 0.03, 0.05, drive=1.3), 0.45), (burst(r, 0.1, lo=1200, hi=6500, att=0.003, tau=0.030), 0.36))
 
 
 @sfx("air_gust", "air", -20, 2, "Wide wind blast: a deep pressure front that is there at once, then a long resonant band of turbulence "
      "rolling away.", crest=14.0, fade_out=0.12, variants=2)
 def air_gust(r):
     n = ns(0.95)
-    f = curve(n, [(0, 800), (0.06, vr(r, 1700, 0.08)), (0.35, 1050), (0.95, 420)], log=True) * np.exp(0.12 * fnoise(r, n, hi=9))
-    main = norm_std(tv_biquad(white(r, n), "bp", f, 1.5)) * (1 + 0.14 * fnoise(r, n, hi=22))
-    env = front(n, 0.028, 0.20, 0.52, 1.3, 2.0)
-    out = main * env
-    out += 0.55 * norm_std(fnoise(r, n, lo=120, hi=520)) * env ** 1.2
-    out += 0.25 * fnoise(r, n, lo=3000, hi=9500) * env ** 1.6
-    return mixn(n, (out, 1.0), (thump(0.4, vr(r, 210, 0.08), 78, 0.05, 0.11, att=0.006, drive=2.6), 1.5),
-                (burst(r, 0.2, lo=300, hi=2200, att=0.004, tau=0.045), 0.8))
+    v = curve(n, [(0, 11), (0.06, vr(r, 26, 0.08)), (0.35, 17), (0.95, 5)])
+    env = front(n, 0.028, 0.22, 0.52, 1.3, 2.0)
+    g = vortices(r, n, v, (0.0028, 0.0045, 0.0075, 0.014, 0.026), q=2.4)
+    low = norm_std(fnoise(r, n, lo=110, hi=480)) * env ** 1.2
+    lf = leaves(r, n, np.sort(0.05 + r.beta(1.4, 2.6, 13) * 0.75))
+    return mixn(n, (g * env, 1.1), (low, 0.55), (lf, 0.30), (thump(0.4, vr(r, 210, 0.08), 78, 0.05, 0.11, att=0.006, drive=2.2), 1.35),
+                (burst(r, 0.2, lo=300, hi=2200, att=0.004, tau=0.045), 0.7))
 
 
 @sfx("glide_loop", "air", -28, 1, "Gentle gliding wind: smooth wandering resonances, no events (loop 2.0 s).",
@@ -1596,14 +1686,9 @@ def air_gust(r):
 def glide_loop(r):
     L = 2.0
     n = ns(L)
-    ph = r.uniform(0, TWO_PI)
-    body = snoise(r, n, m_bp(160, 900)) * loop_mod(r, n, 1.5, 0.35)
-    mid = snoise(r, n, m_bp(700, 3400)) * loop_mod(r, n, 2.5, 0.4)
-    wander = tv_loop(snoise(r, n, m_bp(200, 5000)), "bp", 850 * 2 ** (0.55 * lfo(n, 1, ph)), 2.6)
-    wander2 = tv_loop(snoise(r, n, m_bp(300, 6000)), "bp", 1900 * 2 ** (0.5 * lfo(n, 2, ph + 1.0)), 3.0)
-    air = snoise(r, n, m_bp(3500, 8000)) * loop_mod(r, n, 3, 0.5)
-    out = mixn(n, (body, 0.8), (mid, 0.5), (norm_std(wander), 0.5), (norm_std(wander2), 0.28), (air, 0.12))
-    return out * (0.85 + 0.15 * lfo(n, 1, ph + 2.2))
+    v = 8.5 * np.exp(0.16 * lfo(n, 1, r.uniform(0, 6)) + 0.09 * lfo(n, 3, r.uniform(0, 6)))
+    out = vortices(r, n, v, (0.0013, 0.0022, 0.0040, 0.0075), wrap=True, gust=0.12, q=3.2)
+    return mixn(n, (out, 1.0), (snoise(r, n, m_bp(140, 520)) * loop_mod(r, n, 1.5, 0.35), 0.5))
 
 
 # ---------------------------------------------------------------------------
@@ -1761,12 +1846,9 @@ def cloth(r):
      variants=3, fade_out=0.04, group="step_water")
 def step_water(r):
     n = ns(0.4)
-    t = tarr(n)
-    sp = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, vr(r, 5200, 0.2)), (0.4, 900)], log=True), 0.8))
-    sp *= ad(t, 0.006, 0.07) * (1 + 0.4 * fnoise(r, n, hi=70))
-    drops = _bubbles(r, n, np.sort(r.uniform(0.03, 0.3, 14)), 700, 3200, 0.008, 0.025, 0.65, 0.6)
-    return mixn(n, (sp, 0.8), (drops, 0.6), (thump(0.1, vr(r, 190, 0.2), 110, 0.012, 0.03, drive=1.6), 0.45),
-                (burst(r, 0.1, lo=300, hi=1500, att=0.002, tau=0.025), 0.4))
+    dr = drops(r, n, np.sort(r.uniform(0.08, 0.32, 5)), 1.0, 2.6, 0.5)
+    crowd = bubbles(r, n, 0.004 + r.exponential(0.05, 130), 0.6, vr(r, 6.5, 0.2), 1.6, 0.12, 0.5)
+    return mixn(n, (slap(r, 0.35, vr(r, 0.8, 0.15), 0.8), 0.8), (norm_std(crowd), 0.30), (dr, 0.8))
 
 
 @sfx("step_metal", "movement", -27, 2, "Footstep on the bronze plate: soft heel knock with a short damped plate ring.",
@@ -1802,11 +1884,12 @@ def guard_up(r):
      variants=3, crest=17.0, group="stone_impact_small")
 def stone_impact_small(r):
     n = ns(0.4)
-    out = mixn(n, (click(r, 0.002, lo=2200), 0.7), (burst(r, 0.08, lo=800, hi=6000, att=0.0003, tau=0.012), 0.8),
-               (thump(0.15, vr(r, 330, 0.2), 190, 0.01, 0.03, drive=2.2), 0.6),
-               (_stone_ring(vr(r, 1150, 0.2), 1.0, 0.2), 0.55),
-               (_debris(r, n, 0.02, 0.3, 16, 900, 4800, 0.001, 0.006, 0.55, 1.3), 0.5))
-    return reverb(r, out, 0.22, 0.12, 6000)
+    kg = vr(r, 4.0, 0.35)
+    out = mixn(n, (click(r, 0.0016, lo=2200), 0.7), (burst(r, 0.08, lo=800, hi=6000, att=0.0002, tau=0.009), 0.7),
+               (thump(0.12, vr(r, 330, 0.2), 190, 0.01, 0.024, drive=1.6), 0.5), (knock(r, kg), 1.0),
+               (rattle(r, n, 0.02 + np.sort(r.random(13) ** 1.6) * 0.3, 0.01, 0.25), 0.5))
+    place(out, knock(r, kg * 0.8), r.uniform(0.010, 0.020), 0.5)
+    return reverb(r, out, 0.22, 0.10, 6000)
 
 
 @sfx("stone_impact_heavy", "earth", -11, 2, "Boulder landing: ground-shaking thud, split crack, grinding settle and "
@@ -1814,16 +1897,17 @@ def stone_impact_small(r):
 def stone_impact_heavy(r):
     n = ns(1.5)
     t = tarr(n)
-    rum = fnoise(r, n, lo=110, hi=520) * ad(t, 0.01, 0.3) * np.exp(0.4 * fnoise(r, n, hi=30))
-    out = mixn(n, (click(r, 0.004, lo=1400), 0.7), (burst(r, 0.14, lo=350, hi=4200, att=0.0005, tau=0.035), 0.9),
-               (thump(0.8, vr(r, 135, 0.12), 46, 0.04, 0.14, drive=4.2), 0.68),
-               (thump(0.4, vr(r, 280, 0.12), 130, 0.02, 0.1, drive=2.8), 1.0),
-               (burst(r, 0.3, lo=170, hi=950, att=0.001, tau=0.09), 0.85),
-               (_stone_ring(vr(r, 280, 0.15), 1.0, 0.45), 0.55), (rum, 0.55),
-               (_debris(r, n, 0.04, 1.1, 140, 250, 3400, 0.002, 0.012, 0.55, 1.7), 0.6))
-    place(out, thump(0.3, 105, 55, 0.02, 0.08, drive=2.8), vr(r, 0.11, 0.3), 0.45)
-    place(out, burst(r, 0.12, lo=500, hi=3000, att=0.0005, tau=0.03), 0.06, 0.5)
-    return reverb(r, out, 0.5, 0.2, 4800)
+    kg = vr(r, 90.0, 0.25)
+    rum = fnoise(r, n, lo=100, hi=460) * ad(t, 0.01, 0.24) * np.exp(0.4 * fnoise(r, n, hi=30))
+    out = mixn(n, (click(r, 0.004, lo=1400), 0.6), (burst(r, 0.14, lo=350, hi=3800, att=0.0005, tau=0.030), 0.85),
+               (thump(0.6, vr(r, 128, 0.12), 46, 0.035, 0.12, drive=3.0), 0.58), (thump(0.3, vr(r, 270, 0.12), 130, 0.016, 0.06, drive=1.9), 0.8),
+               (burst(r, 0.3, lo=150, hi=900, att=0.001, tau=0.08), 0.85), (rum, 0.5),
+               (rattle(r, n, 0.04 + np.sort(r.random(120) ** 1.8) * 1.15, 0.03, 4.0), 0.70))
+    for k, tt in enumerate((0.0, r.uniform(0.010, 0.018), vr(r, 0.11, 0.3))):
+        place(out, knock(r, kg * r.uniform(0.6, 1.2)), tt, 1.0 * 0.65 ** k)
+    place(out, thump(0.3, 105, 55, 0.02, 0.08, drive=2.2), vr(r, 0.11, 0.3), 0.45)
+    out += 0.16 * scrape(r, n, 34, 300, 1500) * ad(t, 0.12, 0.22)
+    return reverb(r, out, 0.5, 0.16, 4800)
 
 
 @sfx("stone_rip_heavy", "earth", -14, 1, "A heavy block torn out of the floor: deep splitting cracks, long grind and "
@@ -1904,16 +1988,15 @@ def lava_pour(r):
 def water_splash_big(r):
     n = ns(1.45)
     t = tarr(n)
-    sp = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, vr(r, 9000, 0.15)), (0.2, 4500), (1.45, 800)],
-                                                      log=True), 0.8))
-    sp = sp * ad(t, 0.006, 0.3) * (1 + 0.4 * fnoise(r, n, hi=55))
-    times = np.sort(r.exponential(0.34, 140))
-    times = times[times < 1.2]
-    bub = _bubbles(r, n, times, 450, 3400, 0.01, 0.045, 0.65, 0.7)
-    out = mixn(n, (sp, 1.0), (bub, 0.55), (thump(0.4, 170, 70, 0.03, 0.09, drive=2.4), 0.6),
-               (burst(r, 0.3, lo=150, hi=1400, att=0.003, tau=0.09), 0.6),
-               (fnoise(r, n, lo=2500, hi=9000) * ad(t, 0.05, 0.4), 0.12))
-    return reverb(r, out, 0.4, 0.14, 6500)
+    sheet = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, vr(r, 7000, 0.15)), (0.2, 3000), (1.45, 700)], log=True), 0.8)) * ad(t, 0.006, 0.13)
+    sheet *= np.clip(1 + 0.6 * fnoise(r, n, hi=70), 0.1, None)
+    dive = bubbles(r, n, 0.015 + r.exponential(0.14, 300), 2.2, vr(r, 19.0, 0.12), 1.2, 0.14, 0.6)
+    crowd = bubbles(r, n, r.exponential(0.24, 2600), 0.4, 4.0, 2.0, 0.08)
+    foam = bubbles(r, n, r.exponential(0.30, 4200), 0.22, 0.9, 2.0, 0.0)
+    fall = drops(r, n, 0.2 + np.sort(r.beta(1.6, 2.4, 60)) * 1.05, 0.9, 3.4, 0.7)
+    out = mixn(n, (slap(r, 0.8, 1.7, 1.3), 1.0), (sheet, 0.60), (norm_std(dive), 0.30), (norm_std(crowd), 0.30), (norm_std(foam), 0.18), (fall, 0.75),
+               (thump(0.4, 150, 66, 0.03, 0.09, drive=1.6), 0.40))
+    return reverb(r, out, 0.4, 0.11, 6500)
 
 
 @sfx("ice_crack", "water", -17, 3, "Ice cracking under stress: two or three sharp glassy snaps with a short creak.",
@@ -1937,10 +2020,11 @@ def ice_crack(r):
 def water_fly_loop(r):
     L = 1.5
     n = ns(L)
-    flow = snoise(r, n, m_bp(500, 3800)) * loop_mod(r, n, 16, 0.45)
-    body = snoise(r, n, m_bp(160, 650)) * loop_mod(r, n, 7, 0.4)
-    drops = _bubbles(r, n, strat(r, 40, L), 900, 3600, 0.006, 0.02, 0.7, 0.8, wrap=True)
-    return mixn(n, (flow, 0.8), (body, 0.45), (drops, 0.7))
+    torn = np.clip(1.0 + 0.8 * snoise(r, n, m_lp(60)), 0.08, None)
+    rope = snoise(r, n, m_bp(420, 2600)) * torn * loop_mod(r, n, 14, 0.35)
+    crowd = bubbles(r, n, strat(r, 2600, L), 0.4, 5.0, 1.9, 0.08, wrap=True)
+    fall = drops(r, n, strat(r, 24, L), 0.9, 2.4, 1.0, wrap=True)
+    return mixn(n, (rope, 0.62), (norm_std(crowd), 0.62), (fall, 0.8))
 
 
 @sfx("ice_fly_loop", "water", -22, 2, "An ice lance in flight: keen airy whistle with glassy shimmer (directional "
@@ -2262,6 +2346,189 @@ def tell_launch(r):
 
 
 # ---------------------------------------------------------------------------
+# WHAT THE FOUR ELEMENTS DO TO EACH OTHER AND TO THE COURT: the sent wall, stone on stone, the rides, the hearths, the loaded wind
+# ---------------------------------------------------------------------------
+
+
+@sfx("tell_shove", "cue", -14, 2, "Rival is about to send his wall: the blocks shake in their bed, faster and harder, and grit runs off them.",
+     crest=11.5, fade_out=0.03, variants=2)
+def tell_shove(r):
+    n = ns(0.34)
+    t = tarr(n)
+    out = np.zeros(n)
+    tt, k = 0.0, 0
+    while tt < 0.31:                                                                                # knocks that crowd together
+        u = tt / 0.31
+        place(out, knock(r, 26.0 / (1 + 1.6 * u), 1.3), tt, 1.0 + 0.9 * u, check=False)
+        place(out, thump(0.05, 260 + 120 * u, 170, 0.006, 0.016, drive=1.6), tt, 0.36 + 0.26 * u, check=False)
+        place(out, burst(r, 0.008, lo=900, hi=5500, att=0.0002, tau=0.0035), tt, 0.7 + 0.5 * u, check=False)
+        tt += (0.050 - 0.028 * u) * r.uniform(0.85, 1.15)
+        k += 1
+    grit = scrape(r, n, 60, 700, 2600) * (0.25 + 0.75 * np.clip(t / 0.3, 0, 1)) * np.clip((0.33 - t) / 0.03, 0, 1)
+    return (out + 0.40 * grit) * np.clip((0.338 - t) / 0.03, 0, 1) ** 1.5
+
+
+@sfx("wall_shove", "earth", -14, 2, "The wall breaks loose and goes: a crack along its foot, a jolt, the first grind.", crest=16.0, fade_out=0.08)
+def wall_shove(r):
+    n = ns(0.5)
+    t = tarr(n)
+    out = mixn(n, (click(r, 0.003, lo=1200), 0.8), (burst(r, 0.12, lo=260, hi=3200, att=0.0005, tau=0.028), 1.3), (thump(0.3, 230, 105, 0.022, 0.050, drive=2.4), 0.8),
+               (scrape(r, n, 48, 190, 1300) * ad(t, 0.03, 0.15), 0.42), (rattle(r, n, 0.02 + np.sort(r.random(34) ** 1.4) * 0.4, 0.03, 2.0), 0.6))
+    for k, tt in enumerate((0.0, 0.021, 0.052)):
+        place(out, knock(r, 60.0), tt, 0.9 * 0.65 ** k)
+    return reverb(r, out, 0.3, 0.11, 4500)
+
+
+@sfx("wall_shove_loop", "earth", -20, 2, "A wall grinding over paving: it sticks and slips, knocks at the joints, sheds grit (loop 1.5 s; level and pitch "
+     "by speed).", loop=True, crest=12.0)
+def wall_shove_loop(r):
+    L = 1.5
+    n = ns(L)
+    body = scrape(r, n, 42, 150, 950, wrap=True)
+    fine = scrape(r, n, 95, 900, 3400, wrap=True)
+    low = snoise(r, n, m_bp(70, 240)) * loop_mod(r, n, 14, 0.5)
+    joints = np.zeros(n)
+    for tt in strat(r, 13, L):                                                                       # one joint of the paving every 0.8 m or so
+        a = r.uniform(0.5, 1.0)
+        add_at(joints, thump(0.08, 190, 95, 0.012, 0.030, drive=1.8), int(tt * SR), a, True)
+        add_at(joints, knock(r, 45.0), int(tt * SR), 0.8 * a, True, check=False)
+    peb = rattle(r, n, r.uniform(0, L, 46), 0.02, 0.8, wrap=True)
+    return mixn(n, (body, 0.85), (fine, 0.22), (low, 0.5), (joints, 0.75), (peb, 0.6))
+
+
+@sfx("wall_shove_end", "earth", -15, 2, "The sent wall stops dead: the grind bites, the upper blocks lurch on and knock. (That it breaks is wall_crumble.)",
+     crest=16.0, fade_out=0.08)
+def wall_shove_end(r):
+    n = ns(0.5)
+    t = tarr(n)
+    out = mixn(n, (thump(0.3, 210, 98, 0.020, 0.045, drive=2.4), 0.8), (burst(r, 0.1, lo=220, hi=2400, att=0.0006, tau=0.024), 1.2),
+               (scrape(r, n, 30, 170, 1100) * ad(t, 0.004, 0.06), 0.45), (rattle(r, n, 0.03 + np.sort(r.random(30) ** 1.3) * 0.38, 0.05, 6.0), 0.75))
+    for tt, g in ((0.0, 0.9), (0.045, 0.7), (0.10, 0.5), (0.19, 0.3)):
+        place(out, knock(r, r.uniform(25, 60)), tt, g)
+    return reverb(r, out, 0.3, 0.10, 4500)
+
+
+@sfx("stone_clash", "earth", -11, 3, "Two stones meet in the air: one hard dry crack that both ring to, splinters, and nothing under it (mass and speed: "
+     "level and pitch).", crest=10.0, fade_out=0.05, variants=3)
+def stone_clash(r):
+    n = ns(0.42)
+    out = mixn(n, (click(r, 0.0011, lo=2400), 1.3), (burst(r, 0.02, lo=900, hi=7500, att=0.0001, tau=0.0055), 1.25), (knock(r, vr(r, 13.0, 0.25), 2.2, 0.8), 1.5),
+               (knock(r, vr(r, 21.0, 0.25), 1.8, 0.8), 1.2), (thump(0.06, 520, 330, 0.006, 0.010, drive=1.5), 0.45),
+               (rattle(r, n, 0.012 + np.sort(r.random(30) ** 2.0) * 0.36, 0.004, 0.25, hard=1.5), 0.50))
+    place(out, knock(r, 9.0, 2.2), r.uniform(0.005, 0.009), 0.7)                                    # the second corner
+    place(out, click(r, 0.0010, lo=2600), 0.007, 0.5)
+    return reverb(r, out, 0.35, 0.07, 7000)
+
+
+@sfx("ride_water_loop", "water", -20, 2, "A wave underfoot: it breaks forward all the time, foam and gulps under the feet, drops falling behind (loop 1.5 s).",
+     loop=True, crest=12.0)
+def ride_water_loop(r):
+    L = 1.5
+    n = ns(L)
+    curl = 0.6 + 0.4 * lfo(n, 4, r.uniform(0, 6))
+    foam = bubbles(r, n, strat(r, 5200, L), 0.35, 3.2, 2.1, 0.05, wrap=True) * curl
+    gulp = bubbles(r, n, np.concatenate([tt + r.random(10) * 0.09 for tt in strat(r, 9, L)]), 2.5, 14.0, 1.3, 0.14, 0.7, 0.5, wrap=True)
+    rush = snoise(r, n, mprod(m_bp(150, 1500), m_pow(-0.3))) * curl * loop_mod(r, n, 9, 0.35)
+    fall = drops(r, n, strat(r, 15, L), 0.9, 2.6, 1.0, wrap=True)
+    return mixn(n, (norm_std(foam), 0.62), (norm_std(gulp), 0.45), (rush, 0.55), (fall, 0.7))
+
+
+@sfx("ride_earth_loop", "earth", -20, 2, "A slab ridden over broken ground: heavy scrape, it jolts from stone to stone, gravel sprays (loop 1.5 s).",
+     loop=True, crest=12.0)
+def ride_earth_loop(r):
+    L = 1.5
+    n = ns(L)
+    jolt = np.zeros(n)
+    for tt in strat(r, 11, L):
+        a = r.uniform(0.35, 1.0)
+        add_at(jolt, thump(0.1, 150, 78, 0.016, 0.040, drive=2.0), int(tt * SR), a, True)
+        add_at(jolt, knock(r, 20.0, dead=1.2), int(tt * SR), 0.9 * a, True, check=False)
+        add_at(jolt, knock(r, 20.0), int((tt + 0.028) * SR), 0.4 * a, True, check=False)
+    return mixn(n, (scrape(r, n, 55, 180, 1200, wrap=True), 0.70), (snoise(r, n, m_bp(70, 260)) * loop_mod(r, n, 12, 0.5), 0.45), (jolt, 0.9),
+                (rattle(r, n, r.uniform(0, L, 130), 0.01, 0.5, wrap=True), 0.65))
+
+
+@sfx("ride_fire_loop", "fire", -19, 2, "Two jets of flame under the feet: a hard steady roar in two pitches that beat, flicker on top, spitting (loop 1.5 s).",
+     loop=True, crest=12.0)
+def ride_fire_loop(r):
+    L = 1.5
+    n = ns(L)
+    jets = np.zeros(n)
+    for f, q in ((205, 1.4), (290, 1.5), (620, 1.1)):                                               # burning gas that is pushed: narrower and higher than a hearth
+        jets += norm_std(tv_loop(snoise(r, n, m_bp(70, 5000)), "bp", f * np.exp(0.07 * snoise(r, n, m_lp(9))), q)) * flicker(r, n, 0.24, wrap=True)
+    hiss = snoise(r, n, m_bp(1500, 6500)) * flicker(r, n, 0.45, wrap=True) ** 1.5
+    out = mixn(n, (norm_std(jets), 1.0), (norm_std(flame(r, n, wrap=True, depth=0.42)), 0.55), (hiss, 0.17), (snaps(r, n, np.sort(r.uniform(0, L, 26)), wrap=True), 0.9))
+    return warm(out, 1.3)
+
+
+@sfx("ride_air_loop", "air", -20, 2, "Riding the wind: eddies that sing with the speed, dust and dry leaves in them (loop 1.5 s).", loop=True, crest=11.0)
+def ride_air_loop(r):
+    L = 1.5
+    n = ns(L)
+    v = 17.0 * np.exp(0.13 * lfo(n, 2, r.uniform(0, 6)) + 0.07 * lfo(n, 5, r.uniform(0, 6)))
+    wind = vortices(r, n, v, (0.0020, 0.0034, 0.0060, 0.0115), wrap=True, gust=0.10, q=3.4)
+    dust = snoise(r, n, m_bp(3200, 9000)) * loop_mod(r, n, 24, 0.9)
+    return mixn(n, (wind, 1.0), (snoise(r, n, m_bp(110, 420)) * loop_mod(r, n, 5, 0.35), 0.5), (dust, 0.09), (leaves(r, n, r.uniform(0, L, 15), wrap=True), 0.36))
+
+
+@sfx("flame_out", "fire", -20, 1, "A jet of flame let go: one last flap, the roar sinks and flutters out.", crest=15.0, fade_out=0.08)
+def flame_out(r):
+    n = ns(0.48)
+    t = tarr(n)
+    rate = curve(n, [(0, 26), (0.48, 9)], log=True)
+    flap = 0.35 + 0.65 * (0.5 + 0.5 * np.cos(TWO_PI * np.cumsum(rate) / SR)) ** 1.4
+    roar = norm_std(tv_biquad(white(r, n), "lp", curve(n, [(0, 2200), (0.12, 900), (0.48, 260)], log=True), 0.9)) * flap * ad(t, 0.006, 0.13)
+    return mixn(n, (roar, 1.0), (thump(0.2, 170, 82, 0.03, 0.05, att=0.004, drive=1.5), 0.6), (snaps(r, n, np.sort(r.uniform(0.02, 0.35, 9))), 0.6))
+
+
+@sfx("hearth_draw_loop", "fire", -20, 2, "Fire sucked out of a hearth: the flames lean over and are torn away in gulps, a hollow draught in the flue, embers "
+     "rattling (loop 1.5 s).", loop=True, crest=12.0)
+def hearth_draw_loop(r):
+    L = 1.5
+    n = ns(L)
+    pull = 0.30 + 0.70 * ((np.arange(n) / n * 15.0) % 1.0) ** 1.3                                    # ten gulps a second, each swelling and cut off
+    pull = filt_loop(pull, "lp", 120, 1)
+    torn = flame(r, n, wrap=True, depth=0.40, low=140.0) * pull
+    flue = tv_loop(snoise(r, n, m_bp(100, 3000)), "bp", 420 * 2 ** (0.35 * lfo(n, 2, r.uniform(0, 6))), 5.0)
+    thin = snoise(r, n, m_bp(1400, 5200)) * pull ** 2
+    ember = snaps(r, n, np.sort(r.uniform(0, L, 34)), wrap=True, lo=1400, hi=6500)
+    return mixn(n, (norm_std(torn), 0.9), (norm_std(flue), 0.42), (thin, 0.17), (ember, 1.0))
+
+
+@sfx("hearth_out", "fire", -15, 1, "A hearth quenched: water slaps into the embers, it screams, spits and sinks to wet bubbling and steam.", crest=15.0,
+     fade_out=0.12)
+def hearth_out(r):
+    n = ns(0.95)
+    t = tarr(n)
+    hiss = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 6200), (0.12, 4300), (0.95, 2000)], log=True), 0.7))
+    hiss *= (0.7 * ad(t, 0.006, 0.10) + ad(t, 0.03, 0.27)) * np.clip(1 + 0.5 * fnoise(r, n, hi=38), 0.1, None)
+    boil = bubbles(r, n, 0.02 + r.exponential(0.22, 170), 1.8, 9.0, 1.4, 0.18, 0.8)
+    spit = snaps(r, n, np.sort(r.exponential(0.16, 30)), lo=700, hi=3500)
+    out = mixn(n, (slap(r, 0.5, 1.1), 0.75), (hiss, 0.62), (norm_std(boil), 0.42), (spit, 0.8), (fnoise(r, n, lo=140, hi=600) * ad(t, 0.02, 0.16), 0.35))
+    return reverb(r, out, 0.4, 0.14, 5000)
+
+
+@sfx("carried", "air", -18, 2, "The cyclone takes a loose stone: it scrapes, knocks once and is gone round, whirring.", crest=15.0, fade_out=0.05, variants=2)
+def carried(r):
+    n = ns(0.42)
+    t = tarr(n)
+    turn = 0.45 + 0.55 * np.cos(TWO_PI * np.cumsum(curve(n, [(0, 9), (0.42, 17)])) / SR + 0.4)
+    whirr = vortices(r, n, curve(n, [(0, 9), (0.42, 16)]), (0.0045, 0.0085), q=3.0) * np.clip(turn, 0.1, 1) * ad(t, 0.05, 0.22)
+    out = mixn(n, (whirr, 0.75), (scrape(r, n, 70, 400, 2200) * ad(t, 0.002, 0.045), 0.50), (rattle(r, n, np.sort(r.random(12) ** 1.4) * 0.25, 0.02, 0.6), 0.6))
+    place(out, knock(r, vr(r, 14, 0.4)), 0.004, 0.9)
+    return out
+
+
+@sfx("spray", "water", -17, 2, "A puddle torn up by the wind: the sheet lifts with a rip, drops hiss around and patter down.", crest=15.0, fade_out=0.07)
+def spray(r):
+    n = ns(0.62)
+    t = tarr(n)
+    rip = norm_std(tv_biquad(white(r, n), "bp", curve(n, [(0, 700), (0.06, 1900), (0.62, 2600)], log=True), 0.9)) * np.clip(1 + 0.9 * fnoise(r, n, hi=85), 0.05, None)
+    mist = bubbles(r, n, 0.01 + r.exponential(0.14, 2600), 0.25, 2.6, 2.1, 0.03, loud=0.5)
+    return mixn(n, (slap(r, 0.3, 0.75), 0.75), (rip * ad(t, 0.012, 0.09), 0.55), (norm_std(mist), 0.34), (drops(r, n, 0.12 + np.sort(r.random(13)) * 0.45, 0.9, 2.8, 0.8), 0.55))
+
+
+# ---------------------------------------------------------------------------
 # AMBIENCE one-shots that belong to the library (everything else in the air: synth_ambience.py)
 # ---------------------------------------------------------------------------
 
@@ -2298,7 +2565,7 @@ MIX = {
     "perfect_deflect": -10.0, "deflect": -13.0, "block": -15.5, "guard_break": -11.0, "knockdown": -13.0,
     "hit_heavy": -12.0, "hit_light": -15.0, "control_lost": -18.0, "charge_ready": -10.0,
     "tell_lightning": -8.5, "tell_earth": -10.0, "tell_earth_heavy": -10.0, "tell_heat": -10.0, "tell_launch": -12.0,
-    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0, "tell_ice": -11.0, "tell_cyclone": -11.0, "tell_blaze": -11.0,
+    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0, "tell_ice": -11.0, "tell_cyclone": -11.0, "tell_blaze": -11.0, "tell_shove": -11.0,
     "near_miss": -15.0, "body_slam": -13.0,
     # the element in a hit, on top of hit_light / hit_heavy
     "hit_stone": -16.0, "hit_water": -16.0, "hit_ice": -16.5, "hit_fire": -15.5, "hit_air": -16.0, "hit_bolt": -16.0,
@@ -2313,13 +2580,15 @@ MIX = {
     "air_push": -15.0, "air_gust": -13.0, "air_bend": -20.0, "conduct_buzz": -16.0, "spark": -20.0,
     "melt_rise": -16.5, "crust_hiss": -20.0, "cool_crack": -19.0, "steam_hiss": -17.0, "ice_melt_drip": -25.0,
     "dash_air": -17.0, "evade_whoosh": -20.0, "land": -20.0,
+    "stone_clash": -10.5, "wall_shove": -13.5, "wall_shove_end": -15.0, "flame_out": -19.0, "hearth_out": -15.0, "carried": -18.0, "spray": -17.0,
     # foley
     "step_stone": -28.0, "step_water": -26.0, "step_metal": -26.0, "cloth": -30.0, "guard_up": -23.0,
     # loops
     "heat_crackle_loop": -25.0, "heat_draw_loop": -23.0, "lava_bubble_loop": -23.0, "lava_wave_loop": -20.0,
-    "stone_roll_loop": -23.0, "water_draw_loop": -22.0, "water_shield_loop": -26.0, "fire_charge_loop": -19.0,
+    "stone_roll_loop": -23.0, "water_draw_loop": -22.0, "water_shield_loop": -23.0, "fire_charge_loop": -19.0,
     "lightning_charge_loop": -19.0, "glide_loop": -26.0, "stone_fly_loop": -11.0, "water_fly_loop": -11.0,
     "ice_fly_loop": -11.0, "earth_charge_loop": -20.0, "water_charge_loop": -20.5, "air_charge_loop": -20.0,
+    "wall_shove_loop": -16.0, "ride_water_loop": -19.0, "ride_earth_loop": -18.5, "ride_fire_loop": -18.5, "ride_air_loop": -19.5, "hearth_draw_loop": -19.0,
     "full_earth": -17.0, "full_water": -17.5, "full_fire": -17.0, "full_air": -17.0,
     # interface
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
@@ -2331,7 +2600,7 @@ PRIORITY = {"cue": 100, "combat": 80, "ui": 90, "lightning": 70, "earth": 60, "f
             "thermal": 50, "air": 45, "movement": 20, "ambience": 10}
 FEEDBACK = {"hit_light": 90, "hit_heavy": 92, "block": 90, "deflect": 95, "perfect_deflect": 96,
             "guard_break": 96, "knockdown": 94, "control_lost": 85, "whoosh_light": 40, "whoosh_heavy": 45,
-            "cloth": 15, "stone_tumble": 30, "near_miss": 88, "body_slam": 91, "hit_stone": 74, "hit_water": 74, "hit_ice": 74, "hit_fire": 74, "hit_air": 74, "hit_bolt": 74, "lightning_strike": 85, "fire_release": 75}
+            "cloth": 15, "stone_tumble": 30, "near_miss": 88, "body_slam": 91, "hit_stone": 74, "hit_water": 74, "hit_ice": 74, "hit_fire": 74, "hit_air": 74, "hit_bolt": 74, "lightning_strike": 85, "fire_release": 75, "stone_clash": 78}
 
 
 def priority_of(spec: Spec) -> int:

@@ -7,7 +7,7 @@ extends RefCounted
 const MEMORY := 8                # recent (position, mass) pairs, to size impacts and splashes
 const FLY_MIN_SPEED := 4.0
 const TELLS := {"earth_attack": "tell_earth", "earth_heavy": "tell_earth_heavy", "heat_draw": "tell_heat",
-	"lightning": "tell_lightning", "ice_lance": "tell_ice", "cyclone": "tell_cyclone", "blaze": "tell_blaze",
+	"lightning": "tell_lightning", "ice_lance": "tell_ice", "cyclone": "tell_cyclone", "blaze": "tell_blaze", "shove": "tell_shove",
 	# quick strikes: quiet, short, for the balance pass to trigger (docs/AUDIO.md, "Events")
 	"flare": "tell_flare", "gust": "tell_gust", "lash": "tell_lash"}
 ## What a blow is made of, by the kind the simulation reports: a second layer over the plain hit, so that every element hurts
@@ -19,7 +19,39 @@ const STRUCK_DB := Vector2(-5.0, 1.5)      # ... this range of levels
 const STRUCK_BLOCK_DB := Vector2(-10.0, -4.0)   # what still comes through a guard, under a tap and under the heaviest blow
 ## Your own charge is full: one short rising tick in the voice of its element.
 const FULL := {"heave": "full_earth", "ice_lance": "full_water", "blaze": "full_fire", "cyclone": "full_air"}
+## What an element sounds like under the feet: the loop, how it starts and ends ([sound, dB, pitch]) and the speed it is mixed for (m/s).
+const RIDES := {
+	"earth": {"loop": "ride_earth_loop", "on": ["stone_rip", -5.0, 1.1], "off": ["stone_tumble", 1.0, 1.0], "top": 6.0},
+	"water": {"loop": "ride_water_loop", "on": ["water_splash", -4.0, 1.0], "off": ["water_splash", -5.0, 1.12], "top": 7.5},
+	"fire": {"loop": "ride_fire_loop", "on": ["fire_ignite", 1.0, 1.1], "off": ["flame_out", 0.0, 1.0], "top": 8.5},
+	"air": {"loop": "ride_air_loop", "on": ["air_push", -5.0, 1.0], "off": ["air_bend", 0.0, 0.9], "top": 8.0},
+}
+const RIDE_DB := Vector2(-9.0, 1.0)        # level of a loop that moves, standing still and at its top speed ...
+const RIDE_PITCH := Vector2(0.84, 1.04)    # ... and its pitch
+const RIDE_TICKS := 150                    # the longest ride lasts 1.6 s: a loop whose end was never told stops by itself
+const SHOVE_TOP := 10.0
+const SHOVE_TICKS := 150
+const SHOVE_THREAT_DB := 4.0               # a wall that comes at you is a warning
+const HEARTH_TICKS := 16                   # a draw is told every 8 ticks: two missed and it is over
+const SILENT_FRAMES := 30                  # the simulation stands still that long: nothing moves any more
+const CLASH_SPEED := Vector2(5.0, 22.0)
+const CLASH_DB := Vector2(-3.0, 2.5)
+const CLASH_BOTH_DB := 1.0                 # two throws end each other: both forces are spent here
+const CLASH_HEAVY_KG := 40.0               # from here on the ground feels it too
+const HELD_SPEED_DB := 0.8                 # water in the hand: louder per m/s it is swung at
 const STEAM_AS_MASS := 8.0                 # a kilogram boiled off sounds as much as this much stone
+
+## A sound that goes along with something: a ride, a sent wall, a fire being drained.
+class Moving:
+	var nm := ""
+	var actor := -1            # whose ride it is, or
+	var body := -1             # which wall
+	var at := Vector3.ZERO
+	var top := 0.0             # 0 = does not depend on speed
+	var speed := 0.0
+	var until := 0             # tick at which it ends on its own
+	var threat := false
+
 
 var audio: AudioDirector
 var world: CombatWorld
@@ -34,6 +66,10 @@ var _fly := {}                   # body id -> frame it was last hostile
 var _fly_gone: Array[int] = []
 var _frame := 0
 var _batch: Array[Dictionary] = []
+var _moving := {}                # key -> Moving
+var _held := {}                  # id of water in someone's hands -> frame it was last there
+var _tick := 0
+var _tick_frame := 0             # frame of the latest tick
 
 
 func _init(director: AudioDirector) -> void:
@@ -53,6 +89,8 @@ func forget() -> void:
 	_mass.fill(-1.0)
 	_down.clear()
 	_fly.clear()
+	_moving.clear()
+	_held.clear()
 	any_down = false
 
 
@@ -104,6 +142,8 @@ func hostile_wave_at(at: Vector3) -> bool:
 ## Call before the effect layer handles the same events, so their sounds can be sized by mass.
 func handle(events: Array[Dictionary]) -> void:
 	_batch = events
+	_tick += 1
+	_tick_frame = _frame
 	for e in events:
 		var type: String = e.get("type", "")
 		var b: MatBody = world.get_body(e.body) if e.has("body") and e.body is int else null
@@ -177,6 +217,50 @@ func handle(events: Array[Dictionary]) -> void:
 			"launch":
 				if b != null and e.get("kind", "") == "ice":
 					audio.play("ice_crack", b.pos, -2.0)
+			"shove":
+				if b != null:
+					var on: Vector3 = e.get("at", b.pos)
+					remember(on, b.mass)
+					audio.play("wall_shove", on, 0.0, 0.03)
+					var m := _move("shove%d" % b.id, "wall_shove_loop", on, SHOVE_TICKS)
+					m.body = b.id
+					m.top = SHOVE_TOP
+					m.speed = SHOVE_TOP
+					m.threat = int(e.get("actor", -1)) != player_id
+			"shove_end":
+				_still("shove%d" % int(e.get("body", -1)))
+				audio.play("wall_shove_end", e.get("at", b.pos if b != null else Vector3.ZERO), 0.0, 0.03)
+			"clash":
+				_clash(e, b)
+			"ride":
+				if a != null:
+					var how: Dictionary = RIDES.get(_element(e.get("element", -1)), {})
+					if not how.is_empty():
+						audio.play(how.on[0], a.pos, how.on[1], 0.04, how.on[2])
+						var m := _move("ride%d" % a.id, how.loop, a.pos, RIDE_TICKS)
+						m.actor = a.id
+						m.top = how.top
+						m.speed = Vector2(a.vel.x, a.vel.z).length()
+			"ride_end":
+				_still("ride%d" % int(e.get("actor", -1)))
+				var how: Dictionary = RIDES.get(_element(e.get("element", -1)), {})
+				if not how.is_empty():
+					audio.play(how.off[0], e.get("at", a.pos if a != null else Vector3.ZERO), how.off[1], 0.04, how.off[2])
+			"hearth_draw":
+				_move("hearth%s" % e.get("fire", ""), "hearth_draw_loop", e.get("at", Vector3.ZERO), HEARTH_TICKS)
+			"hearth_out":
+				_still("hearth%s" % e.get("fire", ""))
+				audio.play("hearth_out", e.get("at", Vector3.ZERO), 0.0, 0.03)
+			"hearth_lit":
+				audio.play("fire_ignite", e.get("at", Vector3.ZERO), 2.0, 0.03, 0.86)          # bigger than a flame in the hand
+			"carried":
+				if b != null:
+					audio.play("carried", b.pos)
+			"spray":
+				var wet: Vector3 = e.get("at", b.pos if b != null else Vector3.ZERO)
+				if b != null:
+					remember(wet, b.mass)
+				audio.play("spray", wet)
 
 
 func _struck(e: Dictionary, a: ActorState, db: float) -> void:
@@ -188,6 +272,71 @@ func _struck(e: Dictionary, a: ActorState, db: float) -> void:
 			nm = "hit_ice"                     # the hit calls every drop of it water
 	if nm != "":
 		audio.play(nm, a.chest(), db, 0.06)
+
+
+## Stone on stone: by the mass both have in common (a pebble against a boulder is a small clash) and by their speed.
+func _clash(e: Dictionary, b: MatBody) -> void:
+	var o: MatBody = world.get_body(int(e.get("other", -1)))
+	var at: Vector3 = e.get("at", b.pos if b != null else Vector3.ZERO)
+	var m := b.mass if b != null else 0.0
+	if o != null:
+		m = 2.0 * m * o.mass / maxf(m + o.mass, 0.01) if m > 0.0 else o.mass
+	if m > 0.0:
+		remember(at, m)
+	var x := clampf(inverse_lerp(CLASH_SPEED.x, CLASH_SPEED.y, float(e.get("speed", 12.0))), 0.0, 1.0)
+	var db := lerpf(CLASH_DB.x, CLASH_DB.y, x) + (CLASH_BOTH_DB if e.get("both", false) else 0.0)
+	audio.play("stone_clash", at, db, 0.05, lerpf(0.96, 1.05, x))
+	if m >= CLASH_HEAVY_KG:
+		audio.play("stone_impact_heavy", at, db - 6.0)
+
+
+static func _element(v: Variant) -> String:
+	if v is int:
+		return ["earth", "water", "fire", "air"][v] if v >= 0 and v < 4 else ""
+	return str(v)
+
+
+## The sound of this name goes on under `key` for `ticks` more ticks at most; the entry is new or the one that is there.
+func _move(key: String, nm: String, at: Vector3, ticks: int) -> Moving:
+	var m: Moving = _moving.get(key, null)
+	if m == null:
+		m = Moving.new()
+		_moving[key] = m
+	m.nm = nm
+	m.at = at
+	m.until = _tick + ticks
+	return m
+
+
+func _still(key: String) -> void:
+	if _moving.erase(key):
+		audio.keyed_loop(key, "", false, Vector3.ZERO)
+
+
+## Rides, sent walls and drained fires: along with what they belong to, by its speed, and over when it is.
+func _update_moving() -> void:
+	for key: String in _moving.keys():
+		var m: Moving = _moving[key]
+		var on := _tick < m.until and _frame - _tick_frame < SILENT_FRAMES
+		if m.actor >= 0:
+			var a := world.get_actor(m.actor)
+			on = on and a != null and a.health > 0.0
+			if on:
+				m.at = a.pos
+				m.speed = Vector2(a.vel.x, a.vel.z).length()
+		elif m.body >= 0:
+			var b := world.get_body(m.body)
+			on = on and b != null and b.alive and b.form == Sim.Form.WALL
+			if on:
+				m.at = b.pos
+				if b.vel.length_squared() > 0.01:
+					m.speed = b.vel.length()
+		if not on:
+			_still(key)
+			continue
+		var x := clampf(m.speed / m.top, 0.0, 1.2) if m.top > 0.0 else 1.0
+		audio.keyed_loop(key, m.nm, true, m.at, lerpf(RIDE_DB.x, RIDE_DB.y, x) + (SHOVE_THREAT_DB if m.threat else 0.0),
+			lerpf(RIDE_PITCH.x, RIDE_PITCH.y, x), m.threat)
 
 
 func _in_batch(type: String, key: String, id: int) -> bool:
@@ -225,6 +374,9 @@ func update_flight(listener_pos: Vector3) -> void:
 	if world == null:
 		return
 	_frame += 1
+	if not _moving.is_empty():
+		_update_moving()
+	_update_held()
 	for b in world.bodies:
 		if not b.alive or b.attack_id == 0 or b.attack_owner == player_id or b.controller >= 0:
 			continue
@@ -248,3 +400,18 @@ func update_flight(listener_pos: Vector3) -> void:
 	for id in _fly_gone:
 		_fly.erase(id)
 		audio.keyed_loop(id, "", false, Vector3.ZERO)
+
+
+## Water that is held laps over itself and drips, more so when it is swung about; a big body lower than a small one.
+func _update_held() -> void:
+	for b in world.bodies:
+		if b.controller < 0 or not b.alive or b.mat != Sim.Mat.WATER or b.phase != Sim.Phase.LIQUID \
+				or b.form == Sim.Form.POOL or b.form == Sim.Form.PUDDLE or b.form == Sim.Form.CLOUD:
+			continue
+		_held[b.id] = _frame
+		audio.keyed_loop(-1 - b.id, "water_shield_loop", true, b.pos, clampf(b.vel.length() * HELD_SPEED_DB, 0.0, 4.0),
+			clampf(pow(8.0 / maxf(b.mass, 0.5), 0.12), 0.85, 1.15))
+	for id: int in _held.keys():
+		if int(_held[id]) != _frame:
+			_held.erase(id)
+			audio.keyed_loop(-1 - id, "", false, Vector3.ZERO)

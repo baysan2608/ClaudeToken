@@ -289,3 +289,17 @@ Average / worst of six places / least share 12 L* clear, all with `--fixed-fps 6
 With a fixed frame rate the measure repeats exactly: two runs each of Ember, the Warden and the player at night, old court, gave the same numbers, so spread 0 and no third run. Without it flames and rain
 stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
 Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.
+
+## Sound of the elements
+
+Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every sound kept its name and its level in the game (within 0.5 dB, but ES3).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| ES1 | Water was filtered noise with a few drops on top | crowds of bubbles after Minnaert, sheets that slap, drops that chirp: draw, throw and lash, hit, splashes, flight, steps | single bubbles stand out in every spectrogram; `water_whip` 23 % of its energy at 5-10 kHz before, 5 % now |
+| ES2 | Fire was an even roar | level flickers at 8 to 12 Hz, brighter when louder, crackle in volleys | share of the level's movement at 7-13 Hz: `fire_charge_loop` 19 to 74 %, `fire_release` 5 to 31 %, `hit_fire` 6 to 36 % |
+| ES3 | Held water was silent (`water_shield_loop` lay unused) | that file is now the held body: it sways and drips, louder when swung; -28 to -25 dB | test: held, let go |
+| ES4 | A stone rang on one clear note; pebbles after it whistled | modes by mass, two or three corners, rubble of all sizes up to 10 kHz | `stone_impact_heavy`: 125 Hz peak 11 dB lower, 13 dB more at 6 kHz |
+| ES5 | Wind was swept noise | eddies whose pitch follows the speed, leaves in the big gust | spectrograms; the gust is 4 to 6 dB fuller at 160-500 Hz and 2 to 3 dB thinner above 1.5 kHz |
+| ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
+| ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
