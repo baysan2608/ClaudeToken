@@ -200,6 +200,9 @@ func _shot(shot: String) -> void:
 			for l: CanvasLayer in seen:
 				l.visible = true
 			return
+		"motion":
+			await _motion(sp)
+			return
 		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
 			await _stage(shot)
 		_:
@@ -369,6 +372,39 @@ func _stone(from: Vector3, speed: float, temp: float = Sim.AMBIENT_C) -> void:
 	b.attack_id = game.world.new_attack_id()
 	b.attack_owner = game.opponent.id
 	b.vel = (game.player.chest() - from).normalized() * speed
+
+
+## What moves in the menus, held at a few steps: slab, leaf, segment, switch.
+func _motion(sp: SettingsPanel) -> void:
+	_calm()
+	sp.opened_at = Vector2(root.get_visible_rect().size.x * 0.92, 60.0)
+	game.open_menu()
+	sp._anim.pause()
+	for k: float in [0.25, 0.55, 0.8]:
+		sp._fold(k)
+		await _save("motion_slab%02d" % roundi(k * 100))
+	sp._anim.kill()
+	sp._fold(1.0)
+	await _frames(2)
+	sp._on_nav(SettingsPanel.Page.SETTINGS)
+	sp._turn.pause()
+	sp._turn.custom_step(0.06)
+	await _save("motion_leaf1")
+	sp._turn.custom_step(0.05)
+	await _save("motion_leaf2")
+	sp._end_turn()
+	var seg := sp.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.to_upper() == "EXPERT" and b.is_visible_in_tree())
+	if not seg.is_empty():
+		(seg[0] as Button).button_pressed = true
+		(seg[0] as Button).pressed.emit()
+		for plate in (seg[0] as Button).get_children():
+			if plate is MenuWidgets.Plate:
+				plate.set_process(false)
+				plate._t = 0.05
+				plate.queue_redraw()
+	await _save("motion_segment")
+	sp.close_panel()
+	await _frames(2)
 
 
 func _save(shot: String) -> void:

@@ -9,7 +9,7 @@ import math
 import os
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image
 
 import build_ui_art as ui
 
@@ -18,6 +18,9 @@ W, H = CELL * 5, CELL * 2
 SS = 6
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "game", "ui", "art", "match_atlas.png")
 GLYPHS = ["trial", "lesson", "duel", "medal", "sound", "info", "swap", "rounds"]
+METALS = {"bronze": ((0.71, 0.45, 0.28), (0.98, 0.73, 0.52), (0.30, 0.16, 0.09)),
+          "silver": ((0.66, 0.70, 0.74), (0.97, 0.98, 1.0), (0.26, 0.29, 0.34)),
+          "gold": ((0.86, 0.65, 0.27), (1.0, 0.92, 0.62), (0.38, 0.23, 0.06))}
 
 
 def medal(metal, courses):
