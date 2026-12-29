@@ -33,6 +33,8 @@ uniform vec2 calm_span = vec2(4.0, 14.0);           // metres from the camera ov
 uniform float lift = 1.0;                            // brightens the paving beyond arm's length (dark weather: fighters stay the darkest shapes)
 uniform vec3 pale_stone = vec3(0.50, 0.46, 0.38);     // third inlay material (linear): pale stone, in the Kiln Yard brick
 uniform float sign_light = 0.62;                     // how pale the element signs and the star are, against pale_stone: fighters win over them
+uniform vec3 marks = vec3(0.0);                      // where the element signs lie (+-x, +-z) and how far their bronze reaches
+uniform float ash = 0.12;                            // how thick what the tone map shows as pale lies on the dark inlay
 uniform float star = 0.0;                            // 1: compass star in the centre disc of the inlay
 uniform float baked = 1.0;                           // 0 when the arena has no baked maps
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
@@ -107,7 +109,7 @@ void fragment() {
 	// inlay: dressed stones set flush in the paving, so its joints and cracks stop at their edge
 	vec4 sd = (texture(inlay_tex, muv) - 0.5) * 0.24 * baked - (1.0 - baked);
 	// its edges are chipped where the stone beside them is: some millimetres along the ring, up to a centimetre at the signs
-	float whole = max(sd.r, max(sd.g, sd.b)), basalt = sd.r;
+	float whole = max(sd.r, max(sd.g, sd.b));
 	mediump float bite = clamp((c.g - 0.34) * 0.040, -0.006, 0.002) - (1.0 - body) * 0.007;
 	sd.rgb += bite * vec3(0.8, 0.6, 1.2);
 	mediump vec4 cov = clamp(sd / max(fwidth(sd) * 1.5, vec4(0.004)) + 0.5, 0.0, 1.0);
@@ -121,7 +123,7 @@ void fragment() {
 #if ENV_TIER >= 1
 	{
 		mediump vec3 worn_to = mix(vec3(1.0), tn.rgb * 2.0, baked);
-		dark = mix(dark * worn_to, vec3(0.215, 0.200, 0.180), 0.80 * smoothstep(1.04, 1.50, worn_to.g));      // where ash or sand lies thick it covers the stone
+		dark = mix(dark * worn_to, vec3(0.215, 0.200, 0.180), ash * smoothstep(1.04, 1.60, worn_to.g));      // where ash or sand lies thick it covers the stone
 		lime *= worn_to;
 	}
 #endif
@@ -140,7 +142,7 @@ void fragment() {
 	mediump float worn = smoothstep(0.44, 0.60, tn.g + (c.g - 0.36) * 0.45);
 	mediump vec3 metal = mix(mix(vec3(0.138, 0.102, 0.062), vec3(0.106, 0.126, 0.094), smoothstep(0.30, 0.55, c.b) * 0.55), vec3(0.330, 0.222, 0.098), worn * 0.85) * clamp(0.20 + 1.75 * c.g, 0.35, 1.3);
 #else
-	mediump vec3 metal = vec3(0.225, 0.152, 0.070) * grain;
+	mediump vec3 metal = vec3(0.225, 0.152, 0.070) * face;
 #endif
 	mediump vec3 ia = mix(mix(dark, lime, cov.b), metal, cov.g);
 	mediump float seam = 1.0 - smoothstep(0.0, 0.016, abs(max(sd.r, sd.g)));
@@ -157,13 +159,12 @@ void fragment() {
 		vec2 gr = vec2(gs.x * py.y - gs.y * px.y, gs.y * px.x - gs.x * py.x) / det;
 		float steep = length(gr);
 		gr /= max(steep, 1e-5);
-		// bronze round a disc or the ring runs along the edge of the basalt
-		vec2 gb = vec2(dFdx(basalt), dFdy(basalt));
-		gb = vec2(gb.x * py.y - gb.y * px.y, gb.y * px.x - gb.x * py.x) / det;
-		float round_it = length(gb);
+		// bronze bends round the middle of the court or of the sign it frames, and was brushed along the bend
+		vec2 q = p - sign(p) * marks.xy;
+		q = dot(q, q) < marks.z * marks.z ? q : p;
 		vec2 bright = normalize(normalize(INV_VIEW_MATRIX[3].xz - p) + normalize(sun_dir.xz));
-		mediump float across = dot(vec2(-gb.y, gb.x) / max(round_it, 1e-5), bright);
-		brushed = mix(0.50, pow(1.0 - 0.94 * across * across, 3.0), smoothstep(0.60, 0.90, round_it) * (1.0 - smoothstep(9.0, 20.0, dist)));
+		mediump float across = dot(vec2(-q.y, q.x) / max(length(q), 0.05), bright);
+		brushed = pow(1.0 - 0.94 * across * across, 3.0);
 		a *= mix(1.0, 0.50 + 0.80 * brushed, cov.g);
 		mediump float lip = (1.0 - smoothstep(0.003, 0.020, abs(sm - 0.007))) * close * smoothstep(0.55, 0.90, steep) * (1.0 - smoothstep(0.007, 0.018, length(px) + length(py)));
 #ifdef ENV_WET
@@ -204,7 +205,7 @@ void fragment() {
 	{	// a film of water mirrors the grey sky at a low angle, and every lamp on the walls as a long streak
 		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 		mediump float f = 1.0 - clamp(v.y, 0.0, 1.0);
-		f = mix(0.03 + 0.97 * f * f * f * f * f * f, 0.10 + 0.90 * f * f * sqrt(f), film);
+		f = mix(0.03 + 0.42 * f * f * f + 0.55 * f * f * f * f * f * f, 0.10 + 0.90 * f * f * sqrt(f), film);
 		f *= mix(0.40, 0.80, film) * mix(0.6, 1.0, smoothstep(0.3, 0.9, body + set + film)) * (0.35 + 0.65 * lm.r);
 		vec3 r = vec3(-v.x + (c.r - 0.45) * 0.10 + nxy.x * 0.25, v.y, -v.z + (c.b - 0.40) * 0.10 - nxy.y * 0.25);
 		vec2 far = (sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4);
@@ -219,7 +220,7 @@ void fragment() {
 		// broken cloud, drawn from sines: it slides under the camera as a mirror does, so a puddle never looks painted
 		vec2 cp = r.xz / (r.y + 0.12);
 		mediump float cl = sin(cp.x * 2.7 + 1.5 * sin(cp.y * 1.9 + TIME * 0.05)) + 0.7 * sin(cp.y * 5.1 + 1.8 * sin(cp.x * 3.1) - TIME * 0.04);
-		mediump vec3 above = mix(wet_sky * 0.50, wet_cloud * 0.85, smoothstep(-1.1, 1.5, cl));
+		mediump vec3 above = mix(wet_sky * 0.50, wet_cloud * 0.80, smoothstep(-0.9, 1.5, cl));
 		e = e * (1.0 - f) + (mix(wet_sky * 0.22, above, smoothstep(2.6, 5.2, hy)) + v_lamp * glow * 2.6) * f;
 	}
 #endif

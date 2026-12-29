@@ -93,7 +93,7 @@ const SURFACES := {
 	"iron": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "relief": 0.6, "tint": Color(0.80, 0.78, 0.80)}],
 	"rust": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.60, "streaks": 0.0, "relief": 0.8, "tint": Color(1.30, 0.94, 0.76)}],
 	"sherd": ["stone", "yard", 4.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "tint": Color(0.90, 0.62, 0.50)}],      # broken pots, spilled slip
-	"slip": ["stone", "dressed", 2.0, {"tide": -1.0, "relief": 0.4, "tone_range": 0.50, "streaks": 0.0, "tint": Color(0.92, 0.88, 0.83)}],
+	"slip": ["stone", "dressed", 2.0, {"tide": -1.0, "relief": 0.4, "tone_range": 0.50, "streaks": 0.0, "tint": Color(0.68, 0.66, 0.64)}],
 	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
 	# weathered boards and the split ends of firewood; brick under lime, the band of wall that dark clothes are seen against
 	"oak": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.25, "tint": Color(1.44, 1.60, 1.84)}],
@@ -125,8 +125,9 @@ const LOOKS := {
 	# the rubble masonry a little deeper than the paving and the pillars, or pale clothes and sunlit wall are one tone
 	# paving further off, pale piers, coping and what the pool mirrors of them a step below Mason's cream mantle, which is seen against them from across the court
 	"court_lab": {"paving": ["flagstone", {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.340, 0.320, 0.296)}],
-		"@dressed": {"tint": Color(0.770, 0.765, 0.750)}, "wall_color": Vector3(0.66, 0.595, 0.48), "water_color": Vector3(1.04, 1.0, 0.84), "floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
+		"@dressed": {"tint": Color(0.770, 0.765, 0.750)}, "wall_color": Vector3(0.66, 0.595, 0.48), "water_color": Vector3(1.04, 1.0, 0.84), "floor": {"star": 1.0, "marks": Vector3(2.369, 2.369, 1.2)}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
 	"court_cistern": {
+		"floor": {"marks": Vector3(1.95, 2.9, 1.0)},
 		"stone": {"tide": 1.02}, "@ashlar": {"tint": Color(0.99, 0.985, 0.965)},      # rain darkens it: a step up, or dark clothes sink into the wall
 		"basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
@@ -135,7 +136,7 @@ const LOOKS := {
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
 		# soft_wall: the moon's rise over the north and the east wall (night.sun_dir y / z, y / x); their shadow has no stand-in in the mesh
 		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
-		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
+		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
@@ -1027,7 +1028,7 @@ static func _scatter_mesh(kind: String) -> ArrayMesh:
 					var c: Vector3 = at.call(i + 1, ring[2], ring[3])
 					var d: Vector3 = at.call(i, ring[2], ring[3])
 					var tilt := clampf((float(ring[2]) - 0.72) * 3.0, 0.0, 0.8)
-					for v: Vector3 in [a, b, c, a, c, d] if ring[0] > 0.0 else [a, c, d]:
+					for v: Vector3 in [a, c, b, a, d, c] if ring[0] > 0.0 else [a, d, c]:
 						put.call(v, (Vector3.UP + Vector3(v.x, 0, v.z) * tilt).normalized(), Color(1, 1, 1, 0.9), Vector2(v.x, v.z) * 0.4, Vector2.ZERO)
 	if (SCATTER[kind] as Array)[0] != "leaves":
 		st.generate_tangents()

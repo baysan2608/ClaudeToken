@@ -128,14 +128,14 @@ def lay(name, A, light, valid, height, foot, kerb, wear, big, damp, stand, sourc
             elif kind == "moss":
                 s = 0.026 + 0.034 * r.random() + 0.060 * mid[i] ** 1.5; up = 0.004; q = np.array([r.uniform(0.75, 1.25), r.uniform(0.8, 1.3), r.uniform(0.75, 1.25)])
             elif kind in ("leaf", "flake"):
-                s = r.uniform(0.026, 0.052) * (r.uniform(0.7, 1.35) if kind == "flake" and mid[i] > 0 else 0.75 if kind == "flake" else 1.0); up = 0.006 + 0.3 * s + 0.022 * mid[i] * (kind == "flake") * r.random(); b = b @ rot(0, r.normal(0, 0.26)) @ rot(2, r.normal(0, 0.16))
+                s = r.uniform(0.026, 0.052) * (r.uniform(0.7, 1.35) if kind == "flake" and mid[i] > 0 else 0.75 if kind == "flake" else 1.0); up = 0.006 + 0.3 * s + 0.022 * mid[i] * (kind == "flake") * r.random(); up += 0.050 * float(np.exp(-min([(x[i] - q_[0]) ** 2 + (z[i] - q_[1]) ** 2 for q_ in ash], default=9) / 0.05)) if kind == "flake" else 0.0; b = b @ rot(0, r.normal(0, 0.26)) @ rot(2, r.normal(0, 0.16))
             elif kind == "chip":
                 s = 0.012 + 0.060 * r.random() ** 3.5 * float(np.exp(-f[i] / 0.35)); s = s * (1 + 0.5 * mid[i]); s = min(s, CHIP_IN_RING / 1.35) if inside[i] else s
                 q = np.array([r.uniform(0.75, 1.35), r.uniform(0.5, 0.9), r.uniform(0.75, 1.25)]); b = b @ rot(0, r.normal(0, 0.35)) @ rot(2, r.normal(0, 0.35)); up = 0.25 * s
             elif kind == "shard":
                 s = r.uniform(0.028, 0.085); q[2] = r.uniform(0.7, 1.4); b = b @ rot(0, r.normal(0, 0.3)) @ rot(2, r.normal(0, 0.3)); up = 0.1 * s + 0.02 * mid[i] * r.random()
             elif i < len(ash):
-                s = r.uniform(0.26, 0.46); q = np.array([r.uniform(0.8, 1.3), 0.34 / s, r.uniform(0.7, 1.1)]); up = -0.004
+                s = r.uniform(0.26, 0.46); q = np.array([r.uniform(0.8, 1.3), 0.26 / s, r.uniform(0.7, 1.1)]); up = -0.004
             else:
                 s = r.uniform(0.22, 0.62); q = np.array([r.uniform(0.7, 1.4), 0.05 / s, r.uniform(0.7, 1.2)]); up = -0.004
             m = b * (s * q)[None, :]

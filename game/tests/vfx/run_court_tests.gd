@@ -160,14 +160,20 @@ func _litter(id: String) -> void:
 			var p := Vector3(b[o + 3], b[o + 7], b[o + 11])
 			var size := maxf(Vector3(b[o], b[o + 4], b[o + 8]).length(), Vector3(b[o + 2], b[o + 6], b[o + 10]).length()) * 2.0
 			var flat := String(s.name) in ["leaf", "flake", "moss"]
-			var over := p.y - a.ground_height(p.x, p.z)
-			if absf(p.x) > a.half_size or absf(p.z) > a.half_size or absf(over) > 0.05 or a.surface_at(p.x, p.z, p.y) != "stone":
+			var over := p.y - a.ground_height(p.x, p.z)      # flakes may lie on a mound of ash
+			if absf(p.x) > a.half_size or absf(p.z) > a.half_size or absf(over) > (0.11 if s.name == "flake" else 0.05) or a.surface_at(p.x, p.z, p.y) != "stone":
 				bad += 1
 			elif Vector2(p.x, p.z).length() < 6.9 and not (flat or String(s.name) == "chip" and size <= 0.0405):
 				bad += 1
 		_check(bad == 0, "%s: %d of %d %s lie where they must not, or are too large in the ring" % [id, bad, mm.instance_count, s.name])
 	_check(prims > 0 and prims <= 12000, "%s: %d triangles of litter" % [id, prims])
-	v.set_quality(0)
+	for theme: String in ArenaView.themes_for(id):
+		v.theme = theme
+		for q: int in [2, 1, 0]:
+			v.build(a, q)
+			for k: String in v._mats:      # a shader that does not compile has no parameters
+				_check(not (v._mats[k] as ShaderMaterial).shader.get_shader_uniform_list().is_empty(), "%s, %s, quality %d: the shader of %s compiles" % [id, theme, q, k])
+	kinds = v._scatter
 	_check(kinds.all(func(s: MultiMeshInstance3D) -> bool: return s.multimesh.visible_instance_count == s.multimesh.instance_count / 2), "%s: half of it on the lowest tier" % id)
 	v.set_quality(1)
 	_check(kinds.all(func(s: MultiMeshInstance3D) -> bool: return s.multimesh.visible_instance_count == -1), "%s: all of it above" % id)

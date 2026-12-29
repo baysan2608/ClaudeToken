@@ -352,7 +352,7 @@ def floor_maps(A, name, floor):
         sand = np.clip(blown, 0, 1) * (1 - np.clip(wear * 1.4, 0, 1)) * (1 - 0.8 * damp); sand *= smooth(0.28, 0.56, fine + 0.35 * sand)
         c = lerp(c, np.array([1.34, 1.14, 0.84]) * (0.62 + 0.46 * fine)[..., None], (sand * (0.62 if A["id"] == "lab" else 0.34))[..., None])
     if A["id"] == "kiln":      # ash blown and swept to the foot of the walls, deepest in the corners
-        drift = smooth(0.55 + 1.3 * nook, 0.0, foot + (mid - 0.5) * 0.9 + (big - 0.5) * 0.9) * (0.25 + 0.75 * smooth(0.34, 0.60, fine)) * (1 - 0.9 * wear) * (1 - 0.75 * np.clip(fan, 0, 1))
+        drift = smooth(0.70 + 1.3 * nook, 0.0, foot + (mid - 0.5) * 0.6 + (big - 0.5) * 1.1) * (0.75 + 0.35 * fine) * (1 - 0.9 * wear) * (1 - 0.75 * np.clip(fan, 0, 1))
         c = lerp(c, np.array([1.74, 1.66, 1.56]) * (0.80 + 0.35 * fine)[..., None], (drift * 0.88)[..., None])
     if A["id"] == "cistern":      # moss creeps out from the foot of the walls and from the basins
         creep = np.maximum(smooth(0.55, 0.0, foot + (fine - 0.5) * 0.5 + (mid - 0.5) * 0.7), 0.8 * smooth(0.30, 0.0, dp + (fine - 0.5) * 0.4 + (mid - 0.5) * 0.4)) * smooth(0.40, 0.62, big) * (1 - 0.8 * wear)
