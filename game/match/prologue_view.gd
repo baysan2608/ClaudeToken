@@ -19,13 +19,15 @@ const STOPS := {"eye": Vector3(-1.5, 1.75, -2.6), "look": Vector3(0.35, 0.75, 3.
 ## The first stone turns to lava between the player's hands: seen from beside their shoulder, face, stone and Warden in one picture.
 ## Metres to the side, up, and back from where they stand, and how far ahead of them the lens looks. How high it looks follows from the
 ## words: the top of their head comes this far under the card (shares of the picture's height).
-const SHOULDER := Vector3(1.95, 1.40, 0.8)
-const SHOULDER_AHEAD := 1.75
+const SHOULDER := Vector3(2.2, 1.40, 0.95)
+const SHOULDER_AHEAD := 1.9
 const HEAD := 1.70
 const HEAD_AT := [0.34, 0.52, 0.025]      # not above, not below, under the card
 const SHOULDER_FOV := 40.0
 const SHOULDER_IN_S := 0.55
 const SHOULDER_OUT_S := 0.7
+const MARK := Color(1.0, 0.90, 0.66)
+const MARK_MM := 3.6
 const CUT_AT := 0.12                # s after the pour: it has left the hands
 const ENTRANCE_AT := 0.25           # s into his shot
 const LINE_AT := 0.6
@@ -44,7 +46,7 @@ var _gone := false
 var _cut := {}                      # the shot the camera has left the player for; empty: it is with them
 var _beside := 0.0                  # 0 the player's camera .. 1 beside their shoulder
 var _under := 0.0                   # where the card ended at its lowest, share of the picture's height
-var _mark := TargetMarker.new()     # around a stone that lies there to be picked up
+var _mark := Vector3.ZERO           # ring around a stone that lies there to be picked up: centre and radius on the screen; radius 0, none
 
 
 func _init(g: Game) -> void:
@@ -56,8 +58,6 @@ func _init(g: Game) -> void:
 	layer.layer = GameActivity.COVER_LAYER - 1
 	g.add_child(layer)
 	layer.add_child(self)
-	_mark.set_target(null)
-	add_child(_mark)
 
 
 func _ready() -> void:
@@ -224,11 +224,25 @@ func _stand_beside(p: Prologue, dt: float) -> void:
 	cam.play_scene(follow.origin.lerp(eye, k), far.lerp(at, k), lerpf(lens, SHOULDER_FOV, k), 1.0)
 
 
+## The glow that is around the button is around the stone, too.
 func _mark_stone(p: Prologue) -> void:
 	var b := p.lying(_game.world, _game.player)
-	if b == null:
-		_mark.set_target(null)
+	var was := _mark
+	_mark = Vector3.ZERO
+	if b != null:
+		var m := TargetMarker.frame(_game.cam, b.pos + Vector3(0, 0.12 - b.radius, 0), b.radius * 2.0)      # it is drawn larger than it is, on its foot
+		if m.target_screen_pos != null:
+			var at: Vector2 = m.target_screen_pos
+			_mark = Vector3(at.x, at.y, maxf(float(m.target_half) * 2.2, MARK_MM * _u))
+	if _mark != Vector3.ZERO or was != Vector3.ZERO:
+		queue_redraw()
+
+
+func _draw() -> void:
+	if _mark == Vector3.ZERO:
 		return
-	var m := TargetMarker.frame(_game.cam, b.pos - Vector3(0, b.radius * 1.3, 0), b.radius * 2.6)
-	_mark.set_target(m.target_screen_pos, null, m.target_half)
-	_mark.modulate = Color(1.0, 0.85, 0.5, 1.0 if _game.settings.reduced_motion else 0.75 + 0.25 * sin(t * 5.0))      # the glow of the button
+	var a := 0.95 if _game.settings.reduced_motion else 0.75 + 0.25 * sin(t * 5.0)
+	var c := Vector2(_mark.x, _mark.y)
+	var w := maxf(2.0, 0.42 * _u)
+	for q: Array in [[2.6, 0.16], [1.3, 0.30], [0.0, 1.0]]:         # soft outside, then the line
+		draw_arc(c, _mark.z + w * float(q[0]) * 0.5, 0.0, TAU, 56, Color(MARK, a * float(q[1])), w * (1.0 + float(q[0])), true)

@@ -45,13 +45,15 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		if g != GROUPS[0]:
 			var shut := g == "Duels" and list.any(func(it: Dictionary) -> bool: return it.locked)
 			if g != SECOND or not _small:
-				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut else GROUP_NOTES.get(g, ""))
+				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut and not _small else GROUP_NOTES.get(g, ""))
 				head.name = "Head" + g.replace(" ", "")
 				add_child(head)
 				if g == "Duels" and _small and progress != null:
 					head.add_child(_level_button(progress.difficulty))
 		if g == "Duels":
 			add_child(_rivals(list))
+			if _small and list.any(func(it: Dictionary) -> bool: return it.locked):      # the heading has the level in it
+				add_child(MenuWidgets.body(LOCKED_NOTE, u, UiStyle.INK_DIM))
 		if g == SECOND:
 			add_child(_rivals(list, "Second"))
 			if _small:

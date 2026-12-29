@@ -119,7 +119,9 @@ harder level says so on the card ("First win on Expert"). All five beaten on Exp
 | Second Meetings | | | Mason, Tide, Ember, Vane, Warden again (above) |
 
 The sixth chapter opens with the first win over the Warden. The ending still comes right after that win, and nothing that was earned closes again: a finished save finds the
-chapter open and Continue leads there. In Practice the second meetings have a row of their own, once one is open.
+chapter open and Continue leads there. In Practice the second meetings have a row of their own, once one is open; on a phone both
+meetings share one row with a First / Second switch, and the level is one button beside it, so that rivals and level fit on one SE screen. The name is the same
+everywhere: "Tide" under "Second Meetings", "Tide, second meeting" where it stands alone, "Second meeting" over the entrance.
 
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
 (version 2) adds items, medals, best times, the levels won on (`won_on`) and difficulty. Broken values fall back one by one.
@@ -129,10 +131,15 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
 - **The night it began** (`game/match/prologue.gd`, `prologue_view.gd`): a new save opens on the Cistern in the storm, against the Warden, about half a minute (at most 53 s) of play that
   is lost by design. Two shots and one line; then he throws a stone, the player catches it, it melts, they pour it. He goes over the first wave, the second throws
   him back with the next stone still in his hands, the third he stops by drawing its heat, and his bolt ends it. The hands have nothing to do while the second and the third wave
-  run, so the camera goes to him for them (`PrologueView.LANDS`, `STOPS`) and is back before the next stone is in the air. Then the opening line and Footwork, as before.
+  run, so the camera goes to him for them (`PrologueView.LANDS`, `STOPS`) and is back before the next stone is in the air. While the first stone melts it eases to the player's
+  shoulder (`SHOULDER`): face, stone and Warden in one picture. Then the opening line and Footwork, as before.
+  - The pace of a staged moment is real: `Prologue.pace()` goes through `FightSpeed.set_pace()`, which slows the ticks with the picture, so there is time to read and to press.
+    (A slow beat, `set_beat`, only slows what is shown.) "Keep holding" stands for 1.4 s, "Let go" comes up in the tick the stone is lava.
+  - Waves leave crust on the line between the two. He glides aside over the first and walks over after the second (`Prologue.SPOTS`), so his next stone is never behind it.
+  - A stone nobody takes lies there in a ring that glows like the button, "Pick up the stone". After `PATIENCE_S` he calls it back and throws again, past the player's shoulder if they could not take another.
   - It is the real simulation. Staged is only when he acts, that nothing but the technique answers, how slowly the picture runs while a stone is on its way, and the little
     health the player comes with. One button on the screen (`TaughtControls.ONE_BUTTON`), three lines, no gauges.
-  - It ends whatever the hands do: nothing at all 26 s, held for good 53 s, tapped without end 29 s (`test_prologue.gd`; never above 75 s).
+  - It ends whatever the hands do: nothing at all 24 s, held for good 52 s, tapped without end 29 s (`test_prologue.gd`; never above 75 s).
   - Skip (button, Enter, a gamepad's View button, the pause page) leads to Footwork. `Progression.prologue_due()` is true only for a save that has done nothing yet, so an old save never
     meets it unasked; if the app is closed in the middle it comes again. The About page has "Play the first night".
 - **One thing at a time.** The opening line stands alone; the lesson card comes when it has gone, and nothing is

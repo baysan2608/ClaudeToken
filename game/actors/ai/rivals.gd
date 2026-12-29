@@ -125,7 +125,7 @@ const SECOND := {
 		"line": "Has found out what his boulders are when they are warm. Still not in a hurry.",
 		"tell": "Whatever he hauls up may come back as lava. When his hands glow, stand somewhere else.",
 		"elements": [0, 2], "kit": {"magma": true},
-		"palette": {"cloth_main": Color(0.52, 0.60, 0.68), "cloth_accent": Color(0.98, 0.80, 0.52), "wraps": Color(0.70, 0.62, 0.50)},
+		"palette": {"cloth_main": Color(0.62, 0.62, 0.62), "cloth_accent": Color(0.98, 0.80, 0.52), "wraps": Color(0.70, 0.62, 0.50)},
 		"signature": ["heave", "melt"],
 		"mind": {
 			"range": [3.8, 6.2], "tempo": 0.62,
