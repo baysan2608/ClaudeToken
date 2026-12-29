@@ -59,13 +59,19 @@ const LIMB_EARLY := 0.05              # s before contact from which an effect is
 const DEFAULT_OUTFIT := "player"
 ## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
 ## behind that tells the rival from their own court at 6 m and more (moon, lamps, evening sky), `lift` how much of their own colour comes back there.
+## What fires, lamps and the floor give them is not in here: that comes from where they stand (_take_light).
 const LIT := {
-	"dusk": {"sheen": Vector3(0.50, 0.58, 0.72), "gain": 0.16, "rim": Vector3(1.10, 1.02, 1.05), "lift": 0.16},
+	"dusk": {"sheen": Vector3(0.50, 0.58, 0.72), "gain": 0.16, "rim": Vector3(0.80, 0.75, 0.78), "lift": 0.09},
 	"morning": {"sheen": Vector3(0.50, 0.62, 0.80), "gain": 0.16, "rim": Vector3(1.3, 1.36, 1.42), "lift": 0.18},
 	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
-	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.62, 0.84, 1.25), "lift": 0.22}}
+	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.42, 0.58, 0.88), "lift": 0.11}}
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
-const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.4, 2.0), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
+const LIGHT_EVERY := 6
+const LIGHT_EASE := 0.3                 # s
+const SWEAT_REST := 0.10
+const TOLD := 0.02                      # a value goes to the shader again once it has changed by this much
 const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair"]   # order of the shader's tints
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
@@ -151,6 +157,92 @@ var _scan := 0
 var _threat := Vector3.INF            # nearest incoming attack and its time to impact
 var _threat_t := 9.0
 var _debug_draw: AnimDebugDraw = null
+
+# ---- what the place and the fight do to their looks
+var traces := Traces.new()
+var _place: NearLight = null
+var _place_view: ArenaView = null
+var _place_map: ArenaMap = null
+var _light_n := 0
+var _near_color := Vector3.ZERO
+var _near_dir := Vector3.ZERO
+var _near_color_to := Vector3.ZERO
+var _near_dir_to := Vector3.ZERO
+var _floor_sun := 1.0                  # share of the floor around that lies in the sun
+var _sun := 1.0                        # 1: the sun reaches this fighter
+var _sun_to := 1.0
+var _sweat := SWEAT_REST
+var _shown := {}                       # shader value -> as last written
+
+
+## What a round leaves on clothes, skin and hair: water, and the dust of the floor. Nothing here is known to the simulation.
+class Traces:
+	const RAIN := 0.55                    # how wet everyone is who stands in the rain
+	const DRY := 30.0                     # s until soaked clothes are dry
+	const SOAK := 0.35                    # s until water has gone in
+	const SPLASH := 0.14                  # m the cloth draws water up above the pool
+	const SETTLE := 90.0                  # s until dust has been shaken off by itself
+
+	var wet_all := 0.0
+	var wet_line := 0.0                   # m above the soles
+	var dust := 0.0
+	var dust_side := -1.0                 # -1 the back lay on the floor, 1 the front
+	var dust_low := 0.0                   # below the knee
+	var rain := 0.0                       # the least the court's light leaves them with
+	var _soak := 0.0                      # still to go in
+	var _was := 0.0                       # how wet the simulation had them
+
+	## A new round, in a court of this wetness (ArenaView.THEMES).
+	func fresh(wetness: float) -> void:
+		rain = RAIN if wetness > 0.0 else 0.0
+		wet_all = rain
+		wet_line = 0.0
+		dust = 0.0
+		dust_low = 0.0
+		_soak = 0.0
+		_was = 0.0
+
+	## Another sky over the same people: rain has them wet at once (it fell while nobody looked), a clear one lets them dry.
+	func weather(wetness: float) -> void:
+		rain = RAIN if wetness > 0.0 else 0.0
+		wet_all = maxf(wet_all, rain)
+
+	func soak(to: float = 1.0) -> void:
+		_soak = maxf(_soak, to)
+
+	## They lie on it: `side` as dust_side.
+	func floored(side: float) -> void:
+		dust_side = side
+		if rain > 0.0:
+			soak(0.85)                         # a wet floor soaks and does not powder
+			return
+		dust = maxf(dust, 0.85)
+		dust_low = maxf(dust_low, 0.5)
+
+	func scuff(much: float) -> void:
+		if rain <= 0.0:
+			dust_low = minf(dust_low + much, 0.75)
+
+	func step(a: ActorState, level: float, dt: float) -> void:
+		if a.in_water:
+			wet_line = maxf(wet_line, minf(level - a.pos.y + SPLASH, 1.0))
+			if a.stun_kind == "knockdown" and a.stun > 0.0:
+				soak()
+		elif a.wetness > _was + 0.3 and a.wetness > 0.9:
+			soak()                             # water hit them
+		_was = a.wetness
+		if a.grounded and a.action != null and a.action.id == "evade":
+			scuff(dt * 0.25)
+		if _soak > 0.0:
+			wet_all = move_toward(wet_all, maxf(_soak, wet_all), dt / SOAK)
+			if wet_all >= _soak:
+				_soak = 0.0
+		else:
+			wet_all = move_toward(wet_all, rain, dt / DRY)
+			if not a.in_water:
+				wet_line = move_toward(wet_line, 0.0, dt * 0.5 / DRY)
+		dust = maxf(dust - dt * (1.0 / SETTLE + 0.25 * maxf(wet_all - 0.4, 0.0)), 0.0)
+		dust_low = maxf(dust_low - dt * (1.0 / SETTLE + 0.25 * maxf(wet_all - 0.4, 0.0)), 0.0) if wet_line < 0.3 else 0.0
 
 
 func setup(id: int, palette: Dictionary) -> void:
@@ -257,11 +349,106 @@ func _tint() -> void:
 func _light_up() -> void:
 	var l: Dictionary = LIT.get(ArenaView.current_light, LIT.dusk)
 	var own: Vector2 = LIT_RIVAL.get(outfit, Vector2(0.7, 0.7))
+	_tell("sheen_color", l.sheen)
+	_tell("sheen", l.gain)
+	_tell("rim_color", (l.rim as Vector3) * own.x)
+	_tell("far_lift", float(l.lift) * own.y)
+
+
+## One value for every surface of this fighter, written only when it has changed enough to be seen.
+func _tell(key: String, value: Variant) -> void:
+	if _surfaces.is_empty():
+		return                              # nobody to tell yet: it must not count as told
+	var was: Variant = _shown.get(key)
+	if was != null and (absf(value - was) < TOLD if value is float else (value - was).length() < TOLD * 0.5) and not (value is float and value == 0.0 and was != 0.0):
+		return
+	_shown[key] = value
 	for m: ShaderMaterial in _surfaces.values():
-		m.set_shader_parameter("sheen_color", l.sheen)
-		m.set_shader_parameter("sheen", l.gain)
-		m.set_shader_parameter("rim_color", (l.rim as Vector3) * own.x)
-		m.set_shader_parameter("far_lift", float(l.lift) * own.y)
+		m.set_shader_parameter(key, value)
+
+
+## The court they stand in, if any (Game carries it).
+func _find_game() -> void:
+	if _parent_game == null or _parent_game != get_parent():
+		_parent_game = get_parent()
+		if _parent_game != null and not (_parent_game.get("world") is CombatWorld):
+			_parent_game = null
+	var view: ArenaView = _parent_game.get("arena_view") if _parent_game else null
+	if view != null and view.arena == null or view == _place_view and (view == null or _place.still_of(view)):
+		return
+	var same_floor := view != null and view == _place_view and _place_map == view.arena
+	_place_view = view
+	_place_map = view.arena if view != null else null
+	_place = NearLight.of(view) if view != null else null
+	_light_n = 0
+	_light_up()
+	var wetness := float(ArenaView.THEMES[view.theme].wetness) if view != null else 0.0
+	if same_floor:
+		traces.weather(wetness)                # the sky has changed over the people who stand there
+	else:
+		traces.fresh(wetness)
+
+
+## Takes other numbers for the court's light than ArenaView has (tests/anim/surface_lab.gd).
+func light_from(theme: Dictionary) -> void:
+	if _place != null:
+		_place.take(theme, ArenaView.current_light)
+		_light_n = 0
+
+
+## Lays a trace on them by name (Traces), as the fight would.
+func mark(key: String, value: float) -> void:
+	traces.set(key, value)
+	_tell(key, value)
+
+
+## Fires, lamps, floor and sun where they stand, and what the fight left on them.
+func _take_light(a: ActorState, dt: float) -> void:
+	if _surfaces.is_empty():
+		return
+	if _place != null:
+		var first := _light_n == 0
+		if first or (_light_n + actor_id * 2) % LIGHT_EVERY == 0:
+			var p := global_position
+			_place.at(p + Vector3(0, 1.25, 0))
+			_near_color_to = _place.color
+			_near_dir_to = _place.dir
+			var turn := _light_n / LIGHT_EVERY
+			if first:
+				_floor_sun = 0.0
+				for i in 6:
+					_floor_sun += _place.floor_in_sun(p, i) / 6.0
+			else:
+				_floor_sun = lerpf(_floor_sun, _place.floor_in_sun(p, turn), 0.22)
+			_sun_to = _place.in_sun(p + Vector3(0, 1.35 if turn % 2 == 0 else 1.0, 0))
+			if first:
+				_near_color = _near_color_to
+				_near_dir = _near_dir_to
+				_sun = _sun_to
+				_tell("fill", _place.fill)
+				_tell("dust_color", _place.dust * 1.05)
+		_light_n += 1
+		var k := 1.0 - exp(-dt / LIGHT_EASE)
+		_near_color = _near_color.lerp(_near_color_to, k)
+		_near_dir = _near_dir.lerp(_near_dir_to, k)
+		_sun = lerpf(_sun, _sun_to, k)
+		_tell("near_color", _near_color)
+		_tell("near_dir", _near_dir)
+		_tell("floor_light", _place.floor_light(_floor_sun))
+		_tell("in_sun", _sun)
+	var level := -1.0
+	if _parent_game != null:
+		level = (_parent_game.get("world") as CombatWorld).arena.pool_level
+	traces.step(a, level, dt)
+	_tell("wet_all", traces.wet_all)
+	_tell("wet_line", traces.wet_line)
+	_tell("dust", traces.dust)
+	_tell("dust_low", traces.dust_low)
+	_tell("dust_side", traces.dust_side)
+	if rig != null:
+		_sweat = lerpf(_sweat, SWEAT_REST + (1.0 - SWEAT_REST) * rig.fatigue, 1.0 - exp(-dt / 6.0))
+		_tell("sweat", _sweat)
+	_tell("second", 1.0 if _mesh_tier != 0 and lod == 0 else 0.0)
 
 
 func set_accent(c: Color) -> void:
@@ -377,6 +564,9 @@ func snap(a: ActorState) -> void:
 	_deflect_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
+	traces.fresh(1.0 if traces.rain > 0.0 else 0.0)
+	_light_n = 0
+	_sweat = SWEAT_REST
 	if model:
 		model.rotation.y = 0.0
 		model.position = Vector3.ZERO
@@ -396,8 +586,10 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 		return
 	_smooth_visual_height(a, dt)
 	_turn_fall(a, dt)
+	_find_game()
 	if rig:
 		_drive_rig(a, dt)
+	_take_light(a, dt)
 
 
 func play_one_shot(clip: String, dur: float = 0.35) -> void:
@@ -920,6 +1112,8 @@ func _react_to_sim(a: ActorState) -> void:
 		if not _slammed and _cur == _fall_clip and _clip_share() * _clip_len(_fall_clip) > 0.55:
 			_slammed = true
 			rig.hits.slam(0.9)
+			if not a.in_water:
+				traces.floored(1.0 if _fall_clip == "knockdown_fwd" else -1.0)
 
 
 func _begin_fall(a: ActorState) -> void:
@@ -997,10 +1191,6 @@ func _compute_lod(a: ActorState) -> int:
 
 
 func _drive_rig(a: ActorState, dt: float) -> void:
-	if _parent_game == null or _parent_game != get_parent():
-		_parent_game = get_parent()
-		if _parent_game != null and not (_parent_game.get("world") is CombatWorld):
-			_parent_game = null
 	lod = _compute_lod(a)
 	if lod >= 2:
 		if rig.active:

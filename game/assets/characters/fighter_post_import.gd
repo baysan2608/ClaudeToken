@@ -5,6 +5,8 @@ extends EditorScenePostImport
 ## - the body, the outfit's garments, hair and head are merged into one mesh per outfit, `outfit_<id>_body`, with one surface
 ##   per atlas (glb materials are named `<slot>@<atlas>`): 4 to 6 draw calls for a whole fighter instead of 10. What slot a
 ##   vertex belongs to is kept in its colour and tinted by fighter_surface.gdshader;
+## - what the shader needs to know of a place on the body is written into the vertices: the way hair is combed (COLOR, UV2), where a
+##   garment lies in the fold map and how strongly it is creased (CUSTOM0, FOLDS), height, side, sheen and thinness (CUSTOM1);
 ## - `outfit_<id>_shadow` is one plain surface of about 3,000 triangles that only casts the shadow;
 ## - only the default outfit is visible.
 
@@ -16,9 +18,28 @@ const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "ha
 const EASE := {"vane_robe:cloth_main": 0.008}
 ## An outfit put together from garments of the others: part -> m it is moved out along its normals, to lie over the rest.
 const TAILORED := {"warden": {"tide_tunic": 0.0, "tide_coat": 0.0, "mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
+## How strongly the fold map creases a garment that has no sculpted folds of its own: outfit -> part:slot -> 0..1. Everything else stays as
+## it was baked. (Sculpt a garment anew: take its row out, or lower it.)
+const FOLDS := {
+	"player": {"player_jacket:cloth_main": 0.7, "player_tunic:cloth_main": 0.7},
+	"tide": {"tide_coat:cloth_main": 0.7, "tide_tunic:cloth_main": 0.7},
+	"warden": {"tide_coat:cloth_main": 0.85, "tide_tunic:cloth_main": 0.85, "FighterMesh:cloth_main": 0.7}}
+## The three bands of the fold map, y from and to (tools/blender/textures.py, FOLD_BANDS), and what they cover, m in the rest pose.
+enum Band { TORSO, HANG, SLEEVE }
+const BANDS: Array[Vector2] = [Vector2(0.02, 0.46), Vector2(0.50, 0.73), Vector2(0.77, 0.98)]
+const SHOULDER_Y := 1.47
+const BELT_Y := 1.04
+const HEM_Y := 0.44
+const LEG_X := 0.09                    # the axis of a trouser leg
+## Where the hair is combed from, by the part's first word (as tools/blender/textures.py paints it); none: cropped, no way at all.
+const CROWN := {"player": Vector3(0, 1.722, -0.098), "tide": Vector3(0, 1.66, -0.10), "ember": Vector3(0, 1.72, -0.12), "vane": Vector3(0.02, 1.76, -0.02)}
+const CROPPED := Vector3(0, 1.70, -0.03)     # cropped hair and beard: strokes of the detail map run away from here, down to the chin
+const COMBED_TILES := 3.0              # tiles of the strand layer once round the crown (whole, or a seam shows)
+const DETAIL_TILES := 5.0              # tiles per metre, as in the shader
 const SHADOW_TRIS := 3000
 const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible surface: it never darkens what it stands for
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
+const FACE_Y := Vector2(1.565, 1.60)     # m: from the first on the skin leaves the neck, above the second it is the head's alone
 const EYE_FRONT := 0.55                # share of the eyeball's normals that count as its front, for the map's axes
 
 var _materials := {}
@@ -78,6 +99,8 @@ class Lump:
 	var b := PackedInt32Array()
 	var w := PackedFloat32Array()
 	var ix := PackedInt32Array()
+	var fold := PackedByteArray()        # CUSTOM0, four half floats
+	var own := PackedByteArray()         # CUSTOM1, four bytes
 	var open := false
 	var eye_axes := Vector4.ZERO
 
@@ -94,7 +117,8 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 			var l: Lump = lumps[atlas]
 			l.open = l.open or src.cull_mode == BaseMaterial3D.CULL_DISABLED
 			var part := String(mi.name).trim_prefix("outfit_")
-			_add(l, mi.mesh.surface_get_arrays(s), slot, float(ease_out.get(part, 0.0)) + float(EASE.get("%s:%s" % [part, SLOTS[slot]], 0.0)))
+			var key := "%s:%s" % [part, SLOTS[slot]]
+			_add(l, mi, s, slot, float(ease_out.get(part, 0.0)) + float(EASE.get(key, 0.0)), part, float((FOLDS.get(id, {}) as Dictionary).get(key, 0.0)))
 	var im := ImporterMesh.new()
 	var atlases := lumps.keys()
 	atlases.sort()
@@ -110,8 +134,11 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 		a[Mesh.ARRAY_TEX_UV2] = l.uv2
 		a[Mesh.ARRAY_BONES] = l.b
 		a[Mesh.ARRAY_WEIGHTS] = l.w
+		a[Mesh.ARRAY_CUSTOM0] = l.fold
+		a[Mesh.ARRAY_CUSTOM1] = l.own
 		a[Mesh.ARRAY_INDEX] = l.ix
-		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, _material(atlas, l), atlas)       # compressed attributes do not survive skinning
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, _material(atlas, l), atlas,       # compressed attributes do not survive skinning
+			(Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
 	im.generate_lods(35.0, 60.0, [])
 	var body := _node(scene, skel, parts[0], "outfit_%s_body" % id, im.get_mesh())
 	body.visible = id == DEFAULT_OUTFIT
@@ -132,13 +159,21 @@ func _node(scene: Node, skel: Skeleton3D, like: MeshInstance3D, nm: String, mesh
 	return mi
 
 
-func _add(l: Lump, a: Array, slot: int, out: float) -> void:
+func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part: String, fold: float) -> void:
+	var a := mi.mesh.surface_get_arrays(surface)
 	var from := l.v.size()
+	if SLOTS[slot] == "skin":
+		_firm_face(mi, a)
+	var limbs := _limbs(mi, a)
+	var where := PackedVector2Array()        # place in the fold map, or combed UV2
+	if fold > 0.0:
+		where = _split(a, limbs, _fold_place.bind(part))
+	elif SLOTS[slot] == "hair":
+		var crown: Vector3 = CROWN.get(part.get_slice("_", 0), CROPPED)
+		where = _split(a, limbs, func(p: Vector3, _limb: Vector4, _band: int) -> Vector2: return _combed_place(p - crown))
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	if out != 0.0:
-		for i in v.size():
-			v[i] += n[i] * out
+	var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
 	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 	var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else uv
 	var c := PackedColorArray()
@@ -146,9 +181,19 @@ func _add(l: Lump, a: Array, slot: int, out: float) -> void:
 	c.fill(Color(slot / 8.0, 0.0, 0.0))
 	if SLOTS[slot] == "eye":
 		_eyes(l, v, n, uv, c, slot)
+	elif SLOTS[slot] == "hair":
+		_comb(v, n, t, c, slot, part)
+		if not where.is_empty():
+			for i in v.size():
+				uv2[i] = Vector2(where[i].x * COMBED_TILES / DETAIL_TILES, where[i].y)
+	l.fold.append_array(_fold_bytes(v, n, t, where, limbs, fold))
+	l.own.append_array(_own_bytes(v, n, limbs, SLOTS[slot] == "skin"))
+	if out != 0.0:
+		for i in v.size():
+			v[i] += n[i] * out
 	l.v.append_array(v)
 	l.n.append_array(n)
-	l.t.append_array(a[Mesh.ARRAY_TANGENT])
+	l.t.append_array(t)
 	l.c.append_array(c)
 	l.uv.append_array(uv)
 	l.uv2.append_array(uv2)
@@ -157,6 +202,223 @@ func _add(l: Lump, a: Array, slot: int, out: float) -> void:
 	l.w.append_array(a[Mesh.ARRAY_WEIGHTS])
 	for i: int in a[Mesh.ARRAY_INDEX]:
 		l.ix.append(from + i)
+
+
+# ------------------------------------------------------------------ what a vertex knows
+
+## The face goes with the head alone. A few percent of the neck in it slide the lids off the eyeballs, which hang on the head only, as soon
+## as the head turns: dark holes at the corners of the eyes.
+func _firm_face(mi: MeshInstance3D, a: Array) -> void:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var head := -1
+	for k in mi.skin.get_bind_count():
+		var nm := String(mi.skin.get_bind_name(k))
+		if nm == "head" or nm == "" and (mi.get_parent() as Skeleton3D).get_bone_name(mi.skin.get_bind_bone(k)) == "head":
+			head = k
+	for i in v.size():
+		var k := smoothstep(FACE_Y.x, FACE_Y.y, v[i].y)
+		if k == 0.0:
+			continue
+		var to := bones.slice(i * 4, i * 4 + 4).find(head)
+		if to < 0:
+			continue
+		for j in 4:
+			if bones[i * 4 + j] != head:
+				w[i * 4 + to] += w[i * 4 + j] * k
+				w[i * 4 + j] *= 1.0 - k
+	a[Mesh.ARRAY_WEIGHTS] = w
+
+
+## Per vertex: weight on the arm (from the upper arm on), on the fingers, m along the arm from the shoulder, its side (-1 or 1).
+func _limbs(mi: MeshInstance3D, a: Array) -> PackedVector4Array:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var skel := mi.get_parent() as Skeleton3D
+	var arm := {}
+	var finger := {}
+	for k in mi.skin.get_bind_count():
+		var nm := String(mi.skin.get_bind_name(k))
+		if nm == "":
+			nm = skel.get_bone_name(mi.skin.get_bind_bone(k))
+		if nm.begins_with("finger") or nm.begins_with("thumb"):
+			finger[k] = true
+		if nm.begins_with("upper_arm") or nm.begins_with("forearm") or nm.begins_with("hand") or finger.has(k):
+			arm[k] = true
+	var out := PackedVector4Array()
+	out.resize(v.size())
+	for i in v.size():
+		var x := Vector4(0.0, 0.0, 0.0, 1.0 if v[i].x > 0.0 else -1.0)
+		for k in 4:
+			if arm.has(bones[i * 4 + k]):
+				x.x += w[i * 4 + k]
+			if finger.has(bones[i * 4 + k]):
+				x.y += w[i * 4 + k]
+		x.z = _along_arm(v[i] * Vector3(x.w, 1.0, 1.0)).x
+		out[i] = x
+	return out
+
+
+const ARM: Array[Vector3] = [Vector3(0.18, 1.39, 0.0), Vector3(0.28, 1.11, 0.01), Vector3(0.33, 0.87, 0.09)]     # shoulder, elbow, wrist at rest
+
+## (m from the shoulder along the arm, how much of it is the lower half) for a place on the left side.
+static func _along_arm(p: Vector3) -> Vector2:
+	var up := ARM[1] - ARM[0]
+	var low := ARM[2] - ARM[1]
+	var s := (p - ARM[0]).dot(up.normalized())
+	if s < up.length():
+		return Vector2(s, 0.0)
+	return Vector2(up.length() + maxf((p - ARM[1]).dot(low.normalized()), 0.0), 1.0)
+
+
+## Deals the triangles of `a` into the bands of a map that runs round the body, and doubles the vertices on the borders and where the turn is
+## complete. Returns the place of each vertex; `a` is rewritten.
+func _split(a: Array, limbs: PackedVector4Array, place: Callable) -> PackedVector2Array:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var seen := {}
+	var from := PackedInt32Array()
+	var at := PackedVector2Array()
+	var out := PackedInt32Array()
+	out.resize(ix.size())
+	for t in range(0, ix.size(), 3):
+		var arm := 0.0
+		var y := 0.0
+		for k in 3:
+			arm += limbs[ix[t + k]].x / 3.0
+			y += v[ix[t + k]].y / 3.0
+		var band := Band.SLEEVE if arm > 0.5 else (Band.TORSO if y > BELT_Y else Band.HANG)
+		var p: Array[Vector2] = []
+		for k in 3:
+			p.append(place.call(v[ix[t + k]], limbs[ix[t + k]], band))
+		for k in 3:
+			var turn := roundi(p[0].x - p[k].x)         # the shorter way round
+			var key := Vector3i(ix[t + k], band, turn)
+			if not seen.has(key):
+				seen[key] = from.size()
+				from.append(ix[t + k])
+				at.append(p[k] + Vector2(turn, 0.0))
+			out[t + k] = seen[key]
+	for i in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+		if a[i] == null:
+			continue
+		var was: Variant = a[i]
+		var wide: int = was.size() / v.size()
+		var now: Variant = was.duplicate()
+		now.resize(from.size() * wide)
+		for k in from.size():
+			for j in wide:
+				now[k * wide + j] = was[from[k] * wide + j]
+		a[i] = now
+	a[Mesh.ARRAY_INDEX] = out
+	var own := limbs.duplicate()
+	limbs.resize(from.size())
+	for k in from.size():
+		limbs[k] = own[from[k]]
+	return at
+
+
+## Round the trunk, a leg or an arm (0.5: the middle of the back) and down it, in the fold map.
+static func _fold_place(p: Vector3, limb: Vector4, band: int, part: String) -> Vector2:
+	var axis := Vector3.ZERO
+	var down := 0.0
+	match band:
+		Band.TORSO:
+			down = (SHOULDER_Y - p.y) / (SHOULDER_Y - BELT_Y)
+		Band.HANG:
+			down = (BELT_Y - p.y) / (BELT_Y - HEM_Y)
+			if part == "FighterMesh":                        # trousers: each leg by itself
+				axis = Vector3(LEG_X * limb.w, 0.0, 0.02)
+		Band.SLEEVE:
+			var s := limb.z
+			var up := (ARM[1] - ARM[0]).length()
+			axis = ARM[0].lerp(ARM[1], s / up) if s < up else ARM[1].lerp(ARM[2], (s - up) / (ARM[2] - ARM[1]).length())
+			axis.x *= limb.w
+			down = s / 0.50
+	var round_ := atan2(p.x - axis.x, -(p.z - axis.z)) / TAU + 0.5
+	return Vector2(round_, lerpf(BANDS[band].x, BANDS[band].y, clampf(down, -0.05, 1.05)))
+
+
+static func _combed_place(d: Vector3) -> Vector2:
+	return Vector2(atan2(d.x, d.z) / TAU, d.length())        # x in turns: _split doubles the vertices where the turn is complete
+
+
+## CUSTOM0: place in the fold map, and the way round the body in the vertex' tangent frame, as long as the folds are strong.
+func _fold_bytes(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, at: PackedVector2Array, limbs: PackedVector4Array, fold: float) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(v.size() * 8)
+	if fold <= 0.0:
+		return out
+	for i in v.size():
+		var tang := Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
+		var bin := n[i].cross(tang) * t[i * 4 + 3]
+		var way := Vector3.UP.cross(n[i])                    # round the body, the way the map's x grows
+		var k := fold
+		k *= smoothstep(1.50, 1.45, v[i].y)                    # not on the collar
+		k *= 1.0 - 0.6 * (1.0 - absf(limbs[i].x * 2.0 - 1.0))  # nor right across the seam of the sleeve
+		k *= smoothstep(0.30, 0.42, v[i].y)                    # nor on shoes
+		var f := Vector2(way.dot(tang), way.dot(bin))
+		f = f.normalized() * k * clampf(way.length() * 2.0, 0.0, 1.0) if f.length() > 0.001 else Vector2.ZERO
+		out.encode_half(i * 8, at[i].x)
+		out.encode_half(i * 8 + 2, at[i].y)
+		out.encode_half(i * 8 + 4, f.x)
+		out.encode_half(i * 8 + 6, f.y)
+	return out
+
+
+## CUSTOM1: height / 2, way it faces (0 back .. 1 front), then of skin its sheen and thinness, of all else how far to the side it lies.
+func _own_bytes(v: PackedVector3Array, n: PackedVector3Array, limbs: PackedVector4Array, skin: bool) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(v.size() * 4)
+	for i in v.size():
+		var sheen := Vector2(v[i].x + 0.5, 0.0)
+		if skin:
+			sheen = _skin(v[i], n[i], limbs[i])
+		out[i * 4] = roundi(clampf(v[i].y * 0.5, 0.0, 1.0) * 255.0)
+		out[i * 4 + 1] = roundi((n[i].z * 0.5 + 0.5) * 255.0)
+		out[i * 4 + 2] = roundi(clampf(sheen.x, 0.0, 1.0) * 255.0)
+		out[i * 4 + 3] = roundi(clampf(sheen.y, 0.0, 1.0) * 255.0)
+	return out
+
+
+static func _bump(d: float, wide: float) -> float:
+	return exp(-(d / wide) * (d / wide))
+
+
+## (sheen, thinness) of skin: oily brow, nose and lips, bright shoulders, dull cheeks and neck; light comes through ears and fingers.
+static func _skin(p: Vector3, n: Vector3, limb: Vector4) -> Vector2:
+	var x := absf(p.x)
+	if limb.y > 0.0:
+		return Vector2(0.30, 0.85 * limb.y)
+	if limb.x > 0.3:
+		return Vector2(0.55 - 0.25 * smoothstep(0.10, 0.45, limb.z), 0.0)
+	if p.y < 1.50:                                           # neck, shoulders
+		return Vector2(lerpf(0.16, 0.75, smoothstep(0.08, 0.16, x)), 0.0)
+	var front := smoothstep(0.02, 0.07, p.z)
+	var s := 0.22
+	s += 0.55 * _bump(x, 0.040) * _bump(p.y - 1.690, 0.020) * front             # brow
+	s += 0.75 * _bump(x, 0.008) * _bump(p.y - 1.620, 0.026) * smoothstep(0.085, 0.10, p.z)      # bridge of the nose
+	s += 0.80 * _bump(x, 0.011) * _bump(p.y - 1.598, 0.010) * smoothstep(0.09, 0.105, p.z)      # ... its tip
+	s += 0.75 * _bump(x, 0.021) * _bump(p.y - 1.564, 0.009) * front              # lips
+	s += 0.40 * _bump(x - 0.046, 0.014) * _bump(p.y - 1.626, 0.009) * front      # cheekbone
+	s += 0.25 * _bump(x, 0.013) * _bump(p.y - 1.527, 0.011) * front              # chin
+	s -= 0.10 * _bump(x - 0.042, 0.020) * _bump(p.y - 1.588, 0.020)              # cheek
+	var ear := smoothstep(0.070, 0.079, x) * smoothstep(0.035, 0.015, p.z) * smoothstep(1.585, 1.600, p.y) * smoothstep(1.690, 1.665, p.y)
+	return Vector2(s, ear * (0.7 + 0.3 * absf(n.x)))
+
+
+## Which way the hair is combed at each vertex, in its tangent frame.
+func _comb(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, c: PackedColorArray, slot: int, part: String) -> void:
+	var who := part.get_slice("_", 0)
+	for i in v.size():
+		var f := Vector2.ZERO
+		if CROWN.has(who):
+			var tang := Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
+			var d: Vector3 = v[i] - CROWN[who]
+			f = Vector2(d.dot(tang), d.dot(n[i].cross(tang) * t[i * 4 + 3])).normalized()
+		c[i] = Color(slot / 8.0, f.x * 0.5 + 0.5, f.y * 0.5 + 0.5)
 
 
 ## Lid height and side per vertex, and how the eye's map runs across it (so the shader can move the iris).
@@ -291,7 +553,8 @@ func _material(atlas: String, l: Lump) -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", _tex(atlas, "albedo"))
 	m.set_shader_parameter("normal_tex", _tex(atlas, "normal"))
 	m.set_shader_parameter("orm_tex", _tex(atlas, "orm"))
-	m.set_shader_parameter("weave_normal", _tex("weave", "normal"))
+	m.set_shader_parameter("detail_tex", load("res://assets/characters/textures/fighter_detail.png"))
+	m.set_shader_parameter("fold_tex", load("res://assets/characters/textures/fighter_folds.png"))
 	m.set_shader_parameter("tint", PackedColorArray([Color(0.78, 0.6, 0.48), Color(0.3, 0.34, 0.46), Color(0.62, 0.5, 0.32),
 		Color(0.86, 0.83, 0.77), Color(0.2, 0.16, 0.14), Color.WHITE]))
 	if l.eye_axes != Vector4.ZERO:

@@ -113,6 +113,21 @@ Own position-based solver instead of `SpringBoneSimulator3D`, whose stiffness an
 and slow motion) and which flings chains on a teleport. Ours is per second, sub-stepped, carries chains through teleports, clamps
 speeds and collides with thighs, pelvis, back (hair) and floor; contacts have grip, so tails settle instead of sliding on the thigh. If bones are added after `setup()`, call `rig.bind_secondary(skel)`.
 
+### Surface
+What `FighterView` tells the shader (`_take_light`, once per frame; a value is written only when it has changed by 0.02, `_tell`).
+* **Light of the place** (`near_light.gd`, one `NearLight` per court and theme; `still_of(view)` says whether one still holds after a rebuild): kilns and lamps that hang below 2.8 m and stand within 18 m are summed as power / (d² + 1.5)
+  into one colour and one direction (`near_color`, `near_dir`), asked for every 6 frames in turn and eased over 0.3 s; the shader lets them flicker with the court's
+  own flames. `floor_light` is what the floor throws up from below: `THEMES.bounce`, scaled to 22 % where the floor around lies in the shade (one ray against the
+  arena's boxes every 6 frames, a new place each time). `fill` is `THEMES.shadow_fill`. `in_sun`: a second ray, whether the sun reaches the body at all.
+  At night `THEMES.bounce` is the fire baked into the Kiln Yard, so the floor's share is worked out from the moon.
+* **Traces** (`FighterView.Traces`, `fv.traces`): `wet_all` (0.55 in the rain, 1 after a water hit or a fall into the pool, dry after 30 s), `wet_line` (m, how high the
+  pool reached), `dust` and `dust_side` (the side that lay on the floor), `dust_low` (below the knee, evades add a little). Water washes dust off, a wet floor soaks instead.
+  Rain soaks in from the shoulders down in runs; what the pool reached is soaked to a wavy line with a darker seam. Dust takes the colour out of the cloth before
+  it adds its own, and sits on threads and ridges.
+  `snap()` starts every round clean. Another court is a fresh start too; another light over the same court (the epilogue) only changes the weather: they dry, or get wet. The simulation knows none of it.
+* `LIT` and `LIT_RIVAL` only hold what is left: sky at grazing angles, and the light from behind that tells a rival from the court from 6 m on.
+* `sweat` follows `rig.fatigue` over 6 s: from dull to a wet brow and shoulders.
+
 ## Tuning
 
 | value | where | now |
@@ -153,6 +168,9 @@ restarts are detected by comparing packed ints (`_key`), so clip selection build
   the fighter lies on the floor. The winner turns to the camera in 0.7 s and holds. Entrances exist for `mason`, `tide`, `ember`, `vane`, `warden` and end in the stance.
 * `has_clip(name)`. Nodes: `outfit_<id>_body`, `outfit_<id>_shadow`, `GroundShadow`.
 
+* `mark(name, value)` lays a trace on a fighter by hand (`wet_all`, `wet_line`, `dust`, `dust_side`, `dust_low`), for pictures and scripted moments.
+* `NearLight.of(arena_view)`: `at(pos)` then `color`, `dir`; `floor_light(share)`, `floor_in_sun(pos, k)`, `in_sun(pos)`. Anything loose in the court can use it.
+
 Call `snap()` after moving a fighter by hand (scenario start, round reset). A jump of more than 25 m/s in one tick is treated as a teleport anyway.
 
 ## Debugging
@@ -166,6 +184,7 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
 * The same without rendering, in seconds: `tests/anim/pose_dump.gd` and `tools/blender/quick_look.py` (docs/ANIMATION.md).
 * `fight_stills.gd` also plays by script (`--do=2:attack,2.4:attack,3:evade_l --calm`) and shows result cards (`--result=win,loss --hud --touchui`).
 * Frames of a real duel from close cameras: `... -s res://tests/anim/fight_stills.gd -- --out=DIR --scenario=duel_warden --at=2,6 --cams=game,player,rival`.
+* Skin, cloth and hair from close by, in every court's light: `... -s res://tests/anim/surface_lab.gd -- --out=DIR [--take=player_sun,warden] [--set=wet_all:1] [--read]`.
 * Tests: `tools/scripts/godot.sh --headless -s res://tests/anim/run_anim_tests.gd [-- filter]` (part of `test_all.sh`). `AnimTestStage`
   measures joint speed (total, and what the rig adds beyond the authored clip), planted-foot slide, sole height and invalid poses for
   any situation, over all fighters on the stage. A script error inside a test fails it.

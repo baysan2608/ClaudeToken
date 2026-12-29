@@ -452,28 +452,221 @@ def compose(res, prefix, ao_in_albedo=0.30, ao_strength=1.0):
     return float(cov.mean()), miss
 
 
-def weave_tile(prefix, size=256, threads=16):
-    """Tileable plain-weave detail (RGBA albedo multiplier whose alpha is the blend strength, and a normal map)."""
+# --- tiling maps -----------------------------------------------------------------------------------------------------
+# Written without a bake:  python tools/blender/textures.py   (or by build_fighter.py)
+DETAIL = 512                    # px a layer
+DETAIL_M = 0.2                  # metres one tile covers (fighter_surface.gdshaderinc: DETAIL_TILES)
+
+
+def _wrapped(shape, sigma, seed):
+    """Tileable noise, mean 0, spread 1; sigma: blur in px (y, x)."""
+    from scipy.ndimage import gaussian_filter
+    n = gaussian_filter(np.random.RandomState(seed).standard_normal(shape), sigma, mode="wrap")
+    return (n - n.mean()) / n.std()
+
+
+def _slopes(h, px_x, px_y=None):
+    """Normal map channels of a tileable height field (m); px_*: metres per pixel. x along the map, y up it (the first row is the top)."""
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * px_x)
+    gy = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) / (2 * (px_y or px_x))
+    k = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    return np.stack([-gx * k, -gy * k], -1) * 0.5 + 0.5
+
+
+def _woven(threads, seed, gap, wobble, uneven):
+    """Plain weave: height 0..1 of the topmost thread. gap: how far the threads stand apart, wobble: how crooked they run (threads)."""
+    n = DETAIL
+    y, x = np.mgrid[0:n, 0:n] / n
+    rs = np.random.RandomState(seed)
+    u = x * threads + wobble * _wrapped((n, n), (30, 4), seed + 1)
+    v = y * threads + wobble * _wrapped((n, n), (4, 30), seed + 2)
+    iu, iv = np.floor(u).astype(int) % threads, np.floor(v).astype(int) % threads
+    slub = lambda s: 1 - uneven * rs.uniform(0, 1, threads)[s]
+    wide = 1 - gap
+    prof = lambda t: np.sqrt(np.clip(1 - ((2 * (t % 1) - 1) / wide) ** 2, 0, 1))
+    run_u = 0.12 * uneven * _wrapped((n, n), (60, 2.5), seed + 3)       # a thread swells and thins as it runs
+    run_v = 0.12 * uneven * _wrapped((n, n), (2.5, 60), seed + 4)
+    warp = prof(u) * (0.62 + 0.38 * np.sin(np.pi * (v % 1))) * (slub(iu) + run_u)
+    weft = prof(v) * (0.62 + 0.38 * np.sin(np.pi * (u % 1))) * (slub(iv) + run_v)
+    over = (iu + iv) % 2 == 0
+    return np.where(over, np.maximum(warp, 0.55 * weft), np.maximum(weft, 0.55 * warp))
+
+
+def _layer(h, metres, shade, rough):
+    """One RGBA layer: slopes of the height field, shade and roughness about their own mean (0.5 = no change)."""
+    half = lambda a, spread: np.clip(0.5 + (a - a.mean()) * spread, 0, 1)
+    return np.dstack([_slopes(h * metres, DETAIL_M / DETAIL), half(shade, 1.0), half(rough, 1.0)])
+
+
+def detail_layers(path):
+    """Four tiling layers of what each stuff is like up close, side by side in one picture (imported as a texture array):
+    linen, skin, gauze, hair.  r, g: normal, b: shade, a: roughness, all about 0.5."""
     from PIL import Image
-    y, x = np.mgrid[0:size, 0:size] / size
-    rs = np.random.RandomState(4)
-    wx = np.repeat(rs.uniform(0.82, 1.0, threads), size // threads)          # thread-to-thread variation
-    wy = np.repeat(rs.uniform(0.82, 1.0, threads), size // threads)
-    u, v = x * threads, y * threads
-    over = ((np.floor(u) + np.floor(v)) % 2) == 0
-    prof = lambda t: np.sqrt(np.clip(1 - (2 * (t % 1) - 1) ** 2 * 0.92, 0, 1))
-    warp = prof(u) * (0.70 + 0.30 * np.sin(np.pi * (v % 1))) * wx[None, :]
-    weft = prof(v) * (0.70 + 0.30 * np.sin(np.pi * (u % 1))) * wy[:, None]
-    h = np.where(over, warp, weft)
-    # slubs: a few thicker runs
-    slub = 0.5 + 0.5 * np.sin(2 * np.pi * (x * 2 + 0.35 * np.sin(2 * np.pi * y * 3))) * np.sin(2 * np.pi * y * 5)
-    h = h * (0.92 + 0.08 * slub)
-    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5
-    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5
-    n = np.stack([-gx * 5.0, gy * 5.0, np.ones_like(h)], -1)
-    n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    al = np.clip(0.62 + 0.42 * h, 0, 1.0)
-    rgba = np.dstack([al, al, al, np.full_like(al, 0.34)])
-    os.makedirs(os.path.dirname(prefix), exist_ok=True)
-    Image.fromarray((rgba * 255 + 0.5).astype(np.uint8), "RGBA").save(prefix + "_albedo.png", optimize=True)
-    Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8), "RGB").save(prefix + "_normal.png", optimize=True)
+    from scipy.spatial import cKDTree
+    n = DETAIL
+    linen = _woven(80, 4, 0.06, 0.10, 0.45)
+    gauze = _woven(56, 14, 0.30, 0.22, 0.60)
+    # skin: a fine net of creases that nobody sees as such, and what breaks its sheen: wider and calmer than the net
+    rs = np.random.RandomState(24)
+    pts = rs.uniform(0, n, (7200, 2))
+    grid = np.stack(np.mgrid[0:n, 0:n], -1).reshape(-1, 2) + 0.5
+    d, _ = cKDTree(pts, boxsize=n).query(grid, k=2)
+    net = np.clip((d[:, 1] - d[:, 0]).reshape(n, n) / 3.0, 0, 1)
+    broken = 0.55 * _wrapped((n, n), 9, 25) + 0.45 * _wrapped((n, n), 22, 26)
+    # hair: strands along y, in three widths, a few of them lighter
+    strand = 0.50 * _wrapped((n, n), (70, 0.9), 34) + 0.45 * _wrapped((n, n), (90, 2.4), 35) + 0.40 * _wrapped((n, n), (120, 7.0), 36)
+    layers = [
+        _layer(linen, 0.00050, 0.34 * linen, 0.20 * linen + 0.05 * _wrapped((n, n), 14, 5)),
+        _layer(net, 0.00010, 0.05 * net, 0.10 * broken - 0.06 * net),
+        _layer(gauze, 0.00065, 0.42 * gauze, 0.16 * gauze),
+        _layer(strand, 0.00016, 0.15 * strand, 0.10 * _wrapped((n, n), (40, 5), 37))]
+    sheet = np.vstack([np.hstack(layers[:2]), np.hstack(layers[2:])])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Image.fromarray((np.clip(sheet, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(path, optimize=True)
+
+
+# The folds of a garment, drawn once round a body: x = once round (0.5 the middle of the back, 0 and 1 the breastbone; an arm or leg alike),
+# y = three bands one above the other. fighter_post_import.gd (BANDS) lays every vertex of a garment into them.
+FOLD_BANDS = {"torso": (0.02, 0.46), "hang": (0.50, 0.73), "sleeve": (0.77, 0.98)}      # shoulder .. belt, belt .. hem, shoulder .. wrist
+FOLD_SIZE_M = {"torso": (0.98, 0.45), "hang": (1.10, 0.60), "sleeve": (0.42, 0.50)}       # what a band covers: round, along
+
+
+def _crease(h, u, v, a, b, width, depth, bend=0.0, start=0.25, end=0.35, sharp=1, steep=2.2):
+    """One fold from a to b (round 0..1, along 0..1 of a band): a valley with one steep flank (on the side of `sharp`) and one that runs out
+    softly, a roll beside the steep one. Wraps round. u, v in metres."""
+    a, b = np.array(a, float), np.array(b, float)
+    t = b - a
+    ln = np.hypot(*t)
+    t /= ln
+    size = u[1]
+    du = (u[0] - a[0] + size / 2) % size - size / 2
+    dv = v - a[1]
+    s = (du * t[0] + dv * t[1]) / ln
+    c = np.clip(s, 0, 1)
+    # not one clean bow: it leans once more on its way
+    off = -du * t[1] + dv * t[0] - bend * ln * (np.sin(np.pi * c) + 0.35 * np.sin(2.6 * np.pi * c + 40 * a[0]))
+    off = off * sharp
+    k = sstep(-0.02, start, s) * sstep(1.02, 1 - end, s)
+    w = width * (0.6 + 0.8 * c)
+    valley = np.where(off > 0, np.exp(-(off / (0.95 * w / steep)) ** 2), np.exp(-(off / (0.95 * w)) ** 2))
+    roll = np.where(off > 1.1 * w, np.exp(-((off - 1.1 * w) / (1.5 * w)) ** 2), np.exp(-((off - 1.1 * w) / (0.62 * w)) ** 2))
+    h += depth * k * (0.75 * roll - valley)
+
+
+def _torso_folds(U, v, size, rs):
+    """Cloth hangs from the shoulders, is pulled across to the belt, bunches under the arms and is gathered by the sash. No two folds alike:
+    a few lead, thin ones run beside them and die out half way, and between the shoulder blades it lies smooth."""
+    h = np.zeros(v.shape)
+    W, H = size
+    at = lambda p, q: (p * W, q * H)
+    # the back, x from its middle: from, to, width m, depth m, where it fades out, steep side. Left and right are not the same.
+    back = {-1: ((0.205, 0.10, 0.075, 0.97, 0.021, 0.0092, 0.25, 1), (0.165, 0.30, 0.095, 0.62, 0.007, 0.0034, 0.70, -1),
+                 (0.150, 0.46, 0.010, 0.95, 0.013, 0.0062, 0.30, 1), (0.225, 0.52, 0.150, 0.99, 0.010, 0.0056, 0.25, -1),
+                 (0.105, 0.62, 0.055, 0.86, 0.006, 0.0026, 0.65, 1), (0.120, 0.05, 0.030, 0.44, 0.017, 0.0034, 0.70, -1)),
+            1: ((0.190, 0.06, 0.120, 0.66, 0.012, 0.0060, 0.60, 1), (0.215, 0.26, 0.050, 0.98, 0.019, 0.0086, 0.25, 1),
+                (0.120, 0.55, 0.000, 0.90, 0.007, 0.0036, 0.60, -1), (0.235, 0.60, 0.165, 1.00, 0.013, 0.0060, 0.25, 1),
+                (0.090, 0.12, -0.030, 0.62, 0.011, 0.0030, 0.60, 1))}
+    for side in (-1, 1):
+        for x0, y0, x1, y1, w, d, fade, sharp in back[side]:
+            j = rs.uniform(-0.008, 0.008, 4)
+            _crease(h, (U, W), v, at(0.5 + side * (x0 + j[0]), y0 + j[1]), at(0.5 + side * (x1 + j[2]), y1 + j[3]), w, d,
+                    bend=side * rs.uniform(0.02, 0.10), start=rs.uniform(0.15, 0.4), end=fade, sharp=side * sharp, steep=rs.uniform(1.6, 3.0))
+        for k in range(4):                                  # armpit: short ones fan out over the shoulder blade and down the ribs
+            a = np.radians(-22 + 38 * k + rs.uniform(-12, 12))
+            ln = rs.uniform(0.045, 0.130)
+            w = rs.uniform(0.0045, 0.0100)
+            p = at(0.5 + side * (0.232 - rs.uniform(0, 0.02)), 0.30 + rs.uniform(-0.05, 0.05))
+            _crease(h, (U, W), v, p, (p[0] - side * ln * np.cos(a), p[1] + ln * np.sin(a)), w, 0.55 * w, bend=side * rs.uniform(0.0, 0.14), start=0.10, end=0.7, sharp=rs.choice([-1, 1]))
+            q = at(0.5 + side * (0.268 + rs.uniform(0, 0.02)), 0.30 + rs.uniform(-0.05, 0.05))                # ... and forward over the chest
+            _crease(h, (U, W), v, q, (q[0] + side * ln * np.cos(a), q[1] + ln * np.sin(a)), w, 0.48 * w, bend=-side * rs.uniform(0.0, 0.14), start=0.10, end=0.7, sharp=rs.choice([-1, 1]))
+        for y0 in (0.58, 0.77, 0.86):                       # the waist, where the body bends: flat crescents at the side
+            _crease(h, (U, W), v, at(0.5 + side * 0.31, y0 + rs.uniform(-0.04, 0.04)), at(0.5 + side * rs.uniform(0.15, 0.21), y0 + rs.uniform(0.02, 0.09)),
+                    rs.uniform(0.006, 0.014), rs.uniform(0.0028, 0.0052), bend=-side * rs.uniform(0.08, 0.18), start=0.4, end=0.5, sharp=side)
+        for x0, y0, x1, y1, w, d in ((0.33, 0.12, 0.44, 0.95, 0.017, 0.0062), (0.38, 0.10, 0.50, 0.55, 0.008, 0.0036), (0.30, 0.42, 0.37, 0.98, 0.012, 0.0052)):      # the front
+            _crease(h, (U, W), v, at(0.5 + side * x0, y0), at(0.5 + side * x1, y1), w, d * rs.uniform(0.85, 1.1), bend=-side * 0.06, sharp=-side)
+    for x0, y0, x1, y1, w, d in ((0.42, 0.73, 0.555, 0.785, 0.010, 0.0050), (0.52, 0.86, 0.615, 0.835, 0.007, 0.0040), (0.385, 0.87, 0.455, 0.845, 0.006, 0.0030)):
+        _crease(h, (U, W), v, at(x0, y0), at(x1, y1), w, d, bend=0.10, start=0.4, end=0.5)         # the small of the back: it is pushed up and buckles across
+    x = 0.0
+    while x < 1.0:                                          # gathered by the sash
+        ln = 0.05 + 0.20 * rs.uniform(0, 1) ** 3
+        w = rs.uniform(0.0035, 0.0095)
+        _crease(h, (U, W), v, at(x, 1.06), at(x + rs.uniform(-0.022, 0.022), 1.0 - ln), w, 0.62 * w, bend=rs.uniform(-0.12, 0.12), start=0.02, end=0.75, sharp=rs.choice([-1, 1]))
+        x += rs.uniform(0.016, 0.062)
+    return h
+
+
+def _hanging_folds(U, v, size, rs):
+    """Gathered at the belt, fewer and wider towards the hem."""
+    from scipy.ndimage import gaussian_filter1d
+    n = U.shape[1]
+    rows = np.zeros(U.shape)
+    raw = [rs.standard_normal(n) for _ in range(2)]
+    for i in range(U.shape[0]):
+        t = np.clip(v[i, 0] / size[1], 0, 1)
+        sg = (0.0085 + 0.016 * t) * n
+        r = gaussian_filter1d(raw[0], sg, mode="wrap")
+        q = gaussian_filter1d(raw[1], sg * 1.4, mode="wrap")
+        r = r / r.std() * (1 - 0.35 * t) + 0.45 * t * q / q.std()
+        rows[i] = np.tanh(r * 1.1) * (0.0045 + 0.0045 * t)
+    return rows
+
+
+def _sleeve_folds(U, v, size, rs):
+    """Pulled round from under the arm, pressed together in the crook of the elbow, pushed up at the wrist."""
+    h = np.zeros(v.shape)
+    W, H = size
+    at = lambda p, q: (p * W, q * H)
+    for k in range(7):
+        x, y = rs.uniform(0, 1), 0.02 + 0.055 * k
+        _crease(h, (U, W), v, at(x, y), at(x + rs.choice([-1, 1]) * rs.uniform(0.34, 0.55), y + rs.uniform(0.12, 0.26)), 0.010, 0.0062 * rs.uniform(0.7, 1.1), bend=rs.uniform(-0.1, 0.1))
+    for k in range(6):                                      # the crook is on the front (0 and 1)
+        y = 0.43 + 0.036 * k + rs.uniform(-0.008, 0.008)
+        g = rs.uniform(0.17, 0.30)
+        _crease(h, (U, W), v, at(-g + rs.uniform(-0.05, 0.05), y + rs.uniform(-0.03, 0.03)), at(g + rs.uniform(-0.05, 0.05), y + rs.uniform(-0.03, 0.03)), 0.008, 0.0068 * rs.uniform(0.7, 1.1), bend=rs.uniform(-0.05, 0.12), start=0.45, end=0.45)
+    for k in range(6):
+        x, y = rs.uniform(0, 1), 0.70 + 0.05 * k
+        _crease(h, (U, W), v, at(x, y), at(x + rs.uniform(0.25, 0.5), y + rs.uniform(-0.07, 0.07)), 0.009, 0.0052 * rs.uniform(0.7, 1.1), bend=rs.uniform(-0.1, 0.1), start=0.4, end=0.4)
+    return h
+
+
+def fold_map(path, size=512):
+    """r, g: normal (g along the garment, upwards), b: shade: rubbed pale on the ridges, dye and dirt left in the valleys."""
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter
+    out = np.full((size, size, 3), 0.5)
+    y, x = np.mgrid[0:size, 0:size]
+    make = {"torso": _torso_folds, "hang": _hanging_folds, "sleeve": _sleeve_folds}
+    edge = (0.0, 0.48, 0.75, 1.0)
+    for k, (nm, (v0, v1)) in enumerate(FOLD_BANDS.items()):
+        W, H = FOLD_SIZE_M[nm]
+        i0, i1 = int(edge[k] * size), int(edge[k + 1] * size)
+        px, py = W / size, H / ((v1 - v0) * size)
+        warp = (0.0050 * _wrapped((size, size), 26, 60 + k) + 0.0022 * _wrapped((size, size), 11, 70 + k))      # nothing is drawn with a ruler
+        U = (x + 0.5) * px + warp
+        v = ((y + 0.5) / size - v0) / (v1 - v0) * H + 0.6 * np.roll(warp, 97, 1)
+        h = make[nm](U[i0:i1], v[i0:i1], (W, H), np.random.RandomState(80 + k))
+        h = h + 0.0005 * _wrapped((size, size), (9, 9), 90 + k)[i0:i1]
+        pad = 40
+        full = np.pad(h, ((pad, pad), (0, 0)), mode="edge")
+        full = gaussian_filter(full, (0.8, 0.8), mode=("nearest", "wrap"))
+        nrm = _slopes(full, px, py)[pad:-pad]
+        nrm[:2], nrm[-2:] = nrm[2], nrm[-3]
+        cav = full - gaussian_filter(full, (14, 14), mode=("nearest", "wrap"))
+        out[i0:i1, :, :2] = nrm
+        out[i0:i1, :, 2] = 0.5 + np.clip(cav[pad:-pad] / 0.0065, -1, 1) * 0.5
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").save(path, optimize=True)
+
+
+def weave_tile(prefix):
+    """What build_fighter.py calls: every map that tiles, into the folder of `prefix`."""
+    tiling_maps(os.path.dirname(prefix))
+
+
+def tiling_maps(folder):
+    detail_layers(os.path.join(folder, "fighter_detail.png"))
+    fold_map(os.path.join(folder, "fighter_folds.png"))
+
+
+if __name__ == "__main__":
+    tiling_maps(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "game", "assets", "characters", "textures")))

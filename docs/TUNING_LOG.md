@@ -193,6 +193,17 @@ tests at four device sizes; no real thumb has tried these values yet.
 | R9 | From the second stone on he stood behind the crust of the last wave | he glides aside over the first wave and walks over after the second | At least 10 degrees off every older wave at each lift (test) |
 | R10 | Who missed the stone waited 9 s for a bolt that was a thin line | he calls the stone back after 4.6 s and throws once more, past the shoulder; a ring round a stone that lies there; the bolt always over his shoulder | No input: 24 s, two throws, one bolt |
 | R11 | Mason's second colours were brick on brick: 4 L* at one place, 9 at another | ash grey tunic and legs, lighter wraps: twenty years of kiln dust, and clear of every colour set the player can wear | 20 L* on average, 9 at the worst of six places, 56 % or more of the body clear |
+| S18 | Skin, cloth and hair were one matte clay | each answers light in its own way: soft warm edge of the shade and two highlights on skin, dull fibre edge on cloth, two shifted bands on combed hair, cropped hair dull | Stills of all five and the player, five lights (`surface_lab.gd`). First try: hair band blown out, grey beard like ice, jacket flank glowing; all taken back |
+| S19 | The player's back, in view all the time, was a flat blue panel; the Warden's coat a black cut-out | one map of folds, shoulder to sash and gathered at armpit and belt, at 0.7 (Warden's coat 0.85); worn pale on the ridges, which only dark dyes show | Sunlit cloth L* 40, shaded 20 (before 30 / 14): 20 apart, the limit is 25 |
+| S20 | People stood in front of the place instead of in it | fires and lamps near them, light from the floor (less where it lies in the shade), the court's own fill; rim and lift at dusk down to 73 / 56 %, at night to 70 / 50 % | Ember between the fires, whole figure in the middle of its tones: L* 34 to 40, in the middle of the yard 26 to 32 |
+| S21 | Rain, pool and floor left no trace | wet from rain (0.55), a water hit or a fall into the pool, dry after 30 s; a line where the pool reached; dust in smudges on the side that lay on the floor and below the knee; clean every round | First try of the dust turned the whole back grey: now only shoulder blades, seat and heels, at most half covered |
+| S22 | A pink line round every shadow on pale faces; Vane looked sunburnt | red wanders 0.25 instead of 0.42 on pale skin, and the sun given back past the shadow map's edge has no colour of its own | Vane in the morning, Tide at dusk, 720 px |
+| S23 | Dark holes at the outer corners of the eyes | the face hung on the neck by 6 %, the eyeballs on the head alone: a turned head pulled the lids off them. The face is the head's now | Both faces from close by; tested on every outfit |
+| S24 | Soaked white cloth looked dry, and no line showed where the pool had reached | pale cloth loses about two fifths instead of a quarter, a little cool; rain comes down from the shoulders in runs; below the pool's line soaked, with a wavy edge and a darker seam | Same crops as before: wraps in the pool 167 to 129 (8 bit; 151 before), the Warden's mantle 184 dry, 164 in the rain |
+| S25 | Dust looked like sprayed mist, pink on red | patches drawn out along the body, on threads and ridges; it greys the cloth before it colours it | Falls in real duels by the game's camera, and close by. First tries were flaking paint: softer edges, less of it |
+| S26 | Folds were even ribs, as if moulded | widths from 6 to 21 mm, one steep and one soft flank, about half of them die out on the way, left and right differ, three buckles across the small of the back, calm between the shoulder blades | Player, Tide, Warden from behind |
+| S27 | The Warden's grey hair read as speckled granite | the light and dark of the baked curls is evened out by three quarters on grey hair, short strokes instead of the net | Face and back in the storm |
+| S28 | A court built again under another light kept its old light on the people, who also stayed wet for ever (epilogue) | the answer belongs to court and theme; they dry in front of the evening sky | Tested: storm to dusk and back |
 
 ## Light
 
@@ -215,3 +226,10 @@ L* is lightness, 0 to 100, measured in stills by the game's own camera (1280 x 5
 Rivals against the ground with the new light (`duel_stills.gd --read`, L* apart on average / at the worst of six places / least share of the body that is 12 L* clear): Mason 17 / 9 / 61 %,
 Tide 19 / 9 / 50 %, Ember 25 / 16 / 70 %, Vane 28 / 13 / 83 %, Warden 18 / 10 / 66 % (Tide and Warden measured before L9 to L11). The player in the rival's place: dusk 12 / 0 / 57 %
 (at the 0 the hue is 9 apart), night 14 / 5 / 59 % (with the light before L1: 9 / 1 / 57 %); light wraps over dark cloth average out to the paving there.
+
+Rivals against the ground with the new surfaces (`duel_stills.gd --read`, L* apart on average / at the worst of six places / least share of the body
+that is 12 L* clear), first in the light of before, then together with the new dusk and night: Mason 16 / 10 / 58 % and 17 / 6 / 62 % (72 % or more clear at
+that worst place, a sunlit mantle before a sunlit wall), Tide 19 / 12 / 50 % and 23 / 13 / 56 %, Ember 20 / 13 / 50 % and 23 / 14 / 61 %, Vane 25 / 9 / 79 % and
+29 / 12 / 85 %, Warden in the rain 18 / 12 / 57 % and 20 / 14 / 64 %.
+The same after S22 to S28, on a trial merge with the new dusk and night: Mason 18 / 11 / 61 %, Tide 23 / 13 / 56 %, Ember 26 / 19 / 55 %, Vane 32 / 20 / 91 %,
+Warden in the rain 19 / 13 / 61 %.

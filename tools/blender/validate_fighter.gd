@@ -94,8 +94,8 @@ func _run() -> void:
 			if mat == null:
 				_fail("%s surface %d has no fighter material" % [body.name, s])
 				continue
-			for map: String in ["albedo_tex", "normal_tex", "orm_tex", "weave_normal"]:
-				var t: Texture2D = mat.get_shader_parameter(map)
+			for map: String in ["albedo_tex", "normal_tex", "orm_tex", "detail_tex", "fold_tex"]:
+				var t: Texture = mat.get_shader_parameter(map)
 				if t == null:
 					_fail("%s/%s has no %s" % [body.name, mat.resource_name, map])
 				else:
@@ -114,9 +114,9 @@ func _run() -> void:
 			_fail("%s is not skinned" % o)
 	var bytes := 0
 	for path in textures:
-		var tex: Texture2D = textures[path]
-		var img := tex.get_image()
-		var sz := img.get_data_size() if img else 0
+		var tex: Texture = textures[path]
+		var img: Image = (tex as TextureLayered).get_layer_data(0) if tex is TextureLayered else (tex as Texture2D).get_image()
+		var sz := img.get_data_size() * ((tex as TextureLayered).get_layers() if tex is TextureLayered else 1) if img else 0
 		bytes += sz
 		if img and (not img.is_compressed() or not img.has_mipmaps()):
 			_fail("%s is not VRAM compressed with mipmaps" % path)
