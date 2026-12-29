@@ -114,10 +114,12 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 	for it: Dictionary in path.values():
 		if it.kind == "duel":
 			var d := it.duplicate()
-			d.merge({"group": "Duels", "locked": it.state == "locked"})
-			out.append(d)
+			var again := Rivals.is_second(it.rival)
+			d.merge({"group": PracticePage.SECOND if again else "Duels", "locked": it.state == "locked"})
+			if not (again and d.locked):             # nobody is told of them before the ending
+				out.append(d)
 	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
-		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "locked": not Gauntlet.is_open(progress),
+		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "level": progress.level_won(Gauntlet.ID), "locked": not Gauntlet.is_open(progress),
 		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress)})
 	for s in LIST:
 		if s.has("challenge"):

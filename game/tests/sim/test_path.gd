@@ -36,7 +36,7 @@ func test_items_have_everything_a_menu_needs() -> void:
 		seen[it.id] = true
 		var r := Scenarios.build(it.id, Progression.new(), 1)
 		check(r.def.id == it.id and r.player != null, "%s builds" % it.id)
-	check(items[items.size() - 1].id == "duel_warden", "the warden stands at the end")
+	check(items[items.size() - 1].id == "duel_warden_2" and items[items.size() - 6].id == "duel_warden", "the warden stands at the end, both times")
 	for l in TrainingPath.LESSONS:
 		check(seen.has(l.id), "lesson %s is on the path" % l.id)
 		for s: Dictionary in l.steps:
@@ -56,11 +56,17 @@ func test_the_path_opens_step_by_step() -> void:
 	check(TrainingPath.next_after(pr, "les_earth") == "stone_rain", "the trial is offered next, skipping it is fine")
 	pr.finish_item("duel_mason", 2, 60.0)
 	check(_state(pr, "les_water") == "open" and _state(pr, "duel_tide") == "locked", "winning opens the next chapter")
-	for ch in TrainingPath.CHAPTERS:
+	for ch in TrainingPath.CHAPTERS.slice(0, -1):
 		for id in ch.items:
 			if TrainingPath.kind_of(id) != "trial":
 				pr.finish_item(id, 1)
 	check(_state(pr, "duel_warden") == "done", "trials are never required")
+	var second: Array = TrainingPath.CHAPTERS[-1].items
+	check(second.all(func(id: String) -> bool: return _state(pr, id) == "open"), "the ending opens all second meetings at once")
+	pr.finish_item(second[1], 1)
+	check(TrainingPath.next_open(pr) == second[0] and TrainingPath.next_after(pr, second[1]) == second[2], "in any order, and Continue finds what is left")
+	for id: String in second:
+		pr.finish_item(id, 1)
 	for id in TrainingPath.TRIALS:
 		pr.complete(Scenarios.get_def(id).challenge.id, Scenarios.get_def(id).challenge.unlock)
 	check(TrainingPath.next_open(pr) == "", "everything done: nothing left to push")
@@ -105,6 +111,32 @@ func test_a_version_one_save_loads_and_keeps_everything() -> void:
 	raw.load(TMP)
 	check(raw.get_value("progress", "unlocked", []).size() == 2, "an older build can still read [progress]")
 	check(raw.get_value("path", "version", 0) == Progression.VERSION, "the file says its version")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+
+
+## Times are kept level by level; what an older build wrote counts as Standard.
+func test_levels_and_times_on_the_save() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("path", "items", ["duel_mason", "duel_tide", "les_move"])
+	cf.set_value("path", "medals", {"duel_mason": 3, "duel_tide": 1})
+	cf.set_value("path", "best_time", {"duel_mason": 41.5})
+	cf.set_value("path", "won_on", {"duel_tide": 9, "duel_vane": "2", 4: 1})
+	cf.save(TMP)
+	var pr := Progression.load_from(TMP)
+	check(pr.level_won("duel_mason") == 1 and pr.level_won("duel_tide") == 2 and pr.level_won("duel_vane") == -1 and pr.level_won("duel_ember") == -1, "old wins are Standard's, broken levels are clamped or dropped")
+	check(is_equal_approx(pr.time_on("duel_mason", 1), 41.5) and pr.time_on("duel_mason", 0) == 0.0, "so are old times")
+	check(not pr.finish_item("duel_mason", 2, 20.0, 0), "a quick win on Relaxed is no better")
+	check(is_equal_approx(pr.time_on("duel_mason", 1), 41.5) and is_equal_approx(pr.time_on("duel_mason", 0), 20.0) and pr.level_won("duel_mason") == 1, "and beats no Standard time")
+	check(pr.finish_item("duel_mason", 1, 80.0, 2), "a win on Expert counts, bronze or not")
+	check(pr.medal("duel_mason") == 3 and pr.level_won("duel_mason") == 2 and is_equal_approx(pr.time_on("duel_mason", 2), 80.0), "gold stays, the level and its time are new")
+	check(pr.finish_item("duel_ember", 2, 30.0, 0) and pr.level_won("duel_ember") == 0, "a first win on Relaxed is one on Relaxed")
+	check(not pr.finish_item("les_move") and pr.time_on("stone_rain") == 0.0, "a lesson has no level")
+	var back := Progression.load_from(TMP)
+	check(back.won_on == pr.won_on and back.best_time == pr.best_time, "saved and read again")
+	var it: Dictionary = Scenarios.path_items(back).filter(func(q: Dictionary) -> bool: return q.id == "duel_mason")[0]
+	check(it.level == 2 and it.medal == "gold", "the menus are told")
+	back.reset()
+	check(back.won_on.is_empty() and back.level_won("duel_mason") == -1, "a reset forgets them")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
 
 

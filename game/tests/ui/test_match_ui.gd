@@ -902,7 +902,9 @@ func test_rival_cards_hold_what_is_on_them() -> void:
 			var row := p._practice_box.find_child("Rivals", true, false) as Control
 			check(p._practice_scroll.get_global_rect().grow(1.0).encloses(row.get_global_rect()), "%s: the five are in view" % sc)
 			check_eq(row.get_child_count(), 5, "all five")
-			for card: Button in row.get_children():
+			var again := p._practice_box.find_child("Second", true, false)
+			check_eq(again.get_child_count() if again != null else 0, 5 if until == "" else 0, "%s '%s': and once more after the ending" % [sc, until])
+			for card: Button in row.get_children() + (again.get_children() if again != null else []):
 				var r := card.get_global_rect()
 				var what := "%s '%s' %s" % [sc, until, card.name]
 				var face := _find(card, func(n: Node) -> bool: return n is PracticePage.Face)[0] as Control
@@ -919,9 +921,13 @@ func test_rival_cards_hold_what_is_on_them() -> void:
 
 func test_continue_target() -> void:
 	var g := _game()
-	for q: Array in [["les_move", "les_move"], ["les_earth", "les_earth"], ["duel_tide", "duel_tide"], ["", "gauntlet"]]:
+	for q: Array in [["les_move", Prologue.ID], ["les_earth", "les_earth"], ["duel_tide", "duel_tide"], ["", "gauntlet"]]:
 		g.progress = _progress(q[0])
 		check_eq(g.next_up(), q[1], "a save that reached '%s' goes on there" % q[0])
+	for it in Scenarios.path_items(_progress("duel_mason_2")).slice(-5):
+		check(it.state == "open" and it.title == Rivals.get_def(String(it.rival)).name, "after the Warden all five wait again (%s)" % it.id)
+	g.progress = _progress("duel_mason_2")
+	check_eq(g.next_up(), "duel_mason_2", "a save with everything done finds the new chapter")
 	# A trial left out does not hold the path up.
 	g.progress = _progress("stone_rain")
 	check_eq(g.next_up(), "stone_rain", "a trial is offered in its place")

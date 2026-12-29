@@ -103,7 +103,7 @@ func _finished(title: String, list: Array, body: Control) -> MenuWidgets.Card:
 	h.add_child(t)
 	for it: Dictionary in list:
 		if it.kind != "lesson":
-			h.add_child(MatchArt.Medal.new(it.medal, 4.4 * u))
+			h.add_child(MatchArt.Medal.new(it.medal, 4.4 * u, int(it.get("level", -1))))
 	var arrow := Arrow.new(3.2 * u)
 	h.add_child(arrow)
 	card.pressed.connect(func() -> void:
@@ -160,7 +160,7 @@ func _card(it: Dictionary, lead: bool, chapter: int = 0) -> MenuWidgets.Card:
 		h.modulate.a = 0.6
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 3.8 * u))
 	elif it.medal != "":
-		h.add_child(MatchArt.Medal.new(it.medal, 6.2 * u))
+		h.add_child(MatchArt.Medal.new(it.medal, 6.2 * u, int(it.get("level", -1))))
 	elif it.state == "done":
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.25), 4.2 * u))
 	elif it.kind != "lesson":

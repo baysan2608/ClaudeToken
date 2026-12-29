@@ -1,6 +1,6 @@
 class_name PracticePage
 extends VBoxContainer
-## Practice: free play, the five rivals with their level, trials, open drills, and the lab switch. Built from
+## Practice: free play, the five rivals (and, once they come back, their second meetings) with their level, trials, open drills, and the lab switch. Built from
 ## Scenarios.practice_items; items without a group land with the drills. On a phone everything but the rivals is a small
 ## tile, two in a row, so that free play, the rivals and their level are in view at once and the rest is one swipe away.
 
@@ -9,7 +9,8 @@ signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
 signal place_picked(court: String, light: String)
 
-const GROUPS: Array[String] = ["Free play", "Duels", "Trials", "Drills"]
+const GROUPS: Array[String] = ["Free play", "Duels", SECOND, "Trials", "Drills"]
+const SECOND := "Second meetings"
 const GROUP_NOTES := {"Trials": "A medal and a technique each"}
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
@@ -43,10 +44,14 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			add_child(MenuWidgets.section(g, u, LOCKED_NOTE if shut else GROUP_NOTES.get(g, "")))
 		if g == "Duels":
 			add_child(_rivals(list))
+		if g == SECOND:
+			add_child(_rivals(list, "Second"))
+		if g == (SECOND if items.any(func(it: Dictionary) -> bool: return it.get("group", "") == SECOND) else "Duels"):
 			for run in items.filter(func(it: Dictionary) -> bool: return it.get("group", "") == "Gauntlet"):
 				add_child(_gauntlet(run))
 			if progress != null:
 				add_child(level_row(progress.difficulty, u, func(i: int) -> void: difficulty_picked.emit(i)))
+		if g == "Duels" or g == SECOND:
 			continue
 		var cells: Array[Control] = []
 		for it: Dictionary in list:
@@ -119,10 +124,10 @@ func _place_choice(nm: String, ids: Array[String], names: Dictionary, now: Strin
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.
-func _rivals(list: Array) -> HBoxContainer:
+func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 	var u := _u
 	var h := MenuWidgets.hbox(0.8 * u)
-	h.name = "Rivals"
+	h.name = nm
 	h.resized.connect(_fit_rivals.bind(h))
 	for it: Dictionary in list:
 		var locked: bool = it.locked
@@ -200,7 +205,7 @@ func _run_card(it: Dictionary) -> MenuWidgets.Card:
 	else:
 		v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (GAUNTLET_NOTE if int(it.best) == 0 else "%s Best: %d points." % [GAUNTLET_NOTE, it.best]), u, UiStyle.INK_DIM))
 	if it.medal != "":
-		h.add_child(MatchArt.Medal.new(it.medal, 5.6 * u))
+		h.add_child(MatchArt.Medal.new(it.medal, 5.6 * u, int(it.get("level", -1))))
 	return card
 
 
@@ -281,4 +286,4 @@ class Face extends Control:
 		if it.locked:
 			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, r * 0.38, UiStyle.INK)
 		elif it.medal != "":
-			MatchArt.medal(self, it.medal, at, r * 0.36)
+			MatchArt.medal(self, it.medal, at, r * 0.36, 1.0, int(it.get("level", -1)))

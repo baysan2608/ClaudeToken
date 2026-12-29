@@ -12,7 +12,7 @@ func _play(hands: Callable, told_s: float = 6.4) -> Dictionary:
 	var me: ActorState = r.player
 	var him: ActorState = r.opponent
 	var p := Prologue.new()
-	var out := {"real": 0.0, "log": [], "waves": 0, "rock": 0, "molten": 0, "hurt": 0, "his_health": 0.0, "steps": 0, "p": p, "told": 0}
+	var out := {"real": 0.0, "log": [], "waves": 0, "rock": 0, "molten": 0, "hurt": 0, "his_health": 0.0, "steps": 0, "p": p, "told": 0, "went_under": false}
 	var was := false
 	while not p.over() and out.real < 120.0:
 		var it := ActorIntent.new()
@@ -31,6 +31,8 @@ func _play(hands: Callable, told_s: float = 6.4) -> Dictionary:
 		p.tick(w, him, me, evs, out.real < told_s)
 		out.steps = maxi(out.steps, p.step(w, me))
 		out.real += DT / p.pace(me)
+		if p.poured == 2 and p.phase == "melt" or p.poured == 1 and p.phase == "flight":
+			out.went_under = out.went_under or p.poured == 1 and him.health >= Sim.HEALTH_MAX
 		if p.phase != ph:
 			(out.log as Array).append("%s@%.1f" % [p.phase, out.real])
 		if me.health < before and me.health > 0.0:
@@ -62,10 +64,10 @@ func test_played_as_meant_it_shows_everything() -> void:
 		s.full = s.full + DT if _melts(p, w, me) else 0.0
 		return s.full < 0.5)
 	note("as meant: %.1f s %s" % [r.real, r.log])
-	check(r.waves == 2 and r.rock >= 1 and r.steps == 2, "two waves, the second set to rock, all three lines done (%s)" % r)
+	check(r.waves == 3 and r.rock >= 1 and r.steps == 2, "three waves, the last set to rock, all three lines done (%s)" % r)
 	check(r.down and r.hurt == 0 and r.told >= 1, "one announced bolt, and nothing else, puts the player down")
-	check(r.his_health >= Sim.HEALTH_MAX, "the first wave goes under him")
-	check(r.real > 20.0 and r.real < 60.0, "in its time (%.1f s)" % r.real)
+	check(r.went_under and r.his_health < Sim.HEALTH_MAX - 8.0 and r.his_health > 40.0, "the first wave goes under him, the second does not (%.0f)" % r.his_health)
+	check(r.real > 25.0 and r.real < 60.0, "in its time (%.1f s)" % r.real)
 
 
 func test_it_ends_whatever_the_hands_do() -> void:

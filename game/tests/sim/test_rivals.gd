@@ -44,7 +44,8 @@ func _rounds(id: String) -> void:
 	check(idle < 0.02 * secs, "%s never idles (%.1f of %.0f s)" % [id, idle, secs])
 	check(wall < 0.01 * secs, "%s never grinds into walls (%.1f of %.0f s)" % [id, wall, secs])
 	# A rock dropped mid-melt singes whoever was holding it; more than that means standing in lava.
-	check(burnt < 0.07 * secs, "%s keeps off the lava (%d burns in %.0f s)" % [id, burnt, secs])
+	# Over 72 rounds that is 0.058 a second for Mason at the second meeting and 0.057 for Ember; eighteen rounds scatter around it.
+	check(burnt < 0.085 * secs, "%s keeps off the lava (%d burns in %.0f s)" % [id, burnt, secs])
 	# Kit coverage. Situational plays may need more rounds: fight on until seen, against somebody
 	# who throws stones and somebody who leaves hot rock lying around.
 	var mind: Dictionary = Rivals.get_def(id).mind
@@ -83,10 +84,54 @@ func test_warden_fights_well() -> void:
 	_rounds("warden")
 
 
+func test_mason_comes_back_warmer() -> void:
+	_rounds("mason_2")
+
+
+func test_tide_comes_back_on_the_wind() -> void:
+	_rounds("tide_2")
+
+
+func test_ember_comes_back_on_the_wind() -> void:
+	_rounds("ember_2")
+
+
+func test_vane_comes_back_with_ice() -> void:
+	_rounds("vane_2")
+
+
+func test_warden_comes_back_with_all_four() -> void:
+	_rounds("warden_2")
+
+
+## A second meeting is the same person: whatever the table does not say, comes from DEFS, whenever it was added there.
+func test_second_meetings_are_laid_over_the_first() -> void:
+	check(Rivals.SECOND.size() == Rivals.ORDER.size(), "everybody comes back")
+	for id: String in Rivals.SECOND:
+		var one := Rivals.get_def(Rivals.base(id))
+		var two := Rivals.get_def(id)
+		check(Rivals.is_second(id) and not Rivals.is_second(Rivals.base(id)) and Rivals.ORDER.has(Rivals.base(id)), "%s is the second meeting of somebody" % id)
+		for k: String in one:
+			check(two.has(k), "%s has %s" % [id, k])
+			if not (Rivals.SECOND[id] as Dictionary).has(k):
+				check(two[k] == one[k], "%s: %s is the same" % [id, k])
+		check(two.name == one.name and two.outfit == one.outfit, "%s is still %s" % [id, one.name])
+		check((one.elements as Array).all(func(e: int) -> bool: return (two.elements as Array).has(e)) or id == "vane_2", "%s has lost nothing" % id)
+		check((two.elements as Array).any(func(e: int) -> bool: return not (one.elements as Array).has(e)) and two.signature != one.signature, "%s has learned something" % id)
+		check(two.palette.cloth_main != one.palette.cloth_main and two.line != one.line and two.tell != one.tell, "%s: a little different to look at, and other words" % id)
+		var first := {}
+		for d in TrainingPath.DUELS:
+			first[d.rival] = [d.arena, d.get("theme", "")]
+		check(first[id] != first[Rivals.base(id)], "%s: another court or another light" % id)
+		for lv in 3:
+			var cfg := Rivals.ai_cfg(id, lv)
+			check(cfg.elements == two.elements and float(cfg.reaction) == float(Rivals.LEVELS[lv].reaction) and float(cfg.warn) == float(Rivals.LEVELS[lv].warn), "%s@%d sees and warns like everybody" % [id, lv])
+
+
 func test_roster_data_is_complete() -> void:
 	check(Rivals.ORDER.size() == 5 and Rivals.DEFS.size() == 5, "five rivals")
 	var lines := {}
-	for id: String in Rivals.ORDER:
+	for id: String in Rivals.ORDER + Rivals.SECOND.keys():
 		var d := Rivals.get_def(id)
 		for k in ["name", "outfit", "line", "tell", "elements", "kit", "palette", "mind", "signature", "entrance"]:
 			check(d.has(k), "%s has %s" % [id, k])
@@ -108,14 +153,14 @@ func test_roster_data_is_complete() -> void:
 			var c := Rivals.ai_cfg(id, lv)
 			check(float(c.reaction) < last and float(c.reaction) >= 0.2, "%s@%d reacts like a person (%.2f s)" % [id, lv, c.reaction])
 			last = c.reaction
-	check(lines.size() == 5, "everybody has their own line")
+	check(lines.size() == 10, "everybody has their own line, each time")
 	check(Rivals.get_def("nobody").name == "Mason", "an unknown id falls back instead of crashing")
 
 
 ## A harder level is harder in every number: Rivals.PITCH may shift a rival's share, but never so far that they pause longer, leave a
 ## larger opening, announce for longer or miss more than on the level below.
 func test_every_level_is_harder_in_every_way() -> void:
-	for id: String in Rivals.ORDER:
+	for id: String in Rivals.ORDER + Rivals.SECOND.keys():
 		for lv in [1, 2]:
 			var easy := Rivals.ai_cfg(id, lv - 1)
 			var hard := Rivals.ai_cfg(id, lv)
@@ -133,9 +178,18 @@ func test_every_level_is_harder_in_every_way() -> void:
 ## What a player loses on Expert has to be something a hand could have answered: seen 0.30 s before, by somebody free to move.
 ## 0.77 was the share before quick strikes became more frequent; docs/BALANCE.md has the measured one.
 func test_expert_can_be_answered() -> void:
+	_answered(Rivals.ORDER)
+
+
+## No blow without warning, the second time either.
+func test_second_meetings_can_be_answered_on_expert() -> void:
+	_answered(Rivals.SECOND.keys())
+
+
+func _answered(ids: Array) -> void:
 	var all := 0.0
 	var could := 0.0
-	for id: String in Rivals.ORDER:
+	for id: String in ids:
 		for s in 4:
 			var r := DuelSim.run({"rival": id, "level": 2, "seed": 60 + s, "style": ["plain", "earth", "fire", "air"][s], "skill": 0.5, "measure": true})
 			for x: Dictionary in r.measure.warn:
@@ -148,7 +202,7 @@ func test_expert_can_be_answered() -> void:
 
 ## Rivals get the player's body: same health, Focus, speed and costs at every level.
 func test_levels_never_change_the_rules() -> void:
-	for id: String in Rivals.ORDER:
+	for id: String in Rivals.ORDER + Rivals.SECOND.keys():
 		for lv in 3:
 			var r := Scenarios.build("duel_%s@%d" % [id, lv], Progression.new(), 1)
 			var o: ActorState = r.opponent
@@ -160,7 +214,7 @@ func test_levels_never_change_the_rules() -> void:
 ## No defence before the perception delay: a stone thrown at a waiting rival is never answered sooner
 ## than its reaction time after the wind-up starts.
 func test_rivals_do_not_read_inputs() -> void:
-	for id: String in Rivals.ORDER:
+	for id: String in Rivals.ORDER + Rivals.SECOND.keys():
 		for lv in [0, 2]:
 			var fastest := INF
 			for s in 6:

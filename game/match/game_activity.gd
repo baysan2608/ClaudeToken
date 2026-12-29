@@ -383,11 +383,12 @@ func _entrance(g: Game) -> ActorIntent:
 		for b in g.world.bodies:
 			_stage_bodies[b.id] = true
 	var fv: FighterView = g.fighters.get(o.id)
-	if fv != null and fv.has_clip("entrance_" + duel.rival_id):
+	var who := Rivals.base(duel.rival_id)
+	if fv != null and fv.has_clip("entrance_" + who):
 		if _entering <= 0.0 and duel.t >= ENTRANCE_AT and duel.t < ENTRANCE_AT + 0.1:
-			_entering = fv.play_entrance(duel.rival_id)
+			_entering = fv.play_entrance(who)
 		elif _entering > 0.0:
-			for at: float in ENTRANCE_FX.get(duel.rival_id, []):
+			for at: float in ENTRANCE_FX.get(who, []):
 				if duel.t >= at and duel.t - Sim.DT < at:
 					g.fx.flourish(o.id, o.element)
 		return it
@@ -596,8 +597,9 @@ func match_info(g: Game = null) -> Dictionary:
 	var d := duel.info()
 	d["round_result"] = duel.round_result
 	d["round_reason"] = duel.round_reason
-	d["best_time"] = float(g.progress.best_time.get(duel.item_id, 0.0)) if g != null else 0.0
+	d["best_time"] = g.progress.time_on(duel.item_id, duel.level) if g != null else 0.0
 	d["new_best"] = _new_best
+	d["first_on"] = duel.first_on
 	d["say"] = _exchange()
 	d["points"] = _points() if duel.phase == "result" else {}
 	if gauntlet != null:
@@ -640,7 +642,7 @@ func trial_info(g: Game) -> Dictionary:
 		"wait": trial_wait, "wait_s": trial_wait_s, "new_best": _new_best,
 		"gold": float(d.gold), "silver": float(d.silver), "done": done, "first": _first_time, "result_time": trial_end,
 		"medal": Progression.MEDALS[trial_rank], "best_medal": Progression.MEDALS[g.progress.medal(g.scenario_id)],
-		"best_time": float(g.progress.best_time.get(g.scenario_id, 0.0)),
+		"best_time": g.progress.time_on(g.scenario_id),
 		"next_id": trial_next if done else ""}
 
 
@@ -711,8 +713,12 @@ func _prologue_tick(g: Game, evs: Array[Dictionary]) -> void:
 	if at > lesson.step and prologue.teaching():
 		g.audio.ui("unlock")
 	lesson.step = at
+	if prologue.phase == "down" and prologue.t >= Prologue.BOWS_AT and prologue.t - Sim.DT < Prologue.BOWS_AT:
+		(g.fighters[g.opponent.id] as FighterView).play_victory(false)
 	if prologue.phase == was:
 		return
+	if was == "told" and not _prologue_then.is_valid():
+		g._fetch_next()                # Footwork's court, while nobody waits for it
 	match prologue.phase:
 		"down":
 			g.world._stagger(g.player, "knockdown", 60.0, {})
@@ -761,8 +767,11 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if gauntlet != null:
 				_gauntlet_result(g)
 			elif duel.won():
-				_new_best = duel.fight_time < float(g.progress.best_time.get(duel.item_id, INF))
-				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time)
+				var had := g.progress.time_on(duel.item_id, duel.level)
+				var was := g.progress.level_won(duel.item_id)
+				_new_best = had <= 0.0 or duel.fight_time < had
+				duel.first_on = duel.level > was and (duel.level == 2 or was >= 0)
+				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time, duel.level)
 				g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 			duel.best_medal = g.progress.medal(duel.item_id)
 			duel.next_id = TrainingPath.next_after(g.progress, duel.item_id) if duel.won() else duel.item_id
@@ -804,7 +813,7 @@ func _gauntlet_result(g: Game) -> void:
 	if gauntlet.over:
 		_new_best = g.progress.keep_score(Gauntlet.ID, roundi(gauntlet.points))
 		if duel.medal > 0:
-			g.progress.finish_item(Gauntlet.ID, duel.medal, gauntlet.time)
+			g.progress.finish_item(Gauntlet.ID, duel.medal, gauntlet.time, gauntlet.setting)
 	_keep_run(g, {} if gauntlet.over else gauntlet.to_dict(FightSpeed.assisted()))
 
 

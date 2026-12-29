@@ -16,6 +16,7 @@ Learn one idea by doing it, use it against somebody who is good at that idea, ge
 
 4. **The Gauntlet**: all five rivals on one life. Opens with the first win over Mason and is what "Continue" and the last duel's "Next"
    lead to once the path is walked.
+5. **Second Meetings**: the ending opens a sixth chapter. All five come back with a second element, in another place.
 
 Free Spar and the lab scenarios stay available all the time. "Lab mode" opens everything.
 
@@ -50,6 +51,17 @@ The entrance is the rival's own clip (`FighterView.play_entrance`) with a little
 (`FxDirector.flourish`). `entrance` in the data is the fallback for a fighter without one: held buttons through `ActorIntent`, broken off
 before anything flies, and the round then starts level (Focus, water, ground). `portrait` is where the intro camera stands for them.
 
+**The second meetings** (`Rivals.SECOND`, ids `mason_2` ...) are the same persons: what the table does not name comes from `DEFS`, whenever it is added there.
+`Rivals.base(id)` is who it is (clips, portraits, voices), `Rivals.is_second(id)` which meeting. Nobody cheats here either; docs/BALANCE.md has what they were measured with.
+
+| Second meeting | Elements | Where | New favourite exchange |
+|---|---|---|---|
+| Mason | earth, fire | Kiln Yard, night | melts the boulder he has just hauled up |
+| Tide | water, air | Quarter Court, storm | dashes in to shove, then lets go of a lance |
+| Ember | fire, air | Cistern, dusk | arrives with the wind, sends bolts back |
+| Vane | air, water | Cistern, storm | over your head, and ice on the way down |
+| Warden | all four | Quarter Court, morning | changes hands between two blows |
+
 A brain sleeps (`AiBrain.asleep`) whenever nobody may act, so nothing is planned during an entrance. "Fight" calls `begin_round()`:
 clean slate, first strike of their own after 1.0 to 1.8 s (1.6 times that on Relaxed), no lightning in the first 4 s.
 
@@ -71,6 +83,11 @@ The winner squares up to the camera (`play_victory`); whoever has less health wh
 (average per round), plus 6 per perfect deflect or redirected bolt (at most five). Gold from 78, silver from 52, any
 win is at least bronze. Relaxed gives silver at most. Trials: gold and silver time limits in `TrainingPath.TRIALS`.
 
+**Level**: the save keeps the hardest level a duel was won on (`Progression.level_won`) and the best time on each level (`time_on(id, level)`, stored under
+`time_key`), so a quick win on Relaxed never stands before one on Standard. A win from before that counts as Standard, and so does its time. The medal shows it by its rim:
+none for Relaxed, a thin rim for Standard, a pale double rim with four points for Expert (path page, Practice, result card). The first win on a
+harder level says so on the card ("First win on Expert"). All five beaten on Expert, in either meeting, open the colour set Verdigris (`Looks.EXPERT`).
+
 ## The Gauntlet
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.
@@ -81,6 +98,8 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 - After each of the first four wins: one of three boons, each of another element, none twice (`COMBAT_SPEC.md` 10).
 - Points: the duel's own score of every fight won, times 0.75 on Relaxed, 1 on Standard, 1.25 on Expert and in between on the steps. The best run is saved (`[path] best_score`).
   All five beaten: a medal by the plain scores' average, same limits as a duel, silver at most on Relaxed.
+- **A run survives the app being closed.** After every fight and every boon the save holds it (`Progression.run`, `[path] run`): health, boons, points, time, setting. Continue and
+  the Gauntlet's card take it up where it stood; "New run" gives it up. A fight that was broken off is fought again from its start.
 - A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there.
 - `match_info.gauntlet`: `fight, fights, beaten, over, cleared, setting, offer, boons, health, mended, next_rival, points, score, medal, time, damage_taken,
   perfects, best`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
@@ -97,12 +116,24 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 | Fire | Flame, Melt and Pour, Draw the Heat | Cold Hands | Ember (Kiln Yard, night) |
 | Air and Current | Air, Current | Updraft, Conduction, Redirect | Vane (morning) |
 | The Cistern | Four Answers | | Warden (Cistern, storm) |
+| Second Meetings | | | Mason, Tide, Ember, Vane, Warden again (above) |
+
+The sixth chapter opens with the first win over the Warden. The ending still comes right after that win, and nothing that was earned closes again: a finished save finds the
+chapter open and Continue leads there. In Practice the second meetings have a row of their own, once one is open.
 
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
-(version 2) adds items, medals, best times and difficulty. Broken values fall back one by one.
+(version 2) adds items, medals, best times, the levels won on (`won_on`) and difficulty. Broken values fall back one by one.
 
 ## The first ten minutes
 
+- **The night it began** (`game/match/prologue.gd`, `prologue_view.gd`): a new save opens on the Cistern in the storm, against the Warden, half a minute to fifty seconds of play that
+  is lost by design. Two shots and one line; then he throws a stone, the player catches it, it melts, they pour it. He goes over the first wave, the second puts him on his
+  back, the third he stops by drawing its heat, and his bolt ends it. Then the opening line and Footwork, as before.
+  - It is the real simulation. Staged is only when he acts, that nothing but the technique answers, how slowly the picture runs while a stone is on its way, and the little
+    health the player comes with. One button on the screen (`TaughtControls.ONE_BUTTON`), three lines, no gauges.
+  - It ends whatever the hands do: nothing at all 26 s, held for good 52 s, tapped without end 29 s (`test_prologue.gd`; never above 75 s).
+  - Skip (button, Enter, a gamepad's View button, the pause page) leads to Footwork. `Progression.prologue_due()` is true only for a save that has done nothing yet, so an old save never
+    meets it unasked; if the app is closed in the middle it comes again. The About page has "Play the first night".
 - **One thing at a time.** The opening line stands alone; the lesson card comes when it has gone, and nothing is
   thrown before the card has folded. The card folds to a line that reopens at a tap.
 - **Controls as they are taught** (`TaughtControls.TAUGHT`): in the first chapter's lessons a control that is still to come is neither drawn nor

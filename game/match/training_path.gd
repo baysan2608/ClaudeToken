@@ -182,7 +182,7 @@ static func duel_def(d: Dictionary, level: int) -> Dictionary:
 
 
 ## Every path item in order: {id, title, subtitle, kind, element, state, medal, chapter, chapter_title}.
-## state "locked" | "open" | "done"; medal "" | "bronze" | "silver" | "gold".
+## state "locked" | "open" | "done"; medal "" | "bronze" | "silver" | "gold"; level: the hardest one a duel was won on, else -1.
 static func items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var open := true
@@ -196,11 +196,12 @@ static func items(progress: Progression) -> Array[Dictionary]:
 				lessons_done = false
 			var d: Dictionary = Scenarios.get_def(id)
 			var it := {"id": id, "title": d.title, "subtitle": d.subtitle, "kind": kind, "element": _element(id, d),
-				"state": "done" if done else ("open" if unlocked else "locked"), "medal": Progression.MEDALS[progress.medal(id)],
+				"state": "done" if done else ("open" if unlocked else "locked"), "medal": Progression.MEDALS[progress.medal(id)], "level": -1,
 				"chapter": ch.id, "chapter_title": ch.title}
 			if kind == "duel":
 				it["rival"] = String(d.duel.rival)
-				it["title"] = String(d.title).trim_prefix("Duel: ")
+				it["title"] = String(Rivals.get_def(d.duel.rival).name)       # the second time too: the chapter says which meeting it is
+				it["level"] = progress.level_won(id)
 			elif kind == "trial":
 				it["subtitle"] = String(d.challenge.text)
 				it["unlock"] = String(d.challenge.unlock)

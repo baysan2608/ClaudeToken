@@ -329,7 +329,7 @@ func test_a_save_from_before_the_new_steps_is_not_sent_back() -> void:
 	for ch in TrainingPath.CHAPTERS:
 		for id: String in ch.items:
 			all[id] = true
-	check_eq(all.size(), 21, "and no item has been added to the path")
+	check_eq(all.size(), 26, "and nothing but the second meetings has been added to the path")
 
 
 # --- the way to a technique --------------------------------------------------------------------------------------------------------
@@ -344,6 +344,8 @@ func _path() -> Array[String]:
 ## Plays the whole path without fighting: `go` names the next item, every other trial is skipped (or all of them).
 func _walk(g: Game, go: Callable, skip_all: bool) -> Array[String]:
 	var met: Array[String] = []
+	check_eq(g.next_up(), Prologue.ID, "a new save begins with the first night")
+	g.progress.tell_once("prologue")
 	var id: String = g.next_up()
 	var skip := true
 	while met.size() < 60 and id != Gauntlet.ID and not met.has(id):

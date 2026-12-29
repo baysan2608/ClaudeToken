@@ -79,6 +79,30 @@ The climb and the level hold, every cell within two points. Rivals make more per
 Knockdowns stay rare (one in eight rounds) and broken guards hardly happen (one in a hundred, as before): both are moments that a fight of three rounds may not show at all.
 A rival does not yet hunt somebody thrown off by a perfect guard as he does one whose guard is broken; he meets it with the plays he has. Printed by the lab's section `falls`.
 
+## Second meetings
+
+The sixth chapter (`Rivals.SECOND`, laid over `DEFS`): each rival with a second element, in another court and light, with other plays, weights, range and tempo. Health,
+damage, speed and costs are the first meeting's. Rounds won by the stand-in `combiner` at skill 0.6, who has every technique, as somebody at that point of the path has;
+one standard error is about 4 points at Standard, 2 to 5 at Expert.
+
+`balance_lab.gd -- --rivals=mason,tide,ember,vane,warden,mason_2,tide_2,ember_2,vane_2,warden_2 --styles=combiner --skills=0.6 --seeds=80 --first=7001,20001 --levels=1` (Relaxed: block 7001 only)
+
+| | Mason | Tide | Ember | Vane | Warden |
+|---|---|---|---|---|---|
+| Relaxed, first / second | 100 / 97 % | 100 / 98 % | 100 / 100 % | 100 / 97 % | 98 / 98 % |
+| **Standard, first** (160 rounds) | 95 % | 77 % | 76 % | 69 % | 45 % |
+| **Standard, second** (160) | **70 %** | **61 %** | **58 %** | **52 %** | **36 %** |
+| aimed at | 65 | 58 | 55 | 50 | 38 |
+| Expert, first (80) | 61 % | 15 % | 21 % | 27 % | 15 % |
+| Expert, second (160; Tide 80) | 34 % | 8 % | 14 % | 10 % | 10 % |
+| Mean round at Standard, first / second | 30 / 30 s | 33 / 36 s | 27 / 30 s | 44 / 39 s | 36 / 28 s |
+
+- The new favourite exchange happens: Mason melts what he hauls up, Tide dashes in and lets go of a lance, Ember arrives on the wind, Vane throws ice from above, Warden changes
+  hands between two blows. `test_rivals.gd` wants each one's signature plays about once a round at every level.
+- **Fair**: 95 % of the damage they do on Expert could have been answered at 0.30 s (first meetings: 97 %).
+- Without a pitch of their own (`Rivals.PITCH`) they won 92 to 100 % of the Expert rounds. They drop a defence more often there now, and pause longer.
+- Between the five of them on Expert the differences are inside the error, but for Mason.
+
 ## How long does a round take?
 
 | Median round, s | Mason | Tide | Ember | Vane | Warden |

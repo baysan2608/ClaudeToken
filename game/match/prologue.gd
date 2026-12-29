@@ -1,8 +1,9 @@
 class_name Prologue
 extends RefCounted
 ## The first minute of a new save: the storm over the Cistern, the Warden, and a player who knows one thing. He throws a
-## stone, they catch it, it melts in their hands, they pour it. He goes over the first wave. The second he stops in front of
-## his feet by drawing the heat out of it, and his bolt puts them down.
+## stone, they catch it, it melts in their hands, they pour it. He goes over the first wave. The second catches him with the next stone
+## in his hands and puts him on his back. The third he stops in front of his feet by drawing the heat out of it, and his bolt puts
+## them down.
 ##
 ## Pure rules, no scene tree: GameActivity asks for his intent and filters the player's once per tick, tests drive it the same
 ## way. The simulation decides everything that happens. What is staged is only when he acts, and that nothing but the
@@ -17,19 +18,25 @@ const LIFT_AGAIN_S := 1.1          # ... a later one this long
 const PATIENCE_S := 9.0            # he waits this long for hands that do nothing
 const HELD_S := 8.0                # ... and for hands that do not let go
 const LOST_S := 2.4                # ... a stone that is past them and out of their reach
-const THROWS := 4
+const THROWS := 5
 const SPARE := 14.0                # health a player must have left before he throws again: a stone takes 13, and the end is the bolt's
 const COOL_S := 3.0                # what lies there hot would be in the way of the next one: he takes its heat first
 const REACH := 6.4                 # m: held already, the technique goes out to a stone this near (it takes a moment to grip)
 const OVER_AT := 3.4               # m: he rises before the first wave when it is this near
 const REST_S := 1.1                # the wave has set in front of him
 const CHARGE_S := 1.25             # the crackle before the bolt
-const DOWN_S := 3.4                # the player lies there
-const SLOW_FLIGHT := 0.30          # pace while a stone comes and nothing answers it yet
+const DOWN_S := 3.8                # the player lies there
+const BOWS_AT := 1.3               # ... and he lowers his hands
+const SLOW_FLIGHT: Array[float] = [0.30, 0.48, 0.70]      # pace while a stone comes and nothing answers it yet: the first, second, third time
 const SLOW_MELT := 0.42            # ... and while the stone melts
 const SLOW_WAVE := 0.55            # ... and while he stops the wave
 
-var phase := "told"                # told, lift, flight, melt, guard, cool, wave, rest, charge, down, over
+const LANDS := 2                   # the wave that reaches him ...
+const STOPPED := 3                 # ... and the one he stops
+const UP_S := 0.45                 # on his feet again, a moment before he goes on
+const DOWN_AT_MOST := 6.0
+
+var phase := "told"                # told, lift, flight, melt, guard, cool, wave, hurt, up, rest, charge, down, over
 var t := 0.0                       # seconds in this phase
 var total := 0.0
 var poured := 0                    # waves the player has sent
@@ -89,10 +96,10 @@ func over() -> bool:
 ## How fast the picture runs now: 1 is full pace.
 func pace(p: ActorState) -> float:
 	if phase == "flight" and p.action == null and t < 1.0:
-		return SLOW_FLIGHT if poured == 0 else SLOW_FLIGHT * 1.6
+		return SLOW_FLIGHT[mini(poured, SLOW_FLIGHT.size() - 1)]
 	if phase == "melt" and t < 0.75:
 		return SLOW_MELT
-	if phase == "wave" and poured >= 2:
+	if phase == "wave" and poured >= STOPPED:
 		return SLOW_WAVE
 	return 1.0
 
@@ -140,15 +147,19 @@ func act(w: CombatWorld, me: ActorState, p: ActorState) -> ActorIntent:
 				it.tech_held = true
 				it.aim_dir = _to(me, hot.pos)
 		"melt":
-			_choose(it, me, Sim.Element.AIR if poured == 0 else Sim.Element.FIRE)
+			_choose(it, me, Sim.Element.AIR if poured + 1 < LANDS else (Sim.Element.EARTH if poured + 1 == LANDS else Sim.Element.FIRE))
 		"guard":
 			_choose(it, me, Sim.Element.AIR)
 			it.guard_pressed = me.action == null
 			it.guard_held = true
 		"wave":
-			if wave == null or not wave.alive or wave.form != Sim.Form.WAVE:
+			if poured == LANDS:
+				_choose(it, me, Sim.Element.EARTH)            # already at the next stone, and both hands full
+				it.tech_pressed = me.action == null and me.element == Sim.Element.EARTH
+				it.tech_held = true
+			elif wave == null or not wave.alive or wave.form != Sim.Form.WAVE:
 				pass
-			elif poured == 1:
+			elif poured < LANDS:
 				var gap := Vector2(wave.pos.x - me.pos.x, wave.pos.z - me.pos.z).length()
 				if not _aired and gap < OVER_AT:
 					_aired = true
@@ -204,6 +215,9 @@ func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary],
 					poured += 1
 					_wave = int(e.body)
 					_enter("wave")
+			"hit":
+				if phase == "wave" and poured == LANDS and e.get("actor", -1) == me.id:
+					_enter("hurt")
 	if p.health <= 0.0 and not phase in ["down", "over"]:
 		_enter("down")
 	match phase:
@@ -233,10 +247,16 @@ func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary],
 		"wave":
 			var b := w.get_body(_wave)
 			if b == null or not b.alive or b.form != Sim.Form.WAVE or t > 6.0:
-				if poured == 1 and me.grounded and me.action == null:
-					_next(w, me, p)
-				elif poured > 1:
+				if poured >= STOPPED:
 					_enter("rest")
+				elif me.grounded and me.stun <= 0.0 and (me.action == null or w.held(me) != null):
+					_next(w, me, p)
+		"hurt":
+			if t >= UP_S and me.stun <= 0.0 and me.grounded and me.action == null or t >= DOWN_AT_MOST:
+				_enter("up")
+		"up":
+			if t >= UP_S:
+				_next(w, me, p)
 		"rest":
 			if t >= REST_S:
 				_enter("charge")

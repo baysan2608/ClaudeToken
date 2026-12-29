@@ -417,6 +417,30 @@ func test_medals_open_and_gild_colour_sets() -> void:
 	check_eq(Looks.news({"duel_tide": 3}, _medals({"duel_tide": 3})), "", "no news")
 
 
+## The set that asks for all five on Expert: either meeting counts, and medals do not.
+func test_five_on_expert_open_their_set() -> void:
+	var all_gold := {}
+	for id: String in Rivals.ORDER:
+		all_gold["duel_" + id] = 3
+	var pr := _medals(all_gold)
+	var s: Dictionary = Looks.SETS.filter(func(q: Dictionary) -> bool: return q.from == Looks.EXPERT)[0]
+	check(not Looks.unlocked(s, pr), "gold on Standard is not enough")
+	check_eq(Looks.status(s, pr), "Beat all five on Expert", "what it asks for")
+	Looks.fresh_news = ""
+	for i in Rivals.ORDER.size():
+		var id: String = "duel_" + Rivals.ORDER[i] + ("_2" if i == 2 else "")
+		check_eq(Looks.fresh_news, "", "nothing to tell before the fifth")
+		pr.finish_item(id, 1, 200.0, 2)
+		check_eq(Looks.unlocked(s, pr), i == Rivals.ORDER.size() - 1, "%d of five" % (i + 1))
+		if i == 1:
+			check_eq(Looks.status(s, pr), "Beat all five on Expert (2 so far)", "how far one is")
+	check_eq(Looks.fresh_news, "New colours: %s" % s.name, "the result card says so")
+	check(not Looks.gilded(s, pr) and Looks.status(s, pr) == "", "there is nothing above it")
+	pr.look = s.id
+	check_eq(Looks.worn(pr).id, s.id, "it can be worn")
+	Looks.fresh_news = ""
+
+
 func test_the_look_is_saved_and_a_broken_one_is_harmless() -> void:
 	var pr := _medals({"duel_vane": 2})
 	pr.look = "saffron"
@@ -454,7 +478,7 @@ func test_every_set_stands_apart_from_every_rival_in_the_lights_they_meet_in() -
 	for d: Dictionary in TrainingPath.DUELS:
 		done["duel_" + String(d.rival)] = 3
 	done[Gauntlet.ID] = 3
-	var meet := {}       # rival -> the colours of the light: dusk, storm and the light of their own duel
+	var meet := {}       # rival (either meeting) -> the colours of the light: dusk, storm and the light of their own duel
 	for d: Dictionary in TrainingPath.DUELS:
 		var themes := {"dusk": 1, "storm": 1}
 		themes[d.get("theme", "dusk")] = 1
@@ -463,7 +487,7 @@ func test_every_set_stands_apart_from_every_rival_in_the_lights_they_meet_in() -
 		var pr := _medals(medals)
 		for s: Dictionary in Looks.SETS:
 			var pal := Looks.palette(s, pr)
-			for id: String in Rivals.ORDER:
+			for id: String in meet:
 				var other: Dictionary = Rivals.get_def(id).palette
 				for light: Color in meet[id]:
 					var far := 0.7 * _lab(pal.cloth_main, light).distance_to(_lab(other.cloth_main, light)) \

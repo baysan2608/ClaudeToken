@@ -211,12 +211,12 @@ func test_courts_and_lights_belong_together() -> void:
 	var keys: Array = ArenaView.THEMES.dusk.keys()
 	for n: String in ArenaView.THEMES:
 		check(keys.all(func(k: String) -> bool: return ArenaView.THEMES[n].has(k)), "%s has every key of the evening" % n)
-	var lights := {}
+	var lights := [{}, {}]           # the first meetings, and the second
 	for d: Dictionary in TrainingPath.DUELS:
 		var place := "%s %s" % [d.get("arena", "lab"), d.get("theme", "dusk")]
 		check(ArenaView.themes_for(d.get("arena", "lab")).has(d.get("theme", "dusk")), "%s: %s" % [d.id, place])
-		lights[place] = d.id
-	check(lights.size() == TrainingPath.DUELS.size(), "no two rivals share place and hour: %s" % lights)
+		lights[int(Rivals.is_second(d.rival))][place] = d.id
+	check(lights[0].size() == 5 and lights[1].size() == 5, "no two rivals share place and hour, neither the first time nor the second: %s" % [lights])
 
 
 ## A light that does not suit the court falls back, in both directions: the kilns' fire is baked where other courts keep sunlight.
