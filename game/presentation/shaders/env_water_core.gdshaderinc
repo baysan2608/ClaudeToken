@@ -1,7 +1,8 @@
 // Pool surface. Clear water over the real basin: looking down you see the tiles, at a grazing angle it mirrors the sky.
 // The mirror is analytic: each reflected ray either clears the court walls (sky, mesas, sun glitter) or lands on them, where a baked
 // panorama of the four walls (tools/blender_env/build_court.py) shows arches, stone and lamps. No screen copy.
-// Rim foam follows the pool outline and every island in it; rings spread from the inlets.
+// Foam only where water falls in or was just struck; elsewhere the surface meets the stone in a thin dark line. Rings spread from the inlets and
+// from whatever pushes the water (WorldForce).
 //   ENV_TIER 2: 7 reads (swell, two ripples, sparks, walls, backdrop, one cloud layer)
 //   ENV_TIER 1: 4 reads (swell, ripple, walls, backdrop)      ENV_TIER 0: 2 reads (still ripple, walls)
 #include "env_sky_common.gdshaderinc"
@@ -25,6 +26,12 @@ uniform float turbidity = 1.5;                        // opacity per metre of wa
 uniform float water_depth = 0.25;
 uniform float shelf_depth = 0.45;                     // depth of the inner step, as a share of water_depth
 uniform float rain = 0.0;
+uniform float wobble = 0.55;                          // how far the ripples bend what is mirrored and what lies below
+#if ENV_TIER >= 1
+global uniform mat4 push_at;                          // see env_push.gdshaderinc
+global uniform mat4 push_how;
+global uniform float push_clock;
+#endif
 
 varying vec3 v_world;
 
@@ -57,7 +64,7 @@ void fragment() {
 	vec3 r2 = r1.gbr;
 	vec2 n2 = n1.yx * 0.5;
 #endif
-	vec2 slope = (n0 * 1.7 + n1 * 1.2 + n2 * 0.7) * ripple;
+	vec2 slope = (n0 * 1.7 + n1 * 1.2 + n2 * 0.7) * ripple * wobble;
 	float churn = 0.0;
 #if ENV_TIER >= 1
 	vec2 i0 = p - inlets.xy;
@@ -66,6 +73,18 @@ void fragment() {
 	float rd = length(to_in);
 	slope += to_in / max(rd, 0.05) * (sin(rd * 17.0 - t * 6.0) * exp(-rd * 1.15) * 0.085);
 	churn = exp(-rd * 2.2);
+	for (int i = 0; i < 2 * ENV_TIER; i++) {      // struck water: a train of three rings runs out from the place, white water where it was struck
+		float power = push_how[i].y;
+		if (power > 0.0) {
+			vec2 o = p - push_at[i].xy;
+			float r = length(o);
+			float age = push_clock - push_at[i].w;
+			float q = r - 1.25 * age;
+			float amp = power * exp(-0.85 * age) / (0.7 + 0.45 * r);
+			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * 0.42);
+			churn = max(churn, power * exp(-r * r * 5.0 / (0.25 + power) - 2.6 * age));
+		}
+	}
 #endif
 #if ENV_TIER == 2
 	if (rain > 0.0 && dist < 14.0) {      // one drop per 32 cm cell, each on its own clock, spreading for half a second
@@ -134,19 +153,15 @@ void fragment() {
 	}
 #endif
 
-	// rim: a bright meniscus where the water climbs the stone, then broken foam reaching 15-20 cm out
+	// distance to the nearest stone
 	vec2 dm = min(p - pool_rect.xy, pool_rect.zw - p);
 	float rim = min(dm.x, dm.y);
 	for (int i = 0; i < dry_count; i++) {
 		vec2 q = max(dry[i].xy - p, p - dry[i].zw);
 		rim = min(rim, max(q.x, q.y));
 	}
-	float reach = 0.165 + 0.30 * n1.x + 0.22 * n2.y + 0.25 * n0.x;
-	float lace = smoothstep(0.16, 0.42, r1.b + r2.b * 0.8);
-	float foam = (1.0 - smoothstep(reach * 0.45, max(reach, 0.03), rim)) * mix(0.30, 0.95, lace);
-	float meniscus = 1.0 - smoothstep(0.018, 0.045 + fwidth(rim), rim);
-	foam = max(foam, meniscus * 0.80) + churn * smoothstep(-0.08, 0.20, n2.y + n1.x * 0.7) * 0.85;
-	foam = clamp(foam, 0.0, 1.0);
+	float foam = clamp(churn * smoothstep(-0.08, 0.20, n2.y + n1.x * 0.7) * smoothstep(0.10, 0.36, r1.b + r2.b * 0.8 + churn * 0.25) * 1.05, 0.0, 1.0);
+	float line = 1.0 - smoothstep(0.010, 0.030 + 0.03 * n1.x + fwidth(rim), rim);      // wet stone, scum and shade where the surface ends
 
 	// light bends down into the water, so even a grazing look crosses little of it and the tiles stay visible
 	float shelf = 1.0 - smoothstep(0.22, 0.62, rim);      // the inner step lies half as deep
@@ -156,6 +171,8 @@ void fragment() {
 	// premultiplied composition of mirror over tinted water, then back to straight alpha
 	float a = fres + (1.0 - fres) * body;
 	vec3 c = (refl * fres + scatter * (1.0 - fres) * body) / max(a, 1e-3);
+	c = mix(c, water_color * 0.25, line * 0.75);
+	a = max(a, line * 0.70);
 	c = mix(c, cloud_lit * 0.80, foam);
 	a = max(a, foam * 0.9);
 	c += glint;
