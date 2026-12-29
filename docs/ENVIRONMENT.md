@@ -174,8 +174,8 @@ dashes. Paving joints, cracks and stone tones also sink into one calm tone from 
 than the walls and its joints are pale mortar, not dark gaps, so fighters stand out.
 
 The bronze is brown and a little green, and bright only where feet keep it so: the shader takes the tone map, which is lighter there, for the wear. At quality 2 every piece leans over
-its edge (the gradient of the same distance map), the relief of the paving goes on in the basalt, and bronze round a disc or the ring is brushed along its line, so it is bright in two places of the circle and brown between them.
-Basalt has the broken face of the paving's stone (its joints stop at the edge), the dirt, ash and wear of the tone map lie on every piece, and `bite` chips the outlines by up to a centimetre where the stone beside them is chipped. Element signs and star are held at `sign_light` = 0.62 of the pale stone, so nobody takes them for something lit.
+its edge (the gradient of the same distance map), the relief of the paving goes on in the basalt, and bronze round a disc (`marks`: where they lie) or the ring is brushed along its line, so it is bright in two places of the circle and brown between them.
+Basalt has the broken face of the paving's stone (its joints stop at the edge), the dirt, ash and wear of the tone map lie on every piece, and `bite` chips the outlines by up to a centimetre where the stone beside them is chipped. `ash` says how thickly pale dust covers the dark stone (0.80 in the Kiln Yard). Element signs and star are held at `sign_light` = 0.62 of the pale stone, so nobody takes them for something lit.
 
 **What lies about.** `scatter.py` draws positions from density maps over the floor (foot of walls and covers, kerbs, corners, wet places; clay where pots stand) and takes the light of each instance from the
 floor's own bake; `ArenaView._build_scatter` adds mesh and material. Inside the ring lie only single leaves and chips up to 4 cm, never anything that could pass for a stone to throw. 3 to 4 draws,
