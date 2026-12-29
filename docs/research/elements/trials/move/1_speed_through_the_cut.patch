@@ -1,0 +1,219 @@
+diff --git a/game/presentation/anim/fighter_anim_rig.gd b/game/presentation/anim/fighter_anim_rig.gd
+index 6396f25..5b93e74 100644
+--- a/game/presentation/anim/fighter_anim_rig.gd
++++ b/game/presentation/anim/fighter_anim_rig.gd
+@@ -43,6 +43,8 @@ const RUN_RISE := 0.035              # m
+ const RUN_LEAN := 0.05               # rad
+ const LAND_W := TAU * 2.3            # landing compression spring
+ const LAND_Z := 0.60
++const CARRY_MAX := 3.0                # rad: speed x time a joint may bring into a new clip
++static var PUSH := float(OS.get_environment("PUSH")) if OS.get_environment("PUSH") != "" else 6.0
+ const PUNCH_IN := 0.050              # s, a jab's body drive reaches full by contact ...
+ const PUNCH_OUT := 0.20              # ... and lets go over the recovery
+ const PUNCH_DRIVE := Vector3(0.0, -0.020, 0.060)   # m, pelvis
+@@ -144,6 +146,16 @@ var _tr_u := 1.0
+ var _tr_t := 0.2
+ var _tr_smooth := false
+ var _tr_pending := false
++static var carry := OS.get_environment("NO_CARRY") == ""        # (experiment switch)
++var ap: AnimationPlayer = null
++var _x: Array[Vector3] = []          # transition offset as a rotation vector, per slot, and its speed
++var _v: Array[Vector3] = []
++var _xp := Vector3.ZERO
++var _vp := Vector3.ZERO
++var _on := false
++var _tau := 0.0
++var _pv: Array[Vector3] = []         # rad/s the pose on screen turned with in its last frame
++var _pvp := Vector3.ZERO
+ var _head_pos := Vector3(0, 1.6, 0)
+ 
+ 
+@@ -154,6 +166,10 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
+ 	_l.resize(S.COUNT)
+ 	_prev.resize(S.COUNT)
+ 	_tr_q.resize(S.COUNT)
++	_x.resize(S.COUNT)
++	_v.resize(S.COUNT)
++	_pv.resize(S.COUNT)
++	self.ap = ap
+ 	for s in S.COUNT:
+ 		_bi[s] = sk.find_bone(SLOTS[s])
+ 		if _bi[s] < 0:
+@@ -350,7 +366,9 @@ func _modify(sk: Skeleton3D) -> void:
+ 	_hp *= leg_k                     # longer legs carry the hips higher and take longer steps
+ 
+ 	# ---- 3. transition
+-	if _tr_pending:
++	if carry:
++		_carry(l, dt, own_loco)
++	elif _tr_pending:
+ 		_tr_pending = false
+ 		_tr_u = 1.0
+ 		if _have_prev:
+@@ -359,7 +377,7 @@ func _modify(sk: Skeleton3D) -> void:
+ 			for s in S.COUNT:
+ 				var q := _prev[s] * l[s].inverse()
+ 				_tr_q[s] = (q if q.w >= 0.0 else -q).normalized()
+-	if _tr_u < 1.0:
++	if not carry and _tr_u < 1.0:
+ 		_tr_u = minf(_tr_u + dt / _tr_t, 1.0)
+ 		var r := 1.0 - _tr_u
+ 		var w := r * r * (3.0 - 2.0 * r) if _tr_smooth else r * r * (1.0 + 0.3 * _tr_u)
+@@ -370,7 +388,11 @@ func _modify(sk: Skeleton3D) -> void:
+ 		else:
+ 			_tr_u = 1.0
+ 	for s in S.COUNT:
++		if dt > 1e-4 and _have_prev:
++			_pv[s] = _rv(l[s] * _prev[s].inverse()) / dt
+ 		_prev[s] = l[s]
++	if dt > 1e-4 and _have_prev:
++		_pvp = (_hp - _prev_hp) / dt
+ 	_prev_hp = _hp
+ 	_have_prev = true
+ 
+@@ -582,6 +604,61 @@ func _modify(sk: Skeleton3D) -> void:
+ 		_place_shadow(sk, xf)
+ 
+ 
++static func _rv(q: Quaternion) -> Vector3:
++	if q.w < 0.0:
++		q = -q
++	var v := Vector3(q.x, q.y, q.z)
++	var n := v.length()
++	return v * 2.0 if n < 1e-4 else v * (2.0 * atan2(n, q.w) / n)
++
++
++## The new clip takes over a body that is moving: what is left of the old pose and of its speed runs out along a quintic that
++## starts with both and ends at rest after _tr_t, so neither the pose nor its speed jumps at a cut.
++func _carry(l: Array[Quaternion], dt: float, own_loco: bool) -> void:
++	if _tr_pending:
++		_tr_pending = false
++		if _have_prev and dt > 1e-4:
++			_on = true
++			_tau = 0.0
++			# How fast the new clip moves by itself where it is entered.
++			var fresh := false
++			if not own_loco and ap != null and ap.is_playing():
++				var an := ap.get_animation(ap.current_animation)
++				sampler.prepare(an)
++				sampler.begin()
++				sampler.add(an, minf(ap.current_animation_position + 0.0167 * ap.speed_scale, an.length), 1.0)
++				sampler.finish()
++				fresh = reaction.neutral == null
++			for s in S.COUNT:
++				var vn := _rv(sampler.rots[s] * l[s].inverse()) / 0.0167 if fresh else Vector3.ZERO
++				_x[s] = _rv(_prev[s] * l[s].inverse()) + vn * dt
++				_v[s] = _pv[s] - vn
++				# no more than would carry it a third of the way round before it turns back
++				_v[s] = _v[s].limit_length(CARRY_MAX / _tr_t)
++			var vh := (sampler.hips_pos * leg_k - _hp) / 0.0167 if fresh else Vector3.ZERO
++			_xp = _prev_hp - _hp + vh * dt
++			_vp = (_pvp - vh).limit_length(3.0)
++	if not _on:
++		return
++	_tau += dt
++	var u := _tau / _tr_t
++	if u >= 1.0:
++		_on = false
++		return
++	# x0 * a + v0 T * b, start acceleration -PUSH x0 / T2
++	var u2 := u * u
++	var u3 := u2 * u
++	var k := u2 * 0.5 - 1.5 * u3 + 1.5 * u2 * u2 - 0.5 * u2 * u3
++	var a := 1.0 - 10.0 * u3 + 15.0 * u2 * u2 - 6.0 * u2 * u3 - PUSH * k
++	var b := (u - 6.0 * u3 + 8.0 * u2 * u2 - 3.0 * u2 * u3) * _tr_t
++	for s in S.COUNT:
++		var r := _x[s] * a + _v[s] * b
++		var n := r.length()
++		if n > 1e-4:
++			l[s] = Quaternion(r / n, n) * l[s]
++	_hp += _xp * a + _vp * b
++
++
+ func _place_shadow(sk: Skeleton3D, xf: Transform3D) -> void:
+ 	var g := Vector2(floor_y, floor_y)
+ 	var h := Vector2.ZERO
+diff --git a/game/presentation/fighter_view.gd b/game/presentation/fighter_view.gd
+index cc64e32..bbd3671 100644
+--- a/game/presentation/fighter_view.gd
++++ b/game/presentation/fighter_view.gd
+@@ -828,10 +828,11 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
+ 		return
+ 	var rewind := from_time > CONTINUE and c == _cur and ap.get_animation(c).loop_mode == Animation.LOOP_NONE
+ 	_cur_key = key
++	var was := _cur
+ 	_cur = c
+ 	if rig != null and rig.active:
+ 		ap.play(c, 0.0, 1.0)
+-		if not gait or not rig.loco_on:
++		if (not gait or not rig.loco_on) and not (rig.carry and from_time <= CONTINUE and c == was):
+ 			var smooth := blend > 0.1
+ 			rig.begin_transition(blend * 1.7 + 0.06 if smooth else blend * 2.2 + 0.03, smooth)
+ 		# Reactions and evades ride on the stance the fighter is in (they are authored from a tall one).
+@@ -842,6 +843,8 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
+ 			rig.set_reaction(null)
+ 	else:
+ 		ap.play(c, blend, 1.0)
++	if rig != null and rig.carry and key & 31 == K.STRIKE and rig._tr_pending and from_time >= 0.0:
++		rig._tr_t = 0.07               # entered a moment before the contact: quick, or the blow lands without the hand
+ 	ap.speed_scale = speed
+ 	if from_time >= 0.0:
+ 		ap.seek(from_time, true)
+@@ -864,6 +867,8 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
+ 		return
+ 	# The transition is over before the strike lands, so the contact pose is the authored one.
+ 	_play(c, key, clampf(contact / maxf(remaining, 0.03), 0.5, 2.5), clampf(remaining * 0.42, 0.02, 0.07))
++	if rig != null and rig.carry and rig._tr_pending:
++		rig._tr_t = clampf(remaining * 0.8, 0.05, 0.16)
+ 
+ 
+ func _end_pose() -> void:
+@@ -1088,11 +1093,13 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
+ 			else:
+ 				_play(_guard_clip, K.GUARD, 1.0, 0.08)
+ 		"earth_attack":
+-			if ph == P.STARTUP:
++			if ph == P.STARTUP and rig != null and rig.carry and not KICKS.has(tap) and su - inst.total <= 0.15 and (inst.data.get("released", false) or a.attack_hold < inst.total - 0.02):
++				_play_aligned(tap, key + 32, su - inst.total)      # the fist is already on its way when the stone has come up: one movement
++			elif ph == P.STARTUP:
+ 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
+ 			elif ph == P.CHARGE:
+ 				_play("earth_hold", hold, 1.0, 0.12)
+-			elif KICKS.has(tap):
++			elif KICKS.has(tap) or (rig != null and rig.carry and _cur == tap and not inst.heavy):
+ 				_play(tap, strike, 1.0, 0.04, CONTINUE)     # stamped up and kicked away in one
+ 			else:
+ 				_strike("earth_heavy" if inst.heavy else tap, strike, 0.05)
+diff --git a/game/tests/anim/anim_lab.gd b/game/tests/anim/anim_lab.gd
+index 48c5ceb..ef39c7b 100644
+--- a/game/tests/anim/anim_lab.gd
++++ b/game/tests/anim/anim_lab.gd
+@@ -382,3 +382,28 @@ func _take_entrance() -> void:
+ 	length = 2.4
+ 	p.element = {"tide": 1, "ember": 2, "vane": 3, "warden": 1}.get(worn[0], 0)
+ 	cue(0.3, func() -> void: views[p.id].play_entrance(worn[0]))
++
++
++func _flow(el: int, gap: float) -> void:
++	length = 0.4 + gap * 6.0 + 0.8
++	p.element = el
++	for i in 6:
++		tap(0.4 + i * gap, "attack", 0.05)
++
++
++func _take_flow_earth() -> void: _flow(0, 0.62)
++func _take_flow_water() -> void: _flow(1, 0.58)
++func _take_flow_fire() -> void: _flow(2, 0.42)
++func _take_flow_air() -> void: _flow(3, 0.48)
++
++
++## A run, a strike out of it, on, a step aside, another strike.
++func _take_run_through() -> void:
++	length = 3.2
++	p.element = Sim.Element.WATER
++	o.pos = Vector3(0, 0, -7)
++	p.pos = Vector3(0, 0, 8)
++	move(0.2, Vector3(0, 0, -1))
++	tap(1.0, "attack", 0.05)
++	tap(1.7, "evade", 0.03)
++	tap(2.05, "attack", 0.05)

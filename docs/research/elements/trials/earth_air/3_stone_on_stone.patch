@@ -1,0 +1,81 @@
+diff --git a/game/core/combat_world.gd b/game/core/combat_world.gd
+index cb5ebc0..d3ae644 100644
+--- a/game/core/combat_world.gd
++++ b/game/core/combat_world.gd
+@@ -1431,6 +1431,8 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
+ 		b.pos = out
+ 		if t == 0.0:
+ 			t = -1.0       # past a corner: nearer to it than the grown box, but clear of the stone itself
++	if b.form == Sim.Form.CHUNK and b.is_stone() and b.vel.length_squared() > 9.0:
++		np = _stone_on_stone(b, np)
+ 	var hit_wall_body: MatBody = null
+ 	for w in bodies:
+ 		if w.alive and w.form == Sim.Form.WALL and w.wall_rise > 0.3 and w != b and point_in_wall(np, w, b.radius * 0.7):
+@@ -1471,7 +1473,10 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
+ 			_shatter(b)
+ 			return
+ 		b.vel.y = 0.0
+-		b.vel *= 0.82 if b.form != Sim.Form.BLOB else 0.3
++		if b.form == Sim.Form.CHUNK and b.is_stone() and b.liquid <= 0.0:
++			b.vel = b.vel.move_toward(Vector3.ZERO, ROLL_DRAG * dt)      # it rolls out instead of sticking where it lands
++		else:
++			b.vel *= 0.82 if b.form != Sim.Form.BLOB else 0.3
+ 		b.on_ground = true
+ 		if b.vel.length() < 0.4:
+ 			b.vel = Vector3.ZERO
+@@ -1482,6 +1487,55 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
+ 	_quench_contact(b, dt)
+ 
+ 
++const ROLL_DRAG := 9.0           # m/s2 of a rough stone rolling over paving
++const CLASH_BOUNCE := 0.25
++const CLASH_LIVE := 5.0           # m/s: what is struck off this fast is a throw of its own
++
++## A stone that meets another: they share their momentum along the line between them. A loose one struck hard flies off as a throw of whoever threw
++## the first; two throws that meet end each other. Returns where `b` comes to in this tick.
++func _stone_on_stone(b: MatBody, np: Vector3) -> Vector3:
++	for o in bodies:
++		if o == b or not o.alive or o.controller >= 0 or o.static_body or o.form != Sim.Form.CHUNK or not o.is_stone() or o.liquid > 0.5:
++			continue
++		var reach := (b.radius + o.radius) * 0.9
++		var seg := np - b.pos
++		var u := clampf((o.pos - b.pos).dot(seg) / maxf(seg.length_squared(), 1e-6), 0.0, 1.0)
++		var at := b.pos + seg * u
++		var gap := o.pos - at
++		if gap.length_squared() > reach * reach:
++			continue
++		var n := gap.normalized() if gap.length_squared() > 1e-6 else b.vel.normalized()
++		n = (n + b.vel.normalized() * 0.6).normalized()            # rough stones catch each other: it drives rather than glances
++		var closing := (b.vel - o.vel).dot(n)
++		if closing < 2.0:
++			continue
++		var j := (1.0 + CLASH_BOUNCE) * closing / (1.0 / b.mass + 1.0 / o.mass)
++		var before := b.vel.length()
++		var both := b.attack_id != 0 and o.attack_id != 0 and b.attack_owner != o.attack_owner
++		b.vel -= n * (j / b.mass)
++		o.vel += n * (j / o.mass)
++		o.on_ground = false
++		if o.vel.y < 1.2 and o.vel.length() > 3.0:
++			o.vel.y = 1.2 + 0.10 * o.vel.length()               # it jumps off the paving
++		emit("clash", {"body": b.id, "other": o.id, "at": at + n * b.radius, "speed": closing, "both": both, "actor": b.attack_owner})
++		if both:
++			o.attack_id = 0
++			b.attack_id = 0
++		elif b.attack_id != 0 and o.vel.length() > CLASH_LIVE and o.mass <= 60.0:
++			o.attack_id = new_attack_id()
++			o.attack_owner = b.attack_owner
++			o.hit_set.clear()
++			o.hit_set[b.attack_owner] = true
++			o.damage = b.damage * clampf(o.vel.length() / maxf(before, 1.0), 0.3, 1.0)
++			o.balance_damage = b.balance_damage * clampf(o.vel.length() / maxf(before, 1.0), 0.3, 1.0)
++			o.touch(b.attack_owner, "clash", tick)
++			b.attack_id = 0
++		elif o.mass > b.mass * 2.0:
++			b.attack_id = 0
++		return at
++	return np
++
++
+ ## Molten/softened stone touching the pool or a puddle is quenched, moving or at rest.
+ func _quench_contact(b: MatBody, dt: float) -> void:
+ 	if not b.is_stone() or b.liquid <= 0.0:
