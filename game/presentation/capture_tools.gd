@@ -106,7 +106,8 @@ func _save_frame() -> void:
 	if _shot_frames % shots_every != 0:
 		return
 	var img := (Engine.get_main_loop() as SceneTree).root.get_texture().get_image()
-	img.save_jpg("%s/frame_%03d.jpg" % [shots_dir, _shot_frames / shots_every], 0.93)
+	var file := "frame_%03d" % (_shot_frames / shots_every) if film.is_empty() else "t_%07.3f" % _t    # tools/film picks by the time
+	img.save_jpg("%s/%s.jpg" % [shots_dir, file], 0.93)
 
 
 func report() -> void:

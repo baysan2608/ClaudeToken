@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""A film of the game as it is today: scenes the game plays by itself, chosen seconds of them drawn, cut together with the
+sound the game made, its own music, and captions in its own type. What is shown stands in film.json.
+
+  tools/film/make_film.py draw [scene ...]        pictures and sound into build/film/<scene>/ (30 a second; without a graphics
+                                                  card about 3 s of work each). Scenes that are there already are left alone.
+  tools/film/make_film.py cut build/film/film.mp4
+
+film.json (another one: FILM=<file>)
+            scenes: play   what --autoplay gets (game/actors/autoplay.gd), args: more words for the game
+                    stage  or a script of game/tests or game/dev with its scenario and cue (impact_stage.gd)
+            film:   scene, s [from, to] in seconds of that scene, caption, small (a second line), hard (cut, do not blend),
+                    sounds [[file in game/assets/audio, second, dB]] for a stage, which makes none itself
+            end:    seconds, still (scene, second), title, lines"""
+import json, os, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+OUT, AUDIO = ROOT + '/build/film', ROOT + '/game/assets/audio'
+BOLD, PLAIN = ROOT + '/game/assets/fonts/quarter_bold.ttf', ROOT + '/game/assets/fonts/quarter_regular.ttf'
+SPEC = json.load(open(os.environ.get('FILM', HERE + '/film.json')))
+W, H = SPEC['size']
+FPS, BLEND = 30, 6                               # pictures a second; pictures of a blend from scene to scene
+
+
+def ff(*a):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *map(str, a)], check=True)
+
+
+def windows(name):
+    return [s['s'] for s in SPEC['film'] if s['scene'] == name] + ([[SPEC['end']['still'][1]] * 2] if SPEC['end']['still'][0] == name else [])
+
+
+def draw(name):
+    sc, d = SPEC['scenes'][name], '%s/%s' % (OUT, name)
+    if os.path.exists(d + '/done'):
+        return
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d + '/user/godot/app_userdata/Fourfold')
+    open(d + '/user/godot/app_userdata/Fourfold/settings.cfg', 'w').write('[sound]\nmusic_volume=0.0\nsfx_volume=0.9\n')
+    win = sorted(windows(name))
+    cmd = [ROOT + '/tools/scripts/godot.sh', '--render', '--resolution', '%dx%d' % (W, H)]
+    if 'stage' in sc:
+        cmd += ['--fixed-fps', '60', '-s', sc['stage'], '--', '--scenario=' + sc['scenario'], '--cues=' + sc['cue'],
+                '--film=%.2f' % win[-1][1], '--out=' + d]
+    else:
+        cmd += ['--fixed-fps', str(FPS), '--write-movie', d + '/run.avi', '--', '--autoplay=%s:%.1f' % (sc['play'], win[-1][1] + 0.1),
+                '--quality=2', '--msaa=4', '--film=' + ','.join('%.3f-%.3f' % (a, b + 0.05) for a, b in win), '--shots=%s,1' % d, *sc.get('args', '').split()]
+    with open(d + '/log.txt', 'w') as log:
+        subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, FOURFOLD_USERDATA=d + '/user'), timeout=3600)
+    n = len([f for f in os.listdir(d) if f.endswith('.jpg')])
+    if n:
+        open(d + '/done', 'w').write(str(n))
+    print('%s: %d pictures' % (name, n), flush=True)
+
+
+def pictures(name, a, b):
+    """(second, file) of every picture of a scene between two moments; the second stands in the name, t_005.200.jpg or cue_0.40.jpg"""
+    d = '%s/%s/' % (OUT, name)
+    all_ = sorted((float(f[:-4].rsplit('_', 1)[1]), d + f) for f in os.listdir(d) if f.endswith('.jpg'))
+    return [f for t, f in all_ if a - 0.01 <= t < b - 0.01] or [min(all_, key=lambda x: abs(x[0] - a))[1]]
+
+
+def text(s, font, size, color, x, y, more=''):
+    return "drawtext=fontfile=%s:text='%s':fontsize=%d:fontcolor=%s:x=%s:y=%s%s" % (font, s.replace(':', '\\:').replace("'", '').replace('%', '\\%'), size, color, x, y, more)
+
+
+def part(k):
+    s, d = SPEC['film'][k], '%s/cut/%02d' % (OUT, k)
+    a, b = s['s']
+    pics = pictures(s['scene'], a, b)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    for i, f in enumerate(pics):
+        os.symlink(f, '%s/%04d.jpg' % (d, i))
+    n = len(pics)
+    dur, enc = n / FPS, ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', 14, '-pix_fmt', 'yuv420p', d + '.mp4']
+    seq = ['-framerate', FPS, '-i', d + '/%04d.jpg']
+    if s.get('caption'):
+        t0, up, t1 = (0.15, 0.3, dur - 0.45) if n > 36 else (0.02, 0.12, dur - 0.25)
+        look = ":shadowcolor=black@0.65:shadowx=2:shadowy=2:alpha='if(lt(t,%.2f),0,if(lt(t,%.2f),(t-%.2f)/%.2f,if(lt(t,%.2f),1,max(0,1-(t-%.2f)/0.25))))'" % (t0, t0 + up, t0, up, t1, t1)
+        lines = [text(s['caption'], BOLD, 34, '0xF2EBDD', 40, 'h-86' if s.get('small') else 'h-64', look)]
+        if s.get('small'):
+            lines.append(text(s['small'], PLAIN, 22, '0xF0E6D2', 41, 'h-46', look))
+        # a soft dark corner under the words
+        shade = "color=black:s=%dx190:r=%d,format=yuva420p,geq=lum=16:cb=128:cr=128:a='175*pow(Y/H,1.5)*clip(1.25-1.9*X/W,0,1)'" % (W, FPS)
+        ff(*seq, '-f', 'lavfi', '-i', shade, '-frames:v', n, '-filter_complex', '[0]setsar=1[p];[p][1]overlay=0:H-h,' + ','.join(lines), *enc)
+    else:
+        ff(*seq, '-frames:v', n, '-vf', 'setsar=1', *enc)
+    wav = ['-ar', 48000, '-ac', 2, d + '.wav']
+    if s.get('sounds'):
+        mix = ['[%d]aformat=sample_rates=48000:channel_layouts=stereo,adelay=%d:all=1,volume=%sdB[s%d]' % (i, t * 1000, db, i) for i, (_f, t, db) in enumerate(s['sounds'])]
+        mix.append(''.join('[s%d]' % i for i in range(len(mix))) + 'amix=inputs=%d:normalize=0,apad=whole_dur=%.4f,atrim=0:%.4f[o]' % (len(mix), dur, dur))
+        ff(*sum((['-i', '%s/%s.wav' % (AUDIO, f)] for f, _t, _db in s['sounds']), []), '-filter_complex', ';'.join(mix), '-map', '[o]', *wav)
+    else:
+        ff('-ss', a, '-t', dur, '-i', '%s/%s/run.avi' % (OUT, s['scene']), '-vn', '-af', 'apad=whole_dur=%.4f' % dur, *wav)
+    return d, n
+
+
+def end():
+    e, d = SPEC['end'], OUT + '/cut/end'
+    n, y = int(e['seconds'] * FPS), 170 if len(e['lines']) <= 4 else 118
+    vf = ['gblur=sigma=14', 'eq=brightness=-0.20:saturation=0.7', 'setsar=1', text(e['title'], BOLD, 52, '0xF2EBDD', '(w-tw)/2', y)]
+    vf += [text(t, PLAIN, 25, '0xE2D6BE', '(w-tw)/2', y + 92 + i * 42) for i, t in enumerate(e['lines'])]
+    ff('-loop', 1, '-framerate', FPS, '-i', pictures(*e['still'], e['still'][1])[0], '-frames:v', n, '-vf', ','.join(vf) + ',fade=t=out:st=%.2f:d=0.6' % (e['seconds'] - 0.6),
+       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', 14, '-pix_fmt', 'yuv420p', d + '.mp4')
+    ff('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', e['seconds'], d + '.wav')
+    return d, n
+
+
+def cut(out):
+    os.makedirs(OUT + '/cut', exist_ok=True)
+    with ThreadPoolExecutor(4) as ex:
+        jobs = [ex.submit(part, k) for k in range(len(SPEC['film']))] + [ex.submit(end)]
+        parts = [j.result() for j in jobs]
+    N, inp = len(parts), []
+    for ext in ('.mp4', '.wav'):
+        for d, _n in parts:
+            inp += ['-i', d + ext]
+    g = ['[%d:v]fps=%d,settb=1/%d[p%d]' % (k, FPS, FPS, k) for k in range(N)]
+    v, a, t = '[p0]', '[%d:a]' % N, parts[0][1] / FPS
+    for k in range(1, N):
+        n = parts[k][1]
+        if k < N - 1 and SPEC['film'][k].get('hard'):
+            g += ['%s[p%d]concat=n=2:v=1:a=0,fps=%d,settb=1/%d[v%d]' % (v, k, FPS, FPS, k), '%s[%d:a]concat=n=2:v=0:a=1[a%d]' % (a, N + k, k)]
+        else:
+            x = BLEND / FPS
+            g += ['%s[p%d]xfade=transition=fade:duration=%.4f:offset=%.4f[v%d]' % (v, k, x, t - x, k), '%s[%d:a]acrossfade=d=%.4f:c1=tri:c2=tri[a%d]' % (a, N + k, x, k)]
+            t -= x
+        t += n / FPS
+        v, a = '[v%d]' % k, '[a%d]' % k
+    for i, (stem, gain, start) in enumerate((('bed', 1.0, 0), ('pulse', 1.0, 0), ('drums', 0.9, 3), ('lead', 0.8, 8))):
+        inp += ['-stream_loop', 9, '-i', '%s/music/%s_%s.ogg' % (AUDIO, SPEC['music'], stem)]
+        g.append('[%d:a]aresample=48000,volume=%s%s[m%d]' % (2 * N + i, gain, ',afade=t=in:st=%d:d=3' % start if start else '', i))
+    g.append('[m0][m1][m2][m3]amix=inputs=4:normalize=0,volume=0.31,atrim=0:%.3f,afade=t=in:d=0.6,afade=t=out:st=%.3f:d=1.6[m]' % (t, t - 1.6))
+    g.append(a + '[m]amix=inputs=2:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]')
+    ff(*inp, '-filter_complex', ';'.join(g), '-map', v, '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', 19, '-pix_fmt', 'yuv420p',
+       '-c:a', 'aac', '-b:a', '160k', '-ar', 48000, '-movflags', '+faststart', '-t', '%.3f' % t, out)
+    got = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=duration', '-of', 'csv=p=0', out], capture_output=True, text=True).stdout.split()
+    print('%s: %.1f s, picture and sound %s' % (out, t, got))
+    sys.exit(0 if len(got) == 2 and all(abs(float(x) - t) < 0.1 for x in got) else 1)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == 'draw':
+    for scene in sys.argv[2:] or list(SPEC['scenes']):
+        draw(scene)
+elif len(sys.argv) > 2 and sys.argv[1] == 'cut':
+    cut(os.path.abspath(sys.argv[2]))
+else:
+    sys.exit(__doc__)
