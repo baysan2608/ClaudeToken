@@ -157,6 +157,7 @@ var _scene_fov := 40.0
 var _orbit_centre := Vector3.ZERO
 var _soft := 0.0               # how much the background is blurred now
 var _soft_full := SOFT         # ... and at most in this shot
+var _rehearsal: SubViewport = null
 var _staged := false           # a shot with a subject is running
 var _cut_frames := 0           # --cuts: frames still to be timed after a cut, when the last one came, the longest so far (ms)
 var _cut_at := 0
@@ -436,30 +437,46 @@ func end_shot(blend_s: float = 0.7, only: String = "") -> void:
 
 
 ## The blur needs its own set of pipelines (no samples, a pass after the picture): compiled at the cut they would stop it for a
-## moment. So while the game warms up behind its cover, a small picture nobody sees is taken with this lens, until `done`.
+## moment. So while the game warms up behind its cover, a small picture nobody sees is taken with this lens, until `done`. The big one
+## keeps the lens of the fight meanwhile, whatever shot has begun already: both sets are drawn, with every number of lights.
 func rehearse_lens(done: Signal) -> void:
 	if not soft_lens or cam == null or not is_inside_tree() or RenderingServer.get_rendering_device() == null:
 		return
-	var vp := SubViewport.new()
-	vp.size = Vector2i(256, 118)
-	vp.world_3d = get_viewport().find_world_3d()
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_end_rehearsal()
+	_rehearsal = SubViewport.new()
+	_rehearsal.size = Vector2i(256, 118)
+	_rehearsal.world_3d = get_viewport().find_world_3d()
+	_rehearsal.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	_rehearsal.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var eye := Camera3D.new()
 	eye.near = cam.near
 	eye.far = cam.far
 	eye.attributes = _soft_attributes(4.0, SOFT)
-	vp.add_child(eye)
-	add_child(vp)
+	_rehearsal.add_child(eye)
+	add_child(_rehearsal)
 	eye.current = true
-	var follow := func() -> void:
-		eye.global_transform = cam.global_transform
-		eye.fov = cam.fov
-	follow.call()
-	get_tree().process_frame.connect(follow)
-	await done
-	get_tree().process_frame.disconnect(follow)
-	vp.queue_free()
+	_follow_rehearsal()
+	get_tree().process_frame.connect(_follow_rehearsal)
+	if not done.is_connected(_end_rehearsal):      # a second warm-up may begin before the first is over
+		done.connect(_end_rehearsal, CONNECT_ONE_SHOT)
+
+
+func _follow_rehearsal() -> void:
+	var eye := _rehearsal.get_child(0) as Camera3D
+	eye.global_transform = cam.global_transform
+	eye.fov = cam.fov
+
+
+func _end_rehearsal() -> void:
+	if _rehearsal == null:
+		return
+	get_tree().process_frame.disconnect(_follow_rehearsal)
+	_rehearsal.queue_free()
+	_rehearsal = null
+
+
+func _exit_tree() -> void:
+	_end_rehearsal()
 
 
 static func _soft_attributes(from: float, amount: float) -> CameraAttributesPractical:
@@ -499,7 +516,7 @@ func _focus(dt: float) -> void:
 	var d := _subject()
 	if cuts:
 		_time_cut(d > 0.0)
-	if not soft_lens:
+	if not soft_lens or _rehearsal != null:
 		d = 0.0
 	if _soft <= 0.0 and d > 0.0:
 		_soft_full = SOFT * (SOFT_NEAR_WATER if water_about else 1.0)      # decided once: it must not change within a shot
