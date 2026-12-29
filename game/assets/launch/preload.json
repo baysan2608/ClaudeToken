@@ -26,6 +26,7 @@
 			"res://assets/audio/ambience/wheel.ogg",
 			"res://assets/audio/ambience/spout.ogg",
 			"res://assets/audio/ambience/flame.ogg",
+			"res://assets/textures/grade_dusk.png",
 			"res://assets/audio/ambience/drip_3.ogg",
 			"res://assets/audio/ambience/drip_1.ogg",
 			"res://assets/audio/ambience/drip_4.ogg",
@@ -65,6 +66,7 @@
 			"res://assets/audio/ambience/thunder_2.ogg",
 			"res://assets/audio/ambience/thunder_1.ogg",
 			"res://assets/audio/ambience/thunder_3.ogg",
+			"res://assets/textures/grade_storm.png",
 			"res://assets/audio/ambience/drip_3.ogg",
 			"res://assets/audio/ambience/drip_1.ogg",
 			"res://assets/audio/ambience/drip_5.ogg"
@@ -86,9 +88,9 @@
 			"res://assets/textures/court_lab_tone.png",
 			"res://assets/textures/cloth_albedo.png",
 			"res://assets/audio/music/court_drums.ogg",
+			"res://assets/textures/vista_dusk.png",
 			"res://assets/textures/court_lab_light.png",
 			"res://assets/audio/music/court_lead.ogg",
-			"res://assets/textures/vista_dusk.png",
 			"res://assets/audio/music/court_tension.ogg",
 			"res://assets/audio/music/court_pulse.ogg",
 			"res://assets/audio/music/court_alt.ogg",
@@ -100,6 +102,7 @@
 			"res://assets/audio/ambience/spout.ogg",
 			"res://assets/audio/ambience/banner.ogg",
 			"res://assets/audio/ambience/flame.ogg",
+			"res://assets/textures/grade_dusk.png",
 			"res://assets/audio/ambience/bird_4.ogg",
 			"res://assets/audio/ambience/bird_2.ogg",
 			"res://assets/audio/ambience/bird_3.ogg",
@@ -127,6 +130,7 @@
 			"res://assets/audio/ambience/spout.ogg",
 			"res://assets/audio/ambience/banner.ogg",
 			"res://assets/audio/ambience/flame.ogg",
+			"res://assets/textures/grade_morning.png",
 			"res://assets/audio/ambience/bird_4.ogg",
 			"res://assets/audio/ambience/bird_2.ogg",
 			"res://assets/audio/ambience/bird_3.ogg",
@@ -160,7 +164,8 @@
 			"res://assets/audio/ambience/gust_2.ogg",
 			"res://assets/audio/ambience/thunder_2.ogg",
 			"res://assets/audio/ambience/thunder_1.ogg",
-			"res://assets/audio/ambience/thunder_3.ogg"
+			"res://assets/audio/ambience/thunder_3.ogg",
+			"res://assets/textures/grade_storm.png"
 		]
 	},
 	"files": [
@@ -434,6 +439,7 @@
 		"res://assets/audio/full_earth.wav",
 		"res://assets/audio/full_fire.wav",
 		"res://assets/audio/step_stone_4.wav",
+		"res://assets/textures/grade_night.png",
 		"res://assets/audio/step_stone_2.wav",
 		"res://assets/audio/hit_light_3.wav",
 		"res://assets/audio/step_stone_1.wav",

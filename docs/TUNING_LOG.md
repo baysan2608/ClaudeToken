@@ -182,3 +182,18 @@ tests at four device sizes; no real thumb has tried these values yet.
 | P16 | Dust at the feet ended in a straight edge at the floor | the fade towards the floor is worked out per pixel, not per corner | Film of Ember before; shader change |
 | P17 | A gust, yours or a rival's, was brown dust at the feet and a few faint strands: the weakest of the four elements to look at, and the hardest to see coming | a front of pale wound threads that leaves the palm and covers most of its range in 0.1 s; the strands behind it pale instead of dust-brown | Stills `gust_p`, `cyclone_p`, `blown_r`, `blownhard_r` at 0.06 to 0.32 s: evening, morning and storm |
 | P18 | The storm had a handful of streaks in the air and nothing where they landed | 620 streaks with depth, and rings and drops on the wet paving (1900 spots, a fifth of a second each); two draws, both without textures | Still by the game's camera, before and after |
+
+## Light
+
+L* is lightness, 0 to 100, measured in stills by the game's own camera (1280 x 592, tier 2, `GALLIVM_PERF=nopt`), the same frozen frame before and after.
+
+| # | Observed | Change | Result |
+|---|---|---|---|
+| L1 | At dusk everything was one orange, dim tone: 75 to 80 % of the picture warm (b* over 5), sunlit paving at L* 56 | sun pale gold (1, .81, .57) and stronger, a blue sky over a cream horizon, shade lit by that sky, bounce weaker, air and mesas regraded to match | duel_mason 7 s: paving 62 in the sun, 30 in the shade, brightest twentieth 80 (was 72), 66 % warm |
+| L2 | Flat, as if seen through a pane | a colour table per light: more contrast round the middle, dense darks, calm loud colours, cool shade, warm light | dusk 7 s: shade 35 to 31, highlights 77 to 81; storm's table is mild |
+| L3 | The Kiln Yard was lit evenly: paving at L* 46 in the middle, 50 before the fires | the fires' marks stand close to their mouths, not over the yard; moon 0.45 (was 1.0), its ambient halved, exposure 1.25 (was 1.16) | from the fire's apron to the middle L* falls by 15 or more (was 0 to 8); warm light is gone after 5 to 6 m |
+| L4 | A hard straight line between warm and pale floor along the north wall | no cast moon shadow from the two walls it comes over; the floor lets the moon fade towards them over 1.6 to 4.8 m of height | no line in the stills at 1.6, 3 and 11.6 s |
+| L5 | A molten stone at night lit nothing around it | its lamp up to 4.5 (was 1.7) and 1.6 times as far, at night only | a warm pool on the paving round the stone at 11.6 s of duel_ember |
+| L6 | Flames looked painted on | glow at night from 0.8 on (was 1.15), intensity 0.95 (was 0.4) | flames, lanterns and lava have a soft halo; nothing else reaches the threshold |
+| L7 | Portrait, knockout, win and ending: wall and figure equally sharp | background blur from 1 m behind the figure over 9 m, amount 0.08; never while anybody can act | the blur's pipelines are compiled behind the cover: over entrance, fight, knockout, win and back none was compiled while drawing (counter stayed at 26); without that rehearsal the first cut compiled 13 |
+| L8 | iPhone 12 to 14 had stair-stepped edges | two samples per pixel at the medium tier too | not measured on a device: docs/PERF.md, part C |

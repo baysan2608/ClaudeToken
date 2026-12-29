@@ -486,6 +486,8 @@ func test_a_soft_background_only_while_nobody_can_act() -> void:
 		await _frames(3)
 		_must(not soft.call() and root.msaa_3d == g.cam.edges, "tier %d: and sharp again" % tier)
 	g.quality = 2
+	g.load_scenario("duel_mason")
+	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
 
 
 func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
@@ -497,9 +499,9 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	_run_at(25.0, 20.0)
 	_must(g.quality == 1, "a device that cannot hold 60 gets the next tier (%d)" % g.quality)
 	# Shadow filter and sample count recompile every pipeline: that waits for the next court.
-	_must(is_equal_approx(root.scaling_3d_scale, 0.85) and root.msaa_3d == Viewport.MSAA_2X and g.arena_view._quality == 2, "at once only in resolution")
+	_must(is_equal_approx(root.scaling_3d_scale, 0.85) and g.cam.edges == Viewport.MSAA_2X and g.arena_view._quality == 2, "at once only in resolution")
 	g.load_scenario("duel_mason")
-	_must(g.quality == 1 and root.msaa_3d == Viewport.MSAA_2X and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up; edges stay smooth")
+	_must(g.quality == 1 and g.cam.edges == Viewport.MSAA_2X and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up; edges stay smooth")
 	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
 	g.load_scenario("duel_mason")
 	_must(not g.body_views.pool.warming, "which is not repeated without a change")
@@ -509,7 +511,7 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	g.reset_round(2)
 	_must(g.quality == 1, "nor at a new round")
 	g.load_scenario("duel_mason")
-	_must(g.quality == 2 and root.msaa_3d == Viewport.MSAA_2X and g.body_views.pool.warming, "on a new court it tries again")
+	_must(g.quality == 2 and g.cam.edges == Viewport.MSAA_2X and g.body_views.pool.warming, "on a new court it tries again")
 	_run_at(25.0, 20.0)
 	_must(g.quality == 1, "and gives in again")
 	_run_at(16.6, Game.Q_WAIT_S + 5.0)
@@ -524,7 +526,7 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	_must(not g._q_half and Engine.max_fps == 0, "still 60 as long as this court stands")
 	g.load_scenario("duel_mason")
 	_must(g._q_half and Engine.max_fps == 30, "too slow even there: an even 30 on the next court")
-	_must(root.msaa_3d == Viewport.MSAA_DISABLED, "no edge smoothing at the lowest tier")
+	_must(g.cam.edges == Viewport.MSAA_DISABLED, "no edge smoothing at the lowest tier")
 	_run_at(33.3, Game.Q_WAIT_MAX_S + 5.0)
 	g.load_scenario("duel_mason")
 	_must(not g._q_half and Engine.max_fps == 0 and g.quality == 0, "60 is tried again after a long steady stretch")
