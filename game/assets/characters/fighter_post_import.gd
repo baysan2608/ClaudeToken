@@ -7,6 +7,8 @@ extends EditorScenePostImport
 ##   vertex belongs to is kept in its colour and tinted by fighter_surface.gdshader;
 ## - what the shader needs to know of a place on the body is written into the vertices: the way hair is combed (COLOR, UV2), where a
 ##   garment lies in the fold map and how strongly it is creased (CUSTOM0, FOLDS), height, side, sheen and thinness (CUSTOM1);
+## - how free the cloth hangs there: COLOR.a 1 (sewn on) down to 0 (a free hem), from the shape of the garment and what it covers (_hems);
+##   which way is outwards there is in COLOR.g, b, so that the shader never blows a skirt through the legs;
 ## - `outfit_<id>_shadow` is one plain surface of about 3,000 triangles that only casts the shadow;
 ## - only the default outfit is visible.
 
@@ -41,6 +43,14 @@ const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible 
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
 const FACE_Y := Vector2(1.565, 1.60)     # m: from the first on the skin leaves the neck, above the second it is the head's alone
 const EYE_FRONT := 0.55                # share of the eyeball's normals that count as its front, for the map's axes
+
+## How free the edges of the garments are (1: hangs like a flag). Skirts, coat tails and aprons hang from the belt; the others move a little.
+const FREE_CUFF := 0.34                # wide sleeves, over CUFF m up from their end
+const CUFF := 0.17
+const FREE_MANTLE := 0.36              # what lies over the shoulders, over its lowest DRAPE m
+const DRAPE := 0.13
+const FREE_LEG := 0.16                 # the wide part of the trousers, half way down the shin
+const WIDE_SLEEVE := 0.052             # m from the axis of the arm to the edge of a sleeve that is wide
 
 var _materials := {}
 
@@ -102,6 +112,7 @@ class Lump:
 	var fold := PackedByteArray()        # CUSTOM0, four half floats
 	var own := PackedByteArray()         # CUSTOM1, four bytes
 	var open := false
+	var hem := false
 	var eye_axes := Vector4.ZERO
 
 
@@ -186,6 +197,9 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 		if not where.is_empty():
 			for i in v.size():
 				uv2[i] = Vector2(where[i].x * COMBED_TILES / DETAIL_TILES, where[i].y)
+	if SLOTS[slot] in ["cloth_main", "cloth_accent", "wraps"]:
+		if _hems(v, n, t, a[Mesh.ARRAY_INDEX], limbs, c, slot, part):
+			l.hem = true
 	l.fold.append_array(_fold_bytes(v, n, t, where, limbs, fold))
 	l.own.append_array(_own_bytes(v, n, limbs, SLOTS[slot] == "skin"))
 	if out != 0.0:
@@ -343,6 +357,90 @@ static func _fold_place(p: Vector3, limb: Vector4, band: int, part: String) -> V
 
 static func _combed_place(d: Vector3) -> Vector2:
 	return Vector2(atan2(d.x, d.z) / TAU, d.length())        # x in turns: _split doubles the vertices where the turn is complete
+
+
+## The garments are separate pieces of a mesh. Each is judged by where it hangs: COLOR.a = 1 - how free it is, COLOR.g, b = the way outwards in
+## the vertex' tangent frame (along the normal: what is missing; a quarter step in COLOR.r when that is negative, on linings).
+func _hems(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, ix: PackedInt32Array, limbs: PackedVector4Array, c: PackedColorArray,
+		slot: int, part: String) -> bool:
+	var of := _pieces(v, ix)
+	var box := {}
+	var arm := {}                         # piece -> (how much of it is sleeve, m along the arm where it ends)
+	for i in v.size():
+		var k := of[i]
+		box[k] = (box[k] as AABB).expand(v[i]) if box.has(k) else AABB(v[i], Vector3.ZERO)
+		if limbs[i].x > 0.5:
+			arm[k] = maxf(arm.get(k, 0.0), limbs[i].z)
+	var wide := {}                        # piece -> m from the arm's axis to its edge, at the end of the sleeve
+	for i in v.size():
+		if limbs[i].x > 0.5 and limbs[i].z > float(arm[of[i]]) - 0.05:
+			wide[of[i]] = maxf(wide.get(of[i], 0.0), _off_arm(v[i], limbs[i]).length())
+	var any := false
+	for i in v.size():
+		var b: AABB = box[of[i]]
+		var low := b.position.y
+		var top := b.end.y
+		var free := 0.0
+		var out := Vector3(v[i].x, 0.0, v[i].z)
+		if limbs[i].x > 0.5:
+			if float(wide.get(of[i], 0.0)) > WIDE_SLEEVE and float(arm[of[i]]) > 0.38:
+				free = FREE_CUFF * smoothstep(float(arm[of[i]]) - CUFF, float(arm[of[i]]), limbs[i].z)
+				out = _off_arm(v[i], limbs[i])
+		elif part == "FighterMesh":
+			if SLOTS[slot] == "cloth_main" and low > 0.3 and top > BELT_Y - 0.1:      # trousers; shoes, sash and its tails are here too
+				free = FREE_LEG * smoothstep(low + 0.03, low + 0.10, v[i].y) * smoothstep(0.74, 0.56, v[i].y)
+				out.x -= LEG_X * signf(v[i].x)
+		elif low < BELT_Y - 0.12 and top > BELT_Y - 0.10 and top < BELT_Y + 0.20:
+			var from := minf(top, BELT_Y)                                         # skirts, coat tails, aprons
+			free = smoothstep(0.03, 1.0, (from - v[i].y) / (from - low)) * smoothstep(0.10, 0.34, from - low)
+		elif top > 1.45 and low > 1.12 and b.size.x > 0.45:
+			free = FREE_MANTLE * smoothstep(low + DRAPE, low, v[i].y) * smoothstep(0.10, 0.18, out.length())
+		if free < 0.02 or out.length() < 0.01:
+			continue
+		any = true
+		out = out.normalized()
+		var tang := Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
+		var bin := n[i].cross(tang) * t[i * 4 + 3]
+		c[i] = Color(slot / 8.0 + (1.0 / 32.0 if out.dot(n[i]) < 0.0 else 0.0), out.dot(tang) * 0.5 + 0.5, out.dot(bin) * 0.5 + 0.5, 1.0 - free)
+	return any
+
+
+## From the axis of the arm to a place on the sleeve, square to it.
+static func _off_arm(p: Vector3, limb: Vector4) -> Vector3:
+	var up := (ARM[1] - ARM[0]).length()
+	var on := ARM[0].lerp(ARM[1], limb.z / up) if limb.z < up else ARM[1].lerp(ARM[2], (limb.z - up) / (ARM[2] - ARM[1]).length())
+	return p - Vector3(on.x * limb.w, on.y, on.z)
+
+
+## Which piece of the mesh every vertex belongs to (corners at the same place are one).
+static func _pieces(v: PackedVector3Array, ix: PackedInt32Array) -> PackedInt32Array:
+	var ids := {}
+	var up := PackedInt32Array()
+	var of := PackedInt32Array()
+	of.resize(v.size())
+	for i in v.size():
+		var key := Vector3i((v[i] * 5000.0).round())
+		if not ids.has(key):
+			ids[key] = up.size()
+			up.append(up.size())
+		of[i] = ids[key]
+	for t in range(0, ix.size(), 3):
+		for k in 2:
+			var a := of[ix[t + k]]
+			var b := of[ix[t + k + 1]]
+			while up[a] != a:
+				up[a] = up[up[a]]
+				a = up[a]
+			while up[b] != b:
+				up[b] = up[up[b]]
+				b = up[b]
+			up[a] = b
+	for i in v.size():
+		var a := of[i]
+		while up[a] != a:
+			a = up[a]
+		of[i] = a
+	return of
 
 
 ## CUSTOM0: place in the fold map, and the way round the body in the vertex' tangent frame, as long as the folds are strong.
@@ -546,6 +644,8 @@ func _shadow_mesh(lumps: Dictionary) -> ArrayMesh:
 func _material(atlas: String, l: Lump) -> ShaderMaterial:
 	var key := "%s#%s" % [atlas, l.open]
 	if _materials.has(key):
+		if l.hem:
+			(_materials[key] as ShaderMaterial).set_meta("hem", true)
 		return _materials[key]
 	var m := ShaderMaterial.new()
 	m.resource_name = atlas
@@ -557,6 +657,8 @@ func _material(atlas: String, l: Lump) -> ShaderMaterial:
 	m.set_shader_parameter("fold_tex", load("res://assets/characters/textures/fighter_folds.png"))
 	m.set_shader_parameter("tint", PackedColorArray([Color(0.78, 0.6, 0.48), Color(0.3, 0.34, 0.46), Color(0.62, 0.5, 0.32),
 		Color(0.86, 0.83, 0.77), Color(0.2, 0.16, 0.14), Color.WHITE]))
+	if l.hem:
+		m.set_meta("hem", true)
 	if l.eye_axes != Vector4.ZERO:
 		m.set_shader_parameter("eye_axes", l.eye_axes)
 	_materials[key] = m

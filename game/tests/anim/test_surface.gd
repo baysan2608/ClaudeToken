@@ -47,7 +47,7 @@ func test_every_outfit_knows_its_places() -> void:
 				alpha = minf(alpha, c[i].a)
 			all += n
 		check(strongest < 1.01, "%s: folds are no stronger than whole" % id)
-		check(alpha > 0.99, "%s: COLOR.a is still free" % id)
+		check(alpha < 0.95, "%s: its hems are free (test_cloth.gd)" % id)
 		if id == "dummy":
 			continue
 		check(shiny > 0.7 and thin > 0.6, "%s: a face shines somewhere and its ears are thin (%.2f, %.2f)" % [id, shiny, thin])

@@ -20,7 +20,8 @@ func _process(_dt: float) -> bool:
 	_started = true
 	var filter := ""
 	for a in OS.get_cmdline_user_args():
-		filter = a
+		if not a.begins_with("--"):
+			filter = a
 	var total := 0
 	var failed := 0
 	var errors := ErrorCounter.new()

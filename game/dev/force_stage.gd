@@ -128,3 +128,31 @@ func _cue_splinters() -> Array:
 	b.vel = Vector3(0.0, 0.6, 14.0)
 	await _until("shatter")
 	return [[0.05, 0.2, 0.45, 2.0], Vector3(2.9, 1.1, 1.7), Vector3(4.2, 0.3, 3.2)]
+
+
+## The rival's clothes: a run, a stop, a step to the side; the camera goes along. (`--scenario` chooses who it is.)
+func _cue_clothes() -> Array:
+	g.player.pos = Vector3(0, 0, 12)
+	var a := g.opponent
+	a.pos = Vector3(-4.0, 0, -2.0)
+	var shot: Array = [[0.1, 0.45, 0.8, 1.0, 1.1, 1.25, 1.45, 2.1], Vector3.ZERO, Vector3.FORWARD]
+	if "--old" in OS.get_cmdline_user_args():
+		g.fighters[a.id]._hems.clear()
+	var n := [0]
+	physics_frame.connect(func() -> void:
+		n[0] += 1
+		var it := ActorIntent.new()
+		it.move = Vector3(1, 0, 0) if n[0] < 60 else Vector3.ZERO
+		g.intents[a.id] = it
+		var at: Vector3 = g.fighters[a.id].global_position
+		shot[1] = at + Vector3(0.9, 1.25, 3.1)
+		shot[2] = at + Vector3(0, 0.85, 0))
+	return shot
+
+
+## The same from the game's own camera, on the player: a run, then a gust in the back.
+func _cue_gust() -> Array:
+	await _face_off(Vector3(0, 0, -3), 6.0)
+	Input.action_press(&"ff_move_up")
+	g.fighters[g.player.id].blow(Vector3(1, 0, 0), 1.0)
+	return [[0.05, 0.15, 0.3, 0.6]]

@@ -2,7 +2,9 @@
 // each answer light in their own way (light()); what stuff a vertex is made of, and the rest of what it knows, comes from
 // fighter_post_import.gd:
 //   COLOR    r slot / 8 (skin, cloth_main, cloth_accent, wraps, hair, eye); g, b: eye: height inside the opening (0 lower lid .. 1 upper)
-//            and side of the face; hair: which way it is combed, in the tangent frame (0.5, 0.5: cropped, no way). a is free.
+//            and side of the face; hair: which way it is combed, in the tangent frame (0.5, 0.5: cropped, no way);
+//            cloth: a how firmly it is sewn on (1) .. 0 a free hem, g, b the way outwards there in the tangent frame (r a quarter step more: the
+//            rest of that way is against the normal, on linings)
 //   UV2      metres on cloth and skin; hair: round the crown and away from it
 //   CUSTOM0  x, y: place in the fold map; z, w: strength of the folds times the way "round the body" in the tangent frame
 //   CUSTOM1  x height / 2 in the rest pose, y the way it faces there (0 back .. 1 front); skin: z its sheen, w how thin it is (ears, fingers);
@@ -42,6 +44,11 @@ uniform vec4 eye_axes = vec4(0.0);
 uniform float blink = 0.0;
 uniform vec2 gaze = vec2(0.0);
 
+// ---- the air in their clothes (ClothSwing), skeleton space: how far a free hem hangs away on the left and on the right side, m;
+// w: height of the small wave that runs down it (m) and the clock it runs by
+uniform vec4 swing_l = vec4(0.0);
+uniform vec4 swing_r = vec4(0.0);
+
 varying vec3 v_tint;
 varying vec4 v_is;            // skin, cloth, hair, eye
 varying vec4 v_mat;           // reflectance at normal incidence, strength of the detail's normal and shade, gain of the sky sheen
@@ -75,6 +82,19 @@ void vertex() {
 	v_near = near_color * flicker(TIME);
 	vec2 way = (COLOR.gb * 2.0 - 1.0) * v_is.z;
 	float combed = step(0.3, length(way));
+	float free = (1.0 - COLOR.a) * v_is.y;
+	if (free > 0.003) {
+		vec2 tb = COLOR.gb * 2.0 - 1.0;
+		vec3 out_ = TANGENT * tb.x + BINORMAL * tb.y + NORMAL * sqrt(max(1.0 - dot(tb, tb), 0.0)) * (fract(COLOR.r * 8.0 + 0.08) > 0.2 ? -1.0 : 1.0);
+		vec3 d = mix(swing_r.xyz, swing_l.xyz, smoothstep(0.38, 0.62, CUSTOM1.z)) * free * (0.45 + 0.55 * free);
+		float o = dot(d, out_);
+		d += out_ * (0.3 * length(d - out_ * o) - min(o, 0.0)); // never into the body, and it flares as it slides round a leg
+		float ph = CUSTOM1.x * 27.0 + CUSTOM1.z * 15.0 + swing_r.w * 11.0;
+		d += out_ * swing_l.w * free * (0.9 + sin(ph) + 0.6 * sin(ph * 1.7 + 1.3));
+		d.y += dot(d.xz, d.xz) * 1.1;                           // the panel keeps its length: what swings out comes up
+		VERTEX += d;
+		NORMAL = normalize(NORMAL + vec3(0.0, 1.6 * dot(d, NORMAL), 0.0) + out_ * cos(ph) * swing_l.w * free * 7.0);
+	}
 	v_flow = vec4(normalize(MODELVIEW_NORMAL_MATRIX * (TANGENT * way.x + BINORMAL * way.y) + vec3(0.0, 1e-4, 0.0)), combed);
 	bool cropped = slot == 4 && combed < 0.5;
 	// Cropped hair: dark curls are a net, grey ones short strokes (every light curl beside a dark one would read as speckled stone).

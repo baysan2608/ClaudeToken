@@ -28,6 +28,7 @@ const TELEPORT := 1.2                 # m in one frame (beyond any dash)
 const H_MAX := 1.0 / 58.0
 
 var chain_count := 0
+var wind := Vector3.ZERO                 # m/s, the air the tails hang in (ClothSwing.wind_now)
 var _thigh_r := THIGH_R
 var _pelvis_r := PELVIS_R
 var _back_r := BACK_R
@@ -178,7 +179,7 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 		if h > 1e-4:
 			var keep := exp(-_drag[c] * h)
 			var pull := 1.0 - exp(-_stiff[c] * h)
-			var g := Vector3(0, -GRAVITY * _grav[c] * h, 0)
+			var g := Vector3(0, -GRAVITY * _grav[c] * h, 0) + wind * ((1.0 - keep) * (1.0 if _collide[c] else 0.35))
 			# A little turbulence that grows with the chain's own speed keeps running cloth alive.
 			var carry := (anchor - old) / dt
 			var flut := sin(_time * 9.0 + c * 2.1) * 0.35 * h * clampf(carry.length() - 1.0, 0.0, 3.0)
