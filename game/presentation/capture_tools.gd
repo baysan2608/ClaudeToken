@@ -5,6 +5,8 @@ extends RefCounted
 ##   --cam=orbit:who,dist,height,deg_per_s[,start_deg][,fov]   orbit "player" or "opponent"
 ##   --nohud                          hide HUD and touch UI
 ##   --shots=dir,n                    save every n-th drawn frame at the full window size as dir/frame_NNN.jpg
+##   --film=a-b,c-d                   draw only these seconds; the rest is played without a picture (a film of chosen moments, quickly)
+##   --pulse=s                        draw one picture every s seconds (an overview of a long run)
 ##   --stats                          print draw calls / primitives / video memory at exit
 ## Used by tools/scripts/capture.sh. Never changes the simulation.
 
@@ -14,6 +16,8 @@ var nohud := false
 var stats := false
 var shots_dir := ""
 var shots_every := 1
+var film := PackedVector2Array()
+var pulse := 0.0
 var _shot_frames := 0
 var _p := PackedFloat64Array()
 var _t := 0.0
@@ -48,6 +52,13 @@ static func from_args() -> CaptureTools:
 			c.shots_every = maxi(1, int(v.get_slice(",", 1)))
 			RenderingServer.frame_post_draw.connect(c._save_frame)
 			used = true
+		elif a.begins_with("--film="):
+			for part in a.substr(7).split(","):
+				c.film.append(Vector2(float(part.get_slice("-", 0)), float(part.get_slice("-", 1))))
+			used = true
+		elif a.begins_with("--pulse="):
+			c.pulse = float(a.substr(8))
+			used = true
 		elif a == "--stats":
 			c.stats = true
 			used = true
@@ -56,6 +67,11 @@ static func from_args() -> CaptureTools:
 
 func apply(g: Game, dt: float) -> void:
 	_t += dt
+	if not film.is_empty() or pulse > 0.0:
+		var on := pulse > 0.0 and floori((_t + 0.001) / pulse) != floori((_t - dt + 0.001) / pulse)
+		for w in film:
+			on = on or _t >= w.x and _t < w.y
+		RenderingServer.render_loop_enabled = on
 	if nohud:
 		g.hud.visible = false
 		for c in g.hub.get_children():

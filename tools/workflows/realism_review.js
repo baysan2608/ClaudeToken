@@ -7,12 +7,19 @@ export const meta = {
   ],
 }
 
-// args: {root, evidence, known}   evidence: folder with films (contact sheets, frames), large stills and interface stills
+// args: {root, evidence, known, owner?, focus?, areas?, plan?, prefix?}
+//   evidence  folder with films (contact sheets, frames), large stills and interface stills
+//   owner     what the owner asked for, in their words        focus   what this review is about and what already exists (replaces the paragraph on the look)
+//   areas     [{key, work}] instead of the five below         plan    what the director must also do or know
+//   prefix    of the proof folders and throwaway checkouts, so that two reviews do not share them
 const { root: ROOT, evidence: EV, known } = args
+const PRE = args.prefix || 'rl'
+const OWNER = args.owner || 'make it perfect, smooth motion, visually stunning, realistic graphics, realistic environment, and amazing physics, and very nice UI, HUD, and every single thing.'
+const FOCUS = args.focus || `So far the look was "restrained stylised realism" (docs/ART_DIRECTION.md). The owner wants it to look REAL now: believable stone, skin, cloth, hair, water, fire, light and weight, while a duel stays readable on a phone and runs at 60 fps on an A14.`
 
 const COMMON = `Project "Fourfold": an original elemental martial-arts duel game for iPhone and iPad, Godot 4.7.2 (typed GDScript, Mobile renderer -> Metal on iOS).
-The owner's words, today: "make it perfect, smooth motion, visually stunning, realistic graphics, realistic environment, and amazing physics, and very nice UI, HUD, and every single thing."
-So far the look was "restrained stylised realism" (docs/ART_DIRECTION.md). The owner wants it to look REAL now: believable stone, skin, cloth, hair, water, fire, light and weight, while a duel stays readable on a phone and runs at 60 fps on an A14.
+The owner's words, today: "${OWNER}"
+${FOCUS}
 You review the state in ${ROOT} (read-only for you: change nothing outside ${ROOT}/build/scratch/). Read HANDOFF.md, docs/ART_DIRECTION.md and the docs of your area in docs/ first.
 
 Evidence that is already rendered (look at it with the Read tool, contact sheets first, then single frames at full size):
@@ -21,8 +28,8 @@ Evidence that is already rendered (look at it with the Read tool, contact sheets
 - ${EV}/ui_*  the interface on an iPhone 12, an iPhone SE and an 11 inch iPad
 Tools (Linux, 4 shared cores, no GPU, other people at work): tools/scripts/godot.sh (--headless for logic, --render for pictures), tools/scripts/capture.sh (films), game/tests/anim/fight_stills.gd and game/dev/duel_stills.gd (stills of chosen moments), game/tests/vfx/vfx_stage.gd (single effects),
 Blender 4.5 as a Python module (/home/user/tools/bpyenv/bin/python; bpy, numpy, PIL). Engine class docs of the exact version: /home/user/tools/doc/doc/classes/*.xml. WebSearch works (never put this project's name or anything personal into a query).
-ONE render at a time across everybody: put 'flock -o /tmp/fourfold_review.lock' before each --render call, wrap it in timeout, and render only what the evidence does not show. Give every headless run a save of its own: FOURFOLD_USERDATA=${ROOT}/build/scratch/ud_<your area>.
-EXPERIMENTS: where a proposal hangs on whether it really looks better, try it. Make a throwaway checkout (git worktree add --detach /home/user/wt/rl_<your area> HEAD && cp -r ${ROOT}/game/.godot /home/user/wt/rl_<your area>/game/), change it there as roughly as you like, render the same picture before and after, save both in ${ROOT}/build/scratch/rl/proof_<your area>/, keep the change as a .patch file beside them and remove the checkout with git worktree remove --force. At most three experiments, small ones. A finding with a before/after picture counts for much more than an opinion.
+ONE render at a time across everybody: write 'flock -o /tmp/fourfold_review.lock timeout 900 ...' before each --render call (it waits its turn: run it in the background with an output file if it may take over 9 minutes), and render only what the evidence does not show. Give every headless run a save of its own: FOURFOLD_USERDATA=${ROOT}/build/scratch/ud_<your area>.
+EXPERIMENTS: where a proposal hangs on whether it really looks better, try it. Make a throwaway checkout (git worktree add --detach /home/user/wt/${PRE}_<your area> HEAD && cp -r ${ROOT}/game/.godot /home/user/wt/${PRE}_<your area>/game/), change it there as roughly as you like, render the same picture before and after, save both in ${ROOT}/build/scratch/${PRE}/proof_<your area>/, keep the change as a .patch file beside them and remove the checkout with git worktree remove --force. At most three experiments, small ones. A finding with a before/after picture counts for much more than an opinion.
 Rules of the project: everything is original and made by scripts in this repository (no downloaded or bought assets, no scans, no other game's look), budgets of docs/ART_DIRECTION.md (a finding may ask to change one, with a reason), and no engine rebuild.
 Known and not worth reporting again: ${known}
 
@@ -57,7 +64,7 @@ const FINDINGS = {
   required: ['score', 'verdict', 'keep', 'findings'],
 }
 
-const AREAS = [
+const AREAS = args.areas || [
   { key: 'people', work: `THE FIGHTERS AS REAL PEOPLE. Skin (tone variation, sheen, light through ears and fingers, pores at the closest camera), faces (planes, eyes with wet highlights and lids, brows, lips, expression in a strike, a hit, a win), hair (strands and an uneven edge against caps of one colour), hands, proportions, muscles under strain; cloth (weave, seams, folds that follow the pose, thickness of edges, wear, wetness in rain, dust after a fall, scorch after fire); contact with the floor. At the game camera, the rival camera, the entrance and the result card. How the fighter shader is built (game/presentation/fighter_view.gd, shaders, tools/blender/fighter_*.py, game/assets/characters) and what more texture, normal detail and shading model it can carry.` },
   { key: 'place', work: `THE COURTS AS REAL PLACES. Quarter Court at dusk and in the morning, Cistern at dusk and in the storm, Kiln Yard at night. Geometry (edges too straight, tiles too even, walls too clean, repeated parts), materials (does limestone look like limestone at 2, 8 and 20 m; variation, wear where feet go, dirt in corners, moss, grass and weeds in joints, sand, leaves, chips), vegetation (trees and shrubs against real ones; movement in wind), water (depth, reflection, foam at edges), what lies beyond the wall and the sky with its clouds, scale cues, signs of use. How it is built (tools/blender_env, tools/textures, docs/ENVIRONMENT.md) and where more detail costs little (baked normal and light, decals, MultiMesh scatter).` },
   { key: 'image', work: `LIGHT AND THE CAMERA'S IMAGE. The whole picture as a photograph: exposure, contrast, tone curve, white balance and colour separation between sun and shade (measure: is the dusk one orange wash?), black level, highlights, bloom, haze with depth, contact shadows and occlusion where things touch, bounce light, reflections on wet and polished things, light from fire, lava and lightning on people and floor, shadow sharpness near and far, aliasing and shimmer in motion, depth of field in staged shots, film-like finishing without a filter look. Research with sources what the Mobile renderer of Godot 4.7 really offers on Apple GPUs (compositor effects, lightmaps, reflection probes, SMAA or FXAA or MSAA, half resolution, colour LUT) and what shipped phone games do. Prove your two or three strongest proposals with before/after pictures of the same frame.` },
@@ -70,7 +77,7 @@ const reports = (await parallel(AREAS.map(a => () =>
   agent(`${COMMON}\n\nYOUR AREA: ${a.work}`, { label: `review:${a.key}`, phase: 'Review', schema: FINDINGS, effort: 'high' })
     .then(r => r && { area: a.key, ...r })))).filter(Boolean)
 log(reports.map(r => `${r.area} ${r.score}`).join(', '))
-if (reports.length < 3) return { incomplete: true, reports }
+if (reports.length < Math.min(3, AREAS.length)) return { incomplete: true, reports }
 
 const PLAN = {
   type: 'object',
@@ -108,7 +115,8 @@ YOU ARE THE DIRECTOR. The specialists have reviewed the game; their reports are 
 2. Decide the look to aim for and write it down as rules. Realism here must come from light, material, detail and motion, not from noise: a rival must still be found at a glance.
 3. Merge what is the same thing seen twice. Rank by what somebody notices in the first ten seconds of a film of an ordinary duel per hour of work, then by the first ten minutes of play.
 4. Cut the best of it into 3 to 6 streams for artist-engineers who work in separate checkouts, at most two side by side, each about half a day of work, with file lists that do not overlap between streams of the same order. Write each brief so that somebody who has not seen the reviews can start at once; name the proof pictures and patches they can start from.
-A stream called 'return' (game/match, game/ui, game/scenarios, game/actors/ai, game/game.gd) is being finished right now and will be merged first: interface work comes after it. Leave out what only the owner can do (a real device, listening, money, an Apple account): put it under "later".
+${args.plan || ''}
+Leave out what only the owner can do (a real device, listening, money, an Apple account): put it under "later".
 
 REPORTS:
 ${JSON.stringify(reports, null, 1)}`, { label: 'director', phase: 'Plan', schema: PLAN, effort: 'high' })
