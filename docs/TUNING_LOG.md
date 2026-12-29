@@ -275,3 +275,4 @@ Drawn only; no size in millimetres, no thumb arc and no order of pages changed. 
 | U10 | Sentences were set in the engine's own type | Quarter Text, 82 and 102 thick at 952 to the em, small letters as tall as before, up to 7 % narrower | no line of the game grows; test |
 | U11 | Pages, segments and switches changed at once; some presses made two sounds | leaf 0.09 + 0.15 s, slab 0.20 / 0.12 s, press 0.05 / 0.14 s, slide 0.12 s; one sound and one light haptic each | test |
 | U12 | TRAINING PATH's icon on an iPhone SE was smaller than its neighbours' and its word set back | one box for every icon of the rail | |
+| U13 | Short texts left one word on their last row; on a tablet two names of the touch picture lay over each other | rows about as long as each other (texts under 160 letters); the names stand one line apart | looked at on three screens |
