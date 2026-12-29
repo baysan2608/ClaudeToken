@@ -435,6 +435,29 @@ func test_an_open_menu_draws_nothing_new() -> void:
 	await _frames(2)
 
 
+func test_every_light_has_its_colour_table() -> void:
+	for theme: String in ArenaView.THEMES:
+		var img := Image.new()
+		_must(img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/grade_%s.png" % theme)) == OK, theme + ": there is one")
+		_must(img.get_size() == Vector2i(33 * 33, 33), "%s: 33 slices of 33 x 33" % theme)
+		if img.get_width() != 33 * 33:
+			continue
+		var was := -1.0
+		for i in 33:      # greys get brighter from step to step and keep their colour
+			var c := img.get_pixel(i * 33 + i, i)
+			_must(c.get_luminance() > was, "%s: step %d brighter than the last" % [theme, i])
+			_must(maxf(c.r, maxf(c.g, c.b)) - minf(c.r, minf(c.g, c.b)) < 0.09, "%s: step %d still nearly grey" % [theme, i])
+			was = c.get_luminance()
+	for id: String in ["duel_mason", "duel_ember"]:
+		await _play(id)
+		var e := g.arena_view.env.environment
+		_must(e.adjustment_enabled and e.adjustment_color_correction is Texture3D, id + ": the table is in place")
+	# The floor fades the moon towards the walls it comes over; both places that know where it stands must agree.
+	var d: Vector3 = ArenaView.THEMES.night.sun_dir
+	var w: Vector4 = ArenaView.LOOKS.court_kiln.floor.soft_wall
+	_must(absf(w.x - absf(d.y / d.z)) < 0.01 and absf(w.y - absf(d.y / d.x)) < 0.01, "soft_wall belongs to this moon")
+
+
 func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	await _play("duel_mason")
 	g.quality = 2
@@ -446,7 +469,7 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	# Shadow filter and sample count recompile every pipeline: that waits for the next court.
 	_must(is_equal_approx(root.scaling_3d_scale, 0.85) and root.msaa_3d == Viewport.MSAA_2X and g.arena_view._quality == 2, "at once only in resolution")
 	g.load_scenario("duel_mason")
-	_must(g.quality == 1 and root.msaa_3d == Viewport.MSAA_DISABLED and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up")
+	_must(g.quality == 1 and root.msaa_3d == Viewport.MSAA_2X and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up; edges stay smooth")
 	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
 	g.load_scenario("duel_mason")
 	_must(not g.body_views.pool.warming, "which is not repeated without a change")
@@ -471,6 +494,7 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	_must(not g._q_half and Engine.max_fps == 0, "still 60 as long as this court stands")
 	g.load_scenario("duel_mason")
 	_must(g._q_half and Engine.max_fps == 30, "too slow even there: an even 30 on the next court")
+	_must(root.msaa_3d == Viewport.MSAA_DISABLED, "no edge smoothing at the lowest tier")
 	_run_at(33.3, Game.Q_WAIT_MAX_S + 5.0)
 	g.load_scenario("duel_mason")
 	_must(not g._q_half and Engine.max_fps == 0 and g.quality == 0, "60 is tried again after a long steady stretch")

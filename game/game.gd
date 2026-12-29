@@ -98,6 +98,18 @@ var court_files: CourtFiles          # reads the next court's files while this o
 static var staged: Variant = null
 
 
+## Samples per pixel at tiers 1 and 2; the lowest tier has none. `--msaa=0`: what do they cost on this device (docs/PERF.md)?
+## `--msaa=4`: for stills, because the software renderer draws 2 as none.
+static var edges := _edges_from_args()
+
+
+static func _edges_from_args() -> Viewport.MSAA:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--msaa="):
+			return ({0: Viewport.MSAA_DISABLED, 4: Viewport.MSAA_4X} as Dictionary).get(int(arg.substr(7)), Viewport.MSAA_2X)
+	return Viewport.MSAA_2X
+
+
 ## A gamepad presses buttons with A and goes back with B in every menu, on the result card and in the ending. The engine's own
 ## actions know keys only. In play both do nothing: nothing has the focus and no menu is there to go back from.
 static func _pad_in_menus() -> void:
@@ -532,7 +544,9 @@ func _apply_quality(playing: bool = false) -> void:
 		return
 	Engine.max_fps = 30 if _q_half else 0
 	arena_view.set_quality(quality)
-	vp.msaa_3d = Viewport.MSAA_2X if quality >= 2 else Viewport.MSAA_DISABLED
+	cam.edges = edges if quality >= 1 else Viewport.MSAA_DISABLED
+	cam.soft_lens = quality >= 1
+	vp.msaa_3d = cam.edges
 
 
 ## Compiles every effect's shaders out of sight under the floor, so the first lava or lightning doesn't hitch or flash
@@ -546,6 +560,7 @@ func _warm_up() -> void:
 		_warmed.clear()
 	_warmed[court_key()] = true
 	body_views.pool.cover_name = UiText.up_next(scenario_id.get_slice("@", 0)) if not activity.attract else ""
+	cam.rehearse_lens(body_views.pool.warmed)
 	body_views.pool.prewarm(Vector3(0, -6, 0))
 
 

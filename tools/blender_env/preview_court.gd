@@ -76,7 +76,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	_cam.near = 0.05
 	_cam.far = 120.0
-	root.msaa_3d = Viewport.MSAA_2X
+	root.msaa_3d = Viewport.MSAA_4X      # 2 samples look like none on the software renderer
 	root.add_child(_view)
 	root.add_child(_cam)
 	for k in 3:

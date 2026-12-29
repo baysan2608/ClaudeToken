@@ -2,7 +2,7 @@ extends SceneTree
 ## Stills of a real, scripted duel, lesson or trial at chosen moments. Only those moments are drawn (each about 5 to 15 s on the
 ## software renderer), so this is much faster than filming with capture.sh; use that one for motion.
 ##   tools/scripts/godot.sh --render --resolution 1280x592 -s res://dev/duel_stills.gd -- --scenario=duel_tide --at=1.4,3,6.5 --out=/abs/dir
-##   [--quality=0|1|2] [--skill=0..1 of the scripted player, default 0.85] [--nohud] [--event=<sim event>,...]
+##   [--quality=0|1|2] [--msaa=0|2|4] [--skill=0..1 of the scripted player, default 0.85] [--nohud] [--event=<sim event>,...]
 ## --event: also a still two frames after the first sim event of each of these types (hit, transform, merge, ...), up to the last --at.
 ## --read: measures how well the rival stands out instead of playing the duel. The two are put 8 m apart (--gap) at six places of the court, each is
 ## drawn with and without the rival, and the CIE lightness of the rival's upper body is compared with the 30 px on either side of it: the
@@ -37,6 +37,8 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var id := _arg("scenario", "duel_tide")
 	game = (load("res://main.tscn") as PackedScene).instantiate()
+	if _arg("msaa", "") == "" and RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU:
+		Game.edges = Viewport.MSAA_4X        # the software renderer draws 2 samples exactly like 1
 	game.quality = int(_arg("quality", "2"))
 	game._auto_quality = false
 	root.add_child(game)
