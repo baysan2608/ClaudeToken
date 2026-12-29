@@ -71,7 +71,7 @@ func apply(g: Game, dt: float) -> void:
 		var on := pulse > 0.0 and floori((_t + 0.001) / pulse) != floori((_t - dt + 0.001) / pulse)
 		for w in film:
 			on = on or _t >= w.x and _t < w.y
-		RenderingServer.render_loop_enabled = on
+		draw_window(on)
 	if nohud:
 		g.hud.visible = false
 		for c in g.hub.get_children():
@@ -101,7 +101,16 @@ func apply(g: Game, dt: float) -> void:
 		_prims_max = maxf(_prims_max, n)
 
 
+## Stops or starts the drawing of the window. `render_loop_enabled` alone does not stop it: the engine (4.7) goes on drawing, unseen, as
+## long as it has resources to process, which here was every frame. Without its viewport such a frame costs next to nothing.
+static func draw_window(on: bool) -> void:
+	RenderingServer.render_loop_enabled = on
+	RenderingServer.viewport_set_active((Engine.get_main_loop() as SceneTree).root.get_viewport_rid(), on)
+
+
 func _save_frame() -> void:
+	if not RenderingServer.render_loop_enabled:
+		return
 	_shot_frames += 1
 	if _shot_frames % shots_every != 0:
 		return
