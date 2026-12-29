@@ -198,3 +198,5 @@ Rivals against the ground with the new surfaces (`duel_stills.gd --read`, L* apa
 that is 12 L* clear), first in the light of before, then together with the new dusk and night: Mason 16 / 10 / 58 % and 17 / 6 / 62 % (72 % or more clear at
 that worst place, a sunlit mantle before a sunlit wall), Tide 19 / 12 / 50 % and 23 / 13 / 56 %, Ember 20 / 13 / 50 % and 23 / 14 / 61 %, Vane 25 / 9 / 79 % and
 29 / 12 / 85 %, Warden in the rain 18 / 12 / 57 % and 20 / 14 / 64 %.
+The same after S22 to S28, on a trial merge with the new dusk and night: Mason 18 / 11 / 61 %, Tide 23 / 13 / 56 %, Ember 26 / 19 / 55 %, Vane 32 / 20 / 91 %,
+Warden in the rain 19 / 13 / 61 %.
