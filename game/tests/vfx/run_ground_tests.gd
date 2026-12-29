@@ -36,6 +36,10 @@ func _initialize() -> void:
 	_side_by_side()
 	_walls()
 	_from_the_game()
+	for what: Array in [["tap", "attack", 4], ["tap on a loose stone", "attack", 4], ["heave", "attack", 34], ["long heave", "attack", 80], ["technique", "tech", 4], ["held technique", "tech", 60]]:
+		for seat: int in 1 if what[0] != "tap on a loose stone" else 3:
+			_in_the_hand(what[0], what[1], what[2], seat)
+	_fist()
 	_views.free()
 	_fx.free()
 	for arena: String in _courts:
@@ -153,6 +157,96 @@ func _overlap(a: PackedVector2Array, b: PackedVector2Array) -> float:
 	for p in Geometry2D.intersect_polygons(a, b):
 		sum += absf(GroundBreak._area(p))
 	return sum
+
+
+## The host of the pool, as Game is.
+class Host:
+	extends Node
+	var world: CombatWorld
+
+
+## Where a stone is drawn while it is held: never far from its body, and in its place when it leaves.
+func _in_the_hand(what: String, button: String, ticks: int, seat: int) -> void:
+	_stage("lab")
+	var h := SimHarness.new(7 + seat)
+	h.w.arena = _w.arena
+	_w = h.w
+	_views.bind(_w)
+	var host := Host.new()
+	host.world = _w
+	_views.pool.host = host
+	var a := h.actor("a", _spots(1.6)[4 + seat * 5], 0, {}, Sim.Element.EARTH)
+	var o := h.actor("o", a.pos + Vector3(0, 0, 9), 1, {}, Sim.Element.FIRE)
+	a.lock_target = o.id
+	if what.contains("loose"):
+		_w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 45.0 if seat == 2 else 20.0, a.pos + Vector3(0.5, 0.3, 0.9), "test")
+	for k in 40:
+		h.step()
+		_draw_stones()
+	h.press(a, button)
+	var most := 0.0
+	var up := 0.0
+	var last := 0.0
+	var kg := 0.0
+	var trace := ""
+	for k in 200:
+		if k == ticks:
+			h.release(a, button)
+		h.step()
+		_draw_stones()
+		if a.held_body >= 0:
+			var off: Vector3 = _views.view_of(a.held_body).position - _w.get_body(a.held_body).pos
+			kg = _w.get_body(a.held_body).mass
+			most = maxf(most, off.length())
+			up = maxf(up, off.y)
+			last = off.length()
+			trace += " %.0f" % (off.y * 100.0)
+		elif kg > 0.0:
+			break
+	print("%-20s %2.0f kg: off by %4.1f cm at most, %4.1f above, %.1f when it leaves |%s" % [what, kg, most * 100.0, up * 100.0, last * 100.0, trace.left(170)])
+	_check(kg > 0.0 and last < 0.01, "%s: the stone is drawn %.1f cm from its body when it leaves" % [what, last * 100.0])
+	_check(most < 0.19, "%s: %.1f cm at most" % [what, most * 100.0])
+	_views.pool.host = null
+	host.free()
+
+
+## As BodyViews.render does, with a tick's time.
+func _draw_stones() -> void:
+	_views.push_state()
+	for b in _w.bodies:
+		var v := _views.view_of(b.id) as StoneView
+		if v != null:
+			if b.radius != v.get_radius():
+				v.set_radius(b.radius)
+			v.track(b.pos, b.vel, b.on_ground, b.controller >= 0, Sim.DT, Vector3.INF, 0.0, _w.arena.ground_height(b.pos.x, b.pos.z, b.pos.y))
+
+
+## The fist, the other fist and the foot are as far out as they get in the tick the tapped stone leaves, whenever the button was let go.
+func _fist() -> void:
+	for hold: int in [2, 6, 9, 12]:
+		var st := AnimTestStage.new()
+		root.add_child(st)
+		var a := st.h.actor("a", Vector3(0, 0, 3), 0, {}, Sim.Element.EARTH)
+		var o := st.h.actor("o", Vector3(0, 0, -4), 1, {}, Sim.Element.FIRE)
+		a.lock_target = o.id
+		var v := st.add(a)
+		st.add(o)
+		st.run(20)
+		for clip: String in FighterView.CHAINS.earth_attack:
+			st.h.log.clear()
+			var reach: Array[float] = []
+			var at := [-1]
+			var look := func(_k: int) -> void:
+				reach.append((v.rig.limb_world(FighterView.LIMB[clip]) - a.pos).dot(a.forward()))
+				if at[0] < 0 and st.h.has_event("launch"):
+					at[0] = reach.size() - 1
+			st.h.press(a, "attack")
+			st.run(hold, look)
+			st.h.release(a, "attack")
+			st.run(26, look)
+			_check(at[0] >= 0 and reach.max() - reach[at[0]] < 0.03, "%s, held %d ticks: %.1f cm short when the stone leaves" % [clip, hold, (reach.max() - reach[at[0]]) * 100.0])
+			st.run(12)
+		st.free()
 
 
 func _many() -> void:
