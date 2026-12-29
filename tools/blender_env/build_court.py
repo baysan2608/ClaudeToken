@@ -11,7 +11,7 @@ Outputs, with <name> = court_lab, court_cistern or court_kiln:
   game/assets/textures/<name>_walls.png     the four walls as the water mirrors them, one row of 128 px each (north, east, south, west),
                                             u = -16..16 m, 0..5.2 m high: R under open sky, G sunlit, B lamps, A coverage
 The Kiln Yard is only seen at night: there the "sun bounce" pass, channel G everywhere, holds the light of the kiln mouths instead.
-The floor inlay is drawn by build_inlay.py.
+The floor inlay is drawn by build_inlay.py; what grows and lies about (<name>_scatter.tscn) is laid out by scatter.py on the same maps.
 Vertex colours: R sky visibility, G sun bounce x 2, B lamp light, A per-piece tone. UV2.x: sway or foam weight, UV2.y: position across running water (-1..1).
 """
 import json
@@ -25,6 +25,7 @@ import numpy as np
 import cistern_parts
 import court_parts as cp
 import kiln_parts
+import scatter
 from meshkit import Kit
 from texlib import ROOT, lerp, norm01, save, smooth, spectral, srgb, to_lin, to_srgb
 from scipy import ndimage as ndi
@@ -38,6 +39,7 @@ FLOOR_EXT = 17.0          # the floor maps cover +-17 m
 ALB = {"drywall": "A89A80", "dressed": "C6B698", "basalt": "4A4B4E", "bronze": "7A6A45", "worn": "A08A58", "plate": "7C715C", "wood": "6E5438", "basin": "4C7074",
        "floor": "A89A80", "ashlar": "A2937A", "clay": "9A6A4C", "grate": "2A2A28", "paving": "A89A80", "farwall": "B0A48E", "farplain": "C0B49C", "fartrim": "C0B49C", "foliage": "5A6238", "cloth": "8A7A68",
        "brick": "7A4E40", "soot": "3A2E2B", "glaze": "3C5558", "iron": "3E3E42", "yardtop": "9A8C80", "limewash": "A09A8E", "oak": "8C7C62", "rust": "4A3426", "farbrick": "6E4A3E", "farroof": "7A5443"}
+CLAY = ((-4, -15.6, 2.8), (-12, 15.4, 2.8), (15.6, -8, 2.8), (-15.6, 8, 2.8), (-6.2, 8.9, 2.4), (-6.2, -8.9, 2.4), (10.7, 10.8, 2.6), (10.7, -10.8, 2.6), (6.2, 8.3, 2.0), (6.2, -8.3, 2.0))      # kiln yard: pot shelves, tile stacks and pallets
 WATTS = {"lamp": 16.0, "flame": 60.0, "kiln": 90.0, "hang": 300.0, "wash": 60.0}      # radiant power of a mark of strength 1; hang: lanterns high over the yard, wash: what the wall lanterns lay on the walls
 NO_BAKE = {"shadow", "lamp", "pane", "mouth"}
 NO_OCCLUDE = {"shadow", "lamp", "pane", "mouth", "flow", "cloth", "foliage"}
@@ -317,7 +319,7 @@ def floor_maps(A, name, floor):
         fan = np.maximum(fan, 0.8 * smooth(0.55, 0.0, box_d(-6.6, -3.0, -3.2, 3.2) + 0.5 * n1) * (np.abs(Z) < 4.2))
         # clay: slip and brick dust trodden out from the pot shelves, the tile stacks and the pallets
         clay = np.zeros_like(X)
-        for x, z, r1 in ((-4, -15.6, 2.8), (-12, 15.4, 2.8), (15.6, -8, 2.8), (-15.6, 8, 2.8), (-6.2, 8.9, 2.4), (-6.2, -8.9, 2.4), (10.7, 10.8, 2.6), (10.7, -10.8, 2.6), (6.2, 8.3, 2.0), (6.2, -8.3, 2.0)):
+        for x, z, r1 in CLAY:
             clay = np.maximum(clay, smooth(r1, 0.5, np.hypot(X - x, Z - z) + n1 * 1.5))
         c = lerp(c, np.array([0.98, 0.66, 0.50]) * (0.85 + 0.35 * fine)[..., None], (np.clip(clay * (0.30 + 0.9 * mid), 0, 1) * 0.55)[..., None])
         # where ware was drawn and stones lay cooling: scorched rings with a bed of pale ash, out in the yard too
@@ -333,8 +335,35 @@ def floor_maps(A, name, floor):
         c = lerp(c, np.array([0.55, 0.50, 0.48]), (smooth(0.35, 0.0, np.abs(np.abs(X) - 0.46) + n1 * 0.2) * smooth(0.35, 0.7, mid) * 0.45)[..., None])
     else:
         c = lerp(c, np.array([0.34, 0.42, 0.22]), (moss * 0.6)[..., None])
+    # what lies where nobody walks: stains of every size, a dark band of dirt at the foot of everything that stands, sand blown into the corners
+    # (the edge of both is ragged), and the ways polished pale by feet
+    hs = A["half_size"]
+    step = np.full_like(X, 9.0)      # raised floor: dirt gathers at its foot as well
+    for s in A["solids"]:
+        if s["name"] in raised:
+            q = box_d(s["min"][0], s["max"][0], s["min"][2], s["max"][2]); step = np.where(q > 0.02, np.minimum(step, q), step)
+    foot = np.minimum.reduce([np.maximum(edge, 0), ds, step])
+    nook = np.exp(-(np.hypot(hs - np.abs(X), hs - np.abs(Z)) / 3.5) ** 2)
+    c *= 1.06 * (0.90 + 0.20 * mid)[..., None] * (0.93 + 0.14 * big)[..., None] * (0.97 + 0.07 * wear)[..., None]
+    dirt = np.maximum(smooth(1.15, 0.0, foot + (mid - 0.5) * 1.3), 0.6 * smooth(0.45, 0.0, dp + (mid - 0.5) * 0.8))
+    c = c * lerp(np.ones(3), np.array([0.60, 0.575, 0.545]), (dirt * (1 - 0.6 * wear))[..., None])
+    if A["id"] != "kiln":
+        blown = smooth(1.5 + 1.5 * nook, 0.15, foot + (big - 0.5) * 3.0 + (mid - 0.5) * 1.1) * 0.9 + smooth(0.62, 0.74, big) * smooth(0.46, 0.62, mid) * 0.30
+        sand = np.clip(blown, 0, 1) * (1 - np.clip(wear * 1.4, 0, 1)) * (1 - 0.8 * damp); sand *= smooth(0.28, 0.56, fine + 0.35 * sand)
+        c = lerp(c, np.array([1.34, 1.14, 0.84]) * (0.62 + 0.46 * fine)[..., None], (sand * (0.62 if A["id"] == "lab" else 0.34))[..., None])
+    if A["id"] == "cistern":      # moss creeps out from the foot of the walls and from the basins
+        creep = np.maximum(smooth(0.55, 0.0, foot + (fine - 0.5) * 0.5 + (mid - 0.5) * 0.7), 0.8 * smooth(0.30, 0.0, dp + (fine - 0.5) * 0.4 + (mid - 0.5) * 0.4)) * smooth(0.40, 0.62, big) * (1 - 0.8 * wear)
+        c = lerp(c, np.array([0.30, 0.37, 0.19]) * (0.7 + 0.6 * fine)[..., None], (creep * 0.75)[..., None])
     stand = np.clip(0.75 * pool + 0.25 * fine - 0.12 * wear, 0, 1)      # rain gathers in these hollows first
     save(name + "_light", np.stack(ch + [damp], -1), hq=True, cutout=False)
+    height = np.zeros_like(X); valid = ~solid & (floor["sky"] > 0.05)      # black: something lies on the floor there
+    valid = valid if n == m else ndi.zoom(valid.astype(float), m / n, order=0) > 0.5
+    for s in A["solids"]:
+        if s["name"] in raised:
+            height = np.where(box_d(s["min"][0], s["max"][0], s["min"][2], s["max"][2]) <= 0, s["max"][1], height)
+    if A["metal_max"][0] > A["metal_min"][0]:
+        valid &= box_d(A["metal_min"][0], A["metal_max"][0], A["metal_min"][1], A["metal_max"][1]) > 0.03
+    scatter.lay(name, A, np.stack(ch, -1), valid, height, foot, np.maximum(dp, 0), wear, big, damp, CLAY if A["id"] == "kiln" else ())
     save(name + "_tone", np.concatenate([to_srgb(np.clip(c * 0.5, 0, 1)), stand[..., None]], -1), hq=True, cutout=False)
 
 

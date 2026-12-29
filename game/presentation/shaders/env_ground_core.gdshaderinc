@@ -33,6 +33,7 @@ uniform vec2 calm_span = vec2(4.0, 14.0);           // metres from the camera ov
 uniform float lift = 1.0;                            // brightens the paving beyond arm's length (dark weather: fighters stay the darkest shapes)
 uniform vec3 pale_stone = vec3(0.50, 0.46, 0.38);     // third inlay material (linear): pale stone, in the Kiln Yard brick
 uniform float pale_worn : hint_range(0.0, 1.0) = 0.0;     // 1: soot, ash and wear of the tone map lie on it as on the paving
+uniform float sign_light = 0.62;                     // how pale the element signs and the star are, against pale_stone: fighters win over them
 uniform float star = 0.0;                            // 1: compass star in the centre disc of the inlay
 uniform float baked = 1.0;                           // 0 when the arena has no baked maps
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
@@ -90,18 +91,26 @@ void fragment() {
 	mediump float occ = mix(c.a, 1.0, min(0.25 + 0.25 * wetness + 0.6 * ease, 1.0));
 	mediump float damp = max(lm.a, 0.45 * wetness);
 #ifdef ENV_WET
-	mediump float film = wetness * smoothstep(0.42, 0.62, stand + (1.0 - body) * 0.04);      // where water stands
-	damp = max(damp, 0.45 * wetness + 0.6 * film);
+	// water finds the joints and the low slabs first (the hollows of the colour map's alpha); it ends in a crisp line with a darker damp rim outside it
+	mediump float level = stand + (1.0 - c.a) * 0.34 * (1.0 - 0.5 * ease);
+#if ENV_TIER == 2
+	level += (fract(d.a * 7.3 + stand * 0.7) - 0.5) * 0.11;
 #endif
-	a *= mix(1.0, 0.50, damp * mix(0.5, 1.0, body));      // pale mortar takes up less water than it seems to: dark joints would draw a net
+	mediump float edge = max(fwidth(level), 0.006);
+	mediump float film = smoothstep(0.60 - edge, 0.60 + edge, level) * step(0.01, wetness);
+	mediump float rim = smoothstep(0.48, 0.60, level);
+	damp = max(damp, wetness * mix(0.42 + 0.62 * rim, 1.12, film));
+	nxy *= 1.0 - 0.92 * film;                               // still water is flat, whatever lies under it
+#endif
+	a *= mix(1.0, 0.50, damp * mix(0.6, 1.0, body));      // sand in the joints takes up less water than it seems to: dark joints would draw a net
 
 	// inlay: dressed stones set flush in the paving, so its joints and cracks stop at their edge
 	vec4 sd = (texture(inlay_tex, muv) - 0.5) * 0.24 * baked - (1.0 - baked);
 	mediump vec4 cov = clamp(sd / max(fwidth(sd) * 1.5, vec4(0.004)) + 0.5, 0.0, 1.0);
 	mediump float set = max(cov.r, max(cov.g, cov.b));
-	mediump float grain = 0.72 + 0.62 * c.g;
+	mediump float grain = 0.80 + 0.40 * c.g;
 	mediump vec3 dark = mix(vec3(0.052, 0.053, 0.057) * grain, vec3(0.26, 0.235, 0.19), cov.a * 0.75);
-	mediump vec3 lime = pale_stone * grain * (1.0 - 0.45 * cov.a);
+	mediump vec3 lime = pale_stone * grain * (1.0 - 0.45 * cov.a) * mix(sign_light, 1.0, pale_worn);
 #if ENV_TIER >= 1
 	lime *= mix(vec3(1.0), tn.rgb * 2.0, pale_worn);
 #endif
@@ -115,11 +124,33 @@ void fragment() {
 		cov.b = max(c12.x, c12.y);
 		lime *= mix(mix(1.0, 0.62, half_tone.y), mix(1.0, 0.62, half_tone.x), c12.x);
 	}
-	mediump vec3 ia = mix(mix(dark, lime, cov.b), vec3(0.34, 0.235, 0.105) * grain, cov.g);
+#if ENV_TIER >= 1
+	// bronze: kept bright where feet go (the tone map is lighter there), brown and a little green where they do not
+	mediump float worn = smoothstep(0.44, 0.60, tn.g + (c.g - 0.36) * 0.45);
+	mediump vec3 metal = mix(mix(vec3(0.112, 0.084, 0.052), vec3(0.088, 0.110, 0.082), smoothstep(0.30, 0.55, c.b) * 0.55), vec3(0.330, 0.222, 0.098), worn * 0.85) * (0.62 + 0.80 * c.g);
+#else
+	mediump vec3 metal = vec3(0.225, 0.152, 0.070) * grain;
+#endif
+	mediump vec3 ia = mix(mix(dark, lime, cov.b), metal, cov.g);
 	mediump float seam = 1.0 - smoothstep(0.0, 0.016, abs(max(sd.r, sd.g)));
-	a = mix(a, ia * mix(1.0, 0.55, damp), set) * (1.0 - 0.30 * seam * close);
+	a = mix(a, ia * mix(1.0, 0.55, damp), set) * (1.0 - 0.38 * seam * close);
+#if ENV_TIER == 2
+	{	// each piece is set in the stone and has an arris: the normal leans along the gradient of the distance map there
+		float sm = max(sd.r, max(sd.g, sd.b));
+		vec2 px = dFdx(p), py = dFdy(p), gs = vec2(dFdx(sm), dFdy(sm));
+		float det = px.x * py.y - px.y * py.x;
+		vec2 gr = vec2(gs.x * py.y - gs.y * px.y, gs.y * px.x - gs.x * py.x) * sign(det);
+		gr /= max(length(gr), 1e-7);
+		mediump float lip = (1.0 - smoothstep(0.003, 0.020, abs(sm - 0.007))) * close;
+#ifdef ENV_WET
+		lip *= (1.0 - film) * (1.0 - 0.6 * wetness);
+#endif
+		nxy = nxy * mix(1.0, 0.45 * body, set) - vec2(gr.x, -gr.y) * lip * 0.42;
+	}
+#else
 	nxy *= 1.0 - set;
-	occ = mix(occ, 1.0, set);
+#endif
+	occ = mix(occ, mix(1.0, c.a, 0.45), set);
 
 	v_key = 1.0;
 	if (soft_wall.z > 0.0) {
@@ -131,19 +162,26 @@ void fragment() {
 #if ENV_TIER == 2
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 	v_gloss = (0.030 + 0.02 * damp) * (1.0 - 0.80 * wetness);      // the veiled storm sun leaves a sheen, not a glare that could pass for ice
-	ROUGHNESS = clamp(mix(rough, 0.70 - 0.2 * cov.g, set) - 0.42 * damp, 0.14, 1.0);
+	v_gloss = mix(v_gloss, 0.085 * (1.0 - 0.7 * wetness), cov.g * (0.20 + 0.80 * worn));
+	ROUGHNESS = clamp(mix(rough, 0.72 - 0.14 * cov.g * worn, set) - 0.42 * damp, 0.14, 1.0);
 #else
 	ROUGHNESS = 1.0;
 #endif
 	mediump vec3 amb = env_ambient(n);
 	mediump float ao = occ * (0.25 + 0.75 * lm.r);
 	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
+#if ENV_TIER == 2
+	{	// the sky in polished metal
+		mediump float fv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		e += wet_sky * vec3(1.0, 0.74, 0.42) * (cov.g * (0.15 + 0.85 * worn) * (0.08 + 0.22 * fv * fv) * ao);
+	}
+#endif
 #ifdef ENV_WET
 	{	// a film of water mirrors the grey sky at a low angle, and every lamp on the walls as a long streak
 		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 		mediump float f = 1.0 - clamp(v.y, 0.0, 1.0);
-		f *= f; f = 0.03 + 0.97 * f * f * f;
-		f *= mix(0.38, 0.85, film / max(wetness, 0.01)) * mix(0.6, 1.0, smoothstep(0.3, 0.9, body + set)) * (0.35 + 0.65 * lm.r);
+		f *= f; f = mix(0.03 + 0.97 * f * f * f, 0.07 + 0.93 * f * f, film);
+		f *= mix(0.34, 0.92, film) * mix(0.6, 1.0, smoothstep(0.3, 0.9, body + set)) * (0.35 + 0.65 * lm.r);
 		vec3 r = vec3(-v.x + (c.r - 0.45) * 0.10 + nxy.x * 0.25, v.y, -v.z + (c.b - 0.40) * 0.10 - nxy.y * 0.25);
 		vec2 far = (sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4);
 		float hit = min(far.x, far.y);

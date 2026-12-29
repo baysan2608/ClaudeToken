@@ -1,8 +1,10 @@
-// Banners, pennants and awnings: canvas that sways from its fixed edge (UV2.x = freedom) and glows a little when back-lit.
+// Banners, pennants and awnings: canvas that sways from its fixed edge (UV2.x = freedom), is thrown about by a gust, a blast or a wall coming
+// down (env_push), and glows a little when back-lit.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, fog_disabled, specular_disabled;
 
 #include "env_common.gdshaderinc"
+#include "env_push.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform float sway = 1.0;          // 0 stops the vertex motion
@@ -25,9 +27,16 @@ void vertex() {
 	vec3 lean = vec3(0.9, 0.0, -0.4) * f * f * 0.010 * gust * wind;
 	float into = dot(lean, NORMAL);
 	float push = s * f * 0.036 * wind + abs(into);
+	// a push throws it outwards; one that comes from in front is thrown back by the wall, so either way the cloth lifts, falls against it and lifts again
+	vec3 drift;
+	vec4 thrown = env_pushed(w, drift) * f;
+	float against = dot(thrown.xyz, NORMAL);
+	push += abs(against) * (0.35 + 0.65 * f) * 0.95 + thrown.w * sin(push_clock * 15.0 + w.y * 4.0 + ph * 2.0) * 0.045;
+	lean += (thrown.xyz - NORMAL * against) * 0.30;
 	push = 0.5 * (push - BACK + sqrt((push + BACK) * (push + BACK) + 0.0009)) + 0.5 * (BACK - sqrt(BACK * BACK + 0.0009));
 	VERTEX += NORMAL * push + (lean - NORMAL * into);
-	float shade = 0.92 + 0.08 * clamp(s * f, -1.0, 1.0);
+	VERTEX.y += abs(against) * f * 0.25;
+	float shade = 0.92 + 0.08 * clamp(s * f + against * 1.6, -1.0, 1.0);
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_gi = shade * (env_ambient(n) * COLOR.r + bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b * env_flicker(TIME));
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
