@@ -11,6 +11,7 @@ struct Flight {
 	vec3 vel;
 	float spin;    // integrated spin time (slows with every bounce)
 	float ground;  // 0 airborne .. 1 resting on the floor
+	float settle;  // bouncing things: 0 turning .. 1 lying; from the second time they leave the floor on they turn no further
 };
 
 float field_hash(float s, float k) {
@@ -27,6 +28,7 @@ Flight field_drift(vec3 p0, vec3 v0, float k, float g, float t) {
 	f.vel = (v0 - vt) * e + vt;
 	f.spin = t;
 	f.ground = 0.0;
+	f.settle = 0.0;
 	return f;
 }
 
@@ -41,6 +43,7 @@ Flight field_bounce(vec3 p0, vec3 v0, float g, float floor_y, float rest, float 
 		f.vel = v0 - vec3(0.0, g * t, 0.0);
 		f.spin = t;
 		f.ground = 0.0;
+		f.settle = 0.0;
 		return f;
 	}
 	vec3 p = vec3(p0.x + v0.x * t1, floor_y, p0.z + v0.z * t1);
@@ -49,6 +52,7 @@ Flight field_bounce(vec3 p0, vec3 v0, float g, float floor_y, float rest, float 
 	float s = t1;
 	float r = t - t1;
 	float sr = 0.6;
+	f.settle = clamp((r - 2.0 * vy / g) / max(0.16, 2.0 * vy * rest * (1.0 + rest) / g), 0.0, 1.0);
 	for (int i = 0; i < 3; i++) {
 		float dur = 2.0 * vy / g;
 		if (r < dur) {
@@ -63,13 +67,13 @@ Flight field_bounce(vec3 p0, vec3 v0, float g, float floor_y, float rest, float 
 		r -= dur;
 		h *= 0.5;
 		vy *= rest;
-		sr *= 0.5;
+		sr = 0.0;
 	}
 	float slide = 1.0 - exp(-r * 9.0);
 	p.xz += h * slide / 9.0;
 	f.pos = p;
 	f.vel = vec3(0.0);
-	f.spin = s + slide * sr * 0.1;
+	f.spin = s;
 	f.ground = 1.0;
 	return f;
 }

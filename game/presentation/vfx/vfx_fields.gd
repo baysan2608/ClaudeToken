@@ -16,7 +16,7 @@ const FIELD_COUNT: int = 7
 const NAMES: Array[String] = ["Puffs", "Sparks", "Drops", "Chips", "Marks", "Flames", "Flashes"]
 const SHADERS: Array[String] = ["field_puff", "field_spark", "field_drop", "field_chip", "field_mark", "field_flame", "field_flash"]
 ## Hard caps at quality 2; CAP_SCALE for quality 0 / 1 / 2. Flashes (combat readability) never shrink.
-const CAPS: Array[int] = [200, 320, 260, 170, 44, 150, 16]
+const CAPS: Array[int] = [200, 320, 260, 320, 44, 150, 16]
 const CAP_SCALE: Array[float] = [0.45, 0.72, 1.0]
 ## Fraction of the asked-for burst size actually emitted at each quality tier.
 const DENSITY: Array[float] = [0.5, 0.75, 1.0]
@@ -58,6 +58,8 @@ var _mat: Array[ShaderMaterial] = []
 var _cursor: PackedInt32Array = PackedInt32Array()
 var _used: PackedInt32Array = PackedInt32Array()
 var _dead_at: PackedFloat32Array = PackedFloat32Array()
+## The court's shape (BodyViews): fragments lie only where there is a floor. null: everywhere.
+var map: ArenaMap = null
 var _sun: DirectionalLight3D = null
 var _sun_dir := Vector3(0.62, 0.62, 0.48)
 var _sun_checked: float = -1.0
@@ -231,10 +233,49 @@ func drop(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tin
 		Color(tint.r, tint.g, tint.b, alpha), now + delay, life, kind)
 
 
+## `life`: seconds in the air and until it lies; what is stone or earth stays lying longer by itself (_stay), then sinks. Its tint is a
+## brightness only, measured by ROCK_TINT: the colour is that of the loose stone of this court.
 func chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, floor_y: float,
 		spin: float = 14.0, delay: float = 0.0, gravity: float = 13.0) -> void:
+	_chip(kind, pos, vel, size, life, tint, floor_y, spin, delay, gravity, -1.0, false)
+
+
+func _chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, floor_y: float, spin: float, delay: float, gravity: float,
+		stay: float, own_tint: bool) -> void:
+	if kind == STONE or kind == CLOD or kind == HOT:
+		if not _lies(pos, vel, gravity, floor_y):
+			life = minf(life, 1.2)               # over the edge of a ledge or into the pool: nothing may lie on air
+		else:
+			life += _stay(size) if stay < 0.0 else stay
+		if not own_tint:
+			tint = stone_tint(tint)
 	_put(CHIP, Transform3D(vel, Vector3(size, 0.0, 1.6), Vector3(gravity, floor_y, spin), pos),
 		tint, now + delay, life, kind)
+
+
+## Whether what flies like this comes to rest on the floor it is told of.
+func _lies(pos: Vector3, vel: Vector3, gravity: float, floor_y: float) -> bool:
+	if map == null:
+		return true
+	var up: float = sqrt(maxf(vel.y * vel.y + 2.0 * gravity * maxf(pos.y - floor_y, 0.0), 0.0))
+	var t: float = (vel.y + up) / gravity + 0.55 * 2.0 * 0.38 * up / gravity * 1.3        # as field_bounce() has it, near enough
+	var x: float = pos.x + vel.x * t
+	var z: float = pos.z + vel.z * t
+	return not map.in_pool(x, z) and absf(map.ground_height(x, z, floor_y + 0.1, 0.0) - floor_y) < 0.06
+
+
+## How long a fragment lies: one in four for as long as a round lasts in the mind, the others a few seconds, grit less.
+func _stay(size: float) -> float:
+	if size < 0.014:
+		return rng.randf_range(0.8, 2.0)
+	return rng.randf_range(25.0, 40.0) if rng.randi() % 4 == 0 else rng.randf_range(2.6, 4.2)
+
+
+## The colour of the loose stone in this court, as bright as `like` is beside ROCK_TINT (1.4 times that: a fresh face of the stone itself).
+static func stone_tint(like: Color) -> Color:
+	var t: Color = (VfxMaterials._court.tint as Color).srgb_to_linear()
+	var k: float = (like.r + like.g + like.b) / (ROCK_TINT.r + ROCK_TINT.g + ROCK_TINT.b) / 1.4 * 1.25
+	return Color(t.r * k, t.g * k, t.b * k, like.a)
 
 
 ## Ground / wall residue. kind: a TILE key. Fades over the last 45 % of its life.
@@ -303,13 +344,18 @@ func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TI
 			tint, (0.50 if low else 0.36) * minf(0.7 + 0.4 * strength, 1.1), 3.4, 0.10, fy, rng.randf_range(-0.8, 0.8), rng.randf() * 0.04)
 
 
-## Bouncing fragments thrown off a surface.
-func chip_burst(kind: float, pos: Vector3, n: Vector3, count: float, speed: float, size: float, tint: Color, floor_y: float, spread: float = 0.9) -> void:
+## Bouncing fragments thrown off a surface. stay: s they lie (< 0: some for long, most for a moment); own_tint: the tint is a colour after all.
+func chip_burst(kind: float, pos: Vector3, n: Vector3, count: float, speed: float, size: float, tint: Color, floor_y: float, spread: float = 0.9,
+		stay: float = -1.0, own_tint: bool = false) -> void:
 	for i in amount(count):
 		var v: Vector3 = in_cone(n, spread) * speed * (0.35 + 0.9 * rng.randf())
 		var s: float = size * (0.35 + 1.0 * rng.randf() * rng.randf() + 0.15)
 		var g: float = rng.randf_range(0.82, 1.15)
-		chip(kind, pos + n * 0.03, v, s, 1.1 + 1.1 * rng.randf(), Color(tint.r * g, tint.g * g, tint.b * g), floor_y, 8.0 + 14.0 * rng.randf())
+		var c := Color(tint.r * g, tint.g * g, tint.b * g)
+		if stay < 0.0 and not own_tint:
+			chip(kind, pos + n * 0.03, v, s, 1.1 + 1.1 * rng.randf(), c, floor_y, 8.0 + 14.0 * rng.randf())
+		else:
+			_chip(kind, pos + n * 0.03, v, s, 1.1 + 1.1 * rng.randf(), c, floor_y, 8.0 + 14.0 * rng.randf(), 0.0, 13.0, stay, own_tint)
 
 
 func ember_burst(pos: Vector3, n: Vector3, count: float, speed: float, floor_y: float, bright: float = 2.4) -> void:

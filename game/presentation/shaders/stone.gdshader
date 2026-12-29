@@ -22,13 +22,26 @@ uniform vec3 u_side = vec3(0.0);                 // direction to the heater / dr
 uniform vec3 u_stretch = vec3(0.0);              // object-space elongation from acceleration
 uniform float u_time = 0.0;
 uniform float u_threat = 0.0;                    // hostile: 0.5 raised, swelling to 1 before the throw, 1 in flight: dark body, warm rim
-uniform float u_wall = 0.0;                      // 1 = guard wall mesh (per slab rise delay in COLOR.r)
+uniform float u_wall = 0.0;                      // 1 = guard wall mesh (per slab rise delay in COLOR.r), 2 = a shape in pieces (UV2.x: which)
 uniform float u_rise = 1.0;
 uniform float u_damage = 0.0;
+uniform vec3 u_scale = vec3(1.0);                // pieces: size of the whole shape; then per piece its centre in the shape,
+uniform vec4 u_centre[24];
+uniform vec4 u_place[24];                        // ... where that is now, w: how much of the piece is left
+uniform vec4 u_turn[24];                         // ... and its turn (quaternion)
+uniform float u_open = 0.0;                      // 0 = the pieces still stand together (a crack is dark), 1 = broken faces lie bare
+uniform float u_rubble = 0.0;                    // 1 = waste nobody can lift: darker and greyer than a stone
+uniform float u_find = 0.0;                      // 1 = a stone to be seen among rubble: paler
+uniform vec3 near_color = vec3(0.0);             // fires and lamps as they reach this place (NearLight)
+uniform vec3 near_dir = vec3(0.0);               // where they come from (world); shorter than 1 where they stand all round
 
 varying vec3 v_rest;
 varying vec3 v_rn;
-varying float v_drip;
+varying float v_fresh;       // 1 on a face that broke just now: no old skin, no wear
+
+vec3 turned(vec4 q, vec3 v) {
+	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
 
 vec3 soften(vec3 p, vec3 d, float s) {
 	// slow oscillation of the molten body, heavier than water: low frequency, small amplitude
@@ -51,7 +64,16 @@ vec3 soften(vec3 p, vec3 d, float s) {
 void vertex() {
 	v_rest = VERTEX;
 	v_rn = NORMAL;
-	if (u_wall > 0.5) {
+	v_fresh = 0.0;
+	if (u_wall > 1.5) {
+		int k = int(UV2.x + 0.5);
+		vec4 q = u_turn[k];
+		v_fresh = COLOR.b;
+		VERTEX = turned(q, (VERTEX - u_centre[k].xyz) * u_scale * u_place[k].w) + u_place[k].xyz;
+		NORMAL = turned(q, normalize(NORMAL / u_scale));
+		TANGENT = turned(q, normalize(TANGENT * u_scale));
+		BINORMAL = turned(q, normalize(BINORMAL * u_scale));
+	} else if (u_wall > 0.5) {
 		float delay = COLOR.r;
 		float t = clamp((u_rise - delay * 0.35) / 0.65, 0.0, 1.0);
 		t = 1.0 - pow(1.0 - t, 3.0);
@@ -87,7 +109,7 @@ vec4 crust_tri(vec3 p, vec3 w) {
 }
 
 void fragment() {
-	vec4 at = texture(atlas_tex, UV);
+	vec4 at = mix(texture(atlas_tex, UV), vec4(0.5, 0.5, 0.92, 0.56), v_fresh);
 	float tile = u_wall > 0.5 ? 6.5 : 7.5;
 	vec4 det = texture(detail_tex, UV * tile + u_seed * 0.17);
 	vec4 fine = texture(detail_tex, UV.yx * tile * 3.3 + u_seed * 0.29);         // second octave: holds up when the stone is near the camera
@@ -111,10 +133,13 @@ void fragment() {
 	float up = (INV_VIEW_MATRIX * vec4(n, 0.0)).y;
 	float dust = smoothstep(0.35, 0.95, up) * u_dust * (0.45 + 0.75 * cav) * (1.0 - edge * 0.5);
 	alb = mix(alb, dust_tint * 0.80, clamp(dust, 0.0, 0.75));
+	alb *= mix(1.0, mix(0.22, 1.10, u_open), v_fresh);
+	alb = mix(alb, vec3(dot(alb, vec3(0.3, 0.5, 0.2))) * vec3(0.72, 0.69, 0.66), u_rubble * 0.7);
+	alb = mix(alb, alb * 1.35 + dust_tint * 0.10, u_find);
 	float rough = mix(0.93, 0.78, edge);
 	if (u_damage > 0.0) {
 		float dk = smoothstep(1.0 - u_damage * 0.26, 1.05 - u_damage * 0.26, texture(crust_tex, UV * 1.6 + 0.2).g);
-		alb = mix(alb, vec3(0.018, 0.016, 0.014), dk * 0.92);
+		alb = mix(alb, vec3(0.018, 0.016, 0.014), dk * 0.92 * (1.0 - u_open));
 	}
 	alb *= mix(1.0, 0.5, u_wet);
 	rough = mix(rough, 0.35, u_wet);
@@ -170,6 +195,8 @@ void fragment() {
 		float rim = smoothstep(mix(0.42, 0.52, u_threat), 0.16, nv);
 		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim) * rim * (0.70 + 0.75 * u_threat * u_threat) * expo;
 	}
+	em += alb * near_color * (0.90 + 0.05 * sin(TIME * 7.3) + 0.03 * sin(TIME * 13.1 + 1.7) + 0.02 * sin(TIME * 23.7 + 0.4))        // flickers with the fighters and the walls
+		* (0.5 + 0.5 * dot((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, near_dir));
 	NORMAL = n;
 	ALBEDO = alb;
 	ROUGHNESS = rough;
