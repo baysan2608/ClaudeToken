@@ -104,6 +104,8 @@ func apply(g: Game, dt: float) -> void:
 ## Stops or starts the drawing of the window. `render_loop_enabled` alone does not stop it: the engine (4.7) goes on drawing, unseen, as
 ## long as it has resources to process, which here was every frame. Without its viewport such a frame costs next to nothing.
 static func draw_window(on: bool) -> void:
+	if RenderingServer.render_loop_enabled == on:
+		return                      # the engine complains about a viewport switched on twice
 	RenderingServer.render_loop_enabled = on
 	RenderingServer.viewport_set_active((Engine.get_main_loop() as SceneTree).root.get_viewport_rid(), on)
 
