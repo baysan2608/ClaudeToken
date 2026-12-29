@@ -8,23 +8,29 @@ export const meta = {
   ],
 }
 
-// args: {key, root, own, work, model?, effort?, rounds?}
-const { key, root: ROOT, own, work } = args
+// args: {key, root, own, work, model?, effort?, rounds?, base?, alone?}
+// base: the branch the stream started from. alone: the stream has a container of its own (a helper cloud session) instead of a
+// worktree beside others: no queue for pictures, and the session around this workflow pushes the branch.
+const { key, root: ROOT, own, work, alone } = args
+const BASE = args.base || 'claude/kind-noether-t8enqd'
 const buildOpts = { effort: args.effort || 'high' }
 if (args.model) buildOpts.model = args.model
 const ROUNDS = args.rounds || 2
 
 const COMMON = `Project "Fourfold": original elemental martial-arts combat game for iPhone/iPad, Godot 4.7.2 (typed GDScript, Mobile renderer -> Metal on iOS).
 Goal of this pass: take it from a clean block-out to the best quality we can reach, judged like a premium commercial mobile action game.
-YOUR CHECKOUT (work only here): ${ROOT} (git worktree, local branch stream/${key}); Godot project ${ROOT}/game.
+YOUR CHECKOUT (work only here): ${ROOT} (${alone ? 'the branch that is checked out' : `git worktree, local branch stream/${key}`}); Godot project ${ROOT}/game.
 Read first: docs/ART_DIRECTION.md (style, palette, budgets: the bar you are judged against), HANDOFF.md, and the doc of your area (docs/*.md).
-Other engineers work at the same time in other checkouts on other files; their work is merged with yours later. Stay inside your ownership list so merges are clean.
+Other engineers work at the same time ${alone ? 'on other machines' : 'in other checkouts'} on other files; their work is merged with yours later. Stay inside your ownership list so merges are clean.
 
-Tools (Linux container, 4 shared cores, no GPU):
+Tools (Linux container, 4 ${alone ? 'cores, yours alone' : 'shared cores'}, no GPU):
 - tools/scripts/godot.sh (--headless for logic; --render = Vulkan software renderer). Exact-version class docs: /home/user/tools/doc/doc/classes/*.xml. VERIFY every API there (Godot 4.7).
-- tools/scripts/capture.sh renders the real game to stills + contact sheet + draw-call/primitive stats in about 12-20 s; read its header for modes, --cam (fixed or orbit camera), --nohud, --every, --size. Renders queue across checkouts, so capture short clips and few frames.
+- tools/scripts/capture.sh renders the real game to stills + contact sheet + draw-call/primitive stats; read its header for modes, --cam (fixed or orbit camera), --nohud, --every, --size. ${alone
+    ? 'A picture of 1280x592 costs about 3 s of all cores: small pictures and few frames while you search, full size for what you judge. At most two renders at a time, each with its own FOURFOLD_USERDATA=<directory>.'
+    : 'Renders queue across checkouts (flock -o /tmp/fourfold_review.lock timeout 900 ...), so capture short clips and few frames.'}
+- Capture words of the game itself (after --): --autoplay=<scenario:seconds> --film=a-b,c-d (draw only these seconds) --pulse=s (one picture every s seconds) --shots=<dir>,1. tools/film/make_film.py makes a film of chosen scenes.
   LOOK at the output with the Read tool (sheet.jpg first, single frames for detail). Baseline stills: docs/media/*.jpg.
-- tools/scripts/test_all.sh [--import] runs every headless check in parallel (about 25 s). It must be fully green when you finish. Use --import after adding files or class_name scripts.
+- tools/scripts/test_all.sh [--import] runs every headless check in parallel (one to five minutes). It must be fully green when you finish. Use --import after adding files or class_name scripts.
 - Blender 4.5.14 as a Python module: /home/user/tools/bpyenv/bin/python (bpy, numpy, scipy, pillow). Run long bakes with 'nice -n 10'.
 - Always wrap long commands in 'timeout'. Scratch files go in ${ROOT}/build/scratch/ (git-ignored).
 Rules: original designs only, no franchise references or lookalikes, no downloaded or third-party assets, everything regenerable by a script in the repo. The 60 Hz simulation in game/core and game/combat is the authority; presentation never changes it.
@@ -80,7 +86,7 @@ Their latest report (treat claims as unproven):
 ${report}
 ${round > 1 ? `\nEarlier review issues that should now be fixed (check each one):\n${JSON.stringify(reviews[reviews.length - 1].issues)}` : ''}
 
-Check: git diff against branch claude/kind-noether-t8enqd (ownership respected? code quality? leaks? per-frame allocations?), run tools/scripts/test_all.sh, render the relevant scenes yourself including close-ups and the normal gameplay camera, LOOK at the frames, and compare with docs/media and docs/ART_DIRECTION.md.
+Check: git diff against ${alone ? 'origin/' : 'branch '}${BASE} (ownership respected? code quality? leaks? per-frame allocations?), run tools/scripts/test_all.sh, render the relevant scenes yourself including close-ups and the normal gameplay camera, LOOK at the frames, and compare with docs/media and docs/ART_DIRECTION.md.
 Report concrete problems only, each with evidence and a specific fix: visual artefacts, things that still look like a prototype, broken or regressed behaviour, readability in combat, budget overruns, unreproducible assets. "high" = players would notice at once or something is broken; "medium" = clearly below the bar; "low" = polish.`,
   { label: `review${round}:${key}`, phase: 'Critique', effort: 'medium', schema: REVIEW })
   if (!r) break
