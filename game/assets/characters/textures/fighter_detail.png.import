@@ -1,0 +1,30 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://cyn2824xoivhx"
+path.bptc="res://.godot/imported/fighter_detail.png-32d38ab9a6ff7a080814c4fd3c870972.bptc.ctexarray"
+path.astc="res://.godot/imported/fighter_detail.png-32d38ab9a6ff7a080814c4fd3c870972.astc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/characters/textures/fighter_detail.png"
+dest_files=["res://.godot/imported/fighter_detail.png-32d38ab9a6ff7a080814c4fd3c870972.bptc.ctexarray", "res://.godot/imported/fighter_detail.png-32d38ab9a6ff7a080814c4fd3c870972.astc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=2
+slices/vertical=2

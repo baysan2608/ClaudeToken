@@ -1,0 +1,204 @@
+extends TestCase
+## What the fighters' surfaces are told: by the import (vertices), by the place (NearLight) and by the fight (FighterView.Traces).
+
+const GLB := "res://assets/characters/fighter.glb"
+
+var root: Window
+
+
+func _bodies() -> Dictionary:
+	var scene := (load(GLB) as PackedScene).instantiate()
+	var out := {}
+	for mi: MeshInstance3D in scene.find_children("outfit_*_body", "MeshInstance3D", true, false):
+		out[String(mi.name).get_slice("_", 1)] = mi.mesh
+	scene.free()
+	return out
+
+
+func test_every_outfit_knows_its_places() -> void:
+	var bodies := _bodies()
+	check(bodies.size() == 7, "seven outfits (%d)" % bodies.size())
+	for id: String in bodies:
+		var m: Mesh = bodies[id]
+		var creased := 0
+		var all := 0
+		var shiny := 0.0
+		var thin := 0.0
+		var alpha := 1.0
+		var strongest := 0.0
+		for s in m.get_surface_count():
+			var a := m.surface_get_arrays(s)
+			var n: int = a[Mesh.ARRAY_VERTEX].size()
+			var c0: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
+			var c1: PackedByteArray = a[Mesh.ARRAY_CUSTOM1]
+			var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+			if not check(c0.size() == n * 8 and c1.size() == n * 4, "%s, surface %d carries its places" % [id, s]):
+				continue
+			for i in n:
+				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length()
+				if k > 0.05:
+					creased += 1
+				strongest = maxf(strongest, k)
+				if roundi(c[i].r * 8.0) == 0:
+					shiny = maxf(shiny, c1[i * 4 + 2] / 255.0)
+					thin = maxf(thin, c1[i * 4 + 3] / 255.0)
+				alpha = minf(alpha, c[i].a)
+			all += n
+		check(strongest < 1.01, "%s: folds are no stronger than whole" % id)
+		check(alpha > 0.99, "%s: COLOR.a is still free" % id)
+		if id == "dummy":
+			continue
+		check(shiny > 0.7 and thin > 0.6, "%s: a face shines somewhere and its ears are thin (%.2f, %.2f)" % [id, shiny, thin])
+		var folds: bool = id in ["player", "tide", "warden"]
+		check((creased > all / 10) == folds, "%s: folds only where nobody sculpted any (%d of %d vertices)" % [id, creased, all])
+
+
+func test_no_triangle_spans_a_seam_of_the_fold_map() -> void:
+	var bodies := _bodies()
+	for id: String in ["player", "tide", "warden"]:
+		var worst := 0.0
+		var m: Mesh = bodies[id]
+		for s in m.get_surface_count():
+			var a := m.surface_get_arrays(s)
+			var c0: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			for t in range(0, ix.size(), 3):
+				var p: Array[Vector2] = []
+				var k := 1.0
+				for j in 3:
+					var at := ix[t + j] * 8
+					p.append(Vector2(c0.decode_half(at), c0.decode_half(at + 2)))
+					k = minf(k, Vector2(c0.decode_half(at + 4), c0.decode_half(at + 6)).length())
+				if k > 0.05:
+					worst = maxf(worst, maxf(absf(p[0].x - p[1].x), absf(p[0].x - p[2].x)))
+		check(worst < 0.5, "%s: every triangle takes the short way round (%.2f of a turn)" % [id, worst])
+
+
+func test_flames_light_who_stands_by_them() -> void:
+	var av := ArenaView.new()
+	av.theme = "night"
+	root.add_child(av)
+	av.build(ArenaMap.make("kiln"), 0)
+	var place := NearLight.of(av)
+	check(NearLight.of(av) == place, "one for everyone in the court")
+	place.at(Vector3(-10.0, 1.2, 0.0))
+	var by := place.color
+	check(by.x > 0.5 and by.x > by.z * 3.0, "warm light by the kiln (%s)" % by)
+	check(place.dir.x < -0.5, "... from the kiln (%s)" % place.dir)
+	place.at(Vector3(1.0, 1.2, 0.0))
+	check(place.color.x < by.x * 0.4 and place.color.x > 0.0, "less of it in the middle (%s)" % place.color)
+	check(place.dir.length() <= 1.0, "between fires it comes from no one side")
+	var lit := place.floor_light(1.0)
+	check(lit.z > lit.x, "the moon comes back from the floor, not the fire (%s)" % lit)
+	check(place.floor_light(0.0).length() < lit.length() * 0.5, "floor in the shade gives little")
+	av.free()
+
+
+func test_the_sun_is_asked_for_behind_a_wall() -> void:
+	var av := ArenaView.new()
+	root.add_child(av)
+	av.build(ArenaMap.make("lab"), 0)
+	var place := NearLight.of(av)
+	var sun := 0
+	var shade := 0
+	for x in range(-14, 15, 2):
+		for z in range(-14, 15, 2):
+			if place.in_sun(Vector3(x, 1.2, z)) > 0.5:
+				sun += 1
+			else:
+				shade += 1
+	check(sun > 60 and shade > 15, "a low sun leaves part of the court in the shade (%d lit, %d not)" % [sun, shade])
+	av.free()
+
+
+func _wait(t: FighterView.Traces, a: ActorState, s: float, level: float = -0.05) -> void:
+	for i in roundi(s * 30.0):
+		t.step(a, level, 1.0 / 30.0)
+
+
+func test_water_soaks_and_dries() -> void:
+	var a := ActorState.new()
+	var t := FighterView.Traces.new()
+	t.fresh(0.0)
+	check(t.wet_all == 0.0, "dry under a dry sky")
+	a.wetness = 1.0                          # hit by water
+	_wait(t, a, 1.0)
+	a.wetness = 0.0
+	check(t.wet_all > 0.9, "a water hit soaks (%.2f)" % t.wet_all)
+	_wait(t, a, 15.0)
+	check(t.wet_all > 0.3 and t.wet_all < 0.7, "half dry after 15 s (%.2f)" % t.wet_all)
+	_wait(t, a, 20.0)
+	check(t.wet_all == 0.0, "dry after 30 s")
+	a.in_water = true
+	a.wetness = 1.0
+	a.pos.y = -0.3
+	_wait(t, a, 1.0)
+	check(t.wet_line > 0.25 and t.wet_all == 0.0, "wading wets the legs only (%.2f m, %.2f)" % [t.wet_line, t.wet_all])
+	a.stun_kind = "knockdown"
+	a.stun = 1.0
+	_wait(t, a, 1.0)
+	check(t.wet_all > 0.9, "falling into it wets everything")
+	t.fresh(0.7)
+	check(is_equal_approx(t.wet_all, FighterView.Traces.RAIN) and t.wet_line == 0.0, "a new round starts as wet as the rain has them")
+	_wait(t, ActorState.new(), 40.0)
+	check(is_equal_approx(t.wet_all, FighterView.Traces.RAIN), "nobody dries in the rain")
+
+
+func test_the_floor_leaves_dust() -> void:
+	var a := ActorState.new()
+	var t := FighterView.Traces.new()
+	t.fresh(0.0)
+	t.floored(-1.0)
+	check(t.dust > 0.7 and t.dust_side < 0.0 and t.dust_low > 0.3, "dust on the back that lay on it")
+	_wait(t, a, 5.0)
+	check(t.dust > 0.7, "it stays for the round (%.2f)" % t.dust)
+	t.soak()
+	_wait(t, a, 8.0)
+	check(t.dust < 0.1, "water washes it off (%.2f)" % t.dust)
+	t.fresh(0.7)
+	t.floored(1.0)
+	check(t.dust == 0.0, "a wet floor does not powder")
+	_wait(t, a, 1.0)
+	check(t.wet_all > 0.8, "... it soaks (%.2f)" % t.wet_all)
+	t.fresh(0.0)
+	check(t.dust == 0.0 and t.dust_low == 0.0, "clean for the next round")
+
+
+func test_a_fall_shows_and_a_new_round_does_not() -> void:
+	AnimRigSettings.set_all(true)
+	AnimRigSettings.force_lod = 0
+	var st := AnimTestStage.new()
+	root.add_child(st)
+	var p := st.h.actor("P", Vector3(0, 0, 4), 0, {}, Sim.Element.EARTH)
+	var fv := st.add(p)
+	st.watch = false
+	st.run(5)
+	p.last_result = "knockdown"
+	p.last_hit_dir = -p.forward()
+	p.stun_kind = "knockdown"
+	p.stun = 2.0
+	st.run(80)
+	check(fv.traces.dust > 0.5 and fv.traces.dust_side < 0.0, "thrown on the back: the back is dusty (%.2f)" % fv.traces.dust)
+	var m: ShaderMaterial = fv._surfaces.values()[0]
+	check(float(m.get_shader_parameter("dust")) > 0.5, "and the shader knows (%s)" % m.get_shader_parameter("dust"))
+	fv.snap(p)
+	st.run(1)
+	check(float(m.get_shader_parameter("dust")) == 0.0, "gone with the next round")
+	AnimRigSettings.force_lod = -1
+	st.free()
+
+
+func test_the_shader_is_told_only_what_changed() -> void:
+	var fv := FighterView.new()
+	root.add_child(fv)
+	fv.setup(1, {})
+	var m: ShaderMaterial = fv._surfaces.values()[0]
+	fv._tell("wet_all", 0.5)
+	fv._tell("wet_all", 0.51)
+	check(is_equal_approx(m.get_shader_parameter("wet_all"), 0.5), "a hundredth is not worth a write")
+	fv._tell("wet_all", 0.53)
+	check(is_equal_approx(m.get_shader_parameter("wet_all"), 0.53), "three are")
+	fv._tell("wet_all", 0.01)
+	fv._tell("wet_all", 0.0)
+	check(float(m.get_shader_parameter("wet_all")) == 0.0, "nothing stays a little wet for ever")
+	fv.free()
