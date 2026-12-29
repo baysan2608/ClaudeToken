@@ -76,9 +76,9 @@ void vertex() {
 	v_flow = vec4(normalize(MODELVIEW_NORMAL_MATRIX * (TANGENT * way.x + BINORMAL * way.y) + vec3(0.0, 1e-4, 0.0)), combed);
 	bool cropped = slot == 4 && combed < 0.5;
 	v_misc = vec3(cropped ? 1.0 : LAYER[slot], sign(dot(cross(NORMAL, TANGENT), BINORMAL)), smoothstep(6.0, 14.0, -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z));
-	UV2 *= cropped ? DETAIL_TILES * 0.55 : DETAIL_TILES;       // cropped curls: the net of the skin layer, drawn larger
+	UV2 *= cropped ? DETAIL_TILES * 0.8 : DETAIL_TILES;       // cropped curls: the net of the skin layer, drawn larger
 	if (cropped) {
-		v_mat = vec4(v_mat.x * 0.35, 2.0, 1.3, 0.5);
+		v_mat = vec4(v_mat.x * 0.35, 2.0, 0.9, 0.5);
 	}
 	if (slot == 5) {
 		float side = COLOR.b * 2.0 - 1.0;
@@ -107,8 +107,8 @@ void fragment() {
 		vec2 round_ = v_fold.zw * fold;
 		bump += f.x * round_ + f.y * v_misc.y * vec2(round_.y, -round_.x);
 		worn = f.z * length(round_);
-		base = base * (1.0 + 0.55 * worn) + 0.045 * max(worn, 0.0);        // rubbed pale on the ridges, which only dark dyes show
-		ao *= 1.0 + 0.45 * min(worn, 0.0);
+		base = base * (1.0 + 0.55 * worn) + 0.065 * max(worn, 0.0);        // rubbed pale on the ridges, which only dark dyes show
+		ao *= 1.0 + 0.60 * min(worn, 0.0);
 	}
 	float rough = mix(orm.g * 0.9, 0.55, hair * 0.7);
 	rough = mix(rough, 0.54 - 0.12 * sweat, skin) + det.w * 0.45 * (skin + 0.4 * cloth);
@@ -130,14 +130,18 @@ void fragment() {
 	float wet = clamp(wet_all * mix(0.70, 1.30, smoothstep(0.6, 1.45, high)), 0.0, 1.0);
 	wet = max(wet, smoothstep(0.05, -0.04, high - wet_line + 0.05 * det.w) * step(0.01, wet_line)) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
-	base *= 1.0 - wet * (cloth * mix(0.22, 0.44, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.50, pale) + 0.34 * hair + 0.07 * skin);
+	base *= 1.0 - wet * (cloth * mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.50, pale) + 0.34 * hair + 0.07 * skin);
 	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
-	// ---- dust of the floor on the side that lay on it, and below the knee
-	float lay = smoothstep(-0.25, 0.55, (v_own.y * 2.0 - 1.0) * dust_side);
-	float powder = max(dust * lay * (0.75 + 0.25 * smoothstep(0.9, 0.3, high)), dust_low * smoothstep(0.62, 0.22, high));
-	powder = clamp(powder * (0.80 + 0.45 * worn + 0.5 * (tex.g - 0.8) + 0.35 * det.z), 0.0, 1.0) * (1.0 - wet) * (1.0 - eye);
-	base = mix(base, dust_color, powder * mix(0.72, 0.5, skin));
+	// ---- dust of the floor in smudges where the body pressed on it: shoulder blades, seat, heels, the back of the head; and below the knee
+	float lay = smoothstep(-0.10, 0.75, (v_own.y * 2.0 - 1.0) * dust_side);
+	float press = 0.35 + 0.65 * max(smoothstep(0.16, 0.03, abs(high - 1.34)), smoothstep(0.17, 0.04, abs(high - 0.90)));
+	vec2 q = UV2 * 1.3 + high;
+	float smudge = 0.5 + 0.25 * (sin(q.x * 1.9 + 1.7 * sin(q.y * 1.3)) + sin(q.y * 2.7 + 1.9 * sin(q.x * 1.1 + 2.0)));
+	smudge += 0.16 * sin(q.x * 6.1 + 2.1 * sin(q.y * 4.3)) * sin(q.y * 5.3 + 1.3 * sin(q.x * 7.7));
+	float powder = max(dust * lay * press, dust_low * 1.3 * smoothstep(0.55, 0.15, high));
+	powder = smoothstep(0.16, 1.05, powder * (0.25 + 1.0 * smudge + 0.30 * worn + 0.9 * det.z)) * (1.0 - wet) * (1.0 - eye);
+	base = mix(base, dust_color, powder * (0.58 - 0.18 * skin - 0.22 * hair));
 	rough = mix(rough, 1.0, powder * 0.9);
 	gloss *= 1.0 - 0.8 * powder;
 

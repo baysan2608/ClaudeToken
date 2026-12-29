@@ -29,6 +29,8 @@ func test_every_outfit_knows_its_places() -> void:
 		for s in m.get_surface_count():
 			var a := m.surface_get_arrays(s)
 			var n: int = a[Mesh.ARRAY_VERTEX].size()
+			if not check(a[Mesh.ARRAY_CUSTOM0] != null, "%s: an old import, delete game/.godot/imported/fighter.glb-* and import again" % id):
+				return
 			var c0: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
 			var c1: PackedByteArray = a[Mesh.ARRAY_CUSTOM1]
 			var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
@@ -60,6 +62,8 @@ func test_no_triangle_spans_a_seam_of_the_fold_map() -> void:
 		var m: Mesh = bodies[id]
 		for s in m.get_surface_count():
 			var a := m.surface_get_arrays(s)
+			if a[Mesh.ARRAY_CUSTOM0] == null:
+				return
 			var c0: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
 			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 			for t in range(0, ix.size(), 3):

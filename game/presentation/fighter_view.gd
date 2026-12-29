@@ -59,11 +59,12 @@ const LIMB_EARLY := 0.05              # s before contact from which an effect is
 const DEFAULT_OUTFIT := "player"
 ## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
 ## behind that tells the rival from their own court at 6 m and more (moon, lamps, evening sky), `lift` how much of their own colour comes back there.
+## What fires, lamps and the floor give them is not in here: that comes from where they stand (_take_light).
 const LIT := {
-	"dusk": {"sheen": Vector3(0.50, 0.58, 0.72), "gain": 0.16, "rim": Vector3(1.10, 1.02, 1.05), "lift": 0.16},
+	"dusk": {"sheen": Vector3(0.50, 0.58, 0.72), "gain": 0.16, "rim": Vector3(0.80, 0.75, 0.78), "lift": 0.09},
 	"morning": {"sheen": Vector3(0.50, 0.62, 0.80), "gain": 0.16, "rim": Vector3(1.3, 1.36, 1.42), "lift": 0.18},
 	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
-	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.62, 0.84, 1.25), "lift": 0.22}}
+	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.42, 0.58, 0.88), "lift": 0.11}}
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
 const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.4, 2.0), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.

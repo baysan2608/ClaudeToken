@@ -24,7 +24,7 @@ Original design: nothing here references any existing franchise and no third-par
 | `godot_preview_closeup.gd` | engine close-ups and contact strips of any clip, view and outfit |
 | `assets_src/fighter.blend` | armature, all meshes, all 83 actions (fake-user, LINEAR keys, 30 fps) |
 | `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 83 animations (no images) |
-| `game/assets/characters/textures/fighter_*.png` | eight 1024 px atlases x albedo / normal / orm, plus a tiling 256 px weave detail |
+| `game/assets/characters/textures/fighter_*.png` | eight 1024 px atlases x albedo / normal / orm, plus `fighter_detail.png` (four tiling 512 px layers, a texture array: linen, skin, gauze, hair) and `fighter_folds.png` (folds of a garment, 512 px) |
 | `game/assets/characters/fighter_clips.json` | `{clip: {duration, loop, contact, notes, frames}}` |
 | `game/assets/characters/fighter_post_import.gd` + `fighter.glb.import` | loop modes, materials and default outfit at import |
 | `assets_src/fighter_contact_sheet.jpg`, `fighter_deform_check.jpg`, `fighter_foot_report.json`, `fighter_deform_report.json`, `fighter_pose_sheet.jpg`, `fighter_expected_bones.json` | validation output |
@@ -98,12 +98,20 @@ Every outfit also has `outfit_<id>_head` (face, ears, eyes; one sculpt, warped a
 * In the glb surfaces are named `skin`, `cloth_main`, `cloth_accent`, `wraps`, `hair` and `eye`. The import merges them per atlas and keeps the
   slot in the vertices; `fighter_surface.gdshaderinc` (closed and `_open`, two-sided) reads it. Its `tint[6]` holds one colour per slot in
   that order (the eye's must stay white). The cloth textures are near white (leather and lips carry their own colour), so a tint is the colour one gets.
-* Other uniforms: `sheen_color`, `sheen` (soft light at the rim of cloth), `lift` (keeps dark cloth and hair off black), `wet`, `blink` (0 to 1: lids),
-  `gaze` (m the irises are moved, + left, + up). `FighterView` gives every fighter copies of its own.
-* ORM texture: R = ambient occlusion, G = roughness. AO also darkens direct light a little (`ao_light_affect`).
-* Skin uses wrapped diffuse light and a weak red backlight as a cheap stand-in for subsurface scattering; hair is matte with a low specular.
-* Cloth slots use a tiling weave as detail layer on UV2 (UV2 is in metres; tiles per metre in `fighter_post_import.gd`).
-* VRAM compressed (ETC2/ASTC on iOS) with mipmaps, normal maps flagged; 21.5 MB for all eight atlases together (limit 24).
+* Each stuff answers light in its own way (`light()`): **skin** with wrapped diffuse light, red the furthest (0.42 / 0.17 / 0.10), two highlights at
+  roughness 0.54 dry to 0.42 spent, and red light through ears and fingers from behind; **cloth** with a dull sheen of loose fibres at the edge;
+  **combed hair** with two highlights shifted along the strands (`fighter_post_import.gd`, `CROWN`: where it is combed from); cropped hair is matte.
+  `FighterView` leaves out the sharper highlight (`second`) at quality 0 and away from the camera.
+* What a place on the body is like is written into the vertices at import: `COLOR.r` slot, `.g/.b` lids or combing direction, `.a` free; `CUSTOM0` place in
+  the fold map and strength; `CUSTOM1` height, front or back, sheen of the skin (brow, nose, lips, shoulders up; cheeks, neck down), thinness.
+* **Folds**: `fighter_folds.png` has a band for the trunk (shoulder to sash, gathered at armpit and belt), one for what hangs below the belt, one for sleeves.
+  `FOLDS` in `fighter_post_import.gd` is the one table of strengths per outfit and garment; what is not in it keeps its sculpted folds alone. After a
+  change there or in the script delete `game/.godot/imported/fighter.glb-*`, or Godot keeps the old import.
+* **Detail**: `fighter_detail.png`, normal in r and g, shade in b, roughness in a, all about 0.5, 5 tiles per metre of UV2. Both maps come from
+  `tools/blender/textures.py` (8 s, no bake). 5 texture reads per pixel on cloth with folds, 4 elsewhere (4 before).
+* Light of the place, traces of the fight and everything else `FighterView` sets: ANIMATION_RUNTIME.md, "Surface".
+* ORM texture: R = ambient occlusion, G = roughness. AO also darkens direct light a little (`AO_LIGHT_AFFECT`).
+* VRAM compressed (ETC2/ASTC on iOS) with mipmaps, normal maps flagged; 21.5 MB for all eight atlases together (limit 24), 1.7 MB for detail and folds.
 * Mirrored parts (arms, hands, shoes, wraps, eyes) share UVs.
 
 ## Rig spec
