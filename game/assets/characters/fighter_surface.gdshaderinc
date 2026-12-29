@@ -141,7 +141,7 @@ void fragment() {
 	smudge += 0.16 * sin(q.x * 6.1 + 2.1 * sin(q.y * 4.3)) * sin(q.y * 5.3 + 1.3 * sin(q.x * 7.7));
 	float powder = max(dust * lay * press, dust_low * 1.3 * smoothstep(0.55, 0.15, high));
 	powder = smoothstep(0.16, 1.05, powder * (0.25 + 1.0 * smudge + 0.30 * worn + 0.9 * det.z)) * (1.0 - wet) * (1.0 - eye);
-	base = mix(base, dust_color, powder * (0.58 - 0.18 * skin - 0.22 * hair));
+	base = mix(base, dust_color, powder * (0.50 - 0.14 * skin - 0.18 * hair));
 	rough = mix(rough, 1.0, powder * 0.9);
 	gloss *= 1.0 - 0.8 * powder;
 

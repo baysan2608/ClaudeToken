@@ -66,7 +66,7 @@ const LIT := {
 	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
 	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.42, 0.58, 0.88), "lift": 0.11}}
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
-const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.4, 2.0), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
 const LIGHT_EVERY := 6
 const LIGHT_EASE := 0.3                 # s
