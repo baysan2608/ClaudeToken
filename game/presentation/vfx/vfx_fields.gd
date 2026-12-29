@@ -43,6 +43,8 @@ const LEAF: float = 4.0
 ## Atlas tile pairs of tex/marks.png (a random one of the two is used).
 const TILE: Dictionary = {"crack": 0, "crater": 2, "scorch": 4, "wet": 6, "frost": 8, "dust": 10, "web": 12, "splat": 14}
 
+const CRATER: float = 0.517             # m, radius FxDirector asks for when a stone of a shot's 20 kg leaves the floor
+
 const DUST_TINT := Color(0.47, 0.40, 0.31)
 const ROCK_TINT := Color(0.27, 0.235, 0.195)
 const EMBER_TINT := Color(1.0, 0.52, 0.13)
@@ -51,6 +53,7 @@ var manual_time: bool = false
 var now: float = 0.0
 var rng := RandomNumberGenerator.new()
 var spots: StoneSpots = null            # contact shadows of the loose stones
+var breaks: GroundBreak = null          # the paving torn open
 
 var _mm: Array[MultiMesh] = []
 var _mi: Array[MultiMeshInstance3D] = []
@@ -59,7 +62,13 @@ var _cursor: PackedInt32Array = PackedInt32Array()
 var _used: PackedInt32Array = PackedInt32Array()
 var _dead_at: PackedFloat32Array = PackedFloat32Array()
 ## The court's shape (BodyViews): fragments lie only where there is a floor. null: everywhere.
-var map: ArenaMap = null
+var map: ArenaMap = null:
+	set(m):
+		map = m
+		breaks.map = m
+var _crack := -1                        # the last crack laid, its place and time: taken up again when the floor opens there
+var _crack_at := Vector3.INF
+var _crack_now := -1.0
 var _sun: DirectionalLight3D = null
 var _sun_dir := Vector3(0.62, 0.62, 0.48)
 var _sun_checked: float = -1.0
@@ -105,6 +114,8 @@ func _init() -> void:
 	VfxMaterials._follow_court(_mat[MARK])
 	spots = StoneSpots.new()
 	add_child(spots)
+	breaks = GroundBreak.new()
+	add_child(breaks)
 	_push_light()
 
 
@@ -115,6 +126,7 @@ func _process(delta: float) -> void:
 
 func advance(dt: float) -> void:
 	now += dt
+	breaks.advance(dt)
 	var any: bool = false
 	for i in FIELD_COUNT:
 		if _used[i] == 0:
@@ -140,6 +152,8 @@ func advance(dt: float) -> void:
 
 ## Hide everything at once (scenario reload).
 func clear() -> void:
+	breaks.clear()
+	_crack = -1
 	for i in FIELD_COUNT:
 		_used[i] = 0
 		_cursor[i] = 0
@@ -278,9 +292,18 @@ static func stone_tint(like: Color) -> Color:
 	return Color(t.r * k, t.g * k, t.b * k, like.a)
 
 
-## Ground / wall residue. kind: a TILE key. Fades over the last 45 % of its life.
+## Ground / wall residue. kind: a TILE key. A "crater" opens the paving itself where it can (GroundBreak) and is a flat mark elsewhere. Fades over the last 45 % of its life.
 func mark(kind: String, pos: Vector3, radius: float, life: float, normal: Vector3 = Vector3.UP, tint: Color = DUST_TINT,
 		alpha: float = 1.0, glow_life: float = 0.0, grow: float = 0.0, yaw: float = INF, delay: float = 0.0) -> void:
+	if kind == "crater" and normal == Vector3.UP and breaks.rip(pos, radius / CRATER):
+		if _crack >= 0 and _crack_now == now and _crack_at == pos:
+			_mm[MARK].set_instance_custom_data(_crack, Color(-9.0, 0.0, 0.0, 0.0))      # the cracks that came with it lie on the slabs now
+			_crack = -1
+		return
+	if kind == "crack":
+		_crack = _cursor[MARK]
+		_crack_at = pos
+		_crack_now = now
 	var t: float = float(int(TILE[kind]) + rng.randi() % 2)
 	var y: float = rng.randf() * TAU if yaw == INF else yaw
 	var lift: float = 0.012 + 0.010 * rng.randf()

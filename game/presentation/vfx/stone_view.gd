@@ -21,6 +21,7 @@ const FIND: float = 0.24
 @export var use_light: bool = true
 ## Where its contact shadow is drawn: the pool's (set when it enters the tree below a VfxPool), or null.
 var spots: StoneSpots = null
+var breaks: GroundBreak = null
 
 ## The light of fires near by, as BodyViews keeps it (see light()).
 var glow := NearGlow.new()
@@ -108,6 +109,8 @@ func set_radius(radius: float) -> void:
 	_radius *= k
 	_mesh_inst.scale *= k
 	_asleep = false
+	if k > 1.05 and breaks != null and is_instance_valid(breaks):
+		breaks.widen(position)       # a heave: more stone comes up through the same hole
 
 
 ## It lies among the rubble of a wall and is of use: see FIND.
@@ -309,6 +312,7 @@ func _enter_tree() -> void:
 	var pool := get_parent() as VfxPool
 	if pool != null:
 		spots = pool.fields.spots
+		breaks = pool.fields.breaks
 
 
 func _notification(what: int) -> void:

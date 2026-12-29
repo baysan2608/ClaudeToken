@@ -188,9 +188,11 @@ func _break_ground() -> void:
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
 	var fwd: Vector3 = xf.basis.z.normalized()
+	var opened: bool = f.breaks.trench(xf.origin, right, _width)
 	for k in 3:
 		var p: Vector3 = xf.origin + right * _width * (k - 1) * 0.33
-		f.mark("crack", p, 0.62, 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.18)
+		if not opened:
+			f.mark("crack", p, 0.62, 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.18)
 		f.chip_burst(VfxFields.CLOD, p + fwd * _thick * 0.4, Vector3.UP + fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
 		f.chip_burst(VfxFields.CLOD, p - fwd * _thick * 0.4, Vector3.UP - fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
 	_base_dust(1.1)

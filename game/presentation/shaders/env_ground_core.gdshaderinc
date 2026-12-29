@@ -5,6 +5,8 @@
 //   ENV_TIER 2: 5 reads (colour, detail, light, tone, inlay), relief and highlight
 //   ENV_TIER 1: 4 reads, no relief       ENV_TIER 0: 3 reads, no relief, no large-scale tone
 //   ENV_WET   : standing water; + 1 read of the wall panorama for lamp reflections (tiers 1 and 2)
+//   ENV_SLAB  : a piece of this paving torn loose (ground_slab*.gdshader): it looks as the floor did where it came from
+// Where the paving was torn open (GroundBreak) the floor shows a hole with depth, marched in a small height field; nothing is spent while none is open.
 #include "env_common.gdshaderinc"
 #if ENV_TIER == 2
 #define ENV_GLOSS
@@ -49,11 +51,20 @@ varying vec3 v_world;
 varying mediump vec4 v_fog;
 varying mediump vec3 v_lamp;
 
+const float SLAB = 0.060;            // m, thickness of the paving; as GroundBreak.THICK
+#ifndef ENV_SLAB
+#include "env_ground_pits.gdshaderinc"
+#else
+#include "ground_slab_shape.gdshaderinc"
+#endif
+
+#ifndef ENV_SLAB
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_fog = env_fog(v_world, INV_VIEW_MATRIX[3].xyz);
 	v_lamp = lamp_color * env_flicker(TIME);
 }
+#endif
 
 // Four-point star: signed distance (metres, > 0 inside) to the edge, and which half of its point we are on (+-1).
 vec2 star4(vec2 p, float tip, float waist) {
@@ -64,8 +75,57 @@ vec2 star4(vec2 p, float tip, float waist) {
 	return vec2(((q.x - tip) * e.y - q.y * e.x) / -length(e), side);
 }
 
+float ground_grain(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f *= f * (3.0 - 2.0 * f);
+	vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(mod(i, 289.0), vec2(1.0, 57.0))) * 43758.5453);
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
+// The broken edge of the paving and what lies under it, `y` m below the surface: stone, its bed of pale sand, dark earth with pebbles in it.
+// `fine`: 1 close by, 0 where a pebble is smaller than a pixel. (No mediump in the arguments here and in the pits: the engine's SPIR-V reader stumbles.)
+vec3 ground_cut(vec2 at, float y, float fine) {
+	vec2 q = at + vec2(y, -y) * 0.35;
+	mediump float lumps = ground_grain(q * 13.0);
+	mediump float grit = mix(0.5, ground_grain(q * 71.0), fine);
+	mediump float pebble = smoothstep(0.76, 0.84, mix(0.4, ground_grain(q * 30.0 + 5.0), fine));
+	mediump float under = smoothstep(-0.135, -0.078, y);         // 0 earth, 1 sand
+	mediump vec3 earth = mix(vec3(0.052, 0.043, 0.035), vec3(0.172, 0.150, 0.120), under) * (0.50 + 0.60 * lumps + 0.50 * grit);
+	earth = mix(earth, mean_color * (0.24 + 0.36 * grit), pebble * mix(0.60, 0.25, under));
+	mediump float chip = smoothstep(0.42, 0.58, mix(0.5, ground_grain(q * 31.0 + 9.0), fine));       // fresh stone, darker where it broke deeper
+	mediump vec3 stone = mean_color * (0.40 + 0.22 * lumps + 0.26 * grit + 0.20 * chip) * (0.78 + 0.22 * smoothstep(-SLAB, -SLAB * 0.4, y));
+	return mix(earth, stone, smoothstep(-SLAB - 0.003, -SLAB + 0.003, y));
+}
+
 void fragment() {
+#ifdef ENV_SLAB
+	vec2 p = v_rest;
+	mediump float hole = 1.0 - smoothstep(0.35, 0.65, v_face);      // 0 on the face people walked on
+	mediump vec3 cut_a = hole > 0.0 ? ground_cut(p + vec2(v_deep, -v_deep) * 0.7, max(v_deep, 0.004 - SLAB), 1.0 - smoothstep(3.0, 9.0, length(VERTEX))) : vec3(0.0);
+	mediump vec3 cut_n = normalize(v_wn);
+	if (hole > 0.0) cut_n = normalize(cut_n + 0.55 * vec3(ground_grain((p + v_deep) * 37.0) - 0.5, ground_grain((p - v_deep) * 41.0 + 3.0) - 0.5, ground_grain((p + v_deep) * 43.0 + 7.0) - 0.5));
+	mediump float cut_occ = mix(0.45, 1.0, smoothstep(-0.02, 0.10, v_world.y));
+	mediump float cut_key = 1.0;
+#else
 	vec2 p = v_world.xz;
+	mediump float hole = 0.0;
+	mediump vec3 cut_a = vec3(0.0);
+	vec3 cut_n = vec3(0.0, 1.0, 0.0);
+	float cut_occ = 1.0;
+	float cut_key = 1.0;
+	for (int i = 0; i < pits; i++) {
+		vec2 far = p - pit_at[i].xy;
+		if (pit_at[i].w > 0.004 && dot(far, far) < pit_way[i].w && abs(v_world.y) < 0.05) {
+			vec3 hit = vec3(0.0);     // x, depth, z
+			if (pit_look(i, p, normalize(v_world - INV_VIEW_MATRIX[3].xyz), hit, cut_n, cut_occ, cut_key)) {
+				hole = smoothstep(0.0, 0.35, pit_at[i].w);
+				cut_a = ground_cut(hit.xz, hit.y, 1.0 - smoothstep(3.0, 9.0, length(VERTEX)));
+				break;
+			}
+		}
+	}
+#endif
 	vec2 uv = p / tile_m;
 	vec2 muv = p / (map_half * 2.0) + 0.5;
 	mediump vec4 c = texture(color_tex, uv);
@@ -92,6 +152,9 @@ void fragment() {
 #endif
 	mediump float occ = mix(c.a, 1.0, min(0.25 + 0.25 * wetness + 0.6 * ease, 1.0));
 	mediump float damp = max(lm.a, 0.45 * wetness);
+#ifdef ENV_SLAB
+	damp = max(damp, 0.80 * wetness);                       // the water has run off, the stone is dark with it
+#endif
 #ifdef ENV_WET
 	// water finds the joints and the low slabs first (the hollows of the colour map's alpha); it ends in a crisp line with a darker damp rim outside it
 	mediump float level = stand + (1.0 - c.a) * 0.34 * (1.0 - 0.5 * ease);
@@ -183,11 +246,25 @@ void fragment() {
 		v_key = rise.x * rise.y;
 	}
 	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
-	mediump vec3 n = vec3(nxy.x, nz, -nxy.y);
+#ifdef ENV_SLAB
+	mediump vec3 up = normalize(v_wn);
+	mediump vec3 east = normalize(vec3(1.0, 0.0, 0.0) - up * up.x);
+	mediump vec3 n = normalize(mix(east * nxy.x + up * nz + cross(up, east) * nxy.y, cut_n, hole));
+#else
+	mediump vec3 n = mix(vec3(nxy.x, nz, -nxy.y), cut_n, hole);
+#endif
+	if (hole > 0.0) {
+		cut_a *= mix(1.0, 0.52, wetness);
+		a = mix(a, cut_a, hole);
+		occ = mix(occ, cut_occ, hole);
+		v_key *= mix(1.0, cut_key, hole);
+		cov *= 1.0 - hole;
+	}
 #if ENV_TIER == 2
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 	v_gloss = (0.030 + 0.02 * damp) * (1.0 - 0.80 * wetness);      // the veiled storm sun leaves a sheen, not a glare that could pass for ice
 	v_gloss = mix(v_gloss, 0.085 * (1.0 - 0.7 * wetness), cov.g * (0.20 + 0.80 * worn));
+	v_gloss *= 1.0 - hole;
 	ROUGHNESS = clamp(mix(rough, 0.80 - 0.18 * scuff - 0.14 * cov.g * worn, set) - 0.42 * damp, 0.14, 1.0);
 #else
 	ROUGHNESS = 1.0;
@@ -206,7 +283,7 @@ void fragment() {
 		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
 		mediump float f = 1.0 - clamp(v.y, 0.0, 1.0);
 		f = mix(0.03 + 0.42 * f * f * f + 0.55 * f * f * f * f * f * f, 0.10 + 0.90 * f * f * sqrt(f), film);
-		f *= mix(0.40, 0.80, film) * mix(0.6, 1.0, smoothstep(0.3, 0.9, body + set + film)) * (0.35 + 0.65 * lm.r);
+		f *= (1.0 - hole) * mix(0.40, 0.80, film) * mix(0.6, 1.0, smoothstep(0.3, 0.9, body + set + film)) * (0.35 + 0.65 * lm.r);
 		vec3 r = vec3(-v.x + (c.r - 0.45) * 0.10 + nxy.x * 0.25, v.y, -v.z + (c.b - 0.40) * 0.10 - nxy.y * 0.25);
 		vec2 far = (sign(r.xz) * wall_dist - p) / (r.xz + sign(r.xz) * 1e-4);
 		float hit = min(far.x, far.y);
