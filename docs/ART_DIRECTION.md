@@ -71,6 +71,18 @@ layer (chips, droplets, embers, dust) and a residue (scorch, wet patch, crack) t
 Quiet, thin, high-contrast; text at least 15 pt equivalent on iPhone. One accent colour at a time (the active element). Numbers only where
 they help a decision. Original geometric element glyphs. Respects safe areas and thumbs: nothing important under the palms.
 
+- **Elements are matter.** An element is a stone of its own stuff (cut sandstone, deep water, crusted lava, pale mist) with its sign in bone
+  white on it. The chosen one is in full light with a bone-white ring and drifts slowly; the others are half dark. Shape first, light
+  second, colour last.
+- **Nothing in a fight has a box.** What must be read lies on one dark shade that fades out on all four sides; what belongs together
+  shares one. A gauge is a channel cut into that shade, its fill lit along the upper third. A gauge that has nothing to say is not there.
+- **Panels are slate, what matters is bronze.** Very low grain, never enough to touch a letter; edges are a rounded strip of bronze lit
+  from the upper left. Brushed bronze is for the one main button and the chosen segment, nothing else.
+- **Faces are the fighters' own**, taken from the characters in the game, on their element's dark tint. Not met yet: a silhouette.
+- **One hand for all type**: Quarter Court for names, buttons and numbers, Quarter Text for sentences.
+- **Movement has a place it comes from**: a page folds about the bronze rule, the pause slab out of the pause button, the controls in from
+  the edge under the thumb. 0.05 to 0.25 s, never in the way of a finger, none with reduced motion.
+
 ## Mobile budget (iPhone 12 / A14 class at 60 fps)
 | Per frame, quality 2 (`tools/scripts/capture.sh ... ` prints `[stats]`) | Budget |
 |---|---|

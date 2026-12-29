@@ -549,7 +549,7 @@ func last_words_rects() -> Array[Rect2]:
 	var u := _u
 	var full := get_viewport_rect().size
 	var x := _sr.position.x + 2.0 * u
-	var room := minf(full.x * WINNER_X - full.y * WINNER_HALF - x, 46.0 * u)
+	var room := minf(full.x * WINNER_X - full.y * WINNER_HALF - x - 1.0 * u, 46.0 * u)
 	var f := UiStyle.body_font(true)
 	var fs := _fs(WORDS_MM)
 	var y := 0.0

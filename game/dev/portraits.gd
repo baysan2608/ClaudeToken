@@ -26,7 +26,7 @@ func _run() -> void:
 	view.own_world_3d = true
 	view.transparent_bg = true
 	view.msaa_3d = Viewport.MSAA_4X
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED      # only the last frames of each are drawn
 	root.add_child(view)
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
@@ -99,9 +99,11 @@ func _take(view: SubViewport, cam: Camera3D, id: String) -> Image:
 	at += Vector3(0, -LOOK_DOWN + 0.10, 0) * tall
 	var back := FRAME_M * tall * 0.5 / tan(deg_to_rad(FOV) * 0.5)
 	cam.look_at_from_position(at + Vector3(0, 0, 1).rotated(Vector3.UP, TURN) * back + Vector3(0, 0.07, 0), at, Vector3.UP)
-	for f in 3:
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	for f in 4:
 		await process_frame
 	await RenderingServer.frame_post_draw
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var shot := view.get_texture().get_image()
 	shot.convert(Image.FORMAT_RGBA8)
 	fighter.queue_free()

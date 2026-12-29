@@ -256,3 +256,22 @@ Drawn only; no rule, input or number of the simulation changed. Numbers from `ga
 | F13 | Vane's trousers were carved columns | the cloth round each shin has a spring of its own and streams behind it; up to 4 cm closer to the leg in front | Vane's run before and after |
 | F14 | The shadow of the clothes hung still | it is cast by the same swing | test |
 | F15 | Pieces of a wall that broke beside a column or a court wall lay up to 27 cm inside it (13 of 72 by more than 5 cm) | their real corners are held out of every stone of the court, also when a neighbour pushes one that sleeps | 0 of 96; test, 10 places |
+
+## Interface
+
+Drawn only; no size in millimetres, no thumb arc and no order of pages changed. `game/ui/`, art by `tools/ui/`.
+
+| # | What was wrong | Now | Seen or measured |
+|---|---|---|---|
+| U1 | Element buttons were coloured outlines, the chosen one a flat disc with a dark sign | four stones of their own matter (sandstone, water, crusted lava, mist), sign always bone white with a small bevel; chosen in full light with a bone-white ring and a slow drift, the others half dark | the same stones lie in the technique dial and the medallion |
+| U2 | Gauges, names and captions stood on grey boxes with hard ends | one dark shade, feathered on all four sides; the rival's name, bars and rounds share one. Bars lit along the upper third in a recessed channel | morning sky and storm |
+| U3 | The balance bars were there all the time | they come while balance is not full and stay 1.2 s | test |
+| U4 | CANCEL covered the time to beat ("GOLD 14") | the words move left while it is up; on an iPhone SE, where both do not fit, the clock stays | test |
+| U5 | The last lines lay over the winner's legs | a column beside the winner, away from the card | test, five screens |
+| U6 | The player's answer jumped sideways when the controls came | it stands in its lane from the first frame | test, three screens, both hands |
+| U7 | Controls popped up, gauges came only after "Fight" | both come in from the screen's edge in the same frame, 0.7 s before the fight, in 0.25 s, and go in 0.12 s. The rival's gauges stand where the word stands and follow it | test |
+| U8 | Rivals had grey paper busts | portraits of the fighters themselves | `game/dev/portraits.gd` |
+| U9 | Panels were flat gradients with a thin line | slate with a rounded bronze fillet; brushed bronze for the main button and the chosen segment | same fills, so the same contrast; one draw call each instead of up to six |
+| U10 | Sentences were set in the engine's own type | Quarter Text, 82 and 102 thick at 952 to the em, small letters as tall as before, up to 7 % narrower | no line of the game grows; test |
+| U11 | Pages, segments and switches changed at once; some presses made two sounds | leaf 0.09 + 0.15 s, slab 0.20 / 0.12 s, press 0.05 / 0.14 s, slide 0.12 s; one sound and one light haptic each | test |
+| U12 | TRAINING PATH's icon on an iPhone SE was smaller than its neighbours' and its word set back | one box for every icon of the rail | |

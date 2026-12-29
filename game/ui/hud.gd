@@ -879,11 +879,17 @@ func _trial_strip(r: Rect2, a: float) -> void:
 	var y := r.position.y + 2.0 * u
 	MatchArt.medal(self, q.medal, Vector2(r.position.x + 2.0 * u, y), 1.9 * u, a)
 	var fs := _fs(3.3)
-	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, Color(UiStyle.INK, a))
+	var clock := UiStyle.display_font(true, 0)
+	UiStyle.text(self, clock, Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, Color(UiStyle.INK, a))
 	var cs := _fs(TEXT_MM)
 	var right := _clear_of_cancel(r.end.x - 0.4 * u, r)
 	var limit := "%s %d" % [String(q.medal).to_upper(), int(q.limit)] if q.limit > 0.0 else "BRONZE"
-	UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(r.position.x, y + cs * 0.35), limit, cs, Color(col.lightened(0.15), a), HORIZONTAL_ALIGNMENT_RIGHT, right - r.position.x)
+	# Where the smallest phone leaves no room for both, the clock stays and the words come back with the finger's lift.
+	var f := UiStyle.display_font(true, 1)
+	var free := right - f.get_string_size(limit, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x - (r.position.x + 5.6 * u + clock.get_string_size("%.1f" % trial_info.time, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var la := a * clampf(1.0 + free / (0.8 * u), 0.0, 1.0)
+	if la > 0.0:
+		UiStyle.text(self, f, Vector2(r.position.x, y + cs * 0.35), limit, cs, Color(col.lightened(0.15), la), HORIZONTAL_ALIGNMENT_RIGHT, right - r.position.x)
 	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, r.size.x - 0.8 * u, 0.7 * u), q.left, 0.0, col, a)
 
 
