@@ -98,7 +98,7 @@ Drawn screenshot runs sometimes ended with signal 11 between the title and the f
 (`AudioServer::_mix_step`) copies a player's volumes from a block that the main thread has replaced and, two of its frames later, freed. Shown
 with core files and in an empty project, by holding the mix thread there for 0.3 s. While a tool has drawing switched off a frame takes about a
 millisecond, so a mix thread that waits for a core is overtaken. `AudioDirector._process` already waited for the mix without a display; now it does
-so whenever drawing is off. Before: 3 crashes in 20 starts. After: being counted.
+so whenever drawing is off. Before: 3 crashes in 19 starts, two at once, tiers 0 and 2. After: none in 40.
 On a device frames are drawn at 60 Hz: the mix thread, which iOS runs at real-time priority, would have to stand still for over 16 ms between two
 instructions. Not impossible, but not expected.
 
