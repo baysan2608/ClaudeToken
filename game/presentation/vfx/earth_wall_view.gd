@@ -72,11 +72,14 @@ func set_rise(t01: float) -> void:
 func set_damage(t01: float) -> void:
 	t01 = clampf(t01, 0.0, 1.0)
 	if not is_equal_approx(t01, _damage):
+		var struck: bool = t01 > _damage + 0.05
 		_damage = t01
 		_mat.set_shader_parameter("u_damage", _damage)
 		if _damage > 0.0:
 			_use_pieces(true)
 			_open_cracks()
+			if struck and dust and is_inside_tree() and _rise > 0.5:
+				_crumble()
 
 
 ## Size of the whole sculpt, which is about a unit box.
@@ -99,7 +102,7 @@ func pose_pieces(place: PackedVector4Array, turn: PackedVector4Array) -> void:
 	var size: Vector3 = piece_scale()
 	place.resize(WallDebris.MAX)
 	turn.resize(WallDebris.MAX)
-	var gap: float = 0.006 + 0.030 * _damage
+	var gap: float = 0.007 + 0.040 * _damage
 	for i in int(p.count):
 		var c: Vector3 = p.centre[i]
 		var t: float = clampf((_rise - float(p.late[i]) * 0.35) / 0.65, 0.0, 1.0)
@@ -119,6 +122,19 @@ func _open_cracks() -> void:
 	_mat.set_shader_parameter("u_turn", _turn)
 
 
+## What falls out of the cracks as they open: grit and a breath of dust, from the borders of a few pieces.
+func _crumble() -> void:
+	var f: VfxFields = fields()
+	var turned: Basis = pieces_basis()
+	var out: Vector3 = global_basis.z.normalized()
+	for k in 5:
+		var i: int = (k * 5 + int(_damage * 10.0)) % int(VfxMesh.pieces("wall_pieces").count)
+		var at: Vector3 = turned * Vector3(_where[i].x, _where[i].y, _where[i].z) + global_position
+		for side: float in [-1.0, 1.0]:
+			f.chip_burst(VfxFields.STONE, at + out * side * _thick * 0.45, out * side + Vector3.UP * 0.3, 2.0, 1.1, 0.032, VfxFields.ROCK_TINT, global_position.y, 0.8)
+	f.dust_burst(global_position + turned * Vector3(_where[2].x, 0.25, _where[2].z) + out * _thick * 0.5, out, 0.3)
+
+
 func _use_pieces(on: bool) -> void:
 	if on == _pieces:
 		return
@@ -129,6 +145,7 @@ func _use_pieces(on: bool) -> void:
 		_mat.set_shader_parameter("u_scale", piece_scale())
 		_mat.set_shader_parameter("u_centre", WallDebris.centres(p))
 		_mat.set_shader_parameter("u_open", 0.0)
+		_mat.set_shader_parameter("crack_tex", VfxTextures.tex("wall_cracks"))
 	else:
 		_mi.mesh = VfxMesh.shape("wall_0")
 	_mi.scale = Vector3.ONE if on else piece_scale()

@@ -1,7 +1,7 @@
 class_name VfxTextures
 extends RefCounted
 ## Textures shared by every VFX shader, cached in static variables and loaded lazily on first use:
-##   tex(name)       baked maps in vfx/tex/ (regenerate with vfx/bake/bake_textures.py, bake_rocks.py)
+##   tex(name)       baked maps in vfx/tex/ (regenerate with vfx/bake/bake_textures.py, bake_rocks.py, break_shapes.py)
 ##   noise_volume(), noise_2d()   small noises generated in code
 ##
 ## Call VfxTextures.warm() once during loading to move the (~0.3 s) generation cost
@@ -11,7 +11,7 @@ const VOLUME_SIZE: int = 32
 const NOISE2D_SIZE: int = 128
 
 const TEX_DIR: String = "res://presentation/vfx/tex/"
-const BAKED: Array[String] = ["lava_crust", "rock_detail", "water_flow", "ice_detail", "puff", "marks", "rock_atlas", "wall_atlas"]
+const BAKED: Array[String] = ["lava_crust", "rock_detail", "water_flow", "ice_detail", "puff", "marks", "rock_atlas", "wall_atlas", "wall_cracks"]
 
 static var _baked: Dictionary = {}
 static var _volume: ImageTexture3D = null

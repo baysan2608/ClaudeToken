@@ -11,12 +11,16 @@ extends VfxEffect
 ##   sink()                          they go into the ground now (BodyViews, when there is too much of it)
 ##
 ## Each piece is a small rigid body: eight corners of its own against the ground (friction, a little bounce), a soft push against its neighbours,
-## round legs and loose stones. After SETTLE_S all sleep and cost nothing until somebody walks in. Stone is one draw through stone.gdshader,
+## round legs and loose stones. Once it has lost its swing it tips over onto the nearest face it can lie on (VfxMesh.pieces().rest), so none
+## is left standing on an edge. After SETTLE_S all sleep and cost nothing until somebody walks in. Stone is one draw through stone.gdshader,
 ## with place and turn per piece as uniform arrays; ice is one MultiMesh.
 
 const MAX: int = 24                     # the shader's arrays
 const G: float = 11.5
 const SETTLE_S: float = 2.4             # s: everything lies by then
+const TIP: float = 34.0                 # rad/s2 with which it tips onto its face
+const TIP_MAX: float = 5.5              # rad/s
+const TIP_AT := Vector2(0.45, 1.25)     # s after which it does, if it is slow; if it is not
 const STAY_S: float = 20.0              # s until it goes into the ground by itself
 const SINK_S: float = 1.5
 const CRUMBLE_S: float = 0.40           # s on the ground (or thrice that in the air) in which a piece loses its edges to dust and chips
@@ -57,6 +61,10 @@ var _loose := PackedFloat32Array()      # s since it broke off or was kicked: it
 var _still := PackedFloat32Array()      # s it has hardly moved
 var _floor := PackedFloat32Array()      # ground under it, from the node
 var _sunk := PackedFloat32Array()       # m it was in the ground to begin with
+var _down := PackedVector3Array()       # the way that points down when it lies as it is about to, in its own frame; ZERO: it still rolls
+var _tip := PackedFloat32Array()        # rad/s
+var _rest: Array[PackedVector3Array] = []
+var _hull: Array[PackedVector3Array] = []
 var _asked := PackedVector3Array()      # where the ground was asked for
 var _where := PackedVector4Array()
 var _turn := PackedVector4Array()
@@ -161,7 +169,7 @@ func take_rock(at: Vector3, radius: float, off: Vector3, seed_value: int = 0) ->
 
 
 func take_ice(at: Vector3, size: float, vel: Vector3, seed_value: int = 0) -> void:
-	var rng: RandomNumberGenerator = _begin("ice", "", at, Vector3.ONE)
+	var rng: RandomNumberGenerator = _begin("ice", "ice_piece", at, Vector3.ONE)
 	rng.seed = seed_value * 17 + 3
 	_ice.set_shader_parameter("seed", float(absi(seed_value) % 53) * 0.19)
 	vel = vel.limit_length(9.0) * 0.22
@@ -172,6 +180,16 @@ func take_ice(at: Vector3, size: float, vel: Vector3, seed_value: int = 0) -> vo
 		for c in 8:
 			var q: Vector3 = VfxMesh.CORNERS[c]
 			_corner[i * 8 + c] = Vector3(q.x * thick * 0.06, q.y * long * 0.42, q.z * thick * 0.055)
+		var s := Vector3(thick, long, thick)
+		var one: Dictionary = VfxMesh.pieces("ice_piece")
+		var hull: PackedVector3Array = one.hull[0].duplicate()
+		for k in hull.size():
+			hull[k] *= s
+		_hull[i] = hull
+		var ways: PackedVector3Array = one.rest[0].duplicate()
+		for k in ways.size():
+			ways[k] = (ways[k] / s).normalized()
+		_rest[i] = ways
 		var p := Vector3(rng.randfn(), rng.randfn() * 0.5 + 0.4, rng.randfn()) * size * 0.35
 		_put(i, p, Quaternion(Vector3(rng.randfn(), 0.01, rng.randfn()).normalized(), rng.randf_range(0.6, 1.9)), rng)
 		_left_to[i] = _left[i]
@@ -193,24 +211,32 @@ func _begin(what: String, shape_name: String, at: Vector3, size: Vector3) -> Ran
 	_mi.visible = what != "ice"
 	_many.visible = what == "ice"
 	_reach = 3.4 if what == "wall" else 4.0
-	var p: Dictionary = VfxMesh.pieces(shape_name) if shape_name != "" else {}
-	_n = p.count if shape_name != "" else ICE_COUNT
-	for a: PackedVector3Array in [_pos, _was, _vel, _spin, _half, _asked]:
+	var p: Dictionary = VfxMesh.pieces(shape_name)
+	_n = p.count if what != "ice" else ICE_COUNT
+	for a: PackedVector3Array in [_pos, _was, _vel, _spin, _half, _asked, _down]:
 		a.resize(_n)
-	for a: PackedFloat32Array in [_left, _left_to, _worn, _loose, _still, _floor, _sunk]:
+	for a: PackedFloat32Array in [_left, _left_to, _worn, _loose, _still, _floor, _sunk, _tip]:
 		a.resize(_n)
 	_rot.resize(_n)
 	_rot_was.resize(_n)
 	_corner.resize(_n * 8)
-	if shape_name != "":
+	_rest.assign(p.rest)
+	_rest.resize(_n)
+	_hull.resize(_n)
+	if what != "ice":
 		_mi.mesh = p.mesh
 		_mat.set_shader_parameter("atlas_tex", VfxTextures.tex("wall_atlas" if what == "wall" else "rock_atlas"))
 		_mat.set_shader_parameter("u_scale", size)
 		_mat.set_shader_parameter("u_open", 0.0)
 		_mat.set_shader_parameter("u_rubble", 0.0)
 		_mat.set_shader_parameter("u_centre", centres(p))
+		_mat.set_shader_parameter("crack_tex", VfxTextures.tex("wall_cracks") if what == "wall" else null)
 		for i in _n:
 			_half[i] = p.half[i] * size
+			var h: PackedVector3Array = p.hull[i].duplicate()
+			for k in h.size():
+				h[k] *= size
+			_hull[i] = h
 		for k in _corner.size():
 			_corner[k] = p.corners[k] * size
 	_where.fill(Vector4.ZERO)
@@ -242,6 +268,7 @@ func _put(i: int, p: Vector3, q: Quaternion, rng: RandomNumberGenerator) -> void
 	_sunk[i] = 0.0
 	_floor[i] = 0.0
 	_asked[i] = Vector3.INF
+	_down[i] = Vector3.ZERO
 
 
 ## The light of fires near by (BodyViews, item by item with the loose stones).
@@ -335,7 +362,9 @@ func _feet(world: CombatWorld) -> void:
 					_vel[i].y += 0.5
 					_spin[i] += Vector3.UP.cross(way) * 2.5
 			_still[i] = 0.0
-			_loose[i] = minf(_loose[i], SETTLE_S * 0.6)
+			if pace > 0.3:
+				_down[i] = Vector3.ZERO
+				_loose[i] = minf(_loose[i], 0.2)
 			awake = true
 			_due = true
 
@@ -346,8 +375,7 @@ func _step(world: CombatWorld) -> void:
 	var map: ArenaMap = world.arena
 	_open = smoothstep(0.0, 0.35, age)
 	awake = false
-	if age < SETTLE_S * 0.75:
-		_apart(world)
+	_apart(world)
 	for i in _n:
 		if _still[i] > 0.2:
 			continue
@@ -359,6 +387,9 @@ func _step(world: CombatWorld) -> void:
 		_left[i] = left
 		if _asked[i].distance_squared_to(_pos[i]) > 0.005:
 			_ground(map, i)
+		if _down[i] != Vector3.ZERO:
+			_tip_over(i, left)
+			continue
 		var half: Vector3 = _half[i] * left
 		var inert := Vector3(3.0 / (half.y * half.y + half.z * half.z), 3.0 / (half.x * half.x + half.z * half.z), 3.0 / (half.x * half.x + half.y * half.y))
 		var ground: float = _floor[i] - _sunk[i] - BED
@@ -367,6 +398,7 @@ func _step(world: CombatWorld) -> void:
 		var w: Vector3 = _spin[i]
 		var q: Quaternion = _rot[i]
 		var far: float = half.length()
+		var on: int = 0
 		for sub in 2:
 			v.y -= G * h
 			p += v * h
@@ -377,7 +409,7 @@ func _step(world: CombatWorld) -> void:
 				continue
 			var b := Basis(q)
 			var deep: float = 0.0
-			var on: int = 0
+			on = 0
 			for c in 8:
 				var r: Vector3 = b * (_corner[i * 8 + c] * left)
 				var low: float = ground - p.y - r.y
@@ -411,13 +443,58 @@ func _step(world: CombatWorld) -> void:
 		_vel[i] = v
 		_spin[i] = w
 		_rot[i] = q
-		if v.length_squared() + w.length_squared() * 0.012 < 0.016 + 0.05 * tired:
-			_still[i] += dt
-			if _still[i] > 0.2:
-				_vel[i] = Vector3.ZERO
-				_spin[i] = Vector3.ZERO
-		else:
-			_still[i] = 0.0
+		if on > 0 and (_loose[i] > TIP_AT.y or _loose[i] > TIP_AT.x and v.length_squared() + w.length_squared() * 0.02 < 0.35):
+			var low: Vector3 = Vector3.DOWN * Basis(q)
+			var best: float = -INF
+			for way: Vector3 in _rest[i]:
+				if way.dot(low) > best:
+					best = way.dot(low)
+					_down[i] = way
+			_tip[i] = minf(w.length() * 0.6, 2.0)
+
+
+## The last of its way: over the corner it stands on, faster and faster, onto its face.
+func _tip_over(i: int, left: float) -> void:
+	var dt: float = Sim.DT
+	_worn[i] += dt * 0.67
+	var b := Basis(_rot[i])
+	var way: Vector3 = b * _down[i]
+	var angle: float = way.angle_to(Vector3.DOWN)
+	var on: Vector3 = _lowest(i, b) * left
+	if angle > 0.002:
+		_tip[i] = minf(_tip[i] + TIP * dt, TIP_MAX)
+		var axis: Vector3 = way.cross(Vector3.DOWN)
+		axis = axis.normalized() if axis.length_squared() > 1e-8 else b.x
+		var turn := Quaternion(axis, minf(angle, _tip[i] * dt))
+		_rot[i] = (turn * _rot[i]).normalized()
+		var moved: Vector3 = on - turn * on
+		_pos[i] += Vector3(moved.x, 0.0, moved.z)
+		on = _lowest(i, Basis(_rot[i])) * left
+	else:
+		_still[i] += dt
+	_vel[i] *= 0.82
+	_spin[i] = Vector3.ZERO
+	_pos[i] += Vector3(_vel[i].x, 0.0, _vel[i].z) * dt
+	var y: float = _floor[i] - _sunk[i] - BED - on.y
+	_pos[i].y = move_toward(_pos[i].y, y, 1.8 * dt) if _pos[i].y > y else lerpf(_pos[i].y, y, 0.5)
+	if absf(_pos[i].y - y) > 0.002 or left > _left_to[i] + 0.001 or _vel[i].length_squared() > 0.001:
+		_still[i] = 0.0
+	if _still[i] > 0.0:
+		_still[i] = 1.0
+		_pos[i].y = y
+
+
+## The corner that is lowest, from its centre, in the world, for the whole size of the piece.
+func _lowest(i: int, b: Basis) -> Vector3:
+	var down: Vector3 = Vector3.DOWN * b
+	var best: float = -INF
+	var at := Vector3.ZERO
+	for p in _hull[i]:
+		var d: float = p.dot(down)
+		if d > best:
+			best = d
+			at = p
+	return b * at
 
 
 ## Pieces lie beside each other and not in each other, and loose stones lie free.
@@ -432,11 +509,12 @@ func _apart(world: CombatWorld) -> void:
 			var d := Vector3(_pos[i].x - at.x, 0.0, _pos[i].z - at.z)
 			var free: float = b.radius * 1.25 + (_half[i].x + _half[i].z) * 0.45 * _left[i]
 			var l: float = d.length()
-			if l < free and l > 0.01 and _pos[i].y < at.y + b.radius * 1.6:
+			if _still[i] <= 0.2 and l < free - 0.004 and l > 0.01 and _pos[i].y < at.y + b.radius * 1.6:
 				_pos[i] += d / l * minf((free - l) * 0.25, 0.03)
 				_vel[i] += d / l * 0.12
 				_still[i] = 0.0
-	var tight: float = 0.42 * smoothstep(0.06, 0.4, age)
+	var tight: float = (0.42 if kind == "wall" else 0.55) * smoothstep(0.06, 0.4, age)
+	var firm: float = 0.11 if kind == "wall" else 0.2
 	for i in _n:
 		if _left[i] <= 0.0:
 			continue
@@ -449,9 +527,9 @@ func _apart(world: CombatWorld) -> void:
 			if l2 >= need * need or l2 < 1e-4 or _left[k] <= 0.0 or (_still[i] > 0.2 and _still[k] > 0.2):
 				continue
 			var l: float = sqrt(l2)
-			var push := Vector3(d.x, d.y * 0.35, d.z) / l * ((need - l) * 0.11)
-			_pos[i] -= push
-			_pos[k] += push
+			var push := Vector3(d.x, d.y * 0.35, d.z) / l * ((need - l) * firm)
+			_pos[i] -= push if _down[i] == Vector3.ZERO else Vector3(push.x, 0.0, push.z)          # what lies on its face stays down there
+			_pos[k] += push if _down[k] == Vector3.ZERO else Vector3(push.x, 0.0, push.z)
 			pi = _pos[i]
 
 
@@ -499,4 +577,4 @@ func _send(alpha: float = 1.0, down: float = 0.0) -> void:
 	_mat.set_shader_parameter("u_place", _where)
 	_mat.set_shader_parameter("u_turn", _turn)
 	_mat.set_shader_parameter("u_open", _open)
-	_mat.set_shader_parameter("u_rubble", _open if kind == "wall" else 0.0)
+	_mat.set_shader_parameter("u_rubble", _open if kind == "wall" else 0.8 * _open)

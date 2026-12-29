@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_third_wall()
 	_walked_through()
 	_others()
+	_lies_well()
 	print("force: %d checks, %d failed" % [_checks, _fails])
 	print("%d passed" % (_checks - _fails))
 	quit(1 if _fails > 0 else 0)
@@ -98,7 +99,7 @@ func _shapes() -> void:
 		var p: Dictionary = VfxMesh.pieces(nm)
 		_check(p.count <= WallDebris.MAX and p.count >= 6, "%s: %d pieces fit the shader's arrays" % [nm, p.count])
 		var tris: int = (p.mesh as Mesh).surface_get_array_index_len(0) / 3
-		_check(tris < 3000, "%s: %d triangles" % [nm, tris])
+		_check(tris < 2800, "%s: %d triangles" % [nm, tris])
 		# closed: every edge is run through once each way
 		var a: Array = (p.mesh as Mesh).surface_get_arrays(0)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -309,6 +310,59 @@ func _walked_through() -> void:
 	s.step(120)
 	_check(not d.awake, "then it lies still again")
 	s.end()
+
+
+## Nothing stands on an edge or a tip: the centre of mass of what sleeps lies over what it touches the floor with.
+func _lies_well() -> void:
+	for kind: String in ["wall", "rock", "ice"]:
+		var all := 0
+		var well := 0
+		var high := 0.0
+		for k in 8:
+			var where := Vector3(-3.0 + k * 0.5, 0, -3.0 + 0.3 * k)
+			var s := Stage.new(self, where)
+			var d: WallDebris
+			if kind == "wall":
+				var b := s.wall(where + Vector3(0, 0, -1.3))
+				s.step(2)
+				s.strike(b)
+				s.breaks()
+				d = s.debris()[0]
+				s.step(160)
+			else:
+				d = WallDebris.new()
+				s.host.add_child(d)
+				d.on_acquire()
+				if kind == "rock":
+					d.take_rock(Vector3(1.5, 0.8, 0), 0.28, Vector3(0, 0.2, -1), k * 37 + 1)
+				else:
+					d.take_ice(Vector3(1.5, 0.8, 0), 0.4, Vector3(0, 0, 9), k * 37 + 1)
+				for i in 160:
+					s.w.step(s.intents)
+					d.tick(s.w)
+			_check(not d.awake, "%s %d: all of it sleeps" % [kind, k])
+			for i in d._n:
+				if d._left[i] <= 0.0:
+					continue
+				all += 1
+				var low := INF
+				var at := PackedVector3Array()
+				for p in d._hull[i]:
+					var q: Vector3 = Basis(d._rot[i]) * p * d._left[i]
+					at.append(q)
+					low = minf(low, q.y)
+				high = maxf(high, absf(d._pos[i].y + low - d._floor[i] + WallDebris.BED + d._sunk[i]))
+				var foot := PackedVector2Array()
+				for q in at:
+					if q.y < low + 0.02:
+						foot.append(Vector2(q.x, q.z))
+				foot = Geometry2D.convex_hull(foot)
+				if foot.size() > 3 and Geometry2D.is_point_in_polygon(Vector2.ZERO, foot):
+					well += 1
+			s.end()
+		_check(well >= all * 0.9, "%s: pieces lie on a face (%d of %d)" % [kind, well, all])
+		_check(high < 0.01, "%s: on the floor, not over it (%.3f m)" % [kind, high])
+		print("%s: %d of %d pieces lie on a face" % [kind, well, all])
 
 
 func _others() -> void:

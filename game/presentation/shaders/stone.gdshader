@@ -9,6 +9,7 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D atlas_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D crust_tex : filter_linear_mipmap, repeat_enable;    // R relief, G cover order, B plate tone, A streaks
+uniform sampler2D crack_tex : hint_default_white, filter_linear_mipmap, repeat_disable;     // a wall in pieces: m / 0.1 to the nearest crack (break_shapes.py)
 uniform vec3 tint : source_color = vec3(0.43, 0.39, 0.337);
 uniform vec3 dust_tint : source_color = vec3(0.70, 0.62, 0.50);
 uniform float u_seed = 0.0;
@@ -111,11 +112,12 @@ vec4 crust_tri(vec3 p, vec3 w) {
 void fragment() {
 	vec4 at = mix(texture(atlas_tex, UV), vec4(0.5, 0.5, 0.92, 0.56), v_fresh);
 	float tile = u_wall > 0.5 ? 6.5 : 7.5;
+	tile = mix(tile, u_scale.x < 0.9 ? 12.0 * u_scale.x : 6.5, v_fresh);         // a broken face of a small stone: grain of the same size in the hand
 	vec4 det = texture(detail_tex, UV * tile + u_seed * 0.17);
 	vec4 fine = texture(detail_tex, UV.yx * tile * 3.3 + u_seed * 0.29);         // second octave: holds up when the stone is near the camera
 	float soft = smoothstep(0.08, 0.95, u_melt);
 	vec2 nb = (at.rg * 2.0 - 1.0) * (1.0 - soft * 0.92);
-	vec2 nd = ((det.rg * 2.0 - 1.0) * 0.62 + (fine.gr * 2.0 - 1.0) * 0.45) * (1.0 - soft);
+	vec2 nd = ((det.rg * 2.0 - 1.0) * (0.62 + 0.55 * v_fresh) + (fine.gr * 2.0 - 1.0) * (0.45 + 0.35 * v_fresh)) * (1.0 - soft);
 	vec3 nt = normalize(vec3(nb + nd, 1.0));
 	vec3 n = normalize(TANGENT * nt.x + BINORMAL * nt.y * -1.0 + NORMAL * nt.z);
 	float ao = mix(at.b, 1.0, soft);
@@ -133,13 +135,29 @@ void fragment() {
 	float up = (INV_VIEW_MATRIX * vec4(n, 0.0)).y;
 	float dust = smoothstep(0.35, 0.95, up) * u_dust * (0.45 + 0.75 * cav) * (1.0 - edge * 0.5);
 	alb = mix(alb, dust_tint * 0.80, clamp(dust, 0.0, 0.75));
-	alb *= mix(1.0, mix(0.22, 1.10, u_open), v_fresh);
+	float chip = 0.0;
+	if (u_wall > 1.5) {
+		// Where it broke: bare stone in its own uneven grain, no two facets quite of one tone.
+		float grain = texture(detail_tex, UV * 2.3 + 0.41).b;
+		alb *= mix(1.0, (0.80 + 0.40 * grain) * mix(0.22, 1.12, u_open), v_fresh);
+		// Where a crack runs through the old skin its edges have crumbled: pale, uneven, widest where it was struck hardest. The crack itself is
+		// the gap between the pieces, a hair wider here than the corners of the mesh have it.
+		float far = texture(crack_tex, UV).r * 0.10;
+		float torn = smoothstep(0.30, 0.75, texture(detail_tex, UV * 3.1 + u_seed * 0.23).b * 0.6 + patches * 0.4);
+		float wide = u_damage * (0.004 + 0.034 * torn);
+		chip = (1.0 - smoothstep(wide * 0.75, wide + 0.002, far)) * (1.0 - v_fresh) * step(0.001, u_damage);
+		alb = mix(alb, tint * vec3(1.22, 1.16, 1.06) * tone * (0.62 + 0.5 * fine.b), chip * 0.75);
+		float gap = u_damage * (0.0025 + 0.0045 * det.a) * (1.0 - u_open);
+		alb *= 1.0 - 0.93 * (1.0 - smoothstep(gap * 0.6, gap + 0.0015, far)) * (1.0 - v_fresh) * step(0.001, u_damage);
+		alb *= mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.05, far), u_damage * (1.0 - u_open) * (1.0 - v_fresh));
+		n = normalize(mix(n, vfx_bump(VERTEX, n, min(far / max(wide, 0.004), 1.0), 0.014), chip * 0.8));
+	}
 	alb = mix(alb, vec3(dot(alb, vec3(0.3, 0.5, 0.2))) * vec3(0.72, 0.69, 0.66), u_rubble * 0.7);
 	alb = mix(alb, alb * 1.35 + dust_tint * 0.10, u_find);
-	float rough = mix(0.93, 0.78, edge);
-	if (u_damage > 0.0) {
+	float rough = mix(0.93, 0.78, edge * (1.0 - chip));
+	if (u_damage > 0.0 && u_wall < 1.5) {
 		float dk = smoothstep(1.0 - u_damage * 0.26, 1.05 - u_damage * 0.26, texture(crust_tex, UV * 1.6 + 0.2).g);
-		alb = mix(alb, vec3(0.018, 0.016, 0.014), dk * 0.92 * (1.0 - u_open));
+		alb = mix(alb, vec3(0.018, 0.016, 0.014), dk * 0.92);
 	}
 	alb *= mix(1.0, 0.5, u_wet);
 	rough = mix(rough, 0.35, u_wet);

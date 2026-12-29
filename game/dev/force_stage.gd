@@ -1,6 +1,7 @@
 extends "res://tests/vfx/impact_stage.gd"
 ## Stills of what force does to things, simulated in the real courts: see tests/vfx/impact_stage.gd for the command line. Cues:
 ##   hurt         a guard wall struck once and twice, from the front
+##   struck       the same from behind: whole, struck once, struck twice
 ##   break        the blow that breaks it, from the side        breakplay   the same by the game's own camera
 ##   walk         the player walks through what is left
 ##   boulder      a heavy stone against a column (duel_tide)                splinters   a spear of ice against a wall
@@ -78,6 +79,18 @@ func _cue_hurt() -> Array:
 	w.wall_damage = 0.4
 	var f := g.player.forward()
 	return [[0.05], w.pos + f * 2.8 + f.cross(Vector3.UP) * 1.4 + Vector3.UP * 1.3, w.pos + Vector3.UP * 0.7]
+
+
+## Whole, struck once, struck twice; from behind it, where the sun falls on it.
+func _cue_struck() -> Array:
+	await _face_off(Vector3(0, 0, -3), 4.4)
+	var w: MatBody = await _wall(0.0)
+	var n := [0]
+	physics_frame.connect(func() -> void:
+		n[0] += 1
+		w.wall_damage = 0.0 if n[0] < 8 else (0.4 if n[0] < 40 else 0.8))
+	var f := g.player.forward()
+	return [[0.05, 0.3, 1.2], w.pos - f * 1.9 + f.cross(Vector3.UP) * 1.9 + Vector3.UP * 1.5, w.pos + Vector3.UP * 0.65]
 
 
 func _cue_break() -> Array:

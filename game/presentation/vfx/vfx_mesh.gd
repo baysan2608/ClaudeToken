@@ -10,9 +10,8 @@ const ROCK_VARIANTS: int = 4
 static var _shapes: Dictionary = {}
 static var _built: Dictionary = {}
 static var _hulls: Dictionary = {}
-
-
 static var _pieces: Dictionary = {}
+static var _told: Dictionary = {}          # what the bake wrote beside a mesh that comes in pieces
 
 
 ## A sculpted mesh by name: rock_0..3, wall_0, chip_0, ice_spear, ice_chunk, and wall_pieces, rock_pieces, ice_piece.
@@ -21,6 +20,8 @@ static func shape(shape_name: String) -> Mesh:
 		var scene: Node = (load(SHAPES_PATH) as PackedScene).instantiate()
 		for n in scene.find_children("*", "MeshInstance3D", true, false):
 			_shapes[String(n.name)] = (n as MeshInstance3D).mesh
+			if n.has_meta("extras"):
+				_told[String(n.name)] = n.get_meta("extras")
 		_shapes["wall_0"] = _weld_colors(_shapes["wall_0"])
 		scene.free()
 	return _shapes.get(shape_name)
@@ -31,12 +32,17 @@ const CORNERS: Array[Vector3] = [Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector
 	Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(-1, 1, 1), Vector3(1, 1, 1)]
 
 
-## A shape that comes in pieces (wall_pieces, rock_pieces; bake/break_shapes.py): {mesh, count, centre, half: PackedVector3Array per piece,
-## corners: eight per piece, from its centre, late: PackedFloat32Array, how late its slab of the wall rises}, all in the units of the shape.
+## A shape that comes in pieces (wall_pieces, rock_pieces, ice_piece; bake/break_shapes.py), in the units of the shape:
+##   mesh, count
+##   centre   PackedVector3Array: the centre of mass of every piece; half: half its size, corners: eight per piece, from its centre
+##   late     PackedFloat32Array: how late its slab of the wall rises
+##   rest     Array[PackedVector3Array]: the ways that point down when a piece lies on a face it does not tip from, the steadiest first
+##   hull     Array[PackedVector3Array]: all corners that can touch a floor, from its centre
 static func pieces(shape_name: String) -> Dictionary:
 	if _pieces.has(shape_name):
 		return _pieces[shape_name]
 	var mesh: Mesh = shape(shape_name)
+	var told: Dictionary = _told[shape_name]
 	var arr: Array = mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var of: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
@@ -50,10 +56,9 @@ static func pieces(shape_name: String) -> Dictionary:
 			late.resize(k + 1)
 		boxes[k] = AABB(v[i], Vector3.ZERO) if boxes[k] == AABB() else boxes[k].expand(v[i])
 		late[k] = col[i].r
-	var centre := PackedVector3Array()
+	var centre: PackedVector3Array = _vectors(told.at)
 	var half := PackedVector3Array()
 	for b in boxes:
-		centre.append(b.get_center())
 		half.append(b.size * 0.5)
 	var corners := PackedVector3Array()
 	corners.resize(boxes.size() * 8)
@@ -71,8 +76,26 @@ static func pieces(shape_name: String) -> Dictionary:
 	# The stored colours, normals and maps are kept, the coarser levels are not: pieces are moved one by one, and few vertices are left out.
 	var plain := ArrayMesh.new()
 	plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var out: Dictionary = {"mesh": plain, "count": boxes.size(), "centre": centre, "half": half, "corners": corners, "late": late}
+	var out: Dictionary = {"mesh": plain, "count": boxes.size(), "centre": centre, "half": half, "corners": corners, "late": late,
+		"rest": _dealt(told.rest, told.rests), "hull": _dealt(told.hull, told.hulls)}
 	_pieces[shape_name] = out
+	return out
+
+
+static func _vectors(flat: Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in range(0, flat.size(), 3):
+		out.append(Vector3(flat[i], flat[i + 1], flat[i + 2]))
+	return out
+
+
+static func _dealt(flat: Array, counts: Array) -> Array[PackedVector3Array]:
+	var all: PackedVector3Array = _vectors(flat)
+	var out: Array[PackedVector3Array] = []
+	var from: int = 0
+	for n: float in counts:
+		out.append(all.slice(from, from + int(n)))
+		from += int(n)
 	return out
 
 
