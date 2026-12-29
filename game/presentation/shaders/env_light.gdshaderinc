@@ -4,8 +4,15 @@
 varying mediump float v_gloss;
 #endif
 
+#ifdef ENV_SOFT_WALL
+varying mediump float v_key;            // how much of the key light comes over the boundary wall, set in fragment()
+#endif
+
 void light() {
 	mediump float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
+#ifdef ENV_SOFT_WALL
+	if (LIGHT_IS_DIRECTIONAL) nl *= v_key;
+#endif
 	mediump vec3 e = LIGHT_COLOR * (nl * 0.31831);
 	DIFFUSE_LIGHT += e;
 #ifdef ENV_GLOSS
