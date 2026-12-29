@@ -32,7 +32,7 @@ const COMPACT_MM := 65.0           # a screen lower than this has no room for a 
 ## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
 const STRIP := Color(0.045, 0.05, 0.06, 0.84)
 const PLATE_A := 0.70
-const SOFT_MM := 3.4               # how far the shade behind gauges and names takes to fade
+const SOFT_MM := 5.2               # how far the shade behind gauges and names takes to fade
 const BALANCE_S := 1.2             # the balance bar stays this long after it is full again
 const GAUGES_IN_S := 0.25          # gauges and controls come in together, from the edge of the screen ...
 const GAUGES_OUT_S := 0.12         # ... and go
@@ -696,7 +696,7 @@ func _top_shade(p: ActorState, a: float) -> void:
 	if world.get_actor(p.lock_target) != null:
 		r = _rival_r.merge(_strip_r) if _strip_r.has_area() else _rival_r
 	if r.has_area():
-		UiArt.shade(self, r.grow_individual(0.6 * _u, 0.4 * _u, 0.6 * _u, 0.4 * _u), PLATE_A * a, SOFT_MM * _u)
+		UiArt.shade(self, r.grow_individual(-0.4 * _u, 0.0, -0.4 * _u, -0.3 * _u), PLATE_A * a, SOFT_MM * _u)
 
 
 ## The balance bar is there only while it says something: not full, just full again, or named by the lesson.
@@ -720,7 +720,7 @@ func _vitals(p: ActorState, vr: Rect2, come: float) -> float:
 	var col := UiStyle.element_color(p.element)
 	var r := 4.7 * u
 	var c := o + Vector2(r, r)
-	UiArt.shade(self, vitals_plate(vr, u), VITALS_PLATE.a * a, SOFT_MM * u)
+	UiArt.shade(self, vitals_plate(vr, u).grow(-0.7 * u), VITALS_PLATE.a * a, SOFT_MM * u)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
 	UiArt.matter(self, p.element, c, r * 0.925, 0.86, a)
 	UiStyle.draw_glyph(self, p.element, c, r * 0.46, Color(UiStyle.INK, a), 0.5)

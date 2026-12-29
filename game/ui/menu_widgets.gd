@@ -340,6 +340,7 @@ static func icon(glyph: int) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	t.atlas = UiArt.ATLAS
 	t.region = UiArt.glyph_region(glyph)
+	t.margin = Rect2(UiArt.GLYPH_EDGE, UiArt.GLYPH_EDGE, UiArt.GLYPH_EDGE * 2.0, UiArt.GLYPH_EDGE * 2.0)
 	return t
 
 

@@ -1,16 +1,16 @@
 extends SceneTree
 ## Takes the rivals' portraits from the fighters themselves, in their own outfits and colours, and puts them into the first
 ## row of res://ui/art/match_atlas.png (MatchArt.portrait). Again after every change of a character:
-##   tools/scripts/godot.sh --render -s res://dev/portraits.gd        (then --import; `-- --sheet=<png>` also writes them large)
+##   tools/scripts/godot.sh --render --fixed-fps 60 -s res://dev/portraits.gd        (then --import; `-- --sheet=<png>` also writes them large)
 ## tools/ui/build_match_art.py draws the medals and signs of the same picture and leaves these alone.
 
 const CELL := 256
 const TAKE := 1024               # rendered at, before it is made small
 const FOV := 14.0
-const FRAME_M := 0.66            # height of the picture at the head: down to the chest
-const LOOK_DOWN := 0.105         # m from the head's joint down to the middle of the picture
+const FRAME_M := 0.58            # height of the picture at the head: down to the chest
+const LOOK_DOWN := 0.055         # m from the head's joint down to the middle of the picture
 const TURN := 0.52               # three-quarter view
-const SETTLE := 50               # frames until stance and cloth hang still
+const SETTLE := 150              # frames until stance and cloth hang still
 const EDGE := 0.955              # the circle they are cut to, of the cell
 
 
@@ -33,7 +33,7 @@ func _run() -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.70, 0.92)
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.38
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = env
 	view.add_child(world)
@@ -74,7 +74,7 @@ func _take(view: SubViewport, cam: Camera3D, id: String) -> Image:
 	fighter.snap(a)
 	var rim := MatchArt.rival_color(id)
 	var lamps: Array[Node] = []
-	for q: Array in [[Color(1.0, 0.86, 0.70), 1.45, Vector3(-34, -62, 0), true], [rim.lerp(Color.WHITE, 0.15), 3.0, Vector3(-14, 152, 0), false],
+	for q: Array in [[Color(1.0, 0.86, 0.70), 1.12, Vector3(-34, -62, 0), true], [rim.lerp(Color.WHITE, 0.15), 3.0, Vector3(-14, 152, 0), false],
 			[rim, 1.1, Vector3(-6, 104, 0), false]]:
 		var l := DirectionalLight3D.new()
 		l.light_color = q[0]
@@ -83,20 +83,23 @@ func _take(view: SubViewport, cam: Camera3D, id: String) -> Image:
 		l.shadow_enabled = q[3]
 		view.add_child(l)
 		lamps.append(l)
+	# The head as it is drawn, after the clip and everything that bends the figure on top of it.
+	var bones := fighter.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var head := -1
+	for b in bones.get_bone_count():
+		if head < 0 and bones.get_bone_name(b).to_lower().begins_with("head"):
+			head = b
+	var seen: Array[Transform3D] = [Transform3D.IDENTITY]
+	bones.skeleton_updated.connect(func() -> void: seen[0] = bones.global_transform * bones.get_bone_global_pose(head))
 	for f in SETTLE:
 		fighter.render(a, 1.0, 1.0 / 60.0)
 		await process_frame
-	var bones := fighter.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var at := Vector3.ZERO
-	var tall := 1.0
-	for b in bones.get_bone_count():
-		if bones.get_bone_name(b).to_lower().begins_with("head"):
-			var pose := bones.global_transform * bones.get_bone_global_pose(b)
-			at = pose.origin
-			tall = pose.basis.get_scale().y
-			break
+	fighter.process_mode = Node.PROCESS_MODE_DISABLED
+	await process_frame
+	var at := seen[0].origin
+	var tall := seen[0].basis.get_scale().y
 	print("%s: head at %s, scale %.3f" % [id, at, tall])
-	at += Vector3(0, -LOOK_DOWN + 0.10, 0) * tall
+	at += Vector3(0, -LOOK_DOWN, 0) * tall
 	var back := FRAME_M * tall * 0.5 / tan(deg_to_rad(FOV) * 0.5)
 	cam.look_at_from_position(at + Vector3(0, 0, 1).rotated(Vector3.UP, TURN) * back + Vector3(0, 0.07, 0), at, Vector3.UP)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS

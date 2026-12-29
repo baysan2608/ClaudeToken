@@ -216,4 +216,4 @@ func _draw_step(ci: CanvasItem, i: int, x: float, y: float, w: float, u: float, 
 		y += body.get_multiline_string_size(title(i), HORIZONTAL_ALIGNMENT_LEFT, tw, fs).y + 0.2 * u
 		var hf := UiStyle.body_font()
 		var hs := UiStyle.type_px(HINT_MM, u)
-		ci.draw_multiline_string(hf, Vector2(x, y + hf.get_ascent(hs)), hint(i), HORIZONTAL_ALIGNMENT_LEFT, w - (PAD.x * 2.0 + 4.0) * u, hs, -1, Color(UiStyle.INK, 0.55 if done else 0.92))
+		ci.draw_multiline_string(hf, Vector2(x, y + hf.get_ascent(hs)), hint(i), HORIZONTAL_ALIGNMENT_LEFT, Epilogue.balanced(hf, hint(i), hs, w - (PAD.x * 2.0 + 4.0) * u), hs, -1, Color(UiStyle.INK, 0.55 if done else 0.92))

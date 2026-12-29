@@ -372,6 +372,7 @@ func _stone(from: Vector3, speed: float, temp: float = Sim.AMBIENT_C) -> void:
 
 
 func _save(shot: String) -> void:
+	OS.low_processor_usage_mode = false      # the game saves power on a page that stands still: nothing is drawn then, and the wait below never ends
 	RenderingServer.render_loop_enabled = true
 	await process_frame
 	await process_frame

@@ -7,8 +7,9 @@ extends RefCounted
 const ATLAS := preload("res://ui/art/ui_atlas.png")
 const CELL := 160.0
 const COLS := 12
-## A glyph's unit circle inside its cell, as a fraction of the half cell.
-const GLYPH_FIT := 0.90
+## What is left of a glyph's cell all round. Its unit circle fills the rest: nothing next to it may come in with the
+## small mipmaps, whose texels are as wide as this.
+const GLYPH_EDGE := 8.0
 ## Radius of the drawn disc inside the DISC / DISH / KNOB regions, as a fraction of the half region (the rest is shadow).
 const DISC_R := 0.86
 const DISH_R := 0.80
@@ -43,19 +44,20 @@ const SHADE := Color(0.030, 0.035, 0.045)
 
 
 static func glyph_region(glyph: int) -> Rect2:
-	return Rect2((glyph % COLS) * CELL, (glyph / COLS) * CELL, CELL, CELL)
+	return Rect2((glyph % COLS) * CELL, (glyph / COLS) * CELL, CELL, CELL).grow(-GLYPH_EDGE)
 
 
 ## A glyph centred on `c` whose unit circle has radius `r`.
 static func glyph(ci: CanvasItem, id: int, c: Vector2, r: float, col: Color) -> void:
-	var h := r / GLYPH_FIT
-	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), glyph_region(id), col)
+	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), glyph_region(id), col)
 
 
-## A round region (DISC, RING, HALO...) scaled so that its `fit` radius lands on `r`.
+## A round region (DISC, RING, HALO...) scaled so that its `fit` radius lands on `r`. Its first rows are left out: the
+## strips stand right above.
 static func round_part(ci: CanvasItem, region: Rect2, c: Vector2, r: float, col: Color, fit: float = DISC_R) -> void:
 	var h := r / fit
-	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), region, col)
+	ci.draw_texture_rect_region(ATLAS, Rect2(c.x - h, c.y - h * 0.9375, h * 2.0, h * 1.9375),
+		region.grow_side(SIDE_TOP, -region.size.y / 32.0), col)
 
 
 static func part(ci: CanvasItem, region: Rect2, rect: Rect2, col: Color) -> void:

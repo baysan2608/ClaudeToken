@@ -20,7 +20,7 @@ static func glyph_region(g: int) -> Rect2:
 
 
 static func glyph(ci: CanvasItem, g: int, c: Vector2, r: float, col: Color) -> void:
-	var h := r / UiArt.GLYPH_FIT
+	var h := r / 0.90
 	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), glyph_region(g), col)
 
 

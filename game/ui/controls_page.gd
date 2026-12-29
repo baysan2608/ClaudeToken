@@ -313,8 +313,9 @@ class TouchDiagram extends Control:
 		for e in UiStyle.ELEMENT_COUNT:
 			var c2 := o + (layout.centers[TouchLayout.Id.ELEM_0 + e] - from) * k
 			var r2 := layout.radii[TouchLayout.Id.ELEM_0 + e] * k
-			UiArt.round_part(self, UiArt.KNOB, c2, r2, UiStyle.element_color(e))
-			UiArt.glyph(self, e, c2, r2 * 0.55, UiStyle.INK_DARK)
+			UiArt.round_part(self, UiArt.DISC, c2, r2, Color.WHITE)
+			UiArt.matter(self, e, c2, r2 * 0.90, 0.62)
+			UiStyle.draw_glyph(self, e, c2, r2 * 0.55, UiStyle.INK)
 
 	## The cluster, large, with a name beside each control on the open side. The controls on the outer edge carry theirs
 	## above and below (`stacked`) or, where height is short, on the outer side.
