@@ -639,6 +639,30 @@ func test_a_new_save_begins_with_the_night_in_the_storm() -> void:
 	g.progress.seen = had[2]
 
 
+## With hands that do as they are told: the camera goes to him for the second and the third wave, and is with the player whenever there is something to do.
+func test_the_first_night_shows_what_the_waves_do() -> void:
+	var skill := g.activity.demo_skill
+	g.activity.demo_skill = 0.8
+	await _play(Prologue.ID)
+	var shots := {}
+	var late := 0
+	var saw := {}
+	while _night() and saw.size() < 5000:
+		await physics_frame
+		var p: Prologue = g.activity.prologue
+		if p == null:
+			break
+		saw[saw.size()] = true
+		if g.cam._shot == "scene" and p.poured > 0:
+			shots[p.poured] = true
+		if p.poured > 0 and p.phase in ["flight", "melt"] and g.cam.in_shot():
+			late += 1
+	g.activity.demo_skill = skill
+	_must(shots.keys() == [2, 3], "the wave that lands and the one he stops are seen from where he stands (%s)" % [shots.keys()])
+	_must(late == 0, "the player's own camera whenever the hands are needed (%d ticks without)" % late)
+	_must(g.scenario_id != Prologue.ID, "and then it is over (%s)" % g.scenario_id)
+
+
 func test_the_ending_plays_once_by_itself() -> void:
 	g.progress.seen.clear()
 	await _beat_the_warden()

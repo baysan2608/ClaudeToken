@@ -342,7 +342,7 @@ func _process(dt: float) -> void:
 		if _toast_t > 0.0:
 			low = maxf(low, toast_rect().end.y)
 		touch.ghost_top = low + 0.8 * _u if low > 0.0 else 0.0
-		touch.ghost_veiled = lesson_info.active and (lesson_info.done or lesson_info.get("bare", false))      # the prologue is one button
+		touch.ghost_veiled = lesson_info.get("bare", false) or lesson_info.active and lesson_info.done      # the prologue is one button
 	_lay_ok = false
 	queue_redraw()
 

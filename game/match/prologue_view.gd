@@ -12,6 +12,11 @@ signal skipped
 const WIDE_S := 3.4
 const WIDE := {"eye": Vector3(-11.6, 1.05, 0.6), "look": Vector3(0.0, 1.5, 0.1), "eye_to": Vector3(-9.6, 0.9, 0.3), "look_to": Vector3(0.0, 1.45, 0.0), "fov": 40.0}
 const HIM_S := 3.0
+## While the hands have nothing to do: the wave that reaches him, seen from his side, and the one he stops, over his shoulder.
+## Eye and target from where he stands, metres; +z is towards the player.
+const LANDS := {"eye": Vector3(2.7, 0.95, 1.9), "look": Vector3(0.0, 0.95, 0.35), "eye_to": Vector3(2.4, 1.05, 1.5), "look_to": Vector3(0.0, 1.0, -0.2), "fov": 44.0, "secs": 1.9}
+const STOPS := {"eye": Vector3(-1.5, 1.75, -2.6), "look": Vector3(0.35, 0.75, 3.2), "eye_to": Vector3(-1.1, 1.6, -2.1), "look_to": Vector3(0.3, 0.9, 3.2), "fov": 46.0, "secs": 4.6}
+const CUT_AT := 0.12                # s after the pour: it has left the hands
 const ENTRANCE_AT := 0.25           # s into his shot
 const LINE_AT := 0.6
 const HURRY_AFTER := 1.0            # the press that led here does not end it
@@ -26,6 +31,7 @@ var _line := 0                      # 0 to come, 1 up, 2 gone
 var _shot := 0                      # 1 the court, 2 him, 3 the player's camera
 var _fx: Array = []
 var _gone := false
+var _cut := 0                       # the wave the camera has left the player for; 0: it is with them
 
 
 func _init(g: Game) -> void:
@@ -123,6 +129,8 @@ func advance(dt: float) -> void:
 		_his_entrance(t - WIDE_S)
 		if t >= WIDE_S + HIM_S:
 			_begin_fight()
+	if _shot == 3:
+		_go_and_look(_game.activity.prologue)
 
 
 func _his_entrance(at: float) -> void:
@@ -145,3 +153,16 @@ func _begin_fight() -> void:
 		_game.hud.match_hud.forget()
 	_line = 2
 	_game.cam.end_shot(0.9)
+
+
+## Between two stones the camera goes to him, and is back before the hands are needed.
+func _go_and_look(p: Prologue) -> void:
+	var away := p.phase == "wave" and p.t >= CUT_AT or p.phase in ["hurt", "up", "rest", "charge"]
+	if _cut == 0 and away and p.poured >= Prologue.LANDS and p.phase == "wave":
+		_cut = p.poured
+		var c := LANDS if _cut == Prologue.LANDS else STOPS
+		var at := _game.opponent.pos
+		_game.cam.play_scene(at + c.eye, at + c.look, c.fov, c.secs, at + c.eye_to, at + c.look_to)
+	elif _cut > 0 and not away and (p.phase != "down" or _game.settings.reduced_motion):       # the fall has a shot of its own
+		_cut = 0
+		_game.cam.end_shot(0.0, "scene")

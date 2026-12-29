@@ -2,7 +2,7 @@ class_name Prologue
 extends RefCounted
 ## The first minute of a new save: the storm over the Cistern, the Warden, and a player who knows one thing. He throws a
 ## stone, they catch it, it melts in their hands, they pour it. He goes over the first wave. The second catches him with the next stone
-## in his hands and puts him on his back. The third he stops in front of his feet by drawing the heat out of it, and his bolt puts
+## in his hands and throws him back off the platform. The third he stops in front of his feet by drawing the heat out of it, and his bolt puts
 ## them down.
 ##
 ## Pure rules, no scene tree: GameActivity asks for his intent and filters the player's once per tick, tests drive it the same
@@ -29,11 +29,12 @@ const DOWN_S := 3.8                # the player lies there
 const BOWS_AT := 1.3               # ... and he lowers his hands
 const SLOW_FLIGHT: Array[float] = [0.30, 0.48, 0.70]      # pace while a stone comes and nothing answers it yet: the first, second, third time
 const SLOW_MELT := 0.42            # ... and while the stone melts
-const SLOW_WAVE := 0.55            # ... and while he stops the wave
+const SLOW_HIT := 0.7              # ... and while the second wave is on its way
+const SLOW_WAVE := 0.55            # ... and while he stops the third
 
 const LANDS := 2                   # the wave that reaches him ...
 const STOPPED := 3                 # ... and the one he stops
-const UP_S := 0.45                 # on his feet again, a moment before he goes on
+const UP_S := 0.45                 # has caught himself, a moment before he goes on
 const DOWN_AT_MOST := 6.0
 
 var phase := "told"                # told, lift, flight, melt, guard, cool, wave, hurt, up, rest, charge, down, over
@@ -42,6 +43,7 @@ var total := 0.0
 var poured := 0                    # waves the player has sent
 var throws := 0
 var caught := false
+var missed := false                # his stone went by unanswered and lies there now
 
 var _stone := -1                   # the stone he has thrown last
 var _wave := -1
@@ -99,8 +101,8 @@ func pace(p: ActorState) -> float:
 		return SLOW_FLIGHT[mini(poured, SLOW_FLIGHT.size() - 1)]
 	if phase == "melt" and t < 0.75:
 		return SLOW_MELT
-	if phase == "wave" and poured >= STOPPED:
-		return SLOW_WAVE
+	if phase == "wave" and poured >= LANDS:
+		return SLOW_WAVE if poured >= STOPPED else SLOW_HIT
 	return 1.0
 
 
@@ -209,6 +211,7 @@ func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary],
 			"control_won":
 				if e.get("actor", -1) == p.id:
 					caught = true
+					missed = false
 					_enter("melt")
 			"transform":
 				if e.get("to", "") == "wave":
@@ -230,6 +233,7 @@ func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary],
 				_enter("flight")               # and with it the button is let go
 		"flight":
 			var b := w.get_body(_stone)
+			missed = missed or b != null and b.alive and b.controller < 0 and t > 0.4 and b.vel.length() < 1.5
 			var gone := b == null or not b.alive or p.chest().distance_to(b.pos) > 4.4 and b.vel.length() < 6.0
 			if t >= (LOST_S if gone else PATIENCE_S) and p.action == null:
 				_next(w, me, p)

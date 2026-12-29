@@ -127,8 +127,9 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
 ## The first ten minutes
 
 - **The night it began** (`game/match/prologue.gd`, `prologue_view.gd`): a new save opens on the Cistern in the storm, against the Warden, half a minute to fifty seconds of play that
-  is lost by design. Two shots and one line; then he throws a stone, the player catches it, it melts, they pour it. He goes over the first wave, the second puts him on his
-  back, the third he stops by drawing its heat, and his bolt ends it. Then the opening line and Footwork, as before.
+  is lost by design. Two shots and one line; then he throws a stone, the player catches it, it melts, they pour it. He goes over the first wave, the second throws
+  him back with the next stone still in his hands, the third he stops by drawing its heat, and his bolt ends it. The hands have nothing to do while the second and the third wave
+  run, so the camera goes to him for them (`PrologueView.LANDS`, `STOPS`) and is back before the next stone is in the air. Then the opening line and Footwork, as before.
   - It is the real simulation. Staged is only when he acts, that nothing but the technique answers, how slowly the picture runs while a stone is on its way, and the little
     health the player comes with. One button on the screen (`TaughtControls.ONE_BUTTON`), three lines, no gauges.
   - It ends whatever the hands do: nothing at all 26 s, held for good 52 s, tapped without end 29 s (`test_prologue.gd`; never above 75 s).

@@ -654,6 +654,8 @@ func lesson_info(g: Game) -> Dictionary:
 	var d := lesson.info()
 	if prologue != null:
 		d.merge({"next_id": "", "next_in": 0.0, "reading": true, "bare": true}, true)
+		if prologue.missed:
+			d.steps[0].text = "Pick up the stone"
 		return d
 	d["next_id"] = TrainingPath.next_after(g.progress, lesson.id) if lesson.done() else ""
 	d["next_in"] = _next_t

@@ -257,6 +257,8 @@ static func lesson_hint(lesson_id: String, step: int, text: String, device: Stri
 	if own.has(device):
 		return Pads.fill(own[device]) if device == "pad" else own[device]
 	text = _as_set(TAP_HINTS, key, own.get("any", text))
+	if lesson_id == Prologue.ID and device == "touch":
+		text = text.replace("the technique", "the button that glows")      # nobody knows its name yet
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])
