@@ -28,6 +28,8 @@ const RATE_MAX := 2.05
 var phase := 0.0
 var speed := 0.0
 var cycle_rate := 0.0
+var stride_k := 1.0                     # longer legs, longer steps (FighterBuild), and a longer or shorter way of walking (FighterStyle)
+var tempo := 1.0                        # pace of the stances
 var gait_w := 0.0                       # total weight of the gait clips
 var w := PackedFloat32Array()           # smoothed clip weights
 var _tw := PackedFloat32Array()         # targets
@@ -109,9 +111,9 @@ func update(dt: float, vel: Vector2, stance: int) -> void:
 			gait_w += x
 			stride += x * STRIDE[c]
 		elif _len[c] > 0.0:
-			_t[c] = fposmod(_t[c] + dt, _len[c])
+			_t[c] = fposmod(_t[c] + dt * tempo, _len[c])
 	if gait_w > 1e-3:
-		cycle_rate = clampf(speed * gait_w / stride, RATE_MIN, RATE_MAX)
+		cycle_rate = clampf(speed * gait_w / (stride * stride_k), RATE_MIN, RATE_MAX)
 		phase = fposmod(phase + cycle_rate * dt, 1.0)
 	else:
 		cycle_rate = 0.0

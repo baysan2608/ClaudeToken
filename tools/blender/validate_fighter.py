@@ -34,7 +34,10 @@ import fighter_preview as pv  # noqa: E402
 
 SKATE_LIMIT_CM = 1.5
 # Feet that are thrown, dragged or drawn under a falling body: reported, not limited (the runtime plants or frees them).
-DRAGGED = {"hit_heavy", "stagger", "knockdown", "knockdown_fwd", "getup_fwd", "victory", "defeat"}
+DRAGGED = {"hit_heavy", "stagger", "knockdown", "knockdown_fwd", "getup_fwd", "victory", "defeat",
+           "earth_kick", "water_sweep", "fire_kick", "air_kick", "fire_cross", "air_palm",      # turn on the ball of the standing foot
+           "evade_l", "evade_r", "evade_back", "evade_fwd",                                     # authored against the ground they cover
+           "victory_player", "victory_tide", "victory_ember", "victory_vane", "victory_warden"}
 
 SHEET_POSES = [
     ("rest", None), ("idle", 0), ("stance_earth", 0), ("stance_water", 0), ("stance_fire", 0), ("stance_air", 0),
