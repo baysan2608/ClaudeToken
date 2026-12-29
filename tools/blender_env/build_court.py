@@ -11,7 +11,7 @@ Outputs, with <name> = court_lab, court_cistern or court_kiln:
   game/assets/textures/<name>_walls.png     the four walls as the water mirrors them, one row of 128 px each (north, east, south, west),
                                             u = -16..16 m, 0..5.2 m high: R under open sky, G sunlit, B lamps, A coverage
 The Kiln Yard is only seen at night: there the "sun bounce" pass, channel G everywhere, holds the light of the kiln mouths instead.
-The floor inlay is drawn by build_inlay.py; what grows and lies about (<name>_scatter.tscn) is laid out by scatter.py on the same maps.
+The floor inlay is drawn by build_inlay.py; what grows and lies about (<name>_scatter.tres) is laid out by scatter.py on the same maps.
 Vertex colours: R sky visibility, G sun bounce x 2, B lamp light, A per-piece tone. UV2.x: sway or foam weight, UV2.y: position across running water (-1..1).
 """
 import json
@@ -344,7 +344,7 @@ def floor_maps(A, name, floor):
             q = box_d(s["min"][0], s["max"][0], s["min"][2], s["max"][2]); step = np.where(q > 0.02, np.minimum(step, q), step)
     foot = np.minimum.reduce([np.maximum(edge, 0), ds, step])
     nook = np.exp(-(np.hypot(hs - np.abs(X), hs - np.abs(Z)) / 3.5) ** 2)
-    c *= 1.06 * (0.90 + 0.20 * mid)[..., None] * (0.93 + 0.14 * big)[..., None] * (0.97 + 0.07 * wear)[..., None]
+    c *= 1.04 * (0.90 + 0.20 * mid)[..., None] * (0.93 + 0.14 * big)[..., None] * (0.97 + 0.03 * wear)[..., None]
     dirt = np.maximum(smooth(1.15, 0.0, foot + (mid - 0.5) * 1.3), 0.6 * smooth(0.45, 0.0, dp + (mid - 0.5) * 0.8))
     c = c * lerp(np.ones(3), np.array([0.60, 0.575, 0.545]), (dirt * (1 - 0.6 * wear))[..., None])
     if A["id"] != "kiln":

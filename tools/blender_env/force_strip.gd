@@ -26,6 +26,7 @@ func _initialize() -> void:
 	root.msaa_3d = Viewport.MSAA_4X
 	root.add_child(_view)
 	root.add_child(_cam)
+	ArenaView._veiled = true      # no fade-in over the first pictures
 	_view.theme = _s[1]
 	_view.build(ArenaMap.make(_s[0]), int(a[2]) if a.size() > 2 else 2)
 	_cam.near = 0.05

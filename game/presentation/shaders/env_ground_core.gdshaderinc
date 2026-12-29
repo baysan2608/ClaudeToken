@@ -127,7 +127,7 @@ void fragment() {
 #if ENV_TIER >= 1
 	// bronze: kept bright where feet go (the tone map is lighter there), brown and a little green where they do not
 	mediump float worn = smoothstep(0.44, 0.60, tn.g + (c.g - 0.36) * 0.45);
-	mediump vec3 metal = mix(mix(vec3(0.112, 0.084, 0.052), vec3(0.088, 0.110, 0.082), smoothstep(0.30, 0.55, c.b) * 0.55), vec3(0.330, 0.222, 0.098), worn * 0.85) * (0.62 + 0.80 * c.g);
+	mediump vec3 metal = mix(mix(vec3(0.138, 0.102, 0.062), vec3(0.106, 0.126, 0.094), smoothstep(0.30, 0.55, c.b) * 0.55), vec3(0.330, 0.222, 0.098), worn * 0.85) * (0.62 + 0.80 * c.g);
 #else
 	mediump vec3 metal = vec3(0.225, 0.152, 0.070) * grain;
 #endif

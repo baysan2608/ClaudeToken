@@ -1,4 +1,4 @@
-"""What grows in the joints and lies about where nobody walks: writes game/assets/environment/<court>_scatter.tscn.
+"""What grows in the joints and lies about where nobody walks: writes game/assets/environment/<court>_scatter.tres, a MultiMesh for each kind as its metadata.
 
 Called by build_court.py from floor_maps(), so `--maps-only` lays it out again from the last bake. Every kind is one MultiMesh (one draw): positions
 come from density maps over the floor, light from the floor's own bake, as instance colours. ArenaView._build_scatter gives each kind its mesh and
@@ -82,14 +82,12 @@ def lay(name, A, light, valid, height, foot, kerb, wear, big, damp, sources=()):
 
 def write(name, items):
     kinds = list(dict.fromkeys(k for k, _ in items))
-    t = ["[gd_scene format=3]\n", "; written by tools/blender_env/scatter.py; do not edit\n"]
+    t = ["[gd_resource type=\"Resource\" format=3]\n", "; written by tools/blender_env/scatter.py; do not edit\n"]
     for k in kinds:
         a = np.concatenate([v for q, v in items if q == k])
         t.append('[sub_resource type="MultiMesh" id="%s"]\ntransform_format = 1\nuse_colors = true\ninstance_count = %d\nbuffer = PackedFloat32Array(%s)\n' % (
             k, len(a) // 16, ", ".join(("%.4f" % v).rstrip("0").rstrip(".") if abs(v) >= 5e-5 else "0" for v in a)))
-    t.append('[node name="Scatter" type="Node3D"]\n')
-    for k in kinds:
-        t.append('[node name="%s" type="MultiMeshInstance3D" parent="."]\ncast_shadow = 0\nmultimesh = SubResource("%s")\n' % (k, k))
-    p = os.path.join(ROOT, "game", "assets", "environment", name + "_scatter.tscn")
+    t.append("[resource]\n" + "\n".join('metadata/%s = SubResource("%s")' % (k, k) for k in kinds) + "\n")
+    p = os.path.join(ROOT, "game", "assets", "environment", name + "_scatter.tres")
     open(p, "w").write("\n".join(t))
     print("  %-28s %s  %d KB" % (os.path.basename(p), {k: sum(q == k for q, _ in items) for k in kinds}, os.path.getsize(p) // 1024))

@@ -92,6 +92,8 @@ const SURFACES := {
 	"glaze": ["stone", "dressed", 2.0, {"tide": -1.0, "tone_range": 0.55, "streaks": 0.0, "relief": 0.3, "tint": Color(0.30, 0.46, 0.50)}],
 	"iron": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "relief": 0.6, "tint": Color(0.80, 0.78, 0.80)}],
 	"rust": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.60, "streaks": 0.0, "relief": 0.8, "tint": Color(1.30, 0.94, 0.76)}],
+	"sherd": ["stone", "yard", 4.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "tint": Color(0.90, 0.62, 0.50)}],      # broken pots, spilled slip
+	"slip": ["stone", "yard", 4.0, {"tide": -1.0, "tone_range": 0.16, "streaks": 0.0, "tint": Color(0.98, 0.92, 0.86)}],
 	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
 	# weathered boards and the split ends of firewood; brick under lime, the band of wall that dark clothes are seen against
 	"oak": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.25, "tint": Color(1.44, 1.60, 1.84)}],
@@ -150,7 +152,7 @@ const FADE_OUT := 0.40
 const SCATTER := {
 	"tuft": ["leaves", {}], "weed": ["leaves", {}], "moss": ["leaves", {"tint": Color(0.80, 0.82, 0.76), "variety": 0.25, "variants": 2.0}],
 	"leaf": ["leaves", {"variety": 0.125, "loose": 1.0}], "flake": ["leaves", {"variety": 0.125, "loose": 0.7}],
-	"chip": ["paving", {}], "shard": ["clay", {}], "spill": ["clay", {}]}
+	"chip": ["paving", {}], "shard": ["sherd", {}], "spill": ["slip", {}]}
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
 
@@ -167,6 +169,7 @@ var _rotor: Node3D
 var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
 var _scatter: Array[MultiMeshInstance3D] = []
+var _laid: Resource              # where it all lies, kept in memory for as long as the court stands
 var _wheel := false              # the rotor is a water wheel (turns about z) instead of a wind vane
 var _look := {}                  # entry of LOOKS
 var _covers: Array[AABB] = []   # the pieces that may fade
@@ -175,7 +178,6 @@ var _cover_mats: Array[ShaderMaterial] = []      # the materials of those pieces
 var _sent_a := Vector4.ZERO
 var _sent_b := Vector4.ZERO
 static var _split := {}          # "<court>/<mesh>" -> [mesh without the cover, mesh of the cover]: cutting takes some ms, once a session
-static var _laid := {}           # what lies about, by court (PackedScene)
 static var _litter := {}         # meshes of what lies about, by kind
 static var _shaders := {}        # every shader used so far; keeps the tiers of this session compiled
 static var current_light := "dusk"   # the theme of the court built last, for whoever stands in it (FighterView)
@@ -447,6 +449,7 @@ func _clear() -> void:
 	_mats.clear()
 	_drift.clear()
 	_scatter.clear()
+	_laid = null
 	_covers.clear()
 	_gone.clear()
 	_cover_mats.clear()
@@ -922,15 +925,18 @@ func _build_smoke(spots: Array[Node3D]) -> void:
 
 ## What grows in the joints and lies about where nobody walks (tools/blender_env/scatter.py): one MultiMesh, one draw, for each kind.
 func _build_scatter(nm: String) -> void:
-	var path := ENV_DIR + nm + "_scatter.tscn"
+	var path := ENV_DIR + nm + "_scatter.tres"
 	if not ResourceLoader.exists(path):
 		return
-	if not _laid.has(nm):      # kept: reading it takes longer than building the court
-		_laid[nm] = load(path)
-	var all: Node3D = (_laid[nm] as PackedScene).instantiate()
+	_laid = load(path)
+	var all := Node3D.new()
+	all.name = "Scatter"
 	var h := arena.half_size + 1.0
-	for mi: MultiMeshInstance3D in all.get_children():
-		var kind := String(mi.name)
+	for kind: String in _laid.get_meta_list():
+		var mi := MultiMeshInstance3D.new()
+		mi.name = kind
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.multimesh = _laid.get_meta(kind)
 		var look: Array = SCATTER[kind]
 		mi.multimesh.mesh = _scatter_mesh(kind)
 		if look[0] == "leaves":
@@ -940,6 +946,7 @@ func _build_scatter(nm: String) -> void:
 		else:
 			mi.material_override = _surface(look[0])
 		mi.custom_aabb = AABB(Vector3(-h, -0.5, -h), Vector3(h * 2.0, 2.5, h * 2.0))
+		all.add_child(mi)
 		_scatter.append(mi)
 	add_child(all)
 
