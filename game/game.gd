@@ -545,7 +545,7 @@ func _apply_quality(playing: bool = false) -> void:
 	Engine.max_fps = 30 if _q_half else 0
 	arena_view.set_quality(quality)
 	cam.edges = edges if quality >= 1 else Viewport.MSAA_DISABLED
-	cam.soft_lens = quality >= 1
+	cam.soft_lens = quality >= 1 and not "--lens=0" in OS.get_cmdline_user_args()      # that switch: what does the lens cost here (docs/PERF.md)?
 	vp.msaa_3d = cam.edges
 
 
@@ -1284,6 +1284,9 @@ func _process(dt: float) -> void:
 	var threat: Variant = _threat_pos()
 	_place_camera()
 	cam.soft_scene = activity.epilogue != null
+	cam.water_about = player.element == Sim.Element.WATER or opponent != null and opponent.element == Sim.Element.WATER
+	if capture != null and (capture.fixed or capture.orbit != ""):
+		cam.soft_lens = false       # the picture is taken from elsewhere: nothing there is at the staged shot's distance
 	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
 	if title:
 		if title.live and opponent:

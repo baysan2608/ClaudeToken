@@ -490,6 +490,50 @@ func test_a_soft_background_only_while_nobody_can_act() -> void:
 	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
 
 
+## Water has no depth, so the lens smears it: half the blur where somebody bends it, and the same through the whole shot.
+func test_the_lens_goes_easy_on_water() -> void:
+	g.quality = 2
+	var much := {}
+	for id: String in ["duel_mason", "duel_tide"]:
+		await _title()
+		await _play(id)
+		await _until(func() -> bool: return g.cam.cam.attributes != null, 200)
+		var a := g.cam.cam.attributes as CameraAttributesPractical
+		if not _must(a != null, id + ": a soft entrance"):
+			return
+		much[id] = a.dof_blur_amount
+		g.player.element = Sim.Element.WATER
+		await _frames(2)
+		_must(is_equal_approx(a.dof_blur_amount, much[id]), id + ": no change within the shot")
+	_must(is_equal_approx(much.duel_tide, much.duel_mason * CameraRig.SOFT_NEAR_WATER), "Tide's is the milder one: %s" % much)
+
+
+## capture.sh --cam=... puts the lens somewhere else: the staged shot's distance means nothing there.
+func test_a_placed_camera_is_never_soft() -> void:
+	for how: String in ["fixed", "orbit"]:
+		g.quality = 2
+		await _title()
+		var c := CaptureTools.new()
+		if how == "fixed":
+			c.fixed = true
+			c._p = PackedFloat64Array([0, 3, 9, 0, 1, 0])
+		else:
+			c.orbit = "opponent"
+			c._p = PackedFloat64Array([2.2, 1.4, 0])
+		g.capture = c
+		await _play("duel_mason")
+		var shots := 0
+		for i in 60:
+			shots += int(g.cam.in_shot())
+			if not _must(g.cam.cam.attributes == null and root.msaa_3d == g.cam.edges and root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED, how + ": sharp during the entrance"):
+				break
+			await process_frame
+		_must(shots > 30, how + ": the entrance did run")
+		g.capture = null
+	g._apply_quality()
+	_must(g.cam.soft_lens, "back to the staged lens")
+
+
 func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	await _play("duel_mason")
 	g.quality = 2

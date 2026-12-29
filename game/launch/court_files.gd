@@ -6,6 +6,10 @@ extends Node
 
 const AT_ONCE := 4                       # the picture on the screen comes first
 
+## Not without a renderer: the stand-in the engine draws with then hands out meshes and materials without a lock (its RID_Owner is not the
+## thread-safe one, those of the real renderers are), and one made here and one there at the same moment showed up as a leak in 1 of 6 test runs.
+static var threads := DisplayServer.get_name() != "headless"
+
 signal arrived
 
 ## The court being fetched or held, "arena/theme", or "".
@@ -75,6 +79,9 @@ func _process(_dt: float) -> void:
 		var f: String = _wait.pop_front()
 		if ResourceLoader.has_cached(f):
 			_held.append(ResourceLoader.get_cached_ref(f))
+		elif not threads:
+			_held.append(load(f))
+			break                        # one a frame
 		elif ResourceLoader.load_threaded_request(f) == OK:
 			_open.append(f)
 	if _wait.is_empty() and _open.is_empty():

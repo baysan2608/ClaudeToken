@@ -72,6 +72,7 @@ const SOFT_FROM := 1.0             # m behind the subject
 const SOFT_OVER := 9.0             # m until it is as soft as it gets
 const SOFT := 0.08                 # at SOFT_LINES of height: the engine counts in pixels, a sharper screen gets as much more
 const SOFT_LINES := 592.0
+const SOFT_NEAR_WATER := 0.5       # ... of that much where water flies: it leaves no depth, so the lens takes it for the wall behind and smears it
 const SOFT_OFF := 0.2              # s to let go of it when the player takes the view back
 
 var arena: ArenaMap:
@@ -94,6 +95,7 @@ var watched: ActorState        # whose falls it follows; left empty, the player 
 
 var soft_lens := false         # may staged shots blur the background? (Game: not at the lowest tier)
 var soft_scene := false        # ... authored shots too (the ending); others may run while somebody acts
+var water_about := false       # a shot that begins now shows somebody who bends water (SOFT_NEAR_WATER)
 var edges := Viewport.MSAA_DISABLED   # samples per pixel of the running game: a soft shot does without (see _focus)
 
 var cam: Camera3D
@@ -154,6 +156,11 @@ var _scene: Array[Vector3] = []  # scene: eye and target at the start, eye and t
 var _scene_fov := 40.0
 var _orbit_centre := Vector3.ZERO
 var _soft := 0.0               # how much the background is blurred now
+var _soft_full := SOFT         # ... and at most in this shot
+var _staged := false           # a shot with a subject is running
+var _cut_frames := 0           # --cuts: frames still to be timed after a cut, when the last one came, the longest so far (ms)
+var _cut_at := 0
+var _cut_worst := 0.0
 var _pose := Transform3D.IDENTITY
 var _pose_at := Vector3.ZERO
 var _pose_fov := 50.0
@@ -489,8 +496,14 @@ func _subject() -> float:
 ## Soft background on or off. With several samples per pixel the engine blurs the figure as well (their depth is not resolved), so a
 ## soft shot has none and smooths its edges afterwards instead.
 func _focus(dt: float) -> void:
-	var d := _subject() if soft_lens else 0.0
-	_soft = move_toward(_soft, 0.0, SOFT / SOFT_OFF * dt) if _released and d > 0.0 else (SOFT if d > 0.0 else 0.0)
+	var d := _subject()
+	if cuts:
+		_time_cut(d > 0.0)
+	if not soft_lens:
+		d = 0.0
+	if _soft <= 0.0 and d > 0.0:
+		_soft_full = SOFT * (SOFT_NEAR_WATER if water_about else 1.0)      # decided once: it must not change within a shot
+	_soft = move_toward(_soft, 0.0, _soft_full / SOFT_OFF * dt) if _released and d > 0.0 else (_soft_full if d > 0.0 else 0.0)
 	var on := _soft > 0.0
 	var lines := cam.get_window().size.y * cam.get_viewport().scaling_3d_scale
 	var amount := clampf(_soft * lines / SOFT_LINES, 0.0, 0.3)
@@ -503,6 +516,25 @@ func _focus(dt: float) -> void:
 		a.dof_blur_amount = amount
 	if on or a != null:
 		cam.get_viewport().msaa_3d = Viewport.MSAA_DISABLED if on else edges      # every frame: a new court sets the game's own
+
+
+## Developer switch `--cuts` (docs/PERF.md): prints how long the longest of the frames took that follow a cut into or out of a staged shot.
+static var cuts := "--cuts" in OS.get_cmdline_user_args()
+const CUT_FRAMES := 15
+
+
+func _time_cut(staged: bool) -> void:
+	var now := Time.get_ticks_usec()
+	if _cut_frames > 0:
+		_cut_worst = maxf(_cut_worst, (now - _cut_at) / 1000.0)
+		_cut_frames -= 1
+		if _cut_frames == 0:
+			print("[cut] %s, lens %s: longest frame %.1f ms" % ["into a staged shot" if _staged else "back to the fight", "on" if soft_lens else "off", _cut_worst])
+	_cut_at = now
+	if staged != _staged:
+		_staged = staged
+		_cut_frames = CUT_FRAMES
+		_cut_worst = 0.0
 
 
 func in_shot() -> bool:

@@ -57,16 +57,16 @@ const THEMES := {
 	# "bounce" is fire here and this theme belongs to that court alone. "moon" is the disc on the sky; its light comes from higher up.
 	# fires against a dark blue yard: the moon only draws the shapes, warm light ends a few metres from where it burns
 	"night": {
-		"sun_dir": Vector3(0.32, 0.62, -0.72), "sun_color": Color(0.66, 0.79, 1.0), "sun_energy": 0.45, "sun_size": 1.0,
+		"sun_dir": Vector3(0.32, 0.62, -0.72), "sun_color": Color(0.44, 0.80, 1.0), "sun_energy": 0.45, "sun_size": 1.0,
 		"ambient": 0.50, "exposure": 1.25, "contrast": 1.42, "saturation": 1.06,
 		"zenith": Vector3(0.010, 0.020, 0.056), "mid": Vector3(0.026, 0.048, 0.112), "horizon": Vector3(0.080, 0.118, 0.200),
 		"glow": Vector3(0.075, 0.098, 0.140), "cloud_lit": Vector3(0.100, 0.135, 0.205), "cloud_shade": Vector3(0.016, 0.025, 0.050),
 		"cloud_cover": 0.72, "sun_disc": 0.0, "ground_near": Vector3(0.060, 0.050, 0.052), "ground_far": Vector3(0.050, 0.060, 0.090),
-		"moon": Vector4(0.165, 0.260, -0.951, 0.030), "stars": 1.0, "bloom": Vector3(0.80, 0.95, 1.15), "fires": Vector3(1.05, 0.50, 0.21), "rim": Vector3(0.16, 0.26, 0.44),
+		"moon": Vector4(0.165, 0.260, -0.951, 0.030), "stars": 1.0, "bloom": Vector3(0.80, 0.95, 1.15), "fires": Vector3(2.40, 1.13, 0.47), "rim": Vector3(0.34, 0.55, 0.93),
 		"bounce": Vector3(3.20, 1.05, 0.26), "lamp": Vector3(1.0, 0.55, 0.22), "lamp_power": 1.60, "lamp_spread": 0.30, "panes": 0.70,
 		"fog_color": Color(0.20, 0.26, 0.38), "fog_density": 0.0034, "fog_sun": 0.0,
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
-		"amb": [Vector3(0.0346, 0.0557, 0.1510), Vector3(0.0004, 0.0005, 0.0007), Vector3(-0.0045, -0.0014, 0.0041), Vector3(-0.0010, -0.0012, -0.0016)],      # half of what fit_ambient.py prints: the fires light this yard
+		"amb": [Vector3(0.0180, 0.0630, 0.1600), Vector3(0.0003, 0.0005, 0.0007), Vector3(-0.0022, -0.0014, 0.0041), Vector3(-0.0005, -0.0012, -0.0016)],      # half of what fit_ambient.py prints (the fires light this yard) and less red: the paving is rust-coloured and moonlight on it came out mauve
 		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.010, 0.016, 0.018),
 		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
@@ -120,7 +120,9 @@ const SHADERS := {
 ## What sets one dressed arena apart from another in the same theme: shader parameters by kind, or for one surface ("@name").
 const LOOKS := {
 	# the rubble masonry a little deeper than the paving and the pillars, or pale clothes and sunlit wall are one tone
-	"court_lab": {"floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
+	# paving further off, pale piers and coping a step below Mason's cream mantle, which is seen against them from across the court
+	"court_lab": {"paving": ["flagstone", {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.340, 0.320, 0.296)}],
+		"@dressed": {"tint": Color(0.855, 0.850, 0.835)}, "floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
 	"court_cistern": {
 		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},

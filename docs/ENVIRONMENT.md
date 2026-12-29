@@ -102,7 +102,7 @@ shade. The baked bounce belongs to the evening sun and is kept low (`bounce`); t
 `build_vista.py`). `panes` turns the lanterns down, `wind` 1.7 moves cloth and leaves.
 
 **Night** (Kiln Yard). Moonlight from the north against fire. The moon is weak and `amb` is *half* of what `fit_ambient.py` prints, so that the fires are the light of
-this yard; `bloom` (threshold, intensity, strength) lets flames and lava glow more than in the other lights, and a molten stone's lamp is stronger and reaches further. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
+this yard, with a third less red still: the paving is rust-coloured, and moonlight on it came out mauve. Open paving has to measure a* 0 to 2, b* near -13; `bloom` (threshold, intensity, strength) lets flames and lava glow more than in the other lights, and a molten stone's lamp is stronger and reaches further. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
 kiln mouths instead of sunlight, so `bounce` is the colour of fire in this theme, `lamp` that of the lanterns, and the theme and the court
 only exist together. `moon` is the disc (direction, radius in radians), `stars` their strength; the key light itself comes from higher up
 than the disc, or its shadows would cross the whole yard. If you change the sky's colours, repeat them in `build_vista.py` (`night`, `sky`).
@@ -202,7 +202,7 @@ yard is moonlit. Nothing burns over the middle. The north and the east wall have
 the firelight. The floor shader lets the moon fade towards these two walls instead (`soft_wall` in `ArenaView.LOOKS`, worked out from `sun_dir`: repeat it if the moon moves).
 The climbing kiln outside is one vault in steps (`climbing_kiln`), closed at both ends.
 The moon is the only real light: no omni is spent here, so all three belong to `VfxLight`. Fighters and stones, which the bake cannot reach, get their fire light
-from the sky resource, which nobody sees: `env_sky` adds a warm band low on every side (`fires`) and a cool lobe below the moon (`rim`). That costs nothing per frame
+from the sky resource, which nobody sees (`ambient` scales it too: whoever lowers that has to raise `fires` and `rim` as much): `env_sky` adds a warm band low on every side (`fires`) and a cool lobe below the moon (`rim`). That costs nothing per frame
 and adds no pipeline (counted over 14 s of a duel with fire: none compiled while drawing, two specialised versions in the background).
 `sheen` and `rough_min` of `env_metal` keep the plate dark from every side. In the floor map the third inlay channel is brick here
 (`pale_stone`, `pale_worn`): herringbone aprons before the fires, a course along the rails. The paving set is `yard` (`tools/textures/kiln_sets.py`): pale and
@@ -238,7 +238,10 @@ because that would make the whole court dearer on Apple's chips. Two to four mor
 **Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
 the lowest tier, `soft_scene` allows it in authored shots, which only the ending sets). The engine blurs the figure as well as long as the picture has several samples per pixel, so such a
 shot has none and gets FXAA instead. That is another set of pipelines: `rehearse_lens` draws a 256 x 118 picture with it while the effects warm up behind the cover. Counted on the software
-renderer with `RenderingServer.get_rendering_info` (draw, mesh, surface, canvas): nothing compiles at any cut. An effect that is first seen during such a shot and never was behind the cover would.
+renderer with `RenderingServer.get_rendering_info` (draw, mesh, surface, canvas): nothing compiles at any cut; specialised versions of what is there
+already (71 behind the cover) go on arriving in the background, 89 by the fight and 92 after a win, with or without the lens as the lights in view change.
+Water, flames and drops write no depth, so the lens takes them for the wall behind them. Where one of the two bends water the blur is half as strong
+(`SOFT_NEAR_WATER`, decided at the cut). A camera placed with `--cam` is never soft. `--lens=0` switches it off, `--cuts` times the frames after each cut. An effect that is first seen during such a shot and never was behind the cover would.
 
 **Changing courts.** `directional_shadow_atlas_set_size` and `directional_soft_shadow_filter_set_quality` throw away every compiled pipeline, even when told the same
 value again. `_shadow_tier` remembers what was said last; call them nowhere else.
