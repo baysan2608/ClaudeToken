@@ -135,16 +135,18 @@ void fragment() {
 	// the same for all layers of clothes and without a seam: where on the body, m (skin has only its own map)
 	float aside = mix(v_own.z - 0.5, UV2.x / DETAIL_TILES, skin);
 	float round_about = aside + 0.35 * (v_own.y - 0.5);
-	// ---- water: rain takes what faces the sky first, the pool everything below its line, with a darker seam where it stopped rising. Cloth
+	// ---- water: rain soaks in from the shoulders down, in runs, and lightly wets the rest; the pool takes everything below its line, with a darker seam where it stopped rising. Cloth
 	// drinks it and darkens, the darkest least (there is little left to lose); skin and hair carry it.
-	float open_sky = 0.5 * smoothstep(0.6, 1.45, high) + 0.5 * (0.5 + 0.5 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
-	float wet = clamp(wet_all * mix(0.62, 1.40, open_sky), 0.0, 1.0);
-	float over = high - wet_line + 0.014 * sin(round_about * 31.0) + 0.009 * sin(round_about * 73.0 + 2.0) + 0.02 * det.w;
+	float runs = sin(round_about * 31.0) + 0.6 * sin(round_about * 73.0 + 2.0);
+	float down_to = 1.85 - 0.9 * wet_all;
+	float wet = wet_all * mix(0.25, 1.0, wet_all) + wet_all * smoothstep(-0.018, 0.018, high - down_to + 0.045 * runs + 0.05 * det.w);
+	wet = min(wet, 1.0);
+	float over = high - wet_line + 0.014 * runs + 0.02 * det.w;
 	float pool = smoothstep(0.010, -0.010, over) * step(0.01, wet_line);
 	float seam = smoothstep(0.030, 0.004, abs(over + 0.012)) * step(0.01, wet_line) * cloth;
 	wet = max(wet, pool) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
-	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.82, pale) * (wet + 0.12 * pool);
+	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.88, pale) * (wet + 0.12 * pool);
 	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (0.34 * hair + 0.07 * skin);
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
@@ -156,13 +158,13 @@ void fragment() {
 		float lay = smoothstep(-0.10, 0.75, (v_own.y * 2.0 - 1.0) * dust_side);
 		float press = 0.30 + 0.70 * max(smoothstep(0.17, 0.03, abs(high - 1.33)), smoothstep(0.17, 0.04, abs(high - 0.90)));
 		float powder = max(dust * lay * press, dust_low * 1.2 * smoothstep(0.52, 0.12, high)) * (1.0 - wet) * (1.0 - eye);
-		float patch_ = (texture(detail_tex, vec3(round_about * 2.6, high * 0.75, 1.0)).a - 0.5) * 7.0;       // the skin layer's broken sheen, drawn large
+		float patch_ = (texture(detail_tex, vec3(round_about * 5.0 + 0.41, high * 1.9 + 0.23, 1.0)).a - 0.5) * 8.0;       // the skin layer's broken sheen, drawn large
 		float grain = 0.55 * det.z + 0.9 * worn;
-		float on = smoothstep(0.0, 0.22, powder + 0.42 * patch_ + 0.35 * grain - 0.52) * smoothstep(0.05, 0.35, powder);
-		on = max(on, powder * (0.16 + 0.25 * grain));
+		float on = smoothstep(0.0, 0.62, powder + 0.40 * patch_ + 0.75 * grain - 0.67) * smoothstep(0.05, 0.35, powder);
+		on = max(on, powder * (0.20 + 0.45 * grain));
 		on *= 1.0 - 0.35 * skin - 0.40 * hair;
-		base = mix(base, vec3(dot(base, vec3(0.30, 0.55, 0.15))) * 0.9, on * 0.75);
-		base = mix(base, dust_color * (0.80 + 0.25 * det.z), on * 0.62);
+		base = mix(base, vec3(dot(base, vec3(0.30, 0.55, 0.15))) * 0.8, on * 0.70);
+		base = mix(base, dust_color * (0.80 + 0.25 * det.z), on * 0.44);
 		rough = mix(rough, 1.0, on * 0.9);
 		gloss *= 1.0 - 0.8 * on;
 	}
