@@ -93,12 +93,15 @@ func _run() -> void:
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		layer.add_child(pic)
 		root.add_child(layer)
-	if game.body_views.pool.warming:
-		await game.body_views.pool.warmed
 	if back != "" or "--flat" in OS.get_cmdline_user_args():
-		await _until(func() -> bool: return game.launch == null and not game.body_views.pool.warming, 300.0)
 		game.get_viewport().disable_3d = true
-		game._warm_tier = -1        # nothing 3D is drawn from here on: another court's pipelines would never be done
+		await _until(func() -> bool:      # nothing 3D is drawn, so the effects' pipelines are not waited for
+			if game.body_views.pool.warming:
+				game.body_views.pool.hurry()
+			return game.launch == null and not game.body_views.pool.warming, 300.0)
+		game._warm_tier = -1        # nothing 3D is drawn from here on: another court's pipelines are not waited for either
+	elif game.body_views.pool.warming:
+		await game.body_views.pool.warmed
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("take", ALL).split(","):
