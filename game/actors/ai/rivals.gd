@@ -117,6 +117,61 @@ const DEFS := {
 			"close": 0.7, "openings": 0.6}},
 }
 
+## The second meetings, laid over DEFS: "<id>_2" is the rival `id` with these fields instead of their own ("mind" and
+## "palette" key by key). Whatever is not named here, they keep, also what is added to DEFS later. Each has learned a second element
+## and has a new favourite exchange with it. docs/BALANCE.md, "Second meetings", has the measurements.
+const SECOND := {
+	"mason_2": {
+		"line": "Has found out what his boulders are when they are warm. Still not in a hurry.",
+		"tell": "Whatever he hauls up may come back as lava. When his hands glow, stand somewhere else.",
+		"elements": [0, 2], "kit": {"magma": true},
+		"palette": {"cloth_main": Color(0.62, 0.62, 0.62), "cloth_accent": Color(0.98, 0.80, 0.52), "wraps": Color(0.70, 0.62, 0.50)},
+		"signature": ["heave", "melt"],
+		"mind": {
+			"range": [3.8, 6.2], "tempo": 0.62,
+			"plays": {"heave": 2.4, "stone": 0.6, "seize": 2.2, "wall": 1.0, "melt": 7.0, "blaze": 5.0},
+			"answers": {"magma": 4.0, "catch": 2.5, "redirect": 2.5, "block": 2.0, "dodge": 0.5}}},
+	"tide_2": {
+		"line": "The rain brings her all the water she wants, and the wind carries it where you are.",
+		"tell": "She dashes in on the wind to shove, then lets go of a lance. Behind the dash she is open.",
+		"elements": [1, 3], "kit": {"glide": true},
+		"palette": {"cloth_main": Color(0.58, 0.80, 0.82), "cloth_accent": Color(0.07, 0.26, 0.32), "wraps": Color(0.84, 0.92, 0.89)},
+		"signature": ["lance", "cyclone"],
+		"mind": {
+			"range": [4.0, 6.8], "tempo": 0.81,
+			"plays": {"lash": 3.4, "lance": 2.8, "stream": 2.2, "recall": 2.6, "refill": 4.0, "cyclone": 2.6, "rush": 2.8},
+			"answers": {"gust": 3.0, "catch": 3.0, "mirror": 2.5, "lash": 3.0, "block": 1.4, "dodge": 1.4}, "waves": {"updraft": 4.0, "dodge": 1.0}}},
+	"ember_2": {
+		"line": "Rides her own draught. Sends a bolt back to where it came from, and follows it.",
+		"tell": "She arrives with the wind and stays for the fire. Meet the dash, not the flame.",
+		"elements": [2, 3], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true},
+		"palette": {"cloth_main": Color(0.74, 0.31, 0.13), "cloth_accent": Color(0.93, 0.93, 0.80), "wraps": Color(0.82, 0.88, 0.80)},
+		"signature": ["flare", "rush"],
+		"mind": {
+			"plays": {"flare": 3.4, "blaze": 2.4, "melt": 2.6, "bolt": 1.6, "absorb": 2.4, "rush": 3.4, "gust": 1.6},
+			"answers": {"gust": 2.0, "magma": 3.0, "scorch": 2.5, "block": 1.6, "dodge": 2.2}}},
+	"vane_2": {
+		"line": "Over your head with the wind, and ice on the way down.",
+		"tell": "Lances cost her the water she carries. When it is gone she has to come down to the pool.",
+		"elements": [3, 1], "kit": {"glide": true},
+		"palette": {"cloth_main": Color(0.80, 0.93, 0.98), "cloth_accent": Color(0.10, 0.20, 0.34), "wraps": Color(0.84, 0.90, 0.94)},
+		"signature": ["rush", "lance"],
+		"mind": {
+			"tempo": 0.46,
+			"plays": {"gust": 2.0, "cyclone": 2.0, "rush": 3.0, "flank": 1.8, "updraft": 1.2, "lance": 3.4, "recall": 2.6, "refill": 3.0},
+			"answers": {"gust": 5.0, "lash": 2.0, "mirror": 2.0, "dodge": 2.0}}},
+	"warden_2": {
+		"line": "Nothing left to guard. He has all four elements, and the morning off.",
+		"tell": "He changes hands between two blows. The moment of the change is yours.",
+		"elements": [1, 2, 0, 3], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true},
+		"palette": {"cloth_main": Color(0.32, 0.26, 0.21), "cloth_accent": Color(0.99, 0.98, 0.94), "wraps": Color(0.74, 0.60, 0.30)},
+		"signature": ["stream", "bolt", "heave"],
+		"mind": {
+			"range": [4.0, 7.0], "tempo": 0.36,
+			"plays": {"lance": 2.0, "recall": 1.4, "stream": 2.0, "flare": 2.6, "blaze": 3.0, "bolt": 5.4, "melt": 2.4, "absorb": 4.5,
+				"refill": 3.0, "seize": 2.4, "heave": 2.2, "cyclone": 1.6, "wall": 0.5}}},
+}
+
 ## What a level changes. tempo and openings scale the personality; the rest are absolute.
 ## warn: seconds between the first sign of a quick strike (flare, gust, lash) and its blow. What the move's own start-up does
 ##   not fill they spend planted in a ready stance, with a sound of its own. Never under 0.30: a hand needs that much, on Expert too.
@@ -136,15 +191,44 @@ const PITCH := {
 	"ember": [{}, {"lapse": 1.12, "openings": 1.45, "tempo": 1.36, "combo": 0.85}, {"lapse": 1.6, "flight": 3.4, "openings": 1.3, "tempo": 1.2, "counter": 0.9}],
 	"vane": [{"lapse": 1.3}, {"lapse": 0.98, "flight": 1.95, "tempo": 0.57, "openings": 0.4, "warn": 1.25}, {"lapse": 3.5, "flight": 2.2, "openings": 0.7, "tempo": 0.95, "counter": 0.75, "combo": 0.75}],
 	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.4, "flight": 2.4, "tempo": 0.85}],
+	# The second meetings: harder than the first on every level, but nobody meets a wall on Expert.
+	"mason_2": [{}, {}, {"lapse": 2.4, "flight": 2.0, "openings": 1.6, "tempo": 1.2, "counter": 0.9}],
+	"tide_2": [{}, {}, {"lapse": 3.7, "flight": 1.5, "openings": 1.75, "tempo": 1.47, "counter": 0.86}],
+	"ember_2": [{}, {}, {"lapse": 1.6, "flight": 1.6, "openings": 1.2, "tempo": 1.15}],
+	"vane_2": [{}, {}, {"lapse": 4.8, "flight": 1.15, "openings": 1.65, "tempo": 1.5, "counter": 0.78, "combo": 0.8}],
+	"warden_2": [{"openings": 1.6, "tempo": 1.4, "lapse": 1.15}, {"lapse": 0.65, "openings": 0.75, "tempo": 0.9}, {"lapse": 2.2, "flight": 1.6, "openings": 1.25, "tempo": 1.2}],
 }
 
 
+static var _laid := {}             # second meetings, put together once
+
+
 static func get_def(id: String) -> Dictionary:
-	return DEFS.get(id, DEFS.mason)
+	if not SECOND.has(id):
+		return DEFS.get(id, DEFS.mason)
+	if not _laid.has(id):
+		var d: Dictionary = (DEFS[base(id)] as Dictionary).duplicate(true)
+		var over: Dictionary = SECOND[id]
+		for k: String in over:
+			if k in ["mind", "palette"]:
+				(d[k] as Dictionary).merge(over[k], true)
+			else:
+				d[k] = over[k]
+		_laid[id] = d
+	return _laid[id]
 
 
 static func has(id: String) -> bool:
-	return DEFS.has(id)
+	return DEFS.has(id) or SECOND.has(id)
+
+
+## Who this is, whichever meeting it is: "mason" for "mason_2". Portraits, clips and voices go by it.
+static func base(id: String) -> String:
+	return id.trim_suffix("_2")
+
+
+static func is_second(id: String) -> bool:
+	return SECOND.has(id)
 
 
 ## AiBrain config for a rival at a level (0 relaxed, 1 standard, 2 expert).

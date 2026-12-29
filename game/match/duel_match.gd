@@ -31,6 +31,7 @@ var wins_rival := 0
 var round_result := ""          # "player" | "rival" | "draw" (last finished round)
 var round_reason := ""          # "ko" | "time"
 var medal := 0                  # result phase: rank earned in this match
+var first_on := false          # the first win on this level, and it was not the easiest one on offer (filled in by GameActivity)
 var best_medal := 0             # best ever (filled in by Game from the save)
 var next_id := ""               # what Game offers next (filled in at the result)
 # Totals over the match, player's side.
@@ -149,6 +150,8 @@ func headline() -> String:
 		"intro":
 			if title != "":
 				return title
+			if round_no == 1 and Rivals.is_second(rival_id):
+				return "Second meeting"
 			return "Round %d" % round_no if wins_player + wins_rival < 2 else "Final round"
 		"fight":
 			return "Fight" if t < FIGHT_FLASH_S else ""

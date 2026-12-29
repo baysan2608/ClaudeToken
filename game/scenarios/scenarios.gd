@@ -88,6 +88,8 @@ static func get_def(id: String) -> Dictionary:
 			return s
 	if Gauntlet.is_id(id):
 		return Gauntlet.def(id)
+	if id == Prologue.ID:
+		return Prologue.scenario()
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 
@@ -112,11 +114,13 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 	for it: Dictionary in path.values():
 		if it.kind == "duel":
 			var d := it.duplicate()
-			d.merge({"group": "Duels", "locked": it.state == "locked"})
-			out.append(d)
+			var again := Rivals.is_second(it.rival)
+			d.merge({"group": PracticePage.SECOND if again else "Duels", "locked": it.state == "locked"})
+			if not (again and d.locked):             # nobody is told of them before the ending
+				out.append(d)
 	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
-		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "locked": not Gauntlet.is_open(progress),
-		"best": int(progress.best_score.get(Gauntlet.ID, 0))})
+		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "level": progress.level_won(Gauntlet.ID), "locked": not Gauntlet.is_open(progress),
+		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress)})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")
@@ -126,6 +130,16 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar":
 			out.append(_practice_item(s, "Drills", "drill"))
 	return out
+
+
+## The Gauntlet run that waits to be taken up again: {id, fight (from 1), level, health, boons}, {} for none.
+static func _open_run(progress: Progression) -> Dictionary:
+	var r := Gauntlet.from_dict(progress.run)
+	if r == null:
+		return {}
+	var mended := 0.0 if r.offer.is_empty() else Gauntlet.MEND        # won, and only the choice is missing
+	return {"id": r.door_id(), "fight": Gauntlet.fight_ahead(r.door_id()), "level": Rivals.LEVEL_NAMES[r.setting],
+		"health": ceili(minf(Sim.HEALTH_MAX, r.health + mended)), "boons": r.boons.size()}
 
 
 static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictionary:
@@ -149,6 +163,7 @@ static func build(id: String, progress: Progression, seed_value: int = 1, arena_
 	var ppos: Vector3 = pd.get("pos", w.arena.player_spawn)
 	var p := w.add_actor("You", ppos, 0, kit, int(pd.element))
 	p.facing = PI
+	p.health = float(pd.get("health", Sim.HEALTH_MAX))
 	var o: ActorState = null
 	var ai_cfg := {}
 	if d.has("duel"):
@@ -165,6 +180,7 @@ static func build(id: String, progress: Progression, seed_value: int = 1, arena_
 		o = _add_opponent(w, String(od.get("name", "Rival")), od.kit, od.elements)
 		ai_cfg = (od.ai as Dictionary).duplicate(true)
 		ai_cfg["elements"] = od.elements
+		o.pos = od.get("pos", o.pos)
 	var k := 0
 	var targets: Array = d.get("dummies", [])
 	for dp in targets:

@@ -3,10 +3,12 @@ extends TestCase
 
 
 func test_every_rival_has_their_words() -> void:
-	for id: String in Rivals.ORDER:
+	var said := {}
+	for id: String in Rivals.ORDER + Rivals.SECOND.keys():
 		for k in Story.RIVAL_KEYS:
 			var line := Story.text("%s.%s" % [id, k])
-			check(line != "", "%s.%s is written" % [id, k])
+			check(line != "" and not said.has(line), "%s.%s is written, and nobody else says it" % [id, k])
+			said[line] = true
 			# The answer is read in about two seconds around the cut, the first line in the 1.9 s before it.
 			check(line.length() <= (20 if k == "before.you" else 50), "%s.%s is short (%d letters)" % [id, k, line.length()])
 		for when: String in ["before", "won", "lost"]:

@@ -607,15 +607,67 @@ func test_the_hud_is_the_only_one_that_speaks() -> void:
 	check(g.activity.props == null, "a duel needs no lesson props")
 
 
+## The first night on every screen and in both hands: the line, then one card and one button, and nothing on top of anything else.
+func test_the_first_night_fits_every_screen() -> void:
+	for sc: String in SCREENS:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, lefty)
+			g.progress = Progression.scratch()
+			g.load_scenario(Prologue.ID)
+			g.hub.controls_visible = true
+			var a := g.activity
+			var safe := UiScale.safe_rect(g.get_viewport())
+			for i in 90:
+				_tick(g)
+				if i % 30 == 0:
+					await host.process_frame
+			var skip := a._staged.skip.get_global_rect()
+			var nm := "%s%s" % [sc, " left" if lefty else ""]
+			check(safe.grow(0.5).encloses(skip) and skip.size.y >= 6.0 * Hud.hud_unit(g.get_viewport()), "%s: Skip is on the screen and big enough (%s)" % [nm, skip])
+			check(g.hud.match_hud._told != "" and not skip.intersects(g.hud.match_hud.told_rect()), "%s: clear of the line (%s, %s)" % [nm, skip, g.hud.match_hud.told_rect()])
+			a._staged.hurry()
+			for i in 200:
+				_tick(g)
+				if a.prologue.phase == "lift" and a.prologue.t > 0.5:
+					break
+			g.hud._process(Sim.DT)
+			g.hud._layout()
+			var card: Rect2 = g.hud._lesson_r
+			var l := g.hub.touch.get_layout()
+			check(a.prologue.phase == "lift" and card.has_area() and safe.grow(0.5).encloses(card), "%s: the card (%s in %s)" % [nm, card, safe])
+			check(not card.intersects(skip), "%s: Skip above it (%s, %s)" % [nm, skip, card])
+			for id in [TouchLayout.Id.TECH, TouchLayout.Id.PAUSE]:
+				var r := Rect2(l.centers[id], Vector2.ZERO).grow(l.radii[id])
+				check(not r.intersects(skip) and not r.intersects(card), "%s: control %d is clear of both (%s, %s, %s)" % [nm, id, r, skip, card])
+			_nodes.erase(g.get_viewport())
+			g.get_viewport().free()
+
+
+## Nobody knows yet what the technique is, so a finger is told to look for the glow; keys and pads have a name to say.
+func test_the_first_night_speaks_of_the_control_in_hand() -> void:
+	var line := func(device: String) -> String: return UiText.lesson_hint(Prologue.ID, 0, "Hold the technique", device)
+	check_eq(line.call("touch"), "Hold the button that glows", "a finger")
+	check_eq(line.call("keys"), "Hold the technique (L)", "a keyboard")
+	check((line.call("pad") as String).begins_with("Hold the technique ") and not "{" in line.call("pad"), "a gamepad (%s)" % line.call("pad"))
+	settings.tech_tap = true
+	check_eq(line.call("touch"), "Tap the button that glows", "a finger, technique set to tap")
+
+
 func test_path_flows_from_the_title_to_the_first_duel() -> void:
 	settings.reduced_motion = true
 	var g := _game()
 	g.progress = _progress()
 	g._add_coach()
 	g.open_title()
-	check(g.title.fresh and g.title.target == "les_move" and g.scenario_id == "les_move", "first start: Play leads to Footwork, already on the court behind the title")
+	check(g.title.fresh and g.title.target == Prologue.ID and g.scenario_id == Prologue.ID, "first start: Play leads to the night it began, already on the court behind the title")
 	g.title.continue_requested.emit()
 	g._process(Sim.DT)
+	check(g.activity.prologue != null and not g.activity.telling and not g.progress.seen.has("opening"), "which comes before everything else")
+	g.activity._staged.t = 5.0
+	g.activity._staged.leave()
+	for i in 40:
+		g._process(Sim.DT)
+	check(g.scenario_id == "les_move" and g.activity.prologue == null and g.progress.seen.has("prologue"), "skipped: Footwork (%s)" % g.scenario_id)
 	check(g.activity.telling and g.hud.visible and not g.hub.controls_visible, "one line first, and nothing beside it")
 	g.activity.told_out(g)
 	check(g.lesson_info().active and g.hub.controls_visible and not g.coach.active, "then the lesson teaches, the coach keeps quiet")
@@ -894,9 +946,28 @@ func test_rival_cards_hold_what_is_on_them() -> void:
 			for i in 6:
 				await host.process_frame
 			var row := p._practice_box.find_child("Rivals", true, false) as Control
+			var turns := p._practice_box.find_child("Meeting", true, false)
+			check_eq(turns != null, until == "" and p._columns() < 2, "%s '%s': on a phone the two meetings share a row" % [sc, until])
+			if turns != null:
+				(turns.get_child(1) as Button).pressed.emit()
+				await host.process_frame
+				await host.process_frame
+				var two := p._practice_box.find_child("Second", true, false) as Control
+				check(two.is_visible_in_tree() and not row.is_visible_in_tree() and p._practice_scroll.get_global_rect().grow(1.0).encloses(two.get_global_rect()), "%s: the second one in view" % sc)
+				(turns.get_child(0) as Button).pressed.emit()
+				await host.process_frame
+				await host.process_frame
+			var level := p._practice_box.find_child("Level", true, false) as Control
+			check(p._practice_scroll.get_global_rect().grow(1.0).encloses(level.get_global_rect()), "%s '%s': and the level with them (%s in %s)" % [sc, until, level.get_global_rect(), p._practice_scroll.get_global_rect()])
 			check(p._practice_scroll.get_global_rect().grow(1.0).encloses(row.get_global_rect()), "%s: the five are in view" % sc)
 			check_eq(row.get_child_count(), 5, "all five")
-			for card: Button in row.get_children():
+			var again := p._practice_box.find_child("Second", true, false)
+			check_eq(again.get_child_count() if again != null else 0, 5 if until == "" else 0, "%s '%s': and once more after the ending" % [sc, until])
+			if turns != null:
+				(again as Control).visible = true
+				await host.process_frame
+				await host.process_frame
+			for card: Button in row.get_children() + (again.get_children() if again != null else []):
 				var r := card.get_global_rect()
 				var what := "%s '%s' %s" % [sc, until, card.name]
 				var face := _find(card, func(n: Node) -> bool: return n is PracticePage.Face)[0] as Control
@@ -913,9 +984,13 @@ func test_rival_cards_hold_what_is_on_them() -> void:
 
 func test_continue_target() -> void:
 	var g := _game()
-	for q: Array in [["les_move", "les_move"], ["les_earth", "les_earth"], ["duel_tide", "duel_tide"], ["", "gauntlet"]]:
+	for q: Array in [["les_move", Prologue.ID], ["les_earth", "les_earth"], ["duel_tide", "duel_tide"], ["", "gauntlet"]]:
 		g.progress = _progress(q[0])
 		check_eq(g.next_up(), q[1], "a save that reached '%s' goes on there" % q[0])
+	for it in Scenarios.path_items(_progress("duel_mason_2")).slice(-5):
+		check(it.state == "open" and it.title == Rivals.get_def(String(it.rival)).name, "after the Warden all five wait again (%s)" % it.id)
+	g.progress = _progress("duel_mason_2")
+	check_eq(g.next_up(), "duel_mason_2", "a save with everything done finds the new chapter")
 	# A trial left out does not hold the path up.
 	g.progress = _progress("stone_rain")
 	check_eq(g.next_up(), "stone_rain", "a trial is offered in its place")

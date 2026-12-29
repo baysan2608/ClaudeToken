@@ -19,8 +19,10 @@ var last_scenario := "molten_exchange"
 var path := PATH
 var items := {}            # finished path items (lessons and duels): id -> true
 var medals := {}           # path item id -> best rank 1..3
-var best_time := {}        # path item id -> best seconds
+var best_time := {}        # path item id -> best seconds; of a duel per level: time_key()
+var won_on := {}           # duel id (and the Gauntlet) -> the hardest level it was won on
 var best_score := {}       # id -> most points (the Gauntlet)
+var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none
 var seen := {}              # stories told once ("opening", "epilogue") -> true
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var look := "court"        # the player's colour set (ui/looks.gd)
@@ -66,10 +68,17 @@ static func load_from(p: String = PATH) -> Progression:
 	for k: String in _words(bt.keys()):
 		if (bt[k] is int or bt[k] is float) and is_finite(float(bt[k])) and float(bt[k]) > 0.0:
 			pr.best_time[k] = float(bt[k])
+	var wo := _dict(cf, "path", "won_on")
+	for k: String in _words(wo.keys()):
+		if wo[k] is int:
+			pr.won_on[k] = clampi(wo[k], 0, 2)
 	var bs := _dict(cf, "path", "best_score")
 	for k: String in _words(bs.keys()):
 		if (bs[k] is int or bs[k] is float) and is_finite(float(bs[k])) and float(bs[k]) > 0.0:
 			pr.best_score[k] = int(bs[k])
+	pr.run = _dict(cf, "path", "run")
+	if Gauntlet.from_dict(pr.run) == null:
+		pr.run = {}
 	for s: String in _words(_list(cf, "path", "seen")):
 		pr.seen[s] = true
 	var df: Variant = cf.get_value("path", "difficulty", 1)
@@ -102,7 +111,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "best_score": best_score, "seen": seen.keys(), "difficulty": difficulty, "look": look}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "run": run, "seen": seen.keys(), "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -113,12 +122,21 @@ func reset() -> void:
 	items.clear()
 	medals.clear()
 	best_time.clear()
+	won_on.clear()
 	best_score.clear()
+	run = {}
 	seen.clear()
 	look = "court"
 	lab_mode = false
 	found = ""
 	save()
+
+
+## Keeps the Gauntlet run as it stands now, {} when it is over or given up.
+func keep_run(d: Dictionary) -> void:
+	if d != run:
+		run = d
+		save()
 
 
 ## Marks a story as told. Returns true the first time.
@@ -133,6 +151,11 @@ func tell_once(id: String) -> bool:
 ## The ending belongs to whoever has beaten the Warden: it can be watched from then on, and it is owed until it was shown.
 func ending_earned() -> bool:
 	return items.has("duel_warden") or seen.has("epilogue")
+
+
+## A save on which nothing has happened yet begins with the night in the storm (Prologue).
+func prologue_due() -> bool:
+	return items.is_empty() and done.is_empty() and not seen.has("prologue") and not seen.has("opening") and not lab_mode
 
 
 func ending_owed() -> bool:
@@ -165,6 +188,26 @@ func medal(item_id: String) -> int:
 	return int(medals.get(item_id, 0))
 
 
+## The hardest level a duel (or the Gauntlet) was won on, -1 while it was not. A win from before levels were written down counts as Standard.
+func level_won(item_id: String) -> int:
+	return int(won_on.get(item_id, 1)) if items.has(item_id) else -1
+
+
+## Where the best time of a level is kept: Standard's under the plain id, where the only one used to be.
+static func time_key(item_id: String, level: int) -> String:
+	return item_id if level < 0 or level == 1 else "%s@%d" % [item_id, level]
+
+
+## Seconds, 0 for none yet. `level` -1: a trial.
+func time_on(item_id: String, level: int = -1) -> float:
+	return float(best_time.get(time_key(item_id, level), 0.0))
+
+
+## How many of the five were beaten on Expert, in whichever meeting.
+func expert_wins() -> int:
+	return Rivals.ORDER.filter(func(id: String) -> bool: return level_won("duel_" + id) >= 2 or level_won("duel_%s_2" % id) >= 2).size()
+
+
 ## Keeps the most points ever made. Returns true when these are the most.
 func keep_score(item_id: String, points: int) -> bool:
 	if FightSpeed.assisted():
@@ -176,19 +219,25 @@ func keep_score(item_id: String, points: int) -> bool:
 	return true
 
 
-## Records a finished path item. Medals and times only ever improve. Returns true if this was a
-## first completion or a better medal.
-func finish_item(item_id: String, rank: int = 0, secs: float = 0.0) -> bool:
+## Records a finished path item; `level` is the rival's (-1: a lesson or a trial). Medals, levels and times only ever improve, and a time only
+## against others on the same level. Returns true if this was a first completion, a better medal or a harder level.
+func finish_item(item_id: String, rank: int = 0, secs: float = 0.0, level: int = -1) -> bool:
 	rank = FightSpeed.cap(rank)      # silver at most for a fight below full speed (Settings > Assist)
 	var before := medals.duplicate()
-	var better := not items.has(item_id) or rank > medal(item_id)
+	var experts := expert_wins()
+	var harder := level > level_won(item_id)
+	var better := not items.has(item_id) or rank > medal(item_id) or harder
 	items[item_id] = true
+	if harder:
+		won_on[item_id] = clampi(level, 0, 2)
 	if rank > medal(item_id):
 		medals[item_id] = clampi(rank, 0, 3)
-		var opened := Looks.news(before, self)
+	if better:
+		var opened := Looks.news(before, self, experts)
 		if opened != "":
 			Looks.fresh_news = opened
 	if secs > 0.0 and not FightSpeed.assisted():     # nor does a slowed fight
-		best_time[item_id] = minf(float(best_time.get(item_id, INF)), secs)
+		var key := time_key(item_id, level)
+		best_time[key] = minf(float(best_time.get(key, INF)), secs)
 	save()
 	return better

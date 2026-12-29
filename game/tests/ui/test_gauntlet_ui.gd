@@ -147,3 +147,77 @@ func test_the_choice_fits_every_screen_and_hand() -> void:
 			check(safe.grow(0.5).encloses(r), "%s: the choice is inside the safe area (%s in %s)" % [sc, r, safe])
 			for c in card.cards:
 				check(r.encloses(c.get_global_rect()) and c.get_global_rect().size.y >= 7.0 * Hud.hud_unit(hud.get_viewport()), "%s: a boon a thumb can hit (%s)" % [sc, c.get_global_rect()])
+
+
+## The app is ended and started again: another Game on the same file.
+func _again(g: Game) -> Game:
+	var vp := g.get_viewport()
+	g.free()
+	var h := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	vp.add_child(h)
+	h.progress = Progression.load_from(TMP)
+	return h
+
+
+func test_a_run_goes_on_after_the_app_was_closed() -> void:
+	var g := _game()
+	g.progress.difficulty = 1
+	g.load_scenario(Gauntlet.ID)
+	_tick(g)
+	check(g.progress.run.is_empty() and g.next_up() == TrainingPath.next_open(g.progress), "nothing to go on with in the first fight")
+	_decide(g, true, 40.0)
+	var was := g.activity.gauntlet.to_dict()
+	g = _again(g)
+	g.progress.difficulty = 2                 # another setting since: the run keeps its own
+	check(g.next_up() == "gauntlet@0-1-boon", "Continue leads to the open choice (%s)" % g.next_up())
+	check(UiText.up_next(g.next_up()) == "Your run, fight 2 of 5", "and says so: " + UiText.up_next(g.next_up()))
+	g.load_scenario(g.next_up())
+	_tick(g)
+	check(str(g.activity.gauntlet.to_dict()) == str(was), "the same run (%s)" % g.activity.gauntlet.to_dict())
+	var mh := g.hud.match_hud
+	check(mh._choice != null and mh._card == null, "the choice stands there again")
+	_tick(g, 100)
+	var t := _texts(mh._choice)
+	check(t.contains("Next: Tide, with 85 health"), "with the same words:\n" + t)
+	mh._choice.cards[2].pressed.emit()
+	_tick(g, 80)
+	check(g.match_info().rival == "tide" and g.player.health == 85.0 and g.player.boons.has(was.offer[2]), "and leads on")
+	g.activity.duel._enter("fight")
+	g.player.health = 12.0
+	_tick(g, 5)
+	was = g.activity.gauntlet.to_dict()
+	g = _again(g)
+	check(g.next_up() == "gauntlet@1-1", "closed in the middle of a fight: that fight (%s)" % g.next_up())
+	g.load_scenario(g.next_up())
+	_tick(g)
+	check(str(g.activity.gauntlet.to_dict()) == str(was) and g.match_info().rival == "tide" and g.player.health == 85.0 and g.match_info().phase == "intro", "from its start, as the player came to it")
+	check(g.player.boons.has(was.boons[0]) and int(g.match_info().gauntlet.setting) == 1, "with what they carry")
+	g.load_scenario("les_move")
+	check(g.next_up() == TrainingPath.next_open(g.progress) and not g.progress.run.is_empty(), "somebody who has gone on along the path is not called back")
+	var pr := g.progress
+	var page := PracticePage.new(Scenarios.practice_items(pr), pr, 8.0, 1)
+	track(page)
+	host.root.add_child(page)
+	var got: Array[String] = []
+	page.chosen.connect(func(id: Variant) -> void: got.append(String(id)))
+	var card := page.find_child(Gauntlet.ID, true, false) as Button
+	check(_texts(card).to_lower().contains("continue the run") and _texts(card).contains("Fight 2 of 5. Standard, 85 health, 1 boon."), "but Practice has it:\n" + _texts(card))
+	card.pressed.emit()
+	(page.find_child("NewRun", true, false) as Button).pressed.emit()
+	check(got.size() == 2 and got[0] == "gauntlet@1-1" and got[1] == Gauntlet.ID, "go on, or begin again (%s)" % [got])
+	g.load_scenario(Gauntlet.ID)
+	check(Progression.load_from(TMP).run.is_empty(), "a new run gives up the old one")
+	SaveFile.remove(TMP)
+
+
+func test_a_slowed_run_stays_one() -> void:
+	var g := _game()
+	g.load_scenario(Gauntlet.ID)
+	FightSpeed._assisted = true
+	_decide(g, true, 40.0)
+	g = _again(g)
+	FightSpeed._assisted = false
+	g.load_scenario(g.next_up())
+	check(FightSpeed.assisted(), "closing the app does not make it a run at full speed")
+	FightSpeed.reset()
+	SaveFile.remove(TMP)

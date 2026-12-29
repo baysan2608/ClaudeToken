@@ -40,6 +40,8 @@ func test_two_rounds_win_the_match() -> void:
 	var m := _duel()
 	check(m.phase == "intro" and not m.fighting(), "starts with an intro")
 	check(m.info().headline == "Round 1" and m.info().detail == Rivals.get_def("mason").line, "the intro introduces the rival")
+	var again := DuelMatch.from_def(Scenarios.get_def("duel_tide_2"))
+	check(again.info().headline == "Second meeting" and UiText.up_next("duel_tide_2") == "Tide, second meeting", "somebody met before is introduced as that, by one name (%s, %s)" % [again.info().headline, UiText.up_next("duel_tide_2")])
 	check(_round(m, 80, 0) == "reset", "one win is not enough")
 	check(m.round_no == 2 and m.wins_player == 1 and m.phase == "intro", "round two follows")
 	check(_round(m, 0, 40) == "reset", "one each")

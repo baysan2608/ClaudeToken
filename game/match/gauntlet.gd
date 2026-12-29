@@ -53,6 +53,12 @@ static func create(level: int, seed_value: int) -> Gauntlet:
 	return r
 
 
+## Where the Gauntlet begins for this save: in the middle of the run that was left, or at the first fight.
+static func door(progress: Progression) -> String:
+	var r := from_dict(progress.run)
+	return r.door_id() if r != null else ID
+
+
 static func fight_count() -> int:
 	return Rivals.ORDER.size()
 
@@ -69,6 +75,18 @@ static func parse(id: String) -> Array[int]:
 
 func fight_id() -> String:
 	return "%s@%d-%d" % [ID, fight, setting]
+
+
+## The scenario that takes this run up again. "gauntlet@2-1-boon": the third fight is won and a boon is still to be chosen.
+func door_id() -> String:
+	return fight_id() + ("-boon" if not offer.is_empty() else "")
+
+
+## The number (from 1) of the fight a door leads to, 0 for the start of a new run.
+static func fight_ahead(id: String) -> int:
+	if not id.contains("@"):
+		return 0
+	return parse(id)[0] + (2 if id.ends_with("-boon") else 1)
 
 
 static func step_of(fight_no: int, run_setting: int) -> float:
@@ -168,6 +186,54 @@ func grade() -> int:
 		return 0
 	var s := score()
 	return mini(3 if s >= DuelMatch.GOLD else (2 if s >= DuelMatch.SILVER else 1), 2 if setting == 0 else 3)
+
+
+# ------------------------------------------------------------------ on the disk
+
+const LOG := ["time", "damage", "points", "marks"]
+
+## Everything the rest of the run depends on (Progression.run), after a win and after a choice. `slowed`: it has been played
+## below full speed (FightSpeed), which stays with the run.
+func to_dict(slowed: bool = false) -> Dictionary:
+	var d := {"setting": setting, "fight": fight, "health": health, "boons": Array(boons), "offer": Array(offer), "beaten": beaten,
+		"perfects": perfects, "seed": rng.seed, "state": rng.state, "slowed": slowed}
+	for k: String in LOG:
+		d[k] = get(k)
+	return d
+
+
+## The run that dictionary holds, or null: nothing there, over, or anything in it that no run could have come to.
+static func from_dict(d: Dictionary) -> Gauntlet:
+	if d.is_empty():
+		return null
+	for k: String in ["setting", "fight", "beaten", "perfects", "seed", "state"]:
+		if not d.get(k) is int:
+			return null
+	for k: String in ["health"] + LOG:
+		if not (d.get(k) is float or d.get(k) is int) or not is_finite(float(d[k])) or float(d[k]) < 0.0:
+			return null
+	for k: String in ["boons", "offer"]:
+		if not d.get(k) is Array:
+			return null
+	var r := create(d.setting, 0)
+	for k: String in ["fight", "beaten", "perfects"]:
+		r.set(k, d[k])
+	for k: String in ["health"] + LOG:
+		r.set(k, float(d[k]))
+	var all := {}
+	for k: String in ["boons", "offer"]:
+		for id: Variant in d[k]:
+			if not id is String or not BOONS.has(id) or all.has(id):
+				return null
+			all[id] = true
+			(r.get(k) as Array[String]).append(id)
+	var choosing := not r.offer.is_empty()
+	if r.setting != int(d.setting) or r.fight < 0 or r.beaten < 1 or r.beaten >= fight_count() or r.perfects < 0 or r.health <= 0.0 or r.health > Sim.HEALTH_MAX \
+			or r.boons.size() != r.fight or r.beaten != r.fight + (1 if choosing else 0) or r.offer.size() > CHOICES:
+		return null
+	r.rng.seed = d.seed
+	r.rng.state = d.state
+	return r
 
 
 ## For the HUD (docs/GAME_DESIGN.md).

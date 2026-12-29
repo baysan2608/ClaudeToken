@@ -43,7 +43,7 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 	words.add_child(head)
 	words.add_child(MenuWidgets.body(d.sub, u, UiStyle.INK, true))
 	if d.medal != "":
-		_medal = MatchArt.Medal.new(d.medal, 13.0 * u)
+		_medal = MatchArt.Medal.new(d.medal, 13.0 * u, int(d.get("won_on", -1)))
 		_medal.t = 0.0
 		top.add_child(_medal)
 

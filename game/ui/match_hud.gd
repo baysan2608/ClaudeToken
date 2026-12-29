@@ -197,6 +197,7 @@ func result_data() -> Dictionary:
 	# What the medal opened takes the place of the advice line: the card has no room for one more.
 	if Looks.fresh_news != "" and d.has("lost") and not (d.scale as Dictionary).is_empty():
 		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
+	d["won_on"] = int(d.level) if d.has("level") and String(d.medal) != "" else -1
 	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
 	return d
 
@@ -208,6 +209,8 @@ func _outcome() -> Dictionary:
 		var m := match_info
 		var won: bool = m.won
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
+		if won and m.get("first_on", false):
+			sub = "First win on %s" % m.level_name
 		var pts := rounded_points(m) if won else {}
 		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best and not FightSpeed.assisted()},
 			{"name": "Damage taken", "value": m.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": m.perfects, "unit": ""}]

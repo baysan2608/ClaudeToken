@@ -300,6 +300,7 @@ func load_scenario(id: String) -> void:
 	FightSpeed.new_fight(id)
 	var place := settings.place_for(id)      # free practice: the chosen court and light
 	var r := Scenarios.build(id, progress, _seed, place.get("arena", ""))
+	var again := id == _asked_id
 	if not _keep_stage:
 		_asked_id = id
 	scenario_id = r.def.id
@@ -335,8 +336,8 @@ func load_scenario(id: String) -> void:
 		add_child(fv)
 		var pal: Dictionary = Looks.palette(Looks.worn(progress), progress) if a.team == 0 else (DUMMY_COLORS if a.is_dummy else RIVAL_COLORS)
 		var outfit := "player" if a.team == 0 else ("dummy" if a.is_dummy else "mason")
-		if a == opponent and scen_def.has("duel"):
-			var rv := Rivals.get_def(scen_def.duel.rival)
+		if a == opponent and (scen_def.has("duel") or scen_def.has("rival")):
+			var rv := Rivals.get_def(scen_def.duel.rival if scen_def.has("duel") else scen_def.rival)
 			pal = rv.palette
 			outfit = rv.outfit
 		fv.setup(a.id, pal.duplicate())
@@ -372,6 +373,8 @@ func load_scenario(id: String) -> void:
 		autoplay.bind(self)
 	if not _keep_stage:
 		court_files.built(court_key())
+		if not activity.attract and not again:
+			court_files.built(court_files.key)      # the player has gone somewhere else: that court's files leave the memory
 		# During the start _launch() does it.
 		if launch == null and _warm_tier >= 0 and (_warm_tier != quality or not _warmed.has(court_key())) and not body_views.pool.warming:
 			_warm_up()
@@ -434,10 +437,13 @@ func restart_round() -> void:
 		reset_round(d.round_no)
 
 
-## Where the Training Path goes on; the Gauntlet once it is finished.
+## Where Continue leads: into the Gauntlet run that was left last, else to where the Training Path goes on, and to the
+## Gauntlet once that is finished.
 func next_up() -> String:
+	if progress.prologue_due():
+		return Prologue.ID
 	var id := TrainingPath.next_open(progress)
-	return id if id != "" else Gauntlet.ID
+	return id if id != "" and not (progress.last_scenario == Gauntlet.ID and not progress.run.is_empty()) else Gauntlet.door(progress)
 
 
 ## The next open item on the training path (what next_id in match_info, lesson_info, trial_info names).
@@ -703,7 +709,7 @@ func _on_pause() -> void:
 
 
 func _update_overview() -> void:
-	var after := TrainingPath.next_after(progress, scenario_id) if TrainingPath.TRIALS.has(scenario_id) and not TrainingPath.is_done(progress, scenario_id) else ""
+	var after := TrainingPath.next_after(progress, scenario_id) if TrainingPath.TRIALS.has(scenario_id) and not TrainingPath.is_done(progress, scenario_id) or scenario_id == Prologue.ID else ""
 	hub.settings_panel.set_overview({"skip_to": after if after != scenario_id else "",
 		"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
 		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device})
@@ -870,6 +876,8 @@ func _show_title() -> void:
 func leave_title(id: String = "") -> void:
 	if title == null or title.is_leaving():
 		return
+	if id == "":
+		activity.forget_prologue_end()        # Play: the night leads on to the first lesson
 	if launch != null:
 		if _launch_to != "":
 			return
@@ -914,7 +922,7 @@ func _begin_play(id: String) -> void:
 	refresh_hud()
 	hud.show_banner()
 	_teach()
-	if activity.lesson != null and progress.items.is_empty() and progress.done.is_empty() and progress.tell_once("opening"):
+	if activity.opening_due(self):
 		activity.tell_opening(self)
 	if _menu_due:
 		_menu_due = false
@@ -936,6 +944,25 @@ func watch_ending() -> void:
 	if title:
 		_drop_title()
 	activity.start_epilogue(self, back)
+
+
+## The first night again, from the About page: over the title it leads back there, over a court that activity starts over.
+func prologue_open() -> bool:
+	return world != null and launch == null and activity.epilogue == null and not progress.prologue_due()
+
+
+func watch_prologue() -> void:
+	if not prologue_open():
+		return
+	if title != null:
+		activity._prologue_then = open_title
+		leave_title(Prologue.ID)
+		return
+	var asked := _asked_id
+	_change_from_menu(func() -> void:
+		if asked != Prologue.ID:
+			activity._prologue_then = func() -> void: load_scenario(asked)
+		load_scenario(Prologue.ID))
 
 
 func _drop_title() -> void:
@@ -982,6 +1009,7 @@ func _add_coach() -> void:
 
 func _reset_progress() -> void:
 	progress.reset()
+	activity.forget_prologue_end()
 	if title:
 		title.note = ""
 	if world != null:
@@ -1107,8 +1135,8 @@ func _physics_process(_dt: float) -> void:
 ## rival is knocked down and then the round resets (challenge progress is kept).
 ## Returns true when the scenario was reloaded.
 func _ko_tick() -> bool:
-	if activity.duel != null:
-		return false      # DuelMatch runs the rounds
+	if activity.duel != null or activity.prologue != null:
+		return false      # DuelMatch runs the rounds, the prologue has its own end
 	for a in world.actors:
 		if a.health > 0.0:
 			_down.erase(a.id)
@@ -1358,7 +1386,7 @@ func _hidden_controls() -> int:
 		_taught_step = step
 		_hidden_mask = TaughtControls.hidden(progress, scenario_id, step)
 		_taught_new = _hidden_mask != 0
-	if _taught_new and hub.touch.is_visible_in_tree():
+	if _taught_new and scenario_id != Prologue.ID and hub.touch.is_visible_in_tree():
 		_taught_new = false
 		TaughtControls.note(progress, _hidden_mask)
 	return _hidden_mask

@@ -79,6 +79,7 @@ const MODE_TECHNIQUE := {"HEAT": "magma", "DRAW": "heat_draw"}
 ## What each lesson step is done with: [control, element]. The control glows on the touch layout; while another element
 ## is in the player's hands, the element's chip glows instead. Element -1: any.
 const LESSON_CONTROLS := {
+	"prologue": [[TouchLayout.Id.TECH, -1], [TouchLayout.Id.TECH, -1], [NOTHING, -1]],
 	"les_move": [[STICK, -1], [TouchLayout.Id.EVADE, -1], [TouchLayout.Id.EVADE, -1]],
 	"les_guard": [[TouchLayout.Id.GUARD, 0], [TouchLayout.Id.GUARD, 0]],
 	"les_earth": [[TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [TouchLayout.Id.ATTACK, 0], [NOTHING, -1],
@@ -112,6 +113,8 @@ const HINTS := {
 ## The same lines for a Guard or a Technique set to tap (Settings > Assist): [which of the two, words]. Keys are "lesson
 ## step" for a hint, "lesson step title" for a step's short name, and a scenario id for an objective or a trial's "how".
 const TAP_HINTS := {
+	"prologue 0": ["tech", "Tap the technique"],
+	"prologue 2": ["tech", "Tap once more and pour it back at him"],
 	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall in front of you"],
 	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
@@ -121,7 +124,7 @@ const TAP_HINTS := {
 	"les_melt 2": ["tech", "Tap again to pour. A hot wave bends to your target"],
 	"les_draw 0": ["tech", "Face the lava and tap the technique"],
 }
-const TAP_STEPS := {"les_melt 1": ["tech", "Wait until it melts"]}
+const TAP_STEPS := {"prologue 1": ["tech", "Wait"], "prologue 2": ["tech", "Now"], "les_melt 1": ["tech", "Wait until it melts"]}
 const TAP_OBJECTIVES := {
 	"les_guard": ["guard", "Tap GUARD to block. Tap it just before impact to turn the stone around."],
 	"les_melt": ["tech", "FIRE technique on a stone: tap, wait until it is liquid, aim, tap again"],
@@ -149,6 +152,7 @@ const CONTROL_WORDS := {
 	"pad": {"ATTACK": "Attack {attack}", "GUARD": "Guard {guard}", "EVADE": "Evade {evade}", "the technique": "the technique {tech}", "The technique": "The technique {tech}",
 		"EARTH": "Earth {dpad}", "WATER": "Water {dpad}", "FIRE": "Fire {dpad}", "AIR": "Air {dpad}"},
 }
+const RUN_ON := "Your run, fight %d of %d"
 const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
 const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}
 
@@ -253,6 +257,8 @@ static func lesson_hint(lesson_id: String, step: int, text: String, device: Stri
 	if own.has(device):
 		return Pads.fill(own[device]) if device == "pad" else own[device]
 	text = _as_set(TAP_HINTS, key, own.get("any", text))
+	if lesson_id == Prologue.ID and device == "touch":
+		text = text.replace("the technique", "the button that glows")      # nobody knows its name yet
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])
@@ -276,7 +282,11 @@ static func item_name(id: String) -> String:
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
+	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:
+		return RUN_ON % [Gauntlet.fight_ahead(id), Gauntlet.fight_count()]
 	var ch := chapter_of(id)
 	if from != "" and int(chapter_of(from)[0]) > 0 and int(ch[0]) > int(chapter_of(from)[0]):
 		return "Chapter %d, %s" % ch
+	if Rivals.is_second(id.get_slice("@", 0).trim_prefix("duel_")):
+		return item_name(id)              # "Tide, second meeting" says what it is
 	return KIND_LINES.get(TrainingPath.kind_of(id), "%s") % item_name(id)

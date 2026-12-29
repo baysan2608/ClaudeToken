@@ -157,15 +157,33 @@ func test_the_start_list_covers_every_court_and_light() -> void:
 func test_the_next_court_is_read_while_the_title_is_up() -> void:
 	var g := _start()
 	await _there(g)
-	_must(g.title.target == "les_move" and g.court_key() == LaunchLoader.FIRST_COURT, "Play leads to another court than the title shows")
-	_must(await _until(func() -> bool: return g.court_files.ready_for("les_move", g.settings), 600), "its files arrive by themselves")
-	var key := CourtFiles.key_of(CourtFiles.court_of("les_move", g.settings))
-	for f in LaunchLoader.list_files(key):
-		_must(ResourceLoader.has_cached(f), "%s is there" % f)
+	_must(g.title.target == Prologue.ID and g.court_key() == LaunchLoader.FIRST_COURT, "Play leads to another court than the title shows")
+	await _fetched(g, Prologue.ID)
 	g.leave_title()
-	_must(await _until(func() -> bool: return g.title == null, 300) and g.court_key() == key, "Play leads there")
+	_must(await _until(func() -> bool: return g.title == null, 300) and g.court_key() == CourtFiles.key_of(CourtFiles.court_of(Prologue.ID, g.settings)), "Play leads there")
 	_must(g.court_files._held.is_empty(), "and nothing is held twice")
+	# The first night has a court of its own. Footwork's is read while it is played.
+	_must(await _until(func() -> bool:
+		if g.activity.prologue != null and g.activity.prologue.phase == "told":
+			g.activity._staged.hurry()          # frames are short here, his entrance is counted in seconds
+		return g.activity.prologue != null and g.activity.prologue.phase != "told", 3000), "the first night begins")
+	await _fetched(g, "les_move")
+	_must(await _until(func() -> bool: return g.activity._staged.t > PrologueView.SKIP_IN, 3000), "Skip is there")
+	g.activity._staged.leave()
+	_must(await _until(func() -> bool: return g.scenario_id == "les_move" and g.activity.telling, 3000) and g.court_files._held.is_empty(), "skipped: straight into Footwork")
+	# A court that was read ahead and then not played on does not stay in memory.
+	g.court_files.want("duel_ember", g.settings)
+	await _until(func() -> bool: return g.court_files.ready_for("duel_ember", g.settings), 900)
+	_must(not g.court_files._held.is_empty(), "Ember's court is held")
+	g.load_scenario("spar")
+	_must(g.court_files.key == "" and g.court_files._held.is_empty(), "and let go when the player goes to spar instead")
 	await _stop(g)
+
+
+func _fetched(g: Game, id: String) -> void:
+	_must(await _until(func() -> bool: return g.court_files.ready_for(id, g.settings), 900), "the files of %s arrive by themselves" % id)
+	for f in LaunchLoader.list_files(CourtFiles.key_of(CourtFiles.court_of(id, g.settings))):
+		_must(ResourceLoader.has_cached(f), "%s: %s is there" % [id, f])
 
 
 func test_only_the_weights_of_the_tier_are_compiled() -> void:
@@ -233,7 +251,7 @@ func test_launch_shows_the_title_before_there_is_a_court() -> void:
 	await _stop(g)
 
 
-func test_play_pressed_early_leads_straight_into_the_lesson() -> void:
+func test_play_pressed_early_leads_straight_into_play() -> void:
 	var g := _start()
 	await _frames(1)
 	var to := g.title.target
@@ -242,7 +260,7 @@ func test_play_pressed_early_leads_straight_into_the_lesson() -> void:
 	_must(await _there(g), "the court comes")
 	_must(g.scenario_id == to and not g.activity.attract, "it is the court that was asked for (%s)" % g.scenario_id)
 	_must(await _until(func() -> bool: return g.title == null, 300), "and the title goes by itself")
-	_must(not g._paused and g.activity.telling and g.coach != null, "into play, with the opening line")
+	_must(not g._paused and g.activity.prologue != null and g.coach != null, "into play: the first night")
 	await _stop(g)
 
 
@@ -266,7 +284,7 @@ func test_play_answers_at_once_while_the_court_is_loaded() -> void:
 		_must(go.modulate.a == 1.0 and g.title._buttons.slice(1).all(func(b: Button) -> bool: return b.disabled and b.modulate.a < 0.5), "the others step back")
 		_must(g.launch == null or g.launch.quiet, "one line, not two")
 		_must(not g.body_views.pool.patient, "from now on nobody has time")
-		_must(await _until(func() -> bool: return g.title == null, 3000) and g.scenario_id == "les_move", "and it leads there")
+		_must(await _until(func() -> bool: return g.title == null, 3000) and g.scenario_id == Prologue.ID, "and it leads there")
 		await _stop(g)
 
 

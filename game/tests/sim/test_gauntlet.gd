@@ -218,3 +218,62 @@ func test_open_wind_turns_a_heavy_stone() -> void:
 		h.release(a, "attack")
 		h.step(20)
 		check((s.attack_owner == a.id) == boons.has("open_wind"), "%s: 45 kg %s" % [boons, "turned" if s.attack_owner == a.id else "not turned"])
+
+
+## The file rounds a number to seven digits.
+func _same(x: Gauntlet, y: Gauntlet) -> bool:
+	if x == null or y == null or x.door_id() != y.door_id():
+		return false
+	var p := x.to_dict()
+	var q := y.to_dict()
+	return p.keys().all(func(k: String) -> bool: return p[k] == q[k] or p[k] is float and absf(p[k] - q[k]) < 0.001)
+
+
+func test_a_run_is_the_same_from_the_disk() -> void:
+	for level in 3:
+		var g := Gauntlet.create(level, 77 + level)
+		while not g.over:
+			g.record(_won(12.5), 61.25)
+			var pr := Progression.scratch()
+			pr.keep_run({} if g.over else g.to_dict(level == 0))
+			var back := Progression.load_from(pr.path)
+			SaveFile.remove(pr.path)
+			var r := Gauntlet.from_dict(back.run)
+			if g.over:
+				check(r == null and back.run.is_empty(), "over: nothing is left to go on with")
+				break
+			check(_same(g, r) and back.run.slowed == (level == 0), "with the choice open after fight %d" % g.beaten)
+			check(r.door_id().ends_with("-boon") and Gauntlet.fight_ahead(r.door_id()) == g.beaten + 1, "and it says which fight is next (%s)" % r.door_id())
+			var pick := g.offer[1]
+			check(g.choose(pick) and r.choose(pick) and _same(g, r), "the same after the choice")
+			var a1 := Gauntlet.from_dict(g.to_dict())
+			var a2 := Gauntlet.from_dict(g.to_dict())
+			a1.record(_won(), 50.0)
+			a2.record(_won(), 50.0)
+			check(a1.offer == a2.offer, "and the same boons are offered next (%s, %s)" % [a1.offer, a2.offer])
+
+
+func test_damaged_runs_are_dropped() -> void:
+	var g := Gauntlet.create(1, 3)
+	g.record(_won(), 44.0)
+	g.choose(g.offer[0])
+	var good := g.to_dict()
+	check(Gauntlet.from_dict(good) != null and Gauntlet.door(Progression.new()) == Gauntlet.ID, "the whole one is taken")
+	var bad := {"fight": 4, "setting": 7, "health": 0.0, "boons": ["quarry", "quarry"], "offer": ["nonsense"], "beaten": 5, "perfects": "2", "time": NAN,
+		"points": -4.0, "marks": INF, "damage": null, "seed": 1.5, "state": "x"}
+	for k: String in bad:
+		var d := good.duplicate(true)
+		d[k] = bad[k]
+		check(Gauntlet.from_dict(d) == null, "%s = %s" % [k, bad[k]])
+		d.erase(k)
+		check(Gauntlet.from_dict(d) == null, "without %s" % k)
+	var full := good.duplicate(true)
+	full.health = 180.0
+	check(Gauntlet.from_dict(full) == null, "nobody has 180 health")
+	var pr := Progression.scratch()
+	pr.items["duel_mason"] = true
+	pr.run = full
+	pr.save()
+	var back := Progression.load_from(pr.path)
+	SaveFile.remove(pr.path)
+	check(back.run.is_empty() and back.items.has("duel_mason") and back.found == "", "the save goes on without it and without a word")

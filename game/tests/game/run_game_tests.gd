@@ -580,13 +580,130 @@ func _ending() -> bool:
 	return g.activity.epilogue != null
 
 
+func _night() -> bool:
+	return g.activity.prologue != null
+
+
+func _fresh_save() -> void:
+	g.progress.items.clear()
+	g.progress.done.clear()
+	g.progress.seen.clear()
+
+
+func test_a_new_save_begins_with_the_night_in_the_storm() -> void:
+	var had := [g.progress.items.duplicate(), g.progress.done.duplicate(), g.progress.seen.duplicate()]
+	_fresh_save()
+	await _title()
+	_must(g.title.target == Prologue.ID and g.title.fresh, "Play leads there (%s)" % g.title.target)
+	g.leave_title()
+	_must(await _until(func() -> bool: return _night() and g.title == null, 300), "it begins")
+	_must(not g.hub.controls_shown() and g.cam._shot != "" and not g.hud.bars_visible() or g.activity._staged._line < 1, "a staged court first: no controls, no gauges")
+	_must(await _until(func() -> bool: return g.activity.prologue.phase == "lift", 700), "then he lifts a stone")
+	await _frames(10)
+	var mask := g._hidden_controls()
+	_must(g.hub.controls_shown() and mask & (1 << TouchLayout.Id.TECH) == 0 and mask & (1 << TouchLayout.Id.ATTACK) != 0 and mask & (1 << TouchLayout.Id.ELEM_0) != 0, "one button")
+	_must(g.hub.touch.highlight == TouchLayout.Id.TECH and g.hud.lesson_card.visible(), "which glows beside one line")
+	# The title in the middle of it: it is still owed.
+	g.open_menu()
+	await _frames(3)
+	g._quit_to_title()
+	_must(await _until(func() -> bool: return g.title != null, 60) and g.title.target == Prologue.ID and not _night(), "left in the middle, the next Play begins with it again")
+	await _frames(20)
+	g.leave_title()
+	await _until(func() -> bool: return _night() and g.title == null, 300)
+	# Nobody touches anything: it ends by itself.
+	var from := g.world.tick
+	_must(await _until(func() -> bool: return not _night(), 75 * 60), "without a hand on it, it ends within 75 s")
+	print("  no input: over after %.1f s of simulation" % ((g.world.tick - from) * Sim.DT if g.world.tick > from else 0.0))
+	_must(g.scenario_id == "les_move" and g.activity.telling and g.progress.seen.has("opening"), "then the opening line, over the first lesson (%s)" % g.scenario_id)
+	_must(Progression.load_from(g.progress.path).seen.has("prologue") and not g.progress.prologue_due() and Engine.time_scale == 1.0, "told once, and the pace is the usual one")
+	await _title()
+	_must(g.title.target == "les_move", "from now on Play leads to Footwork")
+	# Again from the About page, over the title.
+	_must(g.prologue_open(), "the About page has it")
+	g.watch_prologue()
+	_must(await _until(func() -> bool: return _night() and g.title == null, 300), "played again")
+	await _until(func() -> bool: return g.activity._staged.t > 1.5, 200)
+	await _key(KEY_ENTER)
+	_must(await _until(func() -> bool: return g.title != null, 120), "skipped with a key: back at the title")
+	await _play("spar")
+	g.open_menu()
+	await _frames(3)
+	g.watch_prologue()
+	_must(await _until(_night, 60) and not paused, "from the menu over a court")
+	await _until(func() -> bool: return g.activity._staged.t > 1.5, 200)
+	await _pad(JOY_BUTTON_BACK)
+	_must(await _until(func() -> bool: return g.scenario_id == "spar" and not _night(), 120), "skipped with a gamepad: that court again")
+	# Asked for over the title, left for the title in the middle, everything reset: a new start like any other.
+	for still: bool in [false, true]:
+		var was := g.settings.reduced_motion
+		g.settings.reduced_motion = still
+		g.progress.tell_once("prologue")
+		await _title()
+		g.watch_prologue()
+		await _until(func() -> bool: return _night() and g.title == null, 300)
+		g.open_menu()
+		await _frames(3)
+		g._quit_to_title()
+		await _until(func() -> bool: return g.title != null, 60)
+		g._reset_progress()
+		await _frames(20)
+		_must(g.title.target == Prologue.ID, "after a reset Play leads to the first night (%s)" % g.title.target)
+		g.leave_title()
+		await _until(func() -> bool: return _night() and g.title == null, 300)
+		await _until(func() -> bool: return g.activity._staged != null and g.activity._staged.t > 1.5, 200)
+		await _key(KEY_ENTER)
+		_must(await _until(func() -> bool: return g.scenario_id == "les_move" and g.title == null, 200), "and from there to Footwork, not back to the title (%s)" % g.scenario_id)
+		_must(g.progress.seen.has("prologue"), "told")
+		g.settings.reduced_motion = was
+	g.progress.items = had[0]
+	g.progress.done = had[1]
+	g.progress.seen = had[2]
+
+
+## With hands that do as they are told: the camera stands beside the player while the first stone melts, goes to him for the second and the
+## third wave, and is the player's own otherwise. Each of the three lines is there to be read, and the last one the moment it is true.
+func test_the_first_night_shows_what_the_waves_do() -> void:
+	var skill := g.activity.demo_skill
+	g.activity.demo_skill = 0.8
+	await _play(Prologue.ID)
+	var shots := {}
+	var late := 0
+	var saw := {}
+	var beside := 0
+	var up := {0: 0.0, 1: 0.0, 2: 0.0}        # real seconds each line stood there as the thing to do
+	var lag := 0.0
+	while _night() and saw.size() < 5000:
+		await physics_frame
+		var p: Prologue = g.activity.prologue
+		if p == null:
+			break
+		saw[saw.size()] = true
+		var real := 1.0 / Engine.physics_ticks_per_second
+		if g.hud.lesson_card.visible() and not g.hud.lesson_card.folded():
+			up[g.hud.lesson_card.shown_step()] += real
+			lag += real if p.molten and g.hud.lesson_card.shown_step() < 2 else 0.0
+		if not g.activity._staged._cut.is_empty():
+			shots[p.poured] = true
+		elif p.phase == "melt" and p.poured == 0 and g.cam.in_shot():
+			beside += 1
+		if p.poured > 0 and p.phase in ["flight", "melt"] and g.cam.in_shot():
+			late += 1
+	g.activity.demo_skill = skill
+	_must(shots.keys() == [2, 3], "the wave that lands and the one he stops are seen from where he stands (%s)" % [shots.keys()])
+	_must(beside > 30, "the first stone melts in front of the lens (%d ticks)" % beside)
+	_must(up[0] > 1.5 and up[1] >= 1.2 and up[2] >= 0.8 and lag <= 0.1, "catch, hold, let go: each stands long enough, the last without delay (%s, %.2f late)" % [up, lag])
+	_must(late == 0, "the player's own camera whenever the hands are needed (%d ticks without)" % late)
+	_must(g.scenario_id != Prologue.ID, "and then it is over (%s)" % g.scenario_id)
+
+
 func test_the_ending_plays_once_by_itself() -> void:
 	g.progress.seen.clear()
 	await _beat_the_warden()
 	_must(g.activity.duel.won() and g.activity.ending_due(g), "the first win over the Warden asks for the ending")
 	g.activity.leave(g, true)
 	_must(await _until(_ending, 60), "Next leads to it")
-	_must(g.progress.seen.has("epilogue") and Progression.load_from(g.progress.path).seen.has("epilogue"), "it is remembered on disk")
+	_must(Progression.load_from(g.progress.path).ending_owed(), "closed in the middle of it, the next launch offers it again")
 	_must(not g.hud.visible and not g.hub.controls_shown() and g.cam._shot == "scene", "no interface, a staged camera")
 	g.open_menu()
 	g._quit_to_title()
@@ -604,6 +721,7 @@ func test_the_ending_plays_once_by_itself() -> void:
 	_must(themes.size() == 2 and shots.size() == Epilogue.SHOTS.size(), "storm, then dusk, in %d shots (%s)" % [shots.size(), themes.keys()])
 	_must(g.player.health == health, "nobody fights")
 	_must(await _until(func() -> bool: return not _ending(), 200), "it ends by itself")
+	_must(g.progress.seen.has("epilogue") and Progression.load_from(g.progress.path).seen.has("epilogue"), "and only now it is remembered on disk")
 	_must(g.scenario_id == Gauntlet.ID or g.scenario_id != "duel_warden", "and leads to what the result card announced (%s)" % g.scenario_id)
 	await _until(func() -> bool: return g.activity._fade_a <= 0.0, 60)
 	_must(g.hud.visible and not g.activity.attract and not Haptics.muted and g.hub.process_mode == Node.PROCESS_MODE_INHERIT and not g.cam.in_shot() or g.activity.duel != null and g.activity.duel.phase == "intro",

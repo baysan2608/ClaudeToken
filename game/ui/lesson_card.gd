@@ -47,8 +47,11 @@ func update(l: Dictionary, dt: float) -> void:
 		_tick = 0.0
 	elif int(l.step) > _step:
 		_step = l.step
-		_tick = TICK_S
+		_tick = 0.0 if l.get("bare", false) else TICK_S      # the prologue: what to do next cannot wait, a stone is melting
 		_pop = 1.0
+	elif int(l.step) < _step:          # the prologue starts over when the stone is lost
+		_step = l.step
+		_tick = 0.0
 
 
 func visible() -> bool:

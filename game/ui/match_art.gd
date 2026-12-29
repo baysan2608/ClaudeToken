@@ -11,6 +11,7 @@ const PORTRAITS: Array[String] = ["mason", "tide", "ember", "vane", "warden"]
 const MEDALS: Array[String] = ["bronze", "silver", "gold"]
 ## Radius of the struck disc inside its cell (the rest is shadow).
 const MEDAL_R := 0.86
+const EXPERT_RIM := Color(0.86, 0.94, 1.0)
 const MEDAL_COLORS := {"gold": Color(0.96, 0.78, 0.36), "silver": Color(0.80, 0.84, 0.88), "bronze": Color(0.87, 0.60, 0.42)}
 
 
@@ -47,18 +48,25 @@ static func portrait(ci: CanvasItem, id: String, c: Vector2, r: float, a: float 
 		var from := -PI * 0.5 - seg * (0.5 if els.size() == 1 else 1.0) + seg * i
 		ci.draw_arc(c, r * 0.965, from, from + seg, 32, Color(UiStyle.element_color(int(els[i])), a * (0.35 if dim else 0.95)), w, true)
 	var h := r * 0.99
-	var cell := Rect2(CELL * PORTRAITS.find(id), 0, CELL, CELL)
+	var cell := Rect2(CELL * PORTRAITS.find(Rivals.base(id)), 0, CELL, CELL)
 	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), cell, Color(0.30, 0.31, 0.35, a) if dim else Color(rival_color(id), a))
 
 
-## A medal of radius `r`, or an empty place for one when `rank` is "".
-static func medal(ci: CanvasItem, rank: String, c: Vector2, r: float, a: float = 1.0) -> void:
+## A medal of radius `r`, or an empty place for one when `rank` is "". `level`: the hardest one it was won on (-1: it has none). Relaxed is the
+## bare medal, Standard has a thin rim of its own metal, Expert a pale double rim with a point at each quarter.
+static func medal(ci: CanvasItem, rank: String, c: Vector2, r: float, a: float = 1.0, level: int = -1) -> void:
 	var i := MEDALS.find(rank)
 	if i < 0:
 		glyph(ci, Glyph.MEDAL, c, r * 0.95, Color(UiStyle.INK, 0.35 * a))
 		return
 	var h := r / MEDAL_R
 	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), Rect2(CELL * i, CELL, CELL, CELL), Color(1, 1, 1, a))
+	if level == 1:
+		ci.draw_arc(c, r * 1.10, 0, TAU, 48, Color(MEDAL_COLORS[rank], 0.85 * a), r * 0.07, true)
+	elif level >= 2:
+		ci.draw_arc(c, r * 1.10, 0, TAU, 48, Color(EXPERT_RIM, a), r * 0.13, true)
+		for k in 4:
+			UiArt.glyph(ci, UiStyle.Glyph.DIAMOND_FILL, c + Vector2.from_angle(PI * 0.5 * k) * r * 1.14, r * 0.30, Color(EXPERT_RIM, a))
 
 
 ## A rival's portrait as a layout element.
@@ -92,22 +100,25 @@ class Medal extends Control:
 				t = v
 				queue_redraw()
 
-	func _init(r: String, d: float) -> void:
+	var level := -1
+
+	func _init(r: String, d: float, won_on: int = -1) -> void:
 		rank = r
+		level = won_on
 		custom_minimum_size = Vector2(d, d)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var c := size * 0.5
-		var r := minf(size.x, size.y) * 0.46
+		var r := minf(size.x, size.y) * (0.46 if level < 1 else 0.40)        # the rim stays inside
 		if t < 0.0:
-			MatchArt.medal(self, rank, c, r)
+			MatchArt.medal(self, rank, c, r, 1.0, level)
 			return
 		var land := smoothstep(0.0, LAND_S, t)
 		if land <= 0.0:
 			return
-		MatchArt.medal(self, rank, c, r * lerpf(1.7, 1.0, land), land)
+		MatchArt.medal(self, rank, c, r * lerpf(1.7, 1.0, land), land, level)
 		if rank == "":
 			return
 		var k := (t - LAND_S) / 0.55

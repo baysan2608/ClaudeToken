@@ -342,7 +342,7 @@ func _process(dt: float) -> void:
 		if _toast_t > 0.0:
 			low = maxf(low, toast_rect().end.y)
 		touch.ghost_top = low + 0.8 * _u if low > 0.0 else 0.0
-		touch.ghost_veiled = lesson_info.active and lesson_info.done
+		touch.ghost_veiled = lesson_info.get("bare", false) or lesson_info.active and lesson_info.done      # the prologue is one button
 	_lay_ok = false
 	queue_redraw()
 
@@ -404,6 +404,9 @@ func _draw() -> void:
 		return
 	_layout()
 	var u := _u
+	if lesson_info.get("bare", false):       # the prologue: words and one button, no gauges to read
+		_lesson(u)
+		return
 	_edges(p)      # first, so it lies under the cluster; the touch controls are a layer above
 	var below := _vitals(p, _vitals_r)
 	_rival(world.get_actor(p.lock_target))
@@ -411,12 +414,8 @@ func _draw() -> void:
 		_match_strip(_strip_r)
 	elif trial_info.active:
 		_trial_strip(_strip_r)
-	if _lesson_r.has_area() and lesson_card.folded():
-		_strip(_lesson_r, 1.0)
-		lesson_card.draw_line(self, _lesson_r, u)
-	elif _lesson_r.has_area():
-		_card(_lesson_r, 1.0)
-		lesson_card.draw(self, _lesson_r, u)
+	if _lesson_r.has_area():
+		_lesson(u)
 	elif banner_visible():
 		_banner()
 	elif not banner_blocked:
@@ -429,6 +428,17 @@ func _draw() -> void:
 		_key_strip()
 	if show_debug:
 		_debug_overlay(_sr.position.x + 2.4 * u, below)
+
+
+func _lesson(u: float) -> void:
+	if not _lesson_r.has_area():
+		return
+	if lesson_card.folded():
+		_strip(_lesson_r, 1.0)
+		lesson_card.draw_line(self, _lesson_r, u)
+	else:
+		_card(_lesson_r, 1.0)
+		lesson_card.draw(self, _lesson_r, u)
 
 
 # --- places ----------------------------------------------------------------------------------------
