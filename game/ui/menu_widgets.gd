@@ -6,6 +6,173 @@ extends RefCounted
 static var show_focus := false
 
 
+# --- how a page moves and answers -----------------------------------------------------------------------------------
+
+const SINK_MM := 0.4             # a button goes in this far under the finger ...
+const SINK_S := 0.05
+const RISE_S := 0.14             # ... and comes back
+const SLIDE_S := 0.12            # a segment's bronze plate and a switch's knob on their way
+const NOTCH_MS := 45             # a slider pulled fast does not rattle
+## No movement at all: reduced motion, and no screen to see it on (tests set this to false).
+static var still := DisplayServer.get_name() == "headless"
+## Middle of the button pressed last, on screen: a slab unfolds from there.
+static var pressed_at := Vector2.INF
+static var _notch := 0
+
+
+static func moves() -> bool:
+	return not still and not GameSettings.current().reduced_motion
+
+
+## Every press answers the same way, and only here: one sound, one light haptic, and the button gives under the finger.
+## `sound`: AudioDirector's name for it.
+static func feel(b: BaseButton, sound: String = "ui_tap") -> void:
+	b.set_meta("sound", sound)
+	if b.has_meta("feel"):
+		return
+	b.set_meta("feel", true)
+	b.button_down.connect(_sink.bind(b, true))
+	b.button_up.connect(_sink.bind(b, false))
+	b.pressed.connect(func() -> void:
+		pressed_at = b.get_global_rect().get_center()
+		Haptics.play("light"))
+	b.tree_entered.connect(func() -> void: _own_sound.call_deferred(b.get_instance_id()))
+
+
+## AudioDirector gives every button that enters the tree its click; here it is exchanged for the button's own sound, last in
+## line: when the press has closed or opened the menu, the director's sound for that is the one.
+static func _own_sound(id: int) -> void:
+	var b := instance_from_id(id) as BaseButton       # a page built and thrown away at once
+	if b == null:
+		return
+	for c in b.pressed.get_connections():
+		var to: Callable = c.callable
+		if to.get_object() is AudioDirector and to.get_method() == &"_click":
+			var audio := to.get_object() as AudioDirector
+			b.pressed.disconnect(to)
+			if not b.has_meta("sounds"):
+				b.set_meta("sounds", true)
+				b.pressed.connect(func() -> void:
+					if audio.is_inside_tree() and audio.get_tree().paused == audio._was_paused:
+						audio.ui(b.get_meta("sound")))
+
+
+static func _sink(b: BaseButton, down: bool) -> void:
+	if not moves() or not b.is_inside_tree():
+		b.offset_transform_enabled = false
+		return
+	b.offset_transform_enabled = true
+	var tw := b.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var deep := Vector2(0, SINK_MM * UiScale.ui_unit(b.get_viewport())) if down else Vector2.ZERO
+	tw.tween_property(b, "offset_transform_position", deep, SINK_S if down else RISE_S)
+	if not down:
+		tw.tween_property(b, "offset_transform_enabled", false, 0.0)
+	var before: Tween = b.get_meta("sinking") if b.has_meta("sinking") else null
+	if before != null:
+		before.kill()
+	b.set_meta("sinking", tw)
+
+
+## One step of a slider under the finger: the same light tick. True when it is due (the caller plays the sound).
+static func notch() -> bool:
+	var now := Time.get_ticks_msec()
+	if now - _notch < NOTCH_MS:
+		return false
+	_notch = now
+	Haptics.play("light")
+	return true
+
+
+## In a group of buttons the chosen one's plate slides over from the one chosen before.
+static func slide(b: Button) -> void:
+	b.toggled.connect(func(on: bool) -> void:
+		if not on and b.button_group != null and b.is_visible_in_tree():
+			b.button_group.set_meta("from", b.get_global_rect()))
+	b.pressed.connect(func() -> void:
+		if b.button_group == null or not b.button_group.has_meta("from"):
+			return
+		var from: Rect2 = b.button_group.get_meta("from")
+		b.button_group.remove_meta("from")
+		if moves() and b.is_visible_in_tree():
+			b.add_child(Plate.new(b, from)))
+
+
+## The bronze plate between two segments, for SLIDE_S; under it the words are already in place.
+class Plate extends Control:
+	var _box: StyleBox
+	var _from: Rect2
+	var _t := 0.0
+
+	func _init(b: Button, from: Rect2) -> void:
+		_box = b.get_theme_stylebox("pressed")
+		_from = Rect2(from.position - b.global_position, from.size)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		z_index = 1
+
+	func _process(dt: float) -> void:
+		_t += dt / maxf(Engine.time_scale, 0.01)
+		if _t >= SLIDE_S:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := clampf(_t / SLIDE_S, 0.0, 1.0)
+		var to := Rect2(Vector2.ZERO, (get_parent() as Control).size)
+		var at := smoothstep(0.0, 1.0, k)
+		self_modulate.a = 1.0 - smoothstep(0.55, 1.0, k)
+		draw_style_box(_box, Rect2(_from.position.lerp(to.position, at), _from.size.lerp(to.size, at)))
+
+
+## A row with a switch whose knob slides. The theme's two pictures stay what they are; between them it is drawn here.
+class Switch extends CheckButton:
+	var _k := -1.0
+
+	func _init(label: String) -> void:
+		text = label
+		focus_mode = Control.FOCUS_ALL
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		MenuWidgets.quiet_when_hidden(self)
+		MenuWidgets.feel(self)
+		pressed.connect(func() -> void:
+			if MenuWidgets.moves():
+				_k = 0.0
+				_blank(true))
+
+	func _blank(on: bool) -> void:
+		for q in ["checked", "unchecked"]:
+			if on:
+				var none := PlaceholderTexture2D.new()
+				none.size = get_theme_icon(q, "CheckButton").get_size()
+				add_theme_icon_override(q, none)
+			else:
+				remove_theme_icon_override(q)
+
+	func _process(dt: float) -> void:
+		if _k < 0.0:
+			return
+		_k += dt / maxf(Engine.time_scale, 0.01) / SLIDE_S
+		if _k >= 1.0:
+			_k = -1.0
+			_blank(false)
+		queue_redraw()
+
+	func _draw() -> void:
+		if _k < 0.0:
+			return
+		var on := smoothstep(0.0, 1.0, _k)
+		on = on if button_pressed else 1.0 - on
+		var parts := UiStyle.switch_parts(UiScale.ui_unit(get_viewport()))
+		var s: Vector2 = parts[0].get_size()
+		var at := Vector2(size.x - s.x - get_theme_stylebox("normal").get_margin(SIDE_RIGHT), floorf((size.y - s.y) * 0.5))
+		draw_texture(parts[0], at, Color(1, 1, 1, 1.0 - on))
+		draw_texture(parts[1], at, Color(1, 1, 1, on))
+		var way: float = UiStyle.switch_way(int(s.x), int(s.y))
+		draw_texture(parts[2], at + Vector2(way * on, 0), Color(1, 1, 1, 1.0 - on))
+		draw_texture(parts[3], at + Vector2(-way * (1.0 - on), 0), Color(1, 1, 1, on))
+
+
 static func note_device(event: InputEvent) -> void:
 	if event is InputEventKey or event is InputEventJoypadButton:
 		show_focus = true
@@ -90,6 +257,7 @@ class Card extends Button:
 
 	func _init(u: float) -> void:
 		MenuWidgets.quiet_when_hidden(self)
+		MenuWidgets.feel(self, "ui_select")
 		mouse_filter = Control.MOUSE_FILTER_PASS   # so a drag that starts on a card scrolls the page
 		focus_mode = Control.FOCUS_ALL
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -218,12 +386,16 @@ static func quiet_when_hidden(b: BaseButton) -> void:
 	b.visibility_changed.connect(func() -> void:
 		if not b.is_visible_in_tree():
 			b.set_block_signals(true)
-			b.set_block_signals.call_deferred(false))
+			b.set_block_signals.call_deferred(false)
+			b.offset_transform_enabled = false)
 
 
 static func button(text: String, glyph: int, u: float, variation: StringName = &"") -> Button:
 	var b := Button.new()
 	quiet_when_hidden(b)
+	feel(b, "ui_select" if variation == &"PrimaryButton" else "ui_tap")
+	if variation == &"SegmentButton":
+		slide(b)
 	b.text = text.to_upper()
 	b.focus_mode = Control.FOCUS_ALL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -231,8 +403,8 @@ static func button(text: String, glyph: int, u: float, variation: StringName = &
 	if variation != &"":
 		b.theme_type_variation = variation
 	if glyph >= 0:
+		# Every icon of a column in a box of one size: it never gives way to a long word.
 		b.icon = icon(glyph)
-		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", int((3.2 if variation == &"TabButton" else 3.8) * u))
 		b.add_theme_constant_override("h_separation", int(1.8 * u))
 		var c := UiStyle.INK_DARK if variation == &"PrimaryButton" else UiStyle.BRONZE_HI

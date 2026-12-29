@@ -459,7 +459,7 @@ func test_arrow_is_longer_than_wide() -> void:
 		check(used.size.x * 0.5 <= UiArt.ARROW_WIDTH * UiArt.CELL * 0.5 + 1.0, "and no wider than its box")
 	# The head is at the pointing end: wide in the upper two thirds, a narrow tail below.
 	var a := img.get_region(Rect2i(UiArt.ARROW))
-	var width := func(y: int) -> int: return a.get_region(Rect2i(0, y, 160, 1)).get_used_rect().size.x
+	var width := func(y: int) -> int: return a.get_region(Rect2i(0, y, a.get_width(), 1)).get_used_rect().size.x
 	check(width.call(10) < 12 and width.call(95) > 70 and width.call(135) < 24, "point, barbs, tail: %d %d %d" % [width.call(10), width.call(95), width.call(135)])
 
 

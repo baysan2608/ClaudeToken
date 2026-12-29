@@ -236,13 +236,14 @@ func touch_ui_active() -> bool:
 
 func open_settings() -> void:
 	if settings_panel != null:
+		settings_panel.opened_at = touch.get_layout().centers[TouchLayout.Id.PAUSE] if touch_in_use() else Vector2.INF
 		settings_panel.open_panel()
 
 
 func _on_pause() -> void:
 	paused_requested.emit()
-	if auto_open_settings_panel and settings_panel != null:
-		settings_panel.open_panel()
+	if auto_open_settings_panel:
+		open_settings()
 
 
 func _on_settings_changed() -> void:
@@ -266,6 +267,7 @@ func _refresh_touch_visibility() -> void:
 	var wanted := controls_shown() and not menu
 	if target_marker != null and target_marker.visible != wanted:
 		target_marker.visible = wanted
+	touch.in_use = touch_in_use() and not controls_suppressed
 	var show := wanted and touch_in_use()
 	if touch.visible != show:
 		touch.visible = show

@@ -353,7 +353,7 @@ func _draw_folded(u: float, a: float) -> void:
 	_skip = Rect2()
 	var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
 	var r := _card
-	UiArt.fill(self, r, Color(Hud.STRIP, Hud.STRIP.a * a))
+	UiArt.shade(self, r, Hud.STRIP.a * a, 1.6 * u)
 	var glyph := GLYPHS[step] if GLYPHS[step] >= 0 else _element
 	UiArt.glyph(self, glyph, Vector2(r.position.x + 2.3 * u, r.get_center().y), 1.35 * u, Color(UiStyle.BRONZE_HI, a))
 	draw_string(UiStyle.display_font(true, 1), Vector2(r.position.x + 4.6 * u, r.position.y + fs * 1.05), short_line().to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, a))

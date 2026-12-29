@@ -80,6 +80,10 @@ const ANSWER_LEAD_S := 0.4         # the player's answer begins this long before
 const ANSWER_OUT_S := 0.8          # ... and is gone this long into the fight, which it never holds up
 const SAY_IN_S := 0.7              # result clock: first line, and the answer SAY_NEXT_S later
 const SAY_NEXT_S := 1.3
+const WORDS_MM := 3.0
+const WORDS_FACE_MM := 8.0
+const WINNER_X := 0.302           # where CameraRig.play_win has the winner across the screen ...
+const WINNER_HALF := 0.13         # ... and half their width with the elbows out, in screen heights
 
 
 ## A line of the story over the open court, alone on the screen (GameActivity.tell_opening). A touch takes it away.
@@ -386,7 +390,7 @@ func offered(e: InputEvent) -> bool:
 func _draw() -> void:
 	if _told != "":
 		var a := smoothstep(0.0, TOLD_FADE_S, _told_t) * (1.0 - smoothstep(told_s(_told) - TOLD_FADE_S, told_s(_told), _told_t))
-		Epilogue.caption(self, _told, "", UiStyle.BRONZE_HI, told_foot(), TOLD_W_MM * _u, _u, a)
+		Epilogue.caption(self, _told, "", UiStyle.BRONZE_HI, told_foot(), _told_w(), _u, a)
 	if _count > 0.0:
 		_ready_call()
 	if match_info.active:
@@ -464,14 +468,22 @@ func _plate_line() -> String:
 ## tell() speaks of the fighter on the court: it stands in the sky above them, in the middle of the screen, and not over
 ## their legs like what somebody says.
 func told_foot() -> Vector2:
-	return Vector2(get_viewport_rect().size.x * 0.5, _sr.position.y + TOLD_TOP * _sr.size.y + Epilogue.caption_height(_told, TOLD_W_MM * _u, _u, TOLD_MM))
+	return Vector2(get_viewport_rect().size.x * 0.5, _sr.position.y + TOLD_TOP * _sr.size.y + Epilogue.caption_height(_told, _told_w(), _u, TOLD_MM))
 
 
-## The plate behind the line, soft ends included.
+## Widest it gets: clear of "Skip" in the corner beside it (Prologue, Epilogue), however small the phone.
+func _told_w() -> float:
+	return minf(TOLD_W_MM * _u, get_viewport_rect().size.x - 2.0 * (_sr.position.x + 19.0 * _u))
+
+
+## The line and the dark part of the shade behind it.
 func told_rect() -> Rect2:
 	var foot := told_foot()
-	var h := Epilogue.caption_height(_told, TOLD_W_MM * _u, _u, TOLD_MM)
-	var w := TOLD_W_MM * _u
+	var h := Epilogue.caption_height(_told, _told_w(), _u, TOLD_MM)
+	var f := UiStyle.body_font(true)
+	var fs := _fs(TOLD_MM)
+	var wide := minf(f.get_string_size(_told, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, Epilogue.balanced(f, _told, fs, _told_w()))
+	var w := wide + 3.0 * _u
 	return Rect2(foot.x - w * 0.5, foot.y - h - 1.4 * _u, w, h + 2.8 * _u)
 
 
@@ -496,23 +508,61 @@ func _answer() -> void:
 		Epilogue.caption(self, say[1].text, say[1].who, UiStyle.BRONZE_HI, _speech_foot(), 60.0 * _u, _u, a)
 
 
-## Beside the result card, under the winner's feet (CameraRig.play_win leaves the room): one line of the rival, with their face
-## because the picture may show the other one, and, after a win, the player's.
+## Beside the winner, on the side away from the result card (CameraRig.play_win stands them WINNER_X across): one line of the
+## rival, with their face because the picture may show the other one, and, after a win, the player's under it.
 func _last_words() -> void:
-	var say: Array = match_info.get("say", [])
-	var card := _shown()
-	if say.is_empty() or card == null:
+	if _shown() == null:
 		return
-	var left := _sr.position.x + 2.0 * _u
-	var right := get_viewport_rect().size.x * 0.5 - 1.0 * _u
-	var foot := Vector2((left + right) * 0.5, _sr.end.y - 2.6 * _u)
+	var u := _u
 	var t: float = match_info.phase_time
-	for i in range(say.size() - 1, -1, -1):
+	var i := 0
+	for r in last_words_rects():
+		var q: Dictionary = match_info.say[i]
 		var from := SAY_IN_S + i * SAY_NEXT_S
-		var q: Dictionary = say[i]
-		var h := Epilogue.caption(self, q.text, q.who, MatchArt.rival_color(match_info.rival).lightened(0.15) if q.them else UiStyle.BRONZE_HI, foot, right - left - 6.0 * _u, _u,
-			smoothstep(from, from + 0.3, t), 3.0, match_info.rival if q.them else "")
-		foot.y -= h + 1.6 * _u
+		var a := smoothstep(from, from + 0.3, t)
+		i += 1
+		if a <= 0.0:
+			continue
+		var cs := _fs(UiStyle.T_CAPTION)
+		var fs := _fs(WORDS_MM)
+		var f := UiStyle.body_font(true)
+		var col := MatchArt.rival_color(match_info.rival).lightened(0.15) if q.them else UiStyle.BRONZE_HI
+		UiArt.shade(self, r.grow(0.8 * u), 0.74 * a, 4.0 * u)
+		var y := r.position.y
+		var x := r.position.x
+		if q.them:
+			var fr := WORDS_FACE_MM * 0.5 * u
+			MatchArt.portrait(self, match_info.rival, Vector2(x + fr, y + fr), fr, a)
+			x += 2.0 * fr + 1.4 * u
+			UiStyle.text(self, UiStyle.display_font(true, 2), Vector2(x, y + fr + cs * 0.36), String(q.who).to_upper(), cs, Color(col, a))
+			y += 2.0 * fr + 0.8 * u
+		else:
+			UiStyle.text(self, UiStyle.display_font(true, 2), Vector2(x, y + cs * 0.86), String(q.who).to_upper(), cs, Color(col, a))
+			y += cs * 1.35
+		draw_multiline_string(f, Vector2(r.position.x, y + f.get_ascent(fs)), q.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fs, -1, Color(UiStyle.INK, a))
+
+
+## Where the lines after a duel stand, first to last; each from the start where it will be.
+func last_words_rects() -> Array[Rect2]:
+	_measure()
+	var out: Array[Rect2] = []
+	var u := _u
+	var full := get_viewport_rect().size
+	var x := _sr.position.x + 2.0 * u
+	var room := minf(full.x * WINNER_X - full.y * WINNER_HALF - x, 46.0 * u)
+	var f := UiStyle.body_font(true)
+	var fs := _fs(WORDS_MM)
+	var y := 0.0
+	for q: Dictionary in match_info.get("say", []):
+		var w := Epilogue.balanced(f, q.text, fs, room)
+		var h := f.get_multiline_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y
+		h += WORDS_FACE_MM * u + 0.8 * u if q.them else _fs(UiStyle.T_CAPTION) * 1.35
+		out.append(Rect2(x, y, w, h))
+		y += h + 2.6 * u
+	var top := clampf(_sr.get_center().y - (y - 2.6 * u) * 0.42, _sr.position.y + 2.0 * u, maxf(_sr.position.y + 2.0 * u, _sr.end.y - 2.6 * u - y + 2.6 * u))
+	for i in out.size():
+		out[i].position.y += top
+	return out
 
 
 ## The name plate's text block: right of the portrait, inside the safe area.

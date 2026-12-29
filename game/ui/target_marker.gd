@@ -177,7 +177,7 @@ func _draw() -> void:
 	if l.has_area():
 		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
 		var font := UiStyle.display_font(true, 1)
-		UiArt.fill(self, l, Color(Hud.STRIP, Hud.STRIP.a * _alpha))
+		UiArt.shade(self, l, Hud.STRIP.a * _alpha, 1.0 * u)
 		draw_string(font, Vector2(l.position.x + u, l.position.y + fs * 0.97), _label.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiStyle.INK, _alpha))
 
 

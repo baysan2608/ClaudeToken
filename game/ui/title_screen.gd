@@ -9,7 +9,8 @@ extends Control
 
 signal continue_requested
 signal page_requested(page: int)
-signal ui_sound(sound: String)
+@warning_ignore("unused_signal")
+signal ui_sound(sound: String)      # Game listens; buttons answer by themselves (MenuWidgets.feel)
 
 const NAME := "FOURFOLD"
 const TRACK := 0.16              # letter spacing, share of the type size
@@ -514,7 +515,6 @@ func _build() -> void:
 		ease_line.custom_minimum_size.y = 7.0 * _u
 		ease_line.pressed.connect(func() -> void:
 			if not _leaving:
-				ui_sound.emit("ui_select")
 				SettingsPanel.jump = "assist"
 				page_requested.emit(SettingsPanel.Page.SETTINGS))
 		add_child(ease_line)
@@ -589,7 +589,6 @@ func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable)
 	b.custom_minimum_size.y = h
 	b.pressed.connect(func() -> void:
 		if not _leaving:
-			ui_sound.emit("ui_select")
 			on_press.call())
 	if primary and target != "":
 		# "CONTINUE" with what it leads to on the same line.

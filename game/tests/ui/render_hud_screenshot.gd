@@ -5,6 +5,8 @@ extends SceneTree
 ## --device  also square | tall | half | third (iPad windows) | long | duo_outer | duo_inner; phone (iPhone 12, 2532x1170) | se (1334x750) | ipad (12.9", 2732x2048) | ipad11 (2360x1640) | desktop (1600x900)
 ## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
+## --back=<png>  this picture instead of the 3D court (as fast as --flat): a "plate" taken before, or any still
+## --take=plate  the court alone, nothing of the interface over it   --light=morning|storm|night  the light of free practice
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
 ## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
@@ -63,6 +65,7 @@ func _run() -> void:
 	settings.control_scale = float(_arg("control-scale", "1.0"))
 	settings.reduced_motion = "--still" in OS.get_cmdline_user_args()
 	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
+	settings.light = _arg("light", settings.light)
 	GameSettings.set_current(settings)
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	game.quality = int(_arg("tier", "1"))      # 2 = full quality, several seconds per frame here
@@ -79,10 +82,23 @@ func _run() -> void:
 			game.hub.last_device = "pad"
 			Pads.family = ["unknown", "xbox", "playstation", "nintendo"].find(a.get_slice("=", 1))
 	game.hub._refresh_touch_visibility()
-	if "--flat" in OS.get_cmdline_user_args():
-		game.get_viewport().disable_3d = true      # nothing 3D is drawn, so the effects would never finish warming up
-	elif game.body_views.pool.warming:
+	var back := _arg("back", "")
+	if back != "":
+		var layer := CanvasLayer.new()
+		layer.layer = -100
+		var pic := TextureRect.new()
+		pic.texture = ImageTexture.create_from_image(Image.load_from_file(back))
+		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		layer.add_child(pic)
+		root.add_child(layer)
+	if game.body_views.pool.warming:
 		await game.body_views.pool.warmed
+	if back != "" or "--flat" in OS.get_cmdline_user_args():
+		await _until(func() -> bool: return game.launch == null and not game.body_views.pool.warming, 300.0)
+		game.get_viewport().disable_3d = true
+		game._warm_tier = -1        # nothing 3D is drawn from here on: another court's pipelines would never be done
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("take", ALL).split(","):
@@ -141,6 +157,8 @@ func _shot(shot: String) -> void:
 		await _save(shot)
 		return
 	await _enter(STAGED.get(shot, "molten_exchange"))
+	await _frames(3)
+	await _until(func() -> bool: return game.activity._fade_a <= 0.0)
 	if not shot in ["coach", "fold"]:
 		game.coach.stop(false)
 	match shot:
@@ -169,6 +187,16 @@ func _shot(shot: String) -> void:
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low":
 			await _fight(shot)
+		"plate":
+			await _frames(30)
+			await _until(func() -> bool: return game.activity._fade_a <= 0.0)
+			var seen := root.find_children("*", "CanvasLayer", true, false).filter(func(l: Node) -> bool: return (l as CanvasLayer).visible)
+			for l: CanvasLayer in seen:
+				l.visible = false
+			await _save(shot + _arg("light", ""))
+			for l: CanvasLayer in seen:
+				l.visible = true
+			return
 		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
 			await _stage(shot)
 		_:

@@ -4,7 +4,6 @@ extends Control
 ## locked set says what opens it and can be looked at; only an open one is worn (saved in Progression.look).
 
 signal picked(id: String)       # an open set was chosen and saved
-signal ui_sound(sound: String)
 
 const TURN := 0.45              # rad/s
 const LOOK_AT := Vector3(0, 0.89, 0)
@@ -168,6 +167,7 @@ func _rebuild() -> void:
 		b.button_pressed = s.id == shown
 		var id: String = s.id
 		MenuWidgets.quiet_when_hidden(b)
+		MenuWidgets.feel(b, "ui_select" if Looks.unlocked(s, progress) else "ui_tap")
 		b.pressed.connect(func() -> void: _on_pick(id))
 		_list.add_child(b)
 		buttons.append(b)
@@ -179,7 +179,6 @@ func _on_pick(id: String) -> void:
 	var s := Looks.find(id)
 	shown = s.id
 	var open_set := Looks.unlocked(s, progress)
-	ui_sound.emit("ui_select" if open_set else "ui_tap")
 	if open_set and progress != null and Looks.worn(progress).id != s.id:
 		progress.look = s.id
 		progress.save()
