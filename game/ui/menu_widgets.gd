@@ -104,7 +104,10 @@ class Plate extends Control:
 	var _from: Rect2
 	var _t := 0.0
 
+	var _group: ButtonGroup
+
 	func _init(b: Button, from: Rect2) -> void:
+		_group = b.button_group
 		_box = b.get_theme_stylebox("pressed")
 		_from = Rect2(from.position - b.global_position, from.size)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,7 +125,18 @@ class Plate extends Control:
 		var to := Rect2(Vector2.ZERO, (get_parent() as Control).size)
 		var at := smoothstep(0.0, 1.0, k)
 		self_modulate.a = 1.0 - smoothstep(0.55, 1.0, k)
-		draw_style_box(_box, Rect2(_from.position.lerp(to.position, at), _from.size.lerp(to.size, at)))
+		var plate := Rect2(_from.position.lerp(to.position, at), _from.size.lerp(to.size, at))
+		draw_style_box(_box, plate)
+		# The words it passes stay readable on it.
+		for b: Button in _group.get_buttons():
+			var f := b.get_theme_font("font")
+			var fs := b.get_theme_font_size("font_size")
+			var box := b.get_theme_stylebox("normal")
+			var inner := Rect2(b.global_position - global_position, b.size).grow_individual(-box.get_margin(SIDE_LEFT), -box.get_margin(SIDE_TOP), -box.get_margin(SIDE_RIGHT), -box.get_margin(SIDE_BOTTOM))
+			var w := f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var word := Rect2((inner.get_center() - w * 0.5).floor(), w)
+			if b.icon == null and plate.encloses(word.grow_individual(0, -w.y * 0.25, 0, -w.y * 0.25)):
+				draw_string(f, word.position + Vector2(0, f.get_ascent(fs)), b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, b.get_theme_color("font_pressed_color"))
 
 
 ## A row with a switch whose knob slides. The theme's two pictures stay what they are; between them it is drawn here.
@@ -354,7 +368,22 @@ static func label(text: String, font: Font, fs: int, col: Color, wrap: bool = fa
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.resized.connect(_even_rows.bind(l))
 	return l
+
+
+## No last word alone on its row: a short text takes the narrowest column that needs no row more. Long ones stay as they are.
+static func _even_rows(l: Label) -> void:
+	var f := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var gap := 0.0
+	if l.size.x > 1.0 and l.text.length() < 160:
+		gap = floorf(l.size.x - ceilf(Epilogue.balanced(f, l.text, fs, l.size.x)) - 1.0)
+	var box := StyleBoxEmpty.new()
+	box.content_margin_right = maxf(gap, 0.0)
+	var was := l.get_theme_stylebox("normal")
+	if absf(was.get_margin(SIDE_RIGHT) - box.content_margin_right) > 0.5:
+		l.add_theme_stylebox_override("normal", box)
 
 
 static func body(text: String, u: float, col: Color = UiStyle.INK, strong: bool = false) -> Label:

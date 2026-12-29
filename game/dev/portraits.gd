@@ -7,8 +7,8 @@ extends SceneTree
 const CELL := 256
 const TAKE := 1024               # rendered at, before it is made small
 const FOV := 14.0
-const FRAME_M := 0.58            # height of the picture at the head: down to the chest
-const LOOK_DOWN := 0.055         # m from the head's joint down to the middle of the picture
+const FRAME_M := 0.50            # height of the picture at the head: down to the chest
+const LOOK_DOWN := 0.030         # m from the head's joint down to the middle of the picture
 const TURN := 0.52               # three-quarter view
 const SETTLE := 150              # frames until stance and cloth hang still
 const EDGE := 0.955              # the circle they are cut to, of the cell

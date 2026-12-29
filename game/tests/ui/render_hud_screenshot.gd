@@ -400,7 +400,7 @@ func _motion(sp: SettingsPanel) -> void:
 		for plate in (seg[0] as Button).get_children():
 			if plate is MenuWidgets.Plate:
 				plate.set_process(false)
-				plate._t = 0.05
+				plate._t = MenuWidgets.SLIDE_S * 0.14
 				plate.queue_redraw()
 	await _save("motion_segment")
 	sp.close_panel()

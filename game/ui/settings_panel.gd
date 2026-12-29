@@ -823,7 +823,7 @@ func _turn_to(p: int) -> void:
 	if from == p or Engine.get_process_frames() == _open_frame or not MenuWidgets.moves() or not is_visible_in_tree():
 		return
 	_was = _pages[from]
-	RenderingServer.canvas_item_set_visible(_was.get_canvas_item(), true)
+	_picture_on(_was)
 	RenderingServer.canvas_item_set_visible(_pages[p].get_canvas_item(), false)
 	_title_was.text = title
 	_title_was.visible = true
@@ -835,6 +835,14 @@ func _turn_to(p: int) -> void:
 	_turn.tween_callback(_swap_leaf)
 	_turn.tween_method(_leaf_at, 0.0, 1.0, LEAF_OPEN_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_turn.tween_callback(_end_turn)
+
+
+## Hiding a page has hidden every item on it too: the picture of what was to be seen, back on.
+static func _picture_on(item: CanvasItem) -> void:
+	RenderingServer.canvas_item_set_visible(item.get_canvas_item(), true)
+	for c in item.get_children():
+		if c is CanvasItem and (c as CanvasItem).visible:
+			_picture_on(c)
 
 
 ## How far the leaf is open: narrower and darker as it turns away from the light.
