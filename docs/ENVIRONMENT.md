@@ -264,7 +264,7 @@ itself on Linux (give the variable another value to undo that). Apple GPUs do no
 
 **Edges in cloud captures.** The same renderer draws two samples per pixel exactly like one, so a still at the game's own setting shows edges
 no device has. `capture.sh`, `duel_stills.gd` and `preview_court.gd` draw four on it. `--msaa=0|2|4` sets the number by hand, in the game too.
-CAPTURE_TIME
+Cost of being honest (two stills with `duel_stills.gd`, start included, a machine others were using): 35 s with the optimiser and two samples, 36 s without it, 48 s with four samples.
 
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
 either a wall (`<court>_walls`) or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on

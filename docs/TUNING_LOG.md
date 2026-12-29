@@ -194,6 +194,10 @@ L* is lightness, 0 to 100, measured in stills by the game's own camera (1280 x 5
 | L3 | The Kiln Yard was lit evenly: paving at L* 46 in the middle, 50 before the fires | the fires' marks stand close to their mouths, not over the yard; moon 0.45 (was 1.0), its ambient halved, exposure 1.25 (was 1.16) | from the fire's apron to the middle L* falls by 15 or more (was 0 to 8); warm light is gone after 5 to 6 m |
 | L4 | A hard straight line between warm and pale floor along the north wall | no cast moon shadow from the two walls it comes over; the floor lets the moon fade towards them over 1.6 to 4.8 m of height | no line in the stills at 1.6, 3 and 11.6 s |
 | L5 | A molten stone at night lit nothing around it | its lamp up to 4.5 (was 1.7) and 1.6 times as far, at night only | a warm pool on the paving round the stone at 11.6 s of duel_ember |
-| L6 | Flames looked painted on | glow at night from 0.8 on (was 1.15), intensity 0.95 (was 0.4) | flames, lanterns and lava have a soft halo; nothing else reaches the threshold |
+| L6 | Flames looked painted on | glow at night from 0.8 on (was 1.15), intensity 0.95 (was 0.4) | flames, lanterns and lava have a soft halo |
 | L7 | Portrait, knockout, win and ending: wall and figure equally sharp | background blur from 1 m behind the figure over 9 m, amount 0.08; never while anybody can act | the blur's pipelines are compiled behind the cover: over entrance, fight, knockout, win and back none was compiled while drawing (counter stayed at 26); without that rehearsal the first cut compiled 13 |
 | L8 | iPhone 12 to 14 had stair-stepped edges | two samples per pixel at the medium tier too | not measured on a device: docs/PERF.md, part C |
+
+Rivals against the ground with the new light (`duel_stills.gd --read`, L* apart on average / at the worst of six places / least share of the body that is 12 L* clear): Mason 15 / 4 / 62 %
+(74 % at that worst place), Tide 19 / 9 / 50 %, Ember 19 / 11 / 54 %, Vane 26 / 9 / 72 %, Warden 18 / 10 / 66 %. The player in the rival's place: dusk 12 / 0 / 58 %, night 8 / 0 / 61 % (before: 9 / 1 / 57 %);
+light wraps over dark cloth average out to the paving there.
