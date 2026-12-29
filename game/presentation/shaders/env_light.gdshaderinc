@@ -6,14 +6,15 @@ varying mediump float v_gloss;
 
 #ifdef ENV_SOFT_WALL
 varying mediump float v_key;            // how much of the key light comes over the boundary wall, set in fragment()
+uniform mediump vec3 key_tint = vec3(1.0);      // what this ground makes of the key light's colour; people keep the light as it is
 #endif
 
 void light() {
 	mediump float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
-#ifdef ENV_SOFT_WALL
-	if (LIGHT_IS_DIRECTIONAL) nl *= v_key;
-#endif
 	mediump vec3 e = LIGHT_COLOR * (nl * 0.31831);
+#ifdef ENV_SOFT_WALL
+	if (LIGHT_IS_DIRECTIONAL) e *= key_tint * v_key;
+#endif
 	DIFFUSE_LIGHT += e;
 #ifdef ENV_GLOSS
 	// GGX with the visibility and Fresnel terms folded into one fit

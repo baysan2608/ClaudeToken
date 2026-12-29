@@ -102,7 +102,9 @@ shade. The baked bounce belongs to the evening sun and is kept low (`bounce`); t
 `build_vista.py`). `panes` turns the lanterns down, `wind` 1.7 moves cloth and leaves.
 
 **Night** (Kiln Yard). Moonlight from the north against fire. The moon is weak and `amb` is *half* of what `fit_ambient.py` prints, so that the fires are the light of
-this yard, with a third less red still: the paving is rust-coloured, and moonlight on it came out mauve. Open paving has to measure a* 0 to 2, b* near -13; `bloom` (threshold, intensity, strength) lets flames and lava glow more than in the other lights, and a molten stone's lamp is stronger and reaches further. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
+this yard, with less red still: the paving is rust-coloured, and moonlight on it came out mauve. For the same reason the floor takes the moon through `key_tint`
+(`LOOKS.court_kiln.floor`), which holds back its red. Do not make `sun_color` itself bluer: the player's cloth sets melt together under it (tests/ui/test_comfort.gd).
+Open paving has to measure a* 0 to 2, b* near -13; `bloom` (threshold, intensity, strength) lets flames and lava glow more than in the other lights, and a molten stone's lamp is stronger and reaches further. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
 kiln mouths instead of sunlight, so `bounce` is the colour of fire in this theme, `lamp` that of the lanterns, and the theme and the court
 only exist together. `moon` is the disc (direction, radius in radians), `stars` their strength; the key light itself comes from higher up
 than the disc, or its shadows would cross the whole yard. If you change the sky's colours, repeat them in `build_vista.py` (`night`, `sky`).
@@ -237,11 +239,12 @@ because that would make the whole court dearer on Apple's chips. Two to four mor
 
 **Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
 the lowest tier, `soft_scene` allows it in authored shots, which only the ending sets). The engine blurs the figure as well as long as the picture has several samples per pixel, so such a
-shot has none and gets FXAA instead. That is another set of pipelines: `rehearse_lens` draws a 256 x 118 picture with it while the effects warm up behind the cover. Counted on the software
-renderer with `RenderingServer.get_rendering_info` (draw, mesh, surface, canvas): nothing compiles at any cut; specialised versions of what is there
-already (71 behind the cover) go on arriving in the background, 89 by the fight and 92 after a win, with or without the lens as the lights in view change.
+shot has none and gets FXAA instead. That is another set of pipelines: `rehearse_lens` draws a 256 x 118 picture with it while the effects warm up behind the cover,
+beside the big picture, which keeps the lens of the fight until then. Counted on the software renderer with `RenderingServer.get_rendering_info`: against Mason and Ember
+nothing compiles at any cut. Specialised versions arrive in the background: Mason 140 behind the cover and 4 later (without the lens 85 and 4), Ember 140 and 8, Tide 157 and 5.
+Two of Tide's still compile while drawing: the crown of her splash 0.6 s into the entrance (without the lens too: the warm-up does not get it drawn) and one more at the knockout.
 Water, flames and drops write no depth, so the lens takes them for the wall behind them. Where one of the two bends water the blur is half as strong
-(`SOFT_NEAR_WATER`, decided at the cut). A camera placed with `--cam` is never soft. `--lens=0` switches it off, `--cuts` times the frames after each cut. An effect that is first seen during such a shot and never was behind the cover would.
+(`SOFT_NEAR_WATER`, decided at the cut). A camera placed with `--cam` is never soft. `--lens=0` switches it off, `--cuts` times the frames after each cut.
 
 **Changing courts.** `directional_shadow_atlas_set_size` and `directional_soft_shadow_filter_set_quality` throw away every compiled pipeline, even when told the same
 value again. `_shadow_tier` remembers what was said last; call them nowhere else.

@@ -57,7 +57,7 @@ const THEMES := {
 	# "bounce" is fire here and this theme belongs to that court alone. "moon" is the disc on the sky; its light comes from higher up.
 	# fires against a dark blue yard: the moon only draws the shapes, warm light ends a few metres from where it burns
 	"night": {
-		"sun_dir": Vector3(0.32, 0.62, -0.72), "sun_color": Color(0.44, 0.80, 1.0), "sun_energy": 0.45, "sun_size": 1.0,
+		"sun_dir": Vector3(0.32, 0.62, -0.72), "sun_color": Color(0.66, 0.79, 1.0), "sun_energy": 0.45, "sun_size": 1.0,
 		"ambient": 0.50, "exposure": 1.25, "contrast": 1.42, "saturation": 1.06,
 		"zenith": Vector3(0.010, 0.020, 0.056), "mid": Vector3(0.026, 0.048, 0.112), "horizon": Vector3(0.080, 0.118, 0.200),
 		"glow": Vector3(0.075, 0.098, 0.140), "cloud_lit": Vector3(0.100, 0.135, 0.205), "cloud_shade": Vector3(0.016, 0.025, 0.050),
@@ -130,7 +130,8 @@ const LOOKS := {
 		"paving": ["yard", {"tint": Color(0.84, 0.865, 0.875), "mean_color": Vector3(0.317, 0.271, 0.234), "calm": 0.70, "calm_span": Vector2(3.0, 12.0)}],
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
 		# soft_wall: the moon's rise over the north and the east wall (night.sun_dir y / z, y / x); their shadow has no stand-in in the mesh
-		"floor": {"pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
+		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
+		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.60, 0.62, 0.68)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
