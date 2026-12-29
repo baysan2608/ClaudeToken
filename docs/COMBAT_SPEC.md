@@ -126,6 +126,12 @@ Rules against hammering and juggling:
   (the face it met and how far that face goes on around the point, `ArenaMap.face_at`); `normal` is zero when it met no flat face.
 - **Dew**: with Water chosen and empty hands a skin below 4 kg refills by 0.7 kg/s from the air. `mass_ledger.evaporated` falls by the same amount.
 
+**A strike on the run** (`CombatWorld._on_the_run`, `CARRY_SPEED`, `CARRY_DECEL`, `CARRY_OUT`): a light attack begun faster than 2.0 m/s, by one's own feet,
+brakes with 13 m/s² instead of 42 through start-up and blow, and in its recovery the stick moves at 0.7 of its speed instead of 0.25 (`action.data.run`). An evade
+with the stick still that way ends at 0.7 of the run instead of in a stop, so a blow straight after it, and the one after that, go on too. From a run at 5.5 m/s one
+second with a blow in it covers 4.3 (stone) to 4.9 m (flare); it was 2.9 to 3.7. A blow from a stand or a walk is what it was to the tick, and everything charged, every guard and
+every technique still plants the feet. A shove that slides out is no run. The answer to it: a runner is committed to his line; guard, wall, or a step aside.
+
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
 |---|---|---|---|---|
 | Earth | Stone shot (rip 20 kg or reuse a loose stone) / heave 45 kg | Raises a 120 kg wall; guard pressed ≤0.18 s before a stone meets it **redirects** it at the thrower | Seize nearest stone in the aim cone (incoming preferred), hold, drag to aim, release to throw; rips one from the ground if none | sidestep |

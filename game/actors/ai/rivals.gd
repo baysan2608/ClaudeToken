@@ -12,6 +12,7 @@ extends RefCounted
 ##   risk        0..1: how readily it punishes, chases and commits to heavy plays
 ##   combo       0..1: chance to chain a follow-up
 ##   restless    0..1: share of time spent circling instead of standing its ground
+##   run_in      0..1: how often a quick strike comes out of a run, from a metre further out (none: they always plant their feet)
 ##   plays       play id -> weight (AiPlays.DEFS)
 ##   answers     response to incoming material -> weight (see AiBrain._answer_projectile)
 ##   waves       response to a lava wave -> weight
@@ -62,7 +63,7 @@ const DEFS := {
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],
 		"mind": {
-			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7,
+			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7, "run_in": 0.25,
 			"plays": {"lash": 2.6, "lance": 2.4, "stream": 2.4, "recall": 2.6, "refill": 4.0},
 			"answers": {"catch": 3.0, "mirror": 2.5, "lash": 3.0, "block": 1.6, "dodge": 1.6}, "waves": {"dodge": 1.0},
 			"close": 0.75, "openings": 0.7}},
@@ -78,7 +79,7 @@ const DEFS := {
 		"signature": ["flare", "blaze", "bolt"],
 		"entrance": [[0.2, 0.62, 2, "attack"], [0.75, 1.17, 2, "attack"], [1.3, 1.72, 2, "attack"], [1.85, 2.3, 2, "attack"]],
 		"mind": {
-			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75,
+			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75, "run_in": 0.4,
 			"plays": {"flare": 4.0, "blaze": 2.4, "melt": 3.0, "bolt": 1.6, "absorb": 2.4},
 			"answers": {"magma": 3.0, "scorch": 2.5, "block": 1.6, "dodge": 2.2}, "waves": {"draw": 5.0, "dodge": 1.5},
 			"close": 0.45, "openings": 0.75}},
@@ -94,7 +95,7 @@ const DEFS := {
 		"signature": ["gust", "rush", "flank"],
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
-			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95,
+			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95, "run_in": 0.4,
 			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 0.4},
 			"answers": {"gust": 5.0, "dodge": 2.5}, "waves": {"updraft": 4.0, "dodge": 2.0},
 			"close": 0.9, "openings": 0.6}},
@@ -148,7 +149,7 @@ const SECOND := {
 		"palette": {"cloth_main": Color(0.74, 0.31, 0.13), "cloth_accent": Color(0.93, 0.93, 0.80), "wraps": Color(0.82, 0.88, 0.80)},
 		"signature": ["flare", "rush"],
 		"mind": {
-			"plays": {"flare": 3.4, "blaze": 2.4, "melt": 2.6, "bolt": 1.6, "absorb": 2.4, "rush": 3.4, "gust": 1.6},
+			"plays": {"flare": 3.4, "blaze": 2.4, "melt": 2.6, "bolt": 1.6, "absorb": 5.0, "rush": 3.4, "gust": 1.6},
 			"answers": {"gust": 2.0, "magma": 3.0, "scorch": 2.5, "block": 1.6, "dodge": 2.2}}},
 	"vane_2": {
 		"line": "Over your head with the wind, and ice on the way down.",

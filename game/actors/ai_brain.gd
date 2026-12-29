@@ -15,6 +15,8 @@ const EXPECTED := 0.4         # share of the reaction time saved when the blow h
 const FIRST_STRIKE := Vector2(1.0, 1.8)    # s after "Fight" (Standard, Expert)
 const SOAKED_BOLT_S := 9.0                 # between two bolts at somebody who is wet
 const STORM_BOLT_S := 4.0                  # ... at somebody who stands in what carries the current
+const RUN_IN := 1.0                        # m further out a quick strike on the run is begun, and the band to stand in is wider
+const RUN_UP := 0.16                       # s it takes to be fast enough for it
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -92,6 +94,8 @@ var _phrase := 1           # which play of the running phrase this is
 var _beat_at := INF        # when the charged bolt goes: always the same beat after the crackle (Rivals.LEVELS "beat")
 var _cue := ""             # the quick strike the ready stance announces
 var cue_no := 0            # counts these announcements: what a watching stand-in player gets to see (readying())
+var _run_in := false       # the quick strike being planned comes out of a run: from RUN_IN further away
+var _charging := false     # ... and it has begun
 var foe_brain: AiBrain = null      # stand-in players only: whose announcements to watch
 var _gap := 0              # 1 closing in, -1 backing off, 0 inside the preferred band
 var _foot := "circle"      # footwork mood: "circle", "hold", "in", "out"
@@ -163,6 +167,7 @@ func think(dt: float) -> ActorIntent:
 	if asleep:
 		return intent
 	_t += dt
+	_charging = _charging and _hold != ""
 	var foe := w.get_actor(me.lock_target)
 	if me.health <= 0.0:
 		return intent
@@ -219,7 +224,10 @@ func think(dt: float) -> ActorIntent:
 			_fly(foe)
 		else:
 			# The stance before a quick strike is planted: standing still is part of the sign.
-			_move_tactical(foe, 0.0 if (_hold == "tech" and _hold_draw) or _hold == "ready" else 0.3)
+			if _charging:
+				_charge_in(foe)           # ... or it is the run itself
+			else:
+				_move_tactical(foe, 0.0 if (_hold == "tech" and _hold_draw) or _hold == "ready" else 0.3)
 		return intent
 	if _await_draw >= 0:
 		var wb := w.get_body(_await_draw)
@@ -1070,7 +1078,14 @@ func _fight(foe: ActorState) -> void:
 		return
 	var d: Dictionary = AiPlays.DEFS[plan]
 	var r: Array = d.range
-	if dist < float(r[0]) or dist > float(r[1]):
+	var far := float(r[1])
+	if _run_in:
+		if dist > far + RUN_IN:
+			return
+		if dist < far - 0.4:
+			_run_in = false          # they came closer meanwhile: from the stance
+		far += RUN_IN
+	if dist < float(r[0]) or dist > far:
 		return                       # _move_tactical is taking us there
 	if bool(d.get("los", true)) and not w.los(me.chest(), foe.chest()):
 		return
@@ -1097,6 +1112,10 @@ func _commit(id: String, foe: ActorState, dist: float) -> void:
 	_errands = 0
 	debug_state = id
 	_count(id)
+	_charging = _run_in and _hold in ["ready", "attack"] and AiPlays.QUICK.has(id)
+	_run_in = false
+	if _charging:
+		_count("run_strike")
 	last_play = id
 	plan = ""
 	_spent = id
@@ -1157,6 +1176,7 @@ func _pick_plan(foe: ActorState, dist: float) -> void:
 			if float(AiPlays.DEFS[id].focus) > 0.4 * me.focus:
 				opts[id] *= 0.25
 	plan = _weighted(opts)
+	_run_in = AiPlays.QUICK.has(plan) and float(cfg.get("run_in", 0.0)) > 0.0 and rng.randf() < float(cfg.run_in)
 
 
 ## A visible heavy recovery or stagger is an invitation: react to it (after the usual delay).
@@ -1198,7 +1218,10 @@ func quick_wait(id: String) -> float:
 ## still turn it into a defence.
 func quick_strike(id: String, el: int) -> bool:
 	var wait := quick_wait(id)
-	if wait < Sim.DT:
+	var told := wait >= Sim.DT
+	if _run_in:
+		wait = maxf(wait, RUN_UP)
+	elif not told:
 		return hold_attack(el, 0.05)
 	if not cfg.elements.has(el) or not me.elements[el]:
 		return false
@@ -1207,8 +1230,9 @@ func quick_strike(id: String, el: int) -> bool:
 	_hold = "ready"
 	_hold_until = _t + wait
 	_cue = id
-	cue_no += 1
-	w.emit("telegraph", {"actor": me.id, "move": id, "time": wait})
+	if told:
+		cue_no += 1
+		w.emit("telegraph", {"actor": me.id, "move": id, "time": wait})
 	return true
 
 
@@ -1481,6 +1505,8 @@ func _band() -> Vector2:
 	var band := Vector2(float(pref[0]), float(pref[1]))
 	if plan != "" and _t > _next_attack - 0.5:
 		var r: Array = AiPlays.DEFS[plan].range
+		if _run_in:
+			r = [float(r[0]) + RUN_IN, float(r[1]) + RUN_IN]
 		# Step just inside the play's range: near its far edge when closing, its near edge when backing off.
 		if band.x > float(r[1]) - 0.4:
 			band = Vector2(maxf(float(r[0]), float(r[1]) - 1.6), float(r[1]) - 0.4)
@@ -1578,6 +1604,16 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 				return                 # stand and watch
 	want = nav.steer(want.normalized())
 	intent.move = want.limit_length(1.0) * gait * amount
+
+
+## At them, with the stick right over: a strike on the run.
+func _charge_in(foe: ActorState) -> void:
+	if foe == null:
+		return
+	var to := foe.pos - me.pos
+	to.y = 0.0
+	if to.length() > 1.4:
+		intent.move = nav.steer(nav.toward(foe.pos))
 
 
 ## Changes mood every second or two: circling, drifting in or out, or planting the feet. Direction

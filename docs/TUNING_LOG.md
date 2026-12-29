@@ -206,6 +206,14 @@ tests at four device sizes; no real thumb has tried these values yet.
 | S27 | The Warden's grey hair read as speckled granite | the light and dark of the baked curls is evened out by three quarters on grey hair, short strokes instead of the net | Face and back in the storm |
 | S28 | A court built again under another light kept its old light on the people, who also stayed wet for ever (epilogue) | the answer belongs to court and theme; they dry in front of the evening sky | Tested: storm to dusk and back |
 
+## Elements: rules
+
+Balance before each rule and after it: docs/BALANCE.md. All numbers are in `Moves.DEFS` or named constants.
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| ER1 | A light blow on the run fell from 5.5 m/s to 0 in 0.2 s, and running again took half a second | it brakes with 13 m/s² over the blow, and one runs on out of it and out of an evade at 0.7 of the stick (`CARRY_*`); Ember, Tide and Vane strike out of a run, a metre further out | a second with a blow in it: 4.30 m (stone), 4.41 (lash), 4.89 (flare), 4.66 (gust); speed 0.18 s after the start at least 2.8 m/s; a blow from a stand identical to the tick |
+
 ## Light
 
 L* is lightness, 0 to 100, measured in stills by the game's own camera (1280 x 592, tier 2, `GALLIVM_PERF=nopt`), the same frozen frame before and after.

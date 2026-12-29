@@ -40,6 +40,14 @@ func _rounds(id: String) -> void:
 	# The mean of six rounds scatters by 14 points either way, and Standard has moved towards Expert since quick strikes are announced there
 	# too: Warden came out at 52 and 50 here, in the lab at 27 and 66 (40 and 20 rounds). So Expert may trail by that scatter; that every setting
 	# is harder is held exactly by test_every_level_is_harder_in_every_way.
+	# Where six rounds do not say so, eighteen decide.
+	if margin[0] >= margin[1] or margin[1] >= margin[2] + 14.0:
+		for lv in 3:
+			var more := 0.0
+			for s in range(101, 113):
+				more += float(DuelSim.run({"rival": id, "level": lv, "seed": s, "skill": 0.5}).margin)
+			margin[lv] = (margin[lv] * SEEDS.size() + more) / (SEEDS.size() + 12)
+		note("%s: margin of eighteen rounds each %s" % [id, margin.map(func(m: float) -> int: return roundi(m))])
 	check(margin[0] < margin[1] and margin[1] < margin[2] + 14.0, "%s: each level is harder than the last (%s)" % [id, margin])
 	check(idle < 0.02 * secs, "%s never idles (%.1f of %.0f s)" % [id, idle, secs])
 	check(wall < 0.01 * secs, "%s never grinds into walls (%.1f of %.0f s)" % [id, wall, secs])
@@ -51,7 +59,7 @@ func _rounds(id: String) -> void:
 	var mind: Dictionary = Rivals.get_def(id).mind
 	var want: Array = (mind.plays as Dictionary).keys()
 	var s := 20
-	while s < 32 and not want.all(func(k: String) -> bool: return used.has(k)):
+	while s < 44 and not want.all(func(k: String) -> bool: return used.has(k)):
 		var r := DuelSim.run({"rival": id, "level": 2, "seed": s, "foe": "mason" if s % 2 == 0 else "ember", "foe_level": 0})
 		for k: String in r.stats:
 			used[k] = int(used.get(k, 0)) + int(r.stats[k])

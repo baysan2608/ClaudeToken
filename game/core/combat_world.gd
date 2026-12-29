@@ -45,6 +45,9 @@ const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
 const TURN_FOCUS := 10.0          # Focus for turning the other's matter: sent back, or caught out of the air ...
 const TURN_POISE := 15.0          # ... and balance
+const CARRY_SPEED := 2.0         # m/s: a light strike begun faster than this is a strike on the run: the fighter goes on into it ...
+const CARRY_DECEL := 13.0        # m/s2 ... losing his speed over the blow instead of at its start (DECEL) ...
+const CARRY_OUT := 0.7           # ... and runs on out of it, and out of an evade, at this share of what the stick asks (planted: 0.25)
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
 var arena: ArenaMap
@@ -395,8 +398,27 @@ func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1
 			start_action(a, tid, it)
 		"attack":
 			var aid: String = ["earth_attack", "water_attack", "fire_attack", "air_attack"][el]
-			start_action(a, aid, it)
+			start_action(a, aid, it, {"run": true} if _on_the_run(a, it) else {})
 	return true
+
+
+## Running, by one's own will: along the stick, or, with the stick just let go, the way one faces. A shove that is still sliding out is no run.
+func _on_the_run(a: ActorState, it: ActorIntent) -> bool:
+	var hv := Vector3(a.vel.x, 0.0, a.vel.z)
+	if not a.grounded or hv.length() <= CARRY_SPEED:
+		return false
+	var way := Vector3(it.move.x, 0.0, it.move.z)
+	if way.length() < 0.2:
+		return hv.normalized().dot(a.forward()) > 0.7
+	return hv.normalized().dot(way.normalized()) > 0.0
+
+
+## m/s the stick asks for. Two clear gaits (they match the authored walk and run strides, no slow-motion runs): below RUN_STICK
+## it walks, up to WALK_MAX; beyond it runs, from RUN_MIN to RUN_SPEED.
+static func gait_speed(m: float) -> float:
+	if m <= 0.05:
+		return 0.0
+	return lerpf(0.0, WALK_MAX, m / RUN_STICK) if m < RUN_STICK else lerpf(RUN_MIN, RUN_SPEED, (minf(m, 1.0) - RUN_STICK) / (1.0 - RUN_STICK))
 
 
 func start_action(a: ActorState, id: String, it: ActorIntent, pre: Dictionary = {}) -> ActionInst:
@@ -583,6 +605,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	var speed_scale := 1.0
 	var turn_scale := 1.0
 	var controlled_motion := false
+	var on_the_run := false
 	if a.stun > 0.0:
 		speed_scale = 0.0
 		turn_scale = 0.0
@@ -603,6 +626,9 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if inst.id == "guard":
 			speed_scale = 0.35
 			turn_scale = 1.0
+		on_the_run = inst.data.has("run") and not inst.heavy and inst.phase != ActionInst.P.CHARGE and a.grounded
+		if inst.phase == ActionInst.P.RECOVERY and (on_the_run or inst.id == "evade" or inst.id == "air_dash"):
+			speed_scale = CARRY_OUT
 		if inst.data.get("controls_motion", false):
 			controlled_motion = true
 	if a.in_water:
@@ -611,14 +637,9 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	mv.y = 0.0
 	if mv.length() > 1.0:
 		mv = mv.normalized()
-	# Two clear gaits (matches the authored walk/run strides, no slow-motion runs):
-	# stick < RUN_STICK walks up to WALK_MAX, beyond it runs from RUN_MIN to RUN_SPEED.
 	var m := mv.length()
-	var gait_speed := 0.0
-	if m > 0.05:
-		gait_speed = lerpf(0.0, WALK_MAX, m / RUN_STICK) if m < RUN_STICK else lerpf(RUN_MIN, RUN_SPEED, (m - RUN_STICK) / (1.0 - RUN_STICK))
 	var running := m >= RUN_STICK and inst == null and a.stun <= 0.0
-	want = (mv / maxf(m, 1e-4)) * gait_speed * speed_scale
+	want = (mv / maxf(m, 1e-4)) * gait_speed(m) * speed_scale
 	if a.gliding:
 		want = mv * float(Moves.DEFS.air_tech.glide_speed)
 	var hv := Vector3(a.vel.x, 0.0, a.vel.z)
@@ -627,6 +648,8 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if a.gliding:
 			air_ctl = 0.8
 		var rate := (ACCEL if want.length() > hv.length() else DECEL) * air_ctl
+		if on_the_run and want.length() <= hv.length():
+			rate = CARRY_DECEL
 		if a.stun > 0.0:
 			rate = 9.0  # knockback slides out
 		hv = hv.move_toward(want, rate * dt)

@@ -95,6 +95,9 @@ func _action(a: ActorState, now: int) -> void:
 		_add(out.secs[a.id], nm, Sim.DT)
 		if spent > 0.0:
 			_add(out.focus[a.id], nm, spent)
+		if inst.data.has("run") and not inst.heavy and inst.phase == ActionInst.P.ACTIVE and not o.get("ran", false):
+			_open[a.id]["ran"] = true
+			_add(out.hands[a.id], "run_strike", 1.0)
 
 
 static func _name(inst: ActionInst) -> String:

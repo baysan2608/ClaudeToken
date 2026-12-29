@@ -74,6 +74,9 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 				# Ease-out velocity profile; integrates to `dist` over the active window.
 				var spd := 2.0 * dist / dur * (1.0 - x)
 				var dir: Vector3 = inst.data.dir
+				# With the stick still that way it ends in the run instead of in a stop.
+				var mv := Vector3(it.move.x, 0.0, it.move.z)
+				spd = maxf(spd, CombatWorld.gait_speed(mv.length()) * CombatWorld.CARRY_OUT * mv.normalized().dot(dir))
 				a.vel.x = dir.x * spd
 				a.vel.z = dir.z * spd
 		"guard":
