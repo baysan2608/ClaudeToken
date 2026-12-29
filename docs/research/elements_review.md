@@ -45,10 +45,10 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 
 | Stream | Order | What the owner will see | State |
 |---|---|---|---|
-| water | 1 | Water climbs out of the pool as one heavy, clear strand, hangs and sways in front of the hands with a shadow under it, bursts over the rival and runs on, and the lash whips round and falls as drops. This is the first thing the owner complained about. | open |
-| fire | 1 | A blaze that rolls, tears off and goes out like burning gas, a flame coming at you that looks dangerous instead of like petals, lava that is bright at the front and wrinkles as it ages, and orange light on the stones instead of pink. | open |
-| ground | 1 | In the first seconds of every duel the paving tears open when a stone is lifted, slabs stand up round a hole with depth, the fist and the stone leave together, a big rock looks heavier than a small one, and a cyclone is a turning column of dust and leaves instead of blue scratches. | open |
-| rules | 1 | You strike without stopping, slide across the court on your own element, send your wall at the rival, shoot a stone off another stone, and take fire from the kilns. Rivals do the same to you, and every one of these has an answer. | open |
+| water | 1 | Water climbs out of the pool as one heavy, clear strand, hangs and sways in front of the hands with a shadow under it, bursts over the rival and runs on, and the lash whips round and falls as drops. This is the first thing the owner complained about. | being built on `claude/fourfold-water` |
+| fire | 1 | A blaze that rolls, tears off and goes out like burning gas, a flame coming at you that looks dangerous instead of like petals, lava that is bright at the front and wrinkles as it ages, and orange light on the stones instead of pink. | being built on `claude/fourfold-gas-books` |
+| ground | 1 | In the first seconds of every duel the paving tears open when a stone is lifted, slabs stand up round a hole with depth, the fist and the stone leave together, a big rock looks heavier than a small one, and a cyclone is a turning column of dust and leaves instead of blue scratches. | being built on `claude/fourfold-ground` |
+| rules | 1 | You strike without stopping, slide across the court on your own element, send your wall at the rival, shoot a stone off another stone, and take fire from the kilns. Rivals do the same to you, and every one of these has an answer. | being built on `claude/fourfold-rules` |
 | body | 2 | One move runs into the next: a fighter lashes in stride, leans into a ride on water, stone, fire or air, sinks under a heavy rock and stays low between blows instead of bobbing up to a rest pose. | open |
 | answer | 2 | The place takes part: a sent wall ploughs a furrow, a ride throws up a bow wave or a dust line, a heavy landing runs through the paving into litter and pool, kiln flames lean towards the hands that draw them, and a glide leaves a wake on the floor. | open |
 
