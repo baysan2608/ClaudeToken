@@ -300,6 +300,7 @@ func load_scenario(id: String) -> void:
 	FightSpeed.new_fight(id)
 	var place := settings.place_for(id)      # free practice: the chosen court and light
 	var r := Scenarios.build(id, progress, _seed, place.get("arena", ""))
+	var again := id == _asked_id
 	if not _keep_stage:
 		_asked_id = id
 	scenario_id = r.def.id
@@ -372,6 +373,8 @@ func load_scenario(id: String) -> void:
 		autoplay.bind(self)
 	if not _keep_stage:
 		court_files.built(court_key())
+		if not activity.attract and not again:
+			court_files.built(court_files.key)      # the player has gone somewhere else: that court's files leave the memory
 		# During the start _launch() does it.
 		if launch == null and _warm_tier >= 0 and (_warm_tier != quality or not _warmed.has(court_key())) and not body_views.pool.warming:
 			_warm_up()

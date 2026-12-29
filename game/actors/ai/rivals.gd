@@ -164,7 +164,7 @@ const SECOND := {
 		"line": "Nothing left to guard. He has all four elements, and the morning off.",
 		"tell": "He changes hands between two blows. The moment of the change is yours.",
 		"elements": [1, 2, 0, 3], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true},
-		"palette": {"cloth_main": Color(0.25, 0.20, 0.17), "cloth_accent": Color(0.96, 0.95, 0.90), "wraps": Color(0.62, 0.50, 0.24)},
+		"palette": {"cloth_main": Color(0.32, 0.26, 0.21), "cloth_accent": Color(0.99, 0.98, 0.94), "wraps": Color(0.74, 0.60, 0.30)},
 		"signature": ["stream", "bolt", "heave"],
 		"mind": {
 			"range": [4.0, 7.0], "tempo": 0.36,

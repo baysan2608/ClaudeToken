@@ -210,7 +210,7 @@ func _outcome() -> Dictionary:
 		var won: bool = m.won
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
 		if won and m.get("first_on", false):
-			sub = "First win on %s, %d – %d" % [m.level_name, m.wins_player, m.wins_rival]
+			sub = "First win on %s" % m.level_name
 		var pts := rounded_points(m) if won else {}
 		var rows: Array[Dictionary] = [{"name": "Time", "value": m.time, "unit": "s", "note": _best_note(m, true) if won else "", "best": won and m.new_best and not FightSpeed.assisted()},
 			{"name": "Damage taken", "value": m.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": m.perfects, "unit": ""}]

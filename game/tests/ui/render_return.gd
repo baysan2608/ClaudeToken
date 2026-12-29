@@ -2,7 +2,8 @@ extends "res://tests/ui/render_hud_screenshot.gd"
 ## Stills of what brings somebody back: a Gauntlet run that was left (title, Practice, its choice, its pause page), the second meetings and
 ## the levels won on (path page, Practice, the result card of a first win on Expert, the Look page).
 ##   tools/scripts/godot.sh --render -s res://tests/ui/render_return.gd -- --device=se --take=runtitle,runpractice --out=/tmp/shots
-## --take  runtitle | runpractice | runchoice | runpause | lvpath | lvpractice | lvlook | lvresult | lvrelaxed (each works by itself)
+## --take  night (the first night: its line, the button with the first stone in the air, the stone melting, the wave that lands)
+##         | runtitle | runpractice | runchoice | runpause | lvpath | lvpractice | lvlook | lvresult | lvrelaxed (each works by itself)
 
 
 ## A Standard run after three wins; `choosing`: the third boon is still to be chosen.
@@ -49,6 +50,7 @@ func _open_court(id: String) -> void:
 			game._warmed["%s/%s" % [a, t]] = true
 	if game.title:
 		game._drop_title()
+		game.cam.cam.transform = Transform3D.IDENTITY      # the title had taken it along
 		game._paused = false
 		game.hub.process_mode = Node.PROCESS_MODE_INHERIT
 		game.hub.controls_visible = true
@@ -112,6 +114,19 @@ func _shot(shot: String) -> void:
 			game.opponent.health = 0.0
 			await _until(func() -> bool: return a.duel.phase == "result" and a.duel.t > 2.2)
 			await _save(shot)
+		"night":
+			game.activity.demo_skill = 0.8
+			await _open_court(Prologue.ID)
+			var p: Prologue = game.activity.prologue
+			await _until(func() -> bool: return game.activity._staged.t > 2.0)
+			await _save(shot + "_1")
+			await _until(func() -> bool: return p.phase == "lift" and p.t > 0.9)
+			await _save(shot + "_2")
+			await _until(func() -> bool: return p.phase == "melt" and p.step(game.world, game.player) == 2 and not game.hud.lesson_card.ticked())
+			await _save(shot + "_3")
+			await _until(func() -> bool: return p.phase == "hurt" and p.t > 0.1)
+			await _save(shot + "_4")
+			game.activity.demo_skill = -1.0
 		"runchoice", "runpause":
 			_left_run(shot == "runchoice")
 			await _open_court(game.next_up())

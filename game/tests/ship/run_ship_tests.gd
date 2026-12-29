@@ -168,8 +168,15 @@ func test_the_next_court_is_read_while_the_title_is_up() -> void:
 			g.activity._staged.hurry()          # frames are short here, his entrance is counted in seconds
 		return g.activity.prologue != null and g.activity.prologue.phase != "told", 3000), "the first night begins")
 	await _fetched(g, "les_move")
+	_must(await _until(func() -> bool: return g.activity._staged.t > PrologueView.SKIP_IN, 3000), "Skip is there")
 	g.activity._staged.leave()
-	_must(await _until(func() -> bool: return g.scenario_id == "les_move" and g.activity.telling, 300) and g.court_files._held.is_empty(), "skipped: straight into Footwork")
+	_must(await _until(func() -> bool: return g.scenario_id == "les_move" and g.activity.telling, 3000) and g.court_files._held.is_empty(), "skipped: straight into Footwork")
+	# A court that was read ahead and then not played on does not stay in memory.
+	g.court_files.want("duel_ember", g.settings)
+	await _until(func() -> bool: return g.court_files.ready_for("duel_ember", g.settings), 900)
+	_must(not g.court_files._held.is_empty(), "Ember's court is held")
+	g.load_scenario("spar")
+	_must(g.court_files.key == "" and g.court_files._held.is_empty(), "and let go when the player goes to spar instead")
 	await _stop(g)
 
 

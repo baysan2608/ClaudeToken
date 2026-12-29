@@ -64,10 +64,11 @@ func _layout() -> void:
 	skip.position = skip_place(skip.size)
 
 
-## Top middle on the safe area: clear of Pause and of the words on either side.
+## The corner across from Pause: clear of the line in the middle, and above the lesson card.
 func skip_place(s: Vector2) -> Vector2:
 	var sr := UiScale.safe_rect(get_viewport())
-	return Vector2(sr.get_center().x - s.x * 0.5, sr.position.y + 1.4 * _u)
+	var in_mm := 1.4 * _u
+	return Vector2(sr.end.x - s.x - in_mm if _game.settings.left_handed else sr.position.x + in_mm, sr.position.y + in_mm)
 
 
 func leave() -> void:

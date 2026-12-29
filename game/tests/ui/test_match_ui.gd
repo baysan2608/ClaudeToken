@@ -607,6 +607,52 @@ func test_the_hud_is_the_only_one_that_speaks() -> void:
 	check(g.activity.props == null, "a duel needs no lesson props")
 
 
+## The first night on every screen and in both hands: the line, then one card and one button, and nothing on top of anything else.
+func test_the_first_night_fits_every_screen() -> void:
+	for sc: String in SCREENS:
+		for lefty: bool in [false, true]:
+			var g := _game_on(sc, lefty)
+			g.progress = Progression.scratch()
+			g.load_scenario(Prologue.ID)
+			g.hub.controls_visible = true
+			var a := g.activity
+			var safe := UiScale.safe_rect(g.get_viewport())
+			for i in 90:
+				_tick(g)
+				if i % 30 == 0:
+					await host.process_frame
+			var skip := a._staged.skip.get_global_rect()
+			var nm := "%s%s" % [sc, " left" if lefty else ""]
+			check(safe.grow(0.5).encloses(skip) and skip.size.y >= 6.0 * Hud.hud_unit(g.get_viewport()), "%s: Skip is on the screen and big enough (%s)" % [nm, skip])
+			check(g.hud.match_hud._told != "" and not skip.intersects(g.hud.match_hud.told_rect()), "%s: clear of the line (%s, %s)" % [nm, skip, g.hud.match_hud.told_rect()])
+			a._staged.hurry()
+			for i in 200:
+				_tick(g)
+				if a.prologue.phase == "lift" and a.prologue.t > 0.5:
+					break
+			g.hud._process(Sim.DT)
+			g.hud._layout()
+			var card: Rect2 = g.hud._lesson_r
+			var l := g.hub.touch.get_layout()
+			check(a.prologue.phase == "lift" and card.has_area() and safe.grow(0.5).encloses(card), "%s: the card (%s in %s)" % [nm, card, safe])
+			check(not card.intersects(skip), "%s: Skip above it (%s, %s)" % [nm, skip, card])
+			for id in [TouchLayout.Id.TECH, TouchLayout.Id.PAUSE]:
+				var r := Rect2(l.centers[id], Vector2.ZERO).grow(l.radii[id])
+				check(not r.intersects(skip) and not r.intersects(card), "%s: control %d is clear of both (%s, %s, %s)" % [nm, id, r, skip, card])
+			_nodes.erase(g.get_viewport())
+			g.get_viewport().free()
+
+
+## Nobody knows yet what the technique is, so a finger is told to look for the glow; keys and pads have a name to say.
+func test_the_first_night_speaks_of_the_control_in_hand() -> void:
+	var line := func(device: String) -> String: return UiText.lesson_hint(Prologue.ID, 0, "Hold the technique", device)
+	check_eq(line.call("touch"), "Hold the button that glows", "a finger")
+	check_eq(line.call("keys"), "Hold the technique (L)", "a keyboard")
+	check((line.call("pad") as String).begins_with("Hold the technique ") and not "{" in line.call("pad"), "a gamepad (%s)" % line.call("pad"))
+	settings.tech_tap = true
+	check_eq(line.call("touch"), "Tap the button that glows", "a finger, technique set to tap")
+
+
 func test_path_flows_from_the_title_to_the_first_duel() -> void:
 	settings.reduced_motion = true
 	var g := _game()
