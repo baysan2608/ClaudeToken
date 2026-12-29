@@ -8,7 +8,7 @@
 //   UV2      metres on cloth and skin; hair: round the crown and away from it
 //   CUSTOM0  x, y: place in the fold map; z, w: strength of the folds times the way "round the body" in the tangent frame
 //   CUSTOM1  x height / 2 in the rest pose, y the way it faces there (0 back .. 1 front); skin: z its sheen, w how thin it is (ears, fingers);
-//            everything else: z how far to the side (1 m across, 0.5 the middle)
+//            everything else: z how far to the side (1 m across, 0.5 the middle); cloth: w what kind of free edge it is (fighter_swing.gdshaderinc)
 // 5 texture reads on cloth with folds, 4 elsewhere, 1 more on whoever has dust on them.
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -44,10 +44,7 @@ uniform vec4 eye_axes = vec4(0.0);
 uniform float blink = 0.0;
 uniform vec2 gaze = vec2(0.0);
 
-// ---- the air in their clothes (ClothSwing), skeleton space: how far a free hem hangs away on the left and on the right side, m;
-// w: height of the small wave that runs down it (m) and the clock it runs by
-uniform vec4 swing_l = vec4(0.0);
-uniform vec4 swing_r = vec4(0.0);
+#include "fighter_swing.gdshaderinc"
 
 varying vec3 v_tint;
 varying vec4 v_is;            // skin, cloth, hair, eye
@@ -86,14 +83,7 @@ void vertex() {
 	if (free > 0.003) {
 		vec2 tb = COLOR.gb * 2.0 - 1.0;
 		vec3 out_ = TANGENT * tb.x + BINORMAL * tb.y + NORMAL * sqrt(max(1.0 - dot(tb, tb), 0.0)) * (fract(COLOR.r * 8.0 + 0.08) > 0.2 ? -1.0 : 1.0);
-		vec3 d = mix(swing_r.xyz, swing_l.xyz, smoothstep(0.38, 0.62, CUSTOM1.z)) * free * (0.45 + 0.55 * free);
-		float o = dot(d, out_);
-		d += out_ * (0.3 * length(d - out_ * o) - min(o, 0.0)); // never into the body, and it flares as it slides round a leg
-		float ph = CUSTOM1.x * 27.0 + CUSTOM1.z * 15.0 + swing_r.w * 11.0;
-		d += out_ * swing_l.w * free * (0.9 + sin(ph) + 0.6 * sin(ph * 1.7 + 1.3));
-		d.y += dot(d.xz, d.xz) * 1.1;                           // the panel keeps its length: what swings out comes up
-		VERTEX += d;
-		NORMAL = normalize(NORMAL + vec3(0.0, 1.6 * dot(d, NORMAL), 0.0) + out_ * cos(ph) * swing_l.w * free * 7.0);
+		swing_cloth(VERTEX, NORMAL, TANGENT, BINORMAL, out_, free, CUSTOM1.z, CUSTOM1.x, CUSTOM1.w);
 	}
 	v_flow = vec4(normalize(MODELVIEW_NORMAL_MATRIX * (TANGENT * way.x + BINORMAL * way.y) + vec3(0.0, 1e-4, 0.0)), combed);
 	bool cropped = slot == 4 && combed < 0.5;

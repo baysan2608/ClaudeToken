@@ -147,7 +147,7 @@ func _cue_splinters() -> Array:
 func _cue_clothes() -> Array:
 	g.player.pos = Vector3(0, 0, 12)
 	var a := g.opponent
-	a.pos = Vector3(-4.0, 0, -2.0)
+	a.pos = Vector3(-6.0, 0, 5.0)
 	var shot: Array = [[0.1, 0.45, 0.8, 1.0, 1.1, 1.25, 1.45, 2.1], Vector3.ZERO, Vector3.FORWARD]
 	if "--old" in OS.get_cmdline_user_args():
 		g.fighters[a.id]._hems.clear()

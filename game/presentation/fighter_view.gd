@@ -119,6 +119,7 @@ var _surfaces := {}                   # shared ShaderMaterial of the model -> th
 var _hems: Array[ShaderMaterial] = []    # those with free cloth on them (cloth)
 var cloth := ClothSwing.new()
 var _thighs := PackedInt32Array()       # left, right
+var _shins := PackedInt32Array()        # left, right, and the feet below them
 var _faces: Array[ShaderMaterial] = []   # those with eyes on them (blink, gaze)
 var _outfit_meshes: Array[MeshInstance3D] = []
 var _skins := {}                       # mesh -> the skin it was imported with
@@ -282,6 +283,7 @@ func setup(id: int, palette: Dictionary) -> void:
 			_hand_r = skel.find_bone("hand.R")
 			_hand_l = skel.find_bone("hand.L")
 			_thighs = PackedInt32Array([skel.find_bone("thigh.L"), skel.find_bone("thigh.R")])
+			_shins = PackedInt32Array([skel.find_bone("shin.L"), skel.find_bone("shin.R"), skel.find_bone("foot.L"), skel.find_bone("foot.R")])
 		if ap:
 			ap.playback_default_blend_time = 0.12
 			# glTF carries no loop flag: apply the authored loop table.
@@ -673,6 +675,10 @@ func _swing_cloth(dt: float) -> void:
 	cloth.wet = maxf(traces.wet_all, smoothstep(0.45, 0.9, traces.wet_line))
 	var xf := skel.global_transform
 	cloth.step(xf * skel.get_bone_global_pose(_thighs[0]).origin, xf * skel.get_bone_global_pose(_thighs[1]).origin, dt)
+	var p := PackedVector3Array()
+	for b in _shins:
+		p.append(skel.get_bone_global_pose(b).origin)
+	cloth.step_legs(xf * p[0].lerp(p[2], 0.25), xf * p[1].lerp(p[3], 0.25), dt)
 	if rig.secondary != null:
 		rig.secondary.wind = cloth.wind_now * (1.0 - 0.6 * cloth.wet)
 	var q := xf.basis.get_rotation_quaternion().inverse()
@@ -681,6 +687,9 @@ func _swing_cloth(dt: float) -> void:
 	for m in _hems:
 		m.set_shader_parameter("swing_l", Vector4(l.x, l.y, l.z, cloth.flutter))
 		m.set_shader_parameter("swing_r", Vector4(r.x, r.y, r.z, fposmod(cloth.time, 571.2)))
+		m.set_shader_parameter("swing_leg_l", q * cloth.leg_l)
+		m.set_shader_parameter("swing_leg_r", q * cloth.leg_r)
+		m.set_shader_parameter("swing_tip", q * cloth.tip())
 
 
 ## A gust that goes over them, a blow that throws them: dir in the world, k = 1 lifts every hem. (Whoever knows of the court's gusts can call it.)
