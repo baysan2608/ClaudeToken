@@ -9,7 +9,10 @@ extends RefCounted
 ##           the spot, knockback, pose change into an attack): it takes a real step there, with an
 ##           arc, one foot at a time, instead of sliding.
 ## In a gait the clips already step at ground speed, so locks only absorb small errors and are
-## dragged along beyond LOCK_DRIFT_GAIT. The planter never moves the fighter.
+## dragged along beyond LOCK_DRIFT_GAIT. When something cuts into a run (a guard, a wall, a stop) no gait
+## carries the feet any more while the body still slides on: each foot is then swung, one after the other, to
+## where it will stand when the body has come to rest (`run_out`), and stands. In an evade (`leap`) the clip
+## throws the feet itself; they only lock where they land. The planter never moves the fighter.
 
 enum M { FREE, LOCKED, STEP }
 
@@ -25,7 +28,14 @@ const STEP_MIN_T := 0.10          # s, step duration (short for urgent, long for
 const STEP_MAX_T := 0.24
 const STEP_LIFT := 0.032          # m, + 0.20 m per metre of distance
 const STEP_LIFT_MAX := 0.115
+const CATCH_SPEED := 1.2          # m/s: faster than this outside a gait, the feet catch the body: quick high steps
+const CATCH_T := Vector2(0.16, 0.12)     # s, at CATCH_SPEED and at a full run
+const CATCH_LIFT := Vector2(0.06, 0.10)  # m, for a short and for a long step
+const NEXT_FOOT := 0.6            # of a catching step done, and the other foot may go
+const LEAP_DRIFT := 0.30          # m a foot that landed from a leap may be off before it steps
 const DRAG_SPEED := 2.4           # m/s: braced feet slide (guard) instead of stepping above this
+const REACH_BACK := 0.42          # m, a foot left behind this far goes, whatever the other one does
+const REACH_OUT := 0.50           # m from under the hips a catching foot is set down at most
 const REACH_DOWN := 0.42          # m, deeper ground is a ledge drop, not a step
 const FOOT_CLEAR := 0.07          # m, keep a standing foot this far out of walls
 
@@ -37,6 +47,7 @@ var ground := 0.0                 # result: smoothed ground height under the foo
 var tilt := 0.0                   # result: pitch, + toes down (over an edge)
 var press := 0.0                  # result: height taken off the clip's foot so the sole meets the ground
 var planted := false
+var catching := false             # this step catches a body that is still moving
 var pivot := false                # a kick is thrown over this foot: it turns on its ball and does not step for small drifts
 var _init_done := false
 var _lock := Vector3.ZERO
@@ -62,15 +73,18 @@ func reset() -> void:
 	tilt = 0.0
 	press = 0.0
 	planted = false
+	catching = false
 	_init_done = false
 	_q_floor = INF
 
 
 ## raw: ball of the foot from the clip (world), heading: world yaw of the foot, h: height of the
 ## foot above its own flat-contact pose, back: ankle offset behind the ball (world, horizontal),
-## floor_y: the fighter's sim ground height, vel: ground velocity, center: root position.
+## floor_y: the fighter's sim ground height, vel: ground velocity, center: the hips,
+## run_out: how far the body still slides before it stands, m.
 func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, floor_y: float, vel: Vector3,
-		center: Vector3, gait: bool, braced: bool, urgency: float, other: FootPlanter, arena: ArenaMap) -> void:
+		center: Vector3, gait: bool, braced: bool, urgency: float, other: FootPlanter, arena: ArenaMap,
+		run_out: Vector3 = Vector3.ZERO, leap: bool = false) -> void:
 	if not _init_done:
 		_init_done = true
 		_prev_raw = raw
@@ -90,6 +104,8 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 	if gait:
 		# Swing feet pass low over the ground: they also have to stop relative to it to count.
 		down = down and raw_v < (0.75 if mode == M.LOCKED else 0.5) * spd + 0.35
+	var catch := not gait and not leap and not braced and maxf(spd, run_out.length() * 4.0) > CATCH_SPEED
+	var other_busy := other.mode == M.STEP and not (catch and other.catching and other._u > NEXT_FOOT)
 	match mode:
 		M.FREE:
 			var k := exp(-11.0 * dt)
@@ -98,6 +114,9 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			lift *= exp(-20.0 * dt)
 			if down:
 				_plant(raw + _off, heading + yaw)
+				# It came down where the body only passes through: on, to where that will stand.
+				if catch and run_out.length() > STEP_DRIFT and not other_busy:
+					_begin_step(raw, run_out.length(), spd, 1.0, true)
 		M.LOCKED:
 			lift *= exp(-24.0 * dt)
 			if not down:
@@ -112,10 +131,10 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		_off = _lock - raw
 		_off.y = 0.0
 		yaw = wrapf(_lock_head - heading, -PI, PI)
-		var d := _off.length()
+		var d := (_off - run_out).length() if catch else _off.length()
 		if gait:
 			if d > LOCK_DRIFT_GAIT + SKID_MAX:
-				_begin_step(raw, d, spd, 1.0)      # still parked in the old stance: catch up with a step
+				_begin_step(raw, d, spd, 1.0, false)      # still parked in the old stance: catch up with a step
 			elif d > LOCK_DRIFT_GAIT:
 				_off *= LOCK_DRIFT_GAIT / d
 				_lock = raw + _off
@@ -126,19 +145,28 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			if d > STEP_DRIFT:           # sliding back behind the guard: the feet drag, not hop
 				_off *= STEP_DRIFT / d
 				_lock = raw + _off
-		elif d > STEP_DRIFT_BOTH or (not pivot and (d > STEP_DRIFT or absf(yaw) > STEP_YAW) and other.mode != M.STEP):
-			_begin_step(raw, d, spd, urgency)
+		elif leap:
+			if d > LEAP_DRIFT and not other_busy:
+				_begin_step(raw, d, spd, 1.0, false)
+		elif (d > STEP_DRIFT_BOTH and not catch) or _off.length() > REACH_BACK or (not pivot and (d > STEP_DRIFT or absf(yaw) > STEP_YAW) and not other_busy):
+			_begin_step(raw, d, spd, urgency, catch)
 	if mode == M.STEP:
 		var e := clampf(_u, 0.0, 1.0)
 		var s := e * e * (3.0 - 2.0 * e)
 		var ahead := minf((1.0 - e) * _t, 0.12)
-		var to := _support(Vector3(raw.x + vel.x * ahead, 0.0, raw.z + vel.z * ahead), center, floor_y, arena)
+		var lead := run_out if catching else vel * ahead
+		var aim := Vector3(raw.x + lead.x, 0.0, raw.z + lead.z)
+		if catching:                              # not further than the leg is long
+			var out := Vector3(aim.x - center.x, 0.0, aim.z - center.z)
+			aim -= out * maxf(1.0 - REACH_OUT / maxf(out.length(), 1e-4), 0.0)
+		var to := _support(aim, center, floor_y, arena)
 		_off = _from.lerp(to, s) - raw
 		_off.y = 0.0
 		yaw = _from_yaw * (1.0 - s)
 		lift = _arc * 4.0 * e * (1.0 - e) * (1.0 - 0.25 * e)
 		if _u >= 1.0:
 			_plant(raw + _off, heading + yaw)
+			_off = Vector3(_lock.x - raw.x, 0.0, _lock.z - raw.z)      # (it may stand ahead of where the clip has it)
 	pos = Vector3(raw.x + _off.x, 0.0, raw.z + _off.z)
 	planted = mode == M.LOCKED
 	# Blends and tiptoe poses leave a sole a little above or below the floor: close the gap while it
@@ -170,13 +198,17 @@ func _plant(p: Vector3, head: float) -> void:
 	_off = Vector3.ZERO
 
 
-func _begin_step(raw: Vector3, d: float, spd: float, urgency: float) -> void:
+func _begin_step(raw: Vector3, d: float, spd: float, urgency: float, catch: bool) -> void:
 	mode = M.STEP
+	catching = catch
 	_from = _lock
 	_from_yaw = yaw
 	_u = 0.0
 	_t = clampf(lerpf(STEP_MAX_T, STEP_MIN_T, maxf(urgency, maxf(spd * 0.28, d * 1.4))), STEP_MIN_T, STEP_MAX_T)
 	_arc = minf(STEP_LIFT + d * 0.20, STEP_LIFT_MAX)
+	if catch:
+		_t = lerpf(CATCH_T.x, CATCH_T.y, smoothstep(CATCH_SPEED, 5.0, spd))
+		_arc = lerpf(CATCH_LIFT.x, CATCH_LIFT.y, clampf(d * 2.0, 0.0, 1.0))
 	_q_floor = INF
 	if raw == _from:
 		_arc *= 0.5

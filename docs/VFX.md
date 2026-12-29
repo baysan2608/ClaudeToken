@@ -46,7 +46,8 @@ intensity**:
 |---|---|---|
 | Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, threat, floor_y)` tumbles in flight, rolls without slipping, sways when held. It settles only on one of up to three broad faces found by `VfxMesh.rock_hull` (support at least 0.8 of the radius across, centre must climb 8 % to tip over); from 40 kg up on the steadiest of them (`VfxMesh.tipsy`: low centre, broad foot), bedded 9 % of its radius into the ground. A settled stone sleeps (`is_asleep()`) until it moves, is grabbed or its floor changes. `set_thermal(heat, melt)`: from about 12 % heat fissures light up cherry red, turn orange with the temperature while the skin between them darkens and then glows dull red itself; corners soften before the first melt, then the body sags and drips; `set_crust` skins it over again |
 | Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: blunt, rounded front of three pillow lobes that always meets the floor, wandering banks, thick tail. `set_state(melt, crust, speed, heat)`: about 60 % of the front is open melt, a quarter still behind it; plates in between glow dull red from below and folds bow downstream. The simulation's melt and heat drive the closing; the drawn values may fall no faster than `SKIN_RATE` / `GLOW_RATE`, so a quenched flow skins over within a second and loses its last red about 2 s after. Embers, spatter, glowing-to-dark scorch, one lamp just ahead of the front, heat shimmer at quality 2 |
-| Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips, damage opens cracks, `burst()` = rubble and dust |
+| Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips; once hit it is drawn from the pieces it will break into, so its cracks are the later break |
+| What breaks | `WallDebris` (debris, 5) | the 24 pieces of a wall, 8 of a boulder, 8 of ice fall away from the blow, lie 20 s, sink in 1.5 s. See Pieces |
 | Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
 | Water guard | `WaterShieldView` (water_shield, 2) | a wave thrown up and held: crest of foam, two or three heavy folds sliding down, lower edge torn into strings of different length. Clear blue carried by the folds, thin enough to see the opponent through; `face(dir)`, `impact(at)` ripple |
 | Stream, whip | `WaterRibbonView` (water_ribbon, 4) | tube along the last 14 ticks, rope bulges, sheds droplets; `set_sheet(1)` for the whip |
@@ -111,14 +112,14 @@ depend on machine load. A single step can only be as short as the driver's own p
 
 | | quality 2 | 1 | 0 |
 |---|---|---|---|
-| puffs / sparks / drops / chips / marks / flames | 200 / 320 / 260 / 170 / 44 / 150 | x 0.72 | x 0.45 |
+| puffs / sparks / drops / chips / marks / flames | 200 / 320 / 260 / 320 / 44 / 150 | x 0.72 | x 0.45 |
 | contact flashes | 16 | 16 | 16 |
 | burst density | 1.0 | 0.75 | 0.5 |
 | water, air front | screen refraction | screen refraction | tinted, no screen read |
 | heat shimmer | yes | no | no |
 | omni lights lit | 3 | 3 | 3 |
 
-Every single effect body is one transparent layer; particles around it add the rest (see Overdraw). Triangles: flame body 936, stone 420, wall 1150, chip 20, spear 248, ice cluster 336, sprites 2.
+Every single effect body is one transparent layer; particles around it add the rest (see Overdraw). Triangles: flame body 936, stone 420, wall 1150, broken wall 2476, broken boulder 572, broken ice 320, chip 20, spear 248, ice cluster 336, sprites 2.
 Caps are fixed when a session's fields are created; density follows `Game.quality` at once.
 
 Measured in stills of real duels at quality 2, 1280 x 592, whole frame (arena, fighters, interface), software renderer. A still court with no effect
@@ -166,6 +167,7 @@ would hide counts as well, so these are upper bounds. "Screens" is covered area 
 
 ```
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_textures.py [name ...]   # tex/*.png          (numpy, scipy, pillow); e.g. marks
+/path/to/python-with-bpy game/presentation/vfx/bake/break_shapes.py              # only the broken pieces in vfx_shapes.glb and tex/wall_cracks.png, 4 s (bake_rocks.py ends with it)
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_rocks.py                 # mesh/vfx_shapes.glb, tex/*_atlas.png (Blender, ~6 min)
 tools/scripts/godot.sh --headless --import
 ```
@@ -183,7 +185,22 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 5. Lit shaders use `diffuse_lambert`, never `diffuse_burley` (see Light variants).
 6. Lower tiers may drop particles and second layers, never a telegraph or a contact shape.
 
+## Pieces (`wall_debris.gd`)
+* `mesh/vfx_shapes.glb` holds `wall_pieces`, `rock_pieces` and `ice_piece`, cut by `bake/break_shapes.py` (UV2.x = number of the piece, COLOR.b = a fresh face). The extras of each node carry what the bake
+  knows of every piece: its centre of mass, the faces it can lie on without tipping, its corners (`VfxMesh.pieces()`). Broken faces have corners of their own all over, the same on both sides of a crack.
+* `tex/wall_cracks.png` (512², from the same script) is the distance of every place of the wall's skin to the nearest crack, 0 to 0.1 m. While a struck wall stands, the gaps between its pieces are the
+  damage: the shader widens them a little by this map, darkens beside them and shows pale, crumbled edges; grit falls out at each blow (`EarthWallView._crumble`).
+* One draw per broken thing: `stone.gdshader`, `u_wall 2`, with centre, place and turn per piece as uniform arrays.
+* `BodyViews.observe(evs)` sees `wall_crumble`, `impact` and `shatter` in the step they happen (host signal `stepped`) and takes a `WallDebris` from the pool. `tick()` once per simulation tick: gravity,
+  floor by the corners against `ArenaMap.ground_height`, friction, a soft push between pieces and by fighters who walk in. Once a piece has slowed down (0.45 s, at the latest 1.25 s after it came loose) it tips over its lowest corner onto the nearest face it can lie on (`_tip_over`). Asleep after about 2.4 s, then it costs nothing. While the world is held `tick()` sees the same tick and does nothing.
+* The two stones the rules leave after a wall lie on top, 24 % larger than their size and paler (`StoneView.set_find`), so that they are found; the rubble is low and dark. Two walls lie at a time; a third break sinks the oldest.
+* Chips (`VfxFields`) come to rest on their nearest flat face; one in four stays 25 to 40 s, the others 3 to 5 s, all end by sinking. New arguments of `chip_burst`: `stay` (s, below 0 = by lot), `own_tint` (the colour given is the stone's own).
+* Loose stones and pieces take the light of kilns and lamps like fighters do (`near_glow.gd`).
+
 ## Checks
+
+* `game/tests/vfx/run_force_tests.gd`: a fight with and without the pieces is the same tick by tick; pieces sleep, lie on a face with their weight over it, stay above the floor, give way, sink. `-- --time` prints what they cost.
+* `game/dev/force_stage.gd` draws stills of a break, a walk through the rubble, a boulder, splinters, clothes and evades (`--cues=`).
 
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
 * **`tests/vfx/vfx_stage.gd`: stills of single effects between the two fighters in the real court, by the real game camera** (usage in its header):
@@ -195,7 +212,8 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 
 ## Known limitations
 
-* Chips and drops bounce on a flat floor at the height given at spawn; they do not see ledges or walls.
+* Chips and drops bounce on a flat floor at the height given at spawn; they do not see ledges or walls. (Chips whose way ends over the pool or a ledge do not stay.)
+* Pieces of a broken wall know the floor's height and fighters, not columns and walls of the court.
 * Marks and contact spots are flat quads: they do not wrap over edges, and one across a ledge floats. Puddles do end there.
 * Water refracts opaque geometry only. Two overlapping water effects do not see each other.
 * A globe swaps to the ice mesh once fully frozen; the swap is covered by frost and mist, not morphed.

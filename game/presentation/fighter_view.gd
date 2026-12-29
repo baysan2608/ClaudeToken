@@ -95,6 +95,18 @@ var _cur_key := -1
 var _one_shot := ""
 var _one_shot_t := 0.0
 var _prev_pos := Vector3.ZERO
+const LAG_S := 0.13                     # s an evade takes to be drawn at its full speed (_lag)
+var _lag_dv := Vector3.ZERO
+var _lag_t := INF
+var _lag_prev := Vector3.ZERO           # m between the body drawn and the body of the simulation
+var _lag_curr := Vector3.ZERO
+var _was_evading := false
+const BRAKE := 12.0                     # m/s2 of slowing down that ends a gait
+const TURN := 8.0                       # rad/s
+var _turning := false
+var _brake_t := 0.0
+var _shoved_t := 0.0                    # s, a blow on the guard still pushes him back
+var _run_out := Vector3.ZERO
 var _curr_pos := Vector3.ZERO
 var _prev_yaw := 0.0
 var _curr_yaw := 0.0
@@ -104,6 +116,10 @@ var _lean := 0.0
 var _fallback_parts := {}
 var _mats := {}                       # slot name + source material id -> this fighter's material
 var _surfaces := {}                   # shared ShaderMaterial of the model -> this fighter's copy
+var _hems: Array[ShaderMaterial] = []    # those with free cloth on them (cloth)
+var cloth := ClothSwing.new()
+var _thighs := PackedInt32Array()       # left, right
+var _shins := PackedInt32Array()        # left, right, and the feet below them
 var _faces: Array[ShaderMaterial] = []   # those with eyes on them (blink, gaze)
 var _outfit_meshes: Array[MeshInstance3D] = []
 var _skins := {}                       # mesh -> the skin it was imported with
@@ -266,6 +282,8 @@ func setup(id: int, palette: Dictionary) -> void:
 		if skel:
 			_hand_r = skel.find_bone("hand.R")
 			_hand_l = skel.find_bone("hand.L")
+			_thighs = PackedInt32Array([skel.find_bone("thigh.L"), skel.find_bone("thigh.R")])
+			_shins = PackedInt32Array([skel.find_bone("shin.L"), skel.find_bone("shin.R"), skel.find_bone("foot.L"), skel.find_bone("foot.R")])
 		if ap:
 			ap.playback_default_blend_time = 0.12
 			# glTF carries no loop flag: apply the authored loop table.
@@ -315,6 +333,8 @@ func _recolor(n: Node) -> void:
 				if own == null:
 					own = sm.duplicate() as ShaderMaterial
 					_surfaces[sm] = own
+					if sm.has_meta("hem"):
+						_hems.append(own)
 					if sm.get_shader_parameter("eye_axes") != null:
 						_faces.append(own)
 				mi.set_surface_override_material(i, own)
@@ -373,6 +393,8 @@ func _find_game() -> void:
 		_parent_game = get_parent()
 		if _parent_game != null and not (_parent_game.get("world") is CombatWorld):
 			_parent_game = null
+		if _parent_game != null and _parent_game.has_signal(&"stepped") and not _parent_game.is_connected(&"stepped", _feel_gusts):
+			_parent_game.connect(&"stepped", _feel_gusts)
 	var view: ArenaView = _parent_game.get("arena_view") if _parent_game else null
 	if view != null and view.arena == null or view == _place_view and (view == null or _place.still_of(view)):
 		return
@@ -519,25 +541,75 @@ func push_state(a: ActorState) -> void:
 	_prev_pos = _curr_pos
 	_prev_yaw = _curr_yaw
 	_curr_pos = a.pos
-	_curr_yaw = a.facing
+	_curr_yaw = _turned(a)
 	# Measured ground velocity (what the eye sees, so feet never skate against a wall push-out);
 	# a jump of more than 25 m/s is a teleport: history is dropped so nothing smears across it.
+	var vel_was := _vel_meas
 	_vel_meas = Vector3(d.x, 0.0, d.z) / Sim.DT
-	if _vel_meas.length() > 25.0:
+	var evading := a.action != null and (a.action.id == "evade" or a.action.id == "air_dash")
+	if _vel_meas.length() > (45.0 if evading else 25.0):
 		_vel_meas = Vector3(a.vel.x, 0.0, a.vel.z)
 		_prev_pos = _curr_pos
 		_prev_yaw = _curr_yaw
 		_vis_init = false
+		_lag_t = INF
+		cloth.reset()
 		if rig:
 			rig.reset()
+	if not is_inside_tree() or can_process():       # not while the world is held: the step is not a new one then
+		_lag(evading, vel_was)
+	else:
+		_lag_prev = _lag_curr
 	_have_meas = true
 	_yaw_rate = wrapf(_curr_yaw - _prev_yaw, -PI, PI) / Sim.DT
 	_react_to_sim(a)
 
 
+## The way he is drawn to face. The rules turn a runner who raises a guard, or stops, at once; his hips take TURN rad/s for it. (Not before a strike:
+## that is thrown where the rules throw it.)
+func _turned(a: ActorState) -> float:
+	var off := wrapf(a.facing - _curr_yaw, -PI, PI)
+	var calm := a.stun <= 0.0 and a.grounded and (a.action == null or a.action.id == "guard")
+	if calm and _brake_t > 0.0 and absf(off) > TURN * Sim.DT:
+		_turning = true
+	if not _turning:
+		return a.facing
+	var most := (TURN if calm else TURN * 3.0) * Sim.DT
+	if absf(off) <= most:
+		_turning = false
+		return a.facing
+	return _curr_yaw + clampf(off, -most, most)
+
+
+## The simulation's evade is at full speed in its first tick; a body needs a push. The jump in speed is taken out of what is drawn and given back
+## within LAG_S: the place drawn starts at the old speed and is the simulation's own again after that. Rules, input and camera see nothing of it.
+func _lag(evading: bool, vel_was: Vector3) -> void:
+	if evading and not _was_evading and _lag_t > LAG_S:
+		_lag_dv = vel_was - _vel_meas
+		_lag_t = 0.0
+	_was_evading = evading
+	_brake_t -= Sim.DT
+	var drop := vel_was.length() - _vel_meas.length()
+	if drop > BRAKE * Sim.DT and not evading and vel_was.dot(_vel_meas) > 0.998 * vel_was.length() * _vel_meas.length():     # (not in a turn)
+		_brake_t = 0.05
+		_run_out = (_vel_meas * minf(_vel_meas.length() / (2.0 * drop / Sim.DT), 0.12)).limit_length(0.36)
+	else:
+		_run_out = Vector3.ZERO if _vel_meas.length() < 0.3 else (_vel_meas * 0.06).limit_length(0.36)
+	_shoved_t -= Sim.DT
+	_lag_t += Sim.DT
+	_lag_prev = _lag_curr
+	var u := _lag_t / LAG_S
+	_lag_curr = _lag_dv * LAG_S * u * (1.0 - u) * (1.0 - u) if u < 1.0 else Vector3.ZERO
+
+
 func snap(a: ActorState) -> void:
 	_prev_pos = a.pos
 	_curr_pos = a.pos
+	_lag_t = INF
+	_turning = false
+	_brake_t = 0.0
+	_lag_prev = Vector3.ZERO
+	_lag_curr = Vector3.ZERO
 	_prev_yaw = a.facing
 	_curr_yaw = a.facing
 	if is_inside_tree():
@@ -567,6 +639,7 @@ func snap(a: ActorState) -> void:
 	traces.fresh(1.0 if traces.rain > 0.0 else 0.0)
 	_light_n = 0
 	_sweat = SWEAT_REST
+	cloth.reset()
 	if model:
 		model.rotation.y = 0.0
 		model.position = Vector3.ZERO
@@ -577,7 +650,7 @@ func snap(a: ActorState) -> void:
 
 
 func render(a: ActorState, alpha: float, dt: float) -> void:
-	global_position = _prev_pos.lerp(_curr_pos, alpha)
+	global_position = (_prev_pos + _lag_prev).lerp(_curr_pos + _lag_curr, alpha)
 	rotation.y = lerp_angle(_prev_yaw, _curr_yaw, alpha)
 	_deflect_t = maxf(_deflect_t - dt, 0.0)
 	_animate(a, dt)
@@ -589,7 +662,56 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 	_find_game()
 	if rig:
 		_drive_rig(a, dt)
+		_swing_cloth(dt)
 	_take_light(a, dt)
+
+
+## The air in their clothes. It goes by the fight's own clock: while the world is held nothing here moves.
+func _swing_cloth(dt: float) -> void:
+	if _hems.is_empty() or is_inside_tree() and not can_process():
+		return
+	if _place_view != null:
+		cloth.wind = float(ArenaView.THEMES[_place_view.theme].wind)
+	cloth.wet = maxf(traces.wet_all, smoothstep(0.45, 0.9, traces.wet_line))
+	var xf := skel.global_transform
+	cloth.step(xf * skel.get_bone_global_pose(_thighs[0]).origin, xf * skel.get_bone_global_pose(_thighs[1]).origin, dt)
+	var p := PackedVector3Array()
+	for b in _shins:
+		p.append(skel.get_bone_global_pose(b).origin)
+	cloth.step_legs(xf * p[0].lerp(p[2], 0.25), xf * p[1].lerp(p[3], 0.25), dt)
+	if rig.secondary != null:
+		rig.secondary.wind = cloth.wind_now * (1.0 - 0.6 * cloth.wet)
+	var q := xf.basis.get_rotation_quaternion().inverse()
+	var l := q * cloth.left
+	var r := q * cloth.right
+	for m in _hems:
+		m.set_shader_parameter("swing_l", Vector4(l.x, l.y, l.z, cloth.flutter))
+		m.set_shader_parameter("swing_r", Vector4(r.x, r.y, r.z, fposmod(cloth.time, 571.2)))
+		m.set_shader_parameter("swing_leg_l", q * cloth.leg_l)
+		m.set_shader_parameter("swing_leg_r", q * cloth.leg_r)
+		m.set_shader_parameter("swing_tip", q * cloth.tip())
+
+
+## A gust that goes over them, a blow that throws them: dir in the world, k = 1 lifts every hem. (Whoever knows of the court's gusts can call it.)
+func blow(dir: Vector3, k: float) -> void:
+	cloth.blow(dir, k)
+
+
+## The gusts of a step, before it is drawn.
+func _feel_gusts(evs: Array[Dictionary]) -> void:
+	for e in evs:
+		if e.type != "gust":
+			continue
+		var world: CombatWorld = _parent_game.get("world") if _parent_game != null else null
+		var from := world.get_actor(int(e.actor)) if world != null else null
+		if from == null:
+			continue
+		var dir: Vector3 = e.dir
+		var to := _curr_pos - from.pos
+		if from.id == actor_id:
+			blow(-dir, 0.25)                    # his own push pulls the air past him
+		elif to.length() < float(e.range) + 1.0 and to.normalized().dot(dir) > 0.6:
+			blow(dir, (1.0 if e.get("heavy", false) else 0.6) * (1.0 - 0.5 * to.length() / (float(e.range) + 1.0)))
 
 
 func play_one_shot(clip: String, dur: float = 0.35) -> void:
@@ -1093,12 +1215,15 @@ func _react_to_sim(a: ActorState) -> void:
 			if res == "knockdown":
 				s *= 0.5                                # the authored fall carries it: only the jolt
 			rig.hits.hit(dir, s)
+			cloth.blow(a.last_hit_dir, 0.8 * s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
 		elif res == "block":
 			# The sim reports a broken guard as "block" too and has already refilled some balance.
 			var heavy := 1.0 if a.stun > 0.0 and a.stun_kind == "guard_break" else smoothstep(4.0, 13.0, bal)
+			_shoved_t = 0.5
 			rig.hits.block(Vector3(0, 0, -1), clampf(0.40 + bal / 45.0, 0.45, 0.9), heavy)
+			cloth.blow(a.last_hit_dir, 0.25 + 0.4 * heavy)
 			rig.kick_pelvis(1.7 * heavy)                # the knees give
 		elif res == "perfect":
 			rig.hits.block(Vector3(0, 0, -1), 0.2)
@@ -1259,8 +1384,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var lifts := inst != null and not _settling and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	# Getting up, the feet take over once they carry the body: turning back into the fight is stepped.
 	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
-	rig.ik_target_w = 1.0 if (a.grounded and not lifts and not down) else 0.0
-	rig.braced = inst != null and inst.id == "guard" and legs < 0.5
+	rig.leap = inst != null and not _settling and inst.id == "evade"
+	rig.ik_target_w = 1.0 if (a.grounded and (not lifts or rig.leap) and not down) else 0.0
+	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0
+	rig.braking = _brake_t > 0.0 or _vel_meas.length() < 0.5 and _have_meas
+	rig.run_out = _run_out
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)
 	# ---- eyes and chest
 	_update_threat(a, world)

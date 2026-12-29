@@ -63,6 +63,9 @@ var aim_yaw := 0.0                   # rad, + turns the chest toward the charact
 var aim_pitch := 0.0                 # rad, + up
 var aim_target_w := 0.0
 var ik_target_w := 0.0
+var run_out := Vector3.ZERO          # m the body still slides before it stands, world (FootPlanter)
+var braking := false                 # a run that is being stopped: the gait no longer carries the feet
+var leap := false                    # an evade: the clip throws the feet, they lock where they land
 var braced := false                  # guarding: feet drag instead of stepping when shoved
 var urgency := 0.0                   # 0 calm .. 1: how quickly standing feet re-step
 var ready_target := 0.0              # guard readiness (a threat is about to arrive)
@@ -383,7 +386,8 @@ func _modify(sk: Skeleton3D) -> void:
 	var fq_l := Quaternion.IDENTITY
 	var fq_r := Quaternion.IDENTITY
 	if use_ik:
-		var gait := (own_loco and loco.gait_w > 0.5) or (not own_loco and legs_w * loco.gait_w > 0.5)
+		var hips_w := xf * hp
+		var gait := not braking and not leap and ((own_loco and loco.gait_w > 0.5) or (not own_loco and legs_w * loco.gait_w > 0.5))
 		for i in 2:
 			var b := LEGS_FROM + i * 4
 			var gt := gh * l[b]
@@ -403,7 +407,7 @@ func _modify(sk: Skeleton3D) -> void:
 			fp.pivot = pivoting
 			if dt > 0.0:
 				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h)
-				fp.update(dt, bw, head, hgt, back, floor_y, world_vel, xf.origin, gait, braced, urgency, feet[1 - i], arena)
+				fp.update(dt, bw, head, hgt, back, floor_y, world_vel, hips_w, gait, braced, urgency, feet[1 - i], arena, run_out, leap)
 			var turn := Quaternion(Vector3.UP, fp.yaw)
 			var fw := xq * gf
 			var ankle_from_ball := -tw

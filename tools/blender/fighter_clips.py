@@ -296,17 +296,20 @@ def mo(o):
 # ====================================================================================================
 # MOVEMENT ACTIONS (base: idle ready pose)
 # ====================================================================================================
-# The simulation carries a dodge 2.8 m in 0.3 s, most of it at once: root travel at frame 1..10 of these clips is
-# 0.55 1.04 1.47 1.84 2.15 2.40 2.59 2.72 2.79 2.80 m.  Feet that stand are drawn back by just that much, so the footprint
-# of the landing foot keeps still; before that nothing could stand, and the pushing leg is stretched out behind.
-def _trav(f):
-    x = min(f * 0.1037, 1.0)
-    return 2.8 * (2 * x - x * x)
+# The simulation carries a dodge 2.8 m in 0.3 s, most of it at once; FighterView draws the first 0.13 s of it with a start (LAG_S there), so what
+# is seen travels 0.21 0.67 1.23 1.71 2.02 2.26 2.44 2.56 2.63 m by frame 1..9 (played in the 0.42 s of the move, a frame is 0.03 s).  Feet that stand are drawn back by just that much: the foot that
+# pushes stays where it was for 0.05 s, the foot that lands stays where it lands, and that is the place it has in the stance afterwards.
+_TRAVEL = (0.0, 0.21, 0.673, 1.228, 1.711, 2.022, 2.258, 2.436, 2.561, 2.630)
 
 
-def _stand(f, land, at):
-    """Root-relative place at frame f of a foot that landed at frame `land`, `at` metres ahead of the root (along the way)."""
-    return at - (_trav(f) - _trav(land))
+def _stand(f, rest):
+    """Root-relative place at frame f, along the way he goes, of a foot that stands where the stance will have it (`rest`) when he stops."""
+    return rest + _TRAVEL[-1] - _TRAVEL[min(f, 9)]
+
+
+def _push(f, rest):
+    """The same for the foot he pushes off with: it still stands where it stood before."""
+    return rest - _TRAVEL[f]
 
 
 def evade_side(name, s, notes):
@@ -332,79 +335,97 @@ def evade_side(name, s, notes):
                     head=(-pitch * 0.30, -0.30 * side * s, -yaw * 0.4 * s + head * s))
     near_low = H_((0.56, 0.22, 0.30), (0.75, 0.3, -0.6), (0, 0, -1), (0.7, -0.7, 0.2), "rt")
     cover = H_((0.12, 0.26, 0.08), (0.7, 0.3, 0.7), (0.3, -0.9, 0), (-0.6, 0.0, -1.0))
-    L = 0.46                                                    # how far ahead of the root the crossing foot lands, frame 5
+    F1, N1 = -0.17, 0.17                                        # where the feet stand before and after, along the way
     return clip(name, 0.45, False, B_IDLE, [
         (0.0, {}, "lin"),
-        (F(1), merged(body(0.10, 0.02, -0.17, 30, 14, 4, 0), {far: F_(-0.40, y_far, lift=0.0, yaw=yaw_far * 0.5, pitch=-38, pv=0.13),
-                      near: F_(0.16, y_near, lift=0.05, yaw=yaw_near, pitch=-12, pv=0.0), h_near: near_low, h_far: cover}), "out"),
-        (F(2), merged(body(0.13, 0.03, -0.27, 46, 18, 6, 0), {far: F_(-0.50, y_far + 0.02, lift=0.07, yaw=yaw_far * 0.3, pitch=-46, pv=0.13),
-                      near: F_(0.14, y_near - 0.02, lift=0.10, pitch=-26, pv=0.0, yaw=yaw_near)}), "lin"),
-        (F(4), merged(body(0.14, 0.04, -0.31, 48, 20, 2, 0), {far: F_(0.24, 0.40, lift=0.13, yaw=8 * s, pitch=0, pv=0.0, kyaw=12, kup=0.4),
-                      near: F_(-0.16, y_near - 0.14, lift=0.06, pitch=-34, pv=0.10, yaw=yaw_near)}), "io"),
-        (F(5), merged(body(0.13, 0.03, -0.31, 44, 20, -4, 0), {far: F_(L, 0.30, lift=0.0, yaw=8 * s, pitch=0, pv=0.0, kyaw=6, kup=0.2),
-                      near: F_(-0.30, y_near - 0.18, lift=0.05, pitch=-38, pv=0.13)}), "lin"),
-        (F(6), merged(body(0.10, 0.01, -0.30, 38, 18, -2, 0), {far: F_(_stand(6, 5, L), 0.22), near: F_(-0.20, y_near - 0.16, lift=0.07, pitch=-24, pv=0.10)}), "lin"),
-        (F(7), merged(body(0.06, 0.0, -0.28, 30, 16, 0, 0), {far: F_(_stand(7, 5, L), 0.13), near: F_(0.06, y_near - 0.08, lift=0.08, pitch=-10, pv=0.05)}), "lin"),
-        (F(8), merged(body(0.03, 0.0, -0.26, 20, 14, 0, 0), {far: F_(_stand(8, 5, L), 0.04, yaw=yaw_far * 0.4), near: F_(0.24, y_near - 0.02, lift=0.03, pitch=4, pv=0.0),
-                      h_near: H_((0.14, 0.26, -0.26), (0.3, 1, 0.1), (-0.8, 0, -0.5), (0.9, -0.4, -0.8)), h_far: H_((0.02, 0.27, -0.14), (0.2, 0.8, 0.6), (0.8, 0, -0.2), (-0.7, -0.4, -1.0))}), "lin"),
-        (F(9), merged(body(0.0, 0.0, -0.23, 10, 12, 0, 0), {far: F_(-0.17, y_far, yaw=yaw_far), near: F_(0.24, y_near, lift=0.0, pitch=0, pv=0.0)}), "lin"),
-        (F(12), merged(body(-0.01, 0.0, -0.11, 0, 8, -8, 4), {near: F_(0.17, y_near)}), "io"),
+        # push: the far foot stands, the near one is gone
+        (F(1), merged(body(0.07, 0.02, -0.17, 28, 14, 4, 0), {far: F_(_push(1, F1), y_far, lift=0.0, yaw=yaw_far * 0.5, pitch=-40, pv=0.13),
+                      near: F_(0.24, y_near, lift=0.07, yaw=yaw_near, pitch=-10, pv=0.0), h_near: near_low, h_far: cover}), "out"),
+        (F(2), merged(body(0.05, 0.03, -0.21, 40, 18, 6, 0), {far: F_(-0.60, y_far + 0.02, lift=0.10, yaw=yaw_far * 0.3, pitch=-54, pv=0.13),
+                      near: F_(0.32, y_near - 0.02, lift=0.15, pitch=-4, pv=0.0, yaw=yaw_near)}), "lin"),
+        # flight: both feet off the ground, knees up, the legs overtake the trunk
+        (F(3), merged(body(0.01, 0.04, -0.21, 36, 20, 4, 0), {far: F_(-0.52, y_far + 0.03, lift=0.19, yaw=yaw_far * 0.3, pitch=-46, pv=0.10),
+                      near: F_(0.41, y_near - 0.03, lift=0.20, pitch=6, pv=0.0)}), "lin"),
+        (F(4), merged(body(-0.04, 0.04, -0.20, 24, 20, 2, 0), {far: F_(-0.40, y_far + 0.04, lift=0.23, yaw=yaw_far * 0.4, pitch=-34, pv=0.06),
+                      near: F_(0.47, y_near - 0.03, lift=0.19, pitch=10, pv=0.0)}), "lin"),
+        (F(5), merged(body(-0.07, 0.03, -0.21, 10, 20, 0, 0), {far: F_(-0.33, y_far + 0.04, lift=0.21, yaw=yaw_far * 0.6, pitch=-26, pv=0.05),
+                      near: F_(0.46, y_near - 0.02, lift=0.13, pitch=9, pv=-0.05)}), "lin"),
+        # catch: the near foot lands at 0.23 s and stays, the trunk comes after it and goes down over it
+        (F(6), merged(body(-0.08, 0.02, -0.23, -2, 19, -2, 0), {far: F_(-0.30, y_far + 0.03, lift=0.17, yaw=yaw_far * 0.8, pitch=-20, pv=0.05),
+                      near: F_(0.40, y_near - 0.01, lift=0.055, pitch=7, pv=-0.05)}), "lin"),
+        (F(7), merged(body(-0.05, 0.01, -0.27, -3, 18, -3, 0), {far: F_(-0.28, y_far + 0.02, lift=0.14, yaw=yaw_far, pitch=-16, pv=0.05),
+                      near: F_(_stand(7, N1), y_near, lift=0.0, pitch=0, pv=0.0, yaw=yaw_near)}), "lin"),
+        (F(8), merged(body(0.01, 0.0, -0.30, 9, 17, -2, 0), {far: F_(-0.24, y_far + 0.01, lift=0.09, pitch=-10, pv=0.05), near: F_(_stand(8, N1), y_near),
+                      h_near: H_((0.20, 0.26, -0.22), (0.4, 1, 0.1), (-0.8, 0, -0.5), (0.9, -0.4, -0.8)), h_far: H_((0.02, 0.27, -0.10), (0.2, 0.8, 0.6), (0.8, 0, -0.2), (-0.7, -0.4, -1.0))}), "lin"),
+        (F(9), merged(body(0.05, 0.0, -0.28, 17, 14, -2, 0), {far: F_(F1, y_far, lift=0.0, pitch=0, pv=0.0, yaw=yaw_far), near: F_(N1, y_near)}), "lin"),
+        (F(10), body(0.04, 0.0, -0.22, 13, 11, -5, 2), "lin"),
+        (F(12), body(0.0, 0.0, -0.11, 2, 8, -8, 4), "io"),
         (F(14), {"_base": True}, "io"),
-    ], contact=F(5), lag={}, notes=notes)
+    ], contact=F(7), lag={}, notes=notes)
 
 
-evade_side("evade_l", 1, "Under the line to the character's left: off the far leg, hips 25 cm down, the shoulder dipping and one hand low; the far leg crosses in front and lands, "
-           "the near leg comes out from behind it. contact = the crossing foot lands.")
-evade_side("evade_r", -1, "The same to the character's right. contact = the crossing foot lands.")
+evade_side("evade_l", 1, "Under the line to the character's left: the far foot pushes, both are off the ground with the shoulder dipping and one hand low, the near foot "
+           "lands and stays, the trunk catches up and sinks over it. contact = the near foot lands.")
+evade_side("evade_r", -1, "The same to the character's right. contact = the near foot lands.")
 
-_BACK_LAND, _FWD_LAND = 0.40, 0.52
 clip("evade_back", 0.45, False, B_IDLE, [
     (0.0, {}, "lin"),
-    # the hips go first; the front leg stays behind as long as it can, the toes last
-    (F(1), dict(hp=(0.0, -0.12, -0.15), hips=(10, 0, -14), spine=(12, 0, -4), chest=(12, 0, -4), neck=(-14, 0, 8), head=(-10, 0, 12), sl=(2, 14), sr=(2, 14),
-                fl=Fd(x=0.15, y=0.36, lift=0.0, yaw=4, pitch=-6, pv=0.0), fr=Fd(x=-0.17, y=-0.20, lift=0.05, pitch=-16, pv=0.0),
+    # the front foot pushes and stays behind as long as it can, the hips go first
+    (F(1), dict(hp=(0.0, -0.10, -0.15), hips=(10, 0, -14), spine=(12, 0, -4), chest=(12, 0, -4), neck=(-14, 0, 8), head=(-10, 0, 12), sl=(2, 14), sr=(2, 14),
+                fl=Fd(x=0.16, y=-_push(1, -0.12), lift=0.0, yaw=4, pitch=0, pv=0.0), fr=Fd(x=-0.17, y=-0.24, lift=0.08, pitch=-16, pv=0.0),
                 hl=Hd(p=(-0.02, 0.44, 0.02), f=(0, 0.6, 1), m=(0, 1, -0.4), e=(0.7, -0.2, -0.9)), hr=Hd(p=(0.0, 0.36, -0.12), f=(0, 0.6, 1), m=(0, 1, -0.4), e=(-0.7, -0.2, -0.9))), "out"),
-    (F(2), dict(hp=(0.0, -0.15, -0.19), hips=(-2, 0, -18), spine=(4, 0, -4), chest=(6, 0, -4), neck=(-4, 0, 9), head=(-4, 0, 14),
-                fl=Fd(x=0.13, y=0.46, lift=0.10, yaw=2, pitch=22, pv=-0.05), fr=Fd(x=-0.17, y=-0.34, lift=0.10, pitch=-30, pv=0.10)), "lin"),
-    (F(4), dict(hp=(0.0, -0.12, -0.20), hips=(-14, 0, -22), spine=(-6, 0, -4), chest=(-3, 0, -5), neck=(8, 0, 10), head=(5, 0, 17), sl=(4, 8), sr=(4, 8),
-                fl=Fd(x=0.10, y=0.50, lift=0.23, yaw=0, pitch=32, pv=-0.05), fr=Fd(x=-0.17, y=-0.46, lift=0.07, pitch=-30, pv=0.13),
-                hl=Hd(p=(0.06, 0.46, 0.06), f=(0.1, 0.5, 1), m=(-0.1, 1, -0.3)), hr=Hd(p=(-0.12, 0.38, -0.02), f=(-0.1, 0.5, 1), m=(0.1, 1, -0.3))), "io"),
-    (F(6), dict(hp=(0.0, -0.10, -0.25), hips=(-6, 0, -22), spine=(2, 0, -4), chest=(4, 0, -5), neck=(-2, 0, 10), head=(-2, 0, 17),
-                fl=Fd(x=0.12, y=0.46, lift=0.10, pitch=20, pv=-0.05), fr=Fd(x=-0.17, y=-_BACK_LAND, lift=0.0, yaw=-34, pitch=-16, pv=0.13)), "io"),
-    (F(7), dict(hp=(0.0, -0.08, -0.27), hips=(4, 0, -20), spine=(8, 0, -4), chest=(8, 0, -4), neck=(-9, 0, 9), head=(-8, 0, 14),
-                fl=Fd(x=0.14, y=0.36, lift=0.05, pitch=10, pv=-0.05), fr=Fd(x=-0.17, y=-_stand(7, 6, _BACK_LAND), pitch=-8, pv=0.13)), "lin"),
-    (F(8), dict(hp=(0.0, -0.05, -0.26), fl=Fd(x=0.17, y=0.22, lift=0.02, yaw=6, pitch=4, pv=0.0), fr=Fd(x=-0.17, y=-_stand(8, 6, _BACK_LAND) - 0.02, yaw=-24, pitch=-2, pv=0.10)), "lin"),
-    (F(9), dict(hp=(0.0, -0.03, -0.22), hips=(6, 0, -16), fl=Fd(x=0.17, y=0.12, lift=0.0, pitch=0, pv=0.0), fr=Fd(x=-0.17, y=-0.12, yaw=-24, pitch=0, pv=0.0),
-                hl=Hd(p=(-0.03, 0.32, -0.16), f=(-0.1, 0.8, 0.6), m=(-0.8, 0.5, -0.2)), hr=Hd(p=(0.02, 0.26, -0.22), f=(0.1, 0.8, 0.5), m=(0.8, 0.5, 0.0))), "io"),
+    (F(2), dict(hp=(0.0, -0.11, -0.17), hips=(-2, 0, -18), spine=(4, 0, -4), chest=(6, 0, -4), neck=(-4, 0, 9), head=(-4, 0, 14),
+                fl=Fd(x=0.14, y=0.60, lift=0.12, yaw=2, pitch=22, pv=-0.05), fr=Fd(x=-0.17, y=-0.36, lift=0.14, pitch=-30, pv=0.10)), "lin"),
+    (F(3), dict(hp=(0.0, -0.10, -0.18), hips=(-10, 0, -20), spine=(-2, 0, -4), chest=(1, 0, -5), neck=(4, 0, 10), head=(1, 0, 16),
+                fl=Fd(x=0.12, y=0.58, lift=0.20, yaw=1, pitch=28, pv=-0.05), fr=Fd(x=-0.17, y=-0.45, lift=0.17, pitch=-32, pv=0.12)), "lin"),
+    (F(4), dict(hp=(0.0, -0.08, -0.19), hips=(-14, 0, -22), spine=(-6, 0, -4), chest=(-3, 0, -5), neck=(8, 0, 10), head=(5, 0, 17), sl=(4, 8), sr=(4, 8),
+                fl=Fd(x=0.10, y=0.53, lift=0.24, yaw=0, pitch=30, pv=-0.05), fr=Fd(x=-0.17, y=-0.49, lift=0.15, pitch=-30, pv=0.13),
+                hl=Hd(p=(0.06, 0.46, 0.06), f=(0.1, 0.5, 1), m=(-0.1, 1, -0.3)), hr=Hd(p=(-0.12, 0.38, -0.02), f=(-0.1, 0.5, 1), m=(0.1, 1, -0.3))), "lin"),
+    (F(5), dict(hp=(0.0, -0.06, -0.21), hips=(-10, 0, -22), spine=(-2, 0, -4), chest=(0, 0, -5), neck=(3, 0, 10), head=(2, 0, 17),
+                fl=Fd(x=0.11, y=0.48, lift=0.22, pitch=26, pv=-0.05), fr=Fd(x=-0.17, y=-0.46, lift=0.085, yaw=-28, pitch=-24, pv=0.13)), "lin"),
+    # the rear foot lands and stays
+    (F(6), dict(hp=(0.0, -0.05, -0.25), hips=(-4, 0, -22), spine=(3, 0, -4), chest=(4, 0, -5), neck=(-2, 0, 10), head=(-2, 0, 17),
+                fl=Fd(x=0.13, y=0.44, lift=0.17, pitch=20, pv=-0.05), fr=Fd(x=-0.17, y=-_stand(6, 0.12), lift=0.0, yaw=-24, pitch=-12, pv=0.13)), "lin"),
+    (F(7), dict(hp=(0.0, -0.05, -0.27), hips=(4, 0, -20), spine=(8, 0, -4), chest=(8, 0, -4), neck=(-9, 0, 9), head=(-8, 0, 14),
+                fl=Fd(x=0.15, y=0.37, lift=0.13, pitch=12, pv=-0.05), fr=Fd(x=-0.17, y=-_stand(7, 0.12), pitch=-5, pv=0.13)), "lin"),
+    (F(8), dict(hp=(0.0, -0.05, -0.26), fl=Fd(x=0.17, y=0.25, lift=0.09, yaw=6, pitch=6, pv=-0.05), fr=Fd(x=-0.17, y=-_stand(8, 0.12), pitch=0, pv=0.0)), "lin"),
+    (F(9), dict(hp=(0.0, -0.04, -0.22), hips=(6, 0, -16), fl=Fd(x=0.17, y=0.12, lift=0.0, pitch=0, pv=0.0), fr=Fd(x=-0.17, y=-0.12, yaw=-24, pitch=0, pv=0.0),
+                hl=Hd(p=(-0.03, 0.32, -0.16), f=(-0.1, 0.8, 0.6), m=(-0.8, 0.5, -0.2)), hr=Hd(p=(0.02, 0.26, -0.22), f=(0.1, 0.8, 0.5), m=(0.8, 0.5, 0.0))), "lin"),
     (F(12), dict(hp=(-0.005, -0.01, -0.10), hips=(2, 0, -12), spine=(4, 0, -3), chest=(4, 0, -3), neck=(-4, 0, 7), head=(-5, 0, 9), sl=(0, 2), sr=(0, 2)), "io"),
     (F(14), {"_base": True}, "io"),
-], contact=F(6), lag={}, notes="A skip back: the hips go first, the front leg trails out ahead and comes in last, hands between him and the blow. contact = the rear foot lands.")
+], contact=F(6), lag={}, notes="A skip back: off the front foot, the hips first, both feet off the ground, hands between him and the blow; the rear foot lands and stays, the front "
+   "one comes in last. contact = the rear foot lands.")
 
 clip("evade_fwd", 0.45, False, B_IDLE, [
     (0.0, {}, "lin"),
-    (F(1), dict(hp=(0.02, 0.12, -0.20), hips=(26, 0, -10), spine=(20, 2, -2), chest=(15, 2, 0), neck=(-20, 0, 5), head=(-16, 0, 7), sl=(0, 8), sr=(0, 10),
-                fl=Fd(x=0.16, y=0.30, lift=0.07, yaw=4, pitch=6, pv=0.0), fr=Fd(x=-0.17, y=-0.36, lift=0.0, yaw=-14, pitch=-44, pv=0.13),
+    (F(1), dict(hp=(0.02, 0.10, -0.20), hips=(26, 0, -10), spine=(20, 2, -2), chest=(15, 2, 0), neck=(-20, 0, 5), head=(-16, 0, 7), sl=(0, 8), sr=(0, 10),
+                fl=Fd(x=0.16, y=0.30, lift=0.09, yaw=4, pitch=6, pv=0.0), fr=Fd(x=-0.17, y=_push(1, -0.12), lift=0.0, yaw=-14, pitch=-44, pv=0.13),
                 hl=Hd(p=(0.10, 0.10, -0.20), f=(0.3, 0.6, -0.4), m=(-1, 0, 0), e=(0.8, -0.9, 0.0)), hr=Hd(p=(-0.12, 0.66, 0.30), f=(0.1, 0.8, -0.7), m=(0, -0.4, -1), e=(-0.8, -0.4, 0.2), sp="rt")), "out"),
-    (F(2), dict(hp=(0.03, 0.17, -0.34), hips=(38, 0, -8), spine=(24, 3, 0), chest=(16, 3, 4), neck=(-26, -1, 2), head=(-20, -1, 2),
-                fl=Fd(x=0.18, y=0.44, lift=0.10, yaw=2, pitch=10, pv=0.0), fr=Fd(x=-0.17, y=-0.50, lift=0.05, yaw=-10, pitch=-58, pv=0.13),
+    (F(2), dict(hp=(0.03, 0.13, -0.30), hips=(38, 0, -8), spine=(24, 3, 0), chest=(16, 3, 4), neck=(-26, -1, 2), head=(-20, -1, 2),
+                fl=Fd(x=0.18, y=0.45, lift=0.16, yaw=2, pitch=8, pv=0.0), fr=Fd(x=-0.17, y=-0.60, lift=0.10, yaw=-10, pitch=-58, pv=0.13),
                 hl=Hd(p=(0.20, -0.20, -0.36), f=(0.3, -0.4, -1), m=(-0.6, 0.6, 0), e=(0.7, -1.0, 0.0)), hr=Hd(p=(-0.08, 0.74, 0.16), f=(0.0, 0.9, -0.5), m=(0, -0.3, -1), sp="rt")), "lin"),
-    (F(4), dict(hp=(0.04, 0.18, -0.40), hips=(40, 0, -6), spine=(24, 3, 2), chest=(16, 3, 8), neck=(-27, -1, -2), head=(-20, -1, -4),
-                fl=Fd(x=0.20, y=0.56, lift=0.07, yaw=2, pitch=12, pv=-0.05), fr=Fd(x=-0.18, y=-0.52, lift=0.12, yaw=-8, pitch=-62, pv=0.13),
-                hl=Hd(p=(0.24, -0.26, -0.34), f=(0.3, -0.5, -1), m=(-0.6, 0.6, 0)), hr=Hd(p=(-0.06, 0.72, 0.09), f=(0.0, 0.9, -0.2), m=(0, 0, -1), sp="rt")), "io"),
-    (F(6), dict(hp=(0.04, 0.17, -0.40), hips=(34, 0, -6), spine=(20, 3, 2), chest=(14, 3, 6), neck=(-22, -1, 0), head=(-17, -1, -2),
-                fl=Fd(x=0.18, y=_FWD_LAND, lift=0.0, yaw=4, pitch=0, pv=0.0), fr=Fd(x=-0.18, y=-0.50, lift=0.08, yaw=-10, pitch=-50, pv=0.13),
-                hr=Hd(p=(-0.08, 0.60, 0.10), f=(0.0, 0.9, -0.3), m=(0, 0, -1), sp="rt")), "io"),
-    (F(7), dict(hp=(0.03, 0.12, -0.36), hips=(26, 0, -8), spine=(17, 2, 0), chest=(12, 2, 2), neck=(-18, 0, 4), head=(-14, 0, 4),
-                fl=Fd(x=0.175, y=_stand(7, 6, _FWD_LAND)), fr=Fd(x=-0.18, y=-0.42, lift=0.08, yaw=-14, pitch=-34, pv=0.10),
+    (F(3), dict(hp=(0.04, 0.14, -0.33), hips=(41, 0, -7), spine=(24, 3, 1), chest=(16, 3, 6), neck=(-27, -1, 0), head=(-20, -1, -1),
+                fl=Fd(x=0.19, y=0.54, lift=0.18, yaw=2, pitch=12, pv=-0.05), fr=Fd(x=-0.18, y=-0.62, lift=0.17, yaw=-9, pitch=-62, pv=0.13)), "lin"),
+    (F(4), dict(hp=(0.04, 0.13, -0.35), hips=(40, 0, -6), spine=(24, 3, 2), chest=(16, 3, 8), neck=(-27, -1, -2), head=(-20, -1, -4),
+                fl=Fd(x=0.20, y=0.56, lift=0.15, yaw=2, pitch=12, pv=-0.05), fr=Fd(x=-0.18, y=-0.58, lift=0.19, yaw=-8, pitch=-60, pv=0.13),
+                hl=Hd(p=(0.24, -0.26, -0.34), f=(0.3, -0.5, -1), m=(-0.6, 0.6, 0)), hr=Hd(p=(-0.06, 0.72, 0.09), f=(0.0, 0.9, -0.2), m=(0, 0, -1), sp="rt")), "lin"),
+    (F(5), dict(hp=(0.04, 0.12, -0.38), hips=(38, 0, -6), spine=(22, 3, 2), chest=(15, 3, 7), neck=(-25, -1, -1), head=(-19, -1, -3),
+                fl=Fd(x=0.18, y=0.49, lift=0.075, yaw=3, pitch=8, pv=-0.05), fr=Fd(x=-0.18, y=-0.54, lift=0.18, yaw=-9, pitch=-55, pv=0.13)), "lin"),
+    # the front foot lands and stays, he goes down over it and up again
+    (F(6), dict(hp=(0.04, 0.12, -0.40), hips=(34, 0, -6), spine=(20, 3, 2), chest=(14, 3, 6), neck=(-22, -1, 0), head=(-17, -1, -2),
+                fl=Fd(x=0.17, y=_stand(6, 0.12), lift=0.0, yaw=5, pitch=0, pv=0.0), fr=Fd(x=-0.18, y=-0.50, lift=0.16, yaw=-10, pitch=-48, pv=0.13),
+                hr=Hd(p=(-0.08, 0.60, 0.10), f=(0.0, 0.9, -0.3), m=(0, 0, -1), sp="rt")), "lin"),
+    (F(7), dict(hp=(0.03, 0.11, -0.37), hips=(26, 0, -8), spine=(17, 2, 0), chest=(12, 2, 2), neck=(-18, 0, 4), head=(-14, 0, 4),
+                fl=Fd(x=0.17, y=_stand(7, 0.12), yaw=6), fr=Fd(x=-0.18, y=-0.41, lift=0.13, yaw=-14, pitch=-34, pv=0.10),
                 hr=Hd(p=(-0.12, 0.42, 0.26), f=(0.0, 0.9, -0.3), m=(0.3, 0, -1), sp="rt")), "lin"),
-    (F(8), dict(hp=(0.02, 0.06, -0.30), hips=(18, 0, -10), spine=(13, 0, -2), chest=(10, 0, -1), neck=(-13, 0, 6), head=(-10, 0, 7),
-                fl=Fd(x=0.17, y=_stand(8, 6, _FWD_LAND)), fr=Fd(x=-0.17, y=-0.27, lift=0.06, yaw=-20, pitch=-18, pv=0.05),
+    (F(8), dict(hp=(0.02, 0.07, -0.30), hips=(18, 0, -10), spine=(13, 0, -2), chest=(10, 0, -1), neck=(-13, 0, 6), head=(-10, 0, 7),
+                fl=Fd(x=0.17, y=_stand(8, 0.12)), fr=Fd(x=-0.17, y=-0.27, lift=0.09, yaw=-20, pitch=-18, pv=0.05),
                 hl=Hd(p=(0.06, 0.20, -0.24), f=(-0.1, 1, -0.1), m=(-1, -0.1, 0), e=(0.8, -0.5, -1.0)), hr=Hd(p=(0.0, 0.30, -0.24), f=(0.1, 1, 0), m=(1, 0, -0.2), e=(-0.8, -0.6, -1.0))), "lin"),
-    (F(9), dict(hp=(0.01, 0.03, -0.24), hips=(12, 0, -11), fl=Fd(x=0.17, y=0.12), fr=Fd(x=-0.17, y=-0.12, lift=0.02, yaw=-24, pitch=-4, pv=0.0)), "lin"),
-    (F(12), dict(hp=(-0.005, 0.0, -0.10), hips=(3, 0, -11), spine=(5, 0, -3), chest=(4, 0, -3), neck=(-4, 0, 7), head=(-5, 0, 9), sl=(-2, 2), sr=(-2, 2), fr=Fd(x=-0.17, y=-0.12, lift=0.0, pitch=0, pv=0.0)), "io"),
+    (F(9), dict(hp=(0.01, 0.04, -0.24), hips=(12, 0, -11), fl=Fd(x=0.17, y=0.12), fr=Fd(x=-0.17, y=-0.12, lift=0.0, yaw=-24, pitch=0, pv=0.0)), "lin"),
+    (F(12), dict(hp=(-0.005, 0.0, -0.10), hips=(3, 0, -11), spine=(5, 0, -3), chest=(4, 0, -3), neck=(-4, 0, 7), head=(-5, 0, 9), sl=(-2, 2), sr=(-2, 2)), "io"),
     (F(14), {"_base": True}, "io"),
-], contact=F(6), lag={}, notes="Under the attack: a long low lunge off the rear leg, chest over the thigh, the right hand skimming the floor ahead, the left arm streaming back. "
-   "contact = the front foot lands.")
+], contact=F(6), lag={}, notes="Under the attack: a long low leap off the rear foot, chest over the thigh, the right hand skimming the floor ahead, the left arm streaming back; the front "
+   "foot lands and stays. contact = the front foot lands.")
 
 
 JUMP_ARMS_BACK = both(H((0.12, -0.22, -0.40), ((0, -0.3, -1.0), (-1, 0, 0)), (0.5, -1.0, -0.4)))

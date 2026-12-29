@@ -7,6 +7,10 @@ extends Node3D
 
 ## Sim ticks of history a flying stream shows behind its body (0.23 s).
 const STREAM_TICKS := 14
+const WALLS_LYING := 2                 # broken walls that stay: a third one sends the oldest into the ground
+const OTHERS_LYING := 2                # ... and of broken corners and splinters of ice
+const HEAVY := 32.0                    # kg: a stone from here on loses a corner on a column
+const HARD := 7.0                      # m/s
 
 var pool: VfxPool
 var world: CombatWorld
@@ -16,6 +20,14 @@ var world: CombatWorld
 var _views := {}
 var _tmp_w := PackedFloat32Array()
 var _tmp_p := PackedVector3Array()
+## Broken things that lie about (WallDebris), oldest first, and the blow each wall took last: wall id -> [where, velocity].
+var _debris: Array[WallDebris] = []
+var _blows := {}
+var _broken := {}                      # walls that broke in this step: the stones they leave are to be found
+var _place: NearLight = null           # fires and lamps of this court, for what lies about in it
+var _turn := 0
+const LIGHT_EVERY := 10                # pictures between two questions to it, item by item in turn
+const LIGHT_EASE := 0.35               # s
 var _relight := 0        # frames until newly added meshes get their diffuse mode set (0 = nothing to do)
 
 
@@ -28,6 +40,8 @@ func _ready() -> void:
 	add_child(pool)
 	pool.host = get_parent()
 	get_tree().node_added.connect(_on_node_added)
+	if get_parent().has_signal(&"stepped"):
+		get_parent().connect(&"stepped", observe)
 
 
 ## Fighters, outfits and arena parts are built by other scripts with the engine's default diffuse model, which drops the sun when an
@@ -48,12 +62,65 @@ func bind(w: CombatWorld) -> void:
 	_relight = 2
 	_sync_quality()
 	pool.clear_fields()
+	pool.fields.map = w.arena if w != null else null
 
 
 func clear() -> void:
 	for id in _views.keys():
 		_release(id)
 	_views.clear()
+	for d in _debris:
+		pool.release(d)
+	_debris.clear()
+	_blows.clear()
+	_broken.clear()
+
+
+## The events of a step, before anything is drawn from it: what broke leaves its pieces lying. The world's own two stones of a wall are bodies
+## and come by themselves.
+func observe(evs: Array[Dictionary]) -> void:
+	for e in evs:
+		match String(e.type):
+			"block":
+				if e.has("wall"):
+					var b := world.get_body(int(e.get("body", -1)))
+					if b != null:                      # (it has already been thrown back, at 0.12 of its speed)
+						_blows[int(e.wall)] = [b.pos, Vector3(-b.vel.x, 0.0, -b.vel.z) / 0.12]
+			"wall_crumble":
+				var wall := view_of(int(e.body)) as EarthWallView
+				if wall != null:
+					var blow: Array = _blows.get(int(e.body), [wall.global_position + Vector3.UP * 0.8, Vector3.ZERO])
+					var d := _new_debris("wall", WALLS_LYING)
+					if d != null:
+						d.take_wall(wall, blow[0], blow[1])
+				_blows.erase(int(e.body))
+				_broken[int(e.body)] = true
+			"impact":
+				var n: Vector3 = e.normal
+				var b := world.get_body(int(e.body))
+				if float(e.mass) >= HEAVY and float(e.speed) >= HARD and absf(n.y) < 0.5 and n != Vector3.ZERO and b != null and b.is_stone() and b.liquid <= 0.0:
+					var d := _new_debris("rock", OTHERS_LYING)
+					if d != null:
+						d.take_rock(e.at, b.radius, n + 0.5 * (e.dir as Vector3).bounce(n), b.id * 7919 + 13)
+			"shatter":
+				var b := world.get_body(int(e.body))
+				var d := _new_debris("ice", OTHERS_LYING) if b != null else null
+				if d != null:
+					d.take_ice(b.pos + Vector3.UP * 0.05, clampf(b.radius * 2.0, 0.16, 0.36), b.vel, b.id)
+
+
+func _new_debris(kind: String, stay: int) -> WallDebris:
+	var same: Array[WallDebris] = []
+	for d in _debris:
+		if (d.kind == "wall") == (kind == "wall") and not d.is_sinking():
+			same.append(d)
+	if same.size() >= stay:
+		same[0].sink()
+	var out := pool.get_fx("debris") as WallDebris       # at the cap the oldest one is taken
+	_debris.erase(out)
+	if out != null:
+		_debris.append(out)
+	return out
 
 
 func push_state() -> void:
@@ -81,10 +148,16 @@ func push_state() -> void:
 			if tr.size() > STREAM_TICKS:
 				tr.remove_at(0)
 			v.trail = tr
+	_broken.clear()
 	for id in _views.keys():
 		if not alive.has(id):
 			_release(id)
 			_views.erase(id)
+			_blows.erase(id)
+	for i in range(_debris.size() - 1, -1, -1):
+		if not _debris[i].tick(world):
+			pool.release(_debris[i])
+			_debris.remove_at(i)
 
 
 func render(alpha: float) -> void:
@@ -95,6 +168,17 @@ func render(alpha: float) -> void:
 	_sync_quality()
 	# The world may be stepped slower than real time (slow-motion assist, pause): get_process_delta_time is scaled too.
 	var dt := minf(get_process_delta_time(), 0.1) if is_inside_tree() else 1.0 / 60.0
+	_turn += 1
+	var arena_view: Variant = get_parent().get("arena_view") if get_parent() != null else null
+	if arena_view is ArenaView and (arena_view as ArenaView).arena != null:
+		if _place == null or not _place.still_of(arena_view):
+			_place = NearLight.of(arena_view)
+	else:
+		_place = null
+	for d in _debris:
+		d.show_at(alpha)
+		if _place != null:
+			_shine(d.glow, d.global_position + Vector3.UP * 0.3, d.get_instance_id(), dt, d.light)
 	for id in _views:
 		var b := world.get_body(id)
 		if b == null:
@@ -119,6 +203,8 @@ func render(alpha: float) -> void:
 				sv.set_crust(_crust(b))
 				var threat := _threat(b)
 				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
+				if _place != null:
+					_shine(sv.glow, p, id, dt, sv.light)
 				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, _floor_at(p)) == "water")
 			"wave":
 				_update_wave(b, n, p, v)
@@ -173,6 +259,31 @@ func render(alpha: float) -> void:
 				if b.liquid != float(v.get("liq", -1.0)):
 					v.liq = b.liquid
 					n.call("set_state", 1.0 - b.liquid)
+
+
+## One colour and one direction of the flames near a thing (NearLight), asked for in turn, eased, and told only when it can be seen.
+func _shine(g: NearGlow, at: Vector3, who: int, dt: float, tell: Callable) -> void:
+	if (_turn + who) % LIGHT_EVERY == 0 or g.fresh:
+		_place.at(at)
+		g.color_to = _place.color
+		g.dir_to = _place.dir
+		if g.fresh:
+			g.color = g.color_to
+			g.dir = g.dir_to
+			g.fresh = false
+			tell.call(g.color, g.dir)
+			return
+	elif g.color == g.color_to:
+		return
+	var k := 1.0 - exp(-dt / LIGHT_EASE)
+	g.color = g.color.lerp(g.color_to, k)
+	g.dir = g.dir.lerp(g.dir_to, k)
+	if g.color.distance_squared_to(g.color_to) < 1e-6 and g.dir.distance_squared_to(g.dir_to) < 1e-4:
+		g.color = g.color_to
+		g.dir = g.dir_to
+	if g.color.distance_squared_to(g.told) > 4e-6 or g.color == g.color_to:
+		g.told = g.color
+		tell.call(g.color, g.dir)
 
 
 ## Game.quality can step down mid-session; density follows at once, caps at the next load.
@@ -263,6 +374,8 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 				n.call("setup", b.id * 7919 + 13, b.radius)
 				v.r = b.radius
 				(n as Node3D).position = b.pos
+				if _broken.has(b.parent_id):
+					(n as StoneView).set_find(1.0)
 		"wave":
 			n = acquire("lava_wave")
 		"wall":

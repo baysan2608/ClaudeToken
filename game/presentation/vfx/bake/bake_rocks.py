@@ -6,6 +6,7 @@
 Outputs (deterministic):
   ../mesh/vfx_shapes.glb   rock_0..3 (unit radius, ~420 tris), wall_0 (five torn slabs, unit box, vertex colour
                            R = rise delay), chip_0, ice_spear, ice_chunk (flat shaded)
+                           and, by break_shapes.py (which also runs by itself, in a second): wall_pieces, rock_pieces, ice_piece
   ../tex/rock_atlas.png    2 x 2 atlas for rock_0..3: RG = tangent normal, B = ambient occlusion, A = edge wear
   ../tex/wall_atlas.png    same channels for wall_0
 """
@@ -15,6 +16,8 @@ import os
 import bpy
 import numpy as np
 from mathutils import Vector, noise
+
+import break_shapes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = os.path.join(HERE, "..", "..", "..", "..", "build", "scratch", "bake")
@@ -357,6 +360,7 @@ def main():
                               export_vertex_color="ACTIVE", export_all_vertex_colors=True, export_apply=True)
     for o in keep:
         print(o.name, "tris", sum(len(p.vertices) - 2 for p in o.data.polygons))
+    break_shapes.run()          # the wall and a rock once more, in pieces
 
 
 main()

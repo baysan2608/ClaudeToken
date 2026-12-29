@@ -234,3 +234,24 @@ that worst place, a sunlit mantle before a sunlit wall), Tide 19 / 12 / 50 % and
 29 / 12 / 85 %, Warden in the rain 18 / 12 / 57 % and 20 / 14 / 64 %.
 The same after S22 to S28, on a trial merge with the new dusk and night: Mason 18 / 11 / 61 %, Tide 23 / 13 / 56 %, Ember 26 / 19 / 55 %, Vane 32 / 20 / 91 %,
 Warden in the rain 19 / 13 / 61 %.
+
+## Force and weight of things
+
+Drawn only; no rule, input or number of the simulation changed. Numbers from `game/dev/foot_trace.gd`, 60 s each of `duel_mason` and `duel_ember`, before and after.
+
+| # | What was wrong | Now | Seen or measured |
+|---|---|---|---|
+| F1 | A broken guard wall vanished in dust; only two stones were left | 24 pieces, cut along the cracks it shows, fall away from the blow, lie 20 s and sink; the two stones that count lie on top, larger and paler | one draw and its shadow; asleep after 2.4 s |
+| F2 | A boulder on a column, a body of ice: the same | 8 pieces each | |
+| F3 | Chips stood on edge or half in the floor, all gone after the same time | they come to rest on a face; one in four stays 25 to 40 s, all sink; the stone's own colour | field from 170 to 320 pieces |
+| F4 | Clothes were carved on | hems lean against the air of each hip and swing on for about half a second (stiffness 130, damping 9, at most 0.42 m); gusts and blows throw them; soaked: 62 % less | at full swing under 0.3 % of the hem vertices more than 12 mm in a leg, all outfits, six clips |
+| F5 | An evade was at full speed in one picture | 0.13 s of start in what is drawn; rules, input, camera untouched | hips 1271 to 447 m/s², head 0.50 to 0.33 m in one picture (Mason's duel) |
+| F6 | Then both feet slid in a frozen lunge | push, flight, catch; the landing foot locks | soles that glide in evades: 371 to 21 pictures in 120 s |
+| F7 | Feet slid when a wall, a guard or a stop cut into a run (locked feet at up to 8.8 m/s) | quick steps to where the body will stand, one after the other; hips turn at 8 rad/s at most behind a guard and in a stop | locked feet slower than 1 m/s in 99.97 % of pictures; soles on the floor that glide 17.5 to 11.9 % (Mason), 10.4 to 8.0 % (Ember), most of what is left low swings of the gaits |
+| F8 | Loose stones stayed grey beside a kiln | they take the light of flames nearby like fighters do | |
+| F9 | A third of the wall's pieces and a quarter of a boulder's stopped on an edge or a corner | they tip onto the nearest face they can lie on, faster and faster, before they may sleep; weight measured from the centre of mass | 288 of 288 and 160 of 160 lie with their weight over their base (99 and 38 did not) |
+| F10 | A broken boulder looked like crumpled card, broken faces like fans | eight pieces of about one size (thickness 0.47 to 0.61 of the length), broken faces with corners all over and their own grain; darker | wall 2476 to 2624 triangles, boulder 572 to 852 |
+| F11 | A struck wall showed painted black blots | the blots are gone; the gaps between the pieces open to 5 cm, with crumbled edges and grit falling out | whole, struck once, struck twice side by side; one texture of 0.35 MB |
+| F12 | An apron stood out like a board after an evade | panels bend like an arc, the end late; the lean nears its limit slowly instead of stopping at it | at full swing 43 degrees from hanging, never over 59; 0.23 to 0.45 % of the hem vertices more than 12 mm in a leg, with the trousers moving too |
+| F13 | Vane's trousers were carved columns | the cloth round each shin has a spring of its own and streams behind it; up to 4 cm closer to the leg in front | Vane's run before and after |
+| F14 | The shadow of the clothes hung still | it is cast by the same swing | test |

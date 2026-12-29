@@ -62,10 +62,15 @@ func _run() -> void:
 				cam.look_at_from_position(shot[1], shot[2])
 			else:
 				g.cam.cam.make_current()
-			RenderingServer.force_draw(false)
-			root.get_texture().get_image().save_jpg(out.path_join("%s_%.2f.jpg" % [spec, t]), 0.92)
-			print("%s_%.2f" % [spec, t])
+			_draw("%s_%.2f" % [spec, t])
 	OS.kill(OS.get_process_id())       # a normal quit can hang in the software driver's shutdown
+
+
+func _draw(nm: String) -> void:
+	if DisplayServer.get_name() != "headless":        # (without a picture: does the cue run at all)
+		RenderingServer.force_draw(false)
+		root.get_texture().get_image().save_jpg(out.path_join(nm + ".jpg"), 0.92)
+	print(nm)
 
 
 func _stone(at: Vector3, vel: Vector3) -> void:

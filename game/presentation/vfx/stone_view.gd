@@ -15,9 +15,15 @@ const HEAVY_RADIUS: float = 0.283
 ## A heavy stone beds into the ground by this share of its radius: its foot spreads and the undercut closes.
 const BED: float = 0.09
 
+## A stone that is meant to be found among rubble (the two a broken wall leaves) is drawn this much larger, and paler, until it is taken up.
+const FIND: float = 0.24
+
 @export var use_light: bool = true
 ## Where its contact shadow is drawn: the pool's (set when it enters the tree below a VfxPool), or null.
 var spots: StoneSpots = null
+
+## The light of fires near by, as BodyViews keeps it (see light()).
+var glow := NearGlow.new()
 
 var _mesh_inst: MeshInstance3D
 var _mat: ShaderMaterial
@@ -45,6 +51,9 @@ var _side := Vector3.ZERO          # smoothed world direction to the heater
 var _threat: float = 0.0
 var _threat_sent: float = 0.0
 var _dust: float = 0.35
+var _find: float = 0.0
+var _find_to: float = 0.0
+var _draw: float = DRAW_SCALE      # drawn size over the simulated radius, now
 var _asleep: bool = false          # lies still on a face: nothing to work out until something touches it
 var _sleep_pos := Vector3.ZERO
 var _sleep_floor: float = 0.0
@@ -74,7 +83,11 @@ func setup(seed_value: int, radius: float) -> void:
 	var sx: float = 0.94 + 0.14 * float(h % 101) / 100.0
 	var sz: float = 0.94 + 0.14 * float((h / 101) % 101) / 100.0
 	_shape = Vector3(sx, 1.0 / sqrt(sx * sz), sz)
-	_mesh_inst.scale = _shape * _radius * DRAW_SCALE
+	_find = 0.0
+	_find_to = 0.0
+	_draw = DRAW_SCALE
+	_mat.set_shader_parameter("u_find", 0.0)
+	_mesh_inst.scale = _shape * _radius * _draw
 	# heavy stones lie on the pose with the lowest centre (first in the list), small ones on any of the stable faces
 	_rest.clear()
 	for d in (VfxMesh.rock_hull(_variant).rest as PackedVector3Array):
@@ -97,20 +110,37 @@ func set_radius(radius: float) -> void:
 	_asleep = false
 
 
+## It lies among the rubble of a wall and is of use: see FIND.
+func set_find(k: float) -> void:
+	_find_to = k
+
+
+func _set_find(k: float) -> void:
+	_find = k
+	_draw = DRAW_SCALE * (1.0 + FIND * k)
+	_mat.set_shader_parameter("u_find", k)
+	_mesh_inst.scale = _shape * _radius * _draw
+	_asleep = false
+
+
 ## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none). floor_y: ground height below it;
 ## a resting stone is seated on it even if the body was placed a little high. threat 0..1: how much of a danger to the player it is
 ## (0.5 raised by the rival, swelling to 1 before the throw, 1 in flight): the rim light widens and the body darkens with it.
 func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, threat: float = 0.0, floor_y: float = INF) -> void:
 	_time += dt
 	if _asleep:
-		if on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \
+		if _find == _find_to and on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \
 				and hands == Vector3.INF and _heat < 0.004 and _melt < 0.004 and threat <= 0.0:
 			return
 		_asleep = false
+	if held or _heat > 0.02:
+		_find_to = 0.0
+	if _find != _find_to:
+		_set_find(move_toward(_find, _find_to, dt * 3.0))
 	var speed: float = vel.length()
 	var flat := Vector3(vel.x, 0.0, vel.z)
 	var fs: float = flat.length()
-	var r: float = _radius * DRAW_SCALE
+	var r: float = _radius * _draw
 	var acc: Vector3 = (vel - _last_vel) / maxf(dt, 0.004)
 	_last_vel = vel
 	var bob := Vector3.ZERO
@@ -208,7 +238,7 @@ func _settle(dt: float) -> void:
 
 func _rest_lift() -> float:
 	# The sim rests a body's centre 0.8 radii above the floor; the drawn centre sits at this pose's support height.
-	return VfxMesh.support(_variant, (_q.inverse() * Vector3.DOWN) * _shape) * _radius * DRAW_SCALE * (1.0 - 0.10 * _melt) - 0.8 * _radius - 0.012 - (BED * _radius if _radius > HEAVY_RADIUS else 0.0)
+	return VfxMesh.support(_variant, (_q.inverse() * Vector3.DOWN) * _shape) * _radius * _draw * (1.0 - 0.10 * _melt) - 0.8 * _radius - 0.012 - (BED * _radius if _radius > HEAVY_RADIUS else 0.0)
 
 
 func _apply_rotation() -> void:
@@ -242,6 +272,12 @@ func set_crust(c: float) -> void:
 	_apply()
 
 
+## What the flames near by add to it: colour (linear) and the direction they come from.
+func light(color: Vector3, dir: Vector3) -> void:
+	_mat.set_shader_parameter("near_color", color)
+	_mat.set_shader_parameter("near_dir", dir)
+
+
 ## Pale dust lying on the up-facing faces (0..1).
 func set_dust(d: float) -> void:
 	if not is_equal_approx(d, _dust):
@@ -250,6 +286,7 @@ func set_dust(d: float) -> void:
 
 
 func reset() -> void:
+	glow.fresh = true
 	_heat = 0.0
 	_melt = 0.0
 	_crust = 0.0
