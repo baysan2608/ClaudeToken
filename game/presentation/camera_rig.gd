@@ -67,6 +67,12 @@ const INTRO_CUT := 0.64            # share of the intro that belongs to the port
 const SHOULDER_FOV := 42.0
 const KO_FOV := 46.0
 const KO_DIST := 3.5
+## Staged shots are taken with a longer lens: what stands behind the figure goes a little soft. Never while anybody can act.
+const SOFT_FROM := 1.0             # m behind the subject
+const SOFT_OVER := 9.0             # m until it is as soft as it gets
+const SOFT := 0.08                 # at SOFT_LINES of height: the engine counts in pixels, a sharper screen gets as much more
+const SOFT_LINES := 592.0
+const SOFT_OFF := 0.2              # s to let go of it when the player takes the view back
 
 var arena: ArenaMap:
 	set(v):
@@ -85,6 +91,10 @@ var shake_scale := 1.0
 var reduced_motion := false
 
 var watched: ActorState        # whose falls it follows; left empty, the player of the Game this camera is in
+
+var soft_lens := false         # may staged shots blur the background? (Game: not at the lowest tier)
+var soft_scene := false        # ... authored shots too (the ending); others may run while somebody acts
+var edges := Viewport.MSAA_DISABLED   # samples per pixel of the running game: a soft shot does without (see _focus)
 
 var cam: Camera3D
 var view := Transform3D.IDENTITY   # this frame's camera pose and lens, before shake (also valid without a scene tree)
@@ -143,6 +153,7 @@ var _eye := Vector3(INF, 0, 0)
 var _scene: Array[Vector3] = []  # scene: eye and target at the start, eye and target at the end
 var _scene_fov := 40.0
 var _orbit_centre := Vector3.ZERO
+var _soft := 0.0               # how much the background is blurred now
 var _pose := Transform3D.IDENTITY
 var _pose_at := Vector3.ZERO
 var _pose_fov := 50.0
@@ -417,6 +428,83 @@ func end_shot(blend_s: float = 0.7, only: String = "") -> void:
 		_shot = ""
 
 
+## The blur needs its own set of pipelines (no samples, a pass after the picture): compiled at the cut they would stop it for a
+## moment. So while the game warms up behind its cover, a small picture nobody sees is taken with this lens, until `done`.
+func rehearse_lens(done: Signal) -> void:
+	if not soft_lens or cam == null or not is_inside_tree() or RenderingServer.get_rendering_device() == null:
+		return
+	var vp := SubViewport.new()
+	vp.size = Vector2i(256, 118)
+	vp.world_3d = get_viewport().find_world_3d()
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var eye := Camera3D.new()
+	eye.near = cam.near
+	eye.far = cam.far
+	eye.attributes = _soft_attributes(4.0, SOFT)
+	vp.add_child(eye)
+	add_child(vp)
+	eye.current = true
+	var follow := func() -> void:
+		eye.global_transform = cam.global_transform
+		eye.fov = cam.fov
+	follow.call()
+	get_tree().process_frame.connect(follow)
+	await done
+	get_tree().process_frame.disconnect(follow)
+	vp.queue_free()
+
+
+static func _soft_attributes(from: float, amount: float) -> CameraAttributesPractical:
+	var a := CameraAttributesPractical.new()
+	a.dof_blur_far_enabled = true
+	a.dof_blur_far_distance = from
+	a.dof_blur_far_transition = SOFT_OVER
+	a.dof_blur_amount = amount
+	return a
+
+
+## Metres from the lens to whoever the running shot is about; 0: no shot that may have a soft background.
+func _subject() -> float:
+	if _blend < 1.0 and not _released:
+		return 0.0
+	match _shot:
+		"intro":
+			return view.origin.distance_to(_shot_a) if _shot_t < _shot_len * INTRO_CUT else 0.0
+		"win":
+			return view.origin.distance_to(_shot_a)
+		"ko":
+			return maxf(view.origin.distance_to(_shot_a), view.origin.distance_to(_shot_b))
+		"scene":
+			if not soft_scene:
+				return 0.0
+			var d := view.origin.distance_to(_pose_at)
+			for at: Vector3 in [_last_player, _last_foe]:
+				if at.x != INF:
+					d = maxf(d, view.origin.distance_to(at))
+			return d
+	return 0.0
+
+
+## Soft background on or off. With several samples per pixel the engine blurs the figure as well (their depth is not resolved), so a
+## soft shot has none and smooths its edges afterwards instead.
+func _focus(dt: float) -> void:
+	var d := _subject() if soft_lens else 0.0
+	_soft = move_toward(_soft, 0.0, SOFT / SOFT_OFF * dt) if _released and d > 0.0 else (SOFT if d > 0.0 else 0.0)
+	var on := _soft > 0.0
+	var lines := cam.get_window().size.y * cam.get_viewport().scaling_3d_scale
+	var amount := clampf(_soft * lines / SOFT_LINES, 0.0, 0.3)
+	var a := cam.attributes as CameraAttributesPractical
+	if on != (a != null):
+		cam.attributes = _soft_attributes(d + SOFT_FROM, amount) if on else null
+		cam.get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if on else Viewport.SCREEN_SPACE_AA_DISABLED
+	elif on:
+		a.dof_blur_far_distance = d + SOFT_FROM
+		a.dof_blur_amount = amount
+	if on or a != null:
+		cam.get_viewport().msaa_3d = Viewport.MSAA_DISABLED if on else edges      # every frame: a new court sets the game's own
+
+
 func in_shot() -> bool:
 	return _shot != ""
 
@@ -446,6 +534,8 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 		_slice(dt / n, from.lerp(player_pos, float(i + 1) / n), foe, threat_pos)
 	punch(dt, false, player_pos, target_pos)
 	_apply()
+	if cam != null and cam.is_inside_tree():
+		_focus(dt)
 
 
 func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Variant) -> void:

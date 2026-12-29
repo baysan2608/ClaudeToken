@@ -458,6 +458,36 @@ func test_every_light_has_its_colour_table() -> void:
 	_must(absf(w.x - absf(d.y / d.z)) < 0.01 and absf(w.y - absf(d.y / d.x)) < 0.01, "soft_wall belongs to this moon")
 
 
+## Behind the figure of a staged shot the picture goes soft, without samples per pixel (they would blur the figure too).
+func test_a_soft_background_only_while_nobody_can_act() -> void:
+	var soft := func() -> bool: return g.cam.cam.attributes != null
+	for tier: int in [2, 1, 0]:
+		g.quality = tier
+		await _title()
+		await _play("duel_mason")
+		var seen := 0
+		for i in 400:
+			if g.activity.duel != null and g.activity.duel.phase == "fight":
+				break
+			if soft.call():
+				seen += 1
+				_must(g.cam.in_shot() and root.msaa_3d == Viewport.MSAA_DISABLED, "no samples while it is soft")
+			await process_frame
+		_must(seen > 60 if tier > 0 else seen == 0, "tier %d: the entrance is soft for %d frames" % [tier, seen])
+		_must(not soft.call() and root.msaa_3d == (Viewport.MSAA_2X if tier > 0 else Viewport.MSAA_DISABLED), "tier %d: sharp in the fight" % tier)
+		g.cam.play_ko(g.opponent.pos, g.player.pos)
+		await _frames(3)
+		_must(soft.call() == (tier > 0), "tier %d: the knockout" % tier)
+		if tier > 0:
+			var a: CameraAttributesPractical = g.cam.cam.attributes
+			for at: Vector3 in [g.opponent.pos, g.player.pos]:
+				_must(a.dof_blur_far_distance > g.cam.view.origin.distance_to(at) + 0.9 * CameraRig.SOFT_FROM, "both fighters stay sharp")
+		g.cam.end_shot(0.05)
+		await _frames(3)
+		_must(not soft.call() and root.msaa_3d == g.cam.edges, "tier %d: and sharp again" % tier)
+	g.quality = 2
+
+
 func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	await _play("duel_mason")
 	g.quality = 2

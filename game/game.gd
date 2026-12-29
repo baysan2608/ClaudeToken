@@ -1283,6 +1283,7 @@ func _process(dt: float) -> void:
 	var tgt := world.get_actor(player.lock_target)
 	var threat: Variant = _threat_pos()
 	_place_camera()
+	cam.soft_scene = activity.epilogue != null
 	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
 	if title:
 		if title.live and opponent:
