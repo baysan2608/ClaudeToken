@@ -462,8 +462,7 @@ func update(g: Game, dt: float) -> void:
 		g.cam.intro_clock(duel.t)
 	if prologue != null:
 		_staged.advance(dt / maxf(Engine.time_scale, 0.05))
-		if _slow <= 0.0:
-			FightSpeed.set_beat(prologue.pace(g.player))
+		FightSpeed.set_pace(prologue.pace(g.player))
 	_dress(g, dt)
 	var between: bool = duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S
 	if between and _fade_a <= 0.0 and not _then.is_valid():
@@ -681,19 +680,29 @@ func _end_prologue(g: Game) -> void:
 	_staged.close()
 	_staged = null
 	lesson = null
+	FightSpeed.set_pace(1.0)
 	FightSpeed.set_beat(1.0)
-	if attract or g.scenario_id == Prologue.ID:
-		return
+	if not attract and g.scenario_id == Prologue.ID:
+		return                        # the same night from its beginning: it still leads where it was asked to
 	_prologue_then = Callable()
+	if attract:
+		return
 	g.progress.tell_once("prologue")
 
 
 func _after_prologue(g: Game) -> void:
 	var then := _prologue_then
+	forget_prologue_end()
+	g.progress.tell_once("prologue")      # seen or skipped: whatever comes now
 	if then.is_valid():
 		then.call()
 	else:
 		g.load_scenario(TrainingPath.next_open(g.progress))
+
+
+## A new start owes nothing to who asked for the first night before.
+func forget_prologue_end() -> void:
+	_prologue_then = Callable()
 
 
 ## Both sides' intents: his from the script, the player's with nothing but the technique in them.

@@ -2,7 +2,8 @@ class_name PracticePage
 extends VBoxContainer
 ## Practice: free play, the five rivals (and, once they come back, their second meetings) with their level, trials, open drills, and the lab switch. Built from
 ## Scenarios.practice_items; items without a group land with the drills. On a phone everything but the rivals is a small
-## tile, two in a row, so that free play, the rivals and their level are in view at once and the rest is one swipe away.
+## tile, two in a row, so that free play, the rivals and their level are in view at once and the rest is one swipe away; both meetings
+## share one row of faces there, with a switch in its heading, and their level is one button beside it.
 
 signal chosen(id: Variant)
 signal difficulty_picked(level: int)
@@ -23,6 +24,8 @@ const FACE_MIN_MM := 7.0
 var _u := 8.0
 var _small := false
 
+static var _shown := -1          # the meeting that was switched to last: 0 first, 1 second, -1 none in this session
+
 
 ## `progress` may be null (no level and no lab switch then). `columns`: how many full cards fit side by side.
 ## `settings`: where free practice's court and light are kept (null: no choice of either).
@@ -41,16 +44,23 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			continue
 		if g != GROUPS[0]:
 			var shut := g == "Duels" and list.any(func(it: Dictionary) -> bool: return it.locked)
-			add_child(MenuWidgets.section(g, u, LOCKED_NOTE if shut else GROUP_NOTES.get(g, "")))
+			if g != SECOND or not _small:
+				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut else GROUP_NOTES.get(g, ""))
+				head.name = "Head" + g.replace(" ", "")
+				add_child(head)
+				if g == "Duels" and _small and progress != null:
+					head.add_child(_level_button(progress.difficulty))
 		if g == "Duels":
 			add_child(_rivals(list))
 		if g == SECOND:
 			add_child(_rivals(list, "Second"))
+			if _small:
+				_one_row(progress)
 		if g == (SECOND if items.any(func(it: Dictionary) -> bool: return it.get("group", "") == SECOND) else "Duels"):
+			if progress != null and not _small:
+				add_child(level_row(progress.difficulty, u, func(i: int) -> void: difficulty_picked.emit(i)))
 			for run in items.filter(func(it: Dictionary) -> bool: return it.get("group", "") == "Gauntlet"):
 				add_child(_gauntlet(run))
-			if progress != null:
-				add_child(level_row(progress.difficulty, u, func(i: int) -> void: difficulty_picked.emit(i)))
 		if g == "Duels" or g == SECOND:
 			continue
 		var cells: Array[Control] = []
@@ -82,6 +92,21 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	h.add_child(l)
 	h.add_child(MenuWidgets.segments(Rivals.LEVEL_NAMES, level, u, on_pick))
 	return h
+
+
+## "Level: Standard", which goes from level to level like the light above it.
+func _level_button(level: int) -> HBoxContainer:
+	var now := [level]
+	var seg := MenuWidgets.segments(["Level: " + Rivals.LEVEL_NAMES[level]], -1, _u, Callable())
+	seg.name = "Level"
+	seg.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var b := seg.get_child(0) as Button
+	b.toggle_mode = false
+	b.pressed.connect(func() -> void:
+		now[0] = (now[0] + 1) % Rivals.LEVEL_NAMES.size()
+		b.text = ("Level: " + String(Rivals.LEVEL_NAMES[now[0]])).to_upper()
+		difficulty_picked.emit(now[0]))
+	return seg
 
 
 ## "Quarter | Cistern | Kiln" and the lights that court has, in one row: where the two free play cards above are played.
@@ -145,6 +170,27 @@ func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 		v.add_child(n)
 		h.add_child(card)
 	return h
+
+
+## First and second meetings take turns in one row. It opens on those the player is at.
+func _one_row(progress: Progression) -> void:
+	var rows: Array[Control] = [get_node("Rivals"), get_node("Second")]
+	var at := _shown
+	if at < 0:
+		at = 1 if progress != null and (TrainingPath.next_open(progress).ends_with("_2") or progress.last_scenario.get_slice("@", 0).ends_with("_2")) else 0
+	var show := func(i: int) -> void:
+		_shown = i
+		for k in 2:
+			rows[k].visible = k == i
+	for k in 2:
+		rows[k].visible = k == at
+	var seg := MenuWidgets.segments(["First", "Second"], at, _u, show)
+	seg.name = "Meeting"
+	seg.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var head := get_node("HeadDuels")
+	head.add_child(seg)
+	if head.has_node("Level"):
+		head.move_child(seg, head.get_node("Level").get_index())
 
 
 func _fit_rivals(h: HBoxContainer) -> void:

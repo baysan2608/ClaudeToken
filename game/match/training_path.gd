@@ -151,13 +151,13 @@ const DUELS: Array[Dictionary] = [
 	{"id": "duel_warden", "rival": "warden", "title": "Duel: Warden", "arena": "cistern", "theme": "storm",
 		"stones": [Vector3(-3.0, 0, 6.2), Vector3(3.0, 0, -6.2)]},
 	# The second meetings (Rivals.SECOND): another court or another light each.
-	{"id": "duel_mason_2", "rival": "mason_2", "title": "Duel: Mason II", "arena": "kiln", "theme": "night",
+	{"id": "duel_mason_2", "rival": "mason_2", "title": "Duel: Mason, second meeting", "arena": "kiln", "theme": "night",
 		# fresh from the kilns, near his side and near yours: his first boulders are half melted already
 		"stones_c": 265.0, "stones": [Vector3(-1.6, 0, 4.4), Vector3(1.6, 0, -4.4), Vector3(2.4, 0, 2.0), Vector3(-2.4, 0, -2.0)]},
-	{"id": "duel_tide_2", "rival": "tide_2", "title": "Duel: Tide II", "arena": "lab", "theme": "storm"},
-	{"id": "duel_ember_2", "rival": "ember_2", "title": "Duel: Ember II", "arena": "cistern"},
-	{"id": "duel_vane_2", "rival": "vane_2", "title": "Duel: Vane II", "arena": "cistern", "theme": "storm"},
-	{"id": "duel_warden_2", "rival": "warden_2", "title": "Duel: Warden II", "arena": "lab", "theme": "morning"},
+	{"id": "duel_tide_2", "rival": "tide_2", "title": "Duel: Tide, second meeting", "arena": "lab", "theme": "storm"},
+	{"id": "duel_ember_2", "rival": "ember_2", "title": "Duel: Ember, second meeting", "arena": "cistern"},
+	{"id": "duel_vane_2", "rival": "vane_2", "title": "Duel: Vane, second meeting", "arena": "cistern", "theme": "storm"},
+	{"id": "duel_warden_2", "rival": "warden_2", "title": "Duel: Warden, second meeting", "arena": "lab", "theme": "morning"},
 ]
 
 

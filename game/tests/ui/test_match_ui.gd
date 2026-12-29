@@ -946,10 +946,27 @@ func test_rival_cards_hold_what_is_on_them() -> void:
 			for i in 6:
 				await host.process_frame
 			var row := p._practice_box.find_child("Rivals", true, false) as Control
+			var turns := p._practice_box.find_child("Meeting", true, false)
+			check_eq(turns != null, until == "" and p._columns() < 2, "%s '%s': on a phone the two meetings share a row" % [sc, until])
+			if turns != null:
+				(turns.get_child(1) as Button).pressed.emit()
+				await host.process_frame
+				await host.process_frame
+				var two := p._practice_box.find_child("Second", true, false) as Control
+				check(two.is_visible_in_tree() and not row.is_visible_in_tree() and p._practice_scroll.get_global_rect().grow(1.0).encloses(two.get_global_rect()), "%s: the second one in view" % sc)
+				(turns.get_child(0) as Button).pressed.emit()
+				await host.process_frame
+				await host.process_frame
+			var level := p._practice_box.find_child("Level", true, false) as Control
+			check(p._practice_scroll.get_global_rect().grow(1.0).encloses(level.get_global_rect()), "%s '%s': and the level with them (%s in %s)" % [sc, until, level.get_global_rect(), p._practice_scroll.get_global_rect()])
 			check(p._practice_scroll.get_global_rect().grow(1.0).encloses(row.get_global_rect()), "%s: the five are in view" % sc)
 			check_eq(row.get_child_count(), 5, "all five")
 			var again := p._practice_box.find_child("Second", true, false)
 			check_eq(again.get_child_count() if again != null else 0, 5 if until == "" else 0, "%s '%s': and once more after the ending" % [sc, until])
+			if turns != null:
+				(again as Control).visible = true
+				await host.process_frame
+				await host.process_frame
 			for card: Button in row.get_children() + (again.get_children() if again != null else []):
 				var r := card.get_global_rect()
 				var what := "%s '%s' %s" % [sc, until, card.name]

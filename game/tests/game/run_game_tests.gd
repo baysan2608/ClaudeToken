@@ -634,12 +634,35 @@ func test_a_new_save_begins_with_the_night_in_the_storm() -> void:
 	await _until(func() -> bool: return g.activity._staged.t > 1.5, 200)
 	await _pad(JOY_BUTTON_BACK)
 	_must(await _until(func() -> bool: return g.scenario_id == "spar" and not _night(), 120), "skipped with a gamepad: that court again")
+	# Asked for over the title, left for the title in the middle, everything reset: a new start like any other.
+	for still: bool in [false, true]:
+		var was := g.settings.reduced_motion
+		g.settings.reduced_motion = still
+		g.progress.tell_once("prologue")
+		await _title()
+		g.watch_prologue()
+		await _until(func() -> bool: return _night() and g.title == null, 300)
+		g.open_menu()
+		await _frames(3)
+		g._quit_to_title()
+		await _until(func() -> bool: return g.title != null, 60)
+		g._reset_progress()
+		await _frames(20)
+		_must(g.title.target == Prologue.ID, "after a reset Play leads to the first night (%s)" % g.title.target)
+		g.leave_title()
+		await _until(func() -> bool: return _night() and g.title == null, 300)
+		await _until(func() -> bool: return g.activity._staged != null and g.activity._staged.t > 1.5, 200)
+		await _key(KEY_ENTER)
+		_must(await _until(func() -> bool: return g.scenario_id == "les_move" and g.title == null, 200), "and from there to Footwork, not back to the title (%s)" % g.scenario_id)
+		_must(g.progress.seen.has("prologue"), "told")
+		g.settings.reduced_motion = was
 	g.progress.items = had[0]
 	g.progress.done = had[1]
 	g.progress.seen = had[2]
 
 
-## With hands that do as they are told: the camera goes to him for the second and the third wave, and is with the player whenever there is something to do.
+## With hands that do as they are told: the camera stands beside the player while the first stone melts, goes to him for the second and the
+## third wave, and is the player's own otherwise. Each of the three lines is there to be read, and the last one the moment it is true.
 func test_the_first_night_shows_what_the_waves_do() -> void:
 	var skill := g.activity.demo_skill
 	g.activity.demo_skill = 0.8
@@ -647,18 +670,29 @@ func test_the_first_night_shows_what_the_waves_do() -> void:
 	var shots := {}
 	var late := 0
 	var saw := {}
+	var beside := 0
+	var up := {0: 0.0, 1: 0.0, 2: 0.0}        # real seconds each line stood there as the thing to do
+	var lag := 0.0
 	while _night() and saw.size() < 5000:
 		await physics_frame
 		var p: Prologue = g.activity.prologue
 		if p == null:
 			break
 		saw[saw.size()] = true
-		if g.cam._shot == "scene" and p.poured > 0:
+		var real := 1.0 / Engine.physics_ticks_per_second
+		if g.hud.lesson_card.visible() and not g.hud.lesson_card.folded():
+			up[g.hud.lesson_card.shown_step()] += real
+			lag += real if p.molten and g.hud.lesson_card.shown_step() < 2 else 0.0
+		if not g.activity._staged._cut.is_empty():
 			shots[p.poured] = true
+		elif p.phase == "melt" and p.poured == 0 and g.cam.in_shot():
+			beside += 1
 		if p.poured > 0 and p.phase in ["flight", "melt"] and g.cam.in_shot():
 			late += 1
 	g.activity.demo_skill = skill
 	_must(shots.keys() == [2, 3], "the wave that lands and the one he stops are seen from where he stands (%s)" % [shots.keys()])
+	_must(beside > 30, "the first stone melts in front of the lens (%d ticks)" % beside)
+	_must(up[0] > 1.5 and up[1] >= 1.2 and up[2] >= 0.8 and lag <= 0.1, "catch, hold, let go: each stands long enough, the last without delay (%s, %.2f late)" % [up, lag])
 	_must(late == 0, "the player's own camera whenever the hands are needed (%d ticks without)" % late)
 	_must(g.scenario_id != Prologue.ID, "and then it is over (%s)" % g.scenario_id)
 

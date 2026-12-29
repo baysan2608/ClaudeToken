@@ -16,6 +16,16 @@ const HIM_S := 3.0
 ## Eye and target from where he stands, metres; +z is towards the player.
 const LANDS := {"eye": Vector3(2.7, 0.95, 1.9), "look": Vector3(0.0, 0.95, 0.35), "eye_to": Vector3(2.4, 1.05, 1.5), "look_to": Vector3(0.0, 1.0, -0.2), "fov": 44.0, "secs": 1.9}
 const STOPS := {"eye": Vector3(-1.5, 1.75, -2.6), "look": Vector3(0.35, 0.75, 3.2), "eye_to": Vector3(-1.1, 1.6, -2.1), "look_to": Vector3(0.3, 0.9, 3.2), "fov": 46.0, "secs": 4.6}
+## The first stone turns to lava between the player's hands: seen from beside their shoulder, face, stone and Warden in one picture.
+## Metres to the side, up, and back from where they stand, and how far ahead of them the lens looks. How high it looks follows from the
+## words: the top of their head comes this far under the card (shares of the picture's height).
+const SHOULDER := Vector3(1.95, 1.40, 0.8)
+const SHOULDER_AHEAD := 1.75
+const HEAD := 1.70
+const HEAD_AT := [0.34, 0.52, 0.025]      # not above, not below, under the card
+const SHOULDER_FOV := 40.0
+const SHOULDER_IN_S := 0.55
+const SHOULDER_OUT_S := 0.7
 const CUT_AT := 0.12                # s after the pour: it has left the hands
 const ENTRANCE_AT := 0.25           # s into his shot
 const LINE_AT := 0.6
@@ -31,7 +41,10 @@ var _line := 0                      # 0 to come, 1 up, 2 gone
 var _shot := 0                      # 1 the court, 2 him, 3 the player's camera
 var _fx: Array = []
 var _gone := false
-var _cut := 0                       # the wave the camera has left the player for; 0: it is with them
+var _cut := {}                      # the shot the camera has left the player for; empty: it is with them
+var _beside := 0.0                  # 0 the player's camera .. 1 beside their shoulder
+var _under := 0.0                   # where the card ended at its lowest, share of the picture's height
+var _mark := TargetMarker.new()     # around a stone that lies there to be picked up
 
 
 func _init(g: Game) -> void:
@@ -43,6 +56,8 @@ func _init(g: Game) -> void:
 	layer.layer = GameActivity.COVER_LAYER - 1
 	g.add_child(layer)
 	layer.add_child(self)
+	_mark.set_target(null)
+	add_child(_mark)
 
 
 func _ready() -> void:
@@ -131,7 +146,9 @@ func advance(dt: float) -> void:
 		if t >= WIDE_S + HIM_S:
 			_begin_fight()
 	if _shot == 3:
+		_mark_stone(_game.activity.prologue)
 		_go_and_look(_game.activity.prologue)
+		_stand_beside(_game.activity.prologue, dt)
 
 
 func _his_entrance(at: float) -> void:
@@ -156,14 +173,62 @@ func _begin_fight() -> void:
 	_game.cam.end_shot(0.9)
 
 
-## Between two stones the camera goes to him, and is back before the hands are needed.
+## Between two stones the camera goes to him, and is back before the hands are needed. The bolt is seen from behind him however the
+## night went.
 func _go_and_look(p: Prologue) -> void:
 	var away := p.phase == "wave" and p.t >= CUT_AT or p.phase in ["hurt", "up", "rest", "charge"]
-	if _cut == 0 and away and p.poured >= Prologue.LANDS and p.phase == "wave":
-		_cut = p.poured
-		var c := LANDS if _cut == Prologue.LANDS else STOPS
+	var want := {}
+	if away and (p.phase in ["rest", "charge"] or p.poured >= Prologue.STOPPED):
+		want = STOPS
+	elif away and p.poured == Prologue.LANDS:
+		want = LANDS
+	if not want.is_empty() and want != _cut:
+		_cut = want
+		_beside = 0.0
+		var me := _game.player.pos
 		var at := _game.opponent.pos
-		_game.cam.play_scene(at + c.eye, at + c.look, c.fov, c.secs, at + c.eye_to, at + c.look_to)
-	elif _cut > 0 and not away and (p.phase != "down" or _game.settings.reduced_motion):       # the fall has a shot of its own
-		_cut = 0
+		var to_me := Basis(Vector3.UP, atan2(me.x - at.x, me.z - at.z))
+		_game.cam.play_scene(at + to_me * (want.eye as Vector3), at + to_me * (want.look as Vector3), want.fov, want.secs, at + to_me * (want.eye_to as Vector3), at + to_me * (want.look_to as Vector3))
+	elif not _cut.is_empty() and want.is_empty() and (p.phase != "down" or _game.settings.reduced_motion):       # the fall has a shot of its own
+		_cut = {}
 		_game.cam.end_shot(0.0, "scene")
+
+
+## Eases from the player's camera to the shoulder and back: the pose between the two is set anew each frame, because theirs goes on moving.
+func _stand_beside(p: Prologue, dt: float) -> void:
+	if not _cut.is_empty():
+		return
+	var want := 1.0 if p.poured == 0 and p.phase == "melt" else 0.0
+	if _beside == want and want == 0.0:
+		return
+	_beside = want if _game.settings.reduced_motion else move_toward(_beside, want, dt / (SHOULDER_IN_S if want > 0.0 else SHOULDER_OUT_S))
+	var cam := _game.cam
+	if _beside <= 0.0:
+		cam.end_shot(0.0, "scene")
+		return
+	var me := _game.player.pos
+	var ahead := CameraRig._toward(me, _game.opponent.pos)
+	var beside := ahead.cross(Vector3.UP) * cam.side
+	var eye := cam._free(me + Vector3(0, SHOULDER.y, 0), me + beside * SHOULDER.x + Vector3(0, SHOULDER.y, 0) - ahead * SHOULDER.z)
+	_under = maxf(_under, _game.hud._lesson_r.end.y / get_viewport_rect().size.y) if want > 0.0 else _under
+	var head := clampf(_under + float(HEAD_AT[2]), HEAD_AT[0], HEAD_AT[1])
+	var fov := CameraRig.same_width(SHOULDER_FOV, cam._aspect())
+	var up := atan2(HEAD - SHOULDER.y, Vector2(eye.x - me.x, eye.z - me.z).length()) + atan((2.0 * head - 1.0) * tan(deg_to_rad(fov) * 0.5))
+	var at := me + ahead * SHOULDER_AHEAD
+	at.y = eye.y + tan(up) * Vector2(eye.x - at.x, eye.z - at.z).length()
+	var k := smoothstep(0.0, 1.0, _beside)
+	var follow := cam._follow_pose()
+	var far := follow.origin - follow.basis.z * follow.origin.distance_to(at)
+	# play_scene opens the lens on a screen narrower than a phone (same_width); the follow camera's own has to come through that unchanged
+	var lens := rad_to_deg(2.0 * atan(tan(deg_to_rad(cam._lens()) * 0.5) * minf(cam._aspect() / CameraRig.PHONE, 1.0)))
+	cam.play_scene(follow.origin.lerp(eye, k), far.lerp(at, k), lerpf(lens, SHOULDER_FOV, k), 1.0)
+
+
+func _mark_stone(p: Prologue) -> void:
+	var b := p.lying(_game.world, _game.player)
+	if b == null:
+		_mark.set_target(null)
+		return
+	var m := TargetMarker.frame(_game.cam, b.pos - Vector3(0, b.radius * 1.3, 0), b.radius * 2.6)
+	_mark.set_target(m.target_screen_pos, null, m.target_half)
+	_mark.modulate = Color(1.0, 0.85, 0.5, 1.0 if _game.settings.reduced_motion else 0.75 + 0.25 * sin(t * 5.0))      # the glow of the button

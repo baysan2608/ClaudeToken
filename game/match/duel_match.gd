@@ -150,6 +150,8 @@ func headline() -> String:
 		"intro":
 			if title != "":
 				return title
+			if round_no == 1 and Rivals.is_second(rival_id):
+				return "Second meeting"
 			return "Round %d" % round_no if wins_player + wins_rival < 2 else "Final round"
 		"fight":
 			return "Fight" if t < FIGHT_FLASH_S else ""

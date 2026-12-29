@@ -759,12 +759,22 @@ func test_practice_is_grouped_and_shows_what_is_done() -> void:
 	# The rivals' level: one choice of three, in both places.
 	var level: Array[int] = []
 	p.difficulty_changed.connect(func(l: int) -> void: level.append(l))
-	for box: Node in [p._practice_box.find_child("Level", true, false), p._level_box]:
+	for box: Node in [PracticePage.level_row(1, 8.0, func(l: int) -> void: level.append(l)), p._level_box]:
+		if box.get_parent() == null:
+			track(box)
 		var segs := _find(box, func(n: Node) -> bool: return n is Button)
 		check_eq(segs.map(func(b: Button) -> String: return b.text), ["RELAXED", "STANDARD", "EXPERT"], "three levels")
 		check(segs[1].button_pressed and not segs[0].button_pressed, "the current one is lit")
 		(segs[2] as Button).pressed.emit()
 	check_eq(level, [2, 2] as Array[int], "and each asks the game")
+	# On a phone it is one button beside the rivals, which goes round.
+	level.clear()
+	small.difficulty_picked.connect(func(l: int) -> void: level.append(l))
+	var one := _find(small.find_child("Level", true, false), func(n: Node) -> bool: return n is Button)
+	check_eq([one.size(), one[0].text], [1, "LEVEL: STANDARD"], "one button names the level")
+	for i in 3:
+		(one[0] as Button).pressed.emit()
+	check(level == ([2, 0, 1] as Array[int]) and one[0].text == "LEVEL: STANDARD", "and goes round (%s)" % [level])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROGRESS))
 
 

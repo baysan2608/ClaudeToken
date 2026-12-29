@@ -287,4 +287,6 @@ static func up_next(id: String, from: String = "") -> String:
 	var ch := chapter_of(id)
 	if from != "" and int(chapter_of(from)[0]) > 0 and int(ch[0]) > int(chapter_of(from)[0]):
 		return "Chapter %d, %s" % ch
+	if Rivals.is_second(id.get_slice("@", 0).trim_prefix("duel_")):
+		return item_name(id)              # "Tide, second meeting" says what it is
 	return KIND_LINES.get(TrainingPath.kind_of(id), "%s") % item_name(id)

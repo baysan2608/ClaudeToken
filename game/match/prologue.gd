@@ -9,26 +9,34 @@ extends RefCounted
 ## way. The simulation decides everything that happens. What is staged is only when he acts, and that nothing but the
 ## technique answers. The player comes to it with little health left (the scenario's "health"), so that one bolt is enough.
 ##
-## However it goes it ends: a stone nobody catches strikes them and lies there to be picked up, he waits for PATIENCE_S at the
-## most, and after THROWS stones, or when the hands never let go, the bolt comes.
+## However it goes it ends: a stone nobody catches strikes them and lies there to be picked up. He waits for PATIENCE_S at the most
+## and throws another, past their shoulder when they could not take a second one. After THROWS stones, or when the hands never let go,
+## the bolt comes.
+##
+## Every wave leaves its crust on the line between the two. He never stays behind it: he glides aside over the first and walks
+## over to the other side after the second (SPOTS), so that the stone he lifts next is there to be seen.
 
 const ID := "prologue"
 const LIFT_S := 1.9                # the first stone hangs in the air in front of him this long ...
 const LIFT_AGAIN_S := 1.1          # ... a later one this long
-const PATIENCE_S := 9.0            # he waits this long for hands that do nothing
+const PATIENCE_S := 4.6            # he waits this long for hands that do nothing
 const HELD_S := 8.0                # ... and for hands that do not let go
 const LOST_S := 2.4                # ... a stone that is past them and out of their reach
 const THROWS := 5
 const SPARE := 14.0                # health a player must have left before he throws again: a stone takes 13, and the end is the bolt's
+const PASSES := 2                  # ... but the first ones he throws in any case, at somebody hurt just past the shoulder
+const WIDE := 0.26                 # rad off the line for that
 const COOL_S := 3.0                # what lies there hot would be in the way of the next one: he takes its heat first
 const REACH := 6.4                 # m: held already, the technique goes out to a stone this near (it takes a moment to grip)
 const OVER_AT := 3.4               # m: he rises before the first wave when it is this near
+const SPOTS: Array[Vector3] = [Vector3(0, 0, -4.0), Vector3(2.2, 0, -4.0), Vector3(-2.2, 0, -4.0)]      # where he lifts a stone after so many waves
+const ASIDE_S := 1.8               # and takes this long to get there at the most
 const REST_S := 1.1                # the wave has set in front of him
 const CHARGE_S := 1.25             # the crackle before the bolt
 const DOWN_S := 3.8                # the player lies there
 const BOWS_AT := 1.3               # ... and he lowers his hands
 const SLOW_FLIGHT: Array[float] = [0.30, 0.48, 0.70]      # pace while a stone comes and nothing answers it yet: the first, second, third time
-const SLOW_MELT := 0.42            # ... and while the stone melts
+const SLOW_MELT: Array[float] = [0.4, 0.5, 0.6]           # ... and while the stone melts: the first time long enough to read and to see it
 const SLOW_HIT := 0.7              # ... and while the second wave is on its way
 const SLOW_WAVE := 0.55            # ... and while he stops the third
 
@@ -37,13 +45,14 @@ const STOPPED := 3                 # ... and the one he stops
 const UP_S := 0.45                 # has caught himself, a moment before he goes on
 const DOWN_AT_MOST := 6.0
 
-var phase := "told"                # told, lift, flight, melt, guard, cool, wave, hurt, up, rest, charge, down, over
+var phase := "told"                # told, aside, lift, flight, melt, guard, cool, wave, hurt, up, rest, charge, down, over
 var t := 0.0                       # seconds in this phase
 var total := 0.0
 var poured := 0                    # waves the player has sent
 var throws := 0
 var caught := false
 var missed := false                # his stone went by unanswered and lies there now
+var molten := false                # what the player holds has melted
 
 var _stone := -1                   # the stone he has thrown last
 var _wave := -1
@@ -69,6 +78,11 @@ func _enter(p: String) -> void:
 ## The words and the one button are there: from the first stone in the air until the first wave is poured.
 func teaching() -> bool:
 	return poured == 0 and phase in ["lift", "flight", "melt", "guard"]
+
+
+## The stone that went by and can be picked up now, null while there is none.
+func lying(w: CombatWorld, p: ActorState) -> MatBody:
+	return _nearest(w, p) if missed and phase in ["flight", "aside", "lift"] else null
 
 
 ## The technique is there to be used (it stays for the second stone, without words).
@@ -97,10 +111,10 @@ func over() -> bool:
 
 ## How fast the picture runs now: 1 is full pace.
 func pace(p: ActorState) -> float:
-	if phase == "flight" and p.action == null and t < 1.0:
+	if phase == "flight" and p.action == null and p.stun <= 0.0 and not missed and t < 0.7:
 		return SLOW_FLIGHT[mini(poured, SLOW_FLIGHT.size() - 1)]
-	if phase == "melt" and t < 0.75:
-		return SLOW_MELT
+	if phase == "melt" and not molten and t < 0.75:
+		return SLOW_MELT[mini(poured, SLOW_MELT.size() - 1)]
 	if phase == "wave" and poured >= LANDS:
 		return SLOW_WAVE if poured >= STOPPED else SLOW_HIT
 	return 1.0
@@ -126,10 +140,19 @@ func filter(w: CombatWorld, p: ActorState, it: ActorIntent) -> ActorIntent:
 
 
 func _in_reach(w: CombatWorld, p: ActorState) -> bool:
+	return _nearest(w, p) != null
+
+
+func _nearest(w: CombatWorld, p: ActorState) -> MatBody:
+	var best: MatBody = null
+	var gap := INF
 	for b in w.bodies:
-		if b.alive and b.is_stone() and b.form == Sim.Form.CHUNK and b.controller < 0 and p.chest().distance_to(b.pos) < (REACH if b.attack_id != 0 else 4.4):
-			return true
-	return false
+		if b.alive and b.is_stone() and b.form == Sim.Form.CHUNK and b.controller < 0:
+			var d := p.chest().distance_to(b.pos)
+			if d < (REACH if b.attack_id != 0 else 4.4) and d < gap:
+				best = b
+				gap = d
+	return best
 
 
 ## His intent for this tick.
@@ -141,6 +164,12 @@ func act(w: CombatWorld, me: ActorState, p: ActorState) -> ActorIntent:
 			_choose(it, me, Sim.Element.EARTH)
 			it.tech_pressed = me.action == null and me.element == Sim.Element.EARTH
 			it.tech_held = true
+			it.aim_dir = _past(me, p)
+		"flight":
+			it.aim_dir = _past(me, p) if t < Sim.DT * 3.0 else Vector3.ZERO      # it leaves his hands on the first of these ticks
+		"aside":
+			_choose(it, me, Sim.Element.EARTH)
+			it.move = _to_spot(me)
 		"cool":
 			_choose(it, me, Sim.Element.FIRE)
 			var hot := _in_the_way(w, me, p)
@@ -149,6 +178,7 @@ func act(w: CombatWorld, me: ActorState, p: ActorState) -> ActorIntent:
 				it.tech_held = true
 				it.aim_dir = _to(me, hot.pos)
 		"melt":
+			it.tech_cancel = w.held(me) != null        # they took one that lay there: he puts his own down and watches
 			_choose(it, me, Sim.Element.AIR if poured + 1 < LANDS else (Sim.Element.EARTH if poured + 1 == LANDS else Sim.Element.FIRE))
 		"guard":
 			_choose(it, me, Sim.Element.AIR)
@@ -167,6 +197,8 @@ func act(w: CombatWorld, me: ActorState, p: ActorState) -> ActorIntent:
 					_aired = true
 					it.tech_pressed = true
 				it.tech_held = _aired and gap < OVER_AT + 1.0
+				if _aired:
+					it.move = _to_spot(me)
 			else:
 				it.tech_pressed = me.action == null and me.pos.distance_to(wave.pos) < float(Moves.DEFS.fire_tech.draw_range)
 				it.tech_held = true
@@ -177,6 +209,18 @@ func act(w: CombatWorld, me: ActorState, p: ActorState) -> ActorIntent:
 			it.attack_held = phase == "charge" and t < CHARGE_S
 	it.aim_active = it.aim_dir != Vector3.ZERO
 	return it if p.health > 0.0 else ActorIntent.new()
+
+
+## Where he aims: ZERO is straight at them.
+func _past(me: ActorState, p: ActorState) -> Vector3:
+	return _to(me, p.pos).rotated(Vector3.UP, WIDE) if p.health < SPARE else Vector3.ZERO
+
+
+## Towards the place he lifts the next stone from, slower on the last step; ZERO when he is there.
+func _to_spot(me: ActorState) -> Vector3:
+	var to := SPOTS[mini(poured, SPOTS.size() - 1)] - me.pos
+	to.y = 0.0
+	return Vector3.ZERO if to.length() < 0.25 else to.limit_length(1.0)
 
 
 static func _to(me: ActorState, at: Vector3) -> Vector3:
@@ -201,6 +245,8 @@ static func _choose(it: ActorIntent, me: ActorState, el: int) -> void:
 func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary], told: bool) -> void:
 	t += Sim.DT
 	total += Sim.DT
+	var had := w.held(p)
+	molten = had != null and had.phase == Sim.Phase.MOLTEN
 	for e in evs:
 		match String(e.type):
 			"launch":
@@ -227,15 +273,19 @@ func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary],
 		"told":
 			if not told and t > 0.5:
 				_enter("lift")
+		"aside":
+			if _to_spot(me) == Vector3.ZERO and me.vel.length() < 1.0 or t >= ASIDE_S:
+				_enter("lift")
 		"lift":
+			missed = missed and _in_reach(w, p)        # he may take back the one that lay there
 			if t >= (LIFT_S if throws == 0 else LIFT_AGAIN_S) and w.held(me) != null:
 				throws += 1
+				missed = false
 				_enter("flight")               # and with it the button is let go
 		"flight":
 			var b := w.get_body(_stone)
-			missed = missed or b != null and b.alive and b.controller < 0 and t > 0.4 and b.vel.length() < 1.5
-			var gone := b == null or not b.alive or p.chest().distance_to(b.pos) > 4.4 and b.vel.length() < 6.0
-			if t >= (LOST_S if gone else PATIENCE_S) and p.action == null:
+			missed = _in_reach(w, p) and (missed or b != null and b.alive and b.controller < 0 and t > 0.4 and b.vel.length() < 1.5)
+			if t >= (PATIENCE_S if _in_reach(w, p) else LOST_S) and p.action == null:
 				_next(w, me, p)
 		"melt":
 			if w.held(p) == null and p.action == null:
@@ -273,11 +323,15 @@ func tick(w: CombatWorld, me: ActorState, p: ActorState, evs: Array[Dictionary],
 
 
 func _next(w: CombatWorld, me: ActorState, p: ActorState) -> void:
-	if throws < THROWS and p.health >= SPARE and _in_the_way(w, me, p) != null:
+	if _throws_again(p) and _in_the_way(w, me, p) != null:
 		_enter("cool")
 	else:
 		_again(p)
 
 
 func _again(p: ActorState) -> void:
-	_enter("lift" if throws < THROWS and p.health >= SPARE else "rest")
+	_enter("aside" if _throws_again(p) else "rest")
+
+
+func _throws_again(p: ActorState) -> bool:
+	return throws < (THROWS if p.health >= SPARE else PASSES)

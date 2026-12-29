@@ -876,6 +876,8 @@ func _show_title() -> void:
 func leave_title(id: String = "") -> void:
 	if title == null or title.is_leaving():
 		return
+	if id == "":
+		activity.forget_prologue_end()        # Play: the night leads on to the first lesson
 	if launch != null:
 		if _launch_to != "":
 			return
@@ -1007,6 +1009,7 @@ func _add_coach() -> void:
 
 func _reset_progress() -> void:
 	progress.reset()
+	activity.forget_prologue_end()
 	if title:
 		title.note = ""
 	if world != null:
