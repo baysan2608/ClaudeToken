@@ -22,7 +22,7 @@ Overall 6 of 10. Fourfold already looks and works like a serious game: the court
 | start | 1 | The game introduces itself calmly: one instruction at a time, buttons that appear when you need them, and bars you understand. Play always answers, coming back from a phone call gives you a moment to find the controls, and no developer menu or internal word is left in sight. | merged 26 December |
 | body | 2 | Quick taps become a small combination that ends in a kick, evades are real dives and steps, and Mason, Tide, Ember, Vane and the Warden each have their own build, bearing and way of winning. | merged 29 December |
 | impact | 2 | A perfect guard finally feels like the best thing you can do and throws the attacker off. Heavy blows sound heavy, dangerous attacks warn you honestly, and stones break against walls and splash into water where they really hit. | merged 26 December |
-| return | 3 | A new player melts a stone and pours it back within the first minute, and loses to the Warden they will meet again at the end. A phone call no longer costs a Gauntlet run, all five rivals return after the ending with new tricks, and winning on Expert finally counts. | open |
+| return | 3 | A new player melts a stone and pours it back within the first minute, and loses to the Warden they will meet again at the end. A phone call no longer costs a Gauntlet run, all five rivals return after the ending with new tricks, and winning on Expert finally counts. | merged 29 December |
 
 ## Already at the bar: do not break
 

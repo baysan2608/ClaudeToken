@@ -1,0 +1,137 @@
+diff --git a/game/ui/hud.gd b/game/ui/hud.gd
+index c02b6ea..7681dcd 100644
+--- a/game/ui/hud.gd
++++ b/game/ui/hud.gd
+@@ -636,7 +636,12 @@ func _bar(r: Rect2, frac: float, trail: float, col: Color, a: float) -> void:
+ 	UiArt.bar(self, r, Color(TRACK, TRACK.a * a))
+ 	if trail > frac + 0.002:
+ 		UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(0.93, 0.42, 0.28, 0.85 * a))
+-	UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), Color(col, a))
++	var full := Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y))
++	UiArt.bar(self, full, Color(col.darkened(0.30), a))
++	# A filled channel of glowing glass: light along the upper third, the lower edge falls away.
++	if full.size.x > r.size.y * 2.0:
++		UiArt.bar(self, Rect2(full.position + Vector2(r.size.y * 0.16, r.size.y * 0.10), Vector2(full.size.x - r.size.y * 0.20, r.size.y * 0.62)), Color(col, a))
++		UiArt.bar(self, Rect2(full.position + Vector2(r.size.y * 0.42, r.size.y * 0.16), Vector2(full.size.x - r.size.y * 0.60, r.size.y * 0.20)), Color(col.lightened(0.55), 0.75 * a))
+ 
+ 
+ ## Medallion (element, carried heat / water around it) with the three gauges. Returns the y below the cluster.
+@@ -649,7 +654,8 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
+ 	var c := o + Vector2(r, r)
+ 	_vitals_plate(vitals_plate(vr, u), a)
+ 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
+-	UiStyle.draw_glyph(self, p.element, c, r * 0.52, Color(col, a))
++	UiArt.matter(self, p.element, c, r * 0.90, Color(1, 1, 1, a))
++	UiStyle.draw_glyph(self, p.element, c, r * 0.46, Color(UiStyle.INK, a), 0.45)
+ 	# What the fighter carries fills the medallion's rim: heat drawn from lava, or the waterskin.
+ 	var frac := 0.0
+ 	if p.heat_reserve > 1.0:
+@@ -1008,9 +1014,7 @@ func _vitals_plate(r: Rect2, a: float) -> void:
+ 	var col := Color(VITALS_PLATE, VITALS_PLATE.a * a)
+ 	var long := 7.0 * _u
+ 	var short := 2.0 * _u
+-	UiArt.fill(self, r, col)
+-	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.end.x, r.position.y, long, r.size.y), UiArt.FADE_R, col)
+-	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.position.x - short, r.position.y, -short, r.size.y), UiArt.FADE_R, col)   # negative: mirrored
++	UiArt.soft(self, r.grow_individual(short * 1.5, 0, long * 0.8, 0), Vector2(6.0 * _u, r.size.y * 0.34), col)
+ 
+ 
+ ## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks
+diff --git a/game/ui/touch_controls.gd b/game/ui/touch_controls.gd
+index 358ac26..6805f55 100644
+--- a/game/ui/touch_controls.gd
++++ b/game/ui/touch_controls.gd
+@@ -1007,6 +1007,9 @@ func _draw_technique(op: float) -> void:
+ 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a * lerpf(ok, 1.0, 0.4)))
+ 	# The rim takes the element's colour when there is something to do.
+ 	UiArt.round_part(self, UiArt.RING, c, r, Color(col.lightened(0.3 * p), a * (0.95 if ok == 1.0 else 0.28)))
++	UiArt.matter(self, _ctx_element, c, r * 0.90, Color(0.82, 0.82, 0.82, minf(1.0, a * 1.2) * lerpf(ok, 1.0, 0.3)))
++	if _ctx_label != "" and _ctx_label != "—":
++		UiArt.round_part(self, UiArt.GLOW, c + Vector2(0, r * 0.52), r * 0.7, Color(0.02, 0.02, 0.03, 0.85 * a), 0.62)
+ 	if _ctx_holding or p > 0.0:
+ 		UiArt.round_part(self, UiArt.GLOW, c, r * 0.94, Color(col, maxf(0.42 if _ctx_holding else 0.0, 0.5 * p) * a), 0.62)
+ 	if _ctx_holding:
+@@ -1020,7 +1023,7 @@ func _draw_technique(op: float) -> void:
+ 		draw_arc(c, gr, -PI * 0.5, -PI * 0.5 + TAU * maxf(_ctx_focus, 0.004), 48, Color(UiStyle.DANGER if low else UiStyle.FOCUS, minf(1.0, op + 0.1)), w, true)
+ 	var has_label := _ctx_label != "" and _ctx_label != "—"
+ 	var ga := minf(1.0, a * 1.1) * ok
+-	UiStyle.draw_glyph(self, _ctx_element, c - Vector2(0, r * 0.20 if has_label else 0.0), r * (0.38 if has_label else 0.48), Color(col.lightened(0.15), ga), 0.4)
++	UiStyle.draw_glyph(self, _ctx_element, c - Vector2(0, r * 0.20 if has_label else 0.0), r * (0.38 if has_label else 0.48), Color(UiStyle.INK, ga), 0.45)
+ 	if has_label:
+ 		_draw_label(_ctx_label, c + Vector2(0, r * 0.62), Color(UiStyle.INK, minf(1.0, a * 1.15) * lerpf(ok, 1.0, 0.45)), r * 1.72)
+ 
+@@ -1040,13 +1043,14 @@ func _draw_chip(e: int, op: float) -> void:
+ 	var a := lerpf(op, 1.0, p) * (1.0 if unlocked else 0.55)
+ 	UiArt.round_part(self, UiArt.DISH, c, r * 0.99, Color(1, 1, 1, a), UiArt.DISH_R)
+ 	if selected:
+-		UiArt.round_part(self, UiArt.KNOB, c, r * 0.90, Color(col.lightened(0.22), minf(1.0, a * 1.15)))
+-		UiArt.round_part(self, UiArt.RING, c, r * 1.08, Color(UiStyle.INK, 0.9 * a))
+-		UiArt.glyph(self, e, c, r * 0.50, Color(UiStyle.INK_DARK, minf(1.0, a * 1.3)))
++		UiArt.matter(self, e, c, r * 0.95, Color(1.1, 1.1, 1.1, minf(1.0, a * 1.3)))
++		UiArt.round_part(self, UiArt.RING, c, r * 1.10, Color(UiStyle.INK, 0.95 * a))
++		UiStyle.draw_glyph(self, e, c, r * 0.48, Color(UiStyle.INK, minf(1.0, a * 1.3)), 0.45)
+ 	else:
+-		UiArt.round_part(self, UiArt.RING, c, r, Color(col, (0.75 if unlocked else 0.30) * a))
++		UiArt.matter(self, e, c, r * 0.95, Color(0.50, 0.50, 0.52, minf(1.0, a * 1.15) * (1.0 if unlocked else 0.5)))
++		UiArt.round_part(self, UiArt.RING, c, r, Color(UiStyle.BRONZE, (0.85 if unlocked else 0.30) * a))
+ 		if unlocked:
+-			UiStyle.draw_glyph(self, e, c, r * 0.50, Color(col.lightened(0.1), minf(1.0, a * 1.1)), 0.4)
++			UiStyle.draw_glyph(self, e, c, r * 0.46, Color(UiStyle.INK, minf(1.0, a * 1.05)), 0.4)
+ 		else:
+ 			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, r * 0.42, Color(UiStyle.INK, 0.75 * a))
+ 	if p > 0.0:
+diff --git a/game/ui/ui_art.gd b/game/ui/ui_art.gd
+index 0f10cba..a5e2861 100644
+--- a/game/ui/ui_art.gd
++++ b/game/ui/ui_art.gd
+@@ -29,6 +29,18 @@ const BAR := Rect2(1824, 768, 96, 24)
+ const WHITE := Rect2(1832, 820, 16, 16)
+ 
+ 
++static var _matter := {}
++
++
++## An element as the thing itself: sandstone, water, lava crust, mist (256 px, Blender).
++static func matter(ci: CanvasItem, e: int, c: Vector2, r: float, col: Color) -> void:
++	if not _matter.has(e):
++		var img := Image.load_from_file("/tmp/claude-0/s/257189388735/scratchpad/matter/%s.png" % ["earth", "water", "fire", "air"][e])
++		img.generate_mipmaps()
++		_matter[e] = ImageTexture.create_from_image(img)
++	ci.draw_texture_rect(_matter[e], Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
++
++
+ static func glyph_region(glyph: int) -> Rect2:
+ 	return Rect2((glyph % COLS) * CELL, (glyph / COLS) * CELL, CELL, CELL)
+ 
+@@ -70,8 +82,26 @@ static func bar(ci: CanvasItem, rect: Rect2, col: Color) -> void:
+ 
+ ## Soft dark backing for a centred line of text, with a bronze hairline above and below when `edge` > 0.
+ static func plate(ci: CanvasItem, rect: Rect2, alpha: float, edge: float = 0.0, edge_px: float = 1.0) -> void:
+-	ci.draw_texture_rect_region(ATLAS, rect, PLATE, Color(0.045, 0.05, 0.06, alpha))
+-	if edge > 0.0:
+-		var c := Color(UiStyle.BRONZE_HI, edge)
+-		ci.draw_texture_rect_region(ATLAS, Rect2(rect.position, Vector2(rect.size.x, edge_px)), PLATE.grow_individual(0, -24, 0, -24), c)
+-		ci.draw_texture_rect_region(ATLAS, Rect2(rect.position.x, rect.end.y - edge_px, rect.size.x, edge_px), PLATE.grow_individual(0, -24, 0, -24), c)
++	soft(ci, rect, Vector2(rect.size.x * 0.24, rect.size.y * 0.34), Color(0.03, 0.032, 0.04, alpha))
++
++
++## Darkness without an outline: full in the middle, nothing at the border, on all four sides.
++static func soft(ci: CanvasItem, rect: Rect2, f: Vector2, col: Color) -> void:
++	var r := rect.grow_individual(f.x * 0.15, f.y * 0.6, f.x * 0.15, f.y * 0.6)
++	var xs := []
++	var ys := []
++	const K := [0.0, 0.33, 0.66, 1.0]
++	const A := [0.0, 0.26, 0.74, 1.0]
++	for i in 4:
++		xs.append([r.position.x + f.x * K[i], A[i]])
++		ys.append([r.position.y + f.y * K[i], A[i]])
++	for i in 4:
++		xs.append([r.end.x - f.x * K[3 - i], A[3 - i]])
++		ys.append([r.end.y - f.y * K[3 - i], A[3 - i]])
++	for y in 7:
++		for x in 7:
++			var pts := PackedVector2Array([Vector2(xs[x][0], ys[y][0]), Vector2(xs[x + 1][0], ys[y][0]), Vector2(xs[x + 1][0], ys[y + 1][0]), Vector2(xs[x][0], ys[y + 1][0])])
++			var c := PackedColorArray()
++			for q: Array in [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]:
++				c.append(Color(col, col.a * float(xs[q[0]][1]) * float(ys[q[1]][1])))
++			ci.draw_polygon(pts, c)

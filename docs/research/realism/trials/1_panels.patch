@@ -1,0 +1,102 @@
+diff --git a/game/ui/ui_box.gd b/game/ui/ui_box.gd
+index cf8356f..05d3d2d 100644
+--- a/game/ui/ui_box.gd
++++ b/game/ui/ui_box.gd
+@@ -51,25 +51,87 @@ static func outline(r: Rect2, c: Vector4) -> PackedVector2Array:
+ 	return o
+ 
+ 
++static var _slate: Texture2D
++static var _bronze: Texture2D
++const LIGHT := Vector2(-0.5, -0.866)
++
++
++static func _tex(nm: String) -> Texture2D:
++	var img := Image.load_from_file(ProjectSettings.globalize_path("res://ui/art/%s.png" % nm))
++	img.generate_mipmaps()
++	return ImageTexture.create_from_image(img)
++
++
++func _ring(ci: RID, a: PackedVector2Array, b: PackedVector2Array, lit: Color, dim: Color, flip: float) -> void:
++	for i in a.size():
++		var j := (i + 1) % a.size()
++		var d := (a[j] - a[i])
++		if d.length() < 0.01:
++			continue
++		var n := Vector2(d.y, -d.x).normalized()       # outward
++		var k := clampf(0.5 + 0.5 * n.dot(LIGHT) * flip, 0.0, 1.0)
++		var c := dim.lerp(lit, k)
++		RenderingServer.canvas_item_add_polygon(ci, PackedVector2Array([a[i], a[j], b[j], b[i]]), PackedColorArray([c, c, c, c]))
++
++
++func _inset(rect: Rect2, d: float) -> PackedVector2Array:
++	var c := cuts
++	for i in 4:
++		c[i] = maxf(0.0, c[i] - 0.586 * d) if c[i] > 0.0 else 0.0
++	return outline(rect.grow(-d), c)
++
++
+ func _draw(ci: RID, rect: Rect2) -> void:
+ 	if rect.size.x < 2.0 or rect.size.y < 2.0:
+ 		return
++	if _slate == null:
++		_slate = _tex("slate")
++		_bronze = _tex("bronze")
++	var body := fill_top.a > 0.5
++	var metal := fill_top.get_luminance() > 0.35
++	var e := edge_px
++	if body:
++		RenderingServer.canvas_item_set_default_texture_repeat(ci, RenderingServer.CANVAS_ITEM_TEXTURE_REPEAT_ENABLED)
++		# contact shadow
++		for g: float in [1.0, 2.2, 3.6]:
++			var sh := _inset(Rect2(rect.position + Vector2(0, e * g * 0.8), rect.size), -e * g)
++			var sc := PackedColorArray()
++			for q in sh:
++				sc.append(Color(0, 0, 0, 0.16))
++			RenderingServer.canvas_item_add_polygon(ci, sh, sc)
+ 	var pts := outline(rect, cuts)
+ 	if fill_top.a > 0.0 or fill_bottom.a > 0.0:
+ 		var cols := PackedColorArray()
++		var uv := PackedVector2Array()
++		var big := rect.size.y > 300.0
+ 		for q in pts:
+-			cols.append(fill_top.lerp(fill_bottom, (q.y - rect.position.y) / rect.size.y))
+-		RenderingServer.canvas_item_add_polygon(ci, pts, cols)
++			var c := fill_top.lerp(fill_bottom, (q.y - rect.position.y) / rect.size.y)
++			if body:
++				c = Color(c.r * 1.45, c.g * 1.45, c.b * 1.45, minf(1.0, c.a + 0.05))
++			cols.append(c)
++			uv.append((q + (Vector2.ZERO if big else rect.position * 0.37 + Vector2(rect.size.x, 0) * 0.61)) / (430.0 if not metal else 300.0))
++		if body:
++			RenderingServer.canvas_item_add_polygon(ci, pts, cols, uv, (_bronze if metal else _slate).get_rid())
++		else:
++			RenderingServer.canvas_item_add_polygon(ci, pts, cols)
+ 	if accent_px > 0.0:
+ 		var x := rect.position.x
+ 		var y0 := rect.position.y + minf(cuts.x, rect.size.y * 0.5)
+ 		RenderingServer.canvas_item_add_polygon(ci, PackedVector2Array([Vector2(x, y0), Vector2(x + accent_px, y0 - minf(accent_px, cuts.x)),
+ 			Vector2(x + accent_px, rect.end.y), Vector2(x, rect.end.y)]), PackedColorArray([accent, accent, accent, accent]))
+-	if edge.a > 0.0 and edge_px > 0.0:
+-		var line := outline(rect.grow(-edge_px * 0.5), cuts)
+-		line.append(line[0])
+-		# Lit from above: the upper edge catches more light than the lower one.
+-		var ec := PackedColorArray()
+-		for q in line:
+-			ec.append(edge.lightened(0.22 * (1.0 - (q.y - rect.position.y) / rect.size.y)))
+-		RenderingServer.canvas_item_add_polyline(ci, line, ec, edge_px, true)
++	if edge.a > 0.0 and e > 0.0:
++		if not body:
++			var line := outline(rect.grow(-e * 0.5), cuts)
++			line.append(line[0])
++			RenderingServer.canvas_item_add_polyline(ci, line, PackedColorArray([edge]), e, true)
++			return
++		var hi := Color(minf(1.0, edge.r * 1.75), minf(1.0, edge.g * 1.7), minf(1.0, edge.b * 1.6), edge.a)
++		var lo := Color(edge.r * 0.42, edge.g * 0.40, edge.b * 0.40, edge.a)
++		if metal:
++			_ring(ci, _inset(rect, 0.0), _inset(rect, e * 1.6), Color(1.0, 0.95, 0.80, 0.85), Color(0.28, 0.20, 0.10, 0.8), 1.0)
++			_ring(ci, _inset(rect, e * 1.6), _inset(rect, e * 2.6), Color(1, 0.95, 0.8, 0.18), Color(0.2, 0.14, 0.06, 0.25), 1.0)
++			return
++		# A rounded bronze fillet: outer flank, inner flank, then the shadow it throws on the stone.
++		_ring(ci, _inset(rect, 0.0), _inset(rect, e * 1.0), hi, lo, 1.0)
++		_ring(ci, _inset(rect, e * 1.0), _inset(rect, e * 1.8), hi.darkened(0.25), lo, -1.0)
++		_ring(ci, _inset(rect, e * 1.8), _inset(rect, e * 3.6), Color(0, 0, 0, 0.05), Color(0, 0, 0, 0.42), -1.0)

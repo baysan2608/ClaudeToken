@@ -1,0 +1,222 @@
+diff --git a/game/presentation/shaders/env_ground_core.gdshaderinc b/game/presentation/shaders/env_ground_core.gdshaderinc
+index e42f7ac..ddcc558 100644
+--- a/game/presentation/shaders/env_ground_core.gdshaderinc
++++ b/game/presentation/shaders/env_ground_core.gdshaderinc
+@@ -111,24 +111,50 @@ void fragment() {
+ 		cov.b = max(c12.x, c12.y);
+ 		lime *= mix(mix(1.0, 0.62, half_tone.y), mix(1.0, 0.62, half_tone.x), c12.x);
+ 	}
+-	mediump vec3 ia = mix(mix(dark, lime, cov.b), vec3(0.34, 0.235, 0.105) * grain, cov.g);
++#if ENV_TIER == 2
++	// bronze as metal: bright where feet polish it, brown and green where they do not; one noise from the maps already read
++	mediump float worn = smoothstep(0.42, 0.62, tn.g + (d.b - 0.75) * 0.5 + (c.r - 0.65) * 0.5);
++	mediump vec3 brz = mix(mix(vec3(0.105, 0.070, 0.036), vec3(0.085, 0.140, 0.110), smoothstep(0.45, 0.75, c.b + 0.35 - worn)), vec3(0.36, 0.235, 0.100), worn) * (0.55 + 0.95 * c.g);
++#else
++	mediump vec3 brz = vec3(0.34, 0.235, 0.105) * grain;
++#endif
++	mediump vec3 ia = mix(mix(dark, lime, cov.b), brz, cov.g);
+ 	mediump float seam = 1.0 - smoothstep(0.0, 0.016, abs(max(sd.r, sd.g)));
+ 	a = mix(a, ia * mix(1.0, 0.55, damp), set) * (1.0 - 0.30 * seam * close);
++#if ENV_TIER == 2
++	{	// the edge of each piece is a real arris: tilt it along the gradient of its distance map
++		float sm = max(sd.r, max(sd.g, sd.b));
++		vec2 px = dFdx(p), py = dFdy(p), gs = vec2(dFdx(sm), dFdy(sm));
++		float det = px.x * py.y - px.y * py.x;
++		vec2 gr = vec2(gs.x * py.y - gs.y * px.y, gs.y * px.x - gs.x * py.x) / (abs(det) + 1e-9) * sign(det);
++		gr /= max(length(gr), 1e-4);
++		mediump float lip = smoothstep(0.022, 0.004, abs(sm - 0.008)) * close;
++		nxy = nxy * mix(1.0, 0.55 * body, set) - vec2(gr.x, -gr.y) * lip * 0.45;
++	}
++#else
+ 	nxy *= 1.0 - set;
+-	occ = mix(occ, 1.0, set);
++#endif
++	occ = mix(occ, mix(1.0, c.a, 0.6), set);
+ 
+ 	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
+ 	mediump vec3 n = vec3(nxy.x, nz, -nxy.y);
+ #if ENV_TIER == 2
+ 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
+ 	v_gloss = (0.030 + 0.02 * damp) * (1.0 - 0.80 * wetness);      // the veiled storm sun leaves a sheen, not a glare that could pass for ice
+-	ROUGHNESS = clamp(mix(rough, 0.70 - 0.2 * cov.g, set) - 0.42 * damp, 0.14, 1.0);
++	v_gloss = mix(v_gloss, 0.42, cov.g * (0.25 + 0.75 * worn));
++	ROUGHNESS = clamp(mix(rough, 0.70 - 0.28 * cov.g * worn, set) - 0.42 * damp, 0.14, 1.0);
+ #else
+ 	ROUGHNESS = 1.0;
+ #endif
+ 	mediump vec3 amb = env_ambient(n);
+ 	mediump float ao = occ * (0.25 + 0.75 * lm.r);
+ 	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
++#if ENV_TIER == 2
++	{	// sky in the polished metal
++		mediump float fv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
++		e += wet_sky * vec3(1.0, 0.72, 0.38) * cov.g * (0.15 + 0.85 * worn) * (0.20 + 0.8 * fv * fv) * ao * 0.8;
++	}
++#endif
+ #ifdef ENV_WET
+ 	{	// a film of water mirrors the grey sky at a low angle, and every lamp on the walls as a long streak
+ 		vec3 v = normalize(INV_VIEW_MATRIX[3].xyz - v_world);
+diff --git a/tools/textures/real_sets.py b/tools/textures/real_sets.py
+new file mode 100644
+index 0000000..31544a1
+--- /dev/null
++++ b/tools/textures/real_sets.py
+@@ -0,0 +1,158 @@
++"""Trial: limestone made from breakage and weather instead of outlines. Same names, same two textures, same cost."""
++import sys, numpy as np
++from texlib import *
++from stone_sets import LIME, N
++
++def ridged(n, seed, beta, lo, hi, aniso=(1, 1)):
++    return 1 - np.abs(spectral(n, seed, beta, lo, hi, aniso) - 0.5) * 2
++
++def ledges(n, seed, steps, lo=2, hi=200, beta=2.0):
++    """Bedding that comes off in sheets: noise cut into terraces with crisp edges. 0..1"""
++    b = spectral(n, seed, beta, lo, hi)
++    t = b * steps
++    f = np.floor(t); r = t - f
++    return (f + smooth(0.0, 0.16, r)) / steps
++
++def ragged(d, seed, amp):
++    """Break the straight arris: distance to the edge minus chipping at three sizes, more in some places."""
++    n = d.shape[0]
++    where = smooth(0.42, 0.72, spectral(n, seed, 1.8, 2, 30))
++    a = np.abs(spectral(n, seed + 1, 1.4, 8, 60) - 0.5) * 2.2
++    b = np.abs(spectral(n, seed + 3, 1.2, 40, 220) - 0.5) * 1.6
++    c = np.abs(spectral(n, seed + 5, 0.8, 150, 800) - 0.5)
++    return d - amp * (a * (0.25 + 1.3 * where) + 0.35 * b + 0.12 * c)
++
++def weather(alb, n, s, M, stain=1.0, lich=1.0):
++    """What a hundred years put on limestone: black crust, white and ochre lichen, rust, all with hard ragged edges."""
++    fine = spectral(n, s + 2, 0.3, 200, 1000)
++    crust = smooth(0.50, 0.66, spectral(n, s + 20, 1.7, 2, 500)) * smooth(0.35, 0.6, spectral(n, s + 21, 0.9, 40, 600))
++    alb = lerp(alb, alb * np.array([0.52, 0.53, 0.52]), (crust * 0.62 * stain)[..., None])
++    w = smooth(0.70, 0.735, spectral(n, s + 30, 1.6, 10, 500)) * smooth(0.3, 0.55, spectral(n, s + 31, 0.6, 80, 700))
++    alb = lerp(alb, to_lin(srgb("C9C6B8")) * (0.75 + 0.5 * fine)[..., None], (w * 0.65 * lich)[..., None])
++    o = smooth(0.77, 0.80, spectral(n, s + 40, 1.5, 12, 500)) * smooth(0.35, 0.55, fine)
++    alb = lerp(alb, to_lin(srgb("A9853F")) * (0.7 + 0.6 * fine)[..., None], (o * 0.60 * lich)[..., None])
++    return alb
++
++def skin(n, s):
++    g1 = spectral(n, s, 1.9, 2, 60); g2 = spectral(n, s + 2, 1.3, 30, 400); g3 = spectral(n, s + 4, 0.2, 200, 1024)
++    p1 = smooth(0.70, 0.76, spectral(n, s + 6, 0.9, 40, 260)) * smooth(0.45, 0.62, spectral(n, s + 8, 1.8, 2, 40))
++    p2 = smooth(0.72, 0.78, spectral(n, s + 10, 0.4, 160, 800))
++    return g1, g2, g3, np.maximum(p1, p2 * 0.55), p1
++
++def flagstone():
++    M, n, s = 4.0, N, 100
++    cells = 16
++    sizes = [(4, 3), (3, 3), (3, 4), (5, 3), (4, 4), (3, 2), (2, 3), (4, 2), (5, 4), (2, 2)]
++    occ, rects = min((pack_rects(cells, sizes, s + 1000 * i) for i in range(400)), key=lambda p: (sum(w * h < 4 for _, _, w, h in p[1]), len(p[1])))
++    c = M / cells
++    rm = [(x * c, y * c, w * c, h * c) for x, y, w, h in rects]
++    ids, d, U, V = rect_fields(n, M, rm, s, wobble=0.010, corner=(0.01, 0.05))
++    r = rng(s + 50); k = len(rm)
++    ident, tone, warmth, lift = r.random(k), r.random(k), r.random(k), r.normal(0, 1, k)
++    tx, ty = r.normal(0, 1, k), r.normal(0, 1, k)
++    g1, g2, g3, pits, big = skin(n, s + 200)
++    e = ragged(d, s + 300, 0.013)
++    top = smooth(0.0005, 0.006, e)
++    near = 1 - smooth(0.0, 0.05, e)
++    led = ledges(n, s + 400, 7, 2, 300) ; flake = r.random(k)[ids]
++    sheet = np.where(flake > 0.45, led, 0.5)
++    # cracks: narrow, ragged, some slabs in pieces that have settled apart
++    w, cid = worley(n, 20, s + 31)
++    a = (spectral(n, s + 32, 2.2, 6, 120) - 0.5) * 40; b = (spectral(n, s + 33, 2.2, 6, 120) - 0.5) * 40
++    ce = warp(w[..., 1] - w[..., 0], a, b) * M + 0.004 * spectral(n, s + 34, 1.2, 30, 200) - 0.002
++    broken = (r.random(k) < 0.20)[ids]
++    crack = (1 - smooth(0.002, 0.010, ce)) * broken * top
++    settle = (rng(s + 9).random(cid.max() + 1)[cid] - 0.5) * broken
++    fill = 0.25 + 0.75 * smooth(0.35, 0.65, spectral(n, s + 70, 1.8, 2, 40))          # how full of sand each joint is
++    grit = spectral(n, s + 44, 0.2, 150, 1000)
++    h = top * (0.013 + lift[ids] * 0.0018 + (U * tx[ids] + V * ty[ids]) * 0.0016 + settle * 0.002)
++    h += top * ((g1 - 0.5) * 0.004 + (g2 - 0.5) * 0.0030 + (g3 - 0.5) * 0.0009 + (sheet - 0.5) * 0.010 - pits * 0.0022 - crack * 0.006)
++    h -= top * 0.004 * near ** 2
++    h = np.maximum(h, 0.011 * fill + (grit - 0.5) * 0.0022)      # sand fills the joints and laps over the arrises
++    sand = 1 - smooth(-0.0008, 0.0012, h - (0.011 * fill + (grit - 0.5) * 0.0022) - 1e-5)
++    ao = ao_from_height(h, M, (0.004, 0.012, 0.04), 1.5)
++    alb = LIME * (0.62 + 0.55 * tone[ids])[..., None]
++    alb = alb * lerp(np.array([0.90, 0.98, 1.08]), np.array([1.10, 1.0, 0.86]), warmth[ids][..., None])
++    alb = alb * (0.70 + 0.60 * g1)[..., None] * (0.76 + 0.48 * g2)[..., None] * (0.84 + 0.32 * g3)[..., None]
++    fresh = smooth(0.10, 0.5, near) * smooth(0.5, 0.75, spectral(n, s + 61, 1.4, 10, 300))
++    alb = lerp(alb, LIME * 1.12 * (0.7 + 0.6 * g2)[..., None], (fresh * 0.40)[..., None])
++    alb = weather(alb, n, s + 500, M, 1.0, 0.8)
++    alb *= (1 - 0.55 * pits)[..., None] * (1 - 0.8 * crack)[..., None]
++    alb *= (0.62 + 0.38 * smooth(0.0, 0.10, e + 0.05 * g1))[..., None]                           # dirt that no foot reaches
++    dirt = lerp(to_lin(srgb("5E574B")), to_lin(srgb("93886F")), fill[..., None]) * (0.45 + 1.1 * grit)[..., None]
++    alb = lerp(alb, dirt, sand[..., None])
++    moss = (sand * 0.9 + near * 0.35) * smooth(0.60, 0.68, spectral(n, s + 80, 1.6, 2, 300)) * smooth(0.35, 0.6, grit)
++    alb = lerp(alb, to_lin(srgb("565E33")) * (0.4 + 1.2 * grit)[..., None], np.clip(moss * 0.8, 0, 1)[..., None])
++    grey = (alb @ np.array([0.30, 0.59, 0.11]))[..., None] * np.array([1.03, 1.0, 0.95])
++    alb = lerp(alb, grey, 0.62)
++    alb *= 0.400 / 0.95 / max(alb[..., 0].mean(), 1e-6)      # same mean as before: the value ladder of the court stays
++    rough = np.clip(0.86 - 0.26 * smooth(0.45, 0.75, g1) * top + 0.12 * sand + 0.10 * (g3 - 0.5), 0.3, 1)
++    save_set("flagstone", alb, h, ao, rough, ident[ids], M)
++    print(alb.mean((0, 1)))
++
++def drywall():
++    M, n, s = 3.5, N, 300
++    rows = np.array([0.34, 0.26, 0.40, 0.22, 0.31, 0.37, 0.24, 0.35, 0.28, 0.42, 0.31]); rows *= M / rows.sum()
++    rm = courses(rows, M, 0.40, 1.10, s)
++    ids, d, U, V = rect_fields(n, M, rm, s, wobble=0.013, corner=(0.01, 0.06))
++    r = rng(s + 50); k = len(rm)
++    ident, tone, warmth, lift = r.random(k), r.random(k), r.random(k), r.normal(0, 1, k)
++    tx, ty = r.normal(0, 1, k), r.normal(0, 1, k)
++    g1, g2, g3, pits, big = skin(n, s + 200)
++    e = ragged(d, s + 300, 0.016)
++    top = smooth(0.0, 0.010, e)
++    # split faces: planes of different tilt meeting in edges, two sizes
++    H = np.zeros((n, n)); g = (np.arange(n) + 0.5) / n; Y, X = np.meshgrid(g, g, indexing="ij")
++    for cells, amp, sd in ((170, 0.030, 5), (1500, 0.009, 7)):
++        ax = (spectral(n, s + sd * 11, 2.4, 6, 120) - 0.5) * 45; ay = (spectral(n, s + sd * 13, 2.4, 6, 120) - 0.5) * 60
++        w, cid = worley(n, cells, s + sd)
++        fr = rng(s + sd + 1).normal(size=(cid.max() + 1, 3))
++        cell = 1 / np.sqrt(cells)
++        pts = rng(s + sd).random((cells, 2))
++        dy = (Y - pts[cid, 0] + 1.5) % 1 - 0.5; dx = (X - pts[cid, 1] + 1.5) % 1 - 0.5
++        f = (fr[cid, 0] * dx + fr[cid, 1] * dy) / cell * amp * 0.5 + fr[cid, 2] * amp * 0.12
++        H += warp(gauss(f, 1.5), ay, ax)
++    pillow = 0.022 * (1 - np.clip(1 - e / 0.075, 0, 1) ** 2)
++    led = ledges(n, s + 400, 6, 2, 300)
++    h = top * (0.012 + lift[ids] * 0.010 + (U * tx[ids] + V * ty[ids]) * 0.006 + pillow + H * 1.7 + (led - 0.5) * 0.008)
++    h += top * ((g2 - 0.5) * 0.0035 + (g3 - 0.5) * 0.0008 - pits * 0.0022)
++    # small pinning stones and rubble deep in the joints
++    w2, c2 = worley(n, 9000, s + 77)
++    peb = np.sqrt(np.clip(1 - (w2[..., 0] * np.sqrt(9000) / 0.75) ** 2, 0, 1)) * 0.012 * (rng(5).random(c2.max() + 1)[c2] > 0.35)
++    h = np.maximum(h, peb * 0.8 + 0.001 * g3)
++    joint = 1 - top
++    ao = ao_from_height(h, M, (0.008, 0.025, 0.07), 1.35)
++    alb = LIME * 0.95 * (0.62 + 0.62 * tone[ids])[..., None]
++    alb = alb * lerp(np.array([0.86, 0.97, 1.12]), np.array([1.14, 1.0, 0.80]), warmth[ids][..., None])
++    band = spectral(n, s + 60, 1.4, 2, 300, aniso=(0.6, 2.2))
++    alb = alb * (0.70 + 0.60 * band)[..., None] * (0.74 + 0.52 * g2)[..., None] * (0.84 + 0.32 * g3)[..., None]
++    relief = np.clip((h - gauss(h, 40)) / 0.02, -1, 1)
++    alb *= (1 + 0.22 * relief)[..., None]
++    alb *= (0.80 + 0.40 * smooth(-0.012, 0.018, h - gauss(h, 18)))[..., None]                       # proud edges bleach, hollows keep dirt
++    alb = weather(alb, n, s + 500, M, 1.05, 1.0)
++    alb *= (1 - 0.45 * pits)[..., None]
++    dirt = to_lin(srgb("5B5040")) * (0.4 + 1.0 * g3)[..., None]
++    alb = lerp(dirt, alb, smooth(0.1, 0.8, top)[..., None])
++    alb *= (0.55 + 0.45 * smooth(0, 0.05, e))[..., None]
++    alb *= 0.93 * (LIME * 0.92 * 0.95).mean() / alb.mean()
++    ao = lerp(ao, 1.0, 0.10)
++    save_set("drywall", alb, h, ao, np.clip(0.92 - 0.12 * band + 0.10 * (g3 - 0.5), 0.3, 1), ident[ids], M)
++    print(alb.mean((0, 1)))
++
++def dressed():
++    M, n, s = 2.0, N, 500
++    g1, g2, g3, pits, big = skin(n, s + 200)
++    tool = ridged(n, s + 40, 0.6, 50, 300, aniso=(1.0, 9.0)) * smooth(0.40, 0.70, spectral(n, s + 41, 1.8, 1, 60))
++    led = ledges(n, s + 400, 5, 1, 300); spall = smooth(0.62, 0.66, spectral(n, s + 42, 1.6, 3, 300))
++    h = (g1 - 0.5) * 0.004 + (g2 - 0.5) * 0.0028 + (g3 - 0.5) * 0.0007 + tool * 0.0010 - pits * 0.0020 - spall * 0.0045 * (0.6 + 0.4 * led)
++    ao = ao_from_height(h, M, (0.003, 0.010, 0.03), 1.3)
++    alb = LIME * 1.14 * (0.74 + 0.52 * g1)[..., None] * (0.74 + 0.52 * g2)[..., None] * (0.78 + 0.44 * g3)[..., None]
++    alb = lerp(alb, LIME * 1.25 * np.array([1.05, 1, 0.88]) * (0.72 + 0.55 * g2)[..., None], (spall * 0.5)[..., None])
++    alb = weather(alb, n, s + 500, M, 0.85, 1.0)
++    alb *= (1 - 0.5 * pits)[..., None]
++    alb *= 0.98 * LIME.mean() / alb.mean()
++    save_set("dressed", alb, h, ao, np.clip(0.84 + 0.2 * (g2 - 0.5) + 0.1 * pits, 0.3, 1), np.full_like(h, 0.5), M)
++    print(alb.mean((0, 1)))
++
++for a in sys.argv[1:]:
++    print(a); globals()[a]()
