@@ -27,12 +27,16 @@ extends RefCounted
 
 ## portrait: how the intro photographs them: "turn" off the line to the player (rad), "eye" height and "dist" (m).
 
+## style: how they carry themselves between strikes, laid over the shared clips by FighterStyle (its keys are listed there). For the
+##   eye only: no timing, reach or speed of the fight depends on it.
+
 const LEVEL_NAMES := ["Relaxed", "Standard", "Expert"]
 const ORDER := ["mason", "tide", "ember", "vane", "warden"]
 
 const DEFS := {
 	"mason": {
 		"name": "Mason", "outfit": "mason",
+		"style": {"width": 0.055, "hips": -0.070, "lean": 0.05, "chin": 0.06, "hands": 0.10, "spread": 0.16, "elbow": 0.10, "shift": 0.014, "pulse": 0.16, "tempo": 0.65, "step": 1.05, "settle": 1.7},
 		"line": "Builds the fight one stone at a time. Rarely moves first, never moves twice.",
 		"tell": "Hauls a big stone overhead, then stands open while the dust settles.",
 		"elements": [0], "kit": {},
@@ -48,6 +52,7 @@ const DEFS := {
 			"close": 0.85, "openings": 0.95}},
 	"tide": {
 		"name": "Tide", "outfit": "tide",
+		"style": {"width": 0.01, "hips": -0.015, "lean": -0.04, "hands": 0.05, "spread": 0.06, "elbow": -0.10, "roll": 0.13, "shift": 0.045, "drift": 0.06, "pulse": 0.42, "tempo": 1.0, "step": 1.0, "settle": 1.15},
 		"line": "Keeps you at arm's length and one step from the water. The pool is her corner.",
 		"tell": "Lances cost water: when the skin runs dry she has to go back to the pool.",
 		"elements": [1], "kit": {},
@@ -63,6 +68,7 @@ const DEFS := {
 			"close": 0.75, "openings": 0.7}},
 	"ember": {
 		"name": "Ember", "outfit": "ember",
+		"style": {"width": 0.0, "hips": -0.02, "lean": 0.13, "chin": 0.20, "hands": -0.16, "elbow": 0.22, "heel": 0.16, "bounce": 0.050, "pulse": 1.9, "tempo": 1.5, "step": 0.90, "settle": 0.65},
 		"line": "All forward. Burns through her Focus and lives off the heat you leave lying around.",
 		"tell": "Plants her feet and crackles for a full second before the bolt. At most once in each third of her health.",
 		"elements": [2], "kit": {"magma": true, "heat_draw": true, "lightning": true},
@@ -78,6 +84,7 @@ const DEFS := {
 			"close": 0.45, "openings": 0.75}},
 	"vane": {
 		"name": "Vane", "outfit": "vane",
+		"style": {"width": -0.035, "hips": 0.035, "lean": -0.07, "chin": -0.08, "hands": -0.10, "spread": 0.22, "elbow": -0.25, "heel": 0.30, "drift": 0.16, "shift": 0.02, "pulse": 0.30, "tempo": 0.9, "step": 1.10, "settle": 1.0},
 		"line": "Never where you aimed. Turns light stones around and rides the wind over the heavy ones.",
 		"tell": "Has to land. The moment after a jump or a dash is yours.",
 		"elements": [3, 0], "kit": {"glide": true},
@@ -93,6 +100,7 @@ const DEFS := {
 			"close": 0.9, "openings": 0.6}},
 	"warden": {
 		"name": "Warden", "outfit": "warden",
+		"style": {"width": -0.17, "hips": 0.17, "lean": -0.10, "chin": -0.05, "hands": 0.62, "spread": -0.05, "elbow": -0.60, "pulse": 0.10, "tempo": 0.5, "step": 1.08, "settle": 1.25},
 		"line": "Keeper of the Cistern. Soaks the ground you stand on, then asks the storm to find you.",
 		"tell": "Water first, then fire: when you are wet and he switches, get off the water.",
 		"elements": [1, 2], "kit": {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true},

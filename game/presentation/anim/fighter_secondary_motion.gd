@@ -28,6 +28,9 @@ const TELEPORT := 1.2                 # m in one frame (beyond any dash)
 const H_MAX := 1.0 / 58.0
 
 var chain_count := 0
+var _thigh_r := THIGH_R
+var _pelvis_r := PELVIS_R
+var _back_r := BACK_R
 var _first := PackedInt32Array()      # chain -> first joint
 var _count := PackedInt32Array()      # chain -> number of joints
 var _on_head := PackedByteArray()     # chain hangs from the head (else the hips)
@@ -109,6 +112,17 @@ func _add_chain(sk: Skeleton3D, bones: PackedInt32Array, head: bool, sash: bool)
 		_v.append(Vector3.ZERO)
 
 
+## Hangs the chains on another build: where they start, and how thick what they fall over is.
+func fit(sk: Skeleton3D, build: Dictionary) -> void:
+	for c in chain_count:
+		var b := _bone[_first[c]]
+		_off[_first[c]] = FighterBuild.offset(build, sk.get_bone_name(b), sk.get_bone_rest(b).origin)
+	_thigh_r = THIGH_R * maxf(FighterBuild.girth(build, "thigh").x, FighterBuild.girth(build, "hips").z)
+	_pelvis_r = PELVIS_R * FighterBuild.girth(build, "hips").z
+	_back_r = BACK_R * FighterBuild.girth(build, "chest").z
+	reset()
+
+
 func reset() -> void:
 	_live = false
 
@@ -181,14 +195,14 @@ func update(sk: Skeleton3D, xf: Transform3D, xq: Quaternion, dt: float, hips_p: 
 					x = x.lerp(prev + rest_dir * _len[i], pull)
 					var free_x := x
 					if _collide[c]:
-						x = _out_capsule(x, a_l, b_l, THIGH_R)
-						x = _out_capsule(x, a_r, b_r, THIGH_R)
+						x = _out_capsule(x, a_l, b_l, _thigh_r)
+						x = _out_capsule(x, a_r, b_r, _thigh_r)
 						var dp := x - pc
 						var dl := dp.length_squared()
-						if dl < PELVIS_R * PELVIS_R and dl > 1e-8:
-							x = pc + dp * (PELVIS_R / sqrt(dl))
+						if dl < _pelvis_r * _pelvis_r and dl > 1e-8:
+							x = pc + dp * (_pelvis_r / sqrt(dl))
 					else:
-						x = _out_capsule(x, c_c, c_n, BACK_R)
+						x = _out_capsule(x, c_c, c_n, _back_r)
 					if x.y < floor_y + 0.02:
 						x.y = floor_y + 0.02
 					var touching := x != free_x

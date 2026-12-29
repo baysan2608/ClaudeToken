@@ -178,22 +178,30 @@ func test_attack_contact_lands_at_the_end_of_startup() -> void:
 		var p := h.actor("P", Vector3.ZERO, 0, {"magma": true}, elem)
 		h.actor("O", Vector3(0, 0, 8), 1, {}, Sim.Element.EARTH)
 		h.step(30)
-		h.press(p, "attack")
-		h.step(1)
-		h.release(p, "attack")
-		var clip := ""
-		var guard := 0
-		while p.action != null and p.action.phase == ActionInst.P.STARTUP and guard < 60:
-			fv._animate(p, Sim.DT)
-			clip = fv._cur
-			fv.ap.advance(Sim.DT)
+		var seen := {}
+		for tap in 3:                           # the whole chain, the kick at its end included
+			while p.action != null:
+				fv._animate(p, Sim.DT)
+				h.step(1)
+			h.press(p, "attack")
 			h.step(1)
-			guard += 1
-		if not check(clip != "", "setup: element %d played a startup clip" % elem):
-			continue
-		# Seconds since the clip crossed its contact frame, at the speed it was playing.
-		var late := (fv.ap.current_animation_position - fv._contact(clip)) / maxf(fv.ap.speed_scale, 0.01)
-		check(late >= -0.01 and late <= Sim.DT + 0.005, "%s contact lands within a tick of startup end (%.3f s late)" % [clip, late])
+			h.release(p, "attack")
+			var clip := ""
+			var guard := 0
+			while p.action != null and p.action.phase == ActionInst.P.STARTUP and guard < 60:
+				fv._animate(p, Sim.DT)
+				clip = fv._cur
+				fv.ap.advance(Sim.DT)
+				h.step(1)
+				guard += 1
+			if not check(clip != "", "setup: element %d played a startup clip" % elem):
+				continue
+			# Seconds since the clip crossed its contact frame, at the speed it was playing.
+			var late := (fv.ap.current_animation_position - fv._contact(clip)) / maxf(fv.ap.speed_scale, 0.01)
+			check(late >= -0.01 and late <= Sim.DT + 0.005, "%s contact lands within a tick of startup end (%.3f s late)" % [clip, late])
+			fv._animate(p, Sim.DT)
+			seen[fv._cur] = true
+		check(seen.size() == 3, "element %d: three taps, three clips (%s)" % [elem, ", ".join(seen.keys())])
 	fv.free()
 
 

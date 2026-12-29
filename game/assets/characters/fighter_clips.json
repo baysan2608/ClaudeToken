@@ -45,7 +45,7 @@
     "duration": 0.6,
     "loop": true,
     "contact": null,
-    "notes": "Forward run, forefoot-ish contacts, 90-degree arm drive, 12 deg lean. In-place loop for ground speed 5.5 m/s: stride 3.30 m per cycle (two steps of 1.65 m); stance footprints move backwards at exactly 5.5 m/s, so feet do not skate when the root moves at that speed (scale playback by actual_speed / 5.5). Hips are lowered automatically wherever a planted leg would overstretch.",
+    "notes": "Forward run, forefoot-ish contacts, the whole body falls 9 deg forward from the ankles, the trunk 11 deg more; fists drive from the hip to the breastbone against the hips' turn. In-place loop for ground speed 5.5 m/s: stride 3.30 m per cycle (two steps of 1.65 m); stance footprints move backwards at exactly 5.5 m/s, so feet do not skate when the root moves at that speed (scale playback by actual_speed / 5.5). Hips are lowered automatically wherever a planted leg would overstretch.",
     "frames": 18
   },
   "strafe_l": {
@@ -72,29 +72,29 @@
   "evade_l": {
     "duration": 0.4667,
     "loop": false,
-    "contact": 0.2,
-    "notes": "Quick low sidestep/hop to the character's left; feet leave the ground ~0.2-0.3 s, land on the stance spots. contact = apex of the dodge.",
+    "contact": 0.1667,
+    "notes": "Under the line to the character's left: off the far leg, hips 25 cm down, the shoulder dipping and one hand low; the far leg crosses in front and lands, the near leg comes out from behind it. contact = the crossing foot lands.",
     "frames": 14
   },
   "evade_r": {
     "duration": 0.4667,
     "loop": false,
-    "contact": 0.2,
-    "notes": "Quick low sidestep/hop to the character's right. contact = apex of the dodge.",
+    "contact": 0.1667,
+    "notes": "The same to the character's right. contact = the crossing foot lands.",
     "frames": 14
   },
   "evade_back": {
     "duration": 0.4667,
     "loop": false,
     "contact": 0.2,
-    "notes": "Backward hop with lean away, low silhouette. contact = apex of the dodge.",
+    "notes": "A skip back: the hips go first, the front leg trails out ahead and comes in last, hands between him and the blow. contact = the rear foot lands.",
     "frames": 14
   },
   "evade_fwd": {
     "duration": 0.4667,
     "loop": false,
     "contact": 0.2,
-    "notes": "Forward dive-step, head low. contact = apex of the dodge.",
+    "notes": "Under the attack: a long low lunge off the rear leg, chest over the thigh, the right hand skimming the floor ahead, the left arm streaming back. contact = the front foot lands.",
     "frames": 14
   },
   "jump": {
@@ -404,5 +404,180 @@
     "contact": 1.4,
     "notes": "Warden: gathers both open hands slowly to the sky, then presses it all down in one stroke.",
     "frames": 60
+  },
+  "earth_fist": {
+    "duration": 0.4667,
+    "loop": false,
+    "contact": 0.1667,
+    "notes": "The other hand: earth_throw with left and right exchanged, for the second stone of a chain; ends in the same stance. contact = fist lands (0.17 s).",
+    "frames": 14
+  },
+  "earth_kick": {
+    "duration": 0.6,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "A stamp brings the stone up, the same leg leaves the floor and drives it off with the sole, straight ahead at chest height; comes down heavily into the horse stance. contact = foot meets the stone (0.23 s, the end of the start-up). The left foot stands and turns on its ball.",
+    "frames": 18
+  },
+  "water_back": {
+    "duration": 0.5,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "The same arm on its way back: gathered at the far shoulder over the lead leg, the hips unroll onto the rear leg and draw a long backhand across the front; opens wide behind. contact = arm sweeps through the front (0.23 s).",
+    "frames": 15
+  },
+  "water_sweep": {
+    "duration": 0.6,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "Low sweep: sinks onto the lead leg with one hand to the floor, the straight right leg draws a wide arc over the ground from behind to the far side, and the turn carries the body up again. contact = the leg passes in front (0.23 s). The left foot stands and turns on its ball.",
+    "frames": 18
+  },
+  "fire_cross": {
+    "duration": 0.3,
+    "loop": false,
+    "contact": 0.1,
+    "notes": "Rear cross: the coil goes back over the rear leg, then heel, hip and shoulder turn over the lead foot and the right fist goes straight down the line, left fist back at the chin. contact = fist extension (0.1 s), as fire_jab.",
+    "frames": 9
+  },
+  "fire_kick": {
+    "duration": 0.4,
+    "loop": false,
+    "contact": 0.1,
+    "notes": "Roundhouse off the rear leg: the knee is thrown up and out, the hip turns over the standing foot and the shin whips round into the line at chest height, the trunk leaning away; snapped back and set down behind. contact = foot arrives (0.1 s). The left foot stands and turns on its ball.",
+    "frames": 12
+  },
+  "air_palm": {
+    "duration": 0.3667,
+    "loop": false,
+    "contact": 0.1333,
+    "notes": "One palm off a turn: the body winds away to the right, spins over the lead foot up onto the toes and the right palm goes out at arm's length, the left arm streaming behind like a vane. contact = palm lands (0.13 s), as air_push.",
+    "frames": 11
+  },
+  "air_kick": {
+    "duration": 0.4667,
+    "loop": false,
+    "contact": 0.1333,
+    "notes": "Crescent kick: the straight right leg swings up from outside, crosses the front at head height with the sole turned in and falls away to the other side; arms spread like wings, up on the ball of the left foot. contact = the foot crosses the line (0.13 s).",
+    "frames": 14
+  },
+  "victory_player": {
+    "duration": 2.6,
+    "loop": false,
+    "contact": null,
+    "notes": "The player closes the form: the feet come together, the hands go out and up in one round and meet before the chest, fist in palm; a small bow.",
+    "frames": 78
+  },
+  "victory_player_hold": {
+    "duration": 1.7,
+    "loop": true,
+    "contact": null,
+    "notes": "What victory_player ends in, breathing. Loops; played at half speed.",
+    "frames": 51
+  },
+  "victory_mason": {
+    "duration": 2.5,
+    "loop": false,
+    "contact": null,
+    "notes": "Mason dusts the stone off his palms, plants himself and folds his arms.",
+    "frames": 75
+  },
+  "victory_mason_hold": {
+    "duration": 2.0,
+    "loop": true,
+    "contact": null,
+    "notes": "What victory_mason ends in, breathing. Loops; played at half speed.",
+    "frames": 60
+  },
+  "victory_tide": {
+    "duration": 2.7,
+    "loop": false,
+    "contact": null,
+    "notes": "Tide lifts her sleeve, strokes the water down it with the other hand and lets it run off her fingers, watching it go.",
+    "frames": 81
+  },
+  "victory_tide_hold": {
+    "duration": 2.2,
+    "loop": true,
+    "contact": null,
+    "notes": "What victory_tide ends in, breathing. Loops; played at half speed.",
+    "frames": 66
+  },
+  "victory_ember": {
+    "duration": 2.3,
+    "loop": false,
+    "contact": null,
+    "notes": "Ember lifts her fist to her lips, blows it out like a lamp and tosses it up beside her shoulder, the other hand on her hip.",
+    "frames": 69
+  },
+  "victory_ember_hold": {
+    "duration": 1.2,
+    "loop": true,
+    "contact": null,
+    "notes": "What victory_ember ends in, breathing. Loops; played at half speed.",
+    "frames": 36
+  },
+  "victory_vane": {
+    "duration": 2.6,
+    "loop": false,
+    "contact": null,
+    "notes": "Vane opens her arms, turns until the wind is in her face and lets it take her sleeves.",
+    "frames": 78
+  },
+  "victory_vane_hold": {
+    "duration": 2.3,
+    "loop": true,
+    "contact": null,
+    "notes": "What victory_vane ends in, breathing. Loops; played at half speed.",
+    "frames": 69
+  },
+  "victory_warden": {
+    "duration": 2.6,
+    "loop": false,
+    "contact": null,
+    "notes": "The Warden presses the last of it down, puts his hands behind his back and nods, once.",
+    "frames": 78
+  },
+  "victory_warden_hold": {
+    "duration": 2.5,
+    "loop": true,
+    "contact": null,
+    "notes": "What victory_warden ends in, breathing. Loops; played at half speed.",
+    "frames": 75
+  },
+  "guard_mason": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Mason's guard: forearms crossed before the face like a barred gate, wide and low. Loops.",
+    "frames": 48
+  },
+  "guard_tide": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Tide's guard: sits back on the rear leg, the lead palm out to turn the blow aside, the other hand under its elbow. Loops.",
+    "frames": 48
+  },
+  "guard_ember": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Ember's guard: fists at the temples, elbows on the ribs, folded over them. Loops.",
+    "frames": 48
+  },
+  "guard_vane": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Vane's guard: turned edge on, one arm arched over the brow, the other palm low before the hip, up on the lead toes. Loops.",
+    "frames": 48
+  },
+  "guard_warden": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "The Warden's guard: upright, the lead palm held out against the blow, the other hand behind his back. Loops.",
+    "frames": 48
   }
 }

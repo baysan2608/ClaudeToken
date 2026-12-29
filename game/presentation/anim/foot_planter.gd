@@ -37,6 +37,7 @@ var ground := 0.0                 # result: smoothed ground height under the foo
 var tilt := 0.0                   # result: pitch, + toes down (over an edge)
 var press := 0.0                  # result: height taken off the clip's foot so the sole meets the ground
 var planted := false
+var pivot := false                # a kick is thrown over this foot: it turns on its ball and does not step for small drifts
 var _init_done := false
 var _lock := Vector3.ZERO
 var _lock_head := 0.0
@@ -106,6 +107,8 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			if h > CONTACT_OUT * 1.6:
 				mode = M.FREE           # the clip lifts this foot itself: hand over mid-step
 	if mode == M.LOCKED:
+		if pivot:
+			_lock_head = heading + yaw * exp(-16.0 * dt)
 		_off = _lock - raw
 		_off.y = 0.0
 		yaw = wrapf(_lock_head - heading, -PI, PI)
@@ -123,7 +126,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			if d > STEP_DRIFT:           # sliding back behind the guard: the feet drag, not hop
 				_off *= STEP_DRIFT / d
 				_lock = raw + _off
-		elif d > STEP_DRIFT_BOTH or ((d > STEP_DRIFT or absf(yaw) > STEP_YAW) and other.mode != M.STEP):
+		elif d > STEP_DRIFT_BOTH or (not pivot and (d > STEP_DRIFT or absf(yaw) > STEP_YAW) and other.mode != M.STEP):
 			_begin_step(raw, d, spd, urgency)
 	if mode == M.STEP:
 		var e := clampf(_u, 0.0, 1.0)

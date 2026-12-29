@@ -523,13 +523,13 @@ func test_win_defeat_and_entrance_poses() -> void:
 	st.run(20)
 	var d := fv.play_victory()
 	st.run(int(d * 60.0) + 60)
-	check(fv._cur == "victory_hold", "the winner holds the pose (%s)" % fv._cur)
+	check(fv._cur == "victory_player_hold", "the winner holds the pose (%s)" % fv._cur)
 	var to := cam.global_position - fv.global_position
 	var off := absf(rad_to_deg(wrapf(fv.model.global_rotation.y - atan2(to.x, to.z), -PI, PI)))
 	check(off < 5.0, "and faces the camera (%.1f deg off)" % off)
 	st.h.it(p).move = Vector3(0, 0, 1)
 	st.run(90)
-	check(fv._cur != "victory_hold" and absf(fv.model.rotation.y) < 0.05, "until he walks on")
+	check(fv._cur != "victory_player_hold" and absf(fv.model.rotation.y) < 0.05, "until he walks on")
 	st.h.it(p).move = Vector3.ZERO
 	fv.play_defeat()
 	st.run(110)
@@ -700,3 +700,194 @@ func test_cost_per_fighter() -> void:
 			note("LOD %d %s, 6 fighters: view %.0f us + rig %.0f us = %.3f ms per fighter" % [lod, m[0], best_r, best_m, (best_r + best_m) / 1000.0])
 			check(best_r + best_m < 600.0, "cost per fighter stays far from the frame budget")
 		_done()
+
+
+## Thrown at a wall, a ledge or the rim of the pool, the body comes to rest beside it, not in it.
+func test_a_falling_body_finds_room_to_lie() -> void:
+	var worst := 0.0
+	for spot: Array in [["wall behind", Vector3(0, 0, 15.6), 0.0], ["the other wall", Vector3(0, 0, -15.6), 150.0], ["wall at the side", Vector3(15.6, 0, 6), 0.0],
+			["corner", Vector3(15.5, 0, 15.5), 0.0], ["a fall on the hands", Vector3(0, 0, 14.6), 180.0], ["terrace", Vector3(0, 0, 9.5), 0.0], ["on the terrace", Vector3(0, 0.6, 10.4), 180.0], ["beside the cover", Vector3(-3.7, 0, -0.2), 180.0]]:
+		_stage(false, Sim.Element.FIRE, spot[1])
+		st.run(40)
+		_down_blow(p.forward().rotated(Vector3.UP, deg_to_rad(spot[2])))
+		st.run(50)
+		var deep := 0.0
+		for i in fv.skel.get_bone_count():
+			var bone := fv.skel.get_bone_name(i).get_slice(".", 0)
+			if bone in ["head", "hips", "chest", "shin", "foot"]:
+				var at := fv.skel.global_transform * fv.skel.get_bone_global_pose(i).origin
+				for n in st.world.arena.solids.size():
+					var mn: Vector3 = st.world.arena.solids[n].min
+					var mx: Vector3 = st.world.arena.solids[n].max
+					if at.x > mn.x and at.x < mx.x and at.z > mn.z and at.z < mx.z and at.y < mx.y - 0.02:
+						deep = maxf(deep, minf(minf(at.x - mn.x, mx.x - at.x), minf(at.z - mn.z, mx.z - at.z)))
+		note("%s: %.2f m in the stone at %s, moved %s, turned %.0f deg" % [spot[0], deep, p.pos.snappedf(0.1), fv.model.position.snappedf(0.01), rad_to_deg(fv._fall_to)])
+		check(deep < 0.05, "%s: the body lies in the stone by %.2f m" % [spot[0], deep])
+		st.run(80)
+		check(fv.model.position.length() < 0.03, "%s: he stands where the simulation has him again (%s)" % [spot[0], fv.model.position])
+		worst = maxf(worst, deep)
+		_done()
+
+
+## Three quick taps are three different strikes, the last one with the leg. Each lands when the simulation says so, its effect leaves
+## from the limb that strikes, and the foot he stands on stays where it is.
+func test_quick_taps_become_a_combination_that_ends_in_a_kick() -> void:
+	for e: int in [Sim.Element.EARTH, Sim.Element.WATER, Sim.Element.FIRE, Sim.Element.AIR]:
+		_stage(false, e, Vector3(0, 0, 1))
+		st.run(50)
+		var what: String = Sim.ELEMENT_NAMES[e]
+		var id: String = ["earth", "water", "fire", "air"][[Sim.Element.EARTH, Sim.Element.WATER, Sim.Element.FIRE, Sim.Element.AIR].find(e)] + "_attack"
+		var seen: Array[String] = []
+		var at := {}                       # clip -> s from its contact when the strike comes out
+		var off := [0.0]                   # m from hand_position to the limb itself while the strike is out
+		var slid := [0.0]                  # m, the standing foot over a whole kick
+		for tap in 4:
+			st.h.press(p, "attack")
+			st.run(2)
+			st.h.release(p, "attack")
+			var n := 0
+			var active := [false]
+			var stand := [Vector3.INF]
+			while p.action != null and n < 90:
+				st.run(1, func(_k: int) -> void:
+					if p.action == null:
+						return
+					var clip := fv._cur
+					if FighterView.LIMB.has(clip) and (seen.is_empty() or seen[seen.size() - 1] != clip):
+						seen.append(clip)
+					if p.action.phase == ActionInst.P.ACTIVE and FighterView.LIMB.has(clip):
+						if not active[0]:
+							active[0] = true
+							at[clip] = fv.ap.current_animation_position - fv._contact(clip)
+						if fv.ap.current_animation_position >= fv._contact(clip):       # the tick before, it is told where that will be
+							off[0] = maxf(off[0], fv.hand_position().distance_to(fv.rig.limb_world(FighterView.LIMB[clip])))
+					if FighterView.KICKS.has(clip):
+						var foot: Vector3 = fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("toe.L")).origin
+						foot.y = 0.0
+						if stand[0] == Vector3.INF:
+							stand[0] = foot
+						slid[0] = maxf(slid[0], foot.distance_to(stand[0])))
+				n += 1
+		var late := 0.0
+		for c: String in at:
+			late = maxf(late, absf(at[c] - Sim.DT * 0.5))
+		note("%s: %s; contact within %.0f ms of the simulation's, effect %.0f cm off the limb, standing foot moved %.1f cm" % [what, ", ".join(seen), late * 1000.0, off[0] * 100.0, slid[0] * 100.0])
+		var chain: Array = FighterView.CHAINS[id]
+		check(seen == [chain[0], chain[1], chain[2], chain[0]], "%s: taps go round the chain (%s)" % [what, ", ".join(seen)])
+		check(late < Sim.DT * 1.6, "%s: every strike lands when the simulation says so (%.0f ms)" % [what, late * 1000.0])
+		check(off[0] < 0.22, "%s: the effect leaves from the striking limb (%.2f m off)" % [what, off[0]])
+		check(slid[0] < 0.06, "%s: the standing foot stays (%.3f m)" % [what, slid[0]])
+		st.run(60)
+		st.h.press(p, "attack")
+		st.run(2)
+		st.h.release(p, "attack")
+		st.run(3)
+		check(chain[0] in fv._cur or fv._cur == "earth_lift", "%s: after a pause it starts with the first again (%s)" % [what, fv._cur])
+		_done()
+
+
+## Within four frames an evade no longer looks like standing, and each way looks different.
+func test_evades_throw_the_whole_body() -> void:
+	var shapes := {}
+	for way: String in ["l", "r", "back", "fwd"]:
+		_stage(false, Sim.Element.FIRE)
+		st.run(60)
+		var hips := fv.rig._bi[FighterAnimRig.S.HIPS]
+		var stood := fv.skel.get_bone_global_pose(hips).origin.y
+		var at_rest := _joints()
+		var f := p.forward()
+		st.h.it(p).move = {"l": -f.cross(Vector3.UP), "r": f.cross(Vector3.UP), "back": -f, "fwd": f}[way]
+		st.h.press(p, "evade")
+		st.run(2)
+		st.h.release(p, "evade")
+		st.h.it(p).move = Vector3.ZERO
+		var low := [stood]
+		var early := [0.0]
+		st.run(20, func(k: int) -> void:
+			low[0] = minf(low[0], fv.skel.get_bone_global_pose(hips).origin.y)
+			if k == 2:
+				var now := _joints()
+				for i in now.size():
+					early[0] = maxf(early[0], now[i].distance_to(at_rest[i]))
+			if k == 7:
+				shapes[way] = _joints())
+		note("%s: hips down %.0f cm, some joint moved %.0f cm in four frames" % [way, (stood - low[0]) * 100.0, early[0] * 100.0])
+		check(stood - low[0] > (0.10 if way == "back" else 0.15) and low[0] < 0.68, "%s: goes down low, also from the bent knees of a stance (%.2f m, hips at %.2f)" % [way, stood - low[0], low[0]])
+		check(early[0] > 0.12, "%s: starts at once (%.2f m)" % [way, early[0]])
+		_done()
+	for a: String in shapes:
+		for b: String in shapes:
+			if a < b:
+				var most := 0.0
+				for i in shapes[a].size():
+					most = maxf(most, shapes[a][i].distance_to(shapes[b][i]))
+				check(most > 0.35, "%s and %s differ (%.2f m)" % [a, b, most])
+
+
+## Where the joints that make the outline are, in the fighter's own frame.
+func _joints() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for n: String in ["head", "hips", "hand.L", "hand.R", "forearm.L", "forearm.R", "shin.L", "shin.R", "foot.L", "foot.R"]:
+		out.append(fv.skel.get_bone_global_pose(fv.skel.find_bone(n)).origin)
+	return out
+
+
+## One rig, six people: the rivals differ in build and bearing, the player and the clips do not notice.
+func test_every_rival_has_a_build_and_a_bearing() -> void:
+	var width := {}                       # outfit -> [shoulder, hip] joint distances
+	var tall := {}
+	for id: String in ["player", "mason", "tide", "ember", "vane", "warden"]:
+		_stage()
+		fv.set_outfit(id)
+		var el: int = Sim.Element.FIRE
+		for r: String in Rivals.DEFS:
+			if Rivals.DEFS[r].outfit == id:
+				check(not (Rivals.DEFS[r].get("style", {}) as Dictionary).is_empty(), "%s has a style" % id)
+				el = Rivals.DEFS[r].elements[0]
+		p.element = el
+		st.run(70)
+		st.reset_stats()
+		st.run(60)
+		var skin := (fv._outfit_meshes.filter(func(m: MeshInstance3D) -> bool: return m.visible)[0] as MeshInstance3D).skin
+		var g := {}
+		for i in skin.get_bind_count():
+			g[String(skin.get_bind_name(i))] = skin.get_bind_pose(i).basis.get_scale() if not g.has(String(skin.get_bind_name(i))) else g[String(skin.get_bind_name(i))]
+		var at := func(b: String) -> Vector3: return fv.skel.get_bone_global_pose(fv.skel.find_bone(b)).origin
+		width[id] = [at.call("upper_arm.L").distance_to(at.call("upper_arm.R")), at.call("thigh.L").distance_to(at.call("thigh.R"))]
+		tall[id] = fv.skel.get_bone_global_pose(fv.skel.find_bone("head")).origin.y
+		note("%s: shoulders %.2f, hips %.2f, head %.2f m; feet %.1f / %.1f mm off the floor, slide %.1f mm" % [id, width[id][0], width[id][1], tall[id], st.max_foot_gap * 1000.0, st.min_sole * 1000.0, st.max_slide * 1000.0])
+		check(st.max_foot_gap < 0.03 and st.min_sole > -0.02, "%s: the feet are on the floor (%.3f / %.3f m)" % [id, st.max_foot_gap, st.min_sole])
+		check((fv.rig.style.w > 0.9) == true, "%s: at rest the bearing is worn" % id)
+		st.h.press(p, "attack")
+		st.run(10)
+		check(fv.rig.style.w < 0.05, "%s: gone while a strike is prepared (%.2f)" % [id, fv.rig.style.w])
+		st.h.release(p, "attack")
+		st.run(90)
+		st.h.press(p, "guard")
+		st.run(40)
+		var own := "guard" if id == "player" else "guard_" + id
+		check(fv._cur == own, "%s: a guard of their own (%s)" % [id, fv._cur])
+		var chest: Vector3 = at.call("chest")
+		var lead: Vector3 = at.call("hand.L")
+		check(lead.z > chest.z + 0.15 and lead.y > chest.y - 0.1, "%s: the lead hand is up and before the chest (%s over %s)" % [id, lead, chest])
+		check(st.max_foot_gap < 0.03 and st.min_sole > -0.02, "%s: guarding, the feet are on the floor (%.3f / %.3f m)" % [id, st.max_foot_gap, st.min_sole])
+		st.h.release(p, "guard")
+		_done()
+	check(width.mason[0] > width.player[0] * 1.1 and width.tide[0] < width.player[0] * 0.9, "broad Mason, narrow Tide")
+	check(tall.vane > tall.ember + 0.2, "tall Vane, short Ember")
+	_stage()
+	var before := _build_of(fv)
+	fv.set_outfit("mason")
+	check(_build_of(fv) != before, "another outfit is another build")
+	fv.set_outfit("player")
+	check(_build_of(fv) == before, "and back again nothing is left of it")
+	check(FighterBuild.of("player").is_empty() and FighterBuild.of("dummy").is_empty(), "the player keeps the body the clips were made for")
+	_done()
+
+
+func _build_of(v: FighterView) -> Array:
+	var out: Array = [v.rig.leg_k]
+	for b in v.skel.get_bone_count():
+		if b != v.rig._bi[FighterAnimRig.S.HIPS]:
+			out.append(v.skel.get_bone_pose_position(b).snappedf(0.0001))
+	return out
