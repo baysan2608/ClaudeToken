@@ -54,6 +54,9 @@ varying vec4 v_own;           // CUSTOM1, the height in metres
 varying vec4 v_flow;          // combing direction in view space, w: 1 combed .. 0 cropped
 varying vec3 v_near;
 varying vec3 v_misc;          // detail layer, handedness of the tangent frame, far
+#ifdef NAP
+varying float v_reach;        // how far this copy stands off: 1 the longest hairs
+#endif
 varying vec3 f_for_light;      // set in fragment(): shade of the strand, reflectance, ambient occlusion
 
 const vec3 GREYED = vec3(0.41);            // mean of the baked cropped hair
@@ -96,6 +99,10 @@ void vertex() {
 		v_mat = vec4(v_mat.x * 0.35, mix(2.0, 1.0, grey), mix(0.9, 0.55, grey), 0.5);
 		v_own.w = grey;
 	}
+#ifdef NAP
+	v_reach = 1.0 - COLOR.a;
+	VERTEX *= step(0.5, second);         // not on the lowest tier, nor from afar
+#endif
 	if (slot == 5) {
 		float side = COLOR.b * 2.0 - 1.0;
 		UV -= eye_axes.xy * gaze.x * side + eye_axes.zw * gaze.y;
@@ -112,6 +119,12 @@ void fragment() {
 	float hair = v_is.z;
 	float eye = v_is.w;
 	float ao = orm.r;
+#ifdef NAP
+	// every hair is a spot of the detail map; the higher the copy, the fewer reach it, and the thinner they are
+	float hairs = 0.5 + 0.9 * det.z + 0.5 * det.w;
+	if (hairs < 0.28 + 0.62 * v_reach) discard;
+	ao = mix(ao, 1.0, v_reach * 0.7);
+#endif
 	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.75);
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);
 	bump += det.xy * v_mat.y;

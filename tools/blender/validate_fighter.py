@@ -276,7 +276,7 @@ def main():
     arm = bpy.data.objects["FighterArmature"]
     mesh_ob = bpy.data.objects["FighterMesh"]
     for ob in bpy.data.objects:
-        if ob.name.startswith("outfit_") and not ob.name.startswith("outfit_player_"):
+        if ob.name == "WomanMesh" or ob.name.startswith("outfit_") and not ob.name.startswith("outfit_player_"):
             ob.hide_render = ob.hide_viewport = True
     clips = json.load(open(a.clips_json))
     rig = fp.RigModel(arm)
@@ -317,7 +317,7 @@ def main():
         import build_fighter as bf
         import deform
         outfits = tuple(deform.COVER)
-        rep, b = deform.check(*bf.geometry(outfits), outfits)
+        rep, b = deform.check(*bf.geometry(bf.OUTFITS), outfits)
         with open(os.path.join(a.out_dir, "fighter_deform_report.json"), "w") as fh:
             json.dump(rep, fh, indent=1)
         bad += b

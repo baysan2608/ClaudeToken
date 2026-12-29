@@ -123,6 +123,12 @@ def paint_skin(part, V, Q, N, C, at):
             h -= 0.0004 * g
             rough = rough - 0.18 * g
         rgb = mix(rgb, rgb * (0.10, 0.10, 0.11), face.get("scalp", 1.0) * scalp(M, V))
+        if face.get("beard"):                            # its roots: they thin out into the skin all round the hair itself
+            import sculpt_hair as hr
+            st = noise(np.stack([V[:, 0], V[:, 1] * 0.6, V[:, 2] * 0.35], 1).astype(F), 0.0021, 73)          # strokes down the face
+            k = sstep(0.0, 0.0030, hr.beard(M, 0.010)) * (1 - lip)
+            k = np.clip(k * (0.80 + 0.75 * st) * 1.05, 0, 1) * face["beard"] * sstep(1.488, 1.505, z)
+            rgb = mix(rgb, rgb * (0.13, 0.13, 0.14), 0.88 * k)
         rough = rough + 0.05 * jaw * face["stubble"] - 0.08 * gauss((x, 0.02), (z - 1.600, 0.03), (y - 0.1, 0.02))
     elif part.name == "hand":
         L = sb.hand_local(V)

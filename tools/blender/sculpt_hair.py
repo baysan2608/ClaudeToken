@@ -52,9 +52,9 @@ def combed(th, z0, target, off, n=7, end=0.82):
     return [tuple(p) for p in _skull_at(D, o)]
 
 
-def cap(P, thick, taper=0.016, dz=0.0, front_dz=0.0):
+def cap(P, thick, taper=0.016, dz=0.0, front_dz=0.0, ragged=1.0):
     """Skull offset by `thick` (array or scalar), tapering under the skin at the hairline."""
-    h = above_hairline(P, dz, front_dz) + 0.0030 * noise(P, 0.010, 11) + 0.0022 * noise(P, 0.0042, 12)
+    h = above_hairline(P, dz, front_dz) + ragged * (0.0030 * noise(P, 0.010, 11) + 0.0022 * noise(P, 0.0042, 12))
     t = -0.0030 + (thick + 0.0030) * sstep(-0.002, taper, h) ** 0.8
     return (sh.head_only(P) - t) * 0.85
 
@@ -145,6 +145,21 @@ def knot_player():
     return _grid(f, (-0.07, -0.22, 1.67), (0.07, -0.05, 1.80), 0.0015)
 
 
+BEARD = 0.0120
+
+
+def beard(M, wide=0.0):
+    """How far the beard stands off the jaw, m (M mirrored to the left); wide: m by which its roots reach further than the hair itself."""
+    x, y, z = M.T
+    jaw = polyline(M, [(0.0590, 0.000, 1.612), (0.0520, 0.010, 1.5600), (0.0290, 0.066, 1.5320), (0, 0.080, 1.5300)], [0.0, 0.0, 0.0, 0.0])
+    t = BEARD * sstep(0.034 + wide, 0.012, jaw) ** 1.3                                     # it thins out towards its edge
+    mouth = np.hypot(x / 0.034, (z - 1.5640) / 0.0135)
+    t = t * np.where(y > 0.03, sstep(0.90 - 12 * wide, 1.25, mouth), 1.0) * sstep(1.640 + wide, 1.600, z)
+    zm = 1.5795 - 5.0 * x * x - 0.55 * np.maximum(x - 0.022, 0)                            # moustache: runs down into the beard beside the mouth
+    must = 0.0066 * np.exp(-((z - zm) / (0.0062 + 0.5 * wide)) ** 4) * sstep(0.046 + wide, 0.038, x) * (y > 0.03)
+    return np.maximum(t, must)
+
+
 # --- mason: cropped hair and a boxed beard ----------------------------------------------------------------------------
 @cached(MODS)
 def hair_mason():
@@ -153,14 +168,7 @@ def hair_mason():
         d = cap(P, 0.0042 + n, taper=0.014, front_dz=0.010)
         M = mirror(P)
         x, y, z = M.T
-        # beard: a shell over the jaw, open around the mouth
-        jaw = polyline(M, [(0.0590, 0.000, 1.612), (0.0520, 0.010, 1.5600), (0.0290, 0.066, 1.5320), (0, 0.080, 1.5300)], [0.0, 0.0, 0.0, 0.0])
-        t = 0.0120 * sstep(0.034, 0.016, jaw)
-        mouth = np.hypot(x / 0.034, (z - 1.5640) / 0.0135)
-        t = t * np.where(y > 0.03, sstep(0.90, 1.20, mouth), 1.0) * sstep(1.640, 1.600, z)
-        zm = 1.5795 - 5.0 * x * x - 0.55 * np.maximum(x - 0.022, 0)                       # moustache: runs down into the beard beside the mouth
-        must = 0.0066 * np.exp(-((z - zm) / 0.0062) ** 4) * sstep(0.046, 0.038, x) * (y > 0.03)
-        t = np.maximum(t, must)
+        t = beard(M)
         t = t * (1 + 0.16 * np.sin(x * 900 + 3 * noise(P, 0.01, 6))) + n
         b = (sh.head_only(P) - (t - 0.0022)) * 0.8
         return np.minimum(d, b)
@@ -168,28 +176,42 @@ def hair_mason():
 
 
 # --- tide: side parting, long swept fringe, braid down the back -------------------------------------------------------
+def _on_skull(pts, off):
+    """(degrees round the head, z) -> places on the skull; off: m outwards."""
+    out = []
+    for a, z in pts:
+        a = np.radians(a)
+        c = v3(0, -0.012, z)
+        t = np.linspace(0.02, 0.13, 221)
+        P = (c + np.outer(t, [np.sin(a), np.cos(a), 0])).astype(F)
+        k = np.nonzero(sh.head_only(P) < off)[0].max()
+        out.append(P[k])
+    return np.array(out)
+
+
 @cached(MODS)
 def hair_tide():
+    # a fringe that lies on the forehead: flat broad locks, half sunk into what is under them, from the parting over the right temple and
+    # back over the ear, where they run out under the hair; a narrow side of three on the left
+    fringe = []
+    for i in range(6):
+        t = i / 5
+        z = 1.7060 - 0.0340 * t
+        p = _on_skull([(22 - 2 * i, 1.7340), (-2 - 4 * t, 1.7230 - 0.0100 * t), (-32, z), (-62, z - 0.0210 - 0.002 * t), (-90, 1.6700 - 0.0130 * t), (-122, 1.6560 - 0.0120 * t)], 0.0010 + 0.0022 * (i % 2))
+        fringe.append((p, [0.0050, 0.0092, 0.0098, 0.0090, 0.0062, 0.0020]))
+    for i in range(4):
+        t = i / 3
+        p = _on_skull([(26 - 2 * i, 1.7300), (42, 1.7160 - 0.0120 * t), (66, 1.6900 - 0.0190 * t), (92, 1.6690 - 0.0110 * t), (122, 1.6560 - 0.0120 * t)], 0.0010 + 0.0022 * (i % 2))
+        fringe.append((p, [0.0050, 0.0088, 0.0090, 0.0062, 0.0020]))
+
     def f(P):
         part = P[:, 0] - 0.030
         a = np.abs(theta(P))
         vol = 0.0160 - 0.0060 * np.exp(-(part / 0.006) ** 2) * sstep(-0.03, 0.03, P[:, 1])
         vol = vol + flow_grooves(P, v3(0, -0.10, 1.66), 22, 0.0028, 2.1)
-        d = cap(P, vol, dz=-0.006)
-        # swept fringe: broad locks from the parting over the right brow, tucked behind the ear
-        for i in range(6):
-            t = i / 5
-            p = [(0.030 - 0.010 * t, 0.060 - 0.030 * t, 1.745 - 0.002 * i), (-0.010 - 0.024 * t, 0.094 - 0.020 * t, 1.722 - 0.004 * i),
-                 (-0.050 - 0.010 * t, 0.076 - 0.022 * t, 1.690 - 0.007 * i), (-0.0745, 0.040 - 0.012 * t, 1.655 - 0.012 * i),
-                 (-0.0800 - 0.0015 * (i % 2), 0.010 - 0.010 * t + 0.010 * (i % 2), 1.615 - 0.016 * i - 0.013 * ((i * 3) % 4 == 1))]
-            d = smin(d, lock(P, p, [0.0060, 0.0092, 0.0095, 0.0078, 0.0020]) + 0.0007 * np.sin(P[:, 2] * 900 + P[:, 1] * 500), 0.0022)
-        for i in range(3):
-            t = i / 2
-            p = [(0.036, 0.060 - 0.02 * t, 1.742), (0.060, 0.066 - 0.02 * t, 1.705 - 0.006 * i), (0.0760, 0.034 - 0.012 * t, 1.660 - 0.010 * i),
-                 (0.0790, 0.012 - 0.014 * t, 1.622 - 0.020 * ((i + 1) % 3))]
-            d = smin(d, lock(P, p, [0.0060, 0.0085, 0.0075, 0.0018]), 0.004)
-        for sx in (1, -1):                                   # no bare gap between the locks and the ear
-            d = smin(d, lock(P, [(sx * 0.070, 0.036, 1.690), (sx * 0.0755, 0.018, 1.664), (sx * 0.0770, -0.006, 1.652)], [0.0070, 0.0075, 0.0060]), 0.005)
+        d = cap(P, vol, dz=-0.001, ragged=0.35)
+        for p, r in fringe:
+            d = smin(d, lock(P, p, r) + 0.0006 * np.sin(P[:, 2] * 900 + P[:, 1] * 500), 0.0022)
         return d
     return _grid(f, (-0.12, -0.14, 1.50), (0.12, 0.14, 1.79), 0.0017)
 

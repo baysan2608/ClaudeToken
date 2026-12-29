@@ -24,13 +24,13 @@ class Part:
     """
 
     def __init__(self, name, V, Q, slot, atlas, kind, tris, node="body", seams=(), weights="body", density=1.0,
-                 two_sided=False, attrs=None, symmetric=False, relax=0, shade=1.0, rim=0.0, focus=None, magnify=None, presmooth=0, proxy=None, work=False, holes=0, face=None, warp=None, ao_self=False, source=None):
+                 two_sided=False, attrs=None, symmetric=False, relax=0, shade=1.0, rim=0.0, focus=None, magnify=None, presmooth=0, proxy=None, work=False, holes=0, face=None, warp=None, ao_self=False, source=None, figure=None):
         self.name, self.V, self.Q = name, np.asarray(V, np.float32), np.asarray(Q)
         self.slot, self.atlas, self.kind, self.tris, self.node = slot, atlas, kind, tris, node
         self.seams, self.weights, self.density, self.two_sided = seams if isinstance(seams, str) else list(seams), weights, density, two_sided
         self.attrs = attrs or {}
         self.symmetric, self.relax, self.shade, self.rim = symmetric, relax, shade, rim
-        self.mirror = False         # also build the right-hand copy (shares the UVs)
+        self.mirror = False         # also build the right-hand copy (shares the UVs); 'only': the right-hand copy alone
         self.focus = focus          # callable P -> [0..1]: where the low poly keeps more triangles
         self.presmooth = presmooth  # smoothing passes before decimation: bands and pleats then come from the normal map only
         self.proxy = proxy          # (V, Q) manifold stand-in to decimate instead of the sculpt
@@ -40,7 +40,15 @@ class Part:
         self.warp = warp            # P -> P, applied to the finished low poly after baking and weighting
         self.ao_self = ao_self      # occlusion only from the piece itself (loose ends that move about)
         self.source = source        # no sculpt of its own: a cut-down copy of that part (same maps, same UVs)
+        self.sewn_to = None         # name of the part whose finished weights this one takes over
+        self.sink = None            # P -> m the finished piece lies deeper, where a layer over it needs the room
+        self.figure = figure        # whose body it lies on: None the men's, 'woman': bent over sculpt_woman.figure() at the very end
         self.magnify = magnify      # (centre, radius m, factor): extra texel density around a point (the face)
+
+
+def sides(p):
+    """0: as sculpted, 1: mirrored to the right."""
+    return (1,) if p.mirror == "only" else (0, 1) if p.mirror else (0,)
 
 
 def _module_key(mods):
