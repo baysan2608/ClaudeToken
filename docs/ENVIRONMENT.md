@@ -47,7 +47,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Large-scale wear on walls (streaks, moss, tone) | no | yes | yes |
 | Highlights on stone | no | no | yes |
 | Grass, moss, leaves, chips, shards | half of each | all | all |
-| Pushes felt by cloth and leaves / rings on the pool | 2 / 0 | 4 / 2 | 4 / 4 |
+| Pushes felt at once by cloth and leaves / rings on the pool (and one more that is letting go) | 2 / 0 | 3 / 2 | 3 / 3 |
 | Edge and relief of the floor inlay, sky in its bronze | no | no | yes |
 | Embers over the braziers | no | yes | yes |
 | Lamp reflections on wet paving (storm) | no | yes | yes |
@@ -160,7 +160,7 @@ streaks and moss so tiling does not show. What keeps the stone from looking pain
 ledges (`ledges`), split faces that lie tilted (`split_face`), joints filled to different depths, some nearly shut, and crust and lichen with hard edges (`weather`); pits are rare and stand
 together. `to_mean` keeps the mean colour of every sheet as it was when the light was tuned: keep it, or the tints in `LOOKS` and the readability of the fighters go with it.
 `basin_color` is an atlas for 2 x 2 m: limestone slabs under silt in the upper three quarters, mosaic for the border in the last one; `env_basin_core` picks by the piece's tone
-(`COLOR.a` below 0.35 is the bed) and repeats each part on its own. VRAM-compressed with mipmaps, ASTC 4x4 on iOS.
+(`COLOR.a` below 0.35 is the bed), repeats each part on its own, shifts every course sideways, and draws the two dark rows under the rim of the pool. VRAM-compressed with mipmaps, ASTC 4x4 on iOS.
 
 **Maps of one court.** Four textures belong to one arena and are only loaded with it: `<court>_light` (sky, bounce, lamps, damp),
 `<court>_tone` (wear, dust, moss and stains as one colour multiplier; alpha = where rain stands first), `<court>_inlay`, and `<court>_walls`: the
@@ -174,14 +174,21 @@ dashes. Paving joints, cracks and stone tones also sink into one calm tone from 
 than the walls and its joints are pale mortar, not dark gaps, so fighters stand out.
 
 The bronze is brown and a little green, and bright only where feet keep it so: the shader takes the tone map, which is lighter there, for the wear. At quality 2 every piece leans over
-its edge (the gradient of the same distance map), and the relief of the paving goes on faintly in the basalt. Element signs and star are held at `sign_light` = 0.62 of the pale stone, so nobody takes them for something lit.
+its edge (the gradient of the same distance map), the relief of the paving goes on in the basalt, and bronze round a disc or the ring is brushed along its line, so it is bright in two places of the circle and brown between them.
+Basalt has the broken face of the paving's stone (its joints stop at the edge), the dirt, ash and wear of the tone map lie on every piece, and `bite` chips the outlines by up to a centimetre where the stone beside them is chipped. Element signs and star are held at `sign_light` = 0.62 of the pale stone, so nobody takes them for something lit.
 
 **What lies about.** `scatter.py` draws positions from density maps over the floor (foot of walls and covers, kerbs, corners, wet places; clay where pots stand) and takes the light of each instance from the
 floor's own bake; `ArenaView._build_scatter` adds mesh and material. Inside the ring lie only single leaves and chips up to 4 cm, never anything that could pass for a stone to throw. 3 to 4 draws,
-10k to 12k triangles, and one 512 px sheet (`scatter`). `tests/vfx/run_court_tests.gd` holds all of that. The tone maps carry the rest: dirt at the foot of everything, sand in the corners, moss at the cistern's walls.
+10k to 12k triangles, and one 512 px sheet (`scatter`). `tests/vfx/run_court_tests.gd` holds all of that. The tone maps carry the rest: dirt at the foot of everything, sand in the corners, moss at the cistern's walls, ash at the foot of the Kiln Yard's.
+`HEAPS` in `scatter.py` says what lies together: moss grows in cushions along the thing it touches, never alone on an open slab or in standing water; in the Kiln Yard flakes, shards and part of the chips lie in heaps, two in every corner, the
+rest by kiln mouths and shelves, the largest on a mound of ash.
 
-**The court answers.** `WorldForce.push(position, air, water, radius)` remembers the last four pushes (the weakest makes room) and hands them to the shaders as the global parameters `push_at`, `push_how`
-(two mat4, a push a column: Godot has no global arrays) and `push_clock`. They are sent only while something moves. `FxDirector` reports gusts, updrafts, flares, falling walls, heavy impacts and everything that breaks
+**Rain on the floor.** The alpha of the tone map says where water stands first: `env_ground_core` floods what lies above 0.565, about a quarter of the paving, helped by the joints and the low stones of the colour map, and draws a darker damp rim
+round it. That film mirrors the wall as a dark band, broken cloud above it (a few sines, no read) and every lamp as a streak. The rings of `env_splash` read the same alpha, a corner at a time: clear on standing water, faint on wet stone.
+
+**The court answers.** `WorldForce.push(position, air, water, radius)` remembers the last pushes and hands them to the shaders as the global parameters `push_at` (air), `push_ring` (water), `push_how`
+(mat4, a push a column: Godot has no global arrays) and `push_clock`. Air and water have columns of their own, so wading never costs a gust its place. A push keeps its column until it is over; one column is always
+free or fading: the push that still moves least lets go over `FADE` = 0.4 s when the others are taken, so no leaf ever jumps back (`tests/vfx/run_court_tests.gd` measures the largest step in one picture). They are sent only when something changes. `FxDirector` reports gusts, updrafts, flares, falling walls, heavy impacts and everything that breaks
 the water, and moves the clock on; it stands still while a contact is held. Cloth and leaves swing away as a damped pendulum, loose leaves are carried off and come back, the pool gets a train of rings and white water
 where it was struck. A push of nothing changes nothing. Presentation only. The lanterns on ropes do not swing: cage, rope and glass are parts of different merged meshes.
 

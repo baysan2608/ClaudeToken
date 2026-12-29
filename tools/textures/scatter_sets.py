@@ -79,7 +79,7 @@ def scatter():
         else:
             n = r.integers(6, 9); t = np.sort(r.uniform(0, 2 * np.pi, n)); q = e * r.uniform(0.24, 0.42, n)
             pts = np.stack([x + np.cos(t) * q, y + np.sin(t) * q * 0.8], -1)
-            c = np.array([(60, 55, 51), (78, 69, 62), (150, 144, 136)][i - 1], float)
+            c = np.array([(104, 96, 90), (138, 118, 102), (188, 181, 170)][i - 1], float)
             s.poly([tuple(p) for p in pts], c)
             s.poly([tuple(p) for p in pts[:4]] + [(x, y)], c * 1.35)
     c, a = np.asarray(s.col, float) / 255, np.asarray(s.al, float) / 255
@@ -89,10 +89,10 @@ def scatter():
     for i in range(2):
         yy, xx = np.mgrid[0:n, 0:n] / n * 2 - 1
         big, fine = spectral(n, 60 + i, 1.6, 2, 9), spectral(n, 70 + i, 0.6, 10, 34)
-        body = np.clip(1.16 - np.hypot(xx, yy * 1.15) + (big - 0.5) * 1.1, 0, 1)
-        m = smooth(0.24, 0.52, body + (fine - 0.5) * 0.55) * smooth(1.0, 0.86, np.maximum(abs(xx), abs(yy)))
-        tone = 0.55 + 0.75 * fine + 0.25 * body
-        green = lerp(np.array([44, 55, 27.0]), np.array([72, 82, 40.0]), smooth(0.35, 0.7, big)[..., None])
+        body = np.clip(1.08 - np.hypot(xx, yy) + (big - 0.5) * 0.7, 0, 1)
+        m = smooth(0.16, 0.62, body + (fine - 0.5) * 0.75) * smooth(1.0, 0.86, np.maximum(abs(xx), abs(yy)))
+        tone = 0.50 + 0.95 * fine + 0.20 * body
+        green = lerp(np.array([70, 80, 38.0]), np.array([118, 122, 58.0]), smooth(0.30, 0.72, 0.6 * big + 0.4 * fine)[..., None])
         y0, x0 = 384, 256 + 128 * i
         c[y0:y0 + n, x0:x0 + n] = np.clip(green / 255 * tone[..., None], 0, 1); a[y0:y0 + n, x0:x0 + n] = m
     idx = ndi.distance_transform_edt(a < 0.6, return_distances=False, return_indices=True)

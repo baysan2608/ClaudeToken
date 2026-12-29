@@ -21,12 +21,14 @@ varying vec3 v_world;
 varying mediump vec4 v_fog;
 varying mediump vec3 v_gi;
 varying mediump float v_bed;
+varying mediump float v_wall;
 
 void vertex() {
 	v_bed = COLOR.a;
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_fog = env_fog(v_world, INV_VIEW_MATRIX[3].xyz);
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_wall = step(abs(n.y), 0.5);
 	v_gi = env_ambient(n) * COLOR.r + bounce_color * COLOR.g + shadow_fill * COLOR.r + lamp_color * COLOR.b * COLOR.b * env_flicker(TIME);
 }
 
@@ -52,9 +54,12 @@ void fragment() {
 	uv /= tile_m;
 	vec2 dx = dFdx(uv), dy = dFdy(uv);
 	float part = bed ? BED : 1.0 - BED;
+	float k = floor(uv.y / part);
+	mediump float course = bed ? 0.0 : v_wall * (step(abs(k * 15.0 + floor(fract(uv.y / part) * 15.0) - 1.5), 1.6) - step(abs(k * 15.0 + floor(fract(uv.y / part) * 15.0) - 1.5), 0.6));
+	uv.x += k * (bed ? 0.37 : 23.0 / 60.0);      // the next course of the sheet starts elsewhere (whole tesserae)
 	uv.y = (bed ? 0.0 : BED) + clamp(fract(uv.y / part), 0.004, 0.996) * part;
 	mediump vec4 c = textureGrad(color_tex, uv, dx, dy);
-	mediump vec3 a = c.rgb * tint;
+	mediump vec3 a = c.rgb * tint * mix(vec3(1.0), vec3(0.22, 0.34, 0.55), course);      // two dark rows under the rim of the pool, and nowhere else
 	mediump float slime = algae * (1.0 - smoothstep(0.0, 0.055, abs(v_world.y - water_level - 0.012)));
 	a = mix(a, vec3(0.060, 0.085, 0.030) * (0.5 + c.g * 2.0), slime * 0.75);
 	mediump vec3 trans = exp(-absorb * path * under);

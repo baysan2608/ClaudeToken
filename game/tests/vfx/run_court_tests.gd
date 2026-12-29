@@ -52,14 +52,48 @@ func _pushes() -> void:
 		WorldForce.advance(1.0)
 	_check(WorldForce.count() == 0 and WorldForce.swing_at(at) == Vector3.ZERO, "and at last it is forgotten")
 
-	for i in 12:
-		WorldForce.push(Vector3(i, 0, 0), 1.5 if i == 0 else 0.4, 0.0, 6.0)
-		WorldForce.advance(0.02)
-	_check(WorldForce.count() == WorldForce.SLOTS, "never more than the shaders can hold: %d" % WorldForce.count())
-	_check(WorldForce._how.any(func(h: Vector2) -> bool: return h.x == 1.5), "the weakest makes room, not the strongest")
+	_crowded()
 	WorldForce.still()
-	for key: String in ["push_at", "push_how", "push_clock"]:
+	for key: String in ["push_at", "push_ring", "push_how", "push_clock"]:
 		_check(ProjectSettings.has_setting("shader_globals/" + key), "%s is a global of the project" % key)
+
+
+## A leaf 3 m from a gust, on every tier: whatever else pushes, it is never put back from one picture to the next, only carried on or let down.
+func _crowded() -> void:
+	const DT := 1.0 / 60.0
+	const FASTEST := 0.07        # m in one picture: as fast as two gusts at once carry a leaf off
+	var leaf := Vector3(3, 0, 0)
+	for slots: int in [3, WorldForce.SLOTS]:
+		WorldForce.look_at(slots, slots)
+		WorldForce.still()
+		WorldForce.push(Vector3.ZERO, 1.5, 0.5, 10.0)
+		for i in 72:
+			WorldForce.advance(DT)
+		var alone := WorldForce.drift_at(leaf)
+		for i in 5:
+			WorldForce.push(Vector3(10, 0, 0), 0.0, 0.4, 6.0)
+		_check(alone.length() > 0.8 and WorldForce.drift_at(leaf) == alone, "%d columns: wading costs a gust nothing" % slots)
+		var bend := WorldForce.swing_at(leaf)
+		var most := Vector2.ZERO     # leaf, cloth
+		var held := 0
+		for i in 800:
+			if i < 400 and i % 18 == 0:      # blows, gusts and falling walls all round, three a second
+				WorldForce.push(Vector3(3.0 + 2.5 * sin(i * 1.7), 0, 2.5 * cos(i * 1.7)), 1.5 if i % 90 == 0 else 0.4 + 0.1 * (i % 6), 0.3, 8.0)
+			WorldForce.advance(DT)
+			held = maxi(held, WorldForce.air.count())
+			most = most.max(Vector2(WorldForce.drift_at(leaf).distance_to(alone), WorldForce.swing_at(leaf).distance_to(bend)))
+			alone = WorldForce.drift_at(leaf)
+			bend = WorldForce.swing_at(leaf)
+		_check(most.x < FASTEST, "%d columns: a leaf moves %.3f m in a picture" % [slots, most.x])
+		print("  %d columns, 3 pushes a second: leaf at most %.3f m in a picture, cloth %.3f" % [slots, most.x, most.y])
+		_check(held <= slots, "never more than the shaders look at: %d" % held)
+		_check(WorldForce.count() == 0 and alone == Vector3.ZERO, "and it all ends where it was")
+		# four gusts one after another: the strongest two are still there at once on every tier
+		for power: float in [1.5, 0.4, 0.4, 1.2, 0.4]:
+			WorldForce.push(Vector3.ZERO, power, 0.0, 9.0)
+			WorldForce.advance(0.45)
+		_check(WorldForce.air.power.has(1.5) and WorldForce.air.power.has(PackedFloat32Array([1.2])[0]), "%d columns: the weak make room, not the strong: %s" % [slots, WorldForce.air.power])
+	WorldForce.look_at(WorldForce.SLOTS, WorldForce.SLOTS)
 
 
 ## The simulation's events reach the court, and a held contact stops its clock.
@@ -83,13 +117,13 @@ func _reported() -> void:
 	for nm: String in cases:
 		WorldForce.still()
 		fx.handle([cases[nm]] as Array[Dictionary])
-		_check(WorldForce.count() == 1, "%s pushes the court once: %d" % [nm, WorldForce.count()])
+		_check(WorldForce.air.count() == 1, "%s pushes the court once: %d" % [nm, WorldForce.air.count()])
 		fx.update_continuous(0.4)
 		felt[nm] = WorldForce.swing_at(a.pos + Vector3(2.5, 0, -1.5)).length()
 	_check(felt.cyclone > felt.tap and felt.tap > 0.0, "a cyclone more than a tap: %s" % felt)
 	WorldForce.still()
 	fx._splash(Vector3(10, w.arena.pool_level, 0), 1.0)
-	_check(WorldForce.count() == 1 and WorldForce._how[0].x == 0.0 and WorldForce._how[0].y > 0.5, "a splash makes a ring and no wind")
+	_check(WorldForce.count() == 1 and WorldForce.air.count() == 0 and WorldForce.water.power[0] > 0.5, "a splash makes a ring and no wind")
 	var hold := HitStop.new()
 	hold.held = true
 	fx.hit_stop = hold

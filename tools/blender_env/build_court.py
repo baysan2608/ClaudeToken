@@ -262,7 +262,7 @@ def floor_maps(A, name, floor):
     g = (np.arange(m) + 0.5) / m * 2 * FLOOR_EXT - FLOOR_EXT
     Z, X = np.meshgrid(g, g, indexing="ij")
     big, mid, fine = spectral(m, 21, 2.2, 2, 14), spectral(m, 22, 1.8, 6, 120), norm01(spectral(m, 23, 1.2, 24, 420))
-    broad = norm01(spectral(m, 24, 2.0, 1.4, 60)); pool = norm01(spectral(m, 25, 2.6, 4, 60))
+    broad = norm01(spectral(m, 24, 2.0, 1.4, 60)); pool = spectral(m, 25, 3.2, 7, 60); pool = np.argsort(np.argsort(pool.ravel())).reshape(m, m) / (m * m)      # even: a share of the floor
     r = np.hypot(X, Z)
 
     def seg(ax, az, bx, bz, w):
@@ -351,10 +351,13 @@ def floor_maps(A, name, floor):
         blown = smooth(1.5 + 1.5 * nook, 0.15, foot + (big - 0.5) * 3.0 + (mid - 0.5) * 1.1) * 0.9 + smooth(0.62, 0.74, big) * smooth(0.46, 0.62, mid) * 0.30
         sand = np.clip(blown, 0, 1) * (1 - np.clip(wear * 1.4, 0, 1)) * (1 - 0.8 * damp); sand *= smooth(0.28, 0.56, fine + 0.35 * sand)
         c = lerp(c, np.array([1.34, 1.14, 0.84]) * (0.62 + 0.46 * fine)[..., None], (sand * (0.62 if A["id"] == "lab" else 0.34))[..., None])
+    if A["id"] == "kiln":      # ash blown and swept to the foot of the walls, deepest in the corners
+        drift = smooth(0.55 + 1.3 * nook, 0.0, foot + (mid - 0.5) * 0.9 + (big - 0.5) * 0.9) * (0.25 + 0.75 * smooth(0.34, 0.60, fine)) * (1 - 0.9 * wear) * (1 - 0.75 * np.clip(fan, 0, 1))
+        c = lerp(c, np.array([1.74, 1.66, 1.56]) * (0.80 + 0.35 * fine)[..., None], (drift * 0.88)[..., None])
     if A["id"] == "cistern":      # moss creeps out from the foot of the walls and from the basins
         creep = np.maximum(smooth(0.55, 0.0, foot + (fine - 0.5) * 0.5 + (mid - 0.5) * 0.7), 0.8 * smooth(0.30, 0.0, dp + (fine - 0.5) * 0.4 + (mid - 0.5) * 0.4)) * smooth(0.40, 0.62, big) * (1 - 0.8 * wear)
         c = lerp(c, np.array([0.30, 0.37, 0.19]) * (0.7 + 0.6 * fine)[..., None], (creep * 0.75)[..., None])
-    stand = np.clip(0.75 * pool + 0.25 * fine - 0.12 * wear, 0, 1)      # rain gathers in these hollows first
+    stand = np.clip(0.08 + 0.80 * pool ** 1.6 + 0.05 * (fine - 0.5) - 0.03 * wear, 0, 1)      # rain gathers in these hollows first; env_ground_core lets it stand from 0.565 on: a quarter of the paving
     save(name + "_light", np.stack(ch + [damp], -1), hq=True, cutout=False)
     height = np.zeros_like(X); valid = ~solid & (floor["sky"] > 0.05)      # black: something lies on the floor there
     valid = valid if n == m else ndi.zoom(valid.astype(float), m / n, order=0) > 0.5
@@ -363,7 +366,7 @@ def floor_maps(A, name, floor):
             height = np.where(box_d(s["min"][0], s["max"][0], s["min"][2], s["max"][2]) <= 0, s["max"][1], height)
     if A["metal_max"][0] > A["metal_min"][0]:
         valid &= box_d(A["metal_min"][0], A["metal_max"][0], A["metal_min"][1], A["metal_max"][1]) > 0.03
-    scatter.lay(name, A, np.stack(ch, -1), valid, height, foot, np.maximum(dp, 0), wear, big, damp, CLAY if A["id"] == "kiln" else ())
+    scatter.lay(name, A, np.stack(ch, -1), valid, height, foot, np.maximum(dp, 0), wear, big, damp, stand, CLAY if A["id"] == "kiln" else ())
     save(name + "_tone", np.concatenate([to_srgb(np.clip(c * 0.5, 0, 1)), stand[..., None]], -1), hq=True, cutout=False)
 
 

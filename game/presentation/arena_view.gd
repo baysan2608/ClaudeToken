@@ -93,7 +93,7 @@ const SURFACES := {
 	"iron": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "relief": 0.6, "tint": Color(0.80, 0.78, 0.80)}],
 	"rust": ["stone", "basalt", 1.0, {"tide": -1.0, "tone_range": 0.60, "streaks": 0.0, "relief": 0.8, "tint": Color(1.30, 0.94, 0.76)}],
 	"sherd": ["stone", "yard", 4.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.0, "tint": Color(0.90, 0.62, 0.50)}],      # broken pots, spilled slip
-	"slip": ["stone", "yard", 4.0, {"tide": -1.0, "tone_range": 0.16, "streaks": 0.0, "tint": Color(0.98, 0.92, 0.86)}],
+	"slip": ["stone", "dressed", 2.0, {"tide": -1.0, "relief": 0.4, "tone_range": 0.50, "streaks": 0.0, "tint": Color(0.92, 0.88, 0.83)}],
 	"wood": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.30, "streaks": 0.25}],
 	# weathered boards and the split ends of firewood; brick under lime, the band of wall that dark clothes are seen against
 	"oak": ["stone", "wood", 1.0, {"tide": -1.0, "tone_range": 0.40, "streaks": 0.25, "tint": Color(1.44, 1.60, 1.84)}],
@@ -135,7 +135,7 @@ const LOOKS := {
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
 		# soft_wall: the moon's rise over the north and the east wall (night.sun_dir y / z, y / x); their shadow has no stand-in in the mesh
 		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
-		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
+		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
@@ -151,7 +151,7 @@ const FADE_IN := 0.12            # s until such a piece has given way, and until
 const FADE_OUT := 0.40
 ## What lies about, by kind (scatter.py): a surface of SURFACES, or "leaves" (the sheet scatter.png in env_foliage) with its shader parameters.
 const SCATTER := {
-	"tuft": ["leaves", {}], "weed": ["leaves", {}], "moss": ["leaves", {"tint": Color(0.80, 0.82, 0.76), "variety": 0.25, "variants": 2.0}],
+	"tuft": ["leaves", {}], "weed": ["leaves", {}], "moss": ["leaves", {"tint": Color(0.80, 0.79, 0.70), "variety": 0.25, "variants": 2.0, "shine": 1.0}],
 	"leaf": ["leaves", {"variety": 0.125, "loose": 1.0}], "flake": ["leaves", {"variety": 0.125, "loose": 0.7}],
 	"chip": ["paving", {}], "shard": ["sherd", {}], "spill": ["slip", {}]}
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
@@ -265,7 +265,8 @@ func set_quality(q: int) -> void:
 			d.multimesh.visible_instance_count = -1 if _quality == 2 else d.multimesh.instance_count / 2
 	for s in _scatter:      # in random order, so half of them are spread as evenly
 		s.multimesh.visible_instance_count = -1 if _quality >= 1 else s.multimesh.instance_count / 2
-	var felt := 2 if _quality == 0 else WorldForce.SLOTS
+	var felt := 3 if _quality == 0 else WorldForce.SLOTS
+	WorldForce.look_at(felt, mini(2 + _quality, WorldForce.SLOTS))      # as env_water_core
 	for k: String in ["cloth", "foliage", "drift_Motes", "drift_Leaves", "drift_Sparks"]:
 		_param(k, "pushes", felt)
 	for m: ShaderMaterial in _mats.values():
@@ -376,7 +377,7 @@ func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMa
 	var shared := {"bounce_color": t.bounce, "shadow_fill": t.shadow_fill, "haze": t.haze, "lamp_spread": t.lamp_spread,
 		"lamp_color": (t.lamp as Vector3) * float(t.lamp_power), "amb_c": t.amb[0], "amb_x": t.amb[1], "amb_y": t.amb[2], "amb_z": t.amb[3],
 		"fog": Vector4(fog.x, fog.y, fog.z, t.fog_density), "fog_glow": _lin(t.sun_color) * float(t.sun_energy) * float(t.fog_sun),
-		"sun_dir": (t.sun_dir as Vector3).normalized(), "wetness": t.wetness, "wet_sky": t.mid}
+		"sun_dir": (t.sun_dir as Vector3).normalized(), "wetness": t.wetness, "wet_sky": t.mid, "wet_cloud": t.cloud_lit}
 	shared.merge(_look.get(kind.trim_suffix("_wet").trim_suffix("_fade"), {}), true)
 	shared.merge(params, true)
 	shared.merge(_look.get("@" + key.trim_prefix("cover_"), {}), true)
@@ -978,8 +979,13 @@ static func _scatter_mesh(kind: String) -> ArrayMesh:
 				for u in QUAD:
 					put.call(along * (u.x - 0.5) * 1.15 + off + Vector3.UP * (1.0 - u.y), (Vector3.UP + along * (u.x - 0.5) * 0.8).normalized(),
 						Color(1, 1, 1, lerpf(1.0, 0.42, u.y)), cell + (u * 0.98 + Vector2.ONE * 0.01) * 0.5, Vector2((1.0 - u.y) * 0.6, 0.35))
-		"leaf", "flake", "moss":      # one card lying down; the shader picks one of the sheet's variants
-			var cell := Rect2(0.5, 0.75, 0.25, 0.25) if kind == "moss" else Rect2(0.5, 0.5 if kind == "leaf" else 0.625, 0.125, 0.125)
+		"moss":      # a low cushion of eight triangles, its rim on the ground; the shader picks one of the sheet's variants
+			for i in 8:
+				for q: Vector2 in [Vector2.ZERO, _rim(i), _rim(i + 1)]:
+					put.call(Vector3(q.x, 0.30 - 0.30 * minf(q.length(), 1.0), q.y), Vector3(q.x * 0.9, 1.0, q.y * 0.9).normalized(), Color(1, 1, 1, lerpf(1.0, 0.45, minf(q.length(), 1.0))),
+						Vector2(0.5, 0.75) + (q * 0.48 + Vector2.ONE * 0.5) * 0.25, Vector2(0.0, 0.5))
+		"leaf", "flake":      # one card lying down; the shader picks one of the sheet's variants
+			var cell := Rect2(0.5, 0.5 if kind == "leaf" else 0.625, 0.125, 0.125)
 			for u in QUAD:
 				put.call(Vector3(u.x - 0.5, 0.0, u.y - 0.5) * 2.0, Vector3.UP, Color(1, 1, 1, 0.80), cell.position + (u * 0.96 + Vector2.ONE * 0.02) * cell.size, Vector2(0.0, 0.5))
 		"chip":      # a split pebble: a box with its corners pushed about, flat facets
@@ -1029,6 +1035,12 @@ static func _scatter_mesh(kind: String) -> ArrayMesh:
 	return _litter[kind]
 
 
+## Corner or middle of a side of the square of half size 1, eight of them round it.
+static func _rim(i: int) -> Vector2:
+	var a := i * PI / 4.0
+	return Vector2(signf(snappedf(cos(a), 0.01)), signf(snappedf(sin(a), 0.01)))
+
+
 static func _facet(put: Callable, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var n := (c - a).cross(b - a).normalized()
 	for v: Vector3 in [a, b, c]:
@@ -1075,7 +1087,8 @@ func _add_splashes(count: int) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Splashes"
 	mi.multimesh = mm
-	mi.material_override = _shader_mat("splashes", "splash", {})
+	var nm: String = DRESSED.get(arena_signature(arena), "")
+	mi.material_override = _shader_mat("splashes", "splash", {"tone_tex": _tex(nm + "_tone")} if nm != "" else {})
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-h, -0.5, -h), Vector3(h * 2.0, 2.5, h * 2.0))
 	add_child(mi)

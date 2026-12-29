@@ -328,11 +328,10 @@ def basin():
     alb = LIME * (0.42 + 0.22 * tone[ids])[..., None] * lerp(np.array([0.84, 1.0, 1.02]), np.array([1.02, 1.0, 0.86]), warmth[ids][..., None])
     alb = alb * (0.70 + 0.60 * g1)[..., None] * (0.76 + 0.48 * g2)[..., None]
     alb = lerp(to_lin(srgb("4A4638")) * (0.6 + 0.8 * g3)[..., None], alb, top[..., None])
-    # mosaic: water engineers' greys, verdigris and a few blues; a dark course along each edge, a tessera lost here and there
+    # mosaic: water engineers' greys, verdigris and a few blues; a tessera lost here and there (the dark courses under the rim are drawn by env_basin_core)
     pal = np.array([to_lin(srgb(x)) for x in ("88A096", "6A938A", "3E8280", "2C6876", "B4AC8E", "274A62")])
     pick = r.choice(len(pal), k, p=[0.26, 0.24, 0.20, 0.12, 0.12, 0.06])
-    row = (ids - slabs) // 60
-    pick_at = np.where((row == 1) | (row == 13) | (row == 7), 5, pick[ids])
+    pick_at = pick[ids]
     mt = smooth(0.0012, 0.0042, d)
     lost = smooth(0.80, 0.84, tone)[ids] * smooth(0.52, 0.6, g1)
     mt = mt * (1 - lost)

@@ -16,6 +16,9 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform float loose : hint_range(0.0, 1.0) = 0.0;     // 1: dry leaves on the ground
 uniform float variety = 0.0;                          // width in UV of one of the pictures in a row of which each instance shows one
 uniform float variants = 4.0;
+uniform float shine = 0.0;                            // how much of the sky what lies flat shows when it is wet (moss)
+uniform float wetness = 0.0;
+uniform vec3 wet_sky = vec3(0.0);
 uniform vec3 through = vec3(0.0);                     // sunlight coming through the leaves (linear)
 
 varying mediump vec4 v_fog;
@@ -37,6 +40,10 @@ void vertex() {
 	vec3 cam = INV_VIEW_MATRIX[3].xyz;
 	float behind = clamp(dot(normalize(w - cam), sun_dir) * 0.5 + 0.5, 0.0, 1.0);
 	v_fog = env_air(w, cam);
+	if (shine > 0.0) {      // a drop on every tip: seen as a soft gleam at a low angle, stronger on the far side of the cushion
+		float low = 1.0 - clamp(dot(normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz), normalize(cam - w)), 0.0, 1.0);
+		v_fog.rgb += wet_sky * (shine * wetness * (0.05 + 0.40 * low * low * low) * open_sky);
+	}
 	v_tint = tint * mix(vec3(0.86, 0.98, 0.92), vec3(1.20, 1.06, 0.84), UV2.y) * mix(0.55, 1.10, open_sky) * own;
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_gi = env_ambient(n) * open_sky * mix(COLOR.r, 1.0, 0.25) + shadow_fill * open_sky + bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b

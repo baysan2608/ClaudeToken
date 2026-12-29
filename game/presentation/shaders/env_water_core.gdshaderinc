@@ -28,7 +28,7 @@ uniform float shelf_depth = 0.45;                     // depth of the inner step
 uniform float rain = 0.0;
 uniform float wobble = 0.65;                          // how far the ripples bend what is mirrored and what lies below
 #if ENV_TIER >= 1
-global uniform mat4 push_at;                          // see env_push.gdshaderinc
+global uniform mat4 push_ring;                        // see env_push.gdshaderinc
 global uniform mat4 push_how;
 global uniform float push_clock;
 #endif
@@ -73,12 +73,12 @@ void fragment() {
 	float rd = length(to_in);
 	slope += to_in / max(rd, 0.05) * (sin(rd * 17.0 - t * 6.0) * exp(-rd * 1.15) * 0.085);
 	churn = exp(-rd * 2.2);
-	for (int i = 0; i < 2 * ENV_TIER; i++) {      // struck water: a train of three rings runs out from the place, white water where it was struck
+	for (int i = 0; i < 2 + ENV_TIER; i++) {      // struck water: a train of three rings runs out from the place, white water where it was struck
 		float power = push_how[i].y;
 		if (power > 0.0) {
-			vec2 o = p - push_at[i].xy;
+			vec2 o = p - push_ring[i].xy;
 			float r = length(o);
-			float age = push_clock - push_at[i].w;
+			float age = push_clock - push_ring[i].w;
 			float q = r - 1.25 * age;
 			float amp = power * exp(-0.85 * age) / (0.7 + 0.45 * r);
 			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * 0.42);

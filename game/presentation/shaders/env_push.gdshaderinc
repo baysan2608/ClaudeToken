@@ -1,9 +1,9 @@
 // What the fight does to cloth, leaves and hanging things: the last pushes that WorldForce (presentation/world_force.gd) keeps, for vertex shaders.
 // A push of zero moves nothing: every term is multiplied with its strength. Constants as in WorldForce.
-global uniform mat4 push_at;       // columns: x, z, radius, birth
-global uniform mat4 push_how;      // columns: air, water, -, -
+global uniform mat4 push_at;       // columns: x, z, radius, birth of a push of air (those of water: push_ring, env_water_core)
+global uniform mat4 push_how;      // columns: strength of the push of air, of that of water, -, -
 global uniform float push_clock;   // stands still while a contact is held
-uniform int pushes = 4;            // how many of them this tier looks at, the youngest first
+uniform int pushes = 4;            // how many of them this tier looks at
 
 // xyz: how far something hanging at `w` swings away from the centre, as a damped pendulum (m per unit of strength); w: how hard the air still shakes it.
 // drift: where something lying loose has been carried by now: up and out at once, back over some seconds.
