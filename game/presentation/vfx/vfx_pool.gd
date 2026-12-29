@@ -363,6 +363,8 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 			node.position = at
 			node.set_rise(0.5)
 		"debris":
+			for nm: String in ["wall_pieces", "rock_pieces", "ice_piece"]:
+				VfxMesh.pieces(nm)                # measured once; not when the first wall breaks
 			node.take_rock(at, tiny, Vector3.UP)
 			node.scale = Vector3.ONE * 0.1
 		"lava_wave":
