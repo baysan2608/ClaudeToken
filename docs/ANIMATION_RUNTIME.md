@@ -115,14 +115,16 @@ speeds and collides with thighs, pelvis, back (hair) and floor; contacts have gr
 
 ### Surface
 What `FighterView` tells the shader (`_take_light`, once per frame; a value is written only when it has changed by 0.02, `_tell`).
-* **Light of the place** (`near_light.gd`, one `NearLight` per court): kilns and lamps that hang below 2.8 m and stand within 18 m are summed as power / (d² + 1.5)
+* **Light of the place** (`near_light.gd`, one `NearLight` per court and theme; `still_of(view)` says whether one still holds after a rebuild): kilns and lamps that hang below 2.8 m and stand within 18 m are summed as power / (d² + 1.5)
   into one colour and one direction (`near_color`, `near_dir`), asked for every 6 frames in turn and eased over 0.3 s; the shader lets them flicker with the court's
   own flames. `floor_light` is what the floor throws up from below: `THEMES.bounce`, scaled to 22 % where the floor around lies in the shade (one ray against the
   arena's boxes every 6 frames, a new place each time). `fill` is `THEMES.shadow_fill`. `in_sun`: a second ray, whether the sun reaches the body at all.
   At night `THEMES.bounce` is the fire baked into the Kiln Yard, so the floor's share is worked out from the moon.
 * **Traces** (`FighterView.Traces`, `fv.traces`): `wet_all` (0.55 in the rain, 1 after a water hit or a fall into the pool, dry after 30 s), `wet_line` (m, how high the
   pool reached), `dust` and `dust_side` (the side that lay on the floor), `dust_low` (below the knee, evades add a little). Water washes dust off, a wet floor soaks instead.
-  `snap()` starts every round clean. The simulation knows none of it.
+  Rain soaks in from the shoulders down in runs; what the pool reached is soaked to a wavy line with a darker seam. Dust takes the colour out of the cloth before
+  it adds its own, and sits on threads and ridges.
+  `snap()` starts every round clean. Another court is a fresh start too; another light over the same court (the epilogue) only changes the weather: they dry, or get wet. The simulation knows none of it.
 * `LIT` and `LIT_RIVAL` only hold what is left: sky at grazing angles, and the light from behind that tells a rival from the court from 6 m on.
 * `sweat` follows `rig.fatigue` over 6 s: from dull to a wet brow and shoulders.
 

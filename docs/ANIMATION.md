@@ -98,17 +98,21 @@ Every outfit also has `outfit_<id>_head` (face, ears, eyes; one sculpt, warped a
 * In the glb surfaces are named `skin`, `cloth_main`, `cloth_accent`, `wraps`, `hair` and `eye`. The import merges them per atlas and keeps the
   slot in the vertices; `fighter_surface.gdshaderinc` (closed and `_open`, two-sided) reads it. Its `tint[6]` holds one colour per slot in
   that order (the eye's must stay white). The cloth textures are near white (leather and lips carry their own colour), so a tint is the colour one gets.
-* Each stuff answers light in its own way (`light()`): **skin** with wrapped diffuse light, red the furthest (0.42 / 0.17 / 0.10), two highlights at
+* Each stuff answers light in its own way (`light()`): **skin** with wrapped diffuse light, red the furthest (0.40 / 0.17 / 0.10 on dark skin, 0.25 / 0.16 / 0.12 on pale, where more
+  red draws a pink line along every shadow), two highlights at
   roughness 0.54 dry to 0.42 spent, and red light through ears and fingers from behind; **cloth** with a dull sheen of loose fibres at the edge;
-  **combed hair** with two highlights shifted along the strands (`fighter_post_import.gd`, `CROWN`: where it is combed from); cropped hair is matte.
+  **combed hair** with two highlights shifted along the strands (`fighter_post_import.gd`, `CROWN`: where it is combed from); cropped hair is matte, a net of curls when dark,
+  short strokes down from the crown (`CROPPED`) when grey.
   `FighterView` leaves out the sharper highlight (`second`) at quality 0 and away from the camera.
 * What a place on the body is like is written into the vertices at import: `COLOR.r` slot, `.g/.b` lids or combing direction, `.a` free; `CUSTOM0` place in
-  the fold map and strength; `CUSTOM1` height, front or back, sheen of the skin (brow, nose, lips, shoulders up; cheeks, neck down), thinness.
+  the fold map and strength; `CUSTOM1` height, front or back, sheen of the skin (brow, nose, lips, shoulders up; cheeks, neck down) and thinness, on all
+  else how far to the side a place lies. The skin above 1.60 m is hung on the head alone (`_firm_face`), as the eyeballs are, or the lids slide off them.
 * **Folds**: `fighter_folds.png` has a band for the trunk (shoulder to sash, gathered at armpit and belt), one for what hangs below the belt, one for sleeves.
   `FOLDS` in `fighter_post_import.gd` is the one table of strengths per outfit and garment; what is not in it keeps its sculpted folds alone. After a
   change there or in the script delete `game/.godot/imported/fighter.glb-*`, or Godot keeps the old import.
 * **Detail**: `fighter_detail.png`, normal in r and g, shade in b, roughness in a, all about 0.5, 5 tiles per metre of UV2. Both maps come from
-  `tools/blender/textures.py` (8 s, no bake). 5 texture reads per pixel on cloth with folds, 4 elsewhere (4 before).
+  `tools/blender/textures.py` (8 s, no bake). 5 texture reads per pixel on cloth with folds, 4 elsewhere (4 before), 1 more while a
+  fighter has dust on them.
 * Light of the place, traces of the fight and everything else `FighterView` sets: ANIMATION_RUNTIME.md, "Surface".
 * ORM texture: R = ambient occlusion, G = roughness. AO also darkens direct light a little (`AO_LIGHT_AFFECT`).
 * VRAM compressed (ETC2/ASTC on iOS) with mipmaps, normal maps flagged; 21.5 MB for all eight atlases together (limit 24), 1.7 MB for detail and folds.
