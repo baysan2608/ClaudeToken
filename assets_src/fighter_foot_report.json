@@ -220,32 +220,32 @@
   }
  },
  "evade_l": {
-  "sole_skate_cm": 87.2,
+  "sole_skate_cm": 19.4,
   "contact_runs": 76,
   "worst_run": {
-   "vertex": 345,
+   "vertex": 114,
    "frames": [
-    5,
+    7,
     14
    ]
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 4.67,
-    "ball_cm": 4.67,
+    "ankle_cm": 16.11,
+    "ball_cm": 16.11,
     "runs": [
      [
-      9,
+      7,
       14
      ]
     ]
    },
    "R": {
-    "ankle_cm": 58.77,
-    "ball_cm": 63.27,
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
     "runs": [
      [
-      5,
+      9,
       14
      ]
     ]
@@ -253,32 +253,32 @@
   }
  },
  "evade_r": {
-  "sole_skate_cm": 70.8,
+  "sole_skate_cm": 19.4,
   "contact_runs": 76,
   "worst_run": {
-   "vertex": 283,
+   "vertex": 358,
    "frames": [
-    5,
+    7,
     14
    ]
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 52.81,
-    "ball_cm": 54.92,
+    "ankle_cm": 0.0,
+    "ball_cm": 0.0,
     "runs": [
      [
-      5,
+      9,
       14
      ]
     ]
    },
    "R": {
-    "ankle_cm": 4.67,
-    "ball_cm": 4.67,
+    "ankle_cm": 16.11,
+    "ball_cm": 16.11,
     "runs": [
      [
-      9,
+      7,
       14
      ]
     ]
@@ -286,10 +286,10 @@
   }
  },
  "evade_back": {
-  "sole_skate_cm": 41.61,
-  "contact_runs": 93,
+  "sole_skate_cm": 49.93,
+  "contact_runs": 76,
   "worst_run": {
-   "vertex": 364,
+   "vertex": 358,
    "frames": [
     6,
     14
@@ -307,8 +307,8 @@
     ]
    },
    "R": {
-    "ankle_cm": 30.68,
-    "ball_cm": 32.54,
+    "ankle_cm": 38.66,
+    "ball_cm": 39.59,
     "runs": [
      [
       6,
@@ -319,7 +319,7 @@
   }
  },
  "evade_fwd": {
-  "sole_skate_cm": 40.24,
+  "sole_skate_cm": 37.32,
   "contact_runs": 76,
   "worst_run": {
    "vertex": 306,
@@ -330,8 +330,8 @@
   },
   "planted_bone_variance": {
    "L": {
-    "ankle_cm": 32.32,
-    "ball_cm": 32.32,
+    "ankle_cm": 30.14,
+    "ball_cm": 30.17,
     "runs": [
      [
       6,
@@ -344,7 +344,7 @@
     "ball_cm": 0.0,
     "runs": [
      [
-      12,
+      9,
       14
      ]
     ]

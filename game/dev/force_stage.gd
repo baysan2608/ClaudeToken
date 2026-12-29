@@ -145,7 +145,7 @@ func _cue_clothes() -> Array:
 		it.move = Vector3(1, 0, 0) if n[0] < 60 else Vector3.ZERO
 		g.intents[a.id] = it
 		var at: Vector3 = g.fighters[a.id].global_position
-		shot[1] = at + Vector3(0.9, 1.25, 3.1)
+		shot[1] = at + Vector3(1.0, 1.25, 3.3)
 		shot[2] = at + Vector3(0, 0.85, 0))
 	return shot
 
@@ -156,3 +156,29 @@ func _cue_gust() -> Array:
 	Input.action_press(&"ff_move_up")
 	g.fighters[g.player.id].blow(Vector3(1, 0, 0), 1.0)
 	return [[0.05, 0.15, 0.3, 0.6]]
+
+
+## The rival evades to the side, seen from the front; a second one in the same run goes forward.
+func _cue_evade() -> Array:
+	return await _evade(Vector3(1, 0, 0), Vector3(-1.4, 0, -2.0), Vector3(0.0, 1.2, 3.4))
+
+
+func _cue_lunge() -> Array:
+	return await _evade(Vector3(0, 0, 1), Vector3(-1.0, 0, -4.0), Vector3(0.4, 1.2, 1.4))
+
+
+func _evade(way: Vector3, from: Vector3, eye: Vector3) -> Array:
+	g.player.pos = Vector3(0, 0, 12)
+	var a := g.opponent
+	a.pos = from
+	for i in 40:
+		await physics_frame
+		await process_frame
+	var n := [0]
+	physics_frame.connect(func() -> void:
+		n[0] += 1
+		var it := ActorIntent.new()
+		it.move = way if n[0] < 4 else Vector3.ZERO
+		it.evade_pressed = n[0] == 2
+		g.intents[a.id] = it)
+	return [[0.034, 0.051, 0.067, 0.084, 0.101, 0.134, 0.167, 0.201, 0.234, 0.267, 0.301, 0.401], eye, Vector3(eye.x, 0.75, -2.0 if way.x != 0.0 else -2.4)]

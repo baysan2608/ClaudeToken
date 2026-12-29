@@ -231,10 +231,10 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `strafe_l` | 27 | 0.900 | loop | - | Combat strafe left, guard up, 1.1 m/s, stride 0.99 m per cycle |
 | `strafe_r` | 27 | 0.900 | loop | - | Combat strafe right, 1.1 m/s, stride 0.99 m per cycle |
 | `walk_back` | 27 | 0.900 | loop | - | Backpedal: low, the trunk kept forward over the hips, wide feet that reach back toe first; the lead hand measures the distance. In-place loop for ground speed 1.0 m/s: stride 0.90 m per cycle (two steps of 0.45 m); stance footprints move backwards at exactly 1.0 m/s, so feet do not skate when the root moves at that speed (scale playback by actual_speed / 1.0). Hips are lowered automatically wherever a planted leg would overstretch. |
-| `evade_l` | 14 | 0.467 | once | 0.167 | Under the line to the character's left: off the far leg, hips 25 cm down, the shoulder dipping and one hand low; the far leg crosses in front and lands, the near leg comes out from behind it. contact = the crossing foot lands. |
-| `evade_r` | 14 | 0.467 | once | 0.167 | The same to the character's right. contact = the crossing foot lands. |
-| `evade_back` | 14 | 0.467 | once | 0.200 | A skip back: the hips go first, the front leg trails out ahead and comes in last, hands between him and the blow. contact = the rear foot lands. |
-| `evade_fwd` | 14 | 0.467 | once | 0.200 | Under the attack: a long low lunge off the rear leg, chest over the thigh, the right hand skimming the floor ahead, the left arm streaming back. contact = the front foot lands. |
+| `evade_l` | 14 | 0.467 | once | 0.233 | Under the line to the character's left: the far foot pushes, both are off the ground with the shoulder dipping and one hand low, the near foot lands and stays, the trunk catches up and sinks over it. contact = the near foot lands. |
+| `evade_r` | 14 | 0.467 | once | 0.233 | The same to the character's right. contact = the near foot lands. |
+| `evade_back` | 14 | 0.467 | once | 0.200 | A skip back: off the front foot, the hips first, both feet off the ground, hands between him and the blow; the rear foot lands and stays, the front one comes in last. contact = the rear foot lands. |
+| `evade_fwd` | 14 | 0.467 | once | 0.200 | Under the attack: a long low leap off the rear foot, chest over the thigh, the right hand skimming the floor ahead, the left arm streaming back; the front foot lands and stays. contact = the front foot lands. |
 | `jump` | 9 | 0.300 | once | 0.167 | Crouch, explosive extension, feet leave the ground at contact; ends rising |
 | `fall` | 24 | 0.800 | loop | - | Airborne descent, arms up/out, legs staggered |
 | `land` | 9 | 0.300 | once | 0.067 | Touchdown at contact, knees absorb, rise to ready; feet planted from contact |
@@ -366,7 +366,7 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 * `air_gust` keeps the feet planted and twists the legs up to about 30 degrees against them during the coil; the unwind
   peaks near 30 degrees of body yaw per frame, so it reads as a hard whip. `air_dash`/`earth_lift` start with a fast wrist
   roll (100+ degrees per frame).
-* `evade_*` step against the ground the simulation covers (2.8 m in 0.3 s): seen in place, without the game moving him, the feet slide. Their contact is the
+* `evade_*` step against the ground the drawn body covers (2.64 m in 0.3 s, the start of `FighterView._lag` included; `_TRAVEL` in `fighter_clips.py`: change both together): seen in place, without the game moving him, the feet slide. Their contact is the
   landing foot, that of `jump` the take-off; neither is an impact.
 * Asymmetries: the left foot is always the lead foot in stances; `earth_throw`, `water_whip`, `lightning_release` use the
   right arm, `fire_jab` the left. Only the evades and strafes come as left/right pairs (mirrors).

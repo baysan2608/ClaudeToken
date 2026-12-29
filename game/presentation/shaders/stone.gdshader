@@ -195,8 +195,9 @@ void fragment() {
 		float rim = smoothstep(mix(0.42, 0.52, u_threat), 0.16, nv);
 		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim) * rim * (0.70 + 0.75 * u_threat * u_threat) * expo;
 	}
+	float facing = 0.5 + 0.5 * dot((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, near_dir);
 	em += alb * near_color * (0.90 + 0.05 * sin(TIME * 7.3) + 0.03 * sin(TIME * 13.1 + 1.7) + 0.02 * sin(TIME * 23.7 + 0.4))        // flickers with the fighters and the walls
-		* (0.5 + 0.5 * dot((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, near_dir));
+		* facing * facing * (0.8 - 0.35 * u_rubble);
 	NORMAL = n;
 	ALBEDO = alb;
 	ROUGHNESS = rough;

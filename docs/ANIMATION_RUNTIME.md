@@ -17,6 +17,7 @@ nothing here writes to `ActorState`, and every reaction is additive on top of th
 | 4 | feet | `foot_planter.gd` | FREE / LOCKED / STEP per foot, ground heights from `ArenaMap`. |
 | 5 | body | `hit_reactor.gd`, rig | Pelvis height, start/stop lean, banking, landing, breathing, readiness, exhaustion, hit springs, chest aim, head look. |
 | 6 | legs, cloth | `leg_ik.gd`, `fighter_secondary_motion.gd` | Two-bone IK to the planted feet, pose written back, then sash tails and hair. |
+| 7 | hems | `cloth_swing.gd`, vertex part of `fighter_surface.gdshaderinc` | Skirts, coat tails, aprons, cuffs, the mantle's edge and the wide of the trousers lean against the air and swing on. |
 
 The pass works on 21 local rotations held in plain arrays and touches the skeleton only to read the clip pose and write the result.
 Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer`'s pose.
@@ -26,10 +27,14 @@ Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer
 * **STEP**: when a standing foot is more than 7.5 cm or 24 degrees from where the pose wants it (new stance, turning on the spot,
   knockback, cut into an attack) it steps there with an arc, one foot at a time. This is what replaces sliding.
 * **FREE**: the clip lifts the foot; any leftover offset fades.
-* While a gait runs, the clip does the stepping and locks only absorb small errors. A guard that is shoved back drags its feet.
+* While a gait runs, the clip does the stepping and locks only absorb small errors. A guard that is shoved back by a blow drags its feet.
+* **Catching** (a STEP): when a guard, a wall, a stop or a blow cuts into a run (`braking`: more than 12 m/s² of slowing down in a straight line), no gait carries the feet
+  any more. Each is swung in 0.12 to 0.16 s, 6 to 10 cm high, to where it will stand when the body has come to rest (`run_out`, from speed and slowing down, at most 0.36 m,
+  and 0.50 m from under the hips); the other may go when the first is 60 % through. Behind a guard and in a stop the drawn hips turn at 8 rad/s at most (`_turned`).
+* **Leap** (evades): the clip throws the feet, the planter only holds the one that pushes and locks each where it lands.
 * A foot past an edge deeper than 0.42 m is pulled back onto the ledge; toes droop over an edge, a heel hangs off one.
 * The pelvis follows the lower foot by 62 %, then further only as much as the leg length needs.
-* Off (weight fades in about 0.08 s) while airborne, evading (the evade clips step against the ground that goes by), knocked down or getting up.
+* Off (weight fades in about 0.08 s) while airborne, in the Air dash, knocked down or getting up.
 
 ### Reactions ride on the stance
 Hit, stagger, evade, knockdown and getup clips are authored from the tall idle pose. `StanceReaction` measures the clip against its own
@@ -46,6 +51,11 @@ a clip: `water_whip`, `fire_jab` and their chains).
 Once an attack clip is 80 % through while the sim still holds the fighter in recovery, the body eases into the stance or gait in 0.24 s
 (`_is_settling`), breathing included. Contact is past by then, and a new attack cuts in as usual. A charged gust is held at its wind-up
 (`GUST_WINDUP`) however long the button is down.
+
+### The start of an evade
+The simulation is at full speed in the first tick of an evade. `FighterView._lag` takes that jump in speed out of the drawn place and gives it back within `LAG_S` = 0.13 s
+(`dv * T * u * (1 - u)²`, by simulation ticks and `alpha`, nothing while the world is held). Input, rules, camera and the frames that cannot be hit see nothing of it. The clips are authored
+against this travel: the far foot stands for 0.05 s, both feet are 0.15 to 0.25 m up in the middle, the landing foot is down at 0.20 to 0.23 s and does not move again.
 
 ### Hits
 `HitReactor` holds damped springs for pelvis (position), torso, head and arms (axis-angle). `FighterView._react_to_sim` kicks them
@@ -113,6 +123,12 @@ Own position-based solver instead of `SpringBoneSimulator3D`, whose stiffness an
 and slow motion) and which flings chains on a teleport. Ours is per second, sub-stepped, carries chains through teleports, clamps
 speeds and collides with thighs, pelvis, back (hair) and floor; contacts have grip, so tails settle instead of sliding on the thigh. If bones are added after `setup()`, call `rig.bind_secondary(skel)`.
 
+**Hems.** The import (`fighter_post_import.gd`, `_hems`) takes every garment piece by itself and judges it by where it hangs and what it covers, never by vertex numbers:
+`COLOR.a` = 1 sewn on .. 0 a free hem (skirts, coat tails, aprons from the belt; cuffs of wide sleeves 0.34, the mantle's edge 0.36, trousers 0.16), `COLOR.g, b` = the way outwards there.
+`ClothSwing` keeps two damped springs per fighter (left and right hip: the court's `wind` less the speed of that hip; stiffness 130, damping 9, at most 0.42 m), driven by hits, by
+`gust` events and by whoever calls `FighterView.blow(dir, strength)`; soaked cloth swings by 62 % less. The vertex shader gets `swing_l`, `swing_r` (w: height and clock of the
+flutter), drops what would go inwards, lets the cloth flare as it slides round a leg and keeps the panel's length. The sash hangs in the same air (`secondary.wind`). Nothing moves while the world is held.
+
 ### Surface
 What `FighterView` tells the shader (`_take_light`, once per frame; a value is written only when it has changed by 0.02, `_tell`).
 * **Light of the place** (`near_light.gd`, one `NearLight` per court and theme; `still_of(view)` says whether one still holds after a rebuild): kilns and lamps that hang below 2.8 m and stand within 18 m are summed as power / (d² + 1.5)
@@ -174,6 +190,8 @@ restarts are detected by comparing packed ints (`_key`), so clip selection build
 Call `snap()` after moving a fighter by hand (scenario start, round reset). A jump of more than 25 m/s in one tick is treated as a teleport anyway.
 
 ## Debugging
+* `game/dev/foot_trace.gd` lets two fighters of the computer play and prints how well feet stand, how fast hips turn and how hard an evade starts, with a csv if wanted.
+  (A pose with everything the rig does can only be read in `Skeleton3D.skeleton_updated`.) `tests/anim/test_feet.gd` holds the same as a test, `test_cloth.gd` blows every outfit's hems at the legs.
 * In game: start with `-- --animdebug`. F5 blend space, F6 feet, F7 look, F8 hits, F9 lean, F10 markers (ankle goals: green locked,
   orange stepping, blue in the air; yellow look target), Shift+F10 forces a detail level.
 * Film a take: `game/tests/anim/film.sh <take> <outdir> [fps] [cols] [-- --view=side|front|34|back|low --markers --plain --tails]`.

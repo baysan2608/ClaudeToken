@@ -53,7 +53,7 @@ func _keep(sk: Skeleton3D, rig: FighterAnimRig) -> void:
 func _trace(g: Node, spec: String, secs: float, csv: FileAccess) -> void:
 	var was := {}
 	var n := {"locked": 0, "slid": 0, "floor": 0, "glide": 0, "skate": 0}
-	var acc: Array[float] = []
+	var starts := {}                     # evade -> [greatest acceleration of the hips, farthest the head goes in one picture]
 	var turn: Array[float] = []
 	var worst: Array[Array] = []
 	var t := 0.0
@@ -76,7 +76,7 @@ func _trace(g: Node, spec: String, secs: float, csv: FileAccess) -> void:
 			if pose.is_empty():
 				continue
 			var hips: Transform3D = pose[0]
-			var now := {"tick": g.world.tick, "root": fv.global_position, "hips": hips.origin, "yaw": atan2(hips.basis.z.x, hips.basis.z.z), "v": Vector3.INF, "feet": []}
+			var now := {"tick": g.world.tick, "root": fv.global_position, "hips": hips.origin, "head": pose[1].origin, "yaw": atan2(hips.basis.z.x, hips.basis.z.z), "v": Vector3.INF, "feet": []}
 			for i in 2:
 				var ankle: Vector3 = pose[2 + i * 2].origin
 				var ball: Vector3 = pose[3 + i * 2].origin
@@ -105,13 +105,17 @@ func _trace(g: Node, spec: String, secs: float, csv: FileAccess) -> void:
 							n.skate += int(v > STILL and evading)
 					now.v = (now.hips - w.hips) * 60.0
 					turn.append(absf(wrapf(now.yaw - w.yaw, -PI, PI)) * 60.0)
-					if evading and a.action.total < 0.05 and w.v != Vector3.INF:
-						acc.append(((now.v - w.v) as Vector3).length() * 60.0)
+					if evading and a.action.total < 0.1 and w.v != Vector3.INF:
+						var k: Array = starts.get(a.action.get_instance_id(), [0.0, 0.0])
+						starts[a.action.get_instance_id()] = [maxf(k[0], ((now.v - w.v) as Vector3).length() * 60.0), maxf(k[1], now.head.distance_to(w.head))]
 			was[a.id] = now if w.is_empty() or w.tick != g.world.tick else w
+	var acc := starts.values().map(func(x: Array) -> float: return x[0])
+	var far := starts.values().map(func(x: Array) -> float: return x[1])
 	acc.sort()
+	far.sort()
 	turn.sort()
 	worst.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
-	print("[feet] %s, %.0f s: a locked foot stands in %.2f %% of %d pictures; a sole on the floor in %.2f %% of %d (%d of the others in evades); hips turn %.1f rad/s in the worst 1 %%; an evade starts with %.0f m/s2 (median of its first pictures)" % [
+	print("[feet] %s, %.0f s: a locked foot stands in %.2f %% of %d pictures; a sole on the floor in %.2f %% of %d (%d of the others in evades); hips turn %.1f rad/s in the worst 1 %%; an evade starts with %.0f m/s2 at the hips and %.2f m in one picture at the head (median of %d)" % [
 		spec, secs, 100.0 - 100.0 * n.slid / maxi(n.locked, 1), n.locked, 100.0 - 100.0 * n.glide / maxi(n.floor, 1), n.floor, n.skate,
-		turn[int(turn.size() * 0.99)] if not turn.is_empty() else 0.0, acc[acc.size() / 2] if not acc.is_empty() else 0.0])
+		turn[int(turn.size() * 0.99)] if not turn.is_empty() else 0.0, acc[acc.size() / 2] if not acc.is_empty() else 0.0, far[far.size() / 2] if not far.is_empty() else 0.0, acc.size()])
 	print("       fastest locked feet: ", ", ".join(worst.slice(0, 5).map(func(x: Array) -> String: return "%.1f m/s at %s" % x)))
