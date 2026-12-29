@@ -9,6 +9,8 @@ How the three arenas (the Quarter Court, `lab`; the rain cistern, `cistern`; the
 |---|---|
 | Runtime view | `game/presentation/arena_view.gd` (`ArenaView`) |
 | Shaders | `game/presentation/shaders/env_*.gdshader`, shared code in `env_common` / `env_sky_common.gdshaderinc` |
+| What the fight does to the court | `game/presentation/world_force.gd` (`WorldForce`), `env_push.gdshaderinc` |
+| What lies about | `game/assets/environment/court_<id>_scatter.tres`, laid out by `tools/blender_env/scatter.py` |
 | Dressed meshes | `game/assets/environment/court_lab.glb`, `court_cistern.glb`, `court_kiln.glb` |
 | Textures | `game/assets/textures/*.png` |
 | Texture generator | `tools/textures/` (numpy) |
@@ -28,7 +30,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (the glb: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -44,6 +46,9 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Relief (normal maps) | metal only | metal only | walls, floor, metal |
 | Large-scale wear on walls (streaks, moss, tone) | no | yes | yes |
 | Highlights on stone | no | no | yes |
+| Grass, moss, leaves, chips, shards | half of each | all | all |
+| Pushes felt at once by cloth and leaves / rings on the pool (and one more that is letting go) | 2 / 0 | 3 / 2 | 3 / 3 |
+| Edge and relief of the floor inlay, sky in its bronze | no | no | yes |
 | Embers over the braziers | no | yes | yes |
 | Lamp reflections on wet paving (storm) | no | yes | yes |
 | Leaves / rain streaks / dust motes | no / no / no | yes / half / no | yes / yes / yes |
@@ -126,7 +131,7 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
 nice -n 10 python tools/blender_env/build_vista.py      # backdrop, all themes; --resume continues, --composite regrades, names pick themes
 tools/blender_env/build_court.sh lab                    # or cistern, kiln: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
-                                                        # --maps-only repeats the maps from the last bake
+                                                        # --maps-only repeats the maps and lays the litter out again from the last bake
 python tools/blender_env/build_inlay.py build/scratch/arena_cistern.json    # floor inlay only, 30 s
 python tools/blender_env/check_fit.py cistern           # mesh against collision (6 cm), shadow stand-ins against the mesh, banners; needs bpy; default lab
 python tools/textures/build_grades.py                   # the colour table of each light, one second
@@ -141,7 +146,8 @@ Look at the result without the game around it:
 tools/scripts/godot.sh --render --resolution 1280x592 -s $PWD/tools/blender_env/preview_court.gd -- <outdir> [theme] [quality] [views] [lab|cistern|kiln]
 ```
 
-It saves one still per camera and prints draw calls, primitives, texture memory and build times.
+It saves one still per camera and prints draw calls, primitives, texture memory and build times. `force_strip.gd` beside it films what a push does
+(a gust before a banner, a stone into the pool): `... --fixed-fps 60 -s $PWD/tools/blender_env/force_strip.gd -- <outdir> gust|cyclone|stone|leaves|still`.
 
 `court_*.glb.import` turn mesh LODs, shadow meshes and lightmap UVs off. Keep it that way: automatic LODs open cracks
 in the masonry, and the shadow casters are a separate low-poly mesh.
@@ -150,7 +156,11 @@ in the masonry, and the shadow casters are a separate low-poly mesh.
 
 **Textures.** Two per set at 1024 px (512 px for small parts): `<set>_color` (albedo; alpha = cavity shading) and `<set>_detail` (normal xy,
 roughness, and per-stone id or metal). UVs are in metres, so texel density is constant. A shared grunge map adds large-scale variation, rain
-streaks and moss so tiling does not show. VRAM-compressed with mipmaps, ASTC 4x4 on iOS.
+streaks and moss so tiling does not show. What keeps the stone from looking painted (`stone_sets.py`): arrises broken at three sizes (`chips`, `ragged`), bedding that shows as
+ledges (`ledges`), split faces that lie tilted (`split_face`), joints filled to different depths, some nearly shut, and crust and lichen with hard edges (`weather`); pits are rare and stand
+together. `to_mean` keeps the mean colour of every sheet as it was when the light was tuned: keep it, or the tints in `LOOKS` and the readability of the fighters go with it.
+`basin_color` is an atlas for 2 x 2 m: limestone slabs under silt in the upper three quarters, mosaic for the border in the last one; `env_basin_core` picks by the piece's tone
+(`COLOR.a` below 0.35 is the bed), repeats each part on its own, shifts every course sideways, and draws the two dark rows under the rim of the pool. VRAM-compressed with mipmaps, ASTC 4x4 on iOS.
 
 **Maps of one court.** Four textures belong to one arena and are only loaded with it: `<court>_light` (sky, bounce, lamps, damp),
 `<court>_tone` (wear, dust, moss and stains as one colour multiplier; alpha = where rain stands first), `<court>_inlay`, and `<court>_walls`: the
@@ -162,6 +172,25 @@ lamps show in the water for one texture read. The cistern adds 11.3 MB of compre
 turns it into crisp edges close up; in the mip-maps the distances average out, so thin lines fade instead of breaking into
 dashes. Paving joints, cracks and stone tones also sink into one calm tone from about 4 m to 14 m (`calm`). The paving is greyer
 than the walls and its joints are pale mortar, not dark gaps, so fighters stand out.
+
+The bronze is brown and a little green, and bright only where feet keep it so: the shader takes the tone map, which is lighter there, for the wear. At quality 2 every piece leans over
+its edge (the gradient of the same distance map), the relief of the paving goes on in the basalt, and bronze round a disc (`marks`: where they lie) or the ring is brushed along its line, so it is bright in two places of the circle and brown between them.
+Basalt has the broken face of the paving's stone (its joints stop at the edge), the dirt, ash and wear of the tone map lie on every piece, and `bite` chips the outlines by up to a centimetre where the stone beside them is chipped. `ash` says how thickly pale dust covers the dark stone (0.80 in the Kiln Yard). Element signs and star are held at `sign_light` = 0.62 of the pale stone, so nobody takes them for something lit.
+
+**What lies about.** `scatter.py` draws positions from density maps over the floor (foot of walls and covers, kerbs, corners, wet places; clay where pots stand) and takes the light of each instance from the
+floor's own bake; `ArenaView._build_scatter` adds mesh and material. Inside the ring lie only single leaves and chips up to 4 cm, never anything that could pass for a stone to throw. 3 to 4 draws,
+10k to 12k triangles, and one 512 px sheet (`scatter`). `tests/vfx/run_court_tests.gd` holds all of that. The tone maps carry the rest: dirt at the foot of everything, sand in the corners, moss at the cistern's walls, ash at the foot of the Kiln Yard's.
+`HEAPS` in `scatter.py` says what lies together: moss grows in cushions along the thing it touches, never alone on an open slab or in standing water; in the Kiln Yard flakes, shards and part of the chips lie in heaps, two in every corner, the
+rest by kiln mouths and shelves, the largest on a mound of ash.
+
+**Rain on the floor.** The alpha of the tone map says where water stands first: `env_ground_core` floods what lies above 0.565, about a quarter of the paving, helped by the joints and the low stones of the colour map, and draws a darker damp rim
+round it. That film mirrors the wall as a dark band, broken cloud above it (a few sines, no read) and every lamp as a streak. The rings of `env_splash` read the same alpha, a corner at a time: clear on standing water, faint on wet stone.
+
+**The court answers.** `WorldForce.push(position, air, water, radius)` remembers the last pushes and hands them to the shaders as the global parameters `push_at` (air), `push_ring` (water), `push_how`
+(mat4, a push a column: Godot has no global arrays) and `push_clock`. Air and water have columns of their own, so wading never costs a gust its place. A push keeps its column until it is over; one column is always
+free or fading: the push that still moves least lets go over `FADE` = 0.4 s when the others are taken, so no leaf ever jumps back (`tests/vfx/run_court_tests.gd` measures the largest step in one picture). They are sent only when something changes. `FxDirector` reports gusts, updrafts, flares, falling walls, heavy impacts and everything that breaks
+the water, and moves the clock on; it stands still while a contact is held. Cloth and leaves swing away as a damped pendulum, loose leaves are carried off and come back, the pool gets a train of rings and white water
+where it was struck. A push of nothing changes nothing. Presentation only. The lanterns on ropes do not swing: cage, rope and glass are parts of different merged meshes.
 
 The compass star is the exception: the floor shader computes its outline (`star4`), because 1.7 cm texels cannot hold such points.
 
@@ -255,8 +284,8 @@ Opaque surfaces are drawn near to far by `render_priority`: court, floor, basins
 is shaded.
 
 **Storm.** Wet stone darkens and takes a sheen; joints darken half as much as stones, and the paving is lighter and calmer than in the sun
-(`WET_PAVING`: joints fade from 2.5 m instead of 4 m), so dark clothes stay the darkest large shapes. standing water collects where `<court>_tone` alpha is high, rain is one MultiMesh of 620 streaks moved in the
-vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 1900 spots on every level of the paving) shows rings in the film of water and drops thrown up for a
+(`WET_PAVING`: joints fade over 5 to 12 m, by half), so dark clothes stay the darkest large shapes. Standing water collects where `<court>_tone` alpha is high, in the joints and on low slabs first; it ends in a crisp line with a dark damp rim. Rain is one MultiMesh of 620 streaks moved in the
+vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 950 spots on every level of the paving) shows rings in the film of water and, for one in three, a short crown with five droplets, for a
 fifth of a second each, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
 a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
 
@@ -272,7 +301,7 @@ itself on Linux (give the variable another value to undo that). Apple GPUs do no
 no device has. `capture.sh`, `duel_stills.gd` and `preview_court.gd` draw four on it. `--msaa=0|2|4` sets the number by hand, in the game too.
 Cost of being honest (two stills with `duel_stills.gd`, start included, a machine others were using): 35 s with the optimiser and two samples, 36 s without it, 48 s with four samples.
 
-**Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
+**Water.** Clear water over the real bed of the basin. Foam only where water falls in or was struck; elsewhere the surface meets the stone in a thin dark line, and the kerb is wet for a hand's breadth (`basin_rect` in `env_surface_core`). The mirror is computed from the courtyard box: a reflected ray hits
 either a wall (`<court>_walls`) or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on
 the basin floor instead. Glitter comes from ripple facets that lean towards the sun, grouped by a slow swell: a
 stylisation, since a true mirror shows the sun only when looking west.
