@@ -215,3 +215,23 @@ L* is lightness, 0 to 100, measured in stills by the game's own camera (1280 x 5
 Rivals against the ground with the new light (`duel_stills.gd --read`, L* apart on average / at the worst of six places / least share of the body that is 12 L* clear): Mason 17 / 9 / 61 %,
 Tide 19 / 9 / 50 %, Ember 25 / 16 / 70 %, Vane 28 / 13 / 83 %, Warden 18 / 10 / 66 % (Tide and Warden measured before L9 to L11). The player in the rival's place: dusk 12 / 0 / 57 %
 (at the 0 the hue is 9 apart), night 14 / 5 / 59 % (with the light before L1: 9 / 1 / 57 %); light wraps over dark cloth average out to the paving there.
+
+## Court
+
+Same stills as under Light, the same frozen frame before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
+
+| # | Observed | Change | Result |
+|---|---|---|---|
+| C1 | Stone looked painted: even joints, soft marks, every slab the same | arrises broken at three sizes, bedding ledges, tilted split faces, joints of different depth, crust with hard edges; the mean colour of each sheet kept | paving in the lab at dusk, L* mean and spread: 65.8 / 5.7 to 66.5 / 6.3 at 6 to 9 m, 61.8 / 2.4 to 62.8 / 3.2 at 12 to 18 m (before the last darkening of C8) |
+| C2 | Floor signs looked printed, bronze like yellow paint | brown bronze, bright only where feet keep it so; an edge and a relief at tier 2; pale signs at 0.62 of the stone | seen in stills; glare of the wet bronze halved after a first try |
+| C3 | Nobody had used the place | grass, moss, leaves, chips, shards by the walls and covers; dirt, sand and polished ways in the tone maps; nothing over 4 cm inside the ring | 4 more draws and 5,000 to 10,300 more triangles a court |
+| C4 | Storm: one even shine, 1,900 equal splashes | water in joints and low slabs first, with a crisp line; 950 splashes, one in three with a crown | paving in the rain keeps half its joints at range (`calm` 0.50 from 5 m) |
+| C5 | A gust passed a banner and nothing moved | `WorldForce`: cloth, leaves and the pool answer gusts, updrafts, flares, falling walls, heavy blows and splashes | film strips of a gust and of a stone thrown into the pool; no draw added |
+| C6 | The pool was a bright blue bath with a white rim | limestone bed under silt, mosaic only at the border; foam only where water falls or was struck; wet kerb | seen in stills by day, dusk and night |
+| C7 | Ember melted into the washed wall behind the west apron | limewash a small step darker | worst place 14 before, 15 after |
+| C8 | Mason's worst place fell from 9 to 8 | tone maps of the paving a step darker, less pale wear | 9 again |
+| C9 | The Warden's navy clothes sank into the cistern's wall in the rain: share clear 62 % (64 before) | the wall's stone a step lighter there; paving (`lift` 1.14, less dirt) made no difference and was put back | 64 % |
+
+Rivals after the change (average / worst of six places / least share 12 L* clear): Mason 17 / 9 / 61 %, Tide 19 / 10 / 50 %, Ember 25 / 15 / 70 %, Vane 29 / 16 / 88 %, Warden 18 / 10 / 64 %. The player in the
+rival's place: dusk 12 / 1 / 57 %, night 15 / 6 / 58 %. The measure itself wanders from run to run by up to 3 at the worst place and 4 % of the share (flames, rain): the old court gave Ember 25 / 17 / 71 % and
+25 / 14 / 67 % on the same day, and the Warden 18 / 10 / 64 % where the table under Light has 66 %. Mason, Tide and Vane were measured before the last small steps on the pool's ripples and the chips.

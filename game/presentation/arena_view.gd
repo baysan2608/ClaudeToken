@@ -127,7 +127,8 @@ const LOOKS := {
 	"court_lab": {"paving": ["flagstone", {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.340, 0.320, 0.296)}],
 		"@dressed": {"tint": Color(0.770, 0.765, 0.750)}, "wall_color": Vector3(0.66, 0.595, 0.48), "water_color": Vector3(1.04, 1.0, 0.84), "floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
 	"court_cistern": {
-		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
+		"stone": {"tide": 1.02}, "@ashlar": {"tint": Color(0.99, 0.985, 0.965)},      # rain darkens it: a step up, or dark clothes sink into the wall
+		"basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
 	"court_kiln": {
 		"paving": ["yard", {"tint": Color(0.84, 0.865, 0.875), "mean_color": Vector3(0.317, 0.271, 0.234), "calm": 0.70, "calm_span": Vector2(3.0, 12.0)}],
@@ -136,7 +137,7 @@ const LOOKS := {
 		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
 		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
-		"@limewash": {"tint": Color(0.60, 0.62, 0.68)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
+		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
 		"@cover_wood": {"tint": Color(0.52, 0.50, 0.50)}, "@cover_soot": {"tint": Color(0.36, 0.35, 0.36)},
 		"@plate": {"tint": Color(0.56, 0.55, 0.56), "sheen": 0.18, "rough_min": 0.74}, "foliage": {"tint": Color(0.52, 0.56, 0.62)}},
@@ -944,7 +945,10 @@ func _build_scatter(nm: String) -> void:
 			p.merge(look[1])
 			mi.material_override = _shader_mat("scatter_" + kind, "foliage", p)
 		else:
-			mi.material_override = _surface(look[0])
+			var of: String = look[0]
+			if of == "paving" and (_look.get("paving", [""]) as Array)[0] == "yard":      # chips of the floor they lie on
+				of = "yardtop"
+			mi.material_override = _surface(of)
 		mi.custom_aabb = AABB(Vector3(-h, -0.5, -h), Vector3(h * 2.0, 2.5, h * 2.0))
 		all.add_child(mi)
 		_scatter.append(mi)

@@ -26,7 +26,7 @@ uniform float turbidity = 1.5;                        // opacity per metre of wa
 uniform float water_depth = 0.25;
 uniform float shelf_depth = 0.45;                     // depth of the inner step, as a share of water_depth
 uniform float rain = 0.0;
-uniform float wobble = 0.55;                          // how far the ripples bend what is mirrored and what lies below
+uniform float wobble = 0.65;                          // how far the ripples bend what is mirrored and what lies below
 #if ENV_TIER >= 1
 global uniform mat4 push_at;                          // see env_push.gdshaderinc
 global uniform mat4 push_how;

@@ -42,7 +42,7 @@ def lay(name, A, light, valid, height, foot, kerb, wear, big, damp, sources=()):
         "weed": np.exp(-foot / 0.060) * (0.05 + patch ** 2 + 2.5 * corner) * (1 - wear) * ~ring,
         "moss": (np.exp(-foot / 0.09) * (0.3 + patch) + 0.9 * np.exp(-kerb / 0.09) * (0.2 + patch) + 1.5 * corner * np.exp(-foot / 0.2)) * (0.15 + damp) * (1 - 0.9 * wear) * ~ring,
         "leaf": np.exp(-foot / 0.45) * (0.3 + 0.7 * patch + 2.0 * corner) + 0.011 * (1 - 0.6 * wear),
-        "flake": np.exp(-foot / 0.55) * (0.3 + 0.7 * patch + 1.6 * corner) + 0.020 * (0.4 + patch),
+        "flake": np.exp(-foot / 0.55) * (0.3 + 0.7 * patch + 1.6 * corner) + 0.010 * (0.4 + patch),
         "chip": np.exp(-foot / 0.24) * (0.3 + patch + 1.2 * corner) + 0.008,
         "shard": np.exp(-foot / 0.30) * (0.05 + 0.5 * corner) * ~ring,
         "spill": np.zeros_like(foot)}

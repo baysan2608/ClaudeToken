@@ -79,7 +79,7 @@ def scatter():
         else:
             n = r.integers(6, 9); t = np.sort(r.uniform(0, 2 * np.pi, n)); q = e * r.uniform(0.24, 0.42, n)
             pts = np.stack([x + np.cos(t) * q, y + np.sin(t) * q * 0.8], -1)
-            c = np.array([(34, 31, 30), (52, 46, 43), (150, 144, 136)][i - 1], float)
+            c = np.array([(60, 55, 51), (78, 69, 62), (150, 144, 136)][i - 1], float)
             s.poly([tuple(p) for p in pts], c)
             s.poly([tuple(p) for p in pts[:4]] + [(x, y)], c * 1.35)
     c, a = np.asarray(s.col, float) / 255, np.asarray(s.al, float) / 255
