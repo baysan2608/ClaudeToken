@@ -8,14 +8,44 @@ surveyors and water engineers, not monks: dry-laid limestone and dark basalt, st
 canvas awnings. No temples, dragons, pagoda roofs, animal totems or national/tribal costume cues; nothing that recalls an existing franchise.
 
 ## Look
-- **Restrained stylised realism.** Real material response (roughness, normal, AO, wear) on simplified, confident shapes. Detail is
-  concentrated at eye level and at edges; large surfaces stay calm so fighters and hazards read instantly.
-- **Light:** low warm sun (about 25-35 degrees), cool sky fill, long soft shadows, thin haze that separates foreground, court and distance.
-  Bright side / shadow side is visible on every fighter. Blacks are never crushed: shadowed walls keep texture.
-- **Palette:** limestone `#B9A88C`, basalt `#3D3F44`, bronze `#7A6A45` with verdigris `#5F8A7C`, canvas `#D8CDB4`, indigo `#2A3450`,
-  madder `#8C3B2A`. Saturated colour is reserved for the elements.
-- **Element accents:** earth `#C08A4A` ochre, water `#4FA3C7` clear blue, fire `#F0742B` orange (lightning `#BFD4FF`), air `#BFD9CC` pale sage.
-- **Value hierarchy in combat:** 1 hazards and telegraphs, 2 fighters, 3 interactable matter, 4 arena, 5 backdrop.
+
+**Believable, not busy.** Every picture must pass for a film still of a real place in real light, and a rival must still be found at a glance. Realism comes from four things, in this order: light, material, detail, motion. Noise is not realism: if an even speckle, blotch or stain appears where nothing caused it, it is wrong. Everything stays original and made by scripts in this repository.
+
+**Light**
+- One sun (or moon) and one sky, clearly different in colour: warm where the sun reaches, cool where it does not. At dusk sunlit paving lies at about L* 55 to 62 and shaded paving at 29 to 36; the brightest 5 % of the picture starts at L* 74 or higher; no more than about two thirds of the pixels are warm. Morning is the exposure reference.
+- Blacks are never crushed: shaded cloth lies at most 25 L* under its lit side, and shadowed walls keep texture.
+- Whoever stands in a place is lit by that place: bounce from the floor, fire from a kiln mouth, lamps in the storm fall on people and loose stones as they do on walls.
+- Fire falls off. In the Kiln Yard a pool of firelight fades into blue moonlight within 5 to 6 m; an evenly lit night floor is wrong.
+- The finished picture goes through one mild colour table per light (saturated colours get denser, not brighter). No other filter, no vignette, no grain, no lens dirt.
+- Depth of field only in staged shots (entrance, knockout, win), never while anybody can act.
+
+**Material: each answers light in its own way, at 1 m and at 10 m**
+- Skin: soft warm shadow edge, a broken sheen on forehead, nose and shoulders, duller on cheeks. Never oily when dry, never plastic.
+- Cloth: a dull edge sheen and folds that a cause explains (belt, armpit, twist). No flat panel larger than a hand on a fighter within 5 m. No mottling on light dyes.
+- Hair: strands and a moving highlight; no closed cap edge in the face shot.
+- Stone: broken, not drawn. Joints differ in width, depth and fill, some nearly vanish; no even dark outline; chips and ledges are crisp. Pits are rare and clustered. Limestone must not read as granite or terrazzo.
+- Bronze: metal, polished where hands and feet go, brown and slightly green elsewhere. It may glint; it may not glare white.
+- Water: dark, clear and moving for a reason; foam only where it falls or was just struck; stone beside it is wet.
+- Whatever happens leaves a trace: rain wets clothes, floors dust them, fire soots them, a broken wall leaves rubble.
+
+**Detail** sits at eye level, at edges and at the foot of walls. Inside the ring the floor stays calm: over any 1 m patch of sunlit paving at 6 to 18 m the lightness spread grows by no more than 2 L* over the old floor. Small litter in the ring never exceeds what could not be mistaken for a stone to lift.
+
+**Motion** Nothing starts, stops, breaks or disappears within one picture unless it was struck. Cloth and hair arrive late, matter falls, rolls and comes to rest, feet that carry weight do not slide, the court answers a blast.
+
+**Simplified on purpose**
+- Shapes and proportions stay clear and slightly heroic; silhouettes and palettes stay separate per rival, and saturated colour stays reserved for the elements.
+- Distance is a calm backdrop in one or two values, paler than the court.
+- Telegraphs, warnings and the target frame are signs, not matter, and may look like it.
+- The far side of the court has less contrast than the near side, so that people win.
+- No blood, no wounds, no close-up pores: what cannot be seen at 60 pixels of face height is not made.
+
+**Palette:** limestone `#B9A88C`, basalt `#3D3F44`, bronze `#7A6A45` with verdigris `#5F8A7C`, canvas `#D8CDB4`, indigo `#2A3450`, madder `#8C3B2A`. Element accents: earth `#C08A4A`, water `#4FA3C7`, fire `#F0742B` (lightning `#BFD4FF`), air `#BFD9CC`.
+
+**Value order in combat:** 1 hazards and telegraphs, 2 fighters, 3 matter to use, 4 arena, 5 backdrop. The rule "A rival must be found at a glance" below stands unchanged and overrules everything here.
+
+**How it is judged:** the same moment before and after, by the game's own camera at phone size first and close up second. A change that is only better close up is not worth its cost.
+
+**Budget:** draw calls, primitives and the 160 MB texture total stay as in the table below. The character share rises from 24 to 28 MB, for a second body and a detail map.
 
 ## Characters
 Adult athletes, about 7.5 heads, clear martial silhouette from 12 m away on a phone. Layered practical clothing: asymmetric wrap jacket,

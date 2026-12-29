@@ -1,0 +1,71 @@
+# Realism review, 29 December
+
+The owner asked for smooth motion, realistic pictures and places, physics and a beautiful interface. Five specialists judged films, large stills and
+interface pictures of the five duels, tried their strongest ideas as before/after pictures, and a director checked the claims and made this plan. Workflow:
+`tools/workflows/realism_review.js`. The rules that came out of it are the section *Look* of `docs/ART_DIRECTION.md`.
+
+The game is well built underneath: camera, timing, layout, faces and the wet storm floor are already good, but in the first seconds it still looks painted rather than real. The main reasons are dusk light that is too dim and too orange, skin and cloth that all look like the same matte clay, stone drawn like tiles with dark outlines, and matter that vanishes instead of breaking. The trial pictures show that most of this can be fixed with light, materials and motion inside the current engine and, if our estimates hold, within the frame budget. The plan is six pieces of work in three rounds: light and skin first, then the courts and the physics of stone, cloth and feet, then women's bodies with proper garments, and the interface as real stone, bronze and living elements. Nothing here has been measured on a real iPhone or iPad, so frame rate, heat and 120 Hz still wait for your first session with a device.
+
+## Scores (10 = the most realistic premium phone games)
+
+| Area | Score | What gives it away |
+|---|---|---|
+| people | 4.5 | What gives them away first is the surface. Skin is matte terracotta (one roughness of about 0.9 everywhere), and the player's jacket back, on screen in almost every fight frame, is a flat panel of one blue with no folds, so everyone reads as a painted action figure. Next come hair and beards as moulded caps with a cut edge, fighters who stay clean and dry in rain, in the pool and after a fall, two women on the men's body, and shaded clothes that go black where the court beside them glows with bounced light. The sculpts, eyes and poses under this are good enough that most of the gain is in the shader, about 2 MB of texture and a few new garment and body sculpts, not a new character pipeline. |
+| place | 5.5 | What gives it away first is the stone: every slab and block has a soft, watercolour face inside an even dark outline, so floor and walls read as painted game tiles at every distance, and the element discs and bronze lines on them read as decals on a sports floor. Second, nobody has ever used these places: no weed, leaf, chip, sand drift or dirty corner in the Quarter Court, every edge is ruler-straight, trees are lumpy clay crowns and the town behind the wall is blank boxes with identical holes. Layout, light direction, sky, distant mesas and wet reflections are already good, and the trial shows that the stone and the dirt can be fixed for four draw calls, 10k primitives, 1.3 MB and no extra texture reads in the stone shaders. |
+| image | 5.5 | What gives it away first is the exposure at dusk. Sunlit stone sits at mid grey (paving L* 49 to 59, pale pillars L* 49 to 56), the brightest 5 % of the picture only starts at L* 66, and 79 % of all pixels are warm, so it reads as a painted sepia plate and not as low sun with cool shade. Second, the people are not in the same light as the place: Ember stands between two kiln fires with a grey-violet face (L* 25), and the Warden stands dry in pouring rain. Third, nothing behaves like a lens: portraits are sharp from nose to horizon, and an iPhone 12 to 14 starts at 85 % resolution with no anti-aliasing. All of this can be fixed inside the Mobile renderer without new assets. |
+| motion | 6 | The first thing that gives it away is that matter does not behave like matter once force arrives: a 120 kg guard wall is gone between two pictures and leaves two boulders and a little gravel that shrinks away. Clothes hang like painted wood in a full run, and banners, leaves, lanterns and the pool surface never notice a blast. The timing underneath is sound (every picture is interpolated, hit-stop is clean, the camera is calm), so what is not smooth is specific: an evade throws the body from rest to 21 m/s in one picture and then skates 2.6 m in a frozen lunge, and feet slide when a guard cuts into a run. |
+| interface | 6 | What gives it away first is that every surface is flat colour: panels and buttons are two-stop gradients with a 1 px gold line, gauges are plain strips on grey boxes, icons are white clip-art, and the rivals are blue or ochre vector busts beside lit 3D people. Next, sentences are set in the engine's stock sans-serif next to an original display face, so every menu reads like a dark web page, and menus change by hard cuts: a page swaps, a menu closes and ten touch dials appear, each within one frame. Under that the layout, hierarchy, safe areas and text sizes are solid, so this needs a pass on material, type and motion, not a redesign. |
+
+## Keep
+
+- The sculpted men's faces and the eyes: lids, gaze, blink and a separate face per rival (stills/duel_mason_3.0_rival_face.jpg). In the tests they hold up at 0.85 m as soon as the skin shading is right.
+- The structure of the fighter: one merged mesh per outfit, one material slot per vertex, 4 to 6 draw calls, a cheap shadow stand-in and tints per slot. All the surface proposals below fit into it.
+- Silhouette and clothing design with bandage wraps, sash knots and planted feet. Each rival is recognisable at 12 m, and the wraps are already the most believable material on them.
+- Composition and depth: court, wall, buildings, misty mesas and streaked clouds stay separate value bands, with the long shadow of the west tower across the ring. See rl/stills/duel_mason_3.0_game.jpg and rl/proof_court/lab_dusk_vista_w_before.jpg.
+- Mirror images in the water and warm lamp streaks on the storm paving for one texture read each, and the see-through bronze grate over lit water. See rl/stills/duel_warden_7.0_rival.jpg and rl/proof_court/lab_dusk_poolside_before.jpg.
+- The dressing of the Kiln Yard (barred fires, pot racks, split wood, tools, lanterns) and the snapped columns of the Cistern: these are the objects that already look like real things. See rl/stills/duel_ember_3.0_player_side.jpg and rl/proof_court/now_cistern_dusk_column.jpg.
+- Storm paving in the cistern: broken warm lamp streaks in a grey film of water (warden/frame_006.jpg). This is the most photographic surface in the game. Do not flatten it with a new grade.
+- The morning light. Warm sun against blue shade is already separated, with highlights up to L* 85 to 90 (vane/frame_020.jpg). It is the exposure reference for dusk.
+- Baked sky, bounce and lamp channels tinted per theme, the haze measured from the court that keeps wall and backdrop in two value bands, and the dark spots under the feet. They give occlusion and depth almost for free, and the Mobile renderer has no SSAO to replace them.
+- Picture-to-picture smoothness. In 60 s duels traced at 60 and 120 Hz the camera yaw jitters by 0.11 deg/s rms from frame to frame, yaw acceleration stays at or below 550 deg/s2 and position acceleration p99 is 29-65 m/s2. In hit-stop every bone and root stands at 0.0 m/s and resumes without a pop (game.gd:1240-1290, game_activity.gd:541-556). Any new view layer must keep reading the interpolated state and the held clock.
+- Loose stones: they tumble, roll without slipping, settle on a real face, bed into the floor and sleep with a contact shadow (presentation/vfx/stone_view.gd). See frames 28-36 of build/scratch/rl/mason and duel_ember_7.0_player_side.jpg.
+- Feet in stances, guards and gaits: the stiller foot moves 0.00-0.04 m/s (median) in stance_earth, guard_mason, guard_ember, strafe and walk_back. The per-rival guards that were merged today are clean in this respect.
+- The struck medals and the way the result card plays in (rows count up, the medal lands, buttons go live late): ui_phone/phone_result.png, match_art.gd Medal, result_card.gd advance(). They are the only objects in the interface that already look like real metal; the rest should be raised to them.
+- The title over a live filmed duel, with the wide Quarter Court wordmark and one clear bronze action: ui_phone/phone_title.png, ui_ipad11/ipad11_title.png.
+- The layout logic: sizes in millimetres, safe areas and thumb arc, the same page readable on an SE, a notch iPhone and an iPad without clipping, one primary action per page, and the rival's name plate standing in the picture beside them (ipad11_intro.png).
+
+## Streams
+
+| Stream | Order | What the owner will see | State |
+|---|---|---|---|
+| light | 1 | Dusk looks like a low sun: pale lit stone, cool shade, a thrown stone with weight in its shadow. The Kiln Yard becomes a night with pools of fire. The rival's entrance looks like a film shot, and edges stop crawling on an iPhone 12 to 14. | open |
+| skin | 1 | The people stop looking like painted action figures: skin with warmth and a broken sheen, a jacket with creases instead of a blue panel, faces lit by the fire they stand beside, soaked clothes in the storm and dusty backs after a fall. | open |
+| court | 2 | The floor and walls become worn stone instead of game tiles, bronze looks set into the paving, weeds and dirt gather where nobody walks, rain lands like rain, and a gust lifts the banners and sends rings across the pool. | open |
+| force | 2 | A guard wall opens along its cracks, falls apart and leaves a heap. Coats and aprons stream in a run and swing to rest. An evade is a push, a flight and a landing instead of a jump cut and a skate. | open |
+| people | 3 | Tide, Ember and Vane are women at first sight, with their own faces. The jacket the player looks at for the whole fight is a real garment with folds and hangs like one. Beards and hairlines lose the cut-out edge. | open |
+| interface | 3 | The four elements under the thumb are stone, water, lava and mist. Menus are slate set in bronze with the game's own type and unfold instead of cutting. The rivals' portraits show the people you really fight, and a duel opens in one calm movement. | open |
+
+## Later
+
+- Owner, first device session (checklist in docs/PERF.md): frame rate, heat and touch at each tier; A14 at tier 1 with and without MSAA 2x; whether the staged shots with depth of field cut in without a hitch; how skin sheen, colour table and lower-case type look on a real screen at arm's length.
+- Owner, on a ProMotion iPhone or iPad: 120 Hz. Preparation is small (allow_high_refresh_rate, max_fps per chip in device_tier.gd, a setting 'Smoothness 60 / 120', and interpolating the few raw values: target position given to the camera, wall_rise, wall damage and shield yaw). Do it when somebody can look at the pacing.
+- Second pass on the courts: trees, shrubs and creepers with real branching, smaller cards and gaps (12k triangles more, wind gusts); uneven copings, kerbs and pilasters with broken corners; a town beyond the wall with shutters, reveals, steps, laundry and stains. Each needs a rebuild and bake of the courts.
+- Facial expressions (strain, pain, smile, exhaustion) as offsets in a small texture per head, and win and entrance cameras that come in to chest height. Worth it only after the body stream, because faces change there.
+- Strand cards for the combed hair of the player, Tide and Ember, if the body stream does not reach them.
+- Folds that follow the pose (twist left, twist right, bend) blended by weights from the skeleton, after the sculpted folds are in.
+- Pictures of the courts instead of the words QUARTER, CISTERN, KILN in Practice, the Colours page on the real court instead of an empty panel, and chapter bands on the Training Path.
+- Soot on clothes after fire hits: the first trial was far too dark and needs a proper mask.
+- Water that runs from cornices and gutters in the storm.
+- Owner: listening to sounds for rubble, wet cloth and menu presses once they exist.
+
+## Looked at and rejected
+
+- The rival is unlit in the entrance and then jumps to full light (people, finding 7): it did not hold. I filmed the first 2.2 s of duel_tide again at the same size, with the same renderer, once as usual and once with GALLIVM_PERF=nopt: Tide is sunlit from the first frame in both (build/scratch/rl/proof_director/intro_default_top_nopt_bottom.jpg). docs/ENVIRONMENT.md already describes such sunless first frames as a fault of the software renderer. No work on the game; judge light only in runs with that variable set.
+- Raising the night bounce to (6.4, 2.5, 0.72) to make the Kiln Yard a fire-lit night: proof_light/2c_night_play_before_after.jpg shows the whole floor turning pink-brown with no falloff. The bake has to change, not the strength.
+- Thin hair shells on combed hair: proof_fighters/t_player_face_2hair.jpg looks like wool. On cropped hair (Mason) the gain is real but small in the picture, so it is an optional last item and not a goal.
+- Needle texture alone for the trees (3_tree_needles.patch): in proof_court/pair_tree_crop.jpg the crown is darker but still a closed clump. It would cost a texture change without curing what is noticed; the crown must be rebuilt (see later).
+- Two vec4[6] global shader parameters for blasts: Godot 4.7.2 has no array type for global shader parameters (GlobalShaderParameterType in the class docs ends at vectors, matrices and samplers). The idea stays, the brief uses mat4 globals.
+- The trial stone as it is: the direction is right, but the close view (proof_court/pair_lab_dusk_base.jpg, lower half) shows an even black speckle on pillars and slabs that reads as granite or terrazzo, and the rubble wall is eaten away too far. Accepted only with the corrections in the brief.
+- The trial rubble as it is: in proof_motion/wall_before_after.jpg the heap hides the two stones a player can use and stands almost against his legs. Accepted only with the corrections in the brief.
+- Reflecting the fighters in the wet paving: the reviewer tried it and found it almost invisible at the camera's height.
+- Switching 120 Hz on now: the note in docs/PERF.md is indeed wrong that more pictures bring nothing, but how the engine paces 60 pictures on a 120 Hz display link, and the heat, cannot be judged without a device, and a wrong guess would make ordinary play less smooth. Moved to later.
