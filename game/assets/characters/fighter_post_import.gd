@@ -33,11 +33,13 @@ const HEM_Y := 0.44
 const LEG_X := 0.09                    # the axis of a trouser leg
 ## Where the hair is combed from, by the part's first word (as tools/blender/textures.py paints it); none: cropped, no way at all.
 const CROWN := {"player": Vector3(0, 1.722, -0.098), "tide": Vector3(0, 1.66, -0.10), "ember": Vector3(0, 1.72, -0.12), "vane": Vector3(0.02, 1.76, -0.02)}
+const CROPPED := Vector3(0, 1.70, -0.03)     # cropped hair and beard: strokes of the detail map run away from here, down to the chin
 const COMBED_TILES := 3.0              # tiles of the strand layer once round the crown (whole, or a seam shows)
 const DETAIL_TILES := 5.0              # tiles per metre, as in the shader
 const SHADOW_TRIS := 3000
 const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible surface: it never darkens what it stands for
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
+const FACE_Y := Vector2(1.565, 1.60)     # m: from the first on the skin leaves the neck, above the second it is the head's alone
 const EYE_FRONT := 0.55                # share of the eyeball's normals that count as its front, for the map's axes
 
 var _materials := {}
@@ -160,12 +162,14 @@ func _node(scene: Node, skel: Skeleton3D, like: MeshInstance3D, nm: String, mesh
 func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part: String, fold: float) -> void:
 	var a := mi.mesh.surface_get_arrays(surface)
 	var from := l.v.size()
+	if SLOTS[slot] == "skin":
+		_firm_face(mi, a)
 	var limbs := _limbs(mi, a)
 	var where := PackedVector2Array()        # place in the fold map, or combed UV2
 	if fold > 0.0:
 		where = _split(a, limbs, _fold_place.bind(part))
-	elif SLOTS[slot] == "hair" and CROWN.has(part.get_slice("_", 0)):
-		var crown: Vector3 = CROWN[part.get_slice("_", 0)]
+	elif SLOTS[slot] == "hair":
+		var crown: Vector3 = CROWN.get(part.get_slice("_", 0), CROPPED)
 		where = _split(a, limbs, func(p: Vector3, _limb: Vector4, _band: int) -> Vector2: return _combed_place(p - crown))
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
@@ -201,6 +205,31 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 
 
 # ------------------------------------------------------------------ what a vertex knows
+
+## The face goes with the head alone. A few percent of the neck in it slide the lids off the eyeballs, which hang on the head only, as soon
+## as the head turns: dark holes at the corners of the eyes.
+func _firm_face(mi: MeshInstance3D, a: Array) -> void:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var head := -1
+	for k in mi.skin.get_bind_count():
+		var nm := String(mi.skin.get_bind_name(k))
+		if nm == "head" or nm == "" and (mi.get_parent() as Skeleton3D).get_bone_name(mi.skin.get_bind_bone(k)) == "head":
+			head = k
+	for i in v.size():
+		var k := smoothstep(FACE_Y.x, FACE_Y.y, v[i].y)
+		if k == 0.0:
+			continue
+		var to := bones.slice(i * 4, i * 4 + 4).find(head)
+		if to < 0:
+			continue
+		for j in 4:
+			if bones[i * 4 + j] != head:
+				w[i * 4 + to] += w[i * 4 + j] * k
+				w[i * 4 + j] *= 1.0 - k
+	a[Mesh.ARRAY_WEIGHTS] = w
+
 
 ## Per vertex: weight on the arm (from the upper arm on), on the fingers, m along the arm from the shoulder, its side (-1 or 1).
 func _limbs(mi: MeshInstance3D, a: Array) -> PackedVector4Array:
@@ -339,12 +368,12 @@ func _fold_bytes(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32A
 	return out
 
 
-## CUSTOM1: height / 2, way it faces (0 back .. 1 front), sheen of the skin, thinness.
+## CUSTOM1: height / 2, way it faces (0 back .. 1 front), then of skin its sheen and thinness, of all else how far to the side it lies.
 func _own_bytes(v: PackedVector3Array, n: PackedVector3Array, limbs: PackedVector4Array, skin: bool) -> PackedByteArray:
 	var out := PackedByteArray()
 	out.resize(v.size() * 4)
 	for i in v.size():
-		var sheen := Vector2.ZERO
+		var sheen := Vector2(v[i].x + 0.5, 0.0)
 		if skin:
 			sheen = _skin(v[i], n[i], limbs[i])
 		out[i * 4] = roundi(clampf(v[i].y * 0.5, 0.0, 1.0) * 255.0)

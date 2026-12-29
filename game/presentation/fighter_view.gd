@@ -162,6 +162,7 @@ var _debug_draw: AnimDebugDraw = null
 var traces := Traces.new()
 var _place: NearLight = null
 var _place_view: ArenaView = null
+var _place_map: ArenaMap = null
 var _light_n := 0
 var _near_color := Vector3.ZERO
 var _near_dir := Vector3.ZERO
@@ -200,6 +201,11 @@ class Traces:
 		dust_low = 0.0
 		_soak = 0.0
 		_was = 0.0
+
+	## Another sky over the same people: rain has them wet at once (it fell while nobody looked), a clear one lets them dry.
+	func weather(wetness: float) -> void:
+		rain = RAIN if wetness > 0.0 else 0.0
+		wet_all = maxf(wet_all, rain)
 
 	func soak(to: float = 1.0) -> void:
 		_soak = maxf(_soak, to)
@@ -351,6 +357,8 @@ func _light_up() -> void:
 
 ## One value for every surface of this fighter, written only when it has changed enough to be seen.
 func _tell(key: String, value: Variant) -> void:
+	if _surfaces.is_empty():
+		return                              # nobody to tell yet: it must not count as told
 	var was: Variant = _shown.get(key)
 	if was != null and (absf(value - was) < TOLD if value is float else (value - was).length() < TOLD * 0.5) and not (value is float and value == 0.0 and was != 0.0):
 		return
@@ -366,12 +374,19 @@ func _find_game() -> void:
 		if _parent_game != null and not (_parent_game.get("world") is CombatWorld):
 			_parent_game = null
 	var view: ArenaView = _parent_game.get("arena_view") if _parent_game else null
-	if view == _place_view or view != null and view.arena == null:
+	if view != null and view.arena == null or view == _place_view and (view == null or _place.still_of(view)):
 		return
+	var same_floor := view != null and view == _place_view and _place_map == view.arena
 	_place_view = view
+	_place_map = view.arena if view != null else null
 	_place = NearLight.of(view) if view != null else null
 	_light_n = 0
-	traces.fresh(float(ArenaView.THEMES[view.theme].wetness) if view != null else 0.0)
+	_light_up()
+	var wetness := float(ArenaView.THEMES[view.theme].wetness) if view != null else 0.0
+	if same_floor:
+		traces.weather(wetness)                # the sky has changed over the people who stand there
+	else:
+		traces.fresh(wetness)
 
 
 ## Takes other numbers for the court's light than ArenaView has (tests/anim/surface_lab.gd).

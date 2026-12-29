@@ -30,26 +30,33 @@ var fill := Vector3.ZERO                   # light scattered around the court in
 var to_sun := Vector3.UP
 var dust := Vector3(0.40, 0.375, 0.345)     # the dry floor's own colour
 
+var _view: WeakRef
 var _map: ArenaMap
+var _theme := ""
 var _at := PackedVector3Array()
 var _kiln := PackedByteArray()
 var _bounce := Vector3.ZERO
 var _lamp := Vector3.ZERO
 var _fire := Vector3.ZERO
 
-static var _last: WeakRef                  # the court asked about last ...
-static var _known: NearLight               # ... and what is known of it
+static var _known: NearLight               # the answer for the court asked about last
 
 
-## The light of a built court; everyone in it shares one.
+## The light of a built court; everyone in it shares one. Built again, for another map or under another light, it gives another answer:
+## whoever keeps one asks still_of() whether it holds.
 static func of(view: ArenaView) -> NearLight:
-	if _known == null or _last == null or _last.get_ref() != view or _known._map != view.arena:
+	if _known == null or not _known.still_of(view):
 		_known = NearLight.new()
-		_last = weakref(view)
+		_known._view = weakref(view)
 		_known._map = view.arena
+		_known._theme = view.theme
 		_known.take(ArenaView.THEMES[view.theme], view.theme)
 		_known._find(view)
 	return _known
+
+
+func still_of(view: ArenaView) -> bool:
+	return _view.get_ref() == view and _map == view.arena and _theme == view.theme
 
 
 ## Takes the numbers of a theme of ArenaView.

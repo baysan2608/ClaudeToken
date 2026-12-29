@@ -3,10 +3,11 @@
 // fighter_post_import.gd:
 //   COLOR    r slot / 8 (skin, cloth_main, cloth_accent, wraps, hair, eye); g, b: eye: height inside the opening (0 lower lid .. 1 upper)
 //            and side of the face; hair: which way it is combed, in the tangent frame (0.5, 0.5: cropped, no way). a is free.
-//   UV2      metres on cloth and skin; combed hair: round the crown and away from it
+//   UV2      metres on cloth and skin; hair: round the crown and away from it
 //   CUSTOM0  x, y: place in the fold map; z, w: strength of the folds times the way "round the body" in the tangent frame
-//   CUSTOM1  x height / 2 in the rest pose, y the way it faces there (0 back .. 1 front), z sheen of the skin, w how thin it is (ears, fingers)
-// 5 texture reads on cloth with folds, 4 elsewhere.
+//   CUSTOM1  x height / 2 in the rest pose, y the way it faces there (0 back .. 1 front); skin: z its sheen, w how thin it is (ears, fingers);
+//            everything else: z how far to the side (1 m across, 0.5 the middle)
+// 5 texture reads on cloth with folds, 4 elsewhere, 1 more on whoever has dust on them.
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -31,7 +32,7 @@ uniform float far_lift = 0.0;
 // ---- what the fight leaves on them
 uniform float sweat = 0.1;
 uniform float wet_all = 0.0;               // rain or a water hit
-uniform float wet_line = 0.0;              // m, how high the pool has reached
+uniform float wet_line = 0.0;              // m, how high the pool has reached: below it cloth is soaked through
 uniform float dust = 0.0;                  // on the side that lay on the floor
 uniform float dust_side = -1.0;            // -1 the back .. 1 the front
 uniform float dust_low = 0.0;              // below the knee
@@ -51,6 +52,7 @@ varying vec3 v_near;
 varying vec3 v_misc;          // detail layer, handedness of the tangent frame, far
 varying vec3 f_for_light;      // set in fragment(): shade of the strand, reflectance, ambient occlusion
 
+const vec3 GREYED = vec3(0.41);            // mean of the baked cropped hair
 const float DETAIL_TILES = 5.0;            // per metre (tools/blender/textures.py: DETAIL_M)
 const float F0[6] = float[](0.028, 0.026, 0.030, 0.024, 0.046, 0.040);
 const float LAYER[6] = float[](1.0, 0.0, 0.0, 2.0, 3.0, 1.0);
@@ -75,10 +77,14 @@ void vertex() {
 	float combed = step(0.3, length(way));
 	v_flow = vec4(normalize(MODELVIEW_NORMAL_MATRIX * (TANGENT * way.x + BINORMAL * way.y) + vec3(0.0, 1e-4, 0.0)), combed);
 	bool cropped = slot == 4 && combed < 0.5;
-	v_misc = vec3(cropped ? 1.0 : LAYER[slot], sign(dot(cross(NORMAL, TANGENT), BINORMAL)), smoothstep(6.0, 14.0, -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z));
-	UV2 *= cropped ? DETAIL_TILES * 0.8 : DETAIL_TILES;       // cropped curls: the net of the skin layer, drawn larger
+	// Cropped hair: dark curls are a net, grey ones short strokes (every light curl beside a dark one would read as speckled stone).
+	float grey = cropped ? smoothstep(0.10, 0.30, dot(v_tint, vec3(0.333))) : 0.0;
+	v_misc = vec3(cropped && grey < 0.5 ? 1.0 : LAYER[slot], sign(dot(cross(NORMAL, TANGENT), BINORMAL)), smoothstep(6.0, 14.0, -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z));
+	UV2 *= DETAIL_TILES;
 	if (cropped) {
-		v_mat = vec4(v_mat.x * 0.35, 2.0, 0.9, 0.5);
+		UV2.y *= grey > 0.5 ? 2.0 : 1.0;
+		v_mat = vec4(v_mat.x * 0.35, mix(2.0, 1.0, grey), mix(0.9, 0.55, grey), 0.5);
+		v_own.w = grey;
 	}
 	if (slot == 5) {
 		float side = COLOR.b * 2.0 - 1.0;
@@ -96,6 +102,7 @@ void fragment() {
 	float hair = v_is.z;
 	float eye = v_is.w;
 	float ao = orm.r;
+	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.75);
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);
 	bump += det.xy * v_mat.y;
 	// ---- folds of the garment
@@ -124,26 +131,41 @@ void fragment() {
 		bump *= 1.0 - shut;
 		ao = mix(ao, 1.0, shut * 0.5);
 	}
-	// ---- water: rain takes shoulders and head first, the pool everything below its line. Cloth drinks it and darkens, the pale less
-	// than the coloured and the dark least (there is little left to lose); skin and hair carry it.
 	float high = v_own.x;
-	float wet = clamp(wet_all * mix(0.70, 1.30, smoothstep(0.6, 1.45, high)), 0.0, 1.0);
-	wet = max(wet, smoothstep(0.05, -0.04, high - wet_line + 0.05 * det.w) * step(0.01, wet_line)) * (1.0 - eye);
+	// the same for all layers of clothes and without a seam: where on the body, m (skin has only its own map)
+	float aside = mix(v_own.z - 0.5, UV2.x / DETAIL_TILES, skin);
+	float round_about = aside + 0.35 * (v_own.y - 0.5);
+	// ---- water: rain takes what faces the sky first, the pool everything below its line, with a darker seam where it stopped rising. Cloth
+	// drinks it and darkens, the darkest least (there is little left to lose); skin and hair carry it.
+	float open_sky = 0.5 * smoothstep(0.6, 1.45, high) + 0.5 * (0.5 + 0.5 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+	float wet = clamp(wet_all * mix(0.62, 1.40, open_sky), 0.0, 1.0);
+	float over = high - wet_line + 0.014 * sin(round_about * 31.0) + 0.009 * sin(round_about * 73.0 + 2.0) + 0.02 * det.w;
+	float pool = smoothstep(0.010, -0.010, over) * step(0.01, wet_line);
+	float seam = smoothstep(0.030, 0.004, abs(over + 0.012)) * step(0.01, wet_line) * cloth;
+	wet = max(wet, pool) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
-	base *= 1.0 - wet * (cloth * mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.50, pale) + 0.34 * hair + 0.07 * skin);
+	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.82, pale) * (wet + 0.12 * pool);
+	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (0.34 * hair + 0.07 * skin);
+	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
-	// ---- dust of the floor in smudges where the body pressed on it: shoulder blades, seat, heels, the back of the head; and below the knee
-	float lay = smoothstep(-0.10, 0.75, (v_own.y * 2.0 - 1.0) * dust_side);
-	float press = 0.35 + 0.65 * max(smoothstep(0.16, 0.03, abs(high - 1.34)), smoothstep(0.17, 0.04, abs(high - 0.90)));
-	vec2 q = UV2 * 1.3 + high;
-	float smudge = 0.5 + 0.25 * (sin(q.x * 1.9 + 1.7 * sin(q.y * 1.3)) + sin(q.y * 2.7 + 1.9 * sin(q.x * 1.1 + 2.0)));
-	smudge += 0.16 * sin(q.x * 6.1 + 2.1 * sin(q.y * 4.3)) * sin(q.y * 5.3 + 1.3 * sin(q.x * 7.7));
-	float powder = max(dust * lay * press, dust_low * 1.3 * smoothstep(0.55, 0.15, high));
-	powder = smoothstep(0.16, 1.05, powder * (0.25 + 1.0 * smudge + 0.30 * worn + 0.9 * det.z)) * (1.0 - wet) * (1.0 - eye);
-	base = mix(base, dust_color, powder * (0.50 - 0.14 * skin - 0.18 * hair));
-	rough = mix(rough, 1.0, powder * 0.9);
-	gloss *= 1.0 - 0.8 * powder;
+	// ---- dust of the floor where the body pressed on it: shoulder blades, seat, heels, the back of the head; and below the knee. It comes
+	// off the floor in patches drawn out along the body, sits on threads and ridges and leaves the hollows; first it takes the colour
+	// out of the cloth, then it gives its own (straight over a red it would be pink).
+	if (dust + dust_low > 0.02) {
+		float lay = smoothstep(-0.10, 0.75, (v_own.y * 2.0 - 1.0) * dust_side);
+		float press = 0.30 + 0.70 * max(smoothstep(0.17, 0.03, abs(high - 1.33)), smoothstep(0.17, 0.04, abs(high - 0.90)));
+		float powder = max(dust * lay * press, dust_low * 1.2 * smoothstep(0.52, 0.12, high)) * (1.0 - wet) * (1.0 - eye);
+		float patch_ = (texture(detail_tex, vec3(round_about * 2.6, high * 0.75, 1.0)).a - 0.5) * 7.0;       // the skin layer's broken sheen, drawn large
+		float grain = 0.55 * det.z + 0.9 * worn;
+		float on = smoothstep(0.0, 0.22, powder + 0.42 * patch_ + 0.35 * grain - 0.52) * smoothstep(0.05, 0.35, powder);
+		on = max(on, powder * (0.16 + 0.25 * grain));
+		on *= 1.0 - 0.35 * skin - 0.40 * hair;
+		base = mix(base, vec3(dot(base, vec3(0.30, 0.55, 0.15))) * 0.9, on * 0.75);
+		base = mix(base, dust_color * (0.80 + 0.25 * det.z), on * 0.62);
+		rough = mix(rough, 1.0, on * 0.9);
+		gloss *= 1.0 - 0.8 * on;
+	}
 
 	bump *= 1.2;
 	NORMAL = normalize(TANGENT * bump.x + BINORMAL * bump.y + NORMAL * sqrt(max(1.0 - dot(bump, bump), 0.05)));
@@ -188,13 +210,15 @@ void light() {
 	float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
 	// Light wanders under the skin, red the furthest: the edge of the shade is soft and warm. The shadow map cuts it off where the body
 	// turns away from the sun; where the sun does reach this fighter, that much is given back.
-	vec3 w = mix(vec3(0.08 * cloth + 0.15 * hair), vec3(0.42, 0.17, 0.10), skin);
+	// On pale skin the same red would draw a pink line along every shadow: it wanders less far there.
+	float fair = smoothstep(0.12, 0.40, v_tint.g);
+	vec3 w = mix(vec3(0.08 * cloth + 0.15 * hair), mix(vec3(0.40, 0.17, 0.10), vec3(0.25, 0.16, 0.12), fair), skin);
 	vec3 soft = clamp((nl + w) / (1.0 + w), 0.0, 1.0);
 	soft = pow(soft, 1.0 + w);                 // the wrap must not brighten what already faces the light
 	float open = LIGHT_IS_DIRECTIONAL ? in_sun : 0.0;
 	float turned = open * skin * smoothstep(0.32, -0.05, nl) * f_for_light.z * f_for_light.z * 0.42;
-	vec3 through = vec3(max(ATTENUATION, turned));
-	DIFFUSE_LIGHT += sun * through * soft * (1.0 - 0.18 * hair);       // strands shade each other
+	vec3 given = mix(soft, vec3(dot(soft, vec3(0.25, 0.50, 0.25))), 0.4 + 0.6 * fair);        // ... in no colour of its own
+	DIFFUSE_LIGHT += sun * (soft * ATTENUATION + given * max(turned - ATTENUATION, 0.0)) * (1.0 - 0.18 * hair);       // strands shade each other
 	// ears and fingers with the sun behind them
 	float back = clamp(dot(VIEW, -LIGHT), 0.0, 1.0);
 	DIFFUSE_LIGHT += sun * vec3(1.0, 0.24, 0.10) * (back * back * back * v_own.w * skin * max(ATTENUATION, open * 0.8) * 0.9);

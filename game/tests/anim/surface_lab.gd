@@ -5,6 +5,7 @@ extends SceneTree
 ##     [--take=<name>[,<name>..]]   names of TAKES, default all    [--views=face,back,..]  instead of the take's own
 ##     [--set=wet_all:1,dust:0.8]   traces laid on every fighter (FighterView.mark)          [--uniform=fold:0,..]  any shader value
 ##     [--light=dusk_new|night_new] tries other numbers for the court's light without writing them into ArenaView (RELIGHT)
+##     [--detail=100]  how long the meshes keep their full detail (lod_bias), to tell a flaw of the sculpt from one of its coarser copies
 ##     [--tag=_x] ends the file names  [--quality=2]  [--read] prints the lightness of the lit and the shaded side of each fighter
 
 ## name -> [fighter, court, light, place x/z, facing in degrees (0 = +z), views, clip]
@@ -84,6 +85,9 @@ func _run() -> void:
 		for pair in _arg("uniform", "").split(",", false):
 			for m: ShaderMaterial in fv._surfaces.values():
 				m.set_shader_parameter(pair.get_slice(":", 0), float(pair.get_slice(":", 1)))
+		if _arg("detail", "") != "":
+			for mi: MeshInstance3D in fv._outfit_meshes:
+				mi.lod_bias = float(_arg("detail", ""))
 		await process_frame
 		for v in _arg("views", t[5]).split(","):
 			var w: Array = VIEWS[v]

@@ -531,8 +531,9 @@ FOLD_BANDS = {"torso": (0.02, 0.46), "hang": (0.50, 0.73), "sleeve": (0.77, 0.98
 FOLD_SIZE_M = {"torso": (0.98, 0.45), "hang": (1.10, 0.60), "sleeve": (0.42, 0.50)}       # what a band covers: round, along
 
 
-def _crease(h, u, v, a, b, width, depth, bend=0.0, start=0.25, end=0.35):
-    """One fold from a to b (round 0..1, along 0..1 of a band): a tight valley with a soft roll beside it. Wraps round. u, v in metres."""
+def _crease(h, u, v, a, b, width, depth, bend=0.0, start=0.25, end=0.35, sharp=1, steep=2.2):
+    """One fold from a to b (round 0..1, along 0..1 of a band): a valley with one steep flank (on the side of `sharp`) and one that runs out
+    softly, a roll beside the steep one. Wraps round. u, v in metres."""
     a, b = np.array(a, float), np.array(b, float)
     t = b - a
     ln = np.hypot(*t)
@@ -541,38 +542,56 @@ def _crease(h, u, v, a, b, width, depth, bend=0.0, start=0.25, end=0.35):
     du = (u[0] - a[0] + size / 2) % size - size / 2
     dv = v - a[1]
     s = (du * t[0] + dv * t[1]) / ln
-    off = -du * t[1] + dv * t[0] - bend * ln * np.sin(np.pi * np.clip(s, 0, 1))
+    c = np.clip(s, 0, 1)
+    # not one clean bow: it leans once more on its way
+    off = -du * t[1] + dv * t[0] - bend * ln * (np.sin(np.pi * c) + 0.35 * np.sin(2.6 * np.pi * c + 40 * a[0]))
+    off = off * sharp
     k = sstep(-0.02, start, s) * sstep(1.02, 1 - end, s)
-    w = width * (0.7 + 0.6 * np.clip(s, 0, 1))
-    h += depth * k * (0.80 * np.exp(-((off - 1.35 * w) / (1.15 * w)) ** 2) - np.exp(-(off / (0.55 * w)) ** 2) + 0.30 * np.exp(-((off + 1.7 * w) / (1.2 * w)) ** 2))
+    w = width * (0.6 + 0.8 * c)
+    valley = np.where(off > 0, np.exp(-(off / (0.95 * w / steep)) ** 2), np.exp(-(off / (0.95 * w)) ** 2))
+    roll = np.where(off > 1.1 * w, np.exp(-((off - 1.1 * w) / (1.5 * w)) ** 2), np.exp(-((off - 1.1 * w) / (0.62 * w)) ** 2))
+    h += depth * k * (0.75 * roll - valley)
 
 
 def _torso_folds(U, v, size, rs):
-    """Cloth hangs from the shoulders, is pulled across to the belt, bunches under the arms and is gathered by the sash."""
+    """Cloth hangs from the shoulders, is pulled across to the belt, bunches under the arms and is gathered by the sash. No two folds alike:
+    a few lead, thin ones run beside them and die out half way, and between the shoulder blades it lies smooth."""
     h = np.zeros(v.shape)
     W, H = size
     at = lambda p, q: (p * W, q * H)
-    for side in (-1, 1):                                    # the back: long pulls from the shoulder blade to the small of the back
-        for x0, y0, x1, y1, w, d in ((0.185, 0.10, 0.030, 0.90, 0.016, 0.0075), (0.150, 0.08, -0.035, 0.74, 0.013, 0.0050),
-                                     (0.205, 0.22, 0.085, 0.97, 0.014, 0.0070), (0.110, 0.13, -0.050, 0.46, 0.012, 0.0032)):
-            j = rs.uniform(-0.012, 0.012, 4)
-            _crease(h, (U, W), v, at(0.5 + side * (x0 + j[0]), y0 + j[1]), at(0.5 + side * (x1 + j[2]), y1 + j[3]), w, d * rs.uniform(0.85, 1.1), bend=side * rs.uniform(0.03, 0.09))
-        for k in range(5):                                  # armpit: short ones fan out over the shoulder blade and down the ribs
-            a = np.radians(-28 + 33 * k + rs.uniform(-6, 6))
-            ln = rs.uniform(0.075, 0.125)
-            p = at(0.5 + side * 0.232, 0.30)
-            _crease(h, (U, W), v, p, (p[0] - side * ln * np.cos(a), p[1] + ln * np.sin(a)), 0.0075, 0.0042 * rs.uniform(0.7, 1.1), bend=side * 0.08, start=0.10, end=0.7)
-            q = at(0.5 + side * 0.268, 0.30)                # ... and forward over the chest
-            _crease(h, (U, W), v, q, (q[0] + side * ln * np.cos(a), q[1] + ln * np.sin(a)), 0.0075, 0.0036 * rs.uniform(0.7, 1.1), bend=-side * 0.08, start=0.10, end=0.7)
-        for y0 in (0.60, 0.74, 0.86):                       # the waist, where the body bends: flat crescents at the side
-            _crease(h, (U, W), v, at(0.5 + side * 0.31, y0 + rs.uniform(-0.03, 0.03)), at(0.5 + side * 0.17, y0 + 0.05), 0.011, 0.0042, bend=-side * 0.14, start=0.4, end=0.45)
-        for x0, y0, x1, y1, d in ((0.33, 0.12, 0.44, 0.95, 0.0050), (0.38, 0.10, 0.52, 0.72, 0.0042), (0.30, 0.42, 0.37, 0.98, 0.0050)):      # the front
-            _crease(h, (U, W), v, at(0.5 + side * x0, y0), at(0.5 + side * x1, y1), 0.013, d * rs.uniform(0.85, 1.1), bend=-side * 0.06)
+    # the back, x from its middle: from, to, width m, depth m, where it fades out, steep side. Left and right are not the same.
+    back = {-1: ((0.205, 0.10, 0.075, 0.97, 0.021, 0.0092, 0.25, 1), (0.165, 0.30, 0.095, 0.62, 0.007, 0.0034, 0.70, -1),
+                 (0.150, 0.46, 0.010, 0.95, 0.013, 0.0062, 0.30, 1), (0.225, 0.52, 0.150, 0.99, 0.010, 0.0056, 0.25, -1),
+                 (0.105, 0.62, 0.055, 0.86, 0.006, 0.0026, 0.65, 1), (0.120, 0.05, 0.030, 0.44, 0.017, 0.0034, 0.70, -1)),
+            1: ((0.190, 0.06, 0.120, 0.66, 0.012, 0.0060, 0.60, 1), (0.215, 0.26, 0.050, 0.98, 0.019, 0.0086, 0.25, 1),
+                (0.120, 0.55, 0.000, 0.90, 0.007, 0.0036, 0.60, -1), (0.235, 0.60, 0.165, 1.00, 0.013, 0.0060, 0.25, 1),
+                (0.090, 0.12, -0.030, 0.62, 0.011, 0.0030, 0.60, 1))}
+    for side in (-1, 1):
+        for x0, y0, x1, y1, w, d, fade, sharp in back[side]:
+            j = rs.uniform(-0.008, 0.008, 4)
+            _crease(h, (U, W), v, at(0.5 + side * (x0 + j[0]), y0 + j[1]), at(0.5 + side * (x1 + j[2]), y1 + j[3]), w, d,
+                    bend=side * rs.uniform(0.02, 0.10), start=rs.uniform(0.15, 0.4), end=fade, sharp=side * sharp, steep=rs.uniform(1.6, 3.0))
+        for k in range(4):                                  # armpit: short ones fan out over the shoulder blade and down the ribs
+            a = np.radians(-22 + 38 * k + rs.uniform(-12, 12))
+            ln = rs.uniform(0.045, 0.130)
+            w = rs.uniform(0.0045, 0.0100)
+            p = at(0.5 + side * (0.232 - rs.uniform(0, 0.02)), 0.30 + rs.uniform(-0.05, 0.05))
+            _crease(h, (U, W), v, p, (p[0] - side * ln * np.cos(a), p[1] + ln * np.sin(a)), w, 0.55 * w, bend=side * rs.uniform(0.0, 0.14), start=0.10, end=0.7, sharp=rs.choice([-1, 1]))
+            q = at(0.5 + side * (0.268 + rs.uniform(0, 0.02)), 0.30 + rs.uniform(-0.05, 0.05))                # ... and forward over the chest
+            _crease(h, (U, W), v, q, (q[0] + side * ln * np.cos(a), q[1] + ln * np.sin(a)), w, 0.48 * w, bend=-side * rs.uniform(0.0, 0.14), start=0.10, end=0.7, sharp=rs.choice([-1, 1]))
+        for y0 in (0.58, 0.77, 0.86):                       # the waist, where the body bends: flat crescents at the side
+            _crease(h, (U, W), v, at(0.5 + side * 0.31, y0 + rs.uniform(-0.04, 0.04)), at(0.5 + side * rs.uniform(0.15, 0.21), y0 + rs.uniform(0.02, 0.09)),
+                    rs.uniform(0.006, 0.014), rs.uniform(0.0028, 0.0052), bend=-side * rs.uniform(0.08, 0.18), start=0.4, end=0.5, sharp=side)
+        for x0, y0, x1, y1, w, d in ((0.33, 0.12, 0.44, 0.95, 0.017, 0.0062), (0.38, 0.10, 0.50, 0.55, 0.008, 0.0036), (0.30, 0.42, 0.37, 0.98, 0.012, 0.0052)):      # the front
+            _crease(h, (U, W), v, at(0.5 + side * x0, y0), at(0.5 + side * x1, y1), w, d * rs.uniform(0.85, 1.1), bend=-side * 0.06, sharp=-side)
+    for x0, y0, x1, y1, w, d in ((0.42, 0.73, 0.555, 0.785, 0.010, 0.0050), (0.52, 0.86, 0.615, 0.835, 0.007, 0.0040), (0.385, 0.87, 0.455, 0.845, 0.006, 0.0030)):
+        _crease(h, (U, W), v, at(x0, y0), at(x1, y1), w, d, bend=0.10, start=0.4, end=0.5)         # the small of the back: it is pushed up and buckles across
     x = 0.0
     while x < 1.0:                                          # gathered by the sash
-        ln = rs.uniform(0.10, 0.27)
-        _crease(h, (U, W), v, at(x, 1.06), at(x + rs.uniform(-0.016, 0.016), 1.0 - ln), rs.uniform(0.0055, 0.0085), rs.uniform(0.0032, 0.0062), start=0.02, end=0.75)
-        x += rs.uniform(0.026, 0.050)
+        ln = 0.05 + 0.20 * rs.uniform(0, 1) ** 3
+        w = rs.uniform(0.0035, 0.0095)
+        _crease(h, (U, W), v, at(x, 1.06), at(x + rs.uniform(-0.022, 0.022), 1.0 - ln), w, 0.62 * w, bend=rs.uniform(-0.12, 0.12), start=0.02, end=0.75, sharp=rs.choice([-1, 1]))
+        x += rs.uniform(0.016, 0.062)
     return h
 
 

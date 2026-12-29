@@ -55,6 +55,32 @@ func test_every_outfit_knows_its_places() -> void:
 		check((creased > all / 10) == folds, "%s: folds only where nobody sculpted any (%d of %d vertices)" % [id, creased, all])
 
 
+func test_the_face_goes_with_the_eyes() -> void:
+	var scene := (load(GLB) as PackedScene).instantiate()
+	for mi: MeshInstance3D in scene.find_children("outfit_*_body", "MeshInstance3D", true, false):
+		var loose := 0.0
+		var eyes := {}
+		var faces := {}
+		for s in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(s)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+			for i in v.size():
+				var slot := roundi(c[i].r * 8.0)
+				if slot != 5 and not (slot == 0 and v[i].y > 1.605):
+					continue
+				var most := 0.0
+				for j in 4:
+					var w: float = a[Mesh.ARRAY_WEIGHTS][i * 4 + j]
+					if w > most:
+						most = w
+						(eyes if slot == 5 else faces)[a[Mesh.ARRAY_BONES][i * 4 + j]] = true
+				loose = maxf(loose, 1.0 - most)
+		if not eyes.is_empty():
+			check(loose < 0.02 and eyes.size() == 1 and faces == eyes, "%s: lids and eyeballs hang on one bone (%.3f)" % [mi.name, loose])
+	scene.free()
+
+
 func test_no_triangle_spans_a_seam_of_the_fold_map() -> void:
 	var bodies := _bodies()
 	for id: String in ["player", "tide", "warden"]:
@@ -96,6 +122,62 @@ func test_flames_light_who_stands_by_them() -> void:
 	check(lit.z > lit.x, "the moon comes back from the floor, not the fire (%s)" % lit)
 	check(place.floor_light(0.0).length() < lit.length() * 0.5, "floor in the shade gives little")
 	av.free()
+
+
+## The epilogue builds the very same court again under another sky (game/ui/epilogue.gd).
+func test_another_sky_over_the_same_court() -> void:
+	AnimRigSettings.force_lod = 0
+	var st := AnimTestStage.new()
+	root.add_child(st)
+	var host := AnotherSky.new()
+	root.add_child(host)
+	host.world = st.h.w
+	host.arena_view = ArenaView.new()
+	host.add_child(host.arena_view)
+	var map := ArenaMap.make("cistern")
+	host.arena_view.theme = "storm"
+	host.arena_view.build(map, 0)
+	var a := st.h.actor("P", Vector3(0, 0, 8), 0, {}, Sim.Element.EARTH)
+	var fv := FighterView.new()
+	host.add_child(fv)
+	fv.setup(a.id, {})
+	fv.snap(a)
+	fv.push_state(a)
+	fv.render(a, 1.0, 1.0 / 60.0)
+	var m: ShaderMaterial = fv._surfaces.values()[0]
+	var before := NearLight.of(host.arena_view)
+	var rim: Vector3 = m.get_shader_parameter("rim_color")
+	check(is_equal_approx(fv.traces.wet_all, FighterView.Traces.RAIN), "wet in the storm")
+	host.arena_view.theme = "dusk"
+	host.arena_view.build(map, 0)
+	fv.snap(a)
+	fv.render(a, 1.0, 1.0 / 60.0)
+	var dusk: Dictionary = ArenaView.THEMES.dusk
+	check(NearLight.of(host.arena_view) != before, "another answer under another light")
+	check((m.get_shader_parameter("fill") as Vector3).is_equal_approx(dusk.shadow_fill), "the evening's shadows (%s)" % m.get_shader_parameter("fill"))
+	check(fv._place.to_sun.is_equal_approx((dusk.sun_dir as Vector3).normalized()), "... and its sun")
+	check(not (m.get_shader_parameter("rim_color") as Vector3).is_equal_approx(rim), "... and its light from behind")
+	check(fv.traces.wet_all > 0.5 and fv.traces.rain == 0.0, "still wet when the sky clears (%.2f)" % fv.traces.wet_all)
+	for i in 600:
+		fv.render(a, 1.0, 1.0 / 60.0)
+	check(fv.traces.wet_all < 0.3, "... and drying (%.2f)" % fv.traces.wet_all)
+	host.arena_view.theme = "storm"
+	host.arena_view.build(map, 0)
+	fv.render(a, 1.0, 1.0 / 60.0)
+	check(fv.traces.wet_all >= FighterView.Traces.RAIN, "wet again under the rain")
+	host.arena_view.build(ArenaMap.make("lab"), 0)
+	fv.mark("dust", 0.8)
+	fv.render(a, 1.0, 1.0 / 60.0)
+	check(fv.traces.dust == 0.0, "another court: a fresh start")
+	host.free()
+	AnimRigSettings.force_lod = -1
+	st.free()
+
+
+## Stands in for Game: what FighterView looks for in its parent.
+class AnotherSky extends Node3D:
+	var world: CombatWorld
+	var arena_view: ArenaView
 
 
 func test_the_sun_is_asked_for_behind_a_wall() -> void:
