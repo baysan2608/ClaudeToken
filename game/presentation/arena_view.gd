@@ -120,9 +120,9 @@ const SHADERS := {
 ## What sets one dressed arena apart from another in the same theme: shader parameters by kind, or for one surface ("@name").
 const LOOKS := {
 	# the rubble masonry a little deeper than the paving and the pillars, or pale clothes and sunlit wall are one tone
-	# paving further off, pale piers and coping a step below Mason's cream mantle, which is seen against them from across the court
+	# paving further off, pale piers, coping and what the pool mirrors of them a step below Mason's cream mantle, which is seen against them from across the court
 	"court_lab": {"paving": ["flagstone", {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.340, 0.320, 0.296)}],
-		"@dressed": {"tint": Color(0.855, 0.850, 0.835)}, "floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
+		"@dressed": {"tint": Color(0.770, 0.765, 0.750)}, "wall_color": Vector3(0.66, 0.595, 0.48), "floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
 	"court_cistern": {
 		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
