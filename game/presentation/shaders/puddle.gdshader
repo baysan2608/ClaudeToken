@@ -18,7 +18,8 @@ uniform vec3 fill = vec3(0.36, 0.36, 0.46);
 uniform vec4 shore = vec4(-1000.0, -1000.0, 1000.0, 1000.0);     // the film ends here (min x, min z, max x, max z): ledges, walls, the pool
 uniform float seed = 0.0;
 uniform float fade = 1.0;
-uniform float spread = 1.0;
+uniform float spread = 1.0;          // 0 .. 1 of the time the film takes to cover its place
+uniform vec2 ran = vec2(0.0);        // where the water that makes it was going: it covers that side first
 uniform float frozen = 0.0;
 
 varying vec3 v_world;
@@ -35,7 +36,9 @@ void fragment() {
 	float an = atan(c.y, c.x);
 	// lobed outline: several soft bays, never an ellipse
 	float lobe = 0.080 * sin(an * 2.0 + seed) + 0.070 * sin(an * 3.0 + seed * 2.3) + 0.045 * sin(an * 5.0 - seed * 1.7) + 0.025 * sin(an * 9.0 + seed * 4.0);
-	float rim = (0.84 + lobe) * mix(0.35, 1.0, spread);
+	float ahead = dot(c / max(r, 1e-3), ran);
+	float covered = 1.0 - pow(1.0 - spread, 2.2 + 1.6 * ahead);                    // runs out fast, then slower and slower, like any spilt water
+	float rim = (0.84 + lobe * (1.0 + 1.6 * (1.0 - covered))) * mix(0.35, 1.0, covered);
 	float d = (rim - r) * v_scale;                 // metres inside the shore line
 	vec2 wp = v_world.xz;
 	vec2 out_dir = c / max(r, 1e-3);
@@ -59,7 +62,7 @@ void fragment() {
 	// the mirror: the wall the reflected look meets, sunny or in shade, and the sky above it
 	vec3 sky = mix(sky_low, sky_mid, smoothstep(0.10, 0.34, rf.y));
 	sky = mix(sky, sky_top, smoothstep(0.30, 0.90, rf.y));
-	sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.62);     // a thin film over grey stone: all of a blue sky in it would be paint
+	sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.45);     // a thin film over grey stone: all of a blue sky in it would be paint
 	vec2 way = (court.x - wp * sign(rf.xz)) / max(abs(rf.xz), vec2(1e-3));
 	float up = v_world.y + rf.y * min(way.x, way.y);
 	vec2 face = way.x < way.y ? vec2(-sign(rf.x), 0.0) : vec2(0.0, -sign(rf.z));
@@ -72,8 +75,8 @@ void fragment() {
 	vec3 col = sky * fres * film + sun_color * glint * film;
 	col += sky_low * smoothstep(0.20, 0.32, a.r + b.r - 1.0) * film * (0.10 + 0.90 * fres);       // broken streaks: ripples that catch the bright horizon
 	col += fill * vec3(0.10, 0.13, 0.13) * caustic * film;                          // light dancing on the stone below
-	col += (sky_mid * 0.5 + sky_low * 0.5) * smoothstep(0.035, 0.0, abs(d - 0.016)) * 0.42;      // the bright line where the film curls down
-	float dark = wet * 0.40 + film * (0.60 + 0.16 * depth);                         // what the wet stone loses, looked at from above
+	col += (sky_mid * 0.5 + sky_low * 0.5) * smoothstep(0.022, 0.0, abs(d - 0.012)) * (0.05 + 0.75 * smoothstep(0.50, 0.75, a.b * 0.5 + b.r * 0.5));      // the bright line where the film curls down
+	float dark = wet * 0.40 + film * (0.44 + 0.20 * depth);                         // what the wet stone loses, looked at from above
 	float al = 1.0 - (1.0 - dark) * (1.0 - fres * film);
 	if (frozen > 0.001) {
 		vec4 ice = texture(ice_tex, wp * 0.55);

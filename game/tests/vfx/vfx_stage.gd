@@ -10,7 +10,8 @@ extends SceneTree
 ## because they cost the same).
 ## --read: for the puddle cues, how far the water is from the paving it lies on: CIE lightness of each pool with and without the film, at about 5, 9 and
 ## 11 m from the lens. At least 10 L* apart, darker or brighter, is the bar.
-## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir
+## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir [--close=2.2]
+## --close=<m>: a second still of each moment, from so many metres beside whatever water is in the air (or --close=<m>,<degrees round it>).
 
 var g: Game
 var f: VfxFields
@@ -78,7 +79,28 @@ func _scripted() -> void:
 			await physics_frame
 			tick += 1
 		await process_frame
+		if _arg("close", "") != "":
+			_close_up("t%05.2f_near" % float(s))
 		_still("t%05.2f" % float(s))
+
+
+## Seen from the side that the game's camera is on, and turned a little.
+func _close_up(nm: String) -> void:
+	var at := Vector3.INF
+	for w: WaterBody in g.body_views.pool.find_children("*", "WaterBody", true, false):
+		if w.visible:
+			at = w.middle()
+	if at == Vector3.INF:
+		return
+	var a := _arg("close", "2.2").split(",")
+	var cam := root.get_camera_3d()
+	var was := cam.global_transform
+	var d := (was.origin - at).rotated(Vector3.UP, deg_to_rad(float(a[1]) if a.size() > 1 else 0.0))
+	cam.global_transform = Transform3D(Basis.IDENTITY, at + d.normalized() * float(a[0])).looking_at(at, Vector3.UP)
+	cam.force_update_transform()
+	_still(nm)
+	cam.global_transform = was
+	cam.force_update_transform()
 
 
 func _cues() -> void:

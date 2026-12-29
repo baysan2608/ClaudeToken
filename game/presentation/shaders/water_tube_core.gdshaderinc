@@ -1,88 +1,209 @@
-// Stream of water: one static tube mesh (UV.x = 0 tail .. 1 tip, UV.y = angle fraction) bent along a path given as
-// uniforms, so a moving stream uploads 16 vectors a frame instead of rebuilding a mesh.
+// The skin of a body of water (vfx/water_body.gd): one static mesh shaped here from up to 20 masses along a line. Every mass has a chord: the way
+// the water is spread out there, from a thick rolled lead to a thin hem. Short chord: a heavy band. Long chord: a sheet that thins, tears into
+// holes and runs out into threads. The cross-section keeps its area whatever the shape, so the drawn water is as much as there is.
+//   mesh (WaterBody.skin_mesh): UV = (along 0..1, round the section 0..1), UV2.x = 0 for the body, 1.. for the threads that hang off the hem
 #include "res://presentation/shaders/water_surface.gdshaderinc"
-uniform vec4 path[16];          // xyz world position, w radius; tail -> tip
-uniform int path_count = 2;
-uniform float flow = 0.0;       // metres travelled
-uniform float len = 1.0;        // path length, metres
-uniform float sheet = 0.0;      // 0 round stream .. 1 flattened whip blade
+const int MASSES = 20;
+uniform vec4 node[20];         // xyz world, w = area of the section (m2)
+uniform vec4 chord[20];        // xyz lead -> hem (m), w = how torn 0..1, + 2 when the link to the next mass is broken
+uniform float arc[20];          // m along the water (its own length, not the way it is stretched just now)
+uniform int count = 2;
+uniform float flow = 0.0;       // s, for what runs over the skin
+uniform float seed = 0.0;
+uniform float frozen = 0.0;
 
-varying vec2 v_uv;
-varying float v_rad;
-varying float v_ends;
-varying vec3 v_tan;
+varying vec2 v_uv;              // metres along, share of the chord
+varying float v_thick;
+varying float v_tear;
+varying float v_lean;
+varying float v_thread;
+varying vec3 v_along;
 
-vec4 path_at(float u) {
-	float f = clamp(u, 0.0, 1.0) * float(path_count - 1);
-	int i = int(min(floor(f), float(path_count - 2)));
+struct Place {
+	vec3 at;
+	vec3 to;       // chord
+	vec3 way;      // along the line
+	float area;
+	float tear;
+	float cap;     // 0 at a closed end .. 1
+	float s;
+};
+
+bool broken(int i) {      // between mass i and i + 1
+	return i < 0 || i >= count - 1 || chord[i].w > 1.5;
+}
+
+Place place_at(float u) {
+	Place o;
+	float f = clamp(u, 0.0, 1.0) * float(count) - 0.5;       // every mass owns half a link to either side; past an end or a break this is its cap
+	int i = int(floor(f));
 	float t = f - float(i);
-	vec4 a = path[max(i - 1, 0)];
-	vec4 b = path[i];
-	vec4 c = path[i + 1];
-	vec4 d = path[min(i + 2, path_count - 1)];
-	return 0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t);
-}
-
-float bumps(float s, float a) {
-	// travelling bulges: long swells + finer rope twist, faster than the eye can follow at the tip
-	return 0.16 * sin(s * 9.0 - flow * 7.0) + 0.10 * sin(s * 17.0 - flow * 11.0 + a * 2.0) + 0.08 * sin(a * 3.0 + s * 13.0 - flow * 6.0);
-}
-
-vec3 tube(float u, float a, out vec3 centre, out float rr) {
-	vec4 p = path_at(u);
-	vec3 t = path_at(min(u + 0.02, 1.0)).xyz - path_at(max(u - 0.02, 0.0)).xyz;
-	t = length(t) > 1e-5 ? normalize(t) : vec3(0.0, 0.0, 1.0);
-	vec3 side = cross(t, abs(t.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
-	side = normalize(side);
-	vec3 up = cross(side, t);
-	float nose = 1.0 - clamp((1.0 - u) * len / max(p.w * 1.7, 0.01), 0.0, 1.0);      // rounded over 1.7 radii, whatever the length
-	float cap = sqrt(max(1.0 - nose * nose, 0.0));
-	cap *= smoothstep(0.0, 0.22, u);
-	float r = max(p.w, 0.0) * (1.0 + bumps(u * len, a) * smoothstep(0.0, 0.3, u)) * cap;
-	centre = p.xyz;
-	rr = r;
-	float flat_k = mix(1.0, 0.42, sheet);
-	return p.xyz + (side * cos(a) * flat_k + up * sin(a) * mix(1.0, 1.35, sheet)) * r;
-}
-
-void vertex() {
-	float a = UV.y * 6.2831853;
-	vec3 c;
-	float r;
-	vec3 p = tube(UV.x, a, c, r);
-	vec3 c2;
-	float r2;
-	vec3 pa = tube(UV.x, a + 0.25, c2, r2);
-	vec3 pu = tube(min(UV.x + 0.015, 1.0), a, c2, r2);
-	vec3 pv = tube(max(UV.x - 0.015, 0.0), a, c2, r2);
-	vec3 n = cross(pa - p, pu - pv);
-	n = dot(n, n) > 1e-14 ? normalize(n) : normalize(p - c + vec3(0.0, 1e-4, 0.0));
-	if (dot(n, p - c) < 0.0) {
-		n = -n;
+	int b = clamp(i, 0, count - 1);
+	int c = clamp(i + 1, 0, count - 1);
+	vec3 pb = node[b].xyz;
+	vec3 pc = node[c].xyz;
+	vec3 pa = broken(b - 1) ? pb : node[max(b - 1, 0)].xyz;
+	vec3 pd = broken(c) ? pc : node[min(c + 1, count - 1)].xyz;
+	if (broken(i)) {
+		bool first = t < 0.5;
+		int m = first ? b : c;
+		float k = first ? t * 2.0 : (1.0 - t) * 2.0;           // 0 at the mass .. 1 at its tip
+		o.area = node[m].w;
+		o.to = chord[m].xyz;
+		o.tear = fract(chord[m].w * 0.5) * 2.0;
+		vec3 w = first ? pb - pa : pd - pc;
+		float l = length(w);
+		o.way = l > 1e-3 ? w / l : normalize(cross(o.to, vec3(0.31, 0.95, 0.05)) + vec3(1e-4));
+		float r = max(sqrt(o.area * 0.32) * 1.7, 0.42 * length(o.to));
+		o.at = (first ? pb : pc) + o.way * r * k * (first ? 1.0 : -1.0);
+		o.cap = sqrt(max(1.0 - k * k, 0.0));
+		o.s = arc[m] + r * k * (first ? 1.0 : -1.0);
+	} else {
+		vec3 q = 0.5 * (2.0 * pb + (pc - pa) * t + (2.0 * pa - 5.0 * pb + 4.0 * pc - pd) * t * t + (3.0 * pb - pa - 3.0 * pc + pd) * t * t * t);
+		vec3 w = 0.5 * ((pc - pa) + 2.0 * (2.0 * pa - 5.0 * pb + 4.0 * pc - pd) * t + 3.0 * (3.0 * pb - pa - 3.0 * pc + pd) * t * t);
+		float e = t * t * (3.0 - 2.0 * t);
+		o.at = q;
+		o.way = normalize(w + vec3(1e-5));
+		o.area = mix(node[b].w, node[c].w, e);
+		o.to = mix(chord[b].xyz, chord[c].xyz, e);
+		o.tear = mix(fract(chord[b].w * 0.5), fract(chord[c].w * 0.5), e) * 2.0;
+		o.cap = 1.0;
+		o.s = mix(arc[b], arc[c], t);
 	}
-	v_tan = normalize(mat3(VIEW_MATRIX) * (pu - pv) + vec3(1e-5));
-	v_uv = vec2(UV.x * len, UV.y);
-	v_rad = r;
-	v_ends = UV.x;
+	return o;
+}
+
+// Soft uneven -0.5 .. 0.5, one lump per unit: no kinks in it, so none in the skin.
+float lumps(vec2 q) {
+	q *= TAU;
+	return 0.21 * sin(q.x + 1.3 * sin(q.y * 0.71 + 0.9)) + 0.17 * sin(q.y * 1.13 - 1.1 * sin(q.x * 0.63 + 2.1)) + 0.12 * sin(q.x * 1.71 + q.y * 1.37 + 4.0);
+}
+
+// How far a section is a sheet (1) and not a band (0).
+float lean_of(float wide, float area) {
+	float r = sqrt(area * 0.32);
+	return smoothstep(3.6, 8.0, wide / max(r, 0.002));
+}
+
+// Point of the skin; x: 0 lead .. 1 hem, side: -1 .. 1 (0 = in the sheet)
+vec3 skin(Place o, float x, float side, out float thick, out float lean) {
+	float wide = max(length(o.to), 1e-3);
+	vec3 c = o.to / wide;
+	lean = lean_of(wide, o.area);
+	// a run of water is never even: swells travel along it, and the hem has long and short places
+	float swell = lumps(vec2(o.s * 0.55 - flow * 0.22, 0.17 + seed));
+	float fine = lumps(vec2(o.s * 5.3 - flow * 0.9, x * 0.9 + 0.4 * side + seed)) + 0.6 * lumps(vec2(o.s * 11.0 + flow * 1.3, x * 1.7 - 0.7 * side + seed));
+	float bent = o.s + 0.10 * swell;
+	float ragged = lumps(vec2(o.s * 1.9 + seed, 0.63 - flow * 0.10)) + 0.7 * lumps(vec2(bent * 4.7, 0.21 + seed)) + 0.35 * lumps(vec2(bent * 9.1, seed - flow * 0.3));
+	wide *= 1.0 + mix(0.6 * swell + 0.35 * ragged, 1.05 * ragged, lean);
+	vec3 n = normalize(cross(o.way, c) + vec3(1e-5));
+	float t0 = o.area / (wide * mix(0.785, 0.393, lean)) * (1.0 + 0.55 * swell);
+	float edge = sqrt(max(x * (1.0 - x), 0.0)) * 2.0;
+	thick = t0 * edge * mix(1.0, 1.0 - x, lean);
+	float flutter = (lumps(vec2(o.s * 0.9 + seed, x * 0.30 - flow * 0.55)) * 0.55 + lumps(vec2(o.s * 2.3, x * 0.7 - flow * 0.9 + seed)) * 0.25) * x * wide * mix(0.25, 0.75, lean);
+	float dent = lumps(vec2(o.s * 1.6 + 0.5 * side - flow * 0.3, x * 0.45 + side * 0.31 + seed)) * t0 * 0.75 * edge * (1.0 - 0.7 * lean);
+	dent += fine * (0.007 + 0.10 * t0) * edge;
+	thick *= o.cap;
+	vec3 p = o.at + c * ((x - mix(0.5, 0.10, lean)) * wide * mix(1.0, o.cap, 0.85));
+	return p + n * (side * (0.5 * thick + dent * abs(side) * o.cap) + flutter * o.cap);
+}
+
+vec3 body_point(float u, float a, out Place o, out float thick, out float lean, out float x) {
+	o = place_at(u);
+	x = 0.5 - 0.5 * cos(a);
+	return skin(o, x, sign(sin(a)) * min(1.0, abs(sin(a)) * 1e3), thick, lean);
+}
+
+// A thread that hangs off the hem, thins and ends in a drop.
+vec3 thread_point(float id, float k, float a, out float r, out Place o) {
+	float h1 = fract(sin(id * 12.9898 + seed * 3.7) * 43758.5453);
+	float h2 = fract(h1 * 97.13 + 0.17);
+	o = place_at((id - 0.5 + 0.7 * (h1 - 0.5)) / 14.0);
+	float thick;
+	float lean;
+	vec3 root = skin(o, 0.86, 0.0, thick, lean);
+	float wide = length(o.to);
+	vec3 c = normalize(mix(vec3(0.0, -0.05, 0.0), o.to, lean) + vec3(1e-5));
+	// out of a sheet as long as it is torn; out of a heavy band only a drip here and there, which hangs and comes and goes
+	float drip = 0.13 * h2 * smoothstep(0.45, 1.0, fract(flow * (0.7 + 0.8 * h1) + h2)) * step(0.55, h1);
+	float l = mix(drip, wide * (0.25 + 0.95 * h2 * h2) * smoothstep(0.03, 0.30, o.tear) * step(0.25, h1), lean) * o.cap;
+	vec3 n = normalize(cross(o.way, c) + vec3(1e-5));
+	float s = k * l;
+	vec3 at = root + c * s + (n * lumps(vec2(s * 1.3 - flow * 0.5, id * 0.137)) + o.way * lumps(vec2(id * 0.211, s * 1.1 - flow * 0.4))) * 0.5 * s;
+	r = (0.0035 + 0.0055 * h2) * (1.0 - 0.55 * k + 1.15 * smoothstep(0.70, 0.90, k)) * sqrt(max(1.0 - smoothstep(0.90, 1.0, k), 0.0)) * smoothstep(0.02, 0.10, l);
+	r *= 1.0 + 0.5 * sin(k * 23.0 + id * 4.0 - flow * 9.0) * k;
+	return at + (n * cos(a) + normalize(cross(c, n) + vec3(1e-5)) * sin(a)) * r;
+}
+
+vec3 shape(vec2 uv, float id, out Place o, out float thick, out float lean, out float x) {
+	float a = uv.y * TAU;
+	if (id < 0.5) {
+		return body_point(uv.x, a, o, thick, lean, x);
+	}
+	float r;
+	vec3 p = thread_point(id, uv.x, a, r, o);
+	thick = r * 2.0;
+	lean = 0.0;
+	x = 0.5;
+	return p;
+}
+
+#ifndef SHADOW_ONLY
+void vertex() {
+	Place o;
+	Place q;
+	float th;
+	float ln;
+	float x;
+	float t1;
+	float l1;
+	float x1;
+	vec3 p = shape(UV, UV2.x, o, th, ln, x);
+	float du = UV2.x < 0.5 ? 0.006 : 0.03;
+	vec3 pu = shape(vec2(min(UV.x + du, 1.0), UV.y), UV2.x, q, t1, l1, x1) - shape(vec2(max(UV.x - du, 0.0), UV.y), UV2.x, q, t1, l1, x1);
+	vec3 pa = shape(vec2(UV.x, UV.y + 0.02), UV2.x, q, t1, l1, x1) - shape(vec2(UV.x, UV.y - 0.02), UV2.x, q, t1, l1, x1);
+	vec3 n = cross(pa, pu);
+	n = dot(n, n) > 1e-16 ? normalize(n) : normalize(o.to + vec3(1e-4));
+	v_uv = vec2(o.s, x * max(length(o.to), 0.02));
+	v_thick = th;
+	v_tear = o.tear;
+	v_lean = ln * x;
+	v_thread = min(UV2.x, 1.0);
+	v_along = normalize(mat3(VIEW_MATRIX) * o.way);
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 }
 
 void fragment() {
-	vec3 v = normalize(VIEW);
+	vec3 v = normalize(-VERTEX);
 	vec3 n0 = normalize(NORMAL);
-	vec2 uv = vec2(v_uv.y * 1.0, v_uv.x * 0.9 - flow * 0.9);
-	vec4 a = texture(flow_tex, uv);
-	vec4 b = texture(flow_tex, uv * vec2(2.0, 0.55) + vec2(0.37, -flow * 0.5));
-	vec2 rip = (a.rg + b.rg - 1.0);
-	vec3 bt = normalize(cross(n0, v_tan));
-	vec3 n = normalize(n0 + (bt * rip.x + v_tan * rip.y) * 0.75);
-	float nv = clamp(dot(n0, v), 0.0, 1.0);
-	float tail = 1.0 - smoothstep(0.0, 0.45, v_ends);
-	float foam = smoothstep(0.62, 0.92, max(a.b, b.b) * (0.62 + 0.7 * tail) + 0.30 * smoothstep(0.80, 1.0, v_ends));
-	foam *= 0.75;
-	vec4 w = water_shade(n, v, SCREEN_UV, clamp(nv * v_rad * 5.0, 0.05, 1.0), 0.075, foam, b.a * 0.8,
+	if (dot(n0, v) < 0.0) {
+		n0 = -n0;
+	}
+	// the skin runs with the water: along the line in a band, from lead to hem in a sheet
+	vec2 q = v_uv * vec2(1.0, 0.8) + vec2(-flow * 0.30 * (1.0 - v_lean), -flow * 0.55 * v_lean) + seed;
+	vec4 a = texture(tear_tex, q.yx * vec2(1.5, 1.7));
+	vec4 b = texture(tear_tex, q * vec2(2.3, 1.7) + vec2(0.37 - flow * 0.4, 0.11));
+	float cut = v_tear * 0.92 + v_lean * (0.18 + 0.60 * v_lean) - 0.02;
+	float left = a.b - cut * (1.0 - v_thread);
+	float px = fwidth(a.b) + 0.02;
+	float al = smoothstep(0.0, px, left + 0.5 * px);
+	if (al < 0.02) {
+		discard;
+	}
+	float rim = 1.0 - smoothstep(0.0, 0.22, left);
+	vec3 along = normalize(v_along - n0 * dot(v_along, n0) + vec3(1e-5));
+	vec3 across = cross(n0, along);
+	vec2 sl = (a.gr - 0.5) * (1.1 + 1.1 * rim) + (b.rg - 0.5) * 0.7;
+	vec3 n = normalize(n0 + (along * sl.x + across * sl.y) * mix(1.0, 0.35, v_thread));
+	float thick = v_thick * (0.55 + 0.9 * a.b) + 0.006 * rim;
+	float foam = rim * smoothstep(0.25, 0.8, v_tear + 0.5 * v_lean) * 0.42 + smoothstep(0.35, 1.0, v_tear) * 0.22 + 0.22 * v_thread
+			+ 0.30 * smoothstep(0.06, 0.40, v_tear) * smoothstep(0.25, 0.85, b.a);      // fast water is full of air, in streaks
+	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
-	ALBEDO = w.rgb;
-	ALPHA = w.a * smoothstep(0.0, 0.12, v_ends) * mix(1.0, step(0.32, a.a + a.b + v_ends * 3.0), tail);
+	// half frozen in the hands: it goes white and dull from within
+	float fr = smoothstep(1.0 - frozen, 1.25 - frozen, 0.25 + 0.5 * a.b + 0.4 * b.a) * step(0.001, frozen);
+	ALBEDO = mix(w.rgb, vec3(0.70, 0.80, 0.86) * (0.35 + 0.35 * sun_color * sunlit), fr * 0.85);
+	ALPHA = max(w.a, fr) * al;
 }
+#endif
