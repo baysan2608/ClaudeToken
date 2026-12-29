@@ -186,3 +186,8 @@ tests at four device sizes; no real thumb has tried these values yet.
 | S12 | The player's back, in view all the time, was a flat blue panel; the Warden's coat a black cut-out | one map of folds, shoulder to sash and gathered at armpit and belt, at 0.7 (Warden's coat 0.85); worn pale on the ridges, which only dark dyes show | Sunlit cloth L* 40, shaded 20 (before 30 / 14): 20 apart, the limit is 25 |
 | S13 | People stood in front of the place instead of in it | fires and lamps near them, light from the floor (less where it lies in the shade), the court's own fill; rim and lift at dusk down to 73 / 56 %, at night to 70 / 50 % | Ember between the fires, whole figure in the middle of its tones: L* 34 to 40, in the middle of the yard 26 to 32 |
 | S14 | Rain, pool and floor left no trace | wet from rain (0.55), a water hit or a fall into the pool, dry after 30 s; a line where the pool reached; dust in smudges on the side that lay on the floor and below the knee; clean every round | First try of the dust turned the whole back grey: now only shoulder blades, seat and heels, at most half covered |
+
+Rivals against the ground with the new surfaces (`duel_stills.gd --read`, L* apart on average / at the worst of six places / least share of the body
+that is 12 L* clear), first in the light of before, then together with the new dusk and night: Mason 16 / 10 / 58 % and 17 / 6 / 62 % (72 % or more clear at
+that worst place, a sunlit mantle before a sunlit wall), Tide 19 / 12 / 50 % and 23 / 13 / 56 %, Ember 20 / 13 / 50 % and 23 / 14 / 61 %, Vane 25 / 9 / 79 % and
+29 / 12 / 85 %, Warden in the rain 18 / 12 / 57 % and 20 / 14 / 64 %.
