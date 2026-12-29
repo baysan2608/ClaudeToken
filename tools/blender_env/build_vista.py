@@ -227,8 +227,8 @@ def render_passes():
 
 THEMES = {
     # sun, ambient, haze away from / toward the sun, haze distance (m), cloud-sea light and shade, cloud amount
-    "dusk": dict(sun=(1.95, 1.04, 0.48), amb=(0.28, 0.36, 0.55), haze=(0.66, 0.48, 0.47), glow=(1.15, 0.66, 0.36), dist=4000.0,
-                 lit=(1.22, 0.86, 0.60), shade=(0.47, 0.40, 0.52), cloud=1.0),
+    "dusk": dict(sun=(1.95, 1.36, 0.84), amb=(0.27, 0.37, 0.57), haze=(0.62, 0.55, 0.56), glow=(1.15, 0.72, 0.38), dist=4000.0,
+                 lit=(1.34, 1.00, 0.72), shade=(0.37, 0.37, 0.50), cloud=1.0),
     # morning: the same rocks lit from the other side, clean air, a white cloud sea still lying in the valley
     "morning": dict(sun=(1.95, 1.62, 1.18), amb=(0.36, 0.52, 0.80), haze=(0.66, 0.78, 0.92), glow=(1.12, 1.02, 0.86), dist=7600.0,
                     lit=(1.16, 1.13, 1.06), shade=(0.60, 0.70, 0.86), cloud=0.92, sink=1.4, lamp="sun_am", dir=SUN_AM),

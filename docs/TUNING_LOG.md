@@ -193,3 +193,25 @@ tests at four device sizes; no real thumb has tried these values yet.
 | R9 | From the second stone on he stood behind the crust of the last wave | he glides aside over the first wave and walks over after the second | At least 10 degrees off every older wave at each lift (test) |
 | R10 | Who missed the stone waited 9 s for a bolt that was a thin line | he calls the stone back after 4.6 s and throws once more, past the shoulder; a ring round a stone that lies there; the bolt always over his shoulder | No input: 24 s, two throws, one bolt |
 | R11 | Mason's second colours were brick on brick: 4 L* at one place, 9 at another | ash grey tunic and legs, lighter wraps: twenty years of kiln dust, and clear of every colour set the player can wear | 20 L* on average, 9 at the worst of six places, 56 % or more of the body clear |
+
+## Light
+
+L* is lightness, 0 to 100, measured in stills by the game's own camera (1280 x 592, tier 2, `GALLIVM_PERF=nopt`), the same frozen frame before and after.
+
+| # | Observed | Change | Result |
+|---|---|---|---|
+| L1 | At dusk everything was one orange, dim tone: 75 to 80 % of the picture warm (b* over 5), sunlit paving at L* 56 | sun pale gold (1, .81, .57) and stronger, a blue sky over a cream horizon, shade lit by that sky, bounce weaker, air and mesas regraded to match | duel_mason 7 s: paving 62 in the sun, 30 in the shade, brightest twentieth 80 (was 72), 66 % warm |
+| L2 | Flat, as if seen through a pane | a colour table per light: more contrast round the middle, dense darks, calm loud colours, cool shade, warm light | dusk 7 s: shade 35 to 31, highlights 77 to 81; storm's table is mild |
+| L3 | The Kiln Yard was lit evenly: paving at L* 46 in the middle, 50 before the fires | the fires' marks stand close to their mouths, not over the yard; moon 0.45 (was 1.0), its ambient halved, exposure 1.25 (was 1.16) | from the fire's apron to the middle L* falls by 15 or more (was 0 to 8); warm light is gone after 5 to 6 m |
+| L4 | A hard straight line between warm and pale floor along the north wall | no cast moon shadow from the two walls it comes over; the floor lets the moon fade towards them over 1.6 to 4.8 m of height | no line in the stills at 1.6, 3 and 11.6 s |
+| L5 | A molten stone at night lit nothing around it | its lamp up to 4.5 (was 1.7) and 1.6 times as far, at night only | a warm pool on the paving round the stone at 11.6 s of duel_ember |
+| L6 | Flames looked painted on | glow at night from 0.8 on (was 1.15), intensity 0.95 (was 0.4) | flames, lanterns and lava have a soft halo |
+| L7 | Portrait, knockout, win and ending: wall and figure equally sharp | background blur from 1 m behind the figure over 9 m, amount 0.08, half of it where water flies (water writes no depth and dissolved in Tide's portrait); never while anybody can act, never with a camera placed by `--cam` | the blur's pipelines are compiled behind the cover, beside the fight's own: Mason and Ember none while drawing, 4 to 8 specialised versions later (21 before, when the rehearsal replaced the big picture). Tide two while drawing, one of them with the lens off as well. The time a cut takes on a phone is unknown: docs/PERF.md, part C, step 5 |
+| L8 | iPhone 12 to 14 had stair-stepped edges | two samples per pixel at the medium tier too | not measured on a device: docs/PERF.md, part C |
+| L9 | Ember's face and clothes murky at night | the fires in the sky that lights people 2.3 times stronger, its cool rim twice: halving `ambient` in L3 had halved both | portrait at 1.6 s: face L* 19 to 29, trousers 14 to 19 |
+| L10 | Moonlit paving mauve | less red in the yard's ambient, and the floor takes the moon through `key_tint`; the moon itself keeps its colour, or the Indigo and Plum sets look alike | open paving a* 6 to 7 before, 0 to 1 now, b* -12 to -14; the apron before the fires L* 48 as before |
+| L11 | Mason's cream mantle melted into the far paving, the piers and what the pool mirrors of them | those three a step darker in the Quarter Court | L* apart at the worst place 4 to 9; at 7 s sunlit paving 62 to 60, shade 30 as before |
+
+Rivals against the ground with the new light (`duel_stills.gd --read`, L* apart on average / at the worst of six places / least share of the body that is 12 L* clear): Mason 17 / 9 / 61 %,
+Tide 19 / 9 / 50 %, Ember 25 / 16 / 70 %, Vane 28 / 13 / 83 %, Warden 18 / 10 / 66 % (Tide and Warden measured before L9 to L11). The player in the rival's place: dusk 12 / 0 / 57 %
+(at the 0 the hue is 9 apart), night 14 / 5 / 59 % (with the light before L1: 9 / 1 / 57 %); light wraps over dark cloth average out to the paving there.

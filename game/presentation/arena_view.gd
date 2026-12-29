@@ -15,18 +15,19 @@ const DRESSED := {"9d84c0e2": "court_lab", "f8080ad8": "court_cistern", "214f640
 
 ## Look presets. Colours are linear light. The sun direction is shared with the light baked into the meshes.
 const THEMES := {
+	# a low sun: pale stone where it reaches, clear cool sky light where it does not
 	"dusk": {
-		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.745, 0.455), "sun_energy": 3.60, "sun_size": 0.6,
-		"ambient": 0.74, "exposure": 0.92, "contrast": 1.38, "saturation": 1.07,
-		"zenith": Vector3(0.085, 0.140, 0.330), "mid": Vector3(0.40, 0.37, 0.50), "horizon": Vector3(1.02, 0.62, 0.40),
-		"glow": Vector3(1.15, 0.60, 0.27), "cloud_lit": Vector3(1.32, 0.80, 0.50), "cloud_shade": Vector3(0.43, 0.34, 0.46),
-		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.34, 0.25, 0.17), "ground_far": Vector3(0.40, 0.32, 0.27),
-		"bounce": Vector3(0.78, 0.50, 0.29), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 2.1, "lamp_spread": 0.12,
-		"fog_color": Color(0.80, 0.62, 0.52), "fog_density": 0.0032, "fog_sun": 0.12,
-		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.74, 0.46),
-		"amb": [Vector3(0.3555, 0.3594, 0.4571), Vector3(-0.0131, -0.0070, -0.0035), Vector3(0.0030, 0.0073, 0.0372), Vector3(0.0023, 0.0014, 0.0011)],
-		"shadows": 1.0, "leaf_light": 0.9, "shadow_fill": Vector3(0.034, 0.035, 0.040), "ambient_tint": Color(0.75, 0.81, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.80, 0.30),
-		"haze": Vector4(0.27, 0.235, 0.275, 0.56), "wind": 1.0, "wetness": 0.0, "mirror": 1.25, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
+		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(1.0, 0.81, 0.57), "sun_energy": 3.70, "sun_size": 0.6,
+		"ambient": 0.74, "exposure": 1.02, "contrast": 1.38, "saturation": 1.07,
+		"zenith": Vector3(0.075, 0.155, 0.380), "mid": Vector3(0.30, 0.37, 0.56), "horizon": Vector3(1.00, 0.74, 0.52),
+		"glow": Vector3(1.15, 0.72, 0.38), "cloud_lit": Vector3(1.34, 1.00, 0.72), "cloud_shade": Vector3(0.37, 0.37, 0.50),
+		"cloud_cover": 1.05, "sun_disc": 1.0, "ground_near": Vector3(0.30, 0.24, 0.18), "ground_far": Vector3(0.38, 0.33, 0.30),
+		"bounce": Vector3(0.68, 0.47, 0.30), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 2.1, "lamp_spread": 0.12,
+		"fog_color": Color(0.70, 0.64, 0.62), "fog_density": 0.0032, "fog_sun": 0.12,
+		"water": Vector3(0.030, 0.105, 0.110), "caustic": Vector3(1.0, 0.80, 0.56),
+		"amb": [Vector3(0.2699, 0.3204, 0.4732), Vector3(-0.0130, -0.0082, -0.0049), Vector3(0.0047, 0.0151, 0.0475), Vector3(0.0022, 0.0014, 0.0013)],
+		"shadows": 1.0, "leaf_light": 0.9, "shadow_fill": Vector3(0.022, 0.027, 0.040), "ambient_tint": Color(0.62, 0.74, 0.94), "sky_share": 0.45, "through": Vector3(0.95, 0.84, 0.34),
+		"haze": Vector4(0.27, 0.26, 0.30, 0.58), "wind": 1.0, "wetness": 0.0, "mirror": 1.25, "dust": 0.42, "vista": "vista_dusk", "vista_gain": 1.0},
 	"storm": {
 		"sun_dir": Vector3(-0.80, 0.52, 0.32), "sun_color": Color(0.80, 0.87, 1.0), "sun_energy": 0.85, "sun_size": 3.0,
 		"ambient": 1.48, "exposure": 1.32, "contrast": 1.52, "saturation": 0.98,
@@ -54,18 +55,19 @@ const THEMES := {
 		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "vista": "vista_morning", "vista_gain": 1.0},
 	# moonlight against fire. The Kiln Yard's meshes keep the light of the kiln mouths where the others keep the sun's bounce, so
 	# "bounce" is fire here and this theme belongs to that court alone. "moon" is the disc on the sky; its light comes from higher up.
+	# fires against a dark blue yard: the moon only draws the shapes, warm light ends a few metres from where it burns
 	"night": {
-		"sun_dir": Vector3(0.32, 0.62, -0.72), "sun_color": Color(0.66, 0.79, 1.0), "sun_energy": 1.00, "sun_size": 1.0,
-		"ambient": 0.95, "exposure": 1.16, "contrast": 1.42, "saturation": 1.06,
+		"sun_dir": Vector3(0.32, 0.62, -0.72), "sun_color": Color(0.66, 0.79, 1.0), "sun_energy": 0.45, "sun_size": 1.0,
+		"ambient": 0.50, "exposure": 1.25, "contrast": 1.42, "saturation": 1.06,
 		"zenith": Vector3(0.010, 0.020, 0.056), "mid": Vector3(0.026, 0.048, 0.112), "horizon": Vector3(0.080, 0.118, 0.200),
 		"glow": Vector3(0.075, 0.098, 0.140), "cloud_lit": Vector3(0.100, 0.135, 0.205), "cloud_shade": Vector3(0.016, 0.025, 0.050),
 		"cloud_cover": 0.72, "sun_disc": 0.0, "ground_near": Vector3(0.060, 0.050, 0.052), "ground_far": Vector3(0.050, 0.060, 0.090),
-		"moon": Vector4(0.165, 0.260, -0.951, 0.030), "stars": 1.0, "fires": Vector3(1.05, 0.50, 0.21), "rim": Vector3(0.16, 0.26, 0.44),
-		"bounce": Vector3(3.20, 1.05, 0.26), "lamp": Vector3(1.0, 0.55, 0.22), "lamp_power": 1.05, "lamp_spread": 0.20, "panes": 0.70,
+		"moon": Vector4(0.165, 0.260, -0.951, 0.030), "stars": 1.0, "bloom": Vector3(0.80, 0.95, 1.15), "fires": Vector3(2.40, 1.13, 0.47), "rim": Vector3(0.34, 0.55, 0.93),
+		"bounce": Vector3(3.20, 1.05, 0.26), "lamp": Vector3(1.0, 0.55, 0.22), "lamp_power": 1.60, "lamp_spread": 0.30, "panes": 0.70,
 		"fog_color": Color(0.20, 0.26, 0.38), "fog_density": 0.0034, "fog_sun": 0.0,
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
-		"amb": [Vector3(0.0692, 0.1113, 0.3020), Vector3(0.0008, 0.0010, 0.0013), Vector3(-0.0090, -0.0027, 0.0082), Vector3(-0.0019, -0.0024, -0.0032)],
-		"shadows": 0.80, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.010, 0.016, 0.018),
+		"amb": [Vector3(0.0180, 0.0630, 0.1600), Vector3(0.0003, 0.0005, 0.0007), Vector3(-0.0022, -0.0014, 0.0041), Vector3(-0.0005, -0.0012, -0.0016)],      # half of what fit_ambient.py prints (the fires light this yard) and less red: the paving is rust-coloured and moonlight on it came out mauve
+		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.010, 0.016, 0.018),
 		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
 ## The lights each court was dressed for, the usual one first.
@@ -118,14 +120,18 @@ const SHADERS := {
 ## What sets one dressed arena apart from another in the same theme: shader parameters by kind, or for one surface ("@name").
 const LOOKS := {
 	# the rubble masonry a little deeper than the paving and the pillars, or pale clothes and sunlit wall are one tone
-	"court_lab": {"floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
+	# paving further off, pale piers, coping and what the pool mirrors of them a step below Mason's cream mantle, which is seen against them from across the court
+	"court_lab": {"paving": ["flagstone", {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.340, 0.320, 0.296)}],
+		"@dressed": {"tint": Color(0.770, 0.765, 0.750)}, "wall_color": Vector3(0.66, 0.595, 0.48), "floor": {"star": 1.0}, "@drywall": {"tint": Color(0.73, 0.71, 0.68)}, "@wood": {"tint": Color(0.84, 0.82, 0.82)}},
 	"court_cistern": {
 		"stone": {"tide": 1.02}, "basin": {"algae": 1.0, "tint": Color(0.80, 0.90, 0.84), "absorb": Vector3(6.0, 2.3, 2.1)},
 		"water": {"inlets": Vector4(12.0, 0.0, -12.0, 0.0), "shelf_depth": 0.8, "turbidity": 2.6}, "water_color": Vector3(0.80, 1.0, 0.80)},
 	"court_kiln": {
 		"paving": ["yard", {"tint": Color(0.84, 0.865, 0.875), "mean_color": Vector3(0.317, 0.271, 0.234), "calm": 0.70, "calm_span": Vector2(3.0, 12.0)}],
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
-		"floor": {"pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0},
+		# soft_wall: the moon's rise over the north and the east wall (night.sun_dir y / z, y / x); their shadow has no stand-in in the mesh
+		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
+		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "pale_worn": 1.0, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.60, 0.62, 0.68)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
@@ -492,9 +498,11 @@ func _build_sky() -> void:
 	e.tonemap_exposure = t.exposure
 	e.tonemap_agx_contrast = t.contrast
 	e.glow_enabled = _quality >= 1
-	e.glow_intensity = 0.4
+	var bloom: Vector3 = t.get("bloom", Vector3(1.15, 0.4, 1.0))      # threshold, intensity, strength
+	e.glow_hdr_threshold = bloom.x
+	e.glow_intensity = bloom.y
+	e.glow_strength = bloom.z
 	e.glow_bloom = 0.03
-	e.glow_hdr_threshold = 1.15
 	e.fog_enabled = true
 	e.fog_light_color = t.fog_color
 	e.fog_light_energy = 1.0
@@ -503,6 +511,7 @@ func _build_sky() -> void:
 	e.fog_sky_affect = 0.0
 	e.adjustment_enabled = true
 	e.adjustment_saturation = t.saturation
+	e.adjustment_color_correction = load(TEX_DIR + "grade_%s.png" % theme) as Texture3D      # tools/textures/build_grades.py; the interface is drawn after it
 	env.environment = e
 	add_child(env)
 

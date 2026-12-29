@@ -3,7 +3,7 @@
 # CAPTURE_SLOTS captures run at once across all checkouts (default 2); the rest queue.
 #   tools/scripts/capture.sh <mode:seconds> <outdir> [--fps N] [--size WxH] [--every S] [--mp4] [-- extra game args]
 # mode: flagship | show_earth | show_water | show_air | show_fire | soak | tour | any scenario id (idle player)
-# extra game args: --cam=... --nohud --scenario=... --quality=0|1|2 --touchui (see game/presentation/capture_tools.gd)
+# extra game args: --cam=... --nohud --scenario=... --quality=0|1|2 --touchui --msaa=0|2|4 (see game/presentation/capture_tools.gd)
 # Example (12 s wall): tools/scripts/capture.sh flagship:4 /tmp/out --every 0.5 -- --cam=orbit:player,2.2,1.4,20 --nohud
 # --fps must be >= 10 (below 7.5 the engine cannot fit 60 Hz physics into a frame and the capture never ends).
 set -euo pipefail
@@ -25,6 +25,8 @@ mkdir -p "$OUT"; rm -f "$OUT"/frame_*.jpg "$OUT"/still_*.jpg "$OUT"/sheet.jpg "$
 SECS="${SPEC##*:}"
 LIMIT=$(( 420 + ${SECS%.*} * FPS * 2 ))     # the first run on a new kind of processor compiles every shader: minutes
 [[ " ${EXTRA[*]:-} " == *" --quality="* ]] || EXTRA+=("--quality=2")
+# The software renderer draws two samples per pixel exactly like one: stills show the edges of a device with four.
+[[ " ${EXTRA[*]} " == *" --msaa="* || "$(uname)" == "Darwin" ]] || EXTRA+=("--msaa=4")
 SLOTS="${CAPTURE_SLOTS:-2}"
 while :; do
   for ((i = 0; i < SLOTS; i++)); do

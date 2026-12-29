@@ -88,11 +88,23 @@ on a shared machine separate runs differ by up to a third.
 `haze` is the air colour and strength outside the walls.
 The sun **direction** at dusk is shared with the light baked into the mesh. Changing it means rebaking the court and backdrop.
 
+**Dusk** (the usual light of both courts). A low sun that is pale gold, not orange, against shade lit by a clear blue sky: sunlit paving lies near L* 60, shade
+near 32, and about a third of the picture is cool. Three things made it all orange once: an orange sun, an orange horizon that tinted fog and mesas, and bounce
+stronger than the sky in the shade. Change one of the sky's colours and the fit, `haze`, `fog_color` and the mesas (`build_vista.py`) have to follow.
+
+**Colour tables.** Each light has one, `game/assets/textures/grade_<theme>.png`: 33 slices of 33 x 33, imported as a 3D texture and set as
+`Environment.adjustment_color_correction`, so it is applied with the tone curve and the interface is not touched. `tools/textures/build_grades.py` writes them
+(`GRADES`: contrast round a pivot, denser saturated darks, calmer loud colours, a cool shade and a warm light); greys stay grey in the middle. Storm's is mild on purpose.
+A new theme needs one. Judge fighters and surfaces with the table on.
+
 **Morning** (Quarter Court, the duel with Vane). The sun stands low on the other side, so the west walls are lit and the east ones lie in
 shade. The baked bounce belongs to the evening sun and is kept low (`bounce`); the mesas have a second sun pass (`sun_am` in
 `build_vista.py`). `panes` turns the lanterns down, `wind` 1.7 moves cloth and leaves.
 
-**Night** (Kiln Yard). Moonlight from the north against fire. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
+**Night** (Kiln Yard). Moonlight from the north against fire. The moon is weak and `amb` is *half* of what `fit_ambient.py` prints, so that the fires are the light of
+this yard, with less red still: the paving is rust-coloured, and moonlight on it came out mauve. For the same reason the floor takes the moon through `key_tint`
+(`LOOKS.court_kiln.floor`), which holds back its red. Do not make `sun_color` itself bluer: the player's cloth sets melt together under it (tests/ui/test_comfort.gd).
+Open paving has to measure a* 0 to 2, b* near -13; `bloom` (threshold, intensity, strength) lets flames and lava glow more than in the other lights, and a molten stone's lamp is stronger and reaches further. In `court_kiln` the bounce channel (`g` in vertices and floor map) holds the light of the
 kiln mouths instead of sunlight, so `bounce` is the colour of fire in this theme, `lamp` that of the lanterns, and the theme and the court
 only exist together. `moon` is the disc (direction, radius in radians), `stars` their strength; the key light itself comes from higher up
 than the disc, or its shadows would cross the whole yard. If you change the sky's colours, repeat them in `build_vista.py` (`night`, `sky`).
@@ -117,6 +129,7 @@ tools/blender_env/build_court.sh lab                    # or cistern, kiln: inla
                                                         # --maps-only repeats the maps from the last bake
 python tools/blender_env/build_inlay.py build/scratch/arena_cistern.json    # floor inlay only, 30 s
 python tools/blender_env/check_fit.py cistern           # mesh against collision (6 cm), shadow stand-ins against the mesh, banners; needs bpy; default lab
+python tools/textures/build_grades.py                   # the colour table of each light, one second
 python tools/textures/fit_ambient.py                    # ambient colours per theme, see above
 python tools/textures/build_textures.py --check         # do the committed textures match their generator?
 tools/scripts/godot.sh --headless --import
@@ -161,7 +174,7 @@ replays ten minutes of wind in both themes and fails if any banner touches; repe
 
 **Trees.** `tree()` lays leaf-mass cards over a few lobes (`CROWNS`: umbrella, round, column, bush). Normals follow the lobes
 and `COLOR.a` holds how open each corner is to the sky. Leaves glow when lit from behind. The cut-out uses alpha to coverage,
-which needs MSAA (quality 2); other tiers get a plain cut.
+which needs MSAA (quality 1 and 2); the lowest tier gets a plain cut.
 
 **Mesh.** `court_parts.py` lays out wall bays, buttresses, coping, niches, pool, channel and the buildings
 outside, using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
@@ -182,12 +195,16 @@ a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two qu
 (inlay only). Up to 2.36 m (`WASH`) the bays are limewashed brick (set `limewash`, the same bond as `brick`) and the gate is weathered timber: Ember's dark red
 clothes are seen against a pale band, not against dark brick. `soot()` darkens it over every fire. `mouth()` builds a fire: soot-black throat, ember bed, flames
 at the back, brick ring, bars. All of it lies behind the collision plane; what glows is `env_mouth`, opaque, two reads of moving noise, and the light it throws is
-baked. Marks named `wash`, and the `kiln` marks 3 m up in the yard, exist for the bake only: what the lanterns lay on the walls, and how far the fires reach.
+baked. Marks named `wash`, and the `kiln` marks from `REACH`, exist for the bake only: what the lanterns lay on the walls, and how far the fires reach.
 Outside stand bottle kilns, beehive domes, a climbing kiln, the smithy and drying sheds. `spy_hole()` gives the kilns round-headed fire holes with a patch of finer
 brick round each for its halo; `pane` are the windows of the houses. `mark_kiln` are fires, `mark_hang` the lanterns over the two sides of the yard (none over the
 middle, where the health bars and the timer are), `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for all of them (`env_smoke`).
+The fires light only what is near them: the marks in `REACH` stand for the flames, close to each mouth, and warm light is gone 5 to 6 m away, where the
+yard is moonlit. Nothing burns over the middle. The north and the east wall have no shadow stand-in: their moon shadow would draw one hard line right across
+the firelight. The floor shader lets the moon fade towards these two walls instead (`soft_wall` in `ArenaView.LOOKS`, worked out from `sun_dir`: repeat it if the moon moves).
+The climbing kiln outside is one vault in steps (`climbing_kiln`), closed at both ends.
 The moon is the only real light: no omni is spent here, so all three belong to `VfxLight`. Fighters and stones, which the bake cannot reach, get their fire light
-from the sky resource, which nobody sees: `env_sky` adds a warm band low on every side (`fires`) and a cool lobe below the moon (`rim`). That costs nothing per frame
+from the sky resource, which nobody sees (`ambient` scales it too: whoever lowers that has to raise `fires` and `rim` as much): `env_sky` adds a warm band low on every side (`fires`) and a cool lobe below the moon (`rim`). That costs nothing per frame
 and adds no pipeline (counted over 14 s of a duel with fire: none compiled while drawing, two specialised versions in the background).
 `sheen` and `rough_min` of `env_metal` keep the plate dark from every side. In the floor map the third inlay channel is brick here
 (`pale_stone`, `pale_worn`): herringbone aprons before the fires, a course along the rails. The paving set is `yard` (`tools/textures/kiln_sets.py`): pale and
@@ -220,6 +237,15 @@ lens and the player goes in 0.12 s and comes back in 0.40 s, in a dither pattern
 `*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
 because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
 
+**Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
+the lowest tier, `soft_scene` allows it in authored shots, which only the ending sets). The engine blurs the figure as well as long as the picture has several samples per pixel, so such a
+shot has none and gets FXAA instead. That is another set of pipelines: `rehearse_lens` draws a 256 x 118 picture with it while the effects warm up behind the cover,
+beside the big picture, which keeps the lens of the fight until then. Counted on the software renderer with `RenderingServer.get_rendering_info`: against Mason and Ember
+nothing compiles at any cut. Specialised versions arrive in the background: Mason 140 behind the cover and 4 later (without the lens 85 and 4), Ember 140 and 8, Tide 157 and 5.
+Two of Tide's still compile while drawing: the crown of her splash 0.6 s into the entrance (without the lens too: the warm-up does not get it drawn) and one more at the knockout.
+Water, flames and drops write no depth, so the lens takes them for the wall behind them. Where one of the two bends water the blur is half as strong
+(`SOFT_NEAR_WATER`, decided at the cut). A camera placed with `--cam` is never soft. `--lens=0` switches it off, `--cuts` times the frames after each cut.
+
 **Changing courts.** `directional_shadow_atlas_set_size` and `directional_soft_shadow_filter_set_quality` throw away every compiled pipeline, even when told the same
 value again. `_shadow_tier` remembers what was said last; call them nowhere else.
 
@@ -239,8 +265,12 @@ a half. It never lights the court and never flashes, so it cannot be mistaken fo
 
 **Missing sun in cloud captures.** Under the Linux software renderer (Mesa 25.2.8 llvmpipe) surfaces can lose the sun: in the first
 frames, and for good as soon as two small lights touch them, so one lava stone darkens the whole floor. It is a bug of that driver's
-optimiser, not of the game: stock boxes with a `StandardMaterial3D` show it too, and `GALLIVM_PERF=nopt` cures it. Set that variable for
-every capture you judge light by. Apple GPUs do not use this driver.
+optimiser, not of the game: stock boxes with a `StandardMaterial3D` show it too, and `GALLIVM_PERF=nopt` cures it. `godot.sh --render` sets it by
+itself on Linux (give the variable another value to undo that). Apple GPUs do not use this driver.
+
+**Edges in cloud captures.** The same renderer draws two samples per pixel exactly like one, so a still at the game's own setting shows edges
+no device has. `capture.sh`, `duel_stills.gd` and `preview_court.gd` draw four on it. `--msaa=0|2|4` sets the number by hand, in the game too.
+Cost of being honest (two stills with `duel_stills.gd`, start included, a machine others were using): 35 s with the optimiser and two samples, 36 s without it, 48 s with four samples.
 
 **Water.** Clear water over the real tiled basin. The mirror is computed from the courtyard box: a reflected ray hits
 either a wall (`<court>_walls`) or the sky. No screen copy is read, so there is no refraction pass at any tier; the caustics are drawn on

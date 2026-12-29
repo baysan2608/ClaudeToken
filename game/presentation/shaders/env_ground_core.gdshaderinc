@@ -9,6 +9,7 @@
 #if ENV_TIER == 2
 #define ENV_GLOSS
 #endif
+#define ENV_SOFT_WALL
 #include "env_light.gdshaderinc"
 
 uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -37,6 +38,9 @@ uniform float baked = 1.0;                           // 0 when the arena has no 
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 wet_sky = vec3(0.3);                    // sky colour that standing water shows
 uniform float wall_dist = 16.0;
+// Moonlight that fades out towards the walls it comes over, instead of the hard line their cast shadow would draw across firelight. xy: how many
+// metres the light rises per metre from the north and from the east wall; zw: heights over which the wall lets go. z = 0: a cast shadow does it.
+uniform vec4 soft_wall = vec4(0.0);
 
 varying vec3 v_world;
 varying mediump vec4 v_fog;
@@ -117,6 +121,11 @@ void fragment() {
 	nxy *= 1.0 - set;
 	occ = mix(occ, 1.0, set);
 
+	v_key = 1.0;
+	if (soft_wall.z > 0.0) {
+		mediump vec2 rise = smoothstep(soft_wall.zz, soft_wall.ww, vec2(wall_dist + p.y, wall_dist - p.x) * soft_wall.xy);
+		v_key = rise.x * rise.y;
+	}
 	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
 	mediump vec3 n = vec3(nxy.x, nz, -nxy.y);
 #if ENV_TIER == 2

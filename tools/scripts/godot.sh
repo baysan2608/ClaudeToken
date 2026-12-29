@@ -32,6 +32,8 @@ if [[ "${1:-}" == "--render" ]]; then
     exec "$GODOT_BIN" --path "$ROOT/game" "$@"
   fi
   export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
+  # Its optimiser loses the sun on surfaces that small lights touch (docs/ENVIRONMENT.md): off, unless the caller says otherwise.
+  export GALLIVM_PERF="${GALLIVM_PERF:-nopt}"
   # The software renderer caches machine code; a cloud container can wake up on another CPU, where that code crashes.
   CPU="$(sed -n 's/^flags[^:]*: //p;s/^model name[^:]*: //p' /proc/cpuinfo | head -2 | md5sum | cut -c1-8)"
   export MESA_SHADER_CACHE_DIR="${MESA_SHADER_CACHE_DIR:-$HOME/.cache/mesa_$CPU}"

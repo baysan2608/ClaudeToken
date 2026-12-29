@@ -311,7 +311,10 @@ func _apply() -> void:
 	var glow: float = clampf(0.75 * _heat + 0.45 * _melt, 0.0, 1.0) * (1.0 - 0.8 * _crust)
 	if use_light and glow > 0.15:
 		_mesh_inst.layers = VfxLight.FIELD_LAYER       # it glows by itself: its own lamp, hanging just above it, would bleach the top
-		_light.drive(glow * glow * 1.7 * clampf(_radius / 0.3, 0.6, 1.8), 1.4 + _radius * 7.0, Color(1.0, 0.36 + 0.24 * glow, 0.10 + 0.10 * glow))
+		# by day a warm breath on the paving; at night the stone is a lamp of its own and lays a pool of light around itself
+		var energy := minf(6.5 * pow(glow, 1.4), 4.5) if ArenaView.current_light == "night" else glow * glow * 1.7
+		var reach := (1.4 + _radius * 7.0) * (1.6 if ArenaView.current_light == "night" else 1.0)
+		_light.drive(energy * clampf(_radius / 0.3, 0.6, 1.8), reach, Color(1.0, 0.36 + 0.24 * glow, 0.10 + 0.10 * glow))
 	else:
 		_mesh_inst.layers = 1
 		_light.off()

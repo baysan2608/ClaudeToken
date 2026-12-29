@@ -18,6 +18,10 @@ BASE = 0.40
 WASH = 2.36       # up to here the walls are limewashed: a pale, cool band behind the fighters, brick only above it
 
 
+# x, height, z and strength of the light that stands for the flames of a mouth (or of two of the long kiln's)
+REACH = [(sx * 8.0, 1.9, sz * 14.6, 0.62) for sx in (-1, 1) for sz in (-1, 1)] + [(-11.0, 1.6, z, 0.34) for z in (-2.5, 0.0, 2.5)] + [(12.4, 1.9, 0.0, 0.62)]
+
+
 # ------------------------------------------------------------------ pots and goods
 
 POTS = {
@@ -575,9 +579,9 @@ def ground(k, m, A):
 
 # ------------------------------------------------------------------ beyond the walls
 
-def spy_hole(k, m, P, n, r, spring, heat=0.62):
+def spy_hole(k, m, P, n, r, spring, heat=0.62, collar=1.0):
     """Round-headed fire hole of a kiln beyond the walls: hot in the middle and dark at the rim, a sooty collar, and round it a patch of brick
-    fine enough to hold the glow. P(u, v, out) is the brick's surface, n its normal; the hole's foot lies at v = 0."""
+    fine enough to hold the glow (`collar`: its width, metres). P(u, v, out) is the brick's surface, n its normal; the hole's foot lies at v = 0."""
     arc = [(-r, 0.0), (r, 0.0)] + [(math.cos(t) * r, spring + math.sin(t) * r) for t in np.linspace(0, math.pi, 7)]
     size = spring + r
     V = [P(u, v, 0.05) for u, v in arc] + [P(0, 0.42 * size, 0.05)]
@@ -587,7 +591,7 @@ def spy_hole(k, m, P, n, r, spring, heat=0.62):
     mid = 0.45 * size
     ring = [(math.cos(t), math.sin(t)) for t in np.linspace(0, TAU, 13)[:-1]]
     loops = []
-    for d, out, t in ((0.0, 0.10, 0.0), (0.085, 0.10, 0.05), (0.10, 0.035, 0.1), (0.45, 0.030, 0.38), (1.0, 0.008, 0.5)):
+    for d, out, t in ((0.0, 0.10, 0.0), (0.085, 0.10, 0.05), (0.10, 0.035, 0.1), (0.45 * collar, 0.030, 0.38), (1.0 * collar, 0.008, 0.5)):
         L = []
         for cx, sy in ring:      # from the arch outwards to a circle
             e = min(1.0, d / 1.0)
@@ -605,8 +609,8 @@ def spy_hole(k, m, P, n, r, spring, heat=0.62):
             u, v = float((q - o) @ side), float(q[1] - o[1])
             g = np.cross(P(u + 0.05, v, 0) - P(u - 0.05, v, 0), P(u, v + 0.05, 0) - P(u, v - 0.05, 0)); N.append(g / np.linalg.norm(g) * (1 if g @ n > 0 else -1))
     k.part("farbrick").add(V, N, [(float((q - o) @ side), -float(q[1] - o[1])) for q in V], [turn(V, t_) for t_ in f], T)
-    m.add("kiln", P(0, mid, 0.45), 0.10)
-    m.add("kiln", P(0, mid, 1.0), 0.40)
+    m.add("kiln", P(0, mid, 0.45), 0.08 * r / 0.29)
+    m.add("kiln", P(0, mid, 1.0), 0.20 * r / 0.29)
 
 
 def bottle_kiln(k, m, x, z, r, h, y0=-3.0, lights=6, turn=0.0):
@@ -677,6 +681,63 @@ def lit_window(k, m, F, u, y, w, hh, wd=0.0, tone=0.45, power=0.0):
         m.add("hang", F.p(u, y + hh * 0.5, wd - 0.9), power)
 
 
+def climbing_kiln(k, m, x0, z0, n=7, run=2.7, rise=1.15, half=3.5, spring=0.55, crown=1.55, base=3.2, foot=-4.0):
+    """Climbing kiln: one brick vault going up the hillside in steps, drawn as a single closed skin from the front wall to the chimney. Every chamber
+    begins with a rib that stands a hand's breadth proud, so its end arch reads as a clean line against the step above the one before."""
+    F = Frame((x0, 0, z0), (0, 0, 1), (-1, 0, 0))      # u to the south, w up the hill
+    t = np.linspace(0, math.pi, 17)
+    lip, rib = 0.16, 0.46
+
+    def section(i, off):
+        """Outline of chamber i from one foot over the crown to the other: points (u, y), outward normals, length along it."""
+        y = base + i * rise + spring
+        h, c = half + off, crown + off
+        up = np.linspace(foot, y, 5)[:-1]
+        P = np.array([(h, q) for q in up] + [(math.cos(a) * h, y + math.sin(a) * c) for a in t] + [(-h, q) for q in up[::-1]])
+        N = np.array([(1.0, 0.0)] * 4 + [(math.cos(a) * c, math.sin(a) * h) for a in t] + [(-1.0, 0.0)] * 4)
+        N /= np.linalg.norm(N, axis=1, keepdims=True)
+        return P, N, np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+
+    def skirt(a, b, w0, w1, cuts, tone, mat="farbrick"):
+        """Vault between two stations: courses run up the hill."""
+        rows = np.linspace(w0, w1, cuts + 1)
+        P = [[F.p(*q, w) for q in a[0]] for w in rows]
+        grid(k, mat, P, [[F.d((*q, 0)) for q in a[1]] for _ in rows], [[(w, -s) for s in a[2]] for w in rows], tone)
+
+    def face(a, b, w, tone, cuts=1):
+        """Upright ring between two outlines, seen from the front (b outside a) or from behind (a outside b)."""
+        nn = -F.w if b[0][8, 1] > a[0][8, 1] else F.w
+        rows = [a[0] + (b[0] - a[0]) * c / cuts for c in range(cuts + 1)]
+        grid(k, "farbrick", [[F.p(*q, w) for q in r] for r in rows], [[nn] * len(r) for r in rows], [[(q[0], -q[1]) for q in r] for r in rows], tone)
+
+    was = None
+    for i in range(n):
+        w = i * run
+        outer, inner = section(i, lip), section(i, 0.0)
+        if was is None:      # the front wall: upright strips from the ground to the arch
+            P = outer[0]; lv = np.linspace(0, 1, 9)
+            top = P[4:21]
+            cols = [[(u, foot + (y - foot) * q) for u, y in top] for q in lv]
+            grid(k, "farbrick", [[F.p(*q, w) for q in r] for r in cols], [[-F.w] * 17] * 9, [[(q[0], -q[1]) for q in r] for r in cols], 0.42)
+        else:
+            face(was, outer, w, 0.36, 2)
+        skirt(outer, outer, w, w + rib, 1, 0.62)
+        face(outer, inner, w + rib, 0.30)
+        skirt(inner, inner, w + rib, w + run, 3, 0.48)
+        was = inner
+    back = was[0][4:21]
+    grid(k, "farbrick", [[F.p(u, foot + (y - foot) * q, n * run) for u, y in back] for q in (0.0, 0.5, 1.0)], [[F.w] * 17] * 3, [[(u, -(foot + (y - foot) * q)) for u, y in back] for q in (0.0, 0.5, 1.0)], 0.3)
+    for u in (-2.0, 0.0, 2.0):      # the fire box under the first chamber, and one hole on the crown of every step above it
+        spy_hole(k, m, lambda a_, v, out, u=u: F.p(u + a_, base + 0.50 + v, -out), -F.w, 0.24 if u else 0.33, 0.28, 0.66)
+    for i in range(1, n):
+        y = base + (i - 1) * rise + spring + crown + 0.30
+        spy_hole(k, m, lambda a_, v, out, y=y, w=i * run: F.p(a_, y + v, w - out), -F.w, 0.17, 0.20, 0.60 - 0.06 * i, collar=0.45)
+    x, y = x0 - n * run - 1.0, base + n * rise
+    k.block("farbrick", (x - 1.1, y - 6, z0 - 1.1), (x + 1.1, y + 7.6, z0 + 1.1), 0.05, WORLD, "b", 0.5, step=1.6, taper=0.28)
+    k.block("basalt", (x - 1.0, y + 7.5, z0 - 1.0), (x + 1.0, y + 7.9, z0 + 1.0), 0.05, WORLD, "b", 0.2)
+    m.add("smoke", (x, y + 7.9, z0), 1.0)
+
+
 def outside(k, m):
     W = WORLD
     k.rim = 0.0
@@ -695,29 +756,7 @@ def outside(k, m):
     k.block("wood", (4.5, 5.2, -21.4), (5.5, 6.0, -20.4), 0.03, W, "", 0.3)
 
     k.zone = "outside_w"
-    # climbing kiln: vaulted chambers stepping up the hillside, each with its row of spy holes, and the stack at the head
-    n = 7
-    for i in range(n):
-        x1, y = -19.2 - i * 2.7, 3.2 + i * 1.15
-        half = 3.4
-        F = Frame((x1, y, -1.5), (0, 0, 1), (-1, 0, 0))
-        k.block("farbrick", (-half - 0.25, -4.0 if i < 2 else -3.0, -0.05), (half + 0.25, 0.55, 2.7), 0.04, F, "bk", 0.45, step=1.6)
-        a = np.linspace(0, math.pi, 11)
-        ring = [(math.cos(t) * half, 0.55 + math.sin(t) * 1.45) for t in a]
-        V, N, UV = [], [], []
-        for w in (0.0, 2.75):
-            for (u, yy), t in zip(ring, a):
-                V.append(F.p(u, yy, w)); q = F.d((math.cos(t) * 1.45, math.sin(t) * half, 0)); N.append(q / np.linalg.norm(q)); UV.append((t * 2.6, w))
-        grid(k, "farbrick", [V[:11], V[11:]], [N[:11], N[11:]], [UV[:11], UV[11:]], 0.55)
-        front = V[:11]
-        f = [(0, j, j + 1) if np.dot(np.cross(front[j] - front[0], front[j + 1] - front[0]), -F.w) > 0 else (0, j + 1, j) for j in range(1, 10)]
-        k.part("farbrick").add(front, -F.w, [(u, -yy) for u, yy in ring], f, 0.35)
-        for u in (-2.0, 0.0, 2.0):
-            spy_hole(k, m, lambda a_, v, out, u=u, F=F: F.p(u + a_, 0.50 + v, -out), -F.w, 0.24 if u else 0.33, 0.28, 0.66 - 0.04 * i)
-    x, y = -19.2 - n * 2.7 - 1.0, 3.2 + n * 1.15
-    k.block("farbrick", (x - 1.1, y - 6, -2.6), (x + 1.1, y + 7.6, -0.4), 0.05, W, "b", 0.5, step=1.6, taper=0.28)
-    k.block("basalt", (x - 1.0, y + 7.5, -2.5), (x + 1.0, y + 7.9, -0.5), 0.05, W, "b", 0.2)
-    m.add("smoke", (x, y + 7.9, -1.5), 1.0)
+    climbing_kiln(k, m, -19.2, -1.5)
     F = Frame((-20.5, 0, 9.5), (0, 0, -1), (-1, 0, 0))
     shed(k, F, 3.6, -2, 4.7, 6.6, 4.6)
     for u in (-2.4, 0.0, 2.4):
@@ -761,7 +800,9 @@ def proxies(k, A):
     h = A["half_size"]
     box = lambda mn, mx, F=WORLD: cp.shadow_box(k, mn, mx, F)
     for name, F in cp.wall_frames(h).items():
-        box((-h - 1.06, -0.5, 1.02), (h + 1.06, 3.40, 1.06), F)      # the four meet at the corners, or the moon shines through
+        if name in ("north", "east"):      # the moon stands behind these two: the floor shader fades its light towards them (soft_wall in ArenaView.LOOKS)
+            continue
+        box((-h - 1.06, -0.5, 1.02), (h + 1.06, 3.40, 1.06), F)
         box((-h - 1.0, 3.24, 0.03), (h + 1.0, 3.315, 1.0), F)
         for p in PIERS:
             box((p - 0.25, 0.0, 0.03), (p + 0.25, 2.9, 0.18), F)
@@ -803,8 +844,10 @@ def build(k, m, A):
     k.zone = "lights"
     for z, at in ((-9.4, (-13.0, -8.4, 8.4, 13.0)), (9.4, (-13.0, -8.4, 8.4, 13.0))):
         rope(k, m, -h - 0.4, h + 0.4, z, 6.7, 0.6, at)
-    for q in ((-8, 13.0), (8, 13.0), (-8, -13.0), (8, -13.0), (-10.3, -2.6), (-10.3, 2.6), (11.3, 0.0)):      # baked only: how far the fires reach into the yard
-        m.add("kiln", (q[0], 3.0, q[1]), 0.55)
+    # Baked only: the light of the flames themselves, which stand higher and further out than the bed the bake knows. Low and close to the brick,
+    # so that each mouth lays a pool of its own that is gone within 5 to 6 m; nothing burns over the middle of the yard.
+    for x, y, z, power in REACH:
+        m.add("kiln", (x, y, z), power)
     outside(k, m)
     proxies(k, A)
     soot(k, m)

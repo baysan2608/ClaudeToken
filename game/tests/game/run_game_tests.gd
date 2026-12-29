@@ -435,6 +435,105 @@ func test_an_open_menu_draws_nothing_new() -> void:
 	await _frames(2)
 
 
+func test_every_light_has_its_colour_table() -> void:
+	for theme: String in ArenaView.THEMES:
+		var img := Image.new()
+		_must(img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/grade_%s.png" % theme)) == OK, theme + ": there is one")
+		_must(img.get_size() == Vector2i(33 * 33, 33), "%s: 33 slices of 33 x 33" % theme)
+		if img.get_width() != 33 * 33:
+			continue
+		var was := -1.0
+		for i in 33:      # greys get brighter from step to step and keep their colour
+			var c := img.get_pixel(i * 33 + i, i)
+			_must(c.get_luminance() > was, "%s: step %d brighter than the last" % [theme, i])
+			_must(maxf(c.r, maxf(c.g, c.b)) - minf(c.r, minf(c.g, c.b)) < 0.09, "%s: step %d still nearly grey" % [theme, i])
+			was = c.get_luminance()
+	for id: String in ["duel_mason", "duel_ember"]:
+		await _play(id)
+		var e := g.arena_view.env.environment
+		_must(e.adjustment_enabled and e.adjustment_color_correction is Texture3D, id + ": the table is in place")
+	# The floor fades the moon towards the walls it comes over; both places that know where it stands must agree.
+	var d: Vector3 = ArenaView.THEMES.night.sun_dir
+	var w: Vector4 = ArenaView.LOOKS.court_kiln.floor.soft_wall
+	_must(absf(w.x - absf(d.y / d.z)) < 0.01 and absf(w.y - absf(d.y / d.x)) < 0.01, "soft_wall belongs to this moon")
+
+
+## Behind the figure of a staged shot the picture goes soft, without samples per pixel (they would blur the figure too).
+func test_a_soft_background_only_while_nobody_can_act() -> void:
+	var soft := func() -> bool: return g.cam.cam.attributes != null
+	for tier: int in [2, 1, 0]:
+		g.quality = tier
+		await _title()
+		await _play("duel_mason")
+		var seen := 0
+		for i in 400:
+			if g.activity.duel != null and g.activity.duel.phase == "fight":
+				break
+			if soft.call():
+				seen += 1
+				_must(g.cam.in_shot() and root.msaa_3d == Viewport.MSAA_DISABLED, "no samples while it is soft")
+			await process_frame
+		_must(seen > 60 if tier > 0 else seen == 0, "tier %d: the entrance is soft for %d frames" % [tier, seen])
+		_must(not soft.call() and root.msaa_3d == (Viewport.MSAA_2X if tier > 0 else Viewport.MSAA_DISABLED), "tier %d: sharp in the fight" % tier)
+		g.cam.play_ko(g.opponent.pos, g.player.pos)
+		await _frames(3)
+		_must(soft.call() == (tier > 0), "tier %d: the knockout" % tier)
+		if tier > 0:
+			var a: CameraAttributesPractical = g.cam.cam.attributes
+			for at: Vector3 in [g.opponent.pos, g.player.pos]:
+				_must(a.dof_blur_far_distance > g.cam.view.origin.distance_to(at) + 0.9 * CameraRig.SOFT_FROM, "both fighters stay sharp")
+		g.cam.end_shot(0.05)
+		await _frames(3)
+		_must(not soft.call() and root.msaa_3d == g.cam.edges, "tier %d: and sharp again" % tier)
+	g.quality = 2
+	g.load_scenario("duel_mason")
+	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
+
+
+## Water has no depth, so the lens smears it: half the blur where somebody bends it, and the same through the whole shot.
+func test_the_lens_goes_easy_on_water() -> void:
+	g.quality = 2
+	var much := {}
+	for id: String in ["duel_mason", "duel_tide"]:
+		await _title()
+		await _play(id)
+		await _until(func() -> bool: return g.cam.cam.attributes != null, 200)
+		var a := g.cam.cam.attributes as CameraAttributesPractical
+		if not _must(a != null, id + ": a soft entrance"):
+			return
+		much[id] = a.dof_blur_amount
+		g.player.element = Sim.Element.WATER
+		await _frames(2)
+		_must(is_equal_approx(a.dof_blur_amount, much[id]), id + ": no change within the shot")
+	_must(is_equal_approx(much.duel_tide, much.duel_mason * CameraRig.SOFT_NEAR_WATER), "Tide's is the milder one: %s" % much)
+
+
+## capture.sh --cam=... puts the lens somewhere else: the staged shot's distance means nothing there.
+func test_a_placed_camera_is_never_soft() -> void:
+	for how: String in ["fixed", "orbit"]:
+		g.quality = 2
+		await _title()
+		var c := CaptureTools.new()
+		if how == "fixed":
+			c.fixed = true
+			c._p = PackedFloat64Array([0, 3, 9, 0, 1, 0])
+		else:
+			c.orbit = "opponent"
+			c._p = PackedFloat64Array([2.2, 1.4, 0])
+		g.capture = c
+		await _play("duel_mason")
+		var shots := 0
+		for i in 60:
+			shots += int(g.cam.in_shot())
+			if not _must(g.cam.cam.attributes == null and root.msaa_3d == g.cam.edges and root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED, how + ": sharp during the entrance"):
+				break
+			await process_frame
+		_must(shots > 30, how + ": the entrance did run")
+		g.capture = null
+	g._apply_quality()
+	_must(g.cam.soft_lens, "back to the staged lens")
+
+
 func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	await _play("duel_mason")
 	g.quality = 2
@@ -444,9 +543,9 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	_run_at(25.0, 20.0)
 	_must(g.quality == 1, "a device that cannot hold 60 gets the next tier (%d)" % g.quality)
 	# Shadow filter and sample count recompile every pipeline: that waits for the next court.
-	_must(is_equal_approx(root.scaling_3d_scale, 0.85) and root.msaa_3d == Viewport.MSAA_2X and g.arena_view._quality == 2, "at once only in resolution")
+	_must(is_equal_approx(root.scaling_3d_scale, 0.85) and g.cam.edges == Viewport.MSAA_2X and g.arena_view._quality == 2, "at once only in resolution")
 	g.load_scenario("duel_mason")
-	_must(g.quality == 1 and root.msaa_3d == Viewport.MSAA_DISABLED and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up")
+	_must(g.quality == 1 and g.cam.edges == Viewport.MSAA_2X and g.arena_view._quality == 1 and g.body_views.pool.warming, "in full on the next court, behind the warm-up; edges stay smooth")
 	await _until(func() -> bool: return not g.body_views.pool.warming, 60)
 	g.load_scenario("duel_mason")
 	_must(not g.body_views.pool.warming, "which is not repeated without a change")
@@ -456,7 +555,7 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	g.reset_round(2)
 	_must(g.quality == 1, "nor at a new round")
 	g.load_scenario("duel_mason")
-	_must(g.quality == 2 and root.msaa_3d == Viewport.MSAA_2X and g.body_views.pool.warming, "on a new court it tries again")
+	_must(g.quality == 2 and g.cam.edges == Viewport.MSAA_2X and g.body_views.pool.warming, "on a new court it tries again")
 	_run_at(25.0, 20.0)
 	_must(g.quality == 1, "and gives in again")
 	_run_at(16.6, Game.Q_WAIT_S + 5.0)
@@ -471,6 +570,7 @@ func test_quality_goes_down_in_a_fight_and_up_only_between_courts() -> void:
 	_must(not g._q_half and Engine.max_fps == 0, "still 60 as long as this court stands")
 	g.load_scenario("duel_mason")
 	_must(g._q_half and Engine.max_fps == 30, "too slow even there: an even 30 on the next court")
+	_must(g.cam.edges == Viewport.MSAA_DISABLED, "no edge smoothing at the lowest tier")
 	_run_at(33.3, Game.Q_WAIT_MAX_S + 5.0)
 	g.load_scenario("duel_mason")
 	_must(not g._q_half and Engine.max_fps == 0 and g.quality == 0, "60 is tried again after a long steady stretch")

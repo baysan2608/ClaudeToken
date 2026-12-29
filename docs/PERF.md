@@ -173,7 +173,14 @@ Power Mode. Write into the table at the end; put the console's text (Xcode, bott
    Passed On Launch, in this order). Note p95 after 1, 5 and 10 minutes.
 2. Xcode, Debug Navigator: Memory must be flat after the first minutes; Energy, Thermal State: Fair is all right, Serious is not.
 3. Any `[quality] stepped down` line? When, and to what? That tier is what the table should start with.
-4. With time left: Instruments, Game Performance, two minutes. Is the processor or the graphics chip the limit? The longest hitch?
+4. iPhone 12 to 14 (medium tier): it now smooths edges with two samples per pixel, which a tile-based chip does cheaply, in theory. Run the arguments of step 1
+   once more with `--quality=1` and once with `--quality=1`, `--msaa=0`, one minute each, from the same warmth. More than 1 ms of p95 or a tier stepped down between
+   the two: write it down, and set the line in `Game._apply_quality` back to tier 2 only.
+5. The cuts of the staged shots: they change the sample count and the pass after the picture, so the renderer makes new targets in that frame. Compiling is
+   done behind the cover, the rest has only ever run on a processor. Add `--cuts` and play one duel to the result card, then once more with `--lens=0`: the
+   console says `[cut] into a staged shot, lens on: longest frame .. ms` at the entrance, the knockout and the win, and on the way back. The entrance of the first
+   duel after a start counts most. Over 33 ms with the lens and not without it: set `cam.soft_lens` in `Game._apply_quality` to tier 2 only, or to false.
+6. With time left: Instruments, Game Performance, two minutes. Is the processor or the graphics chip the limit? The longest hitch?
 
 **D. iPad only (4 min).** Make the window half as wide, then small, in a fight and in the menu: nothing under the edge, no buttons over each other, the
 fight goes on. On an A12 or A13 look at water, haze and lava for colours or shapes that flicker or do not belong.
