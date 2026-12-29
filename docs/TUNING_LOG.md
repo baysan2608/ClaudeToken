@@ -255,3 +255,4 @@ Drawn only; no rule, input or number of the simulation changed. Numbers from `ga
 | F12 | An apron stood out like a board after an evade | panels bend like an arc, the end late; the lean nears its limit slowly instead of stopping at it | at full swing 43 degrees from hanging, never over 59; 0.23 to 0.45 % of the hem vertices more than 12 mm in a leg, with the trousers moving too |
 | F13 | Vane's trousers were carved columns | the cloth round each shin has a spring of its own and streams behind it; up to 4 cm closer to the leg in front | Vane's run before and after |
 | F14 | The shadow of the clothes hung still | it is cast by the same swing | test |
+| F15 | Pieces of a wall that broke beside a column or a court wall lay up to 27 cm inside it (13 of 72 by more than 5 cm) | their real corners are held out of every stone of the court, also when a neighbour pushes one that sleeps | 0 of 96; test, 10 places |

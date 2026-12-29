@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_walked_through()
 	_others()
 	_lies_well()
+	_beside_stone()
 	print("force: %d checks, %d failed" % [_checks, _fails])
 	print("%d passed" % (_checks - _fails))
 	quit(1 if _fails > 0 else 0)
@@ -363,6 +364,44 @@ func _lies_well() -> void:
 		_check(well >= all * 0.9, "%s: pieces lie on a face (%d of %d)" % [kind, well, all])
 		_check(high < 0.01, "%s: on the floor, not over it (%.3f m)" % [kind, high])
 		print("%s: %d of %d pieces lie on a face" % [kind, well, all])
+
+
+## A wall that falls against a column, a block or a wall of the court: its pieces lie in front of that and not in it.
+func _beside_stone() -> void:
+	var all: int = 0
+	var inside: int = 0
+	var worst: float = 0.0
+	var map: ArenaMap = ArenaMap.make_lab()
+	for n in map._mn.size():
+		var mn: Vector3 = map._mn[n]
+		var mx: Vector3 = map._mx[n]
+		if mx.y < 0.7 or mn.y > 0.3 or mx.z > 15.0:
+			continue
+		var s := Stage.new(self, Vector3((mn.x + mx.x) * 0.5, 0.0, mx.z + 2.2))
+		var b := s.wall(Vector3((mn.x + mx.x) * 0.5, 0.0, mx.z + 0.75))
+		s.step(2)
+		var t := s.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, b.pos + Vector3(0.2, 0.9, 1.0), "test")
+		t.attack_id = s.w.new_attack_id()
+		t.attack_owner = s.rival.id
+		t.hit_set[s.rival.id] = true
+		t.vel = Vector3(0, 0.5, -15.0)
+		s.step(230)
+		var d: WallDebris = s.debris()[0] if not s.debris().is_empty() else null
+		for i in d._n if d != null else 0:
+			if d._left[i] <= 0.0:
+				continue
+			all += 1
+			var deep: float = 0.0
+			for q: Vector3 in d._hull[i]:
+				var at: Vector3 = d.global_position + d._pos[i] + Basis(d._rot[i]) * (q * d._left[i])
+				if at.y > mx.y - 0.02:
+					continue
+				deep = maxf(deep, minf(minf(at.x - mn.x, mx.x - at.x), minf(at.z - mn.z, mx.z - at.z)))
+			worst = maxf(worst, deep)
+			inside += 1 if deep > 0.05 else 0
+		s.end()
+	print("beside stone: %d of %d pieces reach more than 5 cm into it, at most %.2f m" % [inside, all, worst])
+	_check(all > 40 and inside <= all * 0.02, "pieces stay out of the court's stones (%d of %d, %.2f m)" % [inside, all, worst])
 
 
 func _others() -> void:

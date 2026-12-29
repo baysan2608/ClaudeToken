@@ -389,6 +389,8 @@ func _step(world: CombatWorld) -> void:
 			_ground(map, i)
 		if _down[i] != Vector3.ZERO:
 			_tip_over(i, left)
+			if _still[i] > 0.0 and _stopped(map, i):
+				_still[i] = 0.0
 			continue
 		var half: Vector3 = _half[i] * left
 		var inert := Vector3(3.0 / (half.y * half.y + half.z * half.z), 3.0 / (half.x * half.x + half.z * half.z), 3.0 / (half.x * half.x + half.y * half.y))
@@ -530,24 +532,54 @@ func _apart(world: CombatWorld) -> void:
 			var push := Vector3(d.x, d.y * 0.35, d.z) / l * ((need - l) * firm)
 			_pos[i] -= push if _down[i] == Vector3.ZERO else Vector3(push.x, 0.0, push.z)          # what lies on its face stays down there
 			_pos[k] += push if _down[k] == Vector3.ZERO else Vector3(push.x, 0.0, push.z)
+			if _still[i] > 0.2:                                         # nobody else looks after what sleeps
+				_stopped(world.arena, i)
+			elif _still[k] > 0.2:
+				_stopped(world.arena, k)
 			pi = _pos[i]
 
 
-## Ground under a piece, and sides of the court's stones it may not go into.
+## Ground under a piece.
 func _ground(map: ArenaMap, i: int) -> void:
 	_asked[i] = _pos[i]
 	if map == null:
 		return
 	var at: Vector3 = _pos[i] + global_position
-	var low: float = map.ground_height(at.x, at.z, at.y, 0.12)
-	_floor[i] = low - global_position.y
-	var r: float = (_half[i].x + _half[i].z) * 0.45 * _left[i]
-	var free: Vector3 = map.push_out(Vector3(at.x, low, at.z), r, 1.0, 0.06)
-	var off := Vector3(free.x - at.x, 0.0, free.z - at.z)
-	if off != Vector3.ZERO:
-		_pos[i] += off.limit_length(0.12)
-		var n: Vector3 = off.normalized()
-		_vel[i] -= n * minf(_vel[i].dot(n), 0.0) * 1.2
+	_floor[i] = map.ground_height(at.x, at.z, at.y, 0.12) - global_position.y
+	_stopped(map, i)
+
+
+## Columns, blocks and court walls stop a piece: none of its corners stays in them. True if it had to move.
+func _stopped(map: ArenaMap, i: int) -> bool:
+	if map == null:
+		return false
+	var at: Vector3 = _pos[i] + global_position
+	var far: float = _half[i].length() * _left[i]
+	var moved := false
+	for n in map._mn.size():
+		var mn: Vector3 = map._mn[n]
+		var mx: Vector3 = map._mx[n]
+		if at.x + far < mn.x or at.x - far > mx.x or at.z + far < mn.z or at.z - far > mx.z or at.y > mx.y or at.y + far < mn.y:
+			continue
+		var b := Basis(_rot[i])
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for q in _hull[i]:
+			var c: Vector3 = b * q * _left[i]
+			if at.y + c.y < mx.y:
+				low = low.min(c)
+				high = high.max(c)
+		# The shortest way out, over one of its four sides.
+		var ways: Array[float] = [at.x + high.x - mn.x, mx.x - at.x - low.x, at.z + high.z - mn.z, mx.z - at.z - low.z]
+		var way: int = ways.find(ways.min())
+		if ways[way] <= 0.002 or low.x == INF:
+			continue
+		var out: Vector3 = [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK][way]
+		at += out * minf(ways[way], 0.12)
+		_vel[i] -= out * minf(_vel[i].dot(out), 0.0) * 1.2
+		moved = true
+	_pos[i] = at - global_position
+	return moved
 
 
 # ---------------------------------------------------------------- showing
