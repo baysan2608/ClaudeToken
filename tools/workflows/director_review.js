@@ -18,7 +18,7 @@ Evidence that is already rendered (look at it with the Read tool, contact sheets
 - ${EV}/<rival>/  films of the five duels with touch controls at 1280x592: sheet.jpg, frame_*.jpg (every 0.4 s), log.txt (draw calls and memory)
 - ${EV}/ui_phone, ui_se, ui_ipad11  stills of the interface on an iPhone 12, an iPhone SE and an 11 inch iPad
 Tools (Linux, 4 shared cores, no GPU, five other reviewers at work): tools/scripts/godot.sh (--headless for logic, --render for pictures), tools/scripts/capture.sh (films), game/dev/duel_stills.gd (stills of chosen moments),
-game/tests/ui/render_hud_screenshot.gd (interface stills). ONE render at a time across all reviewers: put 'flock /tmp/fourfold_review.lock' before each --render or capture.sh call, wrap it in timeout, and render only what the evidence does not show.
+game/tests/ui/render_hud_screenshot.gd (interface stills). ONE render at a time across all reviewers: put 'flock -o /tmp/fourfold_review.lock' before each --render or capture.sh call, wrap it in timeout, and render only what the evidence does not show.
 Give every headless run a save of its own: FOURFOLD_USERDATA=${ROOT}/build/scratch/ud_<your area>.
 Known and not worth reporting again: ${known}
 
