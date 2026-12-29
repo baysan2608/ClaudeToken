@@ -545,6 +545,13 @@ func _cue_crater(_r: bool) -> Array:
 	return [0.5]
 
 
+## Molten rock that splashes: drops and marks must never look like blood.
+func _cue_melt(_r: bool) -> Array:
+	var p := _spot(3.0, 0.8)
+	(_take("ember") as EmberFX).play(p + Vector3.UP * 0.9, Vector3.UP, 1.1, p.y)
+	return [0.15, 0.4, 0.8, 2.0, 5.0]
+
+
 func _cue_impact(_r: bool) -> Array:
 	var at := _spot(3.0, 0.8)
 	f.dust_burst(at, Vector3.UP, 1.3)

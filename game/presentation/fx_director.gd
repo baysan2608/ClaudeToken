@@ -332,7 +332,7 @@ func _announce(a: int, move: String, secs: float) -> void:
 	match move:
 		"flare":
 			q.node = _hold("fire_charge")
-			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.35, _floor(_apos(a))])
+			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.35, _floor(_apos(a)), false])
 		"lash":
 			q.node = _hold("water_ribbon")
 			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.25, _floor(_apos(a)), false])
@@ -436,7 +436,8 @@ func flourish(a: int, element: int) -> void:
 		return
 	match element:
 		Sim.Element.FIRE:
-			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.6, _floor(_apos(a))])
+			_call(_fx("fire_burst"), "play", [_hand(a), Vector3.UP, 0.7, 0.5, _floor(_apos(a))])
+			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.8, _floor(_apos(a)), false])
 		Sim.Element.WATER:
 			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.4, _floor(_apos(a)), false])
 		_:

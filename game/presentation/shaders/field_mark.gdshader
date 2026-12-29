@@ -107,7 +107,7 @@ void fragment() {
 	} else {                      // molten splat that skins over
 		float T = v_k.y * mix(0.42, 0.92, t.g) * mix(0.55, 1.0, smoothstep(0.35, 0.95, t.r));
 		alb = vec3(0.016, 0.013, 0.012);
-		em = vfx_blackbody(T * 0.84) * smoothstep(0.02, 0.30, T) * 1.1;
+		em = vfx_blackbody(max(T * 0.88, 0.66)) * smoothstep(0.22, 0.62, T) * 1.1;      // less of it as it cools, never pure red: that reads as blood
 		rough = mix(0.85, 0.35, v_k.y);
 		spec = 0.4;
 		bump = 1.3;

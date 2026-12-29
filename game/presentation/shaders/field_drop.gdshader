@@ -1,5 +1,5 @@
 // Droplets: impostor ellipsoids stretched along their flight, opaque-looking with a real highlight.
-// kind 0 water (sky-lit, bright rim, sun glint), 1 molten drip (black-body, dark skin forming with age).
+// kind 0 water (sky-lit, bright rim, sun glint), 1 molten drip (orange core under a dark skin that closes with age).
 shader_type spatial;
 render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
 
@@ -65,8 +65,11 @@ void fragment() {
 		float skin = smoothstep(0.15, 0.9, v_k.x) * (0.4 + 0.6 * z);
 		float taper = mix(0.55, 1.0, smoothstep(1.0, -0.6, v_uv.y));
 		edge = 1.0 - smoothstep(0.80 * taper, taper, v_uv.x * v_uv.x / (taper * taper) + v_uv.y * v_uv.y);
-		float T = mix(0.72, 0.38, v_k.x) * (0.62 + 0.38 * z) * (1.0 - 0.75 * skin);
-		ALBEDO = vfx_blackbody(T) * v_col.rgb * 1.15 + vec3(0.02, 0.012, 0.01) * skin;
+		// What cools goes under a dark skin from the edge inwards and keeps its orange at the core. A drop that only got colder as a whole
+		// went through pure red, and on the floor that is blood.
+		float T = mix(0.84, 0.70, v_k.x) * (0.80 + 0.20 * z);
+		float hot = smoothstep(0.0, 0.45, z - skin * 1.05 + 0.10);
+		ALBEDO = mix(vec3(0.030, 0.025, 0.023) * (0.6 + 0.8 * max(n.y, 0.0)), vfx_blackbody(T) * v_col.rgb * 1.15, hot);
 		ALPHA = edge * v_col.a;
 	} else {
 		float fres = pow(1.0 - z, 2.5);
