@@ -106,7 +106,7 @@ Every outfit also has `outfit_<id>_head` (face, ears, eyes; one sculpt, warped a
   `FighterView` leaves out the sharper highlight (`second`) at quality 0 and away from the camera.
 * What a place on the body is like is written into the vertices at import: `COLOR.r` slot, `.g/.b` lids or combing direction, `.a` free; `CUSTOM0` place in
   the fold map and strength; `CUSTOM1` height, front or back, sheen of the skin (brow, nose, lips, shoulders up; cheeks, neck down) and thinness, on all
-  else how far to the side a place lies. The skin above 1.60 m is hung on the head alone (`_firm_face`), as the eyeballs are, or the lids slide off them.
+  else how far to the side a place lies, on cloth also what kind of free edge it is. The skin above 1.60 m is hung on the head alone (`_firm_face`), as the eyeballs are, or the lids slide off them.
 * **Folds**: `fighter_folds.png` has a band for the trunk (shoulder to sash, gathered at armpit and belt), one for what hangs below the belt, one for sleeves.
   `FOLDS` in `fighter_post_import.gd` is the one table of strengths per outfit and garment; what is not in it keeps its sculpted folds alone. After a
   change there or in the script delete `game/.godot/imported/fighter.glb-*`, or Godot keeps the old import.

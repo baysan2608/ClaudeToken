@@ -167,7 +167,7 @@ would hide counts as well, so these are upper bounds. "Screens" is covered area 
 
 ```
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_textures.py [name ...]   # tex/*.png          (numpy, scipy, pillow); e.g. marks
-/path/to/python-with-bpy game/presentation/vfx/bake/break_shapes.py              # only the broken pieces in vfx_shapes.glb, 1 s (bake_rocks.py ends with it)
+/path/to/python-with-bpy game/presentation/vfx/bake/break_shapes.py              # only the broken pieces in vfx_shapes.glb and tex/wall_cracks.png, 4 s (bake_rocks.py ends with it)
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_rocks.py                 # mesh/vfx_shapes.glb, tex/*_atlas.png (Blender, ~6 min)
 tools/scripts/godot.sh --headless --import
 ```
@@ -186,17 +186,20 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 6. Lower tiers may drop particles and second layers, never a telegraph or a contact shape.
 
 ## Pieces (`wall_debris.gd`)
-* `mesh/vfx_shapes.glb` holds `wall_pieces`, `rock_pieces` and `ice_piece`, cut by `bake/break_shapes.py` (UV2.x = number of the piece, COLOR.b = a fresh face). `VfxMesh.pieces()` gives centres and corner boxes.
+* `mesh/vfx_shapes.glb` holds `wall_pieces`, `rock_pieces` and `ice_piece`, cut by `bake/break_shapes.py` (UV2.x = number of the piece, COLOR.b = a fresh face). The extras of each node carry what the bake
+  knows of every piece: its centre of mass, the faces it can lie on without tipping, its corners (`VfxMesh.pieces()`). Broken faces have corners of their own all over, the same on both sides of a crack.
+* `tex/wall_cracks.png` (512², from the same script) is the distance of every place of the wall's skin to the nearest crack, 0 to 0.1 m. While a struck wall stands, the gaps between its pieces are the
+  damage: the shader widens them a little by this map, darkens beside them and shows pale, crumbled edges; grit falls out at each blow (`EarthWallView._crumble`).
 * One draw per broken thing: `stone.gdshader`, `u_wall 2`, with centre, place and turn per piece as uniform arrays.
 * `BodyViews.observe(evs)` sees `wall_crumble`, `impact` and `shatter` in the step they happen (host signal `stepped`) and takes a `WallDebris` from the pool. `tick()` once per simulation tick: gravity,
-  floor by the corners against `ArenaMap.ground_height`, friction, a soft push between pieces and by fighters who walk in. Asleep after about 2.4 s, then it costs nothing. While the world is held `tick()` sees the same tick and does nothing.
-* The two stones the rules leave after a wall lie on top, 24 % larger than their size and paler (`StoneView.set_find`), so that they are found; the rubble is low, dark and flat. Two walls lie at a time; a third break sinks the oldest.
+  floor by the corners against `ArenaMap.ground_height`, friction, a soft push between pieces and by fighters who walk in. Once a piece has slowed down (0.45 s, at the latest 1.25 s after it came loose) it tips over its lowest corner onto the nearest face it can lie on (`_tip_over`). Asleep after about 2.4 s, then it costs nothing. While the world is held `tick()` sees the same tick and does nothing.
+* The two stones the rules leave after a wall lie on top, 24 % larger than their size and paler (`StoneView.set_find`), so that they are found; the rubble is low and dark. Two walls lie at a time; a third break sinks the oldest.
 * Chips (`VfxFields`) come to rest on their nearest flat face; one in four stays 25 to 40 s, the others 3 to 5 s, all end by sinking. New arguments of `chip_burst`: `stay` (s, below 0 = by lot), `own_tint` (the colour given is the stone's own).
 * Loose stones and pieces take the light of kilns and lamps like fighters do (`near_glow.gd`).
 
 ## Checks
 
-* `game/tests/vfx/run_force_tests.gd`: a fight with and without the pieces is the same tick by tick; pieces sleep, stay above the floor, give way, sink. `-- --time` prints what they cost.
+* `game/tests/vfx/run_force_tests.gd`: a fight with and without the pieces is the same tick by tick; pieces sleep, lie on a face with their weight over it, stay above the floor, give way, sink. `-- --time` prints what they cost.
 * `game/dev/force_stage.gd` draws stills of a break, a walk through the rubble, a boulder, splinters, clothes and evades (`--cues=`).
 
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.

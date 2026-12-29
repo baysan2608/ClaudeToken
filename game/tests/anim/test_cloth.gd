@@ -92,7 +92,7 @@ func test_no_hem_is_blown_through_the_legs() -> void:
 						if deeper > worst:
 							worst = deeper
 							where = "%s at %.1f s" % [clip, t]
-		note("%s: at full swing %.2f %% of the hem is more than %.0f mm into a leg, at most %.0f mm (%s)" % [id, 100.0 * many / maxi(all, 1), INSIDE * 1000.0, worst * 1000.0, where])
+		note("%s: at full swing %.2f %% of the hem is more than %.0f mm into a leg, at most %.0f mm (%s); a panel leans %.0f degrees at most" % [id, 100.0 * many / maxi(all, 1), INSIDE * 1000.0, worst * 1000.0, where, most])
 		check(most > (15.0 if id == "ember" else 30.0) and most < 60.0, "%s: a panel never stands out like a board (%.0f degrees from hanging)" % [id, most])
 		check(many < all * 0.005, "%s: legs do not come through (%d of %d)" % [id, many, all])
 	s.free()

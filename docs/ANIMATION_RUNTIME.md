@@ -17,7 +17,7 @@ nothing here writes to `ActorState`, and every reaction is additive on top of th
 | 4 | feet | `foot_planter.gd` | FREE / LOCKED / STEP per foot, ground heights from `ArenaMap`. |
 | 5 | body | `hit_reactor.gd`, rig | Pelvis height, start/stop lean, banking, landing, breathing, readiness, exhaustion, hit springs, chest aim, head look. |
 | 6 | legs, cloth | `leg_ik.gd`, `fighter_secondary_motion.gd` | Two-bone IK to the planted feet, pose written back, then sash tails and hair. |
-| 7 | hems | `cloth_swing.gd`, vertex part of `fighter_surface.gdshaderinc` | Skirts, coat tails, aprons, cuffs, the mantle's edge and the wide of the trousers lean against the air and swing on. |
+| 7 | hems | `cloth_swing.gd`, `fighter_swing.gdshaderinc` | Skirts, coat tails, aprons, cuffs, the mantle's edge and the wide of the trousers lean against the air and swing on. |
 
 The pass works on 21 local rotations held in plain arrays and touches the skeleton only to read the clip pose and write the result.
 Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer`'s pose.
@@ -124,10 +124,12 @@ and slow motion) and which flings chains on a teleport. Ours is per second, sub-
 speeds and collides with thighs, pelvis, back (hair) and floor; contacts have grip, so tails settle instead of sliding on the thigh. If bones are added after `setup()`, call `rig.bind_secondary(skel)`.
 
 **Hems.** The import (`fighter_post_import.gd`, `_hems`) takes every garment piece by itself and judges it by where it hangs and what it covers, never by vertex numbers:
-`COLOR.a` = 1 sewn on .. 0 a free hem (skirts, coat tails, aprons from the belt; cuffs of wide sleeves 0.34, the mantle's edge 0.36, trousers 0.16), `COLOR.g, b` = the way outwards there.
-`ClothSwing` keeps two damped springs per fighter (left and right hip: the court's `wind` less the speed of that hip; stiffness 130, damping 9, at most 0.42 m), driven by hits, by
+`COLOR.a` = 1 sewn on .. 0 a free hem (skirts, coat tails, aprons from the belt; cuffs of wide sleeves 0.34, the mantle's edge 0.36, trousers 0.42 where they are widest), `COLOR.g, b` = the way outwards there, `CUSTOM1.w` = the length of a panel in metres
+(0.25 and more), or below that the air between a trouser leg and the shin. `fighter_shadow.gdshader` casts the shadow with the same hems: both include `fighter_swing.gdshaderinc`.
+`ClothSwing` keeps two damped springs per fighter (left and right hip: the court's `wind` less the speed of that hip; stiffness 130, damping 9, at most 0.42 m; the air alone nears 0.36 m and never gets there) and two stiffer ones for the shins (260, 15), whose cloth is dragged by every step. They are driven by hits, by
 `gust` events and by whoever calls `FighterView.blow(dir, strength)`; soaked cloth swings by 62 % less. The vertex shader gets `swing_l`, `swing_r` (w: height and clock of the
-flutter), drops what would go inwards, lets the cloth flare as it slides round a leg and keeps the panel's length. The sash hangs in the same air (`secondary.wind`). Nothing moves while the world is held.
+flutter), `swing_leg_l`, `swing_leg_r` and `swing_tip` (the end of a panel is 0.07 s late), drops what would go inwards and lets the cloth flare as it slides round a leg. A panel bends like an arc: it keeps its length and
+as a whole never hangs further than 59 degrees from straight down. The sash hangs in the same air (`secondary.wind`). Nothing moves while the world is held.
 
 ### Surface
 What `FighterView` tells the shader (`_take_light`, once per frame; a value is written only when it has changed by 0.02, `_tell`).

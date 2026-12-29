@@ -449,11 +449,12 @@ def stand(c, near):
             continue
         foot = foot[ConvexHull(foot).vertices]
         if inside(np.zeros(2), foot):
-            found.append((np.degrees(np.arctan2(rim(np.zeros(2), foot), high)), n))
+            found.append((np.degrees(np.arctan2(rim(np.zeros(2), foot), high)), n, high))
     found.sort(key=lambda x: -x[0])
     rest = []
-    for tip, n in found:
-        if (tip > 24.0 or not rest) and all(n @ r < 0.94 for r in rest) and len(rest) < 6:
+    flat = min(h for tip, _, h in found if tip > 24.0 or tip == found[0][0])
+    for tip, n, high in found:                              # none stands upright that could lie: up to 1.6 times as high as it needs to be
+        if (tip > 24.0 or tip == found[0][0]) and high < flat * 1.6 and all(n @ r < 0.94 for r in rest) and len(rest) < 6:
             rest.append(n)
     return {"at": mid, "rest": np.array(rest), "hull": v, "tip": found[0][0]}
 
