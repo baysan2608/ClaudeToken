@@ -14,6 +14,9 @@ uniform vec4 sheet[10];                  // x, z, radius as it is now (grown, me
 uniform int sheets = 0;
 uniform vec4 hit[4];                     // where weight came down: x, z, how far the cracks have run 0..1, how much is cracked 0..1
 uniform int hits = 0;
+uniform vec4 pool_rect = vec4(-99.0, -99.0, 99.0, 99.0);             // min x, min z, max x, max z
+uniform vec4 dry[4];
+uniform int dry_count = 0;
 uniform vec3 sky_top = vec3(0.085, 0.140, 0.330);
 uniform vec3 sky_mid = vec3(0.40, 0.37, 0.50);
 uniform vec3 sky_low = vec3(1.02, 0.62, 0.40);
@@ -196,11 +199,23 @@ void fragment() {
 	float cover = 1.0;                                        // 1 ice, 0 none
 	float wall = -1.0;                                        // 0 upper corner .. 1 foot of the edge that looks at the lens
 	float thick = mix(THIN, THICK, water);
+	float stone = 9.0;                                        // m to the stone of the pool
 	if (!broken) {
 		end = ends(wp);
 		end.z += (e.b - 0.5) * 0.045 - fire * 0.10 * (a.g + e.b - 0.6);
 		float soft = max(fwidth(wp.x) + fwidth(wp.y), 0.004) * 0.6;
 		cover = smoothstep(-soft, soft, end.z);
+		if (water > 0.5) {                                    // against the stone of the pool it ends hard, with a thin white seam where it froze on
+			vec2 near = min(wp - pool_rect.xy, pool_rect.zw - wp);
+			stone = min(near.x, near.y);
+			for (int i = 0; i < dry_count; i++) {
+				vec2 q = max(dry[i].xy - wp, wp - dry[i].zw);
+				stone = min(stone, max(q.x, q.y));
+			}
+			if (stone < 0.0) {
+				discard;
+			}
+		}
 		float under = dot(end.xy, -look) * thick;             // m gained by looking under it, down to its foot
 		if (end.z < 0.0 && under > 0.0) {
 			wall = -end.z / under;
@@ -249,6 +264,7 @@ void fragment() {
 	float width = 0.34 * smoothstep(0.36, 0.66, low.r * 0.6 + a.g * 0.5);
 	float rim = (1.0 - smoothstep(0.0, max(width, 0.012), in_)) * (0.35 + 0.65 * e.g) * smoothstep(0.03, 0.10, width);
 	float lip = 1.0 - smoothstep(0.0, 0.016, in_);
+	float seat = (1.0 - smoothstep(0.035, 0.055 + 0.05 * e.g, stone)) * step(0.0, end.z);
 	float plate = broken ? (0.18 + 0.30 * smoothstep(0.42, 0.7, a.g)) * (1.0 - v_plate.y) : 0.0;
 	float frost = clamp(plate + rim * 0.9 * (1.0 - 0.8 * fire) + milk * (0.05 + 0.42 * smoothstep(0.45, 0.85, a.g * 0.7 + e.g * 0.4)) * (1.0 - fire) + young * (0.55 + 0.4 * e.g) + needles, 0.0, 1.0);
 
@@ -257,9 +273,9 @@ void fragment() {
 	vec3 col = mix(clear_c, milk_c, milk);
 	col = mix(col, vec3(0.42, 0.60, 0.64), clamp(veil * 0.75 + air * 0.8, 0.0, 1.0));
 	col = mix(col, vec3(0.80, 0.88, 0.91) * pale, frost * 0.82);
-	col = mix(col, vec3(0.90, 0.95, 0.97) * mix(pale, 1.0, 0.8), max(seam, lip * 0.45));
+	col = mix(col, vec3(0.90, 0.95, 0.97) * mix(pale, 1.0, 0.8), max(seam, max(lip * 0.45, seat * 0.85)));
 	float al = mix(mix(0.16, 0.36, water), mix(0.52, 0.80, water), milk);
-	al = mix(al, 0.97, clamp(max(max(frost, seam), max(veil * 0.6, max(air * 0.7, lip * 0.8))), 0.0, 1.0));
+	al = mix(al, 0.97, clamp(max(max(frost, seam), max(veil * 0.6, max(air * 0.7, max(lip * 0.8, seat)))), 0.0, 1.0));
 
 	// the sky and the bright wall lie on it, more the flatter one looks: a sheet mirrors in one piece where water breaks it up
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

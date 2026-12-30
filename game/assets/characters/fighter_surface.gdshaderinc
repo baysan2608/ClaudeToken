@@ -37,6 +37,7 @@ uniform float far_lift = 0.0;
 // ---- what the fight leaves on them
 uniform float sweat = 0.1;
 uniform float wet_all = 0.0;               // rain or a water hit
+uniform float water_y = -100.0;            // WATERLINE: height of the pool he stands in (FxDirector), in the world
 uniform float wet_line = 0.0;              // m, how high the pool has reached: below it cloth is soaked through
 uniform float dust = 0.0;                  // on the side that lay on the floor
 uniform float dust_side = -1.0;            // -1 the back .. 1 the front
@@ -62,6 +63,7 @@ varying vec4 v_fold;
 varying vec4 v_own;           // CUSTOM1, the height in metres
 varying vec4 v_flow;          // combing direction in view space, w: 1 combed .. 0 cropped
 varying vec3 v_near;
+varying float v_under;        // WATERLINE: m below the surface
 varying vec3 v_misc;          // detail layer, handedness of the tangent frame, far
 #ifdef NAP
 varying float v_reach;        // how far this copy stands off: 1 the longest hairs
@@ -130,6 +132,16 @@ void vertex() {
 		float side = COLOR.b * 2.0 - 1.0;
 		UV -= eye_axes.xy * gaze.x * side + eye_axes.zw * gaze.y;
 	}
+	// ---- WATERLINE (stream water): what is under the surface looks nearer to it than it is, and wavers
+	v_under = -1.0;
+	if (water_y > -50.0) {
+		vec3 in_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		v_under = water_y - in_world.y;
+		float below = max(v_under, 0.0);
+		VERTEX.y += below * 0.24;
+		VERTEX.xz += vec2(sin(in_world.y * 46.0 + TIME * 5.1), sin(in_world.y * 39.0 - TIME * 4.3)) * 0.011 * smoothstep(0.0, 0.07, below);
+	}
+	// ---- end of WATERLINE
 }
 
 void fragment() {
@@ -201,6 +213,16 @@ void fragment() {
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
+	// ---- WATERLINE (stream water): the pool takes the red out of what is under it, and where they meet the surface climbs up the leg in a thin light line
+	if (water_y > -50.0) {
+		float below = smoothstep(-0.003, 0.012, v_under);
+		base *= mix(vec3(1.0), vec3(0.42, 0.72, 0.74), below);
+		base += vec3(0.0, 0.010, 0.012) * below;
+		float line = smoothstep(0.011, 0.003, abs(v_under + 0.004 + 0.004 * runs));
+		base = mix(base, vec3(0.62, 0.72, 0.74), line * 0.55);
+		gloss *= 1.0 - 0.8 * below;
+	}
+	// ---- end of WATERLINE
 	// ---- dust of the floor where the body pressed on it: shoulder blades, seat, heels, the back of the head; and below the knee. It comes
 	// off the floor in patches drawn out along the body, sits on threads and ridges and leaves the hollows; first it takes the colour
 	// out of the cloth, then it gives its own (straight over a red it would be pink).
