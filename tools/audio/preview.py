@@ -46,8 +46,8 @@ def fight(name, order):
 # the Kiln Yard's score as a fight builds up: from which bar of the loop, for how many bars, which gains
 KILN_TOUR = [(32, 3, (1, 0, 0, 0, 0, 0), "bed: furnace drone, bows, hanging tongues"), (35, 2, (1, 1, 0, 0, 0, 0), "+ pulse: struck string, jars, bellows, small hammer"),
              (37, 2, (.9, 1, 1, 0, 0, 0), "+ drums: floor drum, jars, blow and tap on the anvil"), (39, 1, (.72, 1, 1, 1, 0, 0), "+ tension: bows a half step apart, sledge running up"),
-             (0, 8, (.72, 1, 1, 1, 1, 0), "the whole fight with the tune on the reed pipe"), (8, 4, (.72, 1, 1, 0, 0, 1), "the lute carries it, tension gone"),
-             (12, 4, (.72, 1, 1, 0, 1, .62), "both together")]
+             (0, 6, (.72, 1, 1, 1, 1, 0), "the whole fight with the tune on the reed pipe"), (8, 3, (.72, 1, 1, 0, 0, 1), "the lute carries it, tension gone"),
+             (12, 3, (.72, 1, 1, 0, 1, .62), "both together"), (32, 4, (.72, 1, 1, 1, 1, 0), "the tune's return, everything up: reed higher, metal tongues above it")]
 
 
 def kiln_tour(path):
