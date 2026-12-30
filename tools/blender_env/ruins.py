@@ -652,19 +652,16 @@ def column(name, own, cover, stump):
     rest = [q for q in bits if not any(q is d for d in drums)]
     bed = box_of(drums[0].s)[1][1]                            # the joint
     # low through the lower drum, rising against the light
-    low = Sheet((c[0], foot + stump + 0.045, c[2]), 0.20 * flat(turn + 0.6) + np.array([0, 1, 0]), n, 0.050, 0.085, 0.62)
+    low = Sheet((c[0], foot + stump + 0.075, c[2]), 0.13 * flat(turn + 0.6) + np.array([0, 1, 0]), n, 0.045, 0.085, 0.62)
     # the long crack goes through every drum, a little to one side; each drum has a second one
     long = Sheet((c + 0.05 * flat(turn)) * [1, 0, 1] + [0, foot + 1.0, 0], flat(turn) + np.array([0, 0.10, 0]), n + 3, 0.030, 0.085, 0.72)
     high2 = Sheet(c * [1, 0, 1] - 0.06 * flat(turn + 1.4) + [0, foot + 1.25, 0], flat(turn + 1.75) + np.array([0, -0.12, 0]), n + 6, 0.028, 0.085, 0.62)
     low2 = Sheet(c * [1, 0, 1] + [0, foot + 0.7, 0], flat(turn + 1.25), n + 9, 0.028, 0.085, 0.62)
     out = []
     for q in drums + [r for r in rest if box_of(r.s)[1][1] > foot + stump + 0.1]:
-        for g in q.cut(low):
+        for up, g in zip((True, False), q.cut(low)):
             if g is None:
                 continue
-            if g is q or low.side(mid(g.s)[None])[0] < 0:
-                pass
-            up = low.side(mid(g.s)[None])[0] > 0
             if not up:
                 g.part = 0
             upper = mid(g.s)[1] > bed
@@ -1318,7 +1315,8 @@ def make(court_id):
             parts = parts + core
         order = parts + chips
         covers.append({"solid": cover["solid"], "name": cover["name"], "slot": slot, "falls": len(parts) - 1, "chips": len(chips),
-            "at": [p.at.tolist() for p in order], "volume": [round(p.volume, 5) for p in order], "stones": [w for _, w in paths], "path": (chip_path, [q for q, _ in paths])})
+            "at": [p.at.tolist() for p in order], "volume": [round(p.volume, 5) for p in order], "stones": [w for _, w in paths],
+            "lies": {str(k): [np.round(n, 4).tolist() for n, up, _ in sorted(lies(parts[k].points), key=lambda x: x[1])[:6]] for _, w in paths for k in w}, "path": (chip_path, [q for q, _ in paths])})
         for i, p in enumerate(order):
             for x in p.bits:
                 s = finish(thin(x.s) if x.closed and x.s["fresh"].any() else x.s)

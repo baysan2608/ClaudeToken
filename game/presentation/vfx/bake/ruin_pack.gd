@@ -77,5 +77,231 @@ static func _three(v: Vector3) -> Array:
 	return [v.x, v.y, v.z]
 
 
-func _pack(_id: String, _dir: String) -> void:
-	pass
+## What the glaze, the coping and other pale things look like once their part is a stone of the simulation (RuinStone): on the pale side of its little atlas.
+const PALE := ["dressed", "sherd", "slip", "limewash", "worn"]
+const ROW := 18                  # floats a corner: place 3, normal 3, uv 2, colour 4, broken face, dust, open 3, part
+
+
+func _pack(id: String, dir: String) -> void:
+	var said: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(id + "_ruin.json")))
+	var bin := FileAccess.open(dir.path_join(id + "_ruin.bin"), FileAccess.READ)
+	var out := ArrayMesh.new()
+	var rows := {}
+	for s: Dictionary in said.surfaces:
+		var v := bin.get_buffer(int(s.vertices) * ROW * 4).to_float32_array()
+		var ix := bin.get_buffer(int(s.indices) * 4).to_int32_array()
+		rows[s.name] = [v, ix]
+		_surface(out, String(s.name), v, ix)
+	var sv := bin.get_buffer(int(said.shadow.vertices) * 4 * 4).to_float32_array()
+	var si := bin.get_buffer(int(said.shadow.indices) * 4).to_int32_array()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	var p := PackedVector3Array()
+	var part := PackedByteArray()
+	part.resize(sv.size() * 2)
+	for i in sv.size() / 4:
+		p.append(Vector3(sv[i * 4], sv[i * 4 + 1], sv[i * 4 + 2]))
+		part.encode_half(i * 8 + 6, sv[i * 4 + 3])
+	arr[Mesh.ARRAY_VERTEX] = p
+	arr[Mesh.ARRAY_CUSTOM0] = part
+	arr[Mesh.ARRAY_INDEX] = si
+	var shade := ArrayMesh.new()
+	shade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	out.set_meta("shadow", shade)
+	var deep := _lowest(rows, int(said.slots))
+	var covers := []
+	for c: Dictionary in said.covers:
+		var chips := int(c.chips)
+		var falls := int(c.falls)
+		var one := {"solid": int(c.solid), "slot": int(c.slot), "falls": falls, "chips": chips, "at": _threes(c.at), "volume": PackedFloat32Array(c.volume),
+			"chip_path": _path(bin.get_buffer(chips * int(said.chip_frames) * 14)), "paths": [], "stones": [], "lands": [], "low": []}
+		for w in 4:
+			var raw := bin.get_buffer(falls * int(said.frames) * 14)
+			(one.paths as Array).append(_path(raw))
+			(one.low as Array).append(_low(raw, falls, int(said.frames), int(c.slot), deep, one.at))
+			(one.lands as Array).append(_lands(raw, falls, int(said.frames), one.volume))
+		var of := {}
+		for w in 4:
+			(one.stones as Array).append(PackedInt32Array(c.stones[w]))
+			for k in 2:
+				of[int(c.stones[w][k])] = true
+		one["stone_mesh"] = {}
+		for k: int in of:
+			one.stone_mesh[k] = _stone(rows, int(c.slot) + k, (one.at as PackedVector3Array)[k])
+			one.stone_mesh[k]["rest"] = _threes(c.lies[str(k)])
+		covers.append(one)
+	out.set_meta("ruin", {"signature": said.signature, "of": FileAccess.get_md5(ArenaView.ENV_DIR + "court_%s.glb" % id), "slots": int(said.slots), "fps": int(said.fps), "frames": int(said.frames), "chip_frames": int(said.chip_frames),
+		"breath": float(said.breath), "lean": float(said.lean), "covers": covers})
+	var to := "res://assets/environment/ruins_%s.res" % id
+	var err := ResourceSaver.save(out, to, ResourceSaver.FLAG_COMPRESS)
+	assert(err == OK)
+	print("ruins_%s.res  %d kB, %d parts" % [id, FileAccess.get_file_as_bytes(to).size() / 1024, int(said.slots) - 1])
+
+
+## Poses as RuinField wants them: [places, turns], each a row of RGBA16 texels that the engine turns into vectors in one go (RuinField.poses).
+static func _path(raw: PackedByteArray) -> Array:
+	var n := raw.size() / 14
+	var place := PackedByteArray()
+	var turn := PackedByteArray()
+	place.resize(n * 8)
+	turn.resize(n * 8)
+	for i in n:
+		for k in 3:
+			place.encode_u16(i * 8 + k * 2, raw.decode_s16(i * 14 + k * 2) + 32768)
+		for k in 4:      # there w comes first
+			turn.encode_u16(i * 8 + k * 2, raw.decode_s16(i * 14 + 6 + ((k + 1) % 4) * 2) + 32768)
+	return [place, turn]
+
+
+## [frame, part, speed (m/s) x 10] of each part that comes down hard on something for the first time, in the order of time.
+static func _lands(raw: PackedByteArray, parts: int, frames: int, volume: PackedFloat32Array) -> PackedInt32Array:
+	var all: Array[Vector3i] = []
+	for p in parts:
+		var fast := 0.0
+		for f in range(1, frames):
+			var y := raw.decode_s16((p * frames + f) * 14 + 2)
+			if y < -2000:
+				break
+			var v := (raw.decode_s16((p * frames + f - 1) * 14 + 2) - y) * 0.06
+			if fast > 1.4 and v < fast * 0.55:
+				if volume[p + 1] > 0.02:
+					all.append(Vector3i(f, p, int(fast * 10.0)))
+				break
+			fast = maxf(fast, v)
+	all.sort()
+	var out := PackedInt32Array()
+	for l in all:
+		out.append_array([l.x, l.y, l.z])
+	return out
+
+
+## The corners of every part, cracks open.
+static func _lowest(rows: Dictionary, slots: int) -> Array[PackedVector3Array]:
+	var out: Array[PackedVector3Array] = []
+	out.resize(slots)
+	for nm: String in rows:
+		var v: PackedFloat32Array = rows[nm][0]
+		for o in range(0, v.size(), ROW):
+			out[int(round(v[o + 17]))].append(Vector3(v[o] + v[o + 14], v[o + 1] + v[o + 15], v[o + 2] + v[o + 16]))
+	return out
+
+
+## How far below its middle each part reaches as it lies at the end.
+static func _low(raw: PackedByteArray, parts: int, frames: int, slot: int, corners: Array[PackedVector3Array], at: PackedVector3Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for p in parts:
+		var o := ((p + 1) * frames - 1) * 14 + 6
+		var q := Quaternion(raw.decode_s16(o + 2), raw.decode_s16(o + 4), raw.decode_s16(o + 6), raw.decode_s16(o)).normalized()
+		var least := 0.0
+		for v in corners[slot + p + 1]:
+			least = minf(least, (q * (v - at[p + 1])).y)
+		out.append(-least)
+	return out
+
+
+static func _threes(a: Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for q: Array in a:
+		out.append(Vector3(q[0], q[1], q[2]))
+	return out
+
+
+static func _surface(out: ArrayMesh, nm: String, v: PackedFloat32Array, ix: PackedInt32Array) -> void:
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	var n := v.size() / ROW
+	var p := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var col := PackedColorArray()
+	var open := PackedByteArray()
+	open.resize(n * 8)
+	for i in n:
+		var o := i * ROW
+		p.append(Vector3(v[o], v[o + 1], v[o + 2]))
+		nor.append(Vector3(v[o + 3], v[o + 4], v[o + 5]))
+		uv.append(Vector2(v[o + 6], v[o + 7]))
+		col.append(Color(v[o + 8], v[o + 9], v[o + 10], v[o + 11]))
+		uv2.append(Vector2(v[o + 12], v[o + 13]))
+		for k in 4:
+			open.encode_half(i * 8 + k * 2, v[o + 14 + k])
+	arr[Mesh.ARRAY_VERTEX] = p
+	arr[Mesh.ARRAY_NORMAL] = nor
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_COLOR] = col
+	arr[Mesh.ARRAY_CUSTOM0] = open
+	arr[Mesh.ARRAY_INDEX] = ix
+	arr[Mesh.ARRAY_TANGENT] = _tangents(p, nor, uv, ix)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {},
+		(Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	out.surface_set_name(out.get_surface_count() - 1, nm)
+
+
+static func _tangents(p: PackedVector3Array, nor: PackedVector3Array, uv: PackedVector2Array, ix: PackedInt32Array) -> PackedFloat32Array:
+	var plain := []
+	plain.resize(Mesh.ARRAY_MAX)
+	plain[Mesh.ARRAY_VERTEX] = p
+	plain[Mesh.ARRAY_NORMAL] = nor
+	plain[Mesh.ARRAY_TEX_UV] = uv
+	plain[Mesh.ARRAY_INDEX] = ix
+	var st := SurfaceTool.new()
+	st.create_from_arrays(plain)
+	st.generate_tangents()
+	var got := st.commit_to_arrays()
+	assert((got[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == p.size())
+	return got[Mesh.ARRAY_TANGENT]
+
+
+## Part `slot` by itself, round its centre of mass and upright as it stood, with the ways it can lie: what the simulation's stone looks like from then on.
+static func _stone(rows: Dictionary, slot: int, centre: Vector3) -> Dictionary:
+	var p := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
+	var ix := PackedInt32Array()
+	for nm: String in rows:
+		var v: PackedFloat32Array = rows[nm][0]
+		var of := {}
+		for i: int in rows[nm][1]:
+			var o := i * ROW
+			if int(round(v[o + 17])) != slot:
+				continue
+			if not of.has(i):
+				of[i] = p.size()
+				p.append(Vector3(v[o] + v[o + 14], v[o + 1] + v[o + 15], v[o + 2] + v[o + 16]) - centre)
+				nor.append(Vector3(v[o + 3], v[o + 4], v[o + 5]))
+				# the stone's shader has one picture for all: far to the left of it lies dark skin, far to the right pale
+				uv.append(Vector2(v[o + 6], v[o + 7]) * 0.4 + Vector2(20.0 if nm in PALE or v[o + 12] > 0.5 else -20.0, 0.0))
+				col.append(Color(1, 1, 1))
+			ix.append(of[i])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = p
+	arr[Mesh.ARRAY_NORMAL] = nor
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_COLOR] = col
+	arr[Mesh.ARRAY_TANGENT] = _tangents(p, nor, uv, ix)
+	arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return {"mesh": m, "pts": _corners(p)}
+
+
+## The corners that can touch a floor.
+static func _corners(p: PackedVector3Array) -> PackedVector3Array:
+	var found := {}
+	for i in 300:
+		var y := 1.0 - 2.0 * (i + 0.5) / 300.0
+		var a := i * 2.399963
+		var r := sqrt(maxf(1.0 - y * y, 0.0))
+		var d := Vector3(cos(a) * r, y, sin(a) * r)
+		var best := -INF
+		var at := Vector3.ZERO
+		for v in p:
+			if v.dot(d) > best:
+				best = v.dot(d)
+				at = v
+		found[at.snapped(Vector3.ONE * 0.01)] = at
+	return PackedVector3Array(found.values())

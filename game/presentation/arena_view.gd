@@ -113,6 +113,7 @@ const SURFACES := {
 const SHADERS := {
 	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
 	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
+	"stone_ruin": [["env_surface_ruin_low", "env_surface_ruin_mid", "env_surface_ruin"], 0], "metal_ruin": [["ruin_metal"], 0],      # the same once it is hurt (RuinField)
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
 	"basin": [["env_basin_low", "env_basin_mid", "env_basin"], 2], "far": [["env_far"], 3], "cloth": [["env_cloth"], 4], "foliage": [["env_foliage"], 5],
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
@@ -188,7 +189,9 @@ var _laid: Resource              # where it all lies, kept in memory for as long
 var _wheel := false              # the rotor is a water wheel (turns about z) instead of a wind vane
 var _look := {}                  # entry of LOOKS
 var _covers: Array[AABB] = []   # the pieces that may fade
+var _cover_solid := PackedInt32Array()      # ... which solid each is,
 var _gone := PackedFloat32Array()   # ... and how far each has
+var ruins: RuinField = null      # the cover as it looks once it is hurt; null: nothing here breaks
 var _sides: Array[CourtSide] = []        # the four sides of a dressed court
 var _beyond: MeshInstance3D       # the ground out there, drawn while any side is down
 var _priming := 0                # frames in which the sides still wear their fading materials, so that those are compiled behind the cover
@@ -322,7 +325,7 @@ func _fade_covers(dt: float) -> void:
 	var first := -1                  # the two that have gone furthest
 	var second := -1
 	for i in _covers.size():
-		var want := 1.0 if rig != null and rig.screens(_covers[i]) else 0.0
+		var want := 1.0 if rig != null and arena.solids[_cover_solid[i]].stage < 2 and rig.screens(_covers[i]) else 0.0      # one looks over a stump
 		_gone[i] = move_toward(_gone[i], want, dt / (FADE_IN if want > _gone[i] else FADE_OUT))
 		if _gone[i] > 0.0:
 			if first < 0 or _gone[i] > _gone[first]:
@@ -471,6 +474,8 @@ func _prime(frames: int) -> void:
 		s.parapet.visible = frames > 0 or s.gone > 0.0
 	_beyond.custom_aabb = all
 	_show_ends(frames > 0)
+	if ruins != null:
+		ruins.prime(frames > 0)
 
 
 ## What is seen of the ends of the sides, and of the ground beyond: those of north and south when west (0) or east (1) is down, those of the other
@@ -735,7 +740,9 @@ func _clear() -> void:
 	_scatter.clear()
 	_laid = null
 	_covers.clear()
+	_cover_solid.clear()
 	_gone.clear()
+	ruins = null
 	_sides.clear()
 	_beyond = null
 	_cover_mats.clear()
@@ -916,6 +923,7 @@ func _build_dressed(nm: String) -> void:
 				court.remove_child(c)
 				c.owner = null
 				_rotor.add_child(c)
+	_lay_ruins(nm, court)
 	_find_sides(nm, court)
 	_build_scatter(nm)
 	_build_flames(fires)
@@ -923,10 +931,56 @@ func _build_dressed(nm: String) -> void:
 
 
 func _find_covers() -> void:
-	for s in arena.solids:
+	for i in arena.solids.size():
+		var s := arena.solids[i]
 		if CameraRig.is_low_cover(s) and float(s.max.y) > FADE_FROM:
 			_covers.append(AABB(s.min, s.max - s.min))
+			_cover_solid.append(i)
 	_gone.resize(_covers.size())
+
+
+## The same cover in the parts it breaks into (RuinField): ready, but not drawn before somebody hurts it. tools/blender_env/ruins.py makes the file
+## from the very triangles that _cut_covers finds.
+func _lay_ruins(nm: String, court: Node3D) -> void:
+	var file := ENV_DIR + nm.replace("court_", "ruins_") + ".res"
+	if arena.cover.is_empty() or not ResourceLoader.exists(file):
+		return
+	var mesh := load(file) as ArrayMesh
+	if mesh.get_meta("ruin").signature != arena_signature(arena):
+		push_warning("%s is of another court: tools/blender_env/ruins.py" % file)
+		return
+	var whole: Array[MeshInstance3D] = []
+	var mats := {}
+	for i in mesh.get_surface_count():
+		var surf := mesh.surface_get_name(i)
+		var node := court.find_child("cover__" + surf, true, false) as MeshInstance3D
+		var n := node if node != null else court.get_node("court__" + surf) as MeshInstance3D
+		whole.append(n)
+		mats[surf] = _ruined(surf, n.material_override as ShaderMaterial)
+	var shade := court.get_node_or_null("shadow__shadow") as MeshInstance3D
+	var rest: Mesh = null
+	if shade != null:
+		var key := nm + "/shadow"
+		if not _split.has(key):
+			var boxes: Array[AABB] = []
+			for i in arena.cover:
+				boxes.append(AABB(arena.solids[i].min, arena.solids[i].max - arena.solids[i].min))
+			_split[key] = _cut(shade.mesh as ArrayMesh, boxes)
+		rest = _split[key][0] if not (_split[key] as Array).is_empty() else null
+	ruins = RuinField.new()
+	ruins.lay(mesh, arena, whole, mats, shade, rest)
+	court.add_child(ruins)
+
+
+## The material of a surface of the cover for its parts: the same numbers, another vertex step.
+func _ruined(surf: String, of: ShaderMaterial) -> ShaderMaterial:
+	var kind: String = SURFACES.get(surf, SURFACES["dressed"])[0]
+	var m := _shader_mat("cover_ruin_" + surf, kind + "_ruin")
+	for u: Dictionary in of.shader.get_shader_uniform_list():
+		var v: Variant = of.get_shader_parameter(u.name)
+		if v != null and not String(u.name).begins_with("fade_"):
+			m.set_shader_parameter(u.name, v)
+	return m
 
 
 ## Gives the free-standing cover in a merged court mesh a mesh (one for all pieces) and a material of its own.
@@ -1042,6 +1096,7 @@ static func _with_indices(arr: Array, ix: PackedInt32Array, flags: int) -> Array
 ## Undressed arenas: the collision boxes themselves, bevel-free, with metre-scaled UVs and the same materials.
 func _build_plain() -> void:
 	var st := {}
+	var broken: Array[MeshInstance3D] = []
 	var h := arena.half_size
 	var p0 := arena.pool_min
 	var p1 := arena.pool_max
@@ -1052,18 +1107,36 @@ func _build_plain() -> void:
 		_add_box(st, "floor", Vector3(r.position.x, -0.5, r.position.y), Vector3(r.end.x, -0.004, r.end.y))
 	for s in arena.solids:
 		var k: String = {"wall": "drywall", "pillar": "dressed", "ledge": "dressed"}.get(s.kind, "dressed")
+		if arena.cover.has(arena.solids.find(s)):      # it can break: a box of its own, standing on its foot
+			var own := {}
+			var foot := Vector3(s.min.x, s.min.y, s.min.z)
+			_add_box(own, k if s.name != "cover_wall" else "basalt", Vector3.ZERO, s.max - s.min)
+			var bm := _plain_box(own)
+			bm.position = foot
+			broken.append(bm)
+			continue
 		_add_box(st, k if s.name != "cover_wall" else "basalt", s.min, s.max)
 	if p1.x > p0.x and p1.y > p0.y:
 		_add_box(st, "basin", Vector3(p0.x, arena.pool_floor - 0.3, p0.y), Vector3(p1.x, arena.pool_floor, p1.y))
 	if arena.metal_max.x > arena.metal_min.x:
 		_add_box(st, "plate", Vector3(arena.metal_min.x, -0.02, arena.metal_min.y), Vector3(arena.metal_max.x, arena.metal_top, arena.metal_max.y))
 	for k: String in st:
-		var mi := MeshInstance3D.new()
-		mi.name = "plain__" + k
-		(st[k] as SurfaceTool).generate_tangents()
-		mi.mesh = (st[k] as SurfaceTool).commit()
-		mi.material_override = _surface(k)
-		add_child(mi)
+		_plain_box({k: st[k]})
+	if not broken.is_empty():
+		ruins = RuinField.new()
+		ruins.lay_plain(arena, broken)
+		add_child(ruins)
+
+
+func _plain_box(st: Dictionary) -> MeshInstance3D:
+	var k: String = st.keys()[0]
+	var mi := MeshInstance3D.new()
+	mi.name = "plain__" + k
+	(st[k] as SurfaceTool).generate_tangents()
+	mi.mesh = (st[k] as SurfaceTool).commit()
+	mi.material_override = _surface(k)
+	add_child(mi)
+	return mi
 
 
 static func _add_box(st: Dictionary, surf: String, mn: Vector3, mx: Vector3) -> void:

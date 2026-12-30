@@ -20,3 +20,6 @@ bool env_faded(vec2 at) {
 	float wide = 2.0 * r.x + 3.0 * r.y - 4.0 * r.x * r.y;
 	return v_fade.x * smoothstep(0.25, 0.29, v_fade.y) > (4.0 * fine + wide + 0.5) / 16.0;
 }
+#ifdef ENV_RUIN      // cover that has been hurt (RuinField)
+#include "res://presentation/shaders/ruin.gdshaderinc"
+#endif
