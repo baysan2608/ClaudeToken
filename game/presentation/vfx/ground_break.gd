@@ -27,7 +27,8 @@ const CLEAR := 0.30                  # m between a hole and anything that stands
 const SPAN := 0.46                   # m beyond the hole up to which flagstones come loose; what lies further cracks off and stays
 const HIGH := 0.20                   # m: no corner stands higher, or a slab could hide a stone
 const EDGE := 0.12                   # m: no shorter edge, no narrower piece
-const TILT := Vector2(9.0, 21.0)     # degrees
+const TILTS: Array[float] = [5.5, 12.5, 19.5]      # degrees, and up to 2 more; two that lie side by side never get the same, or they read as one plate
+const NOTCH := Vector2(0.06, 0.26)   # rad: a crack between two pieces of a flagstone gapes towards the hole by so much on either side
 const ROUND := Vector2i(5, 9)        # slabs round a hole, at least and at most
 const ALONG := Vector2i(8, 12)       # ... and along a trench
 
@@ -76,6 +77,7 @@ var _mat: ShaderMaterial
 var _holes: Array[Hole] = []         # by slot; null: free
 var _quality := -1
 var _shader_of: Shader = null
+var _like := PackedStringArray()     # what the slabs' shader has in common with the floor's
 var _stones := {}                    # set -> Array[Rect2] of the tile, m
 var _rng := RandomNumberGenerator.new()
 var _still := false                  # nothing to tell the shaders
@@ -142,12 +144,20 @@ func _follow() -> void:
 	paving = m
 	_shader_of = m.shader
 	_set = now.set
+	_like = PackedStringArray()
 	for u: Dictionary in _mat.shader.get_shader_uniform_list():
 		if not String(u.name).begins_with("pit_"):
-			var v: Variant = m.get_shader_parameter(u.name)
-			if v != null:
-				_mat.set_shader_parameter(u.name, v)
+			_like.append(u.name)
+	_same_face()
 	_tell()
+
+
+## The slabs look as the floor does. A court that is built in steps gets its baked maps after its material: asked again with every hole.
+func _same_face() -> void:
+	for nm in _like:
+		var v: Variant = paving.get_shader_parameter(nm)
+		if v != _mat.get_shader_parameter(nm):
+			_mat.set_shader_parameter(nm, v)
 
 
 func clear() -> void:
@@ -276,6 +286,7 @@ func _open(at: Vector3, r: float, half: float, yaw: float, grow: float, hop: flo
 	if paving == null or not has_room(at, r, half, yaw):
 		return -1
 	at.y = 0.0
+	_same_face()
 	_rng.seed = hash(Vector3i((at * 50.0).round())) ^ int(yaw * 100.0)
 	var laid := _lay(Vector2(at.x, at.z), r, half, yaw, slot)
 	if laid.is_empty():
@@ -449,6 +460,7 @@ func _lay(c: Vector2, r: float, half: float, yaw: float, slot: int) -> Dictionar
 		slabs.resize(want.y)
 	if slabs.size() < (want.x - 1 if beside < 0 else 3):    # squeezed in between ledges and joints, or most of it lies loose already
 		return {"beside": beside} if beside >= 0 else {}
+	_tilt(slabs, c)
 	for s in slabs:                  # stone does not break in a straight line, unless its neighbour is in the way
 		var p := _kinked(s.poly, s.dir)
 		if p.size() > s.poly.size() and not slabs.any(func(o: Dictionary) -> bool: return o != s and not Geometry2D.intersect_polygons(p, o.poly).is_empty()):
@@ -514,8 +526,8 @@ func _pieces(f: Rect2, q: Vector2, c: Vector2, r: float, half: float, way: Vecto
 			var p := _cut(poly, n, q.dot(n) + r * _rng.randf_range(0.78, 0.94))
 			var a := Vector2.from_angle(corners[i])
 			var b := Vector2.from_angle(corners[(i + 1) % 4])
-			p = _cut(p, Vector2(-a.y, a.x), q.dot(Vector2(-a.y, a.x)))
-			p = _cut(p, Vector2(b.y, -b.x), q.dot(Vector2(b.y, -b.x)))
+			p = _notched(p, q + a * (poly[i] - q).length(), a, Vector2(-a.y, a.x))
+			p = _notched(p, q + b * (poly[(i + 1) % 4] - q).length(), b, Vector2(b.y, -b.x))
 			out.append([p, n])
 		return out
 	var d := f.get_center() - q
@@ -523,15 +535,26 @@ func _pieces(f: Rect2, q: Vector2, c: Vector2, r: float, half: float, way: Vecto
 	var t := d.normalized().orthogonal()
 	for p in poly:
 		wide = maxf(wide, absf((p - q).dot(t)))
-	if wide > 0.62 and minf(f.size.x, f.size.y) > 0.3:       # it reaches round the hole: cracked in the middle
-		var m := _rng.randf_range(-0.10, 0.10)
+	if wide > 0.62 and minf(f.size.x, f.size.y) > 0.3:       # it reaches round the hole: cracked beside the middle, and not straight at it
+		var away := d.normalized()
+		var far := 0.0
+		for p in poly:
+			far = maxf(far, (p - q).dot(away))
+		var at := q + away * far + t * _rng.randf_range(0.05, 0.13) * (1.0 if _rng.randf() < 0.5 else -1.0)
 		for k: float in [-1.0, 1.0]:
-			var p := _cut(poly, t * k, q.dot(t * k) + m * k)
+			var p := _notched(poly, at, away, t * k)
 			var n := (_mid(p) - q).normalized() if p.size() > 2 else d.normalized()
 			out.append([_cut(p, n, q.dot(n) + r * _rng.randf_range(0.80, 0.98)), n])
 		return out
 	d = d.normalized()
 	return [[_cut(poly, d, q.dot(d) + r * _rng.randf_range(0.80, 0.98)), d]]
+
+
+## The part of a flagstone on the side `n` of a crack that comes in at `at` and runs against `away` to the hole, where it gapes.
+func _notched(poly: PackedVector2Array, at: Vector2, away: Vector2, n: Vector2) -> PackedVector2Array:
+	var e := _rng.randf_range(NOTCH.x, NOTCH.y)
+	n = n * cos(e) + away * sin(e)
+	return _cut(poly, n, at.dot(n))
 
 
 ## The part of a convex polygon with p.n >= d.
@@ -622,11 +645,24 @@ func _add(slabs: Array[Dictionary], box: Rect2, poly: PackedVector2Array, dir: V
 		off = maxf(off, p.dot(out))
 		near = minf(near, p.dot(out))
 	var deep := off - near
-	var angle := deg_to_rad(_rng.randf_range(TILT.x, TILT.y))
-	var lean := _rng.randf_range(-0.05, 0.05)
-	angle = minf(angle, asin(minf(HIGH * _rng.randf_range(0.72, 0.94) / deep, 0.9)))
-	slabs.append({"poly": poly, "box": box, "dir": dir, "area": area, "out": out.angle(), "off": off, "angle": angle, "lean": lean,
+	slabs.append({"poly": poly, "box": box, "dir": dir, "area": area, "out": out.angle(), "off": off, "angle": 0.0, "lean": _rng.randf_range(-0.05, 0.05),
+		"most": asin(minf(HIGH * _rng.randf_range(0.80, 0.94) / deep, 0.9)),
 		"gap": _rng.randf_range(0.0, 0.010), "hop": _rng.randf_range(0.3, 1.0)})
+
+
+## How far each is turned up: round the hole (of a trench up one side and down the other) no two neighbours alike.
+func _tilt(slabs: Array[Dictionary], c: Vector2) -> void:
+	var order := slabs.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (_mid(a.poly) - c).angle() < (_mid(b.poly) - c).angle())
+	var k := _rng.randi() % 3
+	for i in order.size():
+		var s: Dictionary = order[i]
+		var steps: Array = [k + 1, k + 2] if _rng.randf() < 0.5 else [k + 2, k + 1]
+		if i == order.size() - 1 and steps[0] % 3 == order[0].tier:
+			steps.reverse()
+		k = steps[0] % 3
+		s.tier = k
+		s.angle = minf(deg_to_rad(TILTS[k] + _rng.randf_range(0.0, 2.0)), s.most)
 
 
 ## The edge towards the hole gets a corner.

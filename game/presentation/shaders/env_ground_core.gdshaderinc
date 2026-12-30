@@ -105,7 +105,8 @@ void fragment() {
 	mediump vec3 cut_a = hole > 0.0 ? ground_cut(p + vec2(v_deep, -v_deep) * 0.7, max(v_deep, 0.004 - SLAB), 1.0 - smoothstep(3.0, 9.0, length(VERTEX))) : vec3(0.0);
 	mediump vec3 cut_n = normalize(v_wn);
 	if (hole > 0.0) cut_n = normalize(cut_n + 0.55 * vec3(ground_grain((p + v_deep) * 37.0) - 0.5, ground_grain((p - v_deep) * 41.0 + 3.0) - 0.5, ground_grain((p + v_deep) * 43.0 + 7.0) - 0.5));
-	mediump float cut_occ = mix(0.45, 1.0, smoothstep(-0.02, 0.10, v_world.y));
+	mediump float cut_occ = mix(0.72, 1.0, smoothstep(-0.02, 0.10, v_world.y));      // a crack between two slabs is a gap with sand in it, not a black line
+	cut_a *= mix(1.0, 1.0 + 0.45 * hole, smoothstep(5.0, 10.0, length(VERTEX)));      // from across the court the fresh edge and the dark bowl are all there is to see
 	mediump float cut_key = 1.0;
 #else
 	vec2 p = v_world.xz;
@@ -120,6 +121,7 @@ void fragment() {
 			vec3 hit = vec3(0.0);     // x, depth, z
 			if (pit_look(i, p, normalize(v_world - INV_VIEW_MATRIX[3].xyz), hit, cut_n, cut_occ, cut_key)) {
 				hole = smoothstep(0.0, 0.35, pit_at[i].w);
+				cut_occ *= mix(1.0, mix(1.0, 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(5.0, 10.0, length(VERTEX)));
 				cut_a = ground_cut(hit.xz, hit.y, 1.0 - smoothstep(3.0, 9.0, length(VERTEX)));
 				break;
 			}

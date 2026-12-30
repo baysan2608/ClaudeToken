@@ -85,7 +85,7 @@ bool pit_look(int i, vec2 w, vec3 v, inout vec3 hit, inout vec3 n, inout float o
 		lit = min(lit, 1.0 - smoothstep(0.0, 0.025, pit_height(i, at + s * up) + z1 - up));
 	}
 	key = lit;
-	occ = mix(0.80, 0.16, clamp(z1 / most, 0.0, 1.0)) * mix(0.62, 1.0, pit_within(i, at));
+	occ = mix(0.95, 0.14, clamp(z1 / most, 0.0, 1.0)) * mix(0.82, 1.0, pit_within(i, at));
 	return true;
 #endif
 }
