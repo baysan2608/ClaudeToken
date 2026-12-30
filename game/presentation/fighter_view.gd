@@ -38,6 +38,7 @@ const RISE_TURN := {"getup": Vector3(0.13, 0.46, 0.41), "getup_fwd": Vector3(0.2
 const RISE_FREE := 0.82               # part of the turn made before the feet are down
 const LYING := {"knockdown": Vector2(1.12, 0.66), "knockdown_fwd": Vector2(0.94, 0.74)}   # m from the root to the end of the head, of the feet
 const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
+const PORTRAIT_AT := 3.4               # m
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
@@ -204,6 +205,7 @@ var _head_back := Basis()
 var _look_was := 0.0
 var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
+var _posing := -100                    # the frame a portrait last asked for the face
 var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
@@ -823,8 +825,9 @@ func play_entrance(rival_id: String) -> float:
 	return _play_first(["entrance_" + rival_id], false)
 
 
-## Between the eyes, +z the way the face looks (for the camera's portraits).
+## Between the eyes, +z the way the face looks. Who asks is a portrait of the camera's: while it stands, he looks into the lens and does not blink.
 func face_frame() -> Transform3D:
+	_posing = Engine.get_process_frames()
 	var b := skel.find_bone("head")
 	return skel.global_transform * skel.get_bone_global_pose(b) * skel.get_bone_global_rest(b).affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 1.6335, 0.085))
 
@@ -1725,6 +1728,9 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 	var w := 0.0
 	if off or lod > 0 or is_dummy:
 		pass
+	elif _in_portrait():
+		rig.look_world = get_viewport().get_camera_3d().global_position
+		w = 0.9
 	elif _camera_turn:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
@@ -1754,6 +1760,14 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 	rig.look_target_w = w
 
 
+## The lens of a staged shot has come close to his face.
+func _in_portrait() -> bool:
+	if Engine.get_process_frames() - _posing > 2 or not is_inside_tree():
+		return false
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and cam.global_position.distance_squared_to(global_position + Vector3(0, 1.6, 0)) < PORTRAIT_AT * PORTRAIT_AT
+
+
 ## Eyelids and eyes. A blink about every three seconds, never in the middle of a strike, screwed shut for a moment
 ## when hit, heavy when spent; the gaze comes from the rig. Written to the face material only when it changes.
 func _animate_face(a: ActorState, dt: float) -> void:
@@ -1764,6 +1778,8 @@ func _animate_face(a: ActorState, dt: float) -> void:
 			_blink_t = 0.2                              # after the strike, not in it
 		elif _blink_t <= -BLINK_TIME:
 			_blink_t = 1.6 + fposmod(_calm_t * 3.3 + global_position.x * 7.7 + rig.seed_phase + _hit_serial, 2.9)
+		if _in_portrait():
+			_blink_t = maxf(_blink_t, 0.5) if _blink_t > 0.0 else _blink_t       # (one that has begun ends)
 		if _blink_t < 0.0:
 			shut = minf(sin(clampf(-_blink_t / BLINK_TIME, 0.0, 1.0) * PI) * 1.5, 1.0)
 		shut = maxf(shut, 0.22 * rig.fatigue + 0.08 + 0.30 * face.now[FighterFace.F.SQUINT])
@@ -1826,7 +1842,7 @@ func _drive_face(a: ActorState, dt: float) -> void:
 		mood = "lost"
 	face.tick(dt, outfit, rig.look_target_w > 0.5, strain, spent, sin(rig._breath), mood)
 	# a quick turn of the head takes a blink with it
-	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7:
+	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7 and not _in_portrait():
 		_blink_t = 0.0
 	_look_was = rig.look_yaw
 	_crease(dt)

@@ -482,7 +482,7 @@ func test_merged_outfits_are_cheap_and_tinted_per_fighter() -> void:
 					continue
 				draws += 1
 				tris += n
-		check(nap.x == (1 if id in ["mason", "warden"] else 0) and nap.y <= 4000, "%s: nap of cropped hair, %d surfaces, %d triangles" % [id, nap.x, nap.y])
+		check(nap == Vector2i.ZERO if id == "dummy" else nap.x == 1 and nap.y > 500 and nap.y <= (6900 if id in ["mason", "warden"] else 2900), "%s: strands, and the nap of cropped hair: %d surfaces, %d triangles" % [id, nap.x, nap.y])
 		check(draws <= 7 and draws > 1, "%s: %d surfaces, body and shadow" % [id, draws])
 		check(tris <= 22500 and tris > 10000, "%s: %d triangles, body and shadow" % [id, tris])
 	st.quality = 0
