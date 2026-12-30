@@ -51,8 +51,8 @@ func test_every_outfit_knows_its_places() -> void:
 		if id == "dummy":
 			continue
 		check(shiny > 0.7 and thin > 0.6, "%s: a face shines somewhere and its ears are thin (%.2f, %.2f)" % [id, shiny, thin])
-		var folds: bool = id in ["player", "tide", "warden"]
-		check((creased > all / 10) == folds, "%s: folds only where nobody sculpted any (%d of %d vertices)" % [id, creased, all])
+		var folds: bool = id in ["player", "tide", "warden", "vane"]          # FOLDS in fighter_post_import.gd
+		check((creased > all / 10) == folds, "%s: the fold map only on whom the table names (%d of %d vertices)" % [id, creased, all])
 
 
 func test_the_face_goes_with_the_eyes() -> void:

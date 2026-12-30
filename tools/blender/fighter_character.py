@@ -678,7 +678,7 @@ def headband(head, hair, width=0.0205, thick=0.0040, stand=0.0012):
     n *= np.sign((n[:, :2] * (P[:, :2] - C)).sum(1).mean())
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     n[:, 2] = 0.10 * sstep(0.02, 0.09, P[:, 1])                                # it leans back with the forehead
-    band = strip(P.astype(F), n.astype(F), width, thick, 40, nv=9, ripple=lambda s, u: 0.0007 * np.sin(6.5 * u + 9 * s) * (1 - np.abs(u)))
+    band = strip(P.astype(F), n.astype(F), width, thick, 34, nv=9, ripple=lambda s, u: 0.0007 * np.sin(6.5 * u + 9 * s) * (1 - np.abs(u)))
     V, Q = hr.knot_ember()[:2]
     return band, (V + (P[0] + n[0] * 0.0050).astype(F), Q)
 
@@ -936,10 +936,10 @@ def outfit_parts(which=OUTFITS):
             out.append(worn_again(p, p.name.replace("tide", "warden"), p.node.replace("tide", "warden")))         # the Warden's: the same cut on a man
     if "ember" in which:
         at = A["ember"]
-        add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1180, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head, proxy=remeshed(*hr.hair_ember()[:2], 0.0026, _outer_head()))
+        add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1040, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head, proxy=remeshed(*hr.hair_ember()[:2], 0.0026, _outer_head()))
         band, knot = headband(sw.head_skin()[0], hr.hair_ember()[0])
         add("ember", "band", band, "cloth_accent", at, "cloth", 330, piece="hair", seams=[], density=1.1, two_sided=True, weights=w_head)
-        add("ember", "tie", knot, "cloth_accent", at, "cloth", 120, piece="hair", seams=SEAM_BACK, density=0.9, two_sided=True, weights=w_head)
+        add("ember", "tie", knot, "cloth_accent", at, "cloth", 100, piece="hair", seams=SEAM_BACK, density=0.9, two_sided=True, weights=w_head)
         lay = list(go.ember_vest())
         lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.0150,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
         lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.0170,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0110)]),) + tuple(lay[1][1:])
@@ -970,8 +970,9 @@ def outfit_parts(which=OUTFITS):
         jv = tuck(lift_over(jk[0], jk[1], [tunic[:2] + (0.013,), collar, (rv, rb[1], 0.0075)], work=True))
         jv = draw_in(jv, jk[1], (rv, rb[1]), work=True)
         jv, rv = (sink_under(x, q, [m[0] for m in go.vane_scarf()]) for x, q in ((jv, jk[1]), (rv, rb[1])))
-        add("vane", "jerkin", (jv, jk[1], jk[2]), "cloth_main", at, "cloth", 880, piece="robe", seams=SEAM_SIDES, density=0.9, two_sided=True, weights=_jerkin_w(rv, rb[1]), work=True, rim=0.005, shade=0.66)
+        add("vane", "jerkin", (jv, jk[1], jk[2]), "cloth_main", at, "cloth", 850, piece="robe", seams=SEAM_SIDES, density=0.9, two_sided=True, weights=_jerkin_w(rv, rb[1]), work=True, rim=0.005, shade=0.66)
         out[-1].worn = 1.7
+        out[-1].sink = lambda P: 0.0045 * sstep(1.395, 1.425, P[:, 2])          # its edge stays under the scarf when the arms come up
         add("vane", "robe", drop_hidden(rv, rb[1], rb[2], (jv, jk[1]), 0.065), "wraps", at, "cloth", 1200, piece="robe", shade=0.84, seams=SEAM_SLEEVE, density=0.85, two_sided=True,
             weights=w_sleeved(), work=True, rim=0.004, focus=f_elbow, ao_self=True)          # no baked shadow of the jerkin, which moves
         out[-1].worn = 1.6

@@ -123,6 +123,11 @@ def paint_skin(part, V, Q, N, C, at):
             h -= 0.0004 * g
             rough = rough - 0.18 * g
         rgb = mix(rgb, rgb * (0.10, 0.10, 0.11), face.get("scalp", 1.0) * scalp(M, V))
+        if face.get("band"):                             # what a headband presses and shades: the skin just under its lower edge
+            import sculpt_hair as hr
+            low = hr.band_z(M) - 0.0100 - M[:, 2]
+            k = sstep(-0.0030, 0.0004, low) * np.exp(-np.maximum(low, 0) / 0.0042) * (M[:, 1] > 0.0)
+            rgb = mix(rgb, rgb * (0.40, 0.31, 0.29), 0.85 * k)
         if face.get("beard"):                            # its roots: they thin out into the skin all round the hair itself
             import sculpt_hair as hr
             st = noise(np.stack([V[:, 0], V[:, 1] * 0.6, V[:, 2] * 0.35], 1).astype(F), 0.0021, 73)          # strokes down the face

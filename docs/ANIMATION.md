@@ -61,7 +61,7 @@ Build flags: `--no-bake` (geometry and clips only; the UVs may then no longer ma
 
 ## Character
 
-* `FighterMesh` (base; `WomanMesh` 10,277): **10,451 triangles**: arms, hands, collar, sash with two tails, baggy trousers, wrapped forearms and
+* `FighterMesh` (base; `WomanMesh` 10,281): **10,451 triangles**: arms, hands, collar, sash with two tails, baggy trousers, wrapped forearms and
   shins, split-sole shoes. Every outfit adds its own head (2,780, the women's 2,768; `dummy` 1,330) and its own cut of the common wrap tunic
   (253 to 1,382: only the faces its other layers leave in sight), so base + head + tunic is **12,855 to 14,613** on screen.
 * High-poly sculpts (up to about 400k faces per piece) are baked to normal, occlusion, roughness and albedo maps; folds, seams,
@@ -78,6 +78,8 @@ The men (player, Mason, Warden, dummy) wear `FighterMesh`, Tide, Ember and Vane 
 `sculpt_woman.figure(P, W)` moves the finished low-poly points of skin and cloth: shoulders narrower, waist drawn in, pelvis 8 % wider, a bust under
 the bound wrap, thinner neck, wrists and forearms. The tables `Z / WIDE / FRONT / BACK`, `BUST`, `ARM_*`, `NECK` at its top are the whole figure; changing them needs no bake.
 Head and arms are sculpts of their own (in the atlases that were there). `fighter_build.gd` scales each rival on top: its rows were taken back where both did the same thing.
+Their head: short chin, jaw with a corner under the ear, cheekbone and a shallow hollow below it, a neck narrower than the jaw with the two cords of the
+throat (`sculpt_woman.head_only`, `neck`); `faces.py` tells the three apart.
 A finished piece of one wardrobe is worn by the other body with `worn_again()` (`warden_coat`, `warden_tunic`: Tide's coat on the men's body).
 
 ## Outfits
@@ -91,6 +93,11 @@ In the glb: extra skinned nodes on the same skeleton, named `outfit_<id>_<part>`
 * `outfit_mason_nap`, `outfit_warden_nap`: four shells of short strands over cropped hair and beard, 4 mm deep, 3,500 triangles in one draw; not drawn
   beyond 9 m nor at quality 0 (`NAPPED`, `NAP*` in the import script). Combed hair has none: shells turn it to felt.
 
+**Hair** (`sculpt_hair.py`): `rooted()` is a cap that rises out of the skin over about 15 mm along a wavering line instead of ending in a step, single locks (`lock`)
+lie on it, `beard()` thins out the same way, and `textures.scalp` paints short roots a little beyond the edge. The Warden wears the Mason's head: his painted roots
+are greyed in the vertices at import (`REROOTED`, `_reroot`). Ember's **headband** is a ribbon laid round whatever is under it, forehead, temples and hair
+(`fighter_character.headband`; `band_z`: it drops about 10 degrees to the nape), with two locks over its upper edge and its shade painted on the forehead (`band` in `faces.py`).
+
 To change outfit show both nodes of one id and hide the others (`FighterView.set_outfit`); `player` shows after import. A seventh outfit,
 **`warden`**, has Tide's coat cut for the men's body (`outfit_warden_coat`, `_tunic`; same UVs) and is finished at import with mason's shoulder wrap let out by 15 mm, his head and
 beard (`TAILORED`) and so costs no textures. The palettes are in `game/game.gd` (player, dummy) and `game/actors/ai/rivals.gd`.
@@ -100,11 +107,11 @@ Every outfit also has `outfit_<id>_head` (face, ears, eyes; one sculpt, warped a
 
 | id | nodes | triangles | look |
 |---|---|---|---|
-| `player` | `outfit_player_hair`, `_jacket` | 3,738 | short hair with a topknot, light stubble, one-sleeved bound jacket, hanging side panel |
-| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | 3,733 | cropped hair, full beard, broad leather apron, split in the middle below the belt, heavy shoulder wrap |
+| `player` | `outfit_player_hair`, `_jacket` | 3,740 | short hair with a topknot, light stubble, one-sleeved bound jacket, hanging side panel |
+| `mason` | `outfit_mason_hair`, `_apron`, `_mantle` | 3,740 | cropped hair, full beard, broad leather apron, split in the middle below the belt, heavy shoulder wrap |
 | `tide` | `outfit_tide_hair`, `_coat`, `_under` | 3,953 | side-swept hair with a long braid, coat with a split skirt over a crossed shirt |
-| `ember` | `outfit_ember_hair`, `_vest`, `_under` | 3,982 | swept-back hair with a headband, standing collar, short vest with long lapels over an under vest and a bound chest |
-| `vane` | `outfit_vane_hood`, `_robe` | 3,963 | hood and two-turn scarf, closed jerkin over a wide-sleeved undershirt |
+| `ember` | `outfit_ember_hair`, `_vest`, `_under` | 3,965 | swept-back hair with a headband, standing collar, short vest with long lapels over an under vest and a bound chest |
+| `vane` | `outfit_vane_hood`, `_robe` | 3,982 | hood and two-turn scarf, closed jerkin over a wide-sleeved undershirt |
 | `dummy` | `outfit_dummy_vest` | 2,341 | featureless wrapped head, padded quilted vest with belts |
 
 ## Materials and textures
@@ -121,8 +128,10 @@ Every outfit also has `outfit_<id>_head` (face, ears, eyes; one sculpt, warped a
 * What a place on the body is like is written into the vertices at import: `COLOR.r` slot, `.g/.b` lids or combing direction, `.a` free; `CUSTOM0` place in
   the fold map and strength; `CUSTOM1` height, front or back, sheen of the skin (brow, nose, lips, shoulders up; cheeks, neck down) and thinness, on all
   else how far to the side a place lies, on cloth also what kind of free edge it is. The skin above 1.60 m is hung on the head alone (`_firm_face`), as the eyeballs are, or the lids slide off them.
+* **Dye**: `Part.worn` says how strongly folds are bleached and shaded in the albedo (1 = usual; jacket 1.9, Tide's coat 1.5, Vane 1.5 to 1.7: dark even dye and white in the
+  sun show nothing else). `SUNNED` in `fighter_view.gd` takes white dye down (Vane: cloth 0.80, wraps 0.86) and leaves the palette in `rivals.gd` alone.
 * **Folds**: `fighter_folds.png` has a band for the trunk (shoulder to sash, gathered at armpit and belt), one for what hangs below the belt, one for sleeves.
-  Jacket, tunic, Tide's and the Warden's coat have their large folds in the sculpt (`folds.py`: shoulder to sash, armpit, gathered above the belt), so the map is
+  Jacket, tunic, Tide's and the Warden's coat, Vane's jerkin and robe have their large folds in the sculpt (`folds.py`: shoulder to sash, armpit, gathered above the belt), so the map is
   turned down to 0.22 to 0.30 there and only breaks up the surface between them. `FOLDS` in `fighter_post_import.gd` is the one table of strengths per outfit and garment; what is not in it keeps its sculpted folds alone. After a
   change there or in the script delete `game/.godot/imported/fighter.glb-*`, or Godot keeps the old import.
 * **Detail**: `fighter_detail.png`, normal in r and g, shade in b, roughness in a, all about 0.5, 5 tiles per metre of UV2. Both maps come from
@@ -346,12 +355,13 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
    `getup_fwd`, `defeat`, the wins; the runtime frees or plants the feet there), turn on the ball of the standing foot (the kicks, `fire_cross`, `air_palm`) or step against
    ground that goes by (the evades: the 2.8 m of the simulation are in the clip). Smaller values of the remaining clips are in the report.
    The floor-penetration and IK-reach numbers of the first mesh were not measured again.
-3. **Cloth** (`deform.py`, `assets_src/fighter_deform_report.json`; 16 extreme poses per outfit). The validator fails if:
-   * an outfit part stretches more than 2.2x (99.5th percentile of edge length posed / as sewn; trousers 2.3x: they are worst in the crotch, in the deep
-     kneel of `defeat`). Worst: trousers 2.23x, `mason_leg` 2.11x, `dummy_vest` 2.07x, `warden_skirt_L` 2.05x, `warden_tunic` 2.04x, `vane_tunic` 2.04x;
-   * a garment with sleeves stretches more than 2.4x at the 97th percentile or 2.9x at the 99.5th. Results: `player_jacket` 1.94x / 2.65x, `tide_coat` 1.93x / 2.70x, `warden_coat` 1.96x / 2.75x, `vane_robe` 1.83x / 2.63x;
-   * more than 5 % of a covered layer comes through (trousers through a coat's skirt 7 %: in a kneel the hem slides off the knee, one cloth of one colour).
-     Worst: `trousers<tide_skirt` 6.05 %, `trousers<warden_skirt` 6.02 %, `vane_jerkin<vane_scarf_1` 4.77 %, `arm_r<vane_robe` 3.72 %, `dummy_tunic<dummy_vest` 3.45 %.
+3. **Cloth** (`deform.py`, `assets_src/fighter_deform_report.json`; 24 extreme poses per outfit). The validator fails if:
+   * an outfit part stretches more than 2.2x (99.5th percentile of edge length posed / as sewn; trousers 2.25x: they are worst in the crotch, in the deep
+     kneel of `defeat`). Worst: trousers 2.23x, `mason_leg` 2.11x, `dummy_vest` 2.07x, `warden_skirt_L` 2.15x, `tide_skirt_L` 2.14x, `warden_tunic` 2.04x, `vane_tunic` 2.04x;
+   * a garment with sleeves stretches more than 2.4x at the 97th percentile or 2.9x at the 99.5th. Results: `player_jacket` 1.90x / 2.71x, `tide_coat` 1.93x / 2.70x, `warden_coat` 1.96x / 2.75x, `vane_robe` 1.89x / 2.71x;
+   * more than 5 % of a covered layer comes through, Ember's under vest through her vest 1 % (`TIGHT`). The hem of a coat follows the knee
+     (`w_over_trousers`, `knee`), which brought the kneel of `defeat` back under the common limit.
+     Worst: `trousers<tide_skirt` 4.76 %, `ember_tunic<ember_vest_0` 4.64 %, `arm_r<vane_robe` 4.49 %, `vane_jerkin<vane_scarf_0` 4.12 %, `trousers<warden_skirt` 4.07 %.
    * `ease.py` runs in the build before the check and brings the weights of each garment inside these limits where smoothing can do it.
    * How it is measured: an outfit's cut of the tunic is judged against the whole tunic (faces that are never seen are
      deleted, not forgiven); the rolled scarf only rests on the cloth, so its line of contact may wander by 4 mm, and what
