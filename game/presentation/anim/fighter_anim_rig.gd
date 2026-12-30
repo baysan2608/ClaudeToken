@@ -25,6 +25,7 @@ const SLOTS: Array[String] = ["hips", "spine", "chest", "neck", "head",
 enum S { HIPS, SPINE, CHEST, NECK, HEAD, SHO_L, UP_L, FORE_L, HAND_L, SHO_R, UP_R, FORE_R, HAND_R,
 	THIGH_L, SHIN_L, FOOT_L, TOE_L, THIGH_R, SHIN_R, FOOT_R, TOE_R, COUNT }
 const LEGS_FROM := S.THIGH_L
+const CROWN_H := 1.7535          # m, top of the head of the model at rest
 enum L { HAND_R, HAND_L, FOOT_R }    # what a strike lands with (limb_world, limb_in)
 
 const LOOK_YAW_MAX := 0.92           # rad (about 53 deg) away from where the clip points the head: collars and hood allow no more
@@ -190,6 +191,10 @@ var gaze := Vector2.ZERO             # rad the eyes are turned in the head: x + 
 var hand_world := [Vector3.ZERO, Vector3.ZERO]   # [right, left] after all layers
 var hand_frame := -1
 var foot_world := Vector3.ZERO       # ball of the right foot after all layers
+var shown_crown := Vector3.ZERO      # crown of the head as drawn last, world
+var shown_at := Vector3.ZERO         # where the skeleton stood then
+var shown_feet := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])     # [left, right]: the lower of ankle and toe
+var _crown_in_head := Vector3.ZERO   # the crown in head bone space
 var ground_shadow: FighterGroundShadow = null
 var _ankles := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 var _toes := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
@@ -266,6 +271,7 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	_off0 = _off.duplicate()
 	_hips_fwd = (sk.get_bone_global_rest(_bi[S.HIPS]).basis.inverse() * Vector3(0, 0, 1)).normalized()
 	_head_fwd = (sk.get_bone_global_rest(_bi[S.HEAD]).basis.inverse() * Vector3(0, 0, 1)).normalized()
+	_crown_in_head = sk.get_bone_global_rest(_bi[S.HEAD]).affine_inverse() * Vector3(0, CROWN_H, 0)
 	sampler = AnimClipSampler.new(PackedStringArray(SLOTS))
 	for s in S.COUNT:
 		sampler.rots[s] = _l[s]
@@ -875,7 +881,7 @@ func _above(xf: Transform3D, at: Vector3) -> float:
 	return h if absf(h) < 0.25 else 9.0
 
 
-## Where hips, hands and foot have been drawn.
+## Where hips, head, hands and feet have been drawn.
 func _drawn(sk: Skeleton3D, xf: Transform3D) -> void:
 	var hips_g := xf * sk.get_bone_global_pose(_bi[S.HIPS])
 	shown_hips = hips_g.origin
@@ -883,6 +889,12 @@ func _drawn(sk: Skeleton3D, xf: Transform3D) -> void:
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	foot_world = xf * sk.get_bone_global_pose(_bi[S.TOE_R]).origin
+	shown_at = xf.origin
+	shown_crown = xf * (sk.get_bone_global_pose(_bi[S.HEAD]) * _crown_in_head)
+	for i in 2:
+		var ankle := xf * sk.get_bone_global_pose(_bi[S.FOOT_L if i == 0 else S.FOOT_R]).origin
+		var toe := xf * sk.get_bone_global_pose(_bi[S.TOE_L if i == 0 else S.TOE_R]).origin
+		shown_feet[i] = ankle if ankle.y < toe.y else toe
 	hand_frame = Engine.get_process_frames()
 	if ground_shadow:
 		_place_shadow(sk, xf)

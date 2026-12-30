@@ -16,8 +16,8 @@ The game opens on its title screen, with a demonstration duel running behind it
 **Continue** afterwards, and names what it starts: the next open item of the
 Training Path, or Free Spar once everything is done. Below it: **Training Path**,
 **Practice**, **Settings**, then **Controls** and **Colours** side by side. On a
-new save one plain line in a corner (bottom right, or top right where the menu is
-in the way), **Motion and speed options**, leads to Settings > Assist.
+new save **Comfort** stands where Colours will: it leads to Settings > Assist
+(speed, hold or tap, reduced motion).
 
 If you press Play before the court has been read from the phone, the button says
 **Loading**, fills up, and the court opens by itself.
@@ -157,9 +157,11 @@ Things worth knowing:
   way. One line stays, with the challenge's progress; once the challenge is
   mastered that line goes too.
 - **Top centre**: your rival's element, name, health and balance.
-- **Brackets** frame your locked rival, or the stone your Fire technique would
-  take, with its weight. They lie under everything else and take the size and
-  shape of what they frame. While they are on a stone your rival keeps a faint pair.
+- **Brackets** in white frame your locked rival, and nothing else: they go by
+  the body as it is drawn, in the air and on the ground. What your technique or a
+  strike would use of the place (a stone, ice, a wall, a fire) has a small ring in
+  the element's colour; a stone that is too heavy says so once you ask for it.
+  They lie under everything else.
 - When a move is refused, the line below your corner says why in plain words:
   no stone in reach, too heavy, the reserve is full, or "Earn this in Cold Hands"
   for a technique that a trial still has to unlock.

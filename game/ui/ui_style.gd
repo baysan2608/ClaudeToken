@@ -219,15 +219,22 @@ static func build_theme(u: float, forms: bool = true) -> Theme:
 	t.set_font_size("font_size", "TabButton", name_px(T_CAPTION, u))
 	t.set_font("font", "TabButton", display_font(true, 0))
 
-	# Segments of a choice: like buttons, tighter, the chosen one in bronze.
+	# Segments of a choice: like buttons, tighter. The chosen one stays dark, with a bright edge and the bar of the menu rail: the gold plate is
+	# for what starts something.
 	t.set_type_variation("SegmentButton", "Button")
-	for q: Array in [["normal", normal], ["hover", hover], ["pressed", t.get_stylebox("normal", "PrimaryButton")], ["hover_pressed", t.get_stylebox("hover", "PrimaryButton")]]:
+	var on := UiBox.make(nav_on.fill_top, nav_on.fill_bottom, BRONZE_HI, line * 1.6, cut, 1.3 * u, 1.0 * u)
+	var on_hover := UiBox.make(nav_on.fill_top.lightened(0.05), nav_on.fill_bottom.lightened(0.05), BRONZE_HI.lightened(0.2), line * 1.6, cut, 1.3 * u, 1.0 * u)
+	for q: Array in [["normal", normal], ["hover", hover], ["pressed", on], ["hover_pressed", on_hover]]:
 		var sb := q[1] as UiBox
-		t.set_stylebox(q[0], "SegmentButton", UiBox.make(sb.fill_top, sb.fill_bottom, sb.edge, sb.edge_px, cut, 1.3 * u, 1.0 * u))
+		var seg := UiBox.make(sb.fill_top, sb.fill_bottom, sb.edge, sb.edge_px, cut, 1.3 * u, 1.0 * u)
+		if sb == on or sb == on_hover:
+			seg.accent_px = nav_on.accent_px
+			seg.accent = BRONZE_HI
+		t.set_stylebox(q[0], "SegmentButton", seg)
 	t.set_font_size("font_size", "SegmentButton", name_px(T_CAPTION, u))
 	t.set_font("font", "SegmentButton", display_font(true, 0))
-	t.set_color("font_pressed_color", "SegmentButton", INK_DARK)
-	t.set_color("font_hover_pressed_color", "SegmentButton", INK_DARK)
+	t.set_color("font_pressed_color", "SegmentButton", INK)
+	t.set_color("font_hover_pressed_color", "SegmentButton", Color.WHITE)
 
 	# A row of a list with words of its own (the Look page): the chosen one stays dark, marked like the menu rail.
 	t.set_type_variation("ChoiceRow", "Button")

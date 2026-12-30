@@ -884,6 +884,15 @@ func face_frame() -> Transform3D:
 	return skel.global_transform * skel.get_bone_global_pose(b) * skel.get_bone_global_rest(b).affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 1.6335, 0.085))
 
 
+## Hips, crown of the head, left and right foot as they were drawn last, world: what a frame round them goes by.
+func drawn_span() -> PackedVector3Array:
+	if rig != null and rig.active and rig.hand_frame >= 0:
+		var by := skel.global_position - rig.shown_at       # a pose that did not change is drawn where he stands now
+		return PackedVector3Array([rig.shown_hips + by, rig.shown_crown + by, rig.shown_feet[0] + by, rig.shown_feet[1] + by])
+	var at := global_position
+	return PackedVector3Array([at + Vector3(0, 0.95, 0), at + Vector3(0, 1.75, 0), at, at])
+
+
 func has_clip(clip: String) -> bool:
 	return ap != null and ap.has_animation(clip)
 

@@ -735,7 +735,7 @@ func test_card_shows_the_capped_medal_and_what_opened() -> void:
 
 # ------------------------------------------------------------------ the first start
 
-func test_the_first_start_line_is_plain_text_in_a_corner() -> void:
+func test_the_first_start_menu_keeps_its_rows_on_screen() -> void:
 	for sc: String in SCREENS:
 		var vp := make_screen(sc)
 		var t := TitleScreen.new()
@@ -744,21 +744,14 @@ func test_the_first_start_line_is_plain_text_in_a_corner() -> void:
 		vp.add_child(t)
 		for i in 3:
 			await host.process_frame
-		var line := t.ease_line
-		var r := line.get_global_rect()
 		var safe := UiScale.safe_rect(vp)
-		check(line.theme_type_variation == &"NavButton" and line.get_parent() == t, "%s: no box, not a row of the menu" % sc)
-		check(safe.grow(0.5).encloses(r), "%s: inside the safe area (%s in %s)" % [sc, r, safe])
-		check(r.size.y >= 7.0 * minf(UiScale.ui_unit(vp), UiScale.px_per_mm(vp)) - 0.5, "%s: a thumb high (%.0f)" % [sc, r.size.y])
-		check(not r.intersects(t.heading_rect()), "%s: off the name (%s, %s)" % [sc, r, t.heading_rect()])
-		check(t.heading_rect().position.y >= safe.position.y - 0.5, "%s: and the name stays on screen" % sc)
+		check_eq(t._buttons.size(), 6, "%s: six rows" % sc)
+		check_eq(t._buttons[5].text, "COMFORT", "%s: comfort in place of the colours" % sc)
 		for b in t._buttons:
-			check(not r.intersects(b.get_global_rect()), "%s: off '%s'" % [sc, b.text])
-		var font := line.get_theme_font("font")
-		var widest := 0.0
-		for part in line.text.split("\n"):
-			widest = maxf(widest, font.get_string_size(part, HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x)
-		check(r.size.x >= widest + 3.5 * UiScale.ui_unit(vp), "%s: room for the words and the gear (%.0f for %.0f)" % [sc, r.size.x, widest])
+			var r := b.get_global_rect()
+			check(safe.grow(0.5).encloses(r), "%s: '%s' inside the safe area (%s in %s)" % [sc, b.text, r, safe])
+			check(not r.intersects(t.heading_rect()), "%s: '%s' off the name" % [sc, b.text])
+		check(t.heading_rect().position.y >= safe.position.y - 0.5, "%s: and the name stays on screen" % sc)
 		vp.get_parent().remove_child(vp)
 
 

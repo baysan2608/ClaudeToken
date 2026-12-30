@@ -208,6 +208,7 @@ class TouchDiagram extends Control:
 	const CLOSE_UP_H := 39.5
 	const STRIP_W := 12.0          # the stick half on a phone, mm
 	const LEADER := 3.4            # from the longest name to the cluster, mm
+	const LEADER_OUT := 2.4        # from the cluster to the names on its outer side (phone), mm
 	var u := 8.0
 	var s: GameSettings
 	var close_up := false
@@ -321,7 +322,9 @@ class TouchDiagram extends Control:
 	## above and below (`stacked`) or, where height is short, on the outer side.
 	func _detail(frame: Rect2, box: Rect2, stacked: bool = true) -> void:
 		var words := _width("TECHNIQUE") + LEADER * u
-		var outer := 0.0 if stacked else _width("ATTACK") + 1.0 * u
+		# On the phone the right names stand in one column: room for the longest, its leader, and a margin to the frame.
+		var widest := maxf(maxf(_width("PAUSE"), _width("EVADE")), _width("ATTACK"))
+		var outer := 0.0 if stacked else widest + (LEADER_OUT + 0.4) * u
 		if stacked:
 			_slab(frame)
 		var k := minf((frame.size.x - words - outer - 2.0 * u) / box.size.x, (frame.size.y - 2.0 * u) / box.size.y)
@@ -346,8 +349,10 @@ class TouchDiagram extends Control:
 			_name(names[id], Vector2(x, c.y + 0.9 * u), HORIZONTAL_ALIGNMENT_LEFT if lefty else HORIZONTAL_ALIGNMENT_RIGHT)
 		if not stacked:
 			for q: Array in [[TouchLayout.Id.PAUSE, "PAUSE"], [TouchLayout.Id.EVADE, "EVADE"], [TouchLayout.Id.ATTACK, "ATTACK"]]:
-				_name(q[1], Vector2(at.x + (-1.0 * u if lefty else box.size.x * k + 1.0 * u), at.y + (layout.centers[q[0]].y - box.position.y) * k + 0.9 * u),
-					HORIZONTAL_ALIGNMENT_RIGHT if lefty else HORIZONTAL_ALIGNMENT_LEFT)
+				var c := at + (layout.centers[q[0]] - box.position) * k
+				var col := at.x + (-LEADER_OUT * u if lefty else box.size.x * k + LEADER_OUT * u)
+				draw_line(Vector2(c.x - side * layout.radii[q[0]] * k, c.y), Vector2(col + side * 0.4 * u, c.y), Color(UiStyle.BRONZE_HI, 0.75), maxf(1.0, 0.16 * u), true)
+				_name(q[1], Vector2(col, c.y + 0.9 * u), HORIZONTAL_ALIGNMENT_RIGHT if lefty else HORIZONTAL_ALIGNMENT_LEFT)
 			# Looking has no button: its name stands on the free space between Technique and Guard.
 			var ly := at.y + (lerpf(layout.centers[TouchLayout.Id.TECH].y, layout.centers[TouchLayout.Id.GUARD].y, 0.5) - box.position.y) * k
 			UiArt.glyph(self, UiStyle.Glyph.LOOK, Vector2(x - side * 1.4 * u, ly), 1.4 * u, Color(UiStyle.INK, 0.8))

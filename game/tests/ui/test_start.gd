@@ -477,22 +477,93 @@ func test_the_store_build_has_no_developer_rows() -> void:
 	check(not g.hud.show_debug and not settings.show_debug, "a stored debug overlay is switched off")
 
 
-func test_the_rival_keeps_faint_brackets_while_a_stone_is_marked() -> void:
+## The brackets go by the body as drawn, this picture: centred on the hips wherever it has just gone, head and lower foot inside.
+func test_the_brackets_keep_the_rival_in_the_air() -> void:
+	make_screen("phone")
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	host.root.add_child(g)
+	track(g)
+	g.progress = Progression.scratch()
+	g.load_scenario("spar")
+	g.player.lock_target = g.opponent.id
+	g.player.element = Sim.Element.EARTH
+	for b in g.world.bodies:
+		b.alive = false
+	for i in 4:
+		await host.process_frame
+	var fv: FighterView = g.fighters[g.opponent.id]
+	var m := g.hub.target_marker
+	for jump: Vector3 in [Vector3(1.5, 0.0, 0.0), Vector3(0.0, 1.2, 0.0), Vector3(-2.0, 0.6, 0.0)]:
+		g.opponent.pos += jump
+		fv.snap(g.opponent)
+		g._process(Sim.DT)
+		await host.process_frame
+		var span := fv.drawn_span()
+		var r := m.bracket_rect()
+		var hips: Vector2 = g.cam.world_to_screen(span[0])
+		check_near(r.get_center().distance_to(hips), 0.0, 3.0, "moved %s: centred on the drawn hips (%s, %s)" % [jump, r.get_center(), hips])
+		for i in 30:          # the size takes its time, the place does not
+			g._process(Sim.DT)
+			await host.process_frame
+		span = fv.drawn_span()
+		r = m.bracket_rect()
+		var head: Vector2 = g.cam.world_to_screen(span[1])
+		var foot: Vector2 = g.cam.world_to_screen(span[2] if span[2].y < span[3].y else span[3])
+		if r.size.y * 0.5 < m.max_mm() * Hud.hud_unit(m.get_viewport()) - 0.5:
+			check(r.grow(2.0).has_point(Vector2(r.get_center().x, head.y)) and r.grow(2.0).has_point(Vector2(r.get_center().x, foot.y)), "moved %s: head and feet inside" % jump)
+	# A body that flies or lies level: as high as 1.1 m still, and as wide as it is long.
+	var at := g.opponent.pos + Vector3(0, 1.0, 0)
+	var side := g.cam.cam.global_basis.x
+	var level := PackedVector3Array([at, at + side * 0.85, at - side * 0.8, at - side * 0.8])
+	var half := TargetMarker.person_half(g.cam, level)
+	var least: float = (g.cam.world_to_screen(at) as Vector2).distance_to(g.cam.world_to_screen(at + Vector3(0, TargetMarker.LEAST_HALF_M, 0)))
+	check(half.x >= least - 0.5 and half.y >= half.x, "level: not folded up, and wide (%s, least %.0f)" % [half, least])
+
+
+## With Fire in hand the marker goes to a stone only when the technique would take it; the rival keeps it otherwise.
+func test_a_stone_the_technique_cannot_take_leaves_the_marker_on_the_rival() -> void:
+	make_screen("phone")
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	host.root.add_child(g)
+	track(g)
+	g.progress = Progression.scratch()
+	g.load_scenario("spar")
+	g.player.element = Sim.Element.FIRE
+	g.player.lock_target = g.opponent.id
+	for b in g.world.bodies:
+		b.alive = false
+	var at := g.player.pos + (g.opponent.pos - g.player.pos).normalized() * 2.0 + Vector3(0, 0.3, 0)
+	var stone := g.world.spawn_body(Sim.Mat.STONE, Sim.Form.BLOB, 20.0, at, "test", Sim.STONE_MELT_C - 100.0)
+	g._process(Sim.DT)
+	g.player.kit.erase("heat_draw")          # DRAIN stands greyed out
+	var ctx := g._hud_context(g.opponent)
+	check(not ctx.tech_available, "the technique is not to be had (%s)" % ctx.tech_label)
+	check(ctx.target_screen_pos == ctx.rival_screen_pos and not ctx.rival_framed and not ctx.has("target_matter"), "the marker stays on the rival")
+	g.player.kit["heat_draw"] = true
+	ctx = g._hud_context(g.opponent)
+	check(ctx.tech_available and ctx.rival_framed and ctx.has("target_matter"), "it takes the hot stone: the stone is marked, the rival keeps the white frame")
+	check_eq(ctx.target_label, "", "and no weight is written")
+	stone.alive = false
+
+
+func test_the_rival_keeps_the_white_brackets_while_a_stone_is_marked() -> void:
 	var vp := make_screen("phone")
 	var hub := PlayerInputHub.new()
 	hub.force_touch_ui = true
 	vp.add_child(hub)
 	var ctx := {"element": 2, "target_screen_pos": Vector2(600, 400), "target_half": 20.0, "target_label": "45 kg",
-		"rival_screen_pos": Vector2(900, 300), "rival_half": 60.0, "rival_framed": true}
+		"rival_screen_pos": Vector2(900, 300), "rival_half": 60.0, "rival_framed": true, "target_matter": UiStyle.element_color(2)}
 	hub.set_context(ctx)
 	var m := hub.target_marker
 	for i in 60:
 		m._process(Sim.DT)
 	check(m.rival_rect().has_point(Vector2(900, 300)) and m.bracket_rect().has_point(Vector2(600, 400)), "both are framed")
-	check(m._rival_a > 0.2 and m._rival_a < 0.5 and m._alpha == 1.0, "the stone brightly, the rival faintly")
+	check(m._rival_a >= 0.75 and m._alpha == 1.0 and m.on_matter(), "the rival in white, the stone with its own sign")
+	check(m.bracket_rect().size.y <= 2.0 * maxf(20.0, TargetMarker.MATTER_MIN_MM * Hud.hud_unit(vp)) + 0.5, "no larger than the stone")
 	check(not m.rival_rect().intersects(m.bracket_rect()), "each its own")
 	ctx.rival_framed = false
 	ctx.target_screen_pos = Vector2(900, 300)
+	ctx.erase("target_matter")
 	hub.set_context(ctx)
 	m._process(Sim.DT)
 	check(not m.rival_rect().has_area(), "one pair when the marker has the rival")

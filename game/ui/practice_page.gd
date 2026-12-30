@@ -65,7 +65,8 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 					head.add_child(_level_button(progress.difficulty))
 		if g == "Duels":
 			add_child(_rivals(list))
-			_tell(list, get_node("Rivals"), progress)
+			if not list.all(func(it: Dictionary) -> bool: return it.locked):      # else the line under them says it all
+				_tell(list, get_node("Rivals"), progress)
 			_shelf(list, "MarksRivals")
 			if _small and list.any(func(it: Dictionary) -> bool: return it.locked):      # the heading has the level in it
 				add_child(MenuWidgets.body(LOCKED_NOTE, u, UiStyle.INK_DIM))
@@ -152,7 +153,7 @@ static func level_row(level: int, u: float, on_pick: Callable) -> HBoxContainer:
 	return h
 
 
-## "Level: Standard", which goes from level to level like the light above it.
+## "Level: Standard", which goes from level to level like the light above it. Beside the switch of the meetings the word "Level" is left out (meta "bare").
 func _level_button(level: int) -> HBoxContainer:
 	var now := [level]
 	var seg := MenuWidgets.segments(["Level: " + Rivals.LEVEL_NAMES[level]], -1, _u, Callable())
@@ -160,11 +161,19 @@ func _level_button(level: int) -> HBoxContainer:
 	seg.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var b := seg.get_child(0) as Button
 	b.toggle_mode = false
+	b.accessibility_name = "Level: " + Rivals.LEVEL_NAMES[level]
+	b.set_meta("level", level)
 	b.pressed.connect(func() -> void:
 		now[0] = (now[0] + 1) % Rivals.LEVEL_NAMES.size()
-		b.text = ("Level: " + String(Rivals.LEVEL_NAMES[now[0]])).to_upper()
+		_name_level(b, now[0])
 		difficulty_picked.emit(now[0]))
 	return seg
+
+
+static func _name_level(b: Button, level: int) -> void:
+	b.set_meta("level", level)
+	b.accessibility_name = "Level: " + Rivals.LEVEL_NAMES[level]
+	b.text = (String(Rivals.LEVEL_NAMES[level]) if b.has_meta("bare") else b.accessibility_name).to_upper()
 
 
 ## How wide the tiles of free play are when their names stand in one line, with the signs of their elements or without.
@@ -286,13 +295,18 @@ func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 	return h
 
 
-## Under each face what was shown to that rival; a tap brings up the words. Not there before the first win.
+## Under each face what was shown to that rival; a tap brings up the words. Not there before the first win, and on a phone not before the first
+## mark: a row of empty places says nothing there, and the line under the faces counts them (_tell).
 func _shelf(list: Array, nm: String) -> void:
-	if not list.any(func(it: Dictionary) -> bool: return it.has("marks")):
+	if not list.any(func(it: Dictionary) -> bool: return it.has("marks")) or _small and not _any_mark(list):
 		return
 	var shelf := MarkStamps.Shelf.new(list.map(func(it: Dictionary) -> Dictionary: return {"name": it.title, "marks": it.get("marks", [])}), _u, 0.8 * _u)
 	shelf.name = nm
 	add_child(shelf)
+
+
+static func _any_mark(list: Array) -> bool:
+	return list.any(func(it: Dictionary) -> bool: return MarkStamps.done_count(it.get("marks", [])) > 0)
 
 
 ## On a phone, where tiles and faces have no room for words: one line under them about the one at hand. That is the one under the finger or the focus, before
@@ -303,16 +317,20 @@ func _tell(list: Array, cards: Control, progress: Progression) -> void:
 	var l := MenuWidgets.label("", UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.INK_DIM, true)
 	l.name = "About" + cards.name
 	add_child(l)
+	var bare := not _any_mark(list)          # no row of stamps then
+	var words := func(it: Dictionary) -> String:
+		var marks: Array = it.get("marks", [])
+		return about(it) + (". %d of %d marks" % [MarkStamps.done_count(marks), marks.size()] if bare and not marks.is_empty() else "")
 	var at: Dictionary = list[0]
 	for it: Dictionary in list:
-		var say := func() -> void: l.text = about(it)
+		var say := func() -> void: l.text = words.call(it)
 		var c := cards.get_node(NodePath(String(it.id))) as BaseButton
 		c.button_down.connect(say)
 		c.focus_entered.connect(say)
 		c.mouse_entered.connect(say)
 		if progress != null and progress.last_scenario == it.id and not it.locked or at.locked and not it.locked:
 			at = it
-	l.text = about(at)
+	l.text = words.call(at)
 
 
 ## One sentence about an item.
@@ -342,13 +360,17 @@ func _one_row(progress: Progression) -> void:
 		_shown = i
 		turn.call(i)
 	turn.call(at)
-	var seg := MenuWidgets.segments(["First", "Second"], at, _u, show)
+	var seg := MenuWidgets.segments(["First meeting", "Second"], at, _u, show)
 	seg.name = "Meeting"
 	seg.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var head := get_node("HeadDuels")
+	head.add_theme_constant_override("separation", int(0.8 * _u))        # three keys in one row on the narrowest screens
 	head.add_child(seg)
 	if head.has_node("Level"):
 		head.move_child(seg, head.get_node("Level").get_index())
+		var b := head.get_node("Level").get_child(0) as Button
+		b.set_meta("bare", true)
+		_name_level(b, b.get_meta("level"))
 
 
 func _fit_rivals(h: HBoxContainer) -> void:

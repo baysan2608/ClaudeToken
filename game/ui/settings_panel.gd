@@ -318,7 +318,7 @@ func _build() -> void:
 	var head := MenuWidgets.hbox(2.2 * _u)
 	right.add_child(head)
 	head.resized.connect(func() -> void: _seat_play.call_deferred())
-	_side_back = MenuWidgets.button("Back", UiStyle.Glyph.BACK, _u, &"PrimaryButton")
+	_side_back = MenuWidgets.button("Back", UiStyle.Glyph.BACK, _u)          # quiet: gold is for what starts something
 	_side_back.name = "SideBack"
 	_side_back.custom_minimum_size.y = 7.2 * _u
 	_side_back.visible = false
@@ -420,7 +420,7 @@ func _build_rail(body: Control) -> void:
 	gap.visible = not _short
 
 	_resume_btn = _rail_button(rail, "Resume", UiStyle.Glyph.PLAY, &"PrimaryButton", _on_resume)
-	_back_btn = _rail_button(rail, "Back", UiStyle.Glyph.BACK, &"PrimaryButton", _on_resume)
+	_back_btn = _rail_button(rail, "Back", UiStyle.Glyph.BACK, &"", _on_resume)
 	_pause_only = [_resume_btn]
 	_title_only = [_back_btn]
 	MenuWidgets.feel(_back_btn, "ui_back")

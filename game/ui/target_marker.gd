@@ -2,8 +2,9 @@ class_name TargetMarker
 extends Control
 ## Lock-on brackets drawn at a screen position supplied by the game each frame (PlayerInputHub.set_context ->
 ## "target_screen_pos", "target_half", "target_aspect", "target_label"; build them with frame()). The brackets take the
-## size and shape of what they frame (upright for a fighter, square for a stone), ease toward it so they never jitter, and lie on a layer below the HUD and the touch controls. The label (a
-## stone's weight) goes above the brackets, below or beside them, or nowhere: it never prints across a card or a control.
+## size and shape of what they frame, ease toward it so they never jitter, and lie on a layer below the HUD and the touch controls. A thing (stone, ice, wall, fire) has a sign of its
+## own instead, a small ring in the element's colour, so that the white brackets are always a person's. The label (a warning, a verb) goes above, below or beside, or nowhere: it
+## never prints across a card or a control.
 
 ## Half height of the brackets, in interface mm. On a phone they stay small; a tablet shows the same fight larger, so
 ## there they may grow around a rival at sparring range.
@@ -11,11 +12,15 @@ const MIN_MM := 2.0
 const MAX_MM := 4.4
 const MAX_TABLET_MM := 20.0
 const TABLET_FROM_MM := 100.0        # screen height
+## Least half height of the frame round a fighter, m of the world: a body that is level does not fold the brackets up.
+const LEAST_HALF_M := 0.55
 ## Narrowest they get (half width, mm), and a standing fighter's width as a share of its height.
 const MIN_WIDTH_MM := 1.5
 const FIGHTER_ASPECT := 0.56
-## While the brackets are on a stone, the locked rival keeps a pair this strong.
-const FAINT := 0.38
+## Strength of a person's brackets, the locked rival's too while the marker is on a thing.
+const WHITE := 0.92
+## The ring round a thing is never smaller than this (radius, mm).
+const MATTER_MIN_MM := 1.2
 
 ## Whose cards and controls the label keeps clear of.
 var hud: Hud
@@ -28,8 +33,11 @@ var _shown_half := -1.0
 var _aspect := 1.0           # width / height
 var _alpha := 0.0
 var _label := ""
+var _matter: Variant = null      # Color: the marker is on a thing
+var _person := false             # the marker is on the drawn body of the locked rival: no easing
 var _rival_pos := Vector2.INF     # the locked rival while the brackets are elsewhere
 var _rival_half := 0.0
+var _rival_aspect := FIGHTER_ASPECT
 var _rival_a := 0.0
 
 
@@ -40,9 +48,9 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-## Context entries that frame something `height` m tall standing at `foot`, as `cam` sees it. `crown`: where its top is, from the foot, if not straight above.
-static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "", aspect: float = 1.0, crown := Vector3.INF) -> Dictionary:
-	var up := crown if crown.is_finite() else Vector3(0, height, 0)
+## Context entries that frame something `height` m tall standing at `foot`, as `cam` sees it.
+static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "", aspect: float = 1.0) -> Dictionary:
+	var up := Vector3(0, height, 0)
 	var mid: Variant = cam.world_to_screen(foot + up * 0.5)
 	var out := {"target_screen_pos": mid, "target_half": 0.0, "target_aspect": aspect, "target_label": label}
 	var top: Variant = cam.world_to_screen(foot + up)
@@ -52,11 +60,47 @@ static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = 
 	return out
 
 
+## Half height and half width, on screen, of the frame round a drawn fighter, centred on the hips: the crown and the lower foot lie inside,
+## and a body that lies or flies level gets its width. `span`: FighterView.drawn_span(). ZERO when it is behind the lens.
+static func person_half(cam: CameraRig, span: PackedVector3Array) -> Vector2:
+	var at: Array[Vector2] = []
+	for p: Vector3 in [span[0], span[1], span[2] if span[2].y < span[3].y else span[3], span[2], span[3], span[0] + Vector3(0, LEAST_HALF_M, 0)]:
+		var s: Variant = cam.world_to_screen(p)
+		if s == null:
+			return Vector2.ZERO
+		at.append(s as Vector2)
+	var h := maxf(maxf(absf(at[1].y - at[0].y), absf(at[2].y - at[0].y)), at[0].distance_to(at[5]))
+	var w := h * FIGHTER_ASPECT
+	for i in [1, 3, 4]:
+		w = maxf(w, absf(at[i].x - at[0].x))
+	return Vector2(h, w)
+
+
+## Puts the brackets that are on the rival where the body has just been drawn (whichever pair has them). `half`: person_half, smoothed.
+func follow(pos: Vector2, half: float, aspect: float) -> void:
+	if _person and _has_target:
+		_pos = pos
+		_shown_pos = pos
+		_half = half
+		_shown_half = half
+		_aspect = aspect
+		queue_redraw()
+	if _rival_pos.is_finite():
+		_rival_pos = pos
+		_rival_half = half
+		_rival_aspect = aspect
+		queue_redraw()
+
+
 ## pos: Vector2 to show the marker there, anything else (null) hides it.
 ## label: String, or null to keep the current label. half: half the target's height on screen, < 0 = unknown.
 ## aspect: its width as a share of its height.
-func set_target(pos: Variant, label: Variant = null, half: float = -1.0, aspect: float = 1.0) -> void:
+## matter: the colour of the element when the target is a thing, else null. person: it is the drawn rival, followed without easing.
+func set_target(pos: Variant, label: Variant = null, half: float = -1.0, aspect: float = 1.0, matter: Variant = null, person: bool = false) -> void:
 	_aspect = aspect
+	if pos is Vector2:
+		_matter = matter          # it stays while the sign fades out
+		_person = person
 	if pos is Vector2:
 		var p: Vector2 = pos
 		if not _has_target:
@@ -72,11 +116,12 @@ func set_target(pos: Variant, label: Variant = null, half: float = -1.0, aspect:
 	queue_redraw()
 
 
-## The locked rival, framed faintly while the marker is on something else; null: nobody, or the marker has them.
-func set_rival(pos: Variant, half: float) -> void:
+## The locked rival, still framed in white while the marker is on something else; null: nobody, or the marker has them.
+func set_rival(pos: Variant, half: float, aspect: float = FIGHTER_ASPECT) -> void:
 	if pos is Vector2:
 		_rival_pos = pos
 		_rival_half = half
+		_rival_aspect = aspect
 	elif _rival_pos.is_finite():
 		_rival_pos = Vector2.INF
 		queue_redraw()
@@ -99,7 +144,7 @@ func _process(delta: float) -> void:
 		_alpha = want if reduced else move_toward(_alpha, want, delta * 8.0)
 		changed = true
 	if _alpha > 0.0:
-		var k := 1.0 if reduced else minf(1.0, delta * 22.0)
+		var k := 1.0 if reduced or _person else minf(1.0, delta * 22.0)
 		var np := _shown_pos.lerp(_pos, k)
 		if not np.is_equal_approx(_shown_pos):
 			_shown_pos = np
@@ -107,7 +152,7 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(_shown_half, _half):
 			_shown_half = _half if _half < 0.0 or _shown_half < 0.0 else lerpf(_shown_half, _half, k)
 			changed = true
-	var rival := FAINT if _rival_pos.is_finite() else 0.0
+	var rival := WHITE if _rival_pos.is_finite() else 0.0
 	if _rival_a != rival:
 		_rival_a = rival if reduced or rival == 0.0 else move_toward(_rival_a, rival, delta * 3.0)
 		changed = true
@@ -123,7 +168,13 @@ func max_mm() -> float:
 ## Half height of the brackets now (viewport units).
 func bracket_half() -> float:
 	var u := Hud.hud_unit(get_viewport())
+	if _matter is Color:            # no larger than the thing itself
+		return max_mm() * u if _shown_half < 0.0 else clampf(_shown_half, MATTER_MIN_MM * u, max_mm() * u)
 	return max_mm() * u if _shown_half < 0.0 else clampf(_shown_half * 1.12, MIN_MM * u, max_mm() * u)
+
+
+func on_matter() -> bool:
+	return _has_target and _matter is Color
 
 
 ## Where the brackets are drawn: around the target, kept on screen.
@@ -131,12 +182,12 @@ func bracket_rect() -> Rect2:
 	return _around(_shown_pos, bracket_half(), _aspect)
 
 
-## Where the locked rival's faint brackets are drawn, an empty rect when there are none.
+## Where the locked rival's second brackets are drawn, an empty rect when there are none.
 func rival_rect() -> Rect2:
 	if not _rival_pos.is_finite():
 		return Rect2()
 	var u := Hud.hud_unit(get_viewport())
-	return _around(_rival_pos, clampf(_rival_half * 1.12, MIN_MM * u, max_mm() * u), FIGHTER_ASPECT)
+	return _around(_rival_pos, clampf(_rival_half * 1.12, MIN_MM * u, max_mm() * u), _rival_aspect)
 
 
 func _around(at: Vector2, h: float, aspect: float) -> Rect2:
@@ -172,8 +223,14 @@ func _draw() -> void:
 	if _alpha <= 0.01:
 		return
 	var b := bracket_rect()
-	_brackets(b.grow(0.14 * u), w + 0.28 * u, Color(0.03, 0.035, 0.045, 0.50 * _alpha))
-	_brackets(b, w, Color(1.0, 0.94, 0.80, 0.92 * _alpha))
+	if _matter is Color:
+		var c := b.get_center()
+		var r := minf(b.size.x, b.size.y) * 0.5
+		draw_arc(c, r, 0.0, TAU, 48, Color(0.03, 0.035, 0.045, 0.60 * _alpha), w + 0.30 * u, true)
+		draw_arc(c, r, 0.0, TAU, 48, Color((_matter as Color).lightened(0.2), _alpha), w * 0.85, true)
+	else:
+		_brackets(b.grow(0.14 * u), w + 0.28 * u, Color(0.03, 0.035, 0.045, 0.50 * _alpha))
+		_brackets(b, w, Color(1.0, 0.94, 0.80, WHITE * _alpha))
 	var l := label_rect()
 	if l.has_area():
 		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)

@@ -877,17 +877,19 @@ func test_title_menu_and_camera_hand_over() -> void:
 	t.retarget("les_move", true)
 	check(_texts(t).has("PLAY") and not _texts(t).has("CONTINUE") and _texts(t).has("Footwork lesson"), "a first start says Play")
 	check_eq(t._buttons.size(), 6, "rebuilt, not doubled")
-	check(t.ease_line != null, "a first start offers the motion and speed options")
+	check(_texts(t).has("COMFORT") and not _texts(t).has("COLOURS"), "a first start offers comfort where the colours will stand")
 	var pages: Array = []
 	var went := [0]
 	t.page_requested.connect(func(p: int) -> void: pages.append(p))
 	t.continue_requested.connect(func() -> void: went[0] += 1)
 	for b in t._buttons:
 		b.pressed.emit()
-	check(went[0] == 1 and pages == [SettingsPanel.Page.PATH, SettingsPanel.Page.PRACTICE, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS, SettingsPanel.Page.LOOK], "every row does its job")
-	t.ease_line.pressed.emit()
-	check(pages[-1] == SettingsPanel.Page.SETTINGS and SettingsPanel.jump == "assist", "the line leads to the Assist group")
+	check(went[0] == 1 and pages == [SettingsPanel.Page.PATH, SettingsPanel.Page.PRACTICE, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS, SettingsPanel.Page.SETTINGS], "every row does its job")
+	check(SettingsPanel.jump == "assist", "Comfort leads to the Assist group")
 	SettingsPanel.jump = ""
+	t.retarget("les_guard", false)
+	check(_texts(t).has("COLOURS") and not _texts(t).has("COMFORT"), "afterwards the colours are there")
+	t.retarget("les_move", true)
 	t.aim_from(Vector3(0, 0, 5), Vector3(0, 0, -5))
 	t.update_camera(cam, 1.0 / 60.0)
 	var a := cam.cam.global_position

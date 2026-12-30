@@ -15,6 +15,7 @@ const DUMMY_COLORS := {"cloth_main": Color(0.56, 0.5, 0.4), "cloth_accent": Colo
 const DUMMY_REVIVE_S := 2.0   # a downed practice target stays down this long, then stands at full health
 const ATTRACT_SFX := 0.35     # effects volume behind the title, share of the setting
 const KO_RESET_S := 2.5       # a downed player or rival: the knockdown plays, then the round resets
+const ASKED_TICKS := 45       # this long after the technique was held, a stone that is too heavy stays marked
 const RESUME_S := 0.8         # back from the menu into a running fight: the court stands this long, the controls are live
 ## Automatic quality, the way back up (_step_quality_up), in seconds of play.
 const Q_STEADY_MS := 17.6     # p95 of a display that never misses its 60 Hz
@@ -46,7 +47,8 @@ var opponent: ActorState
 var ai: AiBrain
 var pc := PlayerController.new()
 var fighters := {}
-var _crown := Vector3(0, Sim.ACTOR_HEIGHT, 0)      # of the locked rival, from the feet: _crown_of()
+var _rival_size := Vector2.ZERO      # half height and width of the frame round the locked rival, smoothed: _rival_frame()
+var _rival_sized := Vector2i(-1, -1)  # whose size that is, and the picture it was taken in
 var scenario_id := ""
 var scen_def := {}
 var intents := {}
@@ -93,6 +95,7 @@ var launch: LaunchLoader = null      # while the court is still being loaded beh
 var _launch_to := ""                 # what the player asked for meanwhile
 var _was_over := false
 var _taught_step := -1               # the lesson step _hidden_mask is for
+var _asked_tick := -1000             # the last tick the technique was held: see _hud_context
 var _hidden_mask := 0
 var _taught_new := false
 var court_files: CourtFiles          # reads the next court's files while this one is on the screen
@@ -346,6 +349,8 @@ func load_scenario(id: String) -> void:
 	_launch_body = -1
 	_challenge_n = 0
 	_taught_step = -1
+	_asked_tick = -1000
+	_rival_sized = Vector2i(-1, -1)
 	_down.clear()
 	intents.clear()
 	if not _keep_stage:
@@ -1420,14 +1425,37 @@ func _threat_pos() -> Variant:
 	return null
 
 
-## From the feet of a fighter to the crown of the head as drawn, softly: in a deep stance it is lower and further forward than the top of the
-## capsule, and whoever lies on the floor is long and low.
-func _crown_of(a: ActorState) -> Vector3:
+## The brackets round the locked rival, from the body as drawn: centred on the hips without a lag, only the size is smoothed (10/s). The pose
+## of this picture is there once the skeleton has been posed (_on_posed); what is said here before that is put right then.
+func _rival_frame(a: ActorState) -> Dictionary:
 	var fv: FighterView = fighters.get(a.id)
-	if fv == null or fv.skel == null:
-		return Vector3(0, Sim.ACTOR_HEIGHT, 0)
-	_crown = _crown.lerp(fv.face_frame() * Vector3(0, 0.12, -0.085) - a.pos, 1.0 - exp(-10.0 * get_process_delta_time()))
-	return _crown
+	if fv == null:
+		return {"target_screen_pos": null}
+	if fv.skel != null and not fv.has_meta("framed"):
+		fv.set_meta("framed", true)
+		fv.skel.skeleton_updated.connect(_on_posed.bind(a.id))
+	var span := fv.drawn_span()
+	var at: Variant = cam.world_to_screen(span[0])
+	var half := TargetMarker.person_half(cam, span)
+	if at == null or half == Vector2.ZERO:
+		return {"target_screen_pos": null}
+	var now := Engine.get_process_frames()
+	if _rival_sized.x != a.id:
+		_rival_size = half
+	elif _rival_sized.y != now:
+		_rival_size = _rival_size.lerp(half, 1.0 - exp(-10.0 * get_process_delta_time()))
+	_rival_sized = Vector2i(a.id, now)
+	return {"target_screen_pos": at, "target_half": _rival_size.x, "target_aspect": _rival_size.y / maxf(_rival_size.x, 1.0),
+		"target_label": "", "target_person": true}
+
+
+func _on_posed(id: int) -> void:
+	var a := world.get_actor(player.lock_target)
+	if a == null or a.id != id:
+		return
+	var f := _rival_frame(a)
+	if f.target_screen_pos != null:
+		hub.target_marker.follow(f.target_screen_pos, f.target_half, f.target_aspect)
 
 
 func _hud_context(tgt: ActorState) -> Dictionary:
@@ -1441,18 +1469,30 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	label = words.get(can.verb, "—")
 	ok = can.ok
 	var thing := world.get_body(int(can.body))
+	var mine: ActorIntent = intents.get(player.id)
+	if mine != null and (mine.tech_held or mine.tech_pressed):
+		_asked_tick = world.tick
+	var asked := world.tick >= _asked_tick and world.tick - _asked_tick <= ASKED_TICKS
+	var matter := false        # the marker is on a thing, not a person: its own sign, in the element's colour
+	# Only on what the button would take; on a stone that is too heavy once it has been asked for.
 	if thing and held == null and (player.element == Sim.Element.FIRE or can.get("incoming", false) or can.verb == "seize") \
-			and not (thing.attack_id != 0 and thing.attack_owner == player.id):    # not on the player's own wave
-		# The dial names the verb and the plate names the rival: the marker only adds the weight.
-		marker = TargetMarker.frame(cam, thing.pos - Vector3(0, thing.radius, 0), float(can.size), "%d kg%s" % [int(thing.mass), ", too heavy" if can.why == "mass" else ""])
-	elif can.has("fire"):
+			and (can.ok or can.why == "mass" and asked) and not (thing.attack_id != 0 and thing.attack_owner == player.id):    # not on the player's own wave
+		# The dial names the verb and the plate names the rival: no words but the warning.
+		marker = TargetMarker.frame(cam, thing.pos - Vector3(0, thing.radius, 0), float(can.size), "too heavy" if can.why == "mass" else "")
+		matter = true
+	elif can.has("fire") and can.ok:
 		marker = TargetMarker.frame(cam, can.at - Vector3(0, float(can.size) * 0.5, 0), float(can.size), "")
+		matter = true
 	var act := Place.strike(world, player, aim) if not can.get("incoming", false) else {}
 	if not act.is_empty():
 		# What Strike would use now: the wall that stands there.
 		marker = TargetMarker.frame(cam, act.at, float(act.size), UiText.OFFER_LABELS[act.verb])
+		matter = true
 	if activity.quiet != null and activity.quiet.rival != null and activity.quiet.rival.can_challenge(player):
 		marker = TargetMarker.frame(cam, activity.quiet.rival.body.pos, Sim.ACTOR_HEIGHT, "CHALLENGE", TargetMarker.FIGHTER_ASPECT * Sim.ACTOR_HEIGHT)
+		matter = false
+	if matter and marker.target_screen_pos != null:
+		marker["target_matter"] = UiStyle.element_color(player.element)
 	var unlocked: Array[int] = []
 	for i in 4:
 		if player.elements[i]:
@@ -1464,12 +1504,12 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	ctx["tech_running"] = player.buffered == "tech" or (player.action != null and player.action.id.ends_with("_tech") and player.action.phase != ActionInst.P.RECOVERY)
 	var rival := {"target_screen_pos": null}
 	if tgt != null:
-		var crown := _crown_of(tgt)
-		rival = TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT * Sim.ACTOR_HEIGHT / maxf(1.0, crown.length()), crown)
+		rival = _rival_frame(tgt)
 	if marker.target_screen_pos == null and tgt != null:
 		marker = rival
 	ctx.merge(marker)
-	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0), "rival_framed": marker != rival})
+	ctx.merge({"rival_screen_pos": rival.target_screen_pos, "rival_half": rival.get("target_half", 0.0),
+		"rival_aspect": rival.get("target_aspect", TargetMarker.FIGHTER_ASPECT), "rival_framed": marker != rival})
 	return ctx
 
 

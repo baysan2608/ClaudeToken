@@ -107,7 +107,8 @@ class Row extends Control:
 class Tab extends Button:
 	var row: Row
 
-	func _init(list: Array, who: String, u: float) -> void:
+	## `caption`: words over the stamps ("Show Warden 0/3"), for a key that stands alone.
+	func _init(list: Array, who: String, u: float, caption: String = "") -> void:
 		MenuWidgets.quiet_when_hidden(self)
 		MenuWidgets.feel(self)
 		theme_type_variation = &"SegmentButton"
@@ -124,7 +125,22 @@ class Tab extends Button:
 		row.offset_top = (KEY_MM - 3.1) * 0.5 * u
 		row.offset_bottom = -row.offset_top
 		add_child(row)
-		toggled.connect(func(on: bool) -> void: row.ink = UiStyle.INK_DARK if on else UiStyle.INK)
+		if caption == "":
+			return
+		var l := MenuWidgets.heading(caption, UiStyle.T_CAPTION, u, UiStyle.INK, 0)
+		l.name = "Caption"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var f := l.get_theme_font("font")
+		var fs := l.get_theme_font_size("font_size")
+		var high := ceilf(f.get_height(fs))
+		custom_minimum_size = Vector2(ceilf(f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.8 * u), maxf(KEY_MM * u, high + 4.6 * u))
+		l.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		l.offset_top = 0.8 * u
+		l.offset_bottom = 0.8 * u + high
+		add_child(l)
+		row.offset_top = 0.8 * u + high + 0.3 * u
+		row.offset_bottom = -0.8 * u
 
 
 ## A row of keys, one under each rival's card, and under it the words of the one that is down.
