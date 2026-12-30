@@ -22,14 +22,6 @@ static func home(rival: String) -> Array[String]:
 	return ["lab", "dusk"]
 
 
-## The place of a chapter of the Training Path: where its duel is fought.
-static func of_chapter(items: Array) -> Array[String]:
-	for it: Dictionary in items:
-		if it.has("rival"):
-			return home(it.rival)
-	return ["lab", "dusk"]
-
-
 ## A court behind whatever stands on it: fills its box, cut like the box's corners, darker where `shade` says so. One draw, two while one light
 ## gives way to the next. One file is read per frame (2 ms), so a page with five of them opens without a hitch.
 class Picture extends Control:
@@ -211,33 +203,6 @@ static func sky(ci: CanvasItem, light: String, c: Vector2, r: float, on: bool) -
 			ci.draw_circle(c, r * 0.46, body, true, -1.0, true)
 			ci.draw_circle(c + Vector2(0.24, -0.12) * r, r * 0.40, (SkyDisc.TOP["night"] as Color).lerp(SkyDisc.LOW["night"], 0.42), true, -1.0, true)
 	ci.draw_arc(c, r * 1.10, 0, TAU, 40, UiStyle.INK if on else Color(UiStyle.BRONZE, 0.9), r * (0.20 if on else 0.10), true)
-
-
-## A band with a place behind its words: the entrance of a chapter. As high as `content` and never less than `least`.
-class Entrance extends Panel:
-	var picture: Picture
-	var content := MarginContainer.new()
-	var _least := 0.0
-
-	func _init(place: Array[String], u: float, least: float, light: float) -> void:
-		_least = least
-		mouse_filter = Control.MOUSE_FILTER_PASS
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		add_theme_stylebox_override("panel", UiBox.make(Color(0.10, 0.105, 0.12, 0.92), Color(0.075, 0.08, 0.09, 0.92), Color(UiStyle.BRONZE, 0.55), maxf(1.0, 0.14 * u), 1.9 * u, 0, 0))
-		picture = Picture.new(place, Shade.SIDE, 0.3 * u)
-		picture.lit = light
-		picture.focus.y = 0.36
-		add_child(picture)
-		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for q: Array in [["left", 2.0], ["right", 1.8], ["top", 1.0], ["bottom", 1.0]]:
-			content.add_theme_constant_override("margin_" + q[0], int(q[1] * u))
-		add_child(content)
-		content.minimum_size_changed.connect(_fit)
-		_fit()
-
-	func _fit() -> void:
-		custom_minimum_size.y = maxf(_least, content.get_combined_minimum_size().y)
 
 
 ## One court to choose: its picture with the name on it, framed in bronze when it is the one.

@@ -185,26 +185,26 @@ def sky():
     far.strip([(0, 0), (W, 0)], [(0, H), (W, H)], shade(0.95), shade(1.0))
     for i in range(46):                      # stars over the kilns
         x = fx(rng.uniform(104, 180))
-        y = rng.uniform(1.0, 17.0)
+        y = rng.uniform(4.0, 19.0)
         b = rng.uniform(0.2, 0.8) * (1.0 - abs(x - fx(144)) / 36.0)
         s = rng.uniform(0.12, 0.28)
         far.line([(x - s, y), (x + s, y)], 0.10, b, BONE)
         far.line([(x, y - s), (x, y + s)], 0.10, b, BONE)
-    m = fx(145.5)
-    moon = [(m + 2.5 * math.cos(t), 7.5 + 2.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 34)]
-    bite = [(m + 1.2 + 2.2 * math.cos(t), 6.7 + 2.2 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 34)]
+    m = fx(132.0)                            # beside the smoke of the kilns, below what a tablet's map leaves out of the sky
+    moon = [(m + 2.5 * math.cos(t), 13.0 + 2.5 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 34)]
+    bite = [(m + 1.2 + 2.2 * math.cos(t), 12.2 + 2.2 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 34)]
     far.fan(moon[:-1], (*BONE, 0.42))
     far.fan(bite[:-1], shade(0.96))
     far.line(moon[2:22], 0.13, 0.8, BONE)
     for s, x, r0 in [(1, fx(25), 4.6), (2, fx(317), 5.2)]:       # the low sun over the town, the new one over the far shore
-        y = 21.0 if s == 1 else 24.0
+        y = 21.0 if s == 1 else 25.0         # its rays end below the chapter's name
         arc = [(x + r0 * math.cos(t), y - r0 * math.sin(t)) for t in np.linspace(0, math.pi, 30)]
         far.strip(arc, [(p[0], y) for p in arc], (*BRONZE, 0.26), (*BRONZE, 0.06))
         far.line(arc, 0.15, 0.85)
         for i in range(19):
             t = math.pi * (i + 0.5) / 19
             r1 = r0 + 1.4
-            r2 = r1 + (4.6 if i % 2 else 2.4) * (1.0 if s == 1 else 1.7)
+            r2 = r1 + (4.6 if i % 2 else 2.4) * (0.9 if s == 1 else 1.0)
             far.line([(x + r1 * math.cos(t), y - r1 * math.sin(t)), (x + r2 * math.cos(t), y - r2 * math.sin(t))], 0.10, 0.6, fade=0.0)
     for x, y, w, a in [(52, 7, 15, 0.42), (84, 12, 12, 0.36), (100, 5.5, 18, 0.32), (186, 10, 15, 0.36), (214, 6, 20, 0.4), (232, 13, 11, 0.36), (300, 9, 14, 0.36), (346, 6, 13, 0.34), (6, 8, 10, 0.34)]:
         cloud(far, fx(x), y, w, a, 1.25, seed=3)
@@ -443,7 +443,7 @@ def birds(x, y, n, seed):
 # --- the land ------------------------------------------------------------------------------------------------------
 
 GROUND = [(0, 33.5), (60, 33.0), (76, 34.0), (104, 34.5), (118, 33.5), (166, 33.0), (180, 30.0), (200, 25.5), (226, 24.0), (244, 27.0), (256, 33.5), (290, 34.5), (300, 33.0), (W, 32.0)]
-ROAD = [(0, 41.0), (18, 40.0), (40, 42.5), (62, 39.0), (78, 41.5), (98, 40.0), (116, 42.5), (140, 39.5), (164, 41.0), (184, 38.0), (206, 33.0), (228, 31.5), (246, 35.5), (262, 41.0), (284, 40.0), (304, 42.0), (328, 39.0), (W, 41.0)]
+ROAD = [(0, 41.0), (18, 40.0), (40, 42.0), (62, 39.0), (78, 41.5), (98, 40.0), (116, 42.0), (140, 39.5), (164, 41.0), (184, 38.0), (206, 34.2), (228, 33.4), (246, 36.2), (262, 41.0), (284, 40.0), (304, 42.0), (328, 39.0), (W, 41.0)]
 FRONT = [(0, 50.0), (30, 47.5), (58, 50.5), (84, 48.5), (112, 51.0), (140, 48.5), (170, 49.5), (196, 45.0), (224, 43.0), (246, 46.0), (262, 51.5), (286, 51.0), (310, 49.0), (W, 50.0)]
 
 
@@ -611,10 +611,32 @@ def build():
     slope(x, y, 6, 0.34, 240, 2.8)
     x, y = land(FRONT, 1.25, 0.6, 0.7, 21)
     slope(x, y, 8, 0.32, 190, 5.0)
-    for q, h in [(28, 7.5), (31.4, 5.6), (108, 6.4), (152, 6.0), (187, 5.0), (252, 6.0), (308, 7.0), (311.5, 5.4)]:
-        cypress(q, float(np.interp(q, x, y)) + 0.7, h, 1.5)
-    for q in (6, 82, 134, 172, 278, 340):
-        pine(q, float(np.interp(q, x, y)) + 0.7, 7.4, 1.5, 0.6)
+    # In front of the way only between two chapters, where no mark, pointer or name comes within 6 units; elsewhere stones and low scrub at the lower edge.
+    gaps = [(a[1] + b[0]) / 2 for a, b in zip(chapters, chapters[1:])]
+    ground = lambda q: float(np.interp(q, x, y)) + 0.7
+    for i, q in enumerate(gaps):
+        if i % 2:
+            pine(q, ground(q) + 1.2, 6.6, 1.5, 0.4)
+        else:
+            cypress(q - 1.4, ground(q - 1.4), 6.8, 1.5)
+            cypress(q + 1.5, ground(q + 1.5) + 0.3, 5.0, 1.5)
+    pine(2.2, ground(2.2) + 1.0, 7.0, 1.5, -0.4)
+    r = np.random.default_rng(41)
+    for q in steps[:-1]:
+        q += 6.0 + r.uniform(-1.6, 1.6)
+        base = max(ground(q), 50.5) + r.uniform(0.4, 1.8)
+        if r.uniform() < 0.5:                # a stone
+            w, h = r.uniform(1.0, 1.8), r.uniform(0.9, 1.5)
+            pts = [(q - w, base), (q - w * 0.8, base - h * 0.7), (q - w * 0.1, base - h), (q + w * 0.7, base - h * 0.62), (q + w, base)]
+            near.fan(pts, shade(2.3), shade(1.3))
+            near.line(pts, 0.12, 0.6)
+            near.line([(q + w * 0.15, base - h * 0.8), (q + w * 0.4, base - h * 0.15)], 0.085, 0.35)
+        else:                                # a tuft
+            for j in range(7):
+                a = (j - 3) / 3.0
+                h = r.uniform(1.2, 2.0) * (1.0 - 0.35 * abs(a))
+                near.line([(q + a * 0.35, base), (q + a * 0.7, base - h * 0.6), (q + a * 1.35, base - h)], 0.10, 0.62, fade=0.15)
+    assert all(min(abs(q - m) for m in steps) >= 6.0 for q in gaps + [2.2])
 
     rx = np.arange(steps[0], steps[-1] + 0.01, 1.0)
     route = [(float(a), float(b)) for a, b in zip(rx, smooth(rx, ROAD))]

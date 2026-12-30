@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends Control
 ## The menu: a navigation rail on the left (Resume, Training Path, Practice, Settings, Controls, Leave) and one page on
-## the right: OverviewPage, PathPage, PracticePage, the settings rows built here, ControlsPage, AboutPage. Pausing opens it on the overview page and pauses the tree (it runs with process_mode ALWAYS); closing
+## the right: OverviewPage, WayPage, PracticePage, the settings rows built here, ControlsPage, AboutPage. Pausing opens it on the overview page and pauses the tree (it runs with process_mode ALWAYS); closing
 ## resumes. The title screen opens the same pages with open_page(): then the rail offers Back instead and the scene
 ## behind keeps moving.
 ##
@@ -68,9 +68,6 @@ var _practice_items: Array[Dictionary] = []
 var _overview := {"title": "", "objective": "", "challenge": "", "element": 0}
 var _lists_stale := true            # Practice and Training Path are built when they are looked at
 
-## The Training Path as the list it was (PathPage), or as a way through the valley (WayPage).
-static var path_as_list := false
-
 ## The court behind the Colours page (Game sets it). Without one the page brings its own stage.
 var court: CourtStage = null
 var _beside := false                  # the board has shrunk to the list at the right of the fighter (or under him, in a tall window)
@@ -97,7 +94,6 @@ var _practice_box: VBoxContainer
 var _path_scroll: ScrollContainer
 var _way: WayPage = null
 var _path_box: VBoxContainer
-var _path_page: PathPage = null
 var _about: AboutPage
 var _look: LookPage
 var _leave_btn: Button
@@ -341,12 +337,11 @@ func _build() -> void:
 	_practice_scroll = _scroll(_practice_box)
 	_path_box = MenuWidgets.vbox(1.0 * _u)
 	_path_scroll = _scroll(_path_box)
-	if not path_as_list:          # the way fills the page and scrolls in itself
-		_path_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		var m := _path_box.get_parent() as MarginContainer
-		m.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		m.add_theme_constant_override("margin_right", 0)
-		m.add_theme_constant_override("margin_bottom", 0)
+	_path_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO          # the way fills the page and scrolls in itself
+	var m := _path_box.get_parent() as MarginContainer
+	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_right", 0)
+	m.add_theme_constant_override("margin_bottom", 0)
 	_settings_root = MenuWidgets.hbox(COLUMN_GAP * _u)
 	_settings_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_settings_box = _settings_column()
@@ -713,45 +708,17 @@ func _rebuild_lists() -> void:
 	pr.place_picked.connect(_on_place)
 	pr.lab_mode_picked.connect(lab_mode_changed.emit)
 	_practice_box.add_child(pr)
-	_path_page = null
 	_way = null
-	if progress != null and not path_as_list:
+	if progress != null:
 		_way = WayPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _card)
 		_way.chosen.connect(_on_practice_chosen)
 		_path_box.add_child(_way)
 		_title.get_parent().add_child(_way.go)
-	elif progress != null:
-		_path_page = PathPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _columns())
-		_path_page.chosen.connect(_on_practice_chosen)
-		_path_box.add_child(_path_page)
 
 
 func _columns() -> int:
 	var w := get_viewport().get_visible_rect().size.x / _u if is_inside_tree() else 140.0
 	return 2 if w > 160.0 else 1
-
-
-## The page opens on the item to go on with, not at its top.
-func _bring_up_path() -> void:
-	if _way != null:
-		_way.open()
-		return
-	# Wrapped text settles over a few frames after the page was built.
-	var last := -1.0
-	for i in 10:
-		await get_tree().process_frame
-		if _path_box.size.y == last and last > 0.0 and i > 1:
-			break
-		last = _path_box.size.y
-	if _page != Page.PATH or _path_page == null or _path_page.here == null or not _open:
-		return
-	# From the chapter's heading on, as long as the item itself is in full view.
-	var here := _path_page.here
-	var shift := _path_scroll.scroll_vertical - _path_scroll.global_position.y
-	var top := _path_page.here_head.global_position.y + shift
-	var bottom := here.get_global_rect().end.y + shift
-	MenuWidgets.focus(here)       # first: following the focus moves the page too, from where it stands now
-	_path_scroll.scroll_vertical = int(maxf(top - 3.5 * _u, bottom + 1.0 * _u - _path_scroll.size.y))
 
 
 ## Settings opened at the Assist group. Wrapped text settles over a few frames after the page was built.
@@ -845,8 +812,8 @@ func _show_page(p: int) -> void:
 		(_pages[p] as ScrollContainer).scroll_vertical = 0
 	if (p == Page.PRACTICE or p == Page.PATH) and _lists_stale:
 		_rebuild_lists()
-	if p == Page.PATH and is_inside_tree():
-		_bring_up_path()
+	if p == Page.PATH and _way != null and is_inside_tree():
+		_way.open()
 	if p == Page.SETTINGS and jump == "assist" and is_inside_tree():
 		jump = ""
 		_bring_up_assist()

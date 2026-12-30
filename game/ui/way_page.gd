@@ -13,7 +13,10 @@ const STEP_MM := 8.6            # what a finger gets
 const WIDE_MM := 112.0          # from this width on (and TALL_MM) the chapter's steps stand beside the card, two in a row
 const TALL_MM := 70.0
 const CARD_MM := 56.0
+const BADGE_MM := 9.0
+const ROW_MM := 8.4
 const GAP_MM := 1.2
+const GAP := 12.0               # from step to step on the drawing
 
 var items: Array[Dictionary] = []
 var here_id := ""
@@ -27,12 +30,14 @@ var _under: BoxContainer         # the card
 var _foot: BoxContainer          # all that is under the map
 var _side: VBoxContainer
 var _more: MenuWidgets.Scroll    # the chapter step by step, where there is room for it
-var _rows: GridContainer
-var _head: VBoxContainer
+var _all: VBoxContainer          # ... a heading and its rows for every chapter in it
 var _words: PanelContainer       # the marks of a duel in words, over map and card
 var _key: MarkStamps.Tab = null  # ... as long as this one is down
 var _board: Control
-var _listed := -1                # the chapter whose steps are listed
+var _chapters: Array[Array] = []
+var _listed := Vector3i(-1, -1, 0)       # the chapters whose steps are listed, from and to, and in how many columns
+var _cards: PackedFloat32Array = []       # how high the card of every step has to be
+var _card_for := Vector2.ZERO    # ... at this width and text size
 
 
 func _init(list: Array[Dictionary], next_id: String, u: float, board: Control) -> void:
@@ -43,6 +48,10 @@ func _init(list: Array[Dictionary], next_id: String, u: float, board: Control) -
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for it in items:
+		if _chapters.is_empty() or _chapters[-1][0].chapter != it.chapter:
+			_chapters.append([])
+		_chapters[-1].append(it)
 	map = Map.new(self, u, board)
 	add_child(map)
 	for i in items.size():
@@ -65,16 +74,8 @@ func _init(list: Array[Dictionary], next_id: String, u: float, board: Control) -
 	_under = MenuWidgets.hbox(GAP_MM * u)
 	_side.add_child(_under)
 	_more = MenuWidgets.Scroll.new(u, board)
-	var all := MenuWidgets.vbox(0.9 * u)
-	_head = MenuWidgets.vbox(0)
-	all.add_child(_head)
-	_rows = GridContainer.new()
-	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rows.add_theme_constant_override("h_separation", int(1.2 * u))
-	_rows.add_theme_constant_override("v_separation", int(0.9 * u))
-	all.add_child(_rows)
-	_more.add_child(all)
+	_all = MenuWidgets.vbox(0.9 * u)
+	_more.add_child(_all)
 	_foot.add_child(_more)
 	go = MenuWidgets.button("Continue", UiStyle.Glyph.PLAY, u, &"PrimaryButton")
 	go.name = "Continue"
@@ -113,7 +114,7 @@ func open() -> void:
 		await get_tree().process_frame
 	if not is_inside_tree():
 		return
-	map.show_x(steps[at].spot.x, false)
+	map.aim(at, false)
 	if card != null:
 		MenuWidgets.focus(card)
 
@@ -135,7 +136,7 @@ func choose(i: int) -> void:
 	if i == at or i < 0 or i >= steps.size():
 		return
 	_choose(i)
-	map.show_x(steps[i].spot.x)
+	map.aim(i, true)
 	MenuWidgets.unfold(card, steps[i].get_global_rect().get_center())
 
 
@@ -180,7 +181,6 @@ func _choose(i: int) -> void:
 	_show_go()
 	if held:
 		MenuWidgets.focus(card)
-	_list(it.chapter)
 	_layout.call_deferred()
 
 
@@ -198,19 +198,14 @@ func _card(it: Dictionary) -> MenuWidgets.Card:
 		MenuWidgets.lead(c, u)
 	var h := MenuWidgets.hbox(1.5 * u)
 	c.content.add_child(h)
-	h.add_child(PathPage.badge(it, 9.0 * u))
+	h.add_child(badge(it, BADGE_MM * u))
 	var v := MenuWidgets.vbox(0.0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	var kind: String = UiText.KIND_NAMES[it.kind]
 	v.add_child(MenuWidgets.heading("Continue here" if now else kind, UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI if now else UiStyle.INK_DIM, 1))
 	v.add_child(MenuWidgets.label(String(it.title).to_upper(), UiStyle.display_font(true, 1), UiStyle.name_px(UiStyle.T_LABEL, u), UiStyle.INK_DIM if locked else UiStyle.INK, true))
-	var words := String(it.subtitle)
-	if locked:
-		words = _why_locked(it)
-	elif it.kind == "trial":
-		words = "%s. %s %s" % [UiText.trial_goal(it.id), "You have" if it.state == "done" else "Earns", UiText.technique_name(it.unlock)]
-	v.add_child(MenuWidgets.body(words, u, UiStyle.INK_DIM if locked else UiStyle.INK))
+	v.add_child(MenuWidgets.body(_says(it), u, UiStyle.INK_DIM if locked else UiStyle.INK))
 	if locked:
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 4.0 * u))
 	elif it.medal != "":
@@ -220,6 +215,57 @@ func _card(it: Dictionary) -> MenuWidgets.Card:
 	else:
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.PLAY, UiStyle.BRONZE_HI, 4.8 * u))
 	return c
+
+
+## The sentence of a card.
+func _says(it: Dictionary) -> String:
+	if it.state == "locked":
+		return _why_locked(it)
+	if it.kind == "trial":
+		return "%s. %s %s" % [UiText.trial_goal(it.id), "You have" if it.state == "done" else "Earns", UiText.technique_name(it.unlock)]
+	return it.subtitle
+
+
+## How high the cards have to be when they are `wide` across. Known before they are laid out: the map takes its size once.
+func _measure(wide: float) -> void:
+	var now := Vector2(wide, UiStyle.text_scale)
+	if now.is_equal_approx(_card_for):
+		return
+	_card_for = now
+	_cards.clear()
+	var u := _u
+	var room := wide - (2.0 * 1.8 * 0.86 + BADGE_MM + 2.0 * 1.5 + 6.4) * u - 2.0
+	var title := UiStyle.display_font(true, 1)
+	var small := UiStyle.name_px(UiStyle.T_CAPTION, u)
+	for it in items:
+		var t := title.get_height(small)
+		for q: Array in [[title, String(it.title).to_upper(), UiStyle.name_px(UiStyle.T_LABEL, u)], [UiStyle.body_font(), _says(it), UiStyle.type_px(UiStyle.T_BODY, u)]]:
+			t += lines(q[0], q[1], q[2], room) * (q[0] as Font).get_height(q[2])
+		_cards.append(ceilf(maxf(BADGE_MM * u, t) + 2.0 * 1.3 * 0.86 * u) + 2.0)
+
+
+## How many lines of a label `room` wide a text fills.
+static func lines(f: Font, text: String, fs: int, room: float) -> int:
+	var p := TextParagraph.new()
+	p.width = room
+	p.break_flags = TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE | TextServer.BREAK_MANDATORY
+	p.add_string(text, f, fs)
+	return p.get_line_count()
+
+
+static func word_width(f: Font, text: String, fs: int) -> float:
+	var w := 0.0
+	for q in text.to_upper().split(" "):
+		w = maxf(w, f.get_string_size(q, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	return w
+
+
+## The height of the card now: that of the longest one, so that the map keeps its size from step to step; on a short screen its own.
+func card_height() -> float:
+	var longest := 0.0
+	for h in _cards:
+		longest = maxf(longest, h)
+	return longest if size.y - longest >= 26.0 * _u else _cards[at]
 
 
 ## What stands before a step: the duel of the chapter before, or the lessons of its own.
@@ -233,32 +279,66 @@ func _why_locked(it: Dictionary) -> String:
 	return "Opens when you beat %s" % before if before != "" else "Finish this chapter's lessons first"
 
 
-## The steps of a chapter as rows: only seen where the page has room under the card.
-func _list(chapter: String) -> void:
+## The chapter at hand step by step, where the page has room under the card. In a tall window as many of the chapters after it as fit (and of
+## those before it at the end of the way). A row that was pressed stays where it is: the list changes only when it does not hold the step.
+func _list(columns: int, room: float) -> void:
 	var u := _u
-	var no := 0
-	var last := ""
-	for q in items:
-		if q.chapter != last:
-			last = q.chapter
-			no += 1
-		if q.chapter == chapter:
-			break
-	if no != _listed:
-		_listed = no
-		for c in _rows.get_children() + _head.get_children():
-			c.get_parent().remove_child(c)
+	var now := 0
+	while not _chapters[now].has(items[at]):
+		now += 1
+	var from := now
+	var to := now
+	if columns == 1:
+		var high := func(i: int) -> float: return 6.0 * u + _chapters[i].size() * (_row_h() + 0.9 * u)
+		var left: float = room - high.call(now)
+		while to + 1 < _chapters.size() and high.call(to + 1) <= left:
+			to += 1
+			left -= high.call(to)
+		while from > 0 and high.call(from - 1) <= left:
+			from -= 1
+			left -= high.call(from)
+	if columns != _listed.z or now < _listed.x or now > _listed.y or to - from > _listed.y - _listed.x:
+		_listed = Vector3i(from, to, columns)
+		for c in _all.get_children():
+			_all.remove_child(c)
 			c.queue_free()
-		var mine := items.filter(func(q: Dictionary) -> bool: return q.chapter == chapter)
-		_head.add_child(MenuWidgets.section("%d  %s" % [no, mine[0].chapter_title], u, "%d of %d" % [PathPage.done_count(mine), mine.size()]))
-		for q: Dictionary in mine:
-			_rows.add_child(_row(q))
-	for r in _rows.get_children():
-		if r is Button:
-			(r as Button).set_pressed_no_signal(r.name == "Row " + String(items[at].id))
+		for i in range(from, to + 1):
+			var mine := _chapters[i]
+			_all.add_child(MenuWidgets.section("%d  %s" % [i + 1, mine[0].chapter_title], u, "%d of %d" % [done_count(mine), mine.size()]))
+			var rows := GridContainer.new()
+			rows.columns = columns
+			rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rows.add_theme_constant_override("h_separation", int(1.2 * u))
+			rows.add_theme_constant_override("v_separation", int(0.9 * u))
+			for q: Dictionary in mine:
+				rows.add_child(_row(q, _row_type((_more_w(columns) - (columns - 1) * 1.2 * u) / columns)))
+			_all.add_child(rows)
+	for r: Button in _all.find_children("Row *", "Button", true, false):
+		r.set_pressed_no_signal(r.name == "Row " + String(items[at].id))
 
 
-func _row(it: Dictionary) -> Button:
+## Two lines of a name fit into a row.
+func _row_h() -> float:
+	return maxf(ROW_MM * _u, 2.0 * UiStyle.display_font(true, 1).get_height(UiStyle.name_px(UiStyle.T_CAPTION, _u)) + 1.0 * _u)
+
+
+## The width that is left for the list beside or under the card (its scroll bar has its room).
+func _more_w(columns: int) -> float:
+	return (size.x - (CARD_MM + GAP_MM * 1.4) * _u if columns == 2 else size.x) - _more.get_v_scroll_bar().get_combined_minimum_size().x
+
+
+## The type of the rows: the text size of the settings, or as much of it as lets every name stand in two lines.
+func _row_type(wide: float) -> int:
+	var f := UiStyle.display_font(true, 1)
+	var room := wide - (1.2 + 1.6 + 5.8 + 2.0 * 1.4 + 5.0) * _u - 2.0
+	var fs := UiStyle.name_px(UiStyle.T_CAPTION, _u)
+	while fs > 8 and items.any(func(it: Dictionary) -> bool: return word_width(f, it.title, fs) > room or lines(f, String(it.title).to_upper(), fs, room) > 2):
+		fs -= 1
+	return fs
+
+
+func _row(it: Dictionary, fs: int) -> Button:
 	var u := _u
 	var b := Button.new()
 	b.name = "Row " + String(it.id)
@@ -268,7 +348,7 @@ func _row(it: Dictionary) -> Button:
 	b.theme_type_variation = &"ChoiceRow"
 	b.toggle_mode = true
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
-	b.custom_minimum_size.y = 8.4 * u
+	b.custom_minimum_size.y = _row_h()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(func() -> void:
 		var i := index_of(it.id)
@@ -279,11 +359,9 @@ func _row(it: Dictionary) -> Button:
 	h.offset_left = 1.2 * u
 	h.offset_right = -1.6 * u
 	b.add_child(h)
-	h.add_child(PathPage.badge(it, 6.4 * u))
-	var l := MenuWidgets.heading(it.title, UiStyle.T_CAPTION, u, UiStyle.INK_DIM if it.state == "locked" else UiStyle.INK, 1)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	l.clip_text = true
+	h.add_child(badge(it, 5.8 * u))
+	var l := MenuWidgets.label(String(it.title).to_upper(), UiStyle.display_font(true, 1), fs, UiStyle.INK_DIM if it.state == "locked" else UiStyle.INK, true)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(l)
 	if it.state == "locked":
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 3.4 * u))
@@ -319,23 +397,29 @@ func _layout() -> void:
 	if size.x < 2.0 or size.y < 2.0:
 		return
 	var gap := GAP_MM * _u
-	var card_h := _under.get_combined_minimum_size().y
-	var rows := ceilf(_rows.get_child_count() * 0.5)
 	var wide := size.x >= WIDE_MM * _u and size.y >= TALL_MM * _u
+	_measure(CARD_MM * _u if wide else size.x)
+	var card_h := card_height()
+	var most := 0
+	for c in _chapters:
+		most = maxi(most, c.size())
+	var rows_h := 5.0 * _u + ceilf(most * 0.5) * (_row_h() + 0.9 * _u)
 	var tall := not wide and size.y - card_h > size.x * 0.95
-	# A window with height to spare: no more map than the drawing is good for, and the steps of the chapter.
+	# A window with height to spare: no more map than the drawing is good for, and the steps of the chapters.
 	var h := size.y - card_h - gap
 	if wide:
-		h = size.y - gap - maxf(card_h, 5.0 * _u + rows * 9.3 * _u)
+		h = size.y - gap - maxf(card_h, rows_h)
 	elif tall:
-		h = clampf(h - gap * 2.0 - 60.0 * _u, size.x * 0.62, map.near.get_meta("size").y * Map.LARGEST * _u)
+		h = clampf(h - gap * 2.0 - 60.0 * _u, size.x * 0.62, Map.SEEN * size.x / (WayPage.GAP * Map.LEAST_STEPS))
 	map.position = Vector2.ZERO
 	map.size = Vector2(size.x, h)
+	_under.custom_minimum_size.y = card_h
 	_foot.vertical = not wide
 	_side.custom_minimum_size.x = CARD_MM * _u if wide else 0.0
 	_side.size_flags_horizontal = Control.SIZE_FILL if wide else Control.SIZE_EXPAND_FILL
-	_rows.columns = 2 if wide else 1
 	_more.visible = wide or tall
+	if _more.visible:
+		_list(2 if wide else 1, size.y - h - card_h - gap * 3.0)
 	_foot.position = Vector2(0, h + gap)
 	_foot.size = Vector2(size.x, size.y - h - gap)
 	var top := (1.8 + MarkStamps.KEY_MM) * _u
@@ -346,12 +430,31 @@ func _layout() -> void:
 	_words.size = Vector2(minf(size.x - 1.8 * _u, 96.0 * _u), minf(need, size.y - top))
 
 
+static func done_count(list: Array) -> int:
+	return list.filter(func(it: Dictionary) -> bool: return it.state == "done").size()
+
+
+## The round sign of an item: the rival's face, the clock of a trial, the element of a lesson.
+static func badge(it: Dictionary, d: float) -> Control:
+	if it.kind == "duel":
+		return MatchArt.Emblem.new(it.rival, d, it.state == "locked")
+	var el := int(it.element)
+	var col := UiStyle.element_color(el) if el >= 0 else UiStyle.INK
+	if it.kind == "trial":
+		return Dial.new(MatchArt.Glyph.TRIAL, col, d)
+	if it.id == "les_move":
+		return Dial.new(MatchArt.Glyph.LESSON, col, d)
+	return MenuWidgets.Badge.new(el if el >= 0 else UiStyle.Glyph.EMBLEM, col, d)
+
+
 # --- the map ----------------------------------------------------------------------------------------------------------------------------
 
 ## The engraving in its frame. What is on it lies in `land`, which scrolls; the mesas behind follow a little slower.
 class Map extends Control:
 	const LINE := 0.34
-	const LARGEST := 1.75                # mm for one unit of the drawing: larger, its lines get coarse
+	const LARGEST := 1.9                 # mm for one unit of the drawing: larger, its lines get coarse
+	const SEEN := 50.0                   # so much of its height is worth seeing where there is room for more: the rest is sky and bare ground
+	const LEAST_STEPS := 3.4             # ... and never fewer steps at once
 	var land: Control
 	var scroll: ScrollContainer
 	var k := 8.0                         # viewport units for one unit of the drawing
@@ -364,7 +467,11 @@ class Map extends Control:
 	var _names: Array[Control] = []
 	var medals: Control
 	var _way: Control
-	var _tw: Tween
+	var goal := -1                       # the step it goes to and stays at, whatever happens to its size; -1: a hand has moved it
+	var _from := 0.0                     # where it set out, in units of the drawing
+	var _t := 1.0
+	var _mid := 0.0                      # what a hand has left in the middle
+	var _again := 0                      # frames in which that is put back: the scroll bar learns of a new size a little later
 	var _board: Control
 	var _box: UiBox
 
@@ -386,7 +493,10 @@ class Map extends Control:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.scroll_deadzone = int(1.2 * u)
 		scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		scroll.scroll_started.connect(stop)
+		scroll.scroll_started.connect(release)
+		scroll.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventPanGesture or e is InputEventMouseButton and (e as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+				release())
 		add_child(scroll)
 		land = Control.new()
 		land.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -439,52 +549,79 @@ class Map extends Control:
 		if closed:
 			h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 3.0 * _u))
 		h.add_child(MenuWidgets.heading("%d  %s" % [no, it.chapter_title], UiStyle.T_LABEL, _u, UiStyle.INK_DIM if closed else UiStyle.BRONZE_HI, 2))
+		h.draw.connect(func() -> void: UiArt.shade(h, Rect2(Vector2.ZERO, h.size), 0.9, 1.5 * _u))        # suns, towers and storms pass behind it
 		return h
 
 	func _fit() -> void:
 		var art: Vector2 = near.get_meta("size")
-		var was := middle()
-		k = clampf(size.y / art.y, 0.80 * _u, LARGEST * _u)
-		var top := (size.y - art.y * k) * 0.5
-		if art.y * k > size.y:
-			top = clampf(size.y * 0.80 - 40.0 * k, size.y - art.y * k, 0.0)       # the way in the lower part of the picture, the skyline whole
+		var marks: PackedVector2Array = near.get_meta("marks")
+		var low := 0.0
+		for m in marks:
+			low = maxf(low, m.y)
+		k = clampf(size.y / SEEN, 0.80 * _u, maxf(0.80 * _u, minf(LARGEST * _u, size.x / (WayPage.GAP * LEAST_STEPS))))
+		var f := clampf(k / _u, 1.0, 1.6)
+		# Every step has its name under it where the longest word finds room, in the smallest text size at least.
+		var named := page.items.all(func(it: Dictionary) -> bool: return WayPage.word_width(UiStyle.display_font(true, 0), it.title, int(UiStyle.T_CAPTION * _u)) <= WayPage.GAP * k - 1.0 * _u - 2.0)
+		# The way in the lower part of the picture, with room under it for the pointer and the names; the skyline whole.
+		var under := (3.9 + 2.45) * f * _u + (3.0 * UiStyle.display_font(true, 0).get_height(UiStyle.name_px(UiStyle.T_CAPTION, _u)) + 1.6 * _u if named else 1.3 * _u)
+		var top := minf(size.y * 0.80 - 40.0 * k, size.y - under - low * k)
+		top = clampf(top, minf(size.y - art.y * k, 0.0), 0.0) if art.y * k > size.y else (size.y - art.y * k) * 0.5
 		for c: Control in [_front, _back]:
 			c.scale = Vector2(k, k)
 			c.size = art                     # nothing is drawn of a Control outside of its size's place on the screen
 			c.position.y = top
 		land.custom_minimum_size = Vector2(art.x * k, 0)
-		var marks: PackedVector2Array = near.get_meta("marks")
 		for i in mini(page.steps.size(), marks.size()):
 			var s := page.steps[i]
+			s.fit(f * _u, _u, (WayPage.GAP * k - 1.0 * _u) if named else 0.0)
 			s.spot = Vector2(marks[i].x * k, top + marks[i].y * k)
 			s.position = s.spot - s.size * 0.5
 		_way.position.y = top
 		_way.size = art * k
 		_way.queue_redraw()
-		show_x.call_deferred(was if was > 0.0 else page.steps[page.at].spot.x, false)
+		_again = 3
+		_put()
+		_put.call_deferred()
 		_follow(0.0)
 
-	func middle() -> float:
-		return -1.0 if scroll.scroll_horizontal == 0 else scroll.scroll_horizontal + size.x * 0.5
+	## To a step. It is the step that is kept, not the place: when the map changes its size on the way, the way goes on to where the step is then.
+	func aim(i: int, slide: bool) -> void:
+		slide = slide and MenuWidgets.moves() and is_visible_in_tree()
+		_from = (scroll.scroll_horizontal + size.x * 0.5) / k
+		_t = 0.0 if slide else 1.0
+		goal = i
+		_put()
 
-	func stop() -> void:
-		if _tw != null:
-			_tw.kill()
-			_tw = null
+	## A hand takes the map: it stays where that leaves it.
+	func release() -> void:
+		_mid = (scroll.scroll_horizontal + size.x * 0.5) / k
+		_again = 0
+		goal = -1
 
-	## Brings a place of the way into the middle.
-	func show_x(x: float, slide: bool = true) -> void:
-		stop()
-		var to := int(clampf(x - size.x * 0.5, 0.0, maxf(0.0, land.custom_minimum_size.x - size.x)))
-		if not slide or not MenuWidgets.moves() or not is_visible_in_tree():
-			scroll.scroll_horizontal = to
-			return
-		_tw = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
-		_tw.tween_property(scroll, "scroll_horizontal", to, WayPage.MOVE_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	func _process(dt: float) -> void:
+		if goal >= 0:
+			_t = minf(1.0, _t + dt / maxf(Engine.time_scale, 0.01) / WayPage.MOVE_S)
+			_put()
+		elif _again > 0:
+			_again -= 1
+			_put()
+
+	func _put() -> void:
+		var end := maxf(0.0, land.custom_minimum_size.x - size.x)
+		var at := func(x: float) -> float: return clampf(x - size.x * 0.5, 0.0, end)
+		var to: float = at.call(_mid * k)
+		if goal >= 0:
+			to = lerpf(at.call(_from * k), at.call(page.steps[goal].spot.x), 1.0 - pow(1.0 - _t, 3.0))
+		if scroll.scroll_horizontal != int(to):
+			scroll.scroll_horizontal = int(to)
 
 	func _follow(_v: float) -> void:
 		var x := float(scroll.scroll_horizontal)
 		_back.position.x = -x * float(near.get_meta("slow"))
+		if goal < 0 and _again == 0:
+			_mid = (x + size.x * 0.5) / k
+		for s in page.steps:
+			s.seen = absf(s.spot.x - x - size.x * 0.5) < size.x * 0.5 + maxf(s.size.x, WayPage.GAP * k * 0.5)
 		# The name of a chapter stays in the picture as long as its place is.
 		var parts: PackedVector2Array = near.get_meta("chapters")
 		for i in mini(_names.size(), parts.size()):
@@ -494,7 +631,9 @@ class Map extends Control:
 			var b := parts[i].y * k - x - w - 2.0 * _u
 			n.position = Vector2(minf(maxf(a, 2.6 * _u), maxf(b, a)), 1.3 * _u)
 			var clear := minf(n.position.x - 2.6 * _u, (medals.position.x if medals.visible else size.x - 14.0 * _u) - 2.0 * _u - n.position.x - w)       # of the edge and of the medals
-			n.modulate.a = clampf(1.0 + clear / (3.0 * _u), 0.0, 1.0)
+			# It goes when most of the picture is the next one's.
+			var stays := smoothstep(0.20, 0.36, (parts[i].y * k - x) / size.x)
+			n.modulate.a = clampf(1.0 + clear / (3.0 * _u), 0.0, 1.0) * stays
 
 	## The way: walked in bronze light, the rest as a thin line; what is still closed lies in the dark.
 	func _draw_way() -> void:
@@ -566,7 +705,14 @@ class Step extends Button:
 			if v != chosen_now:
 				chosen_now = v
 				queue_redraw()
+	var seen := true:                # it lies in the picture: nothing is drawn of it elsewhere
+		set(v):
+			if v != seen:
+				seen = v
+				queue_redraw()
 	var _u := 8.0
+	var _text_u := 8.0
+	var _room := 0.0
 	var _t := 0.0
 
 	func _init(item: Dictionary, i: int, u: float, next: bool) -> void:
@@ -588,12 +734,24 @@ class Step extends Button:
 		focus_exited.connect(queue_redraw)
 		set_process(here)
 
+	## `u`: what its signs are measured in, `text_u` the page's own unit, `room` how wide its name may be (0: no name).
+	func fit(u: float, text_u: float, room: float) -> void:
+		_u = u
+		_text_u = text_u
+		_room = room
+		custom_minimum_size = Vector2.ONE * WayPage.STEP_MM * u
+		size = custom_minimum_size
+		queue_redraw()
+
 	func _process(dt: float) -> void:
-		if MenuWidgets.moves() and is_visible_in_tree():
+		if seen and MenuWidgets.moves() and is_visible_in_tree():
 			_t += dt / maxf(Engine.time_scale, 0.01)
 			queue_redraw()
 
+	## Rings and discs come from the interface's atlas: steps side by side are one batch.
 	func _draw() -> void:
+		if not seen:
+			return
 		var c := size * 0.5
 		var locked: bool = it.state == "locked"
 		var done: bool = it.state == "done"
@@ -601,12 +759,15 @@ class Step extends Button:
 		var r := (3.9 if duel else (3.3 if here else 2.75)) * _u
 		if here:
 			var b := 0.5 - 0.5 * cos(_t * 2.4)
-			draw_circle(c, r + (1.0 + 0.35 * b) * _u, Color(UiStyle.BRONZE_HI, 0.16 + 0.10 * b), true, -1.0, true)
-			draw_arc(c, r + 0.72 * _u, 0, TAU, 48, Color(UiStyle.INK, 0.95), 0.34 * _u, true)
+			UiArt.round_part(self, UiArt.HALO, c, r + 0.72 * _u, Color(UiStyle.BRONZE_HI.lightened(0.3), 0.55 + 0.45 * b), UiArt.DISH_R)
+			ring(c, r + 0.72 * _u, Color(UiStyle.INK, 0.95))
 		elif chosen_now:
-			draw_arc(c, r + 0.62 * _u, 0, TAU, 48, UiStyle.BRONZE_HI, 0.32 * _u, true)
+			ring(c, r + 0.62 * _u, UiStyle.BRONZE_HI)
 		if chosen_now:
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-0.95 * _u, r + 1.35 * _u), c + Vector2(0.95 * _u, r + 1.35 * _u), c + Vector2(0, r + 2.45 * _u)]), UiStyle.INK if here else UiStyle.BRONZE_HI)
+			var at := c + Vector2(0, r + 1.9 * _u)
+			draw_set_transform(at, PI * 0.5)
+			UiArt.glyph(self, UiStyle.Glyph.PLAY, Vector2.ZERO, 1.15 * _u, UiStyle.INK if here else UiStyle.BRONZE_HI)
+			draw_set_transform(Vector2.ZERO)
 		if duel:
 			MatchArt.portrait(self, it.rival, c, r, 1.0, locked)
 		else:
@@ -614,8 +775,7 @@ class Step extends Button:
 			var col := UiStyle.element_color(el) if el >= 0 else UiStyle.INK
 			if locked:
 				col = Color(UiStyle.INK, 0.34)
-			draw_circle(c, r * 1.04, Color(0.05, 0.055, 0.065), true, -1.0, true)
-			UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, 0.55) if locked else Color.WHITE)
+			UiArt.round_part(self, UiArt.DISC, c, r * 1.04, Color(0.4, 0.4, 0.42) if locked else Color.WHITE)
 			UiArt.round_part(self, UiArt.RING, c, r, Color(UiStyle.BRONZE_HI if done else col, 0.95 if done else 0.75))
 			if it.kind == "trial":
 				MatchArt.glyph(self, MatchArt.Glyph.TRIAL, c, r * 0.54, col)
@@ -630,10 +790,53 @@ class Step extends Button:
 		elif it.medal != "":
 			MatchArt.medal(self, it.medal, foot, 1.45 * _u, 1.0, int(it.get("level", -1)))
 		elif done:
-			draw_circle(foot, 1.2 * _u, Color(0.05, 0.055, 0.065), true, -1.0, true)
+			UiArt.round_part(self, UiArt.DISC, foot, 1.3 * _u, Color(0.6, 0.6, 0.62))
 			UiArt.glyph(self, UiStyle.Glyph.CHECK, foot, 1.0 * _u, UiStyle.VERDIGRIS.lightened(0.3))
 		var stamps: Array = it.get("marks", [])
-		for i in stamps.size():
-			MarkStamps.stamp(self, stamps[i].done, c + Vector2((i - 1) * 2.05 * _u, -r - 0.9 * _u + absf(i - 1) * 0.55 * _u), 0.92 * _u, 1.0, UiStyle.INK, true)
+		if not stamps.is_empty() and (chosen_now or here or MarkStamps.done_count(stamps) > 0):       # on a dark plate: gates and houses stand behind it
+			var y := -r - 1.25 * _u
+			UiArt.shade(self, Rect2(c.x - 2.6 * _u, c.y + y - 0.55 * _u, 5.2 * _u, 1.1 * _u), 0.92, 0.85 * _u)
+			for i in stamps.size():
+				MarkStamps.stamp(self, stamps[i].done, c + Vector2((i - 1) * 2.05 * _u, y), 0.92 * _u, 1.0, UiStyle.INK, true)
 		if has_focus(true):
-			draw_arc(c, r + 1.35 * _u, 0, TAU, 48, Color(UiStyle.INK, 0.95), 0.28 * _u, true)
+			ring(c, r + 1.35 * _u, Color(UiStyle.INK, 0.95))
+		if _room > 0.0:
+			_draw_name(c + Vector2(0, (3.9 + 2.9) * _u))
+
+	func ring(c: Vector2, r: float, col: Color) -> void:
+		UiArt.round_part(self, UiArt.RING, c, r, col)
+
+	## Its name under it, all of them on one height, word under word.
+	func _draw_name(at: Vector2) -> void:
+		var f := UiStyle.display_font(true, 0)
+		var fs := name_size()
+		var words := String(it.title).to_upper()
+		var pos := Vector2(at.x - _room * 0.5, at.y + f.get_ascent(fs))
+		var col := UiStyle.INK if chosen_now or here else (UiStyle.INK_DIM if it.state != "locked" else Color(UiStyle.INK_DIM, 0.62))
+		draw_multiline_string_outline(f, pos, words, HORIZONTAL_ALIGNMENT_CENTER, _room, fs, 3, maxi(3, fs / 4), Color(0.05, 0.055, 0.068, 0.85))
+		draw_multiline_string(f, pos, words, HORIZONTAL_ALIGNMENT_CENTER, _room, fs, 3, col)
+
+	## As large as the longest word allows.
+	func name_size() -> int:
+		var f := UiStyle.display_font(true, 0)
+		var fs := UiStyle.name_px(UiStyle.T_CAPTION, _text_u)
+		return mini(fs, floori(fs * (_room - 2.0) / WayPage.word_width(f, it.title, fs)))
+
+
+## A stone dial with one of MatchArt's glyphs.
+class Dial extends Control:
+	var g := 0
+	var col := UiStyle.INK
+
+	func _init(id: int, c: Color, d: float) -> void:
+		g = id
+		col = c
+		custom_minimum_size = Vector2(d, d)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := minf(size.x, size.y) * 0.48
+		UiArt.round_part(self, UiArt.DISC, size * 0.5, r, Color.WHITE)
+		UiArt.round_part(self, UiArt.RING, size * 0.5, r, Color(col, 0.75))
+		MatchArt.glyph(self, g, size * 0.5, r * 0.52, col)
