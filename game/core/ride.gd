@@ -177,7 +177,7 @@ static func _pour(w: CombatWorld, a: ActorState, inst: ActionInst, d: Dictionary
 
 
 static func _over_water(w: CombatWorld, a: ActorState) -> bool:
-	return a.in_water or w.puddle_at(a.pos) != null
+	return a.in_water or a.surface == "ice" or w.puddle_at(a.pos) != null
 
 
 static func _leave_water(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
