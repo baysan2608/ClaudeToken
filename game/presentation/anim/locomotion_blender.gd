@@ -23,6 +23,14 @@ const WAY_RATE: Array[float] = [3.0, 2.05, 3.3, 2.05]     # cycles/s at most: tw
 const WAY_START: Array[Array] = [[0.68, 0.18], [0.60, 0.10], [0.58, 0.58], [0.56, 0.06]]      # the foot on the side he goes to is about to leave the floor (left, right)
 const WAY_FADE := 0.25          # s from one way into the next
 
+## What the weight does when the speed changes faster than legs can (tools/blender/clips_moves.py); lies over the gaits for a moment.
+enum A { START, STOP, CUT, TURN_L, TURN_R, COUNT }
+const ACTS: Array[String] = ["start", "stop", "cut", "turn_l", "turn_r"]
+const ACT_SWAP := 0.10          # s from a stop into the turn back
+const ACT_IN: Array[float] = [0.06, 0.10, 0.10, 0.07, 0.07]      # s
+const ACT_OUT: Array[float] = [0.22, 0.24, 0.18, 0.16, 0.16]
+const ACT_W: Array[float] = [0.80, 0.90, 0.90, 0.75, 0.75]
+
 const WEIGHT_RATE := 13.0       # 1/s, how fast clip weights follow their targets
 const MOVE_START := 0.12        # m/s: below this the stance is shown alone
 const MOVE_FULL := 0.70         # m/s: above this the gait is fully in
@@ -47,6 +55,15 @@ var way := -1                           # an element, or -1: the steps everybody
 var _way_w := PackedFloat32Array([1.0, 0.0, 0.0, 0.0, 0.0])      # the shared steps, then one for each element; together 1
 var _way_anims: Array[Animation] = []   # [element * 4 + gait]
 
+var act := -1                           # ACTS, or -1
+var act_t := 0.0
+var act_k := 1.0                        # how much of it: a short walk needs less than a run
+var act_w := 0.0                        # its share of the pose now
+var _act_anims: Array[Animation] = []   # [element * A.COUNT + act]
+var _act_anim: Animation = null
+var _act_was: Animation = null          # the stop he turns back out of ...
+var _act_swap := 1.0                    # ... and how far he is out of it
+
 
 func _init() -> void:
 	w.resize(C.COUNT)
@@ -70,6 +87,51 @@ func bind(ap: AnimationPlayer, sampler: AnimClipSampler) -> void:
 		if _way_anims[i] != null:
 			sampler.prepare(_way_anims[i])
 
+	_act_anims.resize(4 * A.COUNT)
+	for i in _act_anims.size():
+		var id := "%s_%s" % [ACTS[i % A.COUNT], WAYS[i / A.COUNT]]
+		_act_anims[i] = ap.get_animation(id) if ap.has_animation(id) else null
+		if _act_anims[i] != null:
+			sampler.prepare(_act_anims[i])
+
+
+## Begins one of ACTS in the manner of an element. A stop that becomes a turn goes on from the same picture.
+func play_act(a: int, element: int, k: float = 1.0) -> void:
+	var an := _act_anims[element * A.COUNT + a] if element * A.COUNT + a < _act_anims.size() else null
+	if an == null:
+		return
+	if act == A.STOP and a == A.CUT:
+		_act_was = _act_anim
+		_act_swap = 0.0
+		if act_w > 0.6:
+			phase = 0.06                    # the right foot is the next to go, in the clip and in the run after it
+	else:
+		act_t = 0.0
+		_act_was = null
+		_act_swap = 1.0
+	act = a
+	act_k = k
+	_act_anim = an
+
+
+## Something else takes the body.
+func drop_act() -> void:
+	if act >= 0:
+		act_t = maxf(act_t, _act_anim.length - ACT_OUT[act] * act_w / maxf(ACT_W[act] * act_k, 0.01))
+
+
+func _tick_act(dt: float) -> void:
+	if act < 0:
+		return
+	act_t += dt
+	_act_swap = minf(_act_swap + dt / ACT_SWAP, 1.0)
+	var full := ACT_W[act] * act_k
+	var want := full * smoothstep(0.0, ACT_OUT[act], _act_anim.length - act_t)
+	act_w = minf(act_w + dt / ACT_IN[act] * (0.6 if act_t < 0.04 and act != A.START else 1.0), want) if want > act_w else maxf(want, act_w - dt / 0.08)
+	if act_t >= _act_anim.length:
+		act = -1
+		act_w = 0.0
+
 
 static func _gait_of(i: int) -> int:
 	return C.WALK if i == 0 else C.STRAFE_L + i - 1
@@ -87,6 +149,8 @@ func reset(stance: int = C.IDLE) -> void:
 	_way_w[way + 1] = 1.0
 	gait_w = 0.0
 	speed = 0.0
+	act = -1
+	act_w = 0.0
 
 
 ## Target weights for a ground velocity in the fighter's frame (x = toward the character's right,
@@ -120,6 +184,7 @@ static func target_weights(vel: Vector2, stance: int, out: PackedFloat32Array) -
 
 func update(dt: float, vel: Vector2, stance: int) -> void:
 	speed = vel.length()
+	_tick_act(dt)
 	if _way_w[way + 1] < 1.0:
 		if gait_w < 0.04:
 			_way_w.fill(0.0)
@@ -151,7 +216,7 @@ func update(dt: float, vel: Vector2, stance: int) -> void:
 	if gait_w > 1e-3:
 		var rate_max := lerpf(RATE_MAX, WAY_RATE[way], _way_w[way + 1]) if way >= 0 else RATE_MAX
 		cycle_rate = clampf(speed * gait_w / (stride * stride_k), RATE_MIN, rate_max)
-		phase = fposmod(phase + cycle_rate * dt, 1.0)
+		phase = fposmod(phase + cycle_rate * dt * (1.0 - act_w if act == A.STOP or act == A.CUT and act_t < 0.13 else 1.0), 1.0)      # (the legs under a braking step wait)
 	else:
 		cycle_rate = 0.0
 
@@ -175,18 +240,24 @@ func clip_time(c: int) -> float:
 ## upper-body action). min_w drops small contributions (a higher floor is the reduced detail level).
 func sample(sampler: AnimClipSampler, gaits_only: bool, min_w: float, mask_from: int = 0) -> void:
 	sampler.begin()
+	var over := 0.0 if gaits_only else act_w
 	for c in range(FIRST_GAIT if gaits_only else 0, C.COUNT):
 		if w[c] > min_w and _len[c] > 0.0:
 			var k := _way_slot(c)
 			if k < 0 or _way_w[0] >= 1.0:
-				sampler.add(_anims[c], clip_time(c), w[c], mask_from)
+				sampler.add(_anims[c], clip_time(c), w[c] * (1.0 - over), mask_from)
 				continue
 			for i in 5:
 				var x := w[c] * _way_w[i]
 				if x <= min_w and _way_w[i] < 1.0:
 					continue
 				var an := _anims[c] if i == 0 or _way_anims[i * 4 - 4 + k] == null else _way_anims[i * 4 - 4 + k]
-				sampler.add(an, phase * an.length, x, mask_from)
+				sampler.add(an, phase * an.length, x * (1.0 - over), mask_from)
+	if over > 0.0 and sampler.total > 0.0:
+		var share := over * sampler.total / (1.0 - over)
+		sampler.add(_act_anim, minf(act_t, _act_anim.length), share * _act_swap, mask_from)
+		if _act_swap < 1.0:
+			sampler.add(_act_was, minf(act_t, _act_was.length), share * (1.0 - _act_swap), mask_from)
 	sampler.finish(mask_from)
 
 

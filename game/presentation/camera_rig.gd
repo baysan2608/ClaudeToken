@@ -45,6 +45,12 @@ const OUTWARD: Array[Vector3] = [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0,
 const WALL_BOOM := 3.55            # m the boom keeps where one of them stands in its way
 const WALL_OUT := 3.2              # m: never further beyond the inner face
 const WALL_WIDE := 5.0             # degrees the lens opens on that shorter boom, so that the player stays whole in the picture
+const COMES_AT := Vector2(1.5, 4.0)   # m/s towards the lens: from here on, and all of it, the lens makes room for the player's legs ...
+const FAR_WIDE := 4.0             # degrees more with the rival far across the court, high up in the picture
+const FOE_AT := 0.80               # of the way up: so high may a rival's chest be meanwhile. The lens does not open for it: the rival keeps their size
+const COMES_LAG := 0.10            # share of its lag the pivot makes up in a tick
+const FEET_AT := 0.95              # of the way down from the middle: there the soles stand
+const COMES_RATE := 7.0            # ... so quickly
 const WALL_PAD := 0.12             # m of air, as before every solid
 const SINK := 0.2                  # s until a side is down, and until it stands again
 const RISE := 0.35
@@ -173,6 +179,8 @@ var _fov := FOV_NEAR
 var _mend := Vector2.ZERO      # rad: turned (right, up) to keep both in the picture with a wall behind the player
 var _short := 0.0              # 0..1: how far walls have shortened the boom
 var _walled := 0.0             # 0..1: how far a side of the court has shortened the boom to WALL_BOOM
+var _far := 0.0                # 0..1: how far away the rival is, from 9 m on
+var _coming := 0.0             # 0..1: the player runs towards the lens and gains on it
 var _down := 0.0               # 0..1: the player has been knocked over
 var _falling := false
 var _fall := Vector3.ZERO      # flat direction from their feet to their head
@@ -685,6 +693,9 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	var kh := 1.0 - exp(-(13.0 + 17.0 * _short) * dt)      # close up a lag of a hand's width is a lot
 	_pivot.x = lerpf(_pivot.x, want_pivot.x, kh)
 	_pivot.z = lerpf(_pivot.z, want_pivot.z, kh)
+	if _coming > 0.0:      # what it is behind towards the lens brings the player nearer to it, and the legs out of the picture
+		var back := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		_pivot += back * maxf(back.dot(want_pivot - _pivot), 0.0) * _coming * COMES_LAG * minf(1.0, dt * 60.0)
 	_pivot.y = lerpf(_pivot.y, want_pivot.y, 1.0 - exp(-8.0 * dt))
 	if arena != null:
 		_pivot = arena.push_out(_pivot, RADIUS + 0.04)     # the lag must not cut through a corner
@@ -697,6 +708,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	if target_pos != null:
 		sep = Vector2((target_pos as Vector3).x - player_pos.x, (target_pos as Vector3).z - player_pos.z).length()
 	_near = lerpf(_near, clampf((9.0 - sep) / 4.0, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
+	_far = lerpf(_far, clampf((sep - 9.0) / 5.0, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	_close = lerpf(_close, clampf((4.5 - sep) / 2.5, 0.0, 1.0) if target_pos != null else 0.0, 1.0 - exp(-3.0 * dt))
 	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
 	# Nose to nose: a step back and a wider lens, or a sidestep takes the rival out of the picture.
@@ -706,6 +718,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
 	# A wall behind the player: a wider lens, so the rival stays in the picture above them. Opens as fast as the boom shortens.
 	_walled = lerpf(_walled, _wall_share(want_dist), 1.0 - exp(-6.0 * dt))
+	_coming = lerpf(_coming, smoothstep(COMES_AT.x, COMES_AT.y, _vel.dot(Vector3(-sin(yaw), 0.0, -cos(yaw)))), 1.0 - exp(-(COMES_RATE if _down == 0.0 else 3.0) * dt))
 	_short = lerpf(_short, 1.0 - _boom_share(), 1.0 - exp(-(9.0 if 1.0 - _boom_share() > _short else 3.0) * dt))
 	_fov = lerpf(_fov, want_fov, 1.0 - exp(-4.0 * dt))
 	_sink_sides(dt, want_dist)
@@ -1579,11 +1592,11 @@ func _missing() -> Vector2:
 	var whole := _whole()
 	if whole > 0.01 and _last_player.x != INF:      # there is room to see the player from head to foot
 		var q := inv * (_last_player + Vector3(0, 0.03, 0))
-		var feet := atan2(q.y, maxf(-q.z, 0.2)) + half_v * 0.985
+		var feet := atan2(q.y, maxf(-q.z, 0.2)) + half_v * FEET_AT
 		var down := maxf(feet, -0.2) * whole
 		if _last_foe.x != INF:      # ... but a rival far across the court does not leave the picture for the player's shoes
 			var f := inv * (_last_foe + Vector3(0, 1.1, 0))
-			down = maxf(down, minf(0.0, atan2(f.y, maxf(-f.z, 0.2)) - half_v * 0.63))
+			down = maxf(down, minf(0.0, atan2(f.y, maxf(-f.z, 0.2)) - half_v * lerpf(0.63, FOE_AT, _coming)))
 		if feet < 0.0:
 			turn.y = minf(turn.y, down)
 	if _down > 0.0 and _last_player.x != INF:
@@ -1600,11 +1613,16 @@ func _missing() -> Vector2:
 
 ## The lens with what a wall behind the player adds to it.
 func _lens() -> float:
-	return _fov + (SHORT_WIDE + FALL_WIDE * _down) * _short + WALL_WIDE * maxf(_walled, 1.1 * _whole())
+	return _fov + (SHORT_WIDE + FALL_WIDE * _down) * _short + WALL_WIDE * maxf(_walled, 1.1 * _over()) + FAR_WIDE * _walled * _far
 
 
-## 0..1: how much the lens has to turn down to show the player from head to foot, with a side of the court in its way or looking over a kiln.
+## 0..1: how much the lens has to turn down to show the player from head to foot: with a side of the court in its way, looking over a kiln, or with
+## the player running at it.
 func _whole() -> float:
+	return maxf(_over(), _coming * _boom_share())
+
+
+func _over() -> float:
 	return maxf(_walled, smoothstep(0.2, 0.35, _lift) * _boom_share())
 
 

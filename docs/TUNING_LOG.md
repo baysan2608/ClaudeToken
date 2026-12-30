@@ -382,6 +382,7 @@ Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `do
 | PE6 | "Drops a minute" counted the court's steps | flow.gd leaves them out | hero 1, Mason 0, Vane 3, Ember 5, Tide 6, Warden 9 a minute; most sink by about 10 cm in 0.4 s, just over the line |
 | PE7 | A face in the entrance was 90 px high and Vane, Tide looked 55 degrees past the lens | the last 0.6 s of the portrait and of a win (from 1.5 s on) go in to the face: 1.85 m, 25 degrees, never more than 32 degrees off the way the face looks; the whole figure at most 40 degrees off the line to the player (was 54) | head and shoulders 49 to 51 % of the height, eyes 30 to 34 % from the top, in all ten shots; `game/dev/close_stills.gd` |
 | PE8 | A winner went on turning after the lens as it moved | the feet stand once turned to where the lens was; head and eyes follow it | Vane 31 degrees off instead of 62 |
+| PE9 | A fighter went from rest to a run, and back, with nothing of it in the body but a lean; turning back in a run was a walk the other way | 20 clips of their own, five for each element (`clips_moves.py`): start (weight first, then the foot), stop (one braking step, the trunk swings after), cut (plant, sink, push off), turn left and right (head and shoulders first). They lie over the gaits for 0.4 to 0.7 s and begin in the tick in which the rules change the speed | chest at least 1 cm ahead of the body within three ticks of the stick, all four; planted soles 99.95 %; `persona_moves_side.jpg` |
 
 ## Ground, stones in the hand, wind
 

@@ -419,3 +419,56 @@ func test_each_element_has_steps_of_its_own() -> void:
 
 func _hips_height() -> float:
 	return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HIPS])).origin.y - fv.rig.floor_y
+
+
+## Setting off, braking, turning back and turning on the spot are seen at once and leave nothing behind.
+func test_the_weight_goes_first() -> void:
+	const A := LocomotionBlender.A
+	for e in 4:
+		AnimRigSettings.set_all(true)
+		AnimRigSettings.force_lod = 0
+		var st := AnimTestStage.new()
+		root.add_child(st)
+		var p := st.h.actor("P", Vector3(0, 0, 8), 0, {}, e)
+		var o := st.h.actor("O", Vector3(0, 0, -10), 1, {}, Sim.Element.FIRE)
+		var fv := st.add(p)
+		st.add(o)
+		var who: String = Sim.ELEMENT_NAMES[e]
+		var ahead := func() -> float: return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.CHEST])).origin.z - fv.global_position.z
+		st.run(30)
+		st.reset_stats()
+		var z: float = ahead.call()
+		st.h.it(p).move = Vector3(0, 0, -1)
+		st.run(3)
+		check(fv.rig.loco.act == A.START and ahead.call() < z - 0.01, "%s: the weight is going three ticks after the stick (%.0f mm, act %d)" % [who, (z - ahead.call()) * 1000.0, fv.rig.loco.act])
+		st.run(40)
+		check(fv.rig.loco.act < 0 and fv.rig.loco.act_w == 0.0, "%s: setting off is over in the run" % who)
+		st.h.it(p).move = Vector3.ZERO
+		st.run(3)
+		check(fv.rig.loco.act == A.STOP, "%s: a braking step out of a run (act %d)" % [who, fv.rig.loco.act])
+		st.run(60)
+		check(fv.rig.loco.act < 0, "%s: and back in the stance" % who)
+		st.h.it(p).move = Vector3(0, 0, -1)
+		st.run(30)
+		st.h.it(p).move = Vector3(0, 0, 1)
+		var cut := false
+		for i in 14:
+			st.run(1)
+			cut = cut or fv.rig.loco.act == A.CUT
+		check(cut, "%s: plants and pushes off to turn back" % who)
+		st.run(8)
+		st.h.it(p).move = Vector3.ZERO
+		st.run(80)
+		o.pos = p.pos + p.forward() * -6.0
+		st.run(4)
+		check(fv.rig.loco.act >= A.TURN_L, "%s: head and shoulders first when he turns round (act %d)" % [who, fv.rig.loco.act])
+		check(rad_to_deg(st.max_pop) < 36.0, "%s: no pop (%.1f deg, %s)" % [who, rad_to_deg(st.max_pop), st.pop_what])
+		check(st.min_sole > -0.02 and st.bad == 0, "%s: soles above the floor (%.1f mm)" % [who, st.min_sole * 1000.0])
+		note("%s: worst joint step %.1f deg (%s)" % [who, rad_to_deg(st.max_pop), st.pop_what])
+		st.h.press(p, "attack")
+		st.run(12)
+		check(fv.rig.loco.act < 0, "%s: a strike takes the body at once" % who)
+		st.h.release(p, "attack")
+		st.run(60)
+		AnimRigSettings.force_lod = -1
+		st.free()
