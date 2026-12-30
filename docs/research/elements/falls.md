@@ -1,11 +1,11 @@
 # Falls
 
-**Order 3, after `persona`.** A body that is struck behaves like a body: it folds round the blow, arms and head come after, heel, hip and shoulder reach the floor one
+**Order 3, beside `portrait`** (which rebuilds fighter.glb: so no new clips here, no Blender). A body that is struck behaves like a body: it folds round the blow, arms and head come after, heel, hip and shoulder reach the floor one
 after another, it slides on wet paving and comes to rest against a kerb, and no two falls are alike. Today every fall is one of two clips, turned to the blow.
 
 ## Files
 
-MAY CHANGE: game/presentation/anim/* (new `body_fall.gd`), fighter_view.gd, hit_reactor.gd, stance_reaction.gd, fall_room.gd; clips of falling and getting up in tools/blender/*; game/tests/anim/*;
+MAY CHANGE: game/presentation/anim/* (new `body_fall.gd`), fighter_view.gd, hit_reactor.gd, stance_reaction.gd, fall_room.gd; game/tests/anim/*;
 docs/ANIMATION*.md; rows FA1, FA2 ... in docs/TUNING_LOG.md. For sounds and dust of what touches the floor: single lines in fx_director.gd that react to a new signal.
 MAY NOT CHANGE: game/core, combat, actors. The rules keep the capsule, its way and its times (1.1 s on the floor, then the rise); the picture lives inside them.
 

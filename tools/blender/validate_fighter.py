@@ -37,7 +37,8 @@ SKATE_LIMIT_CM = 1.5
 DRAGGED = {"hit_heavy", "stagger", "knockdown", "knockdown_fwd", "getup_fwd", "victory", "defeat",
            "earth_kick", "water_sweep", "fire_kick", "air_kick", "fire_cross", "air_palm",      # turn on the ball of the standing foot
            "evade_l", "evade_r", "evade_back", "evade_fwd",                                     # authored against the ground they cover
-           "victory_player", "victory_tide", "victory_ember", "victory_vane", "victory_warden"}
+           "victory_player", "victory_tide", "victory_ember", "victory_vane", "victory_warden",
+           *(f"{c}_{e}" for c in ("start", "stop", "cut", "turn_l", "turn_r") for e in ("earth", "water", "fire", "air"))}      # lie over the gaits, the soles are held by the rig
 
 SHEET_POSES = [
     ("rest", None), ("idle", 0), ("stance_earth", 0), ("stance_water", 0), ("stance_fire", 0), ("stance_air", 0),

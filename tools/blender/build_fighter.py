@@ -147,6 +147,7 @@ SPEC_ORDER = [
     "guard_mason", "guard_tide", "guard_ember", "guard_vane", "guard_warden",
     "earth_stride", "ride_earth", "ride_water", "ride_fire", "ride_air", "wall_send", "hearth_draw",
     *(f"{c}_{e}" for e in ("earth", "water", "fire", "air") for c in ("strafe_l", "strafe_r", "walk", "walk_back")),
+    *(f"{c}_{e}" for e in ("earth", "water", "fire", "air") for c in ("start", "stop", "cut", "turn_l", "turn_r")),
 ]
 
 

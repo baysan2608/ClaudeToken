@@ -1,4 +1,4 @@
-"""Metal, cloth, foliage and utility textures for the Quarter Court."""
+"""Metal, cloth and utility textures for the Quarter Court."""
 import numpy as np
 from PIL import Image, ImageDraw
 from texlib import *
@@ -157,11 +157,12 @@ def glyph_lines(kind):
 
 
 def cloth():
-    """Cloth atlas, 1024: four 256 x 768 banners (earth, water, fire, air) over plain and striped awning canvas."""
+    """Cloth atlas, 1024: four 256 x 768 banners (earth, water, fire, air) over plain and striped awning canvas. Each banner has hung for another
+    number of years (together they keep 0.60 to 0.70 of the colour of new cloth, with what env_cloth adds): bleached from the top, creased where it was folded in the chest, thin and stained at the hem. env_cloth adds a little more age by place."""
     k = 2
     W, H = 1024 * k, 1024 * k
     r = rng(1700)
-    ground = {"earth": "8C3B2A", "water": "34436A", "fire": "8C3B2A", "air": "34436A"}
+    ground = {"earth": "7E3324", "water": "273562", "fire": "7E3324", "air": "273562"}
     canvas, ochre = srgb("D8CDB4"), srgb("B88A4C")
     im = Image.new("RGB", (W, H), tuple(int(c * 255) for c in canvas))
     dr = ImageDraw.Draw(im)
@@ -192,85 +193,30 @@ def cloth():
     y0 = bh
     for j in range(8):   # awning stripes, bottom quarter
         if j % 2:
-            dr.rectangle([j * 128 * k, y0, (j + 1) * 128 * k - 1, H], fill=rgb("9A5A3C" if j < 4 else "46506A"))
+            dr.rectangle([j * 128 * k, y0, (j + 1) * 128 * k - 1, H], fill=rgb("A0745C" if j < 4 else "707680"))
     a = to_lin(np.asarray(im, float) / 255.0)
     n = W
     warp_ = spectral(n, 1710, 0.2, 300, 1000, aniso=(1.0, 0.15)); weft = spectral(n, 1712, 0.2, 300, 1000, aniso=(0.15, 1.0))
-    weave = 0.5 * (warp_ + weft)
-    fold = spectral(n, 1714, 2.2, 1, 20, aniso=(1.0, 3.0))
-    fade = spectral(n, 1716, 2.0, 1, 40)
-    a = a * (0.72 + 0.56 * weave)[..., None] * (0.86 + 0.28 * fold)[..., None]
-    a = lerp(a, a.mean(-1, keepdims=True) * np.array([1.1, 1.02, 0.88]), (0.10 + 0.25 * smooth(0.5, 0.8, fade))[..., None])
-    yy = np.arange(H)[:, None] / k
-    hem = smooth(640, 768, yy) * (yy < 768)
-    a *= (1 - 0.28 * hem * (0.4 + fade))[..., None]
+    weave = 0.5 * (warp_ + weft); fade = spectral(n, 1716, 2.0, 1, 40); fold = spectral(n, 1714, 2.2, 1, 20, aniso=(1.0, 3.0))
+    yy, xx = (np.arange(H)[:, None] + 0.5) / k, (np.arange(W)[None] + 0.5) / k; hung = yy < 768; u = (xx / 256) % 1; v = np.minimum(yy / 768, 1)
+    lum = lambda q: (q * [0.30, 0.59, 0.11]).sum(-1, keepdims=True)
+    a = np.where(hung[..., None], lerp(lum(a), a, np.where((xx // 256) % 2 < 1, 0.88, 0.80)[..., None]), lerp(lum(a), a, 0.66))      # dyes from plants, never quite even
+    age, folds, crease = np.zeros((1, W)), np.zeros((H, W)), np.zeros((H, W))
+    for i, (years, seed) in enumerate(((0.72, 1), (0.92, 2), (0.50, 3), (0.70, 4))):
+        q = rng(1730 + seed); at = (xx >= i * 256) & (xx < (i + 1) * 256); age = np.where(at, years, age); m = u - 0.5
+        for c in range(5):      # folds run down from the rod, spread and lose themselves; the light side of each beside its dark side
+            x0, d, w = q.uniform(-0.42, 0.42), q.uniform(-0.10, 0.10), q.uniform(0.035, 0.075); e = (m - x0 - d * v - 0.02 * np.sin(v * q.uniform(4, 9) + c)) / (w * (0.7 + 0.8 * v)); folds += at * q.uniform(0.5, 1.0) * (-e * np.exp(-e * e)) * (0.35 + 0.65 * np.sin(np.pi * np.clip(v * q.uniform(0.7, 1.1) + 0.12, 0, 1)))
+        for y in (0.27, 0.51, 0.76):      # laid in thirds in the chest for years
+            e = (v - y - 0.004 * np.sin(u * 9 + i)) / 0.0035; crease += at * (0.6 * np.exp(-e * e) - 0.5 * np.exp(-((e - 1.6) / 1.2) ** 2)) * q.uniform(0.5, 1.0)
+    folds, crease = folds * hung, crease * hung
+    sun = np.where(hung, age * (0.52 * smooth(0.42, 0.0, v) + 0.06 + 0.18 * smooth(0.45, 0.8, fade)), 0.10 + 0.22 * smooth(0.5, 0.8, fade))
+    pale = np.where((hung & (a[..., 2] > a[..., 0]))[..., None], np.array([0.90, 1.0, 1.22]), np.array([1.10, 1.0, 0.88])); a = lerp(a, (lum(a) * 0.75 + 0.05) * pale, np.clip(sun, 0, 0.75)[..., None])      # bleached: indigo goes to a cold grey-blue, madder to a warm one
+    worn = hung * age * smooth(0.52, 0.80, spectral(n, 1718, 0.9, 30, 400) * 0.6 + 0.55 * weave); a = lerp(a, a * 0.55 + 0.45 * to_lin(srgb("8A7C68")), (0.40 * worn)[..., None])      # paint rubbed off the threads
+    ragged = 0.985 - 0.035 * age * spectral(n, 1720, 1.2, 8, 200, aniso=(0.05, 1.0))      # the hem has come undone: warp threads over the dark behind them
+    loose = hung * smooth(-0.004, 0.004, v - ragged); a = lerp(a, a * 0.32, (loose * (0.35 + 0.65 * (warp_ < 0.55)))[..., None])
+    hem = hung * smooth(0.80, 1.0, v); a *= (1 - (0.22 + 0.22 * age) * hem * (0.4 + fade))[..., None]      # splashed and dusty below
+    a *= ((0.74 + 0.52 * weave) * (0.88 + 0.24 * fold) * (1 + 0.62 * folds + 0.16 * crease))[..., None]
     save("cloth_albedo", to_srgb(down(a, 1024)), hq=True)
-
-
-def foliage():
-    """Leaf atlas, 1024 RGBA (cutout). Top: two round leaf masses for tree crowns, thinning towards a ragged rim. Bottom: a broad and a
-    narrow upright spray for shrubs. Inner leaves are painted first and darker, so each mass has depth of its own."""
-    k = 3
-    W = 1024 * k
-    r = rng(1900)
-    col = Image.new("RGB", (W, W), (74, 82, 52)); al = Image.new("L", (W, W), 0)
-    dc, da = ImageDraw.Draw(col), ImageDraw.Draw(al)
-    half = W // 2
-    greens = np.array([[104, 114, 68], [88, 102, 62], [122, 124, 78], [132, 118, 70]])
-
-    def leaf(q, x, y, a, L, w, f):
-        ax, ay = np.cos(a), np.sin(a)
-        u = np.linspace(0, 1, 7)
-        prof = np.sin(np.pi * u ** 0.8) * w
-        P = [(x + ax * L * i - ay * p, y + ay * L * i + ax * p) for i, p in zip(u, prof)] + [(x + ax * L * i + ay * p, y + ay * L * i - ax * p) for i, p in zip(u[::-1], prof[::-1])]
-        X, Y = [p[0] for p in P], [p[1] for p in P]
-        if min(X) < (q % 2) * half + 10 or max(X) > (q % 2 + 1) * half - 10 or min(Y) < (q // 2) * half + 10 or max(Y) > (q // 2 + 1) * half - 4:
-            return
-        c = greens[r.choice(4, p=[0.4, 0.35, 0.17, 0.08])] * f
-        dc.polygon(P, fill=tuple(int(np.clip(v, 0, 255)) for v in c)); da.polygon(P, fill=255)
-        dc.line([(x, y), (x + ax * L, y + ay * L)], fill=tuple(int(np.clip(v * 1.15, 0, 255)) for v in c), width=k)
-
-    for q in (0, 1):
-        ox, oy = (q % 2 + 0.5) * half, 0.5 * half
-        lob = [(r.uniform(0, 2 * np.pi), r.uniform(0.06, 0.13), n) for n in (2, 3, 5, 7)]      # wavy outline
-        todo = []
-        for i in range(620):
-            a = r.uniform(0, 2 * np.pi); t = np.sqrt(r.random())
-            rim = 0.36 * (1 + sum(m * np.cos(n * a + p) for p, m, n in lob))
-            if t > 0.80 and r.random() < 0.45:
-                continue
-            todo.append((t + r.normal(0, 0.12), a, t * rim * half))
-        for key, a, d in sorted(todo, key=lambda v: v[0] * 0.6 + r.random() * 0.8):
-            L = k * r.uniform(26, 44)
-            depth = np.clip(key * 0.6 + r.random() * 0.5, 0, 1)
-            leaf(q, ox + np.cos(a) * d, oy + np.sin(a) * d * 0.92, a + r.normal(0, 0.8), L, L * r.uniform(0.20, 0.30), 0.62 + 0.50 * depth)
-    for q in (2, 3):
-        ox, oy = (q % 2) * half + half / 2, half + half * 0.93
-        narrow = q == 3
-        leaves = []
-        for b in range(26 if not narrow else 30):
-            a = np.radians(r.uniform(-172, -8) if not narrow else r.uniform(-145, -35))
-            L = half * r.uniform(0.36, 0.84)
-            bend = r.normal(0, 0.45)
-            pts = [(ox + np.cos(a + bend * t) * L * t * 0.60, oy + np.sin(a + bend * t) * L * t) for t in np.linspace(0, 1, 22)]
-            dc.line(pts, fill=(86, 74, 50), width=3 * k); da.line(pts, fill=255, width=3 * k)
-            for t in range(3, 22):
-                for side in (-1, 1):
-                    if r.random() > 0.10:
-                        leaves.append((pts[t], a + bend * t / 21 + side * r.uniform(0.35, 1.1), t / 21))
-        r.shuffle(leaves)
-        for (x, y), a, t in leaves:
-            L = k * (r.uniform(22, 36) if not narrow else r.uniform(30, 54))
-            leaf(q, x, y, a, L, L * (0.27 if not narrow else 0.11), r.uniform(0.66, 1.12) * (0.70 + 0.42 * t))
-    c = np.asarray(col, float) / 255.0; a = np.asarray(al, float) / 255.0
-    c, a = down(c, 1024), down(a, 1024)
-    # bleed leaf colour outwards so mip-maps have no dark fringe
-    fill = np.zeros_like(c); wsum = np.zeros_like(a) + 1e-6
-    for s in (2, 6, 18, 54):
-        g = np.exp(-s / 8.0) + 1e-3
-        fill += np.stack([ndi.gaussian_filter(c[..., i] * a, s) for i in range(3)], -1) * g; wsum += ndi.gaussian_filter(a, s) * g
-    c = c * a[..., None] + (fill / wsum[..., None]) * (1 - a[..., None])
-    save("foliage", np.concatenate([c, a[..., None]], -1), hq=True)
 
 
 def wood():
