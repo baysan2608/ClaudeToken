@@ -62,7 +62,12 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 | storm | 3, after horizon and answer | Rain with depth that splashes on stone, heads and shoulders, gutters that run, clouds that light up from inside. | merged 30 December (`elements/pictures/ship_storm_rain.jpg`, `ship_storm_place.jpg`, `ship_storm_duel.mp4`): rain in three depths that slants with the gust one hears, grey sheets, crowns on stone, heads and shoulders, hollows that fill, gutters that run, lightning inside far clouds that lights wet stone, veiled hills, morning mist that people part, dew, moths and embers over the kilns. Weak: mist is thin at the far wall, moths and embers are easily missed from the camera of a fight, wet cloth and skin still look matte, the Warden stays hard to see in the rain. |
 | kilnscore | beside | A fight score of its own for the Kiln Yard: 112 BPM in 10/8, E phrygian, hammers, clay, bellows, a reed for the tune (`docs/AUDIO.md`, `elements/listen_kiln.m4a`). | merged 30 December: measured, independent review 7.3 before its fixes. Weak: nobody has listened to it; reed, clay and anvil need a human ear on a phone |
 | menus | 2, after mastery | Pages with pictures of the places, the fighter in the real court, the path as a way one has come, text sizes, room on the iPad, rivals who remember (`elements/menus.md`). | begun 30 December on `claude/fourfold-rules` |
-| quiet | 4, after horizon | One walks through the three courts alone and the four elements open what each place hides; gates lead from one to the next, a rival waits at their own business and can be challenged on the spot (`elements/quiet.md`). Point 6 of the owner's brief: exploration. | begun 30 December on `claude/fourfold-horizon` |
+| quiet | 4, after horizon | One walks through the three courts alone and the four elements open what each place hides; gates lead from one to the next, a rival waits at their own business and can be challenged on the spot. Point 6 of the owner's brief: exploration. | merged 30 December (*The Quiet Hour* in `docs/GAME_DESIGN.md`): twelve finds, gates, five rivals who wait, four sets of clothes; `--autoplay=show_quiet`, `show_quiet_cistern`, `show_quiet_kiln`, `show_challenge`. Weak: the thin line to the dark bowl and the ring in the pool are seen only by who looks for them, the seat looks plain, gates are flat from afar |
+| speed | beside | Nobody sees it; that is the point. | merged 30 December: the frame of a blow is lighter (p99 down 1 to 10 %), the mean did not move; numbers in `docs/PERF.md`. Goes on as `hitch` |
+| hitch | 5 | No stutter the first time something is seen: every pipeline of the new streams is compiled behind the cover, the dearest frames are spread, start and memory measured again. | begun 30 December on `claude/fourfold-gas-books` |
+| whirl | 5 | A cyclone takes up what it crosses: led over lava or a hearth it becomes a fire whirl, over water a waterspout; both can be thrown back, quenched and robbed. | begun 30 December on `claude/fourfold-water` |
+| shawl | 5 | Shoulder cloths that lie and hang, beards of strands, faces with form at night, people who are wet in the rain. | begun 30 December on `claude/fourfold-body` |
+| small | 5 | Jars, pots, tiles and lanterns rock, tip, burst and swing when something really hits them. | begun 30 December on `claude/fourfold-horizon` |
 
 ## Turned down, and why
 
@@ -83,7 +88,7 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 
 ## Later
 
-- Owner only: one session on a real A14 iPhone and one newer device. Show the old and the new water, fire and opened ground for 10 s each and note frame time, heat and whether the picture is right. The standalone samples in docs/research/elements/trials/engine can be put on the phone in the same session.
+- Owner only: one session on a real A14 iPhone and one newer device. Show the old and the new water, fire and opened ground for 10 s each and note frame time, heat and whether the picture is right.
 - After that test: live GPU water for newer chips, if one body stays at or under 1.5 ms and draws correctly on Metal; otherwise 1024 particles, otherwise never.
 - After that test: refraction without a copy of the screen (a small picture of the court bent instead) for A14 and older. It only pays if water, heat shimmer and air all stop reading the screen; the trial still looks harsh.
 - Owner only: the sound of the new moments by ear (wall grinding, stone on stone, rides, fire drawn from a kiln, water tearing).

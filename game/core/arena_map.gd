@@ -416,23 +416,37 @@ func segment_hit(a: Vector3, b: Vector3, radius: float = 0.0, floor_y: float = -
 static func _slab(o: Vector3, d: Vector3, mn: Vector3, mx: Vector3) -> float:
 	var tmin := 0.0
 	var tmax := 1.0
-	for i in 3:
-		var oi := o[i]
-		var di := d[i]
-		if absf(di) < 1e-9:
-			if oi < mn[i] or oi > mx[i]:
-				return -1.0
-		else:
-			var t1 := (mn[i] - oi) / di
-			var t2 := (mx[i] - oi) / di
-			if t1 > t2:
-				var tt := t1
-				t1 = t2
-				t2 = tt
-			tmin = maxf(tmin, t1)
-			tmax = minf(tmax, t2)
-			if tmin > tmax:
-				return -1.0
+	# (the three axes written out: this is asked some thirty times a frame)
+	if absf(d.x) < 1e-9:
+		if o.x < mn.x or o.x > mx.x:
+			return -1.0
+	else:
+		var t1 := (mn.x - o.x) / d.x
+		var t2 := (mx.x - o.x) / d.x
+		tmin = maxf(tmin, minf(t1, t2))
+		tmax = minf(tmax, maxf(t1, t2))
+		if tmin > tmax:
+			return -1.0
+	if absf(d.y) < 1e-9:
+		if o.y < mn.y or o.y > mx.y:
+			return -1.0
+	else:
+		var t1 := (mn.y - o.y) / d.y
+		var t2 := (mx.y - o.y) / d.y
+		tmin = maxf(tmin, minf(t1, t2))
+		tmax = minf(tmax, maxf(t1, t2))
+		if tmin > tmax:
+			return -1.0
+	if absf(d.z) < 1e-9:
+		if o.z < mn.z or o.z > mx.z:
+			return -1.0
+	else:
+		var t1 := (mn.z - o.z) / d.z
+		var t2 := (mx.z - o.z) / d.z
+		tmin = maxf(tmin, minf(t1, t2))
+		tmax = minf(tmax, maxf(t1, t2))
+		if tmin > tmax:
+			return -1.0
 	return tmin
 
 

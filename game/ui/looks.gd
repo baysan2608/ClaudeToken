@@ -2,7 +2,7 @@ class_name Looks
 extends RefCounted
 ## The player's clothes. Nothing is bought: a silver medal against a rival opens that set, gold gilds its wraps, and a
 ## cleared Gauntlet opens another; all five beaten on Expert opens one more. Any three marks shown to a rival (of the six in both meetings) open one that is
-## also worn another way (`cut`, LookCut), twenty marks the last. Only the tunic and the wraps change: collar, trim and sash take the element's
+## also worn another way (`cut`, LookCut), twenty marks the last. What the Quiet Hour hides opens a set for each court, and all twelve one with a mantle. Only the tunic and the wraps change: collar, trim and sash take the element's
 ## colour (FighterView.set_accent), which is how the element in hand is read. The save keeps the id (Progression.look); an unknown or locked id falls back to the court set.
 
 const DEFAULT := "court"
@@ -13,6 +13,7 @@ static var fresh_news := ""
 static var fresh := {}
 const EXPERT := "expert"            # `from` of the set for all five on Expert
 const MARKS := "marks:"             # `from`: with a rival's id behind it, or nothing: marks of anybody
+const FINDS := "finds:"             # `from`: with a court behind it, or nothing: all twelve
 const MARKS_ONE := 3
 const MARKS_ALL := 20
 ## `from`: the path item whose medal opens the set ("" = always open).
@@ -33,6 +34,11 @@ const SETS: Array[Dictionary] = [
 	{"id": "dawn", "name": "Dawn", "from": MARKS + "vane", "cut": ["shoulders", "legs"], "cloth_main": Color(1.0, 0.86, 0.56), "wraps": Color(0.34, 0.34, 0.39)},
 	{"id": "nightfall", "name": "Nightfall", "from": MARKS + "warden", "cut": ["shoulders", "bound"], "cloth_main": Color(0.124, 0.02, 0.235), "wraps": Color(0.60, 0.62, 0.72)},
 	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.62, 0.78, 0.42), "wraps": Color(0.86, 0.80, 0.66)},
+	# The banners on the walls of the Quarter Court; the tiles under the water of the Cistern; the copper red of the kilns; the hour itself.
+	{"id": "banner", "name": "Banner", "from": FINDS + "lab", "cloth_main": Color(0.205, 0.295, 0.735), "wraps": Color(0.88, 0.80, 0.64)},
+	{"id": "tile", "name": "Tile", "from": FINDS + "cistern", "cloth_main": Color(0.327, 0.662, 0.945), "wraps": Color(0.90, 0.88, 0.80)},
+	{"id": "copper", "name": "Copper red", "from": FINDS + "kiln", "cloth_main": Color(0.903, 0.243, 0.24), "wraps": Color(0.20, 0.17, 0.17)},
+	{"id": "vesper", "name": "Vesper", "from": FINDS, "cut": ["mantle"], "cloth_main": Color(0.423, 0.147, 0.465), "wraps": Color(0.80, 0.78, 0.84)},
 ]
 
 
@@ -58,11 +64,37 @@ static func unlocked(s: Dictionary, progress: Progression) -> bool:
 		return progress != null and progress.expert_wins() >= Rivals.ORDER.size()
 	if by_marks(s):
 		return progress != null and marks_of(s, progress) >= marks_for(s)
+	if by_finds(s):
+		return progress != null and finds_of(s, progress).x >= finds_of(s, progress).y
 	return progress != null and progress.medal(s.from) >= (1 if s.from == Gauntlet.ID else 2)
 
 
 static func by_marks(s: Dictionary) -> bool:
 	return String(s.from).begins_with(MARKS)
+
+
+static func by_finds(s: Dictionary) -> bool:
+	return String(s.from).begins_with(FINDS)
+
+
+## (found, there are) of what opens the set.
+static func finds_of(s: Dictionary, progress: Progression) -> Vector2i:
+	var court := String(s.from).trim_prefix(FINDS)
+	if court != "":
+		return Finds.count(court, progress.finds)
+	var n := Vector2i.ZERO
+	for c: String in Finds.LIST:
+		n += Finds.count(c, progress.finds)
+	return n
+
+
+## Sets that finds have opened.
+static func opened_by_finds(progress: Progression) -> Array[String]:
+	var out: Array[String] = []
+	for s in SETS:
+		if by_finds(s) and unlocked(s, progress):
+			out.append(s.id)
+	return out
 
 
 ## How many marks count for a set, and how many it takes.
@@ -102,7 +134,7 @@ static func dress(f: FighterView, s: Dictionary, progress: Progression) -> void:
 
 ## Gold against the rival gilds the set's wraps.
 static func gilded(s: Dictionary, progress: Progression) -> bool:
-	return not s.from in ["", Gauntlet.ID, EXPERT] and not by_marks(s) and progress != null and progress.medal(s.from) >= 3
+	return not s.from in ["", Gauntlet.ID, EXPERT] and not by_marks(s) and not by_finds(s) and progress != null and progress.medal(s.from) >= 3
 
 
 ## The set the player wears.
@@ -132,6 +164,9 @@ static func requirement(s: Dictionary) -> String:
 		return "Beat all five on Expert"
 	if s.from == MARKS:
 		return "Any %d marks" % MARKS_ALL
+	if by_finds(s):
+		var c := String(s.from).trim_prefix(FINDS)
+		return "All twelve finds" if c == "" else "Finds: %s" % QuietHour.PLACES[c].trim_prefix("The ")
 	if by_marks(s):
 		return "Any %d marks vs %s" % [MARKS_ONE, Rivals.get_def(String(s.from).trim_prefix(MARKS)).name]
 	return "Silver vs %s" % Rivals.get_def(String(s.from).trim_prefix("duel_")).name
@@ -142,11 +177,11 @@ static func status(s: Dictionary, progress: Progression) -> String:
 	if not unlocked(s, progress):
 		var have := 0
 		if progress != null:
-			have = progress.expert_wins() if s.from == EXPERT else (marks_of(s, progress) if by_marks(s) else 0)
+			have = progress.expert_wins() if s.from == EXPERT else (marks_of(s, progress) if by_marks(s) else (finds_of(s, progress).x if by_finds(s) else 0))
 		return requirement(s) + (" (%d so far)" % have if have > 0 else "")
 	if gilded(s, progress):
 		return "Gilded"
-	if by_marks(s):
+	if by_marks(s) or by_finds(s):
 		return worn_how(s)
 	if not s.from in ["", Gauntlet.ID, EXPERT]:
 		return "Gold: gilded wraps"
@@ -165,7 +200,7 @@ static func gift(progress: Progression) -> Dictionary:
 
 ## "Shoulder cloth, short sash": what a cut changes. Two colours: trousers and shoes are not of the jacket's.
 static func worn_how(s: Dictionary) -> String:
-	var words := (s.get("cut", []) as Array).map(func(c: String) -> String: return {"short": "short sash", "bound": "arm wraps like the sash", "shoulders": "shoulder cloth", "legs": "two colours"}[c])
+	var words := (s.get("cut", []) as Array).map(func(c: String) -> String: return {"short": "short sash", "bound": "arm wraps like the sash", "shoulders": "shoulder cloth", "legs": "two colours", "mantle": "a mantle"}[c])
 	var line := ", ".join(words)
 	return line.left(1).to_upper() + line.substr(1)
 

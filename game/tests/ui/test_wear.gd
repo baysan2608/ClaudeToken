@@ -93,14 +93,14 @@ func test_the_cuts() -> void:
 		check((body.mesh == plain) == cut.is_empty(), "%s: worn another way only if it says so" % s.id)
 		check(body.mesh.get_surface_count() == plain.get_surface_count(), "%s: no more draws" % s.id)
 		var n: int = tris.call(body.mesh)
-		check(n > before if "shoulders" in cut else (n < before if "short" in cut else n == before), "%s: %d triangles, %d before" % [s.id, n, before])
+		check(n > before if "shoulders" in cut or "mantle" in cut else (n < before if "short" in cut else n == before), "%s: %d triangles, %d before" % [s.id, n, before])
 		# What the swatch shows is there to be seen: jacket and wraps have cloth of a size on the body.
 		var cloth := {}
 		for i in body.mesh.get_surface_count():
 			for c: Color in body.mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]:
 				cloth[roundi(c.r * 255.0)] = int(cloth.get(roundi(c.r * 255.0), 0)) + 1
 		check(cloth.get(31, 0) > 1500 and cloth.get(95, 0) > 500, "%s: both colours of the swatch are worn (%s)" % [s.id, cloth])
-		check(n < before + 2600, "%s: no more than the cloth" % s.id)
+		check(n < before + 2600, "%s: no more than the cloth (%d more)" % [s.id, n - before])
 		for i in plain.get_surface_count():
 			check(body.mesh.surface_get_material(i) == plain.surface_get_material(i) and body.get_surface_override_material(i) != null, "%s: surface %d keeps its material" % [s.id, i])
 			var lods: Array = RenderingServer.mesh_get_surface(body.mesh.get_rid(), i).get("lods", [])

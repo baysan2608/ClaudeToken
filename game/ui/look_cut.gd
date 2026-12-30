@@ -6,10 +6,12 @@ extends RefCounted
 ##   short      the two ends of the sash are tucked in
 ##   bound      the forearms are wrapped in the cloth of the sash, which has the colour of the element; the shins keep the colour of the wraps
 ##   shoulders  a shoulder cloth in the colour of the wraps, cut like the Warden's
+##   mantle     a wide mantle over both shoulders and two panels at the hips, cut like the Mason's, in the colour of the wraps
 ##   legs       trousers, the cloth at the side and shoes in the colour of the wraps
 
 const BODY := "outfit_player_body"
 const CLOTH_FROM := "outfit_warden_body"
+const MANTLE_FROM := "outfit_mason_body"
 const PLAIN := &"look_plain"            # meta of the mesh instance: the mesh it came with
 const SLOT := {"accent": 63.0 / 255.0, "wraps": 95.0 / 255.0}      # COLOR.r of a vertex names its tint (FighterView.SLOTS)
 const CUSTOM := (7 << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
@@ -29,7 +31,7 @@ static func wear(f: FighterView, cut: Array) -> void:
 	if not cut.is_empty():
 		var key := ",".join(cut)
 		if not _made.has(key):
-			_made[key] = make(body, _mesh(f, CLOTH_FROM), cut)
+			_made[key] = make(body, _mesh(f, MANTLE_FROM if "mantle" in cut else CLOTH_FROM), cut)
 		want = _made[key]
 	if body.mesh != want:
 		body.mesh = want
@@ -68,6 +70,8 @@ static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> Arr
 				_dye(a, _parts(a, body.skin).filter(func(p: Dictionary) -> bool: return not p.bones.has("spine")), ["thigh.L", "thigh.R"], SLOT.wraps)
 			if "shoulders" in cut and other != null:
 				_add_cloth(a, lods, other)
+			if "mantle" in cut and other != null:
+				_add_cloth(a, lods, other, ["thigh.L", "thigh.R"])
 		var fmt := from.surface_get_format(i) & CUSTOM
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, fmt)
 		out.surface_set_material(i, from.surface_get_material(i))
@@ -145,7 +149,8 @@ static func _without(idx: PackedInt32Array, gone: Dictionary) -> PackedInt32Arra
 
 
 ## The largest piece of the other's surface of the same material, put on over the jacket.
-static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D) -> void:
+## `with`: and every piece that hangs on one of these bones.
+static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D, with: Array = []) -> void:
 	for i in other.mesh.get_surface_count():
 		if other.mesh.surface_get_material(i).resource_name != "outfit_a":
 			continue
@@ -154,6 +159,11 @@ static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D) -> voi
 		for p in _parts(b, other.skin):
 			if (p.at as Dictionary).size() > big.size():
 				big = p.at
+		if not with.is_empty():
+			big = big.duplicate()
+			for p in _parts(b, other.skin):
+				if (p.bones as Dictionary).keys().any(func(n: String) -> bool: return n in with):
+					big.merge(p.at)
 		var base := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var n := (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var put := {}                    # vertex there -> vertex here

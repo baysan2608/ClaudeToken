@@ -18,6 +18,8 @@ var _thick: float = 0.55
 var _rise: float = 0.0
 var _damage: float = 0.0
 var _stage: int = 0
+var _owes := false           # the dust of its foot
+var _opened := false         # the paving gave way for it
 var _pieces: bool = false                  # drawn from the pieces: it has been struck
 var _where := PackedVector4Array()
 var _turn := PackedVector4Array()
@@ -66,11 +68,16 @@ func set_rise(t01: float) -> void:
 		if _stage == 0 and _rise > 0.03:
 			_stage = 1
 			_break_ground()
+			_owes = true             # its dust comes with the next step: the slabs are work enough for one frame
+		elif _owes:
+			_owes = false
+			_foot_dust()
 		elif _stage == 1 and _rise > 0.45:
 			_stage = 2
 			_base_dust(0.8)
 	if _rise <= 0.001:
 		_stage = 0
+		_owes = false
 
 
 func set_damage(t01: float) -> void:
@@ -173,6 +180,7 @@ func reset() -> void:
 	_rise = 0.0
 	_damage = 0.0
 	_stage = 0
+	_owes = false
 	_use_pieces(false)
 	_apply()
 	visible = false
@@ -191,11 +199,17 @@ func _break_ground() -> void:
 	var f: VfxFields = fields()
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
+	_opened = f.breaks.trench(xf.origin, right, _width)
+
+
+func _foot_dust() -> void:
+	var f: VfxFields = fields()
+	var xf: Transform3D = _xf()
+	var right: Vector3 = xf.basis.x.normalized()
 	var fwd: Vector3 = xf.basis.z.normalized()
-	var opened: bool = f.breaks.trench(xf.origin, right, _width)
 	for k in 3:
 		var p: Vector3 = xf.origin + right * _width * (k - 1) * 0.33
-		if not opened:
+		if not _opened:
 			f.mark("crack", p, 0.62, 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.18)
 		f.chip_burst(VfxFields.CLOD, p + fwd * _thick * 0.4, Vector3.UP + fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
 		f.chip_burst(VfxFields.CLOD, p - fwd * _thick * 0.4, Vector3.UP - fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)

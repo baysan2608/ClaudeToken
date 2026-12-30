@@ -92,6 +92,7 @@ var _blows: Blows = null           # reads the fight for them
 var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
 var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
 var _marks_kept := true            # the save knows of all of them
+var quiet: QuietHour = null        # alone in a court
 var answers: Answers.Room = null   # the room of answers
 var defeat: Defeat = null          # what the lost rounds of this duel were lost to
 var _day_best := false             # the run of the day has gone better than any before
@@ -183,6 +184,11 @@ func _begin(g: Game) -> void:
 	_join_gauntlet(g)
 	_watch_marks(g)
 	answers = null
+	if quiet != null:
+		quiet.leave()
+	quiet = QuietHour.new(g.world, g.progress.finds) if QuietHour.is_id(g.scenario_id) and not attract else null
+	if quiet != null:
+		quiet.show_in(g)
 	if not Answers.is_id(g.scenario_id):
 		_back = ""
 	if duel != null:
@@ -252,6 +258,8 @@ func _gate(g: Game, f: InputFrame) -> void:
 		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
 		if Probe.on:
 			Probe.lap(&"stand-in player")
+	if quiet != null:
+		quiet.gate(g, f)
 	if answers != null:
 		g.intents[g.opponent.id] = answers.act()
 		return
@@ -393,6 +401,10 @@ func _end_epilogue(g: Game) -> void:
 	g.refresh_hud()
 
 
+func is_leaving() -> bool:
+	return _leaving
+
+
 ## Covers the picture, does `what` (load another activity) and uncovers it again. One change at a time.
 func change(g: Game, what: Callable) -> void:
 	if _leaving:
@@ -495,6 +507,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_lesson_tick(g, evs)
 	elif answers != null:
 		_answers_tick(g, evs)
+	elif quiet != null:
+		quiet.tick(g.player, evs, g.progress)
 	elif trial_wait > 0.0:
 		trial_wait = maxf(0.0, trial_wait - Sim.DT)
 		if trial_wait <= 0.0:
@@ -935,6 +949,8 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 				duel.next_id = ""
 			elif duel.next_id == "" and Gauntlet.is_open(g.progress):
 				duel.next_id = Gauntlet.door(g.progress)      # the path is walked: now all of them in one go
+			if not g.visit.is_empty():
+				duel.next_id = g.visit.from
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			var lost := g.opponent if duel.won() else g.player

@@ -142,6 +142,7 @@ var _time := 0.0
 var _low_a := 0.0
 var _nofocus_a := 0.0
 var _turn_t := 0.0             # 1 .. 0 after turning the rival's matter: the Focus it paid lights up
+var quiet := false             # the Quiet Hour: nothing to read, only the place
 var _gauge_a := 0.0            # the player's gauges as far as they are in, before easing
 var _rest_a := 0.0             # the rival's, the clock and the words: once the top of the screen is free
 var _balance_t := {}           # per actor id: s the balance bar still stands
@@ -224,13 +225,13 @@ func banner_visible() -> bool:
 
 
 func _own_words() -> bool:
-	return match_info.active or lesson_info.active
+	return quiet or match_info.active or lesson_info.active
 
 
 ## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says
 ## that it is done, or "Fight" and "Go" have the top of the screen.
 func bars_visible() -> bool:
-	return not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+	return not quiet and not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
 		and not (lesson_info.active and lesson_info.done)
 
 
@@ -354,6 +355,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	_time += dt
+	_lay_ok = false
 	_toast_t = maxf(0.0, _toast_t - dt)
 	_flash_t = maxf(0.0, _flash_t - dt)
 	_feed_t = maxf(0.0, _feed_t - dt)
@@ -389,8 +391,7 @@ func _process(dt: float) -> void:
 			low = maxf(low, toast_rect().end.y)
 		touch.ghost_top = low + 0.8 * _u if low > 0.0 else 0.0
 		touch.ghost_veiled = lesson_info.get("bare", false) or lesson_info.active and lesson_info.done      # the prologue is one button
-	_lay_ok = false
-	queue_redraw()
+	queue_redraw()                   # (_draw() uses the places worked out here, and ends them)
 
 
 ## The player strikes, guards or uses a technique, or an attack is on its way: no time for a card.
@@ -449,6 +450,11 @@ func _draw() -> void:
 	if _gauge_a <= 0.0 and _rest_a <= 0.0 and not bars_visible():
 		return
 	_layout()
+	_draw_all(p)
+	_lay_ok = false                  # whoever asks after this frame gets them worked out anew
+
+
+func _draw_all(p: ActorState) -> void:
 	var u := _u
 	var on := bars_visible()
 	if on and lesson_info.get("bare", false):       # the prologue: words and one button, no gauges to read

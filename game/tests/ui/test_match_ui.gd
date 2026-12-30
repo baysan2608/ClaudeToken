@@ -1001,6 +1001,28 @@ func test_continue_target() -> void:
 
 # --- about, settings, art ------------------------------------------------------------------------------------------------------------
 
+func test_how_it_runs_is_counted_by_court() -> void:
+	var r := RunReport.new("iPad13,18")
+	check(not r.worth_showing(), "nothing played, nothing to say")
+	for i in 590:
+		r.frame("kiln/night", 16.6)
+	for i in 8:
+		r.frame("kiln/night", 33.0)
+	for i in 2:
+		r.frame("kiln/night", 71.0)
+	for i in 30:
+		r.frame("lab/dusk", 16.6)
+	check(r.worth_showing() and is_equal_approx(r.under("kiln/night", 0.95), 17.0), "95 of 100 within %.1f ms" % r.under("kiln/night", 0.95))
+	check(is_equal_approx(r.under("kiln/night", 0.99), 33.5), "99 of 100 within %.1f ms" % r.under("kiln/night", 0.99))
+	r.step(1)
+	r.start = {"title": 1900, "ready": 7400}
+	var all := "\n".join(r.lines(1, 0.85, Vector2i(2360, 1640)))
+	check(all.contains("A14") and all.contains("2006 x 1394") and all.contains("title after 1.9 s"), "the device and the start: " + all)
+	check(all.contains("medium now; went to medium at 0:11"), "what the quality did: " + all)
+	check(all.contains("Kiln, night, 0:10 played: 59 pictures a second") and all.contains("longest 71 ms") and all.contains("10 late, 2 of them hitches"), "the court: " + all)
+	check(not all.contains("Quarter"), "half a second in a court says nothing yet")
+
+
 func test_about_page_opens_fast_and_holds_every_licence() -> void:
 	settings.reduced_motion = true
 	# The quickest of three fresh panels: what another program takes from one of them says nothing about the page.

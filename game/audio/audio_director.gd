@@ -358,8 +358,12 @@ var _outruns_mix := DisplayServer.get_name() == "headless"
 
 func _process(dt: float) -> void:
 	if _outruns_mix or not RenderingServer.render_loop_enabled:
+		if Probe.on:
+			Probe.lap(&"audio")
 		AudioServer.lock()
 		AudioServer.unlock()
+		if Probe.on:
+			Probe.lap(&"wait for mix")
 	var real_dt := minf(dt / maxf(Engine.time_scale, 0.1), 0.1)
 	var paused := get_tree().paused
 	if paused != _was_paused:
