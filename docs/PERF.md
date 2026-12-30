@@ -138,6 +138,12 @@ device held for a minute, and every step down, is remembered in `user://device.c
 These are estimates. Correct the table with the results of the checklist below. Only when the lowest tier still takes over 24 ms for
 12 s does the game go to an even 30 pictures a second, and only when the next court is loaded; the simulation stays at 60 steps.
 
+**The first numbers from a device come from the game itself.** Settings, About shows "How it runs on this device" (`game/launch/run_report.gd`) once something was
+played: device and chip, graphics, the size the court is drawn at, seconds to the title and to the first court, what the automatic quality did and when, memory, and
+for every court and light the pictures a second, the time 99 of 100 stayed within, the longest with its second, how many were late (over 25 ms) and hitches (over 50 ms).
+One screenshot after ten minutes of play is enough to correct the table above. It is counted in memory: nothing is written or sent. Picture of the page:
+`render_hud_screenshot.gd -- --take=play,report`.
+
 ## Window shapes
 
 Since iPadOS 26 a player can give the game's window any shape, and iPhones that fold have the camera on one side only.

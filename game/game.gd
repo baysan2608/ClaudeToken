@@ -38,6 +38,7 @@ var hud: Hud
 var coach: Coach              # null in captures and scripted launches
 var title: TitleScreen = null
 var perf := PerfMonitor.new()
+var report := RunReport.new()          # how it runs on this device: the page About shows it
 
 var world: CombatWorld
 var player: ActorState
@@ -296,6 +297,7 @@ func _launch() -> void:
 	perf.reset_window()
 	launch.mark("ready")
 	var m := launch.marks
+	report.start = m
 	print("[launch] title %d ms, shaders %d, files %d, court %d, playable %d (since the engine began; quality %d)"
 		% [m.title, m.shaders, m.loaded, m.court, m.ready, quality])
 	_shaders = launch.shaders_held()
@@ -574,6 +576,11 @@ func _warm_up() -> void:
 	body_views.pool.prewarm(Vector3(0, -6, 0))
 
 
+## Lines for the page About; none before something was played.
+func how_it_runs() -> PackedStringArray:
+	return report.lines(quality, get_viewport().scaling_3d_scale, get_window().size) if report.worth_showing() else PackedStringArray()
+
+
 ## The court on the screen, "arena/theme".
 func court_key() -> String:
 	return "%s/%s" % [world.arena.id, arena_view.theme]
@@ -624,6 +631,7 @@ func _adapt_quality(dt: float) -> void:
 			_apply_quality(true)
 			perf.reset_window()
 			_remember_quality()
+			report.step(quality, _q_half)
 			print("[quality] stepped down to %d (p95 %.1f ms)" % [quality, st.p95_ms])
 	else:
 		_q_timer = 0.0
@@ -643,6 +651,7 @@ func _step_quality_up() -> void:
 		_q_steady = 0.0
 		perf.reset_window()
 		_remember_quality()
+		report.step(quality, true)
 		return
 	if _q_steady < _q_wait or quality >= _q_top and not _q_half:
 		return
@@ -653,6 +662,7 @@ func _step_quality_up() -> void:
 		_q_wait = minf(_q_wait * 2.0, Q_WAIT_MAX_S)
 		perf.reset_window()
 		_remember_quality()
+		report.step(quality)
 		print("[quality] trying 60 fps again")
 		return
 	quality += 1
@@ -660,6 +670,7 @@ func _step_quality_up() -> void:
 	_q_steady = 0.0
 	_q_timer = 0.0
 	perf.reset_window()
+	report.step(quality)
 	print("[quality] stepped up to %d" % quality)
 
 
@@ -1297,6 +1308,8 @@ func _process(dt: float) -> void:
 		return
 	var real_dt := dt / maxf(Engine.time_scale, 0.01)
 	perf.frame(real_dt)
+	if title == null and not _paused and not activity.attract and _q_calm <= 0.0 and not body_views.pool.warming:
+		report.frame(court_key(), real_dt * 1000.0)
 	_adapt_quality(real_dt)
 	var alpha := Engine.get_physics_interpolation_fraction()
 	var view_dt := dt
