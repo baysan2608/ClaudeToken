@@ -40,7 +40,7 @@ func _init() -> void:
 		_mats[k].render_priority = 3
 		var mi := MeshInstance3D.new()
 		mi.name = k.capitalize()
-		mi.mesh = RideFX.tubes(2, 22, 40) if VfxMaterials.quality > 0 else RideFX.tubes(1, 16, 26)
+		mi.mesh = RideFX.tubes(2, 22, 40) if VfxMaterials.quality > 0 else RideFX.tubes(2, 14, 24)
 		mi.material_override = _mats[k]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)

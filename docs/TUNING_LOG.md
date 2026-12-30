@@ -692,3 +692,15 @@ Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close 
 | MN8 | Boards left room lying about, and one press left a duel | Settings in two columns from 168 mm (a tablet), rows of at most 70 letters, a tall window's board as high as the window, the valley up to 1.75 mm a unit. LEAVE asks once, for 3 s, in the same row. A trial's clock 4 mm off the CANCEL zone (iPhone SE: its end gives way to 1.6 mm while the zone is up) | an iPhone shows Settings as before; the largest text goes back to one column on the 11-inch iPad |
 | MN9 | The rivals greeted everybody as on the first day | 82 lines more, chosen by what was: a defeat, a win by a hair (12 health), twice, the element, a week away; the storm as a thread from the chapter of fire on; advice after three defeats | nothing is longer or later than before: 50 letters for them, 20 for the player, in the same places and seconds |
 | MN10 | Lights, stamps and the last row of the rail could not be reached with four directions; Colours over the title paused the whole tree, gave a fighter the test lab had frozen back moving, and in the Quarter put the terrace before his feet | explicit neighbours; over the title only the game node rests (`CourtStage._held`); the lab is asked to hold its views again; a place with something low before him (0.35 m) costs 3.0 | every control of every page found by the four directions on four screens; the random player, 20 minutes a seed; the Quarter in a tall window |
+
+## Whirls: a cyclone takes up what it crosses
+
+| ID | Was | Now | Measured or seen |
+|---|---|---|---|
+| WH1 | A cyclone over lava or the pool was the same wind | fire whirl 16 / 34 / 8 m/s, waterspout 13 / 46 / 10 m/s (cyclone 13 / 36 / 11), 5 Focus more, sign of its own 0.25 s before | player wins on Standard: Mason 79 to 78, Tide 72, Ember 66, Vane 59 to 58, Warden 48; Vane on Expert 23 to 21 (300 rounds each) |
+| WH2 | | 140 HU out of lava or hearth, 4 kg out of the pool; both at once make steam | conservation tests, `tests/sim/test_whirl.gd` |
+| WH3 | | the wet place is slippery for 3 s | 13 and 8 m/s2 |
+| WH4 | Vane never chose it | `spout`: 0.5 on Standard, 2.4 on Expert, times 2.5 on the wish for a cyclone | 0.17 and 0.23 a round: water seldom lies between |
+| WH5 | One smooth sleeve stood on the pool like glass | ropes that climb, torn between them, foam and spray at the foot | `show_whirl`, 2.6 s |
+| WH6 | Front and back of the flame crossed like basket work | only the near side of each shell, an inner shell as its core | `show_whirl`, 8.6 s |
+| WH7 | The sign was drops one did not see | a low funnel of the same thing rises where it will be taken up, grows with the wind-up; sparks or drops at the hands | `show_whirl`, 2.1 and 8.1 s |
