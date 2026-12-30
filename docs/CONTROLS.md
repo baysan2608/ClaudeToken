@@ -79,8 +79,11 @@ a tap version there).
 
 ### Colours
 
-**Colours** (title and pause menu) shows your fighter turning slowly (drag to turn
-it) beside the colour sets. A set opens with silver or better against one rival,
+**Colours** (title and pause menu) opens on the court: the camera comes round to stand low
+before your fighter, the board gives way to the list of sets, and what you choose is worn at
+once in the light of that court. Drag beside the list, or press left and right, to turn him.
+The fight is held meanwhile and goes on exactly where it was. While the first court is still
+being loaded he turns on a stage of his own instead. A set opens with silver or better against one rival,
 gold turns its wraps gilt, and clearing the Gauntlet opens Laurel. A locked set
 can be looked at, not worn.
 
@@ -92,8 +95,9 @@ can be looked at, not worn.
 
 The sets change tunic and wraps; collar, trim and sash carry the element in hand.
 
-Right under the two Free play cards (Practice) are the court (Terrace, Cistern)
-and the light (Dusk, Storm); duels, trials and lessons keep their own.
+Right under the two Free play cards (Practice) are the three courts as they look (Quarter, Cistern, Kiln); the round
+skies on the chosen one are its lights (low sun, morning, storm, night), and the picture changes with them. Duels,
+trials and lessons keep their own; behind a rival's face is the court they are at home in.
 
 ### Touch (iPhone / iPad)
 
@@ -396,6 +400,12 @@ picture turns; Resume lets the fight go on when the slab is gone (0.12 s), or at
 next press. Controls and gauges come in together from the edge of the screen,
 `GameActivity.HANDS_S` before the fight (`Hud.gauges_up`); the controls answer from
 their first frame. The balance bars are there only while they are not full.
+
+The court behind Colours is one node, `CourtStage` (`game/ui/court_stage.gd`): `ready_now()`,
+`enter(room)` with the share of the screen beside the board, `wear(set)`, `turn(rad)`, `leave()`.
+It draws a stand-in for the player's state with his own `FighterView`, moves the camera under
+`CameraRig` and gives everything back; the simulation is not touched. Whoever rebuilds the staged
+cameras needs to change only `_find_place()` and `_show()`.
 
 Text sizes are "interface millimetres": physical mm on a phone, up to 1.25x on
 a tablet (`UiScale.ui_unit`). The smallest role is 2.5 mm = 15 pt on an iPhone.

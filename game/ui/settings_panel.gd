@@ -38,6 +38,7 @@ const SAVE_DEBOUNCE_SEC := 0.45
 const OPEN_S := 0.20                # the slab unfolds
 const CLOSE_S := 0.12               # ... and folds away
 const LEAF_SHUT_S := 0.09           # the page's leaf closes with the old page
+const BOARD_S := 0.20               # ... and gives way to the fighter in the court, or comes back
 const LEAF_OPEN_S := 0.15           # ... and opens with the new one
 const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Colours"]
 
@@ -61,6 +62,12 @@ var _practice_items: Array[Dictionary] = []
 var _overview := {"title": "", "objective": "", "challenge": "", "element": 0}
 var _lists_stale := true            # Practice and Training Path are built when they are looked at
 
+## The court behind the Colours page (Game sets it). Without one the page brings its own stage.
+var court: CourtStage = null
+var _beside := false                  # the board has shrunk to the list at the right of the fighter (or under him, in a tall window)
+var _rail: Control
+var _rule: Control
+var _side_back: Button
 var _dim: ColorRect
 var _card: PanelContainer
 var _rail_title: Label
@@ -92,6 +99,7 @@ var _save_timer: Timer
 var _anim: Tween
 var _leaf: Control                  # everything right of the rail's bronze rule: it folds about that rule from page to page
 var _turn: Tween
+var _board: Tween
 var _was: CanvasItem = null         # the page that is still closing: gone for everybody, only its picture is there
 var _title_was: Label
 var _folding := false               # the slab goes back into the button it came from; the fight waits for it
@@ -185,6 +193,8 @@ func close_panel() -> void:
 	_end_turn()
 	_open = false
 	visible = false
+	if _beside:
+		_set_beside(false)
 	_confirm_dim.visible = false
 	_flush_save()
 	if is_inside_tree() and not _from_title:
@@ -262,6 +272,9 @@ func _build() -> void:
 	_dim.color = Color(0.025, 0.03, 0.04, 0.70)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dim.gui_input.connect(func(e: InputEvent) -> void:
+		if _beside:
+			court.turn(LookPage.dragged(e) * LookPage.PER_PX))
 	add_child(_dim)
 
 	_card = PanelContainer.new()
@@ -274,13 +287,24 @@ func _build() -> void:
 	rule.custom_minimum_size.x = maxf(1.0, 0.14 * _u)
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(rule)
+	_rule = rule
 
 	var right := MenuWidgets.vbox(1.4 * _u)
 	_leaf = right
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
+	var head := MenuWidgets.hbox(1.2 * _u)
+	right.add_child(head)
+	_side_back = MenuWidgets.button("Back", UiStyle.Glyph.BACK, _u, &"PrimaryButton")
+	_side_back.name = "SideBack"
+	_side_back.custom_minimum_size.y = 7.2 * _u
+	_side_back.visible = false
+	_side_back.pressed.connect(_step_back)
+	MenuWidgets.feel(_side_back, "ui_back")
+	head.add_child(_side_back)
 	_title = MenuWidgets.heading("Paused", UiStyle.T_HEAD, _u, UiStyle.INK, 3)
-	right.add_child(_title)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_title)
 	_title_was = MenuWidgets.heading("", UiStyle.T_HEAD, _u, UiStyle.INK, 3)
 	_title_was.visible = false
 	_title.add_child(_title_was)
@@ -340,6 +364,7 @@ func _build_rail(body: Control) -> void:
 	rail.size_flags_horizontal = Control.SIZE_FILL
 	rail.custom_minimum_size.x = (29.0 if _narrow else (34.0 if _short else 40.0)) * _u
 	body.add_child(rail)
+	_rail = rail
 	var head := MenuWidgets.hbox(1.4 * _u)
 	head.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.EMBLEM, UiStyle.BRONZE_HI, 6.4 * _u))
 	var names := MenuWidgets.vbox(0)
@@ -697,6 +722,18 @@ func _relayout() -> void:
 	# In a window taller than wide the pages get the room above and below: more of a list at once, less to scroll.
 	var h := minf(area.size.y, maxf(130.0 * _u, w * 1.35) if area.size.y > area.size.x * 1.15 else 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
+	if _beside:
+		rect = area
+		if area.size.y > area.size.x * 1.15:
+			rect.size.y = area.size.y * 0.46
+			rect.position.y = area.end.y - rect.size.y
+		else:
+			rect.size.x = clampf(area.size.x * 0.40, 44.0 * _u, 62.0 * _u)
+			rect.position.x = area.end.x - rect.size.x
+			rect.size.y = h
+			rect.position.y = area.position.y + (area.size.y - h) * 0.5
+		var all := vp.get_visible_rect().size
+		court.enter(Rect2(Vector2.ZERO, Vector2(all.x, rect.position.y) / all) if area.size.y > area.size.x * 1.15 else Rect2(Vector2.ZERO, Vector2(rect.position.x, all.y) / all))
 	_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_card.custom_minimum_size = Vector2.ZERO
 	_card.position = rect.position
@@ -711,6 +748,9 @@ func _rebuild_all() -> void:
 		_turn = null
 	_was = null
 	var page := _page
+	_beside = false
+	if _board != null:
+		_board.kill()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -733,6 +773,7 @@ func _rebuild_all() -> void:
 
 func _show_page(p: int) -> void:
 	_page = p
+	_set_beside(p == Page.LOOK)
 	for i in _pages.size():
 		_pages[i].visible = i == p
 	for k: int in _nav:
@@ -785,7 +826,7 @@ func _play_in() -> void:
 ## 0 = folded away at the button, 1 = there.
 func _fold(k: float) -> void:
 	modulate.a = 1.0
-	_dim.modulate.a = k
+	_dim.modulate.a = 0.0 if _beside else k
 	_card.modulate.a = smoothstep(0.0, 0.25, k)
 	_card.offset_transform_enabled = k < 1.0
 	if k >= 1.0:
@@ -895,11 +936,8 @@ func _input(event: InputEvent) -> void:
 		elif _page == Page.ABOUT:
 			_on_nav(Page.SETTINGS)
 			_focus_page()
-		elif _page != Page.MAIN and not _from_title:
-			_turn_to(Page.MAIN)
-			MenuWidgets.focus(_resume_btn)
 		else:
-			_on_resume()
+			_step_back()
 		get_viewport().set_input_as_handled()
 
 
@@ -914,6 +952,44 @@ func _on_nav(page: int) -> void:
 
 func _on_resume() -> void:
 	_fold_away()
+
+
+func _step_back() -> void:
+	if _page != Page.MAIN and not _from_title:
+		_turn_to(Page.MAIN)
+		MenuWidgets.focus(_resume_btn)
+	else:
+		_on_resume()
+
+
+## The board gives way to the fighter in the court, or comes back over it.
+func _set_beside(on: bool) -> void:
+	on = on and court != null and court.ready_now()
+	if on == _beside:
+		return
+	var was := _card.get_rect()
+	_beside = on
+	_rail.visible = not on
+	_rule.visible = not on
+	_side_back.visible = on
+	_look.court = court if on else null
+	_relayout()
+	if not on:
+		court.leave()
+	if _board != null:
+		_board.kill()
+	_dim.modulate.a = 0.0 if on else 1.0
+	if not MenuWidgets.moves() or not is_inside_tree() or not _open or Engine.get_process_frames() == _open_frame:
+		return
+	# The same board, wide and then narrow: it folds about its right edge.
+	_card.offset_transform_enabled = true
+	_card.offset_transform_pivot = Vector2.ZERO
+	_card.offset_transform_pivot_ratio = Vector2(1.0, 1.0)
+	_board = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true).set_parallel()
+	_board.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_board.tween_property(_card, "offset_transform_scale", Vector2.ONE, BOARD_S).from(was.size / _card.size)
+	_board.tween_property(_dim, "modulate:a", _dim.modulate.a, BOARD_S).from(1.0 - _dim.modulate.a)
+	_board.chain().tween_property(_card, "offset_transform_enabled", false, 0.0)
 
 
 func _on_restart(which: Signal) -> void:
