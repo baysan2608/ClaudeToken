@@ -1990,6 +1990,50 @@
     "priority": 100,
     "notes": "Rival gathers a cyclone: a hollow rotor spinning up, each turn quicker and higher than the last."
   },
+  "tell_fire_whirl": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.5,
+    "loudness_db": -11.73,
+    "max_voices": 2,
+    "group": "tell_fire_whirl",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up fire: the rotor of the cyclone, an octave lower, made of flame that flutters and crackles."
+  },
+  "tell_fire_whirl_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.5,
+    "loudness_db": -11.51,
+    "max_voices": 2,
+    "group": "tell_fire_whirl",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up fire: the rotor of the cyclone, an octave lower, made of flame that flutters and crackles."
+  },
+  "tell_waterspout": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.0,
+    "loudness_db": -11.83,
+    "max_voices": 2,
+    "group": "tell_waterspout",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up water: the rotor of the cyclone gurgling, drops that run upward in pitch."
+  },
+  "tell_waterspout_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.0,
+    "loudness_db": -12.12,
+    "max_voices": 2,
+    "group": "tell_waterspout",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up water: the rotor of the cyclone gurgling, drops that run upward in pitch."
+  },
   "tell_blaze": {
     "category": "cue",
     "loop": false,

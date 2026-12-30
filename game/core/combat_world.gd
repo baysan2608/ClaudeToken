@@ -609,13 +609,14 @@ func _tell_charge(a: ActorState, inst: ActionInst) -> void:
 	if inst.data.has("told") or not CHARGED.has(inst.id) or a.focus < float(inst.def.get("heavy_cost", 0.0)) - float(inst.def.get("cost", 0.0)):
 		return
 	inst.data["told"] = true
-	emit("telegraph", {"actor": a.id, "move": CHARGED[inst.id], "time": maxf(0.0, float(inst.def.heavy_min) - inst.total)})
+	var what: String = Whirl.sign_of(self, a, inst) if inst.id == "air_attack" else CHARGED[inst.id]
+	emit("telegraph", {"actor": a.id, "move": what, "time": maxf(0.0, float(inst.def.heavy_min) - inst.total)})
 
 
 ## What was announced does not come after all: the button was let go a moment after the time of a tap, or the blaze before it could be a bolt.
 func _untell(a: ActorState, inst: ActionInst) -> void:
 	if inst.data.has("told") and not inst.heavy:
-		emit("telegraph_off", {"actor": a.id, "move": CHARGED[inst.id]})
+		emit("telegraph_off", {"actor": a.id, "move": Whirl.SIGN[inst.data.whirl] if inst.data.has("whirl") else CHARGED[inst.id]})
 	if inst.data.has("bolt_told") and inst.id == "fire_attack":
 		emit("telegraph_off", {"actor": a.id, "move": "lightning"})
 
@@ -679,6 +680,8 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if a.surface == "ice" and a.grounded:
 			var grip := IceFloor.grip(self, a)
 			rate = SLIDE_DECEL / IceFloor.FAR if a.stun > 0.0 else minf(rate, grip.x if want.length() > hv.length() else grip.y)
+		elif a.surface == "puddle" and a.grounded and a.stun <= 0.0 and Whirl.slips(self, a):
+			rate = minf(rate, Whirl.SLICK.x if want.length() > hv.length() else Whirl.SLICK.y)
 		hv = hv.move_toward(want, rate * dt)
 		a.vel.x = hv.x
 		a.vel.z = hv.z

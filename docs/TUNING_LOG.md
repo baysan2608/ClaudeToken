@@ -750,3 +750,16 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | MN16 | Dawn was mostly slate, with bright jacket showing through the shoulder cloth; Moss an acid green | Dawn: trousers sand too, slate only for the shoulder cloth, wraps, shoes and the cloth at the side; what the shoulder cloth hides of the jacket is left out of the mesh. Moss a greyer lichen green (0.50, 0.64, 0.44), for which Verdigris (opened by Expert) went to a bluer green (0.26, 0.64, 0.60). A sand of value 0.85 is not possible: (0.85, 0.72, 0.50) is 7 under the distance to Saffron and 10 under that to Chalk, so Dawn keeps (1.0, 0.86, 0.56) |
 | MN17 | The Quiet Hour had no way in from the menu | three pictures of the courts on Practice, between the duels and the trials, with what was found there (1 of 4, a tick for all); a tap goes there in the light that free play has for that court, else in its own | 10 mm high on every screen, no word cut at three text sizes |
 | MN18 | After a win the backing of the last words lay on the winner's shoulder as a grey blot, and on an iPad the words on their arm | the words stand beside the head and end above the shoulders (`SHOULDER_Y` 0.54 of the height), their backing 2.4 mm beside and under them; so their lines are a third longer | seen on the phone and the iPad; a square window has the words again |
+
+## Whirls: a cyclone takes up what it crosses
+
+| ID | Was | Now | Measured or seen |
+|---|---|---|---|
+| WH1 | A cyclone over lava or the pool was the same wind | fire whirl 16 / 34 / 8 m/s, waterspout 13 / 46 / 10 m/s (cyclone 13 / 36 / 11), 5 Focus more, sign of its own 0.25 s before | player wins on Standard: Mason 79 to 78, Tide 72, Ember 66, Vane 59 to 58, Warden 48; Vane on Expert 23 to 21 (300 rounds each) |
+| WH2 | | 140 HU out of lava or hearth, 4 kg out of the pool; both at once make steam | conservation tests, `tests/sim/test_whirl.gd` |
+| WH3 | | the wet place is slippery for 3 s | 13 and 8 m/s2 |
+| WH4 | Vane never chose it | `spout`: 0.5 on Standard, 2.4 on Expert, times 2.5 on the wish for a cyclone | 0.17 and 0.23 a round: water seldom lies between |
+| WH5 | One smooth sleeve stood on the pool like glass | ropes that climb, torn between them, foam and spray at the foot | `show_whirl`, 2.6 s |
+| WH6 | Front and back of the flame crossed like basket work | only the near side of each shell, an inner shell as its core | `show_whirl`, 8.6 s |
+| WH8 | A stranger: the columns stand beside him and touch nothing; the pool hardly stirs | it goes through whoever it takes 0.13 s after it starts and ends beside them; the pool heaves and foams round its foot (`WadeFX`) | in front of him for about 0.2 s |
+| WH7 | The sign was drops one did not see | a low funnel of the same thing rises where it will be taken up, grows with the wind-up; sparks or drops at the hands | `show_whirl`, 2.1 and 8.1 s |

@@ -60,6 +60,7 @@ const REEL_SINK := 0.17                  # m
 const REEL_FOLD := 0.30                  # rad
 const REEL_ARMS := 0.35                  # rad
 var _slowmo := 0.0
+var _spun := {}                          # whirl -> s until the pool heaves under it again
 var _near := {}                          # actor id -> tick of the last attack that went past them
 var _falls := {}                         # actor id -> tick at which the falling body meets the floor
 var hit_stop: HitStop = null             # GameActivity's: a slow beat begins when its hold is over
@@ -758,7 +759,9 @@ func _event(e: Dictionary) -> void:
 			var gd: Vector3 = e.dir
 			var rng := float(e.range)
 			var gf := _floor(o3)
-			if heavy:
+			if e.has("whirl"):
+				_whirl(e, o3, gf)
+			elif heavy:
 				_call(_fx("air_push"), "play", [o3, gd, 2.2, rng * 1.15, gf])
 				var ga := world.get_actor(a)
 				if ga and ga.grounded:
@@ -767,6 +770,10 @@ func _event(e: Dictionary) -> void:
 				_call(_fx("air_push"), "play", [o3, gd, 0.85, rng * 0.85, gf])
 			audio.play("air_gust" if heavy else "air_push", o3)
 			WorldForce.push(o3 + gd * 0.3, 1.5 if heavy else 0.9, 0.5 if heavy else 0.25, 10.0 if heavy else 6.5)
+		"whirl_out":
+			var wp := _ground(e.at)
+			audio.play("steam_hiss", e.at, 2.0)
+			_call(_fx("steam"), "play", [Vector3(e.at.x, maxf(e.at.y, wp.at.y + 0.1), e.at.z), 0.75 if e.why == "met" else 0.45])
 		"disperse":
 			pass
 		"lash":
@@ -872,6 +879,25 @@ func _cloud_near(p: Vector3, r: float) -> bool:
 
 
 ## Flame on a water guard: a flat burst of vapour running off the face of the sheet, gone before the next move.
+## A cyclone that carries fire or water: from where it took it up to where the blow ends. One that comes back begins at the guard.
+func _whirl(e: Dictionary, o: Vector3, floor_y: float) -> void:
+	var fire: bool = e.whirl == "fire"
+	var gd: Vector3 = e.dir
+	var from: Vector3 = o + gd * 0.5 if e.get("returned", false) else e.from
+	var end := o + gd * float(e.range) * (1.0 if e.get("broken", false) else WhirlFX.OUT)
+	var there := _ground(from)
+	var whom := Vector3.INF
+	for x: Dictionary in _batch:
+		if x.type in ["hit", "block"] and int(x.get("attacker", -1)) == int(e.actor) and x.get("kind", "") == e.whirl and world.get_actor(int(x.actor)) != null:
+			whom = world.get_actor(int(x.actor)).pos
+	_call(_fx("whirl"), "play", [e.whirl, from, end, _floor(end), 0.20 if e.get("broken", false) else WhirlFX.LIVE, 0.12 if e.get("returned", false) else 0.0, whom])
+	if fire:
+		_call(_fx("ember"), "play", [Vector3(from.x, from.y + 0.15, from.z), Vector3.UP, 1.2, there.at.y])
+	else:
+		_call(_fx("splash"), "play", [Vector3(from.x, there.at.y + 0.03, from.z), Vector3.UP, 1.0, there.at.y, false])
+	audio.play("fire_release" if fire else "water_splash_big", from.lerp(end, 0.5), -1.0)
+
+
 func _contact_steam(p: Vector3, n: Vector3) -> void:
 	var f := _fields()
 	if f == null:
@@ -1602,6 +1628,20 @@ func _update_wade(dt: float) -> void:
 			var n := _the_wade()
 			if n != null:
 				n.push_through("b%d" % b.id, b.pos, r, b.vel)
+	for w: WhirlFX in views.pool.playing("whirl") if views != null else []:       # a spout draws the pool up round its foot
+		var at := w.foot()
+		if at == Vector3.INF or not ar.in_pool(at.x, at.z):
+			continue
+		var n := _the_wade()
+		if n == null:
+			break
+		var key := "w%d" % w.get_instance_id()
+		n.push_through(key, at, 0.40, Vector3(cos(world.tick * -0.18), 0.0, sin(world.tick * -0.18)) * 2.4)
+		_spun[key] = float(_spun.get(key, 0.0)) - dt
+		if _spun[key] <= 0.0:
+			_spun[key] = 0.30
+			n.plunge(at, 0.45 if w._rising else 0.85, 0.40 if w._rising else 0.62)
+			WorldForce.push(at, 0.0, 0.25 if w._rising else 0.6, 4.0)
 	if _wade != null and is_instance_valid(_wade):
 		_wade.step(dt)
 		if not _wade.is_playing():

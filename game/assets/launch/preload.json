@@ -19,9 +19,9 @@
 			"res://assets/audio/music/cistern_tension.ogg",
 			"res://assets/audio/music/cistern_pulse.ogg",
 			"res://assets/audio/music/cistern_lead.ogg",
-			"res://assets/environment/ruins_cistern.res",
 			"res://assets/audio/music/cistern_bed.ogg",
 			"res://assets/textures/court_cistern_walls.png",
+			"res://assets/environment/ruins_cistern.res",
 			"res://assets/textures/court_cistern_inlay.png",
 			"res://assets/audio/ambience/dusk_life.ogg",
 			"res://assets/audio/ambience/air_cistern.ogg",
@@ -57,9 +57,9 @@
 			"res://assets/audio/music/cistern_tension.ogg",
 			"res://assets/audio/music/cistern_pulse.ogg",
 			"res://assets/audio/music/cistern_lead.ogg",
-			"res://assets/environment/ruins_cistern.res",
 			"res://assets/audio/music/cistern_bed.ogg",
 			"res://assets/textures/court_cistern_walls.png",
+			"res://assets/environment/ruins_cistern.res",
 			"res://assets/audio/ambience/rain_bed.ogg",
 			"res://assets/textures/court_cistern_inlay.png",
 			"res://assets/environment/court_cistern_scatter.tres",
@@ -432,6 +432,10 @@
 		"res://assets/audio/tell_heat.wav",
 		"res://assets/audio/clay_knock.wav",
 		"res://assets/audio/hit_ice_2.wav",
+		"res://assets/audio/tell_fire_whirl.wav",
+		"res://assets/audio/tell_fire_whirl_2.wav",
+		"res://assets/audio/tell_waterspout.wav",
+		"res://assets/audio/tell_waterspout_2.wav",
 		"res://assets/audio/clay_knock_2.wav",
 		"res://assets/audio/ui_back.wav",
 		"res://assets/audio/ui_select.wav",
@@ -590,6 +594,8 @@
 		"water_crown",
 		"water_run",
 		"water_shield",
-		"water_tube"
+		"water_tube",
+		"whirl_fire",
+		"whirl_water"
 	]
 }

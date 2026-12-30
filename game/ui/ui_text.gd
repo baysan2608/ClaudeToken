@@ -176,7 +176,7 @@ const MOVES: Array = [
 		"Soaks up flame as heat. Once learned, returns lightning.",
 		"Melt a stone and pour lava, draw heat from lava, or vent.",
 		"Sidestep the way you steer. Keep holding to ride your own heat."],
-	["Tap for a palm gust. Hold for a cyclone: loose stones fly along.",
+	["Tap for a palm gust. Hold for a cyclone: it takes up stones, fire, water.",
 		"Turns light stones aside and smothers fire.",
 		"Ride an updraft. Once learned, keep holding to glide.",
 		"A long dash the way you steer. Keep holding to ride the wind."],

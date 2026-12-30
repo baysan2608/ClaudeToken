@@ -93,6 +93,22 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
   puddle in the cone is torn up: whoever stands in it is wet, up to 2 kg goes off as a cloud (`split_body`). 3 Focus more, once, when anything is taken; without
   them it blows empty and pushes the stones as before. A wall raised in time breaks it and the stones drop where they lay. Events: `carried {actor, body}` for each
   stone, `spray {actor, body, at}` for the puddle (which may be gone after it).
+* **A cyclone takes up what it crosses** (`Whirl`). Lava, a lava wave or molten stone in its cone and in sight, or an open fire of the court whose mouth lies within 20 degrees
+  of the wind, makes it a **fire whirl**; 0.75 m of open pool on its axis, or 2 kg of water that hangs or flies in the cone (not a shield), a **waterspout**. 5 Focus more,
+  once; without them a plain cyclone blows. Its sign has to have stood 0.25 s: what comes into the cone later is not taken up.
+
+  | | damage | Balance | push | besides |
+  |---|---|---|---|---|
+  | cyclone | 13 | 36 | 11 m/s | |
+  | fire whirl | 16 | 34 | 8 m/s | kind `fire`: what heat is left goes into the stones and the ice in its cone, as a blaze's does |
+  | waterspout | 13 | 46 | 10 m/s | kind `water`: soaked (conducts, out goes the fire on them), douses open fires; its 4 kg come down as a puddle on whom it met, else at 60 % of its range or before a wall; the puddle is slippery for 3 s (13 m/s2 to speed up, 8 to stop) |
+
+  Ledgers: the fire takes up to 140 HU (at least 60 must be there) out of the lava, nearest first, then out of the hearth (`ledger.court`); of 24 kg of lava a good half sets. The
+  water is split off the pool or is the body itself. **Fire and water in one wind**, or two whirls of different kinds that are blown at each other, put each other out: half the heat
+  boils water, a plain cyclone (or nothing) is left (`whirl_out {why: "met"}`).
+  **Answers**: all those to a cyclone (a wall shelters, a dash crosses it), and: any perfect guard throws it back at 60 % as what it is; ice or a puddle in its cone, or a water shield,
+  puts a fire whirl out (`quenched`); hands that draw heat drink it (`drunk`, into the reserve). Events: `gust` carries `whirl` ("fire", "water") and `from`.
+  Rivals see it a fifth more surely than a plain cyclone (`WHIRL_SEEN`); Vane calls one by choice from Standard on (`spout`), 0.17 a round there, 0.23 on Expert.
 * **A seized stone costs what a ripped one does**: 6 Focus, once, when it is in hand. One caught out of the air gives 10 back.
 * **A heave is aimed at where a walking target will be** (80 % of the flight, up to 3 m/s). Whoever changes their step is missed.
 
@@ -312,7 +328,8 @@ Expert (Vane 0.48 on Standard). Expert had none; a hand needs 0.30 s, so nothing
 
 **Every charged move is announced by its own name** (event `telegraph {actor, move, time}`): `earth_heavy` as the stone is torn up, `ice_lance`, `blaze` and
 `cyclone` as soon as the time of a tap is over and the button is still down (and there is Focus for it), `lightning` only from 0.50 s on, when a blaze would have
-been let go. If the button goes up before it is a charge after all (6 to 10 ticks), or the blaze is let go before it could be a bolt,
+been let go. A cyclone that will take up fire or water is announced as `fire_whirl` or `waterspout`; when that changes while it is wound up (0.1 s must agree), the old name is taken back and
+the new one given. If the button goes up before it is a charge after all (6 to 10 ticks), or the blaze is let go before it could be a bolt,
 `telegraph_off {actor, move}` takes the name back as the strike leaves: what was announced and not taken back is what comes. At the shortest hold of the hardest level that is 0.33 s (cyclone) to 1.28 s (heave) before the release (`tests/sim/test_warnings.gd`). When the hold
 reaches `heavy_min`, `charge_full {actor, move}` says so once.
 
