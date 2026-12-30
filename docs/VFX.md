@@ -309,8 +309,14 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * **Cost.** Six holes: 2 draws and 7k primitives with shadows, no texture.
 
 * **The furrow** of a sent wall: `furrow(at, dir, way) -> Hole` opens nothing yet, `plough(hole, gone)` lets it follow the foot; one opening however far it goes (`is_furrow()`),
-  0.80 m wide and 0.13 m below the bed. Its slabs come up one after the other, 0.5 m before the foot. Where it leaves the trench the wall came out of, the two bowls are merged (`pit_mate`) and
-  the trench's slabs in its way go. null where the paving does not open (ledge, pool, too near a solid): then `CourtAnswers` scores it with cracks. 20 pieces to a hole since then, 12 to a normal one.
+  0.80 m wide and 0.13 m below the bed. Its slabs come up one after the other, 0.5 m before the foot, those of its sides at 13 to 25 degrees. Where it leaves the trench the wall came out of,
+  the two bowls are merged (`pit_mate`) and the trench's slabs in its way go. It takes the longest free stretch of the way, beside the middle of the wall if need be, 0.50 m wide if 0.80 finds
+  nothing, and begins `lead` m on. null only where all of the way is ledge, pool or solid. 20 pieces to a hole since then, 12 to a normal one.
+* **The scraped strip**, under every sent wall, furrow or not: `score(at, dir, half) -> Score`, `scrape(score, gone)`. As wide as the wall, four at a time, drawn by the floor shader (`score_at`,
+  `score_how`): ground stone 1.22 times as pale as the paving, darker gouges along it. No draw, no texture.
+* **What lies before the foot**: `bow(at, dir, way, half) -> Bow`, `shove(bow, foot, stopped)`. 14 pieces at most between 0.25 and 0.95 m before the wall, up to 0.38 m high, in the MultiMesh of the
+  slabs with a pose of their own (the last of `pit_now`); paler than the paving, for they stand in the wall's shadow. Two walls at a time.
+* **Light in long pits**: a furrow or trench of a wall is never darker than about half of the paving beside it (`cut_sky`); a round bowl stays as dark as it was.
 
 ## The court answers (`court_answers.gd`)
 
@@ -318,16 +324,21 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 a guard wall and the trembling of a loose stone. It holds no node of its own but the ropes of heat ("heat_draw"). Tests: `tests/vfx/run_answer_tests.gd`.
 
 * **The sent wall.** While Strike would send it (`Place.strike`) it trembles 2.5 mm and sheds a little grit; wound up (`telegraph`, `shove`) 7 mm. On its way it tips 4 degrees, jolts every 0.42 m of
-  way (of the way, not of time: a held contact holds it too), ploughs the furrow and throws dust to both sides, never above 0.55 m. It ends with `EarthWallView.burst(true)`: dust along the foot only.
+  way (of the way, not of time: a held contact holds it too), ploughs the furrow (`GroundBreak`: furrow, scraped strip, slabs before its foot), leaves chips lying along both edges and throws dust to both sides, never above 0.55 m and lighter where fire lights the court. It ends with `EarthWallView.burst(true)`: dust along the foot only.
 * **The fires.** `ArenaView.burn(id, power, lean, rise, light)` is the one door: flame cards (custom data of the MultiMesh), the kiln mouths (`mouth_at`, by place), the baked light round a fire that is out
   (`fire_dark`, three at a time). `NearLight.burn(mouth, share)` does it for whoever stands there. Offered to the player's hands: 24 % brighter, 0.34 m towards them, a tongue of gas every 0.2 s,
-  on every tier. Drawn: 1.25 m over, as strong as what is left in it, a rope of `HeatDrawFX` and 2 to 4 heads of fire on its curve. Put out: one cloud of steam (by water) or a thread of soot
-  (drawn empty), a red rest; lit again from below in 0.5 s.
-* **The ground.** `shake(p, strength)`: `WorldForce.shake` (18 m/s, out to 4 m, 0.7 s) and 17 pairs of puffs from the joints of the paving as it passes (`GroundBreak.joint_near`). Wall raised 0.6, heave ripped up to 0.5,
+  on every tier. Drawn: 1.25 m over, flame and light as strong as what is left in it (light 1 to 0.10), and a rope of fire: `HeatDrawFX.burn(true)` turns
+  its lanes into torn flame, wide at the mouth and thin at the hands, and a ball every 0.045 s rides on it. A ball lives no longer than its way to the hand takes, so nothing ever flies past him.
+  Put out by water: at once, one cloud of steam that climbs over the roof in 2 s (`quenched_at` keeps the second one on the floor away). Drawn empty: what is left dies in half a second, a thread of soot, a red rest;
+  lit again from below in 0.5 s.
+* **The ground.** `shake(p, strength)`: `WorldForce.shake` (18 m/s, out to 4 m, 0.7 s) and dust out of the joints 1.2, 2.2 and 3.2 m away, all of a ring at once: two streaks that run apart along the joint
+  (`GroundBreak.joint_near`, `joint_way`), grit that hops a hand high, and the joints themselves light up as it passes (in the floor shader, from the blow's own columns of `push_how`). Wall raised 0.6, heave ripped up to 0.5,
   45 kg or more landing 0.6 to 1.0, a body against a wall 0.7, a sent wall 0.5 every 0.32 s. Loose stones hop 1 cm (`StoneView.stir`), in the picture only.
 * **Stone on stone.** Pale chips out of the seam, short sparks, 2 frames of hold for the player's own (`HitStop._freeze`, for want of a method). `both`: grit that falls.
 * **Loaded wind.** What `Gale.stones` and `Gale.puddle` name trembles while the cyclone is wound up. `spray`: the splash sheet and drops that turn with the wind.
-* **Wading.** `WorldForce.wade`: 0.35 (walking) to 0.70 (running), one every 0.5 s, 1 s long, and only while two of the pool's places stay free. It is a push without a radius (-1): by that the water knows it from a blow, and lets its first ring stand higher and break white here and there.
+* **Wading.** `WorldForce.wade` and `wade_on`: one wake to a wader for as long as he walks, made of his last 0.9 s of way (`WADE_S`), 0.35 (walking) to 0.70 (running), and only while two of the pool's
+  places stay free. Where a blow has its radius it carries his direction and the length of his way, below zero; the water draws two arms that run apart behind him with broken white on them. A step throws up
+  water and drops but no mist (`_splash(.., false)`).
 
 ## Marks and ground (FxDirector)
 

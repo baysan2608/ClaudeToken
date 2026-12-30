@@ -348,9 +348,18 @@ func _fires(q: int) -> void:
 	var drawn := c.fire_now(id).duplicate()
 	_check(c._ropes.size() == 1 and (drawn.lean as Vector2).x < -0.8, "q%d: it lies over while it is drawn: %s" % [q, drawn])
 	_check(drawn.light < 1.0 and drawn.power < offered.power, "q%d: and sinks: %s" % [q, drawn])
-	_check(_until("hearth_out", 200), "q%d: out" % q)
+	var was := [float(drawn.light), 0.0]
+	_run(20, func() -> void:
+		if h.w.fires[id].lit:
+			was[1] = maxf(was[1], float(c.fire_now(id).light) - was[0])
+			was[0] = float(c.fire_now(id).light))
+	_check(was[1] <= 0.001 and was[0] < float(drawn.light), "q%d: its light sinks all the while: %s, from %.2f" % [q, was, drawn.light])
+	_check(not h.w.fires[id].lit or _until("hearth_out", 200), "q%d: out" % q)
 	h.release(a, "tech")
-	_run(40)
+	var glow := [0]
+	_check(float(c.fire_now(id).light) < 0.35, "q%d: hardly any of it was left: %.2f" % [q, c.fire_now(id).light])
+	_run(45, func() -> void: glow[0] += int(float(c.fire_now(id).light) > 0.0 or float(c.fire_now(id).power) > 0.0))
+	_check(glow[0] >= 18 and glow[0] <= 36, "q%d: the rest of it dies in half a second, not at once: %d ticks" % [q, glow[0]])
 	var out := c.fire_now(id).duplicate()
 	var near := NearLight.of(_host.arena_view)
 	var at: Vector3 = h.w.fires[id].mouths[0]
