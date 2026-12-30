@@ -60,6 +60,9 @@ enum Ground { DUST, ASH, WET, WATER }
 const WHIRL_PUFFS: float = 74.0         # of a cyclone at quality 2 ...
 const CORE_SHARE: float = 0.29          # ... of them in the core, one above the other
 const LIFT_PUFFS: float = 46.0          # of an updraft
+const SHADE_PLACES: int = 12            # places on the floor that place_light() tries, ...
+const WALLS_THROW: float = 0.30         # light from the court's sunlit walls, beside that of its floor
+const SHADE_EVERY: int = 6              # ... one every so many frames
 const WHIRL_CHIPS: float = 34.0         # leaves and grit of a cyclone
 
 var manual_time: bool = false
@@ -87,6 +90,8 @@ var _crack_now := -1.0
 var _sun: DirectionalLight3D = null
 var _sun_dir := Vector3(0.62, 0.62, 0.48)
 var _sun_checked: float = -1.0
+var _sky_fill := Vector3(0.10, 0.12, 0.16)      # what the sky and what the sunlit floor throw into a shadow, before the stone's own colour (see place_light)
+var _floor_fill := Vector3(0.40, 0.27, 0.15)
 
 
 func _init() -> void:
@@ -203,6 +208,8 @@ func _find_light() -> void:
 	var env: Environment = get_world_3d().environment
 	if env != null:
 		VfxMaterials.set_exposure(env.tonemap_exposure)
+		var sky: Color = env.ambient_light_color.srgb_to_linear()
+		_sky_fill = Vector3(sky.r, sky.g, sky.b).lerp(Vector3.ONE * sky.get_luminance(), 0.5) * env.ambient_light_energy      # (all of its blue beside the warm floor makes mauve)
 	VfxLight.scene_scale = clampf(pow(0.92 / maxf(env.tonemap_exposure, 0.1), 1.3), 0.4, 1.2) if env != null else 1.0
 	_push_light()
 
@@ -213,10 +220,46 @@ func _push_light() -> void:
 		_sun_dir = _sun.global_transform.basis.z.normalized()
 		var c: Color = _sun.light_color.srgb_to_linear()
 		col = Vector3(c.r, c.g, c.b) * _sun.light_energy
+	_floor_fill = col * maxf(_sun_dir.y, 0.0) * NearLight.FLOOR_TONE
 	for i in [PUFF, DROP]:
 		_mat[i].set_shader_parameter("sun_dir", _sun_dir)
 		_mat[i].set_shader_parameter("sun_color", col)
 	VfxMaterials.set_sun(_sun_dir, col)
+
+
+## 1 where the sun reaches, 0 in the shade of the court: one ray.
+func in_sun(p: Vector3) -> float:
+	return 1.0 if map == null or map.segment_hit(p, p + _sun_dir * NearLight.SUN_RAY) < 0.0 else 0.0
+
+
+## The light in the shadows of a stone or a wall at `at`: sky from above, and what the floor round it throws back where the sun lies on it.
+## One ray to one place on that floor each time it is asked (every SHADE_EVERY frames is enough), all of them the first time.
+func place_light(m: ShaderMaterial, at: Vector3, s: Shade) -> void:
+	for i in (SHADE_PLACES if s.asked == 0 else 1):
+		var a: float = s.asked * 2.4                   # the golden angle, near and further away in turn
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var sun: float = in_sun(Vector3(at.x, at.y + 0.08, at.z) + out * (0.8 + 0.7 * (s.asked % 3)))
+		var k: float = 1.0 / minf(s.asked + 1.0, SHADE_PLACES)
+		s.share = lerpf(s.share, sun, k)
+		s.from = s.from.lerp(out * sun, k)
+		s.asked += 1
+	if absf(s.share - s.told.w) + (s.from - Vector3(s.told.x, 0.0, s.told.z)).length() > 0.04 or _floor_fill != s.fill:
+		s.told = Vector4(s.from.x, 0.0, s.from.z, s.share)
+		# the walls of the court that face the sun throw it back, too
+		var walls := Vector2(_sun_dir.x, _sun_dir.z).normalized() * WALLS_THROW
+		s.fill = _floor_fill
+		m.set_shader_parameter("shade_sky", _sky_fill)
+		m.set_shader_parameter("shade_floor", _floor_fill)
+		m.set_shader_parameter("shade_from", s.told - Vector4(walls.x, 0.0, walls.y, 0.0))
+
+
+## What place_light() knows about one place.
+class Shade extends RefCounted:
+	var asked := 0
+	var share := 0.0                       # of the floor near by that lies in the sun
+	var from := Vector3.ZERO               # where that floor is; short where it lies all round
+	var told := Vector4(0.0, 0.0, 0.0, -1.0)
+	var fill := Vector3.ZERO
 
 
 ## The fighter the player is watching. Dust, steam and smoke between the camera and this point turn thin, so the locked

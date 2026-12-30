@@ -36,6 +36,9 @@ intensity**:
   `expo` in every self-lit shader) and `VfxLight.scene_scale`, so a flame has the same colour in both.
 * `VfxMaterials.set_court()` hands every effect the look of the court it lies in (`ArenaView._lend_look`): the sky and walls a puddle mirrors, the light
   from everywhere, the tint of loose rock and of the rubble on this floor. Values per court: `ArenaView.ROCK`. Materials made later get them too.
+* A stone knows the light of its shadows: `fields.place_light(material, at, shade)` asks with one ray at a time (12 at first, then one every 6 frames while it moves)
+  how much of the floor near by lies in the sun, and `stone.gdshader` adds sky from above, sunlit floor from below and the side, and the walls that face the sun
+  (`shade_sky`, `shade_floor`, `shade_from`), less in cracks, more on worn edges. Raised walls, loose and held stones and what is left of them have it; it goes out on a stone in flight (`u_threat`).
 * `VfxLight` falls off gently (`omni_attenuation` 0.75) and a jet's lamp stays 0.9 m ahead of the hand: a fighter close by is tinted, not burnt out.
 * `VfxMaterials.flash_scale()` scales sudden light: 1; 0.55 with `GameSettings.reduced_motion`; 0.35 if a setting named `reduced_flashes` is ever added
   and true (it is read by name). Below 1, lightning neither flickers nor strokes twice. The warning before a strike is never dimmed.

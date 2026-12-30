@@ -343,6 +343,7 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EK2 | Against Vane the lens was pulled in 6 % of the time, 31 % with an idle player | the side starts to sink 0.45 s before the lens needs it, reckoned with the speed at which a gust throws the player | 0 % in both, rival in the picture 99.6 to 100 % and 98.4 to 99.9 % |
 | EK3 | At a wall the feet were cut off by the shorter boom | lens up to 5 degrees wider, tilts for the feet while a wall shortens the boom | 0 of 320 cut off. The rival is up to 0.5 % of the picture smaller against Vane and an idle player |
 | EK4 | The cistern's wall pillars and the high ledges held the lens at 0.85 m | pillars that lean on a side sink with it; over a ledge the lens rises, wedged beside one it looks away from it | nearest 3.55 m |
+| EK5 | A wall or a stone in the shade was a flat dark blue board: L* 12.6 in the shade and against the light at dusk | sky from above, and what the sunlit floor and the walls that face the sun throw back; none of it in cracks, more on worn edges | front of a wall, mean L* 21 and 23 at dusk, 23 and 24 in the storm, 22 at night; in the sun 50 to 52. A stone in flight: every value of `duel_stills.gd --read --stone=0.36` within 1 of before |
 
 ## Sound of the elements
 
