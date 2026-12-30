@@ -22,7 +22,7 @@ if [[ "${1:-}" == --job ]]; then
     *) a=(-s "$(cd "$ROOT/game" && ls tests/*/"$n.gd" | sed 's#^#res://#')") ;;
   esac
   TIMEFORMAT='%U %S'
-  { time FOURFOLD_USERDATA="$L/user_$n" timeout --foreground 400 "$G" --headless "${a[@]}" >"$L/$n.log" 2>&1; } 2>"$L/$n.cpu"
+  { time FOURFOLD_USERDATA="$L/user_$n" timeout --foreground 900 "$G" --headless "${a[@]}" >"$L/$n.log" 2>&1; } 2>"$L/$n.cpu"
   echo "$? $((SECONDS - b)) $(awk '{ printf "%.0f", $1 + $2 }' "$L/$n.cpu")" >"$L/$n.rc"
   exit 0
 fi

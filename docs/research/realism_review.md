@@ -44,13 +44,13 @@ The game is well built underneath: camera, timing, layout, faces and the wet sto
 | force | 2 | A guard wall opens along its cracks, falls apart and leaves a heap. Coats and aprons stream in a run and swing to rest. An evade is a push, a flight and a landing instead of a jump cut and a skate. | merged 29 December |
 | people | 3 | Tide, Ember and Vane are women at first sight, with their own faces. The jacket the player looks at for the whole fight is a real garment with folds and hangs like one. Beards and hairlines lose the cut-out edge. | merged 30 December. Still open: Vane's upper chest and sleeves are very bright in full sun, the Warden's hairline is even, folds do not yet follow the pose |
 | interface | 3 | The four elements under the thumb are stone, water, lava and mist. Menus are slate set in bronze with the game's own type and unfold instead of cutting. The rivals' portraits show the people you really fight, and a duel opens in one calm movement. | merged 30 December |
-| horizon | 4 | Above the wall lies a real place: trees with branches and sky between the leaves, a town with shutters and stains, cliffs of layered rock, birds, smoke and laundry. | being built on `claude/fourfold-horizon` |
+| horizon | 4 | Above the wall lies a real place: trees with branches and sky between the leaves, a town with shutters and stains, cliffs of layered rock, birds, smoke and laundry. | merged 30 December (`realism/ship_horizon_*.jpg`): grown trees with branches and sky between the leaves, weathered houses with lit windows, layered cliffs, birds, laundry, ground beyond the wall on the lens's side, five holes in the courts closed. Weak: domes of the kilns are dark at night, the morning is busier behind the rival, 170 MB of textures in memory (goal 160) |
 
 ## Later
 
 - Owner, first device session (checklist in docs/PERF.md): frame rate, heat and touch at each tier; A14 at tier 1 with and without MSAA 2x; whether the staged shots with depth of field cut in without a hitch; how skin sheen, colour table and lower-case type look on a real screen at arm's length.
 - Owner, on a ProMotion iPhone or iPad: 120 Hz. Preparation is small (allow_high_refresh_rate, max_fps per chip in device_tier.gd, a setting 'Smoothness 60 / 120', and interpolating the few raw values: target position given to the camera, wall_rise, wall damage and shield yaw). Do it when somebody can look at the pacing.
-- Second pass on the courts: now the stream *horizon* (`realism/horizon.md`); uneven kerbs and pilasters with broken corners remain for later.
+- Second pass on the courts: horizon is done; uneven kerbs and pilasters with broken corners remain for later.
 - Facial expressions (strain, pain, smile, exhaustion) as offsets in a small texture per head, and win and entrance cameras that come in to chest height. Worth it only after the body stream, because faces change there.
 - Strand cards for the combed hair of the player, Tide and Ember, if the body stream does not reach them.
 - Folds that follow the pose (twist left, twist right, bend) blended by weights from the skeleton, after the sculpted folds are in.
