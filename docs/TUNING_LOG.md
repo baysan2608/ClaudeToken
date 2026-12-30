@@ -571,3 +571,16 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 | M6 | After a review: the run of the day deleted a run that waited; second meetings came before the Path had them and cost the plain kit two thirds of its clears | both runs wait side by side; second meetings, and the run of the day with them, once Warden is beaten; a second meeting 0.2 of a level lower (`SECOND_EASE`) | plain Standard, 320 runs: 5 to 12 % cleared, first kind 7.5; mean of six 44 %, earth 67 (docs/BALANCE.md) |
 | M7 | On a phone the card of the Answers lay over the player, and its hint was away while the attack came | a short card between throws, stamps and hint while one is on its way | a test holds the card off both fighters on eleven screens and windows, three attacks and every hint |
 | M8 | Moss, Nightfall and Dawn were neon beside the older sets; Quarry and Barley showed a colour in the swatch that nobody wore | Moss a dark green, Nightfall ink, Dawn a rose jacket over slate; only the forearms take the colour of the sash | an olive Moss is not possible: 25 apart from Forest and Quarry in every light leaves only bright or nearly black greens (limits of the tests as before) |
+
+## Ruins: cover that breaks
+
+Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close to it, in every court; no device yet.
+
+| | Was | Now | Checked with |
+|---|---|---|---|
+| RU1 | Broken cover sank to a flat stump in one frame, and two stones appeared beside it | one mesh a court, cut out of the court itself: 80 ms in which the cracks run, 0.19 s of leaning, then 9 to 23 parts fall for 0.6 to 0.9 s and lie; the two stones are two of the parts | stills at 0.1, 0.3, 0.6, 1.2 s, film |
+| RU2 | Nothing told that cover would not stand another blow | hair cracks and a pale bruise from the first blow; at `Cover.CRACKED` cracks open 1 to 2.5 cm (`RuinField.CRACKED` 0.55 of the way), corners gone, a course out of line, chips at the foot | whole and cracked side by side |
+| RU3 | Tile stacks at night: 2 cm of lean could not be seen on dark tiles | they lean 5 to 8 cm, a board on top breaks (`CRACKED_IN.kiln` 0.80); loose tiles stick out | the same |
+| RU4 | Fresh faces were cream in the evening sun, dust covered every part | fresh stone 1.25 to 1.75 times the old skin and not a colour of its own, dust at most 0.55 and only on what looks up | three lights |
+| RU5 | Hurt stone was pale and flat beside whole stone | it had lost its relief map (materials were copied at the lowest tier) | cistern in the storm |
+| RU6 | Shake of the lens for a break | 0.20, and up to 0.25 more within 9 m; 0.16 for the heaviest part that lands; none with reduced motion | feel only on paper |

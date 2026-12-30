@@ -24,7 +24,7 @@ const NEAR := 6.0                    # m
 const OFF := Vector4(32768.0 / 1000.0, 32768.0 / 1000.0, 32768.0 / 1000.0, 0.0)
 ## A broken face against the old skin of the same stuff; the skin has weathered dark, fired clay is brightest inside.
 const CRACKED_IN := {"kiln": 0.80}      # dark tiles at night have to lean further to be seen leaning
-const CHIP := {"lab": Color(0.40, 0.37, 0.31), "cistern": Color(0.40, 0.385, 0.34), "kiln": Color(0.34, 0.135, 0.075)}
+const CHIP := {"lab": Color(0.20, 0.18, 0.15), "cistern": Color(0.26, 0.25, 0.215), "kiln": Color(0.26, 0.10, 0.055)}
 const FRESH := {"drywall": Vector3(1.40, 1.38, 1.34), "ashlar": Vector3(1.36, 1.35, 1.32), "dressed": Vector3(1.24, 1.22, 1.18), "basalt": Vector3(1.75, 1.75, 1.75),
 	"clay": Vector3(3.6, 2.3, 1.65), "glaze": Vector3(4.2, 1.7, 1.2), "wood": Vector3(1.9, 1.75, 1.5), "soot": Vector3(1.3, 1.25, 1.2)}
 const DUST := {"lab": Color(0.66, 0.60, 0.51), "cistern": Color(0.60, 0.58, 0.52), "kiln": Color(0.50, 0.37, 0.29)}
