@@ -52,7 +52,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Edge and relief of the floor inlay, sky in its bronze | no | no | yes |
 | Embers over the braziers | no | yes | yes |
 | Lamp reflections on wet paving (storm) | no | yes | yes |
-| Leaves / rain streaks / dust motes | no / no / no | yes / half / no | yes / yes / yes |
+| Leaves / rain streaks / dust motes | no / 600 / no | yes / 1300 / no | yes / 3200 / yes |
 
 The shape and colour of walls, cover, floor and inlay are the same at every tier. Cost is dropped from relief, light and motion, never from
 what a player reads. Each tier has its own shader file (`env_ground_low`, `_mid`, and `env_ground` for high; the code is in
@@ -87,6 +87,15 @@ on a shared machine separate runs differ by up to a third.
 | Primitives per view, shadow pass included | 120 k | 35-71 k | 63-118 k | 45-118 k |
 | Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) | 5-14 ms |
 
+
+### Fires that can go out
+
+`ArenaView.burn(id, power, lean, rise, light)` changes one fire of `ArenaMap.fires` while the court stands: power 0 (out: a red rest) to 1 (as built) to 1.4, lean in metres at the tip, rise 0 to 1, light 0 to 1.
+What is baked is taken back by position: `env_fires()` in `env_common.gdshaderinc` darkens the fire channel within 4.2 m of up to three fires. `CourtAnswers` calls it; nothing else should.
+The moon's glitter on the yard's pool is 0.07 of the moon's colour (it was 0.16 and lay beside the player as a white field).
+
+What a blow in the ground does (`WorldForce.shake`): the third lane of `env_push.gdshaderinc`, `env_shaken(w)`, 0 to 1. Leaves and flakes hop with it, tufts and cloth quiver. It lies in the free `zw` of
+`push_how`, two blows at a time, so there is no further global.
 
 ### Themes and further arenas
 
@@ -191,7 +200,7 @@ rest by kiln mouths and shelves, the largest on a mound of ash.
 round it. That film mirrors the wall as a dark band, broken cloud above it (a few sines, no read) and every lamp as a streak. The rings of `env_splash` read the same alpha, a corner at a time: clear on standing water, faint on wet stone.
 
 **The court answers.** `WorldForce.push(position, air, water, radius)` remembers the last pushes and hands them to the shaders as the global parameters `push_at` (air), `push_ring` (water), `push_how`
-(mat4, a push a column: Godot has no global arrays) and `push_clock`. Air and water have columns of their own, so wading never costs a gust its place. A push keeps its column until it is over; one column is always
+(mat4, a push a column: Godot has no global arrays) and `push_clock`. Air and water have columns of their own, so a splash never costs a gust its place. A push keeps its column until it is over; one column is always
 free or fading: the push that still moves least lets go over `FADE` = 0.4 s when the others are taken, so no leaf ever jumps back (`tests/vfx/run_court_tests.gd` measures the largest step in one picture). They are sent only when something changes. `FxDirector` reports gusts, updrafts, flares, falling walls, heavy impacts and everything that breaks
 the water, and moves the clock on; it stands still while a contact is held. Cloth and leaves swing away as a damped pendulum, loose leaves are carried off and come back, the pool gets a train of rings and white water
 where it was struck. A push of nothing changes nothing. Presentation only. The lanterns on ropes do not swing: cage, rope and glass are parts of different merged meshes.
@@ -328,6 +337,13 @@ is shaded.
 vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 950 spots on every level of the paving) shows rings in the film of water and, for one in three, a short crown with five droplets, for a
 fifth of a second each, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
 a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
+
+**Rain** (`Weather`, a child of the view wherever `wetness` > 0; 11 us a frame, one draw more than before). `env_rain` has three kinds of streak in one MultiMesh (`ArenaView.rain_kind`):
+fine rain round the camera, 16 long soft drops before the lens, and rain in the light of the lamps. The grey sheets that drift over the far walls are no surfaces: `env_sheets` in `env_common` is air on whatever
+stands more than 13 m away, so they cost no layer; they are dark, or the rival would lose against them. One wind: `Weather` adds up how far the rain has fallen, slants it in a gust, pushes the cloth
+(`WorldForce`) and moves the leaves; a gust that is heard (`AmbienceBed`) is seen. Global shader value `weather`: drift and thickness of the sheets, the gust, how full the hollows of the paving are (80 s).
+Splashes: 3200 lasting spots on the paving, thinned out from 5 m away, and 44 that `Weather` puts on heads, shoulders, loose stones and cover. On people: the block RAIN ON PEOPLE in `fighter_surface`.
+Transparent cover of the picture 5.3 % rain, 0.6 % splashes (before: 2.2 and 0.4). Tests: `tests/vfx/run_weather_tests.gd`.
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.

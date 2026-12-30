@@ -27,7 +27,7 @@ void vertex() {
 	float f = UV2.x * sway;
 	float ph = w.x * 1.3 + w.z * 1.7;
 	float t = TIME * (0.8 + 0.5 * wind);
-	float gust = 0.30 + 0.85 * env_gust(w, TIME);      // the same wave that bends the trees (env_foliage)
+	float gust = 0.30 + 0.85 * max(env_gust(w, TIME), weather.z);      // the same wave that bends the trees (env_foliage)
 	float s = (sin(t * 1.9 + ph + w.y * 2.3) * 0.6 + sin(t * 3.1 + ph * 1.7 - w.y * 3.4) * 0.3) * gust;
 	// cloth normals point away from the pole or wall behind: blowing outwards is free, inwards the cloth stops after BACK metres
 	vec3 lean = vec3(0.9, 0.0, -0.4) * f * f * 0.010 * gust * wind;
@@ -39,6 +39,7 @@ void vertex() {
 	float against = dot(thrown.xyz, NORMAL);
 	push += abs(against) * (0.35 + 0.65 * f) * 1.45 + thrown.w * sin(push_clock * 15.0 + w.y * 4.0 + ph * 2.0) * 0.045;
 	lean += (thrown.xyz - NORMAL * against) * 0.45;
+	push += env_shaken(w) * f * 0.03;            // a blow in the ground goes up its pole
 	push = 0.5 * (push - BACK + sqrt((push + BACK) * (push + BACK) + 0.0009)) + 0.5 * (BACK - sqrt(BACK * BACK + 0.0009));
 	VERTEX += NORMAL * push + (lean - NORMAL * into);
 	VERTEX.y += abs(against) * f * 0.25;

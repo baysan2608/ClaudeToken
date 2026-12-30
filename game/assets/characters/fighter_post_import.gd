@@ -13,6 +13,7 @@ extends EditorScenePostImport
 ## - `outfit_<id>_shadow` is one surface of about 3,000 triangles that only casts the shadow; its hems swing too (fighter_shadow.gdshader);
 ## - only the default outfit is visible.
 
+const Strands := preload("res://assets/characters/fighter_strands.gd")
 const TEX := "res://assets/characters/textures/fighter_%s_%s.png"
 const SHADER := "res://assets/characters/fighter_surface%s.gdshader"
 const DEFAULT_OUTFIT := "player"
@@ -56,6 +57,10 @@ const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible 
 const SHADOW_INSET_THROAT := 0.016
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
 const FACE_Y := Vector2(1.565, 1.60)     # m: from the first on the skin leaves the neck, above the second it is the head's alone
+const EYE := Vector3(0.0318, 1.6335, 0.0735)      # the middle of the left eyeball (tools/blender/sculpt_head.py)
+const EYE_BALL := 0.0142
+const IRISES: Array[String] = ["player", "mason", "tide", "ember", "vane", "warden"]      # in the order of fighter_eye.gdshaderinc
+const LASHES := {"player": 0.0022, "mason": 0.0022, "tide": 0.0040, "ember": 0.0036, "vane": 0.0028}      # m
 const EYE_FRONT := 0.55                # share of the eyeball's normals that count as its front, for the map's axes
 
 ## How free the edges of the garments are (1: hangs like a flag). Skirts, coat tails and aprons hang from the belt; the others move a little.
@@ -176,7 +181,81 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 	var caster := _node(scene, skel, parts[0], "outfit_%s_shadow" % id, _shadow_mesh(lumps))
 	caster.visible = body.visible
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	_nap(scene, skel, id, parts, ease_out)
+	_nap(scene, skel, id, parts, ease_out, lumps)
+
+
+## How much higher than in the common sculpt the edge of the upper lid lies on this head, as a + b * t (t: -1 inner corner .. 1 outer): faces.py bends it.
+static func _rim(v: PackedVector3Array) -> Vector2:
+	var sums := [0.0, 0.0, 0.0, 0.0, 0.0]
+	for p in v:
+		var t := (absf(p.x) - EYE.x) / EYE_BALL
+		var off := Vector3(absf(p.x), p.y, p.z) - EYE
+		if absf(t) > 0.75 or off.z < 0.004 or off.y < 0.001 or off.y > 0.0075 or absf(off.length() - EYE_BALL - 0.0012) > 0.0016:
+			continue
+		var up := 0.0038 * sqrt(maxf(1.0 - pow(absf(t + 0.10), 2.3), 0.0)) + 0.0016 * t
+		if absf(off.y - up) > 0.0022:
+			continue
+		sums[0] += 1.0
+		sums[1] += t
+		sums[2] += t * t
+		sums[3] += off.y - up
+		sums[4] += (off.y - up) * t
+	var det: float = sums[0] * sums[2] - sums[1] * sums[1]
+	if sums[0] < 6.0 or absf(det) < 1e-6:
+		return Vector2.ZERO
+	return Vector2((sums[3] * sums[2] - sums[4] * sums[1]) / det, (sums[0] * sums[4] - sums[1] * sums[3]) / det)
+
+
+## CUSTOM0 of an eye: where it is from the middle of the ball, how much its lids are bent, and 1 on his left, -1 on his right (lashes: 2). UV2.x: whose it is.
+static func _eye_bytes(v: PackedVector3Array, uv2: PackedVector2Array, who: String, rim: Vector2) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(v.size() * 8)
+	for i in v.size():
+		var s := 1.0 if v[i].x > 0.0 else -1.0
+		uv2[i] = Vector2(maxi(IRISES.find(who), 0) / DETAIL_TILES, 0.0)
+		out.encode_half(i * 8, v[i].x - s * EYE.x)
+		out.encode_half(i * 8 + 2, v[i].y - EYE.y)
+		out.encode_half(i * 8 + 4, rim.x + rim.y * clampf((v[i].x * s - EYE.x) / EYE_BALL, -1.0, 1.0))
+		out.encode_half(i * 8 + 6, s)
+	return out
+
+
+## One dark strip of lashes along each upper lid: widest beyond the middle, gone at the inner corner, a little up at the outer one. Seen from both sides.
+static func _lashes(l: Lump, who: String, rim: Vector2, bone: PackedInt32Array, weight: PackedFloat32Array) -> void:
+	var long: float = LASHES.get(who, 0.0022)
+	var steps := 9
+	for side: float in [-1.0, 1.0]:
+		for face in 2:
+			var from := l.v.size()
+			for k in steps + 1:
+				var t := lerpf(-0.80, 1.0, float(k) / steps)
+				var y := 0.0040 * sqrt(maxf(1.0 - pow(absf(t + 0.10), 2.3), 0.0)) + 0.0016 * t + 0.0004 + rim.x + rim.y * t
+				var x := t * EYE_BALL
+				var z := sqrt(maxf(EYE_BALL * EYE_BALL - x * x - y * y, 0.0))
+				var root := Vector3(x, y, z) * (1.0 + 0.0010 / EYE_BALL)
+				var tip := root + (Vector3(0.45 * smoothstep(-0.2, 1.0, t), 0.62, 1.0)).normalized() * long * smoothstep(-0.95, 0.35, t) * (1.0 - 0.35 * smoothstep(0.75, 1.0, t))
+				for row in 2:
+					var at := root if row == 0 else tip
+					l.v.append(Vector3(side * (EYE.x + at.x), EYE.y + at.y, EYE.z + at.z))
+					l.n.append(Vector3(side * at.x, 0.012, at.z).normalized())
+					l.t.append_array(PackedFloat32Array([1, 0, 0, 1]))
+					l.c.append(Color(5.0 / 8.0, row * smoothstep(-0.95, 0.35, t) * (1.0 - 0.6 * smoothstep(0.7, 1.0, t)), side * 0.5 + 0.5))
+					l.uv.append(Vector2.ZERO)
+					l.uv2.append(Vector2.ZERO)
+					l.b.append_array(bone)
+					l.w.append_array(weight)
+					var b := PackedByteArray()
+					b.resize(8)
+					b.encode_half(0, side * x)
+					b.encode_half(2, y)
+					b.encode_half(4, 0.0)
+					b.encode_half(6, side * 2.0)
+					l.fold.append_array(b)
+					l.own.append_array(PackedByteArray([roundi(EYE.y * 0.5 * 255.0), 255, 128, 0]))
+			for k in steps:
+				var q := [0, 1, 3, 0, 3, 2] if (face == 0) == (side > 0.0) else [0, 3, 1, 0, 2, 3]
+				for j: int in q:
+					l.ix.append(from + k * 2 + j)
 
 
 ## Marks the skin where hair grows: scalp and temples, cheeks, lip and jaw; not the brows and the eyes.
@@ -191,18 +270,18 @@ static func _reroot(l: Lump) -> void:
 
 ## Cropped hair and beards stand off the skin: thin copies of the cap, each cut down by fighter_hair.gdshader to the hairs that reach that
 ## far, so its edge is one of hairs. One draw call more, for whoever has such hair, and only close up.
-func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dictionary) -> void:
+func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dictionary, lumps: Dictionary) -> void:
 	var l := Lump.new()
 	var atlas := ""
 	for mi: MeshInstance3D in parts:
 		var part := String(mi.name).trim_prefix("outfit_")
-		if not part.get_slice("_", 0) in NAPPED:
-			continue
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
 			if not src.resource_name.begins_with("hair@"):
 				continue
 			atlas = src.resource_name.get_slice("@", 1).get_slice(".", 0)
+			if not part.get_slice("_", 0) in NAPPED:
+				continue
 			for k in range(1, NAP_LAYERS + 1):
 				var from := l.v.size()
 				_add(l, mi, s, SLOTS.find("hair"), float(ease_out.get(part, 0.0)), part, 0.0)
@@ -213,6 +292,7 @@ func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dic
 					l.c[i].a = 1.0 - float(k) / NAP_LAYERS
 	if atlas == "":
 		return
+	_strands(l, id, lumps)
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = l.v
@@ -240,6 +320,46 @@ func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dic
 	hair.visible = id == DEFAULT_OUTFIT
 	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hair.visibility_range_end = NAP_TO
+
+
+## Single strands over the sculpted hair and out of the skin round it (fighter_strands.gd). They hang on the head alone.
+func _strands(l: Lump, id: String, lumps: Dictionary) -> void:
+	var faces := PackedVector3Array()
+	var bone := PackedInt32Array()
+	var weight := PackedFloat32Array()
+	for from: Lump in lumps.values():
+		for i in range(0, from.ix.size(), 3):
+			var use := true
+			for j in 3:
+				var at := from.ix[i + j]
+				use = use and from.v[at].y > 1.48 and roundi(from.c[at].r * 8.0) in [0, 4]
+			if use:
+				for j in 3:
+					faces.append(from.v[from.ix[i + j]])
+		if bone.is_empty():
+			for i in from.v.size():
+				if roundi(from.c[i].r * 8.0) == 5:           # an eye: all head
+					bone = from.b.slice(i * 4, i * 4 + 4)
+					weight = from.w.slice(i * 4, i * 4 + 4)
+					break
+	if bone.is_empty():
+		return
+	var s := Strands.new()
+	s.grow(id, faces)
+	var first := l.v.size()
+	l.v.append_array(s.v)
+	l.n.append_array(s.n)
+	l.t.append_array(s.t)
+	l.c.append_array(s.c)
+	l.uv2.append_array(s.uv2)
+	l.fold.append_array(s.place)
+	l.own.append_array(s.own)
+	for i in s.v.size():
+		l.uv.append(Vector2(1.0 if id in ["mason", "warden"] else 0.0, 0.0))
+		l.b.append_array(bone)
+		l.w.append_array(weight)
+	for i in s.ix:
+		l.ix.append(first + i)
 
 
 func _node(scene: Node, skel: Skeleton3D, like: MeshInstance3D, nm: String, mesh: Mesh) -> MeshInstance3D:
@@ -277,6 +397,7 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	kind.resize(v.size())
 	if SLOTS[slot] == "eye":
 		_eyes(l, v, n, uv, c, slot)
+
 	elif SLOTS[slot] == "hair":
 		_comb(v, n, t, c, slot, part)
 		if not where.is_empty():
@@ -286,6 +407,13 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 		if _hems(v, n, t, a[Mesh.ARRAY_INDEX], limbs, c, kind, slot, part):
 			l.hem = true
 	var bytes := _fold_bytes(v, n, t, where, limbs, fold)
+	var rims := Vector2.ZERO
+	if SLOTS[slot] == "eye":
+		for s in mi.mesh.get_surface_count():
+			if mi.mesh.surface_get_material(s).resource_name.begins_with("skin@"):
+				
+				rims = _rim(mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+		bytes = _eye_bytes(v, uv2, part.get_slice("_", 0), rims)
 	if SLOTS[slot] == "skin" or SLOTS[slot] == "hair" and part.get_slice("_", 0) in NAPPED:
 		l.face = _face_bytes(bytes, v) or l.face
 	l.folds = l.folds or fold > 0.0
@@ -306,6 +434,8 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	l.w.append_array(a[Mesh.ARRAY_WEIGHTS])
 	for i: int in a[Mesh.ARRAY_INDEX]:
 		l.ix.append(from + i)
+	if SLOTS[slot] == "eye":
+		_lashes(l, part.get_slice("_", 0), rims, (b as PackedInt32Array).slice(0, 4), (a[Mesh.ARRAY_WEIGHTS] as PackedFloat32Array).slice(0, 4))
 
 
 # ------------------------------------------------------------------ what a vertex knows

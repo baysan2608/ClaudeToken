@@ -1332,7 +1332,6 @@ func _process(dt: float) -> void:
 		capture.apply(self, dt)
 	if Probe.on:
 		Probe.lap(&"camera")
-	arena_view.show_fires(world.fires, view_dt)
 	fx.update_continuous(view_dt)
 	if Probe.on:
 		Probe.lap(&"effects")

@@ -36,7 +36,7 @@ varying mediump vec4 v_glow;                          // xyz: light from behind,
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float t = TIME * (0.9 + 0.6 * wind);
-	float gust = env_gust(w, TIME);
+	float gust = max(env_gust(w, TIME), weather.z);      // in the storm the gust one hears
 	vec3 off;
 	{      // twigs flutter, quickest in a gust
 		float s = sin(t * 1.3 + w.x * 0.7 + w.z * 0.9) * 0.6 + sin(t * 2.9 + w.x * 2.1 + w.y * 1.3) * 0.4;
@@ -54,6 +54,12 @@ void vertex() {
 	vec4 thrown = env_pushed(w, drift);
 	off += thrown.xyz * UV2.x * 0.40;
 	off += (drift * vec3(1.1, 0.55, 1.1) + vec3(0.0, VERTEX.x * sin(push_clock * 11.0 + w.x * 9.0) * min(drift.y * 1.5, 1.0) * 0.06, 0.0)) * loose;
+	if (w.y < 0.6) {      // a blow that runs through the ground: what lies hops 5 to 11 cm and turns over a little, what grows there quivers
+		vec3 at = MODEL_MATRIX[3].xyz;
+		float hop = env_shaken(at);
+		off += vec3(0.0, hop * (0.080 + 0.030 * sin(at.x * 17.0 + at.z * 29.0)) + hop * VERTEX.x * sin(at.x * 31.0 + at.z * 11.0) * 0.8, 0.0) * loose;
+		off.xz += hop * 0.022 * sin(push_clock * 55.0 + at.xz * 9.0) * UV2.x * (1.0 - loose);
+	}
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * off / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);      // instances are turned and scaled
 	float own = 1.0 + 0.22 * (1.0 - packed) * sin(MODEL_MATRIX[3].x * 7.1 + MODEL_MATRIX[3].z * 3.3);    // and differ in tone
 	UV.x += variety * floor(fract(MODEL_MATRIX[3].x * 3.71 + MODEL_MATRIX[3].z * 5.37) * variants);
