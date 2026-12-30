@@ -121,6 +121,7 @@ const SHADERS := {
 	"splash": [["env_splash"], 0],
 	# the sides of the court on their way down (_sink_sides)
 	"basin_fade": [["env_basin_fade_low", "env_basin_fade_mid", "env_basin_fade"], 2], "lamp_fade": [["env_glow_fade"], 0], "mouth_fade": [["env_mouth_fade"], 0], "flow_fade": [["env_flow_fade"], 0],
+	"beyond": [["env_beyond"], 3],
 }
 ## What sets one dressed arena apart from another in the same theme: shader parameters by kind, or for one surface ("@name").
 const LOOKS := {
@@ -156,9 +157,12 @@ const FADE_OUT := 0.40
 const SIDE_NAMES: Array[String] = ["north", "east", "south", "west"]
 const PARAPET := 0.295           # a hair over the line at which env_fade lets the stone go
 const WALL_THICK := 1.08         # m from the inner face to the outer one
-const PARAPET_DEEP := 7.0        # m the outer face goes down from there
-const STRIP := 4.0               # m beyond the inner face in which nothing outside may stand before the lens
+const PARAPET_DEEP := 1.4        # m the outer face goes down from the floor of the court: into the ground beyond (Outskirts.GROUND)
+const STRIP := AABB(Vector3(0.8, 0.8, 0.0), Vector3(2.3, 3.6, 3.2))      # where the lens may be out there: m beyond the inner face, m high, m past the corners
 const WALL_OF := {"court_kiln": ["brick", "yardtop"], "court_cistern": ["ashlar", "paving"], "court_lab": ["drywall", "paving"]}      # what a side is walled up with at its ends and outside, and the slabs on its parapet
+## The ground beyond the walls: the earth past the slabs, and where it is raised for feet that do not reach down to it (Outskirts.ground).
+const BEYOND := {"court_lab": {"earth": Color(0.47, 0.41, 0.33)}, "court_cistern": {"earth": Color(0.42, 0.40, 0.32)},
+	"court_kiln": {"earth": Color(0.27, 0.27, 0.27), "tint": Color(0.56, 0.68, 0.70), "mounds": [Vector3(-21.9, 0.04, -11.6), Vector3(-23.7, 0.04, -13.4)]}}
 ## What lies about, by kind (scatter.py): a surface of SURFACES, or "leaves" (the sheet scatter.png in env_foliage) with its shader parameters.
 const SCATTER := {
 	"tuft": ["leaves", {}], "weed": ["leaves", {}], "moss": ["leaves", {"tint": Color(0.80, 0.79, 0.70), "variety": 0.25, "variants": 2.0, "shine": 1.0}],
@@ -186,6 +190,7 @@ var _look := {}                  # entry of LOOKS
 var _covers: Array[AABB] = []   # the pieces that may fade
 var _gone := PackedFloat32Array()   # ... and how far each has
 var _sides: Array[CourtSide] = []        # the four sides of a dressed court
+var _beyond: MeshInstance3D       # the ground out there, drawn while any side is down
 var _priming := 0                # frames in which the sides still wear their fading materials, so that those are compiled behind the cover
 var _cover_mats: Array[ShaderMaterial] = []      # the materials of those pieces, and what they were last told
 var _sent_a := Vector4.ZERO
@@ -370,15 +375,15 @@ func _find_sides(nm: String, court: Node3D) -> void:
 	var made: Array = WALL_OF.get(nm, WALL_OF.court_lab)
 	for i in SIDE_NAMES.size():
 		var side := _sides[i]
-		var on: Array[AABB] = [_beyond(i, h - 0.5, h + WALL_THICK, 3.6, 8.0)]
+		var on: Array[AABB] = [_over(i, h - 0.5, h + WALL_THICK, 3.6, 8.0)]
 		var st := {}
-		var out := _beyond(i, h - 0.07, h + WALL_THICK, -PARAPET_DEEP, PARAPET)
+		var out := _over(i, h - 0.07, h + WALL_THICK, -PARAPET_DEEP, PARAPET)
 		_add_box(st, made[1], Vector3(out.position.x, 0.03, out.position.z), out.end)
 		for s: Dictionary in arena.solids:
 			if rig.leans_on(s) == i:
 				on.append(AABB(s.min, s.max - s.min))
 				_add_box(st, made[1], Vector3(s.min.x - 0.05, 0.0, s.min.z - 0.05), Vector3(s.max.x + 0.05, PARAPET, s.max.z + 0.05))
-		var strip: Array[AABB] = [_beyond(i, h + 0.8, h + STRIP - 0.25, -0.5, 12.0, STRIP)]
+		var there: Array[MeshInstance3D] = []
 		for c in all:
 			var mi := c as MeshInstance3D
 			if mi == null:
@@ -390,21 +395,20 @@ func _find_sides(nm: String, court: Node3D) -> void:
 			if part[0] == SIDE_NAMES[i]:
 				_give(side, i, mi, surf)
 			elif part[0] in ["court", "lights"] and surf not in ["floor", "paving"]:
-				var piece := _cut_side("%s/%s/%d" % [nm, mi.name, i], mi, on, false)
+				var piece := _cut_side("%s/%s/%d" % [nm, mi.name, i], mi, on)
 				if piece != null:
 					_give(side, i, piece, surf)
 			elif part[0] == "outside_" + SIDE_NAMES[i][0]:
-				var near := _cut_side("%s/%s" % [nm, mi.name], mi, strip, true)
-				if near != null:
-					side.hidden.append(near)
+				there.append(mi)
+		_clear_strip("%s/%s" % [nm, SIDE_NAMES[i]], side, there, _over(i, h + STRIP.position.x, h + STRIP.end.x, STRIP.position.y, STRIP.end.y, STRIP.size.z))
 		side.parapet = _box_mesh(st, made[1], "Parapet_" + SIDE_NAMES[i])
 		var below := {}
-		var back := _beyond(i, h, h + WALL_THICK - 0.06, -PARAPET_DEEP, 0.1, WALL_THICK - 0.06)
+		var back := _over(i, h, h + WALL_THICK - 0.06, -PARAPET_DEEP, 0.1, WALL_THICK - 0.06)
 		_add_box(below, made[0], back.position, back.end)
 		for s: Dictionary in arena.solids:      # what is built against the wall has no back of its own
 			var reach := CameraRig.OUTWARD[i] * h
 			if s.kind == "ledge" and s.max.y > PARAPET and maxf(reach.dot(s.min), reach.dot(s.max)) > h * (h - 0.05):
-				var closed := AABB(s.min, s.max - s.min).intersection(_beyond(i, h - 0.14, h - 0.01, 0.0, 8.0, 0.0))
+				var closed := AABB(s.min, s.max - s.min).intersection(_over(i, h - 0.14, h - 0.01, 0.0, 8.0, 0.0))
 				if closed.has_volume():
 					_add_box(below, made[0], closed.position, closed.end - Vector3(0.0, 0.05, 0.0))
 		var foot := _box_mesh(below, made[0], "Foot")
@@ -429,12 +433,84 @@ func _find_sides(nm: String, court: Node3D) -> void:
 			side.ends.append(end)
 		side.wear(true)
 	rig.free()
-	_param("flame", "rim", h - 0.6)
-	_priming = 4
+	_build_beyond(nm, court)
+	_prime(4)
+
+
+## The ground out there, once a session for each court. It has no part in the light of the court and throws no shadow.
+func _build_beyond(nm: String, court: Node3D) -> void:
+	var own: Dictionary = BEYOND.get(nm, {})
+	if not _split.has(nm + "/beyond"):
+		var feet := {}
+		for c in court.get_children():
+			if c is MeshInstance3D and String(c.name).begins_with("outside_") and not String(c.name).ends_with("foliage"):
+				for mi: MeshInstance3D in [c] + c.get_children():
+					Outskirts.feet_of(mi.mesh, feet)
+		_split[nm + "/beyond"] = Outskirts.ground(feet, own.get("mounds", []))
+	var paved: Array = _look.get("paving", ["flagstone", PAVING])
+	var t: Dictionary = THEMES[theme]
+	_beyond = MeshInstance3D.new()
+	_beyond.name = "Beyond"
+	_beyond.mesh = _split[nm + "/beyond"]
+	_beyond.material_override = _shader_mat("beyond", "beyond", {"color_tex": _tex(paved[0] + "_color"), "grunge_tex": _tex("grunge"), "tint": own.get("tint", (paved[1].tint as Color).darkened(0.1)),
+		"earth": _lin(own.get("earth", Color(0.45, 0.40, 0.33))), "vista_tex": _tex(t.vista), "vista_tint": Vector3.ONE * float(t.vista_gain)})
+	_beyond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beyond.visible = false
+	court.add_child(_beyond)
+
+
+## For `frames` frames everything that only shows while a side is down is drawn as well, wherever the lens looks: its pipelines are compiled behind
+## the cover of the first frames and not in the middle of a duel. 0: that is over.
+func _prime(frames: int) -> void:
+	_priming = frames
+	var all := AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0) if frames > 0 else AABB()
+	for s in _sides:
+		s.wear(frames > 0 or s.gone > 0.0)
+		for mi: MeshInstance3D in s.meshes + s.ends + [s.parapet, s.parapet.get_node("Foot")]:
+			mi.custom_aabb = all
+		s.parapet.visible = frames > 0 or s.gone > 0.0
+	_beyond.custom_aabb = all
+	_show_ends(frames > 0)
+
+
+## What is seen of the ends of the sides, and of the ground beyond: those of north and south when west (0) or east (1) is down, those of the other
+## two beside north or south.
+func _show_ends(all: bool = false) -> void:
+	_beyond.visible = all
+	for i in _sides.size():
+		_beyond.visible = _beyond.visible or _sides[i].gone > 0.0
+		_sides[i].ends[0].visible = all or _sides[3 if i % 2 == 0 else 0].gone > 0.0
+		_sides[i].ends[1].visible = all or _sides[1 if i % 2 == 0 else 2].gone > 0.0
+
+
+## Takes what stands in the way of the lens out of the meshes beyond a side: whole things, never pieces of them.
+func _clear_strip(key: String, side: CourtSide, there: Array[MeshInstance3D], strip: AABB) -> void:
+	if not _split.has(key):
+		var meshes: Array[Mesh] = []
+		var leaves: Array[bool] = []
+		var at := PackedInt32Array()
+		for k in there.size():
+			if there[k].get_aabb().intersects(strip.grow(3.0)):
+				at.append(k)
+				meshes.append(there[k].mesh)
+				leaves.append(String(there[k].name).ends_with("__foliage"))
+		var found := {}      # which mesh -> [what stays of it, what goes]; null: nothing stays
+		var parts := Outskirts.in_the_way(meshes, leaves, strip)
+		for k in at.size():
+			var stay: PackedInt32Array = parts[k][0]
+			var go: PackedInt32Array = parts[k][1]
+			if go.is_empty():
+				continue
+			var arr := meshes[k].surface_get_arrays(0)
+			var flags := (meshes[k] as ArrayMesh).surface_get_format(0) & (Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+			found[at[k]] = [null, null] if stay.is_empty() else [_with_indices(arr, stay, flags), _with_indices(arr, go, flags)]
+		_split[key] = found
+	for k: int in _split[key]:
+		side.hidden.append(_part_of(there[k], _split[key][k]))
 
 
 ## The room over and behind the wall of side `i`, from `near` to `far` metres out, past the corners.
-func _beyond(i: int, near: float, far: float, low: float, high: float, past: float = WALL_THICK) -> AABB:
+func _over(i: int, near: float, far: float, low: float, high: float, past: float = WALL_THICK) -> AABB:
 	var out := CameraRig.OUTWARD[i]
 	var along := Vector3(absf(out.z), 0.0, absf(out.x)) * (arena.half_size + past)
 	var a := out * near - along
@@ -472,13 +548,15 @@ func _give(side: CourtSide, i: int, mi: MeshInstance3D, surf: String) -> void:
 	side.fading.append(_mats[key])
 
 
-## Takes the triangles in `boxes` out of a merged mesh and gives them a node of their own; null: there are none. `loose`: also those that only reach in.
-func _cut_side(key: String, mi: MeshInstance3D, boxes: Array[AABB], loose: bool) -> MeshInstance3D:
+## Takes the triangles in `boxes` out of a merged mesh and gives them a node of their own; null: there are none.
+func _cut_side(key: String, mi: MeshInstance3D, boxes: Array[AABB]) -> MeshInstance3D:
 	if not _split.has(key):
-		_split[key] = _cut(mi.mesh as ArrayMesh, boxes, loose)
-	var cut: Array = _split[key]
-	if cut.is_empty():
-		return null
+		_split[key] = _cut(mi.mesh as ArrayMesh, boxes)
+	return null if (_split[key] as Array).is_empty() else _part_of(mi, _split[key])
+
+
+## `mi` keeps the first of two meshes, a node of its own gets the second; [null, null]: all of `mi` goes.
+func _part_of(mi: MeshInstance3D, cut: Array) -> MeshInstance3D:
 	if cut[0] == null:
 		return mi
 	mi.mesh = cut[0]
@@ -497,8 +575,7 @@ func _sink_sides() -> void:
 	if _priming > 0:
 		_priming -= 1
 		if _priming == 0:
-			for s in _sides:
-				s.wear(s.gone > 0.0)
+			_prime(0)
 	var cam := get_viewport().get_camera_3d()
 	var rig := cam.get_parent() as CameraRig if cam != null else null
 	if rig != null and (rig.arena != arena or cam.global_position.distance_to(rig.view.origin) > 0.6):
@@ -513,7 +590,7 @@ func _sink_sides() -> void:
 		if (gone > 0.0) != (side.gone > 0.0):
 			if _priming == 0:
 				side.wear(gone > 0.0)
-			side.parapet.visible = gone > 0.0
+			side.parapet.visible = gone > 0.0 or _priming > 0
 		side.gone = gone
 		for n in side.hidden:
 			n.visible = gone < 0.5
@@ -522,9 +599,7 @@ func _sink_sides() -> void:
 			m.set_shader_parameter(&"fade_a", v)
 	if not changed:
 		return
-	for i in _sides.size():      # the ends of north and south are seen when west (0) or east (1) is down, those of the other two beside north or south
-		_sides[i].ends[0].visible = _sides[3 if i % 2 == 0 else 0].gone > 0.0
-		_sides[i].ends[1].visible = _sides[1 if i % 2 == 0 else 2].gone > 0.0
+	_show_ends(_priming > 0)
 	_param("flame", "sunk", Vector4(_sides[0].gone, _sides[1].gone, _sides[2].gone, _sides[3].gone))
 
 
@@ -662,6 +737,7 @@ func _clear() -> void:
 	_covers.clear()
 	_gone.clear()
 	_sides.clear()
+	_beyond = null
 	_cover_mats.clear()
 	_sent_a = Vector4.ZERO
 	_sent_b = Vector4.ZERO
@@ -874,8 +950,7 @@ func _cut_covers(court_nm: String, mi: MeshInstance3D, surf: String) -> void:
 
 
 ## [the mesh without the triangles that lie in one of the boxes, a mesh of those], or [] if there are none. Paving relief stays.
-## `loose`: also those that only reach in.
-static func _cut(mesh: ArrayMesh, boxes: Array[AABB], loose: bool = false) -> Array:
+static func _cut(mesh: ArrayMesh, boxes: Array[AABB]) -> Array:
 	var grown: Array[AABB] = []
 	var bounds := mesh.get_aabb()
 	for b in boxes:
@@ -903,7 +978,7 @@ static func _cut(mesh: ArrayMesh, boxes: Array[AABB], loose: bool = false) -> Ar
 	var mine := PackedInt32Array()
 	for t in range(0, ix.size(), 3):
 		# A foot that goes below the paving counts by its upper corners.
-		if in_box[ix[t]] + in_box[ix[t + 1]] + in_box[ix[t + 2]] >= 1 and (loose or _near_box(v[ix[t]], v[ix[t + 1]], v[ix[t + 2]], grown)):
+		if in_box[ix[t]] + in_box[ix[t + 1]] + in_box[ix[t + 2]] >= 1 and _near_box(v[ix[t]], v[ix[t + 1]], v[ix[t + 2]], grown):
 			mine.append_array(ix.slice(t, t + 3))
 		else:
 			rest.append_array(ix.slice(t, t + 3))
@@ -1100,7 +1175,7 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	_flames = MultiMeshInstance3D.new()
 	_flames.name = "Flames"
 	_flames.multimesh = mm
-	_flames.material_override = _shader_mat("flame", "flame", {"grunge_tex": _tex("grunge"), "power": 1.0})
+	_flames.material_override = _shader_mat("flame", "flame", {"grunge_tex": _tex("grunge"), "power": 1.0, "rim": arena.half_size - 0.6})
 	_flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flames.custom_aabb = AABB(Vector3(-20, 0, -20), Vector3(40, 6, 40))
 	add_child(_flames)

@@ -274,6 +274,14 @@ the merged meshes when the court is built (up to 100 ms more for the first build
 and `*_fade` clones worn while it moves or is down, so nothing discards in ordinary play. New shells for that: `env_glow_fade`, `env_mouth_fade`, `env_flow_fade`, `env_basin_fade*`; `env_flame`
 has `sunk` instead. All are in the shader bake, and a new court wears them for 4 frames behind the cover. If the picture is taken from more than 0.6 m beside the rig's own view (title, capture tools) all sides stand.
 
+**Beyond the walls.** While a side is down one sees where the town stands. `Outskirts.ground` (node `Beyond`, about 2,500 triangles, one draw, only while a side is down) is a
+ground 0.85 m below the floor of the court (`Outskirts.GROUND`, 1.15 m below the parapet), darker round every foot that reaches it; `env_beyond` lays slabs along the wall and earth further out
+and from 24 to 50 m goes over into the painted backdrop, read in the direction of the pixel, so it has no edge. For whoever models out there: every trunk, pier and house has to reach
+down to -0.95 m or lower (`run_camera_wall_tests.gd` measures each); what must end higher needs a mound in `ArenaView.BEYOND`. The lens may be up to 3.1 m beyond the inner face, between 0.8 and
+4.4 m high (`ArenaView.STRIP`): what reaches in there disappears with the wall, as a whole (`Outskirts.in_the_way`: a tree with its crown, a chimney with its cap). Better to leave that room free. Today
+that hits one tree each north, east and south of the Quarter Court, one north and three east of the Cistern, and in the Kiln Yard the bottle kiln and the forge's chimney in the east.
+In its first four frames a court draws all of this wherever the lens looks (`_prime`), so no pipeline is compiled when a side sinks for the first time.
+
 **Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
 the lowest tier, `soft_scene` allows it in authored shots, which only the ending sets). The engine blurs the figure as well as long as the picture has several samples per pixel, so such a
 shot has none and gets FXAA instead. That is another set of pipelines: `rehearse_lens` draws a 256 x 118 picture with it while the effects warm up behind the cover,

@@ -26,6 +26,7 @@ func _initialize() -> void:
 			_out_and_back(id, i)
 		_corners(id)
 		_goals(id)
+		_beyond(id)
 	_court("cistern")
 	_pillars()
 	_court("lab")
@@ -77,6 +78,44 @@ func _plain(i: int) -> bool:
 	for n in s.hidden:
 		ok = ok and n.visible
 	return ok
+
+
+## Everything beyond the walls stands on the ground there, and what is in the way of the lens goes as a whole.
+func _beyond(id: String) -> void:
+	_rig.snap_to(Vector3(0, 0, 8.6), Vector3.ZERO)
+	_view._sink_sides()
+	_check(_view._beyond != null and not _view._beyond.visible, id + ": no ground beyond the walls while they stand")
+	_rig.snap_to(Vector3(4, 0, 15.2), Vector3(4, 0, 6))
+	_view._sink_sides()
+	_check(_view._beyond.visible, id + ": it is there when one is down")
+	var nm: String = ArenaView.DRESSED[ArenaView.arena_signature(_view.arena)]
+	var mounds: Array = (ArenaView.BEYOND[nm] as Dictionary).get("mounds", [])
+	var feet := 0
+	var strips: Array[AABB] = []
+	for i in 4:
+		var s := ArenaView.STRIP
+		strips.append(_view._over(i, 16.0 + s.position.x, 16.0 + s.end.x, s.position.y, s.end.y, s.size.z))
+	for mi: MeshInstance3D in _view.get_node("Court").find_children("outside_*", "MeshInstance3D", true, false):
+		if String(mi.name).contains("foliage") or String(mi.name).contains("cloth"):
+			continue
+		var mine := strips["nesw".find(String(mi.name).substr(8, 1))]
+		for p: Outskirts.Piece in Outskirts._pieces(mi.mesh.surface_get_arrays(0), mine, PackedInt32Array()):
+			var c := p.box.get_center()
+			if p.box.size.y > 3.0 and p.box.position.y < 0.6:      # a trunk, a pier, a house, and nothing that stands on another thing
+				feet += 1
+				_check(p.box.position.y <= Outskirts.height(c.x, c.z, mounds) + 0.02 or _stands_on(mi, p.box), "%s: %s at %s ends %.2f m above the ground" % [id, mi.name, c.snapped(Vector3.ONE * 0.1), p.box.position.y - Outskirts.height(c.x, c.z, mounds)])
+			_check(not p.hit or mi.name.ends_with("_part") or _view._sides["nesw".find(String(mi.name).substr(8, 1))].hidden.has(mi), "%s: %s at %s is in the way of the lens" % [id, mi.name, c.snapped(Vector3.ONE * 0.1)])
+	_check(feet > 10, "%s: %d things stand out there" % [id, feet])
+
+
+## On a plinth of the same building, which reaches the ground itself.
+func _stands_on(but: MeshInstance3D, box: AABB) -> bool:
+	for mi: MeshInstance3D in _view.get_node("Court").find_children("outside_*", "MeshInstance3D", true, false):
+		if mi != but:
+			for p: Outskirts.Piece in Outskirts._pieces(mi.mesh.surface_get_arrays(0), AABB(), PackedInt32Array()):
+				if p.box.position.y <= Outskirts.FEET and p.box.grow(0.2).intersects(box):
+					return true
+	return false
 
 
 func _all_plain() -> bool:
@@ -176,6 +215,26 @@ func _pillars() -> void:
 	_check(_rig.side_gone[1] == 1.0 and _rig._cur_dist > 3.5, "a wall pillar gives way as well (%.2f m)" % _rig._cur_dist)
 	_check(((_view._mats.flame as ShaderMaterial).get_shader_parameter("sunk") as Vector4) == Vector4(0, 1, 0, 0), "and its fire goes out of the picture")
 	_check(_rig.sees(_rig.view.origin, foe + Vector3(0, 1.3, 0)), "nothing hides the rival")
+	_fires("cistern", 4)
+	_court("lab")
+	_fires("lab", 0)
+
+
+## A fire on a pillar that leans on a side goes with it (the shader's own step), one on a free pillar stays.
+func _fires(id: String, leaning: int) -> void:
+	var rim := float((_view._mats.flame as ShaderMaterial).get_shader_parameter("rim"))
+	_check(is_equal_approx(rim, _view.arena.half_size - 0.6), "%s: the shader knows how far out a fire has to stand (%s)" % [id, rim])
+	var going := 0
+	for spot: Node3D in _view.get_node("Court").find_children("mark_*flame*", "", true, false):      # (a MultiMesh forgets its places without a screen)
+		var at := spot.position
+		var by := -1
+		for s: Dictionary in _view.arena.solids:
+			if AABB(s.min, s.max - s.min).grow(0.3).has_point(Vector3(at.x, 1.0, at.z)) and _rig.leans_on(s) >= 0:
+				by = _rig.leans_on(s)
+		for i in 4:
+			_check((CameraRig.OUTWARD[i].dot(at) >= rim) == (i == by), "%s: the fire at %s and the %s side" % [id, at, ArenaView.SIDE_NAMES[i]])
+		going += int(by >= 0)
+	_check(going == leaning, "%s: %d fires belong to a side" % [id, going])
 
 
 ## What stands free in the court stops the lens as it always did.
@@ -239,7 +298,9 @@ func _new_court() -> void:
 	var next := ArenaMap.make("kiln")
 	_view.theme = "night"
 	_view.build(next, 1)
-	_view._sink_sides()
+	_check(_view._beyond.visible and _view._sides[2].parapet.visible and _view._sides[0].ends[0].visible, "in its first frames everything is drawn that will be needed: compiled behind the cover")
+	for i in 5:
+		_view._sink_sides()
 	_check(_view._sides[2].gone == 0.0 and not _view._sides[2].parapet.visible, "the rig still belongs to the old court: the new one stands")
 	_rig.arena = next
 	_check(_rig.side_gone == PackedFloat32Array([0, 0, 0, 0]), "the rig starts anew with a new court")
@@ -250,6 +311,7 @@ func _new_court() -> void:
 	var n := 0
 	for c in _view.get_node("Court").get_children():
 		n += int(String(c.name).begins_with("Parapet_"))
+	_check(not _view._beyond.visible and not _view._sides[0].ends[0].visible and _view._sides[2].parapet.custom_aabb == AABB(), "... and only then")
 	_check(n == 4, "four parapets, not eight (%d)" % n)
 	_view.build(next, 1)
 	_check(_view._sides.size() == 4, "the same court again keeps what it has")
