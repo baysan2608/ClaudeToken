@@ -330,7 +330,7 @@ The same seconds of the same duels before (the commit this work began from) and 
 | H9 | Leaf clumps hung beside the trees | every shoot is drawn, thin ones as flat strips, and each card starts on its limb | farthest card from wood 2.0 m before, 0.008 m now (cypresses excepted: closed) |
 | H10 | Kilns had square windows, slate skins | painted fire holes with a round head and a glow on the bricks; smoked brick at real size | sheet still 1024 |
 | H11 | Feet of the cliffs hung like curtains | joints per bank, ledges with shade under them, scree cones, half the streaks, darker haze at the foot | morning sun on the land 1.92 instead of 2.15 |
-| H12 | Banners had lost two thirds of their colour, asked was one | darker, truer dyes, less dust in the shader (0.12 instead of 0.32) | six banners in dusk, morning and storm against the old ones: 0.63 to 0.74 for each banner's mean, 0.49 (red in the storm) to 0.85 (red in full sun) one by one; one dye cannot hold one ratio in three lights |
+| H12 | Banners had lost two thirds of their colour, asked was one | darker, truer dyes, less dust in the shader (0.12 instead of 0.32) | six banners in dusk, morning and storm against the old ones: 0.63 to 0.74 for each banner's mean, 0.49 (red in the storm) to 0.85 (red in full sun) one by one; the same in the duel stills: 0.62 to 0.73, 0.52 to 0.83; one dye cannot hold one ratio in three lights |
 | H13 | Washing was coloured squares | sheets over a rope, towels, shirts by the hem, trousers, undyed or ochre, folds shaded | 210 triangles fewer |
 
 ## Sound of the elements
