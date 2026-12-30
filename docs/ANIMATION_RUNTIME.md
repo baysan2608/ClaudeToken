@@ -62,7 +62,7 @@ How one move runs into the next (`tests/anim/test_flow.gd`; numbers over five AI
 - **Blows on the run** (`FighterView.in_stride`): trunk and arms strike, the legs run on at the true speed. The trunk's twist is shared by spine and
   chest and the shoulders counter-turn (`COUNTER`). A stone is taken in stride with `earth_stride`; kicks are not used on the run.
 - **Rides** (phase CHANNEL of an evade with `data.ride`): `ride_<element>`, `rig.carried` lets the feet stand while the floor goes by, `rig.bank_target`
-  leans the whole body over them, up to 24 degrees by speed x turning. On Earth's slab he stands `SLAB_TOP` higher with his feet drawn together (`perch`).
+  leans the whole body over them, up to 24 degrees by speed x turning. On Earth's slab he stands `SLAB_TOP` higher with his feet drawn together (`perch`, `rise`).
   Afterwards he is in the step he stands in (`RIDE_PHASE`): run, blow and guard take over from the pose of the ride.
 - **Speed through a cut** (`rig.carry_speed`, only `S.SPINE..S.HAND_R`, only LOD 0): pose and speed that are left over run out along a quintic to rest. Never into
   or out of evades, rides and falls (`JERKS`); hips and legs keep the old blend. The throw starts `THROW_LEAD` before the stone leaves.

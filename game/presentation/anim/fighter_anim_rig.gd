@@ -79,6 +79,7 @@ var run_out := Vector3.ZERO          # m the body still slides before it stands,
 var braking := false                 # a run that is being stopped: the gait no longer carries the feet
 var leap := false                    # an evade: the clip throws the feet, they lock where they land
 var carried := false                 # a ride: the feet stand still under him while the floor goes by
+var rise := 0.0                      # m that stone lifts him and his soles off the floor
 var perch := 0.0                     # 0..1, he stands on a stone he rides
 var bank_target := Vector2.ZERO      # rad, the whole body over its feet: x + forward, y + toward the character's right
 var bank_air := false                # ... in the air: about the hips, legs and all
@@ -483,8 +484,8 @@ func _modify(sk: Skeleton3D) -> void:
 			if gait:
 				a.z *= gait_step
 			if perch > 0.0:
-				a.z *= 1.0 - 0.55 * perch             # both feet have to find room on one stone
-				a.x *= 1.0 - 0.15 * perch
+				a.z = a.z * (1.0 - 0.3 * perch) - 0.10 * perch             # both feet have to find room on one stone
+				a.x *= 1.0 - 0.65 * perch
 			var fp := feet[i]
 			var aw := xf * a
 			var tw := xq * toe                       # ankle -> ball, world
@@ -510,7 +511,7 @@ func _modify(sk: Skeleton3D) -> void:
 					ankle_from_ball = tq * ankle_from_ball
 			fw = turn * fw
 			ankle_from_ball = turn * ankle_from_ball
-			var goal := Vector3(fp.pos.x + ankle_from_ball.x, fp.ground + fp.lift - fp.press + a.y + toe.y + ankle_from_ball.y, fp.pos.z + ankle_from_ball.z)
+			var goal := Vector3(fp.pos.x + ankle_from_ball.x, fp.ground + rise + fp.lift - fp.press + a.y + toe.y + ankle_from_ball.y, fp.pos.z + ankle_from_ball.z)
 			foot_goal[i] = goal
 			goal = xf.affine_inverse() * goal
 			if i == 0:
@@ -519,7 +520,7 @@ func _modify(sk: Skeleton3D) -> void:
 			else:
 				goal_r = goal
 				fq_r = xq.inverse() * fw
-		var o := minf(feet[0].ground, feet[1].ground) - xf.origin.y
+		var o := minf(feet[0].ground, feet[1].ground) + rise - xf.origin.y
 		o = clampf(o * 0.62 if o < 0.0 else o, -MAX_DROP, MAX_DROP)
 		pelvis_shift = lerpf(pelvis_shift, o, 1.0 - exp(-11.0 * dt))
 	else:

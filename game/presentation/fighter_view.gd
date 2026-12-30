@@ -64,7 +64,7 @@ const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by e
 const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
 const ROOTED_T := 0.15                # s
 const WATER_LEAD := 0.62              # s into water_hold at which the hands are 0.12 s ahead of the water they lead
-const SLAB_TOP := 0.30                # m, where soles rest on a stone of 20 kg held half its radius over the floor
+const SLAB_TOP := 0.27                # m, where soles rest on a stone of 20 kg held half its radius over the floor
 const THROW_LEAD := 0.19              # s before the stone leaves
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
@@ -1353,6 +1353,7 @@ func _smooth_visual_height(a: ActorState, dt: float) -> void:
 	model.position.y = _vis_y - y + _slab_y
 	if rig != null:
 		rig.perch = _slab_y / SLAB_TOP
+		rig.rise = _slab_y
 
 
 func _compute_lod(a: ActorState) -> int:
