@@ -198,6 +198,20 @@ Rows PL12 to PL15. Before and after with the same seeds, 300 rounds a rival, lev
 - A thought of Tide's costs 89 µs a tick instead of 76; the longest single one 2.5 ms instead of 0.8 (looking for the shore, twice a second at most while she thinks of it).
 - Expert and the Gauntlet were not measured, and no person has played it.
 
+### Cover falls to one heave
+
+Row PL16: `Cover.BEARS` 620 instead of 900. Same seeds and options, 300 rounds a rival, level and block; before is the state above. Mason, Ember and Vane before are from the table of the cover.
+
+| Won by the player, before / **after** | Mason | Tide | Ember | Vane | Warden | Earth, Water, Fire, Air | apart |
+|---|---|---|---|---|---|---|---|
+| Relaxed, usual seeds | 100 / **100** | 100 / **100** | 98 / **98** | 100 / **100** | 97 / **98** | 100, 100, 99, 99 | 1 |
+| Standard, usual seeds | 79 / **79** ± 3 | 71 / **72** ± 3 | 67 / **66** ± 3 | 60 / **59** ± 3 | 48 / **48** ± 3 | 74, 72, 68, 66 | 12 / **8** |
+| Standard, second block | 79 / **80** ± 3 | 67 / **69** ± 3 | 68 / **67** ± 3 | 60 / **62** ± 3 | 47 / **46** ± 3 | 74, 66, 69, 69 | 9 / **8** |
+
+- No rival moved by more than 2 points. The elements lay 14 apart with the first cover (accepted then); they are 8 apart now, inside the goal of 12.
+- Broken a round, before / after (Standard, skill 0.5, 40 rounds a rival): Mason 0.17 / 0.25, Tide 0.05 / 0.17, Warden 0.05 / 0.12, Vane 0.05 / 0.05, Ember 0 / 0.03, Mason second 0.05 / 0.10, Vane second
+  0.07 / 0.25. So against Mason cover stands to the end in at least three rounds of four. It fell on somebody 3 times in 280 rounds. Stand-ins do not hide; for a person who does, it will be more.
+
 ## Second meetings
 
 The sixth chapter (`Rivals.SECOND`, laid over `DEFS`): each rival with a second element, in another court and light, with other plays, weights, range and tempo. Health,

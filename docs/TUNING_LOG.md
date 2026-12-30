@@ -537,6 +537,7 @@ Rules: `COMBAT_SPEC.md` 6a.
 | PL13 | Nobody ever crossed the pool on ice (0 in 600 rounds of Tide) | the play `bridge`: to a shore with the water between, lance, over it. The walk is made while she rests from the last blow | 0.3 to 1.0 a round; `test_she_crosses_on_her_own_ice` |
 | PL14 | With that Tide was easier (76 % won, 64 before, same seeds): she walked where she used to press | the blow after a crossing comes at once, her tempo on Standard is 0.98 instead of 1.1, at the second meeting 1.05 | 70 % over 900 rounds, 71 before (docs/BALANCE.md) |
 | PL15 | Tide's second meeting showed ice in the first 15 s in 5 to 12 % of the rounds of a player who moves | she opens with the way over the pool, or with a stream and the lance after it | 90 % for a careless or plain player, 45 % for a good one; `test_the_second_meeting_opens_with_it` |
+| PL16 | A 45 kg heave took 70 to 73 % of low cover: the heaviest blow of Earth only cracked it | low cover bears 620 kg m/s instead of 900: one heave, two taps, a sent wall from anywhere within 6 m, three cyclones; 45 kg of lava now go through before they set (PL9), 20 kg do not | no win rate moved by more than 2 points; 0.25 pieces a round against Mason, 0.17 before (`BALANCE.md`); `test_cover_breaks.gd` |
 
 ## 30 December, running water in the courts
 
