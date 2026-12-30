@@ -1222,3 +1222,5 @@ Light of a portrait: `FighterView._light_portrait` writes `portrait` (where its 
   changed defaults), loops come out as `LOOP_NONE` and must be set from `fighter_clips.json` at load time instead.
 
 Light of a portrait: `FighterView._light_portrait` writes `portrait` (where its key stands, how much), `portrait_color` and `portrait_shade` (how far the side away from it falls off) into the fighter's shader while `_in_portrait()` holds, and eases them out in 0.35 s. No light node; the table `PORTRAIT_LIGHT` has one row per light of the court.
+
+Light of a portrait: `FighterView._light_portrait` writes `portrait` (where its key stands, how much), `portrait_color` and `portrait_shade` (how far the side away from it falls off) into the fighter's shader while `_in_portrait()` holds, and eases them out in 0.35 s. No light node; the table `PORTRAIT_LIGHT` has one row per light of the court.
