@@ -368,7 +368,8 @@ func tick(dt_in: float) -> void:
 	_time += dt
 	var set_ := AnimRigSettings
 	low.tick(dt, element, low_target if (set_.presence and lod == 0) else 0.0, loco.phase, loco.gait_w, local_vel.x)
-	_carry_load(dt)
+	if load_target > 0.0 or load > 0.0 or _heave >= 0.0:
+		_carry_load(dt)
 	gait_step = lerpf(1.0, style.step, style.w) * lerpf(1.0, low.step, low.w) * lerpf(1.0, LOAD_STEP, load)
 	loco.stride_k = leg_k * gait_step
 	loco.tempo = style.tempo
@@ -388,7 +389,10 @@ func tick(dt_in: float) -> void:
 	style.tick(dt, style_target if (set_.presence and lod == 0) else 0.0, loco.gait_w, loco.w[LocomotionBlender.C.WALK] + loco.w[LocomotionBlender.C.RUN])
 	idle_w = lerpf(idle_w, idle_target if set_.presence else 0.0, 1.0 - exp(-4.0 * dt))
 	_breath = fposmod(_breath + dt * lerpf(1.7, 4.6, fatigue), TAU)
-	bank = bank.lerp(bank_target if set_.lean else Vector2.ZERO, 1.0 - exp(-BANK_RATE * dt))
+	if bank != bank_target:
+		bank = bank.lerp(bank_target if set_.lean else Vector2.ZERO, 1.0 - exp(-BANK_RATE * dt))
+		if bank_target == Vector2.ZERO and bank.length_squared() < 1e-8:
+			bank = Vector2.ZERO
 	if set_.lean:
 		var left := dt
 		while left > 1e-6:
@@ -513,19 +517,23 @@ func _modify(sk: Skeleton3D) -> void:
 	var xq := xf.basis.get_rotation_quaternion()
 	var gh := _root_q * l[S.HIPS]
 	var hp := _root_p + _root_q * _hp
-	if dt > 0.0:
+	if dt > 0.0 and (_sink > 0.0 or _air_t > 0.0 or (not own_loco and legs_w > 0.5)):
 		_come_down(dt, own_loco)
-	hp.y -= _sink
-	if rooted and not _was_rooted:
-		_low_y = _hips_y
-	if _was_carried and not carried:
-		_low_y = _hips_y
-	_was_rooted = rooted
-	_was_carried = carried
-	_low_y = minf(_low_y, _hips_y) if rooted else _low_y + (RISE if not blow else RISE_BLOW) * dt      # pushed over his feet, or striking off a ride, he does not stand up
-	var over := xf.origin.y - floor_y                # (the rules may have him hop a little)
-	hp.y = minf(hp.y, _low_y - over)
-	_hips_y = hp.y + over
+		hp.y -= _sink
+	if rooted or carried or _was_carried or _low_y < 1.4:
+		if rooted and not _was_rooted:
+			_low_y = _hips_y
+		if _was_carried and not carried:
+			_low_y = _hips_y
+		_was_rooted = rooted
+		_was_carried = carried
+		_low_y = minf(_low_y, _hips_y) if rooted else _low_y + (RISE if not blow else RISE_BLOW) * dt      # pushed over his feet, or striking off a ride, he does not stand up
+		var over := xf.origin.y - floor_y                # (the rules may have him hop a little)
+		hp.y = minf(hp.y, _low_y - over)
+		_hips_y = hp.y + over
+	else:
+		_was_rooted = false
+		_hips_y = hp.y + xf.origin.y - floor_y
 
 	_own = own_loco
 	# ---- 4. feet
@@ -623,7 +631,8 @@ func _modify(sk: Skeleton3D) -> void:
 	if low_w > 0.004:
 		var up := hp.y + body.y - low.hips * leg_k                          # what the walk stands above the stance the blows come from
 		body.y += low.give - clampf(up, 0.0, LowStep.MAX_DROP) * low_w
-	_answer_curve(dt)
+	if carried or ride_w > 0.0:
+		_answer_curve(dt)
 	if ride_w > 0.002:
 		body.y -= ride_w * (RIDE_PRESS * absf(_curve) + RIDE_PUMP * (0.5 + 0.5 * sin(_pump)))
 	if load > 0.0:
@@ -704,7 +713,8 @@ func _modify(sk: Skeleton3D) -> void:
 		_extend_arm(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], jab)
 	if ride_w > 0.002:
 		_reach_curve(gc)
-	_hands_to_stone(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], xf, dt)
+	if lift_w > 0.0 or lift_target > 0.0 or fist_stop < 9.0:
+		_hands_to_stone(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], xf, dt)
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
 	gn = Quaternion(ax_n, look_pitch * 0.4 - style.chin * style.w) * Quaternion(Vector3.UP, look_yaw * 0.35 + PUNCH_YAW * punch_side * jab) \

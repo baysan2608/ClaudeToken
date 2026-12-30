@@ -1391,9 +1391,10 @@ func _smooth_visual_height(a: ActorState, dt: float) -> void:
 	var slab := 0.0
 	if a.grounded and a.stun <= 0.0 and a.action != null and a.action.phase == ActionInst.P.CHANNEL and a.action.data.has("slab"):
 		slab = SLAB_TOP
-	_slab_y = lerpf(_slab_y, slab, 1.0 - exp(-(16.0 if slab > 0.0 else 11.0) * dt))
-	if slab <= 0.0 and _slab_y < 0.004:
-		_slab_y = 0.0
+	if slab > 0.0 or _slab_y > 0.0:
+		_slab_y = lerpf(_slab_y, slab, 1.0 - exp(-(16.0 if slab > 0.0 else 11.0) * dt))
+		if slab <= 0.0 and _slab_y < 0.004:
+			_slab_y = 0.0
 	model.position.y = _vis_y - y + _slab_y
 	if rig != null:
 		rig.perch = _slab_y / SLAB_TOP
@@ -1484,7 +1485,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	# ---- a ride: the feet stand on what carries them, the whole body leans into the curve over them
 	var riding := inst != null and inst.phase == ActionInst.P.CHANNEL and inst.data.has("ride") and a.grounded and a.stun <= 0.0
 	rig.carried = riding
-	rig.blow = inst != null and not riding and a.stun <= 0.0 and (inst.id.ends_with("_attack") or inst.id.ends_with("_tech"))
+	rig.blow = inst != null and not riding and a.stun <= 0.0
 	var curve := clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
 	rig.curve = curve
 	rig.bank_target = Vector2(RIDE_TIP[inst.element], curve * RIDE_BANK[inst.element]) if riding else Vector2.ZERO
@@ -1525,7 +1526,10 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	elif rig.load_target > 0.0 and inst != null and (inst.phase == ActionInst.P.ACTIVE or inst.phase == ActionInst.P.RECOVERY) and a.stun <= 0.0:
 		rig.heave(clampf(_load_was / 45.0, 0.0, 1.0))
 	rig.load_target = stone.mass if stone != null and stone.mat == Sim.Mat.STONE else 0.0
-	_lift_stone(a, inst, stone, world, f)
+	if stone != null or _fist_body >= 0 or rig.fist_stop < 9.0:
+		_lift_stone(a, inst, stone, world, f)
+	else:
+		rig.lift_target = 0.0
 	rig.braking = _brake_t > 0.0 and not (in_stride(a) and _vel_meas.dot(f) > maxf(RUN_ON, 0.75 * _vel_meas.length())) or _vel_meas.length() < 0.5 and _have_meas
 	rig.run_out = _run_out
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)

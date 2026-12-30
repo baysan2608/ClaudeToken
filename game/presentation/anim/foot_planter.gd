@@ -189,7 +189,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			_plant(raw + _off, heading + yaw)
 			_off = Vector3(_lock.x - raw.x, 0.0, _lock.z - raw.z)      # (it may stand ahead of where the clip has it)
 	pos = Vector3(raw.x + _off.x, 0.0, raw.z + _off.z)
-	planted = mode == M.LOCKED
+	planted = mode == M.LOCKED and _hang <= ROOTED_DRIFT       # dragged along it does not stand
 	# Blends and tiptoe poses leave a sole a little above or below the floor: close the gap while it
 	# stands, and never let it sink in at any time.
 	press = maxf(lerpf(press, h if planted else 0.0, 1.0 - exp(-30.0 * dt)), -0.1)
