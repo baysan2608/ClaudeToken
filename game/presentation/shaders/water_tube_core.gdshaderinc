@@ -113,7 +113,7 @@ vec3 skin(Place o, float x, float side, out float thick, out float lean) {
 	float ragged = lumps(vec2(o.s * mix(1.1, 1.9, lean) + seed, 0.63 - flow * 0.10)) + 0.7 * lumps(vec2(bent * mix(2.3, 4.7, lean), 0.21 + seed)) + 0.35 * lean * lumps(vec2(bent * 9.1, seed - flow * 0.3));
 	// a sheet runs out in tongues: a few long ones, between them it is short. A torn band does so too, only less.
 	float tongue = 0.42 + 2.3 * pow(clamp(0.5 + 0.62 * ragged, 0.0, 1.0), 3.0);
-	float body = 1.0 + 0.6 * swell + 0.45 * neck + 0.35 * ragged;
+	float body = 1.0 + 0.85 * swell + 0.75 * neck + 0.50 * ragged;
 	wide *= mix(body, tongue, max(lean, 0.45 * torn));
 	vec3 n = normalize(cross(o.way, c) + vec3(1e-5));
 	float t0 = o.area / (wide * mix(0.785, 0.393, lean)) * (1.0 + 0.55 * swell + 0.5 * neck);
@@ -168,8 +168,8 @@ vec3 thread_point(float id, float k, float a, out float r, out Place o) {
 		float turn = o.s * 5.0 + id * 2.4 + 1.3 * flow;
 		float off = sin(k * PI);
 		float big = sqrt(o.area);
-		at = o.at + (c * cos(turn) * 0.95 + n * sin(turn) * 0.55) * big * (0.35 + off * (0.45 + 1.1 * h2 * sin(drift * PI)));
-		r = (0.0030 + 0.0060 * h1) * (0.35 + 0.65 * off) * sin(drift * PI) * o.cap * band * (1.0 + 0.45 * sin(k * 17.0 + id * 4.0 - flow * 5.0));
+		at = o.at + (c * cos(turn) * 0.95 + n * sin(turn) * 0.55) * big * (0.40 + off * (0.60 + 1.4 * h2 * sin(drift * PI)));
+		r = (0.0050 + 0.0110 * h1) * (0.35 + 0.65 * off) * sin(drift * PI) * o.cap * band * (1.0 + 0.45 * sin(k * 17.0 + id * 4.0 - flow * 5.0));
 		c = o.way;
 		n = normalize(cross(c, vec3(0.31, 0.93, 0.19)));
 		lean = 0.0;
@@ -179,7 +179,7 @@ vec3 thread_point(float id, float k, float a, out float r, out Place o) {
 		float wide = length(o.to);
 		float loose = max(lean, 0.7 * smoothstep(0.10, 0.35, o.tear));
 		c = normalize(mix(vec3(0.0, -0.05, 0.0), o.to, lean) + vec3(1e-5));
-		float drip = 0.20 * h2 * smoothstep(0.25, 1.0, fract(flow * (0.7 + 0.8 * h1) + h2));
+		float drip = 0.34 * h2 * smoothstep(0.25, 1.0, fract(flow * (0.7 + 0.8 * h1) + h2));
 		float l = mix(drip, min(wide, 0.42) * (0.25 + 0.95 * h2 * h2) * smoothstep(0.03, 0.30, o.tear) * step(0.25, h1), loose) * o.cap;
 		n = normalize(cross(o.way, c) + vec3(1e-5));
 		float s = k * l;

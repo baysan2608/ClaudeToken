@@ -303,7 +303,7 @@ func _curve(s: float) -> Vector3:
 	var way := (end - CROWN) * 0.42
 	const AT := 0.40
 	if u < AT:
-		q = CROWN.bezier_interpolate(CROWN + Vector3(signf(k) * 0.20, 0.0, 0.0), hand - way * 0.33, hand, u / AT)
+		q = CROWN.bezier_interpolate(CROWN + Vector3(signf(k) * 0.32, 0.0, 0.0), hand - way * 0.33 + Vector3(0.0, 0.06, 0.0), hand, u / AT)
 	else:
 		q = hand.bezier_interpolate(hand + way * 0.5, end + Vector3(-signf(hand.x) * 0.22, 0.10, 0.0), end, (u - AT) / (1.0 - AT))
 	q.y += 0.045 * sin(_clock * 2.1 - k * 4.2)
@@ -404,7 +404,10 @@ func _hold(mass: float, fwd: Vector3) -> void:
 			continue
 		var out := clampf((-s - end) * 3.0, 0.0, 1.0)                 # 0 in the arc .. 1 in the strand
 		var wide := 1.0 - minf(absf(s) / end, 1.0)
-		_tear[i] = lerpf(_tear[i], lerpf(0.05, 0.17, maxf(out, (1.0 - wide) * (1.0 - wide))) + 0.04 * _rnd[i], 0.12)       # whole where it is heavy, in rags at its ends
+		# whole where it is heavy, in rags at its ends; and all of it is torn a little here and there, in places that travel with the water: whole
+		# from end to end it was a silk scarf
+		var loose := 0.09 * maxf(sin(_clock * 2.3 - s * 6.1 + _rnd[0] * 3.0), 0.0) + 0.05 * _rnd[i]
+		_tear[i] = lerpf(_tear[i], lerpf(0.09, 0.30, maxf(out * 0.7, (1.0 - wide) * (1.0 - wide))) + loose, 0.12)
 		# the hands carry its ends, the middle hangs on them: softer, later, lower
 		var hold := lerpf(lerpf(190.0, 95.0, wide), 120.0, out)
 		var damp := lerpf(0.80, 0.74, out)
@@ -415,7 +418,7 @@ func _hold(mass: float, fwd: Vector3) -> void:
 			_p[i] = p + v * 0.5 + way * 0.40
 		else:
 			_p[i] = p + v * damp + way * (hold * DT * DT) + Vector3(0.0, -1.2 * DT * DT, 0.0)
-	_shed(5.0 + 4.0 * _vel.length() + (16.0 if flows else 0.0), 0.35)
+	_shed(26.0 + 4.0 * _vel.length() + (16.0 if flows else 0.0), 0.45)
 
 
 ## What is stretched when the hands let go is not whole and at rest either: it goes on from there.
@@ -465,7 +468,7 @@ func _fly() -> void:
 		_p[i] -= dir * maxf((_p[i] - _p[_lead]).dot(dir), 0.0)           # nothing gets there before the simulation does
 		# whole at the head; the tail thins and tears, late in a long flight most of all
 		var torn := 0.07 + 0.03 * _rnd[i] + clampf(far / 4.0, 0.0, 1.0) * clampf((age - 0.08) / 0.30, 0.0, 1.0) * 0.45 + 0.10 * clampf(age - 0.6, 0.0, 1.0)
-		_tear[i] = lerpf(_tear[i], torn, 0.15)
+		_tear[i] = lerpf(_tear[i], torn, 0.15 if torn > _tear[i] else 0.60)         # what hung in rags closes as the throw takes hold
 	_links(_lead, 0.10)
 	if _planed > 0.0:
 		_planed -= DT
