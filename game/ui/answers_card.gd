@@ -1,8 +1,8 @@
 class_name AnswersCard
 extends LessonCard
 ## The card of the room of answers (match/answers.gd) in the HUD's word column: what is thrown, and one place for every answer there is
-## to it. Whatever the player really does about a throw is written into its place. It stands as long as the room is open and never folds;
-## a tap on it brings up the pause page, where another attack is picked. Hud swaps it in for LessonCard while lesson_info has `places`.
+## to it. Whatever the player really does about a throw is written into its place. It stands as long as the room is open; on a phone
+## it folds to one line of stamps while a throw is on its way, so that nothing lies over the fighters then. A tap on it brings up the pause page, where another attack is picked. Hud swaps it in for LessonCard while lesson_info has `places`.
 
 const FRESH_S := 0.9            # a place that has just been filled glows this long
 const ROW_MM := 3.5
@@ -18,7 +18,21 @@ func shown_step() -> int:
 
 
 func folded() -> bool:
-	return false
+	return compact and info.get("flying", false)
+
+
+## Whose, and a stamp or an empty place for each answer.
+func line_size(room: float, u: float) -> Vector2:
+	return Vector2(minf(room, (5.6 + (info.places as Array).size() * 2.7) * u), UiStyle.type_px(TITLE_MM, u) * 1.45)
+
+
+func draw_line(ci: CanvasItem, r: Rect2, u: float) -> void:
+	var places: Array = info.places
+	var y := r.get_center().y
+	UiArt.glyph(ci, int(info.element), Vector2(r.position.x + 2.4 * u, y), 1.4 * u, UiStyle.element_color(int(info.element)))
+	var d := (r.size.x - 5.6 * u) / places.size()
+	for i in places.size():
+		MarkStamps.stamp(ci, places[i].done, Vector2(r.position.x + 4.6 * u + d * (i + 0.5), y), minf(1.15 * u, d * 0.44))
 
 
 func ticked() -> bool:

@@ -476,4 +476,4 @@ class Room extends RefCounted:
 		var to := next_id() if done else ""
 		return {"active": true, "id": ID + "@" + attack, "title": ATTACKS[attack].name, "element": int(ATTACKS[attack].element), "step": 0, "steps": [],
 			"count": got.size(), "goal": size(), "done": done, "places": places, "hint": UiText.controls(Answers.how(attack, hint), device) if hint != "" else "",
-			"next_id": ID + "@" + to if to != "" else "", "next_in": next_t, "reading": true}
+			"next_id": ID + "@" + to if to != "" else "", "next_in": next_t, "reading": true, "flying": partner.throwing}

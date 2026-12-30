@@ -123,6 +123,13 @@ func _answers(l: Dictionary) -> void:
 	add_child(MenuWidgets.body(", ".join(found) if not found.is_empty() else String(state.get("objective", "")), u, UiStyle.INK if not found.is_empty() else UiStyle.INK_DIM))
 	if l.hint != "":
 		_row(MenuWidgets.Mark.new(UiStyle.Glyph.PLAY, UiStyle.BRONZE_HI, 3.6 * u), l.hint)
+	if String(l.get("back", "")) != "":
+		var b := MenuWidgets.button("Back to %s" % UiText.item_name(l.back), UiStyle.Glyph.RESET, u, &"SegmentButton")
+		b.name = "Back"
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.pressed.connect(func() -> void: answers_picked.emit(l.back))
+		add_child(b)
 	var list: Array = state.get("attacks", [])
 	if not list.is_empty():
 		add_child(MenuWidgets.section("Another attack", u))

@@ -127,6 +127,15 @@ Nothing has to be read or pressed first: the first throw comes about a second af
 A new attack or answer: a line in `ATTACKS`, then `match/answers_lab.gd`: it tries every button of every element at every moment, says what each attack allows, and prints the way to each answer for the table
 in `tests/sim/test_answers.gd`.
 
+## What beat you
+
+The card after a lost duel says in one line what the lost rounds were lost to (`game/match/defeat.gd`), instead of a general word about the rival (that one stays on the pause page). `Defeat` listens to every duel
+through `Blows`. Why comes before what: "Your Balance broke three times" or "You were open after your own throws (4 hits)" when at least half of the damage fell then, and more than once; else the attack that cost
+most: "Most of it: ice lances (4 hits)" from half of the damage on, "What cost you most: ..." below that. Won rounds do not count. No line when nothing hit.
+
+"Practise it" beside it opens the Answers at that attack, whose pause page then has "Back to Tide"; before the first win over Mason it is the lesson Hold the Line. `match_info.defeat`: {why, what, line, attack},
+on the result of a lost duel only (not in the Gauntlet).
+
 ## The Gauntlet
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.

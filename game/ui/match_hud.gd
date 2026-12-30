@@ -13,6 +13,7 @@ signal skip_pressed
 signal told_out                        # the line of tell() is over, by itself or for a touch
 signal next_pressed
 signal again_pressed
+signal practise_pressed                # after a lost duel: at what beat the player
 signal menu_pressed
 signal relaxed_pressed                 # "Try on Relaxed", offered after the second loss in a row
 signal boon_picked(id: String)
@@ -213,6 +214,7 @@ func _outcome() -> Dictionary:
 	if match_info.active and match_info.phase == "result":
 		var m := match_info
 		var won: bool = m.won
+		var beaten: Dictionary = m.get("defeat", {})
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
 		if won and m.get("first_on", false):
 			sub = "First win on %s" % m.level_name
@@ -223,7 +225,8 @@ func _outcome() -> Dictionary:
 			for i in 3:
 				rows[i]["points"] = pts[["fight_time", "damage_taken", "perfects"][i]]
 		return {"key": "duel %s %d" % [m.item_id, int(won)], "t": m.phase_time, "head": m.headline, "sub": sub, "accent": MatchArt.rival_color(m.rival),
-			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
+			"medal": m.medal, "note": "" if won else (m.rival_tell if beaten.is_empty() else String(beaten.line)), "note_title": "" if won else ("What to look for" if beaten.is_empty() else "What beat you"),
+			"practise": not beaten.is_empty(),
 			"rows": rows,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
 			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level,

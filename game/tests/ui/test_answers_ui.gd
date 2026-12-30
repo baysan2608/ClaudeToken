@@ -44,6 +44,12 @@ func test_the_card_fits() -> void:
 						for i in TouchLayout.Id.CANCEL:
 							var l := hud.touch.get_layout()
 							check(l.centers[i].clamp(r.position, r.end).distance_to(l.centers[i]) >= l.radii[i], "%s %s: no control under it (%d)" % [sc, a, i])
+		# On a phone it folds while a throw is on its way.
+		var fly := room.info()
+		fly.flying = true
+		var tall := hud._lesson_r.size.y
+		hud.show_activity(NONE, NONE, fly, 0.02)
+		check(hud._lesson_r.has_area() and (hud._lesson_r.size.y < tall * 0.35) == hud.lesson_card.compact, "%s: %.0f of %.0f" % [sc, hud._lesson_r.size.y, tall])
 		var u := hud._u
 		var room_w := (hud.card_width() - LessonCard.PAD.x * 2.0 * u) / AnswersCard.COLS - 4.4 * u
 		for n: String in Answers.NAMES.values():
@@ -133,3 +139,94 @@ func test_in_the_game() -> void:
 	g.load_scenario("duel_mason")
 	check(a.answers == null and a.duel != null, "and it is over when something else begins")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+
+
+## "What beat you" on the card of a lost duel: the longest lines fit beside the button, also with the third button and new marks.
+func test_what_beat_you_on_the_card() -> void:
+	const NONE := {"active": false}
+	var lines: Array[String] = ["You were open after your own throws (12 hits)", "Your Balance broke three times"]
+	for what: String in Defeat.WORDS:
+		lines.append("What cost you most: %s%s" % [Defeat.WORDS[what][1], " (12 hits)" if Defeat.WORDS[what][0] != Defeat.WORDS[what][1] else ""])
+	for sc: String in SCREENS:
+		for line: String in lines:
+			var hud := make_hud(sc)
+			for lost_before: bool in [true, false]:       # the second loss in a row brings the third button
+				var a := GameActivity.new()
+				var m := DuelMatch.new()
+				a.duel = m
+				m.rival_id = "warden"
+				m.item_id = "duel_warden"
+				m.level = 1
+				m.wins_rival = 2
+				m.phase = "result"
+				m.t = 1.5
+				m.rounds = [{}, {}] as Array[Dictionary]
+				var d := a.match_info()
+				d.defeat = {"line": line, "attack": "ice"}
+				if not lost_before:
+					d.marks = [{"key": "a", "done": true}, {"key": "b", "done": false}, {"key": "c", "done": false}]
+					d.marks_new = ["warden.stone_and_storm"]
+				hud.show_activity(NONE, NONE, NONE, 0.0)
+				for i in 8:
+					hud.show_activity(d, NONE, NONE, 0.0)
+					await host.process_frame
+			var card := hud.match_hud._card
+			var u := hud._u
+			var r := card.get_global_rect()
+			check(UiScale.safe_rect(hud.get_viewport()).grow(0.5).encloses(r), "%s '%s': on the screen (%s)" % [sc, line, r])
+			var b := card.practise.get_global_rect()
+			check(r.encloses(b) and b.size.y >= 7.0 * u and b.size.x >= 7.0 * u and not card.practise.disabled, "%s: a thumb's size (%s)" % [sc, b.size / u])
+			check(card.buttons.any(func(q: Button) -> bool: return q.name == "Relaxed") and card.primary().text == "TRY AGAIN", "%s: the others are as they were" % sc)
+			check(_find(card, func(n: Node) -> bool: return n is Label and (n as Label).text == line and (n as Label).is_visible_in_tree()).size() == 1, "%s: it says so" % sc)
+
+
+func test_practise_it_and_back() -> void:
+	settings.reduced_motion = true
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	make_screen("phone").add_child(g)
+	g.progress = _progress()
+	var go := func(n: int) -> void:
+		for i in n:
+			g._physics_process(Sim.DT)
+			g._process(Sim.DT)
+	g.leave_title("duel_mason@2") if g.title != null else g.load_scenario("duel_mason@2")
+	go.call(100)
+	var a := g.activity
+	for loss in 2:
+		a.duel.skip_intro()
+		while not a.duel.fighting():
+			go.call(1)
+		a.defeat.read([{"type": "hit", "actor": g.player.id, "what": "heavy", "damage": 30.0}] as Array[Dictionary], g.player.id)
+		g.player.health = 0.0
+		go.call(5)
+		while a.duel.phase == "ko":
+			go.call(1)
+	check(a.duel.phase == "result" and g.match_info().defeat.line == "Most of it: heavy stones (2 hits)", "the card says it: %s" % g.match_info().get("defeat"))
+	go.call(120)
+	check(g.hud.match_hud._card.practise != null, "with the button")
+	g.hud.match_hud._card.practise.pressed.emit()
+	go.call(100)
+	check(a.answers != null and a.answers.attack == "heavy", "which opens the room at that attack")
+	var info := g.lesson_info()
+	check(info.back == "duel_mason@2", "and the room knows the way back (%s)" % info.back)
+	var page := OverviewPage.new({"lesson": info, "element": 0}, 8.0)
+	track(page)
+	host.root.add_child(page)
+	var asked: Array = []
+	page.answers_picked.connect(func(id: String) -> void: asked.append(id))
+	(page.find_child("Back", true, false) as Button).pressed.emit()
+	check(asked == ["duel_mason@2"] and _texts(page).contains("BACK TO MASON"), "one button: %s" % _texts(page).left(80))
+	g.load_scenario("answers@ice")
+	check(g.lesson_info().back == "duel_mason@2", "also from another attack")
+	g.load_scenario("duel_mason@2")
+	go.call(2)
+	check(a._back == "" and a.defeat.verdict().is_empty(), "a new duel begins without a word")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+
+
+func _find(n: Node, pred: Callable) -> Array[Node]:
+	return n.find_children("*", "", true, false).filter(func(c: Node) -> bool: return not c.is_queued_for_deletion() and pred.call(c))
+
+
+func _texts(n: Node) -> String:
+	return "\n".join(_find(n, func(x: Node) -> bool: return (x is Label or x is Button) and (x as Control).is_visible_in_tree()).map(func(x: Node) -> String: return x.text))

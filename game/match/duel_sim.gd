@@ -8,6 +8,7 @@ extends RefCounted
 ## or a rival id), foe_level, style (a StylePlayer in the player's place), kit (what the player has unlocked),
 ## health, boons and met_at (a fight of the Gauntlet: what the player comes in with),
 ## marks (true: "marks" in the result holds the marks shown in this one round, Marks.key),
+## defeat (true: "defeat" is the Defeat of this one round),
 ## measure (true: "measure" in the result holds DuelStats.out; the player is actor 1).
 static func run(opts: Dictionary) -> Dictionary:
 	var id := String(opts.get("rival", "mason"))
@@ -42,7 +43,8 @@ static func run(opts: Dictionary) -> Dictionary:
 	var out := {"rival": id, "level": int(opts.get("level", 1)), "seed": seed_value, "winner": "draw", "time": 0.0,
 		"idle": 0.0, "wall": 0.0, "wet": 0.0, "burnt": 0, "rev": 0.0, "far": 0.0, "bad": "", "launches": 0, "events": {}}
 	var meter := DuelStats.new(w, [p.id, o.id]) if opts.get("measure", false) else null
-	var blows := Blows.new(w) if opts.get("marks", false) else null
+	var blows := Blows.new(w) if opts.get("marks", false) or opts.get("defeat", false) else null
+	var defeat := Defeat.new()
 	var marks := Marks.Tracker.new(id)
 	var limit := int(float(opts.get("limit", 90.0)) * Sim.HZ)
 	var hist: Array[Vector3] = []
@@ -77,7 +79,9 @@ static func run(opts: Dictionary) -> Dictionary:
 		if meter != null:
 			meter.observe(evs)
 		if blows != null:
-			marks.read(blows.read(evs), p.id)
+			var told := blows.read(evs)
+			marks.read(told, p.id)
+			defeat.read(told, p.id)
 		for e in evs:
 			var a := int(e.get("actor", -1))
 			if e.type == "burn" and a == o.id:
@@ -100,6 +104,8 @@ static func run(opts: Dictionary) -> Dictionary:
 	if blows != null:
 		marks.end_round(out.winner == "player")
 		out.marks = marks.fresh
+		defeat.end_round(out.winner == "rival")
+		out.defeat = defeat
 	out.stats = ai.stats
 	out.stats_player = (pilot as AiBrain).stats if pilot is AiBrain else {}
 	if meter != null:

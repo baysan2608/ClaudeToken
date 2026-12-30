@@ -357,6 +357,9 @@ func _stage(shot: String) -> void:
 				for m: String in _arg("new", "").split(",", false):      # --new=mason.own_stone  shown in this duel
 					a.marks.fresh.append(m)
 					a._marked(game, [m] as Array[String])
+				if shot == "lost":
+					for i in 4:
+						a.defeat.read([{"type": "hit", "actor": game.player.id, "what": "ice", "damage": 14.0}, {"type": "hit", "actor": game.player.id, "what": "lash", "damage": 6.0}] as Array[Dictionary], game.player.id)
 				(game.opponent if shot != "lost" else game.player).health = 0.0
 				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)
 				if shot != "knockout":
@@ -383,9 +386,11 @@ func _stage(shot: String) -> void:
 		"go":
 			await _until(func() -> bool: return a.trial_wait < 0.4)
 		"answers", "answershalf":
-			if shot == "answershalf":
-				_found(5)
 			await _until(func() -> bool: return a.answers.partner.loosed and a.answers.partner._since > 9)
+			if shot == "answershalf":            # between two throws, when the card is open on a phone too
+				_found(5)
+				await _until(func() -> bool: return not a.answers.partner.throwing and a.answers.partner._wait < 0.9)
+				a.answers.last_t = 0.25
 		"answersdone":
 			_found(20)
 			a.answers.done = true

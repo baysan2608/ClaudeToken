@@ -4,13 +4,15 @@ extends PanelContainer
 ## between the medals and what would take it further, what comes next, and the buttons. Built once per result by MatchHud;
 ## advance() then plays it in from the match's own clock, so it waits with everything else while the game is paused.
 
-signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed"
+signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed" | "practise"
 
 const MEDAL_AT := 0.75             # the medal lands; the numbers before it come in one by one
 const BUTTONS_AT := 1.1            # buttons live: later than any blow still being mashed
 
 var t := 0.0
 var buttons: Array[Button] = []    # in reading order; the primary one is last
+
+var practise: Button = null        # beside the line about what beat the player
 
 var _u := 8.0
 var _rows: Array[Row] = []
@@ -70,6 +72,16 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		v.add_child(MenuWidgets.body(d.note, u))
 		n.add_child(v)
 		col.add_child(n)
+		if d.get("practise", false):
+			practise = MenuWidgets.button("Practise it", -1, u, &"SegmentButton")
+			practise.name = "Practise"
+			practise.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			practise.disabled = true
+			practise.pressed.connect(func() -> void:
+				if _live:
+					pressed.emit("practise"))
+			n.add_child(practise)
+			_late.append(practise)
 
 	var rows := MenuWidgets.vbox(0.1 * u)
 	col.add_child(rows)
@@ -169,6 +181,8 @@ func advance(d: Dictionary, still: bool) -> void:
 		_live = true
 		for b in buttons:
 			b.disabled = false
+		if practise != null:
+			practise.disabled = false
 		focus_primary()
 
 

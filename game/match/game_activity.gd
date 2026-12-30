@@ -91,6 +91,8 @@ var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
 var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
 var _marks_kept := true            # the save knows of all of them
 var answers: Answers.Room = null   # the room of answers
+var defeat: Defeat = null          # what the lost rounds of this duel were lost to
+var _back := ""                    # the duel that the room was entered from (its card's "Practise it")
 
 ## A rival's entrance as the fighters' own clip: when it starts, and when a little of their element shows at their hands
 ## (seconds on the match clock).
@@ -162,6 +164,8 @@ func begin(g: Game) -> void:
 
 
 func _begin(g: Game) -> void:
+	if not g.hud.match_hud.practise_pressed.is_connected(practise):
+		g.hud.match_hud.practise_pressed.connect(practise.bind(g))
 	if g._keep_stage and duel != null:
 		_stage_round(g)
 		return
@@ -169,6 +173,8 @@ func _begin(g: Game) -> void:
 	_join_gauntlet(g)
 	_watch_marks(g)
 	answers = null
+	if not Answers.is_id(g.scenario_id):
+		_back = ""
 	if duel != null:
 		if duel.level < 0 or int(g.scen_def.duel.level) < 0:
 			duel.level = g.progress.difficulty
@@ -621,6 +627,8 @@ func match_info(g: Game = null) -> Dictionary:
 	d["first_on"] = duel.first_on
 	d["say"] = _exchange()
 	d["points"] = _points() if duel.phase == "result" else {}
+	if defeat != null and duel.phase == "result" and not duel.won():
+		d["defeat"] = defeat.verdict()
 	if marks != null:
 		d["marks"] = _mark_list
 		d["marks_new"] = marks.fresh
@@ -671,7 +679,9 @@ func trial_info(g: Game) -> Dictionary:
 
 func lesson_info(g: Game) -> Dictionary:
 	if answers != null:
-		return answers.info(_device)
+		var room := answers.info(_device)
+		room["back"] = _back
+		return room
 	if lesson == null:
 		return {"active": false}
 	if prologue != null and not prologue.teaching():
@@ -785,13 +795,18 @@ func _light(g: Game) -> Vector3:
 
 
 func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
-	if marks != null and duel.fighting():
-		_marked(g, marks.read(_blows.read(evs), g.player.id))
-		_say_mark(g)
+	if _blows != null and duel.fighting():
+		var told := _blows.read(evs)
+		defeat.read(told, g.player.id)
+		if marks != null:
+			_marked(g, marks.read(told, g.player.id))
+			_say_mark(g)
 	match duel.tick(g.player, g.opponent, evs):
 		"fight":
-			if marks != null:
+			if _blows != null:
 				_blows.begin_round(g.world)
+				defeat.begin_round()
+			if marks != null:
 				marks.begin_round()
 			if duel.round_no == 1:
 				_end_entrance(g)
@@ -800,6 +815,8 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if not attract:
 				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
 		"ko":
+			if defeat != null:
+				defeat.end_round(duel.round_result == "rival")
 			if marks != null:
 				_marked(g, marks.end_round(duel.round_result == "player"))
 				_keep_marks(g)
@@ -838,13 +855,17 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 ## Marks are given in the duels of the path, once Mason has been beaten: not on the title, not in the Gauntlet.
 func _watch_marks(g: Game) -> void:
 	marks = null
+	defeat = null
 	_blows = null
 	_untold.clear()
 	_mark_list.clear()
-	if duel == null or gauntlet != null or attract or not Marks.open(g.progress):
+	if duel == null or gauntlet != null or attract:
+		return
+	_blows = Blows.new(g.world)
+	defeat = Defeat.new()
+	if not Marks.open(g.progress):
 		return
 	marks = Marks.Tracker.new(duel.rival_id, g.progress.marks)
-	_blows = Blows.new(g.world)
 	_mark_list = Marks.list(g.progress, duel.rival_id)
 
 
@@ -880,6 +901,17 @@ func _keep_marks(g: Game) -> void:
 
 
 # ------------------------------------------------------------------ the room of answers
+
+## "Practise it" on the card of a lost duel. The room knows the way back.
+func practise(g: Game) -> void:
+	if duel == null or duel.phase != "result" or duel.t < RESULT_LOCK_S or defeat == null:
+		return
+	var to := Defeat.practice(g.progress, defeat.verdict())
+	var from := g._asked_id
+	change(g, func() -> void:
+		g.load_scenario(to)
+		_back = from)
+
 
 func _answers_tick(g: Game, evs: Array[Dictionary]) -> void:
 	var fresh := answers.tick(evs)
