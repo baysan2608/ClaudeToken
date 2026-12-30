@@ -8,6 +8,8 @@ extends MultiMeshInstance3D
 ##   trench(at, right, width)         a guard wall rises along `right`
 ##   widen(at)                        a heave gathers more stone out of the floor below the hands: the hole there tears wider, or one opens
 ##   furrow(at, dir, way)             a sent wall ploughs off from `at`: one opening that grows with it. plough(hole, m) says how far it has come
+##   score(at, dir, half)             what the foot of that wall scrapes over the paving, as wide as it is, opening or not. scrape(it, m)
+##   bow(at, dir, way, half)          the flagstones before that foot, which buckle up as it comes and go down under it. shove(it, foot)
 ##
 ## Owned by VfxFields. All answer false where the paving cannot open (water, metal, a ledge, beside a wall): the caller leaves its flat marks.
 ## Nothing is made in a fight: every slab is an instance of one prism whose six corners lie in the instance data, so the flagstones that are
@@ -34,8 +36,16 @@ const NOTCH := Vector2(0.06, 0.26)   # rad: a crack between two pieces of a flag
 const ROUND := Vector2i(5, 9)        # slabs round a hole, at least and at most
 const ALONG := Vector2i(8, 12)       # ... and along a trench
 const FURROW := 0.40                 # m, half the width of what a wall ploughs
+const FURROW_THIN := 0.25            # ... where there is no room for that
 const FURROW_DEEP := 0.13            # m under the paving's bed: ploughed, not dug
 const FURROW_MIN := 0.7              # m: with less way than that before it there is none
+const BESIDE: Array[float] = [0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75]     # m off the middle of the wall where it may lie: always under its foot
+const FURROW_TILTS: Array[float] = [13.0, 19.0, 25.0]      # degrees: what is ploughed out stands steeper than what a stone leaves
+const SCORES := 4                    # scraped strips at a time
+const BOWS := 2                      # walls that push paving before them at a time ...
+const BOW_PIECES := 14               # ... and slabs that stand up before one of them
+const BOW_HIGH := 0.38               # m: no higher, he behind it must be seen
+const BOW_REACH := Vector2(0.25, 0.95)      # m before the foot within which a slab comes up: there it stands highest, here it begins
 const AHEAD := 0.50                  # m before the wall's middle at which a flagstone gives way: just before its foot
 const POP := 0.16                    # s in which a slab beside a furrow comes up
 
@@ -71,6 +81,7 @@ class Hole:
 	var up := PackedFloat32Array()   # ... slab k, and its age when it did (-1: not yet)
 	var born := PackedFloat32Array()
 	var open := 0                    # boxes that are off
+	var lead := 0.0                  # m the wall goes before it comes to where this begins
 	var mate := -1                   # the slot of the trench it comes out of: their bowls are one
 
 	func is_furrow() -> bool:
@@ -96,6 +107,25 @@ class Hole:
 		return false
 
 
+## A strip of paving scraped by something heavy that was pushed over it.
+class Score:
+	var at := Vector2.ZERO
+	var dir := Vector2.RIGHT
+	var half := 1.0                  # m
+	var long := 0.0
+	var age := 0.0
+
+
+## The paving before the foot of a wall that slides.
+class Bow:
+	var start := Vector2.ZERO
+	var dir := Vector2.RIGHT
+	var foot := 0.0                  # m from there: how far the foot has come
+	var slabs: Array[Dictionary] = []   # as those of a hole, with `due`: m from the start to its near edge, `far` to its far one
+	var on := {}                     # index of a slab that stands up -> its instance
+	var over := -1.0                 # s since it stopped, -1: it goes
+
+
 var map: ArenaMap = null             # as VfxFields.map
 var paving: ShaderMaterial = null    # the floor's material (ArenaView.paving), or null: then there is nothing to open
 var _set := "flagstone"
@@ -114,6 +144,10 @@ var _pit_boxes := PackedInt32Array()
 var _pit_mate := PackedInt32Array()
 var _pit_dig := PackedFloat32Array()
 var _pit_now := PackedVector4Array()
+var _scores: Array[Score] = []       # by slot; null: free
+var _score_at := PackedVector4Array()
+var _score_how := PackedVector4Array()
+var _bows: Array[Bow] = []
 
 
 func _init() -> void:
@@ -123,7 +157,12 @@ func _init() -> void:
 	_holes.resize(MAX)
 	_pit_at.resize(MAX)
 	_pit_way.resize(MAX)
-	_pit_now.resize(MAX)
+	_pit_now.resize(MAX + 1)         # the last one is for what stands up before a sliding wall
+	_pit_now[MAX] = Vector4(1, 0, 1, 0)
+	_scores.resize(SCORES)
+	_score_at.resize(SCORES)
+	_score_how.resize(SCORES)
+	_bows.resize(BOWS)
 	_pit_boxes.resize(MAX)
 	_pit_mate.resize(MAX)
 	_pit_dig.resize(MAX)
@@ -140,7 +179,7 @@ func _init() -> void:
 	multimesh.use_colors = true
 	multimesh.use_custom_data = true
 	multimesh.mesh = _prism()
-	multimesh.instance_count = MAX * PIECES
+	multimesh.instance_count = MAX * PIECES + BOWS * BOW_PIECES
 	_mat = ShaderMaterial.new()
 	_mat.render_priority = 0
 	material_override = _mat
@@ -176,7 +215,7 @@ func _follow() -> void:
 	_set = now.set
 	_like = PackedStringArray()
 	for u: Dictionary in _mat.shader.get_shader_uniform_list():
-		if not String(u.name).begins_with("pit_"):
+		if not String(u.name).begins_with("pit_") and not String(u.name).begins_with("score"):
 			_like.append(u.name)
 	_same_face()
 	_tell()
@@ -193,6 +232,9 @@ func _same_face() -> void:
 func clear() -> void:
 	for i in MAX:
 		_holes[i] = null
+	_scores.fill(null)
+	for k in BOWS:
+		_drop_bow(k)
 	multimesh.visible_instance_count = 0
 	visible = false
 	_tell()
@@ -251,6 +293,31 @@ func widen(at: Vector3) -> bool:
 	return true
 
 
+## Where along the way of a sent wall the paving can be ploughed: the longest free stretch, in the middle of the wall if it may be, or else beside it
+## and still under its foot, or narrower. {long, lead: m the wall goes before it, off: m to its right, half}. {} if there is none.
+func _stretch(at: Vector3, dir: Vector3, way: float) -> Dictionary:
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	var best := {}
+	for r: float in [FURROW, FURROW_THIN]:
+		for off: float in BESIDE if r == FURROW else BESIDE.slice(0, 5):
+			var from := 0.0
+			var s := 0.0
+			while true:
+				var ok := s <= way + 0.001 and has_room(at + side * off + dir * s, r)
+				if not ok or s + 0.25 > way + 0.001:
+					var long := (s if ok else s - 0.25) - from
+					var worth := long * (1.0 if r == FURROW else 0.75) - 0.5 * from - 0.5 * absf(off)
+					if long >= FURROW_MIN and (best.is_empty() or worth > float(best.worth)):
+						best = {"long": long, "lead": from, "off": off, "half": r, "worth": worth}
+					if s + 0.25 > way + 0.001:
+						break
+					from = s + 0.25
+				s += 0.25
+			if r == FURROW and off == 0.0 and not best.is_empty() and float(best.long) > way - 0.3:
+				return best              # nothing in the way: as nearly always
+	return best
+
+
 ## A guard wall is sent off from `at` along `dir` and has `way` metres before it. What it will tear up is laid out now, as far as the paving goes and
 ## nothing stands in the way, and given over by plough(). null: there is no paving to open.
 func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
@@ -258,20 +325,22 @@ func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
 		return null
 	dir = Vector3(dir.x, 0.0, dir.z).normalized()
 	var yaw := atan2(dir.z, dir.x)
-	var long := 0.0
-	while long < way and has_room(at + dir * minf(long + 0.25, way), FURROW):
-		long = minf(long + 0.25, way)
-	if long < FURROW_MIN or not has_room(at, FURROW * 0.5):
+	var where := _stretch(at, dir, way)
+	if where.is_empty():
 		return null
+	var long: float = where.long
+	var wide: float = where.half
+	var lead: float = where.lead
+	at += dir * lead + Vector3(-dir.z, 0.0, dir.x) * float(where.off)
 	_same_face()
 	_rng.seed = hash(Vector3i((at * 50.0).round())) ^ int(yaw * 100.0)
 	var c := Vector2(at.x, at.z)
 	var d := Vector2(dir.x, dir.z)
-	var laid := _loose_stones(c + d * long * 0.5, FURROW, long * 0.5, yaw, -1, 64)
+	var laid := _loose_stones(c + d * long * 0.5, wide, long * 0.5, yaw, -1, 64)
 	var boxes: Array[Rect2] = laid[0]
 	var from: Array[Vector2] = laid[1]
 	var order := range(boxes.size())
-	var due := func(i: int) -> float: return maxf((from[i] - c).dot(d) - AHEAD, 0.0)
+	var due := func(i: int) -> float: return maxf((from[i] - c).dot(d) - AHEAD, -lead)
 	order.sort_custom(func(a: int, b: int) -> bool: return due.call(a) < due.call(b))
 	order.resize(mini(order.size(), PIECES))
 	if order.is_empty():
@@ -281,8 +350,9 @@ func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
 	h.dir = dir
 	h.way = long if order.size() == boxes.size() else minf(long, float(due.call(order[-1])) + AHEAD)
 	h.at = h.start
-	h.radius = FURROW
-	h.was = FURROW * 0.6
+	h.lead = lead
+	h.radius = wide
+	h.was = wide * 0.6
 	h.half = 0.01
 	h.yaw = yaw
 	h.grow = 0.12
@@ -292,7 +362,7 @@ func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
 		h.boxes.append(boxes[i])
 		h.due.append(due.call(i))
 		var was := slabs.size()
-		for p in _pieces(boxes[i], from[i], c + d * long * 0.5, FURROW, long * 0.5, d, d.orthogonal()):
+		for p in _pieces(boxes[i], from[i], c + d * long * 0.5, wide, long * 0.5, d, d.orthogonal()):
 			_add(slabs, boxes[i], p[0], p[1])
 		for k in range(was, slabs.size()):
 			slabs[k]["due"] = due.call(i)
@@ -305,7 +375,7 @@ func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
 		var side := (_mid(s.poly) - c).dot(d.orthogonal()) > 0.0
 		var step := (int(last.get(side, _rng.randi() % 3)) + 1 + _rng.randi() % 2) % 3
 		last[side] = step
-		s.angle = minf(deg_to_rad(TILTS[step] + _rng.randf_range(0.0, 2.0)), s.most)
+		s.angle = minf(deg_to_rad(FURROW_TILTS[step] + _rng.randf_range(0.0, 2.0)), s.most)
 		var p := _kinked(s.poly, s.dir)
 		if p.size() > s.poly.size() and not slabs.any(func(o: Dictionary) -> bool: return o != s and not Geometry2D.intersect_polygons(p, o.poly).is_empty()):
 			s.poly = p
@@ -321,7 +391,7 @@ func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
 			t.mate = slot
 			for k in t.slabs.size():
 				var m := _mid(t.slabs[k].poly) - c
-				if m.dot(d) > 0.0 and absf(m.dot(d.orthogonal())) < FURROW + 0.35:
+				if m.dot(d) > 0.0 and absf(m.dot(d.orthogonal())) < wide + 0.35:
 					_nothing(i, k)
 	for k in PIECES:
 		_nothing(slot, k)
@@ -334,17 +404,159 @@ func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
 func plough(h: Hole, gone: float) -> void:
 	if not _holes.has(h):
 		return                       # (its place was needed)
+	gone -= h.lead                   # (less than 0: it is not there yet, and only what its foot reaches by now has given way)
 	h.gone = clampf(gone, h.gone, h.way)
 	h.half = maxf(h.gone * 0.5, 0.01)
 	h.at = h.start + h.dir * h.gone * 0.5
-	while h.open < h.boxes.size() and h.due[h.open] <= h.gone:
+	while h.open < h.boxes.size() and h.due[h.open] <= gone:
 		h.open += 1
 	for k in h.slabs.size():
-		if h.born[k] < 0.0 and h.up[k] <= h.gone:
+		if h.born[k] < 0.0 and h.up[k] <= gone:
 			h.born[k] = h.age
 	h.sinks = h.age + LIFE
 	_still = false
 	_tell()
+
+
+## Something heavy, `half` m to each side, is pushed off over the paving from `at`: what it leaves is drawn by the floor's shader, so that it is one strip
+## without a gap however fast it goes, and costs no draw.
+func score(at: Vector3, dir: Vector3, half: float) -> Score:
+	if paving == null or absf(at.y) > 0.02:
+		return null
+	var s := Score.new()
+	s.at = Vector2(at.x, at.z)
+	s.dir = Vector2(dir.x, dir.z).normalized()
+	s.half = half
+	var slot := _scores.find(null)
+	if slot < 0:
+		slot = 0
+		for i in SCORES:
+			if _scores[i].age > _scores[slot].age:
+				slot = i
+	_scores[slot] = s
+	visible = true
+	scrape(s, 0.0)
+	return s
+
+
+func scrape(s: Score, gone: float) -> void:
+	s.long = maxf(s.long, gone)
+	s.age = 0.0
+	_still = false
+	_tell()
+
+
+## What lies before the foot of a wall sent off from `at` along `dir`, broken into slabs. To be called before furrow(): it takes the same flagstones.
+func bow(at: Vector3, dir: Vector3, way: float, half: float) -> Bow:
+	if paving == null or absf(at.y) > 0.02:
+		return null
+	_same_face()
+	_rng.seed = hash(Vector3i((at * 50.0).round())) ^ 77
+	var w := Bow.new()
+	w.start = Vector2(at.x, at.z)
+	w.dir = Vector2(dir.x, dir.z).normalized()
+	var c := w.start + w.dir * (way * 0.5 + 0.6)
+	var side := w.dir.orthogonal()
+	var stones: Array[Rect2] = _loose_stones(c, half * 0.9, way * 0.5, w.dir.angle(), -1, 96)[0]
+	for f in stones:
+		var all: Array[PackedVector2Array] = [PackedVector2Array([f.position, Vector2(f.end.x, f.position.y), f.end, Vector2(f.position.x, f.end.y)])]
+		all[0] = _cut(_cut(all[0], side, c.dot(side) - half), -side, -c.dot(side) - half)
+		for t: Vector2 in [side, w.dir]:           # no wider and no longer than a man can lift
+			var some: Array[PackedVector2Array] = []
+			for p in all:
+				if p.size() < 3:
+					continue
+				var lo := INF
+				var hi := -INF
+				for q in p:
+					lo = minf(lo, q.dot(t))
+					hi = maxf(hi, q.dot(t))
+				var n := ceili((hi - lo) / (0.72 if t == side else 0.52))
+				var left := p
+				var mid := _mid(p)
+				for k in range(1, n):
+					var line := t.rotated(_rng.randf_range(-0.16, 0.16))
+					var at_line := line.dot(mid + t * (lerpf(lo, hi, float(k) / n) + _rng.randf_range(-0.07, 0.07) - mid.dot(t)))
+					some.append(_cut(left, -line, -at_line))
+					left = _cut(left, line, at_line)
+				some.append(left)
+			all = some
+		for p in all:
+			var up := w.dir if _rng.randf() < 0.55 else -w.dir      # the edge at the foot is lifted, or the one away from it: two of them make a ridge
+			var was := w.slabs.size()
+			_add(w.slabs, f, p, up)
+			if w.slabs.size() == was:
+				continue
+			var s: Dictionary = w.slabs[-1]
+			s.out = up.angle()
+			s.off = -INF
+			s.due = INF
+			s.far = -INF
+			var near := INF
+			for q: Vector2 in s.poly:
+				s.off = maxf(s.off, q.dot(up))
+				near = minf(near, q.dot(up))
+				s.due = minf(s.due, (q - w.start).dot(w.dir))
+				s.far = maxf(s.far, (q - w.start).dot(w.dir))
+			s.most = asin(minf(BOW_HIGH * _rng.randf_range(0.70, 1.0) / maxf(float(s.off) - near, 0.1), 0.72))
+			s.lean = _rng.randf_range(-0.16, 0.16)
+			s.late = _rng.randf_range(-0.14, 0.14)
+	w.slabs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.due < b.due)
+	var slot := _bows.find(null)
+	if slot < 0:
+		slot = 0 if _bows[0].over > _bows[1].over else 1
+	_drop_bow(slot)
+	_bows[slot] = w
+	visible = true
+	_still = false
+	return w
+
+
+## The foot of the wall stands `foot` m from where it set off, or it has stopped there.
+func shove(w: Bow, foot: float, stopped := false) -> void:
+	var slot := _bows.find(w)
+	if slot < 0:
+		return
+	w.foot = maxf(foot, w.foot)
+	if stopped and w.over < 0.0:
+		w.over = 0.0
+	_still = false
+	_pose_bow(slot)
+
+
+func _drop_bow(slot: int) -> void:
+	_bows[slot] = null
+	for k in BOW_PIECES:
+		_nothing(MAX, slot * BOW_PIECES + k)
+
+
+func _pose_bow(slot: int) -> void:
+	var w := _bows[slot]
+	var rest := 1.0 if w.over < 0.0 else lerpf(1.0, 0.55, smoothstep(0.0, 0.25, w.over)) * (1.0 - smoothstep(0.0, 1.0, (w.over - LIFE * 0.7) / SINK))
+	for i in w.slabs.size():
+		var s := w.slabs[i]
+		if s.due > w.foot + BOW_REACH.y + 0.2:
+			break
+		var before: float = float(s.due) - w.foot + float(s.late)
+		var up := (1.0 - smoothstep(BOW_REACH.x, BOW_REACH.y, before)) * smoothstep(-0.30, 0.0, float(s.far) - 0.18 - w.foot)
+		if up <= 0.0 or float(s.far) < w.foot:
+			if w.on.has(i):
+				_nothing(MAX, slot * BOW_PIECES + int(w.on[i]))
+				w.on.erase(i)
+			continue
+		if not w.on.has(i):
+			var free := -1
+			var used := w.on.values()
+			for k in BOW_PIECES:
+				if not used.has(k):
+					free = k
+					break
+			if free < 0:
+				continue
+			w.on[i] = free
+		# it is not pushed evenly: it grinds and jumps
+		var jolt := 1.0 + 0.14 * sin(w.foot * 21.0 + float(i) * 2.4) if w.over < 0.0 else 1.0
+		_put(MAX, slot * BOW_PIECES + int(w.on[i]), s.poly, s.out, s.off, float(s.most) * up * rest * jolt, 0.03 * up * rest * absf(sin(w.foot * 13.0 + float(i))), s.lean * up * rest, s.gap, 0.0)
 
 
 func _nothing(slot: int, k: int) -> void:
@@ -409,6 +621,17 @@ func joint_near(p: Vector2) -> Vector2:
 					3: q.y = r.end.y
 				return p - Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE)) + q
 	return p
+
+
+## Which way the joint next to `p` runs.
+func joint_way(p: Vector2) -> Vector2:
+	var q := Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE))
+	for s: Rect2 in _stones[_set]:
+		for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
+			var r := Rect2(s.position - by, s.size).grow(0.001)
+			if r.has_point(q):
+				return Vector2(0, 1) if minf(q.x - r.position.x, r.end.x - q.x) < minf(q.y - r.position.y, r.end.y - q.y) else Vector2(1, 0)
+	return Vector2(1, 0)
 
 
 func _again(i: int) -> void:
@@ -542,6 +765,24 @@ func advance(dt: float) -> void:
 				if o != null and o.mate == i:
 					o.mate = -1
 			moved = true
+	for i in SCORES:
+		if _scores[i] != null:
+			any = true
+			var s := _scores[i]
+			s.age += dt
+			moved = moved or s.age > LIFE
+			if s.age > LIFE + SINK:
+				_scores[i] = null
+	for i in BOWS:
+		var w := _bows[i]
+		if w != null:
+			any = true
+			if w.over >= 0.0:
+				w.over += dt
+				if w.over < 0.3 or w.over > LIFE * 0.7:
+					_pose_bow(i)
+				if w.over > LIFE * 0.7 + SINK:
+					_drop_bow(i)
 	if moved:
 		_tell()
 	if not any:
@@ -576,7 +817,20 @@ func _tell() -> void:
 		if h.is_furrow() and not h.closing():
 			_pit_now[i].x = 1.0
 			_raise(i, h)
-	multimesh.visible_instance_count = used * PIECES
+	var bows := _bows.any(func(w: Bow) -> bool: return w != null)
+	multimesh.visible_instance_count = multimesh.instance_count if bows else used * PIECES
+	var scored := 0
+	for i in SCORES:
+		var s := _scores[i]
+		_score_at[i] = Vector4(s.at.x, s.at.y, s.dir.x, s.dir.y) if s != null else Vector4.ZERO
+		_score_how[i] = Vector4(s.long, s.half, 1.0 - smoothstep(LIFE, LIFE + SINK, s.age), fposmod(s.at.x * 3.7 + s.at.y * 5.3, 50.0)) if s != null else Vector4.ZERO
+		scored = i + 1 if s != null else scored
+	for m: ShaderMaterial in [paving, _mat]:
+		if m != null:
+			m.set_shader_parameter("scores", scored)
+			if scored > 0:
+				m.set_shader_parameter("score_at", _score_at)
+				m.set_shader_parameter("score_how", _score_how)
 	_mat.set_shader_parameter("pit_now", _pit_now)
 	if paving != null:
 		paving.set_shader_parameter("pits", used)

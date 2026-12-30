@@ -17,6 +17,8 @@ const TIP_S := 0.12
 const TREMBLE := 0.007               # m, at the full
 const READY_SHARE := 0.35            # of that while it only could be sent
 const LOW := 0.55                    # m: no dust of a sliding wall stands higher
+const NIGHT_DUST := 1.55             # how much paler dust is drawn in a court lit by fires: it lies before dark paving
+const SPOIL := 4.2                   # clods a metre that stay lying along either edge of the furrow
 const EVERY_M := 0.24                # m of way between two gusts of dust ...
 const SHAKE_S := 0.32                # s between two blows it gives the ground
 const JOLT_M := 0.42                 # m from one flagstone it runs up against to the next
@@ -27,11 +29,15 @@ const DRAWN := Vector2(0.10, 1.25)   # ... one that is
 const CATCH_S := 0.5                 # s a fire takes to stand up again
 const ROPE_HEADS := [2, 3, 4]        # tongues under way in a rope of flame, by quality
 const ROPE_S := 0.62                 # s from the mouth to the hands
+const ROPE_EVERY := 0.045            # s between two of a tongue's balls
+const LOW_FIRE := Vector2(0.22, 0.10)      # how strongly a fire burns that is nearly drawn empty, and how much light it still gives
+const DIES_S := 0.5                  # s its last glow takes when it is drawn empty (water is quicker)
 
 const HOLD := 2                      # frames the player's own throw is held as it meets stone
-const WADE_S := 0.5                 # s between two pushes of a leg ...
+const WADE_S := 0.65                 # s of way in one piece of a wake ...
 const WADE := Vector2(0.35, 0.70)    # ... and how strong they are, walking and running: at half of it nobody sees them by day
 
+const RINGS: Array[float] = [1.2, 2.2, 3.2]      # m from the blow at which dust comes out of the joints
 const HEAVY := 45.0                  # kg: the floor carries the landing of such a stone
 const FALL := 2.5                    # m/s down it has to come with
 
@@ -43,7 +49,7 @@ var _walls := {}                     # body id -> what is known of a wall that c
 var _fires := {}                     # fire id -> how it burns in the picture
 var _ropes := {}                     # actor id -> {node, t, spat, from}
 var _stir := {}                      # body id -> strength 0..1 with which a wind being wound up shakes it
-var _wade := {}                      # actor id -> s since the last push
+var _wade := {}                      # actor id -> {t: s since the last push, col: its column, way}
 var _falls := {}                     # body id -> m/s a heavy stone in the air comes down with
 var _offer := {}                     # Place's answer for the player, OFFER_EVERY ticks old at the most
 var _asked := -1000
@@ -178,29 +184,36 @@ func shake(p: Vector3, strength: float) -> void:
 		return
 	WorldForce.shake(p, strength)
 	var y := world.arena.ground_height(p.x, p.z, p.y + 0.3)
-	var many := f.amount(17.0 * (0.55 + 0.45 * strength)) if world.arena.surface_at(p.x, p.z, y) == "stone" else 0
-	var turn := f.rng.randf() * TAU
+	var stone := world.arena.surface_at(p.x, p.z, y) == "stone"
 	var tint := f.dust_of(f.ground_at(Vector3(p.x, y, p.z))) if f.ground_at(Vector3(p.x, y, p.z)) != VfxFields.Ground.WATER else VfxFields.DUST_TINT
-	for i in many:
-		var a := turn + TAU * (float(i) + 0.7 * f.rng.randf()) / float(many)
-		var o := Vector2(cos(a), sin(a))
-		var r := lerpf(0.9, 3.7, fposmod(float(i) * 0.618 + 0.3 * f.rng.randf(), 1.0))
-		var q := Vector2(p.x, p.z) + o * r
-		if absf(y) < 0.02:
-			q = f.breaks.joint_near(q)
-		var at := Vector3(q.x, y, q.y)
-		if not _paved(q, y):
+	tint = tint.lerp(_pale(), 0.5)
+	for ring in RINGS.size() if stone else 0:
+		var r: float = RINGS[ring]
+		var k := strength * (1.0 - 0.5 * r / WorldForce.REACH)
+		if k < 0.16:
 			continue
-		var k := strength * (1.0 - 0.55 * r / WorldForce.REACH)
-		f.puff(VfxFields.DUST, at + Vector3(0, 0.02, 0), Vector3(o.x * 0.25, 0.55 + 0.75 * k, o.y * 0.25), 0.06, 0.17 + 0.17 * k, 0.55 + 0.35 * f.rng.randf(), tint, 0.24 + 0.34 * k,
-			3.6, -0.15, y, f.rng.randf_range(-0.6, 0.6), r / WorldForce.RUN, 0.30)
-		# along the joint, thin and flat: it is the crack that breathes, not a dot in it
-		var along := f.breaks.joint_near(q + Vector2(o.y, -o.x) * f.rng.randf_range(0.10, 0.22))
-		if _paved(along, y):
-			f.puff(VfxFields.DUST, Vector3(along.x, y + 0.02, along.y), Vector3(o.x * 0.28, 0.30 + 0.40 * k, o.y * 0.28), 0.10, 0.22 + 0.16 * k, 0.7 + 0.35 * f.rng.randf(), tint, 0.12 + 0.18 * k,
-				3.0, -0.10, y, f.rng.randf_range(-0.4, 0.4), r / WorldForce.RUN + 0.02, 0.25)
-		if i % 2 == 0:
-			f.chip(VfxFields.STONE, at + Vector3(0, 0.02, 0), Vector3(o.x * 0.2, 1.0 + 0.7 * k, o.y * 0.2), 0.010 + 0.010 * f.rng.randf(), 0.8, VfxFields.ROCK_TINT * 1.5, y, 9.0, r / WorldForce.RUN)
+		var late := r / WorldForce.RUN           # all of a ring at once, and the next one after it: that is what makes it a wave
+		var turn := f.rng.randf() * TAU
+		var many := f.amount((7.0 + 5.0 * r) * (0.5 + 0.5 * strength))
+		for i in many:
+			var a := turn + TAU * (float(i) + 0.35 * f.rng.randf()) / float(many)
+			var o := Vector2(cos(a), sin(a))
+			var q := Vector2(p.x, p.z) + o * r
+			var way := Vector2(-o.y, o.x)
+			if absf(y) < 0.02:
+				q = f.breaks.joint_near(q)
+				if q.distance_to(Vector2(p.x, p.z) + o * r) > 0.22:
+					continue                     # in the middle of a stone: nothing comes out there
+				way = f.breaks.joint_way(q)
+			if not _paved(q, y):
+				continue
+			# two that run apart along the joint: a line of dust, which stands up and is gone
+			for s: float in [-1.0, 1.0]:
+				f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 0.95 * s + o.x * 0.12, 0.26 + 0.34 * k, way.y * 0.95 * s + o.y * 0.12), 0.05, 0.12 + 0.07 * k,
+					0.38 + 0.22 * f.rng.randf(), tint, 0.26 + 0.30 * k, 3.6, -0.10, y, 0.0, late, 0.98)
+			if i % 2 == 0:                       # grit that lay in it hops up to a hand high
+				f.chip(VfxFields.STONE if i % 4 == 0 else VfxFields.CLOD, Vector3(q.x, y + 0.02, q.y), Vector3(o.x * 0.35, (1.5 + 1.1 * k) * f.rng.randf_range(0.75, 1.1), o.y * 0.35), f.rng.randf_range(0.013, 0.030), 0.9,
+					VfxFields.ROCK_TINT * 1.6, y, 11.0, late)
 	# the pool feels it as far as it reaches
 	var w := world.arena.nearest_water(p) if world.arena.pool_max.x - world.arena.pool_min.x > 0.1 else Vector3.INF
 	if w != Vector3.INF and Vector2(w.x - p.x, w.z - p.z).length() < WorldForce.REACH:
@@ -229,7 +242,7 @@ func _landings() -> void:
 
 func _wall(id: int) -> Dictionary:
 	if not _walls.has(id):
-		_walls[id] = {"ready": -1000, "t": 0.0, "wound": 0.0, "sent": false, "over": false, "actor": -1, "dir": Vector3.ZERO, "from": Vector3.ZERO, "hole": null,
+		_walls[id] = {"ready": -1000, "t": 0.0, "wound": 0.0, "sent": false, "over": false, "actor": -1, "dir": Vector3.ZERO, "from": Vector3.ZERO, "hole": null, "score": null, "bow": null, "half": Vector3.ONE,
 			"gone": 0.0, "puffed": 0.0, "shook": 0.0, "tip": 0.0, "grain": 0.0, "shiver": 0.0}
 	return _walls[id]
 
@@ -250,7 +263,10 @@ func _sent(e: Dictionary) -> void:
 	st.dir = (e.get("dir", Vector3.FORWARD) as Vector3).normalized()
 	st.from = e.get("at", b.pos)
 	var f := fx._fields()
+	st.half = b.wall_half
 	if absf((st.from as Vector3).y) < 0.02:
+		st.score = f.breaks.score(st.from, st.dir, b.wall_half.x)
+		st.bow = f.breaks.bow(st.from, st.dir, b.wave_budget, b.wall_half.x * 0.96)      # (before the furrow: they share the flagstones)
 		st.hole = f.breaks.furrow(st.from, st.dir, b.wave_budget)
 	fx._haptic("block", st.actor)
 	WorldForce.shake(st.from, 0.5)
@@ -266,6 +282,7 @@ func _walls_on(dt: float) -> void:
 		var st: Dictionary = _walls[id]
 		var b := world.get_body(id)
 		if b == null or not b.alive or b.form != Sim.Form.WALL:
+			_stands(st)
 			_walls.erase(id)
 			continue
 		if dt <= 0.0:
@@ -278,10 +295,30 @@ func _walls_on(dt: float) -> void:
 		st.tip = move_toward(float(st.tip), TIP if going else 0.0, dt * TIP / (TIP_S if going else 0.08))
 		var was := float(st.gone)
 		st.gone = maxf((b.pos - (st.from as Vector3)).dot(st.dir), was)
-		if st.hole != null and st.gone != was:
-			fx._fields().breaks.plough(st.hole, st.gone)
+		if st.gone != was:
+			var breaks := fx._fields().breaks
+			if st.hole != null:
+				breaks.plough(st.hole, st.gone)
+			if st.score != null and absf(b.pos.y) < 0.03:
+				breaks.scrape(st.score, float(st.gone) + b.wall_half.z)
+			if st.bow != null:
+				breaks.shove(st.bow, float(st.gone) + b.wall_half.z)
 		if going:
 			_slides(b, st, dt)
+		else:
+			_stands(st)
+
+
+## It has stopped or is gone: what stood up before it sinks back.
+func _stands(st: Dictionary) -> void:
+	if st.bow != null:
+		fx._fields().breaks.shove(st.bow, float(st.gone) + (st.half as Vector3).z, true)
+		st.bow = null
+
+
+## Dust of this court, seen against its paving.
+func _pale() -> Color:
+	return VfxFields.DUST_TINT * (NIGHT_DUST if (ArenaView.THEMES.get(ArenaView.current_light, {}) as Dictionary).has("fires") else 1.0)
 
 
 ## It stands and could go: a tremble, grit that runs from its foot. Wound up, both grow.
@@ -312,6 +349,7 @@ func _slides(b: MatBody, st: Dictionary, dt: float) -> void:
 	var dir: Vector3 = st.dir
 	var side := dir.cross(Vector3.UP)
 	var fast := clampf(b.vel.length() / 10.0, 0.35, 1.0)
+	var pale := _pale()
 	st.shook = float(st.shook) + dt
 	if float(st.shook) >= SHAKE_S:
 		st.shook = 0.0
@@ -320,22 +358,48 @@ func _slides(b: MatBody, st: Dictionary, dt: float) -> void:
 		st.puffed = float(st.puffed) + EVERY_M
 		var p: Vector3 = (st.from as Vector3) + dir * float(st.puffed)
 		p.y = b.pos.y
-		if st.hole == null and fposmod(float(st.puffed), EVERY_M * 3.0) < EVERY_M:      # paving that cannot open is scored
+		if st.score == null and fposmod(float(st.puffed), EVERY_M * 3.0) < EVERY_M:      # what is raised is not the floor's shader: marks have to do
 			fx._floor_mark("crack", p, 0.7, 14.0, VfxFields.DUST_TINT, 0.95)
 		for s: float in [-1.0, 1.0]:
 			# before each corner of the foot, out to the side: low, and thrown the way it goes
 			var at := p + side * s * b.wall_half.x * f.rng.randf_range(0.75, 1.02) + dir * (b.wall_half.z + 0.10) + Vector3(0, 0.05, 0)
 			var s1 := f.rng.randf_range(0.24, 0.36) * (0.8 + 0.2 * fast)
-			f.puff(VfxFields.DUST, at, (side * s * f.rng.randf_range(1.5, 2.8) + dir * 1.6) * fast + Vector3(0, 0.10, 0), 0.12, s1, 0.60 + 0.35 * f.rng.randf(), VfxFields.DUST_TINT, 0.34, 3.2, -0.05, p.y,
+			f.puff(VfxFields.DUST, at, (side * s * f.rng.randf_range(1.5, 2.8) + dir * 1.6) * fast + Vector3(0, 0.10, 0), 0.12, s1, 0.60 + 0.35 * f.rng.randf(), pale, 0.42, 3.2, -0.05, p.y,
 				f.rng.randf_range(-0.7, 0.7), 0.0, 0.10)
 			f.puff(VfxFields.DUST, at + side * s * 0.12 - dir * f.rng.randf_range(0.0, 0.5), side * s * f.rng.randf_range(0.5, 1.3) * fast + dir * 0.7 + Vector3(0, 0.06, 0), 0.16, s1 * 1.15, 0.95 + 0.3 * f.rng.randf(),
-				VfxFields.DUST_TINT, 0.20, 2.4, -0.04, p.y, f.rng.randf_range(-0.4, 0.4), 0.0, 0.16)
+				pale, 0.26, 2.4, -0.04, p.y, f.rng.randf_range(-0.4, 0.4), 0.0, 0.16)
+			# and out from under the middle of it, over what it pushes
+			f.puff(VfxFields.DUST, p + side * s * b.wall_half.x * f.rng.randf_range(0.1, 0.7) + dir * (b.wall_half.z + 0.30) + Vector3(0, 0.06, 0), (dir * 2.6 + side * s * 0.6) * fast + Vector3(0, 0.15, 0), 0.10, s1 * 0.9,
+				0.45 + 0.25 * f.rng.randf(), pale, 0.30, 3.4, -0.05, p.y, f.rng.randf_range(-0.7, 0.7), 0.0, 0.10)
 			for i in f.amount(1.4):
 				var from := p + side * s * b.wall_half.x * f.rng.randf_range(0.2, 1.0) + dir * (b.wall_half.z + 0.06) + Vector3(0, 0.05, 0)
 				f.chip(VfxFields.CLOD if f.rng.randf() < 0.6 else VfxFields.STONE, from, (dir * f.rng.randf_range(2.0, 4.4) + side * s * f.rng.randf_range(0.4, 2.2)) * fast + Vector3(0, f.rng.randf_range(0.8, 2.0), 0),
 					f.rng.randf_range(0.020, 0.058), 1.0, VfxFields.ROCK_TINT * 1.3, p.y, 12.0)
+			# lumps that ride before it for a moment, as earth does before a blade
+			if f.rng.randf() < 0.55:
+				f.chip(VfxFields.CLOD, p + side * s * b.wall_half.x * f.rng.randf_range(0.0, 0.85) + dir * (b.wall_half.z + 0.22) + Vector3(0, 0.10, 0), dir * b.vel.length() * f.rng.randf_range(0.9, 1.15) + side * s * 0.5 + Vector3(0, f.rng.randf_range(0.9, 1.7), 0),
+					f.rng.randf_range(0.055, 0.095), 1.0, VfxFields.ROCK_TINT * 1.5, p.y, 9.0)
+		_spoil(f, st, p, side)
 		# what it leaves behind settles over the furrow
-		f.puff(VfxFields.DUST, p + side * b.wall_half.x * f.rng.randf_range(-0.8, 0.8) - dir * (b.wall_half.z + 0.1) + Vector3(0, 0.05, 0), dir * 1.2 * fast + Vector3(0, 0.05, 0), 0.14, 0.32, 0.8, VfxFields.DUST_TINT, 0.24, 2.6, -0.05, p.y)
+		f.puff(VfxFields.DUST, p + side * b.wall_half.x * f.rng.randf_range(-0.8, 0.8) - dir * (b.wall_half.z + 0.1) + Vector3(0, 0.05, 0), dir * 1.2 * fast + Vector3(0, 0.05, 0), 0.14, 0.32, 0.8, pale, 0.24, 2.6, -0.05, p.y)
+
+
+## What was ploughed out lies along both edges, some of it large, until the furrow closes.
+func _spoil(f: VfxFields, st: Dictionary, p: Vector3, side: Vector3) -> void:
+	var h: GroundBreak.Hole = st.hole
+	if h == null or h.gone <= 0.02:
+		return
+	var along := (p - h.start).dot(h.dir)
+	if along < 0.0 or along > h.way:
+		return
+	var mid := h.start + h.dir * along
+	for s: float in [-1.0, 1.0]:
+		var n: float = SPOIL * EVERY_M * [0.5, 0.8, 1.0][clampi(VfxMaterials.quality, 0, 2)]
+		for i in int(n + f.rng.randf()):
+			var big := f.rng.randf() < 0.35
+			var at := mid + side * s * (h.radius + f.rng.randf_range(0.03, 0.34)) + h.dir * f.rng.randf_range(-0.15, 0.15) + Vector3(0, 0.12, 0)
+			f._chip(VfxFields.CLOD if f.rng.randf() < 0.7 else VfxFields.STONE, at, side * s * f.rng.randf_range(0.1, 0.5) + Vector3(0, 0.5, 0), f.rng.randf_range(0.075, 0.125) if big else f.rng.randf_range(0.030, 0.060),
+				1.0, VfxFields.ROCK_TINT * f.rng.randf_range(1.5, 2.2), p.y, 6.0, 0.0, 13.0, GroundBreak.LIFE - 2.0 - f.rng.randf() * 3.0, false)
 
 
 ## BodyViews has put the wall where it stands; here is how it leans, trembles and jolts. `p`: its place between two ticks.
@@ -392,10 +456,14 @@ func _fires_on(dt: float) -> void:
 		var id := int(f.id)
 		var st: Dictionary = _fires.get(id, {})
 		if st.is_empty():
-			st = {"power": 1.0 if f.lit else 0.0, "lean": Vector2.ZERO, "rise": 1.0 if f.lit else 0.0, "light": 1.0 if f.lit else 0.0, "told": Vector3(-1, 0, 0), "spat": 0.0}
+			st = {"power": 1.0 if f.lit else 0.0, "lean": Vector2.ZERO, "rise": 1.0 if f.lit else 0.0, "light": 1.0 if f.lit else 0.0, "told": Vector4(-1, 0, 0, 0), "spat": 0.0, "wet": false, "out": -10.0, "lit": bool(f.lit)}
 			_fires[id] = st
-		var left := clampf(float(f.heat) / Hearth.HEAT, 0.0, 1.0)
-		var to_power := lerpf(0.42, 1.0, left) if f.lit else 0.0
+		var left := clampf((float(f.heat) - Hearth.OUT) / (Hearth.HEAT - Hearth.OUT), 0.0, 1.0)
+		var to_power := lerpf(LOW_FIRE.x, 1.0, pow(left, 0.75)) if f.lit else 0.0
+		if bool(st.lit) and not f.lit:
+			st.wet = float(f.heat) <= 0.0          # (water takes all of it at once, hands leave a rest)
+			st.out = _t
+		st.lit = bool(f.lit)
 		var lean := Vector2.ZERO
 		var by := _drawing(id) if f.lit else null
 		var how := DRAWN
@@ -408,16 +476,28 @@ func _fires_on(dt: float) -> void:
 			var to := Vector2(by.pos.x - mouth.x, by.pos.z - mouth.z).normalized()
 			lean = to * how.y * (1.0 + 0.16 * sin(_t * 9.0))
 			to_power += how.x
-			_tongues(st, mouth, to, how == DRAWN, dt)
-		var quick := 9.0 if not f.lit else 4.0
+			_tongues(st, mouth, to, Vector2(by.pos.x - mouth.x, by.pos.z - mouth.z).length() - 0.5, how == DRAWN, dt)
+		var quick := 4.0 if f.lit else 9.0 if st.wet else LOW_FIRE.x / DIES_S * 1.5
 		st.power = move_toward(float(st.power), to_power, dt * quick)
 		st.lean = (st.lean as Vector2).lerp(lean, 1.0 - exp(-dt * 7.0))
-		st.rise = move_toward(float(st.rise), 1.0 if f.lit else 0.0, dt / (CATCH_S if f.lit else 0.12))
-		st.light = clampf(float(st.power), 0.0, 1.0) * float(st.rise)
-		var now := Vector3(st.power, st.rise, (st.lean as Vector2).length())
+		st.rise = move_toward(float(st.rise), 1.0 if f.lit else 0.0, dt / (CATCH_S if f.lit else 0.12 if st.wet else DIES_S))
+		# what it gives sinks with what is left in it, and not only with how high it stands
+		st.light = move_toward(float(st.light), lerpf(LOW_FIRE.y, 1.0, left) * float(st.rise) if f.lit else 0.0, dt * (3.0 if f.lit else 9.0 if st.wet else maxf(LOW_FIRE.y / DIES_S, float(st.light) * 3.0)))
+		var now := Vector4(st.power, st.rise, (st.lean as Vector2).length(), st.light)
 		if now.distance_to(st.told) > 0.008:
 			st.told = now
 			_tell_fire(id, st.power, st.lean, st.rise, st.light)
+
+
+## Whether what falls here is the rest of the water that has just put a fire out: its steam stands over the mouth, and there is no second cloud.
+func quenched_at(p: Vector3) -> bool:
+	for f in world.fires if world != null else []:
+		var st: Dictionary = _fires.get(int(f.id), {})
+		if not st.is_empty() and st.wet and not f.lit and _t - float(st.out) < 1.2:
+			for m: Vector3 in f.mouths:
+				if Vector2(m.x - p.x, m.z - p.z).length() < 2.6:
+					return true
+	return false
 
 
 func _tell_fire(id: int, power: float, lean: Vector2, rise: float, light: float) -> void:
@@ -431,7 +511,7 @@ func _tell_fire(id: int, power: float, lean: Vector2, rise: float, light: float)
 
 
 ## Out of the mouth towards the hands: what is seen of it from far away. Few and small while it only could be, a lick after the other while it is.
-func _tongues(st: Dictionary, mouth: Vector3, to: Vector2, drawn: bool, dt: float) -> void:
+func _tongues(st: Dictionary, mouth: Vector3, to: Vector2, room: float, drawn: bool, dt: float) -> void:
 	st.spat = float(st.spat) + dt
 	var every: float = (0.085 if drawn else 0.19) / [0.6, 0.8, 1.0][clampi(VfxMaterials.quality, 0, 2)]
 	if float(st.spat) < every:
@@ -444,7 +524,8 @@ func _tongues(st: Dictionary, mouth: Vector3, to: Vector2, drawn: bool, dt: floa
 	GasField.of(f).ball(mouth + side * f.rng.randf_range(-0.16, 0.16) + dir * 0.10 + Vector3(0, f.rng.randf_range(-0.05, 0.12), 0), dir * (2.3 if drawn else 1.5) * f.rng.randf_range(0.8, 1.2) + Vector3(0, 0.5, 0),
 		0.12 * k, 0.40 * k, 0.40 if drawn else 0.48, 0.10, 0.92, 2.2, 1.4, mouth.y - 0.6, 0.0, 1.0, 0.85)
 	if f.rng.randf() < 0.5:
-		f.spark(VfxFields.EMBER, mouth + dir * 0.15, dir * f.rng.randf_range(1.5, 3.4) + Vector3(0, f.rng.randf_range(0.3, 1.2), 0) + side * f.rng.randfn() * 0.3, f.rng.randf_range(0.010, 0.020), f.rng.randf_range(0.6, 1.1),
+		var fast := f.rng.randf_range(1.5, 3.4)
+		f.spark(VfxFields.EMBER, mouth + dir * 0.15, dir * fast + Vector3(0, f.rng.randf_range(0.3, 1.2), 0) + side * f.rng.randfn() * 0.3, f.rng.randf_range(0.010, 0.020), minf(f.rng.randf_range(0.6, 1.1), maxf(room, 0.3) / fast),
 			VfxFields.EMBER_TINT, 2.4, 1.0, 0.5, -1000.0, 0.2)
 
 
@@ -457,6 +538,8 @@ func _ropes_on(dt: float) -> void:
 		if on:
 			if r.is_empty():
 				r = {"node": fx._hold("heat_draw"), "t": 0.0, "spat": 0.0}
+				if r.node != null:
+					(r.node as HeatDrawFX).burn(true)
 				_ropes[a.id] = r
 			r.t = float(r.t) + dt
 			var mouth: Vector3 = inst.data.at
@@ -476,33 +559,48 @@ func _ropes_on(dt: float) -> void:
 			_ropes.erase(a.id)
 
 
-## Fire on its way along the curve of HeatDrawFX: a few tongues that run from the mouth to the hands, one behind the other.
+## Fire on its way along the curve of HeatDrawFX, which draws the body of the rope: large balls that run from the mouth to the hands, smaller ones between.
 func _flows(r: Dictionary, from: Vector3, hand: Vector3, left: float, dt: float) -> void:
 	r.spat = float(r.spat) + dt
-	while float(r.spat) >= 0.040:
-		r.spat = float(r.spat) - 0.040
-		_flow_at(from, hand, left, float(r.t) - float(r.spat), float(r.spat))
+	while float(r.spat) >= ROPE_EVERY:
+		r.spat = float(r.spat) - ROPE_EVERY
+		r.n = int(r.get("n", 0)) + 1
+		_flow_at(from, hand, left, float(r.t) - float(r.spat), float(r.spat), int(r.n))
 
 
-## `t`: s since the rope began, `late`: s this one should have been born ago.
-func _flow_at(from: Vector3, hand: Vector3, left: float, t: float, late: float) -> void:
-	var f := fx._fields()
-	var g := GasField.of(f)
-	var d := hand - from
-	var mid := from + d * 0.45 + Vector3.UP * (0.22 + 0.16 * d.length())
+## `t`: s since the rope began, `late`: s these should have been born ago.
+func _flow_at(from: Vector3, hand: Vector3, left: float, t: float, late: float, n: int) -> void:
 	var heads: int = ROPE_HEADS[clampi(VfxMaterials.quality, 0, 2)]
-	for i in heads:
-		var u := t / ROPE_S - float(i) / heads
-		if u < 0.0:
+	for i in heads * 2:
+		var between := i % 2 == 1
+		if between and n % 2 == 0:
+			continue                       # they live longer, half as many will do
+		var v := t / ROPE_S - 0.5 * float(i) / heads
+		if v < 0.0:
 			continue                       # it has not left the mouth yet
-		u = fposmod(u, 1.0)
-		u = u * (0.55 + 0.45 * u)           # faster towards the hands
-		var p := from.lerp(mid, u).lerp(mid.lerp(hand, u), u)
-		var way := (mid.lerp(hand, u) - from.lerp(mid, u)) * 2.0 / ROPE_S * (0.55 + 0.9 * u)
-		var size := lerpf(0.40, 0.17, u) * lerpf(0.70, 1.0, left)
-		g.ball(p + f.in_disc(d.normalized()) * 0.05 + way * 0.75 * late, way * 0.75, size * 0.60, size, maxf(0.26 - late, 0.10), 0.12, 0.80, 1.0, 0.6, -1000.0, 0.0, 1.0, 0.9)
-		if i % 2 == 0:
-			f.spark(VfxFields.EMBER, p, way * 0.9 + f.in_disc(d.normalized()) * 0.5, 0.009 + 0.010 * f.rng.randf(), 0.35, VfxFields.EMBER_TINT, 2.4, 0.6, 0.0, -1000.0, 0.15)
+		_tongue_at(from, hand, fposmod(v, 1.0), (0.55 if between else 1.0) * lerpf(0.70, 1.0, left), late, not between and (i + n) % 4 == 0)
+
+
+## One ball at the share `v` of its time under way. It burns out before it reaches the hand, wherever it is born: what is drawn never flies past him.
+func _tongue_at(from: Vector3, hand: Vector3, v: float, k: float, late: float, sparks: bool) -> void:
+	var f := fx._fields()
+	var d := hand - from
+	var ahead := d.normalized()
+	var mid := from + d * 0.45 + Vector3.UP * (0.22 + 0.16 * d.length())
+	var u := v * (0.55 + 0.45 * v)             # faster towards the hands
+	var p := from.lerp(mid, u).lerp(mid.lerp(hand, u), u)
+	var vel := (mid.lerp(hand, u) - from.lerp(mid, u)) * 2.0 / ROPE_S * (0.55 + 0.9 * v) * 0.75
+	var room := (hand - p).dot(ahead) - 0.06
+	var most := room / maxf(vel.dot(ahead), 0.1)
+	var life := minf(0.27, most)
+	if life - late < 0.07:
+		return
+	var size := lerpf(0.40, 0.15, u) * k
+	var thin := clampf(room / 0.8, 0.25, 1.0)
+	GasField.of(f).ball(p + f.in_disc(ahead) * 0.05 * k + vel * late, vel, size * 0.70, size * thin, life - late, 0.12, 0.72, 0.6, 0.3, -1000.0, 0.0, 1.0, 0.9)
+	if sparks:
+		var fast := vel * 1.15 + f.in_disc(ahead) * 0.4
+		f.spark(VfxFields.EMBER, p, fast, 0.009 + 0.010 * f.rng.randf(), minf(0.35, room / maxf(fast.dot(ahead), 0.1)), VfxFields.EMBER_TINT, 2.4, 0.6, 0.0, -1000.0, 0.10)
 
 
 ## Dark: by water in one cloud of steam, drawn empty with a last thread of soot.
@@ -512,10 +610,12 @@ func _put_out(f: VfxFields, e: Dictionary) -> void:
 	var fire := Hearth.get_fire(world, int(e.get("fire", -1)))
 	var g := GasField.of(f)
 	if float(fire.get("heat", 0.0)) <= 0.0:
-		# one cloud: it wells out of the mouth, climbs its brick and is gone in two seconds
-		g.wisp(GasField.STEAM, at + out * 0.85 + Vector3(0, 0.0, 0), out * 0.6 + Vector3(0, 0.40, 0), 0.85, 1.90, 1.9, 0.85, 0.05, 0.95, false, -1000.0, 0.0, 1.4, 0.35, 0.95)
-		g.wisp(GasField.STEAM, at + out * 0.70 + Vector3(0, 0.15, 0), out * 0.4 + Vector3(0, 0.75, 0), 0.60, 1.55, 2.4, 0.62, 0.05, 0.95, false, -1000.0, 0.10, 1.2, 0.45, 0.85)
-		g.wisp(GasField.STEAM, at + out * 1.0 + Vector3(0, 0.1, 0), out * 0.5 + Vector3(0, 0.5, 0), 0.55, 1.45, 2.1, 0.48, 0.05, 0.95, false, -1000.0, 0.22, 1.2, 0.40, 0.8)
+		# one cloud: it wells out of the mouth, climbs its brick over the roof and has thinned away after two seconds. (Steam is gone 1.7 m over the floor it
+		# is told of: here that is the sill, or all of it would have been left out.)
+		var sill := at.y - 0.45
+		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, -0.25, 0), out * 0.9 + Vector3(0, 0.55, 0), 0.65, 2.20, 2.1, 0.85, 0.05, 0.95, false, sill, 0.0, 1.5, 0.30, 0.95)
+		g.wisp(GasField.STEAM, at + out * 0.25 + Vector3(0, -0.10, 0), out * 0.45 + Vector3(0, 1.00, 0), 0.55, 2.00, 2.3, 0.75, 0.05, 0.95, false, sill, 0.12, 1.3, 0.35, 0.90)
+		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, 0.10, 0), out * 0.6 + Vector3(0, 0.80, 0), 0.50, 1.80, 2.0, 0.60, 0.05, 0.95, false, sill, 0.35, 1.3, 0.35, 0.85)
 		f.droplet_burst(at + out * 0.2, (out + Vector3.UP * 0.6).normalized(), 9.0, 2.2, world.arena.ground_height(at.x + out.x * 0.5, at.z + out.z * 0.5, at.y), 0.9, 0.013)
 	else:
 		g.wisp(GasField.SOOT, at + out * 0.15, out * 0.25 + Vector3(0, 0.6, 0), 0.25, 0.55, 1.6, 0.35, 0.05, 0.95, false, -1000.0, 0.0, 1.2, 0.4)
@@ -649,7 +749,16 @@ func _wading_on(dt: float) -> void:
 		if not a.in_water or not a.grounded or fast < 0.7:
 			_wade.erase(a.id)
 			continue
-		_wade[a.id] = float(_wade.get(a.id, WADE_S)) + dt
-		if float(_wade[a.id]) >= WADE_S:
-			_wade[a.id] = 0.0
-			WorldForce.wade(Vector3(a.pos.x, world.arena.pool_level, a.pos.z), lerpf(WADE.x, WADE.y, clampf(fast / 5.0, 0.0, 1.0)))
+		var way := Vector2(a.vel.x, a.vel.z) / fast
+		var st: Dictionary = _wade.get(a.id, {})
+		if st.is_empty():
+			st = {"t": WADE_S, "col": -1, "way": way}
+			_wade[a.id] = st
+		st.t = float(st.t) + dt
+		var turned := way.dot(st.way) < 0.85 and float(st.t) > 0.15      # the wake is laid in straight pieces
+		if (float(st.t) >= WADE_S or turned) and dt > 0.0:
+			st.t = 0.0
+			st.way = way
+			st.col = WorldForce.wade(a.pos, lerpf(WADE.x, WADE.y, clampf(fast / 5.0, 0.0, 1.0)))
+		elif int(st.col) >= 0:
+			WorldForce.wade_to(int(st.col), a.pos)

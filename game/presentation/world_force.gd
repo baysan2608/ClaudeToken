@@ -23,7 +23,8 @@ const RUN := 18.0                # m/s at which one runs out ...
 const REACH := 4.0               # m, and how far
 const HOP := 0.30                # s that what lies loose is off the floor
 const SHAKE_LIFE := 0.7          # s
-const WADE_LIFE := 1.0           # s
+const WADE_LIFE := 1.3           # s
+const STRIDE := 4.0              # m of way one push of a wader can hold
 
 
 ## The pushes of one kind. `hold`, `decay`: how long (s) and how fast (per s) what they moved stays moved; it decides which is the weakest.
@@ -117,11 +118,26 @@ static func push(p: Vector3, air_power: float, water_power: float, radius: float
 	_send()
 
 
-## Legs in the pool: a small ring that is soon over, and none at all when fewer than two columns would be left for what strikes the water.
-static func wade(p: Vector3, strength: float) -> void:
+## Legs in the pool: they draw a wake from `p` on, and none at all when fewer than two columns would be left for what strikes the water. Returns the column
+## (-1: none), for wade_to().
+static func wade(p: Vector3, strength: float) -> int:
 	if water.count() + 2 < water.slots or water.count() == 0:
-		water.add(Vector4(p.x, p.z, -1.0, _clock), strength, _clock, WADE_LIFE)      # no radius: that is how the water knows it from a blow
-		_send()
+		var i := water.power.find(0.0)
+		if i >= 0 and i < water.slots:
+			water.add(Vector4(p.x, p.z, -1.0, _clock), strength, _clock, WADE_LIFE)
+			_send()
+			return i
+	return -1
+
+
+## They have come to `p`: the wake of this column reaches as far. Where the radius of a blow stands, a wader has his way, below zero: one of 128
+## directions, and how long it is by now as the part behind the point (shares of STRIDE).
+static func wade_to(i: int, p: Vector3) -> void:
+	if i < 0 or water.power[i] <= 0.0 or water.at[i].z >= 0.0:
+		return
+	var way := Vector2(p.x - water.at[i].x, p.z - water.at[i].y)
+	water.at[i].z = -(1.0 + float(posmod(roundi(way.angle() / TAU * 128.0), 128)) + clampf(way.length() / STRIDE, 0.0, 0.99))
+	_send()
 
 
 ## A blow of `strength` (0..1) goes into the floor at `p` and runs out through it: what lies loose hops as it passes, up to REACH metres away.

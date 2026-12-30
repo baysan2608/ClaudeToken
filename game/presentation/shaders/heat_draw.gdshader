@@ -12,6 +12,10 @@ uniform vec3 p2;           // at the hands
 uniform float radius = 0.2;     // of the matter: lanes leave its whole surface
 uniform float flow = 0.0;       // signed: + toward the hands, - toward the matter
 uniform float gain = 1.0;
+uniform float fire = 0.0;       // 1: it is flame that is drawn, not heat: the lanes are broad, torn and lie one over the other, wide at the matter, thin at the hands
+uniform float head = 1.0;       // ... how far the rope has come,
+uniform float tail = 0.0;       // and where its last end is by now
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
 varying vec2 v_uv;
 varying vec4 v_c;
@@ -29,6 +33,7 @@ vec3 lane(float u, float ln, float ph) {
 	float a = ln * 6.2831 + u * (2.2 + ln) - flow * 0.8;
 	float spread = radius * (1.0 - smoothstep(0.0, 0.85, u)) + 0.035;
 	spread *= 0.75 + 0.35 * sin(u * 9.0 + ph * 20.0 - flow * 3.0);
+	spread = mix(spread, mix(0.12, 0.035, smoothstep(0.0, 1.0, u)) * (0.7 + 0.5 * sin(u * 7.0 + ph * 20.0 - flow * 6.0)), fire);
 	return bez(u) + (s * cos(a) + b * sin(a)) * spread;
 }
 
@@ -41,7 +46,7 @@ void vertex() {
 	if (COLOR.b < 0.5) {
 		p = lane(UV.x, ln, ph);
 		d = lane(min(UV.x + 0.03, 1.0), ln, ph) - lane(max(UV.x - 0.03, 0.0), ln, ph);
-		w = 0.011 + 0.016 * COLOR.a;
+		w = mix(0.011 + 0.016 * COLOR.a, mix(0.185, 0.050, pow(UV.x, 0.7)) * (0.75 + 0.5 * COLOR.a), fire);
 		v_u = UV.x;
 	} else {
 		float u = fract(ph + flow * (0.55 + 0.5 * ln));
@@ -68,6 +73,16 @@ void fragment() {
 	float ends = smoothstep(0.0, 0.10, v_u) * (1.0 - smoothstep(0.90, 1.0, v_u));
 	float T;
 	float a;
+	if (fire > 0.5 && v_c.b < 0.5) {
+		// flame that runs along the rope: its folds travel faster than it widens, its border is frayed and never a line
+		float n = texture(noise_tex, vec2(v_u * 0.55 - flow * 0.62 + v_c.g * 3.0, v_uv.y * 0.16 + v_c.r)).r;
+		float n2 = texture(noise_tex, vec2(v_u * 1.55 - flow * 1.35 + v_c.g * 5.0, v_uv.y * 0.34 + v_c.r * 2.0)).g;
+		float there = smoothstep(0.0, 0.05, v_u) * smoothstep(0.0, 0.10, head - v_u + 0.05) * smoothstep(-0.02, 0.12, v_u - tail + 0.10 * step(tail, 0.0)) * (1.0 - smoothstep(0.93, 1.0, v_u));
+		float heat = clamp(c * 1.15 - 0.30 + (n - 0.5) * 2.1 + (n2 - 0.5) * 1.5, 0.0, 1.0);
+		a = smoothstep(0.12, 0.60, heat) * there * gain * mix(0.95, 0.62, v_u);
+		ALBEDO = vfx_blackbody(0.42 + 0.50 * heat * heat) * a;
+		ALPHA = a * 0.72;
+	} else {
 	if (v_c.b < 0.5) {
 		float pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(v_u * 16.0 - flow * 13.0 + v_c.g * 30.0), 3.0);
 		a = c * c * pulse * ends * 0.75;
@@ -80,4 +95,5 @@ void fragment() {
 	a = clamp(a * gain, 0.0, 1.0);
 	ALBEDO = vfx_blackbody(T + 0.10) * a;
 	ALPHA = a * 0.85;
+	}
 }

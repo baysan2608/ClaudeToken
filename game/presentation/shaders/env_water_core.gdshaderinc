@@ -79,11 +79,25 @@ void fragment() {
 			vec2 o = p - push_ring[i].xy;
 			float r = length(o);
 			float age = push_clock - push_ring[i].w;
+			if (push_ring[i].z < 0.0) {      // somebody wades (WorldForce.wade_to): every place he came through sends out its wave, and together they are a wake
+				float told = -push_ring[i].z - 1.0;
+				float yaw = floor(told) * TAU / 128.0;
+				float whole = max(fract(told) * 4.0, 0.02);
+				vec2 way = vec2(cos(yaw), sin(yaw));
+				float at = clamp(dot(o, way), 0.0, whole);
+				float since = age - min(age, 0.65) * at / whole;      // since he was there
+				vec2 off = o - way * at;
+				float d = length(off);
+				float w = d - 0.14 - 0.62 * since;                    // 0 on the arm of the wake
+				float left = power * exp(-1.5 * since);
+				slope += off / max(d, 0.05) * (sin(w * 19.0) * exp(-w * w * 14.0) * left * 0.85);
+				churn = max(churn, left * 1.5 * exp(-w * w * mix(420.0, 130.0, exp(-3.0 * since))) * smoothstep(0.0, 0.08, d));
+				churn = max(churn, left * 1.1 * exp(-d * d * 26.0 - 3.5 * since));      // where the legs broke it
+				continue;
+			}
 			float q = r - 1.25 * age;
 			float amp = power * exp(-0.85 * age) / (0.7 + 0.45 * r);
-			bool legs = push_ring[i].z < 0.0;      // somebody wades (WorldForce.wade): the first ring stands higher and its crest breaks white here and there
-			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * (legs ? 0.80 : 0.42));
-			if (legs) churn = max(churn, 1.2 * power * exp(-q * q * 130.0 - 1.3 * age) * smoothstep(0.08, 0.30, r));
+			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * 0.42);
 			churn = max(churn, power * exp(-r * r * 5.0 / (0.25 + power) - 2.6 * age));
 		}
 	}

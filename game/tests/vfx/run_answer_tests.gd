@@ -52,6 +52,8 @@ func _initialize() -> void:
 		_fires(q)
 	VfxMaterials.quality = 2
 	_wall_breaks()
+	_walls_of_the_kiln()
+	_rope()
 	_loud()
 	_every_event()
 	_lands()
@@ -235,7 +237,99 @@ func _wall_breaks() -> void:
 	_check(many > 5 and high < 0.7, "%d clouds of dust, the highest %.2f m up" % [many, high])
 
 
+## Where Mason sends his: beside the terrace, over its corner, along the pool and the plate. Wherever half a metre of paving lies bare under its foot it ploughs,
+## and what cannot be opened is scraped from end to end.
+func _walls_of_the_kiln() -> void:
+	_stage("kiln", Vector3(0, 0, 8), Vector3(0, 0, -8), Sim.Element.EARTH, true)
+	var ploughed := 0
+	var from := [[Vector3(-2.28, 0, 0.12), Vector3(0, 0, 1)], [Vector3(-4.14, 0, 3.40), Vector3(0.2, 0, 1)], [Vector3(-4.14, 0, 3.40), Vector3(1, 0, 0.3)], [Vector3(-2.2, 0, -5.0), Vector3(-0.1, 0, 1)],
+		[Vector3(0, 0, 6), Vector3(0, 0, -1)], [Vector3(1.9, 0, -4), Vector3(0.1, 0, 1)], [Vector3(-2.4, 0, -4), Vector3(0, 0, 1)], [Vector3(-3.1, 0, 7), Vector3(0, 0, -1)]]
+	for x: Array in from:
+		_breaks.clear()
+		var at: Vector3 = x[0]
+		var dir := (x[1] as Vector3).normalized()
+		var side := Vector3(-dir.z, 0, dir.x)
+		var name_ := "sent from %s along %s" % [at, dir]
+		var s := _breaks.score(at, dir, 1.2)
+		var bow := _breaks.bow(at, dir, 6.0, 1.15)
+		var h := _breaks.furrow(at, dir, 6.0)
+		_check(s != null and bow != null and bow.slabs.size() > 10, name_ + ": it scrapes, and paving lies before it")
+		if h == null:
+			continue
+		ploughed += 1
+		var off := (h.start - at).dot(side)
+		_check(h.way >= GroundBreak.FURROW_MIN and h.lead >= 0.0 and absf(off) + h.radius < 1.2, "%s: %.2f m, from %.2f on, %.2f beside the middle" % [name_, h.way, h.lead, off])
+		_check(_breaks.count() == 1, name_ + ": one opening")
+		var was := 0.0
+		for i in 61:
+			var gone := i * 0.1
+			_breaks.plough(h, gone)
+			_breaks.scrape(s, gone)
+			_breaks.shove(bow, gone + 0.27)
+			_breaks.advance(0.016)
+			_check(h.gone >= was and h.gone <= maxf(gone - h.lead, 0.0) + 0.001, name_ + ": it never runs ahead of the wall")
+			_check(h.open == 0 or gone + GroundBreak.AHEAD >= h.lead, name_ + ": nor opens before it is there")
+			_check(bow.on.size() <= GroundBreak.BOW_PIECES, name_ + ": no more slabs than there is room for")
+			was = h.gone
+		_check(h.gone > h.way - 0.11 and s.long > 5.9, name_ + ": to its end")
+		for q: Dictionary in bow.slabs:
+			_check(float(q.most) < 0.9 and sin(float(q.most)) * (float(q.off) - _least(q.poly, Vector2.from_angle(q.out))) <= GroundBreak.BOW_HIGH + 0.001, name_ + ": no slab higher than a knee")
+		_breaks.shove(bow, 6.27, true)
+	_check(ploughed == from.size(), "%d of %d walls plough" % [ploughed, from.size()])
+	for i in int((GroundBreak.LIFE + GroundBreak.SINK + 0.5) / 0.05):
+		_breaks.advance(0.05)
+	_check(_breaks.count() == 0 and _breaks._scores.count(null) == GroundBreak.SCORES and _breaks._bows.count(null) == GroundBreak.BOWS and not _breaks.visible, "and nothing of it stays")
+	_breaks.score(Vector3(0, 0, 6), Vector3.FORWARD, 1.2)
+	_breaks.bow(Vector3(0, 0, 6), Vector3.FORWARD, 6.0, 1.15)
+	_breaks.clear()
+	_check(_breaks._scores.count(null) == GroundBreak.SCORES and _breaks._bows.count(null) == GroundBreak.BOWS, "nor in a new fight")
+
+
+static func _least(poly: PackedVector2Array, way: Vector2) -> float:
+	var out := INF
+	for q in poly:
+		out = minf(out, q.dot(way))
+	return out
+
+
 # ---------------------------------------------------------------- the fires
+
+## A rope of flame: every ball and every spark of it has burnt out before it gets past the hand, and together they leave no gap.
+func _rope() -> void:
+	_stage("kiln", Vector3(7.33, 0, 0), Vector3(11.3, 0, 1.2), Sim.Element.FIRE, true)
+	var f := _views.pool.fields
+	var from := Vector3(13.2, 0.9, 0)
+	for hand: Vector3 in [Vector3(7.9, 1.2, 0.2), Vector3(11.0, 1.3, -1.0), Vector3(12.0, 0.8, 0.3)]:
+		var born: Array[Dictionary] = []
+		GasField.of(f).witness = func(xf: Transform3D, _c: Color, delay: float, life: float, _w: float) -> void:
+			born.append({"at": xf.origin, "v": xf.basis.x, "size": xf.basis.y.y, "drag": xf.basis.y.z, "from": f.now + delay, "life": life})
+		var r := {"spat": 0.0, "t": 0.0}
+		var ahead := (hand - from).normalized()
+		var bare := 0
+		var seen := 0
+		for i in 90:
+			f.now += 1.0 / 60.0
+			r.t = float(r.t) + 1.0 / 60.0
+			_fx.court._flows(r, from, hand, 1.0, 1.0 / 60.0)
+			if i < 45:
+				continue
+			for k in 20:                     # what of the way holds fire now
+				var u := (k + 0.5) / 20.0
+				var at := (from.lerp(hand, u) - from).dot(ahead)
+				seen += 1
+				bare += int(not born.any(func(b: Dictionary) -> bool:
+					var age: float = f.now - float(b.from)
+					return age >= -0.001 and age < float(b.life) and absf((_flown(b, age) - from).dot(ahead) - at) < float(b.size) * GasField.BALL_R))
+		GasField.of(f).witness = Callable()
+		_check(born.size() > 40, "a rope of %d balls" % born.size())
+		for b in born:
+			_check((_flown(b, b.life) - hand).dot(ahead) <= 0.0, "a ball ends %.2f m past the hand" % (_flown(b, b.life) - hand).dot(ahead))
+		_check(float(bare) / seen < 0.20, "%.0f %% of the way to %s is bare" % [100.0 * bare / seen, hand])
+
+
+func _flown(b: Dictionary, age: float) -> Vector3:
+	return (b.at as Vector3) + (b.v as Vector3) * (1.0 - exp(-float(b.drag) * age)) / float(b.drag)
+
 
 func _fires(q: int) -> void:
 	_stage("kiln", Vector3(7.33, 0, 0), Vector3(11.3, 0, 1.2), Sim.Element.FIRE, true)

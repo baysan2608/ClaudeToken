@@ -33,10 +33,10 @@ void vertex() {
 	vec4 thrown = env_pushed(w, drift);
 	vec3 off = vec3(0.8, 0.12, -0.35) * s * UV2.x * sway * 0.035 * wind + thrown.xyz * UV2.x * 0.40;
 	off += (drift * vec3(1.1, 0.55, 1.1) + vec3(0.0, VERTEX.x * sin(push_clock * 11.0 + w.x * 9.0) * min(drift.y * 1.5, 1.0) * 0.06, 0.0)) * loose;
-	if (w.y < 0.6) {      // a blow that runs through the ground: what lies hops 3 to 6 cm and turns over a little, what grows there quivers
+	if (w.y < 0.6) {      // a blow that runs through the ground: what lies hops 5 to 11 cm and turns over a little, what grows there quivers
 		vec3 at = MODEL_MATRIX[3].xyz;
 		float hop = env_shaken(at);
-		off += vec3(0.0, hop * (0.045 + 0.022 * sin(at.x * 17.0 + at.z * 29.0)) + hop * VERTEX.x * sin(at.x * 31.0 + at.z * 11.0) * 0.8, 0.0) * loose;
+		off += vec3(0.0, hop * (0.080 + 0.030 * sin(at.x * 17.0 + at.z * 29.0)) + hop * VERTEX.x * sin(at.x * 31.0 + at.z * 11.0) * 0.8, 0.0) * loose;
 		off.xz += hop * 0.022 * sin(push_clock * 55.0 + at.xz * 9.0) * UV2.x * (1.0 - loose);
 	}
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * off / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);      // instances are turned and scaled

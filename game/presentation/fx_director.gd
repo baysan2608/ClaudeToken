@@ -665,7 +665,7 @@ func _event(e: Dictionary) -> void:
 					# (broken on somebody it runs down them and on along the floor: WaterBody)
 					var broke := _batch.any(func(x: Dictionary) -> bool: return x.type in ["hit", "block"] and x.get("kind", "") == "water")
 					if not broke:
-						_call(_fx("splash"), "play", [p, Vector3.UP, 0.75, _floor(p), false])
+						_call(_fx("splash"), "play", [p, Vector3.UP, 0.75, _floor(p), false, 0.0, not court.quenched_at(p)])
 		"shatter":
 			audio.play("ice_shatter", _bpos(e.body))
 			_shatter(_bpos(e.body), float(e.get("mass", 2.0)))
@@ -908,13 +908,14 @@ func _on_stone(p: Vector3, strength: float) -> bool:
 
 
 ## The surface of the pool broken at `at`: a crown, and a low ring of water running out over the surface from it.
+## Not `ring`: a leg that is set down in it. It throws up water and drops, and no mist: that would stand about him as smoke.
 func _splash(at: Vector3, strength: float, ring := true) -> void:
 	var f := _fields()
 	if f == null:
 		return
 	if ring:                                 # (steps have their wake: CourtAnswers)
 		WorldForce.push(at, 0.0, clampf(strength * 0.9, 0.18, 1.5), 6.0)
-	_call(_fx("splash"), "play", [at, Vector3.UP, clampf(strength, 0.12, 1.5), at.y, false])
+	_call(_fx("splash"), "play", [at, Vector3.UP, clampf(strength, 0.12, 1.5), at.y, false, 0.0, ring])
 	var turn := f.rng.randf() * TAU
 	var many := f.amount(9.0 + 12.0 * strength)
 	for i in many:
@@ -922,7 +923,7 @@ func _splash(at: Vector3, strength: float, ring := true) -> void:
 		var o := Vector3(cos(a), 0.0, sin(a))
 		f.drop(VfxFields.WATER, at + o * (0.10 + 0.10 * strength), o * (1.1 + 1.0 * strength) + Vector3(0, 0.55 + 0.5 * strength * f.rng.randf(), 0),
 			0.012 + 0.014 * strength * f.rng.randf(), 0.7, Color(0.80, 0.92, 0.98), 0.9, at.y)
-		if i % 3 == 0:
+		if i % 3 == 0 and ring:
 			f.puff(VfxFields.STEAM, at + o * 0.16 + Vector3(0, 0.02, 0), o * (0.9 + 1.1 * strength), 0.05, 0.16 + 0.16 * strength, 0.45, Color(0.90, 0.95, 0.98), 0.24, 2.6, 0.0, at.y)
 
 
