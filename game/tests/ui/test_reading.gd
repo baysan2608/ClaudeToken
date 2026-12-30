@@ -25,6 +25,8 @@ func _progress() -> Progression:
 func _cut(n: Control, room: Rect2) -> Array[String]:
 	var bad: Array[String] = []
 	for c: Control in n.find_children("*", "Control", true, false):
+		if c.is_visible_in_tree() and (c is Label and ((c as Label).clip_text or (c as Label).text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING)) and c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x > c.size.x + 1.0:
+			bad.append("'%s' ends in dots" % String(c.get("text")).left(40))
 		if not c.is_visible_in_tree() or not (c is Label or c is Button) or String(c.get("text")) == "":
 			continue
 		var r := c.get_global_rect()
@@ -64,6 +66,57 @@ func test_no_word_is_cut_at_any_text_size() -> void:
 					await host.process_frame
 				var bad := _cut(p._rail, p._card.get_global_rect()) + _cut(p._leaf, p._content.get_global_rect().merge(p._title.get_parent_control().get_global_rect()).intersection(p._card.get_global_rect()))
 				check(bad.is_empty(), "%s at %d %%, %s: %s" % [sc, roundi(k * 100), SettingsPanel.PAGE_TITLES[page], "; ".join(bad.slice(0, 4))])
+			p.close_panel()
+			vp.remove_child(p)
+			p.free()
+
+
+## The first page of the pause menu in a trial, a lesson, a duel, a drill, the room of answers and the Gauntlet, with what the real game tells it: nothing
+## on it, words or not, passes the edge of what is seen.
+func test_no_pause_page_runs_out_of_its_board() -> void:
+	var seen := {}
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	host.root.add_child(g)
+	track(g)
+	g.progress = _progress()
+	var far := ""                 # the longest way on
+	for it in Scenarios.path_items(g.progress):
+		if UiText.item_name(it.id).length() > UiText.item_name(far).length() or far == "":
+			far = it.id
+	for id: String in TrainingPath.TRIALS.keys() + ["les_earth", "les_melt", "duel_mason", "duel_warden_2", "molten_exchange", "answers@stone", Gauntlet.ID, Gauntlet.day_id(Gauntlet.today())]:
+		g.load_scenario(id)
+		for i in 3:
+			g._physics_process(Sim.DT)
+			g._process(Sim.DT)
+		g._update_overview()
+		seen[id] = g.hub.settings_panel._overview.duplicate(true)
+		if TrainingPath.TRIALS.has(id):
+			check(seen[id].trial.active, "%s: a trial" % id)
+			seen[id].skip_to = far
+	seen["duel later"] = seen["duel_mason"].duplicate(true)
+	seen["duel later"].match.round = 2            # round and match can both be started over
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for k: float in GameSettings.TEXT_SIZES:
+			var vp := make_screen(sc)
+			settings.reduced_motion = true
+			settings.text_size = k
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _progress()
+			vp.add_child(p)
+			p.set_practice_items(Scenarios.practice_items(p.progress))
+			p.open_panel()
+			for id: String in seen:
+				p.set_overview(seen[id])
+				for i in 4:
+					await host.process_frame
+				var page := p._pages[SettingsPanel.Page.MAIN] as ScrollContainer
+				var room := page.get_global_rect().intersection(p._content.get_global_rect())       # a page that is too wide makes its scroll wider than the board
+				var bad := _cut(page, room)
+				var off := page.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c.is_visible_in_tree() and not c is ScrollBar and not c.get_parent() is ScrollBar and c.get_global_rect().end.x > room.end.x + 1.0)
+				check(bad.is_empty() and off.is_empty(), "%s at %d %%, %s: %s%s" % [sc, roundi(k * 100), id, "; ".join(bad.slice(0, 4)), off.slice(0, 3)])
+				check(_cut(p._rail, p._card.get_global_rect()).is_empty(), "%s at %d %%, %s: the rail" % [sc, roundi(k * 100), id])
 			p.close_panel()
 			vp.remove_child(p)
 			p.free()
@@ -256,6 +309,41 @@ func test_a_trials_clock_stands_away_from_cancel() -> void:
 					gap = maxf(gap, 1.6 if left - l.radii[TouchLayout.Id.CANCEL] - 1.6 * hud._u > 11.0 * hud._u else 0.0)
 				check(gap >= (1.6 if sc == "se" else 3.9), "%s, left %s, plate %s: %.1f mm between them" % [sc, lefty, plate, gap])
 				check(not r.intersects(hud._vitals_r), "%s: and off the vitals" % sc)
+
+
+## In a trial the reminder of the goal, the warnings and the clock all stand near the top: a millimetre apart at every text size, and the goal in view.
+func test_a_trials_goal_stands_away_from_its_clock() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for k: float in GameSettings.TEXT_SIZES:
+			settings.text_size = k
+			for lefty in [false, true]:
+				var hud := make_hud(sc, lefty)
+				var world := CombatWorld.new(1)
+				var p := world.add_actor("You", Vector3.ZERO, 0, {}, Sim.Element.FIRE)
+				p.lock_target = world.add_actor("Rival", Vector3(0, 0, -6), 1, {}, Sim.Element.EARTH).id
+				hud.world = world
+				hud.player_id = p.id
+				for id: String in TrainingPath.TRIALS:
+					var ch: Dictionary = Scenarios.get_def(id).challenge
+					hud.scenario = Scenarios.get_def(id)
+					hud.trial_info = {"active": true, "time": 33.3, "gold": 40.0, "silver": 50.0, "wait": 0.0, "done": false, "id": id, "count": 1, "goal": int(ch.count), "text": ch.text}
+					for tired in [false, true]:
+						p.focus = 0.0 if tired else Sim.FOCUS_MAX
+						hud._nofocus_a = 1.0 if tired else 0.0
+						hud._lay_ok = false
+						hud._layout()
+						var clock: Rect2 = hud._strip_r
+						var goal := hud.reminder_rect(hud.column_top())
+						var tag := "%s at %d %%, left %s, %s%s" % [sc, roundi(k * 100), lefty, id, ", tired" if tired else ""]
+						check(clock.has_area() and goal.has_area(), "%s: both are there" % tag)
+						for a: Rect2 in hud._cards:
+							if a != clock and a != hud._rival_r:
+								check(not a.grow(1.0 * hud._u).intersects(clock), "%s: %s and the clock %s" % [tag, a, clock])
+							check(hud._sr.encloses(a), "%s: %s on the screen" % [tag, a])
+						for i in hud._cards.size():
+							for j in i:
+								check(not hud._cards[i].intersects(hud._cards[j]), "%s: %s on %s" % [tag, hud._cards[i], hud._cards[j]])
 
 
 ## Whatever can be pressed on a page is a finger high, shows its focus, and can be reached from the page's own row with the four directions alone.
