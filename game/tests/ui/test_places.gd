@@ -22,12 +22,12 @@ func test_there_is_a_picture_of_every_court_in_every_light() -> void:
 	check(memory < 3000000, "and in memory (%d bytes)" % memory)
 
 
-func test_rivals_and_chapters_know_their_place() -> void:
+func test_rivals_know_their_place() -> void:
 	check_eq(PlaceArt.home("ember")[0], "kiln", "Ember is at home at the kilns")
 	for d: Dictionary in TrainingPath.DUELS:
 		var home := PlaceArt.home(d.rival)
 		check(ResourceLoader.exists(PlaceArt.path(home[0], home[1])), "%s: a picture of %s" % [d.rival, home])
-	check_eq(PlaceArt.of_chapter([{"kind": "lesson"}, {"kind": "duel", "rival": "tide"}])[0], "cistern", "a chapter is where its duel is")
+	check_eq(PlaceArt.home("tide")[0], "cistern", "Tide at the cistern")
 
 
 ## Words over a picture need its shade: white of a wall under them would still leave 4.5 to 1.

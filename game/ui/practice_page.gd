@@ -423,7 +423,7 @@ func _card(it: Dictionary) -> MenuWidgets.Card:
 	var trial: bool = it.get("kind", "") == "trial"
 	var el := int(it.get("element", -1))
 	if trial:
-		h.add_child(PathPage.Dial.new(MatchArt.Glyph.TRIAL, UiStyle.element_color(el), 8.0 * u))
+		h.add_child(WayPage.Dial.new(MatchArt.Glyph.TRIAL, UiStyle.element_color(el), 8.0 * u))
 	else:
 		h.add_child(MenuWidgets.Badge.new(el if el >= 0 else UiStyle.Glyph.DEV, UiStyle.element_color(el) if el >= 0 else UiStyle.INK, 8.0 * u))
 	var v := MenuWidgets.vbox(0.2 * u)
