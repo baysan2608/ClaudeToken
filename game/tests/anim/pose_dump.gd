@@ -3,7 +3,7 @@ extends SceneTree
 ## film strips of the real game without rendering anything. Headless, a second or two.
 ##   godot --headless -s res://tests/anim/pose_dump.gd -- OUTDIR TAKE[/outfit] ... [--every=2] [--dist=4]
 ## TAKE: chain_<element>  hold_<element>  evade_<l|r|back|fwd>_<element>  run  walk_<element>  guard_<element>  stand_<element>
-##       dash_<element>  ride_<element>  send_earth  turn_earth  three_earth  between_<element>  win  lose  entrance  tap_<element>
+##       dash_<element>  ride_<element>  send_earth  turn_earth  three_earth  between_<element>  kiln_fire  glide_air  win  lose  entrance  tap_<element>
 ## One OUTDIR/<take>_<outfit>.pose per take: skinning matrices of all joints (3 x 4, row by row), what is on screen as label.
 
 var every := 2
@@ -119,6 +119,24 @@ func _take(out: String, take: String, outfit: String) -> void:
 				st.run(1, func(_k: int) -> void: shot.call(i))
 			st.h.release(p, "attack")
 			st.run(50, shot)
+		"kiln":                      # both hands into a fire of the court
+			st.world.fires.append({"id": 0, "mouths": [p.pos + p.forward() * 4.0 + Vector3(0, 1.2, 0)], "heat": 240.0, "lit": true, "wait": 0.0})
+			p.heat_reserve = 0.0
+			p.kit["heat_draw"] = true
+			st.h.press(p, "tech")
+			st.run(80, shot)
+			st.h.release(p, "tech")
+			st.run(20, shot)
+		"glide":                     # up on the wind and round a curve
+			p.kit["glide"] = true
+			st.h.it(p).move = Vector3(0, 0, -1)
+			st.h.press(p, "tech")
+			st.run(40, shot)
+			for i in 70:
+				st.h.it(p).move = Vector3(0, 0, -1).rotated(Vector3.UP, i * 0.04)
+				st.run(1, func(_k: int) -> void: shot.call(i))
+			st.h.release(p, "tech")
+			st.run(20, shot)
 		"between":                   # a blow, a second of steps to the side, a blow
 			for i in 2:
 				st.h.it(p).move = Vector3.ZERO

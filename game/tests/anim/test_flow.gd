@@ -154,3 +154,54 @@ func test_the_hands_lead_the_water() -> void:
 	check(got.x > 0.8, "the water goes where the hands go (%.2f)" % got.x)
 	check(got.y >= 0.08 and got.y <= 0.18, "the hands go first (%.2f s)" % got.y)
 	_done()
+
+
+func test_a_wall_is_sent_and_a_kiln_is_drawn_from_with_both_arms() -> void:
+	_stage(0, Vector3(0, 0, 4))
+	var seen := {}
+	var each := func(_k: int) -> void: seen[fv._cur] = int(seen.get(fv._cur, 0)) + 1
+	st.run(40)
+	st.h.press(p, "guard")
+	st.run(50)
+	st.reset_stats()
+	st.h.press(p, "attack")
+	st.run(2, each)
+	st.h.release(p, "attack")
+	st.h.release(p, "guard")
+	st.run(40, each)
+	check(seen.has("wall_send"), "the wall is sent with both palms (%s)" % seen)
+	check(rad_to_deg(st.max_added) < 45.0, "no pop at the wall (%.0f deg, %s)" % [rad_to_deg(st.max_added), st.added_what])
+	_done()
+	seen.clear()
+	_stage(2)
+	p.kit["heat_draw"] = true
+	st.world.fires.append({"id": 0, "mouths": [p.pos + p.forward() * 4.0 + Vector3(0, 1.2, 0)], "heat": 240.0, "lit": true, "wait": 0.0})
+	p.heat_reserve = 0.0
+	st.h.press(p, "tech")
+	st.run(50, each)
+	check(seen.has("hearth_draw"), "both arms into the fire (%s)" % seen)
+	_done()
+
+
+func test_a_glide_leans_into_the_curve_and_lies_on_the_wind() -> void:
+	_stage(3, Vector3(0, 0, 11))
+	p.kit["glide"] = true
+	st.h.it(p).move = Vector3(0, 0, -1)
+	st.h.press(p, "tech")
+	st.run(30)
+	st.reset_stats()
+	var roll := 0.0
+	var skirt := 0.0
+	var n := 0
+	for i in 60:
+		st.h.it(p).move = Vector3(0, 0, -1).rotated(Vector3.UP, i * 0.05)
+		st.run(1)
+		if p.gliding:
+			n += 1
+			roll = maxf(roll, absf(fv.rig.bank.y))
+			skirt = maxf(skirt, maxf(fv.cloth.left.y, fv.cloth.right.y))
+	st.h.release(p, "tech")
+	note("%d ticks in the air: banked %.0f deg, the skirt lifted %.0f cm, added %.0f deg" % [n, rad_to_deg(roll), skirt * 100.0, rad_to_deg(st.max_added)])
+	check(n > 20 and rad_to_deg(roll) > 6.0 and rad_to_deg(roll) < 18.5, "leans into the curve (%.1f deg, %d ticks)" % [rad_to_deg(roll), n])
+	check(skirt > 0.03, "the wind lifts his skirt (%.2f m)" % skirt)
+	_done()

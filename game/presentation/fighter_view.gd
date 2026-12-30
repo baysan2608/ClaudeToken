@@ -57,6 +57,9 @@ const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnim
 const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air"]
 const RIDE_BANK := deg_to_rad(24.0)   # into the curve, at most ...
 const RIDE_BANK_AT := 20.0            # m/s2 across at which that is reached
+const GLIDE_BANK := deg_to_rad(18.0)
+const GLIDE_AT := 6.0                 # m/s2 to the side at which that is reached
+const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
 const ROOTED_T := 0.15                # s
@@ -1118,6 +1121,11 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play("deflect", _key(K.DEFLECT, _hit_serial), 1.0, 0.03, 0.02)
 			else:
 				_play(_guard_clip, K.GUARD, 1.0, 0.08)
+		"earth_attack" when inst.data.has("shove") and has_clip("wall_send"):
+			if ph == P.STARTUP:
+				_play_aligned("wall_send", key, su - inst.total, true)
+			else:
+				_play("wall_send", strike, 1.0, 0.04, CONTINUE)
 		"earth_attack":
 			if in_stride(a) and has_clip("earth_stride"):
 				if ph == P.STARTUP:
@@ -1173,7 +1181,9 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			_strike("lightning_release", strike, 0.03, 0.02)
 		"fire_tech":
 			var mode: String = inst.data.get("mode", "")
-			if mode == "DRAW":
+			if mode == "DRAW" and inst.data.has("fire") and has_clip("hearth_draw"):
+				_play("hearth_draw", hold, 1.0, 0.18)       # out of a kiln or a brazier: both arms reach into it and pull it round him
+			elif mode == "DRAW":
 				_play("heat_draw", hold, 1.0, 0.15)
 			elif mode == "VENT":
 				_play("fire_release", strike, 1.0, 0.05)
@@ -1417,7 +1427,14 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	# ---- a ride: the feet stand on what carries them, the whole body leans into the curve over them
 	var riding := inst != null and inst.phase == ActionInst.P.CHANNEL and inst.data.has("ride") and a.grounded and a.stun <= 0.0
 	rig.carried = riding
-	rig.bank_target = Vector2(RIDE_TIP[inst.element], clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0) * RIDE_BANK) if riding else Vector2.ZERO
+	var curve := clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
+	rig.bank_target = Vector2(RIDE_TIP[inst.element], curve * RIDE_BANK) if riding else Vector2.ZERO
+	if a.gliding and not a.grounded and a.stun <= 0.0:
+		rig.bank_target = Vector2(0.0, clampf(_acc_s.dot(Basis(Vector3.UP, a.facing) * Vector3.RIGHT) / GLIDE_AT, -1.0, 1.0) * GLIDE_BANK)      # he faces his rival, not the way he flies
+		rig.bank_air = true
+	elif riding:
+		rig.bank_air = false
+	cloth.updraft = GLIDE_WIND if a.gliding and not a.grounded else 0.0
 	# ---- a straight punch is thrown by the whole body: hips drive, chest turns in, the arm straightens
 	if PUNCH_SIDE.has(_cur):
 		rig.punch_side = PUNCH_SIDE[_cur]
