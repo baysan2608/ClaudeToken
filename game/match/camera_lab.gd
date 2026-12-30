@@ -10,6 +10,7 @@ extends SceneTree
 ## --idle: the player only stands there and is knocked down a lot; with the scripted player at level 1 that is rare.
 
 const COVER_LIMIT := 0.12
+const SHOULDERS := 1.45      # m: above every low cover but the ledges
 
 
 func _init() -> void:
@@ -30,10 +31,17 @@ func _init() -> void:
 		elif a == "--trace":
 			trace = true
 	if "--walls" in OS.get_cmdline_user_args():
-		print("back to the wall: rival badly placed  player cut off  too close  nearest  looks down  beyond the wall  inside stone  steps over 0.35 m  fastest step, turn in a tick")
+		print("back to the wall: rival badly placed  (hidden)  in cover  player cut off  too close  nearest  looks down  beyond the wall  inside stone  steps over 0.35 m  fastest step, turn in a tick")
 		for id: String in rivals:
 			var r := against_the_wall(id)
-			print("%-9s %14d of %d %14d %10d %7.2f m %9.1f deg %12.2f m %13d %17d %11.2f m, %.1f deg" % [id, r.bad, r.n, r.cut, r.close, r.nearest, r.steepest, r.beyond, r.stuck, r.jumps, r.step, r.turn])
+			print("%-9s %14d of %d %9d %9d %14d %10d %7.2f m %9.1f deg %12.2f m %13d %17d %11.2f m, %.1f deg" % [id, r.bad, r.n, r.unseen, r.cover, r.cut, r.close, r.nearest, r.steepest, r.beyond, r.stuck, r.jumps, r.step, r.turn])
+			if trace:
+				for q: String in r.which:
+					print("    ", q)
+		print("a quick look along the wall and back (1.9 rad in half a second): shortest boom  ticks under 2.5 m  steps over 0.35 m  fastest step  inside stone")
+		for id: String in rivals:
+			var r := swing_back(id)
+			print("%-9s %d turns %8.2f m %8d %8d %8.2f m %8d" % [id, r.n, r.nearest, r.close, r.jumps, r.step, r.stuck])
 			if trace:
 				for q: String in r.which:
 					print("    ", q)
@@ -81,28 +89,24 @@ static func _mean(v: Array) -> float:
 static func against_the_wall(rival: String) -> Dictionary:
 	var r := Scenarios.build("duel_%s@1" % rival, Progression.new(), 1)
 	var a: ArenaMap = r.world.arena
-	var out := {"n": 0, "bad": 0, "cut": 0, "close": 0, "nearest": INF, "steepest": -90.0, "beyond": -INF, "stuck": 0, "jumps": 0, "step": 0.0, "turn": 0.0, "which": []}
-	var stand := func(at: Vector3) -> Vector3:
-		var p := a.push_out(at, 0.45)
-		if maxf(absf(p.x), absf(p.z)) > a.half_size - 0.4:      # what stands there leaves no room beside it: on top
-			p = at
-		p.y = a.ground_height(p.x, p.z, 2.0)
-		return p
+	var out := {"n": 0, "bad": 0, "unseen": 0, "cover": 0, "cut": 0, "close": 0, "nearest": INF, "steepest": -90.0, "beyond": -INF, "stuck": 0, "jumps": 0, "step": 0.0, "turn": 0.0, "which": []}
 	for off: float in [0.6, 1.4]:
 		for i in 40:
 			var d := Vector3(sin(TAU * i / 40.0), 0, cos(TAU * i / 40.0))
-			var at: Vector3 = stand.call(d * ((a.half_size - off) / maxf(absf(d.x), absf(d.z))))
+			var at := _stand(a, d * ((a.half_size - off) / maxf(absf(d.x), absf(d.z))))
 			for gap: float in [3.0, 6.0, 9.0, 12.0]:
-				var foe: Vector3 = stand.call(at - d * gap)
+				var foe := _stand(a, at - d * gap)
 				var rig := CameraRig.new()
 				rig.arena = a
 				rig.watched = r.player
-				var from := at - d * 3.0
+				var from := _way_back(a, at, d)
 				rig.snap_to(from, foe)
 				var last := rig.view
 				var stuck_for := 0
 				for t in 200:
-					rig.update_rig(Sim.DT, from.lerp(at, minf(1.0, t / 40.0)), foe, null)
+					var me := from.lerp(at, minf(1.0, t / 40.0))
+					me.y = a.ground_height(me.x, me.z, 2.0)
+					rig.update_rig(Sim.DT, me, foe, null)
 					var eye := rig.view.origin
 					out.beyond = maxf(out.beyond, maxf(absf(eye.x), absf(eye.z)) - a.half_size)
 					stuck_for += int(stuck(rig, eye))
@@ -117,7 +121,11 @@ static func against_the_wall(rival: String) -> Dictionary:
 				var feet := in_view(rig, at + Vector3(0, 0.05, 0))
 				var near := rig.view.origin.distance_to(at + Vector3(0, 1.5, 0))
 				var down := rad_to_deg(asin(clampf(rig.view.basis.z.y, -1.0, 1.0)))
-				var bad := chest.y > 0.62 or absf(chest.x) > 0.95
+				var share := clear_share(rig, foe)
+				var cover := share < 0.7 and in_cover(rig, foe)
+				var bad := chest.y > 0.62 or absf(chest.x) > 0.95 or (share < 0.7 and not cover)
+				out.unseen += int(share < 0.7 and not cover)
+				out.cover += int(cover)
 				var cut := maxf(absf(head.x), absf(feet.x)) > 0.97 or head.y > 1.0 or feet.y < -1.0
 				out.n += 1
 				out.bad += int(bad)
@@ -127,10 +135,105 @@ static func against_the_wall(rival: String) -> Dictionary:
 				out.nearest = minf(out.nearest, near)
 				out.steepest = maxf(out.steepest, down)
 				if bad or cut or near < 3.0 or down > 24.0 or stuck_for > 0:
-					out.which.append("p %s foe %s eye %s dist %.2f lift %.2f fov %.0f down %.0f chest %s head %s feet %s stuck %d" % [at.snapped(Vector3.ONE * 0.1), foe.snapped(Vector3.ONE * 0.1),
-						rig.view.origin.snapped(Vector3.ONE * 0.1), rig._cur_dist, rig._lift, rig.view_fov, down, chest.snapped(Vector2.ONE * 0.01), head.snapped(Vector2.ONE * 0.01), feet.snapped(Vector2.ONE * 0.01), stuck_for])
+					out.which.append("p %s foe %s eye %s dist %.2f lift %.2f fov %.0f down %.0f chest %s head %s feet %s stuck %d clear %.1f dodge %d" % [at.snapped(Vector3.ONE * 0.1), foe.snapped(Vector3.ONE * 0.1),
+						rig.view.origin.snapped(Vector3.ONE * 0.1), rig._cur_dist, rig._lift, rig.view_fov, down, chest.snapped(Vector2.ONE * 0.01), head.snapped(Vector2.ONE * 0.01), feet.snapped(Vector2.ONE * 0.01), stuck_for, share, rig._dodge])
 				rig.free()
 	return out
+
+
+## The player stands before a wall, the view along it (or up to 0.4 rad to its inner side), and turns back to the rival with a flick: 1.9 rad in
+## half a second, at twelve places all round the court, 0.6 to 2.4 m from the wall and from either side. How far in does the wall push the lens
+## before it has gone down?
+static func swing_back(rival: String, by := 1.9) -> Dictionary:
+	var r := Scenarios.build("duel_%s@1" % rival, Progression.new(), 1)
+	var a: ArenaMap = r.world.arena
+	var out := {"n": 0, "nearest": INF, "close": 0, "jumps": 0, "step": 0.0, "stuck": 0, "which": []}
+	for off: float in [0.6, 1.0, 1.6, 2.4]:
+		for i in 4:
+			var d := Vector3(0, 0, -1).rotated(Vector3.UP, -TAU * i / 4.0)
+			for along: float in [-7.0, 0.0, 7.0]:
+				var at := _stand(a, d * (a.half_size - off) + d.cross(Vector3.UP) * along)
+				if maxf(absf(at.x), absf(at.z)) < a.half_size - off - 0.3:      # there is no room before that wall
+					continue
+				var foe := _stand(a, at - d * 7.0)
+				for sense: float in [1.0, -1.0]:
+					for inner: float in [0.0, 0.2, 0.4]:
+						_swing(out, a, r.player, at, foe, sense * (PI / 2.0 + inner), sense * by)
+	return out
+
+
+static func _swing(out: Dictionary, a: ArenaMap, who: ActorState, at: Vector3, foe: Vector3, away: float, back: float) -> void:
+	var rig := CameraRig.new()
+	rig.arena = a
+	rig.watched = who
+	rig.snap_to(at, foe)
+	away += wrapf(rig.yaw - atan2(foe.x - at.x, foe.z - at.z), -PI, PI)      # (a cut may stand a little beside the line)
+	var last := rig.view
+	var least := INF
+	for t in 190:
+		var turn := away / 40.0 if t < 40 else (0.0002 if t < 100 else (-back / 30.0 if t < 130 else -0.0002))
+		rig.add_input(Vector2(turn, 0))
+		rig.update_rig(Sim.DT, at, foe, null)
+		if t >= 100:
+			least = minf(least, rig._cur_dist)
+			out.close += int(rig._cur_dist < 2.5)
+			out.stuck += int(stuck(rig, rig.view.origin))
+			# The lens rides on a circle round the player as fast as they turn: only what comes on top of that is a jump.
+			var step := rig.view.origin.distance_to(last.origin) - absf(turn) * (rig._cur_dist + 1.0)
+			out.jumps += int(step > 0.35)
+			if step > 0.35:
+				out.which.append("tick %d: %.2f m too far in one tick, boom %.2f, lift %.2f, gone %s, at %s, away %+.1f" % [t, step, rig._cur_dist, rig._lift, rig.side_gone, at.snapped(Vector3.ONE * 0.1), away])
+			out.step = maxf(out.step, step)
+		last = rig.view
+	out.n += 1
+	out.nearest = minf(out.nearest, least)
+	out.which.append("p %s away %+.1f: %.2f m, gone %s" % [at.snapped(Vector3.ONE * 0.1), away, least, rig.side_gone])
+	rig.free()
+
+
+static func _stand(a: ArenaMap, at: Vector3) -> Vector3:
+	var p := a.push_out(at, 0.45)
+	if maxf(absf(p.x), absf(p.z)) > a.half_size - 0.4:      # what stands there leaves no room beside it: on top
+		p = at
+	p.y = a.ground_height(p.x, p.z, 2.0)
+	return p
+
+
+## Three metres before `at`, from where a fighter can walk there backwards without a solid in the way; as near to straight on (`d`) as there is one.
+static func _way_back(a: ArenaMap, at: Vector3, d: Vector3) -> Vector3:
+	for turn: float in [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]:
+		var from := at - d.rotated(Vector3.UP, turn) * 3.0
+		from.y = a.ground_height(from.x, from.z, 2.0)
+		var up := Vector3(0, Sim.STEP_HEIGHT + 0.05, 0)
+		if a.push_out(from, 0.45).distance_to(from) < 0.01 and a.segment_hit(from + up, at + up, 0.45) < 0.0:
+			return from
+	return at
+
+
+## 0..1: how much of the width of a fighter at `at` the lens sees, `high` metres above their feet.
+static func clear_share(rig: CameraRig, at: Vector3, high := SHOULDERS) -> float:
+	var eye := rig.view.origin
+	var side := Vector3(at.z - eye.z, 0.0, eye.x - at.x).normalized() * CameraRig.BODY_HALF
+	var n := 0
+	for k: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		n += int(rig.sees(eye, at + side * k + Vector3(0, high, 0)))
+	return n / 5.0
+
+
+## Would another side show them, on the boom that a wall leaves, without losing them at the edge of the frame? If not, they stand right behind
+## something that is taller than their shoulders: that is cover, and it is the rival's good right.
+static func in_cover(rig: CameraRig, at: Vector3) -> bool:
+	var was := rig.view
+	var from := rig._pivot
+	var base := atan2(at.x - from.x, at.z - from.z)
+	var best := 0.0
+	for i in 17:
+		var a := base + (i - 8) * 0.1
+		var f := Vector3(sin(a), 0.0, cos(a))
+		rig.view.origin = from + f.cross(Vector3.UP) * rig._cur_shoulder - f * CameraRig.WALL_BOOM * 0.94 + Vector3(0, CameraRig.WALL_BOOM * 0.33, 0)
+		best = maxf(best, clear_share(rig, at))
+	rig.view = was
+	return best < 0.7
 
 
 ## Where a point is in the picture of a phone, -1..1 (x right, y up); (9, 9) behind the lens.

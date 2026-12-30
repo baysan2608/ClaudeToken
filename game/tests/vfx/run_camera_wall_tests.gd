@@ -193,11 +193,17 @@ func _corners(id: String) -> void:
 ## The goals of the stream, by the script that measures them.
 func _goals(id: String) -> void:
 	var lab: GDScript = load("res://match/camera_lab.gd")
-	var r: Dictionary = lab.against_the_wall({"lab": "mason", "cistern": "tide", "kiln": "ember"}[id])
+	var rival: String = {"lab": "mason", "cistern": "tide", "kiln": "ember"}[id]
+	var r: Dictionary = lab.against_the_wall(rival)
 	_check(r.n == 320 and r.bad == 0, "%s: the rival is well placed at every wall (%d of %d are not)" % [id, r.bad, r.n])
 	_check(r.cut == 0, "%s: the player is whole in the picture (%d are not)" % [id, r.cut])
 	_check(r.nearest >= 3.0 and r.steepest < 24.5, "%s: never close up nor steeply from above (%.2f m, %.1f degrees)" % [id, r.nearest, r.steepest])
 	_check(r.beyond <= 3.2 and r.stuck == 0, "%s: never too far out nor in stone (%.2f m, %d ticks)" % [id, r.beyond, r.stuck])
+	_check(r.unseen == 0, "%s: no pillar hides a rival whom another side would show (%d)" % [id, r.unseen])
+	_check(r.step <= 0.42 and r.jumps <= 6 and r.turn <= 6.5, "%s: the lens glides there, it does not jump (%.2f m and %.1f degrees in a tick at most, %d steps over 0.35 m)" % [id, r.step, r.turn, r.jumps])
+	var q: Dictionary = lab.swing_back(rival)
+	_check(q.n > 250 and q.nearest >= 2.5 and q.stuck == 0, "%s: a flick from along the wall back to the rival keeps the lens away from the neck (%.2f m, %d ticks in stone)" % [id, q.nearest, q.stuck])
+	_check(q.step <= 0.25, "%s: and no jump on the way (%.2f m)" % [id, q.step])
 
 
 ## Pillars that stand against a side sink with it, and so does what burns on them.
