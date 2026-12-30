@@ -312,6 +312,13 @@ func _shot(shot: String) -> void:
 					sp._practice_scroll.scroll_vertical = int(cards.global_position.y - sp._practice_scroll.global_position.y - 90.0)
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
+				"report":            # what the page About says about this device (RunReport), here with a minute that nobody played
+					for i in 3600:
+						game.report.frame(game.court_key(), 16.6 if i % 400 != 0 else 41.0)
+					game.report.step(1)
+					sp._on_nav(SettingsPanel.Page.ABOUT)
+					await _frames(3)
+					sp._about.scroll_vertical = int(sp._about._runs.global_position.y - sp._about.global_position.y - 6.0)
 				"look":
 					sp._on_nav(SettingsPanel.Page.LOOK)
 					await _frames(40)

@@ -42,6 +42,7 @@ var fx: FxDirector
 var world: CombatWorld
 var views: BodyViews
 
+var _rings: Array[Dictionary] = []   # of blows, that are still to come out of the floor
 var _walls := {}                     # body id -> what is known of a wall that could be sent or was
 var _fires := {}                     # fire id -> how it burns in the picture
 var _ropes := {}                     # actor id -> {node, t, spat, from}
@@ -78,6 +79,7 @@ func clear() -> void:
 	_walls.clear()
 	_stir.clear()
 	_falls.clear()
+	_rings.clear()
 	_offer = {}
 	_asked = -1000
 	_arena = null
@@ -144,6 +146,7 @@ func advance(dt: float, held: bool) -> void:
 		dt = 0.0
 	_t += dt
 	_ask()
+	_rings_on(dt)
 	_landings()
 	_walls_on(dt)
 	_fires_on(dt)
@@ -183,37 +186,57 @@ func shake(p: Vector3, strength: float) -> void:
 	tint = tint.lerp(_pale(), 0.5)
 	if _pale() == VfxFields.DUST_TINT:
 		tint *= 0.70                             # by day the dust of a pale court is lost on its own paving
-	for ring in RINGS.size() if stone else 0:
-		var r: float = RINGS[ring]
-		var k := strength * (1.0 - 0.5 * r / WorldForce.REACH)
-		if k < 0.16:
-			continue
-		var late := r / WorldForce.RUN           # all of a ring at once, and the next one after it: that is what makes it a wave
-		var turn := f.rng.randf() * TAU
-		var many := f.amount((7.0 + 5.0 * r) * (0.5 + 0.5 * strength))
-		for i in many:
-			var a := turn + TAU * (float(i) + 0.35 * f.rng.randf()) / float(many)
-			var o := Vector2(cos(a), sin(a))
-			var q := Vector2(p.x, p.z) + o * r
-			var way := Vector2(-o.y, o.x)
-			if absf(y) < 0.02:
-				q = f.breaks.joint_near(q)
-				if q.distance_to(Vector2(p.x, p.z) + o * r) > 0.22:
-					continue                     # in the middle of a stone: nothing comes out there
-				way = f.breaks.joint_way(q)
-			if not _paved(q, y):
-				continue
-			# two that run apart along the joint: a line of dust, which stands up and is gone
-			for s: float in [-1.0, 1.0]:
-				f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 2.1 * s + o.x * 0.12, 0.10 + 0.16 * k, way.y * 2.1 * s + o.y * 0.12), 0.05, 0.13 + 0.09 * k,
-					0.34 + 0.20 * f.rng.randf(), tint, 0.34 + 0.34 * k, 3.4, -0.05, y, 0.0, late, 0.98)
-			if i % 2 == 0:                       # grit that lay in it hops up to a hand high
-				f.chip(VfxFields.STONE if i % 4 == 0 else VfxFields.CLOD, Vector3(q.x, y + 0.02, q.y), Vector3(o.x * 0.35, (1.5 + 1.1 * k) * f.rng.randf_range(0.75, 1.1), o.y * 0.35), f.rng.randf_range(0.013, 0.030), 0.9,
-					VfxFields.ROCK_TINT * 1.6, y, 11.0, late)
+	if stone:
+		for ring in RINGS.size():    # even the first is not there at once (r / RUN): each is made in a frame of its own, none in that of the blow
+			_rings.append({"ring": ring, "age": 0.0, "wait": ring + 1, "p": p, "y": y, "strength": strength, "tint": tint})
 	# the pool feels it as far as it reaches
 	var w := world.arena.nearest_water(p) if world.arena.pool_max.x - world.arena.pool_min.x > 0.1 else Vector3.INF
 	if w != Vector3.INF and Vector2(w.x - p.x, w.z - p.z).length() < WorldForce.REACH:
 		WorldForce.push(w, 0.0, 0.5 * strength, 5.0)
+
+
+## Rings of a blow that are still owed (shake).
+func _rings_on(dt: float) -> void:
+	for i in range(_rings.size() - 1, -1, -1):
+		var o := _rings[i]
+		o.age += dt
+		o.wait -= 1
+		if o.wait <= 0:
+			_rings.remove_at(i)
+			_ring(o.ring, o.age, o.p, o.y, o.strength, o.tint)
+
+
+## Dust and grit out of the joints that ring `ring` of a blow at `p` meets, `age` s after it.
+func _ring(ring: int, age: float, p: Vector3, y: float, strength: float, tint: Color) -> void:
+	var f := fx._fields()
+	if f == null:
+		return
+	var r: float = RINGS[ring]
+	var k := strength * (1.0 - 0.5 * r / WorldForce.REACH)
+	if k < 0.16:
+		return
+	var late := maxf(r / WorldForce.RUN - age, 0.0)           # all of a ring at once, and the next one after it: that is what makes it a wave
+	var turn := f.rng.randf() * TAU
+	var many := f.amount((7.0 + 5.0 * r) * (0.5 + 0.5 * strength))
+	for i in many:
+		var a := turn + TAU * (float(i) + 0.35 * f.rng.randf()) / float(many)
+		var o := Vector2(cos(a), sin(a))
+		var q := Vector2(p.x, p.z) + o * r
+		var way := Vector2(-o.y, o.x)
+		if absf(y) < 0.02:
+			q = f.breaks.joint_near(q)
+			if q.distance_to(Vector2(p.x, p.z) + o * r) > 0.22:
+				continue                     # in the middle of a stone: nothing comes out there
+			way = f.breaks.joint_way(q)
+		if not _paved(q, y):
+			continue
+		# two that run apart along the joint: a line of dust, which stands up and is gone
+		for s: float in [-1.0, 1.0]:
+			f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 2.1 * s + o.x * 0.12, 0.10 + 0.16 * k, way.y * 2.1 * s + o.y * 0.12), 0.05, 0.13 + 0.09 * k,
+				0.34 + 0.20 * f.rng.randf(), tint, 0.34 + 0.34 * k, 3.4, -0.05, y, 0.0, late, 0.98)
+		if i % 2 == 0:                       # grit that lay in it hops up to a hand high
+			f.chip(VfxFields.STONE if i % 4 == 0 else VfxFields.CLOD, Vector3(q.x, y + 0.02, q.y), Vector3(o.x * 0.35, (1.5 + 1.1 * k) * f.rng.randf_range(0.75, 1.1), o.y * 0.35), f.rng.randf_range(0.013, 0.030), 0.9,
+				VfxFields.ROCK_TINT * 1.6, y, 11.0, late)
 
 
 func _paved(q: Vector2, y: float) -> bool:

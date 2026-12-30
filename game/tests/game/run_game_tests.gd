@@ -981,16 +981,21 @@ func test_the_ending_can_be_left_at_any_time() -> void:
 func test_the_ending_again_from_the_about_page() -> void:
 	_before_the_warden()
 	await _play("duel_tide")
+	g.report = RunReport.new()
 	g.open_menu(SettingsPanel.Page.ABOUT)
 	await _frames(3)
 	var about: AboutPage = g.hub.settings_panel._about
 	_must(not about._ending.visible, "not offered before the Warden is beaten")
 	g._resume_and_close()
+	_must(not about._runs.visible, "nothing was played long enough to say how it runs")
+	for i in 400:
+		g.report.frame(g.court_key(), 16.6)
 	g.progress.tell_once("epilogue")
 	g.open_menu(SettingsPanel.Page.ABOUT)
 	await _frames(3)
 	about = g.hub.settings_panel._about
 	_must(about._ending.visible, "offered afterwards")
+	_must(about._runs.visible and about._runs_text.text.contains("Cistern"), "and how it runs on this device: %s" % about._runs_text.text)
 	(about._ending.get_child(0) as Button).pressed.emit()
 	await _frames(50)
 	_must(_ending() and not paused and not g.hub.settings_panel.is_open(), "it plays")

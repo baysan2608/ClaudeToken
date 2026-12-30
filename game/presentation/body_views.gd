@@ -292,14 +292,15 @@ func render(alpha: float) -> void:
 				sv.set_thermal(heat, b.liquid)
 				sv.set_crust(_crust(b))
 				var threat := _threat(b)
-				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
+				var floor_y := _floor_at(p)
+				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, floor_y if b.form != Sim.Form.BLOB else INF)
 				_flatten(b, sv, p, v, dt)
 				if answers != null:
 					var hop := 0.010 * WorldForce.hop_at(p) if WorldForce.ground.count() > 0 and b.on_ground and b.controller < 0 else 0.0
 					sv.stir(answers.stir_of(id) + Vector3(0, hop, 0))
 				if _place != null:
 					_shine(sv.glow, p, id, dt, sv.light)
-				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, _floor_at(p)) == "water")
+				MatterTrails.stone(v.slot, b, p, floor_y, heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, floor_y) == "water")
 			"wave":
 				_update_wave(b, n, p, v)
 			"wall":
