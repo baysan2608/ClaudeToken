@@ -1394,15 +1394,14 @@ func _hold_feet(n: IceFloorFX) -> void:
 	for a: int in n.holds():
 		var fv: FighterView = fighters.get(a, null)
 		var ac := world.get_actor(a)
-		if fv == null or fv.skel == null or ac == null:
+		if fv == null or fv.rig == null or ac == null:
 			continue
 		var two: Array[Transform3D] = []
-		for side: String in [".L", ".R"]:
-			var heel := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("foot" + side)).origin
-			var toe := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("toe" + side)).origin
-			var way := (toe - heel) * Vector3(1, 0, 1)
-			way = way.normalized() if way.length() > 0.02 else ac.forward()
-			two.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), Vector3(heel.x, ac.pos.y, heel.z)))
+		for i in 2:                    # as the rig has set them down, not as the clip has them
+			var at := fv.rig._ankles[i]
+			var way := fv.rig._toes[i] * Vector3(1, 0, 1)
+			way = way.normalized() if way.length() > 0.1 else ac.forward()
+			two.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), Vector3(at.x, ac.pos.y, at.z)))
 		feet[a] = two
 	n.hold(feet)
 
