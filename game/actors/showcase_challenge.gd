@@ -4,14 +4,12 @@ extends "res://actors/showcase_quiet.gd"
 
 const MASON := Vector3(9.5, 0.35, 9.6)
 
-static var _again := false
-
 
 func bind(g: Game) -> void:
 	super(g)
-	if _again:
+	if g.has_meta("challenge"):              # on the game, not a static: that kept the scripts alive at exit
 		return
-	_again = true
+	g.set_meta("challenge", true)
 	for it in Scenarios.path_items(g.progress):
 		g.progress.finish_item(it.id, 2, 30.0)
 	g.progress.seen["epilogue"] = true
