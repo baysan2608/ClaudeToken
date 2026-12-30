@@ -56,6 +56,12 @@ LIMITS. The far part stays a calm backdrop in one or two values, paler than the 
 mason 19/12/61, tide 23/13/56, vane 33/23/90, tide_2 21/10/72, player at night 21/11/56, at dusk 15/6/54. Triangles of one court: leaves at most 24k (today 12k), everything
 beyond the wall at most 24k (today 10k). At the same moment at most 6 draws and 35k primitives more. Textures of all courts and lights together at most 3 MB more
 (the game stands at 146 to 149 of 160 MB and other teams need the rest). Leaf overdraw at most 0.3 screens. Shader cost of env_far: at most two reads.
+Lens through the wall (added during the work, from the camera stream): the lens will soon go through an outer wall when a player stands with the back to it; that
+side then sinks to a low parapet and one looks from up to 3.2 m beyond it into the court. So: (1) nothing solid in the strip from the wall to 4 m beyond its inner
+face (16.0 to 20.0 m from the middle), 0 to 5 m high: no trunk, crown, building, pole or rope; what grows on or hangs over the wall itself (coping, tufts,
+creepers) belongs into the groups of that side (north__*, south__*, east__*, west__*), never into outside_* or the far .glb. (2) These group names and one mesh per
+surface and side stay as they are. (3) If it costs little, terrain or a terrace reaches up to the wall's outer face (17.0 m), 0 to 1 m below the court's floor;
+haze is all right otherwise. A test in run_court_tests.gd holds (1) and (2).
 TESTS. run_court_tests.gd: budgets above, nothing beyond the wall inside the play area, no banner touches (check_fit.py), every surface on the shader-bake list;
 tools/scripts/test_all.sh green. Do not commit game/assets/launch/preload.json by hand; run game/tests/ship/launch_assets.gd after new assets.
 PROOF. build/scratch/ship_horizon/: before and after at the same seconds for all three courts in all their lights, from the duels, at 1280x592 and one of each at
