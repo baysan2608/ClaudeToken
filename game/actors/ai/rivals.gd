@@ -16,6 +16,7 @@ extends RefCounted
 ##   through     0..1: how often a seized stone is thrown at another one that lies on the way to the foe
 ##   ride        0..1: how readily they ride their element across a gap or out of the way of a wave (AiBrain.RIDE_*)
 ##   laden       0..1: how readily they walk behind a loose stone before they call a cyclone, so that it goes along (Gale)
+##   spout       0..1 (above 1 on Expert): how gladly they call a cyclone when it would take up water or fire on its way (Whirl); times SPOUT of the level
 ##   hearth      0..1: how readily they draw heat from a fire of the court when they are cold (AiBrain.HEARTH_*)
 ##   douse       0..1: how readily they put out the fire nearest to a foe who fights with fire
 ##   shove       0..1: how often a raised wall is sent at the foe instead of going down (AiBrain.SHOVE_*)
@@ -39,6 +40,7 @@ extends RefCounted
 ## style: how they carry themselves between strikes, laid over the shared clips by FighterStyle (its keys are listed there). For the
 ##   eye only: no timing, reach or speed of the fight depends on it.
 
+const SPOUT := [0.0, 0.5, 2.4]
 const LEVEL_NAMES := ["Relaxed", "Standard", "Expert"]
 const ORDER := ["mason", "tide", "ember", "vane", "warden"]
 
@@ -103,7 +105,7 @@ const DEFS := {
 		"signature": ["gust", "rush", "flank"],
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
-			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95, "run_in": 0.4, "ride": 0.5, "laden": 0.5,
+			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95, "run_in": 0.4, "ride": 0.5, "laden": 0.5, "spout": 1.0,
 			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 0.4},
 			"answers": {"gust": 5.0, "dodge": 2.5}, "waves": {"updraft": 4.0, "dodge": 2.0},
 			"close": 0.9, "openings": 0.6}},
@@ -268,6 +270,8 @@ static func ai_cfg(id: String, level: int) -> Dictionary:
 		cfg[k] = float(cfg[k]) * float(pitch[k])
 	cfg["flight"] = float(cfg.flight) * float(cfg.lapse)
 	cfg["aggression"] = cfg.risk
+	if cfg.has("spout"):
+		cfg["spout"] = float(cfg.spout) * float(SPOUT[cfg.level])
 	return cfg
 
 

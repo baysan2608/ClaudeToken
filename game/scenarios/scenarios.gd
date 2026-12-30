@@ -96,6 +96,8 @@ static func get_def(id: String) -> Dictionary:
 		return Prologue.scenario()
 	if Answers.is_id(id):
 		return Answers.scenario(Answers.attack_of(id))
+	if QuietHour.is_id(id):
+		return QuietHour.scenario(id)
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 
@@ -107,7 +109,7 @@ static func path_items(progress: Progression) -> Array[Dictionary]:
 
 
 ## What the Practice page offers, group by group: {id, group, title, subtitle, kind: "free" | "duel" | "gauntlet" | "trial" | "drill",
-## element, state, medal, locked}, and the attacks of the room of answers (kind "answers", with found and of); duels also carry their rival, trials what they ask for (goal) and teach (unlock).
+## element, state, medal, locked}, the courts of the Quiet Hour (kind "quiet", with found and of, arena and light), and the attacks of the room of answers (kind "answers", with found and of); duels also carry their rival, trials what they ask for (goal) and teach (unlock).
 ## Lessons are played from the training path only.
 static func practice_items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -127,6 +129,11 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
 		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "level": progress.level_won(Gauntlet.ID), "locked": not Gauntlet.is_open(progress),
 		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress), "varied": Gauntlet.varied(progress), "today": _today(progress) if Gauntlet.day_open(progress) else {}})
+	for id: String in QuietHour.IDS:
+		var q := QuietHour.scenario(id)
+		var n := Finds.count(q.arena, progress.finds)
+		out.append({"id": id, "group": PracticePage.QUIET, "title": GameSettings.COURT_NAMES[q.arena], "subtitle": "", "kind": "quiet", "element": -1, "state": "done" if n.x == n.y else "open",
+			"medal": "", "locked": false, "arena": q.arena, "light": q.theme, "found": n.x, "of": n.y})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")

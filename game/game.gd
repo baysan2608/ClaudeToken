@@ -38,6 +38,7 @@ var hud: Hud
 var coach: Coach              # null in captures and scripted launches
 var title: TitleScreen = null
 var perf := PerfMonitor.new()
+var report := RunReport.new()          # how it runs on this device: the page About shows it
 
 var world: CombatWorld
 var player: ActorState
@@ -57,6 +58,7 @@ var _launch_i := 0
 var _launch_body := -1
 var _challenge_n := 0
 var activity := GameActivity.new()   # duel rounds, lesson steps, trial medals, hit-stop
+var visit := {}               # a duel somebody was asked for in the Quiet Hour: {rival, arena, theme, fight, from, at, yaw} (WaitingRival)
 var _asked_id := ""          # what load_scenario was asked for; a rival level only if the caller pinned one
 var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 var _seed := 1
@@ -73,6 +75,7 @@ var _q_half := false         # 30 pictures a second
 var _q_calm := 0.0           # s until frame times count again
 var _q_half_due := false
 var _q_low_t := 0.0          # how long the lowest tier has been too slow
+var _fast := Smoothness.on() and Smoothness.offered()      # 120 pictures a second, as long as the device holds them
 var _q_held := -1            # what is written down for the next start
 var _q_model := ""           # "" = nothing is read or written (tests, captures, desktop)
 var _q_steady := 0.0
@@ -296,6 +299,7 @@ func _launch() -> void:
 	perf.reset_window()
 	launch.mark("ready")
 	var m := launch.marks
+	report.start = m
 	print("[launch] title %d ms, shaders %d, files %d, court %d, playable %d (since the engine began; quality %d)"
 		% [m.title, m.shaders, m.loaded, m.court, m.ready, quality])
 	_shaders = launch.shaders_held()
@@ -314,6 +318,11 @@ func load_scenario(id: String) -> void:
 	_end_count()
 	FightSpeed.new_fight(id)
 	var place := settings.place_for(id)      # free practice: the chosen court and light
+	var back := visit if not visit.is_empty() and id == visit.from else {}
+	if not visit.is_empty() and id.get_slice("@", 0) != "duel_" + String(visit.rival):
+		visit = {}
+	if not visit.is_empty():
+		place = visit
 	var r := Scenarios.build(id, progress, _seed, place.get("arena", ""))
 	var again := id == _asked_id
 	if not _keep_stage:
@@ -323,6 +332,13 @@ func load_scenario(id: String) -> void:
 	world = r.world
 	player = r.player
 	opponent = r.opponent
+	if not back.is_empty():
+		_stand(player, back.at, back.yaw)
+	elif not visit.is_empty() and not (visit.fight as Array).is_empty():
+		var there: Array = visit.fight
+		var way: Vector3 = there[0] - there[1]
+		_stand(opponent, there[0], atan2(-way.x, -way.z))
+		_stand(player, there[1], atan2(way.x, way.z))
 	ai = AiBrain.new(world, opponent, r.ai_cfg, _seed + 7) if opponent else null
 	_launcher = r.launcher
 	_launch_t = float(_launcher.get("delay", 1.5))
@@ -371,6 +387,8 @@ func load_scenario(id: String) -> void:
 	hud.scenario = scen_def
 	_update_challenge_text()
 	cam.arena = world.arena
+	cam.alone = QuietHour.is_id(scenario_id)
+	hud.quiet = cam.alone
 	var look := opponent.pos if opponent else player.pos + Vector3(0, 0, -5)
 	if world.actors.size() > 1 and opponent == null:
 		look = world.actors[1].pos
@@ -394,6 +412,18 @@ func load_scenario(id: String) -> void:
 		# During the start _launch() does it.
 		if launch == null and _warm_tier >= 0 and (_warm_tier != quality or not _warmed.has(court_key())) and not body_views.pool.warming:
 			_warm_up()
+
+
+## The id as it was asked for, with the light behind it.
+func scenario_id_asked() -> String:
+	return _asked_id
+
+
+func _stand(a: ActorState, at: Vector3, yaw: float) -> void:
+	a.pos = at
+	a.ground_y = world.arena.ground_height(at.x, at.z, at.y + 0.1)
+	a.pos.y = a.ground_y
+	a.facing = yaw
 
 
 ## Next round of a duel: a fresh world on the same stage, no rebuilding of views.
@@ -470,7 +500,9 @@ func next_activity() -> void:
 
 func _after_this() -> String:
 	var id := TrainingPath.next_after(progress, scenario_id)
-	if activity.duel != null and activity.duel.phase == "result":
+	if activity.duel != null and activity.duel.phase == "result" and not visit.is_empty():
+		id = visit.from
+	elif activity.duel != null and activity.duel.phase == "result":
 		if not activity.duel.won():
 			id = scenario_id
 		elif id == "":
@@ -552,7 +584,7 @@ func _apply_quality(playing: bool = false) -> void:
 		arena_view.env.environment.glow_enabled = quality >= 1
 	if playing:
 		return
-	Engine.max_fps = 30 if _q_half else 0
+	Engine.max_fps = 30 if _q_half else (60 if Smoothness.on() and not _fast else 0)
 	arena_view.set_quality(quality)
 	cam.edges = edges if quality >= 1 else Viewport.MSAA_DISABLED
 	cam.soft_lens = quality >= 1 and not "--lens=0" in OS.get_cmdline_user_args()      # that switch: what does the lens cost here (docs/PERF.md)?
@@ -572,6 +604,11 @@ func _warm_up() -> void:
 	body_views.pool.cover_name = UiText.up_next(scenario_id.get_slice("@", 0)) if not activity.attract else ""
 	cam.rehearse_lens(body_views.pool.warmed)
 	body_views.pool.prewarm(Vector3(0, -6, 0))
+
+
+## Lines for the page About; none before something was played.
+func how_it_runs() -> PackedStringArray:
+	return report.lines(quality, get_viewport().scaling_3d_scale, get_window().size) if report.worth_showing() else PackedStringArray()
 
 
 ## The court on the screen, "arena/theme".
@@ -605,6 +642,17 @@ func _adapt_quality(dt: float) -> void:
 	if _q_eval_t < 0.25:
 		return
 	var st := perf.stats()
+	if _fast:                       # no tier is given up for the second sixty pictures
+		_q_timer = _q_timer + _q_eval_t if float(st.p95_ms) > Smoothness.LATE_MS else 0.0
+		_q_eval_t = 0.0
+		if _q_timer > Smoothness.SLOW_S:
+			_fast = false
+			_q_timer = 0.0
+			Engine.max_fps = 60
+			perf.reset_window()
+			report.note("60 pictures instead of 120")
+			print("[quality] 120 pictures a second do not hold (p95 %.1f ms): 60" % st.p95_ms)
+		return
 	_q_steady = _q_steady + _q_eval_t if float(st.p95_ms) <= Q_STEADY_MS + (Sim.DT * 1000.0 if _q_half else 0.0) else 0.0
 	_q_low_t = _q_low_t + _q_eval_t if quality == 0 and float(st.p95_ms) > Q_HALF_MS and not _q_half else 0.0
 	if _q_low_t > Q_HALF_S and not _q_half_due:
@@ -624,6 +672,7 @@ func _adapt_quality(dt: float) -> void:
 			_apply_quality(true)
 			perf.reset_window()
 			_remember_quality()
+			report.step(quality, _q_half)
 			print("[quality] stepped down to %d (p95 %.1f ms)" % [quality, st.p95_ms])
 	else:
 		_q_timer = 0.0
@@ -643,6 +692,7 @@ func _step_quality_up() -> void:
 		_q_steady = 0.0
 		perf.reset_window()
 		_remember_quality()
+		report.step(quality, true)
 		return
 	if _q_steady < _q_wait or quality >= _q_top and not _q_half:
 		return
@@ -653,6 +703,7 @@ func _step_quality_up() -> void:
 		_q_wait = minf(_q_wait * 2.0, Q_WAIT_MAX_S)
 		perf.reset_window()
 		_remember_quality()
+		report.step(quality)
 		print("[quality] trying 60 fps again")
 		return
 	quality += 1
@@ -660,6 +711,7 @@ func _step_quality_up() -> void:
 	_q_steady = 0.0
 	_q_timer = 0.0
 	perf.reset_window()
+	report.step(quality)
 	print("[quality] stepped up to %d" % quality)
 
 
@@ -731,7 +783,8 @@ func _update_overview() -> void:
 	var after := TrainingPath.next_after(progress, scenario_id) if TrainingPath.TRIALS.has(scenario_id) and not TrainingPath.is_done(progress, scenario_id) or scenario_id == Prologue.ID else ""
 	hub.settings_panel.set_overview({"skip_to": after if after != scenario_id else "",
 		"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
-		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device})
+		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device,
+		"quiet": activity.quiet.page() if activity.quiet != null else {}})
 
 
 ## The HUD is there in play: not over the title or its demonstration, not under the menu, not in the lab's free camera.
@@ -1297,6 +1350,8 @@ func _process(dt: float) -> void:
 		return
 	var real_dt := dt / maxf(Engine.time_scale, 0.01)
 	perf.frame(real_dt)
+	if title == null and not _paused and not activity.attract and _q_calm <= 0.0 and not body_views.pool.warming:
+		report.frame(court_key(), real_dt * 1000.0)
 	_adapt_quality(real_dt)
 	var alpha := Engine.get_physics_interpolation_fraction()
 	var view_dt := dt
@@ -1309,6 +1364,8 @@ func _process(dt: float) -> void:
 		fighters[a.id].render(a, alpha, view_dt)
 	if Probe.on:
 		Probe.lap(&"fighters")
+	if activity.quiet != null and activity.quiet.rival != null:
+		activity.quiet.rival.render(view_dt)
 	body_views.render(alpha)
 	if Probe.on:
 		Probe.lap(&"effects")
@@ -1319,7 +1376,10 @@ func _process(dt: float) -> void:
 	cam.water_about = player.element == Sim.Element.WATER or opponent != null and opponent.element == Sim.Element.WATER
 	if capture != null and (capture.fixed or capture.orbit != ""):
 		cam.soft_lens = false       # the picture is taken from elsewhere: nothing there is at the staged shot's distance
-	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
+	var aim: Variant = tgt.pos if tgt else null
+	if _fast and tgt:
+		aim = fighters[tgt.id].global_position      # between two steps of the simulation, like everything else that is drawn
+	cam.update_rig(dt, fighters[player.id].global_position, aim, threat)
 	if title:
 		if title.live and opponent:
 			title.pair = [fighters[player.id].global_position, fighters[opponent.id].global_position]
@@ -1390,6 +1450,8 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	if not act.is_empty():
 		# What Strike would use now: the wall that stands there.
 		marker = TargetMarker.frame(cam, act.at, float(act.size), UiText.OFFER_LABELS[act.verb])
+	if activity.quiet != null and activity.quiet.rival != null and activity.quiet.rival.can_challenge(player):
+		marker = TargetMarker.frame(cam, activity.quiet.rival.body.pos, Sim.ACTOR_HEIGHT, "CHALLENGE", TargetMarker.FIGHTER_ASPECT * Sim.ACTOR_HEIGHT)
 	var unlocked: Array[int] = []
 	for i in 4:
 		if player.elements[i]:

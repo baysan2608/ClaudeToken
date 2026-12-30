@@ -48,15 +48,15 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y: 
 		elif flat.length_squared() > 0.05:
 			flat = flat.normalized()
 			if heavy:
-				fields().whirl(foot + flat * 0.5, _run(foot + flat * 0.5, flat * length * OUT), 0.85, 2.7)
+				fields().whirl(foot + flat * 0.5, run(self, foot + flat * 0.5, flat * length * OUT), 0.85, 2.7)
 			_sweep(foot, flat, radius, length, heavy)
 	_apply(0.0)
 
 
 ## Where the column goes: as far as it may along `to`, not into a wall, and beside the fighter who is being watched, not before him.
-func _run(at: Vector3, to: Vector3) -> Vector3:
-	var f: VfxFields = fields()
-	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+static func run(fx: VfxEffect, at: Vector3, to: Vector3) -> Vector3:
+	var f: VfxFields = fx.fields()
+	var cam: Camera3D = fx.get_viewport().get_camera_3d() if fx.is_inside_tree() else null
 	if f.focus != Vector3.INF and cam != null:
 		var c := cam.global_position
 		var ahead := Vector3(f.focus.x - c.x, 0.0, f.focus.z - c.z)

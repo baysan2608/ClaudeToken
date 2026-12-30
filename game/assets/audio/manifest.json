@@ -1990,6 +1990,50 @@
     "priority": 100,
     "notes": "Rival gathers a cyclone: a hollow rotor spinning up, each turn quicker and higher than the last."
   },
+  "tell_fire_whirl": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.5,
+    "loudness_db": -11.73,
+    "max_voices": 2,
+    "group": "tell_fire_whirl",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up fire: the rotor of the cyclone, an octave lower, made of flame that flutters and crackles."
+  },
+  "tell_fire_whirl_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.5,
+    "loudness_db": -11.51,
+    "max_voices": 2,
+    "group": "tell_fire_whirl",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up fire: the rotor of the cyclone, an octave lower, made of flame that flutters and crackles."
+  },
+  "tell_waterspout": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.0,
+    "loudness_db": -11.83,
+    "max_voices": 2,
+    "group": "tell_waterspout",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up water: the rotor of the cyclone gurgling, drops that run upward in pitch."
+  },
+  "tell_waterspout_2": {
+    "category": "cue",
+    "loop": false,
+    "duration_s": 0.408,
+    "suggested_volume_db": -1.0,
+    "loudness_db": -12.12,
+    "max_voices": 2,
+    "group": "tell_waterspout",
+    "priority": 100,
+    "notes": "Rival's cyclone takes up water: the rotor of the cyclone gurgling, drops that run upward in pitch."
+  },
   "tell_blaze": {
     "category": "cue",
     "loop": false,
@@ -2330,5 +2374,49 @@
     "group": "vane_creak",
     "priority": 10,
     "notes": "A bronze wind vane turning: slow stick-slip metal creak with a dull ring."
+  },
+  "chime": {
+    "category": "ambience",
+    "loop": false,
+    "duration_s": 2.049,
+    "suggested_volume_db": -19.5,
+    "loudness_db": -9.28,
+    "max_voices": 4,
+    "group": "chime",
+    "priority": 10,
+    "notes": "One bronze tube of the chimes on the high ledge (Quiet Hour): the partials of a free bar, long and soft."
+  },
+  "stump_hum": {
+    "category": "ambience",
+    "loop": true,
+    "duration_s": 2.0,
+    "suggested_volume_db": -19.0,
+    "loudness_db": -12.11,
+    "max_voices": 4,
+    "group": "stump_hum",
+    "priority": 15,
+    "notes": "Wind over a broken column of the Cistern (Quiet Hour): an open pipe that hums, breathy, a note to each."
+  },
+  "hollow_step": {
+    "category": "movement",
+    "loop": false,
+    "duration_s": 0.523,
+    "suggested_volume_db": -7.0,
+    "loudness_db": -15.9,
+    "max_voices": 2,
+    "group": "hollow_step",
+    "priority": 20,
+    "notes": "A step on a slab with nothing under it (Quiet Hour): a dull knock and the room below it."
+  },
+  "find_open": {
+    "category": "ui",
+    "loop": false,
+    "duration_s": 3.072,
+    "suggested_volume_db": -14.0,
+    "loudness_db": -8.23,
+    "max_voices": 1,
+    "group": "find_open",
+    "priority": 90,
+    "notes": "Something the court has kept shows itself (Quiet Hour): low bowl, then two high ones that answer. D and A only."
   }
 }

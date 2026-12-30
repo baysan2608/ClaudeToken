@@ -8,12 +8,14 @@ const PIECE := 1400                 # characters per label
 const PIECES_PER_FRAME := 3
 const AHEAD := 1.5                  # pages of text kept ready below the visible one
 
-## The Game (weakly): has ending_open(), watch_ending(), prologue_open() and watch_prologue(). Null in tools that show the menu alone.
+## The Game (weakly): has ending_open(), watch_ending(), prologue_open(), watch_prologue() and how_it_runs(). Null in tools that show the menu alone.
 static var host: WeakRef = null
 
 var _box: VBoxContainer
 var _ending: VBoxContainer          # "Watch the ending", there once the Warden is beaten
 var _first: VBoxContainer           # "Play the first night", there once it was played or passed by
+var _runs: VBoxContainer            # "How it runs on this device", there once something was played (RunReport)
+var _runs_text: Label
 var _queue: Array[Array] = []       # [text, is a heading]
 var _at := 0
 
@@ -40,6 +42,9 @@ func open() -> void:
 	var g: Object = host.get_ref() if host != null else null
 	_ending.visible = g != null and bool(g.call("ending_open"))
 	_first.visible = g != null and g.has_method("prologue_open") and bool(g.call("prologue_open"))
+	var runs: PackedStringArray = g.call("how_it_runs") if g != null and g.has_method("how_it_runs") else PackedStringArray()
+	_runs.visible = not runs.is_empty()
+	_runs_text.text = "\n".join(runs)
 
 
 func _head() -> void:
@@ -66,6 +71,12 @@ func _head() -> void:
 	_first.add_child(f)
 	_first.add_child(MenuWidgets.body("How it begins: under a minute, one button. What is in progress starts over.", u, UiStyle.INK_DIM))
 	_box.add_child(_first)
+	_runs = MenuWidgets.vbox(0.6 * u)
+	_runs.add_child(MenuWidgets.section("How it runs on this device", u))
+	_runs_text = MenuWidgets.label("", UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK, true)
+	_runs.add_child(_runs_text)
+	_runs.add_child(MenuWidgets.label("Counted since the app was started. It stays on this device.", UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM, true))
+	_box.add_child(_runs)
 	_box.add_child(MenuWidgets.body("Made with Godot Engine %s. Its licence and those of the parts it contains follow." % Engine.get_version_info().string, u))
 
 

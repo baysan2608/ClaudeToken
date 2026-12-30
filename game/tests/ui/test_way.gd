@@ -16,9 +16,9 @@ func _progress(done_until: String) -> Progression:
 	return pr
 
 
-func _panel(sc: String, until: String) -> SettingsPanel:
+func _panel(sc: String, until: String, moves: bool = false) -> SettingsPanel:
 	var vp := make_screen(sc)
-	settings.reduced_motion = true
+	settings.reduced_motion = not moves
 	var p := SettingsPanel.new()
 	p.settings = settings
 	p.progress = _progress(until)
@@ -32,6 +32,7 @@ func _panel(sc: String, until: String) -> SettingsPanel:
 
 func after_each() -> void:
 	super()
+	MenuWidgets.still = true
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROGRESS))
 
 
@@ -144,3 +145,73 @@ func test_marks_are_told_on_the_way() -> void:
 			key.button_pressed = false
 			check(not w._words.visible, "%s: and go again" % sc)
 		p.close_panel()
+
+
+## As it is on a device: with movement, and with a card of another height for every step. Wherever the player goes, the map arrives there.
+func test_the_map_arrives_at_the_chosen_step() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for moves in [true, false]:
+			MenuWidgets.still = false
+			var p := await _panel(sc, "les_melt", moves)
+			var w := p._way
+			for i in 12:
+				await host.process_frame
+			var tag := "%s, %s" % [sc, "moving" if moves else "reduced motion"]
+			var view := w.map.get_global_rect().grow(1.0)
+			check(view.encloses(w.steps[w.at].get_global_rect()), "%s: opens on the next step" % tag)
+			var sizes := [0]
+			w.map.resized.connect(func() -> void: sizes[0] += 1)
+			var last := w.steps.size() - 1
+			for q: Array in [[0], [last], [7], [w.index_of("redirect")], [w.index_of("duel_vane")], [3, 20], [last, 1, 12]]:
+				for i: int in q:           # one after the other, the next before the map has come to rest
+					w.choose(i)
+					await host.process_frame
+				await host.create_timer(0.35).timeout
+				for i in 3:
+					await host.process_frame
+				var s := w.steps[w.at]
+				view = w.map.get_global_rect().grow(1.0)
+				check(s.chosen_now and view.encloses(s.get_global_rect()), "%s: %s chosen, at %s in %s" % [tag, w.items[w.at].id, s.get_global_rect(), view])
+				var middle := clampf(s.spot.x, w.map.size.x * 0.5, w.map.land.size.x - w.map.size.x * 0.5) - w.map.scroll.scroll_horizontal
+				check_near(middle, w.map.size.x * 0.5, 3.0, "%s: %s in the middle, or as near as the end of the way allows" % [tag, w.items[w.at].id])
+				var tip := s.get_global_rect().get_center().y + ((3.9 if s.it.kind == "duel" else 3.3) + 2.45) * s._u
+				check(tip + 1.0 * w._u <= view.end.y, "%s: the pointer of %s is whole" % [tag, s.name])
+				check(w.card.get_combined_minimum_size().y <= w.card_height() + 1.0, "%s: its card fits (%.0f in %.0f)" % [tag, w.card.get_combined_minimum_size().y, w.card_height()])
+			check(sizes[0] <= (10 if sc in ["se", "phone", "long", "duo_outer"] else 0), "%s: and the map keeps its size, or on a phone takes a new one once for a step (%d)" % [tag, sizes[0]])
+			# A hand moves it: it stays there, also when the window changes.
+			w.map.scroll.scroll_started.emit()
+			w.map.scroll.scroll_horizontal = 40
+			for i in 3:
+				await host.process_frame
+			check_eq(w.map.scroll.scroll_horizontal, 40, "%s: a hand leaves it where it likes" % tag)
+			p.close_panel()
+
+
+## No name is cut, neither under its mark nor in the list beside the card, at any text size.
+func test_names_of_the_steps_are_whole() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for size: float in GameSettings.TEXT_SIZES:
+			settings.text_size = size
+			var p := await _panel(sc, "les_melt")
+			var w := p._way
+			var tag := "%s at %.2f" % [sc, size]
+			for id: String in ["les_melt", "duel_mason_2", "redirect"]:
+				w.choose(w.index_of(id))
+				for i in 4:
+					await host.process_frame
+				for l: Label in w._all.find_children("*", "Label", true, false):
+					if not l.is_visible_in_tree():
+						continue
+					check(not l.clip_text and l.get_visible_line_count() == l.get_line_count(), "%s: '%s' is whole" % [tag, l.text])
+					var row := l.get_parent().get_parent() as Control
+					check(not row is Button or row.get_global_rect().encloses(l.get_global_rect()), "%s: '%s' stays on its row" % [tag, l.text])
+			for s in w.steps:
+				if s._room > 0.0:
+					var f := UiStyle.display_font(true, 0)
+					var box := f.get_multiline_string_size(String(s.it.title).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, s._room, s.name_size())
+					var under := s.get_global_rect().get_center().y + (3.9 + 2.9) * s._u + box.y
+					check(box.x <= s._room + 1.0 and under <= w.map.get_global_rect().end.y, "%s: the name under %s (%s in %.0f, down to %.0f of %.0f)" % [tag, s.name, box, s._room, under, w.map.get_global_rect().end.y])
+					check(s.name_size() >= 0.93 * UiStyle.T_CAPTION * w._u, "%s: %s can be read (%d for %.0f)" % [tag, s.name, s.name_size(), UiStyle.T_CAPTION * w._u])
+			p.close_panel()

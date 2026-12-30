@@ -85,6 +85,7 @@ func _init() -> void:
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)
 	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
 	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
+	register("whirl", func() -> Node: return WhirlFX.new(), 4)
 	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
 
 
@@ -432,7 +433,7 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 			node.advance(0.0)                     # the ribbon is built as it moves, and nothing moves while warming up
 		"ride":
 			node.warm(at)
-		"ice_floor", "wade":
+		"ice_floor", "wade", "whirl":
 			node.warm(at)
 		"dust_puff", "splash", "ember":
 			node.play(at, Vector3.UP, 0.1)

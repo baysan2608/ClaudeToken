@@ -28,6 +28,7 @@ const LOW_HEALTH := 30.0
 ## Below this much Focus no charge or technique can start or be kept up for long.
 const LOW_FOCUS := 15.0
 const GLOW_STEPS := 7              # layers of the light round a gauge
+const CLOCK_FREE_MM := 1.2         # what is said in the word column keeps this far from the trial's clock
 const COMPACT_MM := 65.0           # a screen lower than this has no room for a heading on the lesson card
 ## Backing of every line of text over the scene: with the outline of UiStyle.text dark enough for 4.5:1 in front of a white sky.
 const STRIP := Color(UiArt.SHADE, 0.66)
@@ -142,6 +143,7 @@ var _time := 0.0
 var _low_a := 0.0
 var _nofocus_a := 0.0
 var _turn_t := 0.0             # 1 .. 0 after turning the rival's matter: the Focus it paid lights up
+var quiet := false             # the Quiet Hour: nothing to read, only the place
 var _gauge_a := 0.0            # the player's gauges as far as they are in, before easing
 var _rest_a := 0.0             # the rival's, the clock and the words: once the top of the screen is free
 var _balance_t := {}           # per actor id: s the balance bar still stands
@@ -224,13 +226,13 @@ func banner_visible() -> bool:
 
 
 func _own_words() -> bool:
-	return match_info.active or lesson_info.active
+	return quiet or match_info.active or lesson_info.active
 
 
 ## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says
 ## that it is done, or "Fight" and "Go" have the top of the screen.
 func bars_visible() -> bool:
-	return not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+	return not quiet and not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
 		and not (lesson_info.active and lesson_info.done)
 
 
@@ -853,7 +855,7 @@ func warning(p: ActorState) -> String:
 func warning_rect(p: ActorState) -> Rect2:
 	var fs := _fs(TEXT_MM)
 	var w := UiStyle.display_font(true, 1).get_string_size(warning(p), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.4 * _u
-	return Rect2(column_x(w), column_top() - 0.3 * _u, w, fs * 1.32)
+	return _off_the_clock(Rect2(column_x(w), column_top() - 0.3 * _u, w, fs * 1.32))
 
 
 func _icon(id: int, c: Vector2, r: float, col: Color) -> void:
@@ -1035,7 +1037,14 @@ func reminder_rect(y: float) -> Rect2:
 	var pw := _pips_w(q.of)
 	var tw := minf(UiStyle.body_font(true).get_string_size(q.line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, column_width() - pw - 5.4 * _u)
 	var w := 5.4 * _u + tw + pw
-	return Rect2(column_x(w), y, w, fs * 1.45)
+	return _off_the_clock(Rect2(column_x(w), y, w, fs * 1.45))
+
+
+## A line of the word column that would reach the trial's clock (a small phone, large text) stands under it instead.
+func _off_the_clock(r: Rect2) -> Rect2:
+	if trial_info.active and _strip_r.has_area() and r.grow(CLOCK_FREE_MM * _u).intersects(_strip_r):
+		r.position.y = _strip_r.end.y + CLOCK_FREE_MM * _u
+	return r
 
 
 func _pips_w(of: int) -> float:

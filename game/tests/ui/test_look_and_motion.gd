@@ -153,6 +153,7 @@ func test_last_words_stand_beside_the_winner() -> void:
 		var body := Rect2(full.x * MatchHud.WINNER_X - full.y * MatchHud.WINNER_HALF, 0, full.y * MatchHud.WINNER_HALF * 2.0, full.y)
 		for r in rects:
 			check(UiScale.safe_rect(g.get_viewport()).grow(0.5).encloses(r) and not r.intersects(body), "%s: on the screen, not on the winner (%s, %s)" % [sc, r, body])
+		check(rects[1].end.y <= full.y * MatchHud.SHOULDER_Y, "%s: above the shoulder (%.2f of the height)" % [sc, rects[1].end.y / full.y])
 		check(not rects[0].intersects(rects[1]), "%s: one under the other" % sc)
 
 

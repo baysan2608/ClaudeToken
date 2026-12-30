@@ -7,7 +7,7 @@ extends RefCounted
 const MEMORY := 8                # recent (position, mass) pairs, to size impacts and splashes
 const FLY_MIN_SPEED := 4.0
 const TELLS := {"earth_attack": "tell_earth", "earth_heavy": "tell_earth_heavy", "heat_draw": "tell_heat",
-	"lightning": "tell_lightning", "ice_lance": "tell_ice", "cyclone": "tell_cyclone", "blaze": "tell_blaze", "shove": "tell_shove",
+	"lightning": "tell_lightning", "ice_lance": "tell_ice", "cyclone": "tell_cyclone", "fire_whirl": "tell_fire_whirl", "waterspout": "tell_waterspout", "blaze": "tell_blaze", "shove": "tell_shove",
 	# quick strikes: quiet, short, for the balance pass to trigger (docs/AUDIO.md, "Events")
 	"flare": "tell_flare", "gust": "tell_gust", "lash": "tell_lash"}
 ## What a blow is made of, by the kind the simulation reports: a second layer over the plain hit, so that every element hurts

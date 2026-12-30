@@ -123,7 +123,8 @@ static func matches(s: Dictionary, e: Dictionary, w: CombatWorld, player: ActorS
 		return false
 	var want: Dictionary = s.get("is", {})
 	for k in want:
-		if e.get(k, false if want[k] is bool else null) != want[k]:
+		var v: Variant = e.get(k, false if want[k] is bool else null)
+		if (not v in want[k]) if want[k] is Array else v != want[k]:
 			return false
 	if s.has("during") and (player.action == null or not (s.during as Array).has(player.action.id)):
 		return false
