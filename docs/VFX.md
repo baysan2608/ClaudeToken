@@ -51,7 +51,7 @@ intensity**:
 | Water that is drawn, held, thrown, spilled; the whip; the ring that announces it; the water of an ice lance | `WaterBody` (water_body, 4) | see Water. One body from the first drop to the last |
 | Water guard | `WaterShieldView` (water_shield, 2) | a film poured from an uneven rope of water at its upper edge, with holes, folds sliding down and a torn hem; open within 0.12 s and clear enough to find the opponent behind it. `face(dir)`, `impact(at)` ripple, `let_go(freeze)`: it tears and falls in 0.25 s |
 | Ice | `IceView` (ice, 6) | faceted spear or cluster, internal fracture planes, frost, `set_melt` |
-| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: from above the paving shows through, darkened; at a flat angle it is a mirror of the court's walls and sky, with a damp rim, a bright shore line and broken streaks of the horizon. The mirror is held at half and dimmed or lifted per light (`mirror` in `ArenaView.THEMES`), because a pool as light as the paving is lost: about 5 and 9 m from the lens it is at least 10 L* off, in all four lights (`vfx_stage.gd --cues=puddle --read`). Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
+| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: the paving and its joints show through, darkened; at a flat angle it is a dim, nearly grey mirror of the court's walls and sky; outside it lies 0.2 to 0.3 m of damp stone with a soft, uneven edge. A pool as light as the paving is lost: from 5 to 9 m, and at a rival's ledge, it is 11 to 21 L* darker (dusk and storm, `vfx_stage.gd --cues=puddle_p,puddle_r --read`, film only); at 11 m 8 and 9. Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
 | Splash | `SplashFX` (splash, 4) | crown sheet whose foot runs out thin over the floor and whose wall tears into strings as it falls, droplets, ring, optional wet mark |
 | Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4 | puffs are ray-marched sprites relit by the scene's sun; they thin out towards the floor per pixel, so the floor never cuts one in a straight line |
 | Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | one connected body (`fire_jet.gdshader` on `VfxMesh.fire_tube()`, 936 triangles, one layer): noise-torn tongues with a soft edge, a yellow core until about three quarters of its life, orange body, dark red rim; the head has no outline of its own: long streaks of noise decide how far each tongue reaches, so the end of the mesh is never seen, and dark folds keep the jet from being one pale sheet from the side; it shoots out in 90 ms, lets go of the hand and dies by going dark and smoky, not by breaking into pieces. Around it three to five large licks with a core of their own (`field_flame.gdshader`), dark smoke and embers. They keep to the jet's axis, all end within 0.08 s of each other, are eaten from the tip and the sides in their last 45 % while they go red-brown, and the smoke is there before they are gone; the glow of the scorched floor and the lamp end with the flame. Its lamp is (1.0, 0.55, 0.20): blue shade turns orange, not pink. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
@@ -70,7 +70,7 @@ Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web spla
 | block | dull, wide pressure disc, no bright line | by material: stone chips and dust, water drops and mist, embers, or a puff of air |
 | deflect | thin crescent sweeping toward the exit direction | sparks along the new path |
 | perfect | six uneven bright arcs of one circle that break and drift apart within 0.23 s, hair-thin splinters on the rim | sparks thrown back at the attacker, floor ring |
-| hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow |
+| hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow; water: a star a third the size for 0.07 s, a sheet about 1 m wide torn off along the blow, spray at the feet, no dust (`FxDirector._water_hit`) |
 
 `ImpactFX.block(pos, dir, strength, floor_y, element, guard)` takes the attack's element and what it met (`ARMS`, `WATER_GUARD`, `STONE_GUARD`).
 
@@ -145,19 +145,19 @@ would hide counts as well, so these are upper bounds. "Screens" is covered area 
 | updraft | 0.25 s | 10.2 % | 3.9 | 19 | 0.40 |
 | heavy gust | 0.30 s | 6.7 % | 4.1 | 17 | 0.28 |
 | heavy flare | 0.40 s | 4.0 % | 4.1 | 15 | 0.16 |
-| water guard | 0.50 s | 6.0 % | 1.0 | 8 | 0.06 |
+| water guard | 0.50 s | 4.3 % | 1.0 | 4 | 0.04 |
 | four contacts at once | 0.05 s | 1.5 % | 4.4 | 16 | 0.07 |
 | marks (two craters, one crack) | 0.50 s | 4.6 % | 1.5 | 3 | 0.07 |
 | lava wave (spatter, scorch, shimmer; the body itself is opaque) | 1.00 s | 5.2 % | 1.1 | 3 | 0.06 |
-| splash | 0.36 s | 5.6 % | 1.9 | 5 | 0.11 |
+| splash | 0.36 s | 1.9 % | 2.0 | 6 | 0.04 |
 | steam | 0.40 s | 1.4 % | 2.1 | 6 | 0.03 |
 | lightning with one hop | 0.05 s | 2.2 % | 1.4 | 10 | 0.03 |
-| whip | 0.20 s | 1.6 % | 1.5 | 5 | 0.02 |
+| whip | 0.20 s | 0.7 % | 1.5 | 7 | 0.01 |
 | ice shatter | 0.10 s | 0.8 % | 1.9 | 6 | 0.02 |
 | strike warning | 0.70 s | 2.0 % | 1.0 | 2 | 0.02 |
 | fire jab | 0.12 s | 0.7 % | 2.0 | 8 | 0.01 |
 | held flame | 0.65 s | 0.6 % | 2.5 | 6 | 0.01 |
-| water held or thrown | 0.75 s | 0.6 % | 1.7 | 10 | 0.01 |
+| water held or thrown | 0.75 s | 0.4 % | 1.4 | 4 | 0.01 |
 | ice | 0.30 s | 0.0 % | 0.0 | 0 | 0.00 |
 | heat draw | 0.40 s | 0.3 % | 1.8 | 6 | 0.00 |
 
@@ -174,8 +174,13 @@ tongues and threads. One static mesh is shaped from them in the vertex shader, o
   wet marks. `let_go` gives it to `BodyViews._loose`; after `LIFE` 1.3 s the last of it is gone.
 * States: `begin`/`draws` (rises out of pool, floor or skin), `tick(at, vel, kg, held, facing)`, `lash`, `pose(points ...)` (places given: ring, water on its
   way to the hand), `pour_to`, `set_frozen`, `ice_from_tip`. Then `show_at(alpha)` every picture.
+* **A lash is there when it counts.** `swing(hand, dir, reach, left, dt)` takes the water out of the hand in the last `WHIP_LEAD` s of the startup;
+  `lash()` on the tick of the event lays it at `WHIP_HIT` of its way, the bend in the middle at full reach; `meets(who)` lays it round whom it struck.
 * **Look** (`clear_water()` in `water_surface.gdshaderinc`, also for guard and crown): no tint worth the name. Where the skin leans it is a lens and shows
   the court from the side, upside down; bright only where the sun strikes; foam where it is torn, wider at range, where the bubbles share a pixel.
+  Thick water swallows light (`CORE`: 1 for thrown water, 0.38 for the sheet of a hit, 0 for a guard), more so at range, where it would be lost on pale
+  stone: thrown water is 10 to 12 L* off the paving at 5, 8 and 11 m, a lash as it strikes 14 to 18 (8 and 11 m), the end of its swing 7 to 9 (`vfx_stage.gd --at=... --away=5,8,11`).
+  A band is a rope of strands lying round each other; nothing on it may run straight across, or it is a ribbed hose.
   In a grey light the sky in it is held to about twice what lies behind it. `water_tear.png` (`bake/bake_water.py`): slope, order of tearing, froth.
 * `tests/vfx/run_water_tests.gd` checks all of this; with `-- --time` it prints what a tick and a picture cost.
 
