@@ -76,6 +76,9 @@ void fragment() {
 	foam *= smoothstep(0.10, 0.70, froth * 0.8 + 0.6 * foam);
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), v_s.x * (0.65 + 0.7 * a.b), foam, froth,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
+#ifdef WATER_LITE
+	w.rgb = mix(w.rgb, dot(w.rgb, vec3(0.30, 0.55, 0.15)) * vec3(0.40, 1.16, 1.28), 0.62 * (1.0 - foam * 0.8));          // (as in ride_wave_core: nothing under it to give it its teal)
+#endif
 	ALBEDO = w.rgb;
 	ALPHA = w.a * al;
 }

@@ -435,6 +435,14 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | RC7 | Thrown water by the game's camera 11 to 15 L* off what is behind it (dusk), 9 to 12 (storm) | 12 to 16 and 10 to 13 (`bold`) | two throws of `show_water`, `vfx_stage --away=game` |
 | RC8 | The run along the floor: two balls of 390 px, gone in 0.42 s | a fan of 580 px at the same moment (0.35 s after the hit), 0.62 s, 11 L* (8.5 before), stone dark behind it | seen flat, only width counts |
 | RC9 | Small puddles showed the square they are drawn on | their damp rim fades before the edge of the plate | seen in the wet lane of a ride |
+| RC10 | Flames of a Fire ride 0.2 to 0.5 m off the foot, 0.13 m behind the hands | read from the pose when the skeleton is done (`skeleton_updated`): 0.05 m under the ankle bone, on the wrist | test with a real `FighterView` at 60 and 30 pictures a second, first pictures included |
+| RC11 | The run along the floor after a hit: two streaks, 580 px and 11 L* 0.35 s after it, 340 px and 9.5 L* at 0.6 s | one fan (`water_run`) with a swell of 0.17 m, up to 2.2 m, 0.95 s, wet stone from the first tick: 2060 px and 15 L*, 2950 px and 16 L* (storm 14 and 15 L*) | seen flat from nine metres only what stands up counts |
+| RC12 | The whirl of an Air ride was a bowl with a rim | foot and lip eaten by noise, soft cap of 0.8 | the hard cap of 0.94 filled whole faces with one tone |
+| RC13 | Wave at quality 0 olive | teal where it is thick; a* -5.3 beside -3.7 at quality 2 on the same still; the fan of RC11 likewise | the lite film mirrors the warm sky and has no floor to look through to |
+| RC14 | Smoke during a Fire ride, five draws | smoke only once the jets are out: at most four, particles included | the test counts the shared fields too |
+| RC15 | Glide over the pool: white clouds, rings not seen | ruffled discs left and right in turn (1.15), fine spray, no puffs | looked at at 1 m over the water |
+| RC16 | Wet lane at night a pale ribbon on black stone | next to no mirror there (`gloss`) | kiln court |
+| RC17 | An Air attack that goes past drew a pale streak | the floor's dust and three or four leaves along the same way | nothing of the wind itself is drawn |
 
 ## Fire, lava, steam
 

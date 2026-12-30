@@ -208,6 +208,7 @@ func begin(el: int, at: Vector3, dir: Vector3, arena: ArenaMap = null, ground: i
 	_tint = f.dust_of(_ground)
 	m.set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
 	m.set_shader_parameter("soaked", 1.0 if _ground == VfxFields.Ground.WET else 0.0)
+	m.set_shader_parameter("gloss", 0.0 if ArenaView.current_light == "night" else 1.0)
 	if _mats[el] != null:
 		_mats[el].set_shader_parameter("seed", seed_)
 		_body[el].visible = true

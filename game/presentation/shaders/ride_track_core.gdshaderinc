@@ -17,6 +17,7 @@ uniform float gone = 0.0;                // 0 .. 1: its place is needed
 uniform vec3 ground_tint = vec3(1.0);
 uniform vec3 rock = vec3(0.27, 0.235, 0.195);
 uniform vec3 dust = vec3(0.47, 0.40, 0.31);
+uniform float gloss = 1.0;               // of what is wet: next to none at night, or the lane is a pale ribbon on black stone
 uniform float soaked = 0.0;              // 1: it rains here
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;        // rock_detail: RG slope, B height, A grain
 uniform sampler2D tear_tex : filter_linear_mipmap, repeat_enable;           // water_tear: RG slope, B when it tears, A froth
@@ -123,8 +124,8 @@ void fragment() {
 		alb = mix(vec3(0.010, 0.012, 0.013), vec3(0.62, 0.68, 0.72), foam);
 		a = max(wet * mix(0.56, 0.72, film), foam * 0.75) * min(left * 1.6, 1.0);
 		slope = (t.rg - 0.5) * 0.35 * fresh + (d.rg - 0.5) * 0.10 * (1.0 - film);
-		rough = mix(0.42, 0.10, film) + 0.5 * foam;
-		spec = 0.75;
+		rough = mix(0.42, mix(0.30, 0.10, gloss), film) + 0.5 * foam;
+		spec = mix(0.10, 0.75, gloss);
 	} else if (kind == 2) {
 		float edge = 0.72 + 0.75 * (e.b - 0.5) + 0.45 * (d.b - 0.5);
 		float soot = smoothstep(edge + 0.18, edge - 0.40, ax);

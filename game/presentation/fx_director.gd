@@ -1301,13 +1301,20 @@ func _update_glides(dt: float) -> void:
 		var f := _fields()
 		owed += (go.length() + 1.5) * dt * VfxFields.DENSITY[VfxMaterials.quality]
 		var at := Vector3(ac.pos.x, floor_y, ac.pos.z)
-		if world.arena.in_pool(at.x, at.z):
-			if world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
-				_wakes[a] = world.tick
-				WorldForce.push(at, 0.0, 0.42 * low, 3.0)
-			owed = minf(owed, 0.1)
 		var dir := go.normalized()
 		var side := dir.cross(Vector3.UP) if dir != Vector3.ZERO else Vector3.RIGHT
+		if world.arena.in_pool(at.x, at.z):            # no dust there: the air presses rings into it, left and right in turn, and tears a fine spray off them
+			at.y = world.arena.pool_level
+			if world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
+				_wakes[a] = world.tick
+				WorldForce.push(at + side * (0.45 if world.tick / WAKE_TICKS % 2 == 0 else -0.45), 0.0, 1.15 * low, 3.6)
+			while owed > 0.0:
+				owed -= 0.12
+				var s := 1.0 if f.rng.randf() < 0.5 else -1.0
+				f.drop(VfxFields.WATER, at + side * (s * f.rng.randf_range(0.35, 0.75)) - dir * (0.5 * f.rng.randf()) + Vector3(0.0, 0.03, 0.0),
+					side * (s * f.rng.randf_range(1.2, 2.6)) + go * 0.25 + Vector3(0.0, f.rng.randf_range(0.5, 1.5) * low, 0.0), 0.008 + 0.012 * f.rng.randf(), 0.6, Color(0.86, 0.94, 0.98), 0.9 * low, at.y)
+			_glides[a] = owed
+			continue
 		var ground := f.ground_at(at)
 		while owed > 0.0:
 			owed -= 0.10

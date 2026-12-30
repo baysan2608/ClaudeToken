@@ -264,6 +264,12 @@ func _glide() -> void:
 			_fx._update_glides(DT)
 		_check((f.alive_count(VfxFields.PUFF) > 0) == case[1], "a glide %.1f m up %s the floor" % [case[0], "stirs" if case[1] else "does not stir"])
 	f.clear()
+	_a.pos = Vector3(10.0, 0.8, 0.0)
+	for i in 12:
+		_fx._update_glides(DT)
+	_check(f.alive_count(VfxFields.PUFF) == 0 and f.alive_count(VfxFields.DROP) > 0, "over the pool it tears off spray, no clouds (%d puffs, %d drops)" % [f.alive_count(VfxFields.PUFF), f.alive_count(VfxFields.DROP)])
+	_a.pos = Vector3(5.6, 1.0, 8)
+	f.clear()
 	_a.gliding = false
 	_a.grounded = true
 	_a.pos.y = 0.0
