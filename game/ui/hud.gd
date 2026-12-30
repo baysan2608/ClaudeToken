@@ -530,7 +530,7 @@ func _layout() -> void:
 			_end = _cards[-1].end.y + 0.3 * _u
 		lesson_card.open_list = _sr.size.y > 100.0 * _u
 		lesson_card.compact = _sr.size.y < COMPACT_MM * _u
-		var lw := card_width()
+		var lw := lesson_card.width(card_width(), _u)
 		var ls := lesson_card.line_size(_column_w, _u) if lesson_card.folded() else Vector2(lw, lesson_card.height(lw, _u))
 		_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
 		_cards.append(_lesson_r)

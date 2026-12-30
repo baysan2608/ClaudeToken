@@ -159,6 +159,11 @@ func _text_w(i: int, w: float, u: float) -> float:
 	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u) - _count_w(u)
 
 
+## Out of the `w` there is.
+func width(w: float, _u: float) -> float:
+	return w
+
+
 func height(w: float, u: float) -> float:
 	var h := PAD.y * 2.0 * u + (0.0 if compact and not open_list else UiStyle.type_px(TITLE_MM, u) * 1.2)
 	if open_list:

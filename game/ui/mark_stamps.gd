@@ -7,10 +7,13 @@ extends RefCounted
 const KEY_MM := 7.4             # height of the button: a thumb
 
 
-## One stamp: struck in bronze with a check, or the empty place for one.
-static func stamp(ci: CanvasItem, done: bool, c: Vector2, r: float, a: float = 1.0, ink: Color = UiStyle.INK) -> void:
+## One stamp: struck in bronze with a check, or the empty place for one. `on_court`: with nothing behind it but the bright court, the empty place is dark inside
+## and its ring stronger.
+static func stamp(ci: CanvasItem, done: bool, c: Vector2, r: float, a: float = 1.0, ink: Color = UiStyle.INK, on_court: bool = false) -> void:
 	if not done:
-		UiArt.round_part(ci, UiArt.RING, c, r * 0.92, Color(ink, (0.42 if ink == UiStyle.INK else 0.75) * a))
+		if on_court:
+			UiArt.round_part(ci, UiArt.DISC, c, r, Color(0.03, 0.035, 0.045, 0.55 * a))
+		UiArt.round_part(ci, UiArt.RING, c, r * 0.92, Color(ink, (0.42 if ink == UiStyle.INK and not on_court else 0.82) * a))
 		return
 	UiArt.round_part(ci, UiArt.DISC, c, r, Color(1, 1, 1, a))
 	UiArt.round_part(ci, UiArt.KNOB, c, r * 0.88, Color(UiStyle.BRONZE_HI, a))

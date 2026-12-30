@@ -49,17 +49,66 @@ func test_the_card_fits() -> void:
 		fly.flying = true
 		var tall := hud._lesson_r.size.y
 		hud.show_activity(NONE, NONE, fly, 0.02)
-		check(hud._lesson_r.has_area() and (hud._lesson_r.size.y < tall * 0.35) == hud.lesson_card.compact, "%s: %.0f of %.0f" % [sc, hud._lesson_r.size.y, tall])
+		check(hud._lesson_r.has_area() and (hud._lesson_r.size.y < tall * 0.6) == hud.lesson_card.compact, "%s: %.0f of %.0f" % [sc, hud._lesson_r.size.y, tall])
+		fly.hint = ""
+		hud.show_activity(NONE, NONE, fly, 0.02)
+		check(hud._lesson_r.size.y < 5.0 * hud._u or not hud.lesson_card.compact, "%s: one line of stamps when there is no hint" % sc)
+		fly.flying = false
+		hud.show_activity(NONE, NONE, fly, 0.02)
+		check(hud._lesson_r.size.y < 13.0 * hud._u or not hud.lesson_card.compact, "%s: and little more between two throws (%.1f mm)" % [sc, hud._lesson_r.size.y / hud._u])
 		var u := hud._u
 		var room_w := (hud.card_width() - LessonCard.PAD.x * 2.0 * u) / AnswersCard.COLS - 4.4 * u
 		for n: String in Answers.NAMES.values():
 			var w := font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(LessonCard.TITLE_MM, u)).x
 			check(w <= room_w + 0.5, "%s: '%s' fits into its place (%.0f of %.0f)" % [sc, n, w, room_w])
+			check(w <= AnswersCard.NAME_MM * u, "%s: '%s' and beside the stamps of the short form (%.1f mm)" % [sc, n, w / u])
 		# The places: filled ones first, with their names, then as many empty ones as are left.
 		room.pick("ice")
 		room.got["back"] = true
 		var places: Array = room.info().places
 		check(places.size() == 10 and places[0].name == "Sent it back" and places.slice(1).all(func(p: Dictionary) -> bool: return not p.done and p.name == ""), "%s: nine are still a secret" % sc)
+
+
+## Whatever the card says, it says it beside or above the player's fighter: the longest hint, a throw on its way or not, near and far from the partner.
+func test_the_player_is_never_behind_the_card() -> void:
+	settings.reduced_motion = true
+	for sc: String in SCREENS:
+		var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+		make_screen(sc).add_child(g)
+		g.progress = _progress()
+		for attack: String in ["stone", "lash", "bolt"]:
+			if g.title != null:
+				g.leave_title("answers@" + attack)
+			else:
+				g.load_scenario("answers@" + attack)
+			for i in 260:
+				g._physics_process(Sim.DT)
+				g._process(Sim.DT)
+			var room := g.activity.answers
+			for x: String in Answers.ATTACKS[attack].answers:
+				room.hint = x
+				for flying: bool in [false, true]:
+					var info := room.info()
+					info.flying = flying
+					g.hud.show_activity({"active": false}, {"active": false}, info, 0.0)
+					var r := g.hud._lesson_r
+					var body := _seen(g, g.player)
+					check(not r.intersects(body), "%s %s %s flying=%s: the card %s lies over the player %s" % [sc, attack, x, flying, r, body])
+					check(not flying or not g.hud.lesson_card.compact or r.size.y > UiStyle.type_px(LessonCard.TITLE_MM, g.hud._u) * 2.4, "%s: the hint stays up while the throw comes (%s)" % [sc, r])
+					check(not r.intersects(_seen(g, g.opponent)), "%s %s flying=%s: %s nor over the partner %s" % [sc, attack, flying, r, _seen(g, g.opponent)])
+		g.get_viewport().queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+
+
+## Where a fighter stands on the screen, from the top of the head to the feet.
+func _seen(g: Game, a: ActorState) -> Rect2:
+	var cam := g.cam.cam
+	var right := cam.global_transform.basis.x
+	var r := Rect2(cam.unproject_position(a.pos + Vector3(0, 0.02, 0)), Vector2.ZERO)
+	for y: float in [0.02, 1.0, 1.78]:
+		for x: float in [-0.3, 0.3]:
+			r = r.expand(cam.unproject_position(a.pos + Vector3(0, y, 0) + right * x))
+	return r
 
 
 func test_the_keys_in_practice() -> void:
