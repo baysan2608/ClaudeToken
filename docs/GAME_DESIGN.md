@@ -94,6 +94,22 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 none for Relaxed, a thin rim for Standard, a pale double rim with four points for Expert (path page, Practice, result card). The first win on a
 harder level says so on the card ("First win on Expert"). All five beaten on Expert, in either meeting, open the colour set Verdigris (`Looks.EXPERT`).
 
+## Marks
+
+Three things to show each rival, in both meetings: thirty (`game/match/marks.gd`, one table). Ways of fighting, never a number to grind: the first is easy, the
+second is what the rival's fight is about, the third is for experts. They count in every duel of the path, won or lost, on every level; one that belongs to a won round
+says "win". Not in the Gauntlet. Nothing asks for them, and nobody sees them before Mason was beaten (`Marks.open`).
+
+- `Blows` (`game/match/blows.gd`) reads the simulation's events as sentences: whose blow, which one, caught, turned back, out of a run, on somebody who has just landed.
+  A mark is one condition over that (`on`, `by`, `is`, `count`, `per`, `each`, `win`, `without`), followed by `Marks.Tracker`. Saved as `[path] marks`; an old save starts with none.
+- Where they stand (`game/ui/mark_stamps.gd`): three stamps under the rival's card on Practice and beside the duel on the Training Path, a tap unfolds their words; the pause
+  page of a duel lists the three; the name plate has the next open one, after the first win over that rival; the result card strikes the new stamp.
+- In the fight: "Shown: His own stone" in the word column, with `ui_select`, once nothing is on its way to the player and the rival is not in the middle of a blow. The save is written
+  between the rounds.
+- `match_info`: `marks` ([{key, name, text, done}]), `marks_new` (keys shown in this duel), `mark_next` (words for the entrance). They are missing where marks do not count.
+
+A new mark: add it to `Marks.LIST`, a way to do it to `tests/sim/test_marks.gd` (staged with `DuelStage`), and measure with `match/marks_lab.gd` that nobody gets it for just fighting.
+
 ## The Gauntlet
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.
@@ -130,7 +146,7 @@ meetings share one row with a First / Second switch, and the level is one button
 everywhere: "Tide" under "Second Meetings", "Tide, second meeting" where it stands alone, "Second meeting" over the entrance.
 
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
-(version 2) adds items, medals, best times, the levels won on (`won_on`) and difficulty. Broken values fall back one by one.
+(version 2) adds items, medals, best times, the levels won on (`won_on`), the marks and difficulty. Broken values fall back one by one.
 
 ## The first ten minutes
 

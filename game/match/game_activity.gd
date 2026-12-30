@@ -85,6 +85,11 @@ var _staged: PrologueView = null   # what is only shown of it: shots, Skip, his 
 var _prologue_then := Callable()   # where the game goes on after it, when it was asked for (Game.watch_prologue)
 var _met := {}                     # rivals who have said their first word in this session
 var _greet := false                # this duel begins with an exchange
+var marks: Marks.Tracker = null    # what is shown to the rival of this duel; null where no marks are given
+var _blows: Blows = null           # reads the fight for them
+var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
+var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
+var _marks_kept := true            # the save knows of all of them
 
 ## A rival's entrance as the fighters' own clip: when it starts, and when a little of their element shows at their hands
 ## (seconds on the match clock).
@@ -126,6 +131,7 @@ func begin(g: Game) -> void:
 	_then = Callable()
 	_said = false
 	_greet = duel != null and g._keep_stage and _greet
+	_keep_marks(g)                     # those of a duel that was left
 	var was_prologue := prologue != null
 	_end_prologue(g)
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
@@ -160,6 +166,7 @@ func _begin(g: Game) -> void:
 		return
 	duel = DuelMatch.from_def(g.scen_def)
 	_join_gauntlet(g)
+	_watch_marks(g)
 	if duel != null:
 		if duel.level < 0 or int(g.scen_def.duel.level) < 0:
 			duel.level = g.progress.difficulty
@@ -601,6 +608,10 @@ func match_info(g: Game = null) -> Dictionary:
 	d["first_on"] = duel.first_on
 	d["say"] = _exchange()
 	d["points"] = _points() if duel.phase == "result" else {}
+	if marks != null:
+		d["marks"] = _mark_list
+		d["marks_new"] = marks.fresh
+		d["mark_next"] = String(Marks.next(g.progress, duel.rival_id).get("text", "")) if g != null and duel.phase == "intro" and g.progress.level_won(duel.item_id) >= 0 else ""
 	if gauntlet != null:
 		d["gauntlet"] = gauntlet.info()
 		d["gauntlet"]["best"] = int(g.progress.best_score.get(Gauntlet.ID, 0)) if g != null else 0
@@ -759,8 +770,14 @@ func _light(g: Game) -> Vector3:
 
 
 func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
+	if marks != null and duel.fighting():
+		_marked(g, marks.read(_blows.read(evs), g.player.id))
+		_say_mark(g)
 	match duel.tick(g.player, g.opponent, evs):
 		"fight":
+			if marks != null:
+				_blows.begin_round(g.world)
+				marks.begin_round()
 			if duel.round_no == 1:
 				_end_entrance(g)
 				g.cam.end_shot(0.2, "intro")
@@ -768,6 +785,9 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if not attract:
 				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
 		"ko":
+			if marks != null:
+				_marked(g, marks.end_round(duel.round_result == "player"))
+				_keep_marks(g)
 			_ko(g)
 		"reset":
 			g.reset_round(duel.round_no)
@@ -775,6 +795,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if attract:
 				g.rematch.call_deferred()
 				return
+			_untold.clear()               # the card shows them
 			if gauntlet != null:
 				_gauntlet_result(g)
 			elif duel.won():
@@ -795,6 +816,52 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			var lost := g.opponent if duel.won() else g.player
 			g.cam.play_win(win.pos, lost.pos, _light(g), not _exchange().is_empty())
 			_celebrate(g, win, lost)
+
+
+# ------------------------------------------------------------------ marks
+
+## Marks are given in the duels of the path, once Mason has been beaten: not on the title, not in the Gauntlet.
+func _watch_marks(g: Game) -> void:
+	marks = null
+	_blows = null
+	_untold.clear()
+	_mark_list.clear()
+	if duel == null or gauntlet != null or attract or not Marks.open(g.progress):
+		return
+	marks = Marks.Tracker.new(duel.rival_id, g.progress.marks)
+	_blows = Blows.new(g.world)
+	_mark_list = Marks.list(g.progress, duel.rival_id)
+
+
+func _marked(g: Game, keys: Array[String]) -> void:
+	if keys.is_empty() or g.dev != null and g.dev.blocks_progress():
+		return
+	for k in keys:
+		g.progress.marks[k] = true
+		_untold.append(k)
+	_marks_kept = false
+	_mark_list = Marks.list(g.progress, duel.rival_id)
+
+
+## One short line in the word column, and only while nothing is on its way to the player: a line can wait, a stone does not.
+func _say_mark(g: Game) -> void:
+	if _untold.is_empty() or g.hud._toast_t > 0.0 or not _calm(g):
+		return
+	g.hud.toast(UiText.MARK_DONE % Marks.find(_untold.pop_front()).name)
+	g.audio.ui("ui_select")
+
+
+func _calm(g: Game) -> bool:
+	return not g.hud.threatened() and (g.opponent.action == null or g.opponent.action.id in ["guard", "evade"])
+
+
+## Written between the rounds, never in one.
+func _keep_marks(g: Game) -> void:
+	if _marks_kept:
+		return
+	_marks_kept = true
+	g.progress.save()
+	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 
 
 # ------------------------------------------------------------------ the Gauntlet

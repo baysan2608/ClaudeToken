@@ -52,10 +52,12 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 					head.add_child(_level_button(progress.difficulty))
 		if g == "Duels":
 			add_child(_rivals(list))
+			_shelf(list, "MarksRivals")
 			if _small and list.any(func(it: Dictionary) -> bool: return it.locked):      # the heading has the level in it
 				add_child(MenuWidgets.body(LOCKED_NOTE, u, UiStyle.INK_DIM))
 		if g == SECOND:
 			add_child(_rivals(list, "Second"))
+			_shelf(list, "MarksSecond")
 			if _small:
 				_one_row(progress)
 		if g == (SECOND if items.any(func(it: Dictionary) -> bool: return it.get("group", "") == SECOND) else "Duels"):
@@ -172,18 +174,31 @@ func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 	return h
 
 
+## Under each face what was shown to that rival; a tap brings up the words. Not there before the first win.
+func _shelf(list: Array, nm: String) -> void:
+	if not list.any(func(it: Dictionary) -> bool: return it.has("marks")):
+		return
+	var shelf := MarkStamps.Shelf.new(list.map(func(it: Dictionary) -> Dictionary: return {"name": it.title, "marks": it.get("marks", [])}), _u, 0.8 * _u)
+	shelf.name = nm
+	add_child(shelf)
+
+
 ## First and second meetings take turns in one row. It opens on those the player is at.
 func _one_row(progress: Progression) -> void:
 	var rows: Array[Control] = [get_node("Rivals"), get_node("Second")]
+	var shelves: Array[Control] = [get_node_or_null("MarksRivals"), get_node_or_null("MarksSecond")]
 	var at := _shown
 	if at < 0:
 		at = 1 if progress != null and (TrainingPath.next_open(progress).ends_with("_2") or progress.last_scenario.get_slice("@", 0).ends_with("_2")) else 0
-	var show := func(i: int) -> void:
-		_shown = i
+	var turn := func(i: int) -> void:
 		for k in 2:
 			rows[k].visible = k == i
-	for k in 2:
-		rows[k].visible = k == at
+			if shelves[k] != null:
+				shelves[k].visible = k == i
+	var show := func(i: int) -> void:
+		_shown = i
+		turn.call(i)
+	turn.call(at)
 	var seg := MenuWidgets.segments(["First", "Second"], at, _u, show)
 	seg.name = "Meeting"
 	seg.size_flags_horizontal = Control.SIZE_SHRINK_END

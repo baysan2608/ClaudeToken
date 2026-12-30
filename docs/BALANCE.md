@@ -133,6 +133,27 @@ one standard error is about 4 points at Standard, 2 to 5 at Expert.
 - Without a pitch of their own (`Rivals.PITCH`) they won 92 to 100 % of the Expert rounds. They drop a defence more often there now, and pause longer.
 - Between the five of them on Expert the differences are inside the error, but for Mason.
 
+## Marks: given for nothing?
+
+40 rounds a rival on Standard, the plain stand-in at skill 0.5, who fights and knows nothing of marks (`tools/scripts/godot.sh --headless -s res://match/marks_lab.gd -- --rounds=40`).
+How many of the 40 rounds showed each:
+
+| Rival | easy | the rival's idea | expert |
+|---|---|---|---|
+| mason | out of the air 38 | own stone 35 | caught stone 0 |
+| tide | dry feet 4 | ice back 0 | boil 0 |
+| ember | cold water 0 | cold rock 0 | bolt back 0 |
+| vane | too heavy 31 | touchdown 18 | out of the sky 0 |
+| warden | stone and storm 18 | all four 0 | his own storm 0 |
+| mason_2 | wave wall 0 | sent wall 0 | masonry 0 |
+| tide_2 | on the run 1 | wind answers 0 | caught lance 0 |
+| ember_2 | in time 0 | court fire 0 | flame back 0 |
+| vane_2 | ridden 0 | wind stone 0 | bank shot 0 |
+| warden_2 | changing hands 12 | three answers 0 | all four again 0 |
+
+No expert mark in 400 rounds. The easy one is not always the one a stand-in finds: cooling Ember's flames or running a duel takes a choice the plain player never makes. That
+every one can be done is shown by button sequences in the simulation (`tests/sim/test_marks.gd`), which also keep two rounds a rival of this measurement.
+
 ## How long does a round take?
 
 | Median round, s | Mason | Tide | Ember | Vane | Warden |

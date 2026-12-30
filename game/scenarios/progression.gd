@@ -23,6 +23,7 @@ var best_time := {}        # path item id -> best seconds; of a duel per level: 
 var won_on := {}           # duel id (and the Gauntlet) -> the hardest level it was won on
 var best_score := {}       # id -> most points (the Gauntlet)
 var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none
+var marks := {}             # what was shown to the rivals (Marks.key) -> true
 var seen := {}              # stories told once ("opening", "epilogue") -> true
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var look := "court"        # the player's colour set (ui/looks.gd)
@@ -81,6 +82,8 @@ static func load_from(p: String = PATH) -> Progression:
 		pr.run = {}
 	for s: String in _words(_list(cf, "path", "seen")):
 		pr.seen[s] = true
+	for m: String in _words(_list(cf, "path", "marks")):
+		pr.marks[m] = true
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
@@ -111,7 +114,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "run": run, "seen": seen.keys(), "difficulty": difficulty, "look": look}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "run": run, "seen": seen.keys(), "marks": marks.keys(), "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -126,6 +129,7 @@ func reset() -> void:
 	best_score.clear()
 	run = {}
 	seen.clear()
+	marks.clear()
 	look = "court"
 	lab_mode = false
 	found = ""

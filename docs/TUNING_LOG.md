@@ -374,3 +374,4 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | # | What was wrong | Now | Measured |
 |---|---|---|---|
 | M0 | Three things left over from the rules: Tide hardly puts a fire out, the plain kit beats Mason in 71 %, the elements lie 12 points apart on Expert | nothing changed: no number does the first, and every number that does the second makes Mason harder for the slowest hands first | `DOUSE_STEPS` 8 for 4: 0.10 fires a round for 0.08. Mason's `flight`, `openings`, `counter`: docs/BALANCE.md, Who wins. Expert: the same 1500 rounds again, earth 25, water 28, fire 34, air 37 %: 12 points still, not chased |
+| M1 | A rival was done with after the gold medal | three marks each in both meetings, shown by ways of fighting; stamps on the cards, one line in the fight | 400 rounds of the plain stand-in: easy ones up to 38 of 40, no expert one at all (docs/BALANCE.md, Marks) |

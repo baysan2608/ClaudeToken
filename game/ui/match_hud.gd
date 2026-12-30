@@ -226,7 +226,8 @@ func _outcome() -> Dictionary:
 			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
 			"rows": rows,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
-			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level}
+			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level,
+			"marks": m.get("marks", []), "marks_new": m.get("marks_new", [])}
 	if trial_info.active and trial_info.done:
 		var t := trial_info
 		var far := float(t.silver) * 1.5
@@ -340,6 +341,8 @@ func _place_card(c: PanelContainer, t: float) -> void:
 	c.size = Vector2(w, 0)
 	var h := c.get_combined_minimum_size().y
 	c.size = Vector2(w, h)
+	if c is ResultCard:
+		(c as ResultCard).squeeze(h, _sr.size.y)
 	var x := minf(full.x * 0.75 - w * 0.5, _sr.end.x - 2.0 * u - w)
 	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, t)) * 4.0 * u
 	c.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))
@@ -457,12 +460,26 @@ func _plate() -> void:
 	var bf := UiStyle.body_font(true)
 	var bs := _fs(3.1)
 	draw_multiline_string(bf, Vector2(x, y + bf.get_ascent(bs)), _plate_line(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x, bs, -1, Color(UiStyle.INK, a))
+	var show := _plate_mark()
+	if show != "":
+		y = r.end.y - _mark_h(r.size.x)
+		MarkStamps.stamp(self, false, Vector2(x + 1.4 * u, y + cs * 0.62), 1.4 * u, a)
+		draw_multiline_string(UiStyle.body_font(), Vector2(x + 4.2 * u, y + UiStyle.body_font().get_ascent(cs)), show, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 4.2 * u, cs, -1, Color(UiStyle.BRONZE_HI.lightened(0.25), a))
 
 
 ## On a first meeting what they say, afterwards how they fight.
 func _plate_line() -> String:
 	var say: Array = match_info.get("say", [])
 	return String(match_info.get("rival_line", "")) if say.is_empty() else "\u201c%s\u201d" % say[0].text
+
+
+## The next of their three marks, for somebody who has beaten them once.
+func _plate_mark() -> String:
+	return String(match_info.get("mark_next", ""))
+
+
+func _mark_h(w: float) -> float:
+	return UiStyle.body_font().get_multiline_string_size(_plate_mark(), HORIZONTAL_ALIGNMENT_LEFT, w - 4.2 * _u, _fs(UiStyle.T_LABEL)).y
 
 
 ## Middle of the lower edge between the controls: speech stands on this point.
@@ -576,6 +593,8 @@ func plate_rect() -> Rect2:
 	var bs := _fs(3.1)
 	var h := _fs(UiStyle.T_LABEL) * 1.05 + 1.2 * u + _fs(NAME_MM) * 0.84 + 1.6 * u + 5.0 * u
 	h += UiStyle.body_font(true).get_multiline_string_size(_plate_line(), HORIZONTAL_ALIGNMENT_LEFT, w, bs).y
+	if _plate_mark() != "":
+		h += 1.4 * u + _mark_h(w)
 	return Rect2(x, _sr.position.y + (_sr.size.y - h) * 0.46, w, h)
 
 

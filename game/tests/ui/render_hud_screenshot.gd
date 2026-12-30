@@ -8,6 +8,7 @@ extends SceneTree
 ## --back=<png>  this picture instead of the 3D court (as fast as --flat): a "plate" taken before, or any still
 ## --take=plate  the court alone, nothing of the interface over it   --light=morning|storm|night  the light of free practice
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
+## --marks=<keys> marks the save has   --new=<keys> marks shown in the duel of "result" / "lost" (Marks.key)
 ## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
 ## A still whose moment does not come is not saved: "NOT TAKEN" says which and why, and the last line is "stills: all taken"
@@ -15,7 +16,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -126,6 +127,8 @@ func _run() -> void:
 func _fill_save(how: String) -> void:
 	var pr := game.progress
 	var stop := {"fresh": "les_move", "half": "les_melt", "done": ""}[how] as String
+	for m: String in _arg("marks", "").split(",", false):      # --marks=mason.own_stone,tide.boil  marks already shown
+		pr.marks[m] = true
 	var k := 0
 	for it in Scenarios.path_items(pr):
 		if it.id == stop:
@@ -177,7 +180,7 @@ func _settled() -> void:
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
-	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "pausetrial": "cold_hands"}
+	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands"}
 
 
 func _shot(shot: String) -> void:
@@ -228,7 +231,7 @@ func _shot(shot: String) -> void:
 		"motion":
 			await _motion(sp)
 			return
-		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
+		"intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
 			await _stage(shot)
 		_:
 			_calm()
@@ -245,6 +248,19 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.PRACTICE)
 				"path":
 					sp._on_nav(SettingsPanel.Page.PATH)
+				"marks", "pathmarks":          # the words of one rival's marks, on Practice and on the Path
+					sp._on_nav(SettingsPanel.Page.PRACTICE if shot == "marks" else SettingsPanel.Page.PATH)
+					if shot == "pathmarks":        # the finished chapters are folded
+						for c in sp._path_box.find_children("Chapter *", "", true, false):
+							(c as Button).pressed.emit()
+					await _frames(10)
+					var tabs := (sp._practice_box if shot == "marks" else sp._path_box).find_children("*", "", true, false).filter(
+						func(n: Node) -> bool: return n is MarkStamps.Tab and (n as Control).is_visible_in_tree())
+					if tabs.is_empty():
+						_failed = "no stamps on the page"
+						sp.close_panel()
+						return
+					(tabs[-1 if shot == "pathmarks" else 0] as Button).button_pressed = true
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
 				"look":
@@ -282,7 +298,7 @@ func _stage(shot: String) -> void:
 	match shot:
 		"intro":
 			await _until(func() -> bool: return a.duel.t > 1.3)
-		"round", "call", "fight", "knockout", "result", "lost":
+		"round", "call", "fight", "knockout", "result", "lost", "markline":
 			a.duel.skip_intro()
 			a.duel.wins_player = 1 if shot != "lost" else 0
 			a.duel.wins_rival = 1
@@ -305,7 +321,13 @@ func _stage(shot: String) -> void:
 				a.duel._enter("intro")
 				game.reset_round(2)
 				await _until(func() -> bool: return a.duel.fighting() and a.duel.t > 0.3)
+			elif shot == "markline":
+				a._marked(game, ["mason.own_stone"] as Array[String])
+				await _until(func() -> bool: return game.hud._toast_t > 0.0 and game.hud._toast_t < 1.3)
 			else:
+				for m: String in _arg("new", "").split(",", false):      # --new=mason.own_stone  shown in this duel
+					a.marks.fresh.append(m)
+					a._marked(game, [m] as Array[String])
 				(game.opponent if shot != "lost" else game.player).health = 0.0
 				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)
 				if shot != "knockout":

@@ -68,6 +68,8 @@ const OFFER_LABELS := {"send": "SEND"}
 
 ## A trial's pause page: the way on without it.
 const SKIP_TO := "Skip, on to %s"
+## A mark in the moment it is shown (Marks), and on the result card.
+const MARK_DONE := "Shown: %s"
 
 ## Why a move did not happen ("insufficient": what the simulation says was missing) and why a hold broke ("control_lost").
 const REFUSED := {"focus": "Not enough Focus", "water": "No water nearby", "target": "Nothing in reach", "sight": "No line of sight", "mass": "Too heavy"}
@@ -293,3 +295,7 @@ static func up_next(id: String, from: String = "") -> String:
 	if Rivals.is_second(id.get_slice("@", 0).trim_prefix("duel_")):
 		return item_name(id)              # "Tide, second meeting" says what it is
 	return KIND_LINES.get(TrainingPath.kind_of(id), "%s") % item_name(id)
+
+
+static func new_marks(keys: Array) -> String:
+	return "%d new marks" % keys.size() if keys.size() > 1 else "New: %s" % Marks.find(keys[0]).name

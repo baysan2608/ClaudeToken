@@ -15,9 +15,12 @@ var buttons: Array[Button] = []    # in reading order; the primary one is last
 var _u := 8.0
 var _rows: Array[Row] = []
 var _medal: MatchArt.Medal = null
+var _marks: MarkStamps.Row = null  # the three of the rival, when there is a new one
 var _late: Array[Control] = []     # come in with the medal
 var _row: HBoxContainer
 var _live := false
+var _spare: Array[Control] = []    # what a small screen can do without, the first to go first
+var _tall := 0.0
 
 
 func _init(d: Dictionary, u: float, w: float) -> void:
@@ -46,6 +49,18 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		_medal = MatchArt.Medal.new(d.medal, 13.0 * u, int(d.get("won_on", -1)))
 		_medal.t = 0.0
 		top.add_child(_medal)
+
+	if not (d.get("marks_new", []) as Array).is_empty():
+		var h := MenuWidgets.hbox(1.4 * u)
+		h.name = "Marks"
+		_marks = MarkStamps.Row.new(d.marks, 3.4 * u, d.marks_new)
+		_marks.t = 0.0
+		h.add_child(_marks)
+		var l := MenuWidgets.line(UiText.new_marks(d.marks_new), u, UiStyle.BRONZE_HI)
+		l.add_theme_font_override("font", UiStyle.body_font(true))
+		l.add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_BODY, u))
+		h.add_child(l)
+		col.add_child(h)
 
 	if d.note != "":
 		var n := MenuWidgets.hbox(1.4 * u)
@@ -76,6 +91,9 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		h.add_child(l)
 		col.add_child(h)
 		_late.append(h)
+		_spare.append(h)
+	if not _rows.is_empty() and d.medal != "" or d.note != "":
+		_spare.append(_rows[-1])
 
 	_row = MenuWidgets.hbox(1.0 * u)
 	col.add_child(_row)
@@ -127,6 +145,14 @@ func live() -> bool:
 	return _live
 
 
+## Something new on the card can make it taller than the smallest screens: then the least important row gives way. `h` counts only once
+## it stands still, while wrapped words settle it is still too tall.
+func squeeze(h: float, room: float) -> void:
+	if h > room and h == _tall and not _spare.is_empty():
+		(_spare.pop_front() as Control).visible = false
+	_tall = h
+
+
 ## `d`: MatchHud.result_data() of this frame; only its clock is read here.
 func advance(d: Dictionary, still: bool) -> void:
 	t = d.t
@@ -135,6 +161,8 @@ func advance(d: Dictionary, still: bool) -> void:
 		_rows[i].show_at(1.0 if still else (t - 0.18 - 0.12 * i) / 0.45)
 	if _medal != null:
 		_medal.t = -1.0 if still else maxf(0.0, t - MEDAL_AT)
+	if _marks != null:
+		_marks.t = -1.0 if still else maxf(0.0, t - MEDAL_AT - 0.2)
 	for c in _late:
 		c.modulate.a = 1.0 if still else smoothstep(MEDAL_AT, MEDAL_AT + 0.25, t)
 	if t >= BUTTONS_AT and not _live:

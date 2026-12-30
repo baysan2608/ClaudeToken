@@ -83,6 +83,12 @@ func _match(m: Dictionary) -> void:
 		_buttons([["New run", "restart_pressed"]])
 		return
 	_buttons([["Restart match", "restart_pressed"]] if over or int(m.round) == 1 else [["Restart round", "restart_round_pressed"], ["Restart match", "restart_pressed"]])
+	var marks: Array = m.get("marks", [])
+	if not marks.is_empty():
+		add_child(MenuWidgets.section("Show %s" % m.rival_name, u, "%d of %d" % [MarkStamps.done_count(marks), marks.size()]))
+		var words := MarkStamps.words(marks, u)
+		words.name = "Marks"
+		add_child(words)
 
 
 func _lesson(l: Dictionary) -> void:
