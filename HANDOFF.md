@@ -53,9 +53,8 @@ The first device session decides most of what comes next: follow the checklist i
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
 **Under way:** the realism round (`docs/research/realism_review.md`, brief in `docs/research/realism/`; only horizon is still open) and the
-elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound, ground, rules and water are merged; fire is being finished
-on the branch the table names; `body` is built on top of the rules and being repaired after its review (`docs/research/elements/review_body.md`); `camera` (the wall gives way when the player stands with the back to it) has begun; `answer` starts once
-fire is merged, `mastery` has begun. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
+elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound, ground, rules, water and body are merged; fire is being merged;
+`camera` (the wall gives way when the player stands with the back to it), `carriers` (what one sees under a rider) and `mastery` are at work; `answer` follows fire. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
 History of decisions: `docs/TUNING_LOG.md`, `docs/REVIEW.md`.
