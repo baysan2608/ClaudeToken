@@ -51,14 +51,14 @@ void vertex() {
 	float a;
 	vec3 col = tint;
 	if (kind < 0.5) {
-		a = strength * smoothstep(1.8, 4.0, d) * mix(1.0, 0.50, smoothstep(4.0, 9.0, d)) * (1.0 - smoothstep(11.0, 16.0, d)) * (0.45 + 0.55 * own) * mix(1.0, 0.45, smoothstep(0.02, 0.22, up));
+		a = strength * smoothstep(1.8, 4.0, d) * mix(1.0, 0.50, smoothstep(4.0, 9.0, d)) * (1.0 - smoothstep(11.0, 16.0, d)) * (0.22 + 1.05 * own * own) * mix(1.0, 0.22, smoothstep(0.0, 0.16, up));
 	} else if (near) {
 		a = 0.15 * smoothstep(0.55, 1.0, d) * (1.0 - smoothstep(2.4, 3.2, d)) * (0.5 + 0.5 * own);
 	} else if (drip) {
 		a = vel.y == 0.0 ? 0.0 : 0.42 * smoothstep(1.5, 3.0, d) * (1.0 - 0.5 * smoothstep(12.0, 30.0, d));
 	} else {
 		float off = distance(p, MODEL_MATRIX[3].xyz);
-		a = 0.50 * (1.0 - smoothstep(0.35, 1.35, off)) * smoothstep(3.0, 5.0, d) * (1.0 - smoothstep(20.0, 26.0, d));
+		a = 0.85 * (1.0 - smoothstep(0.35, 1.35, off)) * smoothstep(3.0, 5.0, d) * (1.0 - smoothstep(20.0, 26.0, d));
 		col = warm;
 	}
 	v_c = vec4(col, a * (1.0 + 0.35 * weather.z));

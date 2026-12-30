@@ -15,8 +15,8 @@ const SPOTS := 44                            # drops on people, stones and cover
 const SPOT_S := 0.13                         # as env_splash
 const COVER_NEAR := 9.0                      # m
 const FLASH_EVERY := Vector2(9.0, 25.0)      # s
-const FLASH_QUIET_S := 2.5                   # ... and as long after a warning of a rival
-const FLASH_SUN := 0.95                      # what the brightest adds to the energy of the sun
+const FLASH_QUIET_S := 0.8                   # ... and as long after a warning of a rival
+const FLASH_SUN := 1.15                      # what the brightest adds to the energy of the sun
 const FLASH_COLOR := Color(0.78, 0.86, 1.0)
 const HEARD := 0.65                          # of its reach: thunder from further away does not arrive
 const STEAMS_C := 160.0                      # a stone this hot steams in the rain
@@ -154,7 +154,7 @@ func strike() -> void:
 	_beats.clear()
 	var at := 0.0
 	for i in _rng.randi_range(2, 3):
-		_beats.append(Vector2(at, (1.0 - 0.45 * far) * [0.55, 1.0, 0.6][i]))
+		_beats.append(Vector2(at, (1.0 - 0.30 * far) * [0.55, 1.0, 0.6][i]))
 		at += _rng.randf_range(0.10, 0.17)
 	var from := sun.basis.z if sun != null else Vector3(-0.8, 0.5, 0.3)      # the side the court is lit from
 	_towards = Vector3(from.x, 0.0, from.z).normalized().rotated(Vector3.UP, _rng.randf_range(-0.7, 0.7))
@@ -167,7 +167,7 @@ static func brightness(beats: Array[Vector2], t: float) -> float:
 	var w := 0.0
 	for b in beats:
 		if t > b.x:
-			w = maxf(w, b.y * minf((t - b.x) / 0.03, 1.0) * exp(-maxf(t - b.x - 0.03, 0.0) * 11.0))
+			w = maxf(w, b.y * minf((t - b.x) / 0.03, 1.0) * exp(-maxf(t - b.x - 0.03, 0.0) * 8.0))
 	return w
 
 

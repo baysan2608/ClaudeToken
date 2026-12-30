@@ -345,7 +345,7 @@ Splashes: 3200 lasting spots on the paving, thinned out from 5 m away, and 44 th
 Transparent cover of the picture 5.3 % rain, 0.6 % splashes (before: 2.2 and 0.4). Tests: `tests/vfx/run_weather_tests.gd`.
 
 **Lightning** (`Weather.strike`) stays far away: every 9 to 25 s two or three soft beats within half a second light the cloud bank from inside (global shader value `flash`), and the storm's own sun rises for as long,
-so everything gets its light and its shadow from one side without another lamp. It goes out under a rival's warning and does not come back for 2.5 s; the slider for flashes and reduced motion scale it.
+so everything gets its light and its shadow from one side without another lamp. It goes out under a rival's warning and does not come back for 0.8 s; the slider for flashes and reduced motion scale it.
 Thunder follows 1.4 to 5 s later (`AmbienceBed` asks `Weather.thunder`), from strokes further away not at all. The sheets of rain hang before hills and low sky as well (`env_sheets` in `env_weather`, reckoned at the corners of the dome).
 
 **What runs off** (`env_flow` with `shed`): the strands from the copings (`runoff` in `far_parts.py`) and two gutters a side (`ArenaView.GUTTERS`, `_with_gutters`: lip, stream in a bow, spray) are one mesh a side of the court

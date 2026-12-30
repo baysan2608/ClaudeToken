@@ -74,7 +74,7 @@ void fragment() {
 
 		if (shed > 0.5) {      // what runs off a wall comes in gouts and tears before it lands
 			float gout = texture(grunge_tex, vec2(UV.x * 0.7, v * 0.50 - TIME * 1.7)).r + 0.30 * (1.0 - drop) + 0.35 * UV2.x + 0.25 * (v_swell - 0.6);
-			fa *= smoothstep(0.38, 0.62, gout);
+			fa *= smoothstep(0.24, 0.72, gout) * 0.72;
 		}
 		ALBEDO = mix(mix(cc, light, flat_foam), fc, fall);
 		ALPHA = min(mix(ca, fa, fall), 1.0);

@@ -63,7 +63,7 @@ void fragment() {
 		g *= g; g *= g;
 		float wide = g;
 		g *= g; g *= g;
-		c += far_glow * flash.w * (0.07 + 0.26 * wide + 1.15 * g) * (0.25 + 0.75 * cl.a) * (0.15 + dot(cl.rgb, vec3(1.1)));
+		c += far_glow * flash.w * (0.10 + 0.42 * wide + 1.7 * g) * (0.25 + 0.75 * cl.a) * (0.15 + dot(cl.rgb, vec3(1.1)));
 	}
 	float lat = 57.2958 * d.y * (1.0 + 0.1667 * d.y * d.y);      // asin, good to 0.2 degrees below the top of the strip
 	vec4 v = texture(vista_tex, vec2(UV.x, clamp((vista_lat.y - lat) / (vista_lat.y - vista_lat.x), 0.002, 0.995)));   // the top row is fully transparent

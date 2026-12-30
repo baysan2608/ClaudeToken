@@ -508,12 +508,13 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | ST2 | Pale sheets (0.80 of the fog) and wetter clothes (0.66) cost the rival 3 to 4 L* | sheets 0.26 and grey, clothes 0.55 as before | `duel_stills --read --theme=storm` |
 | ST3 | Drops fell on paving only | also on heads, shoulders, stones, cover; hollows fill in 80 s; hot stones steam | storm duels |
 | ST4 | People were dark with water and nothing moved on them | drops run down them and fall off elbows, hands and hems, a shake when struck or landing, wet hair lies closer | storm duels |
-| ST5 | A glow swelled in the clouds every 11 s and changed nothing else | lightning far away: 2 or 3 beats in 0.5 s, +0.95 sun energy at most (2.6 times the glow and +1.5 bleached sky and rival) | storm duels at the height of a stroke |
+| ST5 | A glow swelled in the clouds every 11 s and changed nothing else | lightning far away: 2 or 3 beats in 0.5 s, +1.15 sun energy at most, mirrored in the puddles (2.6 times the glow and +1.5 bleached sky and rival); 0.8 s of quiet after a warning (2.5 s: gaps up to 32 s in a duel) | storm duels at the height of a stroke |
 | ST6 | Hills stood clear behind veiled towers | sheets before hills and low sky, 0.42 of the horizon (as dark as on the walls they looked like brown smoke) | `duel_warden`, 9 and 12 s |
 | ST7 | The runoff hung on the walls as even bars, sounds of gutters came from nowhere | gutters where the sound is, streams that tear and swell with a gust (0.42 to 1.27), dripping joints, water running down the stone | lens at the wall, `duel_warden` 4 s |
 | ST8 | Crowns on heads and shoulders were white worms close by | a soft ring and three drops, half as bright | storm duels |
 | ST9 | Nothing on the ground of a clear morning | mist that people part, dew. 30 banks up to 1.3 m: 15 % of the picture and Vane 5 L* harder to see; 16 up to 0.8 m, none within 7 m: 5.4 % | `duel_vane --read`: 29 without, 27 in between |
 | ST10 | The lamps and kilns of the yard burned without life round them | five moths a lamp, twelve embers a mouth | `duel_ember`, 9 s |
+| ST11 | A fresh eye: even white scratches over the picture, rain that never lands, chalky runoff, lightning nobody notices | few bright streaks among many faint ones, fainter against the sky, brighter at lamps; landings 0.55 for 0.38 and dots never under two pixels (they read as scrawls); softer gutter streams | storm duels at 8 and 9 s; rain 3.3 % of the picture, `--read` Tide 25, Warden 18 |
 
 ## Fire, lava, steam
 
