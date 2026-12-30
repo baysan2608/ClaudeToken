@@ -1548,11 +1548,13 @@ func _run_off(a: int, ac: ActorState, fv: FighterView, dt: float) -> void:
 		_drip[a] = float(_drip[a]) - dt
 		if _drip[a] <= 0.0:
 			_drip.erase(a)
+			fv._tell("pour", 0.0)
 			return
 	var f := _fields()
 	if f == null or fv.skel == null:
 		return
 	var much := float(_drip[a]) / 1.5
+	fv._tell("pour", much)
 	var fy := _floor(ac.pos)
 	for bone: String in ["upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "chest"]:
 		var i := fv.skel.find_bone(bone)
@@ -1575,6 +1577,7 @@ func update_continuous(dt: float) -> void:
 		_update_rides(dt)
 	_update_glides(dt)
 	_update_ice(dt)
+	Weather.serve(self, 0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_wade(0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_cues(dt)
 	_update_reels(dt)

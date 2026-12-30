@@ -71,6 +71,8 @@ const THEMES := {
 		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
 ## The lights each court was dressed for, the usual one first.
+const RAIN_SHOWN := [600, 1300, 3200]      # streaks, by tier: fine ones, then RAIN_NEAR before the lens and those at the lamps, then more fine ones
+const RAIN_NEAR := 16
 const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
 const PAVING := {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.400, 0.375, 0.345)}
@@ -279,7 +281,10 @@ func set_quality(q: int) -> void:
 			RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
 	for d in _drift:
 		d.visible = _quality == 2 or (_quality == 1 and d.name != "Motes")
-		if d.name in ["Rain", "Splashes"]:
+		if d.name == "Rain":           # the lowest tier keeps the fine rain
+			d.visible = true
+			d.multimesh.visible_instance_count = RAIN_SHOWN[_quality]
+		elif d.name == "Splashes":
 			d.multimesh.visible_instance_count = -1 if _quality == 2 else d.multimesh.instance_count / 2
 	for s in _scatter:      # in random order, so half of them are spread as evenly
 		s.multimesh.visible_instance_count = -1 if _quality >= 1 else s.multimesh.instance_count / 2
@@ -1342,8 +1347,50 @@ func _build_life() -> void:
 	if float(t.get("sparks", 0.0)) > 0.0:      # from the chimneys, burning out as they rise
 		_add_drift("Sparks", 44, {"size": 0.013, "leaf": 0.0, "tint": Color(1.0, 0.55, 0.20, 0.9), "light": 3.2, "velocity": Vector3(0.30, 0.62, -0.10)})
 	if float(t.wetness) > 0.0:
-		_add_drift("Rain", 620, {})
-		_add_splashes(950)
+		var rain := _add_rain()
+		_add_splashes(3200)
+		var sky := Weather.new()
+		sky.name = "Weather"
+		sky.setup(arena, rain, _shader_mat("splashes_on", "splash", {"clock": 0.0}))
+		add_child(sky)
+
+
+## What streak `i` is: 0 fine rain, 1 a long drop before the lens, 2 in the light of a lamp.
+static func rain_kind(i: int, lamps: bool) -> float:
+	if i < RAIN_SHOWN[0] or i >= RAIN_SHOWN[1]:
+		return 0.0
+	return 1.0 if i < RAIN_SHOWN[0] + RAIN_NEAR else (2.0 if lamps else 0.0)
+
+
+## Fine rain, long drops before the lens, rain in the light of the lamps, more fine rain: a tier shows the first so many (env_rain).
+func _add_rain() -> ShaderMaterial:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1201
+	var lamps: Array[Vector3] = []
+	for c in find_children("mark_*", "Node3D", true, false):
+		if (String(c.name).contains("lamp") or String(c.name).contains("flame")) and absf((c as Node3D).position.y) < 5.0 and lamps.size() < 14:
+			lamps.append((c as Node3D).position)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2, 2)
+	mm.mesh = qm
+	mm.instance_count = RAIN_SHOWN[2]
+	for i in RAIN_SHOWN[2]:
+		var kind := rain_kind(i, not lamps.is_empty())
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, lamps[i % lamps.size()] if kind == 2.0 else Vector3.ZERO))
+		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), kind + r.randf() * 0.99))
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Rain"
+	mi.multimesh = mm
+	var mat := _shader_mat("drift_Rain", "rain", {})
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, 10, 40))
+	add_child(mi)
+	_drift.append(mi)
+	return mat
 
 
 ## Drops hitting the paving, on every level of it; the pool has rings of its own.
@@ -1355,7 +1402,7 @@ func _add_splashes(count: int) -> void:
 	while at.size() < count:
 		var p := Vector3(r.randf_range(-h, h), 0.0, r.randf_range(-h, h))
 		p.y = arena.ground_height(p.x, p.z)
-		if p.y < 1.3 and arena.surface_at(p.x, p.z, p.y) != "water":
+		if p.y < 1.3 and not _on_cover(p) and arena.surface_at(p.x, p.z, p.y) != "water":
 			at.append(p)
 		elif r.randf() < 0.0005:
 			break
@@ -1380,6 +1427,11 @@ func _add_splashes(count: int) -> void:
 	_drift.append(mi)
 
 
+## Cover may be broken down: Weather puts drops on it as high as it stands.
+func _on_cover(p: Vector3) -> bool:
+	return arena.solids.any(func(s: Dictionary) -> bool: return CameraRig.is_low_cover(s) and p.x > s.min.x and p.x < s.max.x and p.z > s.min.z and p.z < s.max.z)
+
+
 func _add_drift(nm: String, count: int, params: Dictionary) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1396,9 +1448,8 @@ func _add_drift(nm: String, count: int, params: Dictionary) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.name = nm
 	mi.multimesh = mm
-	if nm != "Rain":
-		params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
-	mi.material_override = _shader_mat("drift_" + nm, "rain" if nm == "Rain" else "drift", params)
+	params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
+	mi.material_override = _shader_mat("drift_" + nm, "drift", params)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, 8, 40))
 	add_child(mi)
