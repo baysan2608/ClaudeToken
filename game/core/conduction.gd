@@ -116,6 +116,8 @@ static func discharge(w: CombatWorld, caster: ActorState, aim: Vector3, def: Dic
 static func actor_surface_node(w: CombatWorld, a: ActorState) -> String:
 	if not a.grounded or Ride.skims(a):
 		return ""
+	if w.tick < a.feet_until or a.surface == "ice":
+		return ""                       # ice does not conduct, round the feet or under them
 	if a.in_water:
 		return "pool"
 	if w.arena.on_metal(a.pos.x, a.pos.z) and absf(a.pos.y - w.arena.metal_top) < 0.15:
@@ -128,7 +130,7 @@ static func actor_surface_node(w: CombatWorld, a: ActorState) -> String:
 
 
 static func surface_node_at(w: CombatWorld, p: Vector3) -> String:
-	if w.arena.in_pool(p.x, p.z) and p.y < w.arena.pool_level + 0.3:
+	if w.arena.in_pool(p.x, p.z) and p.y < w.arena.pool_level + 0.3 and not w.arena.iced(p.x, p.z):
 		return "pool"
 	if w.arena.on_metal(p.x, p.z) and p.y < w.arena.metal_top + 0.3:
 		return "metal"
