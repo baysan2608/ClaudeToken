@@ -8,7 +8,7 @@ enum M { LINE, TILE, MOSAIC, FRESCO, WORDS, PAN, HUM, RUN, CAST, BIRD, GATE }   
 const LEFT := Vector4(0.0, 0.0, 0.5, 0.5)            # cells of a sheet of four, and of one of two
 const RIGHT := Vector4(0.5, 0.0, 0.5, 0.5)
 const LOWER := Vector4(0.0, 0.5, 1.0, 0.5)
-const TILE_M := 1.15
+const TILE_M := 1.5
 const PICTURE_M := 2.9
 const LINE := [Vector3(12.3, 0, -12.3), Vector3(-12.3, 0, 12.3)]      # from the living bowl to the dark one
 const LINE_W := 0.13
@@ -22,6 +22,7 @@ const PEER_S := 5.0
 # the Cistern
 const ARCH := Vector3(8.0, 1.52, 16.66)              # the back of the four arches with a lamp (cistern_parts.in_lamp)
 const FIGURE := Vector2(1.95, 2.15)
+const BESIDE := 0.5                                  # m towards the middle: past the lamp that hangs in the arch
 const WORDS_AT := 7.7                                # m from the middle, on the water of either basin
 const WORDS_M := Vector2(6.4, 3.2)
 const PAN_AT := Vector3(14.35, 0.358, 1.75)
@@ -131,7 +132,7 @@ func _build_cistern() -> void:
 	for z: float in [-1.0, 1.0]:
 		for x: float in [-1.0, 1.0]:
 			var c := RIGHT if x * z > 0.0 else LEFT
-			_card(st, Vector3(ARCH.x * x, ARCH.y, ARCH.z * z), Vector3(-z * FIGURE.x, 0, 0), Vector3(0, FIGURE.y, 0), Color.BLACK,
+			_card(st, Vector3((ARCH.x - BESIDE) * x, ARCH.y, ARCH.z * z), Vector3(-z * FIGURE.x, 0, 0), Vector3(0, FIGURE.y, 0), Color.BLACK,
 				Rect2(c.x * 2.0, 0, 1, 1))
 	_put(st.commit(), "fire", "find", {"sheet_tex": sheet, "mode": M.FRESCO, "cell": Vector4(0, 0, 0.5, 0.5)})
 	st = _tool()
@@ -183,7 +184,9 @@ func open(el: String) -> void:
 	var at: Vector3 = Finds.LIST[court][el].at
 	_g.audio.play("find_open", at + Vector3.UP, 0.0, 0.0)
 	match court + "." + el:
-		"lab.earth": _g.audio.play("stone_tumble", at, -4.0, 0.0, 0.8)
+		"lab.earth":
+			_g.audio.play("stone_tumble", at, -4.0, 0.0, 0.8)
+			_g.cam.peer_s = PEER_S
 		"lab.water": _g.cam.peer_s = PEER_S
 		"lab.air":
 			for i in 5:

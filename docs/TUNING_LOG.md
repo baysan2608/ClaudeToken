@@ -678,6 +678,7 @@ painted by `tools/blender_env/finds_paint.py`). Order: `docs/research/elements/q
 | QH12 | The rival who waits | looks up at 7.5 m, turns and speaks at 5 m, CHALLENGE within 3 m, 1.7 s of bowing at 0.62 rad | nobody is asked by accident while passing, and nobody has to touch them |
 | QH13 | Duel out of the Quiet Hour | same court, same light; Mason, Tide and Vane begin beside where they stood, Warden and Ember where duels of their court begin | lost or won, the card leads back to where one stood |
 | QH14 | What it gives | Banner, Tile, Copper red for a court each; Vesper with a mantle for all twelve | colours far enough (25) from the fourteen there were, in every light |
+| QH15 | What a fresh pair of eyes missed | hand tile 1.5 m (1.15) and the lens looks down for 5 s when it opens; painted figures 0.5 m beside the lamp of their arch | the hands were a smudge, the lamp hung before the body |
 
 ## Menus
 
