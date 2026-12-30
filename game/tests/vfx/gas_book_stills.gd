@@ -80,7 +80,9 @@ func _enter(court: String) -> void:
 ## A card of `book`: the node's +y is `up` (where the gas flies or rises).
 func _card(book: String, film: int, at: Vector3, up: Vector3, late: float = 0.0, size: float = 1.0, turn: float = 0.0, flip: float = 1.0) -> void:
 	var steam: bool = book == "wisp"
-	var m: ShaderMaterial = VfxMaterials.make("gas_steam" if steam else "gas_fire")
+	var m := ShaderMaterial.new()
+	m.shader = load("res://tests/vfx/gas_steam.gdshader" if steam else "res://tests/vfx/gas_fire.gdshader") as Shader
+	m.set_shader_parameter("expo", VfxMaterials._expo)
 	GasBooks.dress(m, book)
 	var r: Rect2 = GasBooks.frame(book, film)
 	m.set_shader_parameter("first", GasBooks.first(book, film))
