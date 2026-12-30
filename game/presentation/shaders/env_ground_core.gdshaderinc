@@ -336,7 +336,7 @@ void fragment() {
 	}
 #else
 	{	// before a sliding wall it all lies in the wall's own shadow: fresh edges and the dust on them are what tells the pieces apart
-		mediump float out_of = 1.0 + v_bow * (0.35 + 1.05 * hole + 0.45 * smoothstep(0.02, 0.16, v_world.y));
+		mediump float out_of = 1.0 + v_bow * (0.30 + 0.80 * hole + 0.35 * smoothstep(0.02, 0.16, v_world.y));
 		occ *= out_of;
 		ao *= out_of;
 	}
