@@ -62,7 +62,7 @@ def masses(r, kind, h, s):
 def skeleton(r, kind, h, s, lobes, lean):
     """Nodes (position, parent). First a trunk that wanders, then buds grow towards the points that are nearest to them until those are used up."""
     K = KINDS[kind]
-    P, par = [np.zeros(3)], [-1]
+    P, par, chains = [np.zeros(3)], [-1], []
     stems = 1 if kind in ("umbrella", "column") else (2 if kind == "round" and r.random() < 0.6 else 1) if kind == "round" else 4
     st = K["step"]
     for j in range(stems):
@@ -71,7 +71,7 @@ def skeleton(r, kind, h, s, lobes, lean):
             tip = np.array([lean[0], h * 0.93, lean[1]])
         n = max(2, int(round(np.linalg.norm(tip) / (st if kind != "column" else 0.8))))
         w = r.normal(0, 0.055 if kind != "column" else 0.02, 2) * h
-        k = 0
+        k = 0; chains.append((len(P), len(P) + n))
         for i in range(1, n + 1):
             t = i / n
             q = tip * t + np.array([w[0], 0, w[1]]) * math.sin(math.pi * t) * (1 - 0.3 * t) + r.normal(0, 0.018 * h * (kind != "column"), 3) * [1, 0, 1] * (t < 1)
@@ -103,7 +103,12 @@ def skeleton(r, kind, h, s, lobes, lean):
                 P.append(q); par.append(free + int(k)); grown += 1
         if not grown:
             break
-    return np.array(P), np.array(par)
+    P = np.array(P)
+    if kind != "column":      # the stems keep their wandering and lose its kinks; what has grown on them stays where it is
+        for i, j in chains:
+            for _ in range(3):
+                q = np.concatenate([P[:1], P[i:j]]); P[i:j - 1] = 0.25 * q[:-2] + 0.5 * q[1:-1] + 0.25 * q[2:]
+    return P, np.array(par)
 
 
 def girth(par, tip, power=2.25):

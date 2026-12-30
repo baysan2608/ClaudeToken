@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the leaf sheet: sprigs of five plants, creeper strands, dead twigs, low tufts and two barks, modelled leaf by leaf and photographed with Cycles.
 
-  nice -n 10 python tools/blender_env/build_twigs.py [--quick]      (bpy module; about 2 min on 4 cores)
+  nice -n 10 python tools/blender_env/build_twigs.py [--quick] [--bark]      (bpy module; about 2 min on 4 cores; --bark: only the two barks anew)
 Two pictures are taken from straight above: the colour under an even white sky (so leaves shade each other, but no sun is baked in), and what light passes
 (every leaf halves it, wood stops it). Output: game/assets/textures/foliage.png. The layout is in twigs.py, the packing of the channels too.
 """
@@ -311,15 +311,19 @@ def barks():
         a = np.abs(spectral(n, s, 1.8, 6, 90, aniso=(1.0, 2.6 if i == 0 else 5.0)) - 0.5) * 2
         crack = smooth(0.16, 0.02, a)
         fine = spectral(n, s + 3, 1.2, 40, 400, aniso=(1.0, 3.0)); broad = spectral(n, s + 6, 2.0, 1, 12)
-        c = to_lin(srgb("9A7258" if i == 0 else "8E8474")) * (0.70 + 0.35 * fine + 0.35 * broad)[..., None]
-        c = lerp(c, to_lin(srgb("B08A6C" if i == 0 else "A9A292")) * (0.8 + 0.4 * fine)[..., None], smooth(0.35, 0.75, a)[..., None] * 0.7)
-        c = lerp(c, to_lin(srgb("4A3426" if i == 0 else "4C443A")), (crack * 0.85)[..., None])
+        c = to_lin(srgb("8E7A68" if i == 0 else "8E8474")) * (0.70 + 0.35 * fine + 0.35 * broad)[..., None]
+        c = lerp(c, to_lin(srgb("A59480" if i == 0 else "A9A292")) * (0.8 + 0.4 * fine)[..., None], smooth(0.35, 0.75, a)[..., None] * 0.7)
+        c = lerp(c, to_lin(srgb("463A31" if i == 0 else "4C443A")), (crack * 0.85)[..., None])
         c = c[:n, :n // 4]
         out.append(c.reshape(512, 2, 64, 4, 3).mean((1, 3)))
     return np.concatenate(out)
 
 
 def main():
+    if "--bark" in sys.argv:      # only the barks, on the sheet as it is
+        from PIL import Image
+        old = np.asarray(Image.open(os.path.join(ROOT, "game", "assets", "textures", "foliage.png")).convert("RGBA"), float) / 255
+        old[:, :64, :2] = to_srgb(barks()[..., :2]); save("foliage", old, hq=True); return
     col, thr = render(*place(draw()))
     down = lambda a: a.reshape(1024, SS, 1024, SS, a.shape[2]).mean((1, 3))
     q = down(np.concatenate([col, thr[..., :1]], -1))
