@@ -847,6 +847,8 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if duel.round_no == 1:
 				_end_entrance(g)
 				g.cam.end_shot(0.2, "intro")
+			if duel.round_no > 1:
+				g.ai.cfg.erase("shows")      # their opening is seen once in a duel
 			g.ai.begin_round()
 			if not attract:
 				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
