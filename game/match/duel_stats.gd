@@ -106,6 +106,8 @@ func _action(a: ActorState, now: int) -> void:
 static func _name(inst: ActionInst) -> String:
 	if inst.id == "fire_tech":
 		return "fire_" + String(inst.data.get("mode", "")).to_lower() if inst.data.get("mode", "") != "" else "fire_tech"
+	if inst.data.has("shove"):
+		return "shove"
 	return inst.id + ("_heavy" if inst.heavy else "")
 
 
@@ -167,6 +169,9 @@ func _event(e: Dictionary, now: int) -> void:
 				_add(out.hands[id], "clash", 1.0)
 				if e.both:
 					_busy = now
+		"shove":
+			_add(out.hands[id], "shove", 1.0)
+			_busy = now
 		"slam":
 			if _ids.has(int(e.attacker)):
 				_add(out.dealt[e.attacker], "slam", float(e.damage))

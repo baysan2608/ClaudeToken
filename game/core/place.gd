@@ -18,8 +18,11 @@ static func offer(w: CombatWorld, a: ActorState, dir := Vector3.ZERO) -> Diction
 
 
 ## What Strike would use of the place.
-static func strike(_w: CombatWorld, _a: ActorState) -> Dictionary:
-	return {}
+static func strike(w: CombatWorld, a: ActorState) -> Dictionary:
+	var wall := Ram.ready_wall(w, a)
+	if wall == null:
+		return {}
+	return {"verb": "send", "body": wall.id, "at": wall.pos, "size": wall.wall_half.y * 2.0, "button": "attack", "ok": true, "why": ""}
 
 
 ## What the technique of the chosen element would do. `dir`: the aim; left out, the rules aim (at the foe, else ahead).

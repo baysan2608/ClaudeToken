@@ -94,7 +94,7 @@ func is_conductive() -> bool:
 
 
 func is_projectile() -> bool:
-	return attack_id != 0 and controller < 0 and form != Sim.Form.WAVE
+	return attack_id != 0 and controller < 0 and form != Sim.Form.WAVE and form != Sim.Form.WALL
 
 
 func thermal_energy() -> float:

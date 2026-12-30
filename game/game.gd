@@ -1370,6 +1370,10 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 			and not (thing.attack_id != 0 and thing.attack_owner == player.id):    # not on the player's own wave
 		# The dial names the verb and the plate names the rival: the marker only adds the weight.
 		marker = TargetMarker.frame(cam, thing.pos - Vector3(0, thing.radius, 0), float(can.size), "%d kg%s" % [int(thing.mass), ", too heavy" if can.why == "mass" else ""])
+	var act := Place.strike(world, player) if not can.get("incoming", false) else {}
+	if not act.is_empty():
+		# What Strike would use now: the wall that stands there.
+		marker = TargetMarker.frame(cam, act.at, float(act.size), UiText.OFFER_LABELS[act.verb])
 	var unlocked: Array[int] = []
 	for i in 4:
 		if player.elements[i]:

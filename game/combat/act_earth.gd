@@ -16,6 +16,11 @@ static func _stone_filter(b: MatBody) -> bool:
 
 static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, _it: ActorIntent) -> void:
 	inst.data["face"] = w.aim_dir(a, _it)
+	if inst.data.has("shove"):
+		w.spend_focus(a, float(Moves.DEFS.shove.cost))
+		inst.data["startup"] = float(Moves.DEFS.shove.startup)
+		w.emit("telegraph", {"actor": a.id, "move": "shove", "body": inst.data.shove, "time": inst.data.startup})
+		return
 	if inst.id == "earth_attack":
 		if not w.spend_focus(a, float(inst.def.cost)):
 			_fizzle(w, a, inst, "focus")
@@ -30,6 +35,8 @@ static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, _it: Actor
 
 
 static func after_startup(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> int:
+	if inst.data.has("shove"):
+		return ActionInst.P.ACTIVE
 	if inst.id == "earth_attack":
 		if inst.data.get("fizzle", false):
 			return ActionInst.P.RECOVERY
@@ -57,6 +64,12 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 				w.emit("insufficient", {"actor": a.id, "what": "focus", "move": "earth_heavy"})
 		if inst.heavy:
 			w.emit("telegraph", {"actor": a.id, "move": "earth_heavy", "body": a.held_body, "time": inst.def.heavy_min})
+	elif p == ActionInst.P.ACTIVE and inst.data.has("shove"):
+		var wall := w.get_body(inst.data.shove)
+		if wall != null and wall.alive:
+			Ram.send(w, a, wall)
+		else:
+			w.emit("whiff", {"actor": a.id, "move": "shove"})      # broken while he pushed
 	elif p == ActionInst.P.ACTIVE:
 		var b := w.held(a)
 		if b == null:
@@ -86,6 +99,11 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 				var rise := clampf(inst.total / maxf(float(inst.def.startup), 0.01), 0.0, 1.0)
 				b.hold_point = a.pos + a.forward() * 0.85 + Vector3(0, lerpf(0.35, 1.45, ease(rise, 0.5)), 0)
 			inst.data["face"] = w.aim_dir(a, it)
+			if inst.data.has("shove"):
+				var wall := w.get_body(inst.data.shove)
+				if inst.phase == ActionInst.P.STARTUP and wall != null and wall.alive:
+					Ram.turn(wall, a, inst.data.face, Sim.DT)
+				return
 			if inst.phase == ActionInst.P.CHARGE:
 				if b == null:
 					w.finish_action(a, inst)

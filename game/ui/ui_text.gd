@@ -63,6 +63,9 @@ const TECH_LABELS := [
 	{"rise": "RISE", "glide": "GLIDE"},
 ]
 
+## The word at the frame round something that ATTACK would use on this very tick (Place.strike).
+const OFFER_LABELS := {"send": "SEND"}
+
 ## A trial's pause page: the way on without it.
 const SKIP_TO := "Skip, on to %s"
 
@@ -115,7 +118,7 @@ const HINTS := {
 const TAP_HINTS := {
 	"prologue 0": ["tech", "Tap the technique"],
 	"prologue 2": ["tech", "Tap once more and pour it back at him"],
-	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall in front of you"],
+	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall. ATTACK then sends it off"],
 	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
 	"les_ice 1": ["tech", "Switch to FIRE and tap the technique by the ice"],

@@ -14,7 +14,7 @@ const ALL := ["plain", "earth", "water", "fire", "air", "kiter", "counter", "com
 
 ## Minds of the thinking styles (keys as in Rivals.DEFS.<id>.mind).
 const MINDS := {
-	"earth": {"elements": [E], "range": [6.5, 10.0], "tempo": 1.5, "patience": 0.5, "risk": 0.5, "combo": 0.5, "restless": 0.7, "through": 0.5,
+	"earth": {"elements": [E], "range": [6.5, 10.0], "tempo": 1.5, "patience": 0.5, "risk": 0.5, "combo": 0.5, "restless": 0.7, "through": 0.5, "shove": 0.3,
 		"plays": {"stone": 3.0, "heave": 1.6, "seize": 2.6, "wall": 0.8}, "answers": {"redirect": 2.4, "catch": 1.6, "clash": 0.8, "block": 1.5, "dodge": 1.5},
 		"waves": {"wall": 3.0, "dodge": 2.0}, "close": 0.7, "openings": 0.4},
 	"water": {"elements": [W], "range": [4.4, 7.5], "tempo": 1.3, "patience": 0.4, "risk": 0.5, "combo": 0.6, "restless": 0.7, "run_in": 0.35,

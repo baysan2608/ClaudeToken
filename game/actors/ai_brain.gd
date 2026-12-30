@@ -17,6 +17,10 @@ const SOAKED_BOLT_S := 9.0                 # between two bolts at somebody who i
 const STORM_BOLT_S := 4.0                  # ... at somebody who stands in what carries the current
 const RUN_IN := 1.0                        # m further out a quick strike on the run is begun, and the band to stand in is wider
 const RUN_UP := 0.16                       # s it takes to be fast enough for it
+const SHOVE_FROM := Vector2(2.5, 7.0)      # m: from here a raised wall may be sent off ...
+const SHOVE_EVERY := 7.0                   # s between two of them, at the least
+const SHOVE_FOCUS := 14.0
+const SHOVE_SELDOM := 0.08                 # chance for whoever has no "shove" of their own in the config
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -66,6 +70,7 @@ var _timed_body := -1
 var _bolts := {}           # health phase -> true once its lightning is spent
 var _started := 0.0        # when the round began: no strike in the first breath, no bolt as an opener
 var _wall_t := -1e9
+var _shove_t := -1e9
 var _bolt_t := -1e9
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
@@ -94,6 +99,8 @@ var _phrase := 1           # which play of the running phrase this is
 var _beat_at := INF        # when the charged bolt goes: always the same beat after the crackle (Rivals.LEVELS "beat")
 var _cue := ""             # the quick strike the ready stance announces
 var cue_no := 0            # counts these announcements: what a watching stand-in player gets to see (readying())
+var _to_send := false      # the wall being planned is there to be sent: from closer by, and it does not stand for long ...
+var _sending := false      # ... and it stands
 var _run_in := false       # the quick strike being planned comes out of a run: from RUN_IN further away
 var _through := -1          # a stone lying on the way: the one in the hands is thrown at it, and it flies on at them
 var _charging := false     # ... and it has begun
@@ -145,6 +152,7 @@ func begin_round() -> void:
 	_end_guard = false
 	_open_until = 0.0
 	_wall_t = -1e9
+	_shove_t = -1e9
 	_bolt_t = -1e9
 	_blows.clear()
 	_empty_at = INF
@@ -276,6 +284,12 @@ func _continue_holds(foe: ActorState) -> void:
 				_hold = ""
 				_guard_attack = 0
 				intent.guard_held = false
+				var meant := _sending and _spent == "wall"
+				_sending = false
+				if cfg.has("plays") and _sends_the_wall(foe, meant):
+					_shove_t = _t
+					_count("shove")
+					_press("attack")
 		"tech":
 			intent.tech_held = true
 			var b := w.get_body(_hold_body)
@@ -339,6 +353,15 @@ func _continue_holds(foe: ActorState) -> void:
 				_hold = ""
 				intent.attack_held = false
 				intent.attack_released = true
+
+
+## The wall has done its work: now and then it goes at them instead of back into the floor.
+func _sends_the_wall(foe: ActorState, meant: bool) -> bool:
+	if foe == null or _t - _shove_t < SHOVE_EVERY or me.focus < SHOVE_FOCUS or foe.stun_kind in ["knockdown", "getup"]:
+		return false
+	var d := me.pos.distance_to(foe.pos)
+	return d >= SHOVE_FROM.x and d <= SHOVE_FROM.y and Place.strike(w, me).get("verb", "") == "send" \
+		and (meant or rng.randf() < float(cfg.get("shove", SHOVE_SELDOM)))
 
 
 ## The foe is in the middle of something and has been for long enough to notice it: the moment a slow blow waits for.
@@ -423,9 +446,22 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 		if _t > _ready_until:
 			_ready_from = _t
 		_ready_until = _t + 0.3
+	# A wall that is being pushed off is seen from the first push.
+	if foe != null and foe.action != null and foe.action.data.has("shove"):
+		_perceived("shove%d" % int(foe.action.data.shove))
 	# Incoming material attacks.
 	for b in w.bodies:
 		if not b.alive or b.attack_id == 0 or b.attack_owner == me.id or b.controller >= 0:
+			continue
+		if b.form == Sim.Form.WALL:
+			var wk := "shove%d" % b.id
+			if _perceived(wk) and not stamp_only and not _decided.has(wk) and _in_the_way(b):
+				_decided[wk] = "none" if rng.randf() < float(cfg.get("lapse", 0.1)) else "dodge"
+				if _decided[wk] == "none":
+					_count("lapse")
+					continue
+				_count("from_wall")
+				return _act_on("dodge", b)
 			continue
 		var key := "b%d:%d" % [b.id, b.attack_id]
 		if b.form == Sim.Form.WAVE:
@@ -565,6 +601,15 @@ func _react_to_threats(foe: ActorState, stamp_only: bool = false) -> bool:
 				_seen.erase(k)
 				_decided.erase(k)
 	return false
+
+
+## Would this sliding wall reach me if I stayed here?
+func _in_the_way(b: MatBody) -> bool:
+	if b.vel == Vector3.ZERO:
+		return false
+	var to := me.pos - b.pos
+	var on := to.dot(b.wave_dir)
+	return on > 0.0 and on < b.wave_budget + 1.0 and absf(to.dot(b.wave_dir.cross(Vector3.UP))) < b.wall_half.x + Sim.ACTOR_RADIUS + 0.2
 
 
 func _choose_wave_response(b: MatBody, dist: float) -> String:
@@ -1029,6 +1074,13 @@ func _strike_back(foe: ActorState) -> bool:
 	var dist := me.pos.distance_to(foe.pos)
 	for id: String in ["flare", "lash", "gust", "stone"]:
 		if cfg.plays.has(id) and AiPlays.usable(self, id, foe) and dist <= float(AiPlays.DEFS[id].range[1]):
+			if id == "stone" and Ram.ready_wall(w, me) != null:
+				if _t - _shove_t < SHOVE_EVERY:
+					_chain = id               # the wall down first: struck out of the guard it would go itself
+					_chain_at = _t
+					return true
+				_shove_t = _t
+				_count("shove")
 			_count("riposte")
 			_commit(id, foe, dist)
 			_press_on = rng.randf() < float(cfg.get("read", 0.6))
@@ -1089,7 +1141,7 @@ func _fight(foe: ActorState) -> void:
 	if _t < _next_attack:
 		return
 	var d: Dictionary = AiPlays.DEFS[plan]
-	var r: Array = d.range
+	var r := _range_of(plan)
 	var far := float(r[1])
 	if _run_in:
 		if dist > far + RUN_IN:
@@ -1188,7 +1240,20 @@ func _pick_plan(foe: ActorState, dist: float) -> void:
 			if float(AiPlays.DEFS[id].focus) > 0.4 * me.focus:
 				opts[id] *= 0.25
 	plan = _weighted(opts)
+	_to_send = plan == "wall" and _t - _shove_t >= SHOVE_EVERY and me.focus >= SHOVE_FOCUS + ActCommon.WALL_COST and rng.randf() < float(cfg.get("shove", SHOVE_SELDOM))
 	_run_in = AiPlays.QUICK.has(plan) and float(cfg.get("run_in", 0.0)) > 0.0 and rng.randf() < float(cfg.run_in)
+
+
+func _range_of(id: String) -> Array:
+	return [SHOVE_FROM.x, SHOVE_FROM.y - 0.6] if id == "wall" and _to_send else AiPlays.DEFS[id].range as Array
+
+
+## The wall that is raised now is meant to go: takes the thought with it.
+func wall_to_send() -> bool:
+	var yes := _to_send
+	_to_send = false
+	_sending = yes
+	return yes
 
 
 ## A visible heavy recovery or stagger is an invitation: react to it (after the usual delay).
@@ -1542,7 +1607,7 @@ func _band() -> Vector2:
 	var pref: Array = cfg.range
 	var band := Vector2(float(pref[0]), float(pref[1]))
 	if plan != "" and _t > _next_attack - 0.5:
-		var r: Array = AiPlays.DEFS[plan].range
+		var r := _range_of(plan)
 		if _run_in:
 			r = [float(r[0]) + RUN_IN, float(r[1]) + RUN_IN]
 		# Step just inside the play's range: near its far edge when closing, its near edge when backing off.

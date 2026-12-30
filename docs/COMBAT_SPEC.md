@@ -139,6 +139,12 @@ stone that lies nearer than the foe (within 4°): the throw goes at it from behi
 **Rolling**: a cold chunk on the floor brakes with 9 m/s² (`ROLL_DRAG`), so 8 m/s carry it 4.3 m; below 5 m/s it is no blow any more, and it turns back at the edge of the
 water unless it came to the floor within 1 m of it. A stone that struck a fighter glances off to the side of him it struck, at 1.5 to 2.5 m/s, with a little of its way back.
 
+**Sending the wall** (`Ram`, `Moves.DEFS.shove`): Strike out of a held Earth guard whose wall has risen to 0.6 and whose guard is older than 6 ticks drives the wall itself at the foe: 9 Focus
+on top of the wall, 0.24 s of pushing (it turns up to 14° towards them), then 10 m/s, slowing by 4 m/s² to at least 4, for at most 6 m. 12 damage, 34 Balance, a push of 6 m/s, one hit
+per fighter, blockable. It climbs 0.26 m, stops at water and solids and rolls loose stones along in front of it, harmlessly. Against another wall it breaks and the other takes 0.6
+damage; a perfect guard breaks it for nothing. 0.2 s after a hit, or at the end of its way, it falls apart into the usual two stones. A younger guard, too little Focus, water under the wall or
+a wall left behind (2.4 m, 50°): the stone shot as ever. The answers: step or evade out of its line, a wall, cover, a guard.
+
 **What can I use?** `Place.technique` says what the technique would do on this very tick ({verb, body, at, size, ok, why}); `Place.offer` adds what Strike could use. The word on
 the dial, the target frame and the rivals ask the same function, and it asks the functions the moves themselves use.
 

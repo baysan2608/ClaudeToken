@@ -148,7 +148,7 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			return true
 		"wall":
 			# Up, wait for them to spend something on it, down, and the next stone comes over the rubble.
-			if not b.hold_guard(el, b.rng.randf_range(0.7, 1.2)):
+			if not b.hold_guard(el, b.rng.randf_range(0.45, 0.75) if b.wall_to_send() else b.rng.randf_range(0.7, 1.2)):
 				return false
 			b.note_wall()
 			return true

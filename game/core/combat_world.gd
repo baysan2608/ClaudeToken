@@ -387,6 +387,7 @@ func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1
 	if a.stun > 0.0:
 		a.stun = 0.0              # up from the ground a moment early
 		a.stun_kind = ""
+	var wall := Ram.ready_wall(self, a) if press == "attack" and el == Sim.Element.EARTH else null
 	if a.action != null:
 		if a.action.phase == ActionInst.P.RECOVERY and (press == "attack" or press == "tech") and a.action.def.has("cancel"):
 			emit("flow", {"actor": a.id, "from": a.action.id, "element": el})
@@ -405,7 +406,7 @@ func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1
 			start_action(a, tid, it)
 		"attack":
 			var aid: String = ["earth_attack", "water_attack", "fire_attack", "air_attack"][el]
-			start_action(a, aid, it, {"run": true} if _on_the_run(a, it) else {})
+			start_action(a, aid, it, {"shove": wall.id} if wall != null else ({"run": true} if _on_the_run(a, it) else {}))
 	return true
 
 
@@ -1594,6 +1595,9 @@ func _body_hits_wall(b: MatBody, w: MatBody) -> void:
 
 
 func _crumble_wall(w: MatBody) -> void:
+	if w.attack_id != 0:
+		w.attack_id = 0
+		emit("shove_end", {"body": w.id, "at": w.pos})      # shot to pieces on its way
 	emit("wall_crumble", {"body": w.id})
 	var owner := get_actor(w.last_actor)
 	if owner != null and owner.wall_body == w.id:
@@ -1613,8 +1617,11 @@ func _crumble_wall(w: MatBody) -> void:
 
 
 func _update_wall(w: MatBody, dt: float) -> void:
+	if w.attack_id != 0:
+		Ram.step(self, w, dt)
+		return
 	var owner := get_actor(w.last_actor)
-	var keep := owner != null and owner.wall_body == w.id and owner.guarding
+	var keep := owner != null and owner.wall_body == w.id and (owner.guarding or (owner.action != null and int(owner.action.data.get("shove", -1)) == w.id))
 	if keep:
 		w.wall_rise = minf(1.0, w.wall_rise + dt / 0.14)
 		w.age = 0.0

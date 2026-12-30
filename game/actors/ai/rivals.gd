@@ -14,6 +14,7 @@ extends RefCounted
 ##   restless    0..1: share of time spent circling instead of standing its ground
 ##   run_in      0..1: how often a quick strike comes out of a run, from a metre further out (none: they always plant their feet)
 ##   through     0..1: how often a seized stone is thrown at another one that lies on the way to the foe
+##   shove       0..1: how often a raised wall is sent at the foe instead of going down (AiBrain.SHOVE_*)
 ##   plays       play id -> weight (AiPlays.DEFS)
 ##   answers     response to incoming material -> weight (see AiBrain._answer_projectile)
 ##   waves       response to a lava wave -> weight
@@ -48,7 +49,7 @@ const DEFS := {
 		"signature": ["heave", "wall"],
 		"entrance": [[0.15, 2.0, 0, "attack"]],
 		"mind": {
-			"range": [6.5, 9.5], "tempo": 1.6, "patience": 0.55, "risk": 0.4, "combo": 0.35, "restless": 0.35, "through": 0.7,
+			"range": [6.5, 9.5], "tempo": 1.6, "patience": 0.55, "risk": 0.4, "combo": 0.35, "restless": 0.35, "through": 0.7, "shove": 0.3,
 			"plays": {"heave": 3.0, "stone": 2.6, "seize": 2.6, "wall": 2.4},
 			"answers": {"catch": 2.5, "redirect": 2.5, "clash": 1.6, "block": 2.5, "dodge": 0.5}, "waves": {"wall": 5.0, "dodge": 1.0},
 			"close": 0.85, "openings": 0.95}},
@@ -170,7 +171,7 @@ const SECOND := {
 		"signature": ["stream", "bolt", "heave"],
 		"mind": {
 			"range": [4.0, 7.0], "tempo": 0.36, "through": 0.7,
-			"plays": {"lance": 2.0, "recall": 1.4, "stream": 2.0, "flare": 2.6, "blaze": 3.0, "bolt": 5.4, "melt": 2.4, "absorb": 4.5,
+			"plays": {"lance": 2.0, "recall": 1.4, "stream": 2.0, "flare": 2.6, "blaze": 3.0, "bolt": 8.0, "melt": 2.4, "absorb": 4.5,
 				"refill": 3.0, "seize": 2.4, "heave": 2.2, "cyclone": 1.6, "wall": 0.5},
 			"answers": {"magma": 2.4, "scorch": 1.5, "catch": 1.5, "clash": 1.5, "mirror": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}}},
 }

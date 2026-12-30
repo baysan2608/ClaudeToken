@@ -41,6 +41,11 @@ const BASE_DEFS := {
 	"earth_tech": {"module": "earth", "element": 0, "startup": 0.12, "active": 0.06, "recovery": 0.28,
 		"cancel": 0.35, "reach": 7.5, "rip_time": 0.28, "cost": 6.0, "speed": 18.0,
 		"damage": 13.0, "balance": 28.0, "anim": "earth_hold", "anim_active": "earth_throw"},
+	# The wall of a guard, sent off (Ram): what "earth_attack" does out of a guard that stands. slows: m/s2, down to slowest; way: m;
+	# turn: degrees/s towards them while it is pushed off; breaks: of another wall; stands: s after a hit until it falls apart.
+	"shove": {"module": "earth", "element": 0, "startup": 0.24, "active": 0.06, "recovery": 0.30, "cost": 9.0,
+		"speed": 10.0, "slows": 4.0, "slowest": 4.0, "way": 6.0, "turn": 60.0, "damage": 12.0, "balance": 34.0, "knock": 6.0,
+		"breaks": 0.6, "stands": 0.2, "anim": "earth_lift", "anim_active": "earth_throw"},
 	# ---------------------------------------------------------------- water
 	"water_attack": {"module": "water", "element": 1, "startup": 0.16, "active": 0.12, "recovery": 0.28,
 		"heavy_min": 0.45, "cancel": 0.3, "cancel_heavy": 0.6, "cost": 5.0, "heavy_cost": 13.0,

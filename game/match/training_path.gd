@@ -48,7 +48,7 @@ const LESSONS: Array[Dictionary] = [
 		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 5)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.8},
 		"steps": [
-			{"text": "Block twice", "hint": "Hold GUARD: Earth raises a wall in front of you", "on": "block", "count": 2},
+			{"text": "Block twice", "hint": "Hold GUARD: Earth raises a wall. ATTACK then sends it off", "on": "block", "count": 2},
 			{"text": "Perfect guard", "hint": "Let the stone come close, then tap GUARD at the last moment", "on": "perfect_deflect", "count": 1}]},
 	{"id": "les_earth", "group": "Lesson", "title": "Stone", "lesson_element": 0,
 		"subtitle": "Tap for speed, hold for weight, or pick up what is already lying there. And what it costs.",
