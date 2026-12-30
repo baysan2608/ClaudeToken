@@ -12,6 +12,7 @@ uniform float flow = 0.0;       // s, for what runs over the skin
 uniform float seed = 0.0;
 uniform float frozen = 0.0;
 uniform float froth = 1.0;      // how much of its foam it keeps: scraps that have left the body are drops, not lumps of white
+uniform float bold = 0.0;       // 0 .. 1, water that is only seen for a moment (thrown, or running along the floor): it takes more of the light and foams at its rims
 uniform float iced = 1000.0;     // m along the water from where on it is ice (a lance that freezes from its tip back)
 
 varying vec2 v_uv;              // metres along, share of the chord
@@ -263,7 +264,9 @@ void fragment() {
 	float thick = v_thick * mix(mix(0.55 + 0.9 * a.b, 0.10 + 1.25 * a.b * a.b + 0.55 * b.b, 1.0 - smoothstep(0.10, 0.34, v_tear)), 0.12 + 1.9 * a.b * a.b * a.b, v_lean) + 0.008 * rim;       // a sheet is a web of threads with a film between them
 	float foam = rim * smoothstep(0.25, 0.8, v_tear + 0.5 * v_lean) * 0.42 + smoothstep(0.30, 0.9, v_tear) * 0.30 + 0.22 * v_thread
 			+ 0.42 * smoothstep(0.06, 0.35, v_tear) * mix(smoothstep(0.20, 0.80, b.a), 0.10 + 0.9 * smoothstep(0.72, 0.95, a.b), clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0));      // fast water is full of air, in streaks
-	foam = min(foam * froth, mix(0.40, 1.0, froth)) * (1.0 - 0.85 * calm);
+	thick *= 1.0 + 1.1 * bold;
+	foam += bold * 0.50 * rim * (0.35 + 0.65 * b.a);
+	foam = min(foam * mix(froth, 1.0, 0.5 * bold), mix(0.40, 1.0, froth)) * (1.0 - 0.85 * calm);
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, mix(b.a, a.a, clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0)),
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	// half frozen in the hands: it goes white and dull from within
