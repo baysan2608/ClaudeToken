@@ -66,9 +66,10 @@ func test_the_portrait_goes_in_to_the_face() -> void:
 	var rig := CameraRig.new()
 	st.add_child(rig)
 	rig.snap_to(p.pos, o.pos)
-	for shot in ["intro", "win"]:
+	for shot: String in ["intro", "win", "intro, reduced motion", "win, reduced motion"]:
+		rig.reduced_motion = shot.ends_with("reduced motion")
 		var end := 0.0
-		if shot == "intro":
+		if shot.begins_with("intro"):
 			rig.play_intro(o.pos, DuelMatch.INTRO_S, Vector3.ZERO, {"turn": 0.95, "eye": 1.75, "dist": 4.6}, fv.face_frame)
 			end = DuelMatch.INTRO_S * CameraRig.INTRO_CUT - 0.03
 		else:
@@ -76,11 +77,13 @@ func test_the_portrait_goes_in_to_the_face() -> void:
 			end = CameraRig.CLOSE_WIN_AT + CameraRig.CLOSE_S + 0.1
 		var last := Vector3.INF
 		var fastest := 0.0
+		var moves := 0
 		for k in int(end * 60.0):
 			st.run(1)
 			rig.update_rig(1.0 / 60.0, p.pos, o.pos, null)
 			if last.x != INF and k > 5:
 				fastest = maxf(fastest, last.distance_to(rig.view.origin))
+				moves += int(last.distance_to(rig.view.origin) > 0.001)
 			last = rig.view.origin
 		var eyes := fv.face_frame()
 		var at := rig.view.affine_inverse() * eyes.origin
@@ -91,6 +94,9 @@ func test_the_portrait_goes_in_to_the_face() -> void:
 		check(tall > 0.45 and tall < 0.60, "%s: head and shoulders fill the picture (%.2f)" % [shot, tall])
 		check(up > 0.2 and up < 0.5, "%s: the eyes on the upper third (%.2f)" % [shot, up])
 		check(absf(off) < deg_to_rad(45.0), "%s: at least three quarters of the face (%.0f deg)" % [shot, rad_to_deg(off)])
-		check(fastest < 0.14, "%s: no jump on the way in (%.2f m a frame)" % [shot, fastest])
+		if rig.reduced_motion:
+			check(moves == 1, "%s: one cut and nothing else (%d)" % [shot, moves])
+		else:
+			check(fastest < 0.14, "%s: no jump on the way in (%.2f m a frame)" % [shot, fastest])
 		rig.end_shot(0.0)
 	st.free()

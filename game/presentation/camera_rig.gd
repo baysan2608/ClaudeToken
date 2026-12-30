@@ -362,8 +362,6 @@ func punch(dt: float, start: bool = false, player_pos: Vector3 = Vector3.INF, ta
 ## then the last metre back into the follow view, over before `secs`. `light` is the direction the key
 ## light travels. Feed intro_clock() from the match so the shot and the match can never drift apart.
 func play_intro(rival_pos: Vector3, secs: float, light: Vector3 = Vector3.ZERO, portrait: Dictionary = {}, face: Callable = Callable()) -> void:
-	if reduced_motion:
-		return
 	_start_shot("intro", secs)
 	_shot_a = rival_pos
 	_look_at = portrait
@@ -437,8 +435,6 @@ func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 ## Result: the winner, full figure, left of the middle, from the loser's side of the fight and wherever
 ## the view is clear and lit. Held until end_shot().
 func play_win(winner_pos: Vector3, loser_pos: Vector3, light: Vector3 = Vector3.ZERO, words: bool = false, face: Callable = Callable()) -> void:
-	if reduced_motion:
-		return
 	_start_shot("win", 0.0)
 	_face = face
 	_words = words
@@ -1404,7 +1400,7 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			var cut := _shot_len * INTRO_CUT
 			if _shot_t < cut:
 				# Full figure from the lit side with room for the feet.
-				var d := float(_look_at.get("dist", 4.2)) * lerpf(1.03, 0.94, _shot_t / cut)
+				var d := float(_look_at.get("dist", 4.2)) * (0.98 if reduced_motion else lerpf(1.03, 0.94, _shot_t / cut))
 				_stage_portrait(_portrait_eye(_side * minf(float(_look_at.get("turn", 0.5)), INTRO_TURN), d, float(_look_at.get("eye", 1.3)), player_pos))
 				_come_close(dt, (_shot_t - (cut - CLOSE_HOLD - CLOSE_S)) / CLOSE_S)
 			else:
@@ -1414,9 +1410,11 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 				_stage(low, _shot_a + Vector3(0, 1.0, 0), SHOULDER_FOV)
 			if not _released:
 				_blend = 1.0 - clampf((_shot_t - cut) / maxf(_shot_len - 0.25 - cut, 0.1), 0.0, 1.0)
+				if reduced_motion and _shot_t >= cut:
+					_blend = 0.0           # three stills: the figure, the face, the view of the fight
 				_blend_to = _blend
 		"win":
-			_stage_portrait(_portrait_eye(_ko_turn, (4.7 if _words else 4.2) - minf(_shot_t * 0.08, 0.5), 1.15), WORDS_ROOM if _words else 0.0)
+			_stage_portrait(_portrait_eye(_ko_turn, (4.7 if _words else 4.2) - (0.0 if reduced_motion else minf(_shot_t * 0.08, 0.5)), 1.15), WORDS_ROOM if _words else 0.0)
 			_come_close(dt, (_shot_t - CLOSE_WIN_AT) / CLOSE_S)
 		"ko":
 			var want := _ko_eye(_ko_turn)
@@ -1463,6 +1461,12 @@ func _stage_portrait(eye: Vector3, up: float = 0.0) -> void:
 func _come_close(dt: float, k: float) -> void:
 	if not _face.is_valid():
 		return
+	if reduced_motion:               # a cut, to where the face is then, and the lens stands
+		if k <= 0.5:
+			return
+		if _face_pos.x != INF:
+			dt = 0.0
+		k = 1.0
 	var f: Transform3D = _face.call()
 	var yaw := atan2(f.basis.z.x, f.basis.z.z)
 	if _face_pos.x == INF:
