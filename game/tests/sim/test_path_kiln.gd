@@ -192,13 +192,15 @@ func test_rivals_find_their_way_in_the_yard() -> void:
 		check(stuck <= 3 and wet <= 12, "%s: never grinds along a wall, keeps its feet dry (%d, %d)" % [c[0], stuck, wet])
 
 
-## Neither side of the yard is worth more: the same rival against itself, starting north and south.
+## Neither side of the yard is worth much more: the same rival against itself, starting north and south. Of 240 duels the southern one, who also is
+## the one that moves first in a tick, won 58 %; ten duels, as here before, went 1 to 9 as well as 5 to 5.
 func test_neither_end_is_favoured() -> void:
+	var n := 60
 	var won := {"rival": 0, "player": 0, "draw": 0}
-	for s in 10:
+	for s in n:
 		won[DuelSim.run({"rival": "ember", "level": 1, "seed": s + 1, "foe": "ember", "foe_level": 1}).winner] += 1
 	note("ember north / south: %s" % won)
-	check(absi(won.rival - won.player) <= 6, "ten mirror duels do not all go one way (%s)" % won)
+	check(maxi(won.rival, won.player) <= n * 0.72, "sixty mirror duels do not go one way (%s)" % won)
 
 
 ## Every court has its lights, every light its colours, every duel a light that suits its court. The practice page reads the same lists.
