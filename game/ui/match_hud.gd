@@ -88,7 +88,7 @@ const SAY_NEXT_S := 1.3
 const WORDS_MM := 3.0
 const WORDS_FACE_MM := 8.0
 const WINNER_X := 0.302           # where CameraRig.play_win has the winner across the screen ...
-const WINNER_HALF := 0.13         # ... and half their width with the elbows out, in screen heights
+const WINNER_HALF := 0.21         # ... and half their width once it has come close, in screen heights
 
 
 ## A line of the story over the open court, alone on the screen (GameActivity.tell_opening). A touch takes it away.

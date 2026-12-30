@@ -105,7 +105,7 @@ GRIPS = {
     "guard_vane": OPEN,
     "guard_warden": [(0, OPEN, LOOSE_FIST)],
 }
-for _c in ("strafe_l", "strafe_r", "walk", "walk_back"):          # how each element walks (clips_ways.py)
+for _c in ("strafe_l", "strafe_r", "walk", "walk_back", "start", "stop", "cut", "turn_l", "turn_r"):          # how each element walks (clips_ways.py, clips_moves.py)
     GRIPS.update({f"{_c}_earth": OPEN, f"{_c}_water": SOFT, f"{_c}_fire": FIST, f"{_c}_air": OPEN})
 
 PACK = 4.5                                       # degrees that each finger pair leans towards the other in a fist

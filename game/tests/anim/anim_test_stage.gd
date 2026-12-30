@@ -105,7 +105,7 @@ func _measure(a: ActorState, fv: FighterView, own: PackedFloat32Array) -> void:
 			var d: float = (_last_q[key] as Quaternion).angle_to(q)
 			if d > max_pop:
 				max_pop = d
-				pop_what = "%s in %s (%s)" % [FighterAnimRig.SLOTS[s], fv._cur, rig.loco.dominant()]
+				pop_what = "%s in %s (%s%s)" % [FighterAnimRig.SLOTS[s], fv._cur, rig.loco.dominant(), "" if rig.loco.act < 0 else ", %s at %.2f s" % [LocomotionBlender.ACTS[rig.loco.act], rig.loco.act_t]]
 			if d - own[s] > max_added:
 				max_added = d - own[s]
 				added_what = "%s of %s in %s" % [FighterAnimRig.SLOTS[s], a.name if "name" in a else str(a.id), fv._cur]

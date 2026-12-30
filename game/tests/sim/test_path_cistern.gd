@@ -564,10 +564,21 @@ func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:
 	still.arena = _arena()
 	still.reduced_motion = true
 	still.snap_to(Vector3(0, 0, 8), Vector3(0, 0, -8))
-	still.play_intro(Vector3(0, 0, -8), 3.0)
 	still.play_ko(Vector3(0, 0, -8), Vector3(0, 0, 8))
-	still.play_win(Vector3(0, 0, 8), Vector3(0, 0, -8))
-	check(not still.in_shot(), "reduced motion: no staged moves")
+	check(not still.in_shot(), "reduced motion: no staged fall")
+	for shot in ["intro", "win"]:
+		if shot == "intro":
+			still.play_intro(Vector3(0, 0, -8), 3.0)
+		else:
+			still.play_win(Vector3(0, 0, 8), Vector3(0, 0, -8))
+		var moves := 0
+		still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
+		for k in 170:
+			var was := still.view
+			still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
+			moves += int(was.origin.distance_to(still.view.origin) > 0.05)
+		check(moves <= 1, "reduced motion, %s: stills and cuts, the lens does not travel (%d)" % [shot, moves])
+		still.end_shot(0.0)
 	still.orbit()
 	still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
 	var a0 := still._orbit_ang
