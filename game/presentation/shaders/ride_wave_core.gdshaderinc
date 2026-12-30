@@ -30,7 +30,7 @@ vec3 wave(float u, float v, out Way w, out vec4 s, out float back) {
 	float ax = abs(x);
 	float sg = x < 0.0 ? -1.0 : 1.0;
 	float in_bow = clamp((back + BOW) / BOW, 0.0, 1.0);
-	float aft = clamp(back / WAKE, 0.0, 1.0);
+	float aft = clamp(back / max(len, 0.3), 0.0, 1.0);
 	// what is rough about it stands on the floor while he passes: it travels backwards under him, a little slower than the floor
 	float m = ridden * 0.72 - back + seed * 7.0;
 	float big = lumps(vec2(m * 0.75, sg * 0.31 + seed));
@@ -62,7 +62,7 @@ vec3 wave(float u, float v, out Way w, out vec4 s, out float back) {
 	s.x = 0.012 + 0.34 * h * (0.45 + 0.55 * smoothstep(0.0, 0.4, ax));
 	s.y = 0.30 * at_crest * smoothstep(0.10, 0.30, h) + 0.55 * smoothstep(0.86, 1.0, ax) + 0.40 * smoothstep(0.35, 1.0, aft) + 0.35 * (1.0 - smoothstep(0.0, 0.25, in_bow)) + 0.35 * spill
 			+ 0.25 * at_crest * abs(w.turn) * step(0.0, w.turn * sg);
-	s.z = max(max(smoothstep(0.25, 1.0, aft) * 0.75, smoothstep(0.80, 1.0, ax) * 0.8), max(spill * 0.95, 1.0 - smoothstep(0.0, 0.10, in_bow)));
+	s.z = max(max(smoothstep(0.30, 0.97, aft) * 1.25, smoothstep(0.80, 1.0, ax) * 0.8), max(spill * 0.95, 1.0 - smoothstep(0.0, 0.10, in_bow)));
 	s.w = h;
 	return p;
 }
@@ -102,7 +102,7 @@ void fragment() {
 	float rim = 1.0 - smoothstep(0.0, 0.26, left);
 	vec3 along = normalize(v_along - n0 * dot(v_along, n0) + vec3(1e-5));
 	vec3 across = cross(n0, along);
-	vec2 sl = (a.gr - 0.5) * 1.5 + (b.gr - 0.5) * 1.0;
+	vec2 sl = (a.gr - 0.5) * 1.3 + (b.gr - 0.5) * 0.7;
 	vec3 n = normalize(n0 + along * sl.x + across * sl.y);
 	float foam = clamp(v_s.y + 0.35 * rim, 0.0, 1.0);
 	float froth = mix(b.a, a.a, clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0));

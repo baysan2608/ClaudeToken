@@ -1231,6 +1231,8 @@ func _ride_starts(a: int, element: int, dir: Vector3) -> void:
 		return
 	_rides[a] = n
 	n.begin(element, ac.pos, dir, world.arena, _fields().ground_at(ac.pos))
+	n._sunlit = _in_sun(ac.pos)
+	n.sun(n._sunlit)
 	if world.arena.in_pool(ac.pos.x, ac.pos.z):
 		WorldForce.push(ac.pos, 0.0, 0.3, 4.0)
 
@@ -1265,11 +1267,17 @@ func _update_rides(dt: float) -> void:
 			continue
 		var at := fv.global_position if fv != null else ac.pos
 		n.move(at, ac.action.data.dir, Vector2(ac.vel.x, ac.vel.z).length(), dt)
+		if (world.tick + a) % 4 == 0:
+			n.sun(_in_sun(ac.pos))
 		if n.element == Sim.Element.FIRE and fv != null:
 			n.limbs(_rear_sole(fv, at, ac.action.data.dir), fv.hand_position(false), fv.hand_position(true), dt)
 		if n.element != Sim.Element.EARTH and world.arena.in_pool(ac.pos.x, ac.pos.z) and world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
 			_wakes[a] = world.tick
 			WorldForce.push(ac.pos, 0.0, 0.32, 3.5)
+
+
+func _in_sun(p: Vector3) -> float:
+	return views._place.in_sun(p + Vector3(0.0, 0.25, 0.0)) if views._place != null else 1.0
 
 
 ## The foot that is further back on his way.

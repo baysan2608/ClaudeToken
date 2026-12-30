@@ -15,6 +15,7 @@ uniform float seed = 0.0;
 uniform vec3 dust = vec3(0.47, 0.40, 0.31);
 uniform vec3 sun_dir = vec3(0.62, 0.62, 0.48);
 uniform vec3 sun_color = vec3(1.6, 1.38, 1.12);
+uniform float sunlit = 1.0;             // 0 in the shadow of a wall
 uniform vec3 sky_color = vec3(0.34, 0.38, 0.44);
 
 varying vec2 v_uv;
@@ -48,6 +49,6 @@ void fragment() {
 	float d = smoothstep(0.15, 0.95, arm * 0.75 + t * 0.55 + grain * 0.35 - 0.25);
 	float nv = abs(dot(normalize(v_n), normalize(VIEW)));
 	float al = d * smoothstep(0.12, 0.85, nv) * smoothstep(0.0, 0.10, v_uv.y) * (1.0 - smoothstep(0.45, 1.0, v_uv.y + 0.25 * (0.5 - arm)));
-	ALBEDO = dust * (sun_color * 0.62 * v_lit * (0.65 + 0.5 * t) + sky_color * 0.9);
-	ALPHA = clamp(al * dense * 1.15, 0.0, 0.92);
+	ALBEDO = dust * (sun_color * sunlit * 0.62 * v_lit * (0.30 + 0.95 * t) + sky_color * (0.45 + 0.6 * t));
+	ALPHA = clamp(al * dense * 1.6, 0.0, 0.94);
 }

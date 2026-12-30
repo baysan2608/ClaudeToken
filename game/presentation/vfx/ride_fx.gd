@@ -9,6 +9,7 @@ extends VfxEffect
 ##   begin(element, at, dir, map, ground)   the ride starts (`ground`: VfxFields.Ground, what lies on the floor there)
 ##   move(at, dir, speed, dt)               every drawn frame, where he is in this picture
 ##   limbs(rear, left, right, dt)           Fire: his rear sole and his palms
+##   sun(k)                                 whether he rides in the sun
 ##   end()                                  he is off it: the wave falls and runs out, the jets go out, the whirl opens; the track stays, then goes
 ##   hurry()                                its place is needed: the track goes at once
 ##
@@ -52,10 +53,13 @@ var _from := PackedVector4Array()
 var _mid := PackedVector4Array()
 var _to := PackedVector4Array()
 var _spin := 0.0
+var _sunlit := 1.0
 
-var _track: MeshInstance3D
+var _track: MeshInstance3D           # the one of this ride, of:
+var _tracks: Array[MeshInstance3D] = []
 var _body: Array[MeshInstance3D] = [null, null, null, null]      # what stands, by element (Earth: nothing)
 var _track_mat: ShaderMaterial
+var _floors: Array[ShaderMaterial] = []      # furrow, flat
 var _mats: Array[ShaderMaterial] = [null, null, null, null]
 var _light: VfxLight
 
@@ -67,12 +71,15 @@ func _init() -> void:
 	_from.resize(3)
 	_mid.resize(3)
 	_to.resize(3)
-	_track_mat = VfxMaterials.make("ride_track")
-	_track_mat.set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
-	_track_mat.set_shader_parameter("tear_tex", VfxTextures.tex("water_tear"))
-	_track_mat.render_priority = -19          # over the marks of the fields, under everything that stands
-	_track = _add("Track", tubes(1, 160, 18), _track_mat)
-	_track.layers = VfxLight.FIELD_LAYER       # (as the marks: sun and sky only)
+	for nm: String in ["ride_furrow", "ride_track"]:
+		_track_mat = VfxMaterials.make(nm)
+		_track_mat.set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
+		_track_mat.set_shader_parameter("tear_tex", VfxTextures.tex("water_tear"))
+		_track_mat.render_priority = -19          # over the marks of the fields, under everything that stands
+		_floors.append(_track_mat)
+		_track = _add("Furrow" if _tracks.is_empty() else "Track", tubes(1, 160, 18), _track_mat)
+		_track.layers = VfxLight.FIELD_LAYER       # (as the marks: sun and sky only)
+		_tracks.append(_track)
 	var wave := VfxMaterials.make_water("ride_wave")
 	wave.set_shader_parameter("tear_tex", VfxTextures.tex("water_tear"))
 	var jet := VfxMaterials.make("ride_jet")
@@ -146,6 +153,8 @@ func reset() -> void:
 	_ridden = 0.0
 	_owed = 0.0
 	_light.off()
+	for t in _tracks:
+		t.visible = false
 	for b in _body:
 		if b != null:
 			b.visible = false
@@ -175,6 +184,9 @@ func begin(el: int, at: Vector3, dir: Vector3, arena: ArenaMap = null, ground: i
 	var f := fields()
 	var seed_ := f.rng.randf()
 	_spin = f.rng.randf() * TAU
+	_track_mat = _floors[mini(el, 1)]
+	_track = _tracks[mini(el, 1)]
+	_track.visible = true
 	var m := _track_mat
 	m.set_shader_parameter("kind", el)
 	m.set_shader_parameter("half_wide", WIDE[el])
@@ -220,6 +232,13 @@ func move(at: Vector3, dir: Vector3, speed: float, dt: float) -> void:
 	if dt > 0.0:
 		_shed(dt)
 	_push()
+
+
+## 1: he rides in the sun, 0: in the shade of a wall. Asked for now and then, eased here.
+func sun(k: float) -> void:
+	_sunlit = lerpf(_sunlit, k, 0.35)
+	if element == Sim.Element.WATER or element == Sim.Element.AIR:
+		_mats[element].set_shader_parameter("sunlit", _sunlit)
 
 
 func limbs(rear: Vector3, left: Vector3, right: Vector3, dt: float) -> void:
@@ -385,8 +404,8 @@ func _push_body(k: float = 0.0) -> void:
 		Sim.Element.AIR:
 			m.set_shader_parameter("at", _at + _dir * 0.10)
 			m.set_shader_parameter("lean", -_dir * 0.22)
-			m.set_shader_parameter("radius", 0.62 * (0.5 + 0.5 * on) * (1.0 + 1.1 * k))
-			m.set_shader_parameter("high", 0.44 * (0.4 + 0.6 * on) * (1.0 - 0.45 * k))
+			m.set_shader_parameter("radius", 0.68 * (0.5 + 0.5 * on) * (1.0 + 1.1 * k))
+			m.set_shader_parameter("high", 0.52 * (0.4 + 0.6 * on) * (1.0 - 0.45 * k))
 			m.set_shader_parameter("turned", _spin + _now * 15.0)
 			m.set_shader_parameter("dense", on * (1.0 - k))
 	_body[element].custom_aabb = AABB(_at - Vector3(3.6, 0.6, 3.6), Vector3(7.2, 2.4, 7.2))
@@ -403,7 +422,9 @@ func warm(at: Vector3) -> void:
 		_push_body()
 		_body[el].visible = true
 	element = Sim.Element.WATER
-	_track_mat.set_shader_parameter("ridden", 0.05)
+	for t in _tracks:
+		t.visible = true
+		t.custom_aabb = AABB(at - Vector3.ONE, Vector3.ONE * 2.0)
 
 
 # ---------------------------------------------------------------- what flies off it
@@ -452,9 +473,9 @@ func _shed(dt: float) -> void:
 				if r < 0.55:
 					f.chip(VfxFields.CLOD if r < 0.3 else VfxFields.STONE, at, side * (s * f.rng.randf_range(0.8, 2.4)) + go * 0.35 + Vector3(0.0, f.rng.randf_range(1.0, 2.6), 0.0), 0.018 + 0.040 * f.rng.randf() * f.rng.randf(), 1.0,
 						VfxFields.ROCK_TINT * f.rng.randf_range(0.8, 1.3), _at.y)
-				if r > 0.35:
-					f.puff(VfxFields.DUST, at - _dir * 0.5, side * (s * f.rng.randf_range(0.5, 1.1)) + go * 0.12 + Vector3(0.0, 0.25, 0.0), 0.12, 0.34 + 0.16 * f.rng.randf(), 0.8 + 0.5 * f.rng.randf(), f.dust_of(_ground),
-						0.42 if _ground != VfxFields.Ground.WET else 0.16, 2.6, 0.08, _at.y, f.rng.randf_range(-0.6, 0.6))
+				if r > 0.5:
+					f.puff(VfxFields.DUST, at - _dir * 0.5, side * (s * f.rng.randf_range(0.5, 1.1)) + go * 0.12 + Vector3(0.0, 0.25, 0.0), 0.14, 0.42 + 0.20 * f.rng.randf(), 0.8 + 0.5 * f.rng.randf(), f.dust_of(_ground),
+						0.26 if _ground != VfxFields.Ground.WET else 0.12, 2.6, 0.08, _at.y, f.rng.randf_range(-0.6, 0.6))
 			Sim.Element.WATER:
 				for i in 2:
 					var out := 0.46 + 0.20 * f.rng.randf()
