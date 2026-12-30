@@ -77,6 +77,8 @@ def paint_skin(part, V, Q, N, C, at):
         red = np.maximum(red, 0.85 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
         red = np.maximum(red, 0.95 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
         red = np.maximum(red, 0.25 * gauss((x - 0.032, 0.017), (z - 1.634, 0.012), (y - 0.085, 0.02)))         # lids
+        hole = gauss((x - 0.0058, 0.0030), (z - 1.5868, 0.0020), (y - 0.0965, 0.0060))                          # nostrils: dark, and red before they are dark
+        rgb = mix(rgb, rgb * (0.30, 0.17, 0.14), 0.85 * hole)
         # lips
         up = interp(x, [0, 0.0065, 0.015, 0.0245, 0.028], [1.5735, 1.5752, 1.5728, 1.5668, 1.5650])
         lo = interp(x, [0, 0.010, 0.020, 0.0265, 0.028], [1.5535, 1.5545, 1.5595, 1.5640, 1.5650])
