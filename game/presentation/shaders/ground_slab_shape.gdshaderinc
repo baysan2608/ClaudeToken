@@ -4,11 +4,12 @@
 //   COLOR = angle (rad), hinge: direction outwards (rad) and its distance from the world's origin along it (m), floor y
 //   INSTANCE_CUSTOM = hole, lean along the hinge (m per m), gap at the hinge (m), hop (0..1)
 //   VERTEX.xy = corner, ring (0 face, 1 its worn edge, 2 below)    UV = side, part (0 face, 1 edge, 2 side, 3 underside)
-uniform vec4 pit_now[6];             // of the hole: share of the angle, m thrown up, 0 = gone
+uniform vec4 pit_now[7];             // of the hole: share of the angle, m thrown up, 0 = gone; the last: of what a sliding wall pushes before it
 varying vec2 v_rest;                 // where on the floor it came from
 varying float v_face;                // 1 on the face that was walked on
 varying float v_deep;                // m under that face
 varying vec3 v_wn;
+varying flat float v_bow;             // 1: it stands before a sliding wall, freshly broken
 
 vec2 slab_corner(mat4 m, int i) {
 	i = i > 5 ? i - 6 : i;
@@ -22,6 +23,7 @@ vec2 slab_corner(mat4 m, int i) {
 
 void vertex() {
 	vec4 st = pit_now[int(INSTANCE_CUSTOM.x + 0.5)];
+	v_bow = step(5.5, INSTANCE_CUSTOM.x);
 	int c = int(VERTEX.x + 0.5);
 	vec2 at = slab_corner(MODEL_MATRIX, c);
 	vec2 mid = (slab_corner(MODEL_MATRIX, 0) + slab_corner(MODEL_MATRIX, 2) + slab_corner(MODEL_MATRIX, 4)) / 3.0;

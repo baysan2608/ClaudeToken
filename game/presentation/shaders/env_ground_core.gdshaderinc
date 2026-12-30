@@ -30,6 +30,7 @@ uniform float tile_m = 4.0;
 uniform float map_half = 17.0;                       // the baked maps cover +-this many metres
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 mean_color = vec3(0.40, 0.37, 0.32);    // average of color_tex (linear)
+uniform vec3 cut_tint = vec3(1.0);                   // ... where it is freshly broken: the flagstones of the yard are greyer than the mean of slabs and bricks
 uniform float calm : hint_range(0.0, 1.0) = 0.62;    // how far joints and stone tones fade out at range
 uniform vec2 calm_span = vec2(4.0, 14.0);           // metres from the camera over which they do
 uniform float lift = 1.0;                            // brightens the paving beyond arm's length (dark weather: fighters stay the darkest shapes)
@@ -46,6 +47,15 @@ uniform float wall_dist = 16.0;
 // Moonlight that fades out towards the walls it comes over, instead of the hard line their cast shadow would draw across firelight. xy: how many
 // metres the light rises per metre from the north and from the east wall; zw: heights over which the wall lets go. z = 0: a cast shadow does it.
 uniform vec4 soft_wall = vec4(0.0);
+
+// Strips scraped by a wall that was pushed over the paving (GroundBreak.score): x, z it began, its way | m long, half its width, how fresh 0..1, seed.
+uniform vec4 score_at[4];
+uniform vec4 score_how[4];
+uniform int scores = 0;
+#ifndef ENV_SLAB
+global uniform mat4 push_how;                        // zw: blows that run out through the ground (env_push.gdshaderinc)
+global uniform float push_clock;
+#endif
 
 varying vec3 v_world;
 varying mediump vec4 v_fog;
@@ -94,7 +104,7 @@ vec3 ground_cut(vec2 at, float y, float fine) {
 	mediump vec3 earth = mix(vec3(0.052, 0.043, 0.035), vec3(0.172, 0.150, 0.120), under) * (0.50 + 0.60 * lumps + 0.50 * grit);
 	earth = mix(earth, mean_color * (0.24 + 0.36 * grit), pebble * mix(0.60, 0.25, under));
 	mediump float chip = smoothstep(0.42, 0.58, mix(0.5, ground_grain(q * 31.0 + 9.0), fine));       // fresh stone, darker where it broke deeper
-	mediump vec3 stone = mean_color * (0.40 + 0.22 * lumps + 0.26 * grit + 0.20 * chip) * (0.78 + 0.22 * smoothstep(-SLAB, -SLAB * 0.4, y));
+	mediump vec3 stone = mean_color * cut_tint * (0.40 + 0.22 * lumps + 0.26 * grit + 0.20 * chip) * (0.78 + 0.22 * smoothstep(-SLAB, -SLAB * 0.4, y));
 	return mix(earth, stone, smoothstep(-SLAB - 0.003, -SLAB + 0.003, y));
 }
 
@@ -106,7 +116,7 @@ void fragment() {
 	mediump vec3 cut_n = normalize(v_wn);
 	if (hole > 0.0) cut_n = normalize(cut_n + 0.55 * vec3(ground_grain((p + v_deep) * 37.0) - 0.5, ground_grain((p - v_deep) * 41.0 + 3.0) - 0.5, ground_grain((p + v_deep) * 43.0 + 7.0) - 0.5));
 	mediump float cut_occ = mix(0.72, 1.0, smoothstep(-0.02, 0.10, v_world.y));      // a crack between two slabs is a gap with sand in it, not a black line
-	cut_a *= mix(1.0, 1.0 + 0.45 * hole, smoothstep(5.0, 10.0, length(VERTEX)));      // from across the court the fresh edge and the dark bowl are all there is to see
+	cut_a *= mix(1.0, 1.0 + (0.45 + 0.75 * v_bow) * hole, smoothstep(5.0, 10.0, length(VERTEX)));      // from across the court the fresh edge and the dark bowl are all there is to see
 	mediump float cut_key = 1.0;
 #else
 	vec2 p = v_world.xz;
@@ -115,14 +125,21 @@ void fragment() {
 	vec3 cut_n = vec3(0.0, 1.0, 0.0);
 	float cut_occ = 1.0;
 	float cut_key = 1.0;
+	mediump float cut_sky = 0.0;      // in the shade: how bright it is at least, beside the paving it lies in
 	for (int i = 0; i < pits; i++) {
 		vec2 far = p - pit_at[i].xy;
 		if (pit_at[i].w > 0.004 && dot(far, far) < pit_way[i].w && abs(v_world.y) < 0.05) {
 			vec3 hit = vec3(0.0);     // x, depth, z
 			if (pit_look(i, p, normalize(v_world - INV_VIEW_MATRIX[3].xyz), hit, cut_n, cut_occ, cut_key)) {
 				hole = smoothstep(0.0, 0.35, pit_at[i].w);
-				cut_occ *= mix(1.0, mix(1.0, 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(3.5, 7.5, length(VERTEX)));
+				cut_occ *= mix(1.0, mix(1.0, pit_dig[i] < 0.2 ? 0.80 : 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(3.5, 7.5, length(VERTEX)));
 				cut_a = ground_cut(hit.xz, hit.y, 1.0 - smoothstep(3.0, 9.0, length(VERTEX)));
+				if (pit_way[i].z > 0.0) {      // long ones, of a wall: earth turned up under open sky, not the dark of a hole
+					bool ploughed = pit_dig[i] < 0.2;
+					cut_sky = (ploughed ? 0.50 : 0.42) * mix(0.55, 1.25, smoothstep(0.15, 0.90, cut_occ)) * (0.72 + 0.40 * cut_n.z * sign(sun_dir.z) + 0.30 * cut_n.x);
+					cut_a *= mix(1.0, ploughed ? 2.1 : 1.6, smoothstep(0.02, 0.08, -hit.y));
+					cut_occ = mix(cut_occ, 1.0, ploughed ? 0.6 : 0.35);
+				}
 				break;
 			}
 		}
@@ -243,6 +260,41 @@ void fragment() {
 #endif
 	occ = mix(occ, mix(1.0, c.a, 0.15), set);
 
+	mediump vec3 powder = mix(mean_color, vec3(dot(mean_color, vec3(0.33))), 0.45) * mix(1.22, 0.75, wetness);      // stone ground to dust
+	for (int i = 0; i < scores; i++) {
+		vec2 off = p - score_at[i].xy;
+		float along = dot(off, score_at[i].zw);
+		float across = off.y * score_at[i].z - off.x * score_at[i].w;
+		float inside = score_how[i].y - abs(across);
+		if (inside > -0.10 && along > -0.40 && along < score_how[i].x + 0.25) {
+			float seed = score_how[i].w;
+			float ragged = 0.13 * (ground_grain(vec2(along * 2.7 + seed, sign(across) * 9.0 + 20.0)) - 0.5) + 0.05 * (ground_grain(vec2(along * 13.0, seed + across * 3.0)) - 0.5);
+			mediump float on = smoothstep(0.0, 0.05, inside + ragged) * smoothstep(-0.32, -0.16, along + ragged) * (1.0 - smoothstep(0.0, 0.14, along + ragged * 2.0 - score_how[i].x));
+			mediump float broad = ground_grain(vec2(across * 15.0 + seed + 40.0, along * 0.8));
+			mediump float fine = ground_grain(vec2(across * 47.0 + seed + 90.0, along * 2.1));
+			mediump float line = smoothstep(0.30, 0.72, 0.6 * broad + 0.4 * fine);
+			mediump float lies = on * score_how[i].z * (0.16 + 0.27 * line + 0.26 * (1.0 - smoothstep(0.04, 0.34, inside)));      // most of it is left along both edges
+			a = mix(a * (1.0 - 0.45 * on * score_how[i].z * smoothstep(0.70, 0.86, broad)), powder * (0.80 + 0.40 * fine), lies);
+			occ = mix(occ, 1.0, lies);
+		}
+	}
+#ifndef ENV_SLAB
+	for (int i = 0; i < 4; i += 2) {      // a blow runs out: as it passes, the joints gape for a moment and breathe out dust, the stones jump in their beds
+		float power = push_how[i + 1].w;
+		if (power > 0.0) {
+			float r = distance(p, push_how[i].zw);
+			float since = push_clock - push_how[i + 1].z - r / 18.0;
+			if (since > 0.0 && r < 4.0) {
+				mediump float felt = power * (1.0 - smoothstep(2.8, 4.0, r));
+				mediump float joint = (1.0 - smoothstep(0.55, 1.0, c.a)) * (1.0 - set);
+				a *= 1.0 - felt * (0.60 * joint + 0.27) * exp(-since * 24.0);
+				a = mix(a, powder * 1.3, felt * joint * 0.95 * smoothstep(0.02, 0.07, since) * exp(-since * 4.0));
+				occ = mix(occ, 1.0, felt * joint * smoothstep(0.02, 0.07, since) * exp(-since * 4.0));
+			}
+		}
+	}
+#endif
+
 	v_key = 1.0;
 	if (soft_wall.z > 0.0) {
 		mediump vec2 rise = smoothstep(soft_wall.zz, soft_wall.ww, vec2(wall_dist + p.y, wall_dist - p.x) * soft_wall.xy);
@@ -274,7 +326,24 @@ void fragment() {
 #endif
 	mediump vec3 amb = env_ambient(n);
 	mediump float ao = occ * (0.25 + 0.75 * lm.r);
-	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
+	mediump float sun_ao = ao;
+#ifndef ENV_SLAB
+	if (cut_sky > 0.0) {      // the sky and the bright stone round it reach into what is long and shallow
+		mediump float dull = dot(a, vec3(0.33)) * occ;
+		mediump float least = cut_sky * dot(mean_color, vec3(0.33)) * (0.70 + 0.60 * ground_grain(p * 9.0)) * mix(1.0, 0.60, wetness);
+		dull = max(dull, 0.004);
+		mediump float more = mix(1.0, 1.0 + least * least / ((dull + least) * dull), hole);
+		occ *= more;
+		ao *= more;
+	}
+#else
+	{	// before a sliding wall it all lies in the wall's own shadow: fresh edges and the dust on them are what tells the pieces apart
+		mediump float out_of = 1.0 + v_bow * (0.30 + 0.80 * hole + 0.35 * smoothstep(0.02, 0.16, v_world.y));
+		occ *= out_of;
+		ao *= out_of;
+	}
+#endif
+	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g * env_fires(p) + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
 #if ENV_TIER == 2
 	{	// the sky in polished metal
 		mediump float fv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -304,6 +373,6 @@ void fragment() {
 		e = e * (1.0 - f) + (mix(wet_sky * 0.22, above, smoothstep(2.6, 5.2, hy)) + v_lamp * glow * 2.6) * f;
 	}
 #endif
-	ALBEDO = a * mix(1.0, ao, 0.22) * v_fog.a;
+	ALBEDO = a * mix(1.0, sun_ao, 0.22) * v_fog.a;
 	EMISSION = e * v_fog.a + v_fog.rgb;
 }

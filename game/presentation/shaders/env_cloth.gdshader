@@ -39,6 +39,7 @@ void vertex() {
 	float against = dot(thrown.xyz, NORMAL);
 	push += abs(against) * (0.35 + 0.65 * f) * 1.45 + thrown.w * sin(push_clock * 15.0 + w.y * 4.0 + ph * 2.0) * 0.045;
 	lean += (thrown.xyz - NORMAL * against) * 0.45;
+	push += env_shaken(w) * f * 0.03;            // a blow in the ground goes up its pole
 	push = 0.5 * (push - BACK + sqrt((push + BACK) * (push + BACK) + 0.0009)) + 0.5 * (BACK - sqrt(BACK * BACK + 0.0009));
 	VERTEX += NORMAL * push + (lean - NORMAL * into);
 	VERTEX.y += abs(against) * f * 0.25;

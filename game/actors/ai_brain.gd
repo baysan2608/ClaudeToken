@@ -37,6 +37,12 @@ const DOUSE_ROOM := 4.0                    # m to the foe, or they are upon one 
 const DOUSE_AGAIN := 4.0                   # s after the last one before hands in a fire are worth another
 const LADEN_BACK := 2.2                    # m behind a loose stone from which a cyclone takes it along (Gale) ...
 const LADEN_STEPS := 4.0                   # ... and how far they would walk to get there
+const ICE_AGAIN := Vector2(4.5, 8.0)       # s between two lances they throw because the foe is at the water (the feet are safe for 5 s anyway) ...
+const ICE_THINK := 4.0                     # ... and until they think of it again when they have let it go
+const CROSS_AGAIN := 15.0                  # s between two walks over the ice
+const BRIDGE_S := 6.0                      # s they try to get the water between the foe and them for one
+const SHOW_WITHIN := 14.0                  # s of the round in which whoever has it to show looks for a chance
+const SHOW_WALK := 13.0                    # m they go for that
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -95,6 +101,17 @@ var _ride_t := -1e9        # last ride, or the last time one was thought of
 var _ride_to := Vector3.ZERO       # where it goes; ZERO: at the foe
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
 var _spent := ""           # play in progress: its tempo and opening start when it really ends
+var _at_water := INF       # since when the foe has been in or beside water ...
+var _left_water := 0.0     # ... when they were seen there last
+var _freezes := false      # the lance is the thing for that: decided once a stay
+var _ice_from := 0.0       # no lance for that reason before this
+var _crossing := false     # the errand goes over the ice (AiPlays.crossing)
+var _shore := Vector3(INF, 0, 0)
+var _shore_t := 0.0
+var _lies_t := 0.0
+var _facing_water := false # the foe is across the water from me now
+var _cross_from := 0.0     # no other one before this
+var _show := 0             # the ice to be shown in the first exchange: 2 still to do, 1 the water is on its way to their feet, 0 done
 var _on_wet := INF         # since when the foe has been standing in something that carries a current
 var _dash_id := 0          # the foe's last dash at me, and when I will have understood it
 var _dash_at := INF
@@ -188,6 +205,14 @@ func begin_round() -> void:
 	_dashed = false
 	_dash_at = INF
 	_on_wet = INF
+	_at_water = INF
+	_freezes = false
+	_ice_from = _t
+	_crossing = false
+	_cross_from = _t
+	_shore_t = _t
+	_lies_t = _t
+	_show = 2 if cfg.get("shows", false) else 0
 	_catching = false
 	_mine = -1
 	_phrase = 1
@@ -1222,11 +1247,15 @@ func _fight(foe: ActorState) -> void:
 		return
 	if errand.x != INF:
 		# On the way to a stone or to the water: no second thoughts until there, unless somebody else has taken it.
+		if plan == "bridge" and shore_for(foe).x != INF and not _facing_water:
+			errand = _shore          # the shore opposite them is another one when they walk
+			return
 		var eb := w.get_body(errand_body) if errand_body >= 0 else null
-		if errand_body < 0 or (eb != null and eb.controller < 0 and eb.attack_id == 0):
+		if errand_body < 0 and plan != "bridge" or (eb != null and eb.controller < 0 and eb.attack_id == 0):
 			return
 		errand = Vector3(INF, 0, 0)
-		plan = ""
+		if plan != "bridge" or not _facing_water:
+			plan = ""
 	# Nobody swings at a rising or falling fighter: it is wasted and unfair.
 	if foe.stun_kind == "knockdown" or foe.stun_kind == "getup":
 		_next_attack = maxf(_next_attack, _t + 0.35)
@@ -1237,15 +1266,33 @@ func _fight(foe: ActorState) -> void:
 	_look_for_punish(foe, dist)
 	if _tend_fires(foe, dist):
 		return
-	if plan == "" or not AiPlays.usable(self, plan, foe) or _plan_t > lerpf(2.2, 4.5, float(cfg.patience)):
+	if plan == "" or not AiPlays.usable(self, plan, foe) or _plan_t > (BRIDGE_S if plan == "bridge" else lerpf(2.2, 4.5, float(cfg.patience))):
 		_pick_plan(foe, dist)
 		if plan == "":
 			debug_state = "breathe"
 			return
-	if _storm_can_find(foe, dist):
+	if _ice_can_take(foe, dist):
+		if plan != "lance":
+			_count("at_water")
+		plan = "lance"
+		if AiPlays.wades(self, foe) and _t >= _open_until:
+			_next_attack = minf(_next_attack, _t)       # now, while they stand in it: as with the bolt
+	elif _cross_what_lies(foe, dist):
+		return
+	elif _storm_can_find(foe, dist):
 		plan = "bolt"
 		_next_attack = minf(_next_attack, _t)
 	debug_state = "plan " + plan
+	if plan == "bridge":
+		# The way there is made while the last blow is still being rested from; once the water lies between us, it is time.
+		if shore_for(foe).x == INF:
+			plan = ""
+			return
+		if not _facing_water:
+			errand = _shore
+			_errand_t = me.pos.distance_to(errand) / 3.0 + 0.5
+			return
+		_next_attack = minf(_next_attack, _t + 0.2)
 	if _t >= _empty_at:
 		_empty_at = INF
 		_next_attack = minf(_next_attack, _t)
@@ -1277,6 +1324,7 @@ func _fight(foe: ActorState) -> void:
 func _commit(id: String, foe: ActorState, dist: float) -> void:
 	errand = Vector3(INF, 0, 0)
 	errand_body = -1
+	_crossing = false
 	if id != plan:
 		_errands = 0                 # a follow-up of its own, not another walk for the plan
 	if not AiPlays.start(self, id, foe):
@@ -1294,12 +1342,18 @@ func _commit(id: String, foe: ActorState, dist: float) -> void:
 	_errands = 0
 	debug_state = id
 	_count(id)
+	if _show == 2 and id == "stream":
+		_show = 1
 	_charging = _run_in and _hold in ["ready", "attack"] and AiPlays.QUICK.has(id)
 	_run_in = false
 	if _charging:
 		_count("run_strike")
 	last_play = id
 	plan = ""
+	if id == "lance" and _freezes:
+		_freezes = false
+		_at_water = INF
+		_ice_from = _t + rng.randf_range(ICE_AGAIN.x, ICE_AGAIN.y)
 	_spent = id
 	_next_attack = _t + 0.3
 
@@ -1311,6 +1365,22 @@ func _after_play(foe: ActorState, dist: float) -> void:
 	_spent = ""
 	if _chain != "":
 		return
+	if id == "bridge":
+		_press_on = false
+		_lies_t = _t
+		_phrase = 1
+		_next_attack = _t + float(cfg.tempo) * rng.randf_range(0.7, 1.25)
+		_cross_what_lies(foe, dist)
+		return
+	if _show == 1 and id == "stream":
+		_show = 2                        # it missed, or they stepped out: once more, another way
+		if AiPlays.at_water(self, foe) and AiPlays.usable(self, "lance", foe):
+			_count("show")
+			_show = 0
+			_phrase += 1
+			_chain = "lance"             # the water they stand in now
+			_chain_at = _t + 0.15
+			return
 	# A wall is raised to throw from: what follows it is the point.
 	var go := _press_on
 	_press_on = false
@@ -1329,6 +1399,64 @@ func _after_play(foe: ActorState, dist: float) -> void:
 	if bool(AiPlays.DEFS[id].get("heavy", false)) or landed:
 		_open_until = _t + float(cfg.openings) * rng.randf_range(0.8, 1.2)
 		_next_attack = maxf(_next_attack, _open_until + 0.05)
+
+
+## The foe is in the water, or a step from it, and has been long enough for me to notice: of what I could do now, the lance. Decided once
+## a stay, and not again soon after one.
+func _ice_can_take(foe: ActorState, dist: float) -> bool:
+	var fond := float(cfg.get("ice", 0.0))
+	if fond <= 0.0 or not cfg.plays.has("lance") or plan == "bolt":
+		return false                 # whoever has set their mind on lightning stays with it: it is as good there, and seldom
+	if not AiPlays.at_water(self, foe):
+		if _t - _left_water > 1.0:
+			_at_water = INF
+		return false
+	_left_water = _t
+	if _t < _ice_from:
+		return false
+	if _at_water == INF:
+		_at_water = _t
+		_freezes = rng.randf() < fond
+	if not _freezes:
+		if _t - _at_water > ICE_THINK:
+			_at_water = INF
+		return false
+	var r: Array = AiPlays.DEFS.lance.range
+	return _t - _at_water >= float(cfg.reaction) and dist >= float(r[0]) and dist <= float(r[1]) and AiPlays.usable(self, "lance", foe) \
+		and w.los(me.chest(), foe.chest())
+
+
+func may_cross() -> bool:
+	return _t >= _cross_from
+
+
+## AiPlays.shore, looked for twice a second: where I would stand to have the water between us; where I am when it is so already.
+func shore_for(foe: ActorState) -> Vector3:
+	if _t >= _shore_t:
+		_shore_t = _t + 0.5
+		_facing_water = not AiPlays.crossing(self, foe).is_empty()
+		_shore = me.pos if _facing_water else AiPlays.shore(self, foe, AiPlays.WALK if _show == 0 else SHOW_WALK)
+	return _shore
+
+
+## Ice lies over the water beside me and leads where I would rather be: over it, instead of round the pool.
+func _cross_what_lies(foe: ActorState, dist: float) -> bool:
+	if not cfg.plays.has("bridge") or not may_cross() or w.arena.sheets.is_empty() or _t < _lies_t:
+		return false
+	_lies_t = _t + 0.25
+	var over := AiPlays.crossing(self, foe, true)
+	if over.is_empty():
+		return false
+	plan = ""
+	errand = over.to
+	errand_body = -1
+	_errand_t = me.pos.distance_to(errand) / 3.0 + 0.5
+	_crossing = true
+	if IceFloor.flat(errand, foe.pos) < dist:
+		_next_attack = _t + 0.3          # she comes over it to strike: the lance was only the way there
+	_cross_from = _t + CROSS_AGAIN
+	_count("cross")
+	return true
 
 
 ## Whoever has the bolt waits for this: they stand in what carries a current, and I don't. Seen after the
@@ -1358,6 +1486,17 @@ func _pick_plan(foe: ActorState, dist: float) -> void:
 			if float(AiPlays.DEFS[id].focus) > 0.4 * me.focus:
 				opts[id] *= 0.25
 	plan = _weighted(opts)
+	if _show == 2:
+		for s in w.arena.sheets:
+			if s.by == me.id:
+				_show = 0            # seen
+		if _t > _started + SHOW_WITHIN:
+			_show = 0
+	if _show == 2:
+		for id: String in ["bridge", "stream"]:       # over the pool where the water lies right for it, else water at their feet and what comes of that
+			if cfg.plays.has(id) and AiPlays.usable(self, id, foe):
+				plan = id
+				break
 	_to_send = plan == "wall" and _t - _shove_t >= SHOVE_EVERY and me.focus >= SHOVE_FOCUS + ActCommon.WALL_COST and rng.randf() < float(cfg.get("shove", SHOVE_SELDOM))
 	_run_in = AiPlays.QUICK.has(plan) and float(cfg.get("run_in", 0.0)) > 0.0 and rng.randf() < float(cfg.run_in)
 
@@ -1881,12 +2020,15 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 		return
 	if errand.x != INF:
 		_errand_t -= Sim.DT
-		nav.allow_wet = cfg.elements.has(Sim.Element.WATER)
-		var there := Vector2(errand.x - me.pos.x, errand.z - me.pos.z).length() < 1.0
+		nav.allow_wet = cfg.elements.has(Sim.Element.WATER) and plan != "bridge"
+		var there := Vector2(errand.x - me.pos.x, errand.z - me.pos.z).length() < (0.3 if plan == "bridge" or _crossing else 1.0)
 		var hv := nav.toward(errand)
 		nav.allow_wet = false
+		if _crossing and me.in_water and me.pos.distance_to(errand) > AiPlays.LAST_STEP + AiPlays.LAND + 0.3:
+			there = true             # the ice has gone from under it
 		if there or _errand_t <= 0.0:
 			errand = Vector3(INF, 0, 0)
+			_crossing = false
 		else:
 			intent.move = hv * minf(1.0, amount * 1.2)
 			return

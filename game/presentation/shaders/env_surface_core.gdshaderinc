@@ -64,7 +64,7 @@ void vertex() {
 	v_fade = env_fade(w);
 #endif
 #endif
-	v_gi = bounce_color * COLOR.g + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME);
+	v_gi = bounce_color * COLOR.g * env_fires(w.xz) + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME);
 	v_amb = env_ambient(n);
 #if ENV_TIER == 2
 	vec3 t = (MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz;

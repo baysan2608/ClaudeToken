@@ -229,16 +229,24 @@ At most 6 sheets (the oldest goes) and 9 s each. What thaws a puddle at the end 
   in: wet, minus 25 Balance (not while evading). When it goes by fire or age he only gets wet.
 * **Current**: ice does not conduct. Who stands on it, or is held in it, is joined to nothing, and a bolt into it goes nowhere.
 * `Place.strike` offers `freeze` {at, size, body} when a lance thrown now would freeze something and can be paid.
+* **Rivals** (Tide at every level, the Warden from Standard on; `ice` in their mind): whoever stands in the pool or a puddle, or a step (0.7 m) from one, gets the lance whatever else they
+  had in mind, except a bolt. It is seen after the usual reaction time, decided once a stay (Tide 90 %, the Warden 80 %), at once when the feet are in the water, not while the ice could not
+  hold them, and not again for 4.5 to 8 s. The lance is announced like any other.
+* **The way over the pool** (`bridge`, Tide): she goes to a shore from which the pool lies between her and the foe, 2 to 6.2 m of it, throws the lance across it at them, and goes over what it
+  froze, to strike or to get away; also over ice that lies already. The last 1.1 m may be water. Once in 15 s at the most (`AiPlays.crossing`, `shore`). An attack flies at the foe whatever the
+  aim, for them as for the player, so nobody can lay ice in another direction.
+* **Tide's second meeting** (`shows`) opens with it: that way over the pool, or, where no shore is near, a stream and then the lance at the water it left at the foe's feet. Until ice of hers has
+  been seen, or for 14 s of the round.
 
 **Cover that breaks** (`Cover`; the pieces are listed in `ArenaMap.cover`): the cover wall of the Quarter, the four stumps of the Cistern, the two tile stacks of the Kiln. Each bears
-900 kg m/s in all: whole, cracked from 40 %, broken at 100 %. All other stone bears everything.
+620 kg m/s in all: whole, cracked from 40 %, broken at 100 %. All other stone bears everything.
 
 | Blow | kg m/s | of a whole piece |
 |---|---|---|
-| a thrown stone (what comes down on top: its fall only) | mass × speed | shot 38 to 40 %, heave about 75 % |
-| a sent wall | 120 kg × its speed, 4 to 10 m/s | 53 % at the end of its way, all of it from 7.5 m/s up |
-| a cyclone, on everything in its cone that no raised wall shelters | 270 | 30 % |
-| lava that lies against it | 3 a second for each kg | 45 kg until it has set: over 40 % |
+| a thrown stone (what comes down on top: its fall only) | mass × speed | shot about 55 %, heave all of it |
+| a sent wall | 120 kg × its speed, 4 to 10 m/s | 77 % at the end of its way, all of it from 5.2 m/s up |
+| a cyclone, on everything in its cone that no raised wall shelters | 270 | 44 % |
+| lava that lies against it | 3 a second for each kg | 45 kg break it before they have set, 20 kg do not |
 
 A single blow under 2 % is none. Ice, water, flame, loose stones and fighters do nothing to it.
 
