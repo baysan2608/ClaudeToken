@@ -665,6 +665,7 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 | FA4 | Beside stone a limb leapt up to 1.4 m in a tick, the hips 16 cm; 45 of 2000 falls ended with the seat over the shoulders | he finds room to lie, moves by steps (hips 5 cm, limbs 25 cm a tick) and keeps his last good pose where nothing fits | 2000 falls: hips 4.6 cm, limbs 23.6 cm, 1.9 cm in stone, no seat over the shoulders; 40 end sitting against a stone, 24 are held back by one. 144 us a tick on average, over 500 us in 17 of 4224 ticks, dearest 0.95 ms |
 | FA5 | Lying he crept on | muscles let go 0.55 to 0.75 s after the blow, then he is only taken along | knocked out: 0.00 cm a tick at rest |
 | FA6 | Getting up off his back both feet and a hand were in the air: it looked rewound | hands push, feet are drawn in along the floor and stand | hands within 8 cm of the floor, feet still while he pushes; same ticks as before |
+| FA7 | He fell into the loose stones that lie about, head and shoulders inside one: 51 of 300 falls among stones | stones at rest and raised walls count like the court's own stone, for the place he looks for to lie down (`FallRoom`) and for the body (`BodyFall`) | 6 of 300; 219 us a tick among five stones, 146 in the open |
 
 ## Ruins: cover that breaks
 

@@ -111,6 +111,8 @@ func index_of(id: String) -> int:
 ## The page is looked at: the next step in the middle, its card in hand.
 func open() -> void:
 	for i in 2:
+		if not is_inside_tree():      # a window that changes its size builds the pages anew meanwhile
+			return
 		await get_tree().process_frame
 	if not is_inside_tree():
 		return
