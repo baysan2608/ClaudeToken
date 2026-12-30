@@ -336,6 +336,8 @@ func test_the_new_type_has_every_letter_and_is_no_wider() -> void:
 ## Bone white on the pale stone of air, unselected or not, and on every other.
 func test_the_signs_stand_out_from_their_stones() -> void:
 	var atlas := UiArt.ATLAS.get_image()
+	if atlas.is_compressed():
+		atlas.decompress()
 	for e in UiStyle.ELEMENT_COUNT:
 		var r := UiArt.MATTER
 		var mid := Vector2i(r.position + Vector2(r.size.x * (e + 0.5), r.size.y * 0.5))

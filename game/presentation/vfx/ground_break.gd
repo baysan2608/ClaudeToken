@@ -135,6 +135,7 @@ var _quality := -1
 var _shader_of: Shader = null
 var _like := PackedStringArray()     # what the slabs' shader has in common with the floor's
 var _stones := {}                    # set -> Array[Rect2] of the tile, m
+var broke := -1                      # the drawn frame in which the last hole opened: work enough for that one
 var _squares := {}                   # set -> for each square of the tile the flagstones that touch it (_tile_at)
 const SQUARES := 8
 var _rng := RandomNumberGenerator.new()
@@ -176,6 +177,7 @@ func _init() -> void:
 			all[-1].position *= 0.25
 			all[-1].size *= 0.25
 		_stones[nm] = all
+		_squares[nm] = _sorted(all)          # now, behind the cover: 3 ms at the first blow otherwise
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
@@ -633,21 +635,24 @@ func joint_way(p: Vector2) -> Vector2:
 	return Vector2(1, 0)
 
 
-## The flagstones (those of the next tiles that reach into this one too) near the point `q` of a tile, in the order of the set. Sorted into squares once.
+## `stones` of a tile by the squares they touch.
+static func _sorted(stones: Array[Rect2]) -> Array:
+	var all := []
+	all.resize(SQUARES * SQUARES)
+	var d := TILE / SQUARES
+	for i in all.size():
+		all[i] = []
+		var here := Rect2((i % SQUARES) * d, (i / SQUARES) * d, d, d).grow(0.002)
+		for s in stones:
+			for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
+				var r := Rect2(s.position - by, s.size)
+				if r.grow(0.001).intersects(here):
+					all[i].append(r)
+	return all
+
+
+## The flagstones (those of the next tiles that reach into this one too) near the point `q` of a tile, in the order of the set.
 func _tile_at(q: Vector2) -> Array:
-	if not _squares.has(_set):
-		var all := []
-		all.resize(SQUARES * SQUARES)
-		var d := TILE / SQUARES
-		for i in all.size():
-			all[i] = []
-			var here := Rect2((i % SQUARES) * d, (i / SQUARES) * d, d, d).grow(0.002)
-			for s: Rect2 in _stones[_set]:
-				for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
-					var r := Rect2(s.position - by, s.size)
-					if r.grow(0.001).intersects(here):
-						all[i].append(r)
-		_squares[_set] = all
 	return _squares[_set][mini(int(q.x / TILE * SQUARES), SQUARES - 1) + SQUARES * mini(int(q.y / TILE * SQUARES), SQUARES - 1)]
 
 
@@ -729,6 +734,7 @@ func _open(at: Vector3, r: float, half: float, yaw: float, grow: float, hop: flo
 	h.boxes.assign(laid.boxes)
 	h.slabs.assign(laid.slabs)
 	_holes[slot] = h
+	broke = Engine.get_process_frames()
 	for k in PIECES:
 		if k < h.slabs.size():
 			var s := h.slabs[k]

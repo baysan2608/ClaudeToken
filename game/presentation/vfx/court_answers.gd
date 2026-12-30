@@ -197,13 +197,15 @@ func shake(p: Vector3, strength: float) -> void:
 
 ## Rings of a blow that are still owed (shake).
 func _rings_on(dt: float) -> void:
+	var busy_frame := not _rings.is_empty() and fx._fields().breaks.broke == Engine.get_process_frames()
 	for i in range(_rings.size() - 1, -1, -1):
 		var o := _rings[i]
 		o.age += dt
 		o.wait -= 1
-		if o.wait <= 0:
+		if o.wait <= 0 and not busy_frame:
 			_rings.remove_at(i)
 			_ring(o.ring, o.age, o.p, o.y, o.strength, o.tint)
+			busy_frame = true                # one of them a frame
 
 
 ## Dust and grit out of the joints that ring `ring` of a blow at `p` meets, `age` s after it.

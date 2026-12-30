@@ -4,6 +4,10 @@ extends SceneTree
 ## since the last picture and everything that is drawn for the first time. --blame=0.7,2.2 (the times of such lines): before those pictures
 ## every visible thing is drawn alone, and the ones that move the counters are named: they are what asked for the pipelines.
 ##   tools/scripts/godot.sh --render --resolution 320x148 --fixed-fps 60 -s res://dev/pipelines.gd -- --scenario=duel_tide [--quality=2] [--seconds=20] [--step=6] [--skill=0.85] [--blame=<s>,...]
+## --scenario=a,b,c: one after the other, each behind its own cover as in the game (one that comes later may profit from what the first compiled).
+## --play=ride (earth, water, fire, air, ice, wade, ruin, ram, hearth): the choreography of actors/showcase_*.gd in its own scenario.
+## --turn=<s>:<quality>: the game steps to this quality there, as it does when a device gets hot.
+## What counts is `draw`: that picture had to wait. `surface`, `mesh`, `special` are compiled beside the game while something plainer is drawn.
 
 const KINDS := {"mesh": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, "surface": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
 	"draw": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, "special": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION,
@@ -52,6 +56,16 @@ func _run() -> void:
 	await _warm()
 	print("[pipelines] warm-up of the first court: %d ms, compiled since the start: %s" % [Time.get_ticks_msec() - t, _counts()])
 	game.activity.demo_skill = float(_arg("skill", "0.85"))
+	var play := _arg("play", "")
+	if play != "":
+		id = String((load("res://actors/showcase_%s.gd" % play) as GDScript).new().call("scenario"))
+	for one in id.split(","):
+		await _watch(one, play)
+	OS.kill(OS.get_process_id())      # a normal quit can hang in the software driver's shutdown
+
+
+func _watch(id: String, play: String) -> void:
+	RenderingServer.render_loop_enabled = true
 	var before := _counts()
 	var t0 := Time.get_ticks_msec()
 	if game.title:                   # the way a player goes: out of the title, behind the cover
@@ -60,6 +74,9 @@ func _run() -> void:
 			await process_frame
 	else:
 		game.load_scenario(id)
+	if play != "":
+		game.autoplay = Autoplay.new("show_%s:9999" % play)
+		game.load_scenario(id)
 	for i in 3:                      # it may begin in the next frame
 		await process_frame
 	await _warm()
@@ -67,15 +84,20 @@ func _run() -> void:
 	RenderingServer.render_loop_enabled = false
 	RenderingServer.force_draw(false)
 	_news()
-	game.stepped.connect(func(evs: Array[Dictionary]) -> void: for e in evs: _events[e.type] = true)
+	if not game.stepped.is_connected(_heard):
+		game.stepped.connect(_heard)
 	var start := _counts()
 	var last := start
 	var step := int(_arg("step", "6"))
 	var blame := {}
 	for b in _arg("blame", "").split(",", false):
 		blame[roundi(float(b) * 60.0)] = true
+	var turn := _arg("turn", "").split(":", false)
 	for tick in int(float(_arg("seconds", "20")) * 60.0):
 		await physics_frame
+		if turn.size() == 2 and tick == roundi(float(turn[0]) * 60.0):
+			game.quality = int(turn[1])
+			game._apply_quality(true)
 		if tick % step != 0:
 			continue
 		if blame.has(tick):
@@ -88,8 +110,12 @@ func _run() -> void:
 			print("[pipelines] %5.2f s  %s  events %s\n    new: %s" % [tick / 60.0, d, _events.keys(), ", ".join(fresh)])
 		_events.clear()
 		last = now
-	print("[pipelines] %s quality %d, in the fight: %s" % [id, game.quality, _moved(start, last)])
-	OS.kill(OS.get_process_id())      # a normal quit can hang in the software driver's shutdown
+	print("[pipelines] %s%s quality %d, in the fight: %s" % [id, " " + play if play != "" else "", game.quality, _moved(start, last)])
+
+
+func _heard(evs: Array[Dictionary]) -> void:
+	for e in evs:
+		_events[e.type] = true
 
 
 ## A device has its pipelines within the time the warm-up is given, the software driver has not: here it may take as long as it likes.

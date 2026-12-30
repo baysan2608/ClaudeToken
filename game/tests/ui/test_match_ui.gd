@@ -1069,6 +1069,8 @@ func test_every_rival_has_a_face() -> void:
 	var img := MatchArt.ATLAS.get_image()
 	if img.is_compressed():
 		img.decompress()
+	if img.is_compressed():
+		img.decompress()
 	for i in MatchArt.PORTRAITS.size():
 		check(img.get_pixel(int(MatchArt.CELL * (i + 0.5)), 200).a > 0.9, "%s is drawn" % MatchArt.PORTRAITS[i])
 	for i in 3:
