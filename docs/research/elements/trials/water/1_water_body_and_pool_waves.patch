@@ -1,0 +1,861 @@
+diff --git a/game/presentation/arena_view.gd b/game/presentation/arena_view.gd
+index 45a9234..065df28 100644
+--- a/game/presentation/arena_view.gd
++++ b/game/presentation/arena_view.gd
+@@ -817,6 +817,10 @@ func _build_water(walls_tex: Texture2D = null) -> void:
+ 	w.material_override = _shader_mat("water", "water", sp)
+ 	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ 	add_child(w)
++	if "--waves" in OS.get_cmdline_user_args():
++		var pw := PoolWaves.new()
++		add_child(pw)
++		pw.setup(Rect2(p0, p1 - p0), w.material_override)
+ 
+ 
+ ## The pool outline minus the dry rectangles: exactly what ArenaMap.in_pool() calls water, centred on the outline.
+diff --git a/game/presentation/body_views.gd b/game/presentation/body_views.gd
+index 28210eb..0429cc0 100644
+--- a/game/presentation/body_views.gd
++++ b/game/presentation/body_views.gd
+@@ -192,6 +192,21 @@ func render(alpha: float) -> void:
+ 		var n: Node3D = v.node
+ 		if n == null:
+ 			continue
++		if FLUID and b.is_water() and (kind == "blob" or kind == "ribbon") and b.liquid > 0.5:
++			var fl: WaterFluid = _fluids.get(id)
++			if fl == null:
++				fl = WaterFluid.new()
++				fl.fields = pool.fields
++				add_child(fl)
++				_fluids[id] = fl
++			if _sources.has(id):
++				fl.source(_sources[id])
++				_sources.erase(id)
++			var h := world.get_actor(b.controller)
++			fl.drive(p, b.vel, b.mass, h != null, h.forward() if h != null else Vector3.FORWARD, _floor_at(p))
++			fl.set_meta("turn", _turn)
++			n.visible = false
++			continue
+ 		match kind:
+ 			"stone":
+ 				var sv := n as StoneView
+@@ -259,6 +274,25 @@ func render(alpha: float) -> void:
+ 				if b.liquid != float(v.get("liq", -1.0)):
+ 					v.liq = b.liquid
+ 					n.call("set_state", 1.0 - b.liquid)
++	for id in _fluids.keys():
++		var fl: WaterFluid = _fluids[id]
++		if id > 0 and int(fl.get_meta("turn", -1)) != _turn:
++			fl.let_go()
++		fl.step_to(dt)
++		if OS.has_environment("FLUID_DUMP"):
++			fl.dump(get_viewport().get_camera_3d(), world.actors[0].pos, world.actors[1].pos)
++		if fl.gone:
++			fl.queue_free()
++			_fluids.erase(id)
++
++
++static var FLUID := "--fluid" in OS.get_cmdline_user_args()      # the prototype, to compare
++var _fluids := {}
++var _sources := {}
++
++
++func fluid_source(body: int, at: Vector3) -> void:
++	_sources[body] = at
+ 
+ 
+ ## One colour and one direction of the flames near a thing (NearLight), asked for in turn, eased, and told only when it can be seen.
+diff --git a/game/presentation/fx_director.gd b/game/presentation/fx_director.gd
+index c623c7d..9599b7b 100644
+--- a/game/presentation/fx_director.gd
++++ b/game/presentation/fx_director.gd
+@@ -845,6 +845,7 @@ func _splash(at: Vector3, strength: float) -> void:
+ 	if f == null:
+ 		return
+ 	_call(_fx("splash"), "play", [at, Vector3.UP, clampf(strength, 0.12, 1.5), at.y, false])
++	PoolWaves.hit(at, 0.16 + 0.14 * strength, -0.10 * strength)
+ 	var turn := f.rng.randf() * TAU
+ 	var many := f.amount(9.0 + 12.0 * strength)
+ 	for i in many:
+@@ -1020,6 +1021,27 @@ func _update_transient(dt: float) -> void:
+ 			var p := o + (d * cos(ang) + side * sin(ang)) * reach * u + Vector3(0, -drop * u, 0)
+ 			pts.append(p)
+ 			rad.append(lerpf(0.05, 0.13, sin(minf(u * 1.25, 1.0) * PI * 0.5)) * (1.0 - x * 0.5))
++		if BodyViews.FLUID:
++			var fl: WaterFluid = tr.get("fl")
++			if fl == null:
++				fl = WaterFluid.new()
++				fl.fields = _fields()
++				views.add_child(fl)
++				views._fluids[-int(tr.actor) * 1000 - int(world.tick)] = fl
++				tr.fl = fl
++			var p2 := PackedVector3Array()
++			var r2 := PackedFloat32Array()
++			for i in 18:
++				var u := float(i) / 17.0
++				var ang := lerpf(-1.1, 1.1, clampf(x * 1.6 - (1.0 - u) * 0.6, 0.0, 1.0))
++				p2.append(o + (d * cos(ang) + side * sin(ang)) * reach * u + Vector3(0, -drop * u + 0.13 * u * sin(u * 7.0 - x * 12.0), 0))
++				r2.append(lerpf(0.055, 0.15, sin(minf(u * 1.2, 1.0) * PI * 0.5)) * (1.0 + 0.2 * sin(u * 11.0)) * (0.55 if i == 17 else 1.0))
++			n.visible = false
++			if x < 0.62:
++				fl.whip(p2, r2, _floor(o), dt)
++			elif fl.mode == WaterFluid.WHIP:
++				fl.fling()
++			continue
+ 		n.call("set_points", pts, rad)
+ 		n.call("set_state", 0.0)
+ 
+@@ -1028,6 +1050,7 @@ func _update_transient(dt: float) -> void:
+ ## The sim reports the draw every 8 ticks; each report keeps the actor's one stream alive a bit
+ ## longer, so it lasts exactly as long as water is flowing and then thins away.
+ func _draw_stream(a: int, at: Vector3, body: int) -> void:
++	views.fluid_source(body, at)
+ 	for tr in _transient:
+ 		if String(tr.get("kind", "")) == "draw" and int(tr.actor) == a:
+ 			tr.dur = float(tr.t) + DRAW_HOLD
+@@ -1057,12 +1080,13 @@ func _draw_ribbon(tr: Dictionary, n: Node) -> void:
+ 		var vn: Node3D = views.view_of(b.id) if views else null
+ 		end = vn.global_position if vn != null and vn.is_inside_tree() else b.pos
+ 	var start: Vector3 = tr.at
++	PoolWaves.hit(start, 0.26, -0.05 + 0.03 * sin(t * 23.0))
+ 	var d := end - start
+ 	var side := d.cross(Vector3.UP)
+ 	side = side.normalized() if side.length_squared() > 1e-6 else Vector3.RIGHT
+ 	var lift := 0.25 + 0.12 * d.length()
+ 	var r_end := clampf(b.radius * 0.5, 0.04, 0.12) if held else 0.04
+-	var env := clampf(t / 0.1, 0.0, 1.0) * clampf((float(tr.dur) - t) / 0.06, 0.0, 1.0)
++	var env := (0.0 if BodyViews.FLUID else 1.0) * clampf(t / 0.1, 0.0, 1.0) * clampf((float(tr.dur) - t) / 0.06, 0.0, 1.0)
+ 	var pts := PackedVector3Array()
+ 	var rad := PackedFloat32Array()
+ 	for i in 10:
+@@ -1263,6 +1287,8 @@ func update_continuous(dt: float) -> void:
+ 		_charge_visual(a, charging, bolt)
+ 		# Footsteps from ground speed (cadence follows speed).
+ 		var spd := Vector2(a.vel.x, a.vel.z).length()
++		if a.in_water:
++			PoolWaves.hit(a.pos + a.vel * 0.05, 0.16, -0.012 - 0.018 * spd)
+ 		if a.grounded and spd > 0.8 and a.stun <= 0.0:
+ 			_step_t[a.id] = float(_step_t.get(a.id, 0.0)) + dt * (1.2 + spd * 0.45)
+ 			if _step_t[a.id] >= 1.0:
+diff --git a/game/presentation/pool_waves.gd b/game/presentation/pool_waves.gd
+new file mode 100644
+index 0000000..a201f66
+--- /dev/null
++++ b/game/presentation/pool_waves.gd
+@@ -0,0 +1,52 @@
++class_name PoolWaves
++extends Node
++## PROTOTYPE. The pool's surface as a height field of 128 x 128, two steps a drawn frame, drawn by two small viewports that read each other.
++static var now: PoolWaves
++var rect := Rect2()
++var _v: Array[SubViewport] = []
++var _m: Array[ShaderMaterial] = []
++var _hits: Array[Vector4] = []
++
++
++static func hit(at: Vector3, radius: float, power: float) -> void:
++	if now != null and is_instance_valid(now) and now.rect.has_point(Vector2(at.x, at.z)) and now._hits.size() < 8:
++		var uv := (Vector2(at.x, at.z) - now.rect.position) / now.rect.size
++		now._hits.append(Vector4(uv.x, uv.y, radius, power))
++
++
++func setup(r: Rect2, water: ShaderMaterial) -> void:
++	now = self
++	rect = r
++	for i in 2:
++		var v := SubViewport.new()
++		v.size = Vector2i(128, 128)
++		v.use_hdr_2d = true
++		v.disable_3d = true
++		v.transparent_bg = true
++		v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
++		v.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
++		var c := ColorRect.new()
++		c.size = Vector2(128, 128)
++		var m := ShaderMaterial.new()
++		m.shader = load("res://presentation/shaders/pool_wave.gdshader")
++		m.set_shader_parameter("ratio", r.size)
++		c.material = m
++		v.add_child(c)
++		add_child(v)
++		_v.append(v)
++		_m.append(m)
++	for i in 2:
++		_m[i].set_shader_parameter("was", _v[1 - i].get_texture())
++	water.set_shader_parameter("wave_tex", _v[1].get_texture())
++	water.set_shader_parameter("wave_on", 1.0)
++
++
++func _process(_dt: float) -> void:
++	var h := _hits.duplicate()
++	h.resize(8)
++	for i in 8:
++		if h[i] == null:
++			h[i] = Vector4.ZERO
++	_m[0].set_shader_parameter("hit", h)
++	_m[0].set_shader_parameter("hits", _hits.size())
++	_hits.clear()
+diff --git a/game/presentation/pool_waves.gd.uid b/game/presentation/pool_waves.gd.uid
+new file mode 100644
+index 0000000..d930d32
+--- /dev/null
++++ b/game/presentation/pool_waves.gd.uid
+@@ -0,0 +1 @@
++uid://dhyq4ks00k74y
+diff --git a/game/presentation/shaders/env_water_core.gdshaderinc b/game/presentation/shaders/env_water_core.gdshaderinc
+index b7ec9c2..c5f6f03 100644
+--- a/game/presentation/shaders/env_water_core.gdshaderinc
++++ b/game/presentation/shaders/env_water_core.gdshaderinc
+@@ -26,6 +26,8 @@ uniform float water_depth = 0.25;
+ uniform float shelf_depth = 0.45;                     // depth of the inner step, as a share of water_depth
+ uniform float rain = 0.0;
+ 
++uniform sampler2D wave_tex : repeat_disable, filter_linear;
++uniform float wave_on = 0.0;
+ varying vec3 v_world;
+ 
+ void vertex() {
+@@ -78,6 +80,15 @@ void fragment() {
+ 		slope += q / max(qd, 0.01) * sin(ring) * exp(-ring * ring * 0.18) * (1.0 - smoothstep(0.0, 0.62, age)) * (1.0 - smoothstep(5.0, 13.0, dist)) * 0.20;
+ 	}
+ #endif
++	float lift = 0.0;
++	if (wave_on > 0.5) {
++		vec2 wu = (p - pool_rect.xy) / (pool_rect.zw - pool_rect.xy);
++		vec2 we = vec2(1.0 / 128.0, 0.0);
++		vec2 cell = (pool_rect.zw - pool_rect.xy) / 128.0 * 2.0;
++		float hl = texture(wave_tex, wu - we.xy).r, hr = texture(wave_tex, wu + we.xy).r, hu = texture(wave_tex, wu - we.yx).r, hd = texture(wave_tex, wu + we.yx).r;
++		lift = hl + hr + hu + hd - 4.0 * texture(wave_tex, wu).r;
++		slope -= clamp(vec2(hr - hl, hd - hu) / cell, -0.9, 0.9);
++	}
+ 	vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
+ 	float nv = clamp(dot(n, v), 0.02, 1.0);
+ 	float f1 = 1.0 - nv;
+@@ -146,7 +157,7 @@ void fragment() {
+ 	float foam = (1.0 - smoothstep(reach * 0.45, max(reach, 0.03), rim)) * mix(0.30, 0.95, lace);
+ 	float meniscus = 1.0 - smoothstep(0.018, 0.045 + fwidth(rim), rim);
+ 	foam = max(foam, meniscus * 0.80) + churn * smoothstep(-0.08, 0.20, n2.y + n1.x * 0.7) * 0.85;
+-	foam = clamp(foam, 0.0, 1.0);
++	foam = clamp(foam + smoothstep(0.03, 0.10, -lift) * lace * 0.8, 0.0, 1.0);
+ 
+ 	// light bends down into the water, so even a grazing look crosses little of it and the tiles stay visible
+ 	float shelf = 1.0 - smoothstep(0.22, 0.62, rim);      // the inner step lies half as deep
+diff --git a/game/presentation/shaders/pool_wave.gdshader b/game/presentation/shaders/pool_wave.gdshader
+new file mode 100644
+index 0000000..9f30fa9
+--- /dev/null
++++ b/game/presentation/shaders/pool_wave.gdshader
+@@ -0,0 +1,20 @@
++// PROTOTYPE. One step of the wave equation on the pool: r height now, g height a step ago.
++shader_type canvas_item;
++render_mode unshaded, blend_disabled;
++uniform sampler2D was : filter_nearest, repeat_disable;
++uniform vec4 hit[8];        // uv, radius (uv), strength
++uniform int hits = 0;
++uniform vec2 ratio = vec2(1.0);
++void fragment() {
++	vec2 e = vec2(1.0 / 128.0, 0.0);
++	vec4 c = texture(was, UV);
++	float l = texture(was, UV - e.xy).r, r = texture(was, UV + e.xy).r, u = texture(was, UV - e.yx).r, d = texture(was, UV + e.yx).r;   // the clamp at the edge throws waves back
++	float h = c.r + (c.r - c.g) * 0.992 + 0.22 * (l + r + u + d - 4.0 * c.r);
++	h *= 0.9985;
++	for (int i = 0; i < hits; i++) {
++		vec2 o = (UV - hit[i].xy) * ratio / hit[i].z;
++		float q = dot(o, o);
++		h += hit[i].w * (1.0 - q) * exp(-q);        // takes as much as it gives: the level stays
++	}
++	COLOR = vec4(clamp(h, -1.0, 1.0), c.r, 0.0, 1.0);
++}
+diff --git a/game/presentation/shaders/pool_wave.gdshader.uid b/game/presentation/shaders/pool_wave.gdshader.uid
+new file mode 100644
+index 0000000..f9a7d02
+--- /dev/null
++++ b/game/presentation/shaders/pool_wave.gdshader.uid
+@@ -0,0 +1 @@
++uid://3tir5cb8cta0
+diff --git a/game/presentation/shaders/water_fluid.gdshader b/game/presentation/shaders/water_fluid.gdshader
+new file mode 100644
+index 0000000..19a83da
+--- /dev/null
++++ b/game/presentation/shaders/water_fluid.gdshader
+@@ -0,0 +1,178 @@
++// PROTOTYPE. A body of water as one surface: a chain of beads and necks, smoothly joined, found by a short march inside a box.
++shader_type spatial;
++render_mode blend_mix, unshaded, depth_draw_never, shadows_disabled, cull_front, skip_vertex_transform;
++uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
++uniform sampler2D flow_tex : filter_linear_mipmap, repeat_enable;
++uniform vec4 bead[28];      // xyz world, w radius
++uniform vec4 link[28];      // x neck radius to the next bead (< 0: none), y foam, z which water
++uniform int count = 0;
++uniform float flow = 0.0;
++uniform vec3 lo = vec3(0.0);
++uniform vec3 hi = vec3(1.0);
++uniform vec3 sun_dir = vec3(0.62, 0.62, 0.48);
++uniform vec3 sun_color = vec3(1.6, 1.38, 1.12);
++uniform vec3 absorb = vec3(1.15, 0.42, 0.24);
++uniform vec3 body_color = vec3(0.012, 0.050, 0.105);
++uniform vec3 sky_top = vec3(0.36, 0.46, 0.62);
++uniform vec3 sky_low = vec3(0.86, 0.78, 0.70);
++uniform vec3 land = vec3(0.10, 0.085, 0.07);
++uniform float expo = 1.0;
++const int NEAR = 7;
++const float BLEND = 0.055;
++
++varying vec3 v_world;
++
++void vertex() {
++	v_world = mix(lo, hi, VERTEX + 0.5);
++	VERTEX = (VIEW_MATRIX * vec4(v_world, 1.0)).xyz;
++}
++
++uniform float level = -1000.0;      // the pool it is drawn from
++
++float seg(vec3 p, int i, out float h, out float r) {
++	vec4 a = bead[i];
++	float nk = link[i].x;
++	if (nk < 0.0) {
++		h = 0.0;
++		r = a.w;
++		return length(p - a.xyz) - r;
++	}
++	vec4 b = bead[i + 1];
++	vec3 ba = b.xyz - a.xyz;
++	vec3 pa = p - a.xyz;
++	h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
++	r = mix(a.w, b.w, smoothstep(0.0, 1.0, h));
++	r *= mix(1.0, clamp(nk / max(a.w, 1e-3), 0.0, 1.0), 4.0 * h * (1.0 - h));
++	vec3 q = pa - ba * h;
++	// a jet is never round: it is a flat cord that turns about itself
++	vec3 e1 = normalize(cross(ba, vec3(0.13, 1.0, 0.07)));
++	vec3 e2 = normalize(cross(ba, e1));
++	vec2 c = vec2(dot(q, e1), dot(q, e2));
++	float rr = max(dot(c, c), 1e-6);
++	float f = (link[i].z + h) * 0.85 + flow * 1.6;
++	float turn = ((c.x * c.x - c.y * c.y) * cos(f) + 2.0 * c.x * c.y * sin(f)) / rr;
++	return length(q) - r * (1.0 + 0.24 * turn);
++}
++
++// distance; s: which water (runs along the chain), rad: thickness here, foam
++float body(vec3 p, int sel[7], int n, out float s, out float rad, out float foam) {
++	float d = 1e3;
++	s = 0.0; rad = 0.05; foam = 0.0;
++	for (int k = 0; k < n; k++) {
++		int i = sel[k];
++		float h, r;
++		float e = seg(p, i, h, r);
++		float w = clamp(0.5 + 0.5 * (d - e) / BLEND, 0.0, 1.0);
++		d = mix(d, e, w) - BLEND * w * (1.0 - w) * step(d, 100.0);
++		s = mix(s, link[i].z + h, w);
++		rad = mix(rad, r, w);
++		foam = mix(foam, link[i].y, w);
++	}
++	// swells that travel with the water, and a chop that runs over it
++	float b = 0.15 * sin(s * 1.9 + dot(p, vec3(7.0, 5.0, -6.0)) - flow * 4.0)
++			+ 0.13 * sin(dot(p, vec3(-13.0, 17.0, 11.0)) + s * 1.3 + flow * 6.0)
++			+ 0.05 * sin(dot(p, vec3(31.0, 23.0, -27.0)) - flow * 9.0 + s * 2.0);
++	return d + b * min(rad, 0.11);
++}
++
++void fragment() {
++	vec3 ro = INV_VIEW_MATRIX[3].xyz;
++	vec3 rd = normalize(v_world - ro);
++	int sel[7];
++	int n = 0;
++	float t0 = 1e3;
++	float t1 = 0.0;
++	// which pieces does this look pass near?
++	for (int i = 0; i < count && n < NEAR; i++) {
++		vec4 a = bead[i];
++		bool lone = link[i].x < 0.0;
++		vec3 u = lone ? vec3(0.0) : bead[i + 1].xyz - a.xyz;
++		vec3 w0 = a.xyz - ro;
++		float uu = max(dot(u, u), 1e-6);
++		float ur = dot(u, rd);
++		float w0r = dot(w0, rd);
++		float h = lone ? 0.0 : clamp((ur * w0r - dot(w0, u)) / max(uu - ur * ur, 1e-5), 0.0, 1.0);
++		vec3 q = w0 + u * h;
++		float tq = dot(q, rd);
++		float dd = length(q - rd * tq);
++		float r = lone ? a.w : max(a.w, bead[i + 1].w);
++		float reach = r * 1.35 + BLEND;
++		if (dd < reach) {
++			sel[n] = i;
++			n++;
++			float span = reach + 0.5 * sqrt(uu) * (lone ? 0.0 : 1.0);
++			t0 = min(t0, tq - span);
++			t1 = max(t1, tq + span);
++		}
++	}
++	if (n == 0) {
++		discard;
++	}
++	float px = 1.6 / (VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]));     // half a pixel at 1 m, about
++	float t = max(t0, 0.05);
++	float best = 1e3;
++	float tb = t;
++	float s, rad, foam;
++	for (int k = 0; k < 30; k++) {
++		float d = body(ro + rd * t, sel, n, s, rad, foam);
++		float m = d / (px * t);
++		if (m < best) {
++			best = m;
++			tb = t;
++		}
++		if (d < 0.0015 || t > t1) {
++			break;
++		}
++		t += max(d * 0.85, 0.002);
++	}
++	float cover = 1.0 - smoothstep(0.4, 1.8, best);
++	if (cover <= 0.01) {
++		discard;
++	}
++	vec3 p = ro + rd * tb;
++	cover *= smoothstep(level - 0.01, level + 0.03, p.y);
++	vec2 e = vec2(1.0, -1.0) * 0.006;
++	float x0, x1, x2;
++	body(p, sel, n, s, rad, foam);
++	vec3 nw = normalize(e.xyy * body(p + e.xyy, sel, n, x0, x1, x2) + e.yyx * body(p + e.yyx, sel, n, x0, x1, x2)
++			+ e.yxy * body(p + e.yxy, sel, n, x0, x1, x2) + e.xxx * body(p + e.xxx, sel, n, x0, x1, x2));
++	vec3 v = -rd;
++	vec3 n0 = nw;
++	vec4 ta = texture(flow_tex, vec2(dot(p, vec3(0.9, 0.7, -0.8)) * 0.75, s * 0.085 - flow * 0.12));
++	vec4 tb2 = texture(flow_tex, (p.xy * 1.1 + p.zx * 0.9) * 0.9 + vec2(s * 0.05, -flow * 0.3));
++	vec3 tx = normalize(cross(nw, vec3(0.12, 1.0, 0.05)));
++	vec3 ty = cross(nw, tx);
++	vec2 rip = ta.rg + tb2.rg - 1.0;
++	nw = normalize(nw + (tx * rip.x + ty * rip.y) * 0.75);
++	float nv = clamp(dot(nw, v), 0.0, 1.0);
++	float nv0 = clamp(dot(n0, v), 0.0, 1.0);
++	float thick = 2.0 * rad * nv0 + 0.02;                              // metres of water behind this point
++	float fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
++	vec3 r = reflect(rd, nw);
++	vec3 env = mix(land, sky_low, smoothstep(0.02, 0.16, r.y));         // dark court, bright horizon, blue above: that edge is what makes water look wet
++	env = mix(env, sky_top, smoothstep(0.20, 0.80, r.y));
++	float sd = max(dot(r, sun_dir), 0.0);
++	float spec = pow(sd, 700.0) * 26.0 + pow(sd, 60.0) * 1.1 + pow(sd, 9.0) * 0.14;
++	// what lies behind, bent by as much water as there is, darker where the look is bent right round
++	vec3 nn = mat3(VIEW_MATRIX) * nw;
++	float dist = length(p - ro);
++	vec2 off = vec2(-nn.x, nn.y) * 0.5 * vec2(PROJECTION_MATRIX[0][0], abs(PROJECTION_MATRIX[1][1])) * (thick * 1.3 + 0.03) / dist;
++	vec3 bg = vec3(textureLod(screen_tex, SCREEN_UV + off * 0.94, 1.0).r, textureLod(screen_tex, SCREEN_UV + off, 1.0).g, textureLod(screen_tex, SCREEN_UV + off * 1.06, 1.0).b);
++	vec3 trans = exp(-absorb * thick * 3.2);
++	float rim = smoothstep(0.45, 0.95, 1.0 - nv0);
++	vec3 c = bg * trans * (1.0 - fres) * mix(1.0, 0.74, rim);
++	float lit = clamp(dot(n0, sun_dir) * 0.5 + 0.5, 0.0, 1.0);
++	float through = pow(clamp(dot(refract(rd, nw, 0.75), sun_dir), 0.0, 1.0), 3.0);
++	c += body_color * sun_color * (0.30 + 0.9 * lit) * (1.0 - trans.r) * 0.75;
++	c += vec3(0.20, 0.42, 0.58) * through * 0.22 * (0.4 + 0.6 * ta.a);
++	c += env * fres + sun_color * spec;
++	// air beaten into it where it is fast, torn or thin
++	float web = max(ta.b, tb2.b);
++	float fo = smoothstep(0.82 - foam * 0.80, 1.16 - foam * 0.62, web + 0.25 * rim * foam);
++	vec3 white = vec3(0.86, 0.92, 0.94) * (0.30 * sky_top + 0.50 * sun_color * (0.25 + 0.75 * lit));
++	c = mix(c, white, clamp(fo, 0.0, 0.92));
++	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(p, 1.0));
++	DEPTH = clip.z / clip.w;
++	ALBEDO = c;
++	ALPHA = cover;
++}
+diff --git a/game/presentation/shaders/water_fluid.gdshader.uid b/game/presentation/shaders/water_fluid.gdshader.uid
+new file mode 100644
+index 0000000..d42761f
+--- /dev/null
++++ b/game/presentation/shaders/water_fluid.gdshader.uid
+@@ -0,0 +1 @@
++uid://b00podqyyndam
+diff --git a/game/presentation/vfx/water_fluid.gd b/game/presentation/vfx/water_fluid.gd
+new file mode 100644
+index 0000000..983bafc
+--- /dev/null
++++ b/game/presentation/vfx/water_fluid.gd
+@@ -0,0 +1,382 @@
++class_name WaterFluid
++extends Node3D
++## PROTOTYPE. One body of water as a chain of beads with mass and inertia, drawn as ONE smooth surface (shaders/water_fluid.gdshader).
++## The simulation says where the water is, how much there is and when it is let go; this only decides what shape it has on the way.
++
++const MAX := 28
++const KG := 0.60                 # one bead
++const STEP := 1.0 / 60.0
++enum { HELD, FLYING, LOOSE, WHIP }
++
++var fields: VfxFields
++var mode := HELD
++var gone := false
++var pos := PackedVector3Array()
++var vel := PackedVector3Array()
++var kg := PackedFloat32Array()
++var eta := PackedFloat32Array()      # s until it joins the held body; 0 = has joined
++var mat_s := PackedFloat32Array()    # which water this is: bumps travel with it
++var cut := PackedByteArray()         # the neck to the next bead has parted
++var hit := PackedByteArray()
++var _mi := MeshInstance3D.new()
++var _mat: ShaderMaterial
++var _shade := MultiMeshInstance3D.new()
++var _src := Vector3.ZERO
++var _src_t := 0.0
++var _t := 0.0
++var _acc := 0.0
++var _phase := 0.0
++var _at := Vector3.ZERO
++var _at_v := Vector3.ZERO
++var _fwd := Vector3.FORWARD
++var _mass := 0.0
++var _floor := 0.0
++var _trail := PackedVector3Array()   # where the head was, newest last, one per step
++var _wall := Vector3.ZERO
++var _wall_n := Vector3.ZERO
++var _loose_t := 0.0
++var _born := 0
++var _drip := 0.0
++
++
++func _init() -> void:
++	top_level = true
++	_mat = VfxMaterials.make("water_fluid")
++	_mat.set_shader_parameter("flow_tex", VfxTextures.tex("water_flow"))
++	VfxMaterials._follow_sun(_mat)
++	var b := BoxMesh.new()
++	b.size = Vector3.ONE
++	_mi.mesh = b
++	_mi.material_override = _mat
++	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
++	add_child(_mi)
++	var s := SphereMesh.new()
++	s.radial_segments = 10
++	s.rings = 5
++	s.radius = 1.0
++	s.height = 2.0
++	var mm := MultiMesh.new()
++	mm.transform_format = MultiMesh.TRANSFORM_3D
++	mm.mesh = s
++	mm.instance_count = MAX
++	mm.visible_instance_count = 0
++	_shade.multimesh = mm
++	_shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
++	add_child(_shade)
++
++
++func source(at: Vector3) -> void:
++	_src = at
++	_src_t = 0.20
++
++
++func drive(p: Vector3, v: Vector3, mass: float, held: bool, fwd: Vector3, floor_y: float) -> void:
++	_at = p
++	_at_v = v
++	_mass = mass
++	_floor = floor_y
++	_fwd = fwd if held else _fwd
++	if mode == HELD and not held:
++		mode = FLYING
++		_src_t = 0.0
++	elif held:
++		mode = HELD
++
++
++## The body has struck or landed: what is still flying runs into the same place.
++func let_go() -> void:
++	if mode != LOOSE:
++		mode = LOOSE
++		_src_t = 0.0
++		_wall = _at
++		_wall_n = _at_v.normalized() if _at_v.length() > 1.0 else Vector3.DOWN
++		if fields.get_parent() is VfxPool and _at_v.length() > 6.0:       # the wall of water it throws up where it strikes
++			var sp := (fields.get_parent() as VfxPool).get_fx("splash")
++			if sp != null:
++				sp.call("play", _at, (Vector3.UP * 0.8 - _wall_n).normalized(), 1.7, _floor, false)
++
++
++## A lash: the chain is led along a path for a moment, then thrown off its end.
++func whip(points: PackedVector3Array, radii: PackedFloat32Array, floor_y: float, dt: float) -> void:
++	mode = WHIP
++	_floor = floor_y
++	var n := points.size()
++	if pos.size() != n:
++		for i in n:
++			pos.append(points[i])
++			vel.append(Vector3.ZERO)
++			kg.append(0.3)
++			eta.append(0.0)
++			mat_s.append(float(i))
++			cut.append(0)
++			hit.append(0)
++	for i in n:
++		vel[i] = vel[i].lerp((points[i] - pos[i]) / maxf(dt, 0.004), 0.7)
++		pos[i] = points[i]
++		kg[i] = 2.0 * pow(radii[i] / 0.12, 3.0)
++
++
++func fling() -> void:
++	mode = LOOSE
++	_wall = Vector3(0, -1000, 0)
++	_wall_n = Vector3.DOWN
++	for i in pos.size():
++		vel[i] = vel[i].limit_length(9.0) * (0.25 + 0.5 * float(i) / pos.size())
++		kg[i] *= 0.6
++		if i % 3 == 2:
++			cut[i] = 1
++
++
++func step_to(dt: float) -> void:
++	if mode == WHIP:
++		_t += dt
++		for k in fields.amount(dt * 260.0):
++			var i := pos.size() - 1 - int(fields.rng.randf() * fields.rng.randf() * pos.size())
++			_drop(pos[i], vel[i].limit_length(11.0) * 0.7 + Vector3(fields.rng.randfn(), fields.rng.randfn(), fields.rng.randfn()) * 0.9, 0.010 + 0.030 * fields.rng.randf() * fields.rng.randf())
++		_show()
++		return
++	_acc = minf(_acc + dt, 0.1)
++	while _acc >= STEP:
++		_acc -= STEP
++		_step(STEP)
++	_show()
++
++
++func _loop(i: int, m: float) -> Vector3:
++	# the skein: water runs along a lying eight that opens as more of it is held, tilting slowly
++	var f := _phase - i * 0.19
++	var r := 0.12 + 0.24 * sqrt(clampf(m / 12.0, 0.0, 1.2))
++	var side := _fwd.cross(Vector3.UP).normalized()
++	var up := (Vector3.UP + side * 0.45 * sin(_t * 1.3) - _fwd * 0.25).normalized()
++	return _at + side * cos(f) * r * 1.25 + up * sin(f) * r * 0.62 + _fwd * sin(2.0 * f + 0.6) * r * 0.45
++
++
++func _step(dt: float) -> void:
++	_t += dt
++	_phase += dt * (5.2 if mode == HELD else 2.0)
++	_src_t -= dt
++	var rng := fields.rng
++	_trail.append(_at)
++	if _trail.size() > 40:
++		_trail.remove_at(0)
++	if mode == HELD:
++		_grow(dt)
++	else:
++		_loose_t += dt
++	var n := pos.size()
++	for i in n:
++		var p := pos[i]
++		var v := vel[i]
++		var a := Vector3(0, -9.8, 0)
++		if mode == HELD:
++			var goal := _loop(i, _mass)
++			var gv := (_loop(i, _mass) - goal)
++			if eta[i] > 0.0:
++				eta[i] = maxf(eta[i] - dt, 0.0)
++				var T := maxf(eta[i], 0.10)
++				a = 6.0 * (goal - p) / (T * T) - 4.0 * v / T
++				a = a.limit_length(90.0)
++			else:
++				a = (goal - p) * 120.0 - v * 9.0 + Vector3(0, -2.0, 0)
++		elif mode == FLYING:
++			var u := float(i) / maxf(n - 1.0, 1.0)
++			var late := 0.19 * pow(u, 1.35) / STEP
++			if _loose_t / STEP > late * 0.55:
++				var k := clampf(_trail.size() - 1.0 - late, 0.0, _trail.size() - 1.0)
++				var goal := _trail[int(k)].lerp(_trail[mini(int(k) + 1, _trail.size() - 1)], k - floorf(k))
++				goal += Vector3(sin(i * 1.9 + _t * 9.0), cos(i * 1.4 + _t * 7.0) - 0.6 * u, sin(i * 1.1)) * (0.02 + 0.05 * u)
++				a = (goal - p) * 900.0 - (v - _at_v * (1.0 - 0.15 * u)) * 42.0
++			else:
++				a = (_loop(i, _mass) - p) * 60.0 - v * 6.0
++		v += a * dt
++		p += v * dt
++		if mode == LOOSE:
++			if hit[i] == 0 and (p - _wall).dot(_wall_n) > -0.18:
++				hit[i] = 1
++				var ang := mat_s[i] * 0.85 + sin(mat_s[i] * 0.37) * 2.0       # neighbours leave side by side: sheets and fingers, not dust
++				var ax := _wall_n.cross(Vector3.UP).normalized() if absf(_wall_n.y) < 0.95 else Vector3.RIGHT
++				var o := (ax * cos(ang) + ax.cross(_wall_n) * sin(ang) + Vector3(0, 0.45, 0)).normalized()
++				var sp := v.length()
++				v = o * sp * rng.randf_range(0.16, 0.26) - _wall_n * sp * rng.randf_range(-0.10, 0.12) + Vector3(0, 0.6, 0)
++				kg[i] *= rng.randf_range(0.10, 0.55)
++				if rng.randf() < 0.55:
++					cut[i] = 1
++				for k in fields.amount(11.0):
++					var q := (o + Vector3(rng.randfn(), rng.randfn() + 0.4, rng.randfn()) * 0.7 - _wall_n * 0.4).normalized()
++					_drop(p, q * sp * rng.randf_range(0.12, 0.42), 0.012 + 0.045 * rng.randf() * rng.randf())
++			if p.y < _floor + 0.05:
++				p.y = _floor + 0.05
++				v = Vector3(v.x * 0.5, 0.0, v.z * 0.5)
++				kg[i] -= dt * 4.0
++			elif hit[i] == 1 or _wall.y < -900.0:
++				kg[i] -= dt * 1.1
++		pos[i] = p
++		vel[i] = v
++	# cohesion: a stretched neck pulls its two ends together, a crowded one pushes them apart
++	for i in n - 1:
++		if cut[i] == 1:
++			continue
++		var d := pos[i + 1] - pos[i]
++		var l := d.length()
++		var want := 0.085 if mode == HELD else 0.10
++		if l > 1e-4:
++			var k := (0.10 if l > want else 0.05) * (1.0 if mode == HELD else 0.35)
++			var c := d * ((l - want) / l) * k
++			pos[i] += c * 0.5
++			pos[i + 1] -= c * 0.5
++			vel[i] += c * 0.5 / dt * 0.35
++			vel[i + 1] -= c * 0.5 / dt * 0.35
++		if l > (0.62 if mode == HELD else (0.44 if mode == FLYING else 0.85)):
++			cut[i] = 1
++			for k in 3:
++				_drop(pos[i].lerp(pos[i + 1], rng.randf()), vel[i].lerp(vel[i + 1], 0.5) * 0.8, 0.012 + 0.02 * rng.randf())
++	# drips from what is carried, rags torn off what flies
++	_drip += dt * (n * (0.7 if mode == HELD else 3.2))
++	while _drip > 1.0 and n > 0:
++		_drip -= 1.0
++		var i := rng.randi() % n
++		var o := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
++		_drop(pos[i] + o * 0.07, vel[i] * (0.75 if mode == FLYING else 0.5) + o * 0.6, 0.007 + 0.020 * rng.randf() * rng.randf())
++	for i in range(pos.size() - 1, -1, -1):
++		if kg[i] <= 0.03 and (mode == LOOSE):
++			_remove(i)
++	if mode == LOOSE and (pos.is_empty() or _loose_t > 2.5):
++		gone = true
++
++
++func _grow(dt: float) -> void:
++	var have := 0.0
++	for m in kg:
++		have += m
++	var need := _mass - have
++	if need <= 0.001:
++		if need < -0.05 and not kg.is_empty():
++			kg[-1] += need
++			if kg[-1] < 0.05:
++				_remove(kg.size() - 1)
++		return
++	var pulled := _src_t > 0.0
++	if pos.is_empty() and _mass < 3.0:       # the first sip: the source is reported some ticks later
++		pulled = true
++		_src_t = 0.2
++		_src = _at - Vector3(0, 0.2, 0)
++	while need > 0.001:
++		if not kg.is_empty() and kg[-1] < KG:
++			var add := minf(need, KG - kg[-1])
++			kg[-1] += add
++			need -= add
++			continue
++		if pos.size() >= MAX - 2:
++			return
++		var rng := fields.rng
++		var i := pos.size()
++		var at := _src if pulled else _at + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.10
++		var flat := (_at - at)
++		flat.y = 0.0
++		var side := flat.cross(Vector3.UP).normalized() if flat.length() > 0.01 else Vector3.RIGHT
++		pos.append(at)
++		vel.append(Vector3(0, 4.6 + 0.5 * sin(_t * 9.0), 0) + side * (1.5 * sin(_t * 7.0)) - flat * 0.25 if pulled else Vector3.ZERO)
++		kg.append(minf(need, KG))
++		need -= minf(need, KG)
++		eta.append(0.50 if pulled else 0.0)
++		_born += 1
++		mat_s.append(float(_born))
++		cut.append(0)
++		hit.append(0)
++
++
++func _remove(i: int) -> void:
++	if i > 0:
++		cut[i - 1] = 1
++	pos.remove_at(i)
++	vel.remove_at(i)
++	kg.remove_at(i)
++	eta.remove_at(i)
++	mat_s.remove_at(i)
++	cut.remove_at(i)
++	hit.remove_at(i)
++
++
++func _drop(p: Vector3, v: Vector3, size: float) -> void:
++	fields.drop(VfxFields.WATER, p, v, size, 1.0, Color(0.80, 0.92, 0.98), 0.95, _floor)
++
++
++func _show() -> void:
++	var bead: Array[Vector4] = []
++	var link: Array[Vector4] = []
++	bead.resize(MAX)
++	link.resize(MAX)
++	var n := pos.size()
++	_mi.visible = n > 0
++	if n == 0:
++		_shade.multimesh.visible_instance_count = 0
++		return
++	var lo := pos[0]
++	var hi := lo
++	for i in n:
++		var r := Sim.water_radius(maxf(kg[i], 0.2)) * (1.36 + 0.28 * sin(mat_s[i] * 0.9 + _t * 1.7)) * minf(kg[i] / 0.25, 1.0)
++		var neck := -1.0
++		var foam := clampf((vel[i].length() - 6.0) / 20.0, 0.0, 0.35) + (0.45 if hit[i] == 1 else 0.0)
++		if mode == HELD:                   # what has joined gathers into a heavy head with a tail
++			r *= lerpf(1.0, lerpf(1.90, 0.75, pow(float(i) / maxf(n - 1.0, 1.0), 0.8)), clampf(1.0 - eta[i] * 3.0, 0.0, 1.0) * clampf(n / 8.0, 0.0, 1.0))
++		if mode == WHIP:
++			r = Sim.water_radius(kg[i]) * 1.2
++			foam = 0.25 + 0.3 * float(i) / n
++		if mode == FLYING:
++			r *= lerpf(1.95, 0.95, sqrt(float(i) / n))
++			foam += 0.30 * float(i) / n
++		if i < n - 1 and cut[i] == 0:
++			var l := pos[i].distance_to(pos[i + 1])
++			if mode != WHIP:
++				r *= clampf(sqrt(0.13 / maxf(l, 0.01)), 0.80 if mode == FLYING else 0.50, 1.0)       # drawn out it grows thin as a whole; it necks only where it is about to part
++			neck = r * (1.0 if l < 0.26 else pow(0.26 / l, 1.2))
++		bead[i] = Vector4(pos[i].x, pos[i].y, pos[i].z, r)
++		link[i] = Vector4(neck, foam, mat_s[i], 0.0)
++		lo = lo.min(pos[i])
++		hi = hi.max(pos[i])
++	var c := n
++	if _src_t > 0.0 and mode == HELD and eta[n - 1] > 0.0:      # the foot: the pool is pulled up into the strand
++		var b := bead[n - 1]
++		link[n - 1] = Vector4(0.085, 0.25, mat_s[n - 1], 0.0)
++		bead[n] = Vector4(_src.x, _src.y - 0.20, _src.z, 0.27 + 0.02 * sin(_t * 17.0))
++		link[n] = Vector4(-1.0, 0.7, mat_s[n - 1] + 1.0, 0.0)
++		lo = lo.min(_src)
++		hi = hi.max(_src)
++		c += 1
++	var m := Vector3.ONE * 0.36
++	lo -= m
++	hi += m
++	if OS.has_environment("FLUID_DUMP"):
++		var z := []
++		for i in c:
++			z.append([bead[i].x, bead[i].y, bead[i].z, bead[i].w, link[i].x, link[i].y, link[i].z])
++		print("SH ", JSON.stringify(z), " ", _t)
++	_mat.set_shader_parameter("bead", bead)
++	_mat.set_shader_parameter("link", link)
++	_mat.set_shader_parameter("count", c)
++	_mat.set_shader_parameter("level", _src.y if c > n else -1000.0)
++	_mat.set_shader_parameter("flow", _t)
++	_mat.set_shader_parameter("lo", lo)
++	_mat.set_shader_parameter("hi", hi)
++	_mi.custom_aabb = AABB(lo, hi - lo)
++	var mm := _shade.multimesh
++	mm.visible_instance_count = n
++	for i in n:
++		var r := bead[i].w * 1.3
++		var at := pos[i]
++		var b := Basis.from_scale(Vector3.ONE * r)
++		if i < n - 1 and cut[i] == 0 and at.distance_to(pos[i + 1]) > 0.01:       # one shadow, not a string of pearls
++			var d := pos[i + 1] - at
++			at += d * 0.5
++			b = Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(r * 0.9, d.length() * 0.9 + r * 0.5, r * 0.9))
++		mm.set_instance_transform(i, Transform3D(b, at))
++	_shade.custom_aabb = AABB(lo, hi - lo)
++
++
++func dump(cam: Camera3D, player: Vector3, rival: Vector3) -> void:
++	var o := []
++	for i in pos.size():
++		o.append([pos[i].x, pos[i].y, pos[i].z, Sim.water_radius(maxf(kg[i], 0.2)), cut[i], hit[i]])
++	var x := cam.global_transform
++	print("FL ", JSON.stringify({"T": Engine.get_physics_frames() / 60.0, "m": mode, "b": o, "c": [x.origin.x, x.origin.y, x.origin.z], "r": [x.basis.x.x, x.basis.x.y, x.basis.x.z], "u": [x.basis.y.x, x.basis.y.y, x.basis.y.z],
++		"f": [-x.basis.z.x, -x.basis.z.y, -x.basis.z.z], "fov": cam.fov, "p": [player.x, player.y, player.z], "q": [rival.x, rival.y, rival.z], "s": [_src.x, _src.y, _src.z, _src_t]}))
+diff --git a/game/presentation/vfx/water_fluid.gd.uid b/game/presentation/vfx/water_fluid.gd.uid
+new file mode 100644
+index 0000000..c4b0da2
+--- /dev/null
++++ b/game/presentation/vfx/water_fluid.gd.uid
+@@ -0,0 +1 @@
++uid://yfwxow00tyyk

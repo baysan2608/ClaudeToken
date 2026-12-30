@@ -3,6 +3,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled;
 
+#include "env_push.gdshaderinc"
+
 uniform vec3 box = vec3(30.0, 5.0, 30.0);
 uniform vec3 velocity = vec3(0.45, -0.05, -0.20);
 uniform vec4 tint : source_color = vec4(1.0, 0.85, 0.65, 0.5);
@@ -23,6 +25,9 @@ void vertex() {
 	vec3 e = min(p, box - p);
 	v_a = smoothstep(0.0, 0.8, min(e.x, min(e.y * 2.0, e.z)));
 	p -= vec3(box.x * 0.5, -0.05, box.z * 0.5);
+	vec3 drift;
+	env_pushed(p, drift);
+	p += drift * mix(vec3(0.7, 0.3, 0.7), vec3(1.5, 0.9, 1.5), leaf);
 	vec3 q;
 	float s = size * (0.6 + 0.8 * c.w);
 	if (leaf > 0.5) {

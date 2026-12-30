@@ -1,0 +1,170 @@
+diff --git a/game/presentation/shaders/field_chip.gdshader b/game/presentation/shaders/field_chip.gdshader
+index a29ab96..c6ec446 100644
+--- a/game/presentation/shaders/field_chip.gdshader
++++ b/game/presentation/shaders/field_chip.gdshader
+@@ -27,7 +27,7 @@ void vertex() {
+ 	if (age < 0.0 || k >= 1.0) {
+ 		POSITION = vec4(0.0, 0.0, 2.0, 1.0);
+ 	} else {
+-		float size = MODEL_MATRIX[1].x * (kind > 3.5 ? 1.0 - smoothstep(0.82, 1.0, k) : 1.0);
++		float size = MODEL_MATRIX[1].x * (kind > 3.5 ? 1.0 - smoothstep(0.90, 1.0, k) : 1.0);
+ 		vec3 sc = vec3(0.80 + 0.6 * field_hash(seed, 1.0), 0.50 + 0.35 * field_hash(seed, 2.0), 0.75 + 0.6 * field_hash(seed, 3.0));      // y: the thin way
+ 		if (kind > 1.5 && kind < 2.5) {
+ 			sc = vec3(0.55, 0.35, 1.5 + 0.8 * seed);      // splinters
+@@ -37,7 +37,17 @@ void vertex() {
+ 		float ang;
+ 		vec3 lay = vec3(1.0, 0.0, 0.0);      // the last turn: about this,
+ 		float lay_by = 0.0;                  // ... by this much
+-		if (kind > 3.5) {
++		if (kind > 4.5) {
++			bool leaf = kind < 5.5;
++			sc = leaf ? vec3(1.0, 0.07, 0.42) : sc;
++			f.pos = field_whirl(MODEL_MATRIX[3].xyz, MODEL_MATRIX[0].xyz, MODEL_MATRIX[2].x, MODEL_MATRIX[1].z, MODEL_MATRIX[2].z, age);
++			// it lets go of them: they are flung off and flutter or drop to the floor
++			float off = max(age - life * (0.55 + 0.25 * seed), 0.0);
++			vec3 way = normalize(vec3(f.pos.x - MODEL_MATRIX[3].x - MODEL_MATRIX[0].x, 0.0, f.pos.z - MODEL_MATRIX[3].z - MODEL_MATRIX[0].z) + 1e-4);
++			f.pos += way * off * 1.6 - vec3(0.0, (leaf ? 1.1 : 5.0) * off + (leaf ? 0.6 : 4.0) * off * off, 0.0);
++			f.pos.y = max(f.pos.y, MODEL_MATRIX[2].y + 0.012);
++			ang = seed * 6.28 + age * (leaf ? 7.0 : 15.0) * step(MODEL_MATRIX[2].y + 0.02, f.pos.y);
++		} else if (kind > 3.5) {
+ 			sc = vec3(1.0, 0.07, 0.42);
+ 			f = field_drift(MODEL_MATRIX[3].xyz, MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].z, MODEL_MATRIX[2].x, age);
+ 			float w = seed * 30.0 + age * 6.0;
+@@ -88,7 +98,7 @@ void fragment() {
+ 		float T = 0.78 * exp(-v_k.x * 2.1) * (0.7 + 0.5 * d.a);
+ 		EMISSION = vfx_blackbody(T) * 1.15;
+ 		ALBEDO = c * 0.5;
+-	} else if (kind > 3.5) {
++	} else if (kind > 3.5 && kind < 5.5) {
+ 		ROUGHNESS = 0.8;
+ 		BACKLIGHT = v_col * 0.4;
+ 	}
+diff --git a/game/presentation/shaders/field_puff.gdshader b/game/presentation/shaders/field_puff.gdshader
+index 22a92d1..e34ad03 100644
+--- a/game/presentation/shaders/field_puff.gdshader
++++ b/game/presentation/shaders/field_puff.gdshader
+@@ -27,14 +27,19 @@ void vertex() {
+ 		float seed = INSTANCE_CUSTOM.w;
+ 		vec3 p0 = MODEL_MATRIX[3].xyz;
+ 		Flight f = field_drift(p0, MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].z, MODEL_MATRIX[2].x, age);
++		bool whirl = INSTANCE_CUSTOM.z > 2.5;
++		if (whirl) {
++			f.pos = field_whirl(p0, MODEL_MATRIX[0].xyz, MODEL_MATRIX[2].x, MODEL_MATRIX[1].z, MODEL_MATRIX[2].z, age);
++			f.vel = (field_whirl(p0, MODEL_MATRIX[0].xyz, MODEL_MATRIX[2].x, MODEL_MATRIX[1].z, MODEL_MATRIX[2].z, age + 0.02) - f.pos) * 50.0;
++		}
+ 		// slow curl so neighbouring puffs shear apart instead of scaling in lockstep
+ 		float a1 = seed * 40.0 + age * 1.9;
+ 		f.pos += vec3(sin(a1 + f.pos.y * 2.0), 0.6 * sin(a1 * 0.7 + 2.0), cos(a1 * 0.9 + f.pos.x)) * 0.10 * k * MODEL_MATRIX[1].y;
+ 		float grow = 1.0 - exp(-age * 3.2);
+ 		float size = mix(MODEL_MATRIX[1].x, MODEL_MATRIX[1].y, grow * 0.8 + 0.2 * k);
+ 		f.pos.y = max(f.pos.y, MODEL_MATRIX[2].y + size * 0.16);
+-		float ang = seed * 6.2831 + MODEL_MATRIX[2].z * age;
+-		if (INSTANCE_CUSTOM.z > 0.5) {
++		float ang = seed * 6.2831 + (whirl ? 0.0 : MODEL_MATRIX[2].z * age);
++		if (INSTANCE_CUSTOM.z > 0.5 && !whirl) {
+ 			ang = (seed - 0.5) * 1.6 + MODEL_MATRIX[2].z * age;   // steam / smoke keep their lit side up
+ 		}
+ 		vec2 c = VERTEX.xy;
+@@ -60,7 +65,8 @@ void vertex() {
+ 		v_uv = (UV + vec2(mod(tile, 2.0), floor(tile * 0.5))) * 0.5;
+ 		v_col = COLOR;
+ 		v_col.a = fract(COLOR.a) * smoothstep(0.0, 0.07, k) * (1.0 - smoothstep(0.45, 1.0, k));
+-		if (INSTANCE_CUSTOM.z > 1.5) {
++		if (whirl) {
++		} else if (INSTANCE_CUSTOM.z > 1.5) {
+ 			v_col.a *= 1.0 - smoothstep(0.8, 1.5, f.pos.y - p0.y);                   // smoke thins out as it climbs: no lone puffs in the sky
+ 		} else if (INSTANCE_CUSTOM.z > 0.5 && MODEL_MATRIX[2].y > -900.0) {
+ 			v_col.a *= 1.0 - smoothstep(0.95, 1.65, f.pos.y - MODEL_MATRIX[2].y);    // steam is gone below head height
+@@ -74,7 +80,7 @@ void vertex() {
+ 		}
+ 		float wy = (INV_VIEW_MATRIX * vec4(vp, 1.0)).y;
+ 		// per pixel, not per corner: a sprite that reaches through the floor would otherwise be cut by it in a straight line
+-		v_fade = vec4(k, near, INSTANCE_CUSTOM.z, min((wy - MODEL_MATRIX[2].y + 0.01) / (0.06 + size * 0.22), 1.0e3));
++		v_fade = vec4(k, near, whirl ? 0.0 : INSTANCE_CUSTOM.z, min((wy - MODEL_MATRIX[2].y + 0.01) / (0.06 + size * 0.22), 1.0e3));
+ 		POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
+ 	}
+ }
+diff --git a/game/presentation/shaders/vfx_field.gdshaderinc b/game/presentation/shaders/vfx_field.gdshaderinc
+index 1a348d0..847c4c2 100644
+--- a/game/presentation/shaders/vfx_field.gdshaderinc
++++ b/game/presentation/shaders/vfx_field.gdshaderinc
+@@ -77,3 +77,14 @@ Flight field_bounce(vec3 p0, vec3 v0, float g, float floor_y, float rest, float
+ 	f.ground = 1.0;
+ 	return f;
+ }
++
++// What a whirl of air has taken up: it runs out along `to` and stays there turning, a funnel that leans back while it travels and wanders a little.
++//   to.xz (m), to.y how high this one climbs, r1 its distance from the axis at 1 m, w rad/s, th where it starts
++vec3 field_whirl(vec3 p0, vec3 to, float r1, float w, float th, float t) {
++	float go = 1.0 - exp(-t * 7.0);
++	float h = to.y * (1.0 - exp(-t * 3.4)) + 0.05;
++	float r = r1 * (0.22 + 0.44 * h) * smoothstep(-0.05, 0.22, t) * (1.0 + 0.55 * smoothstep(0.7, 1.7, t));
++	float a = th + w * t * (0.55 + 0.45 * exp(-t * 1.1)) - h * 0.9;
++	vec2 c = p0.xz + to.xz * go - to.xz * exp(-t * 7.0) * h * 0.22 + vec2(sin(t * 4.3 + h * 1.3), cos(t * 3.7 + h * 1.6)) * 0.07 * h;
++	return vec3(c.x + cos(a) * r, p0.y + h, c.y + sin(a) * r);
++}
+diff --git a/game/presentation/vfx/air_push_fx.gd b/game/presentation/vfx/air_push_fx.gd
+index 87481d9..a928084 100644
+--- a/game/presentation/vfx/air_push_fx.gd
++++ b/game/presentation/vfx/air_push_fx.gd
+@@ -62,7 +62,8 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y:
+ 	_mat_streak.set_shader_parameter("phase", fields().rng.randf() * TAU)
+ 	_mat_streak.set_shader_parameter("rising", 1.0 if rising else 0.0)
+ 	_mat_streak.set_shader_parameter("floor_y", floor_y if floor_y != INF else -1000.0)
+-	_front.visible = not rising
++	_front.visible = false
++	_streaks.visible = false
+ 	if not rising:
+ 		# in this node's space, whose +Y is the way it blows
+ 		_heading = FireBurstFX._quat_up_to(d).inverse() * Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).get_rotation_quaternion()
+@@ -73,6 +74,9 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y:
+ 	_playing = true
+ 	visible = true
+ 	set_process(true)
++	if floor_y != INF and (rising or radius > 1.6):
++		var flat := Vector3(d.x, 0.0, d.z)
++		fields().whirl(Vector3(origin.x, floor_y, origin.z) + flat * 0.5, flat * length * 0.62 if not rising else Vector3.ZERO, 0.85 if not rising else 0.62, 2.7 if not rising else 3.0, 1.0 if not rising else 0.7)
+ 	if floor_y != INF:
+ 		_sweep(origin, d, radius, length, floor_y)
+ 	_apply(0.0)
+@@ -88,7 +92,7 @@ func _sweep(o: Vector3, d: Vector3, radius: float, length: float, floor_y: float
+ 	var side := Vector3(-flat.z, 0.0, flat.x)
+ 	var speed: float = length * 2.4
+ 	# sheets of floor dust torn along the blast; they fan out and shear instead of travelling in a row
+-	for i in f.amount(9.0 + 7.0 * radius):
++	for i in f.amount((9.0 + 7.0 * radius) * (0.45 if radius > 1.6 else 1.0)):
+ 		var u: float = r.randf()
+ 		var x: float = r.randf_range(-1.0, 1.0)
+ 		var p: Vector3 = Vector3(o.x, floor_y + 0.06, o.z) + flat * (0.4 + u * length * 0.55) + side * x * radius * (0.35 + 0.65 * u)
+diff --git a/game/presentation/vfx/vfx_fields.gd b/game/presentation/vfx/vfx_fields.gd
+index 043a68b..74288df 100644
+--- a/game/presentation/vfx/vfx_fields.gd
++++ b/game/presentation/vfx/vfx_fields.gd
+@@ -316,6 +316,27 @@ static func tint_a(c: Color, a: float) -> Color:
+ 
+ # ---------------------------------------------------------------- burst recipes
+ 
++## A whirl of air shown by what it takes up: dust in three arms, leaves and grit turning round one axis that runs from `at` along `to` (m) and stays there.
++func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: float = 1.0) -> void:
++	var sense: float = -1.0
++	var arm0: float = rng.randf() * TAU
++	for i in amount(84.0 * strength):
++		var u: float = rng.randf()
++		var hgt: float = height * u * u
++		var th: float = arm0 + float(i % 3) * TAU / 3.0 + rng.randfn() * 0.22
++		var born: float = 0.16 * rng.randf() + (0.35 * rng.randf() if i % 4 == 0 else 0.0)
++		var s1: float = (0.30 + 0.30 * rng.randf()) * (0.75 + 0.5 * u) * minf(radius, 1.2)
++		var core: bool = i % 3 == 0
++		_put(PUFF, Transform3D(Vector3(to.x, hgt, to.z), Vector3(s1 * 0.4, s1, sense * rng.randf_range(10.0, 14.0)), Vector3(radius * rng.randf_range(0.75, 1.1), at.y, th), at),
++			Color(DUST_TINT.r, DUST_TINT.g, DUST_TINT.b, clampf((0.72 if not core else 0.80) * (1.0 - 0.45 * u), 0.0, 0.99) + floorf(0.55 * 50.0)) * (Color(0.36, 0.34, 0.33, 1.0) if core else Color.WHITE),
++			now + born, rng.randf_range(1.2, 2.0), 3.0)
++	for i in amount(34.0 * strength):
++		var leaf: bool = i % 3 != 2
++		var c: Color = leaf_tint() if leaf else stone_tint(ROCK_TINT)
++		_put(CHIP, Transform3D(Vector3(to.x, height * rng.randf_range(0.1, 1.0), to.z), Vector3(rng.randf_range(0.060, 0.090) if leaf else rng.randf_range(0.02, 0.04), 0.0, sense * rng.randf_range(8.0, 12.0)),
++			Vector3(radius * rng.randf_range(0.8, 1.35), at.y, rng.randf() * TAU), at), c, now + rng.randf() * 0.15, rng.randf_range(1.8, 2.8), 5.0 if leaf else 6.0)
++
++
+ func amount(n: float) -> int:
+ 	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
+ 

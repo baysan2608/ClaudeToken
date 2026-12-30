@@ -256,3 +256,36 @@ Drawn only; no rule, input or number of the simulation changed. Numbers from `ga
 | F13 | Vane's trousers were carved columns | the cloth round each shin has a spring of its own and streams behind it; up to 4 cm closer to the leg in front | Vane's run before and after |
 | F14 | The shadow of the clothes hung still | it is cast by the same swing | test |
 | F15 | Pieces of a wall that broke beside a column or a court wall lay up to 27 cm inside it (13 of 72 by more than 5 cm) | their real corners are held out of every stone of the court, also when a neighbour pushes one that sleeps | 0 of 96; test, 10 places |
+
+## Court
+
+Same stills as under Light, the same frozen frame before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
+
+| # | Observed | Change | Result |
+|---|---|---|---|
+| C1 | Stone looked painted: even joints, soft marks, every slab the same | arrises broken at three sizes, bedding ledges, tilted split faces, joints of different depth, crust with hard edges; the mean colour of each sheet kept | paving in the lab at dusk, L* mean and spread: 65.8 / 5.7 to 66.5 / 6.3 at 6 to 9 m, 61.8 / 2.4 to 62.8 / 3.2 at 12 to 18 m (before the last darkening of C8) |
+| C2 | Floor signs looked printed, bronze like yellow paint | brown bronze, bright only where feet keep it so; an edge and a relief at tier 2; pale signs at 0.62 of the stone | seen in stills; glare of the wet bronze halved after a first try |
+| C3 | Nobody had used the place | grass, moss, leaves, chips, shards by the walls and covers; dirt, sand and polished ways in the tone maps; nothing over 4 cm inside the ring | 4 more draws and 5,000 to 10,300 more triangles a court |
+| C4 | Storm: one even shine, 1,900 equal splashes | water in joints and low slabs first, with a crisp line; 950 splashes, one in three with a crown | paving in the rain keeps half its joints at range (`calm` 0.50 from 5 m) |
+| C5 | A gust passed a banner and nothing moved | `WorldForce`: cloth, leaves and the pool answer gusts, updrafts, flares, falling walls, heavy blows and splashes | film strips of a gust and of a stone thrown into the pool; no draw added |
+| C6 | The pool was a bright blue bath with a white rim | limestone bed under silt, mosaic only at the border; foam only where water falls or was struck; wet kerb | seen in stills by day, dusk and night |
+| C7 | Ember melted into the washed wall behind the west apron | limewash a small step darker | worst place 14 before, 15 after |
+| C8 | Mason's worst place fell from 9 to 8 | tone maps of the paving a step darker, less pale wear | 9 again |
+| C9 | The Warden's navy clothes sank into the cistern's wall in the rain: share clear 62 % (64 before) | the wall's stone a step lighter there; paving (`lift` 1.14, less dirt) made no difference and was put back | 64 % |
+| C10 | A strong push took the place of a weaker one at once, so leaves and cloth jumped | air and water have their own columns; a push that must go fades out over 0.4 s; tier 0 feels the strongest two | test: 3 pushes a second, leaf 3 m away, no step over 0.07 m between two frames (two gusts at once give 0.059 to 0.066 alone) |
+| C11 | Wet paving looked dry near by | about a quarter of the paving floods, with a crisp line, a dark band of wall, broken cloud and a streak for every lamp | seen in the lab and the cistern in the rain, tiers 2 and 1; tier 0 has no film and stays plain |
+| C12 | The inlay looked like a printed sports floor | broken face, dirt and wear on the basalt and the signs, chipped outline, bronze brushed round its own circle and worn unevenly | seen at dusk and in the rain; a brushing taken from the stone itself glittered and was dropped |
+| C13 | Dark stripes on the mosaic, black moss, no litter in the yard, rain rings like drawn outlines | dark rows only under the rim; moss as small lit cushions; heaps of ash and shards in the corners; rings broken and thinner as they open, strong only on standing water | seen in stills. The heaps are low and quiet on purpose: nothing there may look like a stone to throw |
+| C14 | The floor's shader did not compile at the lowest tier for a time (made by C12) | mended | the court test now compiles every shader of every court, theme and tier |
+| C15 | The player at night: would darker yard paving help? | tint 0.84 to 0.80 | no: 15 / 6 / 57 % where 0.84 gives 15 / 6 / 58 %; his dark clothes lose what his skin wins. Put back |
+
+Average / worst of six places / least share 12 L* clear, all with `--fixed-fps 60`, "before" being the court this stream began from:
+
+| | Mason | Tide | Ember | Vane | Warden | Tide, second duel | player, dusk | player, night |
+|---|---|---|---|---|---|---|---|---|
+| before | 17 / 9 / 61 % | 19 / 10 / 51 % | 25 / 14 / 67 % | 29 / 16 / 86 % | 18 / 10 / 64 % | 18 / 5 / 70 % | 12 / 0 / 58 % | 14 / 5 / 59 % |
+| after | 17 / 9 / 61 % | 19 / 10 / 50 % | 25 / 15 / 70 % | 29 / 17 / 88 % | 18 / 10 / 64 % | 19 / 6 / 71 % | 12 / 1 / 57 % | 15 / 6 / 58 % |
+
+With a fixed frame rate the measure repeats exactly: two runs each of Ember, the Warden and the player at night, old court, gave the same numbers, so spread 0 and no third run. Without it flames and rain
+stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
+Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.

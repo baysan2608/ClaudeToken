@@ -1,0 +1,190 @@
+diff --git a/game/presentation/shaders/fire_book.gdshader b/game/presentation/shaders/fire_book.gdshader
+new file mode 100644
+index 0000000..355af1b
+--- /dev/null
++++ b/game/presentation/shaders/fire_book.gdshader
+@@ -0,0 +1,74 @@
++// A thrown flame from the flip book of our own gas simulation (tex/fire_jet_book.png: R heat, G cover, BA motion; 16 moments seen from 90, 45
++// and 22 degrees to its axis). One quad that holds the axis and turns round it toward the eye: one layer, real perspective along the jet.
++shader_type spatial;
++render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
++
++#include "res://presentation/shaders/vfx_common.gdshaderinc"
++
++uniform sampler2D book : filter_linear_mipmap, repeat_disable;
++uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
++uniform float frame = 0.0;        // 0 .. 15
++uniform float size = 1.0;         // metres of the game per metre of the simulation, along
++uniform float thick = 1.0;        // the same, across
++uniform float seed = 0.0;
++uniform float lift = 0.0;
++uniform vec3 up_local = vec3(0.0, 1.0, 0.0);
++const vec2 ALONG = vec2(-0.35, 4.75);
++const vec2 ACROSS = vec2(-0.80, 0.90);
++const float MOVE = 0.25;
++
++varying vec2 v_c;
++varying flat float v_view;
++varying float v_near;
++
++void vertex() {
++	vec3 o = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
++	vec3 ax = normalize(mat3(MODELVIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
++	vec3 up = normalize(mat3(MODELVIEW_MATRIX) * up_local);
++	vec3 mid = normalize(o + ax * 2.0 * size);
++	float c = dot(ax, mid);
++	float sn = sqrt(max(1.0 - c * c, 0.0));
++	v_view = sn > 0.86 ? 0.0 : (sn > 0.55 ? 1.0 : 2.0);
++	vec3 t = cross(ax, mid);
++	t = length(t) > 0.02 ? normalize(t) : up;
++	t = dot(t, up) < 0.0 ? -t : t;
++	float s = mix(ALONG.x, ALONG.y, UV.x) * size;
++	float w = mix(ACROSS.x, ACROSS.y, 1.0 - UV.y) * thick;
++	// looked at nearly end on, the sheet leans back toward the picture plane, so it never becomes a line
++	vec3 flat_ax = normalize(ax - mid * c * smoothstep(0.35, 0.12, sn) * 0.9);
++	VERTEX = o + flat_ax * s + t * w + up * lift * UV.x * UV.x;
++	v_c = UV;
++	v_near = smoothstep(0.5, 1.8, -VERTEX.z);
++	POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
++}
++
++vec4 cell(vec2 c, float i) {
++	float n = v_view * 16.0 + i;
++	vec2 at = vec2(mod(n, 4.0), floor(n * 0.25));
++	c = clamp(c, vec2(0.004, 0.012), vec2(0.996, 0.988));
++	return textureLod(book, (at + c) * vec2(0.25, 85.0 / 1020.0), 0.0);
++}
++
++void fragment() {
++	float i = floor(frame);
++	float f = frame - i;
++	float j = min(i + 1.0, 15.0);
++	vec2 m0 = (cell(v_c, i).ba * 2.0 - 1.0) * MOVE;
++	vec2 m1 = (cell(v_c, j).ba * 2.0 - 1.0) * MOVE;
++	// fine tongues below the texel size of the book: a little noise carried along with the gas pushes the lookup and eats thin places
++	vec2 q = v_c * vec2(5.1, 1.7) * size;
++	float n = texture(noise_tex, q * vec2(0.55, 1.1) + vec2(seed - frame * 0.16, seed)).r - 0.5;
++	float n2 = texture(noise_tex, q * vec2(1.3, 2.2) + vec2(-frame * 0.30, seed * 1.7)).g - 0.5;
++	vec2 warp = vec2(n, n2) * vec2(0.020, 0.045);
++	vec4 a = cell(v_c - m0 * f + warp, i);
++	vec4 b = cell(v_c + m1 * (1.0 - f) + warp, j);
++	vec4 g = mix(a, b, f);
++	float al = clamp(g.g * 1.15 + (n + n2) * 0.45 * g.g * (1.0 - g.g) * 2.0, 0.0, 1.0);
++	float heat = clamp(g.r * 1.05 + (n + n2) * 0.16, 0.0, 1.0);
++	vec3 col = mix(vec3(0.035, 0.026, 0.021) * expo, vfx_blackbody(0.26 + 0.74 * heat), smoothstep(0.06, 0.30, heat));
++	float hot = smoothstep(0.62, 0.98, heat);
++	col *= 1.0 + 0.25 * hot;
++	al *= v_near;
++	ALBEDO = col * al;
++	ALPHA = al * mix(0.70, 0.96, smoothstep(0.10, 0.45, heat));
++}
+diff --git a/game/presentation/shaders/lava_flow.gdshader b/game/presentation/shaders/lava_flow.gdshader
+index 56b05d2..b27e136 100644
+--- a/game/presentation/shaders/lava_flow.gdshader
++++ b/game/presentation/shaders/lava_flow.gdshader
+@@ -142,7 +142,7 @@ void fragment() {
+ 	vec3 nrm = normalize(v_nrm);
+ 	// folds bow downstream, because the middle of a flow runs faster than its banks, and wander, so they never line up as stripes
+ 	vec2 at = vec2(v_at.x * 1.55 + 0.16 * sin(v_at.y * 2.3 + seed), v_at.y + 0.62 * v_at.x * v_at.x + 0.09 * sin(v_at.x * 6.0 + v_at.y * 1.1 + seed));
+-	vec2 uv_ride = vec2(at.x, roll - at.y) * sc + seed * 0.37;
++	vec2 uv_ride = vec2(at.x * 1.25, (roll - at.y) * 0.55) * sc * 1.25 + seed * 0.37;
+ 	vec2 uv_weld = vec2(at.x, travel - at.y) * sc * 0.92 + seed * 0.61;
+ 	float weld = smoothstep(1.2, 2.4, d);
+ 	// parallax: the crust stands a few centimetres proud of the melt
+@@ -161,8 +161,8 @@ void fragment() {
+ 	float grain = texture(detail_tex, uv_ride * 2.6).b;
+ 	// --- crust cover = the part of the surface that has skinned over (the order map is equalised, so a threshold is an area)
+ 	float cooled = 1.0 - smoothstep(0.0, 0.70, melt);              // the whole flow setting, from the simulation
+-	float front = mix(0.58, 0.34, grow);                            // starts as closed as the ball it was poured from
+-	float cover = mix(front, 0.64, smoothstep(0.55, 2.6, d));
++	float front = mix(0.50, 0.24, grow);                            // starts as closed as the ball it was poured from
++	float cover = mix(front, 0.52, smoothstep(0.9, 3.4, d));
+ 	cover = mix(cover, 0.76, smoothstep(2.6, 7.0, d));
+ 	cover += 0.05 * smoothstep(0.75, 1.0, v_sx.y) * smoothstep(1.0, 2.0, d) + 0.12 * (skin.b - 0.5);
+ 	cover = mix(cover, mix(0.84, 0.92, smoothstep(1.0, 3.5, d)), cooled);
+@@ -173,14 +173,14 @@ void fragment() {
+ 	open = mix(open, clamp(1.0 - cover, 0.0, 1.0) * 1.3, far * 0.6);
+ 	float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.10), 0.0, 1.0);
+ 	// --- temperature of what is exposed: orange, amber only where the melt is deepest, red where a new skin forms
+-	float T = 0.60 + 0.20 * depth - 0.13 * smoothstep(0.35, 0.85, skin.a) * (1.0 - depth) + 0.08 * (skin.b - 0.5);
++	float T = mix(0.66, 0.80, exp(-d * 0.55)) + 0.20 * depth - 0.13 * smoothstep(0.35, 0.85, skin.a) * (1.0 - depth) + 0.08 * (skin.b - 0.5);
+ 	T += 0.13 * smoothstep(0.80, 1.0, depth) * (1.0 - smoothstep(1.0, 4.0, d));
+ 	T = mix(T, T * 0.88, smoothstep(1.2, 5.0, d));
+ 	T *= mix(0.78, 1.0, smoothstep(0.0, 0.55, melt)) * mix(0.45, 1.0, residue);
+ 	vec3 em = vfx_blackbody(T) * open;
+ 	// thin skin next to a fissure lets the heat through, and the plates themselves stay cherry red while there is melt under them
+ 	float halo = smoothstep(cover - 0.30, cover, cr.g) * (1.0 - open);
+-	float under = residue * smoothstep(0.0, 0.5, melt) * (1.0 - 0.75 * smoothstep(0.8, 4.5, d));
++	float under = 1.6 * residue * smoothstep(0.0, 0.5, melt) * (1.0 - 0.75 * smoothstep(0.8, 4.5, d));
+ 	em += vfx_blackbody((0.20 + 0.20 * halo) * mix(0.55, 1.0, residue)) * (0.9 * halo + 0.75 * under * (0.35 + 0.65 * cr.b)) * (1.0 - open) * step(0.02, residue);
+ 	// the toe is chilled by the floor: red while it flows, a dark line of contact once it has set
+ 	float foot = smoothstep(0.0, 0.055, v_h);
+diff --git a/game/presentation/vfx/fire_burst_fx.gd b/game/presentation/vfx/fire_burst_fx.gd
+index 303804c..3a00266 100644
+--- a/game/presentation/vfx/fire_burst_fx.gd
++++ b/game/presentation/vfx/fire_burst_fx.gd
+@@ -14,6 +14,8 @@ var _light: VfxLight
+ var _body: MeshInstance3D
+ var _mat: ShaderMaterial
+ var _age: float = 0.0
++var _card: MeshInstance3D
++var _card_mat: ShaderMaterial
+ var _playing: bool = false
+ var _intensity: float = 1.0
+ var _length: float = 3.0
+@@ -35,6 +37,16 @@ func _init() -> void:
+ 	_body.material_override = _mat
+ 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ 	add_child(_body)
++	_card_mat = VfxMaterials.make("fire_book")
++	_card_mat.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
++	_card_mat.set_shader_parameter("book", ImageTexture.create_from_image(Image.load_from_file("/home/user/ClaudeToken/build/scratch/el/proof_fire/bake/book.png")))
++	_card_mat.render_priority = 4
++	_card = MeshInstance3D.new()
++	_card.mesh = QuadMesh.new()
++	(_card.mesh as QuadMesh).subdivide_width = 8
++	_card.material_override = _card_mat
++	_card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
++	add_child(_card)
+ 	_light = VfxLight.new()
+ 	_light.name = "Flash"
+ 	_light.weight = 1.6
+@@ -62,6 +74,12 @@ func play(origin: Vector3, dir: Vector3, length: float, intensity: float = 1.0,
+ 	var side: float = 1.6
+ 	_body.custom_aabb = AABB(Vector3(-side, -0.2, -side), Vector3(side * 2.0, _length * 1.4 + 0.6, side * 2.0))
+ 	_mat.set_shader_parameter("seed", fields().rng.randf() * 7.0)
++	_card.quaternion = q
++	_card.custom_aabb = _body.custom_aabb
++	_card_mat.set_shader_parameter("seed", fields().rng.randf() * 7.0)
++	_card_mat.set_shader_parameter("up_local", q.inverse() * Vector3.UP)
++	_card_mat.set_shader_parameter("size", _length / 3.7)
++	_card_mat.set_shader_parameter("thick", clampf(_length / 4.4, 0.6, 1.0) * (0.8 + 0.2 * _intensity))
+ 	_mat.set_shader_parameter("splay", 1.0 if _stop != Vector3.ZERO else 0.0)
+ 	_mat.set_shader_parameter("up_local", q.inverse() * Vector3.UP)
+ 	_mat.set_shader_parameter("bright", 1.0 if _intensity >= 0.8 else 0.92)
+@@ -118,8 +136,12 @@ func _lifted(d: Vector3) -> Vector3:
+ 	return Vector3(d.x, _dir.y + (_dir.y - d.y) * 0.6, d.z).normalized()
+ 
+ 
++func _tongue(_f: VfxFields, _o: Vector3, _p: Vector3, _v: Vector3, _s0: float, _s1: float, _l: float, _b: float, _d: float, _li: float, _st: float, _sm: float, _de: float, _c: float = 1.0) -> void:
++	pass
++
++
+ ## One flame sprite. Against a stop its resting point is pulled back until the sprite itself ends at the plane.
+-func _tongue(f: VfxFields, o: Vector3, p: Vector3, v: Vector3, s0: float, s1: float, life: float, bright: float, drag: float, lift: float,
++func _tongue_off(f: VfxFields, o: Vector3, p: Vector3, v: Vector3, s0: float, s1: float, life: float, bright: float, drag: float, lift: float,
+ 		stretch: float, smoke: float, delay: float, core: float = 1.0) -> void:
+ 	var end: float = (p + v / drag - o).dot(_dir)
+ 	if _stop != Vector3.ZERO:
+@@ -173,7 +195,10 @@ func _apply(t: float, dt: float) -> void:
+ 	var out: float = 1.0 - exp(-(t + 0.012) * 17.0)
+ 	var gone: float = clampf((t - 0.15) / (_life - 0.10), 0.0, 1.0)
+ 	_run += dt * _length * (5.5 * exp(-t * 6.0) + 0.8)
+-	_body.visible = t < _life
++	_body.visible = false
++	_card.visible = t < _life + 0.06
++	_card_mat.set_shader_parameter("frame", pow(clampf(t / (_life + 0.06), 0.0, 1.0), 0.72) * 14.0)
++	_card_mat.set_shader_parameter("lift", 0.5 * t * t)
+ 	_mat.set_shader_parameter("head", reach * out)
+ 	_mat.set_shader_parameter("root", reach * 0.50 * gone * gone * (3.0 - 2.0 * gone))
+ 	_mat.set_shader_parameter("girth", (0.13 + 0.17 * _intensity) * clampf(0.55 + _length * 0.16, 0.6, 1.25) * (0.55 + 0.45 * out + 0.25 * gone))

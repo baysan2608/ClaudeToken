@@ -35,6 +35,25 @@ pointing/emulate_touch_from_mouse=false
 common/physics_ticks_per_second=60
 common/physics_interpolation=true
 
+[shader_globals]
+
+push_at={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+push_ring={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+push_how={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+push_clock={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 
 renderer/rendering_method="mobile"
