@@ -2374,5 +2374,115 @@
     "group": "find_open",
     "priority": 90,
     "notes": "Something the court has kept shows itself (Quiet Hour): low bowl, then two high ones that answer. D and A only."
+  },
+  "clay_knock": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.413,
+    "suggested_volume_db": -13.5,
+    "loudness_db": -15.61,
+    "max_voices": 2,
+    "group": "clay_knock",
+    "priority": 14,
+    "notes": "A jar that rocks on its foot or knocks against the next one: two or three hollow taps."
+  },
+  "clay_knock_2": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.403,
+    "suggested_volume_db": -17.5,
+    "loudness_db": -11.56,
+    "max_voices": 2,
+    "group": "clay_knock",
+    "priority": 14,
+    "notes": "A jar that rocks on its foot or knocks against the next one: two or three hollow taps."
+  },
+  "clay_burst_small": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.623,
+    "suggested_volume_db": -3.0,
+    "loudness_db": -21.83,
+    "max_voices": 2,
+    "group": "clay_burst_small",
+    "priority": 28,
+    "notes": "A small pot goes to pieces: a crack, its last hollow note, shards that patter down."
+  },
+  "clay_burst_small_2": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.583,
+    "suggested_volume_db": -8.0,
+    "loudness_db": -17.17,
+    "max_voices": 2,
+    "group": "clay_burst_small",
+    "priority": 28,
+    "notes": "A small pot goes to pieces: a crack, its last hollow note, shards that patter down."
+  },
+  "clay_burst_large": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.832,
+    "suggested_volume_db": -5.0,
+    "loudness_db": -17.74,
+    "max_voices": 2,
+    "group": "clay_burst_large",
+    "priority": 30,
+    "notes": "A tall jar bursts: a thud, a deep hollow bowl that breaks off, heavy shards and small ones after them."
+  },
+  "clay_burst_large_2": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.752,
+    "suggested_volume_db": -6.0,
+    "loudness_db": -16.37,
+    "max_voices": 2,
+    "group": "clay_burst_large",
+    "priority": 30,
+    "notes": "A tall jar bursts: a thud, a deep hollow bowl that breaks off, heavy shards and small ones after them."
+  },
+  "wood_clatter": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.533,
+    "suggested_volume_db": -9.5,
+    "loudness_db": -17.69,
+    "max_voices": 2,
+    "group": "wood_clatter",
+    "priority": 16,
+    "notes": "Split wood or a staff falls over: dry knocks of two lengths, close together."
+  },
+  "wood_clatter_2": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.533,
+    "suggested_volume_db": -10.0,
+    "loudness_db": -17.08,
+    "max_voices": 2,
+    "group": "wood_clatter",
+    "priority": 16,
+    "notes": "Split wood or a staff falls over: dry knocks of two lengths, close together."
+  },
+  "lantern_chain": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.842,
+    "suggested_volume_db": -18.5,
+    "loudness_db": -11.55,
+    "max_voices": 2,
+    "group": "lantern_chain",
+    "priority": 14,
+    "notes": "A lantern knocked on its chain: links that slip, a thin bronze shell."
+  },
+  "lantern_chain_2": {
+    "category": "earth",
+    "loop": false,
+    "duration_s": 0.787,
+    "suggested_volume_db": -17.5,
+    "loudness_db": -12.51,
+    "max_voices": 2,
+    "group": "lantern_chain",
+    "priority": 14,
+    "notes": "A lantern knocked on its chain: links that slip, a thin bronze shell."
   }
 }

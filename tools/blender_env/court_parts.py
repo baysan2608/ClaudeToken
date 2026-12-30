@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from metal_cloth_sets import glyph_lines
 import far_parts
 from plants import aside, coping, shrub
+import loose
 from meshkit import Frame, UP, WORLD
 
 R = 0.16        # panel recess behind the collision plane
@@ -31,7 +32,12 @@ class Marks:
 # ------------------------------------------------------------------ small props
 
 def lantern(k, m, F, u, y, w, s=1.0, lit=True):
-    """Hexagonal bronze storm lantern, about 0.62 m tall at s = 1; the pane is a separate emissive part."""
+    """Hexagonal bronze storm lantern, about 0.62 m tall at s = 1; the pane is a separate emissive part. It stands, unless loose.hanging() is open."""
+    with loose.hanging(k, F, u, y, w, 0.62 * s, 0.0):
+        _lantern(k, m, F, u, y, w, s, lit)
+
+
+def _lantern(k, m, F, u, y, w, s, lit):
     c = (u, y, w)
     k.lathe("bronze", c, [(0.0, 0.0), (0.13 * s, 0.0), (0.13 * s, 0.03 * s), (0.10 * s, 0.05 * s), (0.10 * s, 0.09 * s)], 6, F, tone=0.6)
     k.lathe("bronze", c, [(0.145 * s, 0.40 * s), (0.15 * s, 0.43 * s), (0.06 * s, 0.53 * s), (0.03 * s, 0.56 * s), (0.03 * s, 0.60 * s), (0.0, 0.62 * s)], 6, F, tone=0.4)
@@ -153,7 +159,32 @@ def bay_plain(k, m, F, c):
 def bay_lamp(k, m, F, c):
     h = recess(k, F, c, 0.30, 1.40, 2.25, 0.46)
     frame_blocks(k, F, c, 0.30, 1.40, 2.25)
-    lantern(k, m, F, c, 1.40, 0.27, 1.15)
+    with loose.hanging(k, F, c, 2.25, 0.27, 0.78):      # from a hook in the lintel, clear of the sill
+        k.tube("bronze", [(c, 2.255, 0.27), (c, 2.10, 0.27)], 0.009, 4, 0.5, F)
+        lantern(k, m, F, c, 1.47, 0.27, 1.02)
+    return [h]
+
+
+JUGS = {"jar": [(0.10, 0.0), (0.16, 0.05), (0.23, 0.26), (0.24, 0.42), (0.17, 0.60), (0.10, 0.68), (0.13, 0.74), (0.09, 0.74)],
+        "crock": [(0.15, 0.0), (0.18, 0.03), (0.20, 0.20), (0.20, 0.36), (0.17, 0.41), (0.19, 0.45), (0.15, 0.45)],
+        "pot": [(0.15, 0.0), (0.17, 0.02), (0.23, 0.30), (0.26, 0.32), (0.26, 0.38), (0.21, 0.38)]}
+
+
+def jug(k, F, u, y, w, s, kind, room, fill=""):
+    p = [(a * s, b * s) for a, b in JUGS[kind]]
+    with loose.thing(k, F, "pot", u, y, w, max(a for a, _ in p), max(b for _, b in p), room, fill):
+        k.lathe("clay", (u, y, w), p, 9, F, tone=float(k.r.random()))
+
+
+def bay_jars(k, m, F, c):
+    """Water for the ring: tall jars in a niche by the gate, cups and small jugs on the board above them."""
+    h = alcove(k, F, c)
+    floor, board = (c - 1.28, c + 1.28, 0.04, 0.62), (c - 1.28, c + 1.28, 0.22, 0.62)
+    for u, s in ((-0.98, 1.12), (-0.34, 1.26), (0.36, 1.10), (0.98, 1.20)):
+        jug(k, F, c + u, 0.42, 0.36 + k.r.uniform(-0.04, 0.04), s, "jar", floor, "water")
+    k.block("wood", (c - 1.29, 1.60, 0.22), (c + 1.29, 1.65, 0.62), 0.012, F, "lr", turn=True)
+    for i, u in enumerate((-1.02, -0.66, -0.16, 0.24, 0.62, 1.04)):
+        jug(k, F, c + u, 1.65, 0.42 + k.r.uniform(-0.03, 0.03), k.r.uniform(0.62, 0.74), "crock" if i % 3 else "jar", board)
     return [h]
 
 
@@ -179,6 +210,8 @@ def bay_planter(k, m, F, c):
     for i in range(3):
         k.block("dressed", (c - 1.30 + i * 0.8667, 0.42, -0.03), (c - 1.30 + (i + 1) * 0.8667, 0.90, 0.16), 0.02, F, "")
     k.quad("basalt", F.p(c - 1.3, 0.84, 0.15), F.p(c + 1.3, 0.84, 0.15), F.p(c + 1.3, 0.84, 0.66), F.p(c - 1.3, 0.84, 0.66), tone=0.1, step=0.5, n=(0, 1, 0))
+    for u in (-0.92, 0.10, 0.62):      # empty pots on the kerb
+        jug(k, F, c + u + k.r.uniform(-0.08, 0.08), 0.90, 0.075, 0.27, "pot", (c - 1.28, c + 1.28, -0.02, 0.16))
     for i in range(7):
         shrub(k, F, c - 1.08 + i * 0.36, 0.80, 0.42 + k.r.uniform(-0.08, 0.05), k.r.uniform(0.55, 1.15), 0.40, 7)
     return [h]
@@ -205,8 +238,9 @@ def bay_staves(k, m, F, c):
     for i in range(7):
         u = c - 1.12 + i * 0.21
         t = k.r.uniform(-0.04, 0.04)
-        k.tube("wood", [(u, 0.44, 0.27), (u + t, 2.12 - 0.12 * (i % 3), 0.35)], 0.021, 6, float(k.r.random()), F)
-        k.tube("bronze", [(u + t * 0.92, 1.96 - 0.12 * (i % 3), 0.344), (u + t, 2.13 - 0.12 * (i % 3), 0.351)], 0.024, 6, 0.6, F)
+        with loose.thing(k, F, "stave", u, 0.44, 0.27, 0.024, 1.68 - 0.12 * (i % 3), (c - 1.28, c + 0.70, 0.04, 0.62)):
+            k.tube("wood", [(u, 0.44, 0.27), (u + t, 2.12 - 0.12 * (i % 3), 0.35)], 0.021, 6, float(k.r.random()), F)
+            k.tube("wood", [(u + t * 0.92, 1.96 - 0.12 * (i % 3), 0.344), (u + t, 2.13 - 0.12 * (i % 3), 0.351)], 0.024, 6, 0.0, F)
     # striking post: turned timber, canvas wrap, three pegs
     u = c + 0.86
     k.lathe("wood", (u, 0.42, 0.34), [(0.15, 0.0), (0.15, 0.10), (0.10, 0.14), (0.10, 1.55), (0.115, 1.60), (0.06, 1.68), (0.0, 1.69)], 10, F, tone=0.5)
@@ -605,13 +639,13 @@ def wall_frames(h):
 
 # what stands where in this arena: bay centres along each wall (u, left to right seen from the court)
 LAB_WALLS = {
-    "north": ({-12: bay_plain, -8: bay_banner(3), -4: bay_lamp, 0: bay_gate, 4: bay_lamp, 8: bay_banner(1), 12: bay_planter},
+    "north": ({-12: bay_jars, -8: bay_banner(3), -4: bay_lamp, 0: bay_gate, 4: bay_lamp, 8: bay_banner(1), 12: bay_planter},
               [(-14, "vane"), (-6, "lantern"), (-2, "pennant3"), (2, "pennant1"), (6, "lantern"), (14, "vane")]),
     "south": ({-12: bay_planter, -8: bay_banner(0), -4: bay_balls, 0: bay_roundel, 4: bay_staves, 8: bay_banner(2), 12: bay_lamp},
               [(-10, "lantern"), (-2, "pennant0"), (2, "pennant2"), (10, "lantern")]),
     "east": ({-12: bay_lamp, -8: bay_banner(1), -4: bay_planter, 0: bay_spout, 4: bay_planter, 8: bay_banner(3), 12: bay_lamp},
              [(-10, "lantern"), (-2, "vane"), (10, "lantern")]),
-    "west": ({-12: bay_planter, -8: bay_banner(2), -4: bay_lamp, 0: bay_sluice, 4: bay_lamp, 8: bay_banner(0), 12: bay_plain},
+    "west": ({-12: bay_planter, -8: bay_banner(2), -4: bay_lamp, 0: bay_sluice, 4: bay_lamp, 8: bay_banner(0), 12: bay_jars},
              [(-6, "lantern"), (6, "lantern"), (14, "vane")]),
 }
 

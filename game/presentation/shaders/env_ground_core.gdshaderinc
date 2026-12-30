@@ -343,7 +343,7 @@ void fragment() {
 		ao *= out_of;
 	}
 #endif
-	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g * env_fires(p) + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
+	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g * env_fires(p) + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * env_lamplit(p) * mix(lm.b * lm.b, lm.b, lamp_spread));
 #if ENV_TIER == 2
 	{	// the sky in polished metal
 		mediump float fv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);

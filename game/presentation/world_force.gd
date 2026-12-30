@@ -102,6 +102,7 @@ static var air := Lane.new(0.7, 0.8)
 static var water := Lane.new(0.0, 0.85)
 static var ground := Lane.new(0.0, 2.0, SHAKE_LIFE, 0.12, SHAKES)
 static var _clock := 0.0
+static var _until := 0.0            # the clock runs at least so far (run)
 
 
 ## Something pushed at `p`: `air_power` (swings cloth and lifts leaves) and `water_power` (a ring on the pool) 0..1.5, felt out to `radius` metres.
@@ -125,13 +126,15 @@ static func shake(p: Vector3, strength: float) -> void:
 
 ## Once per drawn frame, with the time that passes in the picture (0 while it is held).
 static func advance(dt: float) -> void:
-	if count() == 0:
+	if count() == 0 and _until == 0.0:
 		return
 	_clock += dt
 	var news := air.advance(_clock)
 	news = water.advance(_clock) or news
 	news = ground.advance(_clock) or news
-	if count() == 0:
+	if count() == 0 and _clock >= _until:
+		_until = 0.0
+		news = true
 		_clock = 0.0             # the clock never grows large enough to lose precision
 	if news:
 		_send()
@@ -153,7 +156,17 @@ static func still() -> void:
 	water.clear()
 	ground.clear()
 	_clock = 0.0
+	_until = 0.0
 	_send()
+
+
+## Somebody else needs the clock (LooseField): it runs for so many seconds more, pushes or none. After that it may start again from 0.
+static func run(seconds: float) -> void:
+	_until = maxf(_until, _clock + seconds)
+
+
+static func clock() -> float:
+	return _clock
 
 
 static func count() -> int:

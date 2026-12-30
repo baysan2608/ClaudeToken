@@ -2583,6 +2583,64 @@ def find_open(r):
     return reverb(r, out, 0.9, 0.28, 5000, 0.012)
 
 
+def _pot(r, f, size=1.0):
+    """One knock on fired clay: a short hollow bowl, dull above it."""
+    m = [f, f * 2.14, f * 3.46, f * 5.1]
+    return modal([q * r.uniform(0.985, 1.015) for q in m], [1.0, 0.55, 0.28, 0.10], [0.055 * size, 0.032 * size, 0.018 * size, 0.008])
+
+
+@sfx("clay_knock", "earth", -26, 2, "A jar that rocks on its foot or knocks against the next one: two or three hollow taps.", variants=2)
+def clay_knock(r):
+    out = np.zeros(ns(0.42)); f = vr(r, 330, 430); tt, g = 0.0, 1.0
+    for _ in range(3):
+        place(out, _pot(r, f), tt, g); place(out, click(r, 0.003, lo=1200), tt, 0.25 * g)
+        tt += r.uniform(0.075, 0.11); g *= 0.5
+    return reverb(r, out, 0.25, 0.10, 4200)
+
+
+@sfx("clay_burst_small", "earth", -21, 2, "A small pot goes to pieces: a crack, its last hollow note, shards that patter down.", variants=2)
+def clay_burst_small(r):
+    n = ns(0.75)
+    crack = burst(r, 0.05, lo=900, hi=7000, att=0.0004, tau=0.010)
+    out = mixn(n, (crack, 1.0), (_pot(r, vr(r, 420, 520), 0.7), 0.7))
+    for _ in range(9):
+        tt = 0.06 + 0.48 * r.random() ** 1.4
+        place(out, _pot(r, r.uniform(900, 2300), 0.35), tt, 0.32 * (1 - tt))
+    return reverb(r, out, 0.3, 0.12, 5200)
+
+
+@sfx("clay_burst_large", "earth", -19, 2, "A tall jar bursts: a thud, a deep hollow bowl that breaks off, heavy shards and small ones after them.", variants=2)
+def clay_burst_large(r):
+    n = ns(1.05)
+    out = mixn(n, (thump(0.18, 190, 85, 0.012, 0.05, drive=2.0), 0.9), (burst(r, 0.09, lo=400, hi=5000, att=0.0005, tau=0.018), 0.9), (_pot(r, vr(r, 205, 250), 1.3), 0.9))
+    for _ in range(14):
+        tt = 0.07 + 0.70 * r.random() ** 1.3
+        place(out, _pot(r, r.uniform(480, 1500), 0.5), tt, 0.42 * (1 - 0.9 * tt))
+    return reverb(r, out, 0.35, 0.14, 4600)
+
+
+@sfx("wood_clatter", "earth", -24, 2, "Split wood or a staff falls over: dry knocks of two lengths, close together.", variants=2)
+def wood_clatter(r):
+    out = np.zeros(ns(0.70)); tt, g = 0.0, 1.0
+    for k in range(5):
+        f = r.uniform(420, 560) * (1.0 if k % 2 else 0.74)
+        place(out, modal([f, f * 2.76, f * 5.4], [1.0, 0.45, 0.18], [0.030, 0.016, 0.007]), tt, g)
+        place(out, burst(r, 0.02, lo=500, hi=2800, att=0.0005, tau=0.005), tt, 0.35 * g)
+        tt += r.uniform(0.05, 0.13); g *= 0.68
+    return reverb(r, out, 0.25, 0.10, 3800)
+
+
+@sfx("lantern_chain", "earth", -27, 2, "A lantern knocked on its chain: links that slip, a thin bronze shell.", variants=2)
+def lantern_chain(r):
+    out = np.zeros(ns(0.95))
+    place(out, modal([1180, 1890, 3020, 4470], [0.6, 0.45, 0.25, 0.1], [0.16, 0.10, 0.06, 0.03]), 0.0, 0.8)
+    for _ in range(9):
+        tt = 0.62 * r.random() ** 1.2
+        f = r.uniform(2300, 4300)
+        place(out, modal([f, f * 1.52], [0.5, 0.3], [0.018, 0.010]), tt, 0.40 * (1 - tt))
+    return reverb(r, out, 0.4, 0.12, 6000)
+
+
 # ---------------------------------------------------------------------------
 # MIX: the one place where relative playback levels are balanced
 # (K-weighted loudest-100 ms, before 3D attenuation and bus volume)
@@ -2624,13 +2682,15 @@ MIX = {
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
     "element_fire": -21.0, "element_air": -21.0, "unlock": -16.0, "tick": -22.0, "challenge_fail": -19.0,
     "vane_creak": -26.0, "chime": -27.0, "hollow_step": -21.0, "stump_hum": -29.0, "find_open": -20.0,
+    # small things in the walls: under every blow
+    "clay_knock": -27.0, "clay_burst_small": -23.0, "clay_burst_large": -20.5, "wood_clatter": -25.0, "lantern_chain": -28.0,
 }
 
 PRIORITY = {"cue": 100, "combat": 80, "ui": 90, "lightning": 70, "earth": 60, "fire": 60, "water": 55,
             "thermal": 50, "air": 45, "movement": 20, "ambience": 10}
 FEEDBACK = {"hit_light": 90, "hit_heavy": 92, "block": 90, "deflect": 95, "perfect_deflect": 96,
             "guard_break": 96, "knockdown": 94, "control_lost": 85, "whoosh_light": 40, "whoosh_heavy": 45,
-            "cloth": 15, "stone_tumble": 30, "near_miss": 88, "body_slam": 91, "hit_stone": 74, "hit_water": 74, "hit_ice": 74, "hit_fire": 74, "hit_air": 74, "hit_bolt": 74, "lightning_strike": 85, "fire_release": 75, "stone_clash": 78}
+            "cloth": 15, "stone_tumble": 30, "clay_knock": 14, "clay_burst_small": 28, "clay_burst_large": 30, "wood_clatter": 16, "lantern_chain": 14, "near_miss": 88, "body_slam": 91, "hit_stone": 74, "hit_water": 74, "hit_ice": 74, "hit_fire": 74, "hit_air": 74, "hit_bolt": 74, "lightning_strike": 85, "fire_release": 75, "stone_clash": 78}
 
 
 def priority_of(spec: Spec) -> int:
