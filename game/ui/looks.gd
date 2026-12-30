@@ -37,7 +37,7 @@ const SETS: Array[Dictionary] = [
 	# The trees over the wall of the Quarter Court; the tiles under the water of the Cistern; the copper red of the kilns; the hour itself.
 	{"id": "olive", "name": "Olive", "from": FINDS + "lab", "cloth_main": Color(0.517, 0.563, 0.211), "wraps": Color(0.88, 0.80, 0.64)},
 	{"id": "tile", "name": "Tile", "from": FINDS + "cistern", "cloth_main": Color(0.327, 0.662, 0.945), "wraps": Color(0.90, 0.88, 0.80)},
-	{"id": "copper", "name": "Copper red", "from": FINDS + "kiln", "cloth_main": Color(0.90, 0.15, 0.12), "wraps": Color(0.20, 0.17, 0.17)},
+	{"id": "copper", "name": "Copper red", "from": FINDS + "kiln", "cloth_main": Color(0.903, 0.243, 0.24), "wraps": Color(0.20, 0.17, 0.17)},
 	{"id": "vesper", "name": "Vesper", "from": FINDS, "cut": ["mantle"], "cloth_main": Color(0.423, 0.147, 0.465), "wraps": Color(0.80, 0.78, 0.84)},
 ]
 
