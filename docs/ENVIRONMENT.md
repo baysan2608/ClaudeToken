@@ -209,6 +209,9 @@ which needs MSAA (quality 1 and 2); the lowest tier gets a plain cut.
 outside, using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
 Bevels are subdivided exactly like the faces beside them; otherwise hairline cracks appear.
 
+**Holes.** `see_through.py` sends rays from random places of the lens through every court and lists where one sees through a surface: a missing face, or one
+that is turned the wrong way (the game does not draw backs). Run it after every build; a hole shows as a bright line of sky in the shade.
+
 **The cistern.** `cistern_parts.py`: arcade walls with voussoirs and engaged columns; lamps, planters, jars, grilles and sluice gates stand in
 the niches; two fountains run down the steps into the basins; the two platform halves have dressed kerbs, and the columns are snapped-off fluted
 drums, round-shouldered on a square plinth that marks the collision box. `BREAKS` lists the flat cleavage planes of each: sloping tops, split-off

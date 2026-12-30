@@ -55,6 +55,9 @@ var wind := {}                     # while a cyclone carries it (Gale), else emp
 var line_to := -1                  # the puddle a ride on Water joined this one to, by a wet line ...
 var line_tick := 0                 # ... and when (Conduction.LINE_S)
 
+var frost := 0.0                   # m a lance still has to fly over water until it freezes the next sheet (IceFloor)
+var sheet := -1                    # the sheet of ice this puddle is (ArenaMap.sheets), else -1
+
 # --- Lifetime ----------------------------------------------------------------
 var age := 0.0
 var max_life := -1.0               # < 0 = unlimited

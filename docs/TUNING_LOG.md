@@ -431,6 +431,52 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
 | EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |
 
+## Carriers of the rides, wake of the glide, water in flight
+
+Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dusk in sun and shade, storm, kiln court at night, quality 0.
+
+| no. | before | now | why |
+|---|---|---|---|
+| RC1 | Water: white puffs and square puddles behind him | a wave 0.27 m high under both soles, 0.6 m to either side, higher on the outer side of a bow; runs on 0.9 m and falls when he is off; wet lane for 7 s | at 0.40 m the crest hid his feet |
+| RC2 | Earth: a slab with puffs | furrow with two banks and a heap before the slab, closing after 6 s; it writes depth | without depth the far bank showed through the near one, a comb of stripes |
+| RC3 | Fire: a flash | jets from the rear sole and both hands, a yellow lamp of energy 1.0, soot for 10 s | more light than that turned the paving pink |
+| RC4 | Air: pale streaks | one whirl of floor dust of 0.68 m radius, 0.52 m high, a swept line and a leaf; the streak of the air dash is gone too | nothing of the wind itself is drawn |
+| RC5 | Glints on the wave in the shade | `sunlit` follows `NearLight.in_sun` | white specks in shade read as foam or noise |
+| RC6 | A glide left the floor alone | two lobes of dust below 2.5 m, alpha 0.56; whirl outward as he lands | at 0.34 it could not be told from the pale paving |
+| RC7 | Thrown water by the game's camera 11 to 15 L* off what is behind it (dusk), 9 to 12 (storm) | 12 to 16 and 10 to 13 (`bold`) | two throws of `show_water`, `vfx_stage --away=game` |
+| RC8 | The run along the floor: two balls of 390 px, gone in 0.42 s | a fan of 580 px at the same moment (0.35 s after the hit), 0.62 s, 11 L* (8.5 before), stone dark behind it | seen flat, only width counts |
+| RC9 | Small puddles showed the square they are drawn on | their damp rim fades before the edge of the plate | seen in the wet lane of a ride |
+| RC10 | Flames of a Fire ride 0.2 to 0.5 m off the foot, 0.13 m behind the hands | read from the pose when the skeleton is done (`skeleton_updated`): 0.05 m under the ankle bone, on the wrist | test with a real `FighterView` at 60 and 30 pictures a second, first pictures included |
+| RC11 | The run along the floor after a hit: two streaks, 580 px and 11 L* 0.35 s after it, 340 px and 9.5 L* at 0.6 s | one fan (`water_run`) with a swell of 0.17 m, up to 2.2 m, 0.95 s, wet stone from the first tick: 2060 px and 15 L*, 2950 px and 16 L* (storm 14 and 15 L*) | seen flat from nine metres only what stands up counts |
+| RC12 | The whirl of an Air ride was a bowl with a rim | foot and lip eaten by noise, soft cap of 0.8 | the hard cap of 0.94 filled whole faces with one tone |
+| RC13 | Wave at quality 0 olive | teal where it is thick; a* -5.3 beside -3.7 at quality 2 on the same still; the fan of RC11 likewise | the lite film mirrors the warm sky and has no floor to look through to |
+| RC14 | Smoke during a Fire ride, five draws | smoke only once the jets are out: at most four, particles included | the test counts the shared fields too |
+| RC15 | Glide over the pool: white clouds, rings not seen | ruffled discs left and right in turn (1.15), fine spray, no puffs | looked at at 1 m over the water |
+| RC16 | Wet lane at night a pale ribbon on black stone | next to no mirror there (`gloss`) | kiln court |
+| RC17 | An Air attack that goes past drew a pale streak | the floor's dust and three or four leaves along the same way | nothing of the wind itself is drawn |
+| RC18 | From the game's camera the slab of an Earth ride was lost on the pale paving | dark open ground all round it (0.95 deep, track 1.4 times as wide there), heap 0.15 m further ahead | `ship_rides.jpg` |
+| RC19 | The Air whirl was hardly seen from the game's camera | radius 0.68 to 0.98 m, 0.52 to 0.60 m high, density 1.5 to 3.2, cap 0.90; thins out by the true slope of the bowl, 48 segments | no outline at quality 0 to 2 |
+| RC20 | The whirl was faint at night | light from everywhere on its dust 2.5 times as strong there | kiln court, 0.4 and 0.8 s into the ride |
+| RC21 | An Air attack that goes past could not be seen at all (12 puffs, alpha 0.42) | two torn rags to a place, 0.10 to 0.27 m, alpha 0.52, stretch 0.9 | `vfx_stage --cues=past_p` |
+
+## Ice one can walk on
+
+| Id | Before | Now | Seen in |
+|---|---|---|---|
+| PI1 | Ice was only a thing in the air and a white puddle | one sheet of plates for all frozen places: needles of frost in 0.25 s, white for 0.75 s, then clear, with long cracks, a frosted rim and the sky in it | `ice_stage --show=grow,whole` |
+| PI2 | Four discs looked like four coins | rims bulge up to 0.34 m towards a neighbour closer than 0.75 m, none inside another; cracks run through all of them | the notch between two is gone |
+| PI3 | - | weight: seams of the plates open, 0.06 to 0.16 of a plate wide; fire: rim eaten, a wet film, no frost | `--show=hurt,fire` |
+| PI4 | - | broken: 12 plates tilt up to 0.42 rad, dip, drift 0.26 m, thaw in 2.2 s; thawed: 0.55 s | `--show=break` |
+| PI5 | 3 cm over the water, as planned | 1.6 cm: the rules put the soles at the level of the water, so they would sink in | - |
+| PI6 | One could count the discs along the rim | the union is read at the corners of an uneven net of 0.92 m triangles and ends straight between them; each place is drawn by one disc only | `--show=whole` |
+| PI7 | A white rim of even width, soft towards the water like a glow | hard towards the water, frost runs up to 0.34 m inwards, missing in places; an edge of 7 cm of dark green ice where it faces the lens, a shadow of 16 cm on the water | - |
+| PI8 | The same turquoise everywhere | clear (tiles show through) and milky places, bubbles at three depths, old cracks with a veil under them | - |
+| PI9 | Weight showed as an even honeycomb | a star where it came down: 7 rays, branches, then pieces of ring; it runs out in 0.05 s; at most 4 at once | `--show=hurt` |
+| PI10 | A crown of spikes between the feet | a rough collar 11 to 18 cm high round each boot, turned as the foot is, thicker on one side; breaks into 5 chunks | `--show=held` |
+| PI11 | At night as bright as by day | white ice 0.62, mirror 0.28 of the day's; cracks keep their light | kiln court |
+| PI12 | With the rules in: collars stood between the feet of who wades, and at the bottom of the pool | at the feet as the rig sets them down, at the height of the ice | `show_ice`, 7.0 to 7.4 s |
+| PI13 | Ice showed up to 0.25 m beyond where it bears; a broken sheet cut a hole into its neighbours | at most 0.19 m (0.23 in a notch); nothing that still bears is cut away | `show_ice`, a duel against Tide |
+
 ## Fire, lava, steam
 
 Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
@@ -474,3 +520,24 @@ Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk
 | EK14 | A raised wall in the shade was one even mauve grey | sky only on faces that look up, the warm light of the floor strong at the foot and gone at 1.5 m, more from the side | foot of a wall 7 L* above its upper front in the Quarter Court, 6 in the Cistern, 4 at night (before 0, -1, 1); mean 22 to 25. Stones in flight as before (within 1) |
 | EK15 | Thrown by Vane's loaded wind the player lay out of the picture for 6.3 % of the time, the test had been loosened to 7.5 % and 0.45 s | nothing new: with the walls giving way the boom keeps its length behind a thrown player | 192 rounds: 0.34 %, longest 0.17 s; test back at 3 % and 0.3 s, 96 rounds |
 | EK16 | Nobody had looked whether a sent wall or a ridden slab holds the lens | they do not, and never come between lens and player | `camera_lab.gd -- --walls`, last table; a rider who brushes past a high corner ledge still has the boom at 0.85 to 1.4 m for up to 0.5 s: that is the ledge |
+
+## Place: ice on the water
+
+Rules: `COMBAT_SPEC.md` 6a.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| PL1 | The pool lies within 7.5 m of the player for 37 to 89 % of a duel and nobody stands in it for more than 2 % | the ice lance freezes the water it passes and the water it ends in: sheets of 1.6 m, every 1.2 m, 0.6 kg each, 9 s, six at most | a whole lance leaves four sheets, two from one place go on to six; water, stone and heat stay booked (`test_ice_floor.gd`) |
+| PL2 | Ice should feel like ice, and be somebody's | speeding up 10, stopping 6 m/s²; 24 and 28 for whoever froze it with Water in hand; a blow carries 1.4 times | 5 m/s run out over 2.1 m, 0.45 m on one's own, 0.3 m on stone |
+| PL3 | A lance at somebody who wades must be worth more than one at dry feet, and have an end | held by the feet 0.6 s, once in 5 s; arms free; an updraft or the end of the ice frees them | no evade, but a guard, a strike or a technique in every tick of it |
+| PL4 | Every sheet needs an answer from every hand | fire 90 HU, stone from 32 kg or a sent wall at once, lighter ones by their share, wind over it | three jabs of flame (about 1 s) or one blaze; two light stones or one heave: the one on top falls in, 25 Balance |
+| PL5 | At most 1.4 m above the water (the brief) a lance froze nothing from a platform of the Cistern, nor over the middle of a pool more than 6 m wide | 1.9 m (`IceFloor.LOW`) | Tide's duels: 0.2 to 1.2 sheets a round (10 rounds each) |
+| PL6 | Rivals had no notion of ice | way finding takes a sheet for ground (not its last second, nor when it is nearly gone); Tide and the Warden like the lance 3 and 2.4 times as well at somebody who wades, 2 and 1.7 times when it leaves ice; Earth heaves and Fire burns 2.5 times as gladly at whoever stands on ice over the pool | Standard: 78 66 67 60 46 won by the player, before 79 68 67 57 42 (`BALANCE.md`) |
+| PL7 | A rival in a puddle waited there for the lance | nobody stays in one while the foe has Water in hand; held by the feet they guard instead of evading | `test_nobody_stays_in_a_puddle_before_water`, `test_held_by_the_feet_they_raise_the_guard` |
+
+## 30 December, running water in the courts
+
+| Id | Before | After | Seen or measured |
+|---|---|---|---|
+| RW1 | In the morning light the fountain and its channel glowed white in the shade of their wall | light of its own for running water (`running`), as the shade there | court lab, three lights, free camera |
+| RW2 | The channel to the pool was half sky colour at any angle | its tiles show through; sky or wall on it only as flat as one looks (Fresnel), little foam | same pictures |

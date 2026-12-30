@@ -49,7 +49,7 @@ const THEMES := {
 		"cloud_cover": 0.44, "sun_disc": 1.0, "ground_near": Vector3(0.32, 0.29, 0.24), "ground_far": Vector3(0.36, 0.38, 0.40),
 		"bounce": Vector3(0.36, 0.33, 0.28), "lamp": Vector3(1.0, 0.50, 0.18), "lamp_power": 0.25, "lamp_spread": 0.0, "panes": 0.35,
 		"fog_color": Color(0.66, 0.78, 0.92), "fog_density": 0.0016, "fog_sun": 0.08,
-		"water": Vector3(0.026, 0.120, 0.140), "caustic": Vector3(0.95, 0.90, 0.75),
+		"water": Vector3(0.026, 0.120, 0.140), "caustic": Vector3(0.95, 0.90, 0.75), "running": Vector3(0.36, 0.46, 0.60),      # the fountain stands in the shade of its wall
 		"amb": [Vector3(0.3392, 0.4492, 0.6660), Vector3(0.0168, 0.0152, 0.0112), Vector3(-0.0224, 0.0047, 0.0706), Vector3(-0.0102, -0.0092, -0.0066)],
 		"shadows": 1.0, "leaf_light": 0.8, "shadow_fill": Vector3(0.036, 0.044, 0.058), "ambient_tint": Color(0.70, 0.82, 1.0), "sky_share": 0.45, "through": Vector3(0.62, 0.78, 0.26),
 		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "vista": "vista_morning", "vista_gain": 1.0},
@@ -701,7 +701,7 @@ func _surface(nm: String, cover: bool = false) -> Material:
 			return _shader_mat("grate", "grate", {"color_tex": _tex("bronze_color"), "ripple_tex": _tex("water_ripple"),
 				"water_drop": arena.metal_top - arena.pool_level, "water_glow": (t.water as Vector3) * 0.9})
 		"flow":
-			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
+			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": t.get("running", (t.cloud_lit as Vector3) * 0.75), "deep": (t.water as Vector3) * 1.4})
 		"cloth":
 			return _shader_mat("cloth", "cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
 		"foliage":

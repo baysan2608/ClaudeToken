@@ -69,7 +69,7 @@ const DEFS := {
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],
 		"mind": {
-			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7, "run_in": 0.25, "ride": 0.6, "douse": 0.6,
+			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7, "run_in": 0.25, "ride": 0.6, "douse": 0.6, "freeze": 1.0,
 			"plays": {"lash": 2.6, "lance": 2.4, "stream": 2.4, "recall": 2.6, "refill": 4.0},
 			"answers": {"catch": 3.0, "mirror": 2.5, "lash": 3.0, "block": 1.6, "dodge": 1.6}, "waves": {"dodge": 1.0},
 			"close": 0.75, "openings": 0.7}},
@@ -117,7 +117,7 @@ const DEFS := {
 		"signature": ["stream", "lance", "bolt"],
 		"entrance": [[0.1, 0.85, 1, "tech"], [0.85, 1.1, 1, "guard"], [1.2, 2.1, 2, "attack"]],
 		"mind": {
-			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65, "ride": 0.2, "hearth": 0.4, "laden": 0.4,
+			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65, "ride": 0.2, "hearth": 0.4, "laden": 0.4, "freeze": 0.7,
 			"plays": {"lance": 2.0, "recall": 1.6, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 2.8, "melt": 2.4,
 				"absorb": 6.5, "refill": 3.0},
 			"answers": {"magma": 2.4, "scorch": 1.5, "catch": 1.5, "mirror": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},

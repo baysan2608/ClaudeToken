@@ -252,6 +252,8 @@ func step(intents: Dictionary) -> void:
 	_update_bodies()
 	_contacts()
 	Hearth.step(self)
+	if not arena.sheets.is_empty():
+		IceFloor.step(self)
 	for a in actors:
 		_regen(a)
 	_cleanup()
@@ -366,6 +368,8 @@ func _refuse(a: ActorState, press: String, why: String) -> void:
 ##   getting up         evade and guard in the last part of the rise
 func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
 	var away := into == "guard" or into == "evade"
+	if into == "evade" and tick < a.feet_until:
+		return false
 	if a.stun > 0.0:
 		return away and a.stun_kind == "getup" and a.stun <= RISE_FREE
 	if a.action == null:
@@ -671,6 +675,9 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 			rate = CARRY_DECEL
 		if a.stun > 0.0:
 			rate = SLIDE_DECEL
+		if a.surface == "ice" and a.grounded:
+			var grip := IceFloor.grip(self, a)
+			rate = SLIDE_DECEL / IceFloor.FAR if a.stun > 0.0 else minf(rate, grip.x if want.length() > hv.length() else grip.y)
 		hv = hv.move_toward(want, rate * dt)
 		a.vel.x = hv.x
 		a.vel.z = hv.z
@@ -695,6 +702,13 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		var diff := wrapf(target_yaw - a.facing, -PI, PI)
 		var max_turn := TURN_RATE * turn_scale * dt
 		a.facing = wrapf(a.facing + clampf(diff, -max_turn, max_turn), -PI, PI)
+	var held_fast := tick < a.feet_until
+	if held_fast:
+		a.vel.x = 0.0
+		a.vel.z = 0.0
+		if a.vel.y > 0.0 or not a.grounded:
+			held_fast = false
+			IceFloor.tear_loose(self, a)
 	# Vertical
 	if not a.grounded:
 		a.vel.y -= Sim.GRAVITY * dt
@@ -706,7 +720,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	np = _push_out_walls(np, Sim.ACTOR_RADIUS)
 	if a.stun > 0.0:
 		_slam(a, np - free)
-	var g := Ride.height(self, a, np, arena.ground_height(np.x, np.z, a.pos.y))
+	var g := Ride.height(self, a, np, arena.ground_height(np.x, np.z, a.pos.y) if not held_fast else a.ground_y)
 	if np.y <= g + 0.001 and a.vel.y <= 0.0:
 		if not a.grounded:
 			a.grounded = true
@@ -747,7 +761,7 @@ func _slam(a: ActorState, out: Vector3) -> void:
 
 
 func _update_surface(a: ActorState) -> void:
-	a.in_water = arena.in_pool(a.pos.x, a.pos.z) and a.pos.y < arena.pool_level and a.grounded
+	a.in_water = arena.in_pool(a.pos.x, a.pos.z) and a.pos.y < arena.pool_level - 0.001 and a.grounded
 	if a.in_water:
 		a.wetness = 1.0
 		var take := minf(a.skin_max - a.water_carried, pool.mass)
@@ -764,7 +778,9 @@ func _update_surface(a: ActorState) -> void:
 	a.surface = arena.surface_at(a.pos.x, a.pos.z, a.pos.y)
 	if a.surface == "stone" and a.grounded:
 		var pd := puddle_at(a.pos)
-		if pd != null:
+		if pd != null and pd.phase == Sim.Phase.FROZEN:
+			a.surface = "ice"
+		elif pd != null:
 			a.surface = "puddle"
 			a.wetness = maxf(a.wetness, 0.5)
 
@@ -1377,7 +1393,7 @@ func _update_bodies() -> void:
 				emit("control_lost", {"actor": held_by.id, "body": b.id, "reason": "focus"})
 				release_body(held_by, Vector3.ZERO, false)
 				held_by = null
-		elif not b.static_body and b.form != Sim.Form.CLOUD:
+		elif not b.static_body and b.form != Sim.Form.CLOUD and b.sheet < 0:
 			# Slow Coals: a third of the time passes for the heat of a stone its bearer has touched.
 			var slow := b.is_stone() and b.last_actor >= 0 and get_actor(b.last_actor) != null and get_actor(b.last_actor).boons.has("slow_coals")
 			ledger.ambient += Thermal.ambient_step(b, dt / 3.0 if slow else dt)
@@ -1488,6 +1504,8 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		b.pos = out
 		if t == 0.0:
 			t = -1.0       # past a corner: nearer to it than the grown box, but clear of the stone itself
+	if b.form == Sim.Form.SHARD and b.attack_id != 0:
+		IceFloor.trail(self, b, np)
 	if b.vel.length_squared() > Clash.MIN_SPEED * Clash.MIN_SPEED and Clash.takes_part(b):
 		np = Clash.sweep(self, b, np)
 	var hit_wall_body: MatBody = null
@@ -1516,13 +1534,17 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		if absf(np.z) > lim:
 			np.z = signf(np.z) * (lim - 0.01)
 			b.vel.z *= -0.15
-	if b.on_ground and arena.in_pool(np.x, np.z) and not arena.in_pool(b.pos.x, b.pos.z) and b.is_stone() and b.liquid <= 0.0 \
+	if b.on_ground and arena.in_pool(np.x, np.z) and not arena.iced(np.x, np.z) and not arena.in_pool(b.pos.x, b.pos.z) and b.is_stone() and b.liquid <= 0.0 \
 			and Vector2(np.x - b.rolls_from.x, np.z - b.rolls_from.z).length() > KERB:
 		b.vel *= -0.15
 		np = b.pos
 	var g := arena.ground_height(np.x, np.z, np.y + 0.3)
 	if np.y - bottom <= g:
 		np.y = g + bottom
+		if not arena.sheets.is_empty() and b.is_stone() and IceFloor.press(self, b, np, -b.vel.y):
+			b.pos = np                    # through it, into the water
+			b.on_ground = false
+			return
 		if b.vel.y < -2.0 and b.attack_id != 0:
 			_body_impact(b, "ground", {"at": Vector3(np.x, g, np.z), "normal": Vector3.UP})
 		if b.mat == Sim.Mat.WATER and b.phase == Sim.Phase.LIQUID:
@@ -1531,6 +1553,8 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 			return
 		if b.form == Sim.Form.SHARD:
 			b.pos = np
+			if b.attack_id != 0:
+				IceFloor.ends(self, b, Vector3(np.x, g, np.z))
 			_shatter(b)
 			return
 		if b.form == Sim.Form.CHUNK and b.is_stone() and b.liquid <= 0.0:
@@ -1564,6 +1588,8 @@ func _roll(b: MatBody, np: Vector3, dt: float) -> Vector3:
 
 ## Molten/softened stone touching the pool or a puddle is quenched, moving or at rest.
 func _quench_contact(b: MatBody, dt: float) -> void:
+	if not arena.sheets.is_empty() and b.is_stone() and IceFloor.scorch(self, b, dt):
+		return
 	if not b.is_stone() or b.liquid <= 0.0:
 		return
 	if arena.in_pool(b.pos.x, b.pos.z) and b.pos.y < arena.pool_level + 0.1:
@@ -1709,6 +1735,8 @@ func _update_wave(b: MatBody, dt: float) -> void:
 		b.wave_path.append(np)
 		if b.wave_path.size() > 28:
 			b.wave_path.remove_at(0)
+	if not arena.sheets.is_empty() and IceFloor.scorch(self, b, dt):
+		return
 	if arena.in_pool(np.x, np.z):
 		_quench(b, pool, dt)
 	var pd := puddle_at(np)
@@ -1934,6 +1962,7 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 			b.vel = -b.vel * 0.15 + Vector3(0, 1.5, 0)
 		b.attack_id = 0
 		if b.form == Sim.Form.SHARD:
+			IceFloor.ends(self, b, a.pos)
 			_shatter(b)
 		elif b.is_water() and b.phase == Sim.Phase.LIQUID:
 			_water_to_puddle(b)

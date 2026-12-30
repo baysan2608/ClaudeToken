@@ -272,7 +272,7 @@ func _read_seat(nm: String, cam: Camera3D) -> void:
 	var skins: Array[Node3D] = []
 	for n in g.body_views.pool.find_children("*", "MeshInstance3D", true, false):
 		var o := n.get_parent()
-		if (o is WaterBody and n.name == "Skin" or o is SplashFX) and (n as Node3D).is_visible_in_tree():
+		if (o is WaterBody and (n.name == "Skin" or n.name == "Fan") or o is SplashFX) and (n as Node3D).is_visible_in_tree():
 			skins.append(n)
 	RenderingServer.force_draw(false)
 	RenderingServer.force_draw(false)
@@ -551,6 +551,14 @@ func _cue_splash(_r: bool) -> Array:
 	var p := _spot(3.0, 0.9)
 	n.play(p, Vector3.UP, 1.0, p.y, true)
 	return [0.08, 0.2, 0.36]
+
+
+## An attack of Air that goes past somebody who has just stepped aside.
+func _cue_past(r: bool) -> Array:
+	var a := g.opponent if r else g.player
+	var dir := -a.forward()
+	g.fx._dragged_along(Sim.Element.AIR, a.chest() + Vector3(0, 0.35, 0), dir, dir.cross(Vector3.UP))
+	return [0.03, 0.08, 0.15, 0.3]
 
 
 func _cue_lash(r: bool) -> Array:

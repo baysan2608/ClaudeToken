@@ -64,7 +64,7 @@ const TECH_LABELS := [
 ]
 
 ## The word at the frame round something that ATTACK would use on this very tick (Place.strike).
-const OFFER_LABELS := {"send": "SEND"}
+const OFFER_LABELS := {"send": "SEND", "freeze": "FREEZE"}
 
 ## A trial's pause page: the way on without it.
 const SKIP_TO := "Skip, on to %s"
