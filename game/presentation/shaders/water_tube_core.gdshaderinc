@@ -36,6 +36,14 @@ bool broken(int i) {      // between mass i and i + 1
 	return i < 0 || i >= count - 1 || chord[i].w > 1.5;
 }
 
+// The quads between the last ring of one piece and the first of the next: one mesh is all of them, so these span the air between the two.
+bool between(float u, float rings) {
+	float i = floor(u * rings);
+	int a = int(floor(i / rings * float(count)));
+	int b = int(floor((i + 1.0) / rings * float(count)));
+	return a != b && broken(a);
+}
+
 // How far a section is a sheet (1) and not a band (0).
 float lean_of(float wide, float area) {
 	float r = sqrt(area * 0.32);
@@ -222,6 +230,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (v_thread < 0.01 && between(UV.x, 120.0)) {
+		discard;
+	}
 	vec3 v = normalize(-VERTEX);
 	vec3 n0 = normalize(NORMAL);
 	if (dot(n0, v) < 0.0) {

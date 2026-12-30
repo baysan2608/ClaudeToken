@@ -767,7 +767,7 @@ func _free() -> void:
 			continue
 		var p := _p[i]
 		var v := (p - _q[i]) * (0.992 / DT)
-		v.y -= G * DT * (1.9 if _who != null and age > 0.08 else 1.0)          # (a bucketful comes down at once, it does not hang about them)
+		v.y -= G * DT * (2.6 if _who != null and age > 0.06 else 1.0)          # (a bucketful comes down at once, it does not hang about them)
 		if round_him:
 			# what struck somebody is slowed by them, and clings to them on its way round
 			v.x *= 0.93
@@ -817,9 +817,9 @@ func _run_on(i: int) -> bool:
 	_p[i] += v * DT
 	if (_turn + i) % 4 == 0:
 		_gy[i] = _floor_under(_p[i])
-	_p[i].y = _gy[i] + 0.035
-	_m[i] *= 0.98
-	_tear[i] = 0.10 + 0.62 * _low[i] / RUNS + 0.08 * _rnd[i]
+	_p[i].y = _gy[i] + 0.07
+	_m[i] *= 0.99
+	_tear[i] = 0.06 + 0.55 * (_low[i] / RUNS) * (_low[i] / RUNS) + 0.08 * _rnd[i]
 	if _low[i] < RUNS and age < LIFE:
 		return true
 	_wet[i] = 1
@@ -871,9 +871,14 @@ func _round(i: int, v: Vector3, out: Vector3) -> Vector3:
 func _land(i: int, v: Vector3) -> void:
 	if _who != null and _struck and age < LIFE - RUNS and not (arena != null and arena.in_pool(_p[i].x, _p[i].z)):
 		_low[i] = 0.0
-		var on := _blow * (5.6 + 1.4 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35
+		var on := _blow * (6.4 + 1.6 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35
 		_p[i].y = _gy[i] + 0.035
 		_q[i] = _p[i] - on * DT
+		# what still runs down them is not strung to it
+		if i > 0 and _p[i - 1].y > _gy[i] + 0.45:
+			_cut[i - 1] = 1
+		if i < count - 1 and _p[i + 1].y > _gy[i] + 0.45:
+			_cut[i] = 1
 		return
 	_wet[i] = 1
 	if i > 0:
@@ -927,7 +932,7 @@ func _chords() -> void:
 		if _wet[i] != 0:
 			continue
 		if _low[i] >= 0.0:
-			_c[i] = _c[i].lerp(_blow * -0.50, 0.40)
+			_c[i] = _c[i].lerp(_blow * -0.38 + _blow.cross(Vector3.UP) * (0.10 * _rnd[i]), 0.45)
 			continue
 		var v := (_p[i] - _q[i]) / DT
 		var a := _area(i)
@@ -1002,7 +1007,7 @@ func _pieces() -> void:
 			l += _p[k].distance_to(_p[k + 1])
 		var goal := smoothstep(0.06, 0.32, l)
 		for k in range(from, i + 1):
-			_small[k] += (goal - _small[k]) * 0.35
+			_small[k] += ((goal if _low[k] < 0.0 else 1.0) - _small[k]) * 0.35
 		from = i + 1
 
 
@@ -1028,7 +1033,7 @@ func show_at(alpha: float) -> void:
 		var before := _a[i - 1] if i > 0 and _cut[i - 1] == 0 else a
 		var after := _a[i + 1] if i + 1 < count and _cut[i] == 0 else a
 		var p := _q[i].lerp(_p[i], alpha)
-		var c := _cq[i].lerp(_c[i], alpha)
+		var c := _cq[i].lerp(_c[i], alpha) * (sqrt(_small[i]) if _wet[i] == 0 else 0.0)      # (a film with nothing in it would still be seen)
 		_node[i] = Vector4(p.x, p.y, p.z, 0.5 * a + 0.25 * (before + after))
 		_chord[i] = Vector4(c.x, c.y, c.z, minf(_tear[i], 0.99) + (2.0 if _cut[i] != 0 else 0.0))
 		lo = lo.min(p)
