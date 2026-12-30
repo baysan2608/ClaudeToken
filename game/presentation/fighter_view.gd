@@ -1487,7 +1487,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	elif rig.load_target > 0.0 and inst != null and (inst.phase == ActionInst.P.ACTIVE or inst.phase == ActionInst.P.RECOVERY) and a.stun <= 0.0:
 		rig.heave(clampf(_load_was / 45.0, 0.0, 1.0))
 	rig.load_target = stone.mass if stone != null and stone.mat == Sim.Mat.STONE else 0.0
-	rig.braking = _brake_t > 0.0 or _vel_meas.length() < 0.5 and _have_meas
+	rig.braking = _brake_t > 0.0 and not in_stride(a) or _vel_meas.length() < 0.5 and _have_meas
 	rig.run_out = _run_out
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)
 	# ---- eyes and chest

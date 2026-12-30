@@ -205,3 +205,44 @@ func test_a_glide_leans_into_the_curve_and_lies_on_the_wind() -> void:
 	check(n > 20 and rad_to_deg(roll) > 6.0 and rad_to_deg(roll) < 18.5, "leans into the curve (%.1f deg, %d ticks)" % [rad_to_deg(roll), n])
 	check(skirt > 0.03, "the wind lifts his skirt (%.2f m)" % skirt)
 	_done()
+
+
+## m under the lower sole.
+func _clear() -> float:
+	var c := 9.0
+	for i in 2:
+		var b := FighterAnimRig.LEGS_FROM + i * 4
+		var t: Transform3D = fv.skel.global_transform
+		var ankle := t * fv.skel.get_bone_global_pose(fv.rig._bi[b + 2]).origin
+		var ball := t * fv.skel.get_bone_global_pose(fv.rig._bi[b + 3]).origin
+		c = minf(c, minf(ball.y - fv.rig._ball_h, ankle.y - fv.rig._ankle_h) - fv.rig.floor_y)
+	return c
+
+
+## Longest run of ticks with both soles more than 2 cm off the floor while the simulation has him on it.
+func _longest_flight(ticks: int, each := Callable()) -> int:
+	var now := 0
+	var worst := 0
+	for k in ticks:
+		if each.is_valid():
+			each.call(k)
+		st.run(1)
+		now = now + 1 if p.grounded and _clear() > 0.02 else 0
+		worst = maxi(worst, now)
+	return worst
+
+
+func test_a_blow_on_the_run_does_not_hover() -> void:
+	for el in 4:
+		var worst := 0
+		for off in [30, 34, 38, 42]:
+			_stage(el)
+			st.h.it(p).move = Vector3(0, 0, -1)
+			st.run(off)
+			st.h.press(p, "attack")
+			worst = maxi(worst, _longest_flight(46, func(k: int) -> void:
+				if k == 2:
+					st.h.release(p, "attack")))
+			_done()
+		note("%s: both soles off the floor for %d ticks at most" % [NAMES[el], worst])
+		check(worst <= 11, "%s: he runs, he does not float (%d ticks; a plain run has 8)" % [NAMES[el], worst])

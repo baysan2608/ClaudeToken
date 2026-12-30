@@ -48,6 +48,8 @@ const LOAD_BACK := 0.105             # rad, the trunk against the weight
 const LOAD_STEP := 0.80              # length of a stride at 45 kg
 const HEAVE := 0.10                  # m over the front foot when it goes, on top of the clip's own
 const HEAVE_T := Vector2(0.07, 0.42) # s there, s back
+const FLIGHT := 0.07                 # s
+const COME_DOWN := 1.6               # m/s
 const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in every ride, is about to come down
 const CARRY_TO := S.HAND_R            # the last slot whose speed goes through a cut; hips and legs only keep their place
 const CARRY_MAX := 1.2               # rad: speed x time a joint may bring into a new clip
@@ -115,6 +117,10 @@ var low := LowStep.new()
 
 # ---- state ----
 var legs_w := 0.0
+var _air_t := 0.0                    # s both feet have been off the floor under a blow
+var _sink := 0.0                     # m the whole body is lower for it
+var _clear := 0.0                    # m under the lower sole
+var _own := false                    # the gait had the whole body in the last frame
 var low_on := 0.0
 var load := 0.0                      # 0..1.0 = 45 kg, as the body has taken it on
 var load_swing := 0.0                # rad about the upright: the arms with the load, behind in a turn and past it at the end
@@ -298,6 +304,8 @@ func reset() -> void:
 	load_swing = 0.0
 	_swing_v = 0.0
 	_heave = -1.0
+	_sink = 0.0
+	_air_t = 0.0
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -332,6 +340,8 @@ func tick(dt_in: float) -> void:
 	loco.update(dt, local_vel, stance)
 	if carried:
 		loco.phase = RIDE_PHASE                    # off the ride he runs on with the step he stands in
+	if _own:                                       # the legs were running by themselves: they run on
+		legs_w = maxf(legs_w, minf(loco.gait_w, legs_target)) if set_.loco_blend else 0.0
 	legs_w = move_toward(legs_w, legs_target if set_.loco_blend else 0.0, dt / 0.12)
 	ik_w = move_toward(ik_w, ik_target_w if (set_.foot_ik and lod == 0) else 0.0, dt / (0.09 if ik_target_w > ik_w else 0.07))
 	punch = move_toward(punch, punch_target, dt / (PUNCH_IN if punch_target > punch else PUNCH_OUT))
@@ -462,9 +472,14 @@ func _modify(sk: Skeleton3D) -> void:
 	var xq := xf.basis.get_rotation_quaternion()
 	var gh := _root_q * l[S.HIPS]
 	var hp := _root_p + _root_q * _hp
+	if dt > 0.0:
+		_come_down(dt, own_loco)
+	hp.y -= _sink
 
+	_own = own_loco
 	# ---- 4. feet
 	var use_ik := ik_w > 0.002 and arena != null
+	_clear = 1.0
 	var goal_l := Vector3.ZERO
 	var goal_r := Vector3.ZERO
 	var fq_l := Quaternion.IDENTITY
@@ -495,6 +510,7 @@ func _modify(sk: Skeleton3D) -> void:
 			fp.pivot = pivoting
 			if dt > 0.0:
 				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h) if not carried else 1.0     # carried along, no foot takes hold of the floor
+				_clear = minf(_clear, hgt)
 				fp.update(dt, bw, head, hgt, back, floor_y, world_vel, hips_w, gait, braced, urgency, feet[1 - i], arena, run_out, leap)
 			var turn := Quaternion(Vector3.UP, fp.yaw)
 			var fw := xq * gf
@@ -757,6 +773,16 @@ func _carry_load(dt: float) -> void:
 		_heave += dt
 		if _heave > HEAVE_T.x + HEAVE_T.y:
 			_heave = -1.0
+
+
+## A run has both feet off the floor for FLIGHT. Under a blow he loses speed and the flight would grow long: he comes down out of it instead.
+func _come_down(dt: float, own_loco: bool) -> void:
+	var flying := not own_loco and legs_w > 0.5 and not feet[0].planted and not feet[1].planted and not leap and not carried and ik_w > 0.5
+	_air_t = _air_t + dt if flying else 0.0
+	if flying and _air_t > FLIGHT:
+		_sink = minf(_sink + maxf(COME_DOWN * dt, 0.0), _sink + maxf(_clear, 0.0))
+	else:
+		_sink = maxf(_sink - 0.35 * dt, 0.0)
 
 
 func _place_shadow(sk: Skeleton3D, xf: Transform3D) -> void:
