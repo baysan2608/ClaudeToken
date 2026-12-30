@@ -3,7 +3,7 @@ extends SceneTree
 ## (fighter_surface.gdshaderinc). Every take is a fighter, a court with its light, a place and the traces it wears.
 ##   GALLIVM_PERF=nopt tools/scripts/godot.sh --render --resolution 720x720 --fixed-fps 60 -s res://tests/anim/surface_lab.gd -- --out=/abs/dir
 ##     [--take=<name>[,<name>..]]   names of TAKES, default all    [--views=face,back,..]  instead of the take's own
-##     [--set=wet_all:1,dust:0.8]   traces laid on every fighter (FighterView.mark)          [--uniform=fold:0,..]  any shader value
+##     [--set=wet_all:1,dust:0.8]   traces laid on every fighter (FighterView.mark)          [--uniform=fold:0,..]  any shader value (waist:1:0 for two)
 ##     [--light=dusk_new|night_new] tries other numbers for the court's light without writing them into ArenaView (RELIGHT)
 ##     [--detail=100]  how long the meshes keep their full detail (lod_bias), to tell a flaw of the sculpt from one of its coarser copies
 ##     [--tag=_x] ends the file names  [--quality=2]  [--read] prints the lightness of the lit and the shaded side of each fighter
@@ -81,10 +81,10 @@ func _run() -> void:
 			fv.render(a, 1.0, 1.0 / 60.0)
 		fv.ap.speed_scale = 0.0
 		for pair in _arg("set", "").split(",", false):
-			fv.call("mark", pair.get_slice(":", 0), float(pair.get_slice(":", 1)))
+			fv.call("mark", pair.get_slice(":", 0), float(pair.get_slice(":", 1)) if pair.count(":") == 1 else Vector2(float(pair.get_slice(":", 1)), float(pair.get_slice(":", 2))))
 		for pair in _arg("uniform", "").split(",", false):
 			for m: ShaderMaterial in fv._surfaces.values():
-				m.set_shader_parameter(pair.get_slice(":", 0), float(pair.get_slice(":", 1)))
+				m.set_shader_parameter(pair.get_slice(":", 0), float(pair.get_slice(":", 1)) if pair.count(":") == 1 else Vector2(float(pair.get_slice(":", 1)), float(pair.get_slice(":", 2))))
 		if _arg("detail", "") != "":
 			for mi: MeshInstance3D in fv._outfit_meshes:
 				mi.lod_bias = float(_arg("detail", ""))

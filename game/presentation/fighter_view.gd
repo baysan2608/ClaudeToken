@@ -189,6 +189,8 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _folded: Array[ShaderMaterial] = []   # those whose folds deepen with the pose
+var _waist := Vector2.ZERO
 var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
 var face := FighterFace.new()
 var _face_serial := 0
@@ -377,6 +379,8 @@ func _recolor(n: Node) -> void:
 					_surfaces[sm] = own
 					if sm.has_meta("hem"):
 						_hems.append(own)
+					if sm.has_meta("folds"):
+						_folded.append(own)
 					if sm.has_meta("face"):
 						_mimics.append(own)
 					if sm.get_shader_parameter("eye_axes") != null:
@@ -1714,6 +1718,17 @@ func _animate_face(a: ActorState, dt: float) -> void:
 		m.set_shader_parameter("gaze", Vector2(face.y, face.z))
 
 
+## The folds of coat and tunic answer to how the trunk is turned and bent.
+func _crease(dt: float) -> void:
+	if _folded.is_empty():
+		return
+	var trunk := skel.get_bone_global_pose(rig._bi[0]).basis.orthonormalized().inverse() * skel.get_bone_global_pose(rig._bi[FighterAnimRig.S.CHEST]).basis.orthonormalized()
+	var want := Vector2(minf(absf(atan2(trunk.z.x, trunk.z.z)) / 0.7, 1.0), clampf(asin(clampf(-trunk.z.y, -1.0, 1.0)) / 0.6, 0.0, 1.0))
+	_waist = _waist.lerp(want, 1.0 - exp(-12.0 * dt))
+	for m in _folded:
+		m.set_shader_parameter("waist", _waist)
+
+
 ## The rest of the face, for whoever is close to the camera.
 func _drive_face(a: ActorState, dt: float) -> void:
 	var close := face.forced.size() > 0
@@ -1726,6 +1741,9 @@ func _drive_face(a: ActorState, dt: float) -> void:
 			face.reset()
 			for m in _mimics:
 				m.set_shader_parameter("face_b", Vector4.ZERO)
+			_waist = Vector2.ZERO
+			for m in _folded:
+				m.set_shader_parameter("waist", _waist)
 		_face_serial = _hit_serial
 		return
 	if not face.on:
@@ -1749,6 +1767,7 @@ func _drive_face(a: ActorState, dt: float) -> void:
 	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7:
 		_blink_t = 0.0
 	_look_was = rig.look_yaw
+	_crease(dt)
 	if _head_bone < 0:
 		_head_bone = skel.find_bone("head")
 		_head_back = skel.get_bone_global_rest(_head_bone).basis.inverse()

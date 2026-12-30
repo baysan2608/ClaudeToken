@@ -948,7 +948,7 @@ def outfit_parts(which=OUTFITS):
         for k, m in enumerate(lay):
             add("ember", f"vest_{k}", m, "cloth_main", at, "cloth", (700, 1000)[k], piece="vest", seams=SEAM_SIDES, density=0.95, tucked=k == 0, two_sided=True,
                 weights=(_under_vest_w, _over_tunic_w)[k], rim=0.005, shade=(0.80, 1.0)[k])
-            up = (lambda P: 0.0080 * sstep(go.TIER - 0.002, go.TIER + 0.010, P[:, 2]), lambda P: -0.0045 * sstep(go.TIER + 0.060, go.TIER + 0.030, P[:, 2]))[k]
+            up = (lambda P: 0.0080 * sstep(go.TIER - 0.002, go.TIER + 0.010, P[:, 2]), lambda P: -0.0045 * sstep(go.TIER + 0.060, go.TIER + 0.030, P[:, 2]) - 0.0040 * np.clip((go.TIER + 0.070 - P[:, 2]) / 0.030, 0, 1))[k]
             out[-1].sink = up          # the short vest stands off at its hem and the ring under it gives way: two sheets that move, not one that is torn
         add("ember", "under", go.under_wrap("band"), "wraps", at, "cloth", 130, piece="under", density=0.8, two_sided=True, weights=_over_tunic_w, seams=[], grid=lambda V: grid_low(V, *go.UNDER_GRID))
         add("ember", "collar", go.ember_collar(), "cloth_accent", at, "cloth", 420, piece="vest", density=0.9, two_sided=True, seams="auto", weights=lambda P, Q: _collar_w(P))

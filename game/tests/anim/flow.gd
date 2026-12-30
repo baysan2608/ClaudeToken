@@ -81,6 +81,7 @@ func _duel(id: String, nr: int) -> void:
 	var jolt := [-99, -99]
 	var was_high := [false, false]
 	var drops := [0, 0]
+	var floor_ := [0.0, 0.0]
 	var runs: Array[float] = []
 	var ran := [-1, -1]
 	var usec := 0
@@ -127,6 +128,9 @@ func _duel(id: String, nr: int) -> void:
 					elsewhere.append(acc)
 				if csv != null and nr == 0 and i == 0:
 					csv.store_line("%.3f,%s,%.1f,%.3f,%.2f" % [k * Sim.DT, fv._cur, acc, _hips(fv), Vector2(who[0].vel.x, who[0].vel.z).length()])
+			if absf(fv.rig.floor_y - floor_[i]) > 0.02:          # a step of the court under him, not a stance
+				was_high[i] = false
+			floor_[i] = fv.rig.floor_y
 			var hips := _hips(fv) / (fv.rig.leg_k if "leg_k" in fv.rig else 1.0)          # for legs of the usual length
 			if down or not who[i].grounded or (who[i].action != null and who[i].action.id in ["evade", "air_dash", "air_tech"]):
 				was_high[i] = false
