@@ -135,6 +135,8 @@ var _quality := -1
 var _shader_of: Shader = null
 var _like := PackedStringArray()     # what the slabs' shader has in common with the floor's
 var _stones := {}                    # set -> Array[Rect2] of the tile, m
+var _squares := {}                   # set -> for each square of the tile the flagstones that touch it (_tile_at)
+const SQUARES := 8
 var _rng := RandomNumberGenerator.new()
 var _still := false                  # nothing to tell the shaders
 var _pit_at := PackedVector4Array()
@@ -609,29 +611,44 @@ func is_open(p: Vector2) -> bool:
 ## The joint of the paving next to `p` (x, z).
 func joint_near(p: Vector2) -> Vector2:
 	var q := Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE))
-	for s: Rect2 in _stones[_set]:
-		for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
-			var r := Rect2(s.position - by, s.size)
-			if r.has_point(q):
-				var d := [q.x - r.position.x, r.end.x - q.x, q.y - r.position.y, r.end.y - q.y]
-				match d.find(d.min()):
-					0: q.x = r.position.x
-					1: q.x = r.end.x
-					2: q.y = r.position.y
-					3: q.y = r.end.y
-				return p - Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE)) + q
+	for r: Rect2 in _tile_at(q):
+		if r.has_point(q):
+			var d := [q.x - r.position.x, r.end.x - q.x, q.y - r.position.y, r.end.y - q.y]
+			match d.find(d.min()):
+				0: q.x = r.position.x
+				1: q.x = r.end.x
+				2: q.y = r.position.y
+				3: q.y = r.end.y
+			return p - Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE)) + q
 	return p
 
 
 ## Which way the joint next to `p` runs.
 func joint_way(p: Vector2) -> Vector2:
 	var q := Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE))
-	for s: Rect2 in _stones[_set]:
-		for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
-			var r := Rect2(s.position - by, s.size).grow(0.001)
-			if r.has_point(q):
-				return Vector2(0, 1) if minf(q.x - r.position.x, r.end.x - q.x) < minf(q.y - r.position.y, r.end.y - q.y) else Vector2(1, 0)
+	for s: Rect2 in _tile_at(q):
+		var r := s.grow(0.001)
+		if r.has_point(q):
+			return Vector2(0, 1) if minf(q.x - r.position.x, r.end.x - q.x) < minf(q.y - r.position.y, r.end.y - q.y) else Vector2(1, 0)
 	return Vector2(1, 0)
+
+
+## The flagstones (those of the next tiles that reach into this one too) near the point `q` of a tile, in the order of the set. Sorted into squares once.
+func _tile_at(q: Vector2) -> Array:
+	if not _squares.has(_set):
+		var all := []
+		all.resize(SQUARES * SQUARES)
+		var d := TILE / SQUARES
+		for i in all.size():
+			all[i] = []
+			var here := Rect2((i % SQUARES) * d, (i / SQUARES) * d, d, d).grow(0.002)
+			for s: Rect2 in _stones[_set]:
+				for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
+					var r := Rect2(s.position - by, s.size)
+					if r.grow(0.001).intersects(here):
+						all[i].append(r)
+		_squares[_set] = all
+	return _squares[_set][mini(int(q.x / TILE * SQUARES), SQUARES - 1) + SQUARES * mini(int(q.y / TILE * SQUARES), SQUARES - 1)]
 
 
 func _again(i: int) -> void:

@@ -232,9 +232,11 @@ func update(dt: float) -> void:
 		return
 	_since_warning = 0.0 if warned else _since_warning + dt
 	var goal := (WARN_DB if warned else 0.0) + (PAUSED_DB if paused_look else 0.0)
+	var was := _trim + _fade
 	_trim = move_toward(_trim, goal, (WARN_FALL if goal < _trim else WARN_RISE) * dt)
 	_fade = move_toward(_fade, 0.0 if on and _want == court else DOWN_DB, BED_FADE_DB_PER_S * dt)
-	_apply_levels()
+	if _trim + _fade != was:
+		_apply_levels()
 	if warned and event_wide.playing:
 		event_wide.volume_db -= 30.0 * dt       # thunder or a gust that is already rolling makes room
 	if bank == null or paused_look or _fade < -1.0:

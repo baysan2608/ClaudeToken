@@ -120,6 +120,7 @@ const SHADERS := {
 	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
 	"stone_ruin": [["env_surface_ruin_low", "env_surface_ruin_mid", "env_surface_ruin"], 0], "metal_ruin": [["ruin_metal"], 0],      # the same once it is hurt (RuinField)
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
+	"find": [["env_find"], -6], "find_thing": [["env_find_thing"], 0],      # FindsView
 	"basin": [["env_basin_low", "env_basin_mid", "env_basin"], 2], "far": [["env_far"], 3], "cloth": [["env_cloth"], 4], "foliage": [["env_foliage"], 5],
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
 	"water": [["env_water_low", "env_water_mid", "env_water"], -8],      # under every effect: splashes and ground marks draw over it
@@ -728,6 +729,11 @@ static func _lin(c: Color) -> Vector3:
 
 
 ## A shader material of one kind (SHADERS) with the theme's shared light terms already set.
+## A material in the light of this court for something that is put into it (FindsView).
+func material_for(key: String, kind: String, params: Dictionary = {}) -> ShaderMaterial:
+	return _shader_mat(key, kind, params)
+
+
 func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMaterial:
 	if _mats.has(key):
 		return _mats[key]

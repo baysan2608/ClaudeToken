@@ -61,7 +61,7 @@ func state() -> String:
 		return "menu" if sp != null and sp.is_open() else "title"
 	var d := _match()
 	if d == null:
-		return "fight"
+		return "quiet" if game.hud != null and game.hud.quiet else "fight"
 	if d.phase == "result":
 		return "victory" if d.won() else "defeat"
 	var last := DuelMatch.ROUNDS_TO_WIN - 1

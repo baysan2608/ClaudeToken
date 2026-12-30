@@ -4,7 +4,7 @@
 
 | What | Command |
 |---|---|
-| Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- [--runs=7] --seconds=70 --duel=duel_mason@2 [--csv=<file>]` |
+| Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- [--runs=7] --seconds=70 --duel=duel_mason@2 [--csv=<file>]`; `-d ... --functions` lists the script functions instead |
 | The monkey: the whole app at random, from one seed | `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30 [--no-lab]` |
 | State changes, saves, phone settings and 1.6 minutes of monkey (in `test_all.sh`) | `tools/scripts/godot.sh --headless -s res://tests/game/run_game_tests.gd [-- --only=<part of a name> --seed=7]` |
 | Pipelines still compiled while a duel is drawn, and what asks for them | `tools/scripts/godot.sh --render --resolution 320x148 --fixed-fps 60 -s res://dev/pipelines.gd -- --scenario=duel_tide --quality=0 [--blame=2.17]` |
@@ -28,6 +28,26 @@ Every frame with its fastest of 7 runs. 30 December, with the new courts, people
 | Ember | 1.78 | 2.68 | 5.6 | 1.43 / 2.26 / 5.5 | 1.52 / 2.48 / 9.6 |
 | Vane | 1.65 | 2.60 | 3.9 | 1.40 / 2.21 / 3.9 | 1.53 / 2.46 / 11.4 |
 | Warden (Cistern) | 1.83 | 2.74 | 10.6 (result card, 7 of 7 runs) | 1.45 / 2.40 / 8.4 | not measured |
+
+**After the ten streams, 30 December, evening.** Another container, slower than the one of the table above: compare only within this table. First 45 s,
+expert rivals, the joined main line (649bfc2) and the same with the changes below, by turns, mean of two times three runs. Without the wait
+for the mixer, which only a run without a display has (a small part of the older numbers).
+
+| Duel | mean: before / after | p99 | worst frame |
+|---|---|---|---|
+| Mason | 3.41 / 3.50 ms | 6.23 / 5.58 | 8.8 / 8.6 |
+| Tide | 4.04 / 3.88 | 6.16 / 5.94 | 8.0 / 7.7 |
+| Ember | 3.73 / 3.59 | 5.33 / 5.12 | 10.6 / 10.8 |
+| Vane | 3.30 / 3.34 | 4.96 / 4.93 | 7.5 / 6.4 |
+| Warden | 3.77 / 3.63 | 5.60 / 5.44 | 8.7 / 7.1 |
+
+The heavy frames are lighter; the mean hardly moved (two runs of the same build differ by up to 8 %). Done: the rings of dust of a blow are made one per frame, a wall's foot dust
+one frame after its slabs, flagstone joints come from a table, the ray and pool tests are written out, the stick has a layer of its own.
+The profile (`bench.gd --functions`) is flat: no single function takes a tenth of the frame. What the streams cost: the build of the table above needs 3.23 ms for Mason
+on this machine (70 s), the joined main line 4.33. Still dear: Ember at 5.97 s (effects 6 ms in one frame), then fighters, effects, HUD.
+
+Pictures (Mason, 40.3 s, quality 2, 1280x592): 74 draws, 164,000 triangles, 154 MB of textures, 792 nodes; the same in the storm 79 draws, 177,000 triangles, 154 MB.
+**Not measured:** qualities 0 and 1, the other courts, layers over each other, and shader work: times of the software renderer wander by a factor of two here.
 
 Two hitches of 4 to 5 ms were found on the way and moved into loading: the darkened edges of the picture (first guard or blow of a fight) and the list
 of places for a warning arrow (first attack from off screen).
@@ -137,6 +157,12 @@ device held for a minute, and every step down, is remembered in `user://device.c
 
 These are estimates. Correct the table with the results of the checklist below. Only when the lowest tier still takes over 24 ms for
 12 s does the game go to an even 30 pictures a second, and only when the next court is loaded; the simulation stays at 60 steps.
+
+**The first numbers from a device come from the game itself.** Settings, About shows "How it runs on this device" (`game/launch/run_report.gd`) once something was
+played: device and chip, graphics, the size the court is drawn at, seconds to the title and to the first court, what the automatic quality did and when, memory, and
+for every court and light the pictures a second, the time 99 of 100 stayed within, the longest with its second, how many were late (over 25 ms) and hitches (over 50 ms).
+One screenshot after ten minutes of play is enough to correct the table above. It is counted in memory: nothing is written or sent. Picture of the page:
+`render_hud_screenshot.gd -- --take=play,report`.
 
 ## Window shapes
 

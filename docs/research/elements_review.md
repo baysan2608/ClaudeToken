@@ -83,7 +83,7 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 
 ## Later
 
-- Owner only: one session on a real A14 iPhone and one newer device. Show the old and the new water, fire and opened ground for 10 s each and note frame time, heat and whether the picture is right. The standalone samples in docs/research/elements/trials/engine can be put on the phone in the same session.
+- Owner only: one session on a real A14 iPhone and one newer device. Show the old and the new water, fire and opened ground for 10 s each and note frame time, heat and whether the picture is right.
 - After that test: live GPU water for newer chips, if one body stays at or under 1.5 ms and draws correctly on Metal; otherwise 1024 particles, otherwise never.
 - After that test: refraction without a copy of the screen (a small picture of the court bent instead) for A14 and older. It only pays if water, heat shimmer and air all stop reading the screen; the trial still looks harsh.
 - Owner only: the sound of the new moments by ear (wall grinding, stone on stone, rides, fire drawn from a kiln, water tearing).

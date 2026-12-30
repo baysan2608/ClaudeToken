@@ -22,7 +22,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
 | **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
 
-The first device session decides most of what comes next: follow the checklist in `docs/PERF.md` and write the results there.
+The first device session decides most of what comes next: follow the checklist in `docs/PERF.md` and write the results there. The game counts for you: Settings, About, "How it runs on this device".
 
 ## Commands (from the repository root)
 | What | Command |
