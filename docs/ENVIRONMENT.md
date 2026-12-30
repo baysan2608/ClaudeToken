@@ -339,6 +339,10 @@ Transparent cover of the picture 5.3 % rain, 0.6 % splashes (before: 2.2 and 0.4
 so everything gets its light and its shadow from one side without another lamp. It goes out under a rival's warning and does not come back for 2.5 s; the slider for flashes and reduced motion scale it.
 Thunder follows 1.4 to 5 s later (`AmbienceBed` asks `Weather.thunder`), from strokes further away not at all. The sheets of rain hang before hills and low sky as well (`env_sheets` in `env_weather`, reckoned at the corners of the dome).
 
+**What runs off** (`env_flow` with `shed`): the strands from the copings (`runoff` in `far_parts.py`) and two gutters a side (`ArenaView.GUTTERS`, `_with_gutters`: lip, stream in a bow, spray) are one mesh a side of the court
+and sink with it. They run thin at first, more as the hollows fill, and swell with a gust; `AmbiencePlaces` has their sound. Joints of the coping drip (260 streaks of the rain, kind 3) onto a line of crowns below them,
+and at quality 2 dark tongues of water run down the masonry (`env_surface_core`, one more read while it rains).
+
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.
 

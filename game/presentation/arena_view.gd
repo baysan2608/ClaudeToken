@@ -79,6 +79,9 @@ const TOWN_LAMPS := {"dusk": 0.55, "storm": 0.95, "morning": 0.0, "night": 0.80}
 ## The lights each court was dressed for, the usual one first.
 const RAIN_SHOWN := [600, 1300, 3200]      # streaks, by tier: fine ones, then RAIN_NEAR before the lens and those at the lamps, then more fine ones
 const RAIN_NEAR := 16
+const RAIN_DRIPS := 260                   # ... and the last of the second tier fall from the copings
+const DRIP_Y := 3.22
+const GUTTERS := [[-10.0, 6.0], [-6.0, 10.0], [-10.0, 6.0], [-6.0, 10.0]]      # m along each side (SIDE_NAMES) at which one empties into the court; AmbiencePlaces has their sound
 const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
 const PAVING := {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.400, 0.375, 0.345)}
@@ -769,7 +772,7 @@ func _surface(nm: String, cover: bool = false) -> Material:
 			return _shader_mat("grate", "grate", {"color_tex": _tex("bronze_color"), "ripple_tex": _tex("water_ripple"),
 				"water_drop": arena.metal_top - arena.pool_level, "water_glow": (t.water as Vector3) * 0.9})
 		"runoff":      # rain running off the copings: thin and grey, or a row of bright bars stands behind the fighters
-			return _shader_mat("runoff", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.42, "deep": (t.mid as Vector3) * 0.16, "speed": 1.6})
+			return _shader_mat("runoff", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.42, "deep": (t.mid as Vector3) * 0.16, "speed": 1.6, "shed": 1.0, "lip": (t.mid as Vector3) * 0.30})
 		"flow":
 			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": t.get("running", (t.cloud_lit as Vector3) * 0.75), "deep": (t.water as Vector3) * 1.4})
 		"cloth", "sail":
@@ -973,6 +976,8 @@ func _build_dressed(nm: String) -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				continue
 			mi.material_override = _surface("runoff" if part[0] == "storm" else surf)
+			if part[0] == "storm":
+				mi.mesh = _with_gutters(nm, mi.mesh as ArrayMesh)
 			if part[0] == "court" and surf != "paving" and SURFACES.has(surf) and not _covers.is_empty():
 				_cut_covers(nm, mi, surf)
 			if surf in ["cloth", "sail", "foliage", "leaf"]:
@@ -1493,7 +1498,78 @@ func _build_life() -> void:
 static func rain_kind(i: int, lamps: bool) -> float:
 	if i < RAIN_SHOWN[0] or i >= RAIN_SHOWN[1]:
 		return 0.0
-	return 1.0 if i < RAIN_SHOWN[0] + RAIN_NEAR else (2.0 if lamps else 0.0)
+	if i < RAIN_SHOWN[0] + RAIN_NEAR:
+		return 1.0
+	return 3.0 if i >= RAIN_SHOWN[1] - RAIN_DRIPS else (2.0 if lamps else 0.0)
+
+
+## Points under the edge of the copings, on joints of their own: where it drips, as high as the edge.
+func _drips(count: int) -> Array[Transform3D]:
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var out: Array[Transform3D] = []
+	while out.size() < count:
+		var i := r.randi() % 4
+		var o := CameraRig.OUTWARD[i]
+		var p := o * (arena.half_size - 0.10) + Vector3(absf(o.z), 0.0, absf(o.x)) * (snappedf(r.randf_range(-15.0, 15.0), 0.62) + r.randf_range(-0.05, 0.05))
+		var floor_y := arena.ground_height(p.x, p.z)
+		p.y = DRIP_Y
+		if floor_y < 2.0:
+			out.append(Transform3D(Basis.from_scale(Vector3(1.0, DRIP_Y - floor_y, 1.0)), p))
+	return out
+
+
+## The runoff of a court (tools/blender_env/far_parts.py) and its gutters: a bronze lip under the string course, a stream that leaves it in a bow, what it throws up where it lands. One mesh, one draw.
+func _with_gutters(nm: String, falls: ArrayMesh) -> ArrayMesh:
+	if _split.has("gutters/" + nm):
+		return _split["gutters/" + nm][0]
+	var st := SurfaceTool.new()
+	st.create_from(falls, 0)
+	var add := SurfaceTool.new()
+	add.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(p: Array, n: Vector3, uv: Array, uv2: Array) -> void:
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			add.set_color(Color(1, 0, 0, 0.5))
+			add.set_normal(n)
+			add.set_tangent(Plane(Vector3(n.z, 0, -n.x) if absf(n.y) < 0.9 else Vector3.RIGHT, 1.0))
+			add.set_uv(uv[k])
+			add.set_uv2(uv2[k])
+			add.add_vertex(p[k])
+	for i in 4:
+		var o := CameraRig.OUTWARD[i]
+		var side := Vector3(absf(o.z), 0.0, absf(o.x))
+		for u: float in GUTTERS[i]:
+			var at := func(along: float, y: float, off: float) -> Vector3: return o * (arena.half_size - off) + side * (u + along) + Vector3(0, y, 0)
+			var foot: float = arena.ground_height(at.call(0.0, 0.0, 0.52).x, at.call(0.0, 0.0, 0.52).z)
+			var none := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+			var solid := [Vector2(3, 0), Vector2(3, 0), Vector2(3, 0), Vector2(3, 0)]
+			const TOP := 2.90
+			for k: float in [-1.0, 1.0]:      # a trough: two cheeks, a bottom, its bed
+				put.call([at.call(k * 0.09, TOP - 0.10, 0.0), at.call(k * 0.09, TOP - 0.07, 0.34), at.call(k * 0.09, TOP + 0.03, 0.30), at.call(k * 0.09, TOP + 0.05, 0.0)], side * k, none, solid)
+			put.call([at.call(-0.09, TOP - 0.10, 0.0), at.call(0.09, TOP - 0.10, 0.0), at.call(0.09, TOP - 0.07, 0.34), at.call(-0.09, TOP - 0.07, 0.34)], Vector3.DOWN, none, solid)
+			put.call([at.call(-0.09, TOP - 0.02, 0.0), at.call(0.09, TOP - 0.02, 0.0), at.call(0.09, TOP - 0.04, 0.32), at.call(-0.09, TOP - 0.04, 0.32)], Vector3.UP, none, solid)
+			var fall := sqrt((TOP - foot) / 4.9)      # two cards across each other, so it has a body from every side
+			for turn: float in [0.0, 1.0]:
+				var was_p: Array = []
+				for s in 7:
+					var t := fall * s / 6.0
+					var w := 0.075 + 0.055 * s / 6.0
+					var y := TOP - 0.02 - 4.9 * t * t if s < 6 else foot
+					var out := 0.32 + 0.20 * t / fall
+					var a: Vector3 = at.call(-w * (1.0 - turn * 0.8), y, out - w * turn * 0.8)
+					var b: Vector3 = at.call(w * (1.0 - turn * 0.8), y, out + w * turn * 0.8)
+					if not was_p.is_empty():
+						var v0: float = was_p[2]
+						put.call([was_p[0], was_p[1], b, a], -o, [Vector2(u, v0), Vector2(u + 0.3, v0), Vector2(u + 0.3, TOP - y), Vector2(u, TOP - y)], [Vector2(0.45, -1), Vector2(0.45, 1), Vector2(0.55, 1), Vector2(0.55, -1)])
+					was_p = [a, b, TOP - y]
+			for turn: Vector3 in [side, o]:
+				var c: Vector3 = at.call(0.0, foot, 0.50)
+				put.call([c - turn * (0.42 if turn == side else 0.10), c + turn * (0.42 if turn == side else 0.10), c + turn * (0.42 if turn == side else 0.10) + Vector3(0, 0.46, 0), c - turn * (0.42 if turn == side else 0.10) + Vector3(0, 0.46, 0)],
+					-o, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], [Vector2(2, 0), Vector2(2, 0), Vector2(2, 0), Vector2(2, 0)])
+	add.index()
+	st.append_from(add.commit(), 0, Transform3D.IDENTITY)
+	_split["gutters/" + nm] = [st.commit()]
+	return _split["gutters/" + nm][0]
 
 
 ## Fine rain, long drops before the lens, rain in the light of the lamps, more fine rain: a tier shows the first so many (env_rain).
@@ -1511,9 +1587,10 @@ func _add_rain() -> ShaderMaterial:
 	qm.size = Vector2(2, 2)
 	mm.mesh = qm
 	mm.instance_count = RAIN_SHOWN[2]
+	var drips := _drips(RAIN_DRIPS)
 	for i in RAIN_SHOWN[2]:
 		var kind := rain_kind(i, not lamps.is_empty())
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, lamps[i % lamps.size()] if kind == 2.0 else Vector3.ZERO))
+		mm.set_instance_transform(i, drips[i % RAIN_DRIPS] if kind == 3.0 else Transform3D(Basis.IDENTITY, lamps[i % lamps.size()] if kind == 2.0 else Vector3.ZERO))
 		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), kind + r.randf() * 0.99))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Rain"
@@ -1547,9 +1624,21 @@ func _add_splashes(count: int) -> void:
 	qm.size = Vector2(2, 2)
 	mm.mesh = qm
 	mm.instance_count = at.size()
+	var under := _drips(RAIN_DRIPS)
+	for i in under.size():
+		var p := under[i].origin
+		under[i] = Transform3D(Basis.from_scale(Vector3(0.12, 1.0, 1.0)), Vector3(p.x, p.y - under[i].basis.y.y, p.z))
+	for i in 4:      # ... and where the gutters pour out
+		for u: float in GUTTERS[i]:
+			var o := CameraRig.OUTWARD[i]
+			var p := o * (h + 0.6 - 0.54) + Vector3(absf(o.z), 0.0, absf(o.x)) * u
+			p.y = arena.ground_height(p.x, p.z)
+			for k in 7:
+				under[r.randi() % under.size()] = Transform3D(Basis.from_scale(Vector3(0.6, 1.0, 1.0)), p)
 	for i in at.size():
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
-		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), float(i % 3 == 0)))
+		var drips := i % 12 == 5      # the drip line under the copings
+		mm.set_instance_transform(i, under[i / 12 % under.size()] if drips else Transform3D(Basis.IDENTITY, at[i]))
+		mm.set_instance_custom_data(i, Color(r.randf(), r.randf() * (0.3 if drips else 1.0), r.randf(), float(i % 3 == 0 or drips)))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Splashes"
 	mi.multimesh = mm

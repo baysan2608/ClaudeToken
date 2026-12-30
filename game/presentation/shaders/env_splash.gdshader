@@ -1,5 +1,5 @@
 // Where rain hits the paving, for a fifth of a second at a time, each spot in its own rhythm: a ring running out in the film of water,
-// or a short crown: a low wall of water that opens and throws off a handful of round droplets. One MultiMesh; a spot that is resting is folded away
+// (basis.x.x: how far apart its places lie; next to nothing under a joint that drips.) Or a short crown: a low wall of water that opens and throws off a handful of round droplets. One MultiMesh; a spot that is resting is folded away
 // in the vertex shader. Rings belong to standing water: on merely wet stone they are faint. INSTANCE_CUSTOM = (phase, rhythm, size, 0 ring / 1 crown), origin = spot.
 // With `clock` >= 0 the spots are born by Weather instead, on whatever moves: heads, shoulders, loose stones, the tops of cover (basis.x.x = birth, basis.y.y = size).
 shader_type spatial;
@@ -17,6 +17,7 @@ global uniform vec4 weather;
 varying mediump float v_a;
 varying mediump float v_k;
 varying mediump float v_kind;
+varying mediump float v_few;         // 1: on people and stones, seen from close by: a ring and three soft drops
 varying mediump float v_turn;
 varying mediump float v_tilt;        // how much of a circle on the floor is seen from here
 varying mediump vec2 v_lit;          // from the ring towards the bright part of the sky
@@ -39,7 +40,7 @@ void vertex() {
 	if (k >= 1.0 || k < 0.0 || cam > 14.0 || rests) {
 		POSITION = vec4(0.0, 0.0, 2.0, 1.0);
 	} else {
-		p.xz += (clock >= 0.0 ? 0.0 : 1.0) * (fract(sin(turn * vec2(12.99, 78.23) + c.xy * 43.0) * 437.58) - 0.5) * 0.8;       // never twice in the same place
+		p.xz += (clock >= 0.0 ? 0.0 : 1.0) * (fract(sin(turn * vec2(12.99, 78.23) + c.xy * 43.0) * 437.58) - 0.5) * 0.8 * MODEL_MATRIX[0].x;       // never twice in the same place
 		float big = clock >= 0.0 ? MODEL_MATRIX[1].y : (c.z > 0.72 ? 1.0 : 0.55);      // a heavy drop now and then, small ones otherwise
 		vec3 q;
 		if (c.w < 0.5) {
@@ -48,12 +49,13 @@ void vertex() {
 			vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), eye - p));
 			q = p + (side * VERTEX.x + vec3(0.0, VERTEX.y + 0.62, 0.0)) * 0.080 * big;
 		}
-		v_a = strength * (0.75 + 0.25 * big) * smoothstep(1.5, 3.0, cam) * (1.0 - smoothstep(8.0, 14.0, cam));
+		v_a = strength * (clock >= 0.0 ? 0.5 : 1.0) * (0.75 + 0.25 * big) * smoothstep(1.5, 3.0, cam) * (1.0 - smoothstep(8.0, 14.0, cam));
 		float deep = smoothstep(0.44, 0.58, textureLod(tone_tex, p.xz / (map_half * 2.0) + 0.5, 0.0).a + weather.w * 0.050);
 		v_a *= c.w < 0.5 ? mix(0.22, 1.25, deep) : mix(0.8, 1.2, deep);
 		v_lit = normalize(normalize(p.xz - eye.xz) + 0.7 * normalize(sun_dir.xz));
 		v_k = k;
 		v_kind = c.w;
+		v_few = clock >= 0.0 ? 1.0 : 0.0;
 		v_turn = c.x * 40.0 + turn * 2.4;
 		v_tilt = clamp((eye.y - p.y) / cam, 0.12, 0.8);
 		POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(q, 1.0);
@@ -76,13 +78,14 @@ void fragment() {
 		// the rim of the crown: an ellipse on the floor that rises a little and sinks back as it opens
 		mediump float up = 0.26 * sin(min(v_k * 1.5, 1.0) * PI);
 		mediump vec2 e = vec2(q.x, clamp(q.y, 0.0, up) - q.y) / vec2(1.0, v_tilt);
-		a = (1.0 - smoothstep(0.0, 0.13, abs(length(e) - r))) * (1.0 - smoothstep(0.35, 0.85, v_k)) * 0.62;
-		for (int i = 0; i < 5; i++) {
-			float g = float(i) * 1.2566 + v_turn;
+		a = (1.0 - smoothstep(0.0, mix(0.13, 0.22, v_few), abs(length(e) - r))) * (1.0 - smoothstep(0.35, 0.85, v_k)) * 0.62;
+		int drops = v_few > 0.5 ? 3 : 5;
+		for (int i = 0; i < drops; i++) {
+			float g = float(i) * (v_few > 0.5 ? 2.0944 : 1.2566) + v_turn;
 			mediump float own = 0.7 + 0.3 * sin(g * 3.7);
 			mediump float far = r * (0.75 + 0.75 * v_k * own);
 			mediump vec2 at = vec2(cos(g) * far, sin(g) * far * v_tilt + up + 2.6 * own * v_k * (0.92 - v_k));
-			a = max(a, (1.0 - smoothstep(0.045, 0.115, distance(q, at))) * smoothstep(0.05, 0.2, v_k) * (1.0 - v_k * v_k));
+			a = max(a, (1.0 - smoothstep(0.045 - 0.045 * v_few, 0.115 + 0.055 * v_few, distance(q, at))) * smoothstep(0.05, 0.2, v_k) * (1.0 - v_k * v_k));
 		}
 	}
 	ALBEDO = tint;

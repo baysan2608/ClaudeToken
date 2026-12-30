@@ -40,10 +40,18 @@ func _court(id: String) -> void:
 	var w := Weather._here
 	_check(w != null and w.get_parent() == v, id + ": it rains")
 	var rain := v.get_node("Rain") as MultiMeshInstance3D
-	var kinds := [0, 0, 0]
+	var kinds := [0, 0, 0, 0]
 	for i in rain.multimesh.instance_count:
 		kinds[int(ArenaView.rain_kind(i, true))] += 1
-	_check(kinds[1] == ArenaView.RAIN_NEAR and kinds[2] > 200 and kinds[0] > 2000, "%s: three depths and the light of the lamps (%s)" % [id, kinds])
+	_check(kinds[1] == ArenaView.RAIN_NEAR and kinds[2] > 200 and kinds[3] == ArenaView.RAIN_DRIPS and kinds[0] > 2000, "%s: three depths and the light of the lamps (%s)" % [id, kinds])
+	for t: Transform3D in v._drips(60):
+		var floor_y := v.arena.ground_height(t.origin.x, t.origin.z)
+		_check(absf(maxf(absf(t.origin.x), absf(t.origin.z)) - v.arena.half_size) < 0.2 and is_equal_approx(t.origin.y - t.basis.y.y, floor_y), "%s: a joint drips from the coping to the floor" % id)
+	var lips := 0
+	for mi: MeshInstance3D in v.find_children("storm__*", "MeshInstance3D", true, false) + v.find_children("*storm__flow_part*", "MeshInstance3D", true, false):
+		for u: Vector2 in mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]:
+			lips += int(u.x > 2.5)
+	_check(lips > 0, "%s: gutters pour into the court" % id)
 	for i in w._tops:
 		var s: Dictionary = v.arena.solids[i]
 		_check(v._on_cover((s.min + s.max) * 0.5) and not v._on_cover(s.max + Vector3.ONE * 0.1), "%s: the lasting spots keep off cover, which may be broken down" % id)
