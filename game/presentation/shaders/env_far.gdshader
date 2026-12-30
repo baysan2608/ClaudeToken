@@ -32,7 +32,7 @@ void vertex() {
 	float up = 0.5 - 0.35 * n.y;
 	v_amb = env_ambient(n) * (0.12 + 0.88 * COLOR.r) + shadow_fill * (0.3 + 0.7 * COLOR.r) + bounce_color * mix(0.24 * up * COLOR.r, COLOR.g, fire);
 	// at night the yard's fires reach over the wall from below: what stands near keeps a warm foot, its crown is dark
-	v_amb += bounce_color * (fire * 0.55 * (0.70 - 0.40 * n.y) * exp(-max(w.y - 2.5, 0.0) * 0.26) * exp(-max(length(w.xz) - 20.0, 0.0) * 0.07));
+	v_amb += bounce_color * (fire * 0.42 * (0.70 - 0.40 * n.y) * exp(-max(w.y - 2.5, 0.0) * 0.26) * exp(-max(length(w.xz) - 20.0, 0.0) * 0.07));
 	float ember = step(1.001, UV2.x);
 	v_lamp = mix(lamp_color, vec3(0.95, 0.30, 0.055), ember) * ((UV2.x - ember) * windows * v_fog.a);
 }

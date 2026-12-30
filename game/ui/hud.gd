@@ -223,7 +223,7 @@ func banner_visible() -> bool:
 
 
 func _own_words() -> bool:
-	return match_info.active or lesson_info.active
+	return quiet or match_info.active or lesson_info.active
 
 
 ## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says

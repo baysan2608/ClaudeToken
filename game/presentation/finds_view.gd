@@ -4,7 +4,7 @@ extends Node3D
 ## opens, how it stays afterwards, and the two lines told about it. Exists only in that mode; at most five draws in a court.
 
 const OPEN_S := {"earth": 1.4, "water": 1.6, "fire": 3.2, "air": 1.2}
-enum M { LINE, TILE, MOSAIC, FRESCO, WORDS, PAN, HUM, RUN, CAST, BIRD }      # as in env_find.gdshader
+enum M { LINE, TILE, MOSAIC, FRESCO, WORDS, PAN, HUM, RUN, CAST, BIRD, GATE }      # as in env_find.gdshader
 const LEFT := Vector4(0.0, 0.0, 0.5, 0.5)            # cells of a sheet of four, and of one of two
 const RIGHT := Vector4(0.5, 0.0, 0.5, 0.5)
 const LOWER := Vector4(0.0, 0.5, 1.0, 0.5)
@@ -41,6 +41,7 @@ var _open := {}              # find -> 0..1
 var _glow := {}
 var _tile_mesh: MeshInstance3D
 var _picture: MeshInstance3D
+var _gate_t := -1.0
 var _molten := 0.0
 var _breath := 0.0
 var _pace := 0.0
@@ -140,7 +141,7 @@ func _build_cistern() -> void:
 	st = _tool()
 	_run_of(st, [Vector3(0, 0.98, -16.35), Vector3(0, 0.86, -16.27), Vector3(0, 0.42, -16.20), Vector3(0, 0.385, -16.05), Vector3(0, 0.37, -15.99),
 		Vector3(0, 0.03, -15.90), Vector3(0, 0.022, -15.6), Vector3(0, 0.022, -13.6)], 0.93)
-	_put(st.commit(), "earth", "find", {"mode": M.RUN})
+	_put(st.commit(), "earth", "find", {"mode": M.RUN, "flow_tex": load("res://assets/textures/water_ripple.png")})
 	st = _tool()
 	for i in 2:
 		_card(st, PAN_AT * Vector3(-1 if i == 0 else 1, 1, 1), Vector3(1.7, 0, 0), Vector3(0, 0, -1.7), Color(i / 4.0 + 0.05, 0, 0))
@@ -194,6 +195,18 @@ func open(el: String) -> void:
 	words.say(Finds.LIST[court][el].told, WORDS_AFTER)
 
 
+## The leaves swing away from whoever comes, and the light of the next place falls on the floor.
+func open_gate(z: float) -> void:
+	var st := _tool()
+	var s := signf(z)
+	_card(st, Vector3(0, 1.36, z + 0.36 * s), Vector3(-s * 2.44, 0, 0), Vector3(0, 2.68, 0), Color(0.05, 0, 0))
+	_card(st, Vector3(0, 0.016, z - 1.7 * s), Vector3(-s * 3.6, 0, 0), Vector3(0, 0, s * 4.1), Color(0.30, 0, 0))
+	_put(st.commit(), "gate", "find", {"mode": M.GATE})
+	_mats.erase("gate")
+	_gate_t = 0.0
+	_g.audio.play("wall_shove", Vector3(0, 1, z), -6.0, 0.0, 0.75)
+
+
 func _ring(i: int, db: float) -> void:
 	_g.audio.play("chime", SEAT_AT + Vector3(0, 1.6, 0), db, 0.0, CHIME_NOTES[i % CHIME_NOTES.size()])
 
@@ -207,6 +220,9 @@ func _process(dt: float) -> void:
 			_open[el] = minf(1.0, _open[el] + dt / float(OPEN_S[el]))
 		elif _glow[el] > 0.0:
 			_glow[el] = maxf(0.0, _glow[el] - dt / 3.0)
+	if _gate_t >= 0.0:
+		_gate_t += dt
+		_g.arena_view.material_for("find_gate", "find").set_shader_parameter("open", smoothstep(0.0, GateWalk.OPENS_S * 1.3, _gate_t))
 	match court:
 		"lab": _lab_signs(dt)
 		"cistern": _cistern_signs()

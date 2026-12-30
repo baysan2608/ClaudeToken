@@ -20,6 +20,8 @@ const STILL_V := 0.15                     # m/s
 const VISTAS := {"lab": [Vector3(0, 3, -30), Vector3(-30, 3, 8), Vector3(10, 0, -1)], "cistern": [Vector3(0, 3, -30), Vector3(0, 0, 0), Vector3(30, 3, 6)],
 	"kiln": [Vector3(0, 3, -30), Vector3(-30, 3, 0), Vector3(30, 2, 0)]}
 var _still := 0.0
+var _was_away := false                    # from every gate, since they came in
+var _at_gate := 0.0                       # s before one
 var _g: Game = null
 
 
@@ -27,9 +29,14 @@ static func is_id(id: String) -> bool:
 	return id.get_slice("@", 0) in IDS
 
 
+## "storm" of "quiet_lab@storm", "" for the court's own.
+static func asked_light(id: String) -> String:
+	return id.get_slice("@", 1) if id.contains("@") else ""
+
+
 static func scenario(id: String) -> Dictionary:
 	var court := id.get_slice("@", 0).trim_prefix("quiet_")
-	var light := id.get_slice("@", 1) if id.contains("@") else ""
+	var light := asked_light(id)
 	return {"id": id, "quiet": true, "group": TITLE, "title": PLACES[court], "subtitle": "", "objective": "", "arena": court,
 		"theme": light if light in ArenaView.themes_for(court) else LIGHTS[court], "player": {"element": Sim.Element.EARTH, "kit": KIT}}
 
@@ -64,6 +71,25 @@ func page() -> Dictionary:
 	return {"place": PLACES[finds.court], "found": finds.opened.size(), "all": list.size(), "finds": list}
 
 
+## Up to a gate and on through it.
+func _gates(me: ActorState) -> void:
+	var nearest := INF
+	for q: Dictionary in GateWalk.GATES[finds.court]:
+		var far := absf(float(q.z) - me.pos.z)
+		var d := Vector2(me.pos.x, far).length()
+		nearest = minf(nearest, d)
+		if d < GateWalk.FETCH and _was_away:
+			GateWalk.fetch(_g, q)
+		if far < GateWalk.NEAR and absf(me.pos.x) < GateWalk.HALF and _was_away and me.grounded:
+			_at_gate += Sim.DT
+			if _at_gate > 0.25 and view != null and GateWalk.of(_g) == null:
+				view.open_gate(q.z)
+				GateWalk.start(_g, q)
+			return
+	_at_gate = 0.0
+	_was_away = _was_away or nearest > GateWalk.AWAY
+
+
 func _look_round(me: ActorState) -> void:
 	_still = 0.0 if me.vel.length() > STILL_V or not me.grounded or me.busy() else _still + Sim.DT
 	if _still < STILL_S:
@@ -89,3 +115,4 @@ func tick(me: ActorState, evs: Array[Dictionary], progress: Progression) -> void
 		progress.save()
 	if _g != null:
 		_look_round(me)
+		_gates(me)
