@@ -1412,6 +1412,10 @@ func _update_bodies() -> void:
 			Sim.Form.CLOUD:
 				b.pos += (b.vel + Vector3(0, 0.6, 0)) * dt
 				b.vel *= 0.96
+				var out := arena.half_size - 0.4           # wind drives it against the outer wall, not through
+				if absf(b.pos.x) > out or absf(b.pos.z) > out:
+					b.pos = Vector3(clampf(b.pos.x, -out, out), b.pos.y, clampf(b.pos.z, -out, out))
+					b.vel *= 0.5
 				if b.age > b.max_life:
 					mass_ledger.vapor += b.mass
 					remove_body(b, "dissipated")

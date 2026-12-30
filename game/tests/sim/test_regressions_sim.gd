@@ -503,6 +503,21 @@ func test_waterskin_transfers_keep_the_energy_identity() -> void:
 	near(_ident(), e0, 1e-6, "energy identity after a refill from a warm pool")
 
 
+func test_wind_drives_a_steam_cloud_against_the_outer_wall_not_through() -> void:
+	h = SimHarness.new(1)
+	h.actor("A", Vector3(0, 0, 6), 0, {}, Sim.Element.AIR)
+	var w := h.w
+	var half: float = w.arena.half_size
+	var c := w.spawn_body(Sim.Mat.STEAM, Sim.Form.CLOUD, 2.0, Vector3(half - 1.0, 1.2, 2.0), "test")
+	c.max_life = 3.0
+	c.vel = Vector3(9.0, 0, 0)
+	var far := 0.0
+	while c.alive:
+		h.step(1)
+		far = maxf(far, c.pos.x if c.alive else 0.0)
+	check(far > half - 1.0 and far <= half - 0.39, "it stops at the wall: %.2f of %.2f m" % [far, half])
+
+
 func test_cap_decaying_a_steam_cloud_records_its_water() -> void:
 	h = SimHarness.new(1)
 	var a := h.actor("A", Vector3(0, 0, 6), 0, {}, Sim.Element.FIRE)
