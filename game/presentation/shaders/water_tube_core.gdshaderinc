@@ -247,9 +247,9 @@ void fragment() {
 	vec3 across = cross(n0, along);
 	// held, the skin is smooth and swells slowly; thrown and torn it is broken all over
 	float calm = 1.0 - smoothstep(0.10, 0.34, v_tear + 0.4 * v_lean);
-	vec2 sl = mix(1.0, 0.50, calm) * ((a.gr - 0.5) * (1.1 + 1.1 * rim + 0.8 * v_lean) + (b.gr - 0.5) * (1.0 + 0.6 * v_lean) * (1.0 - 0.5 * calm));
+	vec2 sl = mix(1.0, 0.70, calm) * ((a.gr - 0.5) * (1.1 + 1.1 * rim + 0.8 * v_lean) + (b.gr - 0.5) * (1.0 + 0.6 * v_lean) * (1.0 - 0.5 * calm));
 	vec3 n = normalize(n0 + (along * sl.x + across * sl.y) * mix(1.0, 0.35, v_thread));
-	float thick = v_thick * mix(mix(0.55 + 0.9 * a.b, 0.85 + 0.3 * a.b, 1.0 - smoothstep(0.10, 0.34, v_tear)), 0.12 + 1.9 * a.b * a.b * a.b, v_lean) + 0.008 * rim;       // a sheet is a web of threads with a film between them
+	float thick = v_thick * mix(mix(0.55 + 0.9 * a.b, 0.10 + 1.25 * a.b * a.b + 0.55 * b.b, 1.0 - smoothstep(0.10, 0.34, v_tear)), 0.12 + 1.9 * a.b * a.b * a.b, v_lean) + 0.008 * rim;       // a sheet is a web of threads with a film between them
 	float foam = rim * smoothstep(0.25, 0.8, v_tear + 0.5 * v_lean) * 0.42 + smoothstep(0.30, 0.9, v_tear) * 0.30 + 0.22 * v_thread
 			+ 0.42 * smoothstep(0.06, 0.35, v_tear) * mix(smoothstep(0.20, 0.80, b.a), 0.10 + 0.9 * smoothstep(0.72, 0.95, a.b), clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0));      // fast water is full of air, in streaks
 	foam = min(foam * froth, mix(0.40, 1.0, froth)) * (1.0 - 0.85 * calm);

@@ -66,14 +66,14 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	vec3 within = vec3(0.006, 0.066, 0.076) * day * (1.0 - take.g);
 	float ny = dot(n, up_v);
 	float under = BODY * smoothstep(0.05, 0.85, -ny) * smoothstep(0.006, 0.05, thick);
-	float over = BODY * smoothstep(0.30, 0.95, ny) * (0.06 + 0.94 * k * k) * smoothstep(0.006, 0.05, thick);
+	float over = BODY * smoothstep(0.30, 0.95, ny) * (0.06 + 0.94 * k * k) * smoothstep(0.001, 0.014, thick);
 	c += (0.15 * sky + 0.06 * sun) * over;
 #ifdef WATER_LITE
 	// nothing behind it can be read here: what it takes is a dark teal film, what it mirrors is laid over it, and where it is thin there is nothing
-	float film = clamp(0.02 + 0.92 * (1.0 - take.g) + 0.9 * thick * (1.0 - BODY) + 0.25 * under, 0.0, 0.85);
+	float film = clamp(0.02 + 1.35 * (1.0 - take.g) + 0.9 * thick * (1.0 - BODY) + 0.25 * under, 0.0, 0.90);
 	float side = lens * 0.30;
 	float a = clamp(film + side + fres * 0.7 + (a3 * 4.0 + crest * 0.8) + 0.25 * over, 0.0, 0.94);
-	c += (ground_c * vec3(0.10, 0.20, 0.23) + within * 0.8) * film * (1.0 - 0.5 * under) + aside * side * 0.8;
+	c += (ground_c * vec3(0.06, 0.15, 0.17) + within * 0.7) * film * (1.0 - 0.5 * under) + aside * side * 0.8;
 	return vec4(mix(c / max(a, 0.05), white, f), max(a, f));
 #else
 	float bend = (0.010 + 1.9 * min(thick, 0.10)) * 0.5 / max(-p.z, 0.6);         // a thin sheet hardly moves what is behind it
@@ -85,6 +85,9 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	aside *= min(1.0, mix(most, dot(bg, Y) * 1.15 + 0.05, BODY) / max(dot(aside, Y), 1e-3));
 	c -= about * fres * (1.0 - min(1.0, most * 1.3 / max(dot(about, Y), 1e-3)));
 	vec3 through = mix(exp(-vec3(2.2, 0.80, 0.50) * thick), take, BODY);
+	// before a dark floor taking light does not show: there its upper edge has to say where it is
+	c += vec3(0.090, 0.120, 0.142) * BODY * smoothstep(0.42, 0.88, ny) * smoothstep(0.001, 0.014, thick) * (1.0 - smoothstep(0.015, 0.09, dot(bg, Y)));
+	within += vec3(0.009, 0.036, 0.042) * (1.0 - take.g) * (1.0 - smoothstep(0.004, 0.030, dot(bg, Y)));
 	vec3 seen = mix(bg, aside, lens * 0.72) * through + within;
 	c += seen * (1.0 - fres) * (1.0 - 0.50 * under) + vec3(0.03, 0.09, 0.11) * sun * (1.0 - through.r) * 0.35 * min(1.0, dot(bg, Y) * 3.0) * (1.0 - BODY);
 	return vec4(mix(c, white, f), 1.0);
