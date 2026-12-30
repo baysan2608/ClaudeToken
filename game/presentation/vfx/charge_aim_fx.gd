@@ -1,20 +1,27 @@
 class_name ChargeAimFX
 extends VfxEffect
-## Charge / aim phase indicator: a thin crackling line from the caster toward the aim point with a
-## small glow dot at the source. One static 62-vertex mesh; endpoints, charge and crackle are driven
-## by shader uniforms every frame (no mesh rebuild, no allocation).
+## Charge / aim phase indicator: broken feelers that search their way from the caster toward the aim point, farther with the charge, and
+## close into one line only in the last 0.15 s; a glow dot at the source and a small steady mark at the target. One static 66-vertex mesh;
+## everything is driven by shader uniforms (no mesh rebuild, no allocation). Reduced motion: one calm line all the time.
 ##
-##   set_aim(from, to, t01)    world-space endpoints; t01 = charge progress (line calms and brightens)
+##   set_aim(from, to, t01, beat)    world-space endpoints; t01 = charge progress; beat = s from the crackle to the bolt. The simulation shows
+##                             this line only once the bolt is ready, so the search runs on a clock of its own from the first call. A rival's beat stands
+##                             in Rivals.LEVELS; without one the line closes at once, so it never looks unready when a bolt may fly.
 ##   hide_aim()                stop showing the line
 ##
 ## The node is top_level (world space geometry).
 
 const SEGMENTS: int = 28
+## The line closes in the last CLOSES s of the beat. BEAT, when nobody says how long it is: it closes right away (a player may let go whenever he likes).
+const CLOSES: float = 0.15
+const BEAT: float = CLOSES
 
 static var _mesh_cache: ArrayMesh = null
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
+var _age: float = 0.0
+var _beat: float = BEAT
 
 
 func _init() -> void:
@@ -29,23 +36,38 @@ func _init() -> void:
 	reset()
 
 
-func set_aim(from: Vector3, to: Vector3, t01: float) -> void:
+func set_aim(from: Vector3, to: Vector3, t01: float, beat: float = BEAT) -> void:
+	_beat = maxf(beat, 0.01)
+	set_process(not manual_time)
 	top_level = true
 	_place(Transform3D.IDENTITY)
 	visible = true
 	_mat.set_shader_parameter("p_from", from)
 	_mat.set_shader_parameter("p_to", to)
 	_mat.set_shader_parameter("charge", clampf(t01, 0.0, 1.0))
+	_mat.set_shader_parameter("calm", 1.0 if VfxMaterials.flash_scale() < 1.0 else 0.0)
+	_search()
 	var lo := Vector3(minf(from.x, to.x), minf(from.y, to.y), minf(from.z, to.z)) - Vector3(0.4, 0.4, 0.4)
 	var hi := Vector3(maxf(from.x, to.x), maxf(from.y, to.y), maxf(from.z, to.z)) + Vector3(0.4, 0.4, 0.4)
 	_mi.custom_aabb = AABB(lo, hi - lo)
 
 
+func advance(dt: float) -> void:
+	_age += dt
+	_search()
+
+
+func _search() -> void:
+	_mat.set_shader_parameter("search", clampf(_age / _beat, 0.0, 1.0))
+	_mat.set_shader_parameter("closing", smoothstep(_beat - CLOSES, _beat, _age))
+
+
 func hide_aim() -> void:
-	visible = false
+	reset()
 
 
 func reset() -> void:
+	_age = 0.0
 	visible = false
 	set_process(false)
 
@@ -66,13 +88,14 @@ static func _get_mesh() -> ArrayMesh:
 	for i in SEGMENTS:
 		var q: int = i * 2
 		idx.append_array(PackedInt32Array([q, q + 1, q + 2, q + 1, q + 3, q + 2]))
-	# glow quad at the source
-	var g: int = verts.size()
-	for c in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
-		verts.append(Vector3.ZERO)
-		uvs.append(c)
-		cols.append(Color(0, 0, 0, 1))
-	idx.append_array(PackedInt32Array([g, g + 1, g + 2, g + 1, g + 3, g + 2]))
+	# glow quad at the source, mark at the target
+	for mark: float in [0.0, 1.0]:
+		var g: int = verts.size()
+		for c in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+			verts.append(Vector3.ZERO)
+			uvs.append(c)
+			cols.append(Color(mark, 0, 0, 1))
+		idx.append_array(PackedInt32Array([g, g + 1, g + 2, g + 1, g + 3, g + 2]))
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

@@ -93,6 +93,7 @@ func register(key: Variant, factory: Callable, cap: int) -> void:
 func clear_fields() -> void:
 	if _fields != null:
 		_fields.clear()
+		GasField.of(_fields).clear()
 
 
 func set_cap(key: Variant, cap: int) -> void:
@@ -362,6 +363,7 @@ func _prewarm_fields(at: Vector3) -> void:
 	f.mark("scorch", at, 0.05, 9.0)
 	f.flame(at, Vector3.ZERO, 0.05, 0.05, 9.0, 0.5)
 	f.flash(ImpactFX.HIT, at, Vector3.UP, 0.05, 9.0, Color.WHITE, 0.5)
+	GasField.of(f).warm(at)
 
 
 func _prewarm_node(key: String, node: Node, at: Vector3) -> void:

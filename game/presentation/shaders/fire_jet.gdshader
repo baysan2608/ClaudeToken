@@ -1,101 +1,76 @@
-// The body of a flame: one closed tube of burning gas along a line, torn into tongues at its skin and its head. The gas is thick where
-// the eye looks through the middle and thin at the rim, so the middle burns yellow-orange, the skin deep orange and the last wisps go dark
-// red-brown. It covers what is behind it (premultiplied): against a bright court the flame keeps its colour and gets a dark edge
-// instead of bleaching to cream. One layer (back faces culled).
-//   VfxMesh.fire_tube(): UV.x = 0 root .. 1 head, UV.y = round the axis. Node: +Y is the axis, metres.
+// A thrown flame seen from the side: one card that holds the axis of the jet and plays the book gas_jet (vfx_book.gdshaderinc). One quad, one layer, three reads
+// of the book and one of noise, coloured by vfx_blackbody. The card turns round its axis to face the eye and keeps the axis in depth, so what flies away grows small. Seen
+// closer to its axis than about 19 degrees it is not used: there a flame is a string of balls (gas_field.gdshader). Driven by FireBurstFX.
 shader_type spatial;
-render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_back, fog_disabled, shadows_disabled, skip_vertex_transform;
+render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
 
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
+#include "res://presentation/shaders/vfx_book.gdshaderinc"
 
-uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;    // R fbm, G ridges, B cells (tileable)
-uniform float root = 0.0;            // metres from the origin to the burning end nearest the hand
-uniform float head = 1.0;            // metres to the head
-uniform float girth = 0.3;           // radius of the fattest part
-uniform float run = 0.0;             // metres the gas has moved (scrolls the tongues)
-uniform float burn = 0.0;            // 0 fresh .. 1 burnt out
+uniform sampler2D book : filter_linear_mipmap, repeat_disable;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform vec2 grid = vec2(4.0, 9.0);
+uniform float last = 11.0;
+uniform bool loops = false;
+uniform float reach = 0.22;
+uniform vec4 frame = vec4(-0.1, -0.92, 5.2, 2.04);         // what a cell shows, metres in the book: left, bottom, width, height
+uniform float first = 0.0;                                 // cell of moment 0 of the view that is shown
+uniform float view_sine = 1.0;                             // sine of the angle that view was taken at
+uniform float moment = 0.0;
+uniform vec3 axis = vec3(0.0, 0.0, -1.0);                  // world direction of the throw, length 1
+uniform vec2 size = vec2(1.0);                             // metres in the court per metre in the book: along the way, across it
+uniform float head = 5.0;                                  // metres along the way the flame may reach: nothing burns beyond (a guard stands there)
+uniform float root = 0.0;                                  // metres along the way it has let go of, and 0.4 more
+uniform float fade = 1.0;
 uniform float seed = 0.0;
-uniform float lift = 0.0;            // metres the hot gas has risen at the head
-uniform float splay = 0.0;           // 1 = pressed flat against something at the head
-uniform float bright = 1.0;
-uniform float grain = 1.0;           // finer tongues for a small flame
-uniform vec3 up_local = vec3(0.0, 1.0, 0.0);     // world up in the node's space
+uniform vec4 focus = vec4(0.0);                            // chest of the watched fighter (w = 1)
+uniform vec4 own = vec4(0.0);                              // chest of the player himself (w = 1)
 
-varying float v_u;
-varying vec2 v_q;                    // noise space: x round the axis, y metres along the gas
-varying float v_tip;
-varying vec3 v_n;
-varying float v_side;                // 1 = seen from the side, 0 = looking along the jet, where the same noise is squeezed into grain
-
-vec3 skin(float u, float a, out float tip) {
-	float len = max(head - root, 0.02);
-	float s = u * len;
-	vec2 dir = vec2(cos(a), sin(a));
-	// big lobes rolling along the skin, stretched with the flow
-	float turn = a / 6.2831853;
-	float n = textureLod(noise_tex, vec2(turn * 2.0 + seed, (root + s) * 0.34 * grain - run * 0.30), 1.0).r;
-	float m = textureLod(noise_tex, vec2(turn * 3.0 - seed * 1.7, (root + s) * 0.62 * grain - run * 0.52), 1.0).r;
-	float swell = pow(clamp(u * 1.08, 0.0, 1.0), 0.62);
-	float r = girth * (0.20 + 0.80 * swell);
-	r *= 0.50 + 0.72 * n + 0.38 * m;
-	r *= sqrt(max(1.0 - pow(clamp((u - 0.62) / 0.38, 0.0, 1.0), 2.0), 0.0)) * smoothstep(0.0, 0.05, u + 0.012);
-	r *= mix(1.0, 1.0 + 1.5 * smoothstep(0.70, 0.97, u), splay);
-	// the head runs out in tongues of different reach
-	tip = smoothstep(0.35, 1.0, u);
-	// read from a small mip: a tongue is several segments wide. One vertex pulled out alone is a flat splinter.
-	float t = textureLod(noise_tex, vec2(turn * 2.0 + seed, (root + s) * 0.20 * grain - run * 0.30), 4.0).r;
-	s += tip * (t - 0.45) * 0.95 * (1.0 - splay) * len;
-	vec3 p = vec3(dir.x * r, root + s, dir.y * r);
-	// the column snakes a little and its hot end floats up
-	float w = (root + s) * 2.6 * grain - run * 1.6 + seed * 6.0;
-	p.xz += vec2(sin(w), cos(w * 0.83 + 1.0)) * girth * 0.20 * u;
-	p += up_local * lift * u * u;
-	return p;
-}
+varying vec2 v_at;
+varying vec2 v_along;      // metres along the way, distance from the lens
+varying vec3 v_watch;
+varying vec3 v_own;
 
 void vertex() {
-	float a = UV.y * 6.2831853;
-	float tip;
-	float t2;
-	vec3 p = skin(UV.x, a, tip);
-	vec3 pu = skin(min(UV.x + 0.03, 1.0), a, t2) - skin(max(UV.x - 0.03, 0.0), a, t2);
-	vec3 pa = skin(clamp(UV.x, 0.02, 0.97), a + 0.15, t2) - skin(clamp(UV.x, 0.02, 0.97), a - 0.15, t2);
-	vec3 n = cross(pu, pa);
-	n = dot(n, n) > 1e-12 ? normalize(n) : vec3(cos(a), 0.0, sin(a));
-	n = dot(n, vec3(cos(a), 0.0, sin(a))) < 0.0 ? -n : n;
-	v_u = UV.x;
-	v_tip = tip;
-	v_q = vec2(UV.y, p.y * grain);
-	VERTEX = (MODELVIEW_MATRIX * vec4(p, 1.0)).xyz;
-	v_n = normalize(mat3(MODELVIEW_MATRIX) * n);
-	NORMAL = v_n;
-	v_side = 1.0 - smoothstep(0.55, 0.96, abs(dot(normalize(VERTEX), normalize(mat3(MODELVIEW_MATRIX) * vec3(0.0, 1.0, 0.0)))));
+	vec3 o = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 ax = normalize(mat3(VIEW_MATRIX) * axis);
+	vec3 up = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
+	// only the part of the cell that holds gas at this moment: empty corners cost as much as fire
+	v_at = mix(vec2(0.01, 0.12), vec2(min(0.27 + 0.16 * moment, 0.96), 0.93), UV);
+	vec2 p = frame.xy + vec2(v_at.x, 1.0 - v_at.y) * frame.zw;
+	vec3 mid = normalize(o + ax * 2.2 * size.x);
+	float c = dot(ax, mid);
+	float s = sqrt(max(1.0 - c * c, 0.0004));
+	vec3 right = (ax - mid * c) / s;
+	vec3 rise = cross(right, mid);
+	float side = dot(rise, up);
+	rise *= side < -0.05 || (side < 0.05 && seed > 0.5) ? -1.0 : 1.0;     // gas rises; one thrown straight up may lie either way round
+	float along = p.x / view_sine * size.x;
+	vec3 vp = o + right * along * s + mid * c * clamp(along, 0.0, 5.2 * size.x) + rise * p.y * size.y;
+	v_along = vec2(along, -vp.z);
+	v_watch = gas_watch(vp, focus, VIEW_MATRIX);
+	v_own = gas_watch(vp - vec3(0.0, 0.0, 0.2), own, VIEW_MATRIX);        // what leaves his own hand burns beside him and stays
+	VERTEX = vp;
+	POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
 }
 
 void fragment() {
-	float nv = clamp(dot(normalize(v_n), normalize(VIEW)), 0.0, 1.0);
-	// licking tongues: ridged noise drawn out along the flow, two sizes, the small one faster
-	float a = texture(noise_tex, vec2(v_q.x * 3.0 + seed * 1.3, v_q.y * 0.62 - run * 0.74)).r;
-	float b = texture(noise_tex, vec2(v_q.x * 7.0 - seed, v_q.y * 1.55 - run * 1.45)).g;
-	float c = texture(noise_tex, vec2(v_q.x * 5.0 + 0.4, v_q.y * 1.10 - run * 1.10 + seed)).b;
-	float gas = a * 0.58 + b * 0.28 + (1.0 - c) * 0.22;
-	float thick = pow(nv, 0.85);
-	// The head has no outline of its own: long streaks decide how far each tongue reaches, so the end of the mesh is never seen.
-	float end = smoothstep(0.48, 1.0, v_u) * (1.0 - 0.7 * splay);
-	float streak = texture(noise_tex, vec2(v_q.x * 4.0 + seed * 2.1, v_q.y * 0.40 - run * 0.66)).r;
-	float eat = mix(0.04, 0.55, smoothstep(0.12, 1.0, burn)) + 0.78 * end * end;       // burns out from the head and the thin places,
-	eat += 0.80 * smoothstep(0.10, 0.75, burn) * (1.0 - smoothstep(0.0, 0.45, v_u));      // and from the end that has let go of the hand
-	float m = thick * 0.92 + (gas - 0.52) * mix(1.05, 1.40, v_side) + (streak - 0.50) * 1.6 * end - eat;
-	float body = smoothstep(0.0, 0.42, m) * smoothstep(0.02, 0.26, nv + 0.10 * (1.0 - end));      // a wide ramp: gas thins out, it has no cut edge
-	float heat = smoothstep(0.04, 0.95, m) * mix(1.0, 0.60, smoothstep(0.35, 1.0, burn)) * mix(1.0, 0.80, v_tip);
-	heat *= mix(mix(0.82, 0.62, v_side), 1.0, smoothstep(0.34, 0.62, b * 0.6 + a * 0.4));       // folds in the gas: from the side the jet is not one pale sheet
-	// colour script: maroon rim, red-orange skin, orange body, yellow in the core until most of the gas has burnt
-	float core = smoothstep(0.55, 0.95, heat) * (1.0 - 0.75 * smoothstep(0.35, 0.95, v_u)) * (1.0 - smoothstep(0.50, 0.78, burn));
-	vec3 col = vfx_blackbody(0.32 + 0.44 * smoothstep(0.0, 0.85, heat) + 0.22 * core);
-	float smoke = smoothstep(0.45, 1.0, burn) * (1.0 - heat);
-	col = mix(col, vec3(0.045, 0.030, 0.024) * expo, smoke * 0.8);
-	float al = body * mix(0.93, 0.55, smoothstep(0.55, 1.0, burn));
-	al *= smoothstep(0.7, 2.2, -VERTEX.z) * (1.0 - smoothstep(0.72, 1.0, burn));
-	ALBEDO = col * bright * al;
-	ALPHA = al;
+	vec2 dx = dFdx(v_at);
+	vec2 dy = dFdy(v_at);
+	mediump vec4 n = texture(noise_tex, v_at * frame.zw * vec2(0.80, 0.95) + vec2(seed * 7.0 - moment * 0.05, moment * 0.045));
+	vec2 warp = (n.rg - 0.5) * 0.11 / frame.zw;
+	mediump vec2 g = book_glide(book, v_at, moment, first, last, loops, grid, reach, warp, dx, dy);
+	mediump float k = (n.r + n.g - 1.0) * 0.5;
+	mediump float a = clamp(g.y + k * 1.1 * g.y * (1.0 - g.y), 0.0, 1.0);
+	// near the lens a texel of the book is many pixels wide: tear its soft edge with noise as fine as the screen shows
+	vec2 texel = max(abs(dx), abs(dy)) * vec2(256.0, 80.0);
+	mediump float big = smoothstep(0.55, 0.20, max(texel.x, texel.y));
+	mediump vec4 fine = textureGrad(noise_tex, v_at * frame.zw * vec2(2.6, 3.4) + vec2(seed * 3.0 - moment * 0.12, moment * 0.10), dx * frame.zw * vec2(2.6, 3.4), dy * frame.zw * vec2(2.6, 3.4));
+	mediump float tear = (fine.r + fine.g * 0.6 - 0.8) * big;
+	a = mix(a, smoothstep(0.22, 0.62, a + tear * 0.55), big * 0.85);
+	float there = (1.0 - smoothstep(head - 0.16, head, v_along.x + (n.r - 0.5) * 0.10)) * smoothstep(root - 0.42, root - 0.10, v_along.x + (n.g - 0.5) * 0.2);
+	there *= smoothstep(1.0, 3.0, v_along.y) * mix(1.0, 0.55, gas_before(v_watch) * smoothstep(3.0, 6.0, moment)) * gas_torn(n.r + 0.5 * (n.g - 0.5), gas_before(v_own));
+	mediump vec4 c = book_flame(vec2(clamp(g.x + k * 0.26 + tear * 0.22, 0.0, 1.0), a), fade * there);
+	ALBEDO = c.rgb;
+	ALPHA = c.a;
 }

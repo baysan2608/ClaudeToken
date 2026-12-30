@@ -419,3 +419,22 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EW19 | Hit: scraps, a glass ball at the feet | the sheet bends round the chest, falls at 2.6 g, is on the floor within 0.45 s and runs on 0.8 m and more; no floor crown when it struck somebody; no film drawn between two pieces | the ball was a second crown and a puff of steam |
 | EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
 | EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |
+
+## Fire, lava, steam
+
+Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EF1 | A blaze was a bag of noise with dark spots; coming at you it was a fan of flat red petals | baked fire: a card from the side, rolling balls end-on; yellow core, orange body, red only at the very end; 0.72 s (jab 0.50) | stills from the side, behind, in front; layers at most 2.9 from behind (3.4 before), 1.9 coming at you (3.7) |
+| EF2 | Nothing thinned a blaze in front of the rival | the gas before the watched fighter keeps 0.40 of its cover | share of a white rival that disappears: 51 % at the worst moment (61 % without it) |
+| EF3 | Fire's lamp (1.0, 0.55, 0.20) died after 0.2 s | (1.0, 0.70, 0.21), driven by the burning area, flicker about 12 to 17 % at 8.7 and 11.6 Hz | b*/a* beside a blaze: dusk 0.7 to 1.5, night 0.6 to 1.4, storm 0.7 to 2.0, morning 1.6 to 3.2 (aim 1.3) |
+| EF4 | Lava's lamp (1.0, 0.38, 0.10), energy 2.2 | (1.0, 0.68, 0.16), energy 4.0, 0.6 m farther | b*/a* beside lava: dusk 0.7 to 2.0, night 0.3 to 1.8, storm 0.3 to 1.6, morning 1.5 to 2.6 |
+| EF5 | Lava was an even net on a tongue | bright lobed front, skin, ropes, plates in this order behind it; ragged banks; rolling lumps | stills at 0.3 to 1.6 s and quenched at 1.3 and 2.2 s |
+| EF6 | Steam was five to eight soft balls, 9 a second over a cloud | one or two baked clouds per boiling, along the whole front of lava | stills at 0.12 to 1.8 s |
+| EF7 | The aim line stood there from the first moment | it searches and closes 0.15 s before a Standard rival's bolt; the rhythm of the warning is the simulation's and unchanged | stills at 0.08 to 0.45 s |
+| EF8 | In the usual view over the shoulder a blaze was a chain of puffs (balls below a sine of 0.55) | the card down to a sine of 0.32; below it 4 to 9 balls 0.52 of a ball apart on the screen, first size 0.22 to 0.45, stagger 0.075 to 0.015 s | film of show_fire at 20 pictures a second; test: neighbours at most 0.60 of a ball apart in 13 directions, 3 lengths, 4 moments |
+| EF9 | The held flame stayed behind as red scraps when the hand moved | the hand carries the balls, tips trail 0.34 of its height at most; out within 0.05 s when let go | film of a wind-up at 60 pictures a second; test at 6 m/s |
+| EF10 | A blaze from the side close to the lens was a soft smear | height at most a quarter of the picture, fades from 3 to 1 m, edge torn by noise where the book is magnified; fire before the player is torn into tongues | 0.40 to 0.31 screens |
+| EF11 | Lava still a net behind the nose | cover 0.17 at the nose, folds instead of cells for two metres, stretches of plates that close at different times, toes on the banks | film of show_fire, stills at night and from the front |
+| EF12 | The aim line searched 0.40 s even when nobody had said how long the beat is | without a beat it closes at once (0.15 s) | test |
