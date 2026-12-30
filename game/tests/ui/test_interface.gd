@@ -453,6 +453,8 @@ func test_arrow_is_longer_than_wide() -> void:
 	var img := UiArt.ATLAS.get_image()
 	if img.is_compressed():
 		img.decompress()
+	if img.is_compressed():
+		img.decompress()
 	for region: Rect2 in [UiArt.ARROW, UiArt.ARROW_EDGE]:
 		var used := img.get_region(Rect2i(region)).get_used_rect()
 		check(used.size.y >= 1.5 * used.size.x, "the arrow is %d x %d" % [used.size.x, used.size.y])

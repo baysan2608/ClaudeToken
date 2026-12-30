@@ -86,6 +86,7 @@ var _shade_rest: Mesh
 var _pieces: MeshInstance3D
 var _shadow: MeshInstance3D
 var _priming := false
+var _shade_first: MeshInstance3D = null      # only while _priming
 var _at := PackedVector4Array()
 var _place := PackedVector4Array()
 var _turn := PackedVector4Array()
@@ -229,6 +230,13 @@ func prime(on: bool) -> void:
 	var all := AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)
 	_bound(all if on else _near_box)
 	_swap(hurt)
+	if on and _shade_first == null and _shade != null and _shade_rest != null:      # the court's shadow without its cover, too: another mesh
+		_shade_first = _shade.duplicate(0) as MeshInstance3D
+		_shade_first.mesh = _shade_rest
+		_shade.get_parent().add_child(_shade_first)
+	elif not on and _shade_first != null:
+		_shade_first.queue_free()
+		_shade_first = null
 
 
 ## Where something of it can be. A stone that is thrown goes anywhere.

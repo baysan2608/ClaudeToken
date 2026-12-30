@@ -29,6 +29,10 @@ Every frame with its fastest of 7 runs. 30 December, with the new courts, people
 | Vane | 1.65 | 2.60 | 3.9 | 1.40 / 2.21 / 3.9 | 1.53 / 2.46 / 11.4 |
 | Warden (Cistern) | 1.83 | 2.74 | 10.6 (result card, 7 of 7 runs) | 1.45 / 2.40 / 8.4 | not measured |
 
+**The frame of a blow.** Ember at 5.97 s took 11.6 ms and takes 8.4 (busy machine): the table of flagstone joints is made behind the cover and not at the first blow (2.7 ms), and the dust rings of a
+blow wait while a hole opens (one heavy thing a frame). What is left above 2.5 times the mean: the result card (10 ms, once, `MatchHud._update_card`: made when the duel is over) and a wall that
+breaks the floor (1.5 ms). Beware of steps of 4 ms on changing lines: that is the system taking the core away.
+
 **After the ten streams, 30 December, evening.** Another container, slower than the one of the table above: compare only within this table. First 45 s,
 expert rivals, the joined main line (649bfc2) and the same with the changes below, by turns, mean of two times three runs. Without the wait
 for the mixer, which only a run without a display has (a small part of the older numbers).
@@ -97,11 +101,34 @@ Measured here (busy machine, load 20 to 35; compare the columns, not the numbers
 | Rendered by the CPU, empty shader cache: first picture | never, stood still for ever | 1.3 s |
 | Same: court there / playable | never | 164 s / 310 s, of which 108 s without a new picture |
 
+Start, 30 December, evening, headless, quiet machine, five by turns, middle one, since the engine began: 1e3074f title 3.44 s, playable 4.63 s; all streams joined 3.45 and 4.69 s (+1 %).
+
 The last line is the compile time of a software driver; a device with baked shaders skips most of it. The title first costs the whole start nothing or a few
 hundred milliseconds. The longest standstill that is left is building the court in one frame (about 200 ms headless).
 **Not measured: any real device.**
 
 ## Pipelines in the fight
+
+**30 December, evening, all streams joined.** Counted by the renderer, software driver; `draw` is a picture that had to wait, `special` a finer variant compiled
+beside the game while the plain one is drawn.
+
+| In the fight | before | now |
+|---|---|---|
+| Mason, quality 1, 30 s up to the knock-out | `surface` 1, `draw` 1, `special` 4 | nothing |
+| Whirls (`--play=whirl`), quality 1 | not measured | `special` 1 |
+| Vane, quality 1, 45 s | `draw` 1, `special` 5 | not counted again |
+| Tide, quality 1 and 2 | `special` 2 and 1 | not counted again |
+| Mason, quality 2, 35 s, stepping down to 0 at 12 s (before: no step) | `draw` 1, `special` 3 | nothing |
+
+One mistake was behind nearly all of it: the slab of the breaking floor (`GroundBreak`) that should have been drawn in the warm-up was hidden again before it could
+be. Its first pipeline came with the first stone torn from the floor, the next with the lens of the knock-out. Its shader also changed in the middle of a fight when the quality stepped
+down; now it waits for the next court. The court's shadow without its broken cover is drawn in the warm-up, too.
+
+`tests/vfx/run_pipeline_tests.gd` fails when a duel or a showcase shows a kind of thing (node class, shader, vertex format, shadow; `DrawnKinds`) that no warm-up has drawn. It sees no
+variants for lamps, lens or samples: count those with `dev/pipelines.gd`, which now also plays showcases (`--play=ride`), several courts (`--scenario=a,b`) and a step of quality (`--turn=12:0`). It needs
+5 to 7 GB and six minutes for each start here; not more than two at a time.
+Not counted with the real counters: Ember and Warden to the end, a wave or fire showcase, the Gauntlet's change of court, the wins.
+
 
 The warm-up drew only what its camera saw. In the Cistern the grate and the cloths outside come into view when the opening shot turns to the
 fight (2.2 s in), and each asked for its pipeline in that frame. Now nothing is left out for being out of view in the three pictures the
@@ -215,7 +242,21 @@ card and past it; a run that saw too little (per ten minutes, for instance 6 kno
 
 Frame-time numbers from `--render` runs here are **not meaningful**: rendering is done on the CPU by Mesa lavapipe.
 
-Texture memory, 30 December, duel against Ember: 134 MB at 1280x592 and 171 to 176 MB at 1920x888. The frame's own buffers take about
+Texture memory, 30 December, evening, 1920x888, 9.8 s into the duel (MB; draws in brackets). Goal: under 160 at quality 1.
+
+| Court | quality 0 | 1 | 2 |
+|---|---|---|---|
+| Lab (Mason) | 112 (66) | 138 (70) | 175 (71) |
+| Cistern (Tide) | 115 (74) | 142 (77) | 178 (78) |
+| Kiln (Ember) | 113 (76) | 139 (80) | not measured |
+
+With the two rebuilt courts merged, quality 1: Cistern 131 (75), Kiln 126 (78).
+
+`ui_atlas` and `match_atlas` are ASTC 4x4 now (BC7 on a computer): 14.3 MB became 3.6. Mean difference from the original 0.2 and 0.6 of 255, in the worst patches nothing to be seen at six times the size.
+
+Pictures with and without all of this evening's changes (duel against Ember, quality 2, 1280x592, at 5.9, 6.0, 6.2 and 10.4 s): the same draws and triangles, mean difference 0.08 of 255, 21 at most; 140 MB became 129.
+
+Before that, duel against Ember: 134 MB at 1280x592 and 171 to 176 MB at 1920x888. The frame's own buffers take about
 41 bytes a pixel of that, so the assets are about 103 MB of their 160 MB (`docs/ART_DIRECTION.md`); a phone adds 40 to 70 MB for its screen.
 They only prove the Mobile renderer path compiles and draws.
 
