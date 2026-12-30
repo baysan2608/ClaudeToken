@@ -72,6 +72,11 @@ func ticked() -> bool:
 	return _tick > 0.0
 
 
+## Screens lower than this get the compact form.
+func low_mm(usual: float) -> float:
+	return usual
+
+
 func folded() -> bool:
 	return ticked() or not info.get("reading", false)
 

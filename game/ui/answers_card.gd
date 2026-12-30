@@ -22,6 +22,11 @@ func shown_step() -> int:
 	return 0
 
 
+## The whole list needs more room over the player than the steps of a lesson do (the cover screen of a foldable: 74 mm).
+func low_mm(_usual: float) -> float:
+	return 80.0
+
+
 func folded() -> bool:
 	return compact and info.get("flying", false)
 

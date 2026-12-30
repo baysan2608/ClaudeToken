@@ -72,6 +72,8 @@ func test_the_card_fits() -> void:
 ## Whatever the card says, it says it beside or above the player's fighter: the longest hint, a throw on its way or not, near and far from the partner.
 func test_the_player_is_never_behind_the_card() -> void:
 	settings.reduced_motion = true
+	var usual := SCREENS
+	SCREENS = SCREENS.merged(SHAPES)          # a tablet's window and a foldable too
 	for sc: String in SCREENS:
 		var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
 		make_screen(sc).add_child(g)
@@ -97,6 +99,7 @@ func test_the_player_is_never_behind_the_card() -> void:
 					check(not flying or not g.hud.lesson_card.compact or r.size.y > UiStyle.type_px(LessonCard.TITLE_MM, g.hud._u) * 2.4, "%s: the hint stays up while the throw comes (%s)" % [sc, r])
 					check(not r.intersects(_seen(g, g.opponent)), "%s %s flying=%s: %s nor over the partner %s" % [sc, attack, flying, r, _seen(g, g.opponent)])
 		g.get_viewport().queue_free()
+	SCREENS = usual
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
 
 
