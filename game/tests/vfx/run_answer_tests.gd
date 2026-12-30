@@ -52,7 +52,8 @@ func _initialize() -> void:
 		_fires(q)
 	VfxMaterials.quality = 2
 	_wall_breaks()
-	_walls_of_the_kiln()
+	_walls_of("kiln", KILN_WALLS)
+	_walls_of("lab", LAB_WALLS)
 	_rope()
 	_loud()
 	_every_event()
@@ -237,13 +238,18 @@ func _wall_breaks() -> void:
 	_check(many > 5 and high < 0.7, "%d clouds of dust, the highest %.2f m up" % [many, high])
 
 
+const KILN_WALLS := [[Vector3(-2.28, 0, 0.12), Vector3(0, 0, 1)], [Vector3(-4.14, 0, 3.40), Vector3(0.2, 0, 1)], [Vector3(-4.14, 0, 3.40), Vector3(1, 0, 0.3)], [Vector3(-2.2, 0, -5.0), Vector3(-0.1, 0, 1)],
+	[Vector3(0, 0, 6), Vector3(0, 0, -1)], [Vector3(1.9, 0, -4), Vector3(0.1, 0, 1)], [Vector3(-2.4, 0, -4), Vector3(0, 0, 1)], [Vector3(-3.1, 0, 7), Vector3(0, 0, -1)]]
+## Past the dais of the lab on either side, close enough to brush it, and past its cover wall and step.
+const LAB_WALLS := [[Vector3(4.6, 0, 13.4), Vector3(0, 0, -1)], [Vector3(-4.7, 0, 13.4), Vector3(0.05, 0, -1)], [Vector3(5.2, 0, 11.6), Vector3(-0.3, 0, -1)], [Vector3(0, 0, 9.4), Vector3(0, 0, -1)],
+	[Vector3(-2.2, 0, -5.0), Vector3(0, 0, 1)], [Vector3(8.4, 0, 12.6), Vector3(0, 0, -1)]]
+
+
 ## Where Mason sends his: beside the terrace, over its corner, along the pool and the plate. Wherever half a metre of paving lies bare under its foot it ploughs,
 ## and what cannot be opened is scraped from end to end.
-func _walls_of_the_kiln() -> void:
-	_stage("kiln", Vector3(0, 0, 8), Vector3(0, 0, -8), Sim.Element.EARTH, true)
+func _walls_of(arena: String, from: Array) -> void:
+	_stage(arena, Vector3(0, 0, 8), Vector3(0, 0, -8), Sim.Element.EARTH, true)
 	var ploughed := 0
-	var from := [[Vector3(-2.28, 0, 0.12), Vector3(0, 0, 1)], [Vector3(-4.14, 0, 3.40), Vector3(0.2, 0, 1)], [Vector3(-4.14, 0, 3.40), Vector3(1, 0, 0.3)], [Vector3(-2.2, 0, -5.0), Vector3(-0.1, 0, 1)],
-		[Vector3(0, 0, 6), Vector3(0, 0, -1)], [Vector3(1.9, 0, -4), Vector3(0.1, 0, 1)], [Vector3(-2.4, 0, -4), Vector3(0, 0, 1)], [Vector3(-3.1, 0, 7), Vector3(0, 0, -1)]]
 	for x: Array in from:
 		_breaks.clear()
 		var at: Vector3 = x[0]
