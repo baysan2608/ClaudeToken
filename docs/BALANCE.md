@@ -56,6 +56,8 @@ Expert 1500, Relaxed 600 (Relaxed not again since row ER7); ± is one standard e
   largest step on Standard, 18 points, is the one to Warden.
 - The four elements lie within **5 points** on Standard (9 before). On Expert they lie 12 apart (25 to 37 %), Earth and Water behind Fire and Air as before, by less.
 - Against the plain kit Mason is easier now (71 %, was 57; on Expert 32 %, was 12 at row ER7): the plain kit throws the most, and his stones no longer all arrive (rows ER2 and ER8). Tide is harder for it (46 %, was 55).
+  He stays there (row M0): every number that brings him under 70 takes the points from the slowest hands. Plain kit, Standard, 80 rounds a cell, skill 0.3 / 0.7: as he is 49 / 98; `flight` 1.12
+  instead of 1.25 44 / 95; `openings` 1.3 instead of 1.6 39 / 89; `counter` 0.95 instead of 0.75 46 / 98. With `flight` 1.0 it is 65 % of 120 rounds, but 38 instead of 48 % at skill 0.3.
 - Each rival's share of a level is in `Rivals.PITCH`: lapses (those with something that flies apart), openings, tempo, warning and the chance of the best answer, never
   health, damage or speed. Every one of them gets no easier from level to level (`test_every_level_is_harder_in_every_way`); Vane was slower on Expert than on Standard before.
 
@@ -99,7 +101,9 @@ rounds on Standard above (`--sections=use`). The player is the script, which was
 - **Stones in the wind** hit since row ER8: of those Vane sends 45 % (23 before), of an Air fighter's 41 % (26). Who stands still or is staggered by the cyclone is hit; who walks on is not.
 - Knockdowns: 0.04 a round for the player, 0.09 for the rival, at most 0.12 (Vane); on Expert 0.09, at most 0.19 (Vane).
 - **Fires are still quiet outside Ember's duels.** Against the scripted Fire fighter Tide puts out 0.17 a round in her own cistern (0.05 on Expert; 120 and 60 rounds, skills 0.3 to 0.7; 0.23 and 0.25 in
-  60 rounds at 0.5), whose bowls stand in the far corners and where nobody draws. Against Ember in the Kiln Yard, who does draw there, it is 1.15 a round (60 rounds).
+  60 rounds at 0.5), whose bowls stand in the far corners and where nobody draws. Against Ember in the Kiln Yard, who does draw there, it is 1.15 a round (60 rounds). The place is the reason and not a number
+  (row M0): the bowl nearest to her opponent is 17.6 m from her in the middle, within her 9 m for 1.5 % of the time. Walking 8 m for it instead of 4 (`AiBrain.DOUSE_STEPS`) made 0.10 a
+  round out of 0.08 against the plain and the Fire player (240 rounds) and one point of difference in rounds won, so it stays at 4. More of it would take a bowl beside the basins.
 - After each rule 3000 rounds were played; the player won 82 71 67 62 47 against Mason, Tide, Ember, Vane, Warden without any, 82 69 64 62 45 with stone, wall and run, 81 69 65 61 44 with
   the rides, 82 69 68 60 45 with the fires, and 82 69 71 55 45 with the loaded wind before row ER7 took Vane's share back. Row ER8 left it at 80 68 70 62 44.
 

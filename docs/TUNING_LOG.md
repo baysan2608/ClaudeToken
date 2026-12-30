@@ -368,3 +368,9 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EG10 | The cyclone fell into two clouds after 0.5 s | a core of 21 puffs from floor to top that is not thinned; arms wind up it | a column from 5.7 to 6.4 s; 0.48 screens |
 | EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
 | EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |
+
+## Mastery
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| M0 | Three things left over from the rules: Tide hardly puts a fire out, the plain kit beats Mason in 71 %, the elements lie 12 points apart on Expert | nothing changed: no number does the first, and every number that does the second makes Mason harder for the slowest hands first | `DOUSE_STEPS` 8 for 4: 0.10 fires a round for 0.08. Mason's `flight`, `openings`, `counter`: docs/BALANCE.md, Who wins. Expert: the same 1500 rounds again, earth 25, water 28, fire 34, air 37 %: 12 points still, not chased |
