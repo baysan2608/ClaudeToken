@@ -1,6 +1,6 @@
 // A thrown flame seen from the side: one card that holds the axis of the jet and plays the book gas_jet (vfx_book.gdshaderinc). One quad, one layer, three reads
 // of the book and one of noise, coloured by vfx_blackbody. The card turns round its axis to face the eye and keeps the axis in depth, so what flies away grows small. Seen
-// closer to its axis than about 33 degrees it is not used: there a flame is a string of balls (gas_field.gdshader). Driven by FireBurstFX.
+// closer to its axis than about 19 degrees it is not used: there a flame is a string of balls (gas_field.gdshader). Driven by FireBurstFX.
 shader_type spatial;
 render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
 
