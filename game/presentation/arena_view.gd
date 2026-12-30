@@ -70,6 +70,8 @@ const THEMES := {
 		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.010, 0.016, 0.018),
 		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
+## Lights whose way through the town and its trees lies in the second of the two baked key channels (tools/blender_env/build_far.py, KEYS).
+const KEY_B: Array[String] = ["morning", "night"]
 ## The lights each court was dressed for, the usual one first.
 const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
@@ -268,7 +270,7 @@ func set_quality(q: int) -> void:
 		s.multimesh.visible_instance_count = -1 if _quality >= 1 else s.multimesh.instance_count / 2
 	var felt := 3 if _quality == 0 else WorldForce.SLOTS
 	WorldForce.look_at(felt, mini(2 + _quality, WorldForce.SLOTS))      # as env_water_core
-	for k: String in ["cloth", "foliage", "drift_Motes", "drift_Leaves", "drift_Sparks"]:
+	for k: String in ["cloth", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks"]:
 		_param(k, "pushes", felt)
 	for m: ShaderMaterial in _mats.values():
 		var tiers: Array = m.get_meta("tiers")
@@ -278,6 +280,7 @@ func set_quality(q: int) -> void:
 	var move := 1.0 if _quality >= 1 else 0.0
 	_param("cloth", "sway", move)
 	_param("foliage", "sway", move)
+	_param("leaf", "sway", move)
 	_param("flame", "motion", move)
 	for s in _scatter:
 		_param("scatter_" + String(s.name), "sway", move)
@@ -423,8 +426,8 @@ func _surface(nm: String, cover: bool = false) -> Material:
 			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
 		"cloth":
 			return _shader_mat("cloth", "cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
-		"foliage":
-			return _shader_mat("foliage", "foliage", {"albedo_tex": _tex("foliage"), "wind": t.wind, "through": t.through})
+		"foliage", "leaf":      # shrubs and creepers in the walls; trees beyond them, whose light is baked their own way (build_far.py)
+			return _shader_mat(nm, "foliage", {"albedo_tex": _tex("foliage"), "packed": 1.0, "wind": t.wind, "through": t.through, "far": float(nm == "leaf"), "key_b": float(theme in KEY_B)})
 		"pane":      # lit windows and chimney mouths beyond the walls: deep amber, never white
 			return _shader_mat("pane", "lamp", {"power": 0.95, "pale": 0.0, "lamp_color": Vector3(1.0, 0.34, 0.055)})
 		"lamp":
@@ -594,6 +597,18 @@ func _build_dressed(nm: String) -> void:
 	court.name = "Court"
 	add_child(court)
 	_find_covers()
+	var beyond := ENV_DIR + nm.replace("court_", "far_") + ".glb"
+	if ResourceLoader.exists(beyond):      # the town and its trees
+		var far: Node3D = (load(beyond) as PackedScene).instantiate()
+		for c in court.get_children():
+			if String(c.name).begins_with("outside") or String(c.name).begins_with("rotor") or String(c.name).contains("mark_rotor"):
+				court.remove_child(c)
+				c.free()
+		for c in far.get_children():
+			far.remove_child(c)
+			c.owner = null
+			court.add_child(c)
+		far.free()
 	var spots: Array[Node3D] = []
 	for c in court.get_children():
 		if c is MeshInstance3D:
@@ -607,7 +622,7 @@ func _build_dressed(nm: String) -> void:
 			mi.material_override = _surface(surf)
 			if part[0] == "court" and surf != "paving" and SURFACES.has(surf) and not _covers.is_empty():
 				_cut_covers(nm, mi, surf)
-			if surf == "cloth" or surf == "foliage":
+			if surf in ["cloth", "foliage", "leaf"]:
 				mi.extra_cull_margin = 1.0      # wind and pushes (WorldForce)
 		elif String(c.name).begins_with("mark_"):
 			spots.append(c)

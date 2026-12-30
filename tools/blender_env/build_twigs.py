@@ -111,24 +111,6 @@ def shoots(r, main, n, t0, L0, spread=(0.6, 1.0), taper=0.55, bend=0.5, rise=0.3
     return out
 
 
-def pine(h, r):
-    main = path(r, (0, 0, 0), (r.normal(0, 0.12), 1, 0), S * 0.66, 9, 0.6)
-    stem(h, main, np.linspace(0.006, 0.003, len(main)), WOOD)
-    tips = [(main, 0.45, 1.0)]
-    for t, P in shoots(r, main, r.integers(6, 8), 0.22, S * 0.42, (0.55, 1.05), 0.45, 0.6, 0.8):
-        stem(h, P, np.linspace(0.0038, 0.002, len(P)), WOOD); tips.append((P, 0.35, 1.0))
-        if r.random() < 0.5:
-            for _, Q in shoots(r, P, 1, 0.45, S * 0.20, (0.5, 0.9), 0.3, 0.6, 0.8):
-                stem(h, Q, 0.002, WOOD); tips.append((Q, 0.25, 0.9))
-    for P, t0, k in tips:      # brushes of needles round the last part of every shoot
-        for i in range(int(46 * k)):
-            t = t0 + (1 - t0) * r.random() ** 0.7
-            p, d = along(P, t)
-            q = unit(r.normal(size=3) * [1, 1, 0.8]); q = unit(q - d * np.dot(q, d))
-            a = r.uniform(0.25, 0.85)
-            leaf(h, r, p, d * math.cos(a) + q * math.sin(a), np.cross(d, q) + r.normal(0, 0.4, 3), S * r.uniform(0.14, 0.22), 0.0042, tint(r, "pine", 0.75, 1.2), 0.0, r.uniform(-0.1, 0.2), n=4)
-
-
 def leafy(h, r, kind, n, L0, L, w, gap, spread, opposite=True, droop=0.25, k0=0.18):
     """Olive and laurel: blades in pairs along the shoots."""
     main = path(r, (0, 0, 0), (r.normal(0, 0.15), 1, 0), S * 0.80, 11, 0.55)
@@ -149,18 +131,43 @@ def leafy(h, r, kind, n, L0, L, w, gap, spread, opposite=True, droop=0.25, k0=0.
                 leaf(h, r, p, q, np.array([r.normal(0, 0.45), r.normal(0, 0.3), 1.0]), L * r.uniform(0.7, 1.15) * (0.75 + 0.25 * math.sin(math.pi * min(t, 1))), w * r.uniform(0.8, 1.15), tint(r, kind), 0.22, r.uniform(0.0, droop * 2))
 
 
-def cypress(h, r):
-    """Feathery sprays of tiny scales, every one pointing up the plume."""
-    main = path(r, (0, 0, 0), (r.normal(0, 0.08), 1, 0), S * 0.90, 12, 0.3)
-    stem(h, main, np.linspace(0.005, 0.0016, len(main)), WOOD)
-    for t, P in shoots(r, main, 15, 0.06, S * 0.38, (0.35, 0.65), 0.62, 0.35, 0.65, 0.4):
-        stem(h, P, np.linspace(0.0026, 0.0014, len(P)), tint(r, "cypress") * 0.8)
-        for _, Q in shoots(r, P, 7, 0.10, S * 0.14, (0.35, 0.7), 0.4, 0.3, 0.6, 0.5) + [(1, P[3:])]:
-            c = tint(r, "cypress", 0.72, 1.25)
-            for i in range(9):
-                p, d = along(Q, i / 9.0)
+def bough(h, r, kind):
+    """What a card in a tree shows: a limb end of 0.9 m with some forty shoots and air between them. `S` is 0.9 while this is modelled."""
+    wide = {"pine": 1.0, "olive": 0.9, "laurel": 0.9, "cypress": 0.45}[kind]
+    main = path(r, (0, 0, 0), (r.normal(0, 0.15 if kind != "cypress" else 0.05), 1, 0), S * (0.62 if kind == "pine" else 0.74), 12, 0.7 if kind != "cypress" else 0.25)
+    stem(h, main, np.linspace(0.011, 0.003, len(main)), WOOD)
+    ends = [(main, 0.55)]
+    for t, P in shoots(r, main, {"pine": 9, "olive": 10, "laurel": 8, "cypress": 22}[kind], 0.10, S * 0.52 * wide, (0.55, 1.15) if kind != "cypress" else (0.3, 0.6), 0.42, 0.7, 0.55 if kind != "cypress" else 0.9):
+        stem(h, P, np.linspace(0.0055, 0.0022, len(P)), WOOD); ends.append((P, 0.30))
+        for _, Q in shoots(r, P, {"pine": 5, "olive": 6, "laurel": 5, "cypress": 7}[kind], 0.22, S * 0.24 * (wide * 0.5 + 0.5), (0.5, 1.1) if kind != "cypress" else (0.3, 0.6), 0.40, 0.7, 0.6):
+            stem(h, Q, np.linspace(0.0030, 0.0015, len(Q)), WOOD); ends.append((Q, 0.15))
+    for P, t0 in ends:
+        ln = np.linalg.norm(np.diff(P, axis=0), axis=1).sum() * (1 - t0)
+        k = r.uniform(0.80, 1.18)
+        if kind == "pine":      # a brush at the end of every shoot, bare wood behind it
+            c = tint(r, "pine", 0.80, 1.22)
+            for i in range(44):
+                t = 1 - (1 - max(t0, 0.55)) * r.random() ** 1.4
+                p, d = along(P, min(t, 0.999))
+                q = unit(r.normal(size=3)); q = unit(q - d * np.dot(q, d)); a = r.uniform(0.15, 1.0)
+                leaf(h, r, p, d * math.cos(a) + q * math.sin(a), np.cross(d, q) + r.normal(0, 0.4, 3), r.uniform(0.060, 0.105), 0.0042, c * r.uniform(0.82, 1.18), 0.0, r.uniform(-0.1, 0.2), n=3)
+        elif kind == "cypress":
+            c = tint(r, "cypress", 0.72, 1.28)
+            m = int(ln / 0.012) + 2
+            for i in range(m):
+                p, d = along(P, min(t0 + (1 - t0) * i / m, 0.999))
                 for e in (-1, 1):
-                    leaf(h, r, p, d + np.array([d[1], -d[0], 0]) * 0.42 * e + [0, 0, r.normal(0, 0.2)], np.array([0.1, 0.1, 1.0]), S * 0.036, 0.0052, c * r.uniform(0.9, 1.1), 0.2, 0.0, n=3)
+                    leaf(h, r, p, d + np.array([d[1], -d[0], 0]) * 0.5 * e + [0, 0, r.normal(0, 0.3)], np.array([0.1, 0.1, 1.0]), 0.030, 0.0085, c * r.uniform(0.85, 1.15), 0.2, 0.0, n=3)
+        else:
+            L, w, gap = (0.062, 0.0165, 0.022) if kind == "olive" else (0.080, 0.036, 0.034)
+            m = int(ln / gap) + 2
+            for i in range(m + 1):
+                p, d = along(P, min(t0 + (1 - t0) * i / m, 0.999)); s = np.array([d[1], -d[0], 0.0])
+                for e in ((-1, 1) if i < m else (0,)):
+                    if r.random() < 0.16:
+                        continue
+                    a = r.uniform(0.4, 1.1); q = d * math.cos(a) + s * e * math.sin(a) + np.array([0, 0, r.normal(0, 0.45)])
+                    leaf(h, r, p, q, np.array([r.normal(0, 0.5), r.normal(0, 0.35), 1.0]), L * r.uniform(0.7, 1.15), w * r.uniform(0.8, 1.15), tint(r, kind, 0.78, 1.22) * k ** 0.6, 0.22, r.uniform(0, 0.5), n=4)
 
 
 def ivy_leaf(h, r, p, d, s):
@@ -220,14 +227,12 @@ def draw():
     for kind, ids in T.SPECIES.items():
         for j, i in enumerate(ids):
             h, r = Heap(), np.random.default_rng(9000 + i * 17)
-            if kind == "pine":
-                pine(h, r)
-            elif kind == "olive":
-                leafy(h, r, "olive", 8, 0.42, S * 0.125, S * 0.027, S * 0.056, (0.45, 0.95))
+            if kind in ("pine", "olive", "cypress", "bough"):
+                global S
+                S = 0.9; bough(h, r, kind if kind != "bough" else "laurel"); S = 0.45
+                h.v = [v * 0.5 for v in h.v]
             elif kind == "laurel":
                 leafy(h, r, "laurel", 6, 0.40, S * 0.150, S * 0.060, S * 0.080, (0.55, 1.1))
-            elif kind == "cypress":
-                cypress(h, r)
             elif kind == "dead":
                 bare(h, r)
             elif kind == "ivy":
