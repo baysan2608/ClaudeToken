@@ -287,8 +287,9 @@ light bake leaves those out. A stand-in must lie *behind* the surface it stands 
 turns a whole sunlit wall dark as the camera comes within 9 m, while the far split hides it. `check_fit.py` traces the sun ray from every sunlit
 surface and fails above 1 %; what remains is on hidden contact faces between blocks.
 
-**Shadow edges.** `shadow_blur` stays near two shadow texels. The engine spreads the same few samples over a wider blur with a dither pattern, which shows
-as grain on the niche backs; a softer edge is not worth it.
+**Shadow edges.** The engine's soft filters spread a few samples with a pattern that repeats every four pixels: on a low sun's long edges that is a comb of dots
+one can count. So the two lower qualities use the hard filter, whose edge is one straight line, and the middle one a finer map for it (3,072 instead of 2,048; 9 MB
+at 16 bits a texel, no more work per pixel). Only the highest quality has the texels (4,096) to hide the pattern of the lowest soft filter.
 
 **Shadow side.** Three terms keep shade readable and of one hue: sky ambient, a neutral ambient share (`ambient_tint`,
 `sky_share`) and `shadow_fill`, light scattered inside the court. At dusk the sun is worth about 3.5 times the shade on the paving (morning 4.3), and the lanterns

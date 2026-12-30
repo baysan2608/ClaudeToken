@@ -183,7 +183,7 @@ func _walls(arena: String) -> void:
 							for v in _spy.chips:
 								free += 1 if v.dot(e.normal) > 0.0 else 0
 						_w.remove_body(b, "test")
-	_check(thrown > 40 and marked > thrown, "%s: %d stones struck, %d marks" % [arena, thrown, marked])
+	_check(thrown > 40 and marked > thrown / 2, "%s: %d stones struck, %d marks" % [arena, thrown, marked])      # a crack each, where there is room; no dust stays on a wall
 	_check(free > flown * 0.85, "%s: chips fly to the free side (%d of %d)" % [arena, free, flown])
 	print("%-8s %3d stones thrown at its walls and columns, %d marks" % [arena, thrown, marked])
 	await process_frame

@@ -35,6 +35,7 @@ const HARD_SPARK: float = 1.0
 const MOTE: float = 2.0
 # drop kinds
 const WATER: float = 0.0
+const STRING: float = 0.25            # water drawn out long, as it leaves a sleeve
 const MOLTEN: float = 1.0
 # chip kinds
 const STONE: float = 0.0

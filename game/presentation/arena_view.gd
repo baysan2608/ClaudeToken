@@ -181,7 +181,7 @@ const MOUTHS := 12                          # of kilns, as env_mouth ...
 const DARK := 3                             # ... and fires whose light is missing, as env_common
 const DARK_REACH := 4.2                     # m
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
-const SHADOW_ATLAS := [2048, 2048, 4096]
+const SHADOW_ATLAS := [2048, 3072, 4096]
 
 ## Look preset; set before build().
 var theme := "dusk"
@@ -300,8 +300,9 @@ func set_quality(q: int) -> void:
 	if _shadow_tier != _quality:      # said again, even with the same values, both throw every compiled pipeline away
 		_shadow_tier = _quality
 		RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS[_quality], true)
+		# (the soft filters turn a few samples differently in every pixel: each edge becomes a comb of dots. One look between four texels does not.)
 		RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD,
-			RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
+			RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW][_quality])
 	for d in _drift:
 		d.visible = _quality == 2 or (_quality == 1 and d.name != "Motes")
 		if d.name == "Rain":           # the lowest tier keeps the fine rain

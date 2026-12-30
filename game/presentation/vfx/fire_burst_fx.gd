@@ -248,8 +248,9 @@ func _apply(t: float) -> void:
 		_mat.set_shader_parameter("head", _length - 0.02 if stopped else _length * 1.04)
 		_mat.set_shader_parameter("root", (_length * 0.35 + 0.4) * smoothstep(0.10, 1.0, x))
 		_mat.set_shader_parameter("fade", 1.0 - smoothstep(0.82, 1.0, x))
-	_light.position = _dir * maxf(_length * (0.25 + 0.45 * (1.0 - exp(-t * 14.0))), minf(0.9, _length)) + Vector3.UP * 0.1
-	_light.drive(LIGHT_PEAK * _intensity * shine(t), 2.6 + _length * 1.0, LIGHT_COLOR)
+	var far := _length * 0.70 if stopped else maxf(_length, farthest) * 0.80          # among its farthest flames, never behind what stops it
+	_light.position = _dir * maxf(far * (0.36 + 0.64 * (1.0 - exp(-t * 14.0))), minf(0.9, _length)) + Vector3.UP * 0.1
+	_light.flame(LIGHT_PEAK * _intensity * shine(t), 2.6 + _length * 1.0, LIGHT_COLOR)
 
 
 ## How bright the lamp is, 0..1: the burning area of the flame as the book has it, with the flicker of fire (none with reduced motion). Ends with the flame.

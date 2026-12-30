@@ -44,6 +44,7 @@ const WHIP_KG := 15.0                 # what a lash throws, for the eye
 const FINGERS: Array[float] = [0.55, 2.70, 1.35, -0.25, 3.45]      # rad round the face it met (0 = along the floor, PI / 2 = up)
 const FINGER := 4                    # masses that stay together in one of them
 const WHOLE := 0.16                  # s after a blow in which what bursts is still sheets and not yet strings
+const BURST_S := 0.30                # ... and in which it is white with air
 const HEAD := 6                      # masses to either side of the leading one that fly as one lump
 const RUNS := 0.62                   # s that what fell off somebody runs on along the floor
 
@@ -69,6 +70,8 @@ var _arc := PackedFloat32Array()
 var _cut := PackedByteArray()        # 1: the link to the next one is broken
 var _wet := PackedByteArray()        # 1: gone (landed, or left as drops)
 var _bold := 0.0                      # how much of the light it takes (see the shader)
+var _burst := 0.0                     # 1: it has just broken on something (see the shader) ...
+var _broke := INF                     # ... so many s ago
 var _low := PackedFloat32Array()     # s since it came down and runs along the floor; < 0: in the air
 var _small := PackedFloat32Array()   # 0 .. 1: how much a piece this short still counts as a body of water
 var _tear := PackedFloat32Array()    # 0 whole .. 1 only threads
@@ -205,6 +208,8 @@ func reset() -> void:
 	_wet.fill(0)
 	_low.fill(-1.0)
 	_bold = 0.0
+	_burst = 0.0
+	_broke = INF
 	_fan = -1.0
 	_fan_mi.visible = false
 	_mi.visible = true
@@ -756,6 +761,7 @@ func turned(at: Vector3, normal: Vector3) -> void:
 func run() -> bool:
 	_clock += DT
 	age += DT
+	_broke += DT
 	_turn += 1
 	match state:
 		S.WHIP:
@@ -909,6 +915,8 @@ func _part_on(i: int, v: Vector3, out: Vector3) -> Vector3:
 	var along := v + out * into
 	if into < 4.0:                                  # it is running round them already
 		return along
+	if _broke == INF:
+		_broke = 0.0
 	var way := _blow.cross(Vector3.UP) * (1.0 if i >= _half else -1.0)
 	way = (way - out * way.dot(out)).normalized()
 	var share := float(absi(i - _half)) / maxf(maxf(_half, count - 1 - _half), 1.0)
@@ -923,6 +931,8 @@ func _round(i: int, v: Vector3, out: Vector3) -> Vector3:
 	var into := -v.dot(out)
 	if into <= 0.3:
 		return v
+	if into > 3.0 and _broke == INF:
+		_broke = 0.0
 	var along := v + out * into
 	var side := out.cross(Vector3.UP).normalized()
 	var g := i / FINGER
@@ -1116,6 +1126,8 @@ func show_at(alpha: float) -> void:
 		hi = hi.max(p)
 	_bold = move_toward(_bold, 1.0 if state == S.FLY or _struck and _who != null else 0.0, 0.12)
 	_mat.set_shader_parameter("bold", _bold)
+	_burst = move_toward(_burst, float(_broke < BURST_S), 0.34 if _broke < BURST_S else 0.05)
+	_mat.set_shader_parameter("burst", _burst)
 	_mat.set_shader_parameter("froth", lerpf(1.0, 0.35, clampf((age - 0.05) / 0.12, 0.0, 1.0)) if state == S.FREE else 0.55 if state == S.FLY else 1.0)
 	for m: ShaderMaterial in [_mat, _shade_mat]:
 		m.set_shader_parameter("node", _node)

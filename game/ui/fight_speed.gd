@@ -3,10 +3,10 @@ extends RefCounted
 ## The one owner of Engine.time_scale (the test lab composes its own slow motion on top, see DevTools).
 ##
 ## Two factors. The speed the player chose under Settings > Assist applies while a fight is on; menus and the title run at
-## full speed. A short slow beat (knockout, slow-motion assist) multiplies it and changes only how time-based effects run.
+## full speed. A short slow beat (slow-motion assist) multiplies it and changes only how time-based effects run.
 ## The simulation takes one fixed step per physics tick, so the chosen speed is made with the tick rate: at 75 % there are
 ## 45 ticks a second and every tick is still 1/60 s of the fight. Hit-stop, buffers and timing windows stretch with it.
-## A staged fight may slow the fight itself in the same way for a moment (set_pace, the prologue): that is no choice of the
+## A knockout or a staged fight may slow the fight itself in the same way for a moment (set_pace): that is no choice of the
 ## player's and costs no medal.
 
 const SPEEDS: Array[float] = [1.0, 0.85, 0.75]
@@ -36,7 +36,7 @@ static func set_beat(k: float) -> void:
 	_apply()
 
 
-## How fast a staged fight runs, simulation included; 1.0 ends it. Rests in menus like the chosen speed.
+## How fast a staged fight or a knockout runs, simulation included; 1.0 ends it. Rests in menus like the chosen speed.
 static func set_pace(k: float) -> void:
 	_pace = clampf(k, 0.1, 1.0)
 	_apply()
@@ -44,6 +44,10 @@ static func set_pace(k: float) -> void:
 
 static func beat() -> float:
 	return _beat
+
+
+static func pace() -> float:
+	return _pace
 
 
 ## A scenario is about to start. Fights of one Gauntlet run count together: its later fights keep the mark.

@@ -10,6 +10,7 @@ const MAX_LIT: int = 3
 const FIELD_LAYER: int = 1 << 9
 
 static var _all: Array[VfxLight] = []
+const DARK := {"night": [2.8, 1.6], "storm": [1.6, 1.3]}       # by the light of the court: times the energy, times the reach (flame())
 ## Set by VfxFields from the scene's exposure: a dark theme is exposed longer, so the same flame needs less energy there.
 static var scene_scale: float = 1.0
 
@@ -42,6 +43,12 @@ func drive(energy: float, light_range: float, color: Color) -> void:
 	light_color = color
 	if want < 0.02:
 		off()
+
+
+## A blaze: where no sun outshines it, it is the lamp of the whole place.
+func flame(energy: float, light_range: float, color: Color) -> void:
+	var by: Array = DARK.get(ArenaView.current_light, [1.0, 1.0])
+	drive(energy * float(by[0]), light_range * float(by[1]), color)
 
 
 func off() -> void:

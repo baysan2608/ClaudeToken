@@ -38,6 +38,10 @@ void vertex() {
 		float px = -vp.z * 0.0014;
 		float w = max(size * (1.0 - min(sp * 0.045, 0.35)) * (1.0 + wob), px);
 		float l = max(size * (1.0 + min(sp * 0.18, 1.35)) * (1.0 - wob), px);
+		if (INSTANCE_CUSTOM.z > 0.1 && INSTANCE_CUSTOM.z < 0.5) {       // a string of water, as it leaves a sleeve or a hem
+			l = max(size * (2.2 + min(sp * 1.6, 6.0)), px);
+			w = max(size * 0.42, px);
+		}
 		if (INSTANCE_CUSTOM.z > 0.5) {
 			l *= 1.0 + min(sp * 0.22, 1.5);      // melt strings out as it falls
 			w *= 0.72;

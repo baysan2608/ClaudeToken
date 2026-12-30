@@ -220,6 +220,7 @@ var _light := Vector3.ZERO     # flat direction the light travels: portraits are
 var _side := 1.0               # intro: which side of the rival the portrait is taken from
 var _words := false            # win: there are lines under the winner
 var _ko_turn := 0.5            # ko: eye's angle off the line winner -> loser
+var _ko_to := Vector3.ZERO         # where who is down lies just now: the middle of the drawn body
 var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
 var _orbit_ang := 0.0
 var _orbit_up := 0.0           # 0..1: risen to look over a pillar
@@ -396,7 +397,8 @@ func intro_clock(t: float) -> void:
 ## clear. A cut, not a move: any path from behind the player to this side of the fight has to swing
 ## through the fighters. Held until end_shot(). `kneeling`: the clock beat them and nobody fell, so they are seen from the
 ## front quarter, where the bowed head is, instead of from behind.
-func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false) -> void:
+## `slide`: from there to where they come to lie. The lens waits for them at that end: one that has to back away before them loses their head.
+func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false, slide: Vector3 = Vector3.ZERO) -> void:
 	if reduced_motion:
 		return
 	var was := view.origin
@@ -406,7 +408,7 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false) ->
 	_blend = 1.0
 	_blend_to = 1.0
 	# The blow still slides them away from the winner: the side must be clear here and where they stop.
-	var stops := loser_pos - _ko_line() * 2.4
+	var stops := loser_pos + slide if slide != Vector3.ZERO else loser_pos - _ko_line() * 2.4
 	if arena != null:
 		stops = arena.push_out(stops, Sim.ACTOR_RADIUS)
 	var best := INF
@@ -426,7 +428,8 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false) ->
 		if cost < best:
 			best = cost
 			_ko_turn = turn
-	_shot_a = loser_pos
+	_shot_a = stops if slide != Vector3.ZERO else loser_pos
+	_ko_to = _shot_a
 
 
 func _ko_cost(turn: float) -> float:
@@ -442,7 +445,7 @@ func _ko_cost(turn: float) -> float:
 ## Keeps a running KO shot on the fighters while the fall plays out.
 func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 	if _shot == "ko":
-		_shot_a = loser_pos
+		_ko_to = loser_pos
 		_shot_b = winner_pos
 
 
@@ -1466,6 +1469,7 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			_stage_portrait(_portrait_eye(_ko_turn, (4.7 if _words else 4.2) - (0.0 if reduced_motion else minf(_shot_t * 0.08, 0.5)), 1.15), WORDS_ROOM if _words else 0.0)
 			_come_close(dt, (_shot_t - CLOSE_WIN_AT) / CLOSE_S)
 		"ko":
+			_shot_a = _shot_a.lerp(_ko_to, 1.0 - exp(-4.0 * dt))
 			var want := _ko_eye(_ko_turn)
 			_eye = want if _eye.x == INF else _eye.lerp(want, 1.0 - exp(-9.0 * dt))
 			if arena != null:

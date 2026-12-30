@@ -186,15 +186,20 @@ func test_a_knockout_stands_still_and_is_felt_twice() -> void:
 		var tick := g.world.tick
 		var held := 0
 		while g.world.tick == tick and held < 40:
-			_must(FightSpeed.beat() == 1.0, "the slow beat waits for the hold")
+			_must(FightSpeed.pace() == 1.0, "the slow fall waits for the hold")
 			await physics_frame
 			held += 1
 		_must(held >= 5 and held <= 9, "%s: the world stands still for %d ticks" % ["lost" if lose else "won", held])
 		await _frames(3)
-		_must(FightSpeed.beat() == GameActivity.KO_SCALE, "then it goes slowly (%.2f)" % FightSpeed.beat())
+		_must(is_equal_approx(FightSpeed.pace(), GameActivity.KO_SCALE), "then it goes slowly (%.2f)" % FightSpeed.pace())
+		_must(Engine.physics_ticks_per_second == 24, "the body with it (%d ticks a second)" % Engine.physics_ticks_per_second)
 		_must(kinds[0] == "knockout", "%s: the strongest pulse (%s)" % ["lost" if lose else "won", kinds[0]])
 		Haptics._last_ms = -100000                 # the test runs faster than the clock the gap between pulses is counted on
 		_must(await _until(func() -> bool: return Haptics.last_kind == "body_down", 200), "and another when the body lands (%s)" % Haptics.last_kind)
+		var fall: BodyFall = (g.fighters[loser.id] as FighterView).rig.fall
+		_must(await _until(func() -> bool: return fall.trunk_down() and FightSpeed.pace() == 1.0, 200), "slow until he lies, then at its own pace again (%.2f)" % FightSpeed.pace())
+		var other := g.fighters[by.id] as FighterView
+		_must(await _until(func() -> bool: return other.rig.stance == LocomotionBlender.C.IDLE, 60), "and whoever won stands easy")
 
 
 ## Keeps in `out` where head and hands are drawn (after every layer of the rig), in the fighter's own space.

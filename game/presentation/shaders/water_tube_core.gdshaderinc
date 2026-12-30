@@ -13,6 +13,7 @@ uniform float seed = 0.0;
 uniform float frozen = 0.0;
 uniform float froth = 1.0;      // how much of its foam it keeps: scraps that have left the body are drops, not lumps of white
 uniform float bold = 0.0;       // 0 .. 1, water that is only seen for a moment (thrown, or running along the floor): it takes more of the light and foams at its rims
+uniform float burst = 0.0;      // 0 .. 1, it has just struck somebody: thin, torn and white with air, no longer a body that takes light
 uniform float iced = 1000.0;     // m along the water from where on it is ice (a lance that freezes from its tip back)
 
 varying vec2 v_uv;              // metres along, share of the chord
@@ -243,7 +244,7 @@ void fragment() {
 	vec2 q = v_uv * vec2(1.0, 0.8) + vec2(-flow * 0.30 * (1.0 - v_lean), -flow * 0.55 * v_lean) + seed;
 	vec4 a = texture(tear_tex, q.yx * vec2(2.4, 0.85), -0.5);
 	vec4 b = texture(tear_tex, q.yx * vec2(4.6, 2.7) + vec2(0.11, 0.37 - flow * 0.4), -1.2);
-	float cut = v_tear * 0.92 + v_lean * (0.18 + 0.60 * v_lean) - 0.02;
+	float cut = v_tear * 0.92 + v_lean * (0.18 + 0.60 * v_lean) - 0.02 + 0.16 * burst * (1.0 - v_lean);
 	float left = a.b - cut * (1.0 - v_thread);
 	float px = fwidth(a.b) + 0.02;
 	float al = smoothstep(0.0, px, left + 0.5 * px);
@@ -258,15 +259,19 @@ void fragment() {
 	vec3 along = normalize(v_along - n0 * dot(v_along, n0) + vec3(1e-5));
 	vec3 across = cross(n0, along);
 	// held, the skin is smooth and swells slowly; thrown and torn it is broken all over
-	float calm = 1.0 - smoothstep(0.10, 0.34, v_tear + 0.4 * v_lean);
+	float calm = (1.0 - smoothstep(0.10, 0.34, v_tear + 0.4 * v_lean)) * (1.0 - burst);
 	vec2 sl = mix(1.0, 0.70, calm) * ((a.gr - 0.5) * (1.1 + 1.1 * rim + 0.8 * v_lean) + (b.gr - 0.5) * (1.0 + 0.6 * v_lean) * (1.0 - 0.5 * calm));
 	vec3 n = normalize(n0 + (along * sl.x + across * sl.y) * mix(1.0, 0.35, v_thread));
-	float thick = v_thick * mix(mix(0.55 + 0.9 * a.b, 0.10 + 1.25 * a.b * a.b + 0.55 * b.b, 1.0 - smoothstep(0.10, 0.34, v_tear)), 0.12 + 1.9 * a.b * a.b * a.b, v_lean) + 0.008 * rim;       // a sheet is a web of threads with a film between them
+	float web = 0.02 + 2.3 * pow(smoothstep(0.10, 1.0, a.b * 0.75 + b.b * 0.25), 4.0);        // the film is a few millimetres: as good as clear
+	float thick = v_thick * mix(mix(0.55 + 0.9 * a.b, 0.10 + 1.25 * a.b * a.b + 0.55 * b.b, 1.0 - smoothstep(0.10, 0.34, v_tear)), web, v_lean) + 0.008 * rim;       // a sheet is a web of threads with a film between them
 	float foam = rim * smoothstep(0.25, 0.8, v_tear + 0.5 * v_lean) * 0.42 + smoothstep(0.30, 0.9, v_tear) * 0.30 + 0.22 * v_thread
 			+ 0.42 * smoothstep(0.06, 0.35, v_tear) * mix(smoothstep(0.20, 0.80, b.a), 0.10 + 0.9 * smoothstep(0.72, 0.95, a.b), clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0));      // fast water is full of air, in streaks
-	thick *= 1.0 + 1.1 * bold;
+	thick *= 1.0 + 1.1 * bold * (1.0 - 0.7 * v_lean);
 	foam += bold * 0.50 * rim * (0.35 + 0.65 * b.a);
+	foam += v_lean * (0.55 * smoothstep(0.02, 0.30, web) * (0.30 + 0.70 * b.a) + 0.30 * rim) * smoothstep(0.02, 0.12, v_tear);          // what one sees of it: its threads, white with air, and its torn edge
 	foam = min(foam * mix(froth, 1.0, 0.5 * bold), mix(0.40, 1.0, froth)) * (1.0 - 0.85 * calm);
+	foam = max(foam, burst * (1.9 * smoothstep(0.34, 0.70, 0.6 * a.b + 0.4 * b.a) * (0.45 + 0.55 * b.a) + 1.1 * rim));
+	thick = mix(thick, min(thick, 0.010), burst);
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, mix(b.a, a.a, clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0)),
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	// half frozen in the hands: it goes white and dull from within

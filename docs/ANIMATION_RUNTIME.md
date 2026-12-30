@@ -27,6 +27,8 @@ Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer
 * **STEP**: when a standing foot is more than 7.5 cm or 24 degrees from where the pose wants it (new stance, turning on the spot,
   knockback, cut into an attack) it steps there with an arc, one foot at a time. This is what replaces sliding.
 * **FREE**: the clip lifts the foot; any leftover offset fades.
+* **Torn paving**: the rules know a flat floor, the foot stands on the ground one sees: down on the earth of a hole (24 cm at the most), up on a slab that was turned up
+  (`GroundBreak.height_at`, given to `FootPlanter.torn` by `FxDirector`). A standing foot looks for a place no more than 15 cm off, up to 30 cm from where the pose has it.
 * While a gait runs, the clip does the stepping and locks only absorb small errors. A guard that is shoved back by a blow drags its feet.
 * **Catching** (a STEP): when a guard, a wall, a stop or a blow cuts into a run (`braking`: more than 12 m/s² of slowing down in a straight line), no gait carries the feet
   any more. Each is swung in 0.12 to 0.16 s, 6 to 10 cm high, to where it will stand when the body has come to rest (`run_out`, from speed and slowing down, at most 0.36 m,

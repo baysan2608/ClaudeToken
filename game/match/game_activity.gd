@@ -7,7 +7,10 @@ extends RefCounted
 ## the simulation resolves anything: it only decides when it steps and who may act.
 
 const KO_HOLD := 7                # ticks the world stands still on the blow that ends a round, before the slow beat
-const KO_SCALE := 0.4             # Engine.time_scale in the first moment of a knockout
+const KO_SCALE := 0.4             # how fast the fight itself runs while who is struck down falls: body, stones, gas and lens go by one clock (FightSpeed.set_pace)
+const KO_MOST := 1.7              # s, real, if the body does not come to lie sooner ...
+const KO_EASE := 0.45             # ... and over so long it finds its pace again once the trunk has met the floor
+const KO_REST := 0.35             # s after that the winner lets go of the stance
 const RESULT_LOCK_S := 1.2         # result stays up at least this long before a press moves on
 const SKIP_INTRO_S := 0.7
 const FADE_S := 0.28
@@ -57,6 +60,7 @@ var _fade: ColorRect = null
 var _fade_a := 0.0
 var _then := Callable()            # what happens once the picture is covered
 var _slow := 0.0
+var _lain := 0.0                  # s for which who was struck down has been lying
 var _next_t := 0.0
 var _keep_lesson := false
 var _kept_time := -1.0             # trial clock carried over a knockdown
@@ -525,25 +529,17 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 func update(g: Game, dt: float) -> void:
 	if epilogue != null:
 		epilogue.advance(dt / maxf(Engine.time_scale, 0.05))
-	if _slow > 0.0 and hit_stop.busy():
-		pass                                      # first the hold, at full stop, then the slow beat
-	elif _slow > 0.0 and FightSpeed.beat() != KO_SCALE:
-		FightSpeed.set_beat(KO_SCALE)
-	elif _slow > 0.0:
-		_slow -= dt / maxf(Engine.time_scale, 0.05)
-		if _slow <= 0.0:
-			_end_slow()
+	_ko_pace(g, dt / maxf(Engine.time_scale, 0.05))
 	_freeze(g, hit_stop.held)
 	if duel != null and duel.phase == "result" and not attract:
 		_try_on(g)
 	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
 		var lost := g.opponent if duel.round_result == "player" else g.player
-		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
+		g.cam.follow_ko((g.fighters[lost.id] as FighterView).lies_at() + _slide(lost), (g.player if lost == g.opponent else g.opponent).pos)
 	if duel != null and duel.phase == "intro" and duel.round_no == 1:
 		g.cam.intro_clock(duel.t)
 	if prologue != null:
 		_staged.advance(dt / maxf(Engine.time_scale, 0.05))
-		FightSpeed.set_pace(prologue.pace(g.player))
 	_dress(g, dt)
 	var between: bool = duel != null and duel.phase == "ko" and not duel.over() and duel.t > DuelMatch.KO_S - FADE_S
 	if between and _fade_a <= 0.0 and not _then.is_valid():
@@ -812,8 +808,7 @@ func _end_prologue(g: Game) -> void:
 	_staged.close()
 	_staged = null
 	lesson = null
-	FightSpeed.set_pace(1.0)
-	FightSpeed.set_beat(1.0)
+	_end_slow()
 	if not attract and g.scenario_id == Prologue.ID:
 		return                        # the same night from its beginning: it still leads where it was asked to
 	_prologue_then = Callable()
@@ -869,8 +864,8 @@ func _prologue_tick(g: Game, evs: Array[Dictionary]) -> void:
 			hit_stop.knock(KO_HOLD)
 			Haptics.play("knockout")
 			if not g.settings.reduced_motion:
-				_slow = 1.1
-			g.cam.play_ko(g.player.pos, g.opponent.pos)
+				_slow = KO_MOST
+			g.cam.play_ko(g.player.pos, g.opponent.pos, false, _slide(g.player, 0.65))
 		"over":
 			change(g, _after_prologue.bind(g))
 
@@ -1170,19 +1165,46 @@ func _ko(g: Game) -> void:
 		hit_stop.knock(KO_HOLD)
 		Haptics.play("knockout")                                      # and once more when the body lands (FxDirector)
 		if g.settings != null and not g.settings.reduced_motion:
-			_slow = 1.1 if duel.over() else 0.6
+			_slow = KO_MOST
 	elif duel.round_result != "draw":
 		# The clock ran out: nobody fell, so whoever has less left admits it.
 		loser = g.opponent if duel.round_result == "player" else g.player
 		_yield(g, loser)
 	if loser != null and duel.round_result != "draw" and not attract:
-		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos, loser.health > 0.0)
+		var falls := loser.health <= 0.0
+		g.cam.play_ko(loser.pos, (g.opponent if loser == g.player else g.player).pos, not falls, _slide(loser, 0.65) if falls else Vector3.ZERO)
+
+
+## Every frame, `real` s after the last: how fast the fight runs. The most important fall of a round is seen whole: first the hold, at full stop, then slowly
+## until the body lies. A while later the winner stands easy.
+func _ko_pace(g: Game, real: float) -> void:
+	var pace := prologue.pace(g.player) if prologue != null else 1.0
+	var fallen: FighterView = null
+	for a: ActorState in [g.player, g.opponent]:
+		if a != null and a.stun > 0.0 and (a.health <= 0.0 or prologue != null and a == g.player):
+			fallen = g.fighters.get(a.id)
+	var lies := fallen != null and fallen.rig != null and fallen.rig.fall.on and fallen.rig.fall.trunk_down()
+	if _slow > 0.0 and not hit_stop.busy():
+		_slow = maxf(minf(_slow, KO_EASE) - real if lies else _slow - real, 0.0)
+		pace = minf(pace, lerpf(1.0, KO_SCALE, smoothstep(0.0, 1.0, _slow / KO_EASE)))
+	FightSpeed.set_pace(pace)
+	if duel == null or duel.phase != "ko" or not lies:
+		_lain = 0.0
+		return
+	_lain += real
+	if _lain >= KO_REST and duel.round_result != "draw":
+		(g.fighters[(g.player if duel.round_result == "player" else g.opponent).id] as FighterView).stand_easy()
+
+
+## How far (m) who was struck down is still going to slide: the floor brakes them at 9.3 m/s². `more`: a body falls that much further than its feet.
+static func _slide(a: ActorState, more: float = 0.0) -> Vector3:
+	var v := Vector3(a.vel.x, 0.0, a.vel.z)
+	return v * v.length() * 0.054 + v.normalized() * more
 
 
 func _end_slow() -> void:
-	if _slow != 0.0 or FightSpeed.beat() == KO_SCALE:
-		_slow = 0.0
-		FightSpeed.set_beat(1.0)
+	_slow = 0.0
+	FightSpeed.set_pace(1.0)
 
 
 # ------------------------------------------------------------------ lessons

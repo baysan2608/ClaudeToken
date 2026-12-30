@@ -165,7 +165,7 @@ void fragment() {
 	}
 	alb *= mix(1.0, 0.5, u_wet);
 	rough = mix(rough, 0.35, u_wet);
-	alb *= 1.0 - 0.62 * u_threat;            // the danger is a dark shape with a burning edge, whatever is behind it
+	alb *= 1.0 - 0.34 * u_threat;            // the danger is a dark stone with a burning edge, whatever is behind it; still a stone, not a hole
 	vec3 em = vec3(0.0);
 	float spec = 0.35;
 	float hot = max(u_heat, u_melt);
@@ -214,8 +214,10 @@ void fragment() {
 		// a raised stone, wider and brighter on one that comes. Its hue is no stone's: limestone, sand and lamplight are all yellower.
 		vec3 lump = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * v_rest);
 		float nv = clamp(dot(normalize(lump + 0.35 * normalize(NORMAL)), normalize(VIEW)), 0.0, 1.0);
-		float rim = smoothstep(mix(0.42, 0.52, u_threat), 0.16, nv);
-		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim) * rim * (0.70 + 0.75 * u_threat * u_threat) * expo;
+		float rim = smoothstep(mix(0.40, 0.48, u_threat), 0.14, nv);
+		alb *= 1.0 - 0.45 * u_threat * smoothstep(0.62, 0.36, nv);        // scorched beside the edge: that is what it burns against
+		float coals = 0.62 + 0.60 * smoothstep(0.30, 0.70, 0.5 * fine.b + 0.5 * patches);        // uneven like a coal, not a drawn line
+		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim * coals) * rim * coals * (0.70 + 0.75 * u_threat * u_threat) * expo;
 	}
 	// Form in the shade: cool from above, warm from below and from the side where the floor lies in the sun; it does not get into cracks and
 	// hollows, and worn edges catch it. Beside the sun itself it is next to nothing.
@@ -223,7 +225,7 @@ void fragment() {
 	float low = mix(u_wall > 0.5 ? 1.45 : 1.0, 0.14, smoothstep(0.1, 1.5, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y));
 	float side = max(dot(wn.xz, shade_from.xz), 0.0);
 	vec3 fill = shade_sky * (0.20 + 1.15 * smoothstep(-0.1, 1.0, wn.y)) + shade_floor * low * (mix(0.22, 1.0, shade_from.w) * (0.55 - 0.45 * wn.y) + 2.6 * side);
-	em += alb * fill * (ao * ao * (0.45 + 1.55 * cav) * (1.0 - 0.75 * crev) * (1.0 + 1.1 * edge)) * (1.0 - u_threat);
+	em += alb * fill * (ao * ao * (0.45 + 1.55 * cav) * (1.0 - 0.75 * crev) * (1.0 + 1.1 * edge)) * (1.0 - 0.40 * u_threat);
 	float facing = 0.5 + 0.5 * dot((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, near_dir);
 	em += alb * near_color * (0.90 + 0.05 * sin(TIME * 7.3) + 0.03 * sin(TIME * 13.1 + 1.7) + 0.02 * sin(TIME * 23.7 + 0.4))        // flickers with the fighters and the walls
 		* facing * facing * (0.8 - 0.35 * u_rubble);

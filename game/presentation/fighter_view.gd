@@ -869,6 +869,20 @@ func play_victory(face_camera: bool = true) -> float:
 	return d
 
 
+## The fight is over: straighten up and let the arms down, until somebody can be fought again.
+func stand_easy() -> void:
+	_calm_t = maxf(_calm_t, RELAX_AFTER)
+
+
+## On the floor below the middle of the body as it is drawn: for one who lies that is not where the capsule stands.
+func lies_at() -> Vector3:
+	if skel == null:
+		return global_position
+	var m := (skel.get_bone_global_pose(skel.find_bone("hips")).origin + skel.get_bone_global_pose(skel.find_bone("head")).origin) * 0.5
+	m = skel.global_transform * m
+	return Vector3(m.x, global_position.y, m.z)
+
+
 func play_defeat() -> float:
 	return _play_first(["defeat"], true)
 

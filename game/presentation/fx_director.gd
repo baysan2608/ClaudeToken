@@ -76,6 +76,9 @@ var _wade: WadeFX = null       # the pool round whoever stands or falls in it, w
 var _drip: Dictionary = {}     # actor id -> s that water still runs off him
 var _sunk: Dictionary = {}     # stones and walls that are in the pool: id -> seconds water still runs off them
 const RUN_DOWN_S := 1.4        # so long water runs off a wall that has come up out of the pool
+const RUN_OFF_S := 1.5          # s that water runs off somebody it went over
+const RUNS_OFF := {"upper_arm.L": 0.10, "upper_arm.R": 0.10, "forearm.L": 0.07, "forearm.R": 0.07, "hand.L": 0.05, "hand.R": 0.05, "chest": 0.15,
+		"shin.L": 0.12, "shin.R": 0.12}       # bone -> m round it where it leaves them: sleeves, hands and hem
 var _late: Array[Dictionary] = []       # {in, at, kg}: rubble that is still falling towards the pool
 var _ice: IceFloorFX = null    # the frozen places on the floor, while there are any
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
@@ -559,6 +562,7 @@ func _event(e: Dictionary) -> void:
 				var at := _apos(a)
 				var hd := _blow_dir(e, at)
 				if e.get("kind", "") == "water":
+					_drip[a] = maxf(_drip.get(a, 0.0), RUN_OFF_S * 0.8)
 					_water_hit(e, at, hd)
 				else:
 					im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
@@ -1041,12 +1045,11 @@ func _impact(e: Dictionary) -> void:
 	f.hard_sparks(at + n * 0.03, off, 5.0 * k, 5.0, Color(1.0, 0.76, 0.42), fy, 1.1, 2.2)
 	if ground:
 		_floor_mark("crack", at, b.radius * (2.2 + k), 17.0, VfxFields.DUST_TINT, 0.95)
-		_floor_mark("dust", at, b.radius * (3.0 + k), 12.0, Color(0.58, 0.51, 0.41), 0.6, 0.0, 0.3)
+		_floor_mark("dust", at, b.radius * (3.0 + k), 8.0, Color(0.58, 0.51, 0.41), 0.5, 0.0, 0.3)
 	elif marked:
 		var room := float(e.get("room", 0.0))
 		if room >= MARK_MIN:
 			f.mark("crack", at + n * 0.01, minf(b.radius * (2.2 + k), room), WALL_MARK_S, n, VfxFields.DUST_TINT, 0.95)
-			f.mark("dust", at + n * 0.01, minf(b.radius * (3.0 + k), room), WALL_MARK_S * 0.8, n, Color(0.58, 0.51, 0.41), 0.5)
 	if b.liquid > 0.3:
 		_call(_fx("ember"), "play", [at + n * 0.1, n, 1.2, fy])
 
@@ -1589,7 +1592,18 @@ func _the_wade() -> WadeFX:
 
 func _update_wade(dt: float) -> void:
 	var ar := world.arena
-	if ar == null or ar.pool_max.x <= ar.pool_min.x:
+	if ar == null:
+		return
+	if dt > 0.0:
+		var torn := _fields()
+		for fv: FighterView in fighters.values():                 # their feet stand on the ground one sees
+			if fv != null and fv.rig != null and torn != null and not fv.rig.torn.is_valid():
+				fv.rig.torn = torn.breaks.height_at
+		for a: int in _drip.keys():
+			var who := world.get_actor(a)
+			if who != null and fighters.get(a) != null:
+				_run_off(a, who, fighters[a], dt)
+	if ar.pool_max.x <= ar.pool_min.x:
 		return
 	for i in range(_late.size() - 1, -1, -1):
 		_late[i]["in"] -= dt
@@ -1608,9 +1622,7 @@ func _update_wade(dt: float) -> void:
 			if n != null:
 				n.wade(a, fv.skel, ac.pos, ac.vel)
 			if ac.stun_kind == "knockdown" and ac.stun > 0.0:
-				_drip[a] = 1.5
-		if _drip.has(a) and dt > 0.0:
-			_run_off(a, ac, fv, dt)
+				_drip[a] = RUN_OFF_S
 	for b: MatBody in world.bodies:
 		if not b.alive or b.form != Sim.Form.CHUNK and b.form != Sim.Form.WALL:
 			continue
@@ -1716,9 +1728,9 @@ func _run_down(b: MatBody, much: float) -> void:
 
 ## Water that runs off whoever gets up out of it: in sheets off the shoulders and the arms at first, then in drops.
 func _run_off(a: int, ac: ActorState, fv: FighterView, dt: float) -> void:
-	var up := ac.stun <= 0.0
-	if up:
-		_drip[a] = float(_drip[a]) - dt
+	var before := float(_drip[a])
+	if ac.stun <= 0.0 or not ac.in_water:
+		_drip[a] = before - dt
 		if _drip[a] <= 0.0:
 			_drip.erase(a)
 			fv._tell("pour", 0.0)
@@ -1726,16 +1738,23 @@ func _run_off(a: int, ac: ActorState, fv: FighterView, dt: float) -> void:
 	var f := _fields()
 	if f == null or fv.skel == null:
 		return
-	var much := float(_drip[a]) / 1.5
+	var much := float(_drip[a]) / RUN_OFF_S
 	fv._tell("pour", much)
 	var fy := _floor(ac.pos)
-	for bone: String in ["upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "chest"]:
+	for bone: String in RUNS_OFF:
 		var i := fv.skel.find_bone(bone)
-		if i < 0 or f.rng.randf() > dt * 60.0 * 0.75 * much:
+		if i < 0 or f.rng.randf() > dt * 60.0 * 0.95 * much:
 			continue
 		var p := fv.skel.global_transform * fv.skel.get_bone_global_pose(i).origin
 		var o := f.in_disc(Vector3.UP)
-		f.drop(VfxFields.WATER, p + o * 0.10, ac.vel * 0.6 + o * 0.5, 0.012 + 0.016 * much * f.rng.randf(), 0.8, Color(0.80, 0.92, 0.98), 0.9, fy)
+		var at := p + o * float(RUNS_OFF[bone])
+		var string := f.rng.randf() < much * 0.8                    # at first it leaves them in strings
+		f.drop(VfxFields.STRING if string else VfxFields.WATER, at, ac.vel * 0.6 + o * (0.25 if string else 0.6) + Vector3(0.0, -0.6 * f.rng.randf(), 0.0),
+				(0.008 if string else 0.006) + 0.008 * f.rng.randf(), 0.8, Color(0.80, 0.92, 0.98), 0.95, fy, 0.03 * f.rng.randf())
+	# the stone below them goes dark, a little later than they do
+	for due: float in [0.70, 0.40]:
+		if before > RUN_OFF_S * due and float(_drip[a]) <= RUN_OFF_S * due and ac.grounded and not world.arena.in_pool(ac.pos.x, ac.pos.z):
+			f.mark("wet", Vector3(ac.pos.x, fy, ac.pos.z) + f.in_disc(Vector3.UP) * 0.12, 0.34 + 0.10 * f.rng.randf(), 10.0, Vector3.UP, Color.WHITE, 0.9, 0.0, 0.3)
 
 
 func _in_sun(p: Vector3) -> float:
@@ -1759,8 +1778,7 @@ func update_continuous(dt: float) -> void:
 	_focus_target()
 	if _slowmo > 0.0 and not (hit_stop != null and hit_stop.busy()):       # first the hold, then the beat
 		_slowmo -= dt / maxf(Engine.time_scale, 0.1)
-		if FightSpeed.beat() != GameActivity.KO_SCALE:      # a knockout has its own, slower beat
-			FightSpeed.set_beat(0.55 if _slowmo > 0.0 else 1.0)
+		FightSpeed.set_beat(0.55 if _slowmo > 0.0 and FightSpeed.pace() >= 1.0 else 1.0)       # (a knockout has its own, slower pace)
 	var live := {}
 	for b in world.bodies:
 		if not b.alive or not b.is_stone():

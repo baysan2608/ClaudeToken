@@ -130,3 +130,38 @@ func test_feet_stand_when_a_run_is_cut_short() -> void:
 		note("%s out of a run: a locked foot is still in %.1f %% of its pictures, any sole on the floor in %.1f %%" % [by, 100.0 - 100.0 * slid / maxi(locked, 1), 100.0 - 100.0 * low_slid / maxi(low, 1)])
 		check(slid <= locked * 0.02, "%s: locked feet stand (%d of %d travel)" % [by, slid, locked])
 		check(low_slid <= low * 0.08, "%s: and nothing glides over the floor (%d of %d)" % [by, low_slid, low])
+
+
+## Where the paving is torn open the soles stand on the earth one sees, not on the air over it, and nobody chooses the deepest place.
+func test_feet_go_down_into_a_hole() -> void:
+	for el: int in [Sim.Element.EARTH, Sim.Element.AIR]:
+		_stage(el)
+		st.run(40)
+		var left := _feet()
+		var ball: Vector3 = left[0][3]
+		var g := GroundBreak.new()
+		var h := GroundBreak.Hole.new()
+		h.at = Vector3(ball.x + 0.04, 0.0, ball.z)
+		h.radius = GroundBreak.RADIUS
+		h.boxes = [Rect2(h.at.x - 0.6, h.at.z - 0.6, 1.2, 1.2)] as Array[Rect2]
+		g._holes[0] = h
+		fv.rig.torn = g.height_at
+		var most := [0.0]
+		for i in 90:
+			h.age += Sim.DT
+			st.run(1)
+			most[0] = maxf(most[0], -g.height_at(Vector2(h.at.x, h.at.z)))
+		check(most[0] > 0.30, "the hole is deep (%.2f m)" % most[0])
+		for i in 2:
+			var foot: FootPlanter = fv.rig.feet[i]
+			var deep := minf(-g.height_at(Vector2(foot.pos.x, foot.pos.z)), FootPlanter.HOLLOW_MOST)
+			var now: Array = _feet()[i]
+			check(foot.planted, "%d/%d: stands" % [el, i])
+			check(deep <= FootPlanter.HOLLOW + 0.03, "%d/%d: where it is not deep (%.2f m)" % [el, i, deep])
+			check(absf(foot.ground + deep) < 0.03 or absf(float(now[0]) + deep) < 0.05, "%d/%d: on the earth %.2f m down (the sole is at %.2f)" % [el, i, deep, now[0]])
+		h.sinks = h.age
+		st.run(roundi((h.sink_s + 0.5) / Sim.DT), func(_k: int) -> void: h.age += Sim.DT)
+		for i in 2:
+			check(absf(float(_feet()[i][0])) < 0.03, "%d/%d: and comes up again as it closes (%.2f)" % [el, i, _feet()[i][0]])
+		g.free()
+		st.free()

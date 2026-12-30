@@ -11,7 +11,7 @@ uniform vec2 way = vec2(0.0, 0.0);              // where the blow went, along th
 uniform vec3 down = vec3(0.0, -9.8, 0.0);       // in the node's axes
 uniform float seed = 0.0;
 uniform float fingers = 4.0;
-uniform float full = 0.0;                       // 1: a whole bucket breaks: thicker, and whole for the first third of its life
+uniform float full = 0.0;                       // 1: a whole bucket breaks on somebody: white with air, and whole for the first third of its life
 
 uniform float stout = 0.0;                      // 1: thrown up by something heavy that went in: thick, it flies far and tears late
 uniform float foot = 0.05;                      // m from the middle to where the sheet leaves the surface
@@ -72,9 +72,11 @@ void fragment() {
 	}
 	float rim = 1.0 - smoothstep(0.0, 0.20, left);
 	vec3 n = normalize(n0 + vec3((a.rg - 0.5) * 1.5 + (b.rg - 0.5) * 0.7, 0.0));
-	float thick = mix(0.010, 0.060 * (0.6 + 0.8 * a.b), full) * (1.0 - 0.7 * k) + 0.006 * rim;
+	float thick = mix(0.010, 0.015 * (0.6 + 0.8 * a.b), full) * (1.0 - 0.7 * k) + 0.006 * rim;
 	thick = mix(thick, 0.045 * (0.5 + 0.9 * a.b) * (1.0 - 0.5 * k), stout);
-	float foam = mix(0.45, 0.36, full) * rim + mix(0.40, 0.10, full) * smoothstep(0.25, 0.85, b.a) * (1.0 - 0.5 * k) + stout * (0.25 * v_h + 0.25 * k);
+	float foam = mix(0.45, 1.10, full) * rim + 0.40 * smoothstep(0.25, 0.85, b.a) * (1.0 - 0.5 * k) + stout * (0.25 * v_h + 0.25 * k);
+	// what has broken on somebody is no body of water any more: full of air, white in streaks that run outwards, with clear windows between them
+	foam = max(foam, full * 1.9 * smoothstep(0.34, 0.70, 0.6 * a.b + 0.4 * b.a) * (0.45 + 0.55 * b.a) * (1.0 - 0.35 * k));
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	ALBEDO = w.rgb;

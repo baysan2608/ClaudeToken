@@ -51,13 +51,23 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(mark_tex, v_uv);
-	vec2 nn = (t.ba - 0.5) * 2.0;
 	float fam = v_k.z;
+	vec2 loc = fract(v_uv * 4.0) * 2.0 - 1.0;
+	vec2 uv = v_uv;
+	float drift = 1.0;
+	if (fam > 4.5 && fam < 5.5) {      // dust thrown out by a weight: an egg, not a circle, and in two or three drifts, never a closed ring
+		vec2 side = loc / max(length(loc), 1e-3);
+		vec2 most = vec2(cos(v_seed * 43.0), sin(v_seed * 43.0));
+		loc *= 1.0 + 0.28 * dot(side, most);
+		uv = (floor(v_uv * 4.0) + clamp(loc * 0.5 + 0.5, 0.01, 0.99)) * 0.25;
+		drift = smoothstep(0.05, 0.85, -dot(side, most)) + 0.75 * smoothstep(0.35, 0.95, dot(side, vec2(cos(v_seed * 97.0), sin(v_seed * 97.0))))
+				+ 0.55 * smoothstep(0.50, 1.0, dot(side, vec2(cos(v_seed * 61.0), sin(v_seed * 61.0))));
+	}
+	vec4 t = texture(mark_tex, uv);
+	vec2 nn = (t.ba - 0.5) * 2.0;
 	float env = v_k.x;
 	float a = t.r;
 	vec3 alb = v_col.rgb;
-	vec2 loc = fract(v_uv * 4.0) * 2.0 - 1.0;
 	if (fam < 1.5 || (fam > 4.5 && fam < 5.5)) {
 		alb *= ground_tint;
 	}
@@ -90,8 +100,9 @@ void fragment() {
 		spec = 0.6;
 		a *= 0.62;
 	} else if (fam < 5.5) {       // dust ring: pale where it was thrown to, swept bare and dark where the weight came down
-		alb *= mix(0.22, 1.0, smoothstep(0.18, 0.62, length(loc)));
-		a *= 0.75;
+		float out_ = smoothstep(0.18, 0.62, length(loc));
+		alb *= mix(0.22, 1.0, out_);
+		a *= 0.75 * mix(1.0, 0.10 + 0.90 * clamp(drift, 0.0, 1.0), out_);
 		rough = 1.0;
 		spec = 0.0;
 	} else if (fam < 6.5) {       // electric web crawling over water / metal

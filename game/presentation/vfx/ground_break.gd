@@ -616,6 +616,39 @@ func is_open(p: Vector2) -> bool:
 	return false
 
 
+## How high the drawn ground is at `p` (x, z), m over the floor: 0 where the paving is whole, less in a hole (pit_height of the shader without its
+## lumps), more on a slab that has been turned up. For the feet of people (FootPlanter); the rules know a flat floor.
+func height_at(p: Vector2) -> float:
+	var least := 0.0
+	for i in _holes.size():
+		var h := _holes[i]
+		if h == null or _on_line(p, Vector2(h.at.x, h.at.z), h.half, h.yaw).distance_squared_to(p) > pow(h.radius + SPAN + 0.35, 2.0):
+			continue
+		var open := h.openness()
+		for k in h.slabs.size():
+			var s := h.slabs[k]
+			if h.is_furrow() and h.born[k] < 0.0 or not Geometry2D.is_point_in_polygon(p, s.poly):
+				continue
+			return (float(s.off) - p.dot(Vector2.from_angle(s.out))) * tan(float(s.angle)) * open
+		for k in h.open if h.is_furrow() else h.boxes.size():
+			if h.boxes[k].has_point(p):
+				var dug := _bowl(h, p)
+				if h.mate >= 0 and _holes[h.mate] != null:
+					dug = maxf(dug, _bowl(_holes[h.mate], p))
+				least = minf(least, -(THICK + dug) * open)
+				break
+	return maxf(least, -0.16) if VfxMaterials.quality == 0 else least       # (drawn flatter there)
+
+
+static func _bowl(h: Hole, p: Vector2) -> float:
+	var off := _on_line(p, Vector2(h.at.x, h.at.z), h.half, h.yaw).distance_to(p) / maxf(h.wide(), 0.01)
+	return _deep(h) * (1.0 - smoothstep(0.30, 1.0, off))
+
+
+static func _deep(h: Hole) -> float:
+	return FURROW_DEEP if h.is_furrow() else minf(h.wide() * 0.62, 0.34)
+
+
 ## The joint of the paving next to `p` (x, z).
 func joint_near(p: Vector2) -> Vector2:
 	var q := Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE))
@@ -835,7 +868,7 @@ func _tell() -> void:
 		var reach := h.radius + h.half + 1.6
 		_pit_way[i] = Vector4(cos(h.yaw), sin(h.yaw), h.half, reach * reach)
 		_pit_boxes[i] = h.boxes.size() if not h.is_furrow() else h.open
-		_pit_dig[i] = FURROW_DEEP if h.is_furrow() else minf(h.wide() * 0.62, 0.34)
+		_pit_dig[i] = _deep(h)
 		_pit_mate[i] = h.mate if h.mate >= 0 and _holes[h.mate] != null else -1
 		for k in h.boxes.size():
 			_pit_box[i * PIECES + k] = Vector4(h.boxes[k].position.x, h.boxes[k].position.y, h.boxes[k].end.x, h.boxes[k].end.y)

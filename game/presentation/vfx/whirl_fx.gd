@@ -32,6 +32,8 @@ var _owed := 0.0
 var _marked := 0.0
 var _playing := false
 var _rising := false
+var _licked := 0.0                    # s since the last ball of gas at its foot
+var _smoked := false
 
 
 func _init() -> void:
@@ -87,6 +89,8 @@ func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE
 	_live = live
 	_owed = 0.0
 	_marked = 0.0
+	_licked = 0.0
+	_smoked = false
 	_playing = true
 	_rising = false
 	visible = true
@@ -153,7 +157,7 @@ func _apply() -> void:
 	if kind == "fire":
 		_light.position = axis(1.0, _age)
 		var flick := 0.88 + 0.12 * sin(_age * 31.0) * sin(_age * 17.0)
-		_light.drive((1.6 if _rising else 3.4) * smoothstep(0.0, 0.12, _age) * (1.0 - gone) * flick, 5.0, LIGHT)
+		_light.flame((1.6 if _rising else 3.4) * smoothstep(0.0, 0.12, _age) * (1.0 - gone) * flick, 5.0, LIGHT)
 
 
 ## What it cannot carry flies off its skirt the way it turns; the track it leaves on the floor.
@@ -169,6 +173,8 @@ func _throw_off(dt: float) -> void:
 			f.mark("scorch" if kind == "fire" else "wet", p, 0.42 + 0.10 * r.randf(), 12.0 if kind == "fire" else 9.0, Vector3.UP, Color.WHITE, 0.9,
 				0.8 if kind == "fire" else 0.0)
 		_marked += TRACK
+	if kind == "fire":
+		_burn(dt, f, here)
 	if _age > _live:
 		return
 	_owed += f.amount(100.0) * 0.01 * float(THROWN[kind]) * dt
@@ -192,6 +198,22 @@ func _throw_off(dt: float) -> void:
 					VfxFields.SPRAY_TINT, 0.95, _floor)
 			f.drop(VfxFields.WATER, axis(0.2 + u * 2.0, _age) + o * rad, tang * r.randf_range(2.2, 4.6) + o * r.randf_range(0.6, 1.6) + Vector3.UP * r.randf_range(0.2, 2.2),
 				r.randf_range(0.020, 0.048), 1.0, VfxFields.SPRAY_TINT, 0.9, _floor)
+
+
+## Gas of the book: balls of fire that roll over the paving round its foot, and the soot that leaves its head when it goes out.
+func _burn(dt: float, f: VfxFields, here: Vector3) -> void:
+	var g := GasField.of(f)
+	_licked += dt
+	if _licked > 0.15 and _age < _live - 0.15:
+		_licked = 0.0
+		var a := f.rng.randf() * TAU
+		var o := Vector3(cos(a), 0.0, sin(a))
+		g.ball(here + o * 0.20 + Vector3.UP * 0.10, o.cross(Vector3.UP) * 1.8 + o * 0.9, 0.20, 0.42, 0.42, 0.10, 0.95, 3.0, 1.2, _floor, 0.0, 1.0, 0.9)
+	if not _smoked and _age > _live:
+		_smoked = true
+		for i in 3:
+			var o := f.in_disc(Vector3.UP) * 0.14
+			g.wisp(GasField.SOOT, axis(1.0 + 0.55 * i, _age) + o, o * 1.5 + Vector3.UP * (0.5 + 0.2 * i), 0.30 + 0.06 * i, 0.75 + 0.12 * i, 1.4, 0.55, 0.08, 0.92, false, _floor, 0.05 + 0.06 * i, 1.2, 0.35)
 
 
 ## Both skins in one picture (VfxPool warms the pipelines).

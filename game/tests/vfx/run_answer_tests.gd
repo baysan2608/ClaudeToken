@@ -186,6 +186,14 @@ func _wall(q: int) -> void:
 	if holes.size() == 1:
 		var f: GroundBreak.Hole = holes[0]
 		_check(f.gone > 1.0 and f.gone <= f.way + 0.01, "q%d: %.2f m of %.2f" % [q, f.gone, f.way])
+		var on := _breaks.height_at(Vector2(f.at.x, f.at.z))
+		var off := _breaks.height_at(Vector2(f.at.x, f.at.z) + Vector2(f.dir.z, -f.dir.x) * 1.6)
+		_check(on < -0.10 and on > -0.40 and off == 0.0, "q%d: feet may ask how deep it is: %.2f m, beside it %.2f" % [q, on, off])
+		var high := 0.0
+		for k in f.slabs.size():
+			if f.born[k] >= 0.0:
+				high = maxf(high, _breaks.height_at(GroundBreak._mid(f.slabs[k].poly)))
+		_check(high > 0.02 and high <= GroundBreak.HIGH, "q%d: and how high a slab stands: %.2f m" % [q, high])
 	_until("wall_crumble", 60)
 	_run(3)
 	_check(not _fx.court._walls.has(id), "q%d: and forgets it when it is gone" % q)

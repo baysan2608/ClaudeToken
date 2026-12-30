@@ -118,7 +118,7 @@ static func _land(b: MatBody, pos: Vector3, floor_y: float, vel: Vector3, heat: 
 	f.chip_burst(VfxFields.HOT if heat > 0.4 else VfxFields.STONE, at, out, 7.0 * e, 2.0 + 1.2 * e, 0.036 * clampf(b.radius / 0.25, 0.8, 1.6), VfxFields.ROCK_TINT * 1.35, floor_y, 1.0)
 	if b.mass >= 14.0 and vel.length() > 3.5:
 		f.mark("crack", at, b.radius * (1.9 + 0.8 * e), 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95)
-	f.mark("dust", at, b.radius * (2.4 + e), 11.0, Vector3.UP, Color(0.55, 0.48, 0.38), 0.55, 0.0, 0.35)
+	f.mark("dust", at, b.radius * (2.4 + e), 8.0, Vector3.UP, Color(0.55, 0.48, 0.38), 0.45, 0.0, 0.35)
 
 
 static func steam(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, f: VfxFields) -> void:

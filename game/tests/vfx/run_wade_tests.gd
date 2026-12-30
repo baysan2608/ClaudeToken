@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_stones()
 	_kerb()
 	_wall_comes_up()
+	_runs_off()
 	_never_too_many()
 	_bound_anew()
 	if "--time" in OS.get_cmdline_user_args():
@@ -147,6 +148,36 @@ func _wall_comes_up() -> void:
 			_check(_fx._wade._holes.size() == 4 and float(_fx._sunk[b.id]) > 0.5, "before both faces, and it still runs off (%d, %.2f)" % [_fx._wade._holes.size(), _fx._sunk[b.id]])
 		b.alive = false
 		_pass(WadeFX.CLOSE_S + 0.1)
+
+
+## Whoever water strikes stands there dripping for a while, and the stone below goes dark. In every court, with a pool or without.
+func _runs_off() -> void:
+	_a.pos = Vector3(0, 0, 8)
+	_a.vel = Vector3.ZERO
+	_a.in_water = false
+	_a.grounded = true
+	if _fv.skel == null:
+		_fv.setup(_a.id, {})
+	_fv.global_position = _a.pos
+	_pass(3.0)
+	var ar := _h.w.arena
+	var pool := [ar.pool_min, ar.pool_max]
+	ar.pool_max = ar.pool_min
+	_fx._batch = []
+	_fx._event({"type": "hit", "actor": _a.id, "attacker": 2, "kind": "water", "damage": 9.0, "result": "stagger", "at": _a.chest(), "dir": Vector3(0, 0, -1)})
+	_check(float(_fx._drip.get(_a.id, 0.0)) > 1.0, "water has struck somebody: it runs off them")
+	var f: VfxFields = _fx._fields()
+	var marks := f._cursor[VfxFields.MARK]
+	var drops := 0
+	for i in roundi((FxDirector.RUN_OFF_S + 0.1) / DT):
+		var at := f._cursor[VfxFields.DROP]
+		_pass(DT)
+		drops += posmod(f._cursor[VfxFields.DROP] - at, f._mm[VfxFields.DROP].instance_count)
+	_check(not _fx._drip.has(_a.id), "until it is over")
+	_check(f._cursor[VfxFields.MARK] == marks + 2, "and it has wetted the stone (%d marks)" % (f._cursor[VfxFields.MARK] - marks))
+	_check(drops > 40, "in strings and drops (%d)" % drops)
+	ar.pool_min = pool[0]
+	ar.pool_max = pool[1]
 
 
 func _never_too_many() -> void:

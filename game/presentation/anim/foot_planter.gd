@@ -41,6 +41,9 @@ const REACH_BACK := 0.42          # m, a foot left behind this far goes, whateve
 const REACH_OUT := 0.50           # m from under the hips a catching foot is set down at most
 const REACH_DOWN := 0.42          # m, deeper ground is a ledge drop, not a step
 const FOOT_CLEAR := 0.07          # m, keep a standing foot this far out of walls
+const HOLLOW := 0.15              # m: where the paving is torn open a standing foot looks for a place no deeper and no higher than this ...
+const HOLLOW_REACH: Array[float] = [0.10, 0.20, 0.30]      # ... so far from where the pose has it
+const HOLLOW_MOST := 0.24         # m it goes down at the most
 
 var mode := M.FREE
 var pos := Vector3.ZERO           # result: ball of the foot, x/z in the world (y unused)
@@ -53,6 +56,10 @@ var press := 0.0                  # result: height taken off the clip's foot so 
 var planted := false
 var catching := false             # this step catches a body that is still moving
 var pivot := false                # a kick is thrown over this foot: it turns on its ball and does not step for small drifts
+var torn := Callable()            # (Vector2) -> m that the drawn ground is higher than the floor there, less than 0 in a hole (GroundBreak.height_at)
+var _aside := Vector3.ZERO            # m from where the pose has the foot to a better place in a hole ...
+var _aside_to := Vector3.ZERO
+var _aside_n := 0                     # ... looked for again in so many frames
 var _init_done := false
 var _lock := Vector3.ZERO
 var _h := 0.0                         # m the clip has it over the floor
@@ -81,6 +88,9 @@ func reset() -> void:
 	planted = false
 	catching = false
 	_init_done = false
+	_aside = Vector3.ZERO
+	_aside_to = Vector3.ZERO
+	_aside_n = 0
 	_q_floor = INF
 
 
@@ -91,6 +101,9 @@ func reset() -> void:
 func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, floor_y: float, vel: Vector3,
 		center: Vector3, gait: bool, braced: bool, urgency: float, other: FootPlanter, arena: ArenaMap,
 		run_out: Vector3 = Vector3.ZERO, leap: bool = false) -> void:
+	if torn.is_valid():
+		_look_aside(raw, gait or leap or rooted, dt)
+		raw += _aside
 	if not _init_done:
 		_init_done = true
 		_prev_raw = raw
@@ -204,17 +217,47 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		press = h - SOLE_SLACK
 	# ---- ground under the foot
 	_query(pos, back, floor_y, arena)
-	var g := maxf(_g_ball, _g_heel)
+	var ball := _g_ball
+	var heel := _g_heel
+	if torn.is_valid():               # the rules know a flat floor; the foot stands on the ground one sees
+		ball += maxf(torn.call(Vector2(pos.x, pos.z)), -HOLLOW_MOST)
+		heel += maxf(torn.call(Vector2(pos.x + back.x * 1.25, pos.z + back.z * 1.25)), -HOLLOW_MOST)
+	var g := maxf(ball, heel)
 	if mode != M.LOCKED and spd > 0.4 and raw_v > 1.0:      # clear a riser before the toes reach it
 		var r := minf(raw_v * 0.045, 0.2) / maxf(sqrt(dx * dx + dz * dz), 1e-5)
 		g = maxf(g, minf(arena.ground_height(pos.x + dx * r, pos.z + dz * r, floor_y + 0.02), floor_y + REACH_DOWN))
 	ground = lerpf(ground, g, 1.0 - exp(-(34.0 if mode == M.LOCKED else 26.0) * dt))
 	var tt := 0.0
 	if mode == M.LOCKED:
-		var dg := _g_heel - _g_ball
+		var dg := heel - ball
 		if absf(dg) > 0.03 and absf(dg) < REACH_DOWN:
 			tt = clampf(dg * 1.6, -0.2, 0.26)
 	tilt = lerpf(tilt, tt, 1.0 - exp(-14.0 * dt))
+
+
+## Nobody stands in the deepest place of a hole, nor on the edge of a slab: the nearest place that is good enough, or the best in reach. It is kept
+## as long as it is good.
+func _look_aside(raw: Vector3, passing: bool, dt: float) -> void:
+	_aside_n -= 1
+	if _aside_n <= 0:
+		_aside_n = 6
+		var p := Vector2(raw.x, raw.z)
+		var off := 0.0 if passing else absf(torn.call(p))
+		if off <= HOLLOW:
+			_aside_to = Vector3.ZERO
+		elif _aside_to == Vector3.ZERO or absf(torn.call(p + Vector2(_aside_to.x, _aside_to.z))) > HOLLOW + 0.02:
+			for r in HOLLOW_REACH:
+				for k in 8:
+					var q := Vector2.from_angle(k * TAU / 8.0) * r
+					var d := absf(torn.call(p + q))
+					if d < off - 0.005:
+						off = d
+						_aside_to = Vector3(q.x, 0.0, q.y)
+				if off <= HOLLOW:
+					break
+			if off > HOLLOW:
+				_aside_n = 20
+	_aside = _aside.lerp(_aside_to, 1.0 - exp(-14.0 * dt))
 
 
 func _plant(p: Vector3, head: float) -> void:

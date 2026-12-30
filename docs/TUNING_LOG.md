@@ -713,6 +713,22 @@ Seen in `tests/vfx/loose_stage.gd` close by and at the lens of the game, in ever
 | LO11 | Sounds | clay knock -27, small burst -23, large -20.5, wood -25, chain -28 dB, three at a time | `measure_mix.gd` |
 | LO12 | A wall raised out of the pool threw up dry dust, over water | it heaves the water up before both faces, runs off for 1.4 s and stays dark and wet; no dust at its foot, nor when it breaks (`FxDirector._shoulder_up`) | `run_wade_tests.gd`; Mason's duel at 19.2 to 19.9 s |
 
+## The last look, 30 December
+
+What three fresh pairs of eyes found on whole duels played by the machine, and what became of it. Seen on the software renderer; no device yet.
+
+| | Was | Now | Checked with |
+|---|---|---|---|
+| LK1 | A stone about to fly at you went black, a hole in the picture | it keeps two thirds of its light and its facets; the scorched band and the ember edge say what it is (`u_threat` in `stone.gdshader`) | body and ground in six places at dusk: where the body is less than 20 L* darker, its edge is 20 lighter |
+| LK2 | Edges of shadows were combs of dots on every quality | straight edges: hard filter, map of 3,072 on the middle quality (2,048 below it, 4,096 with a soft filter above) | `duel_mason`, four times enlarged |
+| LK3 | At night a blaze lit less of the court than a cooling stone | `VfxLight.flame`: 2.8 times the light and 1.6 times the reach at night (storm 1.6 and 1.3), and the light goes along with the flame | `duel_ember`, 18.1 s |
+| LK4 | Water that struck somebody was a rag of dark green cloth, then gone | it bursts white with air and as thin as a film (`full` in `water_crown_core.gdshaderinc`, `burst` in `water_tube_core.gdshaderinc`), runs off sleeves, hands and hem in strings and drops for 1.2 s, and the stone below them goes dark (`FxDirector._run_off`) | `duel_warden`, 18.4 to 19.3 s; `run_wade_tests.gd` |
+| LK5 | Dust lay in perfect rings, for 12 s, and on walls | two or three drifts of uneven length, 8 s, fainter, on the floor only | `duel_vane`, `show_clutter` |
+| LK6 | The fire whirl was strips of red paper | an unbroken burning core, a foot that spreads and licks along the floor, and it dies from the top into soot | `show_whirl`, 7.9 to 10.2 s |
+| LK7 | The slow motion of a knockout slowed the dust but not the man: flat on the floor within a quarter of a second, his head out of the picture | body, stones and lens go by one clock at 0.4 until his back has met the floor, then find their pace again over 0.45 s (`FightSpeed.set_pace`); the lens waits where he will come to lie (`GameActivity._slide`) and then keeps to the middle of the body as it is drawn | `run_impact_tests.gd`; `duel_mason`, 29.5 s |
+| LK8 | Whoever won stood like a statue in the last guard while the other fell | 0.35 s after the body lies they let go of the stance | `run_impact_tests.gd` |
+| LK9 | Feet stood on the air over torn paving | the sole goes down to the earth one sees, or up on a slab, and looks for a place no more than 15 cm off (`GroundBreak.height_at`, `FootPlanter._look_aside`) | `test_feet.gd`; `duel_mason`, 26 s |
+
 ## Quiet Hour
 
 One walks through a court alone (`match/quiet_hour.gd`), the four elements open what it hides (`core/finds.gd`, shown by `presentation/finds_view.gd`,

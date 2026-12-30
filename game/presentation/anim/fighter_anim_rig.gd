@@ -121,6 +121,11 @@ var loco := LocomotionBlender.new()
 var hits := HitReactor.new()
 var sampler: AnimClipSampler
 var feet: Array[FootPlanter] = [FootPlanter.new(), FootPlanter.new()]
+var torn := Callable():               # FootPlanter.torn, for both
+	set(v):
+		torn = v
+		for f in feet:
+			f.torn = v
 var secondary: FighterSecondaryMotion = null
 var leg := LegIK.new()
 var reaction := StanceReaction.new()
