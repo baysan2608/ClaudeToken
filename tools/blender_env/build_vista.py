@@ -63,18 +63,30 @@ class Beds:
 
     def __init__(self):
         r = np.random.default_rng(78); t, y, hard, self.top, self.hard = 0.0, 0.0, False, [0.0], []
-        ts, ys = [0.0], [0.0]
+        ts, ys = [0.0], [0.0]; self.ledge, cliffs = [], []
         while y < 560:
-            h = r.uniform(26, 58) if hard else r.uniform(13, 34); k = r.uniform(5.5, 9.0) if hard else r.uniform(0.50, 0.80)
-            n = int(r.integers(1, 4)) if hard else 1      # a hard bed is two or three banks with narrow ledges between them
-            for i in range(n):
-                y += h / n * 0.94; t += h / n * 0.94 / k; ts.append(t); ys.append(y)
-                y += h / n * 0.06; t += h / n * 0.06 / 0.35; ts.append(t); ys.append(y)
+            h = r.uniform(26, 58) if hard else r.uniform(13, 34); k = r.uniform(3.6, 6.4) if hard else r.uniform(0.50, 0.80)
+            n = int(r.integers(2, 5)) if hard else 1; was = (t, y)      # a hard bed is two to four banks, no two as high, with ledges between them that carry rubble
+            part = r.dirichlet(np.full(n, 5.0)) * h if hard else [h]
+            for q in part:
+                flat = 0.12 if hard else 0.06; y += q * (1 - flat); t += q * (1 - flat) / k; ts.append(t); ys.append(y); self.ledge.append(y)
+                y += q * flat; t += q * flat / (0.42 if hard else 0.35); ts.append(t); ys.append(y)
+            if hard:
+                cliffs.append((*was, t, y))
             self.top.append(y); self.hard.append(hard); hard = not hard
-        self.k = y / t; self.t, self.y = np.array(ts) * self.k, np.array(ys)      # the same mean slope as the map
+        self.k = y / t; self.t, self.y = np.array(ts) * self.k, np.array(ys); self.ledge = np.array(self.ledge)      # the same mean slope as the map
+        c = np.array(cliffs); self.foot, self.foot_y, self.brow, self.high = c[:, 0] * self.k, c[:, 1], c[:, 2] * self.k, c[:, 3] - c[:, 1]
 
     def __call__(self, t):
         return np.interp(t, self.t, self.y).astype(np.float32)
+
+    def bank(self, t):
+        """Which bank of rock a place of the map belongs to: each has joints of its own."""
+        return np.searchsorted(self.t[1::2], t).astype(np.float32)
+
+    def scree(self, t, amount):
+        """Rubble that has come down a cliff and leans on its foot: a slope steeper than the soft bed below, up to `amount` (0..1) of three quarters of the face."""
+        i = np.clip(np.searchsorted(self.brow, t), 0, len(self.brow) - 1); return np.where(amount > 0.02, self.foot_y[i] + 0.75 * self.high[i] * amount - 1.30 * np.maximum(self.foot[i] - t, 0) + 0.25 * np.maximum(t - self.foot[i], 0), -99).astype(np.float32)
 
     def back(self, y):
         return np.interp(y, self.y, self.t)
@@ -107,10 +119,13 @@ class Land:
         c = np.stack([(np.ravel(z) + SPAN) / G, (np.ravel(x) + SPAN) / G]); b = ndi.map_coordinates(self.map, c, order=1, mode="nearest").reshape(np.shape(x)); cap = ndi.map_coordinates(self.cap, c, order=1, mode="nearest").reshape(np.shape(x))
         # gullies and buttresses, then joints that split the cliffs into pillars, then single blocks
         g = 1 - np.abs(noise(x, z, 900, 3, 1.7, 3, 60)) * 7.0; b = b - 30 * np.clip(g, 0, 1) ** 2 + 30 * noise(x, z, 640, 4, 2.4, 3, 60)
-        j = 1 - np.abs(noise(x, z, 300, 5, 1.7, 4, 40)) * 9.0; b = b - 3.6 * np.clip(j, 0, 1) ** 1.5
+        # the joints of one bank do not go on in the next; whole faces are massive, others split close (`split`), and low down, in the air of the valley, little shows
+        k = BEDS.bank(b); ox, oz = k * 173.3, k * 91.7; split = smooth(-0.10, 0.16, noise(x + ox * 0.3, z, 1300, 11, 2.0, 2, 14)); low = 0.45 + 0.55 * smooth(70, 190, b)
+        j = 1 - np.abs(noise(x + ox, z + oz, 420, 5, 1.9, 3, 26)) * (5.0 + 7.0 * split); b1 = b - 2.6 * low * (0.25 + 0.75 * split) * np.clip(j, 0, 1) ** 1.5
         if fine:
-            b = b + 1.7 * noise(x, z, 130, 6, 1.5, 4, 120) + 0.5 * noise(x, z, 37, 7, 1.2, 4, 200)
-        y = BEDS(b)
+            b1 = b1 + low * (0.35 + 0.65 * split) * (1.5 * noise(x + oz, z + ox, 150, 6, 1.7, 4, 90) + 0.4 * noise(x, z, 37, 7, 1.2, 4, 200))
+        y = BEDS(b1); cone = np.clip(1.12 - np.abs(noise(x, z, 760, 12, 1.5, 3, 16)) * 6.2, 0, 1) * smooth(-0.22, 0.05, noise(x, z, 1500, 13, 2.0, 2, 10))
+        y = np.maximum(y, BEDS.scree(b, cone) + (2.0 * noise(x, z, 60, 14, 1.0, 4, 200) if fine else 0))
         y = y + np.where(y > 1, 3.2 * noise(x, z, 90, 8, 1.4, 3, 200), 0)      # nothing is level, rubble lies on every ledge
         roll = cap + 20 * noise(x, z, 1500, 9, 2.0, 2, 30) + 3 * np.clip(noise(x, z, 210, 10, 1.4, 3, 90) * 4, -1, 1.4)
         return np.minimum(y, roll) - FLOOR
@@ -171,8 +186,11 @@ def survey_part(span):
     k = np.clip(np.searchsorted(BEDS.top, h) - 1, 0, len(BEDS.hard) - 1); is_hard = np.array(BEDS.hard)[k]; pick = r_.integers(0, 60, 200); c = np.where(is_hard[:, None], hard[pick[k] % 5], soft[pick[k] % 4])
     lam = np.interp(h, np.arange(0, 700, 0.8), ndi.gaussian_filter1d(r_.normal(0, 1, 875), 0.9)); lam2 = np.interp(h, np.arange(0, 700, 6.0), r_.normal(0, 1, 117)); c = c * (1 + 0.13 * lam + 0.07 * lam2)[:, None]
     steep = 1 - smooth(0.35, 0.75, n[:, 1])
-    varnish = smooth(0.06, 0.22, noise(x, z, 150, 21, 1.1, 3, 90) + 0.5 * noise(x, z, 37, 22, 0.9, 3, 90)) * steep; c = c * (1 - 0.50 * varnish)[:, None]
-    pale = smooth(0.10, 0.25, noise(x + 40, z, 110, 23, 1.1, 3, 90)) * steep; c = c * (1 + 0.22 * pale)[:, None]
+    # dark water stains begin at a ledge and lose themselves down the face, here in crowds and there none; the brow of every ledge keeps the light off the rock under it
+    h0 = y + FLOOR; i = np.clip(np.searchsorted(BEDS.ledge, h0), 0, len(BEDS.ledge) - 1); under = np.maximum(BEDS.ledge[i] - h0, 0); much = smooth(-0.05, 0.20, noise(x + i * 61, z, 900, 28, 1.8, 2, 14)); reach = 10 + 45 * smooth(-0.2, 0.3, noise(x, z + i * 37, 170, 29, 1.0, 3, 60))
+    varnish = smooth(0.08, 0.24, noise(x + i * 47, z, 260, 21, 1.3, 3, 60) + 0.35 * noise(x, z, 37, 22, 0.9, 3, 90)) * steep * much * np.exp(-under / reach); c = c * (1 - 0.34 * varnish)[:, None]
+    c = c * (1 - 0.40 * steep * np.exp(-under / 3.2))[:, None]
+    pale = smooth(0.12, 0.28, noise(x + 40, z, 330, 23, 1.6, 3, 40)) * steep; c = c * (1 + 0.10 * pale)[:, None]
     dust = to_lin(srgb("BBA078")); flat_ = (1 - steep); c = lerp(c, dust * (1 + 0.5 * noise(x, z, 60, 24, 1.2))[:, None], (0.62 * flat_)[:, None])
     blocks = smooth(0.12, 0.2, noise(x, z, 48, 25, 0.6, 8, 160)) * flat_; c = c * (1 + 0.25 * blocks)[:, None]
     scrub = smooth(0.13, 0.19, noise(x, z, 70, 26, 0.5, 8, 90)) * flat_ * smooth(-0.15, 0.2, noise(x, z, 700, 27)); c = lerp(c, to_lin(srgb("5E6144")), (0.75 * scrub)[:, None])
@@ -193,10 +211,10 @@ def marks_of_people(az, lat, d, flat_):
 THEMES = {
     # sun, ambient, haze away from / toward the sun, haze distance (m), cloud-sea light and shade, cloud amount
     "dusk": dict(sun=(2.20, 1.52, 0.92), amb=(0.30, 0.40, 0.60), haze=(0.62, 0.55, 0.56), glow=(1.15, 0.72, 0.38), dist=4200.0,
-                 lit=(1.34, 1.00, 0.72), shade=(0.37, 0.37, 0.50), cloud=1.0),
+                 lit=(1.34, 1.00, 0.72), shade=(0.37, 0.37, 0.50), cloud=1.0, foot=0.90),
     # morning: the same rocks lit from the other side, clean air, a white cloud sea still lying in the valley
-    "morning": dict(sun=(2.15, 1.80, 1.32), amb=(0.40, 0.56, 0.84), haze=(0.66, 0.78, 0.92), glow=(1.12, 1.02, 0.86), dist=6200.0,
-                    lit=(1.16, 1.13, 1.06), shade=(0.60, 0.70, 0.86), cloud=0.92, sink=1.2, lamp="sun_am", dir=SUN_AM),
+    "morning": dict(sun=(1.92, 1.64, 1.24), amb=(0.40, 0.55, 0.80), haze=(0.66, 0.78, 0.92), glow=(1.12, 1.02, 0.86), dist=6200.0,
+                    lit=(1.16, 1.13, 1.06), shade=(0.60, 0.70, 0.86), cloud=0.92, sink=1.2, foot=0.84, lamp="sun_am", dir=SUN_AM),
     # night: dark shapes over a pale cloud sea, the moon on their edges
     "night": dict(sun=(0.050, 0.068, 0.100), amb=(0.030, 0.044, 0.080), haze=(0.046, 0.070, 0.124), glow=(0.110, 0.150, 0.220), dist=4600.0, lit=(0.118, 0.158, 0.236), shade=(0.026, 0.040, 0.076),
                   cloud=1.10, sink=1.6, lamp="moon", dir=MOON, rim=(0.16, 0.22, 0.33), thick=0.75),
@@ -236,6 +254,8 @@ def composite(name, th, z):
         col = col + np.array(th["rim"]) * (edge * (0.15 + 0.85 * glow) * np.exp(-np.minimum(dist, 9e3) / 3200) * smooth(0.35, 0.75, ndi.gaussian_filter(z["ny"], 1.0)) * smooth(-0.12, 0.10, noise(*np.meshgrid(np.arange(W) * K, np.arange(H) * K), 700, 41, 1.6)))[..., None]
     fog = 1 - np.exp(-np.minimum(dist, 2e4) / th["dist"]) * (0.50 + 0.50 * smooth(-1, 7.5, lat)); fog = np.clip(0.13 + 0.87 * fog + 0.10 * smooth(1500, 2400, np.minimum(dist, 9e3)), 0, th.get("thick", 0.94))[..., None]      # one step paler behind the first row
     rgb = lerp(col, haze, fog)
+    if "foot" in th:      # the air over the valley floor: the feet of the cliffs go under evenly, whatever stands before them
+        rgb = lerp(rgb, haze * th["foot"], (0.80 * smooth(3.6, 0.2, lat + 0.5 * (noise(np.arange(W) * K, np.zeros(W), 1300, 42, 2.0)[None])))[..., None])
     if "rain" in th:      # curtains of rain hang between the rows; the cloud base lies on the tops
         n = 2048 // K; q = lambda s, lo, hi: np.interp((np.arange(W) + 0.5) / (W // n), np.arange(n) + 0.5, spectral(n, s, 1.6, lo, hi)[7])
         for dd, seed in ((1900, 61), (1150, 63)):
