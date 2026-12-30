@@ -4,8 +4,11 @@ extends VfxEffect
 ## fighter, not before him). Sparks or drops, a scorched or a wet track, steam at its end and a light come out of the shared fields.
 ##
 ##   rise(kind, at, k)                 every frame while the wind is wound up: a low funnel where it will take it up, k 0..1; let_go() ends it
-##   play(kind, from, to, floor_y, live, after)     from: where it took it up; to: where it comes to stand; live: s until it falls apart
+##   play(kind, from, to, floor_y, live, after)     from: where it took it up; to: where it comes to stand; live: s until it falls apart;
+##                                     whom: somebody it goes through on its way
 
+const RATE := 9.0                     # as in whirl_path.gdshaderinc
+const MEETS := 0.13                   # s after which it goes through whoever it takes
 const LIVE := 1.05                    # s until it falls apart ...
 const GOES := {"fire": 0.45, "water": 0.35}       # ... and how long that takes
 const HIGH := {"fire": 2.45, "water": 2.35}
@@ -21,6 +24,7 @@ var _mats := {}
 var _light: VfxLight
 var _at := Vector3.ZERO
 var _to := Vector3.ZERO
+var _through := Vector3.ZERO
 var _floor := 0.0
 var _age := 0.0
 var _live := LIVE
@@ -70,11 +74,15 @@ func let_go() -> void:
 	_finish()
 
 
-func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE, after := 0.0) -> void:
+func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE, after := 0.0, whom := Vector3.INF) -> void:
 	kind = what
 	_at = Vector3(from.x, floor_y, from.z)
 	_to = AirPushFX.run(self, _at, Vector3(to.x - from.x, 0.0, to.z - from.z))
 	_floor = floor_y
+	_through = Vector3.ZERO
+	if whom != Vector3.INF:
+		var d := whom - (_at + _to * (1.0 - exp(-MEETS * RATE)))
+		_through = Vector3(d.x, 0.0, d.z).limit_length(3.0)
 	_age = -after
 	_live = live
 	_owed = 0.0
@@ -86,9 +94,10 @@ func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE
 	var m: ShaderMaterial = _mats[kind]
 	for k: String in _skins:
 		_skins[k].visible = k == kind and after <= 0.0
-	_skins[kind].custom_aabb = AABB(_at, Vector3.ZERO).expand(_at + _to).grow(1.3).expand(_at + Vector3.UP * 3.0)
+	_skins[kind].custom_aabb = AABB(_at, Vector3.ZERO).expand(_at + _to).expand(_at + _to * 0.7 + _through).grow(1.3).expand(_at + Vector3.UP * 3.0)
 	m.set_shader_parameter("at", _at)
 	m.set_shader_parameter("to", _to)
+	m.set_shader_parameter("whirl_meets", _through)
 	m.set_shader_parameter("radius", WIDE[kind])
 	m.set_shader_parameter("high", HIGH[kind])
 	m.set_shader_parameter("seed", fields().rng.randf())
@@ -100,8 +109,9 @@ func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE
 
 ## Where its axis stands at the height h, `ago` s ago (whirl_path.gdshaderinc).
 func axis(h: float, t: float) -> Vector3:
-	var lag := exp(-t * 7.0)
-	return _at + _to * (1.0 - lag - lag * h * 0.22) + Vector3(sin(t * 4.3 + h * 1.3) * 0.07 * h, h, cos(t * 3.7 + h * 1.6) * 0.07 * h)
+	var lag := exp(-t * RATE)
+	var b := t / MEETS
+	return _at + _to * (1.0 - lag - lag * h * 0.22) + _through * b * b * exp(1.0 - b * b) + Vector3(sin(t * 4.3 + h * 1.3) * 0.07 * h, h, cos(t * 3.7 + h * 1.6) * 0.07 * h)
 
 
 func is_playing() -> bool:
@@ -151,7 +161,7 @@ func _throw_off(dt: float) -> void:
 	var f := fields()
 	var r := f.rng
 	var here := axis(0.0, _age)
-	var go := _to.length() * (1.0 - exp(-_age * 7.0))
+	var go := _to.length() * (1.0 - exp(-_age * RATE))
 	while _marked <= go and _to.length() > 0.1:
 		var p := _at + _to.normalized() * _marked
 		p.y = _floor
@@ -191,3 +201,8 @@ func warm(at: Vector3) -> void:
 		_age = 0.4
 		_apply()
 	_skins["water"].visible = true
+
+
+## Where a spout stands in the pool and how fast, for the water under it (FxDirector._update_wade). Vector3.INF: nowhere.
+func foot() -> Vector3:
+	return axis(0.0, _age) if kind == "water" and _playing and (_rising or _age > 0.18) and _age < _live + 0.2 else Vector3.INF

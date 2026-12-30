@@ -726,4 +726,5 @@ painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour*
 | WH4 | Vane never chose it | `spout`: 0.5 on Standard, 2.4 on Expert, times 2.5 on the wish for a cyclone | 0.17 and 0.23 a round: water seldom lies between |
 | WH5 | One smooth sleeve stood on the pool like glass | ropes that climb, torn between them, foam and spray at the foot | `show_whirl`, 2.6 s |
 | WH6 | Front and back of the flame crossed like basket work | only the near side of each shell, an inner shell as its core | `show_whirl`, 8.6 s |
+| WH8 | A stranger: the columns stand beside him and touch nothing; the pool hardly stirs | it goes through whoever it takes 0.13 s after it starts and ends beside them; the pool heaves and foams round its foot (`WadeFX`) | in front of him for about 0.2 s |
 | WH7 | The sign was drops one did not see | a low funnel of the same thing rises where it will be taken up, grows with the wind-up; sparks or drops at the hands | `show_whirl`, 2.1 and 8.1 s |

@@ -100,10 +100,10 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
   | | damage | Balance | push | besides |
   |---|---|---|---|---|
   | cyclone | 13 | 36 | 11 m/s | |
-  | fire whirl | 16 | 34 | 8 m/s | kind `fire`: burns, dries, lights what a blaze lights; what heat is left warms stones and ice in its cone |
+  | fire whirl | 16 | 34 | 8 m/s | kind `fire`: what heat is left goes into the stones and the ice in its cone, as a blaze's does |
   | waterspout | 13 | 46 | 10 m/s | kind `water`: soaked (conducts, out goes the fire on them), douses open fires; its 4 kg come down as a puddle on whom it met, else at 60 % of its range or before a wall; the puddle is slippery for 3 s (13 m/s2 to speed up, 8 to stop) |
 
-  Ledgers: the fire takes up to 140 HU (at least 60 must be there) out of the lava, nearest first, then out of the hearth (`ledger.court`); 24 kg of lava set by a third. The
+  Ledgers: the fire takes up to 140 HU (at least 60 must be there) out of the lava, nearest first, then out of the hearth (`ledger.court`); of 24 kg of lava a good half sets. The
   water is split off the pool or is the body itself. **Fire and water in one wind**, or two whirls of different kinds that are blown at each other, put each other out: half the heat
   boils water, a plain cyclone (or nothing) is left (`whirl_out {why: "met"}`).
   **Answers**: all those to a cyclone (a wall shelters, a dash crosses it), and: any perfect guard throws it back at 60 % as what it is; ice or a puddle in its cone, or a water shield,
