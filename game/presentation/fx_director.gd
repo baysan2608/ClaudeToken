@@ -1372,7 +1372,7 @@ func _cover_told(e: Dictionary) -> void:
 			var f := views.pool.fields
 			var n: Vector3 = e.normal
 			var dust := r.dust_tint() if r != null else VfxFields.DUST_TINT
-			f.chip_burst(VfxFields.STONE, at + n * 0.05, (n + Vector3.UP * 0.35).normalized(), 4.0 + 26.0 * minf(k, 0.5), 2.4 + 2.0 * k, 0.045, VfxFields.ROCK_TINT * 1.5, _floor(at), 0.8)
+			f.chip_burst(VfxFields.STONE, at + n * 0.05, (n + Vector3.UP * 0.35).normalized(), 4.0 + 26.0 * minf(k, 0.5), 2.4 + 2.0 * k, 0.045, r.chip_tint if r != null else RuinField.CHIP.lab, _floor(at), 0.8, -1.0, true)
 			f.dust_burst(at + n * 0.06, n, 0.15 + 0.9 * minf(k, 0.6), dust)
 		if k > 0.05 and int(e.stage) < 2:
 			audio.play("stone_impact_small", at, -3.0 + 5.0 * minf(k, 0.5), 0.05, 0.88)

@@ -23,8 +23,10 @@ const SINK := 0.5                    # s
 const NEAR := 6.0                    # m
 const OFF := Vector4(32768.0 / 1000.0, 32768.0 / 1000.0, 32768.0 / 1000.0, 0.0)
 ## A broken face against the old skin of the same stuff; the skin has weathered dark, fired clay is brightest inside.
+const CRACKED_IN := {"kiln": 0.80}      # dark tiles at night have to lean further to be seen leaning
+const CHIP := {"lab": Color(0.40, 0.37, 0.31), "cistern": Color(0.40, 0.385, 0.34), "kiln": Color(0.34, 0.135, 0.075)}
 const FRESH := {"drywall": Vector3(1.40, 1.38, 1.34), "ashlar": Vector3(1.36, 1.35, 1.32), "dressed": Vector3(1.24, 1.22, 1.18), "basalt": Vector3(1.75, 1.75, 1.75),
-	"clay": Vector3(2.6, 1.75, 1.35), "glaze": Vector3(4.2, 1.7, 1.2), "wood": Vector3(1.9, 1.75, 1.5), "soot": Vector3(1.3, 1.25, 1.2)}
+	"clay": Vector3(3.6, 2.3, 1.65), "glaze": Vector3(4.2, 1.7, 1.2), "wood": Vector3(1.9, 1.75, 1.5), "soot": Vector3(1.3, 1.25, 1.2)}
 const DUST := {"lab": Color(0.66, 0.60, 0.51), "cistern": Color(0.60, 0.58, 0.52), "kiln": Color(0.50, 0.37, 0.29)}
 
 
@@ -88,6 +90,8 @@ var _kept := {}                      # id of a body -> [piece, part]
 var _freed := {}
 var _dust_tint := Color.WHITE
 var _plain: Array[MeshInstance3D] = []
+var _cracked := CRACKED
+var chip_tint: Color = CHIP.lab          # what flies off it: broken stone
 
 
 ## `whole`: the nodes that show the cover of the untouched court; `mats`: a material for each surface of `mesh`, by name.
@@ -99,6 +103,8 @@ func lay(mesh: ArrayMesh, map: ArenaMap, whole: Array[MeshInstance3D], mats: Dic
 	_shade_whole = shade.mesh if shade != null else null
 	_shade_rest = shade_rest
 	_dust_tint = DUST.get(map.id, DUST.lab)
+	_cracked = CRACKED_IN.get(map.id, CRACKED)
+	chip_tint = CHIP.get(map.id, CHIP.lab)
 	var said: Dictionary = mesh.get_meta("ruin")
 	_fps = said.fps
 	_frames = said.frames
@@ -313,7 +319,7 @@ func _mend(p: Piece) -> void:
 func _open_to(p: Piece) -> float:
 	if p.stage == 2:
 		return 1.0
-	return lerpf(CRACKED, 1.0, inverse_lerp(Cover.CRACKED, 1.0, p.wear)) if p.stage == 1 else HAIR * p.wear / Cover.CRACKED
+	return lerpf(_cracked, 1.0, inverse_lerp(Cover.CRACKED, 1.0, p.wear)) if p.stage == 1 else HAIR * p.wear / Cover.CRACKED
 
 
 func _dust_to(p: Piece) -> float:
@@ -538,7 +544,7 @@ func _land(p: Piece) -> void:
 		var hard := clampf(p.volume[i] * speed * 1.8, 0.1, 1.0)
 		if fields != null and p.told <= 7:
 			fields.dust_burst(hit, Vector3.UP, 0.25 + 0.55 * hard, _dust_tint)
-			fields.chip_burst(VfxFields.STONE, hit, Vector3.UP, 3.0 + 5.0 * hard, 2.0, 0.040, VfxFields.ROCK_TINT * 1.5, hit.y, 0.9)
+			fields.chip_burst(VfxFields.STONE, hit, Vector3.UP, 3.0 + 5.0 * hard, 2.0, 0.040, chip_tint, hit.y, 0.9, -1.0, true)
 		if heard.is_valid():
 			heard.call(hit, p.volume[i], speed)
 

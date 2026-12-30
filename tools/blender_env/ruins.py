@@ -36,6 +36,7 @@ WORK = os.path.join(ROOT, "build", "ruins")
 PACK = "res://presentation/vfx/bake/ruin_pack.gd"
 FPS = 60
 FRAMES = 96                 # poses of a fall
+FINE, COARSE = (0.0025, 0.011), (0.0036, 0.017)      # m by which old skin and broken faces may be simplified; the four columns have to share one budget
 CHIP_FRAMES = 60
 LONG = 190                  # poses worked out: at the end all lies still
 BREATH = 0.075              # s between the blow and the first movement
@@ -778,8 +779,8 @@ def tiles(name, own, cover, stump):
     z = (a + b)[deep] / 2
     keep = np.array([3, 3, 2, 2, 3, 2, 2, 3, 3])[np.linspace(0, 8, cols).round().astype(int)]
     seeds = np.array([(0.9, 7.6), (1.0, 4.6), (3.7, 7.4), (3.4, 4.1), (6.2, 7.5), (5.9, 4.6), (8.1, 7.2), (8.2, 4.2)]) * [cols / 9.0, 1.0]
-    loose = {(3, 5), (2, 6), (5, 6), (5, 3), (4, 5), (6, 5), (7, 7), (2, 3)}               # single tiles, along the two cracks
-    chips = {(3, 6): -1, (5, 5): 1, (2, 5): 1, (6, 4): -1}                                 # one half of these slides out and breaks when it cracks
+    loose = {(3, 5), (5, 6), (5, 3), (4, 5), (6, 5), (7, 7), (2, 3)}               # single tiles, along the two cracks
+    chips = {(3, 6): -1, (5, 5): 1, (2, 5): 1, (6, 4): -1, (1, 7): -1}                                 # one half of these slides out and breaks when it cracks
     bits, sets = [], {}
 
     def cell(c, r):
@@ -836,14 +837,14 @@ def tiles(name, own, cover, stump):
         h = np.clip((m[1] - a[1] - 0.45) / 1.1, 0, 1)
         l, r = crack(m[1])
         isle = 0 if m[long] < l else (1 if m[long] < r else 2)
-        shift = h * ([-0.026, 0.004, 0.028][isle] * ex + [0.006, 0.034, -0.010][isle] * ez)
-        turn = h * ([0.005, 0.0, -0.005][isle] * ez + [0.0, 0.012, 0.0][isle] * np.array([0, 1, 0]))
+        shift = h * ([-0.085, 0.010, 0.095][isle] * ex + [0.030, 0.100, -0.045][isle] * ez)
+        turn = h * ([0.034, 0.0, -0.040][isle] * ez + [0.0, 0.045, 0.0][isle] * np.array([0, 1, 0]))
         if isinstance(k, tuple) and k[0] == "one":
             shift = shift + ez * rng.choice([-1, 1]) * rng.uniform(0.03, 0.07)
             turn = turn * 0.0
         if isinstance(k, tuple) and k[0] == "board":
-            shift = shift * 0.5 + np.array([0, 0.006, 0])
-            turn = ez * (0.022 if m[long] < (a + b)[long] / 2 else -0.018) + np.array([0, 0.015, 0])
+            shift = shift * 0.5 + np.array([0, 0.03, 0])
+            turn = ez * (0.105 if m[long] < (a + b)[long] / 2 else -0.075) + np.array([0, 0.015, 0])
         for q in g:
             q.shift, q.turn, q.pivot, q.part = shift, turn, m, i + 1
     # the rope goes with the tiles it lies on
@@ -1322,7 +1323,7 @@ def make(court_id):
             maps += crack_map(cover, bits, 700 + 10 * slot)
         for i, p in enumerate(order):
             for x in p.bits:
-                s = finish(thin(x.s) if x.closed and x.s["fresh"].any() else x.s)
+                s = finish(thin(x.s, *(COARSE if court_id == "cistern" else FINE)) if x.closed and x.s["fresh"].any() else x.s)
                 s["open"] = np.concatenate([x.opened(s["v"]) - s["v"], np.full(s["v"].shape[:2] + (1,), slot + i)], 2)
                 s["map"] = np.full(s["v"].shape[:2] + (2,), -1.0)
                 if flat is not None:

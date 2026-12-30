@@ -111,6 +111,8 @@ func _files(id: String) -> void:
 	for n in _r._whole:
 		was += _count(n.mesh)
 	var more := _count(_mesh) + _count(_r._shadow.mesh) - was
+	if "--time" in OS.get_cmdline_user_args():
+		print("%s: %d kB, %d triangles, %d of whole cover, shadow %d (whole %d)" % [id, size / 1024, _count(_mesh), was, _count(_r._shadow.mesh), _count(_r._shade.mesh) if _r._shade != null else 0])
 	_check(more <= TRIANGLES, "%s: %d triangles more" % [id, more])
 	_check(_mesh.get_surface_count() <= _r._whole.size() and _mesh.get_surface_count() <= 6, "%s: a draw for each material, as before" % id)
 
@@ -168,7 +170,7 @@ func _breaks(id: String, i: int, way: int) -> void:
 		_check(not n.visible or n.layers == 0, "%s: it is not drawn twice" % nm)
 	_strike(i, way, 0.25)
 	_pass(1.2)
-	_check(p.stage == 1 and p.open >= RuinField.CRACKED - 0.01 and p.chip > 0.9, "%s: cracked, chips at its foot" % nm)
+	_check(p.stage == 1 and p.open >= _r._cracked - 0.01 and p.chip > 0.9, "%s: cracked, chips at its foot" % nm)
 	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
 	_strike(i, way, 1.0)
 	if _w.arena.solids[p.solid].stage != 2:
