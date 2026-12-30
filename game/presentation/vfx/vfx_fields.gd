@@ -382,7 +382,7 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 		var hgt: float = height * (u * u if to != Vector3.ZERO else 0.15 + 0.85 * u)      # one that lifts a fighter carries dust all the way up
 		var th: float = arm0 + float(arm) * TAU / 3.0 + rng.randfn() * 0.22
 		var born: float = 0.16 * rng.randf() + (0.35 * rng.randf() if i % 4 == 0 else 0.0)
-		var s1: float = (0.22 + 0.21 * rng.randf()) * (0.75 + 0.5 * u) * (0.35 + 0.65 * minf(radius, 1.2))
+		var s1: float = (0.22 + 0.21 * rng.randf()) * (0.75 + 0.5 * u) * (0.35 + 0.65 * minf(radius, 1.2)) * (1.0 if to != Vector3.ZERO else 0.92)
 		var tone: float = (0.28 if arm == 0 else 1.0) * rng.randf_range(0.88, 1.12)
 		_put(PUFF, Transform3D(Vector3(to.x, hgt, to.z), Vector3(s1 * 0.4, s1, SENSE * rng.randf_range(10.0, 14.0)), Vector3(radius * rng.randf_range(0.75, 1.1), at.y, th), at),
 			Color(dust.r * tone, dust.g * tone, dust.b * tone, clampf((0.95 if arm == 0 else 0.80) * (1.0 - 0.45 * u) * dense, 0.0, 0.99) + floorf(0.55 * 50.0)),

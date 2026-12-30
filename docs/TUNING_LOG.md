@@ -289,3 +289,16 @@ Average / worst of six places / least share 12 L* clear, all with `--fixed-fps 6
 With a fixed frame rate the measure repeats exactly: two runs each of Ember, the Warden and the player at night, old court, gave the same numbers, so spread 0 and no third run. Without it flames and rain
 stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
 Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.
+
+## Ground, stones in the hand, wind
+
+Drawn only; no rule, input or number of the simulation changed. Pictures by the game's camera in `show_earth` and `show_air`, 960 x 444; overdraw by `vfx_stage.gd --overdraw`.
+
+| # | What was wrong | Now | Seen or measured |
+|---|---|---|---|
+| EG1 | A stone came out of whole paving, a flat stain stayed behind | the flagstones over it break off along their joints and stand round a hole with earth in it; a wall leaves a trench; 16 s | six holes: +2 draws, +7k primitives; every place of a 0.5 m grid in three courts tested |
+| EG2 | The fist was still on its way when a tapped stone left | thrown, struck or kicked, it sets out up to 0.15 s before and meets it there | the two fists were 48 and 51 cm short, the kick 2; now all three under 3 cm, for holds of 2 to 12 ticks (test) |
+| EG3 | 45 kg hung in the hands like a balloon | sticks, comes loose, swings past, settles; slower when heavy; sheds dust | at most 16 cm from the body, 0.4 to 0.9 cm when it leaves |
+| EG4 | Wind was blue scratches and a ring | a turning column of what lies there, beside the rival and never before them | cyclone 1.03 to 0.47 screens at its worst, updraft 0.72 to 0.56 |
+| EG5 | With 2 times stretch the first 0.3 s of the column looked like fingers; at 1 it fell into clumps | stretch 1.25, 74 puffs instead of 60 | seen |
+| EG6 | Every puff paid for the empty rim of its sprite | the rim is cut off, more as the puff dissolves | a quarter less overdraw, no difference to be seen |
