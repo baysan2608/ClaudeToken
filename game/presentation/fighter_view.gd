@@ -96,7 +96,7 @@ const LIT := {
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
 const LIT_RIVAL := {"player": Vector2(2.1, 5.0), "ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
 ## White clothes in full sun: how much of the dye in the palette is left, or no fold can be read in them.
-const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}}
+const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}, "warden": {"cloth_accent": 0.84}}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
 const LIGHT_EVERY := 6
 const LIGHT_EASE := 0.3                 # s
