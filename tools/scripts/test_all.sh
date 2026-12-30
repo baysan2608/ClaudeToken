@@ -17,6 +17,7 @@ if [[ "${1:-}" == --job ]]; then
     sim_*) a=(-s res://tests/run_tests.gd -- "--shard=${n#sim_}/$SIM") ;;
     ui_*) a=(--fixed-fps 60 -s res://tests/ui/run_ui_tests.gd -- "--shard=${n#ui_}/$UI") ;;
     match_*) a=(-s res://tests/sim/run_match_tests.gd -- "--shard=${n#match_}/2") ;;
+    run_pipeline_tests) a=(--fixed-fps 60 -s res://tests/vfx/run_pipeline_tests.gd) ;;
     scripts) a=(-s res://tests/check_scripts.gd) ;;
     test_scripts) a=(-s res://tests/check_scripts.gd -- --tests) ;;
     *) a=(-s "$(cd "$ROOT/game" && ls tests/*/"$n.gd" | sed 's#^#res://#')") ;;
@@ -30,12 +31,12 @@ fi
 L="$(mktemp -d)"
 trap 'rm -rf "$L"' EXIT
 [[ "${1:-}" == "--import" || ! -d "$ROOT/game/.godot" ]] && timeout 300 "$G" --headless --import >"$L/import.log" 2>&1
-names=(run_game_tests match_0 match_1)
+names=(run_pipeline_tests run_game_tests match_0 match_1)
 for ((i = 0; i < SIM; i++)); do names+=("sim_$i"); done
 for ((i = 0; i < UI; i++)); do names+=("ui_$i"); done
 for s in "$ROOT"/game/tests/*/run_*_tests.gd; do
   b="$(basename "$s" .gd)"
-  case "$b" in run_ui_tests | run_game_tests | run_match_tests) ;; *) names+=("$b") ;; esac
+  case "$b" in run_ui_tests | run_pipeline_tests | run_game_tests | run_match_tests) ;; *) names+=("$b") ;; esac
 done
 names+=(scripts test_scripts)
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
