@@ -361,6 +361,7 @@ func load_scenario(id: String) -> void:
 	fx.bind(world)
 	fx.fighters = fighters
 	fx.player_id = player.id
+	fx.beats = {opponent.id: float(ai.cfg.beat)} if ai != null and ai.cfg.has("beat") else {}
 	hud.world = world
 	hud.player_id = player.id
 	hud.objective = String(scen_def.get("objective", ""))

@@ -67,6 +67,7 @@ var hit_stop: HitStop = null             # GameActivity's: a slow beat begins wh
 var _reeling := {}                       # actor id -> s of the opening after a perfect guard, while it lasts
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
+var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
 
 
 func bind(w: CombatWorld) -> void:
@@ -1380,7 +1381,7 @@ func _charge_visual(a: ActorState, charging: bool, bolt: bool) -> void:
 			var t := clampf(a.action.total / 0.65, 0.0, 1.0)
 			if n.has_method("set_aim"):
 				var tgt := world.get_actor(a.lock_target)
-				n.call("set_aim", _hand(a.id), tgt.chest() if tgt else a.chest() + a.forward() * 10.0, t)
+				n.call("set_aim", _hand(a.id), tgt.chest() if tgt else a.chest() + a.forward() * 10.0, t, beats.get(a.id, ChargeAimFX.BEAT))
 			elif n.has_method("set_charge"):
 				(n as Node3D).global_position = _hand(a.id)
 				n.call("set_charge", t)

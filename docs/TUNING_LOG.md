@@ -438,3 +438,5 @@ Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk
 | EF10 | A blaze from the side close to the lens was a soft smear | height at most a quarter of the picture, fades from 3 to 1 m, edge torn by noise where the book is magnified; fire before the player is torn into tongues | 0.40 to 0.31 screens |
 | EF11 | Lava still a net behind the nose | cover 0.17 at the nose, folds instead of cells for two metres, stretches of plates that close at different times, toes on the banks | film of show_fire, stills at night and from the front |
 | EF12 | The aim line searched 0.40 s even when nobody had said how long the beat is | without a beat it closes at once (0.15 s) | test |
+| EF13 | A molten stone in the hands turned the paving mauve (light 1.0, 0.50 to 0.60, 0.13 to 0.18) | (1.0, 0.66 to 0.74, 0.16), as lava has it | `show_fire`, 5.8 to 6.8 s, before and after |
+| EF14 | The aim line never knew a rival's beat, so it always closed at once | `Game` hands the beat of the rival's level to `FxDirector.beats` | the crackle of a Standard rival now searches for 0.4 s before the bolt |
