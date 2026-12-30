@@ -16,19 +16,23 @@ extends VfxEffect
 ##   show_at(alpha)                     once per drawn frame, between the last two ticks like everything else
 ##
 ## Everything steps with the simulation (60 per second of the fight), so it stands still while a contact is held and slows down with it.
-## Its volume is the mass in the simulation times SWELL. All arrays are made once; nothing is allocated while it runs.
+## What is drawn follows the mass in the simulation, but is larger: a player sees it from 4 to 10 m on a phone. All arrays are made once; nothing is allocated while it runs.
 
 enum S { IDLE, RISE, FLY, WHIP, POSE, FREE, POUR }
 
 const N := 20
 const DT := 1.0 / 60.0
 const G := 9.81
-const SWELL := 1.4e-3                # m3 drawn per kg: 1.4 times the true volume
+const SWELL := 4.6e-3                # m3 drawn per kg. Four and a half times the true volume: 12 kg are a strand of 2.9 m, as thick as a thigh, and can be
+                                     # seen from the player's seat; true to scale they were a thread
+const SMALL := 1.4e-3                # the same for what is close about a hand (a ring, a lance)
 const RUN := 4.6                     # m/s at which water climbs to the hands
-const FOLD := 0.92                   # m along the fold that 12 kg make in the hands
+const SPAN := 2.9                    # m along the arc that 12 kg make from hand to hand and beyond
+const CROWN := Vector3(0.0, 1.94, 0.60)      # its middle, from the feet of who holds it (side, up, ahead): over the head and before it
+const COLLAR := 1.46                 # m above the feet: no lower than this in front of a chest
 const REST := 0.075                  # m between neighbours that nothing pulls apart ...
 const TEAR := 2.2                    # ... and how many times that a link stands
-const LEAST: Array[float] = [0.1, 0.045, 0.10, 0.23, 0.08, 0.16, 0.08]     # m a mass is spread over at the least, per state
+const LEAST: Array[float] = [0.1, 0.045, 0.085, 0.23, 0.08, 0.16, 0.08]     # m a mass is spread over at the least, per state
 const CAP := 0.06                    # m of water in the round end of a piece
 const LIFE := 1.3                    # s after which the last of it is gone, wherever it is
 const WHIP_S := 0.28                 # s of a lash
@@ -39,13 +43,16 @@ const WHIP_SKIN := 0.08              # m of skin on a link of it: it is flung ou
 const WHIP_KG := 15.0                 # what a lash throws, for the eye
 const FINGERS: Array[float] = [0.55, 2.70, 1.35, -0.25, 3.45]      # rad round the face it met (0 = along the floor, PI / 2 = up)
 const FINGER := 4                    # masses that stay together in one of them
-const WHOLE := 0.15                  # s after a blow in which what bursts is still sheets and not yet strings
+const WHOLE := 0.16                  # s after a blow in which what bursts is still sheets and not yet strings
+const HEAD := 6                      # masses to either side of the leading one that fly as one lump
+const RUNS := 0.42                   # s that what fell off somebody runs on along the floor
 
 var state := S.IDLE
 var count := 0
 var age := 0.0                       # s in this state
 var hand_at := Vector3.INF           # FxDirector: where the hand of a lash is in this picture
 var arena: ArenaMap = null
+var foot := Vector3.INF              # BodyViews: where whoever holds it stands
 
 var _p := PackedVector3Array()       # place ...
 var _q := PackedVector3Array()       # ... and the one before
@@ -58,6 +65,8 @@ var _len := PackedFloat32Array()     # m of water in the link to the next one, w
 var _arc := PackedFloat32Array()
 var _cut := PackedByteArray()        # 1: the link to the next one is broken
 var _wet := PackedByteArray()        # 1: gone (landed, or left as drops)
+var _low := PackedFloat32Array()     # s since it came down and runs along the floor; < 0: in the air
+var _small := PackedFloat32Array()   # 0 .. 1: how much a piece this short still counts as a body of water
 var _tear := PackedFloat32Array()    # 0 whole .. 1 only threads
 var _rnd := PackedFloat32Array()     # -1..1, one per mass, for what must not be even
 var _gy := PackedFloat32Array()      # the floor under it, looked up in turn
@@ -85,6 +94,11 @@ var _clock := 0.0
 var _turn := 0
 var _drip := 0.0
 var _off := Vector3.ZERO             # what the leading mass is off the simulation when it is let go; worked off within 0.1 s
+var _swell := SWELL
+var _hands := [Vector3(0.5, 1.6, 0.4), Vector3(-0.5, 1.6, 0.4)]      # along the side it leaves by and against it (side, up, ahead), as the arc uses them
+var _hands_to := _hands.duplicate()
+var _blow := Vector3.FORWARD         # along the floor, the way it was going when it struck
+var _half := 0                       # the mass that parts what goes round one side from what goes round the other
 var _wets := false                   # leaves marks of its own (a lash has no puddle in the simulation)
 
 var _mi: MeshInstance3D
@@ -97,7 +111,7 @@ func _init() -> void:
 	top_level = true
 	_p.resize(N); _q.resize(N); _c.resize(N); _cq.resize(N)
 	_m.resize(N); _s.resize(N); _tear.resize(N); _rnd.resize(N); _gy.resize(N); _a.resize(N); _rest.resize(N); _len.resize(N); _arc.resize(N)
-	_cut.resize(N); _wet.resize(N)
+	_cut.resize(N); _wet.resize(N); _low.resize(N); _small.resize(N)
 	_node.resize(N); _chord.resize(N)
 	_mat = VfxMaterials.make_water("water_tube")
 	_mat.set_shader_parameter("tear_tex", VfxTextures.tex("water_tear"))
@@ -167,10 +181,14 @@ func reset() -> void:
 	_who = null
 	_off = Vector3.ZERO
 	_wets = false
+	_swell = SWELL
+	foot = Vector3.INF
 	_drip = 0.0
 	hand_at = Vector3.INF
 	_cut.fill(0)
 	_wet.fill(0)
+	_low.fill(-1.0)
+	_small.fill(1.0)
 	_tear.fill(0.0)
 	_len.fill(0.12)
 	_mat.set_shader_parameter("frozen", 0.0)
@@ -245,23 +263,58 @@ func draws(at: Vector3) -> void:
 
 
 func _measure() -> void:
-	_reach_back = 0.5 * FOLD + _curve(-0.5 * FOLD).distance_to(_from) * 1.12
+	var l := _half_span()
+	_reach_back = l + _curve(-l).distance_to(_from) * 1.12
 
 
-## Where the water that is `s` metres along the line belongs while hands hold it: a fold that hangs lowest in its middle, and behind it an arc back to
-## the source.
+## Half the length of the arc: little water makes a short one, and a thin one as well.
+func _half_span() -> float:
+	return 0.5 * SPAN * pow(clampf(_mass / 12.0, 0.05, 1.0), 0.4)
+
+
+## Where the hands of whoever holds it are in this picture (FxDirector). The arc follows them softly, but stays clear of chest and face.
+func hands_at(right: Vector3, left: Vector3) -> void:
+	if state != S.RISE or foot == Vector3.INF:
+		return
+	var right_first := _side.dot(_fwd.cross(Vector3.UP)) > 0.0
+	for k in 2:
+		var h := (right if (k == 0) == right_first else left) - foot
+		var out := h.dot(_side) * (1.0 if k == 0 else -1.0)
+		var goal := Vector3(clampf(out, 0.40, 0.80), clampf(h.y + 0.06, COLLAR + 0.10, 1.95), clampf(h.dot(_fwd), 0.05, 0.65))
+		if k == 1:
+			goal.x = -goal.x
+		_hands_to[k] = goal
+
+
+## Where the water that is `s` metres along the line belongs while hands hold it: one arc from end to end, over the head and before it, through the
+## places above both hands and past them, where it trails outwards and down; and behind it a strand back to the source. It has to be seen from behind
+## whoever holds it, so it is not where the simulation has its body (a point before the chest), it only moves with that.
 func _curve(s: float) -> Vector3:
-	var l := 0.5 * FOLD
-	var h := clampf(s, -l, l)
-	var k := h / l
-	var fold := _at + _side * (h * 0.80) + Vector3(0.0, 0.17 * k * k - 0.03, 0.0) - _fwd * (0.16 * k * k)
+	var l := _half_span()
+	var k := clampf(s / l, -1.0, 1.0)
+	var o := foot if foot != Vector3.INF else _at - Vector3(0.0, 1.3, 0.0) - _fwd * 0.8
+	var sway := (_at - o - Vector3(0.0, 1.3, 0.0) - _fwd * 0.8).limit_length(0.35) * 0.45
+	var hand: Vector3 = _hands[0 if k >= 0.0 else 1]
+	var u := absf(k)
+	# the free end is carried higher than the one towards the source: it is a run of water, not a yoke
+	var far := (1.62 if k >= 0.0 else 1.72) * l
+	var end := Vector3(hand.x + signf(hand.x) * maxf(far - absf(hand.x) - 0.55, 0.40), 1.36 if k >= 0.0 else 1.10, hand.z * 0.4 - 0.10)
+	var q: Vector3
+	var way := (end - CROWN) * 0.42
+	const AT := 0.40
+	if u < AT:
+		q = CROWN.bezier_interpolate(CROWN + Vector3(signf(k) * 0.20, 0.0, 0.0), hand - way * 0.33, hand, u / AT)
+	else:
+		q = hand.bezier_interpolate(hand + way * 0.5, end + Vector3(-signf(hand.x) * 0.22, 0.10, 0.0), end, (u - AT) / (1.0 - AT))
+	q.y += 0.045 * sin(_clock * 2.1 - k * 4.2)
+	var fold := o + sway + _side * q.x + Vector3(0.0, q.y, 0.0) + _fwd * q.z
 	if s >= -l:
 		return fold
-	var u := clampf((-s - l) / maxf(_reach_back - l, 0.05), 0.0, 1.0)
+	var v := clampf((-s - l) / maxf(_reach_back - l, 0.05), 0.0, 1.0)
 	var mid := fold.lerp(_from, 0.45)
-	mid.y = maxf(fold.y, _from.y) + 0.16 + 0.10 * (_reach_back - l)
+	mid.y = maxf(fold.y, _from.y) + 0.10 + 0.08 * (_reach_back - l)
 	mid -= _side * 0.12
-	return fold.lerp(mid, u).lerp(mid.lerp(_from, u), u)
+	return fold.lerp(mid, v).lerp(mid.lerp(_from, v), v)
 
 
 # ---------------------------------------------------------------- one tick
@@ -291,22 +344,26 @@ func _hold(mass: float, fwd: Vector3) -> void:
 		age = 0.0
 		_drawing = 0.0
 		for i in count:
-			_s[i] = (float(i) / maxf(count - 1, 1) - 0.5) * FOLD
+			_s[i] = (float(i) / maxf(count - 1, 1) - 0.5) * 2.0 * _half_span()
 			_cut[i] = 0
 	_fwd = fwd
 	var side := fwd.cross(Vector3.UP).normalized()
 	_side = side if side.dot(_side) >= 0.0 else -side
 	_drawing -= DT
-	_measure()
+	_swell = lerpf(_swell, SWELL, 0.2)
+	for k in 2:
+		_hands[k] = (_hands[k] as Vector3).lerp(_hands_to[k], 0.10)
 	var more := mass - _mass
 	if more > 0.0:
 		_m[0] += more
 	elif more < 0.0:
 		for i in count:
 			_m[i] *= mass / maxf(_mass, 0.01)
+	_mass = mass
+	_measure()
 	var flows := _drawing > 0.0
 	# the last mass sits at the source until the next one has room behind it
-	var gap := 0.21
+	var gap := 0.27
 	if flows and count < N and count > 1 and _s[1] - _s[0] > gap and _s[1] > -_reach_back + gap:
 		for i in range(count, 0, -1):
 			_p[i] = _p[i - 1]; _q[i] = _q[i - 1]; _c[i] = _c[i - 1]; _cq[i] = _cq[i - 1]
@@ -317,15 +374,23 @@ func _hold(mass: float, fwd: Vector3) -> void:
 		_p[0] = _from
 		_q[0] = _from
 	# In the hands the water lies closest in the middle.
-	var full := pow(clampf(_mass / 12.0, 0.05, 1.0), 0.4)
-	var end := 0.5 * FOLD * full
+	var end := _half_span()
 	var step := 2.0 * end / maxf(count - 1, 6)
 	var k := count - 1
 	_s[k] = minf(_s[k] + RUN * DT, end)
 	for i in range(count - 2, -1, -1):
-		var room := step * (0.62 + 1.1 * (_s[i + 1] / end) * (_s[i + 1] / end)) if _s[i + 1] > -end else 0.16
+		var room := step * (0.62 + 1.1 * (_s[i + 1] / end) * (_s[i + 1] / end)) if _s[i + 1] > -end else 0.19
 		var s := minf(_s[i] + RUN * DT, _s[i + 1] - room)
 		_s[i] = maxf(s, _s[i]) if i > 0 or not flows else -_reach_back
+	# it is heaviest in the middle of the arc and runs out to its ends: what is too much in one place flows to the next
+	for i in count - 1:
+		var a := _s[i] / end
+		var b := _s[i + 1] / end
+		var wa := 0.55 if a < -1.0 else 1.25 - 0.95 * a * a
+		var wb := 0.55 if b < -1.0 else 1.25 - 0.95 * b * b
+		var j := (_m[i] / wa - _m[i + 1] / wb) * 0.10
+		_m[i] -= j
+		_m[i + 1] += j
 	for i in count:
 		var s := _s[i]
 		var goal := _curve(s)
@@ -337,9 +402,9 @@ func _hold(mass: float, fwd: Vector3) -> void:
 			_q[i] = _p[i]
 			_tear[i] = 0.10
 			continue
-		var out := clampf((-s - 0.5 * FOLD) * 3.0, 0.0, 1.0)          # 0 in the fold .. 1 in the strand
-		var wide := 1.0 - minf(absf(s) / (0.5 * FOLD), 1.0)
-		_tear[i] = lerpf(_tear[i], lerpf(0.13, 0.20, maxf(out, 1.0 - wide)) + 0.05 * _rnd[i], 0.12)       # it is in rags from the start, most of all at its ends
+		var out := clampf((-s - end) * 3.0, 0.0, 1.0)                 # 0 in the arc .. 1 in the strand
+		var wide := 1.0 - minf(absf(s) / end, 1.0)
+		_tear[i] = lerpf(_tear[i], lerpf(0.05, 0.17, maxf(out, (1.0 - wide) * (1.0 - wide))) + 0.04 * _rnd[i], 0.12)       # whole where it is heavy, in rags at its ends
 		# the hands carry its ends, the middle hangs on them: softer, later, lower
 		var hold := lerpf(lerpf(190.0, 95.0, wide), 120.0, out)
 		var damp := lerpf(0.80, 0.74, out)
@@ -371,32 +436,40 @@ func _loose() -> void:
 	_off = _p[_lead] - _at
 
 
+## Thrown, the arc closes behind the mass that leads: both arms of it fold back and run after it, so that most of the water arrives as one lump with a tail.
 func _fly() -> void:
 	var speed := _vel.length()
-	var ramp := clampf(age / 0.11, 0.0, 1.0)
 	_off = _off * 0.62 if age < 0.12 else Vector3.ZERO
 	_q[_lead] = _p[_lead]
 	_p[_lead] = _at + _off
+	_tear[_lead] = lerpf(_tear[_lead], 0.05, 0.2)
+	var dir := _vel / maxf(speed, 0.1)
+	var side := dir.cross(Vector3.UP).normalized()
+	var up := side.cross(dir)
 	for i in count:
 		if i == _lead or _wet[i] != 0:
 			continue
 		var away := absi(i - _lead)
+		var far := maxf(away - HEAD, 0.0)
 		var p := _p[i]
 		var v := (p - _q[i]) / DT
-		# the throw takes hold of the middle first; the ends come after, a little slower and each a little its own way
-		var share := 1.0 - 0.020 * away * (1.0 + 0.5 * _rnd[i])
-		var take := clampf((age - 0.006 * away) / 0.07, 0.0, 1.0) * (1.0 - clampf((age - 0.10) / 0.08, 0.0, 1.0))
-		v = v.lerp(_vel * share, 0.38 * take)
-		v.y -= G * DT * ramp
+		# the throw takes hold of the middle first; the ends come after
+		var take := clampf((age - 0.004 * away) / 0.06, 0.0, 1.0)
+		v = v.lerp(_vel, 0.30 * take)
+		v.y -= G * DT * minf(0.35 + 0.1 * far, 1.0) * take
+		var turn := age * 7.0 + 0.45 * away + (0.0 if i > _lead else PI)
+		var goal := _p[_lead] - dir * (0.050 * away + 0.012 * away * away) + (side * cos(turn) + up * sin(turn)) * (0.045 + 0.008 * away)
 		_q[i] = p
 		_p[i] = p + v * DT
-	for i in count:                           # it tears from the ends towards the middle
-		_tear[i] = minf(_tear[i] + DT * (2.6 + 0.16 * absi(i - _lead) + 1.0 * _rnd[i]), 0.56)
-	_links(_lead, 0.16)
+		_p[i] += (goal - _p[i]) * (0.34 * take * (1.0 - 0.05 * far))
+		# whole at the head; the tail thins and tears, late in a long flight most of all
+		var torn := 0.07 + 0.03 * _rnd[i] + clampf(far / 4.0, 0.0, 1.0) * clampf((age - 0.08) / 0.30, 0.0, 1.0) * 0.45 + 0.10 * clampf(age - 0.6, 0.0, 1.0)
+		_tear[i] = lerpf(_tear[i], torn, 0.15)
+	_links(_lead, 0.10)
 	if _planed > 0.0:
 		_planed -= DT
 		_behind_plane()
-	_shed(speed * 7.0, 0.8)
+	_shed(speed * 6.0, 0.8)
 
 
 ## Neighbours hold on to each other, each to the one nearer to `lead`; one that is pulled too far lets go for good.
@@ -417,7 +490,7 @@ func _link(near: int, far: int, link: int, pull: float) -> void:
 		return
 	var l := sqrt(l2)
 	var most := rest * TEAR * (1.0 + 0.30 * _rnd[link])
-	if l > most and state != S.RISE:
+	if l > most and state != S.RISE and not (state == S.FLY and absi(link - _lead) <= HEAD + 1):
 		_cut[link] = 1
 		_part(near, far)
 		return
@@ -465,6 +538,7 @@ func swing(hand: Vector3, dir: Vector3, reach: float, left: float, dt: float) ->
 	var x := WHIP_HIT * clampf(1.0 - left / WHIP_LEAD, 0.0, 1.0)
 	var follow := 1.0 - exp(-dt * lerpf(22.0, 90.0, x / WHIP_HIT))
 	_mass = lerpf(_mass, WHIP_KG, follow)
+	_swell = lerpf(_swell, SWELL, follow)
 	for i in N:
 		var u := float(i) / (N - 1)
 		_p[i] = _p[i].lerp(_whip_at(u, x, hand), follow)
@@ -483,6 +557,7 @@ func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 	age = WHIP_HIT * WHIP_S
 	visible = true
 	_wets = true
+	_swell = SWELL
 	_who = null
 	_aim_whip(hand, dir, reach)
 	_mass = WHIP_KG
@@ -503,8 +578,11 @@ func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 
 
 func meets(who: ActorState) -> void:
-	if state == S.WHIP:
-		_who = who
+	if state != S.WHIP or who == null:
+		return
+	_who = who
+	for i in N:                                      # it lies on them in the very picture in which they are struck
+		_p[i] = _whip_on(float(i) / (N - 1), hand_at)
 
 
 func _aim_whip(hand: Vector3, dir: Vector3, reach: float) -> void:
@@ -521,7 +599,7 @@ func _whip_share(i: int) -> float:
 
 
 func _whip_tear(u: float, x: float) -> float:
-	return 0.18 + 0.04 * u + 0.28 * x * u
+	return 0.07 + 0.10 * u * u + 0.26 * x * u * u
 
 
 ## The curtain it drags behind it: broad in the middle, narrow at the hand and running out to a point.
@@ -539,22 +617,33 @@ func _whip_at(u: float, x: float, hand: Vector3) -> Vector3:
 	return hand + (_dir * cos(ang) + _side * sin(ang)) * out + Vector3(0.0, -drop * u * u + 0.22 * sin(u * PI) * (1.0 - x), 0.0)
 
 
+## The same once it has struck somebody: it is stopped there. A bow from the hand to them, and what is past them goes round them and slides down.
+func _whip_on(u: float, hand: Vector3) -> Vector3:
+	var to := Vector3(_who.pos.x - hand.x, 0.0, _who.pos.z - hand.z)
+	var d := maxf(to.length(), 0.5)
+	to /= d
+	var side := to.cross(Vector3.UP)
+	var reach := maxf(d - 0.42, 0.3)
+	var s := u * maxf(_reach * 0.96, reach + 1.1)
+	var chest := _who.pos.y + 1.22 - 0.9 * maxf(age - WHIP_HIT * WHIP_S, 0.0)
+	if s < reach:
+		var k := s / reach
+		var bow := 0.55 * sin(k * PI) * clampf((age - WHIP_HIT * WHIP_S) / 0.10, 0.0, 1.0)
+		return hand + to * s + side * bow + Vector3(0.0, (chest - hand.y) * k * k + 0.10 * sin(k * PI), 0.0)
+	var ang := (s - reach) / 0.42
+	return Vector3(_who.pos.x, chest - 0.10 * ang, _who.pos.z) + (-to * cos(ang) + side * sin(ang)) * 0.42
+
+
 func _whip() -> void:
 	var x := clampf(age / WHIP_S, 0.0, 1.0)
 	_gy[0] = _floor_under(hand_at)
 	for i in N:
 		var u := float(i) / (N - 1)
-		var goal := _whip_at(u, x, hand_at)
+		var goal := _whip_at(u, x, hand_at) if _who == null else _whip_on(u, hand_at)
 		var p := _p[i]
 		_q[i] = p
 		_p[i] = p.lerp(goal, lerpf(0.95, 0.72, u))
 		_tear[i] = _whip_tear(u, x)
-		if _who != null:                                # round whom it struck, and in rags behind him
-			var away := Vector3(_p[i].x - _who.pos.x, 0.0, _p[i].z - _who.pos.z)
-			var d := away.length()
-			if d < 0.36 and _p[i].y < _who.pos.y + 1.75:
-				_p[i] += (away / d if d > 0.01 else -_dir) * (0.36 - d)
-				_tear[i] = maxf(_tear[i], 0.40)
 	_shed(60.0 + 260.0 * x, 1.0)
 	if x >= WHIP_RUN:
 		_free_whip()
@@ -569,7 +658,7 @@ func _free_whip() -> void:
 		var v := ((_p[i] - _q[i]) / DT).limit_length(3.0 + 8.0 * u)
 		var away := _p[i] - hand_at
 		away.y = 0.0
-		v += away.limit_length(1.0) * (1.6 * u) + Vector3(0.0, 0.6 + 0.8 * _rnd[i], 0.0)
+		v += away.limit_length(1.0) * (1.6 * u) + Vector3(0.0, (0.6 if _who == null else -0.6) + 0.8 * _rnd[i], 0.0)
 		_q[i] = _p[i] - v * DT
 		_tear[i] = maxf(_tear[i], 0.25 * u)
 
@@ -593,6 +682,7 @@ func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = 
 		_m[i] = mass / count * (0.3 + 1.1 * sin(u * PI))
 		_c[i] = axis * wide if follow >= 1.0 else _c[i].lerp(axis * wide, follow)
 		_tear[i] = 0.12
+		_swell = SMALL
 		_len[i] = points[i].distance_to(points[mini(i + 1, count - 1)])
 		_cq[i] = _c[i]
 
@@ -622,6 +712,8 @@ func strike(at: Vector3, normal: Vector3, who: ActorState = null) -> void:
 	_planed = 0.6
 	_who = who
 	_struck = true
+	_half = _lead
+	_blow = Vector3(_vel.x, 0.0, _vel.z).normalized() if Vector2(_vel.x, _vel.z).length() > 0.5 else -Vector3(normal.x, 0.0, normal.z).normalized()
 	if state != S.FREE:
 		_go(S.FREE)
 
@@ -656,6 +748,7 @@ func run() -> bool:
 		S.FREE:
 			_free()
 			_chords()
+			_pieces()
 		_:
 			return false
 	return state != S.IDLE
@@ -664,12 +757,21 @@ func run() -> bool:
 func _free() -> void:
 	var left := 0
 	_planed -= DT
+	var round_him := _who != null and _struck
 	for i in count:
 		if _wet[i] != 0:
 			continue
+		if _low[i] >= 0.0:
+			if _run_on(i):
+				left += 1
+			continue
 		var p := _p[i]
 		var v := (p - _q[i]) * (0.992 / DT)
-		v.y -= G * DT
+		v.y -= G * DT * (1.9 if _who != null and age > 0.08 else 1.0)          # (a bucketful comes down at once, it does not hang about them)
+		if round_him:
+			# what struck somebody is slowed by them, and clings to them on its way round
+			v.x *= 0.93
+			v.z *= 0.93
 		var n := p + v * DT
 		if _who != null:
 			var c := _who.pos
@@ -678,8 +780,11 @@ func _free() -> void:
 			var d2 := ax * ax + az * az
 			if d2 < 0.1225 and n.y > c.y and n.y < c.y + 1.75:
 				var out := Vector3(-v.x, 0.0, -v.z).normalized() if d2 < 1e-4 else Vector3(ax, 0.0, az) / sqrt(d2)
-				v = _round(i, v, out)
+				v = _part_on(i, v, out) if _struck else _round(i, v, out)
 				n = Vector3(c.x, n.y, c.z) + out * 0.36 + v * (DT * 0.5)
+			elif round_him and age < 0.22 and d2 < 0.45:
+				v -= Vector3(ax, 0.0, az) * (26.0 * DT / sqrt(d2))
+				n = p + v * DT
 		if _planed > 0.0 and _who == null and _plane.distance_to(n) < 0.05:
 			v = _round(i, v, _plane.normal)
 			n += _plane.normal * (0.06 - _plane.distance_to(n))
@@ -687,20 +792,58 @@ func _free() -> void:
 		_p[i] = n
 		if (_turn + i) % 5 == 0 or age < 0.03:
 			_gy[i] = _floor_under(n)
-		if n.y < _gy[i] + 0.02 or age > LIFE:
+		if n.y < _gy[i] + 0.04 or age > LIFE:
 			_land(i, v)
+			left += 1 if _wet[i] == 0 else 0
 			continue
 		# a blow drives the water together before it bursts
 		if _struck and age < WHOLE:
-			_tear[i] = lerpf(_tear[i], 0.16, 0.75)
+			_tear[i] = lerpf(_tear[i], 0.12, 0.75)
 		else:
-			_tear[i] = minf(_tear[i] + DT * ((2.0 if _struck else 1.25) + 0.7 * _rnd[i]), 1.0)
+			_tear[i] = minf(_tear[i] + DT * ((1.5 if _struck else 1.25) + 0.7 * _rnd[i]), 1.0)
 		left += 1
 	_links(clampi(count / 2, 0, count - 1), 0.05)
 	_scatter()
 	_shed(38.0 if left > 0 else 0.0, 0.9)
 	if left == 0:
 		_go(S.IDLE)
+
+
+## It has come down off somebody and runs on along the floor the way the blow went: a low tongue that gets thinner and stands still as a wet patch.
+func _run_on(i: int) -> bool:
+	_low[i] += DT
+	var v := (_p[i] - _q[i]) * (0.945 / DT)
+	_q[i] = _p[i]
+	_p[i] += v * DT
+	if (_turn + i) % 4 == 0:
+		_gy[i] = _floor_under(_p[i])
+	_p[i].y = _gy[i] + 0.035
+	_m[i] *= 0.98
+	_tear[i] = 0.10 + 0.62 * _low[i] / RUNS + 0.08 * _rnd[i]
+	if _low[i] < RUNS and age < LIFE:
+		return true
+	_wet[i] = 1
+	_cut[i] = 1
+	if i > 0:
+		_cut[i - 1] = 1
+	return false
+
+
+## The first touch of a mass on somebody: one half of the water goes round the one side of them, one round the other, some of it up over the shoulder and
+## most of it down. All of it stays one sheet as long as it can.
+func _part_on(i: int, v: Vector3, out: Vector3) -> Vector3:
+	var into := -v.dot(out)
+	if into <= 0.3:
+		return v
+	var along := v + out * into
+	if into < 4.0:                                  # it is running round them already
+		return along
+	var way := _blow.cross(Vector3.UP) * (1.0 if i >= _half else -1.0)
+	way = (way - out * way.dot(out)).normalized()
+	var share := float(absi(i - _half)) / maxf(maxf(_half, count - 1 - _half), 1.0)
+	if i % 3 == 0 and is_inside_tree():
+		fields().droplet_burst(_p[i], (out + way + Vector3.UP * 0.5).normalized(), 5.0, 3.0, _gy[i], 1.0, 0.024)
+	return way * minf(into, 15.0) * lerpf(0.24, 0.50, share + 0.15 * _rnd[i]) + Vector3.UP * (lerpf(1.5, -1.5, share) + 0.7 * _rnd[i]) + out * 0.4
 
 
 ## Speed after a mass has met a face that looks along `out`: a third to a half of it stays, along the face, parted into fingers of FINGER masses that
@@ -726,6 +869,12 @@ func _round(i: int, v: Vector3, out: Vector3) -> Vector3:
 
 
 func _land(i: int, v: Vector3) -> void:
+	if _who != null and _struck and age < LIFE - RUNS and not (arena != null and arena.in_pool(_p[i].x, _p[i].z)):
+		_low[i] = 0.0
+		var on := _blow * (5.6 + 1.4 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35
+		_p[i].y = _gy[i] + 0.035
+		_q[i] = _p[i] - on * DT
+		return
 	_wet[i] = 1
 	if i > 0:
 		_cut[i - 1] = 1
@@ -747,7 +896,7 @@ func _scatter() -> void:
 	if not is_inside_tree():
 		return
 	for i in count:
-		if _wet[i] != 0 or _cut[i] == 0 and i < count - 1 or i > 0 and _cut[i - 1] == 0 or age < (WHOLE if _struck else 0.05):
+		if _wet[i] != 0 or _cut[i] == 0 and i < count - 1 or i > 0 and _cut[i - 1] == 0 or _low[i] >= 0.0 or age < (WHOLE if _struck else 0.05):
 			continue
 		_wet[i] = 1
 		var f := fields()
@@ -777,13 +926,16 @@ func _chords() -> void:
 		_cq[i] = _c[i]
 		if _wet[i] != 0:
 			continue
+		if _low[i] >= 0.0:
+			_c[i] = _c[i].lerp(_blow * -0.50, 0.40)
+			continue
 		var v := (_p[i] - _q[i]) / DT
 		var a := _area(i)
 		var r := sqrt(a * 0.32)                        # radius if it were round
 		var want: Vector3
 		if state == S.RISE:
-			var turn := _clock * 0.8 + _s[i] * 1.5
-			want = (_fwd * sin(turn) + Vector3.DOWN * cos(turn)) * (r * 3.2)
+			var turn := 0.55 * sin(_clock * 1.1 + _s[i] * 1.7)
+			want = (_fwd * sin(turn) + Vector3.DOWN * cos(turn)) * (r * 2.9)
 			_c[i] = _c[i].lerp(want, 0.10)
 			continue
 		var speed := v.length()
@@ -798,15 +950,27 @@ func _chords() -> void:
 			var turn := 0.9 * sin(_arc[i] * 3.2 + 6.0 * _rnd[0]) + 0.35 * _rnd[i]
 			wide = minf(clampf(speed * 0.036, r * 2.6, r * (4.6 if _wets else 9.0)), 0.62)
 			want = (Vector3.UP * sin(turn) - back * cos(turn)) * wide
-			if _struck and state == S.FREE:
+			if state == S.FLY:
+				# the head is as round as a lump of water is, the tail a band on edge
+				var across := back.cross(Vector3.UP).normalized()
+				var lie := age * 5.0 + 0.5 * absi(i - _lead)
+				want = (across * cos(lie) + Vector3.UP * sin(lie)) * (r * lerpf(2.7, 3.4, clampf((absi(i - _lead) - HEAD) / 4.0, 0.0, 1.0)))
+			elif _struck and _who != null:
+				# a sheet that lies on them and stands out behind them as it leaves
+				var out := Vector3(_p[i].x - _who.pos.x, 0.0, _p[i].z - _who.pos.z)
+				var flat := (_p[mini(i + 1, count - 1)] - _p[maxi(i - 1, 0)]).cross(out)
+				if flat.length_squared() > 1e-6:
+					flat = flat.normalized()
+					want = (flat if flat.y < 0.0 else -flat) * lerpf(0.34, 0.60, clampf(age / 0.15, 0.0, 1.0))
+			elif _struck and state == S.FREE:
 				# a tongue that runs along what it met is spread out across its own way
 				var line := _p[mini(i + 1, count - 1)] - _p[maxi(i - 1, 0)]
 				var flat := line.cross(_plane.normal)
 				if flat.length_squared() > 1e-5:
 					want = flat.normalized() * minf(wide * 1.3, 0.55)
 		if i == 0 or i == count - 1 or _cut[i - 1] != 0 or _cut[i] != 0:          # a piece runs out, it does not end as a plate
-			want = want.limit_length(maxf(r * 2.2, 0.05)) if state == S.FREE and not _struck else want * 0.62
-		_c[i] = _c[i].lerp(want, 0.20)
+			want = want.limit_length(maxf(r * 2.2, 0.05)) if state == S.FREE and not _struck else want * (0.62 if state != S.FLY else 1.0)
+		_c[i] = _c[i].lerp(want, 0.20 if not _struck or age > 0.1 else 0.45)
 	for i in count - 1:
 		_len[i] = lerpf(_len[i], _p[i].distance_to(_p[i + 1]), 0.05)
 	# one skin: neighbours turn and spread together
@@ -824,7 +988,22 @@ func _area(i: int) -> float:
 	l += 0.5 * _p[i].distance_to(_p[i + 1]) if i < count - 1 and _cut[i] == 0 else CAP
 	# never shorter than what a mass is drawn as when it is alone (its two caps): crowded or cut off it would else be a plate as thick as a hand.
 	# (A whip is not yet stretched when it starts: no lump for that.)
-	return _m[i] * SWELL / maxf(l, LEAST[state])
+	return _m[i] * _swell / maxf(l, LEAST[state])
+
+
+## A scrap is no body of water: what is left of a piece shorter than a hand and a half thins to nothing while its drops fly on.
+func _pieces() -> void:
+	var from := 0
+	for i in count:
+		if i < count - 1 and _cut[i] == 0:
+			continue
+		var l := 0.0
+		for k in range(from, i):
+			l += _p[k].distance_to(_p[k + 1])
+		var goal := smoothstep(0.06, 0.32, l)
+		for k in range(from, i + 1):
+			_small[k] += (goal - _small[k]) * 0.35
+		from = i + 1
 
 
 # ---------------------------------------------------------------- the picture
@@ -842,7 +1021,7 @@ func show_at(alpha: float) -> void:
 	for i in range(mid - 1, -1, -1):
 		_arc[i] = _arc[i + 1] - _len[i]
 	for i in count:
-		_a[i] = _area(i) if _wet[i] == 0 else 0.0
+		_a[i] = _area(i) * _small[i] if _wet[i] == 0 else 0.0
 	for i in count:
 		# evened out between neighbours, so that the line shows no beads
 		var a := _a[i]
@@ -854,6 +1033,7 @@ func show_at(alpha: float) -> void:
 		_chord[i] = Vector4(c.x, c.y, c.z, minf(_tear[i], 0.99) + (2.0 if _cut[i] != 0 else 0.0))
 		lo = lo.min(p)
 		hi = hi.max(p)
+	_mat.set_shader_parameter("froth", lerpf(1.0, 0.35, clampf((age - 0.05) / 0.12, 0.0, 1.0)) if state == S.FREE else 0.55 if state == S.FLY else 1.0)
 	for m: ShaderMaterial in [_mat, _shade_mat]:
 		m.set_shader_parameter("node", _node)
 		m.set_shader_parameter("chord", _chord)

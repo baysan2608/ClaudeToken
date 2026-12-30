@@ -1255,6 +1255,10 @@ func update_continuous(dt: float) -> void:
 		if not _actor_keys.has(a.id):
 			_actor_keys[a.id] = PackedStringArray(["a%dcharge" % a.id, "a%dglide" % a.id, "a%dwater" % a.id])
 		var akeys: PackedStringArray = _actor_keys[a.id]
+		var in_hand := views.view_of(a.held_body) as WaterBody if a.held_body >= 0 and views else null
+		if in_hand != null and fighters.has(a.id):
+			var fv: FighterView = fighters[a.id]
+			in_hand.hands_at(fv.hand_position(true), fv.hand_position(false))
 		var inst := a.action
 		var winding := inst != null and inst.phase == ActionInst.P.CHARGE and CHARGE_LOOP.has(inst.id)
 		var charging := winding and inst.id == "fire_attack"

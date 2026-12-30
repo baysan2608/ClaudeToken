@@ -208,6 +208,8 @@ func push_state() -> void:
 		v.curr = b.pos
 		if kind == "water" and v.node != null:
 			var by := world.get_actor(b.controller)
+			if by != null:
+				(v.node as WaterBody).foot = by.pos
 			(v.node as WaterBody).tick(b.pos, b.vel, b.mass, by != null, by.forward() if by != null else Vector3.FORWARD)
 	_broken.clear()
 	for id in _views.keys():
@@ -441,6 +443,8 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 				var from := b.pos - Vector3(0.0, 0.2, 0.0)
 				if by != null and b.origin.begins_with("waterskin"):
 					from = by.pos + Vector3(0.0, 0.95, 0.0) - fwd * 0.12
+				if by != null:
+					wb.foot = by.pos
 				wb.begin(b.mass, b.hold_point if by != null else b.pos, from, fwd, fwd.cross(Vector3.UP))
 				if b.origin.begins_with("draw"):
 					wb.draws(from)
