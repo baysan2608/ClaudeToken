@@ -29,7 +29,7 @@ const CARRIED := 2.0                 # as in ruin.gdshaderinc
 const FAR := AABB(Vector3(-40, -5, -40), Vector3(80, 30, 80))
 const OFF := Vector4(32768.0 / 1000.0, 32768.0 / 1000.0, 32768.0 / 1000.0, 0.0)
 ## A broken face against the old skin of the same stuff; the skin has weathered dark, fired clay is brightest inside.
-const CRACKED_IN := {"kiln": 0.80}      # dark tiles at night have to lean further to be seen leaning
+const CRACKED_IN := {"kiln": 0.80, "cistern": 0.80}      # dark tiles at night have to lean further to be seen leaning; a column is all weathered edges: its cracks gape
 const CHIP := {"lab": Color(0.20, 0.18, 0.15), "cistern": Color(0.26, 0.25, 0.215), "kiln": Color(0.26, 0.10, 0.055)}
 const FRESH := {"drywall": Vector3(1.40, 1.38, 1.34), "ashlar": Vector3(1.36, 1.35, 1.32), "dressed": Vector3(1.24, 1.22, 1.18), "basalt": Vector3(1.75, 1.75, 1.75),
 	"clay": Vector3(3.6, 2.3, 1.65), "glaze": Vector3(4.2, 1.7, 1.2), "wood": Vector3(1.9, 1.75, 1.5), "soot": Vector3(1.3, 1.25, 1.2)}
@@ -473,8 +473,8 @@ func _step(w: CombatWorld) -> void:
 			if p.fall * _fps < _frames + 1:
 				p.fall += Sim.DT
 				moving = true
-				_smoke(p)
-				_land(p)
+				if not _land(p):                 # (a tick has the one or the other)
+					_smoke(p)
 			if p.steer:
 				p.steer = false
 				_steer(p, w)
@@ -604,10 +604,11 @@ func _feet(p: Piece, w: CombatWorld) -> bool:
 			if p.gone[i] > 0.0:
 				continue
 			var s := p.slot + i
-			var at := Vector3(_place[s].x, _place[s].y, _place[s].z)
+			var c := _place[s]
 			var far := LEG + p.reach[i]
-			if (at.x - a.pos.x) * (at.x - a.pos.x) + (at.z - a.pos.z) * (at.z - a.pos.z) >= far * far or _is_carried(p, i):
+			if (c.x - a.pos.x) * (c.x - a.pos.x) + (c.z - a.pos.z) * (c.z - a.pos.z) >= far * far or _is_carried(p, i):
 				continue
+			var at := Vector3(c.x, c.y, c.z)
 			var q := Quaternion(_turn[s].x, _turn[s].y, _turn[s].z, _turn[s].w).normalized()
 			var go := _out_of(p, i, at, q, a.pos, HIP if falling else TALL)
 			if go == Vector2.ZERO:
@@ -674,7 +675,8 @@ func _smoke(p: Piece) -> void:
 			fields.puff(VfxFields.DUST, up, dir * 0.7 + Vector3.UP * 0.35, 0.25, 0.70, 0.75, _dust_tint, 0.26, 2.0, 0.05, floor_y)
 
 
-func _land(p: Piece) -> void:
+## Whether something came down hard in this tick.
+func _land(p: Piece) -> bool:
 	var l: PackedInt32Array = p.lands[p.way]
 	var f := int(p.fall * _fps)
 	if p.told * 3 + 2 < l.size() and l[p.told * 3] <= f:       # one a tick: a stack of tiles comes down as a clatter, not as one bang
@@ -689,6 +691,8 @@ func _land(p: Piece) -> void:
 			fields.chip_burst(VfxFields.STONE, hit, Vector3.UP, 2.0 + 3.0 * hard, 2.0, 0.044, chip_tint, hit.y, 0.9, -1.0, true)
 		if heard.is_valid():
 			heard.call(hit, p.volume[i], speed)
+		return true
+	return false
 
 
 ## Every drawn frame, and only while something moves.

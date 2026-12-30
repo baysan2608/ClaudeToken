@@ -48,9 +48,10 @@ void vertex() {
 	v_rest = VERTEX;
 	v_fade = env_fade(w);
 	vec4 lump;
-	ruin_step(w, VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, CUSTOM0, UV2, lump);
+	float broken;
+	ruin_step(w, VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, CUSTOM0, UV2, lump, broken);
 	v_lump = lump;
-	v_ruin = vec3(UV2.x > 0.1 && UV2.x < 0.5 ? smoothstep(0.3, 0.5, ruin_state[int(CUSTOM0.w + 0.5)].x) : UV2.x, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y), ruin_state[int(CUSTOM0.w + 0.5)].x);
+	v_ruin = vec3(broken, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y), ruin_state[int(CUSTOM0.w + 0.5)].x);
 	v_map = CUSTOM1.xy;
 #endif
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);

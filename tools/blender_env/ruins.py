@@ -12,7 +12,8 @@ last corner, with its joints, colours and baked light. One mesh a surface holds 
   the others            come down when it breaks; the first two of them are the two stones of the simulation
 
   CUSTOM0               xyz: how far this corner has moved when the cracks are open; w: number of the part (all pieces of a court through)
-  UV2                   x: 1 on a broken face, SOON on one that breaks when the piece cracks; y: 1 where dust settles
+  UV2                   x: 1 on a broken face, SCAR where a corner came off (a crack is dark as long as it stands, a scar is
+                        pale at once), SOON on one that breaks when the piece cracks; y: 1 where dust settles
   COLOR                 the court's baked light; on a broken face the light of the inside of a crack
 
 How the parts fall is worked out here (Bullet, 60 poses a second, one fall for each of the four ways a blow can go through it) and only played in the game.
@@ -43,7 +44,7 @@ BREATH = 0.075              # s between the blow and the first movement
 LEAN = 0.19                 # s in which the upper part leans over as one
 WAYS = [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)]       # as ruin_pack.gd dumps them
 PARTS = 64                  # the shader's arrays
-SOON = 0.25                 # as in ruin.gdshaderinc
+SOON, SCAR = 0.25, 0.8      # as in ruin.gdshaderinc
 OVER = 0.15                 # m above the stump that anything lying on it may reach
 
 
@@ -316,7 +317,7 @@ def split(s, sheet):
         bpy.data.meshes.remove(b)
         if g is not None:
             new = g["col"][:, :, 3].max(1) <= 0.0            # of the sheet: the light in a crack, the tone of the stone
-            g["fresh"] = np.where(g["fresh"] > 0.5, 1.0, 0.0)
+            g["fresh"] = np.where(g["fresh"] > 0.9, 1.0, np.where(g["fresh"] > 0.5, SCAR, 0.0))
             g["col"][new] = (0.22, 0.10, tone[2] * 0.4, tone[3])
             if abs(volume(g)) < 2e-5:
                 g = None
@@ -556,6 +557,9 @@ def nick(bits, at, n, seed, size, amp=0.020, away=None):
     up, low = near.cut(sheet)
     if up is None or low is None or volume(up.s) > 0.25 * (volume(up.s) + volume(low.s)):
         return bits
+    for g in (up.s, low.s):                                  # what a corner leaves is seen at once, it is no crack
+        on = (np.abs(sheet.side(g["v"].reshape(-1, 3))).reshape(-1, 3).max(1) < 0.012) & (g["fresh"].min(1) > 0.9)
+        g["fresh"][on] = SCAR
     up.part, up.out = "chip", n if away is None else np.array(away, float)
     return [b for b in bits if b is not near] + [up, low]
 
@@ -673,7 +677,7 @@ def group(bits, most):
             b.part = i + 1
 
 
-GAPE, SLID = 0.050, 0.085       # m: how wide the cracks of a column stand open at the end, and how far its upper drum has slid
+GAPE, SLID = 0.066, 0.085       # m: how wide the cracks of a column stand open at the end, and how far its upper drum has slid
 
 
 def column(name, own, cover, stump):
@@ -820,10 +824,10 @@ def tiles(name, own, cover, stump):
     seeds = np.array([(0.9, 7.7), (0.9, 5.7), (1.0, 3.6), (3.7, 7.9), (3.5, 3.6), (6.0, 6.9), (6.0, 4.9), (6.0, 2.7), (8.1, 5.6), (8.2, 3.4)]) * [cols / 9.0, 1.0]
     top = int(round((b[1] - foot) / ph)) - 1
     # When it cracks the blow has gone right through: these tiles lie at its foot, the yard shows through the gap, and at one end the board has lost what it lay on.
-    gap = {(3, 5): -1, (4, 5): 1, (3, 6): 1, (4, 6): -1}                         # and the side they fall to
+    gap = {(3, 5): -1, (4, 5): 1, (5, 5): -1, (3, 6): 1, (4, 6): -1, (5, 6): 1}                         # and the side they fall to
     end = {(cols - 3, top): 1, (cols - 2, top): -1, (cols - 1, top): 1, (cols - 1, top - 1): -1}
     away = {**gap, **end}
-    loose = {(5, 6), (2, 6), (6, 5), (1, 7), (7, 7), (5, 7)}               # single tiles, round the gap and along the cracks
+    loose = {(2, 6), (6, 5), (1, 7), (7, 7), (5, 7)}               # single tiles, round the gap and along the cracks
     rim = {(c + i, r + j) for c, r in gap for i in (-1, 0, 1) for j in (-1, 0, 1)} | {(c - 1, r) for c, r in end} | {(c, r - 1) for c, r in end}
     bits, sets, whole = [], {}, {}
 
@@ -852,7 +856,7 @@ def tiles(name, own, cover, stump):
             q.home = (c, r)
             bits.append(q)
             if (c, r) in away:
-                q.part, q.of, q.out, q.far = "chip", (c, r), ez * away[(c, r)] + ex * (0.9 if c == cols - 1 else 0.12 * (c - 3.5) if (c, r) in gap else 0.0), 0.42
+                q.part, q.of, q.out, q.far = "chip", (c, r), ez * away[(c, r)] + ex * (0.9 if c == cols - 1 else 0.12 * (c - 4) if (c, r) in gap else 0.0), 0.42
             elif r < keep[c]:
                 q.part = 0
             else:
@@ -1205,7 +1209,7 @@ def chips_fall(court, cover, parts, chips, tries=0, best=None):
 
 def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None, tight=()):
     """parts[0] is the stump. -> poses of all others, the first two led to where the simulation has its stones."""
-    shove = [0.055, 0.08, 0.10, 0.065, 0.125, 0.15, 0.18, 0.21, 0.24, 0.28][tries]
+    shove = [0.055, 0.08, 0.10, 0.065, 0.125, 0.15, 0.18, 0.21, 0.24, 0.28, 0.07, 0.09, 0.11, 0.14, 0.05][tries]
     d = np.array(way, float)
     side = np.cross(d, [0, 1, 0])
     a, b = np.array(cover["min"]), np.array(cover["max"])
@@ -1235,7 +1239,7 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None,
     axis = np.cross([0, 1, 0], d)
     n0, n1 = int(round(BREATH * FPS)), int(round((BREATH + LEAN) * FPS))
     high = b[1] - brk
-    tip = 0.09 * min(1.0, 0.5 / deep) + 0.05
+    tip = (0.09 * min(1.0, 0.5 / deep) + 0.05) * (1.0, 1.7, 2.4)[tries % 3 if len(parts) < 12 else 0]
 
     plans = []
     for i, p in enumerate(parts):
@@ -1286,10 +1290,13 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None,
         for n, up, safe in ways:
             x = np.cross(n, [0, -1, 0])
             r = quat(x if np.linalg.norm(x) > 1e-6 else axis, math.acos(np.clip(-n[1], -1, 1)))
-            for spin in np.linspace(-0.6, 0.6, 7):               # turned a little about the upright, as things lie that have fallen
+            tall = up - (p.points @ n).min()
+            face = (a + b) / 2 @ d + deep / 2
+            for spin in np.linspace(-1.5, 1.5, 16):              # turned about the upright, as things lie that have fallen, and off the stump
                 r2 = qmul(quat([0, 1, 0], spin), r)
                 off = 2 * math.acos(min(1.0, abs(r2 @ want)))
-                cost = off + 0.15 * abs(abs(spin) - 0.3) - 1.0 * min(safe, 0.15) + 1.6 * (up / flat_ - 1.0)
+                on = max(0.0, face + 0.02 - goal @ d - (np.array([qrot(r2, x) for x in p.points]) @ d).min())
+                cost = off + 0.15 * abs(abs(spin) - 0.3) - 1.0 * min(safe, 0.15) + 1.6 * (up / flat_ - 1.0) + 8.0 * max(0.0, tall - 0.62) + 12.0 * on
                 if good is None or cost < good[0]:
                     good = (cost, r2, up)
         _, end, up = good
@@ -1348,7 +1355,7 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None,
         print("try", tries, "bad %.2f" % bad, "; ".join(why), flush=True)
     if best is None or bad < best[0]:
         best = (bad, settle(path, FRAMES, FRAMES - 26), first, tries)
-    if bad > 0.02 and tries < (9 if len(parts) > 12 else 6):
+    if bad > 0.02 and tries < (9 if len(parts) > 12 else 14):
         return falls(court, cover, parts, chips, chip_path, way, given, tries + 1, best, tight)
     print("   way", way, "try", best[3], "off by %.2f" % best[0], flush=True)
     return best[1], best[2]

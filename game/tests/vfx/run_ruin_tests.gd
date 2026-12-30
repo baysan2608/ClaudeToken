@@ -12,6 +12,9 @@ class Host extends Node3D:
 	var world: CombatWorld
 	var quality := 2
 
+const OVER_STUMP := 0.65             # m above the ground that nothing that has fallen reaches over the stump, which the rules say is half a metre high
+const BESIDE := 0.92                 # ... and beside it nothing stands above the hips (highest today: 0.90, a half drum in the cistern)
+
 var _fails := 0
 var _checks := 0
 var _host: Host
@@ -41,6 +44,7 @@ func _initialize() -> void:
 		_feet(id)
 		_loaded(id)
 		_new_round(id)
+		_in_the_way(id)
 		if "--time" in OS.get_cmdline_user_args():
 			_time(id)
 		_close()
@@ -120,12 +124,16 @@ func _files(id: String) -> void:
 func _parts(id: String) -> void:
 	_check(_r._of.size() == _w.arena.cover.size(), "%s: every piece that breaks" % id)
 	var corners := {}                                # part -> box, cracks closed
+	var open := {}                                   # part -> its corners, cracks open
 	for i in _mesh.get_surface_count():
 		var arr := _mesh.surface_get_arrays(i)
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var c: PackedByteArray = arr[Mesh.ARRAY_CUSTOM0]
 		for k in v.size():
 			var p := int(c.decode_half(k * 8 + 6) + 0.5)
+			if not open.has(p):
+				open[p] = {}
+			(open[p] as Dictionary)[(v[k] + Vector3(c.decode_half(k * 8), c.decode_half(k * 8 + 2), c.decode_half(k * 8 + 4))).snapped(Vector3.ONE * 0.004)] = true
 			corners[p] = (corners[p] as AABB).expand(v[k]) if corners.has(p) else AABB(v[k], Vector3.ZERO)
 	for p in _r._of:
 		var s := _w.arena.solids[p.solid]
@@ -147,8 +155,89 @@ func _parts(id: String) -> void:
 				_check(absf(e.x) < _w.arena.half_size and absf(e.z) < _w.arena.half_size, "%s: part %d stays inside the walls" % [nm, i])
 				if e.y > -2.0:
 					var under := _w.arena.ground_height(e.x, e.z, 0.6)
-					_check(e.y > under - 0.02 and e.y < under + 1.25, "%s way %d: part %d lies (%.2f over %.2f)" % [nm, w, i, e.y, under])
+					_check(e.y > under - 0.02 and e.y < under + 0.62, "%s way %d: part %d lies (%.2f over %.2f)" % [nm, w, i, e.y, under])
+					var t: Vector4 = p.paths[w][1][i * _r._frames - 1] * 2.0 - Vector4.ONE
+					var high := _high(open[p.slot + i], p.at[i], Vector3(e.x, e.y, e.z), Quaternion(t.x, t.y, t.z, t.w).normalized(), p.box)
+					_check(high.x < OVER_STUMP, "%s way %d: part %d lies on the stump, up to %.2f" % [nm, w, i, high.x])
+					_check(high.y < BESIDE, "%s way %d: part %d stands %.2f high" % [nm, w, i, high.y])
 		p.way = 0
+		for i in p.chips:
+			var k := (i + 1) * _r._chip_frames - 1
+			var e: Vector4 = p.chip_path[0][k] * 65.535 - RuinField.OFF
+			if e.y > -2.0:
+				var s2 := p.slot + p.falls + 1 + i
+				var t: Vector4 = p.chip_path[1][k] * 2.0 - Vector4.ONE
+				var low := INF
+				for v: Vector3 in open[s2]:
+					low = minf(low, (Quaternion(t.x, t.y, t.z, t.w).normalized() * (v - p.at[p.falls + 1 + i])).y + e.y)
+				_check(low < _w.arena.ground_height(e.x, e.z, 0.6) + 0.16, "%s: chip %d lies on the ground, not on what is going to fall (%.2f)" % [nm, i, low])
+
+
+## The highest corner over the plan of `box`, and anywhere, above its foot.
+func _high(of: Dictionary, mid: Vector3, at: Vector3, q: Quaternion, box: AABB) -> Vector2:
+	var out := Vector2.ZERO
+	for v: Vector3 in of:
+		var p := at + q * (v - mid)
+		out.y = maxf(out.y, p.y - box.position.y)
+		if p.x > box.position.x and p.x < box.end.x and p.z > box.position.z and p.z < box.end.z:
+			out.x = maxf(out.x, p.y - box.position.y)
+	return out
+
+
+## Somebody stands behind it and stays where he is: nothing comes to rest in him, and nothing below his hips goes through him for long.
+func _in_the_way(id: String) -> void:
+	var a := _w.add_actor("Y", Vector3.ZERO, 1)
+	for n in _r._of.size():
+		for way in 4:
+			_w.arena = ArenaMap.make(id)
+			_w.bodies.clear()
+			_views.bind(_w)
+			_views.push_state()
+			var p := _r._of[n]
+			var d := RuinField.WAYS[way]
+			var at := p.box.get_center() + d * (absf(d.dot(p.box.size)) * 0.5 + 1.35)
+			at.y = _w.arena.ground_height(at.x, at.z, 0.5)
+			_strike(n, way, 1.0)
+			var through := 0
+			var ids := _r._kept.keys()
+			for k in 120:
+				a.pos = at
+				a.vel = Vector3.ZERO
+				a.health = Sim.HEALTH_MAX
+				_pass(1.0 / 60.0)
+				if k > 24 and k < 100 and _worst(p, at, 1.0).y < 0.12:
+					through += 1
+			var worst := _worst(p, at, 1.7)
+			_check(worst.y > 0.22, "%s %d way %d: part %d lies in the fighter behind it (%.2f m from his middle)" % [id, n, way, int(worst.x), worst.y])
+			_check(through < 12, "%s %d way %d: parts go through him for %d frames" % [id, n, way, through])
+			_check(ids.size() == 2, "%s %d way %d: two stones" % [id, n, way])
+	a.pos = Vector3(40, 0, 40)
+	_w.arena = ArenaMap.make(id)
+	_w.bodies.clear()
+	_views.bind(_w)
+	_views.push_state()
+
+
+## The part that is nearest to the upright line through `at` up to `tall`, and how near.
+func _worst(p: RuinField.Piece, at: Vector3, tall: float) -> Vector2:
+	var out := Vector2(0, 9)
+	for i in range(1, p.falls + 1):
+		var c := _r._place[p.slot + i]
+		if p.gone[i] > 0.0 or c.y < -2.0 or Vector2(c.x - at.x, c.z - at.z).length() > p.reach[i] + 0.3:
+			continue
+		var t := _r._turn[p.slot + i]
+		var q := Quaternion(t.x, t.y, t.z, t.w).normalized()
+		var mid := p.bounds[i * 2]
+		var half := p.bounds[i * 2 + 1]
+		for x in 9:
+			for y in 9:
+				for z in 9:
+					var v := Vector3(c.x, c.y, c.z) + q * (mid + half * (Vector3(x, y, z) / 4.0 - Vector3.ONE))
+					if v.y > at.y + 0.05 and v.y < at.y + tall:
+						var l := Vector2(v.x - at.x, v.z - at.z).length()
+						if l < out.y:
+							out = Vector2(i, l)
+	return out
 
 
 func _whole_costs_nothing(id: String) -> void:
@@ -214,10 +303,17 @@ func _stones(id: String) -> void:
 	_views.render(1.0)
 	var v := _views.view_of(b) as RuinStone
 	_check(v != null and v.visible, "%s: taken up, it is a stone" % id)
-	_check(_r._state[p.slot + part].w == 0.0, "%s: and no part any more" % id)
+	_check(_r.carries(b) and _r._state[p.slot + part].w > 0.98 and v != null and not v._mesh_inst.visible, "%s: and still drawn as the part it was" % id)
 	if v != null:
+		var now := _r._place[p.slot + part]
+		_check(v.global_position.distance_to(Vector3(now.x, now.y, now.z)) < 0.005, "%s: at its place" % id)
 		_check(v.global_position.distance_to(Vector3(at.x, at.y, at.z)) < 0.25, "%s: where it lay (%.2f m)" % [id, v.global_position.distance_to(Vector3(at.x, at.y, at.z))])
+		_w.get_body(b).temp = 400.0
+		_views.push_state()
+		_views.render(1.0)
+		_check(v._mesh_inst.visible and not _r.carries(b) and _r._state[p.slot + part].w == 0.0, "%s: hot, it is drawn by itself, once" % id)
 		_check(v._mesh_inst.mesh == p.looks[part].mesh and v._mesh_inst.scale.is_equal_approx(Vector3.ONE), "%s: in its own shape and size" % id)
+		_w.get_body(b).temp = 20.0
 	_w.get_body(b).controller = -1
 	_w.get_body(ids[1]).alive = false
 	_pass(0.8)
@@ -294,19 +390,22 @@ func _time(id: String) -> void:
 	_strike(0, 2, 1.0)
 	_views.push_state()
 	var most := 0
+	var worst := 0
 	var sum := 0
 	for i in 90:
 		var t := Time.get_ticks_usec()
 		_r.follow(_w)
 		_r.show_at(1.0)
 		t = Time.get_ticks_usec() - t
-		most = maxi(most, t)
+		if t > most:
+			most = t
+			worst = i
 		sum += t
 	var t := Time.get_ticks_usec()
 	for i in 1000:
 		_r.follow(_w)
 		_r.show_at(1.0)
-	print("%s: falling %.0f us a frame (most %d), lying %.1f us" % [id, sum / 90.0, most, (Time.get_ticks_usec() - t) / 1000.0])
+	print("%s: falling %.0f us a frame (most %d, in frame %d), lying %.1f us" % [id, sum / 90.0, most, worst, (Time.get_ticks_usec() - t) / 1000.0])
 
 
 ## A court without a mesh of its own: the box sinks to what is left.

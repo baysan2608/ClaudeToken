@@ -3,13 +3,19 @@ extends "res://tests/vfx/vfx_stage.gd"
 ## and from the side. The rules do the breaking (Cover.struck), the pictures follow as in a fight.
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/ruin_stage.gd -- --scenario=spar --out=/abs/dir
 ##     [--arena=lab|cistern|kiln] [--theme=dusk|morning|storm|night] [--quality=0|1|2] [--piece=0] [--from=1|-1: the side the player stands on]
-##     [--show=whole,hit,cracked,stump,break,taken,film] [--views=game,close,side,back]
+##     [--show=whole,hit,cracked,stump,break,taken,warm,film] [--views=game,close,side,back]
 ## break: 0.1, 0.3, 0.6 and 1.2 s after the blow; film: --fps stills a second from 0.3 s before the blow (24), --secs of it (2).
+## taken: a stone is taken up, warm: and heated until it is drawn by itself; the mean colour of it is printed for each picture. With the view "game" every
+## picture is also counted against the first one: at most MORE triangles and DRAWS more ("OVER" when not).
 
 const VIEWS := {"game": Vector3.ZERO, "close": Vector3(0.9, 1.55, 2.7), "side": Vector3(3.2, 1.2, 0.5), "back": Vector3(-1.6, 1.7, -3.4), "top": Vector3(0.4, 2.6, 1.5)}
 const APART := 4.6                   # m from the cover to the player
 const BEHIND := 1.35                 # m from its face to the rival
 
+const MORE := 9000
+const DRAWS := 4
+
+var _first := Vector2i.ZERO          # draws and primitives of the first picture
 var _i := 0
 var _side := 1.0
 var _spots: Array[Vector3] = []
@@ -70,12 +76,22 @@ func _cues() -> void:
 				for b in g.world.bodies:
 					if g.arena_view.ruins.keeps(b.id) and (front == null or b.pos.z * _side > front.pos.z * _side):
 						front = b
-				_views("taken_0")
+				var r := g.arena_view.ruins
+				var part: Array = r._kept[front.id]
+				_views("taken_0", part)
 				front.controller = g.player.id
 				await _wait(2)
-				_views("taken_1")
+				_views("taken_1", part)
 				await _wait(16)
-				_views("taken_2")
+				_views("taken_2", part)
+				if shows.has("warm"):
+					front.temp = 280.0
+					await _wait(1)
+					_views("warm_0", part)
+					await _wait(6)
+					_views("warm_1", part)
+					await _wait(40)
+					_views("warm_2", part)
 			"film":
 				var fps := int(_arg("fps", "24"))
 				var n := int(float(_arg("secs", "2")) * fps)
@@ -114,7 +130,34 @@ func _stand() -> void:
 		ac.facing = atan2(x[2].x - x[1].x, x[2].z - x[1].z)
 
 
-func _views(nm: String) -> void:
+## The mean colour of a part on the screen.
+func _tone(nm: String, part: Array) -> void:
+	var r := g.arena_view.ruins
+	var p: RuinField.Piece = part[0]
+	var at := r._place[p.slot + int(part[1])]
+	for id: int in r._freed:
+		if r._freed[id].get("id", -1) == id and g.body_views.view_of(id) != null and r._freed[id].mesh == p.looks[part[1]].mesh:
+			var v := g.body_views.view_of(id).global_position
+			at = Vector4(v.x, v.y, v.z, 1.0)
+	var cam := root.get_camera_3d()
+	var im := root.get_texture().get_image()
+	var k := Vector2(im.get_size()) / root.get_visible_rect().size
+	var mid := cam.unproject_position(Vector3(at.x, at.y, at.z)) * k
+	var wide := maxf((cam.unproject_position(Vector3(at.x, at.y, at.z) + cam.global_basis.x * 0.09) * k).distance_to(mid), 1.0)
+	var sum := Vector3.ZERO
+	var n := 0
+	for y in range(int(mid.y - wide), int(mid.y + wide) + 1):
+		for x in range(int(mid.x - wide), int(mid.x + wide) + 1):
+			if x >= 0 and y >= 0 and x < im.get_width() and y < im.get_height():
+				var c := im.get_pixel(x, y)
+				sum += Vector3(c.r, c.g, c.b)
+				n += 1
+	if n > 0:
+		sum *= 255.0 / n
+		print("%s  tone %.0f %.0f %.0f" % [nm, sum.x, sum.y, sum.z])
+
+
+func _views(nm: String, part: Array = []) -> void:
 	var s: Dictionary = g.world.arena.solids[_i]
 	var at := Vector3((s.min.x + s.max.x) * 0.5, 0.75, (s.min.z + s.max.z) * 0.5)
 	var cam := root.get_camera_3d()
@@ -127,5 +170,14 @@ func _views(nm: String) -> void:
 			cam.global_transform = Transform3D(Basis.IDENTITY, at + Vector3(o.x, o.y - 0.75, o.z * _side)).looking_at(at, Vector3.UP)
 		cam.force_update_transform()
 		_still("%s_%s" % [nm, v])
+		if not part.is_empty():
+			_tone("%s_%s" % [nm, v], part)
+		if v == "game":
+			var now := Vector2i(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+			if _first == Vector2i.ZERO:
+				_first = now
+			now -= _first
+			print("%s  more: draws %+d, triangles %+d%s" % [nm, now.x, now.y, "  OVER" if now.x > DRAWS or now.y > MORE else ""])
 	cam.global_transform = was
 	cam.force_update_transform()
