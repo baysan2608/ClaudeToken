@@ -3,7 +3,7 @@
 //   VERTEX  xz in the unit disc, y 0 top .. -1 foot of the broken edge
 //   UV      middle of its plate       UV2.x 0 at the edge of the plate .. 1 in its middle, UV2.y way to the outer rim (share of the radius)
 //   COLOR   r, g of the plate by chance, b 1: an edge of the outer rim
-//   INSTANCE_CUSTOM  age s, hurt (below 0 by fire, above 0 by weight; more than 0.5 and gone: it breaks), how far it is gone 0..1, radius m (below 0: on paving)
+//   INSTANCE_CUSTOM  age s (below 0: how far it has melted, and it is no longer young), cracks 0..1, how far it is gone 0..1 (above 0 broken, below 0 thawed), radius m (below 0: on paving)
 shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, diffuse_lambert, specular_schlick_ggx, skip_vertex_transform;
 
@@ -18,7 +18,7 @@ uniform float mirror = 1.0;
 
 varying vec3 v_world;
 varying vec4 v_k;        // x crack: 0 at the edge of a plate, y m to the rim, z m inside a neighbour, w side
-varying vec4 v_s;        // age, hurt, gone, over water
+varying vec4 v_s;        // age or melted, cracks, gone, over water
 varying vec4 v_p;        // way from the middle (share of the radius, x and z), whether it breaks, seed
 
 const float GROW = 0.25;                 // s
@@ -42,10 +42,10 @@ vec3 turn(vec3 v, vec3 k, float a) {
 void vertex() {
 	float r = abs(INSTANCE_CUSTOM.w);
 	float water = step(0.0, INSTANCE_CUSTOM.w);
-	float gone = INSTANCE_CUSTOM.z;
+	float gone = abs(INSTANCE_CUSTOM.z);
 	vec3 me = MODEL_MATRIX[3].xyz;
 	vec2 c = me.xz;
-	float broken = step(0.5, INSTANCE_CUSTOM.y) * step(0.001, gone);
+	float broken = step(0.0001, INSTANCE_CUSTOM.z);
 	float side = -VERTEX.y;
 	float outer = COLOR.b;
 	mat2 rot = mat2(MODEL_MATRIX[0].xz, MODEL_MATRIX[2].xz);
@@ -91,9 +91,9 @@ void vertex() {
 }
 
 void fragment() {
-	float age = v_s.x;
-	float fire = max(-v_s.y, 0.0);
-	float load_ = max(v_s.y, 0.0);
+	float age = v_s.x < 0.0 ? 9.0 : v_s.x;
+	float fire = max(-v_s.x, 0.0);
+	float load_ = v_s.y;
 	float water = v_s.w;
 	float broken = v_p.z;
 	vec2 wp = v_world.xz;

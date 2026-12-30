@@ -110,13 +110,16 @@ func _breaks() -> void:
 	_h.w.arena.sheets.append(_sheet(9, 9.0))
 	_pass(0.5)
 	_h.w.arena.sheets[0].hurt = 0.6
-	_h.w.arena.sheets[0].crack = 1.0
+	_h.w.arena.sheets[0].crack = 0.4
 	_tell({"type": "ice_crack", "id": 9, "at": Vector3(9, 0, 0), "k": 0.6})
 	_pass(0.3)
-	_check(_fx._ice._ice[0].hurt > 0.5 and not _fx._ice._ice[0].by_fire, "weight shows as cracks")
+	var s := _fx._ice._ice[0]
+	_check(absf(s.crack - 0.4) < 0.01 and absf(s.melt - 0.2) < 0.01, "cracks by weight and melting by fire, each for itself")
+	_h.w.arena.sheets[0].hurt = 0.0
 	_h.w.arena.sheets[0].crack = 0.0
-	_pass(DT)
-	_check(_fx._ice._ice[0].hurt > 0.5 and _fx._ice._ice[0].by_fire, "fire shows as melting")
+	_tell({"type": "freeze", "id": 9, "at": Vector3(9, 0, 0), "r": 0.8, "on_pool": true, "actor": 1})
+	_pass(0.3)
+	_check(_fx._ice._ice.size() == 1 and s.crack + s.melt < 0.01, "frozen again it is the same sheet, and whole")
 	_h.w.arena.sheets.clear()
 	_tell({"type": "ice_gone", "id": 9, "at": Vector3(9, 0, 0), "r": 0.8, "why": "weight", "fell": []})
 	_pass(0.5)

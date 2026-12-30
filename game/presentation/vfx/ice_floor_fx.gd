@@ -21,7 +21,7 @@ const SCRATCH_S := 5.0
 const SCRATCH_M := 0.45
 const PALE := Color(0.80, 0.92, 0.97)
 
-var _ice: Array[Dictionary] = []     # {id, pos, r, on_pool, age, hurt, by_fire, gone (0..1, < 0 whole), broken}
+var _ice: Array[Dictionary] = []     # {id, pos, r, on_pool, age, crack, melt, gone (0..1, < 0 whole), broken}
 var _held := {}                      # actor id -> {left, t}
 var _feet := {}                      # actor id -> [left foot, right foot]
 var _last := {}                      # actor id -> where the next scratch begins
@@ -103,7 +103,6 @@ func told(e: Dictionary) -> void:
 		"ice_crack":
 			var s := _of(int(e.id))
 			if not s.is_empty():
-				s.by_fire = false
 				_splinters(e.at, 3.0 + 4.0 * float(e.get("k", 0.5)), 2.0, 0.030)
 		"ice_gone":
 			_break_up(e)
@@ -117,13 +116,13 @@ func show_sheets(sheets: Array, dt: float) -> void:
 		alive[int(q.id)] = true
 		var s := _of(int(q.id))
 		if s.is_empty():
-			s = {"id": int(q.id), "pos": q.pos, "r": float(q.r), "on_pool": bool(q.on_pool), "age": 0.0, "hurt": 0.0, "by_fire": true, "gone": -1.0, "broken": false}
+			s = {"id": int(q.id), "pos": q.pos, "r": float(q.r), "on_pool": bool(q.on_pool), "age": 0.0, "crack": 0.0, "melt": 0.0, "gone": -1.0, "broken": false}
 			_room()
 			_ice.append(s)
 			_mist(s)
-		if q.has("crack"):
-			s.by_fire = float(q.crack) < 0.5
-		s.hurt = move_toward(s.hurt, float(q.get("hurt", 0.0)), dt * 6.0)
+		var crack := float(q.get("crack", 0.0))            # the part of `hurt` that is cracks; the rest is melted
+		s.crack = move_toward(s.crack, crack, dt * 6.0)
+		s.melt = move_toward(s.melt, maxf(float(q.get("hurt", 0.0)) - crack, 0.0), dt * 6.0)
 		s.r = float(q.r)
 	for s in _ice:
 		if s.gone < 0.0 and not alive.has(s.id):        # nobody told how it went: it thaws
@@ -214,8 +213,8 @@ func _draw() -> void:
 		var s := _ice[i]
 		var p: Vector3 = s.pos + Vector3(0.0, (LIFT if s.on_pool else ON_STONE) - 0.0010 * i, 0.0)        # (of two that overlap the first one is drawn, not both)
 		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s.id) * 2.399), p))
-		var hurt: float = maxf(s.hurt, 0.51) if s.broken else (-s.hurt if s.by_fire else minf(s.hurt, 0.49 if s.gone >= 0.0 else 1.0))
-		_mm.set_instance_custom_data(i, Color(s.age, hurt, maxf(s.gone, 0.0), s.r if s.on_pool else -s.r))
+		var gone: float = maxf(s.gone, 0.0) * (1.0 if s.broken else -1.0)
+		_mm.set_instance_custom_data(i, Color(-s.melt if s.melt > 0.01 else s.age, maxf(s.crack, 0.5) if s.broken else s.crack, gone, s.r if s.on_pool else -s.r))
 		_where[i] = Vector4(s.pos.x, s.pos.z, s.r * minf(s.age / 0.25, 1.0), 1.0 if s.gone < 0.0 else 0.0)
 		var b := _around(p, float(s.r) + 0.5)
 		box = b if i == 0 else box.merge(b)
@@ -282,7 +281,7 @@ func _break_up(e: Dictionary) -> void:
 
 ## Everything it can show at once, for one picture while loading.
 func warm(at: Vector3) -> void:
-	_ice.append({"id": 1, "pos": at, "r": 0.05, "on_pool": true, "age": 9.0, "hurt": 0.0, "by_fire": true, "gone": -1.0, "broken": false})
+	_ice.append({"id": 1, "pos": at, "r": 0.05, "on_pool": true, "age": 9.0, "crack": 0.0, "melt": 0.0, "gone": -1.0, "broken": false})
 	_held[0] = {"left": 1.0, "t": 0.0}
 	_feet = {0: [at]}
 	_scratches.append({"at": at, "dir": Vector3.FORWARD, "long": 0.05, "left": 1.0})

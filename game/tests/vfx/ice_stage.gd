@@ -40,6 +40,7 @@ func _cues() -> void:
 				if what == "hurt" or what == "fire":
 					for i in 4:
 						sheets[i].hurt = clampf((t - 0.8) * 0.8, 0.0, 0.25 + 0.2 * i)
+						sheets[i].crack = sheets[i].hurt if what == "hurt" else 0.0
 						if what == "hurt" and t > 0.8 and t < 0.82:
 							fx.told({"type": "ice_crack", "id": i + 1, "at": sheets[i].pos, "k": 0.5})
 				if what == "break" and t > 0.98 and sheets.size() == 4:
