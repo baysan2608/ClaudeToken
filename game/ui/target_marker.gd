@@ -40,11 +40,12 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-## Context entries that frame something `height` m tall standing at `foot`, as `cam` sees it.
-static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "", aspect: float = 1.0) -> Dictionary:
-	var mid: Variant = cam.world_to_screen(foot + Vector3(0, height * 0.5, 0))
+## Context entries that frame something `height` m tall standing at `foot`, as `cam` sees it. `crown`: where its top is, from the foot, if not straight above.
+static func frame(cam: CameraRig, foot: Vector3, height: float, label: String = "", aspect: float = 1.0, crown := Vector3.INF) -> Dictionary:
+	var up := crown if crown.is_finite() else Vector3(0, height, 0)
+	var mid: Variant = cam.world_to_screen(foot + up * 0.5)
 	var out := {"target_screen_pos": mid, "target_half": 0.0, "target_aspect": aspect, "target_label": label}
-	var top: Variant = cam.world_to_screen(foot + Vector3(0, height, 0))
+	var top: Variant = cam.world_to_screen(foot + up)
 	var base: Variant = cam.world_to_screen(foot)
 	if mid != null and top != null and base != null:
 		out.target_half = (top as Vector2).distance_to(base) * 0.5

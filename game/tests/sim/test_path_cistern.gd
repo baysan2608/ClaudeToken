@@ -202,6 +202,48 @@ func test_every_spot_can_be_reached_on_foot() -> void:
 		check(open > 40 and cut == 0, "%s: no unreachable pockets (%d of %d)" % [id, cut, open])
 
 
+## The same with any two pieces of cover broken, on the grid and on real feet, over the stumps and past the stones that lie there.
+func test_every_court_can_be_crossed_with_cover_broken() -> void:
+	for id: String in ArenaMap.ids():
+		var cover := ArenaMap.make(id).cover
+		for i in cover.size():
+			for j in range(i, cover.size()):
+				var h := SimHarness.new(2)
+				Scenarios.set_arena(h.w, id)
+				var a := h.w.arena
+				var p := h.actor("player", a.opponent_spawn, 0, {}, Sim.Element.EARTH)
+				var o := h.actor("rival", a.player_spawn, 1, {}, Sim.Element.FIRE)
+				var nav := AiNav.new(h.w, o)
+				for k: int in [cover[i], cover[j]]:
+					Cover.struck(h.w, a.solids[k].min, 0.1, Vector3(0, 0, 1), 900.0, 0)
+				nav.refresh(p)
+				var g := AiNav.grid_for(a)
+				check(nav.grid == g, "%s: way finding looks at what stands now" % id)
+				var cut := 0
+				for x in range(1, g.region.size.x, 6):
+					for z in range(1, g.region.size.y, 6):
+						if not g.is_point_solid(Vector2i(x, z)) and g.get_id_path(nav.cell(a.player_spawn.x, a.player_spawn.z), Vector2i(x, z)).is_empty():
+							cut += 1
+				check(cut == 0, "%s without %d and %d: no unreachable pockets (%d)" % [id, cover[i], cover[j], cut])
+				# Across, and from behind one stump to behind the other, seen from the middle.
+				for way: Array in [[a.player_spawn, a.opponent_spawn], [_beyond(a, cover[i]), _beyond(a, cover[j]) if i != j else a.player_spawn]]:
+					o.pos = way[0]
+					o.pos.y = a.ground_height(o.pos.x, o.pos.z, 0.3)
+					o.vel = Vector3.ZERO
+					var t := 0
+					while Vector2(o.pos.x - way[1].x, o.pos.z - way[1].z).length() > 0.7 and t < 900:
+						nav.refresh(p)
+						h.it(o).move = nav.steer(nav.toward(way[1]))
+						h.step()
+						t += 1
+					check(t < 900, "%s without %d and %d: %s to %s in %d ticks" % [id, cover[i], cover[j], way[0], way[1], t])
+
+
+func _beyond(a: ArenaMap, i: int) -> Vector3:
+	var s := a.solids[i]
+	return Vector3((s.min.x + s.max.x) * 0.5, 0.0, (s.max.z + 0.9) if s.max.z > 0.0 else (s.min.z - 0.9))
+
+
 ## A rival walks to a waiting player from awkward places without touching water, pillars or corners.
 func test_rivals_find_their_way() -> void:
 	var cases := [[Vector3(-14.5, 0, -14.5), Vector3(8, 0, 9)], [Vector3(6.8, 0, 9.5), Vector3(-7, 0, -9.5)], [Vector3(14.0, 0, 8.0), Vector3(-14.0, 0, -7.0)]]
@@ -564,10 +606,21 @@ func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:
 	still.arena = _arena()
 	still.reduced_motion = true
 	still.snap_to(Vector3(0, 0, 8), Vector3(0, 0, -8))
-	still.play_intro(Vector3(0, 0, -8), 3.0)
 	still.play_ko(Vector3(0, 0, -8), Vector3(0, 0, 8))
-	still.play_win(Vector3(0, 0, 8), Vector3(0, 0, -8))
-	check(not still.in_shot(), "reduced motion: no staged moves")
+	check(not still.in_shot(), "reduced motion: no staged fall")
+	for shot in ["intro", "win"]:
+		if shot == "intro":
+			still.play_intro(Vector3(0, 0, -8), 3.0)
+		else:
+			still.play_win(Vector3(0, 0, 8), Vector3(0, 0, -8))
+		var moves := 0
+		still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
+		for k in 170:
+			var was := still.view
+			still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
+			moves += int(was.origin.distance_to(still.view.origin) > 0.05)
+		check(moves <= 1, "reduced motion, %s: stills and cuts, the lens does not travel (%d)" % [shot, moves])
+		still.end_shot(0.0)
 	still.orbit()
 	still.update_rig(Sim.DT, Vector3(0, 0, 8), Vector3(0, 0, -8), null)
 	var a0 := still._orbit_ang

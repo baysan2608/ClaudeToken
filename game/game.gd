@@ -45,6 +45,7 @@ var opponent: ActorState
 var ai: AiBrain
 var pc := PlayerController.new()
 var fighters := {}
+var _crown := Vector3(0, Sim.ACTOR_HEIGHT, 0)      # of the locked rival, from the feet: _crown_of()
 var scenario_id := ""
 var scen_def := {}
 var intents := {}
@@ -1358,6 +1359,16 @@ func _threat_pos() -> Variant:
 	return null
 
 
+## From the feet of a fighter to the crown of the head as drawn, softly: in a deep stance it is lower and further forward than the top of the
+## capsule, and whoever lies on the floor is long and low.
+func _crown_of(a: ActorState) -> Vector3:
+	var fv: FighterView = fighters.get(a.id)
+	if fv == null or fv.skel == null:
+		return Vector3(0, Sim.ACTOR_HEIGHT, 0)
+	_crown = _crown.lerp(fv.face_frame() * Vector3(0, 0.12, -0.085) - a.pos, 1.0 - exp(-10.0 * get_process_delta_time()))
+	return _crown
+
+
 func _hud_context(tgt: ActorState) -> Dictionary:
 	var label := ""
 	var ok := true
@@ -1388,7 +1399,10 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	ctx["hidden_controls"] = _hidden_controls()
 	ctx.merge(attack_ring_context(player))
 	ctx["tech_running"] = player.buffered == "tech" or (player.action != null and player.action.id.ends_with("_tech") and player.action.phase != ActionInst.P.RECOVERY)
-	var rival := TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT) if tgt != null else {"target_screen_pos": null}
+	var rival := {"target_screen_pos": null}
+	if tgt != null:
+		var crown := _crown_of(tgt)
+		rival = TargetMarker.frame(cam, tgt.pos, Sim.ACTOR_HEIGHT, "", TargetMarker.FIGHTER_ASPECT * Sim.ACTOR_HEIGHT / maxf(1.0, crown.length()), crown)
 	if marker.target_screen_pos == null and tgt != null:
 		marker = rival
 	ctx.merge(marker)

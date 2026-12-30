@@ -66,6 +66,7 @@ intensity**:
 | Air | `AirPushFX` 3, `GlideTrailFX` 2 | nothing of the wind is drawn, only what it takes up. Tap: a low tongue of floor dust, leaves of 6 to 8 cm and grit. Cyclone: `fields.whirl(at, to, radius, height, strength)`, 74 puffs, 21 of them one above the other in a narrow core and the others in three arms (one dark) that wind up it, and 34 leaves and bits of grit round one axis that runs out to 60 % of the length in 0.3 s, turns there and throws off what it carries (`field_whirl` in `vfx_field.gdshaderinc`; closed form, no CPU). The axis ends 0.6 m beside the watched rival as the camera sees them and before a wall (`AirPushFX._run`); puffs before them thin to 5 %, the arms lose a third after 0.5 s, the core does not. Updraft: 46 small thin puffs on the spot, 0.62 m, 3 m high, that go up as fast as the fighter; at quality 0 fewer, larger and thinner. What flies depends on the place (`fields.ground_at`): dust, ash and embers in the Kiln Yard, spray over water, wet grit in the rain. At quality 2 a cyclone bends the light faintly in front of the hands |
 | Rides | `RideFX` (ride, 6) | what carries a rider, and what it leaves. One line of up to 32 floor places 0.42 m apart, the last one under his feet; ribbon and carrier are shaped along it in the shader (`ride_path.gdshaderinc`), so nothing has steps in a curve. Earth: furrow with banks and a heap before the slab (`ride_furrow`; the slab is the stone of the rules, `BodyViews`). Water: a wave under both soles with its wake (`ride_wave`, `_lite` without screen refraction) and a wet lane. Fire: jets from the rear sole and both hands (`ride_jet`), one lamp, a soot line. Air: a low whirl of dust round the feet (`ride_whirl`) and a swept line. 2 draws a rider and shared particles. `FxDirector` begins it on `ride`, moves it every frame from the actor and the action's `dir`, ends it on `ride_end`; three old traces stay at the most (`TRACKS`). `sun(k)`: 0 in the shade of a wall; `over(ground)`: dust, ash, wet, spray `wear(skeleton)` puts the jets of Fire on the drawn sole and palms (after every layer of the rig). |
 | Ice floor | `IceFloorFX` (ice_floor, 1) | `ArenaMap.sheets` as one surface: a MultiMesh of one disc cut into 12 plates (`ice_floor`), their outline is one for all (read at a coarse net of triangles in the shader), a star of cracks where weight came down (at most four); collars round held feet and scratches of whoever slides in a second one (`ice_bits`). Two draws for all, about 20 us a frame with six sheets. `FxDirector` holds it while there is ice |
+| People in the pool, what falls in | `WadeFX` (wade, 1) | A patch of water for each who is in it (`wade`): a ring at each shin, a bow wave and a V by speed, foam; for what went in a hollow, foam and bubbles by mass and speed. One MultiMesh, 8 at most, 10 us a frame; ends at the stone (`WadeFX.outline`, the ice uses it too). `FxDirector._plunge` adds the crown (`SplashFX.crown`: thick, from outside the body) and the rings, which come back from the rims (`env_water_core`). The tint and the line on the legs: the block WATERLINE in `fighter_surface`. |
 | Glide | `FxDirector._update_glides`, `_out_of_the_air` | below 2.5 m two lobes of floor dust roll out behind him, over the pool rings (`WorldForce.push`) and fine spray, no dust; set down, a small whirl goes outward. Particles only |
 | Heat flow | `HeatDrawFX` (heat_draw, 2) | filaments and embers on a curve between matter and hands, either way |
 | Contacts | `ImpactFX` (impact, 6) | see below |
@@ -284,6 +285,7 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_carrier_tests.gd [-- --time]`: rides (there on the tick, under the feet, draws, gone in the end, nothing kept; jets on the drawn feet and hands at 60 and 30 pictures a second) and the glide's wake.
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_ice_tests.gd [-- --time]`: the ice floor; stills of it in every state, filled by hand: `--render ... -s res://tests/vfx/ice_stage.gd` (usage in its head).
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_wade_tests.gd [-- --time]`: people in the pool and what falls in; to look at: `--autoplay=show_wade:16`.
 * **`tests/vfx/vfx_stage.gd`: stills of single effects between the two fighters in the real court, by the real game camera** (usage in its header):
   `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/vfx_stage.gd -- --scenario=duel_ember --cues=flare_p@0.1+0.3,flare_r --out=/abs/dir [--theme=storm] [--quality=N] [--overdraw]`.
   `through_p`: heavy flame from the side, going through somebody; `blown_r`, `blownhard_r`: the two gusts as their target sees them. Cues for matter at rest: `rest`, `lift`, `threat` (a rival's stone held, about to go, flying), `puddle`, `puddle_r` (spilled at a ledge); with `--read` every pool is measured against the bare paving under it.
@@ -318,6 +320,36 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * **Its looks** are copied from the floor's material with every hole: a court that loads behind the title gets its baked maps after the material.
 * **Life.** 16 s, then it closes in 2.4 s; with a sixth hole the oldest begins to close in 1 s. A wall raised again within 0.8 m opens the same trench.
 * **Cost.** Six holes: 2 draws and 7k primitives with shadows, no texture.
+
+* **The furrow** of a sent wall: `furrow(at, dir, way) -> Hole` opens nothing yet, `plough(hole, gone)` lets it follow the foot; one opening however far it goes (`is_furrow()`),
+  0.80 m wide and 0.13 m below the bed. Its slabs come up one after the other, 0.5 m before the foot, those of its sides at 13 to 25 degrees. Where it leaves the trench the wall came out of,
+  the two bowls are merged (`pit_mate`) and the trench's slabs in its way go. It takes the longest free stretch of the way, beside the middle of the wall if need be, 0.50 m wide if 0.80 finds
+  nothing, and begins `lead` m on. null only where all of the way is ledge, pool or solid. 20 pieces to a hole since then, 12 to a normal one.
+* **The scraped strip**, under every sent wall, furrow or not: `score(at, dir, half) -> Score`, `scrape(score, gone)`. As wide as the wall, four at a time, drawn by the floor shader (`score_at`,
+  `score_how`): ground stone 1.22 times as pale as the paving, darker gouges along it. No draw, no texture.
+* **What lies before the foot**: `bow(at, dir, way, half) -> Bow`, `shove(bow, foot, stopped)`. 14 pieces at most between 0.25 and 0.95 m before the wall, up to 0.38 m high, in the MultiMesh of the
+  slabs with a pose of their own (the last of `pit_now`); paler than the paving, for they stand in the wall's shadow. Two walls at a time.
+* **Light in long pits**: a furrow or trench of a wall is never darker than about half of the paving beside it (`cut_sky`); a round bowl stays as dark as it was.
+
+## The court answers (`court_answers.gd`)
+
+`CourtAnswers`, made by `FxDirector` (`fx.court`): events go to `event(e)`, one `advance(dt, held)` per drawn frame, `clear()` with every scenario; `BodyViews.answers` asks it for the pose of
+a guard wall and the trembling of a loose stone. It holds no node of its own but the ropes of heat ("heat_draw"). Tests: `tests/vfx/run_answer_tests.gd`.
+
+* **The sent wall.** While Strike would send it (`Place.strike`) it trembles 2.5 mm and sheds a little grit; wound up (`telegraph`, `shove`) 7 mm. On its way it tips 4 degrees, jolts every 0.42 m of
+  way (of the way, not of time: a held contact holds it too), ploughs the furrow (`GroundBreak`: furrow, scraped strip, slabs before its foot), leaves chips lying along both edges and throws dust to both sides, never above 0.55 m and lighter where fire lights the court. It ends with `EarthWallView.burst(true)`: dust along the foot only.
+* **The fires.** `ArenaView.burn(id, power, lean, rise, light)` is the one door: flame cards (custom data of the MultiMesh), the kiln mouths (`mouth_at`, by place), the baked light round a fire that is out
+  (`fire_dark`, three at a time). `NearLight.burn(mouth, share)` does it for whoever stands there. Offered to the player's hands: 24 % brighter, 0.34 m towards them, a tongue of gas every 0.2 s,
+  on every tier. Drawn: 1.25 m over, flame and light as strong as what is left in it (light 1 to 0.10), and a rope of fire: `HeatDrawFX.burn(true)` turns
+  its lanes into torn flame, wide at the mouth and thin at the hands, and a ball every 0.045 s rides on it. A ball lives no longer than its way to the hand takes, so nothing ever flies past him.
+  Put out by water: at once, one cloud of steam that climbs over the roof in 2 s (`quenched_at` keeps the second one on the floor away). Drawn empty: what is left dies in half a second, a thread of soot, a red rest;
+  lit again from below in 0.5 s.
+* **The ground.** `shake(p, strength)`: `WorldForce.shake` (18 m/s, out to 4 m, 0.7 s) and dust out of the joints 1.2, 2.2 and 3.2 m away, all of a ring at once: two streaks that run apart along the joint
+  (`GroundBreak.joint_near`, `joint_way`), grit that hops a hand high, and the joints themselves light up as it passes (in the floor shader, from the blow's own columns of `push_how`). Wall raised 0.6, heave ripped up to 0.5,
+  45 kg or more landing 0.6 to 1.0, a body against a wall 0.7, a sent wall 0.5 every 0.32 s. Loose stones hop 1 cm (`StoneView.stir`), in the picture only.
+* **Stone on stone.** Pale chips out of the seam, short sparks, 2 frames of hold for the player's own (`HitStop._freeze`, for want of a method). `both`: grit that falls.
+* **Loaded wind.** What `Gale.stones` and `Gale.puddle` name trembles while the cyclone is wound up. `spray`: the splash sheet and drops that turn with the wind.
+* **Wading** belongs to `WadeFX`.
 
 ## Marks and ground (FxDirector)
 

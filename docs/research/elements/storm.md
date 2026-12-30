@@ -1,6 +1,6 @@
 # Storm
 
-**Order 3, after `horizon` and `answer`.** The storm is the light of the last chapter. Today it is good lamps on wet paving under thin streaks. One should feel wet.
+**Order 3.** Items 1, 2 and 4 now; 3 and 5 and everything on walls and gutters once `horizon` is merged (it rebuilds the courts and the sky). The storm is the light of the last chapter. Today it is good lamps on wet paving under thin streaks. One should feel wet.
 
 ## Files
 

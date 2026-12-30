@@ -139,7 +139,8 @@ func advance(dt: float) -> void:
 		_shot = 2
 		var him := _game.opponent
 		_game.cam.end_shot(0.0, "scene")
-		_game.cam.play_intro(him.pos, HIM_S, _game.activity._light(_game), Rivals.get_def("warden").get("portrait", {}))
+		_game.cam.play_intro(him.pos, HIM_S, _game.activity._light(_game), Rivals.get_def("warden").get("portrait", {}),
+				(_game.fighters[him.id] as FighterView).face_frame)
 	if _shot == 2:
 		_game.cam.intro_clock(t - WIDE_S)
 		_his_entrance(t - WIDE_S)

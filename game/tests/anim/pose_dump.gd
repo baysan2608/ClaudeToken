@@ -3,7 +3,7 @@ extends SceneTree
 ## film strips of the real game without rendering anything. Headless, a second or two.
 ##   godot --headless -s res://tests/anim/pose_dump.gd -- OUTDIR TAKE[/outfit] ... [--every=2] [--dist=4]
 ## TAKE: chain_<element>  hold_<element>  evade_<l|r|back|fwd>_<element>  run  walk_<element>  strafe_<element>  advance_<element>  retreat_<element>  guard_<element>  stand_<element>
-##       dash_<element>  ride_<element>  send_earth  turn_earth  push_<element>  three_earth  between_<element>  kiln_fire  glide_air  win  lose  entrance  tap_<element>
+##       start_<element>  stop_<element>  cut_<element>  round_<element>  dash_<element>  ride_<element>  send_earth  turn_earth  push_<element>  three_earth  between_<element>  kiln_fire  glide_air  win  lose  entrance  tap_<element>
 ## One OUTDIR/<take>_<outfit>.pose per take: skinning matrices of all joints (3 x 4, row by row), what is on screen as label.
 
 var every := 2
@@ -80,6 +80,19 @@ func _take(out: String, take: String, outfit: String) -> void:
 			st.h.release(p, "evade")
 			st.h.it(p).move = Vector3.ZERO
 			st.run(34, shot)
+		"start", "stop", "cut", "round":      # from rest into a run; out of a run; back the way he came; turned round by a tap of the stick
+			o.pos = Vector3(0, 0, -40)
+			p.pos = Vector3(0, 0, 9)
+			st.run(20)
+			st.h.it(p).move = Vector3(0, 0, -1) if part[0] != "round" else Vector3.ZERO
+			if part[0] in ["stop", "cut"]:
+				st.run(40)
+			st.run(2, shot)
+			if part[0] != "start":
+				st.h.it(p).move = Vector3(0, 0, 1) if part[0] == "cut" else Vector3.ZERO
+			if part[0] == "round":
+				o.pos = p.pos + Vector3(0.6, 0, 6)      # his rival has jumped over him
+			st.run(44, shot)
 		"dash":                      # a run, a blow out of it, on
 			o.pos = Vector3(0, 0, -30)
 			p.pos = Vector3(0, 0, 9)

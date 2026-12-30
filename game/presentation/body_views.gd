@@ -28,6 +28,7 @@ var _place: NearLight = null           # fires and lamps of this court, for what
 var _turn := 0
 const LIGHT_EVERY := 10                # pictures between two questions to it, item by item in turn
 const LIGHT_EASE := 0.35               # s
+var answers: CourtAnswers = null       # FxDirector's: how a wall that can be sent stands, and what makes a loose stone tremble
 var _relight := 0        # frames until newly added meshes get their diffuse mode set (0 = nothing to do)
 
 
@@ -274,6 +275,9 @@ func render(alpha: float) -> void:
 				var threat := _threat(b)
 				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
 				_flatten(b, sv, p, v, dt)
+				if answers != null:
+					var hop := 0.010 * WorldForce.hop_at(p) if WorldForce.ground.count() > 0 and b.on_ground and b.controller < 0 else 0.0
+					sv.stir(answers.stir_of(id) + Vector3(0, hop, 0))
 				if _place != null:
 					_shine(sv.glow, p, id, dt, sv.light)
 				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, _floor_at(p)) == "water")
@@ -281,7 +285,9 @@ func render(alpha: float) -> void:
 				_update_wave(b, n, p, v)
 			"wall":
 				n.global_position = b.pos
-				n.rotation.y = b.wall_yaw
+				n.basis = Basis(Vector3.UP, b.wall_yaw)
+				if answers != null:
+					answers.pose_wall(b, n, p)
 				n.call("set_rise", b.wall_rise)
 				n.call("set_damage", b.wall_damage)
 			"water":
@@ -543,9 +549,10 @@ func _shore(at: Vector3, r: float) -> Vector4:
 	if a == null:
 		return s
 	var on := false
-	for box: Dictionary in a.solids:
-		var mn: Vector3 = box.min
-		var mx: Vector3 = box.max
+	for i in a.solids.size():
+		var mn: Vector3 = a.solids[i].min
+		var mx: Vector3 = a.solids[i].max
+		mx.y = a.top(i)              # (cover that broke is a stump)
 		if absf(mx.y - at.y) < 0.05:
 			if at.x >= mn.x and at.x <= mx.x and at.z >= mn.z and at.z <= mx.z:
 				s = Vector4(maxf(s.x, mn.x), maxf(s.y, mn.z), minf(s.z, mx.x), minf(s.w, mx.z))

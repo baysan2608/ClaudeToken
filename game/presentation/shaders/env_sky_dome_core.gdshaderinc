@@ -6,6 +6,7 @@
 uniform sampler2D vista_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform vec2 vista_lat = vec2(-6.0, 30.0);    // elevation range of the strip, degrees
 uniform vec3 vista_tint = vec3(1.0);
+uniform float mist_share : hint_range(0.0, 1.0) = 0.5;
 uniform vec3 far_glow = vec3(0.0);            // storm only: rare, slow glow deep inside the far cloud bank (never a flash, never a bolt)
 
 uniform vec4 moon = vec4(0.0);                // night only: xyz direction, w its radius in radians; 0: no moon
@@ -69,6 +70,12 @@ void fragment() {
 	}
 	float lat = 57.2958 * d.y * (1.0 + 0.1667 * d.y * d.y);      // asin, good to 0.2 degrees below the top of the strip
 	vec4 v = texture(vista_tex, vec2(UV.x, clamp((vista_lat.y - lat) / (vista_lat.y - vista_lat.x), 0.002, 0.995)));   // the top row is fully transparent
-	c = mix(c, v.rgb * (1.0 / 0.62) * vista_tint, v.a);
+	v.rgb *= 1.0 / 0.62;
+#if ENV_TIER >= 2
+	// the mist in the valley is never still: it thickens and thins along the feet of the rocks, a bank passing in about a minute
+	float mist = texture(cloud_tex, vec2(UV.x * 5.0 - TIME * 0.0011, lat * 0.035 + 0.13)).r;
+	v.rgb = mix(v.rgb, sky_horizon * 0.55 + cloud_lit * 0.25, clamp(mist * 1.5 - 0.35, 0.0, 1.0) * mist_share * smoothstep(6.5, 2.0, lat));
+#endif
+	c = mix(c, v.rgb * vista_tint, v.a * step(lat, vista_lat.y));
 	ALBEDO = c;
 }
