@@ -226,16 +226,17 @@ func test_assist_settings_survive_a_restart() -> void:
 
 
 func test_120_pictures_a_second_are_offered_where_a_screen_shows_them() -> void:
-	var p := make_hud("ipad").settings_panel
+	var p := SettingsPanel.new()
+	p.settings = settings
+	make_screen("ipad").add_child(p)
 	p.open_page(SettingsPanel.Page.SETTINGS)
 	check(p._smooth == null, "no row on a screen of 60")
 	Smoothness.here = true
-	p._relayout()
-	p.open_page(SettingsPanel.Page.SETTINGS)
+	p._rebuild_all()
 	check(p._smooth != null and not p._smooth.button_pressed, "on a fast one there is a switch, and it is off")
 	p._smooth.button_pressed = true
 	check(Smoothness.wished(), "pressed: the next start asks for 120")
-	p._relayout()
+	p._rebuild_all()
 	check(p._smooth.button_pressed, "and the page remembers")
 	p._on_reset_defaults()
 	check(not Smoothness.wished() and not p._smooth.button_pressed, "Reset settings takes it back")

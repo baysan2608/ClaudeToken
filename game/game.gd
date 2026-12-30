@@ -1376,7 +1376,10 @@ func _process(dt: float) -> void:
 	cam.water_about = player.element == Sim.Element.WATER or opponent != null and opponent.element == Sim.Element.WATER
 	if capture != null and (capture.fixed or capture.orbit != ""):
 		cam.soft_lens = false       # the picture is taken from elsewhere: nothing there is at the staged shot's distance
-	cam.update_rig(dt, fighters[player.id].global_position, fighters[tgt.id].global_position if tgt and fighters.has(tgt.id) else null, threat)
+	var aim: Variant = tgt.pos if tgt else null
+	if _fast and tgt:
+		aim = fighters[tgt.id].global_position      # between two steps of the simulation, like everything else that is drawn
+	cam.update_rig(dt, fighters[player.id].global_position, aim, threat)
 	if title:
 		if title.live and opponent:
 			title.pair = [fighters[player.id].global_position, fighters[opponent.id].global_position]

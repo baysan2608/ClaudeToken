@@ -120,9 +120,17 @@ func _build_lab() -> void:
 	_tile_mesh.transform = Transform3D(Basis(Vector3.UP, 0.09).scaled_local(Vector3(TILE_M, 1, TILE_M)), Finds.HOLLOW + Vector3(0, 0.012, 0))
 	_picture = _put(quad, "water", "find", {"sheet_tex": sheet, "mode": M.MOSAIC, "cell": Vector4(0.5, 0, 0.5, 1)})
 	_put(_line_mesh(LINE[0], LINE[1], LINE_W), "fire", "find", {"mode": M.LINE, "line_m": (LINE[1] as Vector3).distance_to(LINE[0])})
-	var seat := _put(_seat_mesh(), "air", "find_thing", {})
-	seat.transform = Transform3D(Basis(Vector3.UP, PI * 0.25), SEAT_AT)
-	seat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var stands := Transform3D(Basis(Vector3.UP, PI * 0.25), SEAT_AT)
+	var chimes := _put(_chimes_mesh(), "air", "find_thing", {})
+	chimes.transform = stands
+	chimes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var seat := MeshInstance3D.new()
+	seat.name = "Seat"
+	seat.mesh = _seat_mesh()
+	seat.set_surface_override_material(0, _g.arena_view._surface("dressed"))      # of the court's own stone and wood
+	seat.set_surface_override_material(1, _g.arena_view._surface("wood"))
+	seat.transform = stands
+	add_child(seat)
 
 
 func _build_cistern() -> void:
@@ -365,25 +373,115 @@ static func _line_mesh(from: Vector3, to: Vector3, w: float) -> ArrayMesh:
 	return st.commit()
 
 
-## A stone seat with a curved back, and beside it a post with an arm, five bronze tubes and the clapper under it. Looks along +z.
+## A bench cut from one block, its back a shallow arc round whoever sits there, polished in the middle by years of evenings; beside it a post with
+## an arm. Looks along +z. In metres for the court's own surfaces (env_surface_core): 0 stone, 1 wood.
 static func _seat_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var stone := Color(0.155, 0.135, 0.108, 0.0)
-	var worn := Color(0.215, 0.188, 0.150, 0.0)
+	const R := 1.9                      # m, the arc of the front edge; its middle lies in front of the seat
+	const HALF := 0.40                  # rad to either side
+	const N := 16
+	var ways: Array[PackedVector3Array] = []
+	for i in N + 1:
+		var t := i * 2.0 / N - 1.0
+		var top := 1.12 - 0.30 * t * t * t * t - 0.06 * t * t
+		# how far behind the front edge, height, open sky; from the foot in front over the seat and the back down behind
+		ways.append(PackedVector3Array([Vector3(0.06, 0.0, 0.30), Vector3(0.06, 0.085, 0.42), Vector3(0.10, 0.11, 0.30), Vector3(0.10, 0.33, 0.12), Vector3(0.022, 0.362, 0.28),
+			Vector3(0.0, 0.385, 0.62), Vector3(0.0, 0.440, 0.75), Vector3(0.022, 0.466, 0.85), Vector3(0.26, 0.452, 0.72), Vector3(0.455, 0.462, 0.34), Vector3(0.485, 0.50, 0.34),
+			Vector3(0.555, top - 0.06, 0.70), Vector3(0.575, top - 0.018, 0.85), Vector3(0.605, top, 1.0), Vector3(0.655, top - 0.004, 1.0), Vector3(0.685, top - 0.035, 0.75),
+			Vector3(0.66, 0.30, 0.30), Vector3(0.66, 0.0, 0.20)]))
+	var st := _tool()
+	var mid := Vector3(0, 0, 0.30 + R)
+	for i in N:
+		for j in ways[0].size() - 1:
+			var p: Array[Vector3] = []
+			var n: Array[Vector3] = []
+			var uv: Array[Vector2] = []
+			var c: Array[Color] = []
+			for q: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var w := ways[i + q.x]
+				var k := j + q.y
+				var t := (i + q.x) * 2.0 / N - 1.0
+				var out := Vector3(sin(t * HALF), 0, -cos(t * HALF))
+				p.append(mid + out * (R + w[k].x) + Vector3.UP * w[k].y)
+				var own := _across(w, j)
+				var next := _across(w, clampi(k - 1 + q.y, 0, w.size() - 2)) if q.y == 1 else _across(w, maxi(j - 1, 0))
+				var d := (own + next).normalized() if own.dot(next) > 0.55 else own
+				n.append((out * d.x + Vector3.UP * d.y).normalized())
+				var far := 0.0
+				for m in k:
+					far += Vector2(w[m + 1].x - w[m].x, w[m + 1].y - w[m].y).length()
+				uv.append(Vector2(t * HALF * R, far))
+				c.append(Color(w[k].z, 0.30, 0.0, 0.42 + (0.45 * (1.0 - t * t) if k in range(6, 12) else 0.0)))
+			_quad(st, p, n, uv, c)
+	for s: float in [-1.0, 1.0]:                   # the two ends
+		var w := ways[0]
+		var out := Vector3(sin(s * HALF), 0, -cos(s * HALF))
+		var flat := PackedVector2Array()
+		for v in w:
+			flat.append(Vector2(v.x, v.y))
+		var tri := Geometry2D.triangulate_polygon(flat)
+		var side := Vector3(cos(s * HALF), 0, sin(s * HALF)) * s
+		for k in range(0, tri.size(), 3):
+			var p: Array[Vector3] = []
+			for m in 3:
+				p.append(mid + out * (R + flat[tri[k + m]].x) + Vector3.UP * flat[tri[k + m]].y)
+			var turned := (p[1] - p[0]).cross(p[2] - p[0]).dot(side) > 0.0
+			for m: int in ([0, 2, 1] if turned else [0, 1, 2]):
+				st.set_color(Color(0.55, 0.30, 0.0, 0.42))
+				st.set_normal(side)
+				st.set_uv(flat[tri[k + m]])
+				st.add_vertex(p[m])
+	_block(st, Vector3(1.03, 0, -0.49), Vector3(1.27, 0.15, -0.25), 0.4)
+	st.generate_tangents()
+	var out := st.commit()
+	st = _tool()
+	_block(st, Vector3(1.11, 0.15, -0.41), Vector3(1.19, 2.46, -0.33), 0.5)
+	_block(st, Vector3(-0.32, 2.30, -0.405), Vector3(1.27, 2.385, -0.335), 0.7)
+	for k in 2:                                    # and the brace under the arm
+		_block(st, Vector3(1.0 - 0.09 * k, 2.10 + 0.09 * k, -0.395), Vector3(1.12 - 0.09 * k, 2.20 + 0.09 * k, -0.345), 0.3)
+	st.generate_tangents()
+	return st.commit(out)
+
+
+## The side of the profile between points j and j + 1 looks this way: x away from the seat's front, y up.
+static func _across(w: PackedVector3Array, j: int) -> Vector2:
+	return Vector2(-(w[j + 1].y - w[j].y), w[j + 1].x - w[j].x).normalized()
+
+
+## A block for the court's own surfaces: texture in metres, open sky from below upwards.
+static func _block(st: SurfaceTool, a: Vector3, b: Vector3, tone: float) -> void:
+	for ax in 3:
+		for s: float in [-1.0, 1.0]:
+			var n := Vector3.ZERO
+			n[ax] = s
+			var u := Vector3.ZERO
+			u[(ax + 1) % 3] = 1.0
+			var v := n.cross(u)
+			var p: Array[Vector3] = []
+			for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				p.append((a + b) * 0.5 + (n + u * q.x + v * q.y) * (b - a) * 0.5)
+			var uv: Array[Vector2] = []
+			for q in p:
+				uv.append(Vector2(q.z if ax == 0 else q.x, q.y if ax != 1 else q.z))
+			var c := Color(0.85 if s > 0.0 or ax != 1 else 0.25, 0.30, 0.0, tone)
+			_quad(st, p, [n, n, n, n], uv, [c, c, c, c])
+
+
+static func _quad(st: SurfaceTool, p: Array, n: Array, uv: Array, c: Array) -> void:
+	var turned: bool = ((p[1] as Vector3) - p[0]).cross((p[2] as Vector3) - p[0]).dot(n[0]) > 0.0      # clockwise is the front
+	for k: int in ([0, 2, 1, 0, 3, 2] if turned else [0, 1, 2, 0, 2, 3]):
+		st.set_color(c[k])
+		st.set_normal(n[k])
+		st.set_uv(uv[k])
+		st.add_vertex(p[k])
+
+
+## Five bronze tubes on their strings, tied together until somebody comes.
+static func _chimes_mesh() -> ArrayMesh:
+	var st := _tool()
 	var wood := Color(0.075, 0.048, 0.030, 0.0)
 	var bronze := Color(0.50, 0.32, 0.13, 1.0)
-	_box(st, Vector3(-0.60, 0, -0.24), Vector3(0.60, 0.38, 0.18), stone)
-	_box(st, Vector3(-0.72, 0.38, -0.30), Vector3(0.72, 0.49, 0.32), worn)
-	for i in 9:                                    # the back: one block, cut round above and hollowed a little for whoever leans on it
-		var x := (i - 4) * 0.16
-		var z := -0.30 + 0.009 * (i - 4) * (i - 4)
-		_box(st, Vector3(x - 0.08, 0.49, z - 0.07), Vector3(x + 0.08, 1.12 - 0.017 * (i - 4) * (i - 4), z + 0.06), stone)
-	_box(st, Vector3(1.10, 0, -0.42), Vector3(1.20, 2.45, -0.32), wood)
-	_box(st, Vector3(1.02, 0, -0.50), Vector3(1.28, 0.16, -0.24), stone)
-	_box(st, Vector3(-0.30, 2.30, -0.41), Vector3(1.24, 2.39, -0.33), wood)
 	for i in 5:
-		var x := 0.86 - 0.21 * i
+		var x := 0.80 - 0.21 * i
 		var top := 2.12
 		_rod(st, Vector3(x, 2.31, -0.37), Vector3(x, top, -0.37), 0.006, wood, 0.2 * i, 2.31)
 		_rod(st, Vector3(x, top, -0.37), Vector3(x, top - 0.80 + 0.10 * i, -0.37), 0.030, bronze, 0.2 * i, 2.31)
