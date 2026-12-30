@@ -46,7 +46,7 @@ script change that produced them.
   sounds have 2-4 takes (`hit_light`, `hit_light_2`, ...) sharing a manifest `group`; the game never repeats a
   take twice in a row and adds small random pitch and level changes. Stone has three impact weights, a heavy
   rip and a tumble; water has splash sizes and ice cracks; footsteps differ on stone, water and metal.
-* **Warnings**: `tell_earth`, `tell_earth_heavy`, `tell_ice`, `tell_blaze`, `tell_cyclone`, `tell_heat`, `tell_lightning`, `tell_launch` and
+* **Warnings**: `tell_earth`, `tell_earth_heavy`, `tell_ice`, `tell_blaze`, `tell_cyclone` (`tell_fire_whirl`, `tell_waterspout` when it takes up fire or water), `tell_heat`, `tell_lightning`, `tell_launch` and
   `charge_ready` are distinct rising patterns, positioned at the rival; hostile stone, water and ice in flight
   carry their own loop (`*_fly_loop`), so direction can be heard. A rival's charge loop is played 9 dB louder
   than your own and with the warning distance curve; so is a rival's lava wave (`lava_wave_loop`, +9 dB).
@@ -431,6 +431,10 @@ interruption handling is written but has not been run on a device.
 | `tell_ice_2` | cue |  | 0.35 | -2 | 2 |
 | `tell_cyclone` | cue |  | 0.37 | -1 | 2 |
 | `tell_cyclone_2` | cue |  | 0.37 | 0 | 2 |
+| `tell_fire_whirl` | cue |  | 0.41 | -1.5 | 2 |
+| `tell_fire_whirl_2` | cue |  | 0.41 | -1.5 | 2 |
+| `tell_waterspout` | cue |  | 0.41 | -1 | 2 |
+| `tell_waterspout_2` | cue |  | 0.41 | -1 | 2 |
 | `tell_blaze` | cue |  | 0.35 | -2 | 2 |
 | `tell_blaze_2` | cue |  | 0.35 | -2 | 2 |
 | `earth_charge_loop` | earth | yes | 2.00 | -14 | 1 |

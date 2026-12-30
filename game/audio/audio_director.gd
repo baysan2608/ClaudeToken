@@ -19,7 +19,7 @@ const DUCKS := {
 	"charge_ready": [-3.0, 0.3], "tell_lightning": [-4.0, 0.7], "tell_earth": [-3.5, 0.5],
 	"tell_earth_heavy": [-4.0, 0.8], "tell_heat": [-3.5, 0.45], "tell_launch": [-3.5, 0.55],
 	"tell_flare": [-2.5, 0.3], "tell_gust": [-2.5, 0.3], "tell_lash": [-2.5, 0.3],
-	"tell_ice": [-3.0, 0.4], "tell_cyclone": [-3.0, 0.4], "tell_blaze": [-3.0, 0.4], "body_slam": [-3.0, 0.25],
+	"tell_ice": [-3.0, 0.4], "tell_cyclone": [-3.0, 0.4], "tell_fire_whirl": [-3.5, 0.45], "tell_waterspout": [-3.5, 0.45], "tell_blaze": [-3.0, 0.4], "body_slam": [-3.0, 0.25],
 	"tell_shove": [-3.0, 0.4], "stone_clash": [-3.5, 0.2],
 }
 ## Sounds that grow with what is moved, melted or boiled: group -> [light kg, heavy kg]. Heavier is louder and lower.

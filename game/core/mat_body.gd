@@ -53,6 +53,7 @@ var last_tick := 0
 var charge := 0.0
 var wind := {}                     # while a cyclone carries it (Gale), else empty
 var line_to := -1                  # the puddle a ride on Water joined this one to, by a wet line ...
+var slick_until := 0               # tick up to which a puddle is slippery (Whirl)
 var line_tick := 0                 # ... and when (Conduction.LINE_S)
 
 var frost := 0.0                   # m a lance still has to fly over water until it freezes the next sheet (IceFloor)
