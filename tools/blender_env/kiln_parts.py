@@ -10,7 +10,7 @@ import math
 import numpy as np
 import court_parts as cp
 from cistern_parts import box_quads, grid, orient, quad_long, quad_n, voussoirs
-from court_parts import PROUD, R, TAU, lantern, tree
+from court_parts import PROUD, R, TAU, lantern
 from meshkit import Frame, UP, WORLD
 
 TOP = 2.86        # wall faces end here, under the corbel course
@@ -303,16 +303,21 @@ def bracket_lamp(k, m, F, u, s=1.05):
     lantern(k, m, F, u, y - 0.06 - 0.62 * s, w, s)
 
 
-def roof_tiles(k, F, u0, u1, w0, w1, y0, y1, pitch, mat="clay", seg=4, th=0.0):
+def roof_tiles(k, F, u0, u1, w0, w1, y0, y1, pitch, mat="clay", seg=4, th=0.0, sag=0.0):
     """A course of half-round roof tiles laid from (w0, y0) to (w1, y1)."""
     n = max(1, int(round((u1 - u0) / pitch)))
     p = (u1 - u0) / n
     r = p * 0.54
     a = np.linspace(0, math.pi, seg + 1)
     part = k.part(mat)
+    own = np.random.default_rng([int(n), int(abs(F.o[0]) * 3 + abs(F.o[2]) * 7 + (F.o[0] > 0) + 2 * (F.o[2] > 0))]); y00, y11, w00 = y0, y1, w0
     for i in range(n):
         c, t = u0 + (i + 0.5) * p, float(k.r.random())
         j = k.r.uniform(-0.012, 0.012)
+        if sag:      # laid by hand, long ago: the row dips and climbs, single tiles have slipped or are gone
+            d = sag * (0.5 + 0.35 * math.sin(c * 0.9 + n) + 0.25 * math.sin(c * 2.3 + 1.0)) + own.uniform(0, 0.4 * sag); lost = own.random(); y0, y1, w0 = y00 - d, y11 - d, w00 - (own.uniform(0.02, 0.05) if lost > 0.94 else 0.0)
+            if lost < 0.035:
+                continue
         V, N, UV = [], [], []
         for w, y in ((w0 + j, y0), (w1, y1)):
             for q in a:
@@ -368,7 +373,7 @@ def wall(k, m, F, half, name):
         a, b = -half + 2 * i, -half + 2 * i + 2
         k.block("brick", (a, TOP + 0.12, PROUD + 0.01), (b, 3.26, 0.40), 0.012, F, "klr", 0.5, step=0.7, uvo=(0, 0))
     k.block("soot", (-half, 3.24, 0.0), (half, 3.33, 1.05), 0.01, F, "blr", 0.2, step=1.6)
-    roof_tiles(k, F, -half, half, -0.05, 1.05, 3.325, 3.375, 0.30)
+    roof_tiles(k, F, -half, half, -0.05, 1.05, 3.335, 3.385, 0.30, sag=0.05)
     for u in LAMPS[name]:
         bracket_lamp(k, m, F, u)
         m.add("wash", F.p(u, 2.75, -0.95), 1.0)      # baked only: the pool each lantern lays on the limewash behind the fighters
@@ -448,9 +453,9 @@ def kiln_ledge(k, m, s, front):
     k.quad("yardtop", (mn[0], H - 0.004, mn[2] + 0.29), (mn[0], H - 0.004, mx[2] - 0.29), (mx[0], H - 0.004, mx[2] - 0.29), (mx[0], H - 0.004, mn[2] + 0.29), tone=0.4, step=0.5, n=(0, 1, 0))
     cx = 0.5 * (mn[0] + mx[0])
     for z in (np.linspace(mn[2] + 1.0, mx[2] - 1.0, 5) if not forge else (-1.3, 1.3)):      # damper lids; the gap round each glows
-        k.lathe("lamp", (cx, H, z), [(0.215, 0.004), (0.27, 0.004)], 16, WORLD, tone=0.45)
-        k.lathe("iron", (cx, H, z), [(0.0, 0.034), (0.20, 0.028), (0.222, 0.0)], 16, WORLD, tone=0.5)
-        k.lathe("iron", (cx, H, z), [(0.27, 0.0), (0.275, 0.016), (0.33, 0.016), (0.34, 0.0)], 16, WORLD, tone=0.4)
+        k.lathe("lamp", (cx, H, z), [(0.27, 0.004), (0.215, 0.004)], 16, WORLD, tone=0.45)      # profiles run inwards: seen from above
+        k.lathe("iron", (cx, H, z), [(0.222, 0.0), (0.20, 0.028), (0.0, 0.034)], 16, WORLD, tone=0.5)
+        k.lathe("iron", (cx, H, z), [(0.34, 0.0), (0.33, 0.016), (0.275, 0.016), (0.27, 0.0)], 16, WORLD, tone=0.4)
         m.add("kiln", (cx, H + 0.25, z), 0.22)
 
 
@@ -613,186 +618,6 @@ def spy_hole(k, m, P, n, r, spring, heat=0.62, collar=1.0):
     m.add("kiln", P(0, mid, 1.0), 0.20 * r / 0.29)
 
 
-def bottle_kiln(k, m, x, z, r, h, y0=-3.0, lights=6, turn=0.0):
-    """Bottle kiln: battered brick drum drawn in to a neck, iron bands, a ring of spy holes that glow, smoke from the mouth."""
-    prof = [(1.02, 0.0), (1.03, 0.24), (0.98, 0.42), (0.84, 0.57), (0.60, 0.72), (0.42, 0.84), (0.34, 0.93), (0.335, 0.965), (0.40, 0.972), (0.40, 1.0), (0.29, 1.0), (0.28, 0.95)]
-    P = [(a * r, y0 + b * (h - y0)) for a, b in prof]
-    k.lathe("farbrick", (x, 0.0, z), P, 22, WORLD, tone=0.5)
-    rad = lambda y: float(np.interp(y, [q[1] for q in P[:8]], [q[0] for q in P[:8]]))
-    for y in (0.36, 0.50, 0.64, 0.78):
-        yy = y0 + y * (h - y0); g = rad(yy)
-        k.lathe("iron", (x, yy, z), [(g + 0.01, -0.09), (g + 0.07, -0.08), (g + 0.05, 0.08), (g - 0.02, 0.09)], 22, WORLD, tone=0.4)
-    yy = y0 + 0.57 * (h - y0); g = rad(yy)
-    for i in range(lights):
-        a = TAU * (i + 0.5) / lights + turn
-        if math.cos(a) * -x + math.sin(a) * -z < -0.25 * math.hypot(x, z):
-            continue      # nobody ever sees that side
-
-        def skin(u, v, out, a=a):      # point on the brick, u metres round and v metres up from the hole, `out` proud of it
-            q = rad(yy + v) + out; b_ = a - u / g
-            return np.array((x + math.cos(b_) * q, yy + v, z + math.sin(b_) * q))
-        spy_hole(k, m, skin, np.array((math.cos(a), 0.12, math.sin(a))), 0.29, 0.30)
-    k.lathe("pane", (x, h, z), [(0.0, -0.22), (0.29 * r, -0.22)], 14, WORLD, tone=0.7)
-    m.add("smoke", (x, h, z), r * 0.36)
-
-
-def beehive(k, m, x, z, r, h, y0=-1.0):
-    """Low domed kiln with a stub of a chimney; only the crown shows over the wall."""
-    prof = [(math.cos(a), math.sin(a)) for a in np.linspace(0, math.pi / 2 * 0.86, 7)]
-    k.lathe("farbrick", (x, y0, z), [(1.0 * r, 0.0), (1.0 * r, (h - y0) * 0.36)] + [(q * r, (h - y0) * (0.36 + 0.64 * s)) for q, s in prof[1:]], 20, WORLD, tone=0.5)
-    k.lathe("farbrick", (x, h - 0.35, z), [(0.42, 0.0), (0.40, 1.25), (0.50, 1.28), (0.50, 1.45), (0.33, 1.45)], 12, WORLD, tone=0.4)
-    k.lathe("pane", (x, h + 0.95, z), [(0.0, 0.0), (0.34, 0.0)], 10, WORLD, tone=0.6)
-    m.add("smoke", (x, h + 1.0, z), 0.62)
-
-
-def shed(k, F, half, y0, eave, ridge, depth, roof="farroof"):
-    """Long pitched roof on a plain wall: F at the middle of the eaves line, w away from the court."""
-    k.block("farbrick", (-half, y0, 0.3), (half, eave, depth - 0.3), 0.04, F, "bk", 0.4, step=2.0)
-    mid = depth * 0.5
-    for w0, w1 in ((-0.35, mid), (depth + 0.35, mid)):
-        n = int(half * 2 / 1.2)
-        for i in range(n):
-            a, b = -half - 0.3 + (2 * half + 0.6) * i / n, -half - 0.3 + (2 * half + 0.6) * (i + 1) / n
-            nn = F.d((0, abs(w1 - w0), -(ridge - eave) * (1 if w1 > w0 else -1))); nn = nn / np.linalg.norm(nn)
-            quad_n(k, roof, orient([F.p(a, eave, w0), F.p(b, eave, w0), F.p(b, ridge, w1), F.p(a, ridge, w1)], nn), nn, float(k.r.uniform(0.35, 0.65)), (i * 0.4, 0))
-    k.block("farroof", (-half - 0.35, ridge - 0.05, mid - 0.16), (half + 0.35, ridge + 0.14, mid + 0.16), 0.05, F, "b", 0.7)
-    k.block("wood", (-half - 0.32, eave - 0.14, -0.38), (half + 0.32, eave + 0.02, -0.26), 0.02, F, "", 0.2, turn=True)
-    for s in (-1, 1):      # gables
-        V = [F.p(s * half, eave, 0.3), F.p(s * half, eave, depth - 0.3), F.p(s * half, ridge, mid)]
-        nn = F.u * s
-        f = (0, 1, 2) if np.dot(np.cross(V[1] - V[0], V[2] - V[0]), nn) > 0 else (0, 2, 1)
-        k.part("farbrick").add(V, nn, [(0, 0), (depth, 0), (mid, eave - ridge)], [f], 0.4)
-
-
-def lit_window(k, m, F, u, y, w, hh, wd=0.0, tone=0.45, power=0.0):
-    """Window of a house: small panes between mullions, some brighter than others, a few houses' windows dark."""
-    k.block("basalt", (u - w / 2 - 0.08, y - 0.08, wd - 0.06), (u + w / 2 + 0.08, y + hh + 0.08, wd + 0.1), 0.02, F, "k", 0.05)
-    dark = not power and k.r.random() < 0.38
-    nu, nv = max(2, int(round(w / 0.36))), 2
-    x, yy = np.linspace(u - w / 2, u + w / 2, nu + 1), np.linspace(y, y + hh, nv + 1)
-    for i in range(nu):
-        for j in range(nv):
-            t = 0.05 if dark else tone * k.r.uniform(0.45, 1.25) * (1.0 if j == 0 else 0.8)
-            k.quad("pane", *orient([F.p(x[i], yy[j], wd - 0.075), F.p(x[i + 1], yy[j], wd - 0.075), F.p(x[i + 1], yy[j + 1], wd - 0.075), F.p(x[i], yy[j + 1], wd - 0.075)], -F.w), tone=t, n=-F.w)
-    for q in x[1:-1]:
-        k.block("wood", (q - 0.022, y, wd - 0.10), (q + 0.022, y + hh, wd - 0.06), 0.004, F, "bkt", 0.0)
-    k.block("wood", (u - w / 2, yy[1] - 0.022, wd - 0.10), (u + w / 2, yy[1] + 0.022, wd - 0.06), 0.004, F, "lrk", 0.0)
-    if power:
-        m.add("hang", F.p(u, y + hh * 0.5, wd - 0.9), power)
-
-
-def climbing_kiln(k, m, x0, z0, n=7, run=2.7, rise=1.15, half=3.5, spring=0.55, crown=1.55, base=3.2, foot=-4.0):
-    """Climbing kiln: one brick vault going up the hillside in steps, drawn as a single closed skin from the front wall to the chimney. Every chamber
-    begins with a rib that stands a hand's breadth proud, so its end arch reads as a clean line against the step above the one before."""
-    F = Frame((x0, 0, z0), (0, 0, 1), (-1, 0, 0))      # u to the south, w up the hill
-    t = np.linspace(0, math.pi, 17)
-    lip, rib = 0.16, 0.46
-
-    def section(i, off):
-        """Outline of chamber i from one foot over the crown to the other: points (u, y), outward normals, length along it."""
-        y = base + i * rise + spring
-        h, c = half + off, crown + off
-        up = np.linspace(foot, y, 5)[:-1]
-        P = np.array([(h, q) for q in up] + [(math.cos(a) * h, y + math.sin(a) * c) for a in t] + [(-h, q) for q in up[::-1]])
-        N = np.array([(1.0, 0.0)] * 4 + [(math.cos(a) * c, math.sin(a) * h) for a in t] + [(-1.0, 0.0)] * 4)
-        N /= np.linalg.norm(N, axis=1, keepdims=True)
-        return P, N, np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
-
-    def skirt(a, b, w0, w1, cuts, tone, mat="farbrick"):
-        """Vault between two stations: courses run up the hill."""
-        rows = np.linspace(w0, w1, cuts + 1)
-        P = [[F.p(*q, w) for q in a[0]] for w in rows]
-        grid(k, mat, P, [[F.d((*q, 0)) for q in a[1]] for _ in rows], [[(w, -s) for s in a[2]] for w in rows], tone)
-
-    def face(a, b, w, tone, cuts=1):
-        """Upright ring between two outlines, seen from the front (b outside a) or from behind (a outside b)."""
-        nn = -F.w if b[0][8, 1] > a[0][8, 1] else F.w
-        rows = [a[0] + (b[0] - a[0]) * c / cuts for c in range(cuts + 1)]
-        grid(k, "farbrick", [[F.p(*q, w) for q in r] for r in rows], [[nn] * len(r) for r in rows], [[(q[0], -q[1]) for q in r] for r in rows], tone)
-
-    was = None
-    for i in range(n):
-        w = i * run
-        outer, inner = section(i, lip), section(i, 0.0)
-        if was is None:      # the front wall: upright strips from the ground to the arch
-            P = outer[0]; lv = np.linspace(0, 1, 9)
-            top = P[4:21]
-            cols = [[(u, foot + (y - foot) * q) for u, y in top] for q in lv]
-            grid(k, "farbrick", [[F.p(*q, w) for q in r] for r in cols], [[-F.w] * 17] * 9, [[(q[0], -q[1]) for q in r] for r in cols], 0.42)
-        else:
-            face(was, outer, w, 0.36, 2)
-        skirt(outer, outer, w, w + rib, 1, 0.62)
-        face(outer, inner, w + rib, 0.30)
-        skirt(inner, inner, w + rib, w + run, 3, 0.48)
-        was = inner
-    back = was[0][4:21]
-    grid(k, "farbrick", [[F.p(u, foot + (y - foot) * q, n * run) for u, y in back] for q in (0.0, 0.5, 1.0)], [[F.w] * 17] * 3, [[(u, -(foot + (y - foot) * q)) for u, y in back] for q in (0.0, 0.5, 1.0)], 0.3)
-    for u in (-2.0, 0.0, 2.0):      # the fire box under the first chamber, and one hole on the crown of every step above it
-        spy_hole(k, m, lambda a_, v, out, u=u: F.p(u + a_, base + 0.50 + v, -out), -F.w, 0.24 if u else 0.33, 0.28, 0.66)
-    for i in range(1, n):
-        y = base + (i - 1) * rise + spring + crown + 0.30
-        spy_hole(k, m, lambda a_, v, out, y=y, w=i * run: F.p(a_, y + v, w - out), -F.w, 0.17, 0.20, 0.60 - 0.06 * i, collar=0.45)
-    x, y = x0 - n * run - 1.0, base + n * rise
-    k.block("farbrick", (x - 1.1, y - 6, z0 - 1.1), (x + 1.1, y + 7.6, z0 + 1.1), 0.05, WORLD, "b", 0.5, step=1.6, taper=0.28)
-    k.block("basalt", (x - 1.0, y + 7.5, z0 - 1.0), (x + 1.0, y + 7.9, z0 + 1.0), 0.05, WORLD, "b", 0.2)
-    m.add("smoke", (x, y + 7.9, z0), 1.0)
-
-
-def outside(k, m):
-    W = WORLD
-    k.rim = 0.0
-    k.zone = "outside_n"
-    bottle_kiln(k, m, -9.5, -24.0, 3.3, 12.2, turn=0.20)
-    bottle_kiln(k, m, 13.5, -27.0, 3.8, 14.6, turn=0.55)
-    bottle_kiln(k, m, -21.5, -33.0, 3.2, 12.0, turn=0.1, lights=5)
-    beehive(k, m, 3.6, -21.6, 2.5, 5.3)
-    F = Frame((-0.6, 0, -25.5), (1, 0, 0), (0, 0, -1))
-    shed(k, F, 3.2, -2, 4.6, 6.4, 5.0)
-    for u in (-2.1, 0.0, 2.1):
-        lit_window(k, m, F, u, 3.55, 0.7, 0.7, 0.3, 0.42, 0.5 if u == 0.0 else 0.0)
-    # a crane arm over the yard behind the gate, its load a crate of pots
-    k.tube("wood", [(8.0, -1, -20.5), (8.0, 7.6, -20.5)], [0.16, 0.11], 7, 0.2); k.tube("wood", [(8.0, 5.2, -20.5), (5.0, 8.4, -20.9)], [0.10, 0.07], 6, 0.2)
-    k.tube("wood", [(8.0, 7.4, -20.5), (5.0, 8.4, -20.9)], 0.05, 5, 0.2); k.tube("iron", [(5.0, 8.4, -20.9), (5.0, 6.0, -20.9)], 0.025, 4, 0.2)
-    k.block("wood", (4.5, 5.2, -21.4), (5.5, 6.0, -20.4), 0.03, W, "", 0.3)
-
-    k.zone = "outside_w"
-    climbing_kiln(k, m, -19.2, -1.5)
-    F = Frame((-20.5, 0, 9.5), (0, 0, -1), (-1, 0, 0))
-    shed(k, F, 3.6, -2, 4.7, 6.6, 4.6)
-    for u in (-2.4, 0.0, 2.4):
-        lit_window(k, m, F, u, 3.62, 0.75, 0.7, 0.3, 0.45, 0.5 if u == 0.0 else 0.0)
-    for x_, y_, z_, h_, s_, kind in ((-22.0, 0.0, -11.5, 8.4, 1.3, "column"), (-23.6, 0.0, -13.4, 7.2, 1.15, "column"), (-28.5, 2.0, 14.0, 9.5, 3.0, "umbrella")):
-        tree(k, W, x_, y_, z_, h_, s_, kind)
-
-    k.zone = "outside_e"
-    # smithy behind the forge: a tall hood stack through a wide roof, the open side glowing
-    F = Frame((19.0, 0, 0.0), (0, 0, 1), (1, 0, 0))
-    shed(k, F, 5.6, -2, 4.7, 7.0, 6.0)
-    for u in (-3.6, -1.2, 1.2, 3.6):
-        lit_window(k, m, F, u, 3.55, 1.5, 0.85, 0.3, 0.40, 0.0)
-    m.add("kiln", (17.9, 4.2, -2.4), 0.8); m.add("kiln", (17.9, 4.2, 2.4), 0.8)
-    k.block("farbrick", (17.0, 3.0, -1.0), (18.7, 9.4, 1.0), 0.05, W, "b", 0.4, step=1.4, taper=0.20)
-    k.block("basalt", (17.05, 9.3, -0.95), (18.65, 9.7, 0.95), 0.05, W, "b", 0.2)
-    k.quad("pane", (17.4, 9.72, -0.5), (17.4, 9.72, 0.5), (18.3, 9.72, 0.5), (18.3, 9.72, -0.5), tone=0.5, n=(0, 1, 0))
-    m.add("smoke", (17.85, 9.7, 0.0), 0.85)
-    bottle_kiln(k, m, 25.0, -15.0, 3.2, 11.6, lights=6, turn=0.9)
-    beehive(k, m, 21.5, 11.5, 3.0, 5.7)
-    for x_, z_, h_, s_, kind in ((21.0, -8.6, 7.8, 1.2, "column"), (27.5, 5.0, 9.4, 3.0, "umbrella"), (20.5, 16.5, 7.4, 1.2, "column")):
-        tree(k, W, x_, -1.0, z_, h_ + 1.0, s_, kind)
-
-    k.zone = "outside_s"
-    # drying sheds: open racks under a long roof
-    F = Frame((-1.0, 0, 21.0), (-1, 0, 0), (0, 0, 1))
-    shed(k, F, 8.5, -2, 4.9, 7.1, 5.4)
-    for u in np.arange(-7.4, 7.5, 2.1):
-        lit_window(k, m, F, u, 3.70, 1.1, 0.72, 0.3, 0.36, 0.5 if abs(u - 1.0) < 1.1 else 0.0)
-    bottle_kiln(k, m, 14.5, 24.5, 3.3, 12.4, turn=0.35)
-    beehive(k, m, -13.5, 21.8, 2.7, 5.4)
-    for x_, z_, h_, s_, kind in ((-18.5, 24.0, 9.0, 2.8, "umbrella"), (9.6, 21.5, 7.0, 1.1, "column")):
-        tree(k, W, x_, -1.0, z_, h_ + 1.0, s_, kind)
-    k.rim = 1.0
-
-
 # ------------------------------------------------------------------ shadow stand-ins
 
 def proxies(k, A):
@@ -848,7 +673,7 @@ def build(k, m, A):
     # so that each mouth lays a pool of its own that is gone within 5 to 6 m; nothing burns over the middle of the yard.
     for x, y, z, power in REACH:
         m.add("kiln", (x, y, z), power)
-    outside(k, m)
+    m.add("kiln", (17.9, 4.2, -2.4), 0.8); m.add("kiln", (17.9, 4.2, 2.4), 0.8)      # the smithy beyond the east wall (build_far.py) lights its coping
     proxies(k, A)
     soot(k, m)
 

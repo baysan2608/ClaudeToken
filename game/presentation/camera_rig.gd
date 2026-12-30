@@ -33,6 +33,7 @@ const RADIUS := 0.28               # camera body for collision
 const MIN_DIST := 0.85
 const LOW_COVER := 2.3             # m: walls and pillars lower than this stand free in the court; the lens looks over them
 const OVER_COVER := 0.32           # m of air between the lens and the top of one
+const COVER_SINKS := 2.5           # m/s: the lens over cover that breaks comes down as fast
 const MEND := 2.2                  # rad/s
 const CALM := 3.0                  # rad/s: aim and mending together, while there is a choice
 const SHORT_WIDE := 20.0           # degrees the lens opens when a wall has pushed it right up to the player
@@ -153,6 +154,7 @@ var _inner: ArenaMap           # `arena` without the walls round it and what lea
 var _walls: ArenaMap           # ... and without its low cover: what stops the boom at any length
 var _tall: ArenaMap            # ... and without the ledges the lens can look over: what it may never have between itself and the player
 var _covers: Array[AABB] = []  # the low cover, in the order of `arena.solids`
+var _breakable: Array[Vector3i] = []      # what of it can break (Cover): its places in `arena.solids`, `_inner.solids` and `_covers`
 var _pivot := Vector3.ZERO
 var _pivot_v := Vector3.ZERO   # how fast it moves on the ground
 var _cur_dist := 4.5
@@ -668,6 +670,7 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 
 
 func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Variant) -> void:
+	_break_cover(dt)
 	_idle += dt
 	if _last_player.x != INF and dt > 0.0:
 		var v := (player_pos - _last_player) / dt
@@ -932,7 +935,7 @@ func _foreground(eye: Vector3, look_yaw: float, fov: float, follow: bool = false
 			if t < 0.0:
 				continue
 			var dist := maxf(t * COVER_RANGE, 0.05)
-			var top := atan2(float(s.max.y) - eye.y, dist)
+			var top := atan2(_top(s) - eye.y, dist)
 			var bottom := atan2(maxf(float(s.min.y), 0.5) - eye.y, dist)
 			share = maxf(share, minf(top, VIEW_TILT + half_v) - maxf(bottom, VIEW_TILT - half_v))
 		sum += share / (2.0 * half_v)
@@ -942,7 +945,7 @@ func _foreground(eye: Vector3, look_yaw: float, fov: float, follow: bool = false
 static func _is_near(eye: Vector3, s: Dictionary) -> bool:
 	var mn: Vector3 = s.min
 	var mx: Vector3 = s.max
-	return mx.y > 0.6 and Vector2(eye.x - clampf(eye.x, mn.x, mx.x), eye.z - clampf(eye.z, mn.z, mx.z)).length() < COVER_RANGE
+	return _top(s) > 0.6 and Vector2(eye.x - clampf(eye.x, mn.x, mx.x), eye.z - clampf(eye.z, mn.z, mx.z)).length() < COVER_RANGE
 
 
 func _aspect() -> float:
@@ -996,8 +999,24 @@ static func is_low_cover(solid: Dictionary) -> bool:
 	return solid.kind != "ledge" and float(solid.max.y) < LOW_COVER
 
 
+## How high a solid stands now: broken cover is a stump.
+static func _top(solid: Dictionary) -> float:
+	return minf(solid.max.y, solid.min.y + ArenaMap.STUMP) if solid.stage == 2 else float(solid.max.y)
+
+
+## Cover that broke hides nobody from here on. The lens over it comes down gently.
+func _break_cover(dt: float) -> void:
+	for at in _breakable:
+		if arena.solids[at.x].stage != 2:
+			continue
+		if _inner.solids[at.y].stage != 2:
+			_inner.set_stage(at.y, 2)
+		_covers[at.z].size.y = move_toward(_covers[at.z].size.y, ArenaMap.STUMP, COVER_SINKS * dt)
+
+
 func _sort_solids() -> void:
 	_covers.clear()
+	_breakable.clear()
 	_walls = null
 	_tall = null
 	_inner = null
@@ -1015,7 +1034,8 @@ func _sort_solids() -> void:
 		var i := SIDES.find(String(s.name))
 		if i >= 0:
 			_faces[i] = maxf(OUTWARD[i].dot(s.min), OUTWARD[i].dot(s.max)) - absf(OUTWARD[i].dot(s.max - s.min))
-	for s in arena.solids:
+	for n in arena.solids.size():
+		var s := arena.solids[n]
 		if SIDES.has(String(s.name)):
 			continue
 		var by := leans_on(s)
@@ -1024,6 +1044,8 @@ func _sort_solids() -> void:
 			continue
 		_inner.add_box(s.min, s.max, s.kind, s.surface, s.name)
 		if is_low_cover(s):
+			if arena.cover.has(n):
+				_breakable.append(Vector3i(n, _inner.solids.size() - 1, _covers.size()))
 			_covers.append(AABB(s.min, s.max - s.min))
 		else:
 			_walls.add_box(s.min, s.max, s.kind, s.surface, s.name)

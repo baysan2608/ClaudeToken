@@ -254,6 +254,7 @@ func step(intents: Dictionary) -> void:
 	Hearth.step(self)
 	if not arena.sheets.is_empty():
 		IceFloor.step(self)
+	Cover.step(self)
 	for a in actors:
 		_regen(a)
 	_cleanup()
@@ -1523,7 +1524,10 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		return
 	if t >= 0.0:
 		np = b.pos.lerp(np, maxf(0.0, t - 0.02))
+		var thrown := b.attack_id != 0
 		_body_impact(b, "wall", arena.face_at(np, Vector3(b.vel.x, 0.0, b.vel.z), b.radius * 1.4 + 0.1))
+		if thrown and b.is_stone():
+			Cover.struck(self, np, b.radius + 0.1, b.vel, b.mass * b.vel.length(), b.attack_owner)
 		b.vel = Vector3(-b.vel.x * 0.15, maxf(b.vel.y, 0.0) * 0.2, -b.vel.z * 0.15)
 	else:
 		# Over the court's walls the air ends in line with them: a stone thrown that high comes down inside.
@@ -1547,6 +1551,8 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 			return
 		if b.vel.y < -2.0 and b.attack_id != 0:
 			_body_impact(b, "ground", {"at": Vector3(np.x, g, np.z), "normal": Vector3.UP})
+			if g > 1.0 and b.is_stone():
+				Cover.struck(self, np, b.radius + 0.1, b.vel, b.mass * -b.vel.y, b.attack_owner)
 		if b.mat == Sim.Mat.WATER and b.phase == Sim.Phase.LIQUID:
 			b.pos = np
 			_water_to_puddle(b)

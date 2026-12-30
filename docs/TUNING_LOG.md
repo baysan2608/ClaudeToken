@@ -336,6 +336,27 @@ With a fixed frame rate the measure repeats exactly: two runs each of Ember, the
 stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
 Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.
 
+## Beyond the walls
+
+The same seconds of the same duels before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
+
+| # | Observed | Change | Result |
+|---|---|---|---|
+| H1 | Trees were balls on sticks | grown: limbs that share the sap, forks, twig cards from a sheet of modelled sprays, sky between them; three kinds of crown and dead wood | 6,600 to 22,700 triangles of leaves a court (limit 24,000); half the cards on the lowest tier |
+| H2 | The town was boxes with dark squares | openings with reveals, shutters, lintels and lattices from one baked sheet, stains, tiled roofs, chimneys, canvas; waterworks at the cistern, kilns and a smithy at the kiln court | 19,600 to 23,800 other triangles a court; one sheet for all three |
+| H3 | Cliffs were one smooth ramp of colour | layered beds, joints, screes, mist in the valleys that drifts, paler with distance; the storm's rock greyer (0.72 instead of 0.30), it stood brown in grey air | seen in stills |
+| H4 | The top of the wall was a ruled line | coping stones of different length and height, chipped or missing, tufts and creepers; the kiln's tiles sag and some have slipped | the stand-in for shadows had to go down from 3.44 to 3.35 m |
+| H5 | Nothing lived out there | doves in the dry daylight, chimney smoke, laundry and canvas in the wind, runoff from spouts in the storm | at most 16 meshes beyond the wall |
+| H6 | Banners looked printed and swung as one | folds, bleached tops, worn hems, 30 % less colour; one gust runs through leaves, canvas and banners | nearest a banner comes to pole or wall in a gust: 0.021 m |
+| H7 | Shadow stand-ins shaded coping in full sun (check_fit.py: 2.2 % of points) | half of it was the check itself, one ray cast over the whole court missed faces: now one for each zone; hidden tops of the course under the coping left out | 0.74 and 0.98 % in the lab, 0.93 % in the cistern, 0.01 % in the kiln (limit 1 %) |
+| H8 | Trees, terraces and kilns stood 17 to 20 m out, where the lens will go when a side of the court sinks | all moved beyond 20.2 m (or above 5 m), ground from the wall on; tested | nearest was a stack at 17.1 m; two pines of the cistern throw their shadow from 2 m farther back |
+| H9 | Leaf clumps hung beside the trees | every shoot is drawn, thin ones as flat strips, and each card starts on its limb | farthest card from wood 2.0 m before, 0.008 m now (cypresses excepted: closed) |
+| H10 | Kilns had square windows, slate skins | painted fire holes with a round head and a glow on the bricks; smoked brick at real size | sheet still 1024 |
+| H11 | Feet of the cliffs hung like curtains | joints per bank, ledges with shade under them, scree cones, half the streaks, darker haze at the foot | morning sun on the land 1.92 instead of 2.15 |
+| H12 | Banners had lost two thirds of their colour, asked was one | darker, truer dyes, less dust in the shader (0.12 instead of 0.32) | six banners in dusk, morning and storm against the old ones: 0.63 to 0.74 for each banner's mean, 0.49 (red in the storm) to 0.85 (red in full sun) one by one; the same in the duel stills: 0.62 to 0.73, 0.52 to 0.83; one dye cannot hold one ratio in three lights |
+| H13 | Washing was coloured squares | sheets over a rope, towels, shirts by the hem, trousers, undyed or ochre, folds shaded | 210 triangles fewer |
+| H14 | One could see through the courts in five places (a white line at the pool's channel and under the cistern gate, rings that vanished), and the houses hung 0.85 m over the new ground outside | faces turned the right way, end walls, trough beds and a threshold edge; walls of the town go down to -0.95 m; trees, canvas and runoff leave with their side of the court | `see_through.py`, `run_camera_wall_tests.gd` |
+
 ## Sound of the elements
 
 Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every sound kept its name and its level in the game (within 0.5 dB, but ES3).
@@ -482,6 +503,11 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | PW2 | A fall into the pool gave balls of mist | a crown of water by weight and speed, a second small one, drops off shoulders and arms on getting up | `show_wade`, 5.6 to 7 s |
 | PW3 | Rings died at the rims | the strong ones (power over 0.4) come back once from the nearest rim | `show_wade`, 7 s |
 | PW4 | A wall that broke at the kerb left the water still | three pieces of rubble go over the edge, 0.30 to 0.52 s later | `show_wade`, 13.4 s |
+| PW5 | The V behind a runner was lost by day; drops, no sheets, off the shoulders | twice the foam, longer; `pour`: a film that runs down whoever comes up out of the pool, 1.5 s | `show_wade`, 1.8 and 7 s |
+| ST1 | Thin streaks of one depth, straight walls behind them | 3200 streaks in three depths at 8 m/s, slanted by gusts, warm at the lamps; dark sheets over the far walls | rival clear by 21 (Tide), 18 (Warden) L* as before, worst place 11 and 10 (before 10 and 11) |
+| ST2 | Pale sheets (0.80 of the fog) and wetter clothes (0.66) cost the rival 3 to 4 L* | sheets 0.26 and grey, clothes 0.55 as before | `duel_stills --read --theme=storm` |
+| ST3 | Drops fell on paving only | also on heads, shoulders, stones, cover; hollows fill in 80 s; hot stones steam | storm duels |
+| ST4 | People were dark with water and nothing moved on them | drops run down them and fall off elbows, hands and hems, a shake when struck or landing, wet hair lies closer | storm duels |
 
 ## Fire, lava, steam
 
@@ -503,6 +529,27 @@ Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk
 | EF12 | The aim line searched 0.40 s even when nobody had said how long the beat is | without a beat it closes at once (0.15 s) | test |
 | EF13 | A molten stone in the hands turned the paving mauve (light 1.0, 0.50 to 0.60, 0.13 to 0.18) | (1.0, 0.66 to 0.74, 0.16), as lava has it | `show_fire`, 5.8 to 6.8 s, before and after |
 | EF14 | The aim line never knew a rival's beat, so it always closed at once | `Game` hands the beat of the rival's level to `FxDirector.beats` | the crackle of a Standard rival now searches for 0.4 s before the bolt |
+| EA1 | A sent wall glided over the floor without a mark, and nothing said that Strike would send it | It trembles while it could go (2.5 mm) and in its wind-up (7 mm), tips 4 degrees, jolts every 0.42 m of way and ploughs one furrow 0.80 m wide, 0.13 m deep (`GroundBreak.furrow`) | `show_ram`, 1.7 to 3.3 s, before and after; `run_answer_tests.gd` |
+| EA2 | Its dust hid the one it struck | Dust of a sent wall stays under 0.55 m and goes to the sides; the break has none in front | the rival is in sight 0.2 s after it breaks |
+| EA3 | Nothing showed where drawn heat comes from until the hands glowed | The flame leans towards the hands (0.34 m offered, 1.25 m drawn), 24 % brighter when offered, a tongue of fire every 0.2 s; drawn: a rope with heads of fire, 0.62 s from mouth to hands | `show_hearth`, 4.6 to 6 s; at quality 0 too |
+| EA4 | A fire that had gone out burned on in the picture | Dark mouth with a red rest, its baked light taken from floor and brick within 4.2 m, one cloud of steam or a thread of soot; back from below in 0.5 s | `show_hearth`, 6.2 s and 18.4 s |
+| EA5 | A stone of 70 kg landed like one of 7 | A blow runs out through the paving at 18 m/s to 4 m: dust from the joints, litter and stones hop, a ring in the pool (wall 0.6, heave 0.5, landing 0.6 to 1.0, body against a wall 0.7, sent wall 0.5) | stage with a falling stone; camera shake as before |
+| EA6 | Stone on stone looked like nothing | Pale chips out of the seam, short sparks, 2 frames of hold for the player's own throw; both spent: grit that falls | stage, 4.4 s and 7.0 s |
+| EA7 | The dust a thrown stone leaves hung as two lumps at head height for more than a second | A ring of thin streamers that opens (alpha 0.38 to 0.20, life 0.5 to 0.8 s down to 0.34 to 0.58 s); the column under it 0.36 to 0.24 and sinking | `show_earth`, 1.4 s and 3.7 s, before and after |
+| EA8 | The moon on the yard's pool was a white field beside the player | 0.16 to 0.07 of the moon's colour | `show_hearth`, 17 s |
+| EA9 | Nothing told what a cyclone would take | Stones under the cone tremble (1 cm) and shed dust, a puddle spits; torn up it goes up as a sheet and drops that turn with the wind | stage, 1.3 to 2.4 s |
+| EA10 | Wading pushed the pool with every step as hard as a small splash (0.18 to 0.38), filled its places, and by day nobody saw it | A push every 0.5 s, 0.35 to 0.70, 1 s long, only while two places stay free; its first ring stands twice as high as that of a blow and breaks white here and there (since EA17 a wake) | stage, 11.6 to 13 s by day, before and after |
+| EA11 | In real duels most walls Mason sent left nothing: the furrow wanted 1.2 m of free paving in the middle of the wall, right from its start | The longest free stretch, up to 0.6 m beside the middle, 0.50 m wide if need be; a scraped strip under every sent wall | `duel_mason_2`, 5.8 to 8 and 13 s; test: eight places of the Kiln Yard and six beside the dais, cover and step of the lab, each ploughs |
+| EA12 | Seen by the one it is sent at, a wall just grew: its furrow lies behind it | Up to 14 pieces of paving, 0.38 m high, buckle before its foot; side dust 1.55 times lighter in a court lit by fire | `duel_mason_2`, 5.9 and 6.2 s |
+| EA13 | Furrow and trench were black holes in the wall's shade | Never darker than about half of the paving beside them, side slabs at 13 to 25 degrees, chips along both edges | `show_ram`, 2.1 to 3.5 s |
+| EA14 | Scraps of drawn fire flew through the player and burnt behind him; the rope was a row of blobs on a wire | A ball lives no longer than its way to the hand; one every 0.045 s, and the lanes of the rope are torn flame | `show_hearth`, 4.9 to 6.2 s; test: every ball ends before the hand, under 20 % of the way bare |
+| EA15 | The forge burned as bright until its last spark and was black the next moment | Light 1 to 0.10 with what is left; the rest dies in 0.5 s | `show_hearth`, floor before the forge 108 to 84 of 255 while it is drawn; test |
+| EA16 | A blow through the floor could not be told from scattered dust | Three rings, 1.2, 2.2 and 3.2 m, streaks along the joints, joints light up as it passes, litter hops 5 to 11 cm (before 2 to 7) | stage, 10 to 10.3 s |
+| EA17 | Balls of smoke about the legs of who wades, a ring every half second | No mist from a step; one wake with two arms, as long as he walks (0.9 s of way) | stage, 11.7 to 12.8 s |
+| EA18 | The steam of a quenched forge was small, and a ball of it lay on the floor | Four wisps up to 1.75 m wide, over the roof, thin after 1.5 s; none on the floor. Three of its wisps had never been drawn: they counted their height from -1000 | `show_hearth`, 18.5 to 20 s |
+| EA19 | The Mason duel cost up to 134 draws late in it, before this stream as after | A stone at rest farther off than 30 of its radii casts no shadow of the sun; its dark spot on the floor stays (`StoneView.SHADE_FAR`) | `duel_mason_2`, 14 moments from 8.8 to 39 s: 129 at most; the build before the court's answers: 134 |
+| EA20 | Two wakes for whoever wades, once the streams were joined | That of EA17 is taken out again, `WadeFX` (PW1) draws it alone | `run_answer_tests.gd`, `run_wade_tests.gd` |
+| EA21 | Slabs before a sent wall were mauve at night: a broken edge took the mean of flagstones and bricks | `cut_tint` (0.66, 1.06, 1.04) in the Kiln Yard: edge 88, 70, 85 to 68, 72, 86 of 255 beside paving of 69, 73, 90 | `duel_mason_2`, 6.2 and 8 s, before and after |
 
 ## Back to the wall, stone and dust in the shade
 
@@ -540,6 +587,15 @@ Rules: `COMBAT_SPEC.md` 6a.
 | PL5 | At most 1.4 m above the water (the brief) a lance froze nothing from a platform of the Cistern, nor over the middle of a pool more than 6 m wide | 1.9 m (`IceFloor.LOW`) | Tide's duels: 0.2 to 1.2 sheets a round (10 rounds each) |
 | PL6 | Rivals had no notion of ice | way finding takes a sheet for ground (not its last second, nor when it is nearly gone); Tide and the Warden like the lance 3 and 2.4 times as well at somebody who wades, 2 and 1.7 times when it leaves ice; Earth heaves and Fire burns 2.5 times as gladly at whoever stands on ice over the pool | Standard: 78 66 67 60 46 won by the player, before 79 68 67 57 42 (`BALANCE.md`) |
 | PL7 | A rival in a puddle waited there for the lance | nobody stays in one while the foe has Water in hand; held by the feet they guard instead of evading | `test_nobody_stays_in_a_puddle_before_water`, `test_held_by_the_feet_they_raise_the_guard` |
+| PL8 | A 45 kg boulder ended at the cover wall without a mark, and hiding had no answer | low cover bears 900 kg m/s, cracked at 40 %: two heaves, three shots, one sent wall from close by or four cyclones; 14 and 40 Balance for who is under it, two stones of 45 kg, two pieces a round | `test_cover_breaks.gd` |
+| PL9 | Lava and wind have no momentum to count | lava 3 kg m/s a second for each kg, a cyclone 270 at once | 45 kg of lava crack it before they set, but do not break it alone |
+| PL10 | Rivals walked round whoever hid, and never threw at cover | with a blow due within 2 s they stand still for it and heave at the cover (a cyclone when they have no stone), if the foe is within 2.2 m behind it. With 0.8 s they had always walked past it first | `test_they_break_what_the_foe_hides_behind`; Standard: 79 64 67 60 47 won by the player, with ice 78 66 67 60 46 (`BALANCE.md`) |
+| PL11 | A rival behind cracked cover waited there for it to fall | nobody stays within 1.9 m behind cracked cover that the foe is on the other side of; way finding goes over a stump where it is a step | `test_they_leave_cracked_cover`, `test_every_court_can_be_crossed_with_cover_broken` |
+| PL12 | Outside the Cistern a player hardly saw ice; whoever strolled through the water was held by the feet 0.3 times a round by Tide in the Quarter, 0.15 by the Warden | both take the lance at whoever is at the water, whatever they had in mind (but a bolt), and at once when the feet are in it; 4.5 to 8 s until the next | Tide 0.5 to 1.0 a round, the Warden 0.5 in the Cistern, 0.2 to 0.3 elsewhere; `test_the_lance_for_whoever_is_at_the_water` |
+| PL13 | Nobody ever crossed the pool on ice (0 in 600 rounds of Tide) | the play `bridge`: to a shore with the water between, lance, over it. The walk is made while she rests from the last blow | 0.3 to 1.0 a round; `test_she_crosses_on_her_own_ice` |
+| PL14 | With that Tide was easier (76 % won, 64 before, same seeds): she walked where she used to press | the blow after a crossing comes at once, her tempo on Standard is 0.98 instead of 1.1, at the second meeting 1.05 | 70 % over 900 rounds, 71 before (docs/BALANCE.md) |
+| PL15 | Tide's second meeting showed ice in the first 15 s in 5 to 12 % of the rounds of a player who moves | she opens with the way over the pool, or with a stream and the lance after it | 90 % for a careless or plain player, 45 % for a good one; `test_the_second_meeting_opens_with_it` |
+| PL16 | A 45 kg heave took 70 to 73 % of low cover: the heaviest blow of Earth only cracked it | low cover bears 620 kg m/s instead of 900: one heave, two taps, a sent wall from anywhere within 6 m, three cyclones; 45 kg of lava now go through before they set (PL9), 20 kg do not | no win rate moved by more than 2 points; 0.25 pieces a round against Mason, 0.17 before (`BALANCE.md`); `test_cover_breaks.gd` |
 
 ## 30 December, running water in the courts
 

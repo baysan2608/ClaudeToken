@@ -13,6 +13,7 @@ extends RefCounted
 
 const HIGHEST := 2.8                       # m: lamps above this light the wall they hang on
 const REACH := 18.0                        # m
+const MOUTH := 0.8                         # m round a fire of the rules in which a mark is its flame
 const SOFT := 1.5                          # m^2 added to the square of the distance: a flame is no point
 const FIRE := 16.0                         # power of a kiln mouth: only burning at night (THEMES.fires)
 const LAMP := 2.6                          # ... of a lamp, for a lamp_power of 1 and the eye used to the dark
@@ -35,6 +36,7 @@ var _map: ArenaMap
 var _theme := ""
 var _at := PackedVector3Array()
 var _kiln := PackedByteArray()
+var _share := PackedFloat32Array()         # what each of them gives now, 1 = as built
 var _bounce := Vector3.ZERO
 var _lamp := Vector3.ZERO
 var _fire := Vector3.ZERO
@@ -79,6 +81,14 @@ func _find(view: ArenaView) -> void:
 		if (kiln or String(n.name).begins_with("mark_lamp")) and at.y < HIGHEST:
 			_at.append(at)
 			_kiln.append(1 if kiln else 0)
+			_share.append(1.0)
+
+
+## The fire at `p` gives only `share` of its light now (CourtAnswers).
+func burn(p: Vector3, share: float) -> void:
+	for i in _at.size():
+		if Vector2(_at[i].x - p.x, _at[i].z - p.z).length() < MOUTH:
+			_share[i] = share
 
 
 func at(p: Vector3) -> void:
@@ -90,7 +100,7 @@ func at(p: Vector3) -> void:
 		var d2 := to.length_squared()
 		if d2 > REACH * REACH:
 			continue
-		var each := (_fire if _kiln[i] == 1 else _lamp) / (d2 + SOFT)
+		var each := (_fire if _kiln[i] == 1 else _lamp) * (_share[i] / (d2 + SOFT))
 		each *= 1.0 - smoothstep(REACH * 0.7, REACH, sqrt(d2))
 		var w := each.x + each.y + each.z
 		color += each

@@ -37,11 +37,11 @@ vec2 round_it(vec2 d, float ra, float on, float v) {
 	float b = max(d.y, 0.0);
 	float bent = sin(b * 11.0 - now * 7.0 + d.x * 5.0) * 0.022 * smoothstep(0.1, 0.6, b);
 	float arm = (abs(d.x) - ra - 0.02 - b * 0.34 + bent) / (0.038 * grow + 0.11 * b);
-	float wake = exp(-arm * arm) * (0.72 + 0.28 * sin(b * 17.0 - now * 9.0)) * exp(-b * 1.45 / grow) * smoothstep(0.0, 0.10, b) * min(0.015 * v, 0.050) * min(grow, 2.0);
+	float wake = exp(-arm * arm) * (0.72 + 0.28 * sin(b * 17.0 - now * 9.0)) * exp(-b * 1.05 / grow) * smoothstep(0.0, 0.10, b) * min(0.015 * v, 0.050) * min(grow, 2.0);
 	h += wake;
 	float behind = smoothstep(ra + 0.03 + 0.16 * b, 0.0, abs(d.x)) * smoothstep(0.0, 0.12, d.y);
 	h += behind * exp(-b * 1.4 / grow) * (sin(b * 26.0 / grow - now * 14.0) * 0.010 - 0.012) * min(v * 0.4, 1.0);
-	float foam = smoothstep(1.4, 4.5, v) * (crest * 10.0 / min(grow, 2.4) + wake * 15.0 + behind * exp(-b * 2.2 / grow) * 0.55);
+	float foam = smoothstep(1.4, 4.5, v) * (crest * 10.0 / min(grow, 2.4) + wake * 26.0 + behind * exp(-b * 2.2 / grow) * 0.55);
 	return vec2(h, foam) * on;
 }
 
