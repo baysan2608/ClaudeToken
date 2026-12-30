@@ -75,6 +75,9 @@ static func step(w: CombatWorld, b: MatBody, dt: float) -> void:
 	if not w.arena.sheets.is_empty():
 		IceFloor.batter(w, np + fwd * front, b.attack_owner)
 	if absf(g - b.pos.y) > STEP or w.arena.in_pool(np.x + fwd.x * front, np.z + fwd.z * front) or not _free(w, b, np + fwd * front):
+		for k: float in [0.0, -0.85, 0.85]:
+			if Cover.struck(w, np + fwd * front + _side(b) * b.wall_half.x * k + Vector3.UP * HIGH, 0.15, fwd, b.mass * speed, b.attack_owner):
+				break
 		_end(w, b)
 		return
 	for o in w.bodies:

@@ -18,7 +18,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 ## How sure is it
 | Checked | How |
 |---|---|
-| Tested | `tools/scripts/test_all.sh`: 29 suites, about 210 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
+| Tested | `tools/scripts/test_all.sh`: 30 suites, about 210 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
 | **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
 
@@ -54,8 +54,8 @@ The first device session decides most of what comes next: follow the checklist i
 
 **Under way:** the realism round (`docs/research/realism_review.md`) is complete with horizon: grown trees, weathered houses, cliffs, life beyond the wall. Of the
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`) sound, ground, rules, water, body, fire, footwork, faces, camera, carriers
-(what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, eyes and hair, and rain with depth are merged;
-`answer` (the place takes part), `place` (cover that breaks), `menus`, the rest of `portrait` and `storm`, and `quiet` (exploration of the courts) are at work; `falls` is next.
+(what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, eyes and hair, rain with depth, the place that takes part, and the rules of cover that
+breaks are merged; the look of that cover (`place`), `menus`, `falls`, the rest of `portrait` and `storm`, and `quiet` (exploration of the courts) are at work, and one session measures the speed of it all.
 The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.

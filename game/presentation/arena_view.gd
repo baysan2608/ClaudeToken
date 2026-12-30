@@ -144,7 +144,7 @@ const LOOKS := {
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
 		# soft_wall: the moon's rise over the north and the east wall (night.sun_dir y / z, y / x); their shadow has no stand-in in the mesh
 		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
-		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
+		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "cut_tint": Vector3(0.66, 1.06, 1.04), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
@@ -174,6 +174,9 @@ const SCATTER := {
 	"tuft": ["leaves", {}], "weed": ["leaves", {}], "moss": ["leaves", {"tint": Color(0.80, 0.79, 0.70), "variety": 0.25, "variants": 2.0, "shine": 1.0}],
 	"leaf": ["leaves", {"variety": 0.125, "loose": 1.0}], "flake": ["leaves", {"variety": 0.125, "loose": 0.7}],
 	"chip": ["paving", {}], "shard": ["sherd", {}], "spill": ["slip", {}]}
+const MOUTHS := 12                          # of kilns, as env_mouth ...
+const DARK := 3                             # ... and fires whose light is missing, as env_common
+const DARK_REACH := 4.2                     # m
 const SHADOW_FAR := [42.0, 42.0, 42.0]      # metres, by quality tier; shorter would unshade the far side of the court
 const SHADOW_ATLAS := [2048, 2048, 4096]
 
@@ -189,6 +192,10 @@ var _mats := {}                 # this view's materials by surface name
 var _rotor: Node3D
 var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
+var _card_fire := PackedInt32Array()      # which fire of the arena each of its cards belongs to, -1: only there to be looked at
+var _mouth_at := PackedVector4Array()     # what env_mouth knows of every mouth: x, z, how strongly it burns, how high ...
+var _mouth_fire := PackedInt32Array()     # ... and whose it is
+var _dark := {}                           # fire id -> how much of its light is missing (0..1)
 var _scatter: Array[MultiMeshInstance3D] = []
 var _laid: Resource              # where it all lies, kept in memory for as long as the court stands
 var _full_leaves := {}           # trees as built, by mesh instance, while the lowest tier shows half their cards
@@ -736,6 +743,8 @@ func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMa
 	shared.merge(_look.get("@" + key, {}), true)
 	for k: String in shared:
 		m.set_shader_parameter(k, shared[k])
+	if kind.trim_suffix("_wet").trim_suffix("_fade") in ["floor", "stone"]:
+		m.set_meta("firelit", true)
 	_mats[key] = m
 	if key.begins_with("cover_"):
 		_cover_mats.append(m)
@@ -787,7 +796,13 @@ func _surface(nm: String, cover: bool = false) -> Material:
 		"lamp":
 			return _shader_mat("lamp", "lamp", {"power": t.get("panes", clampf(sqrt(float(t.lamp_power)), 0.95, 1.1)), "pale": 0.35 if theme != "night" else 0.08})
 		"mouth":
-			return _shader_mat("mouth", "mouth", {"grunge_tex": _tex("grunge")})
+			for f in arena.fires:
+				for m: Vector3 in f.mouths:
+					if _mouth_at.size() < MOUTHS:
+						_mouth_at.append(Vector4(m.x, m.z, 1.0, 1.0))
+						_mouth_fire.append(int(f.id))
+			_mouth_at.resize(MOUTHS)
+			return _shader_mat("mouth", "mouth", {"grunge_tex": _tex("grunge"), "mouth_at": _mouth_at, "mouths": _mouth_fire.size()})
 	var s: Array = SURFACES.get(nm, SURFACES["dressed"])
 	var p := {"color_tex": _tex(s[1] + "_color"), "detail_tex": _tex(s[1] + "_detail"), "tile_m": s[2]}
 	if s[0] == "stone":
@@ -818,6 +833,10 @@ func _clear() -> void:
 	_rotor = null
 	_full_leaves.clear()
 	_flames = null
+	_card_fire.clear()
+	_mouth_at.clear()
+	_mouth_fire.clear()
+	_dark.clear()
 	_wheel = false
 	_look = {}
 
@@ -1206,7 +1225,7 @@ func _build_water(walls_tex: Texture2D = null) -> void:
 		sp["wall_sun"] = (t.bounce as Vector3) * 0.8
 	if float(t.get("stars", 0.0)) > 0.0:      # the moon breaks into glitter like the sun
 		sp["sun_disc"] = 1.0
-		sp["sun_glow"] = _lin(t.sun_color) * 0.16
+		sp["sun_glow"] = _lin(t.sun_color) * 0.07
 		var moon: Vector4 = t.moon
 		sp["sun_dir"] = Vector3(moon.x, moon.y, moon.z).normalized()
 	if walls_tex:
@@ -1259,6 +1278,7 @@ func _build_flames(spots: Array[Node3D]) -> void:
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true          # how strongly it burns, which way it lies (m at the tip, x and z), how high it stands
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.10, 1.70)      # the shader's card space: 0.55 m to each side, from 0.10 m below the embers upwards
 	qm.center_offset = Vector3(0, 0.75, 0)
@@ -1266,6 +1286,13 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	mm.instance_count = spots.size()
 	for i in spots.size():
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(spots[i].scale), spots[i].position))
+		mm.set_instance_custom_data(i, Color(1, 0, 0, 1))
+		var whose := -1
+		for f in arena.fires:
+			for m: Vector3 in f.mouths:
+				if m.distance_to(spots[i].position) < 1.2:
+					whose = int(f.id)
+		_card_fire.append(whose)
 	_flames = MultiMeshInstance3D.new()
 	_flames.name = "Flames"
 	_flames.multimesh = mm
@@ -1273,6 +1300,42 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	_flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flames.custom_aabb = AABB(Vector3(-20, 0, -20), Vector3(40, 6, 40))
 	add_child(_flames)
+
+
+## A fire of the arena burns differently now (CourtAnswers): `power` 0 dark .. 1 as it is .. 1.4; `lean`: m its tip hangs over, x and z; `rise`: how high
+## it stands, 0..1; `light`: how much it gives. Its cards, its mouths and the light it lays on the court follow.
+func burn(id: int, power: float, lean: Vector2, rise: float, light: float) -> void:
+	for i in _card_fire.size():
+		if _card_fire[i] == id:
+			_flames.multimesh.set_instance_custom_data(i, Color(power, lean.x, lean.y, rise))
+	var mine := false
+	for i in _mouth_fire.size():
+		if _mouth_fire[i] == id:
+			_mouth_at[i] = Vector4(_mouth_at[i].x, _mouth_at[i].y, power, rise)
+			mine = true
+	if mine:
+		_param("mouth", "mouth_at", _mouth_at)
+		for side: String in SIDE_NAMES:      # and what the lens looks through
+			_param("side_%s_mouth" % side, "mouth_at", _mouth_at)
+	var gone := snappedf(1.0 - minf(light, 1.0), 0.02)
+	if gone == float(_dark.get(id, 0.0)):
+		return
+	_dark[id] = gone
+	var order := _dark.keys()
+	order.sort_custom(func(a: int, b: int) -> bool: return _dark[a] > _dark[b])
+	var told := PackedVector4Array()
+	for k: int in order:
+		if float(_dark[k]) > 0.0 and told.size() < DARK:
+			var mid := Vector3.ZERO
+			for m: Vector3 in arena.fires[k].mouths:
+				mid += m / float((arena.fires[k].mouths as Array).size())
+			told.append(Vector4(mid.x, mid.z, 0.92 * float(_dark[k]), DARK_REACH * (1.0 if mine else 0.6)))
+	var n := told.size()
+	told.resize(DARK)
+	for m: ShaderMaterial in _mats.values():
+		if m.has_meta("firelit"):
+			m.set_shader_parameter("fire_dark", told)
+			m.set_shader_parameter("fires_dark", n)
 
 
 ## Seven puffs over every chimney, one draw for the whole court.
