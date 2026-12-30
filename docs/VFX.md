@@ -167,19 +167,22 @@ would hide counts as well, so these are upper bounds. "Screens" is covered area 
 Every mass has a *chord*, the way the water is spread out there: short for a heavy band, long for a sheet that thins, tears into holes and ends in
 tongues and threads. One static mesh is shaped from them in the vertex shader, one draw and one more for its shadow.
 
-* **It is as much as there is.** `SWELL`: 1.4 litres are drawn per kg, caps of torn pieces included; a mass is never spread over less than `LEAST` m,
-  or crowded water would show as plates of glass.
+* **It is drawn larger than it is.** `SWELL`: 4.6 litres a kg, about 5 with the caps of torn pieces (ring and lance: `SMALL`, 1.4). At 1.4 the strand was a
+  thread from where the player sits. More of it still looks like more (3 kg against 10 kg, a test); its mass in the rules is what it was.
+* **Held, it is one arc from hand to hand** (`_curve`, `hands_at`): over the head, out past both shoulders and down, 2.5 to 3.4 m long, 0.20 to 0.30 m thick in
+  the middle, never below the collar bone in front of the chest. Only the picture is there; the body of the simulation stays before the hands.
 * **It is where the simulation says.** The lead mass is the body of the simulation (5 cm at the most in flight); the rest follows, swings, hangs and tears.
-* **It ends on the floor.** Struck, it parts into fingers along what it met (`strike`), goes round a person, stops at walls, falls and lands as spray and
-  wet marks. `let_go` gives it to `BodyViews._loose`; after `LIFE` 1.3 s the last of it is gone.
+* **It arrives whole.** The arms fold in behind the lead, the head cannot tear before the blow, the tail does.
+* **It ends on the floor.** Struck, it parts and goes round a person on both sides, stops at walls, falls, and runs on along the blow (`_run_on`) as wet
+  marks. `let_go` gives it to `BodyViews._loose`; after `LIFE` 1.3 s the last of it is gone.
 * States: `begin`/`draws` (rises out of pool, floor or skin), `tick(at, vel, kg, held, facing)`, `lash`, `pose(points ...)` (places given: ring, water on its
   way to the hand), `pour_to`, `set_frozen`, `ice_from_tip`. Then `show_at(alpha)` every picture.
 * **A lash is there when it counts.** `swing(hand, dir, reach, left, dt)` takes the water out of the hand in the last `WHIP_LEAD` s of the startup;
   `lash()` on the tick of the event lays it at `WHIP_HIT` of its way, the bend in the middle at full reach; `meets(who)` lays it round whom it struck.
-* **Look** (`clear_water()` in `water_surface.gdshaderinc`, also for guard and crown): no tint worth the name. Where the skin leans it is a lens and shows
-  the court from the side, upside down; bright only where the sun strikes; foam where it is torn, wider at range, where the bubbles share a pixel.
-  Thick water swallows light (`CORE`: 1 for thrown water, 0.38 for the sheet of a hit, 0 for a guard), more so at range, where it would be lost on pale
-  stone: thrown water is 10 to 12 L* off the paving at 5, 8 and 11 m, a lash as it strikes 14 to 18 (8 and 11 m), the end of its swing 7 to 9 (`vfx_stage.gd --at=... --away=5,8,11`).
+* **Look** (`clear_water()` in `water_surface.gdshaderinc`, also for guard and crown): teal where it is thick (`BODY`), clear where it is thin, a dark lower
+  edge (`under`), a bright upper rim (`over`), foam where it speeds up. Where the skin leans it is a lens and shows the court from the side, upside down.
+  Seen along its own length it is held back from being a mirror, or a throw is white. Read it with `vfx_stage.gd --away=game`: that prints, for the
+  game's own camera, how far the water is from what lies behind it (L*) and how far it reaches past the player.
   A band is a rope of strands lying round each other; nothing on it may run straight across, or it is a ribbed hose.
   In a grey light the sky in it is held to about twice what lies behind it. `water_tear.png` (`bake/bake_water.py`): slope, order of tearing, froth.
 * `tests/vfx/run_water_tests.gd` checks all of this; with `-- --time` it prints what a tick and a picture cost.
