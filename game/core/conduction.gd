@@ -8,6 +8,7 @@ extends RefCounted
 
 const MIN_SHARE := 5.0
 const WET_FACTOR := 1.25          # a direct hit on somebody who is wet
+const LINE_S := 4.0               # s the wet line behind a ride (Ride) carries a current from puddle to puddle
 
 
 ## Returns {path: PackedVector3Array, arcs: Array[PackedVector3Array], hits: Array[int], blocked: bool}
@@ -113,7 +114,7 @@ static func discharge(w: CombatWorld, caster: ActorState, aim: Vector3, def: Dic
 
 ## Surface node an actor stands on/in: "pool", "metal", "puddle:<id>", or "".
 static func actor_surface_node(w: CombatWorld, a: ActorState) -> String:
-	if not a.grounded:
+	if not a.grounded or Ride.skims(a):
 		return ""
 	if a.in_water:
 		return "pool"
@@ -122,7 +123,8 @@ static func actor_surface_node(w: CombatWorld, a: ActorState) -> String:
 	var pd := w.puddle_at(a.pos)
 	if pd != null and pd.phase == Sim.Phase.LIQUID:
 		return "puddle:%d" % pd.id
-	return ""
+	var line := Ride.trails(w, a)
+	return "puddle:%d" % line.id if line != null else ""
 
 
 static func surface_node_at(w: CombatWorld, p: Vector3) -> String:
@@ -164,6 +166,10 @@ static func build_graph(w: CombatWorld) -> Dictionary:
 			g["puddle:%d" % b.id] = []
 	for b in puddles:
 		var key := "puddle:%d" % b.id
+		var before := "puddle:%d" % b.line_to
+		if g.has(before) and w.tick - b.line_tick < int(LINE_S * Sim.HZ) and not (g[key] as Array).has(before):
+			g[key].append(before)
+			g[before].append(key)
 		var c := Vector2(b.pos.x, b.pos.z)
 		if w.arena.circle_touches_pool(c.x, c.y, b.radius):
 			g[key].append("pool")
@@ -174,6 +180,8 @@ static func build_graph(w: CombatWorld) -> Dictionary:
 		for o in puddles:
 			if o.id > b.id and c.distance_to(Vector2(o.pos.x, o.pos.z)) <= b.radius + o.radius:
 				var ok := "puddle:%d" % o.id
+				if (g[key] as Array).has(ok):
+					continue
 				g[key].append(ok)
 				g[ok].append(key)
 	# Pool and metal plate only connect if they actually touch (they don't in the lab layout).

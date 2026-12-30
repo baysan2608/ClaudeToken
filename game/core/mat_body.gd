@@ -51,6 +51,8 @@ var last_tick := 0
 
 # --- Electrical / surface -----------------------------------------------------
 var charge := 0.0
+var line_to := -1                  # the puddle a ride on Water joined this one to, by a wet line ...
+var line_tick := 0                 # ... and when (Conduction.LINE_S)
 
 # --- Lifetime ----------------------------------------------------------------
 var age := 0.0

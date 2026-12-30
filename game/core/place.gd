@@ -32,6 +32,8 @@ static func technique(w: CombatWorld, a: ActorState, dir := Vector3.ZERO) -> Dic
 	var held := w.held(a)
 	match a.element:
 		Sim.Element.EARTH:
+			if held != null and Ride.on(a):
+				return _of("lift", held)         # he steps off the slab and has it in his hands
 			if held != null and held.is_stone():
 				return _of("throw", held)
 			var s := ActEarth.stone_target(w, a, dir)

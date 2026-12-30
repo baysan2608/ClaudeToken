@@ -169,6 +169,8 @@ func _event(e: Dictionary, now: int) -> void:
 				_add(out.hands[id], "clash", 1.0)
 				if e.both:
 					_busy = now
+		"ride":
+			_add(out.hands[id], "ride", 1.0)
 		"shove":
 			_add(out.hands[id], "shove", 1.0)
 			_busy = now

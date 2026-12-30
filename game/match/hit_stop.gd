@@ -133,6 +133,7 @@ static func _merge(a: InputFrame, b: InputFrame) -> void:
 	a.guard_held = b.guard_held
 	a.guard_released = a.guard_released or b.guard_released
 	a.evade_pressed = a.evade_pressed or b.evade_pressed
+	a.evade_held = b.evade_held
 	a.tech_pressed = a.tech_pressed or b.tech_pressed
 	a.tech_held = b.tech_held
 	a.tech_released = a.tech_released or b.tech_released

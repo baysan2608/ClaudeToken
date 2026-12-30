@@ -164,19 +164,19 @@ const MOVES: Array = [
 	["Tap to throw a stone. Hold to heave a heavier one.",
 		"Raises a wall. Time it to send a stone back.",
 		"Lift the nearest stone, drag to aim, release to throw.",
-		"Sidestep the way you steer."],
+		"Sidestep the way you steer. Keep holding to ride on a slab."],
 	["Tap to lash. Hold to freeze and throw an ice lance.",
 		"A water shield. Fire turns to steam against it.",
 		"Draw water, shape it, release a stream.",
-		"Sidestep the way you steer."],
+		"Sidestep the way you steer. Keep holding to ride a wave."],
 	["Tap for a flare. Hold for a blaze, or lightning once learned.",
 		"Soaks up flame as heat. Once learned, returns lightning.",
 		"Melt a stone and pour lava, draw heat from lava, or vent.",
-		"Sidestep the way you steer."],
+		"Sidestep the way you steer. Keep holding to ride your own heat."],
 	["Tap for a palm gust. Hold for a cyclone.",
 		"Turns light stones aside and smothers fire.",
 		"Ride an updraft. Once learned, keep holding to glide.",
-		"A long dash the way you steer."],
+		"A long dash the way you steer. Keep holding to ride the wind."],
 ]
 const MOVE_NAMES: Array[String] = ["Attack", "Guard", "Technique", "Evade"]
 

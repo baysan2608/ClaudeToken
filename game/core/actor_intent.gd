@@ -10,6 +10,7 @@ var attack_released := false
 var guard_pressed := false
 var guard_held := false
 var evade_pressed := false
+var evade_held := false
 var tech_pressed := false
 var tech_held := false
 var tech_released := false
@@ -30,6 +31,7 @@ func clear() -> void:
 	guard_pressed = false
 	guard_held = false
 	evade_pressed = false
+	evade_held = false
 	tech_pressed = false
 	tech_held = false
 	tech_released = false

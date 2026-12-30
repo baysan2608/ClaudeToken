@@ -880,6 +880,7 @@ func _neutralise(f: InputFrame) -> void:
 	f.attack_held = false
 	f.guard_held = false
 	f.tech_held = false
+	f.evade_held = false
 
 
 # ================================================================ input

@@ -35,7 +35,7 @@ const TRIALS := {
 const LESSONS: Array[Dictionary] = [
 	{"id": "les_move", "group": "Lesson", "title": "Footwork", "lesson_element": -1,
 		"subtitle": "Move, evade, and step through an attack instead of away from it.",
-		"objective": "Keep moving. EVADE goes where the stick points.",
+		"objective": "Keep moving. EVADE goes where the stick points; held down, you ride on.",
 		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 5)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6},
 		"steps": [

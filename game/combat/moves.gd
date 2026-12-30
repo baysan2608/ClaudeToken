@@ -31,6 +31,15 @@ const BASE_DEFS := {
 	"air_dash": {"module": "common", "startup": 0.0, "active": 0.26, "recovery": 0.10,
 		"distance": 4.6, "iframes": 0.18, "cost": 9.0, "anim": "air_dash"},
 	"guard": {"module": "common", "startup": 0.0, "active": 0.0, "recovery": 0.10, "anim": "guard"},
+	# EVADE kept down (Ride). held: s until the step goes on; pause: s before the next one; least: Focus it ends at; tire: how much dearer it gets for
+	# every second ridden before, of which "forget" s are forgotten per second; shaken: Balance damage of a blow that meets a rider.
+	"ride": {"held": 0.18, "pause": 0.8, "least": 4.0, "tire": 3.6, "forget": 0.4, "shaken": 1.25},
+	# speed: m/s; turn: rad/s after the stick; focus: per s; longest: s; drain: kg/s out of the skin, a puddle every "drop" s; mass: kg of the slab;
+	# heat: HU/s from the reserve instead of Focus while there is any.
+	"ride_earth": {"speed": 6.0, "turn": 2.0, "focus": 10.0, "longest": 1.4, "mass": 20.0},
+	"ride_water": {"speed": 7.5, "turn": 3.5, "focus": 8.0, "longest": 1.6, "drain": 2.2, "drop": 0.32},
+	"ride_fire": {"speed": 8.5, "turn": 1.2, "focus": 14.0, "longest": 0.9, "heat": 45.0},
+	"ride_air": {"speed": 8.0, "turn": 2.8, "focus": 12.0, "longest": 0.9},
 	"vent": {"module": "fire", "startup": 0.12, "active": 0.25, "recovery": 0.2, "cancel": 0.3, "anim": "fire_release"},
 	# ---------------------------------------------------------------- earth
 	"earth_attack": {"module": "earth", "element": 0, "startup": 0.24, "active": 0.06, "recovery": 0.30,

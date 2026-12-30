@@ -103,6 +103,7 @@ What may break off what (`CombatWorld.can_cancel`):
 | Charge, held technique | yes | no |
 | Recovery | from the move's `cancel` share (taps 0.3, heavies 0.55 to 0.6, techniques 0.35) | the same element at the end; **another element from the same point: a flow** (event `flow`) |
 | Evade's recovery | guard yes, evade no | yes |
+| Ride (EVADE kept down) | guard yes, evade no | yes |
 | Guard | evade | yes: it is lowered for anything |
 | Getting up | in the last 0.4 s | no |
 
@@ -145,15 +146,30 @@ per fighter, blockable. It climbs 0.26 m, stops at water and solids and rolls lo
 damage; a perfect guard breaks it for nothing. 0.2 s after a hit, or at the end of its way, it falls apart into the usual two stones. A younger guard, too little Focus, water under the wall or
 a wall left behind (2.4 m, 50°): the stone shot as ever. The answers: step or evade out of its line, a wall, cover, a guard.
 
+**Riding** (`Ride`, `Moves.DEFS.ride*`). A tap on EVADE is a step, to the tick. Kept down past 0.18 s, with the stick over and both feet on the ground, the step goes
+on as a ride (phase CHANNEL of `evade` / `air_dash`), until the button is let go:
+
+| | Speed | Turns | Costs | Longest | |
+|---|---|---|---|---|---|
+| Earth | 6.0 m/s | 2.0 rad/s | 10 Focus/s | 1.4 s | on a slab of 20 kg out of the floor, which stays where he steps off; stops at water and metal |
+| Water | 7.5 | 3.5 | 8 Focus/s | 1.6 s | 2.2 kg/s out of the skin (none over pool or puddle), a puddle of 0.7 kg every 0.32 s; ends with an empty skin |
+| Fire | 8.5 | 1.2 | 45 HU/s from the reserve, else 14 Focus/s | 0.9 s | stops at water |
+| Air | 8.0 | 2.8 | 12 Focus/s | 0.9 s | over pool and puddles without getting wet |
+
+No grace beyond the step's own 0.14 s. A blow does 1.25 times its Balance damage to a rider, and ends the ride; so do a solid, a wall, another fighter, and 4 Focus.
+Strike, guard and technique leave it on the same tick, and a quick strike keeps the speed. No Focus comes back meanwhile. The next ride waits 0.8 s, and costs more for
+every second ridden shortly before (`tire`), so that whoever only rides is out of breath within 6 s. Events: `ride {actor, element, dir, body}`,
+`ride_end {actor, element, at, why}`. The answers: a wall in its way (it comes in a line and turns slowly), a guard and the blow after it, lightning into the wet line.
+
 **What can I use?** `Place.technique` says what the technique would do on this very tick ({verb, body, at, size, ok, why}); `Place.offer` adds what Strike could use. The word on
 the dial, the target frame and the rivals ask the same function, and it asks the functions the moves themselves use.
 
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
 |---|---|---|---|---|
-| Earth | Stone shot (rip 20 kg or reuse a loose stone) / heave 45 kg | Raises a 120 kg wall; guard pressed ≤0.18 s before a stone meets it **redirects** it at the thrower | Seize nearest stone in the aim cone (incoming preferred), hold, drag to aim, release to throw; rips one from the ground if none | sidestep |
-| Water | Lash (arc, wets) / **ice lance** (freezes 4 kg; shatters into 2 fragments that melt into puddles) | Water shield from held water or the 6 kg waterskin; blocks fire (steam) | Draw from pool/puddle/waterskin, shape, release as a stream (becomes a puddle) | sidestep |
-| Fire | Flare jab / blaze; with *lightning*: hold ≥0.65 s → bolt | Perfect guard absorbs flame heat into the reserve; with *redirect current*: returns lightning | **Thermal**: HEAT (magma grip a stone → melt; release molten = **pour lava wave**, not molten = throw hot stone) / DRAW (extract heat from lava or hot rock into the reserve) / VENT (dump reserve) | sidestep |
-| Air | Palm gust (pushes, turns light projectiles <30 kg, disperses steam) / cyclone | Turns light projectiles, blocks fire | Updraft (≈2 m lift, reaches the high ledge); with *glide*: keep holding to glide | air dash 4.6 m |
+| Earth | Stone shot (rip 20 kg or reuse a loose stone) / heave 45 kg | Raises a 120 kg wall; guard pressed ≤0.18 s before a stone meets it **redirects** it at the thrower | Seize nearest stone in the aim cone (incoming preferred), hold, drag to aim, release to throw; rips one from the ground if none | sidestep; kept down: rides a slab |
+| Water | Lash (arc, wets) / **ice lance** (freezes 4 kg; shatters into 2 fragments that melt into puddles) | Water shield from held water or the 6 kg waterskin; blocks fire (steam) | Draw from pool/puddle/waterskin, shape, release as a stream (becomes a puddle) | sidestep; kept down: rides a wave |
+| Fire | Flare jab / blaze; with *lightning*: hold ≥0.65 s → bolt | Perfect guard absorbs flame heat into the reserve; with *redirect current*: returns lightning | **Thermal**: HEAT (magma grip a stone → melt; release molten = **pour lava wave**, not molten = throw hot stone) / DRAW (extract heat from lava or hot rock into the reserve) / VENT (dump reserve) | sidestep; kept down: rides its own heat |
+| Air | Palm gust (pushes, turns light projectiles <30 kg, disperses steam) / cyclone | Turns light projectiles, blocks fire | Updraft (≈2 m lift, reaches the high ledge); with *glide*: keep holding to glide | air dash 4.6 m; kept down: skims on |
 
 Thermal mode rule (fixed, shown on the HUD before commit, never switches while held):
 molten/hot stone not held by me → **DRAW** · solid stone → **HEAT** (needs *magma*) · water/ice → **HEAT** · nothing + reserve ≥40 → **VENT**.
@@ -181,7 +197,8 @@ contests use the hysteresis margin; partial cooling leaves a slower, softened wa
 
 Built once per discharge. Nodes: pool, metal plate, liquid puddles, actors standing on them. Edges only by geometric contact
 (puddle overlaps pool/plate/another puddle). Pool and plate do **not** touch in the lab, so they are separate unless puddles bridge them.
-Stone, lava and ice never conduct. Charge ≥0.65 s (visible aim line + sound), range 14 m, cost 22 Focus.
+The puddles a ride on Water leaves are joined by a wet line, one to the next, for 4 s (`Conduction.LINE_S`), and the rider's feet to the last
+of them. A rider on Air touches nothing. Stone, lava and ice never conduct. Charge ≥0.65 s (visible aim line + sound), range 14 m, cost 22 Focus.
 Direct hit 22 (+25 % if wet); conduction: max 4 hops, a fixed 26-damage budget split between reached actors (min 5 each),
 the caster included if they stand in the connected water. One hit per actor per bolt. Barriers (arena walls, earth walls) stop it.
 Counters: break line of sight, leave the water/metal, **grounded stance** (*game rule*: Earth guard on stone takes 40%),

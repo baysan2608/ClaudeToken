@@ -393,6 +393,7 @@ func fill_frame(f: InputFrame) -> void:
 	if _tech_latch:
 		_tech_unseen += 1
 	f.evade_pressed = _l_evade
+	f.evade_held = _btn_finger[TouchLayout.Id.EVADE] != -1
 
 	var tech_active := _tech_finger != -1 and not _tech_cancelled
 	f.tech_pressed = _l_tech_pressed

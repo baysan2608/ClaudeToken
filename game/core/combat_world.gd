@@ -9,6 +9,7 @@ extends RefCounted
 ##  5 grip contests (sorted body id, strength desc, actor id)  6 bodies
 ##  7 body/actor contacts (sorted)  8 regen  9 cleanup.
 
+const HOLD_PULL := 11.0          # 1/s: a held body goes to its point at so many times the distance per second
 const GRIP_MARGIN := 0.12        # challenger must beat the holder by this much
 const RESIDUAL_START := 0.6      # thrower's leftover authority on release
 const RESIDUAL_DECAY := 1.7      # per second
@@ -259,6 +260,8 @@ func _timers(a: ActorState) -> void:
 	a.iframes = maxf(0.0, a.iframes - Sim.DT)
 	a.burn_cd = maxf(0.0, a.burn_cd - Sim.DT)
 	a.wetness = maxf(0.0, a.wetness - 0.05 * Sim.DT)
+	if a.ride_legs > 0.0 and not Ride.on(a):
+		a.ride_legs = maxf(0.0, a.ride_legs - float(Moves.DEFS.ride.forget) * Sim.DT)
 	if a.stun > 0.0:
 		a.stun -= Sim.DT
 		if a.stun <= 0.0:
@@ -351,7 +354,7 @@ func _refuse(a: ActorState, press: String, why: String) -> void:
 ##   charge, channel    evade and guard
 ##   recovery           evade and guard from the move's cancel point (heavy moves: later); from the same point an attack or
 ##                      technique of ANOTHER element flows out of it. The same element waits for the end
-##   evade's recovery   everything but another evade; a guard being lowered likewise
+##   evade's recovery   everything but another evade; a guard being lowered likewise; a ride (Ride) at any moment
 ##   getting up         evade and guard in the last part of the rise
 func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
 	var away := into == "guard" or into == "evade"
@@ -365,7 +368,7 @@ func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
 		return into != "guard"
 	match inst.phase:
 		ActionInst.P.STARTUP, ActionInst.P.CHANNEL, ActionInst.P.CHARGE:
-			return away
+			return into != "evade" if inst.data.has("ride") else away
 		ActionInst.P.RECOVERY:
 			if inst.id == "evade" or inst.id == "air_dash":
 				return into != "evade"
@@ -695,7 +698,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	np = _push_out_walls(np, Sim.ACTOR_RADIUS)
 	if a.stun > 0.0:
 		_slam(a, np - free)
-	var g := arena.ground_height(np.x, np.z, a.pos.y)
+	var g := Ride.height(self, a, np, arena.ground_height(np.x, np.z, a.pos.y))
 	if np.y <= g + 0.001 and a.vel.y <= 0.0:
 		if not a.grounded:
 			a.grounded = true
@@ -703,7 +706,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 			emit("land", {"actor": a.id, "speed": -a.vel.y})
 		np.y = g
 		a.vel.y = 0.0
-	elif np.y > g + 0.05:
+	elif np.y > g + (0.05 if not Ride.on(a) else 0.0):
 		if a.grounded and a.vel.y <= 0.0 and np.y - g < Sim.STEP_HEIGHT + 0.05 and g >= a.ground_y - Sim.STEP_HEIGHT:
 			np.y = g  # step down small drops while walking
 		else:
@@ -747,6 +750,9 @@ func _update_surface(a: ActorState) -> void:
 			pool.mass -= take
 	else:
 		_gather_dew(a)
+	if Ride.skims(a):
+		a.surface = "stone"
+		return
 	a.surface = arena.surface_at(a.pos.x, a.pos.z, a.pos.y)
 	if a.surface == "stone" and a.grounded:
 		var pd := puddle_at(a.pos)
@@ -758,7 +764,7 @@ func _update_surface(a: ActorState) -> void:
 ## Water as the chosen element, with nothing in the hands, draws the damp out of the air: a dry skin never leaves a water fighter without a blow. The air keeps the
 ## books (mass_ledger.evaporated falls); the skin holds its water at ambient, so no heat moves.
 func _gather_dew(a: ActorState) -> void:
-	if a.element != Sim.Element.WATER or a.water_carried >= DEW_MAX or a.held_body >= 0 or a.health <= 0.0:
+	if a.element != Sim.Element.WATER or a.water_carried >= DEW_MAX or a.held_body >= 0 or a.health <= 0.0 or Ride.on(a):
 		return
 	var m := minf(DEW_RATE * Sim.DT, DEW_MAX - a.water_carried)
 	a.water_carried += m
@@ -1028,6 +1034,8 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		bal = 0.0
 	elif tick <= t.reel_until:
 		dmg *= REELING
+	if Ride.on(t):
+		bal *= float(Moves.DEFS.ride.shaken)
 	dmg = harm(t, dmg)
 	t.balance -= bal
 	t.balance_idle = 0.0
@@ -1052,6 +1060,8 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		t.light_tick = tick
 		if t.light_run > BRACE_AFTER:
 			res = "braced"            # a flurry can't hold anybody for ever: they stand it and may strike back
+			if Ride.on(t):
+				interrupt_action(t, "hit")
 		else:
 			_stagger(t, "light", 0.26, info)
 	emit("hit", {"actor": t.id, "attacker": info.get("attacker", -1), "damage": dmg, "kind": kind,
@@ -1372,7 +1382,7 @@ func _update_bodies() -> void:
 		# --- motion
 		if held_by != null:
 			var to := b.hold_point - b.pos
-			var v := to * 11.0
+			var v := to * HOLD_PULL
 			if v.length() > 22.0:
 				v = v.normalized() * 22.0
 			b.vel = v
