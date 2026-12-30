@@ -23,7 +23,7 @@ const RUN := 18.0                # m/s at which one runs out ...
 const REACH := 4.0               # m, and how far
 const HOP := 0.30                # s that what lies loose is off the floor
 const SHAKE_LIFE := 0.7          # s
-const WADE_LIFE := 1.1           # s
+const WADE_LIFE := 1.0           # s
 
 
 ## The pushes of one kind. `hold`, `decay`: how long (s) and how fast (per s) what they moved stays moved; it decides which is the weakest.
@@ -120,7 +120,7 @@ static func push(p: Vector3, air_power: float, water_power: float, radius: float
 ## Legs in the pool: a small ring that is soon over, and none at all when fewer than two columns would be left for what strikes the water.
 static func wade(p: Vector3, strength: float) -> void:
 	if water.count() + 2 < water.slots or water.count() == 0:
-		water.add(Vector4(p.x, p.z, 3.0, _clock), strength, _clock, WADE_LIFE)
+		water.add(Vector4(p.x, p.z, -1.0, _clock), strength, _clock, WADE_LIFE)      # no radius: that is how the water knows it from a blow
 		_send()
 
 

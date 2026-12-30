@@ -29,7 +29,7 @@ const ROPE_HEADS := [2, 3, 4]        # tongues under way in a rope of flame, by 
 const ROPE_S := 0.62                 # s from the mouth to the hands
 
 const HOLD := 2                      # frames the player's own throw is held as it meets stone
-const WADE_S := 0.25                 # s between two pushes of a leg ...
+const WADE_S := 0.5                 # s between two pushes of a leg ...
 const WADE := Vector2(0.35, 0.70)    # ... and how strong they are, walking and running: at half of it nobody sees them by day
 
 const HEAVY := 45.0                  # kg: the floor carries the landing of such a stone

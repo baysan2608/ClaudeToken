@@ -81,7 +81,9 @@ void fragment() {
 			float age = push_clock - push_ring[i].w;
 			float q = r - 1.25 * age;
 			float amp = power * exp(-0.85 * age) / (0.7 + 0.45 * r);
-			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * 0.42);
+			bool legs = push_ring[i].z < 0.0;      // somebody wades (WorldForce.wade): the first ring stands higher and its crest breaks white here and there
+			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * (legs ? 0.80 : 0.42));
+			if (legs) churn = max(churn, 1.2 * power * exp(-q * q * 130.0 - 1.3 * age) * smoothstep(0.08, 0.30, r));
 			churn = max(churn, power * exp(-r * r * 5.0 / (0.25 + power) - 2.6 * age));
 		}
 	}

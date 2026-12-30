@@ -327,7 +327,7 @@ a guard wall and the trembling of a loose stone. It holds no node of its own but
   45 kg or more landing 0.6 to 1.0, a body against a wall 0.7, a sent wall 0.5 every 0.32 s. Loose stones hop 1 cm (`StoneView.stir`), in the picture only.
 * **Stone on stone.** Pale chips out of the seam, short sparks, 2 frames of hold for the player's own (`HitStop._freeze`, for want of a method). `both`: grit that falls.
 * **Loaded wind.** What `Gale.stones` and `Gale.puddle` name trembles while the cyclone is wound up. `spray`: the splash sheet and drops that turn with the wind.
-* **Wading.** `WorldForce.wade`: 0.35 (walking) to 0.70 (running), and only while two of the pool's places stay free.
+* **Wading.** `WorldForce.wade`: 0.35 (walking) to 0.70 (running), one every 0.5 s, 1 s long, and only while two of the pool's places stay free. It is a push without a radius (-1): by that the water knows it from a blow, and lets its first ring stand higher and break white here and there.
 
 ## Marks and ground (FxDirector)
 
