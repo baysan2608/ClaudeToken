@@ -93,13 +93,15 @@ float lumps(vec2 q) {
 vec3 skin(Place o, float x, float side, out float thick, out float lean) {
 	float wide = max(length(o.to), 1e-3);
 	vec3 c = o.to / wide;
+	wide = max(wide, 0.9 * sqrt(o.area));                // (a chord that turns over passes through nothing: never thicker than round)
 	lean = lean_of(wide, o.area);
 	float torn = smoothstep(0.05, 0.30, o.tear);
 	// a run of water is never even: swells travel along it, and the hem has long and short places
 	float swell = lumps(vec2(o.s * 0.55 - flow * 0.22, 0.17 + seed));
 	float neck = lumps(vec2(o.s * 1.25 - flow * 0.55, 0.71 + seed * 1.3));
 	float bent = o.s + 0.10 * swell;
-	float ragged = lumps(vec2(o.s * 1.9 + seed, 0.63 - flow * 0.10)) + 0.7 * lumps(vec2(bent * 4.7, 0.21 + seed)) + 0.35 * lumps(vec2(bent * 9.1, seed - flow * 0.3));
+	// (a band has long rags only: short ones on it are thorns)
+	float ragged = lumps(vec2(o.s * mix(1.1, 1.9, lean) + seed, 0.63 - flow * 0.10)) + 0.7 * lumps(vec2(bent * mix(2.3, 4.7, lean), 0.21 + seed)) + 0.35 * lean * lumps(vec2(bent * 9.1, seed - flow * 0.3));
 	// a sheet runs out in tongues: a few long ones, between them it is short. A torn band does so too, only less.
 	float tongue = 0.42 + 2.3 * pow(clamp(0.5 + 0.62 * ragged, 0.0, 1.0), 3.0);
 	float body = 1.0 + 0.6 * swell + 0.45 * neck + 0.35 * ragged;
@@ -125,6 +127,7 @@ vec3 skin(Place o, float x, float side, out float thick, out float lean) {
 	// an end runs out in tongues, never in a round knob
 	float reach = 0.35 + 2.2 * pow(clamp(0.5 + 0.9 * lumps(vec2(x * 1.35 + seed * 2.0, o.s * 0.2 - flow * 0.15)), 0.0, 1.0), 2.0);
 	vec3 p = o.at + o.way * (o.past * (reach - 1.0)) + c * ((x - mix(0.5, 0.10, lean)) * wide * mix(1.0, o.cap, 0.85) * (1.0 + 0.8 * rope));
+	p -= o.way * x * wide * 0.9 * torn * (1.0 - lean) * o.cap * (0.7 + ragged);                    // and they trail along it
 	return p + n * (side * (0.5 * thick + dent * abs(side) * o.cap) + flutter * o.cap);
 }
 

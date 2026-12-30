@@ -1354,7 +1354,7 @@ func _lance_visual(a: ActorState, inst: ActionInst, dt: float) -> void:
 		n.hand_at = hand
 		n.show_at(1.0)
 		return
-	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.UP, 1.0 - exp(-28.0 * dt), (hand - n.hand_at) * 0.85 if n.hand_at != Vector3.INF else Vector3.ZERO)
+	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.DOWN, 1.0 - exp(-28.0 * dt), (hand - n.hand_at) * 0.85 if n.hand_at != Vector3.INF else Vector3.ZERO)
 	n.hand_at = hand
 	n.ice_from_tip(LANCE * 1.1 * clampf((inst.total - (full - LANCE_FREEZE)) / LANCE_FREEZE, 0.0, 1.0))
 	n.show_at(1.0)

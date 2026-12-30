@@ -61,7 +61,7 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	float crest = CORE * smoothstep(0.42, 0.75, froth) * smoothstep(0.25, 0.75, dot(n, normalize(light_v + 0.5 * up_v)));
 	c += mix(sun, vec3(dot(sun, vec3(0.30, 0.55, 0.15))), 0.6) * crest * mix(0.20, 0.62, far);
 	// (a sheet is dark in its ridges only; far away these are finer than a pixel, and the whole of it is as dark as they are on the average)
-	float core = CORE * (mix(0.42 * smoothstep(0.004, 0.045, thick), 0.76 * smoothstep(0.0003, 0.007, thick), clamp((-p.z - 1.5) / 4.0, 0.0, 1.0)) + 0.16 * smoothstep(0.25, 0.8, length(lean)));
+	float core = CORE * (mix(0.46 * smoothstep(0.002, 0.032, thick), (0.88 * smoothstep(0.0001, 0.0026, thick) - 0.24 * smoothstep(0.030, 0.075, thick)), clamp((-p.z - 1.5) / 3.0, 0.0, 1.0)) + 0.16 * smoothstep(0.25, 0.8, length(lean)));
 #ifdef WATER_LITE
 	// nothing behind it can be read here: what it darkens is a dark film, what it mirrors is laid over it, and where it is thin there is nothing
 	float film = clamp(0.02 + 1.15 * core + 0.9 * thick, 0.0, 0.78);
@@ -79,7 +79,7 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	aside *= min(1.0, mix(most, dot(bg, Y) * 1.15 + 0.05, CORE) / max(dot(aside, Y), 1e-3));
 	c -= about * fres * (1.0 - min(1.0, most * 1.3 / max(dot(about, Y), 1e-3)));
 	vec3 through = exp(-vec3(2.2, 0.80, 0.50) * thick);
-	bg *= 1.0 - core * vec3(1.08, 0.90, 0.80);
+	bg = bg * (1.0 - core * vec3(1.10, 0.93, 0.84)) + vec3(0.003, 0.009, 0.013) * dot(sun, Y) * core;
 	aside *= 1.0 - 0.72 * core * vec3(1.05, 0.95, 0.88);
 	c += mix(bg, aside, lens * 0.72) * through * (1.0 - fres) + vec3(0.03, 0.09, 0.11) * sun * (1.0 - through.r) * 0.35 * min(1.0, dot(bg, Y) * 3.0) * (1.0 - core);
 	return vec4(mix(c, white, f), 1.0);

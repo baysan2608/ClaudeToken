@@ -35,6 +35,7 @@ const WHIP_S := 0.28                 # s of a lash
 const WHIP_RUN := 0.74               # share of it after which the water is on its own
 const WHIP_HIT := 0.26               # share of it that is over when the blow counts: the bend is in the middle, at full reach
 const WHIP_LEAD := 0.075             # s before the blow at which the water starts forward out of the hand
+const WHIP_SKIN := 0.08              # m of skin on a link of it: it is flung out to three times that, and everything on it is drawn out into streaks
 const WHIP_KG := 15.0                 # what a lash throws, for the eye
 const FINGERS: Array[float] = [0.55, 2.70, 1.35, -0.25, 3.45]      # rad round the face it met (0 = along the floor, PI / 2 = up)
 const FINGER := 4                    # masses that stay together in one of them
@@ -472,7 +473,7 @@ func swing(hand: Vector3, dir: Vector3, reach: float, left: float, dt: float) ->
 		_c[i] = _c[i].lerp(Vector3.DOWN * _whip_wide(u, sqrt(_area(i) * 0.32), 12.0), follow * 0.6)
 		_cq[i] = _c[i]
 		_tear[i] = lerpf(_tear[i], _whip_tear(u, x), follow)
-		_len[i] = _p[i].distance_to(_p[mini(i + 1, N - 1)])
+		_len[i] = lerpf(_len[i], WHIP_SKIN, follow)
 
 
 func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
@@ -495,6 +496,7 @@ func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 		_q[i] = _p[i] if had else _whip_at(u, WHIP_HIT * 0.6, hand)
 		_p[i] = _whip_at(u, WHIP_HIT, hand)
 		_tear[i] = _whip_tear(u, WHIP_HIT)
+		_len[i] = WHIP_SKIN
 		if not had:
 			_c[i] = Vector3.DOWN * 0.10
 			_cq[i] = _c[i]
