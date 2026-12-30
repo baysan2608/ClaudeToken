@@ -16,6 +16,7 @@ var duels: PackedStringArray = ["mason", "vane", "tide", "ember", "warden"]
 var csv: FileAccess = null
 var at_cut: Array[float] = []
 var elsewhere: Array[float] = []
+var sinks := {}                         # ... at which the hips sank
 var pairs := {}                         # "from > to" -> accelerations
 
 
@@ -37,6 +38,7 @@ func _run() -> void:
 		_duel(duels[i], i)
 	print("cuts: median %.0f, 90 %% under %.0f m/s2 (%d)   elsewhere: median %.0f, 90 %% under %.0f" % [_q(at_cut, 0.5), _q(at_cut, 0.9), at_cut.size(),
 		_q(elsewhere, 0.5), _q(elsewhere, 0.9)])
+	print("   sunk at: ", sinks)
 	var names := pairs.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return pairs[a].size() * _q(pairs[a], 0.5) > pairs[b].size() * _q(pairs[b], 0.5))
 	for n: String in names.slice(0, 12):
@@ -122,6 +124,7 @@ func _duel(id: String, nr: int) -> void:
 			elif hips < LOW and was_high[i]:
 				was_high[i] = false
 				drops[i] += 1
+				sinks[pair[i]] = sinks.get(pair[i], 0) + 1
 			var act := who[i].action
 			if act != null and act.data.has("run") and act.data.get("ride") == null and act.attack_id != ran[i] and act.total >= 0.18:
 				ran[i] = act.attack_id

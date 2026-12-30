@@ -3,7 +3,7 @@ extends SceneTree
 ## film strips of the real game without rendering anything. Headless, a second or two.
 ##   godot --headless -s res://tests/anim/pose_dump.gd -- OUTDIR TAKE[/outfit] ... [--every=2] [--dist=4]
 ## TAKE: chain_<element>  hold_<element>  evade_<l|r|back|fwd>_<element>  run  walk_<element>  guard_<element>  stand_<element>
-##       dash_<element>  ride_<element>  send_earth  turn_earth  three_earth  win  lose  entrance  tap_<element>
+##       dash_<element>  ride_<element>  send_earth  turn_earth  three_earth  between_<element>  win  lose  entrance  tap_<element>
 ## One OUTDIR/<take>_<outfit>.pose per take: skinning matrices of all joints (3 x 4, row by row), what is on screen as label.
 
 var every := 2
@@ -119,6 +119,15 @@ func _take(out: String, take: String, outfit: String) -> void:
 				st.run(1, func(_k: int) -> void: shot.call(i))
 			st.h.release(p, "attack")
 			st.run(50, shot)
+		"between":                   # a blow, a second of steps to the side, a blow
+			for i in 2:
+				st.h.it(p).move = Vector3.ZERO
+				st.h.press(p, "attack")
+				st.run(2, shot)
+				st.h.release(p, "attack")
+				st.run(26, shot)
+				st.h.it(p).move = Vector3(0.55, 0, 0)
+				st.run(50, shot)
 		"three":                     # three stones in a row
 			for i in 3:
 				st.h.press(p, "attack")

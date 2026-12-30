@@ -89,6 +89,8 @@ var punch_target := 0.0              # straight punch accent (hips, chest, arm)
 var punch_side := 1.0                # ... thrown with the left hand (1) or the right (-1)
 var pivoting := false                # a kick: the standing foot turns on its ball
 var style_target := 0.0              # how much of `style` is worn
+var low_target := 0.0                # between blows: the step of `element` instead of everybody's walk
+var element := 0
 var react_w := 1.0                   # 1 = the reaction clip rides on the stance, 0 = the plain clip
 
 # ---- parts ----
@@ -100,9 +102,12 @@ var secondary: FighterSecondaryMotion = null
 var leg := LegIK.new()
 var reaction := StanceReaction.new()
 var style := FighterStyle.new()
+var low := LowStep.new()
 
 # ---- state ----
 var legs_w := 0.0
+var low_on := 0.0
+var gait_step := 1.0                 # length of a stride against the clips'
 var punch := 0.0
 var ik_w := 0.0
 var look_w := 0.0
@@ -273,6 +278,7 @@ func reset() -> void:
 	lean = Vector2.ZERO
 	lean_v = Vector2.ZERO
 	bank = Vector2.ZERO
+	low.reset()
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -298,7 +304,9 @@ func tick(dt_in: float) -> void:
 	_step_dt = dt
 	_time += dt
 	var set_ := AnimRigSettings
-	loco.stride_k = leg_k * lerpf(1.0, style.step, style.w)
+	low.tick(dt, element, low_target if (set_.presence and lod == 0) else 0.0, loco.phase, loco.gait_w, local_vel.x)
+	gait_step = lerpf(1.0, style.step, style.w) * lerpf(1.0, low.step, low.w)
+	loco.stride_k = leg_k * gait_step
 	loco.tempo = style.tempo
 	loco.update(dt, local_vel, stance)
 	if carried:
@@ -448,9 +456,10 @@ func _modify(sk: Skeleton3D) -> void:
 			var gf := gs * l[b + 2]
 			var a := hp + gh * _off[b] + gt * _off[b + 1] + gs * _off[b + 2]
 			var toe := gf * _off[b + 3]
-			a.x += (style.width if i == 0 else -style.width) * style.w
+			var out := style.width * style.w + low.width * low.w * loco.gait_w * low_on
+			a.x += out if i == 0 else -out
 			if gait:
-				a.z *= lerpf(1.0, style.step, style.w)
+				a.z *= gait_step
 			var fp := feet[i]
 			var aw := xf * a
 			var tw := xq * toe                       # ankle -> ball, world
@@ -464,7 +473,7 @@ func _modify(sk: Skeleton3D) -> void:
 			var turn := Quaternion(Vector3.UP, fp.yaw)
 			var fw := xq * gf
 			var ankle_from_ball := -tw
-			var heel := style.heel * style.w if fp.planted and not gait else 0.0
+			var heel := (maxf(style.heel * style.w, low.heel * low.w) if not gait else low.heel * low.w) if fp.planted else 0.0
 			if heel > 0.002:                             # up on the ball of the foot, on top of what the clip does
 				var hq := Quaternion(Vector3(cos(head), 0.0, -sin(head)), heel)
 				fw = hq * fw
@@ -514,6 +523,12 @@ func _modify(sk: Skeleton3D) -> void:
 	# The run clip sits low and upright for its speed: rise off the stance leg and lean into it.
 	var run_w := loco.w[LocomotionBlender.C.RUN] * (1.0 if own_loco else legs_w)
 	body.y += RUN_RISE * run_w
+	if dt > 0.0:
+		low_on = move_toward(low_on, 1.0 if own_loco or reaction.neutral != null else 0.0, dt / 0.12)      # a blow takes over from it, it does not drop it
+	var low_w := low.w * low_on * (1.0 - run_w)
+	if low_w > 0.004:
+		var up := hp.y + body.y - low.hips * leg_k                          # what the walk stands above the stance the blows come from
+		body.y += low.give - clampf(up, 0.0, LowStep.MAX_DROP) * low_w
 	hp += body * ik_w
 	if not use_ik and hits.awake and hits.pelvis.y > 0.0:
 		hp.y += hits.pelvis.y                        # the bounce of a body hitting the floor
@@ -538,8 +553,8 @@ func _modify(sk: Skeleton3D) -> void:
 		hp.y -= reach_drop * ik_w
 	var tired := fatigue * (0.45 + 0.55 * idle_w)
 	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3 + PUNCH_LEAN * jab
-	pitch += style.lean * style.w
-	var roll := lean.y - sway * 0.018
+	pitch += style.lean * style.w + low.lean * low_w
+	var roll := lean.y - sway * 0.018 + low.roll * low_on
 	var level := Vector2(pitch + bank.x, roll + bank.y * 1.6)       # what neck and head make good again, a third each
 	var torso := hits.torso
 	var hip_share := 0.30 * ik_w                    # hips lean only when the feet are pinned by IK
@@ -552,7 +567,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var half := (1.0 - hip_share) * 0.5
 	var t_half := (1.0 - 0.25 * ik_w) * 0.5
 	var breathe := br * br_amp
-	var ay := aim_yaw * aim_w - PUNCH_YAW * punch_side * jab
+	var ay := aim_yaw * aim_w - PUNCH_YAW * punch_side * jab + low.yaw * low_on
 	var gs2 := spine_from * l[S.SPINE]
 	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 0.9) * gs2

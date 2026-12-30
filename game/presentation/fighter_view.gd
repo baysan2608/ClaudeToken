@@ -173,6 +173,7 @@ var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
 var _settling := false                # the action is recovering but its clip is done: back into the stance
+var _low_t := 0.0                     # s he goes on stepping low (LowStep)
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
@@ -641,6 +642,7 @@ func snap(a: ActorState) -> void:
 	_one_shot_t = 0.0
 	_to_camera = 0.0
 	_deflect_t = 0.0
+	_low_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
 	traces.fresh(1.0 if traces.rain > 0.0 else 0.0)
@@ -1454,6 +1456,12 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.style_target = bearing
 	rig.style.hands_own = _cur == _guard_clip and _guard_clip != "guard"
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
+	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD:
+		_low_t = LowStep.HOLD
+	else:
+		_low_t -= dt
+	rig.element = a.element
+	rig.low_target = 1.0 if _low_t > 0.0 and _pose == "" and _one_shot_t <= 0.0 else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))
 	tired = maxf(tired, (1.0 - smoothstep(10.0, 40.0, a.health)) * 0.8)
