@@ -684,7 +684,7 @@ func _rebuild_level() -> void:
 func _rebuild_overview() -> void:
 	_clear(_overview_box)
 	_overview.merge({"attacks": _practice_items.filter(func(it: Dictionary) -> bool: return it.get("kind", "") == "answers"), "columns": _columns()}, true)
-	var page := OverviewPage.new(_overview, _u)
+	var page := OverviewPage.new(_overview, _u, _narrow)
 	page.answers_picked.connect(_on_practice_chosen)
 	page.restart_pressed.connect(_on_restart.bind(reset_requested))
 	page.restart_round_pressed.connect(_on_restart.bind(restart_round_requested))
