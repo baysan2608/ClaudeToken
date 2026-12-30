@@ -54,7 +54,7 @@ The first device session decides most of what comes next: follow the checklist i
 
 **Under way:** the realism round (`docs/research/realism_review.md`, briefs in `docs/research/realism/`; people and horizon are still open) and the
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): water, fire, ground and rules are being built, each on the branch
-the table names; `body` and `answer` start once those four are merged. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
+the table names; `body` has begun on top of the rules, `answer` starts once those four are merged. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
 History of decisions: `docs/TUNING_LOG.md`, `docs/REVIEW.md`.
