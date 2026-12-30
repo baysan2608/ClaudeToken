@@ -61,7 +61,7 @@ const GLIDE_BANK := deg_to_rad(18.0)
 const GLIDE_AT := 6.0                 # m/s2 to the side at which that is reached
 const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
-const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
+const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
 const HOP_V := 2.0
 const ROOTED_T := 0.26                # s
@@ -189,6 +189,7 @@ var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
 var _settling := false                # the action is recovering but its clip is done: back into the stance
 var _load_was := 0.0                  # kg he held last
+var _sim_vel := Vector3.ZERO          # after the last tick
 var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
 var _slab_y := 0.0                    # m he stands above the floor on the slab he rides
 var _low_t := 0.0                     # s he goes on stepping low (LowStep)
@@ -589,6 +590,7 @@ func push_state(a: ActorState) -> void:
 	_have_meas = true
 	_yaw_rate = wrapf(_curr_yaw - _prev_yaw, -PI, PI) / Sim.DT
 	_react_to_sim(a)
+	_sim_vel = a.vel
 
 
 ## The way he is drawn to face. The rules turn a runner who raises a guard, or stops, at once; his hips take TURN rad/s for it. (Not before a strike:
@@ -1315,7 +1317,7 @@ func _react_to_sim(a: ActorState) -> void:
 			cloth.blow(a.last_hit_dir, 0.8 * s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
-			if res == "hit" and (a.grounded or a.pos.y - a.ground_y < HOP and a.vel.y < HOP_V) and Vector2(a.vel.x, a.vel.z).length() >= ROOTED_FROM:
+			if res == "hit" and (a.grounded or a.pos.y - a.ground_y < HOP and a.vel.y < HOP_V) and Vector2(a.vel.x - _sim_vel.x, a.vel.z - _sim_vel.z).length() >= ROOTED_FROM:
 				_rooted_t = ROOTED_T
 		elif res == "block":
 			# The sim reports a broken guard as "block" too and has already refilled some balance.

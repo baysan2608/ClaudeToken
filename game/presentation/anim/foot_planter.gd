@@ -34,8 +34,8 @@ const CATCH_LIFT := Vector2(0.06, 0.10)  # m, for a short and for a long step
 const NEXT_FOOT := 0.6            # of a catching step done, and the other foot may go
 const LEAP_DRIFT := 0.30          # m a foot that landed from a leap may be off before it steps
 const DRAG_SPEED := 2.4           # m/s: braced feet slide (guard) instead of stepping above this
-const ROOTED_REACH := 0.16        # m ... and at most this far off the clip
-const ROOTED_DRIFT := 0.12        # m a foot hangs behind a body that is pushed away over it, before it is dragged along
+const ROOTED_REACH := 0.16        # m a foot hangs behind a body that is pushed away over it
+const DRAG_MAX := 0.15            # m it is dragged before he steps
 const REACH_BACK := 0.42          # m, a foot left behind this far goes, whatever the other one does
 const REACH_OUT := 0.50           # m from under the hips a catching foot is set down at most
 const REACH_DOWN := 0.42          # m, deeper ground is a ledge drop, not a step
@@ -105,11 +105,11 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 	var raw_v := sqrt(dx * dx + dz * dz) / maxf(dt, 1e-4)
 	_prev_raw = raw
 	var down := h < (CONTACT_OUT if mode == M.LOCKED else CONTACT_IN)
-	if not rooted:
+	if not rooted or mode == M.STEP:
 		_hang = 0.0
 	if rooted:
 		down = true
-		if mode != M.LOCKED:
+		if mode == M.FREE:
 			_plant(Vector3(pos.x, 0.0, pos.z), heading + yaw)
 	elif gait:
 		# Swing feet pass low over the ground: they also have to stop relative to it to count.
@@ -133,7 +133,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 				mode = M.FREE
 		M.STEP:
 			_u += dt / _t
-			if h > CONTACT_OUT * 1.6:
+			if h > CONTACT_OUT * 1.6 and not rooted:
 				mode = M.FREE           # the clip lifts this foot itself: hand over mid-step
 	if mode == M.LOCKED:
 		if pivot:
@@ -143,16 +143,14 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		yaw = wrapf(_lock_head - heading, -PI, PI)
 		var d := (_off - run_out).length() if catch else _off.length()
 		if rooted:
-			# The floor holds it until the body is that far on, then it comes along: as wide as he stood, whatever the clip does with it.
-			var on := vel * dt
-			on.y = 0.0
-			_hang += on.length()
-			if _hang > ROOTED_DRIFT:
-				_lock += on
-			_off = _lock - raw
-			_off.y = 0.0
-			_off = _off.limit_length(ROOTED_REACH)
-			_lock = Vector3(raw.x + _off.x, _lock.y, raw.z + _off.z)
+			# The floor holds it until the body is that far on. Then it is dragged along, not far, and he catches himself with one low step after the other.
+			if d > ROOTED_REACH:
+				_off *= ROOTED_REACH / d
+				_lock = raw + _off
+				_hang += d - ROOTED_REACH
+				if _hang > DRAG_MAX and not other_busy:
+					_begin_step(raw, d, spd, 1.0, true)
+					_arc = 0.02
 		elif gait:
 			if d > LOCK_DRIFT_GAIT + SKID_MAX:
 				_begin_step(raw, d, spd, 1.0, false)      # still parked in the old stance: catch up with a step
@@ -189,7 +187,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			_plant(raw + _off, heading + yaw)
 			_off = Vector3(_lock.x - raw.x, 0.0, _lock.z - raw.z)      # (it may stand ahead of where the clip has it)
 	pos = Vector3(raw.x + _off.x, 0.0, raw.z + _off.z)
-	planted = mode == M.LOCKED and _hang <= ROOTED_DRIFT       # dragged along it does not stand
+	planted = mode == M.LOCKED and _hang <= 0.0       # dragged along it does not stand
 	# Blends and tiptoe poses leave a sole a little above or below the floor: close the gap while it
 	# stands, and never let it sink in at any time.
 	press = maxf(lerpf(press, h if planted else 0.0, 1.0 - exp(-30.0 * dt)), -0.1)
