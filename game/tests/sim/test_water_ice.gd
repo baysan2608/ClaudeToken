@@ -525,3 +525,22 @@ func test_small_residue_of_a_boiled_puddle_is_not_lost() -> void:
 	near(h.w.water_mass(), base, 1e-6, "no water vanished (residue %.4f kg)" % (puddle.mass if puddle.alive else 0.0))
 	h.step(240)
 	near(h.w.water_mass(), base, 1e-6, "still conserved after the steam dissipates")
+
+
+## Water in the hands goes round once in 1.6 s: side to side, and a quarter of it later up and down, from the first moment of the hold.
+func test_held_water_sways_in_one_rhythm() -> void:
+	var h := SimHarness.new(3)
+	var a := h.actor("A", Vector3(4, 0, 0), 0, {}, Sim.Element.WATER)
+	h.step(2)
+	h.press(a, "tech")
+	h.until(func() -> bool: return h.w.held(a) != null, 60)
+	var side := a.forward().cross(Vector3.UP)
+	for k in 200:
+		h.step()
+		var t := a.action.t
+		var off: Vector3 = h.w.held(a).hold_point - a.pos - a.forward() * 0.8 - Vector3(0, 1.3, 0)
+		var want := Vector2(0.25 * sin(TAU * t / 1.6), -0.10 * cos(TAU * t / 1.6))
+		if Vector2(off.dot(side), off.y).distance_to(want) > 1e-3:
+			check(false, "at %.2f s: %s, not %s" % [t, Vector2(off.dot(side), off.y), want])
+			return
+	check(true, "two rounds")

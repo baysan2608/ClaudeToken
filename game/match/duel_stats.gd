@@ -25,6 +25,9 @@ var _hurt := {}           # actor id -> {dmg, from}: the chain running now
 var _busy := 0            # tick of the last thing worth watching
 var _matter := {}         # body id -> {by: last holder, steps: {}}
 var _gust := {}
+var _drew := {}           # actor id -> tick of its last draw from a fire of the court
+var _struck := {}         # body id -> tick at which another stone struck it on
+var _blown := {}          # body id -> tick at which a cyclone took it along: from there on it can be seen coming
 var _cue := {}            # actor id -> [tick, move id] of the last quick strike that was announced
 
 
@@ -54,6 +57,10 @@ func observe(evs: Array[Dictionary]) -> void:
 	for e in evs:
 		if e.type == "deflect" and e.get("verb", "") == "gust":
 			_gust[e.body] = now
+		elif e.type == "clash" and not e.both:
+			_struck[e.other] = now
+		elif e.type == "carried":
+			_blown[e.body] = now
 		elif e.type == "telegraph" and AiPlays.QUICK.has(e.move):
 			_cue[e.actor] = [now, AiPlays.QUICK[e.move]]
 	for id in _ids:
@@ -95,11 +102,16 @@ func _action(a: ActorState, now: int) -> void:
 		_add(out.secs[a.id], nm, Sim.DT)
 		if spent > 0.0:
 			_add(out.focus[a.id], nm, spent)
+		if inst.data.has("run") and not inst.heavy and inst.phase == ActionInst.P.ACTIVE and not o.get("ran", false):
+			_open[a.id]["ran"] = true
+			_add(out.hands[a.id], "run_strike", 1.0)
 
 
 static func _name(inst: ActionInst) -> String:
 	if inst.id == "fire_tech":
 		return "fire_" + String(inst.data.get("mode", "")).to_lower() if inst.data.get("mode", "") != "" else "fire_tech"
+	if inst.data.has("shove"):
+		return "shove"
 	return inst.id + ("_heavy" if inst.heavy else "")
 
 
@@ -128,6 +140,12 @@ func _bodies(now: int) -> void:
 		elif int(_gust.get(b.id, -9)) >= now - 1:
 			nm = "gust_return"
 			start = now
+		elif int(_struck.get(b.id, -9)) >= now:
+			nm = "struck_stone"
+			start = now
+		elif b.last_verb == "wind" and b.last_actor == a.id and _blown.has(b.id):
+			nm = "wind_stone"
+			start = _blown[b.id]
 		_src[b.attack_id] = {"by": a.id, "move": nm, "start": start}
 		var m: Dictionary = _matter.get_or_add(b.id, {"by": -1, "steps": {}})
 		if m.has("from") and int(m.from) != a.id and nm != "redirect" and nm != "gust_return":
@@ -153,6 +171,29 @@ func _event(e: Dictionary, now: int) -> void:
 				if e.type == "hit":
 					_add(out.landed[by], s.move, 1.0)
 			_add(out.taken[id], s.move, dmg)
+		"clash":
+			if _ids.has(id):
+				_add(out.hands[id], "clash", 1.0)
+				if e.both:
+					_busy = now
+		"ride":
+			_add(out.hands[id], "ride", 1.0)
+		"hearth_draw":
+			if now - int(_drew.get(id, -99)) > 30:
+				_add(out.hands[id], "hearth", 1.0)
+			_drew[id] = now
+			_busy = now
+		"hearth_out":
+			for a in _ids:            # whoever has water in the hands or just let it go
+				if _w.get_actor(a).element == Sim.Element.WATER and int(_drew.get(a, -99)) < now - 1:
+					_add(out.hands[a], "douse", 1.0)
+		"carried":
+			_add(out.hands[id], "laden", 1.0)
+		"spray":
+			_add(out.hands[id], "sprayed", 1.0)
+		"shove":
+			_add(out.hands[id], "shove", 1.0)
+			_busy = now
 		"slam":
 			if _ids.has(int(e.attacker)):
 				_add(out.dealt[e.attacker], "slam", float(e.damage))

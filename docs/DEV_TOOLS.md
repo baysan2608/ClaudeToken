@@ -110,6 +110,13 @@ iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
 - The badge and the closed-panel readout can cover scenery. The rival was checked clear of them when locked on at
   normal distances; turning the camera by hand can still put something behind them.
 
+## Showcases
+
+`--autoplay=show_<name>[:seconds]` plays `game/actors/showcase_<name>.gd`: real inputs through `InputFrame`, in the real game. `earth`, `water`, `fire` and `air` show the
+elements; `ram` (16 s: the wall goes up and is sent, once after it has taken a stone, twice against the rival's own), `ride` (22 s: Earth, Water, Fire, Air) and `hearth`
+(24 s: heat out of the forge, a blaze with it, vented heat lights it again, a stream puts it out) one rule each. What the last three share is `showcase_base.gd`.
+`SHOW_TRACE=1` prints the events of the rule; `capture.sh show_ram:16 <dir>` films it.
+
 ## Stills of a real duel
 
 `game/dev/duel_stills.gd` plays any scenario with the scripted player and draws only the moments you ask for (seconds after the

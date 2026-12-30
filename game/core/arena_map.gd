@@ -20,6 +20,8 @@ var id := "lab"
 ## pool stays one body of water with one outline, so shapes such as two basins joined by a channel
 ## are the outline minus these.
 var dry: Array[Rect2] = []
+## What burns here (Hearth): {id: place in this list, heat: HU, mouths: where the flames stand (the court's own marks)}.
+var fires: Array[Dictionary] = []
 
 # The corners of `solids` again, side by side: these queries run hundreds of times a tick.
 var _mn := PackedVector3Array()
@@ -58,6 +60,9 @@ static func make_lab() -> ArenaMap:
 	# Pillars (camera collision / cover)
 	a.add_box(Vector3(12.5, 0, -13.5), Vector3(13.5, 3.2, -12.5), "pillar", "stone", "pillar_ne")
 	a.add_box(Vector3(-13.5, 0, 12.5), Vector3(-12.5, 3.2, 13.5), "pillar", "stone", "pillar_sw")
+	# The bowls on the two pillars.
+	a.add_fire([Vector3(13.0, 3.64, -13.0)])
+	a.add_fire([Vector3(-13.0, 3.64, 13.0)])
 	return a
 
 
@@ -99,6 +104,9 @@ static func make_cistern() -> ArenaMap:
 			var c := Vector3(15.6 * sx, 0, 7.4 * sz)
 			a.add_box(c + Vector3(-0.4, 0.0, -0.5), c + Vector3(0.4, 3.5, 0.5), "pillar", "stone",
 				"wall_pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
+	# Four of them carry a bowl; the two that burn hot enough to be used stand on each fighter's right.
+	a.add_fire([Vector3(-15.6, 3.94, -7.4)])
+	a.add_fire([Vector3(15.6, 3.94, 7.4)])
 	# Offset cover: one wall on each fighter's right.
 	a.add_box(Vector3(3.6, 0, 7.6), Vector3(6.4, 1.7, 8.1), "wall", "stone", "cover_se")
 	a.add_box(Vector3(-6.4, 0, -8.1), Vector3(-3.6, 1.7, -7.6), "wall", "stone", "cover_nw")
@@ -146,6 +154,13 @@ static func make_kiln() -> ArenaMap:
 		# Pallets of bricks ready for the next firing: one step up.
 		a._add_mirrored(Vector3(9.4, 0, 9.6), Vector3(12.0, 0.35, 12.0), sz, "ledge", "pallet_" + side)
 	a.dry = [Rect2(-7.6, -5.4, 15.2, 10.8)]
+	# The four kilns in the end walls, the chamber kiln (its mouths at each end go together), and the forge.
+	for sz: float in [-1.0, 1.0]:
+		a.add_fire([Vector3(-8.0, 0.9, 16.06 * sz)])
+		a.add_fire([Vector3(8.0, 0.9, 16.06 * sz)])
+		a.add_fire([Vector3(-12.53, 0.57, 3.65 * sz), Vector3(-12.53, 0.57, 1.82 * sz)])
+	a.add_fire([Vector3(-12.53, 0.57, 0.0)])
+	a.add_fire([Vector3(13.33, 0.9, 0.0), Vector3(13.33, 0.57, -1.65), Vector3(13.33, 0.57, 1.65)])
 	return a
 
 
@@ -158,6 +173,10 @@ func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String
 	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm})
 	_mn.append(mn)
 	_mx.append(mx)
+
+
+func add_fire(mouths: Array[Vector3]) -> void:
+	fires.append({"id": fires.size(), "mouths": mouths, "pos": mouths[0], "heat": Hearth.HEAT})
 
 
 func in_pool(x: float, z: float) -> bool:

@@ -8,6 +8,8 @@ const ICE_GATHER := 1.6         # m round a piece of ice within which its fragme
 const ICE_FULL := 4.0           # ... up to a whole lance (kg)
 const ICE_SEEK := 0.6           # s of reaching for ice that somebody stronger holds: then the hands go for water
 const ICE_LIFT := 0.12          # s in the hands before it can fly
+const SWAY_TIME := 1.6          # s of one round of the water in the hands ...
+const SWAY := Vector2(0.25, 0.10)      # ... m to the side and up
 const TAP_DRAW := 0.25          # s: a tapped technique still draws this long: a splash, not a drop
 
 
@@ -80,9 +82,10 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 			_draw(w, a, inst, it)
 			b = w.held(a)
 			if b != null:
-				var sway := sin(inst.total * 5.0) * 0.25
+				# It sways in one round, side to side and a quarter of it later up and down, from the first moment of the hold: hands can go along.
+				var turn := inst.t * TAU / SWAY_TIME
 				var side := a.forward().cross(Vector3.UP)
-				b.hold_point = a.pos + Vector3(0, 1.3 + 0.15 * sin(inst.total * 3.0), 0) + a.forward() * 0.8 + side * sway
+				b.hold_point = a.pos + Vector3(0, 1.3 + SWAY.y * sin(turn - PI * 0.5), 0) + a.forward() * 0.8 + side * SWAY.x * sin(turn)
 				if not it.tech_held and (inst.t >= TAP_DRAW or b.mass >= 4.0):
 					w.set_phase(a, inst, ActionInst.P.ACTIVE)
 					_stream(w, a, inst)
@@ -153,25 +156,31 @@ static func _hold_ice(w: CombatWorld, a: ActorState, inst: ActionInst, it: Actor
 	w.emit("launch", {"actor": a.id, "body": b.id, "speed": spd, "kind": "ice"})
 
 
+static func _draw_rate(a: ActorState) -> float:
+	return float(Moves.DEFS.water_tech.draw_rate) * Sim.DT * (2.0 if a.boons.has("strong_draw") else 1.0)
+
+
+## Where drawn water comes from: the pool if it is near, a puddle in the aim cone, then the waterskin (body -1). {body, at, ok}
+static func source(w: CombatWorld, a: ActorState, dir: Vector3) -> Dictionary:
+	var reach := float(Moves.DEFS.water_tech.reach)
+	var pn := w.arena.nearest_water(a.pos)
+	if Vector2(pn.x - a.pos.x, pn.z - a.pos.z).length() < reach and w.pool.mass > _draw_rate(a):
+		return {"body": w.pool.id, "at": pn, "ok": true}
+	var pd := w.find_body(a, dir, reach, 70.0, _water_filter)
+	if pd != null:
+		return {"body": pd.id, "at": pd.pos, "ok": true}
+	return {"body": -1, "at": a.chest(), "ok": a.water_carried >= 1.0}
+
+
 static func _draw(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 	var b := w.held(a)
 	var maxm := float(inst.def.max_draw)
 	if b != null and b.mass >= maxm - 0.01:
 		return
-	var rate := float(inst.def.draw_rate) * Sim.DT * (2.0 if a.boons.has("strong_draw") else 1.0)
-	var reach := float(inst.def.reach)
-	# Source priority: pool (if near), puddle in the aim cone, then the waterskin.
-	var src: MatBody = null
-	var src_point := Vector3.ZERO
-	var pn := w.arena.nearest_water(a.pos)
-	if Vector2(pn.x - a.pos.x, pn.z - a.pos.z).length() < reach and w.pool.mass > rate:
-		src = w.pool
-		src_point = pn
-	else:
-		var pd := w.find_body(a, w.aim_dir(a, it), reach, 70.0, _water_filter)
-		if pd != null:
-			src = pd
-			src_point = pd.pos
+	var rate := _draw_rate(a)
+	var from := source(w, a, w.aim_dir(a, it))
+	var src := w.get_body(int(from.body))
+	var src_point: Vector3 = from.at
 	if src != null:
 		var room := maxm - (b.mass if b != null else 0.0)
 		var take := minf(minf(rate, src.mass), room)
@@ -211,6 +220,11 @@ static func _stream(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	if b == null:
 		return
 	var target := ActEarth._throw_target(w, a, inst)
+	if inst.data.get("aim_active", false):
+		# Pointed at a fire: into its mouth.
+		var fire := Hearth.pick(w, a, inst.data.aim, true)
+		if not fire.is_empty() and rad_to_deg((inst.data.aim as Vector3).angle_to(Vector3(fire.at.x - a.pos.x, 0, fire.at.z - a.pos.z))) <= Hearth.SURE:
+			target = fire.at
 	var v := ActEarth.launch_vel(b.pos, target, float(inst.def.speed))
 	var s := clampf(b.mass / 8.0, 0.5, 1.5)
 	b.form = Sim.Form.STREAM
@@ -227,6 +241,7 @@ static func _lash(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			"balance": d.balance, "knock": dir * float(d.knock), "kind": "water", "from": a.chest()})
 		if res != "dup" and res != "evaded":
 			t.wetness = 1.0
+	Hearth.lash(w, a, dir, float(d.range), float(d.arc) * 0.5)
 	# The lash also knocks light incoming stones aside.
 	for b in w.bodies:
 		if b.alive and b.is_projectile() and b.attack_owner != a.id and b.mass <= 25.0:

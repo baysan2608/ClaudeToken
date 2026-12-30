@@ -35,6 +35,9 @@ func press(a: ActorState, what: String) -> void:
 			i.tech_held = true
 		"evade":
 			i.evade_pressed = true
+		"ride":                      # EVADE kept down, until release("ride")
+			i.evade_pressed = true
+			i.evade_held = true
 
 
 func release(a: ActorState, what: String) -> void:
@@ -48,6 +51,8 @@ func release(a: ActorState, what: String) -> void:
 		"tech":
 			i.tech_held = false
 			i.tech_released = true
+		"ride":
+			i.evade_held = false
 
 
 func cancel_tech(a: ActorState) -> void:
