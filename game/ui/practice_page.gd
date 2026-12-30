@@ -16,7 +16,8 @@ const GROUP_NOTES := {"Trials": "A medal and a technique each", Answers.TITLE: "
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
 const CONTINUE_RUN := "Continue the run"
-const CONTINUE_DAY := "Continue the run of the day"
+const CONTINUE_DAY := "Continue the day's run"
+const CONTINUE_OLD_DAY := "Run of an earlier day"
 const VARIED_NOTE := "All five on one life, every run different."
 const DAY_NOTE := "The same for everybody, new tomorrow."
 const DAY_BEST := " Today's best: %d points."
@@ -263,22 +264,27 @@ func _fit_rivals(h: HBoxContainer) -> void:
 
 
 ## The five of them in one go: a card as wide as the row of faces above it. A run that was left goes on from this card, and
-## a small button beside it starts another. Once the runs differ (Gauntlet.varied) the run of the day has a card of its own.
+## a small button beside it starts another. Once Gauntlet.day_open the run of the day has a card of its own, which works the same way: both can wait at once.
 func _gauntlet(it: Dictionary) -> Control:
 	var today: Dictionary = it.get("today", {})
-	var first := _run_row(it)
+	var first := _run_row(_run_card(it), it.get("run", {}), "New run", func() -> String: return Gauntlet.ID)
 	if today.is_empty():
 		return first
-	var both := MenuWidgets.grid(1 if _small or not (it.get("run", {}) as Dictionary).is_empty() else 2, [first, _day_card(today)], _u)
+	# The date is read when the button is pressed: the page may have been open since before midnight.
+	var begin := func() -> String: return Gauntlet.day_id(Gauntlet.today())
+	var waits: Dictionary = today.run
+	var second := _run_row(_day_card(today, begin), waits, "Again" if int(waits.get("day", 0)) == int(today.day) else "Today's", begin)
+	var both := MenuWidgets.grid(1 if _small or not (it.get("run", {}) as Dictionary).is_empty() or not waits.is_empty() else 2, [first, second], _u)
 	both.name = "Runs"
 	return both
 
 
-func _day_card(d: Dictionary) -> MenuWidgets.Card:
+func _day_card(d: Dictionary, begin: Callable) -> MenuWidgets.Card:
 	var u := _u
+	var on: Dictionary = d.run
 	var card := MenuWidgets.Card.new(0.9 * u)
 	card.name = "RunOfTheDay"
-	card.pressed.connect(func() -> void: chosen.emit(d.id))
+	card.pressed.connect(func() -> void: chosen.emit(on.get("id", begin.call())))
 	var h := MenuWidgets.hbox(1.4 * u)
 	card.content.add_child(h)
 	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.FLAG, UiStyle.BRONZE_HI, 4.4 * u))
@@ -286,25 +292,28 @@ func _day_card(d: Dictionary) -> MenuWidgets.Card:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
-	v.add_child(MenuWidgets.heading(UiText.DAY_RUN, UiStyle.T_LABEL, u, UiStyle.INK, 1))
-	v.add_child(MenuWidgets.body(DAY_NOTE + (DAY_BEST % d.best if int(d.best) > 0 else ""), u, UiStyle.INK_DIM))
+	v.add_child(MenuWidgets.heading(UiText.DAY_RUN if on.is_empty() else (CONTINUE_DAY if int(on.day) == int(d.day) else CONTINUE_OLD_DAY), UiStyle.T_LABEL, u, UiStyle.INK, 1))
+	v.add_child(MenuWidgets.body(DAY_NOTE + (DAY_BEST % d.best if int(d.best) > 0 else "") if on.is_empty() else _where(on), u, UiStyle.INK_DIM))
 	return card
 
 
-func _run_row(it: Dictionary) -> Control:
-	var card := _run_card(it)
-	var on: Dictionary = it.get("run", {})
+static func _where(on: Dictionary) -> String:
+	return RUN_NOTE % [on.fight, Gauntlet.fight_count(), on.level, on.health, on.boons, "" if int(on.boons) == 1 else "s"]
+
+
+## The card of a run, and beside one that waits the button that begins another: `id` tells which.
+func _run_row(card: MenuWidgets.Card, on: Dictionary, word: String, id: Callable) -> Control:
 	if on.is_empty():
 		return card
 	var h := MenuWidgets.hbox(0.8 * _u)
-	h.name = "Run"
+	h.name = "Run" if word == "New run" else "DayRun"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(card)
-	var b := MenuWidgets.button("New run", -1, _u, &"SegmentButton")
-	b.name = "NewRun"
+	var b := MenuWidgets.button(word, -1, _u, &"SegmentButton")
+	b.name = "NewRun" if word == "New run" else "NewDayRun"
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
-	b.pressed.connect(func() -> void: chosen.emit(Gauntlet.ID))
+	b.pressed.connect(func() -> void: chosen.emit(id.call()))
 	h.add_child(b)
 	return h
 
@@ -323,9 +332,9 @@ func _run_card(it: Dictionary) -> MenuWidgets.Card:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
-	v.add_child(MenuWidgets.heading(it.title if on.is_empty() else (CONTINUE_DAY if int(on.get("day", 0)) > 0 else CONTINUE_RUN), UiStyle.T_LABEL, u, UiStyle.INK_DIM if it.locked else UiStyle.INK, 1))
+	v.add_child(MenuWidgets.heading(it.title if on.is_empty() else CONTINUE_RUN, UiStyle.T_LABEL, u, UiStyle.INK_DIM if it.locked else UiStyle.INK, 1))
 	if not on.is_empty():
-		v.add_child(MenuWidgets.body(RUN_NOTE % [on.fight, Gauntlet.fight_count(), on.level, on.health, on.boons, "" if int(on.boons) == 1 else "s"], u, UiStyle.INK_DIM))
+		v.add_child(MenuWidgets.body(_where(on), u, UiStyle.INK_DIM))
 	else:
 		var note := VARIED_NOTE if it.get("varied", false) else GAUNTLET_NOTE
 		v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (note if int(it.best) == 0 else "%s Best: %d points." % [note, it.best]), u, UiStyle.INK_DIM))

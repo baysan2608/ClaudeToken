@@ -16,7 +16,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answersdone,pauseanswers,answerspage,runs,runson,dayrun,boon,runend"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answerfly,answersdone,pauseanswers,answerspage,runs,runson,dayrun,boon,runend,dayend"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -183,8 +183,8 @@ func _settled() -> void:
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
 	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
-	"answers": "answers@stone", "answershalf": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
-	"dayrun": "gauntlet@1-1-s25", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-d20261230"}
+	"answers": "answers@stone", "answershalf": "answers@ice", "answerfly": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
+	"dayrun": "gauntlet@1-1-d20261230", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-s25", "dayend": "gauntlet@4-1-d20261230"}
 
 
 func _shot(shot: String) -> void:
@@ -235,7 +235,7 @@ func _shot(shot: String) -> void:
 		"motion":
 			await _motion(sp)
 			return
-		"dayrun", "boon", "runend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answersdone":
+		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
 			await _stage(shot)
 		_:
 			_calm()
@@ -291,6 +291,13 @@ func _shot(shot: String) -> void:
 						kept.health = 63.0
 						kept.boons.assign(["rolling_wall", "deep_skin"])
 						game.progress.run = kept.to_dict()
+						var of_today := Gauntlet.create(1, 1, 0, Gauntlet.today())
+						of_today.fight = 1
+						of_today.beaten = 2
+						of_today.health = 41.0
+						of_today.boons.assign(["long_ride"])
+						of_today.offer.assign(["quarry", "deep_skin", "slow_coals"])
+						game.progress.run_aside = of_today.to_dict()
 					sp.set_practice_items(Scenarios.practice_items(game.progress))
 					sp._on_nav(SettingsPanel.Page.PRACTICE)
 					await _frames(12)
@@ -345,10 +352,10 @@ func _stage(shot: String) -> void:
 	match shot:
 		"dayrun":
 			await _until(func() -> bool: return a.duel.t > 1.3)
-		"boon", "runend":
+		"boon", "runend", "dayend":
 			a.duel.skip_intro()
 			await _until(func() -> bool: return a.duel.fighting())
-			if shot == "runend":
+			if shot != "boon":
 				a.gauntlet.beaten = 4
 				a.gauntlet.marks = 290.0
 				a.gauntlet.points = 262.0
@@ -420,7 +427,9 @@ func _stage(shot: String) -> void:
 			await _until(func() -> bool: return a.trial_wait_s - a.trial_wait > 0.7)
 		"go":
 			await _until(func() -> bool: return a.trial_wait < 0.4)
-		"answers", "answershalf":
+		"answers", "answershalf", "answerfly":
+			if shot == "answerfly":            # an attack on its way, and the card helps with it
+				_found(5)
 			await _until(func() -> bool: return a.answers.partner.loosed and a.answers.partner._since > 9)
 			if shot == "answershalf":            # between two throws, when the card is open on a phone too
 				_found(5)

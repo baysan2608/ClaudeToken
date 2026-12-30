@@ -6,7 +6,7 @@ extends VBoxContainer
 signal restart_pressed
 signal restart_round_pressed
 signal skip_pressed
-signal answers_picked(id: String)
+signal answers_picked(id: String)     # or whatever else begins from here by its id
 
 var state := {}
 var _u := 8.0
@@ -76,7 +76,7 @@ func _match(m: Dictionary) -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	var over: bool = m.phase == "result"
-	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else "Fight %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
+	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else ("Run of the day, fight" if int(m.gauntlet.day) > 0 else "Fight") + " %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
 	v.add_child(Score.new(m, u))
 	v.add_child(MenuWidgets.body(m.rival_tell, u))
 	add_child(h)
@@ -85,7 +85,17 @@ func _match(m: Dictionary) -> void:
 			add_child(MenuWidgets.body("You carry: " + ", ".join((m.gauntlet.boons as Array).map(func(q: String) -> String: return Gauntlet.BOONS[q].name)), u, UiStyle.INK_DIM))
 		if int(m.gauntlet.fight) > 0 or not (m.gauntlet.offer as Array).is_empty():
 			add_child(MenuWidgets.body("Leave, and the run waits for you at fight %d." % (int(m.gauntlet.fight) + (1 if m.gauntlet.offer.is_empty() else 2)), u, UiStyle.INK_DIM))
-		_buttons([["New run", "restart_pressed"]])
+		if int(m.gauntlet.day) == 0:
+			_buttons([["New run", "restart_pressed"]])
+			return
+		# Again from the first fight of the day; the player's own run, should one wait, is none of its business.
+		var b := MenuWidgets.button("Start the day's run over", UiStyle.Glyph.RESET, u, &"SegmentButton")
+		b.name = "DayAgain"
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void: answers_picked.emit(Gauntlet.day_id(Gauntlet.today())))
+		add_child(b)
 		return
 	_buttons([["Restart match", "restart_pressed"]] if over or int(m.round) == 1 else [["Restart round", "restart_round_pressed"], ["Restart match", "restart_pressed"]])
 	var marks: Array = m.get("marks", [])

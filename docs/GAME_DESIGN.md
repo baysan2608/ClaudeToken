@@ -119,6 +119,8 @@ Nothing has to be read or pressed first: the first throw comes about a second af
 - `Answers.ATTACKS`: who throws (element), from how far, with which buttons, and the answers with the element whose way the hint tells. `Partner` presses the buttons, `Judge` decides
   from `Blows` and the raw events what was done, `Room` keeps the places. 71 answers in all. An answer that did not work is none: stepping aside counts when the throw has missed.
 - Three throws without a new answer: the card gives one away in one short line, and leaves it there until it (or another one) is found.
+- On a phone the whole list would lie over the player. There the card is a short form of it between two throws (how many, the newest answer, the hint), and one line of stamps with the hint under it
+  while a throw is on its way; the list itself is on the pause page, a tap away.
 - The last place filled: "Every answer found", and the next attack with a free place begins by itself after 3.2 s, or with a tap. An attack that is complete has its stamp in Practice.
 - A tap on the card, or Pause, brings up the ten attacks. Ids: `answers` (goes on where a place is free), `answers@ice`. Saved as `[path] answers` ("ice.back").
 - `lesson_info` while the room is open: `places` ([{id, name, done, fresh, t}], t: seconds since it was last given), `count`, `goal`, `hint`, `element`; `done` and `next_id` as in a lesson.
@@ -142,15 +144,15 @@ Six new sets of clothes come from marks: any three of a rival's six (both meetin
 
 | Set | Opened by three marks of | Worn |
 | --- | --- | --- |
-| Quarry | Mason | sash tied short, wraps like the sash |
+| Quarry | Mason | sash tied short, arm wraps like the sash |
 | Heather | Tide | sash tied short |
-| Barley | Ember | wraps like the sash |
-| Dawn | Vane | shoulder cloth |
-| Nightfall | Warden | shoulder cloth, wraps like the sash |
-| Moss | anybody (20) | all three |
+| Barley | Ember | arm wraps like the sash |
+| Dawn | Vane | shoulder cloth, trousers and shoes of the same cloth |
+| Nightfall | Warden | shoulder cloth, arm wraps like the sash |
+| Moss | anybody (20) | shoulder cloth, sash tied short, arm wraps like the sash |
 
-`game/ui/look_cut.gd` (`LookCut`) makes them from the clothes in the model: it leaves out the ends of the sash, gives the wraps the tint of the sash (so they show the element in hand), or puts the Warden's shoulder
-cloth over the jacket. One mesh per cut, made once (13 to 28 ms on the test machine, under the cover between courts or on the result card), with the surfaces and materials the player had: no more draws. Bare forearms are
+`game/ui/look_cut.gd` (`LookCut`) makes them from the clothes in the model: it leaves out the ends of the sash, gives the forearms the tint of the sash (so they show the element in hand), dyes the trousers in the colour of the wraps, or puts the
+Warden's shoulder cloth over the jacket. Every set shows both colours of its swatch somewhere: the shins always keep the colour of the wraps. One mesh per cut, made once (13 to 28 ms on the test machine, under the cover between courts or on the result card), with the surfaces and materials the player had: no more draws. Bare forearms are
 not among them: the body has no skin under the wraps.
 
 When something was opened (medal, marks, Gauntlet), the winner stands beside the result card in it as the medal lands, and the card has "New to wear" with "Wear it". Unasked, it is off again in the next court. A trial that gave
@@ -167,14 +169,15 @@ a technique has "Try it": Draw heat and Return current lead to the Answers (once
 - Points: the duel's own score of every fight won, times 0.75 on Relaxed, 1 on Standard, 1.25 on Expert and in between on the steps. The best run is saved (`[path] best_score`).
   All five beaten: a medal by the plain scores' average, same limits as a duel, silver at most on Relaxed.
 - **A run survives the app being closed.** After every fight and every boon the save holds it (`Progression.run`, `[path] run`): health, boons, points, time, setting. Continue and
-  the Gauntlet's card take it up where it stood; "New run" gives it up. A fight that was broken off is fought again from its start.
+  the Gauntlet's card take it up where it stood; "New run" gives it up. An ordinary run and one of the day wait side by side (`run` is the one played last, `run_aside` the other). A fight that was broken off is fought again from its start.
 - A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there. A run
-  from a seed carries it: `gauntlet@2-1-s4711`, or `gauntlet@2-1-d20261230` for the run of that day.
+  from a seed carries it: `gauntlet@2-1-s4711` (`-f4711`: without second meetings), or `gauntlet@2-1-d20261230` for the run of that day.
 - **Runs that differ.** The first runs are always the same five in their order, each at home. After the first cleared run or the third that was started (`Gauntlet.varied`,
   `[path] runs`) a new run comes from a seed (`Gauntlet.plan`): the order of the first four, Warden always last; each in their own court or in the Lab court or the Cistern
-  under dusk or storm, never twice running in the same one; on Standard and Expert two of the five as in their second meeting; and the boons on offer.
-- **Run of the day**: a card of its own below the Gauntlet's from then on. Its seed is made from the date of the device and nothing else (no server), so everybody has the same
-  run; it can be tried again all day, its best counts for that day only (`[path] day_best`) and for the overall best too.
+  under dusk or storm, never twice running in the same one; on Standard and Expert, once Warden has been beaten on the Path (`Gauntlet.seconds_open`), two of the five as in their second meeting;
+  and the boons on offer. A second meeting stands 0.2 of a level lower on the ladder than a first one would (`SECOND_EASE`); its points do not.
+- **Run of the day**: a card of its own below the Gauntlet's, once the runs differ and Warden has been beaten (it has second meetings, the same for everybody). Its seed is made from the date of the device and nothing else (no server), so everybody has the same
+  run; it can be tried again all day ("Again today" is the large button on its result, the player's own run the one beside it), its best counts for that day only (`[path] day_best`) and for the overall best too.
 - **Five more boons** come into the draw with the seeds (`Gauntlet.OPENING`). They change no number; `game/match/boon_hand.gd` starts something the rules do anyway:
 
   | Boon | What it opens |
@@ -185,7 +188,7 @@ a technique has "Try it": Draw heat and Return current lead to the Answers (once
   | Parting Gust (air) | an Air guard that is let go ends in the light push, for the push's Focus |
   | Long Ride (air) | a ride lasts twice as long and tires half as much |
 - `match_info.gauntlet`: `fight, fights, beaten, over, cleared, setting, offer, boons, health, mended, next_rival, points, score, medal, time, damage_taken,
-  perfects, best, day, best_today`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
+  perfects, best, day, best_today, own_waits`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
   `GameActivity.take_boon(game, id)`. The boons are focusable buttons: touch, keyboard and gamepad choose the same way.
 
 ## Training path

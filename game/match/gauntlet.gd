@@ -9,7 +9,8 @@ extends RefCounted
 ##
 ## The first runs are always the same: the rivals in their order, each in their own court. After the first one that was cleared, or the third that was started
 ## (varied()), every new run comes from a seed (plan()): who of the first four comes when, in which court and light, and two of the five as they are in their
-## second meeting. "gauntlet@2-1-s4711" is a fight of run 4711; "gauntlet@0-d20261230" begins the run of that day, which is the same for everybody.
+## second meeting, once Warden has been beaten (seconds_open()). "gauntlet@2-1-s4711" is a fight of run 4711, "gauntlet@2-1-f4711" the same without second
+## meetings; "gauntlet@0-d20261230" begins the run of that day, which is the same for everybody and therefore opens with the second meetings.
 
 const ID := "gauntlet"
 const TITLE := "The Gauntlet"
@@ -24,6 +25,8 @@ const WORTH := Vector2(0.75, 0.25)          # what a fight counts: this much on 
 
 const VARIED_AFTER := 3                      # runs started, if none was cleared before
 const SECOND_TIMES := 2                     # of the five, on Standard and Expert
+const SECONDS_WITH := "duel_warden"          # beaten once: from then on the Path has the second meetings, and so has the Gauntlet
+const SECOND_EASE := 0.2                    # so many steps of LADDER lower than somebody met for the first time would stand there
 const SEEDS := 1000000
 ## Courts and lights beside the one of a rival's own duel. All of them are courts of the Path as they are.
 const COURTS := [["lab", "dusk"], ["lab", "storm"], ["cistern", "dusk"], ["cistern", "storm"]]
@@ -62,14 +65,16 @@ var beaten := 0
 var over := false
 var seed_no := 0                            # what the run comes from, 0: the one that is always the same
 var day := 0                                # 20261230: the run of that day, 0 for none
+var firsts := false                         # from a seed, but nobody as in their second meeting
 var rng := RandomNumberGenerator.new()
 
 
-static func create(level: int, seed_value: int, run_seed: int = 0, of_day: int = 0) -> Gauntlet:
+static func create(level: int, seed_value: int, run_seed: int = 0, of_day: int = 0, only_firsts: bool = false) -> Gauntlet:
 	var r := Gauntlet.new()
 	r.setting = clampi(level, 0, 2)
 	r.seed_no = day_seed(of_day) if of_day > 0 else run_seed
 	r.day = of_day
+	r.firsts = only_firsts and of_day <= 0 and run_seed > 0
 	r.rng.seed = seed_value if r.seed_no == 0 else r.seed_no      # the boons on offer belong to the seed too
 	return r
 
@@ -77,6 +82,16 @@ static func create(level: int, seed_value: int, run_seed: int = 0, of_day: int =
 ## The runs differ from now on.
 static func varied(progress: Progression) -> bool:
 	return progress.medal(ID) > 0 or progress.runs >= VARIED_AFTER
+
+
+## Nobody meets a rival's second self here before the Path has them.
+static func seconds_open(progress: Progression) -> bool:
+	return progress.lab_mode or progress.items.has(SECONDS_WITH)
+
+
+## The run of the day has a card of its own from now on.
+static func day_open(progress: Progression) -> bool:
+	return varied(progress) and seconds_open(progress)
 
 
 ## Today as the player's calendar has it: 20261230.
@@ -99,8 +114,8 @@ static func a_seed() -> int:
 
 
 ## The five fights of a run: [{rival, arena, theme}], arena "" for the court of the rival's own duel. Depends on nothing but the seed and whether there are
-## second meetings (not on Relaxed).
-static func plan(run_seed: int, run_setting: int) -> Array[Dictionary]:
+## second meetings (not on Relaxed, not with `only_firsts`).
+static func plan(run_seed: int, run_setting: int, only_firsts: bool = false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var who: Array = Rivals.ORDER.duplicate()
 	if run_seed <= 0:
@@ -121,7 +136,7 @@ static func plan(run_seed: int, run_setting: int) -> Array[Dictionary]:
 		again[dice.randi_range(0, who.size() - 1)] = true
 	var before := ["", ""]
 	for i in who.size():
-		var r: String = who[i] + ("_2" if again.has(i) and run_setting > 0 else "")
+		var r: String = who[i] + ("_2" if again.has(i) and run_setting > 0 and not only_firsts else "")
 		var own := _duel_of(r)
 		# As often in their own court as in each of the others, and never twice running in the same one under the same light.
 		var at: Array = [String(own.get("arena", "lab")), String(own.get("theme", "dusk"))]
@@ -161,19 +176,19 @@ static func parse(id: String) -> Array[int]:
 	return [clampi(int(tail.get_slice("-", 0)), 0, fight_count() - 1), clampi(int(tail.get_slice("-", 1)), 0, 2) if tail.contains("-") and tail.get_slice("-", 1).is_valid_int() else -1]
 
 
-## {seed, day} of a scenario id.
+## {seed, day, firsts} of a scenario id.
 static func parse_seed(id: String) -> Dictionary:
 	for part in id.get_slice("@", 1).split("-") if id.contains("@") else PackedStringArray():
 		var n := int(part.substr(1)) if part.substr(1).is_valid_int() else 0
 		if part.begins_with("d") and n > 0:
-			return {"seed": day_seed(n), "day": n}
-		if part.begins_with("s") and n > 0 and n < SEEDS:
-			return {"seed": n, "day": 0}
-	return {"seed": 0, "day": 0}
+			return {"seed": day_seed(n), "day": n, "firsts": false}
+		if part.left(1) in ["s", "f"] and n > 0 and n < SEEDS:
+			return {"seed": n, "day": 0, "firsts": part.begins_with("f")}
+	return {"seed": 0, "day": 0, "firsts": false}
 
 
 func fight_id() -> String:
-	return "%s@%d-%d" % [ID, fight, setting] + ("-d%d" % day if day > 0 else ("-s%d" % seed_no if seed_no > 0 else ""))
+	return "%s@%d-%d" % [ID, fight, setting] + ("-d%d" % day if day > 0 else ("-%s%d" % ["f" if firsts else "s", seed_no] if seed_no > 0 else ""))
 
 
 ## The scenario that takes this run up again. "gauntlet@2-1-boon": the third fight is won and a boon is still to be chosen.
@@ -192,6 +207,11 @@ static func step_of(fight_no: int, run_setting: int) -> float:
 	return LADDER[clampi(run_setting, 0, 2)][fight_no]
 
 
+## How hard the rival of the fight at hand is. The points of the fight go by its step on the ladder all the same.
+func met_at() -> float:
+	return maxf(0.0, step_of(fight, setting) - (SECOND_EASE if Rivals.is_second(plan(seed_no, setting, firsts)[fight].rival) else 0.0))
+
+
 ## What the cards call it, and what the court is built for: the setting of the run.
 static func level_of(_fight_no: int, run_setting: int) -> int:
 	return clampi(run_setting, 0, 2)
@@ -202,19 +222,19 @@ static func worth(fight_no: int, run_setting: int) -> float:
 
 
 ## The court of a fight: the rival's own duel, under this mode's name.
-## `new_seed`: what a new run (the plain id) comes from, 0 for one of the first kind.
-static func def(id: String, progress_setting: int = 1, new_seed: int = 0) -> Dictionary:
+## `new_seed`: what a new run (the plain id) comes from, 0 for one of the first kind; `only_firsts`: and whether without second meetings.
+static func def(id: String, progress_setting: int = 1, new_seed: int = 0, only_firsts: bool = false) -> Dictionary:
 	var at := parse(id)
 	var run_setting: int = at[1] if at[1] >= 0 else progress_setting
 	var from := parse_seed(id)
 	if id == ID and new_seed > 0:
-		from = {"seed": new_seed, "day": 0}
-	var p := plan(from.seed, run_setting)[at[0]]
+		from = {"seed": new_seed, "day": 0, "firsts": only_firsts}
+	var p := plan(from.seed, run_setting, from.firsts)[at[0]]
 	var out := TrainingPath.duel_def(_duel_of(p.rival), level_of(at[0], run_setting))
 	if p.arena != "":
 		# Somebody else's court: what lies about in their own stays there.
 		out.merge({"arena": p.arena, "theme": p.theme, "stones": [], "stones_c": Sim.AMBIENT_C}, true)
-	out.merge({"id": ID, "title": TITLE, "gauntlet": {"fight": at[0], "setting": run_setting, "seed": from.seed, "day": from.day}}, true)
+	out.merge({"id": ID, "title": TITLE, "gauntlet": {"fight": at[0], "setting": run_setting, "seed": from.seed, "day": from.day, "firsts": from.firsts}}, true)
 	return out
 
 
@@ -226,13 +246,13 @@ static func is_open(progress: Progression) -> bool:
 ## The fighter as the run has left them, and a match of one round.
 func enter(a: ActorState, m: DuelMatch) -> void:
 	a.health = health
-	a.met_at = step_of(fight, setting)
+	a.met_at = met_at()
 	for b in boons:
 		a.boons[b] = true
 	fit(a)
 	m.to_win = 1
 	m.start_health = health
-	m.title = "Fight %d of %d" % [fight + 1, fight_count()]
+	m.title = ("Run of the day, %d of %d" if day > 0 else "Fight %d of %d") % [fight + 1, fight_count()]
 	m.item_id = ID
 
 
@@ -310,6 +330,8 @@ func to_dict(slowed: bool = false) -> Dictionary:
 		"perfects": perfects, "seed": rng.seed, "state": rng.state, "slowed": slowed}
 	if seed_no > 0:
 		d.merge({"run": seed_no, "day": day})
+	if firsts:
+		d["firsts"] = true
 	for k: String in LOG:
 		d[k] = get(k)
 	return d
@@ -331,7 +353,7 @@ static func from_dict(d: Dictionary) -> Gauntlet:
 	for k: String in ["run", "day"]:                    # not in runs of the first kind, nor in old saves
 		if not d.get(k, 0) is int or int(d.get(k, 0)) < 0:
 			return null
-	var r := create(d.setting, 0, d.get("run", 0), d.get("day", 0))
+	var r := create(d.setting, 0, d.get("run", 0), d.get("day", 0), d.get("firsts", false) == true)
 	if r.seed_no != int(d.get("run", 0)) or r.seed_no >= SEEDS:
 		return null
 	for k: String in ["fight", "beaten", "perfects"]:
@@ -356,7 +378,7 @@ static func from_dict(d: Dictionary) -> Gauntlet:
 
 ## For the HUD (docs/GAME_DESIGN.md).
 func info() -> Dictionary:
-	var line_up := plan(seed_no, setting)
+	var line_up := plan(seed_no, setting, firsts)
 	return {"fight": fight, "fights": fight_count(), "beaten": beaten, "over": over, "cleared": beaten >= fight_count(), "setting": setting,
 		"offer": offer.duplicate(), "boons": boons.duplicate(), "health": health, "mended": minf(Sim.HEALTH_MAX, health + MEND),
 		"next_rival": line_up[fight + 1].rival if fight + 1 < fight_count() else "", "day": day, "best_today": false, "points": roundi(points), "score": score(),

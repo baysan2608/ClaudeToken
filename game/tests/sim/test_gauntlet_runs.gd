@@ -59,6 +59,71 @@ func test_a_seed_is_a_run() -> void:
 	check(seconds.size() == 10, "the second meeting may be any of the five")
 
 
+## Whoever has not beaten Warden yet meets nobody's second self, in no run and at no level, and hears nothing of the run of the day, which has them.
+func test_second_meetings_wait_for_the_path() -> void:
+	var pr := Progression.new()
+	pr.items[Gauntlet.OPENS_WITH] = true
+	pr.runs = 9
+	check(not Gauntlet.day_open(pr), "no run of the day yet")
+	for s in range(1, 60):
+		var at: Dictionary = Scenarios.build(Gauntlet.ID, pr, s).def.gauntlet
+		var g := Gauntlet.create(1, 7, at.seed, at.day, at.firsts)
+		check(at.seed > 0 and g.firsts and g.fight_id() == "gauntlet@0-1-f%d" % at.seed, "%d: the id says so (%s)" % [s, g.fight_id()])
+		for i in 5:
+			g.fight = i
+			var d := Gauntlet.def(g.fight_id())
+			check(not Rivals.is_second(d.duel.rival), "%d: %s" % [s, d.duel.rival])
+			check(d.duel.rival == Gauntlet.plan(at.seed, 1)[i].rival.trim_suffix("_2") and is_equal_approx(g.met_at(), Gauntlet.step_of(i, 1)), "%d: else it is the same run" % s)
+		g.fight = 2
+		g.beaten = 2
+		g.boons.assign(["quarry", "deep_skin"])
+		var back := Gauntlet.from_dict(g.to_dict())
+		check(back != null and back.firsts and back.door_id() == g.door_id() and back.info().next_rival == g.info().next_rival, "%d: and it stays one in the save" % s)
+	pr.items[Gauntlet.SECONDS_WITH] = true
+	check(Gauntlet.day_open(pr) and not Scenarios.build(Gauntlet.ID, pr, 5).def.gauntlet.firsts, "from Warden on they come")
+	# They stand a little lower on the ladder than somebody new would, never below its foot; the points stay.
+	for s in range(1, 60):
+		var g := Gauntlet.create(1, 7, s)
+		for i in 5:
+			g.fight = i
+			var second := Rivals.is_second(Gauntlet.plan(s, 1)[i].rival)
+			check(is_equal_approx(g.met_at(), maxf(0.0, Gauntlet.step_of(i, 1) - (Gauntlet.SECOND_EASE if second else 0.0))), "%d, fight %d: %.2f" % [s, i, g.met_at()])
+
+
+## An ordinary run and one of the day, in one save: neither ever takes the other's place, and an old save with one of either kind stays valid.
+func test_two_runs_wait_at_once() -> void:
+	var pr := Progression.scratch()
+	var made: Array[Dictionary] = []
+	for of_day: int in [0, 20261230]:
+		var g := Gauntlet.create(1, 3, 0 if of_day > 0 else 25, of_day)
+		g.fight = 1
+		g.beaten = 1
+		g.boons.assign(["quarry"])
+		made.append(g.to_dict())
+	pr.keep_run(made[0])
+	pr.keep_run({}, true)
+	check(pr.run == made[0] and pr.run_aside.is_empty(), "a day's run that begins takes nothing away")
+	pr.keep_run(made[1], true)
+	check(pr.run == made[1] and pr.run_of(false) == made[0] and pr.run_of(true) == made[1], "both wait, the last one first")
+	var back := Progression.load_from(pr.path)
+	check(back.run == made[1] and back.run_of(false) == made[0], "in the file too")
+	back.keep_run({}, true)
+	check(back.run == made[0] and back.run_of(true).is_empty(), "the day's is over, the other is still there")
+	back.keep_run({})
+	check(back.run.is_empty() and back.run_aside.is_empty(), "and then nothing")
+	for d: Dictionary in made:                  # as it was written before there were two
+		pr.run = d
+		pr.run_aside = {}
+		pr.save()
+		var old := Progression.load_from(pr.path)
+		check(old.run == d and old.run_of(int(d.day) > 0) == d and old.run_of(int(d.day) == 0).is_empty(), "an old save")
+	pr.run = {}
+	pr.run_aside = made[0]
+	pr.save()
+	check(Progression.load_from(pr.path).run == made[0], "a damaged first one does not hide the second")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(pr.path))
+
+
 func test_a_run_is_the_same_twice() -> void:
 	for id: String in ["gauntlet@0-1-s4711", "gauntlet@0-d20261230"]:
 		var ends: Array = []

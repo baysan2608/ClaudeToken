@@ -15,6 +15,7 @@ signal next_pressed
 signal again_pressed
 signal wear_pressed                   # the set of clothes that was opened (Looks.fresh)
 signal try_pressed                    # the technique that was won
+signal own_pressed                    # after a run of the day: to the player's own run
 signal practise_pressed                # after a lost duel: at what beat the player
 signal menu_pressed
 signal relaxed_pressed                 # "Try on Relaxed", offered after the second loss in a row
@@ -189,7 +190,9 @@ func _run_data() -> Dictionary:
 		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best today" if q.best_today else ("Best %d" % q.best if int(q.best) > 0 else "")), "best": m.new_best or q.best_today},
 			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
 		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
-		"next": "", "again": "New run", "lost": not q.cleared, "level": q.setting}
+		"next": "", "again": "New run" if int(q.day) == 0 else ("Again today" if int(q.day) == Gauntlet.today() else "Today's run"),
+		"again_short": "New run" if int(q.day) == 0 else ("Again" if int(q.day) == Gauntlet.today() else "Today's"),
+		"own": "" if int(q.day) == 0 else ("Your run" if q.own_waits else "New run"), "lost": not q.cleared, "level": q.setting}
 
 
 ## What the card shows now, {} when there is no result.
@@ -209,6 +212,8 @@ func result_data() -> Dictionary:
 		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
 	d["won_on"] = int(d.level) if d.has("level") and String(d.medal) != "" else -1
 	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
+	if d.relaxed:
+		d["own"] = ""                    # four buttons in one row are one too many
 	return d
 
 

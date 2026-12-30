@@ -231,6 +231,9 @@ func test_a_slowed_run_stays_one() -> void:
 ## After the third run they differ, and the run of the day stands beside them: touch, card, result and what is kept of it.
 func test_the_run_of_the_day() -> void:
 	var pr := _open_progress()
+	pr.runs = 9
+	check((Scenarios.practice_items(pr).filter(func(x: Dictionary) -> bool: return x.id == Gauntlet.ID)[0].today as Dictionary).is_empty(), "no word of it while the second meetings are a secret")
+	pr.items[Gauntlet.SECONDS_WITH] = true
 	pr.runs = Gauntlet.VARIED_AFTER - 1
 	for sc in 2:
 		for open: bool in [false, true]:
@@ -250,6 +253,8 @@ func test_the_run_of_the_day() -> void:
 			pr.runs = Gauntlet.VARIED_AFTER
 		pr.runs = Gauntlet.VARIED_AFTER - 1
 	var g := _game()
+	g.progress.items[Gauntlet.SECONDS_WITH] = true
+	g.progress.seen["epilogue"] = true
 	g.progress.runs = Gauntlet.VARIED_AFTER
 	var day := Gauntlet.today()
 	g.load_scenario(Gauntlet.day_id(day))
@@ -261,7 +266,7 @@ func test_the_run_of_the_day() -> void:
 	_tick(g, 100)
 	var t := _texts(g.hud.match_hud._choice)
 	check(t.contains("second meeting") == Rivals.is_second(line_up[1].rival), "who comes next, and as whom:\n" + t)
-	check(int(Scenarios.practice_items(g.progress).filter(func(x: Dictionary) -> bool: return x.id == Gauntlet.ID)[0].run.day) == day, "left now, it waits as the run of the day")
+	check(int(Scenarios.practice_items(g.progress).filter(func(x: Dictionary) -> bool: return x.id == Gauntlet.ID)[0].today.run.day) == day, "left now, it waits as the run of the day")
 	g.activity.take_boon(g, g.activity.gauntlet.offer[0])
 	for i in 80:
 		_tick(g)
@@ -273,6 +278,152 @@ func test_the_run_of_the_day() -> void:
 	_tick(g)
 	check(int(g.match_info().gauntlet.day) == 0 and g.activity.gauntlet.seed_no > 0, "a new run is one of its own")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+
+
+## The two kinds of run never touch each other: neither from the cards on Practice, nor from the pause page, nor from the result.
+func test_a_run_and_the_run_of_the_day_wait_side_by_side() -> void:
+	var g := _game()
+	var pr := g.progress
+	pr.items[Gauntlet.SECONDS_WITH] = true
+	pr.seen["epilogue"] = true
+	pr.runs = 5
+	var mine := Gauntlet.create(1, 1, 25)
+	mine.fight = 3
+	mine.beaten = 3
+	mine.health = 88.0
+	mine.boons.assign(["rolling_wall", "deep_skin", "light_step"])
+	pr.keep_run(mine.to_dict())
+	var was := pr.run.duplicate(true)
+	var press := func(what: String) -> String:
+		var page := PracticePage.new(Scenarios.practice_items(pr), pr, 8.0, 1)
+		track(page)
+		host.root.add_child(page)
+		var got: Array = []
+		page.chosen.connect(func(id: String) -> void: got.append(id))
+		(page.find_child(what, true, false) as Button).pressed.emit()
+		return got[0]
+	var day := Gauntlet.today()
+	g.load_scenario(press.call("RunOfTheDay"))
+	_tick(g)
+	check(int(g.match_info().gauntlet.day) == day and pr.run_of(false) == was, "a tap on the day's card leaves the own run alone")
+	check(str(g.match_info().headline).begins_with("Run of the day, 1 of 5"), "and the entrance says what this is (%s)" % g.match_info().headline)
+	_decide(g, true, 40.0)
+	g.activity.take_boon(g, "")
+	_tick(g, 100)
+	g.activity.take_boon(g, g.activity.gauntlet.offer[0])
+	_tick(g, 80)
+	g = _again(g)
+	pr = g.progress
+	check(pr.run_of(false) == was and int(pr.run_of(true).day) == day, "both are in the save")
+	check(g.next_up() == "gauntlet@1-1-d%d" % day, "Continue leads into the one that was played last (%s)" % g.next_up())
+	check(press.call(Gauntlet.ID) == "gauntlet@3-1-s25" and press.call("RunOfTheDay") == "gauntlet@1-1-d%d" % day, "and Practice into either")
+	check(press.call("NewRun") == Gauntlet.ID and press.call("NewDayRun") == Gauntlet.day_id(day), "with a button each to begin again")
+	# From the pause page: over again means the day's, and only that is given up.
+	g.load_scenario(g.next_up())
+	_tick(g)
+	var over := OverviewPage.new({"match": g.match_info()}, 8.0)
+	track(over)
+	host.root.add_child(over)
+	var asked: Array = []
+	over.answers_picked.connect(func(id: String) -> void: asked.append(id))
+	(over.find_child("DayAgain", true, false) as Button).pressed.emit()
+	check(asked == [Gauntlet.day_id(day)] and _texts(over).to_lower().contains("run of the day, fight 2 of 5"), "the pause page: %s\n%s" % [asked, _texts(over)])
+	g.load_scenario(asked[0])
+	_tick(g)
+	check(pr.run_of(true).is_empty() and pr.run == was, "the day's run begins again, the other still waits")
+	# Lost: the big button is the same run again, the one beside it the player's own.
+	_decide(g, false, 0.0)
+	_tick(g, 100)
+	var t := _texts(g.hud.match_hud._card).to_upper()
+	check(t.contains("AGAIN TODAY") and t.contains("YOUR\nRUN") and g.hud.match_hud._card.primary().text == "AGAIN TODAY", "the card:\n" + t)
+	(g.hud.match_hud._card.find_child("Again", true, false) as Button).pressed.emit()
+	_tick(g, 80)
+	check(int(g.match_info().gauntlet.day) == day and int(g.match_info().gauntlet.fight) == 0 and pr.run == was, "again today")
+	_decide(g, false, 0.0)
+	_tick(g, 100)
+	(g.hud.match_hud._card.find_child("Own", true, false) as Button).pressed.emit()
+	_tick(g, 80)
+	check(g.activity.gauntlet.seed_no == 25 and g.activity.gauntlet.fight == 3 and g.player.health == 88.0 and g.player.boons.size() == 3, "the own run goes on at fight 4")
+	# And the other way round.
+	pr.keep_run({"day": day}, true)
+	g.load_scenario(press.call("NewRun"))
+	check(pr.run_of(false).is_empty() and not pr.run_of(true).is_empty(), "a new run of one's own does not touch the day's")
+	SaveFile.remove(TMP)
+
+
+## Both runs waiting, the longest words there are: every line of the two cards is whole on every screen, and every button a thumb's size.
+func test_the_cards_of_two_runs_fit() -> void:
+	settings.reduced_motion = true
+	for sc: String in SCREENS:
+		for day: int in [Gauntlet.today(), 20250101]:
+			var pr := _open_progress()
+			pr.items[Gauntlet.SECONDS_WITH] = true
+			pr.runs = 9
+			for of_day: int in [0, day]:
+				var g := Gauntlet.create(1, 3, 0 if of_day > 0 else 25, of_day)
+				g.fight = 3
+				g.beaten = 3
+				g.boons.assign(["quarry", "deep_skin", "long_ride"])
+				pr.keep_run(g.to_dict(), of_day > 0)
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = pr
+			make_screen(sc).add_child(p)
+			p.set_practice_items(Scenarios.practice_items(pr))
+			p.open_page(SettingsPanel.Page.PRACTICE)
+			for i in 6:
+				await host.process_frame
+			var box := p._practice_box.find_child("Runs", true, false) as Control
+			for b: Button in box.find_children("", "Button", true, false):
+				check(b.size.y >= 7.0 * p._u and b.size.x >= 7.0 * p._u, "%s: %s is a thumb's size (%s)" % [sc, b.name, b.size / p._u])
+				for l: Label in b.find_children("", "Label", true, false):
+					var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+					check(b.get_global_rect().encloses(l.get_global_rect()) and (l.autowrap_mode != TextServer.AUTOWRAP_OFF or w <= l.size.x + 0.5), "%s: '%s' is whole (%.0f of %.0f)" % [sc, l.text, w, l.size.x])
+					if l.autowrap_mode == TextServer.AUTOWRAP_OFF:
+						check(l.global_position.x + w <= b.get_global_rect().end.x, "%s: '%s' ends inside its card" % [sc, l.text])
+
+
+## The end of a run, ordinary or of the day, cleared or not, with something new to wear and with the third button after two losses.
+func test_the_end_of_a_run_fits_every_screen() -> void:
+	const NONE := {"active": false}
+	for sc: String in SCREENS:
+		for of_day: int in [0, Gauntlet.today(), 20250101]:
+			for cleared: bool in [true, false]:
+				for waits: bool in [true, false]:
+					var g := Gauntlet.create(1, 3, 25, of_day)
+					g.fight = 4
+					g.beaten = 5 if cleared else 4
+					g.over = true
+					g.marks = 290.0
+					g.points = 1262.0
+					g.time = 1118.0
+					g.damage = 331.0
+					var m := DuelMatch.new()
+					m.to_win = 1
+					m.rival_id = "warden"
+					m.phase = "result"
+					m.t = 2.0
+					var info := m.info()
+					info["active"] = true
+					info["new_best"] = false
+					info["gauntlet"] = g.info()
+					info["gauntlet"].merge({"best": 1300, "best_today": false, "own_waits": waits}, true)
+					if cleared:
+						info["wear"] = {"id": "laurel", "name": "Laurel", "title": "New to wear", "colors": [Color.RED, Color.WHITE], "worn": false}
+					var hud := make_hud(sc)
+					hud.match_hud._losses = 0 if waits else 2
+					for i in 20:
+						hud.show_activity(info, NONE, NONE, 0.0)
+						await host.process_frame
+					var card := hud.match_hud._card
+					var tag := "%s day %d cleared %s waits %s" % [sc, of_day, cleared, waits]
+					check(UiScale.safe_rect(hud.get_viewport()).grow(0.5).encloses(card.get_global_rect()) and card.size.x <= hud.match_hud._card_w() + 0.5, "%s: %s of %.0f" % [tag, card.get_global_rect(), hud.match_hud._card_w()])
+					for b in card.buttons:
+						check(card.get_global_rect().encloses(b.get_global_rect()) and b.size.x >= 7.0 * hud._u, "%s: '%s' can be pressed" % [tag, b.text])
+					var words := card.buttons.map(func(b: Button) -> String: return b.text.replace("\n", " ").to_upper())
+					check(words[-1] in ["NEW RUN"] if of_day == 0 else words[-1] in (["AGAIN TODAY", "AGAIN"] if of_day == Gauntlet.today() else ["TODAY'S RUN", "TODAY'S"]), "%s: %s" % [tag, words])
+					check((("YOUR RUN" if waits else "NEW RUN") in words.slice(0, -1)) == (of_day > 0 and (cleared or waits)), "%s: the own run beside it, unless Relaxed is offered (%s)" % [tag, words])
+					hud.show_activity(NONE, NONE, NONE, 0.0)
 
 
 ## The boons of the later runs in the hands of a player, on the way every press goes: a guard let go sends its wall.

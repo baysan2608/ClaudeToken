@@ -172,6 +172,7 @@ func _begin(g: Game) -> void:
 		g.hud.match_hud.practise_pressed.connect(practise.bind(g))
 		g.hud.match_hud.wear_pressed.connect(wear.bind(g))
 		g.hud.match_hud.try_pressed.connect(try_it.bind(g))
+		g.hud.match_hud.own_pressed.connect(own_run.bind(g))
 		g.hub.settings_panel.look_changed.connect(_wear.bind(g))
 	if g._keep_stage and duel != null:
 		_stage_round(g)
@@ -299,10 +300,24 @@ func leave(g: Game, forward: bool) -> void:
 	if shown < RESULT_LOCK_S:
 		return
 	if not ending_due(g):
-		change(g, g.next_activity if forward else g.rematch)
+		change(g, g.next_activity if forward else (g.rematch if gauntlet == null or gauntlet.day <= 0 else today.bind(g)))
 		return
 	var to := duel.next_id if forward and duel.next_id != "" else g._asked_id
 	change(g, func() -> void: start_epilogue(g, func() -> void: g.load_scenario(to)))
+
+
+## Another go at the run of the day.
+func today(g: Game) -> void:
+	g._seed += 101
+	g.load_scenario(Gauntlet.day_id(Gauntlet.today()))
+
+
+## The other button of the card after a run of the day: the player's own run, taken up where it waits, or a new one.
+func own_run(g: Game) -> void:
+	if duel == null or duel.phase != "result" or duel.t < RESULT_LOCK_S:
+		return
+	var r := Gauntlet.from_dict(g.progress.run_of(false))
+	change(g, g.load_scenario.bind(r.door_id()) if r != null else g.rematch)
 
 
 ## The result card's third button. An ending that is due comes first; the menu then opens over what the card announced.
@@ -653,6 +668,7 @@ func match_info(g: Game = null) -> Dictionary:
 	if gauntlet != null:
 		d["gauntlet"] = gauntlet.info()
 		d["gauntlet"]["best_today"] = _day_best
+		d["gauntlet"]["own_waits"] = g != null and not g.progress.run_of(false).is_empty()
 		d["gauntlet"]["best"] = int(g.progress.best_score.get(Gauntlet.ID, 0)) if g != null else 0
 	return d
 
@@ -1011,18 +1027,19 @@ func _join_gauntlet(g: Game) -> void:
 		gauntlet = null
 		return
 	var at: Dictionary = g.scen_def.gauntlet
-	var kept := Gauntlet.from_dict(g.progress.run)
+	var saved := g.progress.run_of(int(at.day) > 0)
+	var kept := Gauntlet.from_dict(saved)
 	if kept != null and kept.door_id() == g._asked_id:
 		gauntlet = kept
-		FightSpeed._assisted = g.progress.run.get("slowed", false) == true
+		FightSpeed._assisted = saved.get("slowed", false) == true
 	elif gauntlet == null or int(at.fight) == 0 or gauntlet.over or gauntlet.fight != int(at.fight):
-		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed, at.seed, at.day)
+		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed, at.seed, at.day, at.firsts)
 		gauntlet.fight = int(at.fight)
 		if int(at.fight) == 0:
 			if not attract and g.autoplay == null:
 				g.progress.runs += 1
 				g.progress.save()
-			_keep_run(g, {})              # a new run gives up the one that was left
+			_keep_run(g, {})              # a new run gives up the one of its kind that was left
 	gauntlet.enter(g.player, duel)
 
 
@@ -1040,7 +1057,7 @@ func _gauntlet_result(g: Game) -> void:
 func _keep_run(g: Game, d: Dictionary) -> void:
 	if attract or g.autoplay != null:
 		return
-	g.progress.keep_run(d)
+	g.progress.keep_run(d, gauntlet.day > 0)
 	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 
 

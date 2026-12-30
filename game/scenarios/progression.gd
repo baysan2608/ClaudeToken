@@ -24,7 +24,8 @@ var won_on := {}           # duel id (and the Gauntlet) -> the hardest level it 
 var best_score := {}       # id -> most points (the Gauntlet)
 var runs := 0              # Gauntlet runs started
 var day_best := {}         # the run of the day: {day, points}, of the last day it was played on
-var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none
+var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none. An ordinary one and one of the day can wait at once: ...
+var run_aside := {}         # ... this is then the one that was not played last
 var marks := {}             # what was shown to the rivals (Marks.key) -> true
 var answers := {}           # what was found in the room of answers (Answers.key) -> true
 var seen := {}              # stories told once ("opening", "epilogue") -> true
@@ -89,6 +90,12 @@ static func load_from(p: String = PATH) -> Progression:
 	pr.run = _dict(cf, "path", "run")
 	if Gauntlet.from_dict(pr.run) == null:
 		pr.run = {}
+	pr.run_aside = _dict(cf, "path", "run_aside")
+	if Gauntlet.from_dict(pr.run_aside) == null or not pr.run.is_empty() and _of_day(pr.run_aside) == _of_day(pr.run):
+		pr.run_aside = {}
+	if pr.run.is_empty():
+		pr.run = pr.run_aside
+		pr.run_aside = {}
 	for s: String in _words(_list(cf, "path", "seen")):
 		pr.seen[s] = true
 	for m: String in _words(_list(cf, "path", "marks")):
@@ -125,7 +132,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "runs": runs, "day_best": day_best, "run": run, "seen": seen.keys(), "marks": marks.keys(), "answers": answers.keys(), "difficulty": difficulty, "look": look}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "runs": runs, "day_best": day_best, "run": run, "run_aside": run_aside, "seen": seen.keys(), "marks": marks.keys(), "answers": answers.keys(), "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -141,6 +148,7 @@ func reset() -> void:
 	runs = 0
 	day_best = {}
 	run = {}
+	run_aside = {}
 	seen.clear()
 	marks.clear()
 	answers.clear()
@@ -150,11 +158,26 @@ func reset() -> void:
 	save()
 
 
-## Keeps the Gauntlet run as it stands now, {} when it is over or given up.
-func keep_run(d: Dictionary) -> void:
-	if d != run:
-		run = d
+## Keeps the Gauntlet run as it stands now, {} when it is over or given up; `of_day`: that of the day. The run of the other kind stays as it is.
+func keep_run(d: Dictionary, of_day: bool = false) -> void:
+	var other := run_of(not of_day)
+	var was := [run, run_aside]
+	run = d if not d.is_empty() else other
+	run_aside = other if not d.is_empty() else {}
+	if was != [run, run_aside]:
 		save()
+
+
+## The run that waits, the ordinary one or that of a day. {} for none.
+func run_of(of_day: bool) -> Dictionary:
+	for r: Dictionary in [run, run_aside]:
+		if not r.is_empty() and _of_day(r) == of_day:
+			return r
+	return {}
+
+
+static func _of_day(r: Dictionary) -> bool:
+	return int(r.get("day", 0)) > 0
 
 
 ## Marks a story as told. Returns true the first time.
