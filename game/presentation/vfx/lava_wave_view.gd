@@ -14,6 +14,8 @@ const SAMPLES: int = 16
 ## last red goes with the simulated temperature or at the latest a second after it.
 const SKIN_RATE: float = 1.1
 const GLOW_RATE: float = 0.55
+## Yellower than the melt looks: the paving is grey-blue in the shade and turns any redder light pink. StoneView's lamp wants the same value.
+const LIGHT_COLOR := Color(1.0, 0.68, 0.16)
 
 @export var height_front: float = 0.42
 @export var height_tail: float = 0.10
@@ -41,6 +43,7 @@ var _dir := Vector3.FORWARD
 var _hw: float = 0.5
 var _emit: float = 0.0
 var _scorch_at: float = 0.0
+var _lump_at: float = 0.25      # metres of travel at which the next lump rolls off
 var _scorch_gap: float = 0.15
 
 
@@ -51,7 +54,7 @@ func _init() -> void:
 	_mi = MeshInstance3D.new()
 	_mi.layers = VfxLight.FIELD_LAYER       # it glows by itself: its own lamp hangs so close that it would wash the crust brown
 	_mi.name = "Flow"
-	_mi.mesh = VfxMesh.lava_grid()
+	_mi.mesh = VfxMesh.grid("lava_lobes", 60, 26)
 	_mi.material_override = _mat
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(_mi)
@@ -155,7 +158,7 @@ func _push_light() -> void:
 	var g: float = _hot * (0.45 + 0.55 * _hot)
 	_light.position = _front + _dir * 0.10 + Vector3(0.0, 0.50, 0.0)
 	if g > 0.08:
-		_light.drive(2.2 * g, 3.2 + _hw * 1.6, Color(1.0, 0.38, 0.10))
+		_light.drive(2.4 * g, 3.2 + _hw * 1.6, LIGHT_COLOR)
 	else:
 		_light.off()
 	if _haze != null:
@@ -179,6 +182,7 @@ func reset() -> void:
 	_time = 0.0
 	_emit = 0.0
 	_scorch_at = 0.0
+	_lump_at = 0.25
 	_scorch_gap = 0.15
 	_front = Vector3.INF
 	_light.off()
@@ -208,6 +212,13 @@ func advance(dt: float) -> void:
 		_scorch_gap = f.rng.randf_range(0.80, 1.20)
 		f.mark("scorch", _front + _dir * 0.10 + side * f.rng.randfn() * _hw * 0.18, _hw * f.rng.randf_range(0.95, 1.35), 13.0, Vector3.UP, Color.WHITE,
 			f.rng.randf_range(0.50, 0.68), 0.45, 0.0)
+	# lumps of skin break off the steep front and roll ahead of it
+	if _speed > 0.3 and _travel > _lump_at:
+		_lump_at = _travel + f.rng.randf_range(0.12, 0.38) / VfxFields.DENSITY[VfxMaterials.quality]
+		var l: float = f.rng.randf_range(-0.85, 0.85)
+		f.chip(VfxFields.HOT, _front + side * l * _hw + _dir * (0.40 - 0.12 * l * l) + Vector3.UP * 0.14,
+			_dir * (_speed + f.rng.randf_range(0.4, 1.4)) + side * (l * 0.5 + f.rng.randfn() * 0.3) + Vector3.UP * 0.6,
+			f.rng.randf_range(0.04, 0.09), f.rng.randf_range(0.9, 1.5), Color.WHITE, _front.y, 7.0)
 	_emit += dt * (4.0 + 9.0 * minf(_speed, 3.0) / 3.0) * _melt * VfxFields.DENSITY[VfxMaterials.quality]
 	while _emit > 1.0:
 		_emit -= 1.0

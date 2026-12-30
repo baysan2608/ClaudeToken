@@ -1,6 +1,7 @@
 // Thick molten rock moving over the ground. A static grid (UV.x = 0 nose .. 1 tail, UV.y = across) is laid along a path given
-// in uniforms and shaped here: a rounded, steep front of two or three fat pillows that bulge over a toe pressed on the floor, thinning
-// to a cooled tail behind it. The surface is a melt carrying crust: the cover threshold follows the simulated heat first and the distance
+// in uniforms and shaped here: a steep front of three or four fat lobes that bulge over a toe pressed on the floor and break out one
+// after the other (never more than 0.1 m from the simulated front), thinning to a cooled tail behind it. It ages with the distance from
+// the front: bright melt, then a thin skin that wrinkles into ropes and tears where the flow bends, and plates only behind 2.5 m. The surface is a melt carrying crust: the cover threshold follows the simulated heat first and the distance
 // from the front second, so skins become rafts, rafts jam into plates, and glowing fissures stay between them until the rock is cold.
 // Near the front the crust rides on the flow (it moves faster than the front and rolls under it); farther back it is welded to the ground.
 shader_type spatial;
@@ -28,8 +29,18 @@ varying float v_h;                 // height above the ground
 varying vec3 v_nrm;                // kept apart: the engine flips NORMAL on back faces
 varying vec3 v_along;
 varying vec3 v_across;
+varying float v_bend;              // how sharply the flow turns here
+varying float v_lobe;              // 1 on the crown of a lobe of the front, 0 in the crease between two
 
 const float NOSE = 0.42;            // length of the rounded front cap
+const float LOBES = 3.6;            // across the front
+const float BEAT = 0.4;             // s between two lobes that break out
+
+// how far the lobe number i stands before (+) or behind (-) the front, metres: it breaks out fast, then the rest catches up with it
+float reach(float i) {
+	float ph = fract(u_time / (BEAT * 4.0) + 0.29 + i * 0.618);
+	return (smoothstep(0.0, 0.16, ph) * (1.0 - smoothstep(0.22, 1.0, ph)) - 0.45) * 0.17;
+}
 
 vec4 path_at(float s) {
 	float f = clamp(s / len, 0.0, 1.0) * 15.0;
@@ -43,7 +54,7 @@ vec4 path_at(float s) {
 }
 
 // s: metres behind the shoulder of the front, -NOSE at the very tip; x: -1..1 across. The rim (rho = 1) is always on the floor.
-vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_out) {
+vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_out, out float lobe_out) {
 	vec4 p = path_at(max(s, 0.0));
 	vec3 fw = path_at(max(s, 0.0) - 0.12).xyz - path_at(max(s, 0.0) + 0.12).xyz;
 	if (s < 0.12) {
@@ -62,15 +73,18 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	float lat = x * plan;
 	float rho = min(sqrt(tip * tip + lat * lat), 1.0);
 	vec2 out2 = rho > 1e-3 ? vec2(lat, tip) / rho : vec2(0.0);     // which way is out: across, forward
-	// three fat pillows, their creases wandering slowly along the flow
-	float lane = (lat + 1.0) * 1.5 + 0.30 * sin((travel - s) * 0.9 + seed) + 0.12 * sin(seed * 5.0);
+	// fat lobes of different widths, their creases wandering slowly along the flow
+	float lane = (lat + 1.0) * 0.5 * LOBES + 0.22 * sin(lat * 3.1 + seed * 2.0) + 0.26 * sin((travel - max(s, 0.0)) * 0.9 + seed) + 3.0;
 	float lf = fract(lane) - 0.5;
-	float lobe = 1.0 - 4.0 * lf * lf;
+	float lobe = 1.0 - 16.0 * lf * lf * lf * lf;                   // blunt toes with narrow creases between them
 	float near = 1.0 - smoothstep(0.0, 1.0, s);
 	float pillow = 1.0 - smoothstep(1.0, 3.2, s);
 	// banks swell and pinch over metres, never in teeth
 	float side = sign(x);
 	float wob = 1.0 + 0.105 * sin((travel - s) * 1.7 + side * 1.3 + seed) + 0.060 * sin((travel - s) * 3.1 - side * 0.7);
+	// and every hand's breadth a small tongue has run out of them
+	float rag = textureLod(crust_tex, vec2(side * 0.21 + seed * 0.31, (travel - s) * 0.40), 5.0).r - 0.5;
+	wob += 0.70 * rag * smoothstep(0.15, 0.9, s) * smoothstep(0.45, 1.0, abs(x));
 	float hw = max(p.w, 0.02) * wob * taper * mix(0.45, 1.0, grow);
 	// height along the flow: full body behind the front, long thin tail
 	float body = mix(h_tail, h_front * mix(0.66, 1.0, melt), exp(-pow(max(s - 0.10, 0.0) / 1.45, 1.35)));
@@ -78,6 +92,7 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	float prof = pow(clamp(1.0 - pow(rho, 3.0), 0.0, 1.0), 0.52);
 	prof *= 1.0 - 0.24 * smoothstep(1.4, 3.6, s) * (1.0 - smoothstep(0.35, 0.8, rho));       // the tail keeps levees and a sunken middle
 	float h = crown * prof * (1.0 - 0.30 * (1.0 - lobe) * pillow * smoothstep(0.0, 0.35, 1.0 - rho * 0.7));
+	h *= 1.0 + 0.9 * reach(floor(lane)) / 0.10 * 0.16 * lobe * near;                       // the lobe that breaks out swells
 	// slow swells and pressure ridges bunching up behind the front
 	float fold = sin((roll - s) * 9.0 + x * 1.4 + lobe) * 0.5 + sin((roll - s) * 5.3 - x * 2.3 + seed) * 0.5;
 	float ride = textureLod(crust_tex, vec2(lat * p.w * 0.55 + seed, (roll - s) * 0.55), 5.0).r - 0.5;
@@ -91,11 +106,12 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	h += bl * step(0.55, bh.x) * smoothstep(0.0, 0.55, ph) * (1.0 - smoothstep(0.86, 0.95, ph)) * 0.055 * near * prof * melt;
 	// the skin bulges over its own toe
 	float over = 0.045 * smoothstep(0.62, 0.90, rho) * (1.0 - smoothstep(0.975, 1.0, rho)) * clamp(crown / 0.35, 0.0, 1.0);
-	float nose = NOSE * (0.90 + 0.16 * lobe) * mix(0.8, 1.0, grow);
+	float nose = (NOSE * (0.86 + 0.16 * lobe) + reach(floor(lane)) * smoothstep(0.0, 0.5, lobe) * melt) * mix(0.8, 1.0, grow);
 	vec3 q = p.xyz + fw * (tip * nose + out2.y * over) + sd * (lat * hw + out2.x * over);
 	q.y = p.y + h - 0.030;
 	h_out = h;
 	rho_out = rho;
+	lobe_out = lobe;
 	at_out = vec2(lat * hw, s < 0.0 ? -tip * nose : s) + vec2(out2.x, -out2.y) * max(crown - h, 0.0) * smoothstep(0.35, 0.7, rho);
 	return q;
 }
@@ -115,20 +131,26 @@ void vertex() {
 	float h;
 	vec2 at;
 	float rho;
-	vec3 p = surface(s, x, h, at, rho);
+	float lobe;
+	vec3 p = surface(s, x, h, at, rho, lobe);
 	// the normal is taken a little inside the rim and the tip, where the grid never collapses
 	float sn = clamp(s, -NOSE * 0.96, len - 0.03);
 	float xn = clamp(x, -0.97, 0.97);
 	float h2;
 	vec2 a2;
 	float r2;
-	vec3 ps = surface(sn + 0.03, xn, h2, a2, r2) - surface(max(sn - 0.03, -NOSE * 0.995), xn, h2, a2, r2);
-	vec3 px = surface(sn, xn + 0.03, h2, a2, r2) - surface(sn, xn - 0.03, h2, a2, r2);
+	float l2;
+	vec3 ps = surface(sn + 0.03, xn, h2, a2, r2, l2) - surface(max(sn - 0.03, -NOSE * 0.995), xn, h2, a2, r2, l2);
+	vec3 px = surface(sn, xn + 0.03, h2, a2, r2, l2) - surface(sn, xn - 0.03, h2, a2, r2, l2);
 	vec3 n = cross(ps, px);
 	n = dot(n, n) > 1e-16 ? normalize(n) : vec3(0.0, 1.0, 0.0);
 	v_at = at;
 	v_sx = vec2(s + NOSE, rho);
 	v_h = h;
+	v_lobe = lobe;
+	vec3 d0 = path_at(max(s - 0.35, 0.0)).xyz - path_at(max(s, 0.0) + 0.01).xyz;
+	vec3 d1 = path_at(max(s, 0.0)).xyz - path_at(max(s, 0.0) + 0.35).xyz;
+	v_bend = s > 0.35 && s < len - 0.4 ? smoothstep(0.05, 0.45, 1.0 - dot(normalize(d0.xz + 1e-5), normalize(d1.xz + 1e-5))) : 0.0;
 	v_along = normalize(mat3(VIEW_MATRIX) * -ps + vec3(1e-6));
 	v_across = normalize(mat3(VIEW_MATRIX) * px + vec3(1e-6));
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
@@ -142,9 +164,9 @@ void fragment() {
 	vec3 nrm = normalize(v_nrm);
 	// folds bow downstream, because the middle of a flow runs faster than its banks, and wander, so they never line up as stripes
 	vec2 at = vec2(v_at.x * 1.55 + 0.16 * sin(v_at.y * 2.3 + seed), v_at.y + 0.62 * v_at.x * v_at.x + 0.09 * sin(v_at.x * 6.0 + v_at.y * 1.1 + seed));
-	vec2 uv_ride = vec2(at.x, roll - at.y) * sc + seed * 0.37;
+	vec2 uv_ride = vec2(at.x * 1.25, (roll - at.y) * 0.55) * sc * 1.25 + seed * 0.37;       // drawn out along the flow
 	vec2 uv_weld = vec2(at.x, travel - at.y) * sc * 0.92 + seed * 0.61;
-	float weld = smoothstep(1.2, 2.4, d);
+	float weld = smoothstep(1.7, 2.9, d);
 	// parallax: the crust stands a few centimetres proud of the melt
 	vec3 v = normalize(VIEW);
 	vec2 slide = vec2(dot(v, normalize(v_across)), dot(v, normalize(v_along))) / max(dot(v, nrm), 0.35);
@@ -159,29 +181,39 @@ void fragment() {
 	float far = smoothstep(0.012, 0.05, max(length(dx), length(dy)));
 	vec4 skin = texture(crust_tex, uv_ride * 1.7 + 0.3);
 	float grain = texture(detail_tex, uv_ride * 2.6).b;
+	// ropes: the skin is pushed together behind the front, its folds hang downstream like cloth. They fade before they get finer than a pixel
+	float bow = (roll - at.y) + 0.34 * (skin.b - 0.5) + 0.16 * (skin.r - 0.5);
+	float ropes = 0.5 + 0.5 * sin(bow * 40.0 + 3.0 * sin(bow * 7.0 + v_at.x * 3.0));
+	ropes = mix(0.5, ropes, (1.0 - smoothstep(0.5, 2.2, fwidth(bow) * 40.0)) * smoothstep(0.15, 0.45, d) * (1.0 - smoothstep(1.6, 2.9, d)) * smoothstep(0.10, 0.50, skin.a + 0.25 * cr.b));
 	// --- crust cover = the part of the surface that has skinned over (the order map is equalised, so a threshold is an area)
 	float cooled = 1.0 - smoothstep(0.0, 0.70, melt);              // the whole flow setting, from the simulation
-	float front = mix(0.58, 0.34, grow);                            // starts as closed as the ball it was poured from
-	float cover = mix(front, 0.64, smoothstep(0.55, 2.6, d));
+	float front = mix(0.50, 0.24, grow);                            // starts as closed as the ball it was poured from
+	float cover = mix(front, 0.56, smoothstep(0.7, 2.8, d));
 	cover = mix(cover, 0.76, smoothstep(2.6, 7.0, d));
 	cover += 0.05 * smoothstep(0.75, 1.0, v_sx.y) * smoothstep(1.0, 2.0, d) + 0.12 * (skin.b - 0.5);
+	cover += 0.20 * (0.5 - ropes) - 0.22 * v_bend * (1.0 - smoothstep(0.45, 0.75, ropes));      // the skin tears between two folds, most of all in a bend
+	cover -= 0.10 * (1.0 - v_lobe) * (1.0 - smoothstep(0.25, 0.8, d));                          // fresh melt wells up in the creases of the front
 	cover = mix(cover, mix(0.84, 0.92, smoothstep(1.0, 3.5, d)), cooled);
 	float residue = smoothstep(0.05, 0.60, heat);                   // set rock: fissures die from orange to dull red to black
 	cover = min(mix(1.06, cover, smoothstep(0.0, 0.5, residue)), 1.06);
-	float e = mix(0.050, 0.020, smoothstep(0.6, 2.4, d));
+	float e = mix(0.105, 0.020, smoothstep(0.6, 2.4, d));
 	float open = smoothstep(cover - e, cover + e, cr.g);
 	open = mix(open, clamp(1.0 - cover, 0.0, 1.0) * 1.3, far * 0.6);
 	float depth = clamp((cr.g - cover) / max(1.0 - cover, 0.10), 0.0, 1.0);
 	// --- temperature of what is exposed: orange, amber only where the melt is deepest, red where a new skin forms
-	float T = 0.60 + 0.20 * depth - 0.13 * smoothstep(0.35, 0.85, skin.a) * (1.0 - depth) + 0.08 * (skin.b - 0.5);
-	T += 0.13 * smoothstep(0.80, 1.0, depth) * (1.0 - smoothstep(1.0, 4.0, d));
+	float T = mix(0.66, 0.80, exp(-d * 0.55)) + 0.05 * (ropes - 0.5) + mix(0.18, 0.09, exp(-d * 0.8)) * depth - 0.11 * smoothstep(0.35, 0.85, skin.a) * (1.0 - depth) + 0.08 * (skin.b - 0.5);
+	T += 0.08 * smoothstep(0.80, 1.0, depth) * (1.0 - smoothstep(1.0, 4.0, d));
 	T = mix(T, T * 0.88, smoothstep(1.2, 5.0, d));
 	T *= mix(0.78, 1.0, smoothstep(0.0, 0.55, melt)) * mix(0.45, 1.0, residue);
 	vec3 em = vfx_blackbody(T) * open;
 	// thin skin next to a fissure lets the heat through, and the plates themselves stay cherry red while there is melt under them
 	float halo = smoothstep(cover - 0.30, cover, cr.g) * (1.0 - open);
-	float under = residue * smoothstep(0.0, 0.5, melt) * (1.0 - 0.75 * smoothstep(0.8, 4.5, d));
+	float under = 1.6 * residue * smoothstep(0.0, 0.5, melt) * (1.0 - 0.75 * smoothstep(0.8, 4.5, d));
 	em += vfx_blackbody((0.20 + 0.20 * halo) * mix(0.55, 1.0, residue)) * (0.9 * halo + 0.75 * under * (0.35 + 0.65 * cr.b)) * (1.0 - open) * step(0.02, residue);
+	// near the front that skin is a few seconds old, thin as leather and still glowing through, in streaks drawn out along the flow
+	float young = (1.0 - smoothstep(0.5, 2.3, d)) * smoothstep(0.25, 0.75, melt) * residue;
+	float leather = 0.36 + 0.17 * skin.a + 0.24 * (ropes - 0.5) + 0.16 * (cr.g - 0.35) + 0.05 * v_lobe;
+	em = mix(em, vfx_blackbody(leather) * 1.15, young * (1.0 - open) * 0.92);
 	// the toe is chilled by the floor: red while it flows, a dark line of contact once it has set
 	float foot = smoothstep(0.0, 0.055, v_h);
 	em = mix(mix(em * 0.12, vfx_blackbody(0.46) * residue, 0.75 * smoothstep(0.1, 0.6, melt)), em, foot) * smoothstep(0.02, 0.25, residue);
@@ -196,6 +228,7 @@ void fragment() {
 	EMISSION = em;
 	float raise = mix(0.55 + 0.45 * cr.r + 0.06 * grain, 0.16 * skin.a, open);
 	raise -= 0.40 * smoothstep(0.80, 0.97, cr.g) * (1.0 - open);
+	raise += 0.55 * (ropes - 0.5) * mix(1.0, 0.45, open);
 	NORMAL = vfx_bump(VERTEX, nrm, raise, mix(0.040, 0.055, smoothstep(0.8, 2.4, d)) * (1.0 - far * 0.6));
 	ROUGHNESS = mix(0.84 + 0.10 * cr.b, 0.50, open);
 	SPECULAR = mix(0.30, 0.12, open);       // melt shines by itself: the low sun must not bleach it to cream
