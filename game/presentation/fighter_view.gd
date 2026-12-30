@@ -64,7 +64,8 @@ const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by e
 const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
 const ROOTED_T := 0.15                # s
 const WATER_LEAD := 0.62              # s into water_hold at which the hands are 0.12 s ahead of the water they lead
-const THROW_LEAD := 0.15              # s before the stone leaves
+const SLAB_TOP := 0.30                # m, where soles rest on a stone of 20 kg held half its radius over the floor
+const THROW_LEAD := 0.19              # s before the stone leaves
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
@@ -181,6 +182,7 @@ var _hit_yaw := 0.0                   # turns the recoil from "straight back" (o
 var _settling := false                # the action is recovering but its clip is done: back into the stance
 var _load_was := 0.0                  # kg he held last
 var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
+var _slab_y := 0.0                    # m he stands above the floor on the slab he rides
 var _low_t := 0.0                     # s he goes on stepping low (LowStep)
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
@@ -651,6 +653,7 @@ func snap(a: ActorState) -> void:
 	_to_camera = 0.0
 	_deflect_t = 0.0
 	_low_t = 0.0
+	_slab_y = 0.0
 	_rooted_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
@@ -1340,7 +1343,16 @@ func _smooth_visual_height(a: ActorState, dt: float) -> void:
 		_vis_y = clampf(lerpf(_vis_y, y, 1.0 - exp(-13.0 * dt)), y - 0.45, y + 0.45)
 	else:
 		_vis_y = lerpf(_vis_y, y, 1.0 - exp(-45.0 * dt))
-	model.position.y = _vis_y - y
+	# On Earth's slab he stands on the stone, not in it. It lies there from the first tick, half in the floor.
+	var slab := 0.0
+	if a.grounded and a.stun <= 0.0 and a.action != null and a.action.phase == ActionInst.P.CHANNEL and a.action.data.has("slab"):
+		slab = SLAB_TOP
+	_slab_y = lerpf(_slab_y, slab, 1.0 - exp(-(16.0 if slab > 0.0 else 11.0) * dt))
+	if slab <= 0.0 and _slab_y < 0.004:
+		_slab_y = 0.0
+	model.position.y = _vis_y - y + _slab_y
+	if rig != null:
+		rig.perch = _slab_y / SLAB_TOP
 
 
 func _compute_lod(a: ActorState) -> int:

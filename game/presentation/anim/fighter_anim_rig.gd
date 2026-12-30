@@ -79,6 +79,7 @@ var run_out := Vector3.ZERO          # m the body still slides before it stands,
 var braking := false                 # a run that is being stopped: the gait no longer carries the feet
 var leap := false                    # an evade: the clip throws the feet, they lock where they land
 var carried := false                 # a ride: the feet stand still under him while the floor goes by
+var perch := 0.0                     # 0..1, he stands on a stone he rides
 var bank_target := Vector2.ZERO      # rad, the whole body over its feet: x + forward, y + toward the character's right
 var bank_air := false                # ... in the air: about the hips, legs and all
 var braced := false                  # guarding: feet drag instead of stepping when shoved
@@ -481,6 +482,9 @@ func _modify(sk: Skeleton3D) -> void:
 			a.x += out if i == 0 else -out
 			if gait:
 				a.z *= gait_step
+			if perch > 0.0:
+				a.z *= 1.0 - 0.55 * perch             # both feet have to find room on one stone
+				a.x *= 1.0 - 0.15 * perch
 			var fp := feet[i]
 			var aw := xf * a
 			var tw := xq * toe                       # ankle -> ball, world

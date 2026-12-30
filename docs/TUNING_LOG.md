@@ -342,3 +342,17 @@ Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every s
 | ES5 | Wind was swept noise | eddies whose pitch follows the speed, leaves in the big gust | spectrograms; the gust is 4 to 6 dB fuller at 160-500 Hz and 2 to 3 dB thinner above 1.5 kHz |
 | ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
 | ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
+
+## One body
+
+Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `docs/ANIMATION_RUNTIME.md`, "One body". Only the view: no rule, tick or input changed.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EB1 | A blow on the run stopped the legs or slid over them | the run goes on under it, shoulders counter-turned; `earth_stride` for a stone | contact 3 to 26 ms off its tick, the carrying foot moves under 0.7 cm |
+| EB2 | A ride was the end of the evade with the legs running | four low poses, the body leaning up to 24 deg into the curve; straight on into blow or run | strips; Earth stands on the stone, 30 cm up, no longer in it |
+| EB3 | At a cut the hands stopped and started again | pose and speed run out over 0.05 to 0.16 s, the throw begins 0.19 s before the stone leaves | hands at cuts 335 -> 254 m/s2 in the middle, 1599 -> 763 at 90 %; jolts over 1200 anywhere 262 -> 202 (what is left is mostly the snap of the blows) |
+| EB4 | He rose to a walk between two blows | `LowStep`, a way of stepping for each element | drops of the player a minute against Mason 17 -> 1, Vane 7 -> 8, Tide 4 -> 2, Ember 6 -> 3, Warden 9 -> 3; of the rival 1 -> 1, 6 -> 5, 15 -> 9, 0 -> 1, 18 -> 10 |
+| EB5 | 45 kg were held like 4 | knees, trunk, steps, a late swing, the body after the throw; a hard push drags him over his soles | hips 2.7 cm lower at 20 kg and 6.9 at 45; 16, 19 and 25 cm forward at the release |
+| EB6 | The hands ran 0.50 s behind the water | they lead it | 0.13 s ahead, correlation 1.00 |
+| EB7 | A sent wall was thrown like a stone, a kiln drawn like a stone, the glide hung upright | `wall_send`, `hearth_draw`, a bank up to 18 deg and wind from below | strips |

@@ -16,6 +16,10 @@ var duels: PackedStringArray = ["mason", "vane", "tide", "ember", "warden"]
 var csv: FileAccess = null
 var at_cut: Array[float] = []
 var elsewhere: Array[float] = []
+const HARD := 1200.0                   # m/s2: a jolt of a hand, wherever it falls (the snap of a blow is one too)
+var jolts := 0
+var slid := 0                         # frames in which a planted sole of either slipped more than 13 mm
+var looked := 0
 var sinks := {}                         # ... at which the hips sank
 var pairs := {}                         # "from > to" -> accelerations
 
@@ -38,6 +42,8 @@ func _run() -> void:
 		_duel(duels[i], i)
 	print("cuts: median %.0f, 90 %% under %.0f m/s2 (%d)   elsewhere: median %.0f, 90 %% under %.0f" % [_q(at_cut, 0.5), _q(at_cut, 0.9), at_cut.size(),
 		_q(elsewhere, 0.5), _q(elsewhere, 0.9)])
+	print("jolts of a hand over %d m/s2, at cuts and elsewhere: %d" % [HARD, jolts])
+	print("planted soles hold in %.2f %% of the frames" % (100.0 - 100.0 * slid / maxf(looked, 1.0)))
 	print("   sunk at: ", sinks)
 	var names := pairs.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return pairs[a].size() * _q(pairs[a], 0.5) > pairs[b].size() * _q(pairs[b], 0.5))
@@ -72,6 +78,7 @@ func _duel(id: String, nr: int) -> void:
 	var cut := [-9, -9]
 	var pair := ["", ""]
 	var worst := [0.0, 0.0]
+	var jolt := [-99, -99]
 	var was_high := [false, false]
 	var drops := [0, 0]
 	var runs: Array[float] = []
@@ -108,6 +115,10 @@ func _duel(id: String, nr: int) -> void:
 				var acc := 0.0
 				for s in 2:
 					acc = maxf(acc, ((past[i][2][s] as Vector3) - past[i][1][s] * 2.0 + past[i][0][s]).length() / (Sim.DT * Sim.DT))
+				if acc > HARD and k - jolt[i] > 12:
+					jolts += 1
+				if acc > HARD:
+					jolt[i] = k
 				if k - cut[i] <= 1:
 					worst[i] = maxf(worst[i], acc)
 					if k - cut[i] == 1:
@@ -132,6 +143,9 @@ func _duel(id: String, nr: int) -> void:
 		if st.max_added > pops[0]:
 			pops = [st.max_added, st.added_what]
 		slide = maxf(slide, st.max_slide)
+		looked += 1
+		slid += int(st.max_slide > 0.013)
+		st.max_slide = 0.0
 	print("%-7s drops a minute: %.1f and %.1f   running strikes %d, median %.2f m/s   slide %.1f mm a frame   added %.1f deg (%s)   %.0f us" % [id,
 		drops[0] * 60.0 / seconds, drops[1] * 60.0 / seconds, runs.size(), _q(runs, 0.5), slide * 1000.0, rad_to_deg(pops[0]), pops[1], float(usec) / ticks / 2.0])
 	st.free()
