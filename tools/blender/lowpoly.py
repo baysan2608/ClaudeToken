@@ -651,6 +651,14 @@ def rigid(P, **w):
     return full
 
 
+def nearest(V, P, k):
+    """The k vertices of V next to each point of P, and their shares."""
+    from scipy.spatial import cKDTree
+    d, i = cKDTree(V).query(P, k=k)
+    w = 1 / np.maximum(d, 1e-3) ** 2
+    return i, w / w.sum(1, keepdims=True)
+
+
 def limit(W, n=4, eps=0.01):
     W = np.where(W < eps, 0, W)
     idx = np.argsort(-W, axis=1)[:, n:]

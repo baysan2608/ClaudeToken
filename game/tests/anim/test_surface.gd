@@ -51,8 +51,8 @@ func test_every_outfit_knows_its_places() -> void:
 		if id == "dummy":
 			continue
 		check(shiny > 0.7 and thin > 0.6, "%s: a face shines somewhere and its ears are thin (%.2f, %.2f)" % [id, shiny, thin])
-		var folds: bool = id in ["player", "tide", "warden"]
-		check((creased > all / 10) == folds, "%s: folds only where nobody sculpted any (%d of %d vertices)" % [id, creased, all])
+		var folds: bool = id in ["player", "tide", "warden", "vane"]          # FOLDS in fighter_post_import.gd
+		check((creased > all / 10) == folds, "%s: the fold map only on whom the table names (%d of %d vertices)" % [id, creased, all])
 
 
 func test_the_face_goes_with_the_eyes() -> void:
@@ -288,3 +288,43 @@ func test_the_shader_is_told_only_what_changed() -> void:
 	fv._tell("wet_all", 0.0)
 	check(float(m.get_shader_parameter("wet_all")) == 0.0, "nothing stays a little wet for ever")
 	fv.free()
+
+
+## Tide, Ember and Vane have a body of their own (tools/blender/sculpt_woman.py). Measured where two fighters wear the same cut: all six the same
+## trousers, Tide and the Warden the same coat.
+func test_the_women_have_a_womans_body() -> void:
+	var scene := (load(GLB) as PackedScene).instantiate()
+	var hip := {}
+	var waist := {}
+	for id: String in ["player", "mason", "tide", "ember", "vane", "warden"]:
+		var mi := scene.find_child("outfit_%s_body" % id, true, false) as MeshInstance3D
+		var trunk := Vector2.ZERO          # half width of the trousers at the hip, of the top at the waist (without the sleeves)
+		var bones := {}
+		for k in mi.skin.get_bind_count():
+			bones[k] = String(mi.skin.get_bind_name(k))
+		for s in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(s)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			for i in v.size():
+				var slot := roundi(a[Mesh.ARRAY_COLOR][i].r * 8.0)
+				if slot != 1:
+					continue
+				var arm := 0.0
+				for k in 4:
+					if bones[a[Mesh.ARRAY_BONES][i * 4 + k]].contains("arm"):
+						arm += a[Mesh.ARRAY_WEIGHTS][i * 4 + k]
+				if absf(v[i].y - 0.88) < 0.03 and mi.mesh.surface_get_name(s) == "cloth":
+					trunk.x = maxf(trunk.x, absf(v[i].x))
+				elif absf(v[i].y - 1.16) < 0.03 and arm < 0.05:
+					trunk.y = maxf(trunk.y, absf(v[i].x))
+		hip[id] = trunk.x
+		waist[id] = trunk.y
+		note("%s: hip %.0f mm, waist %.0f mm from the middle" % [id, trunk.x * 1000.0, trunk.y * 1000.0])
+	for id: String in ["tide", "ember", "vane"]:
+		var k: float = hip[id] / hip.player
+		check(k > 1.04 and k < 1.14, "%s: the pelvis is wider than the men's, and not a caricature (%.2f)" % [id, k])
+	for id: String in ["mason", "warden"]:
+		check(absf(hip[id] - hip.player) < 0.002, "%s: the men share one body" % id)
+	check(waist.tide < waist.warden * 0.95, "one coat, two bodies: Tide's waist is slimmer (%.0f and %.0f mm)" % [waist.tide * 1000.0, waist.warden * 1000.0])
+	check(scene.find_child("outfit_mason_nap", true, false) != null and scene.find_child("outfit_tide_nap", true, false) == null, "only cropped hair has a nap")
+	scene.free()

@@ -152,6 +152,41 @@ func test_air_says_what_it_does() -> void:
 
 
 ## A walk through random places: whatever is said, happens.
+## Whoever thinks of changing hands first asks for that element: the answer is the one they get after the change.
+func test_of_another_element_before_changing_to_it() -> void:
+	_setup(Sim.Element.AIR)
+	_stone(20.0, Vector3(0.4, 0, 3.0), 700.0)
+	_stone(20.0, Vector3(-1.0, 0, 3.5))
+	var ice := h.w.spawn_body(Sim.Mat.WATER, Sim.Form.CHUNK, 3.0, Vector3(1.4, 0.2, 3.0), "test", -10.0)
+	ice.liquid = 0.0
+	ice.phase = Sim.Phase.FROZEN
+	ice.on_ground = true
+	var asked := []
+	for el in 4:
+		asked.append(Place.technique(h.w, a, Vector3.ZERO, el))
+	for el in 4:
+		a.element = el
+		check(Place.technique(h.w, a) == asked[el], "element %d: %s" % [el, asked[el]])
+	check(asked.map(func(o: Dictionary) -> String: return o.verb) == ["lift", "seize", "drain", "rise"], "four different answers (%s)" % [asked.map(func(o: Dictionary) -> String: return o.verb)])
+
+
+## The rivals plan with it: what they mean to take is what their hands would take.
+func test_the_rivals_ask_it() -> void:
+	_setup(Sim.Element.EARTH)
+	var near := _stone(20.0, Vector3(0.6, 0, 4.0))
+	var ai := AiBrain.new(h.w, a, Rivals.ai_cfg("mason", 1), 1)
+	h.step(2)
+	check(ai.loose_stone(7.0) == near and int(Place.technique(h.w, a).body) == near.id, "a stone to seize")
+	check(ai.loose_stone(1.0) == null, "too far")
+	near.mass = a.max_control_mass + 20.0
+	check(ai.loose_stone(7.0) == null and not Place.technique(h.w, a).ok, "too heavy: nothing the button would do")
+	near.mass = 20.0
+	h.w.heat_body(near, 160.0)
+	check(near.temp > Sim.HOT_ROCK_C and ai.hot_rock(8.0) == near and ai.meltable(6.0) == null, "hot: to draw from, not to melt")
+	a.kit = {}
+	check(ai.hot_rock(8.0) == null, "not without the technique")
+
+
 func test_never_a_false_word() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11

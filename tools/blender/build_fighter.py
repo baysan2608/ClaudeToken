@@ -41,9 +41,10 @@ import fighter_pose as fp  # noqa: E402
 import fighter_scene as fsc  # noqa: E402
 import parts as prt  # noqa: E402
 
+OUTFITS = ("player", "mason", "tide", "ember", "vane", "dummy")         # the Warden wears what is made for Tide and the Mason
 TEX_DIR = os.path.join(REPO, "game", "assets", "characters", "textures")
-GEOMETRY = ("sdf", "cloth", "parts", "garment_util", "garments_base", "garments_outfits", "sculpt_body", "sculpt_head", "sculpt_hair", "sculpt_skin",
-            "lowpoly", "skinning", "hems", "faces", "fighter_character", "fighter_skeleton", "fighter_scene")
+GEOMETRY = ("sdf", "cloth", "parts", "garment_util", "folds", "garments_base", "garments_outfits", "sculpt_body", "sculpt_head", "sculpt_hair", "sculpt_skin", "sculpt_woman",
+            "lowpoly", "skinning", "ease", "deform", "hems", "faces", "fighter_character", "fighter_skeleton", "fighter_scene")
 _GEO_KEY = prt._module_key(GEOMETRY).hexdigest()[:12]
 _TEX_BASE = prt._module_key(("textures", "clay"))
 
@@ -55,7 +56,8 @@ def log(*a):
 def geometry(outfits):
     """(parts list, packed low-poly data)."""
     import fighter_character as fc
-    parts = fc.base_parts() + fc.outfit_parts(outfits)
+    base = fc.base_parts()
+    parts = base + fc.woman_parts(base) + fc.outfit_parts(outfits)
     tag = "" if len(outfits) == 6 else "_" + "_".join(outfits)
     p = os.path.join(prt.CACHE, f"low_{_GEO_KEY}_{len(parts)}{tag}.pkl")
     if os.path.exists(p):
@@ -71,7 +73,7 @@ def _bake_key(parts, low):
     h = _TEX_BASE.copy()
     h.update(inspect.getsource(fsc.high_mesh).encode())
     for p in parts:
-        h.update((repr((p.name, p.kind, p.slot, p.shade, p.rim, p.ao_self)) + (faces.key(p.face) if p.face else "")).encode())
+        h.update((repr((p.name, p.kind, p.slot, p.shade, p.rim, p.ao_self, p.worn)) + (faces.key(p.face) if p.face else "")).encode())
         for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name].get("work", low[p.name]["co"])] + [low[p.name][k] for k in ("tri", "uv")]:
             h.update(np.ascontiguousarray(a).tobytes())
     return h.hexdigest()[:12]
@@ -105,7 +107,7 @@ def bake(parts, low, atlases=None, size=1024):
         for m in tx.MAPS:
             shutil.copyfile(f"{pre}_{m}.png", os.path.join(TEX_DIR, f"fighter_{atlas}_{m}.png"))
     for f in sorted(os.listdir(TEX_DIR)):
-        if f.endswith(".png"):
+        if f.endswith(".png") and f not in ("fighter_detail.png", "fighter_folds.png"):          # those two have settings of their own
             write_texture_import(os.path.join(TEX_DIR, f))
 
 
@@ -170,7 +172,7 @@ def build(args):
 
 
 def model(args):
-    parts, low = geometry(("player", "mason", "tide", "ember", "vane", "dummy") if args.outfits is None else tuple(x for x in args.outfits.split(",") if x))
+    parts, low = geometry(OUTFITS if args.outfits is None else tuple(x for x in args.outfits.split(",") if x))
     if not args.no_bake:
         bake(parts, low, args.atlas.split(",") if args.atlas else None)
     return fsc.build_scene(parts, low)

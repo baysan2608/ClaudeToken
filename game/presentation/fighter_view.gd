@@ -63,6 +63,7 @@ const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
 const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
+const LOW_CALM := 4.0                 # s without a blow after which even near him one walks upright again
 const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
 const HOP_V := 2.0
@@ -86,7 +87,9 @@ const LIT := {
 	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
 	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.42, 0.58, 0.88), "lift": 0.11}}
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
-const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+const LIT_RIVAL := {"player": Vector2(2.1, 5.0), "ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+## White clothes in full sun: how much of the dye in the palette is left, or no fold can be read in them.
+const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
 const LIGHT_EVERY := 6
 const LIGHT_EASE := 0.3                 # s
@@ -156,6 +159,7 @@ var _vel_s := Vector3.ZERO
 var _acc_s := Vector3.ZERO
 var _yaw_rate := 0.0
 var _yaw_rate_s := 0.0
+var _quiet_t := 9.0
 var _prev_grounded := true
 var _prev_vy := 0.0
 var _prev_health := -1.0
@@ -388,8 +392,11 @@ func _tint() -> void:
 	if _surfaces.is_empty():
 		return
 	var t := PackedColorArray((_surfaces.keys()[0] as ShaderMaterial).get_shader_parameter("tint")).duplicate()
+	var sunned: Dictionary = SUNNED.get(outfit, {})
 	for i in SLOTS.size():
-		t[i] = colors.get(SLOTS[i], t[i])
+		var c: Color = colors.get(SLOTS[i], t[i])
+		var k: float = sunned.get(SLOTS[i], 1.0)
+		t[i] = Color(c.r * k, c.g * k, c.b * k)
 	for m: ShaderMaterial in _surfaces.values():
 		m.set_shader_parameter("tint", t)
 
@@ -540,6 +547,7 @@ func set_outfit(id: String) -> void:
 				_skins[m] = m.skin
 			m.skin = FighterBuild.skin_for(id, _skins[m], skel)
 	_be()
+	_tint()
 	_light_up()
 
 
@@ -1564,13 +1572,15 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.style_target = bearing
 	rig.style.hands_own = _cur == _guard_clip and _guard_clip != "guard"
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
-	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD or (target != null and target.health > 0.0 and target.pos.distance_squared_to(a.pos) < LOW_NEAR * LOW_NEAR):
+	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD:
 		_low_t = LowStep.HOLD
 	else:
 		_low_t -= dt
+	_quiet_t = 0.0 if _low_t > 0.0 else _quiet_t + dt
+	var near_by := spd > 0.3 and _quiet_t < LOW_CALM and target != null and target.health > 0.0 and target.pos.distance_squared_to(a.pos) < LOW_NEAR * LOW_NEAR
 	rig.element = a.element
 	rig.behind_guard = inst != null and inst.id == "guard"
-	rig.low_target = 1.0 if _low_t > 0.0 and _pose == "" and _one_shot_t <= 0.0 else 0.0
+	rig.low_target = (1.0 if _low_t > 0.0 else (0.75 if near_by else 0.0)) if _pose == "" and _one_shot_t <= 0.0 else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))
 	tired = maxf(tired, (1.0 - smoothstep(10.0, 40.0, a.health)) * 0.8)

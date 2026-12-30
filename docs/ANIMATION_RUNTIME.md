@@ -233,3 +233,4 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
 A new action clip needs nothing here. A new gait needs an entry in `LocomotionBlender` (clip, stride per cycle, left foot touching down at
 phase 0). Changing leg proportions is safe: ankle, ball and leg length are read from the rest pose, and per fighter from `FighterBuild`. A new light strike needs a
 place in `CHAINS`, `LIMB` and, if it is a kick, `KICKS`.
+- **Second reading**: `rooted` goes by the velocity a hit adds (`ROOTED_FROM`), the soles drag `DRAG_MAX` at most and then catch up in low steps. The low step is held within `LOW_NEAR` of a living rival until `LOW_CALM` seconds without a blow. The carry through a cut goes by distance (`near`), the low step and all foot IK by the quality (off at 0).

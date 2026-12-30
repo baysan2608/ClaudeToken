@@ -89,12 +89,47 @@ func test_two_hostile_throws_end_each_other() -> void:
 		check(not e.is_empty() and e.both, "they meet %.1f m apart" % side)
 		check(s.attack_id == 0 and q.attack_id == 0 and a.health == 100.0 and b.health == 100.0, "and nobody is struck")
 		check(h.events("clash").size() == 1, "once")
+	# Side by side they pass: only what meets squarely ends there.
+	_setup(Vector3(0, 0, 7), Vector3(0, 0, -7))
+	var s1 := _thrown(a, 20.0, Vector3(0, 1.3, 5), Vector3(0, 2.5, -17))
+	var s2 := _thrown(b, 20.0, Vector3(0.35, 1.3, -5), Vector3(0, 2.5, 17))
+	h.step(25)
+	check(not h.has_event("clash") and s1.attack_id != 0 and s2.attack_id != 0, "0.35 m apart they pass each other")
 	# One's own throws pass each other.
 	_setup(Vector3(0, 0, 7), Vector3(0, 0, -7))
 	var one := _thrown(a, 20.0, Vector3(0, 1.3, 2), Vector3(0, 2.5, -8))
 	var two := _thrown(a, 20.0, Vector3(0, 1.3, 4), Vector3(0, 2.5, -17))
 	h.step(15)
 	check(not h.has_event("clash") and one.attack_id != 0 and two.attack_id != 0, "two throws of one hand do not")
+
+
+## A quick shot does not wipe out a boulder: it only takes some of its way and weight, and it can be answered again.
+func test_a_much_heavier_throw_comes_on() -> void:
+	var on := 0
+	for side: float in [0.12, 0.16, 0.2, 0.24]:
+		_setup(Vector3(0, 0, 7), Vector3(0, 0, -7))
+		var heave := _thrown(b, 45.0, Vector3(side, 1.5, -2), Vector3(0, 2.0, 14), 22.0)
+		var shot := _thrown(a, 20.0, Vector3(0, 1.5, 2), Vector3(0, 2.0, -17))
+		var id := heave.attack_id
+		var p0 := heave.vel * heave.mass + shot.vel * shot.mass
+		h.until(func() -> bool: return h.has_event("clash"), 60)
+		var fast := _flat(heave.vel).length()
+		check(_flat(heave.vel * heave.mass + shot.vel * shot.mass - p0).length() < 0.01 * p0.length(), "%.2f m: the momentum is theirs" % side)
+		check(shot.attack_id == 0, "%.2f m: the shot is spent" % side)
+		check((heave.attack_id != 0) == (fast > Clash.LIVE), "%.2f m: the boulder is a throw while it is fast (%.1f m/s)" % [side, fast])
+		if heave.attack_id == 0:
+			continue
+		on += 1
+		check(heave.attack_id != id and heave.attack_owner == b.id and heave.hit_set.has(b.id), "%.2f m: its thrower's still, and new to look at" % side)
+		near(heave.damage, 22.0 * clampf(fast / Vector2(14, 2).length(), 0.3, 1.0), 0.6, "%.2f m: for its share of the speed" % side)
+		check(h.events("clash").size() == 1, "%.2f m: told once" % side)
+	check(on >= 2, "it does come on (%d of 4)" % on)
+	# Heavier, but not by enough: 30 against 20 kg end each other.
+	_setup(Vector3(0, 0, 7), Vector3(0, 0, -7))
+	var c := _thrown(b, 30.0, Vector3(0.24, 1.5, -2), Vector3(0, 2.0, 14))
+	var d := _thrown(a, 20.0, Vector3(0, 1.5, 2), Vector3(0, 2.0, -17))
+	h.until(func() -> bool: return h.has_event("clash"), 60)
+	check(h.has_event("clash") and c.attack_id == 0 and d.attack_id == 0, "a little heavier is not enough")
 
 
 func test_a_boulder_stops_the_throw_and_shifts() -> void:

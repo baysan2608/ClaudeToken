@@ -1,3 +1,0 @@
-BEFORE (the game today) and AFTER (with 3_stone_on_stone.patch): game/tests/probe.gd, headless
-BEFORE: thrown 20 kg stone passes through the 200 kg boulder and stops 1.64 m behind it; boulder does not move; two stones head on fly through each other; 45 kg at 8 m/s stops after 1.51 m / 0.37 s
-AFTER:  it bounces off, the boulder shifts 0.33 m; the two stones stop each other; 45 kg rolls 4.41 m / 0.95 s; tests/run_tests.gd: 355 tests, 0 failed

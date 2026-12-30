@@ -16,13 +16,13 @@ sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402,F401
 from fighter_skeleton import ALL_BONES  # noqa: E402
-from parts import cached  # noqa: E402
+from parts import cached, sides  # noqa: E402
 
 F = np.float32
 CLIP_MODS = ("fighter_skeleton", "fighter_pose", "fighter_dsl", "fighter_hands", "fighter_clips")
 # clip, frame ('c' = contact): poses that stretch every joint of the fighter
 POSES = [("run", 4), ("run", 13), ("earth_heavy", 9), ("evade_l", 6), ("evade_r", 6), ("fall", 0), ("glide", 0), ("water_whip", "c"),
-         ("air_gust", "c"), ("fire_jab", "c"), ("fire_release", "c"), ("stance_earth", 0), ("land", 3), ("hit_heavy", 5), ("deflect", "c"), ("guard", 0),
+         ("air_gust", "c"), ("fire_jab", "c"), ("fire_release", "c"), ("stance_earth", 0), ("stance_fire", 0), ("land", 3), ("hit_heavy", 5), ("deflect", "c"), ("guard", 0),
          ("knockdown", 5), ("knockdown", 14), ("getup", 9), ("knockdown_fwd", 10), ("getup_fwd", 7), ("defeat", 30), ("entrance_warden", 34)]
 SHEET = [("run", 4), ("earth_heavy", 9), ("evade_l", 6), ("fall", 0), ("glide", 0), ("water_whip", "c"), ("air_gust", "c"), ("fire_release", "c"),
          ("land", 3), ("stance_earth", 0)]
@@ -30,14 +30,19 @@ SHEET = [("run", 4), ("earth_heavy", 9), ("evade_l", 6), ("fall", 0), ("glide", 
 COVER = {"player": [("trousers", "player_panel"), ("tunic", "player_jacket"), ("arm", "player_jacket")],
          "mason": [("trousers", "mason_leg"), ("tunic", "mason_bib"), ("tunic", "mason_mantle")],
          "tide": [("arm", "tide_coat"), ("tunic", "tide_coat"), ("trousers", "tide_skirt")],
+         "warden": [("arm", "warden_coat"), ("tunic", "warden_coat"), ("trousers", "warden_skirt")],
          "ember": [("tunic", "ember_vest_1"), ("tunic", "ember_vest_0"), ("ember_vest_0", "ember_vest_1")],
          "vane": [("arm", "vane_robe"), ("tunic", "vane_jerkin"), ("vane_robe", "vane_jerkin"), ("vane_jerkin", "vane_scarf")],
          "dummy": [("tunic", "dummy_vest")]}
 STRETCH_LIMIT = 2.2         # 99.5th percentile of |edge posed| / |edge as sewn| in any outfit part (97th for the sleeves below)
 UNDERARM_LIMIT = 2.9        # sleeves cut in one with the body: the short strip under the armpit takes the whole swing of a raised arm
 SLEEVED_LIMIT = 2.4         # 97th percentile of those garments
-SLEEVED = ("player_jacket", "tide_coat", "vane_robe")
+TROUSERS_LIMIT = 2.25        # they are worst in the crotch, in the deep kneel of `defeat`: between the thighs, in the shade, where no camera of the game sees it
+SLEEVED = ("player_jacket", "tide_coat", "warden_coat", "vane_robe")
+EASE, EASE_NECK = {"vane_jerkin": 0.008}, 0.002          # m a layer is moved out at import, and what is left of it at the neck (fighter_post_import.gd)
 POKE_LIMIT = 5.0            # per cent of the covered area that may come through
+SKIRT_LIMIT = 5.0           # the same for trousers under a coat's skirt
+TIGHT = {"ember_vest_0<ember_vest_1": 1.0}          # two sheets of one dye that end in a hem a hand above the belt: any more is a row of holes
 GRAZE = {"vane_scarf": 0.004}          # a rolled scarf only rests on the cloth: its line of contact may wander by this much
 
 
@@ -95,11 +100,15 @@ def skin(P, W, M):
 class Piece:
     def __init__(self, p, d, side):
         import lowpoly as lp
-        self.name, self.slot, self.node, self.shade = p.name + ("_r" if side else ""), p.slot, p.node, p.shade
+        nm = p.name[2:] if p.name.startswith("w_") else {"arm_w": "arm"}.get(p.name, p.name)          # the same piece on the second body
+        self.name, self.slot, self.node, self.shade = nm + ("_r" if side else ""), p.slot, p.node, p.shade
         self.whole = None
         s = np.array([-1, 1, 1], F)
         self.P, self.T, self.W = d["co"], d["tri"][:, ::-1], d["w"]              # the A frame flips the winding
         self.R = d.get("work", d["co"])               # the shape the cloth was modelled in: natural edge lengths
+        if p.name in EASE:
+            by = np.interp(self.P[:, 2], (1.33, 1.40), (EASE[p.name], EASE_NECK))[:, None]
+            self.P, self.R = (x + lp.normals(x, self.T) * by for x in (self.P, self.R))
         if side:
             self.P, self.R, self.T, self.W = self.P * s, self.R * s, self.T[:, ::-1], lp.mirror_weights(self.W)
 
@@ -108,11 +117,13 @@ class Piece:
 
 
 def assemble(parts, low, outfit):
+    from fighter_character import WOMEN
+    base = "woman" if outfit in WOMEN else "body"
     out = []
     for p in parts:
-        if p.node == "body" or p.node.startswith(f"outfit_{outfit}_"):
-            out += [Piece(p, low[p.name], s) for s in ((0, 1) if p.mirror else (0,))]
-            if p.source:                                             # a cut-down copy is judged against the whole garment it is a piece of
+        if p.node == base or p.node.startswith(f"outfit_{outfit}_"):
+            out += [Piece(p, low[p.name], s) for s in sides(p)]
+            if hasattr(p, "hidden_by"):                                          # a cut-down copy is judged against the whole garment it is a piece of
                 out[-1].whole = Piece(p, low[p.source], 0)
     return out
 
@@ -174,7 +185,7 @@ def check(parts, low, outfits, poses=POSES, log=print):
     rep, bad = {}, []
     for o in outfits:
         pcs = assemble(parts, low, o)
-        own = [q for q in pcs if q.node != "body" or q.name == "trousers"]
+        own = [q for q in pcs if q.node not in ("body", "woman") or q.name == "trousers"]
         st, pk = {}, {}
         pairs = [(u, v, covered(u, v)) for a, b in COVER[o] for u in pcs if u.name in (a, a + "_r", f"{o}_{a}") for v in pcs if v.name.startswith(b)]
         pairs = [x for x in pairs if x[2].sum() > 4]
@@ -201,8 +212,8 @@ def check(parts, low, outfits, poses=POSES, log=print):
                         pk[f"{a}<{b}"] = [round(x, 2), f"{clip}@{f}", np.round(w, 3).tolist()]
         rep[o] = {"stretch": st, "poke": pk}
         bad += [f"{o}: {k} stretches {v[0]}x in {v[1]}" for k, v in st.items()
-                if v[0] > (UNDERARM_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT) or v[4] > (SLEEVED_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT)]
-        bad += [f"{o}: {k} {v[0]} % comes through in {v[1]}" for k, v in pk.items() if v[0] > POKE_LIMIT]
+                if v[0] > (UNDERARM_LIMIT if k.startswith(SLEEVED) else TROUSERS_LIMIT if k == "trousers" else STRETCH_LIMIT) or v[4] > (SLEEVED_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT)]
+        bad += [f"{o}: {k} {v[0]} % comes through in {v[1]}" for k, v in pk.items() if v[0] > TIGHT.get(k, SKIRT_LIMIT if k.startswith("trousers<") and "skirt" in k else POKE_LIMIT)]
         if log:
             log(f"[deform] {o}")
             for k, v in sorted(st.items(), key=lambda x: -x[1][0])[:9]:
@@ -213,7 +224,7 @@ def check(parts, low, outfits, poses=POSES, log=print):
 
 
 # --- clay contact sheet ---------------------------------------------------------------------------------------------
-COL = {"skin": (0.60, 0.40, 0.29), "cloth_main": (0.10, 0.12, 0.19), "cloth_accent": (0.55, 0.40, 0.18), "wraps": (0.70, 0.66, 0.57), "hair": (0.03, 0.025, 0.02)}
+COL = {"skin": (0.60, 0.40, 0.29), "cloth_main": (0.10, 0.12, 0.19), "cloth_accent": (0.55, 0.40, 0.18), "wraps": (0.70, 0.66, 0.57), "hair": (0.03, 0.025, 0.02), "eye": (0.5, 0.5, 0.5)}
 OCOL = {"mason": {"cloth_main": (0.20, 0.15, 0.11), "cloth_accent": (0.36, 0.29, 0.2)}, "tide": {"cloth_main": (0.05, 0.13, 0.18), "cloth_accent": (0.4, 0.5, 0.52)},
         "ember": {"cloth_main": (0.22, 0.05, 0.03), "cloth_accent": (0.55, 0.3, 0.08)}, "vane": {"cloth_main": (0.25, 0.28, 0.25), "cloth_accent": (0.5, 0.4, 0.15), "hair": (0.18, 0.11, 0.05)},
         "dummy": {"cloth_main": (0.28, 0.22, 0.14), "cloth_accent": (0.13, 0.1, 0.07)}}
@@ -264,7 +275,7 @@ def _poses(s):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--outfits", default="player,mason,tide,ember,vane,dummy")
+    ap.add_argument("--outfits", default="player,mason,tide,ember,vane,dummy,warden")
     ap.add_argument("--sheet", default=None)
     ap.add_argument("--poses", default=None)
     ap.add_argument("--views", default="25,200")
@@ -276,7 +287,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     import build_fighter as bf
     os_ = tuple(a.outfits.split(","))
-    parts, low = bf.geometry(os_)
+    parts, low = bf.geometry(tuple(o for o in bf.OUTFITS if o in os_ or o == "tide" and "warden" in os_))
     if not a.no_check:
         rep, bad = check(parts, low, os_, _poses(a.poses) if a.poses else POSES)
         print("\n".join(bad) or "[deform] all limits met")

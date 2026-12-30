@@ -87,7 +87,9 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
   recovers 0.14 s later (`perfect_deflect`, verb `wind`). It is told as two winds: `gust {broken}` of the blower ends at the wall, `gust {returned}` of the
   defender goes home. A gust, or a wall that has stood longer than 0.18 s, changes nothing.
 * **A cyclone takes along what lies about** (`Gale`). The two nearest loose stones up to 30 kg (46 with Open Wind) in its cone and in sight turn half a
-  circle round its axis in 0.25 s, harmless so far, and leave at 11 m/s towards the locked foe (or straight on) as throws: 6 damage, 14 Balance each. The nearest
+  circle round its axis in 0.25 s, harmless so far, and leave at 11 m/s towards the locked foe (or straight on) as throws: 6 damage, 14 Balance each. Somebody the
+  blow has staggered is aimed at where their slide ends (`Gale._slides_to`: the same braking, walls and solids as in `_move_actor`); whoever walks on, steps aside or
+  guards once the stagger is over is missed or covered. A raised wall shelters what lies behind it, and a stone that would turn through one falls there. The nearest
   puddle in the cone is torn up: whoever stands in it is wet, up to 2 kg goes off as a cloud (`split_body`). 3 Focus more, once, when anything is taken; without
   them it blows empty and pushes the stones as before. A wall raised in time breaks it and the stones drop where they lay. Events: `carried {actor, body}` for each
   stone, `spray {actor, body, at}` for the puddle (which may be gone after it).
@@ -139,7 +141,8 @@ second with a blow in it covers 4.3 (stone) to 4.9 m (flare); it was 2.9 to 3.7.
 every technique still plants the feet. A shove that slides out is no run. The answer to it: a runner is committed to his line; guard, wall, or a step aside.
 
 **Stone meets stone** (`Clash`, swept each tick): a moving cold chunk that touches another shares its momentum along the line between them and bounces by 0.25. Two hostile
-throws that meet end each other. A loose stone up to 60 kg struck to more than 5 m/s flies on as a new throw of whoever threw the first, for its damage and Balance times
+throws that meet squarely (centres within half their radii together; anything wider passes) end each other. One that is at least 1.8 times as heavy (a heave against a
+shot) is not stopped: while it still does more than 5 m/s it comes on for its share of the speed, with a new attack id, so that it can be answered again. A loose stone up to 60 kg struck to more than 5 m/s flies on as a new throw of whoever threw the first, for its damage and Balance times
 its share of the speed (0.3 to 1.0); a heavier one stops the throw and shifts. Molten stone, walls and stones in the hands take no part. With Earth, aim the technique at a
 stone that lies nearer than the foe (within 4°): the throw goes at it from behind and drives it at them. The answer is the one to any stone: guard, redirect, evade.
 **Rolling**: a cold chunk on the floor brakes with 9 m/s² (`ROLL_DRAG`), so 8 m/s carry it 4.3 m; below 5 m/s it is no blow any more, and it turns back at the edge of the
@@ -167,7 +170,8 @@ every second ridden shortly before (`tire`), so that whoever only rides is out o
 `ride_end {actor, element, at, why}`. The answers: a wall in its way (it comes in a line and turns slowly), a guard and the blow after it, lightning into the wet line.
 
 **What can I use?** `Place.technique` says what the technique would do on this very tick ({verb, body, at, size, ok, why}); `Place.offer` adds what Strike could use. The word on
-the dial, the target frame and the rivals ask the same function, and it asks the functions the moves themselves use.
+the dial and the target frame come from it, and it asks the functions the moves themselves use. The rivals ask it before they commit (`AiBrain.offered`, also for an element they
+would change to first): to seize a stone or ice, to melt, to draw from a stone or a fire, to send the wall. What they answer an attack with (catch, clash, redirect) goes by what is flying.
 
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
 |---|---|---|---|---|
@@ -184,7 +188,8 @@ A fire of the court counts as hot stone that comes last: after hot and cold ston
 gets 12 HU/s back and burns again from 100. With *heat draw*, room in the reserve, a mouth within 9 m of the chest, 25° of the aim or of the way one faces, and in sight, the Fire
 technique **draws** from it: 0.35 s start-up, 160 HU/s, Focus as for any draw. A lash that sweeps a mouth, or a stream that hits it (pointed within 12° it flies there), puts it
 out for 12 s. Vented heat (40 HU or more) lights a cold one ahead. Ledger entry `court`. Events: `hearth_draw {actor, fire, at, amount}` every 8 ticks, `hearth_out {fire, at}`,
-`hearth_lit {fire, at}`. The answers: hit whoever has both hands in it, step into the line, put it out, or empty it first.
+`hearth_lit {fire, at}`. The answers: hit whoever has both hands in it, step into the line, put it out, or empty it first. Tide does put it out: the mouth nearest to a Fire
+fighter when she stands in reach of it or up to 4 m short on her way to them, and under their hands as soon as she has understood that they draw (`AiBrain.DOUSE_*`).
 
 ## 7. Flagship exchange: stone → lava → wave → rock
 

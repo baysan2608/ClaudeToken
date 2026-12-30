@@ -2,10 +2,14 @@ extends TestCase
 ## The roster, proven by headless rounds: levels order correctly, everybody uses their whole kit,
 ## nobody idles, gets stuck or stands in what hurts, and perception stays fair.
 
-const SEEDS := [1, 2, 3, 4, 5, 6]
+## Rounds a level, always the same number: shares and means of fewer say more about the seeds than about the rival. The Warden's second meeting shows
+## one play of four elements at a time, and needs more to show them all.
+const ROUNDS := 18
+const MORE_ROUNDS := {"warden_2": 48}
 
 
 func _rounds(id: String) -> void:
+	var n: int = MORE_ROUNDS.get(id, ROUNDS)
 	var wins := [0, 0, 0]
 	var margin := [0.0, 0.0, 0.0]
 	var used := {}
@@ -15,10 +19,10 @@ func _rounds(id: String) -> void:
 	var burnt := 0
 	for lv in 3:
 		var shown := {}
-		for s: int in SEEDS:
+		for s: int in range(1, n + 1):
 			var r := DuelSim.run({"rival": id, "level": lv, "seed": s, "skill": 0.5})
 			wins[lv] += int(r.winner == "player")
-			margin[lv] += float(r.margin) / SEEDS.size()
+			margin[lv] += float(r.margin) / n
 			for k: String in r.stats:
 				used[k] = int(used.get(k, 0)) + int(r.stats[k])
 				shown[k] = int(shown.get(k, 0)) + int(r.stats[k])
@@ -31,42 +35,26 @@ func _rounds(id: String) -> void:
 		# About one a round.
 		for k: String in Rivals.get_def(id).signature:
 			var seen := int(shown.get(k, 0))
-			var rounds := SEEDS.size()
-			if seen < rounds - 2:
-				# Six rounds can miss by luck what forty-eight show (the numbers 1 to 18 are thin ones for the Warden's second meeting).
-				for s: int in SEEDS.size() * 7:
-					seen += int(DuelSim.run({"rival": id, "level": lv, "seed": 7 + s, "skill": 0.5}).stats.get(k, 0))
-				rounds *= 8
-			check(seen * SEEDS.size() >= rounds * (SEEDS.size() - 2), "%s@%d shows the signature play %s about once a round (%d in %d)" % [id, lv, k, seen, rounds])
+			check(seen * 3 >= n * 2, "%s@%d shows the signature play %s about once a round (%d in %d)" % [id, lv, k, seen, n])
 	note("%s: player wins %s of %d, margin %s, %.0f s simulated, idle %.1f wall %.1f burnt %d, plays %s" % [
-		id, wins, SEEDS.size(), margin.map(func(m: float) -> int: return roundi(m)), secs, idle, wall, burnt, used])
-	check(wins[0] >= 4, "%s Relaxed: a plain player wins (%d of %d)" % [id, wins[0], SEEDS.size()])
-	# Two of six, not one: since Rivals.PITCH the plain kit is meant to have a small but real chance on Expert (it wins 10 %
-	# of 300 rounds there, docs/BALANCE.md), and six seeds of one rival may hold two of those rounds.
-	check(wins[2] <= 2, "%s Expert: a plain player struggles (%d of %d wins)" % [id, wins[2], SEEDS.size()])
-	# The mean of six rounds scatters by 14 points either way, and Standard has moved towards Expert since quick strikes are announced there
-	# too: Warden came out at 52 and 50 here, in the lab at 27 and 66 (40 and 20 rounds). So Expert may trail by that scatter; that every setting
-	# is harder is held exactly by test_every_level_is_harder_in_every_way.
-	# Where six rounds do not say so, eighteen decide.
-	if margin[0] >= margin[1] or margin[1] >= margin[2] + 14.0:
-		for lv in 3:
-			var more := 0.0
-			for s in range(101, 113):
-				more += float(DuelSim.run({"rival": id, "level": lv, "seed": s, "skill": 0.5}).margin)
-			margin[lv] = (margin[lv] * SEEDS.size() + more) / (SEEDS.size() + 12)
-		note("%s: margin of eighteen rounds each %s" % [id, margin.map(func(m: float) -> int: return roundi(m))])
-	check(margin[0] < margin[1] and margin[1] < margin[2] + 14.0, "%s: each level is harder than the last (%s)" % [id, margin])
+		id, wins, n, margin.map(func(m: float) -> int: return roundi(m)), secs, idle, wall, burnt, used])
+	check(wins[0] * 3 >= n * 2, "%s Relaxed: a plain player wins (%d of %d)" % [id, wins[0], n])
+	# A third, not none: since Rivals.PITCH the plain kit is meant to have a small but real chance on Expert (docs/BALANCE.md).
+	check(wins[2] * 3 <= n, "%s Expert: a plain player struggles (%d of %d wins)" % [id, wins[2], n])
+	# The mean of eighteen rounds scatters by 8 points either way, and Standard has moved towards Expert since quick strikes are announced there
+	# too. So Expert may trail by that scatter; that every setting is harder is held exactly by test_every_level_is_harder_in_every_way.
+	check(margin[0] < margin[1] and margin[1] < margin[2] + 10.0, "%s: each level is harder than the last (%s)" % [id, margin])
 	check(idle < 0.02 * secs, "%s never idles (%.1f of %.0f s)" % [id, idle, secs])
 	check(wall < 0.01 * secs, "%s never grinds into walls (%.1f of %.0f s)" % [id, wall, secs])
 	# A rock dropped mid-melt singes whoever was holding it; more than that means standing in lava.
-	# Over 72 rounds that is 0.058 a second for Mason at the second meeting and 0.057 for Ember; eighteen rounds scatter around it.
+	# Over 72 rounds that is 0.058 a second for Mason at the second meeting and 0.057 for Ember.
 	check(burnt < 0.085 * secs, "%s keeps off the lava (%d burns in %.0f s)" % [id, burnt, secs])
 	# Kit coverage. Situational plays may need more rounds: fight on until seen, against somebody
 	# who throws stones and somebody who leaves hot rock lying around.
 	var mind: Dictionary = Rivals.get_def(id).mind
 	var want: Array = (mind.plays as Dictionary).keys()
-	var s := 20
-	while s < 44 and not want.all(func(k: String) -> bool: return used.has(k)):
+	var s := 60
+	while s < 84 and not want.all(func(k: String) -> bool: return used.has(k)):
 		var r := DuelSim.run({"rival": id, "level": 2, "seed": s, "foe": "mason" if s % 2 == 0 else "ember", "foe_level": 0})
 		for k: String in r.stats:
 			used[k] = int(used.get(k, 0)) + int(r.stats[k])

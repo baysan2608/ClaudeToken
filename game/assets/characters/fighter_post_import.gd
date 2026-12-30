@@ -19,14 +19,22 @@ const DEFAULT_OUTFIT := "player"
 const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye"]
 ## Layers that lift the one under them through themselves when the arms go up: m they are eased out by, per part and slot.
 const EASE := {"vane_robe:cloth_main": 0.008}
-## An outfit put together from garments of the others: part -> m it is moved out along its normals, to lie over the rest.
-const TAILORED := {"warden": {"tide_tunic": 0.0, "tide_coat": 0.0, "mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
-## How strongly the fold map creases a garment that has no sculpted folds of its own: outfit -> part:slot -> 0..1. Everything else stays as
-## it was baked. (Sculpt a garment anew: take its row out, or lower it.)
+const EASE_NECK := 0.002                 # ... at the neck, where the scarf lies over it
+## What an outfit borrows from the others besides its own garments: part -> m it is moved out along its normals, to lie over the rest.
+const TAILORED := {"warden": {"mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
+## ... and whose hair is another colour than the one its roots were painted for: they are tinted like the hair, above and below these heights (m).
+const REROOTED: Array[String] = ["warden"]
+const ROOTS := Vector2(1.652, 1.606)
+## Trousers, shoes, sash, wraps, arms and hands, on the men's body and on the women's (tools/blender/sculpt_woman.py), and who has the second.
+const BASES: Array[String] = ["FighterMesh", "WomanMesh"]
+const WOMEN: Array[String] = ["tide", "ember", "vane"]
+## How strongly the fold map creases a garment: outfit -> part:slot -> 0..1. Everything else stays as it was baked. Jacket, tunic and coat have
+## large folds of their own (tools/blender/folds.py); the map only adds a little unrest between them.
 const FOLDS := {
-	"player": {"player_jacket:cloth_main": 0.7, "player_tunic:cloth_main": 0.7},
-	"tide": {"tide_coat:cloth_main": 0.7, "tide_tunic:cloth_main": 0.7},
-	"warden": {"tide_coat:cloth_main": 0.85, "tide_tunic:cloth_main": 0.85, "FighterMesh:cloth_main": 0.7}}
+	"player": {"player_jacket:cloth_main": 0.22, "player_tunic:cloth_main": 0.22},
+	"tide": {"tide_coat:cloth_main": 0.22, "tide_tunic:cloth_main": 0.22},
+	"vane": {"vane_robe:cloth_main": 0.40, "vane_robe:wraps": 0.25, "WomanMesh:cloth_main": 0.70},
+	"warden": {"warden_coat:cloth_main": 0.30, "warden_tunic:cloth_main": 0.30, "FighterMesh:cloth_main": 0.7}}
 ## The three bands of the fold map, y from and to (tools/blender/textures.py, FOLD_BANDS), and what they cover, m in the rest pose.
 enum Band { TORSO, HANG, SLEEVE }
 const BANDS: Array[Vector2] = [Vector2(0.02, 0.46), Vector2(0.50, 0.73), Vector2(0.77, 0.98)]
@@ -37,10 +45,15 @@ const LEG_X := 0.09                    # the axis of a trouser leg
 ## Where the hair is combed from, by the part's first word (as tools/blender/textures.py paints it); none: cropped, no way at all.
 const CROWN := {"player": Vector3(0, 1.722, -0.098), "tide": Vector3(0, 1.66, -0.10), "ember": Vector3(0, 1.72, -0.12), "vane": Vector3(0.02, 1.76, -0.02)}
 const CROPPED := Vector3(0, 1.70, -0.03)     # cropped hair and beard: strokes of the detail map run away from here, down to the chin
+const NAPPED: Array[String] = ["mason"]      # whose hair gets a nap (the Warden wears the Mason's)
+const NAP := 0.0042                    # m the longest hairs stand off
+const NAP_LAYERS := 4
+const NAP_TO := 9.0                    # m from the camera: beyond, nobody sees it
 const COMBED_TILES := 3.0              # tiles of the strand layer once round the crown (whole, or a seam shows)
 const DETAIL_TILES := 5.0              # tiles per metre, as in the shader
 const SHADOW_TRIS := 3000
 const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible surface: it never darkens what it stands for
+const SHADOW_INSET_THROAT := 0.016
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
 const FACE_Y := Vector2(1.565, 1.60)     # m: from the first on the skin leaves the neck, above the second it is the head's alone
 const EYE_FRONT := 0.55                # share of the eyeball's normals that count as its front, for the map's axes
@@ -61,7 +74,7 @@ var _materials := {}
 func _post_import(scene: Node) -> Object:
 	_loops(scene)
 	var skel := scene.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var common: Array[MeshInstance3D] = []
+	var base := {}                       # name -> mesh
 	var worn := {}                       # outfit id -> its meshes
 	for n in scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
@@ -71,18 +84,17 @@ func _post_import(scene: Node) -> Object:
 				worn[id] = []
 			worn[id].append(mi)
 		else:
-			common.append(mi)
+			base[String(mi.name)] = mi
 	for id: String in worn:
-		_merge(scene, skel, id, common + (worn[id] as Array))
-	for id: String in TAILORED:
-		var parts: Array = common.duplicate()
-		for part: String in TAILORED[id]:
+		var parts: Array = [base[BASES[int(id in WOMEN)]]] + (worn[id] as Array)
+		var borrowed: Dictionary = TAILORED.get(id, {})
+		for part: String in borrowed:
 			parts.append(skel.find_child("outfit_" + part, false, false))
-		_merge(scene, skel, id, parts, TAILORED[id])
+		_merge(scene, skel, id, parts, borrowed)
 	for id: String in worn:
 		for mi: MeshInstance3D in worn[id]:
 			mi.free()
-	for mi in common:
+	for mi: MeshInstance3D in base.values():
 		mi.free()
 	return scene
 
@@ -133,6 +145,8 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 			var part := String(mi.name).trim_prefix("outfit_")
 			var key := "%s:%s" % [part, SLOTS[slot]]
 			_add(l, mi, s, slot, float(ease_out.get(part, 0.0)) + float(EASE.get(key, 0.0)), part, float((FOLDS.get(id, {}) as Dictionary).get(key, 0.0)))
+			if id in REROOTED and slot == 0:
+				_reroot(l)
 	var im := ImporterMesh.new()
 	var atlases := lumps.keys()
 	atlases.sort()
@@ -160,6 +174,70 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 	var caster := _node(scene, skel, parts[0], "outfit_%s_shadow" % id, _shadow_mesh(lumps))
 	caster.visible = body.visible
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_nap(scene, skel, id, parts, ease_out)
+
+
+## Marks the skin where hair grows: scalp and temples, cheeks, lip and jaw; not the brows and the eyes.
+static func _reroot(l: Lump) -> void:
+	for i in l.v.size():
+		var p := l.v[i]
+		if roundi(l.c[i].r * 8.0) != 0 or p.y < 1.45:
+			continue
+		var scalp := maxf(smoothstep(ROOTS.x + 0.018, ROOTS.x + 0.028, p.y), smoothstep(0.050, 0.058, absf(p.x)))
+		l.c[i].g = maxf(scalp, smoothstep(ROOTS.y + 0.006, ROOTS.y - 0.004, p.y))
+
+
+## Cropped hair and beards stand off the skin: thin copies of the cap, each cut down by fighter_hair.gdshader to the hairs that reach that
+## far, so its edge is one of hairs. One draw call more, for whoever has such hair, and only close up.
+func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dictionary) -> void:
+	var l := Lump.new()
+	var atlas := ""
+	for mi: MeshInstance3D in parts:
+		var part := String(mi.name).trim_prefix("outfit_")
+		if not part.get_slice("_", 0) in NAPPED:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if not src.resource_name.begins_with("hair@"):
+				continue
+			atlas = src.resource_name.get_slice("@", 1).get_slice(".", 0)
+			for k in range(1, NAP_LAYERS + 1):
+				var from := l.v.size()
+				_add(l, mi, s, SLOTS.find("hair"), float(ease_out.get(part, 0.0)), part, 0.0)
+				var far := NAP * k / NAP_LAYERS
+				for i in range(from, l.v.size()):
+					var lean := (l.v[i] - CROPPED).slide(l.n[i]).normalized()         # it lies away from the crown, and a beard points down
+					l.v[i] += (l.n[i] + lean * 0.8) * far
+					l.c[i].a = 1.0 - float(k) / NAP_LAYERS
+	if atlas == "":
+		return
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = l.v
+	a[Mesh.ARRAY_NORMAL] = l.n
+	a[Mesh.ARRAY_TANGENT] = l.t
+	a[Mesh.ARRAY_COLOR] = l.c
+	a[Mesh.ARRAY_TEX_UV] = l.uv
+	a[Mesh.ARRAY_TEX_UV2] = l.uv2
+	a[Mesh.ARRAY_BONES] = l.b
+	a[Mesh.ARRAY_WEIGHTS] = l.w
+	a[Mesh.ARRAY_CUSTOM0] = l.fold
+	a[Mesh.ARRAY_CUSTOM1] = l.own
+	a[Mesh.ARRAY_INDEX] = l.ix
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {},
+		(Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+	var key := atlas + "#nap"
+	if not _materials.has(key):
+		var m := _material(atlas, l).duplicate() as ShaderMaterial
+		m.shader = load(SHADER.replace("surface%s", "hair"))
+		m.resource_name = "nap"
+		_materials[key] = m
+	mesh.surface_set_material(0, _materials[key])
+	var hair := _node(scene, skel, parts[0], "outfit_%s_nap" % id, mesh)
+	hair.visible = id == DEFAULT_OUTFIT
+	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hair.visibility_range_end = NAP_TO
 
 
 func _node(scene: Node, skel: Skeleton3D, like: MeshInstance3D, nm: String, mesh: Mesh) -> MeshInstance3D:
@@ -208,8 +286,9 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	l.fold.append_array(_fold_bytes(v, n, t, where, limbs, fold))
 	l.own.append_array(_own_bytes(v, n, limbs, kind, SLOTS[slot] == "skin"))
 	if out != 0.0:
+		var eased: float = maxf(float(EASE.get("%s:%s" % [part, SLOTS[slot]], 0.0)) - EASE_NECK, 0.0)          # less of it towards the neck
 		for i in v.size():
-			v[i] += n[i] * out
+			v[i] += n[i] * (out - eased * smoothstep(1.33, 1.40, v[i].y))
 	l.v.append_array(v)
 	l.n.append_array(n)
 	l.t.append_array(t)
@@ -348,7 +427,7 @@ static func _fold_place(p: Vector3, limb: Vector4, band: int, part: String) -> V
 			down = (SHOULDER_Y - p.y) / (SHOULDER_Y - BELT_Y)
 		Band.HANG:
 			down = (BELT_Y - p.y) / (BELT_Y - HEM_Y)
-			if part == "FighterMesh":                        # trousers: each leg by itself
+			if part in BASES:                        # trousers: each leg by itself
 				axis = Vector3(LEG_X * limb.w, 0.0, 0.02)
 		Band.SLEEVE:
 			var s := limb.z
@@ -380,7 +459,7 @@ func _hems(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, 
 	for i in v.size():
 		if limbs[i].x > 0.5 and limbs[i].z > float(arm[of[i]]) - 0.05:
 			wide[of[i]] = maxf(wide.get(of[i], 0.0), _off_arm(v[i], limbs[i]).length())
-	var axis := _leg_axes(v) if part == "FighterMesh" else {}
+	var axis := _leg_axes(v) if part in BASES else {}
 	var any := false
 	for i in v.size():
 		var b: AABB = box[of[i]]
@@ -392,7 +471,7 @@ func _hems(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, 
 			if float(wide.get(of[i], 0.0)) > WIDE_SLEEVE and float(arm[of[i]]) > 0.38:
 				free = FREE_CUFF * smoothstep(float(arm[of[i]]) - CUFF, float(arm[of[i]]), limbs[i].z)
 				out = _off_arm(v[i], limbs[i])
-		elif part == "FighterMesh":
+		elif part in BASES:
 			if SLOTS[slot] == "cloth_main" and low > 0.3 and top > BELT_Y - 0.1:      # trousers; shoes, sash and its tails are here too
 				var on: Vector2 = axis.get(_leg_slab(v[i]), Vector2(LEG_X * signf(v[i].x), 0.0))
 				out -= Vector3(on.x, 0.0, on.y)
@@ -633,7 +712,9 @@ func _shadow_mesh(lumps: Dictionary) -> ArrayMesh:
 				ix.append_array(PackedInt32Array(p))
 	for i in v.size():
 		n[i] = n[i].normalized()
-		v[i] -= n[i] * SHADOW_INSET
+		# round the throat the thinned-out mesh would span the hollow between jaw and collar bones and draw its own edge on the skin
+		var throat := smoothstep(1.425, 1.46, v[i].y) * smoothstep(1.585, 1.55, v[i].y) * smoothstep(0.100, 0.085, Vector2(v[i].x, v[i].z).length())
+		v[i] -= n[i] * lerpf(SHADOW_INSET, SHADOW_INSET_THROAT, throat)
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v

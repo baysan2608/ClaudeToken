@@ -45,3 +45,36 @@ Made by a reviewer who had not built it, from films of the real game and traces 
    Cure: hearth_draw: move the hips 10-15 cm back and forth with each pull and turn the trunk about 20 degrees with the pulling arm. wall_send: let the hands sink straight from the push to the stance and let the hips rise once, without going back.
 
 Not checked: The glide, drawing from a kiln and turning with a heavy stone in the real game: judged only from pose strips and numbers; The hard Air push itself in a game picture: measured only; the film shows another heavy hit; Running strikes of Earth, Fire and Air in the real game: only Water was filmed, the others are strips and numbers; Pictures of the rides before the stream for a direct comparison; Vane's footwork and Warden's hips in pictures; Whether cloth holds up in wind and on fast turns: no exploding clothes showed up in the pictures seen, but it was not tested on purpose; Sound, camera and hit-stop in time with the motion, and how it looks at full resolution on an iPhone or iPad; The test suites were not run; whether the two trial changes for the running strike keep all of them green is unknown
+
+# Second reading: code, cost, edge cases
+
+Score 5 of 10. Measurably better than before at what it set out to do: hand acceleration at cuts fell from 334/1579 to 251/771 m/s2 (median/90th percentile) on the engineer's tool, the player no longer pops up out of the low stance against Mason, and the view costs about 6.5% more (217 to 231 us). The weakest point is a regression in planted feet: the new hard-push drag slides both soles 0.6 to 1.9 m about every 11 s of an AI duel. The glide also leans out of the curve instead of into it, and the test for it only checks the size of the angle.
+
+1. **Every hard hit drags both planted soles across the floor, and a runner is dragged even with no push** (high)
+   Seen: Five AI duels with flow.gd's seeds (build/scratch/review/code/rooted.gd and slide.gd): 18 drag episodes in 200 s of duel, 0.63 to 1.85 m of sole travel each (both feet summed), worst 199 mm in one frame. Planted-sole frames over 13 mm went from 38 to 168 of 24000; 136 of the 168 are `_rooted_t`. flow.gd prints 'planted soles hold' 99.68% at 8710052 and 98.60% at 66bf66b (flow_base.txt, flow_new.txt); the brief said to keep planted feet, and TUNING_LOG does not report this figure. fighter_view.gd:1274 tests the speed after the hit (`a.vel >= ROOTED_FROM` 5.0), not the push, and run speed is 5.5. fps.gd: a runner hit for 2 damage with a knock of 0 has 9 rooted frames and 0.72 m of slide. ANIMATION_RUNTIME.md:71 says 'a push of 5 m/s or more'. To the player the hit fighter skates on locked legs, then steps.
+   Cure: Trigger on the change the hit made to the velocity (a.vel minus the measured velocity before the tick), not on speed. Cap the drag: clear `_rooted_t` once a sole is about 0.15 m from where it was set, or make one low catching step instead of dragging. Add a planted-sole figure over seeded duels to the tests; test_flow only checks soles on blows on the run.
+
+2. **Glide banks out of the curve (left and right swapped)** (high)
+   Seen: fighter_view.gd:1446 dots the acceleration with `Basis(UP, facing) * Vector3.RIGHT`. The model faces +Z, so (1,0,0) is its left (line `r` in `_drive_rig` is the true right), while `bank.y` positive tilts right. glide.gd: stick circling left, bank.y +16.7 deg (to his right), head 0.29 m to the outside of the turn; circling right is mirrored. The air ride in the same script leans 0.20 m into the turn. glide2.gd: accelerating to his own left gives bank.y +2.9 to +6.1 (right). test_flow.gd:201 takes `absf(bank.y)`, so the test passes either way. A player sees the glider tip away from every turn, by up to 18 deg.
+   Cure: Use `Vector3.LEFT` (or the `r` vector already computed) at fighter_view.gd:1446, and make the glide test check the sign against the turn direction.
+
+3. **'Under 5 drops a minute' is still missed for the rivals** (medium)
+   Seen: flow.gd on 66bf66b (flow_new.txt): Warden rival 12.0 drops a minute, Tide rival 10.5, Vane 7.5 and 6.0 (the brief's aim is under 5). The 'sunk at' list still has walk > water_whip, walk > water_draw, walk > water_tech/earth_hold and walk_back > earth_lift: the first move after a walk, which LowStep does not cover because `_low_t` starts only on an action or a threat under 1.2 s away (fighter_view.gd:1506). The fighter still sinks from an upright walk into a deep stance at the start of an exchange.
+   Cure: Also hold the low step while a living lock target is within striking range (for example under 8 m), for rivals and player alike.
+
+4. **The load swinging out in a turn never shows in a duel** (low)
+   Seen: swing.gd, two 60 s AI duels, 1782 frames with 20 kg or more in the hands: `load_swing` median 0.08 deg, 90th percentile 0.61, maximum 1.6. A scripted 45 kg hold with the stick circling peaks at 0.8 to 1.4 deg (fps.gd). The code allows 14 deg, but `turning` (body yaw rate) stays near zero while the fighter faces his aim or lock target. No test covers it, and EB5 lists 'a late swing' as done.
+   Cure: Drive the swing from the sideways acceleration or velocity of the body relative to its facing (or of the held stone) as well as the yaw rate, fighter_anim_rig.gd:753.
+
+5. **The speed carry ends before the pose transition, so trunk and arms step back toward the old pose** (low)
+   Seen: fighter_anim_rig.gd:443 skips `_tr_q` for spine..hand.R while `_carry_left > 0`, then applies it again when the carry runs out. Carry times (fighter_view.gd:861 and 893: 0.07 to 0.16 s) are shorter than the transition (0.096 to 0.184 s) for strikes. carry_pop.gd over 400 fighter-seconds: 120 one-frame reversals at 60 fps (median 2.0 deg, max 4.5), 186 at 120 fps (max 7.5 deg, air_push forearm), negligible at 30. It shows as a small one-frame tick in the arm just after a strike starts.
+   Cure: Once a transition carries, keep those slots out of `_tr_q` until the transition ends (a flag set in `_begin_carry`, cleared by the next `begin_transition`), or make the carry time no shorter than `_tr_t`.
+
+6. **On the low quality tier there is no low step and no carried speed** (low)
+   Seen: fighter_view.gd:1380 forces LOD 1 for every fighter when quality is 0; fighter_anim_rig.gd:327 runs LowStep only at LOD 0 and :427 runs the carry only at LOD 0. Read from the code, not measured on a device. Quality 0 can be chosen automatically by game.gd, so on those phones the fighters still rise between blows and hands still stop and restart at cuts. The docs mention the LOD limit for the carry only.
+   Cure: Gate both on distance (the LOD before the tier override) rather than on quality tier; both are cheap.
+
+7. **The jolt count in EB3 does not reproduce** (low)
+   Seen: TUNING_LOG EB3 says jolts over 1200 m/s2 went 262 -> 202. The named tool with default arguments gives 175 at 8710052 and 133 at 66bf66b (flow_base.txt, flow_new.txt). The drop counts in EB4 are also off by one or two (for example Warden rival 12 against 10).
+   Cure: Re-run flow.gd on the final commit and write its output into EB3 and EB4, together with the planted-sole figure.
+

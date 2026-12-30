@@ -1,7 +1,7 @@
 class_name Clash
 extends RefCounted
 ## Stone meets stone. Every cold or merely warm chunk that moves is swept against every other; they share their momentum along the line between
-## them. Two throws of two fighters that meet end each other; a loose stone struck hard flies on as a throw of whoever threw the first; a heavier
+## them. Two throws of two fighters that meet end each other, unless one is twice as heavy: that one comes on, slower and weaker. A loose stone struck hard flies on as a throw of whoever threw the first; a heavier
 ## one stops the throw and shifts. Lava, stones in somebody's hands and walls take no part here.
 
 const MIN_SPEED := 3.0           # m/s: slower ones just lie down beside each other
@@ -12,7 +12,10 @@ const LIVE_MASS := 60.0          # kg: heavier stones are cover, not a throw
 const SHARE := Vector2(0.3, 1.0) # damage and Balance of the struck stone: its share of the first one's speed, within these
 const HOP := Vector2(1.0, 0.08)  # m/s up: a stone struck on the floor jumps off it, by a part of its speed ...
 const HOP_MAX := 1.9             # ... but comes down softly, or it would be spent there
+const HEAVIER := 1.8             # times the other's mass: a heave (45 kg) against a shot (20) is not stopped by it, if it is still faster than LIVE
 const REACH := 0.9               # of the two radii: rough stones, not balls
+
+const SQUARE := 0.5              # ... of two throws in the air: they have to meet squarely (0.23 m for two of 20 kg). With more, everything thrown along one line ends there
 
 
 static func takes_part(b: MatBody) -> bool:
@@ -29,7 +32,7 @@ static func sweep(w: CombatWorld, b: MatBody, np: Vector3) -> Vector3:
 			continue
 		if o.attack_id != 0 and (b.attack_id == 0 or o.attack_owner == b.attack_owner):
 			continue                   # one's own stones in flight leave each other alone; a live one does the striking itself
-		var u := _touch(b.pos - o.pos, seg, (b.radius + o.radius) * REACH)
+		var u := _touch(b.pos - o.pos, seg, (b.radius + o.radius) * (REACH if o.attack_id == 0 else SQUARE))
 		if u < first and (b.vel - o.vel).dot(_line(b, o, b.pos + seg * u)) >= MIN_CLOSING:
 			first = u
 			hit = o
@@ -68,6 +71,7 @@ static func _strike(w: CombatWorld, b: MatBody, o: MatBody, at: Vector3) -> void
 	var n := _line(b, o, at)
 	var closing := (b.vel - o.vel).dot(n)
 	var before := maxf(b.vel.length(), 1.0)
+	var came := o.vel
 	var actor := b.attack_owner if b.attack_id != 0 else -1
 	var both := b.attack_id != 0 and o.attack_id != 0
 	var fixed := o.static_body
@@ -80,8 +84,8 @@ static func _strike(w: CombatWorld, b: MatBody, o: MatBody, at: Vector3) -> void
 		o.on_ground = false
 		o.rest_time = 0.0
 	if both:
-		b.attack_id = 0
-		o.attack_id = 0
+		_after(w, b, b.mass / o.mass, before)
+		_after(w, o, o.mass / b.mass, maxf(came.length(), 1.0))
 	elif b.attack_id != 0:
 		var fast := Vector2(o.vel.x, o.vel.z).length()
 		if not fixed and o.mass <= LIVE_MASS and fast > LIVE:
@@ -97,6 +101,19 @@ static func _strike(w: CombatWorld, b: MatBody, o: MatBody, at: Vector3) -> void
 		elif fixed or o.mass > b.mass or b.vel.length() < LIVE:
 			b.attack_id = 0
 	w.emit("clash", {"body": b.id, "other": o.id, "at": at + n * b.radius, "speed": closing, "both": both, "actor": actor})
+
+
+## What becomes of one of two throws that met. A lighter or an equal one is spent. A much heavier one that still flies is a throw for its share
+## of the speed, with a new attack id: whoever had answered the first sees it coming on and has the time to answer again.
+static func _after(w: CombatWorld, b: MatBody, times: float, before: float) -> void:
+	var fast := Vector2(b.vel.x, b.vel.z).length()
+	if times < HEAVIER or fast <= LIVE:
+		b.attack_id = 0
+		return
+	var k := clampf(fast / before, SHARE.x, SHARE.y)
+	b.attack_id = w.new_attack_id()
+	b.damage *= k
+	b.balance_damage *= k
 
 
 # ------------------------------------------------------------------ aiming at one

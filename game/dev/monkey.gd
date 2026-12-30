@@ -956,5 +956,11 @@ func _judge_counts() -> void:
 		for i in range(1, from):
 			early = maxi(early, counts[i][k])
 		var late := mini(counts[-1][k], mini(counts[-2][k], counts[-3][k])) if counts.size() >= 8 else int(counts[-1][k])
+		if k == "memory_kb":
+			# One single step is a pool or a cache that grew once; a leak goes on.
+			var step := 0
+			for i in range(from, counts.size()):
+				step = maxi(step, counts[i][k] - counts[i - 1][k])
+			late -= step
 		if late > early + ROOM[k]:
 			_trouble("%s grow: %s %s" % [k, counts.map(func(q: Dictionary) -> int: return q[k]), _what_grew()])

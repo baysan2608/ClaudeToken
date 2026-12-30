@@ -175,7 +175,7 @@ const SECOND := {
 		"signature": ["stream", "bolt", "heave"],
 		"mind": {
 			"range": [4.0, 7.0], "tempo": 0.36, "through": 0.7,
-			"plays": {"lance": 2.0, "recall": 1.4, "stream": 2.0, "flare": 2.6, "blaze": 3.0, "bolt": 8.0, "melt": 2.4, "absorb": 4.5,
+			"plays": {"lance": 2.0, "recall": 1.4, "stream": 2.0, "flare": 2.6, "blaze": 3.0, "bolt": 12.0, "melt": 2.4, "absorb": 4.5,
 				"refill": 3.0, "seize": 2.4, "heave": 2.2, "cyclone": 1.6, "wall": 0.5},
 			"answers": {"magma": 2.4, "scorch": 1.5, "catch": 1.5, "clash": 1.5, "mirror": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}}},
 }
@@ -194,10 +194,10 @@ const LEVELS := [
 ##   flight      lapses with something that flies, as a share of the other lapses (Vane on Standard: somebody who has nothing but stones to
 ##               throw must be able to hit her)
 const PITCH := {
-	"mason": [{"openings": 1.5, "tempo": 1.3, "lapse": 1.3}, {"lapse": 1.4, "flight": 1.25, "openings": 1.6, "counter": 0.75}, {"lapse": 2.55, "flight": 2.65, "openings": 2.05, "tempo": 1.16, "counter": 0.835, "shove": 0.5}],
+	"mason": [{"openings": 1.5, "tempo": 1.3, "lapse": 1.3}, {"lapse": 1.4, "flight": 1.25, "openings": 1.6, "counter": 0.75}, {"lapse": 2.55, "flight": 3.1, "openings": 2.05, "tempo": 1.05, "counter": 0.835, "shove": 0.5}],
 	"tide": [{}, {"lapse": 1.35, "openings": 1.7, "tempo": 1.1}, {"lapse": 4.2, "flight": 1.75, "openings": 2.5, "tempo": 1.45, "counter": 0.8}],
-	"ember": [{}, {"lapse": 1.12, "openings": 1.45, "tempo": 1.36, "combo": 0.85}, {"lapse": 1.52, "flight": 3.25, "openings": 1.18, "tempo": 1.12, "counter": 0.92, "ride": 0.6, "hearth": 0.5}],
-	"vane": [{"lapse": 1.3}, {"lapse": 0.98, "flight": 1.95, "tempo": 0.63, "openings": 0.45, "warn": 1.25}, {"lapse": 3.5, "flight": 2.2, "openings": 0.7, "tempo": 1.05, "counter": 0.75, "combo": 0.75, "laden": 0.6}],
+	"ember": [{}, {"lapse": 1.04, "openings": 1.45, "tempo": 1.28, "combo": 0.85}, {"lapse": 1.52, "flight": 3.25, "openings": 1.18, "tempo": 1.12, "counter": 0.92, "ride": 0.6, "hearth": 0.5}],
+	"vane": [{"lapse": 1.3}, {"lapse": 0.98, "flight": 1.95, "tempo": 0.63, "openings": 0.45, "warn": 1.25}, {"lapse": 3.75, "flight": 2.2, "openings": 0.7, "tempo": 1.05, "counter": 0.75, "combo": 0.75, "laden": 0.4}],
 	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.4, "flight": 2.4, "tempo": 0.85}],
 	# The second meetings: harder than the first on every level, but nobody meets a wall on Expert.
 	"mason_2": [{}, {"lapse": 1.15, "openings": 1.2, "shove": 0.6}, {"shove": 0.5, "lapse": 2.4, "flight": 2.0, "openings": 1.6, "tempo": 1.2, "counter": 0.9}],

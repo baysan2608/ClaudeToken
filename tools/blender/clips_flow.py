@@ -55,14 +55,14 @@ clip("ride_water", RIDE_T, True, RIDE_WATER, _loop(4, lambda s, c: dict(
 
 RIDE_EARTH = merged(
     B_EARTH,
-    dict(hp=(0, 0.02, -0.285), hips=(6, 0, 0), spine=(8, 0, 0), chest=(6, 0, 0), neck=(-9, 0, 0), head=(-9, 0, 0), sl=(-4, 6), sr=(-4, 6)),
-    both(H((0.15, 0.24, -0.36), ((0.35, 1, 0.45), (0, 0.3, -1)), (1.0, -0.4, -0.1))),
+    dict(hp=(0, 0.0, -0.300), hips=(1, 0, 0), spine=(3, 0, 0), chest=(2, 0, 0), neck=(-2, 0, 0), head=(-3, 0, 0), sl=(-4, 6), sr=(-4, 6)),
+    both(H((0.21, 0.20, -0.42), ((0.45, 1, 0.55), (0, 0.25, -1)), (1.0, -0.5, 0.1))),
     dict(fl=Fd(x=0.33, y=0.10, yaw=26), fr=Fd(x=-0.33, y=-0.06, yaw=-34)),
 )
 BASES["ride_earth"] = RIDE_EARTH
 clip("ride_earth", RIDE_T, True, RIDE_EARTH, _loop(4, lambda s, c: merged(dict(
-    hp=(0.006 * c, 0.02, -0.285 + 0.012 * s), chest=(6 - 2.0 * s, 0, 0), sl=(-4 + 2 * s, 6), sr=(-4 + 2 * s, 6)),
-    both(Hd(p=(0.15, 0.24, -0.36 - 0.022 * s))))),
+    hp=(0.006 * c, 0.0, -0.300 + 0.012 * s), chest=(2 - 2.0 * s, 0, 0), sl=(-4 + 2 * s, 6), sr=(-4 + 2 * s, 6)),
+    both(Hd(p=(0.21, 0.20, -0.42 - 0.022 * s))))),
     notes="Square and heavy on a sliding slab, both palms pressing it down. Loops.")
 
 RIDE_FIRE = merged(
@@ -98,8 +98,9 @@ clip("wall_send", 0.6, False, B_GUARD, [
                   dict(hp=(0, 0.25, -0.225), hips=(9, 0, 0), spine=(13, 0, 0), chest=(9, 0, 0), neck=(-15, 0, 0), head=(-12, 0, 0), sl=(0, 14), sr=(0, 14),
                        fl=Fd(x=0.19, y=0.44, lift=0.0, pitch=0, pv=0.0, yaw=8), fr=Fd(pitch=-30, pv=0.13))), SP),
     (F(10), merged(palms_out((0.13, 0.99, 1.10), (-0.13, 0.97, 1.08)), dict(hp=(0, 0.27, -0.235))), "out"),
-    (F(18), {"_base": True}, "io"),
-], contact=F(7), notes="Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s).")
+    (F(14), merged({k: v for k, v in B_EARTH.items() if k != "fr"}, dict(hp=(0, 0.13, -0.215), fl=Fd(x=0.17, y=0.27, lift=0.07, pitch=6, pv=0.0), fr=Fd(pitch=-14, pv=0.13))), "io"),
+    (F(18), merged(B_EARTH, dict(fl=dict(B_GUARD["fl"], lift=0.0, pitch=0), fr=dict(B_GUARD["fr"], pitch=0, pv=0.0))), "io"),      # (the feet go back as in the guard; the game steps them wider)
+], contact=F(7), notes="Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s). The hands sink straight into the stance.")
 
 B_HEARTH = merged(
     dict(hp=(0, 0.0, -0.17), hips=(2, 0, 0), spine=(3, 0, 0), chest=(2, 0, 0), neck=(-3, 0, 0), head=(-4, 0, 0), sl=(1, 0), sr=(1, 0)),
@@ -117,11 +118,12 @@ def _hearth():
             # out to the fire at shoulder height, in across the breast, round and down past the other hip's side, out again
             c, s = math.cos(th), math.sin(th)
             spec[ch] = Hd(p=(sg * (0.12 + 0.17 * -s), 0.40 + 0.38 * c, 1.08 + 0.13 * c + 0.05 * s), f=(-0.4 * sg * s, 1, 0.45), m=(-0.8 * sg, 0.45 * c, 0.4), e=(0.9 * sg, -0.4, -0.7), sp="rt")
-        spec.update(hp=(0.03 * turn, 0.02, -0.17 - 0.015 * abs(turn)), hips=(2, 0, -12 * math.cos(2 * math.pi * k / 8)), spine=(3, 0, -6 * math.cos(2 * math.pi * k / 8)),
+        reach = math.cos(4 * math.pi * k / 8)              # 1: a hand is out at the fire, -1: it has pulled, the weight went back with it
+        spec.update(hp=(0.05 * turn, 0.01 + 0.065 * reach, -0.18 + 0.02 * reach), hips=(2, 0, -12 * math.cos(2 * math.pi * k / 8)), spine=(3, 0, -6 * math.cos(2 * math.pi * k / 8)),
                     chest=(2, 2 * turn, -9 * math.cos(2 * math.pi * k / 8)), neck=(-3, 0, 12 * math.cos(2 * math.pi * k / 8)), head=(-4, 0, 13 * math.cos(2 * math.pi * k / 8)))
         keys.append((F(6 * k), spec, SP))
     return keys
 
 
 clip("hearth_draw", 1.6, True, B_HEARTH, _hearth(),
-     notes="Hand over hand: one reaches out to the fire while the other pulls what it has taken in and round the body. Loops.")
+     notes="Hand over hand, out of the hips: they go to the fire with the hand that reaches and 13 cm back with every pull. Loops.")

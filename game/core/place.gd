@@ -26,12 +26,13 @@ static func strike(w: CombatWorld, a: ActorState) -> Dictionary:
 	return {"verb": "send", "body": wall.id, "at": wall.pos, "size": wall.wall_half.y * 2.0, "button": "attack", "ok": true, "why": ""}
 
 
-## What the technique of the chosen element would do. `dir`: the aim; left out, the rules aim (at the foe, else ahead).
-static func technique(w: CombatWorld, a: ActorState, dir := Vector3.ZERO) -> Dictionary:
+## What the technique of the chosen element would do. `dir`: the aim; left out, the rules aim (at the foe, else ahead). `el`: of another element, for
+## whoever thinks of changing hands first.
+static func technique(w: CombatWorld, a: ActorState, dir := Vector3.ZERO, el := -1) -> Dictionary:
 	if dir == Vector3.ZERO:
 		dir = w.aim_dir(a, w._null_intent)
 	var held := w.held(a)
-	match a.element:
+	match el if el >= 0 else a.element:
 		Sim.Element.EARTH:
 			if held != null and Ride.on(a):
 				return _of("lift", held)         # he steps off the slab and has it in his hands

@@ -124,8 +124,12 @@ func _wear(inst: Node3D, outfit: String) -> void:
 			var m := mi.mesh.surface_get_material(s) as ShaderMaterial
 			if m != null:
 				var d: ShaderMaterial = m.duplicate()
-				var t := PackedColorArray(m.get_shader_parameter("tint")).duplicate()
+				var own: Variant = m.get_shader_parameter("tint")
+				var t := PackedColorArray()
+				if own is PackedColorArray or own is Array:
+					t = PackedColorArray(own)
+				t.resize(maxi(t.size(), FighterView.SLOTS.size()))
 				for i in FighterView.SLOTS.size():
-					t[i] = pal[FighterView.SLOTS[i]]
+					t[i] = pal.get(FighterView.SLOTS[i], t[i])
 				d.set_shader_parameter("tint", t)
 				mi.set_surface_override_material(s, d)

@@ -619,14 +619,14 @@
     "duration": 0.6,
     "loop": false,
     "contact": 0.2333,
-    "notes": "Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s).",
+    "notes": "Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s). The hands sink straight into the stance.",
     "frames": 18
   },
   "hearth_draw": {
     "duration": 1.6,
     "loop": true,
     "contact": null,
-    "notes": "Hand over hand: one reaches out to the fire while the other pulls what it has taken in and round the body. Loops.",
+    "notes": "Hand over hand, out of the hips: they go to the fire with the hand that reaches and 13 cm back with every pull. Loops.",
     "frames": 48
   }
 }
