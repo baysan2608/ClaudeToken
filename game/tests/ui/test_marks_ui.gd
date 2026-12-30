@@ -62,7 +62,6 @@ func test_no_marks_before_the_first_win() -> void:
 
 
 func test_stamps_on_every_page_and_screen() -> void:
-	SettingsPanel.path_as_list = true
 	for sc: String in SCREENS:
 		var pr := _progress("duel_vane")
 		pr.marks = {"mason.own_stone": true, "tide.boil": true}
@@ -87,19 +86,22 @@ func test_stamps_on_every_page_and_screen() -> void:
 		shelf.keys[1].button_pressed = false
 		check(not shelf._body.visible, "%s: and away again" % sc)
 		p.close_panel()
-		# The path: beside the duel's card, in a chapter that is folded and on the card that leads.
+		# The path: the stamps stand on the marks of the same four, and beside the chosen one is the key with their words.
 		p = _panel(sc, pr, SettingsPanel.Page.PATH)
 		await _frames(6)
-		check_eq(_keys(p._path_page).size(), 4, "%s: the path has the same four" % sc)
-		var lead := p._path_page.here.get_parent().get_node_or_null("Marks") as Button
-		check(lead != null and lead.is_visible_in_tree() and lead.get_global_rect().size.x >= 7.0 * p._u, "%s: the duel to go on with has them" % sc)
-		if lead != null:
-			lead.button_pressed = true
+		var way := p._way
+		check_eq(way.items.filter(func(it: Dictionary) -> bool: return not (it.get("marks", []) as Array).is_empty()).size(), 4, "%s: the path has the same four" % sc)
+		for who: String in ["mason", "tide", "ember", "vane"]:
+			way.choose(way.index_of("duel_" + who))
 			await _frames(2)
-			check(_texts(p._path_page).contains("TOO HEAVY FOR WIND"), "%s: with their words" % sc)
-			var page := p._path_page.get_global_rect()
-			for l in _find(lead.get_parent().get_parent(), func(c: Node) -> bool: return c is Control):
-				check(page.grow(1.0).encloses((l as Control).get_global_rect()), "%s: '%s' stays on the page" % [sc, l.name])
+			check(_keys(way).size() == 1 and way._key.is_visible_in_tree() and way._key.size.x >= 7.0 * p._u and way._key.size.y >= 7.0 * p._u, "%s: %s has them" % [sc, who])
+		check(way.here_id == "duel_vane", "%s: the duel to go on with is one of them" % sc)
+		way._key.button_pressed = true
+		await _frames(3)
+		check(_texts(way).contains("TOO HEAVY FOR WIND"), "%s: with their words" % sc)
+		var page := way.get_global_rect()
+		for l in _find(way._words, func(c: Node) -> bool: return c is Control):
+			check(page.grow(1.0).encloses((l as Control).get_global_rect()) or l.get_parent() is ScrollBar or way._words.get_child(0).is_ancestor_of(l) and page.grow(1.0).encloses(way._words.get_global_rect()), "%s: '%s' stays on the page" % [sc, l.name])
 		p.close_panel()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROGRESS))
 

@@ -158,6 +158,11 @@ device held for a minute, and every step down, is remembered in `user://device.c
 These are estimates. Correct the table with the results of the checklist below. Only when the lowest tier still takes over 24 ms for
 12 s does the game go to an even 30 pictures a second, and only when the next court is loaded; the simulation stays at 60 steps.
 
+**120 pictures a second** (`game/launch/smoothness.gd`) are there for ProMotion screens, off by default and only offered where the screen can show them: the wish is written to
+`user://smooth.cfg`, which the engine reads over the project's settings at the next start (`project_settings_override`; checked here: the override is read). The simulation stays at 60 steps, what is drawn
+is interpolated. When 95 of 100 pictures no longer come within 10.8 ms for 5 s, the game goes back to 60 for the session, before any tier is given up. **Never seen on a device:** pacing, heat and battery
+decide whether it may become the default on M-series iPads.
+
 **The first numbers from a device come from the game itself.** Settings, About shows "How it runs on this device" (`game/launch/run_report.gd`) once something was
 played: device and chip, graphics, the size the court is drawn at, seconds to the title and to the first court, what the automatic quality did and when, memory, and
 for every court and light the pictures a second, the time 99 of 100 stayed within, the longest with its second, how many were late (over 25 ms) and hitches (over 50 ms).

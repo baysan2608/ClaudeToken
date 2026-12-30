@@ -11,6 +11,7 @@ static var hit_springs := true     # additive spring-damper hit and block reacti
 static var lean := true            # acceleration lean, turn banking, landing compression
 static var presence := true        # breathing, weight shifts, readiness, exhaustion
 static var secondary := true       # sash tails and hair, when the rig has those bones
+static var falls := true            # a thrown body falls by its own weight (BodyFall), else the clip alone
 static var debug_draw := false     # foot / look target markers
 static var force_lod := -1         # >= 0 forces a detail level on every fighter
 static var profile := false        # accumulate prof_usec / prof_calls (tests/anim)

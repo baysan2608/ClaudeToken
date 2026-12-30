@@ -73,6 +73,7 @@ static var _idx := PackedInt32Array()
 ## The outline `d` further in (negative: out), corner for corner the same points.
 func _inset(rect: Rect2, d: float) -> PackedVector2Array:
 	var c := cuts
+	d = minf(d, minf(rect.size.x, rect.size.y) * 0.5 - 0.1)          # a box that is still unfolding has corners too
 	for i in 4:
 		c[i] = maxf(0.02, c[i] - 0.586 * d) if c[i] > 0.0 else 0.0
 	return outline(rect.grow(-d), c)

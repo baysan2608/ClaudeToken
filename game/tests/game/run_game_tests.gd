@@ -623,6 +623,27 @@ func test_a_window_being_dragged_says_nothing_about_the_device() -> void:
 	g.perf.reset_window()
 
 
+## 120 pictures a second (Smoothness): asked for by the player, read by the engine at its next start, and given up before any detail is.
+func test_more_pictures_on_request() -> void:
+	var at := "user://smooth_test.cfg"
+	_must(ProjectSettings.get_setting("application/config/project_settings_override") == Smoothness.PATH, "the engine reads the wish when it starts")
+	Smoothness.wish(true, at)
+	_must(Smoothness.wished(at) and not Smoothness.on(), "wished for, not yet so")
+	Smoothness.wish(false, at)
+	_must(not Smoothness.wished(at) and not FileAccess.file_exists(at), "and taken back")
+	_must(Smoothness.offered("iOS", 120.0) and not Smoothness.offered("iOS", 60.0) and not Smoothness.offered("macOS", 120.0), "only where a screen can show them")
+	await _play("duel_mason")
+	g.quality = 2
+	g.perf.reset_window()
+	g._fast = true
+	_run_at(8.4, 20.0)
+	_must(g._fast and Engine.max_fps == 0, "a device that holds them keeps them")
+	_run_at(13.0, 14.0)
+	_must(not g._fast and Engine.max_fps == 60 and g.quality == 2, "one that does not goes back to 60, with the picture as fine as before")
+	Engine.max_fps = 0
+	g.perf.reset_window()
+
+
 func test_the_screen_stays_on_while_something_is_played() -> void:
 	await _play("duel_mason")
 	await process_frame

@@ -100,6 +100,26 @@ func test_the_cuts() -> void:
 			for c: Color in body.mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]:
 				cloth[roundi(c.r * 255.0)] = int(cloth.get(roundi(c.r * 255.0), 0)) + 1
 		check(cloth.get(31, 0) > 1500 and cloth.get(95, 0) > 500, "%s: both colours of the swatch are worn (%s)" % [s.id, cloth])
+		if "shoulders" in cut:
+			# The jacket under the shoulder cloth is left out, in every coarser mesh too: it came through the folds on the chest.
+			var under := LookCut._under_cloth(LookCut._mesh(a, LookCut.CLOTH_FROM))
+			check(under.size() > 300, "%s: the cloth covers something (%d)" % [s.id, under.size()])
+			for i in body.mesh.get_surface_count():
+				if not body.mesh.surface_get_material(i).resource_name in ["trim", "cloth", "outfit_a"]:
+					continue
+				var arr := body.mesh.surface_get_arrays(i)
+				var own: int = plain.surface_get_array_len(i)
+				var hid := LookCut._hidden(arr, under)
+				var sheets: Array = LookCut._lods(body.mesh, i).values() + [arr[Mesh.ARRAY_INDEX]]
+				for idx: PackedInt32Array in sheets:
+					var left := 0
+					for t in range(0, idx.size(), 3):
+						left += int(idx[t] < own and hid.has(idx[t]) and hid.has(idx[t + 1]) and hid.has(idx[t + 2]))
+					check(left == 0, "%s, surface %d: %d triangles of the jacket left under the cloth" % [s.id, i, left])
+		for i in body.mesh.get_surface_count():
+			if body.mesh.surface_get_material(i).resource_name == "cloth":
+				var tints: Array = Array(body.mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]).map(func(c: Color) -> int: return roundi(c.r * 255.0))
+				check(tints.count(31) > tints.count(95), "%s: the trousers in the colour of its name (%d, %d)" % [s.id, tints.count(31), tints.count(95)])
 		check(n < before + 2600, "%s: no more than the cloth (%d more)" % [s.id, n - before])
 		for i in plain.get_surface_count():
 			check(body.mesh.surface_get_material(i) == plain.surface_get_material(i) and body.get_surface_override_material(i) != null, "%s: surface %d keeps its material" % [s.id, i])

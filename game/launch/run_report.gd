@@ -58,7 +58,11 @@ func frame(court: String, ms: float) -> void:
 
 ## The automatic quality went to `tier`.
 func step(tier: int, half: bool = false) -> void:
-	_steps.append("%s%s at %s" % [TIERS[clampi(tier, 0, 2)], " with 30 pictures" if half else "", UiText.clock(_played)])
+	note(TIERS[clampi(tier, 0, 2)] + (" with 30 pictures" if half else ""))
+
+
+func note(what: String) -> void:
+	_steps.append("%s at %s" % [what, UiText.clock(_played)])
 	if _steps.size() > STEPS_KEPT:
 		_steps.pop_front()
 
@@ -82,7 +86,9 @@ func lines(tier: int, share: float, screen: Vector2i) -> PackedStringArray:
 	var chip := String(DeviceTier.of(_model).chip)
 	out.append("%s, %s, %s %s" % [_model, chip, OS.get_name(), OS.get_version()])
 	out.append("Graphics: %s, %s" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()])
-	out.append("Screen %d x %d, the court drawn at %d x %d" % [screen.x, screen.y, roundi(screen.x * share), roundi(screen.y * share)])
+	var hz := DisplayServer.screen_get_refresh_rate()
+	out.append("Screen %d x %d%s, the court drawn at %d x %d%s" % [screen.x, screen.y, " at %.0f Hz" % hz if hz > 0.0 else "", roundi(screen.x * share),
+		roundi(screen.y * share), ", 120 pictures a second asked for" if Smoothness.on() else ""])
 	if start.has("title") and start.has("ready"):
 		out.append("Start: title after %.1f s, first court after %.1f s" % [start.title / 1000.0, start.ready / 1000.0])
 	out.append("Quality: %s now%s" % [TIERS[clampi(tier, 0, 2)], "" if _steps.is_empty() else "; went to " + ", ".join(_steps)])
