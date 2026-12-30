@@ -28,11 +28,13 @@ uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform float relief : hint_range(0.0, 1.0) = 1.0;       // strength of the normal map
 uniform float wet_rough = 0.22;                          // how smooth the stone gets under a film of rain
 uniform float tide = -1.0;                               // height of an old water line on the walls (m); below 0: none
+uniform vec4 basin_rect = vec4(1e4, 1e4, -1e4, -1e4);    // outline of the basins (min xz, max xz): their kerbs stay wet for a hand's breadth
 uniform vec3 wet_sky = vec3(0.3);
 
 varying vec4 v_uv;                      // xy: texture, zw: slow grunge along the wall
 varying vec4 v_pos;                     // x: height, y: 1 on upright faces, z: open sky, w: tone of the piece
 varying mediump vec4 v_fog;
+varying float v_brim;                   // metres from the water, on what lies as low as a kerb
 varying mediump vec3 v_gi;              // bounce, fill and lamps
 varying mediump vec3 v_amb;             // sky light along the face normal, and its change along tangent and binormal
 #if ENV_TIER == 2
@@ -46,6 +48,7 @@ void vertex() {
 	v_uv = vec4(UV / tile_m, vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
 	v_pos = vec4(w.y, 1.0 - smoothstep(0.35, 0.8, abs(n.y)), COLOR.r, COLOR.a);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
+	v_brim = basin_rect.x > 1e3 ? 9.0 : length(max(max(basin_rect.xy - w.xz, w.xz - basin_rect.zw), vec2(0.0))) + max(w.y - 0.06, 0.0) * 8.0;
 #ifdef ENV_FADE
 	v_fade = env_fade(w);
 #endif
@@ -93,11 +96,12 @@ void fragment() {
 	a = mix(a, vec3(0.085, 0.095, 0.045) * (0.6 + 0.9 * g.b), m * 0.8) * (1.0 - 0.22 * low);
 	mediump float ao = c.a * (0.25 + 0.75 * open_sky);     // niches keep their masonry readable
 	mediump float wet = wetness * (0.4 + 0.6 * smoothstep(0.3, 0.7, g.a));
-	a *= 1.0 - 0.50 * wet;
+	mediump float lap = 1.0 - smoothstep(0.10, 0.17, v_brim + (c.g - 0.40) * 0.30 + (g.b - 0.5) * 0.09);      // lapped by the pool: dark, with a ragged edge
+	a *= 1.0 - 0.50 * max(wet, lap);
 	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
 #if ENV_TIER == 2
 	v_gloss = 0.024 * (1.0 - 0.4 * wet);
-	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), wet_rough, wet * 0.8), 0.12, 1.0);
+	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), wet_rough, max(wet, lap * 0.7) * 0.8), 0.12, 1.0);
 	if (wetness > 0.0) {
 		mediump float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		f *= f;

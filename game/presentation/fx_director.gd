@@ -89,6 +89,7 @@ func bind(w: CombatWorld) -> void:
 	_falls.clear()
 	_near.clear()
 	_reeling.clear()
+	WorldForce.still()
 	if _slowmo > 0.0:
 		_slowmo = 0.0
 		FightSpeed.set_beat(1.0)
@@ -581,6 +582,7 @@ func _event(e: Dictionary) -> void:
 			var wv: Node = views.view_of(int(e.body)) if views else null
 			if wv is EarthWallView:
 				(wv as EarthWallView).burst()
+			WorldForce.push(_bpos(e.body), 0.9, 0.3, 6.0)
 		"transform":
 			var to := String(e.get("to", ""))
 			var p: Vector3 = e.get("at", _bpos(e.body))   # the body may already be merged away
@@ -628,6 +630,7 @@ func _event(e: Dictionary) -> void:
 			if stop.guard == "water":
 				_contact_steam(o + dir * float(stop.length), stop.normal)
 			_scorch_floor(o, dir, float(stop.length), e.get("heavy", false))
+			WorldForce.push(o + dir * float(stop.length) * 0.6, 0.8 if e.get("heavy", false) else 0.4, 0.0, 5.0 if e.get("heavy", false) else 3.5)
 			audio.play("fire_release" if e.get("heavy", false) else "fire_jab", o)
 		"vent":
 			var o2 := _apos(a)
@@ -675,6 +678,7 @@ func _event(e: Dictionary) -> void:
 			else:
 				_call(_fx("air_push"), "play", [o3, gd, 0.85, rng * 0.85, gf])
 			audio.play("air_gust" if heavy else "air_push", o3)
+			WorldForce.push(o3 + gd * 0.3, 1.5 if heavy else 0.9, 0.5 if heavy else 0.25, 10.0 if heavy else 6.5)
 		"disperse":
 			pass
 		"lash":
@@ -698,6 +702,7 @@ func _event(e: Dictionary) -> void:
 		"updraft":
 			audio.play("air_gust", _apos(a), -4.0)
 			_updraft(world.get_actor(a).pos)
+			WorldForce.push(_apos(a), 0.7, 0.2, 5.0)
 		"land":
 			if float(e.get("speed", 0.0)) > 3.0:
 				var down: Vector3 = world.get_actor(a).pos
@@ -844,6 +849,7 @@ func _splash(at: Vector3, strength: float) -> void:
 	var f := _fields()
 	if f == null:
 		return
+	WorldForce.push(at, 0.0, clampf(strength * 0.9, 0.18, 1.5), 6.0)
 	_call(_fx("splash"), "play", [at, Vector3.UP, clampf(strength, 0.12, 1.5), at.y, false])
 	var turn := f.rng.randf() * TAU
 	var many := f.amount(9.0 + 12.0 * strength)
@@ -896,6 +902,8 @@ func _impact(e: Dictionary) -> void:
 	var off := (n + 0.45 * came.bounce(n)).normalized()
 	var hot := Thermal.heat01(b) > 0.4
 	f.dust_burst(at + n * 0.03, n, 0.5 + 0.8 * k)
+	if k > 0.6:
+		WorldForce.push(at, 0.55 * k, 0.0, 4.5)
 	f.chip_burst(VfxFields.HOT if hot else VfxFields.STONE, at + n * 0.04, off, 9.0 + 9.0 * k, 3.0 + 1.6 * k, 0.040 + 0.016 * k, VfxFields.ROCK_TINT * 1.45, fy, 1.1)
 	f.hard_sparks(at + n * 0.03, off, 5.0 * k, 5.0, Color(1.0, 0.76, 0.42), fy, 1.1, 2.2)
 	if ground:
@@ -1215,6 +1223,7 @@ func _dash_trail(a: int) -> void:
 
 func update_continuous(dt: float) -> void:
 	## Per frame: loops and held effects driven by current state.
+	WorldForce.advance(0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_transient(dt)
 	_update_cues(dt)
 	_update_reels(dt)

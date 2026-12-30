@@ -33,6 +33,8 @@ const PATIENT_BUDGET_MS: int = 21000
 const HURRY_BUDGET_MS: int = 2500
 ## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
 const CAPTURE_BUDGET_MS: int = 12000
+## Added to every bound during the warm-up, in metres: larger than any court with its surroundings.
+const EVERYWHERE: float = 500.0
 
 ## The node that runs the game. Frozen (process mode, not the tree's pause) while the cover is up, so nobody is attacked behind it.
 var host: Node = null
@@ -247,6 +249,13 @@ func _warm_gpu(blocking: bool) -> void:
 		l.position = at + Vector3(0.0, 3.0, 0.0)
 		l.force_update_transform()
 		lamps.append(l)
+	# The camera of the moment sees a part of the court only. What lies behind it (in the Cistern the grate and the cloths outside) would ask for
+	# its pipelines when the fight's camera turns to it, so for these pictures nothing is left out for being out of view.
+	var seen: Array[GeometryInstance3D] = []
+	for n: GeometryInstance3D in tree.root.find_children("*", "GeometryInstance3D", true, false):
+		if n.is_visible_in_tree():
+			seen.append(n)
+			RenderingServer.instance_set_extra_visibility_margin(n.get_instance(), EVERYWHERE)
 	for lit in 3:
 		for i in 2:
 			lamps[i].visible = i < lit
@@ -255,6 +264,9 @@ func _warm_gpu(blocking: bool) -> void:
 		else:
 			await tree.process_frame
 			await RenderingServer.frame_post_draw
+	for n in seen:
+		if is_instance_valid(n):
+			RenderingServer.instance_set_extra_visibility_margin(n.get_instance(), n.extra_cull_margin)
 	for l in lamps:
 		l.visible = false
 		l.queue_free()
@@ -367,6 +379,7 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 				VfxMesh.pieces(nm)                # measured once; not when the first wall breaks
 			node.take_rock(at, tiny, Vector3.UP)
 			node.scale = Vector3.ONE * 0.1
+			node.get_node("Splinters").visible = true      # of stone or of ice: here both, or the first ice that breaks asks for a pipeline
 		"lava_wave":
 			node.set_path(PackedVector3Array([at, at + Vector3(tiny, 0, 0)]), PackedFloat32Array([tiny, tiny]))
 			node.set_state(1.0, 0.3, 1.0)

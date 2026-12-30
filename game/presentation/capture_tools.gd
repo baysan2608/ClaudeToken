@@ -5,6 +5,8 @@ extends RefCounted
 ##   --cam=orbit:who,dist,height,deg_per_s[,start_deg][,fov]   orbit "player" or "opponent"
 ##   --nohud                          hide HUD and touch UI
 ##   --shots=dir,n                    save every n-th drawn frame at the full window size as dir/frame_NNN.jpg
+##   --film=a-b,c-d                   draw only these seconds; the rest is played without a picture (a film of chosen moments, quickly)
+##   --pulse=s                        draw one picture every s seconds (an overview of a long run)
 ##   --stats                          print draw calls / primitives / video memory at exit
 ## Used by tools/scripts/capture.sh. Never changes the simulation.
 
@@ -14,6 +16,8 @@ var nohud := false
 var stats := false
 var shots_dir := ""
 var shots_every := 1
+var film := PackedVector2Array()
+var pulse := 0.0
 var _shot_frames := 0
 var _p := PackedFloat64Array()
 var _t := 0.0
@@ -48,6 +52,13 @@ static func from_args() -> CaptureTools:
 			c.shots_every = maxi(1, int(v.get_slice(",", 1)))
 			RenderingServer.frame_post_draw.connect(c._save_frame)
 			used = true
+		elif a.begins_with("--film="):
+			for part in a.substr(7).split(","):
+				c.film.append(Vector2(float(part.get_slice("-", 0)), float(part.get_slice("-", 1))))
+			used = true
+		elif a.begins_with("--pulse="):
+			c.pulse = float(a.substr(8))
+			used = true
 		elif a == "--stats":
 			c.stats = true
 			used = true
@@ -56,6 +67,11 @@ static func from_args() -> CaptureTools:
 
 func apply(g: Game, dt: float) -> void:
 	_t += dt
+	if not film.is_empty() or pulse > 0.0:
+		var on := pulse > 0.0 and floori((_t + 0.001) / pulse) != floori((_t - dt + 0.001) / pulse)
+		for w in film:
+			on = on or _t >= w.x and _t < w.y
+		draw_window(on)
 	if nohud:
 		g.hud.visible = false
 		for c in g.hub.get_children():
@@ -85,12 +101,24 @@ func apply(g: Game, dt: float) -> void:
 		_prims_max = maxf(_prims_max, n)
 
 
+## Stops or starts the drawing of the window. `render_loop_enabled` alone does not stop it: the engine (4.7) goes on drawing, unseen, as
+## long as it has resources to process, which here was every frame. Without its viewport such a frame costs next to nothing.
+static func draw_window(on: bool) -> void:
+	if RenderingServer.render_loop_enabled == on:
+		return                      # the engine complains about a viewport switched on twice
+	RenderingServer.render_loop_enabled = on
+	RenderingServer.viewport_set_active((Engine.get_main_loop() as SceneTree).root.get_viewport_rid(), on)
+
+
 func _save_frame() -> void:
+	if not RenderingServer.render_loop_enabled:
+		return
 	_shot_frames += 1
 	if _shot_frames % shots_every != 0:
 		return
 	var img := (Engine.get_main_loop() as SceneTree).root.get_texture().get_image()
-	img.save_jpg("%s/frame_%03d.jpg" % [shots_dir, _shot_frames / shots_every], 0.93)
+	var file := "frame_%03d" % (_shot_frames / shots_every) if film.is_empty() else "t_%07.3f" % _t    # tools/film picks by the time
+	img.save_jpg("%s/%s.jpg" % [shots_dir, file], 0.93)
 
 
 func report() -> void:

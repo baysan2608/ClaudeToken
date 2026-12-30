@@ -3,6 +3,7 @@ extends SceneTree
 ## and on stone. One run draws a few chosen moments of each.
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/impact_stage.gd -- --scenario=duel_tide \
 ##     --cues=column,step,fall --out=/abs/dir [--theme=storm]
+## --film=2.4: instead of the cue's moments 30 pictures a second for so many seconds (ffmpeg -framerate 30 -pattern_type glob -i 'break_*.jpg' ...).
 ## The scenario must be given on the command line, or the title comes up. Cues: the methods `_cue_*` below; each returns
 ## [seconds to draw at, camera position, point looked at], or without a position for the game's own camera.
 
@@ -52,8 +53,10 @@ func _run() -> void:
 			cam.make_current()
 			cam.look_at_from_position(shot[1], shot[2])
 		var frame := 0
+		if float(_arg("film", "0")) > 0.0:
+			shot[0] = range(int(float(_arg("film", "0")) * 30.0)).map(func(i: int) -> float: return i / 30.0)
 		for t: float in shot[0]:
-			while frame < int(t * 60.0):
+			while frame < roundi(t * 60.0):
 				await physics_frame
 				await process_frame
 				frame += 1
