@@ -57,7 +57,7 @@ The first device session decides most of what comes next: follow the checklist i
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`) sound, ground, rules, water, body, fire, footwork, faces, camera, carriers
 (what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, the portraits, the storm and the morning mist, the place that takes part, and cover that
 breaks into its own blocks, and the Quiet Hour (exploration of the courts: twelve finds, gates, rivals who wait), the menus, the falls, the whirls (fire whirls and
-waterspouts) and the small things (jars, pots, lanterns) are merged. At work: `shawl` (cloth, beards, wet people) and `hitch` (no stutter the first time something is seen).
+waterspouts), the small things (jars, pots, lanterns), the shoulder cloths and beards, and the work against stutter are merged: the round is complete. Weak points that are left stand in the rows of that document.
 The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
