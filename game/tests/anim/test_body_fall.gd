@@ -211,6 +211,10 @@ func _share(from: int) -> void:
 			var jump := b.hips - last
 			var beyond := jump - (p.pos - cap)
 			_mark("hips, cm a tick beyond the capsule's way", minf(Vector2(jump.x, jump.z).length(), Vector2(beyond.x, beyond.z).length()) * 100.0, at)
+			if k > 0:                                          # (in the first tick he may have to come out of a stone he was struck in)
+				for i in ENDS.size():
+					var way := b.x[ENDS[i]] - ends[i]
+					_mark("hand or foot, cm a tick", minf(way.length(), (way - (p.pos - cap)).length()) * 100.0, at)
 			if k > 48:
 				for i in ENDS.size():
 					var by := b.x[ENDS[i]].distance_to(ends[i]) * 100.0

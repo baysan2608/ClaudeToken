@@ -38,8 +38,8 @@ const ENTRY := 0.14                   # s until the last trace of the pose he wa
 const PULL := 0.13                    # of the way per tick, muscles at full strength
 const STEP := 0.215                   # m a hand or a foot may move in one tick ...
 const NOD := 0.45                     # rad the head ...
-const TURN := 0.27                    # ... rad hips and chest may turn ...
-const HIP_STEP := 0.037               # ... and the hips on the ground plane, beyond what the capsule does
+const TURN := 0.30                    # ... rad hips and chest may turn ...
+const HIP_STEP := 0.039               # ... and the hips on the ground plane, beyond what the capsule does
 const LIFT := [0.05, 0.15, 0.30]      # rad
 const ENDS := [P.HAND_L, P.HAND_R, P.FOOT_L, P.FOOT_R]
 const HOLDS := [0.0, 0.14, -0.14, 0.28, -0.28]     # rad
@@ -86,6 +86,7 @@ var held := 0                         # ticks of this fall in which he could not
 var _tries := 0                       # second looks at a tick he has left: more is not worth its time
 var _rounds := 0
 var _ops := 0                         # tests against stone in this tick
+var _quiet := false
 var _wedged := 0                      # ... one after the other
 var _jam := 0                         # ticks he goes limp for it, to slide out of where he is wedged
 var _still := 0
@@ -184,6 +185,10 @@ func take(arena: ArenaMap, pose: Array[Quaternion], at: Vector3, model_q: Quater
 		cap: Vector3) -> void:
 	on = true
 	asleep = false
+	_ops = 0
+	_quiet = false
+	_stuck = 0.0
+	_sound = 0.0
 	t = 0.0
 	_struck = 0.0
 	_still = 0
@@ -262,6 +267,7 @@ func _stand_points(hq: Quaternion, at: Vector3, pose: Array[Quaternion]) -> void
 func blow(kind: String, at: Vector3, dir: Vector3, speed: float, vel: Vector3) -> void:
 	_struck = 0.0
 	asleep = false
+	_quiet = false
 	_still = 0
 	stiff = 0.0
 	slack = 0.2
@@ -535,6 +541,18 @@ func _strength(g: int) -> float:
 
 ## One tick. cap, vel: the simulation's body after it.
 func step(cap: Vector3, vel: Vector3) -> void:
+	_step(cap, vel)
+	var ox := hips.x - cap.x
+	var oz := hips.z - cap.z
+	var od := sqrt(ox * ox + oz * oz)
+	if on and od > LEASH + 0.015:                              # the last word on where he is
+		var back := Vector3(ox, 0, oz) * ((LEASH + 0.015) / od - 1.0)
+		hips += back
+		for i in P.COUNT:
+			x[i] += back
+
+
+func _step(cap: Vector3, vel: Vector3) -> void:
 	if not on:
 		return
 	t += DT
@@ -555,7 +573,7 @@ func step(cap: Vector3, vel: Vector3) -> void:
 			return
 		asleep = false
 		_still = 0
-	if _wedged > 1 and held % 3 != 0:                        # wedged in: he tries again every third tick
+	if _wedged > 1 and held % 3 != 0 or _quiet and _struck > 0.7:   # wedged in, he tries again every third tick; at rest, he is only taken along
 		if pace.length_squared() < 0.04 and Vector2(hips.x - cap.x, hips.z - cap.z).length_squared() < 0.1225:
 			held += 1
 			return
@@ -678,25 +696,21 @@ func step(cap: Vector3, vel: Vector3) -> void:
 
 	if _stuck > 0.015:
 		_mend()
-	var ox := hips.x - cap.x
-	var oz := hips.z - cap.z
-	var od := sqrt(ox * ox + oz * oz)
-	if od > LEASH + 0.015:                              # the last word on where he is
-		var back := Vector3(ox, 0, oz) * ((LEASH + 0.015) / od - 1.0)
-		hips += back
-		for i in P.COUNT:
-			x[i] += back
 	_jam = maxi(_jam - 1, 0)
 	_wedged = 0
 	# ---- lying, what still creeps comes to rest
-	if _struck > 0.6 and pace.length_squared() < 0.04:
+	if _struck > 0.6:
 		var most_ := 0.0
 		for i in P.COUNT:
 			most_ = maxf(most_, x[i].distance_squared_to(_x0[i]))
 		for i in 4:
 			most_ = maxf(most_, _tips[i].distance_squared_to(_tips0[i]))
-		if most_ < 0.0004:
+		_quiet = most_ < 0.0009
+		if most_ < 0.0009:
 			var w := lerpf(1.0, 0.15, smoothstep(0.6, 0.8, _struck))
+			var there := _was_hips.lerp(hips, w) - cap
+			if there.x * there.x + there.z * there.z > (LEASH + 0.015) * (LEASH + 0.015):
+				w = 1.0                                          # (the capsule still draws him)
 			for s in S.COUNT:
 				local[s] = _was[s].slerp(local[s], w)
 			hips = _was_hips.lerp(hips, w)
@@ -756,6 +770,8 @@ func _hold(cap: Vector3) -> bool:
 					if d > 0.0 and _push.y == 0.0:
 						out_ = _most(out_, _push)
 					deep = maxf(deep, d)
+					if deep > least + (HIP_STEP if again == 0 else 0.0):
+						break
 				if again == 1 or deep < 0.008 or out_ == Vector3.ZERO:
 					break
 				var to := o + out_.limit_length(HIP_STEP) - cap         # out of the wall, as far as the leash and a step go
@@ -1384,7 +1400,10 @@ func _give_way(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3,
 		var mid := root + up * l1
 		ref = (Quaternion(rd, up) * rn) if rd.dot(up) > -0.999 else rn
 		var end := mid + (up * cos(f) + (ref.cross(up) * cos(a) + ref * sin(a)) * sin(f)) * l2
-		var deep := maxf(_depth(root, mid, r_mid, r_mid), _depth(mid, end, r_mid, r_end))
+		var deep := _depth(root, mid, r_mid, r_mid)
+		if deep - 0.0075 >= best:
+			continue
+		deep = maxf(deep, _depth(mid, end, r_mid, r_end))
 		var step := end.distance_to(e0)
 		var cost := maxf(deep - 0.0075, 0.0) + (maxf(step - STEP, 0.0) * 0.3 if t > 0.02 else 0.0)
 		if cost < best:
@@ -1397,14 +1416,17 @@ func _give_way(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3,
 				break
 	if best > 0.008 and _rounds > 0:                     # hemmed in: any way round it that one tick allows
 		_rounds -= 1
-		var ay := lift.cross(up0)
+		var ay := lift.cross(up0).normalized()
 		for k in 12:
 			var up := _reach(i, par, rd, up0.rotated(lift if k % 4 < 2 else ay, 0.32 if k % 2 == 0 else -0.32))
 			var f := clampf(f0 + (float(k / 4) * 0.45 if k < 8 else -0.45), 0.02, FOLDED)
 			var mid := root + up * l1
 			ref = (Quaternion(rd, up) * rn) if rd.dot(up) > -0.999 else rn
 			var end := mid + (up * cos(f) + (ref.cross(up) * cos(a0) + ref * sin(a0)) * sin(f)) * l2
-			var deep := maxf(_depth(root, mid, r_mid, r_mid), _depth(mid, end, r_mid, r_end))
+			var deep := _depth(root, mid, r_mid, r_mid)
+			if deep - 0.0075 >= best:
+				continue
+			deep = maxf(deep, _depth(mid, end, r_mid, r_end))
 			var cost := maxf(deep - 0.0075, 0.0) + maxf(end.distance_to(e0) - STEP, 0.0) * 0.3
 			if cost < best:
 				best = cost

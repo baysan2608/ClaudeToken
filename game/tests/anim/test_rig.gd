@@ -207,6 +207,8 @@ func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void
 			var from := p.forward().rotated(Vector3.UP, deg_to_rad(deg))
 			_down_blow(from)
 			var along := Vector2(-from.x, -from.z)
+			# (Until tick 38 the trunk still rolls out of the landing, and the short line with it: 5 deg a tick at most there, none after.)
+			var early := [0.0]
 			var turn := [0.0, 0.0]          # fastest model turn while low, and at all while rising (deg/tick)
 			var off := [0.0, 0.0]           # worst angle between body and blow: toppling, lying
 			var last := [fv.model.rotation.y, Vector2.ZERO]
@@ -220,12 +222,15 @@ func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void
 					var i := 0 if b[0] > 0.5 else 1
 					off[i] = maxf(off[i], absf(rad_to_deg(line.angle_to(along))))
 				# What is seen turning: the line from hips to head. (The model may be put under a lying body at once: nothing shows.)
-				if k > 45 and b[0] < 0.5 and minf(line.length(), last[1].length()) > 0.25:
+				if k > 24 and b[0] < 0.5 and minf(line.length(), last[1].length()) > 0.25:
+					early[0] = maxf(early[0], absf(rad_to_deg(line.angle_to(last[1]))))
+				if k > 38 and b[0] < 0.5 and minf(line.length(), last[1].length()) > 0.25:
 					turn[0] = maxf(turn[0], absf(rad_to_deg(line.angle_to(last[1]))))
 				last[1] = line
 				if k > 24 and not (d > 1.0 and b[0] < 0.4):
 					turn[1] = maxf(turn[1], d))
 			note("%s: off the blow by %.0f deg toppling, %.0f lying; turns %.2f deg/tick low, %.1f rising" % [what, off[0], off[1], turn[0], turn[1]])
+			check(early[0] < 5.0, "%s: landing, he does not spin (%.2f deg/tick)" % [what, early[0]])
 			check(off[0] < 30.0 and off[1] < 20.0, "%s: the body falls along the blow (%.0f / %.0f deg off)" % [what, off[0], off[1]])
 			check(turn[0] < 1.0, "%s: no swivel while the head is low (%.2f deg/tick)" % [what, turn[0]])
 			check(turn[1] < 14.0, "%s: turning back is spread over the rise (%.1f deg/tick)" % [what, turn[1]])
