@@ -109,10 +109,12 @@ func _views(nm: String) -> void:
 	var cam := root.get_camera_3d()
 	var was := cam.global_transform
 	for v in _arg("views", "game,close").split(","):
-		if v != "game":
+		if v == "game":
+			cam.global_transform = was
+		else:
 			var o: Vector3 = VIEWS[v]
 			cam.global_transform = Transform3D(Basis.IDENTITY, at + Vector3(o.x, o.y - 0.75, o.z * _side)).looking_at(at, Vector3.UP)
-			cam.force_update_transform()
+		cam.force_update_transform()
 		_still("%s_%s" % [nm, v])
 	cam.global_transform = was
 	cam.force_update_transform()

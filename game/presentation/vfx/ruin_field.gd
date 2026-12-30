@@ -512,6 +512,7 @@ func _smoke(p: Piece) -> void:
 	var side := dir.cross(Vector3.UP)
 	var wide := absf(side.dot(p.box.size)) * 0.5
 	var deep := absf(dir.dot(p.box.size)) * 0.5
+	var thick := clampf(0.40 + wide * 0.5, 0.6, 1.0)      # a column has the same number of puffs in less room
 	var r := fields.rng
 	var tick := int(p.fall * 60.0 + 0.5)
 	var few := VfxMaterials.quality == 0
@@ -525,8 +526,8 @@ func _smoke(p: Piece) -> void:
 		var ahead := (tick / 2) % 2 == 0            # on both sides: out of the foot, and where the wall goes
 		var out := (dir if ahead else -dir) * r.randf_range(1.2, 3.1) + side * r.randf_range(-1.3, 1.3)
 		var at := Vector3(c.x, floor_y + 0.10, c.z) + side * r.randf_range(-wide, wide) + dir * ((deep + r.randf_range(0.1, 0.7)) if ahead else -deep)
-		var big := r.randf_range(0.8, 1.55)
-		fields.puff(VfxFields.DUST, at, out + Vector3.UP * 0.12, big * 0.35, big, r.randf_range(0.85, 1.20), _dust_tint, 0.80, 2.4, 0.02, floor_y)
+		var big := r.randf_range(0.8, 1.55) * thick
+		fields.puff(VfxFields.DUST, at, out + Vector3.UP * 0.12, big * 0.35, big, r.randf_range(0.85, 1.20), _dust_tint, 0.80 * thick, 2.4, 0.02, floor_y)
 		if not few and tick % 4 == 0:
 			var up := Vector3(c.x, floor_y + r.randf_range(0.3, 0.9), c.z) + side * r.randf_range(-wide, wide)
 			fields.puff(VfxFields.DUST, up, dir * 0.7 + Vector3.UP * 0.35, 0.25, 0.70, 0.75, _dust_tint, 0.26, 2.0, 0.05, floor_y)
