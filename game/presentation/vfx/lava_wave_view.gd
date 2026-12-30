@@ -20,6 +20,8 @@ const LIGHT_COLOR := Color(1.0, 0.68, 0.16)
 @export var height_front: float = 0.42
 @export var height_tail: float = 0.10
 
+static var _flows: Array[LavaWaveView] = []       # those in use; steam comes off the whole front of the nearest
+
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
 var _haze: MeshInstance3D
@@ -80,7 +82,28 @@ func _init() -> void:
 func on_acquire() -> void:
 	visible = true
 	set_process(not manual_time)
+	if not _flows.has(self):
+		_flows.append(self)
 	_mat.set_shader_parameter("seed", fields().rng.randf() * 8.0)
+
+
+## The flow whose front lies within `r` metres of p, or null.
+static func nearest(p: Vector3, r: float) -> LavaWaveView:
+	var best: LavaWaveView = null
+	for v: LavaWaveView in _flows:
+		if is_instance_valid(v) and v._front != Vector3.INF:
+			var d: float = v._front.distance_to(p)
+			if d < r:
+				r = d
+				best = v
+	return best
+
+
+## [left end, right end, forward]: the line on the floor along which the front touches whatever it runs into.
+func contact() -> Array[Vector3]:
+	var side := Vector3(-_dir.z, 0.0, _dir.x) * _hw * 0.9
+	var at: Vector3 = _front + _dir * 0.25
+	return [at - side, at + side, _dir]
 
 
 func set_path(points: PackedVector3Array, widths: PackedFloat32Array) -> void:
@@ -169,6 +192,7 @@ func _push_light() -> void:
 
 
 func reset() -> void:
+	_flows.erase(self)
 	_melt = 1.0
 	_heat = 1.0
 	_hot = 1.0
@@ -190,6 +214,10 @@ func reset() -> void:
 		_haze.visible = false
 	visible = false
 	set_process(false)
+
+
+func _exit_tree() -> void:
+	_flows.erase(self)
 
 
 func advance(dt: float) -> void:

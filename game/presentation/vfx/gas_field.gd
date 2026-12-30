@@ -17,6 +17,9 @@ const CAP_SCALE: Array[float] = [0.6, 0.8, 1.0]
 ## Radius of what is seen of a ball of size 1, in metres.
 const BALL_R: float = 0.72
 
+## For tests: called with (transform, colour, delay, life, what) of everything that is born. The headless renderer cannot be asked for it.
+var witness := Callable()
+
 var _fields: VfxFields = null
 var _mm: MultiMesh
 var _mat: ShaderMaterial
@@ -122,6 +125,8 @@ func _put(xf: Transform3D, col: Color, delay: float, life: float, what: float) -
 	var r: RandomNumberGenerator = _fields.rng
 	if what < 1.0:
 		what += float(r.randi() % 2)           # one of the two balls in the book
+	if witness.is_valid():
+		witness.call(xf, col, delay, life, what)
 	_mm.set_instance_transform(_cursor, xf)
 	_mm.set_instance_color(_cursor, col)
 	_mm.set_instance_custom_data(_cursor, Color(_now + delay, life, what, r.randf()))

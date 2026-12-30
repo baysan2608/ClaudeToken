@@ -80,7 +80,7 @@ void vertex() {
 		v_book = vec4(page, mod(what, 2.0) * ((fire ? ball_last : wisp_last) + 1.0), fire ? 1.0 : 0.0, soot ? 1.0 : 0.0);
 		// gas that flies past the lens must not fill the picture
 		float near = fire ? smoothstep(1.0, 3.0, -vp.z) : smoothstep(0.5, 1.8, -vp.z);
-		float come = fire ? smoothstep(0.0, 0.05, k) : smoothstep(0.0, 0.12, k);
+		float come = fire ? smoothstep(0.0, 0.05, k) : smoothstep(0.0, 0.30, k);
 		float go = 1.0 - smoothstep(fire ? 0.72 : 0.50, 1.0, k);
 		v_gas = vec4(COLOR.b * (fire ? 1.0 - 0.30 * smoothstep(0.45, 1.0, k) : 1.0), COLOR.a * near * come * go, k, seed);
 		v_watch = gas_watch(vp, focus, VIEW_MATRIX);

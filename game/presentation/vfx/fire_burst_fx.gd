@@ -135,7 +135,8 @@ func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
 		farthest = maxf(farthest, rest + GasField.BALL_R * s * (1.0 if stopped else 0.55))
 		var d: Vector3 = _lifted(f.in_cone(_dir, 0.06 if not stopped else 0.03))
 		var drag: float = 11.0
-		g.ball(o + _dir * minf(0.08, rest), d * rest * drag, s * 0.22, s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), BALL_FROM, 1.0 if _card else BALL_TO, drag, 4.0,
+		var born: float = minf(0.08, rest)
+		g.ball(o + _dir * born, d * (rest - born) * drag, s * 0.22, s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), BALL_FROM, 1.0 if _card else BALL_TO, drag, 4.0,
 			floor_y, wait, 0.96 if _card else 1.0, 1.0, r.randf_range(-1.4, 1.4))
 	if stopped:
 		_splay(f, g, o, girth, floor_y)
