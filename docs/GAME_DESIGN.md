@@ -251,13 +251,26 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
 
 ## Words
 
-`game/match/story.gd` is the only place with spoken or told lines, one key each. They have character and never advice; advice is the rival's
-`line` and `tell`.
+`game/match/story.gd` is the only place with spoken or told lines, one key each. They have character and no advice; advice is the rival's
+`line` and `tell`. One exception: from the third defeat in a row on, the rival gives a true piece of it, before and after the duel, and never mocks.
 
 - One line as the first lesson of a new save opens, alone on the screen; the lesson card waits for it, and a tap ends it.
 - Before a duel: the first time in a session a rival is met, their line stands on the name plate (`match_info.say`) and the player answers in the
   rest of the entrance; the answer fades in the first 0.8 s of the fight. A rematch shows how they fight instead. It never makes the entrance longer; a tap ends it.
 - After a duel: beside the result card, two lines after a win, one after a defeat. The buttons do not wait for them.
+- **They remember** (`Story.reasons`, `Story.pick`). `Progression.met` (`[path] met`; a save without it reads as "beaten once") holds for each rival: won, lost, streak, whether the last
+  one was by a hair (the winner had 12 health or less), the element that did most of the damage when you beat them last, the day, and the last three lines of each moment. The best
+  reason comes first, one that was among the last three lines waits, so nobody says the same twice running. Each meeting has a memory of its own; words it lacks come from the first meeting.
+
+| Moment | In this order |
+|---|---|
+| Before | away for a week; they beat you last; by a hair; the storm; you beat them twice or more; the element you beat them with; the plain greeting. After three defeats: advice instead of the greeting |
+| After your win | the first one (Vane, while it storms); by a hair; twice or more; the plain one |
+| After your defeat | the plain one; from the second on "you did better"; from the third on two pieces of advice in turn |
+
+- **The thread.** From the chapter of fire until the Warden is beaten they speak of the storm, and always a little closer to it: Ember's fire is eaten by it, Mason knows it rains only at the
+  Cistern, Tide that somebody wants it, Ember that he sits there, Vane that the wind circles his chair and, once beaten, where to go. The Warden knows who sent you. At the second meeting he has slept.
+- Voices: Mason counts and builds, Tide is quiet and dry, Ember shouts, Vane quotes the wind, the Warden speaks of the rain. The player answers in at most twenty letters, or not at all.
 - **The ending** (`game/ui/epilogue.gd`): after the first win over the Warden, whichever way the result card is left: Next, Rematch, Menu, another court, the
   title. It is owed until shown (`Progression.ending_owed`): if the app is closed on the card, it comes with the next Continue. Three staged shots with
   one line each while the storm over the Cistern is let go (the change of sky happens under a dark cover), then the credits over the open
