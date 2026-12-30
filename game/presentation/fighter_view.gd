@@ -1484,6 +1484,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	# ---- a ride: the feet stand on what carries them, the whole body leans into the curve over them
 	var riding := inst != null and inst.phase == ActionInst.P.CHANNEL and inst.data.has("ride") and a.grounded and a.stun <= 0.0
 	rig.carried = riding
+	rig.blow = inst != null and not riding and a.stun <= 0.0 and (inst.id.ends_with("_attack") or inst.id.ends_with("_tech"))
 	var curve := clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
 	rig.bank_target = Vector2(RIDE_TIP[inst.element], curve * RIDE_BANK) if riding else Vector2.ZERO
 	if a.gliding and not a.grounded and a.stun <= 0.0:

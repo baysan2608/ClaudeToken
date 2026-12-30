@@ -52,6 +52,8 @@ const PALM_UP_R := Quaternion(0.445857, 0.592256, 0.548747, 0.386421)      # a h
 const PALM_UP_L := Quaternion(-0.466387, 0.677384, 0.459289, -0.335689)
 const LIFT_IN := 0.11                # s for a hand to come under a rising stone, and to leave it
 const LIFT_OUT := 0.08
+const RISE_BLOW := 0.35             # m/s, off a ride for as long as the blow lasts
+const OUT_OF_RIDE := 0.23            # s
 const RISE := 1.6                    # m/s
 const FLIGHT := 0.07                 # s
 const COME_DOWN := 1.6               # m/s
@@ -130,6 +132,9 @@ var lift_out := LIFT_OUT
 var fist_stop := INF                 # m in front of him the striking wrist may go
 var rooted := false                  # a hard push: both soles stay on the floor and are dragged over it
 var _was_rooted := false
+var _was_carried := false
+var _out_u := 1.0
+var blow := false                    # an attack is on
 var _low_y := INF                    # m, no higher than this with the hips
 var _hips_y := 0.0
 var _air_t := 0.0                    # s both feet have been off the floor under a blow
@@ -325,6 +330,8 @@ func reset() -> void:
 	_air_t = 0.0
 	rooted = false
 	_low_y = INF
+	_was_carried = false
+	_out_u = 1.0
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -361,7 +368,7 @@ func tick(dt_in: float) -> void:
 		loco.phase = RIDE_PHASE                    # off the ride he runs on with the step he stands in
 	if _own:                                       # the legs were running by themselves: they run on
 		legs_w = maxf(legs_w, minf(loco.gait_w, legs_target)) if set_.loco_blend else 0.0
-	legs_w = move_toward(legs_w, legs_target if set_.loco_blend else 0.0, dt / 0.12)
+	legs_w = move_toward(legs_w, legs_target if set_.loco_blend else 0.0, dt / (0.12 if _out_u >= 1.0 else 0.06))
 	ik_w = move_toward(ik_w, ik_target_w if (set_.foot_ik and lod == 0) else 0.0, dt / (0.09 if ik_target_w > ik_w else 0.07))
 	punch = move_toward(punch, punch_target, dt / (PUNCH_IN if punch_target > punch else PUNCH_OUT))
 	var look_on: bool = set_.look_at and lod == 0
@@ -459,20 +466,23 @@ func _modify(sk: Skeleton3D) -> void:
 		_tr_u = 1.0
 		if _have_prev:
 			_tr_u = 0.0
+			_out_u = 0.0 if _was_carried and not carried else 1.0
 			_tr_p = _prev_hp - _hp
 			for s in S.COUNT:
 				var q := _prev[s] * l[s].inverse()
 				_tr_q[s] = (q if q.w >= 0.0 else -q).normalized()
-	if _tr_u < 1.0:
+	if _tr_u < 1.0 or _out_u < 1.0:
 		_tr_u = minf(_tr_u + dt / _tr_t, 1.0)
 		var r := 1.0 - _tr_u
 		var w := r * r * (3.0 - 2.0 * r) if _tr_smooth else r * r * (1.0 + 0.3 * _tr_u)
-		if w > 0.0005:
+		if w > 0.0005 or _out_u < 1.0:
+			_out_u = minf(_out_u + dt / OUT_OF_RIDE, 1.0)
+			var wl := maxf(w, 1.0 - smoothstep(0.0, 1.0, _out_u))      # out of a ride the legs take their time
 			for s in S.COUNT:
 				if _carry_left > 0.0 and s > 0 and s <= CARRY_TO:
 					continue
-				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], w) * l[s]
-			_hp += _tr_p * w
+				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], wl if s == S.HIPS or s >= LEGS_FROM else w) * l[s]
+			_hp += _tr_p * wl
 		else:
 			_tr_u = 1.0
 	if _carry_left > 0.0:
@@ -496,8 +506,11 @@ func _modify(sk: Skeleton3D) -> void:
 	hp.y -= _sink
 	if rooted and not _was_rooted:
 		_low_y = _hips_y
+	if _was_carried and not carried:
+		_low_y = _hips_y
 	_was_rooted = rooted
-	_low_y = minf(_low_y, _hips_y) if rooted else _low_y + RISE * dt      # pushed over his feet he does not stand up, and only slowly after
+	_was_carried = carried
+	_low_y = minf(_low_y, _hips_y) if rooted else _low_y + (RISE if not blow else RISE_BLOW) * dt      # pushed over his feet, or striking off a ride, he does not stand up
 	var over := xf.origin.y - floor_y                # (the rules may have him hop a little)
 	hp.y = minf(hp.y, _low_y - over)
 	_hips_y = hp.y + over

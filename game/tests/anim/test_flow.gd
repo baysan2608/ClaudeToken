@@ -309,3 +309,25 @@ func test_a_hard_push_drags_him_over_his_soles() -> void:
 
 func _hips() -> float:
 	return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[0]).origin).y - fv.rig.floor_y
+
+
+func test_a_blow_out_of_a_ride_keeps_the_hips_low() -> void:
+	for el in 4:
+		_stage(el, Vector3(0, 0, 11))
+		st.h.it(p).move = Vector3(0, 0, -1)
+		st.run(30)
+		st.h.press(p, "evade")
+		st.h.it(p).evade_held = true
+		st.run(44)
+		st.h.it(p).evade_held = false
+		var was := _hips()
+		st.h.press(p, "attack")
+		var up := [0.0]
+		var flight := _longest_flight(16, func(k: int) -> void:
+			up[0] = maxf(up[0], _hips() - was)
+			if k == 2:
+				st.h.release(p, "attack"))
+		note("%s: 16 ticks into the blow the hips are at most %.0f cm higher; both soles off the floor for %d" % [NAMES[el], up[0] * 100.0, flight])
+		check(up[0] < 0.17, "%s: he strikes from low (%.2f m)" % [NAMES[el], up[0]])
+		check(el == 0 or flight <= 10, "%s: and from the floor (%d ticks)" % [NAMES[el], flight])      # (Earth steps down from his stone)
+		_done()
