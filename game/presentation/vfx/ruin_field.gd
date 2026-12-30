@@ -545,7 +545,7 @@ func _land(p: Piece) -> void:
 		var hard := clampf(p.volume[i] * speed * 1.8, 0.1, 1.0)
 		if fields != null and p.told <= 7:
 			fields.dust_burst(hit, Vector3.UP, 0.25 + 0.55 * hard, _dust_tint)
-			fields.chip_burst(VfxFields.STONE, hit, Vector3.UP, 3.0 + 5.0 * hard, 2.0, 0.040, chip_tint, hit.y, 0.9, -1.0, true)
+			fields.chip_burst(VfxFields.STONE, hit, Vector3.UP, 2.0 + 3.0 * hard, 2.0, 0.044, chip_tint, hit.y, 0.9, -1.0, true)
 		if heard.is_valid():
 			heard.call(hit, p.volume[i], speed)
 

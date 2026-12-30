@@ -3,7 +3,7 @@ extends "res://tests/vfx/vfx_stage.gd"
 ## and from the side. The rules do the breaking (Cover.struck), the pictures follow as in a fight.
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/ruin_stage.gd -- --scenario=spar --out=/abs/dir
 ##     [--arena=lab|cistern|kiln] [--theme=dusk|morning|storm|night] [--quality=0|1|2] [--piece=0] [--from=1|-1: the side the player stands on]
-##     [--show=whole,hit,cracked,stump,break,film] [--views=game,close,side,back]
+##     [--show=whole,hit,cracked,stump,break,taken,film] [--views=game,close,side,back]
 ## break: 0.1, 0.3, 0.6 and 1.2 s after the blow; film: --fps stills a second from 0.3 s before the blow (24), --secs of it (2).
 
 const VIEWS := {"game": Vector3.ZERO, "close": Vector3(0.9, 1.55, 2.7), "side": Vector3(3.2, 1.2, 0.5), "back": Vector3(-1.6, 1.7, -3.4), "top": Vector3(0.4, 2.6, 1.5)}
@@ -65,6 +65,17 @@ func _cues() -> void:
 					await _wait(at - t)
 					t = at
 					_views("break_%.1f" % (at / 60.0))
+			"taken":      # the stone in front is taken up: the last picture of the part, the first of the stone, then on its way
+				var front: MatBody = null
+				for b in g.world.bodies:
+					if g.arena_view.ruins.keeps(b.id) and (front == null or b.pos.z * _side > front.pos.z * _side):
+						front = b
+				_views("taken_0")
+				front.controller = g.player.id
+				await _wait(2)
+				_views("taken_1")
+				await _wait(16)
+				_views("taken_2")
 			"film":
 				var fps := int(_arg("fps", "24"))
 				var n := int(float(_arg("secs", "2")) * fps)

@@ -702,7 +702,7 @@ def column(name, own, cover, stump):
     return drums + bands
 
 
-def tile_half(front, z0, z1, axis, lid):
+def tile_half(front, z0, z1, axis, lid, foot=True):
     """The long body of a stacked tile, of which the court shows only the mouth: from the mouth at z0 to z1 in the middle of the stack."""
     long, deep = axis
     p = front["v"].reshape(-1, 3)
@@ -753,7 +753,7 @@ def tile_half(front, z0, z1, axis, lid):
                 out["col"].append(np.tile(col, (3, 1)))
                 out["fresh"].append(np.ones(3))
     down = np.array([0.0, -1.0, 0.0])
-    for i in (0, 4):
+    for i in (0, 4) if foot else ():
         quad(ring[0][i], ring[1][i], z0, z1, down, [down, down])
     return join([front, {k: np.array(v) for k, v in out.items()}])
 
@@ -792,7 +792,11 @@ def tiles(name, own, cover, stump):
         side = -1 if mid(x)[deep] < z else 1
         z0 = lo[deep] if side < 0 else hi[deep]
         half = chips.get((c, r), 0)
-        q = Bit(tile_half(x, z0, z if not half else z + side * 0.05, (long, deep), bool(half)), surf, False)
+        lies_on = r > 0 and r != keep[c] and (c, r) not in loose and (c, r - 1) not in loose and not half and cell(c, r) == cell(c, r - 1)
+        if r < keep[c] - 1:
+            q = Bit(x, surf, False)                                                        # never seen from anywhere but the front
+        else:
+            q = Bit(tile_half(x, z0, z if not half else z + side * 0.05, (long, deep), bool(half), not lies_on), surf, False)
         q.home = (c, r)
         bits.append(q)
         if half == side:

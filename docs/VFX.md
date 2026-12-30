@@ -289,6 +289,8 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * The two stones of the rules are two of the parts: they are steered to where `cover_break.bodies` lie, and are drawn as parts (`keeps(id)`) until somebody takes one up; then `RuinStone` has the same shape, size, place and turn.
 * The picture follows the state (`follow`), the events only add what they alone know (`told`): so a fight that is taken up in the middle, a mended wall and a new round are right by themselves.
 * Feet push the parts aside (not the big ones that carry others); dust: squirts out of the joints for 0.1 s, then a bank from the foot, away from the blow.
+* Cost, measured (`run_ruin_tests.gd -- --time`, stage at the lens of the game): whole cover nothing; hurt 1,300 to 7,100 triangles and at most one draw more, dust and chips 2 to 3 more draws while they fly;
+  40 to 50 us a frame while parts fall (the frame of the blow up to 0.3 ms), about 10 us once they lie; files 0.18 MB (lab) to 0.56 MB (cistern).
 * Sounds and touch: `FxDirector._cover_told`, `_cover_lands` (each part that strikes the floor tells its volume and speed).
 
 ## Checks
