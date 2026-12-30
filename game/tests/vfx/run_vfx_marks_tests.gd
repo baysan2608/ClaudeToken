@@ -259,6 +259,9 @@ func _slams(arena: String) -> void:
 		_check(_spy.chips.size() >= 8 and _spy.sparks > 0, "%s: chips fly at once (%d)" % [arena, _spy.chips.size()])
 		_check(_spy.dust() >= 6, "%s: and dust (%d)" % [arena, _spy.dust()])
 		for p in _spy.puffs:
+			if p.at.y - _w.arena.ground_height(p.at.x, p.at.z, p.at.y) < 0.03 and p.vel.y > 0.0:      # from the joints of the floor, which carries the blow on (CourtAnswers.shake): low and small
+				_check(p.vel.y < 1.4 and Vector2(p.vel.x, p.vel.z).length() < 0.3, "%s: the floor's own dust stays where it is: %s" % [arena, p.vel])
+				continue
 			_check(p.at.y - foot.y < 1.15 and p.vel.y <= 0.0, "%s: dust stays below the shoulders (%.2f m, %.1f m/s)" % [arena, p.at.y - foot.y, p.vel.y])
 			_check((p.vel as Vector3).dot(-way) < 0.5 and absf(p.vel.x) > 1.0, "%s: it runs along the wall, not over the body (%s)" % [arena, p.vel])
 	_check(n > 0, "%s: a solid to be thrown against" % arena)

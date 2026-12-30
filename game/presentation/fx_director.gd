@@ -67,6 +67,7 @@ var hit_stop: HitStop = null             # GameActivity's: a slow beat begins wh
 var _reeling := {}                       # actor id -> s of the opening after a perfect guard, while it lasts
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
+var court := CourtAnswers.new(self)      # how the place answers: sent walls, fires, the ground, stone on stone, loaded wind, wading
 var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
 
 
@@ -100,6 +101,7 @@ func bind(w: CombatWorld) -> void:
 	_draws.clear()
 	_reeling.clear()
 	WorldForce.still()
+	court.bind(w)
 	if _slowmo > 0.0:
 		_slowmo = 0.0
 		FightSpeed.set_beat(1.0)
@@ -513,6 +515,7 @@ func handle(events: Array[Dictionary]) -> void:
 		_let_go_reels()
 	for e in events:
 		_event(e)
+		court.event(e)
 
 
 func _event(e: Dictionary) -> void:
@@ -632,7 +635,7 @@ func _event(e: Dictionary) -> void:
 			audio.play("wall_crumble", _bpos(e.body))
 			var wv: Node = views.view_of(int(e.body)) if views else null
 			if wv is EarthWallView:
-				(wv as EarthWallView).burst()
+				(wv as EarthWallView).burst(court.was_sent(int(e.body)))
 			WorldForce.push(_bpos(e.body), 0.9, 0.3, 6.0)
 		"transform":
 			var to := String(e.get("to", ""))
@@ -855,8 +858,9 @@ func _rip_out(id: int) -> void:
 	f.chip_burst(VfxFields.CLOD, at, Vector3.UP, 15.0 * k, 3.3, 0.050 * k, Color(0.25, 0.215, 0.17), at.y, 0.75)
 	f.chip_burst(VfxFields.STONE, at, Vector3.UP, 7.0 * k, 3.0, 0.040 * k, VfxFields.ROCK_TINT * 1.5, at.y, 0.95)
 	f.dust_burst(at, Vector3.UP, 0.95 * k)
-	for i in f.amount(5.0):     # a column pulled up after the stone
-		f.puff(VfxFields.DUST, at + f.in_disc(Vector3.UP) * b.radius * 0.6, Vector3(0.0, 1.6 + 1.6 * f.rng.randf(), 0.0), 0.10, 0.36 * k, 0.8, VfxFields.DUST_TINT, 0.36, 2.6, -0.5, at.y)
+	for i in f.amount(5.0):     # pulled up after the stone: drawn out, gone before it could hang at the height of a head
+		var o := f.in_disc(Vector3.UP)
+		f.puff(VfxFields.DUST, at + o * b.radius * 0.8, o * 0.5 + Vector3(0.0, 1.0 + 1.1 * f.rng.randf(), 0.0), 0.08, 0.34 * k, 0.60, VfxFields.DUST_TINT, 0.24, 2.8, -0.7, at.y, f.rng.randf_range(-0.8, 0.8), 0.0, 0.30)
 
 
 ## The shove that sends a stone off: a burst of its own dust left behind in the air.
@@ -866,10 +870,17 @@ func _push_off(id: int) -> void:
 	if f == null or b == null or not b.is_stone():
 		return
 	var d := b.vel.normalized() if b.vel.length() > 1.0 else Vector3.FORWARD
-	for i in f.amount(8.0):
-		var o := f.in_disc(d)
-		f.puff(VfxFields.DUST, b.pos - d * b.radius * 0.8 + o * b.radius * 0.5, o * 1.6 - d * 0.8, b.radius * 0.35, b.radius * (1.2 + 0.7 * f.rng.randf()), 0.5 + 0.3 * f.rng.randf(),
-			VfxFields.DUST_TINT, 0.38, 3.4, 0.05)
+	# a ring of thin streamers that opens as wide as it is far behind him, not a ball in the air where the hand was: small at birth, thin, soon over, sinking
+	var many := f.amount(9.0)
+	var turn := f.rng.randf() * TAU
+	var u := d.cross(Vector3.UP).normalized() if absf(d.y) < 0.95 else Vector3.RIGHT
+	var v := u.cross(d)
+	for i in many:
+		var a := turn + TAU * (i + 0.6 * f.rng.randf()) / many
+		var o := u * cos(a) + v * sin(a)
+		var far := f.rng.randf()
+		f.puff(VfxFields.DUST, b.pos - d * b.radius * (0.5 + 0.6 * far) + o * b.radius * 0.75, o * f.rng.randf_range(1.8, 3.4) + d * lerpf(3.2, 0.4, far), b.radius * 0.22, b.radius * f.rng.randf_range(0.9, 1.5), 0.34 + 0.24 * f.rng.randf(),
+			VfxFields.DUST_TINT, 0.20, 3.8, -0.35, -1000.0, f.rng.randf_range(-0.8, 0.8), 0.0, 0.35)
 	f.chip_burst(VfxFields.STONE, b.pos - d * b.radius * 0.7, (Vector3.UP * 0.6 - d).normalized(), 6.0, 2.0, 0.024, VfxFields.ROCK_TINT * 1.5, _floor(b.pos), 1.0)
 
 
@@ -897,11 +908,12 @@ func _on_stone(p: Vector3, strength: float) -> bool:
 
 
 ## The surface of the pool broken at `at`: a crown, and a low ring of water running out over the surface from it.
-func _splash(at: Vector3, strength: float) -> void:
+func _splash(at: Vector3, strength: float, ring := true) -> void:
 	var f := _fields()
 	if f == null:
 		return
-	WorldForce.push(at, 0.0, clampf(strength * 0.9, 0.18, 1.5), 6.0)
+	if ring:                                 # (steps have their wake: CourtAnswers)
+		WorldForce.push(at, 0.0, clampf(strength * 0.9, 0.18, 1.5), 6.0)
 	_call(_fx("splash"), "play", [at, Vector3.UP, clampf(strength, 0.12, 1.5), at.y, false])
 	var turn := f.rng.randf() * TAU
 	var many := f.amount(9.0 + 12.0 * strength)
@@ -1221,6 +1233,7 @@ func _dash_trail(a: int) -> void:
 func update_continuous(dt: float) -> void:
 	## Per frame: loops and held effects driven by current state.
 	WorldForce.advance(0.0 if hit_stop != null and hit_stop.held else dt)
+	court.advance(dt, hit_stop != null and hit_stop.held)
 	_update_transient(dt)
 	_update_cues(dt)
 	_update_reels(dt)
@@ -1280,7 +1293,7 @@ func update_continuous(dt: float) -> void:
 				_step_t[a.id] = 0.0
 				audio.step(a.pos)
 				if a.in_water:
-					_splash(Vector3(a.pos.x, world.arena.pool_level, a.pos.z) + Vector3(a.vel.x, 0.0, a.vel.z) * 0.06, clampf(0.10 + 0.05 * spd, 0.12, 0.38))
+					_splash(Vector3(a.pos.x, world.arena.pool_level, a.pos.z) + Vector3(a.vel.x, 0.0, a.vel.z) * 0.06, clampf(0.10 + 0.05 * spd, 0.12, 0.38), false)
 		if _falls.has(a.id) and world.tick >= int(_falls[a.id]) and a.grounded:
 			_falls.erase(a.id)
 			if a.stun_kind == "knockdown":

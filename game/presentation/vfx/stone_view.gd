@@ -157,6 +157,12 @@ func _set_find(k: float) -> void:
 	_asleep = false
 
 
+## Off its place for the eye only: a blow that runs through the ground, a wind that is about to take it.
+func stir(off: Vector3) -> void:
+	if _mesh_inst.position != off:
+		_mesh_inst.position = off
+
+
 ## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none). floor_y: ground height below it;
 ## a resting stone is seated on it even if the body was placed a little high. threat 0..1: how much of a danger to the player it is
 ## (0.5 raised by the rival, swelling to 1 before the throw, 1 in flight): the rim light widens and the body darkens with it.

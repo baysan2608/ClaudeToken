@@ -121,8 +121,12 @@ void fragment() {
 			vec3 hit = vec3(0.0);     // x, depth, z
 			if (pit_look(i, p, normalize(v_world - INV_VIEW_MATRIX[3].xyz), hit, cut_n, cut_occ, cut_key)) {
 				hole = smoothstep(0.0, 0.35, pit_at[i].w);
-				cut_occ *= mix(1.0, mix(1.0, 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(3.5, 7.5, length(VERTEX)));
+				cut_occ *= mix(1.0, mix(1.0, pit_dig[i] < 0.2 ? 0.80 : 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(3.5, 7.5, length(VERTEX)));
 				cut_a = ground_cut(hit.xz, hit.y, 1.0 - smoothstep(3.0, 9.0, length(VERTEX)));
+				if (pit_dig[i] < 0.2) {      // a furrow: dry earth turned up under open sky, not the dark of a hole
+					cut_a *= mix(1.0, 2.1, smoothstep(0.02, 0.08, -hit.y));
+					cut_occ = mix(cut_occ, 1.0, 0.6);
+				}
 				break;
 			}
 		}
@@ -273,7 +277,7 @@ void fragment() {
 #endif
 	mediump vec3 amb = env_ambient(n);
 	mediump float ao = occ * (0.25 + 0.75 * lm.r);
-	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
+	mediump vec3 e = (a + 0.022) * amb * ao + a * occ * (bounce_color * lm.g * env_fires(p) + shadow_fill * (0.4 + 0.6 * lm.r) + v_lamp * mix(lm.b * lm.b, lm.b, lamp_spread));
 #if ENV_TIER == 2
 	{	// the sky in polished metal
 		mediump float fv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);

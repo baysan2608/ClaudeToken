@@ -7,13 +7,15 @@ extends MultiMeshInstance3D
 ##   rip(at, k)                       a stone of k times the usual size leaves the floor at `at`
 ##   trench(at, right, width)         a guard wall rises along `right`
 ##   widen(at)                        a heave gathers more stone out of the floor below the hands: the hole there tears wider, or one opens
+##   furrow(at, dir, way)             a sent wall ploughs off from `at`: one opening that grows with it. plough(hole, m) says how far it has come
 ##
 ## Owned by VfxFields. All answer false where the paving cannot open (water, metal, a ledge, beside a wall): the caller leaves its flat marks.
 ## Nothing is made in a fight: every slab is an instance of one prism whose six corners lie in the instance data, so the flagstones that are
 ## really there can be cut to the rim in a few hundred steps. One draw (and its shadow draws) for all holes together.
 
 const MAX := 6                       # holes at a time, those that are closing included; as PITS in the shader ...
-const PIECES := 12                   # ... PIT_BOXES ...
+const PIECES := 20                   # ... PIT_BOXES: flagstones and slabs of one opening. A hole takes BOXES at most, only a furrow all of them ...
+const BOXES := 12
 const THICK := 0.06                  # ... and SLAB: m
 const LIFE := 16.0                   # s a hole stays
 const SINK := 2.4                    # s it takes to close
@@ -31,6 +33,11 @@ const TILTS: Array[float] = [5.5, 12.5, 19.5]      # degrees, and up to 2 more; 
 const NOTCH := Vector2(0.06, 0.26)   # rad: a crack between two pieces of a flagstone gapes towards the hole by so much on either side
 const ROUND := Vector2i(5, 9)        # slabs round a hole, at least and at most
 const ALONG := Vector2i(8, 12)       # ... and along a trench
+const FURROW := 0.40                 # m, half the width of what a wall ploughs
+const FURROW_DEEP := 0.13            # m under the paving's bed: ploughed, not dug
+const FURROW_MIN := 0.7              # m: with less way than that before it there is none
+const AHEAD := 0.50                  # m before the wall's middle at which a flagstone gives way: just before its foot
+const POP := 0.16                    # s in which a slab beside a furrow comes up
 
 ## The flagstones of the 4 m tile in quarter metres (x, z, width, depth), as tools/textures laid them out: printed by
 ## bake/paving_joints.py. The joints on the floor are these lines.
@@ -55,6 +62,19 @@ class Hole:
 	var sink_s := SINK               # ... and how long that takes
 	var boxes: Array[Rect2] = []
 	var slabs: Array[Dictionary] = []   # {poly, out, off, angle, lean, gap, hop ...} as _add leaves them
+	# of a furrow only: `at` and `half` grow with it; its boxes and slabs lie in the order in which they give way
+	var start := Vector3.INF
+	var dir := Vector3.ZERO
+	var way := 0.0                   # m it can grow to
+	var gone := 0.0                  # m ploughed
+	var due := PackedFloat32Array()  # m at which box k goes ...
+	var up := PackedFloat32Array()   # ... slab k, and its age when it did (-1: not yet)
+	var born := PackedFloat32Array()
+	var open := 0                    # boxes that are off
+	var mate := -1                   # the slot of the trench it comes out of: their bowls are one
+
+	func is_furrow() -> bool:
+		return start != Vector3.INF
 
 	func openness() -> float:
 		var u := clampf(age / grow, 0.0, 1.0)
@@ -67,7 +87,13 @@ class Hole:
 		return age >= sinks
 
 	func moving() -> bool:
-		return age < 0.8 or closing()
+		return age < 0.8 or closing() or not born.is_empty() and born[-1] < 0.0 and sinks > age + LIFE - 0.5 or _popping()
+
+	func _popping() -> bool:
+		for b in born:
+			if b >= 0.0 and age - b < POP * 3.0:
+				return true
+		return false
 
 
 var map: ArenaMap = null             # as VfxFields.map
@@ -85,6 +111,8 @@ var _pit_at := PackedVector4Array()
 var _pit_way := PackedVector4Array()
 var _pit_box := PackedVector4Array()
 var _pit_boxes := PackedInt32Array()
+var _pit_mate := PackedInt32Array()
+var _pit_dig := PackedFloat32Array()
 var _pit_now := PackedVector4Array()
 
 
@@ -97,6 +125,8 @@ func _init() -> void:
 	_pit_way.resize(MAX)
 	_pit_now.resize(MAX)
 	_pit_boxes.resize(MAX)
+	_pit_mate.resize(MAX)
+	_pit_dig.resize(MAX)
 	_pit_box.resize(MAX * PIECES)
 	for nm: String in JOINTS:
 		var all: Array[Rect2] = []
@@ -197,7 +227,7 @@ func trench(at: Vector3, right: Vector3, width: float) -> bool:
 	var slot := -1
 	for i in MAX:
 		var h := _holes[i]
-		if h != null and h.half > 0.0 and Vector2(h.at.x - at.x, h.at.z - at.z).length() < APART:
+		if h != null and h.half > 0.0 and not h.is_furrow() and Vector2(h.at.x - at.x, h.at.z - at.z).length() < APART:
 			slot = i
 	if slot >= 0:
 		var h := _holes[slot]
@@ -221,6 +251,118 @@ func widen(at: Vector3) -> bool:
 	return true
 
 
+## A guard wall is sent off from `at` along `dir` and has `way` metres before it. What it will tear up is laid out now, as far as the paving goes and
+## nothing stands in the way, and given over by plough(). null: there is no paving to open.
+func furrow(at: Vector3, dir: Vector3, way: float) -> Hole:
+	if paving == null:
+		return null
+	dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	var yaw := atan2(dir.z, dir.x)
+	var long := 0.0
+	while long < way and has_room(at + dir * minf(long + 0.25, way), FURROW):
+		long = minf(long + 0.25, way)
+	if long < FURROW_MIN or not has_room(at, FURROW * 0.5):
+		return null
+	_same_face()
+	_rng.seed = hash(Vector3i((at * 50.0).round())) ^ int(yaw * 100.0)
+	var c := Vector2(at.x, at.z)
+	var d := Vector2(dir.x, dir.z)
+	var laid := _loose_stones(c + d * long * 0.5, FURROW, long * 0.5, yaw, -1, 64)
+	var boxes: Array[Rect2] = laid[0]
+	var from: Array[Vector2] = laid[1]
+	var order := range(boxes.size())
+	var due := func(i: int) -> float: return maxf((from[i] - c).dot(d) - AHEAD, 0.0)
+	order.sort_custom(func(a: int, b: int) -> bool: return due.call(a) < due.call(b))
+	order.resize(mini(order.size(), PIECES))
+	if order.is_empty():
+		return null
+	var h := Hole.new()
+	h.start = Vector3(at.x, 0.0, at.z)
+	h.dir = dir
+	h.way = long if order.size() == boxes.size() else minf(long, float(due.call(order[-1])) + AHEAD)
+	h.at = h.start
+	h.radius = FURROW
+	h.was = FURROW * 0.6
+	h.half = 0.01
+	h.yaw = yaw
+	h.grow = 0.12
+	h.sinks = LIFE
+	var slabs: Array[Dictionary] = []
+	for i: int in order:
+		h.boxes.append(boxes[i])
+		h.due.append(due.call(i))
+		var was := slabs.size()
+		for p in _pieces(boxes[i], from[i], c + d * long * 0.5, FURROW, long * 0.5, d, d.orthogonal()):
+			_add(slabs, boxes[i], p[0], p[1])
+		for k in range(was, slabs.size()):
+			slabs[k]["due"] = due.call(i)
+	slabs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.area > b.area)
+	slabs.resize(mini(slabs.size(), PIECES))
+	slabs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.due < b.due)
+	# pushed out and on: no two that follow each other the same, and none higher than the slabs of a hole
+	var last := {}
+	for s in slabs:
+		var side := (_mid(s.poly) - c).dot(d.orthogonal()) > 0.0
+		var step := (int(last.get(side, _rng.randi() % 3)) + 1 + _rng.randi() % 2) % 3
+		last[side] = step
+		s.angle = minf(deg_to_rad(TILTS[step] + _rng.randf_range(0.0, 2.0)), s.most)
+		var p := _kinked(s.poly, s.dir)
+		if p.size() > s.poly.size() and not slabs.any(func(o: Dictionary) -> bool: return o != s and not Geometry2D.intersect_polygons(p, o.poly).is_empty()):
+			s.poly = p
+		h.up.append(s.due)
+		h.born.append(-1.0)
+	h.slabs = slabs
+	var slot := _free_slot()
+	_holes[slot] = h
+	for i in MAX:                    # out of its own trench: the two bowls run into one another, and what stood up before it is run over
+		var t := _holes[i]
+		if t != null and t != h and t.half > 0.0 and not t.closing() and Vector2(t.at.x - at.x, t.at.z - at.z).length() < APART:
+			h.mate = i
+			t.mate = slot
+			for k in t.slabs.size():
+				var m := _mid(t.slabs[k].poly) - c
+				if m.dot(d) > 0.0 and absf(m.dot(d.orthogonal())) < FURROW + 0.35:
+					_nothing(i, k)
+	for k in PIECES:
+		_nothing(slot, k)
+	visible = true
+	plough(h, 0.0)
+	return h
+
+
+## The wall has come `gone` metres.
+func plough(h: Hole, gone: float) -> void:
+	if not _holes.has(h):
+		return                       # (its place was needed)
+	h.gone = clampf(gone, h.gone, h.way)
+	h.half = maxf(h.gone * 0.5, 0.01)
+	h.at = h.start + h.dir * h.gone * 0.5
+	while h.open < h.boxes.size() and h.due[h.open] <= h.gone:
+		h.open += 1
+	for k in h.slabs.size():
+		if h.born[k] < 0.0 and h.up[k] <= h.gone:
+			h.born[k] = h.age
+	h.sinks = h.age + LIFE
+	_still = false
+	_tell()
+
+
+func _nothing(slot: int, k: int) -> void:
+	_put(slot, k, PackedVector2Array([Vector2.ZERO]), 0.0, 0.0, 0.0, -60.0, 0.0, 0.0, 0.0)
+
+
+## Slabs beside a furrow come up one after the other: each has its own beginning, so it is this that turns them and not the shader.
+func _raise(slot: int, h: Hole) -> void:
+	for k in h.slabs.size():
+		if h.born[k] < 0.0 or h.age - h.born[k] > POP * 3.5:
+			continue
+		var t := h.age - h.born[k]
+		var u := 1.0 - pow(1.0 - clampf(t / POP, 0.0, 1.0), 2.0)
+		u *= 1.0 + 0.45 * exp(-t * 9.0) * sin(minf(t * 14.0, PI))
+		var s := h.slabs[k]
+		_put(slot, k, s.poly, s.out, s.off, s.angle * u, 0.07 * float(s.hop) * sin(minf(t / 0.22, 1.0) * PI), s.lean * u, s.gap * u, 0.0)
+
+
 ## The hole whose middle (or line) is nearest to `at`, if it is within `reach`.
 func _near(at: Vector3, reach: float) -> int:
 	var best := -1
@@ -229,7 +371,7 @@ func _near(at: Vector3, reach: float) -> int:
 		if h == null or absf(h.at.y - at.y) > 0.05:
 			continue
 		var d := _on_line(Vector2(at.x, at.z), Vector2(h.at.x, h.at.z), h.half, h.yaw).distance_to(Vector2(at.x, at.z))
-		if d < reach:
+		if d < reach and not h.is_furrow():
 			reach = d
 			best = i
 	return best
@@ -252,8 +394,28 @@ func is_open(p: Vector2) -> bool:
 	return false
 
 
+## The joint of the paving next to `p` (x, z).
+func joint_near(p: Vector2) -> Vector2:
+	var q := Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE))
+	for s: Rect2 in _stones[_set]:
+		for by: Vector2 in [Vector2.ZERO, Vector2(TILE, 0), Vector2(0, TILE), Vector2(TILE, TILE)]:
+			var r := Rect2(s.position - by, s.size)
+			if r.has_point(q):
+				var d := [q.x - r.position.x, r.end.x - q.x, q.y - r.position.y, r.end.y - q.y]
+				match d.find(d.min()):
+					0: q.x = r.position.x
+					1: q.x = r.end.x
+					2: q.y = r.position.y
+					3: q.y = r.end.y
+				return p - Vector2(fposmod(p.x, TILE), fposmod(p.y, TILE)) + q
+	return p
+
+
 func _again(i: int) -> void:
 	var h := _holes[i]
+	if h.is_furrow():
+		h.sinks = h.age + LIFE       # it only stays longer
+		return
 	h.from = h.openness()
 	h.was = h.wide()
 	h.age = 0.0
@@ -376,6 +538,9 @@ func advance(dt: float) -> void:
 		h.age += dt
 		if h.age >= h.sinks + h.sink_s:
 			_holes[i] = null
+			for o in _holes:
+				if o != null and o.mate == i:
+					o.mate = -1
 			moved = true
 	if moved:
 		_tell()
@@ -392,19 +557,25 @@ func _tell() -> void:
 			_pit_at[i] = Vector4.ZERO
 			_pit_now[i] = Vector4.ZERO
 			_pit_boxes[i] = 0
+			_pit_mate[i] = -1
 			continue
 		used = i + 1
 		var o := h.openness()
 		_pit_at[i] = Vector4(h.at.x, h.at.z, h.wide(), o)
 		var reach := h.radius + h.half + 1.6
 		_pit_way[i] = Vector4(cos(h.yaw), sin(h.yaw), h.half, reach * reach)
-		_pit_boxes[i] = h.boxes.size()
+		_pit_boxes[i] = h.boxes.size() if not h.is_furrow() else h.open
+		_pit_dig[i] = FURROW_DEEP if h.is_furrow() else minf(h.wide() * 0.62, 0.34)
+		_pit_mate[i] = h.mate if h.mate >= 0 and _holes[h.mate] != null else -1
 		for k in h.boxes.size():
 			_pit_box[i * PIECES + k] = Vector4(h.boxes[k].position.x, h.boxes[k].position.y, h.boxes[k].end.x, h.boxes[k].end.y)
 		# thrown up past where they come to rest, back, and a last small settling
 		var kick := 1.0 + 0.75 * exp(-h.age * 8.0) * sin(minf(h.age * 13.0, PI)) + 0.10 * exp(-h.age * 9.0) * sin(h.age * 38.0)
 		var hop := h.hop * sin(clampf(h.age / 0.26, 0.0, 1.0) * PI)
-		_pit_now[i] = Vector4(o * kick, hop, o, 0.0)
+		_pit_now[i] = Vector4(o * kick, hop, o, 0.0) if not h.is_furrow() else Vector4(o, 0.0, o, 0.0)
+		if h.is_furrow() and not h.closing():
+			_pit_now[i].x = 1.0
+			_raise(i, h)
 	multimesh.visible_instance_count = used * PIECES
 	_mat.set_shader_parameter("pit_now", _pit_now)
 	if paving != null:
@@ -414,18 +585,19 @@ func _tell() -> void:
 			paving.set_shader_parameter("pit_way", _pit_way)
 			paving.set_shader_parameter("pit_box", _pit_box)
 			paving.set_shader_parameter("pit_boxes", _pit_boxes)
+			paving.set_shader_parameter("pit_mate", _pit_mate)
+			paving.set_shader_parameter("pit_dig", _pit_dig)
 
 
 # ---------------------------------------------------------------- the pieces
 
-## Which flagstones come loose round a hole and into what they break: {boxes: Array[Rect2], slabs: [{poly, out, off, angle, lean, gap, hop}]}.
-func _lay(c: Vector2, r: float, half: float, yaw: float, slot: int) -> Dictionary:
+## The flagstones that lie over a hole, each cracked off where it reaches too far, and the point of its line that each is nearest to.
+func _loose_stones(c: Vector2, r: float, half: float, yaw: float, slot: int, most: int) -> Array:
 	var way := Vector2(cos(yaw), sin(yaw))
-	var side := Vector2(-way.y, way.x)
 	var ext := Vector2(absf(way.x), absf(way.y)) * half + Vector2.ONE * r
 	var all := Rect2(c - ext, ext * 2.0)
 	var boxes: Array[Rect2] = []
-	var from: Array[Vector2] = []    # the point of the line each of them is nearest to
+	var from: Array[Vector2] = []
 	for tz in range(floori(all.position.y / TILE) - 1, floori(all.end.y / TILE) + 1):
 		for tx in range(floori(all.position.x / TILE) - 1, floori(all.end.x / TILE) + 1):
 			for s: Rect2 in _stones[_set]:
@@ -437,9 +609,19 @@ func _lay(c: Vector2, r: float, half: float, yaw: float, slot: int) -> Dictionar
 				if q.distance_to(q.clamp(f.position, f.end)) > r * 0.86:
 					continue
 				f = _crack_off(f, q, r + SPAN)
-				if boxes.size() < PIECES and _is_free(f, slot):
+				if boxes.size() < most and _is_free(f, slot):
 					boxes.append(f)
 					from.append(q)
+	return [boxes, from]
+
+
+## Which flagstones come loose round a hole and into what they break: {boxes: Array[Rect2], slabs: [{poly, out, off, angle, lean, gap, hop}]}.
+func _lay(c: Vector2, r: float, half: float, yaw: float, slot: int) -> Dictionary:
+	var way := Vector2(cos(yaw), sin(yaw))
+	var side := Vector2(-way.y, way.x)
+	var laid_out := _loose_stones(c, r, half, yaw, slot, BOXES)
+	var boxes: Array[Rect2] = laid_out[0]
+	var from: Array[Vector2] = laid_out[1]
 	# most of the bowl must lie under stones that are really gone, or it would be a hole with an island in it
 	var bare := 0
 	var beside := -1

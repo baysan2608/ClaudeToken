@@ -7,8 +7,9 @@ extends RefCounted
 ## Godot has no arrays among its global shader parameters: a mat4 holds four pushes as its columns.
 ##   push_at    pushes of air: x, z, radius (m), birth (s of push_clock)
 ##   push_ring  pushes of water, the same
-##   push_how   strength of the air push of this column, strength of the water push of this column (0..1.5), 0, 0
-## Air and water keep places of their own, so wading never costs a gust its place. A push stays in its column until it is over. One column is always
+##   push_how   strength of the air push of this column, strength of the water push of this column (0..1.5); zw: the blows the ground carries, two
+##              columns to a blow: x, z | birth, strength. They are over in half a second, so two at a time are enough and no fourth matrix is needed
+## Air, water and ground keep places of their own, so wading never costs a gust its place. A push stays in its column until it is over. One column is always
 ## empty or fading: what is weakest by now lets go over FADE seconds as soon as the others are taken, and nothing ever jumps back.
 
 const SLOTS := 4
@@ -17,6 +18,12 @@ const FADE := 0.4                # s in which a push lets go
 const SPEED := 14.0              # m/s at which a push of air travels
 const DECAY := 1.7               # per second
 const SWING := 5.4               # rad/s of cloth that was pushed
+const SHAKES := 2                # blows in the ground at a time ...
+const RUN := 18.0                # m/s at which one runs out ...
+const REACH := 4.0               # m, and how far
+const HOP := 0.30                # s that what lies loose is off the floor
+const SHAKE_LIFE := 0.7          # s
+const WADE_LIFE := 1.1           # s
 
 
 ## The pushes of one kind. `hold`, `decay`: how long (s) and how fast (per s) what they moved stays moved; it decides which is the weakest.
@@ -27,12 +34,17 @@ class Lane:
 	var ends := PackedFloat32Array()      # when it will have let go
 	var _hold := 0.0
 	var _decay := 0.0
+	var _life := LIFE
+	var _fade := FADE
 	var _next := Vector4.ZERO             # came while every column was taken, and waits for the one that is fading
 	var _next_power := 0.0
 
-	func _init(hold: float, decay: float) -> void:
+	func _init(hold: float, decay: float, life := LIFE, fade := FADE, places := SLOTS) -> void:
 		_hold = hold
 		_decay = decay
+		_life = life
+		_fade = fade
+		slots = places
 		for i in SLOTS:
 			at.append(Vector4.ZERO)
 		power.resize(SLOTS)
@@ -45,7 +57,7 @@ class Lane:
 	func count() -> int:
 		return SLOTS - power.count(0.0)
 
-	func add(p: Vector4, strength: float, now: float) -> void:
+	func add(p: Vector4, strength: float, now: float, life := _life) -> void:
 		var free := power.find(0.0)
 		if free < 0 or free >= slots:
 			if strength > _next_power:
@@ -54,30 +66,30 @@ class Lane:
 			return
 		at[free] = p
 		power[free] = strength
-		ends[free] = now + LIFE
+		ends[free] = now + life
 		var staying := 0
 		var weakest := free
 		for i in slots:
-			if power[i] > 0.0 and ends[i] > now + FADE:
+			if power[i] > 0.0 and ends[i] > now + _fade:
 				staying += 1
 				if _left(i, now) < _left(weakest, now):
 					weakest = i
 		if staying >= slots:
-			ends[weakest] = now + FADE
+			ends[weakest] = now + _fade
 
 	## Strength of push `i` as the shaders get it.
 	func felt(i: int, now: float) -> float:
-		return power[i] * clampf((ends[i] - now) / FADE, 0.0, 1.0)
+		return power[i] * clampf((ends[i] - now) / _fade, 0.0, 1.0)
 
 	## Forgets what is over and lets in what waits; true while the shaders have to be told.
 	func advance(now: float) -> bool:
 		var news := false
 		for i in SLOTS:
-			if power[i] > 0.0 and now > ends[i] - FADE:
+			if power[i] > 0.0 and now > ends[i] - _fade:
 				news = true
 				if now >= ends[i]:
 					power[i] = 0.0
-		if _next_power > 0.0 and power.find(0.0) >= 0:
+		if _next_power > 0.0 and power.find(0.0) >= 0 and power.find(0.0) < slots:
 			var strength := _next_power
 			_next_power = 0.0
 			add(Vector4(_next.x, _next.y, _next.z, now), strength, now)
@@ -89,6 +101,7 @@ class Lane:
 
 static var air := Lane.new(0.7, 0.8)
 static var water := Lane.new(0.0, 0.85)
+static var ground := Lane.new(0.0, 2.0, SHAKE_LIFE, 0.12, SHAKES)
 static var _clock := 0.0
 
 
@@ -104,6 +117,20 @@ static func push(p: Vector3, air_power: float, water_power: float, radius: float
 	_send()
 
 
+## Legs in the pool: a small ring that is soon over, and none at all when fewer than two columns would be left for what strikes the water.
+static func wade(p: Vector3, strength: float) -> void:
+	if water.count() + 2 < water.slots or water.count() == 0:
+		water.add(Vector4(p.x, p.z, 3.0, _clock), strength, _clock, WADE_LIFE)
+		_send()
+
+
+## A blow of `strength` (0..1) goes into the floor at `p` and runs out through it: what lies loose hops as it passes, up to REACH metres away.
+static func shake(p: Vector3, strength: float) -> void:
+	if strength > 0.0:
+		ground.add(Vector4(p.x, p.z, REACH, _clock), minf(strength, 1.0), _clock)
+		_send()
+
+
 ## Once per drawn frame, with the time that passes in the picture (0 while it is held).
 static func advance(dt: float) -> void:
 	if count() == 0:
@@ -111,6 +138,7 @@ static func advance(dt: float) -> void:
 	_clock += dt
 	var news := air.advance(_clock)
 	news = water.advance(_clock) or news
+	news = ground.advance(_clock) or news
 	if count() == 0:
 		_clock = 0.0             # the clock never grows large enough to lose precision
 	if news:
@@ -131,12 +159,13 @@ static func look_at(air_slots: int, water_slots: int) -> void:
 static func still() -> void:
 	air.clear()
 	water.clear()
+	ground.clear()
 	_clock = 0.0
 	_send()
 
 
 static func count() -> int:
-	return air.count() + water.count()
+	return air.count() + water.count() + ground.count()
 
 
 ## How far cloth and leaves at `p` are pushed (m, before their own freedom), the same as env_pushed() in the shader. For tests and tools.
@@ -147,6 +176,21 @@ static func swing_at(p: Vector3) -> Vector3:
 ## Where something that lay loose at `p` has been carried by now, along the floor; `drift` of env_pushed().
 static func drift_at(p: Vector3) -> Vector3:
 	return _sum(p, func(age: float) -> float: return minf(age * 1.6, 1.0) * exp(-0.8 * maxf(age - 0.7, 0.0)))
+
+
+## How high (0..1) something loose at `p` is off the floor from the blows that run through it: env_shaken() in the shader. A stone jumps by a centimetre of it.
+static func hop_at(p: Vector3) -> float:
+	var out := 0.0
+	for i in SHAKES:
+		var power := ground.felt(i, _clock)
+		if power <= 0.0:
+			continue
+		var g := ground.at[i]
+		var d := Vector2(p.x - g.x, p.z - g.y).length()
+		var u := (_clock - g.w - d / RUN) / HOP
+		if u > 0.0 and u < 1.0:
+			out = maxf(out, power * (1.0 - smoothstep(REACH * 0.55, REACH, d)) * 4.0 * u * (1.0 - u))
+	return out
 
 
 static func _sum(p: Vector3, course: Callable) -> Vector3:
@@ -169,7 +213,9 @@ static func _send() -> void:
 	for i in SLOTS:
 		at[i] = air.at[i]
 		ring[i] = water.at[i]
-		how[i] = Vector4(air.felt(i, _clock), water.felt(i, _clock), 0.0, 0.0)
+		var g := ground.at[i / 2]
+		var strong := ground.felt(i / 2, _clock)
+		how[i] = Vector4(air.felt(i, _clock), water.felt(i, _clock), g.x if i % 2 == 0 else g.w, g.y if i % 2 == 0 else strong)
 	RenderingServer.global_shader_parameter_set(&"push_at", at)
 	RenderingServer.global_shader_parameter_set(&"push_ring", ring)
 	RenderingServer.global_shader_parameter_set(&"push_how", how)

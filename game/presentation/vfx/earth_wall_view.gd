@@ -208,11 +208,18 @@ func _base_dust(strength: float) -> void:
 
 
 ## Slabs give way: called by the director on wall_crumble, before the view is released.
-func burst() -> void:
+## `sent`: it breaks before the one it struck, who must be seen again at once: its dust stays at the foot and goes to the sides.
+func burst(sent: bool = false) -> void:
 	var f: VfxFields = fields()
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
 	for k in 4:
 		var p: Vector3 = xf.origin + right * _width * (k - 1.5) * 0.25 + Vector3.UP * _height * 0.45
 		f.chip_burst(VfxFields.STONE, p, Vector3.UP, 7.0, 2.6, 0.085, VfxFields.ROCK_TINT * 1.35, xf.origin.y, 1.4)
-		f.dust_burst(Vector3(p.x, xf.origin.y, p.z), Vector3.UP, 1.0)
+		if not sent:
+			f.dust_burst(Vector3(p.x, xf.origin.y, p.z), Vector3.UP, 1.0)
+			continue
+		var out: float = -1.0 if k < 2 else 1.0
+		for i in f.amount(3.0):
+			f.puff(VfxFields.DUST, Vector3(p.x, xf.origin.y + 0.06, p.z), (right * out * f.rng.randf_range(1.2, 2.8) + xf.basis.z.normalized() * f.rng.randf_range(-0.9, 0.9)), 0.12, f.rng.randf_range(0.24, 0.34), 0.65,
+				VfxFields.DUST_TINT, 0.40, 3.4, -0.05, xf.origin.y)

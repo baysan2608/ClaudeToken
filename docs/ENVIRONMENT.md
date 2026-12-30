@@ -87,6 +87,15 @@ on a shared machine separate runs differ by up to a third.
 | Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) | 5-14 ms |
 
 
+### Fires that can go out
+
+`ArenaView.burn(id, power, lean, rise, light)` changes one fire of `ArenaMap.fires` while the court stands: power 0 (out: a red rest) to 1 (as built) to 1.4, lean in metres at the tip, rise 0 to 1, light 0 to 1.
+What is baked is taken back by position: `env_fires()` in `env_common.gdshaderinc` darkens the fire channel within 4.2 m of up to three fires. `CourtAnswers` calls it; nothing else should.
+The moon's glitter on the yard's pool is 0.07 of the moon's colour (it was 0.16 and lay beside the player as a white field).
+
+What a blow in the ground does (`WorldForce.shake`): the third lane of `env_push.gdshaderinc`, `env_shaken(w)`, 0 to 1. Leaves and flakes hop with it, tufts and cloth quiver. It lies in the free `zw` of
+`push_how`, two blows at a time, so there is no further global.
+
 ### Themes and further arenas
 
 `ArenaView.THEMES` holds the presets: sun, sky, cloud, fog, bounce, lamp and water colours, wind, wetness and backdrop.
