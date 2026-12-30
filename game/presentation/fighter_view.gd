@@ -63,6 +63,7 @@ const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
 const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
+const WARDEN_ROUNDS := 2
 const LOW_CALM := 4.0                 # s without a blow after which even near him one walks upright again
 const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
@@ -199,6 +200,8 @@ var _sim_vel := Vector3.ZERO          # after the last tick
 var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
 var _slab_y := 0.0                    # m he stands above the floor on the slab he rides
 var _low_t := 0.0                     # s he goes on stepping low (LowStep)
+var _way_rounds := 0                  # of steps the Warden has gone
+var _way_ph := 0.0
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
@@ -551,12 +554,26 @@ func set_outfit(id: String) -> void:
 	_light_up()
 
 
+## Whose steps he takes: those of his element. The Warden goes through all four, two rounds of each, one after the other.
+func _way(element: int) -> int:
+	if outfit != "warden":
+		return element
+	var ph := rig.loco.phase
+	if rig.loco.gait_w < 0.1:
+		_way_rounds = element * WARDEN_ROUNDS
+	elif ph < _way_ph - 0.5:
+		_way_rounds = (_way_rounds + 1) % (4 * WARDEN_ROUNDS)
+	_way_ph = ph
+	return _way_rounds / WARDEN_ROUNDS
+
+
 ## The build and the bearing that go with the outfit.
 func _be() -> void:
 	if rig == null:
 		return
 	rig.fit(skel, FighterBuild.of(outfit))
 	rig.style.wear({})
+	rig.style.accent = FighterStyle.ACCENT.get(outfit, {})
 	for id: String in Rivals.DEFS:
 		if Rivals.DEFS[id].outfit == outfit:
 			rig.style.wear(Rivals.DEFS[id].get("style", {}))
@@ -1479,6 +1496,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	else:
 		_calm_t += dt
 	rig.stance = a.element + 1 if (_calm_t < RELAX_AFTER or world == null) else LocomotionBlender.C.IDLE
+	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
 	# ---- gait legs under upper-body actions wherever the sim lets the fighter move
 	var legs := 0.0
 	if a.grounded and inst != null and a.stun <= 0.0:

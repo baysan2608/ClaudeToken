@@ -385,3 +385,37 @@ func test_planted_soles_stay_in_a_duel() -> void:
 	var share := 100.0 * held / maxi(all, 1)
 	note("planted soles hold in %.2f %% of %d pictures" % [share, all])
 	check(all > 1500 and share >= 99.5, "planted soles hold (%.2f %% of %d)" % [share, all])
+
+
+## Each element walks its own way at fighting distance; changing it takes a quarter of a second and no joint jumps.
+func test_each_element_has_steps_of_its_own() -> void:
+	_stage(Sim.Element.EARTH, Vector3(0, 0, -6))
+	st.h.it(p).move = p.forward().cross(Vector3.UP) * -0.45
+	st.run(50)
+	var worst := 0.0
+	var seen := {}
+	var was: Array[Quaternion] = []
+	for el in 4:
+		p.element = el
+		for k in 60:
+			st.h.it(p).move = p.forward().cross(Vector3.UP) * -0.45
+			st.run(1)
+			var now: Array[Quaternion] = []
+			for s in FighterAnimRig.S.COUNT:
+				now.append(fv.skel.get_bone_pose_rotation(fv.rig._bi[s]))
+			if k < 20 and not was.is_empty():
+				for s in now.size():
+					worst = maxf(worst, was[s].angle_to(now[s]))
+			was = now
+			if k == 18:
+				check(fv.rig.loco._way_w[el + 1] >= 0.999, "%d: in its own way after 0.3 s (%.2f)" % [el, fv.rig.loco._way_w[el + 1]])
+		var hips := _hips_height()
+		seen[el] = hips
+	note("steps: hips over the floor %s, most a joint turned in a picture at a change %.0f deg" % [seen, rad_to_deg(worst)])
+	check(rad_to_deg(worst) < 40.0, "no joint jumps at a change (%.0f deg)" % rad_to_deg(worst))
+	check(seen[0] < seen[1] and seen[1] < seen[3] and seen[0] < seen[2], "Earth lowest, Air highest (%s)" % seen)
+	_done()
+
+
+func _hips_height() -> float:
+	return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HIPS])).origin.y - fv.rig.floor_y
