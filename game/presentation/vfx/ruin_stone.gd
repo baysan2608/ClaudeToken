@@ -2,6 +2,7 @@ class_name RuinStone
 extends StoneView
 ## A stone of the simulation that was a part of some cover (RuinField.dress): it keeps the shape it broke out with, whoever takes it up, throws or melts it.
 
+const TINT := {"lab": Color(0.405, 0.36, 0.25), "cistern": Color(0.46, 0.425, 0.335), "kiln": Color(0.35, 0.15, 0.10)}      # what the cover is made of
 const DRESS_S := 0.14                # s until it is where the rules have it, if it was still falling when somebody took hold of it
 
 static var _skin: ImageTexture = null
@@ -26,6 +27,7 @@ func dress(look: Dictionary, seed_value: int, radius: float, at: Vector3) -> voi
 	_variant = mesh.get_instance_id()
 	if not VfxMesh._hulls.has(_variant):
 		VfxMesh._hulls[_variant] = {"pts": look.pts, "rest": look.rest}
+	_mat.set_shader_parameter("tint", TINT.get(look.get("court", ""), TINT.lab))
 	_mesh_inst.mesh = mesh
 	_draw = DRAW_SCALE
 	_shape = Vector3.ONE / (_radius * _draw)      # as large as it was in the wall
@@ -38,10 +40,10 @@ func dress(look: Dictionary, seed_value: int, radius: float, at: Vector3) -> voi
 	_apply()
 
 
-## It is found by its size and its fresh faces already.
+## It is found by its size and its fresh faces already: no paler for being looked for, or it would change its colour in the hand.
 func _set_find(k: float) -> void:
 	_find = k
-	_mat.set_shader_parameter("u_find", k)
+	_mat.set_shader_parameter("u_find", 0.0)
 	_asleep = false
 
 

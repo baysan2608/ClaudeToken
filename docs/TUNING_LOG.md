@@ -629,3 +629,5 @@ Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close 
 | RU4 | Fresh faces were cream in the evening sun, dust covered every part | fresh stone 1.25 to 1.75 times the old skin and not a colour of its own, dust at most 0.55 and only on what looks up | three lights |
 | RU5 | Hurt stone was pale and flat beside whole stone | it had lost its relief map (materials were copied at the lowest tier) | cistern in the storm |
 | RU6 | Shake of the lens for a break | 0.20, and up to 0.25 more within 9 m; 0.16 for the heaviest part that lands; none with reduced motion | feel only on paper |
+| RU7 | A part of the cover turned pale grey the moment somebody took hold of it | it keeps the colour of its court (`RuinStone.TINT`) and is not paled for being looked for; tiles stay a little lighter in the hand than in the heap | the frame before and after, three courts |
+| RU8 | Loose tiles jumped 0.5 to 1 m and some sank 8 cm into the kiln yard | the solver gives closely packed parts room, the dry middle of the yard is ground (`ruins.py`) | checks on where every part lies |

@@ -442,7 +442,7 @@ func _mind(w: CombatWorld, id: int) -> void:
 		var q := _turn[i]
 		look["turn"] = Quaternion(q.x, q.y, q.z, q.w).normalized()
 		look["at"] = Vector3(_place[i].x, _place[i].y, _place[i].z)
-		look["tint"] = _dust_tint
+		look["court"] = _map.id
 		_freed[id] = look
 	elif p.fall <= LANDED:
 		p.moved[k] = off
