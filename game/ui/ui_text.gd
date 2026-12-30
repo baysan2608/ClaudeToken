@@ -54,14 +54,17 @@ const TECHNIQUE_NAMES := {
 	"redirect_current": "Return the current", "glide": "Glide",
 }
 
-## The word on the technique dial: what a press would do now, per element (Sim.Element). No two elements share one: the dial
+## The word on the technique dial: what a press would do now, per element (Sim.Element) and verb (Place.technique). No two elements share one: the dial
 ## changes its word with the element, and the word says whose it is.
 const TECH_LABELS := [
-	{"free": "LIFT", "held": "THROW"},
-	{"free": "DRAW", "ice": "SEIZE", "held": "STREAM", "held_ice": "HURL"},
-	{"HEAT": "HEAT", "DRAW": "DRAIN", "VENT": "VENT", "held": "HEAT", "held_molten": "POUR", "none": "—"},
-	{"free": "RISE", "air": "GLIDE"},
+	{"lift": "LIFT", "catch": "CATCH", "throw": "THROW"},
+	{"draw": "DRAW", "seize": "SEIZE", "stream": "STREAM", "hurl": "HURL"},
+	{"heat": "HEAT", "drain": "DRAIN", "vent": "VENT", "light": "LIGHT", "pour": "POUR", "": "—"},
+	{"rise": "RISE", "glide": "GLIDE"},
 ]
+
+## The word at the frame round something that ATTACK would use on this very tick (Place.strike).
+const OFFER_LABELS := {"send": "SEND"}
 
 ## A trial's pause page: the way on without it.
 const SKIP_TO := "Skip, on to %s"
@@ -115,7 +118,7 @@ const HINTS := {
 const TAP_HINTS := {
 	"prologue 0": ["tech", "Tap the technique"],
 	"prologue 2": ["tech", "Tap once more and pour it back at him"],
-	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall in front of you"],
+	"les_guard 0": ["guard", "Tap GUARD: Earth raises a wall. ATTACK then sends it off"],
 	"les_earth 5": ["tech", "Tap the technique to lift, drag to aim, tap again to throw"],
 	"les_water 1": ["tech", "By the pool, tap the technique to draw, tap again to throw"],
 	"les_ice 1": ["tech", "Switch to FIRE and tap the technique by the ice"],
@@ -161,19 +164,19 @@ const MOVES: Array = [
 	["Tap to throw a stone. Hold to heave a heavier one.",
 		"Raises a wall. Time it to send a stone back.",
 		"Lift the nearest stone, drag to aim, release to throw.",
-		"Sidestep the way you steer."],
+		"Sidestep the way you steer. Keep holding to ride on a slab."],
 	["Tap to lash. Hold to freeze and throw an ice lance.",
 		"A water shield. Fire turns to steam against it.",
 		"Draw water, shape it, release a stream.",
-		"Sidestep the way you steer."],
+		"Sidestep the way you steer. Keep holding to ride a wave."],
 	["Tap for a flare. Hold for a blaze, or lightning once learned.",
 		"Soaks up flame as heat. Once learned, returns lightning.",
 		"Melt a stone and pour lava, draw heat from lava, or vent.",
-		"Sidestep the way you steer."],
-	["Tap for a palm gust. Hold for a cyclone.",
+		"Sidestep the way you steer. Keep holding to ride your own heat."],
+	["Tap for a palm gust. Hold for a cyclone: loose stones fly along.",
 		"Turns light stones aside and smothers fire.",
 		"Ride an updraft. Once learned, keep holding to glide.",
-		"A long dash the way you steer."],
+		"A long dash the way you steer. Keep holding to ride the wind."],
 ]
 const MOVE_NAMES: Array[String] = ["Attack", "Guard", "Technique", "Evade"]
 

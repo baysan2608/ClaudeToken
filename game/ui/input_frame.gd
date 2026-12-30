@@ -19,6 +19,8 @@ var guard_held := false
 var guard_released := false
 
 var evade_pressed := false
+## Still down: past a tap the step goes on as a ride.
+var evade_held := false
 
 ## Technique: hold to acquire/shape, drag to aim, release to commit.
 var tech_pressed := false
@@ -63,6 +65,7 @@ func copy_from(o: InputFrame) -> void:
 	guard_held = o.guard_held
 	guard_released = o.guard_released
 	evade_pressed = o.evade_pressed
+	evade_held = o.evade_held
 	tech_pressed = o.tech_pressed
 	tech_held = o.tech_held
 	tech_released = o.tech_released
@@ -86,6 +89,7 @@ func merge_from(o: InputFrame) -> void:
 	guard_held = guard_held or o.guard_held
 	guard_released = guard_released or o.guard_released
 	evade_pressed = evade_pressed or o.evade_pressed
+	evade_held = evade_held or o.evade_held
 	tech_pressed = tech_pressed or o.tech_pressed
 	tech_held = tech_held or o.tech_held
 	tech_released = tech_released or o.tech_released

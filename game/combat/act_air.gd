@@ -105,6 +105,8 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	if heavy and _breaks_on_stone(w, a, inst, dir, rng_m, cone):
 		return
 	w.emit("gust", {"actor": a.id, "dir": dir, "range": rng_m, "heavy": heavy})
+	if heavy:
+		Gale.load_up(w, a, dir)            # before the blow: whoever it lifts still stood in the puddle
 	for t in w.actors_in_cone(a, dir, rng_m, cone):
 		w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id,
 			"damage": d.heavy_damage if heavy else d.damage, "balance": d.heavy_balance if heavy else d.balance,
@@ -112,7 +114,7 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	var cos_lim := cos(deg_to_rad(cone))
 	var light := OPEN_WIND_MASS if a.boons.has("open_wind") else LIGHT_MASS
 	for b in w.bodies:
-		if not b.alive or b.controller >= 0 or b.static_body:
+		if not b.alive or b.controller >= 0 or b.static_body or not b.wind.is_empty():
 			continue
 		var to := b.pos - a.chest()
 		var dist := to.length()
@@ -162,6 +164,7 @@ static func _breaks_on_stone(w: CombatWorld, a: ActorState, inst: ActionInst, di
 		w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "wind", "kind": "air"})
 		w.emit("gust", {"actor": t.id, "dir": -to.normalized(), "range": to.length(), "heavy": true, "returned": true})
 		w.reward_turn(t, "wind")
+		Gale.drop(w, a, dir)
 		t.blocked_tick = w.tick
 		inst.data["recoil"] = CombatWorld.RECOIL
 		w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": WIND_BACK * float(inst.def.heavy_damage),
