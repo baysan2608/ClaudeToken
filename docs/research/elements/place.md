@@ -17,6 +17,9 @@ dead at the cover wall without a mark (`findings_surroundings.md`, 3 and 7). Eve
              cover_hit {solid, at, normal, k, wear, stage} cover_break {solid, at, dir (flat), bodies: [ids], hit: [actor ids]}
              cover_mend {}                                 (new round)
 
+As built (30 December, `docs/COMBAT_SPEC.md` 6a is the truth): a sheet has `crack` beside `hurt` (crack: by weight, hurt - crack: melted by fire). A new round builds a new
+court, so there is no `ice_gone` "round" and no `cover_mend`. `freeze` may come again with the id of a sheet that lies there (renewed). `ActorState.feet_until` ends the hold.
+
 ## A. The rules (rules session; owns game/core, combat, actors, match, tests/sim, COMBAT_SPEC.md, rows PL1 ...)
 
 1. ICE FLOOR. The ice lance (Water, Strike held) freezes the water it passes: over the pool, at most 1.4 m above it, one disc of 1.6 m every 1.2 m of
