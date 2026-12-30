@@ -21,6 +21,7 @@ const KO_DELAY_S := 0.15           # match clock, which runs at 0.4 speed then: 
 ## Text beside the portrait: it leaves before the camera cuts away from the rival.
 const PLATE_IN_S := 0.15
 const CALL_MM := 9.4
+const CALL_SHADE_A := 0.62         # behind the great words
 const CALL_W_MM := 50.0
 const CALL_FLOOR := 0.285          # share of the safe height: a round call ends above the head of the rival, who waits below
 ## headline_unit(): growth starts at this height of the screen (interface mm) and ends at this factor.
@@ -527,7 +528,7 @@ func _last_words() -> void:
 		var fs := _fs(WORDS_MM)
 		var f := UiStyle.body_font(true)
 		var col := MatchArt.rival_color(match_info.rival).lightened(0.15) if q.them else UiStyle.BRONZE_HI
-		UiArt.shade(self, r.grow(0.8 * u), 0.74 * a, 4.0 * u)
+		UiArt.shade(self, r, 0.70 * a, 6.0 * u)
 		var y := r.position.y
 		var x := r.position.x
 		if q.them:
@@ -623,9 +624,13 @@ func _call(head: String, with_line: bool, t: float, secs: float) -> void:
 	var u := _u
 	var parts := call_parts(head, with_line)
 	var c := parts[0].get_center()
-	var top := parts[0].position.y - 1.2 * u
 	var wide := maxf(parts[0].size.x, 24.0 * u)
-	UiArt.plate(self, Rect2(c.x - wide, top, wide * 2.0, (CALL_MM + (6.4 if with_line else 2.2)) * u), 0.66 * a, 0.8 * a, maxf(1.0, 0.16 * u))
+	# Dark behind the letters, gone a type size away from them; one bronze line under the word.
+	var dark := parts[0]
+	for q in parts:
+		dark = dark.merge(q)
+	UiArt.shade(self, dark, CALL_SHADE_A * a, CALL_MM * 0.8 * u)
+	UiArt.rule(self, Vector2(c.x, parts[0].end.y + 0.5 * u), wide * 2.0, maxf(1.0, 0.18 * u), 0.8 * a)
 	# The word arrives a little larger: drawn larger, not set larger (every type size is a new set of glyphs: 8 MB a frame here).
 	var fs := _call_fs(head)
 	var f := UiStyle.display_font(true, 4)
@@ -672,12 +677,7 @@ func _ko_call() -> void:
 	var box := call_rect(_call_right, _call_at.y)
 	box.position.x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.16, t)) * 5.0 * u * (1.0 if _call_right else -1.0)
 	var back := box.grow_individual(3.0 * u, 1.6 * u, 3.0 * u, 1.6 * u)
-	# Solid at the screen's edge, gone towards the fighters.
-	var dark := Color(0.03, 0.035, 0.045, 0.66 * a)
-	if _call_right:
-		draw_texture_rect_region(UiArt.ATLAS, Rect2(back.end.x, back.position.y, -back.size.x * 1.25, back.size.y), UiArt.FADE_R, dark)
-	else:
-		UiArt.part(self, UiArt.FADE_R, Rect2(back.position, Vector2(back.size.x * 1.25, back.size.y)), dark)
+	UiArt.shade(self, box, CALL_SHADE_A * a, CALL_MM * 0.8 * u)
 	var lost: bool = match_info.round_result == "rival"
 	var bar := UiStyle.DANGER if lost else UiStyle.BRONZE_HI
 	UiArt.fill(self, Rect2(back.end.x - 0.55 * u if _call_right else back.position.x, back.position.y, 0.55 * u, back.size.y), Color(bar, a))
@@ -833,7 +833,7 @@ func _lesson_done() -> void:
 	var r := lesson_done_rect()
 	var u := _u
 	var a := smoothstep(0.0, 0.14, t)
-	UiArt.plate(self, r.grow_individual(r.size.x * 0.12, 0, r.size.x * 0.12, 0), 0.74 * a, 0.8 * a, maxf(1.0, 0.16 * u))
+	UiArt.shade(self, r.grow_individual(0, -1.4 * u, 0, -1.4 * u), CALL_SHADE_A * a, 6.4 * u)
 	var cx := r.get_center().x
 	var y := r.position.y + 1.8 * u
 	var cs := _fs(UiStyle.T_LABEL)
@@ -844,10 +844,10 @@ func _lesson_done() -> void:
 	var x := cx - (ww + 4.4 * u) * 0.5
 	var pop := 1.0 if _reduced else lerpf(1.7, 1.0, smoothstep(0.0, 0.18, t))
 	UiArt.glyph(self, UiStyle.Glyph.CHECK, Vector2(x + 1.5 * u, y + cs * 0.45), 1.5 * u * pop, Color(green, a))
-	draw_string(f, Vector2(x + 4.4 * u, y + cs * 0.80), word, HORIZONTAL_ALIGNMENT_LEFT, -1, cs, Color(green, a))
+	UiStyle.text(self, f, Vector2(x + 4.4 * u, y + cs * 0.80), word, cs, Color(green, a))
 	y += cs * 1.0 + 1.0 * u
 	var ts := _fs(6.4)
-	draw_string(UiStyle.display_font(true, 3), Vector2(r.position.x, y + ts * 0.80), String(lesson_info.title).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, ts, Color(UiStyle.INK, a))
+	UiStyle.text(self, UiStyle.display_font(true, 3), Vector2(r.position.x, y + ts * 0.80), String(lesson_info.title).to_upper(), ts, Color(UiStyle.INK, a), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	y += ts * 0.92 + 1.0 * u
 	var line := lesson_next_line()
 	if line == "":
@@ -856,7 +856,7 @@ func _lesson_done() -> void:
 	var bs := _fs(3.1)
 	# It starts by itself when the bar has run out; the arrow says that a tap on the plate does it now.
 	var lw := UiStyle.body_font(true).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x
-	draw_string(UiStyle.body_font(true), Vector2(cx - lw * 0.5 - 1.6 * u, y + bs * 0.95), line, HORIZONTAL_ALIGNMENT_LEFT, -1, bs, Color(UiStyle.INK, b))
+	UiStyle.text(self, UiStyle.body_font(true), Vector2(cx - lw * 0.5 - 1.6 * u, y + bs * 0.95), line, bs, Color(UiStyle.INK, b))
 	UiArt.glyph(self, UiStyle.Glyph.CHEVRON, Vector2(cx + lw * 0.5 + 0.8 * u, y + bs * 0.62), 1.5 * u, Color(UiStyle.BRONZE_HI, b))
 	_countdown(cx, y + bs * 1.5, clampf(float(lesson_info.get("next_in", 0.0)) / GameActivity.AUTO_NEXT_S, 0.0, 1.0), b)
 

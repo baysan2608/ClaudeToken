@@ -108,14 +108,23 @@ static func _soft(ci: CanvasItem, r: Rect2, corner: Vector2, col: Color) -> void
 					Rect2(SOFT.position.x + T[i], SOFT.position.y + T[j], T[i + 1] - T[i], T[j + 1] - T[j]), col)
 
 
-## Backing for a centred line of text as wide as `rect`: soft all round, or with `edge` > 0 between two bronze hairlines.
-static func plate(ci: CanvasItem, rect: Rect2, alpha: float, edge: float = 0.0, edge_px: float = 1.0) -> void:
-	if edge <= 0.0:
-		var out := rect.grow_individual(0, rect.size.y * 0.22, 0, rect.size.y * 0.22)
-		_soft(ci, out, Vector2(minf(rect.size.x * 0.30, rect.size.y * 1.6), out.size.y * 0.46), Color(SHADE, alpha))
-		return
-	ci.draw_texture_rect_region(ATLAS, rect, PLATE, Color(SHADE, alpha))
-	var c := Color(UiStyle.BRONZE_HI, edge)
-	var line := PLATE.grow_individual(0, -10, 0, -10)
-	ci.draw_texture_rect_region(ATLAS, Rect2(rect.position, Vector2(rect.size.x, edge_px)), line, c)
-	ci.draw_texture_rect_region(ATLAS, Rect2(rect.position.x, rect.end.y - edge_px, rect.size.x, edge_px), line, c)
+## An oval of dark that fades from its middle on, `rect` being its bounds: under what already stands on the sky().
+static func halo(ci: CanvasItem, rect: Rect2, alpha: float) -> void:
+	ci.draw_texture_rect_region(ATLAS, rect, SOFT, Color(SHADE, alpha))
+
+
+## The top of the picture a little darker, from side to side: full at its upper edge, gone at its lower one. It has no
+## sides, so nothing of it reads as a box.
+static func sky(ci: CanvasItem, rect: Rect2, alpha: float) -> void:
+	ci.draw_texture_rect_region(ATLAS, rect, Rect2(SOFT.get_center() + Vector2(-4, 7), Vector2(8, 49)), Color(SHADE, alpha))
+
+
+## Backing for a centred line of text as wide as `rect`, soft all round.
+static func plate(ci: CanvasItem, rect: Rect2, alpha: float) -> void:
+	var out := rect.grow_individual(0, rect.size.y * 0.22, 0, rect.size.y * 0.22)
+	_soft(ci, out, Vector2(minf(rect.size.x * 0.30, rect.size.y * 1.6), out.size.y * 0.46), Color(SHADE, alpha))
+
+
+## A bronze hairline `w` wide round `c` that runs out at both ends.
+static func rule(ci: CanvasItem, c: Vector2, w: float, px: float, a: float) -> void:
+	ci.draw_texture_rect_region(ATLAS, Rect2(c.x - w * 0.5, c.y - px * 0.5, w, px), PLATE.grow_individual(0, -10, 0, -10), Color(UiStyle.BRONZE_HI, a))

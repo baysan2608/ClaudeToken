@@ -34,6 +34,8 @@ var game: Game
 var settings: GameSettings
 var device := ""
 var out_dir := ""
+var _failed := ""                  # why the still at hand cannot be taken
+var _missed: PackedStringArray = []
 
 
 func _initialize() -> void:
@@ -105,9 +107,18 @@ func _run() -> void:
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("take", ALL).split(","):
+		_failed = ""
 		await _shot(shot)
-	# The stills are on disk. A normal quit can hang in the software driver's shutdown, so end the process outright.
-	OS.kill(OS.get_process_id())
+		if _failed != "":
+			printerr("NOT TAKEN: %s (%s)" % [shot, _failed])
+			_missed.append(shot)
+			game._paused = false
+	print("stills: all taken" if _missed.is_empty() else "stills: FAILED, missing %s" % ", ".join(_missed))
+	# The stills are on disk. A normal quit can hang in the software driver's shutdown, so a helper ends the process
+	# outright when it does; the exit code is 1 when a still is missing.
+	if OS.get_name() != "Windows":
+		OS.create_process("/bin/sh", ["-c", "sleep 8; kill -9 %d 2>/dev/null" % OS.get_process_id()])
+	quit(0 if _missed.is_empty() else 1)
 
 
 func _fill_save(how: String) -> void:
@@ -124,12 +135,14 @@ func _fill_save(how: String) -> void:
 		pr.finish_item(it.id, rank, 0.0 if it.kind == "lesson" else 21.0 + k)
 
 
-## Waits until `ok` holds; the simulation runs in real time here.
-func _until(ok: Callable, limit_s: float = 90.0) -> void:
+## Waits until `ok` holds; the simulation runs in real time here. In vain: the still at hand is not taken.
+func _until(ok: Callable, limit_s: float = 240.0) -> void:
+	if _failed != "":
+		return
 	var t0 := Time.get_ticks_msec()
 	while not ok.call():
 		if Time.get_ticks_msec() - t0 > limit_s * 1000.0:
-			push_error("waited %.0f s for nothing" % limit_s)
+			_failed = "waited %.0f s for nothing" % limit_s
 			return
 		await process_frame
 
@@ -143,10 +156,22 @@ func _frames(n: int) -> void:
 func _enter(id: String) -> void:
 	if game.title:
 		game.leave_title(id)
-		await _until(func() -> bool: return game.title == null and game.activity._fade_a <= 0.0)
+		await _until(func() -> bool: return game.title == null)
 	else:
 		game.load_scenario(id)
-		await _frames(3)
+	await _settled()
+
+
+## The court stands in full light: no pipelines being compiled behind the cover, no fade.
+func _settled() -> void:
+	await _frames(3)
+	var calm := [0]
+	await _until(func() -> bool:
+		# The warm-up waits for pictures that are really drawn: with the loop off it would never end.
+		RenderingServer.render_loop_enabled = game.body_views.pool.warming
+		calm[0] = calm[0] + 1 if game.launch == null and not game.body_views.pool.warming and game.activity._fade_a <= 0.0 else 0
+		return calm[0] >= 4)
+	RenderingServer.render_loop_enabled = false
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
@@ -160,8 +185,6 @@ func _shot(shot: String) -> void:
 		await _save(shot)
 		return
 	await _enter(STAGED.get(shot, "molten_exchange"))
-	await _frames(3)
-	await _until(func() -> bool: return game.activity._fade_a <= 0.0)
 	if not shot in ["coach", "fold"]:
 		game.coach.stop(false)
 	match shot:
@@ -317,6 +340,7 @@ func _stage(shot: String) -> void:
 ## A staged moment of play: fingers down, gauges part spent, one challenge step done.
 func _fight(shot: String) -> void:
 	game.load_scenario("stone_rain")
+	await _settled()
 	game.activity.trial_wait = 0.0
 	_calm()
 	var c := game.hub.touch
@@ -361,7 +385,7 @@ func _fight(shot: String) -> void:
 		await _frames(2)
 		var live := game.world.bodies.filter(func(b: MatBody) -> bool: return game.hud.is_threat(b, p)).size()
 		if live < 2 or game.hud.arrows_shown < 2:
-			push_error("threat shot: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
+			_failed = "%d live attacks, %d arrows" % [live, game.hud.arrows_shown]
 		print("threat: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
 	game.hud.queue_redraw()
 
@@ -408,6 +432,10 @@ func _motion(sp: SettingsPanel) -> void:
 
 
 func _save(shot: String) -> void:
+	if game.activity._fade_a > 0.0 and shot != "title" or game.body_views.pool.warming and not game.get_viewport().disable_3d:
+		_failed = "the court is still covered" if _failed == "" else _failed
+	if _failed != "":
+		return
 	OS.low_processor_usage_mode = false      # the game saves power on a page that stands still: nothing is drawn then, and the wait below never ends
 	RenderingServer.render_loop_enabled = true
 	await process_frame

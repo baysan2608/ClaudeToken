@@ -114,10 +114,11 @@ Quiet, thin, high-contrast; text at least 15 pt equivalent on iPhone. One accent
 they help a decision. Original geometric element glyphs. Respects safe areas and thumbs: nothing important under the palms.
 
 - **Elements are matter.** An element is a stone of its own stuff (cut sandstone, deep water, crusted lava, pale mist) with its sign in bone
-  white on it. The chosen one is in full light with a bone-white ring and drifts slowly; the others are half dark. Shape first, light
+  white on it. The chosen one is in full light with a bone-white ring and drifts slowly; the others are half dark (mist less: it stays pale). Shape first, light
   second, colour last.
-- **Nothing in a fight has a box.** What must be read lies on one dark shade that fades out on all four sides; what belongs together
-  shares one. A gauge is a channel cut into that shade, its fill lit along the upper third. A gauge that has nothing to say is not there.
+- **Nothing in a fight has a box.** The picture is a little darker towards its upper edge, from side to side, and gauges stand there without
+  a ground of their own; every other word lies on a shade that fades out on all four sides, over about the height of its letters. A gauge
+  is a channel with a near-black rim, its fill lit along the upper third. A gauge that has nothing to say is not there.
 - **Panels are slate, what matters is bronze.** Very low grain, never enough to touch a letter; edges are a rounded strip of bronze lit
   from the upper left. Brushed bronze is for the one main button and the chosen segment, nothing else.
 - **Faces are the fighters' own**, taken from the characters in the game, on their element's dark tint. Not met yet: a silhouette.

@@ -99,10 +99,13 @@ static func type_px(mm: float, unit: float) -> int:
 	return maxi(8, int(round(mm * unit)))
 
 
+const OUTLINE := Color(0.02, 0.025, 0.03, 0.42)
+
+
 ## One line of text with a soft drop shadow: legible over any part of the scene.
 static func text(ci: CanvasItem, font: Font, pos: Vector2, s: String, fs: int, col: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	var o := maxi(2, fs / 9)
-	ci.draw_string_outline(font, pos + Vector2(0, o * 0.4), s, align as HorizontalAlignment, width, fs, o * 2, Color(0.02, 0.025, 0.03, 0.42 * col.a))
+	ci.draw_string_outline(font, pos + Vector2(0, o * 0.4), s, align as HorizontalAlignment, width, fs, o * 2, Color(OUTLINE, OUTLINE.a * col.a))
 	ci.draw_string(font, pos, s, align as HorizontalAlignment, width, fs, col)
 
 

@@ -106,6 +106,7 @@ var _cam_accum := Vector2.ZERO
 var _tech_finger := -1
 ## Hold or tap (Settings > Assist). In tap mode a button stays on after the finger lifts; a second tap ends it. LATCHED
 ## stands in _btn_finger / _tech_finger for "on, with no finger on it".
+const UNLIT: Array[float] = [0.50, 0.58, 0.50, 0.70]      # light on a stone that is not chosen: mist stays pale
 const LATCHED := -2
 const LATCH_WAIT := 10           # ticks the sim has to start a tapped technique before the tap is forgotten
 var _guard_latch := false
@@ -1066,7 +1067,7 @@ func _draw_technique(op: float) -> void:
 	var a := lerpf(op, 1.0, p)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a * lerpf(ok, 1.0, 0.4)))
 	# Inside the dial the matter in hand: brighter while the technique has hold of some.
-	UiArt.matter(self, _ctx_element, c, r * 0.925, (0.52 + 0.30 * maxf(p, 1.0 if _ctx_holding else 0.0)) * lerpf(ok, 1.0, 0.35), a * lerpf(ok, 1.0, 0.5))
+	UiArt.matter(self, _ctx_element, c, r * 0.925, (UNLIT[_ctx_element] + 0.02 + 0.28 * maxf(p, 1.0 if _ctx_holding else 0.0)) * lerpf(ok, 1.0, 0.35), a * lerpf(ok, 1.0, 0.5))
 	# The rim takes the element's colour when there is something to do.
 	UiArt.round_part(self, UiArt.RING, c, r, Color(col.lightened(0.3 * p), a * (0.95 if ok == 1.0 else 0.28)))
 	if _ctx_holding or p > 0.0:
@@ -1108,7 +1109,7 @@ func _draw_chip(e: int, op: float) -> void:
 		UiArt.round_part(self, UiArt.RING, c, r * 1.10, Color(UiStyle.INK, minf(1.0, a * 1.15)))
 		UiStyle.draw_glyph(self, e, c, r * 0.54, ink, 0.5)
 	else:
-		UiArt.matter(self, e, c, r * 0.95, lerpf(0.50 if unlocked else 0.26, 1.0, p), minf(1.0, a * 1.15))
+		UiArt.matter(self, e, c, r * 0.95, lerpf(UNLIT[e] if unlocked else UNLIT[e] * 0.52, 1.0, p), minf(1.0, a * 1.15))
 		UiArt.round_part(self, UiArt.RING, c, r * 1.01, Color(UiStyle.BRONZE, (0.85 if unlocked else 0.45) * a))
 		if unlocked:
 			UiStyle.draw_glyph(self, e, c, r * 0.50, Color(UiStyle.INK, minf(1.0, a * 1.1) * 0.88), 0.45)

@@ -114,8 +114,8 @@ func draw_line(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var green := UiStyle.VERDIGRIS.lightened(0.3)
 	var cy := r.get_center().y
 	UiArt.glyph(ci, UiStyle.Glyph.CHECK if done else UiStyle.Glyph.PLAY, Vector2(r.position.x + 2.2 * u, cy), (1.2 + (0.5 * _pop if done else 0.0)) * u, green if done else UiStyle.BRONZE_HI)
-	ci.draw_string(body, Vector2(r.position.x + 4.4 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), title(i), HORIZONTAL_ALIGNMENT_LEFT,
-		r.size.x - 4.6 * u - _pips_w(i, u), fs, green if done else UiStyle.INK)
+	UiStyle.text(ci, body, Vector2(r.position.x + 4.4 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), title(i), fs,
+		green if done else UiStyle.INK, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 4.6 * u - _pips_w(i, u))
 	_draw_pips(ci, i, Vector2(r.end.x - _pips_w(i, u) + 0.9 * u, cy), u)
 
 

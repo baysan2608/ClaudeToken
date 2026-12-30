@@ -630,12 +630,16 @@ func test_text_contrast() -> void:
 func test_hud_text_contrast_over_a_bright_sky() -> void:
 	# The HUD has the open scene behind it: the worst case is the sky at its brightest.
 	var sky := Color(0.93, 0.94, 0.95)
-	var strip := sky.lerp(Color(Hud.STRIP, 1.0), Hud.STRIP.a)
+	var hud0 := make_hud("se", false)
+	var behind := func(y: float, own: Color) -> Color:      # what a letter at height `y` has next to it
+		return sky.lerp(Color(Hud.SKY, 1.0), hud0.sky_a(y)).lerp(Color(own, 1.0), own.a).lerp(Color(UiStyle.OUTLINE, 1.0), UiStyle.OUTLINE.a)
+	var strip: Color = behind.call(hud0.column_top() + 2.0 * Hud.hud_unit(hud0.get_viewport()), Hud.STRIP)
 	for q: Array in [["reminder", UiStyle.INK], ["low focus", UiStyle.WARN], ["health low", UiStyle.DANGER], ["done tick", UiStyle.VERDIGRIS.lightened(0.25)], ["pennant", UiStyle.BRONZE_HI]]:
 		check(_contrast(q[1], strip) >= 4.5, "%s on a strip: %.1f" % [q[0], _contrast(q[1], strip)])
-	var plate := sky.lerp(Color(0.045, 0.05, 0.06), Hud.PLATE_A)
-	check(_contrast(UiStyle.INK, plate) >= 4.5, "rival's name: %.1f" % _contrast(UiStyle.INK, plate))
-	check(Hud.STRIP.a >= 0.8, "strips stay solid")
+	var rival := hud0.rival_rect()
+	for q: Array in [["name", UiStyle.INK, rival.position.y], ["clock", UiStyle.INK, rival.end.y + 3.0 * Hud.hud_unit(hud0.get_viewport())], ["last seconds", UiStyle.WARN, rival.end.y + 3.0 * Hud.hud_unit(hud0.get_viewport())]]:
+		var plate: Color = behind.call(q[2], Color(Hud.HALO, Hud.HALO.a * 0.6))      # the halo is an oval: not full out there
+		check(_contrast(q[1], plate) >= 4.5, "%s over the sky: %.1f" % [q[0], _contrast(q[1], plate)])
 	# The solid part of the strip reaches past the last glyph.
 	for sc: String in SCREENS:
 		for lefty in [false, true]:
@@ -648,6 +652,23 @@ func test_hud_text_contrast_over_a_bright_sky() -> void:
 				var w := UiStyle.body_font(true).get_string_size(hud.reminder().line, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(Hud.TEXT_MM, u)).x
 				check(r.size.x >= 4.4 * u + w, "%s: %s fits its strip" % [sc, s.id])
 				check_clear(hud, r, "%s reminder %s" % [sc, s.id])
+
+
+## The gauges of a duel are there in full from the start; in free practice they step back a little when nothing goes on.
+func test_gauges_step_back_in_free_practice_only() -> void:
+	var hud := make_hud("phone")
+	var one := hud.world.get_actor(hud.player_id)
+	one.health = Sim.HEALTH_MAX
+	one.focus = Sim.FOCUS_MAX
+	one.heat_reserve = 0.0
+	for busy in [true, false]:
+		hud.trial_info = {"active": busy, "done": false, "wait": 0.0}
+		hud._quiet = 0.0
+		hud._calm = 0.0
+		for i in 60 * 6:
+			hud._process(1.0 / 60.0)
+		check(hud._quiet == 0.0 if busy else hud._quiet > 0.95, "%s: %.2f" % ["a trial" if busy else "free practice", hud._quiet])
+	check(Hud.CALM_GAUGES >= 0.9, "never see-through")
 
 
 # --- menu pages -----------------------------------------------------------------------------------------------------------

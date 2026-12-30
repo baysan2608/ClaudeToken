@@ -29,16 +29,23 @@ const LOW_HEALTH := 30.0
 const LOW_FOCUS := 15.0
 const GLOW_STEPS := 7              # layers of the light round a gauge
 const COMPACT_MM := 65.0           # a screen lower than this has no room for a heading on the lesson card
-## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
-const STRIP := Color(0.045, 0.05, 0.06, 0.84)
-const PLATE_A := 0.70
-const SOFT_MM := 5.2               # how far the shade behind gauges and names takes to fade
+## Backing of every line of text over the scene: with the outline of UiStyle.text dark enough for 4.5:1 in front of a white sky.
+const STRIP := Color(UiArt.SHADE, 0.66)
+const STRIP_SOFT_MM := 4.4         # ... and how far it takes to fade
+## Behind all gauges the picture itself is a little darker towards its upper edge, from side to side; what has letters gets
+## an oval halo on top. Both are weak: the bars bring their own dark rim, the letters their outline.
+const SKY := Color(UiArt.SHADE, 0.44)
+const SKY_BELOW_MM := 11.0         # it reaches this far below the player's gauges
+const HALO := Color(UiArt.SHADE, 0.48)
+const FEED_A := 0.56
+const CALM_S := 2.5                # free practice, nothing going on: the shade steps back, the gauges hardly
+const CALM_GAUGES := 0.92
+const CALM_SHADE := 0.6
 const BALANCE_S := 1.2             # the balance bar stays this long after it is full again
 const GAUGES_IN_S := 0.25          # gauges and controls come in together, from the edge of the screen ...
 const GAUGES_OUT_S := 0.12         # ... and go
 const GAUGES_SLIDE_MM := 5.0
-## The player's gauges: a soft dark shade behind them, and on it an empty track that reads as "lost" against a near-black rim.
-const VITALS_PLATE := Color(0.045, 0.05, 0.06, 0.74)
+## A gauge: an empty track that reads as "lost" against a near-black rim.
 const TRACK_RIM := Color(0.012, 0.016, 0.024, 0.92)
 const TRACK_LIP := Color(0.80, 0.84, 0.92, 0.20)       # the lower lip of the channel catches the light
 const TRACK := Color(0.56, 0.61, 0.70, 0.30)
@@ -124,7 +131,7 @@ var _banner_t := 0.0:
 var _mastered_t := 0.0
 var _challenge := {"done": false, "n": 0, "of": 0, "text": ""}    # challenge_text, parsed once when it changes
 var _challenge_pop := 0.0
-var _alpha := 0.55
+var _quiet := 0.0                 # 0..1: how far the gauges have stepped back
 var _calm := 0.0
 var _last_health := 100.0
 var _time := 0.0
@@ -355,7 +362,7 @@ func _process(dt: float) -> void:
 	if p:
 		var busy := p.action != null or p.stun > 0.0 or p.health < _last_health - 0.01 or p.focus < 99.0 or p.heat_reserve > 0.0 or p.health < Sim.HEALTH_MAX - 0.5
 		_last_health = p.health
-		_calm = 0.0 if busy or gauge() != "" else _calm + dt
+		_calm = 0.0 if busy or match_info.active or trial_info.active or lesson_info.active or not bars_visible() else _calm + dt
 		_low_a = move_toward(_low_a, 1.0 if p.health > 0.0 and p.health <= LOW_HEALTH else 0.0, dt * 3.0)
 		_nofocus_a = move_toward(_nofocus_a, 1.0 if p.focus < LOW_FOCUS else 0.0, dt * 5.0)
 		_follow(p, dt)
@@ -364,7 +371,7 @@ func _process(dt: float) -> void:
 		if t:
 			_follow(t, dt)
 			_note_balance(t, dt)
-	_alpha = lerpf(_alpha, 0.62 if _calm > 2.5 else 1.0, 1.0 - exp(-6.0 * dt))
+	_quiet = lerpf(_quiet, 1.0 if _calm > CALM_S else 0.0, 1.0 - exp(-6.0 * dt))
 	if touch != null:
 		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps down.
 		_layout()
@@ -440,6 +447,7 @@ func _draw() -> void:
 		return
 	if on:
 		_edges(p)      # first, so it lies under the cluster; the touch controls are a layer above
+	UiArt.sky(self, sky_rect(), SKY.a * maxf(_gauge_a, _rest_a) * lerpf(1.0, CALM_SHADE, _quiet))
 	draw_set_transform(Vector2((1.0 if mirrored() else -1.0) * (1.0 - ease(_gauge_a, 0.35)) * GAUGES_SLIDE_MM * u, 0.0))
 	var below := _vitals(p, _vitals_r, _gauge_a)
 	draw_set_transform(Vector2.ZERO)
@@ -675,7 +683,7 @@ func _card(r: Rect2, a: float) -> void:
 
 ## Backing for a line of text; it starts to fade only past the last glyph (`r` is the text's extent).
 func _strip(r: Rect2, a: float) -> void:
-	UiArt.shade(self, r.grow_individual(0.6 * _u, 0, 0.6 * _u, 0), STRIP.a * a, 1.8 * _u)
+	UiArt.shade(self, r.grow_individual(0.6 * _u, 0, 0.6 * _u, 0), STRIP.a * a, STRIP_SOFT_MM * _u)
 
 
 ## A gauge: a channel cut into the shade, shadowed under its upper lip, and in it the fill, lit along its upper third.
@@ -690,13 +698,23 @@ func _bar(r: Rect2, frac: float, trail: float, col: Color, a: float) -> void:
 	UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), Color(col.r * 1.12, col.g * 1.12, col.b * 1.12, a), UiArt.BAR_FILL)
 
 
-## One shade for all that stands top middle: name, bars, rounds or the trial's time.
+## Where the picture is darker behind the gauges.
+func sky_rect() -> Rect2:
+	return Rect2(0.0, 0.0, get_viewport_rect().size.x, _vitals_r.end.y + SKY_BELOW_MM * _u)
+
+
+## How dark the sky() is at height `y`.
+func sky_a(y: float) -> float:
+	return SKY.a * (1.0 - smoothstep(0.0, sky_rect().end.y, y))
+
+
+## One halo for all that stands top middle: name, bars, rounds or the trial's time.
 func _top_shade(p: ActorState, a: float) -> void:
 	var r := _strip_r
 	if world.get_actor(p.lock_target) != null:
 		r = _rival_r.merge(_strip_r) if _strip_r.has_area() else _rival_r
 	if r.has_area():
-		UiArt.shade(self, r.grow_individual(-0.4 * _u, 0.0, -0.4 * _u, -0.3 * _u), PLATE_A * a, SOFT_MM * _u)
+		UiArt.halo(self, r.grow_individual(11.0 * _u, 8.0 * _u, 11.0 * _u, 8.0 * _u), HALO.a * a)
 
 
 ## The balance bar is there only while it says something: not full, just full again, or named by the lesson.
@@ -716,11 +734,10 @@ func _still() -> bool:
 func _vitals(p: ActorState, vr: Rect2, come: float) -> float:
 	var u := _u
 	var o := vr.position
-	var a := _alpha * come
+	var a := lerpf(1.0, CALM_GAUGES, _quiet) * come
 	var col := UiStyle.element_color(p.element)
 	var r := 4.7 * u
 	var c := o + Vector2(r, r)
-	UiArt.shade(self, vitals_plate(vr, u).grow(-0.7 * u), VITALS_PLATE.a * a, SOFT_MM * u)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
 	UiArt.matter(self, p.element, c, r * 0.925, 0.86, a)
 	UiStyle.draw_glyph(self, p.element, c, r * 0.46, Color(UiStyle.INK, a), 0.5)
@@ -775,7 +792,7 @@ func _vitals(p: ActorState, vr: Rect2, come: float) -> float:
 	var fs := _fs(TEXT_MM)
 	var wr := warning_rect(p)
 	_strip(wr, 1.0)
-	draw_string(UiStyle.display_font(true, 1), Vector2(wr.position.x + 1.2 * u, wr.position.y + fs * 0.98), line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+	UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(wr.position.x + 1.2 * u, wr.position.y + fs * 0.98), line, fs,
 		UiStyle.DANGER if p.health <= LOW_HEALTH else UiStyle.WARN)
 	return wr.end.y + 0.3 * u
 
@@ -992,8 +1009,8 @@ func _reminder(y: float) -> void:
 	var x := r.position.x + 1.2 * u
 	_icon(UiStyle.Glyph.CHECK if q.done else UiStyle.Glyph.FLAG, Vector2(x + 1.0 * u, cy), 1.2 * u, Color(UiStyle.VERDIGRIS.lightened(0.25) if q.done else UiStyle.BRONZE_HI, a))
 	var pw := _pips_w(q.of)
-	draw_string(body, Vector2(x + 3.2 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), q.line, HORIZONTAL_ALIGNMENT_LEFT,
-		r.size.x - pw - 5.0 * u, fs, Color(UiStyle.INK.lerp(pop, _challenge_pop), a))
+	UiStyle.text(self, body, Vector2(x + 3.2 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), q.line, fs,
+		Color(UiStyle.INK.lerp(pop, _challenge_pop), a), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - pw - 5.0 * u)
 	for i in int(q.of):
 		var on: bool = i < int(q.n)
 		var s := 1.15 * u * (1.0 + (0.7 * _challenge_pop if on and i == int(q.n) - 1 else 0.0))
@@ -1017,7 +1034,7 @@ func _feedback(p: ActorState) -> void:
 	var fs := _fs(UiStyle.T_HEAD)
 	var fw := UiStyle.display_font(true, 3).get_string_size(_feed, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 1.5
 	draw_set_transform(pos, 0.0, Vector2.ONE * (1.0 + 0.18 * pop))
-	UiArt.plate(self, Rect2(-fw * 0.5, -fs * 0.94, fw, fs * 1.22), PLATE_A * 0.8 * k)
+	UiArt.plate(self, Rect2(-fw * 0.5, -fs * 0.94, fw, fs * 1.22), FEED_A * k)
 	UiStyle.text(self, UiStyle.display_font(true, 3), Vector2(-40.0 * u, 0), _feed, fs, Color(_feed_col, k), HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u)
 	draw_set_transform(Vector2.ZERO)
 
@@ -1090,11 +1107,6 @@ static func vignette() -> ImageTexture:
 				img.set_pixel(i, j, Color(1, 1, 1, a))
 		_vignette = ImageTexture.create_from_image(img)
 	return _vignette
-
-
-## What the shade behind the player's medallion and gauges covers in full.
-static func vitals_plate(vr: Rect2, u: float) -> Rect2:
-	return Rect2(vr.position - Vector2(0.4, 0.5) * u, vr.size + Vector2(0.4, 1.0) * u)
 
 
 ## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks

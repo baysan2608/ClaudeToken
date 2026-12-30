@@ -342,13 +342,13 @@ def shaded_bar(lum):
 
 def matter(name):
     """A stone of build_ui_matter.py: cut round inside its rough outline, darker towards the edge so that it sits in the
-    dial, and in the middle, where the sign stands."""
+    dial (mist only a little: it is the pale one), and in the middle, where the sign stands."""
     im = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "matter", name + ".png")).convert("RGBA")
     m = 9                                                                    # px of the outline left away
     c = np.asarray(im.crop((m, m, 256 - m, 256 - m)).resize((256, 256), Image.LANCZOS), float) / 255
     _, _, r, _ = polar(256)
     cut = step(R_MATTER + 0.008, R_MATTER - 0.012, r)
-    dim = (1 - 0.38 * step(0.70, R_MATTER, r)) * (1 - 0.26 * step(0.62, 0.20, r))
+    dim = (1 - (0.26 if name == "air" else 0.38) * step(0.70, R_MATTER, r)) * (1 - 0.26 * step(0.62, 0.20, r))
     c[..., :3] = c[..., :3] * dim[..., None]
     return rgba(c[..., 0], c[..., 1], c[..., 2], cut)
 
@@ -371,9 +371,9 @@ def main():
         at.paste(white(m.im.resize((CELL, CELL), Image.LANCZOS)).crop((16, 0, 144, 160)), (1920, j * CELL))   # ARROW, ARROW_EDGE
     # SOFT: a dark patch without an edge, 112x112, for whatever stands on the bare picture (UiArt.shade: a nine-patch
     # whose middle 16 are full). The corners are as round as the falloff.
-    t = np.clip((56 - np.abs(np.arange(112) - 55.5)) / 48, 0, 1)
-    t = t * t * (3 - 2 * t)
-    at.paste(white(Image.fromarray((np.outer(t, t) * 255 + 0.5).astype("uint8"))), (1928, 328))
+    t = np.clip((np.abs(np.arange(112) - 55.5) - 8) / 48, 0, 1)
+    t = np.clip(np.hypot(t[:, None], t[None, :]), 0, 1)
+    at.paste(white(Image.fromarray(((1 - t * t * (3 - 2 * t)) * 255 + 0.5).astype("uint8"))), (1928, 328))
     y0 = 512
     at.paste(disc(512), (0, y0))                                                        # DISC
     at.paste(white(ring_mask(512, R_DISC - 0.026, 0.032)), (512, y0))                   # RING (tint over the rim)

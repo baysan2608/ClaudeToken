@@ -276,6 +276,10 @@ Drawn only; no size in millimetres, no thumb arc and no order of pages changed. 
 | U11 | Pages, segments and switches changed at once; some presses made two sounds | leaf 0.09 + 0.15 s, slab 0.20 / 0.12 s, press 0.05 / 0.14 s, slide 0.12 s; one sound and one light haptic each | test |
 | U12 | TRAINING PATH's icon on an iPhone SE was smaller than its neighbours' and its word set back | one box for every icon of the rail | |
 | U13 | Short texts left one word on their last row; on a tablet two names of the touch picture lay over each other | rows about as long as each other (texts under 160 letters); the names stand one line apart | looked at on three screens |
+| U14 | The shades of U2 still showed: full all over two rectangles, with a bright slit between them | no rectangle at all: the picture is darker towards its upper edge from side to side (0.44, gone 11 mm below the gauges), the rival's group has a faint oval halo, letters their outline. Lines under the gauges fade over 4.4 mm instead of 1.8 | contrast at least 4.5 to 1 with sky, halo and outline counted; test |
+| U15 | FIGHT, KNOCKOUT and LESSON COMPLETE stood on boxes with sharp edges | the shade goes out over most of a type size; one bronze line under FIGHT and GO that runs out at both ends, the coloured bar beside KNOCKOUT stays | |
+| U16 | A duel began with pale, see-through gauges: they counted the entrance as a quiet moment | they step back in free practice only, to 0.92 (the shade behind them to 0.6 of itself) instead of 0.62 | test |
+| U17 | Water looked like blue glass with lamps in it, air like a teal marble with a white speck | both are painted by formula: a drop, deep and bright, with one bent highlight; pale mist round a thinner eye. Not chosen, mist keeps 0.70 of its light, water 0.58, stone and lava 0.50 | 70 px, in colour and in grey |
 ## Court
 
 Same stills as under Light, the same frozen frame before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
