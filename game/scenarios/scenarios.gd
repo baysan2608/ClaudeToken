@@ -82,6 +82,10 @@ const LIST: Array[Dictionary] = [
 ]
 
 
+## Drills without an end to them. The room of answers has taken their place in Practice; their ids still load (saves, tests, the lab).
+const RETIRED: Array[String] = ["boulder", "lava_paths", "contest", "water_ice"]
+
+
 static func get_def(id: String) -> Dictionary:
 	for s in LIST:
 		if s.id == id:
@@ -90,6 +94,8 @@ static func get_def(id: String) -> Dictionary:
 		return Gauntlet.def(id)
 	if id == Prologue.ID:
 		return Prologue.scenario()
+	if Answers.is_id(id):
+		return Answers.scenario(Answers.attack_of(id))
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 
@@ -101,7 +107,7 @@ static func path_items(progress: Progression) -> Array[Dictionary]:
 
 
 ## What the Practice page offers, group by group: {id, group, title, subtitle, kind: "free" | "duel" | "gauntlet" | "trial" | "drill",
-## element, state, medal, locked}; duels also carry their rival, trials what they ask for (goal) and teach (unlock).
+## element, state, medal, locked}, and the attacks of the room of answers (kind "answers", with found and of); duels also carry their rival, trials what they ask for (goal) and teach (unlock).
 ## Lessons are played from the training path only.
 static func practice_items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -126,8 +132,13 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 			var t := _practice_item(s, "Trials", "trial")
 			t.merge({"medal": path[s.id].medal, "element": path[s.id].element, "state": path[s.id].state, "goal": s.challenge.text, "unlock": s.challenge.unlock}, true)
 			out.append(t)
+	if Answers.open(progress):
+		for a: String in Answers.ORDER:
+			out.append({"id": Answers.ID + "@" + a, "group": Answers.TITLE, "title": Answers.ATTACKS[a].name, "subtitle": "", "kind": "answers", "element": int(Answers.ATTACKS[a].element),
+				"state": "done" if Answers.complete(progress, a) else "open", "medal": "", "locked": false,
+				"found": Answers.found(progress, a).size(), "of": (Answers.ATTACKS[a].answers as Dictionary).size()})
 	for s in LIST:
-		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar":
+		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar" and not s.id in RETIRED:
 			out.append(_practice_item(s, "Drills", "drill"))
 	return out
 

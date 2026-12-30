@@ -6,6 +6,7 @@ extends VBoxContainer
 signal restart_pressed
 signal restart_round_pressed
 signal skip_pressed
+signal answers_picked(id: String)
 
 var state := {}
 var _u := 8.0
@@ -23,6 +24,8 @@ func _init(d: Dictionary, u: float) -> void:
 	var t: Dictionary = d.get("trial", {})
 	if m.get("active", false):
 		_match(m)
+	elif l.has("places"):
+		_answers(l)
 	elif l.get("active", false):
 		_lesson(l)
 	elif t.get("active", false):
@@ -36,6 +39,8 @@ func _init(d: Dictionary, u: float) -> void:
 static func leave_word(d: Dictionary) -> String:
 	if (d.get("match", {}) as Dictionary).has("gauntlet"):
 		return "Leave run"
+	if (d.get("lesson", {}) as Dictionary).has("places"):
+		return "Leave the room"
 	for q: Array in [["match", "Leave duel"], ["lesson", "Leave lesson"], ["trial", "Leave trial"]]:
 		if (d.get(q[0], {}) as Dictionary).get("active", false):
 			return q[1]
@@ -108,6 +113,22 @@ func _lesson(l: Dictionary) -> void:
 			h.add_child(MenuWidgets.Pips.new(l.count, s.goal, 3.0 * u))
 		add_child(h)
 	_buttons([["Start over", "restart_pressed"]])
+
+
+## The attack at hand with what was found of it, and the others to change to.
+func _answers(l: Dictionary) -> void:
+	var u := _u
+	var found: Array = (l.places as Array).filter(func(p: Dictionary) -> bool: return p.done).map(func(p: Dictionary) -> String: return p.name)
+	add_child(MenuWidgets.section(l.title, u, "%d of %d" % [l.count, l.goal]))
+	add_child(MenuWidgets.body(", ".join(found) if not found.is_empty() else String(state.get("objective", "")), u, UiStyle.INK if not found.is_empty() else UiStyle.INK_DIM))
+	if l.hint != "":
+		_row(MenuWidgets.Mark.new(UiStyle.Glyph.PLAY, UiStyle.BRONZE_HI, 3.6 * u), l.hint)
+	var list: Array = state.get("attacks", [])
+	if not list.is_empty():
+		add_child(MenuWidgets.section("Another attack", u))
+		var g := PracticePage.answer_grid(list, u, int(state.get("columns", 2)), func(id: String) -> void: answers_picked.emit(id), l.id)
+		g.name = "Attacks"
+		add_child(g)
 
 
 func _trial(t: Dictionary) -> void:

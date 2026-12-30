@@ -24,6 +24,7 @@ var won_on := {}           # duel id (and the Gauntlet) -> the hardest level it 
 var best_score := {}       # id -> most points (the Gauntlet)
 var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none
 var marks := {}             # what was shown to the rivals (Marks.key) -> true
+var answers := {}           # what was found in the room of answers (Answers.key) -> true
 var seen := {}              # stories told once ("opening", "epilogue") -> true
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var look := "court"        # the player's colour set (ui/looks.gd)
@@ -84,6 +85,8 @@ static func load_from(p: String = PATH) -> Progression:
 		pr.seen[s] = true
 	for m: String in _words(_list(cf, "path", "marks")):
 		pr.marks[m] = true
+	for a: String in _words(_list(cf, "path", "answers")):
+		pr.answers[a] = true
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
@@ -114,7 +117,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "run": run, "seen": seen.keys(), "marks": marks.keys(), "difficulty": difficulty, "look": look}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "run": run, "seen": seen.keys(), "marks": marks.keys(), "answers": answers.keys(), "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -130,6 +133,7 @@ func reset() -> void:
 	run = {}
 	seen.clear()
 	marks.clear()
+	answers.clear()
 	look = "court"
 	lab_mode = false
 	found = ""

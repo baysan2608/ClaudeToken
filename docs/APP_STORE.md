@@ -140,7 +140,7 @@ In Apple's Icon Composer: new icon, add plate, bronze and blades from the back t
 
 ## 8. Send it in (You)
 Version page: choose the build, fill in the contact for the review and a note for it: *Fourfold is an offline action game. No account. To see a fight at once:
-Play. Free play, trials and drills are open from the start under Practice; the duels open one after another on the Training Path.* Release **manually**, so that you decide the day. Add for Review, Submit. The usual answer
+Play. Free play and trials are open from the start under Practice; the duels open one after another on the Training Path.* Release **manually**, so that you decide the day. Add for Review, Submit. The usual answer
 takes one or two days. A nomination for featuring (App Store Connect, Featuring, Nominations) goes in at least two weeks and better three months before the day.
 
 ## 9. iPhone XS, XR, 11, SE (2nd), iPad mini 5, Air 3, iPad 8 and 9: decide before the sale

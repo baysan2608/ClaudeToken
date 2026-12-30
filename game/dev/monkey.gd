@@ -31,7 +31,7 @@ const MUST_HAPPEN := {"knockout": 6, "a later round begins": 3, "duel decided": 
 const SHORT_SEE := {"duel fight": 3.0, "duel ko": 1.0, "duel fight, later round": 1.0, "duel result": 1.0}
 const SHORT_HAPPEN := {"knockout": 2, "a later round begins": 1, "duel decided": 1}
 
-const FREE := ["spar", "molten_exchange", "boulder", "lava_paths", "contest", "water_ice"]
+const FREE := ["spar", "molten_exchange", "boulder", "lava_paths", "contest", "water_ice", "answers@stone", "answers@wave", "answers@lash", "answers"]
 
 var g: Game
 var host: SceneTree

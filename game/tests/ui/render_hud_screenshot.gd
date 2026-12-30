@@ -16,7 +16,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answersdone,pauseanswers,answerspage"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -129,6 +129,7 @@ func _fill_save(how: String) -> void:
 	var stop := {"fresh": "les_move", "half": "les_melt", "done": ""}[how] as String
 	for m: String in _arg("marks", "").split(",", false):      # --marks=mason.own_stone,tide.boil  marks already shown
 		pr.marks[m] = true
+	pr.seen["epilogue"] = true         # a finished path would begin with the ending
 	var k := 0
 	for it in Scenarios.path_items(pr):
 		if it.id == stop:
@@ -180,7 +181,8 @@ func _settled() -> void:
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
-	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands"}
+	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
+	"answers": "answers@stone", "answershalf": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice"}
 
 
 func _shot(shot: String) -> void:
@@ -231,7 +233,7 @@ func _shot(shot: String) -> void:
 		"motion":
 			await _motion(sp)
 			return
-		"intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
+		"intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answersdone":
 			await _stage(shot)
 		_:
 			_calm()
@@ -241,6 +243,9 @@ func _shot(shot: String) -> void:
 				await _until(func() -> bool: return game.activity.duel.fighting())
 			elif shot == "pauselesson":
 				game.activity.lesson.step = 1
+				await _frames(3)
+			elif shot == "pauseanswers":
+				_found(3)
 				await _frames(3)
 			game.open_menu()
 			match shot:
@@ -261,6 +266,18 @@ func _shot(shot: String) -> void:
 						sp.close_panel()
 						return
 					(tabs[-1 if shot == "pathmarks" else 0] as Button).button_pressed = true
+				"answerspage":
+					game.progress.answers["lash.guard"] = true
+					for x: String in Answers.ATTACKS.stone.answers:
+						game.progress.answers["stone." + x] = true
+					sp.set_practice_items(Scenarios.practice_items(game.progress))
+					sp._on_nav(SettingsPanel.Page.PRACTICE)
+					await _frames(12)
+					var room := sp._practice_box.find_child("Answers", true, false) as Control
+					if room != null:
+						sp._practice_scroll.scroll_vertical = int(room.global_position.y - sp._practice_scroll.global_position.y - 60.0)
+					else:
+						_failed = "no room on the page"
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
 				"look":
@@ -285,6 +302,18 @@ func _shot(shot: String) -> void:
 	game._paused = false
 	game.hub.release_all()
 	await _frames(2)
+
+
+## Some answers of the attack in the room, found before; the next one helped with.
+func _found(n: int) -> void:
+	var room := game.activity.answers
+	for x: String in (Answers.ATTACKS[room.attack].answers as Dictionary).keys().slice(0, n):
+		game.progress.answers[Answers.key(room.attack, x)] = true
+		room.got[x] = true
+		room.last = x
+	room.last_t = 0.25
+	room.fresh = room.last
+	room._help()
 
 
 func _calm() -> void:
@@ -353,6 +382,15 @@ func _stage(shot: String) -> void:
 			await _until(func() -> bool: return a.trial_wait_s - a.trial_wait > 0.7)
 		"go":
 			await _until(func() -> bool: return a.trial_wait < 0.4)
+		"answers", "answershalf":
+			if shot == "answershalf":
+				_found(5)
+			await _until(func() -> bool: return a.answers.partner.loosed and a.answers.partner._since > 9)
+		"answersdone":
+			_found(20)
+			a.answers.done = true
+			a.answers.next_t = 1.9
+			await _until(func() -> bool: return a.answers.next_t < 1.2)
 		"lessondone":
 			a.lesson.step = 2
 			game.world.emit("evaded", {"actor": game.player.id})

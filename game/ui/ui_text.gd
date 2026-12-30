@@ -264,6 +264,20 @@ static func lesson_hint(lesson_id: String, step: int, text: String, device: Stri
 	text = _as_set(TAP_HINTS, key, own.get("any", text))
 	if lesson_id == Prologue.ID and device == "touch":
 		text = text.replace("the technique", "the button that glows")      # nobody knows its name yet
+	return _name_controls(text, device)
+
+
+## A line with controls in capitals, worded for the ones in hand and for a Guard or Technique that is set to tap.
+static func controls(text: String, device: String) -> String:
+	var s := GameSettings.current()
+	if s.guard_tap:
+		text = text.replace("hold GUARD", "tap GUARD")
+	if s.tech_tap:
+		text = text.replace("hold the technique", "tap the technique")
+	return _name_controls(text, device)
+
+
+static func _name_controls(text: String, device: String) -> String:
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])
@@ -287,6 +301,8 @@ static func item_name(id: String) -> String:
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
+	if Answers.is_id(id):
+		return Answers.ATTACKS[Answers.attack_of(id)].name if Answers.attack_of(id) != "" else Answers.TITLE
 	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:
 		return RUN_ON % [Gauntlet.fight_ahead(id), Gauntlet.fight_count()]
 	var ch := chapter_of(id)

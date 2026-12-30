@@ -110,6 +110,23 @@ says "win". Not in the Gauntlet. Nothing asks for them, and nobody sees them bef
 
 A new mark: add it to `Marks.LIST`, a way to do it to `tests/sim/test_marks.gd` (staged with `DuelStage`), and measure with `match/marks_lab.gd` that nobody gets it for just fighting.
 
+## The Answers
+
+One room in Practice, from the first win over Mason on (`game/match/answers.gd`, `game/ui/answers_card.gd`), in place of the drills that had no end. A partner throws one of ten
+attacks at an even pace; the card has as many empty places as there are answers to it, and whatever really answers it writes its name into one: "Caught it", "Sent it back", "Behind a wall".
+Nothing has to be read or pressed first: the first throw comes about a second after the court. Both fighters have every technique, and everybody's health, Focus and Balance is full again before each throw.
+
+- `Answers.ATTACKS`: who throws (element), from how far, with which buttons, and the answers with the element whose way the hint tells. `Partner` presses the buttons, `Judge` decides
+  from `Blows` and the raw events what was done, `Room` keeps the places. 71 answers in all. An answer that did not work is none: stepping aside counts when the throw has missed.
+- Three throws without a new answer: the card gives one away in one short line, and leaves it there until it (or another one) is found.
+- The last place filled: "Every answer found", and the next attack with a free place begins by itself after 3.2 s, or with a tap. An attack that is complete has its stamp in Practice.
+- A tap on the card, or Pause, brings up the ten attacks. Ids: `answers` (goes on where a place is free), `answers@ice`. Saved as `[path] answers` ("ice.back").
+- `lesson_info` while the room is open: `places` ([{id, name, done, fresh, t}], t: seconds since it was last given), `count`, `goal`, `hint`, `element`; `done` and `next_id` as in a lesson.
+- `boulder`, `lava_paths`, `contest`, `water_ice` still load by their ids, but nothing offers them (`Scenarios.RETIRED`).
+
+A new attack or answer: a line in `ATTACKS`, then `match/answers_lab.gd`: it tries every button of every element at every moment, says what each attack allows, and prints the way to each answer for the table
+in `tests/sim/test_answers.gd`.
+
 ## The Gauntlet
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.

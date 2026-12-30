@@ -858,7 +858,7 @@ func _lesson_done() -> void:
 	var cs := _fs(UiStyle.T_LABEL)
 	var f := UiStyle.display_font(true, 2)
 	var green := UiStyle.VERDIGRIS.lightened(0.3)
-	var word := "LESSON COMPLETE"
+	var word := "LESSON COMPLETE" if not lesson_info.has("places") else "EVERY ANSWER FOUND"
 	var ww := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
 	var x := cx - (ww + 4.4 * u) * 0.5
 	var pop := 1.0 if _reduced else lerpf(1.7, 1.0, smoothstep(0.0, 0.18, t))

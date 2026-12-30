@@ -90,6 +90,7 @@ var _blows: Blows = null           # reads the fight for them
 var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
 var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
 var _marks_kept := true            # the save knows of all of them
+var answers: Answers.Room = null   # the room of answers
 
 ## A rival's entrance as the fighters' own clip: when it starts, and when a little of their element shows at their hands
 ## (seconds on the match clock).
@@ -167,6 +168,7 @@ func _begin(g: Game) -> void:
 	duel = DuelMatch.from_def(g.scen_def)
 	_join_gauntlet(g)
 	_watch_marks(g)
+	answers = null
 	if duel != null:
 		if duel.level < 0 or int(g.scen_def.duel.level) < 0:
 			duel.level = g.progress.difficulty
@@ -182,6 +184,9 @@ func _begin(g: Game) -> void:
 		lesson = LessonTracker.from_def(g.scen_def)
 	_keep_lesson = false
 	props = LessonProps.from_def(g.scen_def) if lesson != null else null
+	if g.scenario_id == Answers.ID and g.opponent != null:
+		var what := String(g.scen_def.get("attack", ""))
+		answers = Answers.Room.new(g.world, g.player, g.opponent, g.progress, what if what != "" else Answers.next(g.progress))
 
 
 ## Title screens: two fighters at it for as long as nobody interrupts, seen by the circling camera.
@@ -224,6 +229,9 @@ func gate(g: Game, f: InputFrame) -> void:
 		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
 		if Probe.on:
 			Probe.lap(&"stand-in player")
+	if answers != null:
+		g.intents[g.opponent.id] = answers.act()
+		return
 	if not _held_still(g):
 		return
 	g.intents[g.player.id] = ActorIntent.new()
@@ -249,12 +257,15 @@ func _held_still(g: Game) -> bool:
 
 ## The other side plans nothing: as above, and while a lesson explains its step.
 func _at_rest(g: Game) -> bool:
-	return prologue != null or _held_still(g) or explaining()
+	return prologue != null or answers != null or _held_still(g) or explaining()
 
 
 ## The player has seen enough of a rival's entrance, a trial's terms or a finished lesson.
 func skip() -> void:
-	if duel != null:
+	if answers != null:
+		if answers.done and answers.next_t < Answers.Room.DONE_S - SKIP_NEXT_S:
+			answers.next_t = 0.0
+	elif duel != null:
 		if duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
 			duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
 	elif trial_wait > HANDS_S and trial_wait < trial_wait_s - SKIP_TRIAL_S:
@@ -437,6 +448,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_prologue_tick(g, evs)
 	elif lesson != null:
 		_lesson_tick(g, evs)
+	elif answers != null:
+		_answers_tick(g, evs)
 	elif trial_wait > 0.0:
 		trial_wait = maxf(0.0, trial_wait - Sim.DT)
 		if trial_wait <= 0.0:
@@ -657,6 +670,8 @@ func trial_info(g: Game) -> Dictionary:
 
 
 func lesson_info(g: Game) -> Dictionary:
+	if answers != null:
+		return answers.info(_device)
 	if lesson == null:
 		return {"active": false}
 	if prologue != null and not prologue.teaching():
@@ -864,6 +879,25 @@ func _keep_marks(g: Game) -> void:
 	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 
 
+# ------------------------------------------------------------------ the room of answers
+
+func _answers_tick(g: Game, evs: Array[Dictionary]) -> void:
+	var fresh := answers.tick(evs)
+	if not fresh.is_empty():
+		if g.dev == null or not g.dev.blocks_progress():
+			for a in fresh:
+				g.progress.answers[Answers.key(answers.attack, a)] = true
+			g.progress.save()
+			g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+		g.audio.ui("unlock")
+		if answers.done:
+			g.audio.music.stinger("medal", 0.25)
+	if answers.done and answers.next_t <= 0.0:
+		var to := answers.next_id()
+		answers.pick(to if to != "" else answers.attack)
+		g._asked_id = Answers.ID + "@" + answers.attack        # Start over is about this one
+
+
 # ------------------------------------------------------------------ the Gauntlet
 
 ## The first fight starts a new run, the later ones go on with it; one that was left, or that the app was closed on, goes on
@@ -1006,6 +1040,9 @@ func stones_due() -> bool:
 
 ## A tap on the folded line: the card once more.
 func show_card() -> void:
+	if answers != null:
+		_menu_next = true              # the other attacks are on its first page
+		return
 	if lesson != null and not lesson.done() and not explaining():
 		_explain()
 

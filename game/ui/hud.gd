@@ -105,6 +105,8 @@ var trial_info := {"active": false}
 var lesson_info := {"active": false}
 var match_hud := MatchHud.new()
 var lesson_card := LessonCard.new()
+var _lesson_card := lesson_card      # the two that take turns in it
+var _answers_card := AnswersCard.new()
 ## Which words and keys the hints use: "touch", "keys" or "pad".
 var device := "touch"
 ## Threat arrows on screen in the last frame.
@@ -245,6 +247,7 @@ func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> vo
 	match_info = m
 	trial_info = t
 	lesson_info = l
+	lesson_card = _answers_card if l.has("places") else _lesson_card
 	lesson_card.device = device
 	lesson_card.update(l, dt)
 	_layout()

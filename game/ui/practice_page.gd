@@ -10,9 +10,9 @@ signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
 signal place_picked(court: String, light: String)
 
-const GROUPS: Array[String] = ["Free play", "Duels", SECOND, "Trials", "Drills"]
+const GROUPS: Array[String] = ["Free play", "Duels", SECOND, "Trials", Answers.TITLE, "Drills"]
 const SECOND := "Second meetings"
-const GROUP_NOTES := {"Trials": "A medal and a technique each"}
+const GROUP_NOTES := {"Trials": "A medal and a technique each", Answers.TITLE: "One attack, every way out of it"}
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
 const CONTINUE_RUN := "Continue the run"
@@ -67,6 +67,11 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 				add_child(_gauntlet(run))
 		if g == "Duels" or g == SECOND:
 			continue
+		if g == Answers.TITLE:
+			var room := answer_grid(list, u, columns, func(id: String) -> void: chosen.emit(id))
+			room.name = "Answers"
+			add_child(room)
+			continue
 		var cells: Array[Control] = []
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
@@ -83,6 +88,33 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		lab.button_pressed = progress.lab_mode
 		lab.toggled.connect(func(on: bool) -> void: lab_mode_picked.emit(on))
 		add_child(lab)
+
+
+## The attacks of the room of answers, one key each: whose element, its name, and how many answers were found, or the stamp for all of them. `now` is
+## the one at hand (the pause page of the room).
+static func answer_grid(list: Array, u: float, columns: int, on_pick: Callable, now: String = "") -> GridContainer:
+	var cells: Array[Control] = []
+	for it: Dictionary in list:
+		var card := MenuWidgets.Card.new(0.72 * u)
+		card.name = String(it.id).get_slice("@", 1)
+		card.size_flags_vertical = Control.SIZE_FILL
+		card.pressed.connect(func() -> void: on_pick.call(it.id))
+		card.accessibility_name = "%s: %d of %d answers" % [it.title, it.found, it.of]
+		var h := MenuWidgets.hbox(1.0 * u)
+		card.content.add_child(h)
+		h.add_child(MenuWidgets.Mark.new(int(it.element), UiStyle.element_color(int(it.element)), 3.6 * u))
+		var l := MenuWidgets.label(it.title, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.BRONZE_HI if it.id == now else UiStyle.INK, true)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.custom_minimum_size.y = 5.6 * u
+		h.add_child(l)
+		if it.state == "done":
+			h.add_child(MarkStamps.Row.new([{"key": it.id, "done": true}], 4.4 * u))
+		else:
+			var n := MenuWidgets.label("%d of %d" % [it.found, it.of], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM)
+			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			h.add_child(n)
+		cells.append(card)
+	return MenuWidgets.grid(maxi(2, columns), cells, u)
 
 
 ## "Rivals: Relaxed | Standard | Expert". Also on the Settings page.
