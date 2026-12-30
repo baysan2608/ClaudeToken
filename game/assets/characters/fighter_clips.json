@@ -192,7 +192,7 @@
     "duration": 0.5,
     "loop": false,
     "contact": 0.1,
-    "notes": "Guard broken: rocked back and sideways, one foot re-plants, the knees give and the weight is found again.",
+    "notes": "Guard broken: rocked back and sideways, one foot re-plants, the knees give, the arms swing out for balance and only then is the weight found again.",
     "frames": 15
   },
   "knockdown_fwd": {
@@ -628,5 +628,257 @@
     "contact": null,
     "notes": "Hand over hand, out of the hips: they go to the fire with the hand that reaches and 13 cm back with every pull. Loops.",
     "frames": 48
+  },
+  "strafe_l_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 0.91 m/s, stride 0.60 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "strafe_r_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 0.91 m/s, stride 0.60 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "walk_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 1.45 m/s, stride 0.96 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "walk_back_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 1.30 m/s, stride 0.86 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "strafe_l_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.24 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "strafe_r_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.24 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "walk_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.24 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "walk_back_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.06 m/s, stride 1.06 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "strafe_l_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.24 m/s, stride 0.62 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "strafe_r_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.24 m/s, stride 0.62 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "walk_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.32 m/s, stride 0.66 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "walk_back_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.20 m/s, stride 0.60 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "strafe_l_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.33 m/s, stride 1.20 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "strafe_r_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.33 m/s, stride 1.20 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "walk_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.38 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "walk_back_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.20 m/s, stride 1.08 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "start_earth": {
+    "duration": 0.3667,
+    "loop": false,
+    "contact": null,
+    "notes": "Earth sets off: the weight goes first, the foot after it.",
+    "frames": 11
+  },
+  "stop_earth": {
+    "duration": 0.7333,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Earth stops: one braking step, the trunk swings after.",
+    "frames": 22
+  },
+  "cut_earth": {
+    "duration": 0.4333,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Earth turns back in a run: plant, sink, push off.",
+    "frames": 13
+  },
+  "turn_l_earth": {
+    "duration": 0.5,
+    "loop": false,
+    "contact": null,
+    "notes": "Earth turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 15
+  },
+  "turn_r_earth": {
+    "duration": 0.5,
+    "loop": false,
+    "contact": null,
+    "notes": "Earth turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 15
+  },
+  "start_water": {
+    "duration": 0.3667,
+    "loop": false,
+    "contact": null,
+    "notes": "Water sets off: the weight goes first, the foot after it.",
+    "frames": 11
+  },
+  "stop_water": {
+    "duration": 0.6667,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Water stops: one braking step, the trunk swings after.",
+    "frames": 20
+  },
+  "cut_water": {
+    "duration": 0.4333,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Water turns back in a run: plant, sink, push off.",
+    "frames": 13
+  },
+  "turn_l_water": {
+    "duration": 0.4667,
+    "loop": false,
+    "contact": null,
+    "notes": "Water turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 14
+  },
+  "turn_r_water": {
+    "duration": 0.4667,
+    "loop": false,
+    "contact": null,
+    "notes": "Water turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 14
+  },
+  "start_fire": {
+    "duration": 0.3667,
+    "loop": false,
+    "contact": null,
+    "notes": "Fire sets off: the weight goes first, the foot after it.",
+    "frames": 11
+  },
+  "stop_fire": {
+    "duration": 0.5333,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Fire stops: one braking step, the trunk swings after.",
+    "frames": 16
+  },
+  "cut_fire": {
+    "duration": 0.4333,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Fire turns back in a run: plant, sink, push off.",
+    "frames": 13
+  },
+  "turn_l_fire": {
+    "duration": 0.3333,
+    "loop": false,
+    "contact": null,
+    "notes": "Fire turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 10
+  },
+  "turn_r_fire": {
+    "duration": 0.3333,
+    "loop": false,
+    "contact": null,
+    "notes": "Fire turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 10
+  },
+  "start_air": {
+    "duration": 0.3667,
+    "loop": false,
+    "contact": null,
+    "notes": "Air sets off: the weight goes first, the foot after it.",
+    "frames": 11
+  },
+  "stop_air": {
+    "duration": 0.6,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Air stops: one braking step, the trunk swings after.",
+    "frames": 18
+  },
+  "cut_air": {
+    "duration": 0.4333,
+    "loop": false,
+    "contact": 0.0667,
+    "notes": "Air turns back in a run: plant, sink, push off.",
+    "frames": 13
+  },
+  "turn_l_air": {
+    "duration": 0.4,
+    "loop": false,
+    "contact": null,
+    "notes": "Air turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 12
+  },
+  "turn_r_air": {
+    "duration": 0.4,
+    "loop": false,
+    "contact": null,
+    "notes": "Air turns on the spot: head and shoulders first, the hips and the feet come round after them.",
+    "frames": 12
   }
 }

@@ -8,7 +8,6 @@ extends RefCounted
 ##   the ground         a heavy blow runs out through the paving (WorldForce.shake): dust from the joints, litter and stones hop, the pool gets a ring
 ##   stone on stone     pale chips, short sparks, two frames of hold
 ##   the loaded wind    what a cyclone would take trembles while it is wound up; a puddle goes up and turns with it
-##   wading             legs that move in the pool leave a wake
 ##
 ## For the eye only. It reads the simulation and never writes to it; nothing here is a node of its own but the two ropes of heat (VfxPool, "heat_draw").
 
@@ -34,7 +33,6 @@ const LOW_FIRE := Vector2(0.22, 0.10)      # how strongly a fire burns that is n
 const DIES_S := 0.5                  # s its last glow takes when it is drawn empty (water is quicker)
 
 const HOLD := 2                      # frames the player's own throw is held as it meets stone
-const WADE := Vector2(0.35, 0.70)    # how strong a wake is, walking and running: at half of it nobody sees it by day
 
 const RINGS: Array[float] = [1.2, 2.2, 3.2]      # m from the blow at which dust comes out of the joints
 const HEAVY := 45.0                  # kg: the floor carries the landing of such a stone
@@ -48,7 +46,6 @@ var _walls := {}                     # body id -> what is known of a wall that c
 var _fires := {}                     # fire id -> how it burns in the picture
 var _ropes := {}                     # actor id -> {node, t, spat, from}
 var _stir := {}                      # body id -> strength 0..1 with which a wind being wound up shakes it
-var _wade := {}                      # actor id -> {t: s he has been wading, col: the column of his wake, was: his last places}
 var _falls := {}                     # body id -> m/s a heavy stone in the air comes down with
 var _offer := {}                     # Place's answer for the player, OFFER_EVERY ticks old at the most
 var _asked := -1000
@@ -80,7 +77,6 @@ func clear() -> void:
 	_fires.clear()
 	_walls.clear()
 	_stir.clear()
-	_wade.clear()
 	_falls.clear()
 	_offer = {}
 	_asked = -1000
@@ -153,7 +149,6 @@ func advance(dt: float, held: bool) -> void:
 	_fires_on(dt)
 	_ropes_on(dt)
 	_winds_on(dt)
-	_wading_on(dt)
 
 
 ## What the button would do for the player now. The same answer the dial and the frame round the target get.
@@ -490,17 +485,6 @@ func _fires_on(dt: float) -> void:
 			_tell_fire(id, st.power, st.lean, st.rise, st.light)
 
 
-## Whether what falls here is the rest of the water that has just put a fire out: its steam stands over the mouth, and there is no second cloud.
-func quenched_at(p: Vector3) -> bool:
-	for f in world.fires if world != null else []:
-		var st: Dictionary = _fires.get(int(f.id), {})
-		if not st.is_empty() and st.wet and not f.lit and _t - float(st.out) < 1.2:
-			for m: Vector3 in f.mouths:
-				if Vector2(m.x - p.x, m.z - p.z).length() < 2.6:
-					return true
-	return false
-
-
 func _tell_fire(id: int, power: float, lean: Vector2, rise: float, light: float) -> void:
 	var v := _view()
 	if v == null or world == null or world.arena == null or v.arena != world.arena:
@@ -743,28 +727,3 @@ func _spray(f: VfxFields, e: Dictionary) -> void:
 	for i in f.amount(6.0):
 		var o := f.in_disc(Vector3.UP)
 		f.puff(VfxFields.STEAM, at + o * r * 0.6 + Vector3(0, 0.05, 0), o * 0.8 + dir * 1.4 + Vector3(0, 1.0, 0), 0.10, 0.34, 0.6, VfxFields.SPRAY_TINT, 0.30, 2.2, 0.0, at.y)
-
-
-# ---------------------------------------------------------------- wading
-
-func _wading_on(dt: float) -> void:
-	for a in world.actors:
-		var fast := Vector2(a.vel.x, a.vel.z).length()
-		if not a.in_water or not a.grounded or fast < 0.7:
-			_wade.erase(a.id)
-			continue
-		if dt <= 0.0:
-			continue
-		var st: Dictionary = _wade.get(a.id, {})
-		if st.is_empty():
-			st = {"t": 0.0, "col": -1, "was": [] as Array[Vector4]}
-			_wade[a.id] = st
-		st.t = float(st.t) + dt
-		var was: Array[Vector4] = st.was         # where he has been lately, and when
-		was.append(Vector4(a.pos.x, a.pos.y, a.pos.z, st.t))
-		while float(st.t) - was[0].w > WorldForce.WADE_S:
-			was.pop_front()
-		if not WorldForce.wade_on(int(st.col), Vector3(was[0].x, 0, was[0].z), a.pos, float(st.t) - was[0].w):
-			st.col = WorldForce.wade(a.pos, lerpf(WADE.x, WADE.y, clampf(fast / 5.0, 0.0, 1.0)))
-			was.clear()
-			was.append(Vector4(a.pos.x, a.pos.y, a.pos.z, st.t))

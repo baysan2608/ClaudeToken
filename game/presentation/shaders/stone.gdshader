@@ -36,6 +36,10 @@ uniform float u_find = 0.0;                      // 1 = a stone to be seen among
 uniform vec3 near_color = vec3(0.0);             // fires and lamps as they reach this place (NearLight)
 uniform vec3 near_dir = vec3(0.0);               // where they come from (world); shorter than 1 where they stand all round
 
+uniform vec3 shade_sky = vec3(0.0);              // light of the sky in the shade ...
+uniform vec3 shade_floor = vec3(0.0);            // ... and of the floor where the sun lies on it (VfxFields.place_light)
+uniform vec4 shade_from = vec4(0.0);             // where that floor and the sunlit walls are (world, short where they stand all round), w: how much of the floor near by it is
+
 varying vec3 v_rest;
 varying vec3 v_rn;
 varying float v_fresh;       // 1 on a face that broke just now: no old skin, no wear
@@ -213,6 +217,13 @@ void fragment() {
 		float rim = smoothstep(mix(0.42, 0.52, u_threat), 0.16, nv);
 		em += mix(vec3(1.0, 0.09, 0.006), vec3(1.0, 0.20, 0.018), rim) * rim * (0.70 + 0.75 * u_threat * u_threat) * expo;
 	}
+	// Form in the shade: cool from above, warm from below and from the side where the floor lies in the sun; it does not get into cracks and
+	// hollows, and worn edges catch it. Beside the sun itself it is next to nothing.
+	vec3 wn = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	float low = mix(u_wall > 0.5 ? 1.45 : 1.0, 0.14, smoothstep(0.1, 1.5, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y));
+	float side = max(dot(wn.xz, shade_from.xz), 0.0);
+	vec3 fill = shade_sky * (0.20 + 1.15 * smoothstep(-0.1, 1.0, wn.y)) + shade_floor * low * (mix(0.22, 1.0, shade_from.w) * (0.55 - 0.45 * wn.y) + 2.6 * side);
+	em += alb * fill * (ao * ao * (0.45 + 1.55 * cav) * (1.0 - 0.75 * crev) * (1.0 + 1.1 * edge)) * (1.0 - u_threat);
 	float facing = 0.5 + 0.5 * dot((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, near_dir);
 	em += alb * near_color * (0.90 + 0.05 * sin(TIME * 7.3) + 0.03 * sin(TIME * 13.1 + 1.7) + 0.02 * sin(TIME * 23.7 + 0.4))        // flickers with the fighters and the walls
 		* facing * facing * (0.8 - 0.35 * u_rubble);

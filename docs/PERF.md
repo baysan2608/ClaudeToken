@@ -183,6 +183,9 @@ card and past it; a run that saw too little (per ten minutes, for instance 6 kno
 | Sim invariants under soak (tests) | `test_energy_and_soak`, `test_scenarios` | Body count ≤ 32, mass/energy ledgers balance, deterministic. |
 
 Frame-time numbers from `--render` runs here are **not meaningful**: rendering is done on the CPU by Mesa lavapipe.
+
+Texture memory, 30 December, duel against Ember: 134 MB at 1280x592 and 171 to 176 MB at 1920x888. The frame's own buffers take about
+41 bytes a pixel of that, so the assets are about 103 MB of their 160 MB (`docs/ART_DIRECTION.md`); a phone adds 40 to 70 MB for its screen.
 They only prove the Mobile renderer path compiles and draws.
 
 ## Not verified (needs hardware)

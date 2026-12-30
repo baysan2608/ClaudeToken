@@ -750,7 +750,7 @@ func test_practice_is_grouped_and_shows_what_is_done() -> void:
 	p.open_page(SettingsPanel.Page.PRACTICE)
 	var texts := _texts(p._practice_box)
 	var last := -1
-	for g in ["Free Spar", "DUELS", "TRIALS", "DRILLS", "LAB"]:
+	for g in ["Free Spar", "DUELS", "TRIALS", "LAB"]:      # the room of answers (test_answers_ui.gd) opens with the first win
 		var at := texts.find(g)
 		check(at > last, "%s present and in order" % g)
 		last = at

@@ -37,11 +37,12 @@ func test_every_outfit_knows_its_places() -> void:
 			if not check(c0.size() == n * 8 and c1.size() == n * 4, "%s, surface %d carries its places" % [id, s]):
 				continue
 			for i in n:
-				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length()
+				var slot := roundi(c[i].r * 8.0)
+				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length() if not slot in [0, 4, 5] else 0.0      # (on skin, cropped hair and eyes: the place in the face)
 				if k > 0.05:
 					creased += 1
 				strongest = maxf(strongest, k)
-				if roundi(c[i].r * 8.0) == 0:
+				if slot == 0:
 					shiny = maxf(shiny, c1[i * 4 + 2] / 255.0)
 					thin = maxf(thin, c1[i * 4 + 3] / 255.0)
 				alpha = minf(alpha, c[i].a)
@@ -326,5 +327,5 @@ func test_the_women_have_a_womans_body() -> void:
 	for id: String in ["mason", "warden"]:
 		check(absf(hip[id] - hip.player) < 0.002, "%s: the men share one body" % id)
 	check(waist.tide < waist.warden * 0.95, "one coat, two bodies: Tide's waist is slimmer (%.0f and %.0f mm)" % [waist.tide * 1000.0, waist.warden * 1000.0])
-	check(scene.find_child("outfit_mason_nap", true, false) != null and scene.find_child("outfit_tide_nap", true, false) == null, "only cropped hair has a nap")
+	check(scene.find_child("outfit_mason_nap", true, false) != null and scene.find_child("outfit_tide_nap", true, false) != null, "every head has strands")
 	scene.free()

@@ -38,6 +38,7 @@ const RISE_TURN := {"getup": Vector3(0.13, 0.46, 0.41), "getup_fwd": Vector3(0.2
 const RISE_FREE := 0.82               # part of the turn made before the feet are down
 const LYING := {"knockdown": Vector2(1.12, 0.66), "knockdown_fwd": Vector2(0.94, 0.74)}   # m from the root to the end of the head, of the feet
 const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
+const PORTRAIT_AT := 3.4               # m
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
@@ -63,7 +64,9 @@ const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
 const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
+const WARDEN_ROUNDS := 2
 const LOW_CALM := 4.0                 # s without a blow after which even near him one walks upright again
+const SPRINT := 3.2                    # m/s: from here on a stop needs a braking step
 const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
 const HOP_V := 2.0
@@ -158,6 +161,9 @@ var _have_meas := false
 var _vel_s := Vector3.ZERO
 var _acc_s := Vector3.ZERO
 var _yaw_rate := 0.0
+var _flat_was := Vector2.ZERO           # ground velocity of the tick before
+var _run_dir := Vector2.ZERO            # the way he ran when he began to brake
+var _stood := 0                         # frames he has been standing
 var _yaw_rate_s := 0.0
 var _quiet_t := 9.0
 var _prev_grounded := true
@@ -188,8 +194,18 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _audience := Vector3.INF           # where the lens stood when he turned to it
+var _folded: Array[ShaderMaterial] = []   # those whose folds deepen with the pose
+var _waist := Vector2.ZERO
+var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
+var face := FighterFace.new()
+var _face_serial := 0
+var _head_bone := -1
+var _head_back := Basis()
+var _look_was := 0.0
 var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
+var _posing := -100                    # the frame a portrait last asked for the face
 var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
@@ -199,6 +215,8 @@ var _sim_vel := Vector3.ZERO          # after the last tick
 var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
 var _slab_y := 0.0                    # m he stands above the floor on the slab he rides
 var _low_t := 0.0                     # s he goes on stepping low (LowStep)
+var _way_rounds := 0                  # of steps the Warden has gone
+var _way_ph := 0.0
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
@@ -368,6 +386,10 @@ func _recolor(n: Node) -> void:
 					_surfaces[sm] = own
 					if sm.has_meta("hem"):
 						_hems.append(own)
+					if sm.has_meta("folds"):
+						_folded.append(own)
+					if sm.has_meta("face"):
+						_mimics.append(own)
 					if sm.get_shader_parameter("eye_axes") != null:
 						_faces.append(own)
 				mi.set_surface_override_material(i, own)
@@ -551,12 +573,26 @@ func set_outfit(id: String) -> void:
 	_light_up()
 
 
+## Whose steps he takes: those of his element. The Warden goes through all four, two rounds of each, one after the other.
+func _way(element: int) -> int:
+	if outfit != "warden":
+		return element
+	var ph := rig.loco.phase
+	if rig.loco.gait_w < 0.1:
+		_way_rounds = element * WARDEN_ROUNDS
+	elif ph < _way_ph - 0.5:
+		_way_rounds = (_way_rounds + 1) % (4 * WARDEN_ROUNDS)
+	_way_ph = ph
+	return _way_rounds / WARDEN_ROUNDS
+
+
 ## The build and the bearing that go with the outfit.
 func _be() -> void:
 	if rig == null:
 		return
 	rig.fit(skel, FighterBuild.of(outfit))
 	rig.style.wear({})
+	rig.style.accent = FighterStyle.ACCENT.get(outfit, {})
 	for id: String in Rivals.DEFS:
 		if Rivals.DEFS[id].outfit == outfit:
 			rig.style.wear(Rivals.DEFS[id].get("style", {}))
@@ -661,6 +697,11 @@ func snap(a: ActorState) -> void:
 	_acc_s = Vector3.ZERO
 	_yaw_rate = 0.0
 	_yaw_rate_s = 0.0
+	_flat_was = Vector2.ZERO
+	_stood = 0
+	if rig != null:
+		rig.loco.act = -1
+		rig.loco.act_w = 0.0
 	_vis_init = false
 	_prev_health = -1.0
 	_prev_grounded = a.grounded
@@ -782,6 +823,13 @@ func play_defeat() -> float:
 
 func play_entrance(rival_id: String) -> float:
 	return _play_first(["entrance_" + rival_id], false)
+
+
+## Between the eyes, +z the way the face looks. Who asks is a portrait of the camera's: while it stands, he looks into the lens and does not blink.
+func face_frame() -> Transform3D:
+	_posing = Engine.get_process_frames()
+	var b := skel.find_bone("head")
+	return skel.global_transform * skel.get_bone_global_pose(b) * skel.get_bone_global_rest(b).affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 1.6335, 0.085))
 
 
 func has_clip(clip: String) -> bool:
@@ -1105,11 +1153,14 @@ func _turn_to_camera(dt: float) -> void:
 
 func _camera_yaw() -> float:
 	if _to_camera <= 0.0 or not is_inside_tree():
+		_audience = Vector3.INF
 		return 0.0
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return 0.0
-	var to := cam.global_position - global_position
+	if _to_camera < 0.15 or _audience.x == INF:          # after that the feet stand, wherever the lens goes; only the look follows it
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return 0.0
+		_audience = cam.global_position
+	var to := _audience - global_position
 	return wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
 
 
@@ -1439,6 +1490,42 @@ func _compute_lod(a: ActorState) -> int:
 	return maxi(l, 1) if tier == 0 else l
 
 
+## Setting off, stopping, turning back in a run and turning on the spot: seen in what the rules do with the body from one tick to the next, so
+## the first picture after the stick moves already shows it.
+func _set_off(a: ActorState, free: bool, spd: float, yaw: float) -> void:
+	var v := Vector2(a.vel.x, a.vel.z)
+	var loco := rig.loco
+	var s := v.length()
+	if not free or a.in_water:
+		loco.drop_act()
+		_run_dir = Vector2.ZERO
+		_stood = 0
+		_flat_was = v
+		return
+	if v != _flat_was or s < 0.05:
+		var dv := v - _flat_was
+		var was := _flat_was.length()
+		if was < 0.1 and s >= 0.2 and (loco.act < 0 or loco.act >= LocomotionBlender.A.TURN_L) and _stood > 2 and (v.dot(Vector2(sin(yaw), cos(yaw))) > 0.4 * s or absf(_yaw_rate) > 6.0):      # (who turns while he sets off is going to run)
+			loco.play_act(LocomotionBlender.A.START, a.element, 0.6)
+			_run_dir = Vector2.ZERO
+		elif was > SPRINT and dv.length() > 0.25 and dv.dot(_flat_was) < -0.77 * dv.length() * was and loco.act != LocomotionBlender.A.STOP:
+			loco.play_act(LocomotionBlender.A.STOP, a.element)
+			_run_dir = _flat_was / was
+		elif loco.act == LocomotionBlender.A.STOP and s > 0.3 and v.dot(_run_dir) < 0.0:
+			loco.play_act(LocomotionBlender.A.CUT, a.element)
+		elif loco.act == LocomotionBlender.A.STOP and s > was + 0.2:      # he runs on after all
+			if was < 2.0:
+				loco.play_act(LocomotionBlender.A.START, a.element)
+			else:
+				loco.drop_act()
+		if loco.act == LocomotionBlender.A.START:
+			loco.act_k = lerpf(0.6, 1.0, smoothstep(1.0, 4.0, s))
+		_flat_was = v
+	_stood = _stood + 1 if s < 0.1 else 0
+	if spd < 0.4 and s < 0.1 and absf(_yaw_rate) > 6.0 and loco.act < 0:
+		loco.play_act(LocomotionBlender.A.TURN_L if _yaw_rate > 0.0 else LocomotionBlender.A.TURN_R, a.element)
+
+
 func _drive_rig(a: ActorState, dt: float) -> void:
 	lod = _compute_lod(a)
 	if lod >= 2:
@@ -1479,6 +1566,14 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	else:
 		_calm_t += dt
 	rig.stance = a.element + 1 if (_calm_t < RELAX_AFTER or world == null) else LocomotionBlender.C.IDLE
+	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
+	if lod == 0:
+		_set_off(a, free, spd, yaw)
+	else:
+		_flat_was = Vector2(a.vel.x, a.vel.z)
+		_stood = 0
+		if rig.loco.act >= 0:
+			rig.loco.drop_act()
 	# ---- gait legs under upper-body actions wherever the sim lets the fighter move
 	var legs := 0.0
 	if a.grounded and inst != null and a.stun <= 0.0:
@@ -1588,6 +1683,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.tick(dt)
 	if not _faces.is_empty():
 		_busy = a.stun > 0.0 or (inst != null and not _settling)
+		_drive_face(a, dt)
 		_animate_face(a, dt)
 	if AnimRigSettings.debug_draw:
 		if _debug_draw == null:
@@ -1632,6 +1728,9 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 	var w := 0.0
 	if off or lod > 0 or is_dummy:
 		pass
+	elif _in_portrait():
+		rig.look_world = get_viewport().get_camera_3d().global_position
+		w = 0.9
 	elif _camera_turn:
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
@@ -1661,6 +1760,14 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 	rig.look_target_w = w
 
 
+## The lens of a staged shot has come close to his face.
+func _in_portrait() -> bool:
+	if Engine.get_process_frames() - _posing > 2 or not is_inside_tree():
+		return false
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and cam.global_position.distance_squared_to(global_position + Vector3(0, 1.6, 0)) < PORTRAIT_AT * PORTRAIT_AT
+
+
 ## Eyelids and eyes. A blink about every three seconds, never in the middle of a strike, screwed shut for a moment
 ## when hit, heavy when spent; the gaze comes from the rig. Written to the face material only when it changes.
 func _animate_face(a: ActorState, dt: float) -> void:
@@ -1671,9 +1778,11 @@ func _animate_face(a: ActorState, dt: float) -> void:
 			_blink_t = 0.2                              # after the strike, not in it
 		elif _blink_t <= -BLINK_TIME:
 			_blink_t = 1.6 + fposmod(_calm_t * 3.3 + global_position.x * 7.7 + rig.seed_phase + _hit_serial, 2.9)
+		if _in_portrait():
+			_blink_t = maxf(_blink_t, 0.5) if _blink_t > 0.0 else _blink_t       # (one that has begun ends)
 		if _blink_t < 0.0:
 			shut = minf(sin(clampf(-_blink_t / BLINK_TIME, 0.0, 1.0) * PI) * 1.5, 1.0)
-		shut = maxf(shut, 0.22 * rig.fatigue + 0.08)
+		shut = maxf(shut, 0.22 * rig.fatigue + 0.08 + 0.30 * face.now[FighterFace.F.SQUINT])
 		if a.stun > 0.0 and rig.hits.awake:
 			shut = maxf(shut, clampf(rig.hits.torso.length() * 4.0, 0.0, 0.85))
 	if a.stun_kind == "knockdown" and a.stun > 0.0 and a.health <= 0.0:
@@ -1685,6 +1794,67 @@ func _animate_face(a: ActorState, dt: float) -> void:
 	for m in _faces:
 		m.set_shader_parameter("blink", face.x)
 		m.set_shader_parameter("gaze", Vector2(face.y, face.z))
+
+
+## The folds of coat and tunic answer to how the trunk is turned and bent.
+func _crease(dt: float) -> void:
+	if _folded.is_empty():
+		return
+	var trunk := skel.get_bone_global_pose(rig._bi[0]).basis.orthonormalized().inverse() * skel.get_bone_global_pose(rig._bi[FighterAnimRig.S.CHEST]).basis.orthonormalized()
+	var want := Vector2(minf(absf(atan2(trunk.z.x, trunk.z.z)) / 0.7, 1.0), clampf(asin(clampf(-trunk.z.y, -1.0, 1.0)) / 0.6, 0.0, 1.0))
+	_waist = _waist.lerp(want, 1.0 - exp(-12.0 * dt))
+	for m in _folded:
+		m.set_shader_parameter("waist", _waist)
+
+
+## The rest of the face, for whoever is close to the camera.
+func _drive_face(a: ActorState, dt: float) -> void:
+	var close := face.forced.size() > 0
+	if lod == 0 and not close and not _mimics.is_empty():
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		close = cam != null and cam.global_position.distance_squared_to(global_position) < FighterFace.NEAR * FighterFace.NEAR * (1.0 if face.on else 0.85)
+	if not close:
+		if face.on:
+			face.on = false
+			face.reset()
+			for m in _mimics:
+				m.set_shader_parameter("face_b", Vector4.ZERO)
+			_waist = Vector2.ZERO
+			for m in _folded:
+				m.set_shader_parameter("waist", _waist)
+		_face_serial = _hit_serial
+		return
+	if not face.on:
+		face.on = true
+		_face_serial = _hit_serial
+	if _face_serial != _hit_serial:
+		_face_serial = _hit_serial
+		face.hurt()
+	var inst := a.action
+	var strain := clampf(rig.load / 0.444, 0.0, 1.0)
+	if inst != null and a.stun <= 0.0 and inst.phase == ActionInst.P.CHARGE:
+		strain = maxf(strain, clampf(inst.total * 1.6, 0.0, 1.0))
+	var spent := maxf(rig.fatigue, 1.0 - smoothstep(25.0, 40.0, a.health))
+	var mood := ""
+	if _cur.begins_with("victory"):
+		mood = "won"
+	elif _cur.begins_with("defeat") or a.health <= 0.0:
+		mood = "lost"
+	face.tick(dt, outfit, rig.look_target_w > 0.5, strain, spent, sin(rig._breath), mood)
+	# a quick turn of the head takes a blink with it
+	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7 and not _in_portrait():
+		_blink_t = 0.0
+	_look_was = rig.look_yaw
+	_crease(dt)
+	if _head_bone < 0:
+		_head_bone = skel.find_bone("head")
+		_head_back = skel.get_bone_global_rest(_head_bone).basis.inverse()
+	var n := face.now
+	var turn := skel.get_bone_global_pose(_head_bone).basis * _head_back
+	for m in _mimics:
+		m.set_shader_parameter("face_a", Vector4(n[0], n[1], n[2], n[3]))
+		m.set_shader_parameter("face_b", Vector4(n[4], n[5], 0.0, 1.0))
+		m.set_shader_parameter("head_turn", turn)
 
 
 # ------------------------------------------------------------------ fallback mannequin

@@ -180,7 +180,7 @@ is up when the fight goes on.
   rival portraits. The item to go on with is large and says so; the page opens
   on it. A finished chapter is one line with its medals, a tap opens it; a closed
   one says whom you have to beat.
-- **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, drills, and
+- **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, the ten attacks of the Answers, and
   the lab (every technique open; progress does not count while it is on).
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and
   one line per move for each element, with the three gauges explained below.

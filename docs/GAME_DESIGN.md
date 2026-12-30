@@ -94,6 +94,70 @@ win is at least bronze. Relaxed gives silver at most. Trials: gold and silver ti
 none for Relaxed, a thin rim for Standard, a pale double rim with four points for Expert (path page, Practice, result card). The first win on a
 harder level says so on the card ("First win on Expert"). All five beaten on Expert, in either meeting, open the colour set Verdigris (`Looks.EXPERT`).
 
+## Marks
+
+Three things to show each rival, in both meetings: thirty (`game/match/marks.gd`, one table). Ways of fighting, never a number to grind: the first is easy, the
+second is what the rival's fight is about, the third is for experts. They count in every duel of the path, won or lost, on every level; one that belongs to a won round
+says "win". Not in the Gauntlet. Nothing asks for them, and nobody sees them before Mason was beaten (`Marks.open`).
+
+- `Blows` (`game/match/blows.gd`) reads the simulation's events as sentences: whose blow, which one, caught, turned back, out of a run, on somebody who has just landed.
+  A mark is one condition over that (`on`, `by`, `is`, `count`, `per`, `each`, `win`, `without`), followed by `Marks.Tracker`. Saved as `[path] marks`; an old save starts with none.
+- Where they stand (`game/ui/mark_stamps.gd`): three stamps under the rival's card on Practice and beside the duel on the Training Path, a tap unfolds their words; the pause
+  page of a duel lists the three; the name plate has the next open one, after the first win over that rival; the result card strikes the new stamp.
+- In the fight: "Shown: His own stone" in the word column, with `ui_select`, once nothing is on its way to the player and the rival is not in the middle of a blow. The save is written
+  between the rounds.
+- `match_info`: `marks` ([{key, name, text, done}]), `marks_new` (keys shown in this duel), `mark_next` (words for the entrance). They are missing where marks do not count.
+
+A new mark: add it to `Marks.LIST`, a way to do it to `tests/sim/test_marks.gd` (staged with `DuelStage`), and measure with `match/marks_lab.gd` that nobody gets it for just fighting.
+
+## The Answers
+
+One room in Practice, from the first win over Mason on (`game/match/answers.gd`, `game/ui/answers_card.gd`), in place of the drills that had no end. A partner throws one of ten
+attacks at an even pace; the card has as many empty places as there are answers to it, and whatever really answers it writes its name into one: "Caught it", "Sent it back", "Behind a wall".
+Nothing has to be read or pressed first: the first throw comes about a second after the court. Both fighters have every technique, and everybody's health, Focus and Balance is full again before each throw.
+
+- `Answers.ATTACKS`: who throws (element), from how far, with which buttons, and the answers with the element whose way the hint tells. `Partner` presses the buttons, `Judge` decides
+  from `Blows` and the raw events what was done, `Room` keeps the places. 71 answers in all. An answer that did not work is none: stepping aside counts when the throw has missed.
+- Three throws without a new answer: the card gives one away in one short line, and leaves it there until it (or another one) is found.
+- On a phone the whole list would lie over the player. There the card is a short form of it between two throws (how many, the newest answer, the hint), and one line of stamps with the hint under it
+  while a throw is on its way; the list itself is on the pause page, a tap away.
+- The last place filled: "Every answer found", and the next attack with a free place begins by itself after 3.2 s, or with a tap. An attack that is complete has its stamp in Practice.
+- A tap on the card, or Pause, brings up the ten attacks. Ids: `answers` (goes on where a place is free), `answers@ice`. Saved as `[path] answers` ("ice.back").
+- `lesson_info` while the room is open: `places` ([{id, name, done, fresh, t}], t: seconds since it was last given), `count`, `goal`, `hint`, `element`; `done` and `next_id` as in a lesson.
+- `boulder`, `lava_paths`, `contest`, `water_ice` still load by their ids, but nothing offers them (`Scenarios.RETIRED`).
+
+A new attack or answer: a line in `ATTACKS`, then `match/answers_lab.gd`: it tries every button of every element at every moment, says what each attack allows, and prints the way to each answer for the table
+in `tests/sim/test_answers.gd`.
+
+## What beat you
+
+The card after a lost duel says in one line what the lost rounds were lost to (`game/match/defeat.gd`), instead of a general word about the rival (that one stays on the pause page). `Defeat` listens to every duel
+through `Blows`. Why comes before what: "Your Balance broke three times" or "You were open after your own throws (4 hits)" when at least half of the damage fell then, and more than once; else the attack that cost
+most: "Most of it: ice lances (4 hits)" from half of the damage on, "What cost you most: ..." below that. Won rounds do not count. No line when nothing hit.
+
+"Practise it" beside it opens the Answers at that attack, whose pause page then has "Back to Tide"; before the first win over Mason it is the lesson Hold the Line. `match_info.defeat`: {why, what, line, attack},
+on the result of a lost duel only (not in the Gauntlet).
+
+## Worn at once
+
+Six new sets of clothes come from marks: any three of a rival's six (both meetings) open one, twenty of all thirty the last. Each has its own colours and is worn another way (`cut`):
+
+| Set | Opened by three marks of | Worn |
+| --- | --- | --- |
+| Quarry | Mason | sash tied short, arm wraps like the sash |
+| Heather | Tide | sash tied short |
+| Barley | Ember | arm wraps like the sash |
+| Dawn | Vane | shoulder cloth, trousers and shoes of the same cloth |
+| Nightfall | Warden | shoulder cloth, arm wraps like the sash |
+| Moss | anybody (20) | shoulder cloth, sash tied short, arm wraps like the sash |
+
+`game/ui/look_cut.gd` (`LookCut`) makes them from the clothes in the model: it leaves out the ends of the sash, gives the forearms the tint of the sash (so they show the element in hand), dyes the trousers in the colour of the wraps, or puts the
+Warden's shoulder cloth over the jacket. Every set shows both colours of its swatch somewhere: the shins always keep the colour of the wraps. One mesh per cut, made once (13 to 28 ms on the test machine, under the cover between courts or on the result card), with the surfaces and materials the player had: no more draws. Bare forearms are
+not among them: the body has no skin under the wraps.
+
+When something was opened (medal, marks, Gauntlet), the winner stands beside the result card in it as the medal lands, and the card has "New to wear" with "Wear it". Unasked, it is off again in the next court. On a screen where the card would grow too tall its numbers move into one row ("1:11   46 damage   3 perfect"). A trial that gave
+a technique has "Try it": Draw heat and Return current lead to the Answers (once open), the others to Free Spar.
+
 ## The Gauntlet
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.
@@ -105,10 +169,26 @@ harder level says so on the card ("First win on Expert"). All five beaten on Exp
 - Points: the duel's own score of every fight won, times 0.75 on Relaxed, 1 on Standard, 1.25 on Expert and in between on the steps. The best run is saved (`[path] best_score`).
   All five beaten: a medal by the plain scores' average, same limits as a duel, silver at most on Relaxed.
 - **A run survives the app being closed.** After every fight and every boon the save holds it (`Progression.run`, `[path] run`): health, boons, points, time, setting. Continue and
-  the Gauntlet's card take it up where it stood; "New run" gives it up. A fight that was broken off is fought again from its start.
-- A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there.
+  the Gauntlet's card take it up where it stood; "New run" gives it up. An ordinary run and one of the day wait side by side (`run` is the one played last, `run_aside` the other). A fight that was broken off is fought again from its start.
+- A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there. A run
+  from a seed carries it: `gauntlet@2-1-s4711` (`-f4711`: without second meetings), or `gauntlet@2-1-d20261230` for the run of that day.
+- **Runs that differ.** The first runs are always the same five in their order, each at home. After the first cleared run or the third that was started (`Gauntlet.varied`,
+  `[path] runs`) a new run comes from a seed (`Gauntlet.plan`): the order of the first four, Warden always last; each in their own court or in the Lab court or the Cistern
+  under dusk or storm, never twice running in the same one; on Standard and Expert, once Warden has been beaten on the Path (`Gauntlet.seconds_open`), two of the five as in their second meeting;
+  and the boons on offer. A second meeting stands 0.2 of a level lower on the ladder than a first one would (`SECOND_EASE`); its points do not.
+- **Run of the day**: a card of its own below the Gauntlet's, once the runs differ and Warden has been beaten (it has second meetings, the same for everybody). Its seed is made from the date of the device and nothing else (no server), so everybody has the same
+  run; it can be tried again all day ("Again today" is the large button on its result, the player's own run the one beside it), its best counts for that day only (`[path] day_best`) and for the overall best too.
+- **Five more boons** come into the draw with the seeds (`Gauntlet.OPENING`). They change no number; `game/match/boon_hand.gd` starts something the rules do anyway:
+
+  | Boon | What it opens |
+  |---|---|
+  | Rolling Wall (earth) | an Earth guard held for 0.25 s sends its wall when it is let go, at no cost, where Strike out of the guard costs 9 Focus |
+  | Breaking Wave (water) | a Water guard that is let go throws its water as a stream. The skin is empty afterwards |
+  | Kiln Hands (fire) | Draw Heat is lent to whoever has not learned it; a stone in the hands takes the heat of the reserve, up to 620 degrees, and burns whoever it hits |
+  | Parting Gust (air) | an Air guard that is let go ends in the light push, for the push's Focus |
+  | Long Ride (air) | a ride lasts twice as long and tires half as much |
 - `match_info.gauntlet`: `fight, fights, beaten, over, cleared, setting, offer, boons, health, mended, next_rival, points, score, medal, time, damage_taken,
-  perfects, best`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
+  perfects, best, day, best_today, own_waits`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
   `GameActivity.take_boon(game, id)`. The boons are focusable buttons: touch, keyboard and gamepad choose the same way.
 
 ## Training path
@@ -130,7 +210,7 @@ meetings share one row with a First / Second switch, and the level is one button
 everywhere: "Tide" under "Second Meetings", "Tide, second meeting" where it stands alone, "Second meeting" over the entrance.
 
 Saved in `user://progress.cfg`. Section `[progress]` is the first version and never changes meaning; `[path]`
-(version 2) adds items, medals, best times, the levels won on (`won_on`) and difficulty. Broken values fall back one by one.
+(version 2) adds items, medals, best times, the levels won on (`won_on`), the marks and difficulty. Broken values fall back one by one.
 
 ## The first ten minutes
 
@@ -201,6 +281,13 @@ A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `Arena
   picture height at 8 m and 14 % at 12 m. The point between the fighters is centred, with a dead zone. It turns round pillars, weighs
   how much of the picture they would cover, and never enters a solid. Looking around always wins: the lock waits, staged
   shots end. Long frames are integrated in slices, so it moves at the same speed at any frame rate.
+- With the back to an outer wall the wall gives way, not the lens: the boom keeps 3.55 m and goes out over that side of the court (at most 3.2 m
+  beyond its inner face, over both at a corner), and the side sinks to a parapet for as long. `rig.side_gone` (north, east, south, west; 0 stands,
+  1 is down) decides it; a side starts 0.45 s before the lens needs it, is down in 0.2 s and stands again in 0.35 s, once the lens has been 0.5 m
+  inside for 0.3 s. `ArenaView` draws it (docs/ENVIRONMENT.md). What stands free in the court still stops the boom; staged shots stay inside.
+  A player who turns the view fast gets the side out of the way up to five times as fast, so a flick from along a wall back to the rival keeps the boom.
+- The lens looks 0.32 s ahead along the player's way and the turn of the view, and comes in by at most 0.22 m a tick unless a pillar already stands between
+  it and the player. Over ledges it rises early instead. The side it chooses has to show the rival's middle and both shoulders.
 - The two silhouettes stay apart: up close the shoulder offset widens (0.85 to 1.3 m) and the soft lock settles on the smallest turn that
   leaves floor between them, with room to drift only on the open side. The rival is more than a quarter covered in 1 to 7 % of the time.
 - Low ledges between the lens and the player's feet raise it by up to 0.4 rad.
@@ -278,6 +365,9 @@ A finished lesson goes on by itself after 3.2 s (`AUTO_NEXT_S`); at the end of t
 
 - `tools/scripts/godot.sh --headless -s res://match/duel_lab.gd -- --rivals=ember --levels=0,1,2 --seeds=12 --stats`: win rates, margins, time
   spent idle, stuck or wet, and which plays were used.
+- `tools/scripts/godot.sh --headless -s res://match/camera_lab.gd -- --walls`: 320 places at the walls and corners of every court: is the
+  rival well placed and not hidden, the player whole in the picture, how near and how steep is the lens, how far does it move in a tick; then flicks
+  from along a wall back to the rival. Goal 0 of 320 and no boom under 2.5 m; `tests/vfx/run_camera_wall_tests.gd` holds it.
 - `tools/scripts/godot.sh --headless -s res://match/camera_lab.gd -- --seeds=3 [--trace]`: framing, rival size, how much of the
   picture cover takes, how often the player hides the rival or a ledge the player's feet, turning speed, clipping.
 - `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://match/match_smoke.gd`: the real game from intro to result, rematch, lesson, trial, lab.

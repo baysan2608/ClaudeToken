@@ -5,7 +5,8 @@
 
 Takes the warnings as a rival 12 m away sounds (file, manifest volume, distance), the beds, places and events of
 game/audio/ambience_places.gd as the engine mixes them for a fighter in the middle of the court, and the score with every layer
-up at the default volume. A band counts as heard when it stands 6 dB over the masked threshold there (meters.masked_margin).
+up at the default volume: its whole loop, once with the tune, once with the answer, once with both; the worst of the three counts.
+A band counts as heard when it stands 6 dB over the masked threshold there (meters.masked_margin).
 Every warning needs three such bands, one of them by 10 dB, in every court; thunder has to be nothing like the lightning
 warning. Exit code 1 if one fails.
 """
@@ -32,6 +33,7 @@ FAR_WARNING_DB = -2.4                                   # VoicePool.distance_db(
 SCORE_DB = -7.0 + 40 * np.log10(0.9)                    # headroom and the default slider
 SCORE_DUCK_DB, SCORE_DUCK_QUICK_DB = -3.5, -2.5         # AudioDirector.DUCKS
 AIR_STEPS_BACK_DB = -5.0                                # AmbienceBed.WARN_DB
+VOICES = ((1.0, 0.0), (0.0, 1.0), (1.0, 0.62))           # VOICES of music_sets.gd: the tune, the answer, both
 NEED_BANDS, NEED_DB = 3, 10.0
 SHOVE_THREAT_DB = 4.0                                   # CombatCues: a wall sent at you
 
@@ -44,6 +46,11 @@ def courts() -> dict:
     spout = re.search(r"const LAB_SPOUT := (\{.*\})", s)[1]
     body = re.search(r"const COURTS := (\{.*?\n\})", s, re.S)[1].replace("LAB_SPOUT", spout)
     return ast.literal_eval(body)
+
+
+def score_of(court: str) -> str:
+    """MusicSets.for_place"""
+    return next((s for s in ("cistern", "kiln") if court.startswith(s)), "court")
 
 
 def tile(x, n):
@@ -74,9 +81,10 @@ def main() -> int:
     table = courts()
     files = {p.stem: load(p) for p in AIR.glob("*.ogg")}
     score = {}
-    for s in ("court", "cistern"):
-        st = {r: load(MUSIC / f"{s}_{r}.ogg") for r in ("bed", "pulse", "drums", "tension", "lead")}
-        score[s] = sum(st.values())[:, :60 * SR]
+    for s in ("court", "cistern", "kiln"):
+        st = {r: load(MUSIC / f"{s}_{r}.ogg") for r in ("bed", "pulse", "drums", "tension", "lead", "alt")}
+        under = st["bed"] + st["pulse"] + st["drums"] + st["tension"]
+        score[s] = [under + a * st["lead"] + b * st["alt"] for a, b in VOICES]
     cues = {}
     for nm, e in man.items():
         if nm.startswith("tell_") or nm == "charge_ready" or nm.endswith("_fly_loop") or nm == "wall_shove_loop":
@@ -87,8 +95,8 @@ def main() -> int:
     beds = {}
     for c, d in table.items():
         x = air(d, files, True)
-        beds[c] = (M.band_levels(x, 0.4), M.band_levels(score["cistern" if c.startswith("cistern") else "court"], 0.4))
-        print(f"  {c}: air {M.lufs(air(d, files, False)):.1f} LUFS, with events {M.lufs(x):.1f}; score {M.lufs(score['cistern' if c.startswith('cistern') else 'court']) + SCORE_DB:.1f}")
+        beds[c] = (M.band_levels(x, 0.4), [M.band_levels(x, 0.4) for x in score[score_of(c)]])
+        print(f"  {c}: air {M.lufs(air(d, files, False)):.1f} LUFS, with events {M.lufs(x):.1f}; score {M.lufs(score[score_of(c)][0]) + SCORE_DB:.1f}")
     for nm, lv in cues.items():
         quick = nm.rsplit("_", 1)[0] in ("tell_flare", "tell_gust", "tell_lash") or nm in ("tell_flare", "tell_gust", "tell_lash")
         line = f"{nm:20s}"
@@ -96,7 +104,8 @@ def main() -> int:
             one, music = beds[c]
             duck = SCORE_DUCK_QUICK_DB if quick else SCORE_DUCK_DB if nm.startswith("tell") else 0.0
             alone = M.masked_margin(lv, one + AIR_STEPS_BACK_DB)
-            both = M.masked_margin(lv, 10 * np.log10(10 ** ((one + AIR_STEPS_BACK_DB) / 10) + 10 ** ((music + SCORE_DB + duck) / 10)))
+            both = min((M.masked_margin(lv, 10 * np.log10(10 ** ((one + AIR_STEPS_BACK_DB) / 10) + 10 ** ((m + SCORE_DB + duck) / 10))) for m in music),
+                       key=lambda q: q[0])
             line += f"   air {alone[0]:4.0f} ({alone[1]:2d}) all {both[0]:3.0f} ({both[1]:2d})"
             if alone[0] < NEED_DB or alone[1] < NEED_BANDS:
                 bad.append(f"{nm} in {c}: {alone[0]:.0f} dB, {alone[1]} bands over the air alone")
@@ -131,7 +140,7 @@ def main() -> int:
             for nm, lv in cues.items():
                 if nm.startswith("tell") and not nm.endswith("_2"):
                     draw(lv, (250, 220, 90) if nm in ("tell_flare", "tell_gust", "tell_lash") else (240, 140, 60), 1)
-            draw(beds[c][1] + SCORE_DB + SCORE_DUCK_DB, (150, 154, 164), 2)
+            draw(np.maximum.reduce(beds[c][1]) + SCORE_DB + SCORE_DUCK_DB, (150, 154, 164), 2)
             draw(beds[c][0] + AIR_STEPS_BACK_DB, (90, 170, 250), 3)
         a.sheet.parent.mkdir(parents=True, exist_ok=True)
         im.save(a.sheet)

@@ -374,6 +374,18 @@ Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `do
 | EB16 | The glide leaned out of the curve, a side was swapped | into it | sign checked in the test |
 | EB17 | A load hardly swung, a rival keeps him facing | it swings out of a side step as well | at most 4 deg in duels (was 1.6) |
 | EB18 | Clips: Earth's ride leaned over the edge, hearth_draw came from the arms, wall_send ended in a guard | upright with the palms down; hips 13 cm to and fro; hands straight into the stance, the front foot steps back | strips; `validate_fighter.py`: soles in all limits |
+| PE1 | One strafe for everybody, a few cm lower for some | 16 clips, four ways to walk (`clips_ways.py`): Earth slides wide, Water crosses and turns, Fire hops in pairs, Air goes edge on; rivals add an accent (`FighterStyle.ACCENT`), the Warden goes through all four | a fresh reviewer sorted 9 of 9 black rows (first version, before the accents); it told hero from rival by clothes and build, not by movement; planted soles 99.88 %, drops of the player 1 a minute; a change of element turns no joint more than 12 deg in a picture |
+| PE2 | The end of the reeling looked like the new low steps | `stagger`: arms thrown out until just before he is free | impact test |
+| PE3 | Faces were masks | `FighterFace`: attention, strain, pain (0.25 s), breath when spent, a win of their own for each; bent and painted in the vertex and fragment shader from the rest place in CUSTOM0 | no texture, no blend shape, 0 MB; 3.4 us a fighter while on; off beyond 6 m and at quality 0; `face_sheet.gd` |
+| PE4 | Ember's under vest came through in deflect (1.97 % of what the short vest covers: one triangle, 0.4 mm) | the hem of the short vest stands 8.5 mm off instead of 4.5 | 0.25 %; validate_fighter.py: all limits met, for everybody; triangles as before |
+| PE5 | Folds of coat and tunic were the same in every pose | their strength follows twist and bend of the trunk (`waist` in the shader, `FighterView._crease`): deeper when turned, deeper in front and flat over the back when bent | no texture; 1 us more a fighter within 6 m |
+| PE6 | "Drops a minute" counted the court's steps | flow.gd leaves them out | hero 1, Mason 0, Vane 3, Ember 5, Tide 6, Warden 9 a minute; most sink by about 10 cm in 0.4 s, just over the line |
+| PE7 | A face in the entrance was 90 px high and Vane, Tide looked 55 degrees past the lens | the last 0.6 s of the portrait and of a win (from 1.5 s on) go in to the face: 1.85 m, 25 degrees, never more than 32 degrees off the way the face looks; the whole figure at most 40 degrees off the line to the player (was 54) | head and shoulders 49 to 51 % of the height, eyes 30 to 34 % from the top, in all ten shots; `game/dev/close_stills.gd` |
+| PE8 | A winner went on turning after the lens as it moved | the feet stand once turned to where the lens was; head and eyes follow it | Vane 31 degrees off instead of 62 |
+| PE9 | A fighter went from rest to a run, and back, with nothing of it in the body but a lean; turning back in a run was a walk the other way | 20 clips of their own, five for each element (`clips_moves.py`): start (weight first, then the foot), stop (one braking step, the trunk swings after), cut (plant, sink, push off), turn left and right (head and shoulders first). They lie over the gaits for 0.4 to 0.7 s and begin in the tick in which the rules change the speed | chest at least 1 cm ahead of the body within three ticks of the stick, all four; planted soles 99.95 %; `persona_moves_side.jpg` |
+| PE10 | Running towards the lens the player lost the lower legs: the pivot lags 0.4 m behind, so they come that much nearer | above 1.5 m/s towards the lens it makes up its lag and turns down until the soles stand at 0.95 of the way to the lower edge; meanwhile a far rival may stand as high as 0.8, so that the lens need not open and they keep their size | 6 m to a wall, 51 ways in three courts, rival at 10 m: legs cut in 0 to 0.4 % of the pictures (before 27 to 30 %), at 6 m 0 to 0.7 % (14 to 15 %). What is left is one way in the Kiln past a corner that shortens the boom to 1.2 m. `camera_lab.gd`: all as before but Mason's height at 12 m, 14.7 instead of 14.8 % |
+| PE11 | With reduced motion there was no picture of the rival or the winner at all | a still of the figure, a cut to the face, a cut to the fight; the lens never travels. The fall stays in the player's view | `test_the_portrait_goes_in_to_the_face`: one cut a shot |
+| PE12 | Review: who let go for 0.1 s in a run ran on in a lunge; two of these clips after each other jumped by up to 104 degrees; setting off, both feet stepped at once and he hung over the floor | clips go over into each other in 0.12 s, running on breaks the stop off; one foot steps, the higher one first, while the other stands and pushes; the body comes down until a sole touches; the trunk swings a quarter further after a stop | `test_a_change_of_mind_does_not_show`: 28 cases under 40 degrees a frame; planted soles in a duel 100.0 % |
 
 ## Ground, stones in the hand, wind
 
@@ -420,6 +432,57 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
 | EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |
 
+## Carriers of the rides, wake of the glide, water in flight
+
+Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dusk in sun and shade, storm, kiln court at night, quality 0.
+
+| no. | before | now | why |
+|---|---|---|---|
+| RC1 | Water: white puffs and square puddles behind him | a wave 0.27 m high under both soles, 0.6 m to either side, higher on the outer side of a bow; runs on 0.9 m and falls when he is off; wet lane for 7 s | at 0.40 m the crest hid his feet |
+| RC2 | Earth: a slab with puffs | furrow with two banks and a heap before the slab, closing after 6 s; it writes depth | without depth the far bank showed through the near one, a comb of stripes |
+| RC3 | Fire: a flash | jets from the rear sole and both hands, a yellow lamp of energy 1.0, soot for 10 s | more light than that turned the paving pink |
+| RC4 | Air: pale streaks | one whirl of floor dust of 0.68 m radius, 0.52 m high, a swept line and a leaf; the streak of the air dash is gone too | nothing of the wind itself is drawn |
+| RC5 | Glints on the wave in the shade | `sunlit` follows `NearLight.in_sun` | white specks in shade read as foam or noise |
+| RC6 | A glide left the floor alone | two lobes of dust below 2.5 m, alpha 0.56; whirl outward as he lands | at 0.34 it could not be told from the pale paving |
+| RC7 | Thrown water by the game's camera 11 to 15 L* off what is behind it (dusk), 9 to 12 (storm) | 12 to 16 and 10 to 13 (`bold`) | two throws of `show_water`, `vfx_stage --away=game` |
+| RC8 | The run along the floor: two balls of 390 px, gone in 0.42 s | a fan of 580 px at the same moment (0.35 s after the hit), 0.62 s, 11 L* (8.5 before), stone dark behind it | seen flat, only width counts |
+| RC9 | Small puddles showed the square they are drawn on | their damp rim fades before the edge of the plate | seen in the wet lane of a ride |
+| RC10 | Flames of a Fire ride 0.2 to 0.5 m off the foot, 0.13 m behind the hands | read from the pose when the skeleton is done (`skeleton_updated`): 0.05 m under the ankle bone, on the wrist | test with a real `FighterView` at 60 and 30 pictures a second, first pictures included |
+| RC11 | The run along the floor after a hit: two streaks, 580 px and 11 L* 0.35 s after it, 340 px and 9.5 L* at 0.6 s | one fan (`water_run`) with a swell of 0.17 m, up to 2.2 m, 0.95 s, wet stone from the first tick: 2060 px and 15 L*, 2950 px and 16 L* (storm 14 and 15 L*) | seen flat from nine metres only what stands up counts |
+| RC12 | The whirl of an Air ride was a bowl with a rim | foot and lip eaten by noise, soft cap of 0.8 | the hard cap of 0.94 filled whole faces with one tone |
+| RC13 | Wave at quality 0 olive | teal where it is thick; a* -5.3 beside -3.7 at quality 2 on the same still; the fan of RC11 likewise | the lite film mirrors the warm sky and has no floor to look through to |
+| RC14 | Smoke during a Fire ride, five draws | smoke only once the jets are out: at most four, particles included | the test counts the shared fields too |
+| RC15 | Glide over the pool: white clouds, rings not seen | ruffled discs left and right in turn (1.15), fine spray, no puffs | looked at at 1 m over the water |
+| RC16 | Wet lane at night a pale ribbon on black stone | next to no mirror there (`gloss`) | kiln court |
+| RC17 | An Air attack that goes past drew a pale streak | the floor's dust and three or four leaves along the same way | nothing of the wind itself is drawn |
+| RC18 | From the game's camera the slab of an Earth ride was lost on the pale paving | dark open ground all round it (0.95 deep, track 1.4 times as wide there), heap 0.15 m further ahead | `ship_rides.jpg` |
+| RC19 | The Air whirl was hardly seen from the game's camera | radius 0.68 to 0.98 m, 0.52 to 0.60 m high, density 1.5 to 3.2, cap 0.90; thins out by the true slope of the bowl, 48 segments | no outline at quality 0 to 2 |
+| RC20 | The whirl was faint at night | light from everywhere on its dust 2.5 times as strong there | kiln court, 0.4 and 0.8 s into the ride |
+| RC21 | An Air attack that goes past could not be seen at all (12 puffs, alpha 0.42) | two torn rags to a place, 0.10 to 0.27 m, alpha 0.52, stretch 0.9 | `vfx_stage --cues=past_p` |
+
+## Ice one can walk on
+
+| Id | Before | Now | Seen in |
+|---|---|---|---|
+| PI1 | Ice was only a thing in the air and a white puddle | one sheet of plates for all frozen places: needles of frost in 0.25 s, white for 0.75 s, then clear, with long cracks, a frosted rim and the sky in it | `ice_stage --show=grow,whole` |
+| PI2 | Four discs looked like four coins | rims bulge up to 0.34 m towards a neighbour closer than 0.75 m, none inside another; cracks run through all of them | the notch between two is gone |
+| PI3 | - | weight: seams of the plates open, 0.06 to 0.16 of a plate wide; fire: rim eaten, a wet film, no frost | `--show=hurt,fire` |
+| PI4 | - | broken: 12 plates tilt up to 0.42 rad, dip, drift 0.26 m, thaw in 2.2 s; thawed: 0.55 s | `--show=break` |
+| PI5 | 3 cm over the water, as planned | 1.6 cm: the rules put the soles at the level of the water, so they would sink in | - |
+| PI6 | One could count the discs along the rim | the union is read at the corners of an uneven net of 0.92 m triangles and ends straight between them; each place is drawn by one disc only | `--show=whole` |
+| PI7 | A white rim of even width, soft towards the water like a glow | hard towards the water, frost runs up to 0.34 m inwards, missing in places; an edge of 7 cm of dark green ice where it faces the lens, a shadow of 16 cm on the water | - |
+| PI8 | The same turquoise everywhere | clear (tiles show through) and milky places, bubbles at three depths, old cracks with a veil under them | - |
+| PI9 | Weight showed as an even honeycomb | a star where it came down: 7 rays, branches, then pieces of ring; it runs out in 0.05 s; at most 4 at once | `--show=hurt` |
+| PI10 | A crown of spikes between the feet | a rough collar 11 to 18 cm high round each boot, turned as the foot is, thicker on one side; breaks into 5 chunks | `--show=held` |
+| PI11 | At night as bright as by day | white ice 0.62, mirror 0.28 of the day's; cracks keep their light | kiln court |
+| PI12 | With the rules in: collars stood between the feet of who wades, and at the bottom of the pool | at the feet as the rig sets them down, at the height of the ice | `show_ice`, 7.0 to 7.4 s |
+| PI13 | Ice showed up to 0.25 m beyond where it bears; a broken sheet cut a hole into its neighbours | at most 0.19 m (0.23 in a notch); nothing that still bears is cut away | `show_ice`, a duel against Tide |
+| PI14 | Ice faded out over the stone of the pool and under the islands | ends hard at the stone, frozen on with a white seam | `show_ice`, 2.4 s; the Cistern |
+| PW1 | People stood in the pool as on glass | feet below the surface tinted and bent, a light line on the leg, a ring round each shin, bow and wake by speed | `show_wade`, 1.7 to 3.6 s |
+| PW2 | A fall into the pool gave balls of mist | a crown of water by weight and speed, a second small one, drops off shoulders and arms on getting up | `show_wade`, 5.6 to 7 s |
+| PW3 | Rings died at the rims | the strong ones (power over 0.4) come back once from the nearest rim | `show_wade`, 7 s |
+| PW4 | A wall that broke at the kerb left the water still | three pieces of rubble go over the edge, 0.30 to 0.52 s later | `show_wade`, 13.4 s |
+
 ## Fire, lava, steam
 
 Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
@@ -459,3 +522,87 @@ Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk
 | EA17 | Balls of smoke about the legs of who wades, a ring every half second | No mist from a step; one wake with two arms, as long as he walks (0.9 s of way) | stage, 11.7 to 12.8 s |
 | EA18 | The steam of a quenched forge was small, and a ball of it lay on the floor | Four wisps up to 1.75 m wide, over the roof, thin after 1.5 s; none on the floor. Three of its wisps had never been drawn: they counted their height from -1000 | `show_hearth`, 18.5 to 20 s |
 | EA19 | The Mason duel cost up to 134 draws late in it, before this stream as after | A stone at rest farther off than 30 of its radii casts no shadow of the sun; its dark spot on the floor stays (`StoneView.SHADE_FAR`) | `duel_mason_2`, 14 moments from 8.8 to 39 s: 129 at most; the build before the court's answers: 134 |
+| EA20 | Two wakes for whoever wades, once the streams were joined | That of EA17 is taken out again, `WadeFX` (PW1) draws it alone | `run_answer_tests.gd`, `run_wade_tests.gd` |
+
+## Back to the wall, stone and dust in the shade
+
+`camera_lab.gd -- --walls` stands the player at 320 places along the walls and in the corners of each court; pictures: docs/research/elements/pictures/ship_camera_*.jpg.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EK1 | With the back to a wall the lens was pushed to 0.8 m and looked down on the player's head: rival badly placed in 124 to 144 of 320 | the boom keeps 3.55 m and goes out over the wall, that side of the court sinks to a parapet | 0 of 320 in every court, player whole, at most 24 degrees down |
+| EK2 | Against Vane the lens was pulled in 6 % of the time, 31 % with an idle player | the side starts to sink 0.45 s before the lens needs it, reckoned with the speed at which a gust throws the player | 0 % in both, rival in the picture 99.6 to 100 % and 98.4 to 99.9 % |
+| EK3 | At a wall the feet were cut off by the shorter boom | lens up to 5 degrees wider, tilts for the feet while a wall shortens the boom | 0 of 320 cut off. The rival is up to 0.5 % of the picture smaller against Vane and an idle player |
+| EK4 | The cistern's wall pillars and the high ledges held the lens at 0.85 m | pillars that lean on a side sink with it; over a ledge the lens rises, wedged beside one it looks away from it | nearest 3.55 m |
+| EK5 | A wall or a stone in the shade was a flat dark blue board: L* 12.6 in the shade and against the light at dusk | sky from above, and what the sunlit floor and the walls that face the sun throw back; none of it in cracks, more on worn edges | front of a wall, mean L* 21 and 23 at dusk, 23 and 24 in the storm, 22 at night; in the sun 50 to 52. A stone in flight: every value of `duel_stills.gd --read --stone=0.36` within 1 of before |
+| EK6 | Dust in the shade shone as in the sun | one ray to the sun per burst (four up a whirl): without the sun it is lit by the sky and warmed by the floor near by | updraft, cyclone and burst beside the west wall and in the open |
+| EK7 | The updraft was a string of round lumps | every puff of dust looks a second time at its own sprite, turned: ragged edges and holes | the same pictures |
+| EK8 | Beyond the sunk wall the forge stood open at the back | what is built against a wall gets a back while that side is down | the kiln yard from the east |
+| EK9 | Beyond a sunk wall lay nothing: trunks and piers hung in the mist | a ground 0.85 m below the court, which goes over into the painted backdrop; what stands in the lens's way out there goes as a whole | four corners and the view along a wall in every court; the tests measure every foot |
+| EK10 | The fires of a sunk wall went on burning in the air | the flame shader knows how far out a fire has to stand to go with its side | the same pictures; the tests check each fire |
+| EK11 | On the way to a wall the lens jumped when a pillar, a ledge or a corner came between: 104 steps of more than 0.35 m a tick on 960 ways, up to 3.3 m and 24 degrees | it looks 0.32 s ahead (the player's way, the turn of the view) and shortens the boom by at most 0.22 m a tick; over ledges it rises in time instead of coming in | 6 steps on 960 ways, the longest 0.38 m, at most 5.7 degrees |
+| EK12 | A flick of 1.9 rad in half a second, from along a wall back to the rival, threw the lens to 0.85 m | the turn of the player's own view counts, and at 4 rad/s a side is down in 3 ticks | the boom never shorter than 3.55 m in 846 flicks (before: 0.85 m in every court), no jump |
+| EK13 | A free pillar in a corner hid half of the rival and nobody minded | the search for a side looks at the rival's middle and both shoulders, and hiding them costs more | 0 of 960 places where another side would show more (before 8). In 20 the rival stands right behind something 1.6 m and taller: that is cover |
+| EK14 | A raised wall in the shade was one even mauve grey | sky only on faces that look up, the warm light of the floor strong at the foot and gone at 1.5 m, more from the side | foot of a wall 7 L* above its upper front in the Quarter Court, 6 in the Cistern, 4 at night (before 0, -1, 1); mean 22 to 25. Stones in flight as before (within 1) |
+| EK15 | Thrown by Vane's loaded wind the player lay out of the picture for 6.3 % of the time, the test had been loosened to 7.5 % and 0.45 s | nothing new: with the walls giving way the boom keeps its length behind a thrown player | 192 rounds: 0.34 %, longest 0.17 s; test back at 3 % and 0.3 s, 96 rounds |
+| EK16 | Nobody had looked whether a sent wall or a ridden slab holds the lens | they do not, and never come between lens and player | `camera_lab.gd -- --walls`, last table; a rider who brushes past a high corner ledge still has the boom at 0.85 to 1.4 m for up to 0.5 s: that is the ledge |
+
+## Place: ice on the water
+
+Rules: `COMBAT_SPEC.md` 6a.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| PL1 | The pool lies within 7.5 m of the player for 37 to 89 % of a duel and nobody stands in it for more than 2 % | the ice lance freezes the water it passes and the water it ends in: sheets of 1.6 m, every 1.2 m, 0.6 kg each, 9 s, six at most | a whole lance leaves four sheets, two from one place go on to six; water, stone and heat stay booked (`test_ice_floor.gd`) |
+| PL2 | Ice should feel like ice, and be somebody's | speeding up 10, stopping 6 m/s²; 24 and 28 for whoever froze it with Water in hand; a blow carries 1.4 times | 5 m/s run out over 2.1 m, 0.45 m on one's own, 0.3 m on stone |
+| PL3 | A lance at somebody who wades must be worth more than one at dry feet, and have an end | held by the feet 0.6 s, once in 5 s; arms free; an updraft or the end of the ice frees them | no evade, but a guard, a strike or a technique in every tick of it |
+| PL4 | Every sheet needs an answer from every hand | fire 90 HU, stone from 32 kg or a sent wall at once, lighter ones by their share, wind over it | three jabs of flame (about 1 s) or one blaze; two light stones or one heave: the one on top falls in, 25 Balance |
+| PL5 | At most 1.4 m above the water (the brief) a lance froze nothing from a platform of the Cistern, nor over the middle of a pool more than 6 m wide | 1.9 m (`IceFloor.LOW`) | Tide's duels: 0.2 to 1.2 sheets a round (10 rounds each) |
+| PL6 | Rivals had no notion of ice | way finding takes a sheet for ground (not its last second, nor when it is nearly gone); Tide and the Warden like the lance 3 and 2.4 times as well at somebody who wades, 2 and 1.7 times when it leaves ice; Earth heaves and Fire burns 2.5 times as gladly at whoever stands on ice over the pool | Standard: 78 66 67 60 46 won by the player, before 79 68 67 57 42 (`BALANCE.md`) |
+| PL7 | A rival in a puddle waited there for the lance | nobody stays in one while the foe has Water in hand; held by the feet they guard instead of evading | `test_nobody_stays_in_a_puddle_before_water`, `test_held_by_the_feet_they_raise_the_guard` |
+
+## 30 December, running water in the courts
+
+| Id | Before | After | Seen or measured |
+|---|---|---|---|
+| RW1 | In the morning light the fountain and its channel glowed white in the shade of their wall | light of its own for running water (`running`), as the shade there | court lab, three lights, free camera |
+| RW2 | The channel to the pool was half sky colour at any angle | its tiles show through; sky or wall on it only as flat as one looks (Fresnel), little foam | same pictures |
+
+## A score for the Kiln Yard
+
+Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.gd -- --warnings --court=kiln`; nobody has listened yet (`docs/research/elements/listen_kiln.m4a`).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| KS1 | The yard borrowed the Quarter Court's score: 90 BPM, four in a bar, in D | its own: 112.5 BPM in a limping ten (2+3+2+3), E phrygian, reed and lute over jars, anvil and bellows; 5 x 8 bars, 106.7 s | strokes read back out of the drums stand on eighths 1, 3, 6 and 8; 138 of 138 notes of the tune found |
+| KS2 | First render: jars at arbitrary pitches (122 to 154 Hz, starting at 65) put -13 dB at 50 Hz, where the others have -20, and beat against the floor drum | clay tuned to the mode: strokes climb to B2 and E3, floor drum on A2, the palm lifts after 35 ms instead of 60 | -18.6 dB at 50 Hz; roughness with everything up 0.261 to 0.223 (court 0.215, cistern 0.206) |
+| KS3 | Tune 10 dB over the rest in its best band, the other two sets 12 and 17 | reed 1.2 dB and lute 0.7 dB louder; tongued notes bite with the reed's colour more than with force | 11 dB in a fight, 9 with the tension layer up (court 12 and 10) |
+| KS4 | The furnace drone stood still at 82 Hz under everything | it breathes once a bar, and draws back under the chord on F | bed about 3.5 dB lower at 80 Hz |
+| KS5 | Layer times | unchanged by the new metre: pulse 88 to 92 %, drums 63 to 66 %, tension 16 to 19 % of a fight | `measure_layers.gd -- --set=kiln`, 24 min of AI duels, beside `--set=court` |
+| KS6 | Warnings over the score | loudest 100 ms of the score with everything up -21.6 dBFS (court -20.8, cistern -21.4), warnings at 12 m -15 to -20 | every warning clear in `check_masking.py` |
+| KS7 | The anvil sank into the fight mix: +5.1 dB over the rest in its best band, lowest tenth -0.7 (`analyze_music.py --anvil`); a blow on hot iron was as much stump (147 Hz, the clay's pitch) as steel | tap 0.42 to 0.65 of the blow; stump 0.75 to 0.38, ring 75 to 120 ms; the light strokes on a blow or its tap moved | +8.2 dB, lowest tenth +2.5; with tension +7.3 and +2.4. Stump 8 dB under the ring |
+| KS8 | The tune's return was where the reed stood out least (5.0 dB with tension, section one 6.7), weakest bar +0.3 | reed 1.8 dB up there and tongues an octave above it, clay out from under its long notes; everywhere: reed stem 1.5 dB up, low notes lifted, tremolo 2.8 dB back while it sounds, sledge on E6 instead of B5 (the reed's third partial), no C in the bass string under a held B; bar 28 holds its F one eighth longer | by section 7.6 5.9 10.6 7.2 8.2 dB with tension, weakest bar +3.0; last section 0.8 dB louder than any other |
+| KS9 | Lute | 0.9 dB up, so that it keeps its place over the louder hammers | 4.8 dB over the rest with tension, as before |
+| KS10 | `check_masking.py` heard the first 60 s of each score and never the second voice | whole loop, tune, answer and both; the worst counts | every warning clear in every court |
+
+## Mastery
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| M0 | Three things left over from the rules: Tide hardly puts a fire out, the plain kit beats Mason in 71 %, the elements lie 12 points apart on Expert | nothing changed: no number does the first, and every number that does the second makes Mason harder for the slowest hands first | `DOUSE_STEPS` 8 for 4: 0.10 fires a round for 0.08. Mason's `flight`, `openings`, `counter`: docs/BALANCE.md, Who wins. Expert: the same 1500 rounds again, earth 25, water 28, fire 34, air 37 %: 12 points still, not chased |
+| M1 | A rival was done with after the gold medal | three marks each in both meetings, shown by ways of fighting; stamps on the cards, one line in the fight | 400 rounds of the plain stand-in: easy ones up to 38 of 40, no expert one at all (docs/BALANCE.md, Marks) |
+| M2 | Four drills had no goal and nobody went back to them | one room: ten attacks, 71 answers to find, a hint after three throws without a new one | every button at every moment tried (answers_lab, 10 x 2240 plays): each listed answer can be done, no throw is answered by doing nothing |
+| M3 | A lost duel said nothing about why | one line from what really happened in the lost rounds, and a button to practise that attack | ten staged defeats and three more kinds named right; in 15 rounds lost on Expert by a weak stand-in the sums agree with the health that went |
+| M4 | What a medal opened was a line of text; marks opened nothing | the winner stands there in it, "Wear it"; six sets opened by marks; "Try it" for a technique | colour distances of all fourteen sets hold in every light (tests of the Look page, limits as before) |
+| M5 | Every Gauntlet run was the same five in the same courts | from the third on a seed: order, court, light, two second meetings, five boons that open a way to fight; a run of the day | cleared runs, first kind to seeded: Relaxed 87 to 93 %, Standard plain 11 to 4 %, combiner 35 to 27 %, mean of six players 37 to 34 %, Expert 0 (docs/BALANCE.md) |
+| M6 | After a review: the run of the day deleted a run that waited; second meetings came before the Path had them and cost the plain kit two thirds of its clears | both runs wait side by side; second meetings, and the run of the day with them, once Warden is beaten; a second meeting 0.2 of a level lower (`SECOND_EASE`) | plain Standard, 320 runs: 5 to 12 % cleared, first kind 7.5; mean of six 44 %, earth 67 (docs/BALANCE.md) |
+| M7 | On a phone the card of the Answers lay over the player, and its hint was away while the attack came | a short card between throws, stamps and hint while one is on its way | a test holds the card off both fighters on eleven screens and windows, three attacks and every hint |
+| M8 | Moss, Nightfall and Dawn were neon beside the older sets; Quarry and Barley showed a colour in the swatch that nobody wore | Moss a dark green, Nightfall ink, Dawn a rose jacket over slate; only the forearms take the colour of the sash | an olive Moss is not possible: 25 apart from Forest and Quarry in every light leaves only bright or nearly black greens (limits of the tests as before) |
+| PO1 | In the close pictures Tide looked blind and nobody had lashes: a quick turn of the head took a blink with it just then, and the iris was 24 px of the atlas | eyes are drawn by the shader in metres (`fighter_eye.gdshaderinc`: iris with ring and depth, off-white white, shade of the lid, wet line, sky light), 72 triangles of lashes a fighter; while a portrait stands nobody blinks and the gaze goes into the lens (`FighterView._in_portrait`) | seen at `face_sheet.gd --tall=0.05`: sharp at 3 px a mm; `test_nobody_blinks_in_a_portrait` |
+| PO2 | Hair was a cap of clay with a sawn edge | single strands over it (`fighter_strands.gd`, made at import): solid pointed strips, 150 to 350 a head, that start in the skin at heights of their own, thin out along the hairline, come loose at temples, nape and crown; curls and tufts for cropped hair and beard; the cap between them darker close up | 1,200 to 2,700 triangles, nearest level and within 9 m only, one draw; nothing is cut out by a texture, so nothing crawls |
+
+## The frame round the rival
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| FR1 | The brackets stood round the capsule: over a rival in a deep stance hung a third of a body of empty air, and whoever lay on the floor lay outside of them | from the feet to the crown of the head as drawn, softly (10 a second); the width stays | duel_ember 5.8 s: air over the head 36 % of the body before, about 15 % now |

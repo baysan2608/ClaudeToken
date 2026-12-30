@@ -315,9 +315,19 @@ func render(alpha: float) -> void:
 				if fit != v.get("fit", Vector4.INF):
 					v.fit = fit
 					_fit_puddle(b, n, v)
-				if b.liquid != float(v.get("liq", -1.0)):
-					v.liq = b.liquid
-					n.call("set_state", 1.0 - b.liquid)
+				var liquid := 1.0 if _under_ice(id) else b.liquid
+				if liquid != float(v.get("liq", -1.0)):
+					v.liq = liquid
+					n.call("set_state", 1.0 - liquid)
+
+
+## Whether the ice one can walk on lies over this puddle: then IceFloorFX draws the ice, and the film under it stays what it was.
+func _under_ice(id: int) -> bool:
+	if world.arena != null:
+		for s in world.arena.sheets:
+			if int(s.get("body", -1)) == id:
+				return true
+	return false
 
 
 ## One colour and one direction of the flames near a thing (NearLight), asked for in turn, eased, and told only when it can be seen.

@@ -58,6 +58,7 @@ void fragment() {
 	vec4 b = texture(flow_tex, wp * 0.90 - vec2(TIME * 0.022, -TIME * 0.035));
 	// damp stone outside the film: it soaks outwards unevenly and has no edge of its own (but ends with the stone)
 	float soak = smoothstep(-DAMP * (0.55 + 0.9 * a.b * covered), 0.03, d);
+	soak *= 1.0 - smoothstep(0.82, 1.0, 2.0 * max(abs(UV.x - 0.5), abs(UV.y - 0.5)));      // (a small one would show the square it is drawn on)
 	float wet = soak * step(0.0, min(min(bare.x, bare.y), min(bare.z, bare.w)));
 	float film = smoothstep(0.0, 0.035, d);
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);

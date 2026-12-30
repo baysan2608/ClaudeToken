@@ -385,3 +385,126 @@ func test_planted_soles_stay_in_a_duel() -> void:
 	var share := 100.0 * held / maxi(all, 1)
 	note("planted soles hold in %.2f %% of %d pictures" % [share, all])
 	check(all > 1500 and share >= 99.5, "planted soles hold (%.2f %% of %d)" % [share, all])
+
+
+## Each element walks its own way at fighting distance; changing it takes a quarter of a second and no joint jumps.
+func test_each_element_has_steps_of_its_own() -> void:
+	_stage(Sim.Element.EARTH, Vector3(0, 0, -6))
+	st.h.it(p).move = p.forward().cross(Vector3.UP) * -0.45
+	st.run(50)
+	var worst := 0.0
+	var seen := {}
+	var was: Array[Quaternion] = []
+	for el in 4:
+		p.element = el
+		for k in 60:
+			st.h.it(p).move = p.forward().cross(Vector3.UP) * -0.45
+			st.run(1)
+			var now: Array[Quaternion] = []
+			for s in FighterAnimRig.S.COUNT:
+				now.append(fv.skel.get_bone_pose_rotation(fv.rig._bi[s]))
+			if k < 20 and not was.is_empty():
+				for s in now.size():
+					worst = maxf(worst, was[s].angle_to(now[s]))
+			was = now
+			if k == 18:
+				check(fv.rig.loco._way_w[el + 1] >= 0.999, "%d: in its own way after 0.3 s (%.2f)" % [el, fv.rig.loco._way_w[el + 1]])
+		var hips := _hips_height()
+		seen[el] = hips
+	note("steps: hips over the floor %s, most a joint turned in a picture at a change %.0f deg" % [seen, rad_to_deg(worst)])
+	check(rad_to_deg(worst) < 40.0, "no joint jumps at a change (%.0f deg)" % rad_to_deg(worst))
+	check(seen[0] < seen[1] and seen[1] < seen[3] and seen[0] < seen[2], "Earth lowest, Air highest (%s)" % seen)
+	_done()
+
+
+func _hips_height() -> float:
+	return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.HIPS])).origin.y - fv.rig.floor_y
+
+
+## Setting off, braking, turning back and turning on the spot are seen at once and leave nothing behind.
+func test_the_weight_goes_first() -> void:
+	const A := LocomotionBlender.A
+	for e in 4:
+		AnimRigSettings.set_all(true)
+		AnimRigSettings.force_lod = 0
+		var st := AnimTestStage.new()
+		root.add_child(st)
+		var p := st.h.actor("P", Vector3(0, 0, 8), 0, {}, e)
+		var o := st.h.actor("O", Vector3(0, 0, -10), 1, {}, Sim.Element.FIRE)
+		var fv := st.add(p)
+		st.add(o)
+		var who: String = Sim.ELEMENT_NAMES[e]
+		var ahead := func() -> float: return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[FighterAnimRig.S.CHEST])).origin.z - fv.global_position.z
+		st.run(30)
+		st.reset_stats()
+		var z: float = ahead.call()
+		st.h.it(p).move = Vector3(0, 0, -1)
+		st.run(3)
+		check(fv.rig.loco.act == A.START and ahead.call() < z - 0.01, "%s: the weight is going three ticks after the stick (%.0f mm, act %d)" % [who, (z - ahead.call()) * 1000.0, fv.rig.loco.act])
+		st.run(40)
+		check(fv.rig.loco.act < 0 and fv.rig.loco.act_w == 0.0, "%s: setting off is over in the run" % who)
+		st.h.it(p).move = Vector3.ZERO
+		st.run(3)
+		check(fv.rig.loco.act == A.STOP, "%s: a braking step out of a run (act %d)" % [who, fv.rig.loco.act])
+		st.run(60)
+		check(fv.rig.loco.act < 0, "%s: and back in the stance" % who)
+		st.h.it(p).move = Vector3(0, 0, -1)
+		st.run(30)
+		st.h.it(p).move = Vector3(0, 0, 1)
+		var cut := false
+		for i in 14:
+			st.run(1)
+			cut = cut or fv.rig.loco.act == A.CUT
+		check(cut, "%s: plants and pushes off to turn back" % who)
+		st.run(8)
+		st.h.it(p).move = Vector3.ZERO
+		st.run(80)
+		o.pos = p.pos + p.forward() * -6.0
+		st.run(4)
+		check(fv.rig.loco.act >= A.TURN_L, "%s: head and shoulders first when he turns round (act %d)" % [who, fv.rig.loco.act])
+		check(rad_to_deg(st.max_pop) < 36.0, "%s: no pop (%.1f deg, %s)" % [who, rad_to_deg(st.max_pop), st.pop_what])
+		check(st.min_sole > -0.02 and st.bad == 0, "%s: soles above the floor (%.1f mm)" % [who, st.min_sole * 1000.0])
+		note("%s: worst joint step %.1f deg (%s)" % [who, rad_to_deg(st.max_pop), st.pop_what])
+		st.h.press(p, "attack")
+		st.run(12)
+		check(fv.rig.loco.act < 0, "%s: a strike takes the body at once" % who)
+		st.h.release(p, "attack")
+		st.run(60)
+		AnimRigSettings.force_lod = -1
+		st.free()
+
+
+## Thumbs change their mind: let go for a moment in a run, stop at once after setting off, turn back twice or late. No joint jumps, nobody runs in a lunge.
+func test_a_change_of_mind_does_not_show() -> void:
+	const A := LocomotionBlender.A
+	var there := Vector3(0, 0, -1)
+	var cases := {
+		"runs on after 3 ticks": [[there, 30], [Vector3.ZERO, 3], [there, 14]], "runs on after 6 ticks": [[there, 30], [Vector3.ZERO, 6], [there, 14]],
+		"stops after 7 ticks": [[there, 7], [Vector3.ZERO, 50]], "stops after 14 ticks": [[there, 14], [Vector3.ZERO, 50]],
+		"turns back twice": [[there, 30], [-there, 16], [there, 40]], "turns back late": [[there, 30], [Vector3.ZERO, 30], [-there, 40]],
+		"turns back later still": [[there, 30], [Vector3.ZERO, 22], [-there, 40]]}
+	for e in 4:
+		for nm: String in cases:
+			AnimRigSettings.set_all(true)
+			AnimRigSettings.force_lod = 0
+			var st := AnimTestStage.new()
+			root.add_child(st)
+			var p := st.h.actor("P", Vector3(0, 0, 6), 0, {}, e)
+			var fv := st.add(p)
+			st.add(st.h.actor("O", Vector3(0, 0, -12), 1, {}, Sim.Element.FIRE))
+			st.run(30)
+			st.reset_stats()
+			for part: Array in cases[nm]:
+				st.h.it(p).move = part[0]
+				st.run(part[1])
+			check(rad_to_deg(st.max_pop) < 40.0, "%s %s: no pop (%.1f deg, %s)" % [Sim.ELEMENT_NAMES[e], nm, rad_to_deg(st.max_pop), st.pop_what])
+			if nm.begins_with("runs on"):
+				check(fv.rig.loco.act != A.STOP or fv.rig.loco.act_w < 0.05, "%s %s: no lunge on the run (%.2f)" % [Sim.ELEMENT_NAMES[e], nm, fv.rig.loco.act_w])
+			p.pos = Vector3(3, 0, 6)
+			p.vel = Vector3.ZERO
+			st.h.it(p).move = Vector3.ZERO
+			fv.snap(p)
+			st.run(2)
+			check(fv.rig.loco.act < 0 or fv.rig.loco.act >= A.TURN_L, "%s %s: placed anew he stands" % [Sim.ELEMENT_NAMES[e], nm])
+			AnimRigSettings.force_lod = -1
+			st.free()

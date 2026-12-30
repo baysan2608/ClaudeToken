@@ -14,7 +14,9 @@ var facing := 0.0            # yaw radians; forward = (sin, 0, cos) * -1 convent
 var grounded := true
 var ground_y := 0.0
 var in_water := false
-var surface := "stone"
+var surface := "stone"       # "stone", "metal", "water", "puddle", "ice"
+var feet_until := -1000      # tick up to which the ice holds him by the feet (IceFloor) ...
+var feet_again := -1000      # ... and from which it can again
 var gliding := false
 
 var health := Sim.HEALTH_MAX

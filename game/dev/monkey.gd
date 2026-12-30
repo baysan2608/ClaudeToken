@@ -26,12 +26,12 @@ const STRAY := 0.03                # during it: the chance for each thing done t
 ## What every ten minutes must contain at least: seconds in a state (`visits`), and how often something came to pass
 ## (`moments`). A run under four minutes must have seen a little of each.
 const MUST_SEE := {"duel intro": 8.0, "duel fight": 40.0, "duel ko": 8.0, "duel intro, later round": 3.0, "duel fight, later round": 12.0,
-	"duel result": 8.0, "lesson": 5.0, "title live": 5.0}
-const MUST_HAPPEN := {"knockout": 6, "a later round begins": 3, "duel decided": 3, "rematch": 1, "on from a duel": 1}
+	"duel result": 8.0, "lesson": 5.0, "title live": 5.0, "answers": 5.0}
+const MUST_HAPPEN := {"knockout": 6, "a later round begins": 3, "duel decided": 3, "rematch": 1, "on from a duel": 1, "on to the next fight of a Gauntlet": 1}
 const SHORT_SEE := {"duel fight": 3.0, "duel ko": 1.0, "duel fight, later round": 1.0, "duel result": 1.0}
 const SHORT_HAPPEN := {"knockout": 2, "a later round begins": 1, "duel decided": 1}
 
-const FREE := ["spar", "molten_exchange", "boulder", "lava_paths", "contest", "water_ice"]
+const FREE := ["spar", "molten_exchange", "boulder", "lava_paths", "contest", "water_ice", "answers@stone", "answers@wave", "answers@lash", "answers"]
 
 var g: Game
 var host: SceneTree
@@ -64,8 +64,10 @@ var _settle_at := SETTLE_EVERY
 var _bout := false                      # on the way to a duel, or in one, that is to be played to its end
 var _bout_at := 0                       # frame at which the next one is due
 var _bout_from := 0
+var _bouts := 0                         # every third is a run of the Gauntlet
 var _pupil_until := 0                   # till then it stays with the lesson it began after a duel
 var _phase := ""                        # of the duel, a frame ago
+var _fight := 0                         # of the Gauntlet
 var _answered := ""                     # "rematch" or "on": pressed on a result card, the court has not changed yet
 var _answered_in := ""
 var _told := {}
@@ -285,7 +287,7 @@ func _step() -> void:
 ## One step towards the end of a duel. False: this time something else may happen.
 func _bout_goes_on() -> bool:
 	if not _bout:
-		if frames < _pupil_until and g.activity.lesson != null and g.hub.controls_shown():
+		if frames < _pupil_until and (g.activity.lesson != null or g.activity.answers != null) and g.hub.controls_shown():
 			if rng.randf() < 0.8:
 				_use_a_control()
 			else:
@@ -295,10 +297,11 @@ func _bout_goes_on() -> bool:
 			return false
 		_did("wants a duel")
 		_bout = true
+		_bouts += 1
 		_bout_from = frames
 		_leave_the_lab()
 		g.dev.set_quality_mode(2)
-	if frames - _bout_from > BOUT_LIMIT:
+	if frames - _bout_from > BOUT_LIMIT * (2 if g.activity.gauntlet != null else 1):
 		_did("gives the duel up")
 		_end_bout()
 		return false
@@ -326,7 +329,11 @@ func _bout_goes_on() -> bool:
 		else:
 			_use_keys()
 	elif d.phase == "result":
-		_press("Next" if rng.randf() < 0.7 else "Again")       # there is no Next after a lost duel
+		var run := g.activity.gauntlet
+		if run != null and not run.offer.is_empty():
+			_press(run.offer[rng.randi() % run.offer.size()])      # a boon, and on to the next fight
+		else:
+			_press("Next" if rng.randf() < 0.7 and run == null else "Again")       # there is no Next after a lost duel
 	elif rng.randf() < 0.3:
 		_tap(_anywhere())
 	return true
@@ -346,6 +353,12 @@ func _end_bout() -> void:
 		_did("takes the lesson " + id)
 		g._on_practice_selected(id)
 		_pupil_until = frames + 480
+	else:
+		var rooms: Array = Answers.ATTACKS.keys()
+		var id: String = "answers@" + String(rooms[rng.randi() % rooms.size()])
+		_did("enters the room " + id)
+		g._on_practice_selected(id)
+		_pupil_until = frames + 600
 
 
 ## A button by what it says or by its name; elsewhere on the screen if it is not there yet.
@@ -359,6 +372,11 @@ func _press(what: String) -> void:
 
 func _pick_a_duel() -> void:
 	var sp := g.hub.settings_panel
+	if _bouts % 3 == 2:
+		var id := [Gauntlet.ID, Gauntlet.day_id(Gauntlet.today()), "%s@0-1-s%d" % [Gauntlet.ID, rng.randi_range(1, Gauntlet.SEEDS - 1)]][rng.randi() % 3] as String
+		_did("runs the Gauntlet: " + id)
+		g._on_practice_selected(id)
+		return
 	if sp._page != SettingsPanel.Page.PRACTICE:
 		_press("Practice")
 		return
@@ -383,6 +401,10 @@ func _came_to_pass(what: String) -> void:
 func _watch_the_duel() -> void:
 	var d := g.activity.duel if not g.activity.attract else null
 	var now := d.phase if d != null else ""
+	var fight := g.activity.gauntlet.fight if g.activity.gauntlet != null and d != null else 0
+	if fight > _fight:
+		_came_to_pass("on to the next fight of a Gauntlet")
+	_fight = fight
 	if now != _phase:
 		if now == "ko" and d.round_reason == "ko":
 			_came_to_pass("knockout")
@@ -804,6 +826,8 @@ func _state_word() -> String:
 		return "title leaving" if g.title.is_leaving() else ("title live" if a.attract else "title still")
 	if a.duel != null:
 		return "duel " + a.duel.phase + (", later round" if a.duel.round_no > 1 and a.duel.phase in ["intro", "fight"] else "")
+	if a.answers != null:
+		return "answers"
 	if a.lesson != null:
 		return "lesson done" if a.lesson.done() else "lesson"
 	if g.trial_info().active:

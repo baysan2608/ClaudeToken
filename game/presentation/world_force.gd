@@ -9,7 +9,7 @@ extends RefCounted
 ##   push_ring  pushes of water, the same
 ##   push_how   strength of the air push of this column, strength of the water push of this column (0..1.5); zw: the blows the ground carries, two
 ##              columns to a blow: x, z | birth, strength. They are over in half a second, so two at a time are enough and no fourth matrix is needed
-## Air, water and ground keep places of their own, so wading never costs a gust its place. A push stays in its column until it is over. One column is always
+## Air, water and ground keep places of their own, so a splash never costs a gust its place. A push stays in its column until it is over. One column is always
 ## empty or fading: what is weakest by now lets go over FADE seconds as soon as the others are taken, and nothing ever jumps back.
 
 const SLOTS := 4
@@ -23,9 +23,6 @@ const RUN := 18.0                # m/s at which one runs out ...
 const REACH := 4.0               # m, and how far
 const HOP := 0.30                # s that what lies loose is off the floor
 const SHAKE_LIFE := 0.7          # s
-const WADE_S := 0.9              # s of way that make the wake of somebody who wades ...
-const WADE_LIFE := 1.3           # s, and how long it is seen after he has stopped
-const STRIDE := 6.0              # m of way it can hold
 
 
 ## The pushes of one kind. `hold`, `decay`: how long (s) and how fast (per s) what they moved stays moved; it decides which is the weakest.
@@ -59,7 +56,7 @@ class Lane:
 	func count() -> int:
 		return SLOTS - power.count(0.0)
 
-	func add(p: Vector4, strength: float, now: float, life := _life) -> void:
+	func add(p: Vector4, strength: float, now: float) -> void:
 		var free := power.find(0.0)
 		if free < 0 or free >= slots:
 			if strength > _next_power:
@@ -68,7 +65,7 @@ class Lane:
 			return
 		at[free] = p
 		power[free] = strength
-		ends[free] = now + life
+		ends[free] = now + _life
 		var staying := 0
 		var weakest := free
 		for i in slots:
@@ -117,30 +114,6 @@ static func push(p: Vector3, air_power: float, water_power: float, radius: float
 	if water_power > 0.0:
 		water.add(at, minf(water_power, 1.5), _clock)
 	_send()
-
-
-## Legs in the pool draw a wake behind them, and none at all when fewer than two columns would be left for what strikes the water. Returns the column
-## (-1: none), for wade_on().
-static func wade(p: Vector3, strength: float) -> int:
-	if water.count() + 2 < water.slots or water.count() == 0:
-		var i := water.power.find(0.0)
-		if i >= 0 and i < water.slots:
-			water.add(Vector4(p.x, p.z, -1.0, _clock), strength, _clock, WADE_LIFE)
-			_send()
-			return i
-	return -1
-
-
-## The wader of column `i` was at `from` `span` s ago (WADE_S at most) and is at `to` now. Where the radius of a blow stands, his way does, below zero: one of
-## 128 directions, and its length as the part behind the point (shares of STRIDE). False: the column is no longer his, or is letting go.
-static func wade_on(i: int, from: Vector3, to: Vector3, span: float) -> bool:
-	if i < 0 or water.power[i] <= 0.0 or water.at[i].z >= 0.0 or water.ends[i] <= _clock + FADE:
-		return false
-	var way := Vector2(to.x - from.x, to.z - from.z)
-	water.at[i] = Vector4(from.x, from.z, -(1.0 + float(posmod(roundi(way.angle() / TAU * 128.0), 128)) + clampf(way.length() / STRIDE, 0.0, 0.99)), _clock - span)
-	water.ends[i] = _clock + WADE_LIFE
-	_send()
-	return true
 
 
 ## A blow of `strength` (0..1) goes into the floor at `p` and runs out through it: what lies loose hops as it passes, up to REACH metres away.

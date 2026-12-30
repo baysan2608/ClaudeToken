@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_more_looks_like_more()
 	_arrives_whole()
 	_lash_on_somebody()
+	_runs_on_as_a_fan()
 	_nothing_left()
 	_behind_wall()
 	_behind_guard()
@@ -266,6 +267,35 @@ func _lash_on_somebody() -> void:
 			worst = maxf(worst, near)
 			wb.run()
 		_check(worst <= 0.45, "a lash that struck somebody lies on them for 4 ticks (%.2f m off at %s)" % [worst, at])
+		s.end()
+
+
+## What falls off somebody runs on as one fan: there on the tick the first of it is down, wide, dry and gone after a second; and it stops at the pool.
+func _runs_on_as_a_fan() -> void:
+	for pool: bool in [false, true]:
+		var s := Stage.new(self, 4.0)
+		if pool:                                      # (the pool of the lab ends at z = 3: he stands with his back to it)
+			s.me.pos = Vector3(10.0, 0.0, 7.7)
+			s.rival.pos = Vector3(10.0, 0.0, 3.7)
+			s.step()
+		var b := s.hold(10.0)
+		var wb := s.water(b)
+		s.throw(b, Vector3(0, 1.0, -16.0))
+		var down := -1
+		var ticks := 0
+		while ticks < 200 and (ticks < 20 or wb.state != WaterBody.S.IDLE):
+			s.step()
+			ticks += 1
+			if down < 0 and wb._low.count(-1.0) < WaterBody.N:
+				down = ticks
+				_check(wb._fan >= 0.0 and wb._fan_mi.visible, "the fan is there on the tick the first of it is down")
+				var room: Vector3 = wb._fan_mat.get_shader_parameter("room")
+				var tip := wb._fan_at + wb._blow * room.y
+				_check(not s.w.arena.in_pool(tip.x, tip.z), "it does not run into the pool (%.1f m ahead)" % room.y)
+				_check(room.x + room.z > 2.0, "%.1f and %.1f m to either side" % [room.x, room.z])
+				_check(pool or room.y > 1.9, "and %.1f m ahead where nothing is in the way" % room.y)
+		_check(down > 0, "some of it comes down and runs on")
+		_check(ticks - down >= 45 and ticks - down <= 75, "the fan is seen for %d ticks" % (ticks - down))
 		s.end()
 
 

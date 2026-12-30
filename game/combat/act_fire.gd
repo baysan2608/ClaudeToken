@@ -440,6 +440,8 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		if to.length() < rng_m and (to.length() < 0.5 or Vector3(to.x, 0, to.z).normalized().dot(dir) > cos(deg_to_rad(cone))):
 			var used := w.heat_body(b, left * 0.5)
 			left -= used
+	if not w.arena.sheets.is_empty() and left > 0.0:
+		left -= IceFloor.flame(w, a, dir, rng_m, left)
 	w.ledger.spent += maxf(0.0, left)
 
 

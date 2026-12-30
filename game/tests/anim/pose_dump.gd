@@ -2,11 +2,13 @@ extends SceneTree
 ## Writes the finished pose of a fighter, every runtime layer included, frame by frame, for tools/blender/quick_look.py:
 ## film strips of the real game without rendering anything. Headless, a second or two.
 ##   godot --headless -s res://tests/anim/pose_dump.gd -- OUTDIR TAKE[/outfit] ... [--every=2] [--dist=4]
-## TAKE: chain_<element>  hold_<element>  evade_<l|r|back|fwd>_<element>  run  walk_<element>  guard_<element>  stand_<element>
-##       dash_<element>  ride_<element>  send_earth  turn_earth  push_<element>  three_earth  between_<element>  kiln_fire  glide_air  win  lose  entrance  tap_<element>
+## TAKE: chain_<element>  hold_<element>  evade_<l|r|back|fwd>_<element>  run  walk_<element>  strafe_<element>  advance_<element>  retreat_<element>  guard_<element>  stand_<element>
+##       start_<element>  stop_<element>  cut_<element>  round_<element>  dash_<element>  ride_<element>  send_earth  turn_earth  push_<element>  three_earth  between_<element>  kiln_fire  glide_air  win  lose  entrance  tap_<element>
 ## One OUTDIR/<take>_<outfit>.pose per take: skinning matrices of all joints (3 x 4, row by row), what is on screen as label.
 
 var every := 2
+var pace := 0.45                      # of the stick, for the steps
+var frames := 90
 var dist := 4.0
 const EL := {"earth": Sim.Element.EARTH, "water": Sim.Element.WATER, "fire": Sim.Element.FIRE, "air": Sim.Element.AIR}
 const OWN := {"player": "fire", "mason": "earth", "tide": "water", "ember": "fire", "vane": "air", "warden": "earth", "dummy": "earth"}
@@ -26,6 +28,8 @@ func _run() -> void:
 			every = int(a.trim_prefix("--every="))
 		elif a.begins_with("--dist="):
 			dist = float(a.trim_prefix("--dist="))
+		elif a.begins_with("--pace="):
+			pace = float(a.trim_prefix("--pace="))
 		elif out == "":
 			out = a
 		else:
@@ -76,6 +80,19 @@ func _take(out: String, take: String, outfit: String) -> void:
 			st.h.release(p, "evade")
 			st.h.it(p).move = Vector3.ZERO
 			st.run(34, shot)
+		"start", "stop", "cut", "round":      # from rest into a run; out of a run; back the way he came; turned round by a tap of the stick
+			o.pos = Vector3(0, 0, -40)
+			p.pos = Vector3(0, 0, 9)
+			st.run(20)
+			st.h.it(p).move = Vector3(0, 0, -1) if part[0] != "round" else Vector3.ZERO
+			if part[0] in ["stop", "cut"]:
+				st.run(40)
+			st.run(2, shot)
+			if part[0] != "start":
+				st.h.it(p).move = Vector3(0, 0, 1) if part[0] == "cut" else Vector3.ZERO
+			if part[0] == "round":
+				o.pos = p.pos + Vector3(0.6, 0, 6)      # his rival has jumped over him
+			st.run(44, shot)
 		"dash":                      # a run, a blow out of it, on
 			o.pos = Vector3(0, 0, -30)
 			p.pos = Vector3(0, 0, 9)
@@ -165,6 +182,16 @@ func _take(out: String, take: String, outfit: String) -> void:
 			st.h.it(p).move = Vector3(0, 0, -0.5)
 			st.run(30)
 			st.run(54, shot)
+		"strafe", "advance", "retreat":      # at fighting distance, round the rival or to and from him; half a second in, a second and a half
+			p.pos = Vector3(0, p.pos.y, {"strafe": 2.5, "advance": 6.0, "retreat": 2.0}[part[0]])
+			var step := func(k: int) -> void:
+				var f := p.forward()
+				st.h.it(p).move = {"strafe": -f.cross(Vector3.UP), "advance": f, "retreat": -f}[part[0]] * pace
+				if k >= 0:
+					shot.call(k)
+			for k in 40 + frames:
+				step.call(k - 41 if k > 40 else -1)
+				st.run(1)
 		"guard":
 			st.h.press(p, "guard")
 			st.run(50, shot)

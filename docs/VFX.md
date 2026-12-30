@@ -36,6 +36,11 @@ intensity**:
   `expo` in every self-lit shader) and `VfxLight.scene_scale`, so a flame has the same colour in both.
 * `VfxMaterials.set_court()` hands every effect the look of the court it lies in (`ArenaView._lend_look`): the sky and walls a puddle mirrors, the light
   from everywhere, the tint of loose rock and of the rubble on this floor. Values per court: `ArenaView.ROCK`. Materials made later get them too.
+* A stone knows the light of its shadows: `fields.place_light(material, at, shade)` asks with one ray at a time (12 at first, then one every 6 frames while it moves)
+  how much of the floor near by lies in the sun, and `stone.gdshader` adds sky from above, sunlit floor from below and the side, and the walls that face the sun
+  (`shade_sky`, `shade_floor`, `shade_from`), less in cracks, more on worn edges; cool on faces that look up, warm at the foot and gone at 1.5 m. Raised walls, loose and held stones and what is left of them have it; it goes out on a stone in flight (`u_threat`).
+* Dust knows whether it is born in the shade: `dust_burst` asks once (`shade_at`), `whirl` at four heights, a lone dust `puff` for itself. The answer travels in the
+  alpha of the instance (`_puff_color`: opacity + stretch in whole numbers + 64 x eighths of shade). A burst that drifts across the edge of a shadow keeps the light it was born in. Steam and smoke do not ask.
 * `VfxLight` falls off gently (`omni_attenuation` 0.75) and a jet's lamp stays 0.9 m ahead of the hand: a fighter close by is tinted, not burnt out.
 * `VfxMaterials.flash_scale()` scales sudden light: 1; 0.55 with `GameSettings.reduced_motion`; 0.35 if a setting named `reduced_flashes` is ever added
   and true (it is read by name). Below 1, lightning neither flickers nor strokes twice. The warning before a strike is never dimmed.
@@ -59,6 +64,10 @@ intensity**:
 | Lightning | `LightningArcFX` (lightning_arc, 4) | one trunk, at most four short forks less than half as wide, broken afterimage, contact sparks; a dark blue sheath keeps it readable on sunlit stone. Hops of a conducted bolt are thinner and leave `web` marks on water / metal |
 | Aim line, strike warning | `ChargeAimFX` (charge_aim, 2) | broken feelers that search from the hand, another every 60 to 90 ms, farther each time, and close into one line in the last 0.15 s before the bolt (`set_aim(from, to, t, beat)`; `beat` is the rival's in `Rivals.LEVELS`; without it the line closes at once, so it never looks unready when a bolt may fly); a steady point of light at the target; a corona at the hand whose arcs grow longer and denser until the strike. Reduced motion: one calm line all the time |
 | Air | `AirPushFX` 3, `GlideTrailFX` 2 | nothing of the wind is drawn, only what it takes up. Tap: a low tongue of floor dust, leaves of 6 to 8 cm and grit. Cyclone: `fields.whirl(at, to, radius, height, strength)`, 74 puffs, 21 of them one above the other in a narrow core and the others in three arms (one dark) that wind up it, and 34 leaves and bits of grit round one axis that runs out to 60 % of the length in 0.3 s, turns there and throws off what it carries (`field_whirl` in `vfx_field.gdshaderinc`; closed form, no CPU). The axis ends 0.6 m beside the watched rival as the camera sees them and before a wall (`AirPushFX._run`); puffs before them thin to 5 %, the arms lose a third after 0.5 s, the core does not. Updraft: 46 small thin puffs on the spot, 0.62 m, 3 m high, that go up as fast as the fighter; at quality 0 fewer, larger and thinner. What flies depends on the place (`fields.ground_at`): dust, ash and embers in the Kiln Yard, spray over water, wet grit in the rain. At quality 2 a cyclone bends the light faintly in front of the hands |
+| Rides | `RideFX` (ride, 6) | what carries a rider, and what it leaves. One line of up to 32 floor places 0.42 m apart, the last one under his feet; ribbon and carrier are shaped along it in the shader (`ride_path.gdshaderinc`), so nothing has steps in a curve. Earth: furrow with banks and a heap before the slab (`ride_furrow`; the slab is the stone of the rules, `BodyViews`). Water: a wave under both soles with its wake (`ride_wave`, `_lite` without screen refraction) and a wet lane. Fire: jets from the rear sole and both hands (`ride_jet`), one lamp, a soot line. Air: a low whirl of dust round the feet (`ride_whirl`) and a swept line. 2 draws a rider and shared particles. `FxDirector` begins it on `ride`, moves it every frame from the actor and the action's `dir`, ends it on `ride_end`; three old traces stay at the most (`TRACKS`). `sun(k)`: 0 in the shade of a wall; `over(ground)`: dust, ash, wet, spray `wear(skeleton)` puts the jets of Fire on the drawn sole and palms (after every layer of the rig). |
+| Ice floor | `IceFloorFX` (ice_floor, 1) | `ArenaMap.sheets` as one surface: a MultiMesh of one disc cut into 12 plates (`ice_floor`), their outline is one for all (read at a coarse net of triangles in the shader), a star of cracks where weight came down (at most four); collars round held feet and scratches of whoever slides in a second one (`ice_bits`). Two draws for all, about 20 us a frame with six sheets. `FxDirector` holds it while there is ice |
+| People in the pool, what falls in | `WadeFX` (wade, 1) | A patch of water for each who is in it (`wade`): a ring at each shin, a bow wave and a V by speed, foam; for what went in a hollow, foam and bubbles by mass and speed. One MultiMesh, 8 at most, 10 us a frame; ends at the stone (`WadeFX.outline`, the ice uses it too). `FxDirector._plunge` adds the crown (`SplashFX.crown`: thick, from outside the body) and the rings, which come back from the rims (`env_water_core`). The tint and the line on the legs: the block WATERLINE in `fighter_surface`. |
+| Glide | `FxDirector._update_glides`, `_out_of_the_air` | below 2.5 m two lobes of floor dust roll out behind him, over the pool rings (`WorldForce.push`) and fine spray, no dust; set down, a small whirl goes outward. Particles only |
 | Heat flow | `HeatDrawFX` (heat_draw, 2) | filaments and embers on a curve between matter and hands, either way |
 | Contacts | `ImpactFX` (impact, 6) | see below |
 
@@ -175,6 +184,7 @@ would hide counts as well, so these are upper bounds. "Screens" is covered area 
 Every mass has a *chord*, the way the water is spread out there: short for a heavy band, long for a sheet that thins, tears into holes and ends in
 tongues and threads. One static mesh is shaped from them in the vertex shader, one draw and one more for its shadow.
 
+* **Only seen for a moment.** Uniform `bold` (eased by `WaterBody`): thrown, and while it runs along the floor after a hit, water takes twice the light and foams at its rims. The run is one mesh, "Fan" (`water_run*`, `_fan_out`): `FAN_M` 2.2 m or as far as the floor goes to the left, ahead and to the right (never into the pool), dry after `FAN_S` 0.95 s; the masses run in it for `RUNS` 0.62 s and the stone is dark from its first tick. One draw more while it is there.
 * **It is drawn larger than it is.** `SWELL`: 4.6 litres a kg, about 5 with the caps of torn pieces (ring and lance: `SMALL`, 1.4). At 1.4 the strand was a
   thread from where the player sits. More of it still looks like more (3 kg against 10 kg, a test); its mass in the rules is what it was.
 * **Held, it is one arc from hand to hand** (`_curve`, `hands_at`): over the head, out past both shoulders and down, 2.5 to 3.4 m long, 0.20 to 0.30 m thick in
@@ -273,6 +283,9 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * `game/dev/force_stage.gd` draws stills of a break, a walk through the rubble, a boulder, splinters, clothes and evades (`--cues=`).
 
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_carrier_tests.gd [-- --time]`: rides (there on the tick, under the feet, draws, gone in the end, nothing kept; jets on the drawn feet and hands at 60 and 30 pictures a second) and the glide's wake.
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_ice_tests.gd [-- --time]`: the ice floor; stills of it in every state, filled by hand: `--render ... -s res://tests/vfx/ice_stage.gd` (usage in its head).
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_wade_tests.gd [-- --time]`: people in the pool and what falls in; to look at: `--autoplay=show_wade:16`.
 * **`tests/vfx/vfx_stage.gd`: stills of single effects between the two fighters in the real court, by the real game camera** (usage in its header):
   `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/vfx_stage.gd -- --scenario=duel_ember --cues=flare_p@0.1+0.3,flare_r --out=/abs/dir [--theme=storm] [--quality=N] [--overdraw]`.
   `through_p`: heavy flame from the side, going through somebody; `blown_r`, `blownhard_r`: the two gusts as their target sees them. Cues for matter at rest: `rest`, `lift`, `threat` (a rival's stone held, about to go, flying), `puddle`, `puddle_r` (spilled at a ledge); with `--read` every pool is measured against the bare paving under it.
@@ -336,9 +349,7 @@ a guard wall and the trembling of a loose stone. It holds no node of its own but
   45 kg or more landing 0.6 to 1.0, a body against a wall 0.7, a sent wall 0.5 every 0.32 s. Loose stones hop 1 cm (`StoneView.stir`), in the picture only.
 * **Stone on stone.** Pale chips out of the seam, short sparks, 2 frames of hold for the player's own (`HitStop._freeze`, for want of a method). `both`: grit that falls.
 * **Loaded wind.** What `Gale.stones` and `Gale.puddle` name trembles while the cyclone is wound up. `spray`: the splash sheet and drops that turn with the wind.
-* **Wading.** `WorldForce.wade` and `wade_on`: one wake to a wader for as long as he walks, made of his last 0.9 s of way (`WADE_S`), 0.35 (walking) to 0.70 (running), and only while two of the pool's
-  places stay free. Where a blow has its radius it carries his direction and the length of his way, below zero; the water draws two arms that run apart behind him with broken white on them. A step throws up
-  water and drops but no mist (`_splash(.., false)`).
+* **Wading** belongs to `WadeFX`.
 
 ## Marks and ground (FxDirector)
 

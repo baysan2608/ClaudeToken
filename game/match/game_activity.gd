@@ -85,6 +85,16 @@ var _staged: PrologueView = null   # what is only shown of it: shots, Skip, his 
 var _prologue_then := Callable()   # where the game goes on after it, when it was asked for (Game.watch_prologue)
 var _met := {}                     # rivals who have said their first word in this session
 var _greet := false                # this duel begins with an exchange
+var marks: Marks.Tracker = null    # what is shown to the rival of this duel; null where no marks are given
+var _blows: Blows = null           # reads the fight for them
+var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
+var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
+var _marks_kept := true            # the save knows of all of them
+var answers: Answers.Room = null   # the room of answers
+var defeat: Defeat = null          # what the lost rounds of this duel were lost to
+var _day_best := false             # the run of the day has gone better than any before
+var _trying := ""                  # the set that the player's fighter wears for a look, beside the card
+var _back := ""                    # the duel that the room was entered from (its card's "Practise it")
 
 ## A rival's entrance as the fighters' own clip: when it starts, and when a little of their element shows at their hands
 ## (seconds on the match clock).
@@ -121,11 +131,13 @@ func begin(g: Game) -> void:
 	trial_next = ""
 	_first_time = false
 	_new_best = false
+	_day_best = false
 	_next_t = 0.0
 	_leaving = false
 	_then = Callable()
 	_said = false
 	_greet = duel != null and g._keep_stage and _greet
+	_keep_marks(g)                     # those of a duel that was left
 	var was_prologue := prologue != null
 	_end_prologue(g)
 	var skill := maxf(demo_skill, 0.7) if attract else demo_skill
@@ -155,11 +167,22 @@ func begin(g: Game) -> void:
 
 
 func _begin(g: Game) -> void:
+	_wear(g)
+	if not g.hud.match_hud.practise_pressed.is_connected(practise):
+		g.hud.match_hud.practise_pressed.connect(practise.bind(g))
+		g.hud.match_hud.wear_pressed.connect(wear.bind(g))
+		g.hud.match_hud.try_pressed.connect(try_it.bind(g))
+		g.hud.match_hud.own_pressed.connect(own_run.bind(g))
+		g.hub.settings_panel.look_changed.connect(_wear.bind(g))
 	if g._keep_stage and duel != null:
 		_stage_round(g)
 		return
 	duel = DuelMatch.from_def(g.scen_def)
 	_join_gauntlet(g)
+	_watch_marks(g)
+	answers = null
+	if not Answers.is_id(g.scenario_id):
+		_back = ""
 	if duel != null:
 		if duel.level < 0 or int(g.scen_def.duel.level) < 0:
 			duel.level = g.progress.difficulty
@@ -175,6 +198,9 @@ func _begin(g: Game) -> void:
 		lesson = LessonTracker.from_def(g.scen_def)
 	_keep_lesson = false
 	props = LessonProps.from_def(g.scen_def) if lesson != null else null
+	if g.scenario_id == Answers.ID and g.opponent != null:
+		var what := String(g.scen_def.get("attack", ""))
+		answers = Answers.Room.new(g.world, g.player, g.opponent, g.progress, what if what != "" else Answers.next(g.progress))
 
 
 ## Title screens: two fighters at it for as long as nobody interrupts, seen by the circling camera.
@@ -204,6 +230,12 @@ func keep_lesson() -> void:
 ## Before the step. Blanks the intents while nobody may act (match intro, KO, result), except that the
 ## rival makes an entrance; keeps a lesson's props in supply.
 func gate(g: Game, f: InputFrame) -> void:
+	_gate(g, f)
+	if gauntlet != null and not _held_still(g):
+		BoonHand.tick(g.world, g.player, g.intents[g.player.id])
+
+
+func _gate(g: Game, f: InputFrame) -> void:
 	if prologue != null:
 		_prologue_gate(g, f)
 		return
@@ -217,6 +249,9 @@ func gate(g: Game, f: InputFrame) -> void:
 		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
 		if Probe.on:
 			Probe.lap(&"stand-in player")
+	if answers != null:
+		g.intents[g.opponent.id] = answers.act()
+		return
 	if not _held_still(g):
 		return
 	g.intents[g.player.id] = ActorIntent.new()
@@ -242,12 +277,15 @@ func _held_still(g: Game) -> bool:
 
 ## The other side plans nothing: as above, and while a lesson explains its step.
 func _at_rest(g: Game) -> bool:
-	return prologue != null or _held_still(g) or explaining()
+	return prologue != null or answers != null or _held_still(g) or explaining()
 
 
 ## The player has seen enough of a rival's entrance, a trial's terms or a finished lesson.
 func skip() -> void:
-	if duel != null:
+	if answers != null:
+		if answers.done and answers.next_t < Answers.Room.DONE_S - SKIP_NEXT_S:
+			answers.next_t = 0.0
+	elif duel != null:
 		if duel.phase == "intro" and duel.t > SKIP_INTRO_S and duel.t < DuelMatch.INTRO_S - 0.5:
 			duel.skip_intro()          # the camera follows the match clock: it cuts to the player too
 	elif trial_wait > HANDS_S and trial_wait < trial_wait_s - SKIP_TRIAL_S:
@@ -262,10 +300,25 @@ func leave(g: Game, forward: bool) -> void:
 	if shown < RESULT_LOCK_S:
 		return
 	if not ending_due(g):
-		change(g, g.next_activity if forward else g.rematch)
+		change(g, g.next_activity if forward else (g.rematch if gauntlet == null or gauntlet.day <= 0 else today.bind(g)))
 		return
 	var to := duel.next_id if forward and duel.next_id != "" else g._asked_id
 	change(g, func() -> void: start_epilogue(g, func() -> void: g.load_scenario(to)))
+
+
+## Another go at the run of the day.
+func today(g: Game) -> void:
+	g._seed += 101
+	g.load_scenario(Gauntlet.day_id(Gauntlet.today()))
+
+
+## The other button of the card after a run of the day: the player's own run, taken up where it waits, or a new one.
+func own_run(g: Game) -> void:
+	if duel == null or duel.phase != "result" or duel.t < RESULT_LOCK_S:
+		return
+	var r := Gauntlet.from_dict(g.progress.run_of(false))
+	g._seed += 101
+	change(g, g.load_scenario.bind(r.door_id() if r != null else Gauntlet.ID))
 
 
 ## The result card's third button. An ending that is due comes first; the menu then opens over what the card announced.
@@ -430,6 +483,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_prologue_tick(g, evs)
 	elif lesson != null:
 		_lesson_tick(g, evs)
+	elif answers != null:
+		_answers_tick(g, evs)
 	elif trial_wait > 0.0:
 		trial_wait = maxf(0.0, trial_wait - Sim.DT)
 		if trial_wait <= 0.0:
@@ -455,6 +510,8 @@ func update(g: Game, dt: float) -> void:
 		if _slow <= 0.0:
 			_end_slow()
 	_freeze(g, hit_stop.held)
+	if duel != null and duel.phase == "result" and not attract:
+		_try_on(g)
 	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
 		var lost := g.opponent if duel.round_result == "player" else g.player
 		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
@@ -601,8 +658,18 @@ func match_info(g: Game = null) -> Dictionary:
 	d["first_on"] = duel.first_on
 	d["say"] = _exchange()
 	d["points"] = _points() if duel.phase == "result" else {}
+	if g != null and duel.phase == "result":
+		d["wear"] = Looks.gift(g.progress)
+	if defeat != null and duel.phase == "result" and not duel.won():
+		d["defeat"] = defeat.verdict()
+	if marks != null:
+		d["marks"] = _mark_list
+		d["marks_new"] = marks.fresh
+		d["mark_next"] = String(Marks.next(g.progress, duel.rival_id).get("text", "")) if g != null and duel.phase == "intro" and g.progress.level_won(duel.item_id) >= 0 else ""
 	if gauntlet != null:
 		d["gauntlet"] = gauntlet.info()
+		d["gauntlet"]["best_today"] = _day_best
+		d["gauntlet"]["own_waits"] = g != null and not g.progress.run_of(false).is_empty()
 		d["gauntlet"]["best"] = int(g.progress.best_score.get(Gauntlet.ID, 0)) if g != null else 0
 	return d
 
@@ -646,6 +713,10 @@ func trial_info(g: Game) -> Dictionary:
 
 
 func lesson_info(g: Game) -> Dictionary:
+	if answers != null:
+		var room := answers.info(_device)
+		room["back"] = _back
+		return room
 	if lesson == null:
 		return {"active": false}
 	if prologue != null and not prologue.teaching():
@@ -749,7 +820,8 @@ func _stage_round(g: Game) -> void:
 	if g.opponent == null:
 		return
 	if duel.round_no == 1 and not attract:
-		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, _light(g), Rivals.get_def(duel.rival_id).get("portrait", {}))
+		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, _light(g), Rivals.get_def(duel.rival_id).get("portrait", {}),
+				(g.fighters[g.opponent.id] as FighterView).face_frame)
 
 
 ## The way the key light travels.
@@ -759,8 +831,19 @@ func _light(g: Game) -> Vector3:
 
 
 func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
+	if _blows != null and duel.fighting():
+		var told := _blows.read(evs)
+		defeat.read(told, g.player.id)
+		if marks != null:
+			_marked(g, marks.read(told, g.player.id))
+			_say_mark(g)
 	match duel.tick(g.player, g.opponent, evs):
 		"fight":
+			if _blows != null:
+				_blows.begin_round(g.world)
+				defeat.begin_round()
+			if marks != null:
+				marks.begin_round()
 			if duel.round_no == 1:
 				_end_entrance(g)
 				g.cam.end_shot(0.2, "intro")
@@ -768,6 +851,11 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if not attract:
 				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
 		"ko":
+			if defeat != null:
+				defeat.end_round(duel.round_result == "rival")
+			if marks != null:
+				_marked(g, marks.end_round(duel.round_result == "player"))
+				_keep_marks(g)
 			_ko(g)
 		"reset":
 			g.reset_round(duel.round_no)
@@ -775,6 +863,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if attract:
 				g.rematch.call_deferred()
 				return
+			_untold.clear()               # the card shows them
 			if gauntlet != null:
 				_gauntlet_result(g)
 			elif duel.won():
@@ -793,8 +882,141 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			var lost := g.opponent if duel.won() else g.player
-			g.cam.play_win(win.pos, lost.pos, _light(g), not _exchange().is_empty())
-			_celebrate(g, win, lost)
+			_stage_win(g, win, lost)
+
+
+# ------------------------------------------------------------------ marks
+
+## Marks are given in the duels of the path, once Mason has been beaten: not on the title, not in the Gauntlet.
+func _watch_marks(g: Game) -> void:
+	marks = null
+	defeat = null
+	_blows = null
+	_untold.clear()
+	_mark_list.clear()
+	if duel == null or gauntlet != null or attract:
+		return
+	_blows = Blows.new(g.world)
+	defeat = Defeat.new()
+	if not Marks.open(g.progress):
+		return
+	marks = Marks.Tracker.new(duel.rival_id, g.progress.marks)
+	_mark_list = Marks.list(g.progress, duel.rival_id)
+
+
+func _marked(g: Game, keys: Array[String]) -> void:
+	if keys.is_empty() or g.dev != null and g.dev.blocks_progress():
+		return
+	var had := Looks.opened_by_marks(g.progress)
+	for k in keys:
+		g.progress.marks[k] = true
+		_untold.append(k)
+	for id in Looks.opened_by_marks(g.progress):
+		if not id in had:
+			Looks.fresh["marks"] = id
+	_marks_kept = false
+	_mark_list = Marks.list(g.progress, duel.rival_id)
+
+
+## One short line in the word column, and only while nothing is on its way to the player: a line can wait, a stone does not.
+func _say_mark(g: Game) -> void:
+	if _untold.is_empty() or g.hud._toast_t > 0.0 or not _calm(g):
+		return
+	g.hud.toast(UiText.MARK_DONE % Marks.find(_untold.pop_front()).name)
+	g.audio.ui("ui_select")
+
+
+func _calm(g: Game) -> bool:
+	return not g.hud.threatened() and (g.opponent.action == null or g.opponent.action.id in ["guard", "evade"])
+
+
+## Written between the rounds, never in one.
+func _keep_marks(g: Game) -> void:
+	if _marks_kept:
+		return
+	_marks_kept = true
+	g.progress.save()
+	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+
+
+# ------------------------------------------------------------------ what was won, worn and tried at once
+
+const TRY_ON_S := 0.9              # into the result, as the medal lands: they stand there in it
+
+## The room where a technique is used: in the Answers once they are open, else a rival who gives time for it.
+const ROOMS := {"heat_draw": "answers@wave", "redirect_current": "answers@bolt"}
+
+
+## The player's fighter in the clothes they wear, or have on for a look.
+func _wear(g: Game) -> void:
+	_trying = ""
+	_put_on(g, Looks.worn(g.progress).id)
+
+
+func _put_on(g: Game, id: String) -> void:
+	if g.player != null and g.fighters.has(g.player.id):
+		Looks.dress(g.fighters[g.player.id], Looks.find(id), g.progress)
+
+
+func _try_on(g: Game) -> void:
+	var gift := Looks.gift(g.progress)
+	if gift.is_empty() or _trying == gift.id or duel.t < TRY_ON_S:
+		return
+	_trying = gift.id
+	_put_on(g, gift.id)
+
+
+## "Wear it" on the card.
+func wear(g: Game) -> void:
+	var gift := Looks.gift(g.progress)
+	if gift.is_empty() or duel == null or duel.phase != "result":
+		return
+	g.progress.look = gift.id
+	g.progress.save()
+	_put_on(g, gift.id)
+	g.audio.ui("ui_select")
+	if g.hud.match_hud._card != null:
+		g.hud.match_hud._card.worn()
+
+
+## "Try it" beside a technique that a trial has just given.
+func try_it(g: Game) -> void:
+	if not g.scen_def.has("challenge"):
+		return
+	var to: String = ROOMS.get(String(g.scen_def.challenge.unlock), "")
+	if to == "" or not Answers.open(g.progress):
+		to = "spar"
+	change(g, func() -> void: g.load_scenario(to))
+
+
+# ------------------------------------------------------------------ the room of answers
+
+## "Practise it" on the card of a lost duel. The room knows the way back.
+func practise(g: Game) -> void:
+	if duel == null or duel.phase != "result" or duel.t < RESULT_LOCK_S or defeat == null:
+		return
+	var to := Defeat.practice(g.progress, defeat.verdict())
+	var from := g._asked_id
+	change(g, func() -> void:
+		g.load_scenario(to)
+		_back = from)
+
+
+func _answers_tick(g: Game, evs: Array[Dictionary]) -> void:
+	var fresh := answers.tick(evs)
+	if not fresh.is_empty():
+		if g.dev == null or not g.dev.blocks_progress():
+			for a in fresh:
+				g.progress.answers[Answers.key(answers.attack, a)] = true
+			g.progress.save()
+			g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+		g.audio.ui("unlock")
+		if answers.done:
+			g.audio.music.stinger("medal", 0.25)
+	if answers.done and answers.next_t <= 0.0:
+		var to := answers.next_id()
+		answers.pick(to if to != "" else answers.attack)
+		g._asked_id = Answers.ID + "@" + answers.attack        # Start over is about this one
 
 
 # ------------------------------------------------------------------ the Gauntlet
@@ -806,15 +1028,19 @@ func _join_gauntlet(g: Game) -> void:
 		gauntlet = null
 		return
 	var at: Dictionary = g.scen_def.gauntlet
-	var kept := Gauntlet.from_dict(g.progress.run)
+	var saved := g.progress.run_of(int(at.day) > 0)
+	var kept := Gauntlet.from_dict(saved)
 	if kept != null and kept.door_id() == g._asked_id:
 		gauntlet = kept
-		FightSpeed._assisted = g.progress.run.get("slowed", false) == true
+		FightSpeed._assisted = saved.get("slowed", false) == true
 	elif gauntlet == null or int(at.fight) == 0 or gauntlet.over or gauntlet.fight != int(at.fight):
-		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed)
+		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed, at.seed, at.day, at.firsts)
 		gauntlet.fight = int(at.fight)
 		if int(at.fight) == 0:
-			_keep_run(g, {})              # a new run gives up the one that was left
+			if not attract and g.autoplay == null:
+				g.progress.runs += 1
+				g.progress.save()
+			_keep_run(g, {})              # a new run gives up the one of its kind that was left
 	gauntlet.enter(g.player, duel)
 
 
@@ -823,6 +1049,7 @@ func _gauntlet_result(g: Game) -> void:
 	duel.medal = gauntlet.grade()
 	if gauntlet.over:
 		_new_best = g.progress.keep_score(Gauntlet.ID, roundi(gauntlet.points))
+		_day_best = gauntlet.day > 0 and g.progress.keep_day(gauntlet.day, roundi(gauntlet.points))
 		if duel.medal > 0:
 			g.progress.finish_item(Gauntlet.ID, duel.medal, gauntlet.time, gauntlet.setting)
 	_keep_run(g, {} if gauntlet.over else gauntlet.to_dict(FightSpeed.assisted()))
@@ -831,7 +1058,7 @@ func _gauntlet_result(g: Game) -> void:
 func _keep_run(g: Game, d: Dictionary) -> void:
 	if attract or g.autoplay != null:
 		return
-	g.progress.keep_run(d)
+	g.progress.keep_run(d, gauntlet.day > 0)
 	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
 
 
@@ -841,8 +1068,13 @@ func _choose_again(g: Game) -> void:
 	duel.round_result = "player"
 	duel._enter("result")
 	g.cam.end_shot(0.0)
-	g.cam.play_win(g.player.pos, g.opponent.pos, _light(g), false)
+	g.cam.play_win(g.player.pos, g.opponent.pos, _light(g), false, (g.fighters[g.player.id] as FighterView).face_frame)
 	_celebrate(g, g.player, g.opponent)
+
+
+func _stage_win(g: Game, win: ActorState, lost: ActorState) -> void:
+	g.cam.play_win(win.pos, lost.pos, _light(g), not _exchange().is_empty(), (g.fighters[win.id] as FighterView).face_frame)
+	_celebrate(g, win, lost)
 
 
 ## The choice between two fights: takes the boon and goes on.
@@ -939,6 +1171,9 @@ func stones_due() -> bool:
 
 ## A tap on the folded line: the card once more.
 func show_card() -> void:
+	if answers != null:
+		_menu_next = true              # the other attacks are on its first page
+		return
 	if lesson != null and not lesson.done() and not explaining():
 		_explain()
 

@@ -4,8 +4,16 @@ extends RefCounted
 ## render/collision geometry (presentation) and answers simulation queries
 ## (ground height, wall pushes, line of sight), so tests need no physics engine.
 
+const STUMP := 0.5              # m: what is left of cover that broke
+
 var half_size := 16.0
-var solids: Array[Dictionary] = []   # {min: Vector3, max: Vector3, kind: String, surface: String, name: String}
+## {min: Vector3, max: Vector3, kind: String, surface: String, name: String, wear: 0..1, stage: 0 whole | 1 cracked | 2 stump}.
+## min and max are what the court was built with and never change; how high it stands now is top(i).
+var solids: Array[Dictionary] = []
+## The ice that lies here now (IceFloor), oldest first: {id, pos: Vector3 (its top, the level of the water), r: m, on_pool: bool, body: id of
+## the frozen puddle or -1, born, ends: ticks, hurt: 0..1 (gone at 1), crack: the share of hurt that is cracks (the rest is melted), by: actor id}.
+var sheets: Array[Dictionary] = []
+var sheet_id := 0
 var pool_min := Vector2(7.0, -5.0)   # x, z
 var pool_max := Vector2(13.0, 3.0)
 var pool_floor := -0.3
@@ -170,9 +178,21 @@ func _add_mirrored(mn: Vector3, mx: Vector3, sz: float, kind: String, nm: String
 
 
 func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String) -> void:
-	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm})
+	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm, "wear": 0.0, "stage": 0})
 	_mn.append(mn)
 	_mx.append(mx)
+
+
+## The height of solid `i` as it stands now.
+func top(i: int) -> float:
+	return _mx[i].y
+
+
+## Every query (ground, line of sight, what pushes) goes by the new height from here on.
+func set_stage(i: int, stage: int) -> void:
+	var s := solids[i]
+	s.stage = stage
+	_mx[i].y = minf(s.max.y, s.min.y + STUMP) if stage == 2 else s.max.y
 
 
 func add_fire(mouths: Array[Vector3]) -> void:
@@ -186,6 +206,14 @@ func in_pool(x: float, z: float) -> bool:
 		if x >= r.position.x and x <= r.end.x and z >= r.position.y and z <= r.end.y:
 			return false
 	return true
+
+
+## Ice over the pool here (asked for points in_pool): the ground is the level of the water then.
+func iced(x: float, z: float) -> bool:
+	for s in sheets:
+		if s.on_pool and (x - s.pos.x) * (x - s.pos.x) + (z - s.pos.z) * (z - s.pos.z) <= s.r * s.r:
+			return true
+	return false
 
 
 ## Nearest point of the water surface to p: where a draw from the pool starts.
@@ -230,7 +258,7 @@ func on_metal(x: float, z: float) -> bool:
 
 func base_floor(x: float, z: float) -> float:
 	if in_pool(x, z):
-		return pool_floor
+		return pool_level if not sheets.is_empty() and iced(x, z) else pool_floor
 	if on_metal(x, z):
 		return metal_top
 	return 0.0
@@ -253,7 +281,7 @@ func ground_height(x: float, z: float, from_y: float = INF, step: float = Sim.ST
 
 func surface_at(x: float, z: float, y: float) -> String:
 	if in_pool(x, z) and y < pool_level + 0.15:
-		return "water"
+		return "ice" if y > pool_level - 0.05 and not sheets.is_empty() and iced(x, z) else "water"
 	if on_metal(x, z) and absf(y - metal_top) < 0.15:
 		return "metal"
 	return "stone"

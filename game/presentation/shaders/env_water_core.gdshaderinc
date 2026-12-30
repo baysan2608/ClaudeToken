@@ -66,6 +66,24 @@ void fragment() {
 #endif
 	vec2 slope = (n0 * 1.7 + n1 * 1.2 + n2 * 0.7) * ripple * wobble;
 	float churn = 0.0;
+
+	// the nearest stone, which way it lies, and how much nearer than the next: rings come back from it
+	vec4 dm = vec4(p - pool_rect.xy, pool_rect.zw - p);
+	float rim = min(min(dm.x, dm.z), min(dm.y, dm.w));
+	vec2 to_rim = rim == dm.x ? vec2(-1.0, 0.0) : (rim == dm.z ? vec2(1.0, 0.0) : (rim == dm.y ? vec2(0.0, -1.0) : vec2(0.0, 1.0)));
+	float next_rim = rim == dm.x || rim == dm.z ? min(dm.y, dm.w) : min(dm.x, dm.z);
+	for (int i = 0; i < dry_count; i++) {
+		vec4 q4 = vec4(dry[i].xy - p, p - dry[i].zw);
+		vec2 q = max(q4.xy, q4.zw);
+		float d = max(q.x, q.y);
+		if (d < rim) {
+			next_rim = rim;
+			rim = d;
+			to_rim = q.x > q.y ? vec2(q4.x > q4.z ? 1.0 : -1.0, 0.0) : vec2(0.0, q4.y > q4.w ? 1.0 : -1.0);
+		} else {
+			next_rim = min(next_rim, d);
+		}
+	}
 #if ENV_TIER >= 1
 	vec2 i0 = p - inlets.xy;
 	vec2 i1 = p - inlets.zw;
@@ -79,25 +97,16 @@ void fragment() {
 			vec2 o = p - push_ring[i].xy;
 			float r = length(o);
 			float age = push_clock - push_ring[i].w;
-			if (push_ring[i].z < 0.0) {      // somebody wades (WorldForce.wade_on): every place he came through sends out its wave, and together they are a wake
-				float told = -push_ring[i].z - 1.0;
-				float yaw = floor(told) * TAU / 128.0;
-				float whole = max(fract(told) * 6.0, 0.02);
-				vec2 way = vec2(cos(yaw), sin(yaw));
-				float at = clamp(dot(o, way), 0.0, whole);
-				float since = age - min(age, 0.9) * at / whole;      // since he was there
-				vec2 off = o - way * at;
-				float d = length(off);
-				float w = d - 0.14 - 0.62 * since;                    // 0 on the arm of the wake
-				float left = power * exp(-1.5 * since);
-				slope += off / max(d, 0.05) * (sin(w * 19.0) * exp(-w * w * 14.0) * left * 0.85);
-				churn = max(churn, left * 1.5 * exp(-w * w * mix(420.0, 130.0, exp(-3.0 * since))) * smoothstep(0.0, 0.08, d));
-				churn = max(churn, left * 1.1 * exp(-d * d * 26.0 - 3.5 * since));      // where the legs broke it
-				continue;
-			}
 			float q = r - 1.25 * age;
 			float amp = power * exp(-0.85 * age) / (0.7 + 0.45 * r);
 			slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * amp * 0.42);
+			float over = dot(p + to_rim * rim - push_ring[i].xy, to_rim);       // how far the rim is from the place
+			if (power > 0.4 && over > 0.0 && age > over * 0.8) {                  // as if a second one ran in from behind the stone
+				o = p - push_ring[i].xy - to_rim * (2.0 * over);
+				r = length(o);
+				q = r - 1.25 * age;
+				slope += o / max(r, 0.05) * (sin(q * 21.0) * exp(-q * q * 9.0) * power * exp(-0.60 * age) / (0.7 + 0.45 * r) * 0.36 * smoothstep(0.0, 0.5, next_rim - rim));
+			}
 			churn = max(churn, power * exp(-r * r * 5.0 / (0.25 + power) - 2.6 * age));
 		}
 	}
@@ -169,13 +178,6 @@ void fragment() {
 	}
 #endif
 
-	// distance to the nearest stone
-	vec2 dm = min(p - pool_rect.xy, pool_rect.zw - p);
-	float rim = min(dm.x, dm.y);
-	for (int i = 0; i < dry_count; i++) {
-		vec2 q = max(dry[i].xy - p, p - dry[i].zw);
-		rim = min(rim, max(q.x, q.y));
-	}
 	float foam = clamp(churn * smoothstep(-0.08, 0.20, n2.y + n1.x * 0.7) * smoothstep(0.10, 0.36, r1.b + r2.b * 0.8 + churn * 0.25) * 1.05, 0.0, 1.0);
 	float line = 1.0 - smoothstep(0.010, 0.030 + 0.03 * n1.x + fwidth(rim), rim);      // wet stone, scum and shade where the surface ends
 

@@ -21,6 +21,7 @@ var _stage: int = 0
 var _pieces: bool = false                  # drawn from the pieces: it has been struck
 var _where := PackedVector4Array()
 var _turn := PackedVector4Array()
+var _shade := VfxFields.Shade.new()       # the light in its shadows
 
 
 func _init() -> void:
@@ -56,6 +57,9 @@ func set_rise(t01: float) -> void:
 	if is_equal_approx(prev, _rise):
 		return
 	_mat.set_shader_parameter("u_rise", _rise)
+	if prev <= 0.001 and is_inside_tree():
+		_shade = VfxFields.Shade.new()
+		fields().place_light(_mat, global_position, _shade)
 	if _pieces:
 		_open_cracks()
 	if dust and _rise > prev:

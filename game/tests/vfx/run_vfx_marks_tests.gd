@@ -269,13 +269,18 @@ func _slams(arena: String) -> void:
 
 ## What an evade lets past: a stretch of torn air that is nothing at both ends, goes round the head and is gone at once, and what the attack was made of.
 func _goes_past() -> void:
-	for c: Array in [["fire", "sparks"], ["water", "drops"], ["stone", "chips"], ["air", "steam"]]:
+	for c: Array in [["fire", "sparks"], ["water", "drops"], ["stone", "chips"], ["air", "dust"]]:
 		_stage("lab")
 		var a := _w.add_actor("A", Vector3(0, 0, 2), 0, {}, 0)
 		var b := _w.add_actor("B", Vector3(0, 0, -3), 1, {}, 0)
 		_spy.forget()
 		_fx.handle([{"type": "evaded", "actor": a.id, "attacker": b.id, "attack": 1, "kind": c[0]}] as Array[Dictionary])
 		var passing := _fx._transient.filter(func(t: Dictionary) -> bool: return t.get("kind", "") == "pass")
+		if c[0] == "air":               # wind itself is never drawn, only what it has taken up
+			_check(passing.is_empty(), "air: no streak of its own")
+			_check(_spy.dust() >= 5 and _spy.chips.size() >= 2, "air: dust (%d) and leaves (%d) go past" % [_spy.dust(), _spy.chips.size()])
+			_until("", int(FxDirector.NEAR_S * 60.0) + 2)
+			continue
 		if passing.size() != 1:
 			_check(false, "%s: one thing goes past (%d)" % [c[0], passing.size()])
 			continue
@@ -289,7 +294,7 @@ func _goes_past() -> void:
 			out = maxf(out, absf(off.x))
 			_check(off.length() > 0.3, "%s: it misses the head (%.2f m)" % [c[0], off.length()])
 		_check(out > 0.4 and absf(n._pos[0].x - head.x) < out - 0.15, "%s: and bends round it" % c[0])
-		var with := {"sparks": _spy.sparks, "drops": _spy.drops, "chips": _spy.chips.size(), "steam": _spy.puffs.size()}
+		var with := {"sparks": _spy.sparks, "drops": _spy.drops, "chips": _spy.chips.size()}
 		_check(int(with[c[1]]) >= 5, "%s: brings %s along (%s)" % [c[0], c[1], with])
 		_check(_spy.dust() == 0 or c[0] == "stone", "%s: no dust" % c[0])
 		_until("", int(FxDirector.NEAR_S * 60.0) + 2)

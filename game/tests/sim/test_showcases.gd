@@ -1,9 +1,11 @@
 extends TestCase
-## The three rule showcases still show their rule: played headless in the real game (`--autoplay=show_...`), read from their trace.
+## The rule showcases still show their rule: played headless in the real game (`--autoplay=show_...`), read from their trace.
 
 const WANT := {
 	"ram:16": [["\"shove\"", 4], ["\"hit\"", 2], ["\"wall_crumble\"", 5]],
 	"ride:20": [["\"ride\"", 4], ["\"element\": 0", 2], ["\"element\": 1", 2], ["\"element\": 2", 2], ["\"element\": 3", 2]],
+	"ice:18": [["\"freeze\"", 7], ["\"feet_frozen\"", 1], ["\"weight\"", 1], ["\"fire\"", 1]],
+	"wade:15": [["\"land\"", 1], ["\"stagger\"", 1]],
 	"hearth:19": [["\"hearth_draw\"", 8], ["\"hearth_out\"", 2], ["\"hearth_lit\"", 1]],
 }
 

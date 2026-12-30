@@ -31,8 +31,8 @@ func on_acquire() -> void:
 	WaterBody.light_of_court(_mat)
 
 
-## `delay`: s until the water arrives. `mist`: whether some of it hangs in the air.
-func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0, floor_y: float = INF, wet: bool = true, delay: float = 0.0, mist: bool = true) -> void:
+## `delay`: s until the water arrives.
+func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0, floor_y: float = INF, wet: bool = true, delay: float = 0.0) -> void:
 	strength = clampf(strength, 0.1, 2.0)
 	var n: Vector3 = normal.normalized() if normal.length_squared() > 1e-6 else Vector3.UP
 	var fy: float = pos.y if floor_y == INF else floor_y
@@ -40,10 +40,21 @@ func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0, flo
 	# up to half a metre high, as a bucket that falls from the hands does it, and not up to the hip
 	_start(pos, n, Vector3(1.0 + 1.5 * strength, 1.5 + 1.7 * strength, 0.5), Vector3.ZERO, LIFE * (0.9 + 0.6 * strength), delay)
 	f.droplet_burst(pos + n * 0.05, n, 10.0 + 20.0 * strength, 2.0 + 1.6 * strength, fy, 0.75, 0.020)
-	for i in f.amount(1.0 + 2.0 * strength) if mist else 0:
+	for i in f.amount(1.0 + 2.0 * strength) if wet else 0:           # (struck water gives drops, no smoke)
 		f.puff(VfxFields.STEAM, pos + n * 0.12, n * 0.9 + f.in_disc(n) * 0.7, 0.10, 0.30 + 0.25 * strength, 0.6, Color(0.88, 0.93, 0.96), 0.16, 2.4, 0.0, fy)
 	if wet and strength > 0.3:
 		f.mark("wet", Vector3(pos.x, fy, pos.z), 0.30 + 0.55 * strength, 14.0, Vector3.UP, Color.WHITE, 1.0, 0.0, 0.45)
+
+
+## Something heavy went in at `pos`: a crown of thick water with hardly any mist, up to a man's chest at strength 1.5.
+## `foot`: m from the middle of it to its outside.
+func crown(pos: Vector3, strength: float, foot: float, delay: float = 0.0) -> void:
+	strength = clampf(strength, 0.2, 1.7)
+	var f := fields()
+	_start(pos, Vector3.UP, Vector3(0.7 + 0.8 * strength, 2.4 + 1.7 * strength, 0.0), Vector3.ZERO, 0.42 + 0.26 * strength, delay)
+	_mat.set_shader_parameter("stout", 1.0)
+	_mat.set_shader_parameter("foot", foot)
+	_mat.set_shader_parameter("fingers", float(f.rng.randi_range(5, 7)))
 
 
 func burst(pos: Vector3, dir: Vector3, strength: float, floor_y: float) -> void:
@@ -77,6 +88,8 @@ func _start(pos: Vector3, n: Vector3, speed: Vector3, way: Vector3, dur: float, 
 	_mat.set_shader_parameter("fingers", float(f.rng.randi_range(3, 5)))
 	_mat.set_shader_parameter("life", dur)
 	_mat.set_shader_parameter("full", 0.0)
+	_mat.set_shader_parameter("stout", 0.0)
+	_mat.set_shader_parameter("foot", 0.05)
 	_mat.set_shader_parameter("t", 0.0)
 	_dur = dur
 	_age = -delay

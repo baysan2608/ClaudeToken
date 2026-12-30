@@ -229,6 +229,8 @@ func _begin(what: String, shape_name: String, at: Vector3, size: Vector3) -> Ran
 		_mat.set_shader_parameter("u_scale", size)
 		_mat.set_shader_parameter("u_open", 0.0)
 		_mat.set_shader_parameter("u_rubble", 0.0)
+		if pool != null and is_instance_valid(pool):
+			pool.fields.place_light(_mat, Vector3(at.x, 0.0, at.z), VfxFields.Shade.new())
 		_mat.set_shader_parameter("u_centre", centres(p))
 		_mat.set_shader_parameter("crack_tex", VfxTextures.tex("wall_cracks") if what == "wall" else null)
 		for i in _n:

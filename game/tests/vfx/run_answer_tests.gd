@@ -58,7 +58,6 @@ func _initialize() -> void:
 	_loud()
 	_every_event()
 	_lands()
-	_wades()
 	_stage("lab", Vector3(0, 0, 8), Vector3(0, 0, 3), Sim.Element.EARTH)
 	_down()
 	print("answer: %d passed, %d failed" % [_passed, _fails])
@@ -135,9 +134,6 @@ func _lanes() -> void:
 	_check(WorldForce.water.count() == 0, "gusts and blows take no place of the pool's")
 	_check(WorldForce.air.count() <= WorldForce.SLOTS and WorldForce.ground.count() == WorldForce.SHAKES, "each lane has its own number of places: %d, %d" % [WorldForce.air.count(), WorldForce.ground.count()])
 	WorldForce.still()
-	for i in 10:
-		WorldForce.wade(Vector3(8, 0, i * 0.3), 0.2)
-	_check(WorldForce.water.count() <= WorldForce.SLOTS - 2, "wading leaves two places free: %d" % WorldForce.water.count())
 	WorldForce.push(Vector3(9, 0, 0), 0.0, 1.0, 9.0)
 	_check(WorldForce.water.power.has(1.0) and WorldForce.water._next_power == 0.0, "what strikes the pool is there at once")
 	_check(WorldForce.air.count() == 0 and WorldForce.ground.count() == 0, "and nobody else's place is taken")
@@ -426,31 +422,6 @@ func _lands() -> void:
 			most[1] += int(WorldForce.ground.count() > 0))
 		_check(most[0] == int(kg > 45.0), "%d kg let go of from 1.8 m: the floor feels it %d times" % [kg, most[0]])
 		_check(_fx.court._falls.is_empty(), "%d kg: and that is that" % kg)
-
-
-## Through the pool of the lab: legs draw a wake without a gap, on dry stone they do not.
-func _wades() -> void:
-	for x: float in [10.0, 3.0]:
-		_stage("lab", Vector3(x, 0, 2.4), Vector3(0, 0, -9), Sim.Element.AIR)
-		h.it(a).move = Vector3(0, 0, -1)
-		var most := [0]
-		var gaps := [0]
-		var off := [0.0]
-		_run(60, func() -> void:
-			most[0] = maxi(most[0], WorldForce.water.count())
-			var st: Dictionary = _fx.court._wade.get(a.id, {})
-			if st.is_empty():
-				return
-			var i := int(st.col)
-			if i < 0 or WorldForce.water.power[i] <= 0.0:
-				gaps[0] += 1
-				return
-			var q := WorldForce.water.at[i]      # what the shader reads out of it: where he is now
-			var told := -q.z - 1.0
-			var to := Vector2(q.x, q.y) + Vector2.from_angle(floorf(told) / 128.0 * TAU) * (told - floorf(told)) * WorldForce.STRIDE
-			off[0] = maxf(off[0], to.distance_to(Vector2(a.pos.x, a.pos.z))))
-		_check((most[0] > 0) == (x > 7.0) and most[0] <= 2, "at x %d: %d wakes" % [x, most[0]])
-		_check(gaps[0] == 0 and off[0] < 0.25, "at x %d: his wake is always there and ends at his legs (%d gaps, %.2f m)" % [x, gaps[0], off[0]])
 
 
 # ---------------------------------------------------------------- all of them

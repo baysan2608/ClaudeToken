@@ -12,7 +12,7 @@ extends Node
 ## Caps (per type, built-ins) -- when the cap is reached get_fx() recycles the OLDEST active
 ## instance (reset + reuse) if `recycle_oldest` is true, otherwise returns null:
 ##   stone 24, earth_wall 6, debris 5, lava_wave 4, water_body 4, water_shield 2, ice 6,
-##   fire_burst 4, fire_charge 2, lightning_arc 4, charge_aim 2, air_push 3, glide_trail 2, heat_draw 2,
+##   fire_burst 4, fire_charge 2, lightning_arc 4, charge_aim 2, air_push 3, glide_trail 2, ride 6, heat_draw 2,
 ##   dust_puff 8, steam 6, splash 4, ember 4, impact 6, scorch_decal 8
 ## Particles and ground marks do not live in these nodes but in `fields` (VfxFields), shared by all of them.
 ## Pooled nodes stay children of the pool node (their own transform is global, so the pool can
@@ -71,11 +71,14 @@ func _init() -> void:
 	register("ember", func() -> Node: return EmberFX.new(), 4)
 	register("air_push", func() -> Node: return AirPushFX.new(), 3)
 	register("glide_trail", func() -> Node: return GlideTrailFX.new(), 2)
+	register("ride", func() -> Node: return RideFX.new(), 6)
 	register("earth_wall", func() -> Node: return EarthWallView.new(), 6)
 	register("debris", func() -> Node: return WallDebris.new(), 5)
 	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
 	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
 	register("ice", func() -> Node: return IceView.new(), 6)
+	register("ice_floor", func() -> Node: return IceFloorFX.new(), 1)
+	register("wade", func() -> Node: return WadeFX.new(), 1)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
 	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)
@@ -87,6 +90,11 @@ func _init() -> void:
 ## Register (or replace) a type. `factory` returns a fresh Node.
 func register(key: Variant, factory: Callable, cap: int) -> void:
 	_types[key] = {"factory": factory, "cap": cap, "free": [], "active": []}
+
+
+## The instances of `key` that are out, the oldest first.
+func playing(key: Variant) -> Array:
+	return _types[key].active if _types.has(key) else []
 
 
 ## Drop every running particle and mark (scenario reload).
@@ -389,6 +397,11 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"water_body":
 			node.pose(PackedVector3Array([at, at + Vector3(tiny, 0, 0), at + Vector3(tiny, tiny, 0)]), 0.05, tiny)
 			node.show_at(1.0)
+			node._fan_mi.visible = true
+			node._fan_mat.set_shader_parameter("at", at)
+			node._fan_mat.set_shader_parameter("room", Vector3.ONE * tiny)
+			node._fan_mat.set_shader_parameter("run", 1.0)
+			node._fan_mi.custom_aabb = AABB(at - Vector3.ONE * tiny, Vector3.ONE * tiny * 2.0)
 		"water_shield":
 			node.setup(tiny)
 			node.position = at
@@ -415,6 +428,10 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 			node.push(at)
 			node.push(at + Vector3(tiny, 0, 0))
 			node.advance(0.0)                     # the ribbon is built as it moves, and nothing moves while warming up
+		"ride":
+			node.warm(at)
+		"ice_floor", "wade":
+			node.warm(at)
 		"dust_puff", "splash", "ember":
 			node.play(at, Vector3.UP, 0.1)
 		"steam":
