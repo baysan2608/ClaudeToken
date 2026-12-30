@@ -45,6 +45,14 @@ func _init() -> void:
 			if trace:
 				for q: String in r.which:
 					print("    ", q)
+		print("a wall sent, a wall sent at the player, a slab ridden: went  shortest boom  ticks with the lens in the stone  with the stone before the player's head  inside stone")
+		for id: String in ArenaMap.ids():
+			for kind: String in ["send", "sent at", "ride"]:
+				var r := moved_stone(id, kind)
+				print("%-9s %-8s %d of %d %8.2f m %8d %8d %8d" % [id, kind, r.done, r.n, r.nearest, r.inside, r.hides, r.stuck])
+				if trace:
+					for q: String in r.which:
+						print("    ", q)
 		quit()
 		return
 	print("rival     foe in frame  player in frame  hidden  pulled in  min dist  max turn  max jerk  clipped  tall@8 m  tall@12 m  covered  worst  behind you  >half  feet hidden  max gone  worst round: foe, player  | lying")
@@ -188,6 +196,71 @@ static func _swing(out: Dictionary, a: ArenaMap, who: ActorState, at: Vector3, f
 	out.n += 1
 	out.nearest = minf(out.nearest, least)
 	out.which.append("p %s away %+.1f: %.2f m, gone %s" % [at.snapped(Vector3.ONE * 0.1), away, least, rig.side_gone])
+	rig.free()
+
+
+## Stone that moves with or away from the player: 0.6, 1.4 and 3 m before each wall of the court they send the wall they had raised ("send"), have one
+## sent at them ("sent at"), or ride a slab along the wall and away from it ("ride"). `inside`: ticks with the lens in the moving stone, `hides`:
+## ticks with it between the lens and the player's head, `nearest`: the shortest boom, `done`: how many of the `n` really went.
+static func moved_stone(map: String, kind: String) -> Dictionary:
+	var out := {"n": 0, "done": 0, "inside": 0, "hides": 0, "nearest": INF, "stuck": 0, "which": []}
+	for i in 4:
+		var d := CameraRig.OUTWARD[i]
+		for off: float in [0.6, 1.4, 3.0]:
+			for turn: float in ([0.0, 1.2, -1.2] if kind == "ride" else [0.0]):
+				var w := CombatWorld.new(3)
+				Scenarios.set_arena(w, map)
+				var at := _stand(w.arena, d * (w.arena.half_size - off))
+				var p := w.add_actor("P", at, 0, {}, Sim.Element.EARTH)
+				var o := w.add_actor("O", _stand(w.arena, at - d * 6.0), 1, {}, Sim.Element.EARTH)
+				_moved(out, w, p, o, d, turn, kind)
+	return out
+
+
+static func _moved(out: Dictionary, w: CombatWorld, p: ActorState, o: ActorState, d: Vector3, turn: float, kind: String) -> void:
+	var rig := CameraRig.new()
+	rig.arena = w.arena
+	rig.watched = p
+	rig.snap_to(p.pos, o.pos)
+	var by := o if kind == "sent at" else p
+	var went := false
+	for t in 200:
+		var it := ActorIntent.new()
+		if kind == "ride":
+			it.move = (-d).rotated(Vector3.UP, turn) if t >= 40 else Vector3.ZERO
+			it.evade_pressed = t == 40
+			it.evade_held = t >= 40
+		else:
+			it.guard_pressed = t == 40
+			it.guard_held = t >= 40 and t < 60
+			it.attack_pressed = t == 60
+			it.attack_held = t == 60
+			it.attack_released = t == 61
+		w.step({by.id: it})
+		for e: Dictionary in w.take_events():
+			went = went or String(e.type) == ("ride" if kind == "ride" else "shove")
+		rig.update_rig(Sim.DT, p.pos, o.pos, null)
+		if t < 40:
+			continue
+		var eye := rig.view.origin
+		out.nearest = minf(out.nearest, rig._cur_dist)
+		out.stuck += int(stuck(rig, eye))
+		var head := p.pos + Vector3(0, 1.55, 0)
+		var hides := w.wall_hit(eye, head) >= 0.0
+		var inside := false
+		for b in w.bodies:
+			if b.alive and b.form == Sim.Form.WALL:
+				inside = inside or w.point_in_wall(eye, b, 0.1)
+			elif b.alive and b.is_stone():
+				inside = inside or eye.distance_to(b.pos) < b.radius + 0.1
+				var near := Geometry3D.get_closest_point_to_segment(b.pos, eye, head)
+				hides = hides or near.distance_to(b.pos) < b.radius
+		out.inside += int(inside)
+		out.hides += int(hides)
+		if inside or hides:
+			out.which.append("%s at %s turn %.1f tick %d: inside %s hides %s, boom %.2f" % [kind, p.pos.snapped(Vector3.ONE * 0.1), turn, t, inside, hides, rig._cur_dist])
+	out.n += 1
+	out.done += int(went)
 	rig.free()
 
 

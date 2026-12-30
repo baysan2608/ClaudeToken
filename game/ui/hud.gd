@@ -169,6 +169,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Built while the game loads; both used to fall on the first guard, blow or warning of a fight (4 to 5 ms each).
+	vignette()
+	if _arrow_tries.is_empty():
+		_list_arrow_tries()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -1145,8 +1149,6 @@ func arrow_spot(v: Vector2, half: float) -> Vector2:
 	var body := fighter_rect()
 	if body.has_area():
 		taken.append(body)
-	if _arrow_tries.is_empty():
-		_list_arrow_tries()
 	for q in _arrow_tries:
 		var at := mid + v.rotated(q.x) * reach * q.y
 		if is_clear(arrow_rect(at, v, half), taken):

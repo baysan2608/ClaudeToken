@@ -474,7 +474,7 @@ func _apply() -> void:
 		# by day a warm breath on the paving; at night the stone is a lamp of its own and lays a pool of light around itself
 		var energy := minf(6.5 * pow(glow, 1.4), 4.5) if ArenaView.current_light == "night" else glow * glow * 1.7
 		var reach := (1.4 + _radius * 7.0) * (1.6 if ArenaView.current_light == "night" else 1.0)
-		_light.drive(energy * clampf(_radius / 0.3, 0.6, 1.8), reach, Color(1.0, 0.50 + 0.10 * glow, 0.13 + 0.05 * glow))
+		_light.drive(energy * clampf(_radius / 0.3, 0.6, 1.8), reach, Color(1.0, 0.66 + 0.08 * glow, 0.16))      # see LavaWaveView.LIGHT_COLOR
 	else:
 		_mesh_inst.layers = 1
 		_light.off()

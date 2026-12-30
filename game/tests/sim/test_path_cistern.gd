@@ -254,53 +254,92 @@ func test_rivals_leave_the_water_when_lightning_is_coming() -> void:
 
 # ------------------------------------------------------------------ camera
 
-func test_camera_keeps_both_fighters_and_never_enters_a_wall() -> void:
+## Share of the time on the floor after Vane's throws in which head, hips or feet are out of the picture, and the longest fall out of it (s). With
+## the loaded wind it was 6.3 % and 0.42 s; since the walls round the court give way to the lens it is 0.3 % and 0.17 s over 192 rounds, the same in
+## either half of them, so 96 (48 idle, 48 fighting) tell enough (docs/TUNING_LOG.md, EK15).
+const VANE_FALLS := 0.03
+const VANE_GONE := 0.3
+const VANE_ROUNDS := 48
+const CAMERA_ROUNDS := 12
+
+
+func test_camera_keeps_mason_and_player() -> void:
+	_camera_keeps("mason")
+
+
+func test_camera_keeps_tide_and_player() -> void:
+	_camera_keeps("tide")
+
+
+func test_camera_keeps_ember_and_player() -> void:
+	_camera_keeps("ember")
+
+
+func test_camera_keeps_vane_and_player() -> void:
+	_camera_keeps("vane")
+
+
+func test_camera_keeps_warden_and_player() -> void:
+	_camera_keeps("warden")
+
+
+## Both fighters are in the picture and the lens never enters a wall. How long one fighter hugs a wall or stands in line with the lens is chance:
+## shares are the mean of CAMERA_ROUNDS, always.
+func _camera_keeps(id: String) -> void:
 	var lab: GDScript = load("res://match/camera_lab.gd")
-	for id: String in Rivals.ORDER:
-		# How long one fighter hugs a wall or stands in line with the lens is chance: shares are the mean of four rounds.
-		var mean := {}
-		for s in 4:
-			var r: Dictionary = lab.measure(id, 1, s + 1, 25.0)
-			for k: String in ["foe", "player", "feet", "behind", "covered"]:
-				mean[k] = float(mean.get(k, 0.0)) + float(r[k]) / 4.0
-			# No single round may be a bad one (docs/TUNING_LOG.md, P1): the player never slips out of their own picture.
-			check(r.foe > 0.97, "%s, round %d: rival in frame (%.1f%%)" % [id, s + 1, r.foe * 100.0])
-			check(r.player >= 0.97, "%s, round %d: player in frame (%.1f%%)" % [id, s + 1, r.player * 100.0])
-			check(r.max_gone <= 0.3, "%s, round %d: and never out of it for long (%.2f s)" % [id, s + 1, r.max_gone])
-			check(r.clipped == 0, "%s, round %d: never inside something solid (%d frames)" % [id, s + 1, r.clipped])
-			check(r.max_turn < 3.2, "%s, round %d: calm turning (%.1f rad/s)" % [id, s + 1, r.max_turn])
-			check(r.max_jerk < 0.6, "%s, round %d: no jolts (%.2f)" % [id, s + 1, r.max_jerk])
-			check(r.tall_8 == 0.0 or r.tall_8 >= 0.17, "%s, round %d: the rival reads at 8 m (%.0f%% of the frame)" % [id, s + 1, r.tall_8 * 100.0])
-			check(r.tall_12 == 0.0 or r.tall_12 >= 0.14, "%s, round %d: and at 12 m (%.0f%%)" % [id, s + 1, r.tall_12 * 100.0])
-		note("%s: %s" % [id, mean])
-		check(mean.foe >= 0.99, "%s: rival in frame (%.1f%%)" % [id, mean.foe * 100.0])
-		check(mean.player >= 0.99, "%s: player in frame (%.1f%%)" % [id, mean.player * 100.0])
-		check(mean.feet < 0.1, "%s: the player's feet are in sight (hidden %.0f%%)" % [id, mean.feet * 100.0])
-		check(mean.behind < 0.1, "%s: not hidden behind the player's back (over a quarter covered in %.0f%% of the time)" % [id, mean.behind * 100.0])
-		check(mean.covered < 0.08, "%s: pillars stay out of the picture (over 12%% covered in %.0f%% of looks)" % [id, mean.covered * 100.0])
+	var mean := {}
+	for s in CAMERA_ROUNDS:
+		var r: Dictionary = lab.measure(id, 1, s + 1, 25.0)
+		for k: String in ["foe", "player", "feet", "behind", "covered"]:
+			mean[k] = float(mean.get(k, 0.0)) + float(r[k]) / CAMERA_ROUNDS
+		# No single round may be a bad one (docs/TUNING_LOG.md, P1): the player never slips out of their own picture.
+		check(r.foe > 0.97, "%s, round %d: rival in frame (%.1f%%)" % [id, s + 1, r.foe * 100.0])
+		check(r.player >= 0.97, "%s, round %d: player in frame (%.1f%%)" % [id, s + 1, r.player * 100.0])
+		check(r.max_gone <= 0.3, "%s, round %d: and never out of it for long (%.2f s)" % [id, s + 1, r.max_gone])
+		check(r.clipped == 0, "%s, round %d: never inside something solid (%d frames)" % [id, s + 1, r.clipped])
+		check(r.max_turn < 3.2, "%s, round %d: calm turning (%.1f rad/s)" % [id, s + 1, r.max_turn])
+		check(r.max_jerk < 0.6, "%s, round %d: no jolts (%.2f)" % [id, s + 1, r.max_jerk])
+		check(r.tall_8 == 0.0 or r.tall_8 >= 0.17, "%s, round %d: the rival reads at 8 m (%.0f%% of the frame)" % [id, s + 1, r.tall_8 * 100.0])
+		check(r.tall_12 == 0.0 or r.tall_12 >= 0.14, "%s, round %d: and at 12 m (%.0f%%)" % [id, s + 1, r.tall_12 * 100.0])
+	note("%s: %s" % [id, mean])
+	check(mean.foe >= 0.99, "%s: rival in frame (%.1f%%)" % [id, mean.foe * 100.0])
+	check(mean.player >= 0.99, "%s: player in frame (%.1f%%)" % [id, mean.player * 100.0])
+	check(mean.feet < 0.1, "%s: the player's feet are in sight (hidden %.0f%%)" % [id, mean.feet * 100.0])
+	check(mean.behind < 0.1, "%s: not hidden behind the player's back (over a quarter covered in %.0f%% of the time)" % [id, mean.behind * 100.0])
+	check(mean.covered < 0.08, "%s: pillars stay out of the picture (over 12%% covered in %.0f%% of looks)" % [id, mean.covered * 100.0])
 
 
 ## Thrown on their back the player lies towards the lens: head, hips and feet stay in the picture. A player who only stands there meets
 ## that often, in the open, against walls and in corners; Vane's gusts throw the fighting one against walls as well.
 func test_camera_follows_the_player_to_the_floor() -> void:
-	var lab: GDScript = load("res://match/camera_lab.gd")
 	var all := 0.0
-	for id: String in Rivals.ORDER:
-		var down := 0.0
-		var out := 0.0
-		for s in 6:
-			for idle: bool in [true, false] if id == "vane" else [true]:
-				var r: Dictionary = lab.measure(id, 2, s + 1, 25.0, false, idle)
-				down += r.down_n
-				out += r.down_out
-				check(r.max_down_gone <= 0.3, "%s, round %d: the fallen player is never out of the picture for long (%.2f s)" % [id, s + 1, r.max_down_gone])
-				check(r.player >= 0.97, "%s, round %d: player in frame (%.1f%%)" % [id, s + 1, r.player * 100.0])
-				check(r.clipped == 0, "%s, round %d: never inside something solid (%d frames)" % [id, s + 1, r.clipped])
-				check(r.max_turn < 3.2, "%s, round %d: calm turning (%.1f rad/s)" % [id, s + 1, r.max_turn])
-		note("%s: down for %.1f s, out of the picture for %.2f s" % [id, down / 60.0, out / 60.0])
-		check(out <= 0.03 * down, "%s: fallen player whole in the picture (%.1f%%)" % [id, 100.0 - 100.0 * out / maxf(down, 1.0)])
-		all += down
-	check(all > 300.0, "there were knockdowns to look at (%.0f s)" % (all / 60.0))
+	for id: String in ["mason", "tide", "ember", "warden"]:
+		all += _camera_on_the_floor(id, 6, [true], 0.03, 0.3)
+	check(all > 150.0, "there were knockdowns to look at (%.0f s)" % (all / 60.0))
+
+
+## Vane throws the most, and whoever stands still against the court's edge.
+func test_camera_follows_the_player_whom_vane_throws() -> void:
+	var down := _camera_on_the_floor("vane", VANE_ROUNDS, [true, false], VANE_FALLS, VANE_GONE)
+	check(down > 3000.0, "there were knockdowns to look at (%.0f s)" % (down / 60.0))
+
+
+func _camera_on_the_floor(id: String, rounds: int, kinds: Array, most: float, longest: float) -> float:
+	var lab: GDScript = load("res://match/camera_lab.gd")
+	var down := 0.0
+	var out := 0.0
+	for s in rounds:
+		for idle: bool in kinds:
+			var r: Dictionary = lab.measure(id, 2, s + 1, 25.0, false, idle)
+			down += r.down_n
+			out += r.down_out
+			check(r.max_down_gone <= longest, "%s, round %d: the fallen player is never out of the picture for long (%.2f s)" % [id, s + 1, r.max_down_gone])
+			check(r.player >= 0.97, "%s, round %d: player in frame (%.1f%%)" % [id, s + 1, r.player * 100.0])
+			check(r.clipped == 0, "%s, round %d: never inside something solid (%d frames)" % [id, s + 1, r.clipped])
+			check(r.max_turn < 3.2, "%s, round %d: calm turning (%.1f rad/s)" % [id, s + 1, r.max_turn])
+	note("%s: down for %.1f s, out of the picture for %.2f s" % [id, down / 60.0, out / 60.0])
+	check(out <= most * down, "%s: fallen player whole in the picture (%.1f%%)" % [id, 100.0 - 100.0 * out / maxf(down, 1.0)])
+	return down
 
 
 func test_player_look_input_beats_every_assist() -> void:

@@ -298,11 +298,6 @@ static func grid(key: String, along: int, across: int) -> ArrayMesh:
 	return _commit(key, verts, idx, uv, norms)
 
 
-## Stream tube for water_tube.gdshader: 44 x 12 segments (1056 triangles).
-static func tube() -> ArrayMesh:
-	return grid("tube", 44, 12)
-
-
 ## Closed tube of burning gas for fire_jet.gdshader: 26 x 18 segments (936 triangles).
 static func fire_tube() -> ArrayMesh:
 	return grid("fire", 26, 18)

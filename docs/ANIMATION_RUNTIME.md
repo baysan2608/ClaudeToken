@@ -57,6 +57,26 @@ The simulation is at full speed in the first tick of an evade. `FighterView._lag
 (`dv * T * u * (1 - u)²`, by simulation ticks and `alpha`, nothing while the world is held). Input, rules, camera and the frames that cannot be hit see nothing of it. The clips are authored
 against this travel: the far foot stands for 0.05 s, both feet are 0.15 to 0.25 m up in the middle, the landing foot is down at 0.20 to 0.23 s and does not move again.
 
+### One body
+How one move runs into the next (`tests/anim/test_flow.gd`; numbers over five AI duels: `tests/anim/flow.gd`).
+- **Blows on the run** (`FighterView.in_stride`): trunk and arms strike, the legs run on at the true speed. The trunk's twist is shared by spine and
+  chest and the shoulders counter-turn (`COUNTER`). A stone is taken in stride with `earth_stride`; kicks are not used on the run.
+- **Rides** (phase CHANNEL of an evade with `data.ride`): `ride_<element>`, `rig.carried` lets the feet stand while the floor goes by, `rig.bank_target`
+  leans the whole body over them, up to 24 degrees by speed x turning. On Earth's slab he stands `SLAB_TOP` higher with his feet drawn together (`perch`, `rise`).
+  Afterwards he is in the step he stands in (`RIDE_PHASE`): run, blow and guard take over from the pose of the ride.
+- **Speed through a cut** (`rig.carry_speed`, only `S.SPINE..S.HAND_R`, only LOD 0): pose and speed that are left over run out along a quintic to rest. Never into
+  or out of evades, rides and falls (`JERKS`); hips and legs keep the old blend. The fist sets out `FIST_LEAD` before the stone leaves.
+- **Ground first** (`FighterAnimRig`): `_come_down` ends a flight under a blow after `FLIGHT`; `rooted` (a push of `ROOTED_FROM` or more) locks both feet
+  whatever the clip lifts and drags them (`FootPlanter.ROOTED_*`), with `_low_y` as a ceiling for the hips, which also holds after a ride (`RISE_BLOW`).
+- **Hands at the stone** (`_hands_to_stone`): `FighterView._lift_stone` gives the lowest point of the stone to one hand and its near side to the other fist.
+- **Rides** (`_answer_curve`, `_reach_curve`): depth, pumping, head and arms from `curve`; a ridden stone is flattened by `BodyViews._flatten`.
+- **Low between blows** (`LowStep`): for 1.2 s after a blow or while one is coming, each element steps in its own way, hips near the striking stance.
+- **Weight** (`rig.load_target`, kg of stone in the hands): hips down, trunk back, shorter steps, the arms late in a turn (`load_swing`), after the throw
+  forward over the front foot (`heave`). A push of 5 m/s or more drags him over his soles for 0.15 s before he steps (`_rooted_t`): the one case in which
+  planted feet slide on purpose.
+- **Water**: `water_hold` is entered at `WATER_LEAD`, so the hands go 0.13 s before the water. Its loop must stay as long as `ActWater.SWAY_TIME`.
+- **Small acts**: `wall_send`, `hearth_draw`; a glide banks up to 18 degrees by the pull to the side and `ClothSwing.updraft` lifts skirt and sash.
+
 ### Hits
 `HitReactor` holds damped springs for pelvis (position), torso, head and arms (axis-angle). `FighterView._react_to_sim` kicks them
 once per new hit with a strength from damage and lost balance; the head follows 45 ms late. Blocks and deflects use a short
@@ -213,3 +233,4 @@ Call `snap()` after moving a fighter by hand (scenario start, round reset). A ju
 A new action clip needs nothing here. A new gait needs an entry in `LocomotionBlender` (clip, stride per cycle, left foot touching down at
 phase 0). Changing leg proportions is safe: ankle, ball and leg length are read from the rest pose, and per fighter from `FighterBuild`. A new light strike needs a
 place in `CHAINS`, `LIMB` and, if it is a kick, `KICKS`.
+- **Second reading**: `rooted` goes by the velocity a hit adds (`ROOTED_FROM`), the soles drag `DRAG_MAX` at most and then catch up in low steps. The low step is held within `LOW_NEAR` of a living rival until `LOW_CALM` seconds without a blow. The carry through a cut goes by distance (`near`), the low step and all foot IK by the quality (off at 0).

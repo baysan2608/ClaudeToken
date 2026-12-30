@@ -5,10 +5,13 @@ extends SceneTree
 ##       [--styles=plain,earth,...] [--skills=0.3,0.7] [--seeds=6] [--first=701,5001] [--jobs=4] [--save=file.json | --load=file.json] [--sections=win,moves,...]
 ## first: where the seeds of a block begin; several blocks are pooled, because one block of 750 rounds puts a rival up to 8 points off.
 ## Sections: path (who wins, with the standard error, by rival and by style, all skills together), deep (the exchanges per minute, by rival), win, style,
-## moves, matter, warn, pace, falls (knockdowns and broken guards a round). Work is dealt to `jobs` processes of its own.
+## moves, matter, warn, pace, falls (knockdowns and broken guards a round), use (what moves people and
+## uses the place, a round). Work is dealt to `jobs` processes of its own.
 
 const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
-const SECTIONS := ["path", "deep", "win", "style", "moves", "matter", "warn", "pace", "falls"]
+const SECTIONS := ["path", "deep", "win", "style", "moves", "matter", "warn", "pace", "falls", "use"]
+## What moves people and uses the place: how often a round, by the player and by the rival (DuelStats "hands").
+const USES := {"run_strike": "on the run", "clash": "stone on stone", "shove": "wall sent", "ride": "rides", "hearth": "drawn from fires", "douse": "fires put out", "laden": "stones in the wind", "sprayed": "puddles torn up"}
 ## Exchanges in which matter changes state, comes back, or carries a current (DuelStats "hands").
 const MOLTEN := ["melt", "pour"]
 const RETURNED := ["redirect", "gust_return", "rethrown", "water_return"]
@@ -148,6 +151,29 @@ func _report(rows: Array) -> void:
 		_warn(rows)
 	if sections.has("falls"):
 		_falls(rows)
+	if sections.has("use"):
+		_use(rows)
+
+
+## How often a round each of USES happens: the player / the rival.
+func _use(rows: Array) -> void:
+	var head := "\nA ROUND, player / rival "
+	for k: String in USES:
+		head += "%20s" % USES[k]
+	print(head)
+	for lv: int in levels:
+		for id: String in rivals + ["all"]:
+			var here := rows.filter(func(r: Dictionary) -> bool: return int(r.level) == lv and (id == "all" or r.rival == id) and _thinks(r))
+			if here.is_empty():
+				continue
+			var line := "%-10s %d            " % [id, lv]
+			for k: String in USES:
+				var n := [0.0, 0.0]
+				for r: Dictionary in here:
+					for i in 2:
+						n[i] += float((r.m.hands[str(i + 1)] as Dictionary).get(k, 0.0))
+				line += "%20s" % ("%.2f / %.2f" % [n[0] / here.size(), n[1] / here.size()])
+			print(line)
 
 
 ## How often somebody goes down, loses the guard, or is thrown off by a perfect guard, per round: the player / the rival.

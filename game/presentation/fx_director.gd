@@ -17,8 +17,10 @@ var player_id := 1
 var settings: GameSettings
 var hud: Node = null         # receives toast(text) / flash(kind)
 
-## Seconds a water-draw stream outlives the latest "draw_water" report (reported every 8 ticks).
-const DRAW_HOLD := 0.2
+const LANCE := 0.8                    # m, an ice lance as it is drawn out before the hand
+const LANCE_KG := 3.0
+const LANCE_FREEZE := 0.2             # s in which it freezes
+const RING_KG := 2.4                  # water in the ring round the fist that announces a lash
 ## The stance that announces a quick strike (AiBrain.quick_strike), by move.
 const READY := {"flare": "fire_charge", "lash": "water_hold", "gust": "air_gust"}
 ## ... and how the body gathers itself meanwhile, on top of the clip: hips down and back (m), let go with the blow.
@@ -29,7 +31,9 @@ const WIND_TINT := Vector3(0.60, 0.53, 0.43)        # a dash tears up dust ...
 const SWIRL_TINT := Vector3(0.93, 0.98, 0.97)       # ... air gathered around a body is pale against the paving
 
 var _charge_fx := {}         # actor id -> Node (FireChargeFX / ChargeAimFX)
-## Short-lived driven views: water lash arcs, water-draw streams (kind "draw"), dash trails ("dash").
+var _lances := {}            # actor id -> WaterBody that is being drawn out and frozen
+var _draws := {}             # actor id -> {last, push}: ticks of the last report of drawn water and of the last push it gave the pool
+## Short-lived driven views: the water of a lash ("lash"), dash trails ("dash").
 var _transient: Array[Dictionary] = []
 var _readied := {}           # actor id -> {move, t, secs, node, emit} while the stance before a quick strike is shown
 var _loop_bodies := {}       # stone body id -> last position (its heat/lava/draw loops may be on)
@@ -63,16 +67,20 @@ var hit_stop: HitStop = null             # GameActivity's: a slow beat begins wh
 var _reeling := {}                       # actor id -> s of the opening after a perfect guard, while it lasts
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
+var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
 
 
 func bind(w: CombatWorld) -> void:
 	world = w
 	if views and views.pool:
+		for n in _lances.values():
+			if is_instance_valid(n):
+				views.pool.release(n)
 		for n in _charge_fx.values():
 			if is_instance_valid(n):
 				views.pool.release(n)
 		for tr in _transient:
-			if is_instance_valid(tr.node):
+			if is_instance_valid(tr.node) and String(tr.kind) != "lash":
 				views.pool.release(tr.node)
 		for n in _heat_fx.values():
 			if is_instance_valid(n):
@@ -81,6 +89,7 @@ func bind(w: CombatWorld) -> void:
 	for id: int in _readied:
 		_drop_cue(_readied[id])
 	_charge_fx.clear()
+	_lances.clear()
 	_transient.clear()
 	_readied.clear()
 	_loop_bodies.clear()
@@ -88,6 +97,7 @@ func bind(w: CombatWorld) -> void:
 	_step_t.clear()
 	_falls.clear()
 	_near.clear()
+	_draws.clear()
 	_reeling.clear()
 	WorldForce.still()
 	if _slowmo > 0.0:
@@ -178,6 +188,39 @@ func _contact(e: Dictionary, a: int) -> void:
 				at = shield.global_position - dir * 0.05
 				shield.impact(at)
 			im.block(at, dir, clampf(b.mass / 24.0, 0.4, 1.3) if b != null else 0.6, fy, _hit_element(e), guard)
+
+
+## Water has struck somebody: the sheet that bursts off them is the sign of the hit, with only a spark of the star other blows show, and what runs
+## down springs up again from the floor. A lash goes round them.
+func _water_hit(e: Dictionary, at: Vector3, dir: Vector3) -> void:
+	var k := clampf(float(e.get("damage", 6.0)) / 12.0, 0.45, 1.0)
+	var o := at - Vector3(dir.x, 0.0, dir.z) * 0.36
+	_call(_fx("splash"), "burst", [o, dir, k, _floor(at)])
+	var f := _fields()
+	if f != null:
+		f.flash(ImpactFX.HIT, o, dir, 0.17 + 0.08 * k, 0.07, Color(0.82, 0.94, 1.0), 1.0)
+		var foot := Vector3(at.x, _floor(at) + 0.04, at.z)
+		for i in 3:
+			f.droplet_burst(foot + f.in_disc(Vector3.UP) * 0.35, Vector3.UP, 4.0 + 5.0 * k, 1.5 + 0.9 * k, foot.y, 0.9, 0.018)
+	for tr in _transient:
+		if String(tr.kind) == "lash" and int(tr.actor) == int(e.get("attacker", -2)) and is_instance_valid(tr.node):
+			(tr.node as WaterBody).meets(world.get_actor(int(e.get("actor", -1))))
+
+
+## From the hand, which is beside the body, to where the body is aiming: `dir` runs from its middle.
+func _lash_way(a: int, dir: Vector3) -> Vector3:
+	var way := _apos(a) + Vector3(dir.x, 0.0, dir.z).normalized() * 3.0 - _hand(a)
+	return Vector3(way.x, 0.0, way.z).normalized()
+
+
+## The blow of a lash counts: the water that was in the hand is the whip.
+func _whip(a: int, e: Dictionary) -> void:
+	var whip := _lances.get(a) as WaterBody if _lances.has(a) else (views.water() if views else null)
+	_lances.erase(a)
+	if whip:
+		whip.lash(_hand(a), _lash_way(a, e.dir), float(e.range))
+		views.leave(whip)
+		_transient.append({"node": whip, "t": 0.0, "dur": WaterBody.WHIP_S, "actor": a, "kind": "lash"})
 
 
 ## The guard gives way: a plate in the colour of what they guarded with stands where the arms were and flies to pieces, the
@@ -335,7 +378,7 @@ func _announce(a: int, move: String, secs: float) -> void:
 			q.node = _hold("fire_charge")
 			_call(_fx("ember"), "play", [_hand(a), Vector3.UP, 0.35, _floor(_apos(a)), false])
 		"lash":
-			q.node = _hold("water_ribbon")
+			q.node = views.water() if views else null
 			_call(_fx("splash"), "play", [_hand(a), Vector3.UP, 0.25, _floor(_apos(a)), false])
 		"gust":
 			q.node = _wind_trail(0.42, SWIRL_TINT, 0.85)
@@ -394,14 +437,13 @@ func _update_cues(dt: float) -> void:
 func _water_ring(n: Node, at: Vector3, fwd: Vector3, t: float, k: float) -> void:
 	var side := fwd.cross(Vector3.UP)
 	var pts := PackedVector3Array()
-	var rad := PackedFloat32Array()
 	var r := lerpf(0.20, 0.50, k)
-	for i in 14:
-		var u := float(i) / 13.0
+	for i in WaterBody.N:
+		var u := float(i) / (WaterBody.N - 1)
 		var ang := u * TAU * lerpf(0.5, 0.94, k) - t * 13.0
 		pts.append(at + (side * cos(ang) + Vector3.UP * sin(ang)) * r + fwd * 0.12 * sin(ang * 2.0))
-		rad.append(lerpf(0.035, 0.085, k) * (0.35 + 0.65 * sin(u * PI)))
-	n.call("set_points", pts, rad)
+	(n as WaterBody).pose(pts, RING_KG * lerpf(0.5, 2.6, k), lerpf(0.10, 0.20, k), fwd)
+	(n as WaterBody).show_at(1.0)
 
 
 ## Pale air wound round the body from the feet up, faster and tighter as it goes.
@@ -453,7 +495,11 @@ func _let_go_ready() -> void:
 			_drop_cue(_readied[id])
 			_readied.erase(id)
 		elif a.action != null or a.stun > 0.0:
-			_drop_cue(_readied[id])
+			var q: Dictionary = _readied[id]
+			if q.node is WaterBody and a.action != null and a.action.id == "water_attack" and not _lances.has(id):
+				_lances[id] = q.node                 # the ring round the fist is the water of the blow
+				q.node = null
+			_drop_cue(q)
 			_readied.erase(id)
 			if fv._one_shot in READY.values():
 				fv.play_one_shot("", 0.0)
@@ -482,7 +528,12 @@ func _event(e: Dictionary) -> void:
 			if im:
 				var at := _apos(a)
 				var hd := _blow_dir(e, at)
-				im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
+				if e.get("kind", "") == "water":
+					_water_hit(e, at, hd)
+				else:
+					im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
+			if e.get("kind", "") == "water":
+				big = false                                    # wet stone gives no dust
 			if big and world.get_actor(a) and world.get_actor(a).grounded:
 				_floor_dust(world.get_actor(a).pos, Vector3.UP, 0.7)
 			_shake(0.6 if big else 0.25)
@@ -608,7 +659,10 @@ func _event(e: Dictionary) -> void:
 					_call(_fx("splash"), "play", [p, Vector3.UP, 0.35, _floor(p), false])
 				"puddle":
 					audio.play("water_splash", p, -4.0)
-					_call(_fx("splash"), "play", [p, Vector3.UP, 0.85, _floor(p), false])
+					# (broken on somebody it runs down them and on along the floor: WaterBody)
+					var broke := _batch.any(func(x: Dictionary) -> bool: return x.type in ["hit", "block"] and x.get("kind", "") == "water")
+					if not broke:
+						_call(_fx("splash"), "play", [p, Vector3.UP, 0.75, _floor(p), false])
 		"shatter":
 			audio.play("ice_shatter", _bpos(e.body))
 			_shatter(_bpos(e.body), float(e.get("mass", 2.0)))
@@ -683,17 +737,15 @@ func _event(e: Dictionary) -> void:
 			pass
 		"lash":
 			audio.play("water_whip", _apos(a))
-			var rib := _hold("water_ribbon")
-			if rib:
-				_transient.append({"node": rib, "t": 0.0, "dur": 0.28, "actor": a, "dir": e.dir, "range": float(e.range)})
-				rib.call("set_sheet", 1.0)
-			var lp := _apos(a) + (e.dir as Vector3) * float(e.range) * 0.8
-			var wet := _ground(lp)
-			_call(_fx("splash"), "play", [wet.at, Vector3.UP, 0.5, wet.at.y, wet.on == "stone"])
+			_whip(a, e)
+			# it wets the floor where it comes down; if it strikes somebody it comes down off them (WaterBody), and nothing springs up between their feet
+			if not _batch.any(func(x: Dictionary) -> bool: return x.type in ["hit", "block"] and x.get("kind", "") == "water" and int(x.get("attacker", -1)) == a):
+				var wet := _ground(_apos(a) + (e.dir as Vector3) * float(e.range) * 0.8)
+				_call(_fx("splash"), "play", [wet.at, Vector3.UP, 0.5, wet.at.y, wet.on == "stone"])
 		"shield":
 			audio.play("water_splash", _apos(a), -6.0)
 		"draw_water":
-			_draw_stream(a, e.get("at", _apos(a)), int(e.get("body", -1)))
+			_draw_stream(a, e.get("at", _apos(a)))
 		"evade":
 			audio.play("dash_air" if e.get("dash", false) else "evade_whoosh", _apos(a))
 			_push_off_feet(a, e.get("dir", Vector3.ZERO), 0.35 if e.get("dash", false) else 0.22)
@@ -994,17 +1046,17 @@ func _update_transient(dt: float) -> void:
 		var tr: Dictionary = _transient[k]
 		tr.t = float(tr.t) + dt
 		var n: Node = tr.node
-		var kind := String(tr.get("kind", "lash"))
+		var kind := String(tr.kind)
 		if float(tr.t) >= float(tr.dur) or not is_instance_valid(n):
 			if is_instance_valid(n):
 				if kind == "dash":
 					n.call("end")   # the trail fades out, then returns itself to the pool
-				else:
+				elif kind != "lash":      # (BodyViews looks after the water of a lash until it has fallen)
 					views.pool.release(n)
 			_transient.remove_at(k)
 			continue
-		if kind == "draw":
-			_draw_ribbon(tr, n)
+		if kind == "lash":
+			(n as WaterBody).hand_at = _hand(tr.actor)
 			continue
 		if kind == "pass":
 			_draw_pass(n as GlideTrailFX, tr)
@@ -1013,75 +1065,20 @@ func _update_transient(dt: float) -> void:
 			var fv: FighterView = fighters.get(tr.actor, null)
 			n.call("push", fv.global_position + Vector3(0, 0.95, 0) if fv else _apos(tr.actor))
 			continue
-		# Water lash: an arc sweeping from the off side across the front.
-		var x := float(tr.t) / float(tr.dur)
-		var o := _hand(tr.actor)
-		var d: Vector3 = tr.dir
-		var side := d.cross(Vector3.UP)
-		var pts := PackedVector3Array()
-		var rad := PackedFloat32Array()
-		var reach := float(tr.range) * (0.4 + 0.6 * sin(x * PI))
-		var drop := clampf(o.y - _floor(o) - 0.14, 0.0, 0.4)       # off a sweeping foot it skims the floor
-		for i in 8:
-			var u := float(i) / 7.0
-			var ang := lerpf(-1.1, 1.1, clampf(x * 1.6 - (1.0 - u) * 0.6, 0.0, 1.0))
-			var p := o + (d * cos(ang) + side * sin(ang)) * reach * u + Vector3(0, -drop * u, 0)
-			pts.append(p)
-			rad.append(lerpf(0.05, 0.13, sin(minf(u * 1.25, 1.0) * PI * 0.5)) * (1.0 - x * 0.5))
-		n.call("set_points", pts, rad)
-		n.call("set_state", 0.0)
 
 
-## Drawing water: a thin stream arcs from the source (pool / puddle surface) up into the held orb.
-## The sim reports the draw every 8 ticks; each report keeps the actor's one stream alive a bit
-## longer, so it lasts exactly as long as water is flowing and then thins away.
-func _draw_stream(a: int, at: Vector3, body: int) -> void:
-	for tr in _transient:
-		if String(tr.get("kind", "")) == "draw" and int(tr.actor) == a:
-			tr.dur = float(tr.t) + DRAW_HOLD
-			tr.at = at
-			tr.body = body
-			if float(tr.t) - float(tr.splash) > 0.45:
-				tr.splash = tr.t
-				_call(_fx("splash"), "play", [at, Vector3.UP, 0.25])
-			return
-	var rib := _hold("water_ribbon")
-	if rib == null:
-		return
-	_transient.append({"node": rib, "t": 0.0, "dur": DRAW_HOLD, "actor": a, "kind": "draw", "at": at,
-		"body": body, "splash": 0.0})
-	_call(_fx("splash"), "play", [at, Vector3.UP, 0.3])
-
-
-func _draw_ribbon(tr: Dictionary, n: Node) -> void:
-	var t := float(tr.t)
-	var b := world.get_body(int(tr.body))
-	var held := b != null and b.alive and b.controller == int(tr.actor)
-	if not held:
-		# Released (or dropped): the stream lets go at once instead of chasing the thrown water.
-		tr.dur = minf(float(tr.dur), t + 0.06)
-	var end := _hand(tr.actor)
-	if held:
-		var vn: Node3D = views.view_of(b.id) if views else null
-		end = vn.global_position if vn != null and vn.is_inside_tree() else b.pos
-	var start: Vector3 = tr.at
-	var d := end - start
-	var side := d.cross(Vector3.UP)
-	side = side.normalized() if side.length_squared() > 1e-6 else Vector3.RIGHT
-	var lift := 0.25 + 0.12 * d.length()
-	var r_end := clampf(b.radius * 0.5, 0.04, 0.12) if held else 0.04
-	var env := clampf(t / 0.1, 0.0, 1.0) * clampf((float(tr.dur) - t) / 0.06, 0.0, 1.0)
-	var pts := PackedVector3Array()
-	var rad := PackedFloat32Array()
-	for i in 10:
-		var u := float(i) / 9.0
-		var arc := sin(u * PI)
-		pts.append(start.lerp(end, u) + Vector3.UP * arc * lift + side * sin(u * 6.0 - t * 9.0) * 0.05 * arc)
-		# Wide where it leaves the surface, thin in flight, swelling into the orb; pulses run upward.
-		var r := 0.035 + 0.04 * (1.0 - smoothstep(0.0, 0.25, u)) + (r_end - 0.035) * u * u
-		rad.append(r * env * (1.0 + 0.3 * sin(u * 14.0 - t * 22.0)))
-	n.call("set_points", pts, rad)
-	n.call("set_state", 0.0)
+## Drawing water: BodyViews shows it climb; here is what the surface it leaves does. Reported every 8 ticks while water flows.
+func _draw_stream(a: int, at: Vector3) -> void:
+	var tr: Dictionary = _draws.get(a, {"last": -100})
+	var fresh := world.tick - int(tr.last) > 20
+	if fresh or world.tick - int(tr.push) >= 24:
+		tr.push = world.tick
+		if _ground(at).on == "water":
+			WorldForce.push(at, 0.0, 0.6 if fresh else 0.3, 5.0)
+		if fresh:
+			_call(_fx("splash"), "play", [at, Vector3.UP, 0.22, at.y, false])
+	tr.last = world.tick
+	_draws[a] = tr
 
 
 ## The foot that shoves the body aside or forward leaves a small puff behind it; in the pool it throws water.
@@ -1261,6 +1258,10 @@ func update_continuous(dt: float) -> void:
 		if not _actor_keys.has(a.id):
 			_actor_keys[a.id] = PackedStringArray(["a%dcharge" % a.id, "a%dglide" % a.id, "a%dwater" % a.id])
 		var akeys: PackedStringArray = _actor_keys[a.id]
+		var in_hand := views.view_of(a.held_body) as WaterBody if a.held_body >= 0 and views else null
+		if in_hand != null and fighters.has(a.id):
+			var fv: FighterView = fighters[a.id]
+			in_hand.hands_at(fv.hand_position(true), fv.hand_position(false))
 		var inst := a.action
 		var winding := inst != null and inst.phase == ActionInst.P.CHARGE and CHARGE_LOOP.has(inst.id)
 		var charging := winding and inst.id == "fire_attack"
@@ -1270,6 +1271,7 @@ func update_continuous(dt: float) -> void:
 		var drawing_water := inst != null and inst.id == "water_tech" and inst.phase == ActionInst.P.CHANNEL
 		audio.loop(akeys[2], "water_draw_loop", drawing_water, a.chest(), -6.0)
 		_charge_visual(a, charging, bolt)
+		_lance_visual(a, inst, dt)
 		# Footsteps from ground speed (cadence follows speed).
 		var spd := Vector2(a.vel.x, a.vel.z).length()
 		if a.grounded and spd > 0.8 and a.stun <= 0.0:
@@ -1310,6 +1312,61 @@ func _release_heat_streams() -> void:
 				_heat_fx.erase(id)
 
 
+## The water of an attack before it leaves: it runs from the skin on the hip into the hand and swings out behind it. Then comes the lash ("lash" takes
+## this same water); or, if the attack is held, it is drawn out before the hand to LANCE m and freezes from its tip back in the last LANCE_FREEZE s
+## before it can fly. After that it waits, frozen.
+func _lance_visual(a: ActorState, inst: ActionInst, dt: float) -> void:
+	var n := _lances.get(a.id, null) as WaterBody
+	var on: bool = inst != null and inst.id == "water_attack" and inst.phase in [ActionInst.P.STARTUP, ActionInst.P.CHARGE] and not inst.data.get("fizzle", false)
+	if not on:
+		if n != null:
+			_lances.erase(a.id)
+			if inst != null and inst.id == "water_attack" and inst.heavy:
+				views.pool.release(n)            # the lance itself is in the air
+			else:
+				n.let_go()
+				views.leave(n)
+		return
+	if n == null:
+		n = views.water() if views else null
+		if n == null:
+			return
+		_lances[a.id] = n
+	var full := maxf(float(inst.def.heavy_min), 0.3)
+	var start := float(inst.def.startup)
+	var k := clampf((inst.total - start) / maxf(full - LANCE_FREEZE - start, 0.05), 0.0, 1.0)       # 0 .. 1 drawn out
+	var hand := _hand(a.id)
+	var fwd := a.forward()
+	var side := fwd.cross(Vector3.UP)
+	var hip := a.pos + Vector3(0.0, 0.95, 0.0) - fwd * 0.10 + side * 0.18
+	var swing := clampf(inst.total / maxf(start, 0.05), 0.0, 1.0)
+	var tip := lerpf(lerpf(-0.45, 0.85, swing * swing), LANCE * 0.72, minf(k * 2.0, 1.0))      # m past the hand; the rest is behind it by the length of the water
+	var long := lerpf(lerpf(0.25, 0.95, swing), LANCE, k)
+	# where it leaves the hand: out to the side the lash comes from, clear of the body, hanging; for the lance it comes forward
+	var ahead := smoothstep(0.0, 0.45, k)
+	var out := (fwd * lerpf(0.40, 1.0, ahead) - side * (0.85 * (1.0 - ahead))).normalized()
+	var tail := maxf(tip - long, -hand.distance_to(hip))                  # (it does not go further back than the skin it comes from)
+	var pts := PackedVector3Array()
+	for i in WaterBody.N:
+		var s := lerpf(tail, maxf(tip, tail + 0.12), i / (WaterBody.N - 1.0))
+		if s >= 0.0:
+			pts.append(hand + out * s + Vector3(0.0, 0.012 * (1.0 - k) * sin(s * 14.0 + inst.total * 20.0) + (1.0 - ahead) * (0.45 * s - 0.75 * s * s), 0.0))
+		else:
+			var u := clampf(-s / maxf(hand.distance_to(hip), 0.1), 0.0, 1.0)
+			pts.append(hand.lerp(hip, u) - Vector3(0.0, 0.10 * sin(u * PI), 0.0) if k < 0.98 else hand + fwd * s)
+	var left := start - inst.total
+	if left < WaterBody.WHIP_LEAD and k <= 0.0 and inst.data.get("released", false) and n.count == WaterBody.N and n.state == WaterBody.S.POSE:
+		# let go already: this will be a lash. The water sets out before the blow counts, so that it is there when it does.
+		n.swing(hand, _lash_way(a.id, inst.data.get("face", fwd)), float(inst.def.range), maxf(left, 0.0), dt)
+		n.hand_at = hand
+		n.show_at(1.0)
+		return
+	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.DOWN, 1.0 - exp(-28.0 * dt), (hand - n.hand_at) * 0.85 if n.hand_at != Vector3.INF else Vector3.ZERO)
+	n.hand_at = hand
+	n.ice_from_tip(LANCE * 1.1 * clampf((inst.total - (full - LANCE_FREEZE)) / LANCE_FREEZE, 0.0, 1.0))
+	n.show_at(1.0)
+
+
 func _charge_visual(a: ActorState, charging: bool, bolt: bool) -> void:
 	var n: Node = _charge_fx.get(a.id, null)
 	if charging:
@@ -1324,7 +1381,7 @@ func _charge_visual(a: ActorState, charging: bool, bolt: bool) -> void:
 			var t := clampf(a.action.total / 0.65, 0.0, 1.0)
 			if n.has_method("set_aim"):
 				var tgt := world.get_actor(a.lock_target)
-				n.call("set_aim", _hand(a.id), tgt.chest() if tgt else a.chest() + a.forward() * 10.0, t)
+				n.call("set_aim", _hand(a.id), tgt.chest() if tgt else a.chest() + a.forward() * 10.0, t, beats.get(a.id, ChargeAimFX.BEAT))
 			elif n.has_method("set_charge"):
 				(n as Node3D).global_position = _hand(a.id)
 				n.call("set_charge", t)

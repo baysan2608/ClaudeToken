@@ -52,6 +52,7 @@ var _prev := PackedByteArray()
 var _mouse_state := PackedByteArray()
 var _mmb_drag := false
 var _p_latch := PackedByteArray()
+var _evade_mine := false      # the key that is down went down here, not while the game stood still
 var _r_latch := PackedByteArray()
 var _tech_down := false
 var _tech_cancelled := false
@@ -185,6 +186,7 @@ func fill_frame(f: InputFrame) -> void:
 	if _tech_latch:
 		_tech_unseen += 1
 	f.evade_pressed = _p_latch[A.EVADE] == 1
+	f.evade_held = _prev[A.EVADE] == 1 and _evade_mine
 
 	f.tech_pressed = _p_latch[A.TECH] == 1
 	f.tech_released = _r_latch[A.TECH] == 1 and not _tech_cancelled_at_release
@@ -255,6 +257,7 @@ func _resync_edge_actions() -> void:
 	for i in [A.EVADE, A.CANCEL, A.PAUSE, A.ELEM_0, A.ELEM_1, A.ELEM_2, A.ELEM_3, A.TARGET]:
 		_prev[i] = 1 if _pressed_now(i) else 0
 		_p_latch[i] = 0
+	_evade_mine = false
 
 
 func _input(event: InputEvent) -> void:
@@ -321,6 +324,7 @@ func _on_pressed(i: int) -> void:
 	match i:
 		A.ATTACK, A.EVADE, A.TARGET:
 			_p_latch[i] = 1
+			_evade_mine = _evade_mine or i == A.EVADE
 		A.GUARD:
 			if _guard_latch:
 				_drop_guard()

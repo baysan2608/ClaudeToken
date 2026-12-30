@@ -34,7 +34,7 @@ func reset() -> void:
 
 
 ## Called by VfxPool.get_fx(). One-shot effects stay hidden until play()/strike()/... is called;
-## persistent views (WaterBlobView, EarthWallView) override this to become visible.
+## persistent views (WaterBody, EarthWallView) override this to become visible.
 func on_acquire() -> void:
 	pass
 

@@ -35,7 +35,7 @@ const TRIALS := {
 const LESSONS: Array[Dictionary] = [
 	{"id": "les_move", "group": "Lesson", "title": "Footwork", "lesson_element": -1,
 		"subtitle": "Move, evade, and step through an attack instead of away from it.",
-		"objective": "Keep moving. EVADE goes where the stick points.",
+		"objective": "Keep moving. EVADE goes where the stick points; held down, you ride on.",
 		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 5)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6},
 		"steps": [
@@ -43,7 +43,7 @@ const LESSONS: Array[Dictionary] = [
 			{"text": "Evade twice", "hint": "Hold a direction and press EVADE", "on": "evade", "count": 2},
 			{"text": "Evade a stone", "hint": "Evade as it reaches you: that instant can't be hit", "on": "evaded", "count": 1}]},
 	{"id": "les_guard", "group": "Lesson", "title": "Hold the Line", "lesson_element": 0,
-		"subtitle": "A held guard is safe. A late guard is better.",
+		"subtitle": "A held guard is safe, a late one better. And ATTACK sends the wall off.",
 		"objective": "Hold GUARD to block. Tap it just before impact to turn the stone around.",
 		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 5)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.8},
@@ -100,7 +100,7 @@ const LESSONS: Array[Dictionary] = [
 			{"text": "Hold until it melts", "hint": "Watch the cracks: dull, orange, then liquid", "on": "transform", "is": {"to": "molten"}, "during": ["fire_tech"], "needs": {"stones": 1}},
 			{"text": "Pour the wave", "hint": "Release to pour. The wave bends toward your target while it is hot", "on": "hit", "by": "attacker", "is": {"kind": "lava"}, "needs": {"stones": 1}}]},
 	{"id": "les_draw", "group": "Lesson", "title": "Draw the Heat", "lesson_element": 2,
-		"subtitle": "Lava is only dangerous while it is hot. Take the heat and keep it.",
+		"subtitle": "Lava is only dangerous while it is hot. Take the heat and keep it. A burning kiln or bowl close by gives you some too.",
 		"objective": "FIRE technique on lava draws its heat into your reserve",
 		"player": {"element": 2, "kit": {"heat_draw": true}, "pos": Vector3(0, 0, 4)},
 		"lava": [Vector3(0, 0, -1.5)], "dummies": [Vector3(3.2, 0, 1.0)],

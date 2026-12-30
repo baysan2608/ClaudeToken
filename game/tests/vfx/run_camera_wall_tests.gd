@@ -27,6 +27,7 @@ func _initialize() -> void:
 		_corners(id)
 		_goals(id)
 		_beyond(id)
+		_moved_stone(id)
 	_court("cistern")
 	_pillars()
 	_court("lab")
@@ -218,6 +219,18 @@ func _goals(id: String) -> void:
 
 
 ## Pillars that stand against a side sink with it, and so does what burns on them.
+## A wall that is sent away or comes flying, and the slab under a rider, never hold the lens nor come before it.
+func _moved_stone(id: String) -> void:
+	var lab: GDScript = load("res://match/camera_lab.gd")
+	for kind: String in ["send", "sent at", "ride"]:
+		var r: Dictionary = lab.moved_stone(id, kind)
+		_check(r.done * 2 >= r.n, "%s, %s: it went (%d of %d)" % [id, kind, r.done, r.n])
+		_check(r.inside == 0 and r.hides == 0, "%s, %s: the lens is in the stone for %d ticks, the stone before the player for %d" % [id, kind, r.inside, r.hides])
+		_check(r.stuck == 0, "%s, %s: the lens is in the court's stone for %d ticks" % [id, kind, r.stuck])
+		if kind != "ride":      # (a rider brushes past pillars and ledges, which do stop the lens)
+			_check(r.nearest > 3.0, "%s, %s: the boom is %.2f m" % [id, kind, r.nearest])
+
+
 func _pillars() -> void:
 	var me := Vector3(14.6, 0, 7.4)
 	var foe := Vector3(5.0, 0, 6.0)

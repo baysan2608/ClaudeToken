@@ -813,7 +813,7 @@ func _state_word() -> String:
 
 func _held(f: InputFrame) -> String:
 	var out := PackedStringArray()
-	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active"]:
+	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active", "evade_held"]:
 		# With the assists a tap holds these until the next one.
 		if f.get(k) and not (g.settings.guard_tap if k == "guard_held" else g.settings.tech_tap and k.begins_with("tech")):
 			out.append(k)
@@ -956,5 +956,11 @@ func _judge_counts() -> void:
 		for i in range(1, from):
 			early = maxi(early, counts[i][k])
 		var late := mini(counts[-1][k], mini(counts[-2][k], counts[-3][k])) if counts.size() >= 8 else int(counts[-1][k])
+		if k == "memory_kb":
+			# One single step is a pool or a cache that grew once; a leak goes on.
+			var step := 0
+			for i in range(from, counts.size()):
+				step = maxi(step, counts[i][k] - counts[i - 1][k])
+			late -= step
 		if late > early + ROOM[k]:
 			_trouble("%s grow: %s %s" % [k, counts.map(func(q: Dictionary) -> int: return q[k]), _what_grew()])

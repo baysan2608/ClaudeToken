@@ -178,6 +178,12 @@ tests at four device sizes; no real thumb has tried these values yet.
 | B6 | The winner stood like a shop mannequin | six wins of their own, each ending in a hold that breathes | The card hides nothing of them on phone and tablet |
 | B7 | Whoever was knocked down beside a wall or a ledge lay inside the stone | the picture of the body slides along its line (up to 0.85 m) or turns, and is back when he stands up | Tested at walls, the terrace and low cover: nothing of head, hips, chest or feet in the stone |
 | B8 | Behind a guard all five were the same boxer again | `guard_<outfit>`: a barred gate, a palm that turns the blow, a shell, edge on under a raised arm, one hand held out | Same length, same reactions; only the picture differs |
+| B9 | The women were the men's body, squeezed (`BUILDS`) | their own body, head and arms in the sculpt, so the scales go back towards 1: Tide shoulders 0.75 to 0.82, waist 0.86 to 0.94, arms 0.86 to 0.95; Vane 0.89 to 0.92, 0.84 to 0.92, 0.86 to 0.92; Ember 1.10 to 1.02, 1.00, arms 1.16 to 1.08 | Stills of the three beside the men |
+| B10 | Ember read as a man, Tide's neck was as wide as the jaw (`BUILDS`, second time) | Ember shoulders 0.96, chest 0.98 / 1.00, waist 0.92 / 0.94, hips 0.94, arms 0.97, neck 0.92; Tide neck 1.05 to 0.94 | Face and rival cameras at 3.0 s, before and after |
+| B11 | Folds twice over: in the sculpt and in the map (`FOLDS`) | the map only breaks up the surface where the sculpt has folds: player and Tide 0.22, Warden 0.30 (0.7 and 0.85 before), Vane's robe 0.40 and 0.25; trousers have none in the sculpt: 0.70 | Backs from the game's camera |
+| B12 | Cropped hair and beards were a moulded shell | a nap: 4 layers of strands, the longest 4.2 mm, drawn to 9 m and not at quality 0 (`NAP`, `NAP_LAYERS`, `NAP_TO`) | One draw and 3,500 triangles more for Mason and the Warden, nothing at fighting distance beyond 9 m |
+| B13 | The player melted into the paving at dusk: 14 / 6 / 52 % | rim 2.1 and lift 5.0 of the common share for the player's own clothes (`LIT_RIVAL`, 0.7 before); folds of the back 20 to 35 % deeper, dye 1.9 | 20 / 10 / 55 % in Tide's court at dusk |
+| B14 | Vane's whites were blown out | dye down to 0.80 (cloth) and 0.86 (wraps), folds of their own in jerkin and robe | L* apart / worst / clear 32 / 20 / 88 % before, 25 / 14 / 83 % now: darker cloth stands out less, she is still the clearest of the five. The others: Ember 24 / 17 / 53, Mason 19 / 11 / 62, Tide 21 / 11 / 53, Warden 18 / 11 / 59 |
 | P15 | Seen from the side, a flame that went through somebody was a flat pale sheet that ended in orange splinters: single vertices of the tube pulled out by the noise, with one even colour across each triangle | tongues several segments wide; the head is eaten away along long streaks so the mesh's end is never seen; more contrast in the gas from the side than along the jet; dark folds in jet and licks | Stills of `through_p`, `flare_p`, `flare_r` at 0.08 to 0.30 s, Kiln Yard at night and Quarter Court in the morning |
 | P16 | Dust at the feet ended in a straight edge at the floor | the fade towards the floor is worked out per pixel, not per corner | Film of Ember before; shader change |
 | P17 | A gust, yours or a rival's, was brown dust at the feet and a few faint strands: the weakest of the four elements to look at, and the hardest to see coming | a front of pale wound threads that leaves the palm and covers most of its range in 0.1 s; the strands behind it pale instead of dust-brown | Stills `gust_p`, `cyclone_p`, `blown_r`, `blownhard_r` at 0.06 to 0.32 s: evening, morning and storm |
@@ -205,6 +211,22 @@ tests at four device sizes; no real thumb has tried these values yet.
 | S26 | Folds were even ribs, as if moulded | widths from 6 to 21 mm, one steep and one soft flank, about half of them die out on the way, left and right differ, three buckles across the small of the back, calm between the shoulder blades | Player, Tide, Warden from behind |
 | S27 | The Warden's grey hair read as speckled granite | the light and dark of the baked curls is evened out by three quarters on grey hair, short strokes instead of the net | Face and back in the storm |
 | S28 | A court built again under another light kept its old light on the people, who also stayed wet for ever (epilogue) | the answer belongs to court and theme; they dry in front of the evening sky | Tested: storm to dusk and back |
+
+## Elements: rules
+
+Balance before each rule and after it: docs/BALANCE.md. All numbers are in `Moves.DEFS` or named constants.
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| ER1 | A light blow on the run fell from 5.5 m/s to 0 in 0.2 s, and running again took half a second | it brakes with 13 m/s² over the blow, and one runs on out of it and out of an evade at 0.7 of the stick (`CARRY_*`); Ember, Tide and Vane strike out of a run, a metre further out | a second with a blow in it: 4.30 m (stone), 4.41 (lash), 4.89 (flare), 4.66 (gust); speed 0.18 s after the start at least 2.8 m/s; a blow from a stand identical to the tick. The camera test's limit for whoever Vane throws was raised from 3 % to 8 % with this row; row ER8 measured it properly and set 7.5 % |
+| ER2 | Stones flew through each other, a rock at 8 m/s lay still after 1.5 m, and thrown stones piled up at the rival's feet | momentum is shared, a struck stone is a throw of its own (`Clash`); rolling brakes with 9 m/s² (`ROLL_DRAG`); a hit stone glances off to the side it struck (`GLANCE_*`). Mason and the Warden throw one stone with another and shoot throws out of the air | 20 or 45 kg at 8 m/s roll 4.3 m; a missed throw comes down after 16 m and rolls 6 m; after a hit it lies more than 1.3 m from the feet; at full pace the struck stone deals 6 of 10 |
+| ER2b | Drawn water swayed sideways and up with two speeds, at any point of the round | one round in 1.6 s, 0.25 m to the side, 0.10 m up a quarter later, from the first moment of the hold (`ActWater.SWAY*`) | - |
+| ER3 | A raised wall could only be stood behind, and Strike out of it threw a stone through it | Strike out of a standing guard sends the wall (`Moves.DEFS.shove`, `Ram`); Mason means to in 0.3 of his walls, at 2.5 to 7 m, never twice in 7 s, everybody else with Earth seldom; in its way they step aside, with their usual lapses | struck at 5 m 0.24 + 0.4 s after the press; walking is enough to be missed at 6.5 m |
+| ER4 | An evade ended in a stop, and a gap of 10 m took two seconds of running under fire | EVADE kept down goes on as a ride on one's own element (`Ride`, `Moves.DEFS.ride*`), dearer the more one rides; Tide, Ember and Vane cross gaps over 6 m and leave waves and cyclones that way, once in 5 s at the most, Mason and the Warden seldom; who is ridden at raises a wall or covers and strikes back | a tap held up to 0.17 s identical to the tick; only riding: out of breath after 5.8 s (Earth), 4.9 (Water), 5.2 (Fire, reserve full), 4.1 (Air) |
+| ER5 | The kilns of the yard were a picture: a cold Fire fighter beside a roaring kiln could do nothing with it | the technique draws from them (`Hearth`), water puts them out, vented heat lights them; Ember does it under 100 HU and with 6 m of room, at most once in 12 s, Tide puts out the one nearest to a Fire fighter; whoever draws can be punished like after a heavy blow | 160 HU in the first second after 0.35 s; 200 HU until it goes out, 5 s until it burns again |
+| ER6 | Air had no use for what lies about; litter only helped Earth | a cyclone takes the two nearest loose stones and a puddle along (`Gale`); Vane walks behind a stone before he calls it | 6 damage and 14 Balance a stone after 0.25 s of turning, 3 Focus more; a wall in time takes all of it away. The stones missed on open floor until row ER8. The player whom Vane has thrown is out of the picture 3.7 % of that time over 48 rounds, 3.1 % before; the test looks at 12 rounds of each kind now instead of 6, same limit |
+| ER7 | With all the new rules Vane was 7 points harder on Standard, Mason 10 harder and Ember 7 easier on Expert, Mason's second meeting 14 harder on Standard | first the new numbers: Vane walks behind a stone in 0.5 of his cyclones, not 0.8, and no longer prefers the cyclone because of it; on Expert Mason sends half as many walls, Ember rides and draws less. The rest is `Rivals.PITCH` (Vane pauses 63 % and not 57 % of his own tempo on Standard, a little more of a lapse for Mason and Mason's second meeting, a little less for Ember) | docs/BALANCE.md, "The place as a weapon" |
+| ER8 | After a review. The carried stones flew at where the foe had been when the blow struck and came down up to 5 m short of where they slid to; the wind took things from behind a raised wall; any two throws ended each other, so Mason on Expert took 47 s and one round in fifteen 80; Tide put out a fire once in fifty rounds, and her water, let go early, flew at the foe instead | stones are thrown at the end of the slide (`Gale._slides_to`); a wall shelters what lies behind it, also from a gust's push; throws have to meet squarely (`Clash.SQUARE`) and a heave comes on through a shot (`Clash.HEAVIER`); Tide walks up to 4 m for a fire on her way and puts it out under the hands that draw (`AiBrain.DOUSE_*`), aiming until the water has left her hands. `Rivals.PITCH`: Mason on Expert misses more of what flies and pauses less, Ember a little quicker on Standard, Vane lapses more and loads less on Expert. The Warden's second meeting picks the bolt more often, as his signature asks | foe standing or staggered at 3 to 7 m on open floor: hit every time; whoever walks on after the stagger is missed. Vane's carried stones land 45 % (23 %), Air's 41 % (26 %). Mason on Expert: 43 s in the middle (47), 0.7 % of rounds beyond 80 s (7). Tide puts out 0.2 fires a round against a Fire fighter in her cistern, 1.15 against Ember in the Kiln Yard. The player whom Vane has thrown is out of the picture 6.3 % of that time over 192 rounds on Expert, 5.5 % by the same count before row ER1 and after ER7; the 3.1 and 3.7 % of row ER6 came from fewer rounds. The camera test looks at those 192 and allows 7.5 % and 0.45 s for one fall (0.3 s for the others). Balance: docs/BALANCE.md |
 
 ## Light
 
@@ -314,6 +336,45 @@ With a fixed frame rate the measure repeats exactly: two runs each of Ember, the
 stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
 Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.
 
+## Sound of the elements
+
+Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every sound kept its name and its level in the game (within 0.5 dB, but ES3).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| ES1 | Water was filtered noise with a few drops on top | crowds of bubbles after Minnaert, sheets that slap, drops that chirp: draw, throw and lash, hit, splashes, flight, steps | single bubbles stand out in every spectrogram; `water_whip` 23 % of its energy at 5-10 kHz before, 5 % now |
+| ES2 | Fire was an even roar | level flickers at 8 to 12 Hz, brighter when louder, crackle in volleys | share of the level's movement at 7-13 Hz: `fire_charge_loop` 19 to 74 %, `fire_release` 5 to 31 %, `hit_fire` 6 to 36 % |
+| ES3 | Held water was silent (`water_shield_loop` lay unused) | that file is now the held body: it sways and drips, louder when swung; -28 to -25 dB | test: held, let go |
+| ES4 | A stone rang on one clear note; pebbles after it whistled | modes by mass, two or three corners, rubble of all sizes up to 10 kHz | `stone_impact_heavy`: 125 Hz peak 11 dB lower, 13 dB more at 6 kHz |
+| ES5 | Wind was swept noise | eddies whose pitch follows the speed, leaves in the big gust | spectrograms; the gust is 4 to 6 dB fuller at 160-500 Hz and 2 to 3 dB thinner above 1.5 kHz |
+| ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
+| ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
+
+## One body
+
+Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `docs/ANIMATION_RUNTIME.md`, "One body". Only the view: no rule, tick or input changed.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EB1 | A blow on the run stopped the legs or slid over them | the run goes on under it, shoulders counter-turned; `earth_stride` for a stone | contact 3 to 26 ms off its tick, the carrying foot moves under 0.7 cm |
+| EB2 | A ride was the end of the evade with the legs running | four low poses, the body leaning up to 24 deg into the curve; straight on into blow or run | strips; Earth stands on the stone, 27 cm up, no longer in it |
+| EB3 | At a cut the hands stopped and started again | pose and speed run out over 0.05 to 0.16 s, the throw begins 0.19 s before the stone leaves | hands at cuts 335 -> 267 m/s2 in the middle, 1599 -> 790 at 90 %; jolts over 1200 anywhere 262 -> 195 (what is left is mostly the snap of the blows); planted soles hold in 99.81 % of the pictures (99.68) |
+| EB4 | He rose to a walk between two blows | `LowStep`, a way of stepping for each element | drops a minute in legs of usual length, player: Mason 17 -> 1, Vane 7 -> 1, Tide 4 -> 2, Ember 6 -> 2, Warden 9 -> 3; rival: 0 -> 0, 6 -> 1, 15 -> 5, 20 -> 6, 25 -> 14 (some of the Warden's are steps of the court, not the hips); low within 8 m of a rival, until 4 s without a blow |
+| EB5 | 45 kg were held like 4 | knees, trunk, steps, a late swing, the body after the throw; a hard push drags him over his soles | hips 2.7 cm lower at 20 kg and 6.9 at 45; 16, 19 and 25 cm forward at the release |
+| EB6 | The hands ran 0.50 s behind the water | they lead it | 0.13 s ahead, correlation 1.00 |
+| EB7 | A sent wall was thrown like a stone, a kiln drawn like a stone, the glide hung upright | `wall_send`, `hearth_draw`, a bank up to 18 deg and wind from below | strips |
+| EB8 | After a review: a blow on the run hung in the air, both soles up for 7 to 25 ticks | no braking under it while he goes the way he faces; past 0.07 s he comes down | at most 7, 9, 9, 11 ticks (Earth, Water, Fire, Air; a plain run 8) |
+| EB9 | A quick stone rose beside him | the front hand under it, the fist waits 6 cm before its near side and goes out with it | the hand rises 19 to 26 cm; seen in the game |
+| EB10 | A hard push of wind stood him up: the rules let him hop 5 cm, so nothing held his feet | soles down for 0.26 s, hips not up (dragging: EB15) | 0 cm for 15 ticks (was 3 to 5), hips 65 to 62 cm (was 72 to 84) |
+| EB11 | A blow out of a ride sprang up 32 cm | legs over 0.23 s, hips rise 0.35 m/s while it lasts | Water 13 cm, Fire 12, Air 6 in 16 ticks |
+| EB12 | Earth rode a ball | 1.6 wide, 0.45 high, still, feet square under the hips | seen in the game |
+| EB13 | 45 kg were strolled with | the hips stay at the height of the hold, stride 0.68 | 58 to 62 cm walking (was 74 to 78), 20 kg 71 to 75 |
+| EB14 | The rides stood still in themselves | 6 cm deeper in a curve, knees pump 3.5 cm, head and hand into it, bank from speed times turn | on 5.5 m: Water 18 to 23 deg (was 10 to 12), hand 13.9 cm (was 8.8), hips 7.5 (was 5.6) |
+| EB15 | EB10 went by his speed, so a runner's soles slid at every hit | it goes by what the hit adds; held, dragged 15 cm at most, then low catching steps | 34 pushes in 200 s, none under 5 m/s; soles that slide while planted 168 -> 27 of 24000 pictures; test over two duels |
+| EB16 | The glide leaned out of the curve, a side was swapped | into it | sign checked in the test |
+| EB17 | A load hardly swung, a rival keeps him facing | it swings out of a side step as well | at most 4 deg in duels (was 1.6) |
+| EB18 | Clips: Earth's ride leaned over the edge, hearth_draw came from the arms, wall_send ended in a guard | upright with the palms down; hips 13 cm to and fro; hands straight into the stance, the front foot steps back | strips; `validate_fighter.py`: soles in all limits |
+
 ## Ground, stones in the hand, wind
 
 Drawn only; no rule, input or number of the simulation changed. Pictures by the game's camera in `show_earth` and `show_air`, 960 x 444; overdraw by `vfx_stage.gd --overdraw`.
@@ -332,6 +393,53 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EG10 | The cyclone fell into two clouds after 0.5 s | a core of 21 puffs from floor to top that is not thinned; arms wind up it | a column from 5.7 to 6.4 s; 0.48 screens |
 | EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
 | EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |
+
+## Water
+
+| # | Before | Now | Why |
+|---|---|---|---|
+| EW1 | Drawing: a thread; holding: a ball of glass | one body of 16 masses climbs out of the pool at 4.6 m/s, hangs folded in front of the hands, its tail swinging and dripping | a ball with an even rim is glass; water that is held hangs |
+| EW2 | Throwing: a comet with a tail | a ragged bucketful: sheets of up to 9 times the band's radius (0.62 m at the most), tearing at 2.6 a second to 0.56, tongues, strings, drops; the lead stays within 5 cm of the body of the simulation | seen in stills at 20 moments, near and by the game's camera |
+| EW3 | Hit: the water vanished in a flash | it parts into fingers round what it met, keeps a third to a half of its speed, stays 0.3 s and more, falls and leaves wet marks | nothing remains after 1.3 s (test) |
+| EW4 | Lash: a tube swung whole | grows out of the hand in the startup, the bend runs out to the tip in 0.21 s, chord 2.8 to 4.8 radii of 15 kg | at 7 radii it could not be seen from the game's camera, at 2 it was a hose; it is drawn over 0.23 m a mass at the least, or its first two ticks are a fat pane |
+| EW5 | Clear water could not be seen on pale stone | the skin is a lens where it leans (weight 0.72, colour taken down by 0.78), foam wider at range | with more of the sky's own blue it was plates of blue glass |
+| EW6 | In the storm, and just after a hit, thick pale plates | a mass is spread over 0.10 m (flying) or 0.16 m (torn) at the least, chord at most 0.62 m, 6 cm of water in every round end; the sky in it at most twice what lies behind | a lone mass of 0.75 kg was drawn as 5 litres |
+| EW7 | Guard: an even pane | poured film with holes, open in 0.12 s, torn and fallen in 0.25 s | at range its glints and foam are held back (0.12 and 0.65, thrown water 1.5 and 1.75): with the same as thrown water the rival's head was lost behind white |
+| EW8 | Lance: ice that was there at once | water runs from the skin into the hand, is drawn out to 0.8 m and freezes from the tip in the last 0.2 s | one matter, seen changing |
+| EW9 | A strand out of the pool: a ribbed glass hose | a rope of two to five strands that turn round each other, side strings, torn while it still rises | whatever ran straight across it was the ring of a hose; judged at 2.2 m, 2.4 to 3.0 s, dusk and storm |
+| EW10 | A lash struck 0.05 to 0.1 s before its water came | the water leaves the hand 0.075 s before the blow and lies at full reach on its tick, within 0.5 m of somebody 2, 3 or 4.2 m away (test) | the star came out of nothing |
+| EW11 | Thrown water and lash: pale, their shadow plainer than they | thick water swallows up to 0.88 of the light at range, less where it is thickest; sun only in streaks; its shadow lets two thirds through | thrown 10 to 12 L* off the paving at 5, 8, 11 m, a lash as it strikes 14 to 18, after it 7 to 9 (all 7 to 10 before, and mostly paler). Any darker and a strand near by is black cloth |
+| EW12 | 12 kg hit like a spray can, dust at the feet | fingers of four masses, tears closed (0.16) for 0.15 s, a sheet about 1 m wide along the blow, floor spray, a small star | mass is seen in what stays together |
+| EW13 | Held water: blown glass | torn 0.13 to 0.20 already in the hand, hem strings, tongues at the ends; a throw starts at 0.18 or more | an unbroken outline is glass |
+| EW14 | Lash at quality 0 a flat strip, its end white shards | chord grows from 0.4 at the hand and tapers to the tip, the skin on it drawn out threefold into streaks; lone masses become drops at once | short rags on a band are thorns |
+| EW15 | Puddles: blue-grey slabs | the film takes less than half the light it took, hardly blue, mirror at flat angles only, damp rim 0.2 to 0.3 m | one must see the joints through it |
+| EW16 | Held water: 8 cm thick, before the body, hidden by it | one arc over the head from hand to hand and past both shoulders; `SWELL` 1.4e-3 to 4.6e-3, 2.5 to 3.4 m long, 0.20 to 0.30 m thick; the test's limit of 1.5 times the true volume is 5.6e-3 a kg now | a thread from the game's camera; replaces what EW1 says of the fold |
+| EW17 | Clear water, pale at dusk | teal where thick, dark lower edge, bright upper rim | goal 12 L* over the strand as held; replaces "no tint" and EW11's figures |
+| EW18 | A throw came apart on its way | arms fold in behind the lead, no tear near the head before the blow (0.16 at the most as it leaves the hand); EW12's fingers and EW13's 0.18 are gone | 60 % and more still hang together the tick before (test, 4 and 8 m) |
+| EW19 | Hit: scraps, a glass ball at the feet | the sheet bends round the chest, falls at 2.6 g, is on the floor within 0.45 s and runs on 0.8 m and more; no floor crown when it struck somebody; no film drawn between two pieces | the ball was a second crown and a puff of steam |
+| EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
+| EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |
+
+## Fire, lava, steam
+
+Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EF1 | A blaze was a bag of noise with dark spots; coming at you it was a fan of flat red petals | baked fire: a card from the side, rolling balls end-on; yellow core, orange body, red only at the very end; 0.72 s (jab 0.50) | stills from the side, behind, in front; layers at most 2.9 from behind (3.4 before), 1.9 coming at you (3.7) |
+| EF2 | Nothing thinned a blaze in front of the rival | the gas before the watched fighter keeps 0.40 of its cover | share of a white rival that disappears: 51 % at the worst moment (61 % without it) |
+| EF3 | Fire's lamp (1.0, 0.55, 0.20) died after 0.2 s | (1.0, 0.70, 0.21), driven by the burning area, flicker about 12 to 17 % at 8.7 and 11.6 Hz | b*/a* beside a blaze: dusk 0.7 to 1.5, night 0.6 to 1.4, storm 0.7 to 2.0, morning 1.6 to 3.2 (aim 1.3) |
+| EF4 | Lava's lamp (1.0, 0.38, 0.10), energy 2.2 | (1.0, 0.68, 0.16), energy 4.0, 0.6 m farther | b*/a* beside lava: dusk 0.7 to 2.0, night 0.3 to 1.8, storm 0.3 to 1.6, morning 1.5 to 2.6 |
+| EF5 | Lava was an even net on a tongue | bright lobed front, skin, ropes, plates in this order behind it; ragged banks; rolling lumps | stills at 0.3 to 1.6 s and quenched at 1.3 and 2.2 s |
+| EF6 | Steam was five to eight soft balls, 9 a second over a cloud | one or two baked clouds per boiling, along the whole front of lava | stills at 0.12 to 1.8 s |
+| EF7 | The aim line stood there from the first moment | it searches and closes 0.15 s before a Standard rival's bolt; the rhythm of the warning is the simulation's and unchanged | stills at 0.08 to 0.45 s |
+| EF8 | In the usual view over the shoulder a blaze was a chain of puffs (balls below a sine of 0.55) | the card down to a sine of 0.32; below it 4 to 9 balls 0.52 of a ball apart on the screen, first size 0.22 to 0.45, stagger 0.075 to 0.015 s | film of show_fire at 20 pictures a second; test: neighbours at most 0.60 of a ball apart in 13 directions, 3 lengths, 4 moments |
+| EF9 | The held flame stayed behind as red scraps when the hand moved | the hand carries the balls, tips trail 0.34 of its height at most; out within 0.05 s when let go | film of a wind-up at 60 pictures a second; test at 6 m/s |
+| EF10 | A blaze from the side close to the lens was a soft smear | height at most a quarter of the picture, fades from 3 to 1 m, edge torn by noise where the book is magnified; fire before the player is torn into tongues | 0.40 to 0.31 screens |
+| EF11 | Lava still a net behind the nose | cover 0.17 at the nose, folds instead of cells for two metres, stretches of plates that close at different times, toes on the banks | film of show_fire, stills at night and from the front |
+| EF12 | The aim line searched 0.40 s even when nobody had said how long the beat is | without a beat it closes at once (0.15 s) | test |
+| EF13 | A molten stone in the hands turned the paving mauve (light 1.0, 0.50 to 0.60, 0.13 to 0.18) | (1.0, 0.66 to 0.74, 0.16), as lava has it | `show_fire`, 5.8 to 6.8 s, before and after |
+| EF14 | The aim line never knew a rival's beat, so it always closed at once | `Game` hands the beat of the rival's level to `FxDirector.beats` | the crackle of a Standard rival now searches for 0.4 s before the bolt |
 
 ## Back to the wall, stone and dust in the shade
 
@@ -353,17 +461,5 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EK12 | A flick of 1.9 rad in half a second, from along a wall back to the rival, threw the lens to 0.85 m | the turn of the player's own view counts, and at 4 rad/s a side is down in 3 ticks | the boom never shorter than 3.55 m in 846 flicks (before: 0.85 m in every court), no jump |
 | EK13 | A free pillar in a corner hid half of the rival and nobody minded | the search for a side looks at the rival's middle and both shoulders, and hiding them costs more | 0 of 960 places where another side would show more (before 8). In 20 the rival stands right behind something 1.6 m and taller: that is cover |
 | EK14 | A raised wall in the shade was one even mauve grey | sky only on faces that look up, the warm light of the floor strong at the foot and gone at 1.5 m, more from the side | foot of a wall 7 L* above its upper front in the Quarter Court, 6 in the Cistern, 4 at night (before 0, -1, 1); mean 22 to 25. Stones in flight as before (within 1) |
-
-## Sound of the elements
-
-Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every sound kept its name and its level in the game (within 0.5 dB, but ES3).
-
-| # | Was | Now | Seen in |
-|---|---|---|---|
-| ES1 | Water was filtered noise with a few drops on top | crowds of bubbles after Minnaert, sheets that slap, drops that chirp: draw, throw and lash, hit, splashes, flight, steps | single bubbles stand out in every spectrogram; `water_whip` 23 % of its energy at 5-10 kHz before, 5 % now |
-| ES2 | Fire was an even roar | level flickers at 8 to 12 Hz, brighter when louder, crackle in volleys | share of the level's movement at 7-13 Hz: `fire_charge_loop` 19 to 74 %, `fire_release` 5 to 31 %, `hit_fire` 6 to 36 % |
-| ES3 | Held water was silent (`water_shield_loop` lay unused) | that file is now the held body: it sways and drips, louder when swung; -28 to -25 dB | test: held, let go |
-| ES4 | A stone rang on one clear note; pebbles after it whistled | modes by mass, two or three corners, rubble of all sizes up to 10 kHz | `stone_impact_heavy`: 125 Hz peak 11 dB lower, 13 dB more at 6 kHz |
-| ES5 | Wind was swept noise | eddies whose pitch follows the speed, leaves in the big gust | spectrograms; the gust is 4 to 6 dB fuller at 160-500 Hz and 2 to 3 dB thinner above 1.5 kHz |
-| ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
-| ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
+| EK15 | Thrown by Vane's loaded wind the player lay out of the picture for 6.3 % of the time, the test had been loosened to 7.5 % and 0.45 s | nothing new: with the walls giving way the boom keeps its length behind a thrown player | 192 rounds: 0.34 %, longest 0.17 s; test back at 3 % and 0.3 s, 96 rounds |
+| EK16 | Nobody had looked whether a sent wall or a ridden slab holds the lens | they do not, and never come between lens and player | `camera_lab.gd -- --walls`, last table; a rider who brushes past a high corner ledge still has the boom at 0.85 to 1.4 m for up to 0.5 s: that is the ledge |

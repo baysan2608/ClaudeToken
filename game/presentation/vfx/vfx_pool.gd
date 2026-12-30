@@ -11,7 +11,7 @@ extends Node
 ##
 ## Caps (per type, built-ins) -- when the cap is reached get_fx() recycles the OLDEST active
 ## instance (reset + reuse) if `recycle_oldest` is true, otherwise returns null:
-##   stone 24, earth_wall 6, debris 5, lava_wave 4, water_ribbon 4, water_blob 3, water_shield 2, ice 6,
+##   stone 24, earth_wall 6, debris 5, lava_wave 4, water_body 4, water_shield 2, ice 6,
 ##   fire_burst 4, fire_charge 2, lightning_arc 4, charge_aim 2, air_push 3, glide_trail 2, heat_draw 2,
 ##   dust_puff 8, steam 6, splash 4, ember 4, impact 6, scorch_decal 8
 ## Particles and ground marks do not live in these nodes but in `fields` (VfxFields), shared by all of them.
@@ -65,7 +65,7 @@ func _init() -> void:
 	register("stone", func() -> Node: return StoneView.new(), 24)
 	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
 	register("impact", func() -> Node: return ImpactFX.new(), 6)
-	register("water_ribbon", func() -> Node: return WaterRibbonView.new(), 4)
+	register("water_body", func() -> Node: return WaterBody.new(), 4)
 	register("splash", func() -> Node: return SplashFX.new(), 4)
 	register("fire_burst", func() -> Node: return FireBurstFX.new(), 4)
 	register("ember", func() -> Node: return EmberFX.new(), 4)
@@ -74,7 +74,6 @@ func _init() -> void:
 	register("earth_wall", func() -> Node: return EarthWallView.new(), 6)
 	register("debris", func() -> Node: return WallDebris.new(), 5)
 	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
-	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
 	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
 	register("ice", func() -> Node: return IceView.new(), 6)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
@@ -94,6 +93,7 @@ func register(key: Variant, factory: Callable, cap: int) -> void:
 func clear_fields() -> void:
 	if _fields != null:
 		_fields.clear()
+		GasField.of(_fields).clear()
 
 
 func set_cap(key: Variant, cap: int) -> void:
@@ -363,6 +363,7 @@ func _prewarm_fields(at: Vector3) -> void:
 	f.mark("scorch", at, 0.05, 9.0)
 	f.flame(at, Vector3.ZERO, 0.05, 0.05, 9.0, 0.5)
 	f.flash(ImpactFX.HIT, at, Vector3.UP, 0.05, 9.0, Color.WHITE, 0.5)
+	GasField.of(f).warm(at)
 
 
 func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
@@ -385,12 +386,9 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"lava_wave":
 			node.set_path(PackedVector3Array([at, at + Vector3(tiny, 0, 0)]), PackedFloat32Array([tiny, tiny]))
 			node.set_state(1.0, 0.3, 1.0)
-		"water_ribbon":
-			node.set_points(PackedVector3Array([at, at + Vector3(tiny, 0, 0)]), PackedFloat32Array([tiny * 0.2, tiny * 0.2]))
-		"water_blob":
-			node.setup(tiny)
-			node.position = at
-			node.set_state(0.5)
+		"water_body":
+			node.pose(PackedVector3Array([at, at + Vector3(tiny, 0, 0), at + Vector3(tiny, tiny, 0)]), 0.05, tiny)
+			node.show_at(1.0)
 		"water_shield":
 			node.setup(tiny)
 			node.position = at

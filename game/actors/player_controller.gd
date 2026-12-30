@@ -18,6 +18,7 @@ func build(f: InputFrame, cam_yaw: float) -> ActorIntent:
 	intent.guard_pressed = f.guard_pressed
 	intent.guard_held = f.guard_held
 	intent.evade_pressed = f.evade_pressed
+	intent.evade_held = f.evade_held
 	intent.tech_pressed = f.tech_pressed
 	intent.tech_held = f.tech_held
 	intent.tech_released = f.tech_released

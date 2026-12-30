@@ -5,11 +5,14 @@ extends VfxEffect
 ##
 ##   place(pos, radius, kind, lifetime, normal)    kind = "scorch" | "wet"; normal defaults to UP
 ##
+## spread(dir): the film comes from one place: it starts at a third of its size and covers the whole of it after SPREAD s, first where `dir` goes.
+##
 ## "wet": an irregular, shallow water film (shader puddle.gdshader): the floor shows through darkened, court and sky mirror in it, sun glint,
 ## slow ripples, soft foam-free rim; it ends where set_shore() says. The child node "Mark" is a unit quad whose scale is the diameter, so
 ## owners resize a puddle by scaling this node. set_state(frozen) turns the film to frosted ice.
 
 const LIFT: float = 0.02
+const SPREAD: float = 0.5
 const OPEN := Vector4(-1000.0, -1000.0, 1000.0, 1000.0)
 
 var _mi: MeshInstance3D
@@ -18,6 +21,7 @@ var _age: float = 0.0
 var _life: float = 5.0
 var _wet: bool = false
 var _playing: bool = false
+var _from_one: bool = false
 
 
 func _init() -> void:
@@ -61,6 +65,12 @@ func set_state(frozen01: float) -> void:
 	_mat.set_shader_parameter("frozen", clampf(frozen01, 0.0, 1.0))
 
 
+func spread(dir: Vector3) -> void:
+	_mat.set_shader_parameter("ran", Vector2(dir.x, dir.z).limit_length(1.0) if Vector2(dir.x, dir.z).length() > 0.5 else Vector2.ZERO)
+	_from_one = true
+	_apply()
+
+
 ## Where the film must end, in the world: (min x, min z, max x, max z). A ledge's edge, a wall's foot, the rim of the pool.
 func set_shore(limits: Vector4) -> void:
 	_mat.set_shader_parameter("shore", limits)
@@ -72,6 +82,8 @@ func is_playing() -> bool:
 
 func reset() -> void:
 	_playing = false
+	_from_one = false
+	_mat.set_shader_parameter("ran", Vector2.ZERO)
 	_age = 0.0
 	visible = false
 	_mat.set_shader_parameter("frozen", 0.0)
@@ -94,4 +106,5 @@ func advance(dt: float) -> void:
 
 func _apply() -> void:
 	_mat.set_shader_parameter("fade", clampf(_age / 0.12, 0.0, 1.0) * (1.0 - smoothstep(_life * 0.65, _life, _age)))
-	_mat.set_shader_parameter("spread", 1.0 - pow(1.0 - clampf(_age / 0.7, 0.0, 1.0), 3.0))
+	var k := clampf(_age / SPREAD, 0.0, 1.0)
+	_mat.set_shader_parameter("spread", k if _from_one else 1.0 - pow(1.0 - k, 3.0))

@@ -52,18 +52,17 @@ func _run() -> void:
 	_check(lw.get_child_count() > 0, "lava built")
 
 	# --- water
-	var wr: WaterRibbonView = pool.get_fx("water_ribbon")
-	wr.set_points(PackedVector3Array([Vector3.ZERO, Vector3(0, 0.2, -1), Vector3(0.3, 0.4, -2)]), PackedFloat32Array([0.1, 0.09, 0.06]))
-	wr.set_motion(Vector3(8, 0, 0), 0.0)
-	wr.advance(0.1)
-	var wb: WaterBlobView = pool.get_fx("water_blob")
-	wb.setup(0.3)
-	wb.set_state(1.0)
-
+	# (the body of water itself: run_water_tests.gd)
 	var ws: WaterShieldView = pool.get_fx("water_shield")
 	ws.setup(0.16)
 	ws.face(Vector3.RIGHT)
 	ws.impact(Vector3(0.4, 1, 0))
+	ws.advance(0.2)
+	ws.let_go(0.0)
+	_check(ws.visible, "a guard of water does not vanish: it tears")
+	for i in 20:
+		ws.advance(0.02)
+	_check(not ws.visible, "and then it is gone")
 	var ice: IceView = pool.get_fx("ice")
 	ice.setup(0.2, true, 4)
 	ice.set_melt(0.4)
