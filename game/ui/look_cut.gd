@@ -71,7 +71,7 @@ static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> Arr
 			if "shoulders" in cut and other != null:
 				_add_cloth(a, lods, other)
 			if "mantle" in cut and other != null:
-				_add_cloth(a, lods, other, ["hips"])
+				_add_cloth(a, lods, other, ["thigh.L", "thigh.R"])
 		var fmt := from.surface_get_format(i) & CUSTOM
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, fmt)
 		out.surface_set_material(i, from.surface_get_material(i))
