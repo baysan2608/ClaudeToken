@@ -53,7 +53,7 @@ func burst(pos: Vector3, dir: Vector3, strength: float, floor_y: float) -> void:
 	# more to one side than to the other: nobody is struck in the very middle
 	var side := d.cross(Vector3.UP).normalized() * (1.0 if f.rng.randf() < 0.5 else -1.0)
 	# about a metre across within a tenth of a second
-	_start(pos, n, Vector3(7.5, 2.0, 0.7) * lerpf(0.7, 1.0, clampf(strength, 0.0, 1.0)), side * 0.45 + Vector3.UP * 0.3, BURST, 0.0)
+	_start(pos, n, Vector3(7.5, 2.0, 0.7) * lerpf(0.7, 1.0, clampf(strength, 0.0, 1.0)), side * 0.45, BURST, 0.0)
 	_mat.set_shader_parameter("full", 1.0)
 	# the finest of it hangs in the air for a moment, and goes the way the blow went
 	for i in f.amount(2.0 + 4.0 * strength):

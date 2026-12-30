@@ -658,9 +658,10 @@ func _event(e: Dictionary) -> void:
 					_call(_fx("splash"), "play", [p, Vector3.UP, 0.35, _floor(p), false])
 				"puddle":
 					audio.play("water_splash", p, -4.0)
-					# broken on somebody, the water reaches the floor a moment later
+					# (broken on somebody it runs down them and on along the floor: WaterBody)
 					var broke := _batch.any(func(x: Dictionary) -> bool: return x.type in ["hit", "block"] and x.get("kind", "") == "water")
-					_call(_fx("splash"), "play", [p, Vector3.UP, 0.40 if broke else 0.75, _floor(p), false, 0.16 if broke else 0.0])
+					if not broke:
+						_call(_fx("splash"), "play", [p, Vector3.UP, 0.75, _floor(p), false])
 		"shatter":
 			audio.play("ice_shatter", _bpos(e.body))
 			_shatter(_bpos(e.body), float(e.get("mass", 2.0)))
@@ -736,9 +737,10 @@ func _event(e: Dictionary) -> void:
 		"lash":
 			audio.play("water_whip", _apos(a))
 			_whip(a, e)
-			var lp := _apos(a) + (e.dir as Vector3) * float(e.range) * 0.8
-			var wet := _ground(lp)
-			_call(_fx("splash"), "play", [wet.at, Vector3.UP, 0.5, wet.at.y, wet.on == "stone"])
+			# it wets the floor where it comes down; if it strikes somebody it comes down off them (WaterBody), and nothing springs up between their feet
+			if not _batch.any(func(x: Dictionary) -> bool: return x.type in ["hit", "block"] and x.get("kind", "") == "water" and int(x.get("attacker", -1)) == a):
+				var wet := _ground(_apos(a) + (e.dir as Vector3) * float(e.range) * 0.8)
+				_call(_fx("splash"), "play", [wet.at, Vector3.UP, 0.5, wet.at.y, wet.on == "stone"])
 		"shield":
 			audio.play("water_splash", _apos(a), -6.0)
 		"draw_water":

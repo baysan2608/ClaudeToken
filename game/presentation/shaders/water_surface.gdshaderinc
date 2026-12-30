@@ -29,7 +29,8 @@ uniform float sunlit = 1.0;                           // 0 in the shadow of a wa
 vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick, float foam, float froth, vec3 light_v, vec3 up_v) {
 	float nv = clamp(dot(n, v), 0.0, 1.0);
 	float k = 1.0 - nv;
-	float fres = min(0.02 + 0.98 * k * k * k * k * k, 0.55);
+	// (thrown water is seen along its own length, all of it at a grazing angle: were that a mirror as in a still pool, it would be white)
+	float fres = min(0.02 + 0.98 * k * k * k * k * k, mix(0.55, 0.13, BODY));
 	vec3 r = reflect(-v, n);
 	float ry = dot(r, up_v);
 	vec3 sky = mix(sky_low, sky_top, smoothstep(0.02, 0.60, ry));
@@ -59,14 +60,14 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	c += mix(sun, vec3(dot(sun, vec3(0.30, 0.55, 0.15))), 0.6) * crest * mix(0.20, 0.50, far);
 	// How much of the light it takes, as metres of water: more than it would by its thickness, because what enters a tumbling lump goes to and fro
 	// in it before it comes out, but at once clear where it is a film.
-	float deep = BODY * (0.115 * (1.0 - exp(-thick / 0.032)) + 0.55 * thick);
+	float deep = BODY * (0.130 * (1.0 - exp(-thick / 0.028)) + 0.55 * thick);
 	vec3 take = exp(-vec3(13.0, 5.8, 4.7) * deep);
 	float day = dot(sun, vec3(0.30, 0.55, 0.15)) * 0.35 + dot(sky, vec3(0.30, 0.55, 0.15)) * 0.35;       // light that goes about in it
 	vec3 within = vec3(0.006, 0.066, 0.076) * day * (1.0 - take.g);
 	float ny = dot(n, up_v);
 	float under = BODY * smoothstep(0.05, 0.85, -ny) * smoothstep(0.006, 0.05, thick);
-	float over = BODY * smoothstep(0.30, 0.95, ny) * (0.35 + 0.65 * k) * smoothstep(0.006, 0.05, thick);
-	c += (0.20 * sky + 0.07 * sun) * over;
+	float over = BODY * smoothstep(0.30, 0.95, ny) * (0.06 + 0.94 * k * k) * smoothstep(0.006, 0.05, thick);
+	c += (0.15 * sky + 0.06 * sun) * over;
 #ifdef WATER_LITE
 	// nothing behind it can be read here: what it takes is a dark teal film, what it mirrors is laid over it, and where it is thin there is nothing
 	float film = clamp(0.02 + 0.92 * (1.0 - take.g) + 0.9 * thick * (1.0 - BODY) + 0.25 * under, 0.0, 0.85);
