@@ -44,13 +44,28 @@ varying mediump vec3 v_amb_b;
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef ENV_RUIN      // cover that has been hurt (ruin.gdshaderinc): its parts move first, everything below takes them where they are
+	v_rest = VERTEX;
+	v_fade = env_fade(w);
+	vec4 lump;
+	float broken;
+	ruin_step(w, VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, CUSTOM0, UV2, lump, broken);
+	v_lump = lump;
+	v_ruin = vec3(broken, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y), ruin_state[int(CUSTOM0.w + 0.5)].x);
+	v_map = CUSTOM1.xy;
+#endif
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_uv = vec4(UV / tile_m, vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
 	v_pos = vec4(w.y, 1.0 - smoothstep(0.35, 0.8, abs(n.y)), COLOR.r, COLOR.a);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
 	v_brim = basin_rect.x > 1e3 ? 9.0 : length(max(max(basin_rect.xy - w.xz, w.xz - basin_rect.zw), vec2(0.0))) + max(w.y - 0.06, 0.0) * 8.0;
+#ifdef ENV_RUIN
+	v_uv.zw = vec2(v_rest.x + v_rest.z, v_rest.y * 0.62 - v_rest.x * 0.31) * 0.118;      // stains stay on the stone they are on
+	v_pos.x = v_rest.y;
+#else
 #ifdef ENV_FADE
 	v_fade = env_fade(w);
+#endif
 #endif
 	v_gi = bounce_color * COLOR.g * env_fires(w.xz) + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME);
 	v_amb = env_ambient(n);
@@ -94,6 +109,10 @@ void fragment() {
 	a = mix(a, vec3(0.050, 0.075, 0.028) * (0.5 + c.g * 2.0), side * step(0.0, tide) * 0.8 * (1.0 - smoothstep(-0.03, 0.05 + 0.05 * g.r, v_pos.x)));     // slime where basin water laps
 	mediump float m = moss * clamp((low * 1.6 + below * 0.35) * smoothstep(0.42, 0.75, g.r) + (1.0 - open_sky) * 0.15, 0.0, 1.0);
 	a = mix(a, vec3(0.085, 0.095, 0.045) * (0.6 + 0.9 * g.b), m * 0.8) * (1.0 - 0.22 * low);
+#ifdef ENV_RUIN
+	float bare;
+	a = ruin_skin(a, c, g.b, bare);
+#endif
 	mediump float ao = c.a * (0.25 + 0.75 * open_sky);     // niches keep their masonry readable
 	mediump float wet = wetness * (0.4 + 0.6 * smoothstep(0.3, 0.7, g.a));
 	mediump float lap = 1.0 - smoothstep(0.10, 0.17, v_brim + (c.g - 0.40) * 0.30 + (g.b - 0.5) * 0.09);      // lapped by the pool: dark, with a ragged edge
@@ -107,6 +126,12 @@ void fragment() {
 #endif
 	a *= 1.0 - 0.50 * max(wet, lap);
 	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
+#ifdef ENV_RUIN
+	e = max(e, a * bare * (0.6 + 0.4 * c.a) * (amb_c * ruin_floor.x + bounce_color * ruin_floor.y));
+	if (v_lump.w > 0.0) {
+		e += ruin_rim(NORMAL, VIEW, VIEW_MATRIX);
+	}
+#endif
 #if ENV_TIER == 2
 	v_gloss = 0.024 * (1.0 - 0.4 * wet);
 	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), wet_rough, max(wet, lap * 0.7) * 0.8), 0.12, 1.0);
