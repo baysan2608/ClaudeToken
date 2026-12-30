@@ -898,6 +898,7 @@ def outfit_parts(which=OUTFITS):
         jk = go.player_jacket_worn()
         under = [tunic[:2] + (0.0085,), collar] + arms[:1]
         add("player", "jacket", jk, "cloth_main", at, "cloth", 1450, focus=f_elbow, piece="jacket", seams=SEAM_SLEEVE, density=1.0, over=under, tucked=True, two_sided=True, weights=w_sleeved(), work=True, rim=0.005)
+        out[-1].worn = 1.9          # indigo is even and dark: from the game's camera only the dye tells of its folds
         add("player", "panel", go.player_panel(), "cloth_main", at, "cloth", 480, piece="jacket", density=0.95, tucked=True, over=[trousers + (0.012,)], two_sided=True, weights=w_over_trousers(24, knee=0.5), rim=0.0045, seams=[],
             grid=lambda V: grid_low(V, *go.PANEL_GRID))
         lifted = lift_over(jk[0], jk[1], under, work=True)
@@ -924,8 +925,9 @@ def outfit_parts(which=OUTFITS):
         ct = go.tide_coat_worn()
         under = [tunic[:2] + (0.0165,), collar] + arms
         add("tide", "coat", ct, "cloth_main", at, "cloth", 1800, piece="coat", seams=SEAM_SLEEVE, density=0.9, over=under, tucked=True, two_sided=True, weights=w_sleeved(), work=True, rim=0.0045, focus=f_elbow)
+        out[-1].worn = 1.5
         for k, m in enumerate(go.tide_skirt()):
-            add("tide", f"skirt_{'LR'[k]}", m, "cloth_main", at, "cloth", 430, piece="coat", density=0.8, tucked=True, over=[trousers + (0.012,)], post=lambda V, Q: behind_tails(stand_clear(V, Q, trousers, 0.036), Q), two_sided=True, weights=w_over_trousers(40, own=True, knee=0.6), rim=0.0045, seams=[],
+            add("tide", f"skirt_{'LR'[k]}", m, "cloth_main", at, "cloth", 430, piece="coat", density=0.8, tucked=True, over=[trousers + (0.012,)], post=lambda V, Q: behind_tails(stand_clear(V, Q, trousers, 0.036), Q), two_sided=True, weights=w_over_trousers(40, own=True, knee=0.67), rim=0.0045, seams=[],
                 grid=lambda V: grid_low(V, *go.SKIRT_GRID))
         lifted = lift_over(ct[0], ct[1], under, work=True)
         add("tide", "collar", sewn(go.tide_collar(), ct[0], lifted), "cloth_accent", at, "cloth", 250, piece="coat", density=0.8, two_sided=True, weights=w_sleeved(), work=True, seams=[])
@@ -956,7 +958,7 @@ def outfit_parts(which=OUTFITS):
     if "vane" in which:
         at = A["vane"]
         tunic = worn_tunic(False)[:2] + (0.005,)
-        under_hood = lambda C: (sh.head_only(C) > -0.0016) & (_hood_inner(C) < -0.0045)
+        under_hood = lambda C: (sh.head_only(C) > -0.0016) & ((_hood_inner(C) < -0.0045) | (C[:, 1] > 0.045))
         add("vane", "hair", crop(*hr.hair_vane(), under_hood), "hair", at, "hair", 340, piece="hood", seams=SEAM_BACK, density=0.8, weights=w_head, proxy=remeshed(*hr.hair_vane()[:2], 0.0028, under_hood))
         add("vane", "hood", crop(*go.vane_hood()[:2], _hood_visible), "cloth_main", at, "cloth", 880, piece="hood", seams=SEAM_BACK, density=0.95, two_sided=True, weights=lambda P, Q: _hood_w(P), shade=0.82)
         out[-1].worn = 1.5

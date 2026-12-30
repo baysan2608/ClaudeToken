@@ -37,11 +37,11 @@ COVER = {"player": [("trousers", "player_panel"), ("tunic", "player_jacket"), ("
 STRETCH_LIMIT = 2.2         # 99.5th percentile of |edge posed| / |edge as sewn| in any outfit part (97th for the sleeves below)
 UNDERARM_LIMIT = 2.9        # sleeves cut in one with the body: the short strip under the armpit takes the whole swing of a raised arm
 SLEEVED_LIMIT = 2.4         # 97th percentile of those garments
-TROUSERS_LIMIT = 2.3        # they are worst in the crotch, in the deep kneel of `defeat`: between the thighs, in the shade, where no camera of the game sees it
+TROUSERS_LIMIT = 2.25        # they are worst in the crotch, in the deep kneel of `defeat`: between the thighs, in the shade, where no camera of the game sees it
 SLEEVED = ("player_jacket", "tide_coat", "warden_coat", "vane_robe")
 EASE, EASE_NECK = {"vane_jerkin": 0.008}, 0.002          # m a layer is moved out at import, and what is left of it at the neck (fighter_post_import.gd)
 POKE_LIMIT = 5.0            # per cent of the covered area that may come through
-SKIRT_LIMIT = 7.0           # the same for trousers under a coat's skirt: kneeling, the hem slides off the knee; both are one cloth of one colour
+SKIRT_LIMIT = 5.0           # the same for trousers under a coat's skirt
 TIGHT = {"ember_vest_0<ember_vest_1": 1.0}          # two sheets of one dye that end in a hem a hand above the belt: any more is a row of holes
 GRAZE = {"vane_scarf": 0.004}          # a rolled scarf only rests on the cloth: its line of contact may wander by this much
 

@@ -223,7 +223,7 @@ def build_low(parts, log=print):
             import sculpt_head as sh
             from sdf import sstep
             stand = np.concatenate([sh.head_only(x) for x in np.array_split(np.asarray(V, np.float32), 1 + len(V) // 200000)])
-            V = V + lp.normals(V, Q) * (0.0022 if p.name == "vane_hair" else 0.0003 + 0.0019 * sstep(0.0010, 0.0060, stand)[:, None])      # flat facets must not cut into the scalp; at the hairline they do, that is its edge
+            V = V + lp.normals(V, Q) * (0.0003 + 0.0019 * sstep(0.0010, 0.0060, stand)[:, None])      # flat facets must not cut into the scalp; at the hairline they do, that is its edge
         if p.proxy is not None:
             V, Q = p.proxy
             if not outward(V, Q, p.work):
