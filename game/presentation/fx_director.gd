@@ -653,12 +653,13 @@ func _event(e: Dictionary) -> void:
 			audio.play("wall_raise", _bpos(e.body))
 			_haptic("light", a)      # EarthWallView breaks the ground itself as it rises
 		"wall_crumble":
-			audio.play("wall_crumble", _bpos(e.body))
 			var wv: Node = views.view_of(int(e.body)) if views else null
+			var p: Vector3 = (wv as Node3D).global_position if wv is Node3D else _bpos(e.body)      # (the body is gone by now)
+			audio.play("wall_crumble", p)
 			if wv is EarthWallView:
 				(wv as EarthWallView).burst()
-				_over_the_kerb(_bpos(e.body), (wv as Node3D).global_basis.x)
-			WorldForce.push(_bpos(e.body), 0.9, 0.3, 6.0)
+				_over_the_kerb(p, (wv as Node3D).global_basis.x)
+			WorldForce.push(p, 0.9, 0.3, 6.0)
 		"transform":
 			var to := String(e.get("to", ""))
 			var p: Vector3 = e.get("at", _bpos(e.body))   # the body may already be merged away
