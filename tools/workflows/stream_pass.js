@@ -8,7 +8,8 @@ export const meta = {
   ],
 }
 
-// args: {key, root, own, work, model?, effort?, rounds?, base?, alone?}
+// args: {key, root, own, work, model?, effort?, rounds?, base?, alone?, report?}
+// report: what is already built, in words. With it the build is skipped and the critique starts at once.
 // base: the branch the stream started from. alone: the stream has a container of its own (a helper cloud session) instead of a
 // worktree beside others: no queue for pictures, and the session around this workflow pushes the branch.
 const { key, root: ROOT, own, work, alone } = args
@@ -33,6 +34,10 @@ Tools (Linux container, 4 ${alone ? 'cores, yours alone' : 'shared cores'}, no G
 - tools/scripts/test_all.sh [--import] runs every headless check in parallel (one to five minutes). It must be fully green when you finish. Use --import after adding files or class_name scripts.
 - Blender 4.5.14 as a Python module: /home/user/tools/bpyenv/bin/python (bpy, numpy, scipy, pillow). Run long bakes with 'nice -n 10'.
 - Always wrap long commands in 'timeout'. Scratch files go in ${ROOT}/build/scratch/ (git-ignored).
+- A usage limit can stop you at any moment without warning, and whoever goes on knows nothing of what you thought. Commit after every item, and after every
+  item bring ${ROOT}/build/scratch/notes_${key}.md up to date: done, open, next step, what did not work, where the pictures are (20 lines are enough).
+  If that file, commits beyond origin/${BASE} or uncommitted changes exist when you start, somebody was stopped: read the notes, git log and git diff, and go on
+  from there. Do not start over and do not draw again what is already drawn.
 Rules: original designs only, no franchise references or lookalikes, no downloaded or third-party assets, everything regenerable by a script in the repo. The 60 Hz simulation in game/core and game/combat is the authority; presentation never changes it.
 No purchases, sign-ups or publishing. Do not push. Commit your work on the local branch in meaningful steps (git add -A && git commit), ending commit messages with:
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -64,7 +69,7 @@ const REVIEW = {
   required: ['score', 'better_than_before', 'issues', 'tests'],
 }
 
-let report = await agent(`${COMMON}
+let report = args.report || await agent(`${COMMON}
 
 YOUR STREAM: ${key}. You own ONLY: ${own}.
 
@@ -74,6 +79,7 @@ Work iteratively: build, render, look, compare with the baseline and the art dir
 Finish with a report (under 350 words): what changed, new files, how to regenerate, screenshot paths, test_all.sh result, measured stats, API or node names other code must use, known limitations.`,
 { label: `build:${key}`, phase: 'Build', ...buildOpts })
 
+if (!report) return { key, report: null, reviews: [], stopped: 'the builder was stopped before its report: run again with the same args, it goes on from its notes' }
 const reviews = []
 for (let round = 1; round <= ROUNDS; round++) {
   const r = await agent(`${COMMON}
