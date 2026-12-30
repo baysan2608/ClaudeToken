@@ -74,6 +74,7 @@ const TRACKS := 3                         # of rides that are over: one more, an
 var _wade: WadeFX = null       # the pool round whoever stands or falls in it, while anybody does
 var _drip: Dictionary = {}     # actor id -> s that water still runs off him
 var _sunk: Dictionary = {}     # ids of stones and walls that are in the pool
+var _late: Array[Dictionary] = []       # {in, at, kg}: rubble that is still falling towards the pool
 var _ice: IceFloorFX = null    # the frozen places on the floor, while there are any
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
@@ -104,6 +105,7 @@ func bind(w: CombatWorld) -> void:
 	_wade = null
 	_drip.clear()
 	_sunk.clear()
+	_late.clear()
 	_rides.clear()
 	_wakes.clear()
 	_glides.clear()
@@ -655,6 +657,7 @@ func _event(e: Dictionary) -> void:
 			var wv: Node = views.view_of(int(e.body)) if views else null
 			if wv is EarthWallView:
 				(wv as EarthWallView).burst()
+				_over_the_kerb(_bpos(e.body), (wv as Node3D).global_basis.x)
 			WorldForce.push(_bpos(e.body), 0.9, 0.3, 6.0)
 		"transform":
 			var to := String(e.get("to", ""))
@@ -1457,6 +1460,11 @@ func _update_wade(dt: float) -> void:
 	var ar := world.arena
 	if ar == null or ar.pool_max.x <= ar.pool_min.x:
 		return
+	for i in range(_late.size() - 1, -1, -1):
+		_late[i]["in"] -= dt
+		if _late[i]["in"] <= 0.0:
+			_plunge(_late[i].at, _late[i].kg, 4.5)
+			_late.remove_at(i)
 	for a: int in fighters:
 		var ac := world.get_actor(a)
 		var fv: FighterView = fighters[a]
@@ -1498,6 +1506,20 @@ func _update_wade(dt: float) -> void:
 
 
 ## Something of `kg` goes into the pool with `speed` m/s: a crown by its weight and speed, what the closing hollow throws up after it, foam and bubbles.
+## A wall that breaks beside the pool (a sent one always does: the kerb stops it): some of it goes over the edge.
+func _over_the_kerb(p: Vector3, along: Vector3) -> void:
+	var ar := world.arena
+	if ar == null or ar.pool_max.x <= ar.pool_min.x:
+		return
+	var i := 0
+	for bit: Vector2 in [Vector2(-0.55, 26.0), Vector2(0.1, 40.0), Vector2(0.7, 14.0)]:
+		var q := p + along * bit.x
+		var into := Vector3(clampf(q.x, ar.pool_min.x + 0.45, ar.pool_max.x - 0.45), 0.0, clampf(q.z, ar.pool_min.y + 0.45, ar.pool_max.y - 0.45))
+		if ar.in_pool(into.x, into.z) and IceFloor.flat(into, q) < 1.4 and not ar.iced(into.x, into.z):
+			_late.append({"in": 0.30 + 0.11 * i, "at": into, "kg": bit.y})
+		i += 1
+
+
 func _plunge(p: Vector3, kg: float, speed: float) -> void:
 	var at := Vector3(p.x, world.arena.pool_level, p.z)
 	var k := clampf(sqrt(kg / BODY_KG) * speed / 5.5, 0.12, 1.6)

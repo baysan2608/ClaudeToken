@@ -471,6 +471,11 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | PI11 | At night as bright as by day | white ice 0.62, mirror 0.28 of the day's; cracks keep their light | kiln court |
 | PI12 | With the rules in: collars stood between the feet of who wades, and at the bottom of the pool | at the feet as the rig sets them down, at the height of the ice | `show_ice`, 7.0 to 7.4 s |
 | PI13 | Ice showed up to 0.25 m beyond where it bears; a broken sheet cut a hole into its neighbours | at most 0.19 m (0.23 in a notch); nothing that still bears is cut away | `show_ice`, a duel against Tide |
+| PI14 | Ice faded out over the stone of the pool and under the islands | ends hard at the stone, frozen on with a white seam | `show_ice`, 2.4 s; the Cistern |
+| PW1 | People stood in the pool as on glass | feet below the surface tinted and bent, a light line on the leg, a ring round each shin, bow and wake by speed | `show_wade`, 1.7 to 3.6 s |
+| PW2 | A fall into the pool gave balls of mist | a crown of water by weight and speed, a second small one, drops off shoulders and arms on getting up | `show_wade`, 5.6 to 7 s |
+| PW3 | Rings died at the rims | the strong ones (power over 0.4) come back once from the nearest rim | `show_wade`, 7 s |
+| PW4 | A wall that broke at the kerb left the water still | three pieces of rubble go over the edge, 0.30 to 0.52 s later | `show_wade`, 13.4 s |
 
 ## Fire, lava, steam
 

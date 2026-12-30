@@ -1,8 +1,9 @@
 extends "res://actors/showcase_base.gd"
 ## People in the pool, driven by --autoplay=show_wade[:seconds] (15 s): the player runs through it and back, stands in it; the rival is thrown into it
-## and gets up; then a stone of 60 kg and one of 6 kg fall in, and a wall is sent along it.
+## and gets up; then a stone of 60 kg and one of 6 kg fall in, and a wall is sent
+## at it: the kerb stops and breaks it, and the rubble goes over the edge.
 
-const KINDS := ["land", "stagger", "impact", "ice_gone"]
+const KINDS := ["land", "stagger", "impact", "shove", "wall_crumble", "raise"]
 
 
 func scenario() -> String:
