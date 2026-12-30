@@ -6,6 +6,7 @@ extends MultiMeshInstance3D
 ##
 ##   GasField.of(fields).ball(...)     a rolling ball of fire
 ##   GasField.of(fields).wisp(...)     steam or soot
+##   carry(id, place) / quench(id, s)  for the one who holds it: a ball goes where the hand goes, or dies within s seconds
 ##
 ## Sizes are metres in the court per metre in the book: a ball of size 1 is about 1.5 m of gas across, a puff of steam of size 1 about 1.2 m high.
 
@@ -28,6 +29,12 @@ var _seen: float = 0.0
 var _cursor: int = 0
 var _used: int = 0
 var _dead_at: float = 0.0
+var _ids := PackedInt64Array()       # who lives in a place of the MultiMesh: the number ball() or wisp() gave out
+var _next_id: int = 0
+var _put_at: Array[Transform3D] = []  # as written, so that the one who carries a ball need not ask the renderer for it
+var _marks := PackedColorArray()      # birth, life, what, seed
+var _looks := PackedColorArray()      # pages, heat, cover
+var _focus := Vector4.INF
 
 
 ## The gas that belongs to these fields; made the first time somebody asks (VfxPool does while it warms up).
@@ -52,10 +59,15 @@ func _init() -> void:
 	_mm.mesh = quad
 	_mm.instance_count = int(CAP * CAP_SCALE[VfxMaterials.quality])
 	_mm.visible_instance_count = 0
+	_ids.resize(_mm.instance_count)
+	_put_at.resize(_mm.instance_count)
+	_marks.resize(_mm.instance_count)
+	_looks.resize(_mm.instance_count)
 	_mm.custom_aabb = AABB(Vector3(-40, -12, -40), Vector3(80, 40, 80))
 	_mat = VfxMaterials.make("gas_field")
 	_mat.render_priority = 4                      # over the card of a jet and loose licks, under dust and sparks
 	_mat.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
+	VfxMaterials._follow_sun(_mat)
 	for b: String in ["ball", "wisp"]:
 		var r: Rect2 = GasBooks.frame(b)
 		_mat.set_shader_parameter(b + "_tex", GasBooks.texture(b))
@@ -94,6 +106,7 @@ func clear() -> void:
 	_used = 0
 	_cursor = 0
 	_dead_at = 0.0
+	_ids.fill(-1)
 	_mm.visible_instance_count = 0
 	visible = false
 
@@ -107,19 +120,19 @@ func cap() -> int:
 
 
 ## A ball of fire. `life` s; `from`, `to`: the part of the book it plays (0 a small bright blob, 0.25 rolling, 0.5 torn, 1 burnt out); hot scales its heat,
-## cover how dense it is. It flies like every soft particle: slowed by `drag`, lifted by `lift` (m/s2).
+## cover how dense it is. It flies like every soft particle: slowed by `drag`, lifted by `lift` (m/s2). Returns its number, for carry() and quench().
 func ball(pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, from: float = 0.05, to: float = 1.0, drag: float = 4.0, lift: float = 2.0,
-		floor_y: float = -1000.0, delay: float = 0.0, hot: float = 1.0, cover: float = 1.0, spin: float = 0.0) -> void:
-	_put(Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos), Color(from, to, hot, cover), delay, life, FIRE)
+		floor_y: float = -1000.0, delay: float = 0.0, hot: float = 1.0, cover: float = 1.0, spin: float = 0.0) -> int:
+	return _put(Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos), Color(from, to, hot, cover), delay, life, FIRE)
 
 
 ## Steam (kind STEAM) or what a fire leaves (SOOT). line: a cloud that comes from a stretch of 0.8 m instead of one point. light: 1 white steam.
 func wisp(kind: float, pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, cover: float, from: float = 0.0, to: float = 1.0, line: bool = false,
-		floor_y: float = -1000.0, delay: float = 0.0, drag: float = 1.5, lift: float = 0.2, light: float = 1.0) -> void:
-	_put(Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, 0.0), pos), Color(from, to, light, cover), delay, life, kind + (1.0 if line else 0.0))
+		floor_y: float = -1000.0, delay: float = 0.0, drag: float = 1.5, lift: float = 0.2, light: float = 1.0) -> int:
+	return _put(Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, 0.0), pos), Color(from, to, light, cover), delay, life, kind + (1.0 if line else 0.0))
 
 
-func _put(xf: Transform3D, col: Color, delay: float, life: float, what: float) -> void:
+func _put(xf: Transform3D, col: Color, delay: float, life: float, what: float) -> int:
 	if _used == 0:
 		tick()                                # the clock may have stood while nothing burned
 	var r: RandomNumberGenerator = _fields.rng
@@ -127,9 +140,15 @@ func _put(xf: Transform3D, col: Color, delay: float, life: float, what: float) -
 		what += float(r.randi() % 2)           # one of the two balls in the book
 	if witness.is_valid():
 		witness.call(xf, col, delay, life, what)
+	var id: int = _next_id * CAP + _cursor
+	_next_id += 1
+	_ids[_cursor] = id
+	_put_at[_cursor] = xf
+	_marks[_cursor] = Color(_now + delay, life, what, r.randf())
+	_looks[_cursor] = col
 	_mm.set_instance_transform(_cursor, xf)
 	_mm.set_instance_color(_cursor, col)
-	_mm.set_instance_custom_data(_cursor, Color(_now + delay, life, what, r.randf()))
+	_mm.set_instance_custom_data(_cursor, _marks[_cursor])
 	_cursor += 1
 	if _cursor > _used:
 		_used = _cursor
@@ -141,15 +160,63 @@ func _put(xf: Transform3D, col: Color, delay: float, life: float, what: float) -
 	if _cursor >= _mm.instance_count:
 		_cursor = 0
 	_dead_at = maxf(_dead_at, _now + delay + life + 0.02)
+	return id
 
 
-## Sun and watched fighter, as the fields' dust has them.
+## Is the gas with this number still burning?
+func burns(id: int) -> bool:
+	if id < 0 or _ids[id % CAP] != id:
+		return false
+	var m: Color = _marks[id % CAP]
+	return _now < m.r + m.g
+
+
+## Moves the place where a ball was born: everything it has flown since goes along. For fire that somebody holds.
+func carry(id: int, by: Vector3) -> void:
+	if not burns(id):
+		return
+	var i: int = id % CAP
+	_put_at[i].origin += by
+	_mm.set_instance_transform(i, _put_at[i])
+
+
+## Lets a ball go out within `secs`, as large and on the page it is now.
+func quench(id: int, secs: float) -> void:
+	if not burns(id):
+		return
+	var i: int = id % CAP
+	var m: Color = _marks[i]
+	var age: float = _now - m.r
+	if age <= 0.0:                                 # not born yet
+		m.g = 0.001
+		_marks[i] = m
+		_mm.set_instance_custom_data(i, m)
+		return
+	if m.g - age <= secs:
+		return
+	var k: float = age / m.g
+	var c: Color = _looks[i]
+	c.r = lerpf(c.r, c.g, k)
+	c.g = c.r
+	var xf: Transform3D = _put_at[i]
+	xf.basis.y.x = lerpf(xf.basis.y.x, xf.basis.y.y, 1.0 - pow(1.0 - k, 3.0))
+	xf.basis.y.y = xf.basis.y.x
+	# the shader lets a flame fade over the last 28 % of its life
+	m.g = age + secs
+	_marks[i] = m
+	_put_at[i] = xf
+	_looks[i] = c
+	_mm.set_instance_transform(i, xf)
+	_mm.set_instance_color(i, c)
+	_mm.set_instance_custom_data(i, m)
+
+
+## The watched fighter, as the fields' dust has him. Sent on only when he has moved. (The sun comes from VfxMaterials.set_sun.)
 func _follow() -> void:
-	var dust: ShaderMaterial = _fields._mat[VfxFields.PUFF]
-	for p: StringName in [&"focus", &"sun_dir", &"sun_color"]:
-		var v: Variant = dust.get_shader_parameter(p)
-		if v != null:
-			_mat.set_shader_parameter(p, v)
+	var v: Variant = _fields._mat[VfxFields.PUFF].get_shader_parameter(&"focus")
+	if v != null and v != _focus:
+		_focus = v
+		_mat.set_shader_parameter(&"focus", _focus)
 
 
 ## Draws one sprite nobody sees, so that the pipeline is ready before the first flame. It is gone a moment after the clock runs again.

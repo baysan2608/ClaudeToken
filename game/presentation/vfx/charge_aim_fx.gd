@@ -5,15 +5,16 @@ extends VfxEffect
 ## everything is driven by shader uniforms (no mesh rebuild, no allocation). Reduced motion: one calm line all the time.
 ##
 ##   set_aim(from, to, t01, beat)    world-space endpoints; t01 = charge progress; beat = s from the crackle to the bolt. The simulation shows
-##                             this line only once the bolt is ready, so the search runs on a clock of its own from the first call.
+##                             this line only once the bolt is ready, so the search runs on a clock of its own from the first call. A rival's beat stands
+##                             in Rivals.LEVELS; without one the line closes at once, so it never looks unready when a bolt may fly.
 ##   hide_aim()                stop showing the line
 ##
 ## The node is top_level (world space geometry).
 
 const SEGMENTS: int = 28
-## The line closes in the last CLOSES s of the beat. BEAT is that of a Standard rival (Rivals.LEVELS); a player who holds longer keeps the closed line.
+## The line closes in the last CLOSES s of the beat. BEAT, when nobody says how long it is: it closes right away (a player may let go whenever he likes).
 const CLOSES: float = 0.15
-const BEAT: float = 0.40
+const BEAT: float = CLOSES
 
 static var _mesh_cache: ArrayMesh = null
 

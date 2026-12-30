@@ -10,8 +10,13 @@ extends VfxEffect
 const DURATION: float = 0.76
 const LIGHT_PEAK: float = 2.6
 const LIGHT_COLOR := Color(1.0, 0.70, 0.21)        # orange on grey stone: a redder light turns pink in blue shade
-## Below this sine of the angle between line of sight and axis a flame is balls, not a card.
-const END_ON: float = 0.55
+## Below this sine of the angle between line of sight and axis a flame is balls, not a card. The usual view over the player's shoulder is 0.35 to 0.6: a card.
+const END_ON: float = 0.32
+## Neighbouring balls of the string lie at most this part of a ball apart, as the lens sees them: one flame, not puffs.
+const APART: float = 0.52
+const MOST: int = 9
+## No flame from the side is higher on the screen than this part of it.
+const SCREEN_HIGH: float = 0.25
 ## Shorter ones (a flare-up of the hand) are balls from every side.
 const CARD_MIN: float = 1.2
 ## A flame straight up (venting heat, thrown from the chest) is no taller.
@@ -86,18 +91,24 @@ func play(origin: Vector3, dir: Vector3, length: float, intensity: float = 1.0, 
 	var warming: bool = pool != null and pool.warming          # once both ways, or the first of either kind asks for a pipeline
 	_body.visible = _card or warming
 	if _card or warming:
-		_lay_card(sine)
-	_burn(origin, eye, floor_y)
+		_lay_card(sine, cam)
+	_burn(origin, eye, floor_y, sine)
 	_apply(0.0)
 
 
 ## The card of the jet. A flame cut short by a guard keeps the girth of a full one and ends at the plane.
-func _lay_card(sine: float) -> void:
+func _lay_card(sine: float, cam: Camera3D) -> void:
 	var whole: float = maxf(_length, 3.2) if _stop != Vector3.ZERO else _length
 	var film: int = GasBooks.view(sine)
 	var f: Rect2 = GasBooks.frame("jet", film)
 	var along: float = whole * 0.97 / BOOK_LENGTH
 	var tall: float = minf(along * (1.05 if _intensity >= 0.8 else 0.95), whole * (0.45 if _intensity >= 0.8 else 0.35) / BOOK_HEIGHT)
+	# seen half from behind its length shrinks on the screen: a flame as high as before would be a ball of fire, not a jet
+	tall *= lerpf(0.70 if _intensity >= 0.8 else 0.55, 1.0, smoothstep(0.35, 0.90, sine))
+	if cam != null:
+		var deep: float = maxf(-(cam.global_transform.affine_inverse() * (global_position + _dir * whole * 0.5)).z, 0.5)
+		var screen: float = 2.0 * deep * tan(deg_to_rad(cam.fov) * 0.5)          # metres the picture is high there
+		tall = minf(tall, SCREEN_HIGH * screen / BOOK_HEIGHT)
 	_mat.set_shader_parameter("frame", Vector4(f.position.x, f.position.y, f.size.x, f.size.y))
 	_mat.set_shader_parameter("first", GasBooks.first("jet", film))
 	_mat.set_shader_parameter("view_sine", sin(deg_to_rad(GasBooks.VIEWS[film])))
@@ -112,7 +123,7 @@ func _lay_card(sine: float) -> void:
 		farthest = _length * 0.97
 
 
-func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
+func _burn(o: Vector3, eye: Vector3, floor_y: float, sine: float) -> void:
 	var f: VfxFields = fields()
 	var g: GasField = GasField.of(f)
 	var r: RandomNumberGenerator = f.rng
@@ -121,22 +132,24 @@ func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
 	# metres in the court per metre in the book for the ball at the head
 	var girth: float = (0.30 + 0.42 * _intensity) * clampf(0.55 + maxf(_length, 2.4 if stopped else 0.0) * 0.12, 0.42, 1.15)
 	girth = minf(girth, maxf(_length, 0.5) * (0.45 if heavy else 0.35) / (2.0 * GasField.BALL_R) * (2.2 if stopped or _length < CARD_MIN else 1.0))
-	var n: int = f.amount(2.0 if _card else (6.0 if heavy else 4.0)) if _dir.y < 0.7 or not _card else 0      # a column needs none
-	var u0: float = 0.62 if _card else 0.24
+	var us: PackedFloat32Array = _string(girth, sine)
+	if _card:
+		us = PackedFloat32Array() if _dir.y >= 0.7 else PackedFloat32Array([0.70, 0.92])        # a column needs none
+	var n: int = us.size()
 	var away: bool = (o - eye).dot(_dir) > 0.0
 	for j in n:
 		var i: int = n - 1 - j if away else j                  # the nearest is written last, so it lies on top
-		var u: float = lerpf(u0, 1.0, (i + 0.5 * r.randf()) / maxf(n - 0.5, 1.0)) if n > 1 else 0.85
-		var s: float = girth * lerpf(0.50, 1.0, u) * r.randf_range(0.90, 1.10) * (0.85 if _card else 1.0)
-		var wait: float = 0.075 * (1.0 - u) * (0.6 if not heavy else 1.0) + (0.05 if _card else 0.0)
+		var u: float = us[i]
+		var s: float = _ball_size(girth, u) * r.randf_range(0.94, 1.08) * (0.85 if _card else 1.0)
+		var wait: float = 0.015 * (1.0 - u) + (0.05 if _card else 0.0)
 		var rest: float = maxf(_length * u - GasField.BALL_R * s * (1.0 if stopped else 0.55), 0.02)
 		if stopped:
 			s = minf(s, (_length - rest) / GasField.BALL_R)
 		farthest = maxf(farthest, rest + GasField.BALL_R * s * (1.0 if stopped else 0.55))
-		var d: Vector3 = _lifted(f.in_cone(_dir, 0.06 if not stopped else 0.03))
+		var d: Vector3 = _lifted(f.in_cone(_dir, 0.05 if not stopped else 0.03))
 		var drag: float = 11.0
 		var born: float = minf(0.08, rest)
-		g.ball(o + _dir * born, d * (rest - born) * drag, s * 0.22, s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), BALL_FROM, 1.0 if _card else BALL_TO, drag, 4.0,
+		g.ball(o + _dir * born, d * (rest - born) * drag, s * (0.22 if _card else 0.45), s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), BALL_FROM, 1.0 if _card else BALL_TO, drag, 4.0,
 			floor_y, wait, 0.96 if _card else 1.0, 1.0, r.randf_range(-1.4, 1.4))
 	if stopped:
 		_splay(f, g, o, girth, floor_y)
@@ -148,6 +161,24 @@ func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
 		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or not heavy else 3.2)
 		f.spark(VfxFields.EMBER, o + _dir * _length * 0.1, ev, 0.010 + 0.013 * r.randf(),
 			0.5 + 0.8 * r.randf(), Color(1.0, 0.36, 0.07), 3.0 if heavy else 2.4, 2.6, -0.9, floor_y, 0.35, r.randf() * 0.08)
+
+
+## Size of the ball that comes to rest at the part u of the way: the string widens outwards.
+static func _ball_size(girth: float, u: float) -> float:
+	return girth * lerpf(0.50, 1.0, u)
+
+
+## Where the balls of a string come to rest, as parts of the way: as many as it takes for each to overlap the next one on the screen.
+func _string(girth: float, sine: float) -> PackedFloat32Array:
+	var us := PackedFloat32Array()
+	var least: float = 5.0 if _intensity >= 0.8 else 4.0
+	var u: float = 0.08
+	while u < 1.0 and us.size() < MOST - 1:
+		us.append(u)
+		var step: float = APART * 2.0 * GasField.BALL_R * _ball_size(girth, u) / (_length * maxf(sine, 0.05))
+		u += minf(step, 0.92 / (least - 1.0))
+	us.append(1.0)
+	return us
 
 
 ## Fire never rolls downward out of a level jet: it would lie on the floor.

@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_books()
 	_blends()
 	_stops(pool)
+	_whole(pool, cam)
 	_lamp(pool)
 	_held(pool)
 	_steam(pool)
@@ -58,7 +59,7 @@ func _blends() -> void:
 func _fresh(g: GasField) -> void:
 	g.clear()
 	_born.clear()
-	g.witness = func(t: Transform3D, _c: Color, _delay: float, _life: float, what: float) -> void: _born.append([t, what])
+	g.witness = func(t: Transform3D, _c: Color, delay: float, life: float, what: float) -> void: _born.append([t, what, delay, life])
 
 
 ## The balls of fire born since: [birthplace, resting place, radius at the end].
@@ -97,6 +98,46 @@ func _stops(pool: VfxPool) -> void:
 				fb.advance(0.1)
 			pool.release(fb)
 	_check(cards > 0 and cards < 16, "from the side a card, end-on balls (%d of 16 cards)" % cards)
+
+
+## A flame is one flame from the hand to its head, from every side: a card, or a string whose balls overlap on the screen, at any moment while it burns.
+func _whole(pool: VfxPool, cam: Camera3D) -> void:
+	var g := GasField.of(pool.fields)
+	var worst: float = 0.0
+	var strings: int = 0
+	for heavy: float in [1.0, 0.6]:
+		for length: float in [2.0, 3.4, 5.5]:
+			for deg: float in [3.0, 8.0, 13.0, 17.0, 21.0, 25.0, 30.0, 40.0, 60.0, 90.0, 140.0, 165.0, 177.0]:
+				_fresh(g)
+				var o := Vector3(0.0, 1.6, 0.0)
+				var d := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(deg))
+				var fb: FireBurstFX = pool.get_fx("fire_burst")
+				fb.manual_time = true
+				fb.play(o, d, length, heavy, 0.0)
+				var body := fb.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+				if body.visible:
+					pool.release(fb)
+					continue
+				strings += 1
+				for t: float in [0.05, 0.10, 0.20, 0.35]:
+					# where each ball is now and how large (as gas_field.gdshader works it out), sorted from the hand outwards
+					var now: Array[Vector2] = []
+					for b in _born:
+						if float(b[1]) >= GasField.STEAM:
+							continue
+						var xf: Transform3D = b[0]
+						var age: float = maxf(t - float(b[2]), 0.0)
+						var k: float = clampf(age / float(b[3]), 0.0, 1.0)
+						var at: Vector3 = xf.origin + xf.basis.x * (1.0 - exp(-xf.basis.y.z * age)) / xf.basis.y.z
+						now.append(Vector2((at - o).dot(d), lerpf(xf.basis.y.x, xf.basis.y.y, 1.0 - pow(1.0 - k, 3.0)) * GasField.BALL_R * 2.0))
+					now.sort()
+					var sine: float = d.cross((o + d * length * 0.5 - cam.global_position).normalized()).length()
+					_check(now[0].x * sine < now[0].y * 0.9 + 0.1, "the flame hangs on the hand (%.2f m off, %d degrees)" % [now[0].x * sine, int(deg)])
+					for i in range(1, now.size()):
+						worst = maxf(worst, (now[i].x - now[i - 1].x) * sine / (0.5 * (now[i].y + now[i - 1].y)))
+				pool.release(fb)
+	_check(strings >= 12, "flames thrown along the line of sight are strings of balls (%d)" % strings)
+	_check(worst <= 0.60, "neighbouring balls overlap by at least 40 %% of a ball (at worst %.2f of one apart)" % worst)
 
 
 func _lamp(pool: VfxPool) -> void:
@@ -147,6 +188,30 @@ func _held(pool: VfxPool) -> void:
 		_check(big > 0.0, "a flame is held at charge %.2f" % charge)
 		size.append(big)
 		pool.release(fc)
+	# the hand tears it along: nothing stays behind in the air
+	_fresh(g)
+	var fc: FireChargeFX = pool.get_fx("fire_charge")
+	fc.manual_time = true
+	fc.position = Vector3(0, 1, 0)
+	fc.set_charge(1.0)
+	var far: float = 0.0
+	for i in 40:
+		pool.fields.manual_time = true
+		pool.fields.now += 1.0 / 60.0
+		g.tick()
+		if i > 15:
+			fc.position += Vector3(6.0 / 60.0, 0, 0)               # 6 m/s
+		fc.advance(1.0 / 60.0)
+		for b in fc._lit:
+			if g.burns(b.id):
+				far = maxf(far, absf(g._put_at[int(b.id) % GasField.CAP].origin.x - fc.position.x))
+	_check(far > 0.03 and far <= FireChargeFX.HIGH * 0.5, "the flame stays on a hand that moves at 6 m/s (at most %.2f m behind)" % far)
+	var lit: Array[Dictionary] = fc._lit.duplicate()
+	pool.release(fc)
+	pool.fields.now += FireChargeFX.GONE + 0.01
+	g.tick()
+	_check(lit.size() > 2 and not lit.any(func(b: Dictionary) -> bool: return g.burns(b.id)), "let go, it goes out")
+	pool.fields.manual_time = false
 	_check(size[1] > size[0] * 2.0, "it grows with the charge (%.2f to %.2f m)" % [size[0], size[1]])
 
 
@@ -168,6 +233,11 @@ func _steam(pool: VfxPool) -> void:
 		lo = minf(lo, t.origin.x - 0.4 * t.basis.y.y)
 		hi = maxf(hi, t.origin.x + 0.4 * t.basis.y.y)
 	_check(hi - lo > 1.0, "where lava meets water it steams along the front (%.2f of 1.6 m)" % (hi - lo))
+	_check(LavaWaveView.nearest(Vector3.ZERO, 1.0) == lw, "hot lava steams")
+	lw.set_state(0.05, 1.0, 0.0, 0.3)
+	_check(LavaWaveView.nearest(Vector3.ZERO, 1.0) == lw, "so does rock that has just set")
+	lw.set_state(0.0, 1.0, 0.0, 0.0)
+	_check(LavaWaveView.nearest(Vector3.ZERO, 1.0) == null, "cold rock does not")
 	pool.release(lw)
 	_check(LavaWaveView.nearest(Vector3.ZERO, 5.0) == null, "a flow that is gone no longer steams")
 	# a cloud of the simulation hisses once, and again only for what boils later
@@ -188,7 +258,13 @@ func _aim(pool: VfxPool) -> void:
 	ca.manual_time = true
 	var m := (ca.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).material_override as ShaderMaterial
 	ca.set_aim(Vector3.ZERO, Vector3(0, 0, -5), 1.0)
-	ca.advance(ChargeAimFX.BEAT - ChargeAimFX.CLOSES - 0.01)
+	ca.advance(0.16)
+	_check(float(m.get_shader_parameter("closing")) == 1.0, "without a beat the line closes at once: the bolt may fly any moment")
+	pool.release(ca)
+	ca = pool.get_fx("charge_aim")
+	ca.manual_time = true
+	ca.set_aim(Vector3.ZERO, Vector3(0, 0, -5), 1.0, 0.28)
+	ca.advance(0.28 - ChargeAimFX.CLOSES - 0.01)
 	_check(float(m.get_shader_parameter("closing")) == 0.0, "the feelers search until 0.15 s before the bolt")
 	ca.advance(ChargeAimFX.CLOSES + 0.02)
 	_check(float(m.get_shader_parameter("closing")) == 1.0, "then they are one line")

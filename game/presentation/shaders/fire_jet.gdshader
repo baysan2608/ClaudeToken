@@ -59,9 +59,15 @@ void fragment() {
 	mediump vec2 g = book_glide(book, v_at, moment, first, last, loops, grid, reach, warp, dx, dy);
 	mediump float k = (n.r + n.g - 1.0) * 0.5;
 	mediump float a = clamp(g.y + k * 1.1 * g.y * (1.0 - g.y), 0.0, 1.0);
+	// near the lens a texel of the book is many pixels wide: tear its soft edge with noise as fine as the screen shows
+	vec2 texel = max(abs(dx), abs(dy)) * vec2(256.0, 80.0);
+	mediump float big = smoothstep(0.55, 0.20, max(texel.x, texel.y));
+	mediump vec4 fine = textureGrad(noise_tex, v_at * frame.zw * vec2(2.6, 3.4) + vec2(seed * 3.0 - moment * 0.12, moment * 0.10), dx * frame.zw * vec2(2.6, 3.4), dy * frame.zw * vec2(2.6, 3.4));
+	mediump float tear = (fine.r + fine.g * 0.6 - 0.8) * big;
+	a = mix(a, smoothstep(0.22, 0.62, a + tear * 0.55), big * 0.85);
 	float there = (1.0 - smoothstep(head - 0.16, head, v_along.x + (n.r - 0.5) * 0.10)) * smoothstep(root - 0.42, root - 0.10, v_along.x + (n.g - 0.5) * 0.2);
-	there *= smoothstep(0.35, 1.4, v_along.y) * mix(1.0, 0.55, gas_before(v_watch) * smoothstep(3.0, 6.0, moment));
-	mediump vec4 c = book_flame(vec2(clamp(g.x + k * 0.26, 0.0, 1.0), a), fade * there);
+	there *= smoothstep(1.0, 3.0, v_along.y) * mix(1.0, 0.55, gas_before(v_watch) * smoothstep(3.0, 6.0, moment));
+	mediump vec4 c = book_flame(vec2(clamp(g.x + k * 0.26 + tear * 0.22, 0.0, 1.0), a), fade * there);
 	ALBEDO = c.rgb;
 	ALPHA = c.a;
 }

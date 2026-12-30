@@ -87,11 +87,11 @@ func on_acquire() -> void:
 	_mat.set_shader_parameter("seed", fields().rng.randf() * 8.0)
 
 
-## The flow whose front lies within `r` metres of p, or null.
+## The flow whose front lies within `r` metres of p, or null. Rock that has set and gone cold no longer steams.
 static func nearest(p: Vector3, r: float) -> LavaWaveView:
 	var best: LavaWaveView = null
 	for v: LavaWaveView in _flows:
-		if is_instance_valid(v) and v._front != Vector3.INF:
+		if is_instance_valid(v) and v._front != Vector3.INF and (v._melt >= 0.15 or v._heat > 0.05):
 			var d: float = v._front.distance_to(p)
 			if d < r:
 				r = d
