@@ -37,11 +37,12 @@ func test_every_outfit_knows_its_places() -> void:
 			if not check(c0.size() == n * 8 and c1.size() == n * 4, "%s, surface %d carries its places" % [id, s]):
 				continue
 			for i in n:
-				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length()
+				var slot := roundi(c[i].r * 8.0)
+				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length() if slot != 0 and slot != 4 else 0.0      # (on skin and cropped hair: the place in the face)
 				if k > 0.05:
 					creased += 1
 				strongest = maxf(strongest, k)
-				if roundi(c[i].r * 8.0) == 0:
+				if slot == 0:
 					shiny = maxf(shiny, c1[i * 4 + 2] / 255.0)
 					thin = maxf(thin, c1[i * 4 + 3] / 255.0)
 				alpha = minf(alpha, c[i].a)

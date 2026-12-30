@@ -8,6 +8,7 @@
 //            skin: g 1 where the roots painted into the face are to be the colour of the hair (a grey beard over a face that was painted for a dark one)
 //   UV2      metres on cloth and skin; hair: round the crown and away from it
 //   CUSTOM0  x, y: place in the fold map; z, w: strength of the folds times the way "round the body" in the tangent frame
+//            the head's skin, and cropped hair and beards on it: x, y, z where it is in the rest pose (y less 1.6 m), w 1 (it takes part in the face)
 //   CUSTOM1  x height / 2 in the rest pose, y the way it faces there (0 back .. 1 front); skin: z its sheen, w how thin it is (ears, fingers);
 //            everything else: z how far to the side (1 m across, 0.5 the middle); cloth: w what kind of free edge it is (fighter_swing.gdshaderinc)
 // 5 texture reads on cloth with folds, 4 elsewhere, 1 more on whoever has dust on them.
@@ -45,7 +46,13 @@ uniform vec4 eye_axes = vec4(0.0);
 uniform float blink = 0.0;
 uniform vec2 gaze = vec2(0.0);
 
+// ---- the face (fighter_face.gd): brow, squint, mouth open, corners; teeth, skew, -, 1 on; how the head is turned and grown against its rest pose
+uniform vec4 face_a = vec4(0.0);
+uniform vec4 face_b = vec4(0.0);
+uniform mat3 head_turn = mat3(1.0);
+
 #include "fighter_swing.gdshaderinc"
+#include "fighter_face.gdshaderinc"
 
 varying vec3 v_tint;
 varying vec4 v_is;            // skin, cloth, hair, eye
@@ -81,6 +88,12 @@ void vertex() {
 	v_fold = CUSTOM0;
 	v_own = vec4(CUSTOM1.x * 2.0, CUSTOM1.yzw);
 	v_near = near_color * flicker(TIME);
+	if (v_is.x + v_is.z > 0.5) {
+		v_fold.w *= face_b.w;
+		if (v_fold.w > 0.0) {
+			bend_face(VERTEX, NORMAL, CUSTOM0.xyz, face_a, face_b, head_turn);
+		}
+	}
 	vec2 way = (COLOR.gb * 2.0 - 1.0) * v_is.z;
 	float combed = step(0.3, length(way));
 	float free = (1.0 - COLOR.a) * v_is.y;
@@ -141,13 +154,16 @@ void fragment() {
 	float worn = 0.0;
 	vec2 at_x = dFdx(v_fold.xy);
 	vec2 at_y = dFdy(v_fold.xy);
-	if (dot(v_fold.zw, v_fold.zw) > 0.0004) {
+	if (cloth > 0.5 && dot(v_fold.zw, v_fold.zw) > 0.0004) {
 		vec3 f = textureGrad(fold_tex, v_fold.xy, at_x, at_y).rgb * 2.0 - 1.0;
 		vec2 round_ = v_fold.zw * fold;
 		bump += f.x * round_ + f.y * v_misc.y * vec2(round_.y, -round_.x);
 		worn = f.z * length(round_);
 		base = base * (1.0 + 0.55 * worn) + 0.065 * max(worn, 0.0);        // rubbed pale on the ridges, which only dark dyes show
 		ao *= 1.0 + 0.60 * min(worn, 0.0);
+	}
+	if (skin * v_fold.w > 0.5) {
+		paint_face(base, ao, bump, v_fold.xyz, face_a, face_b);
 	}
 	float rough = mix(orm.g * 0.9, 0.55, hair * 0.7);
 	rough = mix(rough, 0.54 - 0.12 * sweat, skin) + det.w * 0.45 * (skin + 0.4 * cloth);

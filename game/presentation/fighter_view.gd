@@ -189,6 +189,12 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
+var face := FighterFace.new()
+var _face_serial := 0
+var _head_bone := -1
+var _head_back := Basis()
+var _look_was := 0.0
 var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
 var _busy := false                    # in a fight's action or stun: blinks wait
@@ -371,6 +377,8 @@ func _recolor(n: Node) -> void:
 					_surfaces[sm] = own
 					if sm.has_meta("hem"):
 						_hems.append(own)
+					if sm.has_meta("face"):
+						_mimics.append(own)
 					if sm.get_shader_parameter("eye_axes") != null:
 						_faces.append(own)
 				mi.set_surface_override_material(i, own)
@@ -1606,6 +1614,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.tick(dt)
 	if not _faces.is_empty():
 		_busy = a.stun > 0.0 or (inst != null and not _settling)
+		_drive_face(a, dt)
 		_animate_face(a, dt)
 	if AnimRigSettings.debug_draw:
 		if _debug_draw == null:
@@ -1691,7 +1700,7 @@ func _animate_face(a: ActorState, dt: float) -> void:
 			_blink_t = 1.6 + fposmod(_calm_t * 3.3 + global_position.x * 7.7 + rig.seed_phase + _hit_serial, 2.9)
 		if _blink_t < 0.0:
 			shut = minf(sin(clampf(-_blink_t / BLINK_TIME, 0.0, 1.0) * PI) * 1.5, 1.0)
-		shut = maxf(shut, 0.22 * rig.fatigue + 0.08)
+		shut = maxf(shut, 0.22 * rig.fatigue + 0.08 + 0.30 * face.now[FighterFace.F.SQUINT])
 		if a.stun > 0.0 and rig.hits.awake:
 			shut = maxf(shut, clampf(rig.hits.torso.length() * 4.0, 0.0, 0.85))
 	if a.stun_kind == "knockdown" and a.stun > 0.0 and a.health <= 0.0:
@@ -1703,6 +1712,52 @@ func _animate_face(a: ActorState, dt: float) -> void:
 	for m in _faces:
 		m.set_shader_parameter("blink", face.x)
 		m.set_shader_parameter("gaze", Vector2(face.y, face.z))
+
+
+## The rest of the face, for whoever is close to the camera.
+func _drive_face(a: ActorState, dt: float) -> void:
+	var close := face.forced.size() > 0
+	if lod == 0 and not close and not _mimics.is_empty():
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		close = cam != null and cam.global_position.distance_squared_to(global_position) < FighterFace.NEAR * FighterFace.NEAR * (1.0 if face.on else 0.85)
+	if not close:
+		if face.on:
+			face.on = false
+			face.reset()
+			for m in _mimics:
+				m.set_shader_parameter("face_b", Vector4.ZERO)
+		_face_serial = _hit_serial
+		return
+	if not face.on:
+		face.on = true
+		_face_serial = _hit_serial
+	if _face_serial != _hit_serial:
+		_face_serial = _hit_serial
+		face.hurt()
+	var inst := a.action
+	var strain := clampf(rig.load / 0.444, 0.0, 1.0)
+	if inst != null and a.stun <= 0.0 and inst.phase == ActionInst.P.CHARGE:
+		strain = maxf(strain, clampf(inst.total * 1.6, 0.0, 1.0))
+	var spent := maxf(rig.fatigue, 1.0 - smoothstep(25.0, 40.0, a.health))
+	var mood := ""
+	if _cur.begins_with("victory"):
+		mood = "won"
+	elif _cur.begins_with("defeat") or a.health <= 0.0:
+		mood = "lost"
+	face.tick(dt, outfit, rig.look_target_w > 0.5, strain, spent, sin(rig._breath), mood)
+	# a quick turn of the head takes a blink with it
+	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7:
+		_blink_t = 0.0
+	_look_was = rig.look_yaw
+	if _head_bone < 0:
+		_head_bone = skel.find_bone("head")
+		_head_back = skel.get_bone_global_rest(_head_bone).basis.inverse()
+	var n := face.now
+	var turn := skel.get_bone_global_pose(_head_bone).basis * _head_back
+	for m in _mimics:
+		m.set_shader_parameter("face_a", Vector4(n[0], n[1], n[2], n[3]))
+		m.set_shader_parameter("face_b", Vector4(n[4], n[5], 0.0, 1.0))
+		m.set_shader_parameter("head_turn", turn)
 
 
 # ------------------------------------------------------------------ fallback mannequin
