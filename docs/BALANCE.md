@@ -163,6 +163,41 @@ Rows PL8 to PL11. The same seeds and options as above, and for Standard two furt
 - A tick of the simulation, 14 duels a rival, mean of three: Mason 98 µs at the start, 101 with ice, 98 with cover; Tide 125, 128, 122; the Warden 123, 123, 115: no dearer than the noise of the
   machine (some 10 %). The thinking of a rival costs Mason 98, 102, 102, Tide 159, 168, 168, the Warden 164, 179, 168. The first time a set of pieces is broken, way finding takes 1.5 to 3 ms once.
 
+### Rivals show the ice
+
+Rows PL12 to PL15. Before and after with the same seeds, 300 rounds a rival, level and block (options as above; blocks 701+5001 "usual", 9001+13001, 17001+21001; the last only for these four);
+± is one standard error. Mason, Ember and Vane play blow for blow as before.
+
+| Won by the player, before / **after** | Tide | Tide, second | Warden | Warden, second |
+|---|---|---|---|---|
+| Relaxed, usual seeds | 100 / **100** | 98 / **97** ± 1 | 97 / **97** ± 1 | 97 / **97** ± 1 |
+| Standard, usual seeds | 64 / **71** ± 3 | 55 / **53** ± 3 | 47 / **48** ± 3 | 28 / **31** ± 3 |
+| Standard, second block | 71 / **67** ± 3 | 53 / **52** ± 3 | 48 / **47** ± 3 | 33 / **36** ± 3 |
+| Standard, third block | 78 / **72** ± 3 | 50 / **49** ± 3 | 46 / **44** ± 3 | 30 / **31** ± 3 |
+| Standard, all 900 | 71 / **70** ± 2 | 53 / **51** ± 2 | 47 / **46** ± 2 | 30 / **33** ± 2 |
+
+- **Tide moves by +7, -4 and -6 in the three blocks**: in two of them more than the 5 points allowed, in opposite directions, with 4 to 5 of standard error on each difference; over all 900 rounds -1.
+- By element on Standard, five rivals: Earth 75, Water 73, Fire 69, Air 63 with the usual seeds, 12 apart (14 before); 74, 65, 69, 68 in the second block, 9 apart (12 before).
+- **What a player sees**, a round on Standard, 40 rounds each (feet held / sheets / crossings by the rival; before > after). Idle stands where the round began, "careless" strolls through the
+  court and its water at 60 % of a run and seldom answers, "good" are the four thinking stand-ins at skill 0.5:
+
+| | court | idle | careless | plain | good |
+|---|---|---|---|---|---|
+| Tide | Cistern | 1.3 > 1.3 / 1.9 > 3.8 / 0 > 0.7 | 0.7 > 1.0 / 1.9 > 4.5 / 0 > 0.4 | 0.7 > 1.0 / 5.8 > 7.1 / 0 > 1.1 | 0.05 > 0.05 / 1.3 > 2.2 / 0 > 0.4 |
+| Tide | Quarter | 1.4 > 1.6 / 2.2 > 4.6 / 0 > 0.6 | 0.3 > 0.6 / 0.5 > 3.7 / 0 > 0.5 | 0.4 > 0.7 / 0.9 > 5.5 / 0 > 0.5 | 0 > 0 / 0.3 > 2.0 / 0 > 0.3 |
+| Tide | Kiln Yard | 1.2 > 1.6 / 2.0 > 3.9 / 0 > 0.4 | 0.4 > 0.5 / 0.9 > 3.6 / 0 > 0.8 | 0.4 > 0.6 / 1.4 > 4.9 / 0 > 1.0 | 0 > 0 / 0.4 > 1.8 / 0 > 0.4 |
+| Tide, second | Quarter | 0.7 > 0.8 / 1.2 > 3.8 / 0 > 0.9 | 0.2 > 0.3 / 0.5 > 4.4 / 0 > 0.6 | 0.3 > 0.3 / 0.5 > 4.4 / 0 > 0.5 | 0 > 0.1 / 0.6 > 2.3 / 0 > 0.6 |
+| Warden | Cistern | 0.3 > 0.4 / 0.5 > 0.9 | 0.2 > 0.5 / 1.2 > 1.6 | 0.4 > 0.9 / 2.7 > 4.6 | 0.05 > 0.05 / 1.0 > 1.2 |
+| Warden | Quarter | 0.2 > 0.5 / 0.4 > 1.0 | 0.2 > 0.2 / 0.4 > 0.5 | 0.2 > 0.1 / 1.0 > 0.9 | 0 > 0 / 0.1 > 0.3 |
+| Warden | Kiln Yard | 0.3 > 0.5 / 0.4 > 0.9 | 0.2 > 0.2 / 0.4 > 0.9 | 0.1 > 0.2 / 0.7 > 0.6 | 0 > 0 / 0.5 > 0.1 |
+| Warden, second | Quarter | 0.1 > 0.2 / 0.2 > 0.2 | 0.05 > 0.15 / 0.2 > 0.4 | 0.05 > 0.1 / 0.2 > 0.6 | 0 > 0 / 0.2 > 0.3 |
+
+- Never twice within 5 s. **The Warden misses "once in two rounds" outside the Cistern** unless the player stands in the pool (1.2 a round, his second meeting 0.9): a careless one is in water 4 to
+  8 % of the time there, and he has eight other things to do.
+- Tide's second meeting: ice of hers within 15 s in every round with an idle player, 93 % careless, 90 % plain, 45 % good (62, 12, 5 and 5 % before).
+- A thought of Tide's costs 89 µs a tick instead of 76; the longest single one 2.5 ms instead of 0.8 (looking for the shore, twice a second at most while she thinks of it).
+- Expert and the Gauntlet were not measured, and no person has played it.
+
 ## Second meetings
 
 The sixth chapter (`Rivals.SECOND`, laid over `DEFS`): each rival with a second element, in another court and light, with other plays, weights, range and tempo. Health,
