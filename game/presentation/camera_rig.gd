@@ -1091,7 +1091,7 @@ func _leaves(i: int, from: Vector3, dir: Vector3, want: float) -> bool:
 		t = _to_leaning(i, from, dir, want)
 		if t >= want:
 			return false
-	var stop := _walls.segment_hit(from, from + dir * want, RADIUS)
+	var stop := _stop(from, dir * want, _walls)
 	return stop < 0.0 or stop * want - WALL_PAD > t
 
 
@@ -1266,14 +1266,17 @@ func _reach(dir: Vector3, want: float) -> float:
 	return _past_sides(_pivot + _right() * _cur_shoulder, dir, _reach_inside(dir, want))
 
 
+## Where on the way `by` from `o` stone stops the lens, 0 to 1; -1: nowhere. Wedged beside a corner of stone, but looking away from it, counts as free.
+static func _stop(o: Vector3, by: Vector3, among: ArenaMap) -> float:
+	var t := among.segment_hit(o, o + by, RADIUS)
+	return -1.0 if t == 0.0 and among.segment_hit(o + by.normalized() * 0.14, o + by, RADIUS) < 0.0 else t
+
+
 ## The same with nothing round the court.
 func _reach_inside(dir: Vector3, want: float, among: ArenaMap = _walls) -> float:
 	if among == null:
 		return want
-	var o := _pivot + _right() * _cur_shoulder
-	var t := among.segment_hit(o, o + dir * want, RADIUS)
-	if t == 0.0 and among.segment_hit(o + dir * 0.14, o + dir * want, RADIUS) < 0.0:      # wedged beside a corner of stone, but looking away from it
-		return want
+	var t := _stop(_pivot + _right() * _cur_shoulder, dir * want, among)
 	return want if t < 0.0 else maxf(MIN_DIST, want * t - WALL_PAD)
 
 

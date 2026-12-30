@@ -347,6 +347,12 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EK6 | Dust in the shade shone as in the sun | one ray to the sun per burst (four up a whirl): without the sun it is lit by the sky and warmed by the floor near by | updraft, cyclone and burst beside the west wall and in the open |
 | EK7 | The updraft was a string of round lumps | every puff of dust looks a second time at its own sprite, turned: ragged edges and holes | the same pictures |
 | EK8 | Beyond the sunk wall the forge stood open at the back | what is built against a wall gets a back while that side is down | the kiln yard from the east |
+| EK9 | Beyond a sunk wall lay nothing: trunks and piers hung in the mist | a ground 0.85 m below the court, which goes over into the painted backdrop; what stands in the lens's way out there goes as a whole | four corners and the view along a wall in every court; the tests measure every foot |
+| EK10 | The fires of a sunk wall went on burning in the air | the flame shader knows how far out a fire has to stand to go with its side | the same pictures; the tests check each fire |
+| EK11 | On the way to a wall the lens jumped when a pillar, a ledge or a corner came between: 104 steps of more than 0.35 m a tick on 960 ways, up to 3.3 m and 24 degrees | it looks 0.32 s ahead (the player's way, the turn of the view) and shortens the boom by at most 0.22 m a tick; over ledges it rises in time instead of coming in | 6 steps on 960 ways, the longest 0.38 m, at most 5.7 degrees |
+| EK12 | A flick of 1.9 rad in half a second, from along a wall back to the rival, threw the lens to 0.85 m | the turn of the player's own view counts, and at 4 rad/s a side is down in 3 ticks | the boom never shorter than 3.55 m in 846 flicks (before: 0.85 m in every court), no jump |
+| EK13 | A free pillar in a corner hid half of the rival and nobody minded | the search for a side looks at the rival's middle and both shoulders, and hiding them costs more | 0 of 960 places where another side would show more (before 8). In 20 the rival stands right behind something 1.6 m and taller: that is cover |
+| EK14 | A raised wall in the shade was one even mauve grey | sky only on faces that look up, the warm light of the floor strong at the foot and gone at 1.5 m, more from the side | foot of a wall 7 L* above its upper front in the Quarter Court, 6 in the Cistern, 4 at night (before 0, -1, 1); mean 22 to 25. Stones in flight as before (within 1) |
 
 ## Sound of the elements
 

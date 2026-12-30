@@ -220,9 +220,9 @@ void fragment() {
 	// Form in the shade: cool from above, warm from below and from the side where the floor lies in the sun; it does not get into cracks and
 	// hollows, and worn edges catch it. Beside the sun itself it is next to nothing.
 	vec3 wn = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
-	float low = 1.0 - 0.45 * smoothstep(0.0, 1.8, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y);
+	float low = mix(u_wall > 0.5 ? 1.45 : 1.0, 0.14, smoothstep(0.1, 1.5, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y));
 	float side = max(dot(wn.xz, shade_from.xz), 0.0);
-	vec3 fill = shade_sky * (0.27 + 0.72 * smoothstep(-0.3, 1.0, wn.y)) + shade_floor * low * (mix(0.22, 1.0, shade_from.w) * (0.55 - 0.45 * wn.y) + 1.5 * side);
+	vec3 fill = shade_sky * (0.20 + 1.15 * smoothstep(-0.1, 1.0, wn.y)) + shade_floor * low * (mix(0.22, 1.0, shade_from.w) * (0.55 - 0.45 * wn.y) + 2.6 * side);
 	em += alb * fill * (ao * ao * (0.45 + 1.55 * cav) * (1.0 - 0.75 * crev) * (1.0 + 1.1 * edge)) * (1.0 - u_threat);
 	float facing = 0.5 + 0.5 * dot((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz, near_dir);
 	em += alb * near_color * (0.90 + 0.05 * sin(TIME * 7.3) + 0.03 * sin(TIME * 13.1 + 1.7) + 0.02 * sin(TIME * 23.7 + 0.4))        // flickers with the fighters and the walls

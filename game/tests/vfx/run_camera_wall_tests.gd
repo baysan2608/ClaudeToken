@@ -201,6 +201,17 @@ func _goals(id: String) -> void:
 	_check(r.beyond <= 3.2 and r.stuck == 0, "%s: never too far out nor in stone (%.2f m, %d ticks)" % [id, r.beyond, r.stuck])
 	_check(r.unseen == 0, "%s: no pillar hides a rival whom another side would show (%d)" % [id, r.unseen])
 	_check(r.step <= 0.42 and r.jumps <= 6 and r.turn <= 6.5, "%s: the lens glides there, it does not jump (%.2f m and %.1f degrees in a tick at most, %d steps over 0.35 m)" % [id, r.step, r.turn, r.jumps])
+	# Placed in a corner at once, wedged between a wall and what stands there.
+	for c: Vector3 in [Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(-1, 0, -1)]:
+		var at: Vector3 = c * (_view.arena.half_size - 0.8)
+		at.y = _view.arena.ground_height(at.x, at.z, 2.0)
+		var rig := CameraRig.new()
+		rig.arena = _view.arena
+		rig.snap_to(at, c * 7.0)
+		for t in 60:
+			rig.update_rig(Sim.DT, at, c * 7.0, null)
+		_check(rig._cur_dist > 3.0, "%s: room for the lens in the corner %s (%.2f m)" % [id, c, rig._cur_dist])
+		rig.free()
 	var q: Dictionary = lab.swing_back(rival)
 	_check(q.n > 250 and q.nearest >= 2.5 and q.stuck == 0, "%s: a flick from along the wall back to the rival keeps the lens away from the neck (%.2f m, %d ticks in stone)" % [id, q.nearest, q.stuck])
 	_check(q.step <= 0.25, "%s: and no jump on the way (%.2f m)" % [id, q.step])
