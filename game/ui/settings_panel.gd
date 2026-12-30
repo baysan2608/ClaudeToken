@@ -1130,6 +1130,8 @@ func _set_beside(on: bool) -> void:
 	_rule.visible = not on
 	_side_back.visible = on
 	_look.court = court if on else null
+	if on:
+		court.over_words = _open and Engine.get_process_frames() != _open_frame
 	_relayout()
 	if not on:
 		court.leave()

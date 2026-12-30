@@ -9,10 +9,11 @@ sound the game made, its own music, and captions in its own type. What is shown 
 film.json (another one: FILM=<file>)
             scenes: play   what --autoplay gets (game/actors/autoplay.gd), args: more words for the game
                     stage  or a script of game/tests or game/dev with its scenario and cue (impact_stage.gd)
+                    pages  or the way through the menus (render_hud_screenshot.gd --take=reel), args: more words for it
             film:   scene, s [from, to] in seconds of that scene, caption, small (a second line), hard (cut, do not blend),
                     sounds [[file in game/assets/audio, second, dB]] for a stage, which makes none itself
             end:    seconds, still (scene, second), title, lines"""
-import json, os, shutil, subprocess, sys
+import json, os, shutil, signal, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -31,6 +32,23 @@ def windows(name):
     return [s['s'] for s in SPEC['film'] if s['scene'] == name] + ([[SPEC['end']['still'][1]] * 2] if SPEC['end']['still'][0] == name else [])
 
 
+def watch(cmd, d, log, last):
+    """Runs the game. Now and then the software driver hangs at the very end: once the picture of second `last` is there and
+    nothing has been written for half a minute, the run is ended."""
+    p = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, FOURFOLD_USERDATA=d + '/user'), start_new_session=True)
+    t0, seen, still = time.time(), 0, time.time()
+    while p.poll() is None and time.time() - t0 < 5400:
+        time.sleep(2)
+        got = [float(f[:-4].rsplit('_', 1)[1]) for f in os.listdir(d) if f.endswith('.jpg')]
+        if len(got) != seen:
+            seen, still = len(got), time.time()
+        if got and max(got) > last - 0.1 and time.time() - still > 30:
+            break
+    if p.poll() is None:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+
+
 def draw(name):
     sc, d = SPEC['scenes'][name], '%s/%s' % (OUT, name)
     if os.path.exists(d + '/done'):
@@ -43,11 +61,14 @@ def draw(name):
     if 'stage' in sc:
         cmd += ['--fixed-fps', '60', '-s', sc['stage'], '--', '--scenario=' + sc['scenario'], '--cues=' + sc['cue'],
                 '--film=%.2f' % win[-1][1], '--out=' + d]
+    elif 'pages' in sc:
+        cmd += ['--fixed-fps', str(FPS), '-s', 'res://tests/ui/render_hud_screenshot.gd', '--', '--take=' + sc['pages'], '--device=film', '--tier=2',
+                '--until=%.2f' % (win[-1][1] + 0.1), '--out=' + d, *sc.get('args', '').split()]
     else:
         cmd += ['--fixed-fps', str(FPS), '--write-movie', d + '/run.avi', '--', '--autoplay=%s:%.1f' % (sc['play'], win[-1][1] + 0.1),
                 '--quality=2', '--msaa=4', '--film=' + ','.join('%.3f-%.3f' % (a, b + 0.05) for a, b in win), '--shots=%s,1' % d, *sc.get('args', '').split()]
     with open(d + '/log.txt', 'w') as log:
-        subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, FOURFOLD_USERDATA=d + '/user'), timeout=3600)
+        watch(cmd, d, log, win[-1][1])
     n = len([f for f in os.listdir(d) if f.endswith('.jpg')])
     if n:
         open(d + '/done', 'w').write(str(n))

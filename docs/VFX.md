@@ -296,6 +296,21 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
   in the hand and flying chips included (limits 4 and 9,000: "OVER" in the stage); 46 to 56 us a frame while parts fall (dearest 128), 12 us once they lie; files 0.18 MB (lab), 0.46 (kiln), 0.53 MB (cistern).
 * Sounds and touch: `FxDirector._cover_told`, `_cover_lands` (each part that strikes the floor tells its volume and speed).
 
+## Small things in the walls (`loose_field.gd`)
+* Jars, jugs, pots, bowls, loose tiles, split wood, staves and lanterns. `tools/blender_env/loose.py` takes them out of the court after the bake (`loose.thing`, `loose.hanging` in the court's parts), closes what the wall
+  hid, and writes `court_<x>_loose.tres`: where each stands, its size, its board (it cannot leave it sideways), its light, its skin, what is in it. Quarter Court 42 things and 15 lanterns, Cistern 8 and 26, Kiln Yard 244 and 24.
+* One mesh a wall (`<side>__loose`, all skins in one draw) and one for its lanterns (`<side>__lantern`, bronze and panes in one draw). `UV2.y` says which thing a vertex belongs to; `loose_step` moves it by uniform arrays, so a
+  whole court shows the same triangles in the same baked light as before and never one draw more. Only shards (`Shards`) and marks (`Stains`) are MultiMeshes, drawn once something broke.
+* What reaches them: `FxDirector._small_things` reads impact, shatter, wave, wall_crumble, cover_break, slam, lightning, flare, gust and updraft and calls `blow(at, power, reach, dir)` or `gust(...)`. Strength at the thing by `HEAVY` of
+  its kind: under `ROCK_AT` nothing, then it rocks and settles, over `TIP_AT` it tips, rolls and falls off its board, over `BURST_AT` it bursts into 6 to 12 shards; so does what falls hard. Air alone breaks nothing where it stands.
+  Water runs out in a mark that spreads, ash falls in a small heap; a clean ring stays in the dust where a pot stood.
+* Lanterns are pendulums worked out in the shader (`lantern.gdshaderinc`; `LooseField.lean` is the same sum): wind, the pushes of `WorldForce`, the last blow. A blow close by puts one out for 4 s, it glimmers up in 2.5 s; its
+  baked light on wall and floor goes with it (`fire_dark` with a reach below 0, `env_lamplit`). Reduced motion: 0.3 of the swing.
+* The simulation never hears of it, and nothing here stands in anybody's way: things lie at the foot of the wall, shards out in the court are under 4 cm high and within 2 m of the wall. Broken stays broken for the bout, rounds included; `renew()` when the court is entered anew.
+* Cost, measured: whole nothing; while things fall at most +2 draws and +4,000 triangles at the lens of the game (stage, limits 4 and 5,000), 58 to 108 us a frame on the machine used here (dearest single frame 300), asleep afterwards.
+  At quality 0 what tips lies down at once instead of rolling. Checks: `run_loose_tests.gd [-- --time]`; stills: `tests/vfx/loose_stage.gd`; played: `--autoplay=show_clutter`.
+* Three voices at a time (`VOICES`), the loudest first asked.
+
 ## Checks
 
 * `game/tests/vfx/run_force_tests.gd`: a fight with and without the pieces is the same tick by tick; pieces sleep, lie on a face with their weight over it, stay above the floor, give way, sink. `-- --time` prints what they cost.

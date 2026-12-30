@@ -11,6 +11,10 @@
 #include "env_fade.gdshaderinc"
 #endif
 
+#ifdef ENV_LOOSE
+#include "loose.gdshaderinc"
+#endif
+
 uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap;
 #if ENV_TIER == 2
 uniform sampler2D detail_tex : hint_default_white, repeat_enable, filter_linear_mipmap;
@@ -43,6 +47,13 @@ varying mediump vec3 v_amb_b;
 #endif
 
 void vertex() {
+#ifdef ENV_LOOSE      // small things that fall, and their shards
+	vec4 paint;
+	float differ;
+	loose_step(VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, UV2, INSTANCE_CUSTOM, paint, differ);
+	v_skin = paint;
+	v_differ = differ;
+#endif
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 #ifdef ENV_RUIN      // cover that has been hurt (ruin.gdshaderinc): its parts move first, everything below takes them where they are
 	v_rest = VERTEX;
@@ -55,7 +66,11 @@ void vertex() {
 	v_map = CUSTOM1.xy;
 #endif
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+#ifdef ENV_LOOSE
+	v_uv = vec4(UV / mix(tile_m, 1.0, v_skin.w), vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
+#else
 	v_uv = vec4(UV / tile_m, vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
+#endif
 	v_pos = vec4(w.y, 1.0 - smoothstep(0.35, 0.8, abs(n.y)), COLOR.r, COLOR.a);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
 	v_brim = basin_rect.x > 1e3 ? 9.0 : length(max(max(basin_rect.xy - w.xz, w.xz - basin_rect.zw), vec2(0.0))) + max(w.y - 0.06, 0.0) * 8.0;
@@ -67,7 +82,7 @@ void vertex() {
 	v_fade = env_fade(w);
 #endif
 #endif
-	v_gi = bounce_color * COLOR.g * env_fires(w.xz) + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_flicker(TIME);
+	v_gi = bounce_color * COLOR.g * env_fires(w.xz) + shadow_fill * (0.4 + 0.6 * COLOR.r) + env_lamps(COLOR.b) * env_lamplit(w.xz) * env_flicker(TIME);
 	v_amb = env_ambient(n);
 #if ENV_TIER == 2
 	vec3 t = (MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz;
@@ -82,7 +97,12 @@ void fragment() {
 	if (env_faded(FRAGCOORD.xy)) discard;
 #endif
 	mediump vec4 c = texture(color_tex, v_uv.xy);
+#ifdef ENV_LOOSE
+	if (v_skin.w > 0.5) c = texture(wood_tex, v_uv.xy);
+	mediump vec3 a = c.rgb * v_skin.rgb;
+#else
 	mediump vec3 a = c.rgb * tint;
+#endif
 	mediump float side = v_pos.y;
 	mediump float open_sky = v_pos.z;
 	mediump float low = (1.0 - smoothstep(0.0, 0.55, v_pos.x)) * side;
@@ -94,11 +114,17 @@ void fragment() {
 #endif
 #if ENV_TIER == 2
 	mediump vec4 d = texture(detail_tex, v_uv.xy);
+#ifdef ENV_LOOSE
+	if (v_skin.w > 0.5) d = texture(wood_detail_tex, v_uv.xy);
+#endif
 	a *= 1.0 + stone_tone * sin(d.a * 43.0 + g.a * 5.0);      // stones differ from each other and between repeats
 	mediump vec2 nxy = (d.rg * 2.0 - 1.0) * (1.0 - 0.4 * wetness) * relief * mix(0.4, 1.0, smoothstep(0.5, 1.6, -VERTEX.z));      // calmer right in front of the lens
 	mediump float nz = sqrt(max(1.0 - dot(nxy, nxy), 0.05));
 	NORMAL = normalize(TANGENT * nxy.x + BINORMAL * nxy.y + NORMAL * nz);
 	amb = max(amb_c + (v_amb - amb_c) * nz + v_amb_t * nxy.x + v_amb_b * nxy.y, vec3(0.0));
+#endif
+#ifdef ENV_LOOSE
+	a *= 1.0 + v_differ * (v_pos.w - 0.5) * 1.6;
 #endif
 	a *= 1.0 + tone_range * ((v_pos.w - 0.5) * 1.6 + (g.r - 0.5) * 1.7);
 	// an old water line: stone below it stays darker and greener, a pale crust of lime marks where the surface stood

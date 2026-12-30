@@ -118,6 +118,8 @@ var _low := 0.0
 var _water := -INF
 var _all_lo: Array[Vector3] = []      # stone boxes that rise above it
 var _all_hi: Array[Vector3] = []
+var _loose_lo: Array[Vector3] = []    # ... among them the stones that lie about
+var _loose_hi: Array[Vector3] = []
 var _all_under := PackedByteArray()   # 1: he is over it
 var _lo: Array[Vector3] = []          # ... those within reach of him in this tick
 var _hi: Array[Vector3] = []
@@ -199,9 +201,12 @@ func bind(sampler: AnimClipSampler, off: PackedVector3Array, rest: Array[Quatern
 
 ## Lets go of the pose on screen: `pose` its local rotations, `at` the hips and `yaw_q` the model's turn in the world. The clip's pose will
 ## face yaw_from first and yaw_to after spin_t seconds; `wish`: where the clip has the hips against the capsule once he lies.
+## `loose_lo`, `loose_hi`: boxes round the stones that lie about (FallRoom).
 func take(arena: ArenaMap, pose: Array[Quaternion], at: Vector3, model_q: Quaternion, vel: Vector3, clip: Animation, yaw_from: float, yaw_to: float, wish: Vector3,
-		cap: Vector3) -> void:
+		cap: Vector3, loose_lo: Array[Vector3] = [], loose_hi: Array[Vector3] = []) -> void:
 	on = true
+	_loose_lo = loose_lo.duplicate()
+	_loose_hi = loose_hi.duplicate()
 	asleep = false
 	_ops = 0
 	_look = 0
@@ -416,6 +421,8 @@ func _look_round(cap: Vector3) -> void:
 	_stone(Vector3(a.metal_min.x, 0, a.metal_min.y), Vector3(a.metal_max.x, a.metal_top, a.metal_max.y), x0, x1, z0, z1)
 	for i in a._mn.size():
 		_stone(a._mn[i], a._mx[i], x0, x1, z0, z1)
+	for i in _loose_lo.size():
+		_stone(_loose_lo[i], _loose_hi[i], x0, x1, z0, z1)
 	# What covers everything round him is the floor; what does not rise above it does not count.
 	for i in _all_lo.size():
 		if _all_lo[i].x <= x0 and _all_hi[i].x >= x1 and _all_lo[i].z <= z0 and _all_hi[i].z >= z1:
