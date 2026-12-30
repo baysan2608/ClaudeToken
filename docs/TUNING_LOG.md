@@ -657,6 +657,14 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 |---|---|---|---|
 | FR1 | The brackets stood round the capsule: over a rival in a deep stance hung a third of a body of empty air, and whoever lay on the floor lay outside of them | from the feet to the crown of the head as drawn, softly (10 a second); the width stays | duel_ember 5.8 s: air over the head 36 % of the body before, about 15 % now |
 
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| FA1 | Whatever threw him, he fell by one of two clips turned to the blow, and sat on the air for a moment on the way | the body falls by its own weight, bones, joints and stone; the clip is only what the muscles want (`body_fall.gd`) | 2000 falls: worst limb 1.9 cm in stone, hips 0.347 m from the capsule; about 135 us a tick on average |
+| FA2 | A stone, a lash, a blaze, a bolt, a cyclone and a sent wall all looked the same | each strikes where it struck: stone 4 to 10 m/s by its momentum, lash 11 at the shins, blaze 7 high, bolt 0.13 s stiff, cyclone turns him by 0.6 rad, wall 6 on the whole front | take `fall`, `--case=` |
+| FA3 | From the lying clip the rise set out at full pace | it begins at 0.4 of its pace, blended over 0.28 s, and is up at the same tick | hands and feet at most 4.9 cm a tick at the hand-over (clips alone 5.5) |
+| FA4 | Beside stone a limb leapt up to 1.4 m in a tick, the hips 16 cm; 45 of 2000 falls ended with the seat over the shoulders | he finds room to lie, moves by steps (hips 5 cm, limbs 25 cm a tick) and keeps his last good pose where nothing fits | 2000 falls: hips 4.6 cm, limbs 23.6 cm, 1.9 cm in stone, no seat over the shoulders; 40 end sitting against a stone, 24 are held back by one. 144 us a tick on average, over 500 us in 17 of 4224 ticks, dearest 0.95 ms |
+| FA5 | Lying he crept on | muscles let go 0.55 to 0.75 s after the blow, then he is only taken along | knocked out: 0.00 cm a tick at rest |
+| FA6 | Getting up off his back both feet and a hand were in the air: it looked rewound | hands push, feet are drawn in along the floor and stand | hands within 8 cm of the floor, feet still while he pushes; same ticks as before |
 
 ## Ruins: cover that breaks
 

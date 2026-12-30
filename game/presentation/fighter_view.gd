@@ -35,6 +35,7 @@ const FROM_BEHIND := 0.3              # blow along the facing by more than this:
 ## How the body gets back to facing the fight. x..y: share of the clip in which most of the turn happens, while the
 ## clip holds the feet off the floor; z: from here the feet carry the body (and step the rest of the turn).
 const RISE_TURN := {"getup": Vector3(0.13, 0.46, 0.41), "getup_fwd": Vector3(0.20, 0.60, 0.56)}
+const CYCLONE_TURN := 0.6             # rad beyond the way the wind goes that a cyclone turns him
 const RISE_FREE := 0.82               # part of the turn made before the feet are down
 const LYING := {"knockdown": Vector2(1.12, 0.66), "knockdown_fwd": Vector2(0.94, 0.74)}   # m from the root to the end of the head, of the feet
 const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
@@ -45,6 +46,7 @@ const PORTRAIT_LIGHT := {"dusk": [Vector3(1.0, 0.84, 0.66), 0.55, 0.16, 0.45], "
 	"storm": [Vector3(0.88, 0.94, 1.0), 0.48, 0.48, 0.45], "night": [Vector3(1.0, 0.76, 0.54), 0.36, 0.36, 0.60]}
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
+const FLOAT_IN := 0.13                # _play's blend from the body that lies to the clip that gets it up: 0.28 s
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
 const CONTACT_HOLD := 0.30            # playback speed of a fire strike held out at contact
 const HOLD_PACE := 0.5                # victory_<outfit>_hold is baked at twice its pace
@@ -190,6 +192,9 @@ var _fall_k := 0.0                    # 0 = straight back .. 1 = from the side o
 var _down := false                    # falling, lying or getting up
 var _fall_clip := "knockdown"         # ... and the clips for it (backward or forward)
 var _rise_clip := "getup"
+var _blow := {}                       # what threw him, as the simulation told it (struck)
+var _eased_rise := false
+var _lies_off := Vector3.ZERO         # m, the body that lies there against the clip that gets it up (world, flat)
 var _chain := 0                       # which strike of the element's chain is shown
 var _chain_move := ""                 # ... of this move ("" = the next tap starts anew)
 var _chain_id := -1                   # ... for this attack
@@ -664,8 +669,13 @@ func push_state(a: ActorState) -> void:
 		_lag_prev = _lag_curr
 	_have_meas = true
 	_yaw_rate = wrapf(_curr_yaw - _prev_yaw, -PI, PI) / Sim.DT
+	var falling := rig != null and rig.fall.on
 	_react_to_sim(a)
+	if falling and rig.fall.on:
+		rig.fall.out = a.health <= 0.0           # the last blow: nothing holds him
+		rig.fall.step(a.pos, a.vel)
 	_sim_vel = a.vel
+	_blow = {}
 
 
 ## The way he is drawn to face. The rules turn a runner who raises a guard, or stops, at once; his hips take TURN rad/s for it. (Not before a strike:
@@ -764,6 +774,8 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 	global_position = (_prev_pos + _lag_prev).lerp(_curr_pos + _lag_curr, alpha)
 	rotation.y = lerp_angle(_prev_yaw, _curr_yaw, alpha)
 	_deflect_t = maxf(_deflect_t - dt, 0.0)
+	if rig != null:
+		rig.fall_alpha = alpha
 	_animate(a, dt)
 	if not model:
 		_fallback_pose(a, dt)
@@ -811,6 +823,8 @@ func blow(dir: Vector3, k: float) -> void:
 ## The gusts of a step, before it is drawn.
 func _feel_gusts(evs: Array[Dictionary]) -> void:
 	for e in evs:
+		if e.type == "hit" and int(e.actor) == actor_id:
+			struck(e)
 		if e.type != "gust":
 			continue
 		var world: CombatWorld = _parent_game.get("world") if _parent_game != null else null
@@ -949,6 +963,8 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
 	var was_kind := _cur_key & 31
 	_cur_key = key
 	_cur = c
+	if rig != null and (key & 31) != K.KNOCKDOWN:
+		rig.fall.on = false                     # (a pose of the match, a defeat: the body is the clips' again)
 	if rig != null and rig.active:
 		ap.play(c, 0.0, 1.0)
 		if (not gait or not rig.loco_on) and not (from_time <= CONTINUE and c == was):
@@ -1031,6 +1047,8 @@ func _end_pose() -> void:
 
 func _animate(a: ActorState, dt: float) -> void:
 	_chain_gap += dt
+	if rig != null:
+		rig.rise_s = -1.0
 	if _pose != "" and (a.stun > 0.0 or a.action != null):
 		_end_pose()
 		_one_shot_t = 0.0
@@ -1047,16 +1065,30 @@ func _animate(a: ActorState, dt: float) -> void:
 				_play(_fall_clip, K.KNOCKDOWN, 1.0, 0.05)
 				_fade_reaction(lerpf(0.30, FALL_SPIN * 1.7, _fall_k), lerpf(0.05, FALL_SPIN * 1.1, _fall_k))
 			"getup":
-				_play(_rise_clip, K.GETUP, _clip_len(_rise_clip) / 0.75, 0.1)
+				var blend := 0.1
+				if rig != null and rig.fall.on:
+					_from_the_floor()
+					blend = FLOAT_IN
+				var speed := _clip_len(_rise_clip) / 0.75
+				if _eased_rise:                     # out of a body that lies still: slowly at first, and up in time all the same
+					var left := _clip_len(_rise_clip) * (1.0 - _clip_share()) if _cur == _rise_clip else _clip_len(_rise_clip)
+					speed = clampf(left / maxf(a.stun, 0.05), 0.5, 2.0) * clampf(0.4 + (0.75 - a.stun) / 0.3, 0.4, 1.0)
+				_play(_rise_clip, K.GETUP, speed, blend)
+				_pushes()
 				_fade_reaction(0.45, 1.0)
 			"rise":
+				var blend := 0.1
+				if rig != null and rig.fall.on:
+					_from_the_floor()
+					blend = FLOAT_IN
 				var left := _clip_len(_rise_clip) * (1.0 - _clip_share()) if _cur == _rise_clip else _clip_len(_rise_clip)
 				# In a hurry the time is saved in the crouch and at the end, not while the torso swings up and the legs drive.
 				var pace := left / maxf(a.stun, Sim.DT)
 				var hurry := smoothstep(1.5, 3.0, pace)
 				var at := _clip_share() if _cur == _rise_clip else 0.0
 				pace *= lerpf(1.0, 0.74 if at < 0.27 or (at > 0.64 and at < 0.80) else 1.7, hurry)
-				_play(_rise_clip, K.GETUP, clampf(pace, 1.0, 4.5), 0.1)
+				_play(_rise_clip, K.GETUP, clampf(pace, 1.0, 4.5), blend)
+				_pushes()
 				_fade_reaction(0.45, 1.0)
 			"heavy":
 				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
@@ -1162,12 +1194,15 @@ func _turn_fall(a: ActorState, dt: float) -> void:
 			_fall_yaw = 0.0
 	if a.stun <= 0.0:
 		_down = false
+		if rig != null:
+			rig.fall.on = false
 	_turn_to_camera(dt)
 	model.rotation.y = _fall_yaw + _camera_yaw() * smoothstep(0.0, 1.0, _to_camera)
 	if settle > 0.0:
-		shift += (_lie * _lie_slide * settle).rotated(Vector3.UP, -rotation.y)
+		shift += ((_lie * _lie_slide + _lies_off) * settle).rotated(Vector3.UP, -rotation.y)
 	else:
 		_lie_slide = 0.0
+		_lies_off = Vector3.ZERO
 	model.position.x = shift.x
 	model.position.z = shift.z
 	if rig != null and _down:
@@ -1407,6 +1442,8 @@ func _react_to_sim(a: ActorState) -> void:
 			cloth.blow(a.last_hit_dir, 0.8 * s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
+			if rig.fall.on and res == "hit":            # struck again on the floor
+				_strike_body(a, 0.45)
 			if res == "hit" and (a.grounded or a.pos.y - a.ground_y < HOP and a.vel.y < HOP_V) and Vector2(a.vel.x - _sim_vel.x, a.vel.z - _sim_vel.z).length() >= ROOTED_FROM:
 				_rooted_t = ROOTED_T
 		elif res == "block":
@@ -1425,9 +1462,11 @@ func _react_to_sim(a: ActorState) -> void:
 	if a.stun_kind == "knockdown" and a.stun > 0.0:
 		if not _down or _cur == _rise_clip:
 			_begin_fall(a)
-		if not _slammed and _cur == _fall_clip and _clip_share() * _clip_len(_fall_clip) > 0.55:
+			_let_go(a)
+		if not _slammed and (rig.fall.trunk_down() if rig.fall.on else _cur == _fall_clip and _clip_share() * _clip_len(_fall_clip) > 0.55):
 			_slammed = true
-			rig.hits.slam(0.9)
+			if not rig.fall.on:
+				rig.hits.slam(0.9)
 			if not a.in_water:
 				traces.floored(1.0 if _fall_clip == "knockdown_fwd" else -1.0)
 
@@ -1453,6 +1492,93 @@ func _begin_fall(a: ActorState) -> void:
 	_fall_to += turn
 	_lie = _lie.rotated(Vector3.UP, turn)
 	_fall_k = clampf(absf(_fall_to - _fall_from) / (PI * 0.5), 0.0, 1.0)
+
+
+## From here on the body falls by itself: the clip chosen for this fall is only what its muscles want.
+func _let_go(a: ActorState) -> void:
+	rig.fall.on = false
+	_eased_rise = false
+	_lies_off = Vector3.ZERO
+	if not AnimRigSettings.falls or not rig.active or not rig._have_prev or not clips.has(_fall_clip) or _tier() == 0:
+		return
+	if String(_blow.get("kind", "")) == "air" and a.vel.length() > 5.0:
+		_fall_to += CYCLONE_TURN
+		_lie = _lie.rotated(Vector3.UP, CYCLONE_TURN)
+	var size: Vector2 = LYING[_fall_clip] * rig.leg_k
+	var ends := _where_it_ends(a)
+	_room.level = a.ground_y
+	var wish: Vector3 = _lie * (-LYING_HIPS[_rise_clip] if _fall_clip == "knockdown" else LYING_HIPS[_rise_clip]) + _lie * _room.slide(ends, _lie, size.x, size.y).x
+	rig.fall.take(rig.arena, rig._l, rig.shown_hips, model.global_basis.get_rotation_quaternion(), a.vel, ap.get_animation(_fall_clip),
+		a.facing + _fall_from, a.facing + _fall_to, wish.limit_length(0.30), a.pos)
+	_strike_body(a, 1.0)
+
+
+func _tier() -> int:
+	return int(_parent_game.get("quality")) if _parent_game else 2
+
+
+## The blow of this tick, where it struck and as what (`_blow`), given to the body that falls.
+func _strike_body(a: ActorState, k: float) -> void:
+	var kind := "stone"
+	var dir := a.last_hit_dir
+	var at := a.pos + Vector3(0, 1.15, 0) - dir * 0.15
+	var speed := 4.5
+	var world: CombatWorld = _parent_game.get("world") if _parent_game != null else null
+	var b := world.get_body(int(_blow.get("body", -1))) if world != null and int(_blow.get("body", -1)) >= 0 else null
+	match String(_blow.get("kind", "")):
+		"water":
+			if b == null:
+				kind = "lash"
+				speed = 11.0
+		"fire":
+			kind = "blaze"
+			speed = 7.0
+		"lightning":
+			kind = "bolt"
+			speed = 5.0
+		"air":
+			kind = "cyclone" if a.vel.length() > 5.0 else "wall"
+			speed = 4.8
+	if b != null:
+		var off := b.pos - a.pos
+		var side := dir.cross(Vector3.UP)
+		at = a.pos - dir * 0.15 + side * clampf(off.dot(side), -0.25, 0.25) + Vector3(0, clampf(off.y, 0.15, 1.6), 0)
+		if b.form == Sim.Form.WALL:
+			kind = "wall"
+		speed = 6.0 if kind == "wall" else clampf(3.6 + b.mass * float(_blow.get("speed", 13.0)) / 70.0, 4.0, 10.0)
+	rig.fall.blow(kind, at, dir, speed * k, a.vel)
+
+
+## The simulation's report of a hit, before the tick it belongs to is shown (Game hands on every event; tools and tests call it themselves).
+func struck(e: Dictionary) -> void:
+	_blow = e
+
+
+## He gets up from where and how the body really lies: the clip is the one for his back or his front, turned to him and put under him.
+func _from_the_floor() -> void:
+	var f := rig.fall
+	f.on = false
+	_eased_rise = true
+	var head := f.x[BodyFall.P.SHO_L] + f.x[BodyFall.P.SHO_R] - f.x[BodyFall.P.HIP_L] - f.x[BodyFall.P.HIP_R]
+	head.y = 0.0
+	if head.length_squared() < 0.04:
+		return
+	var up := (f.hips_q() * Vector3(0, 0, 1)).y
+	if clips.has("getup_fwd"):
+		_rise_clip = "getup" if up > 0.0 else "getup_fwd"
+	if _rise_clip == "getup":
+		head = -head
+	_fall_to = wrapf(atan2(head.x, head.z) - rotation.y, -PI, PI)
+	_fall_yaw = _fall_to
+	_lie_slide = 0.0
+	var hips := Vector3(0, 0, LYING_HIPS[_rise_clip]).rotated(Vector3.UP, rotation.y + _fall_to)
+	_lies_off = f.hips - global_position - hips
+	_lies_off.y = 0.0
+
+
+func _pushes() -> void:
+	if rig != null and rig.active and AnimRigSettings.falls and _rise_clip == "getup" and _cur == _rise_clip:
+		rig.rise_s = _clip_share()
 
 
 ## About where the push of the blow lets go of him.
