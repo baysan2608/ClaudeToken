@@ -191,6 +191,24 @@ out for 12 s. Vented heat (40 HU or more) lights a cold one ahead. Ledger entry 
 `hearth_lit {fire, at}`. The answers: hit whoever has both hands in it, step into the line, put it out, or empty it first. Tide does put it out: the mouth nearest to a Fire
 fighter when she stands in reach of it or up to 4 m short on her way to them, and under their hands as soon as she has understood that they draw (`AiBrain.DOUSE_*`).
 
+### 6a. Place: ice on the water, cover that breaks
+
+`ArenaMap` holds what the duel does to its court, and a new round is a new court (`Scenarios.build`), so both are whole again without an event.
+
+* `sheets`: the ice that lies now, oldest first, `{id, pos (its top), r, on_pool, body, born, ends, hurt, crack, by}`. `body` is the frozen puddle, -1 over the
+  pool. `hurt` 0..1 is how near its end it is, by fire and by weight together; `crack` is the share of it that is cracks, so `hurt - crack` is melted. Rules: `IceFloor`.
+* `solids[i]`: `wear` 0..1 and `stage` 0 whole, 1 cracked, 2 stump. `min` and `max` stay as built (`ArenaView.arena_signature` reads only them); how high it stands
+  now is `top(i)`, and `set_stage(i, stage)` changes it for every query at once. A stump is 0.5 m (`STUMP`).
+
+| Event | Fields | When |
+|---|---|---|
+| `freeze` | id, at, r, on_pool, actor | a sheet lies there; with the id of one that lies already: it is as new |
+| `feet_frozen` | actor, at, secs | held by the feet until `ActorState.feet_until` (a tick), which moves forward when he is torn loose |
+| `ice_crack` | id, at, k | a stone too light to break it came down on it; k: `hurt` now |
+| `ice_gone` | id, at, r, why, fell | why: `fire`, `weight`, `age`; fell: ids of those who stood on it and are in the pool now |
+| `cover_hit` | solid, at, normal, k, wear, stage | solid: index in `solids`; k: the share of what it bears that this blow took |
+| `cover_break` | solid, at, dir (flat), bodies, hit | its upper part falls along dir; bodies: ids of the stones left, hit: ids of the actors struck |
+
 ## 7. Flagship exchange: stone → lava → wave → rock
 
 1. Rival rips a stone (visible rise = telegraph, 0.24 s) and throws it (17 m/s, ≈0.7 s flight over 12 m).
