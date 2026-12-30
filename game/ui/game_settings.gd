@@ -62,6 +62,17 @@ var sfx_volume: float = AudioDirector.DEFAULT_SFX_VOLUME:
 		sfx_volume = clampf(v, 0.0, 1.0)
 var haptics: bool = true
 var reduced_motion: bool = false
+## Size of everything there is to read, one of TEXT_SIZES. (The engine does not tell the size chosen in iOS: 4.7 has only the switches for contrast,
+## transparency and motion.)
+const TEXT_SIZES: Array[float] = [1.0, 1.15, 1.3]
+var text_size: float = 1.0:
+	set(v):
+		text_size = TEXT_SIZES[0]
+		for s: float in TEXT_SIZES:
+			if absf(s - v) < absf(text_size - v):
+				text_size = s
+		if self == _current:
+			UiStyle.text_scale = text_size
 ## Gentle slow-motion on decisive moments (accessibility timing assist).
 var slowmo_assist: bool = false
 var show_debug: bool = false
@@ -103,12 +114,14 @@ static var _current: GameSettings = null
 static func current() -> GameSettings:
 	if _current == null:
 		_current = load_from(PATH)
+		UiStyle.text_scale = _current.text_size
 	return _current
 
 
 ## Replace the shared instance (tests, or after an external reload).
 static func set_current(s: GameSettings) -> void:
 	_current = s
+	UiStyle.text_scale = s.text_size if s != null else 1.0
 
 
 ## Load settings from `path`. A missing or damaged file yields defaults.
@@ -130,6 +143,7 @@ static func load_from(path: String = PATH) -> GameSettings:
 	s.sfx_volume = _f(cfg, "sound", "sfx_volume", s.sfx_volume)
 	s.haptics = _b(cfg, "comfort", "haptics", s.haptics)
 	s.reduced_motion = _b(cfg, "comfort", "reduced_motion", s.reduced_motion)
+	s.text_size = _f(cfg, "comfort", "text_size", s.text_size)
 	s.slowmo_assist = _b(cfg, "comfort", "slowmo_assist", s.slowmo_assist)
 	s.fight_speed = _f(cfg, "assist", "fight_speed", s.fight_speed)
 	s.guard_tap = _b(cfg, "assist", "guard_tap", s.guard_tap)
@@ -148,7 +162,7 @@ func save(path: String = "") -> int:
 		"controls": {"control_scale": control_scale, "control_opacity": control_opacity, "layout_preset": layout_preset,
 			"left_handed": left_handed, "strong_labels": strong_labels, "camera_sensitivity": camera_sensitivity, "invert_y": invert_y},
 		"comfort": {"screen_shake": screen_shake, "flashes": flashes, "hit_stop": hit_stop, "haptics": haptics,
-			"reduced_motion": reduced_motion, "slowmo_assist": slowmo_assist},
+			"reduced_motion": reduced_motion, "text_size": text_size, "slowmo_assist": slowmo_assist},
 		"sound": {"music_volume": music_volume, "sfx_volume": sfx_volume},
 		"assist": {"fight_speed": fight_speed, "guard_tap": guard_tap, "tech_tap": tech_tap},
 		"practice": {"court": court, "light": light},
@@ -181,6 +195,7 @@ func reset_to_defaults() -> void:
 	sfx_volume = AudioDirector.DEFAULT_SFX_VOLUME
 	haptics = true
 	reduced_motion = false
+	text_size = 1.0
 	slowmo_assist = false
 	show_debug = false
 	fight_speed = 1.0
@@ -207,6 +222,7 @@ func copy_from(o: GameSettings) -> void:
 	sfx_volume = o.sfx_volume
 	haptics = o.haptics
 	reduced_motion = o.reduced_motion
+	text_size = o.text_size
 	slowmo_assist = o.slowmo_assist
 	show_debug = o.show_debug
 	fight_speed = o.fight_speed

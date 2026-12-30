@@ -930,7 +930,7 @@ def outfit_parts(which=OUTFITS):
             add("tide", f"skirt_{'LR'[k]}", m, "cloth_main", at, "cloth", 430, piece="coat", density=0.8, tucked=True, over=[trousers + (0.012,)], post=lambda V, Q: behind_tails(stand_clear(V, Q, trousers, 0.036), Q), two_sided=True, weights=w_over_trousers(40, own=True, knee=0.67), rim=0.0045, seams=[],
                 grid=lambda V: grid_low(V, *go.SKIRT_GRID))
         lifted = lift_over(ct[0], ct[1], under, work=True)
-        add("tide", "collar", sewn(go.tide_collar(), ct[0], lifted), "cloth_accent", at, "cloth", 250, piece="coat", density=0.8, two_sided=True, weights=w_sleeved(), work=True, seams=[])
+        add("tide", "collar", sewn(go.tide_collar(), ct[0], lifted), "cloth_accent", at, "cloth", 420, piece="coat", density=0.8, two_sided=True, weights=w_sleeved(), work=True, seams=[])
         add("tide", "under", go.under_wrap("cross"), "wraps", at, "cloth", 130, piece="under", density=0.8, two_sided=True, weights=_over_tunic_w, seams=[], grid=lambda V: grid_low(V, *go.UNDER_GRID))
         for p in [x for x in out if x.name.startswith("tide_") and x.node in ("outfit_tide_coat", "outfit_tide_tunic")]:
             out.append(worn_again(p, p.name.replace("tide", "warden"), p.node.replace("tide", "warden")))         # the Warden's: the same cut on a man
@@ -941,8 +941,8 @@ def outfit_parts(which=OUTFITS):
         add("ember", "band", band, "cloth_accent", at, "cloth", 330, piece="hair", seams=[], density=1.1, two_sided=True, weights=w_head)
         add("ember", "tie", knot, "cloth_accent", at, "cloth", 100, piece="hair", seams=SEAM_BACK, density=0.9, two_sided=True, weights=w_head)
         lay = list(go.ember_vest())
-        lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.0150,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
-        lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.0170,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0110)]),) + tuple(lay[1][1:])
+        lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.0165,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
+        lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.0180,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0110)]),) + tuple(lay[1][1:])
         lay[1] = (draw_in(lay[1][0], lay[1][1], tunic[:2], 0.0085),) + tuple(lay[1][1:])
         lay[0] = (sink_under(lay[0][0], lay[0][1], [lay[1][0]], 0.0045),) + tuple(lay[0][1:])
         for k, m in enumerate(lay):

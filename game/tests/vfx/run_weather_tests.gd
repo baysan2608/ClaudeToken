@@ -22,6 +22,8 @@ func _initialize() -> void:
 		_court(id)
 	_dry()
 	_people()
+	_lightning()
+	_other_hours()
 	print("%s: weather, %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -39,10 +41,18 @@ func _court(id: String) -> void:
 	var w := Weather._here
 	_check(w != null and w.get_parent() == v, id + ": it rains")
 	var rain := v.get_node("Rain") as MultiMeshInstance3D
-	var kinds := [0, 0, 0]
+	var kinds := [0, 0, 0, 0]
 	for i in rain.multimesh.instance_count:
 		kinds[int(ArenaView.rain_kind(i, true))] += 1
-	_check(kinds[1] == ArenaView.RAIN_NEAR and kinds[2] > 200 and kinds[0] > 2000, "%s: three depths and the light of the lamps (%s)" % [id, kinds])
+	_check(kinds[1] == ArenaView.RAIN_NEAR and kinds[2] > 200 and kinds[3] == ArenaView.RAIN_DRIPS and kinds[0] > 2000, "%s: three depths and the light of the lamps (%s)" % [id, kinds])
+	for t: Transform3D in v._drips(60):
+		var floor_y := v.arena.ground_height(t.origin.x, t.origin.z)
+		_check(absf(maxf(absf(t.origin.x), absf(t.origin.z)) - v.arena.half_size) < 0.2 and is_equal_approx(t.origin.y - t.basis.y.y, floor_y), "%s: a joint drips from the coping to the floor" % id)
+	var lips := 0
+	for mi: MeshInstance3D in v.find_children("storm__*", "MeshInstance3D", true, false) + v.find_children("*storm__flow_part*", "MeshInstance3D", true, false):
+		for u: Vector2 in mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]:
+			lips += int(u.x > 2.5)
+	_check(lips > 0, "%s: gutters pour into the court" % id)
 	for i in w._tops:
 		var s: Dictionary = v.arena.solids[i]
 		_check(v._on_cover((s.min + s.max) * 0.5) and not v._on_cover(s.max + Vector3.ONE * 0.1), "%s: the lasting spots keep off cover, which may be broken down" % id)
@@ -120,3 +130,82 @@ func _people() -> void:
 	fx.free()
 	views.free()
 	fv.free()
+
+
+func _lightning() -> void:
+	var v := _view("lab", "storm")
+	var w := Weather._here
+	var s := GameSettings.current()
+	var kept := s.flashes
+	s.flashes = 1.0
+	var plain := v.sun.light_energy
+	var gaps := []
+	var last := -1.0
+	var most := 0.0
+	var long := 0.0
+	for i in 200 * 60:
+		w._process(DT)
+		if w._since == 0.0 or (last >= 0.0 and w._since < DT * 0.5):
+			if last >= 0.0:
+				gaps.append(i * DT - last)
+			last = i * DT
+		most = maxf(most, v.sun.light_energy - plain)
+		if Weather.brightness(w._beats, w._since) > 0.1:
+			long = maxf(long, w._since)
+	_check(gaps.size() >= 7 and gaps.min() > 8.9 and gaps.max() < 25.2, "the clouds light up every 9 to 25 s (%s)" % [gaps])
+	_check(most > 0.3 and most <= Weather.FLASH_SUN + 0.001, "and the court from one side (%.2f)" % most)
+	_check(long > 0.15 and long < 0.62, "for a moment (%.2f s)" % long)
+	w.strike()
+	w._process(0.05)
+	_check(v.sun.light_energy > plain + 0.1, "a stroke is seen at once")
+	w.warned()
+	w._process(DT)
+	_check(is_equal_approx(v.sun.light_energy, plain), "it goes out under a warning")
+	w._strike = 0.0
+	for i in 60:
+		w._process(DT)
+		w.warned()
+	_check(is_equal_approx(v.sun.light_energy, plain), "and none begins as long as there is one")
+	s.flashes = 0.0
+	w.strike()
+	w._process(0.05)
+	_check(is_equal_approx(v.sun.light_energy, plain), "the slider for flashes at nothing: none")
+	s.flashes = kept
+	var heard := 0
+	for k in 40:
+		w.strike()
+		for i in 7 * 60:
+			w._process(DT)
+			w._strike = 9.0
+			var db := Weather.thunder()
+			if not is_nan(db):
+				heard += 1
+				_check(i * DT > 1.3 and db <= 0.0, "thunder comes after the light")
+	_check(heard > 12 and heard < 40, "near ones are heard, far ones not (%d of 40)" % heard)
+	v.free()
+	_check(is_nan(Weather.thunder()), "no thunder without a storm")
+
+
+func _other_hours() -> void:
+	var v := _view("lab", "morning")
+	var mist := v.get_node("Mist") as MultiMeshInstance3D
+	_check(mist.multimesh.instance_count == WeatherMist.BANKS and v.has_node("Glints"), "morning: mist on the ground and dew")
+	v.set_quality(0)
+	_check(not mist.visible and not (v.get_node("Glints") as Node3D).visible, "neither on the lowest tier")
+	v.free()
+	_check(WeatherMist._here == null, "gone with the morning")
+	v = _view("kiln", "night")
+	var g := (v.get_node("Glints") as MultiMeshInstance3D).multimesh
+	_check(g.instance_count > 100 and g.instance_count < 400, "moths and embers at night (%d)" % g.instance_count)
+	_check(not v.has_node("Mist") and not v.has_node("Rain") and Weather._here == null, "and nothing of the rain")
+	v.free()
+	v = _view("lab", "dusk")
+	_check(not v.has_node("Mist") and not v.has_node("Glints"), "dusk has none of it")
+	v.free()
+	var w := Vector4(0, 0, 0, 0)
+	for i in 60:
+		w = WeatherMist.follow(w, Vector2(i * 0.05, 0.0), DT)
+	_check(w.x - w.z > 1.0 and w.x - w.z < 2.9, "the mist stays open behind somebody who runs (%.1f m)" % (w.x - w.z))
+	for i in 240:
+		w = WeatherMist.follow(w, Vector2(w.x, w.y), DT)
+	_check(w.x - w.z < 0.1, "and closes")

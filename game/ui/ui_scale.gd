@@ -11,6 +11,8 @@ const TABLET_BOOST := 1.25
 ## What the narrowest phone has across, in interface millimetres. A window that is narrower than that (part of an iPad's screen, a
 ## window taller than wide) gets smaller interface millimetres instead of cards that do not fit.
 const NARROWEST := 103.5
+## From this width on the names on boards and buttons grow with the text size of the settings (UiStyle.names_max).
+const NAMES_MM := 118.0
 ## No cut-out or home bar of any device takes a larger share of a side than this.
 const INSET_MAX := 0.30
 
@@ -63,7 +65,10 @@ static func ui_unit(vp: Viewport) -> float:
 	var most := (vs.x - i.x - i.z) / NARROWEST
 	# Headlines and the result card grow with the height (MatchHud.headline_unit): in a tall window they are what has to fit.
 	u = minf(u, most)
-	return u if MatchHud.headline_unit(u, vs.y) <= most * 1.001 else most / MatchHud.TABLET_MAX
+	if MatchHud.headline_unit(u, vs.y) > most * 1.001:
+		u = most / MatchHud.TABLET_MAX
+	UiStyle.names_max = clampf(vs.x / u / NAMES_MM, 1.0, 1.3)
+	return u
 
 
 ## Window pixels per viewport unit (stretch factor).

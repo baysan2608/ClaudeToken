@@ -100,7 +100,7 @@ def bake(parts, low, atlases=None, size=1024):
                 hi = tx.high_object(p, V, Q, at)
                 lo = fsc.low_object("low_" + p.name, low[p.name], p.slot)
                 items.append((lo, hi, p))
-            res = tx.bake_atlas([(lo, hi, 0.0035 if p.kind == "eye" else 0.0085) for lo, hi, p in items], size, log=log,
+            res = tx.bake_atlas([(lo, hi, 0.0035 if p.kind == "eye" else 0.0009 if p.name == "hand" else 0.0085) for lo, hi, p in items], size, log=log,
                                 groups=[p.name if p.ao_self else p.node.split("_")[1] if p.node.startswith("outfit_") else "body" for _, _, p in items])
             cov, miss = tx.compose(res, pre, *((0.10, 0.60) if atlas.startswith(("skin", "face")) else (0.30, 1.0)))
             log(f"baked {atlas}: coverage {cov * 100:.0f} %, ray misses {miss * 100:.2f} %, {time.time() - t:.0f} s")

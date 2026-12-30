@@ -5,8 +5,13 @@ For somebody who has never published an app. Nothing in this repository buys, up
 names in App Store Connect Help when you get there, because they change.
 
 ## Trying it on your own iPad
-Connect the iPad to the Mac and run `tools/scripts/ipad.sh`. It exports, builds, signs, installs and starts the game, and opens Xcode with the
-remaining steps when something is missing. Tested on Linux with stand-ins for the Mac tools, not yet on a Mac.
+Paste this line into the Terminal of a Mac that has Xcode. It is the same line for every update:
+
+`bash -c "$(curl -fsSL https://raw.githubusercontent.com/baysan2608/ClaudeToken/claude/kind-noether-t8enqd/tools/scripts/ipad.sh)"`
+
+It fetches the project (`~/Fourfold`), Godot and its iOS template (about 600 MB together), tells you what only you can do (sign in to Xcode with your
+Apple ID, cable, Trust, Developer Mode), then exports, builds, signs, installs and starts. With a free Apple ID the app opens for 7 days.
+Tested on Linux with the Mac's old bash and stand-ins for Apple's tools, not yet on a Mac.
 
 ## 0. What is ready
 | Item | State |

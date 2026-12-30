@@ -913,6 +913,7 @@ func test_path_page_states() -> void:
 
 
 func test_path_page_opens_on_the_next_item() -> void:
+	SettingsPanel.path_as_list = true
 	settings.reduced_motion = true
 	for sc: String in SCREENS:
 		var vp := make_screen(sc)

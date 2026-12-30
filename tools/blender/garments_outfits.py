@@ -5,6 +5,7 @@ import clay  # noqa: F401
 import cloth
 import folds
 import garments_base as gb
+import lowpoly as lp
 import sculpt_body as sb
 import sculpt_head as sh
 import sdf
@@ -423,6 +424,7 @@ def under_wrap(kind):
         over = (z - 1.368) - 0.92 * (x - 0.004)                                # < 0: the left half, lying on top, up to its edge
         h = 0.0042 + 0.0026 * sstep(0.0015, -0.0015, over) + 0.0012 * np.exp(-((over + 0.006) / 0.004) ** 2)
         seam = np.abs(over + 0.011)
+        h -= 0.0130 * sstep(0.008, 0.026, gb.NECK_V + 2.35 * np.abs(x) - z)      # where the tunic covers it, it stays well inside: two sheets this close would come through each other
     else:
         k = (z + 0.16 * x * np.sin(z * 90) - 1.10) / 0.021
         f = k % 1.0
@@ -658,6 +660,8 @@ def vane_robe():
     pin[(V[:, 2] < 1.172) & (np.abs(V[:, 0]) < 0.17)] = 1.0
     O = cloth.simulate(V, Q, dressed_work(), pin, frames=40, bend=0.7, stiff=16)
     O = fair(cloth.smooth(O, Q, 3, 0.5), Q, 0.016)
+    lift = 0.0060 * sstep(0.180, 0.240, np.abs(V[:, 0])) * sstep(0.480, 0.390, np.abs(V[:, 0]))
+    O = (O + lp.normals(O, Q) * lift[:, None]).astype(F)          # room for the arm below the armpit: it came through in a fall
     from scipy.spatial import cKDTree
     s, _ = sk.along(V)
     rim = np.concatenate([V[l] for l in __import__("hems").loops(Q) if s[l].mean() > 1.2])

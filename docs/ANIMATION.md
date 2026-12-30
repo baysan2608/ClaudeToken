@@ -142,6 +142,8 @@ Every outfit also has `outfit_<id>_head` (face, ears, eyes; one sculpt, warped a
 * VRAM compressed (ETC2/ASTC on iOS) with mipmaps, normal maps flagged; 21.5 MB for all eight atlases together (limit 24), 1.7 MB for detail and folds.
 * Mirrored parts (arms, hands, shoes, wraps, eyes) share UVs.
 
+Light of a portrait: `FighterView._light_portrait` writes `portrait` (where its key stands, how much), `portrait_color` and `portrait_shade` (how far the side away from it falls off) into the fighter's shader while `_in_portrait()` holds, and eases them out in 0.35 s. No light node; the table `PORTRAIT_LIGHT` has one row per light of the court.
+
 ## Rig spec
 
 * Blender: Z up, **character faces -Y**, left = +X (`.L` bones at +X), 1 unit = 1 m, feet soles at Z = 0 in the rest pose.

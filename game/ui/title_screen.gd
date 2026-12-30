@@ -135,11 +135,17 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+var _text := 1.0             # the text size it was built with
+
+
 func _ready() -> void:
 	if settings == null:
 		settings = GameSettings.current()
 	_build()
 	get_viewport().size_changed.connect(rebuild_soon)
+	settings.changed.connect(func() -> void:
+		if _text != UiStyle.text_scale:
+			rebuild_soon())
 
 
 ## The window or its safe area changed: a new layout once it has kept its size for STILL_S. A drag changes it every frame.
@@ -478,6 +484,7 @@ func _build() -> void:
 	var vp := get_viewport()
 	_u = MatchHud.headline_unit(UiScale.ui_unit(vp), vp.get_visible_rect().size.y)
 	_rect = UiScale.safe_rect(vp, 3.0 * _u)
+	_text = UiStyle.text_scale
 	theme = UiStyle.build_theme(_u, false)
 	var tall := _rect.size.y / _u
 	var row := clampf((tall - 25.0) / 5.0 - 0.8, 7.0, 9.4) * _u
@@ -592,7 +599,7 @@ func _add(text: String, glyph: int, h: float, primary: bool, on_press: Callable)
 			on_press.call())
 	if primary and target != "":
 		# "CONTINUE" with what it leads to on the same line.
-		var l := MenuWidgets.label(UiText.up_next(waiting if waiting != "" else target), UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, _u), Color(UiStyle.INK_DARK, 0.85))
+		var l := MenuWidgets.label(UiText.up_next(waiting if waiting != "" else target), UiStyle.body_font(true), UiStyle.name_px(UiStyle.T_CAPTION, _u), Color(UiStyle.INK_DARK, 0.85))
 		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		l.offset_right = -2.6 * _u
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

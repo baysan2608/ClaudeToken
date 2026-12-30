@@ -36,7 +36,7 @@ const LESSONS: Array[Dictionary] = [
 	{"id": "les_move", "group": "Lesson", "title": "Footwork", "lesson_element": -1,
 		"subtitle": "Move, evade, and step through an attack instead of away from it.",
 		"objective": "Keep moving. EVADE goes where the stick points; held down, you ride on.",
-		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 5)},
+		"player": {"element": 3, "kit": {}, "pos": Vector3(0, 0, 6.6)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.6},
 		"steps": [
 			{"text": "Run the court", "hint": "Push the stick all the way: small push walks, full push runs", "travel": 14.0},
@@ -45,7 +45,7 @@ const LESSONS: Array[Dictionary] = [
 	{"id": "les_guard", "group": "Lesson", "title": "Hold the Line", "lesson_element": 0,
 		"subtitle": "A held guard is safe, a late one better. And ATTACK sends the wall off.",
 		"objective": "Hold GUARD to block. Tap it just before impact to turn the stone around.",
-		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 5)},
+		"player": {"element": 0, "kit": {}, "pos": Vector3(0, 0, 6.6)},
 		"launcher": {"pos": Vector3(0, 1.5, -9), "masses": [20.0], "interval": 2.8},
 		"steps": [
 			{"text": "Block twice", "hint": "Hold GUARD: Earth raises a wall in front of you", "on": "block", "count": 2},
