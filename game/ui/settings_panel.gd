@@ -42,6 +42,10 @@ const BOARD_S := 0.20               # ... and gives way to the fighter in the co
 const LEAF_OPEN_S := 0.13           # ... and opens with the new one, out of the row that was pressed
 const STEP_S := 0.03                # what is on a board comes one step after it, the page one step after its title
 const FADE_S := 0.12                # all that is left of it with reduced motion
+const ASK_S := 3.0                  # the last row waits so long for its second press
+const LEAVE_ASK := "Press to leave"
+const TWO_COLUMNS_MM := 168.0       # Settings has room for two columns from here on, with larger text a little later
+const COLUMN_GAP := 6.0
 const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Colours"]
 
 var settings: GameSettings = null
@@ -85,7 +89,9 @@ var _pause_only: Array[Button] = []
 var _title_only: Array[Button] = []
 var _overview_box: VBoxContainer
 var _settings_scroll: ScrollContainer
-var _settings_box: VBoxContainer
+var _settings_root: HBoxContainer
+var _settings_box: VBoxContainer          # the column that is being filled
+var _two_columns := false
 var _practice_scroll: ScrollContainer
 var _practice_box: VBoxContainer
 var _path_scroll: ScrollContainer
@@ -95,6 +101,8 @@ var _path_page: PathPage = null
 var _about: AboutPage
 var _look: LookPage
 var _leave_btn: Button
+var _asked := false                       # ... has been pressed once and says so
+var _asking: Tween = null
 var _level_box: Control
 var _resume_btn: Button
 var _back_btn: Button
@@ -201,6 +209,8 @@ func close_panel() -> void:
 	_end_turn()
 	_open = false
 	visible = false
+	if _asked:
+		_ask(false)
 	if _beside:
 		_set_beside(false)
 	_confirm_dim.visible = false
@@ -228,7 +238,7 @@ func set_practice_items(items: Array[Dictionary]) -> void:
 func set_overview(d: Dictionary) -> void:
 	_overview = d
 	if _built:
-		_leave_btn.text = OverviewPage.leave_word(d).to_upper()
+		_ask(false)
 	if _built and _open and _page == Page.MAIN:
 		_show_page(Page.MAIN)
 
@@ -268,6 +278,7 @@ func _build() -> void:
 	_u = UiScale.ui_unit(get_viewport())
 	_short = UiScale.safe_rect(get_viewport()).size.y < 72.0 * _u
 	_narrow = UiScale.safe_rect(get_viewport()).size.x < 118.0 * _u
+	_two_columns = UiScale.safe_rect(get_viewport()).size.x >= (TWO_COLUMNS_MM + 60.0 * (_text - 1.0)) * _u
 	theme = UiStyle.build_theme(_u)
 	if _narrow:
 		# "TRAINING PATH" beside an icon as large as its neighbours': the rail's buttons give a little of their margin.
@@ -336,8 +347,10 @@ func _build() -> void:
 		m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		m.add_theme_constant_override("margin_right", 0)
 		m.add_theme_constant_override("margin_bottom", 0)
-	_settings_box = MenuWidgets.vbox(0.5 * _u)
-	_settings_scroll = _scroll(_settings_box)
+	_settings_root = MenuWidgets.hbox(COLUMN_GAP * _u)
+	_settings_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_box = _settings_column()
+	_settings_scroll = _scroll(_settings_root)
 	_build_settings_rows()
 	var ctl := ControlsPage.new(_u, settings, _card)
 	_about = AboutPage.new(_u, _card)
@@ -412,7 +425,7 @@ func _build_rail(body: Control) -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rail.add_child(fill)
-	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_quit)
+	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_leave)
 	_pause_only.append(_leave_btn)
 	MenuWidgets.feel(_leave_btn, "ui_back")
 
@@ -449,6 +462,15 @@ func _button(text: String) -> Button:
 	return b
 
 
+## The groups of Settings lie in one column, or in two where a tablet has the width.
+func _settings_column() -> VBoxContainer:
+	var v := MenuWidgets.vbox(0.5 * _u)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_stretch_ratio = 1.0
+	_settings_root.add_child(v)
+	return v
+
+
 func _section(title: String) -> void:
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_top", int(round((1.6 if _settings_box.get_child_count() > 0 else 0.0) * _u)))
@@ -473,9 +495,9 @@ func _setting_row(label: String) -> HBoxContainer:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_FILL
-	if _narrow and _text > 1.0:          # two lines rather than a cut word
+	if (_narrow or _two_columns) and _text > 1.0:          # two lines rather than a cut word
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = minf(20.0 * _u, UiStyle.body_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(UiStyle.T_BODY, _u)).x + 1.0)
+		l.custom_minimum_size.x = minf((14.0 if _two_columns else 20.0) * _u, UiStyle.body_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(UiStyle.T_BODY, _u)).x + 1.0)
 	row.add_child(l)
 	_settings_box.add_child(row)
 	return row
@@ -489,7 +511,7 @@ func _add_slider(prop: String, label: String, lo: float, hi: float, step: float,
 	s.step = step
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.custom_minimum_size = Vector2((18.0 if _narrow else 24.0) * _u, 7.0 * _u)
+	s.custom_minimum_size = Vector2((18.0 if _narrow or _two_columns else 24.0) * _u, 7.0 * _u)
 	s.focus_mode = Control.FOCUS_ALL
 	row.add_child(s)
 	var v := MenuWidgets.label("", UiStyle.display_font(), UiStyle.name_px(UiStyle.T_CAPTION, _u), UiStyle.INK)
@@ -505,7 +527,7 @@ func _add_slider(prop: String, label: String, lo: float, hi: float, step: float,
 func _add_toggle(prop: String, label: String) -> void:
 	var c := MenuWidgets.Switch.new(label)
 	c.custom_minimum_size.y = _row_height()
-	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _narrow and _text > 1.0 else TextServer.AUTOWRAP_OFF
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if (_narrow or _two_columns) and _text > 1.0 else TextServer.AUTOWRAP_OFF
 	_settings_box.add_child(c)
 	_bindings[prop] = {"ctl": c, "kind": "toggle"}
 	c.toggled.connect(func(on: bool) -> void: _on_toggle(prop, on))
@@ -523,7 +545,7 @@ func _add_choice(prop: String, label: String, names: Array, values: Array) -> vo
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2((10.0 if _narrow else (12.0 if names.size() > 2 else 17.0)) * _u, 7.0 * _u)
+		b.custom_minimum_size = Vector2((10.0 if _narrow or _two_columns else (12.0 if names.size() > 2 else 17.0)) * _u, 7.0 * _u)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var value: Variant = values[i]
 		b.pressed.connect(func() -> void: _on_choice(prop, value))
@@ -551,7 +573,7 @@ func _build_settings_rows() -> void:
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2((10.0 if _narrow else 17.0) * _u, 7.0 * _u)
+		b.custom_minimum_size = Vector2((10.0 if _narrow or _two_columns else 17.0) * _u, 7.0 * _u)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var idx := i
 		b.pressed.connect(func() -> void: _on_preset(idx))
@@ -563,6 +585,8 @@ func _build_settings_rows() -> void:
 	_add_slider("camera_sensitivity", "Camera sensitivity", GameSettings.SENS_MIN, GameSettings.SENS_MAX, 0.05, "x")
 	_add_toggle("invert_y", "Invert camera up and down")
 
+	if _two_columns:
+		_settings_box = _settings_column()
 	_section("Assist")
 	_assist_head = _settings_box.get_child(_settings_box.get_child_count() - 1) as Control
 	_add_choice("fight_speed", "Fight speed", ["100%", "85%", "75%"], FightSpeed.SPEEDS)
@@ -733,7 +757,7 @@ func _bring_up_assist() -> void:
 	if _page != Page.SETTINGS or not _open:
 		return
 	MenuWidgets.focus((_bindings["fight_speed"]["buttons"] as Array)[0])
-	_settings_scroll.scroll_vertical = int(_assist_head.global_position.y - _settings_box.global_position.y)
+	_settings_scroll.scroll_vertical = int(_assist_head.global_position.y - _settings_root.global_position.y)
 
 
 # --- layout -------------------------------------------------------------------------------------------
@@ -751,7 +775,7 @@ func _relayout() -> void:
 	var area := UiScale.safe_rect(vp, (1.2 if _short else 2.4) * _u)
 	var w := minf(area.size.x, 190.0 * _u)
 	# In a window taller than wide the pages get the room above and below: more of a list at once, less to scroll.
-	var h := minf(area.size.y, maxf(130.0 * _u, w * 1.35) if area.size.y > area.size.x * 1.15 else 130.0 * _u)
+	var h := minf(area.size.y, INF if area.size.y > area.size.x * 1.15 else 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
 	if _beside:
 		rect = area
@@ -805,6 +829,8 @@ func _rebuild_all() -> void:
 
 func _show_page(p: int) -> void:
 	_page = p
+	if _asked:
+		_ask(false)
 	_title.text = (String(_overview.title) if p == Page.MAIN and String(_overview.title) != "" else PAGE_TITLES[p]).to_upper()
 	_set_beside(p == Page.LOOK)
 	for i in _pages.size():
@@ -1080,6 +1106,34 @@ func _on_place(court: String, light: String) -> void:
 	settings.light = light
 	settings.changed.emit()
 	_queue_save()
+
+
+## The rail's last row. Out of a duel, a lesson or a trial it takes a second press on what it says then: nobody leaves one by mistake.
+func _on_leave() -> void:
+	if _leaves_something() and not _asked:
+		_ask(true)
+		return
+	_on_quit()
+
+
+func _leaves_something() -> bool:
+	return ["match", "lesson", "trial"].any(func(k: String) -> bool: return (_overview.get(k, {}) as Dictionary).get("active", false))
+
+
+func _ask(on: bool) -> void:
+	if _asking != null:
+		_asking.kill()
+		_asking = null
+	_asked = on
+	_leave_btn.text = (LEAVE_ASK if on else OverviewPage.leave_word(_overview)).to_upper()
+	for st in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		if on:
+			_leave_btn.add_theme_color_override(st, UiStyle.DANGER)
+		else:
+			_leave_btn.remove_theme_color_override(st)
+	if on:
+		_asking = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+		_asking.tween_callback(_ask.bind(false)).set_delay(ASK_S)
 
 
 func _on_quit() -> void:

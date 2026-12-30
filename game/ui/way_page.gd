@@ -325,7 +325,7 @@ func _layout() -> void:
 	if wide:
 		h = size.y - gap - maxf(card_h, 5.0 * _u + rows * 9.3 * _u)
 	elif tall:
-		h = maxf(size.x * 0.62, h - gap * 2.0 - 60.0 * _u)
+		h = clampf(h - gap * 2.0 - 60.0 * _u, size.x * 0.62, map.near.get_meta("size").y * Map.LARGEST * _u)
 	map.position = Vector2.ZERO
 	map.size = Vector2(size.x, h)
 	_foot.vertical = not wide
@@ -348,6 +348,7 @@ func _layout() -> void:
 ## The engraving in its frame. What is on it lies in `land`, which scrolls; the mesas behind follow a little slower.
 class Map extends Control:
 	const LINE := 0.34
+	const LARGEST := 1.75                # mm for one unit of the drawing: larger, its lines get coarse
 	var land: Control
 	var scroll: ScrollContainer
 	var k := 8.0                         # viewport units for one unit of the drawing
@@ -440,7 +441,7 @@ class Map extends Control:
 	func _fit() -> void:
 		var art: Vector2 = near.get_meta("size")
 		var was := middle()
-		k = clampf(size.y / art.y, 0.80 * _u, 1.75 * _u)
+		k = clampf(size.y / art.y, 0.80 * _u, LARGEST * _u)
 		var top := (size.y - art.y * k) * 0.5
 		if art.y * k > size.y:
 			top = clampf(size.y * 0.80 - 40.0 * k, size.y - art.y * k, 0.0)       # the way in the lower part of the picture, the skyline whole

@@ -130,6 +130,8 @@ they help a decision. Original geometric element glyphs. Respects safe areas and
 - **Movement has a place it comes from**: a page unfolds from the row that was pressed (0.20 s in all: shut 0.07, open 0.13, its rows 0.03 after the heading), the
   pause slab out of the pause button, words out of the stamp they explain, the controls in from the edge under the thumb. 0.05 to 0.25 s, never in the way of a finger, which
   cuts it short. With reduced motion only a fade of 0.12 s.
+- **Room is used, not filled**: two columns where a tablet has them (Settings; map above, card beside the steps on the Path), rows of at most 70 letters, a tall
+  window's board as high as the window.
 - **Words keep their size, the box gives way**: larger text makes a card taller or its line wrap; nothing is cut off or shrunk by an ellipsis. Everything to
   read stands at 4.5 to 1 or better, on pictures too.
 

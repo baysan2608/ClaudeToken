@@ -157,3 +157,102 @@ func test_practice_tells_of_the_tile_at_hand_on_a_phone() -> void:
 				said[l.text] = true
 				check(l.text.length() > 12 and not "%" in l.text, "%s: %s" % [sc, l.text])
 			check_eq(said.size(), tiles.size(), "%s, %s: each its own" % [sc, g])
+
+
+## No line of a menu is longer than 70 letters (measured by the letters a text begins with, so a few more in a row of narrow ones), on the widest boards too.
+func test_no_line_is_longer_than_seventy_letters() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		settings.reduced_motion = true
+		var p := SettingsPanel.new()
+		p.settings = settings
+		p.progress = _progress()
+		make_screen(sc).add_child(p)
+		p.set_practice_items(Scenarios.practice_items(p.progress))
+		p.open_panel()
+		for page in [SettingsPanel.Page.MAIN, SettingsPanel.Page.PRACTICE, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.CONTROLS, SettingsPanel.Page.ABOUT]:
+			p._show_page(page)
+			for i in 4:
+				await host.process_frame
+			for l: Label in p._pages[page].find_children("*", "Label", true, false):
+				if not l.is_visible_in_tree() or l.text.length() <= 70:
+					continue
+				var f := l.get_theme_font("font")
+				var some := l.text.left(400).replace("\n", " ")
+				var per := f.get_string_size(some, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x / some.length()
+				var wide := l.size.x - l.get_theme_stylebox("normal").get_margin(SIDE_RIGHT)
+				check(wide / per <= 76.0, "%s, %s: up to %.0f letters in '%s'" % [sc, SettingsPanel.PAGE_TITLES[page], wide / per, l.text.left(40)])
+
+
+## A tablet has the groups of Settings side by side, everything else one below the other.
+func test_settings_in_two_columns_where_there_is_room() -> void:
+	for sc: String in ["phone", "se", "ipad", "ipad11"]:
+		for k: float in GameSettings.TEXT_SIZES:
+			settings.reduced_motion = true
+			settings.text_size = k
+			var p := SettingsPanel.new()
+			p.settings = settings
+			make_screen(sc).add_child(p)
+			p.open_page(SettingsPanel.Page.SETTINGS)
+			for i in 4:
+				await host.process_frame
+			var cols := p._settings_root.get_children()
+			check_eq(cols.size(), 2 if sc == "ipad" or sc == "ipad11" and k < 1.2 else 1, "%s at %.2f" % [sc, k])
+			if cols.size() == 2:
+				check(absf(cols[0].size.x - cols[1].size.x) < 2.0, "%s at %.2f: of one width (%s, %s)" % [sc, k, cols[0].size.x, cols[1].size.x])
+				var deep := cols.map(func(c: Control) -> float: return c.get_combined_minimum_size().y)
+				check(maxf(deep[0], deep[1]) < 2.2 * minf(deep[0], deep[1]), "%s: about as long (%s)" % [sc, deep])
+			check(_cut(p._leaf, p._card.get_global_rect()).is_empty(), "%s at %.2f: %s" % [sc, k, _cut(p._leaf, p._card.get_global_rect())])
+
+
+## Out of a duel the last row asks once; a second press leaves, waiting or another page takes the question back.
+func test_leaving_asks_once() -> void:
+	settings.reduced_motion = true
+	var p := SettingsPanel.new()
+	p.settings = settings
+	host.root.add_child(p)
+	track(p)
+	var left := [0]
+	p.quit_to_lab_requested.connect(func() -> void: left[0] += 1)
+	for d: Dictionary in [{"title": "Mason", "trial": {"active": true, "gold": 10.0, "silver": 20.0, "text": "Hit", "goal": 1, "count": 0, "best_time": 12.0, "unlock": ""}}]:
+		p.set_overview(d)
+		p.open_panel()
+		var says := p._leave_btn.text
+		p._leave_btn.pressed.emit()
+		check(p.is_open() and left[0] == 0 and p._leave_btn.text != says, "asks")
+		p._on_nav(SettingsPanel.Page.CONTROLS)
+		check_eq(p._leave_btn.text, says, "another page: no question any more")
+		p._leave_btn.pressed.emit()
+		p.close_panel()
+		await host.process_frame
+		p.open_panel()
+		check_eq(p._leave_btn.text, says, "nor after the menu was closed")
+		p._leave_btn.pressed.emit()
+		p._leave_btn.pressed.emit()
+		check(left[0] == 1 and not p.is_open(), "the second press leaves")
+	await host.process_frame
+	p.set_overview({"title": "Free Spar"})
+	p.open_panel()
+	p._leave_btn.pressed.emit()
+	check_eq(left[0], 2, "nothing to lose: at once")
+
+
+## The clock and the medal of a trial stand clear of the technique's CANCEL zone, whichever hand and screen.
+func test_a_trials_clock_stands_away_from_cancel() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for lefty in [false, true]:
+			var hud := make_hud(sc, lefty)
+			hud.trial_info = {"active": true, "time": 3.0, "gold": 10.0, "silver": 20.0, "wait": 0.0, "id": "stone_rain", "count": 0, "goal": 1}
+			hud.scenario = Scenarios.get_def("stone_rain")
+			hud._layout()
+			for plate in [true, false]:
+				var r: Rect2 = hud._place_strip(plate)
+				var l := hud.touch.get_layout()
+				var c := l.centers[TouchLayout.Id.CANCEL]
+				var gap := (c.distance_to(c.clamp(r.position, r.end)) - l.radii[TouchLayout.Id.CANCEL]) / hud._u
+				if sc == "se":      # no room for that beside the plate: there its end gives way while the zone is up
+					var left: float = c.x - r.position.x if c.x > r.get_center().x else r.end.x - c.x
+					gap = maxf(gap, 1.6 if left - l.radii[TouchLayout.Id.CANCEL] - 1.6 * hud._u > 11.0 * hud._u else 0.0)
+				check(gap >= (1.6 if sc == "se" else 3.9), "%s, left %s, plate %s: %.1f mm between them" % [sc, lefty, plate, gap])
+				check(not r.intersects(hud._vitals_r), "%s: and off the vitals" % sc)

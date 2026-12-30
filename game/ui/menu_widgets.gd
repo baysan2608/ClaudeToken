@@ -411,13 +411,19 @@ static func label(text: String, font: Font, fs: int, col: Color, wrap: bool = fa
 	return l
 
 
-## No last word alone on its row: a short text takes the narrowest column that needs no row more. Long ones stay as they are.
+const LINE_LETTERS := 70                # the eye finds the next row up to here
+
+
+## No last word alone on its row: a short text takes the narrowest column that needs no row more. A long one ends its rows after LINE_LETTERS.
 static func _even_rows(l: Label) -> void:
 	var f := l.get_theme_font("font")
 	var fs := l.get_theme_font_size("font_size")
 	var gap := 0.0
 	if l.size.x > 1.0 and l.text.length() < 160:
 		gap = floorf(l.size.x - ceilf(Epilogue.balanced(f, l.text, fs, l.size.x)) - 1.0)
+	if l.text.length() > LINE_LETTERS:
+		var some := l.text.left(200).replace("\n", " ")
+		gap = maxf(gap, floorf(l.size.x - f.get_string_size(some, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / some.length() * LINE_LETTERS))
 	var box := StyleBoxEmpty.new()
 	box.content_margin_right = maxf(gap, 0.0)
 	var was := l.get_theme_stylebox("normal")

@@ -175,7 +175,8 @@ Pause opens the menu: **Resume**, **Training Path**, **Practice**, **Settings**,
 are doing: in a duel the score, what to look for in the rival, **Restart round**
 (the score stands) and **Restart match**; in a lesson its steps; in a trial the
 goal, the medal limits and your best; elsewhere the objective. Below that, the
-four moves of an element. The last row reads Leave duel / lesson / trial then.
+four moves of an element. The last row reads Leave duel / lesson / trial then;
+it asks once ("Press to leave", for 3 s), so nobody walks out by mistake.
 When something may hit you at once, the court stands still for 0.8 s after
 **Resume**, under "Ready" and a line that runs out; what you press meanwhile is kept, so a guard
 is up when the fight goes on.

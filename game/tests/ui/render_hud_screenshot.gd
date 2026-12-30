@@ -184,7 +184,7 @@ func _settled() -> void:
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
-	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
+	"trial": "stone_rain", "trialaim": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
 	"answers": "answers@stone", "answershalf": "answers@ice", "answerfly": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
 	"dayrun": "gauntlet@1-1-d20261230", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-s25", "dayend": "gauntlet@4-1-d20261230"}
 
@@ -240,7 +240,7 @@ func _shot(shot: String) -> void:
 		"pages":
 			await _pages_film(sp)
 			return
-		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
+		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialaim", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
 			await _stage(shot)
 		_:
 			_calm()
@@ -418,13 +418,19 @@ func _stage(shot: String) -> void:
 				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)
 				if shot != "knockout":
 					await _until(func() -> bool: return a.duel.phase == "result" and a.duel.t > 2.2)
-		"trial", "trialwon":
+		"trial", "trialaim", "trialwon":
 			a.trial_wait = 0.0
 			a.trial_time = 17.3
 			game._challenge_n = 1
 			game._update_challenge_text()
 			_calm()
 			await _until(func() -> bool: return a.trial_time > 17.6)
+			if shot == "trialaim":                      # the CANCEL zone is up
+				var c := game.hub.touch
+				var l := c.get_layout()
+				c._input(_ev(2, l.centers[Id.TECH], true))
+				c._input(_drag(2, l.centers[Id.TECH] + Vector2(0.6 if l.left_handed else -0.6, -0.5) * l.aim_radius))
+				await _frames(20)
 			if shot == "trialwon":
 				a.trial_done(game)
 				await _until(func() -> bool: return a.trial_end > 1.8)

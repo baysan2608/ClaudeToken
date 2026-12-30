@@ -31,6 +31,7 @@ const GLOW_STEPS := 7              # layers of the light round a gauge
 const COMPACT_MM := 65.0           # a screen lower than this has no room for a heading on the lesson card
 ## Backing of every line of text over the scene: with the outline of UiStyle.text dark enough for 4.5:1 in front of a white sky.
 const STRIP := Color(UiArt.SHADE, 0.66)
+const CANCEL_FREE_MM := 4.0        # between a trial's clock and the technique's CANCEL zone
 const STRIP_SOFT_MM := 4.4         # ... and how far it takes to fade
 ## Behind all gauges the picture itself is a little darker towards its upper edge, from side to side; what has letters gets
 ## an oval halo on top. Both are weak: the bars bring their own dark rim, the letters their outline.
@@ -691,7 +692,22 @@ func _place_strip(plate: bool) -> Rect2:
 	var u := _u
 	var sz := Vector2(25.0, 4.0) * u if match_info.active else Vector2(27.0, 5.4) * u
 	sz.x = minf(sz.x, _rival_r.size.x)
-	return Rect2(Vector2(_rival_r.get_center().x - sz.x * 0.5, _rival_r.end.y + 0.8 * u if plate else _rival_r.position.y), sz)
+	var r := Rect2(Vector2(_rival_r.get_center().x - sz.x * 0.5, _rival_r.end.y + 0.8 * u if plate else _rival_r.position.y), sz)
+	if trial_info.active and _touch_there():
+		# The zone that aborts a technique comes up out there: the clock and the medal stand well away from it from the start, as far as the vitals let them.
+		var l := touch.get_layout()
+		var c := l.centers[TouchLayout.Id.CANCEL]
+		var far := l.radii[TouchLayout.Id.CANCEL] + CANCEL_FREE_MM * u
+		if c.y - far < r.end.y and c.y + far > r.position.y:
+			var lo := _sr.position.x if mirrored() else _vitals_r.end.x + 1.2 * u
+			var hi := _vitals_r.position.x - 1.2 * u if mirrored() else _sr.end.x
+			if c.x > r.get_center().x:
+				hi = minf(hi, c.x - far)
+			else:
+				lo = maxf(lo, c.x + far)
+			r.size.x = clampf(hi - lo, 18.0 * u, r.size.x)
+			r.position.x = clampf(r.position.x, minf(lo, hi - r.size.x), maxf(lo, hi - r.size.x))
+	return r
 
 
 # --- parts ------------------------------------------------------------------------------------------
@@ -913,31 +929,39 @@ func _trial_strip(r: Rect2, a: float) -> void:
 	var u := _u
 	var q := trial_standing(trial_info)
 	var col: Color = MatchArt.MEDAL_COLORS[q.medal]
+	var from := _clear_of_cancel(r.position.x, r)
+	r = Rect2(from, r.position.y, _clear_of_cancel(r.end.x, r) - from, r.size.y)
 	var y := r.position.y + 2.0 * u
 	MatchArt.medal(self, q.medal, Vector2(r.position.x + 2.0 * u, y), 1.9 * u, a)
 	var fs := _fs(3.3)
 	var clock := UiStyle.display_font(true, 0)
 	UiStyle.text(self, clock, Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, Color(UiStyle.INK, a))
 	var cs := _fs(TEXT_MM)
-	var right := _clear_of_cancel(r.end.x - 0.4 * u, r)
+	var right := r.end.x - 0.4 * u
 	var limit := "%s %d" % [String(q.medal).to_upper(), int(q.limit)] if q.limit > 0.0 else "BRONZE"
-	# Where the smallest phone leaves no room for both, the clock stays and the words come back with the finger's lift.
 	var f := UiStyle.display_font(true, 1)
-	var free := right - f.get_string_size(limit, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x - (r.position.x + 5.6 * u + clock.get_string_size("%.1f" % trial_info.time, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	from = r.position.x + 5.6 * u + clock.get_string_size("%.1f" % trial_info.time, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var free := right - f.get_string_size(limit, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x - from
+	if free < 0.0 and q.limit > 0.0:
+		# The medal beside the clock says which one it is.
+		limit = "%d s" % int(q.limit)
+		free = right - f.get_string_size(limit, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x - from
+	# Where the smallest phone leaves no room for that either, the clock stays and the words come back with the finger's lift.
 	var la := a * clampf(1.0 + free / (0.8 * u), 0.0, 1.0)
 	if la > 0.0:
 		UiStyle.text(self, f, Vector2(r.position.x, y + cs * 0.35), limit, cs, Color(col.lightened(0.15), la), HORIZONTAL_ALIGNMENT_RIGHT, right - r.position.x)
-	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, r.size.x - 0.8 * u, 0.7 * u), q.left, 0.0, col, a)
+	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, right - r.position.x - 0.4 * u, 0.7 * u), q.left, 0.0, col, a)
 
 
-## While the technique's CANCEL zone is up and reaches into the strip `r`, the words at its right end move out of its way.
+## While the technique's CANCEL zone is up and reaches into the strip `r`, what is at that end of it moves out of its way: `x`, its right end or its left.
 func _clear_of_cancel(x: float, r: Rect2) -> float:
 	if not _touch_there():
 		return x
 	for q: Array in touch.live_shapes():
 		var c: Vector2 = q[0]
-		if c.is_equal_approx(touch.get_layout().centers[TouchLayout.Id.CANCEL]) and absf(c.y - r.get_center().y) < q[1] + r.size.y * 0.5 and c.x > r.get_center().x:
-			x = lerpf(x, minf(x, c.x - q[1] - 0.8 * _u), smoothstep(0.0, 0.6, touch.cancel_alpha()))
+		if c.is_equal_approx(touch.get_layout().centers[TouchLayout.Id.CANCEL]) and absf(c.y - r.get_center().y) < q[1] + r.size.y * 0.5 and (c.x > r.get_center().x) == (x > r.get_center().x):
+			var away: float = q[1] + 1.6 * _u
+			x = lerpf(x, minf(x, c.x - away) if x > r.get_center().x else maxf(x, c.x + away), smoothstep(0.0, 0.6, touch.cancel_alpha()))
 	return x
 
 
