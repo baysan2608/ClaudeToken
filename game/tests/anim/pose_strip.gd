@@ -6,6 +6,7 @@ extends SceneTree
 ## ROW: clip[@from:to:count] | clip@t1,t2,.. | live:take@from:to:count (anim_lab.gd) | outfits (all of them in their stances)
 ## --outfit=player,mason  one row set per outfit   --yaw=60  figures turned to the camera (0 = facing it, 180 = from behind)
 ## --theme=dusk|storm   --height=1.95 metres in view   --gap=1.15 metres between figures   --eye=1.2 camera height   --at=0.93 look-at height
+## --look=vesper,dawn  the player in these sets of the Look page, in turn
 ## --stage=0 keeps the real court behind the figures (slow)
 
 const ALL := ["player", "mason", "tide", "ember", "vane", "warden", "dummy"]
@@ -13,7 +14,7 @@ const STANCE := {"player": "stance_earth", "mason": "stance_earth", "tide": "sta
 	"warden": "stance_water", "dummy": "idle"}
 
 var _views: Array[FighterView] = []
-var _opt := {"outfit": "player", "yaw": "60", "theme": "dusk", "height": "1.95", "gap": "1.15", "eye": "1.2", "at": "0.93", "stage": "1"}
+var _opt := {"outfit": "player", "yaw": "60", "theme": "dusk", "height": "1.95", "gap": "1.15", "eye": "1.2", "at": "0.93", "stage": "1", "look": ""}
 
 
 func _initialize() -> void:
@@ -110,6 +111,13 @@ func _place(row: String, outfit: String) -> void:
 		root.add_child(fv)
 		fv.setup(i, AnimLabTools.palette(who[i]))
 		fv.set_outfit(AnimLabTools.outfit(who[i]))
+		var worn := String(_opt.look).split(",", false)
+		if who[i] == "player" and not worn.is_empty():
+			var pr := Progression.new()
+			pr.path = "user://pose_strip_progress.cfg"
+			for l: Dictionary in Looks.SETS:
+				if l.id == worn[i % worn.size()]:
+					Looks.dress(fv, l, pr)
 		if fv.rig != null:
 			fv.rig.active = false
 		fv.position = Vector3((i - (who.size() - 1) * 0.5) * float(_opt.gap), 0, 4)

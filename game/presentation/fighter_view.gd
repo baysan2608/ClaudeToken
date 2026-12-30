@@ -428,7 +428,7 @@ func _tint() -> void:
 	if _surfaces.is_empty():
 		return
 	var t := PackedColorArray((_surfaces.keys()[0] as ShaderMaterial).get_shader_parameter("tint")).duplicate()
-	var sunned: Dictionary = SUNNED.get(outfit, {})
+	var sunned: Dictionary = {} if ArenaView.current_light == "storm" else SUNNED.get(outfit, {})          # in the rain the white is what one finds them by
 	for i in SLOTS.size():
 		var c: Color = colors.get(SLOTS[i], t[i])
 		var k: float = sunned.get(SLOTS[i], 1.0)

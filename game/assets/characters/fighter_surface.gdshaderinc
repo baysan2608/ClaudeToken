@@ -242,14 +242,15 @@ void fragment() {
 	float down_to = 1.85 - 0.9 * wet_all;
 	float wet = wet_all * mix(0.25, 1.0, wet_all) + wet_all * smoothstep(-0.018, 0.018, high - down_to + 0.045 * runs + 0.05 * det.w);
 	// what looks up takes the rain first: head, shoulders and upper arms are soaked while the rest is only damp
-	wet = max(wet, smoothstep(0.15, 0.55, wet_all) * mix(0.30, 0.82, smoothstep(1.02, 1.36, high + (0.035 + 0.055 * cloth) * runs + 0.10 * det.w)));
+	float far = smoothstep(4.5, 8.0, -VERTEX.z);          // across the court a rival has to stand out from a dark, wet place: the soaking is for the close picture
+	wet = max(wet, (1.0 - 0.7 * far) * smoothstep(0.15, 0.55, wet_all) * mix(0.30, 0.82, smoothstep(1.02, 1.36, high + (0.035 + 0.055 * cloth) * runs + 0.10 * det.w)));
 	wet = min(wet, 1.0);
 	float over = high - wet_line + 0.014 * runs + 0.02 * det.w;
 	float pool = smoothstep(0.010, -0.010, over) * step(0.01, wet_line);
 	float seam = smoothstep(0.030, 0.004, abs(over + 0.012)) * step(0.01, wet_line) * cloth;
 	wet = max(wet, pool) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
-	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, mix(1.55, 1.20, smoothstep(5.0, 9.0, -VERTEX.z)), pale) * (wet + 0.12 * pool);
+	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, mix(1.55, 0.88, far), pale) * (wet + 0.12 * pool);
 	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (hair * (0.40 + 0.22 * smoothstep(-0.1, 0.9, sin(aside * 95.0 + 2.2 * sin(high * 60.0)))) + 0.10 * skin);       // (wet hair hangs in clumps)
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.42, 0.56, pale), mix(0.42, 0.26, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
