@@ -175,6 +175,39 @@ tools/scripts/godot.sh --headless --import
 Everything is synthesised by those two scripts from fixed seeds. Channel layouts are in the header of each script. The `.import` files are tracked:
 textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 
+## Baked gas
+
+Fire, steam and smoke simulated beforehand (Mantaflow carries the gas along, `bake/gas_sim.py` solves the pressure), looked at from outside and kept as books: sheets of moments in
+`tex/gas_*.png`. Nothing in the game uses them yet. Colour sheets of every book: `docs/research/elements/pictures/gas_*.jpg`.
+
+| book | cells | shows | MB |
+|---|---|---|---|
+| `jet` | 3 views x 12 moments, 256x80 | a thrown flame, seen at 90, 60 and 35 degrees to its way | 0.98 |
+| `ball` | 2 x 32, 128x128 | a rolling ball of fire: a flame seen end-on, coming or going, is a string of them | 1.40 |
+| `wisp` + `wisp_motion` | 2 x 32, 128x128 and 64x64 | steam or soot: a puff, and a line 0.8 m long | 1.75 |
+
+4.1 MB with mip levels, one byte per texel on the phone (ASTC 4x4); the limit is 4.5 (`tests/vfx/run_gas_book_tests.gd`). The baker also knows `spread` (a flame running out over something flat, 0.70 MB),
+`stand` (a standing fire, 4 loops, 1.40 MB) and `thread` (one thread of smoke, a loop, 0.35 MB): simulated and looked at, kept for later, only with `--out`.
+
+* `gas_books.gd` (`GasBooks`): sheet, seconds, size in metres (`frame`; the gas comes from 0, 0), `moment(book, t)` for the shader, `glow(book, t)` for the lamp, `view(sine)` picks the view of a jet,
+  `dress(material, book)` sets what a shader needs. The numbers between `# baked >>>` and `# <<< baked` are written by the bake.
+* `shaders/vfx_book.gdshaderinc`: `book_glide` (fire), `book_glide_steam`, `book_flame` (heat to premultiplied colour through `vfx_blackbody`; gas that no longer burns turns to soot before it could turn red, thin gas shines without hiding), `book_lit` (steam: the light from the right, from above, from the left, in the card's own axes).
+  Three reads per pixel: the way the gas goes, this moment pushed forward along it, the next one pulled back. Heat and light are weighted by cover, so an empty place cools nothing.
+* `shaders/gas_fire.gdshader`, `gas_steam.gdshader`: one card each, the plainest use of the books. A jet's card holds the true axis in depth and stretches between two views; below a sine of about 0.55 between its way and the line of sight it becomes a sliver, there use balls (the stage shows how: six, growing from 0.45 to 0.95 of their size along the way, each 0.02 s later).
+* Every cell is empty at its border and the read is held inside the cell, with the footprint of the card: no bleeding at a distance.
+* Stage: `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/gas_book_stills.gd -- --out=/abs/dir --books=jet,ball --court=dusk,storm,night --from=side,back,front --far=3,6,10 --grid=4`
+  (`--glide=8`: small steps between moments).
+
+Bake again (the same machine gives the same bits; every picture prints its hash):
+
+```
+/path/to/python-with-bpy game/presentation/vfx/bake/bake_gas.py [book ...] [--jobs=3]          # tex/gas_*.png and the numbers; all three: 20 min with --jobs=3
+/path/to/python-with-bpy game/presentation/vfx/bake/bake_gas.py [book ...] --out=/abs/dir --draft   # coarse, to try a change, then --out=/abs/dir --sheet=/abs/dir2 to look at it
+tools/scripts/godot.sh --headless --import
+```
+
+What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per gas), how it is looked at and packed in `bake/gas_draw.py`.
+
 ## Rules for new effects
 
 1. Spawn particles through `pool.fields`; add a new node only for shapes a field cannot draw.

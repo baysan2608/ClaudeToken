@@ -21,12 +21,12 @@ def burn(g, k, dt):
     return w * k.swell
 
 
-def rim(g, dt, far, n, r0, r1, rate=16.0):
+def rim(g, dt, far, n, r0, r1, rate=16.0, hold=.4):
     """Gas dies sooner the farther out it is, here earlier and there later, so that a cloud ends by itself before its cell does.
     far = distance from the middle, n = noise, r0 = where that begins, r1 = where it is at its strongest."""
     q = np.clip((far * (1 + .16 * n) - r0) / (r1 - r0), 0, 1); q = 1 - np.minimum(dt * rate * q * q, .5)
     for a in g._g: getattr(g, a)[:] *= q
-    g.v *= (1 - np.minimum((1 - q) * .4, .3))[..., None]
+    g.v *= (1 - np.minimum((1 - q) * hold, .3))[..., None]
 
 
 def tell(g, say):
@@ -64,6 +64,7 @@ def jet(over=None, say=False):
         body = np.exp(-rr2 / (.13 + k.cone * x) ** 2) * np.clip((head - g.x) / .7, 0, 1)
         lead = 1 - np.exp(-k.guide * body * dt * (1 if t < k.on else .4))
         v[..., 0] += lead * (k.v0 * fade * np.exp(-x / k.slow) * body * u * (1 + .35 * along(n4, t * 12 / h)) - v[..., 0])
+        rim(g, dt, np.sqrt((np.maximum(g.x - 3.7, 0) / 1.3) ** 2 + (np.maximum(np.sqrt(g.y ** 2 + (g.z - .10) ** 2) - .45, 0) / .55) ** 2), n4, .05, .95)
         g.advance(dt, burn(g, k, dt))
         if g.t >= k.times[len(out)] - dt * .5: out.append(g.moment(sp[len(out)])); tell(g, say)
     return out, h, at
@@ -80,9 +81,9 @@ def ball(over=None, say=False):
     times = [k.first + (k.last - k.first) * (i / (k.moments - 1)) ** k.bend for i in range(k.moments)]; sp = spans(times)
     n1, n2 = g.noise(.12), g.noise(.22); W = g.curl_noise(.14) + .8 * g.curl_noise(.34); W2 = g.curl_noise(.12)
     rr = np.sqrt(g.x ** 2 + g.y ** 2 + g.z ** 2); out = []
-    core = np.clip((k.r * (1 + .38 * n2) - rr) / h + .5, 0, 1); away = np.stack(np.broadcast_arrays(g.x, g.y, g.z), -1) / np.maximum(rr, h)[..., None]
+    n3 = g.noise(.07); core = np.clip((k.r * (1 + .32 * n2 + .20 * n1 + .10 * n3) - rr) / h * .6 + .5, 0, 1); away = np.stack(np.broadcast_arrays(g.x, g.y, g.z), -1) / np.maximum(rr, h)[..., None]
     g.pace(k.dt); g.T[:] = core * np.clip(.8 + .25 * n1, .3, 1); g.Y[:] = core * k.rich * np.clip(.9 + .3 * n1, .3, 1.3)
-    g.v[:] = core[..., None] * (away * k.v + W * 2.5) * k.dt / h
+    g.v[:] = core[..., None] * (away * k.v * (1 + .5 * n1)[..., None] + W * 2.0 + W2 * 3.0) * k.dt / h
     while len(out) < k.moments:
         t = g.t; dt = k.dt; u = dt / h
         if t < k.on:                                              # it is still being fed from the middle, in gulps
@@ -90,8 +91,8 @@ def ball(over=None, say=False):
             np.maximum(g.Y, f * k.rich, out=g.Y); np.maximum(g.T, f * np.clip(.8 + .25 * np.roll(n1, int(t * 300), 1), .3, 1), out=g.T)
             g.v += (f * .35)[..., None] * ((away * k.v + W * 2) * u - g.v)
         hot = np.clip(g.T + g.Y, 0, 1)
-        g.v += (k.gust * 14 * dt * u * hot * np.exp(-t * 2.2))[..., None] * (np.roll(W, int(t * 120), 0) + np.roll(W2, -int(t * 170), 1))
-        rim(g, dt, np.sqrt(g.x ** 2 + g.y ** 2 + (g.z - .12) ** 2), n2, .52, 1.02)
+        g.v += (k.gust * 14 * dt * u * hot * np.exp(-t * 2.2))[..., None] * (np.roll(W, int(t * 120), 0) + 1.5 * np.roll(W2, -int(t * 170), 1))
+        rim(g, dt, np.sqrt(g.x ** 2 + g.y ** 2 + (g.z - .12) ** 2), n2, .44, .94)
         g.advance(dt, burn(g, k, dt))
         if g.t >= times[len(out)] - dt * .5: out.append(g.moment(sp[len(out)])); (len(out) % 4 == 1) and tell(g, say)
     return out, h, at
@@ -154,28 +155,28 @@ def stand(over=None, say=False):
 
 
 # ---------------------------------------------------------------- steam or smoke let off at the floor; long = the line it comes from
-STEAM = dict(w=2.4, tall=2.1, n=122, dt=0.0065, seed=4, r=.26, high=.30, long=.0, on=.20, v=4.5, buoy=6.5, gust=4.2, fade=.50, cool=1.1, first=.06, last=2.2, moments=32, bend=1.3)
+STEAM = dict(w=2.4, tall=2.1, n=122, dt=0.0065, seed=4, r=.26, high=.30, long=.0, on=.20, v=4.5, buoy=6.5, gust=4.2, fade=.40, cool=1.1, first=.06, last=2.2, moments=32, bend=1.3)
 
 
 def steam(over=None, say=False):
     k = K(STEAM, over); h = k.w / k.n; nz = int(k.tall / h) // 2 * 2; at = (-k.w * .5, -k.w * .5, -h)
     g = Gas((k.n, k.n, nz), h, at, k.seed, walls=('z-',), scalars=('T', 'S'))
     times = [k.first + (k.last - k.first) * (i / (k.moments - 1)) ** k.bend for i in range(k.moments)]; sp = spans(times)
-    n1, n2, n4 = g.noise(.11), g.noise(.16), g.noise(.26); W = g.curl_noise(.15) + .9 * g.curl_noise(.42); W2 = g.curl_noise(.10); out = []; g.pace(k.dt)
+    n1, n2, n4 = g.noise(.11), g.noise(.16), g.noise(.17); n3 = 1.7 * g.noise(.20); W = g.curl_noise(.15) + .9 * g.curl_noise(.42); W2 = g.curl_noise(.10); out = []; g.pace(k.dt)
     far = np.sqrt(g.x ** 2 + np.maximum(np.abs(g.y) - k.long, 0) ** 2); deep = int(k.high * 1.8 / h)
     while len(out) < k.moments:
         t = g.t; dt = k.dt; u = dt / h
         if t < k.on:                                              # a ragged body of steam leaves the floor, denser here, thinner there
             s = lambda n: np.roll(n, int(t * 5 / h), 0)[:deep]
-            m = np.clip((1 + .5 * s(n4) - np.sqrt((far[:deep] / k.r) ** 2 + (g.z[:deep] / k.high) ** 2)) * 3, 0, 1) * min(1, 2 - 2 * t / k.on)
-            g.S[:deep] = np.maximum(g.S[:deep], m * np.clip(.55 + .6 * s(n1), 0, 1.5)); g.T[:deep] = np.maximum(g.T[:deep], m * np.clip(.8 + .4 * s(n2), 0, 1.5))
+            m = np.clip((1 + .5 * s(n4) - np.sqrt((far[:deep] / k.r) ** 2 + (g.z[:deep] / k.high) ** 2)) * 1.8, 0, 1) * min(1, 2 - 2 * t / k.on)
+            g.S[:deep] = np.maximum(g.S[:deep], m * np.clip(.18 + .62 * s(n1), 0, 1.3)); g.T[:deep] = np.maximum(g.T[:deep], m * np.clip(.8 + .4 * s(n2), 0, 1.5))
             p = np.stack([k.v * .16 * W[:deep, ..., 0], k.v * .16 * W[:deep, ..., 1], k.v * (1 + .6 * s(n2)) * (.35 + .65 * np.clip(g.z[:deep] / k.high, 0, 1)) * np.exp(-(far[:deep] / k.r) ** 2)], -1) * u
             g.v[:deep] += (m * min(1, dt * 40))[..., None] * (p - g.v[:deep])
         d = np.clip(g.S * 3, 0, 1); q = (k.gust * 3.2 * dt * u * d * np.exp(-t * .5))[..., None]
         g.v += q * (np.roll(W, int(t * 30), 0) + .7 * np.roll(W2, -int(t * 45), 1))
-        g.S *= 1 - dt * k.fade; g.S -= np.minimum(g.S, dt * .035); g.T *= 1 - dt * k.cool          # thin wisps dry up first
+        g.S *= 1 - dt * k.fade; g.S -= np.minimum(g.S, dt * .022); g.T *= 1 - dt * k.cool          # thin wisps dry up first
         g.v[..., 2] += k.buoy * g.T * dt * u
-        rim(g, dt, np.sqrt(np.maximum(np.sqrt(g.x ** 2 + g.y ** 2) - .1, 0) ** 2 + (np.maximum(g.z - .95, 0) * 1.1) ** 2), n4, .50, .96, 8.0)
+        rim(g, dt, np.sqrt(g.x ** 2 + g.y ** 2 + .62 * (g.z - .45) ** 2), np.roll(n3, int(t * 25), 0), .46, 1.12, 6.0, .1)
         g.advance(dt)
         if g.t >= times[len(out)] - dt * .5: out.append(g.moment(sp[len(out)])); (len(out) % 4 == 1) and tell(g, say)
     return out, h, at

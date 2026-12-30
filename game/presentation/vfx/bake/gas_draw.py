@@ -145,12 +145,18 @@ def fill(im, w):
     return acc
 
 
-def fence(a, dense, wide=.16, free=2, floor=False):
+def fence(a, dense, wide=.16, free=2, floor=False, soft=False):
     """Cover near the border of a cell: gas that comes close to it frays from its thin places inward and is gone `free` pixels before it, so a cell has no
-    straight edge and never shows in its neighbour. dense 0..1 = what holds out longest; floor = the gas may stand on the lower side."""
+    straight edge and never shows in its neighbour. dense 0..1 = what holds out longest; floor = the gas may stand on the lower side;
+    soft = steam: it thins out instead, along a line that winds, for a thin even cloud would show where a straight one begins."""
     H, W = a.shape; m = max(W, H) if max(W, H) < 2 * min(W, H) else min(W, H)
     x = np.minimum(np.arange(W) + .5, W - np.arange(W) - .5); y = np.minimum(np.arange(H) + .5, H - np.arange(H) - .5)
     if floor: y[H // 2:] = np.maximum(y[H // 2:] * 5, 0)
+    if soft:
+        if floor: y[H // 2:] *= .5          # it stands on the floor without a line
+        n = gaussian_filter(np.random.default_rng(7).standard_normal((H, W)), m * .075, mode='wrap'); n = n / n.std() * m * .055; wide = .30
+        q = lambda d: 1 - np.clip((np.minimum(d + n, d * 1.6) - free) / (wide * m), 0, 1)
+        e = np.clip(np.sqrt(q(np.tile(x[None, :], (H, 1))) ** 2 + q(np.tile(y[:, None], (1, W))) ** 2), 0, 1); return (a * (1 - e * e * (3 - 2 * e)) ** 1.5).astype(np.float32)
     q = lambda d: 1 - np.clip((d - free) / (wide * m), 0, 1)
     e = np.clip(np.sqrt(q(x)[None, :] ** 2 + q(y)[:, None] ** 2), 0, 1); e = e * e * (3 - 2 * e)               # 0 inside, 1 at the border, round corners
     return np.clip(a - e * (1.35 - .35 * a * dense), 0, 1).astype(np.float32) * (1 - e ** 3)
