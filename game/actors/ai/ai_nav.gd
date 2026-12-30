@@ -133,6 +133,16 @@ static func near_pool(a: ArenaMap, x: float, z: float, pad: float) -> bool:
 		return false
 	if a.dry.is_empty():
 		return true
+	var near := false
+	for r in a.dry:
+		if r.position.x <= x + pad and r.end.x >= x - pad and r.position.y <= z + pad and r.end.y >= z - pad:
+			near = true
+			break
+	if not near:                     # no dry place within reach: only the rim counts
+		var in_x := x > a.pool_min.x and x < a.pool_max.x
+		var in_z := z > a.pool_min.y and z < a.pool_max.y
+		return in_z and (in_x or x + pad > a.pool_min.x and x + pad < a.pool_max.x or x - pad > a.pool_min.x and x - pad < a.pool_max.x) \
+			or in_x and (z + pad > a.pool_min.y and z + pad < a.pool_max.y or z - pad > a.pool_min.y and z - pad < a.pool_max.y)
 	return a.in_pool(x, z) or a.in_pool(x + pad, z) or a.in_pool(x - pad, z) or a.in_pool(x, z + pad) or a.in_pool(x, z - pad)
 
 
