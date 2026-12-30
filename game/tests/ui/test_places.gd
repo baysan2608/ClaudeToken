@@ -22,12 +22,12 @@ func test_there_is_a_picture_of_every_court_in_every_light() -> void:
 	check(memory < 3000000, "and in memory (%d bytes)" % memory)
 
 
-func test_rivals_and_chapters_know_their_place() -> void:
+func test_rivals_know_their_place() -> void:
 	check_eq(PlaceArt.home("ember")[0], "kiln", "Ember is at home at the kilns")
 	for d: Dictionary in TrainingPath.DUELS:
 		var home := PlaceArt.home(d.rival)
 		check(ResourceLoader.exists(PlaceArt.path(home[0], home[1])), "%s: a picture of %s" % [d.rival, home])
-	check_eq(PlaceArt.of_chapter([{"kind": "lesson"}, {"kind": "duel", "rival": "tide"}])[0], "cistern", "a chapter is where its duel is")
+	check_eq(PlaceArt.home("tide")[0], "cistern", "Tide at the cistern")
 
 
 ## Words over a picture need its shade: white of a wall under them would still leave 4.5 to 1.
@@ -65,6 +65,46 @@ func test_the_lights_on_a_court_are_as_large_as_a_finger() -> void:
 		(lights.get_node("storm") as Button).pressed.emit()
 		check_eq(settings.light, "storm", "%s: chosen" % sc)
 		check_eq(card.picture.light, "storm", "%s: and seen" % sc)
+		p.close_panel()
+
+
+## Three courts to walk through alone: what was found, as large as a finger, in the light that free play has for that court.
+func test_the_quiet_hour_is_on_the_practice_page() -> void:
+	for sc: String in SCREENS:
+		var vp := make_screen(sc)
+		settings.reduced_motion = true
+		settings.court = "lab"
+		settings.light = "storm"
+		var pr := Progression.scratch()
+		for el: String in Finds.LIST.kiln:
+			pr.finds[Finds.key("kiln", el)] = true
+		pr.finds[Finds.key("lab", (Finds.LIST.lab as Dictionary).keys()[0])] = true
+		var p := SettingsPanel.new()
+		p.settings = settings
+		p.progress = pr
+		vp.add_child(p)
+		p.set_practice_items(Scenarios.practice_items(pr))
+		p.open_page(SettingsPanel.Page.PRACTICE)
+		for i in 6:
+			await host.process_frame
+		var row := p._practice_box.find_child("Quiet", true, false) as Control
+		check(row != null and row.get_child_count() == 3, "%s: three courts" % sc)
+		if row == null:
+			continue
+		var asked: Array[String] = []
+		p.practice_selected.connect(func(id: String) -> void: asked.append(id))
+		for id: String in QuietHour.IDS:
+			var card := row.get_node(id) as Button
+			check(minf(card.size.x, card.size.y) >= 7.0 * minf(p._u, UiScale.px_per_mm(vp)), "%s: %s as large as a finger (%s)" % [sc, id, card.size])
+			var words := " ".join(card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+			check(words.contains("1 of 4") == (id == "quiet_lab") and words.contains("0 of 4") == (id == "quiet_cistern") and not (id == "quiet_kiln" and words.contains(" of ")), "%s: %s says what was found (%s)" % [sc, id, words])
+			card.pressed.emit()
+			if not p.is_open():
+				p.open_page(SettingsPanel.Page.PRACTICE)
+				await host.process_frame
+				row = p._practice_box.find_child("Quiet", true, false) as Control
+		check_eq(asked, ["quiet_lab@storm", "quiet_cistern", "quiet_kiln"] as Array[String], "%s: a tap goes there" % sc)
+		check(asked.all(func(id: String) -> bool: return QuietHour.is_id(id)), "%s: ids the game knows" % sc)
 		p.close_panel()
 
 

@@ -25,7 +25,7 @@ const SETS: Array[Dictionary] = [
 	{"id": "saffron", "name": "Saffron", "from": "duel_vane", "cloth_main": Color(0.80, 0.54, 0.23), "wraps": Color(0.23, 0.19, 0.20)},
 	{"id": "chalk", "name": "Chalk", "from": "duel_warden", "cloth_main": Color(0.80, 0.76, 0.67), "wraps": Color(0.28, 0.33, 0.50)},
 	# Bronze that has stood in the rain for years: the colours of the courts' own fittings.
-	{"id": "verdigris", "name": "Verdigris", "from": EXPERT, "cloth_main": Color(0.40, 0.70, 0.55), "wraps": Color(0.43, 0.35, 0.22)},
+	{"id": "verdigris", "name": "Verdigris", "from": EXPERT, "cloth_main": Color(0.26, 0.64, 0.60), "wraps": Color(0.43, 0.35, 0.22)},
 	# A whole Gauntlet: deep wine, with gold wraps from the start.
 	{"id": "laurel", "name": "Laurel", "from": Gauntlet.ID, "cloth_main": Color(0.23, 0.05, 0.07), "wraps": Color(0.86, 0.66, 0.26)},
 	{"id": "quarry", "name": "Quarry", "from": MARKS + "mason", "cut": ["short", "bound"], "cloth_main": Color(0.44, 0.36, 0.24), "wraps": Color(0.92, 0.92, 0.90)},
@@ -33,7 +33,7 @@ const SETS: Array[Dictionary] = [
 	{"id": "barley", "name": "Olive", "from": MARKS + "ember", "cut": ["bound"], "cloth_main": Color(0.56, 0.52, 0.06), "wraps": Color(0.45, 0.33, 0.20)},
 	{"id": "dawn", "name": "Dawn", "from": MARKS + "vane", "cut": ["shoulders", "legs"], "cloth_main": Color(1.0, 0.86, 0.56), "wraps": Color(0.34, 0.34, 0.39)},
 	{"id": "nightfall", "name": "Nightfall", "from": MARKS + "warden", "cut": ["shoulders", "bound"], "cloth_main": Color(0.124, 0.02, 0.235), "wraps": Color(0.60, 0.62, 0.72)},
-	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.62, 0.78, 0.42), "wraps": Color(0.86, 0.80, 0.66)},
+	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.50, 0.64, 0.44), "wraps": Color(0.86, 0.80, 0.66)},
 	# The banners on the walls of the Quarter Court; the tiles under the water of the Cistern; the copper red of the kilns; the hour itself.
 	{"id": "banner", "name": "Banner", "from": FINDS + "lab", "cloth_main": Color(0.205, 0.295, 0.735), "wraps": Color(0.88, 0.80, 0.64)},
 	{"id": "tile", "name": "Tile", "from": FINDS + "cistern", "cloth_main": Color(0.327, 0.662, 0.945), "wraps": Color(0.90, 0.88, 0.80)},
@@ -198,7 +198,7 @@ static func gift(progress: Progression) -> Dictionary:
 	return {"id": id, "name": s.name, "title": "Gilded wraps" if gilded(s, progress) else "New to wear", "colors": [pal.cloth_main, pal.wraps], "worn": worn(progress).id == id}
 
 
-## "Shoulder cloth, short sash": what a cut changes. Two colours: trousers and shoes are not of the jacket's.
+## "Shoulder cloth, short sash": what a cut changes. Two colours: shoes and the cloth at the side are not of the jacket's.
 static func worn_how(s: Dictionary) -> String:
 	var words := (s.get("cut", []) as Array).map(func(c: String) -> String: return {"short": "short sash", "bound": "arm wraps like the sash", "shoulders": "shoulder cloth", "legs": "two colours", "mantle": "a mantle"}[c])
 	var line := ", ".join(words)

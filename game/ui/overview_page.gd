@@ -10,12 +10,14 @@ signal answers_picked(id: String)     # or whatever else begins from here by its
 
 var state := {}
 var _u := 8.0
+var _narrow := false
 
 
-## `d`: {title, objective, challenge, element, match, lesson, trial, skip_to, device} (Game._update_overview).
-func _init(d: Dictionary, u: float) -> void:
+## `d`: {title, objective, challenge, element, match, lesson, trial, skip_to, device} (Game._update_overview). `narrow`: the page of the smallest phones.
+func _init(d: Dictionary, u: float, narrow: bool = false) -> void:
 	state = d
 	_u = u
+	_narrow = narrow
 	add_theme_constant_override("separation", int(1.5 * u))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,8 +67,36 @@ func _row(mark: Control, text: String, col: Color = UiStyle.INK) -> HBoxContaine
 	return h
 
 
+## How far a goal of several is: beside the words, or under them where a page is too narrow for both.
+func _goal(row: HBoxContainer, words: Control, count: int, goal: int) -> void:
+	if goal < 2:
+		return
+	var pips := MenuWidgets.Pips.new(count, goal, 3.0 * _u)
+	if not _narrow:
+		row.add_child(pips)
+		return
+	pips.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if not words is VBoxContainer:
+		var v := MenuWidgets.vbox(0.4 * _u)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.replace_by(v)
+		v.add_child(words)
+		words = v
+	words.add_child(pips)
+
+
+## Side by side, or one under the other when they do not fit.
+func _flow(sep: float) -> HFlowContainer:
+	var h := HFlowContainer.new()
+	h.add_theme_constant_override("h_separation", int(sep))
+	h.add_theme_constant_override("v_separation", int(sep))
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return h
+
+
 func _buttons(list: Array) -> void:
-	var h := MenuWidgets.hbox(1.0 * _u)
+	var h := _flow(1.0 * _u)
 	for q: Array in list:
 		var b := MenuWidgets.button(q[0], UiStyle.Glyph.PLAY if q[1] == "skip_pressed" else UiStyle.Glyph.RESET, _u, &"SegmentButton")
 		b.name = String(q[1]).to_pascal_case()
@@ -86,7 +116,9 @@ func _match(m: Dictionary) -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	var over: bool = m.phase == "result"
-	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else ("Run of the day, fight" if int(m.gauntlet.day) > 0 else "Fight") + " %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
+	var what := MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else ("Run of the day, fight" if int(m.gauntlet.day) > 0 else "Fight") + " %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1)
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(what)
 	v.add_child(Score.new(m, u))
 	v.add_child(MenuWidgets.body(m.rival_tell, u))
 	add_child(h)
@@ -129,8 +161,8 @@ func _lesson(l: Dictionary) -> void:
 		if s.current:
 			v.add_child(MenuWidgets.body(UiText.lesson_hint(l.id, i, s.hint, state.get("device", "touch")), u))
 		h.add_child(v)
-		if s.current and int(s.goal) > 1:
-			h.add_child(MenuWidgets.Pips.new(l.count, s.goal, 3.0 * u))
+		if s.current:
+			_goal(h, v, l.count, s.goal)
 		add_child(h)
 	_buttons([["Start over", "restart_pressed"]])
 
@@ -161,14 +193,14 @@ func _answers(l: Dictionary) -> void:
 func _trial(t: Dictionary) -> void:
 	var u := _u
 	var h := _row(MenuWidgets.Mark.new(UiStyle.Glyph.FLAG, UiStyle.BRONZE_HI, 4.6 * u), String(state.get("objective", t.text)))
-	if int(t.goal) > 1:
-		h.add_child(MenuWidgets.Pips.new(t.count, t.goal, 3.0 * u))
-	var r := MenuWidgets.hbox(1.0 * u)
+	_goal(h, h.get_child(1), t.count, t.goal)
+	var r := _flow(1.0 * u)
 	for q: Array in [["gold", UiText.seconds(t.gold)], ["silver", UiText.seconds(t.silver)], ["bronze", "Any time"]]:
-		r.add_child(MatchArt.Medal.new(q[0], 5.4 * u))
+		var one := MenuWidgets.hbox(1.0 * u)
+		one.add_child(MatchArt.Medal.new(q[0], 5.4 * u))
 		var words := MenuWidgets.label(q[1], UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_BODY, u), UiStyle.INK)
-		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(words)
+		one.add_child(words)
+		r.add_child(one)
 	add_child(r)
 	if float(t.best_time) > 0.0:
 		_row(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.25), 4.0 * u), "Your best: %.1f s" % t.best_time)

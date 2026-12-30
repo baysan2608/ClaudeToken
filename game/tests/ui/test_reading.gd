@@ -25,6 +25,8 @@ func _progress() -> Progression:
 func _cut(n: Control, room: Rect2) -> Array[String]:
 	var bad: Array[String] = []
 	for c: Control in n.find_children("*", "Control", true, false):
+		if c.is_visible_in_tree() and (c is Label and ((c as Label).clip_text or (c as Label).text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING)) and c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x > c.size.x + 1.0:
+			bad.append("'%s' ends in dots" % String(c.get("text")).left(40))
 		if not c.is_visible_in_tree() or not (c is Label or c is Button) or String(c.get("text")) == "":
 			continue
 		var r := c.get_global_rect()
@@ -67,6 +69,93 @@ func test_no_word_is_cut_at_any_text_size() -> void:
 			p.close_panel()
 			vp.remove_child(p)
 			p.free()
+
+
+## The first page of the pause menu in a trial, a lesson, a duel, a drill, the room of answers and the Gauntlet, with what the real game tells it: nothing
+## on it, words or not, passes the edge of what is seen.
+func test_no_pause_page_runs_out_of_its_board() -> void:
+	var seen := {}
+	var g := (load("res://main.tscn") as PackedScene).instantiate() as Game
+	host.root.add_child(g)
+	track(g)
+	g.progress = _progress()
+	var far := ""                 # the longest way on
+	for it in Scenarios.path_items(g.progress):
+		if UiText.item_name(it.id).length() > UiText.item_name(far).length() or far == "":
+			far = it.id
+	for id: String in TrainingPath.TRIALS.keys() + ["les_earth", "les_melt", "duel_mason", "duel_warden_2", "molten_exchange", "answers@stone", Gauntlet.ID, Gauntlet.day_id(Gauntlet.today())]:
+		g.load_scenario(id)
+		for i in 3:
+			g._physics_process(Sim.DT)
+			g._process(Sim.DT)
+		g._update_overview()
+		seen[id] = g.hub.settings_panel._overview.duplicate(true)
+		if TrainingPath.TRIALS.has(id):
+			check(seen[id].trial.active, "%s: a trial" % id)
+			seen[id].skip_to = far
+	seen["duel later"] = seen["duel_mason"].duplicate(true)
+	seen["duel later"].match.round = 2            # round and match can both be started over
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for k: float in GameSettings.TEXT_SIZES:
+			var vp := make_screen(sc)
+			settings.reduced_motion = true
+			settings.text_size = k
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _progress()
+			vp.add_child(p)
+			p.set_practice_items(Scenarios.practice_items(p.progress))
+			p.open_panel()
+			for id: String in seen:
+				p.set_overview(seen[id])
+				for i in 4:
+					await host.process_frame
+				var page := p._pages[SettingsPanel.Page.MAIN] as ScrollContainer
+				var room := page.get_global_rect().intersection(p._content.get_global_rect())       # a page that is too wide makes its scroll wider than the board
+				var bad := _cut(page, room)
+				var off := page.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c.is_visible_in_tree() and not c is ScrollBar and not c.get_parent() is ScrollBar and c.get_global_rect().end.x > room.end.x + 1.0)
+				check(bad.is_empty() and off.is_empty(), "%s at %d %%, %s: %s%s" % [sc, roundi(k * 100), id, "; ".join(bad.slice(0, 4)), off.slice(0, 3)])
+				check(_cut(p._rail, p._card.get_global_rect()).is_empty(), "%s at %d %%, %s: the rail" % [sc, roundi(k * 100), id])
+			p.close_panel()
+			vp.remove_child(p)
+			p.free()
+
+
+## The board ends where its page ends (or the rail): no half of it stands empty on a tablet or in a tall window, and its upper edge is where it was. Also
+## with movement on, when the lower edge travels.
+func test_the_board_ends_with_its_page() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in ["ipad", "ipad11", "tall", "half", "third"]:
+		for moving in [false, true]:
+			settings.reduced_motion = not moving
+			MenuWidgets.still = not moving
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _progress()
+			make_screen(sc).add_child(p)
+			p.set_practice_items(Scenarios.practice_items(p.progress))
+			p.open_panel()
+			var top := INF
+			for page: int in [SettingsPanel.Page.PRACTICE, SettingsPanel.Page.MAIN, SettingsPanel.Page.CONTROLS, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.ABOUT]:
+				p._turn_to(page)
+				await host.create_timer(0.7 if moving else 0.1).timeout
+				var card := p._card.get_global_rect()
+				var tag := "%s, %s%s" % [sc, SettingsPanel.PAGE_TITLES[page], ", moving" if moving else ""]
+				top = card.position.y if top == INF else top
+				check_near(card.position.y, top, 0.6, "%s: the upper edge stays" % tag)
+				check(UiScale.safe_rect(p.get_viewport()).grow(1.0).encloses(card), "%s: on the screen" % tag)
+				if page == SettingsPanel.Page.PATH:
+					continue
+				var scroll := p._pages[page] as ScrollContainer
+				if scroll == null:
+					scroll = p._pages[page].find_children("*", "ScrollContainer", true, false)[0]
+				var end := (scroll.get_child(0) as Control).get_global_rect().end.y
+				var rail := p._rail.get_combined_minimum_size().y + p._rail.global_position.y
+				check(card.end.y - maxf((scroll.get_child(0) as Control).global_position.y + (scroll.get_child(0) as Control).get_combined_minimum_size().y, rail) < 5.0 * p._u, "%s: %.0f mm empty at its foot" % [tag, (card.end.y - end) / p._u])
+				check(card.size.y > p._most - 1.0 or scroll.get_v_scroll_bar().max_value <= scroll.get_v_scroll_bar().page + 1.0, "%s: nothing to scroll while the screen has room" % tag)
+			p.close_panel()
+	MenuWidgets.still = true
 
 
 ## The names on the pictures of the courts: against the brightest patch that can lie behind their letters (a sixteenth of the picture wide).
@@ -184,6 +273,63 @@ func test_no_line_is_longer_than_seventy_letters() -> void:
 				check(wide / per <= 76.0, "%s, %s: up to %.0f letters in '%s'" % [sc, SettingsPanel.PAGE_TITLES[page], wide / per, l.text.left(40)])
 
 
+## The card after a duel, a trial and a run at every text size, with a gift on it and what comes next: on the screen, every sentence whole, and the way on still
+## named where the medal has said the rest. What the two say after a duel has its place too.
+func test_results_say_it_whole() -> void:
+	SCREENS.merge(SHAPES)
+	FightSpeed.reset()
+	Looks.fresh_news = ""
+	var off := {"active": false}
+	for sc: String in SCREENS:
+		for k: float in GameSettings.TEXT_SIZES:
+			settings.reduced_motion = true
+			settings.text_size = k
+			var hud := make_hud(sc)
+			var safe := UiScale.safe_rect(hud.get_viewport())
+			for q: Array in [["gold", 108.0, true], ["gold", 91.0, false], ["silver", 81.0, true], ["silver", 81.0, false], ["bronze", 52.0, false], ["", 0.0, false], ["trial gold", 0.0, false], ["trial silver", 0.0, false]]:
+				var m: Dictionary = load("res://tests/ui/test_match_ui.gd").new()._match("result", q[0] != "", "mason")
+				var t := off
+				m.medal = q[0]
+				m.score = q[1]
+				m.next_id = "les_water" if q[0] != "" else m.item_id
+				m["say"] = [{"who": "Warden", "them": true, "text": "Hm. Good footing. Who taught you?"}, {"who": "You", "them": false, "text": "The floor did."}]
+				if q[0] == "":
+					m["defeat"] = {"line": "Most of it: ice lances (5 hits)"}
+				if q[2]:
+					m["wear"] = {"id": "mason", "title": "Gilded wraps", "name": "Plum", "colors": [Color.RED, Color.GOLD], "worn": false}
+				if String(q[0]).begins_with("trial"):
+					m = off
+					t = {"active": true, "done": true, "id": "cold_hands", "title": "Cold hands", "unlock": "heat_draw", "first": true, "time": 14.0, "result_time": 3.0, "wait": 0.0, "count": 3, "goal": 3, "text": "", "gold": 12.0, "silver": 22.0,
+						"medal": String(q[0]).get_slice(" ", 1), "best_time": 0.0, "new_best": false, "next_id": "les_melt"}
+				hud.show_activity(off, off, off, 0.0)
+				for i in 14:
+					hud.show_activity(m, t, off, 0.0)
+					await host.process_frame
+				var tag := "%s at %d %%, %s%s" % [sc, roundi(k * 100), q[0] if q[0] != "" else "lost", " with a gift" if q[2] else ""]
+				var card := hud.match_hud._card
+				if card == null:
+					check(false, "%s: a card" % tag)
+					continue
+				var r := card.get_global_rect()
+				check(safe.grow(0.5).encloses(r), "%s: the card on the screen (%s)" % [tag, r])
+				check(_cut(card, r).is_empty(), "%s: %s" % [tag, "; ".join(_cut(card, r))])
+				if q[0] == "gold":
+					var next := card.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == UiText.up_next(m.next_id, m.item_id) and l.is_visible_in_tree())
+					check(next.size() == 1, "%s: what comes next is on it" % tag)
+				if m == off:
+					continue
+				var words := hud.match_hud.last_words_rects()
+				check_eq(words.size(), 0 if sc == "duo_outer" else 2, "%s: both speak" % tag)
+				for i in words.size():
+					var u := hud.match_hud._u
+					var longest := 0.0
+					for w: String in String(m.say[i].text).split(" "):
+						longest = maxf(longest, UiStyle.body_font(true).get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(MatchHud.WORDS_MM, u)).x)
+					check(words[i].size.x >= longest and words[i].size.x > 8.0 * u, "%s: '%s' has room (%.1f mm)" % [tag, m.say[i].text, words[i].size.x / u])
+					check(safe.encloses(words[i]) and not words[i].grow(1.0 * u).intersects(r), "%s: on the screen, off the card (%s, %s)" % [tag, words[i], r])
+			hud.queue_free()
+
+
 ## A tablet has the groups of Settings side by side, everything else one below the other.
 func test_settings_in_two_columns_where_there_is_room() -> void:
 	for sc: String in ["phone", "se", "ipad", "ipad11"]:
@@ -256,6 +402,41 @@ func test_a_trials_clock_stands_away_from_cancel() -> void:
 					gap = maxf(gap, 1.6 if left - l.radii[TouchLayout.Id.CANCEL] - 1.6 * hud._u > 11.0 * hud._u else 0.0)
 				check(gap >= (1.6 if sc == "se" else 3.9), "%s, left %s, plate %s: %.1f mm between them" % [sc, lefty, plate, gap])
 				check(not r.intersects(hud._vitals_r), "%s: and off the vitals" % sc)
+
+
+## In a trial the reminder of the goal, the warnings and the clock all stand near the top: a millimetre apart at every text size, and the goal in view.
+func test_a_trials_goal_stands_away_from_its_clock() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in SCREENS:
+		for k: float in GameSettings.TEXT_SIZES:
+			settings.text_size = k
+			for lefty in [false, true]:
+				var hud := make_hud(sc, lefty)
+				var world := CombatWorld.new(1)
+				var p := world.add_actor("You", Vector3.ZERO, 0, {}, Sim.Element.FIRE)
+				p.lock_target = world.add_actor("Rival", Vector3(0, 0, -6), 1, {}, Sim.Element.EARTH).id
+				hud.world = world
+				hud.player_id = p.id
+				for id: String in TrainingPath.TRIALS:
+					var ch: Dictionary = Scenarios.get_def(id).challenge
+					hud.scenario = Scenarios.get_def(id)
+					hud.trial_info = {"active": true, "time": 33.3, "gold": 40.0, "silver": 50.0, "wait": 0.0, "done": false, "id": id, "count": 1, "goal": int(ch.count), "text": ch.text}
+					for tired in [false, true]:
+						p.focus = 0.0 if tired else Sim.FOCUS_MAX
+						hud._nofocus_a = 1.0 if tired else 0.0
+						hud._lay_ok = false
+						hud._layout()
+						var clock: Rect2 = hud._strip_r
+						var goal := hud.reminder_rect(hud.column_top())
+						var tag := "%s at %d %%, left %s, %s%s" % [sc, roundi(k * 100), lefty, id, ", tired" if tired else ""]
+						check(clock.has_area() and goal.has_area(), "%s: both are there" % tag)
+						for a: Rect2 in hud._cards:
+							if a != clock and a != hud._rival_r:
+								check(not a.grow(1.0 * hud._u).intersects(clock), "%s: %s and the clock %s" % [tag, a, clock])
+							check(hud._sr.encloses(a), "%s: %s on the screen" % [tag, a])
+						for i in hud._cards.size():
+							for j in i:
+								check(not hud._cards[i].intersects(hud._cards[j]), "%s: %s on %s" % [tag, hud._cards[i], hud._cards[j]])
 
 
 ## Whatever can be pressed on a page is a finger high, shows its focus, and can be reached from the page's own row with the four directions alone.

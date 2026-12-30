@@ -479,7 +479,7 @@ func test_a_trial_has_one_name() -> void:
 	track(tiles)
 	for id: String in TrainingPath.TRIALS:
 		var name := UiText.item_name(id)
-		check(_texts(path.find_child(id, true, false)).contains(name.to_upper()), "%s: on the path" % name)
+		check(_texts(_card_of(path, id)).contains(name.to_upper()), "%s: on the path" % name)
 		check(_texts(tiles.find_child(id, true, false)).contains(name), "%s: in Practice" % name)
 		check(UiText.up_next(id).contains(name), "%s: as what comes next" % name)
 		g.load_scenario(id)
@@ -870,50 +870,51 @@ func test_title_keeps_a_minute_of_the_fight_in_the_picture() -> void:
 
 # --- Training Path page ------------------------------------------------------------------------------------------------------------
 
-func _path(pr: Progression) -> PathPage:
-	var page := PathPage.new(Scenarios.path_items(pr), TrainingPath.next_open(pr), 8.0, 1)
-	host.root.add_child(page)
-	track(page)
+func _path(pr: Progression) -> WayPage:
+	var board := PanelContainer.new()
+	board.theme = UiStyle.build_theme(8.0)
+	board.size = Vector2(800, 400)
+	host.root.add_child(board)
+	track(board)
+	var page := WayPage.new(Scenarios.path_items(pr), TrainingPath.next_open(pr), 8.0, board)
+	board.add_child(page)
 	return page
 
 
-func _card_of(page: PathPage, id: String) -> Button:
-	return page.find_child(id, true, false) as Button
+## The card of step `id`, brought out like a tap on its mark does.
+func _card_of(page: WayPage, id: String) -> Button:
+	page.choose(page.index_of(id))
+	return page.card
 
 
 func test_path_page_states() -> void:
 	# Fresh: chapter one open, its first lesson leads, its duel and the other chapters closed.
 	var page := _path(_progress())
-	check(page.here != null and page.here.name == "les_move", "fresh: continue with Footwork")
-	check(_texts(page).count("CONTINUE HERE") == 1, "one item leads")
+	check(page.here_id == "les_move" and page.card.name == "les_move", "fresh: continue with Footwork")
+	check(_texts(page._under).count("CONTINUE HERE") == 1, "one item leads")
+	check_eq(page.steps.filter(func(s: WayPage.Step) -> bool: return s.here).size(), 1, "and one mark has the light")
 	check(not _card_of(page, "les_guard").disabled and not _card_of(page, "stone_rain").disabled and _card_of(page, "duel_mason").disabled, "fresh: lessons and trial open, duel locked")
-	check(_card_of(page, "les_water") == null and _texts(page).contains("Opens when you beat Mason"), "fresh: later chapters are one line that says why")
+	check(_card_of(page, "les_water").disabled and _texts(page.card).contains("Opens when you beat Mason"), "fresh: later chapters say why they are closed")
 	# Half way.
 	page = _path(_progress("les_melt"))
-	check(page.here.name == "les_melt" and page.here_id == "les_melt", "half: continue with Melt and Pour")
-	check(not _card_of(page, "duel_mason").disabled and _card_of(page, "les_fire") != null, "half: finished items stay open")
-	var one := page.find_child("Chapter ground", true, false) as Button
-	check(one != null and not _card_of(page, "duel_mason").is_visible_in_tree(), "half: a finished chapter is one line")
-	if one != null:
-		one.pressed.emit()
-		check(_card_of(page, "duel_mason").is_visible_in_tree(), "half: a tap opens it")
-	check(_find(page, func(n: Node) -> bool: return n is MatchArt.Medal and n.rank == "silver").size() >= 3, "half: medals are shown")
-	check(_texts(page).contains("Opens when you beat Ember"), "half: chapter one complete, four closed")
+	check(page.card.name == "les_melt" and page.here_id == "les_melt", "half: continue with Melt and Pour")
+	check(not _card_of(page, "duel_mason").disabled and not _card_of(page, "les_fire").disabled, "half: finished items stay open")
+	check(page.map.medals.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is MatchArt.Medal and n.rank == "silver").size() == 1, "half: medals are counted")
+	check(_find(_card_of(page, "duel_tide"), func(n: Node) -> bool: return n is MatchArt.Medal and n.rank == "silver").size() == 1, "half: and shown on the card they were won on")
+	check(_texts(_card_of(page, "les_air")).contains("Opens when you beat Ember"), "half: the next chapter waits for Ember")
 	var got: Array[String] = []
 	page.chosen.connect(func(id: String) -> void: got.append(id))
 	_card_of(page, "duel_tide").pressed.emit()
-	page.here.pressed.emit()
+	_card_of(page, "les_melt").pressed.emit()
 	check_eq(got, ["duel_tide", "les_melt"] as Array[String], "a card starts its item")
 	# Done.
 	page = _path(_progress(""))
-	check(page.here == null and not _texts(page).contains("CONTINUE HERE"), "done: nothing left to lead to")
-	check(_find(page, func(n: Node) -> bool: return n is Button and n.disabled).is_empty(), "done: everything open")
-	check(_texts(page).contains("Everything done"), "done: and says so")
+	check(page.here_id == "" and not _texts(page).contains("CONTINUE HERE"), "done: nothing left to lead to")
+	check(page.items.all(func(it: Dictionary) -> bool: return not _card_of(page, it.id).disabled), "done: everything open")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP_PROGRESS))
 
 
 func test_path_page_opens_on_the_next_item() -> void:
-	SettingsPanel.path_as_list = true
 	settings.reduced_motion = true
 	for sc: String in SCREENS:
 		var vp := make_screen(sc)
@@ -925,11 +926,13 @@ func test_path_page_opens_on_the_next_item() -> void:
 		p.open_page(SettingsPanel.Page.PATH)
 		for i in 16:
 			await host.process_frame
-		var here := p._path_page.here
-		check(p._path_scroll.get_global_rect().grow(1.0).encloses(here.get_global_rect()), "%s: the next item is in view (%s in %s)" % [sc, here.get_global_rect(), p._path_scroll.get_global_rect()])
+		var here := p._way.card
+		check(here.name == "les_current" and p._path_scroll.get_global_rect().grow(1.0).encloses(here.get_global_rect()), "%s: the next item is in view (%s in %s)" % [sc, here.get_global_rect(), p._path_scroll.get_global_rect()])
+		check(p._way.map.get_global_rect().grow(1.0).encloses(p._way.steps[p._way.at].get_global_rect()), "%s: and its mark (%s in %s)" % [sc, p._way.steps[p._way.at].get_global_rect(), p._way.map.get_global_rect()])
 		check(here.has_focus(), "%s: and has the focus" % sc)
-		if sc in TABLETS:
-			check(p._path_scroll.get_global_rect().grow(1.0).encloses(p._path_page.here_head.get_global_rect()), "%s: with its chapter's heading" % sc)
+		var no := 4
+		var name_of := p._way.map._names[no - 1]
+		check(name_of.modulate.a > 0.9 and p._way.map.get_global_rect().encloses(name_of.get_global_rect()), "%s: with its chapter's heading" % sc)
 		p.close_panel()
 
 

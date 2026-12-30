@@ -151,7 +151,7 @@ Six new sets of clothes come from marks: any three of a rival's six (both meetin
 | Quarry | Mason | sash tied short, arm wraps like the sash |
 | Heather | Tide | sash tied short |
 | Olive | Ember | arm wraps like the sash |
-| Dawn | Vane | shoulder cloth, trousers and shoes of the same cloth |
+| Dawn | Vane | shoulder cloth, and shoes and side cloth like it |
 | Nightfall | Warden | shoulder cloth, arm wraps like the sash |
 | Moss | anybody (20) | shoulder cloth, sash tied short, arm wraps like the sash |
 

@@ -13,6 +13,9 @@ const LATE_MS := 10.8                # p95 of a picture's time over this ...
 const SLOW_S := 5.0                  # ... for so long: it does not hold 120
 
 
+static var here := offered()         # does Settings show the switch
+
+
 ## Is there a screen for it?
 static func offered(system: String = OS.get_name(), hz: float = DisplayServer.screen_get_refresh_rate()) -> bool:
 	return system == "iOS" and hz > FAST_HZ
