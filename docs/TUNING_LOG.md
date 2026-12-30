@@ -326,3 +326,17 @@ Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every s
 | ES5 | Wind was swept noise | eddies whose pitch follows the speed, leaves in the big gust | spectrograms; the gust is 4 to 6 dB fuller at 160-500 Hz and 2 to 3 dB thinner above 1.5 kHz |
 | ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
 | ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
+
+## Fire, lava, steam
+
+Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EF1 | A blaze was a bag of noise with dark spots; coming at you it was a fan of flat red petals | baked fire: a card from the side, rolling balls end-on; yellow core, orange body, red only at the very end; 0.72 s (jab 0.50) | stills from the side, behind, in front; layers at most 2.9 from behind (3.4 before), 1.9 coming at you (3.7) |
+| EF2 | Nothing thinned a blaze in front of the rival | the gas before the watched fighter keeps 0.40 of its cover | share of a white rival that disappears: 51 % at the worst moment (61 % without it) |
+| EF3 | Fire's lamp (1.0, 0.55, 0.20) died after 0.2 s | (1.0, 0.70, 0.21), driven by the burning area, flicker about 12 to 17 % at 8.7 and 11.6 Hz | b*/a* beside a blaze: dusk 0.7 to 1.5, night 0.6 to 1.4, storm 0.7 to 2.0, morning 1.6 to 3.2 (aim 1.3) |
+| EF4 | Lava's lamp (1.0, 0.38, 0.10), energy 2.2 | (1.0, 0.68, 0.16), energy 4.0, 0.6 m farther | b*/a* beside lava: dusk 0.7 to 2.0, night 0.3 to 1.8, storm 0.3 to 1.6, morning 1.5 to 2.6 |
+| EF5 | Lava was an even net on a tongue | bright lobed front, skin, ropes, plates in this order behind it; ragged banks; rolling lumps | stills at 0.3 to 1.6 s and quenched at 1.3 and 2.2 s |
+| EF6 | Steam was five to eight soft balls, 9 a second over a cloud | one or two baked clouds per boiling, along the whole front of lava | stills at 0.12 to 1.8 s |
+| EF7 | The aim line stood there from the first moment | it searches and closes 0.15 s before a Standard rival's bolt; the rhythm of the warning is the simulation's and unchanged | stills at 0.08 to 0.45 s |

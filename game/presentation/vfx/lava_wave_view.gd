@@ -181,7 +181,7 @@ func _push_light() -> void:
 	var g: float = _hot * (0.45 + 0.55 * _hot)
 	_light.position = _front + _dir * 0.10 + Vector3(0.0, 0.50, 0.0)
 	if g > 0.08:
-		_light.drive(2.4 * g, 3.2 + _hw * 1.6, LIGHT_COLOR)
+		_light.drive(4.0 * g, 3.8 + _hw * 1.6, LIGHT_COLOR)
 	else:
 		_light.off()
 	if _haze != null:
@@ -246,7 +246,7 @@ func advance(dt: float) -> void:
 		var l: float = f.rng.randf_range(-0.85, 0.85)
 		f.chip(VfxFields.HOT, _front + side * l * _hw + _dir * (0.40 - 0.12 * l * l) + Vector3.UP * 0.14,
 			_dir * (_speed + f.rng.randf_range(0.4, 1.4)) + side * (l * 0.5 + f.rng.randfn() * 0.3) + Vector3.UP * 0.6,
-			f.rng.randf_range(0.04, 0.09), f.rng.randf_range(0.9, 1.5), Color.WHITE, _front.y, 7.0)
+			f.rng.randf_range(0.04, 0.09), f.rng.randf_range(0.9, 1.5), VfxFields.ROCK_TINT * 0.35, _front.y, 7.0)
 	_emit += dt * (4.0 + 9.0 * minf(_speed, 3.0) / 3.0) * _melt * VfxFields.DENSITY[VfxMaterials.quality]
 	while _emit > 1.0:
 		_emit -= 1.0
