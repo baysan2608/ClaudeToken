@@ -538,8 +538,8 @@ func _modify(sk: Skeleton3D) -> void:
 			if gait:
 				a.z *= gait_step
 			if perch > 0.0:
-				a.z = a.z * (1.0 - 0.3 * perch) - 0.10 * perch             # both feet have to find room on one stone
-				a.x *= 1.0 - 0.65 * perch
+				a.x *= 1.0 - 0.28 * perch                  # both feet have to find room on one slab, under his hips
+				a.z -= 0.11 * perch
 			var fp := feet[i]
 			var aw := xf * a
 			var tw := xq * toe                       # ankle -> ball, world
