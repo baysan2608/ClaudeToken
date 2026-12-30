@@ -146,7 +146,7 @@ func _never_too_many() -> void:
 func _feet() -> void:
 	_tell({"type": "feet_frozen", "actor": _a.id, "at": _a.pos, "secs": 0.6})
 	var n := _fx._ice
-	n.hold({_a.id: [_a.pos, _a.pos + Vector3(0.3, 0, 0)]})
+	n.hold({_a.id: [Transform3D(Basis(), _a.pos), Transform3D(Basis(), _a.pos + Vector3(0.3, 0, 0))]})
 	n.show_sheets([], DT)
 	_check(n._bits.visible_instance_count == 2, "a crown round each foot")
 	n.show_sheets([], 0.7)

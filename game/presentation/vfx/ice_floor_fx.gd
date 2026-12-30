@@ -17,6 +17,8 @@ const ON_STONE := 0.012              # ... and over the paving
 const BREAK_S := 2.2                 # s until the last plate has thawed
 const THAW_S := 0.55
 const CROWN_S := 0.14
+const HITS := 4                      # places where weight came down that are drawn at once
+const CRACK_S := 0.05                # s in which a crack runs all its way
 const SCRATCH_S := 5.0
 const SCRATCH_M := 0.45
 const PALE := Color(0.80, 0.92, 0.97)
@@ -26,6 +28,8 @@ var _held := {}                      # actor id -> {left, t}
 var _feet := {}                      # actor id -> [left foot, right foot]
 var _last := {}                      # actor id -> where the next scratch begins
 var _scratches: Array[Dictionary] = []
+var _hits: Array[Dictionary] = []    # {id of the sheet, at, run 0..1}
+var _hit := PackedVector4Array()
 var _mm: MultiMesh
 var _mat: ShaderMaterial
 var _bits: MultiMesh
@@ -48,6 +52,7 @@ func _init() -> void:
 	_small = _many("Bits", bits(), _bits_mat, BITS)
 	_bits = _small.multimesh
 	_where.resize(MOST)
+	_hit.resize(HITS)
 	reset()
 
 
@@ -73,6 +78,7 @@ func reset() -> void:
 	_feet.clear()
 	_last.clear()
 	_scratches.clear()
+	_hits.clear()
 	_mm.visible_instance_count = 0
 	_bits.visible_instance_count = 0
 	visible = false
@@ -103,6 +109,7 @@ func told(e: Dictionary) -> void:
 		"ice_crack":
 			var s := _of(int(e.id))
 			if not s.is_empty():
+				_struck(int(e.id), e.at)
 				_splinters(e.at, 3.0 + 4.0 * float(e.get("k", 0.5)), 2.0, 0.030)
 		"ice_gone":
 			_break_up(e)
@@ -153,16 +160,23 @@ func _step(dt: float) -> void:
 		_scratches[i].left -= dt / SCRATCH_S
 		if _scratches[i].left <= 0.0 or not under(_scratches[i].at):
 			_scratches.remove_at(i)
+	for i in range(_hits.size() - 1, -1, -1):
+		_hits[i].run = minf(_hits[i].run + dt / CRACK_S, 1.0)
+		var s := _of(_hits[i].id)
+		if s.is_empty() or (s.crack < 0.01 and _hits[i].run >= 1.0):       # broken, or frozen over
+			_hits.remove_at(i)
 	for a: int in _held.keys():
 		var h: Dictionary = _held[a]
 		h.t += dt
 		h.left -= dt
 		if h.left <= 0.0:
-			for p: Vector3 in _feet.get(a, []):
-				_splinters(p + Vector3(0, 0.10, 0), 8.0, 2.2, 0.040)
+			for foot: Transform3D in _feet.get(a, []):
+				var p := foot.origin
+				_splinters(p + Vector3(0, 0.08, 0), 5.0, 1.7, 0.075)          # a few chunks
 			_held.erase(a)
 
 
+## Each foot is a Transform3D: the ankle on the floor, its -z the way the toes point.
 func hold(feet: Dictionary) -> void:
 	_feet = feet
 
@@ -170,6 +184,17 @@ func hold(feet: Dictionary) -> void:
 ## Whose feet are held.
 func holds() -> Array:
 	return _held.keys()
+
+
+## A new blow opens its own star; one beside an old star only makes that one longer.
+func _struck(id: int, at: Vector3) -> void:
+	for h in _hits:
+		if h.id == id and (h.at as Vector3).distance_to(at) < 0.25:
+			h.run = 0.4
+			return
+	if _hits.size() >= HITS:
+		_hits.pop_front()
+	_hits.append({"id": id, "at": at, "run": 0.0})
 
 
 ## Scratches lie end to end behind whoever slides.
@@ -203,10 +228,19 @@ func _draw() -> void:
 		_bits.visible_instance_count = 0
 		return
 	var c := VfxMaterials._court
-	for k: String in ["sky_top", "sky_mid", "sky_low", "fill", "mirror"]:
+	for k: String in ["sky_top", "sky_mid", "sky_low", "wall_c", "fill", "mirror"]:
 		_mat.set_shader_parameter(k, c[k])
-	if ArenaView.current_light == "night":
-		_mat.set_shader_parameter("mirror", float(c.mirror) * 0.4)          # or a pale sheet hides its own cracks
+	var night := ArenaView.current_light == "night"          # not brighter than the paving in the light of the lamps
+	if night:
+		_mat.set_shader_parameter("mirror", float(c.mirror) * 0.28)
+	_mat.set_shader_parameter("pale", 0.62 if night else 1.0)
+	_bits_mat.set_shader_parameter("pale", 0.62 if night else 1.0)
+	for i in _hits.size():
+		var h := _hits[i]
+		var s := _of(h.id)
+		_hit[i] = Vector4(h.at.x, h.at.z, h.run, s.crack if not s.is_empty() else 0.0)
+	_mat.set_shader_parameter("hit", _hit)
+	_mat.set_shader_parameter("hits", _hits.size())
 	_bits_mat.set_shader_parameter("fill", c.fill)
 	var box := AABB()
 	for i in _ice.size():
@@ -215,8 +249,8 @@ func _draw() -> void:
 		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s.id) * 2.399), p))
 		var gone: float = maxf(s.gone, 0.0) * (1.0 if s.broken else -1.0)
 		_mm.set_instance_custom_data(i, Color(-s.melt if s.melt > 0.01 else s.age, maxf(s.crack, 0.5) if s.broken else s.crack, gone, s.r if s.on_pool else -s.r))
-		_where[i] = Vector4(s.pos.x, s.pos.z, s.r * minf(s.age / 0.25, 1.0), 1.0 if s.gone < 0.0 else 0.0)
-		var b := _around(p, float(s.r) + 0.5)
+		_where[i] = Vector4(s.pos.x, s.pos.z, s.r * minf(s.age / 0.12, 1.0) - 0.30 * s.melt - (0.0 if s.broken else (s.r + 0.3) * maxf(s.gone, 0.0)), (-1.0 if float(s.gone) < 0.8 else 0.0) if s.broken else 1.0)
+		var b := _around(p, float(s.r) * 1.3 + 0.3)
 		box = b if i == 0 else box.merge(b)
 	_mm.visible_instance_count = _ice.size()
 	_mat.set_shader_parameter("sheet", _where)
@@ -225,16 +259,17 @@ func _draw() -> void:
 	_floor.visible = not _ice.is_empty()
 	var n := 0
 	for a: int in _held:
-		for p: Vector3 in _feet.get(a, []):
+		for foot: Transform3D in _feet.get(a, []):
 			if n >= CROWNS:
 				break
-			_bits.set_instance_transform(n, Transform3D(Basis(Vector3.UP, a * 1.3 + n * 2.1), p))
+			# long as the boot is, thick where the freezing came from
+			_bits.set_instance_transform(n, Transform3D(foot.basis.scaled_local(Vector3(0.80, 0.92 + 0.12 * (n % 2), 1.22)) * Basis(Vector3.UP, 0.5 + 2.6 * (n % 2)), foot.origin - foot.basis.z * 0.055))
 			_bits.set_instance_custom_data(n, Color(1.0, minf(_held[a].t / CROWN_S, 1.0), 1.0, 0.13 * n))
-			box = box.merge(_around(p, 0.5)) if box.has_volume() else _around(p, 0.5)
+			box = box.merge(_around(foot.origin, 0.5)) if box.has_volume() else _around(foot.origin, 0.5)
 			n += 1
 	for s in _scratches:
 		var side: Vector3 = (s.dir as Vector3).cross(Vector3.UP)
-		_bits.set_instance_transform(n, Transform3D(Basis(side * 0.16, Vector3.UP, -(s.dir as Vector3) * (s.long * 1.25)), s.at + Vector3(0.0, 0.004, 0.0)))
+		_bits.set_instance_transform(n, Transform3D(Basis(side * 0.30, Vector3.UP, -(s.dir as Vector3) * (s.long * 1.25)), s.at + Vector3(0.0, 0.004, 0.0)))
 		_bits.set_instance_custom_data(n, Color(0.0, 1.0, s.left, float(n) * 0.17))
 		n += 1
 	_bits.visible_instance_count = n
@@ -283,7 +318,7 @@ func _break_up(e: Dictionary) -> void:
 func warm(at: Vector3) -> void:
 	_ice.append({"id": 1, "pos": at, "r": 0.05, "on_pool": true, "age": 9.0, "crack": 0.0, "melt": 0.0, "gone": -1.0, "broken": false})
 	_held[0] = {"left": 1.0, "t": 0.0}
-	_feet = {0: [at]}
+	_feet = {0: [Transform3D(Basis(), at)]}
 	_scratches.append({"at": at, "dir": Vector3.FORWARD, "long": 0.05, "left": 1.0})
 	_draw()
 
@@ -389,7 +424,7 @@ static func _clip(poly: PackedVector2Array, nrm: Vector2, d: float) -> PackedVec
 	return out
 
 
-## A crown of splinters round an ankle, and a flat strip, in one mesh: the shader folds away the one that is not wanted.
+## A rough collar round a boot, thicker on one side, and a flat strip, in one mesh: the shader folds away the one that is not wanted.
 static func bits() -> ArrayMesh:
 	if _bits_mesh != null:
 		return _bits_mesh
@@ -400,27 +435,30 @@ static func bits() -> ArrayMesh:
 	var uv := PackedVector2Array()
 	var col := PackedColorArray()
 	var idx := PackedInt32Array()
-	for i in 13:
-		var a := TAU * (i + rng.randf_range(-0.2, 0.2)) / 13.0
+	const N := 13
+	var ring: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	for i in N:
+		var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / N
 		var o := Vector3(cos(a), 0.0, sin(a))
-		var s := Vector3(-o.z, 0.0, o.x)
-		var tall := rng.randf_range(0.10, 0.24)
-		var foot := o * rng.randf_range(0.10, 0.15)
-		var tip := foot + o * tall * 0.45 + Vector3(0, tall, 0) + s * rng.randf_range(-0.03, 0.03)
-		var w := rng.randf_range(0.035, 0.055)
-		var ring: Array[Vector3] = [foot + s * w, foot + o * w * 1.3, foot - s * w, foot - o * w * 0.8]
-		for k in 4:
-			var p := ring[k]
-			var q := ring[(k + 1) % 4]
-			var nn := (tip - p).cross(q - p).normalized()
-			if nn.dot((p + q) * 0.5 - foot) < 0.0:
-				nn = -nn
-			for z: Vector3 in [p, q, tip]:
-				idx.append(v.size())
-				v.append(z)
-				n.append(nn)
-				uv.append(Vector2(float(i) * 0.37 + k * 0.1, 1.0 if z == tip else 0.0))
-				col.append(Color(1, 0, 0))
+		var more := 0.5 + 0.5 * cos(a)                 # 1 on the side the freezing came from
+		var tall := rng.randf_range(0.105, 0.145) + 0.045 * more
+		ring[0].append(o * (rng.randf_range(0.165, 0.215) + 0.055 * more) + Vector3(0, 0.002, 0))          # runs out into the frozen floor
+		ring[1].append(o * (rng.randf_range(0.118, 0.140) + 0.030 * more) + Vector3(0, tall * rng.randf_range(0.30, 0.45), 0))
+		ring[2].append(o * (rng.randf_range(0.095, 0.115) + 0.018 * more) + Vector3(0, tall, 0))
+		ring[3].append(o * 0.030 + Vector3(0, tall * 0.55 + 0.075, 0))
+	for i in N:
+		var k := (i + 1) % N
+		for h in 3:
+			for t: Array in [[ring[h][i], ring[h][k], ring[h + 1][i]], [ring[h][k], ring[h + 1][k], ring[h + 1][i]]]:
+				var nn := ((t[1] - t[0]) as Vector3).cross(t[2] - t[0]).normalized()
+				if nn.dot((t[0] as Vector3) * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)) < 0.0:
+					nn = -nn
+				for p: Vector3 in t:
+					idx.append(v.size())
+					v.append(p)
+					n.append(nn)
+					uv.append(Vector2(0.0, clampf(p.y / 0.17, 0.0, 1.0)))
+					col.append(Color(1, 0, 0))
 	var at := v.size()
 	for z: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
 		v.append(Vector3(z.x - 0.5, 0.0, z.y - 0.5))

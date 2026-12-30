@@ -463,6 +463,12 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | PI3 | - | weight: seams of the plates open, 0.06 to 0.16 of a plate wide; fire: rim eaten, a wet film, no frost | `--show=hurt,fire` |
 | PI4 | - | broken: 12 plates tilt up to 0.42 rad, dip, drift 0.26 m, thaw in 2.2 s; thawed: 0.55 s | `--show=break` |
 | PI5 | 3 cm over the water, as planned | 1.6 cm: the rules put the soles at the level of the water, so they would sink in | - |
+| PI6 | One could count the discs along the rim | the union is read at the corners of an uneven net of 0.92 m triangles and ends straight between them; each place is drawn by one disc only | `--show=whole` |
+| PI7 | A white rim of even width, soft towards the water like a glow | hard towards the water, frost runs up to 0.34 m inwards, missing in places; an edge of 7 cm of dark green ice where it faces the lens, a shadow of 16 cm on the water | - |
+| PI8 | The same turquoise everywhere | clear (tiles show through) and milky places, bubbles at three depths, old cracks with a veil under them | - |
+| PI9 | Weight showed as an even honeycomb | a star where it came down: 7 rays, branches, then pieces of ring; it runs out in 0.05 s; at most 4 at once | `--show=hurt` |
+| PI10 | A crown of spikes between the feet | a rough collar 11 to 18 cm high round each boot, turned as the foot is, thicker on one side; breaks into 5 chunks | `--show=held` |
+| PI11 | At night as bright as by day | white ice 0.62, mirror 0.28 of the day's; cracks keep their light | kiln court |
 
 ## Fire, lava, steam
 

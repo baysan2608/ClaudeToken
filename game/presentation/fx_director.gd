@@ -1388,24 +1388,32 @@ func _ice_told(e: Dictionary) -> void:
 				_contact_steam(at, Vector3.UP)
 
 
-func _update_ice(dt: float) -> void:
-	if world.arena == null or (_ice == null and world.arena.sheets.is_empty()):
-		return
-	var n := _the_ice()
-	if n == null:
-		return
+## Where the ice has to clasp whoever is held.
+func _hold_feet(n: IceFloorFX) -> void:
 	var feet := {}
 	for a: int in n.holds():
 		var fv: FighterView = fighters.get(a, null)
 		var ac := world.get_actor(a)
 		if fv == null or fv.skel == null or ac == null:
 			continue
-		var two: Array[Vector3] = []
-		for bone: StringName in [&"foot.L", &"foot.R"]:
-			var p := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone(bone)).origin
-			two.append(Vector3(p.x, ac.pos.y, p.z))
+		var two: Array[Transform3D] = []
+		for side: String in [".L", ".R"]:
+			var heel := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("foot" + side)).origin
+			var toe := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("toe" + side)).origin
+			var way := (toe - heel) * Vector3(1, 0, 1)
+			way = way.normalized() if way.length() > 0.02 else ac.forward()
+			two.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), Vector3(heel.x, ac.pos.y, heel.z)))
 		feet[a] = two
 	n.hold(feet)
+
+
+func _update_ice(dt: float) -> void:
+	if world.arena == null or (_ice == null and world.arena.sheets.is_empty()):
+		return
+	var n := _the_ice()
+	if n == null:
+		return
+	_hold_feet(n)
 	for a: int in fighters:
 		var ac := world.get_actor(a)
 		if ac != null and ac.grounded and not _rides.has(a):
