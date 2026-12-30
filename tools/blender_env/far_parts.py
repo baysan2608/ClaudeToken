@@ -361,7 +361,7 @@ def runoff(k, name, half=16.0):
 FOOT = -0.95      # the ground beyond the walls lies at -0.85 (game/presentation/outskirts.gd); what reaches below -0.90 stands on it
 
 
-def footings(k, below=0.12, first=0):
+def footings(k, below=0.16, first=0):
     """Walls that were drawn from the level of the court go down into the ground out there: the lens sees their feet when a side of the court has sunk."""
     for (zone, mat), part in k.parts.items():
         if mat == "town" and (zone == k.zone if first else zone.startswith("outside_")):
