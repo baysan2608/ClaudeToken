@@ -136,6 +136,7 @@ func choose(i: int) -> void:
 		return
 	_choose(i)
 	map.show_x(steps[i].spot.x)
+	MenuWidgets.unfold(card, steps[i].get_global_rect().get_center())
 
 
 func _on_step(i: int) -> void:
@@ -200,7 +201,7 @@ func _card(it: Dictionary) -> MenuWidgets.Card:
 	h.add_child(v)
 	var kind: String = UiText.KIND_NAMES[it.kind]
 	v.add_child(MenuWidgets.heading("Continue here" if now else kind, UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI if now else UiStyle.INK_DIM, 1))
-	v.add_child(MenuWidgets.label(String(it.title).to_upper(), UiStyle.display_font(true, 1), UiStyle.type_px(UiStyle.T_LABEL, u), UiStyle.INK_DIM if locked else UiStyle.INK, true))
+	v.add_child(MenuWidgets.label(String(it.title).to_upper(), UiStyle.display_font(true, 1), UiStyle.name_px(UiStyle.T_LABEL, u), UiStyle.INK_DIM if locked else UiStyle.INK, true))
 	var words := String(it.subtitle)
 	if locked:
 		words = _why_locked(it)
@@ -300,11 +301,15 @@ func _show_words(on: bool, it: Dictionary) -> void:
 	_words.visible = on
 	if on:
 		var s := MenuWidgets.Scroll.new(_u, _words)
-		var w := MarkStamps.words(it.marks, _u)
-		w.minimum_size_changed.connect(_layout)          # wrapped text knows its height only once it has a width
-		s.add_child(w)
+		s.add_child(MarkStamps.words(it.marks, _u))
 		_words.add_child(s)
 		_layout()
+		MenuWidgets.unfold(_words, _key.get_global_rect().get_center())
+		for i in 2:                      # wrapped text knows its height only once it has a width
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+			_layout()
 
 
 func _layout() -> void:

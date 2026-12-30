@@ -105,6 +105,7 @@ var trial_info := {"active": false}
 var lesson_info := {"active": false}
 var match_hud := MatchHud.new()
 var lesson_card := LessonCard.new()
+var _lesson_text := 1.0
 var _lesson_card := lesson_card      # the two that take turns in it
 var _answers_card := AnswersCard.new()
 ## Which words and keys the hints use: "touch", "keys" or "pad".
@@ -483,15 +484,22 @@ func _draw() -> void:
 		_debug_overlay(_sr.position.x + 2.4 * u, below)
 
 
+func _lesson_size() -> Vector2:
+	if lesson_card.folded():
+		return lesson_card.line_size(_column_w, _u)
+	var w := lesson_card.width(card_width(), _u)
+	return Vector2(w, lesson_card.height(w, _u))
+
+
 func _lesson(u: float) -> void:
 	if not _lesson_r.has_area():
 		return
 	if lesson_card.folded():
 		_strip(_lesson_r, 1.0)
-		lesson_card.draw_line(self, _lesson_r, u)
+		UiStyle.with_text(_lesson_text, lesson_card.draw_line.bind(self, _lesson_r, u))
 	else:
 		_card(_lesson_r, 1.0)
-		lesson_card.draw(self, _lesson_r, u)
+		UiStyle.with_text(_lesson_text, lesson_card.draw.bind(self, _lesson_r, u))
 
 
 # --- places ----------------------------------------------------------------------------------------
@@ -533,9 +541,14 @@ func _layout() -> void:
 			_end = _cards[-1].end.y + 0.3 * _u
 		lesson_card.open_list = _sr.size.y > 100.0 * _u
 		lesson_card.compact = _sr.size.y < lesson_card.low_mm(COMPACT_MM) * _u
-		var lw := lesson_card.width(card_width(), _u)
-		var ls := lesson_card.line_size(_column_w, _u) if lesson_card.folded() else Vector2(lw, lesson_card.height(lw, _u))
-		_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
+		# The largest text that keeps the card off the fighter.
+		_lesson_text = UiStyle.text_scale
+		while true:
+			var ls: Vector2 = UiStyle.with_text(_lesson_text, _lesson_size)
+			_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
+			if _lesson_text <= 1.0 or not _lesson_r.grow(0.4 * _u).intersects(fighter_rect()) and _lesson_r.end.y < _sr.end.y:
+				break
+			_lesson_text = UiStyle.text_below(_lesson_text)
 		_cards.append(_lesson_r)
 		_end = _lesson_r.end.y
 	elif banner_blocked:

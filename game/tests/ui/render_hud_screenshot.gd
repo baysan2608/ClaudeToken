@@ -72,6 +72,7 @@ func _run() -> void:
 	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
 	settings.light = _arg("light", settings.light)
 	GameSettings.set_current(settings)
+	settings.text_size = float(_arg("text", "1.0"))
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	game.quality = int(_arg("tier", "1"))      # 2 = full quality, several seconds per frame here
 	game._auto_quality = false
@@ -235,6 +236,9 @@ func _shot(shot: String) -> void:
 			return
 		"motion":
 			await _motion(sp)
+			return
+		"pages":
+			await _pages_film(sp)
 			return
 		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
 			await _stage(shot)
@@ -546,6 +550,33 @@ func _motion(sp: SettingsPanel) -> void:
 				plate._t = MenuWidgets.SLIDE_S * 0.14
 				plate.queue_redraw()
 	await _save("motion_segment")
+	sp.close_panel()
+	await _frames(2)
+
+
+## Two seconds of page changes as single pictures, 30 a second (--fixed-fps 30): opening, Practice, the Path, a step on it, Settings, and away.
+func _pages_film(sp: SettingsPanel) -> void:
+	_calm()
+	await _frames(4)
+	RenderingServer.render_loop_enabled = true
+	var press := func(b: Button) -> void:
+		b.button_down.emit()
+		b.button_up.emit()
+		b.pressed.emit()
+	for i in 72:
+		match i:
+			2:
+				sp.opened_at = Vector2(root.get_visible_rect().size.x * 0.92, 60.0)
+				game.open_menu()
+			14: press.call(sp._nav[SettingsPanel.Page.PRACTICE])
+			26: press.call(sp._nav[SettingsPanel.Page.PATH])
+			38: press.call(sp._way.steps[7])
+			48: press.call(sp._way.steps[4])
+			58: press.call(sp._nav[SettingsPanel.Page.SETTINGS])
+		OS.low_processor_usage_mode = false      # the game turns it on for a page that stands still (see _save)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s_pages_%03d.png" % [out_dir, device, i])
+	RenderingServer.render_loop_enabled = false
 	sp.close_panel()
 	await _frames(2)
 

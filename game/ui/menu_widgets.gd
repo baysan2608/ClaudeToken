@@ -24,6 +24,42 @@ static func moves() -> bool:
 	return not still and not GameSettings.current().reduced_motion
 
 
+## With reduced motion boards still fade in, so that a change is seen as one.
+static func fades() -> bool:
+	return not still
+
+
+## A board that comes out of what was pressed: `c` unfolds from the point `at` (global), what is on it one step later. It can be pressed at once, and the next
+## one that comes out of the same place ends it. A fade is all with reduced motion.
+static func unfold(c: Control, at: Vector2 = Vector2.INF, s: float = 0.15) -> void:
+	if c.has_meta("unfolding"):
+		(c.get_meta("unfolding") as Tween).kill()
+		c.remove_meta("unfolding")
+		if c.get_child_count() > 0 and c.get_child(0) is Control:
+			(c.get_child(0) as Control).modulate.a = 1.0
+	c.offset_transform_enabled = false
+	c.modulate.a = 1.0
+	if not fades() or not c.is_inside_tree():
+		return
+	var t := c.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true).set_parallel()
+	c.set_meta("unfolding", t)
+	c.modulate.a = 0.0
+	t.tween_property(c, "modulate:a", 1.0, s * 0.8)
+	if not moves():
+		return
+	var r := c.get_global_rect()
+	c.offset_transform_enabled = true
+	c.offset_transform_pivot_ratio = Vector2.ZERO
+	c.offset_transform_pivot = (at.clamp(r.position, r.end) if at.is_finite() else r.position) - r.position
+	c.offset_transform_scale = Vector2(0.9, 0.55)
+	t.tween_property(c, "offset_transform_scale", Vector2.ONE, s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if c.get_child_count() > 0 and c.get_child(0) is Control:
+		var in_it := c.get_child(0) as Control
+		in_it.modulate.a = 0.0
+		t.tween_property(in_it, "modulate:a", 1.0, s - 0.03).set_delay(0.03)
+	t.chain().tween_callback(func() -> void: c.offset_transform_enabled = false)
+
+
 ## Every press answers the same way, and only here: one sound, one light haptic, and the button gives under the finger.
 ## `sound`: AudioDirector's name for it.
 static func feel(b: BaseButton, sound: String = "ui_tap") -> void:
@@ -303,6 +339,9 @@ class Scroll extends ScrollContainer:
 		u = unit
 		panel = behind
 		horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		# The bar has its room whether it is there or not. A picture as high as half its width, or a line that wraps, could otherwise bring the bar, get
+		# smaller by it, send it away, and so on without end.
+		vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 		scroll_deadzone = int(1.2 * u)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -391,7 +430,7 @@ static func body(text: String, u: float, col: Color = UiStyle.INK, strong: bool 
 
 
 static func heading(text: String, mm: float, u: float, col: Color = UiStyle.INK, track: int = 2) -> Label:
-	return label(text.to_upper(), UiStyle.display_font(true, track), UiStyle.type_px(mm, u), col)
+	return label(text.to_upper(), UiStyle.display_font(true, track), UiStyle.name_px(mm, u), col)
 
 
 static func vbox(sep: float) -> VBoxContainer:
@@ -475,7 +514,7 @@ static func section(title: String, u: float, right: String = "", col: Color = Ui
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(rule)
 	if right != "":
-		h.add_child(label(right, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM))
+		h.add_child(label(right, UiStyle.body_font(), UiStyle.name_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM))
 	return h
 
 

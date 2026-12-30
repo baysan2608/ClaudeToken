@@ -188,13 +188,15 @@ is up when the fight goes on.
   A closed step says whom you have to beat. The three stamps beside a duel's card
   unfold their words.
 - **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, the ten attacks of the Answers, and
-  the lab (every technique open; progress does not count while it is on).
+  the lab (every technique open; progress does not count while it is on). On a phone
+  one line under the faces and under the trials tells of the one you touch or have in focus.
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and
   one line per move for each element, with the three gauges explained below.
 - **Settings**: level of the rivals (Relaxed / Standard / Expert), music and
   effects volume, control size (0.8x to 1.4x), control opacity, layout (Default /
   Compact / Wide), left-handed layout (mirrors everything, your corner of the
   HUD and the camera's shoulder included), names on every button, camera sensitivity, invert camera,
+  text size (100, 115 or 130 %, at once; the engine does not tell the size the phone is set to),
   screen shake, weight of impact (how long a heavy hit holds the picture),
   flashes, haptics (also the controller's motors), the Assist group above,
   first-run hints, reset settings, reset progress (asks first), About (version, credits, licences
@@ -412,6 +414,10 @@ cameras needs to change only `_find_place()` and `_show()`.
 
 Text sizes are "interface millimetres": physical mm on a phone, up to 1.25x on
 a tablet (`UiScale.ui_unit`). The smallest role is 2.5 mm = 15 pt on an iPhone.
+The player's text size is `UiStyle.text_scale`: sentences use `UiStyle.type_px` and grow
+with all of it, headlines with half; names, buttons and numbers use `UiStyle.name_px`,
+which stops where the width of the screen does (`UiStyle.names_max`). Cards in the fight take the largest
+size at which they still fit (`UiStyle.with_text`). `run_ui_tests.gd -- --text=1.3` runs every test at that size.
 
 ### InputFrame semantics
 
@@ -525,6 +531,7 @@ Every value is clamped on load, so a hand-edited file cannot break the layout.
 | `haptics` | bool | true |
 | `reduced_motion` | bool | false |
 | `slowmo_assist` | bool | false |
+| `text_size` | 1.0, 1.15, 1.3 | 1.0 |
 | `show_debug` | bool | false |
 | `coach_hints` | bool | true (the coach turns it off when done or skipped) |
 

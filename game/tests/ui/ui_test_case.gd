@@ -6,6 +6,9 @@ const PHONE := Vector2(1558, 720)    # 2532x1170 window under canvas_items/expan
 const PHONE_PPM := 11.1              # ~460 dpi iPhone
 const TEST_CFG := "user://ui_test_settings.cfg"
 
+## The text size every test runs at (run_ui_tests.gd -- --text=1.3).
+static var text_size := 1.0
+
 var host: SceneTree
 var checks := 0
 var failures: Array[String] = []
@@ -18,6 +21,7 @@ func before_each() -> void:
 	settings = GameSettings.new()
 	settings.storage_path = TEST_CFG
 	GameSettings.set_current(settings)
+	settings.text_size = text_size
 	Haptics.reset_for_tests()
 	Haptics.hardware_enabled = false
 

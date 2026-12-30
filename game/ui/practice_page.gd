@@ -61,11 +61,13 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		if g == "Duels":
 			add_child(_rivals(list))
 			_shelf(list, "MarksRivals")
+			_tell(list, get_node("Rivals"), progress)
 			if _small and list.any(func(it: Dictionary) -> bool: return it.locked):      # the heading has the level in it
 				add_child(MenuWidgets.body(LOCKED_NOTE, u, UiStyle.INK_DIM))
 		if g == SECOND:
 			add_child(_rivals(list, "Second"))
 			_shelf(list, "MarksSecond")
+			_tell(list, get_node("Second"), progress)
 			if _small:
 				_one_row(progress)
 		if g == (SECOND if items.any(func(it: Dictionary) -> bool: return it.get("group", "") == SECOND) else "Duels"):
@@ -83,7 +85,11 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		var cells: Array[Control] = []
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
-		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
+		var tiles := MenuWidgets.grid(maxi(2, columns), cells, u)
+		tiles.name = g.replace(" ", "")
+		add_child(tiles)
+		if g != "Free play":              # what those two are the pictures under them say
+			_tell(list, tiles, progress)
 		# Free play's court and light, right under the cards they are for.
 		if g == "Free play" and settings != null:
 			add_child(_place_row(settings))
@@ -229,6 +235,34 @@ func _shelf(list: Array, nm: String) -> void:
 	add_child(shelf)
 
 
+## On a phone, where tiles and faces have no room for words: one line under them about the one at hand. That is the one under the finger or the focus, before
+## that the one played last, or the first that is open.
+func _tell(list: Array, cards: Control, progress: Progression) -> void:
+	if not _small or list.is_empty():
+		return
+	var l := MenuWidgets.label("", UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.INK_DIM, true)
+	l.name = "About" + cards.name
+	add_child(l)
+	var at: Dictionary = list[0]
+	for it: Dictionary in list:
+		var say := func() -> void: l.text = about(it)
+		var c := cards.get_node(NodePath(String(it.id))) as BaseButton
+		c.button_down.connect(say)
+		c.focus_entered.connect(say)
+		c.mouse_entered.connect(say)
+		if progress != null and progress.last_scenario == it.id and not it.locked or at.locked and not it.locked:
+			at = it
+	l.text = about(at)
+
+
+## One sentence about an item.
+static func about(it: Dictionary) -> String:
+	if it.get("locked", false):
+		return "%s: %s" % [it.title, LOCKED_NOTE.to_lower().replace("training path", "Training Path")]
+	var words := UiText.trial_goal(it.id) if it.get("kind", "") == "trial" else String(UiText.CARD.get(it.id, it.get("subtitle", "")))
+	return "%s: %s" % [it.title, words.get_slice(". ", 0).trim_suffix(".")]
+
+
 ## First and second meetings take turns in one row. It opens on those the player is at.
 func _one_row(progress: Progression) -> void:
 	var rows: Array[Control] = [get_node("Rivals"), get_node("Second")]
@@ -236,8 +270,11 @@ func _one_row(progress: Progression) -> void:
 	var at := _shown
 	if at < 0:
 		at = 1 if progress != null and (TrainingPath.next_open(progress).ends_with("_2") or progress.last_scenario.get_slice("@", 0).ends_with("_2")) else 0
+	var told: Array[Control] = [get_node_or_null("AboutRivals"), get_node_or_null("AboutSecond")]
 	var turn := func(i: int) -> void:
 		for k in 2:
+			if told[k] != null:
+				told[k].visible = k == i
 			rows[k].visible = k == i
 			if shelves[k] != null:
 				shelves[k].visible = k == i
