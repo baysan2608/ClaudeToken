@@ -125,6 +125,11 @@ var leg := LegIK.new()
 var reaction := StanceReaction.new()
 var style := FighterStyle.new()
 var low := LowStep.new()
+var fall := BodyFall.new()           # while it is on, it has the whole body
+var fall_alpha := 1.0                # ... drawn so far between its last two ticks
+var shown_hips := Vector3.ZERO       # where the hips were drawn last, world, and how they were turned
+var shown_hips_q := Quaternion.IDENTITY
+var _fell := false
 
 # ---- state ----
 var legs_w := 0.0
@@ -262,7 +267,15 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	if ap:
 		loco.bind(ap, sampler)
 		StanceReaction.prepare(ap, sampler, _off, _root_q, _root_p)
+	_bind_fall(sk)
 	bind_secondary(sk)
+
+
+func _bind_fall(sk: Skeleton3D) -> void:
+	var rest: Array[Quaternion] = []
+	for s in S.COUNT:
+		rest.append(sk.get_bone_rest(_bi[s]).basis.get_rotation_quaternion())
+	fall.bind(AnimClipSampler.new(PackedStringArray(SLOTS)), _off, rest, _root_q, _root_p, leg_k)
 
 
 ## Takes on a build (FighterBuild): the same clips on other bones.
@@ -276,6 +289,7 @@ func fit(sk: Skeleton3D, build: Dictionary) -> void:
 	_ankle_h = _rest_h.x * leg_k
 	_ball_h = _rest_h.y * leg_k
 	_leg_len = _off[S.SHIN_L].length() + _off[S.FOOT_L].length()
+	_bind_fall(sk)
 	if secondary:
 		secondary.fit(sk, build)
 	reset()
@@ -322,6 +336,8 @@ func kick_pelvis(v: float) -> void:
 ## Forget all motion history (teleport, round reset).
 func reset() -> void:
 	hits.reset()
+	fall.on = false
+	_fell = false
 	for f in feet:
 		f.reset()
 	if secondary:
@@ -439,6 +455,9 @@ func _modify(sk: Skeleton3D) -> void:
 		return
 	var dt := _step_dt
 	_step_dt = 0.0            # a second call in the same frame re-poses without advancing time
+	if fall.on:
+		_show_fall(sk, dt)
+		return
 	var l := _l
 	var min_w := 0.02 if lod == 0 else 0.34
 
@@ -481,6 +500,11 @@ func _modify(sk: Skeleton3D) -> void:
 
 	_hp *= leg_k                     # longer legs carry the hips higher and take longer steps
 
+	if _fell:                        # the model may stand elsewhere under the body that lies there: it is that body the next pose comes from
+		_fell = false
+		var now := sk.global_transform
+		_prev[S.HIPS] = (_root_q.inverse() * now.basis.get_rotation_quaternion().inverse() * shown_hips_q).normalized()
+		_prev_hp = _root_q.inverse() * (now.affine_inverse() * shown_hips - _root_p)
 	# ---- 3. transition
 	if _tr_pending:
 		_carry_left = 0.0
@@ -780,12 +804,59 @@ func _modify(sk: Skeleton3D) -> void:
 	if secondary and lod == 0 and AnimRigSettings.secondary:
 		secondary.update(sk, xf, xq, dt, hp, gh, _head_pos, gx, hp + gh * _off[S.THIGH_L], knee_l,
 			hp + gh * _off[S.THIGH_R], knee_r, chest_p, chest_p + gc * _off[S.NECK], floor_y)
+	_drawn(sk, xf)
+
+
+## Where hips, hands and foot have been drawn.
+func _drawn(sk: Skeleton3D, xf: Transform3D) -> void:
+	var hips_g := xf * sk.get_bone_global_pose(_bi[S.HIPS])
+	shown_hips = hips_g.origin
+	shown_hips_q = hips_g.basis.get_rotation_quaternion()
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	foot_world = xf * sk.get_bone_global_pose(_bi[S.TOE_R]).origin
 	hand_frame = Engine.get_process_frames()
 	if ground_shadow:
 		_place_shadow(sk, xf)
+
+
+## The body falls or lies by itself (BodyFall): its pose as it is, no layer on top.
+func _show_fall(sk: Skeleton3D, dt: float) -> void:
+	var xf := sk.global_transform
+	var xq := xf.basis.get_rotation_quaternion()
+	var l := _l
+	var hp := xf.affine_inverse() * fall.pose(fall_alpha, l)
+	var gh := (xq.inverse() * l[S.HIPS]).normalized()
+	l[S.HIPS] = (_root_q.inverse() * gh).normalized()
+	_hp = _root_q.inverse() * (hp - _root_p)
+	for s in S.COUNT:
+		_prev[s] = l[s]
+		sk.set_bone_pose_rotation(_bi[s], l[s])
+	sk.set_bone_pose_position(_bi[S.HIPS], _hp)
+	_prev_hp = _hp
+	_have_prev = true
+	_prev_dt = 0.0
+	_fell = true
+	_tr_pending = false
+	_tr_u = 1.0
+	_out_u = 1.0
+	_carry_left = 0.0
+	ik_w = 0.0
+	pelvis_shift = 0.0
+	reach_drop = 0.0
+	feet[0].reset()
+	feet[1].reset()
+	if secondary and lod == 0 and AnimRigSettings.secondary:
+		var gs := gh * l[S.SPINE]
+		var gc := gs * l[S.CHEST]
+		var gn := gc * l[S.NECK]
+		var chest_p := hp + gh * _off[S.SPINE] + gs * _off[S.CHEST]
+		_head_pos = chest_p + gc * _off[S.NECK] + gn * _off[S.HEAD]
+		var tl := hp + gh * _off[S.THIGH_L]
+		var tr := hp + gh * _off[S.THIGH_R]
+		secondary.update(sk, xf, xq, dt, hp, gh, _head_pos, gn * l[S.HEAD], tl, tl + gh * l[S.THIGH_L] * _off[S.SHIN_L],
+			tr, tr + gh * l[S.THIGH_R] * _off[S.SHIN_R], chest_p, chest_p + gc * _off[S.NECK], floor_y)
+	_drawn(sk, xf)
 
 
 ## A rotation as axis x angle.

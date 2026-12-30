@@ -23,6 +23,9 @@ var _cue := 0
 var _focus := Vector3.ZERO
 var _who := 0
 var worn := ["player", "mason"]
+var case := "stone"                    # which blow the take "fall" shows
+var _flying: Array = []                # [body, what is drawn for it]: what the lab throws
+var _seen_log := 0
 var embedded := false                  # pose_strip steps the take by hand: no court, no camera, no arguments
 
 
@@ -30,6 +33,7 @@ func _ready() -> void:
 	var plain := false
 	var tails := false
 	var stage := false
+	var clip_falls := false
 	var theme := "dusk"
 	if embedded:
 		_begin(false)
@@ -49,6 +53,10 @@ func _ready() -> void:
 			tails = true
 		elif a == "--rival":
 			_who = 1
+		elif a.begins_with("--case="):
+			case = a.substr(7)
+		elif a == "--clip-falls":
+			clip_falls = true
 		elif a == "--stage":
 			stage = true
 		elif a.begins_with("--theme="):
@@ -58,6 +66,7 @@ func _ready() -> void:
 		elif a.begins_with("--rival-outfit="):
 			worn[1] = a.substr(15)
 	AnimRigSettings.set_all(not plain)
+	AnimRigSettings.falls = not clip_falls and not plain
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	world = h.w
 	var av := ArenaView.new()
@@ -128,8 +137,15 @@ func _physics_process(_dt: float) -> void:
 		_cue += 1
 	h.step(1)
 	t += Sim.DT
+	for i in range(_seen_log, h.log.size()):
+		if h.log[i].type == "hit":
+			views[int(h.log[i].actor)].struck(h.log[i])
+	_seen_log = h.log.size()
 	for a in world.actors:
 		views[a.id].push_state(a)
+	for f: Array in _flying:
+		f[1].global_position = (f[0] as MatBody).pos + Vector3(0, f[0].wall_half.y if f[0].form == Sim.Form.WALL else 0.0, 0)
+		f[1].visible = f[0].alive
 
 
 ## One tick by hand (embedded): sim, view, clip, and the rig's pose left on the skeleton to be read.
@@ -153,7 +169,7 @@ func _process(dt: float) -> void:
 	_focus = _focus.lerp(fv.global_position, 1.0 - exp(-10.0 * dt)) if _focus.distance_to(fv.global_position) < 2.0 else fv.global_position
 	var c := _focus + Vector3(0, 0.86, 0)
 	var dir: Vector3 = {"side": Vector3(1, 0.12, 0), "front": Vector3(0.12, 0.12, -1), "34": Vector3(0.8, 0.22, -0.8),
-		"back": Vector3(0.5, 0.2, 1.0), "left": Vector3(-1, 0.12, 0), "top": Vector3(0.7, 0.9, 0.5), "low": Vector3(0.9, -0.12, -0.5)}[view]
+		"back": Vector3(0.5, 0.2, 1.0), "lens": Vector3(0.16, 0.24, -1.0), "lens_side": Vector3(-1.0, 0.24, 0.16), "left": Vector3(-1, 0.12, 0), "top": Vector3(0.7, 0.9, 0.5), "low": Vector3(0.9, -0.12, -0.5)}[view]
 	cam.global_position = c + dir.normalized() * dist
 	cam.look_at(c)
 	if t >= length:
@@ -274,6 +290,67 @@ func _take_gust() -> void:
 func _take_knockdown() -> void:
 	length = 3.6
 	strike(0.4, p, 20, 120, Vector3(-0.7, 0, -1), 7.0)
+
+
+## A blow that throws, thrown by the simulation as in a fight (--case=): what the blind pairs of the falls are filmed from (--clip-falls: the clips alone).
+func _take_fall() -> void:
+	length = 2.5
+	o.pos = Vector3(0, 0, -3.5)
+	var from := Vector3(0, 0, -1)
+	match case:
+		"stone":
+			_throw(20.0, from, 17.0, 1.2, 1.4)
+		"stone_hip":
+			_throw(45.0, Vector3(-1, 0, 0), 14.0, 0.75, 1.45)
+		"lash":
+			cue(0.4, _hit.bind(from, "water", 2.5, 0.0, 8.0))
+		"blaze":
+			cue(0.4, _hit.bind(from, "fire", 3.0, 0.0, 14.0))
+		"bolt":
+			cue(0.4, _hit.bind(from, "lightning", 2.0, 0.0, 14.0))
+		"cyclone":
+			cue(0.4, _hit.bind(from, "air", 11.0, 1.5, 7.0))
+		"wall":
+			var b := world.spawn_body(Sim.Mat.STONE, Sim.Form.WALL, 200.0, p.pos + from * 0.75, "lab")
+			b.wall_half = Vector3(0.9, 0.75, 0.16)
+			b.wall_rise = 1.0
+			b.attack_id = world.new_attack_id()
+			var mi := MeshInstance3D.new()
+			mi.mesh = BoxMesh.new()
+			(mi.mesh as BoxMesh).size = b.wall_half * 2.0
+			_show(b, mi)
+			cue(0.4, func() -> void:
+				world.hit_actor(p, {"attacker": o.id, "attack_id": b.attack_id, "damage": 12.0, "balance": 150.0, "knock": -from * 6.0 + Vector3(0, 1.2, 0),
+					"kind": "stone", "from": b.pos + from, "body": b.id}))
+
+
+func _throw(mass: float, from: Vector3, speed: float, up: float, rise: float) -> void:
+	cue(0.15, func() -> void:
+		var b := world.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, mass, p.pos + from * 4.0 + Vector3(0, up, 0), "lab")
+		b.vel = -from * speed + Vector3(0, rise, 0)
+		b.attack_id = world.new_attack_id()
+		b.attack_owner = o.id
+		b.damage = 12.0
+		b.balance_damage = 150.0
+		var mi := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.62 * pow(mass / 2600.0, 1.0 / 3.0)
+		ball.height = ball.radius * 2.0
+		mi.mesh = ball
+		_show(b, mi))
+
+
+func _show(b: MatBody, mi: MeshInstance3D) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.42, 0.38, 0.34)
+	mi.material_override = mat
+	add_child(mi)
+	_flying.append([b, mi])
+
+
+func _hit(from: Vector3, kind: String, knock: float, lift: float, dmg: float) -> void:
+	world.hit_actor(p, {"attacker": o.id, "attack_id": world.new_attack_id(), "damage": dmg, "balance": 150.0, "knock": -from * knock + Vector3(0, lift, 0),
+		"kind": kind, "from": p.pos + from + Vector3(0, 1.2, 0)})
 
 
 ## Thrown down from behind (knock_side: from the right).

@@ -6,6 +6,7 @@ const S := FighterAnimRig.S
 const FALLS := 2000
 const SHARES := 4                      # threads
 const TICKS := 66
+const ENDS := [BodyFall.P.HAND_L, BodyFall.P.HAND_R, BodyFall.P.FOOT_L, BodyFall.P.FOOT_R]
 const PARENT := [-1, 0, 1, 2, 3, 2, 5, 6, 7, 2, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19]
 ## bone from, bone to, how thick he is there (the solver's own measure)
 const LIMBS := [[S.UP_L, S.FORE_L, 0.045], [S.FORE_L, S.HAND_L, 0.035], [S.UP_R, S.FORE_R, 0.045], [S.FORE_R, S.HAND_R, 0.035], [S.THIGH_L, S.SHIN_L, 0.06],
@@ -80,6 +81,10 @@ func _deep(a: ArenaMap, near: Array[int], p: Vector3, r: float) -> float:
 			var q := p.clamp(mn, mx)
 			d = maxf(d, r - p.distance_to(q))
 	return d
+
+
+func _shoulders_low(b: BodyFall) -> bool:
+	return b.hips.y - minf(b.x[BodyFall.P.SHO_L].y, b.x[BodyFall.P.SHO_R].y) < 0.12
 
 
 func _to_water(a: ArenaMap, p: Vector3) -> float:
@@ -195,6 +200,7 @@ func _share(from: int) -> void:
 			if p.pos.x > mn.x - 4.5 and p.pos.x < mx.x + 4.5 and p.pos.z > mn.z - 4.5 and p.pos.z < mx.z + 4.5:
 				near.append(i)
 		var last := b.hips
+		var ends: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 		var cap := p.pos
 		for k in TICKS:
 			h.step(1)
@@ -205,12 +211,23 @@ func _share(from: int) -> void:
 			var jump := b.hips - last
 			var beyond := jump - (p.pos - cap)
 			_mark("hips, cm a tick beyond the capsule's way", minf(Vector2(jump.x, jump.z).length(), Vector2(beyond.x, beyond.z).length()) * 100.0, at)
+			if k > 48:
+				for i in ENDS.size():
+					var by := b.x[ENDS[i]].distance_to(ends[i]) * 100.0
+					if b._all_lo.is_empty():
+						_mark("hand or foot, cm a tick lying in the open", by, at)
+					_mark("hand or foot, cm a tick lying anywhere", by, at)
+			for i in ENDS.size():
+				ends[i] = b.x[ENDS[i]]
 			last = b.hips
 			cap = p.pos
 		var sp := 0.0
 		for i in b.v.size():
 			sp = maxf(sp, b.v[i].length())
 		_mark("m/s at the end", sp, "fall %d (%s)" % [n, a.id])
+		if not _shoulders_low(b):
+			_mark("(falls that end with the hips over the shoulders)", worst.get("(falls that end with the hips over the shoulders)", 0.0) + 1.0, "")
+			_mark("hips over the shoulders at the end", b.hips.y - minf(b.x[BodyFall.P.SHO_L].y, b.x[BodyFall.P.SHO_R].y), "fall %d (%s)" % [n, a.id])
 		_mark("ticks wedged in", b.held, "fall %d (%s)" % [n, a.id])
 
 
@@ -245,6 +262,7 @@ func test_two_thousand_falls_keep_every_bone_joint_and_stone() -> void:
 	check(worst["opened the wrong way"] < 1.0, "no knee or elbow opens the wrong way (%.1f deg)" % worst["opened the wrong way"])
 	check(worst["bent sideways"] < 3.0, "... or bends sideways (%.1f deg)" % worst["bent sideways"])
 	check(worst["rolled leg"] < 60.0 and worst["rolled arm"] < 100.0, "no limb is wrung in its socket (%.0f, %.0f deg)" % [worst["rolled leg"], worst["rolled arm"]])
+	check(worst.get("(falls that end with the hips over the shoulders)", 0.0) <= FALLS * 0.0125, "nobody ends on his head but in a rare corner")
 	check(worst.hips < 0.35, "the hips stay with the capsule (%.3f m, %s)" % [worst.hips, where.hips])
 	st.free()
 

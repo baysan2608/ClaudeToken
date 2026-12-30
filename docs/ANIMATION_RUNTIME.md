@@ -115,6 +115,18 @@ A downed fighter who is struck again (the sim drops the `knockdown` kind then) s
 **Room to lie** (`fall_room.gd`): the simulation knows an upright capsule only. Where head or feet would end inside a wall, a ledge or beyond a rim, the picture of the body slides
 along its own line while it falls (up to 0.85 m), or turns if that is not enough, and is back over the capsule when he stands up.
 
+### Falls
+**The body falls by itself** (`body_fall.gd`, `BodyFall`; `FighterAnimRig.fall`): a blow that throws him hands the pose on screen to fourteen points with
+masses that fall under the simulation's gravity, one step per simulation tick. The clip above is what his muscles want: hardly at first, more as he braces
+(hands first), little when he lies. Every tick the points are put back into his own bones (none stretches, knees and elbows are hinges), out of floor and
+stone, and the hips within 0.35 m of the capsule, whose way and times stay the simulation's. The same ticks give the same fall.
+`FighterView._strike_body` says where and as what the blow struck (`struck(e)` takes the `hit` event; `Game.stepped` brings it): a stone at its place,
+by mass times speed; a lash round the shins; a blaze high, arms up; a bolt all muscles stiff for 0.13 s, then limp; a cyclone turns him; a sent wall flat on the front.
+While it is on, `_show_fall` draws it alone: no layer, no foot IK. The rise is still the clip: `_from_the_floor` picks it by how he lies (back or front), puts the
+model under the body without a jump and lets it run back to the capsule; the clip starts slowly and ends in time. `AnimRigSettings.falls = false`, quality 0 and
+fighters far away keep the clips alone. Film both: take `fall` with `--case=stone|stone_hip|lash|blaze|bolt|cyclone|wall`, and `--clip-falls` for the clips.
+`tests/anim/test_body_fall.gd` throws 2000 of them on all courts.
+
 ### The jab
 `fire_jab` reaches its contact pose with the sim's startup end and is then held at 30 % speed through the active phase (`CONTACT_HOLD`), with the
 follow-through spread over the recovery. A button still down keeps it near contact until the sim decides between tap and charge (also `water_whip`,

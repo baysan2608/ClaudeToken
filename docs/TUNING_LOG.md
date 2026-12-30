@@ -642,3 +642,9 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 | # | What was wrong | Now | Measured |
 |---|---|---|---|
 | FR1 | The brackets stood round the capsule: over a rival in a deep stance hung a third of a body of empty air, and whoever lay on the floor lay outside of them | from the feet to the crown of the head as drawn, softly (10 a second); the width stays | duel_ember 5.8 s: air over the head 36 % of the body before, about 15 % now |
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| FA1 | Whatever threw him, he fell by one of two clips turned to the blow, and sat on the air for a moment on the way | the body falls by its own weight, bones, joints and stone; the clip is only what the muscles want (`body_fall.gd`) | 2000 falls: worst limb 1.9 cm in stone, hips 0.347 m from the capsule; about 135 us a tick on average |
+| FA2 | A stone, a lash, a blaze, a bolt, a cyclone and a sent wall all looked the same | each strikes where it struck: stone 4 to 10 m/s by its momentum, lash 11 at the shins, blaze 7 high, bolt 0.13 s stiff, cyclone turns him by 0.6 rad, wall 6 on the whole front | take `fall`, `--case=` |
+| FA3 | From the lying clip the rise set out at full pace | it begins at 0.4 of its pace, blended over 0.28 s, and is up at the same tick | hands and feet at most 4.9 cm a tick at the hand-over (clips alone 5.5) |

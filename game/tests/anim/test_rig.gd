@@ -209,7 +209,7 @@ func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void
 			var along := Vector2(-from.x, -from.z)
 			var turn := [0.0, 0.0]          # fastest model turn while low, and at all while rising (deg/tick)
 			var off := [0.0, 0.0]           # worst angle between body and blow: toppling, lying
-			var last := [fv.model.rotation.y]
+			var last := [fv.model.rotation.y, Vector2.ZERO]
 			var what := "%s, thrown from %d deg" % [Sim.ELEMENT_NAMES[e], deg]
 			st.run(112, func(k: int) -> void:
 				var b := _body_line()
@@ -219,9 +219,11 @@ func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void
 				if fv._cur.begins_with("knockdown") and line.length() > 0.25:
 					var i := 0 if b[0] > 0.5 else 1
 					off[i] = maxf(off[i], absf(rad_to_deg(line.angle_to(along))))
-				if k > 24:
-					if b[0] < 0.5:
-						turn[0] = maxf(turn[0], d)
+				# What is seen turning: the line from hips to head. (The model may be put under a lying body at once: nothing shows.)
+				if k > 45 and b[0] < 0.5 and minf(line.length(), last[1].length()) > 0.25:
+					turn[0] = maxf(turn[0], absf(rad_to_deg(line.angle_to(last[1]))))
+				last[1] = line
+				if k > 24 and not (d > 1.0 and b[0] < 0.4):
 					turn[1] = maxf(turn[1], d))
 			note("%s: off the blow by %.0f deg toppling, %.0f lying; turns %.2f deg/tick low, %.1f rising" % [what, off[0], off[1], turn[0], turn[1]])
 			check(off[0] < 30.0 and off[1] < 20.0, "%s: the body falls along the blow (%.0f / %.0f deg off)" % [what, off[0], off[1]])
@@ -229,6 +231,49 @@ func test_knockdowns_fall_along_the_blow_and_never_swivel_on_the_floor() -> void
 			check(turn[1] < 14.0, "%s: turning back is spread over the rise (%.1f deg/tick)" % [what, turn[1]])
 			check(absf(fv.model.rotation.y) < 0.02 and p.stun <= 0.0, "%s: faces the fight again when the sim lets go" % what)
 			_done()
+
+
+## The body that fell by itself (BodyFall) hands over to the clip that gets it up: nothing jumps, and the model is back in its place.
+func test_the_rise_takes_over_from_where_the_body_lies() -> void:
+	const S := FighterAnimRig.S
+	const ENDS := [S.HIPS, S.HEAD, S.HAND_L, S.HAND_R, S.FOOT_L, S.FOOT_R]
+	for deg: float in [0.0, 70.0, -120.0, 180.0]:
+		_stage()
+		st.run(40)
+		_down_blow(p.forward().rotated(Vector3.UP, deg_to_rad(deg)))
+		var last: Array[Vector3] = []
+		var worst := [0.0, 0.0]          # cm a tick beyond the simulation's way: over the hand-over (the clip itself starts with 5.5), and in all of the rise
+		var seen := [0, 0]               # ticks he fell by himself, ticks of the rise
+		var was := [p.pos]
+		st.run(120, func(_k: int) -> void:
+			var now: Array[Vector3] = []
+			for s: int in ENDS:
+				now.append(fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[s]).origin)
+			if fv.rig.fall.on:
+				seen[0] += 1
+			elif p.stun > 0.0 and seen[0] > 0:
+				seen[1] += 1
+				for i in now.size():
+					var d := now[i].distance_to(last[i] + p.pos - was[0]) * 100.0
+					worst[1] = maxf(worst[1], d)
+					if seen[1] <= 2:
+						worst[0] = maxf(worst[0], d)
+			last.assign(now)
+			was[0] = p.pos)
+		note("%d deg: %d ticks fallen, %d risen; at most %.1f cm a tick at the hand-over, %.1f in the rise" % [deg, seen[0], seen[1], worst[0], worst[1]])
+		check(seen[0] > 55, "he falls by himself")
+		check(worst[0] < 6.5, "no jump from lying to rising (%.1f cm)" % worst[0])
+		check(worst[1] < 16.0, "nor later in the rise (%.1f cm)" % worst[1])
+		check(fv.model.position.length() < 0.005 and absf(fv.model.rotation.y) < 0.02, "and stands where the rules have him")
+		_done()
+	_stage()
+	AnimRigSettings.falls = false
+	st.run(40)
+	_down_blow(p.forward())
+	st.run(20)
+	check(not fv.rig.fall.on and fv._cur == "knockdown", "switched off, the clip alone falls")
+	AnimRigSettings.falls = true
+	_done()
 
 
 func test_struck_on_the_floor_stays_down_and_then_rises() -> void:
@@ -241,14 +286,15 @@ func test_struck_on_the_floor_stays_down_and_then_rises() -> void:
 		var pop := [0.0]
 		var last := [_body_line()[0]]
 		var low_turn := [0.0]
-		var yaw := [fv.model.rotation.y]
+		var yaw := [_body_line()[1]]
 		while p.stun > 0.0:
 			st.run(1)
 			var h: float = _body_line()[0]
 			pop[0] = maxf(pop[0], h - last[0])
-			if h < 0.5 and at > 24:
-				low_turn[0] = maxf(low_turn[0], absf(rad_to_deg(fv.model.rotation.y - yaw[0])))
-			yaw[0] = fv.model.rotation.y
+			var line: Vector2 = _body_line()[1]
+			if h < 0.5 and at > 24 and minf(line.length(), yaw[0].length()) > 0.25:
+				low_turn[0] = maxf(low_turn[0], absf(rad_to_deg(line.angle_to(yaw[0]))))
+			yaw[0] = line
 			last[0] = h
 		st.run(1)
 		note("struck again after %d ticks: head rises at most %.0f cm per tick" % [at, pop[0] * 100.0])

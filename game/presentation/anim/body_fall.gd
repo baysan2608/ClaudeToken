@@ -250,6 +250,8 @@ func blow(kind: String, at: Vector3, dir: Vector3, speed: float, vel: Vector3) -
 			"lash":                                     # round the shins: the feet are gone from under him
 				var low := clampf(1.0 - (p.y - _floor) / 0.75, 0.0, 1.0)
 				add = (-dir * 0.85 + Vector3(0, 0.62, 0)) * speed * low * (1.12 if i % 2 == 0 else 0.88)
+				if i == P.KNEE_L or i == P.KNEE_R:       # (the thighs go up with them)
+					add += (Vector3(0, 0.42, 0) - dir * 0.25) * speed
 			"blaze":                                    # a hot front, highest at the face, the arms fly up with it
 				var high := smoothstep(0.55, 1.5, p.y - _floor)
 				add = dir * speed * high
@@ -270,7 +272,7 @@ func blow(kind: String, at: Vector3, dir: Vector3, speed: float, vel: Vector3) -
 			"wall":                                     # flat on the whole front: nothing lags but the shins
 				add = dir * speed * (0.35 + 0.65 * smoothstep(0.1, 0.7, p.y - _floor))
 			_:
-				add = dir * speed * exp(-(p - at).length_squared() / 0.075)
+				add = dir * speed * exp(-(p - at).length_squared() / 0.10)
 		v[i] += add
 	var gone := _centre(v) - before
 	var lift := gone.y if kind == "cyclone" else 0.0
@@ -398,8 +400,8 @@ func _within_reach() -> void:
 	for p in x:
 		mn = mn.min(p)
 		mx = mx.max(p)
-	mn -= Vector3(0.37, 0.45, 0.37)
-	mx += Vector3(0.37, 0.0, 0.37)
+	mn -= Vector3(0.50, 0.45, 0.50)
+	mx += Vector3(0.50, 0.0, 0.50)
 	for i in _all_lo.size():                             # one that lies under all of him is his floor
 		if _all_under[i] != 0 and _all_lo[i].x <= mn.x and _all_hi[i].x >= mx.x and _all_lo[i].z <= mn.z and _all_hi[i].z >= mx.z:
 			_floor = maxf(_floor, _all_hi[i].y)
@@ -533,6 +535,7 @@ func step(cap: Vector3, vel: Vector3) -> void:
 	var pull := [m[0] * PULL, m[1] * PULL, m[2] * PULL, m[3] * PULL]
 	var hold := [minf(0.30 * m[0] / (0.25 + sqrt(m[0])), 0.6), minf(0.30 * m[1] / (0.25 + sqrt(m[1])), 0.6), minf(0.30 * m[2] / (0.25 + sqrt(m[2])), 0.6), minf(0.30 * m[3] / (0.25 + sqrt(m[3])), 0.6)]
 	var fall := Vector3(0, -Sim.GRAVITY * DT * DT, 0)
+	var tired := lerpf(0.02, 0.003, smoothstep(0.35, 0.6, t))      # m a tick: lying down, no muscle lifts him against his own weight
 	for i in P.COUNT:
 		var k: int = GROUP[i]
 		var vi := v[i] + lead
@@ -547,9 +550,21 @@ func step(cap: Vector3, vel: Vector3) -> void:
 		var p := x[i]
 		_x0[i] = p
 		p += vi * DT
-		p += (g[i] + shift - p) * float(pull[k])
+		var want := (g[i] + shift - p) * float(pull[k])
+		var much := want.length_squared()
+		p += want if much < tired * tired else want * (tired / sqrt(much))
 		x[i] = p + fall
 		_pen[i] = 0.0
+
+	if t < 0.5 and _struck > 0.06 and _all_lo.is_empty():            # still in the air he comes round to the way the blow went
+		var lies := x[P.SHO_L] + x[P.SHO_R] - x[P.HIP_L] - x[P.HIP_R]
+		var ought := g[P.SHO_L] + g[P.SHO_R] - g[P.HIP_L] - g[P.HIP_R]
+		if Vector2(lies.x, lies.z).length_squared() > 0.09 and Vector2(ought.x, ought.z).length_squared() > 0.09:
+			var by := clampf(Vector2(lies.x, lies.z).angle_to(Vector2(ought.x, ought.z)) * 0.10, -0.03, 0.03)
+			var c0 := _centre(x)
+			for i in P.COUNT:
+				var r := x[i] - c0
+				x[i] += Vector3(-r.z, 0.0, r.x) * by
 
 	_within_reach()
 	_relax(cap)
@@ -634,11 +649,14 @@ func step(cap: Vector3, vel: Vector3) -> void:
 	# ---- speeds are what really happened
 	var most := 0.0
 	var calm := lerpf(0.985, 0.78, smoothstep(0.65, 0.95, t))
+	var climb := lerpf(1.2, 0.0, smoothstep(0.3, 0.45, t))         # m/s up a point may gain by way of the others: nobody lying there climbs
 	for i in P.COUNT:
 		var mv := x[i] - _x0[i]
 		most = maxf(most, mv.length_squared())
 		var sp := mv.length() / DT
+		var rose := v[i].y
 		v[i] = mv * (calm / DT * minf(1.0, _pace[i] / maxf(sp, 1e-4)))      # (being put out of a stone is no push)
+		v[i].y = minf(v[i].y, maxf(rose, 0.0) + climb)
 	if t > 0.7 and most < CALM * CALM:
 		_still += 1
 		asleep = _still > 5
@@ -1067,6 +1085,18 @@ func _search(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3, w
 	var ax := want.cross(Vector3.UP)
 	ax = ax.normalized() if ax.length_squared() > 1e-6 else Vector3.RIGHT
 	var ay := ax.cross(want)
+	# Mostly it is enough to lift it a little as it is, or to open the joint.
+	for k in 14:
+		var up := _reach(i, par, rd, want.rotated(ax, 0.05 * float(k % 7 + 1)))
+		var f := f0 * (1.0 if k < 7 else 0.75)
+		var mid := root + up * l1
+		var ref := (Quaternion(rd, up) * rn) if rd.dot(up) > -0.999 else rn
+		var side := ref.cross(up)
+		if _depth(mid, mid + (up * cos(f) + (side * cos(a0) + ref * sin(a0)) * sin(f)) * l2, r_mid, r_end) < 0.0075 and _depth(root, mid, r_mid, r_mid) < 0.0075:
+			_mid = mid
+			_end = mid + (up * cos(f) + (side * cos(a0) + ref * sin(a0)) * sin(f)) * l2
+			_close(i, up, ref, side, a0, f)
+			return
 	for w in 9:
 		var up := want
 		if w > 0:
@@ -1093,6 +1123,28 @@ func _search(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3, w
 					b_up = up
 					b_a = a
 					b_f = f
+	# Only as far that way as it takes: a limb gives way, it does not jump.
+	var lo := 0.0
+	var hi := 1.0
+	var turn := want.cross(b_up)
+	var by := atan2(turn.length(), want.dot(b_up))
+	turn = turn.normalized() if by > 1e-3 else ax
+	var to_a := b_a
+	var to_f := b_f
+	for k in 4:
+		var h := (lo + hi) * 0.5
+		var up := want.rotated(turn, by * h) if by > 1e-3 else want
+		var a := lerpf(a0, to_a, h)
+		var f := lerpf(f0, to_f, h)
+		var r_ := (Quaternion(rd, up) * rn) if rd.dot(up) > -0.999 else rn
+		var m := root + up * l1
+		if maxf(_depth(root, m, r_mid, r_mid), _depth(m, m + (up * cos(f) + (r_.cross(up) * cos(a) + r_ * sin(a)) * sin(f)) * l2, r_mid, r_end)) < 0.0075:
+			hi = h
+			b_up = up
+			b_a = a
+			b_f = f
+		else:
+			lo = h
 	var ref := (Quaternion(rd, b_up) * rn) if rd.dot(b_up) > -0.999 else rn
 	var side := ref.cross(b_up)
 	_mid = root + b_up * l1
@@ -1159,6 +1211,15 @@ func _lay(at: Vector3, q: Quaternion, tip: Vector3, r: float) -> Quaternion:
 	if to == d:
 		return q
 	return (Quaternion(d / l, to / l) * q).normalized()
+
+
+## Has his back or breast met the floor?
+func trunk_down() -> bool:
+	return _met & (1 << P.SHO_L | 1 << P.SHO_R | 1 << P.WAIST) != 0
+
+
+func hips_q() -> Quaternion:
+	return local[S.HIPS]
 
 
 ## The pose between the last two ticks: local rotations into l (the hips' in the world), returns the hips' place.
