@@ -57,6 +57,8 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 | persona | 2, after body | With the colours covered one names the rival by the way they move, and the element by the feet; faces strain, wince and watch; entrances and wins come close enough to see it (`elements/persona.md`). | 30 December: footwork (nine of nine silhouettes sorted right without colours) and faces merged; cloth, entrances and wins still at work on `claude/fourfold-body` |
 | mastery | 2, after rules | Three things to show every rival, a room where every attack waits for all its answers, a defeat that says what beat you, rewards one puts on at once, Gauntlet runs that differ (`elements/mastery.md`). From the "Later" list of `director_review.md`. | begun 30 December on `claude/fourfold-rules` |
 | place | 3 | Water freezes into a floor one crosses and slides on; cover cracks, breaks and falls on whoever hides behind it (`elements/place.md`). Three sessions side by side: rules, ice, ruins. | begun 30 December: the rules on `claude/fourfold-ground` |
+| falls | 3, after persona | A body that is struck behaves like a body: folds round the blow, arms and head come after, no two falls alike, a knockout goes limp (`elements/falls.md`). | planned |
+| storm | 3, after horizon and answer | Rain with depth that splashes on stone, heads and shoulders, gutters that run, clouds that light up from inside (`elements/storm.md`). | planned |
 
 ## Turned down, and why
 
