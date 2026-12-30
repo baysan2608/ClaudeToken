@@ -276,7 +276,7 @@ func _tell(list: Array, cards: Control, progress: Progression) -> void:
 
 ## One sentence about an item.
 static func about(it: Dictionary) -> String:
-	if it.get("locked", false):
+	if it.get("locked", false) and not UiText.CARD.has(it.id):      # how the rivals open stands under them already
 		return "%s: %s" % [it.title, LOCKED_NOTE.to_lower().replace("training path", "Training Path")]
 	var words := UiText.trial_goal(it.id) if it.get("kind", "") == "trial" else String(UiText.CARD.get(it.id, it.get("subtitle", "")))
 	return "%s: %s" % [it.title, words.get_slice(". ", 0).trim_suffix(".")]
