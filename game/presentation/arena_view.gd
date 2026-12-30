@@ -1087,6 +1087,8 @@ func _ruined(surf: String, of: ShaderMaterial) -> ShaderMaterial:
 		var v: Variant = of.get_shader_parameter(u.name)
 		if v != null and not String(u.name).begins_with("fade_"):
 			m.set_shader_parameter(u.name, v)
+	if of.has_meta("firelit"):
+		m.set_meta("firelit", true)
 	return m
 
 
