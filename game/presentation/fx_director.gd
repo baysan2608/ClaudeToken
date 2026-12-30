@@ -66,6 +66,8 @@ var hit_stop: HitStop = null             # GameActivity's: a slow beat begins wh
 var _reeling := {}                       # actor id -> s of the opening after a perfect guard, while it lasts
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
 var _rides := {}             # actor id -> RideFX that carries them now
+const GLIDE_WAKE_M := 2.5      # m over the floor below which a glide stirs it
+var _glides := {}            # actor id -> what their glide still owes the floor under it (m)
 var _wakes := {}             # actor id -> tick of the last push their ride gave the pool ...
 const WAKE_TICKS := 15                    # ... and how long that is enough for
 var _feet := {}              # FighterView -> its two foot bones
@@ -92,6 +94,7 @@ func bind(w: CombatWorld) -> void:
 			views.pool.release(n)
 	_rides.clear()
 	_wakes.clear()
+	_glides.clear()
 	_feet.clear()
 	_heat_fx.clear()
 	for id: int in _readied:
@@ -1269,11 +1272,72 @@ func _update_rides(dt: float) -> void:
 		n.move(at, ac.action.data.dir, Vector2(ac.vel.x, ac.vel.z).length(), dt)
 		if (world.tick + a) % 4 == 0:
 			n.sun(_in_sun(ac.pos))
+			n.over(_fields().ground_at(ac.pos))
 		if n.element == Sim.Element.FIRE and fv != null:
 			n.limbs(_rear_sole(fv, at, ac.action.data.dir), fv.hand_position(false), fv.hand_position(true), dt)
 		if n.element != Sim.Element.EARTH and world.arena.in_pool(ac.pos.x, ac.pos.z) and world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
 			_wakes[a] = world.tick
 			WorldForce.push(ac.pos, 0.0, 0.32, 3.5)
+
+
+## Low over the floor a glide ploughs what lies on it: two lobes roll out to either side behind him, denser the lower he is; over the pool rings.
+func _update_glides(dt: float) -> void:
+	for a: int in fighters:
+		var ac := world.get_actor(a)
+		if ac == null or not ac.gliding:
+			if _glides.has(a):
+				_glides.erase(a)
+				if ac != null and ac.grounded:
+					_out_of_the_air(ac.pos)
+			continue
+		var floor_y := world.arena.ground_height(ac.pos.x, ac.pos.z, ac.pos.y)
+		var low := 1.0 - (ac.pos.y - floor_y) / GLIDE_WAKE_M
+		var go := Vector3(ac.vel.x, 0.0, ac.vel.z)
+		var owed: float = _glides.get(a, 0.0)
+		if low <= 0.0:
+			_glides[a] = 0.0
+			continue
+		low = sqrt(low)
+		var f := _fields()
+		owed += (go.length() + 1.5) * dt * VfxFields.DENSITY[VfxMaterials.quality]
+		var at := Vector3(ac.pos.x, floor_y, ac.pos.z)
+		if world.arena.in_pool(at.x, at.z):
+			if world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
+				_wakes[a] = world.tick
+				WorldForce.push(at, 0.0, 0.42 * low, 3.0)
+			owed = minf(owed, 0.1)
+		var dir := go.normalized()
+		var side := dir.cross(Vector3.UP) if dir != Vector3.ZERO else Vector3.RIGHT
+		var ground := f.ground_at(at)
+		while owed > 0.0:
+			owed -= 0.10
+			var s := 1.0 if f.rng.randf() < 0.5 else -1.0
+			var far := f.rng.randf()
+			f.puff(VfxFields.DUST, at + dir * (0.45 - 0.7 * f.rng.randf()) + side * (s * (0.22 + 0.25 * far)) + Vector3(0.0, 0.05, 0.0),
+				side * (s * (1.5 + 1.3 * far)) + go * 0.16 + Vector3(0.0, 0.45, 0.0), 0.17, 0.46 + 0.30 * f.rng.randf(), 1.0 + 0.7 * f.rng.randf(), f.dust_of(ground),
+				(0.56 if ground != VfxFields.Ground.WET else 0.34) * low, 2.6, 0.06, floor_y, s * 1.6, 0.0, 0.08)
+			if far > 0.88 and ground != VfxFields.Ground.WATER:
+				f.chip(VfxFields.LEAF, at + side * (s * 0.4) + Vector3(0.0, 0.05, 0.0), side * (s * 1.4) + go * 0.3 + Vector3(0.0, 1.4 * low, 0.0), 0.05 + 0.03 * f.rng.randf(), 2.0, f.leaf_tint(), floor_y)
+		_glides[a] = owed
+
+
+## A glide sets him down: the air that carried him goes out over the floor, turning, and takes the dust along.
+func _out_of_the_air(at: Vector3) -> void:
+	var f := _fields()
+	if world.arena.in_pool(at.x, at.z):
+		WorldForce.push(at, 0.0, 0.6, 4.0)
+		return
+	var ground := f.ground_at(at)
+	var n := f.amount(26.0)
+	for i in n:
+		var ang := TAU * float(i) / n * 2.0 + 0.35 * f.rng.randf()
+		var out := Vector3(cos(ang), 0.0, sin(ang))
+		var arm := 0.62 + 0.38 * sin(ang * 3.0)                       # (three arms, no ring)
+		f.puff(VfxFields.DUST, at + out * (0.22 + 0.30 * float(i) / n) + Vector3(0.0, 0.06, 0.0), out * (2.1 * arm + 0.5) + Vector3(-out.z, 0.0, out.x) * 2.2 + Vector3(0.0, 0.3, 0.0),
+			0.15, 0.40 + 0.26 * f.rng.randf(), 0.8 + 0.6 * f.rng.randf(), f.dust_of(ground), (0.58 if ground != VfxFields.Ground.WET else 0.34) * arm, 2.8, 0.06, at.y, -1.8, 0.05 * f.rng.randf(), 0.12)
+	for i in f.amount(3.0):
+		var out := f.in_disc(Vector3.UP)
+		f.chip(VfxFields.LEAF, at + out * 0.3 + Vector3(0.0, 0.06, 0.0), out * 2.0 + Vector3(0.0, 1.3, 0.0), 0.05 + 0.03 * f.rng.randf(), 2.0, f.leaf_tint(), at.y)
 
 
 func _in_sun(p: Vector3) -> float:
@@ -1304,6 +1368,7 @@ func update_continuous(dt: float) -> void:
 	_update_transient(dt)
 	if not _rides.is_empty():
 		_update_rides(dt)
+	_update_glides(dt)
 	_update_cues(dt)
 	_update_reels(dt)
 	_focus_target()

@@ -45,7 +45,7 @@ const FINGERS: Array[float] = [0.55, 2.70, 1.35, -0.25, 3.45]      # rad round t
 const FINGER := 4                    # masses that stay together in one of them
 const WHOLE := 0.16                  # s after a blow in which what bursts is still sheets and not yet strings
 const HEAD := 6                      # masses to either side of the leading one that fly as one lump
-const RUNS := 0.42                   # s that what fell off somebody runs on along the floor
+const RUNS := 0.62                   # s that what fell off somebody runs on along the floor
 
 var state := S.IDLE
 var count := 0
@@ -65,6 +65,7 @@ var _len := PackedFloat32Array()     # m of water in the link to the next one, w
 var _arc := PackedFloat32Array()
 var _cut := PackedByteArray()        # 1: the link to the next one is broken
 var _wet := PackedByteArray()        # 1: gone (landed, or left as drops)
+var _bold := 0.0                      # how much of the light it takes (see the shader)
 var _low := PackedFloat32Array()     # s since it came down and runs along the floor; < 0: in the air
 var _small := PackedFloat32Array()   # 0 .. 1: how much a piece this short still counts as a body of water
 var _tear := PackedFloat32Array()    # 0 whole .. 1 only threads
@@ -188,6 +189,7 @@ func reset() -> void:
 	_cut.fill(0)
 	_wet.fill(0)
 	_low.fill(-1.0)
+	_bold = 0.0
 	_small.fill(1.0)
 	_tear.fill(0.0)
 	_len.fill(0.12)
@@ -829,9 +831,11 @@ func _run_on(i: int) -> bool:
 	_p[i] += v * DT
 	if (_turn + i) % 4 == 0:
 		_gy[i] = _floor_under(_p[i])
+	if (roundi(_low[i] / DT) + i) % 9 == 0:
+		_soak(i, 0.26)
 	_p[i].y = _gy[i] + 0.07
-	_m[i] *= 0.99
-	_tear[i] = 0.06 + 0.55 * (_low[i] / RUNS) * (_low[i] / RUNS) + 0.08 * _rnd[i]
+	_m[i] *= 0.993
+	_tear[i] = 0.05 + 0.50 * (_low[i] / RUNS) * (_low[i] / RUNS) + 0.08 * _rnd[i]
 	if _low[i] < RUNS and age < LIFE:
 		return true
 	_wet[i] = 1
@@ -839,6 +843,12 @@ func _run_on(i: int) -> bool:
 	if i > 0:
 		_cut[i - 1] = 1
 	return false
+
+
+## Where water runs the stone goes dark at once: that is what one sees of it from afar, and what stays.
+func _soak(i: int, r: float) -> void:
+	if i % 3 == 0 and is_inside_tree():
+		fields().mark("wet", Vector3(_p[i].x, _gy[i], _p[i].z), r + 0.08 * absf(_rnd[i]), 10.0, Vector3.UP, Color.WHITE, 0.9, 0.0, 0.25)
 
 
 ## The first touch of a mass on somebody: one half of the water goes round the one side of them, one round the other, some of it up over the shoulder and
@@ -884,7 +894,9 @@ func _land(i: int, v: Vector3) -> void:
 	if _who != null and _struck and age < LIFE - RUNS and not (arena != null and arena.in_pool(_p[i].x, _p[i].z)):
 		_low[i] = 0.0
 		_m[i] *= 1.35                               # (seen flat, from a low place)
-		var on := _blow * (6.4 + 1.6 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35
+		var on := _blow * (6.4 + 1.6 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35 \
+				+ _blow.cross(Vector3.UP) * (2.6 * float(i - _half) / maxf(_half, 1.0))              # (a fan: one tongue, not two balls)
+		_soak(i, 0.20)
 		_p[i].y = _gy[i] + 0.035
 		_q[i] = _p[i] - on * DT
 		# what still runs down them is not strung to it
@@ -945,7 +957,7 @@ func _chords() -> void:
 		if _wet[i] != 0:
 			continue
 		if _low[i] >= 0.0:
-			_c[i] = _c[i].lerp(_blow * -0.38 + _blow.cross(Vector3.UP) * (0.10 * _rnd[i]), 0.45)
+			_c[i] = _c[i].lerp(_blow * -0.58 + _blow.cross(Vector3.UP) * (0.14 * _rnd[i]), 0.45)
 			continue
 		var v := (_p[i] - _q[i]) / DT
 		var a := _area(i)
@@ -1051,6 +1063,8 @@ func show_at(alpha: float) -> void:
 		_chord[i] = Vector4(c.x, c.y, c.z, minf(_tear[i], 0.99) + (2.0 if _cut[i] != 0 else 0.0))
 		lo = lo.min(p)
 		hi = hi.max(p)
+	_bold = move_toward(_bold, 1.0 if state == S.FLY or _struck and _who != null else 0.0, 0.12)
+	_mat.set_shader_parameter("bold", _bold)
 	_mat.set_shader_parameter("froth", lerpf(1.0, 0.35, clampf((age - 0.05) / 0.12, 0.0, 1.0)) if state == S.FREE else 0.55 if state == S.FLY else 1.0)
 	for m: ShaderMaterial in [_mat, _shade_mat]:
 		m.set_shader_parameter("node", _node)

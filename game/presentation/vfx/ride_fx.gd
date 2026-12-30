@@ -10,6 +10,7 @@ extends VfxEffect
 ##   move(at, dir, speed, dt)               every drawn frame, where he is in this picture
 ##   limbs(rear, left, right, dt)           Fire: his rear sole and his palms
 ##   sun(k)                                 whether he rides in the sun
+##   over(ground)                           what lies on the floor where he is now
 ##   end()                                  he is off it: the wave falls and runs out, the jets go out, the whirl opens; the track stays, then goes
 ##   hurry()                                its place is needed: the track goes at once
 ##
@@ -54,6 +55,7 @@ var _mid := PackedVector4Array()
 var _to := PackedVector4Array()
 var _spin := 0.0
 var _sunlit := 1.0
+var _tint := VfxFields.DUST_TINT
 
 var _track: MeshInstance3D           # the one of this ride, of:
 var _tracks: Array[MeshInstance3D] = []
@@ -198,8 +200,8 @@ func begin(el: int, at: Vector3, dir: Vector3, arena: ArenaMap = null, ground: i
 	m.set_shader_parameter("ground_tint", VfxMaterials._court.ground_tint)
 	var t := VfxFields.stone_tint(VfxFields.ROCK_TINT)
 	m.set_shader_parameter("rock", Vector3(t.r, t.g, t.b))
-	var d := f.dust_of(_ground)
-	m.set_shader_parameter("dust", Vector3(d.r, d.g, d.b))
+	_tint = f.dust_of(_ground)
+	m.set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
 	m.set_shader_parameter("soaked", 1.0 if _ground == VfxFields.Ground.WET else 0.0)
 	if _mats[el] != null:
 		_mats[el].set_shader_parameter("seed", seed_)
@@ -208,7 +210,7 @@ func begin(el: int, at: Vector3, dir: Vector3, arena: ArenaMap = null, ground: i
 		WaterBody.light_of_court(_mats[el])
 		_mats[el].set_shader_parameter("spill", 0.0)
 	elif el == Sim.Element.AIR:
-		_mats[el].set_shader_parameter("dust", Vector3(d.r, d.g, d.b))
+		_mats[el].set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
 	for i in 3:
 		_from[i] = Vector4(_at.x, _at.y + 0.1, _at.z, GIRTH.x)
 		_mid[i] = Vector4(_at.x, _at.y + 0.1, _at.z, 0.0)
@@ -239,6 +241,14 @@ func sun(k: float) -> void:
 	_sunlit = lerpf(_sunlit, k, 0.35)
 	if element == Sim.Element.WATER or element == Sim.Element.AIR:
 		_mats[element].set_shader_parameter("sunlit", _sunlit)
+
+
+## What lies on the floor there changes on the way: over the pool the whirl is spray, beyond it dust again.
+func over(ground: int) -> void:
+	_ground = ground as VfxFields.Ground
+	if element == Sim.Element.AIR:
+		_tint = _tint.lerp(fields().dust_of(_ground), 0.45)
+		_mats[element].set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
 
 
 func limbs(rear: Vector3, left: Vector3, right: Vector3, dt: float) -> void:
