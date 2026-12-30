@@ -8,7 +8,7 @@ extends RefCounted
 
 const R := 1.6                 # m: a sheet over the pool
 const EVERY := 1.2             # m of the lance's way from one to the next
-const LOW := 1.4               # m above the water: a lance higher than that freezes nothing
+const LOW := 1.9               # m above the water: a lance higher than that freezes nothing
 const KG := 0.6                # out of the lance for each ...
 const KEEP := 1.5              # ... which stays a lance: four sheets out of a whole one
 const LASTS := 9.0             # s
@@ -83,6 +83,12 @@ static func _over_pool(w: CombatWorld, b: MatBody, p: Vector3) -> void:
 		return
 	_give(w, b, w.pool)
 	_lay(w, p, R, -1, b.attack_owner)
+
+
+## A sheet of the pool without a lance: for a scene or a test.
+static func lay(w: CombatWorld, p: Vector3, by := -1) -> Dictionary:
+	_lay(w, Vector3(p.x, w.arena.pool_level, p.z), R, -1, by)
+	return w.arena.sheets.back()
 
 
 static func _give(w: CombatWorld, b: MatBody, to: MatBody) -> void:

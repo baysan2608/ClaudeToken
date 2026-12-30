@@ -211,8 +211,8 @@ fighter when she stands in reach of it or up to 4 m short on her way to them, an
 
 **Ice floor** (`IceFloor`). Two ways to it, both the ice lance (Water, Strike held) or any whole lance that flies:
 
-* On its way over the pool, at most 1.4 m above the water, it leaves a sheet of 1.6 m every 1.2 m, each for 0.6 kg of its 4 kg (`split_body`, `merge_bodies` into
-  the pool) as long as 1.5 kg stay a lance: four at most. Aimed at somebody 6 m away or nearer it stays that low all the way; further off it rises over the middle.
+* On its way over the pool, at most 1.9 m above the water, it leaves a sheet of 1.6 m every 1.2 m, each for 0.6 kg of its 4 kg (`split_body`, `merge_bodies` into
+  the pool) as long as 1.5 kg stay a lance: four at most. Aimed at somebody 10 m away or nearer it stays that low all the way, also from a platform; further off it rises over the middle.
   Where ice lies already (its middle within 0.8 m) it spends nothing, unless that ice is hurt or has less than 3 s left: then it is made new. So two lances from one
   place reach further than one.
 * Where it ends, in the pool, in a puddle or in somebody who stands in one (hit or blocked, not turned back), it freezes that; a puddle as a whole, whose heat goes to `freeze_dump`.

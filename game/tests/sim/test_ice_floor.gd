@@ -49,8 +49,7 @@ func _sheets() -> Array[Dictionary]:
 
 ## A sheet of the pool, straight away.
 func _ice(x := 10.0, z := -1.0, by := 0) -> Dictionary:
-	IceFloor._lay(h.w, Vector3(x, h.w.arena.pool_level, z), IceFloor.R, -1, by)
-	return _sheets().back()
+	return IceFloor.lay(h.w, Vector3(x, 0, z), by)
 
 
 func _drop(mass: float, p: Vector3) -> MatBody:
@@ -109,9 +108,9 @@ func _shard(up: float) -> void:
 
 func test_high_over_the_water_nothing_freezes() -> void:
 	_setup()
-	_shard(2.0)
+	_shard(2.4)
 	h.step(18)
-	check(_sheets().is_empty(), "at 2 m it passes over")
+	check(_sheets().is_empty(), "at 2.4 m it passes over")
 
 
 func test_a_seventh_sheet_takes_the_oldest() -> void:
@@ -459,6 +458,110 @@ func test_the_same_twice() -> void:
 		out.append("%s %s %s %s" % [a.pos, b.pos, h.w.system_energy(), _sheets()])
 	check(out[0] == out[1], "tick for tick")
 	_books("both")
+
+
+# ------------------------------------------------------------------ the rivals
+
+func _brain(id: String, who: ActorState, more := {}) -> AiBrain:
+	var cfg := Rivals.ai_cfg(id, 1)
+	cfg.merge(more, true)
+	return AiBrain.new(h.w, who, cfg, 5)
+
+
+func test_the_way_goes_over_ice() -> void:
+	_setup(Vector3(0, 0, 13), Vector3(10, 0, 5))
+	var nav := AiNav.new(h.w, b)
+	var goal := Vector3(10, 0, -7)
+	check(absf(nav.toward(goal).x) > 0.4, "over water: round the pool")
+	for z: float in [2.4, 0.4, -1.6, -3.6]:
+		_ice(10, z)
+	nav = AiNav.new(h.w, b)
+	check(nav.toward(goal).z < -0.99, "over ice: straight on")
+	check(nav._route(nav.cell(10, 5), nav.cell(10, -7)).size() <= 26, "also on the grid")
+	var c := nav.cell(10, -1)
+	check(nav.grid.get_point_weight_scale(c) == AiNav.WET_WEIGHT, "whose water stays water for everybody else")
+	for s in _sheets():
+		s.ends = h.w.tick + 20
+	check(not nav.bridged(10, -1), "not over ice that is about to go")
+
+
+func test_a_rival_walks_over_it() -> void:
+	_setup(Vector3(0, 0, 13), Vector3(10, 0, 5))
+	for z: float in [2.4, 0.4, -1.6, -3.6]:
+		_ice(10, z)
+	var nav := AiNav.new(h.w, b)
+	var goal := Vector3(10, 0, -7)
+	var wet := false
+	var t := 0
+	while IceFloor.flat(b.pos, goal) > 0.6 and t < 400:
+		nav.refresh(a)
+		h.it(b).move = nav.steer(nav.toward(goal))
+		h.step()
+		wet = wet or b.in_water
+		t += 1
+	check(t < 260 and not wet, "across in %d ticks with dry feet" % t)
+
+
+func test_nobody_stays_in_a_puddle_before_water() -> void:
+	for water: bool in [true, false]:
+		_setup(Vector3(0, 0, 7), Vector3(0, 0, 0))
+		var pd := _puddle(Vector3(0.1, 0, 0), 10.0)
+		a.element = Sim.Element.WATER if water else Sim.Element.EARTH
+		var ai := _brain("mason", b, {"tempo": 99.0, "restless": 0.0, "range": [6.0, 8.0], "ride": 0.0})
+		b.lock_target = a.id
+		ai._next_attack = 99.0
+		for k in 90:
+			h.intents[b.id] = ai.think(Sim.DT)
+			h.step()
+		check((IceFloor.flat(b.pos, pd.pos) > pd.radius) == water, "Water %s: %.2f m from the middle of %.2f" % [water, IceFloor.flat(b.pos, pd.pos), pd.radius])
+
+
+func test_what_they_make_of_it() -> void:
+	_setup(Vector3(10, 0, -1), Vector3(10, 0, 5), Sim.Element.WATER)
+	h.step(2)
+	var tide := _brain("tide", b)
+	var wading := AiPlays.fit(tide, "lance", a, 6.0)
+	a.feet_again = h.w.tick + 100
+	var wet := AiPlays.fit(tide, "lance", a, 6.0)
+	check(wading > 1.4 * wet, "Tide: a lance at somebody who wades, once")
+	a.element = Sim.Element.EARTH
+	b.focus = 5.0
+	check(wet > 1.9 * AiPlays.fit(tide, "lance", a, 6.0), "and one that leaves ice, before one that does not")
+	b.focus = 100.0
+	var ember := _brain("ember", b)
+	var mason := _brain("mason", b)
+	var was := [AiPlays.fit(ember, "blaze", a, 5.0), AiPlays.fit(mason, "heave", a, 6.0), AiPlays.fit(mason, "stone", a, 6.0)]
+	_ice()
+	h.step(60)
+	check(a.surface == "ice", "on ice")
+	check(AiPlays.fit(ember, "blaze", a, 5.0) > 2.0 * was[0], "Ember thaws it")
+	check(AiPlays.fit(mason, "heave", a, 6.0) > 2.0 * was[1] and is_equal_approx(AiPlays.fit(mason, "stone", a, 6.0), was[2]), "Mason breaks it")
+
+
+func test_held_by_the_feet_they_raise_the_guard() -> void:
+	_wading()
+	_ice()
+	var ai := _brain("mason", b)
+	ai._press("evade")
+	check(ai.intent.guard_pressed and not ai.intent.evade_pressed, "a guard instead of an evade")
+
+
+## The rivals of the path use it in their own courts.
+func test_ice_happens_in_a_duel() -> void:
+	var frozen := 0
+	for sd in 8:
+		var r := Scenarios.build("duel_tide@1" if sd % 2 == 0 else "duel_warden@1", Progression.new(), 100 + sd)
+		var ai := AiBrain.new(r.world, r.opponent, r.ai_cfg, 7 + sd)
+		ai.begin_round()
+		var pilot := StylePlayer.create(["plain", "earth", "fire", "air"][sd / 2], r.world, r.player, 0.5, 11 + sd)
+		pilot.set("foe_brain", ai)
+		for k in 60 * Sim.HZ:
+			r.world.step({r.player.id: pilot.call("think", Sim.DT), r.opponent.id: ai.think(Sim.DT)})
+			for e in r.world.take_events():
+				frozen += int(e.type == "freeze" and e.actor == r.opponent.id)
+			if r.player.health <= 0.0 or r.opponent.health <= 0.0:
+				break
+	check(frozen >= 4, "Tide and the Warden freeze the Cistern: %d sheets in 8 rounds" % frozen)
 
 
 func test_the_stage_of_cover_is_its_height() -> void:
