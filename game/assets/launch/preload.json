@@ -533,9 +533,15 @@
 		"lava_flow",
 		"lightning",
 		"puddle",
+		"ride_furrow",
+		"ride_jet",
+		"ride_track",
+		"ride_wave",
+		"ride_whirl",
 		"stone",
 		"water_body_shadow",
 		"water_crown",
+		"water_run",
 		"water_shield",
 		"water_tube"
 	]
