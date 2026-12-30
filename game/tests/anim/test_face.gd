@@ -100,3 +100,33 @@ func test_the_portrait_goes_in_to_the_face() -> void:
 			check(fastest < 0.14, "%s: no jump on the way in (%.2f m a frame)" % [shot, fastest])
 		rig.end_shot(0.0)
 	st.free()
+
+
+## A portrait is of somebody who looks at you: no lid falls, and the iris stays where an eye can turn it.
+func test_nobody_blinks_in_a_portrait() -> void:
+	AnimRigSettings.set_all(true)
+	AnimRigSettings.force_lod = 0
+	var st := AnimTestStage.new()
+	root.add_child(st)
+	var cam := Camera3D.new()
+	st.add_child(cam)
+	cam.current = true
+	var p := st.h.actor("P", Vector3(0, 0, 2.5), 0, {}, Sim.Element.WATER)
+	var o := st.h.actor("O", Vector3(0, 0, -2.5), 1, {}, Sim.Element.FIRE)
+	var fv := st.add(p)
+	st.add(o)
+	fv.set_outfit("tide")
+	cam.position = Vector3(0.9, 1.7, 0.9)
+	var lid := 0.0
+	var turned := 0.0
+	for k in 480:
+		fv._posing = Engine.get_process_frames()
+		st.run(1)
+		if k > 30:
+			lid = maxf(lid, fv._shown_face.x)
+			turned = maxf(turned, absf(fv._shown_face.y))
+	check(lid < 0.5, "eyes open for eight seconds (%.2f)" % lid)
+	check(turned <= FighterAnimRig.GAZE_MAX * FighterView.EYE_R + 0.0003, "the gaze stays in the eye (%.1f mm)" % (turned * 1000.0))
+	check(fv.rig.look_world.distance_to(cam.global_position) < 0.01, "and goes into the lens")
+	AnimRigSettings.force_lod = -1
+	st.free()
