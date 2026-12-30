@@ -614,7 +614,7 @@ func test_a_page_that_closes_under_a_finger_presses_nothing() -> void:
 		var said: Array = []
 		p.look_changed.connect(func() -> void: said.append("look"))
 		p.practice_selected.connect(func(id: Variant) -> void: said.append(id))
-		var b := p._pages[q[0]].find_child(q[1], true, false) as Control
+		var b := (p._leaf if q[1] == "spar" else p._pages[q[0]]).find_child(q[1], true, false) as Control      # on a phone free play is in the page's head
 		if not b is BaseButton:
 			b = b.get_child(0)
 		var light := settings.light
@@ -794,8 +794,8 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		for b: Button in buttons:
 			check(b.size.y >= 7.0 * minf(UiScale.ui_unit(vp), UiScale.px_per_mm(vp)) - 0.5 and b.get_global_rect().end.x <= p._card.get_global_rect().end.x + 0.5,
 				"%s: '%s' is a thumb high and inside the menu (%s)" % [sc, b.text, b.get_global_rect()])
-		var card := p._practice_box.find_child("molten_exchange", true, false) as Control
-		var spar := p._practice_box.find_child("spar", true, false) as Control
+		var card := p._leaf.find_child("molten_exchange", true, false) as Control
+		var spar := p._leaf.find_child("spar", true, false) as Control
 		var under := row.get_global_rect().position.y - maxf(card.get_global_rect().end.y, spar.get_global_rect().end.y)
 		check(under >= 0.0 and under < 4.0 * UiScale.ui_unit(vp), "%s: right under the two free play cards (%.0f)" % [sc, under])
 		(buttons[0] as Button).pressed.emit()
@@ -810,6 +810,41 @@ func test_free_practice_takes_the_chosen_court_and_light() -> void:
 		settings.court = "cistern"
 		settings.light = "storm"
 		p.close_panel()
+
+
+## On a phone the chosen court is a picture one can see: half the row, its lights on the ground and not over the sky; what is told of a rival stands under
+## the faces, and the stamps under that show.
+func test_the_chosen_court_can_be_seen_on_a_phone() -> void:
+	for sc: String in ["phone", "se", "long"]:
+		for court: String in GameSettings.COURTS:
+			var vp := make_screen(sc)
+			settings.court = court
+			settings.light = ArenaView.themes_for(court)[0]
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _medals({"duel_mason": 2, "duel_tide": 2})
+			p.progress.marks = {"mason.own_stone": true}
+			vp.add_child(p)
+			p.set_practice_items(Scenarios.practice_items(p.progress))
+			p.open_page(SettingsPanel.Page.PRACTICE)
+			for i in 8:
+				await host.process_frame
+			var u := p._u
+			var row := p._practice_box.find_child("Court", true, false) as Control
+			var card := (row.get_node(court) as Control).get_global_rect()
+			check(card.size.x > row.size.x * 0.44 and card.size.y >= 13.0 * u, "%s, %s: %.1f x %.1f mm" % [sc, court, card.size.x / u, card.size.y / u])
+			for b: Control in p._practice_box.find_child("Light", true, false).get_children():
+				var disc := (b.get_child(0) as Control).get_global_rect().get_center().y - 2.1 * u
+				check(card.grow(0.5).encloses(b.get_global_rect()) and disc > card.position.y + card.size.y * 0.5, "%s, %s: the light %s lies on the lower half" % [sc, court, b.name])
+				check(not b.get_global_rect().grow_individual(0, -1.2 * u, 0, -1.2 * u).intersects(Rect2(card.position + Vector2(0, card.size.y + (row.get_node(court) as PlaceArt.CourtCard).words.offset_bottom - 3.0 * u), Vector2((row.get_node(court) as PlaceArt.CourtCard).words.get_minimum_size().x, 3.0 * u))), "%s, %s: not on the name" % [sc, court])
+			var tile := (p._leaf.find_child("molten_exchange", true, false) as Control).get_global_rect()
+			check(tile.end.y <= p._content.get_global_rect().position.y + 0.5 and tile.position.x > p._title.get_global_rect().end.x, "%s: free play stands in the head" % sc)
+			var about := (p._practice_box.find_child("AboutRivals", true, false) as Control).get_global_rect()
+			var faces := (p._practice_box.find_child("Rivals", true, false) as Control).get_global_rect()
+			var stamps := (p._practice_box.find_child("MarksRivals", true, false) as Control).get_global_rect()
+			check(faces.end.y <= about.position.y and about.end.y <= stamps.position.y, "%s: faces, words, stamps" % sc)
+			p.close_panel()
+	settings.court = "lab"
 
 
 # ------------------------------------------------------------------ controllers
