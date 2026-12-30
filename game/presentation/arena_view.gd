@@ -52,7 +52,7 @@ const THEMES := {
 		"water": Vector3(0.026, 0.120, 0.140), "caustic": Vector3(0.95, 0.90, 0.75), "running": Vector3(0.36, 0.46, 0.60),      # the fountain stands in the shade of its wall
 		"amb": [Vector3(0.3392, 0.4492, 0.6660), Vector3(0.0168, 0.0152, 0.0112), Vector3(-0.0224, 0.0047, 0.0706), Vector3(-0.0102, -0.0092, -0.0066)],
 		"shadows": 1.0, "leaf_light": 0.8, "shadow_fill": Vector3(0.036, 0.044, 0.058), "ambient_tint": Color(0.70, 0.82, 1.0), "sky_share": 0.45, "through": Vector3(0.62, 0.78, 0.26),
-		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "vista": "vista_morning", "vista_gain": 1.0},
+		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "mist": 0.50, "dew": 1.0, "vista": "vista_morning", "vista_gain": 1.0},
 	# moonlight against fire. The Kiln Yard's meshes keep the light of the kiln mouths where the others keep the sun's bounce, so
 	# "bounce" is fire here and this theme belongs to that court alone. "moon" is the disc on the sky; its light comes from higher up.
 	# fires against a dark blue yard: the moon only draws the shapes, warm light ends a few metres from where it burns
@@ -68,7 +68,7 @@ const THEMES := {
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
 		"amb": [Vector3(0.0180, 0.0630, 0.1600), Vector3(0.0003, 0.0005, 0.0007), Vector3(-0.0022, -0.0014, 0.0041), Vector3(-0.0005, -0.0012, -0.0016)],      # half of what fit_ambient.py prints (the fires light this yard) and less red: the paving is rust-coloured and moonlight on it came out mauve
 		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.050, 0.076, 0.092),
-		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
+		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "embers": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
 ## Lights whose way through the town and its trees lies in the second of the two baked key channels (tools/blender_env/build_far.py, KEYS).
 const KEY_B: Array[String] = ["morning", "night"]
@@ -79,6 +79,9 @@ const TOWN_LAMPS := {"dusk": 0.55, "storm": 0.95, "morning": 0.0, "night": 0.80}
 ## The lights each court was dressed for, the usual one first.
 const RAIN_SHOWN := [600, 1300, 3200]      # streaks, by tier: fine ones, then RAIN_NEAR before the lens and those at the lamps, then more fine ones
 const RAIN_NEAR := 16
+const RAIN_DRIPS := 260                   # ... and the last of the second tier fall from the copings
+const DRIP_Y := 3.22
+const GUTTERS := [[-10.0, 6.0], [-6.0, 10.0], [-10.0, 6.0], [-6.0, 10.0]]      # m along each side (SIDE_NAMES) at which one empties into the court; AmbiencePlaces has their sound
 const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
 const PAVING := {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.400, 0.375, 0.345)}
@@ -115,12 +118,13 @@ const SURFACES := {
 const SHADERS := {
 	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
 	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
+	"stone_ruin": [["env_surface_ruin_low", "env_surface_ruin_mid", "env_surface_ruin"], 0], "metal_ruin": [["ruin_metal"], 0],      # the same once it is hurt (RuinField)
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
 	"basin": [["env_basin_low", "env_basin_mid", "env_basin"], 2], "far": [["env_far"], 3], "cloth": [["env_cloth"], 4], "foliage": [["env_foliage"], 5],
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
 	"water": [["env_water_low", "env_water_mid", "env_water"], -8],      # under every effect: splashes and ground marks draw over it
 	"mouth": [["env_mouth"], 0], "smoke": [["env_smoke"], 0], "flow": [["env_flow"], 0], "flame": [["env_flame"], 0], "drift": [["env_drift"], 0], "rain": [["env_rain"], 0],
-	"splash": [["env_splash"], 0], "birds": [["env_birds"], 4],
+	"splash": [["env_splash"], 0], "birds": [["env_birds"], 4], "mist": [["env_mist"], 0], "glint": [["env_glint"], 0],
 	# the sides of the court on their way down (_sink_sides)
 	"basin_fade": [["env_basin_fade_low", "env_basin_fade_mid", "env_basin_fade"], 2], "lamp_fade": [["env_glow_fade"], 0], "mouth_fade": [["env_mouth_fade"], 0], "flow_fade": [["env_flow_fade"], 0],
 	"beyond": [["env_beyond"], 3],
@@ -144,7 +148,7 @@ const LOOKS := {
 		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "cut_tint": Vector3(0.66, 1.06, 1.04), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
-		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
+		"@cover_clay": {"tint": Color(0.61, 0.52, 0.50), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
 		"@cover_wood": {"tint": Color(0.52, 0.50, 0.50)}, "@cover_soot": {"tint": Color(0.36, 0.35, 0.36)},
 		"@plate": {"tint": Color(0.56, 0.55, 0.56), "sheen": 0.18, "rough_min": 0.74}, "foliage": {"tint": Color(0.52, 0.56, 0.62)}},
 }
@@ -199,7 +203,9 @@ var _full_leaves := {}           # trees as built, by mesh instance, while the l
 var _wheel := false              # the rotor is a water wheel (turns about z) instead of a wind vane
 var _look := {}                  # entry of LOOKS
 var _covers: Array[AABB] = []   # the pieces that may fade
+var _cover_solid := PackedInt32Array()      # ... which solid each is,
 var _gone := PackedFloat32Array()   # ... and how far each has
+var ruins: RuinField = null      # the cover as it looks once it is hurt; null: nothing here breaks
 var _sides: Array[CourtSide] = []        # the four sides of a dressed court
 var _beyond: MeshInstance3D       # the ground out there, drawn while any side is down
 var _priming := 0                # frames in which the sides still wear their fading materials, so that those are compiled behind the cover
@@ -300,7 +306,7 @@ func set_quality(q: int) -> void:
 		s.multimesh.visible_instance_count = -1 if _quality >= 1 else s.multimesh.instance_count / 2
 	var felt := 3 if _quality == 0 else WorldForce.SLOTS
 	WorldForce.look_at(felt, mini(2 + _quality, WorldForce.SLOTS))      # as env_water_core
-	for k: String in ["cloth", "sail", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks"]:
+	for k: String in ["cloth", "sail", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks", "drift_Mist"]:
 		_param(k, "pushes", felt)
 	for m: ShaderMaterial in _mats.values():
 		var tiers: Array = m.get_meta("tiers")
@@ -393,7 +399,7 @@ func _fade_covers(dt: float) -> void:
 	var first := -1                  # the two that have gone furthest
 	var second := -1
 	for i in _covers.size():
-		var want := 1.0 if rig != null and rig.screens(_covers[i]) else 0.0
+		var want := 1.0 if rig != null and arena.solids[_cover_solid[i]].stage < 2 and rig.screens(_covers[i]) else 0.0      # one looks over a stump
 		_gone[i] = move_toward(_gone[i], want, dt / (FADE_IN if want > _gone[i] else FADE_OUT))
 		if _gone[i] > 0.0:
 			if first < 0 or _gone[i] > _gone[first]:
@@ -546,6 +552,8 @@ func _prime(frames: int) -> void:
 		s.parapet.visible = frames > 0 or s.gone > 0.0
 	_beyond.custom_aabb = all
 	_show_ends(frames > 0)
+	if ruins != null:
+		ruins.prime(frames > 0)
 
 
 ## What is seen of the ends of the sides, and of the ground beyond: those of north and south when west (0) or east (1) is down, those of the other
@@ -778,7 +786,7 @@ func _surface(nm: String, cover: bool = false) -> Material:
 			return _shader_mat("grate", "grate", {"color_tex": _tex("bronze_color"), "ripple_tex": _tex("water_ripple"),
 				"water_drop": arena.metal_top - arena.pool_level, "water_glow": (t.water as Vector3) * 0.9})
 		"runoff":      # rain running off the copings: thin and grey, or a row of bright bars stands behind the fighters
-			return _shader_mat("runoff", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.42, "deep": (t.mid as Vector3) * 0.16, "speed": 1.6})
+			return _shader_mat("runoff", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.42, "deep": (t.mid as Vector3) * 0.16, "speed": 1.6, "shed": 1.0, "lip": (t.mid as Vector3) * 0.30})
 		"flow":
 			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": t.get("running", (t.cloud_lit as Vector3) * 0.75), "deep": (t.water as Vector3) * 1.4})
 		"cloth", "sail":
@@ -821,7 +829,9 @@ func _clear() -> void:
 	_scatter.clear()
 	_laid = null
 	_covers.clear()
+	_cover_solid.clear()
 	_gone.clear()
+	ruins = null
 	_sides.clear()
 	_beyond = null
 	_cover_mats.clear()
@@ -923,6 +933,7 @@ func _build_sky() -> void:
 	sp["vista_lat"] = VISTA_LAT
 	sp["vista_tint"] = Vector3.ONE * float(t.vista_gain)
 	sp["far_glow"] = t.get("far_glow", Vector3.ZERO)
+	sp["rain_air"] = (t.horizon as Vector3) * 0.42
 	var moon: Vector4 = t.get("moon", Vector4.ZERO)
 	var at := Vector3(moon.x, moon.y, moon.z).normalized()
 	sp["moon"] = Vector4(at.x, at.y, at.z, moon.w)
@@ -991,6 +1002,8 @@ func _build_dressed(nm: String) -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				continue
 			mi.material_override = _surface("runoff" if part[0] == "storm" else surf)
+			if part[0] == "storm":
+				mi.mesh = _with_gutters(nm, mi.mesh as ArrayMesh)
 			if part[0] == "court" and surf != "paving" and SURFACES.has(surf) and not _covers.is_empty():
 				_cut_covers(nm, mi, surf)
 			if surf in ["cloth", "sail", "foliage", "leaf"]:
@@ -1022,6 +1035,7 @@ func _build_dressed(nm: String) -> void:
 				court.remove_child(c)
 				c.owner = null
 				_rotor.add_child(c)
+	_lay_ruins(nm, court)
 	_find_sides(nm, court)
 	_build_scatter(nm)
 	_build_flames(fires)
@@ -1030,10 +1044,58 @@ func _build_dressed(nm: String) -> void:
 
 
 func _find_covers() -> void:
-	for s in arena.solids:
+	for i in arena.solids.size():
+		var s := arena.solids[i]
 		if CameraRig.is_low_cover(s) and float(s.max.y) > FADE_FROM:
 			_covers.append(AABB(s.min, s.max - s.min))
+			_cover_solid.append(i)
 	_gone.resize(_covers.size())
+
+
+## The same cover in the parts it breaks into (RuinField): ready, but not drawn before somebody hurts it. tools/blender_env/ruins.py makes the file
+## from the very triangles that _cut_covers finds.
+func _lay_ruins(nm: String, court: Node3D) -> void:
+	var file := ENV_DIR + nm.replace("court_", "ruins_") + ".res"
+	if arena.cover.is_empty() or not ResourceLoader.exists(file):
+		return
+	var mesh := load(file) as ArrayMesh
+	if mesh.get_meta("ruin").signature != arena_signature(arena):
+		push_warning("%s is of another court: tools/blender_env/ruins.py" % file)
+		return
+	var whole: Array[MeshInstance3D] = []
+	var mats := {}
+	for i in mesh.get_surface_count():
+		var surf := mesh.surface_get_name(i)
+		var node := court.find_child("cover__" + surf, true, false) as MeshInstance3D
+		var n := node if node != null else court.get_node("court__" + surf) as MeshInstance3D
+		whole.append(n)
+		mats[surf] = _ruined(surf, n.material_override as ShaderMaterial)
+	var shade := court.get_node_or_null("shadow__shadow") as MeshInstance3D
+	var rest: Mesh = null
+	if shade != null:
+		var key := nm + "/shadow"
+		if not _split.has(key):
+			var boxes: Array[AABB] = []
+			for i in arena.cover:
+				boxes.append(AABB(arena.solids[i].min, arena.solids[i].max - arena.solids[i].min))
+			_split[key] = _cut(shade.mesh as ArrayMesh, boxes)
+		rest = _split[key][0] if not (_split[key] as Array).is_empty() else null
+	ruins = RuinField.new()
+	ruins.lay(mesh, arena, whole, mats, shade, rest)
+	court.add_child(ruins)
+
+
+## The material of a surface of the cover for its parts: the same numbers, another vertex step.
+func _ruined(surf: String, of: ShaderMaterial) -> ShaderMaterial:
+	var kind: String = SURFACES.get(surf, SURFACES["dressed"])[0]
+	var m := _shader_mat("cover_ruin_" + surf, kind + "_ruin")
+	for u: Dictionary in _shader(SHADERS[kind + "_ruin"][0][-1]).get_shader_uniform_list():      # (the best tier knows them all)
+		var v: Variant = of.get_shader_parameter(u.name)
+		if v != null and not String(u.name).begins_with("fade_"):
+			m.set_shader_parameter(u.name, v)
+	if of.has_meta("firelit"):
+		m.set_meta("firelit", true)
+	return m
 
 
 ## Gives the free-standing cover in a merged court mesh a mesh (one for all pieces) and a material of its own.
@@ -1149,6 +1211,7 @@ static func _with_indices(arr: Array, ix: PackedInt32Array, flags: int) -> Array
 ## Undressed arenas: the collision boxes themselves, bevel-free, with metre-scaled UVs and the same materials.
 func _build_plain() -> void:
 	var st := {}
+	var broken: Array[MeshInstance3D] = []
 	var h := arena.half_size
 	var p0 := arena.pool_min
 	var p1 := arena.pool_max
@@ -1159,18 +1222,36 @@ func _build_plain() -> void:
 		_add_box(st, "floor", Vector3(r.position.x, -0.5, r.position.y), Vector3(r.end.x, -0.004, r.end.y))
 	for s in arena.solids:
 		var k: String = {"wall": "drywall", "pillar": "dressed", "ledge": "dressed"}.get(s.kind, "dressed")
+		if arena.cover.has(arena.solids.find(s)):      # it can break: a box of its own, standing on its foot
+			var own := {}
+			var foot := Vector3(s.min.x, s.min.y, s.min.z)
+			_add_box(own, k if s.name != "cover_wall" else "basalt", Vector3.ZERO, s.max - s.min)
+			var bm := _plain_box(own)
+			bm.position = foot
+			broken.append(bm)
+			continue
 		_add_box(st, k if s.name != "cover_wall" else "basalt", s.min, s.max)
 	if p1.x > p0.x and p1.y > p0.y:
 		_add_box(st, "basin", Vector3(p0.x, arena.pool_floor - 0.3, p0.y), Vector3(p1.x, arena.pool_floor, p1.y))
 	if arena.metal_max.x > arena.metal_min.x:
 		_add_box(st, "plate", Vector3(arena.metal_min.x, -0.02, arena.metal_min.y), Vector3(arena.metal_max.x, arena.metal_top, arena.metal_max.y))
 	for k: String in st:
-		var mi := MeshInstance3D.new()
-		mi.name = "plain__" + k
-		(st[k] as SurfaceTool).generate_tangents()
-		mi.mesh = (st[k] as SurfaceTool).commit()
-		mi.material_override = _surface(k)
-		add_child(mi)
+		_plain_box({k: st[k]})
+	if not broken.is_empty():
+		ruins = RuinField.new()
+		ruins.lay_plain(arena, broken)
+		add_child(ruins)
+
+
+func _plain_box(st: Dictionary) -> MeshInstance3D:
+	var k: String = st.keys()[0]
+	var mi := MeshInstance3D.new()
+	mi.name = "plain__" + k
+	(st[k] as SurfaceTool).generate_tangents()
+	mi.mesh = (st[k] as SurfaceTool).commit()
+	mi.material_override = _surface(k)
+	add_child(mi)
+	return mi
 
 
 static func _add_box(st: Dictionary, surf: String, mn: Vector3, mx: Vector3) -> void:
@@ -1541,20 +1622,140 @@ func _build_life() -> void:
 		"light": t.leaf_light})
 	if float(t.get("sparks", 0.0)) > 0.0:      # from the chimneys, burning out as they rise
 		_add_drift("Sparks", 44, {"size": 0.013, "leaf": 0.0, "tint": Color(1.0, 0.55, 0.20, 0.9), "light": 3.2, "velocity": Vector3(0.30, 0.62, -0.10)})
+	if float(t.get("mist", 0.0)) > 0.0:
+		_add_mist(t)
+	if t.has("dew") or t.has("embers"):
+		_add_glints()
 	if float(t.wetness) > 0.0:
 		var rain := _add_rain()
 		_add_splashes(3200)
 		var sky := Weather.new()
 		sky.name = "Weather"
+		sky.sun = sun
 		sky.setup(arena, rain, _shader_mat("splashes_on", "splash", {"clock": 0.0}))
 		add_child(sky)
+
+
+func _add_mist(t: Dictionary) -> void:
+	var fog := _lin(t.fog_color)
+	_add_drift("Mist", WeatherMist.BANKS, {"grunge_tex": _tex("grunge"), "density": t.mist, "tint": fog * 0.62, "glow": _lin(t.sun_color) * 0.55, "room": arena.half_size * 1.9,
+		"wind": Vector2(0.16, -0.07) * float(t.wind)}, "mist")
+	var m := WeatherMist.new()
+	m.name = "MistParts"
+	m.setup(_mats["drift_Mist"])
+	add_child(m)
+
+
+## Dew on the edges of the copings and the kerb of the pool in the morning; moths at the lamps and embers out of the kiln mouths at night.
+func _add_glints() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 31
+	var at := PackedVector3Array()
+	var kind := PackedFloat32Array()
+	if THEMES[theme].has("dew"):
+		var h := arena.half_size
+		for i in 420:
+			var o := CameraRig.OUTWARD[r.randi() % 4]
+			at.append(o * (h + r.randf_range(-0.09, 0.0)) + Vector3(absf(o.z), 0.0, absf(o.x)) * r.randf_range(-h, h) + Vector3(0, r.randf_range(3.44, 3.52), 0))
+			kind.append(0.0)
+		for i in 160:
+			var a := r.randf()
+			var p := arena.pool_min.lerp(arena.pool_max, 0.5)
+			var e := (arena.pool_max - arena.pool_min) * 0.5 + Vector2.ONE * r.randf_range(0.05, 0.30)
+			p += Vector2(lerpf(-e.x, e.x, a), e.y * signf(r.randf() - 0.5)) if r.randf() < e.x / (e.x + e.y) else Vector2(e.x * signf(r.randf() - 0.5), lerpf(-e.y, e.y, a))
+			at.append(Vector3(p.x, arena.ground_height(p.x, p.y) + 0.012, p.y))
+			kind.append(0.0)
+	else:
+		for c in find_children("mark_*", "Node3D", true, false):
+			var p := (c as Node3D).position
+			if maxf(absf(p.x), absf(p.z)) > arena.half_size + 0.2:
+				continue
+			var many := 5 if String(c.name).contains("lamp") else (12 if String(c.name).contains("kiln") and p.y < 1.0 else 0)
+			for i in many:
+				at.append(p + (Vector3.ZERO if many == 12 else Vector3(0, 0.05, 0)))
+				kind.append(2.0 if many == 12 else 1.0)
+	var mi := _add_drift("Glints", at.size(), {}, "glint")
+	for i in at.size():
+		mi.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
+		mi.multimesh.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), kind[i]))
 
 
 ## What streak `i` is: 0 fine rain, 1 a long drop before the lens, 2 in the light of a lamp.
 static func rain_kind(i: int, lamps: bool) -> float:
 	if i < RAIN_SHOWN[0] or i >= RAIN_SHOWN[1]:
 		return 0.0
-	return 1.0 if i < RAIN_SHOWN[0] + RAIN_NEAR else (2.0 if lamps else 0.0)
+	if i < RAIN_SHOWN[0] + RAIN_NEAR:
+		return 1.0
+	return 3.0 if i >= RAIN_SHOWN[1] - RAIN_DRIPS else (2.0 if lamps else 0.0)
+
+
+## Points under the edge of the copings, on joints of their own: where it drips, as high as the edge.
+func _drips(count: int) -> Array[Transform3D]:
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var out: Array[Transform3D] = []
+	while out.size() < count:
+		var i := r.randi() % 4
+		var o := CameraRig.OUTWARD[i]
+		var p := o * (arena.half_size - 0.10) + Vector3(absf(o.z), 0.0, absf(o.x)) * (snappedf(r.randf_range(-15.0, 15.0), 0.62) + r.randf_range(-0.05, 0.05))
+		var floor_y := arena.ground_height(p.x, p.z)
+		p.y = DRIP_Y
+		if floor_y < 2.0:
+			out.append(Transform3D(Basis.from_scale(Vector3(1.0, DRIP_Y - floor_y, 1.0)), p))
+	return out
+
+
+## The runoff of a court (tools/blender_env/far_parts.py) and its gutters: a bronze lip under the string course, a stream that leaves it in a bow, what it throws up where it lands. One mesh, one draw.
+func _with_gutters(nm: String, falls: ArrayMesh) -> ArrayMesh:
+	if _split.has("gutters/" + nm):
+		return _split["gutters/" + nm][0]
+	var st := SurfaceTool.new()
+	st.create_from(falls, 0)
+	var add := SurfaceTool.new()
+	add.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var put := func(p: Array, n: Vector3, uv: Array, uv2: Array) -> void:
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			add.set_color(Color(1, 0, 0, 0.5))
+			add.set_normal(n)
+			add.set_tangent(Plane(Vector3(n.z, 0, -n.x) if absf(n.y) < 0.9 else Vector3.RIGHT, 1.0))
+			add.set_uv(uv[k])
+			add.set_uv2(uv2[k])
+			add.add_vertex(p[k])
+	for i in 4:
+		var o := CameraRig.OUTWARD[i]
+		var side := Vector3(absf(o.z), 0.0, absf(o.x))
+		for u: float in GUTTERS[i]:
+			var at := func(along: float, y: float, off: float) -> Vector3: return o * (arena.half_size - off) + side * (u + along) + Vector3(0, y, 0)
+			var foot: float = arena.ground_height(at.call(0.0, 0.0, 0.52).x, at.call(0.0, 0.0, 0.52).z)
+			var none := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+			var solid := [Vector2(3, 0), Vector2(3, 0), Vector2(3, 0), Vector2(3, 0)]
+			const TOP := 2.90
+			for k: float in [-1.0, 1.0]:      # a trough: two cheeks, a bottom, its bed
+				put.call([at.call(k * 0.09, TOP - 0.10, 0.0), at.call(k * 0.09, TOP - 0.07, 0.34), at.call(k * 0.09, TOP + 0.03, 0.30), at.call(k * 0.09, TOP + 0.05, 0.0)], side * k, none, solid)
+			put.call([at.call(-0.09, TOP - 0.10, 0.0), at.call(0.09, TOP - 0.10, 0.0), at.call(0.09, TOP - 0.07, 0.34), at.call(-0.09, TOP - 0.07, 0.34)], Vector3.DOWN, none, solid)
+			put.call([at.call(-0.09, TOP - 0.02, 0.0), at.call(0.09, TOP - 0.02, 0.0), at.call(0.09, TOP - 0.04, 0.32), at.call(-0.09, TOP - 0.04, 0.32)], Vector3.UP, none, solid)
+			var fall := sqrt((TOP - foot) / 4.9)      # two cards across each other, so it has a body from every side
+			for turn: float in [0.0, 1.0]:
+				var was_p: Array = []
+				for s in 7:
+					var t := fall * s / 6.0
+					var w := 0.075 + 0.055 * s / 6.0
+					var y := TOP - 0.02 - 4.9 * t * t if s < 6 else foot
+					var out := 0.30 + 0.17 * t / fall
+					var a: Vector3 = at.call(-w * (1.0 - turn * 0.8), y, out - w * turn * 0.8)
+					var b: Vector3 = at.call(w * (1.0 - turn * 0.8), y, out + w * turn * 0.8)
+					if not was_p.is_empty():
+						var v0: float = was_p[2]
+						put.call([was_p[0], was_p[1], b, a], -o, [Vector2(u, v0), Vector2(u + 0.3, v0), Vector2(u + 0.3, TOP - y), Vector2(u, TOP - y)], [Vector2(0.45, -1), Vector2(0.45, 1), Vector2(0.55, 1), Vector2(0.55, -1)])
+					was_p = [a, b, TOP - y]
+			for turn: Vector3 in [side, o]:
+				var c: Vector3 = at.call(0.0, foot, 0.50)
+				put.call([c - turn * (0.42 if turn == side else 0.09), c + turn * (0.42 if turn == side else 0.09), c + turn * (0.42 if turn == side else 0.09) + Vector3(0, 0.46, 0), c - turn * (0.42 if turn == side else 0.09) + Vector3(0, 0.46, 0)],
+					-o, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], [Vector2(2, 0), Vector2(2, 0), Vector2(2, 0), Vector2(2, 0)])
+	add.index()
+	st.append_from(add.commit(), 0, Transform3D.IDENTITY)
+	_split["gutters/" + nm] = [st.commit()]
+	return _split["gutters/" + nm][0]
 
 
 ## Fine rain, long drops before the lens, rain in the light of the lamps, more fine rain: a tier shows the first so many (env_rain).
@@ -1572,9 +1773,10 @@ func _add_rain() -> ShaderMaterial:
 	qm.size = Vector2(2, 2)
 	mm.mesh = qm
 	mm.instance_count = RAIN_SHOWN[2]
+	var drips := _drips(RAIN_DRIPS)
 	for i in RAIN_SHOWN[2]:
 		var kind := rain_kind(i, not lamps.is_empty())
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, lamps[i % lamps.size()] if kind == 2.0 else Vector3.ZERO))
+		mm.set_instance_transform(i, drips[i % RAIN_DRIPS] if kind == 3.0 else Transform3D(Basis.IDENTITY, lamps[i % lamps.size()] if kind == 2.0 else Vector3.ZERO))
 		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), kind + r.randf() * 0.99))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Rain"
@@ -1608,9 +1810,21 @@ func _add_splashes(count: int) -> void:
 	qm.size = Vector2(2, 2)
 	mm.mesh = qm
 	mm.instance_count = at.size()
+	var under := _drips(RAIN_DRIPS)
+	for i in under.size():
+		var p := under[i].origin
+		under[i] = Transform3D(Basis.from_scale(Vector3(0.12, 1.0, 1.0)), Vector3(p.x, p.y - under[i].basis.y.y, p.z))
+	for i in 4:      # ... and where the gutters pour out
+		for u: float in GUTTERS[i]:
+			var o := CameraRig.OUTWARD[i]
+			var p := o * (h + 0.6 - 0.54) + Vector3(absf(o.z), 0.0, absf(o.x)) * u
+			p.y = arena.ground_height(p.x, p.z)
+			for k in 7:
+				under[r.randi() % under.size()] = Transform3D(Basis.from_scale(Vector3(0.6, 1.0, 1.0)), p)
 	for i in at.size():
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
-		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), float(i % 3 == 0)))
+		var drips := i % 12 == 5      # the drip line under the copings
+		mm.set_instance_transform(i, under[i / 12 % under.size()] if drips else Transform3D(Basis.IDENTITY, at[i]))
+		mm.set_instance_custom_data(i, Color(r.randf(), r.randf() * (0.3 if drips else 1.0), r.randf(), float(i % 3 == 0 or drips)))
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Splashes"
 	mi.multimesh = mm
@@ -1627,7 +1841,7 @@ func _on_cover(p: Vector3) -> bool:
 	return arena.solids.any(func(s: Dictionary) -> bool: return CameraRig.is_low_cover(s) and p.x > s.min.x and p.x < s.max.x and p.z > s.min.z and p.z < s.max.z)
 
 
-func _add_drift(nm: String, count: int, params: Dictionary) -> void:
+func _add_drift(nm: String, count: int, params: Dictionary, kind: String = "drift") -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -1644,8 +1858,9 @@ func _add_drift(nm: String, count: int, params: Dictionary) -> void:
 	mi.name = nm
 	mi.multimesh = mm
 	params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
-	mi.material_override = _shader_mat("drift_" + nm, "drift", params)
+	mi.material_override = _shader_mat("drift_" + nm, kind, params)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, 8, 40))
 	add_child(mi)
 	_drift.append(mi)
+	return mi

@@ -663,6 +663,8 @@ func _event(e: Dictionary) -> void:
 				(wv as EarthWallView).burst(court.was_sent(int(e.body)))
 				_over_the_kerb(p, (wv as Node3D).global_basis.x)
 			WorldForce.push(p, 0.9, 0.3, 6.0)
+		"cover_hit", "cover_break":
+			_cover_told(e)
 		"transform":
 			var to := String(e.get("to", ""))
 			var p: Vector3 = e.get("at", _bpos(e.body))   # the body may already be merged away
@@ -1388,6 +1390,49 @@ func _out_of_the_air(at: Vector3) -> void:
 
 # ---------------------------------------------------------------- ice one can walk on (IceFloorFX)
 
+## The cover of the court is struck, cracks, breaks. The parts themselves, and the dust they raise, are RuinField's.
+func _cover_told(e: Dictionary) -> void:
+	var at: Vector3 = e.at
+	var r := views.ruins() if views else null
+	var me := world.get_actor(player_id)
+	var near := clampf(1.3 - at.distance_to(me.pos) / 9.0, 0.0, 1.0) if me != null else 0.0
+	if String(e.type) == "cover_hit":
+		var k: float = e.k
+		var cracks := int(e.stage) == 1 and float(e.wear) - k < Cover.CRACKED
+		if views and views.pool and (k > 0.05 or world.tick % 45 == 0):
+			var f := views.pool.fields
+			var n: Vector3 = e.normal
+			var dust := r.dust_tint() if r != null else VfxFields.DUST_TINT
+			f.chip_burst(VfxFields.STONE, at + n * 0.05, (n + Vector3.UP * 0.35).normalized(), 4.0 + 26.0 * minf(k, 0.5), 2.4 + 2.0 * k, 0.045, r.chip_tint if r != null else RuinField.CHIP.lab, _floor(at), 0.8, -1.0, true)
+			f.dust_burst(at + n * 0.06, n, 0.15 + 0.9 * minf(k, 0.6), dust)
+		if k > 0.05 and int(e.stage) < 2:
+			audio.play("stone_impact_small", at, -3.0 + 5.0 * minf(k, 0.5), 0.05, 0.88)
+		if cracks:
+			audio.play("cool_crack", at, 7.0, 0.04, 0.62)
+			audio.play("stone_tumble", at, 1.0, 0.05, 0.95)
+			if near > 0.3:
+				_haptic("light", player_id)
+		return
+	audio.play("cool_crack", at, 9.0, 0.03, 0.55)
+	audio.play("wall_crumble", at, 2.0, 0.03, 0.80)
+	if r != null:
+		r.heard = _cover_lands
+	if near > 0.0:
+		_haptic("heavy" if near > 0.45 else "block", player_id)
+	_shake(0.20 + 0.25 * near)
+	WorldForce.push(at, 1.3, 0.35, 7.0)
+
+
+## A part of it comes down: a heavy one is a blow on the floor, the others tumble.
+func _cover_lands(at: Vector3, volume: float, speed: float) -> void:
+	var weight := clampf(volume * speed * 1.6, 0.0, 1.0)
+	if weight > 0.45:
+		audio.play("stone_impact_heavy", at, -6.0 + 6.0 * weight, 0.06, 1.1 - 0.2 * weight)
+		_shake(0.16 * weight)
+	else:
+		audio.play("stone_impact_small", at, -5.0 + 6.0 * weight, 0.08, 0.9)
+
+
 func _the_ice() -> IceFloorFX:
 	if _ice == null or not is_instance_valid(_ice):
 		_ice = _hold("ice_floor") as IceFloorFX
@@ -1590,6 +1635,7 @@ func update_continuous(dt: float) -> void:
 	_update_glides(dt)
 	_update_ice(dt)
 	Weather.serve(self, 0.0 if hit_stop != null and hit_stop.held else dt)
+	WeatherMist.serve(self, 0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_wade(0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_cues(dt)
 	_update_reels(dt)

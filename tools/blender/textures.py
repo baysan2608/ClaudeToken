@@ -35,9 +35,9 @@ def scalp(M, V):
     """0..1 where hair grows: roots that thin out into the skin along the common hairline of all hair cuts (M: |x|)."""
     import sculpt_hair as hr
     roots = noise(np.stack([V[:, 0], V[:, 1] * 0.5, V[:, 2] * 0.16], 1).astype(F), 0.0024, 71)          # short vertical strokes
-    h = hr.above_hairline(M) + 0.0085 * roots + 0.0035 * noise(M, 0.012, 72)
+    h = hr.above_hairline(M) + 0.0125 * roots + 0.0035 * noise(M, 0.012, 72)
     ear = (M[:, 0] > 0.0745) & (M[:, 1] < 0.02)
-    return 0.92 * sstep(-0.0150, 0.0080, h) * ~ear
+    return 0.92 * sstep(-0.0210, 0.0080, h) * ~ear
 
 
 BROW = [(0.0135, 1.6500), (0.0220, 1.6535), (0.0330, 1.6570), (0.0440, 1.6570), (0.0550, 1.6525)]
@@ -64,7 +64,7 @@ def paint_skin(part, V, Q, N, C, at):
     M[:, 0] = np.abs(M[:, 0])
     x, y, z = M.T
     rgb = _base(n, (0.975, 0.955, 0.930))
-    rgb = rgb * (1 + 0.018 * noise(V, 0.045, 1) + 0.014 * noise(V, 0.014, 2))[:, None]
+    rgb = rgb * (1 + 0.026 * noise(V, 0.045, 1) + 0.022 * noise(V, 0.014, 2))[:, None]
     red = np.zeros(n)
     rough = np.full(n, 1.0)
     h = np.zeros(n)
@@ -73,10 +73,12 @@ def paint_skin(part, V, Q, N, C, at):
         import faces
         face = faces.FACES[part.face]
         fold = 0.5                                        # the face stays clean: creases are left to the normal map and the light
-        red = np.maximum(red, 0.55 * gauss((x - 0.043, 0.022), (z - 1.600, 0.018), (y - 0.070, 0.04)))        # cheeks
-        red = np.maximum(red, 0.50 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
-        red = np.maximum(red, 0.60 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
+        red = np.maximum(red, 0.85 * gauss((x - 0.043, 0.022), (z - 1.600, 0.018), (y - 0.070, 0.04)))        # cheeks
+        red = np.maximum(red, 0.85 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
+        red = np.maximum(red, 0.95 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
         red = np.maximum(red, 0.25 * gauss((x - 0.032, 0.017), (z - 1.634, 0.012), (y - 0.085, 0.02)))         # lids
+        hole = gauss((x - 0.0058, 0.0030), (z - 1.5868, 0.0020), (y - 0.0965, 0.0060))                          # nostrils: dark, and red before they are dark
+        rgb = mix(rgb, rgb * (0.30, 0.17, 0.14), 0.85 * hole)
         # lips
         up = interp(x, [0, 0.0065, 0.015, 0.0245, 0.028], [1.5735, 1.5752, 1.5728, 1.5668, 1.5650])
         lo = interp(x, [0, 0.010, 0.020, 0.0265, 0.028], [1.5535, 1.5545, 1.5595, 1.5640, 1.5650])
@@ -131,8 +133,8 @@ def paint_skin(part, V, Q, N, C, at):
         if face.get("beard"):                            # its roots: they thin out into the skin all round the hair itself
             import sculpt_hair as hr
             st = noise(np.stack([V[:, 0], V[:, 1] * 0.6, V[:, 2] * 0.35], 1).astype(F), 0.0021, 73)          # strokes down the face
-            k = sstep(0.0, 0.0030, hr.beard(M, 0.010)) * (1 - lip)
-            k = np.clip(k * (0.80 + 0.75 * st) * 1.05, 0, 1) * face["beard"] * sstep(1.488, 1.505, z)
+            k = np.clip(sstep(0.0, 0.0030, hr.beard(M, 0.010)) * (0.80 + 0.75 * st) * 1.05, 0, 1)
+            k = np.maximum(k, 0.70 * sstep(0.0, 0.0030, hr.beard(M, 0.016)) * sstep(0.15, 0.70, st)) * (1 - lip)          # and single hairs further out * face["beard"] * sstep(1.488, 1.505, z)
             rgb = mix(rgb, rgb * (0.13, 0.13, 0.14), 0.88 * k)
         rough = rough + 0.05 * jaw * face["stubble"] - 0.08 * gauss((x, 0.02), (z - 1.600, 0.03), (y - 0.1, 0.02))
     elif part.name == "hand":
@@ -140,7 +142,7 @@ def paint_skin(part, V, Q, N, C, at):
         for nm, (uu, s0, ln, r0, r1) in sb.FINGERS.items():
             fan = uu * 0.16
             for f in (0.0, 0.46, 0.76):
-                red = np.maximum(red, (0.62 if f == 0 else 0.48) * gauss((L[:, 0] - s0 - ln * f, 0.0085), (L[:, 1] - uu - fan * f, 0.010)) * sstep(0.004, -0.004, L[:, 2]))
+                red = np.maximum(red, (0.90 if f == 0 else 0.65) * gauss((L[:, 0] - s0 - ln * f, 0.0085), (L[:, 1] - uu - fan * f, 0.010)) * sstep(0.004, -0.004, L[:, 2]))
             red = np.maximum(red, 0.40 * gauss((L[:, 0] - s0 - ln + 0.005, 0.010), (L[:, 1] - uu - fan, 0.009)))
             nl = gauss((L[:, 0] - (s0 + ln - 0.0068), 0.0062), (L[:, 1] - uu - fan, 0.0052)) * (L[:, 2] < -0.001)
             nl = sstep(0.35, 0.55, nl)

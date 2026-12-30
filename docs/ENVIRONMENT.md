@@ -30,7 +30,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (two glbs, `court_<id>` and what stands beyond its walls, `far_<id>`: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke` (kiln court; `Chimneys` over the towns of the others), `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Mist`, `Glints`, `Rain`, `Splashes`, `Flames`, `Smoke` (kiln court; `Chimneys` over the towns of the others), `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -299,6 +299,10 @@ lens and the player goes in 0.12 s and comes back in 0.40 s, in a dither pattern
 `*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
 because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
 
+**Cover that breaks.** What `ArenaMap.cover` lists can be brought down. After every change to a court mesh or to those boxes run `/home/user/tools/bpyenv/bin/python tools/blender_env/ruins.py [lab|cistern|kiln]` (any Python with bpy 4.5, numpy,
+scipy, pillow; about two minutes for all three): it reads `court_<x>.glb` as the game does, cuts the same triangles out as `_cut_covers`, and writes `ruins_<x>.res`. `run_ruin_tests.gd` fails when the court is newer than its ruins (md5 in the file), and the
+game then draws the old, whole piece sunk to its stump. The wall is cut along its real courses and joints, the columns along the drums and once through one, the tile stacks into clumps, single tiles and boards.
+
 **The side that sinks.** When the lens has to leave the court, `CameraRig.side_gone` says which of the four sides goes and how far it has got; `ArenaView._sink_sides`
 draws it, right after the camera has moved. Everything above 0.27 m of that side goes in the same dither as low cover: wall, lamps and their glow, kiln mouths, spouts, basins, the
 fires on it, the cistern's pillars that lean on it, and whole things that reach into the lens's room behind it (next paragraph). Leaves and banners are hidden half way. Shadows, the light on the floor and
@@ -335,8 +339,7 @@ is shaded.
 **Storm.** Wet stone darkens and takes a sheen; joints darken half as much as stones, and the paving is lighter and calmer than in the sun
 (`WET_PAVING`: joints fade over 5 to 12 m, by half), so dark clothes stay the darkest large shapes. Standing water collects where `<court>_tone` alpha is high, in the joints and on low slabs first; it ends in a crisp line with a dark damp rim. Rain is one MultiMesh of 620 streaks moved in the
 vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 950 spots on every level of the paving) shows rings in the film of water and, for one in three, a short crown with five droplets, for a
-fifth of a second each, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
-a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
+fifth of a second each, and drops ring on the water at quality 2.
 
 **Rain** (`Weather`, a child of the view wherever `wetness` > 0; 11 us a frame, one draw more than before). `env_rain` has three kinds of streak in one MultiMesh (`ArenaView.rain_kind`):
 fine rain round the camera, 16 long soft drops before the lens, and rain in the light of the lamps. The grey sheets that drift over the far walls are no surfaces: `env_sheets` in `env_common` is air on whatever
@@ -344,6 +347,18 @@ stands more than 13 m away, so they cost no layer; they are dark, or the rival w
 (`WorldForce`) and moves the leaves; a gust that is heard (`AmbienceBed`) is seen. Global shader value `weather`: drift and thickness of the sheets, the gust, how full the hollows of the paving are (80 s).
 Splashes: 3200 lasting spots on the paving, thinned out from 5 m away, and 44 that `Weather` puts on heads, shoulders, loose stones and cover. On people: the block RAIN ON PEOPLE in `fighter_surface`.
 Transparent cover of the picture 5.3 % rain, 0.6 % splashes (before: 2.2 and 0.4). Tests: `tests/vfx/run_weather_tests.gd`.
+
+**Lightning** (`Weather.strike`) stays far away: every 9 to 25 s two or three soft beats within half a second light the cloud bank from inside (global shader value `flash`), and the storm's own sun rises for as long,
+so everything gets its light and its shadow from one side without another lamp. It goes out under a rival's warning and does not come back for 0.8 s; the slider for flashes and reduced motion scale it.
+Thunder follows 1.4 to 5 s later (`AmbienceBed` asks `Weather.thunder`), from strokes further away not at all. The sheets of rain hang before hills and low sky as well (`env_sheets` in `env_weather`, reckoned at the corners of the dome).
+
+**What runs off** (`env_flow` with `shed`): the strands from the copings (`runoff` in `far_parts.py`) and two gutters a side (`ArenaView.GUTTERS`, `_with_gutters`: lip, stream in a bow, spray) are one mesh a side of the court
+and sink with it. They run thin at first, more as the hollows fill, and swell with a gust; `AmbiencePlaces` has their sound. Joints of the coping drip (260 streaks of the rain, kind 3) onto a line of crowns below them,
+and at quality 2 dark tongues of water run down the masonry (`env_surface_core`, one more read while it rains).
+
+**Morning and night.** In the morning 16 low banks of mist wander over the paving (`Mist`, `env_mist`; upright cards that are gone within 7 m of the lens, 5.4 % of the picture). `WeatherMist` keeps where two people are and where
+they were a moment ago, and the mist stays open along that line and closes in about two seconds; pushes of air carry it off. `Glints` (`env_glint`, one draw) is dew on copings and the kerb of the pool, which lights up
+and goes out as the lens moves, and at night in the Kiln Yard moths round the lamps and embers out of the kiln mouths. None of it on the lowest tier.
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.

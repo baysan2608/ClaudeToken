@@ -40,6 +40,10 @@ const RISE_FREE := 0.82               # part of the turn made before the feet ar
 const LYING := {"knockdown": Vector2(1.12, 0.66), "knockdown_fwd": Vector2(0.94, 0.74)}   # m from the root to the end of the head, of the feet
 const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
 const PORTRAIT_AT := 3.4               # m
+const PORTRAIT_FADE := 0.35            # s
+## light of the court -> colour of the key in a portrait, how much of it in the shade, how much in the sun, how far the side away from it darkens
+const PORTRAIT_LIGHT := {"dusk": [Vector3(1.0, 0.84, 0.66), 0.55, 0.16, 0.45], "morning": [Vector3(1.0, 0.94, 0.85), 0.46, 0.12, 0.40],
+	"storm": [Vector3(0.88, 0.94, 1.0), 0.48, 0.48, 0.45], "night": [Vector3(1.0, 0.76, 0.54), 0.36, 0.36, 0.60]}
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const FLOAT_IN := 0.13                # _play's blend from the body that lies to the clip that gets it up: 0.28 s
@@ -210,6 +214,8 @@ var _head_back := Basis()
 var _look_was := 0.0
 var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
+var _portrait := 0.0                   # how far the light of a close picture is up
+var _portrait_from := Vector3.ZERO
 var _posing := -100                    # the frame a portrait last asked for the face
 var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
@@ -533,7 +539,29 @@ func _take_light(a: ActorState, dt: float) -> void:
 	if rig != null:
 		_sweat = lerpf(_sweat, SWEAT_REST + (1.0 - SWEAT_REST) * rig.fatigue, 1.0 - exp(-dt / 6.0))
 		_tell("sweat", _sweat)
+	_light_portrait(dt)
 	_tell("second", 1.0 if _mesh_tier != 0 and lod == 0 else 0.0)
+
+
+## Key, fill and rim of a close picture, in the shader of who is in it: nothing in the court changes. The key stands on the side of the sun and
+## gives the more, the less of the sun reaches the face.
+func _light_portrait(dt: float) -> void:
+	var on := _in_portrait()
+	if not on and _portrait <= 0.0:
+		return
+	_portrait = move_toward(_portrait, 1.0 if on else 0.0, dt / PORTRAIT_FADE)
+	if on:
+		var eye := get_viewport().get_camera_3d().global_transform
+		var side := 1.0 if _place == null or eye.basis.x.dot(_place.to_sun) >= 0.0 else -1.0
+		var key := (eye.basis.x * side * 0.80 + (eye.origin - global_position - Vector3(0, 1.5, 0)).normalized() * 0.55 + Vector3(0, 0.80, 0)).normalized()
+		_portrait_from = key if _portrait_from == Vector3.ZERO else _portrait_from.slerp(key, 1.0 - exp(-6.0 * dt)).normalized()
+	else:
+		_portrait_from = _portrait_from if _portrait > 0.0 else Vector3.ZERO
+	var lit: Array = PORTRAIT_LIGHT.get(ArenaView.current_light, PORTRAIT_LIGHT.dusk)
+	var much := lerpf(lit[1], lit[2], _sun) * smoothstep(0.0, 1.0, _portrait)
+	_tell("portrait_color", lit[0])
+	_tell("portrait_shade", lit[3] * smoothstep(0.0, 1.0, _portrait) * (1.0 - _sun))
+	_tell("portrait", Vector4(_portrait_from.x, _portrait_from.y, _portrait_from.z, much))
 
 
 func set_accent(c: Color) -> void:

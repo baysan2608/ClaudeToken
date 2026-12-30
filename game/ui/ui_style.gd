@@ -94,9 +94,36 @@ static func _variation(key: String, base: Font, embolden: float, track: int) -> 
 	return _fonts[key]
 
 
-## Type size in px for a T_* role; `unit` = UiScale.ui_unit(viewport).
+## The text size of the settings (GameSettings.text_size keeps it up to date).
+static var text_scale := 1.0
+## How far the names may follow it: buttons, headings and the like have to stand in one line beside each other, and a small phone has no room for more than
+## what they are (they are its largest type already). Sentences always get the whole of it. UiScale.ui_unit keeps it up to date.
+static var names_max := 1.3
+
+
+## The next smaller text size, for a card that has no room for the chosen one.
+static func text_below(k: float) -> float:
+	return 1.15 if k > 1.2 else 1.0
+
+
+## `c` with the text at size `k`, whatever is chosen: for cards that are built or drawn smaller because they would not fit.
+static func with_text(k: float, c: Callable) -> Variant:
+	var chosen := text_scale
+	text_scale = minf(k, chosen)
+	var r: Variant = c.call()
+	text_scale = chosen
+	return r
+
+
+## Type size in px for a T_* role; `unit` = UiScale.ui_unit(viewport). Sentences, names and buttons grow with the text size of the settings, headlines
+## half as much: they are large already, and have one line to stand on.
 static func type_px(mm: float, unit: float) -> int:
-	return maxi(8, int(round(mm * unit)))
+	return maxi(8, int(round(mm * unit * (text_scale if mm < T_HEAD else lerpf(1.0, text_scale, 0.5)))))
+
+
+## The same for what is written in Quarter Court: names, headings, buttons.
+static func name_px(mm: float, unit: float) -> int:
+	return with_text(names_max, type_px.bind(mm, unit))
 
 
 const OUTLINE := Color(0.02, 0.025, 0.03, 0.42)
@@ -144,7 +171,7 @@ static func build_theme(u: float, forms: bool = true) -> Theme:
 	var focus := UiBox.make(Color.TRANSPARENT, Color.TRANSPARENT, Color(INK, 0.95), line * 2.0, cut, 2.6 * u, 1.2 * u)
 	for ctl in ["Button", "OptionButton"]:
 		t.set_font("font", ctl, display_font(true, 1))
-		t.set_font_size("font_size", ctl, type_px(T_LABEL, u))
+		t.set_font_size("font_size", ctl, name_px(T_LABEL, u))
 		t.set_color("font_color", ctl, INK)
 		t.set_color("font_hover_color", ctl, Color.WHITE)
 		t.set_color("font_pressed_color", ctl, BRONZE_HI)
@@ -189,7 +216,7 @@ static func build_theme(u: float, forms: bool = true) -> Theme:
 		tb.accent_px = from.accent_px
 		tb.accent = from.accent
 		t.set_stylebox(st, "TabButton", tb)
-	t.set_font_size("font_size", "TabButton", type_px(T_CAPTION, u))
+	t.set_font_size("font_size", "TabButton", name_px(T_CAPTION, u))
 	t.set_font("font", "TabButton", display_font(true, 0))
 
 	# Segments of a choice: like buttons, tighter, the chosen one in bronze.
@@ -197,7 +224,7 @@ static func build_theme(u: float, forms: bool = true) -> Theme:
 	for q: Array in [["normal", normal], ["hover", hover], ["pressed", t.get_stylebox("normal", "PrimaryButton")], ["hover_pressed", t.get_stylebox("hover", "PrimaryButton")]]:
 		var sb := q[1] as UiBox
 		t.set_stylebox(q[0], "SegmentButton", UiBox.make(sb.fill_top, sb.fill_bottom, sb.edge, sb.edge_px, cut, 1.3 * u, 1.0 * u))
-	t.set_font_size("font_size", "SegmentButton", type_px(T_CAPTION, u))
+	t.set_font_size("font_size", "SegmentButton", name_px(T_CAPTION, u))
 	t.set_font("font", "SegmentButton", display_font(true, 0))
 	t.set_color("font_pressed_color", "SegmentButton", INK_DARK)
 	t.set_color("font_hover_pressed_color", "SegmentButton", INK_DARK)

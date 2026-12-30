@@ -159,10 +159,10 @@ func _over(count: int, flow: Callable, long: Vector2, wide: Vector2, lift: Vecto
 
 func _player() -> void:
 	var knot := Vector3(0, 1.722, -0.098)
-	_over(180, _to(knot), Vector2(0.045, 0.085), Vector2(0.0030, 0.0075), Vector3(0.0004, 0.0022, 0.0010))
+	_over(180, _to(knot), Vector2(0.045, 0.085), Vector2(0.0030, 0.0075), Vector3(0.0004, 0.0018, 0.0002))
 	_hairline(-96, 96, 170, _to(knot), Vector2(0.030, 0.060), Vector2(0.0008, 0.0030))
 	_hairline(100, 260, 26, _to(knot), Vector2(0.030, 0.055), Vector2(0.0016, 0.0040))
-	_over(26, _to(knot), Vector2(0.030, 0.060), Vector2(0.0008, 0.0016), Vector3(0.0010, 0.0060, 0.0095), 0.55)
+	_over(12, _to(knot), Vector2(0.030, 0.060), Vector2(0.0006, 0.0011), Vector3(0.0010, 0.0045, 0.0060), 0.55)
 	# what will not stay tied: over the forehead and before the ears
 	for f: Vector4 in [Vector4(9, -14, 1.680, 0.0030), Vector4(14, 20, 1.668, 0.0036), Vector4(18, 27, 1.676, 0.0022), Vector4(-10, -21, 1.683, 0.0032), Vector4(-16, -33, 1.690, 0.0020), Vector4(4, 9, 1.688, 0.0016),
 			Vector4(66, 72, 1.612, 0.0034), Vector4(70, 80, 1.625, 0.0022), Vector4(-66, -72, 1.606, 0.0034), Vector4(-71, -79, 1.628, 0.0020)]:
@@ -188,7 +188,7 @@ func _lock(a0: float, y0: float, a1: float, y1: float, wide: float, bulge := 0.0
 
 func _tide() -> void:
 	var tie := Vector3(0, 1.700, -0.100)
-	_over(110, _to(tie), Vector2(0.050, 0.090), Vector2(0.0035, 0.0080), Vector3(0.0004, 0.0020, 0.0006), 0.12)
+	_over(110, _to(tie), Vector2(0.050, 0.090), Vector2(0.0035, 0.0080), Vector3(0.0004, 0.0016, 0.0000), 0.12)
 	_hairline(22, 100, 72, _to(tie), Vector2(0.030, 0.060), Vector2(0.0008, 0.0028))
 	_hairline(-100, -20, 36, _to(tie), Vector2(0.030, 0.060), Vector2(0.0008, 0.0028))
 	_hairline(-20, 22, 60, _to(tie), Vector2(0.028, 0.060), Vector2(0.0008, 0.0028))
@@ -197,7 +197,7 @@ func _tide() -> void:
 	for k in 30:
 		var q := _rng.randf()
 		_lock(lerpf(20, 6, q) + _r(-2, 2), 1.728 - 0.004 * q, lerpf(-112, -52, q) + _r(-5, 5), lerpf(1.640, 1.668, q) + _r(-0.006, 0.006), _r(0.0014, 0.0050), _r(0.0008, 0.0030))
-	_over(18, _to(tie), Vector2(0.030, 0.055), Vector2(0.0008, 0.0014), Vector3(0.0008, 0.0050, 0.0080), 0.5)
+	_over(9, _to(tie), Vector2(0.030, 0.055), Vector2(0.0006, 0.0010), Vector3(0.0008, 0.0040, 0.0050), 0.5)
 	for f: Vector4 in [Vector4(72, 76, 1.588, 0.0030), Vector4(76, 84, 1.602, 0.0018), Vector4(-73, -77, 1.584, 0.0030), Vector4(-78, -86, 1.606, 0.0016), Vector4(68, 70, 1.606, 0.0014)]:
 		_lock(f.x, 1.668, f.y, f.z, f.w, 0.0030)
 
@@ -230,7 +230,7 @@ func _ember() -> void:
 func _vane() -> void:
 	for side: float in [-1.0, 1.0]:
 		var ear := Vector3(side * 0.10, 1.63, 0.0)
-		_hairline(side * 3.0, side * 66.0, 90, _to(ear), Vector2(0.022, 0.045), Vector2(0.0007, 0.0026), Vector3(0.0002, 0.0010, 0.0004))
+		_hairline(side * 3.0, side * 66.0, 90, _to(ear), Vector2(0.022, 0.045), Vector2(0.0006, 0.0016), Vector3(0.0002, 0.0010, 0.0004))
 	_lock(24, 1.716, 44, 1.650, 0.0022, 0.0030)
 	_lock(-30, 1.712, -50, 1.640, 0.0026, 0.0030)
 
