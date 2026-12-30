@@ -4,6 +4,7 @@ One cell runs through everything, "the Four": four notes, one for each element, 
 
     fifth below - home - step above - step below home          A  D  E  C   (the Quarter Court, title, ending)
                                                                E  A  Bb G   (the Cistern: the step above is dark)
+                                                               B  E  F  D   (the Kiln Yard: dark, and its rhythm is the metre)
 
 Notes are written per bar as "PITCH/LENGTH", lengths in the unit of the piece (beats, or eighths in 12/8); "-" rests, a
 leading ' means tongued / re-bowed instead of slurred. check() is run by synth_music.py before anything is rendered.
@@ -52,6 +53,10 @@ CHORDS = {
     "Ap": ("A1", ("E3", "A3", "C4"), "A C E Bb G"), "Bbp": ("Bb1", ("F3", "Bb3", "D4"), "Bb D F A C"),
     "Gp": ("G2", ("D3", "G3", "Bb3"), "G Bb D F A"), "Dp": ("D2", ("D3", "A3", "F4"), "D F A E C"),
     "Fp": ("F2", ("C3", "F3", "A3"), "F A C G E"), "Cp": ("C2", ("G3", "C4", "E4"), "C E G D"),
+    # the Kiln Yard, E phrygian: seconds and tritones left standing (B over F, B over D) are its heat
+    "Ek": ("E2", ("E3", "B3", "D4"), "E G B D A"), "Fk": ("F2", ("F3", "A3", "E4"), "F A C E G B"),
+    "Dk": ("D2", ("D3", "A3", "F4"), "D F A B E C"), "Gk": ("G2", ("D3", "G3", "B3"), "G B D A C E"),
+    "Ak": ("A2", ("E3", "A3", "C4"), "A C E G B D"), "Ck": ("C2", ("E3", "G3", "C4"), "C E G B D"),
 }
 
 # ---------------------------------------------------------------------------
@@ -126,7 +131,57 @@ CISTERN = {
 }
 
 # ---------------------------------------------------------------------------
-# III. Title and menus. 60 BPM, 4/4, 20 bars; the same cell in D with a major third and a lowered seventh.
+# III. The Kiln Yard. 112.5 BPM, 10/8 (units are eighths), 40 bars in five sections of eight, E phrygian.
+# The bar limps: 2+3+2+3, which is the short-long-short-long of the Four itself (B E F D in bar 3). The middle section
+# leans the other way, 3+3+2+2, in long notes. The tune is a hammer on one note, a step up, and a walk down to the F over E.
+# Five quarters of 112.5 a minute make a bar of 117600 samples, and the loop as long as the other courts'.
+# ---------------------------------------------------------------------------
+
+KILN = {
+    "bpm": 112.5, "unit_per_bar": 10, "beats_per_bar": 5, "bars": 40, "section_bars": 8, "room": "kiln", "strong": (0, 5),
+    "harmony": "Ek Ek Dk Fk Gk Ck Fk Ek  Ak Gk Fk Ek Ak Dk Fk Ek  Ck Gk Fk Dk Ck Ak Dk Ek  "
+               "Dk Ek Fk Dk Dk Gk Ck Ek  Fk Ck Ak Fk Gk Dk Fk Ek".split(),
+    "lead": [     # reed pipe
+        "'B4/2 'B4/3 C5/2 B4/3", "'A4/2 B4/3 G4/5", "'B4/2 E5/3 F5/2 D5/3", "C5/2 A4/3 B4/4.5 -/.5",
+        "'B4/2 'B4/3 C5/2 D5/3", "'E5/2 D5/3 C5/2 B4/3", "'A4/2 C5/1 B4/2 A4/2 G4/3", "'F4/2 D4/3 E4/4 -/1",
+
+        "'E5/3 D5/2 C5/3 A4/2", "'B4/2 C5/1 D5/2 B4/4.5 -/.5", "'C5/3 B4/2 A4/3 F4/2", "'G4/2 A4/1 B4/2 G4/3 -/2",
+        "'A4/2 C5/3 E5/2 G5/3", "'F5/2 E5/3 D5/2 C5/3", "'D5/1 C5/1 B4/3 C5/2 A4/3", "B4/7 -/3",
+
+        "'E4/5 G4/5", "'B4/7 A4/2.5 -/.5", "'F4/5 A4/5", "'C5/7 B4/2.5 -/.5",
+        "'G4/5 C5/5", "'E5/7 D5/2.5 -/.5", "'C5/3 B4/2 A4/3 F4/2", "E4/8 -/2",
+
+        "'B4/2 E5/3 F5/2 D5/3", "E5/4 -/6", "'C5/2 F5/3 G5/2 E5/3", "F5/4 -/6",
+        "'D5/1 E5/1 F5/3 E5/2 D5/3", "'B4/1 C5/1 D5/3 C5/2 B4/3", "'G5/2 F5/3 E5/2 C5/3", "'D5/1 E5/1 D5/1 C5/2 B4/4 -/1",
+
+        "'E5/2 'E5/3 F5/2 E5/3", "'D5/2 E5/3 C5/4.5 -/.5", "'E4/2 A4/3 B4/2 G4/3", "F4/2 A4/3 B4/4.5 -/.5",
+        "'B4/2 'B4/3 C5/1 D5/1 E5/3", "'F5/3 E5/2 D5/3 C5/2", "'B4/2 A4/1 C5/2 A4/2 F4/3", "'G4/1 F4/1 D4/3 E4/4 -/1"],
+    "alt": [      # skin-bellied lute, struck in pairs, with metal tongues on its long notes
+        "E4/.5 'E4/.5 G4/1 E4/1 D4/2 A3/2 D4/1 E4/2", "E4/2 D4/1 B3/2 E4/.5 'E4/.5 G4/1 B4/1 G4/2",
+        "A3/2 D4/3 F4/1 D4/1 A3/3", "C4/2 F4/2 C4/1 F4/.5 'F4/.5 A4/1 C5/1 A4/1 F4/1",
+        "G3/.5 'G3/.5 B3/1 D4/1 G4/2 E4/2 D4/1 B3/2", "C4/2 G4/3 E4/2 G4/1 E4/2",
+        "F4/.5 'F4/.5 A4/1 F4/1 D4/2 F4/2 E4/1 C4/2", "-/2 G3/1 A3/2 B3/1 E4/1 G4/1 A4/1 G4/1",
+
+        "A3/1 E4/1 A4/1 E4/2 A3/1 C4/1 E4/1 C4/2", "B3/2 G4/1 D4/2 G4/.5 'G4/.5 A4/1 B4/1 G4/1 D4/1",
+        "F3/1 C4/1 F4/1 D4/2 C4/1 F4/1 C4/1 A3/2", "E4/2 D4/1 E4/2 B3/1 D4/1 E4/1 G4/.5 A4/.5 B4/1",
+        "C4/2 A3/3 E4/2 C4/3", "A3/1 D4/1 F4/1 D4/2 F4/1 A4/1 F4/1 D4/2",
+        "A3/.5 'A3/.5 C4/1 G4/3 F4/2 C4/3", "B3/1 E4/1 G4/1 E4/2 D4/1 E4/1 B3/.5 'B3/.5 D4/1 E4/1",
+
+        "C4/3 G4/3 E4/2 D4/2", "D4/3 G4/3 D4/2 B3/2", "A3/3 C4/3 F4/2 C4/2", "A3/3 F4/3 D4/2 F4/2",
+        "E4/3 G4/3 C4/2 E4/2", "C4/3 A4/3 G4/2 A4/2", "F4/3 D4/2 F4/3 A3/2", "G3/2 B3/1 D4/2 E4/1 G4/1 A4/1 B4/2",
+
+        "D4/1 F4/1 A4/3 D4/1 F4/1 A4/3", "-/5 B3/1 E4/1.5 F4/1 D4/1.5", "A3/1 C4/1 F4/3 A3/1 C4/1 A4/3", "-/5 A3/1 D4/1.5 E4/1 C4/1.5",
+        "D4/.5 'D4/.5 F4/1 A4/3 A4/.5 G4/.5 F4/1 D4/3", "G3/.5 'G3/.5 B3/1 G4/3 E4/.5 D4/.5 E4/1 G4/3",
+        "E4/.5 'E4/.5 G4/1 C5/3 G4/.5 E4/.5 C4/1 E4/3", "B3/2 E4/1 A4/2 G4/.5 'G4/.5 E4/1 D4/1 B3/2",
+
+        "A3/.5 'A3/.5 C4/1 A3/1 G3/2 C4/2 A3/1 C4/2", "G4/2 E4/1 C4/2 E4/.5 'E4/.5 G4/1 C5/1 G4/2",
+        "C4/2 E4/3 G4/1 E4/1 C4/3", "A3/2 F3/3 A3/.5 'A3/.5 C4/1 D4/1 F4/2",
+        "G3/.5 'G3/.5 D4/1 B3/1 G4/2 E4/1 B3/1 G4/3", "D4/1 A4/1 F4/1 A4/2 D4/1 F4/1 A4/1 E4/2",
+        "F4/2 C4/1 A3/2 C4/1 F4/1 C4/3", "E3/2 B3/3 E4/.5 'E4/.5 G4/1 B4/1 A4/.5 F4/.5 D4/1"],
+}
+
+# ---------------------------------------------------------------------------
+# IV. Title and menus. 60 BPM, 4/4, 20 bars; the same cell in D with a major third and a lowered seventh.
 # ---------------------------------------------------------------------------
 
 THEME = {
@@ -141,7 +196,7 @@ THEME = {
 }
 
 # ---------------------------------------------------------------------------
-# IV. The ending. 72 BPM, 16 bars and a long last chord; every instrument of the game says the cell once, then together.
+# V. The ending. 72 BPM, 16 bars and a long last chord; every instrument of the game says the cell once, then together.
 # ---------------------------------------------------------------------------
 
 ENDING = {
@@ -154,7 +209,7 @@ ENDING = {
         "D5/.5 G5/1.5 A5/.5 C6/1.5", "'A5/1.5 G5/.5 E5/2", "'A4/.5 D5/1.5 E5/.5 C5/1.5", "D5/4"],
 }
 
-PIECES = {"court": COURT, "cistern": CISTERN, "theme": THEME, "ending": ENDING}
+PIECES = {"court": COURT, "cistern": CISTERN, "kiln": KILN, "theme": THEME, "ending": ENDING}
 CELL_STEPS = {(5, 2, -4), (5, 1, -3), (5, 2, -2), (5, 2, -3)}     # semitone steps of the Four in the modes used
 
 
@@ -202,7 +257,7 @@ def check(name: str, p: dict) -> dict:
         # 2. harmony
         odd = 0
         for a, d, m, _ in notes:
-            strong = (a % upb) in (0, 2 * beat)
+            strong = (a % upb) in p.get("strong", (0, 2 * beat))
             if (strong and d >= beat * 0.75) or d >= 1.4 * beat:
                 if m % 12 not in pc_of[p["harmony"][int(a // upb)]]:
                     odd += 1
