@@ -54,8 +54,9 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 | body | 2 | One move runs into the next: a fighter lashes in stride, leans into a ride on water, stone, fire or air, sinks under a heavy rock and stays low between blows instead of bobbing up to a rest pose. | merged 30 December: strikes on the run keep a sole on the ground (18 to 25 ticks without one are now 8 to 11), heavy pushes are caught with low steps, Earth rides on a flat slab, a stance is held between blows. Weak: with the colours covered nobody names the element from the footwork; the Warden still drops 14 times a minute; a skeleton costs about 10 % more (17 µs a fighter) |
 | carriers | 2, after water | One sees in a single still what carries a rider: a wave under both feet, a flat slab with a furrow, a jet, a whirl of dust; and each leaves a trace that closes or dries. Cut out of `answer`. | begun 30 December on `claude/fourfold-water` |
 | answer | 2 | The place takes part: a sent wall ploughs a furrow, a ride throws up a bow wave or a dust line, a heavy landing runs through the paving into litter and pool, kiln flames lean towards the hands that draw them, and a glide leaves a wake on the floor. | begun 30 December on `claude/fourfold-gas-books` |
-| persona | 2, after body | With the colours covered one names the rival by the way they move, and the element by the feet; faces strain, wince and watch; entrances and wins come close enough to see it (`elements/persona.md`). | begun 30 December on `claude/fourfold-body` |
+| persona | 2, after body | With the colours covered one names the rival by the way they move, and the element by the feet; faces strain, wince and watch; entrances and wins come close enough to see it (`elements/persona.md`). | 30 December: footwork (nine of nine silhouettes sorted right without colours) and faces merged; cloth, entrances and wins still at work on `claude/fourfold-body` |
 | mastery | 2, after rules | Three things to show every rival, a room where every attack waits for all its answers, a defeat that says what beat you, rewards one puts on at once, Gauntlet runs that differ (`elements/mastery.md`). From the "Later" list of `director_review.md`. | begun 30 December on `claude/fourfold-rules` |
+| place | 3 | Water freezes into a floor one crosses and slides on; cover cracks, breaks and falls on whoever hides behind it (`elements/place.md`). Three sessions side by side: rules, ice, ruins. | planned |
 
 ## Turned down, and why
 
@@ -80,12 +81,9 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 - After that test: live GPU water for newer chips, if one body stays at or under 1.5 ms and draws correctly on Metal; otherwise 1024 particles, otherwise never.
 - After that test: refraction without a copy of the screen (a small picture of the court bent instead) for A14 and older. It only pays if water, heat shimmer and air all stop reading the screen; the trial still looks harsh.
 - Owner only: the sound of the new moments by ear (wall grinding, stone on stone, rides, fire drawn from a kiln, water tearing).
-- First rule for the next round: ice floor. Hold Strike with Water at pool or puddle: up to 4 discs of 1.6 m for 9 s, walkable, slippery (grip 35 %), melted by fire, broken by 32 kg or more, no conduction. It needs walking height, AI paths and the look of the pool, so it is a stream of its own.
-- Felling the four broken columns of the Cistern (1.58 m, already there) and 1.6 to 1.8 m tile stacks, never tall columns inside the ring; code and tests are in docs/research/elements/trials/surroundings/place.patch. Build it together with cover that cracks and wears down, because both need extra versions of the court meshes and a break state kept outside the court's signature.
 - A tremor rule: a missed heave of 45 kg or more costs 12 Balance within 2.2 m unless you are in the air. The look comes with the stream 'answer'.
 - Steam and dust as cover: the lock lets go and the rival aims at the last seen place, at most 3 banks. It needs careful work on fairness.
 - Fire whirl: a cyclone led through lava or a hearth.
-- A sliding ride over ice and longer knockbacks on it, once the ice floor exists.
 - One baked standing flame for all kiln mouths, braziers and lamps. The present ones look good at a distance, so it can wait.
 - Three openings for the stone throw (standing, running, out of the last throw) as separate clips; the plan contains only the running one.
 - Pool as a real height field with reflections off the rim, for newer devices only.
