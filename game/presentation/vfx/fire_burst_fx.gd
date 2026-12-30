@@ -1,14 +1,24 @@
 class_name FireBurstFX
 extends VfxEffect
-## A burst of flame along a direction. Its body is one connected tube of burning gas (fire_jet.gdshader) that leaves the hand, tears into
-## tongues at the head and burns out from there; a few flame sprites lick off it, smoke and embers follow. Sprites live in the shared
-## fields; this node owns the body (one draw) and the light.
+## A burst of flame along a direction, drawn from the books of baked gas (GasBooks). Seen from the side it is one card that holds the axis of the jet
+## (fire_jet.gdshader, one draw) with a few balls of fire rolling at its head. Seen end-on, which is every flame thrown at the player and most of his own, it is a
+## string of balls of fire along the axis, growing outwards. Balls, the wisp of soot left over and the embers live in the shared fields; this node
+## owns the card and the lamp.
 ##
 ##   play(origin, dir, length, intensity, floor_y, stop_normal)   intensity ~0.6 jab, 1 heavy
 
-const DURATION: float = 0.62
+const DURATION: float = 0.76
 const LIGHT_PEAK: float = 2.6
-const LIGHT_COLOR := Color(1.0, 0.55, 0.20)        # towards yellow: in blue shade a redder light turns pink
+const LIGHT_COLOR := Color(1.0, 0.66, 0.24)        # orange on grey stone: a redder light turns pink in blue shade
+## Below this sine of the angle between line of sight and axis a flame is balls, not a card.
+const END_ON: float = 0.55
+## Shorter ones (a flare-up of the hand) are balls from every side.
+const CARD_MIN: float = 1.2
+## A flame straight up (venting heat) is no taller.
+const TALLEST: float = 2.2
+## Metres the flame in the book is long and, at its thickest, high.
+const BOOK_LENGTH: float = 4.35
+const BOOK_HEIGHT: float = 1.25
 
 var _light: VfxLight
 var _body: MeshInstance3D
@@ -18,9 +28,11 @@ var _playing: bool = false
 var _intensity: float = 1.0
 var _length: float = 3.0
 var _life: float = DURATION
-var _run: float = 0.0
 var _dir := Vector3.FORWARD
 var _stop := Vector3.ZERO
+var _card: bool = false
+var _flicker: float = 0.0          # phase of the lamp's flicker
+var _steady: bool = false
 ## Metres along the jet its farthest flame comes to rest (checked by the tests: never behind a guard).
 var farthest: float = 0.0
 
@@ -28,10 +40,13 @@ var farthest: float = 0.0
 func _init() -> void:
 	_mat = VfxMaterials.make("fire_jet")
 	_mat.set_shader_parameter("noise_tex", VfxTextures.noise_2d())
-	_mat.render_priority = 4
+	GasBooks.dress(_mat, "jet")
+	_mat.render_priority = 3                   # under the balls at its head
 	_body = MeshInstance3D.new()
 	_body.name = "Body"
-	_body.mesh = VfxMesh.fire_tube()
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	_body.mesh = quad
 	_body.material_override = _mat
 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_body)
@@ -47,98 +62,110 @@ func _init() -> void:
 func play(origin: Vector3, dir: Vector3, length: float, intensity: float = 1.0, floor_y: float = -1000.0, stop_normal: Vector3 = Vector3.ZERO) -> void:
 	_dir = dir.normalized() if dir.length_squared() > 1e-8 else Vector3.FORWARD
 	_length = maxf(length, 0.1)
+	if _dir.y > 0.7:
+		_length = minf(_length, TALLEST)
 	_intensity = clampf(intensity, 0.1, 2.0)
 	_stop = stop_normal.normalized() if stop_normal != Vector3.ZERO else Vector3.ZERO
-	_life = 0.40 if _intensity < 0.8 else 0.54
+	_life = 0.50 if _intensity < 0.8 else 0.72
 	farthest = 0.0
 	_place_at(origin)
 	_age = 0.0
-	_run = 0.0
 	_playing = true
 	visible = true
 	set_process(true)
-	var q := _quat_up_to(_dir)
-	_body.quaternion = q
-	var side: float = 1.6
-	_body.custom_aabb = AABB(Vector3(-side, -0.2, -side), Vector3(side * 2.0, _length * 1.4 + 0.6, side * 2.0))
-	_mat.set_shader_parameter("seed", fields().rng.randf() * 7.0)
-	_mat.set_shader_parameter("splay", 1.0 if _stop != Vector3.ZERO else 0.0)
-	_mat.set_shader_parameter("up_local", q.inverse() * Vector3.UP)
-	_mat.set_shader_parameter("bright", 1.0 if _intensity >= 0.8 else 0.92)
-	_emit(origin, floor_y)
-	_apply(0.0, 0.0)
+	var r: RandomNumberGenerator = fields().rng
+	_flicker = r.randf() * TAU
+	_steady = VfxMaterials.flash_scale() < 1.0
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var eye: Vector3 = cam.global_position if cam != null else origin + _dir.cross(Vector3(0.13, 0.98, 0.07)) * 50.0
+	var sine: float = _dir.cross((origin + _dir * _length * 0.5 - eye).normalized()).length()
+	_card = sine >= END_ON and _length >= CARD_MIN
+	var warming: bool = pool != null and pool.warming          # once both ways, or the first of either kind asks for a pipeline
+	_body.visible = _card or warming
+	if _card or warming:
+		_lay_card(sine)
+	_burn(origin, eye, floor_y)
+	_apply(0.0)
 
 
-func _emit(o: Vector3, floor_y: float) -> void:
+## The card of the jet. A flame cut short by a guard keeps the girth of a full one and ends at the plane.
+func _lay_card(sine: float) -> void:
+	var whole: float = maxf(_length, 3.2) if _stop != Vector3.ZERO else _length
+	var film: int = GasBooks.view(sine)
+	var f: Rect2 = GasBooks.frame("jet", film)
+	var along: float = whole * 0.97 / BOOK_LENGTH
+	var tall: float = minf(along * (1.05 if _intensity >= 0.8 else 0.95), whole * (0.45 if _intensity >= 0.8 else 0.35) / BOOK_HEIGHT)
+	_mat.set_shader_parameter("frame", Vector4(f.position.x, f.position.y, f.size.x, f.size.y))
+	_mat.set_shader_parameter("first", GasBooks.first("jet", film))
+	_mat.set_shader_parameter("view_sine", sin(deg_to_rad(GasBooks.VIEWS[film])))
+	_mat.set_shader_parameter("axis", _dir)
+	_mat.set_shader_parameter("size", Vector2(along, tall))
+	_mat.set_shader_parameter("seed", fields().rng.randf())
+	var focus: Variant = (fields()._mat[VfxFields.PUFF] as ShaderMaterial).get_shader_parameter("focus")
+	_mat.set_shader_parameter("focus", focus if focus != null else Vector4.ZERO)
+	var box := AABB(Vector3.ZERO, Vector3.ZERO).expand(_dir * whole * 1.2)
+	_body.custom_aabb = box.grow(1.1 * tall + 0.2)
+	if _stop == Vector3.ZERO:
+		farthest = _length * 0.97
+
+
+func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
 	var f: VfxFields = fields()
+	var g: GasField = GasField.of(f)
 	var r: RandomNumberGenerator = f.rng
 	var stopped: bool = _stop != Vector3.ZERO
-	# a jet cut short by a guard keeps the girth of a full one
-	var k: float = clampf(maxf(_length, 2.2 if stopped else 0.0) / 3.0, 0.05, 1.5)
-	var w: float = 0.62 + 0.38 * _intensity
-	var drag: float = 8.0           # thrown hard, stopped at once: from then on the licks only rise, together
-	var light: bool = _intensity < 0.8
-	# Licks thrown off the skin of the jet, evenly spaced along its outer half and close to its axis, so they stay part of one flame. They all
-	# burn out in the same moment as the body: a lick that outlives its fire is a loose leaf.
-	var last: float = _life - 0.02
-	var n: int = f.amount(3.0 if light else 5.0)
-	for i in n:
-		var u: float = (i + r.randf() * 0.5) / n
-		var reach: float = _length * (0.42 + 0.56 * u) * r.randf_range(0.97, 1.03)
-		var d: Vector3 = _lifted(f.in_cone(_dir, minf(0.12 + 0.05 * u, 0.42 / _length)))
-		var wait: float = 0.03 + r.randf() * 0.04
-		var s1: float = (0.21 + 0.14 * u) * w * k * r.randf_range(0.88, 1.20)
-		_tongue(f, o, o + _dir * 0.05, d * reach * drag, 0.05 * k, s1, last + 0.06 * r.randf() - wait, 0.95, drag, 1.8, 0.10, 0.65 + 0.35 * u, wait, 0.6 - 0.2 * u)
-	# the rolling head: fat, slow, turns into the smoke
-	for i in f.amount(2.0):
-		var u: float = r.randf_range(0.55, 0.95)
-		var wait: float = 0.05 + r.randf() * 0.05
-		_tongue(f, o, o + _dir * _length * u * 0.35, _lifted(f.in_cone(_dir, minf(0.09, 0.3 / _length))) * _length * r.randf_range(2.6, 4.0), 0.10 * k, (0.29 + 0.13 * r.randf()) * w * k,
-			last + 0.08 * r.randf() - wait, 0.90, 6.0, 2.4, 0.05, 1.0, wait, 0.5)
+	var heavy: bool = _intensity >= 0.8
+	# metres in the court per metre in the book for the ball at the head
+	var girth: float = (0.30 + 0.42 * _intensity) * clampf(0.55 + maxf(_length, 2.4 if stopped else 0.0) * 0.12, 0.42, 1.15)
+	girth = minf(girth, maxf(_length, 0.5) * (0.45 if heavy else 0.35) / (2.0 * GasField.BALL_R) * (2.2 if stopped or _length < CARD_MIN else 1.0))
+	var n: int = f.amount(2.0 if _card else (6.0 if heavy else 4.0))
+	var u0: float = 0.62 if _card else 0.24
+	var away: bool = (o - eye).dot(_dir) > 0.0
+	for j in n:
+		var i: int = n - 1 - j if away else j                  # the nearest is written last, so it lies on top
+		var u: float = lerpf(u0, 1.0, (i + 0.5 * r.randf()) / maxf(n - 0.5, 1.0)) if n > 1 else 0.85
+		var s: float = girth * lerpf(0.50, 1.0, u) * r.randf_range(0.90, 1.10) * (0.85 if _card else 1.0)
+		var wait: float = 0.075 * (1.0 - u) * (0.6 if not heavy else 1.0) + (0.05 if _card else 0.0)
+		var rest: float = maxf(_length * u - GasField.BALL_R * s * (1.0 if stopped else 0.55), 0.02)
+		if stopped:
+			s = minf(s, (_length - rest) / GasField.BALL_R)
+		farthest = maxf(farthest, rest + GasField.BALL_R * s * (1.0 if stopped else 0.55))
+		var d: Vector3 = _lifted(f.in_cone(_dir, 0.06 if not stopped else 0.03))
+		var drag: float = 11.0
+		g.ball(o + _dir * minf(0.08, rest), d * rest * drag, s * 0.22, s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), 0.10, 1.0, drag, 4.0,
+			floor_y, wait, 0.96 if _card else 1.0, 1.0, r.randf_range(-1.4, 1.4))
 	if stopped:
-		_splay(f, o, w)
-	var upward: bool = _dir.y > 0.7
-	if VfxMaterials.quality >= 1:       # dark smoke above and behind the head: the edge that reads against a bright court
-		var puffs: int = f.amount(3.0 * _intensity)
-		for i in puffs:
-			var p: Vector3 = o + _dir * _length * (r.randf_range(0.35, 0.5) if upward else 0.45 + 0.55 * (i + r.randf()) / puffs) + Vector3.UP * 0.22 * k
-			f.puff(VfxFields.SMOKE, p, _dir * 0.7 + Vector3.UP * 0.6, 0.30 * k, (0.60 if upward else 0.74) * k, 0.8 if upward else 0.85 + 0.3 * r.randf(), Color(0.060, 0.050, 0.044), 0.36 if upward else 0.48, 1.6, 0.35,
-				floor_y, r.randf_range(-0.5, 0.5), 0.07 + 0.08 * r.randf())
+		_splay(f, g, o, girth, floor_y)
+	if heavy and VfxMaterials.quality >= 1:                     # what a blaze leaves: one slow wisp of soot
+		var at: float = 0.40 if _dir.y > 0.7 else 0.62
+		g.wisp(GasField.SOOT, o + _dir * _length * at - Vector3.UP * 0.35, _dir * 0.35 + Vector3.UP * 0.25, girth * 0.9, girth * 1.5, 1.2, 0.25, 0.12, 0.85, false, floor_y, _life * 0.62)
 	# embers: slow and orange in a jab, thrown farther by the heavy release
 	for i in f.amount(8.0 + 10.0 * _intensity):
-		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or light else 3.2)
+		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or not heavy else 3.2)
 		f.spark(VfxFields.EMBER, o + _dir * _length * 0.1, ev, 0.010 + 0.013 * r.randf(),
-			0.5 + 0.8 * r.randf(), Color(1.0, 0.36, 0.07), 2.4 if light else 3.0, 2.6, -0.9, floor_y, 0.35, r.randf() * 0.08)
+			0.5 + 0.8 * r.randf(), Color(1.0, 0.36, 0.07), 3.0 if heavy else 2.4, 2.6, -0.9, floor_y, 0.35, r.randf() * 0.08)
 
 
-## Fire never licks downward out of a level jet: a tongue thrown below the axis would lie on the floor as a loose leaf.
+## Fire never rolls downward out of a level jet: it would lie on the floor.
 func _lifted(d: Vector3) -> Vector3:
 	if d.y >= _dir.y or _dir.y < -0.35:
 		return d
 	return Vector3(d.x, _dir.y + (_dir.y - d.y) * 0.6, d.z).normalized()
 
 
-## One flame sprite. Against a stop its resting point is pulled back until the sprite itself ends at the plane.
-func _tongue(f: VfxFields, o: Vector3, p: Vector3, v: Vector3, s0: float, s1: float, life: float, bright: float, drag: float, lift: float,
-		stretch: float, smoke: float, delay: float, core: float = 1.0) -> void:
-	var end: float = (p + v / drag - o).dot(_dir)
-	if _stop != Vector3.ZERO:
-		var lim: float = _length - s1 * 0.55
-		if end > lim:
-			v -= _dir * (end - lim) * drag
-			end = lim
-	farthest = maxf(farthest, end)
-	f.flame(p, v, s0, s1, life, bright, drag, lift, stretch, smoke, delay, core)
-
-
-## The head of a stopped jet: tongues running outward over the face of whatever stopped it.
-func _splay(f: VfxFields, o: Vector3, w: float) -> void:
+## The head of a stopped jet: fire running outward over the face of whatever stopped it.
+func _splay(f: VfxFields, g: GasField, o: Vector3, girth: float, floor_y: float) -> void:
 	var r: RandomNumberGenerator = f.rng
-	var at: Vector3 = o + _dir * (_length - 0.10) + _stop * 0.04
-	for i in f.amount(4.0 + 2.0 * _intensity):
-		var out: Vector3 = f.in_disc(_stop)
-		var s1: float = (0.17 + 0.11 * r.randf()) * w
-		f.flame(at + out * 0.08, out * r.randf_range(2.4, 4.6) * w + _stop * 0.5, 0.05, s1, 0.24 + 0.16 * r.randf(), 0.95, 5.0, 1.2, 0.26, 0.5, 0.04 + 0.10 * r.randf(), 0.45)
+	var turn: float = r.randf() * TAU
+	var a: Vector3 = f.in_disc(_stop)
+	var b: Vector3 = _stop.cross(a)
+	var n: int = f.amount(4.0 + 1.5 * _intensity)
+	for i in n:
+		var w: float = turn + TAU * (i + 0.6 * r.randf()) / n
+		var out: Vector3 = a * cos(w) + b * sin(w)
+		var s: float = minf(girth * r.randf_range(0.42, 0.62), _length / GasField.BALL_R)
+		var at: Vector3 = o + _dir * maxf(_length - GasField.BALL_R * s, 0.0)
+		g.ball(at + out * 0.10, out * r.randf_range(3.0, 5.0) * girth, s * 0.4, s, _life * r.randf_range(0.62, 0.80), 0.18, 1.0, 5.0, 3.0, floor_y, 0.05 + 0.05 * r.randf())
 
 
 func is_playing() -> bool:
@@ -163,27 +190,35 @@ func advance(dt: float) -> void:
 		visible = false
 		_finish()
 		return
-	_apply(_age, dt)
+	_apply(_age)
 
 
-func _apply(t: float, dt: float) -> void:
-	# the body: out of the hand in about 90 ms, lets go of it, burns out from the head
+## Seconds into the book `t` seconds after the throw: out of the hand in about 90 ms, then as fast as it burned when it was baked.
+func _page(t: float) -> float:
+	var whole: float = GasBooks.seconds("jet")
+	return whole * (0.27 * (1.0 - exp(-t * 26.0)) + 0.73 * clampf(t / _life, 0.0, 1.0))
+
+
+func _apply(t: float) -> void:
 	var stopped: bool = _stop != Vector3.ZERO
-	var reach: float = maxf(_length - 0.06, 0.08) if stopped else _length * 0.94
-	var out: float = 1.0 - exp(-(t + 0.012) * 17.0)
-	var gone: float = clampf((t - 0.15) / (_life - 0.10), 0.0, 1.0)
-	_run += dt * _length * (5.5 * exp(-t * 6.0) + 0.8)
-	_body.visible = t < _life
-	_mat.set_shader_parameter("head", reach * out)
-	_mat.set_shader_parameter("root", reach * 0.50 * gone * gone * (3.0 - 2.0 * gone))
-	_mat.set_shader_parameter("girth", (0.13 + 0.17 * _intensity) * clampf(0.55 + _length * 0.16, 0.6, 1.25) * (0.55 + 0.45 * out + 0.25 * gone))
-	_mat.set_shader_parameter("run", _run)
-	_mat.set_shader_parameter("burn", clampf((t - 0.09) / (_life - 0.09), 0.0, 1.0))
-	_mat.set_shader_parameter("lift", (1.3 * t * t + 0.10 * t) * (0.4 if stopped else 1.0))
-	# fast attack (~15 ms), fast decay, travelling with the head of the jet
-	var e: float = (1.0 - exp(-t * 70.0)) * exp(-t * 5.5) * (1.0 - smoothstep(0.20, _life, t))
-	_light.position = _dir * maxf(_length * (0.30 + 0.45 * out), minf(0.9, _length)) + Vector3.UP * 0.1
-	_light.drive(LIGHT_PEAK * _intensity * e, 2.6 + _length * 1.0, LIGHT_COLOR)
+	var x: float = clampf(t / _life, 0.0, 1.0)
+	if _body.visible:
+		_mat.set_shader_parameter("moment", GasBooks.moment("jet", _page(t)))
+		_mat.set_shader_parameter("head", _length - 0.02 if stopped else _length * 1.04)
+		_mat.set_shader_parameter("root", (_length * 0.35 + 0.4) * smoothstep(0.10, 1.0, x))
+		_mat.set_shader_parameter("fade", 1.0 - smoothstep(0.82, 1.0, x))
+	_light.position = _dir * maxf(_length * (0.25 + 0.45 * (1.0 - exp(-t * 14.0))), minf(0.9, _length)) + Vector3.UP * 0.1
+	_light.drive(LIGHT_PEAK * _intensity * shine(t), 2.6 + _length * 1.0, LIGHT_COLOR)
+
+
+## How bright the lamp is, 0..1: the burning area of the flame as the book has it, with the flicker of fire (none with reduced motion). Ends with the flame.
+func shine(t: float) -> float:
+	if t >= _life:
+		return 0.0
+	var e: float = maxf(GasBooks.glow("jet", _page(t)), 0.75 * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.06, 0.20, t)))
+	if not _steady:
+		e *= 1.0 + 0.10 * sin(t * TAU * 8.7 + _flicker) + 0.07 * sin(t * TAU * 11.6 + _flicker * 2.3)
+	return e * (1.0 - smoothstep(0.85, 1.0, t / _life))
 
 
 static func _quat_up_to(d: Vector3) -> Quaternion:
