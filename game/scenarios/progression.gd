@@ -244,6 +244,7 @@ func finish_item(item_id: String, rank: int = 0, secs: float = 0.0, level: int =
 		var opened := Looks.news(before, self, experts)
 		if opened != "":
 			Looks.fresh_news = opened
+			Looks.fresh["medal"] = Looks.named(opened.get_slice(": ", 1)).id
 	if secs > 0.0 and not FightSpeed.assisted():     # nor does a slowed fight
 		var key := time_key(item_id, level)
 		best_time[key] = minf(float(best_time.get(key, INF)), secs)

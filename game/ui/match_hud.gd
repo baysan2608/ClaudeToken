@@ -13,6 +13,8 @@ signal skip_pressed
 signal told_out                        # the line of tell() is over, by itself or for a touch
 signal next_pressed
 signal again_pressed
+signal wear_pressed                   # the set of clothes that was opened (Looks.fresh)
+signal try_pressed                    # the technique that was won
 signal practise_pressed                # after a lost duel: at what beat the player
 signal menu_pressed
 signal relaxed_pressed                 # "Try on Relaxed", offered after the second loss in a row
@@ -201,7 +203,9 @@ func result_data() -> Dictionary:
 		if not (d.scale as Dictionary).is_empty():
 			d.scale.line = "Gold needs full fight speed"
 	# What the medal opened takes the place of the advice line: the card has no room for one more.
-	if Looks.fresh_news != "" and d.has("lost") and not (d.scale as Dictionary).is_empty():
+	var gift: Dictionary = match_info.get("wear", {}) if d.has("lost") else {}
+	d["wear"] = gift
+	if Looks.fresh_news != "" and Looks.fresh.get("medal", "") != gift.get("id") and d.has("lost") and not (d.scale as Dictionary).is_empty():
 		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
 	d["won_on"] = int(d.level) if d.has("level") and String(d.medal) != "" else -1
 	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
@@ -236,7 +240,7 @@ func _outcome() -> Dictionary:
 		var far := float(t.silver) * 1.5
 		var line := {"gold": "Gold. Only your own time is left to beat", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
 		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
-			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "",
+			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "", "technique": UiText.technique_name(t.unlock) if t.first else "",
 			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best and not FightSpeed.assisted()}] as Array[Dictionary],
 			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
 			"next": _next_line(t), "again": "Try again"}
@@ -318,6 +322,7 @@ func _count_result(d: Dictionary) -> void:
 		if _result_up:
 			_result_up = false
 			Looks.fresh_news = ""
+			Looks.fresh.clear()
 		return
 	if _result_up:
 		return
@@ -345,7 +350,7 @@ func _place_card(c: PanelContainer, t: float) -> void:
 	var h := c.get_combined_minimum_size().y
 	c.size = Vector2(w, h)
 	if c is ResultCard:
-		(c as ResultCard).squeeze(h, _sr.size.y)
+		(c as ResultCard).squeeze(h, _sr.size.y - 0.8 * u)      # the edge it keeps to the top
 	var x := minf(full.x * 0.75 - w * 0.5, _sr.end.x - 2.0 * u - w)
 	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, t)) * 4.0 * u
 	c.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))

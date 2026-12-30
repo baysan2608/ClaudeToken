@@ -127,6 +127,7 @@ func _run() -> void:
 func _fill_save(how: String) -> void:
 	var pr := game.progress
 	var stop := {"fresh": "les_move", "half": "les_melt", "done": ""}[how] as String
+	pr.look = _arg("look", pr.look)                                # --look=nightfall  the clothes that are worn
 	for m: String in _arg("marks", "").split(",", false):      # --marks=mason.own_stone,tide.boil  marks already shown
 		pr.marks[m] = true
 	pr.seen["epilogue"] = true         # a finished path would begin with the ending

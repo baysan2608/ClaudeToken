@@ -92,6 +92,7 @@ var _untold: Array[String] = []    # shown, but there was no calm moment to say 
 var _marks_kept := true            # the save knows of all of them
 var answers: Answers.Room = null   # the room of answers
 var defeat: Defeat = null          # what the lost rounds of this duel were lost to
+var _trying := ""                  # the set that the player's fighter wears for a look, beside the card
 var _back := ""                    # the duel that the room was entered from (its card's "Practise it")
 
 ## A rival's entrance as the fighters' own clip: when it starts, and when a little of their element shows at their hands
@@ -164,8 +165,12 @@ func begin(g: Game) -> void:
 
 
 func _begin(g: Game) -> void:
+	_wear(g)
 	if not g.hud.match_hud.practise_pressed.is_connected(practise):
 		g.hud.match_hud.practise_pressed.connect(practise.bind(g))
+		g.hud.match_hud.wear_pressed.connect(wear.bind(g))
+		g.hud.match_hud.try_pressed.connect(try_it.bind(g))
+		g.hub.settings_panel.look_changed.connect(_wear.bind(g))
 	if g._keep_stage and duel != null:
 		_stage_round(g)
 		return
@@ -481,6 +486,8 @@ func update(g: Game, dt: float) -> void:
 		if _slow <= 0.0:
 			_end_slow()
 	_freeze(g, hit_stop.held)
+	if duel != null and duel.phase == "result" and not attract:
+		_try_on(g)
 	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
 		var lost := g.opponent if duel.round_result == "player" else g.player
 		g.cam.follow_ko(lost.pos, (g.player if lost == g.opponent else g.opponent).pos)
@@ -627,6 +634,8 @@ func match_info(g: Game = null) -> Dictionary:
 	d["first_on"] = duel.first_on
 	d["say"] = _exchange()
 	d["points"] = _points() if duel.phase == "result" else {}
+	if g != null and duel.phase == "result":
+		d["wear"] = Looks.gift(g.progress)
 	if defeat != null and duel.phase == "result" and not duel.won():
 		d["defeat"] = defeat.verdict()
 	if marks != null:
@@ -872,9 +881,13 @@ func _watch_marks(g: Game) -> void:
 func _marked(g: Game, keys: Array[String]) -> void:
 	if keys.is_empty() or g.dev != null and g.dev.blocks_progress():
 		return
+	var had := Looks.opened_by_marks(g.progress)
 	for k in keys:
 		g.progress.marks[k] = true
 		_untold.append(k)
+	for id in Looks.opened_by_marks(g.progress):
+		if not id in had:
+			Looks.fresh["marks"] = id
 	_marks_kept = false
 	_mark_list = Marks.list(g.progress, duel.rival_id)
 
@@ -898,6 +911,56 @@ func _keep_marks(g: Game) -> void:
 	_marks_kept = true
 	g.progress.save()
 	g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+
+
+# ------------------------------------------------------------------ what was won, worn and tried at once
+
+const TRY_ON_S := 0.9              # into the result, as the medal lands: they stand there in it
+
+## The room where a technique is used: in the Answers once they are open, else a rival who gives time for it.
+const ROOMS := {"heat_draw": "answers@wave", "redirect_current": "answers@bolt"}
+
+
+## The player's fighter in the clothes they wear, or have on for a look.
+func _wear(g: Game) -> void:
+	_trying = ""
+	_put_on(g, Looks.worn(g.progress).id)
+
+
+func _put_on(g: Game, id: String) -> void:
+	if g.player != null and g.fighters.has(g.player.id):
+		Looks.dress(g.fighters[g.player.id], Looks.find(id), g.progress)
+
+
+func _try_on(g: Game) -> void:
+	var gift := Looks.gift(g.progress)
+	if gift.is_empty() or _trying == gift.id or duel.t < TRY_ON_S:
+		return
+	_trying = gift.id
+	_put_on(g, gift.id)
+
+
+## "Wear it" on the card.
+func wear(g: Game) -> void:
+	var gift := Looks.gift(g.progress)
+	if gift.is_empty() or duel == null or duel.phase != "result":
+		return
+	g.progress.look = gift.id
+	g.progress.save()
+	_put_on(g, gift.id)
+	g.audio.ui("ui_select")
+	if g.hud.match_hud._card != null:
+		g.hud.match_hud._card.worn()
+
+
+## "Try it" beside a technique that a trial has just given.
+func try_it(g: Game) -> void:
+	if not g.scen_def.has("challenge"):
+		return
+	var to: String = ROOMS.get(String(g.scen_def.challenge.unlock), "")
+	if to == "" or not Answers.open(g.progress):
+		to = "spar"
+	change(g, func() -> void: g.load_scenario(to))
 
 
 # ------------------------------------------------------------------ the room of answers

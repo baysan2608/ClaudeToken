@@ -136,6 +136,26 @@ most: "Most of it: ice lances (4 hits)" from half of the damage on, "What cost y
 "Practise it" beside it opens the Answers at that attack, whose pause page then has "Back to Tide"; before the first win over Mason it is the lesson Hold the Line. `match_info.defeat`: {why, what, line, attack},
 on the result of a lost duel only (not in the Gauntlet).
 
+## Worn at once
+
+Six new sets of clothes come from marks: any three of a rival's six (both meetings) open one, twenty of all thirty the last. Each has its own colours and is worn another way (`cut`):
+
+| Set | Opened by three marks of | Worn |
+| --- | --- | --- |
+| Quarry | Mason | sash tied short, wraps like the sash |
+| Heather | Tide | sash tied short |
+| Barley | Ember | wraps like the sash |
+| Dawn | Vane | shoulder cloth |
+| Nightfall | Warden | shoulder cloth, wraps like the sash |
+| Moss | anybody (20) | all three |
+
+`game/ui/look_cut.gd` (`LookCut`) makes them from the clothes in the model: it leaves out the ends of the sash, gives the wraps the tint of the sash (so they show the element in hand), or puts the Warden's shoulder
+cloth over the jacket. One mesh per cut, made once (13 to 28 ms on the test machine, under the cover between courts or on the result card), with the surfaces and materials the player had: no more draws. Bare forearms are
+not among them: the body has no skin under the wraps.
+
+When something was opened (medal, marks, Gauntlet), the winner stands beside the result card in it as the medal lands, and the card has "New to wear" with "Wear it". Unasked, it is off again in the next court. A trial that gave
+a technique has "Try it": Draw heat and Return current lead to the Answers (once open), the others to Free Spar.
+
 ## The Gauntlet
 
 `game/match/gauntlet.gd` holds the rules, without a scene tree. `GameActivity` carries a run from court to court and `DuelMatch` fights every fight.

@@ -82,6 +82,14 @@ func open() -> void:
 	_rebuild()
 	_orient()
 	_wake()
+	# The list is longer than the page: what is worn is in sight.
+	for b in buttons:
+		if (b as Swatch).worn and is_inside_tree():
+			await get_tree().process_frame
+			if is_instance_valid(b) and b.is_inside_tree() and is_visible_in_tree():
+				_scroll.ensure_control_visible(b)
+				_scroll.scroll_vertical += int(3.0 * _u) if _scroll.scroll_vertical > 0 else 0     # clear of the soft edge
+			return
 
 
 func _orient() -> void:
@@ -148,8 +156,8 @@ func _build_stage() -> void:
 func _dress() -> void:
 	if fighter == null:
 		return
-	fighter.colors.merge(Looks.palette(Looks.find(shown), progress), true)
-	fighter.set_accent(UiStyle.element_color(_actor.element))
+	fighter.colors["cloth_accent"] = UiStyle.element_color(_actor.element)
+	Looks.dress(fighter, Looks.find(shown), progress)
 
 
 func _rebuild() -> void:

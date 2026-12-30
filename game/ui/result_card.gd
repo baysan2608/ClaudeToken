@@ -4,7 +4,7 @@ extends PanelContainer
 ## between the medals and what would take it further, what comes next, and the buttons. Built once per result by MatchHud;
 ## advance() then plays it in from the match's own clock, so it waits with everything else while the game is paused.
 
-signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed" | "practise"
+signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed" | "practise" | "wear" | "try"
 
 const MEDAL_AT := 0.75             # the medal lands; the numbers before it come in one by one
 const BUTTONS_AT := 1.1            # buttons live: later than any blow still being mashed
@@ -13,6 +13,8 @@ var t := 0.0
 var buttons: Array[Button] = []    # in reading order; the primary one is last
 
 var practise: Button = null        # beside the line about what beat the player
+var wear: Button = null            # beside a set of clothes that was opened
+var try_it: Button = null          # beside a technique that was won
 
 var _u := 8.0
 var _rows: Array[Row] = []
@@ -23,6 +25,7 @@ var _row: HBoxContainer
 var _live := false
 var _spare: Array[Control] = []    # what a small screen can do without, the first to go first
 var _tall := 0.0
+var _tight := false
 
 
 func _init(d: Dictionary, u: float, w: float) -> void:
@@ -64,24 +67,13 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		h.add_child(l)
 		col.add_child(h)
 
+	var gift: Dictionary = d.get("wear", {})
+	if not gift.is_empty():
+		wear = _offer(col, Cloth.new(gift.colors, u), gift.title, gift.name, UiStyle.BRONZE_HI, "Worn" if gift.worn else "Wear it", "wear")
+	if d.get("technique", "") != "":
+		try_it = _offer(col, MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.3), 4.4 * u), "New technique", d.technique, UiStyle.BRONZE_HI, "Try it", "try")
 	if d.note != "":
-		var n := MenuWidgets.hbox(1.4 * u)
-		n.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.TARGET, d.accent, 4.4 * u))
-		var v := MenuWidgets.vbox(0.2 * u)
-		v.add_child(MenuWidgets.heading(d.note_title, UiStyle.T_CAPTION, u, d.accent.lightened(0.15), 1))
-		v.add_child(MenuWidgets.body(d.note, u))
-		n.add_child(v)
-		col.add_child(n)
-		if d.get("practise", false):
-			practise = MenuWidgets.button("Practise it", -1, u, &"SegmentButton")
-			practise.name = "Practise"
-			practise.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			practise.disabled = true
-			practise.pressed.connect(func() -> void:
-				if _live:
-					pressed.emit("practise"))
-			n.add_child(practise)
-			_late.append(practise)
+		practise = _offer(col, MenuWidgets.Mark.new(UiStyle.Glyph.TARGET, d.accent, 4.4 * u), d.note_title, d.note, d.accent.lightened(0.15), "Practise it" if d.get("practise", false) else "", "practise")
 
 	var rows := MenuWidgets.vbox(0.1 * u)
 	col.add_child(rows)
@@ -106,6 +98,10 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		_spare.append(h)
 	if not _rows.is_empty() and d.medal != "" or d.note != "":
 		_spare.append(_rows[-1])
+	if wear != null and _rows.size() > 1:
+		_spare.append(_rows[-2])
+		if practise != null:
+			_spare.append(_rows[0])
 
 	_row = MenuWidgets.hbox(1.0 * u)
 	col.add_child(_row)
@@ -120,6 +116,38 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 	if d.next != "":
 		_button("Next", "next", true)
 	advance(d, false)
+
+
+## A sign, a small title over a line, and what can be done about it at once.
+func _offer(col: Control, sign: Control, title: String, text: String, tint: Color, label: String, what: String) -> Button:
+	var n := MenuWidgets.hbox(1.4 * _u)
+	n.add_child(sign)
+	var v := MenuWidgets.vbox(0.2 * _u)
+	v.add_child(MenuWidgets.heading(title, UiStyle.T_CAPTION, _u, tint, 1))
+	v.add_child(MenuWidgets.body(text, _u))
+	n.add_child(v)
+	col.add_child(n)
+	if label == "":
+		return null
+	var b := MenuWidgets.button(label, -1, _u, &"SegmentButton")
+	b.name = what.capitalize()
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = true
+	b.pressed.connect(func() -> void:
+		if _live:
+			pressed.emit(what))
+	n.add_child(b)
+	_late.append(b)
+	return b
+
+
+## They have put it on: the button says so and has nothing left to do.
+func worn() -> void:
+	if wear != null:
+		wear.custom_minimum_size.x = wear.size.x
+		wear.text = "WORN"
+		wear.disabled = true
+		focus_primary()
 
 
 ## The headline stays on one line: a long trial name is set smaller, down to the size of a page title.
@@ -160,8 +188,12 @@ func live() -> bool:
 ## Something new on the card can make it taller than the smallest screens: then the least important row gives way. `h` counts only once
 ## it stands still, while wrapped words settle it is still too tall.
 func squeeze(h: float, room: float) -> void:
-	if h > room and h == _tall and not _spare.is_empty():
-		(_spare.pop_front() as Control).visible = false
+	if h > room and h == _tall:
+		if not _tight:
+			_tight = true
+			(_row.get_parent() as VBoxContainer).add_theme_constant_override("separation", int(0.7 * _u))
+		elif not _spare.is_empty():
+			(_spare.pop_front() as Control).visible = false
 	_tall = h
 
 
@@ -181,9 +213,27 @@ func advance(d: Dictionary, still: bool) -> void:
 		_live = true
 		for b in buttons:
 			b.disabled = false
-		if practise != null:
-			practise.disabled = false
+		for b: Button in [practise, wear, try_it]:
+			if b != null and b.text != "WORN":
+				b.disabled = false
 		focus_primary()
+
+
+## The two cloths of a set, as on the Look page.
+class Cloth extends Control:
+	var _colors: Array
+
+	func _init(colors: Array, u: float) -> void:
+		_colors = colors
+		custom_minimum_size = Vector2(4.4, 4.8) * u
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.03, 0.9))
+		var box := Rect2(Vector2.ZERO, size).grow(-size.x * 0.06)
+		draw_rect(Rect2(box.position, Vector2(box.size.x * 0.66, box.size.y)), _colors[0])
+		draw_rect(Rect2(box.position + Vector2(box.size.x * 0.66, 0), Vector2(box.size.x * 0.34, box.size.y)), _colors[1])
 
 
 ## "Damage taken      90   -20": a name, a number that counts up to its value, and what it did to the score. A remark

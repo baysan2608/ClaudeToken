@@ -50,6 +50,12 @@ static func words(list: Array, u: float) -> VBoxContainer:
 		t.add_child(MenuWidgets.label(m.text, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM if m.done else UiStyle.INK, true))
 		h.add_child(t)
 		v.add_child(h)
+	if not list.is_empty():
+		var s := Looks.for_marks(String(list[0].key).get_slice(".", 0))
+		if not s.is_empty():
+			var l := MenuWidgets.label("Any %d, from either meeting, open %s to wear" % [Looks.MARKS_ONE, s.name], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.BRONZE_HI, true)
+			l.name = "Opens"
+			v.add_child(l)
 	return v
 
 
