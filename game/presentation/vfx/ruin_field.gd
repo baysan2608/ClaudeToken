@@ -521,12 +521,12 @@ func _smoke(p: Piece) -> void:
 			var out := dir * (1.0 if i == 0 else -1.0)
 			var at := Vector3(c.x, floor_y + r.randf_range(0.5, 1.3), c.z) + side * r.randf_range(-wide, wide) + out * deep
 			fields.puff(VfxFields.DUST, at, out * r.randf_range(1.6, 2.8) + side * r.randf_range(-0.5, 0.5), 0.05, r.randf_range(0.22, 0.36), 0.45, _dust_tint, 0.55, 5.0, 0.0, floor_y)
-	elif tick >= 15 and tick < 46 and (tick % 2 == 0 or not few):
-		var ahead := (tick % 3) != 0                # most of it where the wall goes
-		var out := (dir if ahead else -dir) * r.randf_range(1.2, 2.9) + side * r.randf_range(-1.3, 1.3)
+	elif tick >= 12 and tick < 50 and (tick % 2 == 0 or not few):
+		var ahead := (tick / 2) % 2 == 0            # on both sides: out of the foot, and where the wall goes
+		var out := (dir if ahead else -dir) * r.randf_range(1.2, 3.1) + side * r.randf_range(-1.3, 1.3)
 		var at := Vector3(c.x, floor_y + 0.10, c.z) + side * r.randf_range(-wide, wide) + dir * ((deep + r.randf_range(0.1, 0.7)) if ahead else -deep)
-		var big := r.randf_range(0.7, 1.25)
-		fields.puff(VfxFields.DUST, at, out + Vector3.UP * 0.12, big * 0.35, big, r.randf_range(0.85, 1.15), _dust_tint, 0.62, 2.4, 0.02, floor_y)
+		var big := r.randf_range(0.8, 1.55)
+		fields.puff(VfxFields.DUST, at, out + Vector3.UP * 0.12, big * 0.35, big, r.randf_range(0.85, 1.20), _dust_tint, 0.80, 2.4, 0.02, floor_y)
 		if not few and tick % 4 == 0:
 			var up := Vector3(c.x, floor_y + r.randf_range(0.3, 0.9), c.z) + side * r.randf_range(-wide, wide)
 			fields.puff(VfxFields.DUST, up, dir * 0.7 + Vector3.UP * 0.35, 0.25, 0.70, 0.75, _dust_tint, 0.26, 2.0, 0.05, floor_y)
