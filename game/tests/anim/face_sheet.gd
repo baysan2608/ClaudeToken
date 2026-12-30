@@ -1,6 +1,6 @@
 extends SceneTree
 ## The faces at work, everybody in every expression, close up:
-##   tools/scripts/godot.sh --render --fixed-fps 60 -s res://tests/anim/face_sheet.gd -- --out=FILE.png [--who=player,mason] [--faces=rest,strain] [--size=640x720] [--turn=0.4] [--tall=0.06 --up=0.055: the eyes alone] [--blink=0..1]
+##   tools/scripts/godot.sh --render --fixed-fps 60 -s res://tests/anim/face_sheet.gd -- --out=FILE.png [--who=player,mason] [--faces=rest,strain] [--size=640x720] [--turn=0.4] [--tall=0.06 --up=0.055: the eyes alone] [--blink=0..1] [--clip=victory --bone=hand.R: that clip's end, seen at that bone]
 const WHO := ["player", "mason", "tide", "ember", "vane", "warden"]
 const FACES := {"rest": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "watch": FighterFace.ATTENTION, "strain": FighterFace.STRAIN, "pain": FighterFace.HURT, "spent": FighterFace.SPENT, "won": []}
 
@@ -11,7 +11,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	var opt := {"out": "faces.png", "who": ",".join(WHO), "faces": ",".join(FACES.keys()), "size": "640x720", "turn": "0.42", "tall": "0.30", "up": "0.035", "blink": "0"}
+	var opt := {"out": "faces.png", "who": ",".join(WHO), "faces": ",".join(FACES.keys()), "size": "640x720", "turn": "0.42", "tall": "0.30", "up": "0.035", "blink": "0", "bone": "head", "clip": ""}
 	for a in OS.get_cmdline_user_args():
 		opt[a.trim_prefix("--").get_slice("=", 0)] = a.get_slice("=", 1)
 	var size := Vector2i(int(opt.size.get_slice("x", 0)), int(opt.size.get_slice("x", 1)))
@@ -61,11 +61,13 @@ func _run() -> void:
 		fighter.push_state(a)
 		fighter.snap(a)
 		var seen: Array[Transform3D] = [Transform3D.IDENTITY]
-		fighter.skel.skeleton_updated.connect(func() -> void: seen[0] = fighter.skel.global_transform * fighter.skel.get_bone_global_pose(fighter.skel.find_bone("head")))
+		fighter.skel.skeleton_updated.connect(func() -> void: seen[0] = fighter.skel.global_transform * fighter.skel.get_bone_global_pose(fighter.skel.find_bone(opt.bone)))
+		if opt.clip != "":
+			fighter.play_victory(false)
 		for x in faces.size():
 			var f: Array = FACES[faces[x]]
 			fighter.face.forced = f if not f.is_empty() else FighterFace.PLEASED[who[y]]
-			for k in 40 if x > 0 else 120:
+			for k in 40 if x > 0 else 160 if opt.clip != "" else 120:
 				fighter._blink_t = 2.0 if float(opt.blink) == 0.0 else 1.0 / 60.0 - FighterView.BLINK_TIME * float(opt.blink) * 0.5
 				fighter.render(a, 1.0, 1.0 / 60.0)
 				await process_frame

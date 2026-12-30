@@ -1635,6 +1635,7 @@ func update_continuous(dt: float) -> void:
 	_update_glides(dt)
 	_update_ice(dt)
 	Weather.serve(self, 0.0 if hit_stop != null and hit_stop.held else dt)
+	WeatherMist.serve(self, 0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_wade(0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_cues(dt)
 	_update_reels(dt)

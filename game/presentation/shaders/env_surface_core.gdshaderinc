@@ -116,6 +116,14 @@ void fragment() {
 	mediump float ao = c.a * (0.25 + 0.75 * open_sky);     // niches keep their masonry readable
 	mediump float wet = wetness * (0.4 + 0.6 * smoothstep(0.3, 0.7, g.a));
 	mediump float lap = 1.0 - smoothstep(0.10, 0.17, v_brim + (c.g - 0.40) * 0.30 + (g.b - 0.5) * 0.09);      // lapped by the pool: dark, with a ragged edge
+#if ENV_TIER == 2
+	if (wetness > 0.0) {      // rain running down from the coping: dark tongues that never stand still, broad at the top and thin at the foot
+		mediump float run = texture(grunge_tex, vec2((v_uv.x + v_uv.z * 2.0) * 0.55, v_pos.x * 0.055 + TIME * 0.030)).g;
+		mediump float tongue = side * open_sky * smoothstep(0.62 - 0.05 * v_pos.x, 0.74 - 0.05 * v_pos.x, run + 0.10 * (g.a - 0.5) + 0.06 * weather.w);
+		a *= 1.0 - 0.34 * tongue;
+		wet = max(wet, tongue * 1.25 * wetness);
+	}
+#endif
 	a *= 1.0 - 0.50 * max(wet, lap);
 	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
 #ifdef ENV_RUIN

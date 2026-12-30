@@ -751,7 +751,7 @@ static func _skin(p: Vector3, n: Vector3, limb: Vector4) -> Vector2:
 	if limb.x > 0.3:
 		return Vector2(0.55 - 0.25 * smoothstep(0.10, 0.45, limb.z), 0.0)
 	if p.y < 1.50:                                           # neck, shoulders
-		return Vector2(lerpf(0.16, 0.75, smoothstep(0.08, 0.16, x)), 0.0)
+		return Vector2(lerpf(0.16, 0.42, smoothstep(0.08, 0.16, x)) + 0.35 * _bump(p.y - 1.428, 0.012) * smoothstep(0.03, 0.05, p.z), 0.0)
 	var front := smoothstep(0.02, 0.07, p.z)
 	var s := 0.22
 	s += 0.55 * _bump(x, 0.040) * _bump(p.y - 1.690, 0.020) * front             # brow
@@ -760,7 +760,7 @@ static func _skin(p: Vector3, n: Vector3, limb: Vector4) -> Vector2:
 	s += 0.75 * _bump(x, 0.021) * _bump(p.y - 1.564, 0.009) * front              # lips
 	s += 0.40 * _bump(x - 0.046, 0.014) * _bump(p.y - 1.626, 0.009) * front      # cheekbone
 	s += 0.25 * _bump(x, 0.013) * _bump(p.y - 1.527, 0.011) * front              # chin
-	s -= 0.10 * _bump(x - 0.042, 0.020) * _bump(p.y - 1.588, 0.020)              # cheek
+	s -= 0.16 * _bump(x - 0.042, 0.020) * _bump(p.y - 1.588, 0.020)              # cheek
 	var ear := smoothstep(0.070, 0.079, x) * smoothstep(0.035, 0.015, p.z) * smoothstep(1.585, 1.600, p.y) * smoothstep(1.690, 1.665, p.y)
 	return Vector2(s, ear * (0.7 + 0.3 * absf(n.x)))
 

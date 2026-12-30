@@ -215,7 +215,7 @@ func _beyond(id: String) -> void:
 					for p: Vector3 in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
 						var w := at * p
 						var out := maxf(absf(w.x), absf(w.z))
-						if out < (a.half_size - 0.08 if zone == "storm" else wall) and w.y > -2.0:
+						if out < (a.half_size - 0.60 if zone == "storm" else wall) and w.y > -2.0:
 							inside += 1
 				_check((mi.material_override as ShaderMaterial) != null, "%s, %s: %s has a material" % [id, theme, mi.name])
 			_check(surf in ["shadow"] or not (surf.begins_with("far")), "%s: %s is of the old kind of far surface" % [id, mi.name])

@@ -1,35 +1,43 @@
 // Running water in the fountain and the floor channel. UV in metres with v along the flow. UV2.x = foam weight (2 = a spray card, whose UV
-// runs 0..1), UV2.y = position across the stream, -1..1, used to tear the edges of the falling sheet into strands.
+// runs 0..1; 3 = the lip of a gutter, solid), UV2.y = position across the stream, -1..1, used to tear the edges of the falling sheet into strands.
 #ifdef ENV_FADE
 #include "env_fade.gdshaderinc"
 #endif
+#include "env_weather.gdshaderinc"
 
 uniform sampler2D ripple_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D grunge_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 deep = vec3(0.08, 0.16, 0.16);
 uniform vec3 light = vec3(0.95, 0.80, 0.66);
 uniform float speed = 0.9;
+uniform float shed = 0.0;            // 1: rain that the copings and gutters shed: thin at first, more as it goes on, swelling with each gust
+uniform vec3 lip = vec3(0.05);       // light on the lips of the gutters
 
 varying vec3 v_n;
+varying mediump float v_swell;
 
 void vertex() {
 #ifdef ENV_FADE
 	v_fade = env_fade((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 #endif
 	v_n = NORMAL;
+	v_swell = shed > 0.5 ? 0.42 + 0.30 * weather.w + 0.55 * weather.z : 1.0;
 }
 
 void fragment() {
 #ifdef ENV_FADE
 	if (env_faded(FRAGCOORD.xy)) discard;
 #endif
-	if (UV2.x > 1.5) {      // spray where the water lands
+	if (UV2.x > 2.5) {
+		ALBEDO = lip * (0.55 + 0.45 * max(v_n.y, 0.0) + 0.25 * v_n.x) * (1.0 + flash.w);
+		ALPHA = 1.0;
+	} else if (UV2.x > 1.5) {      // spray where the water lands
 		vec2 u = vec2(UV.x * 2.0 - 1.0, UV.y);
 		float m1 = texture(grunge_tex, vec2(u.x * 0.21 + 0.13, u.y * 0.20 - TIME * 0.21)).r;
 		float m2 = texture(grunge_tex, vec2(u.x * 0.55, u.y * 0.45 - TIME * 0.45)).b;
 		float env = (1.0 - u.x * u.x) * smoothstep(0.0, 0.10, u.y) * pow(1.0 - u.y, 1.6);
 		ALBEDO = light * 1.05;
-		ALPHA = clamp(env * (smoothstep(0.30, 0.75, m1) * 0.75 + smoothstep(0.62, 0.85, m2) * 0.8), 0.0, 0.85);
+		ALPHA = clamp(env * (smoothstep(0.30 - 0.18 * shed, 0.75 - 0.15 * shed, m1) * 0.75 + smoothstep(0.62, 0.85, m2) * 0.8), 0.0, 0.85) * min(v_swell, 1.0);
 	} else {
 		float fall = 1.0 - abs(v_n.y);
 		float s = UV2.y;
@@ -58,13 +66,17 @@ void fragment() {
 		// fall: clear glassy lip, opening into bright strands with gaps, frayed at both edges
 		float drop = smoothstep(0.02, 0.85, v);
 		float torn = abs(s) + (g1 - 0.5) * 0.75 * (0.25 + drop) + (g2 - 0.5) * 0.35;
-		float sheet = 1.0 - smoothstep(0.70, 0.98, torn);
+		float sheet = 1.0 - smoothstep(0.70, 0.98, torn / mix(1.0, clamp(v_swell * 1.15, 0.5, 1.15), shed));
 		float bright = smoothstep(0.46 - 0.10 * UV2.x, 0.70, strand);
 		float gap = smoothstep(0.30, 0.44, strand + 0.16 * (1.0 - drop));
 		vec3 fc = mix(deep * 1.5 + light * 0.10, light * 1.05, clamp(bright * 0.95 + UV2.x * 0.18, 0.0, 1.0));
-		float fa = sheet * mix(0.22, 1.0, gap) * clamp(0.34 + bright * 0.62 + UV2.x * 0.20, 0.0, 0.96);
+		float fa = sheet * mix(0.22, 1.0, gap) * clamp(0.34 + bright * 0.62 + UV2.x * 0.20, 0.0, 0.96) * mix(1.0, clamp(v_swell * 1.3, 0.6, 1.2), shed);
 
+		if (shed > 0.5) {      // what runs off a wall comes in gouts and tears before it lands
+			float gout = texture(grunge_tex, vec2(UV.x * 0.7, v * 0.50 - TIME * 1.7)).r + 0.30 * (1.0 - drop) + 0.35 * UV2.x + 0.25 * (v_swell - 0.6);
+			fa *= smoothstep(0.24, 0.72, gout) * 0.72;
+		}
 		ALBEDO = mix(mix(cc, light, flat_foam), fc, fall);
-		ALPHA = mix(ca, fa, fall);
+		ALPHA = min(mix(ca, fa, fall), 1.0);
 	}
 }
