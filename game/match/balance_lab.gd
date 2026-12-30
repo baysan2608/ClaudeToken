@@ -11,7 +11,7 @@ extends SceneTree
 const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
 const SECTIONS := ["path", "deep", "win", "style", "moves", "matter", "warn", "pace", "falls", "use"]
 ## What moves people and uses the place: how often a round, by the player and by the rival (DuelStats "hands").
-const USES := {"run_strike": "on the run", "clash": "stone on stone", "shove": "wall sent", "ride": "rides"}
+const USES := {"run_strike": "on the run", "clash": "stone on stone", "shove": "wall sent", "ride": "rides", "hearth": "drawn from fires", "douse": "fires put out"}
 ## Exchanges in which matter changes state, comes back, or carries a current (DuelStats "hands").
 const MOLTEN := ["melt", "pour"]
 const RETURNED := ["redirect", "gust_return", "rethrown", "water_return"]

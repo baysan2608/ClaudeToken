@@ -100,7 +100,7 @@ const LESSONS: Array[Dictionary] = [
 			{"text": "Hold until it melts", "hint": "Watch the cracks: dull, orange, then liquid", "on": "transform", "is": {"to": "molten"}, "during": ["fire_tech"], "needs": {"stones": 1}},
 			{"text": "Pour the wave", "hint": "Release to pour. The wave bends toward your target while it is hot", "on": "hit", "by": "attacker", "is": {"kind": "lava"}, "needs": {"stones": 1}}]},
 	{"id": "les_draw", "group": "Lesson", "title": "Draw the Heat", "lesson_element": 2,
-		"subtitle": "Lava is only dangerous while it is hot. Take the heat and keep it.",
+		"subtitle": "Lava is only dangerous while it is hot. Take the heat and keep it. A burning kiln or bowl close by gives you some too.",
 		"objective": "FIRE technique on lava draws its heat into your reserve",
 		"player": {"element": 2, "kit": {"heat_draw": true}, "pos": Vector3(0, 0, 4)},
 		"lava": [Vector3(0, 0, -1.5)], "dummies": [Vector3(3.2, 0, 1.0)],

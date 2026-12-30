@@ -5,7 +5,8 @@ extends RefCounted
 ## button "tech" or "attack", ok false (and why) for something that is there but cannot be had. {} when there is nothing.
 ##
 ## Verbs: catch (a stone on its way here), send (the wall that stands before me: Strike), seize (ice), lift (a stone, loose or out of the floor),
-## throw, draw (water), hurl, stream (what is in the hands), drain, heat, vent, pour, rise, glide.
+## throw, draw (water), hurl, stream (what is in the hands), drain (hot stone, or a fire of the
+## court: "fire" is its id), light (vent into a cold fire), heat, vent, pour, rise, glide.
 
 
 ## The best thing here, in the order: something incoming, a wall to send, ice, hot stone, a hearth, the plain floor.
@@ -59,6 +60,10 @@ static func technique(w: CombatWorld, a: ActorState, dir := Vector3.ZERO) -> Dic
 			var pv := ActFire.preview(w, a, dir)
 			if String(pv.mode) == "":
 				return _make("", -1, a.chest(), 0.0, false, pv.reason)
+			if pv.has("fire"):
+				var h := _make("drain" if pv.mode == "DRAW" else "light", -1, pv.at, 1.0, true, "")
+				h["fire"] = pv.fire
+				return h
 			var b := w.get_body(int(pv.body))
 			var verb: String = {"DRAW": "drain", "HEAT": "heat", "VENT": "vent"}[pv.mode]
 			var o := _of(verb, b, pv.ok, pv.reason) if b != null else _make(verb, -1, a.chest(), 0.0, pv.ok, pv.reason)

@@ -25,6 +25,7 @@ var _hurt := {}           # actor id -> {dmg, from}: the chain running now
 var _busy := 0            # tick of the last thing worth watching
 var _matter := {}         # body id -> {by: last holder, steps: {}}
 var _gust := {}
+var _drew := {}           # actor id -> tick of its last draw from a fire of the court
 var _struck := {}         # body id -> tick at which another stone struck it on
 var _cue := {}            # actor id -> [tick, move id] of the last quick strike that was announced
 
@@ -171,6 +172,15 @@ func _event(e: Dictionary, now: int) -> void:
 					_busy = now
 		"ride":
 			_add(out.hands[id], "ride", 1.0)
+		"hearth_draw":
+			if now - int(_drew.get(id, -99)) > 30:
+				_add(out.hands[id], "hearth", 1.0)
+			_drew[id] = now
+			_busy = now
+		"hearth_out":
+			for a in _ids:            # whoever has water in the hands or just let it go
+				if _w.get_actor(a).element == Sim.Element.WATER and int(_drew.get(a, -99)) < now - 1:
+					_add(out.hands[a], "douse", 1.0)
 		"shove":
 			_add(out.hands[id], "shove", 1.0)
 			_busy = now

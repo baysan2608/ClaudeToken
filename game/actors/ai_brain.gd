@@ -26,6 +26,10 @@ const RIDE_BREATH := 2.5                   # s into the round before anybody rid
 const RIDE_EVERY := 5.0                    # s between two rides, at the least
 const RIDE_THINK := 1.5                    # s until the thought comes again when it has been let go
 const RIDE_FOCUS := 26.0                   # nobody rides themselves out of breath
+const HEARTH_EVERY := 12.0                 # s between two draws from a fire of the court (Hearth), and between two fires put out
+const HEARTH_COLD := 100.0                 # HU: with less in the reserve a fire is worth the time ...
+const HEARTH_AWAY := 6.0                   # m: ... when the foe is this far off
+const HEARTH_STEPS := 4.0                  # m they would walk for it
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -77,6 +81,9 @@ var _started := 0.0        # when the round began: no strike in the first breath
 var _wall_t := -1e9
 var _shove_t := -1e9
 var _bolt_t := -1e9
+var _hearth_t := -1e9
+var _hearth_walked := false        # over to it already, once is enough
+var _hearth := -1          # the fire the technique in hand is about
 var _ride_t := -1e9        # last ride, or the last time one was thought of
 var _ride_to := Vector3.ZERO       # where it goes; ZERO: at the foe
 var _end_guard := false    # the technique hold finishes in a guard (water returns to the skin)
@@ -162,6 +169,8 @@ func begin_round() -> void:
 	_shove_t = -1e9
 	_bolt_t = -1e9
 	_ride_t = _t - RIDE_EVERY + RIDE_BREATH
+	_hearth_t = -1e9
+	_hearth = -1
 	_blows.clear()
 	_empty_at = INF
 	_ready_from = INF
@@ -209,6 +218,8 @@ func think(dt: float) -> ActorIntent:
 	if _strike_back(foe):
 		return intent
 	_continue_holds(foe)
+	if _hearth >= 0:
+		_point_at_fire()
 	if _pending_press != "":
 		_press(_pending_press)
 		_pending_press = ""
@@ -320,6 +331,9 @@ func _continue_holds(foe: ActorState) -> void:
 				intent.tech_pressed = not done
 			elif act == null:
 				done = true
+			elif act.id == "fire_tech" and act.data.has("fire"):
+				if me.heat_reserve >= Sim.RESERVE_MAX - 5.0 or me.focus < 6.0:
+					done = true
 			elif act.id == "fire_tech" and String(act.data.get("mode", "")) == "DRAW":
 				# Keep drawing until the lava has set (or we can't anymore).
 				if b == null or not b.alive or (b.phase == Sim.Phase.SOLID and b.temp < _draw_floor) or me.heat_reserve >= Sim.RESERVE_MAX - 5.0 or me.focus < 2.0:
@@ -1210,6 +1224,8 @@ func _fight(foe: ActorState) -> void:
 	if foe.stun > 0.0 and float(cfg.get("mercy", 0.0)) > 0.0:
 		_next_attack = maxf(_next_attack, _t + float(cfg.mercy))
 	_look_for_punish(foe, dist)
+	if _tend_fires(foe, dist):
+		return
 	if plan == "" or not AiPlays.usable(self, plan, foe) or _plan_t > lerpf(2.2, 4.5, float(cfg.patience)):
 		_pick_plan(foe, dist)
 		if plan == "":
@@ -1349,6 +1365,8 @@ func _look_for_punish(foe: ActorState, dist: float) -> void:
 		return
 	if foe.stun_kind == "guard_break" or foe.stun_kind == "heavy":
 		key = "open_s%d" % (w.tick / 60)
+	elif foe.action != null and foe.action.phase == ActionInst.P.CHANNEL and foe.action.data.has("fire"):
+		key = "open%d" % foe.action.attack_id          # both hands in a fire
 	elif foe.action != null and foe.action.phase == ActionInst.P.RECOVERY and (foe.action.heavy or foe.action.id in ["pour", "lightning"]):
 		key = "open%d" % foe.action.attack_id
 	if key == "" or _decided.has(key) or not _perceived(key) or _t < _started + FIRST_STRIKE.x:
@@ -1537,6 +1555,77 @@ func hot_rock(r: float) -> MatBody:
 		return null
 	var b := w.get_body(int(pv.body))
 	return b if b != null and b.controller < 0 and me.pos.distance_to(b.pos) <= r else null
+
+
+# --- the fires of the court (Hearth)
+
+## Cold hands and room to breathe: heat out of a fire. The other side's fire within reach: out with it.
+func _tend_fires(foe: ActorState, dist: float) -> bool:
+	if w.fires.is_empty() or _t - _hearth_t < HEARTH_EVERY or _t < _started + 3.0 or me.focus < 20.0 or foe.stun > 0.0:
+		return false
+	if float(cfg.get("hearth", 0.0)) > 0.0 and me.has("heat_draw") and me.heat_reserve < HEARTH_COLD and dist > HEARTH_AWAY:
+		return _go_to_fire(Sim.Element.FIRE, float(cfg.hearth), Hearth.REACH - 0.8, me.pos, 1.6)
+	if float(cfg.get("douse", 0.0)) > 0.0 and foe.element == Sim.Element.FIRE and foe.has("heat_draw") and me.water_carried >= 3.0 and dist > 4.5:
+		return _go_to_fire(Sim.Element.WATER, float(cfg.douse), Hearth.REACH, foe.pos, 0.45)
+	return false
+
+
+## The burning fire nearest to `near`: taken in hand from here when it is in reach, walked to when it is a few steps away.
+func _go_to_fire(el: int, fond: float, reach: float, near: Vector3, secs: float) -> bool:
+	var best := {}
+	var there := Vector3.ZERO
+	var bd := INF
+	for f in w.fires:
+		if not f.lit:
+			continue
+		for p: Vector3 in f.mouths:
+			var d := Vector2(p.x - near.x, p.z - near.z).length()
+			if d < bd:
+				bd = d
+				best = f
+				there = p
+	if best.is_empty():
+		return false
+	var far := me.chest().distance_to(there)
+	if far > reach + (HEARTH_STEPS if el == Sim.Element.FIRE else 0.0):
+		return false
+	_hearth_t = _t
+	if rng.randf() >= fond:
+		return false                          # not this time: the thought comes again when the clock has run
+	var m := Hearth.mouth(w, me, best, Vector3.ZERO, reach)
+	if m.is_empty():
+		if el != Sim.Element.FIRE or _hearth_walked:
+			_hearth_walked = false
+			return false
+		_hearth_walked = true
+		var to := Vector3(there.x - me.pos.x, 0.0, there.z - me.pos.z)
+		errand = me.pos + to.normalized() * (far - reach + 0.8)
+		if not walk_ok(errand):
+			errand = Vector3(INF, 0, 0)
+			return false
+		_errand_t = 2.0
+		_hearth_t = _t - HEARTH_EVERY        # and then it is in reach
+		return true
+	if not hold_technique(el, -1, secs):
+		return false
+	_hearth = int(best.id)
+	_hearth_walked = false
+	_point_at_fire()
+	_count("hearth" if el == Sim.Element.FIRE else "douse")
+	return true
+
+
+func _point_at_fire() -> void:
+	if _hold != "tech" and not intent.tech_released:
+		_hearth = -1
+		return
+	var f := Hearth.get_fire(w, _hearth)
+	var m := Hearth.mouth(w, me, f, Vector3.ZERO, Hearth.REACH + 1.0) if not f.is_empty() else {}
+	if m.is_empty():
+		_hearth = -1
+		return
+	intent.aim_dir = Vector3(m.at.x - me.pos.x, 0.0, m.at.z - me.pos.z).normalized()
+	intent.aim_active = true
 
 
 func _start_draw(b: MatBody) -> void:

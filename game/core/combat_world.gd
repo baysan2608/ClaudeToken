@@ -58,7 +58,12 @@ const GLANCE_SIDE := Vector2(1.5, 2.5)   # ... m/s it goes off to the side it st
 const GLANCE_WAY := 2.0          # m such a stone goes, about
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
-var arena: ArenaMap
+var arena: ArenaMap:
+	set(v):
+		arena = v
+		fires = Hearth.of(v)
+## The fires of this court as they are now (Hearth).
+var fires: Array[Dictionary] = []
 var actors: Array[ActorState] = []
 var bodies: Array[MatBody] = []
 var tick := 0
@@ -75,6 +80,7 @@ var ledger := {
 	"spent": 0.0,              # attack heat that went into actors / air
 	"freeze_dump": 0.0,        # HU dumped to the environment by freezing techniques (negative)
 	"removed": 0.0,            # thermal energy of bodies that left the sim (decay)
+	"court": 0.0,              # HU taken out of the fires of the court
 }
 var mass_ledger := {
 	"ground_taken": 0.0,       # stone mass pulled out of the ground
@@ -244,6 +250,7 @@ func step(intents: Dictionary) -> void:
 	_resolve_grips()
 	_update_bodies()
 	_contacts()
+	Hearth.step(self)
 	for a in actors:
 		_regen(a)
 	_cleanup()
@@ -2017,7 +2024,7 @@ func system_energy() -> float:
 
 func ledger_balance() -> float:
 	## Expected system energy change from the ledger (should equal actual change).
-	return ledger.generated + ledger.ambient - ledger.vapor - ledger.reserve_dissipated - ledger.vented - ledger.spent + ledger.freeze_dump - ledger.removed
+	return ledger.generated + ledger.ambient - ledger.vapor - ledger.reserve_dissipated - ledger.vented - ledger.spent + ledger.freeze_dump - ledger.removed + ledger.court
 
 
 func water_mass() -> float:

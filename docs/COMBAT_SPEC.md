@@ -60,7 +60,7 @@ control (`controller`, `authority`, `residual_owner/authority`), attack instance
 ### Energy ledger
 `system_energy()` (heat in bodies + reserves) always equals the start value + `ledger_balance()`:
 `generated (from Focus) + ambient − vapour − reserve dissipation − vented − spent (attacks into air/actors)
-+ freeze dump − removed`. Heat can only be **created** from Focus (bounded regen). Drawing heat costs Focus too,
++ freeze dump − removed + court (out of the fires of the court)`. Heat can only be **created** from Focus (bounded regen) or taken from a fire of the court (bounded too). Drawing heat costs Focus too,
 goes into a **capped** reserve that leaks, and is spent by fire attacks or vented. Repeated heat/cool cycles therefore lose energy.
 
 ## 5. Control and contests
@@ -173,6 +173,13 @@ the dial, the target frame and the rivals ask the same function, and it asks the
 
 Thermal mode rule (fixed, shown on the HUD before commit, never switches while held):
 molten/hot stone not held by me → **DRAW** · solid stone → **HEAT** (needs *magma*) · water/ice → **HEAT** · nothing + reserve ≥40 → **VENT**.
+A fire of the court counts as hot stone that comes last: after hot and cold stones, before water. Within 12° of the aim it goes before a cold stone.
+
+**Fires of the court** (`Hearth`, `ArenaMap.fires`: kiln mouths and forge in the Kiln Yard, two bowls on opposite pillars elsewhere). Each holds 240 HU, goes out under 40,
+gets 12 HU/s back and burns again from 100. With *heat draw*, room in the reserve, a mouth within 9 m of the chest, 25° of the aim or of the way one faces, and in sight, the Fire
+technique **draws** from it: 0.35 s start-up, 160 HU/s, Focus as for any draw. A lash that sweeps a mouth, or a stream that hits it (pointed within 12° it flies there), puts it
+out for 12 s. Vented heat (40 HU or more) lights a cold one ahead. Ledger entry `court`. Events: `hearth_draw {actor, fire, at, amount}` every 8 ticks, `hearth_out {fire, at}`,
+`hearth_lit {fire, at}`. The answers: hit whoever has both hands in it, step into the line, put it out, or empty it first.
 
 ## 7. Flagship exchange: stone → lava → wave → rock
 

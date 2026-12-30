@@ -220,6 +220,11 @@ static func _stream(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	if b == null:
 		return
 	var target := ActEarth._throw_target(w, a, inst)
+	if inst.data.get("aim_active", false):
+		# Pointed at a fire: into its mouth.
+		var fire := Hearth.pick(w, a, inst.data.aim, true)
+		if not fire.is_empty() and rad_to_deg((inst.data.aim as Vector3).angle_to(Vector3(fire.at.x - a.pos.x, 0, fire.at.z - a.pos.z))) <= Hearth.SURE:
+			target = fire.at
 	var v := ActEarth.launch_vel(b.pos, target, float(inst.def.speed))
 	var s := clampf(b.mass / 8.0, 0.5, 1.5)
 	b.form = Sim.Form.STREAM
@@ -236,6 +241,7 @@ static func _lash(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			"balance": d.balance, "knock": dir * float(d.knock), "kind": "water", "from": a.chest()})
 		if res != "dup" and res != "evaded":
 			t.wetness = 1.0
+	Hearth.lash(w, a, dir, float(d.range), float(d.arc) * 0.5)
 	# The lash also knocks light incoming stones aside.
 	for b in w.bodies:
 		if b.alive and b.is_projectile() and b.attack_owner != a.id and b.mass <= 25.0:

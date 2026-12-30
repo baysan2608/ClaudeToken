@@ -59,7 +59,7 @@ const TECHNIQUE_NAMES := {
 const TECH_LABELS := [
 	{"lift": "LIFT", "catch": "CATCH", "throw": "THROW"},
 	{"draw": "DRAW", "seize": "SEIZE", "stream": "STREAM", "hurl": "HURL"},
-	{"heat": "HEAT", "drain": "DRAIN", "vent": "VENT", "pour": "POUR", "": "—"},
+	{"heat": "HEAT", "drain": "DRAIN", "vent": "VENT", "light": "LIGHT", "pour": "POUR", "": "—"},
 	{"rise": "RISE", "glide": "GLIDE"},
 ]
 

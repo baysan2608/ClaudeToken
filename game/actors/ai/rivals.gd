@@ -15,6 +15,8 @@ extends RefCounted
 ##   run_in      0..1: how often a quick strike comes out of a run, from a metre further out (none: they always plant their feet)
 ##   through     0..1: how often a seized stone is thrown at another one that lies on the way to the foe
 ##   ride        0..1: how readily they ride their element across a gap or out of the way of a wave (AiBrain.RIDE_*)
+##   hearth      0..1: how readily they draw heat from a fire of the court when they are cold (AiBrain.HEARTH_*)
+##   douse       0..1: how readily they put out the fire nearest to a foe who fights with fire
 ##   shove       0..1: how often a raised wall is sent at the foe instead of going down (AiBrain.SHOVE_*)
 ##   plays       play id -> weight (AiPlays.DEFS)
 ##   answers     response to incoming material -> weight (see AiBrain._answer_projectile)
@@ -66,7 +68,7 @@ const DEFS := {
 		"signature": ["lance", "stream"],
 		"entrance": [[0.15, 1.6, 1, "tech"], [1.6, 2.0, 1, "guard"]],
 		"mind": {
-			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7, "run_in": 0.25, "ride": 0.6,
+			"range": [4.6, 7.5], "tempo": 1.35, "patience": 0.5, "risk": 0.5, "combo": 0.6, "restless": 0.7, "run_in": 0.25, "ride": 0.6, "douse": 0.6,
 			"plays": {"lash": 2.6, "lance": 2.4, "stream": 2.4, "recall": 2.6, "refill": 4.0},
 			"answers": {"catch": 3.0, "mirror": 2.5, "lash": 3.0, "block": 1.6, "dodge": 1.6}, "waves": {"dodge": 1.0},
 			"close": 0.75, "openings": 0.7}},
@@ -82,7 +84,7 @@ const DEFS := {
 		"signature": ["flare", "blaze", "bolt"],
 		"entrance": [[0.2, 0.62, 2, "attack"], [0.75, 1.17, 2, "attack"], [1.3, 1.72, 2, "attack"], [1.85, 2.3, 2, "attack"]],
 		"mind": {
-			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75, "run_in": 0.4, "ride": 0.5,
+			"range": [3.2, 5.4], "tempo": 0.85, "patience": 0.1, "risk": 0.85, "combo": 0.75, "restless": 0.75, "run_in": 0.4, "ride": 0.5, "hearth": 0.9,
 			"plays": {"flare": 4.0, "blaze": 2.4, "melt": 3.0, "bolt": 1.6, "absorb": 2.4},
 			"answers": {"magma": 3.0, "scorch": 2.5, "block": 1.6, "dodge": 2.2}, "waves": {"draw": 5.0, "dodge": 1.5},
 			"close": 0.45, "openings": 0.75}},
@@ -114,7 +116,7 @@ const DEFS := {
 		"signature": ["stream", "lance", "bolt"],
 		"entrance": [[0.1, 0.85, 1, "tech"], [0.85, 1.1, 1, "guard"], [1.2, 2.1, 2, "attack"]],
 		"mind": {
-			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65, "ride": 0.2,
+			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65, "ride": 0.2, "hearth": 0.4,
 			"plays": {"lance": 2.0, "recall": 1.6, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 2.8, "melt": 2.4,
 				"absorb": 6.5, "refill": 3.0},
 			"answers": {"magma": 2.4, "scorch": 1.5, "catch": 1.5, "mirror": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
