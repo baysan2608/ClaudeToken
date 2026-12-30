@@ -105,6 +105,8 @@ var trial_info := {"active": false}
 var lesson_info := {"active": false}
 var match_hud := MatchHud.new()
 var lesson_card := LessonCard.new()
+var _lesson_card := lesson_card      # the two that take turns in it
+var _answers_card := AnswersCard.new()
 ## Which words and keys the hints use: "touch", "keys" or "pad".
 var device := "touch"
 ## Threat arrows on screen in the last frame.
@@ -248,6 +250,7 @@ func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> vo
 	match_info = m
 	trial_info = t
 	lesson_info = l
+	lesson_card = _answers_card if l.has("places") else _lesson_card
 	lesson_card.device = device
 	lesson_card.update(l, dt)
 	_layout()
@@ -529,8 +532,8 @@ func _layout() -> void:
 			_cards.append(warning_rect(p))
 			_end = _cards[-1].end.y + 0.3 * _u
 		lesson_card.open_list = _sr.size.y > 100.0 * _u
-		lesson_card.compact = _sr.size.y < COMPACT_MM * _u
-		var lw := card_width()
+		lesson_card.compact = _sr.size.y < lesson_card.low_mm(COMPACT_MM) * _u
+		var lw := lesson_card.width(card_width(), _u)
 		var ls := lesson_card.line_size(_column_w, _u) if lesson_card.folded() else Vector2(lw, lesson_card.height(lw, _u))
 		_lesson_r = Rect2(Vector2(column_x(ls.x), _end), ls)
 		_cards.append(_lesson_r)
