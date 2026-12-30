@@ -12,6 +12,7 @@ const BALANCE := 14.0
 const COST := 3.0                # Focus more, once, when anything is taken
 const WIDE := 0.9                # m from the axis while they turn: from further out they are drawn in
 const LEAST := 0.45              # ... and at the least, or nobody would see them turn
+const LOOK := 90                 # ticks ahead at the most that a slide is followed when it is aimed
 const SPRAY := 2.0               # kg of a puddle that go into the air
 const DROP_HOP := 1.6            # m/s up: what a broken wind had just lifted
 
@@ -52,7 +53,7 @@ static func _in_cone(w: CombatWorld, a: ActorState, dir: Vector3, at: Vector3, s
 		return false
 	if d > 0.5 + slack and to.normalized().dot(dir) < cos(deg_to_rad(float(def.heavy_cone))):
 		return false
-	return w.arena.has_los(a.chest(), at + Vector3(0, 0.1, 0))
+	return w.los(a.chest(), at + Vector3(0, 0.1, 0))         # a raised wall shelters what lies behind it
 
 
 ## The cyclone goes off: it takes what it can carry, for a little more Focus. Without that Focus it blows as an empty one.
@@ -114,14 +115,43 @@ static func carry(w: CombatWorld, b: MatBody, dt: float) -> void:
 	var way := off.normalized() if off.length() > 0.05 else Vector3.DOWN
 	var np: Vector3 = s.axis + s.dir * float(s.along) + way.rotated(s.dir, float(s.spin) * PI * u) * r
 	np.y = maxf(np.y, w.arena.ground_height(np.x, np.z, b.pos.y + 0.3) + b.radius * 0.8)
-	if w.arena.segment_hit(b.pos, np, b.radius * 0.8, b.pos.y - b.radius * 0.8 + 0.02) >= 0.0:
-		b.wind = {}                       # against a pillar: it falls there
+	if w.arena.segment_hit(b.pos, np, b.radius * 0.8, b.pos.y - b.radius * 0.8 + 0.02) >= 0.0 or _into_wall(w, b, np):
+		b.wind = {}                       # against a pillar or a raised wall: it falls there
 		b.vel = Vector3.ZERO
 		return
 	b.vel = (np - b.pos) / dt
 	b.pos = np
 	if u >= 1.0:
 		_leave(w, b)
+
+
+## Would this step take it into a raised wall, or through one? Its caller's own walls let it by, as they do every throw of theirs.
+static func _into_wall(w: CombatWorld, b: MatBody, np: Vector3) -> bool:
+	var pad := b.radius * 0.7
+	for o in w.bodies:
+		if o.alive and o.form == Sim.Form.WALL and o.wall_rise > 0.3 and o.last_actor != int(b.wind.actor) \
+				and not w.point_in_wall(b.pos, o, pad) and w.point_in_wall(np, o, pad):
+			return true
+	return w.wall_hit(b.pos, np) >= 0.0
+
+
+## Where somebody still sliding from the blow will be when a stone of SPEED from `from` gets there: the ground they lose until then, and no
+## further than a wall or a solid lets them. Whoever stands or walks is aimed at where they are, so that a step aside is an answer.
+static func _slides_to(w: CombatWorld, t: ActorState, from: Vector3) -> Vector3:
+	var p := t.pos
+	var v := Vector3(t.vel.x, 0.0, t.vel.z)
+	if t.stun <= 0.0:
+		return t.chest()
+	var lim := w.arena.half_size - 0.5
+	for k in LOOK:
+		if v == Vector3.ZERO or Vector2(p.x - from.x, p.z - from.z).length() <= SPEED * k * Sim.DT:
+			break
+		v = v.move_toward(Vector3.ZERO, (CombatWorld.SLIDE_DECEL if k * Sim.DT < t.stun else CombatWorld.DECEL) * Sim.DT)
+		p = w._push_out_walls(w.arena.push_out(p + v * Sim.DT, Sim.ACTOR_RADIUS), Sim.ACTOR_RADIUS)
+		p.x = clampf(p.x, -lim, lim)
+		p.z = clampf(p.z, -lim, lim)
+	p.y = w.arena.ground_height(p.x, p.z, t.pos.y)
+	return p + (t.chest() - t.pos)
 
 
 static func _leave(w: CombatWorld, b: MatBody) -> void:
@@ -135,7 +165,7 @@ static func _leave(w: CombatWorld, b: MatBody) -> void:
 	if t != null and t.health > 0.0:
 		var to := Vector3(t.pos.x - b.pos.x, 0.0, t.pos.z - b.pos.z)
 		if to.length() > 0.8 and to.normalized().dot(dir) > cos(deg_to_rad(float(Moves.DEFS.air_attack.heavy_cone))):
-			b.vel = ActEarth.launch_vel(b.pos, t.chest(), SPEED)
+			b.vel = ActEarth.launch_vel(b.pos, _slides_to(w, t, b.pos), SPEED)
 	b.attack_id = w.new_attack_id()
 	b.attack_owner = a.id
 	b.hit_set.clear()

@@ -87,7 +87,9 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
   recovers 0.14 s later (`perfect_deflect`, verb `wind`). It is told as two winds: `gust {broken}` of the blower ends at the wall, `gust {returned}` of the
   defender goes home. A gust, or a wall that has stood longer than 0.18 s, changes nothing.
 * **A cyclone takes along what lies about** (`Gale`). The two nearest loose stones up to 30 kg (46 with Open Wind) in its cone and in sight turn half a
-  circle round its axis in 0.25 s, harmless so far, and leave at 11 m/s towards the locked foe (or straight on) as throws: 6 damage, 14 Balance each. The nearest
+  circle round its axis in 0.25 s, harmless so far, and leave at 11 m/s towards the locked foe (or straight on) as throws: 6 damage, 14 Balance each. Somebody the
+  blow has staggered is aimed at where their slide ends (`Gale._slides_to`: the same braking, walls and solids as in `_move_actor`); whoever walks on, steps aside or
+  guards once the stagger is over is missed or covered. A raised wall shelters what lies behind it, and a stone that would turn through one falls there. The nearest
   puddle in the cone is torn up: whoever stands in it is wet, up to 2 kg goes off as a cloud (`split_body`). 3 Focus more, once, when anything is taken; without
   them it blows empty and pushes the stones as before. A wall raised in time breaks it and the stones drop where they lay. Events: `carried {actor, body}` for each
   stone, `spray {actor, body, at}` for the puddle (which may be gone after it).

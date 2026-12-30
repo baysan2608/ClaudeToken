@@ -143,7 +143,7 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 						# Heavy: small trajectory bend only (impulse / mass).
 						b.vel += dir * (60.0 / b.mass)
 						w.emit("bend", {"actor": a.id, "body": b.id})
-				elif b.mass < light:
+				elif b.mass < light and w.los(a.chest(), b.pos + Vector3(0, 0.1, 0)):      # not what lies behind a wall
 					b.vel += dir * (knock * 12.0 / maxf(b.mass, 1.0)) + Vector3(0, 1.0, 0)
 					b.on_ground = false
 

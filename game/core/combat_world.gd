@@ -46,6 +46,7 @@ const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
 const TURN_FOCUS := 10.0          # Focus for turning the other's matter: sent back, or caught out of the air ...
 const TURN_POISE := 15.0          # ... and balance
+const SLIDE_DECEL := 9.0         # m/s2 under a blow: thrown back, one slides out
 const CARRY_SPEED := 2.0         # m/s: a light strike begun faster than this is a strike on the run: the fighter goes on into it ...
 const CARRY_DECEL := 13.0        # m/s2 ... losing his speed over the blow instead of at its start (DECEL) ...
 const CARRY_OUT := 0.7           # ... and runs on out of it, and out of an evade, at this share of what the stick asks (planted: 0.25)
@@ -669,7 +670,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if on_the_run and want.length() <= hv.length():
 			rate = CARRY_DECEL
 		if a.stun > 0.0:
-			rate = 9.0  # knockback slides out
+			rate = SLIDE_DECEL
 		hv = hv.move_toward(want, rate * dt)
 		a.vel.x = hv.x
 		a.vel.z = hv.z
