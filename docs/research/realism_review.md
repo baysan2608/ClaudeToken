@@ -56,7 +56,6 @@ The game is well built underneath: camera, timing, layout, faces and the wet sto
 - Folds that follow the pose (twist left, twist right, bend) blended by weights from the skeleton, after the sculpted folds are in.
 - Pictures of the courts instead of the words QUARTER, CISTERN, KILN in Practice, the Colours page on the real court instead of an empty panel, and chapter bands on the Training Path.
 - Soot on clothes after fire hits: the first trial was far too dark and needs a proper mask.
-- Water that runs from cornices and gutters in the storm.
 - Owner: listening to sounds for rubble, wet cloth and menu presses once they exist.
 
 ## Looked at and rejected
