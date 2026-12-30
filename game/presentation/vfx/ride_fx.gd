@@ -33,6 +33,8 @@ const LEAVE: Array[float] = [4.0, 5.0, 4.0, 2.4]
 const LIMBS: Array[StringName] = [&"foot.L", &"foot.R", &"hand.L", &"hand.R"]
 const ANKLE := 0.05                  # m the sole lies below the bone of the foot
 const SWAP_M := 0.14                 # m one foot has to be behind the other before the jet goes over to it
+const SKY := Vector3(0.34, 0.38, 0.44)      # light from everywhere on the dust of the whirl ...
+const SKY_NIGHT := Vector3(0.86, 0.95, 1.12)      # ... at night there is hardly any other, and it stands before black stone
 const LIGHT := Color(1.0, 0.62, 0.20)       # towards yellow: in blue shade a redder light turns pink
 
 var element := -1
@@ -217,6 +219,7 @@ func begin(el: int, at: Vector3, dir: Vector3, arena: ArenaMap = null, ground: i
 		_mats[el].set_shader_parameter("spill", 0.0)
 	elif el == Sim.Element.AIR:
 		_mats[el].set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
+		_mats[el].set_shader_parameter("sky_color", SKY_NIGHT if ArenaView.current_light == "night" else SKY)
 	_sole = _at + Vector3(0.0, 0.08, 0.0)
 	_palm_l = _sole
 	_palm_r = _sole

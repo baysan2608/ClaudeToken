@@ -71,6 +71,7 @@ var _glides := {}            # actor id -> what their glide still owes the floor
 var _wakes := {}             # actor id -> tick of the last push their ride gave the pool ...
 const WAKE_TICKS := 15                    # ... and how long that is enough for
 const TRACKS := 3                         # of rides that are over: one more, and the oldest goes
+var _ice: IceFloorFX = null    # the frozen places on the floor, while there are any
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
 
@@ -92,6 +93,9 @@ func bind(w: CombatWorld) -> void:
 				views.pool.release(n)
 		for n: Node in _rides_of(false):
 			views.pool.release(n)
+		if _ice != null and is_instance_valid(_ice):
+			views.pool.release(_ice)
+	_ice = null
 	_rides.clear()
 	_wakes.clear()
 	_glides.clear()
@@ -765,6 +769,8 @@ func _event(e: Dictionary) -> void:
 			_ride_starts(a, int(e.element), e.dir)
 		"ride_end":
 			_ride_ends(a)
+		"freeze", "ice_crack", "ice_gone", "feet_frozen":
+			_ice_told(e)
 		"updraft":
 			audio.play("air_gust", _apos(a), -4.0)
 			_updraft(world.get_actor(a).pos)
@@ -1185,7 +1191,9 @@ func _dragged_along(el: int, ear: Vector3, dir: Vector3, side: Vector3) -> void:
 				if i % 2 == 0:
 					f.puff(VfxFields.DUST, p, v * 0.6, 0.08, 0.24, 0.34, VfxFields.DUST_TINT, 0.34, 4.0, 0.0, fy, 0.0, late, 0.25)
 			_:
-				f.puff(VfxFields.DUST, p, v * 0.8, 0.07, 0.26, 0.36, f.dust_of(f.ground_at(ear)), 0.42, 4.0, 0.0, fy, 0.0, late, 0.45)
+				# torn rags of dust, two to a place, long in the way they fly: the only thing one sees of the wind
+				for j in 2:
+					f.puff(VfxFields.DUST, p + side * 0.05 * j, v * (1.0 - 0.35 * j), 0.10, 0.27, 0.40 + 0.14 * f.rng.randf(), f.dust_of(f.ground_at(ear)) * 1.25, 0.52, 3.2, 0.0, fy, 0.0, late * 0.6, 0.9)
 				if i % 3 == 0:
 					f.chip(VfxFields.LEAF, p, v * 0.7, 0.06, 0.9, f.leaf_tint(), fy, 9.0, late, 3.0)
 
@@ -1347,6 +1355,75 @@ func _out_of_the_air(at: Vector3) -> void:
 		f.chip(VfxFields.LEAF, at + out * 0.3 + Vector3(0.0, 0.06, 0.0), out * 2.0 + Vector3(0.0, 1.3, 0.0), 0.05 + 0.03 * f.rng.randf(), 2.0, f.leaf_tint(), at.y)
 
 
+# ---------------------------------------------------------------- ice one can walk on (IceFloorFX)
+
+func _the_ice() -> IceFloorFX:
+	if _ice == null or not is_instance_valid(_ice):
+		_ice = _hold("ice_floor") as IceFloorFX
+	return _ice
+
+
+func _ice_told(e: Dictionary) -> void:
+	var n := _the_ice()
+	if n == null:
+		return
+	n.told(e)
+	var why := String(e.get("why", ""))
+	var at: Vector3 = e.at
+	match String(e.type):
+		"freeze":
+			audio.play("freeze", at, -4.0)
+		"ice_crack":
+			audio.play("ice_crack", at, -5.0 + 5.0 * float(e.get("k", 0.5)))
+		"feet_frozen":
+			audio.play("freeze", at, 0.0, 0.04, 1.25)
+		"ice_gone":
+			if why == "weight":
+				audio.play("ice_shatter", at)
+				if world.arena.in_pool(at.x, at.z):
+					audio.play("water_splash", at, -5.0)
+					WorldForce.push(at, 0.0, 0.5, 5.0)
+			elif why == "fire":
+				audio.play("steam_hiss", at, -6.0)
+				_contact_steam(at, Vector3.UP)
+
+
+## Where the ice has to clasp whoever is held.
+func _hold_feet(n: IceFloorFX) -> void:
+	var feet := {}
+	for a: int in n.holds():
+		var fv: FighterView = fighters.get(a, null)
+		var ac := world.get_actor(a)
+		if fv == null or fv.skel == null or ac == null:
+			continue
+		var two: Array[Transform3D] = []
+		for side: String in [".L", ".R"]:
+			var heel := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("foot" + side)).origin
+			var toe := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("toe" + side)).origin
+			var way := (toe - heel) * Vector3(1, 0, 1)
+			way = way.normalized() if way.length() > 0.02 else ac.forward()
+			two.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), Vector3(heel.x, ac.pos.y, heel.z)))
+		feet[a] = two
+	n.hold(feet)
+
+
+func _update_ice(dt: float) -> void:
+	if world.arena == null or (_ice == null and world.arena.sheets.is_empty()):
+		return
+	var n := _the_ice()
+	if n == null:
+		return
+	_hold_feet(n)
+	for a: int in fighters:
+		var ac := world.get_actor(a)
+		if ac != null and ac.grounded and not _rides.has(a):
+			n.slide(a, ac.pos, ac.vel, dt)
+	n.show_sheets(world.arena.sheets, dt)
+	if not n.is_playing():
+		views.pool.release(n)
+		_ice = null
+
+
 func _in_sun(p: Vector3) -> float:
 	return views._place.in_sun(p + Vector3(0.0, 0.25, 0.0)) if views._place != null else 1.0
 
@@ -1358,6 +1435,7 @@ func update_continuous(dt: float) -> void:
 	if not _rides.is_empty():
 		_update_rides(dt)
 	_update_glides(dt)
+	_update_ice(dt)
 	_update_cues(dt)
 	_update_reels(dt)
 	_focus_target()
