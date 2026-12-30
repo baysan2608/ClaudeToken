@@ -9,12 +9,12 @@ extends RefCounted
 ## Weights are smoothed, so a sudden change of direction or lock-on cross-fades instead of popping.
 ## Fixed-size packed arrays only: no allocations while running.
 
-enum C { IDLE, S_EARTH, S_WATER, S_FIRE, S_AIR, WALK, RUN, STRAFE_L, STRAFE_R, BACK, COUNT }
-const CLIPS: Array[String] = ["idle", "stance_earth", "stance_water", "stance_fire", "stance_air",
+enum C { IDLE, S_EARTH, S_WATER, S_FIRE, S_AIR, REST, WALK, RUN, STRAFE_L, STRAFE_R, BACK, COUNT }
+const CLIPS: Array[String] = ["idle", "stance_earth", "stance_water", "stance_fire", "stance_air", "rest",
 	"walk", "run", "strafe_l", "strafe_r", "walk_back"]
 const FIRST_GAIT := C.WALK
 ## Metres travelled per cycle by each gait clip (0 for stances).
-const STRIDE: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 1.26, 3.30, 0.99, 0.99, 0.90]
+const STRIDE: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.26, 3.30, 0.99, 0.99, 0.90]
 
 ## How each element walks at fighting distance (tools/blender/clips_ways.py), in place of walk, strafe_l, strafe_r, walk_back. Running is everybody's own.
 const WAYS: Array[String] = ["earth", "water", "fire", "air"]
@@ -97,6 +97,17 @@ func bind(ap: AnimationPlayer, sampler: AnimClipSampler) -> void:
 		_act_anims[i] = ap.get_animation(id) if ap.has_animation(id) else null
 		if _act_anims[i] != null:
 			sampler.prepare(_act_anims[i])
+
+
+## Some keep their hands elsewhere while they stand among people: rest_<outfit> in the place of rest.
+func rest_as(ap: AnimationPlayer, sampler: AnimClipSampler, outfit: String) -> void:
+	var id := "rest_" + outfit
+	if not ap.has_animation(id):
+		id = CLIPS[C.REST]
+	if ap.has_animation(id):
+		_anims[C.REST] = ap.get_animation(id)
+		_len[C.REST] = _anims[C.REST].length
+		sampler.prepare(_anims[C.REST])
 
 
 ## Begins one of ACTS in the manner of an element. What was under way goes over into it; a stop that becomes a turn goes on from the same picture.

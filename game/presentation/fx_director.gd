@@ -795,6 +795,8 @@ func _event(e: Dictionary) -> void:
 		"evade":
 			audio.play("dash_air" if e.get("dash", false) else "evade_whoosh", _apos(a))
 			_push_off_feet(a, e.get("dir", Vector3.ZERO), 0.35 if e.get("dash", false) else 0.22)
+			if e.get("dash", false) and world.get_actor(a) != null and world.get_actor(a).grounded:
+				_ride_starts(a, Sim.Element.AIR, e.get("dir", Vector3.ZERO))       # the air that throws him is the air that carries a rider
 		"ride":
 			_ride_starts(a, int(e.element), e.dir)
 		"ride_end":
@@ -1294,7 +1296,10 @@ func _wall_dust(e: Dictionary) -> void:
 
 func _ride_starts(a: int, element: int, dir: Vector3) -> void:
 	var ac := world.get_actor(a)
-	if ac == null or views == null or views.pool == null:
+	if ac == null or views == null or views.pool == null or dir.length() < 0.5:
+		return
+	var now := _rides.get(a, null) as RideFX
+	if now != null and is_instance_valid(now) and now.riding and now.element == element:       # a dash goes on as a ride: the same whirl
 		return
 	_ride_ends(a)
 	var old := _rides_of(true)
@@ -1304,8 +1309,8 @@ func _ride_starts(a: int, element: int, dir: Vector3) -> void:
 	if n == null:
 		return
 	_rides[a] = n
-	n.begin(element, ac.pos, dir, world.arena, _fields().ground_at(ac.pos))
 	var fv: FighterView = fighters.get(a, null)
+	n.begin(element, ac.pos if fv == null else fv.global_position, dir, world.arena, _fields().ground_at(ac.pos))
 	if fv != null:
 		n.wear(fv.skel)
 	n._sunlit = _in_sun(ac.pos)
@@ -1334,12 +1339,17 @@ func _rides_of(over: bool) -> Array[Node]:
 	return out
 
 
+## On a ride, or thrown by the wind in a dash.
+func _carried(ac: ActorState) -> bool:
+	return Ride.on(ac) or (ac.action != null and ac.action.id == "air_dash" and ac.action.phase < ActionInst.P.RECOVERY)
+
+
 func _update_rides(dt: float) -> void:
 	for a: int in _rides.keys():
 		var ac := world.get_actor(a)
 		var n := _rides[a] as RideFX
 		var fv: FighterView = fighters.get(a, null)
-		if ac == null or n == null or not is_instance_valid(n) or not Ride.on(ac):       # (its end is told by the rules; this is for whoever is not told)
+		if ac == null or n == null or not is_instance_valid(n) or not _carried(ac):       # (the rules tell the end of a ride, not that of a dash)
 			_ride_ends(a)
 			continue
 		var at := fv.global_position if fv != null else ac.pos

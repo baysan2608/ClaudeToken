@@ -71,6 +71,7 @@ var _u := 0.0
 var _t := 0.2
 var _arc := 0.0
 var _hang := 0.0                      # m the body has gone on over a rooted foot
+var _landed := false                  # it took the floor out of a leap: he runs on over it
 var _prev_raw := Vector3.ZERO
 var _q_ball := Vector3(INF, 0, INF)   # cached ground queries
 var _q_floor := INF
@@ -140,6 +141,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			lift *= exp(-20.0 * dt)
 			if down:
 				_plant(raw + _off, heading + yaw)
+				_landed = leap
 				# It came down where the body only passes through: on, to where that will stand.
 				if catch and run_out.length() > STEP_DRIFT and not other_busy:
 					_begin_step(raw, run_out.length(), spd, 1.0, true)
@@ -170,7 +172,8 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		elif gait:
 			if d > LOCK_DRIFT_GAIT + SKID_MAX:
 				# Still parked in the old stance: catch up with a step. One foot after the other, the one the clip has higher first; the other stands and pushes.
-				if d > PUSH_REACH or other.mode != M.STEP and not (other.mode == M.LOCKED and other._h > h):
+				# The one he landed on out of a leap stands until the other has swung through.
+				if d > PUSH_REACH or other.mode != M.STEP and not (other.mode == M.LOCKED and other._h > h) and not (_landed and other.mode == M.FREE):
 					_begin_step(raw, d, spd, 1.0, false)
 			elif d > LOCK_DRIFT_GAIT:
 				_off *= LOCK_DRIFT_GAIT / d
@@ -262,6 +265,7 @@ func _look_aside(raw: Vector3, passing: bool, dt: float) -> void:
 
 func _plant(p: Vector3, head: float) -> void:
 	mode = M.LOCKED
+	_landed = false
 	_lock = p
 	_lock_head = head
 	_off = Vector3.ZERO

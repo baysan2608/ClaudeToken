@@ -16,8 +16,7 @@ const SEES := 7.5                # m at which they look up
 const SPEAKS := 5.0
 const NEAR := 3.0                # m at which Strike is the challenge
 const BODY := 0.75               # m kept between the two
-const BOW_S := 1.7
-const BOW := 0.62                # rad
+const BOW_S := 2.0               # s (clip "bow")
 
 ## first: never beaten, and nothing lost lately. lost: the player lost the last one. won: the player won it.
 const WORDS := {
@@ -67,14 +66,13 @@ func _init(g: Game, s: Dictionary) -> void:
 	view.setup(body.id, (rv.palette as Dictionary).duplicate())
 	view.set_outfit(rv.outfit)
 	view.snap(body)
-	view._calm_t = FighterView.RELAX_AFTER          # at their own business, not on guard
+	view.at_ease()                                  # at their own business, not on guard
 
 
 func leave() -> void:
 	if is_instance_valid(view):
 		view.queue_free()
 	view = null
-	_bow_all(0.0)
 
 
 func _to(p: Vector3) -> float:
@@ -95,6 +93,9 @@ func strike(me: ActorState) -> bool:
 	if not can_challenge(me):
 		return false
 	bow_t = 0.0
+	for f: FighterView in [view, _g.fighters.get(_g.player.id)]:
+		if is_instance_valid(f):
+			f.greet()
 	return true
 
 
@@ -124,20 +125,11 @@ func tick(me: ActorState) -> void:
 		return
 	bow_t += Sim.DT
 	me.facing = lerp_angle(me.facing, atan2(body.pos.x - me.pos.x, body.pos.z - me.pos.z), 0.12)
-	_bow_all(BOW * smoothstep(0.25, 0.70, bow_t) * (1.0 - smoothstep(1.15, BOW_S, bow_t)))
 	if bow_t >= BOW_S - 0.35 and not _g.activity.is_leaving():
 		var v := {"rival": spot.rival, "arena": _g.world.arena.id, "theme": _g.arena_view.theme, "fight": spot.fight, "from": _g.scenario_id_asked(), "at": me.pos, "yaw": me.facing}
 		_g.activity.change(_g, func() -> void:
 			_g.visit = v
 			_g.load_scenario("duel_" + String(v.rival)))
-
-
-func _bow_all(rad: float) -> void:
-	for f: FighterView in [view, _g.fighters.get(_g.player.id)]:
-		if is_instance_valid(f) and f.rig != null:
-			f.rig.bow = rad
-			if rad > 0.0:
-				f._calm_t = maxf(f._calm_t, FighterView.RELAX_AFTER)      # nobody bows out of a fighting stance
 
 
 func render(dt: float) -> void:

@@ -33,10 +33,11 @@ Bones that are not in `FighterAnimRig.SLOTS` (fingers) keep the `AnimationPlayer
 * **Catching** (a STEP): when a guard, a wall, a stop or a blow cuts into a run (`braking`: more than 12 m/s² of slowing down in a straight line), no gait carries the feet
   any more. Each is swung in 0.12 to 0.16 s, 6 to 10 cm high, to where it will stand when the body has come to rest (`run_out`, from speed and slowing down, at most 0.36 m,
   and 0.50 m from under the hips); the other may go when the first is 60 % through. Behind a guard and in a stop the drawn hips turn at 8 rad/s at most (`_turned`).
-* **Leap** (evades): the clip throws the feet, the planter only holds the one that pushes and locks each where it lands.
+* **Leap** (evades, the Air dash): the clip throws the feet, the planter only holds the one that pushes and locks each where it lands. When a run goes on from there, the foot he
+  landed on stands until the other has swung through (`_landed`).
 * A foot past an edge deeper than 0.42 m is pulled back onto the ledge; toes droop over an edge, a heel hangs off one.
 * The pelvis follows the lower foot by 62 %, then further only as much as the leg length needs.
-* Off (weight fades in about 0.08 s) while airborne, in the Air dash, knocked down or getting up.
+* Off (weight fades in about 0.08 s) while airborne, knocked down or getting up.
 
 ### Reactions ride on the stance
 Hit, stagger, evade, knockdown and getup clips are authored from the tall idle pose. `StanceReaction` measures the clip against its own
@@ -58,6 +59,8 @@ Once an attack clip is 80 % through while the sim still holds the fighter in rec
 The simulation is at full speed in the first tick of an evade. `FighterView._lag` takes that jump in speed out of the drawn place and gives it back within `LAG_S` = 0.13 s
 (`dv * T * u * (1 - u)²`, by simulation ticks and `alpha`, nothing while the world is held). Input, rules, camera and the frames that cannot be hit see nothing of it. The clips are authored
 against this travel: the far foot stands for 0.05 s, both feet are 0.15 to 0.25 m up in the middle, the landing foot is down at 0.20 to 0.23 s and does not move again.
+The **Air dash** likewise: one foot pushes for 0.03 s, he flies until 0.17 s and lands on one foot at 0.20 s. `DASHES` holds four flights (ahead, back, left, right); what is left of the angle
+between them and his way he turns himself (`_turn_fall`, back again as he lands), so he always flies along it. Off the floor the clip runs at half its pace (`DASH_ALOFT`): out of a leap he flies on and does not land in the air.
 
 ### One body
 How one move runs into the next (`tests/anim/test_flow.gd`; numbers over five AI duels: `tests/anim/flow.gd`).
@@ -145,6 +148,11 @@ straightened by the two-bone solver to 96.5 % of its length, whatever the clip's
 Two slow waves move the weight between planted feet, breathing speeds up and deepens with exhaustion (low focus, balance or
 health), the guard rises when an attack is less than about 0.9 s away, and without an opponent for 4 s the stance relaxes to `idle` with
 small glances.
+
+**At ease** (the Quiet Hour and whoever waits there): `FighterView.at_ease()` puts `rest` in the place of `idle` (`LocomotionBlender.C.REST`; `rest_<outfit>` where there is one,
+`rest_as`). It shifts its weight itself, so the slow waves above are down to a quarter, the bearing of a fighter (bent knees, arms held ready) is off, and a leg may
+stretch to 99.6 % of its length (`REACH_AT_EASE`, else 98.8). `greet()` plays `bow`; between 0.34 and 1.40 s of it (`BOW_LOOK`) the eyes are on the floor, not on the other.
+A duel is a new scene with new views: its stances know nothing of this.
 
 ### Face
 `_animate_face` writes `blink` and `gaze` to the face material, and only when they change. A blink about every three seconds, never in the middle of a

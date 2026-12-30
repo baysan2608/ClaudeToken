@@ -4,7 +4,7 @@ extends VfxEffect
 ##   Earth  the slab itself is the stone of the rules (BodyViews); here the furrow it ploughs, two banks of broken ground and the heap before it
 ##   Water  a wave under both soles: a bow before him, two crests that peel off, higher on the outer side of the curve; behind it a wet lane
 ##   Fire   three jets, from the rear sole and both palms, their light, and a line of soot with embers in it
-##   Air    one low whirl of dust under his feet, and the dust swept to both sides of his way
+##   Air    one low whirl of dust under his feet, and the dust swept to both sides of his way; the same under a dash (0.26 s)
 ##
 ##   begin(element, at, dir, map, ground)   the ride starts (`ground`: VfxFields.Ground, what lies on the floor there)
 ##   move(at, dir, speed, dt)               every drawn frame, where he is in this picture
@@ -482,6 +482,21 @@ func _start_burst(f: VfxFields) -> void:
 			f.droplet_burst(_at + _dir * 0.5 + Vector3(0.0, 0.15, 0.0), (Vector3.UP + _dir).normalized(), 12.0, 2.6, _at.y, 0.8, 0.022)
 		Sim.Element.FIRE:
 			f.ember_burst(_at - _dir * 0.4 + Vector3(0.0, 0.1, 0.0), (Vector3.UP * 0.5 - _dir).normalized(), 9.0, 3.4, _at.y)
+		Sim.Element.AIR:                             # in the first picture, before the whirl stands: what lies round his feet goes up and his way with him
+			var side := _dir.cross(Vector3.UP)
+			var n := f.amount(16.0)
+			for i in n:
+				var ang := TAU * float(i) / n + 0.4 * f.rng.randf()
+				var out := side * cos(ang) + _dir * sin(ang)
+				var on := f.rng.randf()
+				var vel := _dir * (3.0 + 11.0 * on) + out.cross(Vector3.UP) * 1.6 + Vector3(0.0, 0.7 + 1.5 * on, 0.0)
+				f.puff(VfxFields.DUST, _at + out * (0.26 + 0.22 * on) + Vector3(0.0, 0.06 + 0.16 * on, 0.0), vel, 0.10, 0.30 + 0.14 * f.rng.randf(),
+					0.42 + 0.30 * f.rng.randf(), f.dust_of(_ground), 0.50 if _ground != VfxFields.Ground.WET else 0.28, 3.4, 0.05, _at.y, 0.0, 0.0, 0.7)
+			for i in f.amount(3.0):
+				if _ground != VfxFields.Ground.WATER:
+					var vel := _dir * f.rng.randf_range(9.0, 13.0) + Vector3(0.6 * f.rng.randfn(), f.rng.randf_range(1.6, 2.8), 0.6 * f.rng.randfn())
+					f.chip(VfxFields.LEAF, _at + side * (0.45 * f.rng.randfn()) + Vector3(0.0, 0.12, 0.0), vel, 0.055 + 0.025 * f.rng.randf(), 1.8,
+						f.leaf_tint(), _at.y, 9.0, 0.0, 4.0)
 
 
 func _end_burst(f: VfxFields) -> void:

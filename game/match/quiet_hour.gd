@@ -53,7 +53,7 @@ func show_in(g: Game) -> void:
 	g.add_child(view)
 	view.setup(g, finds)
 	if g.fighters.has(g.player.id):
-		(g.fighters[g.player.id] as FighterView)._calm_t = FighterView.RELAX_AFTER      # nobody to stand on guard for
+		(g.fighters[g.player.id] as FighterView).at_ease()
 	rival = WaitingRival.in_court(g, finds.court, g.arena_view.theme)
 
 

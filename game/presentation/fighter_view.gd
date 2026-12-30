@@ -24,6 +24,7 @@ const LOD_DUMMY := 11.0               # practice dummies drop to the reduced lev
 const MESH_DETAIL := [0.35, 0.8, 1.0]  # by quality tier: below 1 the coarser meshes come in sooner
 const BEHIND := 3.0                   # m: fighters further than this behind the camera are reduced
 const RELAX_AFTER := 4.0              # s without an opponent before the fighting stance relaxes
+const BOW_LOOK := Vector2(0.34, 1.40)  # s of clip "bow" between which he looks at the floor and not at whom he greets
 const THREAT_SCAN := 3                # frames between threat scans
 const CONTINUE := -2.0                # _play: a running clip keeps its position under the new key
 const SETTLE_FROM := 0.8              # share of an attack clip after which its recovery eases into the stance
@@ -61,6 +62,11 @@ const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnim
 	"earth_stride": FighterAnimRig.L.HAND_R, "water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
 	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
 	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
+## Straight ahead, back, to the left, to the right; the yaw is the way each of them goes.
+const EVADES: Array[String] = ["evade_fwd", "evade_back", "evade_l", "evade_r"]
+const DASHES: Array[String] = ["air_dash", "air_dash_back", "air_dash_l", "air_dash_r"]
+const DASH_YAW: Array[float] = [0.0, PI, PI * 0.5, -PI * 0.5]
+const DASH_ALOFT := 0.5               # pace of a dash out of a leap: the clip lands at 0.20 s, there he flies on
 const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air"]
 const RIDE_BANK: Array[float] = [0.24, 0.42, 0.40, 0.42]     # rad into the curve at most, by element (Earth stands on something flat) ...
 const RIDE_BANK_AT := 10.5            # m/s2 across at which that is reached
@@ -182,7 +188,7 @@ var _hit_serial := 0                  # restarts the hit clip on every new hit
 var _deflect_t := 0.0
 var _vis_y := 0.0
 var _vis_init := false
-var _fall_yaw := 0.0                  # model yaw: knockdowns turn the body so it falls along the blow
+var _fall_yaw := 0.0                  # model yaw: knockdowns turn the body so it falls along the blow, a dash so that it flies along its way
 var _fall_from := 0.0                 # ... where the turn started
 var _room := FallRoom.new()
 var _lie := Vector3.ZERO               # which way the body lies (world, unit, towards the head)
@@ -232,6 +238,7 @@ var _low_t := 0.0                     # s he goes on stepping low (LowStep)
 var _way_rounds := 0                  # of steps the Warden has gone
 var _way_ph := 0.0
 var _calm_t := 0.0                    # s since there was anyone to fight
+var _at_ease := false                 # nobody here ever is one (at_ease)
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
 var _scan := 0
@@ -627,6 +634,8 @@ func _be() -> void:
 	if rig == null:
 		return
 	rig.fit(skel, FighterBuild.of(outfit))
+	if ap != null:
+		rig.loco.rest_as(ap, rig.sampler, outfit)
 	rig.style.wear({})
 	rig.style.accent = FighterStyle.ACCENT.get(outfit, {})
 	for id: String in Rivals.DEFS:
@@ -767,7 +776,7 @@ func snap(a: ActorState) -> void:
 		model.rotation.y = 0.0
 		model.position = Vector3.ZERO
 	if rig:
-		rig.stance = a.element + 1
+		rig.stance = a.element + 1 if not _at_ease else LocomotionBlender.C.REST
 		rig.floor_y = a.pos.y
 		rig.reset()
 
@@ -889,6 +898,21 @@ func play_defeat() -> float:
 
 func play_entrance(rival_id: String) -> float:
 	return _play_first(["entrance_" + rival_id], false)
+
+
+## Among people nobody fights (the Quiet Hour) he stands as one stands and talks (clip "rest"), not in a guard that has relaxed.
+func at_ease() -> void:
+	_at_ease = true
+	_calm_t = RELAX_AFTER
+	if rig != null and not _vis_init:            # nobody has seen him yet: like that from the first picture on
+		rig.stance = LocomotionBlender.C.REST
+		rig.loco.reset(rig.stance)
+
+
+## The bow of two who are going to fight. Nobody bows out of a fighting stance.
+func greet() -> float:
+	at_ease()
+	return _play_first(["bow"], false)
 
 
 ## Between the eyes, +z the way the face looks. Who asks is a portrait of the camera's: while it stands, he looks into the lens and does not blink.
@@ -1211,6 +1235,11 @@ func _turn_fall(a: ActorState, dt: float) -> void:
 		var hips := Vector3(0, 0, LYING_HIPS[_rise_clip])
 		shift = (hips.rotated(Vector3.UP, _fall_to) - hips.rotated(Vector3.UP, _fall_yaw)) * (1.0 - smoothstep(turn.x, 0.8, u))
 		settle = 1.0 - smoothstep(turn.x, turn.y + 0.1, u)
+	elif a.action != null and a.action.id == "air_dash" and a.action.phase == ActionInst.P.ACTIVE and not a.action.data.has("ride"):
+		# Four flights for all the ways there are: the rest of the angle he turns himself.
+		var dir: Vector3 = a.action.data.dir
+		var slant := wrapf(atan2(dir.x, dir.z) - DASH_YAW[_evade_way(a, a.action)] - rotation.y, -PI, PI)
+		_fall_yaw = lerpf(_fall_yaw, slant, 1.0 - exp(-32.0 * dt))
 	elif _fall_yaw != 0.0:
 		_fall_yaw *= exp(-13.0 * dt)
 		if absf(_fall_yaw) < 0.001:
@@ -1251,16 +1280,16 @@ func _camera_yaw() -> float:
 	return wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
 
 
-## Evade clip from the evade direction relative to the facing it started with, so the clip always
+## Which of EVADES and DASHES, from the evade direction relative to the facing it started with, so the clip always
 ## travels the way the sim moves the fighter (the sim's "side" label is not trusted for l/r).
-func _evade_clip(a: ActorState, inst: ActionInst) -> String:
+func _evade_way(a: ActorState, inst: ActionInst) -> int:
 	var dir: Vector3 = inst.data.get("dir", Vector3.ZERO)
 	var f: Vector3 = inst.data.get("face", a.forward())
 	var fd := dir.dot(f)
 	var rd := dir.dot(f.cross(Vector3.UP))   # > 0: toward the character's right
 	if dir == Vector3.ZERO or absf(fd) >= absf(rd):
-		return "evade_fwd" if fd > 0.0 else "evade_back"
-	return "evade_r" if rd > 0.0 else "evade_l"
+		return 0 if fd > 0.0 else 1
+	return 3 if rd > 0.0 else 2
 
 
 ## The strike of the element's chain that this tap shows (CHAINS).
@@ -1303,13 +1332,13 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			if ph == P.CHANNEL and has_clip(RIDES[inst.element]):
 				_play(RIDES[inst.element], _key(K.RIDE, id), 1.0, 0.09)
 		"evade":
-			_play(_evade_clip(a, inst), _key(K.EVADE, id), _clip_len("evade_l") / 0.42, 0.04)
+			_play(EVADES[_evade_way(a, inst)], _key(K.EVADE, id), _clip_len("evade_l") / 0.42, 0.04)
 			if rig != null:
 				# Out of the stance and back into it, but in between the dodge as it was drawn, whatever the stance.
 				var at := _clip_share()
 				rig.react_w = 1.0 - smoothstep(0.0, 0.16, at) + smoothstep(0.60, 0.92, at)
 		"air_dash":
-			_play("air_dash", _key(K.DASH, id), 1.0, 0.04)
+			_play(DASHES[_evade_way(a, inst)], _key(K.DASH, id), 1.0 if a.grounded else DASH_ALOFT, 0.04)
 		"guard":
 			if a.wall_body >= 0 and inst.total < 0.35:
 				_play_aligned("earth_wall", _key(K.WALL, id), 0.14 - inst.total)
@@ -1743,8 +1772,9 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		_calm_t = 0.0
 	else:
 		_calm_t += dt
-	rig.stance = a.element + 1 if (_calm_t < RELAX_AFTER or world == null) else LocomotionBlender.C.IDLE
-	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
+	var relaxed := _calm_t >= RELAX_AFTER and world != null
+	rig.stance = (LocomotionBlender.C.REST if _at_ease else LocomotionBlender.C.IDLE) if relaxed else a.element + 1
+	rig.loco.way = -1 if relaxed else _way(a.element)
 	if lod == 0:
 		_set_off(a, free, spd, yaw)
 	else:
@@ -1799,7 +1829,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var lifts := inst != null and not _settling and not riding and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	# Getting up, the feet take over once they carry the body: turning back into the fight is stepped.
 	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
-	rig.leap = inst != null and not _settling and not riding and inst.id == "evade"
+	rig.leap = inst != null and not _settling and not riding and (inst.id == "evade" or inst.id == "air_dash")
 	rig.ik_target_w = 1.0 if (a.grounded and (not lifts or rig.leap) and not down) else 0.0
 	_rooted_t = 0.0 if a.stun <= 0.0 or down else _rooted_t - dt
 	if _rooted_t > 0.0:
@@ -1842,7 +1872,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var bearing := 0.0
 	if a.grounded and a.stun <= 0.0 and _one_shot_t <= 0.0 and _pose == "":
 		bearing = 1.0 if at_rest else (0.55 if inst.id == "guard" else 0.0)
-	rig.style_target = bearing
+	rig.style_target = bearing if rig.stance != LocomotionBlender.C.REST else 0.0      # (it bends the knees and holds the arms ready)
 	rig.style.hands_own = _cur == _guard_clip and _guard_clip != "guard"
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
 	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD:
@@ -1915,6 +1945,8 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 			rig.look_world = cam.global_position
 			w = 0.8 * _to_camera
 	elif _pose == "defeat_hold" or _one_shot_t > 0.0 and _one_shot == "defeat":
+		pass
+	elif _one_shot_t > 0.0 and _one_shot == "bow" and absf(_clip_len("bow") - _one_shot_t - (BOW_LOOK.x + BOW_LOOK.y) * 0.5) < (BOW_LOOK.y - BOW_LOOK.x) * 0.5:
 		pass
 	elif _threat != Vector3.INF and _threat_t < 1.1:
 		rig.look_world = _threat

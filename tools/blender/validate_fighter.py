@@ -36,12 +36,12 @@ SKATE_LIMIT_CM = 1.5
 # Feet that are thrown, dragged or drawn under a falling body: reported, not limited (the runtime plants or frees them).
 DRAGGED = {"hit_heavy", "stagger", "knockdown", "knockdown_fwd", "getup_fwd", "victory", "defeat",
            "earth_kick", "water_sweep", "fire_kick", "air_kick", "fire_cross", "air_palm",      # turn on the ball of the standing foot
-           "evade_l", "evade_r", "evade_back", "evade_fwd",                                     # authored against the ground they cover
+           "evade_l", "evade_r", "evade_back", "evade_fwd", "air_dash", "air_dash_l", "air_dash_r", "air_dash_back",      # authored against the ground they cover
            "victory_player", "victory_tide", "victory_ember", "victory_vane", "victory_warden",
            *(f"{c}_{e}" for c in ("start", "stop", "cut", "turn_l", "turn_r") for e in ("earth", "water", "fire", "air"))}      # lie over the gaits, the soles are held by the rig
 
 SHEET_POSES = [
-    ("rest", None), ("idle", 0), ("stance_earth", 0), ("stance_water", 0), ("stance_fire", 0), ("stance_air", 0),
+    ("unposed", None), ("idle", 0), ("stance_earth", 0), ("stance_water", 0), ("stance_fire", 0), ("stance_air", 0),
     ("guard", 0), ("deflect", "c"), ("fire_jab", "c"), ("fire_release", "c"), ("earth_throw", "c"), ("earth_heavy", "c"),
     ("water_whip", "c"), ("water_draw", "c"), ("lightning_release", "c"), ("air_gust", "c"), ("hit_heavy", 6),
     ("knockdown", "last"), ("run", 3), ("walk", 0),
@@ -67,11 +67,11 @@ def sheet(arm, clips, out_png, jpeg=None):
     tmp = os.path.join(os.path.dirname(out_png), "_tile.png")
     tiles = []
     for name, f in SHEET_POSES:
-        if name == "rest":
+        if name == "unposed":
             arm.animation_data.action = None
             fp.reset_pose(arm)
             bpy.context.view_layer.update()
-            label = "rest"
+            label = "unposed"
         else:
             n = clip_frames(name)
             if f == "c":
