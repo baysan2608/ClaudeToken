@@ -11,6 +11,7 @@ extends SceneTree
 ## --read: for the puddle cues, how far the water is from the paving it lies on: CIE lightness of each pool with and without the film, at about 5, 9 and
 ## 11 m from the lens. At least 10 L* apart, darker or brighter, is the bar.
 ## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir [--close=2.2]
+## --away=5,8,11 with it: how far the water in the air is from what is behind it (CIE lightness), seen from so many metres along the camera's look.
 ## --close=<m>: a second still of each moment, from so many metres beside whatever water is in the air (or --close=<m>,<degrees round it>).
 
 var g: Game
@@ -81,6 +82,8 @@ func _scripted() -> void:
 		await process_frame
 		if _arg("close", "") != "":
 			_close_up("t%05.2f_near" % float(s))
+		if _arg("away", "") != "":
+			_read_body("t%05.2f" % float(s))
 		_still("t%05.2f" % float(s))
 
 
@@ -180,7 +183,7 @@ func _read_water(nm: String) -> void:
 			for x in with.get_width():
 				var p := with.get_pixel(x, y)
 				var q := bare.get_pixel(x, y)
-				if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02:
+				if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02 and _in_film(cam, Vector2(x, y) * (root.get_visible_rect().size / Vector2(with.get_size())), n):
 					var l := _lightness(p)
 					var l0 := _lightness(q)
 					a += l
@@ -190,6 +193,67 @@ func _read_water(nm: String) -> void:
 		if c > 40:
 			print("[read] %s  %.1f m from the lens  water %.0f  paving %.0f  apart %.0f (pixel by pixel %.0f)  %d px" % [nm,
 				cam.global_position.distance_to(n.global_position), a / c, b / c, absf(a - b) / c, off / c, c])
+
+
+## Under the film itself, not in the damp stone round it.
+func _in_film(cam: Camera3D, at: Vector2, n: Node3D) -> bool:
+	var hit: Variant = Plane(Vector3.UP, n.global_position).intersects_ray(cam.project_ray_origin(at), cam.project_ray_normal(at))
+	var mark := n.get_node("Mark") as Node3D
+	return hit != null and (hit as Vector3).distance_to(n.global_position) < 0.35 * mark.global_transform.basis.get_scale().x
+
+
+## The skin of the water against the same picture without it; `lead`: only the half of it that arrives first.
+func _read_body(nm: String) -> void:
+	var cam := root.get_camera_3d()
+	var was := cam.global_transform
+	for v in g.fighters.values():
+		(v as Node3D).visible = false
+	for w: WaterBody in g.body_views.pool.find_children("*", "WaterBody", true, false):
+		if not w.visible:
+			continue
+		var whip := w.state == WaterBody.S.WHIP or w._wets
+		var at := w._p[int(w.count * 0.7)] if whip else w._p[w._lead]
+		for m: String in _arg("away", "").split(","):
+			var back := (was.origin - at).normalized()
+			cam.global_transform = Transform3D(Basis.IDENTITY, at + back * float(m)).looking_at(at, Vector3.UP)
+			cam.force_update_transform()
+			RenderingServer.force_draw(false)
+			RenderingServer.force_draw(false)          # (what is shown again is there one picture later)
+			var with := root.get_texture().get_image()
+			with.save_jpg(out.path_join("%s_%sm.jpg" % [nm, m]), 0.95)
+			w._mi.visible = false                       # (its shadow stays: only the water itself is asked about)
+			RenderingServer.force_draw(false)
+			RenderingServer.force_draw(false)
+			var bare := root.get_texture().get_image()
+			w._mi.visible = true
+			var mid := cam.unproject_position(at) * (Vector2(bare.get_size()) / root.get_visible_rect().size)
+			var r := 0.75 / float(m) * bare.get_height()
+			var dark := 0
+			var light := 0
+			var sum := 0.0
+			var abs_sum := 0.0
+			var paving := 0.0
+			var c := 0
+			for y in range(maxi(int(mid.y - r), 0), mini(int(mid.y + r), bare.get_height())):
+				for x in range(maxi(int(mid.x - r), 0), mini(int(mid.x + r), bare.get_width())):
+					var p := with.get_pixel(x, y)
+					var q := bare.get_pixel(x, y)
+					if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02:
+						var l0 := _lightness(q)
+						var d := _lightness(p) - l0
+						sum += d
+						abs_sum += absf(d)
+						paving += l0
+						dark += 1 if d < -10.0 else 0
+						light += 1 if d > 10.0 else 0
+						c += 1
+			if c > 12:
+				print("[away] %s %s m  behind it %.0f  apart %.0f (signed %+.0f)  darker by 10: %d %%  lighter by 10: %d %%  %d px" % [nm, m, paving / c, abs_sum / c, sum / c,
+					100 * dark / c, 100 * light / c, c])
+	for v in g.fighters.values():
+		(v as Node3D).visible = true
+	cam.global_transform = was
+	cam.force_update_transform()
 
 
 static func _lightness(c: Color) -> float:

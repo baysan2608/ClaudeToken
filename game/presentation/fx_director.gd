@@ -189,6 +189,39 @@ func _contact(e: Dictionary, a: int) -> void:
 			im.block(at, dir, clampf(b.mass / 24.0, 0.4, 1.3) if b != null else 0.6, fy, _hit_element(e), guard)
 
 
+## Water has struck somebody: the sheet that bursts off them is the sign of the hit, with only a spark of the star other blows show, and what runs
+## down springs up again from the floor. A lash goes round them.
+func _water_hit(e: Dictionary, at: Vector3, dir: Vector3) -> void:
+	var k := clampf(float(e.get("damage", 6.0)) / 12.0, 0.45, 1.0)
+	var o := at - Vector3(dir.x, 0.0, dir.z) * 0.36
+	_call(_fx("splash"), "burst", [o, dir, k, _floor(at)])
+	var f := _fields()
+	if f != null:
+		f.flash(ImpactFX.HIT, o, dir, 0.17 + 0.08 * k, 0.07, Color(0.82, 0.94, 1.0), 1.0)
+		var foot := Vector3(at.x, _floor(at) + 0.04, at.z)
+		for i in 3:
+			f.droplet_burst(foot + f.in_disc(Vector3.UP) * 0.35, Vector3.UP, 4.0 + 5.0 * k, 1.5 + 0.9 * k, foot.y, 0.9, 0.018)
+	for tr in _transient:
+		if String(tr.kind) == "lash" and int(tr.actor) == int(e.get("attacker", -2)) and is_instance_valid(tr.node):
+			(tr.node as WaterBody).meets(world.get_actor(int(e.get("actor", -1))))
+
+
+## From the hand, which is beside the body, to where the body is aiming: `dir` runs from its middle.
+func _lash_way(a: int, dir: Vector3) -> Vector3:
+	var way := _apos(a) + Vector3(dir.x, 0.0, dir.z).normalized() * 3.0 - _hand(a)
+	return Vector3(way.x, 0.0, way.z).normalized()
+
+
+## The blow of a lash counts: the water that was in the hand is the whip.
+func _whip(a: int, e: Dictionary) -> void:
+	var whip := _lances.get(a) as WaterBody if _lances.has(a) else (views.water() if views else null)
+	_lances.erase(a)
+	if whip:
+		whip.lash(_hand(a), _lash_way(a, e.dir), float(e.range))
+		views.leave(whip)
+		_transient.append({"node": whip, "t": 0.0, "dur": WaterBody.WHIP_S, "actor": a, "kind": "lash"})
+
+
 ## The guard gives way: a plate in the colour of what they guarded with stands where the arms were and flies to pieces, the
 ## arms are thrown open, and the player is told in words. No star: that is a hit, and this is the other thing. CombatCues has
 ## the sound, Impact the camera's knock and the hand for the player's own contacts.
@@ -494,9 +527,12 @@ func _event(e: Dictionary) -> void:
 			if im:
 				var at := _apos(a)
 				var hd := _blow_dir(e, at)
-				im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
 				if e.get("kind", "") == "water":
-					_call(_fx("splash"), "burst", [at - Vector3(hd.x, 0.0, hd.z) * 0.36, hd, clampf(float(e.get("damage", 6.0)) / 16.0, 0.3, 1.0), _floor(at)])
+					_water_hit(e, at, hd)
+				else:
+					im.hit(at - Vector3(hd.x, 0.0, hd.z) * 0.22, hd, float(e.get("damage", 6.0)), _hit_element(e), _floor(at))
+			if e.get("kind", "") == "water":
+				big = false                                    # wet stone gives no dust
 			if big and world.get_actor(a) and world.get_actor(a).grounded:
 				_floor_dust(world.get_actor(a).pos, Vector3.UP, 0.7)
 			_shake(0.6 if big else 0.25)
@@ -699,12 +735,7 @@ func _event(e: Dictionary) -> void:
 			pass
 		"lash":
 			audio.play("water_whip", _apos(a))
-			var whip := _lances.get(a) as WaterBody if _lances.has(a) else (views.water() if views else null)
-			_lances.erase(a)
-			if whip:
-				whip.lash(_hand(a), e.dir, float(e.range))
-				views.leave(whip)
-				_transient.append({"node": whip, "t": 0.0, "dur": WaterBody.WHIP_S, "actor": a, "kind": "lash"})
+			_whip(a, e)
 			var lp := _apos(a) + (e.dir as Vector3) * float(e.range) * 0.8
 			var wet := _ground(lp)
 			_call(_fx("splash"), "play", [wet.at, Vector3.UP, 0.5, wet.at.y, wet.on == "stone"])
@@ -1316,6 +1347,13 @@ func _lance_visual(a: ActorState, inst: ActionInst, dt: float) -> void:
 		else:
 			var u := clampf(-s / maxf(hand.distance_to(hip), 0.1), 0.0, 1.0)
 			pts.append(hand.lerp(hip, u) - Vector3(0.0, 0.10 * sin(u * PI), 0.0) if k < 0.98 else hand + fwd * s)
+	var left := start - inst.total
+	if left < WaterBody.WHIP_LEAD and k <= 0.0 and inst.data.get("released", false) and n.count == WaterBody.N and n.state == WaterBody.S.POSE:
+		# let go already: this will be a lash. The water sets out before the blow counts, so that it is there when it does.
+		n.swing(hand, _lash_way(a.id, inst.data.get("face", fwd)), float(inst.def.range), maxf(left, 0.0), dt)
+		n.hand_at = hand
+		n.show_at(1.0)
+		return
 	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.UP, 1.0 - exp(-28.0 * dt), (hand - n.hand_at) * 0.85 if n.hand_at != Vector3.INF else Vector3.ZERO)
 	n.hand_at = hand
 	n.ice_from_tip(LANCE * 1.1 * clampf((inst.total - (full - LANCE_FREEZE)) / LANCE_FREEZE, 0.0, 1.0))

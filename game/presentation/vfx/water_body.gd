@@ -5,7 +5,10 @@ extends VfxEffect
 ##
 ##   begin(mass, at, from, fwd, side)   water comes out of `from` (pool, puddle, waterskin) and climbs to `at`
 ##   tick(at, vel, mass, held, fwd)     once per simulation tick while the body lives; draws(at) says that more is being drawn from there
-##   lash(hand, dir, reach)             the whip: no body in the simulation, the hand is told by `hand_at`
+##   swing(hand, dir, reach, left, dt)  a lash in the last WHIP_LEAD s before its blow counts; `left`: how long that still is
+##   lash(hand, dir, reach)             the blow counts: the whip lies where the rules strike, and swings on. No body in the simulation; the hand is
+##                                      told by `hand_at`
+##   meets(who)                         the whip has struck `who`: it goes round him and comes apart there
 ##   pose(points, mass, chord)          every place given from outside (the ring round the fist that announces a lash)
 ##   strike(at, normal, who)            the body met something: it bursts, `who` (ActorState) is flowed round, a plane is never crossed
 ##   let_go()                           the body of the simulation is gone; pour_to(p): it runs into something else (guard, ice)
@@ -30,8 +33,12 @@ const CAP := 0.06                    # m of water in the round end of a piece
 const LIFE := 1.3                    # s after which the last of it is gone, wherever it is
 const WHIP_S := 0.28                 # s of a lash
 const WHIP_RUN := 0.74               # share of it after which the water is on its own
+const WHIP_HIT := 0.26               # share of it that is over when the blow counts: the bend is in the middle, at full reach
+const WHIP_LEAD := 0.075             # s before the blow at which the water starts forward out of the hand
 const WHIP_KG := 15.0                 # what a lash throws, for the eye
-const FINGERS: Array[float] = [0.15, 2.95, 0.85, 2.25, 1.5]      # rad round the face it met
+const FINGERS: Array[float] = [0.55, 2.70, 1.35, -0.25, 3.45]      # rad round the face it met (0 = along the floor, PI / 2 = up)
+const FINGER := 4                    # masses that stay together in one of them
+const WHOLE := 0.15                  # s after a blow in which what bursts is still sheets and not yet strings
 
 var state := S.IDLE
 var count := 0
@@ -70,6 +77,7 @@ var _dir := Vector3.FORWARD
 var _reach := 4.6
 var _plane := Plane()
 var _planed := 0.0                   # s the plane still holds
+var _struck := false                 # it broke on something: it goes on as fingers
 var _who: ActorState = null
 var _to := Vector3.ZERO
 var _clock := 0.0
@@ -154,6 +162,7 @@ func reset() -> void:
 	_mass = 0.0
 	_drawing = 0.0
 	_planed = 0.0
+	_struck = false
 	_who = null
 	_off = Vector3.ZERO
 	_wets = false
@@ -283,7 +292,6 @@ func _hold(mass: float, fwd: Vector3) -> void:
 		for i in count:
 			_s[i] = (float(i) / maxf(count - 1, 1) - 0.5) * FOLD
 			_cut[i] = 0
-			_tear[i] = 0.0
 	_fwd = fwd
 	var side := fwd.cross(Vector3.UP).normalized()
 	_side = side if side.dot(_side) >= 0.0 else -side
@@ -326,9 +334,11 @@ func _hold(mass: float, fwd: Vector3) -> void:
 		if s <= -_reach_back + 0.01:
 			_p[i] = _from + Vector3(0.0, 0.03, 0.0)
 			_q[i] = _p[i]
+			_tear[i] = 0.10
 			continue
 		var out := clampf((-s - 0.5 * FOLD) * 3.0, 0.0, 1.0)          # 0 in the fold .. 1 in the strand
 		var wide := 1.0 - minf(absf(s) / (0.5 * FOLD), 1.0)
+		_tear[i] = lerpf(_tear[i], lerpf(0.13, 0.20, maxf(out, 1.0 - wide)) + 0.05 * _rnd[i], 0.12)       # it is in rags from the start, most of all at its ends
 		# the hands carry its ends, the middle hangs on them: softer, later, lower
 		var hold := lerpf(lerpf(190.0, 95.0, wide), 120.0, out)
 		var damp := lerpf(0.80, 0.74, out)
@@ -446,36 +456,82 @@ func _shed(rate: float, spread: float) -> void:
 
 # ---------------------------------------------------------------- the whip
 
+## Before the blow: the water that is in the hand runs out and round, so that it is there when the blow counts.
+func swing(hand: Vector3, dir: Vector3, reach: float, left: float, dt: float) -> void:
+	if state != S.POSE or count != N:
+		return
+	_aim_whip(hand, dir, reach)
+	var x := WHIP_HIT * clampf(1.0 - left / WHIP_LEAD, 0.0, 1.0)
+	var follow := 1.0 - exp(-dt * lerpf(22.0, 90.0, x / WHIP_HIT))
+	_mass = lerpf(_mass, WHIP_KG, follow)
+	for i in N:
+		var u := float(i) / (N - 1)
+		_p[i] = _p[i].lerp(_whip_at(u, x, hand), follow)
+		_q[i] = _p[i]
+		_m[i] = lerpf(_m[i], _whip_share(i), follow)
+		_c[i] = _c[i].lerp(Vector3.DOWN * _whip_wide(u, sqrt(_area(i) * 0.32), 12.0), follow * 0.6)
+		_cq[i] = _c[i]
+		_tear[i] = lerpf(_tear[i], _whip_tear(u, x), follow)
+		_len[i] = _p[i].distance_to(_p[mini(i + 1, N - 1)])
+
+
 func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 	var had := state == S.POSE and count == N       # the water that was in the hand before the blow goes into the whip
 	state = S.WHIP
-	age = 0.0
+	_struck = false
+	age = WHIP_HIT * WHIP_S
 	visible = true
 	_wets = true
-	_dir = Vector3(dir.x, 0.0, dir.z).normalized()
-	_side = _dir.cross(Vector3.UP)
-	_reach = reach
+	_who = null
+	_aim_whip(hand, dir, reach)
 	_mass = WHIP_KG
 	hand_at = hand
 	count = N
 	_cut.fill(0)
 	_wet.fill(0)
-	_tear.fill(0.0)
 	for i in N:
 		var u := float(i) / (N - 1)
-		_m[i] = WHIP_KG / N * (0.35 + 1.65 * smoothstep(0.1, 0.55, u) * (1.0 - smoothstep(0.80, 1.0, u)) + 0.25 * _rnd[i])
+		_m[i] = _whip_share(i)
+		_q[i] = _p[i] if had else _whip_at(u, WHIP_HIT * 0.6, hand)
+		_p[i] = _whip_at(u, WHIP_HIT, hand)
+		_tear[i] = _whip_tear(u, WHIP_HIT)
 		if not had:
-			_p[i] = hand
-			_q[i] = _p[i]
-			_c[i] = Vector3.UP * 0.05
+			_c[i] = Vector3.DOWN * 0.10
 			_cq[i] = _c[i]
+
+
+func meets(who: ActorState) -> void:
+	if state == S.WHIP:
+		_who = who
+
+
+func _aim_whip(hand: Vector3, dir: Vector3, reach: float) -> void:
+	_dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	_side = _dir.cross(Vector3.UP)
+	_reach = reach
+	_gy[0] = _floor_under(hand)
+
+
+## Thin where it leaves the hand, heaviest past its middle, running out at the tip.
+func _whip_share(i: int) -> float:
+	var u := float(i) / (N - 1)
+	return WHIP_KG / N * (0.35 + 1.65 * smoothstep(0.1, 0.55, u) * (1.0 - smoothstep(0.80, 1.0, u)) + 0.25 * _rnd[i])
+
+
+func _whip_tear(u: float, x: float) -> float:
+	return 0.18 + 0.04 * u + 0.28 * x * u
+
+
+## The curtain it drags behind it: broad in the middle, narrow at the hand and running out to a point.
+func _whip_wide(u: float, r: float, speed: float) -> float:
+	return clampf(speed * 0.022, r * 3.0, r * 6.0) * (0.40 + 0.60 * smoothstep(0.05, 0.45, u)) * (1.0 - 0.62 * smoothstep(0.55, 1.0, u))
 
 
 ## Where the water at share `u` of the whip belongs, `x` of its time gone. The hand leads, the tip arrives last; it crosses the middle when the blow
 ## counts, as far out as the rules reach.
 func _whip_at(u: float, x: float, hand: Vector3) -> Vector3:
-	var turned := 1.0 - pow(1.0 - x, 2.0) + (1.0 - u) * 0.34 * minf(x * 6.0, 1.0)
-	var ang := lerpf(-0.95, 1.15, minf(turned, 1.05))
+	var turned := 1.0 - pow(1.0 - x, 2.0) + (1.0 - u) * 0.22 * minf(x * 6.0, 1.0)
+	var ang := lerpf(-1.05, 1.15, minf(turned, 1.05))
 	var out := _reach * u * (0.32 + 0.68 * smoothstep(0.0, 0.34, x)) * lerpf(1.0, 0.94, u * maxf(x - 0.5, 0.0))
 	var drop := clampf(hand.y - _gy[0] - 0.14, 0.0, 0.45)
 	return hand + (_dir * cos(ang) + _side * sin(ang)) * out + Vector3(0.0, -drop * u * u + 0.22 * sin(u * PI) * (1.0 - x), 0.0)
@@ -490,7 +546,13 @@ func _whip() -> void:
 		var p := _p[i]
 		_q[i] = p
 		_p[i] = p.lerp(goal, lerpf(0.95, 0.72, u))
-		_tear[i] = 0.12 + 0.24 * x * u
+		_tear[i] = _whip_tear(u, x)
+		if _who != null:                                # round whom it struck, and in rags behind him
+			var away := Vector3(_p[i].x - _who.pos.x, 0.0, _p[i].z - _who.pos.z)
+			var d := away.length()
+			if d < 0.36 and _p[i].y < _who.pos.y + 1.75:
+				_p[i] += (away / d if d > 0.01 else -_dir) * (0.36 - d)
+				_tear[i] = maxf(_tear[i], 0.40)
 	_shed(60.0 + 260.0 * x, 1.0)
 	if x >= WHIP_RUN:
 		_free_whip()
@@ -557,6 +619,7 @@ func strike(at: Vector3, normal: Vector3, who: ActorState = null) -> void:
 	_plane = Plane(normal, at)
 	_planed = 0.6
 	_who = who
+	_struck = true
 	if state != S.FREE:
 		_go(S.FREE)
 
@@ -625,7 +688,11 @@ func _free() -> void:
 		if n.y < _gy[i] + 0.02 or age > LIFE:
 			_land(i, v)
 			continue
-		_tear[i] = minf(_tear[i] + DT * (1.25 + 0.7 * _rnd[i]), 1.0)
+		# a blow drives the water together before it bursts
+		if _struck and age < WHOLE:
+			_tear[i] = lerpf(_tear[i], 0.16, 0.35)
+		else:
+			_tear[i] = minf(_tear[i] + DT * ((2.0 if _struck else 1.25) + 0.7 * _rnd[i]), 1.0)
 		left += 1
 	_links(clampi(count / 2, 0, count - 1), 0.05)
 	_scatter()
@@ -634,23 +701,26 @@ func _free() -> void:
 		_go(S.IDLE)
 
 
-## Speed after a mass has met a face that looks along `out`: a third to a half of it stays, along the face, parted into fingers.
+## Speed after a mass has met a face that looks along `out`: a third to a half of it stays, along the face, parted into fingers of FINGER masses that
+## hold on to each other: the first of each runs ahead and draws the others out into a tongue.
 func _round(i: int, v: Vector3, out: Vector3) -> Vector3:
-	var speed := v.length()
 	var into := -v.dot(out)
 	if into <= 0.3:
 		return v
 	var along := v + out * into
 	var side := out.cross(Vector3.UP).normalized()
-	var ang := FINGERS[i % 5] + 0.35 * _rnd[i]
-	along = along * 0.45 + (side * cos(ang) + Vector3.UP * sin(ang)) * minf(into, 14.0) * lerpf(0.30, 0.48, absf(_rnd[i]))
-	if i > 0:
-		_cut[i - 1] = 1 if i % 5 == 4 else _cut[i - 1]
-	_tear[i] = maxf(_tear[i], 0.35)
-	if speed > 3.0 and is_inside_tree():
+	var g := i / FINGER
+	var ang := FINGERS[g % FINGERS.size()] + 0.25 * _rnd[g * FINGER]
+	var ahead := float(i % FINGER) / (FINGER - 1)
+	along = along * 0.45 + (side * cos(ang) + Vector3.UP * sin(ang)) * minf(into, 14.0) * lerpf(0.20, 0.44, ahead)
+	if i % FINGER == 0 and i > 0:
+		_cut[i - 1] = 1
+	if i % FINGER == FINGER - 1:
+		_cut[i] = 1
+	if i % 2 == 0 and v.length_squared() > 9.0 and is_inside_tree():
 		var f := fields()
-		f.droplet_burst(_p[i], (out + Vector3.UP * 0.4).normalized(), 3.0, 3.4, _gy[i], 1.3, 0.020)
-	return along + out * (0.05 * into)
+		f.droplet_burst(_p[i], (out + Vector3.UP * 0.4).normalized(), 5.0, 3.0, _gy[i], 1.3, 0.024)
+	return along + out * (0.10 * into)
 
 
 func _land(i: int, v: Vector3) -> void:
@@ -670,18 +740,18 @@ func _land(i: int, v: Vector3) -> void:
 		f.mark("wet", at, 0.16 + 0.10 * absf(_rnd[i]), 9.0, Vector3.UP, Color.WHITE, 0.9, 0.0, 0.3)
 
 
-## A mass that hangs on to nothing any more goes on as a few large drops.
+## A mass that hangs on to nothing any more is no sheet: it goes on as a few large drops, at once.
 func _scatter() -> void:
 	if not is_inside_tree():
 		return
 	for i in count:
-		if _wet[i] != 0 or _cut[i] == 0 and i < count - 1 or i > 0 and _cut[i - 1] == 0 or _tear[i] < 0.55 or age < 0.26 + 0.14 * _rnd[i]:
+		if _wet[i] != 0 or _cut[i] == 0 and i < count - 1 or i > 0 and _cut[i - 1] == 0 or age < (WHOLE if _struck else 0.05):
 			continue
 		_wet[i] = 1
 		var f := fields()
 		var v := (_p[i] - _q[i]) / DT
-		for k in f.amount(6.0):
-			_drop(f, _p[i] + _c[i] * f.rng.randf() * 0.8, v + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * 0.6, 0.007 + 0.013 * f.rng.randf(), 1.0)
+		for k in f.amount(7.0):
+			_drop(f, _p[i] + _c[i] * f.rng.randf() * 0.8, v + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * 0.6, 0.008 + 0.018 * f.rng.randf(), 1.0)
 
 
 func _behind_plane() -> void:
@@ -711,7 +781,7 @@ func _chords() -> void:
 		var want: Vector3
 		if state == S.RISE:
 			var turn := _clock * 0.8 + _s[i] * 1.5
-			want = (_fwd * sin(turn) + Vector3.DOWN * cos(turn)) * (r * 2.3)
+			want = (_fwd * sin(turn) + Vector3.DOWN * cos(turn)) * (r * 3.2)
 			_c[i] = _c[i].lerp(want, 0.10)
 			continue
 		var speed := v.length()
@@ -719,15 +789,21 @@ func _chords() -> void:
 		var back := v / maxf(speed, 0.1)
 		if state == S.WHIP:
 			# a curtain that the band drags behind it and that falls out of it
-			wide = clampf(speed * 0.015, r * 2.8, r * 4.8)
+			wide = _whip_wide(float(i) / (N - 1), r, speed)
 			want = (Vector3.DOWN * 0.88 - back * 0.48) * wide
 		else:
 			# it trails, and it is flung up and down as well: a bucketful is as high as it is wide
 			var turn := 0.9 * sin(_arc[i] * 3.2 + 6.0 * _rnd[0]) + 0.35 * _rnd[i]
 			wide = minf(clampf(speed * 0.036, r * 2.6, r * (4.6 if _wets else 9.0)), 0.62)
 			want = (Vector3.UP * sin(turn) - back * cos(turn)) * wide
+			if _struck and state == S.FREE:
+				# a tongue that runs along what it met is spread out across its own way
+				var line := _p[mini(i + 1, count - 1)] - _p[maxi(i - 1, 0)]
+				var flat := line.cross(_plane.normal)
+				if flat.length_squared() > 1e-5:
+					want = flat.normalized() * minf(wide * 1.3, 0.55)
 		if i == 0 or i == count - 1 or _cut[i - 1] != 0 or _cut[i] != 0:          # a piece runs out, it does not end as a plate
-			want *= 0.62
+			want = want.limit_length(maxf(r * 2.2, 0.05)) if state == S.FREE and not _struck else want * 0.62
 		_c[i] = _c[i].lerp(want, 0.20)
 	for i in count - 1:
 		_len[i] = lerpf(_len[i], _p[i].distance_to(_p[i + 1]), 0.05)

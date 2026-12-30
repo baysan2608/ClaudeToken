@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_behind_guard()
 	_round_somebody()
 	_lash()
+	_lash_in_time()
 	_ring_and_lance()
 	_no_more_than_that()
 	_guard_sheet()
@@ -284,6 +285,49 @@ func _lash() -> void:
 	s.end()
 
 
+## A tapped lash played as the game plays it: when the blow counts the water is where it strikes, at whatever distance, and there all but at once
+## (it was at the hand still, and came 0.05 to 0.1 s after its own hit).
+func _lash_in_time() -> void:
+	for held: int in [2, 6, 9]:                      # ticks the button is down
+		for away: float in [2.0, 3.0, 4.2]:
+			var s := Stage.new(self, away)
+			var fx := FxDirector.new()
+			s.host.add_child(fx)
+			fx.world = s.w
+			fx.views = s.views
+			var it: ActorIntent = s.intents[s.me.id]
+			it.aim_dir = Vector3(0, 0, -1)
+			it.aim_active = true
+			var near := INF
+			var way := 0.0                              # how far the water had come before that
+			for i in 40:
+				it.attack_pressed = i == 1
+				it.attack_held = i >= 1 and i < 1 + held
+				s.w.step(s.intents)
+				var evs := s.w.take_events()
+				var counts := false
+				for e in evs:
+					if e.type == "lash":
+						counts = true
+						fx._whip(s.me.id, e)
+				if counts:
+					var chest := s.rival.pos + Vector3.UP
+					for wb: WaterBody in s.views._loose:
+						for k in wb.count:
+							var d := wb._p[k] - chest
+							near = minf(near, Vector2(d.x, d.z).length())
+					break
+				s.views.push_state()
+				fx._lance_visual(s.me, s.me.action, 1.0 / 60.0)
+				if fx._lances.has(s.me.id):
+					var wb: WaterBody = fx._lances[s.me.id]
+					way = maxf(way, Vector2(wb._p[wb.count - 1].x - s.me.pos.x, wb._p[wb.count - 1].z - s.me.pos.z).length())
+			_check(near <= 0.5, "the lash is there when it counts: %.2f m off somebody %.1f m away, button down %d ticks" % [near, away, held])
+			if held <= 6:
+				_check(way > 1.5, "and it set out before that (%.1f m, button down %d ticks)" % [way, held])
+			s.end()
+
+
 ## The ring that announces a lash, the water of an attack that is held: one body, given place by place; it goes into the whip without a jump.
 func _ring_and_lance() -> void:
 	var s := Stage.new(self)
@@ -300,7 +344,7 @@ func _ring_and_lance() -> void:
 	_check(wb._p[3].distance_to(pts[3]) > 0.05 and wb._p[3].distance_to(pts[3]) < 0.08, "it is carried with the hand and comes after")
 	var was := wb._p[10]
 	wb.lash(AT + Vector3(0, 1.2, -0.3), Vector3(0, 0, -1), 4.6)
-	_check(wb._p[10].is_equal_approx(was), "the whip begins where the water is")
+	_check(wb._q[10].is_equal_approx(was), "the whip begins where the water is")
 	wb.ice_from_tip(0.3)
 	s.views.leave(wb)
 	for i in 100:

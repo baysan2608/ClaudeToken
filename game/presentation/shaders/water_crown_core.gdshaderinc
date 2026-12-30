@@ -2,6 +2,7 @@
 // runs out in a few fingers, most of all the way the blow went. Every part of it flies like a stone; the sheet between them thins with the square of
 // the time, holes open in it, threads are left, and they fall. UV.x = how fast this part left (0 the foot .. 1 the front), UV.y = angle fraction
 // (VfxMesh.crown()). The node stands at the place with its Y along the normal; metres and seconds.
+#define SHEET
 #include "res://presentation/shaders/water_surface.gdshaderinc"
 uniform float t = 0.0;                          // s since it was struck
 uniform float life = 0.4;
@@ -10,6 +11,7 @@ uniform vec2 way = vec2(0.0, 0.0);              // where the blow went, along th
 uniform vec3 down = vec3(0.0, -9.8, 0.0);       // in the node's axes
 uniform float seed = 0.0;
 uniform float fingers = 4.0;
+uniform float full = 0.0;                       // 1: a whole bucket breaks: thicker, and whole for the first third of its life
 
 varying vec2 v_c;       // m along the sheet, m round it
 varying float v_h;
@@ -24,7 +26,8 @@ vec3 sheet(float h, float a) {
 	float along = max(cos(a) * way.x + sin(a) * way.y, 0.0);
 	float fast = h * mix(1.0, 0.35 + 1.0 * f, h) * (1.0 + speed.z * along * along);
 	float lift = h * mix(1.0, 0.45 + 0.85 * f, h) * (1.0 - 0.35 * along * min(speed.z, 1.0));
-	float drag = (1.0 - exp(-2.0 * t)) * 0.5;
+	float slow = mix(2.0, 5.0, full);
+	float drag = (1.0 - exp(-slow * t)) / slow;
 	vec3 p = vec3(cos(a) * (0.05 + speed.x * fast * drag), speed.y * lift * drag, sin(a) * (0.05 + speed.x * fast * drag));
 	return p + down * (0.5 * t * t * h);
 }
@@ -51,7 +54,7 @@ void fragment() {
 	float k = t / life;
 	vec4 a = texture(tear_tex, vec2(v_c.y, v_c.x * 0.8 - t * 0.3) * 1.5 + seed);
 	vec4 b = texture(tear_tex, v_c.yx * 2.7 + seed * 1.7);
-	float cut = 0.10 + 0.95 * k + 0.45 * v_h * v_h * (1.2 - v_finger);
+	float cut = 0.10 + 0.95 * mix(k, k * k, full) + 0.45 * v_h * v_h * (1.2 - v_finger) + full * (0.42 * v_h * v_h * v_h - 0.06);
 	float left = a.b - cut;
 	float al = smoothstep(0.0, fwidth(a.b) + 0.03, left) * smoothstep(0.0, 0.10, v_h + (a.b - 0.5) * 0.10) * (1.0 - smoothstep(0.96, 1.0, v_h));
 	if (al < 0.02) {
@@ -59,8 +62,8 @@ void fragment() {
 	}
 	float rim = 1.0 - smoothstep(0.0, 0.20, left);
 	vec3 n = normalize(n0 + vec3((a.rg - 0.5) * 1.5 + (b.rg - 0.5) * 0.7, 0.0));
-	float thick = 0.010 * (1.0 - 0.7 * k) + 0.006 * rim;
-	float foam = 0.45 * rim + 0.40 * smoothstep(0.25, 0.85, b.a) * (1.0 - 0.5 * k);
+	float thick = mix(0.010, 0.020, full) * (1.0 - 0.7 * k) + 0.006 * rim;
+	float foam = 0.45 * rim + 0.35 * full * v_h * v_h + 0.40 * smoothstep(0.25, 0.85, b.a) * (1.0 - 0.5 * k);
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	ALBEDO = w.rgb;

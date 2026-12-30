@@ -5,6 +5,7 @@ extends VfxEffect
 ## burst(pos, dir, strength, floor_y): water breaks on something upright; the sheet runs round it, on the way the blow went.
 
 const LIFE: float = 0.30
+const BURST: float = 0.36
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
@@ -21,7 +22,7 @@ func _init() -> void:
 	_mi.mesh = VfxMesh.crown()
 	_mi.material_override = _mat
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mi.custom_aabb = AABB(Vector3(-1.6, -1.2, -1.6), Vector3(3.2, 3.0, 3.2))
+	_mi.custom_aabb = AABB(Vector3(-2.2, -1.6, -2.2), Vector3(4.4, 3.8, 4.4))
 	add_child(_mi)
 	reset()
 
@@ -51,7 +52,9 @@ func burst(pos: Vector3, dir: Vector3, strength: float, floor_y: float) -> void:
 	var f: VfxFields = fields()
 	# more to one side than to the other: nobody is struck in the very middle
 	var side := d.cross(Vector3.UP).normalized() * (1.0 if f.rng.randf() < 0.5 else -1.0)
-	_start(pos, n, Vector3(3.2, 1.1, 0.8) * lerpf(0.6, 1.2, clampf(strength, 0.0, 1.0)), side + Vector3.UP * 0.5, LIFE, 0.0)
+	# about a metre across within a tenth of a second
+	_start(pos, n, Vector3(7.5, 2.0, 0.7) * lerpf(0.7, 1.0, clampf(strength, 0.0, 1.0)), side * 0.45 + Vector3.UP * 0.3, BURST, 0.0)
+	_mat.set_shader_parameter("full", 1.0)
 	# the finest of it hangs in the air for a moment, and goes the way the blow went
 	for i in f.amount(2.0 + 4.0 * strength):
 		f.puff(VfxFields.STEAM, pos + f.in_disc(n) * 0.22, d * (0.8 + 1.4 * f.rng.randf()) + side * 0.9 * f.rng.randf() + Vector3(0.0, 0.5 * f.rng.randf(), 0.0),
@@ -73,6 +76,7 @@ func _start(pos: Vector3, n: Vector3, speed: Vector3, way: Vector3, dur: float, 
 	_mat.set_shader_parameter("seed", f.rng.randf() * 6.0)
 	_mat.set_shader_parameter("fingers", float(f.rng.randi_range(3, 5)))
 	_mat.set_shader_parameter("life", dur)
+	_mat.set_shader_parameter("full", 0.0)
 	_mat.set_shader_parameter("t", 0.0)
 	_dur = dur
 	_age = -delay
