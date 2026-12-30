@@ -52,7 +52,7 @@ The first device session decides most of what comes next: follow the checklist i
 1. The device session above. 2. Listening to the sound (`docs/AUDIO.md` has a checklist). 3. The open items of
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
-**Under way:** the realism round (`docs/research/realism_review.md`, briefs in `docs/research/realism/`; people, interface and horizon are still open) and the
+**Under way:** the realism round (`docs/research/realism_review.md`, briefs in `docs/research/realism/`; people and horizon are still open) and the
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): water, fire, ground and rules are being built, each on the branch
 the table names; `body` and `answer` start once those four are merged. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 

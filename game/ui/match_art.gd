@@ -1,7 +1,7 @@
 class_name MatchArt
 extends RefCounted
-## Art of the matches and the Training Path: rival portrait emblems, struck medals and a few glyphs, from the generated
-## atlas res://ui/art/match_atlas.png (tools/ui/build_match_art.py). The portraits are grey tones that take their tint here.
+## Art of the matches and the Training Path: the rivals' portraits (taken from the fighters by dev/portraits.gd), struck medals
+## and a few glyphs (tools/ui/build_match_art.py), all in res://ui/art/match_atlas.png.
 
 enum Glyph { TRIAL, LESSON, DUEL, MEDAL, SOUND, INFO, AGAIN, ROUNDS }
 
@@ -20,7 +20,7 @@ static func glyph_region(g: int) -> Rect2:
 
 
 static func glyph(ci: CanvasItem, g: int, c: Vector2, r: float, col: Color) -> void:
-	var h := r / UiArt.GLYPH_FIT
+	var h := r / 0.90
 	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), glyph_region(g), col)
 
 
@@ -41,15 +41,17 @@ static func rival_color(id: String) -> Color:
 ## Portrait on a dark dial. The rim is split between the rival's elements. `dim`: a rival not met yet (a silhouette).
 static func portrait(ci: CanvasItem, id: String, c: Vector2, r: float, a: float = 1.0, dim: bool = false) -> void:
 	UiArt.round_part(ci, UiArt.DISC, c, r, Color(1, 1, 1, a))
+	var ground := rival_color(id)
+	UiArt.round_part(ci, UiArt.KNOB, c, r * 0.94, Color(ground.darkened(0.62 if dim else 0.55).lerp(Color(0.20, 0.21, 0.25), 0.55 if dim else 0.25), a))
 	var els: Array = Rivals.get_def(id).elements
 	var w := r * 0.055
 	var seg := TAU / els.size()
 	for i in els.size():
 		var from := -PI * 0.5 - seg * (0.5 if els.size() == 1 else 1.0) + seg * i
 		ci.draw_arc(c, r * 0.965, from, from + seg, 32, Color(UiStyle.element_color(int(els[i])), a * (0.35 if dim else 0.95)), w, true)
-	var h := r * 0.99
+	var h := r * 0.985
 	var cell := Rect2(CELL * PORTRAITS.find(Rivals.base(id)), 0, CELL, CELL)
-	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), cell, Color(0.30, 0.31, 0.35, a) if dim else Color(rival_color(id), a))
+	ci.draw_texture_rect_region(ATLAS, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), cell, Color(0.045, 0.05, 0.065, a) if dim else Color(1, 1, 1, a))
 
 
 ## A medal of radius `r`, or an empty place for one when `rank` is "". `level`: the hardest one it was won on (-1: it has none). Relaxed is the

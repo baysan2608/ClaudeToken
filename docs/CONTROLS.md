@@ -373,16 +373,29 @@ shows its own `objective` string.
 ### Look
 
 Colours, type scale, glyph ids and the menu theme live in `UiStyle`; `UiBox` is
-the panel material (dark translucent stone, two cut corners, thin bronze edge);
+the panel material (dark translucent slate, two cut corners, a fillet of bronze;
+brushed bronze for the main button and the chosen segment);
 `UiArt` draws every dial, gauge and glyph from one atlas so the whole overlay
 batches. Interface copy is in `UiText`. Art and typeface are generated (`BPY_PYTHON` is
 any Python with numpy and pillow, for example the one that holds the Blender
 module):
 
 ```
-python3 tools/ui/build_ui_font.py                          # standard library only; game/assets/fonts/quarter_{regular,bold}.ttf
+python3 tools/ui/build_ui_font.py                        # standard library only; game/assets/fonts/quarter_{regular,bold,text,text_bold}.ttf
+"$BPY_PYTHON" tools/ui/build_ui_matter.py                # needs bpy; tools/ui/matter/*.png, then the atlas
+"$BPY_PYTHON" tools/ui/build_ui_panel.py                 # game/ui/art/ui_panel.png
 "$BPY_PYTHON" tools/ui/build_ui_art.py                   # game/ui/art/ui_atlas.png
 ```
+
+Movement and answer of every button live in one place, `MenuWidgets`: `feel()`
+(one sound, one light haptic, the button gives 0.4 mm), `slide()` (the bronze plate
+between segments), `Switch`, `notch()` (sliders). `MenuWidgets.moves()` is false with
+reduced motion and in tests. The page's leaf and the pause slab are in
+`SettingsPanel` (`_turn_to`, `_fold`): the new page takes presses at once, only its
+picture turns; Resume lets the fight go on when the slab is gone (0.12 s), or at the
+next press. Controls and gauges come in together from the edge of the screen,
+`GameActivity.HANDS_S` before the fight (`Hud.gauges_up`); the controls answer from
+their first frame. The balance bars are there only while they are not full.
 
 Text sizes are "interface millimetres": physical mm on a phone, up to 1.25x on
 a tablet (`UiScale.ui_unit`). The smallest role is 2.5 mm = 15 pt on an iPhone.

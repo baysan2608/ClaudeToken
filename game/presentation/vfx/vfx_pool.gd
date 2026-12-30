@@ -60,27 +60,29 @@ var fields: VfxFields:
 
 
 func _init() -> void:
+	# In this order they are warmed. A slow device may run out of time on the way, so first what the first ten seconds of a fight show:
+	# steps, the plain strike of each element and what it hits; then guard and charges; lava and lightning last.
 	register("stone", func() -> Node: return StoneView.new(), 24)
-	register("earth_wall", func() -> Node: return EarthWallView.new(), 6)
-	register("debris", func() -> Node: return WallDebris.new(), 5)
-	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
+	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
+	register("impact", func() -> Node: return ImpactFX.new(), 6)
 	register("water_ribbon", func() -> Node: return WaterRibbonView.new(), 4)
-	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
-	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
-	register("ice", func() -> Node: return IceView.new(), 6)
+	register("splash", func() -> Node: return SplashFX.new(), 4)
 	register("fire_burst", func() -> Node: return FireBurstFX.new(), 4)
-	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
-	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
-	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
+	register("ember", func() -> Node: return EmberFX.new(), 4)
 	register("air_push", func() -> Node: return AirPushFX.new(), 3)
 	register("glide_trail", func() -> Node: return GlideTrailFX.new(), 2)
-	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
-	register("impact", func() -> Node: return ImpactFX.new(), 6)
-	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
+	register("earth_wall", func() -> Node: return EarthWallView.new(), 6)
+	register("debris", func() -> Node: return WallDebris.new(), 5)
+	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
+	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
+	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
+	register("ice", func() -> Node: return IceView.new(), 6)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
-	register("splash", func() -> Node: return SplashFX.new(), 4)
-	register("ember", func() -> Node: return EmberFX.new(), 4)
+	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)
+	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
+	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
+	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
 
 
 ## Register (or replace) a type. `factory` returns a fresh Node.
@@ -409,11 +411,12 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"charge_aim":
 			node.set_aim(at, at + Vector3(tiny, 0, 0), 0.5)
 		"air_push":
-			node.play(at, Vector3.UP, tiny, tiny * 2.0)
+			node.play(at, Vector3.FORWARD, tiny, tiny * 2.0)      # not upward: an updraft has no front and no cone
 		"glide_trail":
 			node.begin(null)
 			node.push(at)
 			node.push(at + Vector3(tiny, 0, 0))
+			node.advance(0.0)                     # the ribbon is built as it moves, and nothing moves while warming up
 		"dust_puff", "splash", "ember":
 			node.play(at, Vector3.UP, 0.1)
 		"steam":

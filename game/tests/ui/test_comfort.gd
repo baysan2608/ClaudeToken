@@ -55,12 +55,11 @@ func test_health_reads_over_the_brightest_and_darkest_sky() -> void:
 				var v: Vector3 = ArenaView.THEMES[theme][key]
 				grounds["%s %s" % [theme, key]] = Color(v.x, v.y, v.z).clamp().linear_to_srgb()
 	for name: String in grounds:
-		var plate := over(grounds[name], [Hud.VITALS_PLATE])
-		var rim := over(plate, [Hud.TRACK_RIM])
+		var rim := over(grounds[name], [Hud.TRACK_RIM])      # without the shade, which is weak and may be weaker still
 		var track := over(rim, [Hud.TRACK])
 		for fill: Color in [UiStyle.HEALTH, UiStyle.DANGER]:
 			check(contrast(fill, track) >= 3.0, "%s: fill against the empty track %.1f" % [name, contrast(fill, track)])
-			check(contrast(fill, plate) >= 2.5, "%s: fill against the plate %.1f" % [name, contrast(fill, plate)])
+			check(contrast(fill, rim) >= 5.0, "%s: fill against its rim %.1f" % [name, contrast(fill, rim)])
 		check(contrast(track, rim) >= 1.35, "%s: the empty track shows on its rim %.2f" % [name, contrast(track, rim)])
 
 

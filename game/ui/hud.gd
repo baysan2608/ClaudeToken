@@ -29,12 +29,25 @@ const LOW_HEALTH := 30.0
 const LOW_FOCUS := 15.0
 const GLOW_STEPS := 7              # layers of the light round a gauge
 const COMPACT_MM := 65.0           # a screen lower than this has no room for a heading on the lesson card
-## Backing of every line of text over the scene: dark enough for 4.5:1 in front of a white sky.
-const STRIP := Color(0.045, 0.05, 0.06, 0.84)
-const PLATE_A := 0.70
-## The player's gauges: a soft dark plate behind them, and on it an empty track that reads as "lost" against a near-black rim.
-const VITALS_PLATE := Color(0.045, 0.05, 0.06, 0.74)
+## Backing of every line of text over the scene: with the outline of UiStyle.text dark enough for 4.5:1 in front of a white sky.
+const STRIP := Color(UiArt.SHADE, 0.66)
+const STRIP_SOFT_MM := 4.4         # ... and how far it takes to fade
+## Behind all gauges the picture itself is a little darker towards its upper edge, from side to side; what has letters gets
+## an oval halo on top. Both are weak: the bars bring their own dark rim, the letters their outline.
+const SKY := Color(UiArt.SHADE, 0.44)
+const SKY_BELOW_MM := 11.0         # it reaches this far below the player's gauges
+const HALO := Color(UiArt.SHADE, 0.48)
+const FEED_A := 0.56
+const CALM_S := 2.5                # free practice, nothing going on: the shade steps back, the gauges hardly
+const CALM_GAUGES := 0.92
+const CALM_SHADE := 0.6
+const BALANCE_S := 1.2             # the balance bar stays this long after it is full again
+const GAUGES_IN_S := 0.25          # gauges and controls come in together, from the edge of the screen ...
+const GAUGES_OUT_S := 0.12         # ... and go
+const GAUGES_SLIDE_MM := 5.0
+## A gauge: an empty track that reads as "lost" against a near-black rim.
 const TRACK_RIM := Color(0.012, 0.016, 0.024, 0.92)
+const TRACK_LIP := Color(0.80, 0.84, 0.92, 0.20)       # the lower lip of the channel catches the light
 const TRACK := Color(0.56, 0.61, 0.70, 0.30)
 ## Low-health vignette: width of each side band (fraction of the screen) and its colour.
 ## The edge warnings are a vignette: all four sides, fading towards the middle (see vignette()).
@@ -118,13 +131,17 @@ var _banner_t := 0.0:
 var _mastered_t := 0.0
 var _challenge := {"done": false, "n": 0, "of": 0, "text": ""}    # challenge_text, parsed once when it changes
 var _challenge_pop := 0.0
-var _alpha := 0.55
+var _quiet := 0.0                 # 0..1: how far the gauges have stepped back
 var _calm := 0.0
 var _last_health := 100.0
 var _time := 0.0
 var _low_a := 0.0
 var _nofocus_a := 0.0
 var _turn_t := 0.0             # 1 .. 0 after turning the rival's matter: the Focus it paid lights up
+var _gauge_a := 0.0            # the player's gauges as far as they are in, before easing
+var _rest_a := 0.0             # the rival's, the clock and the words: once the top of the screen is free
+var _balance_t := {}           # per actor id: s the balance bar still stands
+var _balance_a := {}           # ... and how much of it is there
 # Health shown by the trailing segment of each bar (recent damage), per actor id.
 var _trail := {}
 var _reduced := false
@@ -205,8 +222,21 @@ func _own_words() -> bool:
 ## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says
 ## that it is done, or "Fight" and "Go" have the top of the screen.
 func bars_visible() -> bool:
-	return not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
-		and not (lesson_info.active and lesson_info.done) and not match_hud.telling()
+	return not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+		and not (lesson_info.active and lesson_info.done)
+
+
+## The player's own gauges are up as soon as the controls are: GameActivity.HANDS_S before anybody may act, with "Fight" or
+## "Go" still to be said in the middle.
+func gauges_up() -> bool:
+	if bars_visible():
+		return true
+	if match_hud.telling():
+		return false
+	if match_info.active:
+		return match_info.phase == "fight" or match_info.phase == "intro" \
+			and float(match_info.phase_time) > (DuelMatch.INTRO_S if int(match_info.round) == 1 else DuelMatch.ROUND_INTRO_S) - GameActivity.HANDS_S
+	return trial_info.active and not trial_info.done and float(trial_info.wait) > 0.0 and float(trial_info.wait) < GameActivity.HANDS_S
 
 
 ## The state of play for this frame.
@@ -222,7 +252,12 @@ func show_activity(m: Dictionary, t: Dictionary, l: Dictionary, dt: float) -> vo
 	match_hud.device = device
 	match_hud.touch = touch
 	match_hud.show_state(m, t, l, dt)
-	self_modulate.a = minf(1.0, self_modulate.a + dt * 6.0) if bars_visible() else 0.0      # they fade in; the calls are the child's
+	var real := dt / maxf(Engine.time_scale, 0.01)
+	_gauge_a = move_toward(_gauge_a, 1.0, real / GAUGES_IN_S) if gauges_up() else move_toward(_gauge_a, 0.0, real / GAUGES_OUT_S)
+	_rest_a = move_toward(_rest_a, 1.0, real / GAUGES_IN_S) if bars_visible() else move_toward(_rest_a, 0.0, real / GAUGES_OUT_S)
+	if _still():
+		_gauge_a = 1.0 if gauges_up() else 0.0
+		_rest_a = 1.0 if bars_visible() else 0.0
 	_point()
 	_lay_ok = false
 
@@ -327,14 +362,16 @@ func _process(dt: float) -> void:
 	if p:
 		var busy := p.action != null or p.stun > 0.0 or p.health < _last_health - 0.01 or p.focus < 99.0 or p.heat_reserve > 0.0 or p.health < Sim.HEALTH_MAX - 0.5
 		_last_health = p.health
-		_calm = 0.0 if busy or gauge() != "" else _calm + dt
+		_calm = 0.0 if busy or match_info.active or trial_info.active or lesson_info.active or not bars_visible() else _calm + dt
 		_low_a = move_toward(_low_a, 1.0 if p.health > 0.0 and p.health <= LOW_HEALTH else 0.0, dt * 3.0)
 		_nofocus_a = move_toward(_nofocus_a, 1.0 if p.focus < LOW_FOCUS else 0.0, dt * 5.0)
 		_follow(p, dt)
+		_note_balance(p, dt)
 		var t := world.get_actor(p.lock_target)
 		if t:
 			_follow(t, dt)
-	_alpha = lerpf(_alpha, 0.62 if _calm > 2.5 else 1.0, 1.0 - exp(-6.0 * dt))
+			_note_balance(t, dt)
+	_quiet = lerpf(_quiet, 1.0 if _calm > CALM_S else 0.0, 1.0 - exp(-6.0 * dt))
 	if touch != null:
 		# A tall card on a small phone may reach down to where the idle stick is sketched: the sketch steps down.
 		_layout()
@@ -400,20 +437,29 @@ func _draw() -> void:
 	var p := world.get_actor(player_id)
 	if p == null:
 		return
-	if not bars_visible():
+	if _gauge_a <= 0.0 and _rest_a <= 0.0 and not bars_visible():
 		return
 	_layout()
 	var u := _u
-	if lesson_info.get("bare", false):       # the prologue: words and one button, no gauges to read
+	var on := bars_visible()
+	if on and lesson_info.get("bare", false):       # the prologue: words and one button, no gauges to read
 		_lesson(u)
 		return
-	_edges(p)      # first, so it lies under the cluster; the touch controls are a layer above
-	var below := _vitals(p, _vitals_r)
-	_rival(world.get_actor(p.lock_target))
-	if match_info.active:
-		_match_strip(_strip_r)
-	elif trial_info.active:
-		_trial_strip(_strip_r)
+	if on:
+		_edges(p)      # first, so it lies under the cluster; the touch controls are a layer above
+	UiArt.sky(self, sky_rect(), SKY.a * maxf(_gauge_a, _rest_a) * lerpf(1.0, CALM_SHADE, _quiet))
+	draw_set_transform(Vector2((1.0 if mirrored() else -1.0) * (1.0 - ease(_gauge_a, 0.35)) * GAUGES_SLIDE_MM * u, 0.0))
+	var below := _vitals(p, _vitals_r, _gauge_a)
+	draw_set_transform(Vector2.ZERO)
+	if _rest_a > 0.0:
+		_top_shade(p, _rest_a)
+		_rival(world.get_actor(p.lock_target), _rest_a)
+		if match_info.active:
+			_match_strip(_strip_r, _rest_a)
+		elif trial_info.active:
+			_trial_strip(_strip_r, _rest_a)
+	if not on:
+		return
 	if _lesson_r.has_area():
 		_lesson(u)
 	elif banner_visible():
@@ -443,9 +489,15 @@ func _lesson(u: float) -> void:
 
 # --- places ----------------------------------------------------------------------------------------
 
+## The touch layout is in the player's hands, also while the controls are away for a moment: nothing the HUD says may move
+## when they come.
+func _touch_there() -> bool:
+	return touch != null and (touch.visible or touch.in_use)
+
+
 ## The HUD mirrors with a left-handed touch layout: its corner is always the stick side.
 func mirrored() -> bool:
-	return touch != null and touch.visible and touch.get_layout().left_handed
+	return _touch_there() and touch.get_layout().left_handed
 
 
 ## Works out this frame's places once. The steps build on each other, so the order matters.
@@ -522,11 +574,11 @@ func column_width() -> float:
 func _measure_column() -> float:
 	var edge := _sr.position.x + 2.4 * _u
 	var limit := _sr.get_center().x - 2.0 * _u
-	if touch != null and touch.visible:
+	if _touch_there():
 		var x := touch.get_layout().inner_edge()
 		limit = (_sr.position.x + _sr.end.x - x if mirrored() else x) - 1.6 * _u
 	_lane = Vector2(edge, limit)
-	if touch == null or not touch.visible:
+	if not _touch_there():
 		_lane = Vector2.ZERO
 	elif mirrored():
 		_lane = Vector2(_sr.position.x + _sr.end.x - limit, _sr.position.x + _sr.end.x - edge)
@@ -552,7 +604,7 @@ func is_clear(r: Rect2, taken: Array[Rect2] = cards()) -> bool:
 	for c in taken:
 		if c.intersects(r):
 			return false
-	if touch != null and touch.visible:
+	if _touch_there():
 		var l := touch.get_layout()
 		for i in TouchLayout.Id.CANCEL:
 			var c := l.centers[i]
@@ -590,7 +642,7 @@ func _place_rival() -> Rect2:
 	var h := 7.4 * u
 	var half := 21.0 * u
 	half = minf(half, (vr.position.x - cx if mirrored() else cx - vr.end.x) - 2.8 * u)
-	if touch != null and touch.visible:
+	if _touch_there():
 		var l := touch.get_layout()
 		for i in TouchLayout.Id.CANCEL:
 			if l.centers[i].y - l.radii[i] < top + h:
@@ -599,7 +651,7 @@ func _place_rival() -> Rect2:
 		# No room at the centre (test panel docked, narrow window): use the gap beside the vitals instead.
 		var lo := _sr.position.x if mirrored() else vr.end.x + 2.8 * u
 		var hi := vr.position.x - 2.8 * u if mirrored() else _sr.end.x
-		if touch != null and touch.visible:
+		if _touch_there():
 			var l := touch.get_layout()
 			for i in TouchLayout.Id.CANCEL:
 				if l.centers[i].y - l.radii[i] < top + h:
@@ -629,37 +681,66 @@ func _card(r: Rect2, a: float) -> void:
 		maxf(1.0, 0.16 * _u), 2.0 * _u, 0, 0).draw(get_canvas_item(), r)
 
 
-## Solid backing for a line of text; it starts to fade only past the last glyph (`r` is the text's extent).
+## Backing for a line of text; it starts to fade only past the last glyph (`r` is the text's extent).
 func _strip(r: Rect2, a: float) -> void:
-	var col := Color(STRIP, STRIP.a * a)
-	var tail := 5.0 * _u
-	UiArt.fill(self, r, col)
-	if mirrored():
-		draw_texture_rect_region(UiArt.ATLAS, Rect2(r.position.x - tail, r.position.y, -tail, r.size.y), UiArt.FADE_R, col)   # negative: mirrored
-	else:
-		UiArt.part(self, UiArt.FADE_R, Rect2(r.end.x, r.position.y, tail, r.size.y), col)
+	UiArt.shade(self, r.grow_individual(0.6 * _u, 0, 0.6 * _u, 0), STRIP.a * a, STRIP_SOFT_MM * _u)
 
 
+## A gauge: a channel cut into the shade, shadowed under its upper lip, and in it the fill, lit along its upper third.
 func _bar(r: Rect2, frac: float, trail: float, col: Color, a: float) -> void:
 	var b := maxf(1.0, 0.24 * _u)
-	UiArt.bar(self, r.grow(b), Color(TRACK_RIM, TRACK_RIM.a * a))
-	UiArt.bar(self, r, Color(TRACK, TRACK.a * a))
+	var rim := r.grow(b)
+	UiArt.bar(self, Rect2(rim.position + Vector2(0, b * 0.55), rim.size), Color(TRACK_LIP, TRACK_LIP.a * a))
+	UiArt.bar(self, rim, Color(TRACK_RIM, TRACK_RIM.a * a))
+	UiArt.bar(self, r, Color(TRACK, TRACK.a * a), UiArt.BAR_TRACK)
 	if trail > frac + 0.002:
-		UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(0.93, 0.42, 0.28, 0.85 * a))
-	UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), Color(col, a))
+		UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(trail, 0.0, 1.0), r.size.y)), Color(0.93, 0.42, 0.28, 0.85 * a), UiArt.BAR_FILL)
+	UiArt.bar(self, Rect2(r.position, Vector2(r.size.x * clampf(frac, 0.0, 1.0), r.size.y)), Color(col.r * 1.12, col.g * 1.12, col.b * 1.12, a), UiArt.BAR_FILL)
+
+
+## Where the picture is darker behind the gauges.
+func sky_rect() -> Rect2:
+	return Rect2(0.0, 0.0, get_viewport_rect().size.x, _vitals_r.end.y + SKY_BELOW_MM * _u)
+
+
+## How dark the sky() is at height `y`.
+func sky_a(y: float) -> float:
+	return SKY.a * (1.0 - smoothstep(0.0, sky_rect().end.y, y))
+
+
+## One halo for all that stands top middle: name, bars, rounds or the trial's time.
+func _top_shade(p: ActorState, a: float) -> void:
+	var r := _strip_r
+	if world.get_actor(p.lock_target) != null:
+		r = _rival_r.merge(_strip_r) if _strip_r.has_area() else _rival_r
+	if r.has_area():
+		UiArt.halo(self, r.grow_individual(11.0 * _u, 8.0 * _u, 11.0 * _u, 8.0 * _u), HALO.a * a)
+
+
+## The balance bar is there only while it says something: not full, just full again, or named by the lesson.
+func _note_balance(a: ActorState, dt: float) -> void:
+	var t: float = _balance_t.get(a.id, 0.0)
+	t = BALANCE_S if a.balance < Sim.BALANCE_MAX - 0.5 or gauge() == "balance" else maxf(0.0, t - dt)
+	_balance_t[a.id] = t
+	var now: float = _balance_a.get(a.id, 0.0)
+	_balance_a[a.id] = (1.0 if t > 0.0 else 0.0) if _still() else move_toward(now, 1.0 if t > 0.0 else 0.0, dt * (8.0 if t > 0.0 else 3.0))
+
+
+func _still() -> bool:
+	return GameSettings.current().reduced_motion
 
 
 ## Medallion (element, carried heat / water around it) with the three gauges. Returns the y below the cluster.
-func _vitals(p: ActorState, vr: Rect2) -> float:
+func _vitals(p: ActorState, vr: Rect2, come: float) -> float:
 	var u := _u
 	var o := vr.position
-	var a := _alpha
+	var a := lerpf(1.0, CALM_GAUGES, _quiet) * come
 	var col := UiStyle.element_color(p.element)
 	var r := 4.7 * u
 	var c := o + Vector2(r, r)
-	_vitals_plate(vitals_plate(vr, u), a)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a))
-	UiStyle.draw_glyph(self, p.element, c, r * 0.52, Color(col, a))
+	UiArt.matter(self, p.element, c, r * 0.925, 0.86, a)
+	UiStyle.draw_glyph(self, p.element, c, r * 0.46, Color(UiStyle.INK, a), 0.5)
 	# What the fighter carries fills the medallion's rim: heat drawn from lava, or the waterskin.
 	var frac := 0.0
 	if p.heat_reserve > 1.0:
@@ -680,13 +761,14 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 		_gauge_glow(Rect2(bx, hy + 3.5 * u, w * 0.80, 0.95 * u), Vector2(x, hy + 3.5 * u + 0.475 * u), UiStyle.FOCUS)
 	var hcol := UiStyle.HEALTH.lerp(UiStyle.DANGER, _low_a)
 	var beat := _low_a * _pulse(7.0)
-	_icon(UiStyle.Glyph.HEALTH, Vector2(x, hy + BAR_MM * u * 0.5), (1.12 + 0.18 * beat) * u, Color(hcol, maxf(a, _low_a)))
-	_bar(Rect2(bx, hy, w, BAR_MM * u), p.health / Sim.HEALTH_MAX, float(_trail.get(p.id, p.health)) / Sim.HEALTH_MAX, hcol, maxf(a, _low_a))
+	var ha := maxf(a, _low_a * come)
+	_icon(UiStyle.Glyph.HEALTH, Vector2(x, hy + BAR_MM * u * 0.5), (1.12 + 0.18 * beat) * u, Color(hcol, ha))
+	_bar(Rect2(bx, hy, w, BAR_MM * u), p.health / Sim.HEALTH_MAX, float(_trail.get(p.id, p.health)) / Sim.HEALTH_MAX, hcol, ha)
 	# Focus: quarter marks make "enough for one more" readable at a glance.
 	var fy := hy + 3.5 * u
 	var fh := 0.95 * u
 	var fw := w * 0.80
-	var fa := maxf(maxf(a, _nofocus_a), _turn_t)
+	var fa := maxf(maxf(a, _nofocus_a * come), _turn_t * come)
 	var fcol := UiStyle.FOCUS.lerp(Color(1.0, 0.55, 0.30), _nofocus_a * _pulse(9.0)).lerp(Color(1.0, 0.96, 0.80), _turn_t)
 	if _turn_t > 0.0:
 		UiArt.fill(self, Rect2(bx - 0.3 * u, fy - 0.3 * u, fw + 0.6 * u, fh + 0.6 * u), Color(1.0, 0.90, 0.62, 0.55 * _turn_t))
@@ -699,16 +781,18 @@ func _vitals(p: ActorState, vr: Rect2) -> float:
 	var bfrac := p.balance / Sim.BALANCE_MAX
 	var shaky := bfrac < 0.35
 	var bcol := UiStyle.WARN if shaky else UiStyle.BALANCE
-	_icon(UiStyle.Glyph.BALANCE, Vector2(x, by + bh * 0.5), 1.05 * u, Color(bcol, a))
-	_bar(Rect2(bx, by, fw, bh), bfrac, 0.0, bcol, a)
+	var ba: float = a * _balance_a.get(p.id, 0.0)
+	if ba > 0.0:
+		_icon(UiStyle.Glyph.BALANCE, Vector2(x, by + bh * 0.5), 1.05 * u, Color(bcol, ba))
+		_bar(Rect2(bx, by, fw, bh), bfrac, 0.0, bcol, ba)
 
 	var line := warning(p)
-	if line == "":
+	if line == "" or not bars_visible():
 		return column_top()
 	var fs := _fs(TEXT_MM)
 	var wr := warning_rect(p)
 	_strip(wr, 1.0)
-	draw_string(UiStyle.display_font(true, 1), Vector2(wr.position.x + 1.2 * u, wr.position.y + fs * 0.98), line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+	UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(wr.position.x + 1.2 * u, wr.position.y + fs * 0.98), line, fs,
 		UiStyle.DANGER if p.health <= LOW_HEALTH else UiStyle.WARN)
 	return wr.end.y + 0.3 * u
 
@@ -735,7 +819,7 @@ func _icon(id: int, c: Vector2, r: float, col: Color) -> void:
 	UiStyle.draw_glyph(self, id, c, r, col, 0.55)
 
 
-func _rival(t: ActorState) -> void:
+func _rival(t: ActorState, a: float) -> void:
 	if t == null:
 		return
 	var u := _u
@@ -747,17 +831,18 @@ func _rival(t: ActorState) -> void:
 	var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var gw := 0.0 if t.is_dummy else 3.4 * u
 	var x := cx - (tw + gw) * 0.5
-	UiArt.plate(self, rr.grow_individual(rr.size.x * 0.12, 0.4 * u, rr.size.x * 0.12, 0.2 * u), PLATE_A)
 	if not t.is_dummy:
-		_icon(t.element, Vector2(x + 1.2 * u, rr.position.y + fs * 0.44), 1.3 * u, UiStyle.element_color(t.element))
-	UiStyle.text(self, font, Vector2(x + gw, rr.position.y + fs * 0.80), nm, fs, UiStyle.INK)
+		_icon(t.element, Vector2(x + 1.2 * u, rr.position.y + fs * 0.44), 1.3 * u, Color(UiStyle.element_color(t.element), a))
+	UiStyle.text(self, font, Vector2(x + gw, rr.position.y + fs * 0.80), nm, fs, Color(UiStyle.INK, a))
 	var hy := rr.position.y + 3.4 * u
-	_bar(Rect2(rr.position.x, hy, rr.size.x, 1.35 * u), t.health / Sim.HEALTH_MAX, float(_trail.get(t.id, t.health)) / Sim.HEALTH_MAX, UiStyle.RIVAL_HEALTH, 1.0)
+	_bar(Rect2(rr.position.x, hy, rr.size.x, 1.35 * u), t.health / Sim.HEALTH_MAX, float(_trail.get(t.id, t.health)) / Sim.HEALTH_MAX, UiStyle.RIVAL_HEALTH, a)
 	var bf := t.balance / Sim.BALANCE_MAX
 	var bw := rr.size.x * 0.74
 	if gauge() == "balance":
 		_gauge_glow(Rect2(cx - bw * 0.5, hy + 2.3 * u, bw, 0.62 * u), Vector2.INF, UiStyle.BALANCE)
-	_bar(Rect2(cx - bw * 0.5, hy + 2.3 * u, bw, 0.62 * u), bf, 0.0, UiStyle.WARN if bf < 0.35 else UiStyle.BALANCE, 0.95)
+	var ba: float = 0.95 * a * _balance_a.get(t.id, 0.0)
+	if ba > 0.0:
+		_bar(Rect2(cx - bw * 0.5, hy + 2.3 * u, bw, 0.62 * u), bf, 0.0, UiStyle.WARN if bf < 0.35 else UiStyle.BALANCE, ba)
 
 
 ## The gauge the lesson step is about ("focus", "balance"), or "".
@@ -788,36 +873,52 @@ static func pips(ci: CanvasItem, at: Vector2, n: int, have: int, r: float, step:
 
 
 ## Rounds taken left and right of the clock: yours on the left, theirs on the right. The clock warns in its last ten seconds.
-func _match_strip(r: Rect2) -> void:
+func _match_strip(r: Rect2, a: float) -> void:
 	var u := _u
 	var c := r.get_center()
 	var left: float = match_info.time_left
 	var late := left <= 10.0
-	UiArt.plate(self, r.grow_individual(r.size.x * 0.16, 0, r.size.x * 0.16, 0), PLATE_A)
 	var n := int(match_info.rounds_to_win)
-	pips(self, c + Vector2(-5.8 * u, 0), n, match_info.wins_player, 1.25 * u, -3.0 * u, UiStyle.BRONZE_HI)
-	pips(self, c + Vector2(5.8 * u, 0), n, match_info.wins_rival, 1.25 * u, 3.0 * u, UiStyle.RIVAL_HEALTH)
+	pips(self, c + Vector2(-5.8 * u, 0), n, match_info.wins_player, 1.25 * u, -3.0 * u, UiStyle.BRONZE_HI, a)
+	pips(self, c + Vector2(5.8 * u, 0), n, match_info.wins_rival, 1.25 * u, 3.0 * u, UiStyle.RIVAL_HEALTH, a)
 	var fs := _fs(3.3)
 	# Pulses by being drawn larger: another type size would mean another set of glyphs, made in the middle of the fight.
 	draw_set_transform(c, 0.0, Vector2.ONE * (1.0 + 0.106 * _pulse(6.3) if late else 1.0))
-	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(-6.0 * u, fs * 0.35), "%d" % ceili(left), fs, UiStyle.WARN if late else UiStyle.INK, HORIZONTAL_ALIGNMENT_CENTER, 12.0 * u)
+	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(-6.0 * u, fs * 0.35), "%d" % ceili(left), fs, Color(UiStyle.WARN if late else UiStyle.INK, a), HORIZONTAL_ALIGNMENT_CENTER, 12.0 * u)
 	draw_set_transform(Vector2.ZERO)
 
 
 ## The trial's clock, the medal it is still good for and how much of that is left.
-func _trial_strip(r: Rect2) -> void:
+func _trial_strip(r: Rect2, a: float) -> void:
 	var u := _u
 	var q := trial_standing(trial_info)
 	var col: Color = MatchArt.MEDAL_COLORS[q.medal]
-	UiArt.plate(self, r.grow_individual(r.size.x * 0.16, 0.2 * u, r.size.x * 0.16, 0.2 * u), PLATE_A)
 	var y := r.position.y + 2.0 * u
-	MatchArt.medal(self, q.medal, Vector2(r.position.x + 2.0 * u, y), 1.9 * u)
+	MatchArt.medal(self, q.medal, Vector2(r.position.x + 2.0 * u, y), 1.9 * u, a)
 	var fs := _fs(3.3)
-	UiStyle.text(self, UiStyle.display_font(true, 0), Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, UiStyle.INK)
+	var clock := UiStyle.display_font(true, 0)
+	UiStyle.text(self, clock, Vector2(r.position.x + 4.8 * u, y + fs * 0.35), "%.1f" % trial_info.time, fs, Color(UiStyle.INK, a))
 	var cs := _fs(TEXT_MM)
+	var right := _clear_of_cancel(r.end.x - 0.4 * u, r)
 	var limit := "%s %d" % [String(q.medal).to_upper(), int(q.limit)] if q.limit > 0.0 else "BRONZE"
-	UiStyle.text(self, UiStyle.display_font(true, 1), Vector2(r.position.x + 10.0 * u, y + cs * 0.35), limit, cs, col.lightened(0.15), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 10.4 * u)
-	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, r.size.x - 0.8 * u, 0.7 * u), q.left, 0.0, col, 1.0)
+	# Where the smallest phone leaves no room for both, the clock stays and the words come back with the finger's lift.
+	var f := UiStyle.display_font(true, 1)
+	var free := right - f.get_string_size(limit, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x - (r.position.x + 5.6 * u + clock.get_string_size("%.1f" % trial_info.time, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var la := a * clampf(1.0 + free / (0.8 * u), 0.0, 1.0)
+	if la > 0.0:
+		UiStyle.text(self, f, Vector2(r.position.x, y + cs * 0.35), limit, cs, Color(col.lightened(0.15), la), HORIZONTAL_ALIGNMENT_RIGHT, right - r.position.x)
+	_bar(Rect2(r.position.x + 0.4 * u, r.position.y + 4.3 * u, r.size.x - 0.8 * u, 0.7 * u), q.left, 0.0, col, a)
+
+
+## While the technique's CANCEL zone is up and reaches into the strip `r`, the words at its right end move out of its way.
+func _clear_of_cancel(x: float, r: Rect2) -> float:
+	if not _touch_there():
+		return x
+	for q: Array in touch.live_shapes():
+		var c: Vector2 = q[0]
+		if c.is_equal_approx(touch.get_layout().centers[TouchLayout.Id.CANCEL]) and absf(c.y - r.get_center().y) < q[1] + r.size.y * 0.5 and c.x > r.get_center().x:
+			x = lerpf(x, minf(x, c.x - q[1] - 0.8 * _u), smoothstep(0.0, 0.6, touch.cancel_alpha()))
+	return x
 
 
 ## {medal: what the trial's time is still good for, limit: seconds it takes (0: none), left: share of that stretch not used up}.
@@ -908,8 +1009,8 @@ func _reminder(y: float) -> void:
 	var x := r.position.x + 1.2 * u
 	_icon(UiStyle.Glyph.CHECK if q.done else UiStyle.Glyph.FLAG, Vector2(x + 1.0 * u, cy), 1.2 * u, Color(UiStyle.VERDIGRIS.lightened(0.25) if q.done else UiStyle.BRONZE_HI, a))
 	var pw := _pips_w(q.of)
-	draw_string(body, Vector2(x + 3.2 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), q.line, HORIZONTAL_ALIGNMENT_LEFT,
-		r.size.x - pw - 5.0 * u, fs, Color(UiStyle.INK.lerp(pop, _challenge_pop), a))
+	UiStyle.text(self, body, Vector2(x + 3.2 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), q.line, fs,
+		Color(UiStyle.INK.lerp(pop, _challenge_pop), a), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - pw - 5.0 * u)
 	for i in int(q.of):
 		var on: bool = i < int(q.n)
 		var s := 1.15 * u * (1.0 + (0.7 * _challenge_pop if on and i == int(q.n) - 1 else 0.0))
@@ -933,7 +1034,7 @@ func _feedback(p: ActorState) -> void:
 	var fs := _fs(UiStyle.T_HEAD)
 	var fw := UiStyle.display_font(true, 3).get_string_size(_feed, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 1.5
 	draw_set_transform(pos, 0.0, Vector2.ONE * (1.0 + 0.18 * pop))
-	UiArt.plate(self, Rect2(-fw * 0.5, -fs * 0.94, fw, fs * 1.22), PLATE_A * 0.8 * k)
+	UiArt.plate(self, Rect2(-fw * 0.5, -fs * 0.94, fw, fs * 1.22), FEED_A * k)
 	UiStyle.text(self, UiStyle.display_font(true, 3), Vector2(-40.0 * u, 0), _feed, fs, Color(_feed_col, k), HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u)
 	draw_set_transform(Vector2.ZERO)
 
@@ -1006,21 +1107,6 @@ static func vignette() -> ImageTexture:
 				img.set_pixel(i, j, Color(1, 1, 1, a))
 		_vignette = ImageTexture.create_from_image(img)
 	return _vignette
-
-
-## The plate behind the player's medallion and gauges: solid over `r`, shaped like the other strips of the HUD.
-static func vitals_plate(vr: Rect2, u: float) -> Rect2:
-	return Rect2(vr.position - Vector2(0.4, 0.5) * u, vr.size + Vector2(0.4, 1.0) * u)
-
-
-## Soft ends like the rival's strip: a long fade away from the screen's edge, a short one towards it.
-func _vitals_plate(r: Rect2, a: float) -> void:
-	var col := Color(VITALS_PLATE, VITALS_PLATE.a * a)
-	var long := 7.0 * _u
-	var short := 2.0 * _u
-	UiArt.fill(self, r, col)
-	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.end.x, r.position.y, long, r.size.y), UiArt.FADE_R, col)
-	draw_texture_rect_region(UiArt.ATLAS, Rect2(r.position.x - short, r.position.y, -short, r.size.y), UiArt.FADE_R, col)   # negative: mirrored
 
 
 ## Direction on screen (unit, y down) from the fighter to something `d` metres away in the world, for a camera that looks
@@ -1100,7 +1186,7 @@ func _threat_arrows() -> void:
 		var half := arrow_half(d.length())
 		var at := arrow_spot(v, half)
 		var s := half * 2.0 * (1.0 + 0.10 * _pulse(14.0))
-		var box := Rect2(-s * 0.5, -s * 0.5, s, s)
+		var box := Rect2(-s * 0.5 * UiArt.ARROW_WIDE, -s * 0.5, s * UiArt.ARROW_WIDE, s)
 		draw_set_transform(at, v.angle() + PI * 0.5, Vector2.ONE)
 		UiArt.part(self, UiArt.ARROW_EDGE, box, Color(0.04, 0.045, 0.05, 0.75))
 		UiArt.part(self, UiArt.ARROW, box, UiStyle.HEAT if b.is_hot() else UiStyle.INK)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draws the interface atlas game/ui/art/ui_atlas.png (2048x1024): element / action glyphs as white masks, the stone-and-bronze
-control discs, soft plates and gauges. Everything is original geometry defined below. Region constants: game/ui/ui_art.gd.
+control discs, soft shades and gauges, and the four stones of matter that build_ui_matter.py renders (tools/ui/matter/).
+Everything is original geometry defined below. Region constants: game/ui/ui_art.gd.
 
     python3 tools/ui/build_ui_art.py        (any Python with numpy and pillow)
 """
@@ -281,6 +282,7 @@ def rgba(r, g, b, a):
     return Image.fromarray((np.clip(np.dstack([r, g, b, a]), 0, 1) * 255 + 0.5).astype("uint8"), "RGBA")
 
 
+R_MATTER = 0.955                # radius of a stone of matter as a fraction of its half cell; UiArt.MATTER_R
 R_DISC = 0.86                   # disc radius as a fraction of the half cell (the rest is shadow); UiArt.DISC_R
 
 
@@ -329,19 +331,56 @@ def ring_mask(n, rad, w, soft=0.0, glow=0.0):
     return Image.fromarray((np.clip(m, 0, 1) * 255).astype("uint8"))
 
 
+def shaded_bar(lum):
+    """The slanted strip, grey by `lum` (one value per row, top to bottom), 96x24."""
+    m = Image.new("L", (96 * 8, 24 * 8), 0)
+    ImageDraw.Draw(m).polygon([(11 * 8, 0), (96 * 8, 0), (85 * 8, 24 * 8), (0, 24 * 8)], fill=255)
+    a = np.asarray(m.resize((96, 24), Image.LANCZOS), float) / 255
+    g = np.repeat(np.asarray(lum, float)[:, None], 96, 1)
+    return rgba(g, g, g, a)
+
+
+def matter(name):
+    """A stone of build_ui_matter.py: cut round inside its rough outline, darker towards the edge so that it sits in the
+    dial (mist only a little: it is the pale one), and in the middle, where the sign stands."""
+    im = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "matter", name + ".png")).convert("RGBA")
+    m = 9                                                                    # px of the outline left away
+    c = np.asarray(im.crop((m, m, 256 - m, 256 - m)).resize((256, 256), Image.LANCZOS), float) / 255
+    _, _, r, _ = polar(256)
+    cut = step(R_MATTER + 0.008, R_MATTER - 0.012, r)
+    dim = (1 - (0.26 if name == "air" else 0.38) * step(0.70, R_MATTER, r)) * (1 - 0.26 * step(0.62, 0.20, r))
+    c[..., :3] = c[..., :3] * dim[..., None]
+    return rgba(c[..., 0], c[..., 1], c[..., 2], cut)
+
+
 def main():
     at = Image.new("RGBA", (W, H), (255, 255, 255, 0))
     for i, name in enumerate(GLYPHS):
         g = G()
         draw(name, g)
         at.paste(white(g.im.resize((CELL, CELL), Image.LANCZOS)), (i % COLS * CELL, i // COLS * CELL))
+    # Threat arrow, pointing up: a barbed head on a tapering tail, 1.6 times as long as wide, so no turn of it can be
+    # taken for another. ARROW_EDGE is the same outline, thicker, drawn dark underneath. Both are the middle 128 of a
+    # 160 cell. UiArt.ARROW_WIDTH: half width by half height.
+    head = [(0, -0.94), (0.50, 0.26), (0.19, 0.04), (0.06, 0.84), (-0.06, 0.84), (-0.19, 0.04), (-0.50, 0.26)]
+    for j, edge in enumerate((0.0, 0.14)):
+        m = G()
+        m.poly(head)
+        if edge:
+            m.line(head + head[:2], edge)
+        at.paste(white(m.im.resize((CELL, CELL), Image.LANCZOS)).crop((16, 0, 144, 160)), (1920, j * CELL))   # ARROW, ARROW_EDGE
+    # SOFT: a dark patch without an edge, 112x112, for whatever stands on the bare picture (UiArt.shade: a nine-patch
+    # whose middle 16 are full). The corners are as round as the falloff.
+    t = np.clip((np.abs(np.arange(112) - 55.5) - 8) / 48, 0, 1)
+    t = np.clip(np.hypot(t[:, None], t[None, :]), 0, 1)
+    at.paste(white(Image.fromarray(((1 - t * t * (3 - 2 * t)) * 255 + 0.5).astype("uint8"))), (1928, 328))
     y0 = 512
     at.paste(disc(512), (0, y0))                                                        # DISC
     at.paste(white(ring_mask(512, R_DISC - 0.026, 0.032)), (512, y0))                   # RING (tint over the rim)
     at.paste(disc(256, rim=False, dish=True), (1024, y0))                               # DISH (plain dark disc)
     _, _, r, _ = polar(256)
     at.paste(white(Image.fromarray((np.clip(1 - r, 0, 1) ** 2 * 255).astype("uint8"))), (1280, y0))          # GLOW
-    at.paste(white(ring_mask(256, 0.80, 0.012, glow=0.11)), (1024, y0 + 256))            # HALO (soft highlight ring)
+    at.paste(white(ring_mask(256, 0.80, 0.012, glow=0.11)), (1536, y0))                  # HALO (soft highlight ring)
     n = 256                                                                              # KNOB (stick cap)
     x, y, r, a = polar(n)
     face = step(0.86 + 0.01, 0.86 - 0.01, r)
@@ -349,30 +388,24 @@ def main():
     sh = (1 - step(0.80, 0.99, np.hypot(x, y - 0.05))) * 0.5
     al = face * 0.92 + sh * (1 - face * 0.92)
     k = np.where(al > 0, face * 0.92 / np.maximum(al, 1e-4), 0)
-    at.paste(rgba(lum * 0.98 * k, lum * 0.93 * k, lum * 0.82 * k, al), (1280, y0 + 256))
-    # Threat arrow, pointing up: a barbed head on a tapering tail, 1.6 times as long as wide, so no turn of it can be
-    # taken for another. ARROW_EDGE is the same outline, thicker, drawn dark underneath. UiArt.ARROW_WIDTH: its half width.
-    head = [(0, -0.94), (0.50, 0.26), (0.19, 0.04), (0.06, 0.84), (-0.06, 0.84), (-0.19, 0.04), (-0.50, 0.26)]
-    for j, edge in enumerate((0.0, 0.14)):
-        m = G()
-        m.poly(head)
-        if edge:
-            m.line(head + head[:2], edge)
-        at.paste(white(m.im.resize((CELL, CELL), Image.LANCZOS)), (1536 + j * CELL, y0))   # ARROW, ARROW_EDGE
-    # PLATE: 512x64, black centre fading out at both ends (text backing). HAIR: the same fade as a hairline.
-    xs = np.abs(np.linspace(-1, 1, 512))
+    at.paste(rgba(lum * 0.98 * k, lum * 0.93 * k, lum * 0.82 * k, al), (1792, y0))
+    for i, name in enumerate(GLYPHS[:4]):                                                # MATTER: what each element is
+        at.paste(matter(name), (1024 + i * 256, y0 + 256))
+    # The strip under the glyphs, 32 high; everything in it is drawn taller than its region, for the mipmaps.
+    # PLATE: 384x32, black centre fading out at both ends (backing of a call that has its own lines).
+    xs = np.abs(np.linspace(-1, 1, 384))
     fade = 1 - step(0.45, 1.0, xs)
-    at.paste(white(Image.fromarray((np.tile(fade, (64, 1)) * 255).astype("uint8"))), (1536, y0 + 176))
-    # FADE_R: 232x48, opaque at the left, gone at the right (left-aligned backing, edge warnings). Drawn with a solid
-    # lead-in and taller than its region, 24 px away from KNOB: mipmaps must not bleed one into the other.
+    at.paste(white(Image.fromarray((np.tile(fade, (32, 1)) * 255).astype("uint8"))), (0, 480))
+    # FADE_R: 232x32 after a solid lead-in, opaque at the left, gone at the right.
     f2 = np.concatenate([np.ones(24), 1 - step(0.0, 1.0, np.linspace(0, 1, 232))])
-    at.paste(white(Image.fromarray((np.tile(f2, (64, 1)) * 255).astype("uint8"))), (1560, y0 + 256))
-    # BAR: 96x24 with slanted ends (3-slice, 24 px caps). WHITE: solid texels.
-    m = Image.new("L", (96 * 8, 24 * 8), 0)
-    ImageDraw.Draw(m).polygon([(11 * 8, 0), (96 * 8, 0), (85 * 8, 24 * 8), (0, 24 * 8)], fill=255)
-    at.paste(white(m.resize((96, 24), Image.LANCZOS)), (1824, y0 + 256))
-    at.paste((255, 255, 255, 255), (1824, y0 + 300, 1824 + 32, y0 + 332))
-    # Keep the colour under transparent texels so mipmaps and filtering never pick up a dark fringe.
+    at.paste(white(Image.fromarray((np.tile(f2, (32, 1)) * 255).astype("uint8"))), (400, 480))
+    # BAR: 96x24 with slanted ends (3-slice, 24 px caps), white; BAR_FILL: its upper third lit, its lower edge dark;
+    # BAR_TRACK: a cut channel, in shadow under its upper lip.
+    at.paste(shaded_bar(np.ones(24)), (672, 484))
+    v = (np.arange(24) + 0.5) / 24
+    at.paste(shaded_bar(0.80 + 0.20 * step(0.40, 0.26, v) - 0.10 * step(0.10, 0.0, v) - 0.34 * step(0.72, 1.0, v)), (784, 484))
+    at.paste(shaded_bar(0.22 + 0.78 * step(0.05, 0.75, v)), (896, 484))
+    at.paste((255, 255, 255, 255), (1008, 480, 1040, 512))                               # WHITE: solid texels
     arr = np.asarray(at).copy()
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     Image.fromarray(arr, "RGBA").save(OUT, optimize=True)
