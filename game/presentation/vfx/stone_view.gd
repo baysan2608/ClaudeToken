@@ -38,6 +38,8 @@ var _pool: VfxPool = null
 
 ## The light of fires near by, as BodyViews keeps it (see light()).
 var glow := NearGlow.new()
+var _shade := VfxFields.Shade.new()
+var _shade_turn: int = 0
 
 var _mesh_inst: MeshInstance3D
 var _mat: ShaderMaterial
@@ -107,6 +109,7 @@ func setup(seed_value: int, radius: float) -> void:
 	_find = 0.0
 	_find_to = 0.0
 	_draw = DRAW_SCALE
+	_shade = VfxFields.Shade.new()
 	_mat.set_shader_parameter("u_find", 0.0)
 	_mesh_inst.scale = _shape * _radius * _draw
 	# heavy stones lie on the pose with the lowest centre (first in the list), small ones on any of the stable faces
@@ -162,6 +165,9 @@ func _set_find(k: float) -> void:
 ## (0.5 raised by the rival, swelling to 1 before the throw, 1 in flight): the rim light widens and the body darkens with it.
 func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, threat: float = 0.0, floor_y: float = INF) -> void:
 	_time += dt
+	_shade_turn += 1
+	if _pool != null and (_shade.asked == 0 or not _asleep and (_shade_turn + _seed) % VfxFields.SHADE_EVERY == 0):
+		_pool.fields.place_light(_mat, Vector3(pos.x, floor_y if floor_y != INF else 0.0, pos.z), _shade)
 	_floor = floor_y if floor_y != INF else -1000.0
 	if _asleep:
 		if _find == _find_to and on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \

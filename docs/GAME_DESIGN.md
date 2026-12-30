@@ -201,6 +201,13 @@ A scenario picks one with `"arena"`, and a look with `"theme"` (passed to `Arena
   picture height at 8 m and 14 % at 12 m. The point between the fighters is centred, with a dead zone. It turns round pillars, weighs
   how much of the picture they would cover, and never enters a solid. Looking around always wins: the lock waits, staged
   shots end. Long frames are integrated in slices, so it moves at the same speed at any frame rate.
+- With the back to an outer wall the wall gives way, not the lens: the boom keeps 3.55 m and goes out over that side of the court (at most 3.2 m
+  beyond its inner face, over both at a corner), and the side sinks to a parapet for as long. `rig.side_gone` (north, east, south, west; 0 stands,
+  1 is down) decides it; a side starts 0.45 s before the lens needs it, is down in 0.2 s and stands again in 0.35 s, once the lens has been 0.5 m
+  inside for 0.3 s. `ArenaView` draws it (docs/ENVIRONMENT.md). What stands free in the court still stops the boom; staged shots stay inside.
+  A player who turns the view fast gets the side out of the way up to five times as fast, so a flick from along a wall back to the rival keeps the boom.
+- The lens looks 0.32 s ahead along the player's way and the turn of the view, and comes in by at most 0.22 m a tick unless a pillar already stands between
+  it and the player. Over ledges it rises early instead. The side it chooses has to show the rival's middle and both shoulders.
 - The two silhouettes stay apart: up close the shoulder offset widens (0.85 to 1.3 m) and the soft lock settles on the smallest turn that
   leaves floor between them, with room to drift only on the open side. The rival is more than a quarter covered in 1 to 7 % of the time.
 - Low ledges between the lens and the player's feet raise it by up to 0.4 rad.
@@ -278,6 +285,9 @@ A finished lesson goes on by itself after 3.2 s (`AUTO_NEXT_S`); at the end of t
 
 - `tools/scripts/godot.sh --headless -s res://match/duel_lab.gd -- --rivals=ember --levels=0,1,2 --seeds=12 --stats`: win rates, margins, time
   spent idle, stuck or wet, and which plays were used.
+- `tools/scripts/godot.sh --headless -s res://match/camera_lab.gd -- --walls`: 320 places at the walls and corners of every court: is the
+  rival well placed and not hidden, the player whole in the picture, how near and how steep is the lens, how far does it move in a tick; then flicks
+  from along a wall back to the rival. Goal 0 of 320 and no boom under 2.5 m; `tests/vfx/run_camera_wall_tests.gd` holds it.
 - `tools/scripts/godot.sh --headless -s res://match/camera_lab.gd -- --seeds=3 [--trace]`: framing, rival size, how much of the
   picture cover takes, how often the player hides the rival or a ledge the player's feet, turning speed, clipping.
 - `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://match/match_smoke.gd`: the real game from intro to result, rematch, lesson, trial, lab.

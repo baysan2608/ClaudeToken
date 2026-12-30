@@ -60,6 +60,9 @@ enum Ground { DUST, ASH, WET, WATER }
 const WHIRL_PUFFS: float = 74.0         # of a cyclone at quality 2 ...
 const CORE_SHARE: float = 0.29          # ... of them in the core, one above the other
 const LIFT_PUFFS: float = 46.0          # of an updraft
+const SHADE_PLACES: int = 12            # places on the floor that place_light() tries, ...
+const WALLS_THROW: float = 0.30         # light from the court's sunlit walls, beside that of its floor
+const SHADE_EVERY: int = 6              # ... one every so many frames
 const WHIRL_CHIPS: float = 34.0         # leaves and grit of a cyclone
 
 var manual_time: bool = false
@@ -87,6 +90,10 @@ var _crack_now := -1.0
 var _sun: DirectionalLight3D = null
 var _sun_dir := Vector3(0.62, 0.62, 0.48)
 var _sun_checked: float = -1.0
+var _sun_depth: float = 1.0             # how much of the sun a shadow of the court takes away
+var _burst_shade: float = -1.0           # shade_at() of the burst whose puffs are being made, < 0: none
+var _sky_fill := Vector3(0.10, 0.12, 0.16)      # what the sky and what the sunlit floor throw into a shadow, before the stone's own colour (see place_light)
+var _floor_fill := Vector3(0.40, 0.27, 0.15)
 
 
 func _init() -> void:
@@ -203,6 +210,8 @@ func _find_light() -> void:
 	var env: Environment = get_world_3d().environment
 	if env != null:
 		VfxMaterials.set_exposure(env.tonemap_exposure)
+		var sky: Color = env.ambient_light_color.srgb_to_linear()
+		_sky_fill = Vector3(sky.r, sky.g, sky.b).lerp(Vector3.ONE * sky.get_luminance(), 0.5) * env.ambient_light_energy      # (all of its blue beside the warm floor makes mauve)
 	VfxLight.scene_scale = clampf(pow(0.92 / maxf(env.tonemap_exposure, 0.1), 1.3), 0.4, 1.2) if env != null else 1.0
 	_push_light()
 
@@ -213,10 +222,47 @@ func _push_light() -> void:
 		_sun_dir = _sun.global_transform.basis.z.normalized()
 		var c: Color = _sun.light_color.srgb_to_linear()
 		col = Vector3(c.r, c.g, c.b) * _sun.light_energy
+		_sun_depth = _sun.shadow_opacity
+	_floor_fill = col * maxf(_sun_dir.y, 0.0) * NearLight.FLOOR_TONE
 	for i in [PUFF, DROP]:
 		_mat[i].set_shader_parameter("sun_dir", _sun_dir)
 		_mat[i].set_shader_parameter("sun_color", col)
 	VfxMaterials.set_sun(_sun_dir, col)
+
+
+## 1 where the sun reaches, 0 in the shade of the court: one ray.
+func in_sun(p: Vector3) -> float:
+	return 1.0 if map == null or map.segment_hit(p, p + _sun_dir * NearLight.SUN_RAY) < 0.0 else 0.0
+
+
+## The light in the shadows of a stone or a wall at `at`: sky from above, and what the floor round it throws back where the sun lies on it.
+## One ray to one place on that floor each time it is asked (every SHADE_EVERY frames is enough), all of them the first time.
+func place_light(m: ShaderMaterial, at: Vector3, s: Shade) -> void:
+	for i in (SHADE_PLACES if s.asked == 0 else 1):
+		var a: float = s.asked * 2.4                   # the golden angle, near and further away in turn
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var sun: float = in_sun(Vector3(at.x, at.y + 0.08, at.z) + out * (0.8 + 0.7 * (s.asked % 3)))
+		var k: float = 1.0 / minf(s.asked + 1.0, SHADE_PLACES)
+		s.share = lerpf(s.share, sun, k)
+		s.from = s.from.lerp(out * sun, k)
+		s.asked += 1
+	if absf(s.share - s.told.w) + (s.from - Vector3(s.told.x, 0.0, s.told.z)).length() > 0.04 or _floor_fill != s.fill:
+		s.told = Vector4(s.from.x, 0.0, s.from.z, s.share)
+		# the walls of the court that face the sun throw it back, too
+		var walls := Vector2(_sun_dir.x, _sun_dir.z).normalized() * WALLS_THROW
+		s.fill = _floor_fill
+		m.set_shader_parameter("shade_sky", _sky_fill)
+		m.set_shader_parameter("shade_floor", _floor_fill)
+		m.set_shader_parameter("shade_from", s.told - Vector4(walls.x, 0.0, walls.y, 0.0))
+
+
+## What place_light() knows about one place.
+class Shade extends RefCounted:
+	var asked := 0
+	var share := 0.0                       # of the floor near by that lies in the sun
+	var from := Vector3.ZERO               # where that floor is; short where it lies all round
+	var told := Vector4(0.0, 0.0, 0.0, -1.0)
+	var fill := Vector3.ZERO
 
 
 ## The fighter the player is watching. Dust, steam and smoke between the camera and this point turn thin, so the locked
@@ -244,13 +290,27 @@ func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: 
 	_dead_at[f] = maxf(_dead_at[f], birth + life + 0.02)
 
 
+## Tint and opacity of a puff with two more numbers packed into the alpha: its stretch and how much of the sun is missing where it is born (0..1).
+func _puff_color(tint: Color, alpha: float, stretch: float, shade: float) -> Color:
+	return Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0) + 64.0 * roundf(clampf(shade, 0.0, 1.0) * 7.0))
+
+
+## How much of the sun is missing at `p`: one ray. Bursts ask once for all their puffs.
+func shade_at(p: Vector3) -> float:
+	return (1.0 - in_sun(p)) * _sun_depth
+
+
 ## Soft puff. lift > 0 rises. `delay` staggers births inside a burst. `stretch` smears it along its flight (per m/s).
+## Dust asks for the light of its place (a burst once for all of it: _burst_shade), steam and smoke are lit as in the sun.
 func puff(kind: float, pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, tint: Color, alpha: float,
 		drag: float = 2.0, lift: float = 0.25, floor_y: float = -1000.0, spin: float = 0.0, delay: float = 0.0, stretch: float = 0.0) -> void:
+	var shade: float = 0.0
+	if kind == DUST:
+		shade = _burst_shade if _burst_shade >= 0.0 else shade_at(pos + Vector3.UP * 0.3)
 	if kind == DUST and absf(floor_y) < 0.03 and breaks.loose_at(pos):
 		kind = DUST_OVER                 # slabs stand up there, they would cut it in straight lines
 	_put(PUFF, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos),
-		Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0)), now + delay, life, kind)
+		_puff_color(tint, alpha, stretch, shade), now + delay, life, kind)
 
 
 func spark(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, bright: float,
@@ -394,6 +454,9 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 	dense *= 0.72 if few else 1.0
 	var n: int = amount(LIFT_PUFFS if lifts else WHIRL_PUFFS * strength)
 	var core: int = 0 if lifts else roundi(n * CORE_SHARE)
+	var shade := PackedFloat32Array()      # at four heights: the head of a column may reach into the sun
+	for i in 4:
+		shade.append(shade_at(at + to * 0.6 + Vector3.UP * height * (0.12 + 0.25 * i)))
 	for i in n:
 		var in_core: bool = i < core
 		var arm: int = i % 3
@@ -427,7 +490,7 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 		var tone: float = (0.30 if arm == 0 and not in_core else 1.0) * rng.randf_range(0.88, 1.12)
 		s1 *= wide
 		_put(PUFF, Transform3D(Vector3(to.x, hgt, to.z), Vector3(s1 * 0.45, s1, SENSE * rng.randf_range(10.5, 13.0)), Vector3(away, at.y, th), at),
-			Color(dust.r * tone, dust.g * tone, dust.b * tone, clampf(alpha * dense, 0.0, 0.99) + floorf((0.06 if lifts else 0.40) * 50.0)),
+			_puff_color(Color(dust.r * tone, dust.g * tone, dust.b * tone), alpha * dense, 0.06 if lifts else 0.40, _between(shade, u + 0.16 * rng.randfn())),
 			now + born, life, CORE if in_core else WHIRL)
 	for i in amount(WHIRL_CHIPS * strength):
 		var leaf: bool = i % 3 != 2 if g == Ground.DUST else (i % 3 == 0 and g != Ground.WATER)
@@ -453,6 +516,13 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 			drop(WATER, p + Vector3.UP * 0.06, way + Vector3.UP * rng.randf_range(1.2, 3.4 if g == Ground.WATER else 2.2), rng.randf_range(0.02, 0.05), 0.9, SPRAY_TINT, 0.75, at.y, t)
 
 
+## The value of `v` at 0..1 along it.
+static func _between(v: PackedFloat32Array, u: float) -> float:
+	var x: float = clampf(u, 0.0, 1.0) * (v.size() - 1)
+	var i: int = mini(int(x), v.size() - 2)
+	return lerpf(v[i], v[i + 1], x - i)
+
+
 func amount(n: float) -> int:
 	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
 
@@ -471,6 +541,7 @@ func in_disc(n: Vector3) -> Vector3:
 ## Low ring of dust pushed out along the surface plus a few lofted puffs.
 func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TINT) -> void:
 	var fy: float = pos.y
+	_burst_shade = shade_at(pos + n * 0.35)
 	for i in amount(5.5 + 5.0 * strength):
 		var out: Vector3 = in_disc(n)
 		var sp: float = (0.9 + 1.7 * rng.randf()) * (0.6 + 0.8 * strength)
@@ -479,6 +550,7 @@ func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TI
 		var s1: float = (0.30 + 0.28 * rng.randf()) * (0.70 + 0.40 * strength)
 		puff(DUST, pos + out * 0.10 * strength + n * 0.05, v, s1 * 0.35, s1, 0.7 + 0.7 * rng.randf() * (0.7 + 0.5 * strength),
 			tint, (0.50 if low else 0.36) * minf(0.7 + 0.4 * strength, 1.1), 3.4, 0.10, fy, rng.randf_range(-0.8, 0.8), rng.randf() * 0.04)
+	_burst_shade = -1.0
 
 
 ## Bouncing fragments thrown off a surface. stay: s they lie (< 0: some for long, most for a moment); own_tint: the tint is a colour after all.

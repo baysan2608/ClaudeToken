@@ -254,12 +254,12 @@ func test_rivals_leave_the_water_when_lightning_is_coming() -> void:
 
 # ------------------------------------------------------------------ camera
 
-## Share of the time on the floor after Vane's throws in which head, hips or feet are out of the picture. Over these 192 rounds: 5.5 % before strikes
-## on the run, stones that meet and the loaded wind; 5.5 % with their first form; 6.3 % now (docs/TUNING_LOG.md, ER8). Fewer rounds do not tell: the
-## first and the second half of the 5.5 % were 3.5 % and 8.0 %. The longest fall out of the picture was 0.35 s, 0.48 s and 0.42 s.
-const VANE_FALLS := 0.075
-const VANE_GONE := 0.45
-const VANE_ROUNDS := 96
+## Share of the time on the floor after Vane's throws in which head, hips or feet are out of the picture, and the longest fall out of it (s). With
+## the loaded wind it was 6.3 % and 0.42 s; since the walls round the court give way to the lens it is 0.3 % and 0.17 s over 192 rounds, the same in
+## either half of them, so 96 (48 idle, 48 fighting) tell enough (docs/TUNING_LOG.md, EK15).
+const VANE_FALLS := 0.03
+const VANE_GONE := 0.3
+const VANE_ROUNDS := 48
 const CAMERA_ROUNDS := 12
 
 
@@ -554,7 +554,8 @@ func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:
 				for k in 150:
 					rig.update_rig(Sim.DT, p, o, null)
 					var eye := rig.view.origin
-					check(eye.is_finite() and absf(eye.x) < a.half_size and absf(eye.z) < a.half_size, "%s shot %d seed %d stays in the court %s" % [id, shot, s, eye])
+					# (once the shot is over, the follow camera may go out over a side that is down: tests/vfx/run_camera_wall_tests.gd)
+					check(eye.is_finite() and (not rig.in_shot() or absf(eye.x) < a.half_size and absf(eye.z) < a.half_size), "%s shot %d seed %d stays in the court %s" % [id, shot, s, eye])
 					if k > 5 and shot != 0:
 						check(eye.distance_to(last) < 0.7, "%s shot %d seed %d moves smoothly (%.2f m)" % [id, shot, s, eye.distance_to(last)])
 					last = eye
