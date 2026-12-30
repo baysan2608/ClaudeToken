@@ -22,6 +22,8 @@ TOOLS. tools/scripts/godot.sh; one render at a time: 'flock -o /tmp/fourfold_rev
 6. LOADED WIND (events carried, spray), if the rules have it: stones under the cone tremble and lose dust while the cyclone is charged; in the whirl they are drawn turning; a puddle in the cone goes up as spray and turns with it.
 7. GLIDE, LANDING, WADING. Below 2.5 m a glide opens a wake of floor dust in two lobes, over the pool a ring; landing from a glide opens a small whirl outward. Legs in the pool leave a wake while they move: WorldForce water 0.12 to 0.25 by speed, one push per 0.25 s, so that it never takes the place of a blow.
 
+TAKEN OUT ON 30 DECEMBER: everything about what carries a rider (all four elements), the wake of the glide, a throw of water in flight and its run along the floor. The stream 'carriers' builds that on `claude/fourfold-water`; merge the main line once it is in and leave those points alone.
+
 ADDED ON 30 DECEMBER, from looking at the joined game:
    - The carrier of a ride belongs UNDER the feet for as long as it lasts: a wave crest under both soles, one whirl of dust under the leading foot, a jet from the rear sole and the palms, a flat stone. Today splashes and discs appear half a metre behind
      and beside him as single square blocks, one every 0.3 s, and he skates on dry stone (review_body.md, point 8). The present blocks may at most be the wake.
