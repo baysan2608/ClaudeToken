@@ -118,6 +118,7 @@ const SURFACES := {
 const SHADERS := {
 	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
 	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
+	"loose": [["env_surface_loose_low", "env_surface_loose_mid", "env_surface_loose"], 0], "loose_fade": [["env_surface_loose_fade_low", "env_surface_loose_fade_mid", "env_surface_loose_fade"], 0], "lantern": [["env_lantern"], 0], "lantern_fade": [["env_lantern_fade"], 0],      # LooseField
 	"stone_ruin": [["env_surface_ruin_low", "env_surface_ruin_mid", "env_surface_ruin"], 0], "metal_ruin": [["ruin_metal"], 0],      # the same once it is hurt (RuinField)
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
 	"find": [["env_find"], -6], "find_thing": [["env_find_thing"], 0],      # FindsView
@@ -198,6 +199,7 @@ var _card_fire := PackedInt32Array()      # which fire of the arena each of its 
 var _mouth_at := PackedVector4Array()     # what env_mouth knows of every mouth: x, z, how strongly it burns, how high ...
 var _mouth_fire := PackedInt32Array()     # ... and whose it is
 var _dark := {}                           # fire id -> how much of its light is missing (0..1)
+var _dark_mine := {}                      # ... and whether it is a mouth of a kiln
 var _scatter: Array[MultiMeshInstance3D] = []
 var _laid: Resource              # where it all lies, kept in memory for as long as the court stands
 var _full_leaves := {}           # trees as built, by mesh instance, while the lowest tier shows half their cards
@@ -207,6 +209,8 @@ var _covers: Array[AABB] = []   # the pieces that may fade
 var _cover_solid := PackedInt32Array()      # ... which solid each is,
 var _gone := PackedFloat32Array()   # ... and how far each has
 var ruins: RuinField = null      # the cover as it looks once it is hurt; null: nothing here breaks
+var loose: LooseField = null     # jars, pots, lanterns: what falls, breaks and swings; null: a plain court
+var _lamps_out := PackedVector4Array()   # lanterns that are out, as fire_dark (env_common)
 var _sides: Array[CourtSide] = []        # the four sides of a dressed court
 var _beyond: MeshInstance3D       # the ground out there, drawn while any side is down
 var _priming := 0                # frames in which the sides still wear their fading materials, so that those are compiled behind the cover
@@ -279,6 +283,8 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 		if not _veiled and DisplayServer.get_name() != "headless" and not VfxPool.is_scripted():
 			_veiled = true
 			add_child(Veil.new())
+	elif loose != null:
+		loose.renew()      # the same court entered anew; the rounds of a duel do not come through here
 	set_quality(quality)
 
 
@@ -305,9 +311,11 @@ func set_quality(q: int) -> void:
 			d.multimesh.visible_instance_count = -1 if _quality == 2 else d.multimesh.instance_count / 2
 	for s in _scatter:      # in random order, so half of them are spread as evenly
 		s.multimesh.visible_instance_count = -1 if _quality >= 1 else s.multimesh.instance_count / 2
+	if loose != null:
+		loose.rolls = _quality > 0
 	var felt := 3 if _quality == 0 else WorldForce.SLOTS
 	WorldForce.look_at(felt, mini(2 + _quality, WorldForce.SLOTS))      # as env_water_core
-	for k: String in ["cloth", "sail", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks", "drift_Mist"]:
+	for k: String in ["cloth", "sail", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks", "drift_Mist"] + _mats.keys().filter(func(k: String) -> bool: return k.contains("lantern")):
 		_param(k, "pushes", felt)
 	for m: ShaderMaterial in _mats.values():
 		var tiers: Array = m.get_meta("tiers")
@@ -472,7 +480,7 @@ func _find_sides(nm: String, court: Node3D) -> void:
 				continue
 			if part[0] == SIDE_NAMES[i]:
 				_give(side, i, mi, surf)
-			elif part[0] in ["court", "lights"] and surf not in ["floor", "paving"]:
+			elif part[0] in ["court", "lights"] and surf not in ["floor", "paving", "lantern"]:
 				var piece := _cut_side("%s/%s/%d" % [nm, mi.name, i], mi, on)
 				if piece != null:
 					_give(side, i, piece, surf)
@@ -555,6 +563,8 @@ func _prime(frames: int) -> void:
 	_show_ends(frames > 0)
 	if ruins != null:
 		ruins.prime(frames > 0)
+	if loose != null:
+		loose.prime(frames > 0)
 
 
 ## What is seen of the ends of the sides, and of the ground beyond: those of north and south when west (0) or east (1) is down, those of the other
@@ -675,6 +685,8 @@ func _sink_sides() -> void:
 			if _priming == 0:
 				side.wear(gone > 0.0)
 			side.parapet.visible = gone > 0.0 or _priming > 0
+		if loose != null and (gone >= 0.5) != (side.gone >= 0.5):
+			loose.sunk(i, gone >= 0.5)
 		side.gone = gone
 		for n in side.hidden:
 			n.visible = gone < 0.5
@@ -838,6 +850,9 @@ func _clear() -> void:
 	_cover_solid.clear()
 	_gone.clear()
 	ruins = null
+	loose = null
+	_lamps_out.clear()
+	_dark_mine.clear()
 	_sides.clear()
 	_beyond = null
 	_cover_mats.clear()
@@ -1007,7 +1022,7 @@ func _build_dressed(nm: String) -> void:
 			if surf == "shadow":
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				continue
-			mi.material_override = _surface("runoff" if part[0] == "storm" else surf)
+			mi.material_override = _loose_mat(part[0], surf) if surf in ["loose", "lantern"] else _surface("runoff" if part[0] == "storm" else surf)
 			if part[0] == "storm":
 				mi.mesh = _with_gutters(nm, mi.mesh as ArrayMesh)
 			if part[0] == "court" and surf != "paving" and SURFACES.has(surf) and not _covers.is_empty():
@@ -1043,6 +1058,7 @@ func _build_dressed(nm: String) -> void:
 				_rotor.add_child(c)
 	_lay_ruins(nm, court)
 	_find_sides(nm, court)
+	_lay_loose(nm, court)
 	_build_scatter(nm)
 	_build_flames(fires)
 	_build_smoke(stacks)
@@ -1089,6 +1105,58 @@ func _lay_ruins(nm: String, court: Node3D) -> void:
 	ruins = RuinField.new()
 	ruins.lay(mesh, arena, whole, mats, shade, rest)
 	court.add_child(ruins)
+
+
+## What can fall, break and swing (tools/blender_env/loose.py, LooseField): a material for each side, because each keeps the places of its own things.
+func _loose_mat(side: String, surf: String) -> ShaderMaterial:
+	var t: Dictionary = THEMES[theme]
+	var p: Dictionary = {}
+	if surf == "loose":
+		var tints := PackedVector4Array()
+		for skin: String in ["clay", "glaze", "wood", "oak"]:
+			var s: Dictionary = SURFACES[skin][3]
+			var c: Color = _look.get("@" + skin, {}).get("tint", s.get("tint", Color.WHITE))
+			var l := c.srgb_to_linear()
+			tints.append(Vector4(l.r, l.g, l.b, s.tone_range))
+		tints.append(Vector4(0.36, 0.34, 0.31, 0.2))      # ash and grain
+		p = {"color_tex": _tex("dressed_color"), "detail_tex": _tex("dressed_detail"), "wood_tex": _tex("wood_color"), "wood_detail_tex": _tex("wood_detail"), "grunge_tex": _tex("grunge"),
+			"tile_m": 2.0, "tide": -1.0, "moss": 0.0, "tone_range": 0.0, "streaks": 0.15, "relief": 0.6, "skin_tint": tints}
+	else:
+		var b: Array = SURFACES["bronze"]
+		p = {"color_tex": _tex(b[1] + "_color"), "detail_tex": _tex(b[1] + "_detail"), "tile_m": b[2],
+			"pane_power": t.get("panes", clampf(sqrt(float(t.lamp_power)), 0.95, 1.1)), "pale": 0.35 if theme != "night" else 0.08,
+			"wind": 0.012 * float(t.wind) if theme != "storm" else 0.11, "calm": 0.3 if GameSettings.current().reduced_motion else 1.0}
+		p.merge(b[3])
+	var m := _shader_mat("%s_%s" % [surf, side], surf, p)
+	m.set_meta("firelit", true)
+	return m
+
+
+## Reduced motion, whenever it is switched.
+func calm(on: bool) -> void:
+	for k: String in _mats:
+		if k.contains("lantern"):
+			(_mats[k] as ShaderMaterial).set_shader_parameter(&"calm", 0.3 if on else 1.0)
+
+
+func _lay_loose(nm: String, court: Node3D) -> void:
+	var file := ENV_DIR + nm + "_loose.tres"
+	if not ResourceLoader.exists(file):
+		return
+	var mats := []
+	var lamp_mats := []
+	for side: String in SIDE_NAMES + ["lights"]:
+		if side != "lights":
+			mats.append([_mats.get("loose_" + side), _mats.get("side_%s_loose" % side)].filter(func(m: Variant) -> bool: return m != null))
+		lamp_mats.append([_mats.get("lantern_" + side), _mats.get("side_%s_lantern" % side)].filter(func(m: Variant) -> bool: return m != null))
+	loose = LooseField.new()
+	loose.lay(load(file), arena, mats, lamp_mats, _scatter_mesh("shard"), _loose_mat("shards", "loose"), _tex("grunge"))
+	loose.rolls = _quality > 0
+	loose.dimmed = func(told: PackedVector4Array) -> void:
+		_lamps_out = told
+		_tell_dark()
+	court.add_child(loose)
+	loose.prime(_priming > 0)
 
 
 ## The material of a surface of the cover for its parts: the same numbers, another vertex step.
@@ -1402,6 +1470,12 @@ func burn(id: int, power: float, lean: Vector2, rise: float, light: float) -> vo
 	if gone == float(_dark.get(id, 0.0)):
 		return
 	_dark[id] = gone
+	_dark_mine[id] = mine
+	_tell_dark()
+
+
+## Fires and lanterns that give less light than was baked, the darkest first.
+func _tell_dark() -> void:
 	var order := _dark.keys()
 	order.sort_custom(func(a: int, b: int) -> bool: return _dark[a] > _dark[b])
 	var told := PackedVector4Array()
@@ -1410,7 +1484,10 @@ func burn(id: int, power: float, lean: Vector2, rise: float, light: float) -> vo
 			var mid := Vector3.ZERO
 			for m: Vector3 in arena.fires[k].mouths:
 				mid += m / float((arena.fires[k].mouths as Array).size())
-			told.append(Vector4(mid.x, mid.z, 0.92 * float(_dark[k]), DARK_REACH * (1.0 if mine else 0.6)))
+			told.append(Vector4(mid.x, mid.z, 0.92 * float(_dark[k]), DARK_REACH * (1.0 if _dark_mine.get(k, false) else 0.6)))
+	for l in _lamps_out:
+		if told.size() < DARK:
+			told.append(l)
 	var n := told.size()
 	told.resize(DARK)
 	for m: ShaderMaterial in _mats.values():

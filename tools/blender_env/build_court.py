@@ -4,6 +4,7 @@
   tools/blender_env/build_court.sh [lab|cistern|kiln]     dump ArenaMap, build, bake (about 4-8 min on 4 cores)
   ... --quick      few bake samples; --mesh-only no bake at all (both for layout work); --maps-only repaint the maps from the last bake;
         --keep-light new mesh with the last bake, for small shifts that keep every vertex
+        --light-of=<court.glb>  the same when that bake is lost: every vertex takes its light from where it stands in an older mesh
 Outputs, with <name> = court_lab, court_cistern or court_kiln:
   game/assets/environment/<name>.glb        merged by zone and material
   game/assets/textures/<name>_light.png     floor: R open sky, G sun bounce x 2, B lamp light, A damp
@@ -25,6 +26,7 @@ import numpy as np
 import cistern_parts
 import court_parts as cp
 import kiln_parts
+import loose
 import scatter
 from meshkit import Kit
 from texlib import ROOT, lerp, norm01, save, smooth, spectral, srgb, to_lin, to_srgb
@@ -32,6 +34,7 @@ from scipy import ndimage as ndi
 from build_vista import SUN
 
 KEEP = "--keep-light" in sys.argv
+FROM = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--light-of=")]
 QUICK, MESH_ONLY, MAPS_ONLY = "--quick" in sys.argv, "--mesh-only" in sys.argv, "--maps-only" in sys.argv
 ENV_DIR = os.path.join(ROOT, "game", "assets", "environment")
 CACHE = os.path.join(ROOT, "build", "scratch", "bake")      # raw bakes, so the maps can be repainted without baking again
@@ -370,6 +373,30 @@ def floor_maps(A, name, floor):
     save(name + "_tone", np.concatenate([to_srgb(np.clip(c * 0.5, 0, 1)), stand[..., None]], -1), hq=True, cutout=False)
 
 
+def light_of(path, kit):
+    """Vertex light out of an exported court (one from before loose.py, or with the same things in it), by place and normal."""
+    import struct
+    from scipy.spatial import cKDTree
+    b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); raw = b[28 + n:]
+
+    def read(i):
+        a = j["accessors"][i]; bv = j["bufferViews"][a["bufferView"]]; t = {5121: np.uint8, 5123: np.uint16, 5126: np.float32}[a["componentType"]]; k = {"VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+        o = np.frombuffer(raw, t, a["count"] * k, bv.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, k)
+        return o if t == np.float32 else o / np.iinfo(t).max
+    old = {m["name"]: [read(m["primitives"][0]["attributes"][q]) for q in ("POSITION", "NORMAL", "COLOR_0")] for m in j["meshes"] if "COLOR_0" in m["primitives"][0]["attributes"]}
+    out, worst = {}, 0.0
+    for (zone, mat), part in kit.parts.items():
+        if mat in NO_BAKE or mat == "floor" or zone + "__" + mat not in old:
+            continue
+        p, nr, c = old[zone + "__" + mat]
+        v, nn, uv, t, x, f = part.arrays()
+        d, i = cKDTree(np.c_[p, 0.05 * nr]).query(np.c_[v, 0.05 * nn / (np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9)])
+        worst = max(worst, float(np.quantile(d, 0.999)))
+        out[(zone, mat)] = {"sky": c[i, 0], "bounce": c[i, 1] / 2, "lamp": c[i, 2]}
+    print("light of", path, "surfaces", len(out), "of", len(kit.parts), "off by at most (0.999)", worst, flush=True)
+    return out
+
+
 def main():
     A = json.load(open(sys.argv[sys.argv.index("--arena") + 1]))
     name = "court_" + A["id"]
@@ -389,6 +416,8 @@ def main():
     print("triangles", tot, "sum", sum(tot.values()), "surfaces", len(kit.parts), flush=True)
     if MESH_ONLY:
         light = {}
+    elif FROM:
+        light = light_of(FROM[0], kit)
     elif KEEP:
         z = np.load(raw)
         light = {(q.split("|")[1], q.split("|")[2]): dict(zip(("sky", "bounce", "lamp"), z[q])) for q in z.files if q.startswith("v|")}
@@ -404,6 +433,10 @@ def main():
         bpy.data.objects.remove(o)
     mats = {}
     zones = {}
+    for node, v, n, uv, uv2, c, f in loose.split(kit, name, light):      # what can fall, break and swing
+        surf = node.split("__")[1]
+        m = mats.get(surf) or mats.setdefault(surf, bpy.data.materials.new(surf))
+        new_mesh(node, v, f, n, uv, uv2, c, m)
     for (zone, mat), part in kit.parts.items():
         v, n, uv, t, x, f = part.arrays()
         n = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)

@@ -303,6 +303,10 @@ because that would make the whole court dearer on Apple's chips. Two to four mor
 scipy, pillow; about two minutes for all three): it reads `court_<x>.glb` as the game does, cuts the same triangles out as `_cut_covers`, and writes `ruins_<x>.res`. `run_ruin_tests.gd` fails when the court is newer than its ruins (md5 in the file), and the
 game then draws the old, whole piece sunk to its stump. The wall is cut along its real courses and joints, the columns along the drums and once through one, the tile stacks into clumps, single tiles and boards.
 
+**Small things.** What a court's parts make inside `loose.thing(...)` (jars, pots, tiles, wood, staves) or `loose.hanging(...)` (lanterns) is baked with the court and then taken out of the wall into `<side>__loose` and
+`<side>__lantern`, with a list in `court_<x>_loose.tres`; `LooseField` lets it rock, tip, burst and swing (`docs/VFX.md`). At most 63 things and 31 lanterns a side. A thing needs its `room`: the ends, front and back of the board it stands
+on. Put them where people fight in front of them. `build_court.py --light-of=<court.glb>` takes the light of a built court for the same mesh when the cache of the bake is gone.
+
 **The side that sinks.** When the lens has to leave the court, `CameraRig.side_gone` says which of the four sides goes and how far it has got; `ArenaView._sink_sides`
 draws it, right after the camera has moved. Everything above 0.27 m of that side goes in the same dither as low cover: wall, lamps and their glow, kiln mouths, spouts, basins, the
 fires on it, the cistern's pillars that lean on it, and whole things that reach into the lens's room behind it (next paragraph). Leaves and banners are hidden half way. Shadows, the light on the floor and

@@ -687,6 +687,24 @@ Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close 
 | RU13 | A bundle of tiles turned from brown to orange in the hand, a block from basalt to yellow | the part itself is carried on, same material, same light; hot, it goes over to the shader of stones at the brightness it had (`RuinStone.LIKE`) | mean colour printed for the frame before and after, three courts |
 | RU14 | Up to 13,000 triangles and 5 draws more in a frame, dearest frame 0.24 ms | inner faces and backs of tiles taken out, one landing a tick, dust and landings in different ticks | +3 draws, +4,500 to +6,800 triangles; 0.13 ms |
 
+## Small things: what falls, breaks and swings
+
+Seen in `tests/vfx/loose_stage.gd` close by and at the lens of the game, in every court; no device yet. (ST was taken by the storm.)
+
+| | Was | Now | Checked with |
+|---|---|---|---|
+| LO1 | Jars, pots and lanterns were painted on the wall: a heave into the shelves changed nothing | rock, tip or burst by strength against weight (`HEAVY`, `ROCK_AT`, `TIP_AT`, `BURST_AT` 0.90) | `run_loose_tests.gd`, `show_clutter` |
+| LO2 | One stone emptied four boards of a shelf | strength falls with (1 - distance / reach)^1.3 | kiln, `--show=burst` |
+| LO3 | Fresh edges showed as white scratches on the boards | the break is the clay's own colour, a little lighter; shards a fifth larger | the same |
+| LO4 | Water out of a jar was a black square (`blend_mul` does that on the Mobile renderer), blacker with every jar | a dark film by its alpha: a lobed mark, 0.64 of the dry stone, one for all within 0.42 m | lab, `--show=burst,end` |
+| LO5 | A lantern that was out left a halo on its wall | 0.97 of its light goes (0.85) | cistern, `--show=lamp` |
+| LO6 | The water jars stood behind the terrace, where nobody on the floor sees them | they changed places with the planters: by the gate wall and in the open north west | `show_clutter`, 2 s |
+| LO7 | A stone into the wall under a lantern only made it nod | height below it counts half: it goes out | `show_clutter`, 15 s |
+| LO8 | Shards slid out to 5 m and stood up to 6 cm high | braked from 0.9 m on, none beyond 2 m; under 4 cm as they lie | `run_loose_tests.gd` |
+| LO9 | A fresh eye: an old blow at a lantern came true again when the clock of `WorldForce` started anew; a wall that sank showed its jars whole; three quiet blows took all voices | `WorldForce.restarted` lets the field forget; `env_surface_loose_fade*`, `LooseField.sunk`; awake until the voices are free | `run_loose_tests.gd` (`_again`) |
+| LO10 | A log that rolled off the pile was a black box | faces that were hidden in the wall take the mean light of their thing | kiln, `--spots=2 --show=end` |
+| LO11 | Sounds | clay knock -27, small burst -23, large -20.5, wood -25, chain -28 dB, three at a time | `measure_mix.gd` |
+
 ## Quiet Hour
 
 One walks through a court alone (`match/quiet_hour.gd`), the four elements open what it hides (`core/finds.gd`, shown by `presentation/finds_view.gd`,
