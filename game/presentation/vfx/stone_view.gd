@@ -129,11 +129,19 @@ func set_radius(radius: float) -> void:
 	_radius *= k
 	_mesh_inst.scale *= k
 	_asleep = false
-	if k > 1.05 and breaks != null and is_instance_valid(breaks):
-		breaks.widen(position)       # a heave: more stone comes up through the same hole
 	if k > 1.05 and _was_held:
+		_gather()
 		_off_v += Vector3.DOWN * SAG * 1.4 * _swing()      # and it sinks in the hands
 		_grit = GRIT_S
+
+
+## A heave: more stone comes up to the hands out of the floor below them.
+func _gather() -> void:
+	var at := Vector3(position.x, _floor, position.z)
+	if breaks == null or not is_instance_valid(breaks) or absf(_floor) > 0.02 or not breaks.widen(at):
+		return
+	_pool.fields.dust_burst(at, Vector3.UP, 0.7)
+	_pool.fields.chip_burst(VfxFields.CLOD, at, Vector3.UP, 9.0, 2.8, 0.050, VfxFields.ROCK_TINT, _floor, 0.75)
 
 
 ## It lies among the rubble of a wall and is of use: see FIND.

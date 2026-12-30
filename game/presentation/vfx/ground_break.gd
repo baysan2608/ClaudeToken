@@ -6,7 +6,7 @@ extends MultiMeshInstance3D
 ##
 ##   rip(at, k)                       a stone of k times the usual size leaves the floor at `at`
 ##   trench(at, right, width)         a guard wall rises along `right`
-##   widen(at)                        more stone is gathered through the hole that was just torn there
+##   widen(at)                        a heave gathers more stone out of the floor below the hands: the hole there tears wider, or one opens
 ##
 ## Owned by VfxFields. All answer false where the paving cannot open (water, metal, a ledge, beside a wall): the caller leaves its flat marks.
 ## Nothing is made in a fight: every slab is an instance of one prism whose six corners lie in the instance data, so the flagstones that are
@@ -22,7 +22,6 @@ const RADIUS := 0.45                 # m, of the hole a shot leaves
 const TRENCH := 0.36                 # m, half the width of the one a wall leaves
 const STRETCH := 3.6                 # how much longer than wide that is
 const WIDER := 1.4                   # a heave gathers more: so much wider the hole tears
-const WIDEN_S := 0.7                 # s after the rip in which it still can
 const APART := 0.8                   # m: a wall raised again so near to its trench opens that one again
 const CLEAR := 0.30                  # m between a hole and anything that stands on the floor
 const SPAN := 0.46                   # m beyond the hole up to which flagstones come loose; what lies further cracks off and stays
@@ -47,7 +46,8 @@ class Hole:
 	var half := 0.0                  # m, half the length of the line it lies on
 	var yaw := 0.0
 	var age := 0.0
-	var from := 0.0                  # how far open it was when it was torn (again)
+	var from := 0.0                  # how far open it was when it was torn (again) ...
+	var was := 0.0                   # ... and how wide (m)
 	var grow := 0.10                 # s
 	var hop := 0.0                   # m the slabs are thrown up
 	var sinks := INF                 # the age at which it begins to close ...
@@ -58,6 +58,9 @@ class Hole:
 	func openness() -> float:
 		var u := clampf(age / grow, 0.0, 1.0)
 		return lerpf(from, 1.0, 1.0 - pow(1.0 - u, 3.0)) * (1.0 - smoothstep(0.0, 1.0, (age - sinks) / sink_s))
+
+	func wide() -> float:
+		return lerpf(was, radius, 1.0 - pow(1.0 - clampf(age / grow, 0.0, 1.0), 3.0))
 
 	func closing() -> bool:
 		return age >= sinks
@@ -196,12 +199,16 @@ func trench(at: Vector3, right: Vector3, width: float) -> bool:
 	return _open(at, TRENCH, half, yaw, 0.16, 0.05, slot) >= 0
 
 
-## More stone comes up through the hole that was just torn at `at`: it tears wider.
+## More stone comes up to the hands above `at` (a point of the floor): the hole there tears wider, however long ago it was torn. Where there is none,
+## because the stone in the hands had lain loose, one opens.
 func widen(at: Vector3) -> bool:
 	var i := _near(at, RADIUS * WIDER)
-	if i < 0 or _holes[i].half > 0.0 or _holes[i].age > WIDEN_S or _holes[i].radius >= RADIUS * WIDER - 0.01:
-		return false
-	return _open(_holes[i].at, minf(_holes[i].radius * WIDER, RADIUS * WIDER), 0.0, 0.0, 0.14, 0.09, i) >= 0
+	if i < 0:
+		return _open(at, RADIUS, 0.0, 0.0, 0.10, 0.10) >= 0
+	var h := _holes[i]
+	if h.half > 0.0 or h.radius >= RADIUS * WIDER - 0.01 or _open(h.at, minf(h.radius * WIDER, RADIUS * WIDER), 0.0, 0.0, 0.14, 0.09, i) < 0:
+		_again(i)                    # a trench, or as wide as it gets, or no room for more
+	return true
 
 
 ## The hole whose middle (or line) is nearest to `at`, if it is within `reach`.
@@ -221,6 +228,7 @@ func _near(at: Vector3, reach: float) -> int:
 func _again(i: int) -> void:
 	var h := _holes[i]
 	h.from = h.openness()
+	h.was = h.wide()
 	h.age = 0.0
 	h.grow = 0.10
 	h.hop = 0.06
@@ -280,6 +288,7 @@ func _open(at: Vector3, r: float, half: float, yaw: float, grow: float, hop: flo
 		slot = _free_slot()
 	var h := Hole.new()
 	h.from = _holes[slot].openness() if again else 0.0
+	h.was = _holes[slot].wide() if again else r
 	h.at = at
 	h.radius = r
 	h.half = half
@@ -358,7 +367,7 @@ func _tell() -> void:
 			continue
 		used = i + 1
 		var o := h.openness()
-		_pit_at[i] = Vector4(h.at.x, h.at.z, h.radius, o)
+		_pit_at[i] = Vector4(h.at.x, h.at.z, h.wide(), o)
 		var reach := h.radius + h.half + 1.6
 		_pit_way[i] = Vector4(cos(h.yaw), sin(h.yaw), h.half, reach * reach)
 		_pit_boxes[i] = h.boxes.size()

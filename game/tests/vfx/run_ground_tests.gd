@@ -39,6 +39,7 @@ func _initialize() -> void:
 	for what: Array in [["tap", "attack", 4], ["tap on a loose stone", "attack", 4], ["heave", "attack", 34], ["long heave", "attack", 80], ["technique", "tech", 4], ["held technique", "tech", 60]]:
 		for seat: int in 1 if what[0] != "tap on a loose stone" else 3:
 			_in_the_hand(what[0], what[1], what[2], seat)
+	_heave()
 	_fist()
 	_wind()
 	_views.free()
@@ -292,12 +293,50 @@ func _again() -> void:
 	_check(_breaks.widen(p) and _breaks.count() == 1, "a heave widens it")
 	var h: GroundBreak.Hole = _breaks.holes()[0]
 	_check(is_equal_approx(h.radius, GroundBreak.RADIUS * GroundBreak.WIDER), "to %.2f m" % h.radius)
-	_check(not _breaks.widen(p), "once")
-	_run(1.0)
+	_check(_breaks.widen(p) and is_equal_approx((_breaks.holes()[0] as GroundBreak.Hole).radius, GroundBreak.RADIUS * GroundBreak.WIDER), "and no wider")
 	_breaks.clear()
-	_breaks.rip(p)
-	_run(1.0)
-	_check(not _breaks.widen(p), "not a second later")
+	_check(_breaks.widen(p) and _breaks.count() == 1, "a heave where nothing is torn yet opens the floor")
+	_check(not _breaks.widen(p + Vector3.UP) and _breaks.count() == 1, "not on a ledge")
+
+
+## The way through the game: a heave held by a player, its events through the director, its stone through its view. The hole gets wider whether the
+## stone was torn out of the floor just now or picked up.
+func _heave() -> void:
+	for loose: bool in [false, true]:
+		_stage("lab")
+		var h := SimHarness.new(11)
+		h.w.arena = _w.arena
+		_w = h.w
+		_views.bind(_w)
+		_fx.bind(_w)
+		var host := Host.new()
+		host.world = _w
+		_views.pool.host = host
+		var a := h.actor("a", _spots(1.6)[4], 0, {}, Sim.Element.EARTH)
+		a.lock_target = h.actor("o", a.pos + Vector3(0, 0, 9), 1, {}, Sim.Element.FIRE).id
+		if loose:
+			_w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, a.pos + Vector3(0.5, 0.3, 0.9), "test")
+		_heave_step(h, 40)
+		h.press(a, "attack")
+		_heave_step(h, 4)
+		_check(_breaks.count() == int(not loose), "a stone that lies there leaves no hole" if loose else "a stone torn out leaves one")
+		_heave_step(h, 60)
+		var r := 0.0
+		for o in _breaks.holes():
+			r = maxf(r, o.radius if o != null else 0.0)
+		_check(a.held_body >= 0 and _w.get_body(a.held_body).mass > 40.0, "a boulder in the hands")
+		_check(_breaks.count() == 1 and absf(r - GroundBreak.RADIUS * (1.0 if loose else GroundBreak.WIDER)) < 0.01, "%s: %d holes, %.2f m" % ["heave with a loose stone" if loose else "heave", _breaks.count(), r])
+		_views.pool.host = null
+		host.free()
+
+
+func _heave_step(h: SimHarness, n: int) -> void:
+	for k in n:
+		var seen := h.log.size()
+		h.step()
+		_fx.handle(h.log.slice(seen))
+		_draw_stones()
+		_fields._process(Sim.DT)
 
 
 ## A wall where a stone was just torn out, and the other way round: one runs into the other, next to nothing is refused.
