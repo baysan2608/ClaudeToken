@@ -319,7 +319,7 @@ func test_results_say_it_whole() -> void:
 				if m == off:
 					continue
 				var words := hud.match_hud.last_words_rects()
-				check_eq(words.size(), 0 if sc.begins_with("duo_") or sc == "square" else 2, "%s: both speak" % tag)      # there the winner stands too close for words beside them
+				check_eq(words.size(), 0 if sc == "duo_outer" else 2, "%s: both speak" % tag)
 				for i in words.size():
 					var u := hud.match_hud._u
 					var longest := 0.0

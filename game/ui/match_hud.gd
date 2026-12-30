@@ -89,9 +89,10 @@ const SAY_IN_S := 0.7              # result clock: first line, and the answer SA
 const SAY_NEXT_S := 1.3
 const WORDS_MM := 3.0
 const WORDS_FACE_MM := 8.0
-const WORDS_SOFT_MM := 2.4        # their backing ends this far beside them: 3 mm on stands the winner
+const WORDS_SOFT_MM := 2.4        # their backing ends this far beside and under them: 3 mm on is the winner
 const WINNER_X := 0.302           # where CameraRig.play_win has the winner across the screen ...
-const WINNER_HALF := 0.21         # ... and half their width once it has come close, in screen heights
+const WINNER_HALF := 0.13         # ... and half the width of their head once it has come close, in screen heights: words stand beside it ...
+const SHOULDER_Y := 0.54          # ... and above this, where the shoulders begin, which reach almost to the edge
 const WORDS_LEAST_MM := 12.0      # narrower than this they are left out
 const BESIDE_MM := 30.0           # what is said after a duel wants this much beside the winner, in a window higher than wide
 
@@ -603,7 +604,7 @@ func _last_words() -> void:
 
 
 ## Where the lines after a duel stand, first to last; each from the start where it will be. A window higher than wide has no place beside the winner: there
-## they stand over the card, as wide as the screen. No place at all (a square window, a phone that folds): nothing is said.
+## they stand over the card, as wide as the screen. No place at all (the outer screen of a phone that folds): nothing is said.
 func last_words_rects() -> Array[Rect2]:
 	_measure()
 	var out: Array[Rect2] = []
@@ -625,8 +626,8 @@ func last_words_rects() -> Array[Rect2]:
 		out.append(Rect2(x, y, w, h))
 		y += h + 2.6 * u
 	y = maxf(0.0, y - 2.6 * u)
-	var low := _sr.position.y + 2.0 * u
-	var top := clampf(_sr.get_center().y - y * 0.42, low, maxf(low, _sr.end.y - y - 2.6 * u))
+	var low := _sr.position.y + 1.0 * u
+	var top := maxf(low, minf(_sr.get_center().y - y * 0.42, get_viewport_rect().size.y * SHOULDER_Y - y - WORDS_SOFT_MM * u))
 	if over:
 		top = maxf(low, (_shown().position.y if _shown() != null else _sr.get_center().y) - y - 5.0 * u)
 	for i in out.size():
