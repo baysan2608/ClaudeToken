@@ -374,6 +374,9 @@ Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `do
 | EB16 | The glide leaned out of the curve, a side was swapped | into it | sign checked in the test |
 | EB17 | A load hardly swung, a rival keeps him facing | it swings out of a side step as well | at most 4 deg in duels (was 1.6) |
 | EB18 | Clips: Earth's ride leaned over the edge, hearth_draw came from the arms, wall_send ended in a guard | upright with the palms down; hips 13 cm to and fro; hands straight into the stance, the front foot steps back | strips; `validate_fighter.py`: soles in all limits |
+| PE1 | One strafe for everybody, a few cm lower for some | 16 clips, four ways to walk (`clips_ways.py`): Earth slides wide, Water crosses and turns, Fire hops in pairs, Air goes edge on; rivals add an accent (`FighterStyle.ACCENT`), the Warden goes through all four | a fresh reviewer sorted 9 of 9 black rows (first version, before the accents); it told hero from rival by clothes and build, not by movement; planted soles 99.88 %, drops of the player 1 a minute; a change of element turns no joint more than 12 deg in a picture |
+| PE2 | The end of the reeling looked like the new low steps | `stagger`: arms thrown out until just before he is free | impact test |
+| PE3 | Faces were masks | `FighterFace`: attention, strain, pain (0.25 s), breath when spent, a win of their own for each; bent and painted in the vertex and fragment shader from the rest place in CUSTOM0 | no texture, no blend shape, 0 MB; 3.4 us a fighter while on; off beyond 6 m and at quality 0; `face_sheet.gd` |
 
 ## Ground, stones in the hand, wind
 

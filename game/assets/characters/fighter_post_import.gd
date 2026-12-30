@@ -128,6 +128,7 @@ class Lump:
 	var own := PackedByteArray()         # CUSTOM1, four bytes
 	var open := false
 	var hem := false
+	var face := false
 	var eye_axes := Vector4.ZERO
 
 
@@ -283,7 +284,10 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	if SLOTS[slot] in ["cloth_main", "cloth_accent", "wraps"]:
 		if _hems(v, n, t, a[Mesh.ARRAY_INDEX], limbs, c, kind, slot, part):
 			l.hem = true
-	l.fold.append_array(_fold_bytes(v, n, t, where, limbs, fold))
+	var bytes := _fold_bytes(v, n, t, where, limbs, fold)
+	if SLOTS[slot] == "skin" or SLOTS[slot] == "hair" and part.get_slice("_", 0) in NAPPED:
+		l.face = _face_bytes(bytes, v) or l.face
+	l.fold.append_array(bytes)
 	l.own.append_array(_own_bytes(v, n, limbs, kind, SLOTS[slot] == "skin"))
 	if out != 0.0:
 		var eased: float = maxf(float(EASE.get("%s:%s" % [part, SLOTS[slot]], 0.0)) - EASE_NECK, 0.0)          # less of it towards the neck
@@ -574,6 +578,20 @@ func _fold_bytes(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32A
 	return out
 
 
+## CUSTOM0 of a head: where it is in the rest pose, for the face to move (fighter_face.gdshaderinc). True if there is any of it.
+static func _face_bytes(out: PackedByteArray, v: PackedVector3Array) -> bool:
+	var any := false
+	for i in v.size():
+		if v[i].y < 1.485 or v[i].z < -0.01 or v[i].y > 1.72:
+			continue
+		out.encode_half(i * 8, v[i].x)
+		out.encode_half(i * 8 + 2, v[i].y - 1.6)
+		out.encode_half(i * 8 + 4, v[i].z)
+		out.encode_half(i * 8 + 6, 1.0)
+		any = true
+	return any
+
+
 ## CUSTOM1: height / 2, way it faces (0 back .. 1 front), then of skin its sheen and thinness, of all else how far to the side it lies and `kind` of free edge.
 func _own_bytes(v: PackedVector3Array, n: PackedVector3Array, limbs: PackedVector4Array, kind: PackedFloat32Array, skin: bool) -> PackedByteArray:
 	var out := PackedByteArray()
@@ -784,6 +802,8 @@ func _material(atlas: String, l: Lump) -> ShaderMaterial:
 	if _materials.has(key):
 		if l.hem:
 			(_materials[key] as ShaderMaterial).set_meta("hem", true)
+		if l.face:
+			(_materials[key] as ShaderMaterial).set_meta("face", true)
 		return _materials[key]
 	var m := ShaderMaterial.new()
 	m.resource_name = atlas
@@ -797,6 +817,8 @@ func _material(atlas: String, l: Lump) -> ShaderMaterial:
 		Color(0.86, 0.83, 0.77), Color(0.2, 0.16, 0.14), Color.WHITE]))
 	if l.hem:
 		m.set_meta("hem", true)
+	if l.face:
+		m.set_meta("face", true)
 	if l.eye_axes != Vector4.ZERO:
 		m.set_shader_parameter("eye_axes", l.eye_axes)
 	_materials[key] = m

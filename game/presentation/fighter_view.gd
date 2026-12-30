@@ -63,6 +63,7 @@ const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
 const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
+const WARDEN_ROUNDS := 2
 const LOW_CALM := 4.0                 # s without a blow after which even near him one walks upright again
 const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
@@ -188,6 +189,12 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
+var face := FighterFace.new()
+var _face_serial := 0
+var _head_bone := -1
+var _head_back := Basis()
+var _look_was := 0.0
 var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
 var _busy := false                    # in a fight's action or stun: blinks wait
@@ -199,6 +206,8 @@ var _sim_vel := Vector3.ZERO          # after the last tick
 var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
 var _slab_y := 0.0                    # m he stands above the floor on the slab he rides
 var _low_t := 0.0                     # s he goes on stepping low (LowStep)
+var _way_rounds := 0                  # of steps the Warden has gone
+var _way_ph := 0.0
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
@@ -368,6 +377,8 @@ func _recolor(n: Node) -> void:
 					_surfaces[sm] = own
 					if sm.has_meta("hem"):
 						_hems.append(own)
+					if sm.has_meta("face"):
+						_mimics.append(own)
 					if sm.get_shader_parameter("eye_axes") != null:
 						_faces.append(own)
 				mi.set_surface_override_material(i, own)
@@ -551,12 +562,26 @@ func set_outfit(id: String) -> void:
 	_light_up()
 
 
+## Whose steps he takes: those of his element. The Warden goes through all four, two rounds of each, one after the other.
+func _way(element: int) -> int:
+	if outfit != "warden":
+		return element
+	var ph := rig.loco.phase
+	if rig.loco.gait_w < 0.1:
+		_way_rounds = element * WARDEN_ROUNDS
+	elif ph < _way_ph - 0.5:
+		_way_rounds = (_way_rounds + 1) % (4 * WARDEN_ROUNDS)
+	_way_ph = ph
+	return _way_rounds / WARDEN_ROUNDS
+
+
 ## The build and the bearing that go with the outfit.
 func _be() -> void:
 	if rig == null:
 		return
 	rig.fit(skel, FighterBuild.of(outfit))
 	rig.style.wear({})
+	rig.style.accent = FighterStyle.ACCENT.get(outfit, {})
 	for id: String in Rivals.DEFS:
 		if Rivals.DEFS[id].outfit == outfit:
 			rig.style.wear(Rivals.DEFS[id].get("style", {}))
@@ -1479,6 +1504,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	else:
 		_calm_t += dt
 	rig.stance = a.element + 1 if (_calm_t < RELAX_AFTER or world == null) else LocomotionBlender.C.IDLE
+	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
 	# ---- gait legs under upper-body actions wherever the sim lets the fighter move
 	var legs := 0.0
 	if a.grounded and inst != null and a.stun <= 0.0:
@@ -1588,6 +1614,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.tick(dt)
 	if not _faces.is_empty():
 		_busy = a.stun > 0.0 or (inst != null and not _settling)
+		_drive_face(a, dt)
 		_animate_face(a, dt)
 	if AnimRigSettings.debug_draw:
 		if _debug_draw == null:
@@ -1673,7 +1700,7 @@ func _animate_face(a: ActorState, dt: float) -> void:
 			_blink_t = 1.6 + fposmod(_calm_t * 3.3 + global_position.x * 7.7 + rig.seed_phase + _hit_serial, 2.9)
 		if _blink_t < 0.0:
 			shut = minf(sin(clampf(-_blink_t / BLINK_TIME, 0.0, 1.0) * PI) * 1.5, 1.0)
-		shut = maxf(shut, 0.22 * rig.fatigue + 0.08)
+		shut = maxf(shut, 0.22 * rig.fatigue + 0.08 + 0.30 * face.now[FighterFace.F.SQUINT])
 		if a.stun > 0.0 and rig.hits.awake:
 			shut = maxf(shut, clampf(rig.hits.torso.length() * 4.0, 0.0, 0.85))
 	if a.stun_kind == "knockdown" and a.stun > 0.0 and a.health <= 0.0:
@@ -1685,6 +1712,52 @@ func _animate_face(a: ActorState, dt: float) -> void:
 	for m in _faces:
 		m.set_shader_parameter("blink", face.x)
 		m.set_shader_parameter("gaze", Vector2(face.y, face.z))
+
+
+## The rest of the face, for whoever is close to the camera.
+func _drive_face(a: ActorState, dt: float) -> void:
+	var close := face.forced.size() > 0
+	if lod == 0 and not close and not _mimics.is_empty():
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		close = cam != null and cam.global_position.distance_squared_to(global_position) < FighterFace.NEAR * FighterFace.NEAR * (1.0 if face.on else 0.85)
+	if not close:
+		if face.on:
+			face.on = false
+			face.reset()
+			for m in _mimics:
+				m.set_shader_parameter("face_b", Vector4.ZERO)
+		_face_serial = _hit_serial
+		return
+	if not face.on:
+		face.on = true
+		_face_serial = _hit_serial
+	if _face_serial != _hit_serial:
+		_face_serial = _hit_serial
+		face.hurt()
+	var inst := a.action
+	var strain := clampf(rig.load / 0.444, 0.0, 1.0)
+	if inst != null and a.stun <= 0.0 and inst.phase == ActionInst.P.CHARGE:
+		strain = maxf(strain, clampf(inst.total * 1.6, 0.0, 1.0))
+	var spent := maxf(rig.fatigue, 1.0 - smoothstep(25.0, 40.0, a.health))
+	var mood := ""
+	if _cur.begins_with("victory"):
+		mood = "won"
+	elif _cur.begins_with("defeat") or a.health <= 0.0:
+		mood = "lost"
+	face.tick(dt, outfit, rig.look_target_w > 0.5, strain, spent, sin(rig._breath), mood)
+	# a quick turn of the head takes a blink with it
+	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7:
+		_blink_t = 0.0
+	_look_was = rig.look_yaw
+	if _head_bone < 0:
+		_head_bone = skel.find_bone("head")
+		_head_back = skel.get_bone_global_rest(_head_bone).basis.inverse()
+	var n := face.now
+	var turn := skel.get_bone_global_pose(_head_bone).basis * _head_back
+	for m in _mimics:
+		m.set_shader_parameter("face_a", Vector4(n[0], n[1], n[2], n[3]))
+		m.set_shader_parameter("face_b", Vector4(n[4], n[5], 0.0, 1.0))
+		m.set_shader_parameter("head_turn", turn)
 
 
 # ------------------------------------------------------------------ fallback mannequin

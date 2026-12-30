@@ -61,6 +61,7 @@ func _agree(what: String, verb: String, body: int = -2) -> void:
 	var done: bool = r[0] != ""
 	check(done == bool(o.ok), "%s: %s, and it does (%s)" % [what, "can be had" if o.ok else "cannot (%s)" % o.why, r])
 	if done and o.ok:
+		check(o.why == "" or o.verb == "heat", "%s: nothing speaks against it (%s)" % [what, o.why])      # Fire warns of a weight it still tries
 		check(r[0] == {"catch": "lift"}.get(verb, verb) or r[0] == "held", "%s: does %s, said %s" % [what, r[0], verb])
 		if int(o.body) >= 0 and verb != "draw":
 			check(int(r[1]) == int(o.body), "%s: to the body it named" % what)

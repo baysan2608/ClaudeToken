@@ -42,7 +42,8 @@ static func technique(w: CombatWorld, a: ActorState, dir := Vector3.ZERO, el := 
 			if s == null:
 				return _make("lift", -1, a.pos + a.forward() * 0.85, 0.45, a.focus >= float(Moves.DEFS.earth_tech.cost), "focus")
 			var coming := s.is_projectile() and s.attack_owner != a.id and s.vel.dot(a.chest() - s.pos) > 0.0
-			var o := _of("catch" if coming else "lift", s, s.mass <= a.max_control_mass, "mass")
+			var light := s.mass <= a.max_control_mass
+			var o := _of("catch" if coming else "lift", s, light, "" if light else "mass")
 			o["incoming"] = coming
 			return o
 		Sim.Element.WATER:
