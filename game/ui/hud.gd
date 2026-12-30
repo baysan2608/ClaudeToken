@@ -169,6 +169,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	vignette()                # built while the game loads: 5 ms that used to fall on the first guard or blow
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
