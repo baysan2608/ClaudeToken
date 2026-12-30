@@ -1361,26 +1361,15 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	var marker := {"target_screen_pos": null}
 	var held := world.held(player)
 	var words: Dictionary = UiText.TECH_LABELS[player.element]
-	match player.element:
-		Sim.Element.EARTH:
-			label = words.held if held else words.free
-		Sim.Element.WATER:
-			var ice := held == null and ActWater.ice_target(world, player, world.aim_dir(player, intents.get(player.id, ActorIntent.new()))) != null
-			label = (words.held_ice if held.phase == Sim.Phase.FROZEN else words.held) if held else (words.ice if ice else words.free)
-			ok = held != null or ice or player.water_carried >= 1.0 or _water_in_reach()
-		Sim.Element.FIRE:
-			if held and held.is_stone():
-				label = words.held_molten if held.phase == Sim.Phase.MOLTEN else words.held
-			else:
-				var pv := ActFire.preview(world, player, world.aim_dir(player, intents.get(player.id, ActorIntent.new())))
-				label = words.get(pv.mode, words.none)
-				ok = pv.ok
-				var pb := world.get_body(pv.body)
-				if pb and not (pb.attack_id != 0 and pb.attack_owner == player.id):    # not on the player's own wave
-					# The dial names the verb and the plate names the rival: the marker only adds the weight.
-					marker = TargetMarker.frame(cam, pb.pos - Vector3(0, pb.radius, 0), pb.radius * 2.0, "%d kg%s" % [int(pb.mass), ", too heavy" if pv.reason == "mass" else ""])
-		Sim.Element.AIR:
-			label = words.air if not player.grounded and player.has("glide") else words.free
+	var aim := world.aim_dir(player, intents.get(player.id, ActorIntent.new()))
+	var can := Place.technique(world, player, aim)
+	label = words.get(can.verb, "—")
+	ok = can.ok
+	var thing := world.get_body(int(can.body))
+	if thing and held == null and (player.element == Sim.Element.FIRE or can.get("incoming", false) or can.verb == "seize") \
+			and not (thing.attack_id != 0 and thing.attack_owner == player.id):    # not on the player's own wave
+		# The dial names the verb and the plate names the rival: the marker only adds the weight.
+		marker = TargetMarker.frame(cam, thing.pos - Vector3(0, thing.radius, 0), float(can.size), "%d kg%s" % [int(thing.mass), ", too heavy" if can.why == "mass" else ""])
 	var unlocked: Array[int] = []
 	for i in 4:
 		if player.elements[i]:
@@ -1421,18 +1410,6 @@ static func attack_ring_context(a: ActorState) -> Dictionary:
 	if inst != null and TouchControls.ATTACK_MOVES.has(inst.id) and (inst.phase == ActionInst.P.STARTUP or inst.phase == ActionInst.P.CHARGE):
 		return {"attack_charge": inst.total, "attack_element": inst.element}
 	return {"attack_charge": -1.0, "attack_element": -1}
-
-
-## The sources ActWater._draw takes from: the pool edge within reach, or a liquid puddle in the
-## aim cone. (The waterskin, >= 1 kg carried, is checked by the caller.)
-func _water_in_reach() -> bool:
-	var ar := world.arena
-	var reach := float(Moves.DEFS.water_tech.reach)
-	var pn := ar.nearest_water(player.pos)
-	if Vector2(pn.x - player.pos.x, pn.z - player.pos.z).length() < reach and world.pool.mass > float(Moves.DEFS.water_tech.draw_rate) * Sim.DT:
-		return true
-	var aim := world.aim_dir(player, intents.get(player.id, ActorIntent.new()))
-	return world.find_body(player, aim, reach, 70.0, ActWater._water_filter) != null
 
 
 func _debug_lines() -> PackedStringArray:

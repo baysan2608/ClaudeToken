@@ -142,7 +142,10 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			return b.hold_attack(el, 0.92 * tell)     # with "beat" in the config: the crackle and one beat (AiBrain)
 		"seize":
 			var s := b.loose_stone(7.0)
-			return s != null and b.hold_technique(el, s.id, 0.8)
+			if s == null or not b.hold_technique(el, s.id, 0.8):
+				return false
+			b.aim_through(foe, s.id)
+			return true
 		"wall":
 			# Up, wait for them to spend something on it, down, and the next stone comes over the rubble.
 			if not b.hold_guard(el, b.rng.randf_range(0.7, 1.2)):

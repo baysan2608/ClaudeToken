@@ -95,6 +95,7 @@ var _beat_at := INF        # when the charged bolt goes: always the same beat af
 var _cue := ""             # the quick strike the ready stance announces
 var cue_no := 0            # counts these announcements: what a watching stand-in player gets to see (readying())
 var _run_in := false       # the quick strike being planned comes out of a run: from RUN_IN further away
+var _through := -1          # a stone lying on the way: the one in the hands is thrown at it, and it flies on at them
 var _charging := false     # ... and it has begun
 var foe_brain: AiBrain = null      # stand-in players only: whose announcements to watch
 var _gap := 0              # 1 closing in, -1 backing off, 0 inside the preferred band
@@ -282,6 +283,8 @@ func _continue_holds(foe: ActorState) -> void:
 			if not _hold_started and act != null and act != _hold_from and (act.id == "fire_tech" or act.id == "earth_tech" or act.id == "water_tech" or act.id == "air_tech"):
 				_hold_started = true
 			var done := _t >= _hold_until
+			if _through >= 0 and act != null and act.id == "earth_tech":
+				_aim_through(act)
 			if _catching and b != null and b.controller == me.id:
 				done = act != null and float(act.data.get("in_hand", 0.0)) >= 0.16     # got it: straight back with it
 			elif _catching and _hold_started and (b == null or not b.alive or b.attack_owner == me.id or b.attack_id == 0):
@@ -682,6 +685,11 @@ func _act_on(decision: String, b: MatBody, tti: float = 1.0) -> bool:
 		"dodge":
 			_sidestep(b.pos)
 			return true
+		"clash":
+			if me.element != Sim.Element.EARTH:
+				intent.element_select = Sim.Element.EARTH
+			_schedule("attack:%d" % Sim.Element.EARTH, 0.0)
+			return true
 		"gust", "lash", "scorch":
 			# Swat it (or melt the ice): the strike must be active while it is still a few metres out.
 			var el: int = {"gust": Sim.Element.AIR, "lash": Sim.Element.WATER, "scorch": Sim.Element.FIRE}[decision]
@@ -820,6 +828,10 @@ func _can_answer(k: String, b: MatBody, tti: float) -> bool:
 			return b.mass <= 25.0 and tti > 0.34 and me.focus >= 6.0 and me.water_carried >= 1.0
 		"scorch":
 			return b.is_water() and b.phase == Sim.Phase.FROZEN and tti > 0.3 and me.focus + me.heat_reserve * 0.1 >= 8.0
+		"clash":
+			# A stone of one's own out of the air into theirs: only when it can be up and away in time.
+			return b.is_stone() and b.liquid <= 0.5 and b.mass >= 12.0 and cfg.elements.has(Sim.Element.EARTH) and me.focus >= 8.0 \
+				and tti > float(Moves.DEFS.earth_attack.startup) + 0.1
 		"catch":
 			return tti > 0.3 and me.focus >= 8.0 and b.mass <= me.max_control_mass and ((b.is_stone() and cfg.elements.has(Sim.Element.EARTH)) \
 				or (b.is_water() and b.phase == Sim.Phase.FROZEN and cfg.elements.has(Sim.Element.WATER)))
@@ -1345,7 +1357,7 @@ func stone_to_walk_to(r: float) -> MatBody:
 	var best: MatBody = null
 	var bd := r
 	for b in w.bodies:
-		if b.alive and b.is_stone() and b.form == Sim.Form.CHUNK and b.controller < 0 and b.attack_id == 0 and b.mass <= 26.0 and b.temp < Sim.HOT_ROCK_C - 40.0:
+		if b.alive and b.is_stone() and b.form == Sim.Form.CHUNK and b.controller < 0 and b.attack_id == 0 and b.mass <= 26.0 and b.temp < Sim.HOT_ROCK_C - 40.0 and b.vel.length() < 1.5:
 			var d := me.pos.distance_to(b.pos)
 			if d < bd and walk_ok(b.pos):
 				bd = d
@@ -1398,6 +1410,32 @@ func _hold_tech(body_id: int, secs: float) -> void:
 	_hold_from = me.action
 	_hold_draw = false
 	_catching = false
+	_through = -1
+
+
+## With a stone in hand and another lying within this many degrees of the way to them, one can be thrown at them with the other.
+const THROUGH := 15.0
+
+
+func aim_through(foe: ActorState, but: int) -> void:
+	if rng.randf() >= float(cfg.get("through", 0.0)):
+		return
+	var to := foe.pos - me.pos
+	to.y = 0.0
+	var o := Clash.lying(w, me, to.normalized(), THROUGH, to.length() - 1.5, but)
+	if o != null:
+		_through = o.id
+		_count("through")
+
+
+func _aim_through(act: ActionInst) -> void:
+	var o := w.get_body(_through)
+	var mine := w.held(me)
+	if o == null or not o.alive or o.controller >= 0 or o.vel.length() > 1.0 or act.phase != ActionInst.P.CHANNEL:
+		return
+	if mine != null and mine.id != _through:
+		intent.aim_dir = Vector3(o.pos.x - me.pos.x, 0.0, o.pos.z - me.pos.z).normalized()
+		intent.aim_active = true
 
 
 # ------------------------------------------------------------------ opportunities / offense

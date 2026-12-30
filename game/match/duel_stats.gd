@@ -25,6 +25,7 @@ var _hurt := {}           # actor id -> {dmg, from}: the chain running now
 var _busy := 0            # tick of the last thing worth watching
 var _matter := {}         # body id -> {by: last holder, steps: {}}
 var _gust := {}
+var _struck := {}         # body id -> tick at which another stone struck it on
 var _cue := {}            # actor id -> [tick, move id] of the last quick strike that was announced
 
 
@@ -54,6 +55,8 @@ func observe(evs: Array[Dictionary]) -> void:
 	for e in evs:
 		if e.type == "deflect" and e.get("verb", "") == "gust":
 			_gust[e.body] = now
+		elif e.type == "clash" and not e.both:
+			_struck[e.other] = now
 		elif e.type == "telegraph" and AiPlays.QUICK.has(e.move):
 			_cue[e.actor] = [now, AiPlays.QUICK[e.move]]
 	for id in _ids:
@@ -131,6 +134,9 @@ func _bodies(now: int) -> void:
 		elif int(_gust.get(b.id, -9)) >= now - 1:
 			nm = "gust_return"
 			start = now
+		elif int(_struck.get(b.id, -9)) >= now:
+			nm = "struck_stone"
+			start = now
 		_src[b.attack_id] = {"by": a.id, "move": nm, "start": start}
 		var m: Dictionary = _matter.get_or_add(b.id, {"by": -1, "steps": {}})
 		if m.has("from") and int(m.from) != a.id and nm != "redirect" and nm != "gust_return":
@@ -156,6 +162,11 @@ func _event(e: Dictionary, now: int) -> void:
 				if e.type == "hit":
 					_add(out.landed[by], s.move, 1.0)
 			_add(out.taken[id], s.move, dmg)
+		"clash":
+			if _ids.has(id):
+				_add(out.hands[id], "clash", 1.0)
+				if e.both:
+					_busy = now
 		"slam":
 			if _ids.has(int(e.attacker)):
 				_add(out.dealt[e.attacker], "slam", float(e.damage))

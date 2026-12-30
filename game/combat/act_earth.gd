@@ -69,6 +69,8 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 		var target := _throw_target(w, a, inst)
 		if heavy:
 			target += _lead(w, a, inst, target, spd)
+		elif inst.id == "earth_tech":
+			target = _through(w, a, inst, b, target)
 		var v := launch_vel(b.pos, target, spd)
 		w.release_body(a, v, true, dmg * mass_scale, bal * mass_scale)
 		w.emit("launch", {"actor": a.id, "body": b.id, "speed": spd, "heavy": heavy})
@@ -118,8 +120,7 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 				w.spend_focus(a, minf(a.focus, float(inst.def.cost)))
 			inst.data["in_hand"] = float(inst.data.get("in_hand", 0.0)) + Sim.DT
 			if not it.tech_held and float(inst.data.in_hand) >= TAP_LIFT:
-				w.set_phase(a, inst, ActionInst.P.ACTIVE)
-				_throw_held(w, a, inst)
+				w.set_phase(a, inst, ActionInst.P.ACTIVE)       # lets it fly (on_phase)
 
 
 static func on_interrupt(w: CombatWorld, a: ActorState, _inst: ActionInst, _reason: String) -> void:
@@ -128,12 +129,17 @@ static func on_interrupt(w: CombatWorld, a: ActorState, _inst: ActionInst, _reas
 
 # ---------------------------------------------------------------------------
 
+## The stone the technique would reach for: one on its way here first, else the nearest in the cone.
+static func stone_target(w: CombatWorld, a: ActorState, dir: Vector3) -> MatBody:
+	return w.find_body(a, dir, float(Moves.DEFS.earth_tech.reach), 65.0, func(b: MatBody) -> bool: return _stone_filter(b) and b.controller != a.id)
+
+
 static func _seek(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 	var reach := float(inst.def.reach)
 	var tid: int = inst.data.get("target", -1)
 	var tb := w.get_body(tid)
 	if tb == null or not tb.alive or not _stone_filter(tb) or tb.controller == a.id:
-		tb = w.find_body(a, w.aim_dir(a, it), reach, 65.0, _stone_filter)
+		tb = stone_target(w, a, w.aim_dir(a, it))
 		if tb != null:
 			inst.data["target"] = tb.id
 			w.emit("target_body", {"actor": a.id, "body": tb.id})
@@ -156,18 +162,6 @@ static func _seek(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorInte
 		else:
 			w.emit("insufficient", {"actor": a.id, "what": "focus", "move": inst.id})
 			w.set_phase(a, inst, ActionInst.P.RECOVERY)
-
-
-static func _throw_held(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
-	var b := w.held(a)
-	if b == null:
-		return
-	var mass_scale := sqrt(b.mass / Sim.STONE_SHOT_MASS)
-	var target := _throw_target(w, a, inst)
-	var spd := float(inst.def.speed) / maxf(1.0, mass_scale * 0.8)
-	var v := launch_vel(b.pos, target, spd)
-	w.release_body(a, v, true, float(inst.def.damage) * mass_scale, float(inst.def.balance) * mass_scale)
-	w.emit("launch", {"actor": a.id, "body": b.id, "speed": spd})
 
 
 static func _throw_target(w: CombatWorld, a: ActorState, inst: ActionInst) -> Vector3:
@@ -194,6 +188,19 @@ static func _lead(w: CombatWorld, a: ActorState, inst: ActionInst, target: Vecto
 		return Vector3.ZERO
 	var flight := Vector2(target.x - a.pos.x, target.z - a.pos.z).length() / speed
 	return Vector3(t.vel.x, 0, t.vel.z).limit_length(LEAD_SPEED) * maxf(0.0, flight * LEAD - 0.2)
+
+
+## Aimed at a stone that lies on the floor before them, the throw goes at that one, and from behind: struck, it flies on at them.
+static func _through(w: CombatWorld, a: ActorState, inst: ActionInst, b: MatBody, target: Vector3) -> Vector3:
+	var t := w.get_actor(a.lock_target)
+	if t == null or not inst.data.get("aim_active", false):
+		return target
+	var dir: Vector3 = inst.data.aim
+	var o := Clash.lying(w, a, dir, Clash.PICK, a.pos.distance_to(t.pos) - 0.8, b.id)
+	if o == null:
+		return target
+	var at_it := Vector3(o.pos.x - a.pos.x, 0, o.pos.z - a.pos.z).normalized().dot(dir)
+	return Clash.behind(o, b.radius, t.pos) if at_it > Vector3(t.pos.x - a.pos.x, 0, t.pos.z - a.pos.z).normalized().dot(dir) else target
 
 
 static func _rip(w: CombatWorld, a: ActorState, mass: float) -> MatBody:

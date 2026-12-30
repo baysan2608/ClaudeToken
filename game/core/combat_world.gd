@@ -48,6 +48,13 @@ const TURN_POISE := 15.0          # ... and balance
 const CARRY_SPEED := 2.0         # m/s: a light strike begun faster than this is a strike on the run: the fighter goes on into it ...
 const CARRY_DECEL := 13.0        # m/s2 ... losing his speed over the blow instead of at its start (DECEL) ...
 const CARRY_OUT := 0.7           # ... and runs on out of it, and out of an evade, at this share of what the stick asks (planted: 0.25)
+const ROLL_DRAG := 9.0           # m/s2 a cold stone loses rolling over the paving, whatever it weighs
+const LANDS_HARD := 3.0          # m/s: a throw that comes down faster than this bites into the paving ...
+const LAND_KEEP := 0.6           # ... and rolls on with this share of its speed
+const KERB := 1.0                # m: a stone that has rolled further than this is stopped by the kerb of the pool
+const GLANCE_BACK := 0.105       # share of its speed a stone keeps on its way back from a fighter ...
+const GLANCE_SIDE := Vector2(1.5, 2.5)   # ... m/s it goes off to the side it struck, from the middle to the edge
+const GLANCE_WAY := 2.0          # m such a stone goes, about
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
 var arena: ArenaMap
@@ -1454,6 +1461,8 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		b.pos = out
 		if t == 0.0:
 			t = -1.0       # past a corner: nearer to it than the grown box, but clear of the stone itself
+	if b.vel.length_squared() > Clash.MIN_SPEED * Clash.MIN_SPEED and Clash.takes_part(b):
+		np = Clash.sweep(self, b, np)
 	var hit_wall_body: MatBody = null
 	for w in bodies:
 		if w.alive and w.form == Sim.Form.WALL and w.wall_rise > 0.3 and w != b and point_in_wall(np, w, b.radius * 0.7):
@@ -1480,6 +1489,10 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		if absf(np.z) > lim:
 			np.z = signf(np.z) * (lim - 0.01)
 			b.vel.z *= -0.15
+	if b.on_ground and arena.in_pool(np.x, np.z) and not arena.in_pool(b.pos.x, b.pos.z) and b.is_stone() and b.liquid <= 0.0 \
+			and Vector2(np.x - b.rolls_from.x, np.z - b.rolls_from.z).length() > KERB:
+		b.vel *= -0.15
+		np = b.pos
 	var g := arena.ground_height(np.x, np.z, np.y + 0.3)
 	if np.y - bottom <= g:
 		np.y = g + bottom
@@ -1493,8 +1506,11 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 			b.pos = np
 			_shatter(b)
 			return
-		b.vel.y = 0.0
-		b.vel *= 0.82 if b.form != Sim.Form.BLOB else 0.3
+		if b.form == Sim.Form.CHUNK and b.is_stone() and b.liquid <= 0.0:
+			np = _roll(b, np, dt)
+		else:
+			b.vel.y = 0.0
+			b.vel *= 0.82 if b.form != Sim.Form.BLOB else 0.3
 		b.on_ground = true
 		if b.vel.length() < 0.4:
 			b.vel = Vector3.ZERO
@@ -1503,6 +1519,20 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		b.on_ground = false
 	b.pos = np
 	_quench_contact(b, dt)
+
+
+## A cold stone on the floor rolls out under a constant drag. It hurts nobody once it is slow, and the kerb keeps it out of the water unless it came
+## down right beside it. Returns where it comes to.
+func _roll(b: MatBody, np: Vector3, dt: float) -> Vector3:
+	if not b.on_ground:
+		b.rolls_from = np
+		if b.vel.y < -LANDS_HARD:
+			b.vel *= LAND_KEEP
+	b.vel.y = 0.0
+	b.vel = b.vel.move_toward(Vector3.ZERO, ROLL_DRAG * dt)
+	if b.vel.length() < Clash.LIVE:
+		b.attack_id = 0
+	return np
 
 
 ## Molten/softened stone touching the pool or a puddle is quenched, moving or at rest.
@@ -1865,12 +1895,35 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 		harm(a, 4.0)
 		emit("burn", {"actor": a.id, "body": b.id})
 	if res == "block" or res == "hit" or res == "knockdown" or res == "guard_break":
-		b.vel = -b.vel * 0.15 + Vector3(0, 1.5, 0)
+		if b.is_stone() and b.form == Sim.Form.CHUNK:
+			_glance(b, a)
+		else:
+			b.vel = -b.vel * 0.15 + Vector3(0, 1.5, 0)
 		b.attack_id = 0
 		if b.form == Sim.Form.SHARD:
 			_shatter(b)
 		elif b.is_water() and b.phase == Sim.Phase.LIQUID:
 			_water_to_puddle(b)
+
+
+## A stone that struck a fighter goes off to the side of him it struck, so that rocks do not pile up at anybody's feet. Not into water that lies
+## further away than a step: then to the other side, or just down.
+func _glance(b: MatBody, a: ActorState) -> void:
+	var way := Vector3(b.vel.x, 0.0, b.vel.z).normalized()
+	var side := way.cross(Vector3.UP)
+	var off := (b.pos - a.pos).dot(side)
+	if off < 0.0 or (off == 0.0 and b.id % 2 == 1):
+		side = -side
+	var out := lerpf(GLANCE_SIDE.x, GLANCE_SIDE.y, clampf(absf(off) / (b.radius + Sim.ACTOR_RADIUS), 0.0, 1.0))
+	var back := -b.vel * GLANCE_BACK
+	var n := arena.nearest_water(b.pos)
+	if Vector2(n.x - b.pos.x, n.z - b.pos.z).length() > KERB:
+		var ends := func(s: Vector3) -> bool: return arena.in_pool(b.pos.x + s.x * GLANCE_WAY, b.pos.z + s.z * GLANCE_WAY)
+		if ends.call(side):
+			side = -side
+			if ends.call(side):
+				out = 0.0
+	b.vel = back + side * out + Vector3(0, 1.5, 0)
 
 
 # ============================================================== cleanup & caps

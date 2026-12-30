@@ -54,13 +54,13 @@ const TECHNIQUE_NAMES := {
 	"redirect_current": "Return the current", "glide": "Glide",
 }
 
-## The word on the technique dial: what a press would do now, per element (Sim.Element). No two elements share one: the dial
+## The word on the technique dial: what a press would do now, per element (Sim.Element) and verb (Place.technique). No two elements share one: the dial
 ## changes its word with the element, and the word says whose it is.
 const TECH_LABELS := [
-	{"free": "LIFT", "held": "THROW"},
-	{"free": "DRAW", "ice": "SEIZE", "held": "STREAM", "held_ice": "HURL"},
-	{"HEAT": "HEAT", "DRAW": "DRAIN", "VENT": "VENT", "held": "HEAT", "held_molten": "POUR", "none": "—"},
-	{"free": "RISE", "air": "GLIDE"},
+	{"lift": "LIFT", "catch": "CATCH", "throw": "THROW"},
+	{"draw": "DRAW", "seize": "SEIZE", "stream": "STREAM", "hurl": "HURL"},
+	{"heat": "HEAT", "drain": "DRAIN", "vent": "VENT", "pour": "POUR", "": "—"},
+	{"rise": "RISE", "glide": "GLIDE"},
 ]
 
 ## A trial's pause page: the way on without it.

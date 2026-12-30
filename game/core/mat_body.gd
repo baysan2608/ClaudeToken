@@ -56,6 +56,7 @@ var charge := 0.0
 var age := 0.0
 var max_life := -1.0               # < 0 = unlimited
 var rest_time := 0.0               # seconds spent resting on ground
+var rolls_from := Vector3.ZERO     # where a cold stone last came down on the floor
 
 # --- Wave state (form WAVE) ---------------------------------------------------
 var wave_dir := Vector3.ZERO

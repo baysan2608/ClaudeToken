@@ -132,6 +132,16 @@ with the stick still that way ends at 0.7 of the run instead of in a stop, so a 
 second with a blow in it covers 4.3 (stone) to 4.9 m (flare); it was 2.9 to 3.7. A blow from a stand or a walk is what it was to the tick, and everything charged, every guard and
 every technique still plants the feet. A shove that slides out is no run. The answer to it: a runner is committed to his line; guard, wall, or a step aside.
 
+**Stone meets stone** (`Clash`, swept each tick): a moving cold chunk that touches another shares its momentum along the line between them and bounces by 0.25. Two hostile
+throws that meet end each other. A loose stone up to 60 kg struck to more than 5 m/s flies on as a new throw of whoever threw the first, for its damage and Balance times
+its share of the speed (0.3 to 1.0); a heavier one stops the throw and shifts. Molten stone, walls and stones in the hands take no part. With Earth, aim the technique at a
+stone that lies nearer than the foe (within 4°): the throw goes at it from behind and drives it at them. The answer is the one to any stone: guard, redirect, evade.
+**Rolling**: a cold chunk on the floor brakes with 9 m/s² (`ROLL_DRAG`), so 8 m/s carry it 4.3 m; below 5 m/s it is no blow any more, and it turns back at the edge of the
+water unless it came to the floor within 1 m of it. A stone that struck a fighter glances off to the side of him it struck, at 1.5 to 2.5 m/s, with a little of its way back.
+
+**What can I use?** `Place.technique` says what the technique would do on this very tick ({verb, body, at, size, ok, why}); `Place.offer` adds what Strike could use. The word on
+the dial, the target frame and the rivals ask the same function, and it asks the functions the moves themselves use.
+
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
 |---|---|---|---|---|
 | Earth | Stone shot (rip 20 kg or reuse a loose stone) / heave 45 kg | Raises a 120 kg wall; guard pressed ≤0.18 s before a stone meets it **redirects** it at the thrower | Seize nearest stone in the aim cone (incoming preferred), hold, drag to aim, release to throw; rips one from the ground if none | sidestep |
