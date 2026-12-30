@@ -60,6 +60,7 @@ const RIDE_BANK_AT := 20.0            # m/s2 across at which that is reached
 const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
 const ROOTED_T := 0.15                # s
+const WATER_LEAD := 0.62              # s into water_hold at which the hands are 0.12 s ahead of the water they lead
 const THROW_LEAD := 0.15              # s before the stone leaves
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
@@ -1151,7 +1152,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			if ph == P.STARTUP:
 				_play("water_draw", key, 1.0, 0.08)
 			elif ph == P.CHANNEL:
-				_play("water_hold", hold, 1.0, 0.2)
+				_play("water_hold", hold, 1.0, 0.2, WATER_LEAD)     # the clip and the water go round in the same time (ActWater.SWAY_TIME)
 			else:
 				_strike("water_whip", strike, 0.04)
 		"fire_attack":

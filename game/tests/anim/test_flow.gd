@@ -144,3 +144,13 @@ func test_a_stone_in_the_hands_has_weight() -> void:
 	check(hips[4.0] - hips[45.0] > 0.055 and hips[4.0] - hips[45.0] < 0.11, "a heavy stone bends the knees (%.3f m)" % (hips[4.0] - hips[45.0]))
 	check(hips[20.0] - hips[45.0] > 0.03, "45 kg looks heavier than 20 (%.3f m)" % (hips[20.0] - hips[45.0]))
 	check(out[45.0] > 0.12, "he goes after a heavy stone (%.3f m)" % out[45.0])
+
+
+func test_the_hands_lead_the_water() -> void:
+	_stage(1)
+	st.run(20)
+	var got := preload("res://tests/anim/flow.gd").hold(st, p, 6.0)
+	note("hands and water correlate %.2f, the hands %.2f s ahead" % [got.x, got.y])
+	check(got.x > 0.8, "the water goes where the hands go (%.2f)" % got.x)
+	check(got.y >= 0.08 and got.y <= 0.18, "the hands go first (%.2f s)" % got.y)
+	_done()
