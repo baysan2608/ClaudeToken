@@ -58,6 +58,8 @@ const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air
 const RIDE_BANK := deg_to_rad(24.0)   # into the curve, at most ...
 const RIDE_BANK_AT := 20.0            # m/s2 across at which that is reached
 const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
+const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
+const ROOTED_T := 0.15                # s
 const THROW_LEAD := 0.15              # s before the stone leaves
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
@@ -173,6 +175,8 @@ var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
 var _settling := false                # the action is recovering but its clip is done: back into the stance
+var _load_was := 0.0                  # kg he held last
+var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
 var _low_t := 0.0                     # s he goes on stepping low (LowStep)
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
@@ -643,6 +647,7 @@ func snap(a: ActorState) -> void:
 	_to_camera = 0.0
 	_deflect_t = 0.0
 	_low_t = 0.0
+	_rooted_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
 	traces.fresh(1.0 if traces.rain > 0.0 else 0.0)
@@ -1252,6 +1257,8 @@ func _react_to_sim(a: ActorState) -> void:
 			cloth.blow(a.last_hit_dir, 0.8 * s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
+			if res == "hit" and a.grounded and Vector2(a.vel.x, a.vel.z).length() >= ROOTED_FROM:
+				_rooted_t = ROOTED_T
 		elif res == "block":
 			# The sim reports a broken guard as "block" too and has already refilled some balance.
 			var heavy := 1.0 if a.stun > 0.0 and a.stun_kind == "guard_break" else smoothstep(4.0, 13.0, bal)
@@ -1428,7 +1435,16 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
 	rig.leap = inst != null and not _settling and not riding and inst.id == "evade"
 	rig.ik_target_w = 1.0 if (a.grounded and (not lifts or rig.leap) and not down) else 0.0
-	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0
+	_rooted_t -= dt
+	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0 or _rooted_t > 0.0
+	# ---- the weight in his hands
+	var stone := world.held(a) if world != null and not riding and a.stun <= 0.0 and inst != null and (inst.id == "earth_attack" or inst.id == "earth_tech") else null
+	rig.turning = _yaw_rate_s
+	if stone != null and stone.mat == Sim.Mat.STONE:
+		_load_was = stone.mass
+	elif rig.load_target > 0.0 and inst != null and (inst.phase == ActionInst.P.ACTIVE or inst.phase == ActionInst.P.RECOVERY) and a.stun <= 0.0:
+		rig.heave(clampf(_load_was / 45.0, 0.0, 1.0))
+	rig.load_target = stone.mass if stone != null and stone.mat == Sim.Mat.STONE else 0.0
 	rig.braking = _brake_t > 0.0 or _vel_meas.length() < 0.5 and _have_meas
 	rig.run_out = _run_out
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)

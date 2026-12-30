@@ -43,6 +43,11 @@ const RUN_RISE := 0.035              # m
 const RUN_LEAN := 0.05               # rad
 const COUNTER := 0.5                 # share of the hips' turn the shoulders make the other way, in a blow over running legs
 const BANK_RATE := 16.0               # 1/s: four fifths of a bank within 0.1 s
+const LOAD_DROP := Vector3(0.0, 0.04, 0.09)   # m the hips go down at 0, 20 and 45 kg
+const LOAD_BACK := 0.105             # rad, the trunk against the weight
+const LOAD_STEP := 0.80              # length of a stride at 45 kg
+const HEAVE := 0.10                  # m over the front foot when it goes, on top of the clip's own
+const HEAVE_T := Vector2(0.07, 0.42) # s there, s back
 const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in every ride, is about to come down
 const CARRY_TO := S.HAND_R            # the last slot whose speed goes through a cut; hips and legs only keep their place
 const CARRY_MAX := 1.2               # rad: speed x time a joint may bring into a new clip
@@ -89,6 +94,8 @@ var punch_target := 0.0              # straight punch accent (hips, chest, arm)
 var punch_side := 1.0                # ... thrown with the left hand (1) or the right (-1)
 var pivoting := false                # a kick: the standing foot turns on its ball
 var style_target := 0.0              # how much of `style` is worn
+var load_target := 0.0               # kg of stone in his hands
+var turning := 0.0                   # rad/s, + to his left
 var low_target := 0.0                # between blows: the step of `element` instead of everybody's walk
 var element := 0
 var react_w := 1.0                   # 1 = the reaction clip rides on the stance, 0 = the plain clip
@@ -107,6 +114,11 @@ var low := LowStep.new()
 # ---- state ----
 var legs_w := 0.0
 var low_on := 0.0
+var load := 0.0                      # 0..1.0 = 45 kg, as the body has taken it on
+var load_swing := 0.0                # rad about the upright: the arms with the load, behind in a turn and past it at the end
+var _swing_v := 0.0
+var _heave := -1.0                   # s since a heavy stone left the hands, or -1
+var _heave_k := 0.0
 var gait_step := 1.0                 # length of a stride against the clips'
 var punch := 0.0
 var ik_w := 0.0
@@ -279,6 +291,10 @@ func reset() -> void:
 	lean_v = Vector2.ZERO
 	bank = Vector2.ZERO
 	low.reset()
+	load = 0.0
+	load_swing = 0.0
+	_swing_v = 0.0
+	_heave = -1.0
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -305,7 +321,8 @@ func tick(dt_in: float) -> void:
 	_time += dt
 	var set_ := AnimRigSettings
 	low.tick(dt, element, low_target if (set_.presence and lod == 0) else 0.0, loco.phase, loco.gait_w, local_vel.x)
-	gait_step = lerpf(1.0, style.step, style.w) * lerpf(1.0, low.step, low.w)
+	_carry_load(dt)
+	gait_step = lerpf(1.0, style.step, style.w) * lerpf(1.0, low.step, low.w) * lerpf(1.0, LOAD_STEP, load)
 	loco.stride_k = leg_k * gait_step
 	loco.tempo = style.tempo
 	loco.update(dt, local_vel, stance)
@@ -529,6 +546,11 @@ func _modify(sk: Skeleton3D) -> void:
 	if low_w > 0.004:
 		var up := hp.y + body.y - low.hips * leg_k                          # what the walk stands above the stance the blows come from
 		body.y += low.give - clampf(up, 0.0, LowStep.MAX_DROP) * low_w
+	if load > 0.0:
+		body.y -= LOAD_DROP.y * minf(load / 0.444, 1.0) + (LOAD_DROP.z - LOAD_DROP.y) * clampf((load - 0.444) / 0.556, 0.0, 1.1)
+	if _heave >= 0.0:
+		var out := smoothstep(0.0, HEAVE_T.x, _heave) * (1.0 - smoothstep(HEAVE_T.x, HEAVE_T.x + HEAVE_T.y, _heave)) * _heave_k
+		body += Vector3(0.0, -0.03, HEAVE) * out
 	hp += body * ik_w
 	if not use_ik and hits.awake and hits.pelvis.y > 0.0:
 		hp.y += hits.pelvis.y                        # the bounce of a body hitting the floor
@@ -553,7 +575,7 @@ func _modify(sk: Skeleton3D) -> void:
 		hp.y -= reach_drop * ik_w
 	var tired := fatigue * (0.45 + 0.55 * idle_w)
 	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3 + PUNCH_LEAN * jab
-	pitch += style.lean * style.w + low.lean * low_w
+	pitch += style.lean * style.w + low.lean * low_w - LOAD_BACK * minf(load / 0.444, 1.0)
 	var roll := lean.y - sway * 0.018 + low.roll * low_on
 	var level := Vector2(pitch + bank.x, roll + bank.y * 1.6)       # what neck and head make good again, a third each
 	var torso := hits.torso
@@ -581,6 +603,10 @@ func _modify(sk: Skeleton3D) -> void:
 	var arm_pitch := -0.20 * ready_w + 0.42 * tired + breathe * 1.2
 	var qa_l := HitReactor.quat(hits.arm_l) * Quaternion(Vector3(1, 0, 0), arm_pitch)
 	var qa_r := HitReactor.quat(hits.arm_r) * Quaternion(Vector3(1, 0, 0), arm_pitch)
+	if absf(load_swing) > 0.002:
+		var qs := Quaternion(Vector3.UP, load_swing)
+		qa_l = qs * qa_l
+		qa_r = qs * qa_r
 	if style.w > 0.004:
 		qa_l = style.arm(true) * qa_l
 		qa_r = style.arm(false) * qa_r
@@ -698,6 +724,29 @@ func _carry(l: Array[Quaternion], dt: float) -> void:
 		var n := r.length()
 		if n > 1e-4:
 			l[s] = Quaternion(r / n, n) * l[s]
+
+
+## A stone of `k` (0..1, 45 kg) leaves the hands: the body goes after it.
+func heave(k: float) -> void:
+	_heave = 0.0
+	_heave_k = k
+
+
+func _carry_load(dt: float) -> void:
+	var want := clampf(load_target / 45.0, 0.0, 1.1)
+	load = lerpf(load, want, 1.0 - exp(-(9.0 if want > load else 6.0) * dt))
+	if load < 0.002 and want <= 0.0:
+		load = 0.0
+		load_swing = 0.0
+		_swing_v = 0.0
+	else:
+		var to := -clampf(turning * 0.075, -0.25, 0.25) * minf(load * 1.4, 1.0)
+		_swing_v += ((to - load_swing) * 90.0 - _swing_v * 9.0) * dt
+		load_swing += _swing_v * dt
+	if _heave >= 0.0:
+		_heave += dt
+		if _heave > HEAVE_T.x + HEAVE_T.y:
+			_heave = -1.0
 
 
 func _place_shadow(sk: Skeleton3D, xf: Transform3D) -> void:

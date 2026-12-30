@@ -104,3 +104,43 @@ func test_a_ride_is_one_low_leaning_line() -> void:
 		check(seen.after.size() > 0 and not String(seen.after[0]).begins_with("stance"), "%s: straight into the blow (%s)" % [NAMES[el], seen.after])
 		check(rad_to_deg(st.max_added) < 40.0, "%s: no pop (%.1f deg, %s)" % [NAMES[el], rad_to_deg(st.max_added), st.added_what])
 		_done()
+
+
+## Hips over the floor, and how far in front of the middle between the feet.
+func _stand() -> Vector2:
+	var t: Transform3D = fv.skel.global_transform
+	var hip := t * fv.skel.get_bone_global_pose(fv.rig._bi[0]).origin
+	var mid := (fv.rig.feet[0].pos + fv.rig.feet[1].pos) * 0.5
+	return Vector2(hip.y - fv.rig.floor_y, (hip - mid).dot(p.forward()))
+
+
+func test_a_stone_in_the_hands_has_weight() -> void:
+	var hips := {}
+	var out := {}
+	for kg in [4.0, 20.0, 45.0]:
+		_stage(0, Vector3(0, 0, 9))
+		st.h.press(p, "attack")
+		st.run(40)
+		var b := st.world.held(p)
+		if not check(b != null, "he holds a stone"):
+			return
+		b.mass = kg
+		st.reset_stats()
+		var low := 0.0
+		for i in 60:
+			st.run(1)
+			b.mass = kg
+			low += _stand().x / 60.0
+		hips[kg] = low
+		var from := _stand().y
+		st.h.release(p, "attack")
+		var far := {"z": -9.0}
+		st.run(40, func(_k: int) -> void: far.z = maxf(far.z, _stand().y))
+		out[kg] = float(far.z) - from
+		check(rad_to_deg(st.max_added) < 40.0, "%d kg: no pop (%.0f deg, %s)" % [kg, rad_to_deg(st.max_added), st.added_what])
+		_done()
+	note("hips %.1f cm lower at 20 kg, %.1f at 45; forward at the release %.0f / %.0f / %.0f cm" % [(hips[4.0] - hips[20.0]) * 100.0, (hips[4.0] - hips[45.0]) * 100.0,
+		out[4.0] * 100.0, out[20.0] * 100.0, out[45.0] * 100.0])
+	check(hips[4.0] - hips[45.0] > 0.055 and hips[4.0] - hips[45.0] < 0.11, "a heavy stone bends the knees (%.3f m)" % (hips[4.0] - hips[45.0]))
+	check(hips[20.0] - hips[45.0] > 0.03, "45 kg looks heavier than 20 (%.3f m)" % (hips[20.0] - hips[45.0]))
+	check(out[45.0] > 0.12, "he goes after a heavy stone (%.3f m)" % out[45.0])
