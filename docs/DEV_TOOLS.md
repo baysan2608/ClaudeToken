@@ -113,8 +113,8 @@ iPad: `--resolution 2732x2048 --devdpi=264`, without `--notch`.
 ## Showcases
 
 `--autoplay=show_<name>[:seconds]` plays `game/actors/showcase_<name>.gd`: real inputs through `InputFrame`, in the real game. `earth`, `water`, `fire` and `air` show the
-elements; `ram` (16 s: the wall goes up and is sent, once after it has taken a stone, twice against the rival's own), `ride` (22 s: Earth, Water, Fire, Air) and `hearth`
-(24 s: heat out of the forge, a blaze with it, vented heat lights it again, a stream puts it out) one rule each. What the last three share is `showcase_base.gd`.
+elements; `ram` (16 s: the wall goes up and is sent, once after it has taken a stone, twice against the rival's own), `ride` (22 s: Earth, Water, Fire, Air) and `ice` (18 s: a bridge of ice, feet held,
+a boulder through the ice, a flame that thaws it; the look is not its business) and `hearth` (24 s: heat out of the forge, a blaze with it, vented heat lights it again, a stream puts it out) one rule each. What these share is `showcase_base.gd`.
 `SHOW_TRACE=1` prints the events of the rule; `capture.sh show_ram:16 <dir>` films it.
 
 ## Stills of a real duel

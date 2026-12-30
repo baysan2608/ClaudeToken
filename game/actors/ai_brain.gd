@@ -432,6 +432,10 @@ func _can_bail() -> bool:
 
 
 func _press(what: String) -> void:
+	if what == "evade" and IceFloor.holds(w, me):
+		_hold = "guard"              # the ice has their feet: the arms are free
+		_hold_until = _t + 0.45
+		what = "guard"
 	_hold_start = _t
 	match what:
 		"attack":
@@ -836,7 +840,7 @@ func _speed_of(b: MatBody) -> float:
 ## May a ride along dir begin now, and does the thought come? One in RIDE_EVERY seconds at the most.
 func _rides(dir: Vector3) -> bool:
 	var fond := float(cfg.get("ride", 0.0))
-	if fond <= 0.0 or _t - _ride_t < RIDE_EVERY or me.focus < RIDE_FOCUS or not me.grounded or me.in_water or nav.room(dir, 4.0) < 3.5:
+	if fond <= 0.0 or IceFloor.holds(w, me) or _t - _ride_t < RIDE_EVERY or me.focus < RIDE_FOCUS or not me.grounded or me.in_water or nav.room(dir, 4.0) < 3.5:
 		return false
 	if rng.randf() >= fond:
 		_ride_t = _t - RIDE_EVERY + RIDE_THINK

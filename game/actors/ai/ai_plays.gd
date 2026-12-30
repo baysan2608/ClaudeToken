@@ -75,6 +75,11 @@ static func walled(foe: ActorState) -> bool:
 	return foe.guarding and foe.element == Sim.Element.EARTH
 
 
+## Their feet are in water, and the ice could take hold of them.
+static func _wades(b: AiBrain, foe: ActorState) -> bool:
+	return b.w.tick >= foe.feet_again and foe.grounded and (foe.in_water or foe.surface == "puddle")
+
+
 ## Situation multiplier on the personality's weight.
 static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 	var r: Array = DEFS[id].range
@@ -92,6 +97,14 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 1.0 - 0.8 * float(b.cfg.get("read", 0.0))     # no long wind-up in the face of a flurry
 	if float(b.cfg.get("mercy", 0.0)) > 0.0 and bool(DEFS[id].get("heavy", false)):
 		k *= 0.65
+	if foe.surface == "ice" and foe.pos.y < b.w.arena.pool_level + 0.01 and id in ["heave", "blaze", "flare"]:
+		k *= 2.5                      # they stand on ice over the pool: a boulder breaks it, fire thaws it
+	if id == "lance":
+		# At feet in the water above all; else for the ice it leaves on its way, to walk over.
+		if _wades(b, foe):
+			k *= 1.0 + 2.0 * float(b.cfg.get("freeze", 0.5))
+		elif not IceFloor.foresee(b.w, b.me).is_empty():
+			k *= 1.0 + float(b.cfg.get("freeze", 0.5))
 	match id:
 		"bolt":
 			# Best while they stand in what carries it; whoever makes the water themselves keeps the bolt for that.

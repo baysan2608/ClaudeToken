@@ -103,6 +103,31 @@ rounds on Standard above (`--sections=use`). The player is the script, which was
 - After each rule 3000 rounds were played; the player won 82 71 67 62 47 against Mason, Tide, Ember, Vane, Warden without any, 82 69 64 62 45 with stone, wall and run, 81 69 65 61 44 with
   the rides, 82 69 68 60 45 with the fires, and 82 69 71 55 45 with the loaded wind before row ER7 took Vane's share back. Row ER8 left it at 80 68 70 62 44.
 
+### Ice on the water
+
+Rows PL1 to PL7: the lance freezes water, the rivals use it. The same seeds before and after (blocks 701 and 5001; skills 0.3, 0.5, 0.7; five styles; 300 rounds a rival and level,
+`--skills=0.3,0.5,0.7 --seeds=10 --first=701,5001 --levels=0,1`); ± is one standard error.
+
+| Won by the player | Mason | Tide | Ember | Vane | Warden | all |
+|---|---|---|---|---|---|---|
+| Relaxed, before | 99 ± 1 | 100 | 98 ± 1 | 100 | 98 ± 1 | 99 % |
+| **Relaxed** | 99 ± 1 | 100 ± 1 | 98 ± 1 | 100 | 97 ± 2 | 99 % |
+| Standard, before | 79 ± 3 | 68 ± 3 | 67 ± 3 | 57 ± 3 | 42 ± 3 | 63 % |
+| **Standard** | 78 ± 3 | 66 ± 3 | 67 ± 3 | 60 ± 3 | 46 ± 3 | 63 % |
+
+| Standard, by style | plain | Earth | Water | Fire | Air |
+|---|---|---|---|---|---|
+| before | 44 ± 3 | 72 ± 3 | 65 ± 3 | 65 ± 3 | 68 ± 3 |
+| **after** | 42 ± 3 | 75 ± 3 | 70 ± 3 | 65 ± 3 | 65 ± 3 |
+
+- No rival moved by more than 4 points, about one standard error of such a difference (4 to 5), so nothing was tuned to it. The elements lie 10 apart (7 before). Expert, the second
+  meetings and the Gauntlet were not measured again.
+- **It is still rare between scripted fighters**: Tide lays 1.5 sheets a round and the Warden 1.2 in the Cistern (15 rounds each, skill 0.5), next to nothing happens in the other courts, one
+  of them stands on ice 1 % of the time, and in those rounds no rival was held by the feet and no puddle frozen: they step out before Water, and stand-ins do not wade. What a person makes
+  of the bridge, the slide and the held feet is not in these numbers.
+- A tick of the simulation, the same nine duels, median of five: Mason 98.5 to 99.5 µs, Tide 118.8 to 121.2, the Warden 123.3 to 127.0 (1 to 3 % dearer). With six sheets lying all the
+  time, which no duel has: 104, 125 and 133 (5 to 8 %).
+
 ## Second meetings
 
 The sixth chapter (`Rivals.SECOND`, laid over `DEFS`): each rival with a second element, in another court and light, with other plays, weights, range and tempo. Health,

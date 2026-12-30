@@ -15,6 +15,10 @@ const EDGE_WEIGHT := 1.6      # beside a wall: walkable, but the middle of the c
 const WET_WEIGHT := 5.0
 const POOL_PAD := 0.4         # keep this far from the water's edge (momentum, cut corners)
 const REPATH_S := 0.45
+const ICE_RIM := 0.25         # m inside the rim of a sheet of ice that count as ground ...
+const ICE_LEFT := 1.0         # ... while it has this many seconds left ...
+const ICE_HURT := 0.7         # ... and is no more hurt than this
+const PUDDLE_PAD := 0.3       # kept from the rim of a puddle while the foe has Water in hand
 const CORNER := 4.6           # m from both walls: the corner of the court
 
 static var _grids := {}       # arena signature -> AStarGrid2D (solids and weights never change)
@@ -107,6 +111,8 @@ func refresh(foe: ActorState) -> void:
 				hazards.append(Vector3(b.pos.x, b.pos.z, b.wave_width * 0.5 + 0.75))
 		elif b.is_stone() and b.controller < 0 and b.temp >= Sim.HOT_ROCK_C and b.pos.y < me.pos.y + 1.6:
 			hazards.append(Vector3(b.pos.x, b.pos.z, b.radius + Sim.ACTOR_RADIUS + 0.35))
+		elif foe != null and foe.element == Sim.Element.WATER and b.form == Sim.Form.PUDDLE and b.phase == Sim.Phase.LIQUID:
+			hazards.append(Vector3(b.pos.x, b.pos.z, b.radius + PUDDLE_PAD))     # their lance would hold one's feet there
 	shock = foe != null and foe.has("lightning") and foe.action != null and foe.action.id == "fire_attack" \
 		and foe.action.phase == ActionInst.P.CHARGE
 
@@ -117,7 +123,7 @@ func hurts(x: float, z: float) -> bool:
 		if (x - h.x) * (x - h.x) + (z - h.y) * (z - h.y) < h.z * h.z:
 			return true
 	if shock:
-		if w.arena.in_pool(x, z) or w.arena.on_metal(x, z):
+		if w.arena.in_pool(x, z) and not bridged(x, z) or w.arena.on_metal(x, z):
 			return true
 		for b in w.bodies:
 			if b.alive and b.form == Sim.Form.PUDDLE and Vector2(x - b.pos.x, z - b.pos.z).length() < b.radius + 0.1:
@@ -128,9 +134,36 @@ func hurts(x: float, z: float) -> bool:
 func _bad(x: float, z: float) -> bool:
 	if grid.is_point_solid(cell(x, z)):
 		return true
-	if not allow_wet and near_pool(w.arena, x, z, POOL_PAD):
+	if not allow_wet and near_pool(w.arena, x, z, POOL_PAD) and not bridged(x, z):
 		return true
 	return hurts(x, z)
+
+
+## Ice that will bear for a while.
+func bridged(x: float, z: float) -> bool:
+	for s in w.arena.sheets:
+		if s.on_pool and s.hurt <= ICE_HURT and s.ends - w.tick > int(ICE_LEFT * Sim.HZ) and Vector2(x - s.pos.x, z - s.pos.z).length() < s.r - ICE_RIM:
+			return true
+	return false
+
+
+## The path over the grid. The grid is everybody's, so the ice is laid on it for this one question only.
+func _route(from: Vector2i, to: Vector2i) -> PackedVector2Array:
+	var changed: Array[Vector2i] = []
+	for s in w.arena.sheets:
+		var lo := cell(s.pos.x - s.r, s.pos.z - s.r)
+		var hi := cell(s.pos.x + s.r, s.pos.z + s.r)
+		for ix in range(lo.x, hi.x + 1):
+			for iz in range(lo.y, hi.y + 1):
+				var c := Vector2i(ix, iz)
+				var q := grid.get_point_position(c)
+				if not grid.is_point_solid(c) and grid.get_point_weight_scale(c) >= WET_WEIGHT and bridged(q.x, q.y):
+					grid.set_point_weight_scale(c, DRY_WEIGHT)
+					changed.append(c)
+	var path := grid.get_point_path(from, to, true)
+	for c in changed:
+		grid.set_point_weight_scale(c, WET_WEIGHT)
+	return path
 
 
 ## Metres of good ground along `dir`, up to `reach`.
@@ -235,7 +268,7 @@ func toward(goal: Vector3) -> Vector3:
 	if _path.is_empty() or _path_t <= 0.0 or _path_goal.distance_to(goal) > 1.5:
 		_path_t = REPATH_S
 		_path_goal = goal
-		_path = grid.get_point_path(_open_cell(me.pos), _open_cell(goal), true)
+		_path = _route(_open_cell(me.pos), _open_cell(goal))
 	# Head for the furthest waypoint in a straight walkable line (no zig-zag along the grid).
 	var i := _path.size() - 1
 	while i > 0 and not _segment_ok(me.pos, Vector3(_path[i].x, 0, _path[i].y)):
@@ -256,7 +289,7 @@ func _segment_ok(a: Vector3, b: Vector3) -> bool:
 	var last := grid.region.size.x - 1
 	for k in range(1, n):
 		var c := Vector2i(clampi(int((a.x + d.x * k / n + h) / CELL), 0, last), clampi(int((a.z + d.y * k / n + h) / CELL), 0, last))
-		if grid.is_point_solid(c) or not allow_wet and grid.get_point_weight_scale(c) >= WET_WEIGHT:
+		if grid.is_point_solid(c) or not allow_wet and grid.get_point_weight_scale(c) >= WET_WEIGHT and not bridged(a.x + d.x * k / n, a.z + d.y * k / n):
 			return false
 	return true
 

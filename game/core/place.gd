@@ -4,7 +4,7 @@ extends RefCounted
 ## offered that the button would not do. An offer is {verb, body, at, size, button, ok, why}: body -1 for things that are no body, size in metres,
 ## button "tech" or "attack", ok false (and why) for something that is there but cannot be had. {} when there is nothing.
 ##
-## Verbs: catch (a stone on its way here), send (the wall that stands before me: Strike), seize (ice), lift (a stone, loose or out of the floor),
+## Verbs: catch (a stone on its way here), send (the wall that stands before me: Strike), freeze (water in the way of the lance: Strike held), seize (ice), lift (a stone, loose or out of the floor),
 ## throw, draw (water), hurl, stream (what is in the hands), drain (hot stone, or a fire of the
 ## court: "fire" is its id), light (vent into a cold fire), heat, vent, pour, rise, glide.
 
@@ -14,12 +14,15 @@ static func offer(w: CombatWorld, a: ActorState, dir := Vector3.ZERO) -> Diction
 	var t := technique(w, a, dir)
 	if t.get("incoming", false):
 		return t
-	var s := strike(w, a)
+	var s := strike(w, a, dir)
 	return s if not s.is_empty() else t
 
 
-## What Strike would use of the place.
-static func strike(w: CombatWorld, a: ActorState) -> Dictionary:
+## What Strike would use of the place. `dir`: the aim, as in technique().
+static func strike(w: CombatWorld, a: ActorState, dir := Vector3.ZERO) -> Dictionary:
+	if a.element == Sim.Element.WATER:
+		var ice := IceFloor.foresee(w, a, dir)
+		return {} if ice.is_empty() else {"verb": "freeze", "body": ice.body, "at": ice.at, "size": float(ice.r) * 2.0, "button": "attack", "ok": true, "why": ""}
 	var wall := Ram.ready_wall(w, a)
 	if wall == null:
 		return {}

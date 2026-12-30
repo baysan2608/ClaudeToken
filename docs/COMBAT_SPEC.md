@@ -209,6 +209,27 @@ fighter when she stands in reach of it or up to 4 m short on her way to them, an
 | `cover_hit` | solid, at, normal, k, wear, stage | solid: index in `solids`; k: the share of what it bears that this blow took |
 | `cover_break` | solid, at, dir (flat), bodies, hit | its upper part falls along dir; bodies: ids of the stones left, hit: ids of the actors struck |
 
+**Ice floor** (`IceFloor`). Two ways to it, both the ice lance (Water, Strike held) or any whole lance that flies:
+
+* On its way over the pool, at most 1.9 m above the water, it leaves a sheet of 1.6 m every 1.2 m, each for 0.6 kg of its 4 kg (`split_body`, `merge_bodies` into
+  the pool) as long as 1.5 kg stay a lance: four at most. Aimed at somebody 10 m away or nearer it stays that low all the way, also from a platform; further off it rises over the middle.
+  Where ice lies already (its middle within 0.8 m) it spends nothing, unless that ice is hurt or has less than 3 s left: then it is made new. So two lances from one
+  place reach further than one.
+* Where it ends, in the pool, in a puddle or in somebody who stands in one (hit or blocked, not turned back), it freezes that; a puddle as a whole, whose heat goes to `freeze_dump`.
+
+At most 6 sheets (the oldest goes) and 9 s each. What thaws a puddle at the end is the air (`ambient`).
+
+* **On it**: `ground_height` is the level of the water, `ActorState.surface` is `ice`, one is dry. Speeding up 10 m/s², stopping 6 (else 34 and 42); 24 and 28 for whoever froze it while
+  Water is chosen. Top speed as ever. A blow throws 1.4 times as far.
+* **Feet**: whoever stands in the water as it freezes is held 0.6 s, once in 5 s; not who froze it, nor in the air, riding or evading. He may guard, strike and use the technique, not move or
+  evade. Whatever throws him up (an updraft of his own too) or takes the ice away frees him.
+* **Fire**: a sheet over the pool goes at 90 HU; a flame gives 0.6 of its heat to the sheets before it (a jab 36, a blaze 96). A puddle melts by its own latent heat. Lava and hot rock
+  give theirs to the ice before anything else.
+* **Weight**: a stone of 32 kg or more and a sent wall break every sheet they touch; a lighter one that comes down on it cracks it by its share of 32 kg. Who stood on it over the pool falls
+  in: wet, minus 25 Balance (not while evading). When it goes by fire or age he only gets wet.
+* **Current**: ice does not conduct. Who stands on it, or is held in it, is joined to nothing, and a bolt into it goes nowhere.
+* `Place.strike` offers `freeze` {at, size, body} when a lance thrown now would freeze something and can be paid.
+
 ## 7. Flagship exchange: stone → lava → wave → rock
 
 1. Rival rips a stone (visible rise = telegraph, 0.24 s) and throws it (17 m/s, ≈0.7 s flight over 12 m).

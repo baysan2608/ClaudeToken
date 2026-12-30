@@ -72,6 +72,8 @@ static func step(w: CombatWorld, b: MatBody, dt: float) -> void:
 	var np := b.pos + fwd * go
 	var g := w.arena.ground_height(np.x, np.z, b.pos.y + STEP)
 	var front := b.wall_half.z
+	if not w.arena.sheets.is_empty():
+		IceFloor.batter(w, np + fwd * front, b.attack_owner)
 	if absf(g - b.pos.y) > STEP or w.arena.in_pool(np.x + fwd.x * front, np.z + fwd.z * front) or not _free(w, b, np + fwd * front):
 		_end(w, b)
 		return

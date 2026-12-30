@@ -13,6 +13,7 @@ var solids: Array[Dictionary] = []
 ## The ice that lies here now (IceFloor), oldest first: {id, pos: Vector3 (its top, the level of the water), r: m, on_pool: bool, body: id of
 ## the frozen puddle or -1, born, ends: ticks, hurt: 0..1 (gone at 1), crack: the share of hurt that is cracks (the rest is melted), by: actor id}.
 var sheets: Array[Dictionary] = []
+var sheet_id := 0
 var pool_min := Vector2(7.0, -5.0)   # x, z
 var pool_max := Vector2(13.0, 3.0)
 var pool_floor := -0.3
@@ -207,6 +208,14 @@ func in_pool(x: float, z: float) -> bool:
 	return true
 
 
+## Ice over the pool here (asked for points in_pool): the ground is the level of the water then.
+func iced(x: float, z: float) -> bool:
+	for s in sheets:
+		if s.on_pool and (x - s.pos.x) * (x - s.pos.x) + (z - s.pos.z) * (z - s.pos.z) <= s.r * s.r:
+			return true
+	return false
+
+
 ## Nearest point of the water surface to p: where a draw from the pool starts.
 func nearest_water(p: Vector3) -> Vector3:
 	var q := Vector3(clampf(p.x, pool_min.x, pool_max.x), pool_level, clampf(p.z, pool_min.y, pool_max.y))
@@ -249,7 +258,7 @@ func on_metal(x: float, z: float) -> bool:
 
 func base_floor(x: float, z: float) -> float:
 	if in_pool(x, z):
-		return pool_floor
+		return pool_level if not sheets.is_empty() and iced(x, z) else pool_floor
 	if on_metal(x, z):
 		return metal_top
 	return 0.0
@@ -272,7 +281,7 @@ func ground_height(x: float, z: float, from_y: float = INF, step: float = Sim.ST
 
 func surface_at(x: float, z: float, y: float) -> String:
 	if in_pool(x, z) and y < pool_level + 0.15:
-		return "water"
+		return "ice" if y > pool_level - 0.05 and not sheets.is_empty() and iced(x, z) else "water"
 	if on_metal(x, z) and absf(y - metal_top) < 0.15:
 		return "metal"
 	return "stone"
