@@ -53,6 +53,7 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 | sound | 1 | Water sounds like bubbles and falling drops, stone like stone, and the new moves have a voice (rides, sent wall, stone on stone, fires of the court). `elements/listen_elements.m4a` is the pair of before and after for the owner's ears. | merged 30 December |
 | body | 2 | One move runs into the next: a fighter lashes in stride, leans into a ride on water, stone, fire or air, sinks under a heavy rock and stays low between blows instead of bobbing up to a rest pose. | being built on `claude/fourfold-body` (begun early, on top of the rules branch) |
 | answer | 2 | The place takes part: a sent wall ploughs a furrow, a ride throws up a bow wave or a dust line, a heavy landing runs through the paving into litter and pool, kiln flames lean towards the hands that draw them, and a glide leaves a wake on the floor. | open |
+| mastery | 2, after rules | Three things to show every rival, a room where every attack waits for all its answers, a defeat that says what beat you, rewards one puts on at once, Gauntlet runs that differ (`elements/mastery.md`). From the "Later" list of `director_review.md`. | waits for the rules |
 
 ## Turned down, and why
 
