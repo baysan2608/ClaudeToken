@@ -176,6 +176,14 @@ func test_wav_sources_are_clean() -> void:
 	t.note("worst peak %.2f dBFS, worst DC %.5f" % [linear_to_db(worst_peak), worst_dc])
 
 
+func _fights() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in MusicSets.SETS:
+		if MusicSets.is_fight(id):
+			out.append(id)
+	return out
+
+
 func _music_info() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(MUSIC_DIR + "music.json"))
 
@@ -207,7 +215,7 @@ func test_score_files_and_stem_lengths() -> void:
 		t.check(float(j.full_true_peak_db) <= -1.0, "%s: every layer together peaks at %.1f dB" % [id, j.full_true_peak_db])
 		t.near(float(j.full_lufs), -16.0, 0.5, "%s is mixed to -16 LUFS" % id)
 		t.check(int(j.cell_count) >= 2, "%s states the motif (%d times)" % [id, j.cell_count])
-	for id: String in ["court", "cistern"]:
+	for id: String in _fights():
 		t.check(float(info.sets[id].loop_samples) / float(info.sample_rate) >= 90.0, "%s runs at least 90 s before it repeats" % id)
 	t.check(MusicSets.STINGERS.size() == (info.stingers as Array).size(), "all stingers are known")
 	var ending := (load(MUSIC_DIR + "ending.ogg") as AudioStream).get_length()
@@ -217,10 +225,87 @@ func test_score_files_and_stem_lengths() -> void:
 		t.check(len_s >= 1.0 and len_s <= 2.5, "%s lasts %.1f s with its tail" % [nm, len_s])
 
 
+## Every court has a score, no two of them the same, and nobody can take one for another: tempo, metre and file all differ.
+func test_three_courts_three_scores() -> void:
+	t.check(_fights().size() == 3, "three fight scores (%s)" % ", ".join(_fights()))
+	var seen := {}
+	for arena: String in ["lab", "cistern", "kiln"]:
+		var id := MusicSets.for_place(arena)
+		t.check(MusicSets.is_fight(id) and not seen.has(id), "%s plays %s" % [arena, id])
+		seen[id] = true
+	t.check(MusicSets.for_place("unknown") == "court", "a court without a score gets the first one's")
+	var tempi := {}
+	for id in _fights():
+		tempi[MusicSets.beat_s(id)] = id
+	t.check(tempi.size() == 3, "three tempi")
+	t.check(int(MusicSets.SETS.kiln.beats) == 5 and int(MusicSets.SETS.kiln.enter) == 5, "the yard counts five quarters (2+3+2+3 eighths) and hands over on a bar line")
+	var info := _music_info()
+	for id in _fights():
+		var d: Dictionary = info.sets[id]
+		t.near(float(d.full_lufs), float(info.sets.court.full_lufs), 0.3, "%s is as loud as the others" % id)
+		for role in MusicSets.ROLES:
+			var a := float(info.files["%s_%s" % [id, role]].lufs)
+			t.near(a, float(info.files["court_" + role].lufs), 2.0, "%s_%s sits where that layer sits (%.1f LUFS)" % [id, role, a])
+
+
+## In five the clock still finds every beat, bar and section, over the loop point too: layers enter just before a beat, the voice changes at
+## the lines, and a hand-over waits for the bar.
+func test_the_yard_counts_in_five() -> void:
+	var m := _score("kiln")
+	m.force("kiln")
+	t.check(m.deck.id == "kiln" and m.deck.beats() == 200, "200 beats (%d)" % m.deck.beats())
+	t.near(m.bpm, 112.5, 0.001, "bpm")
+	var clock := [0.0]
+	m.position_source = func() -> float: return clock[0]
+	var beat := MusicSets.beat_s("kiln")
+	var bar := beat * 5.0
+	var sections := {}
+	var entered := -1.0
+	var lines: Array[float] = []
+	var was := ""
+	for i in int((m.deck.loop_s + bar * 2.0) * 30.0):
+		clock[0] = fposmod(i / 30.0, m.deck.loop_s)
+		m.intensity.value = 0.6 if i > 45 else 0.0
+		m.intensity.target = m.intensity.value
+		m.update(1.0 / 30.0)
+		if entered < 0.0 and m.gains[MusicSets.DRUMS] > 0.0:
+			entered = clock[0]
+		sections[m._section] = true
+		if was != "" and m.voice != was:
+			lines.append(clock[0])
+		was = m.voice
+	t.check(sections.size() == 5, "five sections (%d)" % sections.size())
+	var off := beat - fposmod(entered, beat)
+	t.check(entered > 1.5 and off <= MusicDirector.ENTRY_LEAD_S + 0.001 and off >= 0.0, "the drums come in %.0f ms before a beat" % (off * 1000.0))
+	t.check(lines.size() == 5, "five changes of voice in one round and a bit (%d)" % lines.size())
+	for c in lines:
+		var d := fposmod(c + bar, bar * 8.0)
+		t.check(absf(d - bar) < 0.2, "at a section line (%.2f s)" % c)
+	m.free()
+
+
+## All ways between the three courts: the old set is let go before the next is read, and one is in memory at the end.
+func test_every_way_between_the_courts() -> void:
+	var m := _score("kiln")
+	for arena: String in ["lab", "kiln", "cistern", "kiln"]:
+		m.set_place(arena, "")
+		var want := MusicSets.for_place(arena)
+		var together := [0]
+		var got := await _until(func() -> bool:
+			m.update(0.05)
+			var fights := 0
+			for d in m.decks:
+				fights += 1 if d.id != "" and MusicSets.is_fight(d.id) else 0
+			together[0] = maxi(together[0], fights)
+			return m.deck.id == want and m.deck.level >= 1.0, 20.0)
+		t.check(got and together[0] == 1, "to %s, never two fight scores at once (%d)" % [arena, together[0]])
+	m.free()
+
+
 ## Decodes across each loop point with the engine's own player: no jump bigger than the material's own steps.
 func test_loops_are_seamless() -> void:
 	var paths := PackedStringArray()
-	for id: String in ["court", "cistern", "theme"]:
+	for id: String in _fights() + (["theme"] as Array[String]):
 		paths.append_array(MusicSets.files(id))
 	for f: String in ["wind_court", "air_cistern", "rain_bed", "dusk_life", "spout", "gutter", "lapping", "flame", "banner", "wheel"]:
 		paths.append(AmbienceBed.path(f))
@@ -280,7 +365,13 @@ func test_audio_budgets() -> void:
 	var held: int = fx + stings + (airs.values() as Array).max()
 	var by_size: Array = sets.values()
 	by_size.sort()
-	var worst: int = held + by_size[-1] + by_size[-3]      # a fight score while the theme or the ending hands over; never two
+	var others := 0                                        # a fight score while the theme or the ending hands over; never two fight scores
+	for id: String in sets:
+		if MusicSets.is_fight(id):
+			t.check(sets[id] <= 4_825_000, "%s: %.2f MB of 4.6 MiB" % [id, sets[id] / 1e6])
+		else:
+			others = maxi(others, sets[id])
+	var worst: int = held + by_size[-1] + others
 	t.note("effects %.2f, stingers %.2f, sets %s, air %.2f: in the app %.1f MB, in memory at most %.1f MB" % [fx / 1e6, stings / 1e6,
 		by_size.map(func(v: int) -> String: return "%.2f" % (v / 1e6)), (airs.values() as Array).max() / 1e6, total / 1e6, worst / 1e6])
 	t.check(total <= 22_000_000, "all audio in the app: %.1f MB of 22" % (total / 1e6))
@@ -1032,7 +1123,7 @@ func _score(place: String, theme: String = "", state: String = "fight") -> Music
 
 func test_place_and_state_choose_the_set() -> void:
 	var m := MusicDirector.new()
-	for spec: Array in [["lab", "", "fight", "court"], ["cistern", "", "fight", "cistern"], ["cistern", "storm", "tense", "cistern"],
+	for spec: Array in [["lab", "", "fight", "court"], ["kiln", "night", "fight", "kiln"], ["kiln", "night", "victory", "kiln"], ["kiln", "night", "title", "theme"], ["cistern", "", "fight", "cistern"], ["cistern", "storm", "tense", "cistern"],
 			["cistern", "storm", "title", "theme"], ["lab", "", "menu", "theme"], ["lab", "", "victory", "court"], ["lab", "", "credits", "ending"]]:
 		m.set_place(spec[0], spec[1])
 		m.set_state(spec[2])
@@ -1245,7 +1336,7 @@ func test_the_deciding_round_and_the_storm_never_go_slack() -> void:
 func test_every_court_has_its_own_air() -> void:
 	t.check(AmbiencePlaces.court("cistern", "storm") == "cistern_storm" and AmbiencePlaces.court("cistern", "") == "cistern"
 		and AmbiencePlaces.court("lab", "") == "lab" and AmbiencePlaces.court("unknown", "storm") == "lab", "found by arena and theme")
-	t.check(AmbiencePlaces.court("kiln", "night") == "kiln" and AmbiencePlaces.court("lab", "morning") == "lab_morning" and MusicSets.SETS.has(MusicSets.for_place("kiln")), "the yard and the morning too")
+	t.check(AmbiencePlaces.court("kiln", "night") == "kiln" and AmbiencePlaces.court("lab", "morning") == "lab_morning" and MusicSets.for_place("kiln") == "kiln", "the yard and the morning too")
 	var yard := AmbienceBed.files_of("kiln")
 	t.check(yard.has("kiln_night") and yard.has("crickets") and yard.has("fire_mouth") and not yard.has("wind_court") and not yard.has("dusk_life"), "fires and a still night in the yard")
 	var rain := AmbienceBed.files_of("cistern_storm")

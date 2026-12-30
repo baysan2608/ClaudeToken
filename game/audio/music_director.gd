@@ -34,7 +34,7 @@ var decks: Array[MusicDeck] = []
 var deck: MusicDeck                   # the one that is heard, or coming in
 var stinger_player: AudioStreamPlayer
 var state := "fight"
-var place := "court"                  # court / cistern
+var place := "court"                  # court / cistern / kiln
 var mood := ""                        # "" or "storm"
 var on := false
 var last_stinger := ""

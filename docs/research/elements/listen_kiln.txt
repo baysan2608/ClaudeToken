@@ -1,0 +1,11 @@
+What is heard when in listen_kiln.m4a (written by tools/audio/preview.py --kiln; the score alone, no effects)
+
+0:00.0  bed: furnace drone, bows, hanging tongues
+0:08.0  + pulse: struck string, jars, bellows, small hammer
+0:13.3  + drums: floor drum, jars, blow and tap on the anvil
+0:18.7  + tension: bows a half step apart, sledge running up
+0:21.3  the whole fight with the tune on the reed pipe
+0:37.3  the lute carries it, tension gone
+0:45.3  both together
+0:53.3  the tune's return, everything up: reed higher, metal tongues above it
+1:04.0  silence, then the Quarter Court with everything up, to compare

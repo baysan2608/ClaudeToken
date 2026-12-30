@@ -426,6 +426,52 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
 | EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |
 
+## Carriers of the rides, wake of the glide, water in flight
+
+Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dusk in sun and shade, storm, kiln court at night, quality 0.
+
+| no. | before | now | why |
+|---|---|---|---|
+| RC1 | Water: white puffs and square puddles behind him | a wave 0.27 m high under both soles, 0.6 m to either side, higher on the outer side of a bow; runs on 0.9 m and falls when he is off; wet lane for 7 s | at 0.40 m the crest hid his feet |
+| RC2 | Earth: a slab with puffs | furrow with two banks and a heap before the slab, closing after 6 s; it writes depth | without depth the far bank showed through the near one, a comb of stripes |
+| RC3 | Fire: a flash | jets from the rear sole and both hands, a yellow lamp of energy 1.0, soot for 10 s | more light than that turned the paving pink |
+| RC4 | Air: pale streaks | one whirl of floor dust of 0.68 m radius, 0.52 m high, a swept line and a leaf; the streak of the air dash is gone too | nothing of the wind itself is drawn |
+| RC5 | Glints on the wave in the shade | `sunlit` follows `NearLight.in_sun` | white specks in shade read as foam or noise |
+| RC6 | A glide left the floor alone | two lobes of dust below 2.5 m, alpha 0.56; whirl outward as he lands | at 0.34 it could not be told from the pale paving |
+| RC7 | Thrown water by the game's camera 11 to 15 L* off what is behind it (dusk), 9 to 12 (storm) | 12 to 16 and 10 to 13 (`bold`) | two throws of `show_water`, `vfx_stage --away=game` |
+| RC8 | The run along the floor: two balls of 390 px, gone in 0.42 s | a fan of 580 px at the same moment (0.35 s after the hit), 0.62 s, 11 L* (8.5 before), stone dark behind it | seen flat, only width counts |
+| RC9 | Small puddles showed the square they are drawn on | their damp rim fades before the edge of the plate | seen in the wet lane of a ride |
+| RC10 | Flames of a Fire ride 0.2 to 0.5 m off the foot, 0.13 m behind the hands | read from the pose when the skeleton is done (`skeleton_updated`): 0.05 m under the ankle bone, on the wrist | test with a real `FighterView` at 60 and 30 pictures a second, first pictures included |
+| RC11 | The run along the floor after a hit: two streaks, 580 px and 11 L* 0.35 s after it, 340 px and 9.5 L* at 0.6 s | one fan (`water_run`) with a swell of 0.17 m, up to 2.2 m, 0.95 s, wet stone from the first tick: 2060 px and 15 L*, 2950 px and 16 L* (storm 14 and 15 L*) | seen flat from nine metres only what stands up counts |
+| RC12 | The whirl of an Air ride was a bowl with a rim | foot and lip eaten by noise, soft cap of 0.8 | the hard cap of 0.94 filled whole faces with one tone |
+| RC13 | Wave at quality 0 olive | teal where it is thick; a* -5.3 beside -3.7 at quality 2 on the same still; the fan of RC11 likewise | the lite film mirrors the warm sky and has no floor to look through to |
+| RC14 | Smoke during a Fire ride, five draws | smoke only once the jets are out: at most four, particles included | the test counts the shared fields too |
+| RC15 | Glide over the pool: white clouds, rings not seen | ruffled discs left and right in turn (1.15), fine spray, no puffs | looked at at 1 m over the water |
+| RC16 | Wet lane at night a pale ribbon on black stone | next to no mirror there (`gloss`) | kiln court |
+| RC17 | An Air attack that goes past drew a pale streak | the floor's dust and three or four leaves along the same way | nothing of the wind itself is drawn |
+| RC18 | From the game's camera the slab of an Earth ride was lost on the pale paving | dark open ground all round it (0.95 deep, track 1.4 times as wide there), heap 0.15 m further ahead | `ship_rides.jpg` |
+| RC19 | The Air whirl was hardly seen from the game's camera | radius 0.68 to 0.98 m, 0.52 to 0.60 m high, density 1.5 to 3.2, cap 0.90; thins out by the true slope of the bowl, 48 segments | no outline at quality 0 to 2 |
+| RC20 | The whirl was faint at night | light from everywhere on its dust 2.5 times as strong there | kiln court, 0.4 and 0.8 s into the ride |
+| RC21 | An Air attack that goes past could not be seen at all (12 puffs, alpha 0.42) | two torn rags to a place, 0.10 to 0.27 m, alpha 0.52, stretch 0.9 | `vfx_stage --cues=past_p` |
+
+## Ice one can walk on
+
+| Id | Before | Now | Seen in |
+|---|---|---|---|
+| PI1 | Ice was only a thing in the air and a white puddle | one sheet of plates for all frozen places: needles of frost in 0.25 s, white for 0.75 s, then clear, with long cracks, a frosted rim and the sky in it | `ice_stage --show=grow,whole` |
+| PI2 | Four discs looked like four coins | rims bulge up to 0.34 m towards a neighbour closer than 0.75 m, none inside another; cracks run through all of them | the notch between two is gone |
+| PI3 | - | weight: seams of the plates open, 0.06 to 0.16 of a plate wide; fire: rim eaten, a wet film, no frost | `--show=hurt,fire` |
+| PI4 | - | broken: 12 plates tilt up to 0.42 rad, dip, drift 0.26 m, thaw in 2.2 s; thawed: 0.55 s | `--show=break` |
+| PI5 | 3 cm over the water, as planned | 1.6 cm: the rules put the soles at the level of the water, so they would sink in | - |
+| PI6 | One could count the discs along the rim | the union is read at the corners of an uneven net of 0.92 m triangles and ends straight between them; each place is drawn by one disc only | `--show=whole` |
+| PI7 | A white rim of even width, soft towards the water like a glow | hard towards the water, frost runs up to 0.34 m inwards, missing in places; an edge of 7 cm of dark green ice where it faces the lens, a shadow of 16 cm on the water | - |
+| PI8 | The same turquoise everywhere | clear (tiles show through) and milky places, bubbles at three depths, old cracks with a veil under them | - |
+| PI9 | Weight showed as an even honeycomb | a star where it came down: 7 rays, branches, then pieces of ring; it runs out in 0.05 s; at most 4 at once | `--show=hurt` |
+| PI10 | A crown of spikes between the feet | a rough collar 11 to 18 cm high round each boot, turned as the foot is, thicker on one side; breaks into 5 chunks | `--show=held` |
+| PI11 | At night as bright as by day | white ice 0.62, mirror 0.28 of the day's; cracks keep their light | kiln court |
+| PI12 | With the rules in: collars stood between the feet of who wades, and at the bottom of the pool | at the feet as the rig sets them down, at the height of the ice | `show_ice`, 7.0 to 7.4 s |
+| PI13 | Ice showed up to 0.25 m beyond where it bears; a broken sheet cut a hole into its neighbours | at most 0.19 m (0.23 in a notch); nothing that still bears is cut away | `show_ice`, a duel against Tide |
+
 ## Fire, lava, steam
 
 Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
@@ -487,3 +533,27 @@ Rules: `COMBAT_SPEC.md` 6a.
 | PL9 | Lava and wind have no momentum to count | lava 3 kg m/s a second for each kg, a cyclone 270 at once | 45 kg of lava crack it before they set, but do not break it alone |
 | PL10 | Rivals walked round whoever hid, and never threw at cover | with a blow due within 2 s they stand still for it and heave at the cover (a cyclone when they have no stone), if the foe is within 2.2 m behind it. With 0.8 s they had always walked past it first | `test_they_break_what_the_foe_hides_behind`; Standard: 79 64 67 60 47 won by the player, with ice 78 66 67 60 46 (`BALANCE.md`) |
 | PL11 | A rival behind cracked cover waited there for it to fall | nobody stays within 1.9 m behind cracked cover that the foe is on the other side of; way finding goes over a stump where it is a step | `test_they_leave_cracked_cover`, `test_every_court_can_be_crossed_with_cover_broken` |
+
+## 30 December, running water in the courts
+
+| Id | Before | After | Seen or measured |
+|---|---|---|---|
+| RW1 | In the morning light the fountain and its channel glowed white in the shade of their wall | light of its own for running water (`running`), as the shade there | court lab, three lights, free camera |
+| RW2 | The channel to the pool was half sky colour at any angle | its tiles show through; sky or wall on it only as flat as one looks (Fresnel), little foam | same pictures |
+
+## A score for the Kiln Yard
+
+Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.gd -- --warnings --court=kiln`; nobody has listened yet (`docs/research/elements/listen_kiln.m4a`).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| KS1 | The yard borrowed the Quarter Court's score: 90 BPM, four in a bar, in D | its own: 112.5 BPM in a limping ten (2+3+2+3), E phrygian, reed and lute over jars, anvil and bellows; 5 x 8 bars, 106.7 s | strokes read back out of the drums stand on eighths 1, 3, 6 and 8; 138 of 138 notes of the tune found |
+| KS2 | First render: jars at arbitrary pitches (122 to 154 Hz, starting at 65) put -13 dB at 50 Hz, where the others have -20, and beat against the floor drum | clay tuned to the mode: strokes climb to B2 and E3, floor drum on A2, the palm lifts after 35 ms instead of 60 | -18.6 dB at 50 Hz; roughness with everything up 0.261 to 0.223 (court 0.215, cistern 0.206) |
+| KS3 | Tune 10 dB over the rest in its best band, the other two sets 12 and 17 | reed 1.2 dB and lute 0.7 dB louder; tongued notes bite with the reed's colour more than with force | 11 dB in a fight, 9 with the tension layer up (court 12 and 10) |
+| KS4 | The furnace drone stood still at 82 Hz under everything | it breathes once a bar, and draws back under the chord on F | bed about 3.5 dB lower at 80 Hz |
+| KS5 | Layer times | unchanged by the new metre: pulse 88 to 92 %, drums 63 to 66 %, tension 16 to 19 % of a fight | `measure_layers.gd -- --set=kiln`, 24 min of AI duels, beside `--set=court` |
+| KS6 | Warnings over the score | loudest 100 ms of the score with everything up -21.6 dBFS (court -20.8, cistern -21.4), warnings at 12 m -15 to -20 | every warning clear in `check_masking.py` |
+| KS7 | The anvil sank into the fight mix: +5.1 dB over the rest in its best band, lowest tenth -0.7 (`analyze_music.py --anvil`); a blow on hot iron was as much stump (147 Hz, the clay's pitch) as steel | tap 0.42 to 0.65 of the blow; stump 0.75 to 0.38, ring 75 to 120 ms; the light strokes on a blow or its tap moved | +8.2 dB, lowest tenth +2.5; with tension +7.3 and +2.4. Stump 8 dB under the ring |
+| KS8 | The tune's return was where the reed stood out least (5.0 dB with tension, section one 6.7), weakest bar +0.3 | reed 1.8 dB up there and tongues an octave above it, clay out from under its long notes; everywhere: reed stem 1.5 dB up, low notes lifted, tremolo 2.8 dB back while it sounds, sledge on E6 instead of B5 (the reed's third partial), no C in the bass string under a held B; bar 28 holds its F one eighth longer | by section 7.6 5.9 10.6 7.2 8.2 dB with tension, weakest bar +3.0; last section 0.8 dB louder than any other |
+| KS9 | Lute | 0.9 dB up, so that it keeps its place over the louder hammers | 4.8 dB over the rest with tension, as before |
+| KS10 | `check_masking.py` heard the first 60 s of each score and never the second voice | whole loop, tune, answer and both; the worst counts | every warning clear in every court |

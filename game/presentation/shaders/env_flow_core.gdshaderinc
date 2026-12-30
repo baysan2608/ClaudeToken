@@ -43,15 +43,17 @@ void fragment() {
 		vec4 b = texture(ripple_tex, vec2(UV.x * 1.9 + 0.31, v * 1.15 - TIME * 0.46 * speed));
 		vec2 slope = (a.rg - 0.5) * 1.3 + (b.rg - 0.5) * 1.0;
 		vec3 n = normalize(NORMAL + (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz * (1.0 - fall) * 1.6);
-		float fres = pow(1.0 - abs(dot(n, VIEW)), 3.0);
-
-		// channel: tinted like the pool, crests catch the sky, thin foam rides along both sides
-		float crest = smoothstep(0.05, 0.22, slope.y + slope.x * 0.6);
-		float edge_foam = smoothstep(0.55, 1.0, abs(s)) * smoothstep(0.42, 0.62, g2 + (b.b - 0.25) * 0.4);
+		// the channel is a hand deep: its tiles show through the water, and at the flat angle of the court's lens so does what stands over it, the
+		// sky or, low down, the wall. Crests glitter only where they turn to the sky, thin foam rides along both sides
+		float fres = 0.02 + 0.98 * pow(1.0 - abs(dot(n, VIEW)), 5.0);
+		float up = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).y;
+		vec3 over = mix(deep + light * 0.10, light * 0.80, smoothstep(0.12, 0.42, up));
+		float crest = smoothstep(0.08, 0.26, slope.y + slope.x * 0.6);
+		float edge_foam = smoothstep(0.62, 1.0, abs(s)) * smoothstep(0.46, 0.64, g2 + (b.b - 0.25) * 0.4);
 		float churn = UV2.x * smoothstep(0.35, 0.70, a.b + g2 * 0.55);
-		float flat_foam = clamp(edge_foam * 0.7 + churn * 0.75, 0.0, 1.0);
-		vec3 cc = mix(deep * (0.8 + 0.9 * b.b), light * 0.72, clamp(fres * 0.65 + crest * 0.42, 0.0, 1.0));
-		float ca = clamp(0.40 + fres * 0.45 + crest * 0.25 + flat_foam * 0.5, 0.0, 0.92);
+		float flat_foam = clamp(edge_foam * 0.30 + churn * 0.75, 0.0, 1.0);
+		vec3 cc = mix(deep * (0.8 + 0.9 * b.b), over, clamp(fres + crest * 0.14, 0.0, 1.0));
+		float ca = clamp(0.40 + fres * 0.5 + crest * 0.10 + flat_foam * 0.5, 0.0, 0.92);
 
 		// fall: clear glassy lip, opening into bright strands with gaps, frayed at both edges
 		float drop = smoothstep(0.02, 0.85, v);
