@@ -1,6 +1,7 @@
 """What grows on the courts' own walls, and the uneven coping it grows from: shrubs in planters, creepers over the edge, tufts and lichen in the joints.
 Pictures: the twig sheet (twigs.py). All pieces have their own random numbers, by place; `burn` moves the kit's generator on by what the older, simpler
 pieces drew from it, so that the stones built after them keep the tone they had."""
+import contextlib
 import math
 import numpy as np
 import grow
@@ -55,8 +56,8 @@ def creeper(k, F, u, y, w, length, wid, n_burn=None, top=True):
             if j == 0 and r.random() < 0.55:
                 sprig(k, F, q + [0, 0.03, -0.02], unit([r.normal(0, 0.4), -1, 0]), (0, 0, -1), 0.40, "ivy_bare", r, tint, (0.7, 0.7), (0, 0.4, -1), (0.0, 0.1)); continue
             for c in range(1 if last else 2 if r.random() < 0.5 else 1):
-                deep = 0.02 + 0.10 * r.random() * (1 - 0.5 * t); d = unit([r.normal(0, 0.55), -1 + 0.4 * r.random(), -0.25 * (c > 0)]); z = (0.48 if not last else 0.40) * r.uniform(0.75, 1.1) * (1 - 0.25 * t); kind = "ivy_end" if last else "ivy"; a = q + [r.normal(0, 0.05), 0.10, -deep]
-                ids = T.SPECIES[kind]; face = unit([r.normal(0, 0.35), r.normal(0.1, 0.2), -1]); lit = 0.55 + 0.4 * r.random() - 0.15 * (deep < 0.05); f = r.random() < 0.5; hang(k, F, a, d, face, z, kind, r, float(np.clip(tint + r.normal(0, 0.18), 0, 1)), (lit, lit * 0.85), unit([d[0] * 0.6, 0.35, -1]), (0.08 + 0.2 * t, 0.35 + 0.45 * t), f)
+                deep = 0.02 + 0.06 * r.random() * (1 - 0.5 * t); d = unit([r.normal(0, 0.55), -1 + 0.4 * r.random(), -0.10 * (c > 0)]); z = (0.48 if not last else 0.40) * r.uniform(0.75, 1.1) * (1 - 0.25 * t); kind = "ivy_end" if last else "ivy"; a = q + [r.normal(0, 0.05), 0.10, -deep]
+                ids = T.SPECIES[kind]; face = unit([np.clip(r.normal(0, 0.2), -0.3, 0.3), np.clip(r.normal(0.05, 0.1), -0.1, 0.2), -1]); lit = 0.55 + 0.4 * r.random() - 0.15 * (deep < 0.05); f = r.random() < 0.5; hang(k, F, a, d, face, z, kind, r, float(np.clip(tint + r.normal(0, 0.18), 0, 1)), (lit, lit * 0.85), unit([d[0] * 0.6, 0.35, -1]), (0.08 + 0.2 * t, 0.35 + 0.45 * t), f)
                 if c == 0 and not last:
                     hang(k, F, a + [0.03, -0.05, deep - 0.006], d, (0, 0, -1), z * 1.12, kind, r, 0.0, (0.02, 0.02), (0, 0, 1), (0.0, 0.03), f)
 
@@ -74,11 +75,25 @@ def tufts(k, F, u, y, w, r, n=2, size=0.34):
         k.part("foliage").add([F.p(cu - du, y - 0.012, cw - dw), F.p(cu + du, y - 0.012, cw + dw), F.p(cu + du, y + h, cw + dw), F.p(cu - du, y + h, cw - dw)], nn, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], [0.45, 0.45, 0.9, 0.9], [[0, r.random()]] * 2 + [[0.5, r.random()]] * 2)
 
 
+@contextlib.contextmanager
+def aside(k, *seed):
+    """Build something with random numbers of its own: the kit's generator goes on afterwards as if nothing had been built."""
+    was, k.r = k.r, own(*seed)
+    yield k.r
+    k.r = was
+
+
 def coping(k, F, half, y0, y1, w0=-0.06, w1=1.08, mat="dressed", draws=6, stones=1.33, seed=0, keep=()):
     """The upper course of a court's wall: stones between 0.7 and 1.9 m long, none quite level with its neighbour, corners gone, a second row behind that
     looks over the first here and there. The upper edge towards the court stays within 3 cm below y1 (what a fighter climbs over), never above it.
     keep: places (along the wall) where something stands on it: plain there."""
-    burn(k, draws * int(round(2 * half / stones))); r = np.random.default_rng([seed, int(half * 10), int(abs(F.o[0]) + 3 * abs(F.o[2]) + 7), int(F.o[0] > 0) + 2 * int(F.o[2] > 0)]); clear = lambda a, b: all(b < q - 0.45 or a > q + 0.45 for q in keep)
+    burn(k, draws * int(round(2 * half / stones)))
+    with aside(k, seed, half, F.o[0], F.o[2]):
+        _coping(k, F, half, y0, y1, w0, w1, mat, keep, np.random.default_rng([seed, int(half * 10), int(abs(F.o[0]) + 3 * abs(F.o[2]) + 7), int(F.o[0] > 0) + 2 * int(F.o[2] > 0)]))
+
+
+def _coping(k, F, half, y0, y1, w0, w1, mat, keep, r):
+    clear = lambda a, b: all(b < q - 0.45 or a > q + 0.45 for q in keep)
     x, was = -half, 0.0
     while x < half - 1e-6:
         n = min(half, x + r.uniform(0.75, 1.9)); n = half if half - n < 0.6 else n; free = clear(x, n); drop = r.uniform(0.0, 0.035) if free else 0.0

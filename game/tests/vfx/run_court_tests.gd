@@ -231,11 +231,21 @@ func _beyond(id: String) -> void:
 	var thin := 0
 	var leaves := v.get_node("Court").get_children().filter(func(n: Node) -> bool: return String(n.name).ends_with("__leaf"))
 	for n: MeshInstance3D in leaves:
-		full += n.mesh.surface_get_array_index_len(0)
+		full += _cards(n.mesh)
 	v.set_quality(0)
 	for n: MeshInstance3D in leaves:
-		thin += n.mesh.surface_get_array_index_len(0)
-	_check(thin < full * 0.75 and thin > full * 0.4, "%s: fewer cards on the lowest tier: %d of %d" % [id, thin, full])
+		thin += _cards(n.mesh)
+	_check(thin < full * 0.55 and thin > full * 0.45, "%s: half the cards on the lowest tier: %d of %d" % [id, thin, full])
 	v.set_quality(2)
 	_check(leaves.all(func(n: MeshInstance3D) -> bool: return not v._full_leaves.has(n)), "%s: and all of them back above it" % id)
 	v.free()
+
+
+## Corners of leaf cards in a mesh; bark (UV2.y below 0) is not counted, it stays whole at every quality.
+func _cards(m: Mesh) -> int:
+	var arr := m.surface_get_arrays(0)
+	var how: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+	var n := 0
+	for i: int in (arr[Mesh.ARRAY_INDEX] as PackedInt32Array):
+		n += int(how[i].y >= 0.0)
+	return n

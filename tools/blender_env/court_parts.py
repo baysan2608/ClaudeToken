@@ -10,7 +10,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "textures"))
 from metal_cloth_sets import glyph_lines
 import far_parts
-from plants import coping, shrub
+from plants import aside, coping, shrub
 from meshkit import Frame, UP, WORLD
 
 R = 0.16        # panel recess behind the collision plane
@@ -361,10 +361,11 @@ def wall(k, m, F, half, H, bays, tops):
         k.block("basalt", (a, 2.95, PROUD + 0.005), (b, 3.14, 0.35), 0.016, F, "klr")
     for i in range(8):
         k.block("bronze", (-half + 4 * i, 3.015, PROUD - 0.008), (-half + 4 * i + 4, 3.065, PROUD + 0.02), 0.005, F, "klr", 0.55)
-    n = int(round(2 * half / 1.33)); r = np.random.default_rng(int(half * 10))
-    for i in range(n):
-        a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
-        k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kblr", tone=float(r.random()), uvo=r.random(2) * 7)
+    n = int(round(2 * half / 1.33))
+    with aside(k, half, F.o[0], F.o[2]):
+        for i in range(n):
+            a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
+            k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kblrt")
     coping(k, F, half, 3.25, 3.50, keep=[u for u, _ in tops])
     for u, kind in tops:
         if kind == "lantern":
@@ -559,7 +560,7 @@ def caster_solids(k, box):
     """Tall things on the west side reach far across the floor in the low sun: towers as boxes, crowns as rough solids (k.casters)."""
     for p, q in k.casters:
         p, q = np.array(p, float), np.array(q, float)
-        if q[1] > 3.9:      # a box (min, max); crowns have small radii in q
+        if (q > p).all() and p[1] + 0.05 < q[1] and p[0] < q[0] < 0:      # a box (min, max), all of them on the west side; crowns have their radii in q
             box(p, q)
             continue
         q = q * 0.86
@@ -577,7 +578,7 @@ def proxies(k, A):
     box = lambda mn, mx, F=WORLD: shadow_box(k, mn, mx, F)
     for name, F in wall_frames(h).items():
         box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.35, 1.0), F)
-        box((-h, 3.24, -0.03), (h, 3.35, 0.75), F)
+        box((-h, 3.26, -0.03), (h, 3.35, 0.75), F)
         box((-h, 2.98, 0.01), (h, 3.24, 0.75), F)
         for p in (-14, -10, -6, -2, 2, 6, 10, 14):
             box((p - 0.27, -0.3, -0.02), (p + 0.27, 3.0, 0.75), F)

@@ -164,7 +164,7 @@ def cistern(k, m):
     T.pergola(k, lean(NORTH, -6.8, -21.0, 33), -1.5, 1.4, 6.0, 0.7, 4.3, r, 2.1); T.sail(k, W, [(-8.2, 8.15, -21.8), (-5.5, 8.15, -21.8), (-5.6, 8.2, -25.2), (-8.1, 8.2, -25.2)], 1, 0.28)
     T.house(k, lean(NORTH, -1.4, -36.0, 36, turn=0.06), 3.2, 0.0, (3.2, 3.0, 2.6), 6.0, 405, m, "gable", skip=(0,), blue=True); T.house(k, lean(NORTH, 4.8, -40.0, 37), 2.8, 0.0, (3.2, 3.2, 2.8), 6.0, 406, m, "flat", skip=(0,), blue=False)
     T.line_of_washing(k, W, (-7.3, 8.0, -24.2), (-3.9, 8.6, -36.2), 407, 0); T.line_of_washing(k, lean(NORTH, -18.0, -21.8, 0, 0.0), (-3.4, 4.35, -0.2), (-1.2, 4.3, -0.2), 408, 3, 0.1, 0.35)
-    trees(k, "outside_n", ((-2.6, -1, -21.5, 7.8, 1.9, "round"), (1.2, -1, -22.5, 9.4, 1.3, "column"), (15.4, -1, -20.6, 7.6, 2.0, "round"), (-16.8, -1, -20.0, 8.6, 2.6, "umbrella"), (23.0, -1, -20.5, 9.0, 2.6, "umbrella")), 420)
+    trees(k, "outside_n", ((-2.6, -1, -21.5, 7.8, 1.9, "round"), (1.2, -1, -22.5, 9.4, 1.3, "column"), (15.4, -1, -20.6, 7.6, 2.0, "round"), (-16.8, -1, -20.8, 8.6, 2.6, "umbrella"), (23.0, -1, -20.5, 9.0, 2.6, "umbrella")), 420)
 
     k.zone = "outside_e"
     F = Lean((23.0, 0, 0), (0, 0, 1), (1, 0, 0), 0.04, 0.0, 38)
@@ -259,8 +259,8 @@ def kiln(k, m):
 
     k.zone = "outside_e"      # the smithy behind the forge: a tall stack through a wide roof, its open side glowing
     F = lean(EAST, 19.0, 0.0, 66); T.shed(k, F, 5.6, 0.0, 4.8, 7.0, 6.0, 506, [(-3.6, 3.35, "window_lattice", {"lamp": 0.8, "size": 0.85}), (-1.6, 3.35, "window", dict(glow, size=0.85)), (1.6, 3.35, "window", dict(glow, size=0.85)), (3.6, 3.35, "window_lattice", {"lamp": 0.6, "size": 0.85})])
-    m.add("kiln", (17.4, 4.0, -2.4), 0.35); m.add("kiln", (17.4, 4.0, 2.4), 0.35)
-    stack(k, 17.85, 0.0, 0.92, 2.8, 9.4); m.add("smoke", (17.85, 9.7, 0.0), 0.85)
+    m.add("kiln", (17.4, 4.0, -2.4), 0.24); m.add("kiln", (17.4, 4.0, 2.4), 0.24)
+    stack(k, 18.25, 0.0, 0.92, 2.8, 9.4); m.add("smoke", (18.25, 9.7, 0.0), 0.85)
     T.bottle(k, W, m, 25.0, -15.0, 3.2, 11.6, seed=4); T.beehive(k, W, m, 21.5, 11.5, 3.0, 5.7); T.house(k, lean(EAST, 33.0, 6.0, 67, turn=-0.1), 3.2, 0.0, (3.2, 3.0, 2.6), 5.0, 507, m, "lean", skip=(0,), blue=True, lit=0.4)
     trees(k, "outside_e", ((21.0, -1, -8.6, 8.8, 1.2, "column"), (27.5, -1, 5.0, 10.4, 3.0, "umbrella"), (20.5, -1, 16.5, 8.4, 1.2, "column")), 530)
 

@@ -203,7 +203,7 @@ THEMES = {
     # storm: the cloud base (`base`, degrees) lies on the tops, rain hangs between the rows of rock; the cloud sea is low and dark (`sink`: degrees lower than at dusk).
     # `sky`: ArenaView horizon, mid; cloud lit, shade
     "storm": dict(sun=(0.05, 0.055, 0.06), amb=(0.26, 0.30, 0.35), haze=(0.190, 0.222, 0.258), glow=(0.215, 0.245, 0.275), dist=2900.0, lit=(0.200, 0.236, 0.275), shade=(0.115, 0.138, 0.168), cloud=1.2, sink=3.0,
-                  rain=0.58, base=6.2, sky=((0.40, 0.440, 0.465), (0.120, 0.152, 0.198), (0.350, 0.405, 0.460), (0.058, 0.074, 0.105))),
+                  rain=0.58, base=6.2, grey=0.72, dye=(0.98, 1.0, 1.03), sky=((0.40, 0.440, 0.465), (0.120, 0.152, 0.198), (0.350, 0.405, 0.460), (0.058, 0.074, 0.105))),
 }
 
 
@@ -226,7 +226,7 @@ def billows(sink, seed0=31):
 
 
 def composite(name, th, z):
-    al = z["al"].astype(float); dist = z["dist"].astype(float); alb = z["alb"].astype(float); alb = lerp(alb, alb.mean(-1, keepdims=True) * np.array([1.12, 1.0, 0.84]), 0.30); lat = np.linspace(LAT1, LAT0, H)[:, None]; lon = ((np.arange(W) + 0.5) / W * 2 - 1) * np.pi
+    al = z["al"].astype(float); dist = z["dist"].astype(float); alb = z["alb"].astype(float); alb = lerp(alb, alb.mean(-1, keepdims=True) * np.array(th.get("dye", (1.12, 1.0, 0.84))), th.get("grey", 0.30)); lat = np.linspace(LAT1, LAT0, H)[:, None]; lon = ((np.arange(W) + 0.5) / W * 2 - 1) * np.pi
     d = np.stack([np.sin(lon), np.zeros(W), -np.cos(lon)], -1); to = th.get("dir", SUN); sd = d @ (to * np.array([1, 0, 1]) / np.hypot(to[0], to[2])); glow = (0.5 + 0.5 * sd) ** 4
     haze = lerp(np.array(th["haze"]), np.array(th["glow"]), glow[:, None])[None]; warm = lerp(1.0, np.array(th["glow"]) / np.mean(th["glow"]), (glow * 0.7)[:, None])[None]
     col = alb * (z[th.get("lamp", "sun")][..., None] * np.array(th["sun"]) + (z["amb"] * (0.5 + 0.5 * z["amb"]))[..., None] * np.array(th["amb"]) + 0.10 * z["amb"][..., None] * np.array(th["sun"]))

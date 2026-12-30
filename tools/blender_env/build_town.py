@@ -163,8 +163,8 @@ def frame(h, r, w, t, c, depth=0.05, d=0.05):
 def slats(h, r, x0, x1, t, col, z=0.0, gone=()):
     """One leaf of louvred shutters."""
     a, b = C(col[0]), C(col[1]); e = 0.055
-    for q in ((x0, x1, 0.05, 0.05 + e), (x0, x1, t - 0.05 - e, t - 0.05), (x0, x1, t * 0.52, t * 0.52 + e), (x0, x0 + e, 0.05, t - 0.05), (x1 - e, x1, 0.05, t - 0.05)):
-        h.box(*q, z - 0.02, z + 0.012, a, r=r)
+    for i, q in enumerate(((x0, x1, 0.05, 0.05 + e), (x0, x1, t - 0.05 - e, t - 0.05), (x0, x1, t * 0.52, t * 0.52 + e), (x0, x0 + e, 0.05, t - 0.05), (x1 - e, x1, 0.05, t - 0.05))):
+        h.box(*q, z - 0.02, z + (0.012 if i < 3 else 0.015), a, r=r)      # the stiles a hair proud: faces in one plane come out black
     n = int((t - 0.2) / 0.062)
     for i in range(n):
         if i not in gone:
@@ -299,7 +299,7 @@ def photograph(items):
         bg[1].default_value = float(nm == "day")
         for l, e in ls:
             l.data.energy = 0.0 if nm == "day" else 26.0
-        sc.cycles.samples = 24 if QUICK else 96; r.filepath = os.path.join(CACHE, nm + ".exr"); bpy.ops.render.render(write_still=True)
+        sc.cycles.samples = 24 if QUICK else 48; r.filepath = os.path.join(CACHE, nm + ".exr"); bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(r.filepath); q = np.empty(1024 * ss * H * ss * 4, np.float32); im.pixels.foreach_get(q)
         out.append(q.reshape(H * ss, 1024 * ss, 4)[::-1].reshape(H, ss, 1024, ss, 4).mean((1, 3)))
     return out

@@ -9,7 +9,7 @@ import numpy as np
 import court_parts as cp
 from court_parts import PROUD, R, TAU, ball, boss, brazier, finial, lantern
 import far_parts
-from plants import coping, creeper, shrub
+from plants import aside, coping, creeper, shrub
 from meshkit import Frame, UP, WORLD, planar_uv
 
 BASE, TOP = 0.42, 2.97      # the arcade stands between the plinth and the corbel table
@@ -442,10 +442,12 @@ def cornice(k, F, half):
     for i in range(int(2 * half / 0.5)):
         u = -half + 0.25 + 0.5 * i
         k.block("dressed", (u - 0.10, 3.01, -0.045), (u + 0.10, 3.17, 0.10), 0.018, F, "kt")
-    n = int(round(2 * half / 1.33)); r = np.random.default_rng(int(half * 10))
-    for i in range(n):
-        a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
-        k.rim = 0.25; k.block("dressed", (a, 3.17, -0.055), (b, 3.30, 0.45), 0.016, F, "klr", tone=0.45, uvo=r.random(2) * 7); k.rim = 1.0
+    n = int(round(2 * half / 1.33)); k.rim = 0.25
+    with aside(k, half, F.o[0], F.o[2]):
+        for i in range(n):
+            a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
+            k.block("dressed", (a, 3.17, -0.055), (b, 3.30, 0.45), 0.016, F, "klr", tone=0.45)
+    k.rim = 1.0
     coping(k, F, half, 3.30, 3.50, -0.02, draws=5, seed=1, keep=(-11, -10, -2, 2, 10, 11))
 
 

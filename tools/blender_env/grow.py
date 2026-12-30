@@ -172,9 +172,9 @@ def limbs(part, P, par, R, kids, r, bark, least, root, h, spread):
         else:
             fr = far[run]
         big = rr.max()
-        if big < 0.05 and len(q) > 3:      # slim limbs need no point at every step
-            pick = np.unique(np.r_[0, np.arange(0, len(q), 2), len(q) - 1]); q, rr, fr = q[pick], rr[pick], fr[pick]
-        count += tube(part, q, rr, 8 if big > 0.16 else 6 if big > 0.09 else 4 if big > 0.045 else 3, bark, 0.10 + 0.42 * fr if frm is not None else 0.35 * fr, r.random())
+        if big < 0.09 and len(q) > 3:      # slim limbs need no point at every step
+            pick = np.unique(np.r_[0, np.arange(0, len(q), 2 if big > 0.035 else 3), len(q) - 1]); q, rr, fr = q[pick], rr[pick], fr[pick]
+        count += tube(part, q, rr, 7 if big > 0.16 else 5 if big > 0.09 else 4 if big > 0.055 else 3, bark, 0.10 + 0.42 * fr if frm is not None else 0.35 * fr, r.random())
     return count
 
 
@@ -210,7 +210,7 @@ def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0):
     R = np.maximum(0.008, 0.011 + (R - 0.011) * (full - 0.011) / (R.max() - 0.011) if kind != "bush" else np.minimum(R, 0.035))
     part = k.part("leaf")
     n0 = sum(len(f) for f in part.f)
-    least = 0.0125 if kind != "column" else 0.03
+    least = 0.0155 if kind != "column" else 0.03
     limbs(part, P + o, par, R, kids, r, K["bark"], least, full, h, s)
     C = np.mean([c for c, _ in lobes], 0)
     seen = (np.asarray(view, float) - o) * [1, 0, 1] if view is not None else np.array([0, 0, 1.0])

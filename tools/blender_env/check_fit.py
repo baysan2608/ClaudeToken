@@ -100,7 +100,9 @@ def casters(mesh, half, boxes, SUN):
         o = np.cumsum([0] + [len(v) for v, _ in parts])
         return BVHTree.FromPolygons(np.concatenate([v for v, _ in parts]).tolist(), np.concatenate([f + a for (_, f), a in zip(parts, o)]).tolist())
     inside = lambda z, m: not (z.startswith("outside") or z == "rotor") and m not in SOFT + ("lamp",)
-    shadow, solid = tree(tris(lambda z, m: m == "shadow")), tree(tris(lambda z, m: m != "shadow" and inside(z, m)))
+    shadow = tree(tris(lambda z, m: m == "shadow"))
+    # one tree for each zone: with the whole court in one, the ray cast of mathutils misses faces that are there
+    solids = [tree(tris(lambda z, m, n=n: z == n and m != "shadow" and inside(z, m))) for n in sorted({q.split("__")[0] for q in mesh}) if tris(lambda z, m, n=n: z == n and m != "shadow" and inside(z, m))]
     total, worst = 0, []
     for name, (v, f) in mesh.items():
         z, m = name.split("__")[:2]
@@ -119,7 +121,7 @@ def casters(mesh, half, boxes, SUN):
         p = p[keep]; total += len(p)
         for q in p:
             d = shadow.ray_cast(q, SUN, SELF)[3]
-            if d is not None and solid.ray_cast(q, SUN)[3] is None:
+            if d is not None and all(s.ray_cast(q, SUN)[3] is None for s in solids):
                 worst.append((name, d, q))
     bad = len(worst) / max(total, 1)
     print("shadow stand-ins in front of the sunlit surface: %.2f %% of %d points" % (100 * bad, total))

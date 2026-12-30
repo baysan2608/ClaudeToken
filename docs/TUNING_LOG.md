@@ -313,6 +313,20 @@ With a fixed frame rate the measure repeats exactly: two runs each of Ember, the
 stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
 Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.
 
+## Beyond the walls
+
+The same seconds of the same duels before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
+
+| # | Observed | Change | Result |
+|---|---|---|---|
+| H1 | Trees were balls on sticks | grown: limbs that share the sap, forks, twig cards from a sheet of modelled sprays, sky between them; three kinds of crown and dead wood | 6,600 to 22,700 triangles of leaves a court (limit 24,000); half the cards on the lowest tier |
+| H2 | The town was boxes with dark squares | openings with reveals, shutters, lintels and lattices from one baked sheet, stains, tiled roofs, chimneys, canvas; waterworks at the cistern, kilns and a smithy at the kiln court | 19,600 to 23,800 other triangles a court; one sheet for all three |
+| H3 | Cliffs were one smooth ramp of colour | layered beds, joints, screes, mist in the valleys that drifts, paler with distance; the storm's rock greyer (0.72 instead of 0.30), it stood brown in grey air | seen in stills |
+| H4 | The top of the wall was a ruled line | coping stones of different length and height, chipped or missing, tufts and creepers; the kiln's tiles sag and some have slipped | the stand-in for shadows had to go down from 3.44 to 3.35 m |
+| H5 | Nothing lived out there | doves in the dry daylight, chimney smoke, laundry and canvas in the wind, runoff from spouts in the storm | at most 16 meshes beyond the wall |
+| H6 | Banners looked printed and swung as one | folds, bleached tops, worn hems, 30 % less colour; one gust runs through leaves, canvas and banners | nearest a banner comes to pole or wall in a gust: 0.021 m |
+| H7 | Shadow stand-ins shaded coping in full sun (check_fit.py: 2.2 % of points) | half of it was the check itself, one ray cast over the whole court missed faces: now one for each zone; hidden tops of the course under the coping left out | 0.74 and 0.98 % in the lab, 0.93 % in the cistern, 0.01 % in the kiln (limit 1 %) |
+
 ## Sound of the elements
 
 Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every sound kept its name and its level in the game (within 0.5 dB, but ES3).
