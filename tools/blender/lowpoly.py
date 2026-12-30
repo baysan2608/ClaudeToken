@@ -189,6 +189,27 @@ def _stretch(me):
     return float(hi / max(lo, 1e-9)), uv
 
 
+def close_gaps(bm):
+    """Tidying slivers away can open a garment again by a triangle or two: close every open ring of three or four edges."""
+    open_at = {}
+    for e in bm.edges:
+        if len(e.link_faces) == 1:
+            for v in e.verts:
+                open_at.setdefault(v, set()).add(e.other_vert(v))
+    for a in list(open_at):
+        for b in list(open_at[a]):
+            for c in open_at[b] - {a}:
+                for ring in ([(a, b, c)] if c in open_at[a] else [(a, b, c, d) for d in (open_at[c] & open_at[a]) - {b}]):
+                    es = [bm.edges.get((ring[i], ring[(i + 1) % len(ring)])) for i in range(len(ring))]
+                    if any(e is None or len(e.link_faces) != 1 for e in es):
+                        continue
+                    l = es[0].link_loops[0]          # wind it like its neighbour
+                    f = bm.faces.new(ring[::-1] if l.vert is ring[0] else ring)
+                    f.normal_update()
+                    if len(ring) == 4:
+                        bmesh.ops.triangulate(bm, faces=[f])
+
+
 def cut_and_unwrap(ob, part):
     """Insert the garment seams as edge loops, mark them, unwrap."""
     me = ob.data
@@ -245,6 +266,8 @@ def cut_and_unwrap(ob, part):
     merge_slivers(bm)
     open_tubes(bm)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if 2 * f.calc_area() < 6e-5 * max(e.calc_length() for e in f.edges)], context="FACES_ONLY")          # no unwrap for a line
+    if part.holes:
+        close_gaps(bm)
     for f in bm.faces:
         f.smooth = True
         f.select = True

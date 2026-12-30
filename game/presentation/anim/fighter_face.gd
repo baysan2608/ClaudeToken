@@ -20,7 +20,7 @@ const HURT := [0.9, 1.0, 0.55, -0.55, 0.65, 0.45]
 const SPENT := [-0.45, 0.10, 0.30, -0.15, 0.0, 0.0]
 const LOST := [-0.8, 0.25, 0.18, -0.6, 0.0, 0.0]
 ## Winning: open and glad, content behind a beard, half a smile, all teeth, brows up as if it had been a breeze, hardly anything.
-const PLEASED := {"player": [-0.30, 0.14, 0.10, 1.0, 0.0, 0.0], "mason": [0.10, 0.65, 0.0, 0.60, 0.0, 0.0], "tide": [-0.10, 0.30, 0.0, 0.70, 0.0, 0.8],
+const PLEASED := {"player": [-0.30, 0.26, 0.10, 1.0, 0.0, 0.0], "mason": [0.10, 0.65, 0.0, 0.60, 0.0, 0.0], "tide": [-0.10, 0.30, 0.0, 0.70, 0.0, 0.8],
 	"ember": [0.35, 0.60, 0.45, 1.0, 0.70, -0.3], "vane": [-0.9, 0.10, 0.0, 0.70, 0.0, -0.4], "warden": [-0.30, 0.55, 0.0, 0.25, 0.0, 0.0]}
 
 var now := PackedFloat32Array([0, 0, 0, 0, 0, 0])

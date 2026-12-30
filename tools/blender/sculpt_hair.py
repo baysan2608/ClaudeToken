@@ -145,7 +145,7 @@ def knot_player():
     return _grid(f, (-0.07, -0.22, 1.67), (0.07, -0.05, 1.80), 0.0015)
 
 
-BEARD = 0.0125
+BEARD = 0.0095
 
 
 def beard(M, wide=0.0, V=None):
@@ -158,7 +158,7 @@ def beard(M, wide=0.0, V=None):
         w = 0.0035 * noise(q, 0.0085, 81) + 0.0022 * noise(q, 0.0036, 82)
     jaw = polyline(M, [(0.0600, -0.002, 1.622), (0.0540, 0.008, 1.5700), (0.0300, 0.066, 1.5330), (0, 0.080, 1.5300)], [0.0, 0.0, 0.0, 0.0]) + w
     t = BEARD * (sstep(0.0385 + wide, 0.010, jaw) ** 1.6 + 0.10 * sstep(0.0380 + wide, 0.0340 + wide, jaw))
-    t = t * (1 + 0.30 * np.exp(-(x / 0.024) ** 2) * sstep(1.548, 1.528, z))                  # fullest at the chin
+    t = t * (0.72 + 0.28 * sstep(0.062, 0.030, x)) * (1 + 0.75 * np.exp(-(x / 0.026) ** 2) * sstep(1.552, 1.528, z))                  # fullest at the chin
     mouth = np.hypot(x / 0.034, (z - 1.5640) / 0.0135) + 14 * w
     t = t * np.where(y > 0.03, sstep(0.92 - 12 * wide, 1.45, mouth), 1.0) * sstep(1.650 + wide, 1.606, z)
     zm = 1.5795 - 5.0 * x * x - 0.55 * np.maximum(x - 0.022, 0)                            # moustache: runs down into the beard beside the mouth
@@ -179,7 +179,7 @@ def hair_mason():
         n = 0.0010 * noise(P, 0.0045, 3)
         d = rooted(P, 0.0042 + n, 0.022, front_dz=0.010, uneven=0.0022)
         t = beard(mirror(P), V=P)
-        t = t * (1 + 0.34 * tufts(P))
+        t = t * (1 + 0.16 * tufts(P))
         b = (sh.head_only(P) - (t - 0.0032 + 0.0020 * sstep(0.0, 0.0008, t))) * 0.75          # where nothing grows it stays well under the skin
         return np.minimum(d, b)
     return _grid(f, (-0.10, -0.13, 1.49), (0.10, 0.13, 1.78), 0.0016)

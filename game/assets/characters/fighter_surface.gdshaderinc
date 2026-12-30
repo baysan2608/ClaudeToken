@@ -184,12 +184,12 @@ void fragment() {
 		// dark at the root and along its edges, lighter towards the tip; no two alike
 		float across = min(v_strip.z * v_strip.z, 1.0);           // (a sample beside a thin tip lies outside of it)
 		float tone = clamp(v_strip.y, 0.0, 1.0);
-		base = v_tint * GREYED * mix(mix(0.38, 0.78, smoothstep(0.35, 0.70, v_tint.r)), 1.0, tone * tone) * (1.0 + 0.55 * det.z) * mix(0.70, 1.08, smoothstep(0.0, 0.45, v_strip.x)) * (1.0 - 0.35 * across);
+		base = v_tint * GREYED * mix(mix(0.38, 0.78, smoothstep(0.35, 0.70, v_tint.r)), 1.0, tone * tone) * (UV.x > 0.5 ? mix(1.0, mix(0.55, 1.45, smoothstep(0.25, 0.70, tone)), smoothstep(0.35, 0.55, v_tint.r)) : 1.0) * (1.0 + 0.55 * det.z) * mix(0.70, 1.08, smoothstep(0.0, 0.45, v_strip.x)) * (1.0 - 0.35 * across);
 		ao = mix(0.55, 1.0, smoothstep(0.0, 0.5, v_strip.x)) * (1.0 - 0.30 * across);
 		bump = det.xy * 0.9;
 	}
 #else
-	base *= mix(0.62, 1.0, max(1.0 - hair * v_flow.w * second, smoothstep(3.0, 8.5, -VERTEX.z)));      // the dark between the strands
+	base *= mix(0.62, 1.0, max(1.0 - hair * max(v_flow.w, 0.9) * second, smoothstep(3.0, 8.5, -VERTEX.z)));      // the dark between the strands
 #endif
 	// ---- folds of the garment
 	float worn = 0.0;
@@ -241,22 +241,24 @@ void fragment() {
 	float runs = sin(round_about * 31.0) + 0.6 * sin(round_about * 73.0 + 2.0);
 	float down_to = 1.85 - 0.9 * wet_all;
 	float wet = wet_all * mix(0.25, 1.0, wet_all) + wet_all * smoothstep(-0.018, 0.018, high - down_to + 0.045 * runs + 0.05 * det.w);
+	// what looks up takes the rain first: head, shoulders and upper arms are soaked while the rest is only damp
+	wet = max(wet, smoothstep(0.15, 0.55, wet_all) * mix(0.30, 0.82, smoothstep(1.02, 1.36, high + (0.035 + 0.055 * cloth) * runs + 0.10 * det.w)));
 	wet = min(wet, 1.0);
 	float over = high - wet_line + 0.014 * runs + 0.02 * det.w;
 	float pool = smoothstep(0.010, -0.010, over) * step(0.01, wet_line);
 	float seam = smoothstep(0.030, 0.004, abs(over + 0.012)) * step(0.01, wet_line) * cloth;
 	wet = max(wet, pool) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
-	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.88, pale) * (wet + 0.12 * pool);
-	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (0.34 * hair + 0.07 * skin);
+	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, mix(1.55, 1.20, smoothstep(5.0, 9.0, -VERTEX.z)), pale) * (wet + 0.12 * pool);
+	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (hair * (0.40 + 0.22 * smoothstep(-0.1, 0.9, sin(aside * 95.0 + 2.2 * sin(high * 60.0)))) + 0.10 * skin);       // (wet hair hangs in clumps)
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
-	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
+	rough = mix(rough, mix(mix(0.42, 0.56, pale), mix(0.42, 0.26, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
 #ifdef NAP
 	gloss *= mix(1.0, UV.x > 0.5 ? 0.12 : 0.60, v_strip.w);        // curls do not shine
 #endif
 	gloss *= 1.0 + 0.9 * det.z * pores;
 	rough += 0.10 * det.w * pores;
-	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
+	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + cloth * (1.1 - 0.5 * pale));
 	// ---- RAIN ON PEOPLE (stream water): drops that run down in their own time, each with its trail, and sheets of water on whoever comes up out of the pool
 	if (wet_all + pour > 0.05 && eye < 0.5) {
 		float near_by = smoothstep(8.5, 4.0, -VERTEX.z) * smoothstep(0.15, 0.55, wet_all);
@@ -266,16 +268,17 @@ void fragment() {
 			vec2 r = fract(sin(vec2(cell, cell + 17.0)) * vec2(437.58, 917.31));
 			float at = fract(lane) - 0.5 + 0.24 * sin(high * 37.0 + r.x * 6.3);
 			float f = fract(high * 1.7 + TIME * (0.16 + 0.30 * r.y) + 0.05 * sin(TIME * 2.3 + r.x * 9.0) + r.x);
-			float trail = smoothstep(0.0, 0.012, f) * smoothstep(0.30, 0.03, f) * smoothstep(0.20, 0.05, abs(at)) * step(0.42, r.x);
+			float trail = smoothstep(0.0, 0.012, f) * smoothstep(0.30, 0.03, f) * smoothstep(mix(0.20, 0.09, skin), 0.02, abs(at)) * step(mix(0.42, 0.66, skin), r.x);
 			float bead = smoothstep(0.034, 0.012, length(vec2(at * 0.10, f - 0.020)));
 			bead *= step(0.42, r.x);
+			near_by *= 1.0 - skin * (1.0 - smoothstep(1.53, 1.56, high));          // on neck and arms the lanes would close to rings
 			trail *= near_by;
 			bead *= near_by;
 			base *= 1.0 - 0.18 * trail * cloth;
 			base += sheen_color * (0.16 * bead + 0.05 * trail);
-			bump.x += at * 3.0 * max(trail, bead);
+			bump.x += at * mix(3.0, 1.2, skin) * max(trail, bead);
 			rough = mix(rough, 0.16, max(0.8 * trail, bead));
-			gloss = mix(gloss, 1.8, max(0.6 * trail, bead));
+			gloss = mix(gloss, mix(1.8, max(gloss, 1.2), skin), max(0.6 * trail, bead));
 		}
 		if (pour > 0.01) {
 			float w1 = sin(round_about * 41.0 + 1.7 * sin(high * 9.0 + TIME * 8.0)) + 0.7 * sin(round_about * 87.0 - 1.1 * sin(high * 15.0 + TIME * 11.0));
@@ -339,10 +342,12 @@ void fragment() {
 	e += cloth * (sheen_color * up + near_color * facing * 0.5) * 0.030 * grazing * sqrt(grazing) * (1.0 - 0.6 * wet);        // the nap of the cloth gives dark clothes their form
 	if (portrait.w > 0.0) {
 		float key = clamp(dot(n, portrait.xyz) * 0.85 + 0.15, 0.0, 1.0);
-		e *= 1.0 - portrait_shade * (1.0 - smoothstep(0.05, 0.75, key));          // and the far side falls off: a face lit from everywhere has no form
+		float away = portrait_shade * (1.0 - smoothstep(0.05, 0.75, key));
+		ALBEDO *= 1.0 - 0.65 * away;
+		e *= 1.0 - away;          // and the far side falls off: a face lit from everywhere has no form
 		float behind = smoothstep(-0.10, 0.65, dot(n, normalize(vec3(-portrait.x, 0.35, -portrait.z))));       // the third light parts hair and shoulder from what is behind them
 		e += portrait_color * portrait.w * base * (key * key * 0.62 + (1.0 - grazing) * 0.07);
-		e += sheen_color * portrait.w * (base * 0.7 + 0.035) * grazing * grazing * (grazing * 1.1 * behind);
+		e += sheen_color * portrait.w * (base * 0.7 + 0.035) * grazing * grazing * (grazing * 1.1 * behind) * (1.0 - 0.65 * skin);
 	}
 	e *= ao;
 	float edge_light = smoothstep(0.30, 0.95, grazing);

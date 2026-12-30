@@ -43,7 +43,7 @@ const PORTRAIT_AT := 3.4               # m
 const PORTRAIT_FADE := 0.35            # s
 ## light of the court -> colour of the key in a portrait, how much of it in the shade, how much in the sun, how far the side away from it darkens
 const PORTRAIT_LIGHT := {"dusk": [Vector3(1.0, 0.84, 0.66), 0.55, 0.16, 0.45], "morning": [Vector3(1.0, 0.94, 0.85), 0.46, 0.12, 0.40],
-	"storm": [Vector3(0.88, 0.94, 1.0), 0.48, 0.48, 0.45], "night": [Vector3(1.0, 0.76, 0.54), 0.36, 0.36, 0.60]}
+	"storm": [Vector3(0.88, 0.94, 1.0), 0.48, 0.48, 0.45], "night": [Vector3(1.0, 0.76, 0.54), 0.48, 0.48, 0.70]}
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const FLOAT_IN := 0.13                # _play's blend from the body that lies to the clip that gets it up: 0.28 s
@@ -98,7 +98,7 @@ const LIT := {
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
 const LIT_RIVAL := {"player": Vector2(2.1, 5.0), "ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
 ## White clothes in full sun: how much of the dye in the palette is left, or no fold can be read in them.
-const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}}
+const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}, "warden": {"cloth_accent": 0.84}}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
 const LIGHT_EVERY := 6
 const LIGHT_EASE := 0.3                 # s
@@ -217,6 +217,8 @@ var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
 var _portrait := 0.0                   # how far the light of a close picture is up
 var _portrait_from := Vector3.ZERO
+var _swing_due := 0.0
+var _swing_skip := false
 var _posing := -100                    # the frame a portrait last asked for the face
 var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
@@ -561,7 +563,7 @@ func _light_portrait(dt: float) -> void:
 	var lit: Array = PORTRAIT_LIGHT.get(ArenaView.current_light, PORTRAIT_LIGHT.dusk)
 	var much := lerpf(lit[1], lit[2], _sun) * smoothstep(0.0, 1.0, _portrait)
 	_tell("portrait_color", lit[0])
-	_tell("portrait_shade", lit[3] * smoothstep(0.0, 1.0, _portrait) * (1.0 - _sun))
+	_tell("portrait_shade", lit[3] * smoothstep(0.0, 1.0, _portrait) * lerpf(1.0, lit[2] / lit[1], _sun))
 	_tell("portrait", Vector4(_portrait_from.x, _portrait_from.y, _portrait_from.z, much))
 
 
@@ -793,6 +795,13 @@ func render(a: ActorState, alpha: float, dt: float) -> void:
 func _swing_cloth(dt: float) -> void:
 	if _hems.is_empty() or is_inside_tree() and not can_process():
 		return
+	if lod > 0:                                    # across the court every second picture is enough
+		_swing_due += dt
+		_swing_skip = not _swing_skip
+		if _swing_skip:
+			return
+		dt = _swing_due
+	_swing_due = 0.0
 	if _place_view != null:
 		cloth.wind = float(ArenaView.THEMES[_place_view.theme].wind)
 	cloth.wet = maxf(traces.wet_all, smoothstep(0.45, 0.9, traces.wet_line))

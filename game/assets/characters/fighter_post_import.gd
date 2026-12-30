@@ -22,7 +22,7 @@ const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "ha
 const EASE := {"vane_robe:cloth_main": 0.008}
 const EASE_NECK := 0.002                 # ... at the neck, where the scarf lies over it
 ## What an outfit borrows from the others besides its own garments: part -> m it is moved out along its normals, to lie over the rest.
-const TAILORED := {"warden": {"mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
+const TAILORED := {"warden": {"mason_mantle": 0.021, "mason_head": 0.0, "mason_hair": 0.0}}
 ## ... and whose hair is another colour than the one its roots were painted for: they are tinted like the hair, above and below these heights (m).
 const REROOTED: Array[String] = ["warden"]
 const ROOTS := Vector2(1.652, 1.606)
@@ -68,6 +68,7 @@ const FREE_CUFF := 0.34                # wide sleeves, over CUFF m up from their
 const CUFF := 0.17
 const FREE_MANTLE := 0.36              # what lies over the shoulders, over its lowest DRAPE m
 const DRAPE := 0.13
+const FREE_END := 0.75                 # the end of the shawl, below its knot
 const FREE_LEG := 0.42                 # the trousers where they are widest, from the thigh to where they are tied below the knee
 const LEG_R := Vector2(0.060, 0.098)   # m from the axis of the leg: cloth that lies on it .. cloth that hangs well clear of it
 const PANEL := 0.26                    # m, the shortest a skirt counts as: below, CUSTOM1.w tells of trousers (fighter_swing.gdshaderinc)
@@ -421,8 +422,13 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	l.own.append_array(_own_bytes(v, n, limbs, kind, SLOTS[slot] == "skin"))
 	if out != 0.0:
 		var eased: float = maxf(float(EASE.get("%s:%s" % [part, SLOTS[slot]], 0.0)) - EASE_NECK, 0.0)          # less of it towards the neck
+		var way := {}                      # one way for all copies of a place, or the cloth opens along its seams and creases
 		for i in v.size():
-			v[i] += n[i] * (out - eased * smoothstep(1.33, 1.40, v[i].y))
+			var at := v[i].snappedf(0.0002)
+			way[at] = (way.get(at, Vector3.ZERO) as Vector3) + n[i]
+		for i in v.size():
+			var on: Vector3 = (way[v[i].snappedf(0.0002)] as Vector3).normalized()
+			v[i] += on * (out - eased * smoothstep(1.33, 1.40, v[i].y))
 	l.v.append_array(v)
 	l.n.append_array(n)
 	l.t.append_array(t)
@@ -620,6 +626,8 @@ func _hems(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, 
 			kind[i] = clampf(from - low, PANEL, 1.0)
 		elif top > 1.45 and low > 1.12 and b.size.x > 0.45:
 			free = FREE_MANTLE * smoothstep(low + DRAPE, low, v[i].y) * smoothstep(0.10, 0.18, out.length())
+		elif part == "mason_mantle" and top < 1.40 and b.size.x < 0.30:
+			free = FREE_END * smoothstep(top - 0.03, low, v[i].y)                 # the end that hangs out of the knot
 		if free < 0.02 or out.length() < 0.01:
 			continue
 		any = true

@@ -1,7 +1,7 @@
 extends SceneTree
 ## The staged shots of all five duels in one sheet: the rival's entrance, then a win (the player's and the rival's), at chosen seconds.
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1920x888 -s res://dev/close_stills.gd -- --scenario=duel_mason --out=/abs/sheet.jpg [--who=tide,vane] [--intro=1.0,2.1] [--win=1.0,2.4]
-##   [--winner=player|rival] [--cell=640] [--print]      --print: how high the head stands in the picture, instead of drawing it (then --headless instead of --render)
+##   [--winner=player|rival] [--theme=<light> for another light] [--cell=640] [--print]      --print: how high the head stands in the picture, instead of drawing it (then --headless instead of --render)
 
 var game: Game
 
@@ -43,6 +43,12 @@ func _run() -> void:
 			await process_frame
 		RenderingServer.render_loop_enabled = false
 		game.load_scenario("duel_" + who[y])
+		var theme := _arg("theme", "")
+		if theme != "" and theme != game.arena_view.theme:
+			game.arena_view.theme = theme
+			game.arena_view.build(game.world.arena, game.quality)
+			for f in game.fighters.values():
+				(f as FighterView)._light_up()
 		await _film(sheet, intro, 0, y, Vector2i(w, h), who[y] + " intro", game.opponent)
 		while game.activity.duel.phase == "intro":
 			await physics_frame
