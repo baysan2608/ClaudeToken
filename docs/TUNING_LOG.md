@@ -446,6 +446,8 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | RC15 | Glide over the pool: white clouds, rings not seen | ruffled discs left and right in turn (1.15), fine spray, no puffs | looked at at 1 m over the water |
 | RC16 | Wet lane at night a pale ribbon on black stone | next to no mirror there (`gloss`) | kiln court |
 | RC17 | An Air attack that goes past drew a pale streak | the floor's dust and three or four leaves along the same way | nothing of the wind itself is drawn |
+| RC18 | From the game's camera the slab of an Earth ride was lost on the pale paving | dark open ground all round it (0.95 deep, track 1.4 times as wide there), heap 0.15 m further ahead | `ship_rides.jpg` |
+| RC19 | The Air whirl was hardly seen from the game's camera | radius 0.68 to 0.98 m, 0.52 to 0.60 m high, density 1.5 to 3.2, cap 0.90; thins out by the true slope of the bowl, 48 segments | no outline at quality 0 to 2 |
 
 ## Fire, lava, steam
 

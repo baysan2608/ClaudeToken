@@ -36,7 +36,7 @@ float bank(vec2 p, float x, float back, float age, float turn) {
 	float side = smoothstep(0.34, 0.60, ax) * (1.0 - smoothstep(0.62, 1.0, ax)) * (1.0 + 0.55 * turn * sign(x));
 	float h = 0.085 * side * lump * mix(1.35, 1.0, smoothstep(0.0, 0.5, age)) * left;
 	// pushed up before the slab, highest where it bites, and falling off to both banks
-	float heap = smoothstep(-nose, -nose + 0.34, back) * (1.0 - smoothstep(-0.22, 0.20, back)) * (1.0 - smoothstep(0.35, 0.95, ax));
+	float heap = smoothstep(-nose, -nose + 0.34, back) * (1.0 - smoothstep(-0.36, -0.04, back)) * (1.0 - smoothstep(0.35, 0.95, ax));
 	h += live * 0.115 * heap * (0.55 + 0.6 * lump);
 	return h;
 }
@@ -63,6 +63,9 @@ void vertex() {
 	// never two straight lines: it is wider and narrower, and begins as a point
 	wide *= 0.86 + 0.75 * (textureLod(detail_tex, vec2(w.m * 0.23, w.at.x * 0.1 + 0.4 * step(0.0, x)), 4.0).b - 0.3);
 	wide *= smoothstep(-0.05, 0.75, w.m);
+	if (kind == 0) {
+		wide *= 1.0 + 0.40 * live * smoothstep(-0.62, -0.30, back) * (1.0 - smoothstep(0.35, 0.90, back));      // room for the dark gap round the slab
+	}
 	if (kind == 3) {
 		wide *= mix(0.7, 1.25, 1.0 - exp(-w.age * 2.0));
 	}
@@ -108,6 +111,10 @@ void fragment() {
 		vec3 broken = rock * ground_tint * (1.15 + 1.6 * d.b * d.a + 1.0 * smoothstep(0.55, 0.9, d.a));
 		alb = mix(broken, vec3(0.085, 0.070, 0.055) * (0.6 + 0.9 * d.b), open * (1.0 - 0.8 * crumbs));
 		a = max(open * 0.90, max(crumbs, 0.80 * smoothstep(0.52, 0.78, d.b + 0.35 * (e.b - 0.5) + 0.55 * (1.0 - ax))));
+		// the open ground it has just broken lies dark all round the slab, so its rim shows on pale paving
+		float gap = live * smoothstep(-0.60, -0.42, v_k.w) * (1.0 - smoothstep(0.35, 0.85, v_k.w)) * (1.0 - smoothstep(0.62, 0.90, ax + 0.30 * (e.b - 0.5)));
+		alb = mix(alb, vec3(0.034, 0.027, 0.021) * (0.6 + 0.9 * d.b), 0.92 * gap);
+		a = max(a, 0.95 * gap);
 		a *= smoothstep(1.0, 0.80 - 0.25 * e.b, ax) * smoothstep(0.0, 0.25, left);
 		slope = (d.rg - 0.5) * 2.4 + (e.rg - 0.5) * 1.2;
 		alb *= mix(1.0, 0.62, soaked);

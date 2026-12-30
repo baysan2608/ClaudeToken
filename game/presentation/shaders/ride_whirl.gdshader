@@ -29,10 +29,12 @@ void vertex() {
 	float a = UV.y * TAU;
 	float s = a - turned * mix(1.0, 1.5, shell) + u * 1.4;
 	float bump = textureLod(noise_tex, vec2(UV.y * 2.0 - turned * 0.10 + seed, u * 0.5 + shell * 0.3), 2.0).r - 0.5;
-	float r = radius * mix(1.0, 0.60, shell) * (0.42 + 0.58 * pow(u, 0.6)) * (1.0 + 0.55 * bump);
+	float r = radius * mix(1.0, 0.60, shell) * (0.42 + 0.58 * pow(u, 0.6)) * (1.0 + 0.35 * bump);
 	vec3 o = vec3(cos(a), 0.0, sin(a));
-	vec3 p = at + o * r + vec3(0.0, 0.015 + high * mix(1.0, 1.25, shell) * u * (1.0 + 0.7 * bump), 0.0) + lean * u * u;
-	vec3 n = normalize(o + vec3(0.0, -0.45, 0.0));
+	vec3 p = at + o * r + vec3(0.0, 0.015 + high * mix(1.0, 1.25, shell) * u * (1.0 + 0.5 * bump), 0.0) + lean * u * u;
+	// the true slope of the bowl: where it turns away from the eye it has to thin out, or its outline is drawn
+	float out_ = radius * mix(1.0, 0.60, shell) * 0.348 * pow(max(u, 0.02), -0.4);
+	vec3 n = normalize(o * high * mix(1.0, 1.25, shell) - vec3(0.0, 1.0, 0.0) * (out_ + dot(lean, o) * 2.0 * u));
 	v_uv = vec2(UV.y, u);
 	v_shell = shell;
 	v_lit = 0.55 + 0.45 * dot(o, sun_dir);
@@ -53,7 +55,7 @@ void fragment() {
 	float v = v_uv.y;
 	float foot = smoothstep(0.10, 0.52, v + 0.55 * (grain - 0.5) + 0.35 * (arm - 0.5)) * smoothstep(0.02, 0.22, v);
 	float lip = (1.0 - smoothstep(0.30, 0.95, v + 0.80 * (0.5 - arm) + 0.45 * (0.5 - grain))) * (1.0 - smoothstep(0.75, 1.0, v));
-	float al = d * smoothstep(0.22, 0.95, nv) * foot * lip;
-	ALBEDO = dust * (sun_color * sunlit * 0.62 * v_lit * (0.30 + 0.95 * t) + sky_color * (0.45 + 0.6 * t));
-	ALPHA = 0.80 * (1.0 - exp(-1.5 * al * (0.45 + 1.1 * wisp))) * dense;         // (no flat cap: that filled whole faces with one tone and showed their edge)
+	float al = d * smoothstep(0.08, 0.70, nv) * foot * lip;
+	ALBEDO = dust * (sun_color * sunlit * 0.62 * v_lit * (0.30 + 1.25 * t) + sky_color * (0.45 + 0.9 * t));
+	ALPHA = 0.90 * (1.0 - exp(-3.2 * al * (0.35 + 1.1 * wisp))) * dense;         // (no flat cap: that filled whole faces with one tone and showed their edge)
 }

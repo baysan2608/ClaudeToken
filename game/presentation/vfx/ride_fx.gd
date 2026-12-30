@@ -98,7 +98,7 @@ func _init() -> void:
 	_mats = [null, wave, jet, whirl]
 	_body[Sim.Element.WATER] = _add("Wave", tubes(1, 56, 30), wave)
 	_body[Sim.Element.FIRE] = _add("Jets", tubes(3, 22, 14), jet)
-	_body[Sim.Element.AIR] = _add("Whirl", tubes(2, 8, 28), whirl)
+	_body[Sim.Element.AIR] = _add("Whirl", tubes(2, 10, 48), whirl)
 	_light = VfxLight.new()
 	add_child(_light)
 	reset()
@@ -448,8 +448,8 @@ func _push_body(k: float = 0.0) -> void:
 		Sim.Element.AIR:
 			m.set_shader_parameter("at", _at + _dir * 0.10)
 			m.set_shader_parameter("lean", -_dir * 0.22)
-			m.set_shader_parameter("radius", 0.68 * (0.5 + 0.5 * on) * (1.0 + 1.1 * k))
-			m.set_shader_parameter("high", 0.52 * (0.4 + 0.6 * on) * (1.0 - 0.45 * k))
+			m.set_shader_parameter("radius", 0.98 * (0.5 + 0.5 * on) * (1.0 + 1.1 * k))
+			m.set_shader_parameter("high", 0.60 * (0.4 + 0.6 * on) * (1.0 - 0.45 * k))
 			m.set_shader_parameter("turned", _spin + _now * 15.0)
 			m.set_shader_parameter("dense", on * (1.0 - k))
 	_body[element].custom_aabb = AABB(_at - Vector3(3.6, 0.6, 3.6), Vector3(7.2, 2.4, 7.2))
