@@ -27,13 +27,12 @@ const READY := {"flare": "fire_charge", "lash": "water_hold", "gust": "air_gust"
 const READY_CROUCH := 0.15
 const READY_BACK := 0.10
 const COIL_BY := 0.55                 # share of the announcement after which the coil of a one-off clip is complete, and held
-const WIND_TINT := Vector3(0.60, 0.53, 0.43)        # a dash tears up dust ...
-const SWIRL_TINT := Vector3(0.93, 0.98, 0.97)       # ... air gathered around a body is pale against the paving
+const SWIRL_TINT := Vector3(0.93, 0.98, 0.97)       # air gathered around a body is pale against the paving
 
 var _charge_fx := {}         # actor id -> Node (FireChargeFX / ChargeAimFX)
 var _lances := {}            # actor id -> WaterBody that is being drawn out and frozen
 var _draws := {}             # actor id -> {last, push}: ticks of the last report of drawn water and of the last push it gave the pool
-## Short-lived driven views: the water of a lash ("lash"), dash trails ("dash").
+## Short-lived driven views: the water of a lash ("lash"), what went past somebody ("pass").
 var _transient: Array[Dictionary] = []
 var _readied := {}           # actor id -> {move, t, secs, node, emit} while the stance before a quick strike is shown
 var _loop_bodies := {}       # stone body id -> last position (its heat/lava/draw loops may be on)
@@ -66,6 +65,11 @@ var _falls := {}                         # actor id -> tick at which the falling
 var hit_stop: HitStop = null             # GameActivity's: a slow beat begins when its hold is over
 var _reeling := {}                       # actor id -> s of the opening after a perfect guard, while it lasts
 var _batch: Array[Dictionary] = []      # events of the tick being handled (a flare is drawn knowing who blocked it)
+var _rides := {}             # actor id -> RideFX that carries them now
+var _wakes := {}             # actor id -> tick of the last push their ride gave the pool ...
+const WAKE_TICKS := 15                    # ... and how long that is enough for
+var _feet := {}              # FighterView -> its two foot bones
+const TRACKS := 3                         # of rides that are over: one more, and the oldest goes
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 
 
@@ -84,6 +88,11 @@ func bind(w: CombatWorld) -> void:
 		for n in _heat_fx.values():
 			if is_instance_valid(n):
 				views.pool.release(n)
+		for n: Node in _rides_of(false):
+			views.pool.release(n)
+	_rides.clear()
+	_wakes.clear()
+	_feet.clear()
 	_heat_fx.clear()
 	for id: int in _readied:
 		_drop_cue(_readied[id])
@@ -657,6 +666,8 @@ func _event(e: Dictionary) -> void:
 					# The melted ice slumps into a puddle (often merging into one nearby).
 					_call(_fx("splash"), "play", [p, Vector3.UP, 0.35, _floor(p), false])
 				"puddle":
+					if _from_a_ride(world.get_body(e.body)):
+						return                             # it ran out from under the feet of a rider: his wave shows that, and has its own sound
 					audio.play("water_splash", p, -4.0)
 					# (broken on somebody it runs down them and on along the floor: WaterBody)
 					var broke := _batch.any(func(x: Dictionary) -> bool: return x.type in ["hit", "block"] and x.get("kind", "") == "water")
@@ -748,8 +759,10 @@ func _event(e: Dictionary) -> void:
 		"evade":
 			audio.play("dash_air" if e.get("dash", false) else "evade_whoosh", _apos(a))
 			_push_off_feet(a, e.get("dir", Vector3.ZERO), 0.35 if e.get("dash", false) else 0.22)
-			if e.get("dash", false):
-				_dash_trail(a)
+		"ride":
+			_ride_starts(a, int(e.element), e.dir)
+		"ride_end":
+			_ride_ends(a)
 		"updraft":
 			audio.play("air_gust", _apos(a), -4.0)
 			_updraft(world.get_actor(a).pos)
@@ -1048,9 +1061,7 @@ func _update_transient(dt: float) -> void:
 		var kind := String(tr.kind)
 		if float(tr.t) >= float(tr.dur) or not is_instance_valid(n):
 			if is_instance_valid(n):
-				if kind == "dash":
-					n.call("end")   # the trail fades out, then returns itself to the pool
-				elif kind != "lash":      # (BodyViews looks after the water of a lash until it has fallen)
+				if kind != "lash":      # (BodyViews looks after the water of a lash until it has fallen)
 					views.pool.release(n)
 			_transient.remove_at(k)
 			continue
@@ -1059,10 +1070,6 @@ func _update_transient(dt: float) -> void:
 			continue
 		if kind == "pass":
 			_draw_pass(n as GlideTrailFX, tr)
-			continue
-		if kind == "dash":
-			var fv: FighterView = fighters.get(tr.actor, null)
-			n.call("push", fv.global_position + Vector3(0, 0.95, 0) if fv else _apos(tr.actor))
 			continue
 
 
@@ -1209,18 +1216,86 @@ func _wall_dust(e: Dictionary) -> void:
 			VfxFields.ROCK_TINT * 1.5, fy, 10.0, 0.05 + 0.25 * f.rng.randf())
 
 
-## Air dash: a faint wind streak along the dash path.
-func _dash_trail(a: int) -> void:
-	var tr := _wind_trail(0.18, WIND_TINT, 0.46)
-	if tr == null:
+# ---------------------------------------------------------------- what carries a rider (RideFX)
+
+func _ride_starts(a: int, element: int, dir: Vector3) -> void:
+	var ac := world.get_actor(a)
+	if ac == null or views == null or views.pool == null:
 		return
-	_transient.append({"node": tr, "t": 0.0, "dur": 0.28, "actor": a, "kind": "dash"})
+	_ride_ends(a)
+	var old := _rides_of(true)
+	for i in old.size() - TRACKS + 1:
+		(old[i] as RideFX).hurry()
+	var n := views.pool.get_fx("ride") as RideFX
+	if n == null:
+		return
+	_rides[a] = n
+	n.begin(element, ac.pos, dir, world.arena, _fields().ground_at(ac.pos))
+	if world.arena.in_pool(ac.pos.x, ac.pos.z):
+		WorldForce.push(ac.pos, 0.0, 0.3, 4.0)
+
+
+func _ride_ends(a: int) -> void:
+	var n := _rides.get(a, null) as RideFX
+	if n != null and is_instance_valid(n):
+		n.end()
+	_rides.erase(a)
+
+
+func _from_a_ride(b: MatBody) -> bool:
+	return b != null and b.origin.begins_with("waterskin:") and _rides.has(b.origin.get_slice(":", 1).to_int())
+
+
+## Rides that are drawn, the oldest first; `over`: only those whose rider is off.
+func _rides_of(over: bool) -> Array[Node]:
+	var out: Array[Node] = []
+	for n in views.pool.playing("ride"):
+		if not (over and (n as RideFX).riding):
+			out.append(n)
+	return out
+
+
+func _update_rides(dt: float) -> void:
+	for a: int in _rides.keys():
+		var ac := world.get_actor(a)
+		var n := _rides[a] as RideFX
+		var fv: FighterView = fighters.get(a, null)
+		if ac == null or n == null or not is_instance_valid(n) or not Ride.on(ac):       # (its end is told by the rules; this is for whoever is not told)
+			_ride_ends(a)
+			continue
+		var at := fv.global_position if fv != null else ac.pos
+		n.move(at, ac.action.data.dir, Vector2(ac.vel.x, ac.vel.z).length(), dt)
+		if n.element == Sim.Element.FIRE and fv != null:
+			n.limbs(_rear_sole(fv, at, ac.action.data.dir), fv.hand_position(false), fv.hand_position(true), dt)
+		if n.element != Sim.Element.EARTH and world.arena.in_pool(ac.pos.x, ac.pos.z) and world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
+			_wakes[a] = world.tick
+			WorldForce.push(ac.pos, 0.0, 0.32, 3.5)
+
+
+## The foot that is further back on his way.
+func _rear_sole(fv: FighterView, at: Vector3, dir: Vector3) -> Vector3:
+	var best := at - dir * 0.45 + Vector3(0.0, 0.08, 0.0)
+	if fv.skel == null:
+		return best
+	if not _feet.has(fv):
+		_feet[fv] = Vector2i(fv.skel.find_bone("foot.L"), fv.skel.find_bone("foot.R"))
+	var least := INF
+	for b in [(_feet[fv] as Vector2i).x, (_feet[fv] as Vector2i).y]:
+		if b < 0:
+			continue
+		var p: Vector3 = fv.skel.global_transform * fv.skel.get_bone_global_pose(b).origin
+		if (p - at).dot(dir) < least:
+			least = (p - at).dot(dir)
+			best = p
+	return best
 
 
 func update_continuous(dt: float) -> void:
 	## Per frame: loops and held effects driven by current state.
 	WorldForce.advance(0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_transient(dt)
+	if not _rides.is_empty():
+		_update_rides(dt)
 	_update_cues(dt)
 	_update_reels(dt)
 	_focus_target()
