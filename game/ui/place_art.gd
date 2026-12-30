@@ -5,7 +5,7 @@ extends RefCounted
 
 const FOLDER := "res://assets/ui/places/"
 ## Where nothing is chosen: a picture steps back behind words. Of the light it has.
-const REST := 0.52
+const REST := 0.75
 enum Shade { FOOT, SIDE, EVEN }      # dark towards the lower edge | towards the left, for words | all of it alike
 
 
@@ -36,6 +36,11 @@ class Picture extends Control:
 		set(v):
 			if v != lit:
 				lit = v
+				queue_redraw()
+	var shade_from := 0.38:              # where it begins, from the upper edge
+		set(v):
+			if v != shade_from:
+				shade_from = v
 				queue_redraw()
 	var focus := Vector2(0.5, 0.5)       # the point of the picture that stays when a wide box cuts it
 
@@ -95,7 +100,7 @@ class Picture extends Control:
 	func light_at(x: float, y: float) -> float:
 		match shade:
 			Shade.FOOT:
-				return lit * (1.0 - dark * smoothstep(0.38, 1.0, y))
+				return lit * (1.0 - dark * smoothstep(shade_from, 1.0, y))
 			Shade.SIDE:
 				return lit * (1.0 - dark * (1.0 - smoothstep(0.30, 1.0, x)))
 		return lit * (1.0 - dark)
@@ -169,7 +174,7 @@ class SkyDisc extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	func _draw() -> void:
-		PlaceArt.sky(self, light, size * 0.5 - Vector2(0, r * 0.28), r, on)
+		PlaceArt.sky(self, light, size * 0.5 + Vector2(0, r * 0.28), r, on)
 
 
 static func sky(ci: CanvasItem, light: String, c: Vector2, r: float, on: bool) -> void:
@@ -209,6 +214,7 @@ static func sky(ci: CanvasItem, light: String, c: Vector2, r: float, on: bool) -
 class CourtCard extends Button:
 	var id := ""
 	var picture: Picture
+	var words: Label
 	var _u := 8.0
 
 	func _init(court: String, called: String, light: String, u: float) -> void:
@@ -225,21 +231,23 @@ class CourtCard extends Button:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		picture = Picture.new([court, light], Shade.FOOT, 0.42 * u)
 		add_child(picture)
-		var l := MenuWidgets.heading(called, UiStyle.T_CAPTION, u, UiStyle.INK, 1)
-		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		l.offset_left = 1.5 * u
-		l.offset_bottom = -0.9 * u
-		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		add_child(l)
+		words = MenuWidgets.heading(called, UiStyle.T_CAPTION, u, UiStyle.INK, 1)
+		words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		words.offset_left = 1.5 * u
+		words.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		add_child(words)
 		toggled.connect(_lit)
 		_lit(false)
 
 	func _lit(on: bool) -> void:
 		picture.lit = 1.0 if on else REST
+		words.offset_bottom = -0.9 * _u
+		picture.shade_from = 0.38
 		custom_minimum_size.x = Lights.FINGER_MM * _u * ArenaView.themes_for(id).size() + 0.5 * _u if on else 0.0      # its lights fit on it
 
 
-## The lights of the chosen court, on its card: a round sky for each, as large as a finger. Takes no room of its own.
+## The lights of the chosen court, on the ground of its picture beside the name, or under it where the card is too narrow for both: a round sky for each, as
+## large as a finger. Takes no room of its own.
 class Lights extends Control:
 	signal picked(light: String)
 	const FINGER_MM := 7.0
@@ -282,14 +290,18 @@ class Lights extends Control:
 				(get_child(b.get_index() - 1) as Control).focus_neighbor_right = NodePath("../" + l)
 		_place()
 
-	## Along the upper edge of the card, from its right corner.
+	## Along the lower edge of the card, to its right corner.
 	func _place() -> void:
 		if card == null or not card.is_inside_tree() or not is_inside_tree():
 			return
 		var n := get_child_count()
-		var from := card.global_position - global_position + Vector2(card.size.x - _d * n, 0)
+		var u := _d / FINGER_MM
+		var beside := card.words.offset_left + card.words.get_minimum_size().x + _d * n <= card.size.x
+		card.words.offset_bottom = -1.7 * u if beside else -5.9 * u
+		card.picture.shade_from = 0.38 if beside else 0.12
+		var from := card.global_position - global_position + Vector2(card.size.x - _d * n - 0.4 * u if beside else 0.4 * u, card.size.y - _d)
 		for i in n:
 			(get_child(i) as Control).position = from + Vector2(_d * i, 0)
-			(get_child(i) as Control).focus_neighbor_bottom = get_child(i).get_path_to(card)
+			(get_child(i) as Control).focus_neighbor_top = get_child(i).get_path_to(card)
 		if n > 0:
-			card.focus_neighbor_top = card.get_path_to(get_child(0))
+			card.focus_neighbor_bottom = card.get_path_to(get_child(0))

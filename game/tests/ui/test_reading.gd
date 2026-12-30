@@ -122,6 +122,42 @@ func test_no_pause_page_runs_out_of_its_board() -> void:
 			p.free()
 
 
+## The board ends where its page ends (or the rail): no half of it stands empty on a tablet or in a tall window, and its upper edge is where it was. Also
+## with movement on, when the lower edge travels.
+func test_the_board_ends_with_its_page() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in ["ipad", "ipad11", "tall", "half", "third"]:
+		for moving in [false, true]:
+			settings.reduced_motion = not moving
+			MenuWidgets.still = not moving
+			var p := SettingsPanel.new()
+			p.settings = settings
+			p.progress = _progress()
+			make_screen(sc).add_child(p)
+			p.set_practice_items(Scenarios.practice_items(p.progress))
+			p.open_panel()
+			var top := INF
+			for page: int in [SettingsPanel.Page.PRACTICE, SettingsPanel.Page.MAIN, SettingsPanel.Page.CONTROLS, SettingsPanel.Page.PATH, SettingsPanel.Page.SETTINGS, SettingsPanel.Page.ABOUT]:
+				p._turn_to(page)
+				await host.create_timer(0.7 if moving else 0.1).timeout
+				var card := p._card.get_global_rect()
+				var tag := "%s, %s%s" % [sc, SettingsPanel.PAGE_TITLES[page], ", moving" if moving else ""]
+				top = card.position.y if top == INF else top
+				check_near(card.position.y, top, 0.6, "%s: the upper edge stays" % tag)
+				check(UiScale.safe_rect(p.get_viewport()).grow(1.0).encloses(card), "%s: on the screen" % tag)
+				if page == SettingsPanel.Page.PATH:
+					continue
+				var scroll := p._pages[page] as ScrollContainer
+				if scroll == null:
+					scroll = p._pages[page].find_children("*", "ScrollContainer", true, false)[0]
+				var end := (scroll.get_child(0) as Control).get_global_rect().end.y
+				var rail := p._rail.get_combined_minimum_size().y + p._rail.global_position.y
+				check(card.end.y - maxf((scroll.get_child(0) as Control).global_position.y + (scroll.get_child(0) as Control).get_combined_minimum_size().y, rail) < 5.0 * p._u, "%s: %.0f mm empty at its foot" % [tag, (card.end.y - end) / p._u])
+				check(card.size.y > p._most - 1.0 or scroll.get_v_scroll_bar().max_value <= scroll.get_v_scroll_bar().page + 1.0, "%s: nothing to scroll while the screen has room" % tag)
+			p.close_panel()
+	MenuWidgets.still = true
+
+
 ## The names on the pictures of the courts: against the brightest patch that can lie behind their letters (a sixteenth of the picture wide).
 func test_names_on_pictures_have_contrast() -> void:
 	for id in GameSettings.COURTS:

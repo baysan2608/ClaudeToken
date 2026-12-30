@@ -95,7 +95,7 @@ can be looked at, not worn.
 
 The sets change tunic and wraps; collar, trim and sash carry the element in hand.
 
-Right under the two Free play cards (Practice) are the three courts as they look (Quarter, Cistern, Kiln); the round
+Right under the two Free play cards (Practice; on a phone they are in the head of the page) are the three courts as they look (Quarter, Cistern, Kiln); the round
 skies on the chosen one are its lights (low sun, morning, storm, night), and the picture changes with them. Duels,
 trials and lessons keep their own; behind a rival's face is the court they are at home in.
 
