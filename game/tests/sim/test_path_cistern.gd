@@ -441,13 +441,13 @@ func test_ko_shot_never_loses_the_fallen_fighter() -> void:
 						rig.update_rig(Sim.DT, win.pos, lost.pos, null)
 					lost.vel = -line * 7.0
 					h.w._stagger(lost, "knockdown", 60.0, {})
-					rig.play_ko(lost.pos, win.pos)
+					rig.play_ko(lost.pos, win.pos, false, GameActivity._slide(lost, 0.65))
 					var seen := 0
 					var shown := 0
 					var worst := 0.0
 					for k in int(DuelMatch.KO_S * fps):
 						h.step(60 / fps)
-						rig.follow_ko(lost.pos, win.pos)
+						rig.follow_ko(lost.pos + GameActivity._slide(lost), win.pos)
 						rig.update_rig(1.0 / fps, win.pos, lost.pos, null)
 						var at := _on_screen(rig, lost.pos + Vector3(0, 0.3, 0))
 						worst = maxf(worst, maxf(absf(at.x), absf(at.y)))

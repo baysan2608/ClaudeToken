@@ -221,6 +221,7 @@ var _side := 1.0               # intro: which side of the rival the portrait is 
 var _words := false            # win: there are lines under the winner
 var _ko_turn := 0.5            # ko: eye's angle off the line winner -> loser
 var _ko_to := Vector3.ZERO         # where who is down lies just now: the middle of the drawn body
+var _ko_stand := Vector3.ZERO      # where the lens was set up for that
 var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
 var _orbit_ang := 0.0
 var _orbit_up := 0.0           # 0..1: risen to look over a pillar
@@ -430,6 +431,7 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false, sl
 			_ko_turn = turn
 	_shot_a = stops if slide != Vector3.ZERO else loser_pos
 	_ko_to = _shot_a
+	_ko_stand = _ko_eye(_ko_turn)
 
 
 func _ko_cost(turn: float) -> float:
@@ -1470,11 +1472,16 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			_come_close(dt, (_shot_t - CLOSE_WIN_AT) / CLOSE_S)
 		"ko":
 			_shot_a = _shot_a.lerp(_ko_to, 1.0 - exp(-4.0 * dt))
-			var want := _ko_eye(_ko_turn)
-			_eye = want if _eye.x == INF else _eye.lerp(want, 1.0 - exp(-9.0 * dt))
+			# It stands and turns with them. Only for one who comes to lie somewhere else than expected it is set up again.
+			var off := absf(Vector2(_ko_stand.x - _shot_a.x, _ko_stand.z - _shot_a.z).length() - KO_DIST)
+			if off > KO_DIST * 0.3:
+				var better := _ko_eye(_ko_turn)
+				if absf(Vector2(better.x - _shot_a.x, better.z - _shot_a.z).length() - KO_DIST) < off:
+					_ko_stand = better
+			_eye = _ko_stand if _eye.x == INF else _eye.lerp(_ko_stand, 1.0 - exp(-9.0 * dt))
 			if arena != null:
 				_eye = arena.push_out(_eye, 0.16)
-			_stage(_eye, _ko_at(_eye), KO_FOV)
+			_stage(_eye + _toward(_eye, _shot_a) * minf(_shot_t * 0.14, 0.35), _ko_at(_eye), KO_FOV)
 		"scene":
 			var k := clampf(_shot_t / _shot_len, 0.0, 1.0)
 			_stage(_scene[0].lerp(_scene[2], k), _scene[1].lerp(_scene[3], k), same_width(_scene_fov, _aspect()))
@@ -1555,7 +1562,7 @@ func _stage(eye: Vector3, at: Vector3, fov: float) -> void:
 func _ko_eye(turn: float) -> Vector3:
 	var back := -_ko_line().rotated(Vector3.UP, turn)
 	var low := _shot_a + Vector3(0, 0.7, 0)
-	return _free(low, _shot_a + back * (KO_DIST - minf(_shot_t * 0.14, 0.35)) + Vector3(0, 1.2, 0))
+	return _free(low, _shot_a + back * KO_DIST + Vector3(0, 1.2, 0))
 
 
 func _ko_line() -> Vector3:
