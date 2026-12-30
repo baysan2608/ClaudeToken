@@ -136,10 +136,14 @@ void fragment() {
 			float arch = 1.0 - smoothstep(0.97, 1.0, length(vec2(x, max(0.0, 0.46 - UV.y) / 0.46)));
 			float gap = 1.0 - smoothstep(open - 0.03, open, x);
 			k = arch * gap * step(0.001, open);
-			e = day * k * (1.15 + 0.5 * (1.0 - UV.y));
+			float way = smoothstep(0.60, 0.66, UV.y);                                   // a path runs out under an evening sky
+			float side = smoothstep(0.06, 0.16, x - 0.30 * max(UV.y - 0.60, 0.0));
+			vec3 air = mix(vec3(0.95, 0.66, 0.36), vec3(1.0, 0.86, 0.62), smoothstep(0.15, 0.62, UV.y));
+			vec3 path = mix(vec3(0.62, 0.42, 0.24), vec3(0.24, 0.17, 0.10), side);
+			e = mix(air, path, way) * k * (0.62 + 0.25 * amb_c);
 		} else {
 			float w = open * mix(0.68, 1.0, UV.y);
-			k = (1.0 - smoothstep(w * 0.80, w + 0.02, x)) * (1.0 - UV.y) * (1.0 - UV.y) * open * 0.6;
+			k = (1.0 - smoothstep(w * 0.80, w + 0.02, x)) * (1.0 - UV.y) * (1.0 - UV.y) * open * 1.3;
 			e = day * k * 0.8;
 			a = vec3(0.0);
 			k *= 0.2;

@@ -155,3 +155,17 @@ func test_somebody_is_there() -> void:
 		_go(3)
 		check(g.activity.quiet != null and g.visit.is_empty() and g.arena_view.theme == light, "%s: in the same light" % q[1])
 	_done()
+
+
+func test_what_it_gives() -> void:
+	var pr := Progression.new()
+	pr.path = TMP
+	for c: String in Finds.LIST:
+		var s := Looks.SETS.filter(func(q: Dictionary) -> bool: return q.from == Looks.FINDS + c)[0] as Dictionary
+		var n := 0
+		for el: String in Finds.LIST[c]:
+			check(not Looks.unlocked(s, pr), "%s: not after %d" % [s.id, n])
+			pr.finds[Finds.key(c, el)] = true
+			n += 1
+		check(Looks.unlocked(s, pr) and s.id in Looks.opened_by_finds(pr), "%s: all four of a court open it" % s.id)
+		check(Looks.unlocked(Looks.find("vesper"), pr) == (c == Finds.LIST.keys()[-1]), "the last one takes all twelve")

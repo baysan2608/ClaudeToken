@@ -120,12 +120,18 @@ func _look_round(me: ActorState) -> void:
 ## After every step. Writes down what was opened.
 func tick(me: ActorState, evs: Array[Dictionary], progress: Progression) -> void:
 	var fresh := finds.observe(me, evs)
+	var had: Array[String] = []
+	if not fresh.is_empty():
+		had = Looks.opened_by_finds(progress)
 	for el in fresh:
 		progress.finds[Finds.key(finds.court, el)] = true
 		if view != null:
 			view.open(el)
 	if not fresh.is_empty():
 		progress.save()
+		for id: String in Looks.opened_by_finds(progress):
+			if not id in had and view != null:
+				view.words.say(["New to wear: %s" % Looks.find(id).name], 0.0)
 	if _g != null:
 		_look_round(me)
 		if rival != null:

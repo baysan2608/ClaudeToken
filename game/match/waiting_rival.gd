@@ -135,6 +135,8 @@ func _bow_all(rad: float) -> void:
 	for f: FighterView in [view, _g.fighters.get(_g.player.id)]:
 		if is_instance_valid(f) and f.rig != null:
 			f.rig.bow = rad
+			if rad > 0.0:
+				f._calm_t = maxf(f._calm_t, FighterView.RELAX_AFTER)      # nobody bows out of a fighting stance
 
 
 func render(dt: float) -> void:

@@ -650,3 +650,7 @@ painted by `tools/blender_env/finds_paint.py`). Order: `docs/research/elements/q
 | QH8 | Four stumps (Cistern, Air) | a held gust past each; each hums 25 s, all four at once open it | there is time to walk round and for the gauge to fill |
 | QH9 | The mould (Kiln, Earth + Fire) | lava over the plate within 1.1 m of its middle, 3.5 s to set | a wave runs on for 12 m, so what matters is that it ran over the mould, not where it stops |
 | QH10 | Two breaths (Kiln, Air) | two held gusts towards the forge, 0.5 to 6 s apart | the first already throws sparks: the answer to the first is the hint for the second |
+| QH11 | Gates | opens 0.85 m from the wall, 0.75 s of light, 0.45 s to dark, at most 1.5 s dark, 0.9 s back; one has to have been 3 m away first | the next court's files are read from 8 m on, so it is seldom dark for longer than the fade |
+| QH12 | The rival who waits | looks up at 7.5 m, turns and speaks at 5 m, CHALLENGE within 3 m, 1.7 s of bowing at 0.62 rad | nobody is asked by accident while passing, and nobody has to touch them |
+| QH13 | Duel out of the Quiet Hour | same court, same light; Mason, Tide and Vane begin beside where they stood, Warden and Ember where duels of their court begin | lost or won, the card leads back to where one stood |
+| QH14 | What it gives | Olive, Tile, Copper red for a court each; Vesper with a mantle for all twelve | colours far enough (25) from the fourteen there were, in every light |
