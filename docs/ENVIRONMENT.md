@@ -231,7 +231,7 @@ normal, texture in metres and a darker tone. The box ends where most of the brea
 corners and flutes stay behind it (`check_fit.py`, `BREAK`). The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
 so they do not shimmer; verdigris, cross straps, a sheen along the bars and the lit water between them keep it metal close up. Where bars get finer than a pixel, every
 pair of them stays on as one broad soft stripe, the colour turns to plain bronze, and a glint of low sky moves along the bars with the viewer. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside (`far_parts.cistern`) stand a
-broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`).
+broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`, carried like the lab's `mark_rotor` by the court file, because the sound of both is placed there; positions `NORIA` and `VANE` in `far_parts`).
 
 **The Kiln Yard.** `kiln_parts.py`: brick walls under a course of roof tiles; bays with barred fire mouths, pot shelves, split wood, stacked tiles, tools and
 a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two quench troughs, an iron plate in a rusted angle frame, rails with a turntable
