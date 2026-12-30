@@ -41,6 +41,8 @@ var _stop := Vector3.ZERO
 var _card: bool = false
 var _flicker: float = 0.0          # phase of the lamp's flicker
 var _steady: bool = false
+var _focus := Vector4.ZERO         # the two fighters, as the gas has them
+var _own := Vector4.ZERO
 ## Metres along the jet its farthest flame comes to rest (checked by the tests: never behind a guard).
 var farthest: float = 0.0
 
@@ -115,8 +117,6 @@ func _lay_card(sine: float, cam: Camera3D) -> void:
 	_mat.set_shader_parameter("axis", _dir)
 	_mat.set_shader_parameter("size", Vector2(along, tall))
 	_mat.set_shader_parameter("seed", fields().rng.randf())
-	var focus: Variant = (fields()._mat[VfxFields.PUFF] as ShaderMaterial).get_shader_parameter("focus")
-	_mat.set_shader_parameter("focus", focus if focus != null else Vector4.ZERO)
 	var box := AABB(Vector3.ZERO, Vector3.ZERO).expand(_dir * whole * 1.2)
 	_body.custom_aabb = box.grow(1.1 * tall + 0.2)
 	if _stop == Vector3.ZERO:
@@ -238,6 +238,12 @@ func _apply(t: float) -> void:
 	var stopped: bool = _stop != Vector3.ZERO
 	var x: float = clampf(t / _life, 0.0, 1.0)
 	if _body.visible:
+		var g: GasField = GasField.of(fields())
+		if g.focus != _focus or g.own != _own:
+			_focus = g.focus
+			_own = g.own
+			_mat.set_shader_parameter("focus", _focus)
+			_mat.set_shader_parameter("own", _own)
 		_mat.set_shader_parameter("moment", GasBooks.moment("jet", _page(t)))
 		_mat.set_shader_parameter("head", _length - 0.02 if stopped else _length * 1.04)
 		_mat.set_shader_parameter("root", (_length * 0.35 + 0.4) * smoothstep(0.10, 1.0, x))

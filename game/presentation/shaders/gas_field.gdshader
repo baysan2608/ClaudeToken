@@ -26,6 +26,7 @@ uniform vec3 sun_dir = vec3(0.4, 0.6, 0.6);                // toward the sun, wo
 uniform vec3 sun_color = vec3(1.5, 1.25, 1.0);
 uniform vec3 sky_color = vec3(0.34, 0.38, 0.44);
 uniform vec4 focus = vec4(0.0);                            // chest of the watched fighter (w = 1): gas in front of it thins out
+uniform vec4 own = vec4(0.0);                              // chest of the player himself (w = 1): fire in front of him thins out
 
 varying vec2 v_at;
 varying vec2 v_noise;
@@ -33,6 +34,7 @@ varying flat vec4 v_book;       // moment, first cell, fire?, soot?
 varying flat vec3 v_sun;        // in the card's own axes
 varying flat vec4 v_gas;        // strength, cover, age 0..1, seed
 varying vec3 v_watch;           // where the pixel lies beside the watched fighter (1 = his outline), how far in front of him
+varying vec3 v_own;             // the same beside the player
 varying vec2 v_edge;            // height over the floor / depth of the fade; metres above the floor
 
 void vertex() {
@@ -84,6 +86,7 @@ void vertex() {
 		float go = 1.0 - smoothstep(fire ? 0.72 : 0.50, 1.0, k);
 		v_gas = vec4(COLOR.b * (fire ? 1.0 - 0.30 * smoothstep(0.45, 1.0, k) : 1.0), COLOR.a * near * come * go, k, seed);
 		v_watch = gas_watch(vp, focus, VIEW_MATRIX);
+		v_own = gas_watch(vp - vec3(0.0, 0.0, 0.2), own, VIEW_MATRIX);
 		float wy = (INV_VIEW_MATRIX * vec4(vp, 1.0)).y - MODEL_MATRIX[2].y;
 		v_edge = vec2(min((wy + 0.01) / (0.05 + size * 0.20), 1.0e3), wy);
 		VERTEX = vp;
@@ -103,7 +106,7 @@ void fragment() {
 		mediump vec2 g = book_glide(ball_tex, v_at, v_book.x, v_book.y, ball_last, false, ball_grid, ball_reach, warp, dx, dy);
 		mediump float k = (n.r + n.g - 1.0) * 0.5;
 		mediump float a = clamp(g.y + k * 0.5 * g.y * (1.0 - g.y), 0.0, 1.0);
-		c = book_flame(vec2(clamp(g.x * v_gas.x + k * 0.14, 0.0, 1.0), a), thin * mix(1.0, 0.40, before * smoothstep(0.10, 0.40, v_gas.z)));
+		c = book_flame(vec2(clamp(g.x * v_gas.x + k * 0.14, 0.0, 1.0), a), thin * mix(1.0, 0.40, before * smoothstep(0.10, 0.40, v_gas.z)) * gas_torn(n.r + 0.5 * (n.g - 0.5), gas_before(v_own)));
 	} else {
 		mediump vec4 g = book_glide_steam(wisp_tex, wisp_motion, v_at, v_book.x, v_book.y, wisp_last, wisp_grid, wisp_reach, (n.ra - 0.5) * 0.010, dx, dy);
 		mediump float a = g.a * thin * mix(1.0, 0.40, before);

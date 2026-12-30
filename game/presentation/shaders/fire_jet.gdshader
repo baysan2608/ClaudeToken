@@ -24,10 +24,12 @@ uniform float root = 0.0;                                  // metres along the w
 uniform float fade = 1.0;
 uniform float seed = 0.0;
 uniform vec4 focus = vec4(0.0);                            // chest of the watched fighter (w = 1)
+uniform vec4 own = vec4(0.0);                              // chest of the player himself (w = 1)
 
 varying vec2 v_at;
 varying vec2 v_along;      // metres along the way, distance from the lens
 varying vec3 v_watch;
+varying vec3 v_own;
 
 void vertex() {
 	vec3 o = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -47,6 +49,7 @@ void vertex() {
 	vec3 vp = o + right * along * s + mid * c * clamp(along, 0.0, 5.2 * size.x) + rise * p.y * size.y;
 	v_along = vec2(along, -vp.z);
 	v_watch = gas_watch(vp, focus, VIEW_MATRIX);
+	v_own = gas_watch(vp - vec3(0.0, 0.0, 0.2), own, VIEW_MATRIX);        // what leaves his own hand burns beside him and stays
 	VERTEX = vp;
 	POSITION = PROJECTION_MATRIX * vec4(vp, 1.0);
 }
@@ -66,7 +69,7 @@ void fragment() {
 	mediump float tear = (fine.r + fine.g * 0.6 - 0.8) * big;
 	a = mix(a, smoothstep(0.22, 0.62, a + tear * 0.55), big * 0.85);
 	float there = (1.0 - smoothstep(head - 0.16, head, v_along.x + (n.r - 0.5) * 0.10)) * smoothstep(root - 0.42, root - 0.10, v_along.x + (n.g - 0.5) * 0.2);
-	there *= smoothstep(1.0, 3.0, v_along.y) * mix(1.0, 0.55, gas_before(v_watch) * smoothstep(3.0, 6.0, moment));
+	there *= smoothstep(1.0, 3.0, v_along.y) * mix(1.0, 0.55, gas_before(v_watch) * smoothstep(3.0, 6.0, moment)) * gas_torn(n.r + 0.5 * (n.g - 0.5), gas_before(v_own));
 	mediump vec4 c = book_flame(vec2(clamp(g.x + k * 0.26 + tear * 0.22, 0.0, 1.0), a), fade * there);
 	ALBEDO = c.rgb;
 	ALPHA = c.a;

@@ -87,3 +87,8 @@ vec3 gas_watch(vec3 view_pos, vec4 focus, mat4 view) {
 mediump float gas_before(vec3 watch) {
 	return (1.0 - smoothstep(0.75, 1.35, length(watch.xy))) * watch.z;
 }
+
+// Fire in front of the player himself is torn into tongues, not made thinner: gas half seen through looks like orange glass. n = noise 0..1, before = gas_before.
+mediump float gas_torn(float n, float before) {
+	return mix(1.0, smoothstep(0.52, 0.66, n) * 0.85, before);
+}

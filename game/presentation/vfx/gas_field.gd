@@ -34,7 +34,9 @@ var _next_id: int = 0
 var _put_at: Array[Transform3D] = []  # as written, so that the one who carries a ball need not ask the renderer for it
 var _marks := PackedColorArray()      # birth, life, what, seed
 var _looks := PackedColorArray()      # pages, heat, cover
-var _focus := Vector4.INF
+## Chests of the watched fighter and of the player himself (w = 1 if there is one): fire thins out in front of both. For the card of a jet too.
+var focus := Vector4.ZERO
+var own := Vector4.ZERO
 
 
 ## The gas that belongs to these fields; made the first time somebody asks (VfxPool does while it warms up).
@@ -211,12 +213,31 @@ func quench(id: int, secs: float) -> void:
 	_mm.set_instance_custom_data(i, m)
 
 
-## The watched fighter, as the fields' dust has him. Sent on only when he has moved. (The sun comes from VfxMaterials.set_sun.)
+## Where the two fighters stand, the watched one as the fields' dust has him. Sent on only when they have moved. (The sun comes from VfxMaterials.set_sun.)
 func _follow() -> void:
 	var v: Variant = _fields._mat[VfxFields.PUFF].get_shader_parameter(&"focus")
-	if v != null and v != _focus:
-		_focus = v
-		_mat.set_shader_parameter(&"focus", _focus)
+	if v != null and v != focus:
+		focus = v
+		_mat.set_shader_parameter(&"focus", focus)
+	var me: Vector4 = _player()
+	if me != own:
+		own = me
+		_mat.set_shader_parameter(&"own", own)
+
+
+## The one the camera follows; nobody while there is no game (tests) or a shot is staged.
+func _player() -> Vector4:
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var rig := cam.get_parent() as CameraRig if cam != null else null
+	if rig == null or rig.in_shot():
+		return Vector4.ZERO
+	var a: ActorState = rig.watched
+	if a == null and rig.get_parent() != null:
+		a = rig.get_parent().get(&"player") as ActorState
+	if a == null:
+		return Vector4.ZERO
+	var c: Vector3 = a.chest()
+	return Vector4(c.x, c.y, c.z, 1.0)
 
 
 ## Draws one sprite nobody sees, so that the pipeline is ready before the first flame. It is gone a moment after the clock runs again.
