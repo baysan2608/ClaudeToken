@@ -123,7 +123,7 @@ void fragment() {
 	// every hair is a spot of the detail map; the higher the copy, the fewer reach it, and the thinner they are
 	float hairs = 0.5 + 0.9 * det.z + 0.5 * det.w;
 	if (hairs < 0.28 + 0.62 * v_reach) discard;
-	ao = mix(ao, 1.0, v_reach * 0.7);
+	ao = max(mix(ao, 1.0, v_reach * 0.7), 0.6);         // the turned-in rim of the cap is baked black
 #endif
 	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.75);
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);

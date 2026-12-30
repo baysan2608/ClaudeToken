@@ -19,6 +19,7 @@ const DEFAULT_OUTFIT := "player"
 const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye"]
 ## Layers that lift the one under them through themselves when the arms go up: m they are eased out by, per part and slot.
 const EASE := {"vane_robe:cloth_main": 0.008}
+const EASE_NECK := 0.002                 # ... at the neck, where the scarf lies over it
 ## What an outfit borrows from the others besides its own garments: part -> m it is moved out along its normals, to lie over the rest.
 const TAILORED := {"warden": {"mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
 ## Trousers, shoes, sash, wraps, arms and hands, on the men's body and on the women's (tools/blender/sculpt_woman.py), and who has the second.
@@ -48,6 +49,7 @@ const COMBED_TILES := 3.0              # tiles of the strand layer once round th
 const DETAIL_TILES := 5.0              # tiles per metre, as in the shader
 const SHADOW_TRIS := 3000
 const SHADOW_INSET := 0.004            # m the stand-in lies inside the visible surface: it never darkens what it stands for
+const SHADOW_INSET_THROAT := 0.016
 const LID_REACH := 0.0068              # m from the middle of the eye to the edge of its opening, up and down
 const FACE_Y := Vector2(1.565, 1.60)     # m: from the first on the skin leaves the neck, above the second it is the head's alone
 const EYE_FRONT := 0.55                # share of the eyeball's normals that count as its front, for the map's axes
@@ -268,8 +270,9 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	l.fold.append_array(_fold_bytes(v, n, t, where, limbs, fold))
 	l.own.append_array(_own_bytes(v, n, limbs, kind, SLOTS[slot] == "skin"))
 	if out != 0.0:
+		var eased: float = maxf(float(EASE.get("%s:%s" % [part, SLOTS[slot]], 0.0)) - EASE_NECK, 0.0)          # less of it towards the neck
 		for i in v.size():
-			v[i] += n[i] * out
+			v[i] += n[i] * (out - eased * smoothstep(1.33, 1.40, v[i].y))
 	l.v.append_array(v)
 	l.n.append_array(n)
 	l.t.append_array(t)
@@ -693,7 +696,9 @@ func _shadow_mesh(lumps: Dictionary) -> ArrayMesh:
 				ix.append_array(PackedInt32Array(p))
 	for i in v.size():
 		n[i] = n[i].normalized()
-		v[i] -= n[i] * SHADOW_INSET
+		# round the throat the thinned-out mesh would span the hollow between jaw and collar bones and draw its own edge on the skin
+		var throat := smoothstep(1.425, 1.46, v[i].y) * smoothstep(1.585, 1.55, v[i].y) * smoothstep(0.100, 0.085, Vector2(v[i].x, v[i].z).length())
+		v[i] -= n[i] * lerpf(SHADOW_INSET, SHADOW_INSET_THROAT, throat)
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v

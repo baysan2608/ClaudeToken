@@ -492,7 +492,7 @@ def woman_parts(base):
     for p in base:
         if p.name == "arm":
             V, Q, at = crop(*sw.arm_skin(), _keep_arm, fair=True)
-            q = Part("arm_w", _sink_ribs(V, Q).astype(F), Q, "skin", "skin", "skin", 690, node="woman", attrs=at, seams=SEAM_ARM, density=0.85, weights=w_arm, focus=f_joint(1.108, 0.06, 0.35), figure="woman")
+            q = Part("arm_w", _sink_ribs(V, Q).astype(F), Q, "skin", "skin", "skin", 690, node="woman", attrs=at, seams=SEAM_ARM, density=0.85, weights=w_arm, focus=f_joint(1.108, 0.06, 0.35), figure="woman", ao_self=True)          # the men's arm lies in the same place
             q.mirror = True
         else:
             q = worn_again(p, "w_" + p.name, "woman", "woman") if p.node == "body" else None
@@ -632,6 +632,48 @@ def lift_over(V, Q, under, reach=0.028, n=2, work=False):
     return V
 
 
+def stand_clear(V, Q, under, gap):
+    """Move a hanging panel out until it is `gap` clear of the cloth below it, in one sweep: the folds of what lies under it do not print through
+    and its own stay."""
+    from scipy.spatial import cKDTree
+    V = np.asarray(V, F).copy()
+    Vu, Qu = under[:2]
+    t = cKDTree(V)
+    near = t.query(V, k=min(400, len(V)), distance_upper_bound=0.055)[1]
+    for _ in range(3):
+        c, nn = drop_to(V, Vu, _facing(Vu, Qu, False))
+        d = ((V - c) * nn).sum(1)
+        side = np.linalg.norm(V - c - nn * d[:, None], axis=1)
+        need = np.where((side < 0.006) & (d < gap) & (d > -0.05), gap - d, 0.0).astype(F)
+        need = np.append(need, 0.0)[near].max(1)
+        need = cloth.smooth(need[:, None], Q, 60, 0.6)[:, 0] * sstep(1.045, 0.80, V[:, 2])
+        out = V * np.array([1, 1, 0], F)
+        out[:, 0] -= 0.045 * np.sign(V[:, 0].mean())
+        out /= np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None]
+        V = (V + out * need[:, None]).astype(F)
+    return V
+
+
+def fitted_band(m, head, stand=0.0042):
+    """The headband drawn in until its outside stands only as far off her forehead and temples as cloth is thick; at the back it stays over the hair."""
+    V, Q = np.asarray(m[0], F).copy(), m[1]
+    th, r = np.arctan2(V[:, 0], V[:, 1]), np.hypot(V[:, 0], V[:, 1])
+    hh, hr_ = np.arctan2(head[:, 0], head[:, 1]), np.hypot(head[:, 0], head[:, 1])
+    a = np.linspace(-np.pi, np.pi, 73)
+    k = []
+    for x in a:
+        i = np.abs(np.angle(np.exp(1j * (th - x)))) < 0.06
+        z = np.median(V[i, 2])
+        j = (np.abs(np.angle(np.exp(1j * (hh - x)))) < 0.06) & (np.abs(head[:, 2] - z) < 0.003) & (hr_ > 0.045)
+        k.append(np.percentile(r[i & (np.abs(V[:, 2] - z) < 0.004)], 95) - np.median(hr_[j]) - stand)
+    k = np.clip(k, 0, 0.02) * sstep(np.radians(86), np.radians(50), np.abs(a))
+    k = np.convolve(np.pad(k[:-1], 2, mode="wrap"), np.array([1, 2, 3, 2, 1]) / 9, mode="valid")
+    d = np.interp(th, a, np.append(k, k[0]))
+    V[:, 0] -= np.sin(th) * d
+    V[:, 1] -= np.cos(th) * d
+    return (V, Q) + tuple(m[2:])
+
+
 def behind_tails(V, Q, gap=0.007):
     """Push a skirt back where the sash tails hang in front of it."""
     from scipy.spatial import cKDTree
@@ -642,7 +684,8 @@ def behind_tails(V, Q, gap=0.007):
         d, i = cKDTree(T[:, [0, 2]]).query(V[:, [0, 2]], k=6)
         need = V[:, 1] - (T[i, 1].min(1) - gap)
         push = np.maximum(push, np.where(V[:, 1] > 0.03, np.maximum(need, 0) * sstep(0.022, 0.006, d[:, 0]), 0))
-    V[:, 1] -= push
+    near = cKDTree(V).query(V, k=min(300, len(V)), distance_upper_bound=0.022)[1]
+    V[:, 1] -= cloth.smooth(np.append(push, 0.0)[near].max(1)[:, None].astype(F), Q, 30, 0.6)[:, 0]          # one shallow hollow, no print of the tails
     return cloth.smooth(V, Q, 2, 0.4)
 
 
@@ -873,7 +916,7 @@ def outfit_parts(which=OUTFITS):
         under = [tunic[:2] + (0.0165,), collar] + arms
         add("tide", "coat", ct, "cloth_main", at, "cloth", 1800, piece="coat", seams=SEAM_SLEEVE, density=0.9, over=under, tucked=True, two_sided=True, weights=w_sleeved(), work=True, rim=0.0045, focus=f_elbow)
         for k, m in enumerate(go.tide_skirt()):
-            add("tide", f"skirt_{'LR'[k]}", m, "cloth_main", at, "cloth", 430, piece="coat", density=0.8, tucked=True, over=[trousers + (0.043,)], post=behind_tails, two_sided=True, weights=w_over_trousers(24, own=True, knee=0.75), rim=0.0045, seams=[],
+            add("tide", f"skirt_{'LR'[k]}", m, "cloth_main", at, "cloth", 430, piece="coat", density=0.8, tucked=True, over=[trousers + (0.012,)], post=lambda V, Q: behind_tails(stand_clear(V, Q, trousers, 0.036), Q), two_sided=True, weights=w_over_trousers(40, own=True, knee=0.6), rim=0.0045, seams=[],
                 grid=lambda V: grid_low(V, *go.SKIRT_GRID))
         lifted = lift_over(ct[0], ct[1], under, work=True)
         add("tide", "collar", sewn(go.tide_collar(), ct[0], lifted), "cloth_accent", at, "cloth", 250, piece="coat", density=0.8, two_sided=True, weights=w_sleeved(), work=True, seams=[])
@@ -883,7 +926,7 @@ def outfit_parts(which=OUTFITS):
     if "ember" in which:
         at = A["ember"]
         add("ember", "hair", crop(*hr.hair_ember(), _outer_head()), "hair", at, "hair", 1180, piece="hair", seams=SEAM_BACK, density=0.95, weights=w_head, proxy=remeshed(*hr.hair_ember()[:2], 0.0026, _outer_head()))
-        add("ember", "band", crop(*hr.headband_ember(), _outer_head(0.001)), "cloth_accent", at, "cloth", 260, piece="hair", seams="auto", density=0.9, two_sided=True, weights=w_head)
+        add("ember", "band", fitted_band(crop(*hr.headband_ember(), _outer_head(0.001)), sw.head_skin()[0]), "cloth_accent", at, "cloth", 260, piece="hair", seams="auto", density=0.9, two_sided=True, weights=w_head)
         lay = list(go.ember_vest())
         lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.0150,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
         lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.0170,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0110)]),) + tuple(lay[1][1:])

@@ -39,7 +39,7 @@ UNDERARM_LIMIT = 2.9        # sleeves cut in one with the body: the short strip 
 SLEEVED_LIMIT = 2.4         # 97th percentile of those garments
 TROUSERS_LIMIT = 2.3        # they are worst in the crotch, in the deep kneel of `defeat`: between the thighs, in the shade, where no camera of the game sees it
 SLEEVED = ("player_jacket", "tide_coat", "warden_coat", "vane_robe")
-EASE = {"vane_jerkin": 0.008}          # m a layer is moved out at import (EASE in fighter_post_import.gd)
+EASE, EASE_NECK = {"vane_jerkin": 0.008}, 0.002          # m a layer is moved out at import, and what is left of it at the neck (fighter_post_import.gd)
 POKE_LIMIT = 5.0            # per cent of the covered area that may come through
 SKIRT_LIMIT = 7.0           # the same for trousers under a coat's skirt: kneeling, the hem slides off the knee; both are one cloth of one colour
 GRAZE = {"vane_scarf": 0.004}          # a rolled scarf only rests on the cloth: its line of contact may wander by this much
@@ -106,7 +106,8 @@ class Piece:
         self.P, self.T, self.W = d["co"], d["tri"][:, ::-1], d["w"]              # the A frame flips the winding
         self.R = d.get("work", d["co"])               # the shape the cloth was modelled in: natural edge lengths
         if p.name in EASE:
-            self.P, self.R = (x + lp.normals(x, self.T) * EASE[p.name] for x in (self.P, self.R))
+            by = np.interp(self.P[:, 2], (1.33, 1.40), (EASE[p.name], EASE_NECK))[:, None]
+            self.P, self.R = (x + lp.normals(x, self.T) * by for x in (self.P, self.R))
         if side:
             self.P, self.R, self.T, self.W = self.P * s, self.R * s, self.T[:, ::-1], lp.mirror_weights(self.W)
 
