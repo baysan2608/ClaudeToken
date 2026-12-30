@@ -26,6 +26,7 @@ const PRIORITY: Array[int] = [5, 6, 3, 0, -20, 3, 8]     # licks behind the jet 
 const DUST: float = 0.0
 const STEAM: float = 1.0
 const SMOKE: float = 2.0
+const WHIRL: float = 3.0                # dust that turns in a whirl()
 # spark kinds
 const EMBER: float = 0.0
 const HARD_SPARK: float = 1.0
@@ -39,6 +40,8 @@ const CLOD: float = 1.0
 const ICE: float = 2.0
 const HOT: float = 3.0
 const LEAF: float = 4.0
+const WHIRL_LEAF: float = 5.0
+const WHIRL_GRIT: float = 6.0
 
 ## Atlas tile pairs of tex/marks.png (a random one of the two is used).
 const TILE: Dictionary = {"crack": 0, "crater": 2, "scorch": 4, "wet": 6, "frost": 8, "dust": 10, "web": 12, "splat": 14}
@@ -47,13 +50,21 @@ const CRATER: float = 0.517             # m, radius FxDirector asks for when a s
 
 const DUST_TINT := Color(0.47, 0.40, 0.31)
 const ROCK_TINT := Color(0.27, 0.235, 0.195)
+const SPRAY_TINT := Color(0.62, 0.72, 0.77)
 const EMBER_TINT := Color(1.0, 0.52, 0.13)
+
+## What a gust takes up (ground_at).
+enum Ground { DUST, ASH, WET, WATER }
+const WHIRL_PUFFS: float = 60.0         # of a cyclone at quality 2 ...
+const WHIRL_CHIPS: float = 34.0         # ... and its leaves and grit
 
 var manual_time: bool = false
 var now: float = 0.0
 var rng := RandomNumberGenerator.new()
 var spots: StoneSpots = null            # contact shadows of the loose stones
 var breaks: GroundBreak = null          # the paving torn open
+
+var focus := Vector3.INF                # see set_focus
 
 var _mm: Array[MultiMesh] = []
 var _mi: Array[MultiMeshInstance3D] = []
@@ -207,6 +218,7 @@ func _push_light() -> void:
 ## The fighter the player is watching. Dust, steam and smoke between the camera and this point turn thin, so the locked
 ## opponent stays readable through any burst. INF = nobody.
 func set_focus(p: Vector3) -> void:
+	focus = p
 	_mat[PUFF].set_shader_parameter("focus", Vector4(p.x, p.y, p.z, 1.0) if p != Vector3.INF else Vector4.ZERO)
 
 
@@ -339,6 +351,66 @@ static func tint_a(c: Color, a: float) -> Color:
 
 # ---------------------------------------------------------------- burst recipes
 
+## What a gust finds there to take up.
+func ground_at(p: Vector3) -> Ground:
+	if map != null and map.surface_at(p.x, p.z, p.y) == "water":
+		return Ground.WATER
+	if ArenaView.current_light == "storm":
+		return Ground.WET
+	return Ground.ASH if map != null and map.id == "kiln" else Ground.DUST
+
+
+func dust_of(g: Ground) -> Color:
+	match g:
+		Ground.WATER: return SPRAY_TINT
+		Ground.WET: return Color(0.33, 0.315, 0.29)
+		Ground.ASH: return Color(0.33, 0.305, 0.285)
+	return DUST_TINT
+
+
+## A whirl of air shown by what it takes up: dust in three arms, one of them darker, leaves and grit, all turning round one axis that runs from
+## `at` along `to` (m) and stays there until it throws off what it carries. Over water it is spray, in the kiln yard ash and embers, in the rain wet grit.
+func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: float = 1.0) -> void:
+	const SENSE: float = -1.0
+	var g: Ground = ground_at(at + to)
+	var dust: Color = dust_of(g)
+	var dense: float = {Ground.WATER: 0.75, Ground.WET: 0.70, Ground.ASH: 0.95, Ground.DUST: 1.0}[g]
+	var arm0: float = rng.randf() * TAU
+	for i in amount(WHIRL_PUFFS * strength):
+		var arm: int = i % 3
+		var u: float = rng.randf()
+		var hgt: float = height * (u * u if to != Vector3.ZERO else 0.15 + 0.85 * u)      # one that lifts a fighter carries dust all the way up
+		var th: float = arm0 + float(arm) * TAU / 3.0 + rng.randfn() * 0.22
+		var born: float = 0.16 * rng.randf() + (0.35 * rng.randf() if i % 4 == 0 else 0.0)
+		var s1: float = (0.22 + 0.21 * rng.randf()) * (0.75 + 0.5 * u) * (0.35 + 0.65 * minf(radius, 1.2))
+		var tone: float = (0.28 if arm == 0 else 1.0) * rng.randf_range(0.88, 1.12)
+		_put(PUFF, Transform3D(Vector3(to.x, hgt, to.z), Vector3(s1 * 0.4, s1, SENSE * rng.randf_range(10.0, 14.0)), Vector3(radius * rng.randf_range(0.75, 1.1), at.y, th), at),
+			Color(dust.r * tone, dust.g * tone, dust.b * tone, clampf((0.95 if arm == 0 else 0.80) * (1.0 - 0.45 * u) * dense, 0.0, 0.99) + floorf(0.55 * 50.0)),
+			now + born, rng.randf_range(1.1, 1.65), WHIRL)
+	for i in amount(WHIRL_CHIPS * strength):
+		var leaf: bool = i % 3 != 2 if g == Ground.DUST else (i % 3 == 0 and g != Ground.WATER)
+		if g == Ground.WATER and i % 2 == 0:
+			continue
+		var c: Color = leaf_tint() if leaf else stone_tint(ROCK_TINT)
+		if g == Ground.WET:
+			c = Color(c.r * 0.55, c.g * 0.55, c.b * 0.55)
+		_put(CHIP, Transform3D(Vector3(to.x, height * rng.randf_range(0.1, 1.0), to.z), Vector3(rng.randf_range(0.060, 0.090) if leaf else rng.randf_range(0.02, 0.04), 0.0, SENSE * rng.randf_range(8.0, 12.0)),
+			Vector3(radius * rng.randf_range(0.8, 1.35), at.y, rng.randf() * TAU), at), c, now + rng.randf() * 0.15, rng.randf_range(1.8, 2.8), WHIRL_LEAF if leaf else WHIRL_GRIT)
+	if g == Ground.DUST:
+		return
+	# what cannot be carried round is flung off the column's skirt as it turns
+	for i in amount((34.0 if g != Ground.ASH else 22.0) * strength):
+		var a: float = rng.randf() * TAU
+		var o := Vector3(cos(a), 0.0, sin(a))
+		var t: float = rng.randf_range(0.08, 1.1)
+		var way: Vector3 = o.cross(Vector3.UP) * -SENSE * rng.randf_range(1.6, 3.4) + o * 0.9
+		var p: Vector3 = at + to * (1.0 - exp(-t * 7.0)) + o * radius * rng.randf_range(0.3, 0.6)
+		if g == Ground.ASH:
+			spark(EMBER, p + Vector3.UP * rng.randf_range(0.1, height * 0.5), way * 0.8 + Vector3.UP * rng.randf_range(0.8, 2.4), rng.randf_range(0.016, 0.030), rng.randf_range(0.6, 1.2), EMBER_TINT, 1.6, 1.3, 0.4, at.y, 0.12, t)
+		else:
+			drop(WATER, p + Vector3.UP * 0.06, way + Vector3.UP * rng.randf_range(1.2, 3.4 if g == Ground.WATER else 2.2), rng.randf_range(0.02, 0.05), 0.9, SPRAY_TINT, 0.75, at.y, t)
+
+
 func amount(n: float) -> int:
 	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
 
@@ -357,12 +429,12 @@ func in_disc(n: Vector3) -> Vector3:
 ## Low ring of dust pushed out along the surface plus a few lofted puffs.
 func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TINT) -> void:
 	var fy: float = pos.y
-	for i in amount(6.0 + 7.0 * strength):
+	for i in amount(5.5 + 5.0 * strength):
 		var out: Vector3 = in_disc(n)
 		var sp: float = (0.9 + 1.7 * rng.randf()) * (0.6 + 0.8 * strength)
 		var low: bool = i % 3 != 0
 		var v: Vector3 = out * sp + n * (0.15 if low else 0.9) * (0.5 + strength * 0.8)
-		var s1: float = (0.36 + 0.32 * rng.randf()) * (0.65 + 0.55 * strength)
+		var s1: float = (0.30 + 0.28 * rng.randf()) * (0.70 + 0.40 * strength)
 		puff(DUST, pos + out * 0.10 * strength + n * 0.05, v, s1 * 0.35, s1, 0.7 + 0.7 * rng.randf() * (0.7 + 0.5 * strength),
 			tint, (0.50 if low else 0.36) * minf(0.7 + 0.4 * strength, 1.1), 3.4, 0.10, fy, rng.randf_range(-0.8, 0.8), rng.randf() * 0.04)
 
