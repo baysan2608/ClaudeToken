@@ -72,6 +72,7 @@ func _run() -> void:
 	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
 	settings.light = _arg("light", settings.light)
 	GameSettings.set_current(settings)
+	settings.text_size = float(_arg("text", "1.0"))
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	game.quality = int(_arg("tier", "1"))      # 2 = full quality, several seconds per frame here
 	game._auto_quality = false
@@ -109,6 +110,7 @@ func _run() -> void:
 		await game.body_views.pool.warmed
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
+	SettingsPanel.path_as_list = "--list" in OS.get_cmdline_user_args()          # the Training Path as the list it was
 	for shot in _arg("take", ALL).split(","):
 		_failed = ""
 		await _shot(shot)
@@ -182,7 +184,7 @@ func _settled() -> void:
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
-	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
+	"trial": "stone_rain", "trialaim": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
 	"answers": "answers@stone", "answershalf": "answers@ice", "answerfly": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
 	"dayrun": "gauntlet@1-1-d20261230", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-s25", "dayend": "gauntlet@4-1-d20261230"}
 
@@ -235,7 +237,10 @@ func _shot(shot: String) -> void:
 		"motion":
 			await _motion(sp)
 			return
-		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
+		"pages":
+			await _pages_film(sp)
+			return
+		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialaim", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
 			await _stage(shot)
 		_:
 			_calm()
@@ -257,7 +262,13 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.PATH)
 				"marks", "pathmarks":          # the words of one rival's marks, on Practice and on the Path
 					sp._on_nav(SettingsPanel.Page.PRACTICE if shot == "marks" else SettingsPanel.Page.PATH)
-					if shot == "pathmarks":        # the finished chapters are folded
+					if shot == "pathmarks" and sp._way != null:
+						await _frames(6)
+						for w in sp._way.items.size():
+							if sp._way.items[w].kind == "duel" and sp._way.items[w].state == "done":
+								sp._way.choose(w)
+						await _frames(6)
+					elif shot == "pathmarks":        # the finished chapters are folded
 						for c in sp._path_box.find_children("Chapter *", "", true, false):
 							(c as Button).pressed.emit()
 					await _frames(10)
@@ -319,6 +330,7 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.CONTROLS)
 					(sp._pages[SettingsPanel.Page.CONTROLS] as ControlsPage).show_tab(["controls", "keys", "pad", "moves"].find(shot))
 			await _frames(20)
+			await create_timer(0.3, true, false, true).timeout        # pictures of the courts have come up
 			await _save(shot)
 			sp.close_panel()
 			await _frames(2)
@@ -406,13 +418,19 @@ func _stage(shot: String) -> void:
 				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)
 				if shot != "knockout":
 					await _until(func() -> bool: return a.duel.phase == "result" and a.duel.t > 2.2)
-		"trial", "trialwon":
+		"trial", "trialaim", "trialwon":
 			a.trial_wait = 0.0
 			a.trial_time = 17.3
 			game._challenge_n = 1
 			game._update_challenge_text()
 			_calm()
 			await _until(func() -> bool: return a.trial_time > 17.6)
+			if shot == "trialaim":                      # the CANCEL zone is up
+				var c := game.hub.touch
+				var l := c.get_layout()
+				c._input(_ev(2, l.centers[Id.TECH], true))
+				c._input(_drag(2, l.centers[Id.TECH] + Vector2(0.6 if l.left_handed else -0.6, -0.5) * l.aim_radius))
+				await _frames(20)
 			if shot == "trialwon":
 				a.trial_done(game)
 				await _until(func() -> bool: return a.trial_end > 1.8)
@@ -538,6 +556,33 @@ func _motion(sp: SettingsPanel) -> void:
 				plate._t = MenuWidgets.SLIDE_S * 0.14
 				plate.queue_redraw()
 	await _save("motion_segment")
+	sp.close_panel()
+	await _frames(2)
+
+
+## Two seconds of page changes as single pictures, 30 a second (--fixed-fps 30): opening, Practice, the Path, a step on it, Settings, and away.
+func _pages_film(sp: SettingsPanel) -> void:
+	_calm()
+	await _frames(4)
+	RenderingServer.render_loop_enabled = true
+	var press := func(b: Button) -> void:
+		b.button_down.emit()
+		b.button_up.emit()
+		b.pressed.emit()
+	for i in 72:
+		match i:
+			2:
+				sp.opened_at = Vector2(root.get_visible_rect().size.x * 0.92, 60.0)
+				game.open_menu()
+			14: press.call(sp._nav[SettingsPanel.Page.PRACTICE])
+			26: press.call(sp._nav[SettingsPanel.Page.PATH])
+			38: press.call(sp._way.steps[7])
+			48: press.call(sp._way.steps[4])
+			58: press.call(sp._nav[SettingsPanel.Page.SETTINGS])
+		OS.low_processor_usage_mode = false      # the game turns it on for a page that stands still (see _save)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s_pages_%03d.png" % [out_dir, device, i])
+	RenderingServer.render_loop_enabled = false
 	sp.close_panel()
 	await _frames(2)
 

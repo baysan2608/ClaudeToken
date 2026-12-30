@@ -37,8 +37,15 @@ enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS, ABOUT, LOOK }
 const SAVE_DEBOUNCE_SEC := 0.45
 const OPEN_S := 0.20                # the slab unfolds
 const CLOSE_S := 0.12               # ... and folds away
-const LEAF_SHUT_S := 0.09           # the page's leaf closes with the old page
-const LEAF_OPEN_S := 0.15           # ... and opens with the new one
+const LEAF_SHUT_S := 0.07           # the page's leaf closes with the old page
+const BOARD_S := 0.20               # ... and gives way to the fighter in the court, or comes back
+const LEAF_OPEN_S := 0.13           # ... and opens with the new one, out of the row that was pressed
+const STEP_S := 0.03                # what is on a board comes one step after it, the page one step after its title
+const FADE_S := 0.12                # all that is left of it with reduced motion
+const ASK_S := 3.0                  # the last row waits so long for its second press
+const LEAVE_ASK := "Press to leave"
+const TWO_COLUMNS_MM := 168.0       # Settings has room for two columns from here on, with larger text a little later
+const COLUMN_GAP := 6.0
 const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Colours"]
 
 var settings: GameSettings = null
@@ -61,6 +68,15 @@ var _practice_items: Array[Dictionary] = []
 var _overview := {"title": "", "objective": "", "challenge": "", "element": 0}
 var _lists_stale := true            # Practice and Training Path are built when they are looked at
 
+## The Training Path as the list it was (PathPage), or as a way through the valley (WayPage).
+static var path_as_list := false
+
+## The court behind the Colours page (Game sets it). Without one the page brings its own stage.
+var court: CourtStage = null
+var _beside := false                  # the board has shrunk to the list at the right of the fighter (or under him, in a tall window)
+var _rail: Control
+var _rule: Control
+var _side_back: Button
 var _dim: ColorRect
 var _card: PanelContainer
 var _rail_title: Label
@@ -73,15 +89,20 @@ var _pause_only: Array[Button] = []
 var _title_only: Array[Button] = []
 var _overview_box: VBoxContainer
 var _settings_scroll: ScrollContainer
-var _settings_box: VBoxContainer
+var _settings_root: HBoxContainer
+var _settings_box: VBoxContainer          # the column that is being filled
+var _two_columns := false
 var _practice_scroll: ScrollContainer
 var _practice_box: VBoxContainer
 var _path_scroll: ScrollContainer
+var _way: WayPage = null
 var _path_box: VBoxContainer
 var _path_page: PathPage = null
 var _about: AboutPage
 var _look: LookPage
 var _leave_btn: Button
+var _asked := false                       # ... has been pressed once and says so
+var _asking: Tween = null
 var _level_box: Control
 var _resume_btn: Button
 var _back_btn: Button
@@ -92,8 +113,11 @@ var _save_timer: Timer
 var _anim: Tween
 var _leaf: Control                  # everything right of the rail's bronze rule: it folds about that rule from page to page
 var _turn: Tween
+var _board: Tween
 var _was: CanvasItem = null         # the page that is still closing: gone for everybody, only its picture is there
 var _title_was: Label
+var _text := 1.0                    # the text size it was built with
+var _row_y := 0.0                   # where the pressed row lies, for the leaf that opens
 var _folding := false               # the slab goes back into the button it came from; the fight waits for it
 ## Where the slab unfolds from, on screen: the pause button (PlayerInputHub.open_settings) or the button pressed on the title.
 var opened_at := Vector2.INF
@@ -185,6 +209,10 @@ func close_panel() -> void:
 	_end_turn()
 	_open = false
 	visible = false
+	if _asked:
+		_ask(false)
+	if _beside:
+		_set_beside(false)
 	_confirm_dim.visible = false
 	_flush_save()
 	if is_inside_tree() and not _from_title:
@@ -210,7 +238,7 @@ func set_practice_items(items: Array[Dictionary]) -> void:
 func set_overview(d: Dictionary) -> void:
 	_overview = d
 	if _built:
-		_leave_btn.text = OverviewPage.leave_word(d).to_upper()
+		_ask(false)
 	if _built and _open and _page == Page.MAIN:
 		_show_page(Page.MAIN)
 
@@ -244,11 +272,13 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
+	_text = UiStyle.text_scale
 	if settings == null:
 		settings = GameSettings.current()
 	_u = UiScale.ui_unit(get_viewport())
 	_short = UiScale.safe_rect(get_viewport()).size.y < 72.0 * _u
 	_narrow = UiScale.safe_rect(get_viewport()).size.x < 118.0 * _u
+	_two_columns = UiScale.safe_rect(get_viewport()).size.x >= (TWO_COLUMNS_MM + 60.0 * (_text - 1.0)) * _u
 	theme = UiStyle.build_theme(_u)
 	if _narrow:
 		# "TRAINING PATH" beside an icon as large as its neighbours': the rail's buttons give a little of their margin.
@@ -262,6 +292,9 @@ func _build() -> void:
 	_dim.color = Color(0.025, 0.03, 0.04, 0.70)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dim.gui_input.connect(func(e: InputEvent) -> void:
+		if _beside:
+			court.turn(LookPage.dragged(e) * LookPage.PER_PX))
 	add_child(_dim)
 
 	_card = PanelContainer.new()
@@ -274,13 +307,24 @@ func _build() -> void:
 	rule.custom_minimum_size.x = maxf(1.0, 0.14 * _u)
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(rule)
+	_rule = rule
 
 	var right := MenuWidgets.vbox(1.4 * _u)
 	_leaf = right
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
+	var head := MenuWidgets.hbox(2.2 * _u)
+	right.add_child(head)
+	_side_back = MenuWidgets.button("Back", UiStyle.Glyph.BACK, _u, &"PrimaryButton")
+	_side_back.name = "SideBack"
+	_side_back.custom_minimum_size.y = 7.2 * _u
+	_side_back.visible = false
+	_side_back.pressed.connect(_step_back)
+	MenuWidgets.feel(_side_back, "ui_back")
+	head.add_child(_side_back)
 	_title = MenuWidgets.heading("Paused", UiStyle.T_HEAD, _u, UiStyle.INK, 3)
-	right.add_child(_title)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_title)
 	_title_was = MenuWidgets.heading("", UiStyle.T_HEAD, _u, UiStyle.INK, 3)
 	_title_was.visible = false
 	_title.add_child(_title_was)
@@ -297,8 +341,16 @@ func _build() -> void:
 	_practice_scroll = _scroll(_practice_box)
 	_path_box = MenuWidgets.vbox(1.0 * _u)
 	_path_scroll = _scroll(_path_box)
-	_settings_box = MenuWidgets.vbox(0.5 * _u)
-	_settings_scroll = _scroll(_settings_box)
+	if not path_as_list:          # the way fills the page and scrolls in itself
+		_path_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var m := _path_box.get_parent() as MarginContainer
+		m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		m.add_theme_constant_override("margin_right", 0)
+		m.add_theme_constant_override("margin_bottom", 0)
+	_settings_root = MenuWidgets.hbox(COLUMN_GAP * _u)
+	_settings_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_box = _settings_column()
+	_settings_scroll = _scroll(_settings_root)
 	_build_settings_rows()
 	var ctl := ControlsPage.new(_u, settings, _card)
 	_about = AboutPage.new(_u, _card)
@@ -340,6 +392,7 @@ func _build_rail(body: Control) -> void:
 	rail.size_flags_horizontal = Control.SIZE_FILL
 	rail.custom_minimum_size.x = (29.0 if _narrow else (34.0 if _short else 40.0)) * _u
 	body.add_child(rail)
+	_rail = rail
 	var head := MenuWidgets.hbox(1.4 * _u)
 	head.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.EMBLEM, UiStyle.BRONZE_HI, 6.4 * _u))
 	var names := MenuWidgets.vbox(0)
@@ -372,9 +425,13 @@ func _build_rail(body: Control) -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rail.add_child(fill)
-	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_quit)
+	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_leave)
 	_pause_only.append(_leave_btn)
 	MenuWidgets.feel(_leave_btn, "ui_back")
+	# Far below the rows: the search for a neighbour finds something on the page first.
+	var last := _nav[Page.LOOK] as Button
+	last.focus_neighbor_bottom = last.get_path_to(_leave_btn)
+	_leave_btn.focus_neighbor_top = _leave_btn.get_path_to(last)
 
 
 func _rail_button(rail: Control, text: String, glyph: int, variation: StringName, on_press: Callable) -> Button:
@@ -409,6 +466,15 @@ func _button(text: String) -> Button:
 	return b
 
 
+## The groups of Settings lie in one column, or in two where a tablet has the width.
+func _settings_column() -> VBoxContainer:
+	var v := MenuWidgets.vbox(0.5 * _u)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_stretch_ratio = 1.0
+	_settings_root.add_child(v)
+	return v
+
+
 func _section(title: String) -> void:
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_top", int(round((1.6 if _settings_box.get_child_count() > 0 else 0.0) * _u)))
@@ -433,6 +499,9 @@ func _setting_row(label: String) -> HBoxContainer:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_FILL
+	if (_narrow or _two_columns) and _text > 1.0:          # two lines rather than a cut word
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = minf((14.0 if _two_columns else 20.0) * _u, UiStyle.body_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(UiStyle.T_BODY, _u)).x + 1.0)
 	row.add_child(l)
 	_settings_box.add_child(row)
 	return row
@@ -446,10 +515,10 @@ func _add_slider(prop: String, label: String, lo: float, hi: float, step: float,
 	s.step = step
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.custom_minimum_size = Vector2((18.0 if _narrow else 24.0) * _u, 7.0 * _u)
+	s.custom_minimum_size = Vector2((18.0 if _narrow or _two_columns else 24.0) * _u, 7.0 * _u)
 	s.focus_mode = Control.FOCUS_ALL
 	row.add_child(s)
-	var v := MenuWidgets.label("", UiStyle.display_font(), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.INK)
+	var v := MenuWidgets.label("", UiStyle.display_font(), UiStyle.name_px(UiStyle.T_CAPTION, _u), UiStyle.INK)
 	v.custom_minimum_size.x = 9.0 * _u
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -462,6 +531,7 @@ func _add_slider(prop: String, label: String, lo: float, hi: float, step: float,
 func _add_toggle(prop: String, label: String) -> void:
 	var c := MenuWidgets.Switch.new(label)
 	c.custom_minimum_size.y = _row_height()
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if (_narrow or _two_columns) and _text > 1.0 else TextServer.AUTOWRAP_OFF
 	_settings_box.add_child(c)
 	_bindings[prop] = {"ctl": c, "kind": "toggle"}
 	c.toggled.connect(func(on: bool) -> void: _on_toggle(prop, on))
@@ -479,7 +549,7 @@ func _add_choice(prop: String, label: String, names: Array, values: Array) -> vo
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2((10.0 if _narrow else (12.0 if names.size() > 2 else 17.0)) * _u, 7.0 * _u)
+		b.custom_minimum_size = Vector2((10.0 if _narrow or _two_columns else (12.0 if names.size() > 2 else 17.0)) * _u, 7.0 * _u)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var value: Variant = values[i]
 		b.pressed.connect(func() -> void: _on_choice(prop, value))
@@ -507,7 +577,7 @@ func _build_settings_rows() -> void:
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2((10.0 if _narrow else 17.0) * _u, 7.0 * _u)
+		b.custom_minimum_size = Vector2((10.0 if _narrow or _two_columns else 17.0) * _u, 7.0 * _u)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var idx := i
 		b.pressed.connect(func() -> void: _on_preset(idx))
@@ -519,6 +589,8 @@ func _build_settings_rows() -> void:
 	_add_slider("camera_sensitivity", "Camera sensitivity", GameSettings.SENS_MIN, GameSettings.SENS_MAX, 0.05, "x")
 	_add_toggle("invert_y", "Invert camera up and down")
 
+	if _two_columns:
+		_settings_box = _settings_column()
 	_section("Assist")
 	_assist_head = _settings_box.get_child(_settings_box.get_child_count() - 1) as Control
 	_add_choice("fight_speed", "Fight speed", ["100%", "85%", "75%"], FightSpeed.SPEEDS)
@@ -529,6 +601,9 @@ func _build_settings_rows() -> void:
 	_settings_box.add_child(note)
 	_add_toggle("reduced_motion", "Reduced motion")
 	_add_toggle("slowmo_assist", "Slow motion on a perfect guard")
+
+	_section("Reading")
+	_add_choice("text_size", "Text size", ["100%", "115%", "130%"], GameSettings.TEXT_SIZES)
 
 	_section("Comfort and feedback")
 	_add_slider("screen_shake", "Screen shake", 0.0, 1.0, 0.05, "%")
@@ -639,7 +714,13 @@ func _rebuild_lists() -> void:
 	pr.lab_mode_picked.connect(lab_mode_changed.emit)
 	_practice_box.add_child(pr)
 	_path_page = null
-	if progress != null:
+	_way = null
+	if progress != null and not path_as_list:
+		_way = WayPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _card)
+		_way.chosen.connect(_on_practice_chosen)
+		_path_box.add_child(_way)
+		_title.get_parent().add_child(_way.go)
+	elif progress != null:
 		_path_page = PathPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _columns())
 		_path_page.chosen.connect(_on_practice_chosen)
 		_path_box.add_child(_path_page)
@@ -652,6 +733,9 @@ func _columns() -> int:
 
 ## The page opens on the item to go on with, not at its top.
 func _bring_up_path() -> void:
+	if _way != null:
+		_way.open()
+		return
 	# Wrapped text settles over a few frames after the page was built.
 	var last := -1.0
 	for i in 10:
@@ -677,7 +761,7 @@ func _bring_up_assist() -> void:
 	if _page != Page.SETTINGS or not _open:
 		return
 	MenuWidgets.focus((_bindings["fight_speed"]["buttons"] as Array)[0])
-	_settings_scroll.scroll_vertical = int(_assist_head.global_position.y - _settings_box.global_position.y)
+	_settings_scroll.scroll_vertical = int(_assist_head.global_position.y - _settings_root.global_position.y)
 
 
 # --- layout -------------------------------------------------------------------------------------------
@@ -687,7 +771,7 @@ func _relayout() -> void:
 		return                        # _open_at() does it: a window being dragged does not rebuild pages nobody sees
 	var vp := get_viewport()
 	var new_u := UiScale.ui_unit(vp)
-	if absf(new_u - _u) > 0.25:
+	if absf(new_u - _u) > 0.25 or _text != UiStyle.text_scale:
 		# Every size in the pages derives from the unit: build them again at the new one.
 		_u = new_u
 		_rebuild_all()
@@ -695,8 +779,21 @@ func _relayout() -> void:
 	var area := UiScale.safe_rect(vp, (1.2 if _short else 2.4) * _u)
 	var w := minf(area.size.x, 190.0 * _u)
 	# In a window taller than wide the pages get the room above and below: more of a list at once, less to scroll.
-	var h := minf(area.size.y, maxf(130.0 * _u, w * 1.35) if area.size.y > area.size.x * 1.15 else 130.0 * _u)
+	var h := minf(area.size.y, INF if area.size.y > area.size.x * 1.15 else 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
+	if _beside:
+		rect = area
+		if area.size.y > area.size.x * 1.15:
+			rect.size.y = area.size.y * 0.46
+			rect.position.y = area.end.y - rect.size.y
+		else:
+			# Never narrower than its own heading, which grows with the text.
+			rect.size.x = minf(maxf(clampf(area.size.x * 0.40, 44.0 * _u, 62.0 * _u), _card.get_combined_minimum_size().x), area.size.x)
+			rect.position.x = area.end.x - rect.size.x
+			rect.size.y = h
+			rect.position.y = area.position.y + (area.size.y - h) * 0.5
+		var all := vp.get_visible_rect().size
+		court.enter(Rect2(Vector2.ZERO, Vector2(all.x, rect.position.y) / all) if area.size.y > area.size.x * 1.15 else Rect2(Vector2.ZERO, Vector2(rect.position.x, all.y) / all))
 	_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_card.custom_minimum_size = Vector2.ZERO
 	_card.position = rect.position
@@ -711,6 +808,9 @@ func _rebuild_all() -> void:
 		_turn = null
 	_was = null
 	var page := _page
+	_beside = false
+	if _board != null:
+		_board.kill()
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -733,11 +833,14 @@ func _rebuild_all() -> void:
 
 func _show_page(p: int) -> void:
 	_page = p
+	if _asked:
+		_ask(false)
+	_title.text = (String(_overview.title) if p == Page.MAIN and String(_overview.title) != "" else PAGE_TITLES[p]).to_upper()
+	_set_beside(p == Page.LOOK)
 	for i in _pages.size():
 		_pages[i].visible = i == p
 	for k: int in _nav:
 		(_nav[k] as Button).button_pressed = k == p or (k == Page.SETTINGS and p == Page.ABOUT)
-	_title.text = (String(_overview.title) if p == Page.MAIN and String(_overview.title) != "" else PAGE_TITLES[p]).to_upper()
 	if _pages[p] is ScrollContainer:
 		(_pages[p] as ScrollContainer).scroll_vertical = 0
 	if (p == Page.PRACTICE or p == Page.PATH) and _lists_stale:
@@ -775,25 +878,37 @@ func _play_in() -> void:
 	if _anim != null:
 		_anim.kill()
 	_fold(1.0)
-	if not MenuWidgets.moves() or not is_inside_tree():
+	if not MenuWidgets.fades() or not is_inside_tree():
 		return
-	_fold(0.0)
 	_anim = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
-	_anim.tween_method(_fold, 0.0, 1.0, OPEN_S)
+	if MenuWidgets.moves():
+		_fold(0.0)
+		_anim.tween_method(_fold, 0.0, 1.0, OPEN_S)
+	else:
+		_fade_in(0.0)
+		_anim.tween_method(_fade_in, 0.0, 1.0, FADE_S)
+
+
+func _fade_in(k: float) -> void:
+	_card.modulate.a = k
+	_dim.modulate.a = 0.0 if _beside else k
 
 
 ## 0 = folded away at the button, 1 = there.
 func _fold(k: float) -> void:
 	modulate.a = 1.0
-	_dim.modulate.a = k
+	_dim.modulate.a = 0.0 if _beside else k
 	_card.modulate.a = smoothstep(0.0, 0.25, k)
+	var step := STEP_S / OPEN_S
+	_rail.modulate.a = smoothstep(0.55 - step, 0.85 - step, k)
+	_leaf.modulate.a = smoothstep(0.55, 0.85, k)
 	_card.offset_transform_enabled = k < 1.0
 	if k >= 1.0:
 		return
 	var at := opened_at if opened_at.is_finite() else get_viewport_rect().size * 0.5
 	_card.offset_transform_pivot_ratio = Vector2.ZERO
 	_card.offset_transform_pivot = at.clamp(_card.position, _card.position + _card.size) - _card.position
-	_card.offset_transform_scale = Vector2(lerpf(0.06, 1.0, ease(clampf(k / 0.7, 0.0, 1.0), 0.4)), lerpf(0.05, 1.0, ease(clampf((k - 0.2) / 0.8, 0.0, 1.0), 0.4)))
+	_card.offset_transform_scale = Vector2(lerpf(0.06, 1.0, ease(clampf(k / 0.6, 0.0, 1.0), 0.4)), lerpf(0.05, 1.0, ease(clampf((k - 0.15) / 0.7, 0.0, 1.0), 0.4)))
 
 
 ## Back into the button, and only then does the fight move. A press meanwhile ends it at once, and counts.
@@ -816,14 +931,20 @@ func _close() -> void:
 	resume_requested.emit()
 
 
-## The leaf folds shut about the bronze rule with the old page on it and opens with the new one. The new page is there at
-## once for the fingers; only its picture waits.
+## The leaf folds shut about the bronze rule with the old page on it and opens with the new one out of the row that was pressed: its title first,
+## a step later the page. The new page is there at once for the fingers; only its picture waits. A fade is all with reduced motion.
 func _turn_to(p: int) -> void:
 	_end_turn()
 	var from := _page
 	var title := _title.text
 	_show_page(p)
-	if from == p or Engine.get_process_frames() == _open_frame or not MenuWidgets.moves() or not is_visible_in_tree():
+	if from == p or Engine.get_process_frames() == _open_frame or not MenuWidgets.fades() or not is_visible_in_tree():
+		return
+	_turn = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	if not MenuWidgets.moves():
+		_leaf.modulate.a = 0.0
+		_turn.tween_property(_leaf, "modulate:a", 1.0, FADE_S)
+		_turn.tween_callback(_end_turn)
 		return
 	_was = _pages[from]
 	_picture_on(_was)
@@ -833,11 +954,30 @@ func _turn_to(p: int) -> void:
 	_title.self_modulate.a = 0.0
 	_leaf.offset_transform_enabled = true
 	_leaf.offset_transform_pivot_ratio = Vector2.ZERO
-	_turn = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
-	_turn.tween_method(_leaf_at, 1.0, 0.0, LEAF_SHUT_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_leaf.offset_transform_pivot = Vector2.ZERO
+	var row := _nav.get(p) as Control
+	_row_y = row.get_global_rect().get_center().y - _leaf.global_position.y if row != null and row.is_visible_in_tree() else 0.0
+	_turn.tween_method(_leaf_shuts, 1.0, 0.0, LEAF_SHUT_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_turn.tween_callback(_swap_leaf)
-	_turn.tween_method(_leaf_at, 0.0, 1.0, LEAF_OPEN_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_turn.tween_method(_leaf_opens, 0.0, LEAF_OPEN_S, LEAF_OPEN_S)
 	_turn.tween_callback(_end_turn)
+
+
+## How far the leaf is still open: narrower and darker as it turns away from the light.
+func _leaf_shuts(k: float) -> void:
+	_leaf.offset_transform_scale = Vector2(maxf(k, 0.004), 1.0)
+	var lit := lerpf(0.35, 1.0, k)
+	_leaf.modulate = Color(lit, lit, lit, 1.0)
+
+
+func _leaf_opens(t: float) -> void:
+	var k := ease(clampf(t / (LEAF_OPEN_S - STEP_S), 0.0, 1.0), 0.35)
+	_leaf.offset_transform_pivot = Vector2(0.0, _row_y)
+	_leaf.offset_transform_scale = Vector2(maxf(k, 0.004), lerpf(0.55, 1.0, k))
+	_leaf.modulate = Color.WHITE
+	var fade := LEAF_OPEN_S - 2.0 * STEP_S
+	_title.modulate.a = clampf(t / fade, 0.0, 1.0)
+	_pages[_page].modulate.a = clampf((t - STEP_S) / fade, 0.0, 1.0)
 
 
 ## Hiding a page has hidden every item on it too: the picture of what was to be seen, back on.
@@ -846,13 +986,6 @@ static func _picture_on(item: CanvasItem) -> void:
 	for c in item.get_children():
 		if c is CanvasItem and (c as CanvasItem).visible:
 			_picture_on(c)
-
-
-## How far the leaf is open: narrower and darker as it turns away from the light.
-func _leaf_at(k: float) -> void:
-	_leaf.offset_transform_scale = Vector2(maxf(k, 0.004), 1.0)
-	var lit := lerpf(0.35, 1.0, k)
-	_leaf.modulate = Color(lit, lit, lit, 1.0)
 
 
 func _swap_leaf() -> void:
@@ -871,6 +1004,8 @@ func _end_turn() -> void:
 	_turn = null
 	_swap_leaf()
 	_leaf.modulate = Color.WHITE
+	_title.modulate.a = 1.0
+	_pages[_page].modulate.a = 1.0
 	_leaf.offset_transform_enabled = false
 
 
@@ -895,11 +1030,8 @@ func _input(event: InputEvent) -> void:
 		elif _page == Page.ABOUT:
 			_on_nav(Page.SETTINGS)
 			_focus_page()
-		elif _page != Page.MAIN and not _from_title:
-			_turn_to(Page.MAIN)
-			MenuWidgets.focus(_resume_btn)
 		else:
-			_on_resume()
+			_step_back()
 		get_viewport().set_input_as_handled()
 
 
@@ -914,6 +1046,44 @@ func _on_nav(page: int) -> void:
 
 func _on_resume() -> void:
 	_fold_away()
+
+
+func _step_back() -> void:
+	if _page != Page.MAIN and not _from_title:
+		_turn_to(Page.MAIN)
+		MenuWidgets.focus(_resume_btn)
+	else:
+		_on_resume()
+
+
+## The board gives way to the fighter in the court, or comes back over it.
+func _set_beside(on: bool) -> void:
+	on = on and court != null and court.ready_now()
+	if on == _beside:
+		return
+	var was := _card.get_rect()
+	_beside = on
+	_rail.visible = not on
+	_rule.visible = not on
+	_side_back.visible = on
+	_look.court = court if on else null
+	_relayout()
+	if not on:
+		court.leave()
+	if _board != null:
+		_board.kill()
+	_dim.modulate.a = 0.0 if on else 1.0
+	if not MenuWidgets.moves() or not is_inside_tree() or not _open or Engine.get_process_frames() == _open_frame:
+		return
+	# The same board, wide and then narrow: it folds about its right edge.
+	_card.offset_transform_enabled = true
+	_card.offset_transform_pivot = Vector2.ZERO
+	_card.offset_transform_pivot_ratio = Vector2(1.0, 1.0)
+	_board = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true).set_parallel()
+	_board.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_board.tween_property(_card, "offset_transform_scale", Vector2.ONE, BOARD_S).from(was.size / _card.size)
+	_board.tween_property(_dim, "modulate:a", _dim.modulate.a, BOARD_S).from(1.0 - _dim.modulate.a)
+	_board.chain().tween_property(_card, "offset_transform_enabled", false, 0.0)
 
 
 func _on_restart(which: Signal) -> void:
@@ -942,6 +1112,34 @@ func _on_place(court: String, light: String) -> void:
 	_queue_save()
 
 
+## The rail's last row. Out of a duel, a lesson or a trial it takes a second press on what it says then: nobody leaves one by mistake.
+func _on_leave() -> void:
+	if _leaves_something() and not _asked:
+		_ask(true)
+		return
+	_on_quit()
+
+
+func _leaves_something() -> bool:
+	return ["match", "lesson", "trial"].any(func(k: String) -> bool: return (_overview.get(k, {}) as Dictionary).get("active", false))
+
+
+func _ask(on: bool) -> void:
+	if _asking != null:
+		_asking.kill()
+		_asking = null
+	_asked = on
+	_leave_btn.text = (LEAVE_ASK if on else OverviewPage.leave_word(_overview)).to_upper()
+	for st in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		if on:
+			_leave_btn.add_theme_color_override(st, UiStyle.DANGER)
+		else:
+			_leave_btn.remove_theme_color_override(st)
+	if on:
+		_asking = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+		_asking.tween_callback(_ask.bind(false)).set_delay(ASK_S)
+
+
 func _on_quit() -> void:
 	close_panel()
 	quit_to_lab_requested.emit()
@@ -949,6 +1147,7 @@ func _on_quit() -> void:
 
 func _on_reset_progress_pressed() -> void:
 	_confirm_dim.visible = true
+	MenuWidgets.unfold(_confirm_card, MenuWidgets.pressed_at)
 	MenuWidgets.focus(_confirm_cancel)
 
 
@@ -960,6 +1159,8 @@ func _on_confirm_reset_progress() -> void:
 func _on_reset_defaults() -> void:
 	settings.reset_to_defaults()
 	refresh_from_settings()
+	if _text != UiStyle.text_scale:
+		_relayout.call_deferred()
 	_queue_save()
 
 
@@ -988,6 +1189,23 @@ func _on_choice(prop: String, value: Variant) -> void:
 	settings.set(prop, value)
 	settings.changed.emit()
 	_queue_save()
+	if prop == "text_size":
+		_read_anew.call_deferred(prop, value)
+
+
+## Every page at the new text size, with the row that was pressed where it was.
+func _read_anew(prop: String, value: Variant) -> void:
+	if not _built or _text == UiStyle.text_scale:
+		return
+	var row := func() -> Control: return (_bindings[prop].buttons as Array)[maxi(0, (_bindings[prop].values as Array).find(value))]
+	var y: float = row.call().global_position.y
+	_relayout()
+	for i in 2:
+		await get_tree().process_frame
+		if not is_inside_tree() or not _bindings.has(prop):
+			return
+		_settings_scroll.scroll_vertical += int(row.call().global_position.y - y)
+	MenuWidgets.focus(row.call())
 
 
 func _on_preset(idx: int) -> void:
