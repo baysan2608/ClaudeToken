@@ -6,9 +6,11 @@ Same rule as court_parts: nothing in reach of a fighter stands more than 5 cm pr
 Local wall axes: u along the wall, y up, w into the wall (w = 0 is the collision plane).
 Two kinds of baked light: "kiln" marks (deep orange, vertex and floor G, where the other courts keep the sun's bounce) and lanterns (B).
 """
+import contextlib
 import math
 import numpy as np
 import court_parts as cp
+import loose
 from cistern_parts import box_quads, grid, orient, quad_long, quad_n, voussoirs
 from court_parts import PROUD, R, TAU, lantern
 from meshkit import Frame, UP, WORLD
@@ -32,21 +34,28 @@ POTS = {
 }
 
 
-def pot(k, F, u, y, w, s, kind, mat="clay"):
+def pot(k, F, u, y, w, s, kind, mat="clay", room=None):
+    if room is not None:
+        with loose.thing(k, F, "pot", u, y, w, max(a for a, _ in POTS[kind]) * s, max(b for _, b in POTS[kind]) * s, room, "ash" if kind == "crock" else ""):
+            pot(k, F, u, y, w, s, kind, mat)
+        return
     k.lathe(mat, (u, y, w), [(a * s, b * s) for a, b in POTS[kind]], 9, F, tone=float(k.r.random()))
 
 
 def row_of_pots(k, F, u0, u1, y, w, kind, s, n, gap=()):
+    room = (u0 - 0.06, u1 + 0.06, 0.20 if y > 0.5 else 0.05, 0.61)
     for i in range(n):
         if i in gap:
             continue
         u = u0 + (u1 - u0) * (i + 0.5) / n
         mat = "glaze" if k.r.random() < 0.30 else "clay"
         if kind == "bowl":      # nested stacks
-            for j in range(int(k.r.integers(2, 5))):
-                pot(k, F, u, y + j * 0.055 * s, w, s, "bowl", mat)
+            stack = int(k.r.integers(2, 5))
+            with loose.thing(k, F, "bowls", u, y, w, 0.21 * s, (0.17 + 0.055 * (stack - 1)) * s, room):
+                for j in range(stack):
+                    pot(k, F, u, y + j * 0.055 * s, w, s, "bowl", mat)
         else:
-            pot(k, F, u + k.r.uniform(-0.02, 0.02), y, w + k.r.uniform(-0.03, 0.03), s * k.r.uniform(0.92, 1.05), kind, mat)
+            pot(k, F, u + k.r.uniform(-0.02, 0.02), y, w + k.r.uniform(-0.03, 0.03), s * k.r.uniform(0.92, 1.05), kind, mat, room)
 
 
 # ------------------------------------------------------------------ fire mouths
@@ -195,18 +204,22 @@ def bay_wood(k, m, F, c):
                 continue
             w0, w1 = 0.20 + k.r.uniform(-0.05, 0.06), 0.56
             t, rot, off = float(k.r.random()), k.r.uniform(0, TAU), k.r.random(2) * 5
-            V = [F.p(u, v, w0) for u, v in q]
-            f = [(0, e, e + 1) for e in range(1, len(q) - 1)]
-            f = [t_ if np.dot(np.cross(V[t_[1]] - V[t_[0]], V[t_[2]] - V[t_[0]]), -F.w) > 0 else (t_[0], t_[2], t_[1]) for t_ in f]
-            d = q - q.mean(0)
-            k.part("oak").add(V, -F.w, np.stack([d[:, 0] * math.cos(rot) - d[:, 1] * math.sin(rot), d[:, 0] * math.sin(rot) + d[:, 1] * math.cos(rot)], -1) + off, f, 0.35 + 0.65 * t)
-            for e in range(len(q)):
-                p0, p1 = q[e], q[(e + 1) % len(q)]
-                nn = np.array((p1[1] - p0[1], p0[0] - p1[0])); mid = 0.5 * (p0 + p1) - q.mean(0)
-                nn = nn / (np.linalg.norm(nn) + 1e-9) * (1 if nn @ mid > 0 else -1)
-                if nn[1] < -0.3:      # undersides: they lie on the row below
-                    continue
-                quad_n(k, "wood", [F.p(*p0, w0), F.p(*p1, w0), F.p(*p1, w1), F.p(*p0, w1)], F.d((nn[0], nn[1], 0)), 0.0, off)
+            box = (q[:, 0].min(), q[:, 0].max(), q[:, 1].min(), q[:, 1].max())
+            top = loose.thing(k, F, "split", 0.5 * (box[0] + box[1]), box[2], 0.5 * (w0 + w1), 0.5 * (box[1] - box[0]), box[3] - box[2], (c - 1.34, c + 1.34, 0.10, 0.58)) if y + h + 0.004 >= 2.02 else contextlib.nullcontext({})
+            with top as split:      # the top row lies loose
+                split["deep"] = w1 - w0
+                V = [F.p(u, v, w0) for u, v in q]
+                f = [(0, e, e + 1) for e in range(1, len(q) - 1)]
+                f = [t_ if np.dot(np.cross(V[t_[1]] - V[t_[0]], V[t_[2]] - V[t_[0]]), -F.w) > 0 else (t_[0], t_[2], t_[1]) for t_ in f]
+                d = q - q.mean(0)
+                k.part("oak").add(V, -F.w, np.stack([d[:, 0] * math.cos(rot) - d[:, 1] * math.sin(rot), d[:, 0] * math.sin(rot) + d[:, 1] * math.cos(rot)], -1) + off, f, 0.35 + 0.65 * t)
+                for e in range(len(q)):
+                    p0, p1 = q[e], q[(e + 1) % len(q)]
+                    nn = np.array((p1[1] - p0[1], p0[0] - p1[0])); mid = 0.5 * (p0 + p1) - q.mean(0)
+                    nn = nn / (np.linalg.norm(nn) + 1e-9) * (1 if nn @ mid > 0 else -1)
+                    if nn[1] < -0.3:      # undersides: they lie on the row below
+                        continue
+                    quad_n(k, "wood", [F.p(*p0, w0), F.p(*p1, w0), F.p(*p1, w1), F.p(*p0, w1)], F.d((nn[0], nn[1], 0)), 0.0, off)
         y += h + 0.004; j += 1
 
 
@@ -248,7 +261,10 @@ def bay_tiles(k, m, F, c):
         u = c - 1.30
         while u < c + 1.18 - j * 0.35:
             t = k.r.uniform(0.045, 0.07)
-            k.block("glaze" if k.r.random() < 0.16 else "clay", (u, y, 0.20 + k.r.uniform(-0.02, 0.03)), (u + t - 0.006, y + h * k.r.uniform(0.94, 1.0), 0.56), 0.005, F, "bk")
+            last = u + t * 5 >= c + 1.18 - j * 0.35      # the last few of a row lean on nothing
+            room = (c - 1.30, c + 1.33, 0.05 if j == 0 else 0.14, 0.60)
+            with loose.thing(k, F, "tile", u + t / 2, y, 0.38, 0.5 * t, h, room) if last else contextlib.nullcontext():
+                k.block("glaze" if k.r.random() < 0.16 else "clay", (u, y, 0.20 + k.r.uniform(-0.02, 0.03)), (u + t - 0.006, y + h * k.r.uniform(0.94, 1.0), 0.56), 0.005, F, "bk")
             u += t
     row_of_pots(k, F, c - 1.2, c - 0.1, 1.64, 0.42, "jar", 0.70, 3)
 
@@ -299,8 +315,9 @@ def bracket_lamp(k, m, F, u, s=1.05):
     y, w = 3.38, -0.46
     k.tube("iron", [(u, y - 0.45, 0.02), (u, y - 0.40, -0.02), (u, y - 0.05, -0.30), (u, y, w)], 0.016, 4, 0.5, F)
     k.tube("iron", [(u, y, 0.12), (u, y, w - 0.06)], 0.021, 5, 0.5, F)
-    k.tube("iron", [(u, y, w), (u, y - 0.08, w)], 0.010, 4, 0.5, F)
-    lantern(k, m, F, u, y - 0.06 - 0.62 * s, w, s)
+    with loose.hanging(k, F, u, y, w, 0.06 + 0.62 * s):
+        k.tube("iron", [(u, y, w), (u, y - 0.08, w)], 0.010, 4, 0.5, F)
+        lantern(k, m, F, u, y - 0.06 - 0.62 * s, w, s)
 
 
 def roof_tiles(k, F, u0, u1, w0, w1, y0, y1, pitch, mat="clay", seg=4, th=0.0, sag=0.0):
@@ -385,8 +402,9 @@ def rope(k, m, x0, x1, z, y, sag, at, s=0.92):
     k.tube("iron", [(x, cat(x), z) for x in np.linspace(x0, x1, 17)], 0.014, 4, 0.3)
     for x in at:
         yy = cat(x)
-        k.tube("iron", [(x, yy, z), (x, yy - 0.30, z)], 0.009, 4, 0.3)
-        lantern(k, m, WORLD, x, yy - 0.28 - 0.62 * s, z, s)
+        with loose.hanging(k, WORLD, x, yy, z, 0.28 + 0.62 * s):
+            k.tube("iron", [(x, yy, z), (x, yy - 0.30, z)], 0.009, 4, 0.3)
+            lantern(k, m, WORLD, x, yy - 0.28 - 0.62 * s, z, s)
         m.items[-1] = ("hang", *m.items[-1][1:])      # stronger than those on the walls: they light the ground everybody fights on
     for x in (x0, x1):      # the posts it hangs from stand on the wall tops
         sg = 1 if x > 0 else -1

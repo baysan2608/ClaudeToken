@@ -18,12 +18,24 @@ uniform vec3 sun_dir = vec3(-0.795, 0.517, 0.318);   // court -> sun, normalised
 #include "env_weather.gdshaderinc"
 
 uniform vec4 fire_dark[3];           // fires that give less light than was baked: x, z, how much is missing (0..1), reach (m)
-uniform int fires_dark = 0;
+uniform int fires_dark = 0;          // (a reach below 0: a lantern that is out)
 
 // What is left at `p` of the baked light of fires.
 float env_fires(vec2 p) {
 	float left = 1.0;
 	for (int i = 0; i < fires_dark; i++) {
+		if (fire_dark[i].w < 0.0) continue;
+		vec2 d = p - fire_dark[i].xy;
+		left *= 1.0 - fire_dark[i].z * exp(-dot(d, d) / (fire_dark[i].w * fire_dark[i].w));
+	}
+	return left;
+}
+
+// ... and of the baked light of lanterns.
+float env_lamplit(vec2 p) {
+	float left = 1.0;
+	for (int i = 0; i < fires_dark; i++) {
+		if (fire_dark[i].w > 0.0) continue;
 		vec2 d = p - fire_dark[i].xy;
 		left *= 1.0 - fire_dark[i].z * exp(-dot(d, d) / (fire_dark[i].w * fire_dark[i].w));
 	}

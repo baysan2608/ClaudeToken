@@ -1485,7 +1485,7 @@ func _begin_fall(a: ActorState) -> void:
 		to = -to
 	if a.last_result == "knockdown" and to.x * to.x + to.z * to.z > 0.01:
 		_fall_to += wrapf(atan2(to.x, to.z) - a.facing - _fall_yaw, -PI, PI)
-	_room.begin(rig.arena if rig != null else null, a.pos)
+	_room.begin(rig.arena if rig != null else null, a.pos, _parent_game.get("world") if _parent_game != null else null)
 	_lie = Vector3(0, 0, 1 if forward else -1).rotated(Vector3.UP, a.facing + _fall_to)
 	var size: Vector2 = LYING[_fall_clip] * (rig.leg_k if rig != null else 1.0)
 	var turn := _room.turn(_where_it_ends(a), _lie, size.x, size.y)
@@ -1509,7 +1509,7 @@ func _let_go(a: ActorState) -> void:
 	_room.level = a.ground_y
 	var wish: Vector3 = _lie * (-LYING_HIPS[_rise_clip] if _fall_clip == "knockdown" else LYING_HIPS[_rise_clip]) + _lie * _room.slide(ends, _lie, size.x, size.y).x
 	rig.fall.take(rig.arena, rig._l, rig.shown_hips, model.global_basis.get_rotation_quaternion(), a.vel, ap.get_animation(_fall_clip),
-		a.facing + _fall_from, a.facing + _fall_to, wish.limit_length(0.30), a.pos)
+		a.facing + _fall_from, a.facing + _fall_to, wish.limit_length(0.30), a.pos, _room.loose_lo, _room.loose_hi)
 	_strike_body(a, 1.0)
 
 

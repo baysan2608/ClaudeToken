@@ -7,6 +7,7 @@ Local wall axes: u along the wall, y up, w into the wall (w = 0 is the collision
 import math
 import numpy as np
 import court_parts as cp
+import loose
 from court_parts import PROUD, R, TAU, ball, boss, brazier, finial, lantern
 import far_parts
 from plants import aside, coping, creeper, shrub
@@ -94,20 +95,22 @@ def spray(k, F, u0, u1, y0, y1, w):
 
 # ------------------------------------------------------------------ props
 
-def jar(k, F, u, y, w, s, tone=None):
+def jar(k, F, u, y, w, s, room, tone=None):
     """Water jar: plain banded clay, no handles."""
     p = [(0.0, 0.0), (0.12, 0.0), (0.15, 0.03), (0.235, 0.24), (0.262, 0.42), (0.245, 0.58), (0.17, 0.72), (0.115, 0.77), (0.112, 0.82), (0.145, 0.86), (0.145, 0.885), (0.10, 0.885), (0.085, 0.80)]
-    k.lathe("clay", (u, y, w), [(a * s, b * s) for a, b in p], 12, F, tone=float(k.r.random()) if tone is None else tone)
+    with loose.thing(k, F, "jar", u, y, w, 0.262 * s, 0.885 * s, room, "water"):
+        k.lathe("clay", (u, y, w), [(a * s, b * s) for a, b in p], 12, F, tone=float(k.r.random()) if tone is None else tone)
 
 
 def chain_lamp(k, m, F, u, y, w, s=1.0, top=2.6):
     """Lantern on a chain; y = foot of the lantern."""
-    lantern(k, m, F, u, y, w, s)
-    a, i = y + 0.60 * s, 0
-    while a < top:      # alternate links, drawn as flat bars turned a quarter each
-        d = (0.018, 0.005) if i % 2 else (0.005, 0.018)
-        k.block("bronze", (u - d[0], a, w - d[1]), (u + d[0], min(a + 0.085, top), w + d[1]), 0.002, F, "bt", 0.5)
-        a += 0.075; i += 1
+    with loose.hanging(k, F, u, top, w, top - y):
+        lantern(k, m, F, u, y, w, s)
+        a, i = y + 0.60 * s, 0
+        while a < top:      # alternate links, drawn as flat bars turned a quarter each
+            d = (0.018, 0.005) if i % 2 else (0.005, 0.018)
+            k.block("bronze", (u - d[0], a, w - d[1]), (u + d[0], min(a + 0.085, top), w + d[1]), 0.002, F, "bt", 0.5)
+            a += 0.075; i += 1
 
 
 def rounded(half, r, n=5):
@@ -489,7 +492,7 @@ def in_jars(k, m, F, c):
     a = niche(k, F, c, RA, SP, 0.76)
     k.block("dressed", (c - RA, BASE, 0.06), (c + RA, 0.56, 0.76), 0.02, F, "klr", step=0.5)
     for u, s in ((-0.86, 1.0), (-0.28, 1.18), (0.34, 0.95), (0.90, 1.08)):
-        jar(k, F, c + u, 0.56, 0.42 + k.r.uniform(-0.04, 0.04), s)
+        jar(k, F, c + u, 0.56, 0.42 + k.r.uniform(-0.04, 0.04), s, (c - RA, c + RA, 0.07, 0.74))
     return a
 
 
@@ -639,8 +642,9 @@ def wall_tops(k, m, F, half, name):
         k.tube("bronze", pts, 0.020, 4, 0.3, F)
         for i in (3, 7, 11):
             x, y, w = pts[i]
-            k.tube("bronze", [(x, y, w), (x, y - 0.16, w)], 0.012, 4, 0.3, F)
-            lantern(k, m, F, x, y - 0.16 - 0.62 * 0.8, w, 0.8)
+            with loose.hanging(k, F, x, y, w, 0.16 + 0.62 * 0.8):
+                k.tube("bronze", [(x, y, w), (x, y - 0.16, w)], 0.012, 4, 0.3, F)
+                lantern(k, m, F, x, y - 0.16 - 0.62 * 0.8, w, 0.8)
 
 
 # ------------------------------------------------------------------ solids

@@ -541,6 +541,7 @@ func handle(events: Array[Dictionary]) -> void:
 	for e in events:
 		_event(e)
 		court.event(e)
+		_small_things(e)
 
 
 func _event(e: Dictionary) -> void:
@@ -1457,6 +1458,52 @@ func _cover_lands(at: Vector3, volume: float, speed: float) -> void:
 		_shake(0.16 * weight)
 	else:
 		audio.play("stone_impact_small", at, -5.0 + 6.0 * weight, 0.08, 0.9)
+
+
+## What the walls of the court have standing in their niches, and its lanterns, feel what the fight throws at them (LooseField).
+func _small_things(e: Dictionary) -> void:
+	var l := _loose_field()
+	if l == null:
+		return
+	var by := world.get_actor(int(e.get("actor", -1)))
+	match String(e.type):
+		"impact":
+			var k := clampf(float(e.get("mass", 0.0)) / 40.0, 0.12, 1.5) * clampf(float(e.get("speed", 0.0)) / 11.0, 0.0, 1.4)
+			l.blow(e.get("at", _bpos(e.body)), minf(k * 1.3, 1.9), 0.9 + 0.6 * minf(k, 1.3), e.get("dir", Vector3.ZERO))
+		"shatter":
+			l.blow(_bpos(e.body), clampf(float(e.get("mass", 2.0)) / 9.0, 0.4, 1.3), 1.2)
+		"wave_blocked", "wave_drop":
+			l.blow(_bpos(e.body), 0.8, 1.2)
+		"wall_crumble":
+			var v: Node = views.view_of(int(e.body)) if views else null
+			l.blow((v as Node3D).global_position if v is Node3D else _bpos(e.body), 0.75, 2.2)
+		"cover_break":
+			l.blow(e.at, 0.7, 3.4)
+		"slam":
+			l.blow(e.at + Vector3(0.0, 0.9, 0.0), 0.35 + 0.5 * Impact.power(e), 1.7)
+		"lightning":
+			var pts: PackedVector3Array = e.path
+			if e.get("blocked", false) or (e.get("hits", []) as Array).is_empty():
+				l.blow(pts[pts.size() - 1], 1.15, 1.1)
+		"flare":
+			if by != null:
+				l.gust(_hand(by.id), e.dir, 0.45 if e.get("heavy", false) else 0.2, float(e.range) + 0.8)
+		"gust":
+			if by != null:
+				l.gust(by.pos + Vector3.UP, e.dir, 1.0 if e.get("heavy", false) else 0.6, float(e.range) + 1.2)
+		"updraft":
+			if by != null:
+				l.gust(by.pos + Vector3.UP, Vector3.ZERO, 0.35, 3.0)
+
+
+func _loose_field() -> LooseField:
+	var place: Variant = views.get_parent().get("arena_view") if views != null and views.get_parent() != null else null
+	var l: LooseField = (place as ArenaView).loose if place is ArenaView else null
+	if l != null and not l.heard.is_valid():
+		l.fields = views.pool.fields if views.pool else null
+		l.spots = l.fields.spots if l.fields != null else null
+		l.heard = func(nm: String, at: Vector3, db: float, pitch: float) -> void: audio.play(nm, at, db, 0.06, pitch)
+	return l
 
 
 func _the_ice() -> IceFloorFX:
