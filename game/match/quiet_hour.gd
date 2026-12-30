@@ -13,6 +13,7 @@ const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_cur
 
 var finds: Finds
 var view: FindsView = null
+var rival: WaitingRival = null            # who is there
 
 const STILL_S := 5.0                      # s without a touch until the lens begins to look for itself
 const STILL_V := 0.15                     # m/s
@@ -51,14 +52,26 @@ func show_in(g: Game) -> void:
 	view = FindsView.new()
 	g.add_child(view)
 	view.setup(g, finds)
+	rival = WaitingRival.in_court(g, finds.court, g.arena_view.theme)
 
 
 func leave() -> void:
 	if is_instance_valid(view):
 		view.queue_free()
 	view = null
+	if rival != null:
+		rival.leave()
+	rival = null
 	if _g != null:
 		_g.cam.gaze = null
+
+
+## Before the step: Strike beside whoever waits here is the challenge, and nobody acts while the two bow.
+func gate(g: Game, f: InputFrame) -> void:
+	if rival == null:
+		return
+	if f.attack_pressed and rival.strike(g.player) or rival.bow_t >= 0.0:
+		g.intents[g.player.id] = ActorIntent.new()
 
 
 ## For the pause page: {place, found, all, finds: [{element, open, text}]}.
@@ -115,4 +128,6 @@ func tick(me: ActorState, evs: Array[Dictionary], progress: Progression) -> void
 		progress.save()
 	if _g != null:
 		_look_round(me)
+		if rival != null:
+			rival.tick(me)
 		_gates(me)

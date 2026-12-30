@@ -57,6 +57,7 @@ var _launch_i := 0
 var _launch_body := -1
 var _challenge_n := 0
 var activity := GameActivity.new()   # duel rounds, lesson steps, trial medals, hit-stop
+var visit := {}               # a duel somebody was asked for in the Quiet Hour: {rival, arena, theme, fight, from, at, yaw} (WaitingRival)
 var _asked_id := ""          # what load_scenario was asked for; a rival level only if the caller pinned one
 var _keep_stage := false     # round reset: rebuild the world but keep the arena and fighter views
 var _seed := 1
@@ -312,6 +313,11 @@ func load_scenario(id: String) -> void:
 	_end_count()
 	FightSpeed.new_fight(id)
 	var place := settings.place_for(id)      # free practice: the chosen court and light
+	var back := visit if not visit.is_empty() and id == visit.from else {}
+	if not visit.is_empty() and id.get_slice("@", 0) != "duel_" + String(visit.rival):
+		visit = {}
+	if not visit.is_empty():
+		place = visit
 	var r := Scenarios.build(id, progress, _seed, place.get("arena", ""))
 	var again := id == _asked_id
 	if not _keep_stage:
@@ -321,6 +327,13 @@ func load_scenario(id: String) -> void:
 	world = r.world
 	player = r.player
 	opponent = r.opponent
+	if not back.is_empty():
+		_stand(player, back.at, back.yaw)
+	elif not visit.is_empty() and not (visit.fight as Array).is_empty():
+		var there: Array = visit.fight
+		var way: Vector3 = there[0] - there[1]
+		_stand(opponent, there[0], atan2(-way.x, -way.z))
+		_stand(player, there[1], atan2(way.x, way.z))
 	ai = AiBrain.new(world, opponent, r.ai_cfg, _seed + 7) if opponent else null
 	_launcher = r.launcher
 	_launch_t = float(_launcher.get("delay", 1.5))
@@ -394,6 +407,18 @@ func load_scenario(id: String) -> void:
 		# During the start _launch() does it.
 		if launch == null and _warm_tier >= 0 and (_warm_tier != quality or not _warmed.has(court_key())) and not body_views.pool.warming:
 			_warm_up()
+
+
+## The id as it was asked for, with the light behind it.
+func scenario_id_asked() -> String:
+	return _asked_id
+
+
+func _stand(a: ActorState, at: Vector3, yaw: float) -> void:
+	a.pos = at
+	a.ground_y = world.arena.ground_height(at.x, at.z, at.y + 0.1)
+	a.pos.y = a.ground_y
+	a.facing = yaw
 
 
 ## Next round of a duel: a fresh world on the same stage, no rebuilding of views.
@@ -470,7 +495,9 @@ func next_activity() -> void:
 
 func _after_this() -> String:
 	var id := TrainingPath.next_after(progress, scenario_id)
-	if activity.duel != null and activity.duel.phase == "result":
+	if activity.duel != null and activity.duel.phase == "result" and not visit.is_empty():
+		id = visit.from
+	elif activity.duel != null and activity.duel.phase == "result":
 		if not activity.duel.won():
 			id = scenario_id
 		elif id == "":
@@ -1310,6 +1337,8 @@ func _process(dt: float) -> void:
 		fighters[a.id].render(a, alpha, view_dt)
 	if Probe.on:
 		Probe.lap(&"fighters")
+	if activity.quiet != null and activity.quiet.rival != null:
+		activity.quiet.rival.render(view_dt)
 	body_views.render(alpha)
 	if Probe.on:
 		Probe.lap(&"effects")
@@ -1391,6 +1420,8 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 	if not act.is_empty():
 		# What Strike would use now: the wall that stands there.
 		marker = TargetMarker.frame(cam, act.at, float(act.size), UiText.OFFER_LABELS[act.verb])
+	if activity.quiet != null and activity.quiet.rival != null and activity.quiet.rival.can_challenge(player):
+		marker = TargetMarker.frame(cam, activity.quiet.rival.body.pos, Sim.ACTOR_HEIGHT, "CHALLENGE", TargetMarker.FIGHTER_ASPECT * Sim.ACTOR_HEIGHT)
 	var unlocked: Array[int] = []
 	for i in 4:
 		if player.elements[i]:

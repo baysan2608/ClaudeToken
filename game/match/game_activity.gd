@@ -255,6 +255,8 @@ func _gate(g: Game, f: InputFrame) -> void:
 		g.intents[g.player.id] = _demo.think(Sim.DT) if not _held_still(g) else ActorIntent.new()
 		if Probe.on:
 			Probe.lap(&"stand-in player")
+	if quiet != null:
+		quiet.gate(g, f)
 	if answers != null:
 		g.intents[g.opponent.id] = answers.act()
 		return
@@ -394,6 +396,10 @@ func _end_epilogue(g: Game) -> void:
 	_after = Callable()
 	then.call()
 	g.refresh_hud()
+
+
+func is_leaving() -> bool:
+	return _leaving
 
 
 ## Covers the picture, does `what` (load another activity) and uncovers it again. One change at a time.
@@ -881,12 +887,20 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 				duel.first_on = duel.level > was and (duel.level == 2 or was >= 0)
 				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time, duel.level)
 				g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
+			if gauntlet == null and not (g.dev != null and g.dev.blocks_progress()):      # what they say in the Quiet Hour
+				if duel.won():
+					g.progress.seen.erase("lost_" + duel.rival_id)
+				else:
+					g.progress.seen["lost_" + duel.rival_id] = true
+				g.progress.save()
 			duel.best_medal = g.progress.medal(duel.item_id)
 			duel.next_id = TrainingPath.next_after(g.progress, duel.item_id) if duel.won() else duel.item_id
 			if gauntlet != null:
 				duel.next_id = ""
 			elif duel.next_id == "" and Gauntlet.is_open(g.progress):
 				duel.next_id = Gauntlet.door(g.progress)      # the path is walked: now all of them in one go
+			if not g.visit.is_empty():
+				duel.next_id = g.visit.from
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			var lost := g.opponent if duel.won() else g.player
