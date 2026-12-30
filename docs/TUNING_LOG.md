@@ -655,6 +655,7 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 | PO11 | The player's face flat at night | the side away from the key darkens in the skin itself and also where a lamp reaches him; key 0.48 instead of 0.36, less rim on skin | win against Ember at night |
 | PO12 | Wet people in the storm looked dry | head, shoulders and upper arms take 0.82 of the water when it rains (the rest 0.30), in runs; white cloth darkens more near the camera, sheen of wet cloth narrower; wet hair in clumps; running drops on the face only (on neck and arms they closed to rings) | staged shots in the storm |
 | PO13 | Fighters across the court had become 9 to 17 % dearer (measured alone on the machine; the elements' own steps, not the portraits) | their clothes swing every second frame from the second level of detail on | `test_cost_per_fighter` |
+| PO14 | A dark sliver in the shawl | tidying slivers away reopened gaps of a triangle: `lowpoly.close_gaps` closes them after it; layers eased outwards move all copies of a vertex one way; the Warden's white cloth keeps 84 % of its dye (`SUNNED`) | open rings of the shawl counted in the glb |
 
 ## The frame round the rival
 

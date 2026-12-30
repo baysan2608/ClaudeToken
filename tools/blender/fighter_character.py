@@ -916,7 +916,7 @@ def outfit_parts(which=OUTFITS):
             grid=lambda V: grid_low(V, *go.LEG_GRID))
         add("mason", "belt", go.mason_straps(), "wraps", at, "leather", 240, piece="apron", shade=0.55, density=0.7, two_sided=True, weights=lambda P, Q: _sash_w(P), seams=[])
         V, Q = go.mason_mantle()
-        add("mason", "mantle", crop(V, Q, lambda C: sb.torso(mirror(C)) > 0.010), "cloth_accent", at, "cloth", 2150, piece="mantle", seams=SEAM_BACK + SEAM_SIDES, density=1.0, two_sided=True, weights=w_trunk(0.55, 8), holes=12)
+        add("mason", "mantle", crop(V, Q, lambda C: sb.torso(mirror(C)) > 0.010), "cloth_accent", at, "cloth", 1930, piece="mantle", seams=SEAM_BACK + SEAM_SIDES, density=1.0, two_sided=True, weights=w_trunk(0.55, 8), holes=12)
         add("mason", "shawl_end", go.mason_shawl_end(), "cloth_accent", at, "cloth", 150, piece="mantle", seams=[], density=0.9, two_sided=True, weights=lambda P, Q: lp.rigid(P, chest=1.0))
     if "tide" in which:
         at = A["tide"]
