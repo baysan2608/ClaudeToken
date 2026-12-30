@@ -31,7 +31,7 @@ void vertex() {
 	float s = sin(t * 1.3 + w.x * 0.7 + w.z * 0.9) * 0.6 + sin(t * 2.9 + w.x * 2.1 + w.y * 1.3) * 0.4;
 	vec3 drift;
 	vec4 thrown = env_pushed(w, drift);
-	vec3 off = vec3(0.8, 0.12, -0.35) * s * UV2.x * sway * 0.035 * wind + thrown.xyz * UV2.x * 0.40;
+	vec3 off = vec3(0.8, 0.12, -0.35) * (s * (1.0 + weather.z) + weather.z * 1.1) * UV2.x * sway * 0.035 * wind + thrown.xyz * UV2.x * 0.40;
 	off += (drift * vec3(1.1, 0.55, 1.1) + vec3(0.0, VERTEX.x * sin(push_clock * 11.0 + w.x * 9.0) * min(drift.y * 1.5, 1.0) * 0.06, 0.0)) * loose;
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * off / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz);      // instances are turned and scaled
 	float own = 1.0 + 0.22 * sin(MODEL_MATRIX[3].x * 7.1 + MODEL_MATRIX[3].z * 3.3);                    // and differ in tone

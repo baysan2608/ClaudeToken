@@ -482,6 +482,11 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | PW2 | A fall into the pool gave balls of mist | a crown of water by weight and speed, a second small one, drops off shoulders and arms on getting up | `show_wade`, 5.6 to 7 s |
 | PW3 | Rings died at the rims | the strong ones (power over 0.4) come back once from the nearest rim | `show_wade`, 7 s |
 | PW4 | A wall that broke at the kerb left the water still | three pieces of rubble go over the edge, 0.30 to 0.52 s later | `show_wade`, 13.4 s |
+| PW5 | The V behind a runner was lost by day; drops, no sheets, off the shoulders | twice the foam, longer; `pour`: a film that runs down whoever comes up out of the pool, 1.5 s | `show_wade`, 1.8 and 7 s |
+| ST1 | Thin streaks of one depth, straight walls behind them | 3200 streaks in three depths at 8 m/s, slanted by gusts, warm at the lamps; dark sheets over the far walls | rival clear by 21 (Tide), 18 (Warden) L* as before, worst place 11 and 10 (before 10 and 11) |
+| ST2 | Pale sheets (0.80 of the fog) and wetter clothes (0.66) cost the rival 3 to 4 L* | sheets 0.26 and grey, clothes 0.55 as before | `duel_stills --read --theme=storm` |
+| ST3 | Drops fell on paving only | also on heads, shoulders, stones, cover; hollows fill in 80 s; hot stones steam | storm duels |
+| ST4 | People were dark with water and nothing moved on them | drops run down them and fall off elbows, hands and hems, a shake when struck or landing, wet hair lies closer | storm duels |
 
 ## Fire, lava, steam
 

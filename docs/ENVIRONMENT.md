@@ -51,7 +51,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Edge and relief of the floor inlay, sky in its bronze | no | no | yes |
 | Embers over the braziers | no | yes | yes |
 | Lamp reflections on wet paving (storm) | no | yes | yes |
-| Leaves / rain streaks / dust motes | no / no / no | yes / half / no | yes / yes / yes |
+| Leaves / rain streaks / dust motes | no / 600 / no | yes / 1300 / no | yes / 3200 / yes |
 
 The shape and colour of walls, cover, floor and inlay are the same at every tier. Cost is dropped from relief, light and motion, never from
 what a player reads. Each tier has its own shader file (`env_ground_low`, `_mid`, and `env_ground` for high; the code is in
@@ -307,6 +307,13 @@ is shaded.
 vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 950 spots on every level of the paving) shows rings in the film of water and, for one in three, a short crown with five droplets, for a
 fifth of a second each, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
 a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
+
+**Rain** (`Weather`, a child of the view wherever `wetness` > 0; 11 us a frame, one draw more than before). `env_rain` has three kinds of streak in one MultiMesh (`ArenaView.rain_kind`):
+fine rain round the camera, 16 long soft drops before the lens, and rain in the light of the lamps. The grey sheets that drift over the far walls are no surfaces: `env_sheets` in `env_common` is air on whatever
+stands more than 13 m away, so they cost no layer; they are dark, or the rival would lose against them. One wind: `Weather` adds up how far the rain has fallen, slants it in a gust, pushes the cloth
+(`WorldForce`) and moves the leaves; a gust that is heard (`AmbienceBed`) is seen. Global shader value `weather`: drift and thickness of the sheets, the gust, how full the hollows of the paving are (80 s).
+Splashes: 3200 lasting spots on the paving, thinned out from 5 m away, and 44 that `Weather` puts on heads, shoulders, loose stones and cover. On people: the block RAIN ON PEOPLE in `fighter_surface`.
+Transparent cover of the picture 5.3 % rain, 0.6 % splashes (before: 2.2 and 0.4). Tests: `tests/vfx/run_weather_tests.gd`.
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.

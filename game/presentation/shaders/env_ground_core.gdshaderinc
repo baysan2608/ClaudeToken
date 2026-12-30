@@ -163,6 +163,7 @@ void fragment() {
 #if ENV_TIER == 2
 	level += (fract(d.a * 7.3 + stand * 0.7) - 0.5) * 0.11;
 #endif
+	level += weather.w * 0.050;                             // in the course of a duel the hollows fill
 	mediump float edge = max(fwidth(level), 0.006);
 	mediump float film = smoothstep(0.565 - edge, 0.565 + edge, level) * step(0.01, wetness);
 	mediump float rim = smoothstep(0.42, 0.565, level);

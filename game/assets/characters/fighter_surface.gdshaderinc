@@ -38,6 +38,7 @@ uniform float far_lift = 0.0;
 uniform float sweat = 0.1;
 uniform float wet_all = 0.0;               // rain or a water hit
 uniform float water_y = -100.0;            // WATERLINE: height of the pool he stands in (FxDirector), in the world
+uniform float pour = 0.0;                  // RAIN ON PEOPLE: water that runs off in sheets, from the shoulders down (just out of the pool)
 uniform float wet_line = 0.0;              // m, how high the pool has reached: below it cloth is soaked through
 uniform float dust = 0.0;                  // on the side that lay on the floor
 uniform float dust_side = -1.0;            // -1 the back .. 1 the front
@@ -165,7 +166,7 @@ void fragment() {
 #ifdef NAP
 	// every hair is a spot of the detail map; the higher the copy, the fewer reach it, and the thinner they are
 	float hairs = 0.5 + 0.9 * det.z + 0.5 * det.w;
-	if (v_strip.w < 0.5 && hairs < 0.28 + 0.62 * v_reach) discard;
+	if (v_strip.w < 0.5 && hairs < 0.28 + 0.62 * v_reach + 0.55 * wet_all * v_reach) discard;       // (wet_all: RAIN ON PEOPLE, wet hair lies closer)
 	ao = max(mix(ao, 1.0, v_reach * 0.7), 0.6);         // the turned-in rim of the cap is baked black
 #endif
 	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.55);
@@ -248,6 +249,37 @@ void fragment() {
 	gloss *= mix(1.0, UV.x > 0.5 ? 0.12 : 0.60, v_strip.w);        // curls do not shine
 #endif
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
+	// ---- RAIN ON PEOPLE (stream water): drops that run down in their own time, each with its trail, and sheets of water on whoever comes up out of the pool
+	if (wet_all + pour > 0.05 && eye < 0.5) {
+		float near_by = smoothstep(8.5, 4.0, -VERTEX.z) * smoothstep(0.15, 0.55, wet_all);
+		if (near_by > 0.0) {
+			float lane = round_about * 34.0;
+			float cell = floor(lane);
+			vec2 r = fract(sin(vec2(cell, cell + 17.0)) * vec2(437.58, 917.31));
+			float at = fract(lane) - 0.5 + 0.24 * sin(high * 37.0 + r.x * 6.3);
+			float f = fract(high * 1.7 + TIME * (0.16 + 0.30 * r.y) + 0.05 * sin(TIME * 2.3 + r.x * 9.0) + r.x);
+			float trail = smoothstep(0.0, 0.012, f) * smoothstep(0.30, 0.03, f) * smoothstep(0.20, 0.05, abs(at)) * step(0.42, r.x);
+			float bead = smoothstep(0.034, 0.012, length(vec2(at * 0.10, f - 0.020)));
+			bead *= step(0.42, r.x);
+			trail *= near_by;
+			bead *= near_by;
+			base *= 1.0 - 0.18 * trail * cloth;
+			base += sheen_color * (0.16 * bead + 0.05 * trail);
+			bump.x += at * 3.0 * max(trail, bead);
+			rough = mix(rough, 0.16, max(0.8 * trail, bead));
+			gloss = mix(gloss, 1.8, max(0.6 * trail, bead));
+		}
+		if (pour > 0.01) {
+			float w1 = sin(round_about * 41.0 + 1.7 * sin(high * 9.0 + TIME * 8.0)) + 0.7 * sin(round_about * 87.0 - 1.1 * sin(high * 15.0 + TIME * 11.0));
+			float w2 = sin(high * 21.0 + TIME * 17.0 + w1 * 1.4);
+			float flow = smoothstep(1.55 - 2.6 * pour, 2.1 - 2.2 * pour, w1 + 0.55 * w2 + 0.9 * smoothstep(0.7, 1.45, high));
+			base = mix(base, base * 0.75 + sheen_color * (0.10 + 0.14 * smoothstep(0.4, 1.0, w2)), flow * 0.8);
+			bump += vec2(w1, w2) * 0.16 * flow;
+			rough = mix(rough, 0.10, flow);
+			gloss = mix(gloss, 2.2, flow);
+		}
+	}
+	// ---- end of RAIN ON PEOPLE
 	// ---- WATERLINE (stream water): the pool takes the red out of what is under it, and where they meet the surface climbs up the leg in a thin light line
 	if (water_y > -50.0) {
 		float below = smoothstep(-0.003, 0.012, v_under);
