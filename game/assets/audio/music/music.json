@@ -55,7 +55,7 @@
    ],
    "full_lufs": -16.01,
    "full_true_peak_db": -1.6,
-   "full_mix_loudness_db": -12.87,
+   "full_mix_loudness_db": -12.83,
    "cell_count": 4
   },
   "theme": {
@@ -256,10 +256,10 @@
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -14.31,
+   "peak_db": -14.12,
    "lufs": -26.67,
-   "loudness_db": -24.46,
-   "kib": 589
+   "loudness_db": -24.29,
+   "kib": 584
   },
   "kiln_drums": {
    "kind": "stem",
@@ -276,10 +276,10 @@
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -10.86,
+   "peak_db": -10.84,
    "lufs": -21.47,
-   "loudness_db": -18.49,
-   "kib": 711
+   "loudness_db": -18.43,
+   "kib": 710
   },
   "kiln_pulse": {
    "kind": "stem",

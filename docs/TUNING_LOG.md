@@ -495,3 +495,16 @@ Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk
 | EK14 | A raised wall in the shade was one even mauve grey | sky only on faces that look up, the warm light of the floor strong at the foot and gone at 1.5 m, more from the side | foot of a wall 7 L* above its upper front in the Quarter Court, 6 in the Cistern, 4 at night (before 0, -1, 1); mean 22 to 25. Stones in flight as before (within 1) |
 | EK15 | Thrown by Vane's loaded wind the player lay out of the picture for 6.3 % of the time, the test had been loosened to 7.5 % and 0.45 s | nothing new: with the walls giving way the boom keeps its length behind a thrown player | 192 rounds: 0.34 %, longest 0.17 s; test back at 3 % and 0.3 s, 96 rounds |
 | EK16 | Nobody had looked whether a sent wall or a ridden slab holds the lens | they do not, and never come between lens and player | `camera_lab.gd -- --walls`, last table; a rider who brushes past a high corner ledge still has the boom at 0.85 to 1.4 m for up to 0.5 s: that is the ledge |
+
+## A score for the Kiln Yard
+
+Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.gd -- --warnings --court=kiln`; nobody has listened yet (`docs/research/elements/listen_kiln.m4a`).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| KS1 | The yard borrowed the Quarter Court's score: 90 BPM, four in a bar, in D | its own: 112.5 BPM in a limping ten (2+3+2+3), E phrygian, reed and lute over jars, anvil and bellows; 5 x 8 bars, 106.7 s | strokes read back out of the drums stand on eighths 1, 3, 6 and 8; 138 of 138 notes of the tune found |
+| KS2 | First render: jars at arbitrary pitches (122 to 154 Hz, starting at 65) put -13 dB at 50 Hz, where the others have -20, and beat against the floor drum | clay tuned to the mode: strokes climb to B2 and E3, floor drum on A2, the palm lifts after 35 ms instead of 60 | -18.6 dB at 50 Hz; roughness with everything up 0.261 to 0.223 (court 0.215, cistern 0.206) |
+| KS3 | Tune 10 dB over the rest in its best band, the other two sets 12 and 17 | reed 1.2 dB and lute 0.7 dB louder; tongued notes bite with the reed's colour more than with force | 11 dB in a fight, 9 with the tension layer up (court 12 and 10) |
+| KS4 | The furnace drone stood still at 82 Hz under everything | it breathes once a bar, and draws back under the chord on F | bed 3.6 dB lower at 80 Hz |
+| KS5 | Layer times | unchanged by the new metre: pulse 88 to 92 %, drums 63 to 66 %, tension 16 to 19 % of a fight | `measure_layers.gd -- --set=kiln`, 24 min of AI duels, beside `--set=court` |
+| KS6 | Warnings over the score | loudest 100 ms of the score with everything up -21.7 dBFS (court -20.8, cistern -21.4), warnings at 12 m -15 to -20 | every warning clear in `check_masking.py` |

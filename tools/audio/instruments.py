@@ -515,7 +515,14 @@ def reed_line(r, notes, bright=1.0, growl=0.25, vib=24.0, trills=0.5):
     ph = TWO_PI * np.cumsum(f) / SR
     press = np.clip(amp * (1 + 0.13 * vam + 0.05 * smooth_noise(r, n, 6)), 0, 1.3)
     y = np.zeros(n)
-    open_ = 0.62 + 0.62 * bright * press                                  # how far the reed opens the spectrum
+    # every tongued note bites and then relaxes: most of an accent is colour, a little of it is force
+    bite = np.zeros(n)
+    for i, (a, d, _f, v, slur) in enumerate(notes):
+        if not slur or i == 0:
+            i0 = ns(a)
+            k = min(ns(d), n - i0)
+            bite[i0:i0 + k] = v * np.exp(-np.arange(k) / SR / 0.14) * np.clip(np.arange(k) / SR / 0.02, 0, 1)
+    open_ = (0.60 + 0.58 * bright * press) * (1 + 0.42 * bite)             # how far the reed opens the spectrum
     for k in range(1, 26):
         fk = k * f
         if fk.min() > 9000:
@@ -523,7 +530,7 @@ def reed_line(r, notes, bright=1.0, growl=0.25, vib=24.0, trills=0.5):
         even = 1.0 if k % 2 else 0.16 + 0.62 / (1 + (1400.0 / fk) ** 4)
         a = even * np.exp(-0.46 * (k - 1) ** 0.86 / open_) / (1 + (fk / 3600.0) ** 4)
         y += a * np.sin(k * ph + 0.5 * k * k % 6.28 + 0.10 * vam * k ** 0.5)
-    y *= press ** 1.15
+    y *= press ** 1.15 * (1 + 0.45 * bite)
     # the throat: a slow roughness that comes with force
     rough = np.sin(TWO_PI * np.cumsum(33 * (1 + 0.06 * smooth_noise(r, n, 3))) / SR)
     y *= 1 + growl * np.clip(press - 0.72, 0, 1) * 1.6 * rough
@@ -751,7 +758,7 @@ def furnace(r, f, dur, breath, vel=1.0):
     w = r.standard_normal(n)
     y = y / 2.2 + 0.30 * (bp(w, f * 1.6, f * 2.6, 1) + 0.6 * bp(w, f * 4, f * 7, 1) * open_) * (1 + 0.4 * smooth_noise(r, n, 11))
     env = np.clip(t / 0.5, 0, 1) * np.clip((dur - t) / 0.5, 0, 1)
-    return y * np.sin(0.5 * np.pi * env) * vel
+    return y * (0.48 + 0.52 * np.clip(open_, 0, 1)) * np.sin(0.5 * np.pi * env) * vel
 
 
 # ---------------------------------------------------------------------------

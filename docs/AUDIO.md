@@ -6,8 +6,9 @@ library, the adaptive score, the stingers and the ambience. Runtime code is in `
 | Item | Location |
 |---|---|
 | Effects generator | `tools/audio/synth_sfx.py` -> `game/assets/audio/*.wav` + `manifest.json` (212 mono WAV, 13.3 MiB) |
-| Music and ambience generator | `tools/audio/synth_music.py` -> `game/assets/audio/music/*.ogg` + `music.json` (9 files, 2.6 MiB) |
-| Checks | `tools/audio/validate_sfx.py` (files), `tools/audio/analyze_sfx.py` (loudness, spectra, PNG sheets), `tools/audio/compare_sfx.py` (two states of the library: numbers, sheets, a file to listen to), `game/tests/audio/run_audio_tests.gd` (in game) |
+| Score generator | `tools/audio/synth_music.py` (written music: `score.py`, instruments and rooms: `instruments.py`) -> `game/assets/audio/music/*.ogg` + `music.json` (32 files, 14.3 MiB) |
+| Ambience generator | `tools/audio/synth_ambience.py` -> `game/assets/audio/ambience/*.ogg` + `ambience.json` |
+| Checks | `tools/audio/validate_sfx.py` (files), `tools/audio/analyze_sfx.py` (loudness, spectra, PNG sheets), `tools/audio/analyze_music.py` (the score: limits, pictures, and `--read`, which reads notes, harmony and metre back out of the sound), `tools/audio/check_masking.py` (every warning over air and score), `tools/audio/compare_sfx.py` (two states of the library: numbers, sheets, a file to listen to), `game/tests/audio/run_audio_tests.gd` (in game) |
 | Python dependencies | `tools/audio/requirements.txt`; `ffmpeg` with libvorbis for the OGG files |
 
 ## Regenerating
@@ -15,7 +16,11 @@ library, the adaptive score, the stingers and the ambience. Runtime code is in `
 ```sh
 pip install numpy scipy matplotlib pillow             # once
 python3 tools/audio/synth_sfx.py                      # effects + manifest (under a minute)
-python3 tools/audio/synth_music.py                    # score + ambience (about 30 s)
+python3 tools/audio/synth_music.py                    # the score (about four minutes on four cores)
+python3 tools/audio/synth_music.py --only kiln        # one set of it (under a minute)
+python3 tools/audio/analyze_music.py --sheet DIR      # limits and pictures; --read reads the music back
+python3 tools/audio/check_masking.py                  # every warning over the air and the score of its court
+python3 tools/audio/preview.py --kiln                 # docs/research/elements/listen_kiln.m4a, to listen to
 python3 tools/audio/validate_sfx.py                   # pass/fail per WAV
 python3 tools/audio/validate_sfx.py --determinism     # two renders, same SHA-256
 python3 tools/audio/analyze_sfx.py --sheet /tmp/s.png hit_light block deflect     # levels, bands, spectrograms
@@ -27,7 +32,7 @@ tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd           
 tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd -- --warnings --out=DIR
 tools/scripts/godot.sh --headless -s res://tests/audio/measure_mix.gd -- --fight=60 --autoplay=soak:90
 # how long each score layer is up, over AI duels run through the real sim and director (under a minute)
-tools/scripts/godot.sh --headless -s res://tests/audio/measure_layers.gd
+tools/scripts/godot.sh --headless -s res://tests/audio/measure_layers.gd [-- --set=kiln]
 ```
 
 `synth_sfx.py`: `--list`, `--only NAME...` (manifest is rewritten only on a full run), `--out DIR`, `--audit`.
@@ -115,8 +120,52 @@ dropped it.
 **The Kiln Yard's air** (`kiln` in `ambience_places.gd`, written by `synth_ambience.py`). Bed `kiln_night`: the kilns draw breath about every five
 seconds, embers tick, no wind (-31.5 LUFS, 93 % of its energy below 700 Hz). `crickets`: three, far away, one at a time (-45). `fire_mouth` loops at four
 fires, water laps in both troughs, now and then a kiln settles with a dull knock (`settle_1..3`). Measured, not heard: loop seams at most 0.2 of a
-normal step, and `check_masking.py` finds every warning clear of the bed and the score there. The score is the Quarter Court's set. In the morning the
+normal step, and `check_masking.py` finds every warning clear of the bed and the score there. The score is its own (see Score). In the morning the
 Quarter Court (`lab_morning`) has 2 dB more wind, louder cloth, more birds and no insects.
+
+## Score
+
+Three fight scores, one per court (`MusicSets.for_place`), each six stems of 4 704 000 samples (106.7 s) that loop sample-exactly: bed, pulse,
+drums, tension, lead, alt. `MusicDirector` decides what sounds. One cell of four notes, short-long-short-long, runs through all of them.
+
+| | Quarter Court | Cistern | Kiln Yard |
+|---|---|---|---|
+| Metre, tempo | 4/4, 90 | 12/8, 72 | 10/8 as 2+3+2+3 (the middle section 3+3+2+2), 112.5 quarters |
+| Mode | D, no settled third | A phrygian | E phrygian; the stingers' D E G A C are all in it |
+| Form | 5 x 8 bars | 4 x 8 | 5 x 8: tune, answer in the other direction, long notes, cells and hammers, tune again over F |
+| lead / alt | flute / zither | dulcimer / viol | reed pipe / skin-bellied lute with metal tongues |
+| pulse, drums | frame drums, clappers | barrel drums, bowls | clay jars, a smith's blow and tap, bellows, floor drum |
+
+**The Kiln Yard.** The bar has the rhythm of the cell itself, so it limps the way Ember steps; all stems share one table of small delays (`LILT`).
+The tune: two blows on B, a step up and back, a walk down to G; the cell (B E F D); at the end F D E. Lead and alt are 138 and 266 notes. The lute
+answers in the two bars where the reed holds its breath, and so do the hammers. `KILN` in `score.py` holds the notes, `KILN_GROOVES` in `synth_music.py` the strokes.
+
+Models in `instruments.py`, and where their numbers come from:
+
+* `anvil()`: 15 modes of a solid of steel, computed here by finite elements (`python3 tools/audio/instruments.py` prints the table). No measured spectrum of
+  an anvil was found. Tuned so that its loudest partial is E6. A blow falls on hot iron (long contact, choked), the hammer bounces once on the bare face 0.12 s later.
+* `jar()`: air modes 73, 113 and 137 Hz and wall modes from 556 Hz up as measured by laser on a clay pot drum (Anderson and others, JASA 133, 1718, 2013), scaled to the pitch wanted.
+* `tongue()`: overtones at 5 and 14 times the note, as measured on thumb pianos (McNeil and Mitran, JASA 123, 2008).
+* `reed_line()`: cylindrical bore, weak even partials below 1.4 kHz; `bellows()`, `furnace()`; room `kiln`: clay walls and open sky, 1 s.
+
+Measured from the shipped files (`analyze_music.py`, `--read`, `check_masking.py`), not heard:
+
+| | Quarter Court | Cistern | Kiln Yard |
+|---|---|---|---|
+| All layers: loudness, true peak (decoded) | -16.1 LUFS, -1.3 dB | -16.1, -1.0 | -16.0, -1.7 |
+| Off the target balance (rms of third octaves) | 3.6 dB | 3.6 | 3.3 |
+| 160 to 315 Hz against 250 Hz to 2 kHz; 2.5 to 5 kHz (mean) | +0.2; -13.7 dB | +1.4; -15.1 | +1.4; -15.1 |
+| Written notes found as the strongest pitch, lead / alt (right name, any octave) | 130 of 130 / 229 of 229 | 132 of 132 / 77 of 77 | 138 of 138 / 259 of 266 |
+| Power of bed and pulse on the written chord | 93 % | 90 % | 97 % |
+| Roughness under the lead / everything | 0.100 / 0.215 | 0.105 / 0.206 | 0.121 / 0.223 |
+| Attacks in pulse / drums, a second | 3.0 / 3.9 | 5.0 / 3.0 | 3.7 / 5.2 |
+| Likeness of the sections' drums (r) | 0.64 | 0.93 | 0.66 |
+| Tune over the rest in a fight, median best band | +12 dB | +17 | +11 |
+| Six stems | 3.95 MiB | 3.87 | 3.96 (4.6 allowed) |
+
+Every stinger adds as little roughness over the Kiln Yard's score as over the other two (at most +0.03 on average, `round_start`), so none was changed.
+Every warning at 12 m stands clear of its air and score. `docs/research/elements/listen_kiln.m4a` (75 s) lets the layers in one by one; the text file beside it says
+what comes when.
 
 ## Mix
 

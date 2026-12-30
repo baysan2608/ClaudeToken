@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- --fight=60 --autoplay=soak:90  a real fight
 ##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- --warnings --out=DIR  warnings at 12 m, then the score
 ##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- --sounds=hit_water,stone_clash   these, 2.3 m and 11 m away
+##   ... --warnings --court=kiln     with the score of that court
 ## Writes DIR/<name>_{pre,post}.f32 (interleaved stereo floats at the mix rate) when --out is given.
 ## Runs in real time.
 
@@ -14,6 +15,7 @@ var _a := PackedVector2Array()
 var _b := PackedVector2Array()
 var _out := ""
 var _sounds := PackedStringArray()
+var _court := "lab"
 
 
 func _initialize() -> void:
@@ -30,6 +32,8 @@ func _run() -> void:
 			warnings = true
 		elif a.begins_with("--out="):
 			_out = a.substr(6)
+		elif a.begins_with("--court="):
+			_court = a.substr(8)
 		elif a.begins_with("--sounds="):
 			_sounds = a.substr(9).split(",")
 	await process_frame
@@ -110,6 +114,7 @@ func _warnings(d: AudioDirector) -> void:
 		for v in d.pool.voices:
 			v.player.stop()
 		await _record(0.6)
+	d.music.set_place(_court, "")
 	d.ambience(true)
 	d.ambient.set_on(false)
 	d.music.intensity.value = 1.0
