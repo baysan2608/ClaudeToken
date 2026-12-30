@@ -158,11 +158,11 @@ def glyph_lines(kind):
 
 def cloth():
     """Cloth atlas, 1024: four 256 x 768 banners (earth, water, fire, air) over plain and striped awning canvas. Each banner has hung for another
-    number of years: bleached from the top, creased where it was folded in the chest, thin and stained at the hem. env_cloth adds a little more age by place."""
+    number of years (together they keep 0.60 to 0.70 of the colour of new cloth, with what env_cloth adds): bleached from the top, creased where it was folded in the chest, thin and stained at the hem. env_cloth adds a little more age by place."""
     k = 2
     W, H = 1024 * k, 1024 * k
     r = rng(1700)
-    ground = {"earth": "8C3B2A", "water": "34436A", "fire": "8C3B2A", "air": "34436A"}
+    ground = {"earth": "7E3324", "water": "273562", "fire": "7E3324", "air": "273562"}
     canvas, ochre = srgb("D8CDB4"), srgb("B88A4C")
     im = Image.new("RGB", (W, H), tuple(int(c * 255) for c in canvas))
     dr = ImageDraw.Draw(im)
@@ -200,18 +200,18 @@ def cloth():
     weave = 0.5 * (warp_ + weft); fade = spectral(n, 1716, 2.0, 1, 40); fold = spectral(n, 1714, 2.2, 1, 20, aniso=(1.0, 3.0))
     yy, xx = (np.arange(H)[:, None] + 0.5) / k, (np.arange(W)[None] + 0.5) / k; hung = yy < 768; u = (xx / 256) % 1; v = np.minimum(yy / 768, 1)
     lum = lambda q: (q * [0.30, 0.59, 0.11]).sum(-1, keepdims=True)
-    a = np.where(hung[..., None], lerp(lum(a), a, 0.70), lerp(lum(a), a, 0.66))      # dyes from plants, never quite even
+    a = np.where(hung[..., None], lerp(lum(a), a, np.where((xx // 256) % 2 < 1, 0.88, 0.80)[..., None]), lerp(lum(a), a, 0.66))      # dyes from plants, never quite even
     age, folds, crease = np.zeros((1, W)), np.zeros((H, W)), np.zeros((H, W))
-    for i, (years, seed) in enumerate(((0.62, 1), (0.95, 2), (0.40, 3), (0.72, 4))):
+    for i, (years, seed) in enumerate(((0.72, 1), (0.92, 2), (0.50, 3), (0.70, 4))):
         q = rng(1730 + seed); at = (xx >= i * 256) & (xx < (i + 1) * 256); age = np.where(at, years, age); m = u - 0.5
         for c in range(5):      # folds run down from the rod, spread and lose themselves; the light side of each beside its dark side
             x0, d, w = q.uniform(-0.42, 0.42), q.uniform(-0.10, 0.10), q.uniform(0.035, 0.075); e = (m - x0 - d * v - 0.02 * np.sin(v * q.uniform(4, 9) + c)) / (w * (0.7 + 0.8 * v)); folds += at * q.uniform(0.5, 1.0) * (-e * np.exp(-e * e)) * (0.35 + 0.65 * np.sin(np.pi * np.clip(v * q.uniform(0.7, 1.1) + 0.12, 0, 1)))
         for y in (0.27, 0.51, 0.76):      # laid in thirds in the chest for years
             e = (v - y - 0.004 * np.sin(u * 9 + i)) / 0.0035; crease += at * (0.6 * np.exp(-e * e) - 0.5 * np.exp(-((e - 1.6) / 1.2) ** 2)) * q.uniform(0.5, 1.0)
     folds, crease = folds * hung, crease * hung
-    sun = np.where(hung, age * (0.62 * smooth(0.55, 0.0, v) + 0.18 + 0.30 * smooth(0.45, 0.8, fade)), 0.10 + 0.22 * smooth(0.5, 0.8, fade))
-    a = lerp(a, lum(a) * np.array([1.06, 1.02, 0.90]) * 0.75 + 0.10 * np.array([1.0, 0.94, 0.80]), np.clip(sun, 0, 0.75)[..., None])      # bleached
-    worn = hung * age * smooth(0.52, 0.80, spectral(n, 1718, 0.9, 30, 400) * 0.6 + 0.55 * weave); a = lerp(a, a * 0.55 + 0.45 * to_lin(srgb("8A7C68")), (0.55 * worn)[..., None])      # paint rubbed off the threads
+    sun = np.where(hung, age * (0.52 * smooth(0.42, 0.0, v) + 0.06 + 0.18 * smooth(0.45, 0.8, fade)), 0.10 + 0.22 * smooth(0.5, 0.8, fade))
+    pale = np.where((hung & (a[..., 2] > a[..., 0]))[..., None], np.array([0.90, 1.0, 1.22]), np.array([1.10, 1.0, 0.88])); a = lerp(a, (lum(a) * 0.75 + 0.05) * pale, np.clip(sun, 0, 0.75)[..., None])      # bleached: indigo goes to a cold grey-blue, madder to a warm one
+    worn = hung * age * smooth(0.52, 0.80, spectral(n, 1718, 0.9, 30, 400) * 0.6 + 0.55 * weave); a = lerp(a, a * 0.55 + 0.45 * to_lin(srgb("8A7C68")), (0.40 * worn)[..., None])      # paint rubbed off the threads
     ragged = 0.985 - 0.035 * age * spectral(n, 1720, 1.2, 8, 200, aniso=(0.05, 1.0))      # the hem has come undone: warp threads over the dark behind them
     loose = hung * smooth(-0.004, 0.004, v - ragged); a = lerp(a, a * 0.32, (loose * (0.35 + 0.65 * (warp_ < 0.55)))[..., None])
     hem = hung * smooth(0.80, 1.0, v); a *= (1 - (0.22 + 0.22 * age) * hem * (0.4 + fade))[..., None]      # splashed and dusty below

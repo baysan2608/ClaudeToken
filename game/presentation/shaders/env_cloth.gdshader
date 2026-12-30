@@ -1,5 +1,5 @@
 // Banners, pennants and awnings: canvas that sways from its fixed edge (UV2.x = freedom), is thrown about by a gust, a blast or a wall coming
-// down (env_push), and glows a little when back-lit.
+// down (env_push), and glows a little when back-lit. Beyond the walls UV2.y is how much ochre is in the dye, COLOR.a how far a fold turns to the light.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, fog_disabled, specular_disabled;
 
@@ -20,6 +20,7 @@ varying mediump vec4 v_fog;
 varying mediump vec3 v_gi;
 varying mediump float v_key;
 varying mediump float v_age;
+varying mediump vec3 v_dye;
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -45,13 +46,14 @@ void vertex() {
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_gi = shade * (env_ambient(n) * COLOR.r + (bounce_color * COLOR.g + lamp_color * COLOR.b * COLOR.b * env_flicker(TIME)) * (1.0 - far) + shadow_fill * far);
 	v_key = mix(1.0, mix(COLOR.g, COLOR.b, key_b), far);
-	v_age = COLOR.a * 0.32 * (1.0 - far);      // no two have hung there equally long
+	v_age = COLOR.a * 0.12 * (1.0 - far);      // no two have hung there equally long
+	v_dye = mix(vec3(1.0), mix(vec3(1.0), vec3(1.0, 0.82, 0.56), UV2.y) * (0.40 + COLOR.a), far);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
 }
 
 void fragment() {
 	mediump vec3 a = texture(albedo_tex, UV).rgb;
-	a = mix(a, vec3(dot(a, vec3(0.33, 0.56, 0.11))) * vec3(1.02, 0.98, 0.88) + 0.012, v_age);
+	a = mix(a, vec3(dot(a, vec3(0.33, 0.56, 0.11))) * vec3(1.02, 0.98, 0.88) + 0.012, v_age) * v_dye;
 	ALBEDO = a * v_fog.a;
 	ROUGHNESS = 1.0;
 	EMISSION = a * v_gi * v_fog.a + v_fog.rgb;
