@@ -3,7 +3,8 @@ extends Node3D
 ## The rain of a court, made by ArenaView where the light is a storm: one wind for the streaks (shaders/env_rain), the sheets far away (env_sheets),
 ## the leaves and, through WorldForce, the cloth; gusts that come when they are heard (AmbienceBed) or by themselves; hollows of the paving that
 ## fill; small crowns on whatever moves (heads, shoulders, loose stones, cover); drops that fall off people. Presentation only.
-## The shaders hear of it through the global `weather`: how far the sheets have drifted, how thick they are, the gust, how full the hollows are.
+## Lightning far away lights the clouds from inside and, through the court's own sun, everything else from one side; thunder follows (AmbienceBed).
+## The shaders hear of it through the globals `weather` and `flash` (shaders/env_weather).
 
 const CALM := Vector3(1.1, -8.0, -0.5)       # m/s
 const BLOWN := Vector3(4.4, -7.7, -1.9)      # ... at the height of a gust
@@ -13,6 +14,11 @@ const FILL_S := 80.0                         # until the hollows are full
 const SPOTS := 44                            # drops on people, stones and cover at once
 const SPOT_S := 0.13                         # as env_splash
 const COVER_NEAR := 9.0                      # m
+const FLASH_EVERY := Vector2(9.0, 25.0)      # s
+const FLASH_QUIET_S := 0.8                   # ... and as long after a warning of a rival
+const FLASH_SUN := 1.15                      # what the brightest adds to the energy of the sun
+const FLASH_COLOR := Color(0.78, 0.86, 1.0)
+const HEARD := 0.65                          # of its reach: thunder from further away does not arrive
 const STEAMS_C := 160.0                      # a stone this hot steams in the rain
 
 static var _here: Weather
@@ -36,12 +42,24 @@ var _at := 0                                 # the next spot
 var _tops: Array[int] = []                   # solids that are cover
 var _was := {}                               # actor id -> [stunned, on the ground, fall]
 var _steam := 0.0
+var sun: DirectionalLight3D
+var _sun := [0.0, Color.WHITE]
+var _strike := 7.0                           # s until the clouds light up again
+var _beats: Array[Vector2] = []              # of the lightning there is: begins at x s, as bright as y
+var _since := 9.0                            # s since it began
+var _towards := Vector3.FORWARD
+var _roll := INF                             # s until its thunder is here
+var _roll_db := 0.0
+var _calm := 0.0                             # s without a warning
+var _dark := true
 
 
 func setup(a: ArenaMap, rain: ShaderMaterial, on: ShaderMaterial) -> void:
 	_arena = a
 	_rain = rain
 	_on = on
+	if sun != null:
+		_sun = [sun.light_energy, sun.light_color]
 	for i in a.solids.size():
 		if CameraRig.is_low_cover(a.solids[i]):
 			_tops.append(i)
@@ -74,6 +92,7 @@ func _exit_tree() -> void:
 	if _here == self:
 		_here = null
 		RenderingServer.global_shader_parameter_set(&"weather", Vector4.ZERO)
+		RenderingServer.global_shader_parameter_set(&"flash", Vector4.ZERO)
 
 
 ## A gust goes over the court.
@@ -103,10 +122,84 @@ func _process(dt: float) -> void:
 	_rain.set_shader_parameter("run", _run)
 	_rain.set_shader_parameter("velocity", wind)
 	RenderingServer.global_shader_parameter_set(&"weather", Vector4(_drift, 0.42 + 0.30 * g, g, _fill))
+	_lightning(dt)
+
+
+## Light inside the clouds, far away: two or three soft beats in half a second. Not while a rival gives warning, and less or nothing as the player set it.
+func _lightning(dt: float) -> void:
+	_calm += dt
+	_since += dt
+	_roll -= dt
+	_strike -= dt
+	if _strike <= 0.0:
+		if _calm > FLASH_QUIET_S and not (is_inside_tree() and get_tree().paused):
+			strike()
+		else:
+			_strike = 0.5
+	var w := brightness(_beats, _since)
+	if w < 0.004 and _dark:
+		return
+	_dark = w < 0.004
+	w = 0.0 if _dark else w * _allowed()
+	RenderingServer.global_shader_parameter_set(&"flash", Vector4(_towards.x, _towards.y, _towards.z, w))
+	if sun != null:
+		sun.light_energy = float(_sun[0]) + FLASH_SUN * w
+		sun.light_color = (_sun[1] as Color).lerp(FLASH_COLOR, w * 0.7)
+
+
+func strike() -> void:
+	var far := _rng.randf()
+	_strike = _rng.randf_range(FLASH_EVERY.x, FLASH_EVERY.y)
+	_since = 0.0
+	_beats.clear()
+	var at := 0.0
+	for i in _rng.randi_range(2, 3):
+		_beats.append(Vector2(at, (1.0 - 0.30 * far) * [0.55, 1.0, 0.6][i]))
+		at += _rng.randf_range(0.10, 0.17)
+	var from := sun.basis.z if sun != null else Vector3(-0.8, 0.5, 0.3)      # the side the court is lit from
+	_towards = Vector3(from.x, 0.0, from.z).normalized().rotated(Vector3.UP, _rng.randf_range(-0.7, 0.7))
+	_towards = (_towards + Vector3(0, 0.17, 0)).normalized()
+	_roll = 1.4 + 5.0 * far if far < HEARD else INF
+	_roll_db = -9.0 * far
+
+
+static func brightness(beats: Array[Vector2], t: float) -> float:
+	var w := 0.0
+	for b in beats:
+		if t > b.x:
+			w = maxf(w, b.y * minf((t - b.x) / 0.03, 1.0) * exp(-maxf(t - b.x - 0.03, 0.0) * 8.0))
+	return w
+
+
+static func _allowed() -> float:
+	var s := GameSettings.current()
+	return (s.flashes if s != null else 1.0) * VfxMaterials.flash_scale()
+
+
+## A rival gives warning: what light there is goes out, and none comes for a while.
+func warned() -> void:
+	_calm = 0.0
+	if _since < 1.0:
+		_since = 1.0
+
+
+static func is_here() -> bool:
+	return _here != null
+
+
+## Thunder that arrives now: how loud (dB), or NAN. Asked for once a frame by AmbienceBed; what nobody hears in time has rolled by.
+static func thunder() -> float:
+	if _here == null or _here._roll > 0.0:
+		return NAN
+	var late := _here._roll < -0.5
+	_here._roll = INF
+	return NAN if late else _here._roll_db
 
 
 ## Once per drawn frame of a fight, from FxDirector, which knows the people (dt 0 while a contact is held).
 static func serve(fx: FxDirector, dt: float) -> void:
+	if _here != null and fx.audio != null and fx.audio.ambient != null and fx.audio.ambient.warned:
+		_here.warned()
 	if _here != null and dt > 0.0:
 		_here._serve(fx, dt)
 

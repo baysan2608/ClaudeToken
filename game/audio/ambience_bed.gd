@@ -241,6 +241,11 @@ func update(dt: float) -> void:
 		return
 	var c: Dictionary = AmbiencePlaces.COURTS[court]
 	for nm: String in _next:
+		if c.events[nm].get("flash", false) and Weather.is_here():      # thunder follows the light in the clouds, or it stays unheard
+			var db := Weather.thunder()
+			if not is_nan(db) and _since_warning >= QUIET_S and not event_wide.playing:
+				_sound(nm, c.events[nm], db)
+			continue
 		_next[nm] -= dt
 		if _next[nm] > 0.0:
 			continue
@@ -258,12 +263,12 @@ func update(dt: float) -> void:
 			Weather.gust()                      # what is heard is seen
 
 
-func _sound(nm: String, ev: Dictionary) -> void:
+func _sound(nm: String, ev: Dictionary, more_db: float = 0.0) -> void:
 	if not is_inside_tree():
 		return
 	var f: String = ev.files[_rng.randi_range(0, (ev.files as Array).size() - 1)]
 	var s: AudioStream = _streams.get(f)
-	var db := float(ev.db)
+	var db := float(ev.db) + more_db
 	if s == null and bank.groups.has(f):
 		f = bank.pick(f)
 		s = bank.stream(f)
