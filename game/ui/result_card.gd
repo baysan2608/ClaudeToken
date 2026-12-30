@@ -8,7 +8,6 @@ signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed" | "pra
 
 const MEDAL_AT := 0.75             # the medal lands; the numbers before it come in one by one
 const BRIEF := {"Time": "%s", "Damage taken": "%s damage", "Perfect guards": "%s perfect"}      # rows that can stand in one, and how they say it there
-const NARROW_MM := 54.0            # a card narrower than this has no room for a long word on the primary button
 const BUTTONS_AT := 1.1            # buttons live: later than any blow still being mashed
 
 var t := 0.0
@@ -19,6 +18,9 @@ var wear: Button = null            # beside a set of clothes that was opened
 var try_it: Button = null          # beside a technique that was won
 
 var _u := 8.0
+var _w := 0.0
+var _again_short := ""
+var _titles: Array[Label] = []     # of the offers
 var _rows: Array[Row] = []
 var _medal: MatchArt.Medal = null
 var _marks: MarkStamps.Row = null  # the three of the rival, when there is a new one
@@ -90,15 +92,15 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		rows.add_child(_brief)
 
 	if not (d.scale as Dictionary).is_empty():
-		var s := Scale.new(d.scale, d.medal, u)
+		var s := Scale.new(d.scale, d.medal, u, w - 6.0 * u)
 		col.add_child(s)
 		_late.append(s)
+		if d.medal == "gold" and s.line != null and d.next != "":
+			_spare.append(s.line)        # the medal says it too: where to go next is worth more
 	if d.next != "":
 		var h := MenuWidgets.hbox(1.2 * u)
 		h.add_child(MenuWidgets.heading("Up next", UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
 		var l := MenuWidgets.body(d.next, u, UiStyle.INK, true)
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		h.add_child(l)
 		col.add_child(h)
 		_late.append(h)
@@ -120,10 +122,21 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 	if d.get("own", "") != "":
 		_button(String(d.own).replace(" ", "\n"), "own", false)      # in two lines, like the one above
 		buttons[-1].add_theme_font_size_override("font_size", UiStyle.name_px(UiStyle.T_CAPTION, u))
-	_button(d.get("again_short", d.again) if w < NARROW_MM * u else d.again, "again", d.next == "")
+	_button(d.again, "again", d.next == "")
 	if d.next != "":
 		_button("Next", "next", true)
+	_w = w
+	_again_short = String(d.get("again_short", "")).to_upper()
 	advance(d, false)
+
+
+## In the tree the type sizes are known: what is too wide for the card (a small phone, large text) says it shorter or in two lines.
+func _ready() -> void:
+	if _again_short != "" and _row.get_combined_minimum_size().x > _w - 6.0 * _u:
+		_row.get_node("Again").text = _again_short
+	for l in _titles:
+		if get_combined_minimum_size().x > _w + 0.5:
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 ## A sign, a small title over a line, and what can be done about it at once.
@@ -131,7 +144,8 @@ func _offer(col: Control, sign: Control, title: String, text: String, tint: Colo
 	var n := MenuWidgets.hbox(1.4 * _u)
 	n.add_child(sign)
 	var v := MenuWidgets.vbox(0.2 * _u)
-	v.add_child(MenuWidgets.heading(title, UiStyle.T_CAPTION, _u, tint, 1))
+	_titles.append(MenuWidgets.heading(title, UiStyle.T_CAPTION, _u, tint, 1))
+	v.add_child(_titles[-1])
 	v.add_child(MenuWidgets.body(text, _u))
 	n.add_child(v)
 	col.add_child(n)
@@ -324,7 +338,9 @@ class Row extends HBoxContainer:
 ## Bronze, silver, gold from left to right, the medals over the place where they begin, a marker where this result landed,
 ## and one line about the next step up.
 class Scale extends VBoxContainer:
-	func _init(d: Dictionary, rank: String, u: float) -> void:
+	var line: Label = null
+
+	func _init(d: Dictionary, rank: String, u: float, w: float) -> void:
 		add_theme_constant_override("separation", int(0.6 * u))
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -336,8 +352,13 @@ class Scale extends VBoxContainer:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(tr)
 		if String(d.line) != "":
-			var line := MenuWidgets.label(d.line, UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK)
-			line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS      # never widens the card
+			# A narrow card with large text says it shorter, and what is still too long takes a second line: it never widens the card.
+			var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
+			var fits := func(text: String) -> bool: return UiStyle.body_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w
+			var says: String = d.line if fits.call(d.line) else d.get("short", d.line)
+			line = MenuWidgets.label(says, UiStyle.body_font(), fs, UiStyle.INK)
+			if not fits.call(says):
+				line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			add_child(line)
 
 

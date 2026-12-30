@@ -237,6 +237,63 @@ func test_no_line_is_longer_than_seventy_letters() -> void:
 				check(wide / per <= 76.0, "%s, %s: up to %.0f letters in '%s'" % [sc, SettingsPanel.PAGE_TITLES[page], wide / per, l.text.left(40)])
 
 
+## The card after a duel, a trial and a run at every text size, with a gift on it and what comes next: on the screen, every sentence whole, and the way on still
+## named where the medal has said the rest. What the two say after a duel has its place too.
+func test_results_say_it_whole() -> void:
+	SCREENS.merge(SHAPES)
+	FightSpeed.reset()
+	Looks.fresh_news = ""
+	var off := {"active": false}
+	for sc: String in SCREENS:
+		for k: float in GameSettings.TEXT_SIZES:
+			settings.reduced_motion = true
+			settings.text_size = k
+			var hud := make_hud(sc)
+			var safe := UiScale.safe_rect(hud.get_viewport())
+			for q: Array in [["gold", 108.0, true], ["gold", 91.0, false], ["silver", 81.0, true], ["silver", 81.0, false], ["bronze", 52.0, false], ["", 0.0, false], ["trial gold", 0.0, false], ["trial silver", 0.0, false]]:
+				var m: Dictionary = load("res://tests/ui/test_match_ui.gd").new()._match("result", q[0] != "", "mason")
+				var t := off
+				m.medal = q[0]
+				m.score = q[1]
+				m.next_id = "les_water" if q[0] != "" else m.item_id
+				m["say"] = [{"who": "Warden", "them": true, "text": "Hm. Good footing. Who taught you?"}, {"who": "You", "them": false, "text": "The floor did."}]
+				if q[0] == "":
+					m["defeat"] = {"line": "Most of it: ice lances (5 hits)"}
+				if q[2]:
+					m["wear"] = {"id": "mason", "title": "Gilded wraps", "name": "Plum", "colors": [Color.RED, Color.GOLD], "worn": false}
+				if String(q[0]).begins_with("trial"):
+					m = off
+					t = {"active": true, "done": true, "id": "cold_hands", "title": "Cold hands", "unlock": "heat_draw", "first": true, "time": 14.0, "result_time": 3.0, "wait": 0.0, "count": 3, "goal": 3, "text": "", "gold": 12.0, "silver": 22.0,
+						"medal": String(q[0]).get_slice(" ", 1), "best_time": 0.0, "new_best": false, "next_id": "les_melt"}
+				hud.show_activity(off, off, off, 0.0)
+				for i in 14:
+					hud.show_activity(m, t, off, 0.0)
+					await host.process_frame
+				var tag := "%s at %d %%, %s%s" % [sc, roundi(k * 100), q[0] if q[0] != "" else "lost", " with a gift" if q[2] else ""]
+				var card := hud.match_hud._card
+				if card == null:
+					check(false, "%s: a card" % tag)
+					continue
+				var r := card.get_global_rect()
+				check(safe.grow(0.5).encloses(r), "%s: the card on the screen (%s)" % [tag, r])
+				check(_cut(card, r).is_empty(), "%s: %s" % [tag, "; ".join(_cut(card, r))])
+				if q[0] == "gold":
+					var next := card.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == UiText.up_next(m.next_id, m.item_id) and l.is_visible_in_tree())
+					check(next.size() == 1, "%s: what comes next is on it" % tag)
+				if m == off:
+					continue
+				var words := hud.match_hud.last_words_rects()
+				check_eq(words.size(), 0 if sc.begins_with("duo_") or sc == "square" else 2, "%s: both speak" % tag)      # there the winner stands too close for words beside them
+				for i in words.size():
+					var u := hud.match_hud._u
+					var longest := 0.0
+					for w: String in String(m.say[i].text).split(" "):
+						longest = maxf(longest, UiStyle.body_font(true).get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(MatchHud.WORDS_MM, u)).x)
+					check(words[i].size.x >= longest and words[i].size.x > 8.0 * u, "%s: '%s' has room (%.1f mm)" % [tag, m.say[i].text, words[i].size.x / u])
+					check(safe.encloses(words[i]) and not words[i].grow(1.0 * u).intersects(r), "%s: on the screen, off the card (%s, %s)" % [tag, words[i], r])
+			hud.queue_free()
+
+
 ## A tablet has the groups of Settings side by side, everything else one below the other.
 func test_settings_in_two_columns_where_there_is_room() -> void:
 	for sc: String in ["phone", "se", "ipad", "ipad11"]:

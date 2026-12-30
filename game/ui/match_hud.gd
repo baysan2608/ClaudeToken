@@ -91,6 +91,8 @@ const WORDS_MM := 3.0
 const WORDS_FACE_MM := 8.0
 const WINNER_X := 0.302           # where CameraRig.play_win has the winner across the screen ...
 const WINNER_HALF := 0.21         # ... and half their width once it has come close, in screen heights
+const WORDS_LEAST_MM := 12.0      # narrower than this they are left out
+const BESIDE_MM := 30.0           # what is said after a duel wants this much beside the winner, in a window higher than wide
 
 
 ## A line of the story over the open court, alone on the screen (GameActivity.tell_opening). A touch takes it away.
@@ -191,7 +193,7 @@ func _run_data() -> Dictionary:
 		"accent": MatchArt.rival_color(m.rival), "medal": q.medal, "note": "" if q.cleared else m.rival_tell, "note_title": "" if q.cleared else "What to look for",
 		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best today" if q.best_today else ("Best %d" % q.best if int(q.best) > 0 else "")), "best": m.new_best or q.best_today},
 			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
-		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
+		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line, "short": "%d on average" % roundi(q.score)} if q.cleared else {},
 		"next": "", "again": "New run" if int(q.day) == 0 else ("Again today" if int(q.day) == Gauntlet.today() else "Today's run"),
 		"again_short": "New run" if int(q.day) == 0 else ("Again" if int(q.day) == Gauntlet.today() else "Today's"),
 		"own": "" if int(q.day) == 0 else ("Your run" if q.own_waits else "New run"), "lost": not q.cleared, "level": q.setting}
@@ -207,11 +209,13 @@ func result_data() -> Dictionary:
 		d.medal = "silver"
 		if not (d.scale as Dictionary).is_empty():
 			d.scale.line = "Gold needs full fight speed"
+			d.scale.short = d.scale.line
 	# What the medal opened takes the place of the advice line: the card has no room for one more.
 	var gift: Dictionary = match_info.get("wear", {}) if d.has("lost") else {}
 	d["wear"] = gift
 	if Looks.fresh_news != "" and Looks.fresh.get("medal", "") != gift.get("id") and d.has("lost") and not (d.scale as Dictionary).is_empty():
 		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
+		d.scale.short = d.scale.line
 	d["won_on"] = int(d.level) if d.has("level") and String(d.medal) != "" else -1
 	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
 	if d.relaxed:
@@ -239,7 +243,7 @@ func _outcome() -> Dictionary:
 			"medal": m.medal, "note": "" if won else (m.rival_tell if beaten.is_empty() else String(beaten.line)), "note_title": "" if won else ("What to look for" if beaten.is_empty() else "What beat you"),
 			"practise": not beaten.is_empty(),
 			"rows": rows,
-			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
+			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts), "short": _advice(m, pts, true)} if won else {},
 			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level,
 			"marks": m.get("marks", []), "marks_new": m.get("marks_new", [])}
 	if trial_info.active and trial_info.done:
@@ -249,8 +253,8 @@ func _outcome() -> Dictionary:
 		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
 			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "", "technique": UiText.technique_name(t.unlock) if t.first else "",
 			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best and not FightSpeed.assisted()}] as Array[Dictionary],
-			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
-			"next": _next_line(t), "again": "Try again"}
+			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, ""), "short": "Gold. Your own time is left" if t.medal == "gold" else line.get(t.medal, "")},
+			"next": _next_line(t), "again": "Try again", "again_short": "Again"}
 	return {}
 
 
@@ -275,8 +279,11 @@ static func rounded_points(m: Dictionary) -> Dictionary:
 	return out
 
 
-## The score, what the next medal takes, and what to do about the largest loss.
-static func _advice(m: Dictionary, pts: Dictionary) -> String:
+## The score, what the next medal takes, and what to do about the largest loss. `short`: without the last.
+static func _advice(m: Dictionary, pts: Dictionary, short: bool = false) -> String:
+	if short:
+		return ("%s, gold from %d" % [roundi(m.score), int(DuelMatch.GOLD)] if int(m.level) > 0 else "%d points. Silver" % roundi(m.score)) if m.medal == "silver" else \
+			("Gold. %d points" % roundi(m.score) if m.medal == "gold" else "%d, silver from %d" % [roundi(m.score), int(DuelMatch.SILVER)])
 	var have := "%d points. " % roundi(m.score)
 	if m.medal == "gold":
 		return have + "Gold, nothing left to take"
@@ -373,7 +380,13 @@ func _place_card(c: PanelContainer, t: float) -> void:
 			_choice = null
 	var x := minf(full.x * 0.75 - w * 0.5, _sr.end.x - 2.0 * u - w)
 	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, t)) * 4.0 * u
-	c.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))
+	var y := maxf(0.8 * u, (_sr.size.y - h) * 0.5)
+	if _words_over() and match_info.active:
+		# What is said stands over the card: it goes down as far as that needs.
+		var words := last_words_rects()
+		if not words.is_empty():
+			y = clampf(words[-1].end.y - words[0].position.y + 5.0 * u, y, maxf(y, _sr.size.y - h - 0.8 * u))
+	c.position = Vector2(x, _sr.position.y + y)
 
 
 ## Keyboard / controller: onto the primary button.
@@ -588,14 +601,19 @@ func _last_words() -> void:
 		draw_multiline_string(f, Vector2(r.position.x, y + f.get_ascent(fs)), q.text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fs, -1, Color(UiStyle.INK, a))
 
 
-## Where the lines after a duel stand, first to last; each from the start where it will be.
+## Where the lines after a duel stand, first to last; each from the start where it will be. A window higher than wide has no place beside the winner: there
+## they stand over the card, as wide as the screen. No place at all (a square window, a phone that folds): nothing is said.
 func last_words_rects() -> Array[Rect2]:
 	_measure()
 	var out: Array[Rect2] = []
 	var u := _u
-	var full := get_viewport_rect().size
 	var x := _sr.position.x + 2.0 * u
-	var room := minf(full.x * WINNER_X - full.y * WINNER_HALF - x - 1.0 * u, 46.0 * u)
+	var room := _words_room()
+	var over := _words_over()
+	if over:
+		room = minf(_sr.size.x - 4.0 * u, 60.0 * u)
+	elif room < WORDS_LEAST_MM * u:
+		return out
 	var f := UiStyle.body_font(true)
 	var fs := _fs(WORDS_MM)
 	var y := 0.0
@@ -605,10 +623,23 @@ func last_words_rects() -> Array[Rect2]:
 		h += WORDS_FACE_MM * u + 0.8 * u if q.them else _fs(UiStyle.T_CAPTION) * 1.35
 		out.append(Rect2(x, y, w, h))
 		y += h + 2.6 * u
-	var top := clampf(_sr.get_center().y - (y - 2.6 * u) * 0.42, _sr.position.y + 2.0 * u, maxf(_sr.position.y + 2.0 * u, _sr.end.y - 2.6 * u - y + 2.6 * u))
+	y = maxf(0.0, y - 2.6 * u)
+	var low := _sr.position.y + 2.0 * u
+	var top := clampf(_sr.get_center().y - y * 0.42, low, maxf(low, _sr.end.y - y - 2.6 * u))
+	if over:
+		top = maxf(low, (_shown().position.y if _shown() != null else _sr.get_center().y) - y - 5.0 * u)
 	for i in out.size():
 		out[i].position.y += top
 	return out
+
+
+func _words_room() -> float:
+	var full := get_viewport_rect().size
+	return minf(full.x * WINNER_X - full.y * WINNER_HALF - _sr.position.x - 3.0 * _u, 46.0 * _u)
+
+
+func _words_over() -> bool:
+	return get_viewport_rect().size.y > get_viewport_rect().size.x and _words_room() < BESIDE_MM * _u
 
 
 ## The name plate's text block: right of the portrait, inside the safe area.
