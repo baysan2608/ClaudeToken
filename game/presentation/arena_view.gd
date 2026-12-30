@@ -904,6 +904,7 @@ func _build_sky() -> void:
 	sp["vista_lat"] = VISTA_LAT
 	sp["vista_tint"] = Vector3.ONE * float(t.vista_gain)
 	sp["far_glow"] = t.get("far_glow", Vector3.ZERO)
+	sp["rain_air"] = (t.horizon as Vector3) * 0.42
 	var moon: Vector4 = t.get("moon", Vector4.ZERO)
 	var at := Vector3(moon.x, moon.y, moon.z).normalized()
 	sp["moon"] = Vector4(at.x, at.y, at.z, moon.w)
@@ -1483,6 +1484,7 @@ func _build_life() -> void:
 		_add_splashes(3200)
 		var sky := Weather.new()
 		sky.name = "Weather"
+		sky.sun = sun
 		sky.setup(arena, rain, _shader_mat("splashes_on", "splash", {"clock": 0.0}))
 		add_child(sky)
 

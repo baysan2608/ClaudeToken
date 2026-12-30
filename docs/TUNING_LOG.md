@@ -508,6 +508,8 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | ST2 | Pale sheets (0.80 of the fog) and wetter clothes (0.66) cost the rival 3 to 4 L* | sheets 0.26 and grey, clothes 0.55 as before | `duel_stills --read --theme=storm` |
 | ST3 | Drops fell on paving only | also on heads, shoulders, stones, cover; hollows fill in 80 s; hot stones steam | storm duels |
 | ST4 | People were dark with water and nothing moved on them | drops run down them and fall off elbows, hands and hems, a shake when struck or landing, wet hair lies closer | storm duels |
+| ST5 | A glow swelled in the clouds every 11 s and changed nothing else | lightning far away: 2 or 3 beats in 0.5 s, +0.95 sun energy at most (2.6 times the glow and +1.5 bleached sky and rival) | storm duels at the height of a stroke |
+| ST6 | Hills stood clear behind veiled towers | sheets before hills and low sky, 0.42 of the horizon (as dark as on the walls they looked like brown smoke) | `duel_warden`, 9 and 12 s |
 
 ## Fire, lava, steam
 

@@ -15,7 +15,7 @@ uniform vec4 fog = vec4(0.0);        // rgb: fog colour (linear), a: density per
 uniform vec3 fog_glow = vec3(0.0);   // sunlight scattered towards a camera that looks into the sun
 uniform vec3 sun_dir = vec3(-0.795, 0.517, 0.318);   // court -> sun, normalised
 
-global uniform vec4 weather;          // Weather: x how far the sheets of rain have drifted, y how thick they are, z the gust 0..1, w how full the hollows of the paving are
+#include "env_weather.gdshaderinc"
 
 const float HAZE_START = 17.4;       // metres from the court centre, just outside the boundary walls
 const float HAZE_LENGTH = 28.0;
@@ -28,20 +28,6 @@ vec3 env_ambient(vec3 n) {
 	return amb_c + amb_x * n.x + amb_y * n.y + amb_z * n.z;
 }
 
-// Grey sheets of rain that drift across what is far away, one behind the other, thicker in a gust: how much of it they hide. Drawn as air on the
-// surfaces themselves, so they cost no layer. Nothing nearer than the rival ever stands is touched.
-float env_sheets(vec3 world, float len) {
-	float away = weather.y * smoothstep(13.0, 30.0, len);
-	if (away <= 0.0) {
-		return 0.0;
-	}
-	float a = world.x * 0.115 + world.z * 0.052 - weather.x;
-	float b = world.z * 0.094 - world.x * 0.047 - weather.x * 1.37;
-	float s = 0.5 + 0.5 * sin(a + 1.3 * sin(b * 0.61));
-	float t = 0.5 + 0.5 * sin(b + 2.0 + 0.9 * sin(a * 0.43));
-	return away * min(s * s * s + 0.7 * t * t * t * t, 1.0) * (1.0 - 0.72 * smoothstep(3.5, 13.0, world.y));
-}
-
 // Fog between the camera and the point; xyz = light to add, w = how much of the surface is left.
 vec4 env_fog(vec3 world, vec3 cam) {
 	vec3 d = world - cam;
@@ -50,7 +36,8 @@ vec4 env_fog(vec3 world, vec3 cam) {
 	float s = max(dot(d, sun_dir) / len, 0.0);
 	s *= s; s *= s;
 	float hid = env_sheets(world, len);
-	return vec4(mix((fog.rgb + fog_glow * s * s) * (1.0 - left), mix(fog.rgb, vec3(dot(fog.rgb, vec3(0.3, 0.5, 0.2))), 0.45) * 0.26, hid), left * (1.0 - hid));
+	vec3 lit = fog.rgb * (1.0 + 0.8 * flash.w);      // far lightning stands in the wet air
+	return vec4(mix((lit + fog_glow * s * s) * (1.0 - left), env_sheet_color(lit), hid), left * (1.0 - hid));
 }
 
 // Evening air between the court and whatever stands outside it. Measured from the court, not the camera, so the wall and the

@@ -22,6 +22,7 @@ func _initialize() -> void:
 		_court(id)
 	_dry()
 	_people()
+	_lightning()
 	print("%s: weather, %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -120,3 +121,57 @@ func _people() -> void:
 	fx.free()
 	views.free()
 	fv.free()
+
+
+func _lightning() -> void:
+	var v := _view("lab", "storm")
+	var w := Weather._here
+	var s := GameSettings.current()
+	var kept := s.flashes
+	s.flashes = 1.0
+	var plain := v.sun.light_energy
+	var gaps := []
+	var last := -1.0
+	var most := 0.0
+	var long := 0.0
+	for i in 200 * 60:
+		w._process(DT)
+		if w._since == 0.0 or (last >= 0.0 and w._since < DT * 0.5):
+			if last >= 0.0:
+				gaps.append(i * DT - last)
+			last = i * DT
+		most = maxf(most, v.sun.light_energy - plain)
+		if Weather.brightness(w._beats, w._since) > 0.1:
+			long = maxf(long, w._since)
+	_check(gaps.size() >= 7 and gaps.min() > 8.9 and gaps.max() < 25.2, "the clouds light up every 9 to 25 s (%s)" % [gaps])
+	_check(most > 0.3 and most <= Weather.FLASH_SUN + 0.001, "and the court from one side (%.2f)" % most)
+	_check(long > 0.15 and long < 0.62, "for a moment (%.2f s)" % long)
+	w.strike()
+	w._process(0.05)
+	_check(v.sun.light_energy > plain + 0.1, "a stroke is seen at once")
+	w.warned()
+	w._process(DT)
+	_check(is_equal_approx(v.sun.light_energy, plain), "it goes out under a warning")
+	w._strike = 0.0
+	for i in 60:
+		w._process(DT)
+		w.warned()
+	_check(is_equal_approx(v.sun.light_energy, plain), "and none begins as long as there is one")
+	s.flashes = 0.0
+	w.strike()
+	w._process(0.05)
+	_check(is_equal_approx(v.sun.light_energy, plain), "the slider for flashes at nothing: none")
+	s.flashes = kept
+	var heard := 0
+	for k in 40:
+		w.strike()
+		for i in 7 * 60:
+			w._process(DT)
+			w._strike = 9.0
+			var db := Weather.thunder()
+			if not is_nan(db):
+				heard += 1
+				_check(i * DT > 1.3 and db <= 0.0, "thunder comes after the light")
+	_check(heard > 12 and heard < 40, "near ones are heard, far ones not (%d of 40)" % heard)
+	v.free()
+	_check(is_nan(Weather.thunder()), "no thunder without a storm")

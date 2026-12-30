@@ -326,8 +326,7 @@ is shaded.
 **Storm.** Wet stone darkens and takes a sheen; joints darken half as much as stones, and the paving is lighter and calmer than in the sun
 (`WET_PAVING`: joints fade over 5 to 12 m, by half), so dark clothes stay the darkest large shapes. Standing water collects where `<court>_tone` alpha is high, in the joints and on low slabs first; it ends in a crisp line with a dark damp rim. Rain is one MultiMesh of 620 streaks moved in the
 vertex shader (near ones few and clear, far ones many and faint), a second one (`Splashes`, 950 spots on every level of the paving) shows rings in the film of water and, for one in three, a short crown with five droplets, for a
-fifth of a second each, and drops ring on the water at quality 2. About every 11 s a soft glow swells and fades deep in the far cloud bank for a second and
-a half. It never lights the court and never flashes, so it cannot be mistaken for an attack.
+fifth of a second each, and drops ring on the water at quality 2.
 
 **Rain** (`Weather`, a child of the view wherever `wetness` > 0; 11 us a frame, one draw more than before). `env_rain` has three kinds of streak in one MultiMesh (`ArenaView.rain_kind`):
 fine rain round the camera, 16 long soft drops before the lens, and rain in the light of the lamps. The grey sheets that drift over the far walls are no surfaces: `env_sheets` in `env_common` is air on whatever
@@ -335,6 +334,10 @@ stands more than 13 m away, so they cost no layer; they are dark, or the rival w
 (`WorldForce`) and moves the leaves; a gust that is heard (`AmbienceBed`) is seen. Global shader value `weather`: drift and thickness of the sheets, the gust, how full the hollows of the paving are (80 s).
 Splashes: 3200 lasting spots on the paving, thinned out from 5 m away, and 44 that `Weather` puts on heads, shoulders, loose stones and cover. On people: the block RAIN ON PEOPLE in `fighter_surface`.
 Transparent cover of the picture 5.3 % rain, 0.6 % splashes (before: 2.2 and 0.4). Tests: `tests/vfx/run_weather_tests.gd`.
+
+**Lightning** (`Weather.strike`) stays far away: every 9 to 25 s two or three soft beats within half a second light the cloud bank from inside (global shader value `flash`), and the storm's own sun rises for as long,
+so everything gets its light and its shadow from one side without another lamp. It goes out under a rival's warning and does not come back for 2.5 s; the slider for flashes and reduced motion scale it.
+Thunder follows 1.4 to 5 s later (`AmbienceBed` asks `Weather.thunder`), from strokes further away not at all. The sheets of rain hang before hills and low sky as well (`env_sheets` in `env_weather`, reckoned at the corners of the dome).
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.

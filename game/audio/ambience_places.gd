@@ -53,7 +53,7 @@ const COURTS := {
 		"events": {
 			"vane": {"files": ["vane_creak"], "every": [9.0, 22.0], "at": [Vector3(10.5, 13.7, -31.0)], "db": 4.0, "unit": 26.0, "mark": "rotor"},
 			"gust": {"files": ["gust_1", "gust_2", "gust_3"], "every": [9.0, 22.0], "db": 2.0, "wide": true},
-			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true},
+			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true, "flash": true},
 		},
 	},
 	"kiln": {      # always night there
@@ -101,7 +101,7 @@ const COURTS := {
 		],
 		"events": {
 			"gust": {"files": ["gust_1", "gust_2", "gust_3"], "every": [9.0, 22.0], "db": 2.0, "wide": true},
-			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true},
+			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true, "flash": true},
 			"drip": {"files": ["drip_1", "drip_3", "drip_5"], "every": [6.0, 14.0], "db": 1.0, "unit": 6.0,
 				"at": [Vector3(-14.5, 0.2, -12), Vector3(14.5, 0.2, 12)]},
 		},
