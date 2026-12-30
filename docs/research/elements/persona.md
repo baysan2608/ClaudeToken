@@ -54,3 +54,15 @@ green; the pictures of `portraits.gd` must not get worse (compare them). No name
 
 The sheets named above, a side film of a strafe for every rival at 60 Hz (every third frame), faces at 640x720 in the five expressions for all six people,
 entrance and win at 1920x888 before and after. Say plainly what still looks wrong.
+
+## Added on 30 December, 06:40 (items 1, 2 and 4 are merged, `camera` too)
+
+* Item 3 may begin; camera_rig.gd is yours alone now. In Vane's entrance the head looks away from the lens: turn body or lens so that every entrance and every
+  win shows the face at least from three quarters, eyes included.
+* 5. START, STOP, TURN. Clips of their own for setting off (the weight falls first, then the foot goes), for stopping from a run (one braking step, the trunk swings after), for
+  turning on the spot (the feet step round: no body that spins on two planted soles) and for a change of direction in a run of more than 100 degrees (plant, sink, push off).
+  Earth heavy, Water rounded, Fire quick, Air light. The rules set the speed as ever; the clips hide it. Nothing gets later than today: the first picture after the
+  stick moves already shows the weight going. Film at 60 pictures a second from the side and from the game's lens.
+* 6. The player who runs towards the lens loses the lower legs at the bottom edge (walk back from 6 m before a wall: legs cut from the second metre on). The whole
+  figure stays in the picture, without a new jump: `camera_lab.gd` in no column worse, run_camera_wall_tests.gd green.
+* Rig time up to 10 % over a35ab44 is accepted, not more, with all of this.
