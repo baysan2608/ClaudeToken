@@ -1,5 +1,5 @@
 // The air that carries a rider, shown by the dust it has taken up: one low whirl about one axis under his feet, narrow at the floor and open above, its dust
-// wound into arms. Two shells of a wide bowl; no edge of the mesh is ever seen.
+// wound into arms. Two shells of a wide bowl; their edges are dust, not mesh.
 //   mesh RideFX.tubes() with two shells: UV.x 0 floor .. 1 top, UV.y round the axis, UV2.x which shell
 shader_type spatial;
 render_mode blend_mix, unshaded, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
@@ -45,10 +45,15 @@ void fragment() {
 	float wind = v_uv.x * 3.0 + v_uv.y * 0.75 - turned * 0.4775;          // three arms, wound up
 	float arm = texture(noise_tex, vec2(wind * 0.3333 + seed, v_uv.y * 0.32 + v_shell * 0.4)).r;
 	float grain = texture(noise_tex, vec2(wind * 1.0, v_uv.y * 1.1 - turned * 0.08 + seed)).g;
+	float wisp = texture(noise_tex, vec2(v_uv.x * 5.0 - turned * 0.55 + v_uv.y * 1.6, v_uv.y * 1.3 + seed + v_shell * 0.5)).r;
 	float t = abs(fract(wind) * 2.0 - 1.0);
 	float d = smoothstep(0.15, 0.95, arm * 0.75 + t * 0.55 + grain * 0.35 - 0.25);
 	float nv = abs(dot(normalize(v_n), normalize(VIEW)));
-	float al = d * smoothstep(0.12, 0.85, nv) * smoothstep(0.0, 0.10, v_uv.y) * (1.0 - smoothstep(0.45, 1.0, v_uv.y + 0.25 * (0.5 - arm)));
+	// both ends of a shell are eaten away by the noise long before the mesh ends, so neither its foot nor its lip draws a line
+	float v = v_uv.y;
+	float foot = smoothstep(0.10, 0.52, v + 0.55 * (grain - 0.5) + 0.35 * (arm - 0.5)) * smoothstep(0.02, 0.22, v);
+	float lip = (1.0 - smoothstep(0.30, 0.95, v + 0.80 * (0.5 - arm) + 0.45 * (0.5 - grain))) * (1.0 - smoothstep(0.75, 1.0, v));
+	float al = d * smoothstep(0.22, 0.95, nv) * foot * lip;
 	ALBEDO = dust * (sun_color * sunlit * 0.62 * v_lit * (0.30 + 0.95 * t) + sky_color * (0.45 + 0.6 * t));
-	ALPHA = clamp(al * dense * 1.6, 0.0, 0.94);
+	ALPHA = 0.80 * (1.0 - exp(-1.5 * al * (0.45 + 1.1 * wisp))) * dense;         // (no flat cap: that filled whole faces with one tone and showed their edge)
 }

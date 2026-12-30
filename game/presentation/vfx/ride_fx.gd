@@ -8,7 +8,8 @@ extends VfxEffect
 ##
 ##   begin(element, at, dir, map, ground)   the ride starts (`ground`: VfxFields.Ground, what lies on the floor there)
 ##   move(at, dir, speed, dt)               every drawn frame, where he is in this picture
-##   limbs(rear, left, right, dt)           Fire: his rear sole and his palms
+##   wear(skeleton)                         Fire: the jets sit on his rear sole and his palms, taken from his pose as it is drawn (after every layer of the rig)
+##   limbs(rear, left, right)               the same, told by hand
 ##   sun(k)                                 whether he rides in the sun
 ##   over(ground)                           what lies on the floor where he is now
 ##   end()                                  he is off it: the wave falls and runs out, the jets go out, the whirl opens; the track stays, then goes
@@ -29,8 +30,9 @@ const WIDE: Array[float] = [0.60, 0.62, 0.30, 0.72]
 const NOSE: Array[float] = [0.72, 0.10, -0.25, 0.05]
 const KEEP: Array[float] = [6.0, 7.0, 10.0, 1.6]
 const LEAVE: Array[float] = [4.0, 5.0, 4.0, 2.4]
-const JET := Vector2(1.45, 0.62)     # m, the jet of the sole and those of the palms
-const GIRTH := Vector2(0.21, 0.105)
+const LIMBS: Array[StringName] = [&"foot.L", &"foot.R", &"hand.L", &"hand.R"]
+const ANKLE := 0.05                  # m the sole lies below the bone of the foot
+const SWAP_M := 0.14                 # m one foot has to be behind the other before the jet goes over to it
 const LIGHT := Color(1.0, 0.62, 0.20)       # towards yellow: in blue shade a redder light turns pink
 
 var element := -1
@@ -50,9 +52,14 @@ var _speed := 0.0
 var _turn := 0.0
 var _ground := VfxFields.Ground.DUST
 var _owed := 0.0                     # particles
-var _from := PackedVector4Array()
-var _mid := PackedVector4Array()
-var _to := PackedVector4Array()
+var _laid := false                   # a place was added: only then the whole line is sent, else just where he is now
+var _box := AABB()
+var _skel: Skeleton3D = null         # of who is carried by Fire ...
+var _bones: Array[int] = [-1, -1, -1, -1]      # ... his feet and hands, left and right
+var _rear := -1                      # which foot is behind
+var _sole := Vector3.ZERO            # the roots of the jets
+var _palm_l := Vector3.ZERO
+var _palm_r := Vector3.ZERO
 var _spin := 0.0
 var _sunlit := 1.0
 var _tint := VfxFields.DUST_TINT
@@ -70,9 +77,6 @@ func _init() -> void:
 	top_level = true
 	_spot.resize(SPOTS)
 	_way.resize(SPOTS)
-	_from.resize(3)
-	_mid.resize(3)
-	_to.resize(3)
 	for nm: String in ["ride_furrow", "ride_track"]:
 		_track_mat = VfxMaterials.make(nm)
 		_track_mat.set_shader_parameter("detail_tex", VfxTextures.tex("rock_detail"))
@@ -154,6 +158,7 @@ func reset() -> void:
 	_n = 0
 	_ridden = 0.0
 	_owed = 0.0
+	_let_go_of_him()
 	_light.off()
 	for t in _tracks:
 		t.visible = false
@@ -211,10 +216,11 @@ func begin(el: int, at: Vector3, dir: Vector3, arena: ArenaMap = null, ground: i
 		_mats[el].set_shader_parameter("spill", 0.0)
 	elif el == Sim.Element.AIR:
 		_mats[el].set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
-	for i in 3:
-		_from[i] = Vector4(_at.x, _at.y + 0.1, _at.z, GIRTH.x)
-		_mid[i] = Vector4(_at.x, _at.y + 0.1, _at.z, 0.0)
-		_to[i] = _mid[i]
+	_sole = _at + Vector3(0.0, 0.08, 0.0)
+	_palm_l = _sole
+	_palm_r = _sole
+	_box = AABB(_at, Vector3.ZERO)
+	_laid = true
 	visible = true
 	set_process(true)
 	_start_burst(f)
@@ -251,37 +257,56 @@ func over(ground: int) -> void:
 		_mats[element].set_shader_parameter("dust", Vector3(_tint.r, _tint.g, _tint.b))
 
 
-func limbs(rear: Vector3, left: Vector3, right: Vector3, dt: float) -> void:
+## The skeleton says when its pose is final. Read any earlier, a hand is where it was a picture ago and a foot where no layer has moved it yet.
+func wear(skel: Skeleton3D) -> void:
+	_let_go_of_him()
+	if element != Sim.Element.FIRE or skel == null:
+		return
+	_skel = skel
+	for i in 4:
+		_bones[i] = skel.find_bone(LIMBS[i])
+	_rear = -1
+	skel.skeleton_updated.connect(_posed)
+
+
+func _let_go_of_him() -> void:
+	if _skel != null and is_instance_valid(_skel) and _skel.skeleton_updated.is_connected(_posed):
+		_skel.skeleton_updated.disconnect(_posed)
+	_skel = null
+
+
+func _limb(i: int) -> Vector3:
+	return _skel.global_transform * _skel.get_bone_global_pose(_bones[i]).origin
+
+
+func _posed() -> void:
+	if not riding or _bones.has(-1):
+		return
+	var l := _limb(0)
+	var r := _limb(1)
+	var ahead := (l - r).dot(_dir)          # the foot behind; both under him, it stays the one it was
+	if _rear < 0 or absf(ahead) > SWAP_M:
+		_rear = 1 if ahead > 0.0 else 0
+	limbs((l if _rear == 0 else r) + Vector3(0.0, -ANKLE, 0.0), _limb(2), _limb(3))
+
+
+func limbs(rear: Vector3, left: Vector3, right: Vector3) -> void:
 	if element != Sim.Element.FIRE or not riding:
 		return
-	var on := minf(_now / IN_S, 1.0)
-	var side := _dir.cross(Vector3.UP)
-	for i in 3:
-		var p: Vector3 = [rear, left, right][i]
-		var l := (JET.x if i == 0 else JET.y) * (0.6 + 0.4 * on)
-		var back := -_dir * l
-		# the jet of the sole runs along the floor; those of the palms go back and down. All of them bend the way the curve goes.
-		var end_ := p + back + side * (_turn * l * 0.22)
-		if i == 0:
-			p.y = maxf(p.y, _at.y + 0.06)
-			end_.y = _at.y + 0.10
-		else:
-			end_.y -= 0.16 * l
-		var mid_ := p + back * 0.5
-		mid_.y = lerpf(p.y, end_.y, 0.7)
-		_from[i] = Vector4(p.x, p.y, p.z, GIRTH.x if i == 0 else GIRTH.y)
-		_mid[i] = Vector4(mid_.x, mid_.y, mid_.z, on)
-		_to[i] = Vector4(end_.x, end_.y, end_.z, 0.0)
+	_sole = Vector3(rear.x, maxf(rear.y, _at.y + 0.05), rear.z)
+	_palm_l = left
+	_palm_r = right
 	_push_body()
 	var flick := 1.0 + 0.22 * sin(_now * 41.0) + 0.14 * sin(_now * 67.0 + 1.0)
-	_light.drive(1.0 * on * flick, 3.4, LIGHT)
-	_light.position = rear - _dir * 0.35 + Vector3(0.0, 0.38, 0.0)
+	_light.drive(minf(_now / IN_S, 1.0) * flick, 3.4, LIGHT)
+	_light.position = _sole - _dir * 0.35 + Vector3(0.0, 0.34, 0.0)
 
 
 func end() -> void:
 	if not riding:
 		return
 	riding = false
+	_let_go_of_him()
 	_off = 0.0
 	_end_burst(fields())
 
@@ -306,6 +331,8 @@ func advance(dt: float) -> void:
 	elif _body[element] != null and _body[element].visible:
 		_body[element].visible = false
 		_light.off()
+		if element == Sim.Element.FIRE:            # the smoke comes when the flame is gone: never both at once
+			_smoke(fields())
 	if _hurried:
 		_gone = minf(_gone + dt / HURRY, 1.0)
 		_track_mat.set_shader_parameter("gone", _gone)
@@ -324,12 +351,11 @@ func _run_out(k: float, dt: float) -> void:
 			_push()
 		Sim.Element.FIRE:
 			var on := _dir * (_speed * dt)                 # they go out at his heels, not where he was
-			for i in 3:
-				_from[i] += Vector4(on.x, 0.0, on.z, 0.0)
-				_mid[i] = Vector4(_mid[i].x + on.x, _mid[i].y, _mid[i].z + on.z, 1.0 - k)
-				_to[i] += Vector4(on.x, 0.0, on.z, 0.0)
-			_light.drive(1.0 * (1.0 - k), 3.4, LIGHT)
-			_push_body()
+			_sole += on
+			_palm_l += on
+			_palm_r += on
+			_light.drive(1.0 - k, 3.4, LIGHT)
+			_push_body(k)
 		Sim.Element.AIR:
 			_at += _dir * (2.4 * (1.0 - k) * dt)
 			_push_body(k)
@@ -362,6 +388,7 @@ func _advance_to(p: Vector3) -> void:
 				_way[i] = _way[i + 1]
 		else:
 			_n += 1
+		_laid = true
 		last = _n - 1
 		before = on
 		gap = before.distance_to(p)
@@ -372,30 +399,32 @@ func _advance_to(p: Vector3) -> void:
 func _push() -> void:
 	var last := _n - 1
 	var reach := Vector3(_spot[last].x, _spot[last].y, _spot[last].z).distance_to(Vector3(_spot[last - 1].x, _spot[last - 1].y, _spot[last - 1].z))
+	if _laid:
+		_box = AABB(_at, Vector3.ZERO)
+		for i in _n:
+			_box = _box.expand(Vector3(_spot[i].x, _spot[i].y, _spot[i].z))
 	_line(_track_mat, reach)
 	if element == Sim.Element.WATER:
 		_line(_mats[1], reach)
+	_laid = false
+	_track.custom_aabb = _box.expand(_at).grow(1.6)
 	_push_body()
 
 
+## The line of places is sent when one was laid, every STEP m; the last one, that goes with him, on its own.
 func _line(m: ShaderMaterial, reach: float) -> void:
-	m.set_shader_parameter("spot", _spot)
-	m.set_shader_parameter("way", _way)
-	m.set_shader_parameter("spots", _n)
+	if _laid:
+		m.set_shader_parameter("spot", _spot)
+		m.set_shader_parameter("way", _way)
+		m.set_shader_parameter("spots", _n)
+	m.set_shader_parameter("tip", _spot[_n - 1])
+	m.set_shader_parameter("tip_way", _way[_n - 1])
 	m.set_shader_parameter("reach", reach)
 	m.set_shader_parameter("ridden", _ridden)
 	m.set_shader_parameter("now", _now)
-	_track.custom_aabb = _bounds()
 
 
-func _bounds() -> AABB:
-	var b := AABB(Vector3(_spot[0].x, _spot[0].y, _spot[0].z), Vector3.ZERO)
-	for i in range(1, _n):
-		b = b.expand(Vector3(_spot[i].x, _spot[i].y, _spot[i].z))
-	return b.grow(1.6)
-
-
-## `k`: how far it is over (Air).
+## `k`: how far it is over (Fire, Air).
 func _push_body(k: float = 0.0) -> void:
 	var m := _mats[element]
 	if m == null:
@@ -406,9 +435,13 @@ func _push_body(k: float = 0.0) -> void:
 			m.set_shader_parameter("swell", 0.25 + 0.75 * on)
 			m.set_shader_parameter("flow", _now)
 		Sim.Element.FIRE:
-			m.set_shader_parameter("jet_from", _from)
-			m.set_shader_parameter("jet_mid", _mid)
-			m.set_shader_parameter("jet_to", _to)
+			m.set_shader_parameter("sole", _sole)
+			m.set_shader_parameter("palm_l", _palm_l)
+			m.set_shader_parameter("palm_r", _palm_r)
+			m.set_shader_parameter("dir", _dir)
+			m.set_shader_parameter("turn", _turn)
+			m.set_shader_parameter("grown", 0.6 + 0.4 * on)
+			m.set_shader_parameter("burn", on * (1.0 - k))
 			m.set_shader_parameter("run", _now * 9.0)
 			m.set_shader_parameter("floor_y", _at.y)
 		Sim.Element.AIR:
@@ -424,9 +457,6 @@ func _push_body(k: float = 0.0) -> void:
 ## Everything it can show at once, for one picture while loading.
 func warm(at: Vector3) -> void:
 	begin(Sim.Element.WATER, at, Vector3.FORWARD)
-	_from.fill(Vector4(at.x, at.y, at.z, 0.02))
-	_mid.fill(Vector4(at.x, at.y, at.z - 0.02, 1.0))
-	_to.fill(Vector4(at.x, at.y, at.z - 0.05, 0.0))
 	for el in [Sim.Element.FIRE, Sim.Element.AIR]:
 		element = el
 		_push_body()
@@ -459,12 +489,15 @@ func _end_burst(f: VfxFields) -> void:
 			f.droplet_burst(_at + _dir * 0.7 + Vector3(0.0, 0.2, 0.0), (Vector3.UP * 0.7 + _dir).normalized(), 22.0, 3.6, _at.y, 0.9, 0.024)
 		Sim.Element.FIRE:
 			f.ember_burst(_at - _dir * 0.5 + Vector3(0.0, 0.1, 0.0), (Vector3.UP - _dir * 0.4).normalized(), 8.0, 2.0, _at.y)
-			for i in f.amount(3.0):
-				f.puff(VfxFields.SMOKE, _at - _dir * (0.4 + 0.4 * i) + Vector3(0.0, 0.1, 0.0), _dir * 0.8 + Vector3(0.0, 0.7, 0.0), 0.10, 0.34, 0.9, Color(0.10, 0.09, 0.085), 0.30, 1.6, 0.6, _at.y, 0.4, 0.06 * i)
 		Sim.Element.AIR:
 			for i in f.amount(8.0):
 				var out := f.in_disc(Vector3.UP)
 				f.puff(VfxFields.DUST, _at + out * 0.45, out.cross(Vector3.UP) * -1.6 + out * 1.2 + _dir * 1.4, 0.12, 0.40, 1.1 + 0.6 * f.rng.randf(), f.dust_of(_ground), 0.34, 2.6, 0.06, _at.y, 0.5)
+
+
+func _smoke(f: VfxFields) -> void:
+	for i in f.amount(3.0):
+		f.puff(VfxFields.SMOKE, _at + _dir * (_speed * OUT_S[2] - 0.3 - 0.4 * i) + Vector3(0.0, 0.1, 0.0), _dir * 0.8 + Vector3(0.0, 0.7, 0.0), 0.10, 0.34, 0.9, Color(0.10, 0.09, 0.085), 0.30, 1.6, 0.6, _at.y, 0.4, 0.05 * i)
 
 
 ## Drops off the crests, grit and dust off the slab, embers, dust and leaves in the wake: as much for every metre, whatever the frame rate.
@@ -496,8 +529,6 @@ func _shed(dt: float) -> void:
 				if r < 0.5:
 					f.spark(VfxFields.EMBER, _at - _dir * f.rng.randf_range(0.5, 1.3) + side * (0.12 * f.rng.randfn()) + Vector3(0.0, 0.08, 0.0), -go * 0.12 + Vector3(0.6 * f.rng.randfn(), 0.5 + 1.4 * f.rng.randf(), 0.6 * f.rng.randfn()),
 						0.010 + 0.012 * f.rng.randf(), 0.5 + 0.6 * f.rng.randf(), VfxFields.EMBER_TINT, 2.4, 1.6, 0.8, _at.y, 0.25)
-				elif r < 0.68:
-					f.puff(VfxFields.SMOKE, _at - _dir * 1.4 + Vector3(0.0, 0.16, 0.0), go * 0.10 + Vector3(0.0, 0.5, 0.0), 0.10, 0.36, 0.7, Color(0.09, 0.08, 0.075), 0.22, 1.8, 0.6, _at.y, 0.4)
 			Sim.Element.AIR:
 				if r < 0.85:
 					var out := side * s

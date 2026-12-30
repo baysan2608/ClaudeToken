@@ -7,9 +7,15 @@ render_mode blend_premul_alpha, unshaded, depth_draw_never, cull_back, fog_disab
 #include "res://presentation/shaders/vfx_common.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;    // R fbm, G ridges, B cells (tileable)
-uniform vec4 jet_from[3];       // xyz world, w = girth (m)
-uniform vec4 jet_mid[3];        // the bow between, w = how much it burns 0..1
-uniform vec4 jet_to[3];
+uniform vec3 sole = vec3(0.0);          // where the jets come out, world
+uniform vec3 palm_l = vec3(0.0);
+uniform vec3 palm_r = vec3(0.0);
+uniform vec3 dir = vec3(0.0, 0.0, -1.0);
+uniform float turn = 0.0;       // -1 .. 1: how hard he turns, + to the left; the jets bend with it
+uniform float grown = 1.0;      // share of their length
+uniform float burn = 1.0;       // 0 .. 1
+const float LONG[3] = {1.45, 0.62, 0.62};          // m
+const float GIRTH[3] = {0.21, 0.105, 0.105};
 uniform float run = 0.0;        // m the gas has moved
 uniform float seed = 0.0;
 uniform float floor_y = 0.0;
@@ -18,23 +24,34 @@ varying vec3 v_n;
 varying vec4 v_q;               // u, round, m along, seed of this jet
 varying vec2 v_b;               // burn, side
 
+// The bow of a jet: that of the sole runs along the floor, those of the palms go back and down.
+void bow(int id, out vec3 p0, out vec3 p1, out vec3 p2) {
+	float l = LONG[id] * grown;
+	p0 = id == 0 ? sole : id == 1 ? palm_l : palm_r;
+	p2 = p0 - dir * l + cross(dir, vec3(0.0, 1.0, 0.0)) * (turn * l * 0.22);
+	p2.y = id == 0 ? floor_y + 0.10 : p0.y - 0.16 * l;
+	p1 = p0 - dir * (l * 0.5);
+	p1.y = mix(p0.y, p2.y, 0.7);
+}
+
 vec3 skin(int id, float u, float a, out vec3 axis) {
-	vec3 p0 = jet_from[id].xyz;
-	vec3 p1 = jet_mid[id].xyz;
-	vec3 p2 = jet_to[id].xyz;
-	float on = jet_mid[id].w;
-	float girth = jet_from[id].w * mix(0.4, 1.0, on);
+	vec3 p0;
+	vec3 p1;
+	vec3 p2;
+	bow(id, p0, p1, p2);
+	float on = burn;
+	float girth = GIRTH[id] * mix(0.4, 1.0, on);
 	float len = distance(p0, p1) + distance(p1, p2);
 	float sd = seed + float(id) * 0.37;
-	float turn = a / TAU;
-	float t = textureLod(noise_tex, vec2(turn * 2.0 + sd, u * len * 0.30 - run * 0.30), 4.0).r;
+	float rnd = a / TAU;
+	float t = textureLod(noise_tex, vec2(rnd * 2.0 + sd, u * len * 0.30 - run * 0.30), 4.0).r;
 	float k = u * mix(0.35, 1.0, on) * (1.0 + smoothstep(0.35, 1.0, u) * (t - 0.45) * 0.9);
 	vec3 c = mix(mix(p0, p1, k), mix(p1, p2, k), k);
 	axis = normalize(mix(p1 - p0, p2 - p1, min(k, 1.0)) + vec3(1e-5));
 	vec3 r0 = normalize(cross(axis, vec3(0.0, 1.0, 0.02)));
 	vec3 r1 = cross(r0, axis);
-	float n = textureLod(noise_tex, vec2(turn * 2.0 + sd, u * len * 0.55 - run * 0.34), 1.0).r;
-	float m = textureLod(noise_tex, vec2(turn * 3.0 - sd * 1.7, u * len * 1.0 - run * 0.62), 1.0).r;
+	float n = textureLod(noise_tex, vec2(rnd * 2.0 + sd, u * len * 0.55 - run * 0.34), 1.0).r;
+	float m = textureLod(noise_tex, vec2(rnd * 3.0 - sd * 1.7, u * len * 1.0 - run * 0.62), 1.0).r;
 	float r = girth * (0.34 + 0.66 * pow(clamp(u * 1.5, 0.0, 1.0), 0.7)) * (0.45 + 0.80 * n + 0.42 * m);
 	r *= sqrt(max(1.0 - pow(clamp((u - 0.45) / 0.55, 0.0, 1.0), 2.0), 0.0)) * smoothstep(0.0, 0.04, u + 0.012);
 	c += vec3(0.0, 1.0, 0.0) * u * u * 0.16 * len;            // hot gas goes up
@@ -56,13 +73,17 @@ void vertex() {
 	vec3 n = cross(pu, pa);
 	n = dot(n, n) > 1e-12 ? normalize(n) : out_;
 	n = dot(n, out_) < 0.0 ? -n : n;
-	float len = distance(jet_from[id].xyz, jet_mid[id].xyz) + distance(jet_mid[id].xyz, jet_to[id].xyz);
+	vec3 b0;
+	vec3 b1;
+	vec3 b2;
+	bow(id, b0, b1, b2);
+	float len = distance(b0, b1) + distance(b1, b2);
 	v_q = vec4(UV.x, UV.y, UV.x * len, seed + float(id) * 0.37);
 	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
 	v_n = normalize(mat3(VIEW_MATRIX) * n);
 	NORMAL = v_n;
-	v_b = vec2(jet_mid[id].w, 1.0 - smoothstep(0.55, 0.96, abs(dot(normalize(VERTEX), normalize(mat3(VIEW_MATRIX) * ax)))));
-	if (jet_mid[id].w < 0.02) {
+	v_b = vec2(burn, 1.0 - smoothstep(0.55, 0.96, abs(dot(normalize(VERTEX), normalize(mat3(VIEW_MATRIX) * ax)))));
+	if (burn < 0.02) {
 		VERTEX = vec3(0.0, 0.0, 10.0);
 	}
 }

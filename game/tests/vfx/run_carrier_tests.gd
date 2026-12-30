@@ -29,11 +29,13 @@ func _initialize() -> void:
 	for el in 4:
 		_stage(el)
 		_ride(el)
+	for fps: int in [60, 30]:
+		await _jets_touch(fps)
 	_two_at_once()
 	_not_too_many()
 	_bound_anew()
 	_glide()
-	_allocates_nothing()
+	_grows_not()
 	if "--time" in OS.get_cmdline_user_args():
 		_time()
 	_views.free()
@@ -92,6 +94,17 @@ func _until_on(x: ActorState) -> void:
 		_step()
 
 
+## Draw calls of everything a ride wakes up: its own meshes and the shared fields that have something in them (marks lie there in every fight).
+func _draws(n: RideFX) -> int:
+	var c := _drawn(n)
+	for f in VfxFields.FIELD_COUNT:
+		if f == VfxFields.DROP and n.element != Sim.Element.WATER:          # (this way ends in the pool: those drops are of the pool)
+			continue
+		if f != VfxFields.MARK and _views.pool.fields.alive_count(f) > 0:
+			c += 1
+	return c
+
+
 func _drawn(n: RideFX) -> int:
 	return n.find_children("*", "MeshInstance3D", true, false).filter(func(m: Node) -> bool: return (m as MeshInstance3D).visible).size()
 
@@ -105,6 +118,7 @@ func _ride(el: int) -> void:
 	if _rides().is_empty():
 		return
 	var n: RideFX = _rides()[0]
+	_views.pool.fields.clear()
 	_check(n.visible and n.riding and n.element == el, "%s: it is seen and of his element" % nm)
 	_check(_drawn(n) >= 1 and _drawn(n) <= 4, "%s: %d draws" % [nm, _drawn(n)])
 	var off := 0.0
@@ -119,10 +133,10 @@ func _ride(el: int) -> void:
 			break
 		var last := n._spot[n._n - 1]
 		off = maxf(off, Vector2(last.x - _a.pos.x, last.z - _a.pos.z).length())
-		most = maxi(most, _drawn(n))
+		most = maxi(most, _draws(n))
 	_check(ticks > 20, "%s: rode %d ticks" % [nm, ticks])
 	_check(off < 0.05, "%s: its line ends under his feet (%.3f m off at the most)" % [nm, off])
-	_check(most <= 4, "%s: %d draws at the most" % [nm, most])
+	_check(most <= 4, "%s: %d draws at the most, particles and all" % [nm, most])
 	var step := 0.0
 	for i in range(1, n._n):
 		var p := n._spot[i]
@@ -133,11 +147,70 @@ func _ride(el: int) -> void:
 	_h.release(_a, "ride")
 	_h.it(_a).move = Vector3.ZERO
 	var stays := 0
+	most = 0
 	while n in _rides() and stays < 2400:
 		_step()
+		most = maxi(most, _draws(n))
 		stays += 1
+	_check(most <= 4, "%s: %d draws at the most as it ends" % [nm, most])
 	_check(stays > 60 and stays < 2400, "%s: its trace stays %.1f s and is gone" % [nm, stays * DT])
 	_check(n._light == null or not n._light.visible or n._light.light_energy <= 0.001, "%s: no lamp left behind" % nm)
+
+
+var _feet: Array[Vector3] = []       # as drawn: both ankles, both wrists
+
+func _see(skel: Skeleton3D) -> void:
+	_feet.clear()
+	for nm: String in ["foot.L", "foot.R", "hand.L", "hand.R"]:
+		_feet.append(skel.global_transform * skel.get_bone_global_pose(skel.find_bone(nm)).origin)
+
+
+## The flames come out of the rear sole and both palms as they are drawn, from the first picture to the last, at 60 pictures a second and at 30.
+func _jets_touch(fps: int) -> void:
+	_stage(Sim.Element.FIRE)
+	var fv := FighterView.new()
+	root.add_child(fv)
+	fv.setup(_a.id, {})
+	fv.snap(_a)
+	_fx.fighters[_a.id] = fv
+	fv.skel.skeleton_updated.connect(_see.bind(fv.skel))
+	Engine.max_fps = fps
+	_go(_a)
+	var sole := 0.0
+	var palm := 0.0
+	var seen := 0
+	var early := 0.0
+	for i in 200:
+		var t := 0
+		while t < 60 / fps:
+			_h.log.clear()
+			_h.step()
+			_fx.handle(_h.log)
+			fv.push_state(_a)
+			t += 1
+		fv.render(_a, 1.0, 1.0 / fps)
+		_fx.update_continuous(1.0 / fps)
+		await process_frame
+		if seen > 0 and not Ride.on(_a):
+			break
+		var on := _rides().filter(func(n: RideFX) -> bool: return n.riding)
+		if on.is_empty():
+			continue
+		var n: RideFX = on[0]
+		seen += 1
+		sole = maxf(sole, minf(n._sole.distance_to(_feet[0]), n._sole.distance_to(_feet[1])))
+		palm = maxf(palm, maxf(n._palm_l.distance_to(_feet[2]), n._palm_r.distance_to(_feet[3])))
+		if seen <= 6:
+			early = maxf(early, sole)
+	print("jets at %d fps: %.3f m off the sole at the most, %.3f m off the hands, %d pictures" % [fps, sole, palm, seen])
+	_check(seen > 20 * fps / 60, "%d fps: %d pictures of the ride" % [fps, seen])
+	_check(sole < 0.08 and early < 0.08, "%d fps: the jet leaves the foot as it is drawn (%.3f m off at the most, %.3f in the first six pictures)" % [fps, sole, early])
+	_check(palm < 0.02, "%d fps: and the hands (%.3f m)" % [fps, palm])
+	_step(3)
+	_check(not fv.skel.skeleton_updated.get_connections().any(func(c: Dictionary) -> bool: return (c.callable as Callable).get_object() is RideFX), "he is off it and it has let go of him")
+	Engine.max_fps = 0
+	_fx.fighters.erase(_a.id)
+	fv.free()
 
 
 func _two_at_once() -> void:
@@ -213,12 +286,13 @@ func _one(n: RideFX, el: int, frames: int) -> void:
 		n.sun(1.0)
 		n.over(VfxFields.Ground.DUST)
 		if el == Sim.Element.FIRE:
-			n.limbs(p, p + Vector3.UP, p + Vector3(0.4, 1, 0), DT)
+			n.limbs(p, p + Vector3.UP, p + Vector3(0.4, 1, 0))
 		n.advance(DT)
 	n.end()
 
 
-func _allocates_nothing() -> void:
+## Nothing is kept: no object more, no growth. (What is taken and given back within a frame does not show here.)
+func _grows_not() -> void:
 	_stage(Sim.Element.WATER)
 	var n: RideFX = _views.pool.get_fx("ride")
 	var things := 0
@@ -232,7 +306,7 @@ func _allocates_nothing() -> void:
 			n.reset()
 	_check(int(Performance.get_monitor(Performance.OBJECT_COUNT)) == things, "no object is made while somebody rides")
 	var more := OS.get_static_memory_usage() - before
-	_check(more <= 4096, "nothing is allocated after the first laps (%d bytes in 3)" % more)
+	_check(more <= 4096, "no memory is kept after the first laps (%d bytes in 3)" % more)
 
 
 func _time() -> void:

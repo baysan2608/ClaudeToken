@@ -70,7 +70,6 @@ const GLIDE_WAKE_M := 2.5      # m over the floor below which a glide stirs it
 var _glides := {}            # actor id -> what their glide still owes the floor under it (m)
 var _wakes := {}             # actor id -> tick of the last push their ride gave the pool ...
 const WAKE_TICKS := 15                    # ... and how long that is enough for
-var _feet := {}              # FighterView -> its two foot bones
 const TRACKS := 3                         # of rides that are over: one more, and the oldest goes
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
@@ -96,7 +95,6 @@ func bind(w: CombatWorld) -> void:
 	_rides.clear()
 	_wakes.clear()
 	_glides.clear()
-	_feet.clear()
 	_heat_fx.clear()
 	for id: int in _readied:
 		_drop_cue(_readied[id])
@@ -1136,7 +1134,7 @@ func _gone_past(e: Dictionary, a: int) -> void:
 	if el < 0:
 		el = Sim.Element.AIR
 	var look: Array = NEAR_LOOK[el]
-	var tr := _wind_trail(NEAR_WIDE, look[0], look[1])
+	var tr := _wind_trail(NEAR_WIDE, look[0], look[1]) if el != Sim.Element.AIR else null       # (of wind one sees only what it carries)
 	if tr != null:
 		var q := {"node": tr, "t": 0.0, "dur": NEAR_S, "kind": "pass", "actor": a, "dir": dir, "side": side, "at": ear}
 		_transient.append(q)
@@ -1187,8 +1185,8 @@ func _dragged_along(el: int, ear: Vector3, dir: Vector3, side: Vector3) -> void:
 				if i % 2 == 0:
 					f.puff(VfxFields.DUST, p, v * 0.6, 0.08, 0.24, 0.34, VfxFields.DUST_TINT, 0.34, 4.0, 0.0, fy, 0.0, late, 0.25)
 			_:
-				f.puff(VfxFields.STEAM, p, v * 0.8, 0.08, 0.24, 0.32, Color(SWIRL_TINT.x, SWIRL_TINT.y, SWIRL_TINT.z), 0.34, 4.0, 0.0, fy, 0.0, late, 0.30)
-				if i % 6 == 0:
+				f.puff(VfxFields.DUST, p, v * 0.8, 0.07, 0.26, 0.36, f.dust_of(f.ground_at(ear)), 0.42, 4.0, 0.0, fy, 0.0, late, 0.45)
+				if i % 3 == 0:
 					f.chip(VfxFields.LEAF, p, v * 0.7, 0.06, 0.9, f.leaf_tint(), fy, 9.0, late, 3.0)
 
 
@@ -1235,6 +1233,9 @@ func _ride_starts(a: int, element: int, dir: Vector3) -> void:
 		return
 	_rides[a] = n
 	n.begin(element, ac.pos, dir, world.arena, _fields().ground_at(ac.pos))
+	var fv: FighterView = fighters.get(a, null)
+	if fv != null:
+		n.wear(fv.skel)
 	n._sunlit = _in_sun(ac.pos)
 	n.sun(n._sunlit)
 	if world.arena.in_pool(ac.pos.x, ac.pos.z):
@@ -1274,8 +1275,6 @@ func _update_rides(dt: float) -> void:
 		if (world.tick + a) % 4 == 0:
 			n.sun(_in_sun(ac.pos))
 			n.over(_fields().ground_at(ac.pos))
-		if n.element == Sim.Element.FIRE and fv != null:
-			n.limbs(_rear_sole(fv, at, ac.action.data.dir), fv.hand_position(false), fv.hand_position(true), dt)
 		if n.element != Sim.Element.EARTH and world.arena.in_pool(ac.pos.x, ac.pos.z) and world.tick - int(_wakes.get(a, -99)) >= WAKE_TICKS:
 			_wakes[a] = world.tick
 			WorldForce.push(ac.pos, 0.0, 0.32, 3.5)
@@ -1343,24 +1342,6 @@ func _out_of_the_air(at: Vector3) -> void:
 
 func _in_sun(p: Vector3) -> float:
 	return views._place.in_sun(p + Vector3(0.0, 0.25, 0.0)) if views._place != null else 1.0
-
-
-## The foot that is further back on his way.
-func _rear_sole(fv: FighterView, at: Vector3, dir: Vector3) -> Vector3:
-	var best := at - dir * 0.45 + Vector3(0.0, 0.08, 0.0)
-	if fv.skel == null:
-		return best
-	if not _feet.has(fv):
-		_feet[fv] = Vector2i(fv.skel.find_bone("foot.L"), fv.skel.find_bone("foot.R"))
-	var least := INF
-	for b in [(_feet[fv] as Vector2i).x, (_feet[fv] as Vector2i).y]:
-		if b < 0:
-			continue
-		var p: Vector3 = fv.skel.global_transform * fv.skel.get_bone_global_pose(b).origin
-		if (p - at).dot(dir) < least:
-			least = (p - at).dot(dir)
-			best = p
-	return best
 
 
 func update_continuous(dt: float) -> void:

@@ -110,6 +110,11 @@ void fragment() {
 	float thick = v_s.x * (0.65 + 0.7 * a.b);
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, froth,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
+#ifdef WATER_LITE
+	// the floor cannot be seen through it here, only the warm sky on it: as thick as it is it keeps the teal that quality 1 and 2 get from below
+	float body = (1.0 - foam * 0.8) * (0.35 + 0.65 * smoothstep(0.01, 0.10, thick));
+	w.rgb = mix(w.rgb, dot(w.rgb, vec3(0.30, 0.55, 0.15)) * vec3(0.40, 1.16, 1.28), 0.58 * body);
+#endif
 	ALBEDO = w.rgb;
 	ALPHA = w.a * al;
 }

@@ -272,7 +272,7 @@ func _read_seat(nm: String, cam: Camera3D) -> void:
 	var skins: Array[Node3D] = []
 	for n in g.body_views.pool.find_children("*", "MeshInstance3D", true, false):
 		var o := n.get_parent()
-		if (o is WaterBody and n.name == "Skin" or o is SplashFX) and (n as Node3D).is_visible_in_tree():
+		if (o is WaterBody and (n.name == "Skin" or n.name == "Fan") or o is SplashFX) and (n as Node3D).is_visible_in_tree():
 			skins.append(n)
 	RenderingServer.force_draw(false)
 	RenderingServer.force_draw(false)

@@ -395,6 +395,11 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"water_body":
 			node.pose(PackedVector3Array([at, at + Vector3(tiny, 0, 0), at + Vector3(tiny, tiny, 0)]), 0.05, tiny)
 			node.show_at(1.0)
+			node._fan_mi.visible = true
+			node._fan_mat.set_shader_parameter("at", at)
+			node._fan_mat.set_shader_parameter("room", Vector3.ONE * tiny)
+			node._fan_mat.set_shader_parameter("run", 1.0)
+			node._fan_mi.custom_aabb = AABB(at - Vector3.ONE * tiny, Vector3.ONE * tiny * 2.0)
 		"water_shield":
 			node.setup(tiny)
 			node.position = at

@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://presentation/shaders/water_run_lite.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+metadata/source = "ee15ef3b0d1e6c8f"

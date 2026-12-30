@@ -47,6 +47,9 @@ const WHOLE := 0.16                  # s after a blow in which what bursts is st
 const HEAD := 6                      # masses to either side of the leading one that fly as one lump
 const RUNS := 0.62                   # s that what fell off somebody runs on along the floor
 
+const FAN_M := 2.2                   # m it runs as one fan ...
+const FAN_S := 0.95                  # ... and s until that is dry
+
 var state := S.IDLE
 var count := 0
 var age := 0.0                       # s in this state
@@ -102,6 +105,10 @@ var _blow := Vector3.FORWARD         # along the floor, the way it was going whe
 var _half := 0                       # the mass that parts what goes round one side from what goes round the other
 var _wets := false                   # leaves marks of its own (a lash has no puddle in the simulation)
 
+var _fan := -1.0                      # s the fan along the floor has run, < 0: there is none
+var _fan_at := Vector3.ZERO
+var _fan_mi: MeshInstance3D
+var _fan_mat: ShaderMaterial
 var _mi: MeshInstance3D
 var _shade: MeshInstance3D
 var _mat: ShaderMaterial
@@ -130,6 +137,14 @@ func _init() -> void:
 	_shade.material_override = _shade_mat
 	_shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(_shade)
+	_fan_mat = VfxMaterials.make_water("water_run")
+	_fan_mat.set_shader_parameter("tear_tex", VfxTextures.tex("water_tear"))
+	_fan_mi = MeshInstance3D.new()
+	_fan_mi.name = "Fan"
+	_fan_mi.mesh = RideFX.tubes(1, 22, 44)
+	_fan_mi.material_override = _fan_mat
+	_fan_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_fan_mi)
 	reset()
 
 
@@ -190,6 +205,9 @@ func reset() -> void:
 	_wet.fill(0)
 	_low.fill(-1.0)
 	_bold = 0.0
+	_fan = -1.0
+	_fan_mi.visible = false
+	_mi.visible = true
 	_small.fill(1.0)
 	_tear.fill(0.0)
 	_len.fill(0.12)
@@ -209,6 +227,8 @@ func on_acquire() -> void:
 	for m: ShaderMaterial in [_mat, _shade_mat]:
 		m.set_shader_parameter("seed", sd)
 	light_of_court(_mat)
+	light_of_court(_fan_mat)
+	_fan_mat.set_shader_parameter("seed", sd)
 
 
 ## What clear water (clear_water in water_surface.gdshaderinc) mirrors in this court: its sky and its walls.
@@ -819,7 +839,10 @@ func _free() -> void:
 				_q[i] += d
 	_scatter()
 	_shed(38.0 if left > 0 else 0.0, 0.9)
-	if left == 0:
+	if _fan >= 0.0:
+		_fan += DT
+		_mi.visible = left > 0
+	if left == 0 and (_fan < 0.0 or _fan > FAN_S):
 		_go(S.IDLE)
 
 
@@ -843,6 +866,32 @@ func _run_on(i: int) -> bool:
 	if i > 0:
 		_cut[i - 1] = 1
 	return false
+
+
+## All that comes down off him runs outward as one fan, as far as the floor goes: neither into the pool nor up a wall.
+func _fan_out() -> void:
+	_fan = 0.0
+	var c := _who.pos
+	_fan_at = Vector3(c.x, _floor_under(c), c.z) - _blow * 0.30
+	var side := _blow.cross(Vector3.UP)
+	var most := FAN_M * clampf(sqrt(_mass / 9.0), 0.6, 1.0)
+	var far := Vector3.ZERO
+	for k in 3:
+		var way := [(_blow * 0.35 - side).normalized(), _blow, (_blow * 0.35 + side).normalized()][k] as Vector3
+		var m := 0.4
+		while m < most:
+			var p := _fan_at + way * (m + 0.3)
+			if arena != null and arena.in_pool(p.x, p.z) or absf(_floor_under(p) - _fan_at.y) > 0.10:
+				break
+			m += 0.3
+		far[k] = minf(m, most)
+	_fan_mat.set_shader_parameter("at", _fan_at)
+	_fan_mat.set_shader_parameter("dir", _blow)
+	_fan_mat.set_shader_parameter("room", far)
+	_fan_mi.custom_aabb = AABB(_fan_at - Vector3(3.0, 0.3, 3.0), Vector3(6.0, 1.0, 6.0))
+	_fan_mi.visible = true
+	if is_inside_tree():               # the stone is dark from the first moment: that shape is seen from afar, and it stays
+		fields().mark("wet", _fan_at + _blow * (0.50 * far.y), 0.62 * maxf(far.y, 0.8), 10.0, Vector3.UP, Color.WHITE, 1.0)
 
 
 ## Where water runs the stone goes dark at once: that is what one sees of it from afar, and what stays.
@@ -893,6 +942,8 @@ func _round(i: int, v: Vector3, out: Vector3) -> Vector3:
 func _land(i: int, v: Vector3) -> void:
 	if _who != null and _struck and age < LIFE - RUNS and not (arena != null and arena.in_pool(_p[i].x, _p[i].z)):
 		_low[i] = 0.0
+		if _fan < 0.0:
+			_fan_out()
 		_m[i] *= 1.35                               # (seen flat, from a low place)
 		var on := _blow * (6.4 + 1.6 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35 \
 				+ _blow.cross(Vector3.UP) * (2.6 * float(i - _half) / maxf(_half, 1.0))              # (a fan: one tongue, not two balls)
@@ -1072,6 +1123,10 @@ func show_at(alpha: float) -> void:
 		m.set_shader_parameter("arc", _arc)
 		m.set_shader_parameter("count", count)
 		m.set_shader_parameter("flow", _clock + alpha * DT)
+	if _fan >= 0.0:
+		var t := _fan + (alpha - 1.0) * DT
+		_fan_mat.set_shader_parameter("run", 1.0 - exp(-4.6 * maxf(t, 0.02)))
+		_fan_mat.set_shader_parameter("fall", smoothstep(0.42, FAN_S, t))
 	var box := AABB(lo - Vector3.ONE * 0.6, hi - lo + Vector3.ONE * 1.2)
 	_mi.custom_aabb = box
 	_shade.custom_aabb = box
