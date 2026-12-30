@@ -335,7 +335,7 @@ def mason_shawl_end():
     z = KNOT[2] + 0.004 - 0.168 * t
     x = KNOT[0] - 0.012 * t - 0.005 * np.sin(5.0 * t)
     ys = np.linspace(0.02, 0.24, 441)
-    y = [ys[np.nonzero(sb.torso(np.stack([np.full(441, abs(px)), ys, np.full(441, pz)], 1).astype(F)) < 0.034)[0].max()] for px, pz in zip(x, z)]
+    y = [ys[np.nonzero(sb.torso(np.stack([np.full(441, abs(px)), ys, np.full(441, pz)], 1).astype(F)) < 0.043)[0].max()] for px, pz in zip(x, z)]
     c = _smooth_rows(np.stack([x, np.maximum.accumulate(np.array(y)[::-1])[::-1], z], 1), 8)
     n = np.tile((0.0, 1.0, 0.10), (60, 1))
     wide = 0.034 + 0.058 * sstep(0.0, 0.8, t)

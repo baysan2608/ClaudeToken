@@ -22,7 +22,7 @@ const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "ha
 const EASE := {"vane_robe:cloth_main": 0.008}
 const EASE_NECK := 0.002                 # ... at the neck, where the scarf lies over it
 ## What an outfit borrows from the others besides its own garments: part -> m it is moved out along its normals, to lie over the rest.
-const TAILORED := {"warden": {"mason_mantle": 0.018, "mason_head": 0.0, "mason_hair": 0.0}}
+const TAILORED := {"warden": {"mason_mantle": 0.023, "mason_head": 0.0, "mason_hair": 0.0}}
 ## ... and whose hair is another colour than the one its roots were painted for: they are tinted like the hair, above and below these heights (m).
 const REROOTED: Array[String] = ["warden"]
 const ROOTS := Vector2(1.652, 1.606)
