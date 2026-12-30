@@ -79,8 +79,11 @@ a tap version there).
 
 ### Colours
 
-**Colours** (title and pause menu) shows your fighter turning slowly (drag to turn
-it) beside the colour sets. A set opens with silver or better against one rival,
+**Colours** (title and pause menu) opens on the court: the camera comes round to stand low
+before your fighter, the board gives way to the list of sets, and what you choose is worn at
+once in the light of that court. Drag beside the list, or press left and right, to turn him.
+The fight is held meanwhile and goes on exactly where it was. While the first court is still
+being loaded he turns on a stage of his own instead. A set opens with silver or better against one rival,
 gold turns its wraps gilt, and clearing the Gauntlet opens Laurel. A locked set
 can be looked at, not worn.
 
@@ -92,8 +95,9 @@ can be looked at, not worn.
 
 The sets change tunic and wraps; collar, trim and sash carry the element in hand.
 
-Right under the two Free play cards (Practice) are the court (Terrace, Cistern)
-and the light (Dusk, Storm); duels, trials and lessons keep their own.
+Right under the two Free play cards (Practice) are the three courts as they look (Quarter, Cistern, Kiln); the round
+skies on the chosen one are its lights (low sun, morning, storm, night), and the picture changes with them. Duels,
+trials and lessons keep their own; behind a rival's face is the court they are at home in.
 
 ### Touch (iPhone / iPad)
 
@@ -171,23 +175,29 @@ Pause opens the menu: **Resume**, **Training Path**, **Practice**, **Settings**,
 are doing: in a duel the score, what to look for in the rival, **Restart round**
 (the score stands) and **Restart match**; in a lesson its steps; in a trial the
 goal, the medal limits and your best; elsewhere the objective. Below that, the
-four moves of an element. The last row reads Leave duel / lesson / trial then.
+four moves of an element. The last row reads Leave duel / lesson / trial then;
+it asks once ("Press to leave", for 3 s), so nobody walks out by mistake.
 When something may hit you at once, the court stands still for 0.8 s after
 **Resume**, under "Ready" and a line that runs out; what you press meanwhile is kept, so a guard
 is up when the fight goes on.
 
-- **Training Path**: five chapters of lessons, trials and duels with medals and
-  rival portraits. The item to go on with is large and says so; the page opens
-  on it. A finished chapter is one line with its medals, a tap opens it; a closed
-  one says whom you have to beat.
+- **Training Path**: a way through the valley, chapter by chapter, with the
+  steps as marks on it. Slide it with a thumb; a tap on a mark brings its card, a
+  tap on the card (or on the mark again) begins. The page opens on the step to go
+  on with, and **Continue** stands beside the card whenever another one is
+  chosen. Left and right walk step by step on keys and a pad, down is the card.
+  A closed step says whom you have to beat. The three stamps beside a duel's card
+  unfold their words.
 - **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, the ten attacks of the Answers, and
-  the lab (every technique open; progress does not count while it is on).
+  the lab (every technique open; progress does not count while it is on). On a phone
+  one line under the faces and under the trials tells of the one you touch or have in focus.
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and
   one line per move for each element, with the three gauges explained below.
 - **Settings**: level of the rivals (Relaxed / Standard / Expert), music and
   effects volume, control size (0.8x to 1.4x), control opacity, layout (Default /
   Compact / Wide), left-handed layout (mirrors everything, your corner of the
   HUD and the camera's shoulder included), names on every button, camera sensitivity, invert camera,
+  text size (100, 115 or 130 %, at once; the engine does not tell the size the phone is set to),
   screen shake, weight of impact (how long a heavy hit holds the picture),
   flashes, haptics (also the controller's motors), the Assist group above,
   first-run hints, reset settings, reset progress (asks first), About (version, credits, licences
@@ -397,8 +407,19 @@ next press. Controls and gauges come in together from the edge of the screen,
 `GameActivity.HANDS_S` before the fight (`Hud.gauges_up`); the controls answer from
 their first frame. The balance bars are there only while they are not full.
 
+The court behind Colours is one node, `CourtStage` (`game/ui/court_stage.gd`): `ready_now()`,
+`enter(room)` with the share of the screen beside the board, `wear(set)`, `turn(rad)`, `leave()`.
+It draws a stand-in for the player's state with his own `FighterView`, moves the camera under
+`CameraRig` and gives everything back; the simulation is not touched. Over the title it switches off the game
+node, not the tree, and lifts a cover that is just closing. Whoever rebuilds the staged
+cameras needs to change only `_find_place()` and `_show()`.
+
 Text sizes are "interface millimetres": physical mm on a phone, up to 1.25x on
 a tablet (`UiScale.ui_unit`). The smallest role is 2.5 mm = 15 pt on an iPhone.
+The player's text size is `UiStyle.text_scale`: sentences use `UiStyle.type_px` and grow
+with all of it, headlines with half; names, buttons and numbers use `UiStyle.name_px`,
+which stops where the width of the screen does (`UiStyle.names_max`). Cards in the fight take the largest
+size at which they still fit (`UiStyle.with_text`). `run_ui_tests.gd -- --text=1.3` runs every test at that size.
 
 ### InputFrame semantics
 
@@ -512,6 +533,7 @@ Every value is clamped on load, so a hand-edited file cannot break the layout.
 | `haptics` | bool | true |
 | `reduced_motion` | bool | false |
 | `slowmo_assist` | bool | false |
+| `text_size` | 1.0, 1.15, 1.3 | 1.0 |
 | `show_debug` | bool | false |
 | `coach_hints` | bool | true (the coach turns it off when done or skipped) |
 

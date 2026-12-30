@@ -425,7 +425,19 @@ beaten on the Path (`-f` in a fight's id: before that). A second meeting stands 
 
 The plain kit lost most of its clears to second meetings in the middle of a run: at full height it won the fourth fight against one in 33 to 57 % (against somebody new 68 to 94 %), now in 65 to 77 %. With 0.3
 it would clear 16 %. The mean of the six Standard players is 44 % (first kind 36). Earth alone gains far more than ten points, and does so without any second meeting too: the new boons and Warden after a
-friendlier fourth fight suit it. `gauntlet_lab.gd -- --varied` or `--firsts` plays them; the stand-ins do not know the five new boons are there and use them only by accident, a player who aims for them gets more.
+friendlier fourth fight suit it (answered below). `gauntlet_lab.gd -- --varied` or `--firsts` plays them; the stand-ins do not know the five new boons are there and use them only by accident, a player who aims for them gets more.
+
+**Earth meets fewer of its boons.** Earth had 66 % from a seed, whichever of its boons it held: taking one out moved nothing, meeting fewer of them does. In a run from a seed an Earth boon is
+drawn at 0.3 of the weight of the others (`Gauntlet.OFTEN`): it lies among the three in about every second choice instead of three in four. The rivals and the rules are as they were. Standard, second
+meetings, seeds 1 to 320 and 500 to 819 (± 2 for Earth, ± 1.2 for plain; air, water, fire at 0.4 from 160 runs, where nothing of theirs moves with the weight):
+
+| Weight of Earth's boons | earth | plain | air | water, fire | combiner |
+|---|---|---|---|---|---|
+| 1, before | 66 % | 11 % | 36 to 40 % | 52, 55 % | 36 % |
+| 0.4 | 58 % | 10.6 % | 39 % | 52, 53 % | 41 % |
+| **0.3** | **55 %** | **10 %** | 36 % | not again | 30 % |
+
+`combiner` stands for a player who puts all elements together: 30 % of 320 on the second block, not measured there before, against 36 and 41 of 160 on the first. The plain kit gives a point for it, which is within the error of these runs: one block of 320 had 12.2 %, the other 7.8 (10.0 on the same seeds before).
 
 Where the 256 plain Standard runs ended: at Mason 2, Tide 3, Ember 22, Vane 71, Warden 129; 29 got through. The climb is felt from the third fight on; the first two only
 wear one down.

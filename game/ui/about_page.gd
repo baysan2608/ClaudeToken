@@ -100,6 +100,18 @@ static func _cut(text: String, out: Array[Array]) -> void:
 	out.append([text, false])
 
 
+## The licences come with their rows already broken. A row that is full and goes on becomes one with the next, so that the text wraps where the page does.
+static func _flow(text: String) -> String:
+	var out := ""
+	var full := false
+	for line: String in text.split("\n"):
+		var first := line.strip_edges().left(1)
+		var goes_on := full and first != "" and not first in ["*", "-", "(", "=", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+		out += (" " + line.strip_edges() if goes_on else ("" if out == "" else "\n") + line)
+		full = line.length() >= 55
+	return out
+
+
 func finished() -> bool:
 	return _at >= _queue.size()
 
@@ -116,7 +128,7 @@ func _more() -> void:
 	for i in mini(PIECES_PER_FRAME, _queue.size() - _at):
 		var q := _queue[_at]
 		_at += 1
-		_box.add_child(MenuWidgets.section(q[0], u) if q[1] else MenuWidgets.label(q[0], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM, true))
+		_box.add_child(MenuWidgets.section(q[0], u) if q[1] else MenuWidgets.label(_flow(q[0]), UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM, true))
 
 
 func _gui_input(e: InputEvent) -> void:

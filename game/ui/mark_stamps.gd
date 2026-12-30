@@ -176,3 +176,4 @@ class Shelf extends VBoxContainer:
 		_body.add_child(MarkStamps.words(q.marks, _u))
 		_body.visible = true
 		MarkStamps.bring_up(_body)
+		MenuWidgets.unfold(_body, keys[i].get_global_rect().get_center())

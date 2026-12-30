@@ -53,6 +53,8 @@ var _sr := Rect2()
 var _card: ResultCard = null
 var _choice: BoonCard = null       # between two fights of the Gauntlet, where the result stands
 var _card_key := ""
+var _card_text := 9.0              # the largest text the card has room for, and how many frames it has stood there at that
+var _card_n := 0
 var _losses := 0                   # duels and Gauntlet runs lost in a row
 var _result_up := false            # the result on show has been counted
 var _reduced := false
@@ -295,7 +297,7 @@ func _update_card() -> void:
 	if choice.is_empty():
 		d = result_data()
 		_count_result(d)
-	var key := "%s %.2f %s" % [d.get("key", ""), _u, _sr]
+	var key := "%s %.2f %s %s" % [d.get("key", ""), _u, _sr, UiStyle.text_scale]
 	if d.is_empty() or key != _card_key:
 		for c: PanelContainer in [_card, _choice]:
 			if c != null:
@@ -303,15 +305,17 @@ func _update_card() -> void:
 		_card = null
 		_choice = null
 		_card_key = ""
+		_card_text = 9.0
 	if d.is_empty():
 		return
 	if _shown() == null:
 		_card_key = key
+		_card_n = 0
 		if choice.is_empty():
-			_card = ResultCard.new(d, _u, _card_w())
+			_card = UiStyle.with_text(_card_text, ResultCard.new.bind(d, _u, _card_w()))
 			_card.pressed.connect(func(what: String) -> void: emit_signal(what + "_pressed"))
 		else:
-			_choice = BoonCard.new(d, _u, _card_w())
+			_choice = UiStyle.with_text(_card_text, BoonCard.new.bind(d, _u, _card_w()))
 			_choice.picked.connect(func(id: String) -> void: boon_picked.emit(id))
 		add_child(_shown())
 	if _choice != null:
@@ -354,8 +358,19 @@ func _place_card(c: PanelContainer, t: float) -> void:
 	c.size = Vector2(w, 0)
 	var h := c.get_combined_minimum_size().y
 	c.size = Vector2(w, h)
+	var room := _sr.size.y - 0.8 * u      # the edge it keeps to the top
+	var spare := h <= room
 	if c is ResultCard:
-		(c as ResultCard).squeeze(h, _sr.size.y - 0.8 * u)      # the edge it keeps to the top
+		spare = (c as ResultCard).squeeze(h, room)
+	_card_n += 1
+	if not spare and _card_n > 3 and minf(UiStyle.text_scale, _card_text) > 1.0:
+		# Everything it can do without is gone: again with smaller text, from the next frame on.
+		_card_text = UiStyle.text_below(minf(UiStyle.text_scale, _card_text))
+		c.queue_free()
+		if c is ResultCard:
+			_card = null
+		else:
+			_choice = null
 	var x := minf(full.x * 0.75 - w * 0.5, _sr.end.x - 2.0 * u - w)
 	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, t)) * 4.0 * u
 	c.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))

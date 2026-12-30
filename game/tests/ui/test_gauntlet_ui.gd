@@ -432,6 +432,27 @@ func test_the_end_of_a_run_fits_every_screen() -> void:
 					hud.show_activity(NONE, NONE, NONE, 0.0)
 
 
+## In a run from a seed Earth lies among the three less often than the others (Gauntlet.OFTEN), and nothing else about the three changes.
+func test_earth_is_offered_less_often_in_a_run_from_a_seed() -> void:
+	var seen := {0: 0, 1: 0, 2: 0, 3: 0}
+	var n := 0
+	for no in range(1, 201):
+		var g := Gauntlet.create(1, 3, no, 0)
+		for k in 4:
+			g.offer.clear()
+			g._lay_out()
+			n += 1
+			var els := g.offer.map(func(id: String) -> int: return int(Gauntlet.BOONS[id].element))
+			check(g.offer.size() == 3 and els[0] != els[1] and els[1] != els[2] and els[0] != els[2], "three boons of three elements")
+			for e: int in els:
+				seen[e] += 1
+			g.choose(g.offer[no % 3])
+	var share := func(e: int) -> float: return seen[e] / float(n)
+	check(share.call(0) > 0.30 and share.call(0) < 0.62, "Earth in %.0f %% of the choices" % (share.call(0) * 100.0))
+	for e in [1, 2, 3]:
+		check(share.call(e) > share.call(0) + 0.15, "%s in %.0f %%" % [UiStyle.ELEMENT_NAMES[e], share.call(e) * 100.0])
+
+
 ## The boons of the later runs in the hands of a player, on the way every press goes: a guard let go sends its wall.
 func test_a_boon_that_opens_a_way() -> void:
 	var g := _game()
