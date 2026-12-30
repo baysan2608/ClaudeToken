@@ -4,8 +4,9 @@ extends RefCounted
 ## cloth. Only the player's own mesh is rebuilt (once per cut, then kept), with the surfaces and materials it had, so nobody draws more for it.
 ##
 ##   short      the two ends of the sash are tucked in
-##   bound      forearms and shins are wrapped in the cloth of the sash, which has the colour of the element
+##   bound      the forearms are wrapped in the cloth of the sash, which has the colour of the element; the shins keep the colour of the wraps
 ##   shoulders  a shoulder cloth in the colour of the wraps, cut like the Warden's
+##   legs       trousers and shoes in the colour of the wraps
 
 const BODY := "outfit_player_body"
 const CLOTH_FROM := "outfit_warden_body"
@@ -51,7 +52,7 @@ static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> Arr
 		if called == "trim":
 			var parts := _parts(a, body.skin)
 			if "bound" in cut:
-				_dye(a, parts, ["forearm.L", "forearm.R", "shin.L", "shin.R"], SLOT.accent)
+				_dye(a, parts, ["forearm.L", "forearm.R"], SLOT.accent)
 			if "short" in cut:
 				var tails := {}
 				for p: Dictionary in parts:
@@ -60,6 +61,8 @@ static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> Arr
 				a[Mesh.ARRAY_INDEX] = _without(a[Mesh.ARRAY_INDEX], tails)
 				for k: float in lods:
 					lods[k] = _without(lods[k], tails)
+		elif called == "cloth" and "legs" in cut:
+			_dye(a, _parts(a, body.skin), ["thigh.L", "thigh.R", "foot.L", "foot.R"], SLOT.wraps)
 		elif called == "outfit_a" and "shoulders" in cut and other != null:
 			_add_cloth(a, lods, other)
 		var fmt := from.surface_get_format(i) & CUSTOM

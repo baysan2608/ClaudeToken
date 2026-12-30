@@ -30,9 +30,9 @@ const SETS: Array[Dictionary] = [
 	{"id": "quarry", "name": "Quarry", "from": MARKS + "mason", "cut": ["short", "bound"], "cloth_main": Color(0.433, 0.353, 0.22), "wraps": Color(0.92, 0.92, 0.90)},
 	{"id": "heather", "name": "Heather", "from": MARKS + "tide", "cut": ["short"], "cloth_main": Color(0.567, 0.46, 0.727), "wraps": Color(0.30, 0.24, 0.38)},
 	{"id": "barley", "name": "Barley", "from": MARKS + "ember", "cut": ["bound"], "cloth_main": Color(0.913, 0.833, 0.433), "wraps": Color(0.45, 0.33, 0.20)},
-	{"id": "dawn", "name": "Dawn", "from": MARKS + "vane", "cut": ["shoulders"], "cloth_main": Color(0.86, 0.567, 0.647), "wraps": Color(0.42, 0.38, 0.52)},
-	{"id": "nightfall", "name": "Nightfall", "from": MARKS + "warden", "cut": ["shoulders", "bound"], "cloth_main": Color(0.30, 0.14, 0.46), "wraps": Color(0.60, 0.62, 0.72)},
-	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.513, 0.567, 0.22), "wraps": Color(0.86, 0.80, 0.66)},
+	{"id": "dawn", "name": "Dawn", "from": MARKS + "vane", "cut": ["shoulders", "legs"], "cloth_main": Color(0.82, 0.56, 0.61), "wraps": Color(0.34, 0.34, 0.39)},
+	{"id": "nightfall", "name": "Nightfall", "from": MARKS + "warden", "cut": ["shoulders", "bound"], "cloth_main": Color(0.124, 0.02, 0.235), "wraps": Color(0.60, 0.62, 0.72)},
+	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.03, 0.135, 0.045), "wraps": Color(0.86, 0.80, 0.66)},
 ]
 
 
@@ -163,9 +163,9 @@ static func gift(progress: Progression) -> Dictionary:
 	return {"id": id, "name": s.name, "title": "Gilded wraps" if gilded(s, progress) else "New to wear", "colors": [pal.cloth_main, pal.wraps], "worn": worn(progress).id == id}
 
 
-## "Shoulder cloth, short sash": what a cut changes.
+## "Shoulder cloth, short sash": what a cut changes. Two colours: trousers and shoes are not of the jacket's.
 static func worn_how(s: Dictionary) -> String:
-	var words := (s.get("cut", []) as Array).map(func(c: String) -> String: return {"short": "short sash", "bound": "wraps like the sash", "shoulders": "shoulder cloth"}[c])
+	var words := (s.get("cut", []) as Array).map(func(c: String) -> String: return {"short": "short sash", "bound": "arm wraps like the sash", "shoulders": "shoulder cloth", "legs": "two colours"}[c])
 	var line := ", ".join(words)
 	return line.left(1).to_upper() + line.substr(1)
 

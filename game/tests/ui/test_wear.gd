@@ -94,6 +94,12 @@ func test_the_cuts() -> void:
 		check(body.mesh.get_surface_count() == plain.get_surface_count(), "%s: no more draws" % s.id)
 		var n: int = tris.call(body.mesh)
 		check(n > before if "shoulders" in cut else (n < before if "short" in cut else n == before), "%s: %d triangles, %d before" % [s.id, n, before])
+		# What the swatch shows is there to be seen: jacket and wraps have cloth of a size on the body.
+		var cloth := {}
+		for i in body.mesh.get_surface_count():
+			for c: Color in body.mesh.surface_get_arrays(i)[Mesh.ARRAY_COLOR]:
+				cloth[roundi(c.r * 255.0)] = int(cloth.get(roundi(c.r * 255.0), 0)) + 1
+		check(cloth.get(31, 0) > 1500 and cloth.get(95, 0) > 500, "%s: both colours of the swatch are worn (%s)" % [s.id, cloth])
 		check(n < before + 2600, "%s: no more than the cloth" % s.id)
 		for i in plain.get_surface_count():
 			check(body.mesh.surface_get_material(i) == plain.surface_get_material(i) and body.get_surface_override_material(i) != null, "%s: surface %d keeps its material" % [s.id, i])
@@ -122,6 +128,8 @@ func test_the_offer_fits_on_every_screen() -> void:
 				check(UiScale.safe_rect(hud.get_viewport()).grow(0.5).encloses(r), "%s: on the screen (%s)" % [tag, r])
 				for b: Button in card.buttons + [card.wear] + ([] if won else [card.practise]):
 					check(r.encloses(b.get_global_rect()) and b.size.y >= 7.0 * hud._u and not b.disabled, "%s: '%s' can be pressed" % [tag, b.text])
+				check(r.size.x <= hud.match_hud._card_w() + 0.5, "%s: no wider than its place (%.0f)" % [tag, r.size.x])
+				check(card._brief.is_visible_in_tree() or card._rows.all(func(q: Control) -> bool: return q.is_visible_in_tree()), "%s: time, damage and perfect guards are all there, in three rows or in one" % tag)
 				check(card.wear.text == "WEAR IT" or card.wear.text == "Wear it", tag)
 				var asked: Array = []
 				hud.match_hud.wear_pressed.connect(func() -> void: asked.append(true))
