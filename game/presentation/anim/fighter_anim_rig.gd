@@ -53,6 +53,9 @@ const PALM_UP_R := Quaternion(0.445857, 0.592256, 0.548747, 0.386421)      # a h
 const PALM_UP_L := Quaternion(-0.466387, 0.677384, 0.459289, -0.335689)
 const LIFT_IN := 0.11                # s for a hand to come under a rising stone, and to leave it
 const LIFT_OUT := 0.08
+const RIDE_PRESS := 0.06             # m deeper in a full curve
+const RIDE_PUMP := 0.035             # m the knees give and take on the way
+const RIDE_LOOK := 0.35              # rad the head goes ahead into it
 const RISE_BLOW := 0.35             # m/s, off a ride for as long as the blow lasts
 const OUT_OF_RIDE := 0.23            # s
 const RISE := 1.6                    # m/s
@@ -133,6 +136,10 @@ var lift_out := LIFT_OUT
 var fist_stop := INF                 # m in front of him the striking wrist may go
 var rooted := false                  # a hard push: both soles stay on the floor and are dragged over it
 var _was_rooted := false
+var curve := 0.0                     # -1..1, + a ride turns to his right
+var _curve := 0.0
+var _pump := 0.0
+var ride_w := 0.0
 var _was_carried := false
 var _out_u := 1.0
 var blow := false                    # an attack is on
@@ -333,6 +340,7 @@ func reset() -> void:
 	_low_y = INF
 	_was_carried = false
 	_out_u = 1.0
+	ride_w = 0.0
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -553,7 +561,7 @@ func _modify(sk: Skeleton3D) -> void:
 			fp.pivot = pivoting
 			fp.rooted = rooted
 			if dt > 0.0:
-				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h) if not carried else 1.0     # carried along, no foot takes hold of the floor
+				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h) if not carried and _out_u > 0.4 else 1.0     # carried along, no foot takes hold of the floor
 				_clear = minf(_clear, hgt)
 				fp.update(dt, bw, head, hgt, back, floor_y, world_vel, hips_w, gait, braced, urgency, feet[1 - i], arena, run_out, leap)
 			var turn := Quaternion(Vector3.UP, fp.yaw)
@@ -615,6 +623,9 @@ func _modify(sk: Skeleton3D) -> void:
 	if low_w > 0.004:
 		var up := hp.y + body.y - low.hips * leg_k                          # what the walk stands above the stance the blows come from
 		body.y += low.give - clampf(up, 0.0, LowStep.MAX_DROP) * low_w
+	_answer_curve(dt)
+	if ride_w > 0.002:
+		body.y -= ride_w * (RIDE_PRESS * absf(_curve) + RIDE_PUMP * (0.5 + 0.5 * sin(_pump)))
 	if load > 0.0:
 		body.y -= LOAD_DROP.y * minf(load / 0.444, 1.0) + (LOAD_DROP.z - LOAD_DROP.y) * clampf((load - 0.444) / 0.556, 0.0, 1.1)
 	if _heave >= 0.0:
@@ -691,6 +702,8 @@ func _modify(sk: Skeleton3D) -> void:
 	# neck and head: stay more level than the banked torso, whip with hits, look at the target
 	if jab > 0.001:
 		_extend_arm(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], jab)
+	if ride_w > 0.002:
+		_reach_curve(gc)
 	_hands_to_stone(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], xf, dt)
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
@@ -703,6 +716,8 @@ func _modify(sk: Skeleton3D) -> void:
 	gx = Quaternion(ax_h, look_pitch * 0.6) * Quaternion(Vector3.UP, look_yaw * 0.47) \
 		* Quaternion(Vector3(0, 0, 1), -level.y * 0.3) * Quaternion(Vector3(1, 0, 0), -level.x * 0.35 + tired * 0.14) \
 		* HitReactor.quat(hits.head, 0.6) * gx
+	if ride_w > 0.002:
+		gx = Quaternion(Vector3.UP, -RIDE_LOOK * _curve * ride_w) * gx
 	l[S.HEAD] = gn.inverse() * gx
 	var chest_p := hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST]
 	_head_pos = chest_p + gc * _off[S.NECK] + gn * _off[S.HEAD]
@@ -818,6 +833,27 @@ func _carry_load(dt: float) -> void:
 		_heave += dt
 		if _heave > HEAVE_T.x + HEAVE_T.y:
 			_heave = -1.0
+
+
+## A ride answers to the ground and to the curve: he sinks into it, pumps with the knees, looks and reaches where it goes.
+func _answer_curve(dt: float) -> void:
+	ride_w = move_toward(ride_w, 1.0 if carried else 0.0, dt / (0.2 if carried else 0.35))
+	if ride_w <= 0.0:
+		_curve = 0.0
+		return
+	_curve = lerpf(_curve, curve if carried else 0.0, 1.0 - exp(-7.0 * dt))
+	_pump = fposmod(_pump + dt * (5.0 + 0.7 * world_vel.length()), TAU)
+
+
+func _reach_curve(gc: Quaternion) -> void:
+	var k := ride_w * _curve                        # + to his right
+	var pump := ride_w * sin(_pump - 0.9)
+	for sho: int in [S.SHO_R, S.SHO_L]:
+		var side := -1.0 if sho == S.SHO_R else 1.0
+		var into := -k * side                       # 1: the hand on the inside of the curve goes down to the ground, the other one up
+		var down := (0.42 * into if into > 0.0 else 0.22 * into) - 0.10 * pump
+		var gs := gc * _l[sho]
+		_l[sho + 1] = gs.inverse() * Quaternion(Vector3(0, 0, 1), -side * down) * Quaternion(Vector3.UP, -0.22 * k + 0.04 * pump * side) * gs * _l[sho + 1]
 
 
 ## A run has both feet off the floor for FLIGHT. Under a blow he loses speed and the flight would grow long: he comes down out of it instead.

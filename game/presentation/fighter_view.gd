@@ -55,8 +55,8 @@ const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnim
 	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
 	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
 const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air"]
-const RIDE_BANK := deg_to_rad(24.0)   # into the curve, at most ...
-const RIDE_BANK_AT := 20.0            # m/s2 across at which that is reached
+const RIDE_BANK: Array[float] = [0.24, 0.42, 0.40, 0.42]     # rad into the curve at most, by element (Earth stands on something flat) ...
+const RIDE_BANK_AT := 10.5            # m/s2 across at which that is reached
 const GLIDE_BANK := deg_to_rad(18.0)
 const GLIDE_AT := 6.0                 # m/s2 to the side at which that is reached
 const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
@@ -1486,7 +1486,8 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.carried = riding
 	rig.blow = inst != null and not riding and a.stun <= 0.0 and (inst.id.ends_with("_attack") or inst.id.ends_with("_tech"))
 	var curve := clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
-	rig.bank_target = Vector2(RIDE_TIP[inst.element], curve * RIDE_BANK) if riding else Vector2.ZERO
+	rig.curve = curve
+	rig.bank_target = Vector2(RIDE_TIP[inst.element], curve * RIDE_BANK[inst.element]) if riding else Vector2.ZERO
 	if a.gliding and not a.grounded and a.stun <= 0.0:
 		rig.bank_target = Vector2(0.0, clampf(_acc_s.dot(Basis(Vector3.UP, a.facing) * Vector3.RIGHT) / GLIDE_AT, -1.0, 1.0) * GLIDE_BANK)      # he faces his rival, not the way he flies
 		rig.bank_air = true
