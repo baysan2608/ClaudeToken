@@ -92,6 +92,23 @@ warm-up takes behind its cover (`VfxPool.EVERYWHERE`). The splinters of breaking
 
 In the counters `draw` is a pipeline a picture had to wait for: the hitch. `special` compiles in the background and is no hitch.
 
+The other duels and two activities, 20 s each (`dev/pipelines.gd --scenario=... --quality=... --seconds=20 --step=10`), `draw` in the fight:
+
+| | Mason | Ember | Vane | Warden | Tide, second | `les_guard` | `les_melt` | `cold_hands` |
+|---|---|---|---|---|---|---|---|---|
+| tier 0, before | 0 | 0 | 2 | 0 | 1 | 0 | 0 | 0 |
+| tier 0, now | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tier 2, before | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Two effects of the wind stood in the warm-up without being drawn there. The trail (`glide_trail`) builds its ribbon as it moves, and nothing moves while
+warming up; the push was warmed blowing upward, and an updraft has neither cone nor front. An effect that builds its mesh in `advance()` or hides parts
+by direction needs a case in `VfxPool._prewarm_node` that shows all of it.
+
+How long may the cover stand? The player never waits for all of it: at the launch the warm-up ends after 21 s at the latest, 2.5 s after a tap, and
+3.5 s when it runs without the launch sheet; the rest compiles when it is first seen. The software renderer (39 to 47 s at tier 0, 87 to 158 s at tier 2, three runs at once) says nothing about a phone;
+the time there is still to be measured. What such a cut leaves out is now decided by the order of `VfxPool._init`: steps, plain strikes and what they hit
+first, then guard and charges, lava and lightning last. (Before, dust, impacts and splashes came last.)
+
 ## Signal 11 in tools (a fault of Godot 4.7.2's sound server)
 
 Drawn screenshot runs sometimes ended with signal 11 between the title and the first court. Not the picture: the mix thread
