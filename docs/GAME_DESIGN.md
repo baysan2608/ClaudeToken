@@ -155,7 +155,7 @@ Six new sets of clothes come from marks: any three of a rival's six (both meetin
 Warden's shoulder cloth over the jacket. Every set shows both colours of its swatch somewhere: the shins always keep the colour of the wraps. One mesh per cut, made once (13 to 28 ms on the test machine, under the cover between courts or on the result card), with the surfaces and materials the player had: no more draws. Bare forearms are
 not among them: the body has no skin under the wraps.
 
-When something was opened (medal, marks, Gauntlet), the winner stands beside the result card in it as the medal lands, and the card has "New to wear" with "Wear it". Unasked, it is off again in the next court. A trial that gave
+When something was opened (medal, marks, Gauntlet), the winner stands beside the result card in it as the medal lands, and the card has "New to wear" with "Wear it". Unasked, it is off again in the next court. On a screen where the card would grow too tall its numbers move into one row ("1:11   46 damage   3 perfect"). A trial that gave
 a technique has "Try it": Draw heat and Return current lead to the Answers (once open), the others to Free Spar.
 
 ## The Gauntlet

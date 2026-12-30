@@ -302,18 +302,20 @@ Skill 0.6. A run climbs in steps between the levels (`Gauntlet.LADDER`, `Rivals.
 | Expert | plain | 40 | 0 % | 0 % | 1.0 | 64 |
 | Expert | combiner | 40 | 0 % | 0 % | 1.4 | 92 |
 
-Runs from a seed (`Gauntlet.plan`: another order, other courts, two second meetings on Standard and Expert, thirteen boons), same players:
+Runs from a seed (`Gauntlet.plan`: another order, other courts, thirteen boons), same players. Two of the five come as in their second meeting on Standard and Expert, but only once Warden has been
+beaten on the Path (`-f` in a fight's id: before that). A second meeting stands 0.2 of a level lower on the ladder (`Gauntlet.SECOND_EASE`):
 
-| Setting | Player | Runs | All five beaten, first kind | All five beaten, from a seed |
-|---|---|---|---|---|
-| Relaxed | plain | 40 | 87 % | 93 % |
-| Standard | plain | 160 | 11 % | 4 % |
-| Standard | combiner | 176 | 35 % of 192 | 27 % |
-| Standard | earth, water, fire, air | 32 each | 42, 51, 53, 28 % | 56, 47, 47, 22 % |
-| Expert | plain, combiner | 24 each | 0 % | 0 % |
+| Setting | Player | Runs each | First kind | From a seed, before Warden is beaten | From a seed, with second meetings | The same at full height, before |
+|---|---|---|---|---|---|---|
+| Relaxed | plain, combiner | 64 | 87 % (plain) | the same as with them | 94, 98 % | 93 % (plain) |
+| **Standard** | **plain** | **320** | 7.5 % (11 % in the 256 runs above) | 12 % | **12 %** | 5 % |
+| Standard | combiner | 160 | 35 % | 40 % | 36 % | 27 % |
+| Standard | earth, water, fire, air | 160 | 42, 51, 53, 28 % | 72, 59, 47, 34 % | 67, 52, 55, 40 % | 56, 47, 47, 22 % |
+| Expert | plain, combiner | 64 | 0 % | not measured | 0 % | 0 % |
 
-The mean over the six Standard players goes from 37 to 34 %. The plain kit loses most: two of its five rivals bring a second element. `--varied` in the command of
-`gauntlet_lab.gd` plays them; the stand-ins do not know the five new boons are there and use them only by accident, a player who aims for them gets more.
+The plain kit lost most of its clears to second meetings in the middle of a run: at full height it won the fourth fight against one in 33 to 57 % (against somebody new 68 to 94 %), now in 65 to 77 %. With 0.3
+it would clear 16 %. The mean of the six Standard players is 44 % (first kind 36). Earth alone gains far more than ten points, and does so without any second meeting too: the new boons and Warden after a
+friendlier fourth fight suit it. `gauntlet_lab.gd -- --varied` or `--firsts` plays them; the stand-ins do not know the five new boons are there and use them only by accident, a player who aims for them gets more.
 
 Where the 256 plain Standard runs ended: at Mason 2, Tide 3, Ember 22, Vane 71, Warden 129; 29 got through. The climb is felt from the third fight on; the first two only
 wear one down.

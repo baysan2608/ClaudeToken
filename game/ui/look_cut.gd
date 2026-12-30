@@ -6,7 +6,7 @@ extends RefCounted
 ##   short      the two ends of the sash are tucked in
 ##   bound      the forearms are wrapped in the cloth of the sash, which has the colour of the element; the shins keep the colour of the wraps
 ##   shoulders  a shoulder cloth in the colour of the wraps, cut like the Warden's
-##   legs       trousers and shoes in the colour of the wraps
+##   legs       trousers, the cloth at the side and shoes in the colour of the wraps
 
 const BODY := "outfit_player_body"
 const CLOTH_FROM := "outfit_warden_body"
@@ -63,8 +63,11 @@ static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> Arr
 					lods[k] = _without(lods[k], tails)
 		elif called == "cloth" and "legs" in cut:
 			_dye(a, _parts(a, body.skin), ["thigh.L", "thigh.R", "foot.L", "foot.R"], SLOT.wraps)
-		elif called == "outfit_a" and "shoulders" in cut and other != null:
-			_add_cloth(a, lods, other)
+		elif called == "outfit_a":
+			if "legs" in cut:              # the cloth that hangs at the side, not the jacket, which reaches as far down
+				_dye(a, _parts(a, body.skin).filter(func(p: Dictionary) -> bool: return not p.bones.has("spine")), ["thigh.L", "thigh.R"], SLOT.wraps)
+			if "shoulders" in cut and other != null:
+				_add_cloth(a, lods, other)
 		var fmt := from.surface_get_format(i) & CUSTOM
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, fmt)
 		out.surface_set_material(i, from.surface_get_material(i))
