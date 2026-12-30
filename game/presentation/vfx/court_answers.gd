@@ -614,9 +614,12 @@ func _put_out(f: VfxFields, e: Dictionary) -> void:
 		# one cloud: it wells out of the mouth, climbs its brick over the roof and has thinned away after two seconds. (Steam is gone 1.7 m over the floor it
 		# is told of: here that is the mouth, or all of it would have been left out.)
 		var sill := at.y + 0.05
-		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, -0.25, 0), out * 0.9 + Vector3(0, 0.55, 0), 0.65, 2.20, 2.1, 0.85, 0.05, 0.95, false, sill, 0.0, 1.5, 0.30, 0.95)
-		g.wisp(GasField.STEAM, at + out * 0.25 + Vector3(0, -0.10, 0), out * 0.45 + Vector3(0, 1.00, 0), 0.55, 2.00, 2.3, 0.75, 0.05, 0.95, false, sill, 0.12, 1.3, 0.35, 0.90)
-		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, 0.10, 0), out * 0.6 + Vector3(0, 0.80, 0), 0.50, 1.80, 2.0, 0.60, 0.05, 0.95, false, sill, 0.35, 1.3, 0.35, 0.85)
+		# Unlike in size and way, or their square pages lie on one another and the cloud has corners.
+		var side := out.cross(Vector3.UP)
+		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, -0.20, 0), out * 0.8 + Vector3(0, 0.50, 0), 0.60, 1.75, 1.9, 0.80, 0.05, 0.95, false, sill, 0.0, 1.5, 0.30, 0.95)
+		g.wisp(GasField.STEAM, at + out * 0.25 + side * 0.20, out * 0.35 + side * 0.40 + Vector3(0, 1.25, 0), 0.42, 1.25, 2.2, 0.75, 0.05, 0.95, false, sill, 0.10, 1.3, 0.35, 0.90)
+		g.wisp(GasField.STEAM, at + out * 0.28 - side * 0.22, out * 0.5 - side * 0.55 + Vector3(0, 0.85, 0), 0.38, 1.10, 2.0, 0.65, 0.05, 0.95, false, sill, 0.22, 1.3, 0.35, 0.90)
+		g.wisp(GasField.STEAM, at + out * 0.25 + Vector3(0, 0.05, 0), out * 0.3 - side * 0.10 + Vector3(0, 1.70, 0), 0.30, 0.90, 2.1, 0.60, 0.05, 0.95, false, sill, 0.40, 1.3, 0.40, 0.95)
 		f.droplet_burst(at + out * 0.2, (out + Vector3.UP * 0.6).normalized(), 9.0, 2.2, world.arena.ground_height(at.x + out.x * 0.5, at.z + out.z * 0.5, at.y), 0.9, 0.013)
 	else:
 		g.wisp(GasField.SOOT, at + out * 0.15, out * 0.25 + Vector3(0, 0.6, 0), 0.25, 0.55, 1.6, 0.35, 0.05, 0.95, false, -1000.0, 0.0, 1.2, 0.4)
