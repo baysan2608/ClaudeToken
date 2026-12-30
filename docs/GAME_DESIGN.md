@@ -278,6 +278,28 @@ Saved in `user://progress.cfg`. Section `[progress]` is the first version and ne
   led. `Progression.seen` remembers it from its start on (`tell_once`). The About page offers "Watch the ending" once the Warden is beaten. Reduced motion: still pictures.
   `GameActivity.start_epilogue(game, then)` shows it from code; nothing is simulated and nothing saved meanwhile.
 
+## The Quiet Hour
+
+One walks through the three courts alone, in the light one likes: no rival, no bars, no clock, the same buttons and the same rules as in a fight. This is the
+exploration of the game and the calm side of mastery: whoever knows what the elements do to each other sees what a place is waiting for.
+
+- **Finds.** Four a court, one for each element, none by accident (two minutes of random play find fewer than two). Each gives a sign from about 6 m, a riddle of
+  at most eight words on the pause page, a change in the place itself that stays, and two lines about those who trained here.
+
+| | Earth | Water | Fire | Air |
+|---|---|---|---|---|
+| Quarter Court | the slab that sounds hollow | the picture under the ice of the pool | the bowl that waits for the other one's fire | the seat on the high ledge |
+| Cistern | two pans to weigh, a sluice between them | stillness on the grate | the bolt that wakes the lamps | four broken columns, four notes |
+| Kiln Yard | the mould in the iron plate (with Fire) | the pot whose glaze cracks into a map | the kiln that has been cold for years | two breaths into the forge |
+
+- **Gates** lead from court to court (dark for at most 1.5 s), so the three are places of one city.
+- **Somebody is there:** Mason, Tide or Ember at their own business, Vane and the Warden when it storms. They look up, say a word about the last duel, and Strike
+  beside them is the challenge: both bow, the duel begins there, and afterwards the Quiet Hour goes on.
+- **It gives** clothes: Banner, Tile and Copper red for a court each, Vesper with a mantle for all twelve.
+- Rules in `game/core/finds.gd` (pure functions on the world and its events), mode in `game/match/quiet_hour.gd`, what one sees in `game/presentation/finds_view.gd`,
+  `gate_walk.gd`, numbers in `docs/TUNING_LOG.md` (QH). To see every find opened with real inputs: `--autoplay=show_quiet`, `show_quiet_cistern`, `show_quiet_kiln`,
+  `show_challenge` (`game/actors/showcase_quiet*.gd`).
+
 ## Arenas
 
 `ArenaMap.make(id)`: `lab` (open court, one pool, a separate metal plate) and `cistern` (two basins joined by a channel that

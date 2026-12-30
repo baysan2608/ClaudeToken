@@ -681,7 +681,7 @@ Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close 
 ## Quiet Hour
 
 One walks through a court alone (`match/quiet_hour.gd`), the four elements open what it hides (`core/finds.gd`, shown by `presentation/finds_view.gd`,
-painted by `tools/blender_env/finds_paint.py`). Order: `docs/research/elements/quiet.md`.
+painted by `tools/blender_env/finds_paint.py`). What it is for: *The Quiet Hour* in `docs/GAME_DESIGN.md`.
 
 | # | What | Value | Why |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 class_name Finds
 extends RefCounted
-## What the three courts hide (Quiet Hour, docs/research/elements/quiet.md): one find for each element in each court. Reads the world and its
+## What the three courts hide (Quiet Hour, docs/GAME_DESIGN.md): one find for each element in each court. Reads the world and its
 ## events and says what was opened; changes nothing in the rules. The one thing it arranges is how a place lies when somebody comes in
 ## alone (prepare): in the Quarter Court one of the two bowls stands dark and does not light itself again.
 ## What is told and shown: presentation/finds_view.gd. What stays opened: Progression.finds, "court.element" -> true.

@@ -56,7 +56,8 @@ The first device session decides most of what comes next: follow the checklist i
 **Under way:** the realism round (`docs/research/realism_review.md`) is complete with horizon: grown trees, weathered houses, cliffs, life beyond the wall. Of the
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`) sound, ground, rules, water, body, fire, footwork, faces, camera, carriers
 (what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, the portraits, the storm and the morning mist, the place that takes part, and cover that
-breaks into its own blocks are merged; the last of `menus`, `falls` and `quiet` (exploration of the courts) are at work, and one session measures the speed of it all.
+breaks into its own blocks, and the Quiet Hour (exploration of the courts: twelve finds, gates, rivals who wait) are merged. At work: the last of `menus` and `falls`, then `whirl` (fire whirls and
+waterspouts), `shawl` (cloth, beards, wet people), `small` (jars, pots and lanterns that break and swing) and `hitch` (no stutter the first time something is seen).
 The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.

@@ -1,7 +1,7 @@
 class_name QuietHour
 extends RefCounted
 ## The Quiet Hour: one walks through a court alone, in the light one likes, and the four elements open what it hides (core/finds.gd,
-## docs/research/elements/quiet.md). No rival, no bars, no clock. Scenario ids: quiet_lab, quiet_cistern, quiet_kiln, each also with a light
+## docs/GAME_DESIGN.md). No rival, no bars, no clock. Scenario ids: quiet_lab, quiet_cistern, quiet_kiln, each also with a light
 ## behind it ("quiet_lab@storm"). GameActivity makes one when such a scenario begins; presentation/finds_view.gd shows what is there.
 
 const TITLE := "Quiet Hour"
