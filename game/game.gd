@@ -726,6 +726,7 @@ func _apply_settings() -> void:
 	cam.invert_y = settings.invert_y
 	cam.shake_scale = settings.screen_shake
 	cam.reduced_motion = settings.reduced_motion
+	arena_view.calm(settings.reduced_motion)
 	activity.apply_settings(settings)
 	hud.device = hub.last_device
 	if settings.show_debug and not hub.settings_panel.dev_rows:

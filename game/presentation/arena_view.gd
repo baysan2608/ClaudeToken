@@ -118,7 +118,7 @@ const SURFACES := {
 const SHADERS := {
 	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
 	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
-	"loose": [["env_surface_loose_low", "env_surface_loose_mid", "env_surface_loose"], 0], "lantern": [["env_lantern"], 0], "lantern_fade": [["env_lantern_fade"], 0],      # LooseField
+	"loose": [["env_surface_loose_low", "env_surface_loose_mid", "env_surface_loose"], 0], "loose_fade": [["env_surface_loose_fade_low", "env_surface_loose_fade_mid", "env_surface_loose_fade"], 0], "lantern": [["env_lantern"], 0], "lantern_fade": [["env_lantern_fade"], 0],      # LooseField
 	"stone_ruin": [["env_surface_ruin_low", "env_surface_ruin_mid", "env_surface_ruin"], 0], "metal_ruin": [["ruin_metal"], 0],      # the same once it is hurt (RuinField)
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
 	"find": [["env_find"], -6], "find_thing": [["env_find_thing"], 0],      # FindsView
@@ -685,6 +685,8 @@ func _sink_sides() -> void:
 			if _priming == 0:
 				side.wear(gone > 0.0)
 			side.parapet.visible = gone > 0.0 or _priming > 0
+		if loose != null and (gone >= 0.5) != (side.gone >= 0.5):
+			loose.sunk(i, gone >= 0.5)
 		side.gone = gone
 		for n in side.hidden:
 			n.visible = gone < 0.5
@@ -1130,6 +1132,13 @@ func _loose_mat(side: String, surf: String) -> ShaderMaterial:
 	return m
 
 
+## Reduced motion, whenever it is switched.
+func calm(on: bool) -> void:
+	for k: String in _mats:
+		if k.contains("lantern"):
+			(_mats[k] as ShaderMaterial).set_shader_parameter(&"calm", 0.3 if on else 1.0)
+
+
 func _lay_loose(nm: String, court: Node3D) -> void:
 	var file := ENV_DIR + nm + "_loose.tres"
 	if not ResourceLoader.exists(file):
@@ -1138,7 +1147,7 @@ func _lay_loose(nm: String, court: Node3D) -> void:
 	var lamp_mats := []
 	for side: String in SIDE_NAMES + ["lights"]:
 		if side != "lights":
-			mats.append([_mats.get("loose_" + side)].filter(func(m: Variant) -> bool: return m != null))
+			mats.append([_mats.get("loose_" + side), _mats.get("side_%s_loose" % side)].filter(func(m: Variant) -> bool: return m != null))
 		lamp_mats.append([_mats.get("lantern_" + side), _mats.get("side_%s_lantern" % side)].filter(func(m: Variant) -> bool: return m != null))
 	loose = LooseField.new()
 	loose.lay(load(file), arena, mats, lamp_mats, _scatter_mesh("shard"), _loose_mat("shards", "loose"), _tex("grunge"))

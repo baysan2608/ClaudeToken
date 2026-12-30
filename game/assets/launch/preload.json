@@ -549,6 +549,7 @@
 		"env_surface",
 		"env_surface_fade",
 		"env_surface_loose",
+		"env_surface_loose_fade",
 		"env_surface_ruin",
 		"env_water",
 		"field_chip",

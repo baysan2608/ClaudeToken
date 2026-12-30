@@ -37,6 +37,7 @@ func _initialize() -> void:
 		_everything(id)
 		_lanterns(id)
 		_gusts(id)
+		_again(id)
 		_shader_side(id)
 		if "--time" in OS.get_cmdline_user_args():
 			_time(id)
@@ -113,8 +114,16 @@ func _answers(id: String) -> void:
 	_check(_l == _view.loose and _l.is_whole() and not _l._shards.visible and not _l._stains.visible, "%s: whole in the next bout" % id)
 
 
+func _up(points: PackedVector3Array, b: Basis) -> float:
+	var y := -1.0
+	for v in points:
+		y = maxf(y, (b * v).y)
+	return y
+
+
 ## All of it at once, as hard as can be and then a little less: it stops, and lies where it may.
 func _everything(id: String) -> void:
+	var mesh: PackedVector3Array = _l._shards.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for k: float in [2.0, 0.65]:
 		for t in _l.things:
 			_l._feel(t, k * float(LooseField.HEAVY[t.kind]), Vector3(1 if t.index % 2 else -1, 0, -0.3 * (t.index % 4)).normalized(), 0.0, true)
@@ -130,8 +139,9 @@ func _everything(id: String) -> void:
 			var p := _l._s_at[i]
 			var side := _l.things[_l._s_wall[i]].side
 			if p.z < 0.0:
-				_check(p.y + _l._s_size[i].y * 0.45 < _l._ground(side, p) + 0.055, "%s: a shard stands %.3f m high in the court" % [id, p.y])
-				_check(p.z > -4.0, "%s: a shard lies %.1f m out" % [id, -p.z])
+				var top := p.y - _l._ground(side, p) + _up(mesh, Basis(_l._turn_of(side, _l._s_turn[i])) * Basis.from_scale(_l._s_size[i]))
+				_check(top < 0.04, "%s: a shard stands %.3f m high in the court" % [id, top])
+				_check(p.z > -2.0, "%s: a shard lies %.1f m out" % [id, -p.z])
 		_l.renew()
 
 
@@ -150,6 +160,32 @@ func _lanterns(id: String) -> void:
 	for i in 60:
 		swing = maxf(swing, LooseField.lean(Vector4(0.6, 0, 0, 0), i * DT).length())
 	_check(swing > 0.3 and LooseField.lean(Vector4(0.6, 0, 0, 0), 6.0).length() < 0.01, "%s: a damped pendulum" % id)
+	_l.renew()
+
+
+## What the reviewer found: an old blow must not come true again when the clock starts anew, voices must come free, nothing breaks twice.
+func _again(id: String) -> void:
+	var l := _l.lamps[0]
+	_l.strike_lamp(l, Vector2(0.5, 0.0), true)
+	_run(1.0)
+	WorldForce.still()
+	_check(l.out_at < 0.0 and _l._told[l.side][l.index] == Vector4.ZERO and _l._dark.is_empty(), "%s: a new clock knows nothing of old blows" % id)
+	for i in 4:
+		_l.strike_lamp(l, Vector2(0.1 + 0.2 * i, 0.0), false)
+	_check(_l.is_processing(), "%s: awake while something is heard" % id)
+	_run(1.0)
+	_check(not _l.is_processing() and _l._voices.count(0.0) + Array(_l._voices).filter(func(s: float) -> bool: return s < 0.0).size() == 3, "%s: voices are free again" % id)
+	var t: LooseField.Thing = _l.things[0]
+	_l._burst(t, Vector3.FORWARD, 1.0)
+	var n := _l._next_shard
+	t.due = 2.0
+	t.due_burst = true
+	_l._answer(t)
+	_check(_l._next_shard == n, "%s: nothing breaks twice" % id)
+	_l.sunk(t.side, true)
+	_l.sunk(t.side, false)
+	var worn := _view._sides[t.side].fading.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.contains("loose_fade"))
+	_check(worn.size() == 1 and worn[0].get_shader_parameter("loose_at")[t.index].w < 0.0, "%s: broken in a wall that sinks, too" % id)
 	_l.renew()
 
 

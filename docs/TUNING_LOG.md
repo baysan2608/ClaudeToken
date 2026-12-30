@@ -690,7 +690,11 @@ Seen in `tests/vfx/loose_stage.gd` close by and at the lens of the game, in ever
 | LO4 | Water out of a jar was a black square (`blend_mul` does that on the Mobile renderer), blacker with every jar | a dark film by its alpha: a lobed mark, 0.64 of the dry stone, one for all within 0.42 m | lab, `--show=burst,end` |
 | LO5 | A lantern that was out left a halo on its wall | 0.97 of its light goes (0.85) | cistern, `--show=lamp` |
 | LO6 | The water jars stood behind the terrace, where nobody on the floor sees them | they changed places with the planters: by the gate wall and in the open north west | `show_clutter`, 2 s |
-| LO7 | Sounds | clay knock -27, small burst -23, large -20.5, wood -25, chain -28 dB, three at a time | `measure_mix.gd` |
+| LO7 | A stone into the wall under a lantern only made it nod | height below it counts half: it goes out | `show_clutter`, 15 s |
+| LO8 | Shards slid out to 5 m and stood up to 6 cm high | braked from 0.9 m on, none beyond 2 m; under 4 cm as they lie | `run_loose_tests.gd` |
+| LO9 | A fresh eye: an old blow at a lantern came true again when the clock of `WorldForce` started anew; a wall that sank showed its jars whole; three quiet blows took all voices | `WorldForce.restarted` lets the field forget; `env_surface_loose_fade*`, `LooseField.sunk`; awake until the voices are free | `run_loose_tests.gd` (`_again`) |
+| LO10 | A log that rolled off the pile was a black box | faces that were hidden in the wall take the mean light of their thing | kiln, `--spots=2 --show=end` |
+| LO11 | Sounds | clay knock -27, small burst -23, large -20.5, wood -25, chain -28 dB, three at a time | `measure_mix.gd` |
 
 ## Quiet Hour
 

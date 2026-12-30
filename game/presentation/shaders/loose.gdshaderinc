@@ -31,6 +31,8 @@ void loose_step(inout vec3 at, inout vec3 n, inout vec3 t, inout vec3 b, inout v
 			n = loose_turned(q, n);
 			t = loose_turned(q, t);
 			b = loose_turned(q, b);
+			// faces that were hidden in the wall were baked black: out here they get what the thing had on the average
+			light.gb = max(light.gb, vec2(floor(loose_mid[i].w) / 64.0, fract(loose_mid[i].w)) * min(1.0, 4.0 * loose_at[i].w));
 			light.r = mix(light.r, max(light.r, 0.50 + 0.16 * n.y), loose_at[i].w);
 		}
 	}

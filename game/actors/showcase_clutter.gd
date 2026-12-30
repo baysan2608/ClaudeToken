@@ -25,8 +25,8 @@ func scenario() -> String:
 ## [what, ...]: at player, at rival, looks at, element | button, s | s to wait. The rival stands in the line to the thing: the aim is the game's own.
 func _steps() -> Array:
 	return [
-		["put", Vector3(10.0, 0, -9.6), Vector3(11.0, 0, -12.6), Vector3(12.0, 1.0, -16.0), E.EARTH], ["wait", 1.2], ["hold", "tech", 1.1], ["wait", 4.4],
-		["put", Vector3(-10.0, 0, 9.0), Vector3(-12.2, 0, 10.6), Vector3(-16.0, 1.0, 13.0), E.AIR], ["wait", 1.0], ["hold", "attack", 1.0], ["wait", 4.0],
+		["put", Vector3(8.8, 0, -11.2), Vector3(10.2, 0, -13.4), Vector3(12.0, 1.0, -16.2), E.AIR], ["wait", 1.2], ["hold", "attack", 1.0], ["wait", 3.4],
+		["put", Vector3(9.6, 0, -9.6), Vector3(10.9, 0, -13.0), Vector3(12.0, 1.0, -16.0), E.EARTH], ["wait", 1.0], ["hold", "tech", 1.1], ["wait", 4.2],
 		["put", Vector3(2.4, 0, -10.4), Vector3(3.0, 0, -12.4), Vector3(4.0, 1.8, -16.0), E.EARTH], ["wait", 1.0], ["hold", "attack", 0.08], ["wait", 6.0]]
 
 

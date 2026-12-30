@@ -22,6 +22,9 @@ const BURST_AT := 0.90
 const HEAVY := {Kind.POT: 0.8, Kind.BOWLS: 0.9, Kind.TILE: 0.8, Kind.SPLIT: 0.9, Kind.STAVE: 0.6, Kind.JAR: 1.25}
 const SPREADS := 9.0                 # m/s at which a blow runs from thing to thing
 const G := 9.8
+const NEAR := 0.9                    # m before the wall in which shards may fly freely
+const SPOTS := 8                     # contact shadows at most: the stones of the fight share the same forty
+const FLAT := 0.055                  # m, the arch of a shard on the floor of the court: under 4 cm high as it lies
 const FOOT := 0.26                   # m before the wall within which everything comes to lie
 const LOW := 0.036                   # m: no shard lies higher
 const OUT_S := 4.0                   # s for which a lantern is dark, and in which it glimmers up again (lantern.gdshaderinc)
@@ -97,7 +100,10 @@ var _dark: Array[Lamp] = []
 var _shards: MultiMeshInstance3D
 var _stains: MultiMeshInstance3D
 var _next_shard := 0
+var _spotted := 0
 var _next_stain := 0
+var _laid := {}                     # marks up on the boards: instance -> [side, where]
+var _struck := false               # a lantern was told of a blow
 var _wet: Array[Vector3] = []       # where water has run out
 var _flying: Array[int] = []
 var _s_at := PackedVector3Array()    # shards, in the world
@@ -148,7 +154,7 @@ func lay(laid: Resource, map: ArenaMap, mats: Array, lamp_mats: Array, shard: Me
 		t.skin = int(v[i + 16])
 		t.fill = int(v[i + 17])
 		var m := world_of(t.side, t.mid())
-		_mid[t.side][t.index] = Vector4(m.x, m.y, m.z, 0.0)
+		_mid[t.side][t.index] = Vector4(m.x, m.y, m.z, floorf(minf(v[i + 13] * 1.3, 1.0) * 63.0) + minf(v[i + 14] * 1.3, 0.99))      # w: bounce and lamplight, for faces that come to light
 		things.append(t)
 	v = laid.get_meta("lanterns")
 	for i in range(0, v.size(), 7):
@@ -231,6 +237,8 @@ func renew() -> void:
 	_flying.clear()
 	_runs.clear()
 	_wet.clear()
+	_laid.clear()
+	_spotted = 0
 	for t in things:
 		if spots != null and t.does != Does.RESTS:
 			spots.drop(_spot_of(t))
@@ -240,6 +248,21 @@ func renew() -> void:
 		_at[t.side][t.index] = Vector4.ZERO
 	for i in 4:
 		_tell(i, &"loose_at", _at[i])
+	_struck = true
+	_forget()
+	_next_shard = 0
+	_next_stain = 0
+	for mi: MultiMeshInstance3D in [_shards, _stains]:
+		mi.multimesh.visible_instance_count = 0
+		mi.visible = false
+	set_process(false)
+
+
+## The clock begins again from 0: what was told by the old one must not come true a second time.
+func _forget() -> void:
+	if not _struck:
+		return
+	_struck = false
 	for l in lamps:
 		l.out_at = -1.0
 		_told[l.side][l.index] = Vector4.ZERO
@@ -249,12 +272,20 @@ func renew() -> void:
 	if not _dark.is_empty():
 		_dark.clear()
 		_dim()
-	_next_shard = 0
-	_next_stain = 0
-	for mi: MultiMeshInstance3D in [_shards, _stains]:
-		mi.multimesh.visible_instance_count = 0
-		mi.visible = false
-	set_process(false)
+
+
+## The wall of a side has gone out of the picture, or comes back: what lies on its boards goes with it.
+func sunk(side: int, on: bool) -> void:
+	for i in mini(_next_shard, SHARDS):
+		if things[_s_wall[i]].side == side and _s_at[i].z >= 0.0:
+			if on:
+				_shards.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), Vector3(0, -50, 0)))
+			else:
+				_place_shard(i)
+	for i in _laid:
+		var at: Transform3D = _laid[i][1]
+		if _laid[i][0] == side:
+			_stains.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), Vector3(0, -50, 0)) if on else at)
 
 
 func is_whole() -> bool:
@@ -306,7 +337,7 @@ func blow(at: Vector3, power: float, reach: float, dir: Vector3 = Vector3.ZERO) 
 		_feel(t, k, Vector3(signf(d.x) * 0.7 + way.x, 0.0, way.z * 0.4 - 0.35).normalized(), far / SPREADS, true)
 	for l in lamps:
 		var d := l.pane() - at
-		var k := power * (1.0 - d.length() / (reach + 0.3))
+		var k := power * (1.0 - Vector3(d.x, d.y * (0.5 if d.y > 0.0 else 1.0), d.z).length() / (reach + 0.3))      # stones strike a wall at the height of the chest
 		if k > 0.06:
 			strike_lamp(l, Vector2(d.x, d.z).normalized() * minf(k, 1.0) * 0.75, k > 0.42)
 
@@ -348,6 +379,8 @@ func _feel(t: Thing, k: float, way: Vector3, wait: float, burst: bool) -> void:
 ## The lantern gets a blow of its own (rad, x and z of the world); `out`: it goes out.
 func strike_lamp(l: Lamp, lean: Vector2, out: bool) -> void:
 	var clock := WorldForce.clock()
+	_struck = true
+	_wake()
 	var was := _told[l.side][l.index]
 	if l.swing > 0.0 and (was.z > clock or Vector2(was.x, was.y).length() * exp(-0.9 * (clock - was.z)) < lean.length()):
 		WorldForce.run(5.0)
@@ -386,6 +419,7 @@ static func lit(out_at: float, now: float) -> float:
 
 func _ready() -> void:
 	set_process(false)
+	WorldForce.restarted = _forget
 
 
 func _process(dt: float) -> void:
@@ -421,7 +455,10 @@ func step(dt: float) -> void:
 	_run(dt)
 	if not _dark.is_empty():
 		_dim()
-	if _busy.is_empty() and _flying.is_empty() and _runs.is_empty() and _dark.is_empty():
+	var quiet := true
+	for s in _voices:
+		quiet = quiet and s <= 0.0
+	if quiet and _busy.is_empty() and _flying.is_empty() and _runs.is_empty() and _dark.is_empty():
 		set_process(false)
 
 
@@ -445,6 +482,8 @@ func _tell(side: int, nm: StringName, v: PackedVector4Array) -> void:
 func _answer(t: Thing) -> void:
 	var k := t.due
 	t.due = 0.0
+	if t.does == Does.BROKEN:
+		return
 	var breaks := t.kind not in [Kind.SPLIT, Kind.STAVE]
 	if t.due_burst and breaks and k >= BURST_AT:
 		_burst(t, t.push * (0.8 + 1.4 * minf(k, 1.6)), k)
@@ -649,7 +688,8 @@ func _rest(t: Thing) -> void:
 	t.does = Does.LIES
 	t.vel = Vector3.ZERO
 	_show(t, 0.9 if t.at.z < t.room.z else 0.5)
-	if spots != null and t.at.z < t.room.z:
+	if spots != null and t.at.z < t.room.z and _spotted < SPOTS:
+		_spotted += 1
 		var p := world_of(t.side, t.at)
 		spots.put(_spot_of(t), Vector3(p.x, p.y - minf(t.r, 0.09), p.z), 0.10, 0.0)
 
@@ -766,6 +806,8 @@ func _fly(dt: float) -> void:
 			floor_y = _ground(t.side, p)
 			if p.z > -0.03:
 				p.z = -0.03
+			if p.z < -NEAR:      # nothing rolls out to the people
+				v.z *= maxf(1.0 - 9.0 * dt, 0.0)
 		var lies := floor_y + _s_size[i].y * 0.22
 		var done := false
 		if p.y <= lies:
@@ -783,7 +825,10 @@ func _fly(dt: float) -> void:
 				var s := maxf(Vector2(v.x, v.z).length() - 3.0 * dt, 0.0)
 				var g := Vector3(v.x, 0.0, v.z).normalized()
 				v = g * s
-				done = s < 0.03 and up.dot(level) > 0.97
+				done = s < 0.03 and up.dot(level) > 0.998
+				if not inside:      # out here nothing is higher than 4 cm
+					_s_size[i].y = maxf(minf(_s_size[i].y, FLAT), _s_size[i].y - 0.2 * dt)
+					done = done and _s_size[i].y <= FLAT
 		else:
 			_s_turn[i] = Quaternion(_s_axis[i], _s_spin[i] * dt) * _s_turn[i]
 		_s_at[i] = p
@@ -815,7 +860,11 @@ func _stain(side: int, p: Vector3, r: float, kind: int, runs: float) -> void:
 		if int(_runs[k].x) == i:
 			_runs.remove_at(k)
 	var flat := Vector3(r * (1.0 if kind == 0 else 1.25), 1.0, r * (1.0 if kind == 0 else 0.62))
-	_stains.multimesh.set_instance_transform(i, Transform3D(Basis(WALL_U[side] * flat.x, Vector3.UP, WALL_U[side].cross(Vector3.UP) * flat.z), world_of(side, p) + Vector3(0.0, 0.006 + 0.001 * (i % 4), 0.0)))
+	var where := Transform3D(Basis(WALL_U[side] * flat.x, Vector3.UP, WALL_U[side].cross(Vector3.UP) * flat.z), world_of(side, p) + Vector3(0.0, 0.006 + 0.001 * (i % 4), 0.0))
+	_stains.multimesh.set_instance_transform(i, where)
+	_laid.erase(i)
+	if p.z >= 0.0:
+		_laid[i] = [side, where]
 	var seed_ := _rng.randf()
 	_stains.multimesh.set_instance_custom_data(i, Color(kind, 0.0 if kind == 1 else 1.0, seed_, 0.0))
 	if kind == 1:

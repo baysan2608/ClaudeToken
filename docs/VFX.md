@@ -305,7 +305,9 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
   Water runs out in a mark that spreads, ash falls in a small heap; a clean ring stays in the dust where a pot stood.
 * Lanterns are pendulums worked out in the shader (`lantern.gdshaderinc`; `LooseField.lean` is the same sum): wind, the pushes of `WorldForce`, the last blow. A blow close by puts one out for 4 s, it glimmers up in 2.5 s; its
   baked light on wall and floor goes with it (`fire_dark` with a reach below 0, `env_lamplit`). Reduced motion: 0.3 of the swing.
-* The simulation never hears of it, and nothing here stands in anybody's way: things lie at the foot of the wall, shards in the court are under 5.5 cm high. Broken stays broken for the bout, rounds included; `renew()` when the court is entered anew.
+* The simulation never hears of it, and nothing here stands in anybody's way: things lie at the foot of the wall, shards out in the court are under 4 cm high and within 2 m of the wall. Broken stays broken for the bout, rounds included; `renew()` when the court is entered anew.
+* Cost, measured: whole nothing; while things fall at most +2 draws and +4,000 triangles at the lens of the game (stage, limits 4 and 5,000), 58 to 108 us a frame on the machine used here (dearest single frame 300), asleep afterwards.
+  At quality 0 what tips lies down at once instead of rolling. Checks: `run_loose_tests.gd [-- --time]`; stills: `tests/vfx/loose_stage.gd`; played: `--autoplay=show_clutter`.
 * Three voices at a time (`VOICES`), the loudest first asked.
 
 ## Checks

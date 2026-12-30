@@ -136,6 +136,8 @@ static func advance(dt: float) -> void:
 		_until = 0.0
 		news = true
 		_clock = 0.0             # the clock never grows large enough to lose precision
+		if restarted.is_valid():
+			restarted.call()
 	if news:
 		_send()
 	else:
@@ -157,12 +159,18 @@ static func still() -> void:
 	ground.clear()
 	_clock = 0.0
 	_until = 0.0
+	if restarted.is_valid():
+		restarted.call()
 	_send()
 
 
 ## Somebody else needs the clock (LooseField): it runs for so many seconds more, pushes or none. After that it may start again from 0.
 static func run(seconds: float) -> void:
 	_until = maxf(_until, _clock + seconds)
+
+
+## ... and must be told when it does (set by LooseField of the court that stands).
+static var restarted := Callable()
 
 
 static func clock() -> float:
