@@ -116,10 +116,10 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		# In two lines: three buttons of a small phone's card have no room for it in one.
 		_button("Try on\nRelaxed", "relaxed", false)
 		buttons[-1].name = "Relaxed"
-		buttons[-1].add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, u))
+		buttons[-1].add_theme_font_size_override("font_size", UiStyle.name_px(UiStyle.T_CAPTION, u))
 	if d.get("own", "") != "":
 		_button(String(d.own).replace(" ", "\n"), "own", false)      # in two lines, like the one above
-		buttons[-1].add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, u))
+		buttons[-1].add_theme_font_size_override("font_size", UiStyle.name_px(UiStyle.T_CAPTION, u))
 	_button(d.get("again_short", d.again) if w < NARROW_MM * u else d.again, "again", d.next == "")
 	if d.next != "":
 		_button("Next", "next", true)
@@ -211,7 +211,9 @@ func live() -> bool:
 ## Something new on the card can make it taller than the smallest screens: then the numbers move into one row, and if that is not enough the least important
 ## row gives way. `h` counts only once
 ## it stands still, while wrapped words settle it is still too tall.
-func squeeze(h: float, room: float) -> void:
+## False: it is all gone, and the card still too tall.
+func squeeze(h: float, room: float) -> bool:
+	var spare := true
 	if h > room and h == _tall:
 		if not _tight:
 			_tight = true
@@ -222,7 +224,10 @@ func squeeze(h: float, room: float) -> void:
 				_rows[i].visible = not BRIEF.has(_rows[i].called)
 		elif not _spare.is_empty():
 			(_spare.pop_front() as Control).visible = false
+		else:
+			spare = false
 	_tall = h
+	return spare
 
 
 ## `d`: MatchHud.result_data() of this frame; only its clock is read here.

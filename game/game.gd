@@ -196,6 +196,8 @@ func _ready() -> void:
 	sp.look_changed.connect(_wear_look)
 	sp.ui_sound.connect(audio.ui)
 	sp.progress = progress
+	sp.court = CourtStage.new(self)
+	add_child(sp.court)
 	AboutPage.host = weakref(self)
 	_apply_settings()
 	if audio.is_inside_tree():
@@ -508,8 +510,8 @@ func _after_this() -> String:
 ## The player's fighter in the colours of the Look page (also over a court that is kept).
 func _wear_look() -> void:
 	var fv: FighterView = fighters[player.id]
-	fv.colors.merge(Looks.palette(Looks.worn(progress), progress), true)
-	fv.set_accent(UiStyle.element_color(player.element))
+	fv.colors["cloth_accent"] = UiStyle.element_color(player.element)
+	Looks.dress(fv, Looks.worn(progress), progress)
 
 
 ## Rival level for duels: 0 relaxed, 1 standard, 2 expert. Applies from the next match.

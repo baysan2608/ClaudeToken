@@ -149,7 +149,7 @@ func test_somebody_is_there() -> void:
 				g.player.health = 0.0
 			_go(1)
 			ticks += 1
-		check(d.phase == "result" and g.progress.seen.has("lost_" + q[1]) and WaitingRival.words_of(g.progress, q[1]) == WaitingRival.WORDS[q[1]].lost, "%s: it is lost, and they will speak of it (%s)" % [q[1], d.phase])
+		check(d.phase == "result" and g.progress.met.has(q[1]) and WaitingRival.words_of(g.progress, q[1]) == WaitingRival.WORDS[q[1]].lost, "%s: it is lost, and they will speak of it (%s)" % [q[1], d.phase])
 		check(g._after_this() == q[0], "%s: afterwards the Quiet Hour goes on (%s)" % [q[1], g._after_this()])
 		g.load_scenario(g._after_this())
 		_go(3)

@@ -17,6 +17,10 @@ const SUITES: Array[String] = [
 	"res://tests/ui/test_wear.gd",
 	"res://tests/ui/test_gauntlet_ui.gd",
 	"res://tests/ui/test_comfort.gd",
+	"res://tests/ui/test_places.gd",
+	"res://tests/ui/test_way.gd",
+	"res://tests/ui/test_reading.gd",
+	"res://tests/ui/test_story_memory.gd",
 	"res://tests/ui/test_start.gd",
 	"res://tests/ui/test_look_and_motion.gd",
 	"res://tests/ui/test_ride_input.gd",
@@ -38,6 +42,8 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
+		elif a.begins_with("--text="):
+			preload("res://tests/ui/ui_test_case.gd").text_size = float(a.substr(7))
 		elif a.begins_with("--shard="):
 			shard = int(a.substr(8).get_slice("/", 0))
 			shards = maxi(1, int(a.substr(8).get_slice("/", 1)))

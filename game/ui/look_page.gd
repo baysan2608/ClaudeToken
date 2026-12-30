@@ -1,13 +1,16 @@
 class_name LookPage
 extends Control
-## The Look page: the player's fighter as they stand, turning slowly (drag to turn it by hand), and the colour sets. A
-## locked set says what opens it and can be looked at; only an open one is worn (saved in Progression.look).
+## The Colours page: the list of the sets, beside the player's fighter as they stand in the court (`court`, a CourtStage). A locked set says what opens it
+## and can be looked at; only an open one is worn (saved in Progression.look). While there is no court yet, at the very start, the fighter turns slowly on a
+## stage of his own on the page (drag to turn him by hand).
 
 signal picked(id: String)       # an open set was chosen and saved
 
 const TURN := 0.45              # rad/s
 const LOOK_AT := Vector3(0, 0.89, 0)
 const CAMERA_AT := Vector3(0, 1.22, 4.05)
+const STEP := 0.5               # rad a key turns him
+const PER_PX := 0.012           # ... and a finger, for each unit of its way
 const START_YAW := 0.45         # three-quarter view
 
 var progress: Progression = null
@@ -16,6 +19,14 @@ var settings: GameSettings = null
 var shown := ""
 var buttons: Array[Button] = []
 var fighter: FighterView = null
+## Set while the court is behind the page (SettingsPanel): he wears there what is chosen here, and nothing is drawn of him on the page.
+var court: CourtStage = null:
+	set(v):
+		if v == court:
+			return
+		court = v
+		_stage.visible = v == null
+		_wake()
 
 var _u := 8.0
 var _card: Control
@@ -93,14 +104,14 @@ func open() -> void:
 
 
 func _orient() -> void:
-	_split.vertical = size.y > size.x * 1.1
+	_split.vertical = court == null and size.y > size.x * 1.1
 	_scroll.size_flags_stretch_ratio = 1.0
 
 
 ## The fighter and the picture they are drawn into are there only while the page is seen: a fight has better use for the
 ## memory.
 func _wake() -> void:
-	var on := is_visible_in_tree()
+	var on := is_visible_in_tree() and court == null
 	set_process(on)
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on:
@@ -154,6 +165,8 @@ func _build_stage() -> void:
 
 
 func _dress() -> void:
+	if court != null:
+		court.wear(Looks.find(shown))
 	if fighter == null:
 		return
 	fighter.colors["cloth_accent"] = UiStyle.element_color(_actor.element)
@@ -195,15 +208,30 @@ func _on_pick(id: String) -> void:
 	_rebuild()
 
 
-func _on_stage_input(e: InputEvent) -> void:
-	var drag := 0.0
+## The finger's or the mouse's way to the side.
+static func dragged(e: InputEvent) -> float:
 	if e is InputEventScreenDrag:
-		drag = (e as InputEventScreenDrag).relative.x
-	elif e is InputEventMouseMotion and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
-		drag = (e as InputEventMouseMotion).relative.x
+		return (e as InputEventScreenDrag).relative.x
+	if e is InputEventMouseMotion and (e as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
+		return (e as InputEventMouseMotion).relative.x
+	return 0.0
+
+
+func _on_stage_input(e: InputEvent) -> void:
+	var drag := dragged(e)
 	if drag != 0.0 and _turntable != null:
-		_turntable.rotation.y -= drag * 0.012
+		_turntable.rotation.y -= drag * PER_PX
 		_hand = 2.5
+
+
+## Left and right have nothing to do in a list: they turn him.
+func _input(e: InputEvent) -> void:
+	if court == null or not is_visible_in_tree() or not (e is InputEventKey or e is InputEventJoypadButton or e is InputEventJoypadMotion):
+		return
+	var by := int(e.is_action_pressed("ui_right", true)) - int(e.is_action_pressed("ui_left", true))
+	if by != 0:
+		court.turn(by * STEP)
+		get_viewport().set_input_as_handled()
 
 
 func _process(dt: float) -> void:

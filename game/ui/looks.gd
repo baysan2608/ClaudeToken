@@ -28,14 +28,14 @@ const SETS: Array[Dictionary] = [
 	{"id": "verdigris", "name": "Verdigris", "from": EXPERT, "cloth_main": Color(0.40, 0.70, 0.55), "wraps": Color(0.43, 0.35, 0.22)},
 	# A whole Gauntlet: deep wine, with gold wraps from the start.
 	{"id": "laurel", "name": "Laurel", "from": Gauntlet.ID, "cloth_main": Color(0.23, 0.05, 0.07), "wraps": Color(0.86, 0.66, 0.26)},
-	{"id": "quarry", "name": "Quarry", "from": MARKS + "mason", "cut": ["short", "bound"], "cloth_main": Color(0.433, 0.353, 0.22), "wraps": Color(0.92, 0.92, 0.90)},
+	{"id": "quarry", "name": "Quarry", "from": MARKS + "mason", "cut": ["short", "bound"], "cloth_main": Color(0.44, 0.36, 0.24), "wraps": Color(0.92, 0.92, 0.90)},
 	{"id": "heather", "name": "Heather", "from": MARKS + "tide", "cut": ["short"], "cloth_main": Color(0.567, 0.46, 0.727), "wraps": Color(0.30, 0.24, 0.38)},
-	{"id": "barley", "name": "Barley", "from": MARKS + "ember", "cut": ["bound"], "cloth_main": Color(0.913, 0.833, 0.433), "wraps": Color(0.45, 0.33, 0.20)},
-	{"id": "dawn", "name": "Dawn", "from": MARKS + "vane", "cut": ["shoulders", "legs"], "cloth_main": Color(0.82, 0.56, 0.61), "wraps": Color(0.34, 0.34, 0.39)},
+	{"id": "barley", "name": "Olive", "from": MARKS + "ember", "cut": ["bound"], "cloth_main": Color(0.56, 0.52, 0.06), "wraps": Color(0.45, 0.33, 0.20)},
+	{"id": "dawn", "name": "Dawn", "from": MARKS + "vane", "cut": ["shoulders", "legs"], "cloth_main": Color(1.0, 0.86, 0.56), "wraps": Color(0.34, 0.34, 0.39)},
 	{"id": "nightfall", "name": "Nightfall", "from": MARKS + "warden", "cut": ["shoulders", "bound"], "cloth_main": Color(0.124, 0.02, 0.235), "wraps": Color(0.60, 0.62, 0.72)},
-	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.03, 0.135, 0.045), "wraps": Color(0.86, 0.80, 0.66)},
-	# The trees over the wall of the Quarter Court; the tiles under the water of the Cistern; the copper red of the kilns; the hour itself.
-	{"id": "olive", "name": "Olive", "from": FINDS + "lab", "cloth_main": Color(0.517, 0.563, 0.211), "wraps": Color(0.88, 0.80, 0.64)},
+	{"id": "moss", "name": "Moss", "from": MARKS, "cut": ["shoulders", "short", "bound"], "cloth_main": Color(0.62, 0.78, 0.42), "wraps": Color(0.86, 0.80, 0.66)},
+	# The banners on the walls of the Quarter Court; the tiles under the water of the Cistern; the copper red of the kilns; the hour itself.
+	{"id": "banner", "name": "Banner", "from": FINDS + "lab", "cloth_main": Color(0.205, 0.295, 0.735), "wraps": Color(0.88, 0.80, 0.64)},
 	{"id": "tile", "name": "Tile", "from": FINDS + "cistern", "cloth_main": Color(0.327, 0.662, 0.945), "wraps": Color(0.90, 0.88, 0.80)},
 	{"id": "copper", "name": "Copper red", "from": FINDS + "kiln", "cloth_main": Color(0.903, 0.243, 0.24), "wraps": Color(0.20, 0.17, 0.17)},
 	{"id": "vesper", "name": "Vesper", "from": FINDS, "cut": ["mantle"], "cloth_main": Color(0.423, 0.147, 0.465), "wraps": Color(0.80, 0.78, 0.84)},

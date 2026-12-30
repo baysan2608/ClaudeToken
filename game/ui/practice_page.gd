@@ -24,7 +24,10 @@ const DAY_BEST := " Today's best: %d points."
 const RUN_NOTE := "Fight %d of %d. %s, %d health, %d boon%s."
 const LOCKED_NOTE := "Each one opens on the Training Path"
 const FACE_MM := 10.6            # a rival's portrait, where the page is wide enough for five of them
+const FACE_PHONE_MM := 9.1
 const FACE_MIN_MM := 7.0
+const PLACE_MM := 10.0           # height of a court's picture on a phone, where the stamps under the faces must still show, and at most
+const PLACE_MAX_MM := 17.0
 
 var _u := 8.0
 var _small := false
@@ -58,11 +61,13 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		if g == "Duels":
 			add_child(_rivals(list))
 			_shelf(list, "MarksRivals")
+			_tell(list, get_node("Rivals"), progress)
 			if _small and list.any(func(it: Dictionary) -> bool: return it.locked):      # the heading has the level in it
 				add_child(MenuWidgets.body(LOCKED_NOTE, u, UiStyle.INK_DIM))
 		if g == SECOND:
 			add_child(_rivals(list, "Second"))
 			_shelf(list, "MarksSecond")
+			_tell(list, get_node("Second"), progress)
 			if _small:
 				_one_row(progress)
 		if g == (SECOND if items.any(func(it: Dictionary) -> bool: return it.get("group", "") == SECOND) else "Duels"):
@@ -80,7 +85,11 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		var cells: Array[Control] = []
 		for it: Dictionary in list:
 			cells.append(_tile(it) if _small else _card(it))
-		add_child(MenuWidgets.grid(maxi(2, columns), cells, u))
+		var tiles := MenuWidgets.grid(maxi(2, columns), cells, u)
+		tiles.name = g.replace(" ", "")
+		add_child(tiles)
+		if g != "Free play":              # what those two are the pictures under them say
+			_tell(list, tiles, progress)
 		# Free play's court and light, right under the cards they are for.
 		if g == "Free play" and settings != null:
 			add_child(_place_row(settings))
@@ -148,43 +157,45 @@ func _level_button(level: int) -> HBoxContainer:
 	return seg
 
 
-## "Quarter | Cistern | Kiln" and the lights that court has, in one row: where the two free play cards above are played.
+## The three courts as they look, and on the chosen one the lights it has: where the two free play cards above are played.
 func _place_row(settings: GameSettings) -> BoxContainer:
-	var box := MenuWidgets.hbox(2.4 * _u)
+	var u := _u
+	var box := MenuWidgets.vbox(0)
 	box.name = "Place"
-	box.add_child(_place_choice("Court", GameSettings.COURTS, GameSettings.COURT_NAMES, settings.court, func(id: String) -> void:
-		place_picked.emit(id, settings.light)
-		var old := box.get_node("Light")
-		box.remove_child(old)
-		old.queue_free()
-		box.add_child(_light_choice(settings))))
-	box.add_child(_light_choice(settings))
+	var row := MenuWidgets.hbox(0.9 * u)
+	row.name = "Court"
+	box.add_child(row)
+	var lights := PlaceArt.Lights.new(u)
+	var group := ButtonGroup.new()
+	var cards := {}
+	for id in GameSettings.COURTS:
+		var known := ArenaView.themes_for(id)
+		var card := PlaceArt.CourtCard.new(id, GameSettings.COURT_NAMES[id], settings.light if settings.light in known else known[0], u)
+		card.button_group = group
+		card.button_pressed = id == settings.court
+		card.custom_minimum_size.y = PLACE_MM * u
+		card.pressed.connect(func() -> void:
+			if settings.court == id:
+				return
+			place_picked.emit(id, settings.light)
+			card.picture.show_place(id, settings.light)
+			lights.card = card
+			lights.offer(known, settings.light))
+		row.add_child(card)
+		cards[id] = card
+	row.sort_children.connect(func() -> void:
+		var room := get_viewport_rect().size
+		var h := PLACE_MM * u if _small and room.y < room.x else clampf((cards[settings.court] as Control).size.x * 0.5, PLACE_MM * u, PLACE_MAX_MM * u)
+		for c: Control in cards.values():
+			c.custom_minimum_size.y = h
+		lights._place.call_deferred())
+	box.add_child(lights)
+	lights.card = cards[settings.court]
+	lights.offer(ArenaView.themes_for(settings.court), settings.light)
+	lights.picked.connect(func(l: String) -> void:
+		place_picked.emit(settings.court, l)
+		(cards[settings.court] as PlaceArt.CourtCard).picture.show_place(settings.court, settings.light))
 	return box
-
-
-## A narrow page has no room for three more: there one button goes from light to light.
-func _light_choice(settings: GameSettings) -> HBoxContainer:
-	var lights := ArenaView.themes_for(settings.court)
-	if _small:
-		var seg := MenuWidgets.segments(["Light: " + GameSettings.LIGHT_NAMES[settings.light]], -1, _u, Callable())
-		seg.name = "Light"
-		var b := seg.get_child(0) as Button
-		b.toggle_mode = false
-		b.disabled = lights.size() < 2
-		b.pressed.connect(func() -> void:
-			place_picked.emit(settings.court, lights[(lights.find(settings.light) + 1) % lights.size()])
-			b.text = ("Light: " + String(GameSettings.LIGHT_NAMES[settings.light])).to_upper())
-		return seg
-	return _place_choice("Light", lights, GameSettings.LIGHT_NAMES, settings.light, func(id: String) -> void:
-		place_picked.emit(settings.court, id))
-
-
-func _place_choice(nm: String, ids: Array[String], names: Dictionary, now: String, on_pick: Callable) -> HBoxContainer:
-	var seg := MenuWidgets.segments(ids.map(func(id: String) -> String: return names[id]), ids.find(now), _u,
-		func(i: int) -> void: on_pick.call(ids[i]))
-	seg.name = nm
-	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return seg
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.
@@ -199,6 +210,10 @@ func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 		card.name = String(it.id)
 		card.disabled = locked
 		card.pressed.connect(func() -> void: chosen.emit(it.id))
+		var home := PlaceArt.Picture.new(PlaceArt.home(it.rival), PlaceArt.Shade.FOOT, 0.42 * u)       # the court they are at home in
+		home.lit = 0.3 if locked else PlaceArt.REST
+		card.add_child(home)
+		card.move_child(home, 0)
 		var v := MenuWidgets.vbox(0.4 * u)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		card.content.add_child(v)
@@ -220,6 +235,34 @@ func _shelf(list: Array, nm: String) -> void:
 	add_child(shelf)
 
 
+## On a phone, where tiles and faces have no room for words: one line under them about the one at hand. That is the one under the finger or the focus, before
+## that the one played last, or the first that is open.
+func _tell(list: Array, cards: Control, progress: Progression) -> void:
+	if not _small or list.is_empty():
+		return
+	var l := MenuWidgets.label("", UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, _u), UiStyle.INK_DIM, true)
+	l.name = "About" + cards.name
+	add_child(l)
+	var at: Dictionary = list[0]
+	for it: Dictionary in list:
+		var say := func() -> void: l.text = about(it)
+		var c := cards.get_node(NodePath(String(it.id))) as BaseButton
+		c.button_down.connect(say)
+		c.focus_entered.connect(say)
+		c.mouse_entered.connect(say)
+		if progress != null and progress.last_scenario == it.id and not it.locked or at.locked and not it.locked:
+			at = it
+	l.text = about(at)
+
+
+## One sentence about an item.
+static func about(it: Dictionary) -> String:
+	if it.get("locked", false):
+		return "%s: %s" % [it.title, LOCKED_NOTE.to_lower().replace("training path", "Training Path")]
+	var words := UiText.trial_goal(it.id) if it.get("kind", "") == "trial" else String(UiText.CARD.get(it.id, it.get("subtitle", "")))
+	return "%s: %s" % [it.title, words.get_slice(". ", 0).trim_suffix(".")]
+
+
 ## First and second meetings take turns in one row. It opens on those the player is at.
 func _one_row(progress: Progression) -> void:
 	var rows: Array[Control] = [get_node("Rivals"), get_node("Second")]
@@ -227,8 +270,11 @@ func _one_row(progress: Progression) -> void:
 	var at := _shown
 	if at < 0:
 		at = 1 if progress != null and (TrainingPath.next_open(progress).ends_with("_2") or progress.last_scenario.get_slice("@", 0).ends_with("_2")) else 0
+	var told: Array[Control] = [get_node_or_null("AboutRivals"), get_node_or_null("AboutSecond")]
 	var turn := func(i: int) -> void:
 		for k in 2:
+			if told[k] != null:
+				told[k].visible = k == i
 			rows[k].visible = k == i
 			if shelves[k] != null:
 				shelves[k].visible = k == i
@@ -260,7 +306,7 @@ func _fit_rivals(h: HBoxContainer) -> void:
 	for l: Label in names:
 		l.add_theme_font_size_override("font_size", type)
 	for f: Face in h.find_children("", "Control", true, false).filter(func(c: Node) -> bool: return c is Face):
-		f.fit(minf(FACE_MM * _u, room))
+		f.fit(minf((FACE_PHONE_MM if _small else FACE_MM) * _u, room))
 
 
 ## The five of them in one go: a card as wide as the row of faces above it. A run that was left goes on from this card, and

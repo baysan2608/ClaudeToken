@@ -279,6 +279,14 @@ func test_menu_over_a_knockout_in_slow_motion() -> void:
 	_must(Engine.time_scale == 1.0 and g.activity.duel.round_no == 2, "and the next round has its normal pace")
 
 
+func test_an_opening_is_shown_once() -> void:
+	await _fight("duel_tide_2")
+	_must(g.ai._show == 2, "Tide opens the first round with her ice")
+	g.opponent.health = 0.0
+	await _until(func() -> bool: return g.activity.duel.phase == "fight" and g.activity.duel.round_no == 2, 900)
+	_must(g.activity.duel.round_no == 2 and g.ai._show == 0, "and not the second")
+
+
 func test_call_in_every_phase_of_a_duel() -> void:
 	await _play("duel_mason")
 	for phase: String in ["intro", "fight", "ko"]:

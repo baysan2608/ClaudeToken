@@ -85,6 +85,8 @@ var _staged: PrologueView = null   # what is only shown of it: shots, Skip, his 
 var _prologue_then := Callable()   # where the game goes on after it, when it was asked for (Game.watch_prologue)
 var _met := {}                     # rivals who have said their first word in this session
 var _greet := false                # this duel begins with an exchange
+var _why := ""                     # why they say what they say now (Story.WHYS)
+var _dealt: Array[float] = [0, 0, 0, 0]     # damage the player did in this duel, by element
 var marks: Marks.Tracker = null    # what is shown to the rival of this duel; null where no marks are given
 var _blows: Blows = null           # reads the fight for them
 var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
@@ -198,6 +200,7 @@ func _begin(g: Game) -> void:
 		if gauntlet == null and not attract and not _met.has(duel.rival_id):
 			_met[duel.rival_id] = true
 			_greet = true
+			_why = _think(g, "before")
 		_stage_round(g)
 		return
 	if not (_keep_lesson and lesson != null and lesson.id == g.scenario_id):
@@ -416,6 +419,13 @@ func uncover(g: Game) -> void:
 	_layer(g, COVER_LAYER)
 	_fade_a = 1.0
 	_draw_fade()
+
+
+## A page that shows the court while the fight rests (CourtStage) has the picture open. What the cover was for goes on after it.
+func lift(real: float) -> void:
+	if _fade_a > 0.0:
+		_fade_a = move_toward(_fade_a, 0.0, real / FADE_S)
+		_draw_fade()
 
 
 func _layer(g: Game, z: int) -> void:
@@ -692,10 +702,47 @@ func match_info(g: Game = null) -> Dictionary:
 ## fight, and beside the result.
 func _exchange() -> Array[Dictionary]:
 	if gauntlet == null and duel.round_no == 1 and _greet and (duel.phase == "intro" or duel.phase == "fight" and duel.t < MatchHud.ANSWER_OUT_S):
-		return Story.exchange(duel.rival_id, "before")
+		return Story.exchange(duel.rival_id, "before", _why)
 	if gauntlet == null and duel.phase == "result":
-		return Story.exchange(duel.rival_id, "won" if duel.won() else "lost")
+		return Story.exchange(duel.rival_id, "won" if duel.won() else "lost", _why)
 	return []
+
+
+const HAIR := 12.0                   # health the winner of the last round had left
+const DEALT_BY := {"stone": 0, "heavy": 0, "wall": 0, "lash": 1, "ice": 1, "stream": 1, "hot": 2, "flare": 2, "blaze": 2, "bolt": 2, "wave": 2, "burn": 2, "gust": 3, "cyclone": 3, "slam": 3}
+
+
+## Which of their lines fits what they remember, and that it has been said.
+func _think(g: Game, when: String) -> String:
+	var id := duel.rival_id
+	var today := today_no()
+	var m: Dictionary = g.progress.met.get(id, {})
+	if m.is_empty() and g.progress.items.has(duel.item_id):       # a save from before they remembered: only that they lost
+		m = {"won": 1, "streak": 1, "hair": false, "with": -1, "day": today}
+	var said: Array = m.get("said", [])
+	var why := Story.pick(id, when, m, today, Story.rains(g.progress) and not Rivals.is_second(id), said)
+	if g.progress.met.has(id):
+		m["said"] = Story.noted(said, when, why)
+	return why
+
+
+## The day of the device, counted from 1970. Tests set `day_set`.
+static func today_no() -> int:
+	return day_set if day_set >= 0 else int(Time.get_unix_time_from_system() / 86400.0)
+
+
+static var day_set := -1             # tests set the day with it
+
+
+## The duel is decided: they will remember it.
+func _remembered(g: Game) -> void:
+	var most := 0
+	for e in 4:
+		if _dealt[e] > _dealt[most]:
+			most = e
+	var left := g.player.health if duel.won() else g.opponent.health
+	g.progress.remember(duel.rival_id, duel.won(), left <= HAIR, most if _dealt[most] > 0.0 else -1, today_no())
+	_why = _think(g, "won" if duel.won() else "lost")
 
 
 ## What each number did to DuelMatch.score(): the difference it makes to have it at its ideal (time, damage) or at nothing.
@@ -848,6 +895,9 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 	if _blows != null and duel.fighting():
 		var told := _blows.read(evs)
 		defeat.read(told, g.player.id)
+		for e in told:
+			if e.type == "hit" and int(e.get("by", -1)) == g.player.id and DEALT_BY.has(e.get("what", "")):
+				_dealt[DEALT_BY[e.what]] += float(e.get("damage", 0.0))
 		if marks != null:
 			_marked(g, marks.read(told, g.player.id))
 			_say_mark(g)
@@ -861,6 +911,8 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			if duel.round_no == 1:
 				_end_entrance(g)
 				g.cam.end_shot(0.2, "intro")
+			if duel.round_no > 1:
+				g.ai.cfg.erase("shows")      # their opening is seen once in a duel
 			g.ai.begin_round()
 			if not attract:
 				g.audio.ui("unlock" if duel.round_no == 1 else "tick")
@@ -878,6 +930,8 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 				g.rematch.call_deferred()
 				return
 			_untold.clear()               # the card shows them
+			if gauntlet == null:
+				_remembered(g)
 			if gauntlet != null:
 				_gauntlet_result(g)
 			elif duel.won():
@@ -887,11 +941,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 				duel.first_on = duel.level > was and (duel.level == 2 or was >= 0)
 				g.progress.finish_item(duel.item_id, duel.medal, duel.fight_time, duel.level)
 				g.hub.settings_panel.set_practice_items(Scenarios.practice_items(g.progress))
-			if gauntlet == null and not (g.dev != null and g.dev.blocks_progress()):      # what they say in the Quiet Hour
-				if duel.won():
-					g.progress.seen.erase("lost_" + duel.rival_id)
-				else:
-					g.progress.seen["lost_" + duel.rival_id] = true
+			else:
 				g.progress.save()
 			duel.best_medal = g.progress.medal(duel.item_id)
 			duel.next_id = TrainingPath.next_after(g.progress, duel.item_id) if duel.won() else duel.item_id
@@ -911,6 +961,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 
 ## Marks are given in the duels of the path, once Mason has been beaten: not on the title, not in the Gauntlet.
 func _watch_marks(g: Game) -> void:
+	_dealt.fill(0.0)
 	marks = null
 	defeat = null
 	_blows = null

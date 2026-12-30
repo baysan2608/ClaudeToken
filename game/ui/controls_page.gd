@@ -359,11 +359,11 @@ class TouchDiagram extends Control:
 		_name("ATTACK", atk + Vector2(0, layout.radii[TouchLayout.Id.ATTACK] * k + 2.2 * u), HORIZONTAL_ALIGNMENT_CENTER)
 
 	func _width(t: String) -> float:
-		return UiStyle.display_font(true, 1).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(UiStyle.T_CAPTION, u)).x
+		return UiStyle.display_font(true, 1).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.name_px(UiStyle.T_CAPTION, u)).x
 
 	func _name(t: String, p: Vector2, align: HorizontalAlignment) -> void:
 		var f := UiStyle.display_font(true, 1)
-		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
+		var fs := UiStyle.name_px(UiStyle.T_CAPTION, u)
 		var w := _width(t)
 		var x := p.x - (w if align == HORIZONTAL_ALIGNMENT_RIGHT else (w * 0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0))
 		draw_string(f, Vector2(x, p.y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiStyle.BRONZE_HI.lightened(0.15))
@@ -396,7 +396,7 @@ class Cap extends Control:
 	func _init(unit: float, text: String) -> void:
 		u = unit
 		t = text
-		fs = UiStyle.type_px(UiStyle.T_CAPTION, u)
+		fs = UiStyle.name_px(UiStyle.T_CAPTION, u)
 		if t.unicode_at(0) >= 0xE000:      # a pad's shape: larger than a word to be read
 			fs = int(fs * 1.5)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -441,7 +441,9 @@ class PadDiagram extends Control:
 
 	## Units of the drawing: as large as the words beside it and the page's height allow.
 	func _k() -> float:
-		var by_width := (size.x * 0.5 - WORDS * u) / 1.22
+		# As if the page's bar were there: a drawing that brings the bar, and is small enough without it once it has, never comes to rest.
+		var w := page.size.x - 1.4 * u - (page as ScrollContainer).get_v_scroll_bar().get_combined_minimum_size().x
+		var by_width := (w * 0.5 - WORDS * u * UiStyle.text_scale) / 1.22
 		var by_height := (page.size.y - (2.0 * LINE + below) * u - 1.0) / (TOP + BOTTOM)
 		return clampf(minf(by_width, by_height), 6.0 * u, 44.0 * u)
 
@@ -494,7 +496,7 @@ class PadDiagram extends Control:
 		_callouts(k)
 
 	func _callouts(k: float) -> void:
-		var fs := UiStyle.type_px(UiStyle.T_CAPTION, u)
+		var fs := UiStyle.name_px(UiStyle.T_CAPTION, u)
 		var df := UiStyle.display_font(true, 1)
 		var bf := UiStyle.body_font()
 		var n := {-1: 0, 1: 0}

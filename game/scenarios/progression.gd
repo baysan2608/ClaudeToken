@@ -29,6 +29,7 @@ var run_aside := {}         # ... this is then the one that was not played last
 var marks := {}             # what was shown to the rivals (Marks.key) -> true
 var answers := {}           # what was found in the room of answers (Answers.key) -> true
 var finds := {}             # what was opened in the courts (Finds.key) -> true
+var met := {}               # what a rival remembers (remember()): rival id -> {won, lost, streak, hair, with, day, said}
 var seen := {}              # stories told once ("opening", "epilogue") -> true
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var look := "court"        # the player's colour set (ui/looks.gd)
@@ -99,6 +100,11 @@ static func load_from(p: String = PATH) -> Progression:
 		pr.run_aside = {}
 	for s: String in _words(_list(cf, "path", "seen")):
 		pr.seen[s] = true
+	var mt := _dict(cf, "path", "met")
+	for id: String in _words(mt.keys()):
+		var m := _memory(mt[id])
+		if not m.is_empty():
+			pr.met[id] = m
 	for m: String in _words(_list(cf, "path", "marks")):
 		pr.marks[m] = true
 	for a: String in _words(_list(cf, "path", "answers")):
@@ -135,7 +141,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "runs": runs, "day_best": day_best, "run": run, "run_aside": run_aside, "seen": seen.keys(), "marks": marks.keys(), "answers": answers.keys(), "finds": finds.keys(), "difficulty": difficulty, "look": look}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "runs": runs, "day_best": day_best, "run": run, "run_aside": run_aside, "met": met, "seen": seen.keys(), "marks": marks.keys(), "answers": answers.keys(), "finds": finds.keys(), "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -152,6 +158,7 @@ func reset() -> void:
 	day_best = {}
 	run = {}
 	run_aside = {}
+	met.clear()
 	seen.clear()
 	marks.clear()
 	answers.clear()
@@ -160,6 +167,36 @@ func reset() -> void:
 	lab_mode = false
 	found = ""
 	save()
+
+
+## What a rival remembers, as read from the save; {} for damage.
+static func _memory(v: Variant) -> Dictionary:
+	if not v is Dictionary:
+		return {}
+	var out := {"won": 0, "lost": 0, "streak": 0, "with": -1, "day": 0}
+	for k: String in out:
+		if not v.get(k) is int:
+			return {}
+		out[k] = v[k]
+	out.with = clampi(out.with, -1, 3)
+	out["hair"] = v.get("hair") == true
+	out["said"] = _words(v.get("said")).slice(-SAID) if v.get("said") is Array else []
+	return out
+
+
+const SAID := 12                     # so many of their own lines a rival keeps in mind
+
+
+## A duel is over: `won` by the player, by a `hair`, mostly `with` this element (-1: none in particular), on the day `day`. Saves with the next thing that does.
+func remember(rival: String, won: bool, hair: bool, with: int, day: int) -> void:
+	var m: Dictionary = met.get(rival, {"won": 0, "lost": 0, "streak": 0, "with": -1, "day": 0, "hair": false, "said": []})
+	m["won" if won else "lost"] += 1
+	m.streak = maxi(m.streak, 0) + 1 if won else mini(m.streak, 0) - 1
+	m.hair = hair
+	if won:
+		m.with = with
+	m.day = day
+	met[rival] = m
 
 
 ## Keeps the Gauntlet run as it stands now, {} when it is over or given up; `of_day`: that of the day. The run of the other kind stays as it is.

@@ -99,8 +99,8 @@ func strike(me: ActorState) -> bool:
 
 
 static func words_of(p: Progression, rival: String) -> String:
-	var id := "duel_" + rival
-	return WORDS[rival]["lost" if p.seen.has("lost_" + rival) else ("won" if p.level_won(id) >= 0 else "first")]
+	var streak := int((p.met.get(rival, {}) as Dictionary).get("streak", 0))
+	return WORDS[rival]["lost" if streak < 0 else ("won" if streak > 0 or p.level_won("duel_" + rival) >= 0 else "first")]
 
 
 ## Every tick of the world.
