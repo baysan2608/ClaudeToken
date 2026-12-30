@@ -66,6 +66,10 @@ How one move runs into the next (`tests/anim/test_flow.gd`; numbers over five AI
   Afterwards he is in the step he stands in (`RIDE_PHASE`): run, blow and guard take over from the pose of the ride.
 - **Speed through a cut** (`rig.carry_speed`, only `S.SPINE..S.HAND_R`, only LOD 0): pose and speed that are left over run out along a quintic to rest. Never into
   or out of evades, rides and falls (`JERKS`); hips and legs keep the old blend. The fist sets out `FIST_LEAD` before the stone leaves.
+- **Ground first** (`FighterAnimRig`): `_come_down` ends a flight under a blow after `FLIGHT`; `rooted` (a push of `ROOTED_FROM` or more) locks both feet
+  whatever the clip lifts and drags them (`FootPlanter.ROOTED_*`), with `_low_y` as a ceiling for the hips, which also holds after a ride (`RISE_BLOW`).
+- **Hands at the stone** (`_hands_to_stone`): `FighterView._lift_stone` gives the lowest point of the stone to one hand and its near side to the other fist.
+- **Rides** (`_answer_curve`, `_reach_curve`): depth, pumping, head and arms from `curve`; a ridden stone is flattened by `BodyViews._flatten`.
 - **Low between blows** (`LowStep`): for 1.2 s after a blow or while one is coming, each element steps in its own way, hips near the striking stance.
 - **Weight** (`rig.load_target`, kg of stone in the hands): hips down, trunk back, shorter steps, the arms late in a turn (`load_swing`), after the throw
   forward over the front foot (`heave`). A push of 5 m/s or more drags him over his soles for 0.15 s before he steps (`_rooted_t`): the one case in which
