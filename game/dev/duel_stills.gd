@@ -10,10 +10,8 @@ extends SceneTree
 ## them), and the hue (how far apart the means are in CIE a*b*). The last line has the mean of all places and the worst value of each.
 ## --theme=<light> for another light, --player: the player in the rival's place, --stone=<m>: also a hostile stone of that radius raised beside them
 ## (the darker half of its pixels, the brightest 15 %, what is around it, and how far the hue of that edge is from the surroundings', CIE a*b*).
-## Particles that live on the GPU have had no frames to move in: judge those in capture.sh. Prints draw calls, primitives and texture memory.
-## --cost: also what the software renderer needs for this picture (ms, fastest of four: a rough measure of the work for each pixel, to compare
-## two builds on the same machine), how many layers lie over each other (mean and the densest twentieth of the picture), and the nodes.
-## --blame: and how much quicker the picture is without each shader's things, dearest first (and without shadows, lamps and glow).
+## Particles that live on the GPU have had no frames to move in: judge those in capture.sh. Prints draw calls, primitives, texture memory and nodes. Not the time: the software renderer in
+## a shared container takes half or twice as long for the same picture from one second to the next, also in processor time.
 
 var game: Game
 var out := "/tmp/stills"
@@ -249,85 +247,5 @@ func _still(nm: String) -> void:
 	RenderingServer.force_draw(false)
 	root.get_texture().get_image().save_jpg(out.path_join(nm + ".jpg"), 0.92)
 	var info := func(what: RenderingServer.RenderingInfo) -> int: return RenderingServer.get_rendering_info(what)
-	print("%s  draws %d  primitives %d  textures %d MB" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20])
-	if "--cost" in OS.get_cmdline_user_args() or "--blame" in OS.get_cmdline_user_args():
-		var ms := _picture_ms()
-		root.debug_draw = Viewport.DEBUG_DRAW_OVERDRAW
-		RenderingServer.force_draw(false)
-		RenderingServer.force_draw(false)
-		var im := root.get_texture().get_image()
-		root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
-		RenderingServer.force_draw(false)
-		im.convert(Image.FORMAT_RGBF)
-		im.resize(160, 74, Image.INTERPOLATE_BILINEAR)
-		im.save_png(out.path_join(nm + "_layers.png"))
-		var v := PackedFloat32Array()
-		var sum := 0.0
-		for y in im.get_height():
-			for x in im.get_width():
-				v.append(im.get_pixel(x, y).get_luminance())
-				sum += v[-1]
-		v.sort()
-		print("  cost: picture %.0f ms  layers (relative) mean %.3f densest %.3f  nodes %d" % [ms, sum / v.size(), v[int(v.size() * 0.95)], root.get_tree().get_node_count()])
-		if "--blame" in OS.get_cmdline_user_args():
-			_blame(ms)
-
-
-func _picture_ms(n: int = 4) -> float:
-	var best := INF
-	for i in n:
-		var t0 := Time.get_ticks_usec()
-		RenderingServer.force_draw(false)
-		best = minf(best, (Time.get_ticks_usec() - t0) / 1000.0)
-	return best
-
-
-## What each kind of thing costs: the picture without it.
-func _blame(whole: float) -> void:
-	var by := {}
-	for n: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
-		if not n.is_visible_in_tree():
-			continue
-		var m: Material = n.material_override
-		if m == null and n is MeshInstance3D and (n as MeshInstance3D).mesh != null and (n as MeshInstance3D).mesh.get_surface_count() > 0:
-			m = (n as MeshInstance3D).get_active_material(0)
-		elif m == null and n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh != null and (n as MultiMeshInstance3D).multimesh.mesh != null:
-			m = (n as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0)
-		elif m == null and n is GPUParticles3D and (n as GPUParticles3D).draw_pass_1 != null:
-			m = (n as GPUParticles3D).draw_pass_1.surface_get_material(0)
-		var key := "(plain)"
-		if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
-			key = (m as ShaderMaterial).shader.resource_path.get_file()
-		if not by.has(key):
-			by[key] = []
-		by[key].append(n)
-	var rows := []
-	for key: String in by:
-		for n: GeometryInstance3D in by[key]:
-			RenderingServer.instance_set_visible(n.get_instance(), false)
-		rows.append([whole - _picture_ms(3), "%s x%d" % [key, by[key].size()]])
-		for n: GeometryInstance3D in by[key]:
-			RenderingServer.instance_set_visible(n.get_instance(), true)
-	var lights := root.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool: return l.is_visible_in_tree())
-	for sun in [true, false]:
-		var these := lights.filter(func(l: Light3D) -> bool: return (l is DirectionalLight3D) == sun)
-		for l: Light3D in these:
-			l.visible = false
-		rows.append([whole - _picture_ms(3), ("sun and its shadow x%d" if sun else "lamps x%d") % these.size()])
-		for l: Light3D in these:
-			l.visible = true
-	var env := root.find_world_3d().environment
-	if env != null and env.glow_enabled:
-		env.glow_enabled = false
-		rows.append([whole - _picture_ms(3), "glow"])
-		env.glow_enabled = true
-	var ui := root.find_children("*", "CanvasLayer", true, false).filter(func(l: CanvasLayer) -> bool: return l.visible)
-	for l: CanvasLayer in ui:
-		l.visible = false
-	rows.append([whole - _picture_ms(3), "interface"])
-	for l: CanvasLayer in ui:
-		l.visible = true
-	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	for r in rows:
-		print("    %6.0f ms  %s" % r)
+	print("%s  draws %d  primitives %d  textures %d MB  nodes %d" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20, root.get_tree().get_node_count()])
