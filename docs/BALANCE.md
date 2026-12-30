@@ -132,6 +132,41 @@ Rows PL1 to PL7: the lance freezes water, the rivals use it. The same seeds befo
 - A tick of the simulation, the same nine duels, median of five: Mason 98.5 to 99.5 µs, Tide 118.8 to 121.2, the Warden 123.3 to 127.0 (1 to 3 % dearer). With six sheets lying all the
   time, which no duel has: 104, 125 and 133 (5 to 8 %).
 
+### Cover that breaks
+
+Rows PL8 to PL11. The same seeds and options as above, and for Standard two further blocks (`--first=9001,13001`), so 600 rounds a rival and 750 a style; ± is one standard error.
+"Start" is before ice and cover, "ice" the state above.
+
+| Won by the player | Mason | Tide | Ember | Vane | Warden | all |
+|---|---|---|---|---|---|---|
+| Relaxed: start / ice / **cover** | 99 / 99 / **100** | 100 / 100 / **100** | 98 / 98 / **98** | 100 / 100 / **100** | 98 / 97 / **97** | 99 / 99 / **99 %** |
+| Standard, the seeds above | 79 / 78 / **79** ± 3 | 68 / 66 / **64** ± 3 | 67 / 67 / **67** ± 3 | 57 / 60 / **60** ± 3 | 42 / 46 / **47** ± 3 | 63 / 63 / **64 %** |
+| Standard, the further seeds | 80 / 79 / **79** ± 3 | 71 / 71 / **71** ± 3 | 70 / 68 / **68** ± 3 | 65 / 63 / **60** ± 3 | 47 / 48 / **48** ± 3 | 66 / 66 / **65 %** |
+
+| Standard, by style | plain | Earth | Water | Fire | Air | elements apart |
+|---|---|---|---|---|---|---|
+| the seeds above | 44 / 42 / **44** ± 3 | 72 / 75 / **76** ± 3 | 65 / 70 / **71** ± 3 | 65 / 65 / **64** ± 3 | 68 / 65 / **62** ± 3 | 7 / 10 / **14** |
+| the further seeds | 43 / 46 / **46** ± 3 | 77 / 75 / **77** ± 3 | 73 / 65 / **65** ± 3 | 69 / 71 / **70** ± 3 | 71 / 71 / **68** ± 3 | 8 / 10 / **12** |
+
+- No rival is more than 5 points from the start in either block, 3 in both together. **The elements miss their goal of 12 in the first block (14)** and just keep it in both together (Earth 76 or 77,
+  Air 65). Air lost 3 points to the state with ice in each block; that is about one standard error each time, so nothing was tuned to it, but it is the number to watch. Expert, the
+  second meetings and the Gauntlet were not measured again.
+- **How often it happens**, a round, 40 rounds a rival on Standard at skill 0.5 (stand-ins do not hide, so a blow at cover is mostly a miss that ended there):
+
+| | court | rounds in which cover was struck | cracked | broke | thrown at whoever hid |
+|---|---|---|---|---|---|
+| Mason | Quarter | 28 % | 0.15 | 0.17 | 0.10 |
+| Vane | Quarter | 45 % | 0.17 | 0.05 | 0.07 |
+| Tide | Cistern | 40 % | 0.30 | 0.05 | 0 |
+| Warden | Cistern | 22 % | 0.07 | 0.05 | 0 |
+| Vane, second | Cistern | 72 % | 0.40 | 0.07 | 0.05 |
+| Ember | Kiln Yard | 15 % | 0.07 | 0 | 0 |
+| Mason, second | Kiln Yard | 20 % | 0.07 | 0.05 | 0 |
+
+  It fell on somebody once in those 280 rounds. What a person who does hide makes of it is not in these numbers.
+- A tick of the simulation, 14 duels a rival, mean of three: Mason 98 µs at the start, 101 with ice, 98 with cover; Tide 125, 128, 122; the Warden 123, 123, 115: no dearer than the noise of the
+  machine (some 10 %). The thinking of a rival costs Mason 98, 102, 102, Tide 159, 168, 168, the Warden 164, 179, 168. The first time a set of pieces is broken, way finding takes 1.5 to 3 ms once.
+
 ## Second meetings
 
 The sixth chapter (`Rivals.SECOND`, laid over `DEFS`): each rival with a second element, in another court and light, with other plays, weights, range and tempo. Health,

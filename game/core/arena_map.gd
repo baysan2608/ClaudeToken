@@ -10,6 +10,8 @@ var half_size := 16.0
 ## {min: Vector3, max: Vector3, kind: String, surface: String, name: String, wear: 0..1, stage: 0 whole | 1 cracked | 2 stump}.
 ## min and max are what the court was built with and never change; how high it stands now is top(i).
 var solids: Array[Dictionary] = []
+## Which of them break (Cover): the free-standing cover a fighter can hide behind, as places in `solids`.
+var cover := PackedInt32Array()
 ## The ice that lies here now (IceFloor), oldest first: {id, pos: Vector3 (its top, the level of the water), r: m, on_pool: bool, body: id of
 ## the frozen puddle or -1, born, ends: ticks, hurt: 0..1 (gone at 1), crack: the share of hurt that is cracks (the rest is melted), by: actor id}.
 var sheets: Array[Dictionary] = []
@@ -59,6 +61,7 @@ static func make_lab() -> ArenaMap:
 	a.add_box(Vector3(h, 0, -h), Vector3(h + 1, 3.5, h), "wall", "stone", "east_wall")
 	# Low cover wall west of the duel line (lava wave stop test, lightning barrier)
 	a.add_box(Vector3(-5.0, 0, -1.25), Vector3(-2.5, 1.7, -0.75), "wall", "stone", "cover_wall")
+	a._breaks()
 	# Terrace behind the player: waves flowing off its edge drop down; waves can't climb it
 	a.add_box(Vector3(-4.0, 0, 10.0), Vector3(4.0, 0.6, 14.0), "ledge", "stone", "terrace")
 	# Walkable step block
@@ -106,6 +109,7 @@ static func make_cistern() -> ArenaMap:
 			var c := Vector3(4.3 * sx, 0, 3.6 * sz)
 			a.add_box(c + Vector3(-0.4, 0.0, -0.4), c + Vector3(0.4, 1.58, 0.4), "pillar", "stone",
 				"pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
+			a._breaks()
 	# The whole ones stand against the side walls, out of every fight's way.
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -157,6 +161,7 @@ static func make_kiln() -> ArenaMap:
 		var side := "n" if sz < 0.0 else "s"
 		# Offset cover, clear of the middle lane: stacked roof tiles, taller than a fighter's shoulder, on the west ...
 		a._add_mirrored(Vector3(-7.4, 0, 8.6), Vector3(-5.0, 1.6, 9.2), sz, "wall", "tiles_" + side)
+		a._breaks()
 		# ... and the waist-high shoulder of an old brick kiln on the east: it stops lava and low water, not a thrown stone.
 		a._add_mirrored(Vector3(5.2, 0, 7.6), Vector3(7.2, 0.95, 9.0), sz, "wall", "shoulder_" + side)
 		# Pallets of bricks ready for the next firing: one step up.
@@ -181,6 +186,11 @@ func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String
 	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm, "wear": 0.0, "stage": 0})
 	_mn.append(mn)
 	_mx.append(mx)
+
+
+## The solid that was laid down last is cover that breaks.
+func _breaks() -> void:
+	cover.append(solids.size() - 1)
 
 
 ## The height of solid `i` as it stands now.

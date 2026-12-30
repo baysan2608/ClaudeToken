@@ -71,6 +71,9 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 const QUICK := {"flare": "fire_attack", "lash": "water_attack", "gust": "air_attack"}
 
 
+const HIDES := 2.2            # m from cover: who stands no further behind it is under it, or nearly
+
+
 static func walled(foe: ActorState) -> bool:
 	return foe.guarding and foe.element == Sim.Element.EARTH
 
@@ -78,6 +81,21 @@ static func walled(foe: ActorState) -> bool:
 ## Their feet are in water, and the ice could take hold of them.
 static func _wades(b: AiBrain, foe: ActorState) -> bool:
 	return b.w.tick >= foe.feet_again and foe.grounded and (foe.in_water or foe.surface == "puddle")
+
+
+## The foe is close behind cover that can break: what I throw at the cover, the heaviest thing I have. "" when that is no use.
+static func for_cover(b: AiBrain, foe: ActorState, dist: float) -> String:
+	var i := Cover.between(b.w, b.me.chest(), foe.chest())
+	if i < 0:
+		return ""
+	var s := b.w.arena.solids[i]
+	if foe.pos.distance_to(foe.pos.clamp(s.min, s.max)) > HIDES:
+		return ""
+	for id: String in ["heave", "cyclone"]:
+		if b.cfg.plays.has(id) and usable(b, id, foe) and dist >= float(DEFS[id].range[0]) \
+				and (dist <= float(DEFS[id].range[1]) if id == "heave" else b.me.pos.distance_to(b.me.pos.clamp(s.min, s.max)) < float(Moves.DEFS.air_attack.heavy_range) - 0.5):
+			return id
+	return ""
 
 
 ## Situation multiplier on the personality's weight.
