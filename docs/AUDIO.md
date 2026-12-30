@@ -152,19 +152,33 @@ Measured from the shipped files (`analyze_music.py`, `--read`, `check_masking.py
 
 | | Quarter Court | Cistern | Kiln Yard |
 |---|---|---|---|
-| All layers: loudness, true peak (decoded) | -16.1 LUFS, -1.3 dB | -16.1, -1.0 | -16.0, -1.7 |
-| Off the target balance (rms of third octaves) | 3.6 dB | 3.6 | 3.3 |
+| All layers: loudness, true peak (decoded) | -16.1 LUFS, -1.3 dB | -16.1, -1.0 | -16.0, -1.5 |
+| Off the target balance (rms of third octaves) | 3.6 dB | 3.6 | 3.5 |
 | 160 to 315 Hz against 250 Hz to 2 kHz; 2.5 to 5 kHz (mean) | +0.2; -13.7 dB | +1.4; -15.1 | +1.4; -15.1 |
 | Written notes found as the strongest pitch, lead / alt (right name, any octave) | 130 of 130 / 229 of 229 | 132 of 132 / 77 of 77 | 138 of 138 / 259 of 266 |
-| Power of bed and pulse on the written chord | 93 % | 90 % | 97 % |
-| Roughness under the lead / everything | 0.100 / 0.215 | 0.105 / 0.206 | 0.121 / 0.223 |
-| Attacks in pulse / drums, a second | 3.0 / 3.9 | 5.0 / 3.0 | 3.7 / 5.2 |
-| Likeness of the sections' drums (r) | 0.64 | 0.93 | 0.66 |
-| Tune over the rest in a fight, median best band | +12 dB | +17 | +11 |
+| Power of bed and pulse on root and voicing / on the first three tones of the chord | 89 / 70 % | 82 / 82 % | 77 / 76 % |
+| The same on any note that may rest on the chord (4 or 5 of the mode's 7 in the older sets, 5 or 6 in the yard's, so this row flatters it) | 93 % | 90 % | 97 % |
+| Roughness under the lead / everything | 0.100 / 0.215 | 0.105 / 0.206 | 0.118 / 0.186 |
+| Attacks in pulse / drums, a second | 3.0 / 3.9 | 5.0 / 3.0 | 3.8 / 4.9 |
+| Likeness of the sections' drums (r) | 0.64 | 0.93 | 0.68 |
+| Tune over the rest, best band of each bar, median: fight / with tension | +5.9 / +4.5 dB | +11.9 / +11.8 | +8.2 / +7.7 |
+| The same by section, with tension | 4.1 5.0 5.2 4.5 4.4 | 8.8 11.6 11.7 13.0 | 7.6 5.9 10.6 7.2 8.2 |
+| Weakest bar, with tension | -4.6 dB | +0.2 | +3.0 |
+| Loudness by section, everything up (LUFS) | -16.1 -16.1 -16.9 -16.4 -16.2 | -16.4 -16.1 -16.8 -16.1 | -16.4 -16.3 -17.0 -16.2 -15.4 |
 | Six stems | 3.95 MiB | 3.87 | 3.96 (4.6 allowed) |
 
-Every stinger adds as little roughness over the Kiln Yard's score as over the other two (at most +0.03 on average, `round_start`), so none was changed.
-Every warning at 12 m stands clear of its air and score. `docs/research/elements/listen_kiln.m4a` (75 s) lets the layers in one by one; the text file beside it says
+The yard's weakest bars on root and voicing are those on F (4, 7, 15, 39): what is missing there is C, the chord's plain fifth, which the plucked string plays and
+the voicing leaves out. The furnace holds its E under every chord and draws back under F and D.
+
+The hammers: `analyze_music.py --anvil` plays the drums with and without the anvil and measures the difference against everything else in the quarters of a second that hold a blow. Best
+third octave +8.2 dB over the rest in a fight (lowest tenth +2.5), +7.3 (+2.4) with tension. The light strokes of `KILN_GROOVES` stay out of the sixteenth of a blow and the next one, where
+the hammer taps the bare face. The parry (`deflect`, 1760 Hz) stands 20 dB over the score's masked threshold in 8 bands, one dB less than before the hammers were raised (Quarter Court 21, Cistern 19).
+
+The tune's return (section five): reed 1.8 dB higher, metal tongues an octave above its longer notes, clay only between them. All through, a slow ride lifts the reed's
+low notes, and the tremolo steps back 2.8 dB while it sounds (5.6 where it climbs at the end of a section).
+
+Every stinger adds as little roughness over the Kiln Yard's score as over the other two (at most +0.02 on average, `round_start`), so none was changed.
+Every warning at 12 m stands clear of its air and score, over the whole loop and with the tune, the answer or both (the closest: `tell_gust_2`, 17 dB). `docs/research/elements/listen_kiln.m4a` (75 s) lets the layers in one by one; the text file beside it says
 what comes when.
 
 ## Mix
