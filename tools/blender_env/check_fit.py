@@ -73,7 +73,8 @@ def banners(half, winds=(("dusk", 1.0), ("morning", 1.7), ("storm", 2.3))):
             low = np.array([9.0, 9.0])
             for TIME in np.arange(0, 600, 0.23):
                 ph = v[:, 0] * 1.3 + v[:, 2] * 1.7; t = TIME * (0.8 + 0.5 * wind)
-                gust = 0.6 + 0.4 * np.sin(t * 0.37 + ph * 0.15)
+                d, across = v[:, 0] * 0.92 - v[:, 2] * 0.39, v[:, 0] * 0.39 + v[:, 2] * 0.92      # env_wind.gdshaderinc
+                q = np.clip((np.sin(d * 0.21 - TIME * 1.25 + 0.6 * np.sin(across * 0.11)) + 0.6 * np.sin(d * 0.083 - TIME * 0.47 + 1.3) + 0.7) / 2.2, 0, 1); gust = 0.30 + 0.85 * q * q * (3 - 2 * q)
                 s = (np.sin(t * 1.9 + ph + v[:, 1] * 2.3) * 0.6 + np.sin(t * 3.1 + ph * 1.7 - v[:, 1] * 3.4) * 0.3) * gust
                 lean = np.array([0.9, 0, -0.4]) * (f * f * 0.010 * gust * wind)[:, None]
                 into = (lean * n).sum(1)
@@ -99,7 +100,9 @@ def casters(mesh, half, boxes, SUN):
         o = np.cumsum([0] + [len(v) for v, _ in parts])
         return BVHTree.FromPolygons(np.concatenate([v for v, _ in parts]).tolist(), np.concatenate([f + a for (_, f), a in zip(parts, o)]).tolist())
     inside = lambda z, m: not (z.startswith("outside") or z == "rotor") and m not in SOFT + ("lamp",)
-    shadow, solid = tree(tris(lambda z, m: m == "shadow")), tree(tris(lambda z, m: m != "shadow" and inside(z, m)))
+    shadow = tree(tris(lambda z, m: m == "shadow"))
+    # one tree for each zone: with the whole court in one, the ray cast of mathutils misses faces that are there
+    solids = [tree(tris(lambda z, m, n=n: z == n and m != "shadow" and inside(z, m))) for n in sorted({q.split("__")[0] for q in mesh}) if tris(lambda z, m, n=n: z == n and m != "shadow" and inside(z, m))]
     total, worst = 0, []
     for name, (v, f) in mesh.items():
         z, m = name.split("__")[:2]
@@ -118,7 +121,7 @@ def casters(mesh, half, boxes, SUN):
         p = p[keep]; total += len(p)
         for q in p:
             d = shadow.ray_cast(q, SUN, SELF)[3]
-            if d is not None and solid.ray_cast(q, SUN)[3] is None:
+            if d is not None and all(s.ray_cast(q, SUN)[3] is None for s in solids):
                 worst.append((name, d, q))
     bad = len(worst) / max(total, 1)
     print("shadow stand-ins in front of the sunlit surface: %.2f %% of %d points" % (100 * bad, total))
