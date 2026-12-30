@@ -649,6 +649,7 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 | PO5 | Torn flaps between the fingers | the bake caught the finger beside (cage 8.5 mm, now 0.9 for hands) | fingers whole in Tide's stance and the player's closing form |
 | PO6 | The close picture took whatever light there was | key on the side of the sun, fill and rim in the fighter's own shader while a portrait stands (`FighterView._light_portrait`), more of it the less sun reaches the face | no light node, no draw; nothing changes outside of a portrait |
 | PO7 | A fresh reviewer: hair with a hard edge, pale flat eyes, a flat face at night, tubes for arms | roots reach 6 mm further into forehead and cheek as single hairs; the engine's sky no longer lies over the iris; the side away from the key falls off by 40 to 60 %; elbow with a bony point; Warden's grey warmer, strands on Vane's forehead thinner and blond; her robe 6 mm wider along the upper arm (the arm came through in a fall) | validator within all limits |
+| PO8 | Noses of three balls; the player's win looked sly; hair a fine saw against a bright sky | tip and wings blended over 13 mm instead of 6 to 8, wings lower and flatter, nostrils painted dark; the win: lids up (squint 0.50 to 0.14), mouth a little open, key of the portrait higher; half as many stray hairs on the player and Tide, 3 mm nearer to the head | entrance of Tide and win against Mason at 1920 px; validator within all limits |
 
 ## The frame round the rival
 

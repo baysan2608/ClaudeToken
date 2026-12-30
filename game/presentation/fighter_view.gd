@@ -548,7 +548,7 @@ func _light_portrait(dt: float) -> void:
 	if on:
 		var eye := get_viewport().get_camera_3d().global_transform
 		var side := 1.0 if _place == null or eye.basis.x.dot(_place.to_sun) >= 0.0 else -1.0
-		var key := (eye.basis.x * side * 0.80 + (eye.origin - global_position - Vector3(0, 1.5, 0)).normalized() * 0.55 + Vector3(0, 0.50, 0)).normalized()
+		var key := (eye.basis.x * side * 0.80 + (eye.origin - global_position - Vector3(0, 1.5, 0)).normalized() * 0.55 + Vector3(0, 0.80, 0)).normalized()
 		_portrait_from = key if _portrait_from == Vector3.ZERO else _portrait_from.slerp(key, 1.0 - exp(-6.0 * dt)).normalized()
 	else:
 		_portrait_from = _portrait_from if _portrait > 0.0 else Vector3.ZERO
