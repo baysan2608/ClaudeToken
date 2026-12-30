@@ -411,3 +411,85 @@ func test_the_books_of_whole_duels() -> void:
 		near(w.stone_mass(), m0, 0.01, id + ": stone")
 		near(w.system_energy() - w.ledger_balance(), e0, 0.5, id + ": heat")
 	check(broke >= 4, "%d pieces broke" % broke)
+
+
+# ------------------------------------------------------------------ the rivals
+
+func _brain(id: String, who: ActorState, more := {}) -> AiBrain:
+	var cfg := Rivals.ai_cfg(id, 1)
+	cfg.merge(more, true)
+	return AiBrain.new(h.w, who, cfg, 5)
+
+
+func test_they_break_what_the_foe_hides_behind() -> void:
+	for id: String in ["mason", "vane"]:
+		var el := Sim.Element.EARTH if id == "mason" else Sim.Element.AIR
+		_setup(Vector3(-3.75, 0, 0.0), Vector3(-3.75, 0, -6.0), Sim.Element.EARTH, el)
+		var ai := _brain(id, b)
+		b.lock_target = a.id
+		var t := 0
+		while _s().wear == 0.0 and t < 900:
+			h.intents[b.id] = ai.think(Sim.DT)
+			h.step()
+			t += 1
+		check(ai.stats.get("at_cover", 0) >= 1 and _s().wear > 0.29, "%s: %.2f after %d ticks, %s at %s" % [id, _s().wear, t, ai.stats, b.pos])
+
+
+func test_what_they_throw_at_cover() -> void:
+	_setup(Vector3(-3.75, 0, 0.0), Vector3(-3.75, 0, -6.0))
+	var ai := _brain("mason", b)
+	check(AiPlays.for_cover(ai, a, 6.0) == "heave", "the heavy stone")
+	a.pos = Vector3(-3.75, 0, 4.0)
+	check(AiPlays.for_cover(ai, a, 10.0) == "", "not at somebody who stands far behind it")
+	a.pos = Vector3(3, 0, 0)
+	check(AiPlays.for_cover(ai, a, 9.0) == "", "nor when there is nothing between")
+	a.pos = Vector3(-3.75, 0, 0.0)
+	_blow(1.0)
+	check(AiPlays.for_cover(ai, a, 6.0) == "", "nor at a stump")
+
+
+func test_they_leave_cracked_cover() -> void:
+	for cracked: bool in [false, true]:
+		_setup(Vector3(-3.75, 0, -6.0), Vector3(-3.75, 0, -0.1))
+		if cracked:
+			_blow(0.5)
+		var ai := _brain("mason", b, {"tempo": 99.0, "restless": 0.0})
+		b.lock_target = a.id
+		ai.nav.refresh(a)
+		check(ai.nav.hurts(b.pos.x, b.pos.z) == cracked, "cracked %s" % cracked)
+		if not cracked:
+			continue
+		var t := 0
+		while _zone(b) and t < 120:
+			h.intents[b.id] = ai.think(Sim.DT)
+			h.step()
+			t += 1
+		check(t < 90, "out from under it after %d ticks" % t)
+		a.pos = Vector3(-3.75, 0, 6.0)
+		b.pos = Vector3(-3.75, 0, -0.1)
+		ai.nav.refresh(a)
+		check(not ai.nav.hurts(b.pos.x, b.pos.z), "on the side the foe is on it is safe")
+
+
+func _zone(who: ActorState) -> bool:
+	var q := who.pos.clamp(_s().min, _s().max)
+	return absf(who.pos.x - q.x) < Sim.ACTOR_RADIUS and who.pos.z - q.z < Cover.REACH
+
+
+func test_the_grid_of_a_ruin_is_the_grid_of_its_court() -> void:
+	var m := ArenaMap.make_cistern()
+	AiNav.grid_for(m)
+	m.set_stage(m.cover[0], 2)
+	m.set_stage(m.cover[3], 2)
+	var quick := AiNav.grid_for(m)
+	AiNav._grids.clear()
+	AiNav._marks.clear()
+	var slow := AiNav.grid_for(m)
+	var other := 0
+	for x in slow.region.size.x:
+		for z in slow.region.size.y:
+			var c := Vector2i(x, z)
+			other += int(quick.is_point_solid(c) != slow.is_point_solid(c) or quick.get_point_weight_scale(c) != slow.get_point_weight_scale(c))
+	check(other == 0 and quick != slow, "%d cells differ" % other)
+	AiNav._grids.clear()
+	AiNav._marks.clear()

@@ -21,7 +21,10 @@ const ICE_HURT := 0.7         # ... and is no more hurt than this
 const PUDDLE_PAD := 0.3       # kept from the rim of a puddle while the foe has Water in hand
 const CORNER := 4.6           # m from both walls: the corner of the court
 
-static var _grids := {}       # arena signature -> AStarGrid2D (solids and weights never change)
+const UNDER := 0.3            # m kept beyond the reach of cover that is about to come down
+
+static var _grids := {}       # arena signature -> AStarGrid2D (solids and weights never change; broken cover is a grid of its own)
+static var _marks := {}       # ... -> the cells that are not plain floor: Vector2i -> weight, 0 for solid
 
 var w: CombatWorld
 var me: ActorState
@@ -36,17 +39,31 @@ var _turn_t := 0.0            # > 0 shortly after detouring: probe further, so e
 var _path := PackedVector2Array()
 var _path_goal := Vector3(INF, 0, 0)
 var _path_t := 0.0
+var _broken := ""             # which cover was broken when `grid` was taken
 
 
 func _init(world: CombatWorld, actor: ActorState) -> void:
 	w = world
 	me = actor
+	_broken = broken(world.arena)
 	grid = grid_for(world.arena)
 
 
-## One grid per arena layout, shared by every brain (4096 cells take a few ms to classify).
+## The cover that is a stump by now, as one word.
+static func broken(a: ArenaMap) -> String:
+	var out := ""
+	for i in a.cover:
+		if a.solids[i].stage == 2:
+			out += "|%d" % i
+	return out
+
+
+## One grid per arena layout, shared by every brain (4096 cells take 20 to 30 ms to classify). Where cover is broken it is the whole court's
+## grid with the cells round the stumps judged anew: that happens in the middle of a duel, and takes 1.5 to 3 ms, once for every
+## set of stumps.
 static func grid_for(a: ArenaMap) -> AStarGrid2D:
-	var sig := "%s|%d|%s|%s|%s" % [a.id, a.solids.size(), a.pool_min, a.pool_max, a.half_size]
+	var court := "%s|%d|%s|%s|%s" % [a.id, a.solids.size(), a.pool_min, a.pool_max, a.half_size]
+	var sig := court + broken(a)
 	if _grids.has(sig):
 		return _grids[sig]
 	var g := AStarGrid2D.new()
@@ -58,20 +75,51 @@ static func grid_for(a: ArenaMap) -> AStarGrid2D:
 	g.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	g.update()
-	var lim := a.half_size - 0.5 - 0.1
-	for ix in n:
-		for iz in n:
-			var c := Vector2i(ix, iz)
-			var q := g.get_point_position(c)
-			var solid := absf(q.x) > lim or absf(q.y) > lim or not _free(a, q, Sim.ACTOR_RADIUS + 0.1)
-			if solid:
-				g.set_point_solid(c, true)
-			elif near_pool(a, q.x, q.y, POOL_PAD):
-				g.set_point_weight_scale(c, WET_WEIGHT)
-			elif absf(q.x) > lim - 1.2 or absf(q.y) > lim - 1.2 or not _free(a, q, Sim.ACTOR_RADIUS + 0.7):
-				g.set_point_weight_scale(c, EDGE_WEIGHT)
+	if sig != court and _marks.has(court):
+		var marks: Dictionary = _marks[court]
+		for c: Vector2i in marks:
+			_mark(g, c, marks[c])
+		for i in a.cover:
+			var s := a.solids[i]
+			if s.stage != 2:
+				continue
+			var pad := Vector2.ONE * (Sim.ACTOR_RADIUS + 0.7 + CELL)
+			var lo := ((Vector2(s.min.x, s.min.z) - pad - g.offset) / CELL).floor()
+			var hi := ((Vector2(s.max.x, s.max.z) + pad - g.offset) / CELL).ceil()
+			for ix in range(maxi(0, int(lo.x)), mini(n - 1, int(hi.x)) + 1):
+				for iz in range(maxi(0, int(lo.y)), mini(n - 1, int(hi.y)) + 1):
+					var c := Vector2i(ix, iz)
+					_mark(g, c, _judge(a, g.get_point_position(c)))
+	else:
+		var marks := {}
+		for ix in n:
+			for iz in n:
+				var c := Vector2i(ix, iz)
+				var m := _judge(a, g.get_point_position(c))
+				if m != DRY_WEIGHT:
+					marks[c] = m
+					_mark(g, c, m)
+		if sig == court:
+			_marks[court] = marks
 	_grids[sig] = g
 	return g
+
+
+## The weight of a cell, 0 when nobody can stand there.
+static func _judge(a: ArenaMap, q: Vector2) -> float:
+	var lim := a.half_size - 0.5 - 0.1
+	if absf(q.x) > lim or absf(q.y) > lim or not _free(a, q, Sim.ACTOR_RADIUS + 0.1):
+		return 0.0
+	if near_pool(a, q.x, q.y, POOL_PAD):
+		return WET_WEIGHT
+	if absf(q.x) > lim - 1.2 or absf(q.y) > lim - 1.2 or not _free(a, q, Sim.ACTOR_RADIUS + 0.7):
+		return EDGE_WEIGHT
+	return DRY_WEIGHT
+
+
+static func _mark(g: AStarGrid2D, c: Vector2i, m: float) -> void:
+	g.set_point_solid(c, m == 0.0)
+	g.set_point_weight_scale(c, m if m > 0.0 else DRY_WEIGHT)
 
 
 static func _free(a: ArenaMap, q: Vector2, r: float) -> bool:
@@ -103,6 +151,11 @@ func refresh(foe: ActorState) -> void:
 	_turn_t -= Sim.DT
 	_path_t -= Sim.DT
 	hazards.clear()
+	if broken(w.arena) != _broken:
+		_broken = broken(w.arena)
+		grid = grid_for(w.arena)
+		_path.clear()
+	_shaky(foe)
 	for b in w.bodies:
 		if not b.alive or b.controller == me.id:
 			continue
@@ -115,6 +168,21 @@ func refresh(foe: ActorState) -> void:
 			hazards.append(Vector3(b.pos.x, b.pos.z, b.radius + PUDDLE_PAD))     # their lance would hold one's feet there
 	shock = foe != null and foe.has("lightning") and foe.action != null and foe.action.id == "fire_attack" \
 		and foe.action.phase == ActionInst.P.CHARGE
+
+
+## Cracked cover between the foe and me will come down on this side: nobody stays there.
+func _shaky(foe: ActorState) -> void:
+	if foe == null:
+		return
+	for i in w.arena.cover:
+		var s := w.arena.solids[i]
+		if s.stage != 1 or not Cover.breaks(w, i):
+			continue
+		var at := me.pos.clamp(s.min, s.max)
+		var off := Vector2(me.pos.x - at.x, me.pos.z - at.z)
+		var they := foe.pos.clamp(s.min, s.max)
+		if off.length() < Cover.REACH + UNDER + 1.0 and off.dot(Vector2(foe.pos.x - they.x, foe.pos.z - they.z)) < 0.0:
+			hazards.append(Vector3(at.x, at.z, Cover.REACH + UNDER))
 
 
 ## Would standing at (x, z) hurt?

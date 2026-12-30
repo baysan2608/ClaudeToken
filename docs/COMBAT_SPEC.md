@@ -246,6 +246,8 @@ A single blow under 2 % is none. Ice, water, flame, loose stones and fighters do
   thrown back. It comes from above: arms do not stop it. The answers: go when it is cracked, evade, or a raised wall between (it takes half its strength for that). Whoever stood on top just comes down.
 * **What stays**: a stump of 0.5 m, too high for lava and a sent wall, low enough to see, throw and jump over (from the platforms of the Cistern it is a step), and two stones of 45 kg
   at its foot for either side (`ground_taken`).
+* **Rivals**: when the foe is within 2.2 m behind cover that can break and the next blow is due within 2 s, they stand still and send a heave at it, or a cyclone when they have no stone
+  (`AiPlays.for_cover`; else they walk round it as ever). Cracked cover between them and the foe is a place to leave (`AiNav`), and way finding goes over a stump where it is a step.
 * **At most two pieces a round.** The others still crack, and stand (`wear` stops at 0.99).
 
 ## 7. Flagship exchange: stone → lava → wave → rock

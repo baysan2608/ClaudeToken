@@ -18,6 +18,7 @@ const STORM_BOLT_S := 4.0                  # ... at somebody who stands in what 
 const RUN_IN := 1.0                        # m further out a quick strike on the run is begun, and the band to stand in is wider
 const RUN_UP := 0.16                       # s it takes to be fast enough for it
 const SHOVE_FROM := Vector2(2.5, 7.0)      # m: from here a raised wall may be sent off ...
+const AT_COVER := 2.0          # s before a blow is due that they stand still for it, when it goes at cover
 const SHOVE_EVERY := 7.0                   # s between two of them, at the least
 const SHOVE_FOCUS := 14.0
 const SHOVE_SELDOM := 0.08                 # chance for whoever has no "shove" of their own in the config
@@ -1252,6 +1253,11 @@ func _fight(foe: ActorState) -> void:
 		_press_on = true
 	if _t < _next_attack:
 		return
+	var at_cover := AiPlays.for_cover(self, foe, dist)
+	if at_cover != "":
+		_count("at_cover")
+		_commit(at_cover, foe, dist)
+		return
 	var d: Dictionary = AiPlays.DEFS[plan]
 	var r := _range_of(plan)
 	var far := float(r[1])
@@ -1896,6 +1902,8 @@ func _move_tactical(foe: ActorState, amount: float) -> void:
 	# regains sight and don't flip strafe until it does; pushing toward the foe only grinds into the wall.
 	var blind := not w.arena.has_los(me.chest(), foe.chest())
 	if blind:
+		if cfg.has("plays") and me.action == null and _next_attack - _t < AT_COVER and AiPlays.for_cover(self, foe, dist) != "":
+			return                   # what they hide behind comes down: planted, so that it can be seen coming
 		var pos_ok := w.arena.has_los(me.chest() + across * 2.0, foe.chest())
 		if pos_ok != w.arena.has_los(me.chest() - across * 2.0, foe.chest()):
 			_strafe = 1.0 if pos_ok else -1.0
