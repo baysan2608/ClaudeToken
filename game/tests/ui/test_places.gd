@@ -132,6 +132,26 @@ func _game(reduced: bool) -> Game:
 	return g
 
 
+func test_a_tap_on_the_page_begins_the_quiet_hour() -> void:
+	var g := _game(true)
+	g.progress.seen["epilogue"] = true      # else the ending, still owed, comes first
+	g.open_menu()
+	var p := g.hub.settings_panel
+	p.show_page(SettingsPanel.Page.PRACTICE)
+	var card := p._practice_box.find_child("quiet_cistern", true, false) as Button
+	check(card != null, "its card is there")
+	if card == null:
+		return
+	card.pressed.emit()
+	for i in 120:
+		await host.process_frame
+		g.body_views.pool.warming = false
+		if g.activity.quiet != null:
+			break
+	check(g.activity.quiet != null and g.scenario_id.begins_with("quiet_cistern"), "the Quiet Hour has begun (%s)" % g.scenario_id)
+	check(not p.is_open() and not host.paused and g.opponent == null, "the menu is gone, nobody to fight")
+
+
 ## Everything of the fight that a camera behind a page could move.
 func _fight(g: Game) -> Array:
 	var a := [g.world.tick]
