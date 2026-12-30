@@ -91,14 +91,16 @@ static func bar(ci: CanvasItem, rect: Rect2, col: Color, s: Rect2 = BAR) -> void
 	ci.draw_texture_rect_region(ATLAS, Rect2(rect.end.x - cap, rect.position.y, cap, cap), Rect2(s.end.x - 24, s.position.y, 24, 24), col)
 
 
-## The one backing of words and gauges on the bare picture: dark behind `rect`, gone `soft` outside it on every side.
-static func shade(ci: CanvasItem, rect: Rect2, alpha: float, soft: float) -> void:
-	_soft(ci, rect.grow(soft), Vector2(soft, soft) * 1.4, Color(SHADE, alpha))
+## The one backing of words and gauges on the bare picture: dark behind `rect`, gone `soft` outside it on every side, or `right` outside it
+## on the right, where somebody stands.
+static func shade(ci: CanvasItem, rect: Rect2, alpha: float, soft: float, right := -1.0) -> void:
+	right = soft if right < 0.0 else right
+	_soft(ci, rect.grow_individual(soft, soft, right, soft), Vector2(soft, soft) * 1.4, Color(SHADE, alpha), right * 1.4)
 
 
-static func _soft(ci: CanvasItem, r: Rect2, corner: Vector2, col: Color) -> void:
+static func _soft(ci: CanvasItem, r: Rect2, corner: Vector2, col: Color, right := -1.0) -> void:
 	corner = corner.min(r.size * 0.5)
-	var x: Array[float] = [r.position.x, r.position.x + corner.x, r.end.x - corner.x, r.end.x]
+	var x: Array[float] = [r.position.x, r.position.x + corner.x, r.end.x - (corner.x if right < 0.0 else minf(right, r.size.x * 0.5)), r.end.x]
 	var y: Array[float] = [r.position.y, r.position.y + corner.y, r.end.y - corner.y, r.end.y]
 	const T: Array[float] = [0.0, SOFT_CORNER, 112.0 - SOFT_CORNER, 112.0]
 	for i in 3:

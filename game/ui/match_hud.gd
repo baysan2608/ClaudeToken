@@ -89,6 +89,7 @@ const SAY_IN_S := 0.7              # result clock: first line, and the answer SA
 const SAY_NEXT_S := 1.3
 const WORDS_MM := 3.0
 const WORDS_FACE_MM := 8.0
+const WORDS_SOFT_MM := 2.4        # their backing ends this far beside them: 3 mm on stands the winner
 const WINNER_X := 0.302           # where CameraRig.play_win has the winner across the screen ...
 const WINNER_HALF := 0.21         # ... and half their width once it has come close, in screen heights
 const WORDS_LEAST_MM := 12.0      # narrower than this they are left out
@@ -586,7 +587,7 @@ func _last_words() -> void:
 		var fs := _fs(WORDS_MM)
 		var f := UiStyle.body_font(true)
 		var col := MatchArt.rival_color(match_info.rival).lightened(0.15) if q.them else UiStyle.BRONZE_HI
-		UiArt.shade(self, r, 0.70 * a, 6.0 * u)
+		UiArt.shade(self, r, 0.70 * a, 6.0 * u, 6.0 * u if _words_over() else WORDS_SOFT_MM * u)
 		var y := r.position.y
 		var x := r.position.x
 		if q.them:
