@@ -162,6 +162,7 @@ func reset() -> void:
 	_tear.fill(0.0)
 	_len.fill(0.12)
 	_mat.set_shader_parameter("frozen", 0.0)
+	_mat.set_shader_parameter("iced", 1000.0)
 	visible = false
 	set_process(false)
 
@@ -188,6 +189,14 @@ static func light_of_court(m: ShaderMaterial) -> void:
 
 func is_playing() -> bool:
 	return state != S.IDLE
+
+
+## The last `m` metres (towards the last mass) are ice.
+func ice_from_tip(m: float) -> void:
+	var l := 0.0
+	for i in range(count / 2, count - 1):
+		l += _len[i]
+	_mat.set_shader_parameter("iced", l - m if m > 0.0 else 1000.0)
 
 
 func set_frozen(k: float) -> void:
@@ -503,7 +512,8 @@ func _free_whip() -> void:
 
 ## `wide`: length of the chord, out of the plane the line runs in (`axis`).
 func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = Vector3.UP) -> void:
-	state = S.POSE
+	if state != S.POSE:
+		_go(S.POSE)
 	visible = true
 	count = mini(points.size(), N)
 	_mass = mass
@@ -513,6 +523,8 @@ func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = 
 		var u := float(i) / maxf(count - 1, 1)
 		_m[i] = mass / count * (0.3 + 1.1 * sin(u * PI))
 		_c[i] = axis * wide
+		_tear[i] = 0.12
+		_len[i] = points[i].distance_to(points[mini(i + 1, count - 1)])
 		_cq[i] = _c[i]
 
 

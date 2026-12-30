@@ -486,6 +486,8 @@ func _release(id: int) -> void:
 	if wb != null and wb.is_playing():
 		wb.let_go()
 		leave(wb)                       # (and it takes its next step with the others, in this same tick)
+	elif v.node is WaterShieldView:
+		(v.node as WaterShieldView).let_go(_floor_at(v.curr))      # goes back to the pool by itself
 	else:
 		pool.release(v.node)
 	v.node = null

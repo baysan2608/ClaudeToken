@@ -1,24 +1,37 @@
-// Guarding water: a wave thrown up in front of the fighter and held there. It stands in a rounded crest of foam, falls in heavy folds, and its
-// lower edge runs out into strings and gaps instead of ending in a line; the middle is thin enough to see the opponent through.
+// Guarding water: the water a fighter has at hand, thrown up before the chest as a sheet and held there. It leaves the hand and is as wide as it
+// gets within an eighth of a second, its rim first: a rope of water two or three centimetres thick that bends what is behind it most, and by which
+// the guard is read. Inside it is a film that runs down in folds, clear enough to see the opponent through. Let go, it tears from the middle.
 // VERTEX = unit dome patch, UV = (-1..1, -1..1) across the sheet.
 #include "res://presentation/shaders/water_surface.gdshaderinc"
 uniform float flow = 0.0;
-uniform float open01 = 1.0;      // spreads out from the centre when raised
+uniform float open01 = 1.0;
+uniform float torn = 0.0;        // 0 whole .. 1 gone
+uniform float size = 0.9;        // m from the middle to the rim
 uniform float hit01 = 0.0;       // impact ripple phase 0..1 (0 = none)
 uniform vec2 hit_at = vec2(0.0);
+const vec2 HAND = vec2(0.10, -0.22);       // where in the sheet the hand is
 
 varying vec2 v_c;
+varying vec3 v_right;
+varying vec3 v_up;
+
+float wave(vec2 c) {
+	float w = sin(c.y * 7.0 - flow * 6.0 + sin(c.x * 4.0 + flow * 2.0)) * 0.014 + sin(c.x * 9.0 + c.y * 3.0 + flow * 4.0) * 0.010;
+	if (hit01 > 0.0) {
+		float d = distance(c, hit_at) - hit01 * 1.8;
+		w += sin(d * 16.0) * exp(-d * d * 16.0) * 0.10 * (1.0 - hit01);
+	}
+	return w;
+}
 
 void vertex() {
 	vec2 c = UV;
-	float o = open01;
-	float ripple = sin(c.y * 7.0 - flow * 9.0 + sin(c.x * 4.0 + flow * 2.0)) * 0.018 + sin(c.x * 9.0 + flow * 5.0) * 0.012;
-	if (hit01 > 0.0) {
-		float d = distance(c, hit_at);
-		ripple += sin((d - hit01 * 1.8) * 16.0) * exp(-(d - hit01 * 1.8) * (d - hit01 * 1.8) * 16.0) * 0.10 * (1.0 - hit01);
-	}
-	VERTEX = VERTEX * vec3(o, o, 1.0) + NORMAL * ripple;
+	VERTEX.xy = mix(HAND, VERTEX.xy, open01);
+	VERTEX.y -= torn * torn * (0.35 + 0.3 * sin(c.x * 5.0 + 1.0));                   // what is let go falls
+	VERTEX += NORMAL * wave(c);
 	v_c = c;
+	v_right = normalize((MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+	v_up = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 }
 
 void fragment() {
@@ -27,45 +40,49 @@ void fragment() {
 	if (dot(n0, v) < 0.0) {
 		n0 = -n0;
 	}
-	float facing = dot(n0, v);
 	vec2 c = v_c;
-	// water falls: everything slides down the sheet. Two or three heavy folds wander slowly, finer ripples run faster on them.
-	float drift = texture(flow_tex, vec2(c.x * 0.16 + 0.2, c.y * 0.09 + flow * 0.13)).r - 0.5;
-	float ph = c.x * 5.0 + drift * 5.0 + 0.7 * sin(flow * 0.8);
-	float fold = sin(ph) * 0.7 + sin(ph * 1.9 + 1.3) * 0.3;
-	float slope = cos(ph) * 0.7 + cos(ph * 1.9 + 1.3) * 0.57;
-	vec4 a = texture(flow_tex, vec2(c.x * 0.27, c.y * 0.17 + flow * 0.34));
-	vec4 b = texture(flow_tex, vec2(c.x * 0.52 + 0.4, c.y * 0.24 + flow * 0.52));
-	vec2 rip = (a.rg + b.rg - 1.0);
-	// up in view space, so the folds light correctly from any side
-	vec3 across = normalize(cross(VIEW_MATRIX[1].xyz, n0) + vec3(1e-4, 0.0, 0.0));
-	vec3 n = normalize(n0 + across * (slope * 0.30 + rip.x * 0.26) + VIEW_MATRIX[1].xyz * rip.y * 0.12);
-	// outline: a crest above, strings of different length below
-	float strings = texture(flow_tex, vec2(c.x * 0.34 + 0.13, 0.35 + flow * 0.045)).b * 0.6 + (0.5 + 0.5 * sin(c.x * 9.0 + drift * 8.0 + 1.0)) * 0.4;
-	float side = sqrt(max(1.0 - c.x * c.x, 0.0));
-	float crest = (0.86 + 0.05 * sin(c.x * 4.0 + flow * 1.7) + 0.10 * (a.b - 0.5)) * side;
-	float hem = -(0.30 + 0.62 * strings) * side;
-	float top = 1.0 - smoothstep(crest - 0.05, crest + 0.02, c.y);
-	float low = smoothstep(hem - 0.05, hem + 0.16, c.y + 0.10 * (b.b - 0.5));
-	float fall = smoothstep(0.15, -0.75, c.y);                              // 0 in the upper half .. 1 at the hem
-	float gaps = smoothstep(0.52 * fall - 0.10, 0.52 * fall + 0.10, a.b * 0.45 + b.b * 0.25 + 0.5 * (fold * 0.5 + 0.5) + 0.10);
-	float inside = top * low * gaps * smoothstep(1.0, 0.90, abs(c.x));
-	float lip = smoothstep(crest - 0.20, crest - 0.02, c.y);
-	float foam = lip * (0.45 + 0.50 * b.b);
-	foam += smoothstep(0.62, 0.95, fold * 0.5 + 0.5) * smoothstep(0.42, 0.85, b.b) * 0.40;            // white water running down the folds
-	foam += fall * (1.0 - smoothstep(0.0, 0.30, c.y - hem)) * 0.35;
-	if (hit01 > 0.0) {
-		float d = distance(c, hit_at);
-		foam += exp(-(d - hit01 * 1.8) * (d - hit01 * 1.8) * 49.0) * (1.0 - hit01) * 0.7;
+	vec4 a = texture(tear_tex, vec2(c.x * 0.62, c.y * 0.34 + flow * 0.42) * size);           // everything runs down
+	vec4 b = texture(tear_tex, vec2(c.x * 1.7 + 0.4, c.y * 0.75 + flow * 0.95) * size);
+	// outline: round but never even, lower on the sides, and it wanders
+	float an = atan(c.y, c.x);
+	float edge = 0.84 + 0.045 * sin(an * 3.0 + flow * 1.3) + 0.030 * sin(an * 5.0 - flow * 2.1 + 1.0) + 0.020 * sin(an * 11.0 + flow * 3.0);
+	edge *= 1.0 + 0.16 * smoothstep(0.35, -0.95, c.y / max(length(c), 1e-3)) * sin(c.x * 13.0 + 1.7 * sin(c.x * 5.0 + flow));       // below it runs out in strings
+	float d = (edge - length(c)) * size;                    // m inside the outline
+	vec2 out_c = c / max(length(c), 1e-3);
+	float hem = smoothstep(-0.25, -0.9, out_c.y);           // below, the rope is thinner and lets strings go
+	float rope = mix(0.066, 0.040, hem) * (1.0 + 0.30 * sin(an * 9.0 - flow * 5.0) + 0.25 * sin(an * 4.0 + flow * 2.0));
+	float k = d / rope;                                     // 0 at the outline .. 1 where the rope goes over into the film
+	float film = step(1.0, k);
+	float round_ = clamp(k * 2.0 - 1.0, -1.0, 1.0);           // across the rope: -1 .. 1
+	float px = fwidth(d);
+	float al = smoothstep(0.0, max(px, 0.004), d);
+	// the end: it opens in the middle and the holes run outwards
+	float cut = torn * 1.5 - 0.55 * length(c - HAND);
+	float left = a.b * 0.5 + b.b * 0.5 - cut * step(0.001, torn);
+	al *= mix(1.0, smoothstep(0.0, 0.10, left), step(0.001, torn));
+	if (al < 0.02) {
+		discard;
 	}
-	foam = clamp(foam, 0.0, 0.92);
-	float thick = 0.16 + 0.18 * (fold * 0.5 + 0.5) + 0.34 * lip;
+	float rim = (1.0 - smoothstep(0.0, 0.2, left)) * step(0.001, torn);
+	vec3 outward = v_right * out_c.x + v_up * out_c.y;
+	float drift = a.a - 0.4;
+	// the folds it runs down in: heavy ones, not evenly apart, and between them hardly anything
+	float ph = c.x * 8.0 + drift * 2.0 + 1.4 * sin(c.x * 3.1 + 0.8 * sin(flow * 0.8)) + 0.5 * sin(c.y * 3.0 + flow * 2.6);
+	float fold = smoothstep(0.35, 1.0, sin(ph));
+	float slope = cos(ph) * smoothstep(0.0, 0.6, sin(ph)) * 0.75;
+	vec3 n = n0 + v_right * (slope + (a.r - 0.5) * 0.9 + (b.r - 0.5) * 0.35) + v_up * ((a.g - 0.5) * 0.5 + (b.g - 0.5) * 0.25);
+	n = mix(n0 - outward * round_ * 1.25 + v_right * (b.r - 0.5) * 0.4 + v_up * (b.g - 0.5) * 0.4, n, film);
+	n = normalize(n);
+	float thick = mix(rope * sqrt(max(1.0 - round_ * round_, 0.0)), 0.004 + 0.004 * b.b + 0.030 * fold, film);
+	float foam = mix(0.20, 0.03 + 0.10 * fold, film) + 0.30 * smoothstep(0.55, 1.0, b.a) * (0.4 + 0.6 * smoothstep(0.30, 0.0, d)) + 0.4 * rim;
+	if (hit01 > 0.0) {
+		float r = distance(c, hit_at) - hit01 * 1.8;
+		foam += exp(-r * r * 49.0) * (1.0 - hit01) * 0.7;
+	}
 	vec3 sun_v = normalize(mat3(VIEW_MATRIX) * sun_dir);
-	vec4 w = water_shade(n, v, SCREEN_UV, thick, 0.011, foam, b.a * 0.7, sun_v, normalize(VIEW_MATRIX[1].xyz));
-	// clear blue of the element, carried by the folds: reads as a guard from behind without hiding the opponent
-	float lit = 0.45 + 0.55 * clamp(dot(n, sun_v) * 0.5 + 0.5, 0.0, 1.0);
-	vec3 light_c = mix(vec3(dot(sun_color, vec3(0.33))), sun_color, 0.35);      // the evening sun must not turn it green
-	vec3 blue = vec3(0.050, 0.26, 0.52) * light_c * lit * (0.62 + 0.38 * fold);
-	ALBEDO = mix(w.rgb, blue, (0.34 + 0.20 * fold) * (1.0 - foam));
-	ALPHA = clamp(w.a * inside * mix(0.30, 1.0, smoothstep(0.08, 0.50, facing)) * mix(0.84, 1.0, max(lip, foam)), 0.0, 1.0);
+	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a, sun_v, normalize(VIEW_MATRIX[1].xyz));
+	// a little of the sky in the film, so that one sees from behind that something stands there
+	vec3 c1 = mix(w.rgb, (sky_top * 0.75 + sky_low * 0.25) * 0.85, mix(0.22, 0.05 + 0.08 * fold, film) * (1.0 - torn));
+	ALBEDO = c1;
+	ALPHA = clamp(w.a * al, 0.0, 1.0);
 }

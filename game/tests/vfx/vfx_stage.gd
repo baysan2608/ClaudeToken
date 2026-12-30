@@ -90,6 +90,9 @@ func _close_up(nm: String) -> void:
 	for w: WaterBody in g.body_views.pool.find_children("*", "WaterBody", true, false):
 		if w.visible:
 			at = w.middle()
+	for w: WaterShieldView in g.body_views.pool.find_children("*", "WaterShieldView", true, false):
+		if w.visible:
+			at = w.global_position
 	if at == Vector3.INF:
 		return
 	var a := _arg("close", "2.2").split(",")

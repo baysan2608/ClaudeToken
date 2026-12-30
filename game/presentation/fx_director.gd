@@ -17,7 +17,10 @@ var player_id := 1
 var settings: GameSettings
 var hud: Node = null         # receives toast(text) / flash(kind)
 
-const RING_KG := 1.1                  # water in the ring round the fist that announces a lash
+const LANCE := 0.8                    # m, an ice lance as it is drawn out before the hand
+const LANCE_KG := 3.0
+const LANCE_FREEZE := 0.2             # s in which it freezes
+const RING_KG := 2.4                  # water in the ring round the fist that announces a lash
 ## The stance that announces a quick strike (AiBrain.quick_strike), by move.
 const READY := {"flare": "fire_charge", "lash": "water_hold", "gust": "air_gust"}
 ## ... and how the body gathers itself meanwhile, on top of the clip: hips down and back (m), let go with the blow.
@@ -28,6 +31,7 @@ const WIND_TINT := Vector3(0.60, 0.53, 0.43)        # a dash tears up dust ...
 const SWIRL_TINT := Vector3(0.93, 0.98, 0.97)       # ... air gathered around a body is pale against the paving
 
 var _charge_fx := {}         # actor id -> Node (FireChargeFX / ChargeAimFX)
+var _lances := {}            # actor id -> WaterBody that is being drawn out and frozen
 var _draws := {}             # actor id -> {last, push}: ticks of the last report of drawn water and of the last push it gave the pool
 ## Short-lived driven views: the water of a lash ("lash"), dash trails ("dash").
 var _transient: Array[Dictionary] = []
@@ -68,6 +72,9 @@ var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming betwe
 func bind(w: CombatWorld) -> void:
 	world = w
 	if views and views.pool:
+		for n in _lances.values():
+			if is_instance_valid(n):
+				views.pool.release(n)
 		for n in _charge_fx.values():
 			if is_instance_valid(n):
 				views.pool.release(n)
@@ -81,6 +88,7 @@ func bind(w: CombatWorld) -> void:
 	for id: int in _readied:
 		_drop_cue(_readied[id])
 	_charge_fx.clear()
+	_lances.clear()
 	_transient.clear()
 	_readied.clear()
 	_loop_bodies.clear()
@@ -400,7 +408,7 @@ func _water_ring(n: Node, at: Vector3, fwd: Vector3, t: float, k: float) -> void
 		var u := float(i) / (WaterBody.N - 1)
 		var ang := u * TAU * lerpf(0.5, 0.94, k) - t * 13.0
 		pts.append(at + (side * cos(ang) + Vector3.UP * sin(ang)) * r + fwd * 0.12 * sin(ang * 2.0))
-	(n as WaterBody).pose(pts, RING_KG * lerpf(0.5, 2.6, k), lerpf(0.08, 0.17, k), fwd)
+	(n as WaterBody).pose(pts, RING_KG * lerpf(0.5, 2.6, k), lerpf(0.10, 0.20, k), fwd)
 	(n as WaterBody).show_at(1.0)
 
 
@@ -1220,6 +1228,7 @@ func update_continuous(dt: float) -> void:
 		var drawing_water := inst != null and inst.id == "water_tech" and inst.phase == ActionInst.P.CHANNEL
 		audio.loop(akeys[2], "water_draw_loop", drawing_water, a.chest(), -6.0)
 		_charge_visual(a, charging, bolt)
+		_lance_visual(a, inst)
 		# Footsteps from ground speed (cadence follows speed).
 		var spd := Vector2(a.vel.x, a.vel.z).length()
 		if a.grounded and spd > 0.8 and a.stun <= 0.0:
@@ -1258,6 +1267,46 @@ func _release_heat_streams() -> void:
 			if not n.is_playing():
 				views.pool.release(n)
 				_heat_fx.erase(id)
+
+
+## The ice lance, made while the attack is held: water runs from the skin on the hip into the hand, is drawn out before it to LANCE m and freezes
+## from its tip back in the last LANCE_FREEZE s before it can fly. After that it waits, frozen.
+func _lance_visual(a: ActorState, inst: ActionInst) -> void:
+	var n := _lances.get(a.id, null) as WaterBody
+	var on: bool = inst != null and inst.id == "water_attack" and inst.phase == ActionInst.P.CHARGE and not inst.data.get("fizzle", false)
+	if not on:
+		if n != null:
+			_lances.erase(a.id)
+			if inst != null and inst.id == "water_attack" and inst.heavy:
+				views.pool.release(n)            # the lance itself is in the air
+			else:
+				n.let_go()
+				views.leave(n)
+		return
+	if n == null:
+		n = views.water() if views else null
+		if n == null:
+			return
+		_lances[a.id] = n
+	var full := maxf(float(inst.def.heavy_min), 0.3)
+	var start := float(inst.def.startup)
+	var k := clampf((inst.total - start) / maxf(full - LANCE_FREEZE - start, 0.05), 0.0, 1.0)       # 0 .. 1 drawn out
+	var hand := _hand(a.id)
+	var fwd := a.forward()
+	var hip := a.pos + Vector3(0.0, 0.95, 0.0) - fwd * 0.10 + fwd.cross(Vector3.UP) * 0.18
+	var tip := lerpf(-0.45, LANCE * 0.72, k * (2.0 - k))              # m before the hand; the tail is behind it by the length of the water
+	var long := lerpf(0.25, LANCE, k)
+	var pts := PackedVector3Array()
+	for i in 12:
+		var s := tip - long * (1.0 - i / 11.0)
+		if s >= 0.0:
+			pts.append(hand + fwd * s + Vector3(0.0, 0.012 * (1.0 - k) * sin(s * 14.0 + inst.total * 20.0), 0.0))
+		else:
+			var u := clampf(-s / maxf(hand.distance_to(hip), 0.1), 0.0, 1.0)
+			pts.append(hand.lerp(hip, u) - Vector3(0.0, 0.10 * sin(u * PI), 0.0) if k < 0.98 else hand + fwd * s)
+	n.pose(pts, LANCE_KG * lerpf(0.4, 1.0, k), lerpf(0.07, 0.10, k))
+	n.ice_from_tip(LANCE * 1.1 * clampf((inst.total - (full - LANCE_FREEZE)) / LANCE_FREEZE, 0.0, 1.0))
+	n.show_at(1.0)
 
 
 func _charge_visual(a: ActorState, charging: bool, bolt: bool) -> void:

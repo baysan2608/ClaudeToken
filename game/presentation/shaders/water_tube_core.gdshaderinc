@@ -11,6 +11,7 @@ uniform int count = 2;
 uniform float flow = 0.0;       // s, for what runs over the skin
 uniform float seed = 0.0;
 uniform float frozen = 0.0;
+uniform float iced = 1000.0;     // m along the water from where on it is ice (a lance that freezes from its tip back)
 
 varying vec2 v_uv;              // metres along, share of the chord
 varying float v_thick;
@@ -192,6 +193,9 @@ void fragment() {
 		discard;
 	}
 	float rim = 1.0 - smoothstep(0.0, 0.22, left);
+	float fr = max(smoothstep(1.0 - frozen, 1.25 - frozen, 0.25 + 0.5 * a.b + 0.4 * b.a) * step(0.001, frozen),
+			smoothstep(-0.05, 0.03, v_uv.x - iced + 0.08 * (a.b - 0.5)));
+	n0 = normalize(mix(n0, floor(n0 * 2.2 + 0.5) + n0 * 0.35, fr * 0.85));                  // ice breaks the round into faces
 	vec3 along = normalize(v_along - n0 * dot(v_along, n0) + vec3(1e-5));
 	vec3 across = cross(n0, along);
 	vec2 sl = (a.gr - 0.5) * (1.1 + 1.1 * rim) + (b.rg - 0.5) * 0.7;
@@ -202,8 +206,8 @@ void fragment() {
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	// half frozen in the hands: it goes white and dull from within
-	float fr = smoothstep(1.0 - frozen, 1.25 - frozen, 0.25 + 0.5 * a.b + 0.4 * b.a) * step(0.001, frozen);
-	ALBEDO = mix(w.rgb, vec3(0.70, 0.80, 0.86) * (0.35 + 0.35 * sun_color * sunlit), fr * 0.85);
+	vec3 ice = vec3(0.66, 0.80, 0.88) * (0.26 + 0.42 * sun_color * sunlit * clamp(dot(n, normalize(mat3(VIEW_MATRIX) * sun_dir)) * 0.7 + 0.3, 0.0, 1.0));
+	ALBEDO = mix(w.rgb, ice, fr * 0.80);
 	ALPHA = max(w.a, fr) * al;
 }
 #endif
