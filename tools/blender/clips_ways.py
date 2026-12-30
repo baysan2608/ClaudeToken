@@ -94,7 +94,7 @@ def water(ph, v, T, way):
     spec = {}
     if way == "side":                              # to the left: the right foot crosses in front, the left one passes behind
         d = (1, 0)
-        spec["fl"] = _foot(ph, 0.0, s, v, T, d, (0.03, -0.13), 26, 8, -22, 0.06, (0, -0.09))
+        spec["fl"] = _foot(ph, 0.0, s, v, T, d, (0.03, -0.13), 26, 7, -20, 0.06, (0, -0.09))
         spec["fr"] = _foot(ph, 0.5, s, v, T, d, (-0.03, 0.15), 12, 8, -22, 0.06, (0, 0.10))
         turn = 2 - 24 * math.cos(TAU * (ph - 0.03))
     else:                                          # on one line, each foot comes round the other

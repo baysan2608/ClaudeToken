@@ -10,12 +10,17 @@ signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
 signal place_picked(court: String, light: String)
 
-const GROUPS: Array[String] = ["Free play", "Duels", SECOND, "Trials", "Drills"]
+const GROUPS: Array[String] = ["Free play", "Duels", SECOND, "Trials", Answers.TITLE, "Drills"]
 const SECOND := "Second meetings"
-const GROUP_NOTES := {"Trials": "A medal and a technique each"}
+const GROUP_NOTES := {"Trials": "A medal and a technique each", Answers.TITLE: "One attack, every way out of it"}
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
 const CONTINUE_RUN := "Continue the run"
+const CONTINUE_DAY := "Continue the day's run"
+const CONTINUE_OLD_DAY := "Run of an earlier day"
+const VARIED_NOTE := "All five on one life, every run different."
+const DAY_NOTE := "The same for everybody, new tomorrow."
+const DAY_BEST := " Today's best: %d points."
 const RUN_NOTE := "Fight %d of %d. %s, %d health, %d boon%s."
 const LOCKED_NOTE := "Each one opens on the Training Path"
 const FACE_MM := 10.6            # a rival's portrait, where the page is wide enough for five of them
@@ -52,10 +57,12 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 					head.add_child(_level_button(progress.difficulty))
 		if g == "Duels":
 			add_child(_rivals(list))
+			_shelf(list, "MarksRivals")
 			if _small and list.any(func(it: Dictionary) -> bool: return it.locked):      # the heading has the level in it
 				add_child(MenuWidgets.body(LOCKED_NOTE, u, UiStyle.INK_DIM))
 		if g == SECOND:
 			add_child(_rivals(list, "Second"))
+			_shelf(list, "MarksSecond")
 			if _small:
 				_one_row(progress)
 		if g == (SECOND if items.any(func(it: Dictionary) -> bool: return it.get("group", "") == SECOND) else "Duels"):
@@ -64,6 +71,11 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			for run in items.filter(func(it: Dictionary) -> bool: return it.get("group", "") == "Gauntlet"):
 				add_child(_gauntlet(run))
 		if g == "Duels" or g == SECOND:
+			continue
+		if g == Answers.TITLE:
+			var room := answer_grid(list, u, columns, func(id: String) -> void: chosen.emit(id))
+			room.name = "Answers"
+			add_child(room)
 			continue
 		var cells: Array[Control] = []
 		for it: Dictionary in list:
@@ -81,6 +93,33 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		lab.button_pressed = progress.lab_mode
 		lab.toggled.connect(func(on: bool) -> void: lab_mode_picked.emit(on))
 		add_child(lab)
+
+
+## The attacks of the room of answers, one key each: whose element, its name, and how many answers were found, or the stamp for all of them. `now` is
+## the one at hand (the pause page of the room).
+static func answer_grid(list: Array, u: float, columns: int, on_pick: Callable, now: String = "") -> GridContainer:
+	var cells: Array[Control] = []
+	for it: Dictionary in list:
+		var card := MenuWidgets.Card.new(0.72 * u)
+		card.name = String(it.id).get_slice("@", 1)
+		card.size_flags_vertical = Control.SIZE_FILL
+		card.pressed.connect(func() -> void: on_pick.call(it.id))
+		card.accessibility_name = "%s: %d of %d answers" % [it.title, it.found, it.of]
+		var h := MenuWidgets.hbox(1.0 * u)
+		card.content.add_child(h)
+		h.add_child(MenuWidgets.Mark.new(int(it.element), UiStyle.element_color(int(it.element)), 3.6 * u))
+		var l := MenuWidgets.label(it.title, UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.BRONZE_HI if it.id == now else UiStyle.INK, true)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.custom_minimum_size.y = 5.6 * u
+		h.add_child(l)
+		if it.state == "done":
+			h.add_child(MarkStamps.Row.new([{"key": it.id, "done": true}], 4.4 * u))
+		else:
+			var n := MenuWidgets.label("%d of %d" % [it.found, it.of], UiStyle.body_font(), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK_DIM)
+			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			h.add_child(n)
+		cells.append(card)
+	return MenuWidgets.grid(maxi(2, columns), cells, u)
 
 
 ## "Rivals: Relaxed | Standard | Expert". Also on the Settings page.
@@ -172,18 +211,31 @@ func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 	return h
 
 
+## Under each face what was shown to that rival; a tap brings up the words. Not there before the first win.
+func _shelf(list: Array, nm: String) -> void:
+	if not list.any(func(it: Dictionary) -> bool: return it.has("marks")):
+		return
+	var shelf := MarkStamps.Shelf.new(list.map(func(it: Dictionary) -> Dictionary: return {"name": it.title, "marks": it.get("marks", [])}), _u, 0.8 * _u)
+	shelf.name = nm
+	add_child(shelf)
+
+
 ## First and second meetings take turns in one row. It opens on those the player is at.
 func _one_row(progress: Progression) -> void:
 	var rows: Array[Control] = [get_node("Rivals"), get_node("Second")]
+	var shelves: Array[Control] = [get_node_or_null("MarksRivals"), get_node_or_null("MarksSecond")]
 	var at := _shown
 	if at < 0:
 		at = 1 if progress != null and (TrainingPath.next_open(progress).ends_with("_2") or progress.last_scenario.get_slice("@", 0).ends_with("_2")) else 0
-	var show := func(i: int) -> void:
-		_shown = i
+	var turn := func(i: int) -> void:
 		for k in 2:
 			rows[k].visible = k == i
-	for k in 2:
-		rows[k].visible = k == at
+			if shelves[k] != null:
+				shelves[k].visible = k == i
+	var show := func(i: int) -> void:
+		_shown = i
+		turn.call(i)
+	turn.call(at)
 	var seg := MenuWidgets.segments(["First", "Second"], at, _u, show)
 	seg.name = "Meeting"
 	seg.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -212,21 +264,56 @@ func _fit_rivals(h: HBoxContainer) -> void:
 
 
 ## The five of them in one go: a card as wide as the row of faces above it. A run that was left goes on from this card, and
-## a small button beside it starts another.
+## a small button beside it starts another. Once Gauntlet.day_open the run of the day has a card of its own, which works the same way: both can wait at once.
 func _gauntlet(it: Dictionary) -> Control:
-	var card := _run_card(it)
-	var on: Dictionary = it.get("run", {})
+	var today: Dictionary = it.get("today", {})
+	var first := _run_row(_run_card(it), it.get("run", {}), "New run", func() -> String: return Gauntlet.ID)
+	if today.is_empty():
+		return first
+	# The date is read when the button is pressed: the page may have been open since before midnight.
+	var begin := func() -> String: return Gauntlet.day_id(Gauntlet.today())
+	var waits: Dictionary = today.run
+	var second := _run_row(_day_card(today, begin), waits, "Again" if int(waits.get("day", 0)) == int(today.day) else "Today's", begin)
+	var both := MenuWidgets.grid(1 if _small or not (it.get("run", {}) as Dictionary).is_empty() or not waits.is_empty() else 2, [first, second], _u)
+	both.name = "Runs"
+	return both
+
+
+func _day_card(d: Dictionary, begin: Callable) -> MenuWidgets.Card:
+	var u := _u
+	var on: Dictionary = d.run
+	var card := MenuWidgets.Card.new(0.9 * u)
+	card.name = "RunOfTheDay"
+	card.pressed.connect(func() -> void: chosen.emit(on.get("id", begin.call())))
+	var h := MenuWidgets.hbox(1.4 * u)
+	card.content.add_child(h)
+	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.FLAG, UiStyle.BRONZE_HI, 4.4 * u))
+	var v := MenuWidgets.vbox(0.1 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	v.add_child(MenuWidgets.heading(UiText.DAY_RUN if on.is_empty() else (CONTINUE_DAY if int(on.day) == int(d.day) else CONTINUE_OLD_DAY), UiStyle.T_LABEL, u, UiStyle.INK, 1))
+	v.add_child(MenuWidgets.body(DAY_NOTE + (DAY_BEST % d.best if int(d.best) > 0 else "") if on.is_empty() else _where(on), u, UiStyle.INK_DIM))
+	return card
+
+
+static func _where(on: Dictionary) -> String:
+	return RUN_NOTE % [on.fight, Gauntlet.fight_count(), on.level, on.health, on.boons, "" if int(on.boons) == 1 else "s"]
+
+
+## The card of a run, and beside one that waits the button that begins another: `id` tells which.
+func _run_row(card: MenuWidgets.Card, on: Dictionary, word: String, id: Callable) -> Control:
 	if on.is_empty():
 		return card
 	var h := MenuWidgets.hbox(0.8 * _u)
-	h.name = "Run"
+	h.name = "Run" if word == "New run" else "DayRun"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(card)
-	var b := MenuWidgets.button("New run", -1, _u, &"SegmentButton")
-	b.name = "NewRun"
+	var b := MenuWidgets.button(word, -1, _u, &"SegmentButton")
+	b.name = "NewRun" if word == "New run" else "NewDayRun"
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
-	b.pressed.connect(func() -> void: chosen.emit(Gauntlet.ID))
+	b.pressed.connect(func() -> void: chosen.emit(id.call()))
 	h.add_child(b)
 	return h
 
@@ -247,9 +334,10 @@ func _run_card(it: Dictionary) -> MenuWidgets.Card:
 	h.add_child(v)
 	v.add_child(MenuWidgets.heading(it.title if on.is_empty() else CONTINUE_RUN, UiStyle.T_LABEL, u, UiStyle.INK_DIM if it.locked else UiStyle.INK, 1))
 	if not on.is_empty():
-		v.add_child(MenuWidgets.body(RUN_NOTE % [on.fight, Gauntlet.fight_count(), on.level, on.health, on.boons, "" if int(on.boons) == 1 else "s"], u, UiStyle.INK_DIM))
+		v.add_child(MenuWidgets.body(_where(on), u, UiStyle.INK_DIM))
 	else:
-		v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (GAUNTLET_NOTE if int(it.best) == 0 else "%s Best: %d points." % [GAUNTLET_NOTE, it.best]), u, UiStyle.INK_DIM))
+		var note := VARIED_NOTE if it.get("varied", false) else GAUNTLET_NOTE
+		v.add_child(MenuWidgets.body(GAUNTLET_LOCKED if it.locked else (note if int(it.best) == 0 else "%s Best: %d points." % [note, it.best]), u, UiStyle.INK_DIM))
 	if it.medal != "":
 		h.add_child(MatchArt.Medal.new(it.medal, 5.6 * u, int(it.get("level", -1))))
 	return card

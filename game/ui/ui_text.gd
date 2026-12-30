@@ -68,6 +68,8 @@ const OFFER_LABELS := {"send": "SEND", "freeze": "FREEZE"}
 
 ## A trial's pause page: the way on without it.
 const SKIP_TO := "Skip, on to %s"
+## A mark in the moment it is shown (Marks), and on the result card.
+const MARK_DONE := "Shown: %s"
 
 ## Why a move did not happen ("insufficient": what the simulation says was missing) and why a hold broke ("control_lost").
 const REFUSED := {"focus": "Not enough Focus", "water": "No water nearby", "target": "Nothing in reach", "sight": "No line of sight", "mass": "Too heavy"}
@@ -155,6 +157,7 @@ const CONTROL_WORDS := {
 	"pad": {"ATTACK": "Attack {attack}", "GUARD": "Guard {guard}", "EVADE": "Evade {evade}", "the technique": "the technique {tech}", "The technique": "The technique {tech}",
 		"EARTH": "Earth {dpad}", "WATER": "Water {dpad}", "FIRE": "Fire {dpad}", "AIR": "Air {dpad}"},
 }
+const DAY_RUN := "Run of the day"
 const RUN_ON := "Your run, fight %d of %d"
 const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
 const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}
@@ -262,6 +265,20 @@ static func lesson_hint(lesson_id: String, step: int, text: String, device: Stri
 	text = _as_set(TAP_HINTS, key, own.get("any", text))
 	if lesson_id == Prologue.ID and device == "touch":
 		text = text.replace("the technique", "the button that glows")      # nobody knows its name yet
+	return _name_controls(text, device)
+
+
+## A line with controls in capitals, worded for the ones in hand and for a Guard or Technique that is set to tap.
+static func controls(text: String, device: String) -> String:
+	var s := GameSettings.current()
+	if s.guard_tap:
+		text = text.replace("hold GUARD", "tap GUARD")
+	if s.tech_tap:
+		text = text.replace("hold the technique", "tap the technique")
+	return _name_controls(text, device)
+
+
+static func _name_controls(text: String, device: String) -> String:
 	var words: Dictionary = CONTROL_WORDS.get(device, {})
 	for w: String in words:
 		text = text.replace(w, words[w])
@@ -285,6 +302,8 @@ static func item_name(id: String) -> String:
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
+	if Answers.is_id(id):
+		return Answers.ATTACKS[Answers.attack_of(id)].name if Answers.attack_of(id) != "" else Answers.TITLE
 	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:
 		return RUN_ON % [Gauntlet.fight_ahead(id), Gauntlet.fight_count()]
 	var ch := chapter_of(id)
@@ -293,3 +312,7 @@ static func up_next(id: String, from: String = "") -> String:
 	if Rivals.is_second(id.get_slice("@", 0).trim_prefix("duel_")):
 		return item_name(id)              # "Tide, second meeting" says what it is
 	return KIND_LINES.get(TrainingPath.kind_of(id), "%s") % item_name(id)
+
+
+static func new_marks(keys: Array) -> String:
+	return "%d new marks" % keys.size() if keys.size() > 1 else "New: %s" % Marks.find(keys[0]).name

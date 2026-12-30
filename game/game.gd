@@ -427,7 +427,7 @@ func trial_info() -> Dictionary:
 func rematch() -> void:
 	_seed += 101      # the rival doesn't repeat itself
 	if activity.gauntlet != null and scenario_id == Gauntlet.ID:
-		load_scenario(Gauntlet.ID)       # one life: again means from the first fight
+		load_scenario(Gauntlet.day_id(activity.gauntlet.day) if activity.gauntlet.day > 0 else Gauntlet.ID)      # one life: again means from the first fight
 		return
 	load_scenario(_asked_id if _asked_id.get_slice("@", 0) == scenario_id else scenario_id)
 

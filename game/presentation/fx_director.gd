@@ -71,6 +71,10 @@ var _glides := {}            # actor id -> what their glide still owes the floor
 var _wakes := {}             # actor id -> tick of the last push their ride gave the pool ...
 const WAKE_TICKS := 15                    # ... and how long that is enough for
 const TRACKS := 3                         # of rides that are over: one more, and the oldest goes
+var _wade: WadeFX = null       # the pool round whoever stands or falls in it, while anybody does
+var _drip: Dictionary = {}     # actor id -> s that water still runs off him
+var _sunk: Dictionary = {}     # ids of stones and walls that are in the pool
+var _late: Array[Dictionary] = []       # {in, at, kg}: rubble that is still falling towards the pool
 var _ice: IceFloorFX = null    # the frozen places on the floor, while there are any
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
 var beats := {}              # actor id -> s from the crackle of a charged bolt to the bolt, for rivals who keep one (set by Game)
@@ -95,7 +99,13 @@ func bind(w: CombatWorld) -> void:
 			views.pool.release(n)
 		if _ice != null and is_instance_valid(_ice):
 			views.pool.release(_ice)
+		if _wade != null and is_instance_valid(_wade):
+			views.pool.release(_wade)
 	_ice = null
+	_wade = null
+	_drip.clear()
+	_sunk.clear()
+	_late.clear()
 	_rides.clear()
 	_wakes.clear()
 	_glides.clear()
@@ -643,11 +653,13 @@ func _event(e: Dictionary) -> void:
 			audio.play("wall_raise", _bpos(e.body))
 			_haptic("light", a)      # EarthWallView breaks the ground itself as it rises
 		"wall_crumble":
-			audio.play("wall_crumble", _bpos(e.body))
 			var wv: Node = views.view_of(int(e.body)) if views else null
+			var p: Vector3 = (wv as Node3D).global_position if wv is Node3D else _bpos(e.body)      # (the body is gone by now)
+			audio.play("wall_crumble", p)
 			if wv is EarthWallView:
 				(wv as EarthWallView).burst()
-			WorldForce.push(_bpos(e.body), 0.9, 0.3, 6.0)
+				_over_the_kerb(p, (wv as Node3D).global_basis.x)
+			WorldForce.push(p, 0.9, 0.3, 6.0)
 		"transform":
 			var to := String(e.get("to", ""))
 			var p: Vector3 = e.get("at", _bpos(e.body))   # the body may already be merged away
@@ -780,7 +792,10 @@ func _event(e: Dictionary) -> void:
 				var down: Vector3 = world.get_actor(a).pos
 				if _ground(down).on != "water":             # there the splash is all there is to hear (CombatCues)
 					audio.play("land", down)
-				_floor_dust(down, Vector3.UP, clampf(float(e.speed) / 11.0, 0.35, 1.2))
+				if _ground(down).on == "water":
+					_plunge(down, BODY_KG, float(e.speed) * 0.8)
+				else:
+					_floor_dust(down, Vector3.UP, clampf(float(e.speed) / 11.0, 0.35, 1.2))
 		"element":
 			if a == player_id:
 				audio.ui("element_" + ["earth", "water", "fire", "air"][int(e.element)])
@@ -931,7 +946,7 @@ func _splash(at: Vector3, strength: float) -> void:
 		f.drop(VfxFields.WATER, at + o * (0.10 + 0.10 * strength), o * (1.1 + 1.0 * strength) + Vector3(0, 0.55 + 0.5 * strength * f.rng.randf(), 0),
 			0.012 + 0.014 * strength * f.rng.randf(), 0.7, Color(0.80, 0.92, 0.98), 0.9, at.y)
 		if i % 3 == 0:
-			f.puff(VfxFields.STEAM, at + o * 0.16 + Vector3(0, 0.02, 0), o * (0.9 + 1.1 * strength), 0.05, 0.16 + 0.16 * strength, 0.45, Color(0.90, 0.95, 0.98), 0.24, 2.6, 0.0, at.y)
+			f.puff(VfxFields.STEAM, at + o * 0.16 + Vector3(0, 0.02, 0), o * (0.9 + 1.1 * strength), 0.05, 0.16 + 0.16 * strength, 0.45, Color(0.90, 0.95, 0.98), 0.11, 2.6, 0.0, at.y)
 
 
 ## A mark on the floor, no larger than the piece of floor it lies on; none on water or metal.
@@ -965,6 +980,11 @@ func _impact(e: Dictionary) -> void:
 	var came: Vector3 = e.get("dir", Vector3.DOWN)
 	var ground := n.y > 0.5
 	var fy := at.y if ground else _floor(at + n * 0.1)
+	if ground and _ground(at).on == "water":
+		if not _sunk.has(b.id):                    # else it went in a moment ago (_update_wade)
+			_sunk[b.id] = true
+			_plunge(at, float(e.mass), float(e.speed))
+		return
 	if ground and not _on_stone(at, 0.45 + 0.8 * k):
 		return
 	var marked := n != Vector3.ZERO
@@ -1114,7 +1134,7 @@ func _body_down(a: ActorState) -> void:
 		Haptics.play("body_down")          # the end of a round is felt twice, whoever lies there
 	if _ground(a.pos).on == "water":
 		audio.play("water_splash", a.pos)
-		_splash(_ground(a.pos).at, 1.1)
+		_plunge(a.pos, BODY_KG * 1.3, 5.5)              # flat, with all of him
 	else:
 		_floor_dust(a.pos, Vector3.UP, 0.8)
 
@@ -1360,6 +1380,8 @@ func _out_of_the_air(at: Vector3) -> void:
 func _the_ice() -> IceFloorFX:
 	if _ice == null or not is_instance_valid(_ice):
 		_ice = _hold("ice_floor") as IceFloorFX
+		if _ice != null and world.arena != null:
+			_ice.court(world.arena)
 	return _ice
 
 
@@ -1394,15 +1416,14 @@ func _hold_feet(n: IceFloorFX) -> void:
 	for a: int in n.holds():
 		var fv: FighterView = fighters.get(a, null)
 		var ac := world.get_actor(a)
-		if fv == null or fv.skel == null or ac == null:
+		if fv == null or fv.rig == null or ac == null:
 			continue
 		var two: Array[Transform3D] = []
-		for side: String in [".L", ".R"]:
-			var heel := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("foot" + side)).origin
-			var toe := fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.skel.find_bone("toe" + side)).origin
-			var way := (toe - heel) * Vector3(1, 0, 1)
-			way = way.normalized() if way.length() > 0.02 else ac.forward()
-			two.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), Vector3(heel.x, ac.pos.y, heel.z)))
+		for i in 2:                    # as the rig has set them down, not as the clip has them
+			var at := fv.rig._ankles[i]
+			var way := fv.rig._toes[i] * Vector3(1, 0, 1)
+			way = way.normalized() if way.length() > 0.1 else ac.forward()
+			two.append(Transform3D(Basis(way.cross(Vector3.UP), Vector3.UP, -way), Vector3(at.x, ac.pos.y, at.z)))
 		feet[a] = two
 	n.hold(feet)
 
@@ -1424,6 +1445,124 @@ func _update_ice(dt: float) -> void:
 		_ice = null
 
 
+# ---------------------------------------------------------------- people in the pool, and what falls into it (WadeFX)
+
+const BODY_KG := 72.0
+
+func _the_wade() -> WadeFX:
+	if _wade == null or not is_instance_valid(_wade):
+		_wade = _hold("wade") as WadeFX
+		if _wade != null:
+			_wade.court(world.arena)
+	return _wade
+
+
+func _update_wade(dt: float) -> void:
+	var ar := world.arena
+	if ar == null or ar.pool_max.x <= ar.pool_min.x:
+		return
+	for i in range(_late.size() - 1, -1, -1):
+		_late[i]["in"] -= dt
+		if _late[i]["in"] <= 0.0:
+			_plunge(_late[i].at, _late[i].kg, 4.5)
+			_late.remove_at(i)
+	for a: int in fighters:
+		var ac := world.get_actor(a)
+		var fv: FighterView = fighters[a]
+		if ac == null or fv == null:
+			continue
+		var over := ar.in_pool(ac.pos.x, ac.pos.z) and ac.pos.y < ar.pool_level + 0.6
+		fv._tell("water_y", ar.pool_level if over and not (ac.surface == "ice" and ac.grounded) else -100.0)
+		if ac.in_water and not _rides.has(a):
+			var n := _the_wade()
+			if n != null:
+				n.wade(a, fv.skel, ac.pos, ac.vel)
+			if ac.stun_kind == "knockdown" and ac.stun > 0.0:
+				_drip[a] = 1.5
+		if _drip.has(a) and dt > 0.0:
+			_run_off(a, ac, fv, dt)
+	for b: MatBody in world.bodies:
+		if not b.alive or b.form != Sim.Form.CHUNK and b.form != Sim.Form.WALL:
+			continue
+		var r := clampf(b.radius, 0.10, 0.8)
+		if not ar.in_pool(b.pos.x, b.pos.z) or b.pos.y - r > ar.pool_level or b.controller >= 0:
+			_sunk.erase(b.id)
+			continue
+		var speed := b.vel.length()
+		if not _sunk.has(b.id):
+			_sunk[b.id] = true
+			if b.form == Sim.Form.WALL and speed > 1.0:
+				_plunge(b.pos, b.mass, speed * 0.6)
+			elif speed > 1.5:
+				_plunge(b.pos, b.mass, speed)
+		if speed > 0.4 and b.on_ground:
+			var n := _the_wade()
+			if n != null:
+				n.push_through("b%d" % b.id, b.pos, r, b.vel)
+	if _wade != null and is_instance_valid(_wade):
+		_wade.step(dt)
+		if not _wade.is_playing():
+			views.pool.release(_wade)
+			_wade = null
+
+
+## Something of `kg` goes into the pool with `speed` m/s: a crown by its weight and speed, what the closing hollow throws up after it, foam and bubbles.
+## A wall that breaks beside the pool (a sent one always does: the kerb stops it): some of it goes over the edge.
+func _over_the_kerb(p: Vector3, along: Vector3) -> void:
+	var ar := world.arena
+	if ar == null or ar.pool_max.x <= ar.pool_min.x:
+		return
+	var i := 0
+	for bit: Vector2 in [Vector2(-0.55, 26.0), Vector2(0.1, 40.0), Vector2(0.7, 14.0)]:
+		var q := p + along * bit.x
+		var into := Vector3(clampf(q.x, ar.pool_min.x + 0.45, ar.pool_max.x - 0.45), 0.0, clampf(q.z, ar.pool_min.y + 0.45, ar.pool_max.y - 0.45))
+		if ar.in_pool(into.x, into.z) and IceFloor.flat(into, q) < 1.4 and not ar.iced(into.x, into.z):
+			_late.append({"in": 0.30 + 0.11 * i, "at": into, "kg": bit.y})
+		i += 1
+
+
+func _plunge(p: Vector3, kg: float, speed: float) -> void:
+	var at := Vector3(p.x, world.arena.pool_level, p.z)
+	var k := clampf(sqrt(kg / BODY_KG) * speed / 5.5, 0.12, 1.6)
+	var wide := 0.12 + 0.16 * minf(sqrt(kg / BODY_KG), 1.6)
+	if k <= 0.45:
+		_splash(at, k)
+	else:
+		WorldForce.push(at, 0.0, minf(k, 1.5), 6.0)
+		_call(_fx("splash"), "crown", [at, k, wide])
+		_call(_fx("splash"), "crown", [at, 0.45 * k, wide * 0.4, 0.26])
+		var f := _fields()
+		for i in f.amount(46.0 * k):                 # threads torn off the crown, up to the shoulder
+			var o := f.in_disc(Vector3.UP)
+			f.drop(VfxFields.WATER, at + o * 0.22, o * (1.0 + 1.5 * k) + Vector3(0, (2.2 + 2.8 * f.rng.randf()) * minf(k, 1.2), 0), 0.012 + 0.026 * f.rng.randf() * f.rng.randf(), 1.1,
+				Color(0.80, 0.92, 0.98), 0.9, at.y)
+	var n := _the_wade()
+	if n != null:
+		n.plunge(at, k, 0.28 + 0.24 * minf(sqrt(kg / BODY_KG), 1.6))
+
+
+## Water that runs off whoever gets up out of it: in sheets off the shoulders and the arms at first, then in drops.
+func _run_off(a: int, ac: ActorState, fv: FighterView, dt: float) -> void:
+	var up := ac.stun <= 0.0
+	if up:
+		_drip[a] = float(_drip[a]) - dt
+		if _drip[a] <= 0.0:
+			_drip.erase(a)
+			return
+	var f := _fields()
+	if f == null or fv.skel == null:
+		return
+	var much := float(_drip[a]) / 1.5
+	var fy := _floor(ac.pos)
+	for bone: String in ["upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "chest"]:
+		var i := fv.skel.find_bone(bone)
+		if i < 0 or f.rng.randf() > dt * 60.0 * 0.75 * much:
+			continue
+		var p := fv.skel.global_transform * fv.skel.get_bone_global_pose(i).origin
+		var o := f.in_disc(Vector3.UP)
+		f.drop(VfxFields.WATER, p + o * 0.10, ac.vel * 0.6 + o * 0.5, 0.012 + 0.016 * much * f.rng.randf(), 0.8, Color(0.80, 0.92, 0.98), 0.9, fy)
+
+
 func _in_sun(p: Vector3) -> float:
 	return views._place.in_sun(p + Vector3(0.0, 0.25, 0.0)) if views._place != null else 1.0
 
@@ -1436,6 +1575,7 @@ func update_continuous(dt: float) -> void:
 		_update_rides(dt)
 	_update_glides(dt)
 	_update_ice(dt)
+	_update_wade(0.0 if hit_stop != null and hit_stop.held else dt)
 	_update_cues(dt)
 	_update_reels(dt)
 	_focus_target()

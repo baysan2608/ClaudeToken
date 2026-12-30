@@ -21,6 +21,7 @@ const CONTACT_OUT := 0.045
 const SOLE_SLACK := 0.02          # m, the most a planted sole may hover
 const LOCK_DRIFT_GAIT := 0.13    # m
 const SKID_MAX := 0.012         # m per frame a foot at the end of that drift may skid; more than that and it is picked up
+const PUSH_REACH := 0.42              # m the standing foot may stay behind while the other one steps
 const STEP_DRIFT := 0.075         # m, a standing foot steps when it is this far off ...
 const STEP_DRIFT_BOTH := 0.24     # m, ... or this far while the other foot is still in the air
 const STEP_YAW := 0.42            # rad
@@ -54,6 +55,7 @@ var catching := false             # this step catches a body that is still movin
 var pivot := false                # a kick is thrown over this foot: it turns on its ball and does not step for small drifts
 var _init_done := false
 var _lock := Vector3.ZERO
+var _h := 0.0                         # m the clip has it over the floor
 var _lock_head := 0.0
 var _off := Vector3.ZERO
 var _from := Vector3.ZERO
@@ -99,6 +101,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		ground = maxf(_g_ball, _g_heel)
 		if h < CONTACT_IN and not gait:
 			_plant(raw, heading)
+	_h = h
 	var spd := vel.length()
 	var dx := raw.x - _prev_raw.x
 	var dz := raw.z - _prev_raw.z
@@ -153,7 +156,9 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 					_arc = 0.02
 		elif gait:
 			if d > LOCK_DRIFT_GAIT + SKID_MAX:
-				_begin_step(raw, d, spd, 1.0, false)      # still parked in the old stance: catch up with a step
+				# Still parked in the old stance: catch up with a step. One foot after the other, the one the clip has higher first; the other stands and pushes.
+				if d > PUSH_REACH or other.mode != M.STEP and not (other.mode == M.LOCKED and other._h > h):
+					_begin_step(raw, d, spd, 1.0, false)
 			elif d > LOCK_DRIFT_GAIT:
 				_off *= LOCK_DRIFT_GAIT / d
 				_lock = raw + _off

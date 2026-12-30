@@ -72,6 +72,11 @@ func ticked() -> bool:
 	return _tick > 0.0
 
 
+## Screens lower than this get the compact form.
+func low_mm(usual: float) -> float:
+	return usual
+
+
 func folded() -> bool:
 	return ticked() or not info.get("reading", false)
 
@@ -157,6 +162,11 @@ func _count_w(u: float) -> float:
 
 func _text_w(i: int, w: float, u: float) -> float:
 	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u) - _count_w(u)
+
+
+## Out of the `w` there is.
+func width(w: float, _u: float) -> float:
+	return w
 
 
 func height(w: float, u: float) -> float:

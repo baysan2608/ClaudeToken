@@ -85,6 +85,11 @@ func reset() -> void:
 	set_process(false)                        # (whoever holds it moves it on)
 
 
+## The stone round the pool, where the ice has to end.
+func court(a: ArenaMap) -> void:
+	WadeFX.outline(_mat, a)
+
+
 func is_playing() -> bool:
 	return not (_ice.is_empty() and _held.is_empty() and _scratches.is_empty())
 
@@ -172,6 +177,7 @@ func _step(dt: float) -> void:
 		if h.left <= 0.0:
 			for foot: Transform3D in _feet.get(a, []):
 				var p := foot.origin
+				p.y = _top_at(p)
 				_splinters(p + Vector3(0, 0.08, 0), 5.0, 1.7, 0.075)          # a few chunks
 			_held.erase(a)
 
@@ -184,6 +190,14 @@ func hold(feet: Dictionary) -> void:
 ## Whose feet are held.
 func holds() -> Array:
 	return _held.keys()
+
+
+## Whoever wades as the water turns hard still has his soles under it: the ice clasps him where it lies.
+func _top_at(p: Vector3) -> float:
+	for s in _ice:
+		if s.gone < 0.0 and absf(s.pos.y - p.y) < 0.6 and Vector2(s.pos.x - p.x, s.pos.z - p.z).length() < s.r:
+			return maxf(p.y, s.pos.y + LIFT)
+	return p.y
 
 
 ## A new blow opens its own star; one beside an old star only makes that one longer.
@@ -262,6 +276,7 @@ func _draw() -> void:
 		for foot: Transform3D in _feet.get(a, []):
 			if n >= CROWNS:
 				break
+			foot.origin.y = _top_at(foot.origin)
 			# long as the boot is, thick where the freezing came from
 			_bits.set_instance_transform(n, Transform3D(foot.basis.scaled_local(Vector3(0.80, 0.92 + 0.12 * (n % 2), 1.22)) * Basis(Vector3.UP, 0.5 + 2.6 * (n % 2)), foot.origin - foot.basis.z * 0.055))
 			_bits.set_instance_custom_data(n, Color(1.0, minf(_held[a].t / CROWN_S, 1.0), 1.0, 0.13 * n))

@@ -65,6 +65,7 @@ const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags h
 const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
 const WARDEN_ROUNDS := 2
 const LOW_CALM := 4.0                 # s without a blow after which even near him one walks upright again
+const SPRINT := 3.2                    # m/s: from here on a stop needs a braking step
 const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
 const HOP_V := 2.0
@@ -159,6 +160,9 @@ var _have_meas := false
 var _vel_s := Vector3.ZERO
 var _acc_s := Vector3.ZERO
 var _yaw_rate := 0.0
+var _flat_was := Vector2.ZERO           # ground velocity of the tick before
+var _run_dir := Vector2.ZERO            # the way he ran when he began to brake
+var _stood := 0                         # frames he has been standing
 var _yaw_rate_s := 0.0
 var _quiet_t := 9.0
 var _prev_grounded := true
@@ -189,6 +193,7 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _audience := Vector3.INF           # where the lens stood when he turned to it
 var _folded: Array[ShaderMaterial] = []   # those whose folds deepen with the pose
 var _waist := Vector2.ZERO
 var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
@@ -690,6 +695,11 @@ func snap(a: ActorState) -> void:
 	_acc_s = Vector3.ZERO
 	_yaw_rate = 0.0
 	_yaw_rate_s = 0.0
+	_flat_was = Vector2.ZERO
+	_stood = 0
+	if rig != null:
+		rig.loco.act = -1
+		rig.loco.act_w = 0.0
 	_vis_init = false
 	_prev_health = -1.0
 	_prev_grounded = a.grounded
@@ -811,6 +821,12 @@ func play_defeat() -> float:
 
 func play_entrance(rival_id: String) -> float:
 	return _play_first(["entrance_" + rival_id], false)
+
+
+## Between the eyes, +z the way the face looks (for the camera's portraits).
+func face_frame() -> Transform3D:
+	var b := skel.find_bone("head")
+	return skel.global_transform * skel.get_bone_global_pose(b) * skel.get_bone_global_rest(b).affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 1.6335, 0.085))
 
 
 func has_clip(clip: String) -> bool:
@@ -1134,11 +1150,14 @@ func _turn_to_camera(dt: float) -> void:
 
 func _camera_yaw() -> float:
 	if _to_camera <= 0.0 or not is_inside_tree():
+		_audience = Vector3.INF
 		return 0.0
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return 0.0
-	var to := cam.global_position - global_position
+	if _to_camera < 0.15 or _audience.x == INF:          # after that the feet stand, wherever the lens goes; only the look follows it
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return 0.0
+		_audience = cam.global_position
+	var to := _audience - global_position
 	return wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
 
 
@@ -1468,6 +1487,42 @@ func _compute_lod(a: ActorState) -> int:
 	return maxi(l, 1) if tier == 0 else l
 
 
+## Setting off, stopping, turning back in a run and turning on the spot: seen in what the rules do with the body from one tick to the next, so
+## the first picture after the stick moves already shows it.
+func _set_off(a: ActorState, free: bool, spd: float, yaw: float) -> void:
+	var v := Vector2(a.vel.x, a.vel.z)
+	var loco := rig.loco
+	var s := v.length()
+	if not free or a.in_water:
+		loco.drop_act()
+		_run_dir = Vector2.ZERO
+		_stood = 0
+		_flat_was = v
+		return
+	if v != _flat_was or s < 0.05:
+		var dv := v - _flat_was
+		var was := _flat_was.length()
+		if was < 0.1 and s >= 0.2 and (loco.act < 0 or loco.act >= LocomotionBlender.A.TURN_L) and _stood > 2 and (v.dot(Vector2(sin(yaw), cos(yaw))) > 0.4 * s or absf(_yaw_rate) > 6.0):      # (who turns while he sets off is going to run)
+			loco.play_act(LocomotionBlender.A.START, a.element, 0.6)
+			_run_dir = Vector2.ZERO
+		elif was > SPRINT and dv.length() > 0.25 and dv.dot(_flat_was) < -0.77 * dv.length() * was and loco.act != LocomotionBlender.A.STOP:
+			loco.play_act(LocomotionBlender.A.STOP, a.element)
+			_run_dir = _flat_was / was
+		elif loco.act == LocomotionBlender.A.STOP and s > 0.3 and v.dot(_run_dir) < 0.0:
+			loco.play_act(LocomotionBlender.A.CUT, a.element)
+		elif loco.act == LocomotionBlender.A.STOP and s > was + 0.2:      # he runs on after all
+			if was < 2.0:
+				loco.play_act(LocomotionBlender.A.START, a.element)
+			else:
+				loco.drop_act()
+		if loco.act == LocomotionBlender.A.START:
+			loco.act_k = lerpf(0.6, 1.0, smoothstep(1.0, 4.0, s))
+		_flat_was = v
+	_stood = _stood + 1 if s < 0.1 else 0
+	if spd < 0.4 and s < 0.1 and absf(_yaw_rate) > 6.0 and loco.act < 0:
+		loco.play_act(LocomotionBlender.A.TURN_L if _yaw_rate > 0.0 else LocomotionBlender.A.TURN_R, a.element)
+
+
 func _drive_rig(a: ActorState, dt: float) -> void:
 	lod = _compute_lod(a)
 	if lod >= 2:
@@ -1509,6 +1564,13 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		_calm_t += dt
 	rig.stance = a.element + 1 if (_calm_t < RELAX_AFTER or world == null) else LocomotionBlender.C.IDLE
 	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
+	if lod == 0:
+		_set_off(a, free, spd, yaw)
+	else:
+		_flat_was = Vector2(a.vel.x, a.vel.z)
+		_stood = 0
+		if rig.loco.act >= 0:
+			rig.loco.drop_act()
 	# ---- gait legs under upper-body actions wherever the sim lets the fighter move
 	var legs := 0.0
 	if a.grounded and inst != null and a.stun <= 0.0:

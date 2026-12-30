@@ -4,20 +4,31 @@ extends PanelContainer
 ## between the medals and what would take it further, what comes next, and the buttons. Built once per result by MatchHud;
 ## advance() then plays it in from the match's own clock, so it waits with everything else while the game is paused.
 
-signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed"
+signal pressed(what: String)      # "next" | "again" | "menu" | "relaxed" | "practise" | "wear" | "try" | "own"
 
 const MEDAL_AT := 0.75             # the medal lands; the numbers before it come in one by one
+const BRIEF := {"Time": "%s", "Damage taken": "%s damage", "Perfect guards": "%s perfect"}      # rows that can stand in one, and how they say it there
+const NARROW_MM := 54.0            # a card narrower than this has no room for a long word on the primary button
 const BUTTONS_AT := 1.1            # buttons live: later than any blow still being mashed
 
 var t := 0.0
 var buttons: Array[Button] = []    # in reading order; the primary one is last
 
+var practise: Button = null        # beside the line about what beat the player
+var wear: Button = null            # beside a set of clothes that was opened
+var try_it: Button = null          # beside a technique that was won
+
 var _u := 8.0
 var _rows: Array[Row] = []
 var _medal: MatchArt.Medal = null
+var _marks: MarkStamps.Row = null  # the three of the rival, when there is a new one
 var _late: Array[Control] = []     # come in with the medal
 var _row: HBoxContainer
 var _live := false
+var _spare: Array[Control] = []    # what a small screen can do without, the first to go first
+var _tall := 0.0
+var _tight := false
+var _brief: HBoxContainer = null   # the numbers in one row, for a card that has grown too tall for a row each
 
 
 func _init(d: Dictionary, u: float, w: float) -> void:
@@ -47,14 +58,25 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		_medal.t = 0.0
 		top.add_child(_medal)
 
+	if not (d.get("marks_new", []) as Array).is_empty():
+		var h := MenuWidgets.hbox(1.4 * u)
+		h.name = "Marks"
+		_marks = MarkStamps.Row.new(d.marks, 3.4 * u, d.marks_new)
+		_marks.t = 0.0
+		h.add_child(_marks)
+		var l := MenuWidgets.line(UiText.new_marks(d.marks_new), u, UiStyle.BRONZE_HI)
+		l.add_theme_font_override("font", UiStyle.body_font(true))
+		l.add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_BODY, u))
+		h.add_child(l)
+		col.add_child(h)
+
+	var gift: Dictionary = d.get("wear", {})
+	if not gift.is_empty():
+		wear = _offer(col, Cloth.new(gift.colors, u), gift.title, gift.name, UiStyle.BRONZE_HI, "Worn" if gift.worn else "Wear it", "wear")
+	if d.get("technique", "") != "":
+		try_it = _offer(col, MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.3), 4.4 * u), "New technique", d.technique, UiStyle.BRONZE_HI, "Try it", "try")
 	if d.note != "":
-		var n := MenuWidgets.hbox(1.4 * u)
-		n.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.TARGET, d.accent, 4.4 * u))
-		var v := MenuWidgets.vbox(0.2 * u)
-		v.add_child(MenuWidgets.heading(d.note_title, UiStyle.T_CAPTION, u, d.accent.lightened(0.15), 1))
-		v.add_child(MenuWidgets.body(d.note, u))
-		n.add_child(v)
-		col.add_child(n)
+		practise = _offer(col, MenuWidgets.Mark.new(UiStyle.Glyph.TARGET, d.accent, 4.4 * u), d.note_title, d.note, d.accent.lightened(0.15), "Practise it" if d.get("practise", false) else "", "practise")
 
 	var rows := MenuWidgets.vbox(0.1 * u)
 	col.add_child(rows)
@@ -62,6 +84,10 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		var row := Row.new(q, u)
 		_rows.append(row)
 		rows.add_child(row)
+	var told: Array = d.rows.filter(func(q: Dictionary) -> bool: return BRIEF.has(q.name))
+	if told.size() > 1:
+		_brief = _in_one_row(told)
+		rows.add_child(_brief)
 
 	if not (d.scale as Dictionary).is_empty():
 		var s := Scale.new(d.scale, d.medal, u)
@@ -76,6 +102,11 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		h.add_child(l)
 		col.add_child(h)
 		_late.append(h)
+		_spare.append(h)
+	if _brief != null:
+		_spare.append(_brief)
+	elif not _rows.is_empty() and d.medal != "" or d.note != "":
+		_spare.append(_rows[-1])
 
 	_row = MenuWidgets.hbox(1.0 * u)
 	col.add_child(_row)
@@ -86,10 +117,60 @@ func _init(d: Dictionary, u: float, w: float) -> void:
 		_button("Try on\nRelaxed", "relaxed", false)
 		buttons[-1].name = "Relaxed"
 		buttons[-1].add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, u))
-	_button(d.again, "again", d.next == "")
+	if d.get("own", "") != "":
+		_button(String(d.own).replace(" ", "\n"), "own", false)      # in two lines, like the one above
+		buttons[-1].add_theme_font_size_override("font_size", UiStyle.type_px(UiStyle.T_CAPTION, u))
+	_button(d.get("again_short", d.again) if w < NARROW_MM * u else d.again, "again", d.next == "")
 	if d.next != "":
 		_button("Next", "next", true)
 	advance(d, false)
+
+
+## A sign, a small title over a line, and what can be done about it at once.
+func _offer(col: Control, sign: Control, title: String, text: String, tint: Color, label: String, what: String) -> Button:
+	var n := MenuWidgets.hbox(1.4 * _u)
+	n.add_child(sign)
+	var v := MenuWidgets.vbox(0.2 * _u)
+	v.add_child(MenuWidgets.heading(title, UiStyle.T_CAPTION, _u, tint, 1))
+	v.add_child(MenuWidgets.body(text, _u))
+	n.add_child(v)
+	col.add_child(n)
+	if label == "":
+		return null
+	var b := MenuWidgets.button(label, -1, _u, &"SegmentButton")
+	b.name = what.capitalize()
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = true
+	b.pressed.connect(func() -> void:
+		if _live:
+			pressed.emit(what))
+	n.add_child(b)
+	_late.append(b)
+	return b
+
+
+## "1:11   46 damage   3 perfect": green and red where the number did something to the score.
+func _in_one_row(told: Array) -> HBoxContainer:
+	var h := MenuWidgets.hbox(1.2 * _u)
+	h.name = "Brief"
+	h.visible = false
+	for q: Dictionary in told:
+		var p := int(q.get("points", 0))
+		var l := MenuWidgets.label(BRIEF[q.name] % (UiText.clock(q.value) if q.unit == "s" else str(roundi(q.value))), UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_BODY, _u),
+			UiStyle.VERDIGRIS.lightened(0.3) if p > 0 else (UiStyle.DANGER if p < 0 else UiStyle.INK))
+		l.horizontal_alignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT][clampi(h.get_child_count(), 0, 2)]
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+	return h
+
+
+## They have put it on: the button says so and has nothing left to do.
+func worn() -> void:
+	if wear != null:
+		wear.custom_minimum_size.x = wear.size.x
+		wear.text = "WORN"
+		wear.disabled = true
+		focus_primary()
 
 
 ## The headline stays on one line: a long trial name is set smaller, down to the size of a page title.
@@ -127,6 +208,23 @@ func live() -> bool:
 	return _live
 
 
+## Something new on the card can make it taller than the smallest screens: then the numbers move into one row, and if that is not enough the least important
+## row gives way. `h` counts only once
+## it stands still, while wrapped words settle it is still too tall.
+func squeeze(h: float, room: float) -> void:
+	if h > room and h == _tall:
+		if not _tight:
+			_tight = true
+			(_row.get_parent() as VBoxContainer).add_theme_constant_override("separation", int(0.7 * _u))
+		elif _brief != null and not _brief.visible:
+			_brief.visible = true
+			for i in _rows.size():
+				_rows[i].visible = not BRIEF.has(_rows[i].called)
+		elif not _spare.is_empty():
+			(_spare.pop_front() as Control).visible = false
+	_tall = h
+
+
 ## `d`: MatchHud.result_data() of this frame; only its clock is read here.
 func advance(d: Dictionary, still: bool) -> void:
 	t = d.t
@@ -135,13 +233,35 @@ func advance(d: Dictionary, still: bool) -> void:
 		_rows[i].show_at(1.0 if still else (t - 0.18 - 0.12 * i) / 0.45)
 	if _medal != null:
 		_medal.t = -1.0 if still else maxf(0.0, t - MEDAL_AT)
+	if _marks != null:
+		_marks.t = -1.0 if still else maxf(0.0, t - MEDAL_AT - 0.2)
 	for c in _late:
 		c.modulate.a = 1.0 if still else smoothstep(MEDAL_AT, MEDAL_AT + 0.25, t)
 	if t >= BUTTONS_AT and not _live:
 		_live = true
 		for b in buttons:
 			b.disabled = false
+		for b: Button in [practise, wear, try_it]:
+			if b != null and b.text != "WORN":
+				b.disabled = false
 		focus_primary()
+
+
+## The two cloths of a set, as on the Look page.
+class Cloth extends Control:
+	var _colors: Array
+
+	func _init(colors: Array, u: float) -> void:
+		_colors = colors
+		custom_minimum_size = Vector2(4.4, 4.8) * u
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.03, 0.9))
+		var box := Rect2(Vector2.ZERO, size).grow(-size.x * 0.06)
+		draw_rect(Rect2(box.position, Vector2(box.size.x * 0.66, box.size.y)), _colors[0])
+		draw_rect(Rect2(box.position + Vector2(box.size.x * 0.66, 0), Vector2(box.size.x * 0.34, box.size.y)), _colors[1])
 
 
 ## "Damage taken      90   -20": a name, a number that counts up to its value, and what it did to the score. A remark
@@ -149,12 +269,14 @@ func advance(d: Dictionary, still: bool) -> void:
 class Row extends HBoxContainer:
 	var _value := 0.0
 	var _unit := ""
+	var called := ""
 	var _num: Label
 
 	## d: {name, value, unit ("" | "s" | "s."), note, best, points}, the last three optional.
 	func _init(d: Dictionary, u: float) -> void:
 		_value = float(d.value)
 		_unit = d.unit
+		called = d.name
 		add_theme_constant_override("separation", int(1.0 * u))
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE

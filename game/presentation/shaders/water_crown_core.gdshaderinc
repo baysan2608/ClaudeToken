@@ -13,6 +13,9 @@ uniform float seed = 0.0;
 uniform float fingers = 4.0;
 uniform float full = 0.0;                       // 1: a whole bucket breaks: thicker, and whole for the first third of its life
 
+uniform float stout = 0.0;                      // 1: thrown up by something heavy that went in: thick, it flies far and tears late
+uniform float foot = 0.05;                      // m from the middle to where the sheet leaves the surface
+
 varying vec2 v_c;       // m along the sheet, m round it
 varying float v_h;
 varying float v_finger;
@@ -22,13 +25,13 @@ float finger(float a) {
 }
 
 vec3 sheet(float h, float a) {
-	float f = finger(a);
+	float f = mix(finger(a), 0.35 + 0.35 * finger(a), stout);
 	float along = max(cos(a) * way.x + sin(a) * way.y, 0.0);
 	float fast = h * mix(1.0, 0.35 + 1.0 * f, h) * (1.0 + speed.z * along * along);
 	float lift = h * mix(1.0, 0.45 + 0.85 * f, h) * (1.0 - 0.35 * along * min(speed.z, 1.0));
-	float slow = mix(2.0, 5.0, full);
+	float slow = mix(mix(2.0, 5.0, full), 0.7, stout);
 	float drag = (1.0 - exp(-slow * t)) / slow;
-	vec3 p = vec3(cos(a) * (0.05 + speed.x * fast * drag), speed.y * lift * drag, sin(a) * (0.05 + speed.x * fast * drag));
+	vec3 p = vec3(cos(a) * (foot + speed.x * fast * drag), speed.y * lift * drag, sin(a) * (foot + speed.x * fast * drag));
 	p += down * ((0.5 + 0.5 * full) * t * t * h);
 	// round whom it struck: what is out to their sides is carried on past them
 	vec3 v = down * 0.102;
@@ -61,6 +64,7 @@ void fragment() {
 	vec4 a = texture(tear_tex, vec2(v_c.y, v_c.x * 0.8 - t * 0.3) * 1.5 + seed);
 	vec4 b = texture(tear_tex, v_c.yx * 2.7 + seed * 1.7);
 	float cut = mix(0.10, 0.02, full) + 0.95 * mix(k, k * k, full) + mix(0.45, 0.30, full) * v_h * v_h * (1.2 - v_finger) + full * (0.34 * v_h * v_h * v_h - 0.06);
+	cut = mix(cut, 0.95 * k * k + 0.34 * v_h * v_h * (1.25 - v_finger) - 0.04, stout);
 	float left = a.b - cut;
 	float al = smoothstep(0.0, fwidth(a.b) + 0.03, left) * smoothstep(0.0, 0.10, v_h + (a.b - 0.5) * 0.10) * (1.0 - smoothstep(0.96, 1.0, v_h));
 	if (al < 0.02) {
@@ -69,7 +73,8 @@ void fragment() {
 	float rim = 1.0 - smoothstep(0.0, 0.20, left);
 	vec3 n = normalize(n0 + vec3((a.rg - 0.5) * 1.5 + (b.rg - 0.5) * 0.7, 0.0));
 	float thick = mix(0.010, 0.060 * (0.6 + 0.8 * a.b), full) * (1.0 - 0.7 * k) + 0.006 * rim;
-	float foam = mix(0.45, 0.36, full) * rim + mix(0.40, 0.10, full) * smoothstep(0.25, 0.85, b.a) * (1.0 - 0.5 * k);
+	thick = mix(thick, 0.045 * (0.5 + 0.9 * a.b) * (1.0 - 0.5 * k), stout);
+	float foam = mix(0.45, 0.36, full) * rim + mix(0.40, 0.10, full) * smoothstep(0.25, 0.85, b.a) * (1.0 - 0.5 * k) + stout * (0.25 * v_h + 0.25 * k);
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	ALBEDO = w.rgb;

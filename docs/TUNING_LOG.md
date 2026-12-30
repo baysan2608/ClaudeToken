@@ -401,6 +401,12 @@ Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `do
 | PE4 | Ember's under vest came through in deflect (1.97 % of what the short vest covers: one triangle, 0.4 mm) | the hem of the short vest stands 8.5 mm off instead of 4.5 | 0.25 %; validate_fighter.py: all limits met, for everybody; triangles as before |
 | PE5 | Folds of coat and tunic were the same in every pose | their strength follows twist and bend of the trunk (`waist` in the shader, `FighterView._crease`): deeper when turned, deeper in front and flat over the back when bent | no texture; 1 us more a fighter within 6 m |
 | PE6 | "Drops a minute" counted the court's steps | flow.gd leaves them out | hero 1, Mason 0, Vane 3, Ember 5, Tide 6, Warden 9 a minute; most sink by about 10 cm in 0.4 s, just over the line |
+| PE7 | A face in the entrance was 90 px high and Vane, Tide looked 55 degrees past the lens | the last 0.6 s of the portrait and of a win (from 1.5 s on) go in to the face: 1.85 m, 25 degrees, never more than 32 degrees off the way the face looks; the whole figure at most 40 degrees off the line to the player (was 54) | head and shoulders 49 to 51 % of the height, eyes 30 to 34 % from the top, in all ten shots; `game/dev/close_stills.gd` |
+| PE8 | A winner went on turning after the lens as it moved | the feet stand once turned to where the lens was; head and eyes follow it | Vane 31 degrees off instead of 62 |
+| PE9 | A fighter went from rest to a run, and back, with nothing of it in the body but a lean; turning back in a run was a walk the other way | 20 clips of their own, five for each element (`clips_moves.py`): start (weight first, then the foot), stop (one braking step, the trunk swings after), cut (plant, sink, push off), turn left and right (head and shoulders first). They lie over the gaits for 0.4 to 0.7 s and begin in the tick in which the rules change the speed | chest at least 1 cm ahead of the body within three ticks of the stick, all four; planted soles 99.95 %; `persona_moves_side.jpg` |
+| PE10 | Running towards the lens the player lost the lower legs: the pivot lags 0.4 m behind, so they come that much nearer | above 1.5 m/s towards the lens it makes up its lag and turns down until the soles stand at 0.95 of the way to the lower edge; meanwhile a far rival may stand as high as 0.8, so that the lens need not open and they keep their size | 6 m to a wall, 51 ways in three courts, rival at 10 m: legs cut in 0 to 0.4 % of the pictures (before 27 to 30 %), at 6 m 0 to 0.7 % (14 to 15 %). What is left is one way in the Kiln past a corner that shortens the boom to 1.2 m. `camera_lab.gd`: all as before but Mason's height at 12 m, 14.7 instead of 14.8 % |
+| PE11 | With reduced motion there was no picture of the rival or the winner at all | a still of the figure, a cut to the face, a cut to the fight; the lens never travels. The fall stays in the player's view | `test_the_portrait_goes_in_to_the_face`: one cut a shot |
+| PE12 | Review: who let go for 0.1 s in a run ran on in a lunge; two of these clips after each other jumped by up to 104 degrees; setting off, both feet stepped at once and he hung over the floor | clips go over into each other in 0.12 s, running on breaks the stop off; one foot steps, the higher one first, while the other stands and pushes; the body comes down until a sole touches; the trunk swings a quarter further after a stop | `test_a_change_of_mind_does_not_show`: 28 cases under 40 degrees a frame; planted soles in a duel 100.0 % |
 
 ## Ground, stones in the hand, wind
 
@@ -490,6 +496,13 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | PI9 | Weight showed as an even honeycomb | a star where it came down: 7 rays, branches, then pieces of ring; it runs out in 0.05 s; at most 4 at once | `--show=hurt` |
 | PI10 | A crown of spikes between the feet | a rough collar 11 to 18 cm high round each boot, turned as the foot is, thicker on one side; breaks into 5 chunks | `--show=held` |
 | PI11 | At night as bright as by day | white ice 0.62, mirror 0.28 of the day's; cracks keep their light | kiln court |
+| PI12 | With the rules in: collars stood between the feet of who wades, and at the bottom of the pool | at the feet as the rig sets them down, at the height of the ice | `show_ice`, 7.0 to 7.4 s |
+| PI13 | Ice showed up to 0.25 m beyond where it bears; a broken sheet cut a hole into its neighbours | at most 0.19 m (0.23 in a notch); nothing that still bears is cut away | `show_ice`, a duel against Tide |
+| PI14 | Ice faded out over the stone of the pool and under the islands | ends hard at the stone, frozen on with a white seam | `show_ice`, 2.4 s; the Cistern |
+| PW1 | People stood in the pool as on glass | feet below the surface tinted and bent, a light line on the leg, a ring round each shin, bow and wake by speed | `show_wade`, 1.7 to 3.6 s |
+| PW2 | A fall into the pool gave balls of mist | a crown of water by weight and speed, a second small one, drops off shoulders and arms on getting up | `show_wade`, 5.6 to 7 s |
+| PW3 | Rings died at the rims | the strong ones (power over 0.4) come back once from the nearest rim | `show_wade`, 7 s |
+| PW4 | A wall that broke at the kerb left the water still | three pieces of rubble go over the edge, 0.30 to 0.52 s later | `show_wade`, 13.4 s |
 
 ## Fire, lava, steam
 
@@ -555,3 +568,34 @@ Rules: `COMBAT_SPEC.md` 6a.
 |---|---|---|---|
 | RW1 | In the morning light the fountain and its channel glowed white in the shade of their wall | light of its own for running water (`running`), as the shade there | court lab, three lights, free camera |
 | RW2 | The channel to the pool was half sky colour at any angle | its tiles show through; sky or wall on it only as flat as one looks (Fresnel), little foam | same pictures |
+
+## A score for the Kiln Yard
+
+Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.gd -- --warnings --court=kiln`; nobody has listened yet (`docs/research/elements/listen_kiln.m4a`).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| KS1 | The yard borrowed the Quarter Court's score: 90 BPM, four in a bar, in D | its own: 112.5 BPM in a limping ten (2+3+2+3), E phrygian, reed and lute over jars, anvil and bellows; 5 x 8 bars, 106.7 s | strokes read back out of the drums stand on eighths 1, 3, 6 and 8; 138 of 138 notes of the tune found |
+| KS2 | First render: jars at arbitrary pitches (122 to 154 Hz, starting at 65) put -13 dB at 50 Hz, where the others have -20, and beat against the floor drum | clay tuned to the mode: strokes climb to B2 and E3, floor drum on A2, the palm lifts after 35 ms instead of 60 | -18.6 dB at 50 Hz; roughness with everything up 0.261 to 0.223 (court 0.215, cistern 0.206) |
+| KS3 | Tune 10 dB over the rest in its best band, the other two sets 12 and 17 | reed 1.2 dB and lute 0.7 dB louder; tongued notes bite with the reed's colour more than with force | 11 dB in a fight, 9 with the tension layer up (court 12 and 10) |
+| KS4 | The furnace drone stood still at 82 Hz under everything | it breathes once a bar, and draws back under the chord on F | bed about 3.5 dB lower at 80 Hz |
+| KS5 | Layer times | unchanged by the new metre: pulse 88 to 92 %, drums 63 to 66 %, tension 16 to 19 % of a fight | `measure_layers.gd -- --set=kiln`, 24 min of AI duels, beside `--set=court` |
+| KS6 | Warnings over the score | loudest 100 ms of the score with everything up -21.6 dBFS (court -20.8, cistern -21.4), warnings at 12 m -15 to -20 | every warning clear in `check_masking.py` |
+| KS7 | The anvil sank into the fight mix: +5.1 dB over the rest in its best band, lowest tenth -0.7 (`analyze_music.py --anvil`); a blow on hot iron was as much stump (147 Hz, the clay's pitch) as steel | tap 0.42 to 0.65 of the blow; stump 0.75 to 0.38, ring 75 to 120 ms; the light strokes on a blow or its tap moved | +8.2 dB, lowest tenth +2.5; with tension +7.3 and +2.4. Stump 8 dB under the ring |
+| KS8 | The tune's return was where the reed stood out least (5.0 dB with tension, section one 6.7), weakest bar +0.3 | reed 1.8 dB up there and tongues an octave above it, clay out from under its long notes; everywhere: reed stem 1.5 dB up, low notes lifted, tremolo 2.8 dB back while it sounds, sledge on E6 instead of B5 (the reed's third partial), no C in the bass string under a held B; bar 28 holds its F one eighth longer | by section 7.6 5.9 10.6 7.2 8.2 dB with tension, weakest bar +3.0; last section 0.8 dB louder than any other |
+| KS9 | Lute | 0.9 dB up, so that it keeps its place over the louder hammers | 4.8 dB over the rest with tension, as before |
+| KS10 | `check_masking.py` heard the first 60 s of each score and never the second voice | whole loop, tune, answer and both; the worst counts | every warning clear in every court |
+
+## Mastery
+
+| # | What was wrong | Now | Measured |
+|---|---|---|---|
+| M0 | Three things left over from the rules: Tide hardly puts a fire out, the plain kit beats Mason in 71 %, the elements lie 12 points apart on Expert | nothing changed: no number does the first, and every number that does the second makes Mason harder for the slowest hands first | `DOUSE_STEPS` 8 for 4: 0.10 fires a round for 0.08. Mason's `flight`, `openings`, `counter`: docs/BALANCE.md, Who wins. Expert: the same 1500 rounds again, earth 25, water 28, fire 34, air 37 %: 12 points still, not chased |
+| M1 | A rival was done with after the gold medal | three marks each in both meetings, shown by ways of fighting; stamps on the cards, one line in the fight | 400 rounds of the plain stand-in: easy ones up to 38 of 40, no expert one at all (docs/BALANCE.md, Marks) |
+| M2 | Four drills had no goal and nobody went back to them | one room: ten attacks, 71 answers to find, a hint after three throws without a new one | every button at every moment tried (answers_lab, 10 x 2240 plays): each listed answer can be done, no throw is answered by doing nothing |
+| M3 | A lost duel said nothing about why | one line from what really happened in the lost rounds, and a button to practise that attack | ten staged defeats and three more kinds named right; in 15 rounds lost on Expert by a weak stand-in the sums agree with the health that went |
+| M4 | What a medal opened was a line of text; marks opened nothing | the winner stands there in it, "Wear it"; six sets opened by marks; "Try it" for a technique | colour distances of all fourteen sets hold in every light (tests of the Look page, limits as before) |
+| M5 | Every Gauntlet run was the same five in the same courts | from the third on a seed: order, court, light, two second meetings, five boons that open a way to fight; a run of the day | cleared runs, first kind to seeded: Relaxed 87 to 93 %, Standard plain 11 to 4 %, combiner 35 to 27 %, mean of six players 37 to 34 %, Expert 0 (docs/BALANCE.md) |
+| M6 | After a review: the run of the day deleted a run that waited; second meetings came before the Path had them and cost the plain kit two thirds of its clears | both runs wait side by side; second meetings, and the run of the day with them, once Warden is beaten; a second meeting 0.2 of a level lower (`SECOND_EASE`) | plain Standard, 320 runs: 5 to 12 % cleared, first kind 7.5; mean of six 44 %, earth 67 (docs/BALANCE.md) |
+| M7 | On a phone the card of the Answers lay over the player, and its hint was away while the attack came | a short card between throws, stamps and hint while one is on its way | a test holds the card off both fighters on eleven screens and windows, three attacks and every hint |
+| M8 | Moss, Nightfall and Dawn were neon beside the older sets; Quarry and Barley showed a colour in the swatch that nobody wore | Moss a dark green, Nightfall ink, Dawn a rose jacket over slate; only the forearms take the colour of the sash | an olive Moss is not possible: 25 apart from Forest and Quarry in every light leaves only bright or nearly black greens (limits of the tests as before) |

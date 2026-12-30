@@ -3,6 +3,7 @@
 voice changing hands every eight bars, the air of the place, the stingers.
 
     python3 tools/audio/preview.py [--out build/scratch/previews]
+    python3 tools/audio/preview.py --kiln            # docs/research/elements/listen_kiln.m4a: the Kiln Yard's score, layer by layer
 
 Writes MP3s under 3 MB each (needs ffmpeg with libmp3lame). Not part of the game.
 """
@@ -42,6 +43,46 @@ def fight(name, order):
     return out
 
 
+# the Kiln Yard's score as a fight builds up: from which bar of the loop, for how many bars, which gains
+KILN_TOUR = [(32, 3, (1, 0, 0, 0, 0, 0), "bed: furnace drone, bows, hanging tongues"), (35, 2, (1, 1, 0, 0, 0, 0), "+ pulse: struck string, jars, bellows, small hammer"),
+             (37, 2, (.9, 1, 1, 0, 0, 0), "+ drums: floor drum, jars, blow and tap on the anvil"), (39, 1, (.72, 1, 1, 1, 0, 0), "+ tension: bows a half step apart, sledge running up"),
+             (0, 6, (.72, 1, 1, 1, 1, 0), "the whole fight with the tune on the reed pipe"), (8, 3, (.72, 1, 1, 0, 0, 1), "the lute carries it, tension gone"),
+             (12, 3, (.72, 1, 1, 0, 1, .62), "both together"), (32, 4, (.72, 1, 1, 1, 1, 0), "the tune's return, everything up: reed higher, metal tongues above it")]
+
+
+def kiln_tour(path):
+    """Every layer in turn, the full fight with the tune, the other voice, both; then ten seconds of the Quarter Court to compare."""
+    roles = ("bed", "pulse", "drums", "tension", "lead", "alt")
+    st = [load(C.MUSIC / f"kiln_{r}.ogg") for r in roles]
+    bar = st[0].shape[1] // 40
+    n = sum(k for _b, k, _g, _t in KILN_TOUR) * bar
+    first = KILN_TOUR[0][0] * bar
+    line = np.concatenate([np.tile(np.array(g, float)[:, None], (1, k * bar)) for _b, k, g, _t in KILN_TOUR], axis=1)
+    fade = np.hanning(int(0.04 * SR))
+    lead = int(0.03 * SR)                                         # a layer is up just before its first beat, as in the game
+    out = np.zeros((2, n))
+    for x, g in zip(st, line):
+        g = np.concatenate([g[lead:], np.full(lead, g[-1])])
+        g = np.convolve(np.pad(g, len(fade) // 2, "edge"), fade / fade.sum(), "valid")[:n]
+        out += np.take(x, np.arange(first, first + n) % x.shape[1], axis=1) * g
+    out[:, -SR // 2:] *= np.linspace(1, 0, SR // 2)
+    m = 10 * SR
+    court = sum(g * load(C.MUSIC / f"court_{r}.ogg")[:, :m] for r, g in zip(roles, (.72, 1, 1, 1, 1, 0)))
+    court[:, -SR // 2:] *= np.linspace(1, 0, SR // 2)
+    x = np.concatenate([out, np.zeros((2, int(0.7 * SR))), court], axis=1)
+    x *= min(10 ** ((-16.0 - M.lufs(x)) / 20), 10 ** (-1.5 / 20) / 10 ** (M.true_peak(x) / 20))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-map_metadata", "-1", "-c:a", "aac", "-b:a", "144k",
+                    "-fflags", "+bitexact", "-flags:a", "+bitexact", "-movflags", "+faststart", str(path)], input=np.ascontiguousarray(x.T).astype("<f4").tobytes(), check=True)
+    at = 0.0
+    rows = []
+    for _b, k, _g, text in KILN_TOUR + [(0, (0.7 + 10) * SR / bar, None, "silence, then the Quarter Court with everything up, to compare")]:
+        rows.append(f"{int(at) // 60}:{at % 60:04.1f}  {text}")
+        at += k * bar / SR
+    path.with_suffix(".txt").write_text("What is heard when in listen_kiln.m4a (written by tools/audio/preview.py --kiln; the score alone, no effects)\n\n" + "\n".join(rows) + "\n")
+    print("\n".join(rows))
+    print(f"{path}  {x.shape[1] / SR:.1f} s  {M.lufs(x):.1f} LUFS  {path.stat().st_size / 1048576:.2f} MiB")
+
+
 def save(x, path, lufs=-16.0):
     x = x * min(10 ** ((lufs - M.lufs(x)) / 20), 10 ** (-1.2 / 20) / 10 ** (M.true_peak(x) / 20))
     x[:, :2000] *= np.linspace(0, 1, 2000)
@@ -55,7 +96,11 @@ def save(x, path, lufs=-16.0):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=ROOT / "build" / "scratch" / "previews")
+    ap.add_argument("--kiln", action="store_true")
     a = ap.parse_args()
+    if a.kiln:
+        kiln_tour(ROOT / "docs" / "research" / "elements" / "listen_kiln.m4a")
+        return 0
     table, files = C.courts(), {p.stem: load(p) for p in C.AIR.glob("*.ogg")}
     level = 10 ** (C.SCORE_DB / 20)                      # the score as it sits over the air in the game
     x = fight("court", (0, 1, 2, 3, 4))
@@ -66,6 +111,8 @@ def main() -> int:
         e = files[nm]
         y[:, at * SR:at * SR + e.shape[1]] += e * 10 ** (db / 20)
     save(x * level + y, a.out / "2_cistern_storm.mp3")
+    x = fight("kiln", (1, 2, 3, 4, 3))
+    save(x * level + C.air(table["kiln"], files, False, x.shape[1]), a.out / "8_kiln_yard.mp3")
     save(load(C.MUSIC / "theme_bed.ogg") + load(C.MUSIC / "theme_lead.ogg"), a.out / "3_title_theme.mp3")
     save(load(C.MUSIC / "ending.ogg"), a.out / "4_ending.mp3")
     st = []

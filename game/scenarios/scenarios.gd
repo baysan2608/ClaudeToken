@@ -82,6 +82,10 @@ const LIST: Array[Dictionary] = [
 ]
 
 
+## Drills without an end to them. The room of answers has taken their place in Practice; their ids still load (saves, tests, the lab).
+const RETIRED: Array[String] = ["boulder", "lava_paths", "contest", "water_ice"]
+
+
 static func get_def(id: String) -> Dictionary:
 	for s in LIST:
 		if s.id == id:
@@ -90,6 +94,8 @@ static func get_def(id: String) -> Dictionary:
 		return Gauntlet.def(id)
 	if id == Prologue.ID:
 		return Prologue.scenario()
+	if Answers.is_id(id):
+		return Answers.scenario(Answers.attack_of(id))
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 
@@ -101,7 +107,7 @@ static func path_items(progress: Progression) -> Array[Dictionary]:
 
 
 ## What the Practice page offers, group by group: {id, group, title, subtitle, kind: "free" | "duel" | "gauntlet" | "trial" | "drill",
-## element, state, medal, locked}; duels also carry their rival, trials what they ask for (goal) and teach (unlock).
+## element, state, medal, locked}, and the attacks of the room of answers (kind "answers", with found and of); duels also carry their rival, trials what they ask for (goal) and teach (unlock).
 ## Lessons are played from the training path only.
 static func practice_items(progress: Progression) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -120,26 +126,37 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 				out.append(d)
 	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
 		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "level": progress.level_won(Gauntlet.ID), "locked": not Gauntlet.is_open(progress),
-		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress)})
+		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress), "varied": Gauntlet.varied(progress), "today": _today(progress) if Gauntlet.day_open(progress) else {}})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")
 			t.merge({"medal": path[s.id].medal, "element": path[s.id].element, "state": path[s.id].state, "goal": s.challenge.text, "unlock": s.challenge.unlock}, true)
 			out.append(t)
+	if Answers.open(progress):
+		for a: String in Answers.ORDER:
+			out.append({"id": Answers.ID + "@" + a, "group": Answers.TITLE, "title": Answers.ATTACKS[a].name, "subtitle": "", "kind": "answers", "element": int(Answers.ATTACKS[a].element),
+				"state": "done" if Answers.complete(progress, a) else "open", "medal": "", "locked": false,
+				"found": Answers.found(progress, a).size(), "of": (Answers.ATTACKS[a].answers as Dictionary).size()})
 	for s in LIST:
-		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar":
+		if not s.has("challenge") and s.group != "Flagship" and s.group != "Spar" and not s.id in RETIRED:
 			out.append(_practice_item(s, "Drills", "drill"))
 	return out
 
 
-## The Gauntlet run that waits to be taken up again: {id, fight (from 1), level, health, boons}, {} for none.
-static func _open_run(progress: Progression) -> Dictionary:
-	var r := Gauntlet.from_dict(progress.run)
+## The Gauntlet run that waits to be taken up again, the ordinary one or that of a day: {id, fight (from 1), level, health, boons, day}, {} for none.
+static func _open_run(progress: Progression, of_day: bool = false) -> Dictionary:
+	var r := Gauntlet.from_dict(progress.run_of(of_day))
 	if r == null:
 		return {}
 	var mended := 0.0 if r.offer.is_empty() else Gauntlet.MEND        # won, and only the choice is missing
 	return {"id": r.door_id(), "fight": Gauntlet.fight_ahead(r.door_id()), "level": Rivals.LEVEL_NAMES[r.setting],
-		"health": ceili(minf(Sim.HEALTH_MAX, r.health + mended)), "boons": r.boons.size()}
+		"health": ceili(minf(Sim.HEALTH_MAX, r.health + mended)), "boons": r.boons.size(), "day": r.day}
+
+
+## The run of the day: {id, day, best (0: not played yet), run (one that waits, perhaps of an earlier day)}.
+static func _today(progress: Progression) -> Dictionary:
+	var day := Gauntlet.today()
+	return {"id": Gauntlet.day_id(day), "day": day, "best": progress.best_of_day(day), "run": _open_run(progress, true)}
 
 
 static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictionary:
@@ -150,7 +167,8 @@ static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictio
 ## Builds the world for a scenario. Returns {world, player, opponent, ai_cfg, launcher, def}.
 ## arena_id overrides the scenario's arena (tests, tuning).
 static func build(id: String, progress: Progression, seed_value: int = 1, arena_id: String = "") -> Dictionary:
-	var d := get_def(id) if not Gauntlet.is_id(id) else Gauntlet.def(id, progress.difficulty)
+	var d := get_def(id) if not Gauntlet.is_id(id) else Gauntlet.def(id, progress.difficulty, (Gauntlet.a_seed() if not Progression.under_test() else seed_value % (Gauntlet.SEEDS - 1) + 1) if id == Gauntlet.ID and Gauntlet.varied(progress) else 0,
+		not Gauntlet.seconds_open(progress))
 	var w := CombatWorld.new(seed_value)
 	set_arena(w, arena_id if arena_id != "" else String(d.get("arena", "lab")))
 	var pd: Dictionary = d.player

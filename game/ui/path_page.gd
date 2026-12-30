@@ -81,9 +81,9 @@ func _chapter(no: int, list: Array, blocker: String) -> void:
 				into.add_child(MenuWidgets.grid(_cols, cells, u))
 				cells = []
 			here = _card(it, true, no)
-			into.add_child(here)
+			into.add_child(_with_marks(it, here))
 		else:
-			cells.append(_card(it, false))
+			cells.append(_with_marks(it, _card(it, false)))
 	if not cells.is_empty():
 		into.add_child(MenuWidgets.grid(_cols, cells, u))
 
@@ -168,6 +168,28 @@ func _card(it: Dictionary, lead: bool, chapter: int = 0) -> MenuWidgets.Card:
 	else:
 		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHEVRON, UiStyle.BRONZE_HI, 3.4 * u))
 	return card
+
+
+## A duel's card with the three stamps beside it and, when they are tapped, their words under both.
+func _with_marks(it: Dictionary, card: MenuWidgets.Card) -> Control:
+	if (it.get("marks", []) as Array).is_empty():
+		return card
+	var u := _u
+	var v := MenuWidgets.vbox(0.8 * u)
+	var h := MenuWidgets.hbox(0.8 * u)
+	v.add_child(h)
+	h.add_child(card)
+	var key := MarkStamps.Tab.new(it.marks, it.title, u)
+	key.name = "Marks"
+	key.custom_minimum_size.x = 14.0 * u
+	h.add_child(key)
+	key.toggled.connect(func(on: bool) -> void:
+		if v.get_child_count() < 2:
+			v.add_child(MarkStamps.words(it.marks, u))
+		(v.get_child(1) as Control).visible = on
+		if on:
+			MarkStamps.bring_up(v.get_child(1)))
+	return v
 
 
 func _badge(it: Dictionary, d: float) -> Control:

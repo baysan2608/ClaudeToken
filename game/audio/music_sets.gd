@@ -12,6 +12,7 @@ enum { BED, PULSE, DRUMS, TENSION, LEAD, ALT }
 const SETS := {
 	"court": {"roles": ["bed", "pulse", "drums", "tension", "lead", "alt"], "bpm": 90.0, "beats": 4, "bars": 40, "section": 8, "enter": 4},
 	"cistern": {"roles": ["bed", "pulse", "drums", "tension", "lead", "alt"], "bpm": 72.0, "beats": 4, "bars": 32, "section": 8, "enter": 4},
+	"kiln": {"roles": ["bed", "pulse", "drums", "tension", "lead", "alt"], "bpm": 112.5, "beats": 5, "bars": 40, "section": 8, "enter": 5},
 	"theme": {"roles": ["bed", "lead"], "bpm": 60.0, "beats": 4, "bars": 20, "section": 4, "enter": 2},
 	"ending": {"roles": ["bed"], "file": "ending", "bpm": 72.0, "beats": 4, "bars": 16, "section": 16, "enter": 4, "once": true},
 }
@@ -24,13 +25,13 @@ const VOICES := {"": [0.40, 0.30, 0.16, 0.14], "storm": [0.18, 0.46, 0.24, 0.12]
 const VOICE_NAMES: Array[String] = ["lead", "alt", "both", "none"]
 
 
-## The set for a court. The Kiln Yard shares the Quarter Court's: quick, dry drums for a duel of fire; the Cistern's slow
-## set was scored for wet stone. What tells the two places apart is their air (AmbiencePlaces).
+## The set for a court: frame drums and flute for the Quarter Court, wet stone and struck strings for the Cistern, clay, hammers and a
+## reed that limps in ten for the Kiln Yard. A court without a score of its own gets the Quarter Court's.
 static func for_place(arena_id: String) -> String:
-	return "cistern" if arena_id == "cistern" else "court"
+	return arena_id if arena_id in ["cistern", "kiln"] else "court"
 
 
-## A full fight score with all six layers (the two courts'), as against the theme and the ending.
+## A full fight score with all six layers (the three courts'), as against the theme and the ending.
 static func is_fight(id: String) -> bool:
 	return ((SETS[id] as Dictionary).roles as Array).size() == ROLES.size()
 

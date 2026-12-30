@@ -78,12 +78,12 @@
 			"res://assets/audio/ambience/drip_5.ogg"
 		],
 		"kiln/night": [
-			"res://assets/audio/music/court_drums.ogg",
-			"res://assets/audio/music/court_lead.ogg",
-			"res://assets/audio/music/court_tension.ogg",
-			"res://assets/audio/music/court_pulse.ogg",
-			"res://assets/audio/music/court_alt.ogg",
-			"res://assets/audio/music/court_bed.ogg"
+			"res://assets/audio/music/kiln_drums.ogg",
+			"res://assets/audio/music/kiln_tension.ogg",
+			"res://assets/audio/music/kiln_lead.ogg",
+			"res://assets/audio/music/kiln_pulse.ogg",
+			"res://assets/audio/music/kiln_bed.ogg",
+			"res://assets/audio/music/kiln_alt.ogg"
 		],
 		"lab/dusk": [
 			"res://assets/environment/court_lab.glb",
@@ -555,6 +555,7 @@
 		"ride_wave",
 		"ride_whirl",
 		"stone",
+		"wade",
 		"water_body_shadow",
 		"water_crown",
 		"water_run",
