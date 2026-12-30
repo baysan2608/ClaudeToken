@@ -6,6 +6,10 @@ extends SceneTree
 
 const AT := Vector3(-2.0, 0.0, 6.0)       # open paving of the lab
 const KG := 12.0
+## m3 drawn per kg at the most. It was 1.5e-3 (one and a half times the true volume); so drawn, 12 kg were 6 to 10 cm thick beside a fighter 100 pixels
+## high, "a thin thread" from where the player sits. The arc is to be 2.5 to 3 m long and 20 to 28 cm thick, and that takes this much. What a mass is in
+## the rules is unchanged, and more of it still has to look like more (_more_looks_like_more).
+const DRAWN := 5.6e-3
 
 var _fails: int = 0
 var _checks: int = 0
@@ -23,6 +27,9 @@ func _initialize() -> void:
 	await process_frame
 	_shaders()
 	_drawn_and_thrown()
+	_more_looks_like_more()
+	_arrives_whole()
+	_lash_on_somebody()
 	_nothing_left()
 	_behind_wall()
 	_behind_guard()
@@ -134,13 +141,12 @@ func _drawn_and_thrown() -> void:
 	for i in 60:
 		s.views.push_state()
 		s.views.render(1.0)
-		_check(_volume(wb) <= 1.5e-3 * KG, "held: %.1f litres drawn for %.0f kg" % [_volume(wb) * 1e3, KG])
+		_check(_volume(wb) <= DRAWN * KG, "held: %.1f litres drawn for %.0f kg" % [_volume(wb) * 1e3, KG])
+	for i in 60:                                    # (until the last of the strand is up)
+		s.views.push_state()
+		s.views.render(1.0)
 	_check(_volume(wb) >= 0.6e-3 * KG, "and not much less than there is (%.1f)" % (_volume(wb) * 1e3))
-	var low := 0
-	for i in wb.count:
-		if wb._p[i].y < wb._p[low].y:
-			low = i
-	_check(low > wb.count / 4 and low < wb.count * 3 / 4, "the fold hangs lowest near its middle (%d of %d)" % [low, wb.count])
+	_arc_of(s, wb)
 	s.throw(b, Vector3(0, 1.5, -16.0))
 	var worst := 0.0
 	var fat := 0.0
@@ -156,8 +162,111 @@ func _drawn_and_thrown() -> void:
 	_check(ticks > 12, "it flies (%d ticks)" % ticks)
 	_check(worst <= 0.05, "in flight the head is where the simulation says (%.3f m off)" % worst)
 	_litres["flying"] = snappedf(fat * 1e3, 0.1)
-	_check(fat <= 1.5e-3 * KG, "flying: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
+	_check(fat <= DRAWN * KG, "flying: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
 	s.end()
+
+
+## Held, it is one arc from hand to hand and past them: seen from behind it stands out on both sides of whoever holds it.
+func _arc_of(s: Stage, wb: WaterBody) -> void:
+	var left := 0.0
+	var right := 0.0
+	var low := INF
+	var long := 0.0
+	var thick := 0.0
+	var whole := true
+	for i in wb.count:
+		var d := wb._p[i] - s.me.pos
+		left = maxf(left, -d.x)
+		right = maxf(right, d.x)
+		if absf(d.x) < 0.30:
+			low = minf(low, d.y)
+			thick = maxf(thick, maxf(wb._c[i].length(), 0.9 * sqrt(wb._node[i].w)))
+		if i + 1 < wb.count:
+			long += wb._p[i].distance_to(wb._p[i + 1])
+			whole = whole and wb._cut[i] == 0
+	_check(minf(left, right) >= 0.22 + 0.60, "it reaches 0.6 m past either shoulder (%.2f, %.2f m from the middle)" % [left, right])
+	_check(low >= WaterBody.COLLAR, "and hangs no lower than the collar bone in front of them (%.2f m)" % low)
+	_check(long >= 2.5 and long <= 3.4, "%.0f kg are %.2f m long" % [KG, long])
+	_check(thick >= 0.20 and thick <= 0.30, "and %.2f m thick in the middle" % thick)
+	_check(whole, "in one piece")
+
+
+## The drawn volume is larger than the true one; that must not make every mass look alike.
+func _more_looks_like_more() -> void:
+	var seen := []
+	for kg: float in [3.0, 10.0]:
+		var s := Stage.new(self)
+		var wb := s.water(s.hold(kg, 120))
+		var face := 0.0                               # m2, as seen from the side
+		var long := 0.0
+		for i in wb.count - 1:
+			var l := wb._p[i].distance_to(wb._p[i + 1])
+			long += l
+			face += l * 0.5 * (wb._c[i].length() + wb._c[i + 1].length())
+		seen.append([face, long, face / long])
+		s.end()
+	_check(seen[1][0] >= 1.4 * seen[0][0], "10 kg show %.2f m2, 3 kg %.2f" % [seen[1][0], seen[0][0]])
+	print("3 and 10 kg, held (m2, m long, m thick): ", seen)
+	_check(seen[1][1] >= 1.05 * seen[0][1], "and are longer (%.2f m, %.2f m)" % [seen[1][1], seen[0][1]])
+	_check(seen[1][2] >= 1.3 * seen[0][2], "and thicker (%.2f m, %.2f m)" % [seen[1][2], seen[0][2]])
+
+
+## What was thrown is one lump when it gets there: most of the mass hangs together about the leading one.
+func _arrives_whole() -> void:
+	for away: float in [4.0, 8.0]:
+		var s := Stage.new(self, away)
+		var b := s.hold(10.0)
+		var wb := s.water(b)
+		s.throw(b, Vector3(0, 1.0 if away < 5.0 else 2.6, -16.0))
+		var linked := 0.0
+		var near := 0.0
+		var met := false
+		for i in 60:
+			s.step()
+			if wb.state == WaterBody.S.FREE:
+				met = true
+				break
+			var all := 0.0
+			linked = 0.0
+			near = 0.0
+			for k in wb.count:
+				all += wb._m[k]
+			for way: int in [-1, 1]:
+				var k := wb._lead
+				while k >= 0 and k < wb.count:
+					if k != wb._lead or way == 1:
+						linked += wb._m[k] / all
+						near += wb._m[k] / all if wb._p[k].distance_to(wb._p[wb._lead]) < 0.9 and wb._tear[k] < 0.3 else 0.0
+					if (way == 1 and wb._cut[k] != 0) or (way == -1 and (k == 0 or wb._cut[k - 1] != 0)):
+						break
+					k += way
+		_check(met, "it gets there (%.0f m)" % away)
+		_check(linked >= 0.60, "the tick before, %.0f %% of it hang together (%.0f m)" % [100.0 * linked, away])
+		_check(near >= 0.60, "and %.0f %% are whole water within 0.9 m of its head" % (100.0 * near))
+		s.end()
+
+
+## When a lash has struck somebody it is seen to: some of it is on them on that tick and for three more, and none of it goes on through them.
+func _lash_on_somebody() -> void:
+	for at: Vector3 in [Vector3(0, 0, -3.0), Vector3(0.9, 0, -3.4), Vector3(-0.8, 0, -2.0)]:
+		var s := Stage.new(self)
+		s.rival.pos = AT + at
+		var hand := AT + Vector3(0.3, 1.3, -0.3)
+		var wb := s.views.water()
+		wb.lash(hand, Vector3(0, 0, -1), 4.6)
+		wb.hand_at = hand
+		s.views.leave(wb)
+		wb.meets(s.rival)
+		var worst := 0.0
+		for i in 4:
+			var near := INF
+			for k in wb.count:
+				var d := wb._p[k] - s.rival.pos
+				near = minf(near, Vector2(d.x, d.z).length()) if d.y > 0.4 and d.y < 1.7 else near
+			worst = maxf(worst, near)
+			wb.run()
+		_check(worst <= 0.45, "a lash that struck somebody lies on them for 4 ticks (%.2f m off at %s)" % [worst, at])
+		s.end()
 
 
 func _nothing_left() -> void:
@@ -245,6 +354,8 @@ func _round_somebody() -> void:
 	var torn := 0.0                             # on the average of what is in the air, in the first 0.15 s after the blow
 	var longest := 0                            # masses in one piece in that time
 	var tear := -1.0                            # as it left the hand
+	var ran := 0.0                              # m past them, on the floor
+	var down := -1.0                            # s after the blow
 	for i in 120:
 		s.step()
 		if tear < 0.0 and wb.state == WaterBody.S.FLY:
@@ -270,17 +381,22 @@ func _round_somebody() -> void:
 			fat = maxf(fat, _volume(wb))
 			for k in wb.count:
 				var d := wb._p[k] - s.rival.pos
-				if wb._wet[k] == 0 and d.y > 0.0 and d.y < 1.7 and after > 1:
+				if wb._low[k] >= 0.0:
+					ran = maxf(ran, -d.z)
+					down = after / 60.0 if down < 0.0 else down
+				if wb._wet[k] == 0 and wb._low[k] < 0.0 and d.y > 0.0 and d.y < 1.7 and after > 1:
 					inside = maxf(inside, 0.35 - Vector2(d.x, d.z).length())
 		elif struck:
 			break
 	_check(struck, "the water met the rival")
 	_check(after >= 18, "and goes on for at least 0.3 s (%d ticks)" % after)
 	_litres["torn"] = snappedf(fat * 1e3, 0.1)
-	_check(fat <= 1.5e-3 * KG, "torn: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
-	_check(tear >= 0.18, "thrown water is torn as it leaves the hand (%.2f)" % tear)
+	_check(fat <= DRAWN * KG, "torn: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
+	_check(tear <= 0.16, "thrown water is whole as it leaves the hand (%.2f)" % tear)
 	_check(torn < 0.30, "for 0.15 s after the blow it is sheets, not strings (torn %.2f)" % torn)
-	_check(longest >= 3 and longest <= 5, "in fingers of several masses each (%d)" % longest)
+	_check(longest >= 5, "and hangs together in large pieces (%d masses)" % longest)
+	_check(ran >= 0.8, "what fell off them runs on along the floor (%.2f m)" % ran)
+	_check(down > 0.0 and down <= 0.45, "the first of it is down in time (%.2f s)" % down)
 	_check(inside <= 0.08, "round them, not through them (%.2f m)" % inside)
 	s.end()
 
@@ -362,7 +478,7 @@ func _ring_and_lance() -> void:
 	wb.pose(pts, 3.0, 0.15, Vector3(0, 0, -1))
 	wb.show_at(1.0)
 	_check(wb.visible and wb.is_playing(), "the ring is water")
-	_check(_volume(wb) <= 1.5e-3 * 3.0, "no more of it than there is (%.1f litres)" % (_volume(wb) * 1e3))
+	_check(_volume(wb) <= 1.5e-3 * 3.0, "what is about a hand is as much as there is (%.1f litres)" % (_volume(wb) * 1e3))
 	wb.pose(pts, 3.0, 0.15, Vector3(0, 0, -1), 0.3, Vector3(0.1, 0, 0))
 	_check(wb._p[3].distance_to(pts[3]) > 0.05 and wb._p[3].distance_to(pts[3]) < 0.08, "it is carried with the hand and comes after")
 	var was := wb._p[10]

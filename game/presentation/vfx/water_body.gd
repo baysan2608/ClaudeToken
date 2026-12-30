@@ -297,8 +297,8 @@ func _curve(s: float) -> Vector3:
 	var hand: Vector3 = _hands[0 if k >= 0.0 else 1]
 	var u := absf(k)
 	# the free end is carried higher than the one towards the source: it is a run of water, not a yoke
-	var far := (1.62 if k >= 0.0 else 1.72) * l
-	var end := Vector3(hand.x + signf(hand.x) * maxf(far - absf(hand.x) - 0.55, 0.40), 1.36 if k >= 0.0 else 1.10, hand.z * 0.4 - 0.10)
+	var far := (0.58 if k >= 0.0 else 0.68) * l
+	var end := Vector3(hand.x + signf(hand.x) * maxf(far, 0.40), 1.36 if k >= 0.0 else 1.10, hand.z * 0.4 - 0.10)
 	var q: Vector3
 	var way := (end - CROWN) * 0.42
 	const AT := 0.40
@@ -462,6 +462,7 @@ func _fly() -> void:
 		_q[i] = p
 		_p[i] = p + v * DT
 		_p[i] += (goal - _p[i]) * (0.34 * take * (1.0 - 0.05 * far))
+		_p[i] -= dir * maxf((_p[i] - _p[_lead]).dot(dir), 0.0)           # nothing gets there before the simulation does
 		# whole at the head; the tail thins and tears, late in a long flight most of all
 		var torn := 0.07 + 0.03 * _rnd[i] + clampf(far / 4.0, 0.0, 1.0) * clampf((age - 0.08) / 0.30, 0.0, 1.0) * 0.45 + 0.10 * clampf(age - 0.6, 0.0, 1.0)
 		_tear[i] = lerpf(_tear[i], torn, 0.15)
@@ -803,6 +804,14 @@ func _free() -> void:
 			_tear[i] = minf(_tear[i] + DT * ((1.5 if _struck else 1.25) + 0.7 * _rnd[i]), 1.0)
 		left += 1
 	_links(clampi(count / 2, 0, count - 1), 0.05)
+	if round_him:                                     # (a link may have drawn one into them)
+		for i in count:
+			var d := Vector3(_p[i].x - _who.pos.x, 0.0, _p[i].z - _who.pos.z)
+			var l := d.length()
+			if l > 0.01 and l < 0.35 and _wet[i] == 0 and _p[i].y < _who.pos.y + 1.75:
+				d *= (0.35 - l) / l
+				_p[i] += d
+				_q[i] += d
 	_scatter()
 	_shed(38.0 if left > 0 else 0.0, 0.9)
 	if left == 0:
@@ -871,6 +880,7 @@ func _round(i: int, v: Vector3, out: Vector3) -> Vector3:
 func _land(i: int, v: Vector3) -> void:
 	if _who != null and _struck and age < LIFE - RUNS and not (arena != null and arena.in_pool(_p[i].x, _p[i].z)):
 		_low[i] = 0.0
+		_m[i] *= 1.35                               # (seen flat, from a low place)
 		var on := _blow * (6.4 + 1.6 * _rnd[i]) + Vector3(v.x, 0.0, v.z) * 0.35
 		_p[i].y = _gy[i] + 0.035
 		_q[i] = _p[i] - on * DT
