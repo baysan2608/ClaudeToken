@@ -1,5 +1,5 @@
 extends "res://actors/showcase_base.gd"
-## Cover that breaks (Cover), driven by --autoplay=show_ruin[:seconds] (18 s): the rival hides behind the cover wall; one heave cracks it, the second
+## Cover that breaks (Cover), driven by --autoplay=show_ruin[:seconds] (18 s): the rival hides behind the cover wall; one shot cracks it, a heave
 ## brings it down on him and the player throws one of its stones after him. Then a wall that is sent, and last the other side of it: the player
 ## hides and has a wall of his own up when it comes down. Only the rule is shown: what the ruin looks like is the business of the pictures.
 
@@ -36,12 +36,12 @@ func frame(g: Game, f: InputFrame, t: float) -> void:
 		f.element_select = Sim.Element.EARTH
 	_camera(g, f)
 	# 1. a crack, and a warning to whoever stays
-	if _cue("heave1", t >= 1.2):
-		_press(f, "attack", t, 0.8)
+	if _cue("tap", t >= 1.2):
+		_press(f, "attack", t, 0.05)
 	if _cue("shot1", t >= 2.9):
 		_shot = "cracked"
 	# 2. down it comes
-	if _cue("heave2", t >= 3.6):
+	if _cue("heave", t >= 3.6):
 		p.focus = Sim.FOCUS_MAX
 		_press(f, "attack", t, 0.8)
 	if _cue("shot2", t >= 5.1):
