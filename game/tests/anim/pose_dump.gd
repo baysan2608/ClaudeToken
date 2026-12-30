@@ -94,10 +94,11 @@ func _take(out: String, take: String, outfit: String) -> void:
 			st.run(30)
 			st.run(6, shot)
 			st.h.press(p, "evade")
+			st.h.it(p).evade_held = true
 			st.run(20, shot)
 			st.h.it(p).move = Vector3(1, 0, -0.2).normalized()
 			st.run(26, shot)
-			st.h.release(p, "evade")
+			st.h.it(p).evade_held = false
 			st.h.press(p, "attack")
 			st.run(2, shot)
 			st.h.release(p, "attack")

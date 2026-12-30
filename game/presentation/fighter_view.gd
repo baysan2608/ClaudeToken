@@ -54,6 +54,10 @@ const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnim
 	"earth_stride": FighterAnimRig.L.HAND_R, "water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
 	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
 	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
+const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air"]
+const RIDE_BANK := deg_to_rad(24.0)   # into the curve, at most ...
+const RIDE_BANK_AT := 20.0            # m/s2 across at which that is reached
+const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
@@ -76,7 +80,7 @@ const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "ha
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
 ## detected by comparing numbers, so nothing is allocated per frame.
-enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT, POSE }
+enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT, POSE, RIDE }
 
 var actor_id := -1
 var ap: AnimationPlayer
@@ -1078,6 +1082,10 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 	elif CHAINS.has(inst.id):
 		tap = _tap(a, inst)
 	match inst.id:
+		"evade", "air_dash" when inst.data.has("ride"):
+			# Off the ride he runs on, or whatever comes next takes over from the pose of the ride: never by way of the stance.
+			if ph == P.CHANNEL and has_clip(RIDES[inst.element]):
+				_play(RIDES[inst.element], _key(K.RIDE, id), 1.0, 0.09)
 		"evade":
 			_play(_evade_clip(a, inst), _key(K.EVADE, id), _clip_len("evade_l") / 0.42, 0.04)
 			if rig != null:
@@ -1188,6 +1196,8 @@ func _is_settling(a: ActorState) -> bool:
 	var inst := a.action
 	if inst == null or inst.phase != ActionInst.P.RECOVERY or not a.grounded or a.stun > 0.0 or _one_shot_t > 0.0 or ap == null:
 		return false
+	if inst.data.has("rode"):
+		return true
 	var kind := _cur_key & 31
 	if kind != K.STRIKE and kind != K.PHASE and kind != K.EVADE and kind != K.DASH:
 		return false
@@ -1372,6 +1382,8 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		var ph := inst.phase
 		if inst.id == "guard":
 			legs = smoothstep(0.2, 0.55, spd) if (a.wall_body < 0 or inst.total > 0.35) else 0.0
+		elif inst.data.has("ride") and ph == ActionInst.P.CHANNEL:
+			legs = 0.0                             # he stands on what carries him
 		elif ph == ActionInst.P.CHARGE or ph == ActionInst.P.CHANNEL:
 			legs = smoothstep(0.25, 0.7, spd)
 		elif in_stride(a):
@@ -1381,6 +1393,10 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var kicking := inst != null and not _settling and KICKS.has(_cur)
 	rig.legs_target = 0.0 if kicking else legs
 	rig.pivoting = kicking
+	# ---- a ride: the feet stand on what carries them, the whole body leans into the curve over them
+	var riding := inst != null and inst.phase == ActionInst.P.CHANNEL and inst.data.has("ride") and a.grounded and a.stun <= 0.0
+	rig.carried = riding
+	rig.bank_target = Vector2(RIDE_TIP[inst.element], clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0) * RIDE_BANK) if riding else Vector2.ZERO
 	# ---- a straight punch is thrown by the whole body: hips drive, chest turns in, the arm straightens
 	if PUNCH_SIDE.has(_cur):
 		rig.punch_side = PUNCH_SIDE[_cur]
@@ -1388,16 +1404,16 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		or (inst.phase == ActionInst.P.STARTUP and inst.data.get("released", false) and _contact(_cur) - ap.current_animation_position < 0.055)) else 0.0
 	# ---- lean into acceleration and into turns (centripetal: speed x yaw rate), on the ground
 	var lean := Vector2.ZERO
-	if a.grounded and a.stun <= 0.0:
+	if a.grounded and a.stun <= 0.0 and not riding:
 		var k := 1.0 if inst == null else 0.55
 		lean.x = clampf(_acc_s.dot(f) * 0.0125, -0.24, 0.20) * k      # into the start, back against the stop
 		lean.y = clampf(-rig.local_vel.y * _yaw_rate_s * 0.0105 + _acc_s.dot(r) * 0.0065, -0.20, 0.20) * k
 	rig.lean_target = lean
 	# ---- feet: on the ground in every pose that keeps them down
-	var lifts := inst != null and not _settling and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
+	var lifts := inst != null and not _settling and not riding and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	# Getting up, the feet take over once they carry the body: turning back into the fight is stepped.
 	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
-	rig.leap = inst != null and not _settling and inst.id == "evade"
+	rig.leap = inst != null and not _settling and not riding and inst.id == "evade"
 	rig.ik_target_w = 1.0 if (a.grounded and (not lifts or rig.leap) and not down) else 0.0
 	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0
 	rig.braking = _brake_t > 0.0 or _vel_meas.length() < 0.5 and _have_meas

@@ -42,6 +42,8 @@ const LEAN_Z := 0.58
 const RUN_RISE := 0.035              # m
 const RUN_LEAN := 0.05               # rad
 const COUNTER := 0.5                 # share of the hips' turn the shoulders make the other way, in a blow over running legs
+const BANK_RATE := 16.0               # 1/s: four fifths of a bank within 0.1 s
+const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in every ride, is about to come down
 const LAND_W := TAU * 2.3            # landing compression spring
 const LAND_Z := 0.60
 const PUNCH_IN := 0.050              # s, a jab's body drive reaches full by contact ...
@@ -67,6 +69,9 @@ var ik_target_w := 0.0
 var run_out := Vector3.ZERO          # m the body still slides before it stands, world (FootPlanter)
 var braking := false                 # a run that is being stopped: the gait no longer carries the feet
 var leap := false                    # an evade: the clip throws the feet, they lock where they land
+var carried := false                 # a ride: the feet stand still under him while the floor goes by
+var bank_target := Vector2.ZERO      # rad, the whole body over its feet: x + forward, y + toward the character's right
+var bank_air := false                # ... in the air: about the hips, legs and all
 var braced := false                  # guarding: feet drag instead of stepping when shoved
 var urgency := 0.0                   # 0 calm .. 1: how quickly standing feet re-step
 var ready_target := 0.0              # guard readiness (a threat is about to arrive)
@@ -103,6 +108,7 @@ var fatigue := 0.0
 var idle_w := 0.0
 var lean := Vector2.ZERO
 var lean_v := Vector2.ZERO
+var bank := Vector2.ZERO
 var land_y := 0.0
 var land_v := 0.0
 var pelvis_shift := 0.0
@@ -242,6 +248,7 @@ func reset() -> void:
 	land_v = 0.0
 	lean = Vector2.ZERO
 	lean_v = Vector2.ZERO
+	bank = Vector2.ZERO
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -269,6 +276,8 @@ func tick(dt_in: float) -> void:
 	loco.stride_k = leg_k * lerpf(1.0, style.step, style.w)
 	loco.tempo = style.tempo
 	loco.update(dt, local_vel, stance)
+	if carried:
+		loco.phase = RIDE_PHASE                    # off the ride he runs on with the step he stands in
 	legs_w = move_toward(legs_w, legs_target if set_.loco_blend else 0.0, dt / 0.12)
 	ik_w = move_toward(ik_w, ik_target_w if (set_.foot_ik and lod == 0) else 0.0, dt / (0.09 if ik_target_w > ik_w else 0.07))
 	punch = move_toward(punch, punch_target, dt / (PUNCH_IN if punch_target > punch else PUNCH_OUT))
@@ -280,6 +289,7 @@ func tick(dt_in: float) -> void:
 	style.tick(dt, style_target if (set_.presence and lod == 0) else 0.0, loco.gait_w, loco.w[LocomotionBlender.C.WALK] + loco.w[LocomotionBlender.C.RUN])
 	idle_w = lerpf(idle_w, idle_target if set_.presence else 0.0, 1.0 - exp(-4.0 * dt))
 	_breath = fposmod(_breath + dt * lerpf(1.7, 4.6, fatigue), TAU)
+	bank = bank.lerp(bank_target if set_.lean else Vector2.ZERO, 1.0 - exp(-BANK_RATE * dt))
 	if set_.lean:
 		var left := dt
 		while left > 1e-6:
@@ -414,7 +424,7 @@ func _modify(sk: Skeleton3D) -> void:
 			var back := Vector3(-tw.x, 0.0, -tw.z)
 			fp.pivot = pivoting
 			if dt > 0.0:
-				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h)
+				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h) if not carried else 1.0     # carried along, no foot takes hold of the floor
 				fp.update(dt, bw, head, hgt, back, floor_y, world_vel, hips_w, gait, braced, urgency, feet[1 - i], arena, run_out, leap)
 			var turn := Quaternion(Vector3.UP, fp.yaw)
 			var fw := xq * gf
@@ -472,11 +482,16 @@ func _modify(sk: Skeleton3D) -> void:
 	hp += body * ik_w
 	if not use_ik and hits.awake and hits.pelvis.y > 0.0:
 		hp.y += hits.pelvis.y                        # the bounce of a body hitting the floor
+	if absf(bank.x) + absf(bank.y) > 0.002:
+		var bq := Quaternion(Vector3(0, 0, 1), bank.y) * Quaternion(Vector3(1, 0, 0), bank.x)
+		if not bank_air:
+			hp = bq * hp
+		gh = bq * gh
 	if use_ik:
 		var need := 0.0
 		var lm := _leg_len * REACH
 		for i in 2:
-			if feet[i].mode == FootPlanter.M.FREE:
+			if feet[i].mode == FootPlanter.M.FREE and not carried:
 				continue
 			var j := hp + gh * _off[LEGS_FROM + i * 4]
 			var g2 := goal_l if i == 0 else goal_r
@@ -490,6 +505,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var pitch := lean.x + RUN_LEAN * run_w - land_y * 1.0 + ready_w * 0.05 + tired * 0.25 + reach_drop * 0.3 + PUNCH_LEAN * jab
 	pitch += style.lean * style.w
 	var roll := lean.y - sway * 0.018
+	var level := Vector2(pitch + bank.x, roll + bank.y * 1.6)       # what neck and head make good again, a third each
 	var torso := hits.torso
 	var hip_share := 0.30 * ik_w                    # hips lean only when the feet are pinned by IK
 	gh = Quaternion(Vector3(1, 0, 0), pitch * hip_share) * Quaternion(Vector3(0, 0, 1), roll * hip_share) \
@@ -533,13 +549,13 @@ func _modify(sk: Skeleton3D) -> void:
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
 	gn = Quaternion(ax_n, look_pitch * 0.4 - style.chin * style.w) * Quaternion(Vector3.UP, look_yaw * 0.35 + PUNCH_YAW * punch_side * jab) \
-		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.3 - breathe * 0.4) \
+		* Quaternion(Vector3(0, 0, 1), -level.y * 0.3) * Quaternion(Vector3(1, 0, 0), -level.x * 0.3 - breathe * 0.4) \
 		* HitReactor.quat(hits.head, 0.4) * gn
 	l[S.NECK] = gc.inverse() * gn
 	var gx := gn * l[S.HEAD]
 	var ax_h := Vector3(-cos(look_yaw), 0.0, sin(look_yaw))
 	gx = Quaternion(ax_h, look_pitch * 0.6) * Quaternion(Vector3.UP, look_yaw * 0.47) \
-		* Quaternion(Vector3(0, 0, 1), -roll * 0.3) * Quaternion(Vector3(1, 0, 0), -pitch * 0.35 + tired * 0.14) \
+		* Quaternion(Vector3(0, 0, 1), -level.y * 0.3) * Quaternion(Vector3(1, 0, 0), -level.x * 0.35 + tired * 0.14) \
 		* HitReactor.quat(hits.head, 0.6) * gx
 	l[S.HEAD] = gn.inverse() * gx
 	var chest_p := hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST]
