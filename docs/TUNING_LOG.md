@@ -344,6 +344,9 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EK3 | At a wall the feet were cut off by the shorter boom | lens up to 5 degrees wider, tilts for the feet while a wall shortens the boom | 0 of 320 cut off. The rival is up to 0.5 % of the picture smaller against Vane and an idle player |
 | EK4 | The cistern's wall pillars and the high ledges held the lens at 0.85 m | pillars that lean on a side sink with it; over a ledge the lens rises, wedged beside one it looks away from it | nearest 3.55 m |
 | EK5 | A wall or a stone in the shade was a flat dark blue board: L* 12.6 in the shade and against the light at dusk | sky from above, and what the sunlit floor and the walls that face the sun throw back; none of it in cracks, more on worn edges | front of a wall, mean L* 21 and 23 at dusk, 23 and 24 in the storm, 22 at night; in the sun 50 to 52. A stone in flight: every value of `duel_stills.gd --read --stone=0.36` within 1 of before |
+| EK6 | Dust in the shade shone as in the sun | one ray to the sun per burst (four up a whirl): without the sun it is lit by the sky and warmed by the floor near by | updraft, cyclone and burst beside the west wall and in the open |
+| EK7 | The updraft was a string of round lumps | every puff of dust looks a second time at its own sprite, turned: ragged edges and holes | the same pictures |
+| EK8 | Beyond the sunk wall the forge stood open at the back | what is built against a wall gets a back while that side is down | the kiln yard from the east |
 
 ## Sound of the elements
 

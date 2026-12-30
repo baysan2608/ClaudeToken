@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_staged()
 	_other_lens()
 	_new_court()
+	_shade()
 	_view.free()
 	_rig.free()
 	print("%s: %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
@@ -252,3 +253,24 @@ func _new_court() -> void:
 	_check(n == 4, "four parapets, not eight (%d)" % n)
 	_view.build(next, 1)
 	_check(_view._sides.size() == 4, "the same court again keeps what it has")
+
+
+## Stone and dust know the light of the place they are in.
+func _shade() -> void:
+	var f := VfxFields.new()
+	root.add_child(f)
+	f.map = ArenaMap.make("lab")
+	f._sun_dir = Vector3(-0.8, 0.52, 0.32).normalized()
+	_check(f.shade_at(Vector3(-14.5, 0.3, 5.0)) == 1.0 and f.shade_at(Vector3(2.0, 0.3, 8.5)) == 0.0, "the west wall takes the evening sun from what lies before it")
+	var c := f._puff_color(Color(0.4, 0.3, 0.2), 0.5, 0.4, 1.0)
+	_check(is_equal_approx(fposmod(c.a, 1.0), 0.5) and is_equal_approx(fposmod(floorf(c.a), 64.0), 20.0) and is_equal_approx(floorf(c.a / 64.0), 7.0), "opacity, stretch and shade share one number (%s)" % c.a)
+	f.dust_burst(Vector3(-14.5, 0.0, 5.0), Vector3.UP, 0.5)
+	_check(f._burst_shade == -1.0, "a burst leaves its answer to nobody else")
+	var m := VfxMaterials.make_stone()
+	var there := VfxFields.Shade.new()
+	f.place_light(m, Vector3(-14.5, 0.0, 5.0), there)
+	var open := VfxFields.Shade.new()
+	f.place_light(m, Vector3(2.0, 0.0, 8.5), open)
+	_check(there.asked == VfxFields.SHADE_PLACES and there.share < 0.3 and open.share > 0.7, "floor in the sun round a stone: %.2f in the shade, %.2f in the open" % [there.share, open.share])
+	_check((m.get_shader_parameter("shade_from") as Vector4).x > 0.0, "the walls that face the sun throw it back from the other side")
+	f.free()

@@ -15,6 +15,7 @@ uniform vec4 focus = vec4(0.0);                      // chest of the watched fig
 varying vec2 v_uv;
 varying vec4 v_col;
 varying vec3 v_light;      // x right, y up, z toward the camera, in sprite space
+varying float v_shade;     // 1: born in the shade of the court
 varying vec4 v_fade;       // x erosion, y near fade, z kind, w height over the floor / depth of the fade
 
 void vertex() {
@@ -48,7 +49,8 @@ void vertex() {
 		// the rim of the sprite is empty, and wider the more of it has dissolved: it is cut off, not drawn (a quarter less overdraw)
 		float cut = mix(0.88, 0.80, k * k);
 		vec2 c = VERTEX.xy * cut;
-		float stretch = floor(COLOR.a) * 0.02;                     // packed by VfxFields.puff()
+		float stretch = mod(floor(COLOR.a), 64.0) * 0.02;          // packed by VfxFields._puff_color(): stretch, and how much of the sun is missing
+		v_shade = floor(COLOR.a / 64.0) / 7.0;
 		if (stretch > 0.0) {
 			// torn along its flight: the sprite's x axis follows the velocity
 			vec2 vv = (mat3(VIEW_MATRIX) * f.vel).xy;
@@ -96,6 +98,13 @@ void fragment() {
 	vec4 t = texture(puff_tex, v_uv);
 	// dissolve from the thin parts inward as the puff ages
 	float e = v_fade.x * v_fade.x * 0.62;
+	if (v_fade.z < 0.5) {
+		// Dust is torn, no ball of wool: a second look at the same puff, turned and larger, eats holes and ragged edges into it.
+		vec2 tile = floor(v_uv * 2.0) * 0.5 + 0.25;
+		vec2 q = v_uv - tile;
+		vec4 t2 = texture(puff_tex, tile + vec2(-q.y, q.x) * 0.62 + vec2(0.035, -0.025));
+		e += 0.42 * (1.0 - smoothstep(0.25, 0.75, 0.5 * (t2.r + t2.b)));
+	}
 	float soft = v_fade.z < 0.5 ? 1.05 : 0.95;           // dust is a haze with a denser heart, not a cauliflower
 	float a = smoothstep(e, e + soft, t.a) * (0.45 + 0.55 * t.a);
 	vec3 w = v_light;
@@ -106,7 +115,7 @@ void fragment() {
 	lit = mix(lit, 0.55 + 0.45 * lit, max(w.z, 0.0) * 0.7) + back * (1.0 - t.a) * 0.55;
 	float steam = step(0.5, v_fade.z) * step(v_fade.z, 1.5);
 	lit = mix(lit, 0.35 + 0.65 * lit, steam * 0.6);       // steam scatters light deep into its volume
-	vec3 c = v_col.rgb * (sun_color * lit * 0.62 + sky_color * (0.65 + 0.55 * t.b));
+	vec3 c = v_col.rgb * (sun_color * lit * 0.62 * (1.0 - v_shade) + sky_color * (0.65 + 0.55 * t.b) * mix(vec3(1.0), vec3(1.65, 1.42, 1.18), v_shade));      // in the shade sunlit floor near by adds its warmth
 	ALBEDO = c;
 	ALPHA = clamp(a * v_col.a * v_fade.y * smoothstep(0.0, 1.0, v_fade.w), 0.0, 1.0);
 }

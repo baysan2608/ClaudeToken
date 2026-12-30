@@ -90,6 +90,8 @@ var _crack_now := -1.0
 var _sun: DirectionalLight3D = null
 var _sun_dir := Vector3(0.62, 0.62, 0.48)
 var _sun_checked: float = -1.0
+var _sun_depth: float = 1.0             # how much of the sun a shadow of the court takes away
+var _burst_shade: float = -1.0           # shade_at() of the burst whose puffs are being made, < 0: none
 var _sky_fill := Vector3(0.10, 0.12, 0.16)      # what the sky and what the sunlit floor throw into a shadow, before the stone's own colour (see place_light)
 var _floor_fill := Vector3(0.40, 0.27, 0.15)
 
@@ -220,6 +222,7 @@ func _push_light() -> void:
 		_sun_dir = _sun.global_transform.basis.z.normalized()
 		var c: Color = _sun.light_color.srgb_to_linear()
 		col = Vector3(c.r, c.g, c.b) * _sun.light_energy
+		_sun_depth = _sun.shadow_opacity
 	_floor_fill = col * maxf(_sun_dir.y, 0.0) * NearLight.FLOOR_TONE
 	for i in [PUFF, DROP]:
 		_mat[i].set_shader_parameter("sun_dir", _sun_dir)
@@ -287,13 +290,27 @@ func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: 
 	_dead_at[f] = maxf(_dead_at[f], birth + life + 0.02)
 
 
+## Tint and opacity of a puff with two more numbers packed into the alpha: its stretch and how much of the sun is missing where it is born (0..1).
+func _puff_color(tint: Color, alpha: float, stretch: float, shade: float) -> Color:
+	return Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0) + 64.0 * roundf(clampf(shade, 0.0, 1.0) * 7.0))
+
+
+## How much of the sun is missing at `p`: one ray. Bursts ask once for all their puffs.
+func shade_at(p: Vector3) -> float:
+	return (1.0 - in_sun(p)) * _sun_depth
+
+
 ## Soft puff. lift > 0 rises. `delay` staggers births inside a burst. `stretch` smears it along its flight (per m/s).
+## Dust asks for the light of its place (a burst once for all of it: _burst_shade), steam and smoke are lit as in the sun.
 func puff(kind: float, pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, tint: Color, alpha: float,
 		drag: float = 2.0, lift: float = 0.25, floor_y: float = -1000.0, spin: float = 0.0, delay: float = 0.0, stretch: float = 0.0) -> void:
+	var shade: float = 0.0
+	if kind == DUST:
+		shade = _burst_shade if _burst_shade >= 0.0 else shade_at(pos + Vector3.UP * 0.3)
 	if kind == DUST and absf(floor_y) < 0.03 and breaks.loose_at(pos):
 		kind = DUST_OVER                 # slabs stand up there, they would cut it in straight lines
 	_put(PUFF, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos),
-		Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0)), now + delay, life, kind)
+		_puff_color(tint, alpha, stretch, shade), now + delay, life, kind)
 
 
 func spark(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, bright: float,
@@ -437,6 +454,9 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 	dense *= 0.72 if few else 1.0
 	var n: int = amount(LIFT_PUFFS if lifts else WHIRL_PUFFS * strength)
 	var core: int = 0 if lifts else roundi(n * CORE_SHARE)
+	var shade := PackedFloat32Array()      # at four heights: the head of a column may reach into the sun
+	for i in 4:
+		shade.append(shade_at(at + to * 0.6 + Vector3.UP * height * (0.12 + 0.25 * i)))
 	for i in n:
 		var in_core: bool = i < core
 		var arm: int = i % 3
@@ -470,7 +490,7 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 		var tone: float = (0.30 if arm == 0 and not in_core else 1.0) * rng.randf_range(0.88, 1.12)
 		s1 *= wide
 		_put(PUFF, Transform3D(Vector3(to.x, hgt, to.z), Vector3(s1 * 0.45, s1, SENSE * rng.randf_range(10.5, 13.0)), Vector3(away, at.y, th), at),
-			Color(dust.r * tone, dust.g * tone, dust.b * tone, clampf(alpha * dense, 0.0, 0.99) + floorf((0.06 if lifts else 0.40) * 50.0)),
+			_puff_color(Color(dust.r * tone, dust.g * tone, dust.b * tone), alpha * dense, 0.06 if lifts else 0.40, _between(shade, u + 0.16 * rng.randfn())),
 			now + born, life, CORE if in_core else WHIRL)
 	for i in amount(WHIRL_CHIPS * strength):
 		var leaf: bool = i % 3 != 2 if g == Ground.DUST else (i % 3 == 0 and g != Ground.WATER)
@@ -496,6 +516,13 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 			drop(WATER, p + Vector3.UP * 0.06, way + Vector3.UP * rng.randf_range(1.2, 3.4 if g == Ground.WATER else 2.2), rng.randf_range(0.02, 0.05), 0.9, SPRAY_TINT, 0.75, at.y, t)
 
 
+## The value of `v` at 0..1 along it.
+static func _between(v: PackedFloat32Array, u: float) -> float:
+	var x: float = clampf(u, 0.0, 1.0) * (v.size() - 1)
+	var i: int = mini(int(x), v.size() - 2)
+	return lerpf(v[i], v[i + 1], x - i)
+
+
 func amount(n: float) -> int:
 	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
 
@@ -514,6 +541,7 @@ func in_disc(n: Vector3) -> Vector3:
 ## Low ring of dust pushed out along the surface plus a few lofted puffs.
 func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TINT) -> void:
 	var fy: float = pos.y
+	_burst_shade = shade_at(pos + n * 0.35)
 	for i in amount(5.5 + 5.0 * strength):
 		var out: Vector3 = in_disc(n)
 		var sp: float = (0.9 + 1.7 * rng.randf()) * (0.6 + 0.8 * strength)
@@ -522,6 +550,7 @@ func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TI
 		var s1: float = (0.30 + 0.28 * rng.randf()) * (0.70 + 0.40 * strength)
 		puff(DUST, pos + out * 0.10 * strength + n * 0.05, v, s1 * 0.35, s1, 0.7 + 0.7 * rng.randf() * (0.7 + 0.5 * strength),
 			tint, (0.50 if low else 0.36) * minf(0.7 + 0.4 * strength, 1.1), 3.4, 0.10, fy, rng.randf_range(-0.8, 0.8), rng.randf() * 0.04)
+	_burst_shade = -1.0
 
 
 ## Bouncing fragments thrown off a surface. stay: s they lie (< 0: some for long, most for a moment); own_tint: the tint is a colour after all.

@@ -401,6 +401,12 @@ func _find_sides(nm: String, court: Node3D) -> void:
 		var below := {}
 		var back := _beyond(i, h, h + WALL_THICK - 0.06, -PARAPET_DEEP, 0.1, WALL_THICK - 0.06)
 		_add_box(below, made[0], back.position, back.end)
+		for s: Dictionary in arena.solids:      # what is built against the wall has no back of its own
+			var reach := CameraRig.OUTWARD[i] * h
+			if s.kind == "ledge" and s.max.y > PARAPET and maxf(reach.dot(s.min), reach.dot(s.max)) > h * (h - 0.05):
+				var closed := AABB(s.min, s.max - s.min).intersection(_beyond(i, h - 0.14, h - 0.01, 0.0, 8.0, 0.0))
+				if closed.has_volume():
+					_add_box(below, made[0], closed.position, closed.end - Vector3(0.0, 0.05, 0.0))
 		var foot := _box_mesh(below, made[0], "Foot")
 		if not _mats.has("parapet"):      # no old water line and no growth on it: that would be measured from the floor of the court
 			_mats["parapet"] = foot.material_override.duplicate()
