@@ -7,6 +7,11 @@
     bowl()         struck metal or glass bowl: split mode pairs that beat, optional water bend
     gong()         bronze plate whose upper modes bloom after the strike
     clapper(), stones(), shaker()   dry percussion
+    reed_line()    reed pipe of cylindrical bore: a phrase whose partials open with the breath, bent and trilled by the lip
+    anvil()        a smith's anvil: modes of a solid of steel computed by finite elements (anvil_modes()), bare or under hot iron
+    jar()          a clay jar: two coupled air modes and the wall modes as measured on a real pot drum
+    tongue()       struck metal tongue with the overtones measured on thumb pianos
+    bellows(), furnace()   breath and drone of the kiln
     room_ir()      shoebox room: image-source early reflections, then a diffuse tail that decays band by band
 
 All functions return mono float arrays (rooms: stereo pairs) and take the numpy Generator they draw from.
@@ -81,6 +86,7 @@ BODIES = {
     "dulcimer": (23, 18, 150, 4200, (8, 22), 0.60),
     "viol": (37, 20, 190, 3600, (6, 16), 0.45),
     "bass": (41, 12, 110, 1500, (7, 16), 0.50),
+    "skin": (53, 15, 165, 2600, (3.5, 8), 0.30),          # a hide stretched over a bowl: many short, broad resonances
 }
 
 
@@ -483,6 +489,279 @@ def shaker(r, vel=1.0, dur=0.07, lo=3200, hi=8500):
 
 
 # ---------------------------------------------------------------------------
+# the kiln yard: reed, steel, clay, bellows
+# ---------------------------------------------------------------------------
+
+
+def reed_line(r, notes, bright=1.0, growl=0.25, vib=24.0, trills=0.5):
+    """A phrase on a reed pipe. The bore is a cylinder closed by the reed, so the even partials are weak at the bottom of the
+    spectrum and catch up above the pitch where the finger holes stop reflecting (about 1.4 kHz); blown harder, the reed
+    beats against its lay and every partial rises faster than the one under it. Repeated notes are separated by a flick of the
+    finger above, long ones begin a little flat and settle, and shake late and slowly."""
+    n, t, lf, amp, onset = _line_contours(r, notes, 0.045, -65)
+    # flicks: a repeated note is cut by the finger above, some long notes start with a mordent
+    for i, (a, d, f, v, slur) in enumerate(notes):
+        again = i > 0 and abs(notes[i - 1][2] - f) < 0.5
+        if again or (d > 0.5 and not slur and r.random() < trills):
+            for k in range(1 if again or d < 0.7 else 2):
+                i0 = ns(a + 0.012 + 0.105 * k)
+                m = ns(0.042)
+                if i0 + m < n:
+                    u = np.arange(m) / m
+                    lf[i0:i0 + m] += (2.0 if again else 1.6) / 12 * np.sin(np.pi * np.clip(u * 1.15, 0, 1)) ** 0.7
+    vibc, vam = _late_vibrato(r, notes, n, vib, 4.7, 0.34)
+    lf = signal.fftconvolve(np.pad(lf, 200, "edge"), np.hanning(401) / np.sum(np.hanning(401)), "valid")[:n]
+    f = 2 ** (lf + (vibc + 4.5 * smooth_noise(r, n, 2.2) - 16 * np.clip(0.8 - amp, 0, 0.5)) / 1200)
+    ph = TWO_PI * np.cumsum(f) / SR
+    press = np.clip(amp * (1 + 0.13 * vam + 0.05 * smooth_noise(r, n, 6)), 0, 1.3)
+    y = np.zeros(n)
+    # every tongued note bites and then relaxes: most of an accent is colour, a little of it is force
+    bite = np.zeros(n)
+    for i, (a, d, _f, v, slur) in enumerate(notes):
+        if not slur or i == 0:
+            i0 = ns(a)
+            k = min(ns(d), n - i0)
+            bite[i0:i0 + k] = v * np.exp(-np.arange(k) / SR / 0.14) * np.clip(np.arange(k) / SR / 0.02, 0, 1)
+    open_ = (0.60 + 0.58 * bright * press) * (1 + 0.42 * bite)             # how far the reed opens the spectrum
+    for k in range(1, 26):
+        fk = k * f
+        if fk.min() > 9000:
+            break
+        even = 1.0 if k % 2 else 0.16 + 0.62 / (1 + (1400.0 / fk) ** 4)
+        a = even * np.exp(-0.46 * (k - 1) ** 0.86 / open_) / (1 + (fk / 3600.0) ** 4)
+        y += a * np.sin(k * ph + 0.5 * k * k % 6.28 + 0.10 * vam * k ** 0.5)
+    y *= press ** 1.15 * (1 + 0.45 * bite)
+    # the throat: a slow roughness that comes with force
+    rough = np.sin(TWO_PI * np.cumsum(33 * (1 + 0.06 * smooth_noise(r, n, 3))) / SR)
+    y *= 1 + growl * np.clip(press - 0.72, 0, 1) * 1.6 * rough
+    w = r.standard_normal(n)
+    slit = 0.3 + 0.7 * (0.5 + 0.5 * np.sin(ph)) ** 2                       # air passes while the reed is open
+    y += (bp(w, 900, 4200, 1) * 0.055 + bp(w, 300, 900, 1) * 0.03) * slit * press ** 0.8 * (1 + 0.3 * smooth_noise(r, n, 14))
+    y += onset * (0.30 * bp(r.standard_normal(n), 700, 2600) + 0.10 * np.sin(3.02 * ph))     # the reed catches
+    y = y + 0.9 * bp(y, 480, 820, 1) + 0.55 * bp(y, 1150, 1700, 1) - 0.25 * bp(y, 2500, 4500, 1)
+    return fade_tail(hp(y, 160, 1), 0.1)
+
+
+# modes of an anvil: frequency over the first, and how far the edge of the face, its middle and the horn move in each (signed,
+# over the rms of the mode). Written by anvil_modes(); a solid keeps these ratios at any size.
+ANVIL = (
+    (1.0, 0.58, 0.47, -4.21),
+    (1.2, 0.71, 0.0, 0.0),
+    (1.292, 0.59, 0.5, -0.78),
+    (1.831, 1.24, 0.0, 0.0),
+    (1.896, 0.68, 0.24, -0.5),
+    (2.028, 0.62, 0.94, 0.18),
+    (2.419, 1.01, 0.0, 0.0),
+    (2.502, 0.27, 0.0, 0.0),
+    (2.668, 0.08, -0.61, 0.94),
+    (3.034, 0.29, 0.0, 0.0),
+    (3.083, 0.6, 0.7, 0.01),
+    (3.52, 0.89, 0.0, 0.0),
+    (3.581, 1.15, -0.16, -1.76),
+    (3.86, 1.47, 0.0, 0.0),
+    (4.185, 2.04, 1.38, -1.96),
+)
+
+
+def _hex8(h, young=205e9, nu=0.29, rho=7850.0):
+    """Stiffness and mass of a steel cube of edge h with eight nodes and incompatible modes, so that it bends freely."""
+    lam, mu = young * nu / ((1 + nu) * (1 - 2 * nu)), young / (2 * (1 + nu))
+    d = np.zeros((6, 6))
+    d[:3, :3] = lam
+    d[range(3), range(3)] += 2 * mu
+    d[range(3, 6), range(3, 6)] = mu
+    c = np.array([[i, j, k] for k in (-1, 1) for j in (-1, 1) for i in (-1, 1)], float)
+
+    def strain(g):
+        b = np.zeros((6, 3 * len(g)))
+        for i, (x, y, z) in enumerate(g):
+            b[(0, 3, 5), 3 * i] = x, y, z
+            b[(1, 3, 4), 3 * i + 1] = y, x, z
+            b[(2, 4, 5), 3 * i + 2] = z, y, x
+        return b
+
+    kuu, kua, kaa, mass = np.zeros((24, 24)), np.zeros((24, 9)), np.zeros((9, 9)), np.zeros((24, 24))
+    vol = (h / 2) ** 3
+    for q in c / np.sqrt(3):
+        t = 1 + c * q
+        grad = np.stack([c[:, 0] * t[:, 1] * t[:, 2], c[:, 1] * t[:, 0] * t[:, 2], c[:, 2] * t[:, 0] * t[:, 1]], 1) / 8 / (h / 2)
+        bu, ba = strain(grad), strain(np.diag(-2 * q) / (h / 2))
+        kuu += bu.T @ d @ bu * vol
+        kua += bu.T @ d @ ba * vol
+        kaa += ba.T @ d @ ba * vol
+        shape = np.kron(np.prod(t, axis=1) / 8, np.eye(3))
+        mass += rho * shape.T @ shape * vol
+    return kuu - kua @ np.linalg.solve(kaa, kua.T), mass
+
+
+def anvil_modes(h=0.01, count=15):
+    """Free vibration of an anvil 44 cm long and 21 cm high, of cubes of edge h: rows for ANVIL and the first mode in Hz.
+    Only modes that the hammer can reach (they move the face up and down). python3 tools/audio/instruments.py prints them."""
+    from scipy import sparse
+    from scipy.sparse.linalg import eigsh
+    size, top = (0.44, 0.10, 0.21), 0.21
+    nx, ny, nz = (int(round(b / h)) for b in size)
+    x, y, z = np.meshgrid(*[(np.arange(k) + 0.5) * h for k in (nx, ny, nz)], indexing="ij")
+    u, y = x / size[0], np.abs(y - 0.05)                                   # 0 the heel .. 1 the tip of the horn
+    block = (u < 0.62) & (z > top - 0.075) & ~((u < 0.2) & (z < top - 0.045 - 0.03 * u / 0.2))
+    horn = (u >= 0.62) & (np.hypot(y, z - (top - 0.05)) < 0.045 * np.sqrt(np.clip((1 - u) / 0.38, 0, 1)))
+    waist = (z <= top - 0.075) & (z > 0.05) & (y < 0.036) & (np.abs(u - 0.41) < 0.13 + 0.08 * np.clip((z - 0.08) / 0.06, 0, 1))
+    foot = (z <= 0.05) & (u > 0.14) & (u < 0.68)
+    el = np.argwhere(block | horn | waist | foot)
+    corner = np.stack([((el[:, 0] + i) * (ny + 1) + el[:, 1] + j) * (nz + 1) + el[:, 2] + k for k in (0, 1) for j in (0, 1) for i in (0, 1)], 1)
+    used, conn = np.unique(corner, return_inverse=True)
+    pos = np.stack([used // ((ny + 1) * (nz + 1)), used // (nz + 1) % (ny + 1), used % (nz + 1)], 1) * h
+    dof = (conn.reshape(len(el), 8)[:, :, None] * 3 + np.arange(3)).reshape(len(el), 24)
+    ke, me = _hex8(h)
+    at = np.repeat(dof, 24, 1).ravel(), np.tile(dof, (1, 24)).ravel()
+    k, m = (sparse.csc_matrix((np.tile(e.ravel(), len(el)), at)) for e in (ke, me))
+    lam, v = eigsh(k, 46, m, sigma=-(TWO_PI * 300) ** 2, v0=np.ones(k.shape[0]))
+    f = np.sqrt(np.maximum(lam, 0)) / TWO_PI
+    spots = [int(np.argmin(np.sum((pos - np.array(p)) ** 2, 1))) for p in ((0.21, 0.09, top), (0.17, 0.05, top), (0.36, 0.05, 0.19))]
+    rows = []
+    for i in range(6, len(f)):
+        g = v[:, i] / np.sqrt(np.mean(v[:, i] ** 2))
+        w = [g[3 * j + 2] for j in spots]
+        if max(abs(w[0]), abs(w[1])) > 0.25:
+            rows.append((f[i], *(q * np.sign(w[0]) for q in w)))
+    return [(round(q[0] / rows[0][0], 3), *(round(float(c), 2) for c in q[1:])) for q in rows[:count]], rows[0][0]
+
+
+_steel = {}
+
+
+def anvil(r, f, vel=1.0, hot=False, ring=1.0, spot=0):
+    """A blow on an anvil whose loudest partial (the second of the table) is f. hot: on glowing iron, which gives way: a longer contact,
+    no top, a ring that the piece chokes; else the light tap of the resting hammer on the bare face. spot 0 the edge, 1 the middle."""
+    v = round(float(np.clip(vel, 0.2, 1.2)) * 8) / 8
+    take = int(r.integers(0, 6))
+    key = (round(f, 1), v, hot, round(ring, 2), spot, take)
+    if key not in _steel:
+        rr = np.random.default_rng([S.MASTER_SEED, 9700 + take, int(f * 10), int(v * 100) + 1000 * hot, int(ring * 100), spot])
+        n = ns((0.9 if hot else 2.4) * ring)
+        t = tarr(n)
+        y = np.zeros(n)
+        contact = (0.00095 if hot else 0.00026) * (1.25 - 0.35 * v)       # half a sine of force, this long
+        for i, (ratio, *at) in enumerate(ANVIL):
+            fr = f * ratio / ANVIL[1][0] * (1 + rr.uniform(-0.0012, 0.0012))
+            if fr > 13500:
+                continue
+            x = fr * contact
+            force = abs(np.cos(np.pi * x) / max(abs(1 - 4 * x * x), 0.05))
+            a = (at[spot] + rr.normal(0, 0.22)) * force / ratio ** 0.35       # he never hits the same place twice
+            tau = ring * (0.12 if hot else 0.42) / (1 + 0.55 * (ratio - 1)) * (0.45 if i == 0 else 1.0)     # the stump eats the lowest
+            y += a * np.sin(TWO_PI * fr * t) * np.exp(-t / tau)
+        y /= max(np.max(np.abs(y)), 1e-9)
+        w = rr.standard_normal(n)
+        # face of the hammer, stump under the anvil, scale that jumps off
+        y += (0.55 if hot else 0.22) * bp(w, 500 if hot else 1400, 2600 if hot else 6500) * np.exp(-t / (0.0045 if hot else 0.0012))
+        y += (0.38 if hot else 0.10) * np.sin(TWO_PI * 148 * t * (1 + 0.10 * np.exp(-t / 0.02))) * np.exp(-t / 0.045)
+        y *= 1 - np.exp(-t / 0.00012)
+        y /= max(np.max(np.abs(y)), 1e-9)
+        _steel[key] = fade_tail(y, 0.12)
+    return _steel[key] * vel
+
+
+# A clay pot drum with a side hole and a neck, measured by laser vibrometry (B. E. Anderson and others, J. Acoust. Soc.
+# Am. 133, 1718, 2013): air at 73 Hz with one hole covered, 113 with the other, 137 with both open; walls at the frequencies below,
+# the first strongest when struck in the middle, the second beside the hole. Ratios are to the open pot.
+POT_AIR = (73 / 137, 113 / 137, 1.0)
+POT_WALL = tuple(x / 137 for x in (556, 970, 1108, 1378, 1470, 1644, 1898))
+POT_MIDDLE = (1.0, 0.12, 0.55, 0.25, 0.2, 0.4, 0.14)
+POT_HOLE = (0.12, 1.0, 0.3, 0.45, 0.4, 0.2, 0.42)
+_pots = {}
+
+
+def jar(r, f, kind="low", vel=1.0, ring=1.0):
+    """One stroke on a clay jar whose open pot sounds at f. low: palm on the side hole with the neck covered, lifted at once, so that
+    the note climbs; open: both holes free; wall: a finger in the middle; neck: a ring finger beside the hole; slap: flat hand."""
+    v = round(float(np.clip(vel, 0.2, 1.2)) * 8) / 8
+    take = int(r.integers(0, 5))
+    key = (round(f, 1), kind, v, round(ring, 2), take)
+    if key not in _pots:
+        rr = np.random.default_rng([S.MASTER_SEED, 9900 + take, int(f * 10), sum(map(ord, kind)), int(v * 100), int(ring * 100)])
+        n = ns(0.75 * ring + 0.1)
+        t = tarr(n)
+        air, tau_a, wall, tau_w, shape, slap, contact = {
+            "low": (1.0, 0.17, 0.30, 0.030, POT_HOLE, 0.30, 0.0011), "open": (0.85, 0.11, 0.42, 0.034, POT_HOLE, 0.32, 0.0008),
+            "wall": (0.05, 0.05, 1.0, 0.050, POT_MIDDLE, 0.16, 0.00035), "neck": (0.08, 0.05, 1.0, 0.042, POT_HOLE, 0.20, 0.00028),
+            "slap": (0.50, 0.07, 0.85, 0.028, POT_HOLE, 0.75, 0.0005)}[kind]
+        lift = 1 / (1 + np.exp(-(t - rr.uniform(0.028, 0.042)) / 0.009))
+        ratio = POT_AIR[0] + (POT_AIR[1] - POT_AIR[0]) * lift if kind == "low" else 1.0 - 0.05 * np.exp(-t / 0.02) * v
+        ph = TWO_PI * np.cumsum(f * ratio * np.ones(n)) / SR
+        y = air * (np.sin(ph) + 0.16 * np.sin(2 * ph) + 0.07 * np.sin(3 * ph)) * np.exp(-t / (tau_a * ring)) * (1 - np.exp(-t / 0.0025))
+        w = np.zeros(n)
+        for q, g in zip(POT_WALL, shape):
+            fr = f * q * rr.uniform(0.985, 1.015)
+            x = fr * contact * (1.2 - 0.3 * v)
+            a = g * rr.uniform(0.75, 1.2) * abs(np.cos(np.pi * x) / max(abs(1 - 4 * x * x), 0.05))
+            w += a * np.sin(TWO_PI * fr * t + rr.uniform(0, 0.6)) * np.exp(-t / (tau_w * ring * (4.06 / q) ** 0.6))
+        y += wall * w / max(np.max(np.abs(w)), 1e-9)
+        z = bp(rr.standard_normal(n), 500, 5200, 1) * np.exp(-t / (0.007 if kind == "slap" else 0.0035))
+        y += slap * z / max(np.max(np.abs(z)), 1e-9) * (0.5 + 0.6 * v)
+        y *= 1 - np.exp(-t / 0.0002)
+        _pots[key] = fade_tail(y / max(np.max(np.abs(y)), 1e-9), 0.06)
+    return _pots[key] * vel
+
+
+def tongue(r, f, vel=1.0, ring=2.2, hard=0.35):
+    """A metal tongue riveted at one end. Its overtones lie near 5 and 14 times the note (as measured on thumb pianos by McNeil
+    and Mitran, J. Acoust. Soc. Am. 123, 2008), short beside it; the frame adds a little of the plain octave and twelfth."""
+    n = ns(min(ring * 2.0, 6.0))
+    t = tarr(n)
+    y = np.zeros(n)
+    for ratio, a, tm in ((1.0, 1.0, 1.0), (2.0, 0.10, 0.5), (3.0, 0.05, 0.35), (5.0 * r.uniform(0.99, 1.02), 0.22 + 0.4 * hard, 0.16),
+                         (14.0 * r.uniform(0.99, 1.02), 0.16 * hard, 0.05)):
+        if f * ratio > 11000:
+            break
+        y += a * np.sin(TWO_PI * f * ratio * t) * np.exp(-t / (ring * tm * 0.42))
+        if ratio == 1.0:
+            y += 0.35 * np.sin(TWO_PI * (f + r.uniform(0.5, 1.3)) * t + 0.7) * np.exp(-t / (ring * 0.36))
+    y *= 1 - np.exp(-t / (0.0022 - 0.0016 * hard))
+    y += 0.20 * hard * bp(r.standard_normal(n), 900, 3800) * np.exp(-t / 0.0025)
+    return fade_tail(y / np.max(np.abs(y)) * vel, 0.3)
+
+
+def bellows(r, draw, blow, vel=1.0):
+    """One stroke of a leather bellows: the flap knocks, air is drawn in dull and narrow, the flap shuts, and the same air leaves
+    through the pipe into the fire, wider and lower as it slackens."""
+    n = ns(draw + blow + 0.1)
+    t = tarr(n)
+    w, w2 = r.standard_normal(n), r.standard_normal(n)
+    turb = 1 + 0.35 * smooth_noise(r, n, 9)
+    u1, u2 = np.clip(t / draw, 0, 1), np.clip((t - draw) / blow, 0, 1)
+    e1 = np.sin(np.pi * u1) ** 1.3 * (t < draw)
+    e2 = np.where(t >= draw, np.clip(u2 / 0.10, 0, 1) ** 0.7 * (1 - u2) ** 1.4, 0)
+    y = 0.30 * bp(w, 420, 1100) * e1 + (0.85 * bp(w2, 230, 760) + 0.16 * bp(w2, 760, 1900) * (1 - u2)) * e2
+    y *= turb
+    for at, g in ((0.0, 0.10), (draw, 0.17)):                              # leather flap on wood
+        k = ns(at + 0.004)
+        m = ns(0.08)
+        if k + m < n:
+            tt = tarr(m)
+            knock = np.sin(TWO_PI * 210 * tt) * np.exp(-tt / 0.012) + 0.5 * np.sin(TWO_PI * 515 * tt) * np.exp(-tt / 0.007)
+            y[k:k + m] += g * knock
+    return fade_tail(y * vel, 0.05)
+
+
+def furnace(r, f, dur, breath, vel=1.0):
+    """A low drone as a fire makes in its flue: partials of f that a slow breath (cycles a second) opens and closes, and a rumble that
+    takes the colour of the same flue. Enters and leaves over half a second."""
+    n = ns(dur)
+    t = tarr(n)
+    open_ = 0.5 - 0.5 * np.cos(TWO_PI * breath * t + 0.8) + 0.12 * smooth_noise(r, n, 1.5)
+    ph = TWO_PI * np.cumsum(f * 2 ** (3 * smooth_noise(r, n, 0.8) / 1200)) / SR
+    y = np.zeros(n)
+    for k in range(1, 15):
+        flicker = 1 + 0.22 * smooth_noise(r, n, 3 + 0.5 * k)
+        y += k ** -0.9 * np.exp(-0.30 * (k - 1) * (1.35 - 0.8 * open_)) * flicker * np.sin(k * ph + r.uniform(0, 6))
+    w = r.standard_normal(n)
+    y = y / 2.2 + 0.30 * (bp(w, f * 1.6, f * 2.6, 1) + 0.6 * bp(w, f * 4, f * 7, 1) * open_) * (1 + 0.4 * smooth_noise(r, n, 11))
+    env = np.clip(t / 0.5, 0, 1) * np.clip((dur - t) / 0.5, 0, 1)
+    return y * (0.48 + 0.52 * np.clip(open_, 0, 1)) * np.sin(0.5 * np.pi * env) * vel
+
+
+# ---------------------------------------------------------------------------
 # rooms
 # ---------------------------------------------------------------------------
 
@@ -490,6 +769,7 @@ ROOMS = {
     # size m, listener and source as fractions, wall reflection, tail RT60 by band, early/late balance, pre-delay s
     "court": ((26, 9, 30), 0.74, {125: 1.15, 250: 1.30, 500: 1.35, 1000: 1.25, 2000: 1.00, 4000: 0.70, 8000: 0.40}, 0.60),
     "cistern": ((17, 11, 22), 0.90, {125: 2.10, 250: 2.70, 500: 2.90, 1000: 2.60, 2000: 1.90, 4000: 1.10, 8000: 0.50}, 0.45),
+    "kiln": ((21, 7, 18), 0.70, {125: 0.75, 250: 0.90, 500: 1.05, 1000: 1.00, 2000: 0.80, 4000: 0.50, 8000: 0.28}, 0.68),    # clay walls, open sky
     "hall": ((19, 10, 24), 0.80, {125: 1.90, 250: 2.10, 500: 2.15, 1000: 2.00, 2000: 1.60, 4000: 1.05, 8000: 0.55}, 0.40),
 }
 
@@ -538,3 +818,10 @@ def room_ir(name: str) -> np.ndarray:
     ir = np.stack([S.filt(c, "hp", 150, 2) for c in ir])     # no low mud from the room
     ir *= np.clip((n / SR - t) / 0.1, 0, 1)
     return ir / np.sqrt(np.sum(ir ** 2, axis=1, keepdims=True))
+
+
+if __name__ == "__main__":
+    table, first = anvil_modes()
+    print(f"first mode {first:.0f} Hz")
+    for row in table:
+        print(f"    {row},")

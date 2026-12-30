@@ -541,3 +541,20 @@ Rules: `COMBAT_SPEC.md` 6a.
 |---|---|---|---|
 | RW1 | In the morning light the fountain and its channel glowed white in the shade of their wall | light of its own for running water (`running`), as the shade there | court lab, three lights, free camera |
 | RW2 | The channel to the pool was half sky colour at any angle | its tiles show through; sky or wall on it only as flat as one looks (Fresnel), little foam | same pictures |
+
+## A score for the Kiln Yard
+
+Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.gd -- --warnings --court=kiln`; nobody has listened yet (`docs/research/elements/listen_kiln.m4a`).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| KS1 | The yard borrowed the Quarter Court's score: 90 BPM, four in a bar, in D | its own: 112.5 BPM in a limping ten (2+3+2+3), E phrygian, reed and lute over jars, anvil and bellows; 5 x 8 bars, 106.7 s | strokes read back out of the drums stand on eighths 1, 3, 6 and 8; 138 of 138 notes of the tune found |
+| KS2 | First render: jars at arbitrary pitches (122 to 154 Hz, starting at 65) put -13 dB at 50 Hz, where the others have -20, and beat against the floor drum | clay tuned to the mode: strokes climb to B2 and E3, floor drum on A2, the palm lifts after 35 ms instead of 60 | -18.6 dB at 50 Hz; roughness with everything up 0.261 to 0.223 (court 0.215, cistern 0.206) |
+| KS3 | Tune 10 dB over the rest in its best band, the other two sets 12 and 17 | reed 1.2 dB and lute 0.7 dB louder; tongued notes bite with the reed's colour more than with force | 11 dB in a fight, 9 with the tension layer up (court 12 and 10) |
+| KS4 | The furnace drone stood still at 82 Hz under everything | it breathes once a bar, and draws back under the chord on F | bed about 3.5 dB lower at 80 Hz |
+| KS5 | Layer times | unchanged by the new metre: pulse 88 to 92 %, drums 63 to 66 %, tension 16 to 19 % of a fight | `measure_layers.gd -- --set=kiln`, 24 min of AI duels, beside `--set=court` |
+| KS6 | Warnings over the score | loudest 100 ms of the score with everything up -21.6 dBFS (court -20.8, cistern -21.4), warnings at 12 m -15 to -20 | every warning clear in `check_masking.py` |
+| KS7 | The anvil sank into the fight mix: +5.1 dB over the rest in its best band, lowest tenth -0.7 (`analyze_music.py --anvil`); a blow on hot iron was as much stump (147 Hz, the clay's pitch) as steel | tap 0.42 to 0.65 of the blow; stump 0.75 to 0.38, ring 75 to 120 ms; the light strokes on a blow or its tap moved | +8.2 dB, lowest tenth +2.5; with tension +7.3 and +2.4. Stump 8 dB under the ring |
+| KS8 | The tune's return was where the reed stood out least (5.0 dB with tension, section one 6.7), weakest bar +0.3 | reed 1.8 dB up there and tongues an octave above it, clay out from under its long notes; everywhere: reed stem 1.5 dB up, low notes lifted, tremolo 2.8 dB back while it sounds, sledge on E6 instead of B5 (the reed's third partial), no C in the bass string under a held B; bar 28 holds its F one eighth longer | by section 7.6 5.9 10.6 7.2 8.2 dB with tension, weakest bar +3.0; last section 0.8 dB louder than any other |
+| KS9 | Lute | 0.9 dB up, so that it keeps its place over the louder hammers | 4.8 dB over the rest with tension, as before |
+| KS10 | `check_masking.py` heard the first 60 s of each score and never the second voice | whole loop, tune, answer and both; the worst counts | every warning clear in every court |

@@ -59,6 +59,7 @@ Briefs: `docs/research/elements/<stream>.md`. Order 1 starts together; order 2 s
 | place | 3 | Water freezes into a floor one crosses and slides on; cover cracks, breaks and falls on whoever hides behind it (`elements/place.md`). Three sessions side by side: rules, ice, ruins. | the ice floor merged 30 December: rules, look, sounds, `show_ice`. Weak: rare between fighters outside the Cistern (being raised). Cover on `claude/fourfold-ground`, then the look of the ruins |
 | falls | 3, after persona | A body that is struck behaves like a body: folds round the blow, arms and head come after, no two falls alike, a knockout goes limp (`elements/falls.md`). | planned |
 | storm | 3, after horizon and answer | Rain with depth that splashes on stone, heads and shoulders, gutters that run, clouds that light up from inside (`elements/storm.md`). | planned |
+| kilnscore | beside | A fight score of its own for the Kiln Yard: 112 BPM in 10/8, E phrygian, hammers, clay, bellows, a reed for the tune (`docs/AUDIO.md`, `elements/listen_kiln.m4a`). | merged 30 December: measured, independent review 7.3 before its fixes. Weak: nobody has listened to it; reed, clay and anvil need a human ear on a phone |
 | menus | 2, after mastery | Pages with pictures of the places, the fighter in the real court, the path as a way one has come, text sizes, room on the iPad, rivals who remember (`elements/menus.md`). | planned |
 
 ## Turned down, and why
