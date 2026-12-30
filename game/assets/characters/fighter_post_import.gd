@@ -68,6 +68,7 @@ const FREE_CUFF := 0.34                # wide sleeves, over CUFF m up from their
 const CUFF := 0.17
 const FREE_MANTLE := 0.36              # what lies over the shoulders, over its lowest DRAPE m
 const DRAPE := 0.13
+const FREE_END := 0.75                 # the end of the shawl, below its knot
 const FREE_LEG := 0.42                 # the trousers where they are widest, from the thigh to where they are tied below the knee
 const LEG_R := Vector2(0.060, 0.098)   # m from the axis of the leg: cloth that lies on it .. cloth that hangs well clear of it
 const PANEL := 0.26                    # m, the shortest a skirt counts as: below, CUSTOM1.w tells of trousers (fighter_swing.gdshaderinc)
@@ -620,6 +621,8 @@ func _hems(v: PackedVector3Array, n: PackedVector3Array, t: PackedFloat32Array, 
 			kind[i] = clampf(from - low, PANEL, 1.0)
 		elif top > 1.45 and low > 1.12 and b.size.x > 0.45:
 			free = FREE_MANTLE * smoothstep(low + DRAPE, low, v[i].y) * smoothstep(0.10, 0.18, out.length())
+		elif part == "mason_mantle" and top < 1.40 and b.size.x < 0.30:
+			free = FREE_END * smoothstep(top - 0.03, low, v[i].y)                 # the end that hangs out of the knot
 		if free < 0.02 or out.length() < 0.01:
 			continue
 		any = true

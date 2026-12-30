@@ -161,12 +161,22 @@ func _player() -> void:
 	var knot := Vector3(0, 1.722, -0.098)
 	_over(180, _to(knot), Vector2(0.045, 0.085), Vector2(0.0030, 0.0075), Vector3(0.0004, 0.0018, 0.0002))
 	_hairline(-96, 96, 170, _to(knot), Vector2(0.030, 0.060), Vector2(0.0008, 0.0030))
+	_temples(40, Vector2(0.012, 0.022))
 	_hairline(100, 260, 26, _to(knot), Vector2(0.030, 0.055), Vector2(0.0016, 0.0040))
 	_over(12, _to(knot), Vector2(0.030, 0.060), Vector2(0.0006, 0.0011), Vector3(0.0010, 0.0045, 0.0060), 0.55)
 	# what will not stay tied: over the forehead and before the ears
 	for f: Vector4 in [Vector4(9, -14, 1.680, 0.0030), Vector4(14, 20, 1.668, 0.0036), Vector4(18, 27, 1.676, 0.0022), Vector4(-10, -21, 1.683, 0.0032), Vector4(-16, -33, 1.690, 0.0020), Vector4(4, 9, 1.688, 0.0016),
 			Vector4(66, 72, 1.612, 0.0034), Vector4(70, 80, 1.625, 0.0022), Vector4(-66, -72, 1.606, 0.0034), Vector4(-71, -79, 1.628, 0.0020)]:
 		_lock(f.x, 1.728 if absf(f.x) < 40.0 else 1.690, f.y, f.z, f.w)
+
+
+## Single hairs over the temples and before the ears, where the cap would end in a line.
+func _temples(count: int, long: Vector2) -> void:
+	for k in count * 2:
+		var side := 1.0 if k % 2 == 0 else -1.0
+		var a := _r(50.0, 90.0)
+		var back := func(p: Vector3) -> Vector3: return Vector3(0, -0.35, 0) + Vector3(p.x, 0, -absf(p.x))
+		_comb(_round(a * side, _line(a) - _r(-0.002, 0.008)), back, _r(long.x, long.y), _r(0.0005, 0.0011), Vector3(0.0002, 0.0010, 0.0012), 0.40)
 
 
 ## A free lock from one place to another, bulging forward off the skin between them.
@@ -242,17 +252,19 @@ func _cropped() -> void:
 	for k in 120:                                       # short hairs that thin out into the forehead and the temples
 		var a := lerpf(-90, 90, (k + _r(0, 1)) / 120.0)
 		_comb(_round(a, _line(a) + (0.0125 if absf(a) < 60.0 else 0.006) + _r(-0.005, 0.006)), away, _r(0.006, 0.010), _r(0.0005, 0.0011), Vector3(0.0002, 0.0010, 0.0012), 0.5)
-	_over(90, away, Vector2(0.010, 0.017), Vector2(0.0014, 0.0032), Vector3(0.0004, 0.0036, 0.0052), 0.7)
-	for k in 170:
+	_temples(44, Vector2(0.006, 0.012))
+	_over(50, away, Vector2(0.010, 0.017), Vector2(0.0012, 0.0024), Vector3(0.0004, 0.0036, 0.0052), 0.7)
+	for k in 290:                                      # the beard: fine at the cheek, long and dense at the chin
 		var a := lerpf(-88.0, 88.0, fposmod(k * 0.618034, 1.0))
-		var top := lerpf(1.562, 1.612, smoothstep(24.0, 62.0, absf(a)))
+		var top := lerpf(1.562, 1.616, smoothstep(24.0, 62.0, absf(a))) + _r(-0.003, 0.006) + 0.040 * smoothstep(60.0, 72.0, absf(a))
 		var y := lerpf(1.520, top, pow(_rng.randf(), 0.85))
 		var p := _round(a, y)
 		if absf(a) < 24.0 and y > 1.548 or p.z < 0.004:       # the mouth, and behind the ear
 			continue
-		_comb(p, _down, _r(0.012, 0.022), _r(0.0014, 0.0036), Vector3(0.0002, 0.0032, 0.0062) * _r(0.6, 1.3), 0.45)
-	for k in 26:                                              # moustache
+		var chin := smoothstep(50.0, 12.0, absf(a)) * smoothstep(1.575, 1.535, y)
+		_comb(p, _down, _r(0.010, 0.018) + 0.009 * chin, _r(0.0008, 0.0019), Vector3(0.0002, 0.0030, 0.0050 + 0.0035 * chin) * _r(0.6, 1.4), 0.40)
+	for k in 44:                                              # moustache
 		var side := 1.0 if k % 2 == 0 else -1.0
 		var x := _r(0.002, 0.026)
 		var a := rad_to_deg(atan2(x, 0.105)) * side
-		_comb(_round(a, 1.5835 - 5.0 * x * x + _r(-0.002, 0.002)), func(p: Vector3) -> Vector3: return Vector3(p.x * 40.0, -0.7, 0), _r(0.011, 0.018), _r(0.0010, 0.0022), Vector3(0.0002, 0.0018, 0.0022), 0.25)
+		_comb(_round(a, 1.5835 - 5.0 * x * x + _r(-0.002, 0.002)), func(p: Vector3) -> Vector3: return Vector3(p.x * 40.0, -0.7, 0), _r(0.010, 0.017), _r(0.0007, 0.0015), Vector3(0.0002, 0.0018, 0.0022), 0.25)

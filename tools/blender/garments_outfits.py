@@ -266,36 +266,85 @@ def mason_apron():
 LEG_GRID = (44, 72, 10, 12)
 
 
+KNOT = np.array([-0.052, 0.137, 1.338], F)          # where the shawl is tied, on the right of the chest
+
+
+def _pleats(t, sharp=1.7):
+    """0..1..0 per unit of t: a soft round back and a narrow valley, as heavy wool folds."""
+    q = np.abs(2.0 * (t - np.floor(t)) - 1.0)
+    return 1.0 - q ** sharp
+
+
 @cached(MODS)
 def mason_mantle():
-    """Three heavy folds around the shoulders, closed up to the neck by a rolled inner fold."""
+    """A heavy shawl: it lies on neck and shoulders and takes their outline, its folds run from the points of the shoulders to the knot and
+    hang through between them, behind they hang from shoulder to shoulder; the hem is no line, and one finger thick."""
     def f(P0):
         P = mirror(P0)
         x, y, z = P0.T
-        base = smin(sb.torso(P) - 0.018, capsule(P, sb.SH, sb.SH + sb.UA * 0.07, 0.0580, 0.0590), 0.05)
+        ax = np.abs(x)
+        base = smin(sb.torso(P) - 0.012, capsule(P, sb.SH + (-0.004, 0, 0.002), sb.SH + sb.UA * 0.16, 0.0530, 0.0520), 0.045)
+        front = sstep(-0.035, 0.045, y)
+        # ---- folds in front: a fan out of the knot, each hanging through on its way up to the shoulder
+        dx, dz = x - KNOT[0], z - KNOT[2]
+        r = np.hypot(dx, dz) + 1e-5
+        reach = np.where(dx > 0, 0.26, 0.16)
+        u = np.clip(r / reach, 0, 1)
+        phi = np.arctan2(dz + 0.050 * np.sin(np.pi * u) ** 1.2, np.abs(dx) + 0.012)          # 0: level, pi/2: straight up
+        n1 = noise(P0, 0.075, 3)
+        fan = _pleats(phi * np.where(dx > 0, 3.3, 2.6) + 0.22 * n1 + 0.15)
+        minor = _pleats(phi * np.where(dx > 0, 7.7, 6.1) + 0.30 * noise(P0, 0.05, 5) + 0.4, 1.3)
+        amp = 0.0125 * sstep(0.02, 0.10, r) * (0.75 + 0.35 * noise(P0, 0.11, 8)) * (1 - 0.35 * sstep(0.75, 1.0, u))
+        hf = amp * fan + 0.0030 * sstep(0.03, 0.09, r) * minor
+        # ---- behind and over the shoulders: long bows that hang from one shoulder to the other
+        bow = z + 0.050 * np.cos(np.pi * np.clip(ax / 0.16, 0, 1)) - 0.36 * np.maximum(ax - 0.150, 0) + 0.010 * noise(P0, 0.09, 11)
+        hb = 0.0105 * _pleats(bow / 0.052 + 0.3 + 0.10 * n1) * (0.75 + 0.35 * noise(P0, 0.10, 12)) + 0.0022 * _pleats(bow / 0.021 + 0.25 * noise(P0, 0.06, 13), 1.3)
+        h = hb * (1 - front) + hf * front
+        flat = sstep(0.030, 0.0, z - 1.470 + 0.0)                                   # calm where it goes up to the neck
+        d = base - 0.0085 - h * (0.35 + 0.65 * flat) * (1 - 0.45 * sstep(0.19, 0.26, ax))
+        # ---- one side lies over the other: from the left shoulder across the chest to the knot
+        over = (z - KNOT[2]) - 0.62 * (x - KNOT[0]) - 0.020 * np.sin(np.pi * np.clip((x - KNOT[0]) / 0.20, 0, 1)) + 0.004 * noise(P0, 0.04, 21)
+        d = d - 0.0065 * sstep(0.0035, -0.0035, over) * front * sstep(-0.05, 0.0, dx)
+        # ---- the hem: deep behind, over the outer third of the upper arm, up to the knot in front
         th = np.arctan2(x, y)
-        d = base - 0.010                                    # a closed layer under the folds: nothing shows between them
-        d = smax(d, 1.325 - 0.40 * np.maximum(np.abs(x) - 0.10, 0.0) - z, 0.012)
-        for k, (z0, tk, tilt) in enumerate(((1.335, 0.0215, 0.010), (1.388, 0.0230, -0.012), (1.440, 0.0225, 0.008))):
-            zz = z - z0 - tilt * np.sin(th + 0.4 + k) + (0.42 - 0.10 * k) * np.maximum(np.abs(x) - 0.10, 0.0) + 0.020 * np.cos(th) * (k == 0)
-            wr = 0.0022 * np.sin(zz * 260 + 3 * np.sin(2 * th + k) + 4 * noise(P0, 0.05, k)) * sstep(0.034, 0.018, np.abs(zz))
-            q1 = base - 0.004 - 0.004 * k - tk * 0.75 - wr
-            q2 = np.abs(zz) - 0.034
-            e = np.hypot(np.maximum(q1 + 0.012, 0), np.maximum(q2 + 0.012, 0)) + np.minimum(np.maximum(q1, q2) + 0.012, 0) - 0.012
-            d = smin(d, e, 0.005)
-        # rolled fold that closes the neckline: an oval ring following the slope of the trapezius
-        rr = np.hypot(P0[:, 0] / 1.08, y + 0.012) - 0.082
-        zr = z - (1.4560 - 0.022 * np.cos(th) + 0.004 * np.sin(2 * th + 1.0))
+        low = interp(np.degrees(th), [-180, -140, -100, -75, -45, -21, 0, 30, 55, 80, 105, 145, 180],
+                     [1.236, 1.262, 1.302, 1.312, 1.304, 1.300, 1.290, 1.268, 1.284, 1.304, 1.300, 1.258, 1.236])
+        low = low + 0.0055 * noise(P0, 0.045, 31) + 0.0035 * np.sin(th * 9.0 + 1.3) + 0.35 * h
+        low = low - 0.05 * np.maximum(ax - 0.165, 0)
+        d = smax(d, low - z, 0.0055)
+        # ---- round the neck: a fold laid over, lower in front, not one tube
+        rr = np.hypot(x / 1.06, y + 0.012) - 0.0790
+        zr = z - (1.4570 - 0.027 * np.cos(th) - 0.006 * np.cos(2 * th) + 0.005 * np.sin(2 * th + 1.0))
         a = np.arctan2(zr, rr)
-        ring = np.hypot(rr, zr) - 0.0240 * (1 + 0.07 * np.sin(5 * a + 3 * th) + 0.05 * np.sin(2 * a - 2 * th))
-        d = smin(d, ring, 0.010)
-        d = smax(d, 0.0600 - np.hypot(P0[:, 0] / 1.05, y + 0.008), 0.006)
-        # end of the cloth thrown over the right chest
-        end = ellipsoid(P0, (-0.085, 0.126, 1.285), (0.050, 0.018, 0.085))
-        end = end + 0.0022 * np.sin((x * 0.95 + (z - 1.3) * 0.3) * 330)
-        d = smin(d, smax(end, -(z - 1.228 - 0.10 * (x + 0.085)), 0.004), 0.008)
-        return d * 0.8
-    return sdf.surface_nets(f, (-0.36, -0.22, 1.16), (0.36, 0.23, 1.56), 0.0038)
+        ring = np.hypot(rr * 0.92, zr * (1.0 + 0.25 * (zr < 0))) - 0.0185 * (1 + 0.10 * np.sin(3 * a + 2.0 * th + 0.8 * n1) + 0.05 * np.sin(5 * a - 3 * th))
+        d = smin(d, ring, 0.016)
+        d = smax(d, 0.0600 - np.hypot(x / 1.05, y + 0.008), 0.006)
+        # ---- the knot
+        q = P0 - KNOT
+        k = ellipsoid(P0, KNOT + (0, 0.004, 0), (0.030, 0.020, 0.024))
+        k = k - 0.0030 * np.sin(q[:, 0] * 150 + q[:, 2] * 95) - 0.0018 * np.sin(q[:, 2] * 260 - q[:, 0] * 60)
+        d = smin(d, k, 0.007)
+        return d * 0.75
+    return sdf.surface_nets(f, (-0.32, -0.22, 1.16), (0.32, 0.23, 1.56), 0.0036)
+
+
+@cached(MODS)
+def mason_shawl_end():
+    """What hangs out of the knot: one end of the shawl, gathered above, opening into three folds, cut askew."""
+    def f(P0):
+        t = np.clip((KNOT[2] - P0[:, 2]) / 0.190, 0, 1)
+        x = P0[:, 0] - KNOT[0] + 0.010 * t + 0.006 * np.sin(5.0 * t)
+        wide = 0.016 + 0.030 * sstep(0.0, 0.75, t)
+        s = x / wide
+        wave = 0.0085 * sstep(0.05, 0.5, t) * np.sin(s * 4.4 + 0.7 + 0.5 * t)
+        M = P0.copy()
+        M[:, 0] = np.abs(M[:, 0])
+        front = sb.torso(M) - 0.031 + 0.002 * t                                   # it lies on what is worn below
+        plate = np.abs(front - wave) - (0.0062 - 0.0016 * t)
+        d = smax(plate, np.abs(x) - wide, 0.006)
+        d = smax(d, (KNOT[2] - 0.172 - 0.35 * x + 0.004 * np.sin(s * 5.0)) - P0[:, 2], 0.004)
+        return smax(d, P0[:, 2] - KNOT[2] - 0.004, 0.006) * 0.7
+    return sdf.surface_nets(f, (-0.14, 0.05, 1.13), (0.04, 0.24, 1.36), 0.0030)
 
 
 @cached(WORK)
