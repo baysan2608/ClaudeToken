@@ -187,12 +187,23 @@ func _init() -> void:
 	_mat = ShaderMaterial.new()
 	_mat.render_priority = 0
 	material_override = _mat
+	warm()
+
+
+## One slab under the floor until clear(): its pipelines compile with those of the other effects (VfxPool.prewarm). A change of quality is taken up here,
+## behind the cover, and not in the middle of a fight.
+func warm() -> void:
+	if _quality != VfxMaterials.quality:
+		_quality = VfxMaterials.quality
+		_mat.shader = VfxMaterials.shader(SHADERS[clampi(_quality, 0, 2)])
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _quality >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shader_of = null
 	_follow()
-	# one slab under the floor until clear(): the pipelines compile with those of the other effects (VfxPool.prewarm)
 	_put(0, 0, PackedVector2Array([Vector2(0, 0), Vector2(0, 0.2), Vector2(0.2, 0.2), Vector2(0.2, 0)]), 0.0, 0.2, 0.1, -0.5, 0.0, 0.0, 0.0)
 	_pit_now[0] = Vector4(1, 0, 1, 0)
 	_mat.set_shader_parameter("pit_now", _pit_now)
 	multimesh.visible_instance_count = 1
+	visible = true
 
 
 func _process(_dt: float) -> void:
@@ -201,11 +212,6 @@ func _process(_dt: float) -> void:
 
 ## The floor may be another one since the last picture (a new court, another light, another quality).
 func _follow() -> void:
-	if _quality != VfxMaterials.quality:
-		_quality = VfxMaterials.quality
-		_mat.shader = VfxMaterials.shader(SHADERS[clampi(_quality, 0, 2)])
-		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _quality >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_shader_of = null
 	var now: Dictionary = ArenaView.paving
 	if now.is_empty():
 		return

@@ -82,7 +82,7 @@ func _watch(id: String, play: String) -> void:
 	await _warm()
 	print("[pipelines] %s warmed in %d ms: %s" % [id, Time.get_ticks_msec() - t0, _moved(before, _counts())])
 	RenderingServer.render_loop_enabled = false
-	RenderingServer.force_draw(false)
+	_picture()
 	_news()
 	if not game.stepped.is_connected(_heard):
 		game.stepped.connect(_heard)
@@ -102,7 +102,7 @@ func _watch(id: String, play: String) -> void:
 			continue
 		if blame.has(tick):
 			_blame()
-		RenderingServer.force_draw(false)
+		_picture()
 		var now := _counts()
 		var fresh := _news()
 		var d := _moved(last, now)
@@ -111,6 +111,12 @@ func _watch(id: String, play: String) -> void:
 		_events.clear()
 		last = now
 	print("[pipelines] %s%s quality %d, in the fight: %s" % [id, " " + play if play != "" else "", game.quality, _moved(start, last)])
+
+
+## The picture is drawn on a thread of its own: without waiting for it the counters would tell of the one before.
+func _picture() -> void:
+	RenderingServer.force_draw(false)
+	RenderingServer.force_sync()
 
 
 func _heard(evs: Array[Dictionary]) -> void:
@@ -131,11 +137,11 @@ func _blame() -> void:
 		if n.is_visible_in_tree():
 			all.append(n)
 			RenderingServer.instance_set_visible(n.get_instance(), false)
-	RenderingServer.force_draw(false)
+	_picture()
 	var c := _counts()
 	for n in all:
 		RenderingServer.instance_set_visible(n.get_instance(), true)
-		RenderingServer.force_draw(false)
+		_picture()
 		RenderingServer.instance_set_visible(n.get_instance(), false)
 		var d := _moved(c, _counts())
 		c = _counts()
@@ -148,36 +154,6 @@ func _blame() -> void:
 		RenderingServer.instance_set_visible(n.get_instance(), true)
 
 
-## What is visible now and was not before: node, shader, vertex format.
+## What is visible now and was not before.
 func _news() -> PackedStringArray:
-	var out := PackedStringArray()
-	for n: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
-		if not n.is_visible_in_tree():
-			continue
-		var mesh: Mesh = null
-		if n is MeshInstance3D:
-			mesh = n.mesh
-		elif n is MultiMeshInstance3D and n.multimesh != null:
-			mesh = n.multimesh.mesh
-		elif n is GPUParticles3D:
-			mesh = n.draw_pass_1
-		if mesh == null:
-			continue
-		for s in mesh.get_surface_count():
-			var m: Material = n.material_override
-			if m == null and n is MeshInstance3D:
-				m = n.get_active_material(s)
-			if m == null:
-				m = mesh.surface_get_material(s)
-			for part: Material in [m, m.next_pass if m != null else null, n.material_overlay]:
-				if part == null:
-					continue
-				var what := part.get_class()
-				if part is ShaderMaterial and part.shader != null:
-					what = part.shader.resource_path.get_file() if part.shader.resource_path != "" else "shader %d" % part.shader.get_instance_id()
-				var fmt: int = (mesh as ArrayMesh).surface_get_format(s) if mesh is ArrayMesh else 0
-				var key := "%s|%s|%x|%d" % [n.get_class(), what, fmt, n.cast_shadow]
-				if not _known.has(key):
-					_known[key] = true
-					out.append("%s (%s, format %x)" % [n.get_path().get_concatenated_names().right(70), what, fmt])
-	return out
+	return DrawnKinds.news(root, _known)

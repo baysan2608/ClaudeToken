@@ -373,6 +373,7 @@ func _prewarm_fields(at: Vector3) -> void:
 	f.flame(at, Vector3.ZERO, 0.05, 0.05, 9.0, 0.5)
 	f.flash(ImpactFX.HIT, at, Vector3.UP, 0.05, 9.0, Color.WHITE, 0.5)
 	GasField.of(f).warm(at)
+	f.breaks.warm()
 
 
 func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
