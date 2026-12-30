@@ -394,3 +394,19 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EW19 | Hit: scraps, a glass ball at the feet | the sheet bends round the chest, falls at 2.6 g, is on the floor within 0.45 s and runs on 0.8 m and more; no floor crown when it struck somebody; no film drawn between two pieces | the ball was a second crown and a puff of steam |
 | EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
 | EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |
+
+## Carriers of the rides, wake of the glide, water in flight
+
+Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dusk in sun and shade, storm, kiln court at night, quality 0.
+
+| no. | before | now | why |
+|---|---|---|---|
+| RC1 | Water: white puffs and square puddles behind him | a wave 0.27 m high under both soles, 0.6 m to either side, higher on the outer side of a bow; runs on 0.9 m and falls when he is off; wet lane for 7 s | at 0.40 m the crest hid his feet |
+| RC2 | Earth: a slab with puffs | furrow with two banks and a heap before the slab, closing after 6 s; it writes depth | without depth the far bank showed through the near one, a comb of stripes |
+| RC3 | Fire: a flash | jets from the rear sole and both hands, a yellow lamp of energy 1.0, soot for 10 s | more light than that turned the paving pink |
+| RC4 | Air: pale streaks | one whirl of floor dust of 0.68 m radius, 0.52 m high, a swept line and a leaf; the streak of the air dash is gone too | nothing of the wind itself is drawn |
+| RC5 | Glints on the wave in the shade | `sunlit` follows `NearLight.in_sun` | white specks in shade read as foam or noise |
+| RC6 | A glide left the floor alone | two lobes of dust below 2.5 m, alpha 0.56; whirl outward as he lands | at 0.34 it could not be told from the pale paving |
+| RC7 | Thrown water by the game's camera 11 to 15 L* off what is behind it (dusk), 9 to 12 (storm) | 12 to 16 and 10 to 13 (`bold`) | two throws of `show_water`, `vfx_stage --away=game` |
+| RC8 | The run along the floor: two balls of 390 px, gone in 0.42 s | a fan of 580 px at the same moment (0.35 s after the hit), 0.62 s, 11 L* (8.5 before), stone dark behind it | seen flat, only width counts |
+| RC9 | Small puddles showed the square they are drawn on | their damp rim fades before the edge of the plate | seen in the wet lane of a ride |
