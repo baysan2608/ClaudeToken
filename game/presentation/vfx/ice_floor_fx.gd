@@ -206,6 +206,8 @@ func _draw() -> void:
 	var c := VfxMaterials._court
 	for k: String in ["sky_top", "sky_mid", "sky_low", "fill", "mirror"]:
 		_mat.set_shader_parameter(k, c[k])
+	if ArenaView.current_light == "night":
+		_mat.set_shader_parameter("mirror", float(c.mirror) * 0.4)          # or a pale sheet hides its own cracks
 	_bits_mat.set_shader_parameter("fill", c.fill)
 	var box := AABB()
 	for i in _ice.size():
