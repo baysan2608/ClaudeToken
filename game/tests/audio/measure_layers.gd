@@ -1,7 +1,7 @@
 extends SceneTree
 ## Measurement tool, not a test: how long each score layer is up over AI-against-AI duels, run faster than
 ## real time through the real sim and the real MusicDirector. Retune MusicIntensity against this.
-##   godot.sh --headless -s res://tests/audio/measure_layers.gd [-- --minutes=1.5 --seeds=8]
+##   godot.sh --headless -s res://tests/audio/measure_layers.gd [-- --minutes=1.5 --seeds=8 --set=kiln]
 
 const SCENARIOS: Array[String] = ["spar", "molten_exchange"]
 const PLAYER_AI := {"elements": [0, 2], "aggression": 0.5, "counter": 0.6, "reaction": 0.34}
@@ -11,14 +11,17 @@ const NEW_ROUND_S := 2.5         # Game.KO_RESET_S
 func _initialize() -> void:
 	var minutes := 1.5
 	var seeds := 8
+	var set_id := "court"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--minutes="):
 			minutes = float(a.substr(10))
 		elif a.begins_with("--seeds="):
 			seeds = int(a.substr(8))
+		elif a.begins_with("--set="):
+			set_id = a.substr(6)
 	var m := MusicDirector.new()
 	root.add_child(m)
-	m.force("court")
+	m.force(set_id)
 	var clock := [0.0]
 	m.position_source = func() -> float: return clock[0]
 	var loop_s := m.deck.loop_s
