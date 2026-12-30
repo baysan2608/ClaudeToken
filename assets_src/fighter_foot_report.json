@@ -2827,5 +2827,181 @@
     ]
    }
   }
+ },
+ "strafe_l_earth": {
+  "sole_skate_cm": 0.42,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 106,
+   "frames": [
+    0,
+    14
+   ]
+  }
+ },
+ "strafe_r_earth": {
+  "sole_skate_cm": 0.42,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 283,
+   "frames": [
+    0,
+    14
+   ]
+  }
+ },
+ "walk_earth": {
+  "sole_skate_cm": 0.68,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 268,
+   "frames": [
+    0,
+    14
+   ]
+  }
+ },
+ "walk_back_earth": {
+  "sole_skate_cm": 0.61,
+  "contact_runs": 114,
+  "worst_run": {
+   "vertex": 106,
+   "frames": [
+    0,
+    14
+   ]
+  }
+ },
+ "strafe_l_water": {
+  "sole_skate_cm": 1.49,
+  "contact_runs": 108,
+  "worst_run": {
+   "vertex": 306,
+   "frames": [
+    2,
+    19
+   ]
+  }
+ },
+ "strafe_r_water": {
+  "sole_skate_cm": 1.18,
+  "contact_runs": 108,
+  "worst_run": {
+   "vertex": 368,
+   "frames": [
+    0,
+    4
+   ]
+  }
+ },
+ "walk_water": {
+  "sole_skate_cm": 1.43,
+  "contact_runs": 108,
+  "worst_run": {
+   "vertex": 344,
+   "frames": [
+    0,
+    4
+   ]
+  }
+ },
+ "walk_back_water": {
+  "sole_skate_cm": 1.43,
+  "contact_runs": 113,
+  "worst_run": {
+   "vertex": 306,
+   "frames": [
+    0,
+    19
+   ]
+  }
+ },
+ "strafe_l_fire": {
+  "sole_skate_cm": 0.32,
+  "contact_runs": 54,
+  "worst_run": {
+   "vertex": 302,
+   "frames": [
+    0,
+    9
+   ]
+  }
+ },
+ "strafe_r_fire": {
+  "sole_skate_cm": 0.32,
+  "contact_runs": 54,
+  "worst_run": {
+   "vertex": 364,
+   "frames": [
+    0,
+    9
+   ]
+  }
+ },
+ "walk_fire": {
+  "sole_skate_cm": 0.32,
+  "contact_runs": 54,
+  "worst_run": {
+   "vertex": 302,
+   "frames": [
+    0,
+    9
+   ]
+  }
+ },
+ "walk_back_fire": {
+  "sole_skate_cm": 0.32,
+  "contact_runs": 54,
+  "worst_run": {
+   "vertex": 364,
+   "frames": [
+    0,
+    9
+   ]
+  }
+ },
+ "strafe_l_air": {
+  "sole_skate_cm": 1.38,
+  "contact_runs": 112,
+  "worst_run": {
+   "vertex": 250,
+   "frames": [
+    0,
+    16
+   ]
+  }
+ },
+ "strafe_r_air": {
+  "sole_skate_cm": 1.22,
+  "contact_runs": 112,
+  "worst_run": {
+   "vertex": 282,
+   "frames": [
+    0,
+    16
+   ]
+  }
+ },
+ "walk_air": {
+  "sole_skate_cm": 1.38,
+  "contact_runs": 113,
+  "worst_run": {
+   "vertex": 250,
+   "frames": [
+    0,
+    16
+   ]
+  }
+ },
+ "walk_back_air": {
+  "sole_skate_cm": 1.39,
+  "contact_runs": 113,
+  "worst_run": {
+   "vertex": 250,
+   "frames": [
+    0,
+    16
+   ]
+  }
  }
 }
