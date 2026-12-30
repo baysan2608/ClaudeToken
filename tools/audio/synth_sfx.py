@@ -2553,6 +2553,36 @@ def vane_creak(r):
     return reverb(r, y * env + 0.05 * fnoise(r, n, lo=200, hi=900) * env, 0.6, 0.18, 4500)
 
 
+@sfx("chime", "ambience", -26, 4, "One bronze tube of the chimes on the high ledge (Quiet Hour): the partials of a free bar, long and soft.", max_dur=3.2)
+def chime(r):
+    out = mixn(ns(2.6), (modal([A5, A5 * 1.003, A5 * 2.756, A5 * 5.404], [0.8, 0.5, 0.45, 0.12], [0.42, 0.38, 0.20, 0.06]), 1.0),
+               (burst(r, 0.02, lo=2500, hi=7000, att=0.0004, tau=0.004), 0.10))
+    return reverb(r, out, 0.8, 0.25, 7000, 0.01)
+
+
+@sfx("stump_hum", "ambience", -30, 4, "Wind over a broken column of the Cistern (Quiet Hour): an open pipe that hums, breathy, a note to each.", loop=True)
+def stump_hum(r):
+    n = ns(2.0); t = tarr(n); f = 220.0          # whole periods in 2 s, so the loop closes
+    y = sum(a * np.sin(TWO_PI * f * h * t + p) for h, a, p in ((1, 1.0, 0.0), (2, 0.32, 0.7), (3, 0.14, 1.9), (5, 0.04, 0.3))) * (1 + 0.10 * np.sin(TWO_PI * 1.5 * t) + 0.05 * np.sin(TWO_PI * 4.0 * t + 1))
+    b = np.fft.irfft(np.fft.rfft(white(r, n)) * np.exp(-((np.fft.rfftfreq(n, 1 / SR) - 2 * f) / 160.0) ** 2), n)
+    return y + 0.35 * norm_std(b)
+
+
+@sfx("hollow_step", "movement", -22, 2, "A step on a slab with nothing under it (Quiet Hour): a dull knock and the room below it.")
+def hollow_step(r):
+    out = mixn(ns(0.55), (modal([96, 151, 238, 412], [1.0, 0.7, 0.35, 0.15], [0.085, 0.060, 0.035, 0.015]), 1.0),
+               (fnoise(r, ns(0.05), lo=500, hi=2600) * np.exp(-tarr(ns(0.05)) / 0.008), 0.10))
+    return reverb(r, out, 0.35, 0.30, 1800, 0.012)
+
+
+@sfx("find_open", "ui", -20, 1, "Something the court has kept shows itself (Quiet Hour): low bowl, then two high ones that answer. D and A only.", max_dur=3.6)
+def find_open(r):
+    out = np.zeros(ns(3.0))
+    for tt, f, g in ((0.0, D4, 1.0), (0.35, A4, 0.6), (0.80, D5, 0.55), (1.35, A5, 0.35)):
+        place(out, modal([f, f * 1.0025, f * 2.71, f * 5.15], [0.7, 0.5, 0.22, 0.05], [0.50, 0.44, 0.16, 0.04]), tt, 0.5 * g, check=False)
+    return reverb(r, out, 0.9, 0.28, 5000, 0.012)
+
+
 # ---------------------------------------------------------------------------
 # MIX: the one place where relative playback levels are balanced
 # (K-weighted loudest-100 ms, before 3D attenuation and bus volume)
@@ -2593,7 +2623,7 @@ MIX = {
     # interface
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
     "element_fire": -21.0, "element_air": -21.0, "unlock": -16.0, "tick": -22.0, "challenge_fail": -19.0,
-    "vane_creak": -26.0,
+    "vane_creak": -26.0, "chime": -27.0, "hollow_step": -21.0, "stump_hum": -29.0, "find_open": -20.0,
 }
 
 PRIORITY = {"cue": 100, "combat": 80, "ui": 90, "lightning": 70, "earth": 60, "fire": 60, "water": 55,

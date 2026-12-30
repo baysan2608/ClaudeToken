@@ -27,7 +27,7 @@ const TENSE_FLOOR := 0.74        # the deciding round never falls below this int
 const STORM_FLOOR := 0.24
 const THIN_CHANCE := 0.3         # a section that begins without its pulse
 const THIN_BARS := 4
-const STATES: Array[String] = ["title", "menu", "fight", "tense", "victory", "defeat", "credits"]
+const STATES: Array[String] = ["title", "menu", "fight", "tense", "victory", "defeat", "credits", "quiet"]
 
 var intensity := MusicIntensity.new()
 var decks: Array[MusicDeck] = []
@@ -411,6 +411,9 @@ func _targets() -> void:
 		"title":
 			_wanted[MusicSets.BED] = 1.0
 			_wanted[MusicSets.LEAD] = 1.0
+			return
+		"quiet":                      # alone in a court: the bed, under the place itself
+			_wanted[MusicSets.BED] = 0.45
 			return
 		"menu", "credits":
 			_wanted[MusicSets.BED] = 1.0

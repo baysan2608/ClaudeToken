@@ -32,6 +32,8 @@ func _init(d: Dictionary, u: float, narrow: bool = false) -> void:
 		_lesson(l)
 	elif t.get("active", false):
 		_trial(t)
+	elif not (d.get("quiet", {}) as Dictionary).is_empty():
+		_quiet(d.quiet)
 	else:
 		_drill()
 	add_child(_moves(int(d.get("element", 0))))
@@ -47,6 +49,14 @@ static func leave_word(d: Dictionary) -> String:
 		if (d.get(q[0], {}) as Dictionary).get("active", false):
 			return q[1]
 	return "Title screen"
+
+
+## The Quiet Hour: a riddle for each element, or what was told when it was opened.
+func _quiet(q: Dictionary) -> void:
+	add_child(MenuWidgets.section(q.place, _u, "%d of %d" % [q.found, q.all]))
+	for f: Dictionary in q.finds:
+		_row(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK if f.open else UiStyle.Glyph.DIAMOND, UiStyle.element_color(int(f.element)), 4.0 * _u),
+			f.text, UiStyle.INK_DIM if f.open else UiStyle.INK)
 
 
 func _row(mark: Control, text: String, col: Color = UiStyle.INK) -> HBoxContainer:

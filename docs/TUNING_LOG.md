@@ -657,6 +657,27 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 |---|---|---|---|
 | FR1 | The brackets stood round the capsule: over a rival in a deep stance hung a third of a body of empty air, and whoever lay on the floor lay outside of them | from the feet to the crown of the head as drawn, softly (10 a second); the width stays | duel_ember 5.8 s: air over the head 36 % of the body before, about 15 % now |
 
+## Quiet Hour
+
+One walks through a court alone (`match/quiet_hour.gd`), the four elements open what it hides (`core/finds.gd`, shown by `presentation/finds_view.gd`,
+painted by `tools/blender_env/finds_paint.py`). Order: `docs/research/elements/quiet.md`.
+
+| # | What | Value | Why |
+|---|---|---|---|
+| QH1 | Lens with nobody else there | pivot 0.22 m lower, boom 0.8 m longer; after 5 s without a touch 1.1 m more and a turn of at most 0.10 rad/s towards the nearest of three vistas | the place is what one looks at; the drift is slower than any turn of a fight and ends with the first step |
+| QH2 | Hollow slab (Quarter, Earth) | heard within 1.5 m, a stone lifted within 1.0 m opens it | the sound is wider than the spot, so one searches a little |
+| QH3 | Picture in the pool (Quarter, Water) | 1.2 s on ice within 1.5 m of the middle; the lens then looks down for 5 s | ice from the rim reaches only half way, it takes a second throw from the first sheet |
+| QH4 | Dark bowl (Quarter, Fire) | one of two bowls never lights itself; lit by vented heat only | today's rule for a cold hearth, nothing new to learn |
+| QH5 | Stillness (Cistern, Water) | 4 s on the grate under 0.08 m/s with nothing in motion | nobody stands there that long without meaning to |
+| QH6 | Lightning (Cistern, Fire) | a bolt that runs over at least 4 m of open water | aimed at nobody a bolt flies level and never touches the surface: the rule for conduction could not be met alone |
+| QH7 | Two pans (Cistern, Earth) | 40 kg at rest on each end step, 0.5 s | one stone each; the rings on the steps fill with what lies there |
+| QH8 | Four stumps (Cistern, Air) | a held gust past each; each hums 25 s, all four at once open it | there is time to walk round and for the gauge to fill |
+| QH9 | The mould (Kiln, Earth + Fire) | lava over the plate within 1.1 m of its middle, 3.5 s to set | a wave runs on for 12 m, so what matters is that it ran over the mould, not where it stops |
+| QH10 | Two breaths (Kiln, Air) | two held gusts towards the forge, 0.5 to 6 s apart | the first already throws sparks: the answer to the first is the hint for the second |
+| QH11 | Gates | opens 0.85 m from the wall, 0.75 s of light, 0.45 s to dark, at most 1.5 s dark, 0.9 s back; one has to have been 3 m away first | the next court's files are read from 8 m on, so it is seldom dark for longer than the fade |
+| QH12 | The rival who waits | looks up at 7.5 m, turns and speaks at 5 m, CHALLENGE within 3 m, 1.7 s of bowing at 0.62 rad | nobody is asked by accident while passing, and nobody has to touch them |
+| QH13 | Duel out of the Quiet Hour | same court, same light; Mason, Tide and Vane begin beside where they stood, Warden and Ember where duels of their court begin | lost or won, the card leads back to where one stood |
+| QH14 | What it gives | Banner, Tile, Copper red for a court each; Vesper with a mantle for all twelve | colours far enough (25) from the fourteen there were, in every light |
 ## Ruins: cover that breaks
 
 Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close to it, in every court; no device yet.
@@ -698,3 +719,4 @@ Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close 
 | MN14 | Practice on a phone: courts 10 mm high with the lights in the sky, 0.52 of their light | free play stands in the head of the page (at 130 % on the smallest phone it does not fit and stays on it), the chosen court has half the row and 13.4 mm, lights on the ground of the picture beside or under the name, open courts at 0.75; faces 8.5 instead of 9.1 mm, the words about a rival directly under them |
 | MN15 | On tablets and in tall windows a third to half of the board stood empty under Practice, Controls and the pause pages | the board ends with its page or its rail, the upper edge stays where it is, the lower one travels 0.16 s; phones keep all there is, the way fills what it gets |
 | MN16 | Dawn was mostly slate, with bright jacket showing through the shoulder cloth; Moss an acid green | Dawn: trousers sand too, slate only for the shoulder cloth, wraps, shoes and the cloth at the side; what the shoulder cloth hides of the jacket is left out of the mesh. Moss a greyer lichen green (0.50, 0.64, 0.44), for which Verdigris (opened by Expert) went to a bluer green (0.26, 0.64, 0.60). A sand of value 0.85 is not possible: (0.85, 0.72, 0.50) is 7 under the distance to Saffron and 10 under that to Chalk, so Dawn keeps (1.0, 0.86, 0.56) |
+| MN17 | The Quiet Hour had no way in from the menu | three pictures of the courts on Practice, between the duels and the trials, with what was found there (1 of 4, a tick for all); a tap goes there in the light that free play has for that court, else in its own | 10 mm high on every screen, no word cut at three text sizes |

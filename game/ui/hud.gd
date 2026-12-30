@@ -143,6 +143,7 @@ var _time := 0.0
 var _low_a := 0.0
 var _nofocus_a := 0.0
 var _turn_t := 0.0             # 1 .. 0 after turning the rival's matter: the Focus it paid lights up
+var quiet := false             # the Quiet Hour: nothing to read, only the place
 var _gauge_a := 0.0            # the player's gauges as far as they are in, before easing
 var _rest_a := 0.0             # the rival's, the clock and the words: once the top of the screen is free
 var _balance_t := {}           # per actor id: s the balance bar still stands
@@ -225,13 +226,13 @@ func banner_visible() -> bool:
 
 
 func _own_words() -> bool:
-	return match_info.active or lesson_info.active
+	return quiet or match_info.active or lesson_info.active
 
 
 ## The gauges are up: always, except while a match is between rounds, a trial shows its terms or its result, a lesson says
 ## that it is done, or "Fight" and "Go" have the top of the screen.
 func bars_visible() -> bool:
-	return not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
+	return not quiet and not match_hud.telling() and not (match_info.active and (match_info.phase != "fight" or match_info.headline != "")) and not (trial_info.active and (trial_info.done or trial_info.wait > 0.0)) \
 		and not (lesson_info.active and lesson_info.done)
 
 

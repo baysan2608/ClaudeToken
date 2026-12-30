@@ -245,7 +245,7 @@ func _outcome() -> Dictionary:
 			"practise": not beaten.is_empty(),
 			"rows": rows,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts), "short": _advice(m, pts, true)} if won else {},
-			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level,
+			"next": _next_line(m) if won or QuietHour.is_id(String(m.get("next_id", ""))) else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level,
 			"marks": m.get("marks", []), "marks_new": m.get("marks_new", [])}
 	if trial_info.active and trial_info.done:
 		var t := trial_info

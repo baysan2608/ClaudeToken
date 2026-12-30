@@ -302,6 +302,8 @@ static func item_name(id: String) -> String:
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
+	if QuietHour.is_id(id):
+		return QuietHour.TITLE
 	if Answers.is_id(id):
 		return Answers.ATTACKS[Answers.attack_of(id)].name if Answers.attack_of(id) != "" else Answers.TITLE
 	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:
