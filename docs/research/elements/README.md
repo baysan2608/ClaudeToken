@@ -5,9 +5,7 @@ Six specialists looked at the filmed game beside real water, fire, stone and win
 
 - `findings_<area>.md`: what each of them saw, proposes and proved. Pictures they name as `proof_<area>/...` lie on the machine that made them; the
   ones that matter are in `pictures/`.
-- `trials/<area>/`: their patches and scripts against commit `fe1a280`. They show a direction and are rough: written fast, with absolute paths, some without
-  tests. Take the idea and the numbers, write the code anew.
-- The plan and the state of every stream: `../elements_review.md`. `place.md`, `falls.md`, `quiet.md` and `menus.md` are the
+- The plan and the state of every stream: `../elements_review.md`. `falls.md`, `quiet.md` and `menus.md` are the
   briefs, run with `tools/workflows/stream_pass.js`. Where a brief says `build/scratch/el/proof_<area>/`, take the picture of that name in `pictures/`.
 
-Delete a trial once the stream that uses it is merged, and this folder at the end of the round.
+The trials these papers speak of were taken out once their streams were merged (last seen in commit `e6c1633`). Delete a brief once its stream is merged.
