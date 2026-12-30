@@ -159,6 +159,7 @@ var _outfit_meshes: Array[MeshInstance3D] = []
 var _skins := {}                       # mesh -> the skin it was imported with
 
 # ---- runtime layer inputs
+var glance_at := Vector3.INF          # looks there when nobody is locked (WaitingRival)
 var _parent_game: Node = null         # the Game root (has .world and .quality), if any
 var _vel_meas := Vector3.ZERO         # horizontal ground velocity measured from sim positions (m/s)
 var _have_meas := false
@@ -1771,6 +1772,9 @@ func _update_look(a: ActorState, target: ActorState, f: Vector3, dt: float, off:
 		w = 0.85
 	elif target != null and target.pos.distance_squared_to(a.pos) < 24.0 * 24.0:
 		rig.look_world = target.pos + Vector3(0, 1.45, 0)
+		w = 0.85
+	elif glance_at != Vector3.INF:
+		rig.look_world = glance_at
 		w = 0.85
 	elif free:
 		_glance_t -= dt

@@ -678,6 +678,29 @@ Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close 
 | RU13 | A bundle of tiles turned from brown to orange in the hand, a block from basalt to yellow | the part itself is carried on, same material, same light; hot, it goes over to the shader of stones at the brightness it had (`RuinStone.LIKE`) | mean colour printed for the frame before and after, three courts |
 | RU14 | Up to 13,000 triangles and 5 draws more in a frame, dearest frame 0.24 ms | inner faces and backs of tiles taken out, one landing a tick, dust and landings in different ticks | +3 draws, +4,500 to +6,800 triangles; 0.13 ms |
 
+## Quiet Hour
+
+One walks through a court alone (`match/quiet_hour.gd`), the four elements open what it hides (`core/finds.gd`, shown by `presentation/finds_view.gd`,
+painted by `tools/blender_env/finds_paint.py`). Order: `docs/research/elements/quiet.md`.
+
+| # | What | Value | Why |
+|---|---|---|---|
+| QH1 | Lens with nobody else there | pivot 0.22 m lower, boom 0.8 m longer; after 5 s without a touch 1.1 m more and a turn of at most 0.10 rad/s towards the nearest of three vistas | the place is what one looks at; the drift is slower than any turn of a fight and ends with the first step |
+| QH2 | Hollow slab (Quarter, Earth) | heard within 1.5 m, a stone lifted within 1.0 m opens it | the sound is wider than the spot, so one searches a little |
+| QH3 | Picture in the pool (Quarter, Water) | 1.2 s on ice within 1.5 m of the middle; the lens then looks down for 5 s | ice from the rim reaches only half way, it takes a second throw from the first sheet |
+| QH4 | Dark bowl (Quarter, Fire) | one of two bowls never lights itself; lit by vented heat only | today's rule for a cold hearth, nothing new to learn |
+| QH5 | Stillness (Cistern, Water) | 4 s on the grate under 0.08 m/s with nothing in motion | nobody stands there that long without meaning to |
+| QH6 | Lightning (Cistern, Fire) | a bolt that runs over at least 4 m of open water | aimed at nobody a bolt flies level and never touches the surface: the rule for conduction could not be met alone |
+| QH7 | Two pans (Cistern, Earth) | 40 kg at rest on each end step, 0.5 s | one stone each; the rings on the steps fill with what lies there |
+| QH8 | Four stumps (Cistern, Air) | a held gust past each; each hums 25 s, all four at once open it | there is time to walk round and for the gauge to fill |
+| QH9 | The mould (Kiln, Earth + Fire) | lava over the plate within 1.1 m of its middle, 3.5 s to set | a wave runs on for 12 m, so what matters is that it ran over the mould, not where it stops |
+| QH10 | Two breaths (Kiln, Air) | two held gusts towards the forge, 0.5 to 6 s apart | the first already throws sparks: the answer to the first is the hint for the second |
+| QH11 | Gates | opens 0.85 m from the wall, 0.75 s of light, 0.45 s to dark, at most 1.5 s dark, 0.9 s back; one has to have been 3 m away first | the next court's files are read from 8 m on, so it is seldom dark for longer than the fade |
+| QH12 | The rival who waits | looks up at 7.5 m, turns and speaks at 5 m, CHALLENGE within 3 m, 1.7 s of bowing at 0.62 rad | nobody is asked by accident while passing, and nobody has to touch them |
+| QH13 | Duel out of the Quiet Hour | same court, same light; Mason, Tide and Vane begin beside where they stood, Warden and Ember where duels of their court begin | lost or won, the card leads back to where one stood |
+| QH14 | What it gives | Banner, Tile, Copper red for a court each; Vesper with a mantle for all twelve | colours far enough (25) from the fourteen there were, in every light |
+| QH15 | What a fresh pair of eyes missed | hand tile 1.5 m (1.15) and the lens looks down for 5 s when it opens; painted figures 0.5 m beside the lamp of their arch | the hands were a smudge, the lamp hung before the body |
+
 ## Menus
 
 | # | What was wrong | Now | Seen in |

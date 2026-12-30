@@ -168,6 +168,10 @@ func _tour() -> void:
 			g.load_scenario(id)
 			for i in 5:
 				await host.process_frame
+	for id: String in QuietHour.IDS:
+		g.load_scenario(id)
+		for i in 5:
+			await host.process_frame
 	for page in SettingsPanel.Page.size():
 		g.open_menu(page)
 		await host.process_frame
@@ -347,7 +351,12 @@ func _end_bout() -> void:
 		_did("to the title, and watches")
 		g._quit_to_title()
 		_next = frames + 300
-	elif then < 0.7:
+	elif then < 0.5:
+		var id: String = QuietHour.IDS[rng.randi() % QuietHour.IDS.size()] + ["", "@storm"][rng.randi() % 2]
+		_did("walks about in " + id)
+		g._on_practice_selected(id)
+		_pupil_until = frames + 900
+	elif then < 0.75:
 		var ids := TrainingPath.LESSONS.map(func(l: Dictionary) -> String: return l.id)
 		var id: String = ids[rng.randi() % ids.size()]
 		_did("takes the lesson " + id)
