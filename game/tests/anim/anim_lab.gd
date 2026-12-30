@@ -310,6 +310,25 @@ func _take_fall() -> void:
 			cue(0.4, _hit.bind(from, "lightning", 2.0, 0.0, 14.0))
 		"cyclone":
 			cue(0.4, _hit.bind(from, "air", 11.0, 1.5, 7.0))
+		"ko":                                                     # the last blow
+			length = 4.0
+			p.health = 1.0
+			cue(0.4, _hit.bind(from, "fire", 4.0, 0.0, 14.0))
+		"at_wall":                                                # a wall behind him
+			p.pos = Vector3(0, 0, 15.2)
+			p.pos.x = 6.0
+			cue(0.4, _hit.bind(from, "fire", 5.0, 0.0, 14.0))
+		"off_terrace":
+			p.pos = Vector3(0, 0.6, 10.45)
+			p.facing = PI
+			cue(0.4, _hit.bind(-from, "fire", 5.0, 0.0, 14.0))
+		"into_pool":
+			p.pos = Vector3(6.5, 0, 0)
+			p.facing = PI * 0.5
+			cue(0.4, _hit.bind(Vector3(-1, 0, 0), "fire", 6.0, 0.0, 14.0))
+		"again":                                                  # struck once more while he lies there
+			cue(0.4, _hit.bind(from, "fire", 3.0, 0.0, 14.0))
+			cue(1.1, _hit.bind(from, "stone", 1.5, 0.0, 5.0))
 		"wall":
 			var b := world.spawn_body(Sim.Mat.STONE, Sim.Form.WALL, 200.0, p.pos + from * 0.75, "lab")
 			b.wall_half = Vector3(0.9, 0.75, 0.16)

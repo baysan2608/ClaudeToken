@@ -643,6 +643,7 @@ func push_state(a: ActorState) -> void:
 	var falling := rig != null and rig.fall.on
 	_react_to_sim(a)
 	if falling and rig.fall.on:
+		rig.fall.out = a.health <= 0.0           # the last blow: nothing holds him
 		rig.fall.step(a.pos, a.vel)
 	_sim_vel = a.vel
 	_blow = {}
