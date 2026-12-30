@@ -137,7 +137,7 @@ def torso(P0):
     d = smin(d, ellipsoid(P, (0, -0.010, 0.950), (0.1480, 0.1020, 0.1150)), 0.06)
     d = smin(d, ellipsoid(P, (0.068, -0.058, 0.890), (0.0720, 0.0600, 0.0850)), 0.04)     # gluteus
     # shoulder girdle: clavicle, trapezius, lats
-    d = smin(d, capsule(P, (0.020, 0.048, 1.418), (0.150, 0.010, 1.424), 0.0125, 0.0165), 0.026)
+    d = smin(d, capsule(P, (0.018, 0.053, 1.420), (0.150, 0.012, 1.426), 0.0105, 0.0150), 0.016)
     d = smin(d, capsule(P, (0.020, -0.035, 1.450), (0.150, -0.012, 1.405), 0.0330, 0.0330), 0.040)
     d = smin(d, capsule(P, (0.120, -0.030, 1.335), (0.095, -0.035, 1.180), 0.0480, 0.0300), 0.040)
     # pectorals, sternum groove, serratus / ribs, abdominals

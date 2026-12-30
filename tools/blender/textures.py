@@ -64,7 +64,7 @@ def paint_skin(part, V, Q, N, C, at):
     M[:, 0] = np.abs(M[:, 0])
     x, y, z = M.T
     rgb = _base(n, (0.975, 0.955, 0.930))
-    rgb = rgb * (1 + 0.018 * noise(V, 0.045, 1) + 0.014 * noise(V, 0.014, 2))[:, None]
+    rgb = rgb * (1 + 0.026 * noise(V, 0.045, 1) + 0.022 * noise(V, 0.014, 2))[:, None]
     red = np.zeros(n)
     rough = np.full(n, 1.0)
     h = np.zeros(n)
@@ -73,9 +73,9 @@ def paint_skin(part, V, Q, N, C, at):
         import faces
         face = faces.FACES[part.face]
         fold = 0.5                                        # the face stays clean: creases are left to the normal map and the light
-        red = np.maximum(red, 0.55 * gauss((x - 0.043, 0.022), (z - 1.600, 0.018), (y - 0.070, 0.04)))        # cheeks
-        red = np.maximum(red, 0.50 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
-        red = np.maximum(red, 0.60 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
+        red = np.maximum(red, 0.85 * gauss((x - 0.043, 0.022), (z - 1.600, 0.018), (y - 0.070, 0.04)))        # cheeks
+        red = np.maximum(red, 0.85 * gauss((x, 0.016), (z - 1.597, 0.012), (y - 0.105, 0.02)))                  # nose tip
+        red = np.maximum(red, 0.95 * sstep(0.070, 0.078, x) * sstep(0.03, 0.01, y) * sstep(1.59, 1.60, z))    # ears
         red = np.maximum(red, 0.25 * gauss((x - 0.032, 0.017), (z - 1.634, 0.012), (y - 0.085, 0.02)))         # lids
         # lips
         up = interp(x, [0, 0.0065, 0.015, 0.0245, 0.028], [1.5735, 1.5752, 1.5728, 1.5668, 1.5650])
@@ -140,7 +140,7 @@ def paint_skin(part, V, Q, N, C, at):
         for nm, (uu, s0, ln, r0, r1) in sb.FINGERS.items():
             fan = uu * 0.16
             for f in (0.0, 0.46, 0.76):
-                red = np.maximum(red, (0.62 if f == 0 else 0.48) * gauss((L[:, 0] - s0 - ln * f, 0.0085), (L[:, 1] - uu - fan * f, 0.010)) * sstep(0.004, -0.004, L[:, 2]))
+                red = np.maximum(red, (0.90 if f == 0 else 0.65) * gauss((L[:, 0] - s0 - ln * f, 0.0085), (L[:, 1] - uu - fan * f, 0.010)) * sstep(0.004, -0.004, L[:, 2]))
             red = np.maximum(red, 0.40 * gauss((L[:, 0] - s0 - ln + 0.005, 0.010), (L[:, 1] - uu - fan, 0.009)))
             nl = gauss((L[:, 0] - (s0 + ln - 0.0068), 0.0062), (L[:, 1] - uu - fan, 0.0052)) * (L[:, 2] < -0.001)
             nl = sstep(0.35, 0.55, nl)

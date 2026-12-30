@@ -44,6 +44,9 @@ uniform float dust_side = -1.0;            // -1 the back .. 1 the front
 uniform float dust_low = 0.0;              // below the knee
 uniform vec3 dust_color = vec3(0.34, 0.29, 0.23);
 // ---- eyes: u and v change of the eye's own map per metre to the side and up, blink 0 open .. 1 shut, gaze in metres on the eyeball
+// The light of a close picture (FighterView._light_portrait): xyz where its key stands (world), w how much of it, 0 outside of portraits.
+uniform vec4 portrait = vec4(0.0);
+uniform vec3 portrait_color = vec3(1.0, 0.9, 0.78);
 uniform vec4 eye_axes = vec4(0.0);
 uniform float blink = 0.0;
 uniform vec2 gaze = vec2(0.0);
@@ -172,6 +175,8 @@ void fragment() {
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);
 	base = mix(base, GREYED * tint[4].rgb * (0.8 + 0.5 * det.z), skin * v_flow.w * smoothstep(0.50, 0.12, tex.g) * 0.85);
 	bump += det.xy * v_mat.y;
+	float pores = skin * second * smoothstep(3.2, 1.8, -VERTEX.z);
+	bump += det.xy * 0.35 * pores;
 #ifdef NAP
 	if (v_strip.w > 0.5) {
 		// dark at the root and along its edges, lighter towards the tip; no two alike
@@ -247,6 +252,8 @@ void fragment() {
 #ifdef NAP
 	gloss *= mix(1.0, UV.x > 0.5 ? 0.12 : 0.60, v_strip.w);        // curls do not shine
 #endif
+	gloss *= 1.0 + 0.9 * det.z * pores;
+	rough += 0.10 * det.w * pores;
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
 	// ---- WATERLINE (stream water): the pool takes the red out of what is under it, and where they meet the surface climbs up the leg in a thin light line
 	if (water_y > -50.0) {
@@ -297,6 +304,12 @@ void fragment() {
 	vec3 e = base * (fill + lift * (0.4 + 0.6 * up) + floor_light * down * (0.4 + 0.6 * down) + v_near * facing * facing);
 	e += sheen_color * (base * 0.8 + 0.03) * grazing * grazing * grazing * sheen * up * v_mat.w * 4.0;
 	e += cloth * (sheen_color * up + near_color * facing * 0.5) * 0.030 * grazing * sqrt(grazing) * (1.0 - 0.6 * wet);        // the nap of the cloth gives dark clothes their form
+	if (portrait.w > 0.0) {
+		float key = clamp(dot(n, portrait.xyz) * 0.72 + 0.28, 0.0, 1.0);
+		float behind = smoothstep(-0.10, 0.65, dot(n, normalize(vec3(-portrait.x, 0.35, -portrait.z))));       // the third light parts hair and shoulder from what is behind them
+		e += portrait_color * portrait.w * base * (key * key * 0.62 + (1.0 - grazing) * 0.13);
+		e += sheen_color * portrait.w * (base * 0.7 + 0.035) * grazing * grazing * (grazing * 1.1 * behind);
+	}
 	e *= ao;
 	float edge_light = smoothstep(0.30, 0.95, grazing);
 	e += v_misc.z * (base * far_lift * (0.55 + 0.45 * up) + rim_color * (base * 0.6 + 0.10) * edge_light * (0.25 + 0.75 * up)) * (0.4 + 0.6 * ao);
@@ -337,6 +350,8 @@ void light() {
 	float turned = open * skin * smoothstep(0.32, -0.05, nl) * f_for_light.z * f_for_light.z * 0.42;
 	vec3 given = mix(soft, vec3(dot(soft, vec3(0.25, 0.50, 0.25))), 0.4 + 0.6 * fair);        // ... in no colour of its own
 	DIFFUSE_LIGHT += sun * (soft * ATTENUATION + given * max(turned - ATTENUATION, 0.0)) * (1.0 - 0.18 * hair);       // strands shade each other
+	// a shadow that falls on skin: a red seam where it begins, and inside it the light that came in beside it, never grey
+	DIFFUSE_LIGHT += sun * vec3(1.0, 0.30, 0.16) * (skin * open * clamp(nl, 0.0, 1.0) * (ATTENUATION * (1.0 - ATTENUATION) * 0.55 + (1.0 - ATTENUATION) * 0.11));
 	// ears and fingers with the sun behind them
 	float back = clamp(dot(VIEW, -LIGHT), 0.0, 1.0);
 	DIFFUSE_LIGHT += sun * vec3(1.0, 0.24, 0.10) * (back * back * back * v_own.w * skin * max(ATTENUATION, open * 0.8) * 0.9);

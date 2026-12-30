@@ -423,6 +423,7 @@ def under_wrap(kind):
         over = (z - 1.368) - 0.92 * (x - 0.004)                                # < 0: the left half, lying on top, up to its edge
         h = 0.0042 + 0.0026 * sstep(0.0015, -0.0015, over) + 0.0012 * np.exp(-((over + 0.006) / 0.004) ** 2)
         seam = np.abs(over + 0.011)
+        h -= 0.0130 * sstep(0.008, 0.026, gb.NECK_V + 2.35 * np.abs(x) - z)      # where the tunic covers it, it stays well inside: two sheets this close would come through each other
     else:
         k = (z + 0.16 * x * np.sin(z * 90) - 1.10) / 0.021
         f = k % 1.0
