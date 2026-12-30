@@ -16,6 +16,7 @@ const MORE := 9000
 const DRAWS := 4
 
 var _first := Vector2i.ZERO          # draws and primitives of the first picture
+var _most := Vector2i.ZERO           # ... most that any picture has had more than that
 var _i := 0
 var _side := 1.0
 var _spots: Array[Vector3] = []
@@ -105,6 +106,7 @@ func _cues() -> void:
 						done += 1
 					frame += 1
 					_views("film_%03d" % frame)
+	print("most in any picture: draws %+d, triangles %+d%s" % [_most.x, _most.y, "  OVER" if _most.x > DRAWS or _most.y > MORE else ""])
 
 
 func _strike(share: float) -> void:
@@ -178,6 +180,7 @@ func _views(nm: String, part: Array = []) -> void:
 			if _first == Vector2i.ZERO:
 				_first = now
 			now -= _first
+			_most = _most.max(now)
 			print("%s  more: draws %+d, triangles %+d%s" % [nm, now.x, now.y, "  OVER" if now.x > DRAWS or now.y > MORE else ""])
 	cam.global_transform = was
 	cam.force_update_transform()
