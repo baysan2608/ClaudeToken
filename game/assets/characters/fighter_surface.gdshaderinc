@@ -68,6 +68,7 @@ varying float v_under;        // WATERLINE: m below the surface
 varying vec3 v_misc;          // detail layer, handedness of the tangent frame, far
 #ifdef NAP
 varying float v_reach;        // how far this copy stands off: 1 the longest hairs
+varying vec4 v_strip;         // a single strand (fighter_strands.gd): along it, its tone, across it -1..1, is it one
 #endif
 varying vec3 f_for_light;      // set in fragment(): shade of the strand, reflectance, ambient occlusion
 
@@ -127,6 +128,7 @@ void vertex() {
 	}
 #ifdef NAP
 	v_reach = 1.0 - COLOR.a;
+	v_strip = vec4(CUSTOM0.xy, COLOR.a * 2.0 - 1.0, step(0.9, CUSTOM1.w));
 	VERTEX *= step(0.5, second);         // not on the lowest tier, nor from afar
 #endif
 	if (slot == 5) {
@@ -163,13 +165,25 @@ void fragment() {
 #ifdef NAP
 	// every hair is a spot of the detail map; the higher the copy, the fewer reach it, and the thinner they are
 	float hairs = 0.5 + 0.9 * det.z + 0.5 * det.w;
-	if (hairs < 0.28 + 0.62 * v_reach) discard;
+	if (v_strip.w < 0.5 && hairs < 0.28 + 0.62 * v_reach) discard;
 	ao = max(mix(ao, 1.0, v_reach * 0.7), 0.6);         // the turned-in rim of the cap is baked black
 #endif
 	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.55);
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);
 	base = mix(base, GREYED * tint[4].rgb * (0.8 + 0.5 * det.z), skin * v_flow.w * smoothstep(0.50, 0.12, tex.g) * 0.85);
 	bump += det.xy * v_mat.y;
+#ifdef NAP
+	if (v_strip.w > 0.5) {
+		// dark at the root and along its edges, lighter towards the tip; no two alike
+		float across = min(v_strip.z * v_strip.z, 1.0);           // (a sample beside a thin tip lies outside of it)
+		float tone = clamp(v_strip.y, 0.0, 1.0);
+		base = v_tint * GREYED * (0.38 + 0.62 * tone * tone) * (1.0 + 0.55 * det.z) * mix(0.70, 1.08, smoothstep(0.0, 0.45, v_strip.x)) * (1.0 - 0.35 * across);
+		ao = mix(0.55, 1.0, smoothstep(0.0, 0.5, v_strip.x)) * (1.0 - 0.30 * across);
+		bump = det.xy * 0.9;
+	}
+#else
+	base *= mix(0.62, 1.0, max(1.0 - hair * v_flow.w * second, smoothstep(3.0, 8.5, -VERTEX.z)));      // the dark between the strands
+#endif
 	// ---- folds of the garment
 	float worn = 0.0;
 	vec2 at_x = dFdx(v_fold.xy);
@@ -230,6 +244,9 @@ void fragment() {
 	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (0.34 * hair + 0.07 * skin);
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
+#ifdef NAP
+	gloss *= mix(1.0, UV.x > 0.5 ? 0.12 : 0.60, v_strip.w);        // curls do not shine
+#endif
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
 	// ---- WATERLINE (stream water): the pool takes the red out of what is under it, and where they meet the surface climbs up the leg in a thin light line
 	if (water_y > -50.0) {

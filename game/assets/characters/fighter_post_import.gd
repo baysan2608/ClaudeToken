@@ -13,6 +13,7 @@ extends EditorScenePostImport
 ## - `outfit_<id>_shadow` is one surface of about 3,000 triangles that only casts the shadow; its hems swing too (fighter_shadow.gdshader);
 ## - only the default outfit is visible.
 
+const Strands := preload("res://assets/characters/fighter_strands.gd")
 const TEX := "res://assets/characters/textures/fighter_%s_%s.png"
 const SHADER := "res://assets/characters/fighter_surface%s.gdshader"
 const DEFAULT_OUTFIT := "player"
@@ -180,7 +181,7 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 	var caster := _node(scene, skel, parts[0], "outfit_%s_shadow" % id, _shadow_mesh(lumps))
 	caster.visible = body.visible
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	_nap(scene, skel, id, parts, ease_out)
+	_nap(scene, skel, id, parts, ease_out, lumps)
 
 
 ## How much higher than in the common sculpt the edge of the upper lid lies on this head, as a + b * t (t: -1 inner corner .. 1 outer): faces.py bends it.
@@ -269,18 +270,18 @@ static func _reroot(l: Lump) -> void:
 
 ## Cropped hair and beards stand off the skin: thin copies of the cap, each cut down by fighter_hair.gdshader to the hairs that reach that
 ## far, so its edge is one of hairs. One draw call more, for whoever has such hair, and only close up.
-func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dictionary) -> void:
+func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dictionary, lumps: Dictionary) -> void:
 	var l := Lump.new()
 	var atlas := ""
 	for mi: MeshInstance3D in parts:
 		var part := String(mi.name).trim_prefix("outfit_")
-		if not part.get_slice("_", 0) in NAPPED:
-			continue
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
 			if not src.resource_name.begins_with("hair@"):
 				continue
 			atlas = src.resource_name.get_slice("@", 1).get_slice(".", 0)
+			if not part.get_slice("_", 0) in NAPPED:
+				continue
 			for k in range(1, NAP_LAYERS + 1):
 				var from := l.v.size()
 				_add(l, mi, s, SLOTS.find("hair"), float(ease_out.get(part, 0.0)), part, 0.0)
@@ -291,6 +292,7 @@ func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dic
 					l.c[i].a = 1.0 - float(k) / NAP_LAYERS
 	if atlas == "":
 		return
+	_strands(l, id, lumps)
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = l.v
@@ -318,6 +320,46 @@ func _nap(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: Dic
 	hair.visible = id == DEFAULT_OUTFIT
 	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hair.visibility_range_end = NAP_TO
+
+
+## Single strands over the sculpted hair and out of the skin round it (fighter_strands.gd). They hang on the head alone.
+func _strands(l: Lump, id: String, lumps: Dictionary) -> void:
+	var faces := PackedVector3Array()
+	var bone := PackedInt32Array()
+	var weight := PackedFloat32Array()
+	for from: Lump in lumps.values():
+		for i in range(0, from.ix.size(), 3):
+			var use := true
+			for j in 3:
+				var at := from.ix[i + j]
+				use = use and from.v[at].y > 1.48 and roundi(from.c[at].r * 8.0) in [0, 4]
+			if use:
+				for j in 3:
+					faces.append(from.v[from.ix[i + j]])
+		if bone.is_empty():
+			for i in from.v.size():
+				if roundi(from.c[i].r * 8.0) == 5:           # an eye: all head
+					bone = from.b.slice(i * 4, i * 4 + 4)
+					weight = from.w.slice(i * 4, i * 4 + 4)
+					break
+	if bone.is_empty():
+		return
+	var s := Strands.new()
+	s.grow(id, faces)
+	var first := l.v.size()
+	l.v.append_array(s.v)
+	l.n.append_array(s.n)
+	l.t.append_array(s.t)
+	l.c.append_array(s.c)
+	l.uv2.append_array(s.uv2)
+	l.fold.append_array(s.place)
+	l.own.append_array(s.own)
+	for i in s.v.size():
+		l.uv.append(Vector2(1.0 if id in ["mason", "warden"] else 0.0, 0.0))
+		l.b.append_array(bone)
+		l.w.append_array(weight)
+	for i in s.ix:
+		l.ix.append(first + i)
 
 
 func _node(scene: Node, skel: Skeleton3D, like: MeshInstance3D, nm: String, mesh: Mesh) -> MeshInstance3D:

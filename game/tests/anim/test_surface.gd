@@ -327,5 +327,5 @@ func test_the_women_have_a_womans_body() -> void:
 	for id: String in ["mason", "warden"]:
 		check(absf(hip[id] - hip.player) < 0.002, "%s: the men share one body" % id)
 	check(waist.tide < waist.warden * 0.95, "one coat, two bodies: Tide's waist is slimmer (%.0f and %.0f mm)" % [waist.tide * 1000.0, waist.warden * 1000.0])
-	check(scene.find_child("outfit_mason_nap", true, false) != null and scene.find_child("outfit_tide_nap", true, false) == null, "only cropped hair has a nap")
+	check(scene.find_child("outfit_mason_nap", true, false) != null and scene.find_child("outfit_tide_nap", true, false) != null, "every head has strands")
 	scene.free()
