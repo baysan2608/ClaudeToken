@@ -350,6 +350,31 @@ Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every s
 | ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
 | ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
 
+## One body
+
+Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `docs/ANIMATION_RUNTIME.md`, "One body". Only the view: no rule, tick or input changed.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EB1 | A blow on the run stopped the legs or slid over them | the run goes on under it, shoulders counter-turned; `earth_stride` for a stone | contact 3 to 26 ms off its tick, the carrying foot moves under 0.7 cm |
+| EB2 | A ride was the end of the evade with the legs running | four low poses, the body leaning up to 24 deg into the curve; straight on into blow or run | strips; Earth stands on the stone, 27 cm up, no longer in it |
+| EB3 | At a cut the hands stopped and started again | pose and speed run out over 0.05 to 0.16 s, the throw begins 0.19 s before the stone leaves | hands at cuts 335 -> 267 m/s2 in the middle, 1599 -> 790 at 90 %; jolts over 1200 anywhere 262 -> 195 (what is left is mostly the snap of the blows); planted soles hold in 99.81 % of the pictures (99.68) |
+| EB4 | He rose to a walk between two blows | `LowStep`, a way of stepping for each element | drops a minute in legs of usual length, player: Mason 17 -> 1, Vane 7 -> 1, Tide 4 -> 2, Ember 6 -> 2, Warden 9 -> 3; rival: 0 -> 0, 6 -> 1, 15 -> 5, 20 -> 6, 25 -> 14 (some of the Warden's are steps of the court, not the hips); low within 8 m of a rival, until 4 s without a blow |
+| EB5 | 45 kg were held like 4 | knees, trunk, steps, a late swing, the body after the throw; a hard push drags him over his soles | hips 2.7 cm lower at 20 kg and 6.9 at 45; 16, 19 and 25 cm forward at the release |
+| EB6 | The hands ran 0.50 s behind the water | they lead it | 0.13 s ahead, correlation 1.00 |
+| EB7 | A sent wall was thrown like a stone, a kiln drawn like a stone, the glide hung upright | `wall_send`, `hearth_draw`, a bank up to 18 deg and wind from below | strips |
+| EB8 | After a review: a blow on the run hung in the air, both soles up for 7 to 25 ticks | no braking under it while he goes the way he faces; past 0.07 s he comes down | at most 7, 9, 9, 11 ticks (Earth, Water, Fire, Air; a plain run 8) |
+| EB9 | A quick stone rose beside him | the front hand under it, the fist waits 6 cm before its near side and goes out with it | the hand rises 19 to 26 cm; seen in the game |
+| EB10 | A hard push of wind stood him up: the rules let him hop 5 cm, so nothing held his feet | soles down for 0.26 s, hips not up (dragging: EB15) | 0 cm for 15 ticks (was 3 to 5), hips 65 to 62 cm (was 72 to 84) |
+| EB11 | A blow out of a ride sprang up 32 cm | legs over 0.23 s, hips rise 0.35 m/s while it lasts | Water 13 cm, Fire 12, Air 6 in 16 ticks |
+| EB12 | Earth rode a ball | 1.6 wide, 0.45 high, still, feet square under the hips | seen in the game |
+| EB13 | 45 kg were strolled with | the hips stay at the height of the hold, stride 0.68 | 58 to 62 cm walking (was 74 to 78), 20 kg 71 to 75 |
+| EB14 | The rides stood still in themselves | 6 cm deeper in a curve, knees pump 3.5 cm, head and hand into it, bank from speed times turn | on 5.5 m: Water 18 to 23 deg (was 10 to 12), hand 13.9 cm (was 8.8), hips 7.5 (was 5.6) |
+| EB15 | EB10 went by his speed, so a runner's soles slid at every hit | it goes by what the hit adds; held, dragged 15 cm at most, then low catching steps | 34 pushes in 200 s, none under 5 m/s; soles that slide while planted 168 -> 27 of 24000 pictures; test over two duels |
+| EB16 | The glide leaned out of the curve, a side was swapped | into it | sign checked in the test |
+| EB17 | A load hardly swung, a rival keeps him facing | it swings out of a side step as well | at most 4 deg in duels (was 1.6) |
+| EB18 | Clips: Earth's ride leaned over the edge, hearth_draw came from the arms, wall_send ended in a guard | upright with the palms down; hips 13 cm to and fro; hands straight into the stance, the front foot steps back | strips; `validate_fighter.py`: soles in all limits |
+
 ## Ground, stones in the hand, wind
 
 Drawn only; no rule, input or number of the simulation changed. Pictures by the game's camera in `show_earth` and `show_air`, 960 x 444; overdraw by `vfx_stage.gd --overdraw`.

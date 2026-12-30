@@ -1,6 +1,6 @@
 # Fighter rig and animation (`fighter.glb`)
 
-One articulated fighter (about 1.75 m) with seven exchangeable outfits, baked textures and 83 in-place animation clips, generated
+One articulated fighter (about 1.75 m) with seven exchangeable outfits, baked textures and 90 in-place animation clips, generated
 entirely by script from an empty Blender scene. Gameplay code moves the character; the animation is presentation only.
 Original design: nothing here references any existing franchise and no third-party asset is used.
 
@@ -18,15 +18,15 @@ Original design: nothing here references any existing franchise and no third-par
 | `parts.py`, `fighter_character.py` | cache and part record; the parts list: triangle budgets, UV cuts, weights, outfit membership |
 | `lowpoly.py`, `textures.py`, `clay.py` | decimation, UV unwrap and packing, skin weights; surface painting and Cycles bakes; clay previews |
 | `fighter_skeleton.py`, `fighter_scene.py` | rest skeleton; node and material set-up |
-| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py`, `clips_strikes.py`, `clips_victory.py`, `clips_guards.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue; the second and third strike of each tap; how each of the six wins |
+| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py`, `clips_strikes.py`, `clips_victory.py`, `clips_guards.py`, `clips_flow.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue; the second and third strike of each tap; how each of the six wins; what joins one move to the next |
 | `skinning.py`, `hems.py` | shared weight fields (armhole, workshop pose); clean garment borders |
 | `validate_fighter.py`, `fighter_preview.py`, `validate_fighter.gd` | validation, Blender side and Godot side |
 | `feet.py`, `deform.py` | foot skate check; cloth stretch and show-through check per outfit and pose (both used by `validate_fighter.py`) |
 | `quick_look.py` | strips of clips straight from the glb, or of the running game from `.pose` files, in a second and without the engine (below) |
 | `pose_sheet.py` | six outfits x ten extreme poses rendered by the engine |
 | `godot_preview_closeup.gd` | engine close-ups and contact strips of any clip, view and outfit |
-| `assets_src/fighter.blend` | armature, all meshes, all 83 actions (fake-user, LINEAR keys, 30 fps) |
-| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 83 animations (no images) |
+| `assets_src/fighter.blend` | armature, all meshes, all 90 actions (fake-user, LINEAR keys, 30 fps) |
+| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 90 animations (no images) |
 | `game/assets/characters/textures/fighter_*.png` | eight 1024 px atlases x albedo / normal / orm, plus `fighter_detail.png` (four tiling 512 px layers, a texture array: linen, skin, gauze, hair) and `fighter_folds.png` (folds of a garment, 512 px) |
 | `game/assets/characters/fighter_clips.json` | `{clip: {duration, loop, contact, notes, frames}}` |
 | `game/assets/characters/fighter_hair.gdshader` | the nap: strand shells of cropped hair (the `NAP` parts of `fighter_surface.gdshaderinc`) |
@@ -239,7 +239,7 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
   the design ground speed, so feet do not skate when the root moves at that speed (scale playback by actual / design speed).
   Hips are lowered automatically wherever a planted leg would overstretch.
 
-## Clips (83)
+## Clips (90)
 
 `frames` x 1/30 = duration. "spec" shows the requested value where 30 fps quantisation changes it.
 
@@ -328,6 +328,13 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `entrance_ember` | 45 | 1.500 | once | 0.300 | Ember: right, left, back into the guard with a snap of the shoulders; cannot wait. |
 | `entrance_vane` | 54 | 1.800 | once | - | Vane: winds up, turns onto one foot with the arms out like a weathercock finding the wind, and lets himself down again. |
 | `entrance_warden` | 60 | 2.000 | once | 1.400 | Warden: gathers both open hands slowly to the sky, then presses it all down in one stroke. |
+| `earth_stride` | 18 | 0.600 | - | 0.233 | On the run: the hand scoops down past the hip as the leading heel strikes, takes the stone up with it and palms it away in one arc; contact = the stone leaves (0.23 s). The legs are the run's own at runtime. |
+| `ride_earth` | 30 | 1.000 | loop | - | Square and heavy on a sliding slab, both palms pressing it down. Loops. |
+| `ride_water` | 30 | 1.000 | loop | - | Rides a wave sideways as on a board: knees deep, the rear hand trails in the water, the front one feels ahead. Loops. |
+| `ride_fire` | 24 | 0.800 | loop | - | Thrown forward by the jets: one line from the rear foot to the head, both palms driven back and down. Loops. |
+| `ride_air` | 30 | 1.000 | loop | - | Nearly upright over the leading foot, the other leg let go behind, the arms trimming. Loops. |
+| `wall_send` | 18 | 0.600 | - | 0.233 | Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s). |
+| `hearth_draw` | 48 | 1.600 | loop | - | Hand over hand: one reaches out to the fire while the other pulls what it has taken in and round the body. Loops. |
 
 Simplified clips (kept deliberately simple, mostly pose-to-pose): `fall`, `glide`, `air_dash`, `stagger`, `water_freeze`, `earth_hold`, `magma_hold`. `knockdown`/`getup`
 use the whole-body lying pose (root stays put; the body then extends about 0.9 m behind and 0.7 m ahead of the root).
@@ -369,7 +376,7 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 
    `assets_src/fighter_pose_sheet.jpg` shows six outfits x ten poses with the final textures; reviewed by eye, no torn cloth.
 4. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
-   triangle budgets, default visibility, no track on a simulated bone, 83 clips with matching lengths and loop modes: all pass.
+   triangle budgets, default visibility, no track on a simulated bone, 90 clips with matching lengths and loop modes: all pass.
    Rest height 1.74 m without head cover; character **faces +Z**; left hand at +X. Seven clip/time samples of nine bones against
    Blender: **max error 0.01 mm**.
 5. **Engine render** (`godot_preview_closeup.gd` and `tools/scripts/capture.sh`, Forward Mobile on a software rasteriser): all six

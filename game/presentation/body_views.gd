@@ -6,6 +6,7 @@ extends Node3D
 ## view crossfades stone -> molten blob -> lava wave -> crusted ridge.
 
 const WATER_LEFT := 2                  # bodies of water that are over in the simulation and still fall
+const SLAB_SHAPE := Vector3(1.6, 0.45, 1.6)     # of a stone somebody rides
 const WALLS_LYING := 2                 # broken walls that stay: a third one sends the oldest into the ground
 const OTHERS_LYING := 2                # ... and of broken corners and splinters of ice
 const HEAVY := 32.0                    # kg: a stone from here on loses a corner on a column
@@ -272,6 +273,7 @@ func render(alpha: float) -> void:
 				sv.set_crust(_crust(b))
 				var threat := _threat(b)
 				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
+				_flatten(b, sv, p, v, dt)
 				if _place != null:
 					_shine(sv.glow, p, id, dt, sv.light)
 				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, _floor_at(p)) == "water")
@@ -415,6 +417,19 @@ func _kind_for(b: MatBody) -> String:
 	return "steam" if b.form == Sim.Form.CLOUD else "none"
 
 
+## The stone somebody rides is a slab: wide, flat, close over the floor, still under his feet.
+func _flatten(b: MatBody, sv: StoneView, p: Vector3, v: Dictionary, dt: float) -> void:
+	var a := world.get_actor(b.controller) if b.controller >= 0 else null
+	var under := a != null and a.action != null and a.action.phase == ActionInst.P.CHANNEL and int(a.action.data.get("slab", -1)) == b.id
+	var was := float(v.get("flat", 0.0))
+	if not under and was == 0.0:
+		return
+	var k := move_toward(was, 1.0 if under else 0.0, dt / 0.08)
+	v.flat = k
+	sv.scale = Vector3.ONE.lerp(SLAB_SHAPE, k)
+	sv.position = sv.position.lerp(Vector3(p.x, _floor_at(p) + b.radius * SLAB_SHAPE.y + 0.01, p.z), k)
+
+
 func _make(b: MatBody, kind: String) -> Dictionary:
 	var v := {"kind": kind, "node": null, "prev": b.pos, "curr": b.pos, "slot": MatterTrails.Slot.new()}
 	var n: Node3D = null
@@ -486,6 +501,8 @@ func _release(id: int) -> void:
 	var v: Dictionary = _views.get(id, {})
 	if v.is_empty() or v.node == null:
 		return
+	if v.get("flat", 0.0) > 0.0:
+		(v.node as Node3D).scale = Vector3.ONE
 	var wb := v.node as WaterBody
 	if wb != null and wb.is_playing():
 		wb.let_go()
