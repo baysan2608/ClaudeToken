@@ -1191,7 +1191,9 @@ func _dragged_along(el: int, ear: Vector3, dir: Vector3, side: Vector3) -> void:
 				if i % 2 == 0:
 					f.puff(VfxFields.DUST, p, v * 0.6, 0.08, 0.24, 0.34, VfxFields.DUST_TINT, 0.34, 4.0, 0.0, fy, 0.0, late, 0.25)
 			_:
-				f.puff(VfxFields.DUST, p, v * 0.8, 0.07, 0.26, 0.36, f.dust_of(f.ground_at(ear)), 0.42, 4.0, 0.0, fy, 0.0, late, 0.45)
+				# torn rags of dust, two to a place, long in the way they fly: the only thing one sees of the wind
+				for j in 2:
+					f.puff(VfxFields.DUST, p + side * 0.05 * j, v * (1.0 - 0.35 * j), 0.10, 0.27, 0.40 + 0.14 * f.rng.randf(), f.dust_of(f.ground_at(ear)) * 1.25, 0.52, 3.2, 0.0, fy, 0.0, late * 0.6, 0.9)
 				if i % 3 == 0:
 					f.chip(VfxFields.LEAF, p, v * 0.7, 0.06, 0.9, f.leaf_tint(), fy, 9.0, late, 3.0)
 

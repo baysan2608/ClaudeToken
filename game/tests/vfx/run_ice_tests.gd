@@ -1,0 +1,186 @@
+extends SceneTree
+## The ice one can walk on as it is shown (IceFloorFX, told by FxDirector): there with the first sheet, one draw however many there are, gone in the end.
+##   tools/scripts/godot.sh --headless -s res://tests/vfx/run_ice_tests.gd [-- --time]      --time: prints microseconds a frame with six sheets
+## Exits with code 0 on success, 1 on failure.
+
+const DT := 1.0 / 60.0
+
+var _fails := 0
+var _checks := 0
+var _h: SimHarness
+var _a: ActorState
+var _views: BodyViews
+var _fx: FxDirector
+
+
+func _check(ok: bool, msg: String) -> void:
+	_checks += 1
+	if not ok:
+		_fails += 1
+		printerr("FAIL: ", msg)
+
+
+func _initialize() -> void:
+	await process_frame
+	_meshes()
+	_stage()
+	_comes_and_goes()
+	_breaks()
+	_never_too_many()
+	_feet()
+	_scratches()
+	_bound_anew()
+	if "--time" in OS.get_cmdline_user_args():
+		_time()
+	_views.free()
+	_fx.free()
+	print("%s: ice, %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
+	quit(1 if _fails > 0 else 0)
+
+
+func _stage() -> void:
+	_h = SimHarness.new(3)
+	_a = _h.actor("A", Vector3(5.6, 0, 8), 0, {}, Sim.Element.WATER)
+	_h.actor("B", Vector3(-8, 0, 8), 1, {}, Sim.Element.EARTH)
+	_views = BodyViews.new()
+	root.add_child(_views)
+	_views.bind(_h.w)
+	_fx = FxDirector.new()
+	_fx.views = _views
+	_fx.audio = AudioDirector.new()
+	_fx.add_child(_fx.audio)
+	root.add_child(_fx)
+	_fx.bind(_h.w)
+	_fx.audio.bind(_h.w, 1)
+
+
+func _sheet(id: int, x: float, r := 0.8) -> Dictionary:
+	return {"id": id, "pos": Vector3(x, _h.w.arena.pool_level, 0.0), "r": r, "on_pool": true, "body": -1, "born": 0, "ends": 540, "hurt": 0.0, "crack": 0.0, "by": 1}
+
+
+func _pass(secs: float) -> void:
+	for i in roundi(secs / DT):
+		_fx._update_ice(DT)
+
+
+func _tell(e: Dictionary) -> void:
+	var evs: Array[Dictionary] = [e]
+	_fx.handle(evs)
+
+
+func _meshes() -> void:
+	var m := IceFloorFX.plates()
+	var arr := m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var mids := {}
+	var widest := 0.0
+	for i in v.size():
+		mids[arr[Mesh.ARRAY_TEX_UV][i]] = true
+		widest = maxf(widest, Vector2(v[i].x, v[i].z).length())
+	_check(mids.size() >= 8 and mids.size() <= 12, "it breaks into 8 to 12 plates (%d)" % mids.size())
+	_check(widest > 0.9 and widest < 1.15, "a sheet is as wide as the rules say (%.2f of its radius)" % widest)
+	var area := 0.0
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for i in range(0, idx.size(), 3):
+		var n := (v[idx[i + 2]] - v[idx[i]]).cross(v[idx[i + 1]] - v[idx[i]])
+		if v[idx[i]].y + v[idx[i + 1]].y + v[idx[i + 2]].y > -0.01:
+			_check(n.y >= 0.0, "every plate looks up")
+			area += n.y * 0.5
+	_check(area > 2.3 and area < PI, "no holes between the plates, none twice (%.2f)" % area)
+	_check(idx.size() / 3 < 900, "few enough triangles (%d)" % (idx.size() / 3))
+
+
+func _comes_and_goes() -> void:
+	_pass(0.1)
+	_check(_fx._ice == null, "no ice, nothing is held")
+	for i in 4:
+		_h.w.arena.sheets.append(_sheet(i + 1, 8.0 + 1.2 * i))
+	_pass(DT)
+	var n := _fx._ice
+	_check(n != null and n.visible and n._mm.visible_instance_count == 4, "it is there in the first picture")
+	_check(n.get_children().filter(func(c: Node) -> bool: return c is GeometryInstance3D and (c as Node3D).visible).size() == 1, "one draw for four sheets")
+	_check(n.under(Vector3(8.0, 0, 0)) and not n.under(Vector3(8.0, 0, 3.0)), "it knows who stands on it")
+	_h.w.arena.sheets.clear()
+	_tell({"type": "ice_gone", "id": 1, "at": Vector3(8, 0, 0), "r": 0.8, "why": "fire", "fell": []})
+	_pass(IceFloorFX.THAW_S + 0.1)
+	_check(_fx._ice == null, "thawed: its place in the pool is free again")
+
+
+func _breaks() -> void:
+	_h.w.arena.sheets.append(_sheet(9, 9.0))
+	_pass(0.5)
+	_h.w.arena.sheets[0].hurt = 0.6
+	_h.w.arena.sheets[0].crack = 1.0
+	_tell({"type": "ice_crack", "id": 9, "at": Vector3(9, 0, 0), "k": 0.6})
+	_pass(0.3)
+	_check(_fx._ice._ice[0].hurt > 0.5 and not _fx._ice._ice[0].by_fire, "weight shows as cracks")
+	_h.w.arena.sheets[0].crack = 0.0
+	_pass(DT)
+	_check(_fx._ice._ice[0].hurt > 0.5 and _fx._ice._ice[0].by_fire, "fire shows as melting")
+	_h.w.arena.sheets.clear()
+	_tell({"type": "ice_gone", "id": 9, "at": Vector3(9, 0, 0), "r": 0.8, "why": "weight", "fell": []})
+	_pass(0.5)
+	_check(_fx._ice != null and _fx._ice._ice[0].broken and not _fx._ice.under(Vector3(9, 0, 0)), "broken: plates that carry nobody")
+	_pass(IceFloorFX.BREAK_S)
+	_check(_fx._ice == null, "and they thaw")
+
+
+func _never_too_many() -> void:
+	for round_ in 5:
+		_h.w.arena.sheets.clear()
+		for i in 6:
+			_h.w.arena.sheets.append(_sheet(100 + round_ * 6 + i, 6.0 + i))
+		_pass(DT * 2.0)
+		_check(_fx._ice._ice.size() <= IceFloorFX.MOST, "never more than there is room for")
+		var whole := _fx._ice._ice.filter(func(s: Dictionary) -> bool: return s.gone < 0.0).size()
+		_check(whole == 6, "and no whole one is left out (%d)" % whole)
+		for s in _h.w.arena.sheets.duplicate():
+			_tell({"type": "ice_gone", "id": s.id, "at": s.pos, "r": s.r, "why": "weight", "fell": []})
+	_h.w.arena.sheets.clear()
+	_pass(IceFloorFX.BREAK_S + 0.1)
+
+
+func _feet() -> void:
+	_tell({"type": "feet_frozen", "actor": _a.id, "at": _a.pos, "secs": 0.6})
+	var n := _fx._ice
+	n.hold({_a.id: [_a.pos, _a.pos + Vector3(0.3, 0, 0)]})
+	n.show_sheets([], DT)
+	_check(n._bits.visible_instance_count == 2, "a crown round each foot")
+	n.show_sheets([], 0.7)
+	_check(n._bits.visible_instance_count == 0 and n.holds().is_empty(), "it bursts when he is free")
+	_pass(DT)
+
+
+func _scratches() -> void:
+	for i in 6:
+		_h.w.arena.sheets.append(_sheet(200 + i, 6.0 + i))
+	_pass(0.4)
+	var n := _fx._ice
+	for i in 300:
+		n.slide(1, Vector3(6.0 + fmod(i * 0.1, 5.0), 0, 0), Vector3(6, 0, 0), DT)
+		n.slide(2, Vector3(6.0 + fmod(i * 0.1, 5.0), 0, 4.0), Vector3(6, 0, 0), DT)
+	n.show_sheets(_h.w.arena.sheets, DT)
+	_check(n._scratches.size() > 8 and n._bits.visible_instance_count <= IceFloorFX.BITS, "who slides leaves scratches, never too many (%d)" % n._scratches.size())
+	_check(n._scratches.all(func(s: Dictionary) -> bool: return s.long < 1.2 and absf(s.at.z) < 0.1), "no scratch across a jump, none beside the ice")
+	_h.w.arena.sheets.clear()
+	n.show_sheets([], DT)
+	n.show_sheets([], DT)
+	_check(n._scratches.is_empty(), "no ice, no scratches")
+
+
+func _bound_anew() -> void:
+	_h.w.arena.sheets.append(_sheet(300, 8.0))
+	_pass(0.2)
+	_h.w.arena.sheets.clear()
+	_views.bind(_h.w)
+	_fx.bind(_h.w)
+	_check(_fx._ice == null and _views.pool.playing("ice_floor").is_empty(), "a new round begins without ice")
+
+
+func _time() -> void:
+	for i in 6:
+		_h.w.arena.sheets.append(_sheet(400 + i, 6.0 + i))
+	_pass(0.5)
+	var t := Time.get_ticks_usec()
+	_pass(20.0)
+	print("six sheets: %.0f us a frame" % ((Time.get_ticks_usec() - t) / 1200.0))

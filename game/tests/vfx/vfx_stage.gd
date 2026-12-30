@@ -553,6 +553,14 @@ func _cue_splash(_r: bool) -> Array:
 	return [0.08, 0.2, 0.36]
 
 
+## An attack of Air that goes past somebody who has just stepped aside.
+func _cue_past(r: bool) -> Array:
+	var a := g.opponent if r else g.player
+	var dir := -a.forward()
+	g.fx._dragged_along(Sim.Element.AIR, a.chest() + Vector3(0, 0.35, 0), dir, dir.cross(Vector3.UP))
+	return [0.03, 0.08, 0.15, 0.3]
+
+
 func _cue_lash(r: bool) -> Array:
 	_send({"type": "lash", "actor": _who(r).id, "dir": _flat(r), "range": 3.6})
 	return [0.1, 0.2]

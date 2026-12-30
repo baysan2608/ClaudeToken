@@ -451,6 +451,18 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | RC17 | An Air attack that goes past drew a pale streak | the floor's dust and three or four leaves along the same way | nothing of the wind itself is drawn |
 | RC18 | From the game's camera the slab of an Earth ride was lost on the pale paving | dark open ground all round it (0.95 deep, track 1.4 times as wide there), heap 0.15 m further ahead | `ship_rides.jpg` |
 | RC19 | The Air whirl was hardly seen from the game's camera | radius 0.68 to 0.98 m, 0.52 to 0.60 m high, density 1.5 to 3.2, cap 0.90; thins out by the true slope of the bowl, 48 segments | no outline at quality 0 to 2 |
+| RC20 | The whirl was faint at night | light from everywhere on its dust 2.5 times as strong there | kiln court, 0.4 and 0.8 s into the ride |
+| RC21 | An Air attack that goes past could not be seen at all (12 puffs, alpha 0.42) | two torn rags to a place, 0.10 to 0.27 m, alpha 0.52, stretch 0.9 | `vfx_stage --cues=past_p` |
+
+## Ice one can walk on
+
+| Id | Before | Now | Seen in |
+|---|---|---|---|
+| PI1 | Ice was only a thing in the air and a white puddle | one sheet of plates for all frozen places: needles of frost in 0.25 s, white for 0.75 s, then clear, with long cracks, a frosted rim and the sky in it | `ice_stage --show=grow,whole` |
+| PI2 | Four discs looked like four coins | rims bulge up to 0.34 m towards a neighbour closer than 0.75 m, none inside another; cracks run through all of them | the notch between two is gone |
+| PI3 | - | weight: seams of the plates open, 0.06 to 0.16 of a plate wide; fire: rim eaten, a wet film, no frost | `--show=hurt,fire` |
+| PI4 | - | broken: 12 plates tilt up to 0.42 rad, dip, drift 0.26 m, thaw in 2.2 s; thawed: 0.55 s | `--show=break` |
+| PI5 | 3 cm over the water, as planned | 1.6 cm: the rules put the soles at the level of the water, so they would sink in | - |
 
 ## Fire, lava, steam
 
