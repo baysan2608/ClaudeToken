@@ -1022,6 +1022,7 @@ class Stage:
         slabs = [((-30, low - 1, -30), (30, low, 30))] if x1 - x0 > 0.1 else [((-30, -1, -30), (30, 0, 30))]
         if x1 - x0 > 0.1:
             slabs += [((-30, -1, -30), (30, 0, z0)), ((-30, -1, z1), (30, 0, 30)), ((-30, -1, z0), (x0, 0, z1)), ((x1, -1, z0), (30, 0, z1))]
+            slabs += [((x, -1, z), (x + w, 0, z + d)) for x, z, w, d in court["dry"]]      # land in the middle of it
         slabs += [(s["min"], s["max"]) for s in court["solids"] if s["name"] != near["name"] and np.linalg.norm(np.clip(near["min"], s["min"], s["max"]) - near["min"]) < 8]
         for a, b in slabs:
             a, b = np.array(a, float), np.array(b, float)
@@ -1098,7 +1099,7 @@ def chips_fall(court, cover, parts, chips):
 
 def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None):
     """parts[0] is the stump. -> poses of all others, the first two led to where the simulation has its stones."""
-    shove = [0.055, 0.08, 0.10, 0.065, 0.125, 0.15, 0.18][:7][tries]
+    shove = [0.055, 0.08, 0.10, 0.065, 0.125, 0.15, 0.18, 0.21, 0.24, 0.28][tries]
     d = np.array(way, float)
     side = np.cross(d, [0, 1, 0])
     a, b = np.array(cover["min"]), np.array(cover["max"])
@@ -1150,7 +1151,9 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None)
             continue
         lead = [leaned(i, p, f) for f in range(n1 + 1)]
         if i not in first:
-            o = st.body(p.shapes, p.at, True, p.volume * 2500, rub=0.55)
+            # What stands closely packed and leans presses into its neighbours, and a solver answers that with a jump: with a little room round it nothing flies up.
+            room = 1.0 if len(parts) < 12 else 0.80 if p.volume < 0.02 else 0.86
+            o = st.body([x * room for x in p.shapes], p.at, True, p.volume * 2500, rub=0.55)
             st.lead(o, lead, True)
             objs.append((i, o))
             continue
@@ -1218,7 +1221,7 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None)
         bad += max(0.0, np.linalg.norm((np.maximum(np.maximum(a - q[:3], q[:3] - b), 0))[[0, 2]]) - 2.0)
     if best is None or bad < best[0]:
         best = (bad, settle(path, FRAMES, FRAMES - 26), first, tries)
-    if bad > 0.02 and tries < 6:
+    if bad > 0.02 and tries < (9 if len(parts) > 12 else 6):
         return falls(court, cover, parts, chips, chip_path, way, given, tries + 1, best)
     print("   way", way, "try", best[3], "off by %.2f" % best[0], flush=True)
     return best[1], best[2]

@@ -67,6 +67,7 @@ func _dump(id: String, dir: String) -> void:
 			stones.append(two)
 		said.cover.append({"solid": i, "name": s.name, "kind": s.kind, "min": _three(s.min), "max": _three(s.max), "stones": stones})
 	said["pool"] = [arena.pool_min.x, arena.pool_min.y, arena.pool_max.x, arena.pool_max.y, arena.pool_floor]
+	said["dry"] = arena.dry.map(func(r: Rect2) -> Array: return [r.position.x, r.position.y, r.size.x, r.size.y])
 	said["stump"] = ArenaMap.STUMP
 	var j := FileAccess.open(dir.path_join(id + ".json"), FileAccess.WRITE)
 	j.store_string(JSON.stringify(said))
