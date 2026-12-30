@@ -97,6 +97,8 @@ GRIPS = {
     "victory_vane_hold": [(0, OPEN, OPEN)],
     "victory_warden": [(0, RELAX, RELAX), (12, BLADE, BLADE), (28, RELAX, RELAX), (42, SOFT, LOOSE_FIST)],
     "victory_warden_hold": [(0, SOFT, LOOSE_FIST)],
+    "earth_stride": [(0, SOFT, SOFT), (2, SOFT, CUP), (5, BLADE, CUP), (7, LOOSE_FIST, OPEN), (18, SOFT, SOFT)],
+    "ride_earth": SPLAY, "ride_water": [(0, BLADE, SPLAY)], "ride_fire": OPEN, "ride_air": SPLAY, "wall_send": OPEN, "hearth_draw": [(0, OPEN, CLAW), (24, CLAW, OPEN)],
     "guard_mason": FIST,
     "guard_tide": [(0, BLADE, SOFT), (24, SOFT, BLADE)],
     "guard_ember": FIST,

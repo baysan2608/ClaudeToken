@@ -350,6 +350,31 @@ Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every s
 | ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
 | ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
 
+## One body
+
+Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `docs/ANIMATION_RUNTIME.md`, "One body". Only the view: no rule, tick or input changed.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EB1 | A blow on the run stopped the legs or slid over them | the run goes on under it, shoulders counter-turned; `earth_stride` for a stone | contact 3 to 26 ms off its tick, the carrying foot moves under 0.7 cm |
+| EB2 | A ride was the end of the evade with the legs running | four low poses, the body leaning up to 24 deg into the curve; straight on into blow or run | strips; Earth stands on the stone, 27 cm up, no longer in it |
+| EB3 | At a cut the hands stopped and started again | pose and speed run out over 0.05 to 0.16 s, the throw begins 0.19 s before the stone leaves | hands at cuts 335 -> 267 m/s2 in the middle, 1599 -> 790 at 90 %; jolts over 1200 anywhere 262 -> 195 (what is left is mostly the snap of the blows); planted soles hold in 99.81 % of the pictures (99.68) |
+| EB4 | He rose to a walk between two blows | `LowStep`, a way of stepping for each element | drops a minute in legs of usual length, player: Mason 17 -> 1, Vane 7 -> 1, Tide 4 -> 2, Ember 6 -> 2, Warden 9 -> 3; rival: 0 -> 0, 6 -> 1, 15 -> 5, 20 -> 6, 25 -> 14 (some of the Warden's are steps of the court, not the hips); low within 8 m of a rival, until 4 s without a blow |
+| EB5 | 45 kg were held like 4 | knees, trunk, steps, a late swing, the body after the throw; a hard push drags him over his soles | hips 2.7 cm lower at 20 kg and 6.9 at 45; 16, 19 and 25 cm forward at the release |
+| EB6 | The hands ran 0.50 s behind the water | they lead it | 0.13 s ahead, correlation 1.00 |
+| EB7 | A sent wall was thrown like a stone, a kiln drawn like a stone, the glide hung upright | `wall_send`, `hearth_draw`, a bank up to 18 deg and wind from below | strips |
+| EB8 | After a review: a blow on the run hung in the air, both soles up for 7 to 25 ticks | no braking under it while he goes the way he faces; past 0.07 s he comes down | at most 7, 9, 9, 11 ticks (Earth, Water, Fire, Air; a plain run 8) |
+| EB9 | A quick stone rose beside him | the front hand under it, the fist waits 6 cm before its near side and goes out with it | the hand rises 19 to 26 cm; seen in the game |
+| EB10 | A hard push of wind stood him up: the rules let him hop 5 cm, so nothing held his feet | soles down for 0.26 s, hips not up (dragging: EB15) | 0 cm for 15 ticks (was 3 to 5), hips 65 to 62 cm (was 72 to 84) |
+| EB11 | A blow out of a ride sprang up 32 cm | legs over 0.23 s, hips rise 0.35 m/s while it lasts | Water 13 cm, Fire 12, Air 6 in 16 ticks |
+| EB12 | Earth rode a ball | 1.6 wide, 0.45 high, still, feet square under the hips | seen in the game |
+| EB13 | 45 kg were strolled with | the hips stay at the height of the hold, stride 0.68 | 58 to 62 cm walking (was 74 to 78), 20 kg 71 to 75 |
+| EB14 | The rides stood still in themselves | 6 cm deeper in a curve, knees pump 3.5 cm, head and hand into it, bank from speed times turn | on 5.5 m: Water 18 to 23 deg (was 10 to 12), hand 13.9 cm (was 8.8), hips 7.5 (was 5.6) |
+| EB15 | EB10 went by his speed, so a runner's soles slid at every hit | it goes by what the hit adds; held, dragged 15 cm at most, then low catching steps | 34 pushes in 200 s, none under 5 m/s; soles that slide while planted 168 -> 27 of 24000 pictures; test over two duels |
+| EB16 | The glide leaned out of the curve, a side was swapped | into it | sign checked in the test |
+| EB17 | A load hardly swung, a rival keeps him facing | it swings out of a side step as well | at most 4 deg in duels (was 1.6) |
+| EB18 | Clips: Earth's ride leaned over the edge, hearth_draw came from the arms, wall_send ended in a guard | upright with the palms down; hips 13 cm to and fro; hands straight into the stance, the front foot steps back | strips; `validate_fighter.py`: soles in all limits |
+
 ## Ground, stones in the hand, wind
 
 Drawn only; no rule, input or number of the simulation changed. Pictures by the game's camera in `show_earth` and `show_air`, 960 x 444; overdraw by `vfx_stage.gd --overdraw`.
@@ -410,3 +435,24 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | RC7 | Thrown water by the game's camera 11 to 15 L* off what is behind it (dusk), 9 to 12 (storm) | 12 to 16 and 10 to 13 (`bold`) | two throws of `show_water`, `vfx_stage --away=game` |
 | RC8 | The run along the floor: two balls of 390 px, gone in 0.42 s | a fan of 580 px at the same moment (0.35 s after the hit), 0.62 s, 11 L* (8.5 before), stone dark behind it | seen flat, only width counts |
 | RC9 | Small puddles showed the square they are drawn on | their damp rim fades before the edge of the plate | seen in the wet lane of a ride |
+
+## Fire, lava, steam
+
+Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk, storm, morning and night; the light measured there on paving 1 to 2 m away (CIE L*a*b*, D65).
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EF1 | A blaze was a bag of noise with dark spots; coming at you it was a fan of flat red petals | baked fire: a card from the side, rolling balls end-on; yellow core, orange body, red only at the very end; 0.72 s (jab 0.50) | stills from the side, behind, in front; layers at most 2.9 from behind (3.4 before), 1.9 coming at you (3.7) |
+| EF2 | Nothing thinned a blaze in front of the rival | the gas before the watched fighter keeps 0.40 of its cover | share of a white rival that disappears: 51 % at the worst moment (61 % without it) |
+| EF3 | Fire's lamp (1.0, 0.55, 0.20) died after 0.2 s | (1.0, 0.70, 0.21), driven by the burning area, flicker about 12 to 17 % at 8.7 and 11.6 Hz | b*/a* beside a blaze: dusk 0.7 to 1.5, night 0.6 to 1.4, storm 0.7 to 2.0, morning 1.6 to 3.2 (aim 1.3) |
+| EF4 | Lava's lamp (1.0, 0.38, 0.10), energy 2.2 | (1.0, 0.68, 0.16), energy 4.0, 0.6 m farther | b*/a* beside lava: dusk 0.7 to 2.0, night 0.3 to 1.8, storm 0.3 to 1.6, morning 1.5 to 2.6 |
+| EF5 | Lava was an even net on a tongue | bright lobed front, skin, ropes, plates in this order behind it; ragged banks; rolling lumps | stills at 0.3 to 1.6 s and quenched at 1.3 and 2.2 s |
+| EF6 | Steam was five to eight soft balls, 9 a second over a cloud | one or two baked clouds per boiling, along the whole front of lava | stills at 0.12 to 1.8 s |
+| EF7 | The aim line stood there from the first moment | it searches and closes 0.15 s before a Standard rival's bolt; the rhythm of the warning is the simulation's and unchanged | stills at 0.08 to 0.45 s |
+| EF8 | In the usual view over the shoulder a blaze was a chain of puffs (balls below a sine of 0.55) | the card down to a sine of 0.32; below it 4 to 9 balls 0.52 of a ball apart on the screen, first size 0.22 to 0.45, stagger 0.075 to 0.015 s | film of show_fire at 20 pictures a second; test: neighbours at most 0.60 of a ball apart in 13 directions, 3 lengths, 4 moments |
+| EF9 | The held flame stayed behind as red scraps when the hand moved | the hand carries the balls, tips trail 0.34 of its height at most; out within 0.05 s when let go | film of a wind-up at 60 pictures a second; test at 6 m/s |
+| EF10 | A blaze from the side close to the lens was a soft smear | height at most a quarter of the picture, fades from 3 to 1 m, edge torn by noise where the book is magnified; fire before the player is torn into tongues | 0.40 to 0.31 screens |
+| EF11 | Lava still a net behind the nose | cover 0.17 at the nose, folds instead of cells for two metres, stretches of plates that close at different times, toes on the banks | film of show_fire, stills at night and from the front |
+| EF12 | The aim line searched 0.40 s even when nobody had said how long the beat is | without a beat it closes at once (0.15 s) | test |
+| EF13 | A molten stone in the hands turned the paving mauve (light 1.0, 0.50 to 0.60, 0.13 to 0.18) | (1.0, 0.66 to 0.74, 0.16), as lava has it | `show_fire`, 5.8 to 6.8 s, before and after |
+| EF14 | The aim line never knew a rival's beat, so it always closed at once | `Game` hands the beat of the rival's level to `FxDirector.beats` | the crackle of a Standard rival now searches for 0.4 s before the bolt |

@@ -3,7 +3,7 @@ extends SceneTree
 ## film strips of the real game without rendering anything. Headless, a second or two.
 ##   godot --headless -s res://tests/anim/pose_dump.gd -- OUTDIR TAKE[/outfit] ... [--every=2] [--dist=4]
 ## TAKE: chain_<element>  hold_<element>  evade_<l|r|back|fwd>_<element>  run  walk_<element>  guard_<element>  stand_<element>
-##       win  lose  entrance  tap_<element>
+##       dash_<element>  ride_<element>  send_earth  turn_earth  push_<element>  three_earth  between_<element>  kiln_fire  glide_air  win  lose  entrance  tap_<element>
 ## One OUTDIR/<take>_<outfit>.pose per take: skinning matrices of all joints (3 x 4, row by row), what is on screen as label.
 
 var every := 2
@@ -76,6 +76,86 @@ func _take(out: String, take: String, outfit: String) -> void:
 			st.h.release(p, "evade")
 			st.h.it(p).move = Vector3.ZERO
 			st.run(34, shot)
+		"dash":                      # a run, a blow out of it, on
+			o.pos = Vector3(0, 0, -30)
+			p.pos = Vector3(0, 0, 9)
+			st.h.it(p).move = Vector3(0, 0, -1)
+			st.run(34)
+			st.run(8, shot)
+			st.h.press(p, "attack")
+			st.run(2, shot)
+			st.h.release(p, "attack")
+			st.run(52, shot)
+		"ride":                      # a run, a step held on into a ride that bends, a blow out of it
+			p.pos = Vector3(0, 0, 9)
+			p.water_carried = 8.0
+			o.pos = Vector3(4, 0, -3)
+			st.h.it(p).move = Vector3(0, 0, -1)
+			st.run(30)
+			st.run(6, shot)
+			st.h.press(p, "evade")
+			st.h.it(p).evade_held = true
+			st.run(20, shot)
+			st.h.it(p).move = Vector3(1, 0, -0.2).normalized()
+			st.run(26, shot)
+			st.h.it(p).evade_held = false
+			st.h.press(p, "attack")
+			st.run(2, shot)
+			st.h.release(p, "attack")
+			st.run(36, shot)
+		"send":                      # a wall raised, stood behind, sent off
+			st.h.press(p, "guard")
+			st.run(50, shot)
+			st.h.press(p, "attack")
+			st.run(2, shot)
+			st.h.release(p, "attack")
+			st.h.release(p, "guard")
+			st.run(50, shot)
+		"push":                      # blown back by a charged Air blow
+			o.element = Sim.Element.AIR
+			st.h.press(o, "attack"); st.run(70); st.h.release(o, "attack")
+			st.run(40, shot)
+		"turn":                      # a heavy stone held while the stick goes round
+			st.h.press(p, "attack")
+			st.run(50)
+			for i in 90:
+				st.h.it(p).move = Vector3(0, 0, -1).rotated(Vector3.UP, i * 0.05) * 0.6
+				st.run(1, func(_k: int) -> void: shot.call(i))
+			st.h.release(p, "attack")
+			st.run(50, shot)
+		"kiln":                      # both hands into a fire of the court
+			st.world.fires.append({"id": 0, "mouths": [p.pos + p.forward() * 4.0 + Vector3(0, 1.2, 0)], "heat": 240.0, "lit": true, "wait": 0.0})
+			p.heat_reserve = 0.0
+			p.kit["heat_draw"] = true
+			st.h.press(p, "tech")
+			st.run(80, shot)
+			st.h.release(p, "tech")
+			st.run(20, shot)
+		"glide":                     # up on the wind and round a curve
+			p.kit["glide"] = true
+			st.h.it(p).move = Vector3(0, 0, -1)
+			st.h.press(p, "tech")
+			st.run(40, shot)
+			for i in 70:
+				st.h.it(p).move = Vector3(0, 0, -1).rotated(Vector3.UP, i * 0.04)
+				st.run(1, func(_k: int) -> void: shot.call(i))
+			st.h.release(p, "tech")
+			st.run(20, shot)
+		"between":                   # a blow, a second of steps to the side, a blow
+			for i in 2:
+				st.h.it(p).move = Vector3.ZERO
+				st.h.press(p, "attack")
+				st.run(2, shot)
+				st.h.release(p, "attack")
+				st.run(26, shot)
+				st.h.it(p).move = Vector3(0.55, 0, 0)
+				st.run(50, shot)
+		"three":                     # three stones in a row
+			for i in 3:
+				st.h.press(p, "attack")
+				st.run(2, shot)
+				st.h.release(p, "attack")
+				st.run(34, shot)
 		"run":
 			st.h.it(p).move = Vector3(1, 0, 0)
 			st.run(60, shot)
