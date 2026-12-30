@@ -52,6 +52,7 @@ const PALM_UP_R := Quaternion(0.445857, 0.592256, 0.548747, 0.386421)      # a h
 const PALM_UP_L := Quaternion(-0.466387, 0.677384, 0.459289, -0.335689)
 const LIFT_IN := 0.11                # s for a hand to come under a rising stone, and to leave it
 const LIFT_OUT := 0.08
+const RISE := 1.6                    # m/s
 const FLIGHT := 0.07                 # s
 const COME_DOWN := 1.6               # m/s
 const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in every ride, is about to come down
@@ -127,6 +128,10 @@ var lift_world := Vector3.ZERO       # the lowest point of the stone
 var lift_w := 0.0
 var lift_out := LIFT_OUT
 var fist_stop := INF                 # m in front of him the striking wrist may go
+var rooted := false                  # a hard push: both soles stay on the floor and are dragged over it
+var _was_rooted := false
+var _low_y := INF                    # m, no higher than this with the hips
+var _hips_y := 0.0
 var _air_t := 0.0                    # s both feet have been off the floor under a blow
 var _sink := 0.0                     # m the whole body is lower for it
 var _clear := 0.0                    # m under the lower sole
@@ -318,6 +323,8 @@ func reset() -> void:
 	fist_stop = INF
 	_sink = 0.0
 	_air_t = 0.0
+	rooted = false
+	_low_y = INF
 	pelvis_shift = 0.0
 	reach_drop = 0.0
 	reaction.neutral = null
@@ -487,6 +494,13 @@ func _modify(sk: Skeleton3D) -> void:
 	if dt > 0.0:
 		_come_down(dt, own_loco)
 	hp.y -= _sink
+	if rooted and not _was_rooted:
+		_low_y = _hips_y
+	_was_rooted = rooted
+	_low_y = minf(_low_y, _hips_y) if rooted else _low_y + RISE * dt      # pushed over his feet he does not stand up, and only slowly after
+	var over := xf.origin.y - floor_y                # (the rules may have him hop a little)
+	hp.y = minf(hp.y, _low_y - over)
+	_hips_y = hp.y + over
 
 	_own = own_loco
 	# ---- 4. feet
@@ -520,6 +534,7 @@ func _modify(sk: Skeleton3D) -> void:
 			var head := atan2(tw.x, tw.z)
 			var back := Vector3(-tw.x, 0.0, -tw.z)
 			fp.pivot = pivoting
+			fp.rooted = rooted
 			if dt > 0.0:
 				var hgt := minf(a.y - _ankle_h, a.y + toe.y - _ball_h) if not carried else 1.0     # carried along, no foot takes hold of the floor
 				_clear = minf(_clear, hgt)

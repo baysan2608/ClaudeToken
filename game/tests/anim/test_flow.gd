@@ -276,3 +276,36 @@ func test_a_quick_stone_is_lifted_and_struck_from_outside() -> void:
 		check(high[0] - low[0] > 0.15, "a hand goes up with the stone (%.2f m)" % (high[0] - low[0]))
 		check(into[0] < 0.0, "the fist does not go into the stone (%.2f m)" % into[0])
 		_done()
+
+
+func test_a_hard_push_drags_him_over_his_soles() -> void:
+	for el in 4:
+		_stage(el)
+		o.element = Sim.Element.AIR
+		p.pos = Vector3.ZERO
+		o.pos = Vector3(0, 0, -3)
+		st.run(40)
+		st.h.press(o, "attack")
+		st.run(70)
+		st.h.release(o, "attack")
+		var was := _hips()
+		for k in 20:
+			st.run(1)
+			if p.stun > 0.0:
+				break
+			was = _hips()
+		check(p.stun > 0.0 and p.vel.length() > 8.0, "%s: he is pushed (%.1f m/s)" % [NAMES[el], p.vel.length()])
+		var up := 0.0
+		var off := 0.0
+		for k in 14:
+			off = maxf(off, _clear())
+			up = maxf(up, _hips() - was)
+			st.run(1)
+		note("%s: soles %.1f cm off the floor at most, hips %.1f cm higher at most" % [NAMES[el], off * 100.0, up * 100.0])
+		check(off < 0.02, "%s: the soles stay down (%.3f m)" % [NAMES[el], off])
+		check(up < 0.02, "%s: he does not stand up (%.3f m)" % [NAMES[el], up])
+		_done()
+
+
+func _hips() -> float:
+	return (fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[0]).origin).y - fv.rig.floor_y

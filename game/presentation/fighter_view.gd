@@ -62,7 +62,9 @@ const GLIDE_AT := 6.0                 # m/s2 to the side at which that is reache
 const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the soles before he can step
-const ROOTED_T := 0.15                # s
+const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
+const HOP_V := 2.0
+const ROOTED_T := 0.26                # s
 const WATER_LEAD := 0.62              # s into water_hold at which the hands are 0.12 s ahead of the water they lead
 const SLAB_TOP := 0.27                # m, where soles rest on a stone of 20 kg held half its radius over the floor
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
@@ -1313,7 +1315,7 @@ func _react_to_sim(a: ActorState) -> void:
 			cloth.blow(a.last_hit_dir, 0.8 * s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
-			if res == "hit" and a.grounded and Vector2(a.vel.x, a.vel.z).length() >= ROOTED_FROM:
+			if res == "hit" and (a.grounded or a.pos.y - a.ground_y < HOP and a.vel.y < HOP_V) and Vector2(a.vel.x, a.vel.z).length() >= ROOTED_FROM:
 				_rooted_t = ROOTED_T
 		elif res == "block":
 			# The sim reports a broken guard as "block" too and has already refilled some balance.
@@ -1508,8 +1510,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
 	rig.leap = inst != null and not _settling and not riding and inst.id == "evade"
 	rig.ik_target_w = 1.0 if (a.grounded and (not lifts or rig.leap) and not down) else 0.0
-	_rooted_t -= dt
-	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0 or _rooted_t > 0.0
+	_rooted_t = 0.0 if a.stun <= 0.0 or down else _rooted_t - dt
+	if _rooted_t > 0.0:
+		rig.ik_target_w = 1.0
+	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0
+	rig.rooted = _rooted_t > 0.0
 	# ---- the weight in his hands
 	var stone := world.held(a) if world != null and not riding and a.stun <= 0.0 and inst != null and (inst.id == "earth_attack" or inst.id == "earth_tech") else null
 	rig.turning = _yaw_rate_s
