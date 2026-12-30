@@ -52,9 +52,9 @@ The first device session decides most of what comes next: follow the checklist i
 1. The device session above. 2. Listening to the sound (`docs/AUDIO.md` has a checklist). 3. The open items of
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
-**Under way:** the realism round (`docs/research/realism_review.md`, briefs in `docs/research/realism/`; people and horizon are still open) and the
+**Under way:** the realism round (`docs/research/realism_review.md`, brief in `docs/research/realism/`; only horizon is still open) and the
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound and ground are merged; rules, water and fire are being finished, each
-on the branch the table names; `body` is built on top of the rules and under review; `camera` (the wall gives way when the player stands with the back to it) has begun; `answer` starts once
+on the branch the table names; `body` is built on top of the rules and being repaired after its review (`docs/research/elements/review_body.md`); `camera` (the wall gives way when the player stands with the back to it) has begun; `answer` starts once
 rules, water and fire are merged. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
