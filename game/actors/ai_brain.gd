@@ -30,6 +30,8 @@ const HEARTH_EVERY := 12.0                 # s between two draws from a fire of 
 const HEARTH_COLD := 100.0                 # HU: with less in the reserve a fire is worth the time ...
 const HEARTH_AWAY := 6.0                   # m: ... when the foe is this far off
 const HEARTH_STEPS := 4.0                  # m they would walk for it
+const LADEN_BACK := 2.2                    # m behind a loose stone from which a cyclone takes it along (Gale) ...
+const LADEN_STEPS := 4.0                   # ... and how far they would walk to get there
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
 
 var w: CombatWorld
@@ -1555,6 +1557,40 @@ func hot_rock(r: float) -> MatBody:
 		return null
 	var b := w.get_body(int(pv.body))
 	return b if b != null and b.controller < 0 and me.pos.distance_to(b.pos) <= r else null
+
+
+# --- the loaded wind (Gale)
+
+## Light loose stones from which a cyclone would reach the foe: [stone, where to stand so that it lies in between], or empty.
+func litter(foe: ActorState) -> Array:
+	var light := ActAir.OPEN_WIND_MASS if me.boons.has("open_wind") else ActAir.LIGHT_MASS
+	var best := []
+	var bd := LADEN_STEPS
+	for b in w.bodies:
+		if not b.alive or b.form != Sim.Form.CHUNK or not b.is_stone() or b.controller >= 0 or b.attack_id != 0 or b.mass > light or not b.on_ground or absf(b.pos.y - me.pos.y) > 1.0:
+			continue
+		var out := Vector3(b.pos.x - foe.pos.x, 0.0, b.pos.z - foe.pos.z)
+		if out.length() < 1.2 or out.length() > float(Moves.DEFS.air_attack.heavy_range) - LADEN_BACK:
+			continue
+		var spot := foe.pos + out.normalized() * (out.length() + LADEN_BACK)
+		spot.y = me.pos.y
+		var d := me.pos.distance_to(spot)
+		if d < bd:
+			bd = d
+			best = [b, spot]
+	return best
+
+
+## Before the wind is called: over to where a stone lies between them and the foe. True while there is somewhere to go.
+func walk_behind_litter(foe: ActorState) -> bool:
+	if plan != "cyclone" or _errands > 0 or rng.randf() >= float(cfg.get("laden", 0.0)):
+		return false
+	var l := litter(foe)
+	if l.is_empty() or me.pos.distance_to(l[1]) < 1.0 or not walk_ok(l[1]):
+		return false
+	errand = l[1]
+	errand_body = l[0].id
+	return true
 
 
 # --- the fires of the court (Hearth)

@@ -136,6 +136,8 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 		"blaze":
 			return b.hold_attack(el, 0.45)
 		"cyclone":
+			if b.walk_behind_litter(foe):
+				return true
 			return b.hold_attack(el, 0.45 * tell)
 		"bolt":
 			b.note_bolt()

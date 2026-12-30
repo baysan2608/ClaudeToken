@@ -27,6 +27,7 @@ var _matter := {}         # body id -> {by: last holder, steps: {}}
 var _gust := {}
 var _drew := {}           # actor id -> tick of its last draw from a fire of the court
 var _struck := {}         # body id -> tick at which another stone struck it on
+var _blown := {}          # body id -> tick at which a cyclone took it along: from there on it can be seen coming
 var _cue := {}            # actor id -> [tick, move id] of the last quick strike that was announced
 
 
@@ -58,6 +59,8 @@ func observe(evs: Array[Dictionary]) -> void:
 			_gust[e.body] = now
 		elif e.type == "clash" and not e.both:
 			_struck[e.other] = now
+		elif e.type == "carried":
+			_blown[e.body] = now
 		elif e.type == "telegraph" and AiPlays.QUICK.has(e.move):
 			_cue[e.actor] = [now, AiPlays.QUICK[e.move]]
 	for id in _ids:
@@ -140,6 +143,9 @@ func _bodies(now: int) -> void:
 		elif int(_struck.get(b.id, -9)) >= now:
 			nm = "struck_stone"
 			start = now
+		elif b.last_verb == "wind" and b.last_actor == a.id and _blown.has(b.id):
+			nm = "wind_stone"
+			start = _blown[b.id]
 		_src[b.attack_id] = {"by": a.id, "move": nm, "start": start}
 		var m: Dictionary = _matter.get_or_add(b.id, {"by": -1, "steps": {}})
 		if m.has("from") and int(m.from) != a.id and nm != "redirect" and nm != "gust_return":
@@ -181,6 +187,10 @@ func _event(e: Dictionary, now: int) -> void:
 			for a in _ids:            # whoever has water in the hands or just let it go
 				if _w.get_actor(a).element == Sim.Element.WATER and int(_drew.get(a, -99)) < now - 1:
 					_add(out.hands[a], "douse", 1.0)
+		"carried":
+			_add(out.hands[id], "laden", 1.0)
+		"spray":
+			_add(out.hands[id], "sprayed", 1.0)
 		"shove":
 			_add(out.hands[id], "shove", 1.0)
 			_busy = now

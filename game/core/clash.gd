@@ -16,7 +16,7 @@ const REACH := 0.9               # of the two radii: rough stones, not balls
 
 
 static func takes_part(b: MatBody) -> bool:
-	return b.alive and b.form == Sim.Form.CHUNK and b.is_stone() and b.liquid <= 0.5 and b.controller < 0
+	return b.alive and b.form == Sim.Form.CHUNK and b.is_stone() and b.liquid <= 0.5 and b.controller < 0 and b.wind.is_empty()
 
 
 ## Moves `b` on its way to `np` and lets it strike what lies there. Returns where it comes to in this tick.

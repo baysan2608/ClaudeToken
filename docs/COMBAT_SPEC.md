@@ -86,6 +86,11 @@ goes into a **capped** reserve that leaks, and is spent by fire attacks or vente
 * **A cyclone breaks on a wall raised in time.** A perfect Earth guard throws 60 % of its damage, Balance and push back at the blower, who also
   recovers 0.14 s later (`perfect_deflect`, verb `wind`). It is told as two winds: `gust {broken}` of the blower ends at the wall, `gust {returned}` of the
   defender goes home. A gust, or a wall that has stood longer than 0.18 s, changes nothing.
+* **A cyclone takes along what lies about** (`Gale`). The two nearest loose stones up to 30 kg (46 with Open Wind) in its cone and in sight turn half a
+  circle round its axis in 0.25 s, harmless so far, and leave at 11 m/s towards the locked foe (or straight on) as throws: 6 damage, 14 Balance each. The nearest
+  puddle in the cone is torn up: whoever stands in it is wet, up to 2 kg goes off as a cloud (`split_body`). 3 Focus more, once, when anything is taken; without
+  them it blows empty and pushes the stones as before. A wall raised in time breaks it and the stones drop where they lay. Events: `carried {actor, body}` for each
+  stone, `spray {actor, body, at}` for the puddle (which may be gone after it).
 * **A seized stone costs what a ripped one does**: 6 Focus, once, when it is in hand. One caught out of the air gives 10 back.
 * **A heave is aimed at where a walking target will be** (80 % of the flight, up to 3 m/s). Whoever changes their step is missed.
 

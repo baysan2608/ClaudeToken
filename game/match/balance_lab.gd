@@ -11,7 +11,7 @@ extends SceneTree
 const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
 const SECTIONS := ["path", "deep", "win", "style", "moves", "matter", "warn", "pace", "falls", "use"]
 ## What moves people and uses the place: how often a round, by the player and by the rival (DuelStats "hands").
-const USES := {"run_strike": "on the run", "clash": "stone on stone", "shove": "wall sent", "ride": "rides", "hearth": "drawn from fires", "douse": "fires put out"}
+const USES := {"run_strike": "on the run", "clash": "stone on stone", "shove": "wall sent", "ride": "rides", "hearth": "drawn from fires", "douse": "fires put out", "laden": "stones in the wind", "sprayed": "puddles torn up"}
 ## Exchanges in which matter changes state, comes back, or carries a current (DuelStats "hands").
 const MOLTEN := ["melt", "pour"]
 const RETURNED := ["redirect", "gust_return", "rethrown", "water_return"]
@@ -159,7 +159,7 @@ func _report(rows: Array) -> void:
 func _use(rows: Array) -> void:
 	var head := "\nA ROUND, player / rival "
 	for k: String in USES:
-		head += "%16s" % USES[k]
+		head += "%20s" % USES[k]
 	print(head)
 	for lv: int in levels:
 		for id: String in rivals + ["all"]:
@@ -172,7 +172,7 @@ func _use(rows: Array) -> void:
 				for r: Dictionary in here:
 					for i in 2:
 						n[i] += float((r.m.hands[str(i + 1)] as Dictionary).get(k, 0.0))
-				line += "%16s" % ("%.2f / %.2f" % [n[0] / here.size(), n[1] / here.size()])
+				line += "%20s" % ("%.2f / %.2f" % [n[0] / here.size(), n[1] / here.size()])
 			print(line)
 
 

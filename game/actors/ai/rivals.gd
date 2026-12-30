@@ -15,6 +15,7 @@ extends RefCounted
 ##   run_in      0..1: how often a quick strike comes out of a run, from a metre further out (none: they always plant their feet)
 ##   through     0..1: how often a seized stone is thrown at another one that lies on the way to the foe
 ##   ride        0..1: how readily they ride their element across a gap or out of the way of a wave (AiBrain.RIDE_*)
+##   laden       0..1: how readily they walk behind a loose stone before they call a cyclone, so that it goes along (Gale)
 ##   hearth      0..1: how readily they draw heat from a fire of the court when they are cold (AiBrain.HEARTH_*)
 ##   douse       0..1: how readily they put out the fire nearest to a foe who fights with fire
 ##   shove       0..1: how often a raised wall is sent at the foe instead of going down (AiBrain.SHOVE_*)
@@ -100,7 +101,7 @@ const DEFS := {
 		"signature": ["gust", "rush", "flank"],
 		"entrance": [[0.2, 1.9, 3, "attack"]],
 		"mind": {
-			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95, "run_in": 0.4, "ride": 0.5,
+			"range": [4.6, 7.4], "tempo": 1.15, "patience": 0.25, "risk": 0.6, "combo": 0.6, "restless": 0.95, "run_in": 0.4, "ride": 0.5, "laden": 0.5,
 			"plays": {"gust": 2.4, "cyclone": 2.4, "rush": 3.4, "flank": 1.8, "updraft": 1.4, "stone": 0.4},
 			"answers": {"gust": 5.0, "dodge": 2.5}, "waves": {"updraft": 4.0, "dodge": 2.0},
 			"close": 0.9, "openings": 0.6}},
@@ -116,7 +117,7 @@ const DEFS := {
 		"signature": ["stream", "lance", "bolt"],
 		"entrance": [[0.1, 0.85, 1, "tech"], [0.85, 1.1, 1, "guard"], [1.2, 2.1, 2, "attack"]],
 		"mind": {
-			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65, "ride": 0.2, "hearth": 0.4,
+			"range": [5.0, 8.5], "tempo": 1.25, "patience": 0.45, "risk": 0.7, "combo": 0.65, "restless": 0.65, "ride": 0.2, "hearth": 0.4, "laden": 0.4,
 			"plays": {"lance": 2.0, "recall": 1.6, "stream": 2.4, "lash": 1.8, "flare": 2.0, "blaze": 1.8, "bolt": 2.8, "melt": 2.4,
 				"absorb": 6.5, "refill": 3.0},
 			"answers": {"magma": 2.4, "scorch": 1.5, "catch": 1.5, "mirror": 1.5, "lash": 2.4, "block": 2.0, "dodge": 1.2}, "waves": {"draw": 5.0, "dodge": 1.0},
@@ -193,13 +194,13 @@ const LEVELS := [
 ##   flight      lapses with something that flies, as a share of the other lapses (Vane on Standard: somebody who has nothing but stones to
 ##               throw must be able to hit her)
 const PITCH := {
-	"mason": [{"openings": 1.5, "tempo": 1.3, "lapse": 1.3}, {"lapse": 1.4, "flight": 1.25, "openings": 1.6, "counter": 0.75}, {"lapse": 2.4, "flight": 2.6, "openings": 2.0, "tempo": 1.12, "counter": 0.85}],
+	"mason": [{"openings": 1.5, "tempo": 1.3, "lapse": 1.3}, {"lapse": 1.4, "flight": 1.25, "openings": 1.6, "counter": 0.75}, {"lapse": 2.55, "flight": 2.65, "openings": 2.05, "tempo": 1.16, "counter": 0.835, "shove": 0.5}],
 	"tide": [{}, {"lapse": 1.35, "openings": 1.7, "tempo": 1.1}, {"lapse": 4.2, "flight": 1.75, "openings": 2.5, "tempo": 1.45, "counter": 0.8}],
-	"ember": [{}, {"lapse": 1.12, "openings": 1.45, "tempo": 1.36, "combo": 0.85}, {"lapse": 1.6, "flight": 3.4, "openings": 1.3, "tempo": 1.2, "counter": 0.9}],
-	"vane": [{"lapse": 1.3}, {"lapse": 0.98, "flight": 1.95, "tempo": 0.57, "openings": 0.4, "warn": 1.25}, {"lapse": 3.5, "flight": 2.2, "openings": 0.7, "tempo": 0.95, "counter": 0.75, "combo": 0.75}],
+	"ember": [{}, {"lapse": 1.12, "openings": 1.45, "tempo": 1.36, "combo": 0.85}, {"lapse": 1.52, "flight": 3.25, "openings": 1.18, "tempo": 1.12, "counter": 0.92, "ride": 0.6, "hearth": 0.5}],
+	"vane": [{"lapse": 1.3}, {"lapse": 0.98, "flight": 1.95, "tempo": 0.63, "openings": 0.45, "warn": 1.25}, {"lapse": 3.5, "flight": 2.2, "openings": 0.7, "tempo": 1.05, "counter": 0.75, "combo": 0.75, "laden": 0.6}],
 	"warden": [{}, {"lapse": 0.65, "openings": 0.7, "tempo": 0.8}, {"lapse": 1.4, "flight": 2.4, "tempo": 0.85}],
 	# The second meetings: harder than the first on every level, but nobody meets a wall on Expert.
-	"mason_2": [{}, {}, {"lapse": 2.4, "flight": 2.0, "openings": 1.6, "tempo": 1.2, "counter": 0.9}],
+	"mason_2": [{}, {"lapse": 1.15, "openings": 1.2, "shove": 0.6}, {"shove": 0.5, "lapse": 2.4, "flight": 2.0, "openings": 1.6, "tempo": 1.2, "counter": 0.9}],
 	"tide_2": [{}, {}, {"lapse": 3.7, "flight": 1.5, "openings": 1.75, "tempo": 1.47, "counter": 0.86}],
 	"ember_2": [{}, {}, {"lapse": 1.6, "flight": 1.6, "openings": 1.2, "tempo": 1.15}],
 	"vane_2": [{}, {}, {"lapse": 4.8, "flight": 1.15, "openings": 1.65, "tempo": 1.5, "counter": 0.78, "combo": 0.8}],

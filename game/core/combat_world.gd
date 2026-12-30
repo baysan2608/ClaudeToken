@@ -1388,6 +1388,7 @@ func _update_bodies() -> void:
 			continue
 		# --- motion
 		if held_by != null:
+			b.wind = {}                    # out of the wind into somebody's hands
 			var to := b.hold_point - b.pos
 			var v := to * HOLD_PULL
 			if v.length() > 22.0:
@@ -1414,7 +1415,10 @@ func _update_bodies() -> void:
 					mass_ledger.vapor += b.mass
 					remove_body(b, "dissipated")
 			_:
-				_update_ballistic(b, dt)
+				if b.wind.is_empty():
+					_update_ballistic(b, dt)
+				else:
+					Gale.carry(self, b, dt)
 		if b.max_life > 0.0 and b.age > b.max_life and b.alive and b.form != Sim.Form.CLOUD and b.attack_id == 0:
 			decay_body(b, "lifetime")   # a live projectile is never removed mid-flight
 

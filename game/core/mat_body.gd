@@ -51,6 +51,7 @@ var last_tick := 0
 
 # --- Electrical / surface -----------------------------------------------------
 var charge := 0.0
+var wind := {}                     # while a cyclone carries it (Gale), else empty
 var line_to := -1                  # the puddle a ride on Water joined this one to, by a wet line ...
 var line_tick := 0                 # ... and when (Conduction.LINE_S)
 

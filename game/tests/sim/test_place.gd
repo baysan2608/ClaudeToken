@@ -167,3 +167,18 @@ func test_never_a_false_word() -> void:
 		if o.why in ["mass", "focus"]:
 			continue
 		_agree("place %d" % k, o.verb)
+
+
+## No word on the dial is wider than the widest one there was, so every one of them fits.
+func test_every_word_fits_the_dial() -> void:
+	var font := UiStyle.display_font(true, 0)
+	var most := font.get_string_size("STREAM", HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+	var used := {}
+	for words: Dictionary in UiText.TECH_LABELS:
+		for verb: String in words:
+			used[verb] = true
+			var wide := font.get_string_size(words[verb], HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+			check(wide <= most, "%s: %.0f of %.0f" % [words[verb], wide, most])
+	for verb: String in ["lift", "catch", "throw", "seize", "draw", "stream", "hurl", "drain", "light", "heat", "vent", "pour", "rise", "glide"]:
+		check(used.has(verb), "a word for %s" % verb)
+	check(UiText.OFFER_LABELS.has("send"), "and one for the wall")

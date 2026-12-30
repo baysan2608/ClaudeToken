@@ -44,6 +44,12 @@ the rival sinks into a ready pose, their element gathering and growing in the ha
 `Rivals.LEVELS`: 0.5 s on Relaxed, 0.37 s on Standard, 0.32 s on Expert. Stepping out of reach is an answer: except on
 Relaxed they then keep the blow back.
 
+**They use the place.** The rules a player has are the ones a rival has, and each has its own taste for them (numbers in `Rivals.DEFS`): `run_in` strikes out of a
+run, `shove` sends the raised wall, `ride` covers a gap or leaves a wave on the element, `hearth` warms cold hands at a kiln, `douse` puts the other side's fire out, `laden`
+walks behind a loose stone before calling a cyclone. Mason sends walls, Tide rides waves and puts fires out, Ember rides and draws, Vane rides and loads the wind, Warden
+does a little of everything. All of it can be read before it lands and is answered by what already answers the element (docs/COMBAT_SPEC.md); how often it happens is in
+docs/BALANCE.md.
+
 The level is one setting for all duels (`Progression.difficulty`). An id can pin it: `duel_mason@2`.
 
 `signature` in the data names the plays a rival is known for; `test_rivals.gd` wants each about once a round at every level.
