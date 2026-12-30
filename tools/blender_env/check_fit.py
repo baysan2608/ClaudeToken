@@ -73,7 +73,8 @@ def banners(half, winds=(("dusk", 1.0), ("morning", 1.7), ("storm", 2.3))):
             low = np.array([9.0, 9.0])
             for TIME in np.arange(0, 600, 0.23):
                 ph = v[:, 0] * 1.3 + v[:, 2] * 1.7; t = TIME * (0.8 + 0.5 * wind)
-                gust = 0.6 + 0.4 * np.sin(t * 0.37 + ph * 0.15)
+                d, across = v[:, 0] * 0.92 - v[:, 2] * 0.39, v[:, 0] * 0.39 + v[:, 2] * 0.92      # env_wind.gdshaderinc
+                q = np.clip((np.sin(d * 0.21 - TIME * 1.25 + 0.6 * np.sin(across * 0.11)) + 0.6 * np.sin(d * 0.083 - TIME * 0.47 + 1.3) + 0.7) / 2.2, 0, 1); gust = 0.30 + 0.85 * q * q * (3 - 2 * q)
                 s = (np.sin(t * 1.9 + ph + v[:, 1] * 2.3) * 0.6 + np.sin(t * 3.1 + ph * 1.7 - v[:, 1] * 3.4) * 0.3) * gust
                 lean = np.array([0.9, 0, -0.4]) * (f * f * 0.010 * gust * wind)[:, None]
                 into = (lean * n).sum(1)

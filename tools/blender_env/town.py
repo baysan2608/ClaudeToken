@@ -419,3 +419,84 @@ def arcade(k, F, i0, i1, span, foot, spring, top, deep, seed, seg=9):
 
 def _wind(V, n):
     m = np.cross(V[1] - V[0], V[2] - V[0]); return [(0, 1, 2), (0, 2, 3)] if np.dot(m, n) > 0 else [(0, 2, 1), (0, 3, 2)]
+
+
+def revolve(k, F, c, prof, band, seg=20, tone=0.5, dirt=0.0, row=None, v=(0.0, 1.0), axis="y"):
+    """A round body: prof = [(radius, height), ...] from below, one band of the sheet every `row` metres (mirrored in turn), smooth round about.
+    dirt: a number or a function of the height."""
+    prof = np.array(prof, float); H_ = S.BANDS[band][2] if band in S.BANDS else 1.0; row = row or H_ * (v[1] - v[0]); P = [prof[0]]
+    for a, b in zip(prof[:-1], prof[1:]):
+        n = max(1, int(math.ceil(np.linalg.norm(b - a) / row - 0.15)))
+        P += [a + (b - a) * (i + 1) / n for i in range(n)]
+    P = np.array(P); d = np.gradient(P, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9; t = np.linspace(0, 2 * math.pi, seg + 1); big = max(P[:, 0].max(), 0.1); reps = max(1, round(big * 2 * math.pi / S.LONG * 4)) / 4 * S.LONG
+    for j in range(len(P) - 1):
+        L = min(1.0, np.linalg.norm(P[j + 1] - P[j]) / row); V, N, U, X = [], [], [], []
+        for i, (q, e) in enumerate(((P[j], d[j]), (P[j + 1], d[j + 1]))):
+            for a in t:
+                ca, sa = math.cos(a), math.sin(a); p = (q[0] * ca, q[1], q[0] * sa); m = (e[1] * ca, -e[0], e[1] * sa)
+                if axis == "w":
+                    p, m = (p[0], p[2], p[1]), (m[0], m[2], m[1])
+                V.append(F.p(c[0] + p[0], c[1] + p[1], c[2] + p[2])); N.append(F.d(m)); X.append((0.0, dirt(q[1]) if callable(dirt) else dirt))
+                if band in S.STUFF:
+                    b = S.stuff(band); U.append((b[0] + (b[2] - b[0]) * (0.5 + 0.5 * math.cos(a)), b[1] + (b[3] - b[1]) * i))
+                else:
+                    b = run(band, a / (2 * math.pi) * reps + c[0], 0.0, *v); lo, hi = (b[3], b[3] + (b[1] - b[3]) * L); lo, hi = (hi, lo) if j % 2 else (lo, hi); U.append((b[0], hi if i else lo))
+        V, N, f = np.array(V), np.array(N), []
+        for i in range(seg):
+            for q in ((i, i + 1, i + seg + 2), (i, i + seg + 2, i + seg + 1)):
+                m = np.cross(V[q[1]] - V[q[0]], V[q[2]] - V[q[0]])
+                if m @ m > 1e-14:
+                    f.append(q if m @ N[list(q)].sum(0) > 0 else (q[0], q[2], q[1]))
+        k.part(MAT).add(V, N, U, f, tone + 0.12 * math.sin(j * 2.4 + c[0]), np.array(X))
+
+
+def vaults(k, F, u0, u1, n, y, depth, seed, tone=0.6):
+    """A row of plastered barrel vaults with their round ends towards us."""
+    r = np.random.default_rng(seed); w = (u1 - u0) / n
+    for i in range(n):
+        c = u0 + (i + 0.5) * w; R = w / 2 - r.uniform(0.10, 0.22); t = np.linspace(math.pi, 0, 11); q = tone + r.uniform(-0.15, 0.15); h = R * r.uniform(0.60, 0.68); at = lambda a, e=0.0: (c + math.cos(a) * (R + e), y + math.sin(a) * (h + e))
+        for a, b in zip(t[:-1], t[1:]):
+            (x0, y0), (x1, y1) = at(a), at(b); m = (a + b) / 2; nn = (math.cos(m), math.sin(m), 0)
+            for w0, w1 in ((0.0, depth * 0.4), (depth * 0.4, depth)):
+                face(k, F, ((x0, y0, w0), (x1, y1, w0), (x1, y1, w1), (x0, y0, w1)), run("render", c + a, 1.0, 0.25, 0.75), q, 0, 0.35 * abs(math.cos(m)) ** 4, n=nn)
+            b0 = run("render", 0, 1, 0.0, 0.85); vv = lambda e: b0[1] + (b0[3] - b0[1]) * (1 - (e - y) / (h + 0.01)); V = np.array([F.p(x0, y, 0.12), F.p(x1, y, 0.12), F.p(x1, y1, 0.12), F.p(x0, y0, 0.12)]); k.part(MAT).add(V, -F.w, [(x0 / S.LONG, vv(y)), (x1 / S.LONG, vv(y)), (x1 / S.LONG, vv(y1)), (x0 / S.LONG, vv(y0))], _wind(V, -F.w), q - 0.1, np.array([(0, 0.25), (0, 0.25), (0, 0.1), (0, 0.1)]))
+            (x2, y2), (x3, y3) = at(b, 0.16), at(a, 0.16); face(k, F, ((x0, y0, -0.05), (x1, y1, -0.05), (x2, y2, -0.05), (x3, y3, -0.05)), run("trim", a, 0.5, 0.02, 0.48), q + r.uniform(-0.2, 0.2)); face(k, F, ((x3, y3, -0.05), (x2, y2, -0.05), (x2, y2, 0.3), (x3, y3, 0.3)), run("trim", a, 0.5, 0.02, 0.48), q, n=nn)
+        nm = ("arch_shut", "window_bars", "window_small")[int(r.integers(3))]; ww, hh = (x * (0.62 if nm == "arch_shut" else 1.0) for x in S.metres(nm)); face(k, F, ((c - ww / 2, y + 0.1, 0.09), (c + ww / 2, y + 0.1, 0.09), (c + ww / 2, y + 0.1 + hh, 0.09), (c - ww / 2, y + 0.1 + hh, 0.09)), S.opening(nm), 0.5, 0.7 if nm != "arch_shut" and r.random() < 0.5 else 0.0)
+
+
+def bottle(k, F, m, x, z, r, h, y0=-1.0, seed=0, holes=6, eye=(0.0, 2.5, 0.0)):
+    """A bottle kiln: a battered drum drawn in to a neck, sooty above, iron bands, spy holes that glow, a stained lime coat below."""
+    g = np.random.default_rng(seed); q = [(1.02, 0.0), (1.03, 0.24), (0.98, 0.42), (0.84, 0.57), (0.60, 0.72), (0.42, 0.84), (0.34, 0.93), (0.335, 0.965), (0.41, 0.972), (0.41, 1.0), (0.29, 1.0)]
+    P = [(a * r * (1 + g.normal(0, 0.012)), y0 + b * (h - y0)) for a, b in q]; dirt = lambda y: float(np.clip(0.35 + 1.0 * (y - y0) / (h - y0) - 0.1, 0.25, 0.95)); revolve(k, F, (x, 0, z), P, "roof", 20, 0.42, dirt); rad = lambda y: float(np.interp(y, [p[1] for p in P[:8]], [p[0] for p in P[:8]]))
+    for e in (0.36, 0.50, 0.64, 0.78):
+        y = y0 + e * (h - y0); revolve(k, F, (x, y, z), [(rad(y) + 0.01, -0.08), (rad(y) + 0.07, -0.06), (rad(y) + 0.05, 0.08), (rad(y) - 0.02, 0.09)], "iron", 20, 0.4, row=9)
+    y = y0 + 0.55 * (h - y0); to = math.atan2(-(z - eye[2]), -(x - eye[0]))
+    for i in range(holes):
+        a = to + (i - (holes - 1) / 2) * 0.62 + g.normal(0, 0.05); R = rad(y) + 0.03; G = Frame((x + math.cos(a) * R, y, z + math.sin(a) * R), (math.sin(a), 0, -math.cos(a)), (-math.cos(a), 0, -math.sin(a)))
+        spy(k, G, 0.0, 0.0, 0.23, 1.0)
+    m.add("smoke", (x, h, z), r * 0.36)
+
+
+def spy(k, F, u, y, r, glow):
+    """A round-headed hole in a kiln with the fire behind it (UV2.x above 1: fire, not a lamp)."""
+    a, b, c, d = S.opening("arch"); q = ((-r, 0, -0.01), (r, 0, -0.01), (r, 2.2 * r, -0.01), (-r, 2.2 * r, -0.01)); w = (c - a) * 0.17
+    face(k, F, tuple((u + p[0], y + p[1], p[2]) for p in q), (a + w, b + (d - b) * 0.10, c - w, d - (d - b) * 0.12), 0.3, 1.0 + glow)
+    box(k, F, (u - r - 0.10, y - 0.10, -0.12), (u + r + 0.10, y, 0.02), "iron", 0.4, "k"); box(k, F, (u - r - 0.10, y, -0.08), (u - r, y + 2.2 * r + 0.1, 0.02), "clay", 0.2, "kb", 0.7); box(k, F, (u + r, y, -0.08), (u + r + 0.10, y + 2.2 * r + 0.1, 0.02), "clay", 0.2, "kb", 0.7); box(k, F, (u - r, y + 2.2 * r, -0.08), (u + r, y + 2.2 * r + 0.1, 0.02), "clay", 0.2, "k", 0.7)
+
+
+def beehive(k, F, m, x, z, r, h, y0=-1.0, seed=0):
+    """A low domed kiln with a stub of a chimney; only its crown shows."""
+    a = np.linspace(0, math.pi / 2 * 0.86, 7); revolve(k, F, (x, y0, z), [(r, 0.0), (r, (h - y0) * 0.36)] + [(math.cos(q) * r, (h - y0) * (0.36 + 0.64 * math.sin(q))) for q in a[1:]], "roof", 18, 0.40, lambda y: 0.35 + 0.5 * y / (h - y0))
+    revolve(k, F, (x, h - 0.35, z), [(0.42, 0.0), (0.40, 1.25), (0.50, 1.28), (0.50, 1.45), (0.33, 1.45)], "roof", 10, 0.3, 0.8); m.add("smoke", (x, h + 1.0, z), 0.62)
+
+
+def shed(k, F, half, y0, eave, ridge, depth, seed, holes=(), open_front=False):
+    """A long roof of slabs over a rough wall; open_front: posts and dark behind them, pots or bricks on the racks."""
+    r = np.random.default_rng(seed); front(k, F, -half, half, [(y0, (y0 + eave) / 2, "rubble", 0.0, 1.0), ((y0 + eave) / 2, eave, "rubble", 1.0, 0.0)], holes, r, 0.35)
+    for s in (1, -1):
+        G = F.turned(half * s, 0, s); a, b = sorted((0, depth * s)); front(k, G, a, b, [(y0, eave, "rubble", 0.0, 1.0)], (), r, 0.35, 3.0); c = (a + b) / 2
+        face(k, G, ((a, eave, 0), (b, eave, 0), (c, ridge, 0), (c, ridge, 0)), run("render", 0, depth, 0.1, 0.7), 0.4, 0, 0.3)
+    tiled(k, F, -half, half, (-0.45, eave - 0.08), (depth / 2, ridge), r, 0.35, 0.42); face(k, F, ((half, eave, depth), (-half, eave, depth), (-half, ridge, depth / 2), (half, ridge, depth / 2)), run("roof", 0, half * 2), 0.4, n=(0, 1, 0.4))
+    coping(k, F, -half - 0.3, half + 0.3, ridge - 0.05, r, depth / 2 - 0.13, depth / 2 + 0.13, 0.12, 0.0, 0.35, (0.35, 0.6))
+    for u in np.arange(-half + 0.4, half, 1.6):
+        box(k, F, (u - 0.05, eave - 0.18, -0.42), (u + 0.05, eave - 0.06, 0.0), "timber", r.uniform(0.2, 0.5), "k")

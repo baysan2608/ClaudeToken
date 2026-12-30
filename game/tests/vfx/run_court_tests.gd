@@ -1,5 +1,5 @@
 extends SceneTree
-## The court beyond its mesh: what the fight does to it (WorldForce) and what lies about in it (scatter).
+## The court beyond its mesh: what the fight does to it (WorldForce), what lies about in it (scatter) and what stands outside its walls (far_<id>.glb).
 ##   tools/scripts/godot.sh --headless -s res://tests/vfx/run_court_tests.gd
 ## Exits with code 0 on success, 1 on failure.
 
@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_reported()
 	for id: String in ArenaMap.ids():
 		_litter(id)
+		_beyond(id)
 	print("%s: %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -177,4 +178,64 @@ func _litter(id: String) -> void:
 	_check(kinds.all(func(s: MultiMeshInstance3D) -> bool: return s.multimesh.visible_instance_count == s.multimesh.instance_count / 2), "%s: half of it on the lowest tier" % id)
 	v.set_quality(1)
 	_check(kinds.all(func(s: MultiMeshInstance3D) -> bool: return s.multimesh.visible_instance_count == -1), "%s: all of it above" % id)
+	v.free()
+
+
+## The town, its trees and what moves there: within their budget, outside the play area, and made of shaders a new phone gets compiled beforehand.
+func _beyond(id: String) -> void:
+	const LEAVES := 24000
+	const OTHER := 24000
+	var v := ArenaView.new()
+	root.add_child(v)
+	var a := ArenaMap.make(id)
+	for theme: String in ArenaView.themes_for(id):
+		v.theme = theme
+		v.build(a, 2)
+		var count := {"leaves": 0, "other": 0}
+		var draws := 0
+		var inside := 0
+		var wall := a.half_size + 0.9        # the back of the court's own wall
+		for c in v.get_node("Court").find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			var zone := String(mi.name).get_slice("__", 0)
+			var surf := String(mi.name).get_slice("__", 1)
+			var tris := 0
+			for i in mi.mesh.get_surface_count():
+				tris += mi.mesh.surface_get_array_index_len(i) / 3
+			var far := zone.begins_with("outside") or zone == "rotor"
+			if surf in ["leaf", "foliage"]:
+				count.leaves += tris
+			elif far or zone == "storm":
+				count.other += tris
+			if far or zone == "storm":
+				draws += 1
+				var at := v.global_transform.affine_inverse() * mi.global_transform
+				for i in mi.mesh.get_surface_count():
+					for p: Vector3 in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+						var w := at * p
+						var out := maxf(absf(w.x), absf(w.z))
+						if out < (a.half_size - 0.08 if zone == "storm" else wall) and w.y > -2.0:
+							inside += 1
+				_check((mi.material_override as ShaderMaterial) != null, "%s, %s: %s has a material" % [id, theme, mi.name])
+			_check(surf in ["shadow"] or not (surf.begins_with("far")), "%s: %s is of the old kind of far surface" % [id, mi.name])
+		_check(count.leaves > 2000 and count.leaves <= LEAVES, "%s, %s: %d triangles of leaves" % [id, theme, count.leaves])
+		_check(count.other > 5000 and count.other <= OTHER, "%s, %s: %d other triangles beyond the wall" % [id, theme, count.other])
+		_check(inside == 0, "%s, %s: %d corners of the far country stand in the court" % [id, theme, inside])
+		_check(draws <= 16, "%s, %s: %d meshes beyond the wall" % [id, theme, draws])
+		_check(v.has_node("Birds") == (theme in ["dusk", "morning"]), "%s, %s: doves by day and in the dry" % [id, theme])
+		for k: String in v._mats:
+			for nm: String in (v._mats[k] as ShaderMaterial).get_meta("tiers"):
+				_check(ResourceLoader.exists("res://assets/shader_bake/%s.tres" % nm), "%s is on the shader-bake list" % nm)
+		print("  %s, %s: %d triangles of leaves, %d others beyond the wall in %d meshes" % [id, theme, count.leaves, count.other, draws])
+	var full := 0
+	var thin := 0
+	var leaves := v.get_node("Court").get_children().filter(func(n: Node) -> bool: return String(n.name).ends_with("__leaf"))
+	for n: MeshInstance3D in leaves:
+		full += n.mesh.surface_get_array_index_len(0)
+	v.set_quality(0)
+	for n: MeshInstance3D in leaves:
+		thin += n.mesh.surface_get_array_index_len(0)
+	_check(thin < full * 0.75 and thin > full * 0.4, "%s: fewer cards on the lowest tier: %d of %d" % [id, thin, full])
+	v.set_quality(2)
+	_check(leaves.all(func(n: MeshInstance3D) -> bool: return not v._full_leaves.has(n)), "%s: and all of them back above it" % id)
 	v.free()

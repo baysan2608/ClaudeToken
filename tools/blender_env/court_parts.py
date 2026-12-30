@@ -9,6 +9,8 @@ import sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "textures"))
 from metal_cloth_sets import glyph_lines
+import far_parts
+from plants import coping, shrub
 from meshkit import Frame, UP, WORLD
 
 R = 0.16        # panel recess behind the collision plane
@@ -76,87 +78,6 @@ def ball(k, F, c, r, mat="dressed", n=6):
             k.part(mat).add(V, N, np.stack([a, b], -1) * r * 0.9 + tone * 7 + ax * 1.3 + s, f, tone)
 
 
-def leaf_cell(q):
-    """UV corners of an atlas cell: 0 and 1 round leaf masses, 2 broad spray, 3 narrow spray."""
-    x0, y0 = (q % 2) * 0.5 + 0.004, (q // 2) * 0.5 + 0.004
-    return x0, y0, x0 + 0.492, y0 + (0.492 if q < 2 else 0.462)
-
-
-def shrub(k, F, u, y, w, h, wid, n=7, sway=1.0):
-    """Crossed leaf-spray cards. Normals lean outwards from the middle and the foot is darker, so the clump shades as one mass."""
-    for i in range(n):
-        a = math.pi * (i + k.r.uniform(-0.3, 0.3)) / n
-        cu, cw = u + k.r.uniform(-0.16, 0.16) * wid, w + k.r.uniform(-0.10, 0.10) * wid
-        hh = h * k.r.uniform(0.75, 1.2); ww = hh * k.r.uniform(0.95, 1.2)
-        du, dw = math.cos(a) * ww / 2, math.sin(a) * ww / 2 * min(1.0, wid)
-        x0, y0, x1, y1 = leaf_cell(2 + int(k.r.random() < 0.4))
-        if k.r.random() < 0.5:
-            x0, x1 = x1, x0
-        P = [F.p(cu - du, y, cw - dw), F.p(cu + du, y, cw + dw), F.p(cu + du, y + hh, cw + dw), F.p(cu - du, y + hh, cw - dw)]
-        nn = [F.d((-du * 1.2, 0.5, -dw * 1.2 - 0.35)), F.d((du * 1.2, 0.5, dw * 1.2 - 0.35)), F.d((du, 1.0, dw - 0.2)), F.d((-du, 1.0, -dw - 0.2))]
-        nn = [v / np.linalg.norm(v) for v in nn]
-        t = k.r.random()
-        k.part("foliage").add(P, nn, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], [0.30, 0.30, 0.95, 0.95], [[0, t], [0, t], [sway, t], [sway, t]])
-
-
-# crown shapes: lobes as (x, y, z, radius, flatness) in units of the tree's spread, measured from the top of the trunk
-CROWNS = {
-    "umbrella": [(0.0, 0.16, 0.0, 0.58, 0.42), (0.55, 0.06, 0.18, 0.46, 0.42), (-0.52, 0.10, 0.22, 0.44, 0.42), (0.12, 0.04, -0.58, 0.44, 0.42), (-0.30, 0.0, -0.42, 0.40, 0.42), (0.20, 0.02, 0.60, 0.40, 0.42)],
-    "round": [(0.0, 0.30, 0.0, 0.62, 0.85), (0.48, 0.02, 0.10, 0.48, 0.80), (-0.44, 0.10, 0.20, 0.50, 0.80), (0.05, -0.05, 0.46, 0.42, 0.80), (-0.10, 0.0, -0.48, 0.46, 0.80), (0.22, 0.52, -0.12, 0.36, 0.80)],
-    "column": [(0.0, -1.7, 0.0, 0.40, 1.5), (0.03, -1.1, 0.02, 0.46, 1.5), (-0.03, -0.45, -0.02, 0.46, 1.5), (0.02, 0.2, 0.02, 0.42, 1.5), (-0.02, 0.8, 0.0, 0.34, 1.7), (0.0, 1.35, 0.0, 0.22, 2.2)],
-    "bush": [(0.0, 0.25, 0.0, 0.55, 0.75), (0.55, 0.12, 0.12, 0.42, 0.75), (-0.50, 0.15, -0.10, 0.45, 0.75)],
-}
-
-
-def tree(k, F, u, y, w, h, spread, kind="umbrella"):
-    """Bent trunk, a few limbs and a crown of leaf-mass cards laid over lobes. Card normals follow the lobes, not the cards; the tone
-    channel carries how open each corner is to the sky, so undersides and the gaps between lobes go dark.
-    Returns the lobes (centre, radii) for shadow stand-ins."""
-    r = k.r
-    trunk_h = {"umbrella": 0.76, "round": 0.58, "column": 0.62, "bush": 0.12}[kind]
-    lean = r.uniform(-0.10, 0.10, 2) * h * (0.3 if kind == "column" else 1.0)
-    top = np.array([u + lean[0], y + h * trunk_h, w + lean[1]])
-    g = h * (0.024 if kind != "column" else 0.014)
-    if kind != "bush":
-        k.tube("wood", [(u, y, w), (u + lean[0] * 0.2, y + h * trunk_h * 0.4, w + lean[1] * 0.1), tuple(0.5 * (np.array([u, y, w]) + top) + [0.1, 0.1 * h, 0]), tuple(top), tuple(top + [0, 0.22 * spread, 0])], [g * 1.2, g * 0.9, g * 0.7, g * 0.5, g * 0.1], 6, 0.3, F)
-    turn, stretch = r.uniform(0, TAU), r.uniform(0.9, 1.12)
-    ct, st = math.cos(turn), math.sin(turn)
-    lobes = []
-    for x, dy, z, rad, flat in CROWNS[kind]:
-        j = 0.015 if kind == "column" else 0.05
-        x, z = x + r.normal(0, j), z + r.normal(0, j)
-        c = top + np.array([(x * ct - z * st) * stretch, dy + r.normal(0, 0.03), x * st + z * ct]) * spread
-        R = np.array([rad, rad * flat, rad]) * spread * r.uniform(0.9, 1.1)
-        lobes.append((c, R))
-        if kind in ("umbrella", "round"):
-            s = top - [0, h * r.uniform(0.08, 0.24), 0]; e = c - [0, R[1] * 0.4, 0]
-            k.tube("wood", [tuple(s), tuple(0.55 * s + 0.45 * e + [0, -0.02 * h, 0]), tuple(e)], [g * 0.55, g * 0.36, g * 0.14], 4, 0.3, F)
-    C = np.mean([c for c, _ in lobes], 0); lo = min(c[1] - R[1] for c, R in lobes); hi = max(c[1] + R[1] for c, R in lobes)
-    for c, R in lobes:
-        area = R[0] * (R[0] + R[1])
-        s0 = min(0.52, 0.36 * float(R.min()) + 0.18)
-        for i in range(int(4.4 * area / s0 ** 2) + 5):
-            d = r.normal(size=3); d /= np.linalg.norm(d)
-            if d[1] < -0.35:
-                d[1] *= -0.6; d /= np.linalg.norm(d)
-            p = c + d * R * r.uniform(0.62, 0.98)
-            s = s0 * r.uniform(0.75, 1.15)
-            f = d * [1, 0.6, 1] + r.normal(0, 0.55, 3); f /= np.linalg.norm(f)      # card faces outwards, loosely
-            ax = np.cross(f, r.normal(size=3)); ax /= np.linalg.norm(ax); ay = np.cross(f, ax)
-            P = [p - ax * s - ay * s, p + ax * s - ay * s, p + ax * s + ay * s, p - ax * s + ay * s]
-            N, T = [], []
-            for q in P:
-                m = (q - c) / R; m /= np.linalg.norm(m) + 1e-6
-                n = 0.65 * m + 0.35 * (q - C) / (np.linalg.norm(q - C) + 1e-6) + [0, 0.15, 0]
-                N.append(F.d(n / np.linalg.norm(n)))
-                buried = max([0.0] + [1 - np.linalg.norm((q - c2) / R2) for c2, R2 in lobes])
-                T.append(float(np.clip(0.18 + 0.50 * (0.5 + 0.5 * m[1]) + 0.40 * (q[1] - lo) / (hi - lo) - 0.9 * buried, 0.08, 1.0)))
-            x0, y0, x1, y1 = leaf_cell(int(r.integers(2)))
-            t = float(r.random())
-            k.part("foliage").add([F.p(*q) for q in P], N, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], T, [[0.6, t]] * 4)
-    return lobes
-
-
 def cloth(k, F, u0, u1, y0, y1, w, cell, nu=6, nv=12, fold=0.016, sway=1.0, belly=0.0):
     """Hanging banner from the atlas cell 0..3 (earth, water, fire, air); y1 = top. extra = sway weight."""
     U0, U1 = cell * 0.25 + 0.002, (cell + 1) * 0.25 - 0.002
@@ -174,29 +95,7 @@ def cloth(k, F, u0, u1, y0, y1, w, cell, nu=6, nv=12, fold=0.016, sway=1.0, bell
     n = np.cross(du, dv); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     n = n.reshape(-1, 3); n *= np.where(n[:, 2:3] > 0, -1, 1)
     f = [(a, a + 1, a + nu + 2) for j in range(nv) for a in [j * (nu + 1) + i for i in range(nu)]] + [(a, a + nu + 2, a + nu + 1) for j in range(nv) for a in [j * (nu + 1) + i for i in range(nu)]]
-    k.part("cloth").add([F.p(*p) for p in V], [F.d(m) for m in n], UV, f, 0.5, X)
-
-
-def awning(k, F, quad, stripes, sag=0.35, n=8, sway=0.5):
-    """Tensioned sail over four local corner points; stripes 0 = madder, 1 = indigo from the lower atlas band."""
-    a, b, c, d = (np.array(p, float) for p in quad)
-    V, UV, X = [], [], []
-    for j in range(n + 1):
-        for i in range(n + 1):
-            s, t = i / n, j / n
-            p = (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t
-            e = 4 * s * (1 - s) * 4 * t * (1 - t)
-            p = p - [0, sag * (e ** 0.7), 0] + (0.5 * (a + c) - p) * 0.10 * (4 * s * (1 - s) + 4 * t * (1 - t) - e * 2) * 0.5
-            V.append(p); UV.append((stripes * 0.5 + 0.004 + s * 0.492, 0.755 + t * 0.24)); X.append(sway * e)
-    V = np.array(V); g = V.reshape(n + 1, n + 1, 3)
-    nn = np.cross(np.gradient(g, axis=0), np.gradient(g, axis=1)); nn /= np.linalg.norm(nn, axis=-1, keepdims=True) + 1e-9
-    nn = nn.reshape(-1, 3); nn *= np.where(nn[:, 1:2] < 0, -1, 1)
-    f = []
-    for j in range(n):
-        for i in range(n):
-            q = j * (n + 1) + i
-            f += [(q, q + 1, q + n + 2), (q, q + n + 2, q + n + 1)]
-    k.part("cloth").add([F.p(*p) for p in V], [F.d(m) for m in nn], UV, f, 0.6, X)
+    k.part("cloth").add([F.p(*p) for p in V], [F.d(m) for m in n], UV, f, float(np.random.default_rng([int(abs(q) * 100) for q in (*F.p(u0, y0, w), u1)]).uniform(0.0, 1.0)), X)      # tone: how much older it is than its fellows
 
 
 def boss(k, F, u, y, w, r):
@@ -462,14 +361,11 @@ def wall(k, m, F, half, H, bays, tops):
         k.block("basalt", (a, 2.95, PROUD + 0.005), (b, 3.14, 0.35), 0.016, F, "klr")
     for i in range(8):
         k.block("bronze", (-half + 4 * i, 3.015, PROUD - 0.008), (-half + 4 * i + 4, 3.065, PROUD + 0.02), 0.005, F, "klr", 0.55)
-    n = int(round(2 * half / 1.33))
+    n = int(round(2 * half / 1.33)); r = np.random.default_rng(int(half * 10))
     for i in range(n):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
-        k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kblr")
-        k.rim = 0.25
-        # closed joints: a gap or groove is under a pixel from the court and breaks into dashes; grain and tone change instead
-        k.block("dressed", (a, 3.25, -0.06), (b, 3.50, 1.08), 0.035, F, "klr", step=0.7, tone=(0.30 if i % 2 else 0.58) + 0.2 * k.r.random())
-        k.rim = 1.0
+        k.block("dressed", (a, 3.14, -0.02), (b, 3.25, 0.4), 0.012, F, "kblr", tone=float(r.random()), uvo=r.random(2) * 7)
+    coping(k, F, half, 3.25, 3.50, keep=[u for u, _ in tops])
     for u, kind in tops:
         if kind == "lantern":
             k.block("dressed", (u - 0.24, 3.50, 0.16), (u + 0.24, 3.80, 0.64), 0.03, F, "b")
@@ -647,146 +543,6 @@ def floor(k, m, A):
 
 # ------------------------------------------------------------------ beyond the walls
 
-def house(k, F, half, y0, y1, depth, base=0.0, windows=(), taper=0.08):
-    """Lime-washed block seen over the walls: stone foot, plain render, cap course, dark windows. Front face at w = 0."""
-    if base > y0:
-        k.block("farwall", (-half - 0.06, y0, -0.06), (half + 0.06, base, depth), 0.05, F, "bk", 0.5, step=2.4, uvo=(0, 0))
-        k.block("fartrim", (-half - 0.10, base, -0.10), (half + 0.10, base + 0.14, depth), 0.03, F, "k", step=3.0)
-    k.block("farplain", (-half, max(y0, base), 0.0), (half, y1, depth), 0.05, F, "bk", step=2.0, taper=taper)
-    k.block("fartrim", (-half - 0.12, y1 - 0.02, -0.12), (half + 0.12, y1 + 0.24, depth + 0.1), 0.05, F, "", step=3.0)
-    for u, y, wd, h, lit in windows:
-        k.block("basalt", (u - wd / 2, y, -0.05), (u + wd / 2, y + h, 0.12), 0.02, F, "k", 0.05)
-        k.block("fartrim", (u - wd / 2 - 0.12, y - 0.13, -0.12), (u + wd / 2 + 0.12, y + 0.01, 0.12), 0.02, F, "k")
-        if lit:
-            k.quad("lamp", F.p(u - wd / 2 + 0.08, y + 0.08, -0.065), F.p(u + wd / 2 - 0.08, y + 0.08, -0.065), F.p(u + wd / 2 - 0.08, y + h - 0.08, -0.065),
-                   F.p(u - wd / 2 + 0.08, y + h - 0.08, -0.065), tone=0.28, n=-F.w)
-
-
-def tower(k, F, stages, base_y, s_top, lantern_h=1.6):
-    """Tapering survey tower: masonry foot, plain shafts with quoins, open belvedere under a timber roof. F: origin on the axis, w = 0 there."""
-    for i, (y0, y1, s) in enumerate(stages):
-        k.block("farwall" if i == 0 else "farplain", (-s, y0, -s), (s, y1, s), 0.05, F, "b", 0.5, step=1.6, taper=0.12)
-        k.block("fartrim", (-s - 0.05, y1 - 0.02, -s - 0.05), (s + 0.05, y1 + 0.24, s + 0.05), 0.05, F, "")
-        if i:
-            n = int((y1 - y0 - 0.24) / 0.62)      # long-and-short quoins hold the corners of the plain shafts
-            for q in range(n):
-                a, b = y0 + 0.24 + (y1 - y0 - 0.26) * q / n, y0 + 0.24 + (y1 - y0 - 0.26) * (q + 1) / n
-                t = 0.12 * (a - y0) / (y1 - y0)
-                for sx in (-1, 1):
-                    w = 0.62 if (q + (sx > 0)) % 2 else 0.40
-                    x0, x1 = sorted((sx * (s - t + 0.03), sx * (s - t - w)))
-                    k.block("fartrim", (x0, a + 0.015, -s + t - 0.03), (x1, b - 0.015, -s + t + 0.4), 0.02, F, "k")
-            for x in (-0.36 * s, 0.36 * s):
-                k.block("basalt", (x - 0.24, y0 + 1.0, -s - 0.02), (x + 0.24, y0 + 2.3, -s + 0.16), 0.02, F, "k", 0.05)
-                k.block("fartrim", (x - 0.34, y0 + 0.86, -s - 0.10), (x + 0.34, y0 + 1.0, -s + 0.16), 0.02, F, "k")
-    y = base_y
-    k.block("basalt", (-s_top, y, -s_top), (s_top, y + 0.30, s_top), 0.05, F, "b")
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            c = s_top - 0.35
-            k.block("fartrim", (sx * c - 0.2, y + 0.30, sz * c - 0.2), (sx * c + 0.2, y + 0.30 + lantern_h, sz * c + 0.2), 0.04, F, "bt")
-    k.block("wood", (-s_top, y + 0.30 + lantern_h, -s_top), (s_top, y + 0.48 + lantern_h, s_top), 0.04, F, turn=True)
-
-
-WEST_TOWER = (-26.8, 14.3)      # its shadow crosses the south half of the ring at dusk (see proxies)
-
-
-def outside(k, m):
-    """Mid-ground seen over the walls: wind-vane tower, aqueduct, upper terraces, awnings, trees. Larger, plainer and paler than the court
-    (materials far*). Only the west side casts shadows into the court: k.casters collects what `proxies` needs for that."""
-    k.zone = "outside_n"
-    k.rim = 0.0
-    k.casters = []
-    W = WORLD
-    # survey tower with the great wind vane, north-east of the gate
-    tx, tz = 10.5, -31.0
-    tower(k, Frame((tx, 0, tz), (1, 0, 0), (0, 0, -1)), ((-3, 3.6, 2.5), (3.6, 7.2, 2.15), (7.2, 10.2, 1.85)), 10.42, 1.95)
-    k.lathe("bronze", (tx, 12.48, tz), [(0.5, 0.0), (0.42, 0.25), (0.16, 0.45), (0.12, 1.2)], 10, W, tone=0.3)
-    m.add("rotor", (tx, 13.7, tz))
-    # lower wing with windows and an awning, west of the gate
-    house(k, Frame((-10.75, 0, -23.0), (1, 0, 0), (0, 0, -1)), 4.25, -3, 5.2, 6.0, windows=[(u, 3.75, 0.6, 1.0, False) for u in np.arange(-3.25, 3.7, 1.7)])
-    for x, y in ((-13.5, 7.6), (-8.5, 8.0)):
-        k.tube("wood", [(x, 5.3, -23.6), (x, y + 0.2, -23.6)], 0.07, 6, 0.4); k.tube("wood", [(x, 5.3, -27.2), (x, y + 0.9, -27.2)], 0.07, 6, 0.4)
-    awning(k, W, [(-13.9, 7.6, -23.4), (-8.1, 8.0, -23.4), (-8.3, 8.8, -27.4), (-13.7, 8.5, -27.4)], 0, 0.5)
-    for x, z, h, s, kind in ((-3.8, -21.5, 6.6, 2.0, "round"), (4.2, -22.5, 8.6, 1.35, "column"), (5.8, -24.0, 7.4, 1.2, "column"), (16.5, -22.0, 8.2, 2.8, "umbrella"),
-                             (-19.0, -22.5, 9.0, 3.2, "umbrella"), (-16.9, -20.5, 6.2, 1.5, "round")):
-        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
-
-    k.zone = "outside_e"
-    # aqueduct striding away to the north-east; it feeds the fountain in the east wall
-    F = Frame((25.5, 0, 8.0), np.array([-0.34, 0, 0.94]), np.array([0.94, 0, 0.34]))
-    span, top = 5.2, 7.4
-    for i in range(-15, 5):
-        u = i * span
-        k.block("farwall", (u - 0.65, -6, 0), (u + 0.65, 4.6, 1.5), 0.05, F, "bkt", step=3.0, taper=0.05, uvo=(0, 0))
-        k.block("fartrim", (u - 0.75, 4.55, -0.08), (u + 0.75, 4.80, 1.55), 0.04, F, "k")
-        r = span / 2 - 0.62
-        t = np.linspace(0, math.pi, 11)
-        ax, ay = u + span / 2 + np.cos(t) * r, 4.80 + np.sin(t) * r
-        for j in range(10):
-            k.quad("farwall", *[F.p(*q) for q in ((ax[j + 1], ay[j + 1], 0.0), (ax[j], ay[j], 0.0), (ax[j], top, 0.0), (ax[j + 1], top, 0.0))], tone=0.5, n=-F.w)
-            k.quad("fartrim", F.p(ax[j], ay[j], 0.0), F.p(ax[j + 1], ay[j + 1], 0.0), F.p(ax[j + 1], ay[j + 1], 1.5), F.p(ax[j], ay[j], 1.5), tone=0.3, n=F.d((-math.cos(t[j]), -math.sin(t[j]), 0)))
-        k.quad("farwall", F.p(u - 0.62, 4.8, 0), F.p(u + 0.62, 4.8, 0), F.p(u + 0.62, top, 0), F.p(u - 0.62, top, 0), tone=0.5, n=-F.w)
-        k.block("fartrim", (u - span / 2, top, -0.10), (u + span / 2, top + 0.22, 1.6), 0.03, F, "klr")
-        k.block("fartrim", (u - span / 2, top + 0.22, 0.0), (u + span / 2, top + 0.75, 0.3), 0.03, F, "bklr")
-    for x, z, h, s, kind in ((20.5, -10.0, 9.2, 1.4, "column"), (21.4, -7.6, 7.6, 1.2, "column"), (21.0, 8.5, 7.9, 2.7, "umbrella"), (20.0, 14.0, 6.4, 1.9, "round")):
-        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
-
-    k.zone = "outside_w"
-    # upper terraces climbing the mesa shoulder, with awnings and lit windows; one block each, so the masonry has no seams
-    for x0, x1, y, z0, z1 in ((-23.5, -20.0, 4.9, -20, 13), (-30.0, -23.5, 7.2, -15, 17), (-38.0, -30.0, 9.8, -9, 12)):
-        k.block("farwall", (x0, -3, z0), (x1, y, z1), 0.002, W, "b", 0.5, step=1.8, uvo=(0, 0))
-        k.block("fartrim", (x0, y, z0 - 0.1), (x1 + 0.12, y + 0.24, z1 + 0.1), 0.04, W, "l", 0.5, step=2.4)
-    for x, y, z, w, h in ((-26.3, 7.2, -8.0, 5.0, 3.1), (-25.8, 7.2, 7.0, 6.0, 2.7), (-32.8, 9.8, -1.5, 7.0, 3.6)):
-        n = int(w / 1.6)
-        house(k, Frame((x, 0, z), (0, 0, -1), (-1, 0, 0)), w / 2, y, y + h, 4.4, windows=[((i - (n - 1) / 2) * 1.6, y + 0.9, 0.64, 1.1, True) for i in range(n)])
-    # water tower on the south shoulder: a slender mark against the low sun
-    tx, tz = WEST_TOWER
-    F = Frame((tx, 0, tz), (0, 0, -1), (-1, 0, 0))
-    tower(k, F, ((5.0, 11.6, 1.30), (11.6, 15.6, 1.10)), 15.82, 1.25, 1.7)
-    k.lathe("bronze", (tx, 18.0, tz), [(0.40, 0.0), (0.33, 0.2), (0.10, 0.4), (0.06, 1.5), (0.0, 1.9)], 8, W, tone=0.3)
-    k.casters += [((tx - 1.2, 4, tz - 1.2), (tx + 1.2, 11.8, tz + 1.2)), ((tx - 1.05, 11.8, tz - 1.05), (tx + 1.05, 16.1, tz + 1.05)), ((tx - 1.25, 17.8, tz - 1.25), (tx + 1.25, 18.0, tz + 1.25))]
-    k.casters += [((tx + sx * 0.9 - 0.2, 16.1, tz + sz * 0.9 - 0.2), (tx + sx * 0.9 + 0.2, 17.8, tz + sz * 0.9 + 0.2)) for sx in (-1, 1) for sz in (-1, 1)]
-    awning(k, W, [(-23.3, 7.4, 1.5), (-23.3, 7.6, -5.5), (-20.0, 6.4, -5.3), (-20.0, 6.3, 1.3)], 1, 0.35)
-    for z in (1.4, -5.4):
-        k.tube("wood", [(-20.05, 4.9, z), (-20.05, 6.5, z)], 0.06, 6, 0.4)
-    for x, y, z, h, s, kind in ((-21.5, 4.9, 9.5, 4.4, 2.2, "umbrella"), (-21.6, 4.9, -14.5, 3.8, 1.6, "round"), (-21.0, 4.9, -10.6, 1.6, 0.95, "bush"), (-21.2, 4.9, 5.6, 1.4, 0.85, "bush"),
-                                (-24.6, 7.2, 1.0, 7.2, 1.25, "column"), (-25.0, 7.2, -1.6, 5.8, 1.05, "column"), (-25.0, 7.2, -12.5, 1.8, 1.1, "bush"), (-32.0, 9.8, 8.5, 5.0, 2.9, "umbrella")):
-        k.casters += [tuple(q) for q in tree(k, W, x, y, z, h, s, kind)] if h > 3 and y < 9 else tree(k, W, x, y, z, h, s, kind)[:0]
-
-    k.zone = "outside_s"
-    house(k, Frame((0, 0, 23.0), (-1, 0, 0), (0, 0, 1)), 9.0, -3, 4.8, 7.0, taper=0.1, windows=[(u, 3.4, 0.7, 0.8, False) for u in (-7.4, -5.0, 5.0, 7.4)])
-    for x in (-7.5, -2.5, 2.5, 7.5):
-        k.tube("wood", [(x, 5.0, 23.4), (x, 7.3, 23.4)], 0.07, 6, 0.4)
-    awning(k, W, [(-7.8, 7.2, 23.2), (-2.2, 7.3, 23.2), (-2.4, 8.3, 27.6), (-7.6, 8.2, 27.6)], 1, 0.45)
-    awning(k, W, [(2.2, 7.3, 23.2), (7.8, 7.2, 23.2), (7.6, 8.2, 27.6), (2.4, 8.3, 27.6)], 0, 0.45)
-    for x, z, h, s, kind in ((-12.5, 21.5, 7.8, 2.7, "umbrella"), (12.0, 22.0, 8.8, 1.4, "column"), (13.6, 21.0, 7.2, 1.15, "column"), (0.2, 21.8, 5.6, 1.5, "round"),
-                             (-19.5, 20.5, 6.8, 2.2, "round"), (20.0, 21.0, 8.0, 2.8, "umbrella")):
-        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
-    k.rim = 1.0
-
-
-def rotor(k):
-    """The great vane itself, modelled around its own axis (the node spins slowly)."""
-    k.zone = "rotor"
-    W = WORLD
-    k.tube("bronze", [(0, -0.3, 0), (0, 2.5, 0)], [0.10, 0.05], 8, 0.5)
-    for i in range(4):
-        a = TAU * i / 4
-        c, s = math.cos(a), math.sin(a)
-        k.tube("bronze", [(0, 1.55, 0), (c * 2.0, 1.55, s * 2.0)], 0.035, 5, 0.6); k.tube("bronze", [(0, 0.35, 0), (c * 2.0, 0.35, s * 2.0)], 0.035, 5, 0.6)
-        F = Frame((c * 2.0, 0.95, s * 2.0), (c, 0, s), (-s, 0, c))
-        n = 6
-        V, N, UV = [], [], []
-        for j in range(n + 1):     # half-cylinder canvas scoop
-            t = -0.5 + j / n
-            for y in (-0.62, 0.62):
-                V.append(F.p(math.sin(t * math.pi) * 0.5, y, math.cos(t * math.pi) * 0.42)); N.append(F.d((math.sin(t * math.pi), 0, math.cos(t * math.pi)))); UV.append((0.02 + (t + 0.5) * 0.1, 0.80 + (y + 0.62) * 0.12))
-        f = [x for j in range(n) for x in ((2 * j, 2 * j + 1, 2 * j + 3), (2 * j, 2 * j + 3, 2 * j + 2))]
-        k.part("cloth").add(V, N, UV, f, 0.8, 0.0)
-    k.lathe("bronze", (0, 2.5, 0), [(0.05, 0), (0.16, 0.14), (0.05, 0.3), (0.0, 0.62)], 8, W, tone=0.7)
-
-
 # ------------------------------------------------------------------ shadow proxies
 
 def shadow_box(k, mn, mx, F=WORLD):
@@ -820,8 +576,8 @@ def proxies(k, A):
     h = A["half_size"]
     box = lambda mn, mx, F=WORLD: shadow_box(k, mn, mx, F)
     for name, F in wall_frames(h).items():
-        box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.44, 1.0), F)
-        box((-h, 3.24, -0.03), (h, 3.44, 0.75), F)
+        box((-h - 0.9, -0.5, 0.70), (h + 0.9, 3.35, 1.0), F)
+        box((-h, 3.24, -0.03), (h, 3.35, 0.75), F)
         box((-h, 2.98, 0.01), (h, 3.24, 0.75), F)
         for p in (-14, -10, -6, -2, 2, 6, 10, 14):
             box((p - 0.27, -0.3, -0.02), (p + 0.27, 3.0, 0.75), F)
@@ -873,6 +629,5 @@ def build_lab(k, m, A):
             pillar(k, m, s["min"], s["max"])
         elif s["name"] == "cover_wall":
             cover_wall(k, m, s["min"], s["max"])
-    outside(k, m)
-    rotor(k)
+    k.casters = far_parts.casters("lab")      # what stands beyond the walls is built by build_far.py; here it only throws its shadow
     proxies(k, A)

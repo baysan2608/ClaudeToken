@@ -1,6 +1,6 @@
 // The town beyond the walls (tools/blender_env/town.py): one read of its sheet, light baked per corner, evening air. No relief and no shadow lookup;
 // nobody comes nearer than eight metres. COLOR = open sky, first and second baked key light (`key_b` chooses; with `fire` the first is the light of the
-// kilns), tone of the piece. UV2.x: how brightly a lamp burns behind this window, and the sheet's alpha where its light falls; UV2.y: dirt.
+// kilns), tone of the piece. UV2.x: how brightly a lamp burns behind this window (1..2: fire in a kiln), the sheet's alpha where its light falls; UV2.y: dirt.
 shader_type spatial;
 render_mode ambient_light_disabled, fog_disabled, specular_disabled, shadows_disabled;
 
@@ -31,7 +31,8 @@ void vertex() {
 	// light thrown back by streets and walls the sun reaches; the bake has the sky alone
 	float up = 0.5 - 0.35 * n.y;
 	v_amb = env_ambient(n) * (0.12 + 0.88 * COLOR.r) + shadow_fill * (0.3 + 0.7 * COLOR.r) + bounce_color * mix(0.24 * up * COLOR.r, COLOR.g, fire);
-	v_lamp = lamp_color * (UV2.x * windows * v_fog.a);
+	float ember = step(1.001, UV2.x);
+	v_lamp = mix(lamp_color, vec3(0.95, 0.30, 0.055), ember) * ((UV2.x - ember) * windows * v_fog.a);
 }
 
 void fragment() {

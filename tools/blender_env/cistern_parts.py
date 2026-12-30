@@ -7,7 +7,9 @@ Local wall axes: u along the wall, y up, w into the wall (w = 0 is the collision
 import math
 import numpy as np
 import court_parts as cp
-from court_parts import PROUD, R, TAU, awning, ball, boss, brazier, finial, house, lantern, leaf_cell, shrub, tree
+from court_parts import PROUD, R, TAU, ball, boss, brazier, finial, lantern
+import far_parts
+from plants import coping, creeper, shrub
 from meshkit import Frame, UP, WORLD, planar_uv
 
 BASE, TOP = 0.42, 2.97      # the arcade stands between the plinth and the corbel table
@@ -91,24 +93,6 @@ def spray(k, F, u0, u1, y0, y1, w):
 
 
 # ------------------------------------------------------------------ props
-
-def vine(k, F, u, y, w, length, wid=0.55):
-    """Creeper hanging over an edge: overlapping sprays turned upside down, flat against the wall."""
-    n = max(2, int(length / 0.42))
-    for i in range(n):
-        t = i / n
-        h = 0.78 * k.r.uniform(0.85, 1.15); ww = wid * k.r.uniform(0.75, 1.1) * (1 - 0.45 * t)
-        cu, top = u + k.r.uniform(-0.12, 0.12) * wid, y - t * (length - 0.55)
-        x0, y0, x1, y1 = leaf_cell(2 + int(k.r.random() < 0.65))
-        if k.r.random() < 0.5:
-            x0, x1 = x1, x0
-        tl, a = k.r.uniform(-0.10, 0.10), w - 0.012 * (i % 3)
-        P = [F.p(cu - ww / 2, top, a), F.p(cu + ww / 2, top, a), F.p(cu + ww / 2 * 0.9 + tl, top - h, a - 0.015), F.p(cu - ww / 2 * 0.9 + tl, top - h, a - 0.015)]
-        nn = [F.d((-0.5, 0.55, -1)), F.d((0.5, 0.55, -1)), F.d((0.5, -0.05, -1)), F.d((-0.5, -0.05, -1))]
-        nn = [v / np.linalg.norm(v) for v in nn]
-        s = float(k.r.random())
-        k.part("foliage").add(P, nn, [(x0, y1), (x1, y1), (x1, y0), (x0, y0)], [(0, 1, 2), (0, 2, 3)], [0.85, 0.85, 0.45, 0.45], [[0.05, s], [0.05, s], [0.35, s], [0.35, s]])
-
 
 def jar(k, F, u, y, w, s, tone=None):
     """Water jar: plain banded clay, no handles."""
@@ -458,13 +442,11 @@ def cornice(k, F, half):
     for i in range(int(2 * half / 0.5)):
         u = -half + 0.25 + 0.5 * i
         k.block("dressed", (u - 0.10, 3.01, -0.045), (u + 0.10, 3.17, 0.10), 0.018, F, "kt")
-    n = int(round(2 * half / 1.33))
+    n = int(round(2 * half / 1.33)); r = np.random.default_rng(int(half * 10))
     for i in range(n):
         a, b = -half + 2 * half * i / n, -half + 2 * half * (i + 1) / n
-        k.rim = 0.25
-        k.block("dressed", (a, 3.17, -0.055), (b, 3.30, 0.45), 0.016, F, "klr", tone=0.45)
-        k.block("dressed", (a, 3.30, -0.02), (b, 3.50, 1.08), 0.035, F, "klr", step=0.7, tone=(0.28 if i % 2 else 0.55) + 0.2 * float(k.r.random()))
-        k.rim = 1.0
+        k.rim = 0.25; k.block("dressed", (a, 3.17, -0.055), (b, 3.30, 0.45), 0.016, F, "klr", tone=0.45, uvo=r.random(2) * 7); k.rim = 1.0
+    coping(k, F, half, 3.30, 3.50, -0.02, draws=5, seed=1, keep=(-11, -10, -2, 2, 10, 11))
 
 
 def plinth(k, F, half, gaps):
@@ -600,7 +582,7 @@ def in_fountain(k, m, F, c):
     sheet(k, F, c, 0.22, [(0.72, 0.12), (0.715, -0.02), (0.64, -0.04), (0.48, -0.045), (st - 0.07, -0.05)], (0.3, 0.4, 0.5, 0.7, 1.0), 3)
     spray(k, F, c - 0.36, c + 0.36, st - 0.06, st + 0.20, -0.055)
     for s in (-1, 1):
-        vine(k, F, c + s * 1.35, 2.62, 0.25, 1.1, 0.5)
+        creeper(k, F, c + s * 1.35, 2.62, 0.25, 1.1, 0.5)
     return a
 
 
@@ -632,7 +614,7 @@ def wall(k, m, F, half, piers, bays, vines):
     cornice(k, F, half)
     for u in vines:
         for j in range(3):
-            vine(k, F, u + (j - 1) * 0.42 + k.r.uniform(-0.1, 0.1), 3.52, -0.062, k.r.uniform(0.7, 1.7), 0.62)
+            creeper(k, F, u + (j - 1) * 0.42 + k.r.uniform(-0.1, 0.1), 3.52, -0.062, k.r.uniform(0.7, 1.7), 0.62)
         shrub(k, F, u, 3.48, 0.30, 0.42, 0.9, 5, 0.6)
 
 
@@ -958,167 +940,6 @@ def bridge(k, m, A):
 
 # ------------------------------------------------------------------ beyond the walls
 
-STANDPIPE = (-26.5, 15.6)
-
-
-def barrel(k, F, u0, u1, y, w0, w1, n=18):
-    """Plastered barrel vault running away from the court, with its arched end wall and a lunette window."""
-    c, r = 0.5 * (u0 + u1), 0.5 * (u1 - u0)
-    t = np.linspace(0, math.pi, n + 1)
-    P = [[F.p(c + math.cos(a) * r, y + math.sin(a) * r * 0.86, w) for a in t] for w in (w0, w1)]
-    N = [[F.d((math.cos(a), math.sin(a), 0)) for a in t]] * 2
-    grid(k, "farplain", P, N, [[(a * r, w) for a in t] for w in (w0, w1)], 0.6)
-    for a0, a1 in zip(t[:-1], t[1:]):      # end wall and its raised rim
-        quad_n(k, "farplain", [F.p(c + math.cos(a0) * r, y, w0), F.p(c + math.cos(a1) * r, y, w0), F.p(c + math.cos(a1) * r, y + math.sin(a1) * r * 0.86, w0), F.p(c + math.cos(a0) * r, y + math.sin(a0) * r * 0.86, w0)], -F.w, 0.5)
-        for ra, rb, ww in ((r + 0.02, r + 0.26, -0.12),):
-            e = lambda a, q, w: F.p(c + math.cos(a) * q, y + math.sin(a) * q * 0.86, w0 + w)
-            quad_n(k, "fartrim", [e(a0, r - 0.10, ww), e(a1, r - 0.10, ww), e(a1, rb, ww), e(a0, rb, ww)], -F.w, 0.5)
-            quad_n(k, "fartrim", [e(a0, rb, ww), e(a1, rb, ww), e(a1, rb, 0.5), e(a0, rb, 0.5)], [F.d((math.cos(a0), math.sin(a0), 0)), F.d((math.cos(a1), math.sin(a1), 0))] * 1 + [F.d((math.cos(a1), math.sin(a1), 0)), F.d((math.cos(a0), math.sin(a0), 0))], 0.5)
-    h = r * 0.44
-    A = np.linspace(0, math.pi, 13)
-    q = [F.p(c + math.cos(a) * h, y + 0.55 + math.sin(a) * h, w0 - 0.03) for a in A]
-    k.part("basalt").add(q, -F.w, [(math.cos(a), math.sin(a)) for a in A], [(0, i, i + 1) if np.dot(np.cross(q[i] - q[0], q[i + 1] - q[0]), -F.w) > 0 else (0, i + 1, i) for i in range(1, 12)], 0.0)
-    for a0, a1 in zip(A[:-1], A[1:]):      # dressed surround, sill and two mullions
-        e = lambda a, q, w: F.p(c + math.cos(a) * q, y + 0.55 + math.sin(a) * q, w0 + w)
-        quad_n(k, "fartrim", [e(a0, h - 0.02, -0.14), e(a1, h - 0.02, -0.14), e(a1, h + 0.22, -0.14), e(a0, h + 0.22, -0.14)], -F.w, 0.8)
-        quad_n(k, "fartrim", [e(a0, h + 0.22, -0.14), e(a1, h + 0.22, -0.14), e(a1, h + 0.22, 0.0), e(a0, h + 0.22, 0.0)], F.d((math.cos(0.5 * (a0 + a1)), math.sin(0.5 * (a0 + a1)), 0)), 0.8)
-    k.block("fartrim", (c - h - 0.34, y + 0.36, w0 - 0.22), (c + h + 0.34, y + 0.56, w0), 0.0, F, "bk", tone=0.8)
-    for du in (-0.36, 0.36):
-        k.block("fartrim", (c + du * h - 0.09, y + 0.56, w0 - 0.12), (c + du * h + 0.09, y + 0.55 + h * 0.94, w0), 0.0, F, "btk", tone=0.7)
-
-
-def far_arcade(k, F, u0, n, span, base, spring, top, depth=1.2, pier=0.7, broken=()):
-    """Row of tall open arches (one storey). broken: indices whose arch has fallen, leaving two stubs."""
-    r = span / 2 - pier
-    for i in range(n + 1):
-        u = u0 + i * span
-        k.block("farwall", (u - pier, base, 0), (u + pier, spring, depth), 0.05, F, "bkt", step=2.6, uvo=(0, 0))
-        k.block("fartrim", (u - pier - 0.10, spring - 0.05, -0.08), (u + pier + 0.10, spring + 0.20, depth + 0.05), 0.04, F, "k")
-        if i == n:
-            break
-        t = np.linspace(0, math.pi, 13)
-        ax, ay = u + span / 2 + np.cos(t) * r, spring + 0.2 + np.sin(t) * r
-        for j in range(12):
-            f = abs(j - 5.5) / 5.5
-            if i in broken and f < 0.72:
-                continue
-            tp = top if i not in broken else spring + 0.2 + (top - spring) * max(0.45, f)
-            k.quad("farwall", *[F.p(*q) for q in ((ax[j + 1], ay[j + 1], 0.0), (ax[j], ay[j], 0.0), (ax[j], max(tp, ay[j] + 0.2), 0.0), (ax[j + 1], max(tp, ay[j + 1] + 0.2), 0.0))], tone=0.5, n=-F.w)
-            quad_n(k, "fartrim", [F.p(ax[j], ay[j], 0.0), F.p(ax[j + 1], ay[j + 1], 0.0), F.p(ax[j + 1], ay[j + 1], depth), F.p(ax[j], ay[j], depth)], F.d((-math.cos(t[j]), -math.sin(t[j]), 0)), 0.3)
-            if i in broken:
-                quad_n(k, "farwall", [F.p(ax[j], max(tp, ay[j] + 0.2), 0), F.p(ax[j + 1], max(tp, ay[j + 1] + 0.2), 0), F.p(ax[j + 1], max(tp, ay[j + 1] + 0.2), depth), F.p(ax[j], max(tp, ay[j] + 0.2), depth)], UP, 0.7)
-        for a, b in ((u, ax[-1]), (ax[0], u + span)):
-            k.quad("farwall", F.p(a, spring + 0.15, 0), F.p(b, spring + 0.15, 0), F.p(b, top, 0), F.p(a, top, 0), tone=0.5, n=-F.w)
-        if i not in broken:
-            k.block("fartrim", (u - (0.2 if i == 0 else 0), top, -0.10), (u + span + (0.2 if i == n - 1 else 0), top + 0.28, depth + 0.1), 0.04, F, "k", step=3.0)
-
-
-def outside(k, m):
-    """Mid-ground over the walls: noria and its tower to the north, vaulted reservoir halls to the south, a ruined arcade to the east,
-    terraces and a round standpipe tower to the west (whose shadow crosses the court at dusk)."""
-    W = WORLD
-    k.rim = 0.0
-    k.casters = []
-    k.zone = "outside_n"
-    # noria: masonry piers carry the axle; the wheel itself is modelled in `noria`
-    ax, ay, az = NORIA
-    for z in (az - 1.5, az + 1.05):
-        k.block("farwall", (ax - 1.0, -3, z), (ax + 1.0, ay + 0.55, z + 0.45), 0.05, W, "b", 0.5, step=2.0, taper=0.10, uvo=(0, 0))
-        k.block("fartrim", (ax - 1.05, ay + 0.50, z - 0.06), (ax + 1.05, ay + 0.74, z + 0.51), 0.04, W, "")
-    F = Frame((0, 0, az + 0.2), (1, 0, 0), (0, 0, -1))
-    far_arcade(k, F, ax + 4.9, 3, 4.4, -3, 5.6, 8.6, 1.4)      # launder that takes the lifted water away to the east
-    for x0, x1, y1, z0 in ((-13.6, -5.2, 6.0, -21.0), (-22.5, -13.6, 4.6, -22.0)):
-        house(k, Frame((0.5 * (x0 + x1), 0, z0), (1, 0, 0), (0, 0, -1)), 0.5 * (x1 - x0), -3, y1, 7.0, windows=[(u, y1 - 1.6, 0.6, 0.9, False) for u in np.arange(-(x1 - x0) / 2 + 1.2, (x1 - x0) / 2 - 0.8, 1.9)])
-    house(k, Frame((-10.6, 0, -23.4), (1, 0, 0), (0, 0, -1)), 1.7, 6.0, 9.4, 3.4, windows=[(-0.7, 7.4, 0.6, 1.0, True), (0.7, 7.4, 0.6, 1.0, True)])
-    awning(k, W, [(-8.6, 8.0, -21.6), (-5.4, 7.9, -21.6), (-5.5, 8.6, -25.4), (-8.6, 8.8, -25.4)], 1, 0.35)
-    for x, z in ((-5.5, -21.7), (-5.5, -25.3)):
-        k.tube("wood", [(x, 6.1, z), (x, 8.2 if z > -23 else 8.8, z)], 0.07, 6, 0.4)
-    for x, z, h, s, kind in ((-2.6, -21.5, 6.8, 1.9, "round"), (1.2, -22.5, 8.4, 1.3, "column"), (15.4, -20.6, 6.6, 2.0, "round"), (-16.8, -20.0, 7.6, 2.6, "umbrella"), (23.0, -20.5, 8.0, 2.6, "umbrella")):
-        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
-
-    k.zone = "outside_e"
-    F = Frame((23.0, 0, 0), (0, 0, 1), (1, 0, 0))
-    far_arcade(k, F, -15.0, 6, 5.0, -4, 5.0, 8.0, 1.5, 0.75, broken=(1, 4))
-    k.block("farwall", (22.6, -4, -2.6), (28.4, 9.6, 2.6), 0.05, W, "b", 0.5, step=2.4, taper=0.12, uvo=(0, 0))      # castellum: the tank behind the fountain
-    k.block("fartrim", (22.4, 9.55, -2.8), (28.6, 9.95, 2.8), 0.05, W, "", step=3.0)
-    for u in (-1.2, 0.0, 1.2):
-        k.block("basalt", (22.50, 7.2, u - 0.26), (22.75, 8.6, u + 0.26), 0.02, W, "r", 0.05)
-    for x, z, h, s, kind in ((19.6, -8.8, 8.6, 1.3, "column"), (20.4, -11.2, 7.2, 1.15, "column"), (19.8, 6.6, 6.4, 1.8, "round"), (20.2, 13.6, 8.2, 2.7, "umbrella"), (31.0, 6.0, 9.0, 3.0, "umbrella")):
-        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
-
-    k.zone = "outside_w"
-    for x0, x1, y, z0, z1 in ((-24.0, -19.6, 4.7, -18, 9), (-33.0, -24.0, 6.9, -14, 12)):
-        k.block("farwall", (x0, -3, z0), (x1, y, z1), 0.002, W, "b", 0.5, step=1.8, uvo=(0, 0))
-        k.block("fartrim", (x0, y, z0 - 0.1), (x1 + 0.12, y + 0.24, z1 + 0.1), 0.04, W, "l", 0.5, step=2.4)
-    # what is left of a colonnade on the lower terrace
-    for i, z in enumerate((-13.5, -10.3, -7.1, -3.9, -0.7, 2.5)):
-        hh = (3.6, 3.6, 3.6, 2.1, 1.3, 2.9)[i]
-        k.block("fartrim", (-22.35, 4.9, z - 0.45), (-21.45, 5.2, z + 0.45), 0.04, W, "b")
-        k.lathe("farplain", (-21.9, 5.2, z), [(0.36, 0.0), (0.33, hh * 0.5), (0.30, hh), (0.0, hh + (0.0 if hh > 3.5 else 0.22))], 9, W, tone=0.5)
-        k.casters.append(((-22.2, 5.0, z - 0.3), (-21.6, 5.2 + hh, z + 0.3)))
-    k.block("fartrim", (-22.35, 8.8, -14.1), (-21.45, 9.35, -6.6), 0.05, W, "", step=2.0)
-    k.casters.append(((-22.3, 8.8, -14.1), (-21.5, 9.3, -6.6)))
-    house(k, Frame((-27.4, 0, -4.5), (0, 0, -1), (-1, 0, 0)), 3.6, 6.9, 10.2, 4.4, windows=[(u, 8.0, 0.64, 1.1, True) for u in (-2.4, -0.8, 0.8, 2.4)])
-    house(k, Frame((-27.0, 0, 6.8), (0, 0, -1), (-1, 0, 0)), 2.4, 6.9, 9.3, 4.0, windows=[(u, 7.8, 0.6, 0.9, True) for u in (-1.2, 0.4)])
-    tx, tz = STANDPIPE
-    k.lathe("farwall", (tx, 0, tz), [(1.75, 2.0), (1.70, 5.0), (1.62, 8.0), (1.55, 11.0)], 18, W, tone=0.5)
-    k.lathe("fartrim", (tx, 0, tz), [(1.55, 11.0), (1.86, 11.35), (1.95, 11.40), (1.95, 11.75), (1.80, 11.80)], 18, W, tone=0.5)
-    k.lathe("farplain", (tx, 0, tz), [(1.80, 11.80), (1.80, 13.2)], 18, W, tone=0.6)
-    k.lathe("fartrim", (tx, 0, tz), [(1.80, 13.2), (1.98, 13.28), (1.98, 13.50), (1.70, 13.55)], 18, W, tone=0.5)
-    k.lathe("bronze", (tx, 0, tz), [(1.78, 13.52), (1.45, 14.05), (0.80, 14.45), (0.20, 14.62), (0.10, 15.4), (0.0, 15.9)], 18, W, tone=0.35)
-    for i in range(6):
-        a = TAU * i / 6 + 0.35
-        G = Frame((tx + math.cos(a) * 1.80, 0, tz + math.sin(a) * 1.80), (-math.sin(a), 0, math.cos(a)), (-math.cos(a), 0, -math.sin(a)))
-        k.block("basalt", (-0.17, 12.05, -0.04), (0.17, 12.95, 0.1), 0.02, G, "k", 0.05)
-    k.casters += [((tx - 1.45, 4.5, tz - 1.45), (tx + 1.45, 11.3, tz + 1.45)), ((tx - 1.7, 11.3, tz - 1.7), (tx + 1.7, 13.6, tz + 1.7)), ((tx - 1.0, 13.6, tz - 1.0), (tx + 1.0, 14.3, tz + 1.0))]
-    awning(k, W, [(-23.3, 7.0, 7.6), (-23.3, 7.1, 3.6), (-19.8, 6.2, 3.8), (-19.8, 6.1, 7.4)], 0, 0.3)
-    for z in (3.8, 7.4):
-        k.tube("wood", [(-19.85, 4.7, z), (-19.85, 6.3, z)], 0.06, 6, 0.4)
-    for x, y, z, h, s, kind in ((-20.8, 4.7, -16.4, 4.2, 2.0, "umbrella"), (-20.6, 4.7, 1.0, 1.5, 0.9, "bush"), (-25.0, 6.9, 1.2, 6.8, 1.2, "column"), (-25.4, 6.9, 3.4, 5.4, 1.05, "column"),
-                                (-25.0, 6.9, -12.0, 4.6, 2.2, "umbrella"), (-20.5, -1.0, 12.2, 7.4, 1.8, "round")):
-        lobes = tree(k, W, x, y, z, h, s, kind)
-        k.casters += [tuple(q) for q in lobes] if h > 3 else []
-
-    k.zone = "outside_s"
-    # reservoir halls: a row of plastered vaults
-    F = Frame((0, 0, 21.5), (-1, 0, 0), (0, 0, 1))
-    k.block("farwall", (-14.2, -3, 0), (14.2, 4.5, 9), 0.05, F, "bk", 0.5, step=2.4, uvo=(0, 0))
-    k.block("fartrim", (-14.4, 4.45, -0.14), (14.4, 4.75, 9), 0.04, F, "k", step=3.0)
-    for i in range(5):
-        barrel(k, F, -13.6 + i * 5.44 + 0.22, -13.6 + (i + 1) * 5.44 - 0.22, 4.75, 0.10, 8.5)
-    for x, z, h, s, kind in ((-17.6, 20.6, 7.8, 2.6, "umbrella"), (17.0, 20.2, 8.6, 1.35, "column"), (18.8, 21.4, 7.2, 1.15, "column"), (22.6, 19.0, 6.6, 2.0, "round")):
-        tree(k, W, x, -1.0, z, h + 1.0, s, kind)
-    k.rim = 1.0
-
-
-NORIA = (8.4, 4.6, -24.6)      # axle of the water wheel, seen over the north wall
-
-
-def noria(k):
-    """Water-lifting wheel, modelled round its own axle (z); the node turns slowly."""
-    k.zone = "rotor"
-    W = WORLD
-    R1, R0 = 4.5, 3.7
-    k.tube("wood", [(0, 0, -1.5), (0, 0, 1.5)], 0.20, 8, 0.4)
-    for z in (-0.55, 0.55):
-        for r, th in ((R1, 0.11), (R0, 0.07)):
-            k.lathe("wood", (0, 0, z), [(r - th, -0.06), (r + th, -0.06), (r + th, 0.06), (r - th, 0.06), (r - th, -0.06)], 32, W, "w", 0.4)
-        for i in range(8):
-            a = TAU * i / 8
-            c, s = math.cos(a), math.sin(a)
-            k.tube("wood", [(c * 0.15, s * 0.15, z), (c * R1, s * R1, z)], [0.085, 0.055], 5, 0.5)
-            b = a + TAU / 16
-            k.tube("wood", [(c * 1.9, s * 1.9, z), (math.cos(b) * R0, math.sin(b) * R0, z)], 0.040, 4, 0.5)
-    for i in range(16):
-        a = TAU * (i + 0.5) / 16
-        F = Frame((math.cos(a) * 4.1, math.sin(a) * 4.1, 0), (math.cos(a), math.sin(a), 0), (0, 0, 1))
-        t = (-math.sin(a), math.cos(a), 0)
-        q = lambda u, v, w: np.array(F.o) + np.array(F.u) * u + np.array(t) * v + np.array((0, 0, w))
-        for s in (1, -1):
-            quad_n(k, "wood", [q(-0.42, 0.03 * s, -0.5), q(0.45, 0.03 * s, -0.5), q(0.45, 0.03 * s, 0.5), q(-0.42, 0.03 * s, 0.5)], np.array(t) * s, 0.6)
-        quad_n(k, "bronze", [q(0.47, -0.16, -0.5), q(0.47, 0.20, -0.5), q(0.47, 0.20, 0.5), q(0.47, -0.16, 0.5)], np.array(F.u), 0.5)
-
-
 # ------------------------------------------------------------------ shadow stand-ins
 
 def prism(k, lo, up):
@@ -1139,8 +960,8 @@ def proxies(k, A):
     W = R + 0.04      # the arcade face lies at R; its caster must stand behind it, or the near shadow split (small bias) darkens the whole wall
     for name, F in cp.wall_frames(h).items():
         piers, bays = WALLS[name]
-        box((-h - 0.9, -0.5, 1.00), (h + 0.9, 3.44, 1.05), F)
-        box((-h, 3.20, 0.0), (h, 3.44, 1.0), F)                  # coping
+        box((-h - 0.9, -0.5, 1.00), (h + 0.9, 3.35, 1.05), F)
+        box((-h, 3.20, 0.0), (h, 3.35, 1.0), F)                  # coping
         box((-h, TOP + 0.02, 0.10), (h, 3.24, 1.0), F)          # the course between the corbels
         for p in piers:
             if len(piers) == len(END_PIERS) or abs(p) != 7.4:      # engaged column: half a prism well inside the drums
@@ -1206,7 +1027,5 @@ def build(k, m, A):
             apron(k, A, s, 1 if s["min"][0] > 0 else -1)
         elif s["kind"] == "ledge":
             cp.ledge(k, m, s["min"], s["max"], nm)
-    outside(k, m)
-    m.add("noria", NORIA)
-    noria(k)
+    k.casters = far_parts.casters("cistern")      # what stands beyond the walls is built by build_far.py; here it only throws its shadow
     proxies(k, A)

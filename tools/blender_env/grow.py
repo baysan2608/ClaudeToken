@@ -23,7 +23,7 @@ def unit(v):
 KINDS = {
     "umbrella": dict(fork=0.62, sheet="pine", card=0.92, step=0.40, bark=0, up=0.10, thick=0.0185, per=1.5, dead=0.6),
     "round": dict(fork=0.34, sheet="olive", card=0.60, step=0.33, bark=1, up=0.05, thick=0.026, per=2.6, dead=0.5),
-    "column": dict(fork=0.10, sheet="cypress", card=1.05, step=0.50, bark=1, up=0.55, thick=0.014, per=1.6, dead=0.15),
+    "column": dict(fork=0.10, sheet="cypress", card=0.90, step=0.50, bark=1, up=0.55, thick=0.014, per=1.6, dead=0.15),
     "bush": dict(fork=0.02, sheet="bough", card=0.58, step=0.28, bark=1, up=0.08, thick=0.018, per=1.0, dead=0.3),
 }
 
@@ -242,4 +242,12 @@ def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0):
                 N.append(unit(0.85 * g + 0.35 * unit(x - C) + 0.30 * UP + 0.18 * face))
                 tone.append(np.clip(openness(x, lobes), 0.12, 1.0))
             card(part, q + o, e, face, z, box, float(np.clip(tint + r.normal(0, 0.16), 0, 1)), tone, N, (0.45 * sway, sway), r.random() < 0.5)
+    if kind == "column":      # a cypress is one closed flame of upright sprays: fill it evenly, with a wavering outline and a few gaps
+        ph = r.uniform(0, 6, 2); n = int(13 * h * (0.45 + s) * lod); axis = lambda t: np.array([lean[0] * t, t * h, lean[1] * t])
+        for j in range(n):
+            t = 0.10 + 0.86 * (j + r.random()) / n; a = 2.39996 * j + r.normal(0, 0.3); rad = s * (1 - t) ** 0.50 * min(1.0, (t / 0.16) ** 0.6) * (1.02 + 0.14 * math.sin(9 * t + ph[0] + a) + 0.10 * math.sin(21 * t + ph[1] - 2 * a)); g = np.array([math.cos(a), 0.0, math.sin(a)])
+            if math.sin(3.1 * a + 17 * t + ph[0]) > 0.93:
+                continue
+            q = axis(t) + g * rad * r.uniform(0.55, 0.95) - UP * 0.25; e = unit(UP + g * r.uniform(0.10, 0.38) + r.normal(0, 0.05, 3)); face = unit(seen + g * 0.7 + r.normal(0, 0.35, 3)); ids = T.SPECIES["cypress"]; z = 0.80 * r.uniform(0.75, 1.2) * (1 - 0.35 * t)
+            deep = 0.40 + 0.35 * t + 0.25 * r.random(); card(part, q + o, e, face, z, T.cut(ids[int(r.integers(len(ids)))]), float(np.clip(tint + r.normal(0, 0.14), 0, 1)), [deep * 0.7] * 2 + [deep] * 2, [unit(g + UP * 0.35 + 0.2 * face)] * 4, (0.35 * sway * t, sway * (0.4 + 0.6 * t)), r.random() < 0.5)
     return [(c + o, R_) for c, R_ in lobes], sum(len(f) for f in part.f) - n0
