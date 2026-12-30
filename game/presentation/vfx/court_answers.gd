@@ -46,6 +46,8 @@ var _walls := {}                     # body id -> what is known of a wall that c
 var _fires := {}                     # fire id -> how it burns in the picture
 var _ropes := {}                     # actor id -> {node, t, spat, from}
 var _stir := {}                      # body id -> strength 0..1 with which a wind being wound up shakes it
+var _owed_sign := 0.0
+var _rises := {}                         # actor id -> WhirlFX that rises while they wind up a whirl
 var _falls := {}                     # body id -> m/s a heavy stone in the air comes down with
 var _offer := {}                     # Place's answer for the player, OFFER_EVERY ticks old at the most
 var _asked := -1000
@@ -684,11 +686,17 @@ func _winds_on(dt: float) -> void:
 		var dir: Vector3 = inst.data.get("face", a.forward())
 		for b in Gale.stones(world, a, dir):
 			want[b.id] = maxf(float(want.get(b.id, 0.0)), k)
+		_sign(a, k, dt)
 		var pd := Gale.puddle(world, a, dir)
 		if pd != null and dt > 0.0 and fx._fields().rng.randf() < dt * 14.0 * k:
 			var f := fx._fields()
 			var o := f.in_disc(Vector3.UP) * pd.radius * sqrt(f.rng.randf()) * 0.8
 			f.drop(VfxFields.WATER, pd.pos + o + Vector3(0, 0.02, 0), dir * 0.6 + Vector3(0, 1.2 + 0.9 * f.rng.randf(), 0), 0.012 + 0.012 * f.rng.randf(), 0.6, VfxFields.SPRAY_TINT, 0.85, pd.pos.y)
+	for id: int in _rises.keys():
+		if Whirl.coming(world.get_actor(id)) == "" or world.get_actor(id).action.phase == ActionInst.P.ACTIVE:
+			if _rises[id] != null and is_instance_valid(_rises[id]):
+				(_rises[id] as WhirlFX).let_go()
+			_rises.erase(id)
 	var f := fx._fields()
 	for id: int in want.keys() + _stir.keys():
 		var k := move_toward(float(_stir.get(id, 0.0)), float(want.get(id, 0.0)), dt * 6.0)
@@ -704,6 +712,41 @@ func _winds_on(dt: float) -> void:
 	for b in world.bodies:                # in the whirl it sheds what it lay in
 		if b.alive and not b.wind.is_empty() and dt > 0.0 and f.rng.randf() < dt * 70.0:
 			f.puff(VfxFields.DUST, b.pos, b.vel * 0.25, 0.07, 0.22, 0.45, VfxFields.DUST_TINT, 0.38, 2.6, -0.3, -1000.0, 0.0, 0.0, 0.10)
+
+
+## What the wind is going to take up already goes round and up where it lies, and round the hands of whoever calls it: fire or water, nobody may
+## have to guess which.
+func _sign(a: ActorState, k: float, dt: float) -> void:
+	var kind := Whirl.coming(a)
+	if kind == "" or dt <= 0.0:
+		return
+	var f := fx._fields()
+	var r := f.rng
+	var at := Whirl.source(a)
+	var y := world.arena.ground_height(at.x, at.z, at.y + 0.3)
+	var fx_: WhirlFX = _rises.get(a.id)
+	if fx_ == null:
+		fx_ = fx._fx("whirl") as WhirlFX
+		_rises[a.id] = fx_
+	if kind == Whirl.WATER:
+		y = maxf(y, world.arena.pool_level) if world.arena.in_pool(at.x, at.z) else y
+	if fx_ != null:
+		fx_.rise(kind, Vector3(at.x, y, at.z), k)
+	_owed_sign += f.amount(100.0) * 0.01 * (55.0 if kind == Whirl.FIRE else 100.0) * (0.4 + 0.6 * k) * dt
+	while _owed_sign >= 1.0:
+		_owed_sign -= 1.0
+		var hands := r.randf() < 0.35
+		var th := r.randf() * TAU
+		var o := Vector3(cos(th), 0.0, sin(th))
+		var tang := o.cross(Vector3.UP)
+		var p := (a.chest() + a.forward() * 0.35 + o * 0.42) if hands else Vector3(at.x, y + 0.05, at.z) + o * r.randf_range(0.15, 0.42)
+		var v := tang * (1.6 if hands else 2.4) + Vector3.UP * (0.4 if hands else r.randf_range(1.6, 3.4) * (0.5 + 0.5 * k)) - o * 0.8
+		if kind == Whirl.FIRE:
+			f.spark(VfxFields.EMBER, p, v, r.randf_range(0.018, 0.032), r.randf_range(0.35, 0.7), VfxFields.EMBER_TINT, 2.8, 1.0, 0.0, y, 0.10)
+			if r.randf() < (0.18 if hands else 0.55):
+				f.flame(p, v * 0.8, 0.07, (0.13 if hands else 0.28) * (0.6 + 0.4 * k), r.randf_range(0.22, 0.40), 1.0, 1.5, 1.4, 0.14, 0.3)
+		else:
+			f.drop(VfxFields.WATER, p, v, r.randf_range(0.026, 0.056) * (0.7 if hands else 1.0), 0.8, VfxFields.SPRAY_TINT, 0.92, y, 0.0, 5.0)
 
 
 ## A puddle torn up: it goes up all over its face and turns with the wind that took it.

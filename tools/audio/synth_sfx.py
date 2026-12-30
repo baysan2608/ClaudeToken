@@ -2229,6 +2229,44 @@ def tell_cyclone(r):
     return (pipe + 0.75 * wind) * gate * (0.55 + 0.45 * np.clip(t / 0.3, 0, 1)) * np.clip((0.36 - t) / 0.03, 0, 1) * np.clip(t / 0.006, 0, 1)
 
 
+def _rotor(r, n, lo, hi):
+    """The turn of tell_cyclone: pitch and gate of a hollow rotor that spins up."""
+    f = curve(n, [(0, vr(r, lo, 0.07)), (0.36, vr(r, hi, 0.07))], log=True)
+    turn = np.cumsum(curve(n, [(0, 11), (0.36, 30)], log=True)) / SR
+    return f, 0.12 + 0.88 * (0.5 + 0.5 * np.cos(TWO_PI * turn)) ** 1.5
+
+
+@sfx("tell_fire_whirl", "cue", -14, 2, "Rival's cyclone takes up fire: the rotor of the cyclone, an octave lower, made of flame that flutters and crackles.",
+     crest=13.0, fade_out=0.03, variants=2)
+def tell_fire_whirl(r):
+    n = ns(0.42)
+    t = tarr(n)
+    f, gate = _rotor(r, n, 165, 420)
+    growl = sat(harm_osc(f, 12, 0.85) * 0.6, 2.0)
+    roar = norm_std(tv_biquad(white(r, n), "bp", 3.4 * f + 300, 1.0))
+    tk = np.zeros(n)
+    crackle(r, tk, np.sort(r.uniform(0.02, 0.38, 22)), 900, 3600, 0.001, 0.005, amp=1.0)
+    env = (0.5 + 0.5 * np.clip(t / 0.34, 0, 1)) * np.clip((0.40 - t) / 0.03, 0, 1) * np.clip(t / 0.006, 0, 1)
+    return (0.6 * growl + 0.8 * roar) * gate * env + 0.55 * tk * env
+
+
+@sfx("tell_waterspout", "cue", -14, 2, "Rival's cyclone takes up water: the rotor of the cyclone gurgling, drops that run upward in pitch.",
+     crest=13.0, fade_out=0.03, variants=2)
+def tell_waterspout(r):
+    n = ns(0.42)
+    t = tarr(n)
+    f, gate = _rotor(r, n, 300, 760)
+    ph = TWO_PI * np.cumsum(f * (1 + 0.10 * np.sin(TWO_PI * 19 * t))) / SR
+    wet = norm_std(tv_biquad(white(r, n), "bp", 1.6 * f + 200, 2.6))
+    out = (0.7 * np.sin(ph) + 0.2 * np.sin(2 * ph) + 0.9 * wet) * gate
+    for i, at in enumerate(np.linspace(0.02, 0.33, 9)):
+        k = ns(0.055)
+        q = np.linspace(0, 1, k)
+        lo = 520 * 1.13 ** i * vr(r, 1.0, 0.06)
+        place(out, np.sin(TWO_PI * np.cumsum(lo * (1 + 0.8 * q)) / SR) * np.exp(-q * 4.0) * np.clip(q / 0.04, 0, 1), at, 1.1, check=False)
+    return out * (0.5 + 0.5 * np.clip(t / 0.34, 0, 1)) * np.clip((0.40 - t) / 0.03, 0, 1) * np.clip(t / 0.006, 0, 1)
+
+
 @sfx("tell_blaze", "cue", -14, 2, "Rival draws breath for a blaze: a low growl of flame that opens upward and flutters, no spark of the bolt in it.",
      crest=13.0, fade_out=0.03, variants=2)
 def tell_blaze(r):
@@ -2565,7 +2603,7 @@ MIX = {
     "perfect_deflect": -10.0, "deflect": -13.0, "block": -15.5, "guard_break": -11.0, "knockdown": -13.0,
     "hit_heavy": -12.0, "hit_light": -15.0, "control_lost": -18.0, "charge_ready": -10.0,
     "tell_lightning": -8.5, "tell_earth": -10.0, "tell_earth_heavy": -10.0, "tell_heat": -10.0, "tell_launch": -12.0,
-    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0, "tell_ice": -11.0, "tell_cyclone": -11.0, "tell_blaze": -11.0, "tell_shove": -11.0,
+    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0, "tell_ice": -11.0, "tell_cyclone": -11.0, "tell_fire_whirl": -11.0, "tell_waterspout": -11.0, "tell_blaze": -11.0, "tell_shove": -11.0,
     "near_miss": -15.0, "body_slam": -13.0,
     # the element in a hit, on top of hit_light / hit_heavy
     "hit_stone": -16.0, "hit_water": -16.0, "hit_ice": -16.5, "hit_fire": -15.5, "hit_air": -16.0, "hit_bolt": -16.0,

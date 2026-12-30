@@ -2,7 +2,7 @@ class_name Gale
 extends RefCounted
 ## The loaded wind: a cyclone takes along what lies in its way. Up to two loose stones turn half a circle round its axis and leave towards the aim
 ## as throws of whoever called it; a puddle is torn up, wets whoever stands in it and goes off as a cloud. Litter on the floor is a weapon for
-## Air, so the answers are: clear it away, stay out of the line, or raise a wall in time (ActAir._breaks_on_stone), and nothing is taken.
+## Air, so the answers are: clear it away, stay out of the line, or raise a wall in time (ActAir._breaks), and nothing is taken.
 
 const MOST := 2                  # stones in one wind
 const TURN_S := 0.25             # s for the half circle

@@ -191,6 +191,9 @@ func _event(e: Dictionary, now: int) -> void:
 			_add(out.hands[id], "laden", 1.0)
 		"spray":
 			_add(out.hands[id], "sprayed", 1.0)
+		"gust":
+			if e.has("whirl") and not e.get("returned", false):
+				_add(out.hands[id], "whirl", 1.0)
 		"shove":
 			_add(out.hands[id], "shove", 1.0)
 			_busy = now

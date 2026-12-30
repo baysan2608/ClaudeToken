@@ -757,7 +757,9 @@ func _event(e: Dictionary) -> void:
 			var gd: Vector3 = e.dir
 			var rng := float(e.range)
 			var gf := _floor(o3)
-			if heavy:
+			if e.has("whirl"):
+				_whirl(e, o3, gf)
+			elif heavy:
 				_call(_fx("air_push"), "play", [o3, gd, 2.2, rng * 1.15, gf])
 				var ga := world.get_actor(a)
 				if ga and ga.grounded:
@@ -766,6 +768,10 @@ func _event(e: Dictionary) -> void:
 				_call(_fx("air_push"), "play", [o3, gd, 0.85, rng * 0.85, gf])
 			audio.play("air_gust" if heavy else "air_push", o3)
 			WorldForce.push(o3 + gd * 0.3, 1.5 if heavy else 0.9, 0.5 if heavy else 0.25, 10.0 if heavy else 6.5)
+		"whirl_out":
+			var wp := _ground(e.at)
+			audio.play("steam_hiss", e.at, 2.0)
+			_call(_fx("steam"), "play", [Vector3(e.at.x, maxf(e.at.y, wp.at.y + 0.1), e.at.z), 0.75 if e.why == "met" else 0.45])
 		"disperse":
 			pass
 		"lash":
@@ -871,6 +877,21 @@ func _cloud_near(p: Vector3, r: float) -> bool:
 
 
 ## Flame on a water guard: a flat burst of vapour running off the face of the sheet, gone before the next move.
+## A cyclone that carries fire or water: from where it took it up to where the blow ends. One that comes back begins at the guard.
+func _whirl(e: Dictionary, o: Vector3, floor_y: float) -> void:
+	var fire: bool = e.whirl == "fire"
+	var gd: Vector3 = e.dir
+	var from: Vector3 = o + gd * 0.5 if e.get("returned", false) else e.from
+	var end := o + gd * float(e.range) * (1.0 if e.get("broken", false) else WhirlFX.OUT)
+	var there := _ground(from)
+	_call(_fx("whirl"), "play", [e.whirl, from, end, _floor(end), 0.20 if e.get("broken", false) else WhirlFX.LIVE, 0.12 if e.get("returned", false) else 0.0])
+	if fire:
+		_call(_fx("ember"), "play", [Vector3(from.x, from.y + 0.15, from.z), Vector3.UP, 1.2, there.at.y])
+	else:
+		_call(_fx("splash"), "play", [Vector3(from.x, there.at.y + 0.03, from.z), Vector3.UP, 1.0, there.at.y, false])
+	audio.play("fire_release" if fire else "water_splash_big", from.lerp(end, 0.5), -1.0)
+
+
 func _contact_steam(p: Vector3, n: Vector3) -> void:
 	var f := _fields()
 	if f == null:

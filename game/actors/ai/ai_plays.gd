@@ -272,6 +272,9 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		"cyclone":
 			# A shove toward the pool, a wall or plain close quarters.
 			k *= 1.4 if dist < 4.0 else 1.0
+			if float(b.cfg.get("spout", 0.0)) > 0.0 and b.me.focus > float(DEFS[id].focus) + Whirl.COST \
+					and Whirl.foresee(b.w, b.me, Vector3(foe.pos.x - b.me.pos.x, 0.0, foe.pos.z - b.me.pos.z).normalized()).kind != "":
+				k *= 1.0 + 2.5 * float(b.cfg.spout)      # water or fire lies on the way: the wind takes it along
 	return k
 
 

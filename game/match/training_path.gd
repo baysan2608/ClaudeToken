@@ -114,7 +114,7 @@ const LESSONS: Array[Dictionary] = [
 		"dummies": [Vector3(0, 0, 0)],
 		"launcher": {"pos": Vector3(-4, 1.5, -9), "masses": [20.0], "interval": 2.8},
 		"steps": [
-			{"text": "Push the target", "hint": "Tap ATTACK for a palm push, hold it for a cyclone", "on": "hit", "by": "attacker", "is": {"kind": "air"}},
+			{"text": "Push the target", "hint": "Tap ATTACK for a palm push, hold it for a cyclone", "on": "hit", "by": "attacker", "is": {"kind": ["air", "fire", "water"]}},
 			{"text": "Send a stone back", "hint": "Tap ATTACK as it comes into reach: light stones fly back", "on": "deflect", "count": 1},
 			{"text": "Ride an updraft", "hint": "The technique lifts you over waves and onto ledges", "on": "updraft"}]},
 	{"id": "les_current", "group": "Lesson", "title": "Current", "lesson_element": 2,
