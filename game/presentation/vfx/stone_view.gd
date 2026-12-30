@@ -29,6 +29,7 @@ const SAG: float = 0.14              # m a heave sinks under what comes to it
 const SWING_Z: float = 0.30          # damping: from FAR below, 6 cm past the hands
 const HOME: float = 0.09             # s before it can leave over which it comes back into its place
 const GRIT_S: float = 0.40           # s that dust and grit run off it
+const SHADE_FAR: float = 30.0        # distance over radius from which a stone at rest casts no shadow: 9 m for one of 0.3 m
 
 @export var use_light: bool = true
 ## Where its contact shadow is drawn: the pool's (set when it enters the tree below a VfxPool), or null.
@@ -160,6 +161,23 @@ func _set_find(k: float) -> void:
 	_asleep = false
 
 
+## Off its place for the eye only: a blow that runs through the ground, a wind that is about to take it.
+func stir(off: Vector3) -> void:
+	if _mesh_inst.position != off:
+		_mesh_inst.position = off
+
+
+## Rubble that lies about far off has the dark spot on the floor (StoneSpots) and no shadow of the sun: a draw less for each.
+func _shade_off_far() -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var on := _mesh_inst.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var far := global_position.distance_to(cam.global_position) > _radius * SHADE_FAR * (1.0 if on else 0.88)
+	if far == on:
+		_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
 ## Per frame. pos/vel: the body's interpolated state. hands: heat / draw target (INF = none). floor_y: ground height below it;
 ## a resting stone is seated on it even if the body was placed a little high. threat 0..1: how much of a danger to the player it is
 ## (0.5 raised by the rival, swelling to 1 before the throw, 1 in flight): the rim light widens and the body darkens with it.
@@ -172,8 +190,10 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 	if _asleep:
 		if _find == _find_to and on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \
 				and hands == Vector3.INF and _heat < 0.004 and _melt < 0.004 and threat <= 0.0:
+			_shade_off_far()
 			return
 		_asleep = false
+		_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if held or _heat > 0.02:
 		_find_to = 0.0
 	if _find != _find_to:
