@@ -749,7 +749,8 @@ func _stage_round(g: Game) -> void:
 	if g.opponent == null:
 		return
 	if duel.round_no == 1 and not attract:
-		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, _light(g), Rivals.get_def(duel.rival_id).get("portrait", {}))
+		g.cam.play_intro(g.opponent.pos, DuelMatch.INTRO_S, _light(g), Rivals.get_def(duel.rival_id).get("portrait", {}),
+				(g.fighters[g.opponent.id] as FighterView).face_frame)
 
 
 ## The way the key light travels.
@@ -793,8 +794,7 @@ func _duel_tick(g: Game, evs: Array[Dictionary]) -> void:
 			g.audio.ui("unlock" if duel.won() else "challenge_fail")
 			var win := g.player if duel.won() else g.opponent
 			var lost := g.opponent if duel.won() else g.player
-			g.cam.play_win(win.pos, lost.pos, _light(g), not _exchange().is_empty())
-			_celebrate(g, win, lost)
+			_stage_win(g, win, lost)
 
 
 # ------------------------------------------------------------------ the Gauntlet
@@ -841,8 +841,13 @@ func _choose_again(g: Game) -> void:
 	duel.round_result = "player"
 	duel._enter("result")
 	g.cam.end_shot(0.0)
-	g.cam.play_win(g.player.pos, g.opponent.pos, _light(g), false)
+	g.cam.play_win(g.player.pos, g.opponent.pos, _light(g), false, (g.fighters[g.player.id] as FighterView).face_frame)
 	_celebrate(g, g.player, g.opponent)
+
+
+func _stage_win(g: Game, win: ActorState, lost: ActorState) -> void:
+	g.cam.play_win(win.pos, lost.pos, _light(g), not _exchange().is_empty(), (g.fighters[win.id] as FighterView).face_frame)
+	_celebrate(g, win, lost)
 
 
 ## The choice between two fights: takes the boon and goes on.

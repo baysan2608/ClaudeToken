@@ -189,6 +189,7 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _audience := Vector3.INF           # where the lens stood when he turned to it
 var _folded: Array[ShaderMaterial] = []   # those whose folds deepen with the pose
 var _waist := Vector2.ZERO
 var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
@@ -813,6 +814,12 @@ func play_entrance(rival_id: String) -> float:
 	return _play_first(["entrance_" + rival_id], false)
 
 
+## Between the eyes, +z the way the face looks (for the camera's portraits).
+func face_frame() -> Transform3D:
+	var b := skel.find_bone("head")
+	return skel.global_transform * skel.get_bone_global_pose(b) * skel.get_bone_global_rest(b).affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, 1.6335, 0.085))
+
+
 func has_clip(clip: String) -> bool:
 	return ap != null and ap.has_animation(clip)
 
@@ -1134,11 +1141,14 @@ func _turn_to_camera(dt: float) -> void:
 
 func _camera_yaw() -> float:
 	if _to_camera <= 0.0 or not is_inside_tree():
+		_audience = Vector3.INF
 		return 0.0
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return 0.0
-	var to := cam.global_position - global_position
+	if _to_camera < 0.15 or _audience.x == INF:          # after that the feet stand, wherever the lens goes; only the look follows it
+		var cam := get_viewport().get_camera_3d()
+		if cam == null:
+			return 0.0
+		_audience = cam.global_position
+	var to := _audience - global_position
 	return wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
 
 

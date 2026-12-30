@@ -53,3 +53,44 @@ func test_the_face_follows_the_fight_and_only_close_up() -> void:
 	check(not fv.face.on, "off again from afar")
 	AnimRigSettings.force_lod = -1
 	st.free()
+
+
+func test_the_portrait_goes_in_to_the_face() -> void:
+	var st := AnimTestStage.new()
+	root.add_child(st)
+	var p := st.h.actor("P", Vector3(0, 0, 5), 0, {}, Sim.Element.EARTH)
+	var o := st.h.actor("O", Vector3(0, 0, -5), 1, {}, Sim.Element.AIR)
+	st.add(p)
+	var fv := st.add(o)
+	fv.set_outfit("vane")
+	var rig := CameraRig.new()
+	st.add_child(rig)
+	rig.snap_to(p.pos, o.pos)
+	for shot in ["intro", "win"]:
+		var end := 0.0
+		if shot == "intro":
+			rig.play_intro(o.pos, DuelMatch.INTRO_S, Vector3.ZERO, {"turn": 0.95, "eye": 1.75, "dist": 4.6}, fv.face_frame)
+			end = DuelMatch.INTRO_S * CameraRig.INTRO_CUT - 0.03
+		else:
+			rig.play_win(o.pos, p.pos, Vector3.ZERO, false, fv.face_frame)
+			end = CameraRig.CLOSE_WIN_AT + CameraRig.CLOSE_S + 0.1
+		var last := Vector3.INF
+		var fastest := 0.0
+		for k in int(end * 60.0):
+			st.run(1)
+			rig.update_rig(1.0 / 60.0, p.pos, o.pos, null)
+			if last.x != INF and k > 5:
+				fastest = maxf(fastest, last.distance_to(rig.view.origin))
+			last = rig.view.origin
+		var eyes := fv.face_frame()
+		var at := rig.view.affine_inverse() * eyes.origin
+		var half := tan(deg_to_rad(rig._pose_fov) * 0.5)
+		var up := at.y / -at.z / half                              # 0 the middle, 1 the upper edge
+		var tall := 0.41 / (2.0 * half * -at.z)
+		var off := Vector2(eyes.basis.z.x, eyes.basis.z.z).angle_to(Vector2(rig.view.origin.x - eyes.origin.x, rig.view.origin.z - eyes.origin.z))
+		check(tall > 0.45 and tall < 0.60, "%s: head and shoulders fill the picture (%.2f)" % [shot, tall])
+		check(up > 0.2 and up < 0.5, "%s: the eyes on the upper third (%.2f)" % [shot, up])
+		check(absf(off) < deg_to_rad(45.0), "%s: at least three quarters of the face (%.0f deg)" % [shot, rad_to_deg(off)])
+		check(fastest < 0.14, "%s: no jump on the way in (%.2f m a frame)" % [shot, fastest])
+		rig.end_shot(0.0)
+	st.free()

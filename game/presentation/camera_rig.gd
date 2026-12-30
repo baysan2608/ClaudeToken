@@ -91,6 +91,14 @@ const FALL_RISE := 0.2            # rad the boom rises instead, when a wall lets
 const LYING := {"back": [Vector2(1.08, 0.14), Vector2(0.31, 0.15), Vector2(-0.45, 0.30)], "front": [Vector2(1.0, 0.14), Vector2(-0.12, 0.15), Vector2(-0.80, 0.15)]}
 const WORDS_ROOM := 0.13             # of the frame's height: how far a winner stands higher when there are lines under them
 const PORTRAIT_SIDE := 0.40        # the figure stands this far left of centre (share of the half frame): text has the rest
+## The end of a portrait goes in to the face: head and shoulders over half the height, the eyes on the upper third, seen from three quarters at most.
+const CLOSE_S := 0.6               # s it takes; in the intro it ends with the portrait ...
+const CLOSE_HOLD := 0.10           # ... this long before the cut
+const CLOSE_WIN_AT := 1.5          # s into the win: the flourish is over
+const CLOSE_FOV := 25.0
+const CLOSE_TALL := 0.82           # m of the figure that fill the height
+const CLOSE_TURN := 0.55           # rad off the way the face looks, at most
+const INTRO_TURN := 0.70           # rad off the line to the player, at most, for the whole figure
 const INTRO_CUT := 0.64            # share of the intro that belongs to the portrait
 const SHOULDER_FOV := 42.0
 const KO_FOV := 46.0
@@ -184,6 +192,9 @@ var _blend_to := 0.0
 var _blend_rate := 2.0
 var _shot_a := Vector3.ZERO    # intro: rival; ko: loser; win: winner
 var _shot_b := Vector3.ZERO    # ko: winner; win: loser
+var _face := Callable()        # the face the shot goes in to: () -> Transform3D between the eyes, +z the way it looks (FighterView.face_frame)
+var _face_pos := Vector3.INF   # ... smoothed
+var _face_yaw := 0.0
 var _look_at := {}             # intro: how this rival is photographed (turn, dist, eye), see Rivals "portrait"
 var _light := Vector3.ZERO     # flat direction the light travels: portraits are taken from the lit side
 var _side := 1.0               # intro: which side of the rival the portrait is taken from
@@ -342,12 +353,13 @@ func punch(dt: float, start: bool = false, player_pos: Vector3 = Vector3.INF, ta
 ## Match intro: the rival's portrait, a cut to low behind the player's shoulder with the rival beyond,
 ## then the last metre back into the follow view, over before `secs`. `light` is the direction the key
 ## light travels. Feed intro_clock() from the match so the shot and the match can never drift apart.
-func play_intro(rival_pos: Vector3, secs: float, light: Vector3 = Vector3.ZERO, portrait: Dictionary = {}) -> void:
+func play_intro(rival_pos: Vector3, secs: float, light: Vector3 = Vector3.ZERO, portrait: Dictionary = {}, face: Callable = Callable()) -> void:
 	if reduced_motion:
 		return
 	_start_shot("intro", secs)
 	_shot_a = rival_pos
 	_look_at = portrait
+	_face = face
 	_light = Vector3(light.x, 0, light.z)
 	var r := _toward(_pivot, rival_pos).cross(Vector3.UP)
 	_side = 1.0 if _light.length() < 0.05 or _light.dot(r) <= 0.0 else -1.0
@@ -416,10 +428,11 @@ func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
 
 ## Result: the winner, full figure, left of the middle, from the loser's side of the fight and wherever
 ## the view is clear and lit. Held until end_shot().
-func play_win(winner_pos: Vector3, loser_pos: Vector3, light: Vector3 = Vector3.ZERO, words: bool = false) -> void:
+func play_win(winner_pos: Vector3, loser_pos: Vector3, light: Vector3 = Vector3.ZERO, words: bool = false, face: Callable = Callable()) -> void:
 	if reduced_motion:
 		return
 	_start_shot("win", 0.0)
+	_face = face
 	_words = words
 	_shot_a = winner_pos
 	_shot_b = loser_pos
@@ -618,6 +631,8 @@ func _start_shot(nm: String, secs: float) -> void:
 	_shot_t = 0.0
 	_shot_len = secs
 	_clock = -1.0
+	_face = Callable()
+	_face_pos = Vector3.INF
 	_released = false
 	_eye = Vector3(INF, 0, 0)
 	side_gone.fill(0.0)        # a cut: the whole court stands for it
@@ -1377,7 +1392,8 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			if _shot_t < cut:
 				# Full figure from the lit side with room for the feet.
 				var d := float(_look_at.get("dist", 4.2)) * lerpf(1.03, 0.94, _shot_t / cut)
-				_stage_portrait(_portrait_eye(_side * float(_look_at.get("turn", 0.5)), d, float(_look_at.get("eye", 1.3)), player_pos))
+				_stage_portrait(_portrait_eye(_side * minf(float(_look_at.get("turn", 0.5)), INTRO_TURN), d, float(_look_at.get("eye", 1.3)), player_pos))
+				_come_close(dt, (_shot_t - (cut - CLOSE_HOLD - CLOSE_S)) / CLOSE_S)
 			else:
 				# Low behind the player's shoulder, the rival beyond.
 				var f := _toward(player_pos, _shot_a)
@@ -1388,6 +1404,7 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 				_blend_to = _blend
 		"win":
 			_stage_portrait(_portrait_eye(_ko_turn, (4.7 if _words else 4.2) - minf(_shot_t * 0.08, 0.5), 1.15), WORDS_ROOM if _words else 0.0)
+			_come_close(dt, (_shot_t - CLOSE_WIN_AT) / CLOSE_S)
 		"ko":
 			var want := _ko_eye(_ko_turn)
 			_eye = want if _eye.x == INF else _eye.lerp(want, 1.0 - exp(-9.0 * dt))
@@ -1427,6 +1444,35 @@ func _stage_portrait(eye: Vector3, up: float = 0.0) -> void:
 	var d := Vector2(eye.x - _shot_a.x, eye.z - _shot_a.z).length()
 	var half := tan(deg_to_rad(PORTRAIT_FOV) * 0.5) * d
 	_stage(eye, _shot_a + Vector3(0, 0.98 - 2.0 * half * up, 0) + to.cross(Vector3.UP) * PORTRAIT_SIDE * half * _aspect(), PORTRAIT_FOV)
+
+
+## From the staged portrait in to the face, `k` 0..1 of the way.
+func _come_close(dt: float, k: float) -> void:
+	if not _face.is_valid():
+		return
+	var f: Transform3D = _face.call()
+	var yaw := atan2(f.basis.z.x, f.basis.z.z)
+	if _face_pos.x == INF:
+		_face_pos = f.origin
+		_face_yaw = yaw
+	_face_pos = _face_pos.lerp(f.origin, 1.0 - exp(-7.0 * dt))          # the lens is calm where the head nods
+	_face_yaw = lerp_angle(_face_yaw, yaw, 1.0 - exp(-5.0 * dt))
+	if k <= 0.0:
+		return
+	k = smoothstep(0.0, 1.0, k)
+	var from := _pose.origin
+	var out := from - _face_pos
+	var was := atan2(out.x, out.z)
+	var turn := _face_yaw + clampf(wrapf(was - _face_yaw, -PI, PI), -CLOSE_TURN, CLOSE_TURN)
+	var dist := CLOSE_TALL * 0.5 / tan(deg_to_rad(CLOSE_FOV) * 0.5)
+	# round the figure, not through a corner of the way
+	var way := Vector3.BACK.rotated(Vector3.UP, lerp_angle(was, turn, k)) * lerpf(Vector2(out.x, out.z).length(), dist, k)
+	var eye := _free(_face_pos, Vector3(_face_pos.x + way.x, lerpf(from.y, _face_pos.y - 0.08, k), _face_pos.z + way.z))
+	var fov := lerpf(_pose_fov, CLOSE_FOV, k)
+	var to := _toward(eye, _face_pos)
+	var half := tan(deg_to_rad(CLOSE_FOV) * 0.5) * Vector2(eye.x - _face_pos.x, eye.z - _face_pos.z).length()
+	var at := _face_pos + Vector3(0, -half / 3.0, 0) + to.cross(Vector3.UP) * PORTRAIT_SIDE * half * _aspect()
+	_stage(eye, _pose_at.lerp(at, k), fov)
 
 
 func _stage(eye: Vector3, at: Vector3, fov: float) -> void:

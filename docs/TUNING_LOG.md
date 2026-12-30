@@ -380,6 +380,8 @@ Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `do
 | PE4 | Ember's under vest came through in deflect (1.97 % of what the short vest covers: one triangle, 0.4 mm) | the hem of the short vest stands 8.5 mm off instead of 4.5 | 0.25 %; validate_fighter.py: all limits met, for everybody; triangles as before |
 | PE5 | Folds of coat and tunic were the same in every pose | their strength follows twist and bend of the trunk (`waist` in the shader, `FighterView._crease`): deeper when turned, deeper in front and flat over the back when bent | no texture; 1 us more a fighter within 6 m |
 | PE6 | "Drops a minute" counted the court's steps | flow.gd leaves them out | hero 1, Mason 0, Vane 3, Ember 5, Tide 6, Warden 9 a minute; most sink by about 10 cm in 0.4 s, just over the line |
+| PE7 | A face in the entrance was 90 px high and Vane, Tide looked 55 degrees past the lens | the last 0.6 s of the portrait and of a win (from 1.5 s on) go in to the face: 1.85 m, 25 degrees, never more than 32 degrees off the way the face looks; the whole figure at most 40 degrees off the line to the player (was 54) | head and shoulders 49 to 51 % of the height, eyes 30 to 34 % from the top, in all ten shots; `game/dev/close_stills.gd` |
+| PE8 | A winner went on turning after the lens as it moved | the feet stand once turned to where the lens was; head and eyes follow it | Vane 31 degrees off instead of 62 |
 
 ## Ground, stones in the hand, wind
 
