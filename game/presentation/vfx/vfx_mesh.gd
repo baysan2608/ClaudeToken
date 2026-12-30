@@ -348,7 +348,7 @@ static func sphere() -> Mesh:
 
 ## Splash crown wall: UV = (angle 0..1, height 0..1). 40 x 6 quads.
 static func crown() -> ArrayMesh:
-	return grid("crown", 40, 6)
+	return grid("crown", 60, 9)
 
 
 ## Filaments (5 lanes x 22 segments) and ember quads (34) for heat_draw.gdshader.
