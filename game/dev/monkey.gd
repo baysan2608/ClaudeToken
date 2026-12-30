@@ -791,7 +791,7 @@ func _look() -> void:
 	var sp := g.hub.settings_panel
 	var title_up := g.title != null and not g.title.is_leaving()
 	var menu := sp.is_open() and not sp.opened_from_title()
-	_stuck("the tree is paused without a menu", host.paused and not menu, 3)
+	_stuck("the tree is paused without a menu", host.paused and not menu and not (sp.court != null and sp.court.holds()), 3)
 	_stuck("the menu is open over a running fight", menu and not host.paused, 3)
 	_stuck("the game is held without a menu or a title", g._paused and not menu and not title_up and _away == 0, 3)
 	_stuck("a menu over the title's demonstration", menu and g.activity.attract, 3)

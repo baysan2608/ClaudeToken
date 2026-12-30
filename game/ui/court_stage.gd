@@ -40,6 +40,7 @@ var _dist := 3.6
 var _fov := FOV
 var _want := 0.0                  # the way he shall face
 var _held := false
+var _mode := Node.PROCESS_MODE_INHERIT     # how his view ran before: the test lab may have frozen it
 var _saving := false
 var _gone := PackedFloat32Array()
 var _tick := 0.0
@@ -82,6 +83,11 @@ func leave(at_once: bool = false) -> void:
 		_give_back()
 
 
+## True as long as the court stands still for the page, also over the title, and while the lens is on its way back.
+func holds() -> bool:
+	return on or k > 0.0
+
+
 func wear(s: Dictionary) -> void:
 	if _fv == null or not on:
 		return
@@ -116,6 +122,7 @@ func _take() -> void:
 	get_tree().paused = true
 	_saving = OS.low_processor_usage_mode
 	OS.low_processor_usage_mode = false
+	_mode = _fv.process_mode
 	_fv.process_mode = Node.PROCESS_MODE_ALWAYS
 	g.arena_view.process_mode = Node.PROCESS_MODE_ALWAYS      # its rain and flames are no part of the fight
 	g.hub.target_marker.visible = false
@@ -143,7 +150,7 @@ func _give_back() -> void:
 	if g.title != null:
 		g.title.modulate.a = 1.0
 	if g.world == _world and is_instance_valid(_fv):
-		_fv.process_mode = Node.PROCESS_MODE_INHERIT
+		_fv.process_mode = _mode
 		_fv.snap(g.player)
 		_fv.render(g.player, 1.0, Sim.DT)
 		g.cam.side_gone = _gone
