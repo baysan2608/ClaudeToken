@@ -148,7 +148,7 @@ const LOOKS := {
 		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "cut_tint": Vector3(0.66, 1.06, 1.04), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
-		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
+		"@cover_clay": {"tint": Color(0.61, 0.52, 0.50), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},
 		"@cover_wood": {"tint": Color(0.52, 0.50, 0.50)}, "@cover_soot": {"tint": Color(0.36, 0.35, 0.36)},
 		"@plate": {"tint": Color(0.56, 0.55, 0.56), "sheen": 0.18, "rough_min": 0.74}, "foliage": {"tint": Color(0.52, 0.56, 0.62)}},
 }

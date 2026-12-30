@@ -282,15 +282,17 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * What the rules (`Cover`) call wear, stage 1 and stage 2 is drawn from one mesh a court, `assets/environment/ruins_<court>.res`: the very cover of the court, cut by `tools/blender_env/ruins.py` into stumps, falling
   parts and chips, all of them closed bodies with rough inner faces. As long as nothing is hurt it is hidden and nothing is done; at the first blow it takes the place of the `cover__*` meshes
   (a draw for each material, as before, and one for its shadow).
-* The parts are moved in the vertex shader (`ruin.gdshaderinc`; `ruin_place`, `ruin_turn`, `ruin_state`: 64 slots). `ruin_state.x` opens the cracks: at `HAIR` 0.16 by millimetres, at `CRACKED` 0.55 by 1 to 2.5 cm, 1 when it comes down.
+* The parts are moved in the vertex shader (`ruin.gdshaderinc`; `ruin_place`, `ruin_turn`, `ruin_state`: 64 slots). `ruin_state.x` opens the cracks: at `HAIR` 0.16 by millimetres, at `CRACKED` 0.55 by 1 to 2.5 cm (0.80 in the Cistern and the Kiln Yard: 3 to 5 cm, a hole knocked through the tiles), 1 when it comes down.
   A picture of the crushed edges and hair cracks (`crack_map`, inside the .res) lies over the old skin and comes with it. `ruin_mark`: up to eight pale bruises where it was struck.
 * How it falls was solved once, by a rigid body solver in Blender, for blows from four sides (96 pictures at 60 a second, 80 ms of breath first). The game only plays it: no solver, and `body_views` still has one for walls (`WallDebris`).
   The ground each fall was solved on is that of `ArenaMap` (pool, kerbs, walls, neighbours).
-* The two stones of the rules are two of the parts: they are steered to where `cover_break.bodies` lie, and are drawn as parts (`keeps(id)`) until somebody takes one up; then `RuinStone` has the same shape, size, place and turn.
+* The two stones of the rules are two of the parts: they are steered to where `cover_break.bodies` lie, and are drawn as parts (`keeps(id)`). Taken up, thrown or moved, such a stone is still the same part in the same material and light:
+  `RuinStone` only tells the field where it is (`carry`). When it grows hot or somebody rides on it (`let_go`) it goes over to the shader of stones that melt, as bright as the part was, and eases to the light of other stones in 0.45 s.
 * The picture follows the state (`follow`), the events only add what they alone know (`told`): so a fight that is taken up in the middle, a mended wall and a new round are right by themselves.
-* Feet push the parts aside (not the big ones that carry others); dust: squirts out of the joints for 0.1 s, then a bank from the foot, away from the blow.
-* Cost, measured (`run_ruin_tests.gd -- --time`, stage at the lens of the game): whole cover nothing; hurt 1,300 to 7,100 triangles and at most one draw more, dust and chips 2 to 3 more draws while they fly;
-  40 to 50 us a frame while parts fall (the frame of the blow up to 0.3 ms), about 10 us once they lie; files 0.18 MB (lab) to 0.56 MB (cistern).
+* Nobody stands in a fallen block: at the break the ends of all ways are steered past the fighters near by (`_steer`, boxes of the parts against a leg of 26 cm), and what comes below the hips on its way goes round them (`_out_of`).
+  Nothing comes to rest higher than 0.65 m over a stump, which the rules say is half a metre high. Feet push the parts aside (not the big ones that carry others); dust: squirts out of the joints for 0.1 s, then a bank from the foot, away from the blow.
+* Cost, measured (`run_ruin_tests.gd -- --time`; the stage counts every picture at the lens of the game against the first): whole cover nothing; at most +3 draws and +4,500 to +6,800 triangles in the frame while it breaks, a stone
+  in the hand and flying chips included (limits 4 and 9,000: "OVER" in the stage); 46 to 56 us a frame while parts fall (dearest 128), 12 us once they lie; files 0.18 MB (lab), 0.46 (kiln), 0.53 MB (cistern).
 * Sounds and touch: `FxDirector._cover_told`, `_cover_lands` (each part that strikes the floor tells its volume and speed).
 
 ## Checks
