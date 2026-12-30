@@ -178,7 +178,8 @@ var _tr_carry_t := 0.1               # s, ... and for so long
 var _ap: AnimationPlayer = null
 var _x: Array[Vector3] = []          # by slot: the old pose against the new one as a rotation vector, and the speed of it
 var _v: Array[Vector3] = []
-var _pv: Array[Vector3] = []         # rad/s the pose on screen turned with in its last frame
+var _prev2: Array[Quaternion] = []   # the pose before _prev ...
+var _prev_dt := 0.0                  # ... and the s between them, 0 when there is none
 var _carry_left := 0.0
 var _head_pos := Vector3(0, 1.6, 0)
 
@@ -192,7 +193,7 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	_tr_q.resize(S.COUNT)
 	_x.resize(CARRY_TO + 1)
 	_v.resize(CARRY_TO + 1)
-	_pv.resize(CARRY_TO + 1)
+	_prev2.resize(S.COUNT)
 	_ap = ap
 	for s in S.COUNT:
 		_bi[s] = sk.find_bone(SLOTS[s])
@@ -311,6 +312,7 @@ func reset() -> void:
 	_tr_u = 1.0
 	_tr_pending = false
 	_carry_left = 0.0
+	_prev_dt = 0.0
 	loco.reset(stance)
 
 
@@ -420,7 +422,7 @@ func _modify(sk: Skeleton3D) -> void:
 	# ---- 3. transition
 	if _tr_pending:
 		_carry_left = 0.0
-		if _tr_carry and _have_prev and dt > 1e-4:
+		if _tr_carry and _have_prev and dt > 1e-4 and lod == 0:
 			_begin_carry(l, dt, own_loco)
 		_tr_pending = false
 		_tr_u = 1.0
@@ -444,9 +446,11 @@ func _modify(sk: Skeleton3D) -> void:
 			_tr_u = 1.0
 	if _carry_left > 0.0:
 		_carry(l, dt)
-	if dt > 1e-4 and _have_prev:
-		for s in range(1, CARRY_TO + 1):
-			_pv[s] = _turned(l[s] * _prev[s].inverse()) / dt
+	if lod == 0 and dt > 1e-4:
+		var older := _prev2                 # kept two frames deep, so that a cut finds the speed: only then is it worked out
+		_prev2 = _prev
+		_prev = older
+		_prev_dt = dt
 	for s in S.COUNT:
 		_prev[s] = l[s]
 	_prev_hp = _hp
@@ -705,9 +709,10 @@ func _begin_carry(l: Array[Quaternion], dt: float, own_loco: bool) -> void:
 		sampler.add(an, minf(_ap.current_animation_position + H * _ap.speed_scale, an.length), 1.0)
 		sampler.finish()
 	for s in range(1, CARRY_TO + 1):
+		var was := _turned(_prev[s] * _prev2[s].inverse()) / _prev_dt if _prev_dt > 0.0 else Vector3.ZERO
 		var own := _turned(sampler.rots[s] * l[s].inverse()) / H if fresh else Vector3.ZERO
 		_x[s] = _turned(_prev[s] * l[s].inverse()) + own * dt
-		_v[s] = (_pv[s] - own).limit_length(CARRY_MAX / _tr_carry_t) * clampf((CARRY_FAR - _x[s].length()) * 2.0, 0.0, 1.0)
+		_v[s] = (was - own).limit_length(CARRY_MAX / _tr_carry_t) * clampf((CARRY_FAR - _x[s].length()) * 2.0, 0.0, 1.0)
 
 
 func _carry(l: Array[Quaternion], dt: float) -> void:
