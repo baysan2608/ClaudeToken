@@ -461,7 +461,11 @@ func _let_go_ready() -> void:
 			_drop_cue(_readied[id])
 			_readied.erase(id)
 		elif a.action != null or a.stun > 0.0:
-			_drop_cue(_readied[id])
+			var q: Dictionary = _readied[id]
+			if q.node is WaterBody and a.action != null and a.action.id == "water_attack" and not _lances.has(id):
+				_lances[id] = q.node                 # the ring round the fist is the water of the blow
+				q.node = null
+			_drop_cue(q)
 			_readied.erase(id)
 			if fv._one_shot in READY.values():
 				fv.play_one_shot("", 0.0)
@@ -695,7 +699,8 @@ func _event(e: Dictionary) -> void:
 			pass
 		"lash":
 			audio.play("water_whip", _apos(a))
-			var whip := views.water() if views else null
+			var whip := _lances.get(a) as WaterBody if _lances.has(a) else (views.water() if views else null)
+			_lances.erase(a)
 			if whip:
 				whip.lash(_hand(a), e.dir, float(e.range))
 				views.leave(whip)
@@ -1228,7 +1233,7 @@ func update_continuous(dt: float) -> void:
 		var drawing_water := inst != null and inst.id == "water_tech" and inst.phase == ActionInst.P.CHANNEL
 		audio.loop(akeys[2], "water_draw_loop", drawing_water, a.chest(), -6.0)
 		_charge_visual(a, charging, bolt)
-		_lance_visual(a, inst)
+		_lance_visual(a, inst, dt)
 		# Footsteps from ground speed (cadence follows speed).
 		var spd := Vector2(a.vel.x, a.vel.z).length()
 		if a.grounded and spd > 0.8 and a.stun <= 0.0:
@@ -1269,11 +1274,12 @@ func _release_heat_streams() -> void:
 				_heat_fx.erase(id)
 
 
-## The ice lance, made while the attack is held: water runs from the skin on the hip into the hand, is drawn out before it to LANCE m and freezes
-## from its tip back in the last LANCE_FREEZE s before it can fly. After that it waits, frozen.
-func _lance_visual(a: ActorState, inst: ActionInst) -> void:
+## The water of an attack before it leaves: it runs from the skin on the hip into the hand and swings out behind it. Then comes the lash ("lash" takes
+## this same water); or, if the attack is held, it is drawn out before the hand to LANCE m and freezes from its tip back in the last LANCE_FREEZE s
+## before it can fly. After that it waits, frozen.
+func _lance_visual(a: ActorState, inst: ActionInst, dt: float) -> void:
 	var n := _lances.get(a.id, null) as WaterBody
-	var on: bool = inst != null and inst.id == "water_attack" and inst.phase == ActionInst.P.CHARGE and not inst.data.get("fizzle", false)
+	var on: bool = inst != null and inst.id == "water_attack" and inst.phase in [ActionInst.P.STARTUP, ActionInst.P.CHARGE] and not inst.data.get("fizzle", false)
 	if not on:
 		if n != null:
 			_lances.erase(a.id)
@@ -1293,18 +1299,23 @@ func _lance_visual(a: ActorState, inst: ActionInst) -> void:
 	var k := clampf((inst.total - start) / maxf(full - LANCE_FREEZE - start, 0.05), 0.0, 1.0)       # 0 .. 1 drawn out
 	var hand := _hand(a.id)
 	var fwd := a.forward()
-	var hip := a.pos + Vector3(0.0, 0.95, 0.0) - fwd * 0.10 + fwd.cross(Vector3.UP) * 0.18
-	var tip := lerpf(-0.45, LANCE * 0.72, k * (2.0 - k))              # m before the hand; the tail is behind it by the length of the water
-	var long := lerpf(0.25, LANCE, k)
+	var side := fwd.cross(Vector3.UP)
+	var hip := a.pos + Vector3(0.0, 0.95, 0.0) - fwd * 0.10 + side * 0.18
+	var swing := clampf(inst.total / maxf(start, 0.05), 0.0, 1.0)
+	var tip := lerpf(lerpf(-0.45, 0.85, swing * swing), LANCE * 0.72, minf(k * 2.0, 1.0))      # m past the hand; the rest is behind it by the length of the water
+	var long := lerpf(lerpf(0.25, 0.95, swing), LANCE, k)
+	# where it leaves the hand: out to the side the lash comes from and back, hanging; for the lance it comes forward
+	var ahead := smoothstep(0.0, 0.45, k)
+	var out := (fwd * lerpf(-0.45, 1.0, ahead) - side * (0.85 * (1.0 - ahead))).normalized()
 	var pts := PackedVector3Array()
-	for i in 12:
-		var s := tip - long * (1.0 - i / 11.0)
+	for i in WaterBody.N:
+		var s := tip - long * (1.0 - i / (WaterBody.N - 1.0))
 		if s >= 0.0:
-			pts.append(hand + fwd * s + Vector3(0.0, 0.012 * (1.0 - k) * sin(s * 14.0 + inst.total * 20.0), 0.0))
+			pts.append(hand + out * s + Vector3(0.0, 0.012 * (1.0 - k) * sin(s * 14.0 + inst.total * 20.0) + (1.0 - ahead) * (0.45 * s - 0.75 * s * s), 0.0))
 		else:
 			var u := clampf(-s / maxf(hand.distance_to(hip), 0.1), 0.0, 1.0)
 			pts.append(hand.lerp(hip, u) - Vector3(0.0, 0.10 * sin(u * PI), 0.0) if k < 0.98 else hand + fwd * s)
-	n.pose(pts, LANCE_KG * lerpf(0.4, 1.0, k), lerpf(0.07, 0.10, k))
+	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.UP, 1.0 - exp(-28.0 * dt))
 	n.ice_from_tip(LANCE * 1.1 * clampf((inst.total - (full - LANCE_FREEZE)) / LANCE_FREEZE, 0.0, 1.0))
 	n.show_at(1.0)
 

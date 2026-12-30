@@ -67,19 +67,30 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	vec3 sun = sun_color * sunlit;
 	// far away many small faces share a pixel: the glint is wider there and weaker, never gone
 	float far = clamp((-p.z - 1.5) / 7.0, 0.0, 1.0);
-	vec3 c = about * fres + sun * (a3 * 7.0 * (1.0 - 0.6 * far) + a2 * a2 * (0.10 + 0.9 * far));
-	vec3 white = vec3(0.74, 0.86, 0.94) * (0.16 + 0.40 * sun * (0.45 + 0.55 * clamp(dot(n, light_v), 0.0, 1.0)));
-	float f = clamp(foam * (0.55 + 0.75 * froth) * mix(0.45, 1.0, far), 0.0, 0.92);          // near by one sees the bubbles apart, and through between them
+	vec3 c = about * fres + sun * (a3 * 7.0 * (1.0 - 0.6 * far) + a2 * a2 * (0.10 + 1.5 * far));
+	// A lump of water is a lens: where its skin leans it does not show what is behind it but what lies far to the side, upside down: the bright sky
+	// in its lower half, the floor in its upper one, and the sun itself where it stands in the way. That is what makes clear water plain to see.
+	vec3 lean = n - v * nv;
+	float lens = smoothstep(0.18, 0.85, length(lean)) * smoothstep(0.004, 0.034, thick);
+	vec3 rd = normalize(-v - lean * 1.7);
+	float ru = dot(rd, up_v);
+	float rs = clamp(dot(rd, light_v), 0.0, 1.0); rs *= rs; rs *= rs; rs *= rs;
+	vec3 pale = mix(sky_low, sky_top, smoothstep(0.1, 0.8, ru));
+	pale = mix(pale, vec3(dot(pale, vec3(0.30, 0.55, 0.15))), 0.78);                      // (many ways through it end in haze and walls, not in the blue)
+	vec3 aside = mix(ground_c * mix(0.75, 0.42, smoothstep(-0.05, -0.8, ru)), pale * 0.95, smoothstep(-0.10, 0.14, ru)) + sun * rs * 1.3;
+	vec3 white = vec3(0.80, 0.88, 0.94) * (0.20 + 0.46 * sun * (0.62 + 0.55 * clamp(dot(n, light_v), 0.0, 1.0)));
+	float f = clamp(foam * (0.45 + 0.95 * froth) * mix(0.45, 1.75, far), 0.0, 0.92);          // near by one sees the bubbles apart, and through between them
 #ifdef WATER_LITE
 	float a = clamp(0.13 + 1.6 * thick + fres * 0.9 + a3 * 4.0, 0.0, 0.80);
-	c += (about * 0.35 + vec3(0.02, 0.06, 0.08) * sun) * a;
+	a = max(a, lens * 0.62);
+	c += mix(about * 0.35 + vec3(0.02, 0.06, 0.08) * sun, aside, lens) * a;
 	return vec4(mix(c / max(a, 0.2), white, f), max(a, f));
 #else
 	float bend = (0.010 + 1.9 * min(thick, 0.10)) * 0.5 / max(-p.z, 0.6);         // a thin sheet hardly moves what is behind it
 	vec2 off = clamp(-n.xy * vec2(1.0, -1.0) * proj * bend, vec2(-0.14), vec2(0.14));
 	vec3 bg = textureLod(screen_tex, screen_uv + off, 0.0).rgb;
-	vec3 through = exp(-vec3(3.4, 1.05, 0.55) * thick);
-	c += bg * through * (1.0 - fres) + vec3(0.02, 0.10, 0.14) * sun * (1.0 - through.r) * 0.35;
+	vec3 through = exp(-vec3(2.2, 0.80, 0.50) * thick);
+	c += mix(bg, aside, lens * 0.72) * through * (1.0 - fres) + vec3(0.03, 0.09, 0.11) * sun * (1.0 - through.r) * 0.35;
 	return vec4(mix(c, white, f), 1.0);
 #endif
 }

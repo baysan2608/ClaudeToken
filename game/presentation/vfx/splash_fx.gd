@@ -52,7 +52,11 @@ func burst(pos: Vector3, dir: Vector3, strength: float, floor_y: float) -> void:
 	# more to one side than to the other: nobody is struck in the very middle
 	var side := d.cross(Vector3.UP).normalized() * (1.0 if f.rng.randf() < 0.5 else -1.0)
 	_start(pos, n, Vector3(3.2, 1.1, 0.8) * lerpf(0.6, 1.2, clampf(strength, 0.0, 1.0)), side + Vector3.UP * 0.5, LIFE, 0.0)
-	for i in f.amount(8.0 + 14.0 * strength):
+	# the finest of it hangs in the air for a moment, and goes the way the blow went
+	for i in f.amount(2.0 + 4.0 * strength):
+		f.puff(VfxFields.STEAM, pos + f.in_disc(n) * 0.22, d * (0.8 + 1.4 * f.rng.randf()) + side * 0.9 * f.rng.randf() + Vector3(0.0, 0.5 * f.rng.randf(), 0.0),
+			0.10, 0.34 + 0.22 * strength, 0.45, Color(0.88, 0.93, 0.96), 0.20, 3.2, -0.6, floor_y)
+	for i in f.amount(12.0 + 26.0 * strength):
 		var o := f.in_disc(n)
 		f.drop(VfxFields.WATER, pos + o * 0.1, (o * (2.2 + 1.8 * f.rng.randf()) - d * 0.8 + side * 0.8) * (0.6 + 0.6 * strength),
 			0.010 + 0.022 * f.rng.randf() * f.rng.randf(), 1.0, Color(0.80, 0.92, 0.98), 0.95, floor_y)

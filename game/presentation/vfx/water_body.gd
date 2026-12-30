@@ -378,12 +378,12 @@ func _fly() -> void:
 		_q[i] = p
 		_p[i] = p + v * DT
 	for i in count:                           # it tears from the ends towards the middle
-		_tear[i] = minf(_tear[i] + DT * (2.6 + 0.16 * absi(i - _lead) + 1.0 * _rnd[i]), 0.72)
+		_tear[i] = minf(_tear[i] + DT * (4.0 + 0.16 * absi(i - _lead) + 1.0 * _rnd[i]), 0.72)
 	_links(_lead, 0.16)
 	if _planed > 0.0:
 		_planed -= DT
 		_behind_plane()
-	_shed(speed * 2.2, 0.55)
+	_shed(speed * 7.0, 0.8)
 
 
 ## Neighbours hold on to each other, each to the one nearer to `lead`; one that is pulled too far lets go for good.
@@ -419,7 +419,7 @@ func _part(a: int, b: int) -> void:
 	var v := (_p[a] - _q[a] + _p[b] - _q[b]) * (0.5 / DT)
 	for i in f.amount(2.0):
 		var u := f.rng.randf()
-		_drop(f, _p[a].lerp(_p[b], u), v * lerpf(0.75, 1.0, u) + f.in_disc(Vector3.UP) * 0.5, 0.010 + 0.014 * f.rng.randf())
+		_drop(f, _p[a].lerp(_p[b], u), v * lerpf(0.75, 1.0, u) + f.in_disc(Vector3.UP) * 0.5, 0.007 + 0.010 * f.rng.randf())
 
 
 func _drop(f: VfxFields, at: Vector3, v: Vector3, size: float, life: float = 0.9) -> void:
@@ -439,12 +439,13 @@ func _shed(rate: float, spread: float) -> void:
 			continue
 		var v := (_p[i] - _q[i]) / DT
 		_drop(f, _p[i] + _c[i] * f.rng.randf_range(0.5, 1.0), v * 0.92 + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * spread,
-			0.006 + 0.016 * f.rng.randf() * f.rng.randf())
+			0.005 + 0.019 * pow(f.rng.randf(), 3.0))
 
 
 # ---------------------------------------------------------------- the whip
 
 func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
+	var had := state == S.POSE and count == N       # the water that was in the hand before the blow goes into the whip
 	state = S.WHIP
 	age = 0.0
 	visible = true
@@ -454,7 +455,6 @@ func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 	_reach = reach
 	_mass = WHIP_KG
 	hand_at = hand
-	var had := count                          # the ring that announced it goes into the whip
 	count = N
 	_cut.fill(0)
 	_wet.fill(0)
@@ -462,8 +462,8 @@ func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 	for i in N:
 		var u := float(i) / (N - 1)
 		_m[i] = WHIP_KG / N * (0.35 + 1.65 * smoothstep(0.1, 0.55, u) * (1.0 - smoothstep(0.80, 1.0, u)) + 0.25 * _rnd[i])
-		if had < N:
-			_p[i] = hand + _whip_at(u, 0.0, hand) * 0.0
+		if not had:
+			_p[i] = hand
 			_q[i] = _p[i]
 			_c[i] = Vector3.UP * 0.05
 			_cq[i] = _c[i]
@@ -472,8 +472,8 @@ func lash(hand: Vector3, dir: Vector3, reach: float) -> void:
 ## Where the water at share `u` of the whip belongs, `x` of its time gone. The hand leads, the tip arrives last; it crosses the middle when the blow
 ## counts, as far out as the rules reach.
 func _whip_at(u: float, x: float, hand: Vector3) -> Vector3:
-	var turned := clampf(x * 1.3 + (1.0 - u) * 0.40 * minf(x * 6.0, 1.0), 0.0, 1.06)
-	var ang := lerpf(-1.1, 1.1, turned)
+	var turned := 1.0 - pow(1.0 - x, 2.0) + (1.0 - u) * 0.34 * minf(x * 6.0, 1.0)
+	var ang := lerpf(-0.95, 1.15, minf(turned, 1.05))
 	var out := _reach * u * (0.32 + 0.68 * smoothstep(0.0, 0.34, x)) * lerpf(1.0, 0.94, u * maxf(x - 0.5, 0.0))
 	var drop := clampf(hand.y - _gy[0] - 0.14, 0.0, 0.45)
 	return hand + (_dir * cos(ang) + _side * sin(ang)) * out + Vector3(0.0, -drop * u * u + 0.22 * sin(u * PI) * (1.0 - x), 0.0)
@@ -488,8 +488,8 @@ func _whip() -> void:
 		var p := _p[i]
 		_q[i] = p
 		_p[i] = p.lerp(goal, lerpf(0.95, 0.72, u))
-		_tear[i] = 0.10 + 0.32 * x * u
-	_shed(120.0 * x, 1.0)
+		_tear[i] = 0.12 + 0.24 * x * u
+	_shed(60.0 + 260.0 * x, 1.0)
 	if x >= WHIP_RUN:
 		_free_whip()
 
@@ -510,19 +510,20 @@ func _free_whip() -> void:
 
 # ---------------------------------------------------------------- on its own
 
-## `wide`: length of the chord, out of the plane the line runs in (`axis`).
-func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = Vector3.UP) -> void:
-	if state != S.POSE:
+## `wide`: length of the chord, out of the plane the line runs in (`axis`). `follow` < 1: the water comes after the places it is given.
+func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = Vector3.UP, follow: float = 1.0) -> void:
+	if state != S.POSE or count != mini(points.size(), N):
 		_go(S.POSE)
+		follow = 1.0
 	visible = true
 	count = mini(points.size(), N)
 	_mass = mass
 	for i in count:
-		_p[i] = points[i]
-		_q[i] = points[i]
+		_p[i] = points[i] if follow >= 1.0 else _p[i].lerp(points[i], follow)
+		_q[i] = _p[i]
 		var u := float(i) / maxf(count - 1, 1)
 		_m[i] = mass / count * (0.3 + 1.1 * sin(u * PI))
-		_c[i] = axis * wide
+		_c[i] = axis * wide if follow >= 1.0 else _c[i].lerp(axis * wide, follow)
 		_tear[i] = 0.12
 		_len[i] = points[i].distance_to(points[mini(i + 1, count - 1)])
 		_cq[i] = _c[i]
@@ -675,8 +676,8 @@ func _scatter() -> void:
 		_wet[i] = 1
 		var f := fields()
 		var v := (_p[i] - _q[i]) / DT
-		for k in f.amount(4.0):
-			_drop(f, _p[i] + _c[i] * f.rng.randf() * 0.8, v + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * 0.6, 0.014 + 0.022 * f.rng.randf(), 1.0)
+		for k in f.amount(6.0):
+			_drop(f, _p[i] + _c[i] * f.rng.randf() * 0.8, v + Vector3(f.rng.randfn(), f.rng.randfn(), f.rng.randfn()) * 0.6, 0.007 + 0.013 * f.rng.randf(), 1.0)
 
 
 func _behind_plane() -> void:
@@ -714,16 +715,18 @@ func _chords() -> void:
 		var back := v / maxf(speed, 0.1)
 		if state == S.WHIP:
 			# a curtain that the band drags behind it and that falls out of it
-			wide = clampf(speed * 0.012, r * 2.6, r * 4.6)
+			wide = clampf(speed * 0.015, r * 2.6, r * 4.4)
 			want = (Vector3.DOWN * 0.88 - back * 0.48) * wide
 		else:
 			# it trails, and it is flung up and down as well: a bucketful is as high as it is wide
-			var turn := 1.15 * sin(_arc[i] * 5.0 + 6.0 * _rnd[0]) + 0.5 * _rnd[i]
-			wide = clampf(speed * 0.036, r * 2.6, r * (5.5 if _wets else 11.0))
+			var turn := 0.9 * sin(_arc[i] * 3.2 + 6.0 * _rnd[0]) + 0.35 * _rnd[i]
+			wide = clampf(speed * 0.036, r * 2.6, r * (4.6 if _wets else 9.0))
 			want = (Vector3.UP * sin(turn) - back * cos(turn)) * wide
+		if i == 0 or i == count - 1 or _cut[i - 1] != 0 or _cut[i] != 0:          # a piece runs out, it does not end as a plate
+			want *= 0.5
 		_c[i] = _c[i].lerp(want, 0.20)
 	for i in count - 1:
-		_len[i] = lerpf(_len[i], _p[i].distance_to(_p[i + 1]), 0.05 if state == S.RISE else 0.015)
+		_len[i] = lerpf(_len[i], _p[i].distance_to(_p[i + 1]), 0.05)
 	# one skin: neighbours turn and spread together
 	for i in range(1, count):
 		if _cut[i - 1] == 0 and _wet[i] == 0:
@@ -739,7 +742,7 @@ func _area(i: int) -> float:
 		l += 0.5 * _p[i].distance_to(_p[i - 1])
 	if i < count - 1 and _cut[i] == 0:
 		l += 0.5 * _p[i].distance_to(_p[i + 1])
-	return _m[i] * SWELL / maxf(l, 0.045)
+	return _m[i] * SWELL / maxf(l, 0.14 if state == S.WHIP else 0.045)       # (a whip is not yet stretched when it starts: no lump for that)
 
 
 # ---------------------------------------------------------------- the picture

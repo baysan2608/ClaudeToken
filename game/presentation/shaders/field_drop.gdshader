@@ -75,10 +75,10 @@ void fragment() {
 		// A clear drop turns what is behind it upside down: light from the sky sits in its lower half, the floor in its upper one, and the whole
 		// is dark towards its edge. No bright ring: that is a soap bubble.
 		vec3 h = normalize(v_sun + vec3(0.0, 0.0, 1.0));
-		float glint = pow(max(dot(n, h), 0.0), 90.0) * 5.0 + pow(max(dot(n, normalize(vec3(-v_sun.xy, 0.9))), 0.0), 14.0) * 0.8;
+		float glint = pow(max(dot(n, h), 0.0), 90.0) * 5.0 + pow(max(dot(n, normalize(vec3(-v_sun.xy, 0.9))), 0.0), 14.0) * 0.45;
 		float low = smoothstep(0.35, -0.75, n.y);
-		vec3 c = sky_color * mix(0.42, 2.1, low * low) * mix(0.55, 1.0, z) * v_col.rgb + sun_color * glint;
+		vec3 c = sky_color * mix(0.42, 1.7, low * low) * mix(0.55, 1.0, z) * v_col.rgb + sun_color * glint;
 		ALBEDO = c;
-		ALPHA = clamp(edge * v_col.a * (0.34 + 0.34 * low + 0.18 * (1.0 - z) + glint), 0.0, 1.0);
+		ALPHA = clamp(edge * v_col.a * (0.22 + 0.36 * low + 0.18 * (1.0 - z) + glint), 0.0, 1.0);
 	}
 }
