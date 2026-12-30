@@ -58,6 +58,7 @@ const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air
 const RIDE_BANK := deg_to_rad(24.0)   # into the curve, at most ...
 const RIDE_BANK_AT := 20.0            # m/s2 across at which that is reached
 const RIDE_TIP: Array[float] = [0.157, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
+const THROW_LEAD := 0.15              # s before the stone leaves
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
@@ -80,6 +81,8 @@ const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "ha
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
 ## detected by comparing numbers, so nothing is allocated per frame.
+const JERKS := {K.EVADE: true, K.DASH: true, K.RIDE: true, K.STUN: true, K.KNOCKDOWN: true, K.GETUP: true}    # cuts that take no speed along
+const HOLDS := {"earth_hold": true, "water_hold": true, "magma_hold": true}
 enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT, POSE, RIDE }
 
 var actor_id := -1
@@ -831,13 +834,17 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
 		ap.speed_scale = speed
 		return
 	var rewind := from_time > CONTINUE and c == _cur and ap.get_animation(c).loop_mode == Animation.LOOP_NONE
+	var was := _cur
+	var was_kind := _cur_key & 31
 	_cur_key = key
 	_cur = c
 	if rig != null and rig.active:
 		ap.play(c, 0.0, 1.0)
-		if not gait or not rig.loco_on:
+		if (not gait or not rig.loco_on) and not (from_time <= CONTINUE and c == was):
 			var smooth := blend > 0.1
 			rig.begin_transition(blend * 1.7 + 0.06 if smooth else blend * 2.2 + 0.03, smooth)
+			if not JERKS.has(key & 31) and not JERKS.has(was_kind):
+				rig.carry_speed((0.12 if HOLDS.has(was) else 0.07) if key & 31 == K.STRIKE else (rig._tr_t if smooth else blend * 2.2 + 0.03))       # let go a moment before the contact: quick, or the hand is late; what the hands hold they push away
 		# Reactions and evades ride on the stance the fighter is in (they are authored from a tall one).
 		if _prev_grounded and StanceReaction.CLIPS.has(c):
 			rig.set_reaction(ap.get_animation(c), _hit_yaw if key & 31 == K.STUN else 0.0)
@@ -868,6 +875,8 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
 		return
 	# The transition is over before the strike lands, so the contact pose is the authored one.
 	_play(c, key, clampf(contact / maxf(remaining, 0.03), 0.5, 2.5), clampf(remaining * 0.42, 0.02, 0.07))
+	if rig != null and rig._tr_carry:
+		rig.carry_speed(minf(remaining * 0.8, 0.16))
 
 
 func _end_pose() -> void:
@@ -1107,11 +1116,13 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 					_play_aligned("earth_stride", key, su - inst.total, true)
 				else:
 					_play("earth_stride", strike, 1.0, 0.04, CONTINUE)
+			elif ph == P.STARTUP and not KICKS.has(tap) and su - inst.total <= THROW_LEAD and inst.data.get("released", false):
+				_play_aligned(tap, _key(K.PHASE, id, P.ACTIVE), su - inst.total)     # the fist is on its way while the stone still rises: one movement
 			elif ph == P.STARTUP:
 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
 			elif ph == P.CHARGE:
 				_play("earth_hold", hold, 1.0, 0.12)
-			elif KICKS.has(tap):
+			elif KICKS.has(tap) or (_cur == tap and not inst.heavy):
 				_play(tap, strike, 1.0, 0.04, CONTINUE)     # stamped up and kicked away in one
 			else:
 				_strike("earth_heavy" if inst.heavy else tap, strike, 0.05)

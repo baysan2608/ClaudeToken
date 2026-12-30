@@ -44,6 +44,10 @@ const RUN_LEAN := 0.05               # rad
 const COUNTER := 0.5                 # share of the hips' turn the shoulders make the other way, in a blow over running legs
 const BANK_RATE := 16.0               # 1/s: four fifths of a bank within 0.1 s
 const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in every ride, is about to come down
+const CARRY_TO := S.HAND_R            # the last slot whose speed goes through a cut; hips and legs only keep their place
+const CARRY_MAX := 1.2               # rad: speed x time a joint may bring into a new clip
+const CARRY_FAR := 2.2               # rad: further from the new pose than this it brings none (which way round is home?)
+const CARRY_PUSH := 6.0              # how hard the new clip pulls from the first moment
 const LAND_W := TAU * 2.3            # landing compression spring
 const LAND_Z := 0.60
 const PUNCH_IN := 0.050              # s, a jab's body drive reaches full by contact ...
@@ -139,6 +143,7 @@ var _rest_h := Vector2(0.085, 0.04)
 var _ankle_h := 0.085                # rest heights of ankle and ball over a flat floor
 var _ball_h := 0.04
 var _leg_len := 0.82
+var _hips_fwd := Vector3(0, 0, 1)    # straight ahead in hips bone space
 var _head_fwd := Vector3(0, 0, 1)    # face direction in head bone space
 var _l: Array[Quaternion] = []       # working local rotations
 var _hp := Vector3.ZERO              # working hips position (parent space)
@@ -151,6 +156,13 @@ var _tr_u := 1.0
 var _tr_t := 0.2
 var _tr_smooth := false
 var _tr_pending := false
+var _tr_carry := false               # this transition takes the speed of trunk and arms along ...
+var _tr_carry_t := 0.1               # s, ... and for so long
+var _ap: AnimationPlayer = null
+var _x: Array[Vector3] = []          # by slot: the old pose against the new one as a rotation vector, and the speed of it
+var _v: Array[Vector3] = []
+var _pv: Array[Vector3] = []         # rad/s the pose on screen turned with in its last frame
+var _carry_left := 0.0
 var _head_pos := Vector3(0, 1.6, 0)
 
 
@@ -161,6 +173,10 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	_l.resize(S.COUNT)
 	_prev.resize(S.COUNT)
 	_tr_q.resize(S.COUNT)
+	_x.resize(CARRY_TO + 1)
+	_v.resize(CARRY_TO + 1)
+	_pv.resize(CARRY_TO + 1)
+	_ap = ap
 	for s in S.COUNT:
 		_bi[s] = sk.find_bone(SLOTS[s])
 		if _bi[s] < 0:
@@ -180,6 +196,7 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	_rest_h = Vector2(_ankle_h, _ball_h)
 	_leg_len = _off[S.SHIN_L].length() + _off[S.FOOT_L].length()
 	_off0 = _off.duplicate()
+	_hips_fwd = (sk.get_bone_global_rest(_bi[S.HIPS]).basis.inverse() * Vector3(0, 0, 1)).normalized()
 	_head_fwd = (sk.get_bone_global_rest(_bi[S.HEAD]).basis.inverse() * Vector3(0, 0, 1)).normalized()
 	sampler = AnimClipSampler.new(PackedStringArray(SLOTS))
 	for s in S.COUNT:
@@ -222,6 +239,13 @@ func begin_transition(time: float, smooth: bool) -> void:
 	_tr_pending = true
 	_tr_t = maxf(time, 0.02)
 	_tr_smooth = smooth
+	_tr_carry = false
+
+
+## After begin_transition: trunk, shoulders, arms and head bring the speed they have into the new clip and lose it over `time`.
+func carry_speed(time: float) -> void:
+	_tr_carry = true
+	_tr_carry_t = maxf(time, 0.05)
 
 
 ## The clip that just started is a reaction over the current stance, turned by `yaw` (see
@@ -264,6 +288,7 @@ func reset() -> void:
 	_have_prev = false
 	_tr_u = 1.0
 	_tr_pending = false
+	_carry_left = 0.0
 	loco.reset(stance)
 
 
@@ -354,7 +379,7 @@ func _modify(sk: Skeleton3D) -> void:
 				var h1 := h0.slerp(sampler.rots[0], legs_w)
 				# The trunk keeps its aim. What the hips turn away from it is taken up by two joints, not one, and the shoulders go a little against the hips.
 				var trunk := h0 * l[S.SPINE] * l[S.CHEST]
-				var fwd := _root_q * h1 * _root_q.inverse() * Vector3(0, 0, 1)
+				var fwd := _root_q * h1 * _hips_fwd
 				var against := _root_q.inverse() * Vector3(0, 1, 0)
 				trunk = Quaternion(against.normalized(), -atan2(fwd.x, fwd.z) * COUNTER * legs_w) * trunk
 				var sp := Quaternion.IDENTITY.slerp((h1.inverse() * h0).normalized(), 0.5) * l[S.SPINE]
@@ -369,6 +394,9 @@ func _modify(sk: Skeleton3D) -> void:
 
 	# ---- 3. transition
 	if _tr_pending:
+		_carry_left = 0.0
+		if _tr_carry and _have_prev and dt > 1e-4:
+			_begin_carry(l, dt, own_loco)
 		_tr_pending = false
 		_tr_u = 1.0
 		if _have_prev:
@@ -383,10 +411,17 @@ func _modify(sk: Skeleton3D) -> void:
 		var w := r * r * (3.0 - 2.0 * r) if _tr_smooth else r * r * (1.0 + 0.3 * _tr_u)
 		if w > 0.0005:
 			for s in S.COUNT:
+				if _carry_left > 0.0 and s > 0 and s <= CARRY_TO:
+					continue
 				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], w) * l[s]
 			_hp += _tr_p * w
 		else:
 			_tr_u = 1.0
+	if _carry_left > 0.0:
+		_carry(l, dt)
+	if dt > 1e-4 and _have_prev:
+		for s in range(1, CARRY_TO + 1):
+			_pv[s] = _turned(l[s] * _prev[s].inverse()) / dt
 	for s in S.COUNT:
 		_prev[s] = l[s]
 	_prev_hp = _hp
@@ -604,6 +639,50 @@ func _modify(sk: Skeleton3D) -> void:
 	hand_frame = Engine.get_process_frames()
 	if ground_shadow:
 		_place_shadow(sk, xf)
+
+
+## A rotation as axis x angle.
+static func _turned(q: Quaternion) -> Vector3:
+	if q.w < 0.0:
+		q = -q
+	var v := Vector3(q.x, q.y, q.z)
+	var n := v.length()
+	return v * 2.0 if n < 1e-4 else v * (2.0 * atan2(n, q.w) / n)
+
+
+## The new clip takes over a trunk and arms that are moving: what is left of their pose and of their speed runs out along a curve that starts
+## with both and ends at rest, so neither the pose nor its speed jumps at a cut.
+func _begin_carry(l: Array[Quaternion], dt: float, own_loco: bool) -> void:
+	_carry_left = _tr_carry_t
+	# how fast the new clip moves by itself where it is entered
+	var fresh := not own_loco and _ap != null and _ap.is_playing() and reaction.neutral == null
+	const H := 1.0 / 60.0
+	if fresh:
+		var an := _ap.get_animation(_ap.current_animation)
+		sampler.prepare(an)
+		sampler.begin()
+		sampler.add(an, minf(_ap.current_animation_position + H * _ap.speed_scale, an.length), 1.0)
+		sampler.finish()
+	for s in range(1, CARRY_TO + 1):
+		var own := _turned(sampler.rots[s] * l[s].inverse()) / H if fresh else Vector3.ZERO
+		_x[s] = _turned(_prev[s] * l[s].inverse()) + own * dt
+		_v[s] = (_pv[s] - own).limit_length(CARRY_MAX / _tr_carry_t) * clampf((CARRY_FAR - _x[s].length()) * 2.0, 0.0, 1.0)
+
+
+func _carry(l: Array[Quaternion], dt: float) -> void:
+	_carry_left -= dt
+	if _carry_left <= 0.0:
+		return
+	var u := 1.0 - _carry_left / _tr_carry_t
+	var u2 := u * u
+	var u3 := u2 * u
+	var a := 1.0 - 10.0 * u3 + 15.0 * u2 * u2 - 6.0 * u2 * u3 - CARRY_PUSH * (0.5 * u2 - 1.5 * u3 + 1.5 * u2 * u2 - 0.5 * u2 * u3)
+	var b := (u - 6.0 * u3 + 8.0 * u2 * u2 - 3.0 * u2 * u3) * _tr_carry_t
+	for s in range(1, CARRY_TO + 1):
+		var r := _x[s] * a + _v[s] * b
+		var n := r.length()
+		if n > 1e-4:
+			l[s] = Quaternion(r / n, n) * l[s]
 
 
 func _place_shadow(sk: Skeleton3D, xf: Transform3D) -> void:

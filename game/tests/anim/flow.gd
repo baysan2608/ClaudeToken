@@ -95,13 +95,13 @@ func _duel(id: String, nr: int) -> void:
 			if past[i].size() > 3:
 				past[i].pop_front()
 			var down: bool = who[i].stun > 0.0
-			if fv._cur != clip[i]:
+			if fv._cur != clip[i] and not (LocomotionBlender.CLIPS.has(fv._cur) and LocomotionBlender.CLIPS.has(clip[i])):   # gaits turn into one another by weight
 				if cut[i] > k - 2 and worst[i] > 0.0:
 					_note(pair[i], worst[i])
 				cut[i] = k
 				worst[i] = 0.0
 				pair[i] = "%s > %s" % [clip[i], fv._cur]
-				clip[i] = fv._cur
+			clip[i] = fv._cur
 			if past[i].size() == 3 and not down:
 				var acc := 0.0
 				for s in 2:
