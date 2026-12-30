@@ -1304,18 +1304,20 @@ func _lance_visual(a: ActorState, inst: ActionInst, dt: float) -> void:
 	var swing := clampf(inst.total / maxf(start, 0.05), 0.0, 1.0)
 	var tip := lerpf(lerpf(-0.45, 0.85, swing * swing), LANCE * 0.72, minf(k * 2.0, 1.0))      # m past the hand; the rest is behind it by the length of the water
 	var long := lerpf(lerpf(0.25, 0.95, swing), LANCE, k)
-	# where it leaves the hand: out to the side the lash comes from and back, hanging; for the lance it comes forward
+	# where it leaves the hand: out to the side the lash comes from, clear of the body, hanging; for the lance it comes forward
 	var ahead := smoothstep(0.0, 0.45, k)
-	var out := (fwd * lerpf(-0.45, 1.0, ahead) - side * (0.85 * (1.0 - ahead))).normalized()
+	var out := (fwd * lerpf(0.40, 1.0, ahead) - side * (0.85 * (1.0 - ahead))).normalized()
+	var tail := maxf(tip - long, -hand.distance_to(hip))                  # (it does not go further back than the skin it comes from)
 	var pts := PackedVector3Array()
 	for i in WaterBody.N:
-		var s := tip - long * (1.0 - i / (WaterBody.N - 1.0))
+		var s := lerpf(tail, maxf(tip, tail + 0.12), i / (WaterBody.N - 1.0))
 		if s >= 0.0:
 			pts.append(hand + out * s + Vector3(0.0, 0.012 * (1.0 - k) * sin(s * 14.0 + inst.total * 20.0) + (1.0 - ahead) * (0.45 * s - 0.75 * s * s), 0.0))
 		else:
 			var u := clampf(-s / maxf(hand.distance_to(hip), 0.1), 0.0, 1.0)
 			pts.append(hand.lerp(hip, u) - Vector3(0.0, 0.10 * sin(u * PI), 0.0) if k < 0.98 else hand + fwd * s)
-	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.UP, 1.0 - exp(-28.0 * dt))
+	n.pose(pts, LANCE_KG * lerpf(0.4 + 0.6 * swing, 1.0, k), lerpf(0.09, 0.10, k), Vector3.UP, 1.0 - exp(-28.0 * dt), (hand - n.hand_at) * 0.85 if n.hand_at != Vector3.INF else Vector3.ZERO)
+	n.hand_at = hand
 	n.ice_from_tip(LANCE * 1.1 * clampf((inst.total - (full - LANCE_FREEZE)) / LANCE_FREEZE, 0.0, 1.0))
 	n.show_at(1.0)
 

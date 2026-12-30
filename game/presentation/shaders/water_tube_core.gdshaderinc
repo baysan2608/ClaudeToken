@@ -208,7 +208,7 @@ void fragment() {
 	vec3 n = normalize(n0 + (along * sl.x + across * sl.y) * mix(1.0, 0.35, v_thread));
 	float thick = v_thick * mix(0.55 + 0.9 * a.b, 0.12 + 1.9 * a.b * a.b * a.b, v_lean) + 0.008 * rim;       // a sheet is a web of threads with a film between them
 	float foam = rim * smoothstep(0.25, 0.8, v_tear + 0.5 * v_lean) * 0.42 + smoothstep(0.30, 0.9, v_tear) * 0.30 + 0.22 * v_thread
-			+ 0.42 * smoothstep(0.06, 0.35, v_tear) * smoothstep(0.20, 0.80, b.a);      // fast water is full of air, in streaks
+			+ 0.42 * smoothstep(0.06, 0.35, v_tear) * mix(smoothstep(0.20, 0.80, b.a), 0.25 + 0.7 * smoothstep(0.35, 0.75, a.b), clamp((-VERTEX.z - 3.0) / 6.0, 0.0, 1.0));      // fast water is full of air, in streaks
 	vec4 w = clear_water(n, v, VERTEX, SCREEN_UV, vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]), thick, foam, b.a,
 			normalize(mat3(VIEW_MATRIX) * sun_dir), normalize(VIEW_MATRIX[1].xyz));
 	// half frozen in the hands: it goes white and dull from within

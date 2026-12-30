@@ -28,7 +28,7 @@ const TEAR := 2.2                    # ... and how many times that a link stands
 const LIFE := 1.3                    # s after which the last of it is gone, wherever it is
 const WHIP_S := 0.28                 # s of a lash
 const WHIP_RUN := 0.74               # share of it after which the water is on its own
-const WHIP_KG := 9.0                 # what a lash throws, for the eye
+const WHIP_KG := 11.0                 # what a lash throws, for the eye
 const FINGERS: Array[float] = [0.15, 2.95, 0.85, 2.25, 1.5]      # rad round the face it met
 
 var state := S.IDLE
@@ -510,8 +510,10 @@ func _free_whip() -> void:
 
 # ---------------------------------------------------------------- on its own
 
-## `wide`: length of the chord, out of the plane the line runs in (`axis`). `follow` < 1: the water comes after the places it is given.
-func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = Vector3.UP, follow: float = 1.0) -> void:
+## `wide`: length of the chord, out of the plane the line runs in (`axis`). `follow` < 1: the water comes after the places it is given;
+## `carry`: what it is moved by first, with the hand that holds it.
+func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = Vector3.UP, follow: float = 1.0,
+		carry: Vector3 = Vector3.ZERO) -> void:
 	if state != S.POSE or count != mini(points.size(), N):
 		_go(S.POSE)
 		follow = 1.0
@@ -519,7 +521,7 @@ func pose(points: PackedVector3Array, mass: float, wide: float, axis: Vector3 = 
 	count = mini(points.size(), N)
 	_mass = mass
 	for i in count:
-		_p[i] = points[i] if follow >= 1.0 else _p[i].lerp(points[i], follow)
+		_p[i] = points[i] if follow >= 1.0 else (_p[i] + carry).lerp(points[i], follow)
 		_q[i] = _p[i]
 		var u := float(i) / maxf(count - 1, 1)
 		_m[i] = mass / count * (0.3 + 1.1 * sin(u * PI))
@@ -742,7 +744,7 @@ func _area(i: int) -> float:
 		l += 0.5 * _p[i].distance_to(_p[i - 1])
 	if i < count - 1 and _cut[i] == 0:
 		l += 0.5 * _p[i].distance_to(_p[i + 1])
-	return _m[i] * SWELL / maxf(l, 0.14 if state == S.WHIP else 0.045)       # (a whip is not yet stretched when it starts: no lump for that)
+	return _m[i] * SWELL / maxf(l, 0.14 if state == S.WHIP else (0.08 if state == S.POSE else 0.045))       # (a whip is not yet stretched when it starts: no lump for that)
 
 
 # ---------------------------------------------------------------- the picture
