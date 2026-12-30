@@ -61,6 +61,7 @@ var settings_panel: SettingsPanel
 var target_marker: TargetMarker
 
 var _frame := InputFrame.new()
+var polled_at := -1                     # physics tick of the last poll (for tests)
 var _ft := InputFrame.new()
 var _fd := InputFrame.new()
 var _touch_wanted := false
@@ -202,6 +203,7 @@ static func rumble(kind: String, blow: float = 0.5) -> Vector3:
 ## Once per simulation tick. The returned object is reused: copy it if you
 ## need to keep it past the next poll.
 func poll_frame() -> InputFrame:
+	polled_at = Engine.get_physics_frames()
 	touch.fill_frame(_ft)
 	desktop.fill_frame(_fd)
 	_frame.copy_from(_ft)
