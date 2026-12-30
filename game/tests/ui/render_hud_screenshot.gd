@@ -10,6 +10,8 @@ extends SceneTree
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
 ## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
+## A still whose moment does not come is not saved: "NOT TAKEN" says which and why, and the last line is "stills: all taken"
+## or "stills: FAILED, missing ..." (exit code 1). The code after a success is 0 or 137: the software driver can hang at the end.
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
@@ -141,10 +143,13 @@ func _until(ok: Callable, limit_s: float = 600.0) -> void:
 		return
 	var t0 := Time.get_ticks_msec()
 	while not ok.call():
+		# The warm-up waits for pictures that are really drawn: with the loop off it would never end.
+		RenderingServer.render_loop_enabled = game.body_views.pool.warming
 		if Time.get_ticks_msec() - t0 > limit_s * 1000.0:
 			_failed = "waited %.0f s for nothing" % limit_s
-			return
+			break
 		await process_frame
+	RenderingServer.render_loop_enabled = false
 
 
 func _frames(n: int) -> void:
@@ -167,11 +172,8 @@ func _settled() -> void:
 	await _frames(3)
 	var calm := [0]
 	await _until(func() -> bool:
-		# The warm-up waits for pictures that are really drawn: with the loop off it would never end.
-		RenderingServer.render_loop_enabled = game.body_views.pool.warming
 		calm[0] = calm[0] + 1 if game.launch == null and not game.body_views.pool.warming and game.activity._fade_a <= 0.0 else 0
 		return calm[0] >= 4)
-	RenderingServer.render_loop_enabled = false
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
