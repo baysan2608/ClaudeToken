@@ -121,7 +121,7 @@ void fragment() {
 			vec3 hit = vec3(0.0);     // x, depth, z
 			if (pit_look(i, p, normalize(v_world - INV_VIEW_MATRIX[3].xyz), hit, cut_n, cut_occ, cut_key)) {
 				hole = smoothstep(0.0, 0.35, pit_at[i].w);
-				cut_occ *= mix(1.0, mix(1.0, 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(5.0, 10.0, length(VERTEX)));
+				cut_occ *= mix(1.0, mix(1.0, 0.45, smoothstep(0.0, 0.5, pit_deep(i, p))), smoothstep(3.5, 7.5, length(VERTEX)));
 				cut_a = ground_cut(hit.xz, hit.y, 1.0 - smoothstep(3.0, 9.0, length(VERTEX)));
 				break;
 			}

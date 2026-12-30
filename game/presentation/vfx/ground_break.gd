@@ -235,6 +235,23 @@ func _near(at: Vector3, reach: float) -> int:
 	return best
 
 
+## Whether slabs stand up at `p`, or the hole they came from is there.
+func loose_at(p: Vector3) -> bool:
+	for h in _holes:
+		if h != null and not h.closing() and _on_line(Vector2(p.x, p.z), Vector2(h.at.x, h.at.z), h.half, h.yaw).distance_to(Vector2(p.x, p.z)) < h.radius + SPAN * 0.8:
+			return true
+	return false
+
+
+## Whether there is nothing but the bowl at `p` (x, z).
+func is_open(p: Vector2) -> bool:
+	for h in _holes:
+		if h != null and not h.closing() and _on_line(p, Vector2(h.at.x, h.at.z), h.half, h.yaw).distance_to(p) < h.radius * 0.95 \
+				and h.boxes.any(func(b: Rect2) -> bool: return b.has_point(p)):
+			return true
+	return false
+
+
 func _again(i: int) -> void:
 	var h := _holes[i]
 	h.from = h.openness()
@@ -650,19 +667,32 @@ func _add(slabs: Array[Dictionary], box: Rect2, poly: PackedVector2Array, dir: V
 		"gap": _rng.randf_range(0.0, 0.010), "hop": _rng.randf_range(0.3, 1.0)})
 
 
-## How far each is turned up: round the hole (of a trench up one side and down the other) no two neighbours alike.
+## How far each is turned up: round the hole (of a trench up one side and down the other) no two neighbours alike. The one on the side of the camera
+## lies lowest and its neighbours not much higher, so that they do not hide the hole from who is looking.
 func _tilt(slabs: Array[Dictionary], c: Vector2) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	var front: float = (Vector2(cam.global_position.x, cam.global_position.z) - c).angle() if cam != null else _rng.randf() * TAU
 	var order := slabs.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (_mid(a.poly) - c).angle() < (_mid(b.poly) - c).angle())
-	var k := _rng.randi() % 3
+	var first := 0
+	for i in order.size():
+		if absf(angle_difference((_mid(order[i].poly) - c).angle(), front)) < absf(angle_difference((_mid(order[first].poly) - c).angle(), front)):
+			first = i
+	order = order.slice(first) + order.slice(0, first)
 	for i in order.size():
 		var s: Dictionary = order[i]
-		var steps: Array = [k + 1, k + 2] if _rng.randf() < 0.5 else [k + 2, k + 1]
-		if i == order.size() - 1 and steps[0] % 3 == order[0].tier:
-			steps.reverse()
-		k = steps[0] % 3
-		s.tier = k
-		s.angle = minf(deg_to_rad(TILTS[k] + _rng.randf_range(0.0, 2.0)), s.most)
+		var best := -1.0
+		for tilt in TILTS:           # those that lie well apart from both neighbours are as good as one another
+			var angle := minf(deg_to_rad(tilt + _rng.randf_range(0.0, 2.0)), s.most)
+			var apart := INF if i == 0 else absf(angle - order[i - 1].angle)
+			if i == order.size() - 1 and i > 0:
+				apart = minf(apart, absf(angle - order[0].angle))
+			var good := minf(apart, deg_to_rad(5.0))
+			if i > 1 and i < order.size() - 1:
+				good += _rng.randf() * 0.001
+			if good > best + 1e-6:
+				best = good
+				s.angle = angle
 
 
 ## The edge towards the hole gets a corner.

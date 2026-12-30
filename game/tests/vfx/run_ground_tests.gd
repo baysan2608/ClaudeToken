@@ -117,6 +117,8 @@ func _where(arena: String) -> void:
 ## Slabs as broad as slabs, on the ground at their hinge, never higher than a stone; none lies where another does.
 func _pieces(arena: String) -> void:
 	var count := {}
+	var pairs := 0
+	var alike := 0
 	for p in _spots(0.65):
 		for what: int in 3:
 			_breaks.clear()
@@ -143,10 +145,17 @@ func _pieces(arena: String) -> void:
 					_check(inside.grow(0.075).has_point(a), "%s: a slab reaches out of its flagstone" % name_)
 				_check(high <= 0.22, "%s: a corner %.3f m high" % [name_, high])
 				_check(rad_to_deg(s.angle) > 3.0 and rad_to_deg(s.angle) < 22.5, "%s: tilted by %.1f degrees" % [name_, rad_to_deg(s.angle)])
+			var order := h.slabs.duplicate()
+			var c := Vector2(h.at.x, h.at.z)
+			order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (GroundBreak._mid(a.poly) - c).angle() < (GroundBreak._mid(b.poly) - c).angle())
+			for i in n:
+				pairs += 1
+				alike += int(absf(rad_to_deg(order[i].angle - order[(i + 1) % n].angle)) < 4.0)
 			for i in n:
 				for k in i:
 					_check(_overlap(h.slabs[i].poly, h.slabs[k].poly) < 0.012, "%s: two slabs lie in one another (%.3f m2)" % [name_, _overlap(h.slabs[i].poly, h.slabs[k].poly)])
-	var text := ""
+	_check(alike * 12 < pairs, "%s: %d of %d pairs of neighbours tilt within 4 degrees of each other" % [arena, alike, pairs])
+	var text := "  neighbours alike %d of %d |" % [alike, pairs]
 	var keys := count.keys()
 	keys.sort()
 	for k: Array in keys:
@@ -405,6 +414,7 @@ func _wind() -> void:
 			_check(puffs == f.amount(VfxFields.WHIRL_PUFFS), "%s, quality %d: %d puffs in a cyclone" % [arena, q, puffs])
 			_check(f.alive_count(VfxFields.CHIP) == f.amount(VfxFields.WHIRL_CHIPS), "%s, quality %d: %d leaves and grit" % [arena, q, f.alive_count(VfxFields.CHIP)])
 			f.whirl(Vector3(5, 0, 6), Vector3.ZERO, 0.62, 3.0, 0.36)
+			_check(f.alive_count(VfxFields.PUFF) - before - puffs == f.amount(VfxFields.LIFT_PUFFS), "%s, quality %d: the puffs of an updraft" % [arena, q])
 			for k in [VfxFields.PUFF, VfxFields.CHIP, VfxFields.SPARK, VfxFields.DROP]:
 				_check(f.alive_count(k) < f.cap(k), "%s, quality %d: a cyclone and an updraft leave room in %s (%d of %d)" % [arena, q, VfxFields.NAMES[k], f.alive_count(k), f.cap(k)])
 			for i in 200:
@@ -430,6 +440,11 @@ func _wind() -> void:
 ## The way through the game: the event of a rip, and what the flat marks do meanwhile.
 func _from_the_game() -> void:
 	var p := _spots(0.7)[3]
+	_fields.clear()
+	_check(not _breaks.is_open(Vector2(p.x, p.z)) and not _breaks.loose_at(p), "whole paving")
+	_breaks.rip(p)
+	_check(_breaks.is_open(Vector2(p.x, p.z)) and not _breaks.is_open(Vector2(p.x + 0.7, p.z)), "grit falls into the bowl and lies beside it")
+	_check(_breaks.loose_at(p + Vector3(0.7, 0, 0)) and not _breaks.loose_at(p + Vector3(1.2, 0, 0)), "dust keeps above the slabs")
 	_fields.clear()
 	var b := _w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, p + Vector3(0, 0.2, 0), "test")
 	_fx.handle([{"type": "rip", "body": b.id, "actor": -1}] as Array[Dictionary])

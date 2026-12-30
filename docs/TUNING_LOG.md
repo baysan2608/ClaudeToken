@@ -302,3 +302,9 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EG4 | Wind was blue scratches and a ring | a turning column of what lies there, beside the rival and never before them | cyclone 1.03 to 0.47 screens at its worst, updraft 0.72 to 0.56 |
 | EG5 | With 2 times stretch the first 0.3 s of the column looked like fingers; at 1 it fell into clumps | stretch 1.25, 74 puffs instead of 60 | seen |
 | EG6 | Every puff paid for the empty rim of its sprite | the rim is cut off, more as the puff dissolves | a quarter less overdraw, no difference to be seen |
+| EG7 | A heave never tore its hole wider: it asked at the height of the hands | asks for the floor below them, at any time of the hold; opens a hole if the stone had lain loose | 0.45 to 0.63 m through the game's own events |
+| EG8 | Two near slabs read as a table top, the joint between them as its leg | neighbours 5 degrees or more apart, the slab towards the camera lowest, cracks gape, sand in them | 8 directions round five holes; 1 to 4 % of neighbours still within 4 degrees |
+| EG9 | Slabs and wall cut dust in straight lines; grit lay on air over the hole | that dust keeps above the slabs and is drawn nearer; the grit falls in | close fixed camera on the wall |
+| EG10 | The cyclone fell into two clouds after 0.5 s | a core of 21 puffs from floor to top that is not thinned; arms wind up it | a column from 5.7 to 6.4 s; 0.48 screens |
+| EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
+| EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |

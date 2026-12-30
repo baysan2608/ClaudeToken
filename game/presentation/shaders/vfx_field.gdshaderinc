@@ -82,8 +82,8 @@ Flight field_bounce(vec3 p0, vec3 v0, float g, float floor_y, float rest, float 
 //   to.xz (m), to.y how high this one climbs, r1 its distance from the axis at 1 m, w rad/s, th where it starts
 vec3 field_whirl(vec3 p0, vec3 to, float r1, float w, float th, float t) {
 	float go = 1.0 - exp(-t * 7.0);
-	float h = to.y * (1.0 - exp(-t * 3.4)) + 0.05;
-	float r = r1 * (0.22 + 0.44 * h) * smoothstep(-0.05, 0.22, t) * (1.0 + 0.55 * smoothstep(0.7, 1.7, t));
+	float h = to.y * (1.0 - exp(-t * (dot(to.xz, to.xz) > 0.01 ? 5.0 : 10.0))) + 0.05;      // what lifts a fighter goes up with them
+	float r = r1 * (0.22 + 0.44 * h) * smoothstep(-0.05, 0.22, t) * (1.0 + 0.35 * smoothstep(0.95, 1.7, t));
 	float a = th + w * t * (0.55 + 0.45 * exp(-t * 1.1)) - h * 0.9;
 	vec2 c = p0.xz + to.xz * go - to.xz * exp(-t * 7.0) * h * 0.22 + vec2(sin(t * 4.3 + h * 1.3), cos(t * 3.7 + h * 1.6)) * 0.07 * h;
 	return vec3(c.x + cos(a) * r, p0.y + h, c.y + sin(a) * r);
