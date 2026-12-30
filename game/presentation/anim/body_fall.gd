@@ -36,9 +36,10 @@ const HINGE_ARM := 1.55               # ... an upper arm
 const FOLDED := 2.55                  # rad, a knee or an elbow closed
 const ENTRY := 0.14                   # s until the last trace of the pose he was struck in has gone
 const PULL := 0.13                    # of the way per tick, muscles at full strength
-const STEP := 0.215                   # m a hand or a foot may move in one tick ...
+const STEP := 0.190                   # m a hand or a foot may move in one tick ...
 const NOD := 0.45                     # rad the head ...
 const TURN := 0.30                    # ... rad hips and chest may turn ...
+const FLIP := 0.45                    # ... rad a hand or a foot turns once he is low
 const HIP_STEP := 0.039               # ... and the hips on the ground plane, beyond what the capsule does
 const LIFT := [0.05, 0.15, 0.30]      # rad
 const ENDS := [P.HAND_L, P.HAND_R, P.FOOT_L, P.FOOT_R]
@@ -86,6 +87,23 @@ var held := 0                         # ticks of this fall in which he could not
 var _tries := 0                       # second looks at a tick he has left: more is not worth its time
 var _rounds := 0
 var _ops := 0                         # tests against stone in this tick
+const ROOM_TURNS: Array[float] = [0.0, 0.4, -0.4, 0.8, -0.8, 1.25, -1.25]
+const ROOM_TURN := 0.04                # rad and m a tick
+const ROOM_GO := 0.020
+var _look := 0
+var _room_cost := INF
+var _room_at := Vector3.ZERO
+var _room_way := Vector3.ZERO
+var _to_at := Vector3.ZERO
+var _to_way := Vector3.ZERO
+const TWISTS: Array[Vector3] = [Vector3(0.12, 0, 0), Vector3(-0.12, 0, 0), Vector3(0.22, 0, 0), Vector3(-0.22, 0, 0), Vector3(0, 0.12, 0.04), Vector3(0.12, 0.12, 0.04), Vector3(-0.12, 0.12, 0.04), Vector3(0, 0, 0.07)]
+const HELD_BACK := 0.55               # m from the capsule at the most, where stone keeps him from following it
+var _held_back := false
+var _px := PackedVector3Array()         # the points as they were shown last
+var _leash := LEASH                   # longer only while he is held back
+var _out := Vector3.ZERO              # ... and the way out of it
+var _true := 0.0                      # m the pose that is shown is in stone, measured
+var _in_it := 0.0                     # ... of that, what is really stone (the rest is a step too long)
 var _quiet := false
 var _wedged := 0                      # ... one after the other
 var _jam := 0                         # ticks he goes limp for it, to slide out of where he is wedged
@@ -186,9 +204,14 @@ func take(arena: ArenaMap, pose: Array[Quaternion], at: Vector3, model_q: Quater
 	on = true
 	asleep = false
 	_ops = 0
+	_look = 0
+	_room_cost = INF
+	_to_way = Vector3.ZERO
 	_quiet = false
 	_stuck = 0.0
 	_sound = 0.0
+	_in_it = 0.0
+	_true = 0.0
 	t = 0.0
 	_struck = 0.0
 	_still = 0
@@ -539,17 +562,197 @@ func _strength(g: int) -> float:
 	return lerpf(slack * 0.8, 0.26, brace) * rest
 
 
+## Beside stone or an edge he looks for a place where hips and shoulders lie on the same level and trunk and legs reach into no wall: a few of
+## the places round the capsule each tick, and he is turned and carried towards the best of them as he goes down.
+func _make_room(cap: Vector3, pace: Vector3) -> void:
+	var line := x[P.SHO_L] + x[P.SHO_R] - x[P.HIP_L] - x[P.HIP_R]
+	line.y = 0.0
+	if line.length_squared() < 0.12:
+		line = _goal[P.SHO_L] + _goal[P.SHO_R] - _goal[P.HIP_L] - _goal[P.HIP_R]
+		line.y = 0.0
+		if line.length_squared() < 0.04:
+			return
+	line = line.normalized()
+	var there := cap + pace * 0.12
+	for again in 9:
+		var spot := (_look % 9) - 1
+		var way := ROOM_TURNS[_look / 9]
+		var o := _wish
+		if spot >= 0:
+			o = Vector3(cos(spot * TAU / 8.0), 0.0, sin(spot * TAU / 8.0)) * 0.30
+		var at := there + o
+		var ax := line.rotated(Vector3.UP, way)
+		var under := _ground_at(at, cap.y)
+		var over := _ground_at(at + ax * 0.52, cap.y)
+		at.y = under + 0.16
+		var cost := absf(way) * 0.06 + Vector2(cap.x + o.x - hips.x, cap.z + o.z - hips.z).length() * 0.12
+		cost += maxf(under - over - 0.03, 0.0) * 3.0 + maxf(over - under - 0.05, 0.0) * 0.4
+		if cost < _room_cost:
+			cost += maxf(_depth(at, at + ax * 0.80, 0.13, 0.13), 0.0) * 4.0
+		if cost < _room_cost:
+			cost += maxf(_depth(at, at - ax * 0.75, 0.10, 0.08), 0.0) * 1.5
+		if cost < _room_cost:
+			_room_cost = cost
+			_room_at = o
+			_room_way = ax
+		_look += 1
+		if _look >= ROOM_TURNS.size() * 9:
+			_look = 0
+			_room_cost = INF
+			_to_at = _room_at
+			_to_way = _room_way
+			break
+	if _to_way == Vector3.ZERO:
+		return
+	var by := clampf(line.signed_angle_to(_to_way, Vector3.UP), -ROOM_TURN, ROOM_TURN)
+	var go := Vector3(cap.x + _to_at.x - hips.x, 0.0, cap.z + _to_at.z - hips.z).limit_length(ROOM_GO)
+	var c := Vector3(hips.x, 0.0, hips.z)
+	var co := cos(by)
+	var si := sin(by)
+	for i in P.COUNT:
+		var d := x[i] - c
+		var d2 := Vector3(d.x * co + d.z * si, d.y, d.z * co - d.x * si) + go
+		x[i] = c + d2
+	_yaw_to += by
+	_yaw_from += by
+
+
+func _lies_level() -> bool:
+	return hips.y - minf(x[P.SHO_L].y, x[P.SHO_R].y) < 0.10
+
+
+## The height of what he would lie on there (what stands higher than a step above the capsule is a wall).
+func _ground_at(p: Vector3, level: float) -> float:
+	var h := _low
+	for i in _all_lo.size():
+		var mx := _all_hi[i]
+		if mx.y > h and mx.y < level + 0.30:
+			var mn := _all_lo[i]
+			if p.x > mn.x and p.x < mx.x and p.z > mn.z and p.z < mx.z:
+				h = mx.y
+	return h
+
+
 ## One tick. cap, vel: the simulation's body after it.
 func step(cap: Vector3, vel: Vector3) -> void:
+	if not on:
+		return
+	var p_hips := hips
+	var p_local := local.duplicate()
+	var p_x := x.duplicate()
+	var p_tips := _tips.duplicate()
+	_px = p_x
+	_leash = LEASH
+	if _held_back:                                             # he catches up by a step a tick
+		_leash = maxf(LEASH, Vector2(hips.x - cap.x, hips.z - cap.z).length() - 0.035)
 	_step(cap, vel)
 	var ox := hips.x - cap.x
 	var oz := hips.z - cap.z
 	var od := sqrt(ox * ox + oz * oz)
-	if on and od > LEASH + 0.015:                              # the last word on where he is
-		var back := Vector3(ox, 0, oz) * ((LEASH + 0.015) / od - 1.0)
+	if on and od > _leash + 0.015:                              # the last word on where he is
+		var back := Vector3(ox, 0, oz) * ((_leash + 0.015) / od - 1.0)
 		hips += back
 		for i in P.COUNT:
 			x[i] += back
+		for i in 4:
+			_tips[i] += back
+	if _all_lo.is_empty() or t < 0.05:
+		_true = 0.0
+		_held_back = _held_back and _leash > LEASH
+		return
+	# ---- what is shown is measured. Rather than something of him in stone he stays as he was, taken along as far as the capsule asks for it.
+	if hips == p_hips and x[P.HAND_L] == p_x[P.HAND_L] and x[P.FOOT_L] == p_x[P.FOOT_L]:
+		return
+	_within_reach(0.45)
+	var deep := _true_depth(x, _tips, Vector3.ZERO, 0.013)
+	var far_off := _leash > LEASH
+	_held_back = _held_back and far_off
+	if deep > 0.013:
+		var lag := Vector3(p_hips.x - cap.x, 0, p_hips.z - cap.z)
+		var by := lag * (minf((_leash + 0.013) / maxf(lag.length(), 1e-4), 1.0) - 1.0)
+		var was := _true if by == Vector3.ZERO else _true_depth(p_x, p_tips, by, deep)
+		if by != Vector3.ZERO and was > 0.013:                 # in the way of it: round the stone, as far as leash and step go
+			for again in 3:
+				var o := p_hips + by + Vector3(_out.x, 0, _out.z) * 1.1 - cap
+				o.y = 0.0
+				o = o.limit_length(_leash + 0.013)
+				var by2 := Vector3(cap.x + o.x - p_hips.x, 0, cap.z + o.z - p_hips.z)
+				if by2.length() > HIP_STEP and (by2 - Vector3(cap.x - _cap_was.x, 0, cap.z - _cap_was.z)).length() > 0.048:
+					break
+				var d2 := _true_depth(p_x, p_tips, by2, minf(deep, was))
+				if d2 >= was:
+					break
+				was = d2
+				by = by2
+				if was < 0.013:
+					break
+		if was < deep:
+			deep = was
+			hips = p_hips + by
+			local.assign(p_local)
+			for i in P.COUNT:
+				x[i] = p_x[i] + by
+				v[i] *= 0.4
+			for i in 4:
+				_tips[i] = p_tips[i] + by
+		if deep > 0.018:                                       # turned about his hips, or raised, the same pose may do
+			var c := hips
+			var b_x := x.duplicate()
+			var b_tips := _tips.duplicate()
+			var b_q := local[S.HIPS]
+			for k in TWISTS.size():
+				var tw: Vector3 = TWISTS[k]
+				var line := b_x[P.SHO_L] + b_x[P.SHO_R] - b_x[P.HIP_L] - b_x[P.HIP_R]
+				line.y = 0.0
+				if line.length_squared() < 0.02:
+					break
+				var q := Quaternion(line.cross(Vector3.UP).normalized(), tw.y) * Quaternion(Vector3.UP, tw.x)
+				var up := Vector3(0, tw.z, 0)
+				var n_x := PackedVector3Array()
+				var n_tips := PackedVector3Array()
+				for i in P.COUNT:
+					n_x.append(c + up + q * (b_x[i] - c))
+				for i in 4:
+					n_tips.append(c + up + q * (b_tips[i] - c))
+				var d := _true_depth(n_x, n_tips, Vector3.ZERO, deep)
+				if d < deep:
+					deep = d
+					hips = c + up
+					x = n_x
+					_tips = n_tips
+					local[S.HIPS] = (q * b_q).normalized()
+					if d < 0.018:
+						break
+		var stays := deep > 0.018 and _true < deep and Vector2(p_hips.x - cap.x, p_hips.z - cap.z).length() < HELD_BACK
+		if stays:                                              # nothing does: he stays, and the capsule goes on alone for these ticks
+			deep = _true
+			_held_back = true
+			hips = p_hips
+			local.assign(p_local)
+			x = p_x
+			_tips = p_tips
+			for i in P.COUNT:
+				v[i] = Vector3.ZERO
+	_true = deep
+
+
+## m the pose, moved by `by`, is really in stone or floor; it stops looking beyond `enough`.
+func _true_depth(at: PackedVector3Array, tips: PackedVector3Array, by: Vector3, enough: float) -> float:
+	var deep := 0.0
+	_level = false
+	for s in SEG_A.size():
+		var d := _depth(at[SEG_A[s]] + by, at[SEG_B[s]] + by, SEG_R[s] - 0.004, SEG_R[s] - 0.004)
+		if d > deep:
+			deep = d
+			_out = _push
+		if deep > enough and enough > 0.013:
+			return deep
+	for i in 4:
+		var d := _depth(at[ENDS[i]] + by, tips[i] + by, TOE_R, TOE_R)
+		if d > deep:
+			deep = d
+			_out = _push
+	return deep
 
 
 func _step(cap: Vector3, vel: Vector3) -> void:
@@ -561,13 +764,17 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 	_was_hips = hips
 	_tips0 = _tips.duplicate()
 	_nod = (x[P.HEAD] - _neck()).normalized()
-	_sound = _stuck
+	_sound = _in_it
 	_cap_was = _cap
 	_cap = cap
 	touched = 0
 	_ops = 0
 	_look_round(cap)
 	var pace := Vector3(vel.x, 0, vel.z)
+	if absf(cap.y - _cap_was.y) > 0.01:                        # the ground went from under him
+		_quiet = false
+		asleep = false
+		_wedged = 0
 	if asleep:
 		if pace.length_squared() < 0.01 and Vector2(hips.x - cap.x, hips.z - cap.z).length_squared() < 0.1225:
 			return
@@ -580,10 +787,13 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 		_x0 = x.duplicate()
 		_within_reach(0.36)
 		_stuck = 0.015
+		_in_it = 0.015
 		if _hold(cap):
 			held += 1
 			_wedged += 1
 			return
+	if t > 0.05 and not _all_lo.is_empty():
+		_make_room(cap, pace)
 	var g := _goal
 	_goal_was = g.duplicate()
 	_aim(maxf(t - stiff, 0.0))
@@ -640,6 +850,19 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 				var r := x[i] - c0
 				x[i] += Vector3(-r.z, 0.0, r.x) * by
 
+	var kneels := t > 0.33 and _met & (1 << P.SHO_L | 1 << P.SHO_R | 1 << P.HEAD) != 0 and not _lies_level()
+	if kneels:                                              # nobody stays with his seat in the air: the knees slide out from under it
+		var sink := smoothstep(0.33, 0.45, t)
+		var from := (x[P.SHO_L] + x[P.SHO_R]) * 0.5
+		for i in 2:
+			x[P.HIP_L + i].y -= 0.015 * sink
+			var out_ := x[P.HIP_L + i] - from
+			out_.y = 0.0
+			out_ = out_.normalized() * 0.022 * sink
+			x[P.KNEE_L + i] += out_
+			x[P.FOOT_L + i] += out_
+		x[P.WAIST].y -= 0.008 * sink
+
 	_within_reach(0.14)
 	_relax(cap)
 
@@ -647,6 +870,9 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 	for i in P.COUNT:
 		var d := _pen[i]
 		if d <= 0.0:
+			continue
+		if kneels and i >= P.KNEE_L:
+			touched |= 1 << i
 			continue
 		if _met & (1 << i) == 0:
 			_met |= 1 << i
@@ -661,6 +887,8 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 	_rebuild(cap, false)
 	if _stuck > FITS:                                    # wedged in: once more from where that left him, and the best of it
 		var least := _stuck
+		var b_in := _in_it
+		var b_tips := _tips.duplicate()
 		var b_hips := hips
 		var b_local := local.duplicate()
 		var b_x := x.duplicate()
@@ -675,6 +903,8 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 			_rebuild(cap, false)
 			if _stuck < least:
 				least = _stuck
+				b_in = _in_it
+				b_tips = _tips.duplicate()
 				b_hips = hips
 				b_local.assign(local)
 				b_x = x.duplicate()
@@ -685,13 +915,48 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 			for i in P.COUNT:
 				x[i] = b_x[i]
 		_stuck = least
+		_in_it = b_in
+		_tips = b_tips
 
+	if _stuck > FITS and _in_it < FITS and t > 0.02:          # the place is free, only too far off for one tick: a part of the way, then
+		var f := STEP / (_stuck + STEP + 0.02)
+		var n_hips := hips
+		var n_local := local.duplicate()
+		for again in 2:
+			hips = _was_hips.lerp(n_hips, f)
+			for b in S.COUNT:
+				local[b] = _was[b].slerp(n_local[b], f)
+			_stand_points(local[S.HIPS], hips, local)
+			var most_ := 0.0
+			for i in 4:
+				most_ = maxf(most_, x[ENDS[i]].distance_to(_x0[ENDS[i]]))
+			if most_ < STEP + 0.03:
+				break
+			f *= STEP / most_
+		var under := 0.0
+		for i in 4:
+			var gq := local[S.HIPS]
+			var b := S.HAND_L + i * 4 if i < 2 else S.FOOT_L + (i - 2) * 4
+			if i < 2:
+				gq = gq * local[S.SPINE] * local[S.CHEST] * local[b - 3]
+			gq = gq * local[b - 2] * local[b - 1] * local[b]
+			_tips[i] = x[ENDS[i]] + gq * (TIP if i < 2 else _off[b + 1])
+			under = maxf(under, _floor + TOE_R - 0.008 - _tips[i].y)
+		for i in P.COUNT:
+			under = maxf(under, _floor + float(RADIUS[i]) - 0.010 - x[i].y)
+		if under > 0.0:
+			hips.y += under
+			for i in P.COUNT:
+				x[i].y += under
+			for i in 4:
+				_tips[i].y += under
+		_stuck = 0.0
 	if _stuck > FITS and t > 0.02:                             # no way out this time: he stays as he was, if the rules leave him there
 		if _hold(cap):
 			held += 1
 			_wedged += 1
 			_jam = 6
-			asleep = _wedged > 2 and pace.length_squared() < 0.01
+			asleep = _wedged > 2 and pace.length_squared() < 0.01 and _lies_level()
 			return
 
 	if _stuck > 0.015:
@@ -705,20 +970,22 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 			most_ = maxf(most_, x[i].distance_squared_to(_x0[i]))
 		for i in 4:
 			most_ = maxf(most_, _tips[i].distance_squared_to(_tips0[i]))
-		_quiet = most_ < 0.0009
-		if most_ < 0.0009:
+		_quiet = most_ < 0.0009 and _lies_level()
+		if _quiet:
 			var w := lerpf(1.0, 0.15, smoothstep(0.6, 0.8, _struck))
 			var there := _was_hips.lerp(hips, w) - cap
-			if there.x * there.x + there.z * there.z > (LEASH + 0.015) * (LEASH + 0.015):
+			if there.x * there.x + there.z * there.z > (_leash + 0.015) * (_leash + 0.015):
 				w = 1.0                                          # (the capsule still draws him)
 			for s in S.COUNT:
 				local[s] = _was[s].slerp(local[s], w)
 			hips = _was_hips.lerp(hips, w)
 			for i in P.COUNT:
-				x[i] = _x0[i].lerp(x[i], w)
+				x[i] = _px[i].lerp(x[i], w)
 	# ---- speeds are what really happened
 	var most := 0.0
 	var calm := lerpf(0.985, 0.60, smoothstep(0.55, 0.80, _struck))
+	if hips.y - _ground_at(hips, cap.y) > 0.35:               # not down yet
+		calm = 0.985
 	var climb := lerpf(1.2, 0.0, smoothstep(0.3, 0.45, t))         # m/s up a point may gain by way of the others: nobody lying there climbs
 	for i in P.COUNT:
 		var mv := x[i] - _x0[i]
@@ -729,7 +996,7 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 		v[i].y = minf(v[i].y, maxf(rose, 0.0) + climb)
 	if _struck > 0.65 and most < CALM * CALM:
 		_still += 1
-		asleep = _still > 3
+		asleep = _still > 3 and _lies_level()
 	else:
 		_still = 0
 
@@ -739,7 +1006,7 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 func _hold(cap: Vector3) -> bool:
 	var lag := Vector3(_was_hips.x - cap.x, 0, _was_hips.z - cap.z)
 	var far := lag.length()
-	var drawn := lag * (minf((LEASH + 0.013) / maxf(far, 1e-4), 1.0) - 1.0)
+	var drawn := lag * (minf((_leash + 0.013) / maxf(far, 1e-4), 1.0) - 1.0)
 	if drawn.length_squared() > 0.001:                       # with the capsule, then: not half a way neither he nor it goes
 		drawn = Vector3(cap.x - _cap_was.x, 0, cap.z - _cap_was.z)
 	var least := _stuck
@@ -760,8 +1027,8 @@ func _hold(cap: Vector3) -> bool:
 				var by := o - _was_hips
 				deep = 0.0
 				for s in SEG_A.size() + 4:
-					var a := _x0[SEG_A[s]] if s < SEG_A.size() else _x0[ENDS[s - SEG_A.size()]]
-					var b := _x0[SEG_B[s]] if s < SEG_A.size() else _tips0[s - SEG_A.size()]
+					var a := _px[SEG_A[s]] if s < SEG_A.size() else _px[ENDS[s - SEG_A.size()]]
+					var b := _px[SEG_B[s]] if s < SEG_A.size() else _tips0[s - SEG_A.size()]
 					var rr := SEG_R[s] - 0.005 if s < SEG_A.size() else TOE_R
 					if ang != 0.0:
 						a = _was_hips + q * (a - _was_hips)
@@ -776,8 +1043,8 @@ func _hold(cap: Vector3) -> bool:
 					break
 				var to := o + out_.limit_length(HIP_STEP) - cap         # out of the wall, as far as the leash and a step go
 				to.y = 0.0
-				if to.length() > LEASH + 0.013:
-					to *= (LEASH + 0.013) / to.length()
+				if to.length() > _leash + 0.013:
+					to *= (_leash + 0.013) / to.length()
 				to += cap - o
 				to.y = 0.0
 				o += to
@@ -796,10 +1063,11 @@ func _hold(cap: Vector3) -> bool:
 		var k_x := x.duplicate()
 		var k_tips := _tips.duplicate()
 		var k_stuck := _stuck
+		var k_in := _in_it
 		var o := (move if turn != INF else drawn)
 		var by := Quaternion(Vector3.UP, turn if turn != INF else 0.0)
 		for i in P.COUNT:
-			x[i] = _was_hips + o + by * (_x0[i] - _was_hips)
+			x[i] = _was_hips + o + by * (_px[i] - _was_hips)
 		if again > 0:
 			var line := x[P.SHO_L] + x[P.SHO_R] - x[P.HIP_L] - x[P.HIP_R]
 			line.y = 0.0
@@ -820,6 +1088,7 @@ func _hold(cap: Vector3) -> bool:
 		x = k_x
 		_tips = k_tips
 		_stuck = k_stuck
+		_in_it = k_in
 	if turn == INF:
 		return false
 	var q := Quaternion(Vector3.UP, turn)
@@ -827,11 +1096,12 @@ func _hold(cap: Vector3) -> bool:
 	local.assign(_was)
 	local[S.HIPS] = (q * local[S.HIPS]).normalized()
 	for i in P.COUNT:
-		x[i] = hips + q * (_x0[i] - _was_hips)
+		x[i] = hips + q * (_px[i] - _was_hips)
 		v[i] *= 0.4
 	for i in 4:
 		_tips[i] = hips + q * (_tips0[i] - _was_hips)
 	_stuck = least
+	_in_it = least
 	if least > 0.015:
 		_mend()
 	return true
@@ -924,8 +1194,8 @@ func _relax(cap: Vector3) -> void:
 				d = (hl + hr) * 0.5 - cap
 				d.y = 0.0
 				l = d.length()
-				if l > LEASH - 0.03:
-					d *= (LEASH - 0.03) / l - 1.0
+				if l > _leash - 0.03:
+					d *= (_leash - 0.03) / l - 1.0
 					hl += d; hr += d; wa += d * 0.5
 		# the floor
 		if hl.y < y_t: _pen[0] += y_t - hl.y; hl.y = y_t
@@ -982,6 +1252,7 @@ static func _part(q: Quaternion, k: float) -> Quaternion:
 
 ## The points as a pose of his own bones (local, hips), and the points where that pose has them.
 func _rebuild(cap: Vector3, first: bool) -> void:
+	_in_it = 0.0
 	_stuck = 0.0
 	_first = first
 	# ---- trunk
@@ -1015,8 +1286,8 @@ func _rebuild(cap: Vector3, first: bool) -> void:
 		var chest_was := _was[S.HIPS] * _was[S.SPINE] * _was[S.CHEST]
 		var by_p := qp.angle_to(_was[S.HIPS])
 		var by_c := qc.angle_to(chest_was)
-		if maxf(by_p, by_c) > TURN:
-			var k := TURN / maxf(by_p, by_c)
+		if maxf(by_p, by_c) > TURN / (1.0 + _wedged):
+			var k := TURN / (1.0 + _wedged) / maxf(by_p, by_c)          # (wedged in, he turns less: a limb has to find its way first)
 			qp = _was[S.HIPS].slerp(qp, k).normalized()
 			qc = chest_was.normalized().slerp(qc, k).normalized()
 	var qb := _part((qp.inverse() * qc).normalized(), 0.5)
@@ -1055,8 +1326,8 @@ func _rebuild(cap: Vector3, first: bool) -> void:
 		var ox := hp.x - cap.x
 		var oz := hp.z - cap.z
 		var od := sqrt(ox * ox + oz * oz)
-		if od > LEASH - 0.005:
-			var k := (LEASH - 0.005) / od - 1.0
+		if od > _leash - 0.005:
+			var k := (_leash - 0.005) / od - 1.0
 			move = Vector3(ox * k, 0, oz * k)
 		var p0 := hp + qp * _off[S.THIGH_L] + move
 		var p1 := hp + qp * _off[S.THIGH_R] + move
@@ -1074,8 +1345,8 @@ func _rebuild(cap: Vector3, first: bool) -> void:
 				ox = hp.x + move.x - cap.x
 				oz = hp.z + move.z - cap.z
 				od = sqrt(ox * ox + oz * oz)
-				if od > LEASH - 0.005:
-					sum = Vector3(ox, 0, oz) * ((LEASH - 0.005) / od - 1.0)
+				if od > _leash - 0.005:
+					sum = Vector3(ox, 0, oz) * ((_leash - 0.005) / od - 1.0)
 					move += sum
 					p0 += sum; p1 += sum; p3 += sum; p4 += sum; he += sum
 					sum = Vector3.ZERO
@@ -1089,6 +1360,7 @@ func _rebuild(cap: Vector3, first: bool) -> void:
 				if sum.length_squared() < 1e-5:
 					break
 				if k == 3:
+					_in_it = maxf(_in_it, sum.length())
 					_stuck = maxf(_stuck, sum.length())
 				move += sum
 				p0 += sum; p1 += sum; p3 += sum; p4 += sum; he += sum
@@ -1100,17 +1372,18 @@ func _rebuild(cap: Vector3, first: bool) -> void:
 		var by_cap := Vector2(from_x - cx, from_z - cz)
 		var far := by_cap.length()
 		if far > HIP_STEP and (Vector2(from_x, from_z).length_squared() > HIP_STEP * HIP_STEP
-				or Vector2(hp.x + move.x - cap.x, hp.z + move.z - cap.z).length() > LEASH + 0.014):
+				or Vector2(hp.x + move.x - cap.x, hp.z + move.z - cap.z).length() > _leash + 0.014):
 			by_cap *= HIP_STEP / far - 1.0
 			move.x += by_cap.x
 			move.z += by_cap.y
 			if not _lo.is_empty() and far > HIP_STEP + 0.004:
 				var o := Vector3(by_cap.x, 0, by_cap.y)
+				_in_it = maxf(_in_it, FITS)
 				_stuck = maxf(_stuck, maxf(_depth(p0 + o, p3 + o, 0.105, 0.10), maxf(_depth(p1 + o, p4 + o, 0.105, 0.10), _depth(np + move, he + o, 0.095, 0.095))))
 		hp += move
 		cp += move
 		head += move
-		_stuck = maxf(_stuck, Vector2(hp.x - cap.x, hp.z - cap.z).length() - LEASH - 0.004)
+		_stuck = maxf(_stuck, Vector2(hp.x - cap.x, hp.z - cap.z).length() - _leash - 0.004)
 	hips = hp
 	x[2] = hp + qp * _off[S.SPINE] + qs * _off[S.CHEST] * 0.5
 	x[5] = head
@@ -1149,7 +1422,14 @@ func _set_limb(i: int, root: Vector3, qp: Quaternion, qc: Quaternion, mid: Vecto
 	var gq := _uq * low
 	var eq := gq * _cl[b + 2]
 	eq = _lay(_end, eq, TIP if i < 2 else _off[b + 3], TIP_R + 0.012 if i < 2 else TOE_R + 0.005)
-	_tips[i] = _end + eq * (TIP if i < 2 else _off[b + 3])
+	var tip := TIP if i < 2 else _off[b + 3]
+	if t > 0.3:                                          # low, no foot and no hand flips over in one tick
+		var d := (eq * tip).normalized()
+		var d0 := (_tips0[i] - _x0[im + 2]).normalized()
+		var by := d.angle_to(d0)
+		if by > FLIP and by < 3.0:
+			eq = _lay(_end, Quaternion(d.cross(d0).normalized(), by - FLIP) * eq, tip, TIP_R + 0.012 if i < 2 else TOE_R + 0.005)
+	_tips[i] = _end + eq * tip
 	local[b + 2] = (gq.inverse() * eq).normalized()
 
 
@@ -1380,7 +1660,9 @@ func _give_way(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3,
 	var b_a := a0
 	var b_f := f0
 	var b_deep := 0.0
-	for k in 9:
+	for k in 11:
+		if k > 8 and _wedged < 2:
+			break
 		var up := want
 		var a := a1
 		var f := f1
@@ -1393,13 +1675,29 @@ func _give_way(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3,
 			up = up0.rotated(ax, by * h) if by > 1e-3 else up0
 			a = lerpf(a0, a1, h)
 			f = lerpf(f0, f1, h)
+		elif k > 8:                                      # he has been wedged for some ticks: just as it was, or half way, whatever his socket says
+			up = (_x0[im] - r0) / l1
+			if k == 10:
+				up = (up + want).normalized()
+			f = f0 if k == 9 else (f0 + f1) * 0.5
+			var rf := (Quaternion(rd, up) * rn) if rd.dot(up) > -0.999 else rn
+			a = clampf(atan2(low0.dot(rf), low0.dot(rf.cross(up))), -limit - 0.2, limit + 0.2)
 		else:                                            # where it was, lifted
 			up = _reach(i, par, rd, up0.rotated(lift, LIFT[k - 7]))
 			a = a0
 			f = f0
+		if root.y + up.y * l1 < _floor + r_mid - 0.006:      # (his socket would have it in the floor: along the floor, then)
+			var y := clampf((_floor + r_mid - root.y) / l1, -0.98, 0.98)
+			var flat := Vector2(up.x, up.z) if Vector2(up.x, up.z).length_squared() > 0.01 else Vector2(want.x, want.z)
+			flat = flat.normalized() * sqrt(1.0 - y * y)
+			up = Vector3(flat.x, y, flat.y)
 		var mid := root + up * l1
 		ref = (Quaternion(rd, up) * rn) if rd.dot(up) > -0.999 else rn
-		var end := mid + (up * cos(f) + (ref.cross(up) * cos(a) + ref * sin(a)) * sin(f)) * l2
+		var sd := ref.cross(up)
+		var end := mid + (up * cos(f) + (sd * cos(a) + ref * sin(a)) * sin(f)) * l2
+		if end.y < _floor + r_end - 0.006:                    # and the shin rolled up out of it
+			a = clampf(atan2(ref.y, sd.y), -limit, limit)
+			end = mid + (up * cos(f) + (sd * cos(a) + ref * sin(a)) * sin(f)) * l2
 		var deep := _depth(root, mid, r_mid, r_mid)
 		if deep - 0.0075 >= best:
 			continue
@@ -1441,6 +1739,7 @@ func _give_way(i: int, root: Vector3, par: Quaternion, rd: Vector3, rn: Vector3,
 	_mid = root + b_up * l1
 	_end = _mid + (b_up * cos(b_f) + (side * cos(b_a) + ref * sin(b_a)) * sin(b_f)) * l2
 	_close(i, b_up, ref, side, b_a, b_f)
+	_in_it = maxf(_in_it, b_deep)
 	_stuck = maxf(_stuck, maxf(b_deep, _end.distance_to(e0) - STEP - 0.02 if t > 0.02 else 0.0))
 
 
@@ -1499,6 +1798,7 @@ func _lay(at: Vector3, q: Quaternion, tip: Vector3, r: float) -> Quaternion:
 				if cost < best:
 					best = cost
 					to = dir * l
+			_in_it = maxf(_in_it, _depth(at, at + to, r, r))
 			_stuck = maxf(_stuck, _depth(at, at + to, r, r))
 	if to == d:
 		return q

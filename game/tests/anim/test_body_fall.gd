@@ -61,6 +61,11 @@ func _mark(what: String, value: float, at: String) -> void:
 		where[what] = at
 
 
+func _count(what: String) -> void:
+	worst[what] = worst.get(what, 0.0) + 1.0
+	where[what] = ""
+
+
 ## m a ball of radius r at p is inside the floor or a solid of the court.
 func _deep(a: ArenaMap, near: Array[int], p: Vector3, r: float) -> float:
 	var g := a.base_floor(p.x, p.z)
@@ -199,6 +204,9 @@ func _share(from: int) -> void:
 			var mx: Vector3 = a.solids[i].max
 			if p.pos.x > mn.x - 4.5 and p.pos.x < mx.x + 4.5 and p.pos.z > mn.z - 4.5 and p.pos.z < mx.z + 4.5:
 				near.append(i)
+		var deepest: float = worst.get("deep", 0.0)
+		var deepest_at: String = where.get("deep", "")
+		worst.erase("deep")
 		var last := b.hips
 		var ends: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 		var cap := p.pos
@@ -225,12 +233,25 @@ func _share(from: int) -> void:
 				ends[i] = b.x[ENDS[i]]
 			last = b.hips
 			cap = p.pos
+		if worst.deep >= 0.02:
+			_count("(falls with something more than 2 cm in stone)")
+		_mark("deep", deepest, deepest_at)
 		var sp := 0.0
 		for i in b.v.size():
 			sp = maxf(sp, b.v[i].length())
 		_mark("m/s at the end", sp, "fall %d (%s)" % [n, a.id])
+		for k in 40:                                           # (who is still coming down from a ledge is given the time to)
+			if _shoulders_low(b) and sp < 0.5:
+				break
+			h.step(1)
+			b.step(p.pos, p.vel)
+			sp = 0.0
+			for i in b.v.size():
+				sp = maxf(sp, b.v[i].length())
+			if p.grounded and k > 8 and sp < 0.5:
+				break
 		if not _shoulders_low(b):
-			_mark("(falls that end with the hips over the shoulders)", worst.get("(falls that end with the hips over the shoulders)", 0.0) + 1.0, "")
+			_count("(falls that end with the hips over the shoulders)")
 			_mark("hips over the shoulders at the end", b.hips.y - minf(b.x[BodyFall.P.SHO_L].y, b.x[BodyFall.P.SHO_R].y), "fall %d (%s)" % [n, a.id])
 		_mark("ticks wedged in", b.held, "fall %d (%s)" % [n, a.id])
 
@@ -257,7 +278,11 @@ func test_two_thousand_falls_keep_every_bone_joint_and_stone() -> void:
 	for part: RefCounted in parts:
 		var w: Dictionary = part.get("worst")
 		for k: String in w:
-			_mark(k, w[k], part.get("where")[k])
+			if k.begins_with("("):
+				worst[k] = worst.get(k, 0.0) + w[k]
+				where[k] = ""
+			else:
+				_mark(k, w[k], part.get("where")[k])
 	for k: String in worst:
 		note("%s: %.3f (%s)" % [k, worst[k], where[k]])
 	note("%d falls of %d ticks in %.1f s" % [FALLS, TICKS, (Time.get_ticks_msec() - t0) / 1000.0])
