@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "textures")]
 import bpy
 import numpy as np
+from scipy.spatial import cKDTree
 import far_parts
 from build_court import ENV_DIR, bake_image, new_mesh
 from build_vista import SUN, SUN_AM
@@ -81,7 +82,7 @@ def bake(kit, marks, keys):
         d = cen / np.maximum(cnt, 1)[:, None] - v; L = np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
         n = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
         leaf = key[1] == "leaf"
-        P.append(v + d / L * np.minimum(L * 0.35, 0.08 if not leaf else 0.25) + n * (0.02 if not leaf else 0.05)); N.append(n); order.append((key, len(v)))
+        P.append(v + d / L * np.minimum(L * 0.35, 0.08 if not leaf else 0.25) + n * (0.05 if leaf else 0.13 if key[1] == "town" else 0.02)); N.append(n); order.append((key, len(v)))      # clear of ledges and shutters: their small shadows are on the sheet or too thin to matter
     P, N = np.concatenate(P), np.concatenate(N); M = len(P)
     print("probes", M, flush=True)
     out = np.ones((3, M))
@@ -111,7 +112,11 @@ def bake(kit, marks, keys):
     print("light", [round(float(c.mean()), 3) for c in out], flush=True)
     res, o = {}, 0
     for key, n in order:
-        res[key] = np.clip(out[:, o:o + n], 0, 1); o += n
+        q = np.clip(out[:, o:o + n], 0, 1)
+        if key[1] == "leaf":      # leaves scatter light among themselves: no card is lit or dark on its own
+            t = cKDTree(P[o:o + n]); near = t.sparse_distance_matrix(t, 0.55, output_type="coo_matrix"); w = 1 - near.data / 0.55
+            sm = np.bincount(near.row, w, n); q = np.stack([0.35 * c + 0.65 * np.bincount(near.row, w * c[near.col], n) / np.maximum(sm, 1e-6) for c in q])
+        res[key] = q; o += n
     return res
 
 

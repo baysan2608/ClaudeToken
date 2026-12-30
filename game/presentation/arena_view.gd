@@ -72,6 +72,8 @@ const THEMES := {
 }
 ## Lights whose way through the town and its trees lies in the second of the two baked key channels (tools/blender_env/build_far.py, KEYS).
 const KEY_B: Array[String] = ["morning", "night"]
+## How brightly the lamps burn behind the town's windows.
+const TOWN_LAMPS := {"dusk": 0.55, "storm": 0.95, "morning": 0.0, "night": 0.80}
 ## The lights each court was dressed for, the usual one first.
 const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
@@ -424,8 +426,10 @@ func _surface(nm: String, cover: bool = false) -> Material:
 				"water_drop": arena.metal_top - arena.pool_level, "water_glow": (t.water as Vector3) * 0.9})
 		"flow":
 			return _shader_mat("flow", "flow", {"ripple_tex": _tex("water_ripple"), "grunge_tex": _tex("grunge"), "light": (t.cloud_lit as Vector3) * 0.75, "deep": (t.water as Vector3) * 1.4})
-		"cloth":
-			return _shader_mat("cloth", "cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind})
+		"cloth", "sail":
+			return _shader_mat(nm, "cloth", {"albedo_tex": _tex("cloth_albedo"), "wind": t.wind, "far": float(nm == "sail"), "key_b": float(theme in KEY_B)})
+		"town":
+			return _shader_mat("town", "far", {"sheet_tex": _tex("far_town"), "key_b": float(theme in KEY_B), "fire": float(theme == "night"), "windows": TOWN_LAMPS[theme]})
 		"foliage", "leaf":      # shrubs and creepers in the walls; trees beyond them, whose light is baked their own way (build_far.py)
 			return _shader_mat(nm, "foliage", {"albedo_tex": _tex("foliage"), "packed": 1.0, "wind": t.wind, "through": t.through, "far": float(nm == "leaf"), "key_b": float(theme in KEY_B)})
 		"pane":      # lit windows and chimney mouths beyond the walls: deep amber, never white
@@ -622,7 +626,7 @@ func _build_dressed(nm: String) -> void:
 			mi.material_override = _surface(surf)
 			if part[0] == "court" and surf != "paving" and SURFACES.has(surf) and not _covers.is_empty():
 				_cut_covers(nm, mi, surf)
-			if surf in ["cloth", "foliage", "leaf"]:
+			if surf in ["cloth", "sail", "foliage", "leaf"]:
 				mi.extra_cull_margin = 1.0      # wind and pushes (WorldForce)
 		elif String(c.name).begins_with("mark_"):
 			spots.append(c)

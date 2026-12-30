@@ -22,9 +22,9 @@ def unit(v):
 # (share of the height), how many shoots carry a second card, how often one side of the crown is dead
 KINDS = {
     "umbrella": dict(fork=0.62, sheet="pine", card=0.92, step=0.40, bark=0, up=0.10, thick=0.0185, per=1.5, dead=0.6),
-    "round": dict(fork=0.34, sheet="olive", card=0.85, step=0.40, bark=1, up=0.05, thick=0.026, per=1.2, dead=0.5),
+    "round": dict(fork=0.34, sheet="olive", card=0.60, step=0.33, bark=1, up=0.05, thick=0.026, per=2.6, dead=0.5),
     "column": dict(fork=0.10, sheet="cypress", card=1.05, step=0.50, bark=1, up=0.55, thick=0.014, per=1.6, dead=0.15),
-    "bush": dict(fork=0.02, sheet="bough", card=0.75, step=0.32, bark=1, up=0.08, thick=0.018, per=1.0, dead=0.3),
+    "bush": dict(fork=0.02, sheet="bough", card=0.58, step=0.28, bark=1, up=0.08, thick=0.018, per=1.0, dead=0.3),
 }
 
 

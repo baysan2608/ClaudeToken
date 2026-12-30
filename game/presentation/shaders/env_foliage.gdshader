@@ -74,7 +74,7 @@ void vertex() {
 }
 
 void fragment() {
-	mediump vec4 c = texture(albedo_tex, UV);
+	mediump vec4 c = texture(albedo_tex, UV, -0.6 * packed);
 	// mip-maps thin a cut-out; give the lost cover back so far crowns stay full
 	vec2 px = fwidth(UV) * vec2(textureSize(albedo_tex, 0));
 	mediump float lod = max(0.0, 0.5 * log2(max(dot(px, px) * 0.5, 1e-6)));
