@@ -56,6 +56,8 @@ Expert 1500, Relaxed 600 (Relaxed not again since row ER7); ± is one standard e
   largest step on Standard, 18 points, is the one to Warden.
 - The four elements lie within **5 points** on Standard (9 before). On Expert they lie 12 apart (25 to 37 %), Earth and Water behind Fire and Air as before, by less.
 - Against the plain kit Mason is easier now (71 %, was 57; on Expert 32 %, was 12 at row ER7): the plain kit throws the most, and his stones no longer all arrive (rows ER2 and ER8). Tide is harder for it (46 %, was 55).
+  He stays there (row M0): every number that brings him under 70 takes the points from the slowest hands. Plain kit, Standard, 80 rounds a cell, skill 0.3 / 0.7: as he is 49 / 98; `flight` 1.12
+  instead of 1.25 44 / 95; `openings` 1.3 instead of 1.6 39 / 89; `counter` 0.95 instead of 0.75 46 / 98. With `flight` 1.0 it is 65 % of 120 rounds, but 38 instead of 48 % at skill 0.3.
 - Each rival's share of a level is in `Rivals.PITCH`: lapses (those with something that flies apart), openings, tempo, warning and the chance of the best answer, never
   health, damage or speed. Every one of them gets no easier from level to level (`test_every_level_is_harder_in_every_way`); Vane was slower on Expert than on Standard before.
 
@@ -99,7 +101,9 @@ rounds on Standard above (`--sections=use`). The player is the script, which was
 - **Stones in the wind** hit since row ER8: of those Vane sends 45 % (23 before), of an Air fighter's 41 % (26). Who stands still or is staggered by the cyclone is hit; who walks on is not.
 - Knockdowns: 0.04 a round for the player, 0.09 for the rival, at most 0.12 (Vane); on Expert 0.09, at most 0.19 (Vane).
 - **Fires are still quiet outside Ember's duels.** Against the scripted Fire fighter Tide puts out 0.17 a round in her own cistern (0.05 on Expert; 120 and 60 rounds, skills 0.3 to 0.7; 0.23 and 0.25 in
-  60 rounds at 0.5), whose bowls stand in the far corners and where nobody draws. Against Ember in the Kiln Yard, who does draw there, it is 1.15 a round (60 rounds).
+  60 rounds at 0.5), whose bowls stand in the far corners and where nobody draws. Against Ember in the Kiln Yard, who does draw there, it is 1.15 a round (60 rounds). The place is the reason and not a number
+  (row M0): the bowl nearest to her opponent is 17.6 m from her in the middle, within her 9 m for 1.5 % of the time. Walking 8 m for it instead of 4 (`AiBrain.DOUSE_STEPS`) made 0.10 a
+  round out of 0.08 against the plain and the Fire player (240 rounds) and one point of difference in rounds won, so it stays at 4. More of it would take a bowl beside the basins.
 - After each rule 3000 rounds were played; the player won 82 71 67 62 47 against Mason, Tide, Ember, Vane, Warden without any, 82 69 64 62 45 with stone, wall and run, 81 69 65 61 44 with
   the rides, 82 69 68 60 45 with the fires, and 82 69 71 55 45 with the loaded wind before row ER7 took Vane's share back. Row ER8 left it at 80 68 70 62 44.
 
@@ -237,6 +241,27 @@ one standard error is about 4 points at Standard, 2 to 5 at Expert.
 - **Fair**: 95 % of the damage they do on Expert could have been answered at 0.30 s (first meetings: 97 %).
 - Without a pitch of their own (`Rivals.PITCH`) they won 92 to 100 % of the Expert rounds. They drop a defence more often there now, and pause longer.
 - Between the five of them on Expert the differences are inside the error, but for Mason.
+
+## Marks: given for nothing?
+
+40 rounds a rival on Standard, the plain stand-in at skill 0.5, who fights and knows nothing of marks (`tools/scripts/godot.sh --headless -s res://match/marks_lab.gd -- --rounds=40`).
+How many of the 40 rounds showed each:
+
+| Rival | easy | the rival's idea | expert |
+|---|---|---|---|
+| mason | out of the air 38 | own stone 35 | caught stone 0 |
+| tide | dry feet 4 | ice back 0 | boil 0 |
+| ember | cold water 0 | cold rock 0 | bolt back 0 |
+| vane | too heavy 31 | touchdown 18 | out of the sky 0 |
+| warden | stone and storm 18 | all four 0 | his own storm 0 |
+| mason_2 | wave wall 0 | sent wall 0 | masonry 0 |
+| tide_2 | on the run 1 | wind answers 0 | caught lance 0 |
+| ember_2 | in time 0 | court fire 0 | flame back 0 |
+| vane_2 | ridden 0 | wind stone 0 | bank shot 0 |
+| warden_2 | changing hands 12 | three answers 0 | all four again 0 |
+
+No expert mark in 400 rounds. The easy one is not always the one a stand-in finds: cooling Ember's flames or running a duel takes a choice the plain player never makes. That
+every one can be done is shown by button sequences in the simulation (`tests/sim/test_marks.gd`), which also keep two rounds a rival of this measurement.
 
 ## How long does a round take?
 
@@ -385,6 +410,21 @@ Skill 0.6. A run climbs in steps between the levels (`Gauntlet.LADDER`, `Rivals.
 | Standard | earth, water, fire, air | 64 each | 50, 78, 69, 38 % | 42, 51, 53, 28 % | 4.0 to 4.5 | 238 to 288 |
 | Expert | plain | 40 | 0 % | 0 % | 1.0 | 64 |
 | Expert | combiner | 40 | 0 % | 0 % | 1.4 | 92 |
+
+Runs from a seed (`Gauntlet.plan`: another order, other courts, thirteen boons), same players. Two of the five come as in their second meeting on Standard and Expert, but only once Warden has been
+beaten on the Path (`-f` in a fight's id: before that). A second meeting stands 0.2 of a level lower on the ladder (`Gauntlet.SECOND_EASE`):
+
+| Setting | Player | Runs each | First kind | From a seed, before Warden is beaten | From a seed, with second meetings | The same at full height, before |
+|---|---|---|---|---|---|---|
+| Relaxed | plain, combiner | 64 | 87 % (plain) | the same as with them | 94, 98 % | 93 % (plain) |
+| **Standard** | **plain** | **320** | 7.5 % (11 % in the 256 runs above) | 12 % | **12 %** | 5 % |
+| Standard | combiner | 160 | 35 % | 40 % | 36 % | 27 % |
+| Standard | earth, water, fire, air | 160 | 42, 51, 53, 28 % | 72, 59, 47, 34 % | 67, 52, 55, 40 % | 56, 47, 47, 22 % |
+| Expert | plain, combiner | 64 | 0 % | not measured | 0 % | 0 % |
+
+The plain kit lost most of its clears to second meetings in the middle of a run: at full height it won the fourth fight against one in 33 to 57 % (against somebody new 68 to 94 %), now in 65 to 77 %. With 0.3
+it would clear 16 %. The mean of the six Standard players is 44 % (first kind 36). Earth alone gains far more than ten points, and does so without any second meeting too: the new boons and Warden after a
+friendlier fourth fight suit it. `gauntlet_lab.gd -- --varied` or `--firsts` plays them; the stand-ins do not know the five new boons are there and use them only by accident, a player who aims for them gets more.
 
 Where the 256 plain Standard runs ended: at Mason 2, Tide 3, Ember 22, Vane 71, Warden 129; 29 got through. The climb is felt from the third fight on; the first two only
 wear one down.

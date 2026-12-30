@@ -202,6 +202,8 @@ static func items(progress: Progression) -> Array[Dictionary]:
 				it["rival"] = String(d.duel.rival)
 				it["title"] = String(Rivals.get_def(d.duel.rival).name)       # the second time too: the chapter says which meeting it is
 				it["level"] = progress.level_won(id)
+				if Marks.open(progress) and it.state != "locked":
+					it["marks"] = Marks.list(progress, it.rival)
 			elif kind == "trial":
 				it["subtitle"] = String(d.challenge.text)
 				it["unlock"] = String(d.challenge.unlock)

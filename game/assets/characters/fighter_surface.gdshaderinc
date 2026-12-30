@@ -37,6 +37,8 @@ uniform float far_lift = 0.0;
 // ---- what the fight leaves on them
 uniform float sweat = 0.1;
 uniform float wet_all = 0.0;               // rain or a water hit
+uniform float water_y = -100.0;            // WATERLINE: height of the pool he stands in (FxDirector), in the world
+uniform float pour = 0.0;                  // RAIN ON PEOPLE: water that runs off in sheets, from the shoulders down (just out of the pool)
 uniform float wet_line = 0.0;              // m, how high the pool has reached: below it cloth is soaked through
 uniform float dust = 0.0;                  // on the side that lay on the floor
 uniform float dust_side = -1.0;            // -1 the back .. 1 the front
@@ -54,6 +56,7 @@ uniform mat3 head_turn = mat3(1.0);
 
 #include "fighter_swing.gdshaderinc"
 #include "fighter_face.gdshaderinc"
+#include "fighter_eye.gdshaderinc"
 
 varying vec3 v_tint;
 varying vec4 v_is;            // skin, cloth, hair, eye
@@ -62,9 +65,11 @@ varying vec4 v_fold;
 varying vec4 v_own;           // CUSTOM1, the height in metres
 varying vec4 v_flow;          // combing direction in view space, w: 1 combed .. 0 cropped
 varying vec3 v_near;
+varying float v_under;        // WATERLINE: m below the surface
 varying vec3 v_misc;          // detail layer, handedness of the tangent frame, far
 #ifdef NAP
 varying float v_reach;        // how far this copy stands off: 1 the longest hairs
+varying vec4 v_strip;         // a single strand (fighter_strands.gd): along it, its tone, across it -1..1, is it one
 #endif
 varying vec3 f_for_light;      // set in fragment(): shade of the strand, reflectance, ambient occlusion
 
@@ -124,12 +129,28 @@ void vertex() {
 	}
 #ifdef NAP
 	v_reach = 1.0 - COLOR.a;
+	v_strip = vec4(CUSTOM0.xy, COLOR.a * 2.0 - 1.0, step(0.9, CUSTOM1.w));
 	VERTEX *= step(0.5, second);         // not on the lowest tier, nor from afar
 #endif
 	if (slot == 5) {
-		float side = COLOR.b * 2.0 - 1.0;
-		UV -= eye_axes.xy * gaze.x * side + eye_axes.zw * gaze.y;
+		if (abs(CUSTOM0.w) > 1.5) {                  // lashes ride on the edge of the lid; COLOR.g: from the root to the tips
+			vec2 e = lid_edges(CUSTOM0.x * sign(CUSTOM0.w) / BALL);
+			float down = lid_now(e, blink) - lid_now(e, 0.0);
+			VERTEX += head_turn * vec3(0.0, down * 1.05 - 0.0019 * COLOR.g * blink, 0.0016 * blink * (1.0 - blink) + 0.0022 * COLOR.g * blink);
+		}
+		vec3 eye_to = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - VERTEX;
+		v_flow = vec4(normalize(transpose(head_turn) * eye_to), floor(UV2.x + 0.5));
 	}
+	// ---- WATERLINE (stream water): what is under the surface looks nearer to it than it is, and wavers
+	v_under = -1.0;
+	if (water_y > -50.0) {
+		vec3 in_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		v_under = water_y - in_world.y;
+		float below = max(v_under, 0.0);
+		VERTEX.y += below * 0.24;
+		VERTEX.xz += vec2(sin(in_world.y * 46.0 + TIME * 5.1), sin(in_world.y * 39.0 - TIME * 4.3)) * 0.011 * smoothstep(0.0, 0.07, below);
+	}
+	// ---- end of WATERLINE
 }
 
 void fragment() {
@@ -145,13 +166,25 @@ void fragment() {
 #ifdef NAP
 	// every hair is a spot of the detail map; the higher the copy, the fewer reach it, and the thinner they are
 	float hairs = 0.5 + 0.9 * det.z + 0.5 * det.w;
-	if (hairs < 0.28 + 0.62 * v_reach) discard;
+	if (v_strip.w < 0.5 && hairs < 0.28 + 0.62 * v_reach + 0.55 * wet_all * v_reach) discard;       // (wet_all: RAIN ON PEOPLE, wet hair lies closer)
 	ao = max(mix(ao, 1.0, v_reach * 0.7), 0.6);         // the turned-in rim of the cap is baked black
 #endif
 	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.55);
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);
 	base = mix(base, GREYED * tint[4].rgb * (0.8 + 0.5 * det.z), skin * v_flow.w * smoothstep(0.50, 0.12, tex.g) * 0.85);
 	bump += det.xy * v_mat.y;
+#ifdef NAP
+	if (v_strip.w > 0.5) {
+		// dark at the root and along its edges, lighter towards the tip; no two alike
+		float across = min(v_strip.z * v_strip.z, 1.0);           // (a sample beside a thin tip lies outside of it)
+		float tone = clamp(v_strip.y, 0.0, 1.0);
+		base = v_tint * GREYED * (0.38 + 0.62 * tone * tone) * (1.0 + 0.55 * det.z) * mix(0.70, 1.08, smoothstep(0.0, 0.45, v_strip.x)) * (1.0 - 0.35 * across);
+		ao = mix(0.55, 1.0, smoothstep(0.0, 0.5, v_strip.x)) * (1.0 - 0.30 * across);
+		bump = det.xy * 0.9;
+	}
+#else
+	base *= mix(0.62, 1.0, max(1.0 - hair * v_flow.w * second, smoothstep(3.0, 8.5, -VERTEX.z)));      // the dark between the strands
+#endif
 	// ---- folds of the garment
 	float worn = 0.0;
 	vec2 at_x = dFdx(v_fold.xy);
@@ -170,16 +203,28 @@ void fragment() {
 	float rough = mix(orm.g * 0.9, 0.55, hair * 0.7);
 	rough = mix(rough, 0.54 - 0.12 * sweat, skin) + det.w * 0.45 * (skin + 0.4 * cloth);
 	float gloss = mix(1.0 - 0.35 * cloth, v_own.z * (0.45 + 0.55 * sweat), skin);
+	vec3 eye_n = vec3(0.0, 0.0, 1.0);
+	float lids = 0.0;
+	float wet_eye = 0.0;
 	if (eye > 0.5) {
-		// The lid sweeps down over the ball: skin above its edge, a dark lash line at it.
-		float edge = 1.06 - blink * 1.16;
-		float shut = smoothstep(edge - 0.02, edge + 0.02, COLOR.g);
-		float lash = shut * (1.0 - smoothstep(edge + 0.05, edge + 0.20, COLOR.g)) * step(0.02, blink);
-		base = mix(base, tint[0].rgb * (0.86 - 0.62 * lash), shut);
-		rough = mix(0.12, 0.55, shut);
-		gloss = mix(1.0, 0.3, shut);
-		bump *= 1.0 - shut;
-		ao = mix(ao, 1.0, shut * 0.5);
+		eye_n = eye_normal(v_fold.xy, gaze);
+		float glass;
+		float shade;
+		if (abs(v_fold.w) > 1.5) {                   // the strip of lashes
+			base = vec3(0.022, 0.015, 0.012);
+			glass = 0.0;
+			shade = 1.0;
+			lids = 1.0;
+		} else {
+			vec4 drawn = paint_eye(v_fold.xy, sign(v_fold.w), v_fold.z, blink, face_a.y, gaze, v_flow.xyz, int(v_flow.w + 0.5), tint[0].rgb, length(fwidth(v_fold.xy)) * 0.6, glass, shade);
+			base = drawn.rgb;
+			lids = drawn.w;
+		}
+		rough = mix(0.55, 0.13, glass);
+		gloss = mix(0.3, 1.0, glass);
+		bump = vec2(0.0);
+		ao = shade;
+		wet_eye = glass;
 	}
 	float high = v_own.x;
 	// the same for all layers of clothes and without a seam: where on the body, m (skin has only its own map)
@@ -200,7 +245,51 @@ void fragment() {
 	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (0.34 * hair + 0.07 * skin);
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.58, 0.80, pale), mix(0.60, 0.30, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
+#ifdef NAP
+	gloss *= mix(1.0, UV.x > 0.5 ? 0.12 : 0.60, v_strip.w);        // curls do not shine
+#endif
 	gloss *= 1.0 + wet * (1.4 * skin + 0.8 * hair + 0.5 * cloth * (1.0 - pale));
+	// ---- RAIN ON PEOPLE (stream water): drops that run down in their own time, each with its trail, and sheets of water on whoever comes up out of the pool
+	if (wet_all + pour > 0.05 && eye < 0.5) {
+		float near_by = smoothstep(8.5, 4.0, -VERTEX.z) * smoothstep(0.15, 0.55, wet_all);
+		if (near_by > 0.0) {
+			float lane = round_about * 34.0;
+			float cell = floor(lane);
+			vec2 r = fract(sin(vec2(cell, cell + 17.0)) * vec2(437.58, 917.31));
+			float at = fract(lane) - 0.5 + 0.24 * sin(high * 37.0 + r.x * 6.3);
+			float f = fract(high * 1.7 + TIME * (0.16 + 0.30 * r.y) + 0.05 * sin(TIME * 2.3 + r.x * 9.0) + r.x);
+			float trail = smoothstep(0.0, 0.012, f) * smoothstep(0.30, 0.03, f) * smoothstep(0.20, 0.05, abs(at)) * step(0.42, r.x);
+			float bead = smoothstep(0.034, 0.012, length(vec2(at * 0.10, f - 0.020)));
+			bead *= step(0.42, r.x);
+			trail *= near_by;
+			bead *= near_by;
+			base *= 1.0 - 0.18 * trail * cloth;
+			base += sheen_color * (0.16 * bead + 0.05 * trail);
+			bump.x += at * 3.0 * max(trail, bead);
+			rough = mix(rough, 0.16, max(0.8 * trail, bead));
+			gloss = mix(gloss, 1.8, max(0.6 * trail, bead));
+		}
+		if (pour > 0.01) {
+			float w1 = sin(round_about * 41.0 + 1.7 * sin(high * 9.0 + TIME * 8.0)) + 0.7 * sin(round_about * 87.0 - 1.1 * sin(high * 15.0 + TIME * 11.0));
+			float w2 = sin(high * 21.0 + TIME * 17.0 + w1 * 1.4);
+			float flow = smoothstep(1.55 - 2.6 * pour, 2.1 - 2.2 * pour, w1 + 0.55 * w2 + 0.9 * smoothstep(0.7, 1.45, high));
+			base = mix(base, base * 0.75 + sheen_color * (0.10 + 0.14 * smoothstep(0.4, 1.0, w2)), flow * 0.8);
+			bump += vec2(w1, w2) * 0.16 * flow;
+			rough = mix(rough, 0.10, flow);
+			gloss = mix(gloss, 2.2, flow);
+		}
+	}
+	// ---- end of RAIN ON PEOPLE
+	// ---- WATERLINE (stream water): the pool takes the red out of what is under it, and where they meet the surface climbs up the leg in a thin light line
+	if (water_y > -50.0) {
+		float below = smoothstep(-0.003, 0.012, v_under);
+		base *= mix(vec3(1.0), vec3(0.42, 0.72, 0.74), below);
+		base += vec3(0.0, 0.010, 0.012) * below;
+		float line = smoothstep(0.011, 0.003, abs(v_under + 0.004 + 0.004 * runs));
+		base = mix(base, vec3(0.62, 0.72, 0.74), line * 0.55);
+		gloss *= 1.0 - 0.8 * below;
+	}
+	// ---- end of WATERLINE
 	// ---- dust of the floor where the body pressed on it: shoulder blades, seat, heels, the back of the head; and below the knee. It comes
 	// off the floor in patches drawn out along the body, sits on threads and ridges and leaves the hollows; first it takes the colour
 	// out of the cloth, then it gives its own (straight over a red it would be pink).
@@ -221,6 +310,9 @@ void fragment() {
 
 	bump *= 1.2;
 	NORMAL = normalize(TANGENT * bump.x + BINORMAL * bump.y + NORMAL * sqrt(max(1.0 - dot(bump, bump), 0.05)));
+	if (eye * face_b.w > 0.5) {
+		NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(head_turn * eye_n, 0.0)).xyz);
+	}
 	vec3 n = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float grazing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float up = 0.5 + 0.5 * n.y;
@@ -240,6 +332,12 @@ void fragment() {
 	e *= ao;
 	float edge_light = smoothstep(0.30, 0.95, grazing);
 	e += v_misc.z * (base * far_lift * (0.55 + 0.45 * up) + rim_color * (base * 0.6 + 0.10) * edge_light * (0.25 + 0.75 * up)) * (0.4 + 0.6 * ao);
+	// the sky in a wet eye: one small light high up and one faint one across, whatever the key light does
+	if (wet_eye > 0.0) {
+		vec3 r = reflect(-VIEW, NORMAL);
+		float sky = smoothstep(0.965, 0.985, dot(r, normalize(vec3(-0.42, 0.60, 0.68)))) * 0.9 + smoothstep(0.90, 0.99, dot(r, normalize(vec3(0.55, 0.12, 0.80)))) * 0.10;
+		e += (sheen_color * 0.55 + fill * 1.5 + 0.10) * sky * wet_eye * smoothstep(0.25, 0.7, ao);
+	}
 	EMISSION = e;
 }
 

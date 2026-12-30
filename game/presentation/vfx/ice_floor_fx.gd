@@ -85,6 +85,11 @@ func reset() -> void:
 	set_process(false)                        # (whoever holds it moves it on)
 
 
+## The stone round the pool, where the ice has to end.
+func court(a: ArenaMap) -> void:
+	WadeFX.outline(_mat, a)
+
+
 func is_playing() -> bool:
 	return not (_ice.is_empty() and _held.is_empty() and _scratches.is_empty())
 

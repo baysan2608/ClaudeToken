@@ -8,6 +8,7 @@ extends SceneTree
 ## --back=<png>  this picture instead of the 3D court (as fast as --flat): a "plate" taken before, or any still
 ## --take=plate  the court alone, nothing of the interface over it   --light=morning|storm|night  the light of free practice
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
+## --marks=<keys> marks the save has   --new=<keys> marks shown in the duel of "result" / "lost" (Marks.key)
 ## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
 ## A still whose moment does not come is not saved: "NOT TAKEN" says which and why, and the last line is "stills: all taken"
@@ -15,7 +16,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answerfly,answersdone,pauseanswers,answerspage,runs,runson,dayrun,boon,runend,dayend"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -126,6 +127,10 @@ func _run() -> void:
 func _fill_save(how: String) -> void:
 	var pr := game.progress
 	var stop := {"fresh": "les_move", "half": "les_melt", "done": ""}[how] as String
+	pr.look = _arg("look", pr.look)                                # --look=nightfall  the clothes that are worn
+	for m: String in _arg("marks", "").split(",", false):      # --marks=mason.own_stone,tide.boil  marks already shown
+		pr.marks[m] = true
+	pr.seen["epilogue"] = true         # a finished path would begin with the ending
 	var k := 0
 	for it in Scenarios.path_items(pr):
 		if it.id == stop:
@@ -177,7 +182,9 @@ func _settled() -> void:
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
-	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "pausetrial": "cold_hands"}
+	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
+	"answers": "answers@stone", "answershalf": "answers@ice", "answerfly": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
+	"dayrun": "gauntlet@1-1-d20261230", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-s25", "dayend": "gauntlet@4-1-d20261230"}
 
 
 func _shot(shot: String) -> void:
@@ -228,7 +235,7 @@ func _shot(shot: String) -> void:
 		"motion":
 			await _motion(sp)
 			return
-		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
+		"dayrun", "boon", "runend", "dayend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answerfly", "answersdone":
 			await _stage(shot)
 		_:
 			_calm()
@@ -239,12 +246,63 @@ func _shot(shot: String) -> void:
 			elif shot == "pauselesson":
 				game.activity.lesson.step = 1
 				await _frames(3)
+			elif shot == "pauseanswers":
+				_found(3)
+				await _frames(3)
 			game.open_menu()
 			match shot:
 				"practice":
 					sp._on_nav(SettingsPanel.Page.PRACTICE)
 				"path":
 					sp._on_nav(SettingsPanel.Page.PATH)
+				"marks", "pathmarks":          # the words of one rival's marks, on Practice and on the Path
+					sp._on_nav(SettingsPanel.Page.PRACTICE if shot == "marks" else SettingsPanel.Page.PATH)
+					if shot == "pathmarks":        # the finished chapters are folded
+						for c in sp._path_box.find_children("Chapter *", "", true, false):
+							(c as Button).pressed.emit()
+					await _frames(10)
+					var tabs := (sp._practice_box if shot == "marks" else sp._path_box).find_children("*", "", true, false).filter(
+						func(n: Node) -> bool: return n is MarkStamps.Tab and (n as Control).is_visible_in_tree())
+					if tabs.is_empty():
+						_failed = "no stamps on the page"
+						sp.close_panel()
+						return
+					(tabs[-1 if shot == "pathmarks" else 0] as Button).button_pressed = true
+				"answerspage":
+					game.progress.answers["lash.guard"] = true
+					for x: String in Answers.ATTACKS.stone.answers:
+						game.progress.answers["stone." + x] = true
+					sp.set_practice_items(Scenarios.practice_items(game.progress))
+					sp._on_nav(SettingsPanel.Page.PRACTICE)
+					await _frames(12)
+					var room := sp._practice_box.find_child("Answers", true, false) as Control
+					if room != null:
+						sp._practice_scroll.scroll_vertical = int(room.global_position.y - sp._practice_scroll.global_position.y - 60.0)
+					else:
+						_failed = "no room on the page"
+				"runs", "runson":              # the Gauntlet's cards, without and with a run that waits
+					game.progress.runs = 4
+					game.progress.day_best = {"day": Gauntlet.today(), "points": 214}
+					game.progress.best_score[Gauntlet.ID] = 287
+					if shot == "runson":
+						var kept := Gauntlet.create(1, 1, 25)
+						kept.fight = 2
+						kept.beaten = 2
+						kept.health = 63.0
+						kept.boons.assign(["rolling_wall", "deep_skin"])
+						game.progress.run = kept.to_dict()
+						var of_today := Gauntlet.create(1, 1, 0, Gauntlet.today())
+						of_today.fight = 1
+						of_today.beaten = 2
+						of_today.health = 41.0
+						of_today.boons.assign(["long_ride"])
+						of_today.offer.assign(["quarry", "deep_skin", "slow_coals"])
+						game.progress.run_aside = of_today.to_dict()
+					sp.set_practice_items(Scenarios.practice_items(game.progress))
+					sp._on_nav(SettingsPanel.Page.PRACTICE)
+					await _frames(12)
+					var cards := sp._practice_box.find_child("Runs", true, false) as Control
+					sp._practice_scroll.scroll_vertical = int(cards.global_position.y - sp._practice_scroll.global_position.y - 90.0)
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
 				"look":
@@ -271,6 +329,18 @@ func _shot(shot: String) -> void:
 	await _frames(2)
 
 
+## Some answers of the attack in the room, found before; the next one helped with.
+func _found(n: int) -> void:
+	var room := game.activity.answers
+	for x: String in (Answers.ATTACKS[room.attack].answers as Dictionary).keys().slice(0, n):
+		game.progress.answers[Answers.key(room.attack, x)] = true
+		room.got[x] = true
+		room.last = x
+	room.last_t = 0.25
+	room.fresh = room.last
+	room._help()
+
+
 func _calm() -> void:
 	game.hud._banner_t = 0.0
 	game.hud._toast_t = 0.0
@@ -280,9 +350,26 @@ func _calm() -> void:
 func _stage(shot: String) -> void:
 	var a := game.activity
 	match shot:
+		"dayrun":
+			await _until(func() -> bool: return a.duel.t > 1.3)
+		"boon", "runend", "dayend":
+			a.duel.skip_intro()
+			await _until(func() -> bool: return a.duel.fighting())
+			if shot != "boon":
+				a.gauntlet.beaten = 4
+				a.gauntlet.marks = 290.0
+				a.gauntlet.points = 262.0
+				a.gauntlet.time = 118.0
+				a.gauntlet.damage = 131.0
+			game.player.health = 58.0
+			game.opponent.health = 0.0
+			await _until(func() -> bool: return a.duel.phase == "result")
+			if shot == "boon":
+				a.gauntlet.offer.assign(["rolling_wall", "kiln_hands", "long_ride"])
+			await _until(func() -> bool: return a.duel.t > 2.2)
 		"intro":
 			await _until(func() -> bool: return a.duel.t > 1.3)
-		"round", "call", "fight", "knockout", "result", "lost":
+		"round", "call", "fight", "knockout", "result", "lost", "markline":
 			a.duel.skip_intro()
 			a.duel.wins_player = 1 if shot != "lost" else 0
 			a.duel.wins_rival = 1
@@ -305,7 +392,16 @@ func _stage(shot: String) -> void:
 				a.duel._enter("intro")
 				game.reset_round(2)
 				await _until(func() -> bool: return a.duel.fighting() and a.duel.t > 0.3)
+			elif shot == "markline":
+				a._marked(game, ["mason.own_stone"] as Array[String])
+				await _until(func() -> bool: return game.hud._toast_t > 0.0 and game.hud._toast_t < 1.3)
 			else:
+				for m: String in _arg("new", "").split(",", false):      # --new=mason.own_stone  shown in this duel
+					a.marks.fresh.append(m)
+					a._marked(game, [m] as Array[String])
+				if shot == "lost":
+					for i in 4:
+						a.defeat.read([{"type": "hit", "actor": game.player.id, "what": "ice", "damage": 14.0}, {"type": "hit", "actor": game.player.id, "what": "lash", "damage": 6.0}] as Array[Dictionary], game.player.id)
 				(game.opponent if shot != "lost" else game.player).health = 0.0
 				await _until(func() -> bool: return a.duel.phase == "ko" and a.duel.t > 1.2)
 				if shot != "knockout":
@@ -331,6 +427,19 @@ func _stage(shot: String) -> void:
 			await _until(func() -> bool: return a.trial_wait_s - a.trial_wait > 0.7)
 		"go":
 			await _until(func() -> bool: return a.trial_wait < 0.4)
+		"answers", "answershalf", "answerfly":
+			if shot == "answerfly":            # an attack on its way, and the card helps with it
+				_found(5)
+			await _until(func() -> bool: return a.answers.partner.loosed and a.answers.partner._since > 9)
+			if shot == "answershalf":            # between two throws, when the card is open on a phone too
+				_found(5)
+				await _until(func() -> bool: return not a.answers.partner.throwing and a.answers.partner._wait < 0.9)
+				a.answers.last_t = 0.25
+		"answersdone":
+			_found(20)
+			a.answers.done = true
+			a.answers.next_t = 1.9
+			await _until(func() -> bool: return a.answers.next_t < 1.2)
 		"lessondone":
 			a.lesson.step = 2
 			game.world.emit("evaded", {"actor": game.player.id})

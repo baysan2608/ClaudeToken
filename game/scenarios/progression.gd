@@ -22,7 +22,12 @@ var medals := {}           # path item id -> best rank 1..3
 var best_time := {}        # path item id -> best seconds; of a duel per level: time_key()
 var won_on := {}           # duel id (and the Gauntlet) -> the hardest level it was won on
 var best_score := {}       # id -> most points (the Gauntlet)
-var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none
+var runs := 0              # Gauntlet runs started
+var day_best := {}         # the run of the day: {day, points}, of the last day it was played on
+var run := {}               # the Gauntlet run that is not over (Gauntlet.to_dict), {} for none. An ordinary one and one of the day can wait at once: ...
+var run_aside := {}         # ... this is then the one that was not played last
+var marks := {}             # what was shown to the rivals (Marks.key) -> true
+var answers := {}           # what was found in the room of answers (Answers.key) -> true
 var seen := {}              # stories told once ("opening", "epilogue") -> true
 var difficulty := 1        # rival level for duels: 0 relaxed, 1 standard, 2 expert
 var look := "court"        # the player's colour set (ui/looks.gd)
@@ -76,11 +81,27 @@ static func load_from(p: String = PATH) -> Progression:
 	for k: String in _words(bs.keys()):
 		if (bs[k] is int or bs[k] is float) and is_finite(float(bs[k])) and float(bs[k]) > 0.0:
 			pr.best_score[k] = int(bs[k])
+	var rn: Variant = cf.get_value("path", "runs", 0)
+	if rn is int:
+		pr.runs = maxi(rn, 0)
+	var db := _dict(cf, "path", "day_best")
+	if db.get("day") is int and db.get("points") is int:
+		pr.day_best = {"day": db.day, "points": maxi(db.points, 0)}
 	pr.run = _dict(cf, "path", "run")
 	if Gauntlet.from_dict(pr.run) == null:
 		pr.run = {}
+	pr.run_aside = _dict(cf, "path", "run_aside")
+	if Gauntlet.from_dict(pr.run_aside) == null or not pr.run.is_empty() and _of_day(pr.run_aside) == _of_day(pr.run):
+		pr.run_aside = {}
+	if pr.run.is_empty():
+		pr.run = pr.run_aside
+		pr.run_aside = {}
 	for s: String in _words(_list(cf, "path", "seen")):
 		pr.seen[s] = true
+	for m: String in _words(_list(cf, "path", "marks")):
+		pr.marks[m] = true
+	for a: String in _words(_list(cf, "path", "answers")):
+		pr.answers[a] = true
 	var df: Variant = cf.get_value("path", "difficulty", 1)
 	if df is int or (df is float and is_finite(df)):
 		pr.difficulty = clampi(int(df), 0, 2)
@@ -111,7 +132,7 @@ static func _dict(cf: ConfigFile, section: String, key: String) -> Dictionary:
 func save() -> void:
 	var err := SaveFile.store(path, {
 		"progress": {"unlocked": unlocked.keys(), "done": done.keys(), "lab_mode": lab_mode, "last_scenario": last_scenario},
-		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "run": run, "seen": seen.keys(), "difficulty": difficulty, "look": look}})
+		"path": {"version": _version, "items": items.keys(), "medals": medals, "best_time": best_time, "won_on": won_on, "best_score": best_score, "runs": runs, "day_best": day_best, "run": run, "run_aside": run_aside, "seen": seen.keys(), "marks": marks.keys(), "answers": answers.keys(), "difficulty": difficulty, "look": look}})
 	if err != OK:
 		push_warning("Progress could not be saved (%s)" % error_string(err))
 
@@ -124,19 +145,39 @@ func reset() -> void:
 	best_time.clear()
 	won_on.clear()
 	best_score.clear()
+	runs = 0
+	day_best = {}
 	run = {}
+	run_aside = {}
 	seen.clear()
+	marks.clear()
+	answers.clear()
 	look = "court"
 	lab_mode = false
 	found = ""
 	save()
 
 
-## Keeps the Gauntlet run as it stands now, {} when it is over or given up.
-func keep_run(d: Dictionary) -> void:
-	if d != run:
-		run = d
+## Keeps the Gauntlet run as it stands now, {} when it is over or given up; `of_day`: that of the day. The run of the other kind stays as it is.
+func keep_run(d: Dictionary, of_day: bool = false) -> void:
+	var other := run_of(not of_day)
+	var was := [run, run_aside]
+	run = d if not d.is_empty() else other
+	run_aside = other if not d.is_empty() else {}
+	if was != [run, run_aside]:
 		save()
+
+
+## The run that waits, the ordinary one or that of a day. {} for none.
+func run_of(of_day: bool) -> Dictionary:
+	for r: Dictionary in [run, run_aside]:
+		if not r.is_empty() and _of_day(r) == of_day:
+			return r
+	return {}
+
+
+static func _of_day(r: Dictionary) -> bool:
+	return int(r.get("day", 0)) > 0
 
 
 ## Marks a story as told. Returns true the first time.
@@ -208,6 +249,20 @@ func expert_wins() -> int:
 	return Rivals.ORDER.filter(func(id: String) -> bool: return level_won("duel_" + id) >= 2 or level_won("duel_%s_2" % id) >= 2).size()
 
 
+## The most points made in the run of that day, 0 for none.
+func best_of_day(day: int) -> int:
+	return int(day_best.get("points", 0)) if int(day_best.get("day", 0)) == day else 0
+
+
+## Keeps the best of one day; the day before is forgotten. Returns true when these are the most.
+func keep_day(day: int, points: int) -> bool:
+	if FightSpeed.assisted() or points <= best_of_day(day) or (day < int(day_best.get("day", 0)) and day != Gauntlet.today()):
+		return false
+	day_best = {"day": day, "points": points}
+	save()
+	return true
+
+
 ## Keeps the most points ever made. Returns true when these are the most.
 func keep_score(item_id: String, points: int) -> bool:
 	if FightSpeed.assisted():
@@ -236,6 +291,7 @@ func finish_item(item_id: String, rank: int = 0, secs: float = 0.0, level: int =
 		var opened := Looks.news(before, self, experts)
 		if opened != "":
 			Looks.fresh_news = opened
+			Looks.fresh["medal"] = Looks.named(opened.get_slice(": ", 1)).id
 	if secs > 0.0 and not FightSpeed.assisted():     # nor does a slowed fight
 		var key := time_key(item_id, level)
 		best_time[key] = minf(float(best_time.get(key, INF)), secs)

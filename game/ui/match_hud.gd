@@ -13,6 +13,10 @@ signal skip_pressed
 signal told_out                        # the line of tell() is over, by itself or for a touch
 signal next_pressed
 signal again_pressed
+signal wear_pressed                   # the set of clothes that was opened (Looks.fresh)
+signal try_pressed                    # the technique that was won
+signal own_pressed                    # after a run of the day: to the player's own run
+signal practise_pressed                # after a lost duel: at what beat the player
 signal menu_pressed
 signal relaxed_pressed                 # "Try on Relaxed", offered after the second loss in a row
 signal boon_picked(id: String)
@@ -84,7 +88,7 @@ const SAY_NEXT_S := 1.3
 const WORDS_MM := 3.0
 const WORDS_FACE_MM := 8.0
 const WINNER_X := 0.302           # where CameraRig.play_win has the winner across the screen ...
-const WINNER_HALF := 0.13         # ... and half their width with the elbows out, in screen heights
+const WINNER_HALF := 0.21         # ... and half their width once it has come close, in screen heights
 
 
 ## A line of the story over the open court, alone on the screen (GameActivity.tell_opening). A touch takes it away.
@@ -171,7 +175,7 @@ func boon_data() -> Dictionary:
 	if q.offer.is_empty():
 		return {}
 	return {"key": "boon %d" % q.fight, "t": match_info.phase_time, "fight": q.beaten, "fights": q.fights, "mended": q.mended,
-		"next": Rivals.get_def(q.next_rival).name, "offer": q.offer}
+		"next": UiText.item_name("duel_" + String(q.next_rival)) if Rivals.is_second(q.next_rival) else Rivals.get_def(q.next_rival).name, "offer": q.offer}
 
 
 ## The whole run on the ordinary result card.
@@ -181,12 +185,14 @@ func _run_data() -> Dictionary:
 	var line := "%d on average. %s" % [roundi(q.score), {"gold": "Gold, nothing left to take", "silver": "Gold from %d" % int(DuelMatch.GOLD) if int(q.setting) > 0 else "Gold needs Standard or Expert",
 		"bronze": "Silver from %d" % int(DuelMatch.SILVER)}.get(q.medal, "")]
 	return {"key": "run %d" % q.beaten, "t": m.phase_time, "head": "Gauntlet run" if q.cleared else "Run over",
-		"sub": "All five beaten on one life" if q.cleared else "%d of %d beaten. %s was too much" % [q.beaten, q.fights, m.rival_name],
+		"sub": (UiText.DAY_RUN + ", %d of %d beaten" % [q.beaten, q.fights]) if int(q.day) > 0 else ("All five beaten on one life" if q.cleared else "%d of %d beaten. %s was too much" % [q.beaten, q.fights, m.rival_name]),
 		"accent": MatchArt.rival_color(m.rival), "medal": q.medal, "note": "" if q.cleared else m.rival_tell, "note_title": "" if q.cleared else "What to look for",
-		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best %d" % q.best if int(q.best) > 0 else ""), "best": m.new_best},
+		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best today" if q.best_today else ("Best %d" % q.best if int(q.best) > 0 else "")), "best": m.new_best or q.best_today},
 			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
 		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
-		"next": "", "again": "New run", "lost": not q.cleared, "level": q.setting}
+		"next": "", "again": "New run" if int(q.day) == 0 else ("Again today" if int(q.day) == Gauntlet.today() else "Today's run"),
+		"again_short": "New run" if int(q.day) == 0 else ("Again" if int(q.day) == Gauntlet.today() else "Today's"),
+		"own": "" if int(q.day) == 0 else ("Your run" if q.own_waits else "New run"), "lost": not q.cleared, "level": q.setting}
 
 
 ## What the card shows now, {} when there is no result.
@@ -200,10 +206,14 @@ func result_data() -> Dictionary:
 		if not (d.scale as Dictionary).is_empty():
 			d.scale.line = "Gold needs full fight speed"
 	# What the medal opened takes the place of the advice line: the card has no room for one more.
-	if Looks.fresh_news != "" and d.has("lost") and not (d.scale as Dictionary).is_empty():
+	var gift: Dictionary = match_info.get("wear", {}) if d.has("lost") else {}
+	d["wear"] = gift
+	if Looks.fresh_news != "" and Looks.fresh.get("medal", "") != gift.get("id") and d.has("lost") and not (d.scale as Dictionary).is_empty():
 		d.scale.line = "%s. %s" % [String(d.medal).capitalize(), Looks.fresh_news]
 	d["won_on"] = int(d.level) if d.has("level") and String(d.medal) != "" else -1
 	d["relaxed"] = d.get("lost", false) and _losses >= 2 and int(d.get("level", 0)) > 0
+	if d.relaxed:
+		d["own"] = ""                    # four buttons in one row are one too many
 	return d
 
 
@@ -213,6 +223,7 @@ func _outcome() -> Dictionary:
 	if match_info.active and match_info.phase == "result":
 		var m := match_info
 		var won: bool = m.won
+		var beaten: Dictionary = m.get("defeat", {})
 		var sub := "%d – %d against %s" % [m.wins_player, m.wins_rival, m.rival_name]
 		if won and m.get("first_on", false):
 			sub = "First win on %s" % m.level_name
@@ -223,16 +234,18 @@ func _outcome() -> Dictionary:
 			for i in 3:
 				rows[i]["points"] = pts[["fight_time", "damage_taken", "perfects"][i]]
 		return {"key": "duel %s %d" % [m.item_id, int(won)], "t": m.phase_time, "head": m.headline, "sub": sub, "accent": MatchArt.rival_color(m.rival),
-			"medal": m.medal, "note": "" if won else m.rival_tell, "note_title": "" if won else "What to look for",
+			"medal": m.medal, "note": "" if won else (m.rival_tell if beaten.is_empty() else String(beaten.line)), "note_title": "" if won else ("What to look for" if beaten.is_empty() else "What beat you"),
+			"practise": not beaten.is_empty(),
 			"rows": rows,
 			"scale": {"at": clampf(float(m.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": _advice(m, pts)} if won else {},
-			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level}
+			"next": _next_line(m) if won else "", "again": "Rematch" if won else "Try again", "lost": not won, "level": m.level,
+			"marks": m.get("marks", []), "marks_new": m.get("marks_new", [])}
 	if trial_info.active and trial_info.done:
 		var t := trial_info
 		var far := float(t.silver) * 1.5
 		var line := {"gold": "Gold. Only your own time is left to beat", "silver": "Gold: %s or less" % UiText.seconds(t.gold), "bronze": "Silver: %s or less" % UiText.seconds(t.silver)}
 		return {"key": "trial %s" % t.id, "t": t.result_time, "head": t.title, "sub": "%s is now yours" % UiText.technique_name(t.unlock) if t.first else "Trial complete",
-			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "",
+			"accent": UiStyle.ACCENT, "medal": t.medal, "note": "", "note_title": "", "technique": UiText.technique_name(t.unlock) if t.first else "",
 			"rows": [{"name": "Time", "value": t.time, "unit": "s.", "note": _best_note(t, false), "best": t.new_best and not FightSpeed.assisted()}] as Array[Dictionary],
 			"scale": {"at": clampf(1.0 - float(t.time) / far, 0.0, 1.0), "silver": 1.0 - float(t.silver) / far, "gold": 1.0 - float(t.gold) / far, "line": line.get(t.medal, "")},
 			"next": _next_line(t), "again": "Try again"}
@@ -314,6 +327,7 @@ func _count_result(d: Dictionary) -> void:
 		if _result_up:
 			_result_up = false
 			Looks.fresh_news = ""
+			Looks.fresh.clear()
 		return
 	if _result_up:
 		return
@@ -340,6 +354,8 @@ func _place_card(c: PanelContainer, t: float) -> void:
 	c.size = Vector2(w, 0)
 	var h := c.get_combined_minimum_size().y
 	c.size = Vector2(w, h)
+	if c is ResultCard:
+		(c as ResultCard).squeeze(h, _sr.size.y - 0.8 * u)      # the edge it keeps to the top
 	var x := minf(full.x * 0.75 - w * 0.5, _sr.end.x - 2.0 * u - w)
 	x += 0.0 if _reduced else (1.0 - smoothstep(0.0, 0.25, t)) * 4.0 * u
 	c.position = Vector2(x, _sr.position.y + maxf(0.8 * u, (_sr.size.y - h) * 0.5))
@@ -457,12 +473,26 @@ func _plate() -> void:
 	var bf := UiStyle.body_font(true)
 	var bs := _fs(3.1)
 	draw_multiline_string(bf, Vector2(x, y + bf.get_ascent(bs)), _plate_line(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x, bs, -1, Color(UiStyle.INK, a))
+	var show := _plate_mark()
+	if show != "":
+		y = r.end.y - _mark_h(r.size.x)
+		MarkStamps.stamp(self, false, Vector2(x + 1.4 * u, y + cs * 0.62), 1.4 * u, a)
+		draw_multiline_string(UiStyle.body_font(), Vector2(x + 4.2 * u, y + UiStyle.body_font().get_ascent(cs)), show, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 4.2 * u, cs, -1, Color(UiStyle.BRONZE_HI.lightened(0.25), a))
 
 
 ## On a first meeting what they say, afterwards how they fight.
 func _plate_line() -> String:
 	var say: Array = match_info.get("say", [])
 	return String(match_info.get("rival_line", "")) if say.is_empty() else "\u201c%s\u201d" % say[0].text
+
+
+## The next of their three marks, for somebody who has beaten them once.
+func _plate_mark() -> String:
+	return String(match_info.get("mark_next", ""))
+
+
+func _mark_h(w: float) -> float:
+	return UiStyle.body_font().get_multiline_string_size(_plate_mark(), HORIZONTAL_ALIGNMENT_LEFT, w - 4.2 * _u, _fs(UiStyle.T_LABEL)).y
 
 
 ## Middle of the lower edge between the controls: speech stands on this point.
@@ -576,6 +606,8 @@ func plate_rect() -> Rect2:
 	var bs := _fs(3.1)
 	var h := _fs(UiStyle.T_LABEL) * 1.05 + 1.2 * u + _fs(NAME_MM) * 0.84 + 1.6 * u + 5.0 * u
 	h += UiStyle.body_font(true).get_multiline_string_size(_plate_line(), HORIZONTAL_ALIGNMENT_LEFT, w, bs).y
+	if _plate_mark() != "":
+		h += 1.4 * u + _mark_h(w)
 	return Rect2(x, _sr.position.y + (_sr.size.y - h) * 0.46, w, h)
 
 
@@ -839,7 +871,7 @@ func _lesson_done() -> void:
 	var cs := _fs(UiStyle.T_LABEL)
 	var f := UiStyle.display_font(true, 2)
 	var green := UiStyle.VERDIGRIS.lightened(0.3)
-	var word := "LESSON COMPLETE"
+	var word := "LESSON COMPLETE" if not lesson_info.has("places") else "EVERY ANSWER FOUND"
 	var ww := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
 	var x := cx - (ww + 4.4 * u) * 0.5
 	var pop := 1.0 if _reduced else lerpf(1.7, 1.0, smoothstep(0.0, 0.18, t))

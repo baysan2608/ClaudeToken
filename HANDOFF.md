@@ -18,7 +18,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 ## How sure is it
 | Checked | How |
 |---|---|
-| Tested | `tools/scripts/test_all.sh`: 27 suites, about 210 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
+| Tested | `tools/scripts/test_all.sh`: 29 suites, about 210 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
 | **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
 
@@ -53,9 +53,9 @@ The first device session decides most of what comes next: follow the checklist i
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
 **Under way:** the realism round (`docs/research/realism_review.md`, brief in `docs/research/realism/`; only horizon is still open) and the
-elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound, ground, rules, water, body, fire, footwork, faces,
-camera and carriers (what one sees under a rider) are merged; `mastery`, `answer` (the place takes part), `persona` (entrances, start and stop) and `place` (ice one walks
-on is merged, cover that breaks comes next) are at work; `falls`, `storm` and `menus` are planned. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
+elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound, ground, rules, water, body, fire, footwork, faces, camera, carriers
+(what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on and people in water are merged; `answer` (the place takes part),
+`place` (cover that breaks), `menus`, `portrait` (eyes, hair and skin at two metres) and `storm` are at work; `falls` is next. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
 History of decisions: `docs/TUNING_LOG.md`, `docs/REVIEW.md`.

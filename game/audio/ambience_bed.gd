@@ -254,6 +254,8 @@ func update(dt: float) -> void:
 			continue
 		_next[nm] = _rng.randf_range(float(ev.every[0]), float(ev.every[1]))
 		_sound(nm, ev)
+		if nm == "gust":
+			Weather.gust()                      # what is heard is seen
 
 
 func _sound(nm: String, ev: Dictionary) -> void:

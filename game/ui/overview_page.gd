@@ -6,6 +6,7 @@ extends VBoxContainer
 signal restart_pressed
 signal restart_round_pressed
 signal skip_pressed
+signal answers_picked(id: String)     # or whatever else begins from here by its id
 
 var state := {}
 var _u := 8.0
@@ -23,6 +24,8 @@ func _init(d: Dictionary, u: float) -> void:
 	var t: Dictionary = d.get("trial", {})
 	if m.get("active", false):
 		_match(m)
+	elif l.has("places"):
+		_answers(l)
 	elif l.get("active", false):
 		_lesson(l)
 	elif t.get("active", false):
@@ -36,6 +39,8 @@ func _init(d: Dictionary, u: float) -> void:
 static func leave_word(d: Dictionary) -> String:
 	if (d.get("match", {}) as Dictionary).has("gauntlet"):
 		return "Leave run"
+	if (d.get("lesson", {}) as Dictionary).has("places"):
+		return "Leave the room"
 	for q: Array in [["match", "Leave duel"], ["lesson", "Leave lesson"], ["trial", "Leave trial"]]:
 		if (d.get(q[0], {}) as Dictionary).get("active", false):
 			return q[1]
@@ -71,7 +76,7 @@ func _match(m: Dictionary) -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
 	var over: bool = m.phase == "result"
-	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else "Fight %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
+	v.add_child(MenuWidgets.heading("%s  %s" % [m.level_name, "Match over" if over else ("Round %d" % m.round if not m.has("gauntlet") else ("Run of the day, fight" if int(m.gauntlet.day) > 0 else "Fight") + " %d of %d" % [int(m.gauntlet.fight) + 1, m.gauntlet.fights])], UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI, 1))
 	v.add_child(Score.new(m, u))
 	v.add_child(MenuWidgets.body(m.rival_tell, u))
 	add_child(h)
@@ -80,9 +85,25 @@ func _match(m: Dictionary) -> void:
 			add_child(MenuWidgets.body("You carry: " + ", ".join((m.gauntlet.boons as Array).map(func(q: String) -> String: return Gauntlet.BOONS[q].name)), u, UiStyle.INK_DIM))
 		if int(m.gauntlet.fight) > 0 or not (m.gauntlet.offer as Array).is_empty():
 			add_child(MenuWidgets.body("Leave, and the run waits for you at fight %d." % (int(m.gauntlet.fight) + (1 if m.gauntlet.offer.is_empty() else 2)), u, UiStyle.INK_DIM))
-		_buttons([["New run", "restart_pressed"]])
+		if int(m.gauntlet.day) == 0:
+			_buttons([["New run", "restart_pressed"]])
+			return
+		# Again from the first fight of the day; the player's own run, should one wait, is none of its business.
+		var b := MenuWidgets.button("Start the day's run over", UiStyle.Glyph.RESET, u, &"SegmentButton")
+		b.name = "DayAgain"
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void: answers_picked.emit(Gauntlet.day_id(Gauntlet.today())))
+		add_child(b)
 		return
 	_buttons([["Restart match", "restart_pressed"]] if over or int(m.round) == 1 else [["Restart round", "restart_round_pressed"], ["Restart match", "restart_pressed"]])
+	var marks: Array = m.get("marks", [])
+	if not marks.is_empty():
+		add_child(MenuWidgets.section("Show %s" % m.rival_name, u, "%d of %d" % [MarkStamps.done_count(marks), marks.size()]))
+		var words := MarkStamps.words(marks, u)
+		words.name = "Marks"
+		add_child(words)
 
 
 func _lesson(l: Dictionary) -> void:
@@ -102,6 +123,29 @@ func _lesson(l: Dictionary) -> void:
 			h.add_child(MenuWidgets.Pips.new(l.count, s.goal, 3.0 * u))
 		add_child(h)
 	_buttons([["Start over", "restart_pressed"]])
+
+
+## The attack at hand with what was found of it, and the others to change to.
+func _answers(l: Dictionary) -> void:
+	var u := _u
+	var found: Array = (l.places as Array).filter(func(p: Dictionary) -> bool: return p.done).map(func(p: Dictionary) -> String: return p.name)
+	add_child(MenuWidgets.section(l.title, u, "%d of %d" % [l.count, l.goal]))
+	add_child(MenuWidgets.body(", ".join(found) if not found.is_empty() else String(state.get("objective", "")), u, UiStyle.INK if not found.is_empty() else UiStyle.INK_DIM))
+	if l.hint != "":
+		_row(MenuWidgets.Mark.new(UiStyle.Glyph.PLAY, UiStyle.BRONZE_HI, 3.6 * u), l.hint)
+	if String(l.get("back", "")) != "":
+		var b := MenuWidgets.button("Back to %s" % UiText.item_name(l.back), UiStyle.Glyph.RESET, u, &"SegmentButton")
+		b.name = "Back"
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.pressed.connect(func() -> void: answers_picked.emit(l.back))
+		add_child(b)
+	var list: Array = state.get("attacks", [])
+	if not list.is_empty():
+		add_child(MenuWidgets.section("Another attack", u))
+		var g := PracticePage.answer_grid(list, u, int(state.get("columns", 2)), func(id: String) -> void: answers_picked.emit(id), l.id)
+		g.name = "Attacks"
+		add_child(g)
 
 
 func _trial(t: Dictionary) -> void:
