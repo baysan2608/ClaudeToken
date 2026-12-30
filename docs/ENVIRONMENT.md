@@ -30,7 +30,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (two glbs, `court_<id>` and what stands beyond its walls, `far_<id>`: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke`, `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke` (kiln court; `Chimneys` over the towns of the others), `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.

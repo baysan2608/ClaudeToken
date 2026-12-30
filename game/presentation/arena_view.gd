@@ -995,7 +995,7 @@ func _build_smoke(spots: Array[Node3D]) -> void:
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(s.scale), s.position))
 		mm.set_instance_custom_data(i, Color((float(i % PUFFS) + 0.4 * r.randf()) / PUFFS + 0.13 * (i / PUFFS), r.randf(), r.randf(), 0.0))
 	var mi := MultiMeshInstance3D.new()
-	mi.name = "Smoke"
+	mi.name = "Smoke" if arena.id == "kiln" else "Chimneys"      # the kilns burn all night; a house has its kitchen fire
 	mi.multimesh = mm
 	mi.material_override = _shader_mat("smoke", "smoke", {"grunge_tex": _tex("grunge"), "wind": t.wind, "smoke_color": (t.cloud_lit as Vector3) * 0.75, "fire_color": (t.bounce as Vector3) * 0.30})
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
