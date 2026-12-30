@@ -630,5 +630,6 @@ def build_lab(k, m, A):
             pillar(k, m, s["min"], s["max"])
         elif s["name"] == "cover_wall":
             cover_wall(k, m, s["min"], s["max"])
+    m.add("rotor", far_parts.VANE)
     k.casters = far_parts.casters("lab")      # what stands beyond the walls is built by build_far.py; here it only throws its shadow
     proxies(k, A)

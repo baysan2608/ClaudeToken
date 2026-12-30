@@ -32,6 +32,7 @@ def trees(k, zone, rows, first):
 
 # ------------------------------------------------------------------ the lab: a town climbing the shoulder of the mesa
 
+VANE = (10.5, 13.7, -30.8)      # foot of the great vane on the survey tower; the court file carries it as mark_rotor (its creak is placed there)
 LAB_TOWER = (-26.8, 14.3)      # its shadow crosses the south half of the ring at dusk
 LAB_WEST_TREES = ((-21.5, 4.9, 9.5, 4.4, 2.2, "umbrella"), (-21.6, 4.9, -14.5, 3.8, 1.6, "round"), (-21.0, 4.9, -10.6, 1.6, 0.95, "bush"), (-21.2, 4.9, 5.6, 1.4, 0.85, "bush"),
                   (-24.6, 7.2, 1.0, 7.2, 1.25, "column"), (-25.0, 7.2, -1.6, 5.8, 1.05, "column"), (-25.0, 7.2, -12.5, 1.8, 1.1, "bush"), (-32.0, 9.8, 8.5, 5.0, 2.9, "umbrella"))
@@ -71,8 +72,8 @@ def lab(k, m):
     T.house(k, lean(NORTH, -12.6, -40.0, 14), 3.6, 1.0, (3.2, 3.2, 2.6), 6.0, 224, m, "gable", skip=(0,), blue=False)
     T.line_of_washing(k, W, (0.4, 8.0, -35.6), (1.4, 7.4, -37.0), 225, 3)
     F = Lean((10.5, 0, -28.6), (1, 0, 0), (0, 0, -1), 0.03, 0.010, 15)
-    top = T.tower(k, F, m, 2.2, 0.4, (3.4, 3.5, 3.2), 226, 0.5, open_h=1.7, windows=2)
-    m.add("rotor", (10.5, top + 1.2, -30.8)); T.pole(k, F, (0, top - 0.2, 2.2), (0, top + 1.3, 2.2), 0.10, "metal", sides=6)
+    top = T.tower(k, F, m, 2.2, 0.4, (2.92, 3.0, 2.74), 226, 0.5, open_h=1.7, windows=2)
+    assert abs(top + 1.2 - VANE[1]) < 0.06, top; T.pole(k, F, (0, top - 0.2, 2.2), (0, top + 1.3, 2.2), 0.10, "metal", sides=6)
     T.house(k, lean(NORTH, 17.5, -33.0, 16, turn=-0.1), 3.0, 0.0, (3.2, 2.9), 5.0, 227, m, "flat", skip=(0,), blue=True)
     trees(k, "outside_n", ((-3.8, -1, -21.5, 7.6, 2.0, "round"), (4.2, -1, -22.5, 9.6, 1.35, "column"), (5.8, -1, -24.0, 8.4, 1.2, "column"), (16.5, -1, -22.0, 9.2, 2.8, "umbrella"), (-19.0, -1, -22.5, 10.0, 3.2, "umbrella"), (-16.9, -1, -20.5, 7.2, 1.5, "round")), 320)
 
@@ -143,7 +144,7 @@ def rotor(k):
 # ------------------------------------------------------------------ the cistern: waterworks, vaulted halls, what is left of a colonnade
 
 STANDPIPE = (-26.5, 15.6)      # its shadow crosses the court at dusk
-NORIA = (8.4, 4.6, -24.6)      # axle of the water wheel, seen over the north wall
+NORIA = (8.4, 4.6, -24.6)      # axle of the water wheel, seen over the north wall; the court file carries it as mark_noria (the sound is placed there)
 CISTERN_WEST_TREES = ((-20.8, 4.7, -16.4, 4.2, 2.0, "umbrella"), (-20.6, 4.7, 1.0, 1.5, 0.9, "bush"), (-25.0, 6.9, 1.2, 6.8, 1.2, "column"), (-25.4, 6.9, 3.4, 5.4, 1.05, "column"),
                       (-25.0, 6.9, -12.0, 4.6, 2.2, "umbrella"), (-20.5, -1.0, 12.2, 7.4, 1.8, "round"))
 COLUMNS = ((-13.5, 3.6), (-10.3, 3.6), (-7.1, 3.6), (-3.9, 2.1), (-0.7, 1.3), (2.5, 2.9))
@@ -222,7 +223,7 @@ def cistern_casters(lobes):
 def noria(k, m):
     """Water-lifting wheel round its own axle (z); the node "Rotor" turns slowly."""
     k.zone = "rotor"; W = WORLD; R1, R0 = 4.5, 3.7; P = lambda a, r, z: (math.cos(a) * r, math.sin(a) * r, z)
-    m.add("noria", NORIA); T.pole(k, W, (0, 0, -1.5), (0, 0, 1.5), 0.20, tone=0.4, sides=7)
+    T.pole(k, W, (0, 0, -1.5), (0, 0, 1.5), 0.20, tone=0.4, sides=7)
     for z in (-0.55, 0.55):
         for rr, th in ((R1, 0.11), (R0, 0.07)):
             for i in range(28):      # rims of short pieces

@@ -1029,5 +1029,6 @@ def build(k, m, A):
             apron(k, A, s, 1 if s["min"][0] > 0 else -1)
         elif s["kind"] == "ledge":
             cp.ledge(k, m, s["min"], s["max"], nm)
+    m.add("noria", far_parts.NORIA)
     k.casters = far_parts.casters("cistern")      # what stands beyond the walls is built by build_far.py; here it only throws its shadow
     proxies(k, A)
