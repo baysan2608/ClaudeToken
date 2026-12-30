@@ -252,6 +252,8 @@ Texture memory, 30 December, evening, 1920x888, 9.8 s into the duel (MB; draws i
 
 `ui_atlas` and `match_atlas` are ASTC 4x4 now (BC7 on a computer): 14.3 MB became 3.6. Mean difference from the original 0.2 and 0.6 of 255, in the worst patches nothing to be seen at six times the size.
 
+Pictures with and without all of this evening's changes (duel against Ember, quality 2, 1280x592, at 5.9, 6.0, 6.2 and 10.4 s): the same draws and triangles, mean difference 0.08 of 255, 21 at most; 140 MB became 129.
+
 Before that, duel against Ember: 134 MB at 1280x592 and 171 to 176 MB at 1920x888. The frame's own buffers take about
 41 bytes a pixel of that, so the assets are about 103 MB of their 160 MB (`docs/ART_DIRECTION.md`); a phone adds 40 to 70 MB for its screen.
 They only prove the Mobile renderer path compiles and draws.
