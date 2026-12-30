@@ -129,6 +129,7 @@ class Lump:
 	var open := false
 	var hem := false
 	var face := false
+	var folds := false
 	var eye_axes := Vector4.ZERO
 
 
@@ -287,6 +288,7 @@ func _add(l: Lump, mi: MeshInstance3D, surface: int, slot: int, out: float, part
 	var bytes := _fold_bytes(v, n, t, where, limbs, fold)
 	if SLOTS[slot] == "skin" or SLOTS[slot] == "hair" and part.get_slice("_", 0) in NAPPED:
 		l.face = _face_bytes(bytes, v) or l.face
+	l.folds = l.folds or fold > 0.0
 	l.fold.append_array(bytes)
 	l.own.append_array(_own_bytes(v, n, limbs, kind, SLOTS[slot] == "skin"))
 	if out != 0.0:
@@ -804,6 +806,8 @@ func _material(atlas: String, l: Lump) -> ShaderMaterial:
 			(_materials[key] as ShaderMaterial).set_meta("hem", true)
 		if l.face:
 			(_materials[key] as ShaderMaterial).set_meta("face", true)
+		if l.folds:
+			(_materials[key] as ShaderMaterial).set_meta("folds", true)
 		return _materials[key]
 	var m := ShaderMaterial.new()
 	m.resource_name = atlas
@@ -819,6 +823,8 @@ func _material(atlas: String, l: Lump) -> ShaderMaterial:
 		m.set_meta("hem", true)
 	if l.face:
 		m.set_meta("face", true)
+	if l.folds:
+		m.set_meta("folds", true)
 	if l.eye_axes != Vector4.ZERO:
 		m.set_shader_parameter("eye_axes", l.eye_axes)
 	_materials[key] = m

@@ -19,6 +19,7 @@ uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap, repeat_ena
 uniform sampler2DArray detail_tex : filter_linear_mipmap, repeat_enable;      // rg normal, b shade, a roughness; linen, skin, gauze, hair
 uniform sampler2D fold_tex : filter_linear_mipmap, repeat_enable;              // rg normal, b shade
 uniform vec4 tint[6] : source_color;
+uniform vec2 waist = vec2(0.0);           // how far the trunk is twisted and bent forward, 0..1: its folds deepen, over a bent back they are pulled flat
 uniform float fold = 1.0;                 // all folds at once (their strength per garment lies in the vertices)
 uniform float second = 1.0;               // 0 leaves out the sharper of the two highlights on skin and hair (lower tiers)
 // ---- the light of the place, set by FighterView
@@ -88,6 +89,7 @@ void vertex() {
 	v_fold = CUSTOM0;
 	v_own = vec4(CUSTOM1.x * 2.0, CUSTOM1.yzw);
 	v_near = near_color * flicker(TIME);
+	v_fold.zw *= mix(1.0, 1.0 + smoothstep(0.86, 1.00, v_own.x) * smoothstep(1.42, 1.22, v_own.x) * (1.1 * waist.x + waist.y * (v_own.y * 2.4 - 1.0)), v_is.y);
 	if (v_is.x + v_is.z > 0.5) {
 		v_fold.w *= face_b.w;
 		if (v_fold.w > 0.0) {
