@@ -527,3 +527,10 @@ Rules: `COMBAT_SPEC.md` 6a.
 | PL5 | At most 1.4 m above the water (the brief) a lance froze nothing from a platform of the Cistern, nor over the middle of a pool more than 6 m wide | 1.9 m (`IceFloor.LOW`) | Tide's duels: 0.2 to 1.2 sheets a round (10 rounds each) |
 | PL6 | Rivals had no notion of ice | way finding takes a sheet for ground (not its last second, nor when it is nearly gone); Tide and the Warden like the lance 3 and 2.4 times as well at somebody who wades, 2 and 1.7 times when it leaves ice; Earth heaves and Fire burns 2.5 times as gladly at whoever stands on ice over the pool | Standard: 78 66 67 60 46 won by the player, before 79 68 67 57 42 (`BALANCE.md`) |
 | PL7 | A rival in a puddle waited there for the lance | nobody stays in one while the foe has Water in hand; held by the feet they guard instead of evading | `test_nobody_stays_in_a_puddle_before_water`, `test_held_by_the_feet_they_raise_the_guard` |
+
+## 30 December, running water in the courts
+
+| Id | Before | After | Seen or measured |
+|---|---|---|---|
+| RW1 | In the morning light the fountain and its channel glowed white in the shade of their wall | light of its own for running water (`running`), as the shade there | court lab, three lights, free camera |
+| RW2 | The channel to the pool was half sky colour at any angle | its tiles show through; sky or wall on it only as flat as one looks (Fresnel), little foam | same pictures |
