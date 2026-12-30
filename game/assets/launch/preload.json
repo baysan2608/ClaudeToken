@@ -530,6 +530,8 @@
 		"heat_draw",
 		"heat_haze",
 		"ice",
+		"ice_bits",
+		"ice_floor",
 		"lava_flow",
 		"lightning",
 		"puddle",

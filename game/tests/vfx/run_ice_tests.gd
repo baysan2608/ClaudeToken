@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_breaks()
 	_never_too_many()
 	_feet()
+	_wading()
 	_scratches()
 	_bound_anew()
 	if "--time" in OS.get_cmdline_user_args():
@@ -152,6 +153,17 @@ func _feet() -> void:
 	n.show_sheets([], 0.7)
 	_check(n._bits.visible_instance_count == 0 and n.holds().is_empty(), "it bursts when he is free")
 	_pass(DT)
+
+
+## The rules hold him while his soles are still under water: the ice clasps him at its own height.
+func _wading() -> void:
+	_h.w.arena.sheets.append(_sheet(50, 8.0))
+	_pass(DT)
+	var top: float = _h.w.arena.pool_level + IceFloorFX.LIFT
+	_check(absf(_fx._ice._top_at(Vector3(8.1, top - 0.26, 0.1)) - top) < 0.001, "a collar at the height of the ice")
+	_check(absf(_fx._ice._top_at(Vector3(8.0, 0.0, 5.0))) < 0.001, "and on the paving where there is none")
+	_h.w.arena.sheets.clear()
+	_pass(IceFloorFX.THAW_S + 0.1)
 
 
 func _scratches() -> void:

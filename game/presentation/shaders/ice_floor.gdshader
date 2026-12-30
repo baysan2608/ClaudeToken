@@ -59,7 +59,7 @@ float joined(vec2 p) {                   // m inside all sheets together, with t
 		}
 	}
 	float h = max(0.80 - (a - b), 0.0);
-	return min(a + h * h * 0.36, hole);
+	return min(a + h * h * 0.36, max(hole, a + 0.06));      // (what still carries is never cut away)
 }
 
 // Discs lie over each other: each place is drawn by the one it is deepest in, or the ice would be thicker there.
@@ -89,9 +89,9 @@ vec3 ends(vec2 p) {
 	vec2 step_ = x.x > x.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
 	vec2 c1 = corner(i + step_);
 	vec2 c2 = corner(i + 1.0);
-	float v0 = joined(c0) + 0.34 * hash(i) - 0.09;
-	float d1 = joined(c1) + 0.34 * hash(i + step_) - 0.09 - v0;
-	float d2 = joined(c2) + 0.34 * hash(i + 1.0) - 0.09 - v0;
+	float v0 = joined(c0) + 0.34 * hash(i) - 0.15;
+	float d1 = joined(c1) + 0.34 * hash(i + step_) - 0.15 - v0;
+	float d2 = joined(c2) + 0.34 * hash(i + 1.0) - 0.15 - v0;
 	vec2 e1 = c1 - c0;
 	vec2 e2 = c2 - c0;
 	vec2 g = vec2(d1 * e2.y - d2 * e1.y, e1.x * d2 - e2.x * d1) / (e1.x * e2.y - e1.y * e2.x);
