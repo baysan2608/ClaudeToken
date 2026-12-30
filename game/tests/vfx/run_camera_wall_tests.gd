@@ -98,7 +98,7 @@ func _beyond(id: String) -> void:
 		var s := ArenaView.STRIP
 		strips.append(_view._over(i, 16.0 + s.position.x, 16.0 + s.end.x, s.position.y, s.end.y, s.size.z))
 	for mi: MeshInstance3D in _view.get_node("Court").find_children("outside_*", "MeshInstance3D", true, false):
-		if String(mi.name).contains("foliage") or String(mi.name).contains("cloth"):
+		if String(mi.name).get_slice("__", 1).trim_suffix("_part") in ArenaView.SOFT:
 			continue
 		var mine := strips["nesw".find(String(mi.name).substr(8, 1))]
 		for p: Outskirts.Piece in Outskirts._pieces(mi.mesh.surface_get_arrays(0), mine, PackedInt32Array()):

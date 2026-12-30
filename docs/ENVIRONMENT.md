@@ -29,8 +29,8 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
   leaves the one it used in `theme`.
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
-- Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (the glb: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+- Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (two glbs, `court_<id>` and what stands beyond its walls, `far_<id>`: meshes named `<zone>__<surface>`), `PoolWater`,
+  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke` (kiln court; `Chimneys` over the towns of the others), `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -42,6 +42,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 | Sun shadow reach, atlas | 42 m, 2048 | 42 m, 2048 | 42 m, 4096, two splits |
 | Shadow filter | hard | very low | low |
 | Cloth, foliage, caustics, vane | still | moving | moving |
+| Cards of the trees beyond the wall | half of them, 1.38 times as large | all | all |
 | Water ripples, reflected mesas, reflected clouds | still, no, no | yes, yes, no | yes, yes, yes |
 | Relief (normal maps) | metal only | metal only | walls, floor, metal |
 | Large-scale wear on walls (streaks, moss, tone) | no | yes | yes |
@@ -129,7 +130,10 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 
 ```sh
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
-nice -n 10 python tools/blender_env/build_vista.py      # backdrop, all themes; --resume continues, --composite regrades, names pick themes
+nice -n 10 python tools/blender_env/build_vista.py      # the land, all themes, 4 min on 4 cores; --resume regrades from the last scan, --quick, names pick themes
+python tools/blender_env/build_twigs.py                 # leaf sheet foliage.png, 2 min
+python tools/blender_env/build_town.py                  # far_town.png: walls, windows, doors, 15 min (--paint: without photographing the doors again, 30 s)
+python tools/blender_env/build_far.py cistern           # town, trees and doves beyond one court's walls, light baked (--quick: 30 s)
 tools/blender_env/build_court.sh lab                    # or cistern, kiln: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
                                                         # --maps-only repeats the maps and lays the litter out again from the last bake
 python tools/blender_env/build_inlay.py build/scratch/arena_cistern.json    # floor inlay only, 30 s
@@ -194,19 +198,37 @@ where it was struck. A push of nothing changes nothing. Presentation only. The l
 
 The compass star is the exception: the floor shader computes its outline (`star4`), because 1.7 cm texels cannot hold such points.
 
-**Backdrop buildings.** Everything outside the walls uses its own cheap shader (`env_far`) and materials, `farwall`, `farplain` and `fartrim`: larger blocks, about
-half the contrast, mostly plain render. `env_haze` adds air by distance from the *court*, not the camera, so court wall and backdrop
-stay two value bands from any view point.
+**Beyond the walls.** `far_parts.py` says where every house, terrace, tree and line of washing stands; `build_far.py <id>` bakes `far_<id>.glb`, which `ArenaView` hangs
+into the court. There are three surfaces: `town`, `leaf` and `sail`, plus `flow` in the zone `storm`, shown only while it rains. Vertex colours differ from the court's:
+R open sky, G and B how much of the two key lights arrives (G dusk and storm, B morning or moon, `ArenaView.KEY_B`), A tone. UV2 of the town: a lamp behind the window
+(1 to 2: the fire of a kiln) and dirt. `town.py` is the kit: `front()` cuts real holes into a wall and sets in reveals, ledges, lintels and shutters that stand open, half
+open or closed; `coping`, `tiled`, `pipe`, `buttress`, `arcade`, `vaults`, `bottle` and so on. Its one picture is `far_town.png` (`town_sheet.py` says what lies where,
+`build_town.py` renders it), alpha is where lamp light falls. `env_far` reads it once. `env_haze` adds air by distance from the *court*, not the camera, so court wall and
+town stay two value bands from any view point. What throws a shadow into a court (`far_parts.casters`) goes into the court's shadow mesh too: rebuild both after moving it.
+Budget per court, tested: 24,000 triangles of leaves, 24,000 of everything else out there.
+Kilns, domes and stacks wear the piece of smoked brick in the second half of the sheet's row of stuffs (`bricks` lays it to and fro); their fire holes (`spy`) are one
+painted picture, `fire`: round head, ring of bricks on edge, coals low in the mouth, soot and a glow on the wall, fitted to the round of the drum.
+
+**Room for the lens.** With a player's back to a wall, that side sinks and the camera looks in from beyond it. So nothing out there is solid between the wall and 20.2 m
+from the middle (`far_parts.CLEAR`) below 5 m; the ground there is `Outskirts.ground`, and `far_parts.footings` takes every
+wall drawn from the level of the court down to -0.95 m, so that it stands on it. What hangs over the wall belongs to the groups
+`north__*`, `south__*`, `east__*`, `west__*` of the court file. `build_far.py` stops when something stands in the way, `run_court_tests.gd` (`_lens_room`) looks at the finished files.
+
+**Wind.** `env_wind.gdshaderinc`: gusts cross the place as one wave at about 6 m/s; banners, washing, awnings, creepers and trees read the same function of place and time.
+Doves (`env_birds`, marks `perch`) wheel over the town by day and come down to sit; they and the runoff cost one draw each, and never both at once.
 
 **Banners.** `env_cloth` lets cloth blow outwards freely but at most `BACK` = 5 cm towards the pole or wall behind it. `check_fit.py`
 replays ten minutes of wind in both themes and fails if any banner touches; repeat its formula there if you change the shader.
 
-**Trees.** `tree()` lays leaf-mass cards over a few lobes (`CROWNS`: umbrella, round, column, bush). Normals follow the lobes
-and `COLOR.a` holds how open each corner is to the sky. Leaves glow when lit from behind. The cut-out uses alpha to coverage,
-which needs MSAA (quality 1 and 2); the lowest tier gets a plain cut.
+**Trees.** `grow.py` grows a skeleton towards points scattered in a few crown masses, thickens it from the twigs down to a flared root, wraps the limbs in bark and hangs
+pictures of whole boughs on the ends, each from wood: limbs below 2.4 cm are flat strips of two triangles a piece, but none is left out, and `build_far.py` stops if a card
+is more than 5 cm from its limb. A cypress shows no wood; small sprays (`fringe`) break its outline (`build_twigs.py`: sprigs modelled leaf by leaf and rendered; the sheet holds red, green, light let through, cut-out). Pine, olive,
+cypress and a bush; each has its own seed. Normals follow the crown masses, `COLOR.a` is how open a place is to the sky. `plants.py` puts shrubs, creepers (three depths, bare stems
+at the top, their own shadow on the stone) and tufts on the courts' walls and lays the uneven coping: the edge a fighter climbs over stays within 3 cm below its collision height,
+corners and the second row vary more. The cut-out uses alpha to coverage, which needs MSAA (quality 1 and 2); the lowest tier gets a plain cut.
 
-**Mesh.** `court_parts.py` lays out wall bays, buttresses, coping, niches, pool, channel and the buildings
-outside, using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
+**Mesh.** `court_parts.py` lays out wall bays, buttresses, coping, niches, pool and channel,
+using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
 Bevels are subdivided exactly like the faces beside them; otherwise hairline cracks appear.
 
 **Holes.** `see_through.py` sends rays from random places of the lens through every court and lists where one sees through a surface: a missing face, or one
@@ -219,8 +241,8 @@ flutes, a wedge out of the side, a slipped upper drum. `broken_drum` cuts the fl
 normal, texture in metres and a darker tone. The box ends where most of the break lies (1.58 m): the highest splinters stand up to 5 cm over it, the lowest
 corners and flutes stay behind it (`check_fit.py`, `BREAK`). The bronze grate is one flat quad: `env_grate` finds bar, bar side or water shaft along the view ray and filters the bars itself,
 so they do not shimmer; verdigris, cross straps, a sheen along the bars and the lit water between them keep it metal close up. Where bars get finer than a pixel, every
-pair of them stays on as one broad soft stripe, the colour turns to plain bronze, and a glint of low sky moves along the bars with the viewer. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside stand a
-broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`).
+pair of them stays on as one broad soft stripe, the colour turns to plain bronze, and a glint of low sky moves along the bars with the viewer. The water mesh is the pool outline minus `ArenaMap.dry`, exactly what `in_pool()` answers. Outside (`far_parts.cistern`) stand a
+broken aqueduct, five cistern vaults, a standpipe tower and a slowly turning water wheel (`mark_noria`, carried like the lab's `mark_rotor` by the court file, because the sound of both is placed there; positions `NORIA` and `VANE` in `far_parts`).
 
 **The Kiln Yard.** `kiln_parts.py`: brick walls under a course of roof tiles; bays with barred fire mouths, pot shelves, split wood, stacked tiles, tools and
 a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two quench troughs, an iron plate in a rusted angle frame, rails with a turntable
@@ -228,8 +250,7 @@ a cart gate; the long chamber kiln and the forge, whose roofs are ledges; two qu
 clothes are seen against a pale band, not against dark brick. `soot()` darkens it over every fire. `mouth()` builds a fire: soot-black throat, ember bed, flames
 at the back, brick ring, bars. All of it lies behind the collision plane; what glows is `env_mouth`, opaque, two reads of moving noise, and the light it throws is
 baked. Marks named `wash`, and the `kiln` marks from `REACH`, exist for the bake only: what the lanterns lay on the walls, and how far the fires reach.
-Outside stand bottle kilns, beehive domes, a climbing kiln, the smithy and drying sheds. `spy_hole()` gives the kilns round-headed fire holes with a patch of finer
-brick round each for its halo; `pane` are the windows of the houses. `mark_kiln` are fires, `mark_hang` the lanterns over the two sides of the yard (none over the
+Outside (`far_parts.kiln`) stand bottle kilns, beehive domes, a climbing kiln, the smithy and drying sheds, with round-headed fire holes (`town.spy`). `mark_kiln` are fires, `mark_hang` the lanterns over the two sides of the yard (none over the
 middle, where the health bars and the timer are), `mark_smoke` chimney mouths: seven puffs each, one MultiMesh for all of them (`env_smoke`).
 The fires light only what is near them: the marks in `REACH` stand for the flames, close to each mouth, and warm light is gone 5 to 6 m away, where the
 yard is moonlit. Nothing burns over the middle. The north and the east wall have no shadow stand-in: their moon shadow would draw one hard line right across
@@ -280,9 +301,9 @@ has `sunk` instead. All are in the shader bake, and a new court wears them for 4
 **Beyond the walls.** While a side is down one sees where the town stands. `Outskirts.ground` (node `Beyond`, about 2,500 triangles, one draw, only while a side is down) is a
 ground 0.85 m below the floor of the court (`Outskirts.GROUND`, 1.15 m below the parapet), darker round every foot that reaches it; `env_beyond` lays slabs along the wall and earth further out
 and from 24 to 50 m goes over into the painted backdrop, read in the direction of the pixel, so it has no edge. For whoever models out there: every trunk, pier and house has to reach
-down to -0.95 m or lower (`run_camera_wall_tests.gd` measures each); what must end higher needs a mound in `ArenaView.BEYOND`. The lens may be up to 3.1 m beyond the inner face, between 0.8 and
-4.4 m high (`ArenaView.STRIP`): what reaches in there disappears with the wall, as a whole (`Outskirts.in_the_way`: a tree with its crown, a chimney with its cap). Better to leave that room free. Today
-that hits one tree each north, east and south of the Quarter Court, one north and three east of the Cistern, and in the Kiln Yard the bottle kiln and the forge's chimney in the east.
+down to -0.95 m or lower (`run_camera_wall_tests.gd` measures each); what must end higher needs a mound (`mounds`) in `ArenaView.BEYOND`; no court has one today. The lens may be up to 3.1 m beyond the inner face, between 0.8 and
+4.4 m high (`ArenaView.STRIP`): what reaches in there disappears with the wall, as a whole (`Outskirts.in_the_way`: a tree with its crown, a chimney with its cap). Better to leave that room free:
+since the town and its trees moved out to 20.2 m nothing is hit in any of the three courts.
 In its first four frames a court draws all of this wherever the lens looks (`_prime`), so no pipeline is compiled when a side sinks for the first time.
 
 **Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
@@ -332,11 +353,13 @@ either a wall (`<court>_walls`) or the sky. No screen copy is read, so there is 
 the basin floor instead. Glitter comes from ripple facets that lean towards the sun, grouped by a slow swell: a
 stylisation, since a true mirror shows the sun only when looking west.
 
-**Backdrop.** Mesas are modelled and rendered once with Cycles into sun, ambient and distance passes. Each theme is
-graded from those passes into a 4096 x 512 strip. In the storm (`slate`) all rock has one dark value from rim to horizon, a little paler with distance; only
-its ledges stay as relief, mist takes at most 38 % below 1.7 degrees, and the cloud sea lies lower and darker than at dusk (`sink`), so the mesas
-stand on the ground. If you change the storm sky, repeat its four colours in
-`build_vista.py` (`sky`) and run `--composite` (1 min once the passes are cached).
+**Land.** `build_vista.py` keeps the country as one height field: tables of rock (`MESAS`), broken by gullies and joints, cut into beds of hard and soft rock that lie at the
+same height across the valley (`Beds`). Every bank between two ledges has joints of its own, so no crack runs from top to bottom; whole faces are massive, others split;
+cones of scree lean on the cliffs, streaks of water begin at a ledge and fade, and the feet sink evenly into the air of the valley (`foot`). It is scanned column by column from the middle of the court at 22 px a degree and
+graded per theme into 8192 x 256 strips (elevation -0.5 to 10.75 degrees, `ArenaView.VISTA_LAT`) and small `_pool` strips for the water. A path in bends (north-west), terraces and a far
+arch (east-south-east) give scale. Nothing may reach the upper edge of the strip, or it is cut off flat. In the storm the cloud base hides the tops and rain hangs between the rows; at
+night the edges take moonlight. At tier 2 the sky dome reads the clouds once more, for mist that drifts through the valleys. If you change a sky, repeat its four colours in
+`build_vista.py` (`sky`) and run it with `--resume`.
 
 **Fog on premultiplied cards.** `env_flame` must keep `fog_disabled` and apply `env_fog` itself, scaled by its alpha: engine fog adds its colour to
 a `blend_premul_alpha` card even where alpha is 0 and shows the card as a pale box. `env_flow` and `env_drift` blend with `blend_mix`,
