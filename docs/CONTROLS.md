@@ -180,10 +180,13 @@ When something may hit you at once, the court stands still for 0.8 s after
 **Resume**, under "Ready" and a line that runs out; what you press meanwhile is kept, so a guard
 is up when the fight goes on.
 
-- **Training Path**: five chapters of lessons, trials and duels with medals and
-  rival portraits. The item to go on with is large and says so; the page opens
-  on it. A finished chapter is one line with its medals, a tap opens it; a closed
-  one says whom you have to beat.
+- **Training Path**: a way through the valley, chapter by chapter, with the
+  steps as marks on it. Slide it with a thumb; a tap on a mark brings its card, a
+  tap on the card (or on the mark again) begins. The page opens on the step to go
+  on with, and **Continue** stands beside the card whenever another one is
+  chosen. Left and right walk step by step on keys and a pad, down is the card.
+  A closed step says whom you have to beat. The three stamps beside a duel's card
+  unfold their words.
 - **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, the ten attacks of the Answers, and
   the lab (every technique open; progress does not count while it is on).
 - **Controls**: your touch layout as you have set it up, keyboard, gamepad and

@@ -109,6 +109,7 @@ func _run() -> void:
 		await game.body_views.pool.warmed
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
+	SettingsPanel.path_as_list = "--list" in OS.get_cmdline_user_args()          # the Training Path as the list it was
 	for shot in _arg("take", ALL).split(","):
 		_failed = ""
 		await _shot(shot)
@@ -257,7 +258,13 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.PATH)
 				"marks", "pathmarks":          # the words of one rival's marks, on Practice and on the Path
 					sp._on_nav(SettingsPanel.Page.PRACTICE if shot == "marks" else SettingsPanel.Page.PATH)
-					if shot == "pathmarks":        # the finished chapters are folded
+					if shot == "pathmarks" and sp._way != null:
+						await _frames(6)
+						for w in sp._way.items.size():
+							if sp._way.items[w].kind == "duel" and sp._way.items[w].state == "done":
+								sp._way.choose(w)
+						await _frames(6)
+					elif shot == "pathmarks":        # the finished chapters are folded
 						for c in sp._path_box.find_children("Chapter *", "", true, false):
 							(c as Button).pressed.emit()
 					await _frames(10)

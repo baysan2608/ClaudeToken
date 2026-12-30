@@ -147,7 +147,7 @@ func _card(it: Dictionary, lead: bool, chapter: int = 0) -> MenuWidgets.Card:
 	var h := MenuWidgets.hbox(1.6 * u)
 	card.content.add_child(h)
 	var d := (11.0 if lead else 7.6) * u
-	h.add_child(_badge(it, d))
+	h.add_child(badge(it, d))
 	var v := MenuWidgets.vbox(0.1 * u)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
@@ -204,7 +204,8 @@ func _with_marks(it: Dictionary, card: MenuWidgets.Card) -> Control:
 	return v
 
 
-func _badge(it: Dictionary, d: float) -> Control:
+## The round sign of an item: the rival's face, the clock of a trial, the element of a lesson.
+static func badge(it: Dictionary, d: float) -> Control:
 	if it.kind == "duel":
 		return MatchArt.Emblem.new(it.rival, d, it.state == "locked")
 	var el := int(it.element)

@@ -124,6 +124,8 @@ they help a decision. Original geometric element glyphs. Respects safe areas and
 - **Faces are the fighters' own**, taken from the characters in the game, on their element's dark tint. Not met yet: a silhouette.
 - **Places are the real courts**, photographed in the game. A picture lies inside the bronze edge of a card and gets dark towards its foot, where the name
   stands; what is not chosen has half its light. The light of a court is a small round sky: low sun, high sun, rain, moon.
+- **The valley is engraved**: the Training Path is one long drawing in fine gold line and flat tones of slate, warm light only where somebody has a fire. What has been
+  walked is a lit line, what is closed lies in the dark; medals and stamps sit where they were won.
 - **One hand for all type**: Quarter Court for names, buttons and numbers, Quarter Text for sentences.
 - **Movement has a place it comes from**: a page folds about the bronze rule, the pause slab out of the pause button, the controls in from
   the edge under the thumb. 0.05 to 0.25 s, never in the way of a finger, none with reduced motion.

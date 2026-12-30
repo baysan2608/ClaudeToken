@@ -62,6 +62,9 @@ var _practice_items: Array[Dictionary] = []
 var _overview := {"title": "", "objective": "", "challenge": "", "element": 0}
 var _lists_stale := true            # Practice and Training Path are built when they are looked at
 
+## The Training Path as the list it was (PathPage), or as a way through the valley (WayPage).
+static var path_as_list := false
+
 ## The court behind the Colours page (Game sets it). Without one the page brings its own stage.
 var court: CourtStage = null
 var _beside := false                  # the board has shrunk to the list at the right of the fighter (or under him, in a tall window)
@@ -84,6 +87,7 @@ var _settings_box: VBoxContainer
 var _practice_scroll: ScrollContainer
 var _practice_box: VBoxContainer
 var _path_scroll: ScrollContainer
+var _way: WayPage = null
 var _path_box: VBoxContainer
 var _path_page: PathPage = null
 var _about: AboutPage
@@ -321,6 +325,11 @@ func _build() -> void:
 	_practice_scroll = _scroll(_practice_box)
 	_path_box = MenuWidgets.vbox(1.0 * _u)
 	_path_scroll = _scroll(_path_box)
+	if not path_as_list:          # the way fills the page and scrolls in itself
+		var m := _path_box.get_parent() as MarginContainer
+		m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		m.add_theme_constant_override("margin_right", 0)
+		m.add_theme_constant_override("margin_bottom", 0)
 	_settings_box = MenuWidgets.vbox(0.5 * _u)
 	_settings_scroll = _scroll(_settings_box)
 	_build_settings_rows()
@@ -664,7 +673,13 @@ func _rebuild_lists() -> void:
 	pr.lab_mode_picked.connect(lab_mode_changed.emit)
 	_practice_box.add_child(pr)
 	_path_page = null
-	if progress != null:
+	_way = null
+	if progress != null and not path_as_list:
+		_way = WayPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _card)
+		_way.chosen.connect(_on_practice_chosen)
+		_path_box.add_child(_way)
+		_title.get_parent().add_child(_way.go)
+	elif progress != null:
 		_path_page = PathPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _columns())
 		_path_page.chosen.connect(_on_practice_chosen)
 		_path_box.add_child(_path_page)
@@ -677,6 +692,9 @@ func _columns() -> int:
 
 ## The page opens on the item to go on with, not at its top.
 func _bring_up_path() -> void:
+	if _way != null:
+		_way.open()
+		return
 	# Wrapped text settles over a few frames after the page was built.
 	var last := -1.0
 	for i in 10:
