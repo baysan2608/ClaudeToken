@@ -45,7 +45,8 @@ const COUNTER := 0.5                 # share of the hips' turn the shoulders mak
 const BANK_RATE := 16.0               # 1/s: four fifths of a bank within 0.1 s
 const LOAD_DROP := Vector3(0.0, 0.04, 0.09)   # m the hips go down at 0, 20 and 45 kg
 const LOAD_BACK := 0.105             # rad, the trunk against the weight
-const LOAD_STEP := 0.80              # length of a stride at 45 kg
+const LOAD_LOW := 0.85               # how much of the height a walk has over the hold is taken away again at 45 kg
+const LOAD_STEP := 0.68              # length of a stride at 45 kg
 const HEAVE := 0.10                  # m over the front foot when it goes, on top of the clip's own
 const HEAVE_T := Vector2(0.07, 0.42) # s there, s back
 const PALM_UP_R := Quaternion(0.445857, 0.592256, 0.548747, 0.386421)      # a hand in the model, palm up, fingers ahead (earth_lift at its contact)
@@ -451,7 +452,10 @@ func _modify(sk: Skeleton3D) -> void:
 				l[S.HIPS] = h1
 				l[S.SPINE] = sp.normalized()
 				l[S.CHEST] = ((h1 * l[S.SPINE]).inverse() * trunk).normalized()
+				var up_p := against.normalized()
+				var stood := _hp.dot(up_p)               # under a weight he walks as low as he holds it
 				_hp = _hp.lerp(sampler.hips_pos, legs_w)
+				_hp -= up_p * maxf(_hp.dot(up_p) - stood, 0.0) * LOAD_LOW * smoothstep(0.1, 0.8, load)
 				for s in range(LEGS_FROM, S.COUNT):
 					l[s] = l[s].slerp(sampler.rots[s], legs_w)
 
