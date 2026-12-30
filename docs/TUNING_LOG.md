@@ -657,6 +657,27 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 |---|---|---|---|
 | FR1 | The brackets stood round the capsule: over a rival in a deep stance hung a third of a body of empty air, and whoever lay on the floor lay outside of them | from the feet to the crown of the head as drawn, softly (10 a second); the width stays | duel_ember 5.8 s: air over the head 36 % of the body before, about 15 % now |
 
+## Ruins: cover that breaks
+
+Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close to it, in every court; no device yet.
+
+| | Was | Now | Checked with |
+|---|---|---|---|
+| RU1 | Broken cover sank to a flat stump in one frame, and two stones appeared beside it | one mesh a court, cut out of the court itself: 80 ms in which the cracks run, 0.19 s of leaning, then 9 to 23 parts fall for 0.6 to 0.9 s and lie; the two stones are two of the parts | stills at 0.1, 0.3, 0.6, 1.2 s, film |
+| RU2 | Nothing told that cover would not stand another blow | hair cracks and a pale bruise from the first blow; at `Cover.CRACKED` cracks open 1 to 2.5 cm (`RuinField.CRACKED` 0.55 of the way), corners gone, a course out of line, chips at the foot | whole and cracked side by side |
+| RU3 | Tile stacks at night: 2 cm of lean could not be seen on dark tiles | they lean 5 to 8 cm, a board on top breaks (`CRACKED_IN.kiln` 0.80); loose tiles stick out | the same |
+| RU4 | Fresh faces were cream in the evening sun, dust covered every part | fresh stone 1.25 to 1.75 times the old skin and not a colour of its own, dust at most 0.55 and only on what looks up | three lights |
+| RU5 | Hurt stone was pale and flat beside whole stone | it had lost its relief map (materials were copied at the lowest tier) | cistern in the storm |
+| RU6 | Shake of the lens for a break | 0.20, and up to 0.25 more within 9 m; 0.16 for the heaviest part that lands; none with reduced motion | feel only on paper |
+| RU7 | A part of the cover turned pale grey the moment somebody took hold of it | it keeps the colour of its court (`RuinStone.TINT`) and is not paled for being looked for; tiles stay a little lighter in the hand than in the heap | the frame before and after, three courts |
+| RU8 | Loose tiles jumped 0.5 to 1 m and some sank 8 cm into the kiln yard | the solver gives closely packed parts room, the dry middle of the yard is ground (`ruins.py`) | checks on where every part lies |
+| RU9 | A cracked tile stack looked like a whole one from ten metres, a cracked column like an old one | tiles knocked right through where it was struck, one end of the top board down, loose tiles at the foot; the column has gaping dark cracks from every side, its upper drum off the joint and a wedge gone (`CRACKED_IN` 0.80 for both) | whole and cracked side by side at the lens of a fight, all three courts |
+| RU10 | Tile stacks were black boxes at night | `@cover_clay` 0.30 to 0.61: the rims of the tiles catch the fires, one sees what is stacked there | the same stills before and after |
+| RU11 | Blocks lay on the stump and promised cover up to the chest, where the rules know half a metre | nothing rests higher than 0.65 m over the stump, beside it nothing above the hips (0.90 m, half a drum) | checks on every part, four ways |
+| RU12 | A drum went through the leg of whoever stood behind the column and stayed there | ends of the ways steered past fighters at the break, parts below the hips go round them | a fighter who holds his ground behind every piece, four ways: no part nearer than 22 cm to his middle |
+| RU13 | A bundle of tiles turned from brown to orange in the hand, a block from basalt to yellow | the part itself is carried on, same material, same light; hot, it goes over to the shader of stones at the brightness it had (`RuinStone.LIKE`) | mean colour printed for the frame before and after, three courts |
+| RU14 | Up to 13,000 triangles and 5 draws more in a frame, dearest frame 0.24 ms | inner faces and backs of tiles taken out, one landing a tick, dust and landings in different ticks | +3 draws, +4,500 to +6,800 triangles; 0.13 ms |
+
 ## Quiet Hour
 
 One walks through a court alone (`match/quiet_hour.gd`), the four elements open what it hides (`core/finds.gd`, shown by `presentation/finds_view.gd`,
@@ -678,26 +699,7 @@ painted by `tools/blender_env/finds_paint.py`). Order: `docs/research/elements/q
 | QH12 | The rival who waits | looks up at 7.5 m, turns and speaks at 5 m, CHALLENGE within 3 m, 1.7 s of bowing at 0.62 rad | nobody is asked by accident while passing, and nobody has to touch them |
 | QH13 | Duel out of the Quiet Hour | same court, same light; Mason, Tide and Vane begin beside where they stood, Warden and Ember where duels of their court begin | lost or won, the card leads back to where one stood |
 | QH14 | What it gives | Banner, Tile, Copper red for a court each; Vesper with a mantle for all twelve | colours far enough (25) from the fourteen there were, in every light |
-## Ruins: cover that breaks
-
-Seen in `tests/vfx/ruin_stage.gd` at the lens of the game (7 to 10 m) and close to it, in every court; no device yet.
-
-| | Was | Now | Checked with |
-|---|---|---|---|
-| RU1 | Broken cover sank to a flat stump in one frame, and two stones appeared beside it | one mesh a court, cut out of the court itself: 80 ms in which the cracks run, 0.19 s of leaning, then 9 to 23 parts fall for 0.6 to 0.9 s and lie; the two stones are two of the parts | stills at 0.1, 0.3, 0.6, 1.2 s, film |
-| RU2 | Nothing told that cover would not stand another blow | hair cracks and a pale bruise from the first blow; at `Cover.CRACKED` cracks open 1 to 2.5 cm (`RuinField.CRACKED` 0.55 of the way), corners gone, a course out of line, chips at the foot | whole and cracked side by side |
-| RU3 | Tile stacks at night: 2 cm of lean could not be seen on dark tiles | they lean 5 to 8 cm, a board on top breaks (`CRACKED_IN.kiln` 0.80); loose tiles stick out | the same |
-| RU4 | Fresh faces were cream in the evening sun, dust covered every part | fresh stone 1.25 to 1.75 times the old skin and not a colour of its own, dust at most 0.55 and only on what looks up | three lights |
-| RU5 | Hurt stone was pale and flat beside whole stone | it had lost its relief map (materials were copied at the lowest tier) | cistern in the storm |
-| RU6 | Shake of the lens for a break | 0.20, and up to 0.25 more within 9 m; 0.16 for the heaviest part that lands; none with reduced motion | feel only on paper |
-| RU7 | A part of the cover turned pale grey the moment somebody took hold of it | it keeps the colour of its court (`RuinStone.TINT`) and is not paled for being looked for; tiles stay a little lighter in the hand than in the heap | the frame before and after, three courts |
-| RU8 | Loose tiles jumped 0.5 to 1 m and some sank 8 cm into the kiln yard | the solver gives closely packed parts room, the dry middle of the yard is ground (`ruins.py`) | checks on where every part lies |
-| RU9 | A cracked tile stack looked like a whole one from ten metres, a cracked column like an old one | tiles knocked right through where it was struck, one end of the top board down, loose tiles at the foot; the column has gaping dark cracks from every side, its upper drum off the joint and a wedge gone (`CRACKED_IN` 0.80 for both) | whole and cracked side by side at the lens of a fight, all three courts |
-| RU10 | Tile stacks were black boxes at night | `@cover_clay` 0.30 to 0.61: the rims of the tiles catch the fires, one sees what is stacked there | the same stills before and after |
-| RU11 | Blocks lay on the stump and promised cover up to the chest, where the rules know half a metre | nothing rests higher than 0.65 m over the stump, beside it nothing above the hips (0.90 m, half a drum) | checks on every part, four ways |
-| RU12 | A drum went through the leg of whoever stood behind the column and stayed there | ends of the ways steered past fighters at the break, parts below the hips go round them | a fighter who holds his ground behind every piece, four ways: no part nearer than 22 cm to his middle |
-| RU13 | A bundle of tiles turned from brown to orange in the hand, a block from basalt to yellow | the part itself is carried on, same material, same light; hot, it goes over to the shader of stones at the brightness it had (`RuinStone.LIKE`) | mean colour printed for the frame before and after, three courts |
-| RU14 | Up to 13,000 triangles and 5 draws more in a frame, dearest frame 0.24 ms | inner faces and backs of tiles taken out, one landing a tick, dust and landings in different ticks | +3 draws, +4,500 to +6,800 triangles; 0.13 ms |
+| QH15 | What a fresh pair of eyes missed | hand tile 1.5 m (1.15) and the lens looks down for 5 s when it opens; painted figures 0.5 m beside the lamp of their arch | the hands were a smudge, the lamp hung before the body |
 
 ## Menus
 
