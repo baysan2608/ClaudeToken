@@ -1373,7 +1373,7 @@ func _hud_context(tgt: ActorState) -> Dictionary:
 		marker = TargetMarker.frame(cam, thing.pos - Vector3(0, thing.radius, 0), float(can.size), "%d kg%s" % [int(thing.mass), ", too heavy" if can.why == "mass" else ""])
 	elif can.has("fire"):
 		marker = TargetMarker.frame(cam, can.at - Vector3(0, float(can.size) * 0.5, 0), float(can.size), "")
-	var act := Place.strike(world, player) if not can.get("incoming", false) else {}
+	var act := Place.strike(world, player, aim) if not can.get("incoming", false) else {}
 	if not act.is_empty():
 		# What Strike would use now: the wall that stands there.
 		marker = TargetMarker.frame(cam, act.at, float(act.size), UiText.OFFER_LABELS[act.verb])
