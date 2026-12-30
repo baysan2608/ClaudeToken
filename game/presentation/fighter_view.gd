@@ -51,7 +51,7 @@ const CHAIN_GAP := 0.45               # s after a tap has ended in which the nex
 const KICKS := {"earth_kick": true, "water_sweep": true, "fire_kick": true, "air_kick": true}
 ## What each light strike lands with (FighterAnimRig.L): its effect leaves from there.
 const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnimRig.L.HAND_L, "earth_kick": FighterAnimRig.L.FOOT_R,
-	"water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
+	"earth_stride": FighterAnimRig.L.HAND_R, "water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
 	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
 	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
@@ -1051,10 +1051,16 @@ func _tap(a: ActorState, inst: ActionInst) -> String:
 		_chain = (_chain + 1) % chain.size() if _chain_move == inst.id and _chain_gap <= CHAIN_GAP else 0
 		_chain_id = inst.attack_id
 		_chain_move = inst.id
-		if not has_clip(chain[_chain]) or (KICKS.has(chain[_chain]) and not a.grounded):
-			_chain = 0                                  # nothing to stand on
+		if not has_clip(chain[_chain]) or (KICKS.has(chain[_chain]) and (not a.grounded or inst.data.has("run"))):
+			_chain = 0                                  # nothing to stand on, or no leg to spare
 	_chain_gap = 0.0
 	return chain[_chain]
+
+
+## A light blow begun on the run: the rules keep him going, so the legs run on under it.
+static func in_stride(a: ActorState) -> bool:
+	var inst := a.action
+	return inst != null and inst.data.has("run") and not inst.heavy and inst.id.ends_with("_attack") and inst.phase != ActionInst.P.CHARGE and a.grounded and a.stun <= 0.0
 
 
 func _animate_action(a: ActorState, inst: ActionInst) -> void:
@@ -1088,7 +1094,12 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			else:
 				_play(_guard_clip, K.GUARD, 1.0, 0.08)
 		"earth_attack":
-			if ph == P.STARTUP:
+			if in_stride(a) and has_clip("earth_stride"):
+				if ph == P.STARTUP:
+					_play_aligned("earth_stride", key, su - inst.total, true)
+				else:
+					_play("earth_stride", strike, 1.0, 0.04, CONTINUE)
+			elif ph == P.STARTUP:
 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
 			elif ph == P.CHARGE:
 				_play("earth_hold", hold, 1.0, 0.12)
@@ -1363,6 +1374,8 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 			legs = smoothstep(0.2, 0.55, spd) if (a.wall_body < 0 or inst.total > 0.35) else 0.0
 		elif ph == ActionInst.P.CHARGE or ph == ActionInst.P.CHANNEL:
 			legs = smoothstep(0.25, 0.7, spd)
+		elif in_stride(a):
+			legs = smoothstep(0.8, 1.8, spd)
 		elif ph == ActionInst.P.STARTUP or ph == ActionInst.P.RECOVERY:
 			legs = smoothstep(0.7, 1.3, spd) * 0.8 if inst.id != "evade" and inst.id != "air_dash" else 0.0
 	var kicking := inst != null and not _settling and KICKS.has(_cur)

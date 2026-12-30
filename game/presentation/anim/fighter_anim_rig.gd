@@ -41,6 +41,7 @@ const LEAN_W := TAU * 1.9            # lean spring: rocks once past upright afte
 const LEAN_Z := 0.58
 const RUN_RISE := 0.035              # m
 const RUN_LEAN := 0.05               # rad
+const COUNTER := 0.5                 # share of the hips' turn the shoulders make the other way, in a blow over running legs
 const LAND_W := TAU * 2.3            # landing compression spring
 const LAND_Z := 0.60
 const PUNCH_IN := 0.050              # s, a jab's body drive reaches full by contact ...
@@ -341,8 +342,15 @@ func _modify(sk: Skeleton3D) -> void:
 			if sampler.total > 0.0:
 				var h0 := l[S.HIPS]
 				var h1 := h0.slerp(sampler.rots[0], legs_w)
+				# The trunk keeps its aim. What the hips turn away from it is taken up by two joints, not one, and the shoulders go a little against the hips.
+				var trunk := h0 * l[S.SPINE] * l[S.CHEST]
+				var fwd := _root_q * h1 * _root_q.inverse() * Vector3(0, 0, 1)
+				var against := _root_q.inverse() * Vector3(0, 1, 0)
+				trunk = Quaternion(against.normalized(), -atan2(fwd.x, fwd.z) * COUNTER * legs_w) * trunk
+				var sp := Quaternion.IDENTITY.slerp((h1.inverse() * h0).normalized(), 0.5) * l[S.SPINE]
 				l[S.HIPS] = h1
-				l[S.SPINE] = (h1.inverse() * h0 * l[S.SPINE]).normalized()
+				l[S.SPINE] = sp.normalized()
+				l[S.CHEST] = ((h1 * l[S.SPINE]).inverse() * trunk).normalized()
 				_hp = _hp.lerp(sampler.hips_pos, legs_w)
 				for s in range(LEGS_FROM, S.COUNT):
 					l[s] = l[s].slerp(sampler.rots[s], legs_w)
@@ -459,7 +467,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var jab := punch * punch * (3.0 - 2.0 * punch)
 	body += PUNCH_DRIVE * jab
 	# The run clip sits low and upright for its speed: rise off the stance leg and lean into it.
-	var run_w := loco.w[LocomotionBlender.C.RUN] if own_loco else 0.0
+	var run_w := loco.w[LocomotionBlender.C.RUN] * (1.0 if own_loco else legs_w)
 	body.y += RUN_RISE * run_w
 	hp += body * ik_w
 	if not use_ik and hits.awake and hits.pelvis.y > 0.0:
