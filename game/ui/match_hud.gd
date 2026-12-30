@@ -630,7 +630,7 @@ func _call(head: String, with_line: bool, t: float, secs: float) -> void:
 	for q in parts:
 		dark = dark.merge(q)
 	UiArt.shade(self, dark, CALL_SHADE_A * a, CALL_MM * 0.8 * u)
-	UiArt.rule(self, Vector2(c.x, parts[0].end.y + 0.5 * u), wide * 2.0, maxf(1.0, 0.18 * u), 0.8 * a)
+	UiArt.rule(self, Vector2(c.x, parts[0].end.y + 0.5 * u), wide * 2.0, maxf(1.0, 0.24 * u), 0.9 * a)
 	# The word arrives a little larger: drawn larger, not set larger (every type size is a new set of glyphs: 8 MB a frame here).
 	var fs := _call_fs(head)
 	var f := UiStyle.display_font(true, 4)

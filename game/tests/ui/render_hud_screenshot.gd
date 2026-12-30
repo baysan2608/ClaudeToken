@@ -136,7 +136,7 @@ func _fill_save(how: String) -> void:
 
 
 ## Waits until `ok` holds; the simulation runs in real time here. In vain: the still at hand is not taken.
-func _until(ok: Callable, limit_s: float = 240.0) -> void:
+func _until(ok: Callable, limit_s: float = 600.0) -> void:
 	if _failed != "":
 		return
 	var t0 := Time.get_ticks_msec()

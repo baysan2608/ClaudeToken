@@ -657,12 +657,13 @@ func test_hud_text_contrast_over_a_bright_sky() -> void:
 ## The gauges of a duel are there in full from the start; in free practice they step back a little when nothing goes on.
 func test_gauges_step_back_in_free_practice_only() -> void:
 	var hud := make_hud("phone")
-	var one := hud.world.get_actor(hud.player_id)
+	var one := _fight(hud).get_actor(hud.player_id)
 	one.health = Sim.HEALTH_MAX
 	one.focus = Sim.FOCUS_MAX
 	one.heat_reserve = 0.0
 	for busy in [true, false]:
-		hud.trial_info = {"active": busy, "done": false, "wait": 0.0}
+		hud.scenario = Scenarios.LIST[0]
+		hud.trial_info = {"active": busy, "id": "stone_rain", "text": "", "count": 0, "goal": 3, "done": false, "wait": 0.0, "time": 1.0}
 		hud._quiet = 0.0
 		hud._calm = 0.0
 		for i in 60 * 6:
