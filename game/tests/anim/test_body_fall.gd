@@ -6,6 +6,7 @@ const S := FighterAnimRig.S
 const FALLS := 2000
 const SHARES := 4                      # threads
 const TICKS := 66
+const PACE := 215.0                    # us the yardstick of the cost test takes on the machine the limits are for
 const ENDS := [BodyFall.P.HAND_L, BodyFall.P.HAND_R, BodyFall.P.FOOT_L, BodyFall.P.FOOT_R]
 const PARENT := [-1, 0, 1, 2, 3, 2, 5, 6, 7, 2, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19]
 ## bone from, bone to, how thick he is there (the solver's own measure)
@@ -210,11 +211,17 @@ func _share(from: int) -> void:
 		var last := b.hips
 		var ends: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 		var cap := p.pos
+		var left := false
 		for k in TICKS:
 			h.step(1)
 			b.step(p.pos, p.vel)
 			var at := "fall %d (%s) tick %d" % [n, a.id, k]
 			_measure(b, a, near, p.pos, g, q, at)
+			if b._leash <= BodyFall.LEASH and not b._held_back:
+				_mark("hips, not held back by stone", Vector2(b.hips.x - p.pos.x, b.hips.z - p.pos.z).length(), at)
+			elif not left:
+				left = true
+				_count("(falls held back by stone while the capsule goes on)")
 			# (the simulation puts its capsule out of a stone in one tick; he need not follow it at once)
 			var jump := b.hips - last
 			var beyond := jump - (p.pos - cap)
@@ -291,35 +298,57 @@ func test_two_thousand_falls_keep_every_bone_joint_and_stone() -> void:
 	check(worst["opened the wrong way"] < 1.0, "no knee or elbow opens the wrong way (%.1f deg)" % worst["opened the wrong way"])
 	check(worst["bent sideways"] < 3.0, "... or bends sideways (%.1f deg)" % worst["bent sideways"])
 	check(worst["rolled leg"] < 60.0 and worst["rolled arm"] < 100.0, "no limb is wrung in its socket (%.0f, %.0f deg)" % [worst["rolled leg"], worst["rolled arm"]])
-	check(worst.get("(falls that end with the hips over the shoulders)", 0.0) <= FALLS * 0.0125, "nobody ends on his head but in a rare corner")
-	check(worst.hips < 0.35, "the hips stay with the capsule (%.3f m, %s)" % [worst.hips, where.hips])
+	check(worst.get("(falls that end with the hips over the shoulders)", 0.0) <= 1.0, "nobody ends with his seat over his shoulders (one of them falls into a slot a metre wide)")
+	check(worst["hips, not held back by stone"] < 0.35, "the hips stay with the capsule (%.3f m)" % worst["hips, not held back by stone"])
+	check(worst.get("(falls held back by stone while the capsule goes on)", 0.0) <= FALLS * 0.02, "... and stone holds him back from it twice in a hundred falls at most")
+	check(worst["hips, cm a tick beyond the capsule's way"] < 5.0, "... and never jump (%.1f cm)" % worst["hips, cm a tick beyond the capsule's way"])
+	check(worst["hand or foot, cm a tick"] < 25.0, "no hand and no foot jumps (%.1f cm, %s)" % [worst["hand or foot, cm a tick"], where["hand or foot, cm a tick"]])
 	st.free()
 
 
-## What a body that falls costs, on every court; the machine's own hiccups are left out by timing a whole fall at once.
+## What a body that falls costs, on every court. The machine's own hiccups are left out: the same fall five times, the best of every tick,
+## and where the whole machine runs slower for a while (it shares its cores), its pace is measured along with the fall.
+func _pace() -> float:
+	var best := INF
+	for again in 3:
+		var t0 := Time.get_ticks_usec()
+		var v := Vector3(0.1, 0.2, 0.3)
+		for i in 4000:
+			v = v * 0.99 + Vector3(0.01, maxf(v.x, v.y), minf(v.z, 1.0))
+		best = minf(best, Time.get_ticks_usec() - t0)
+	return maxf(best / PACE, 1.0)
+
+
 func test_a_falling_body_stays_within_its_time() -> void:
 	var st := _begin()
 	var courts := _courts()
 	var b := _body("")
 	var all := 0.0
-	var dearest := 0.0
+	var dearest := 0
+	var over := 0
 	var ticks := 0
-	for n in 60:
+	for n in range(0, 60) + [61, 139, 157, 214]:
 		var h := courts[n % 3]
-		_throw(b, h, n)
-		var way: Array[Vector3] = []
-		for k in TICKS:
-			h.step(1)
-			way.append(h.w.actors[0].pos)
-			way.append(h.w.actors[0].vel)
-		var t0 := TestCase.work_usec()
-		for k in TICKS:
-			b.step(way[k * 2], way[k * 2 + 1])
-		var us := float(TestCase.work_usec() - t0)
-		all += us
-		dearest = maxf(dearest, us / TICKS)
-	note("%.0f us a tick on average, %.0f in the dearest of 60 falls" % [all / (60 * TICKS), dearest])
-	check(all / (60 * TICKS) < 150.0, "a falling body costs under 150 us a tick (%.0f)" % (all / (60 * TICKS)))
+		var best := PackedInt64Array()
+		best.resize(TICKS)
+		best.fill(1 << 40)
+		for again in 5:
+			var pace := _pace()
+			_throw(b, h, n)
+			for k in TICKS:
+				h.step(1)
+				var t0 := TestCase.work_usec()
+				b.step(h.w.actors[0].pos, h.w.actors[0].vel)
+				best[k] = mini(best[k], int((TestCase.work_usec() - t0) / pace))
+		for us in best:
+			all += us
+			dearest = maxi(dearest, us)
+			over += 1 if us > 500 else 0
+			ticks += 1
+	note("%.0f us a tick on average, %d in the dearest, %d of %d over 500" % [all / ticks, dearest, over, ticks])
+	check(all / ticks < 150.0, "a falling body costs under 150 us a tick (%.0f)" % (all / ticks))
+	check(dearest < 1000, "... under 1 ms in the dearest tick of all, wedged between stones (%d us)" % dearest)
+	check(over < ticks * 0.01, "... and under 0.5 ms in 99 of 100 (%d of %d over it)" % [over, ticks])
 	st.free()
 
 
