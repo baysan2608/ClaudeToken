@@ -55,6 +55,8 @@ const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnim
 	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
 	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
+const FIST_LEAD := 0.15               # s before a tapped stone leaves in which the fist sets out to meet it there
+const FIST_FAST := 1.9                # ... and how much faster than authored it may be, if the button was let go late
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
 ## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
@@ -866,6 +868,15 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
 	_play(c, key, clampf(contact / maxf(remaining, 0.03), 0.5, 2.5), clampf(remaining * 0.42, 0.02, 0.07))
 
 
+## The fist sets out before the stone has come all the way up and is there when it leaves: one movement. Let go late, it starts from
+## further on in the clip.
+func _meet_stone(c: String, key: int, remaining: float) -> void:
+	if key != _cur_key and remaining * FIST_FAST < _contact(c):
+		_play(c, key, FIST_FAST, 0.0, _contact(c) - remaining * FIST_FAST)
+	else:
+		_play_aligned(c, key, remaining)
+
+
 func _end_pose() -> void:
 	_pose = ""
 	_camera_turn = false
@@ -1088,11 +1099,14 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			else:
 				_play(_guard_clip, K.GUARD, 1.0, 0.08)
 		"earth_attack":
-			if ph == P.STARTUP:
+			var let_go: bool = inst.data.get("released", false) or a.attack_hold < inst.total - 0.02
+			if ph == P.STARTUP and not KICKS.has(tap) and let_go and su - inst.total <= FIST_LEAD:
+				_meet_stone(tap, _key(K.PHASE, id, P.ACTIVE), su - inst.total)
+			elif ph == P.STARTUP:
 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
 			elif ph == P.CHARGE:
 				_play("earth_hold", hold, 1.0, 0.12)
-			elif KICKS.has(tap):
+			elif KICKS.has(tap) or _cur == tap and not inst.heavy:
 				_play(tap, strike, 1.0, 0.04, CONTINUE)     # stamped up and kicked away in one
 			else:
 				_strike("earth_heavy" if inst.heavy else tap, strike, 0.05)

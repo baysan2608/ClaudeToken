@@ -24,8 +24,11 @@ const PRIORITY: Array[int] = [5, 6, 3, 0, -20, 3, 8]     # licks behind the jet 
 
 # puff kinds
 const DUST: float = 0.0
+const DUST_OVER: float = 0.25           # dust over a hole in the paving: puff() chooses it
 const STEAM: float = 1.0
 const SMOKE: float = 2.0
+const WHIRL: float = 3.0                # dust that turns in a whirl() ...
+const CORE: float = 3.5                 # ... and its core, which stays as dense as it is
 # spark kinds
 const EMBER: float = 0.0
 const HARD_SPARK: float = 1.0
@@ -39,18 +42,33 @@ const CLOD: float = 1.0
 const ICE: float = 2.0
 const HOT: float = 3.0
 const LEAF: float = 4.0
+const WHIRL_LEAF: float = 5.0
+const WHIRL_GRIT: float = 6.0
 
 ## Atlas tile pairs of tex/marks.png (a random one of the two is used).
 const TILE: Dictionary = {"crack": 0, "crater": 2, "scorch": 4, "wet": 6, "frost": 8, "dust": 10, "web": 12, "splat": 14}
 
+const CRATER: float = 0.517             # m, radius FxDirector asks for when a stone of a shot's 20 kg leaves the floor
+
 const DUST_TINT := Color(0.47, 0.40, 0.31)
 const ROCK_TINT := Color(0.27, 0.235, 0.195)
+const SPRAY_TINT := Color(0.62, 0.72, 0.77)
 const EMBER_TINT := Color(1.0, 0.52, 0.13)
+
+## What a gust takes up (ground_at).
+enum Ground { DUST, ASH, WET, WATER }
+const WHIRL_PUFFS: float = 74.0         # of a cyclone at quality 2 ...
+const CORE_SHARE: float = 0.29          # ... of them in the core, one above the other
+const LIFT_PUFFS: float = 46.0          # of an updraft
+const WHIRL_CHIPS: float = 34.0         # leaves and grit of a cyclone
 
 var manual_time: bool = false
 var now: float = 0.0
 var rng := RandomNumberGenerator.new()
 var spots: StoneSpots = null            # contact shadows of the loose stones
+var breaks: GroundBreak = null          # the paving torn open
+
+var focus := Vector3.INF                # see set_focus
 
 var _mm: Array[MultiMesh] = []
 var _mi: Array[MultiMeshInstance3D] = []
@@ -59,7 +77,13 @@ var _cursor: PackedInt32Array = PackedInt32Array()
 var _used: PackedInt32Array = PackedInt32Array()
 var _dead_at: PackedFloat32Array = PackedFloat32Array()
 ## The court's shape (BodyViews): fragments lie only where there is a floor. null: everywhere.
-var map: ArenaMap = null
+var map: ArenaMap = null:
+	set(m):
+		map = m
+		breaks.map = m
+var _crack := -1                        # the last crack laid, its place and time: taken up again when the floor opens there
+var _crack_at := Vector3.INF
+var _crack_now := -1.0
 var _sun: DirectionalLight3D = null
 var _sun_dir := Vector3(0.62, 0.62, 0.48)
 var _sun_checked: float = -1.0
@@ -105,6 +129,8 @@ func _init() -> void:
 	VfxMaterials._follow_court(_mat[MARK])
 	spots = StoneSpots.new()
 	add_child(spots)
+	breaks = GroundBreak.new()
+	add_child(breaks)
 	_push_light()
 
 
@@ -115,6 +141,7 @@ func _process(delta: float) -> void:
 
 func advance(dt: float) -> void:
 	now += dt
+	breaks.advance(dt)
 	var any: bool = false
 	for i in FIELD_COUNT:
 		if _used[i] == 0:
@@ -140,6 +167,8 @@ func advance(dt: float) -> void:
 
 ## Hide everything at once (scenario reload).
 func clear() -> void:
+	breaks.clear()
+	_crack = -1
 	for i in FIELD_COUNT:
 		_used[i] = 0
 		_cursor[i] = 0
@@ -193,6 +222,7 @@ func _push_light() -> void:
 ## The fighter the player is watching. Dust, steam and smoke between the camera and this point turn thin, so the locked
 ## opponent stays readable through any burst. INF = nobody.
 func set_focus(p: Vector3) -> void:
+	focus = p
 	_mat[PUFF].set_shader_parameter("focus", Vector4(p.x, p.y, p.z, 1.0) if p != Vector3.INF else Vector4.ZERO)
 
 
@@ -217,6 +247,8 @@ func _put(f: int, xf: Transform3D, col: Color, birth: float, life: float, kind: 
 ## Soft puff. lift > 0 rises. `delay` staggers births inside a burst. `stretch` smears it along its flight (per m/s).
 func puff(kind: float, pos: Vector3, vel: Vector3, size0: float, size1: float, life: float, tint: Color, alpha: float,
 		drag: float = 2.0, lift: float = 0.25, floor_y: float = -1000.0, spin: float = 0.0, delay: float = 0.0, stretch: float = 0.0) -> void:
+	if kind == DUST and absf(floor_y) < 0.03 and breaks.loose_at(pos):
+		kind = DUST_OVER                 # slabs stand up there, they would cut it in straight lines
 	_put(PUFF, Transform3D(vel, Vector3(size0, size1, drag), Vector3(-lift, floor_y, spin), pos),
 		Color(tint.r, tint.g, tint.b, clampf(alpha, 0.0, 0.99) + floorf(clampf(stretch, 0.0, 1.0) * 50.0)), now + delay, life, kind)
 
@@ -243,7 +275,11 @@ func chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tin
 func _chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, tint: Color, floor_y: float, spin: float, delay: float, gravity: float,
 		stay: float, own_tint: bool) -> void:
 	if kind == STONE or kind == CLOD or kind == HOT:
-		if not _lies(pos, vel, gravity, floor_y):
+		var end: Vector2 = _landing(pos, vel, gravity, floor_y)
+		if absf(floor_y) < 0.03 and breaks.is_open(end):
+			floor_y -= 0.4                       # down the hole
+			life = minf(life, 1.5)
+		elif not _lies(end, floor_y):
 			life = minf(life, 1.2)               # over the edge of a ledge or into the pool: nothing may lie on air
 		else:
 			life += _stay(size) if stay < 0.0 else stay
@@ -253,15 +289,16 @@ func _chip(kind: float, pos: Vector3, vel: Vector3, size: float, life: float, ti
 		tint, now + delay, life, kind)
 
 
-## Whether what flies like this comes to rest on the floor it is told of.
-func _lies(pos: Vector3, vel: Vector3, gravity: float, floor_y: float) -> bool:
-	if map == null:
-		return true
+## Where what flies like this comes to rest (x, z).
+func _landing(pos: Vector3, vel: Vector3, gravity: float, floor_y: float) -> Vector2:
 	var up: float = sqrt(maxf(vel.y * vel.y + 2.0 * gravity * maxf(pos.y - floor_y, 0.0), 0.0))
 	var t: float = (vel.y + up) / gravity + 0.55 * 2.0 * 0.38 * up / gravity * 1.3        # as field_bounce() has it, near enough
-	var x: float = pos.x + vel.x * t
-	var z: float = pos.z + vel.z * t
-	return not map.in_pool(x, z) and absf(map.ground_height(x, z, floor_y + 0.1, 0.0) - floor_y) < 0.06
+	return Vector2(pos.x + vel.x * t, pos.z + vel.z * t)
+
+
+## Whether there is a floor at the height it is told of.
+func _lies(at: Vector2, floor_y: float) -> bool:
+	return map == null or not map.in_pool(at.x, at.y) and absf(map.ground_height(at.x, at.y, floor_y + 0.1, 0.0) - floor_y) < 0.06
 
 
 ## How long a fragment lies: one in four for as long as a round lasts in the mind, the others a few seconds, grit less.
@@ -278,9 +315,18 @@ static func stone_tint(like: Color) -> Color:
 	return Color(t.r * k, t.g * k, t.b * k, like.a)
 
 
-## Ground / wall residue. kind: a TILE key. Fades over the last 45 % of its life.
+## Ground / wall residue. kind: a TILE key. A "crater" opens the paving itself where it can (GroundBreak) and is a flat mark elsewhere. Fades over the last 45 % of its life.
 func mark(kind: String, pos: Vector3, radius: float, life: float, normal: Vector3 = Vector3.UP, tint: Color = DUST_TINT,
 		alpha: float = 1.0, glow_life: float = 0.0, grow: float = 0.0, yaw: float = INF, delay: float = 0.0) -> void:
+	if kind == "crater" and normal == Vector3.UP and breaks.rip(pos, radius / CRATER):
+		if _crack >= 0 and _crack_now == now and _crack_at == pos:
+			_mm[MARK].set_instance_custom_data(_crack, Color(-9.0, 0.0, 0.0, 0.0))      # the cracks that came with it lie on the slabs now
+			_crack = -1
+		return
+	if kind == "crack":
+		_crack = _cursor[MARK]
+		_crack_at = pos
+		_crack_now = now
 	var t: float = float(int(TILE[kind]) + rng.randi() % 2)
 	var y: float = rng.randf() * TAU if yaw == INF else yaw
 	var lift: float = 0.012 + 0.010 * rng.randf()
@@ -316,6 +362,97 @@ static func tint_a(c: Color, a: float) -> Color:
 
 # ---------------------------------------------------------------- burst recipes
 
+## What a gust finds there to take up.
+func ground_at(p: Vector3) -> Ground:
+	if map != null and map.surface_at(p.x, p.z, p.y) == "water":
+		return Ground.WATER
+	if ArenaView.current_light == "storm":
+		return Ground.WET
+	return Ground.ASH if map != null and map.id == "kiln" else Ground.DUST
+
+
+func dust_of(g: Ground) -> Color:
+	match g:
+		Ground.WATER: return SPRAY_TINT
+		Ground.WET: return Color(0.33, 0.315, 0.29)
+		Ground.ASH: return Color(0.33, 0.305, 0.285)
+	return DUST_TINT
+
+
+## A whirl of air shown by what it takes up: a narrow core of dust from the floor to the top, round it three arms that wind up it, one of them darker,
+## leaves and grit, all turning about one axis that runs from `at` along `to` (m) and stays there until it throws off what it carries. Over water it is
+## spray, in the kiln yard ash and embers, in the rain wet grit. Without `to` it is an updraft: many small puffs that go up with whom it lifts.
+func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: float = 1.0) -> void:
+	const SENSE: float = -1.0
+	var g: Ground = ground_at(at + to)
+	var dust: Color = dust_of(g)
+	var dense: float = {Ground.WATER: 0.75, Ground.WET: 0.70, Ground.ASH: 0.95, Ground.DUST: 1.0}[g]
+	var arm0: float = rng.randf() * TAU
+	var lifts: bool = to == Vector3.ZERO
+	var few: bool = VfxMaterials.quality == 0        # fewer, but larger and thinner, or they are single blobs
+	var wide: float = 1.35 if few else 1.0
+	dense *= 0.72 if few else 1.0
+	var n: int = amount(LIFT_PUFFS if lifts else WHIRL_PUFFS * strength)
+	var core: int = 0 if lifts else roundi(n * CORE_SHARE)
+	for i in n:
+		var in_core: bool = i < core
+		var arm: int = i % 3
+		var u: float = (float(i) + rng.randf()) / float(core) if in_core else (float((i - core) / 3) + rng.randf()) / ceilf(float(n - core) / 3.0)
+		u = minf(u, 1.0)
+		var away: float
+		var s1: float
+		var alpha: float
+		var born: float
+		var life: float
+		if lifts:
+			away = radius * rng.randf_range(0.55, 1.1) * (1.0 - 0.35 * u)
+			s1 = lerpf(0.22, 0.29, u) * rng.randf_range(0.8, 1.15) * (1.2 if few else 1.0)
+			alpha = lerpf(0.36, 0.30, u)
+			born = (1.0 - u) * 0.30 * rng.randf()
+			life = rng.randf_range(0.50, 0.82)
+		elif in_core:
+			away = radius * rng.randf_range(0.20, 0.38)
+			s1 = lerpf(0.26, 0.44, u) * rng.randf_range(0.9, 1.1)
+			alpha = lerpf(0.82, 0.58, u)
+			born = 0.06 * rng.randf()
+			life = rng.randf_range(1.45, 1.70)
+		else:
+			away = radius * rng.randf_range(0.82, 1.06)
+			s1 = lerpf(0.17, 0.30, u) * rng.randf_range(0.85, 1.2)
+			alpha = lerpf(0.90, 0.72, u)
+			born = 0.14 * rng.randf()
+			life = rng.randf_range(1.15, 1.6)
+		var hgt: float = height * lerpf(0.02, 1.0, u)
+		var th: float = arm0 + float(arm) * TAU / 3.0 + rng.randfn() * (0.10 if not lifts else 0.35) + SENSE * hgt * 1.0
+		var tone: float = (0.30 if arm == 0 and not in_core else 1.0) * rng.randf_range(0.88, 1.12)
+		s1 *= wide
+		_put(PUFF, Transform3D(Vector3(to.x, hgt, to.z), Vector3(s1 * 0.45, s1, SENSE * rng.randf_range(10.5, 13.0)), Vector3(away, at.y, th), at),
+			Color(dust.r * tone, dust.g * tone, dust.b * tone, clampf(alpha * dense, 0.0, 0.99) + floorf((0.06 if lifts else 0.40) * 50.0)),
+			now + born, life, CORE if in_core else WHIRL)
+	for i in amount(WHIRL_CHIPS * strength):
+		var leaf: bool = i % 3 != 2 if g == Ground.DUST else (i % 3 == 0 and g != Ground.WATER)
+		if g == Ground.WATER and i % 2 == 0:
+			continue
+		var c: Color = leaf_tint() if leaf else stone_tint(ROCK_TINT)
+		if g == Ground.WET:
+			c = Color(c.r * 0.55, c.g * 0.55, c.b * 0.55)
+		_put(CHIP, Transform3D(Vector3(to.x, height * rng.randf_range(0.1, 1.0), to.z), Vector3(rng.randf_range(0.060, 0.090) if leaf else rng.randf_range(0.02, 0.04), 0.0, SENSE * rng.randf_range(8.0, 12.0)),
+			Vector3(radius * rng.randf_range(0.8, 1.35), at.y, rng.randf() * TAU), at), c, now + rng.randf() * 0.15, rng.randf_range(1.8, 2.8), WHIRL_LEAF if leaf else WHIRL_GRIT)
+	if g == Ground.DUST:
+		return
+	# what cannot be carried round is flung off the column's skirt as it turns
+	for i in amount((34.0 if g != Ground.ASH else 40.0) * strength):
+		var a: float = rng.randf() * TAU
+		var o := Vector3(cos(a), 0.0, sin(a))
+		var t: float = rng.randf_range(0.08, 1.1)
+		var way: Vector3 = o.cross(Vector3.UP) * -SENSE * rng.randf_range(1.6, 3.4) + o * 0.9
+		var p: Vector3 = at + to * (1.0 - exp(-t * 7.0)) + o * radius * rng.randf_range(0.3, 0.6)
+		if g == Ground.ASH:
+			spark(EMBER, p + Vector3.UP * rng.randf_range(0.1, height * 0.5), way * 0.8 + Vector3.UP * rng.randf_range(0.8, 2.4), rng.randf_range(0.018, 0.034), rng.randf_range(0.6, 1.2), EMBER_TINT, 2.4, 1.3, 0.4, at.y, 0.12, t)
+		else:
+			drop(WATER, p + Vector3.UP * 0.06, way + Vector3.UP * rng.randf_range(1.2, 3.4 if g == Ground.WATER else 2.2), rng.randf_range(0.02, 0.05), 0.9, SPRAY_TINT, 0.75, at.y, t)
+
+
 func amount(n: float) -> int:
 	return maxi(int(round(n * DENSITY[VfxMaterials.quality])), 1)
 
@@ -334,12 +471,12 @@ func in_disc(n: Vector3) -> Vector3:
 ## Low ring of dust pushed out along the surface plus a few lofted puffs.
 func dust_burst(pos: Vector3, n: Vector3, strength: float, tint: Color = DUST_TINT) -> void:
 	var fy: float = pos.y
-	for i in amount(6.0 + 7.0 * strength):
+	for i in amount(5.5 + 5.0 * strength):
 		var out: Vector3 = in_disc(n)
 		var sp: float = (0.9 + 1.7 * rng.randf()) * (0.6 + 0.8 * strength)
 		var low: bool = i % 3 != 0
 		var v: Vector3 = out * sp + n * (0.15 if low else 0.9) * (0.5 + strength * 0.8)
-		var s1: float = (0.36 + 0.32 * rng.randf()) * (0.65 + 0.55 * strength)
+		var s1: float = (0.30 + 0.28 * rng.randf()) * (0.70 + 0.40 * strength)
 		puff(DUST, pos + out * 0.10 * strength + n * 0.05, v, s1 * 0.35, s1, 0.7 + 0.7 * rng.randf() * (0.7 + 0.5 * strength),
 			tint, (0.50 if low else 0.36) * minf(0.7 + 0.4 * strength, 1.1), 3.4, 0.10, fy, rng.randf_range(-0.8, 0.8), rng.randf() * 0.04)
 

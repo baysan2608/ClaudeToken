@@ -18,7 +18,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 ## How sure is it
 | Checked | How |
 |---|---|
-| Tested | `tools/scripts/test_all.sh`: 20 suites, about 110 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
+| Tested | `tools/scripts/test_all.sh`: 21 suites, about 110 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
 | **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
 
@@ -53,8 +53,9 @@ The first device session decides most of what comes next: follow the checklist i
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
 **Under way:** the realism round (`docs/research/realism_review.md`, briefs in `docs/research/realism/`; people and horizon are still open) and the
-elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): water, fire, ground and rules are being built, each on the branch
-the table names; `body` has begun on top of the rules, `answer` starts once those four are merged. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
+elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound and ground are merged; rules, water and fire are being finished, each
+on the branch the table names; `body` is built on top of the rules and under review; `camera` (the wall gives way when the player stands with the back to it) has begun; `answer` starts once
+rules, water and fire are merged. The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
 History of decisions: `docs/TUNING_LOG.md`, `docs/REVIEW.md`.
