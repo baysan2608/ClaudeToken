@@ -48,7 +48,13 @@ void vertex() {
 		Flight f = field_drift(MODEL_MATRIX[3].xyz, MODEL_MATRIX[0].xyz, MODEL_MATRIX[1].z, MODEL_MATRIX[2].x, age);
 		float size = mix(MODEL_MATRIX[1].x, MODEL_MATRIX[1].y, 1.0 - (1.0 - k) * (1.0 - k) * (fire ? 1.0 - k : 1.0));
 		vec4 frame = fire ? ball_frame : wisp_frame;
-		vec2 p = frame.xy + vec2(UV.x, 1.0 - UV.y) * frame.zw;
+		float page = mix(COLOR.r, COLOR.g, k) * (fire ? ball_last : wisp_last);
+		// only the part of the cell that holds gas at this moment: empty corners cost as much as fire
+		float whole = smoothstep(0.0, 10.0, page);
+		vec2 lo = fire ? mix(vec2(0.22, 0.26), vec2(0.105, 0.12), whole) : vec2(0.05, clamp(0.63 - 0.035 * page, 0.10, 1.0));
+		vec2 hi = fire ? mix(vec2(0.79, 0.86), vec2(0.915, 0.935), whole) : vec2(0.94, 0.99);
+		v_at = mix(lo, hi, UV);
+		vec2 p = frame.xy + vec2(v_at.x, 1.0 - v_at.y) * frame.zw;
 		float flip = seed > 0.5 ? 1.0 : -1.0;
 		vec3 vp = (VIEW_MATRIX * vec4(f.pos, 1.0)).xyz;
 		vec2 up = normalize((mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0)).xy + vec2(0.0, 1e-4));
@@ -70,10 +76,8 @@ void vertex() {
 		vec3 l = normalize(mat3(VIEW_MATRIX) * sun_dir);
 		vec2 right = vec2(up.y, -up.x) * flip;
 		v_sun = vec3(dot(l.xy, right), dot(l.xy, up), l.z);
-		v_at = UV;
-		v_noise = UV * frame.zw * 0.55 + vec2(seed * 7.0, seed * 3.0 - age * 0.35);
-		float page = mix(COLOR.r, COLOR.g, k);
-		v_book = vec4(page * (fire ? ball_last : wisp_last), mod(what, 2.0) * ((fire ? ball_last : wisp_last) + 1.0), fire ? 1.0 : 0.0, soot ? 1.0 : 0.0);
+		v_noise = v_at * frame.zw * 0.55 + vec2(seed * 7.0, seed * 3.0 - age * 0.35);
+		v_book = vec4(page, mod(what, 2.0) * ((fire ? ball_last : wisp_last) + 1.0), fire ? 1.0 : 0.0, soot ? 1.0 : 0.0);
 		// gas that flies past the lens must not fill the picture
 		float near = fire ? smoothstep(1.0, 3.0, -vp.z) : smoothstep(0.5, 1.8, -vp.z);
 		float come = fire ? smoothstep(0.0, 0.05, k) : smoothstep(0.0, 0.12, k);
@@ -99,7 +103,7 @@ void fragment() {
 		mediump vec2 g = book_glide(ball_tex, v_at, v_book.x, v_book.y, ball_last, false, ball_grid, ball_reach, warp, dx, dy);
 		mediump float k = (n.r + n.g - 1.0) * 0.5;
 		mediump float a = clamp(g.y + k * 0.5 * g.y * (1.0 - g.y), 0.0, 1.0);
-		c = book_flame(vec2(clamp(g.x * v_gas.x + k * 0.14, 0.0, 1.0), a), thin * mix(1.0, 0.55, before * smoothstep(0.15, 0.45, v_gas.z)));
+		c = book_flame(vec2(clamp(g.x * v_gas.x + k * 0.14, 0.0, 1.0), a), thin * mix(1.0, 0.40, before * smoothstep(0.10, 0.40, v_gas.z)));
 	} else {
 		mediump vec4 g = book_glide_steam(wisp_tex, wisp_motion, v_at, v_book.x, v_book.y, wisp_last, wisp_grid, wisp_reach, (n.ra - 0.5) * 0.010, dx, dy);
 		mediump float a = g.a * thin * mix(1.0, 0.40, before);

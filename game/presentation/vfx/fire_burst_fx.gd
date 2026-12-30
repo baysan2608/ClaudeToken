@@ -9,16 +9,19 @@ extends VfxEffect
 
 const DURATION: float = 0.76
 const LIGHT_PEAK: float = 2.6
-const LIGHT_COLOR := Color(1.0, 0.66, 0.24)        # orange on grey stone: a redder light turns pink in blue shade
+const LIGHT_COLOR := Color(1.0, 0.70, 0.21)        # orange on grey stone: a redder light turns pink in blue shade
 ## Below this sine of the angle between line of sight and axis a flame is balls, not a card.
 const END_ON: float = 0.55
 ## Shorter ones (a flare-up of the hand) are balls from every side.
 const CARD_MIN: float = 1.2
-## A flame straight up (venting heat) is no taller.
-const TALLEST: float = 2.2
+## A flame straight up (venting heat, thrown from the chest) is no taller.
+const TALLEST: float = 1.6
 ## Metres the flame in the book is long and, at its thickest, high.
 const BOOK_LENGTH: float = 4.35
 const BOOK_HEIGHT: float = 1.25
+## The part of its book a ball of the string plays.
+const BALL_FROM: float = 0.10
+const BALL_TO: float = 0.94
 
 var _light: VfxLight
 var _body: MeshInstance3D
@@ -118,7 +121,7 @@ func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
 	# metres in the court per metre in the book for the ball at the head
 	var girth: float = (0.30 + 0.42 * _intensity) * clampf(0.55 + maxf(_length, 2.4 if stopped else 0.0) * 0.12, 0.42, 1.15)
 	girth = minf(girth, maxf(_length, 0.5) * (0.45 if heavy else 0.35) / (2.0 * GasField.BALL_R) * (2.2 if stopped or _length < CARD_MIN else 1.0))
-	var n: int = f.amount(2.0 if _card else (6.0 if heavy else 4.0))
+	var n: int = f.amount(2.0 if _card else (6.0 if heavy else 4.0)) if _dir.y < 0.7 or not _card else 0      # a column needs none
 	var u0: float = 0.62 if _card else 0.24
 	var away: bool = (o - eye).dot(_dir) > 0.0
 	for j in n:
@@ -132,13 +135,13 @@ func _burn(o: Vector3, eye: Vector3, floor_y: float) -> void:
 		farthest = maxf(farthest, rest + GasField.BALL_R * s * (1.0 if stopped else 0.55))
 		var d: Vector3 = _lifted(f.in_cone(_dir, 0.06 if not stopped else 0.03))
 		var drag: float = 11.0
-		g.ball(o + _dir * minf(0.08, rest), d * rest * drag, s * 0.22, s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), 0.10, 1.0, drag, 4.0,
+		g.ball(o + _dir * minf(0.08, rest), d * rest * drag, s * 0.22, s, (_life - wait + 0.05 * r.randf()) * (0.86 if _card else 1.0), BALL_FROM, 1.0 if _card else BALL_TO, drag, 4.0,
 			floor_y, wait, 0.96 if _card else 1.0, 1.0, r.randf_range(-1.4, 1.4))
 	if stopped:
 		_splay(f, g, o, girth, floor_y)
 	if heavy and VfxMaterials.quality >= 1:                     # what a blaze leaves: one slow wisp of soot
 		var at: float = 0.40 if _dir.y > 0.7 else 0.62
-		g.wisp(GasField.SOOT, o + _dir * _length * at - Vector3.UP * 0.35, _dir * 0.35 + Vector3.UP * 0.25, girth * 0.9, girth * 1.5, 1.2, 0.25, 0.12, 0.85, false, floor_y, _life * 0.62)
+		g.wisp(GasField.SOOT, o + _dir * _length * at - Vector3.UP * 0.35, _dir * 0.35 + Vector3.UP * 0.25, girth * 0.9, girth * 1.4, 1.2, 0.68, 0.12, 0.85, false, floor_y, _life * 0.62)
 	# embers: slow and orange in a jab, thrown farther by the heavy release
 	for i in f.amount(8.0 + 10.0 * _intensity):
 		var ev: Vector3 = f.in_cone(_dir, 0.34) * _length * r.randf_range(1.0, 1.9 if stopped or not heavy else 3.2)
@@ -215,7 +218,8 @@ func _apply(t: float) -> void:
 func shine(t: float) -> float:
 	if t >= _life:
 		return 0.0
-	var e: float = maxf(GasBooks.glow("jet", _page(t)), 0.75 * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.06, 0.20, t)))
+	var burns: float = GasBooks.glow("jet", _page(t)) if _card else GasBooks.glow("ball", GasBooks.seconds("ball") * lerpf(BALL_FROM, BALL_TO, t / _life))
+	var e: float = maxf(burns, 0.75 * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.06, 0.20, t)))
 	if not _steady:
 		e *= 1.0 + 0.10 * sin(t * TAU * 8.7 + _flicker) + 0.07 * sin(t * TAU * 11.6 + _flicker * 2.3)
 	return e * (1.0 - smoothstep(0.85, 1.0, t / _life))

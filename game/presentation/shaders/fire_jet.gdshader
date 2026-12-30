@@ -33,7 +33,9 @@ void vertex() {
 	vec3 o = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	vec3 ax = normalize(mat3(VIEW_MATRIX) * axis);
 	vec3 up = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
-	vec2 p = frame.xy + vec2(UV.x, 1.0 - UV.y) * frame.zw;
+	// only the part of the cell that holds gas at this moment: empty corners cost as much as fire
+	v_at = mix(vec2(0.01, 0.12), vec2(min(0.27 + 0.16 * moment, 0.96), 0.93), UV);
+	vec2 p = frame.xy + vec2(v_at.x, 1.0 - v_at.y) * frame.zw;
 	vec3 mid = normalize(o + ax * 2.2 * size.x);
 	float c = dot(ax, mid);
 	float s = sqrt(max(1.0 - c * c, 0.0004));
@@ -43,7 +45,6 @@ void vertex() {
 	rise *= side < -0.05 || (side < 0.05 && seed > 0.5) ? -1.0 : 1.0;     // gas rises; one thrown straight up may lie either way round
 	float along = p.x / view_sine * size.x;
 	vec3 vp = o + right * along * s + mid * c * clamp(along, 0.0, 5.2 * size.x) + rise * p.y * size.y;
-	v_at = UV;
 	v_along = vec2(along, -vp.z);
 	v_watch = gas_watch(vp, focus, VIEW_MATRIX);
 	VERTEX = vp;
