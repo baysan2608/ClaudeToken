@@ -111,6 +111,8 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id,
 			"damage": d.heavy_damage if heavy else d.damage, "balance": d.heavy_balance if heavy else d.balance,
 			"knock": dir * knock + Vector3(0, 1.5, 0), "kind": "air", "from": a.chest()})
+	if heavy:
+		Cover.blown(w, a, dir, rng_m, cone)
 	var cos_lim := cos(deg_to_rad(cone))
 	var light := OPEN_WIND_MASS if a.boons.has("open_wind") else LIGHT_MASS
 	for b in w.bodies:

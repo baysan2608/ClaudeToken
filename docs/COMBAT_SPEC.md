@@ -206,7 +206,7 @@ fighter when she stands in reach of it or up to 4 m short on her way to them, an
 | `feet_frozen` | actor, at, secs | held by the feet until `ActorState.feet_until` (a tick), which moves forward when he is torn loose |
 | `ice_crack` | id, at, k | a stone too light to break it came down on it; k: `hurt` now |
 | `ice_gone` | id, at, r, why, fell | why: `fire`, `weight`, `age`; fell: ids of those who stood on it and are in the pool now |
-| `cover_hit` | solid, at, normal, k, wear, stage | solid: index in `solids`; k: the share of what it bears that this blow took |
+| `cover_hit` | solid, at, normal, k, wear, stage | solid: index in `solids`; k: the share of what it bears that this blow took. Lava tells it every 0.25 s. The blow that breaks it is told too, with stage 2, just before `cover_break` |
 | `cover_break` | solid, at, dir (flat), bodies, hit | its upper part falls along dir; bodies: ids of the stones left, hit: ids of the actors struck |
 
 **Ice floor** (`IceFloor`). Two ways to it, both the ice lance (Water, Strike held) or any whole lance that flies:
@@ -229,6 +229,24 @@ At most 6 sheets (the oldest goes) and 9 s each. What thaws a puddle at the end 
   in: wet, minus 25 Balance (not while evading). When it goes by fire or age he only gets wet.
 * **Current**: ice does not conduct. Who stands on it, or is held in it, is joined to nothing, and a bolt into it goes nowhere.
 * `Place.strike` offers `freeze` {at, size, body} when a lance thrown now would freeze something and can be paid.
+
+**Cover that breaks** (`Cover`; the pieces are listed in `ArenaMap.cover`): the cover wall of the Quarter, the four stumps of the Cistern, the two tile stacks of the Kiln. Each bears
+900 kg m/s in all: whole, cracked from 40 %, broken at 100 %. All other stone bears everything.
+
+| Blow | kg m/s | of a whole piece |
+|---|---|---|
+| a thrown stone (what comes down on top: its fall only) | mass × speed | shot 38 to 40 %, heave about 75 % |
+| a sent wall | 120 kg × its speed, 4 to 10 m/s | 53 % at the end of its way, all of it from 7.5 m/s up |
+| a cyclone, on everything in its cone that no raised wall shelters | 270 | 30 % |
+| lava that lies against it | 3 a second for each kg | 45 kg until it has set: over 40 % |
+
+A single blow under 2 % is none. Ice, water, flame, loose stones and fighters do nothing to it.
+
+* **It breaks**: what stands above 0.5 m falls straight through the face away from the last blow. Whoever is within 1.6 m of that face, no wider than the piece, takes 14 and 40 Balance and is
+  thrown back. It comes from above: arms do not stop it. The answers: go when it is cracked, evade, or a raised wall between (it takes half its strength for that). Whoever stood on top just comes down.
+* **What stays**: a stump of 0.5 m, too high for lava and a sent wall, low enough to see, throw and jump over (from the platforms of the Cistern it is a step), and two stones of 45 kg
+  at its foot for either side (`ground_taken`).
+* **At most two pieces a round.** The others still crack, and stand (`wear` stops at 0.99).
 
 ## 7. Flagship exchange: stone → lava → wave → rock
 
