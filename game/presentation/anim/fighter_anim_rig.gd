@@ -37,6 +37,7 @@ const LOOK_RATE := 7.0               # 1/s
 const GAZE_RATE := 22.0
 const MAX_DROP := 0.40               # m the pelvis may follow a low foot
 const REACH := 0.988                 # share of the leg length used before the pelvis gives way
+const REACH_AT_EASE := 0.996         # ... of one who only stands there (LocomotionBlender.C.REST): nothing pulls at his knees
 const LEAN_W := TAU * 1.9            # lean spring: rocks once past upright after a stop
 const LEAN_Z := 0.58
 const RUN_RISE := 0.035              # m
@@ -85,7 +86,6 @@ var lean_target := Vector2.ZERO      # x = pitch (+ forward), y = roll (+ toward
 var look_world := Vector3.ZERO
 var look_target_w := 0.0
 var aim_yaw := 0.0                   # rad, + turns the chest toward the character's left
-var bow := 0.0                       # rad the trunk is bent forward: two who greet each other (WaitingRival)
 var aim_pitch := 0.0                 # rad, + up
 var aim_target_w := 0.0
 var ik_target_w := 0.0
@@ -656,6 +656,7 @@ func _modify(sk: Skeleton3D) -> void:
 	if idle_w > 0.01:
 		# Two slow incommensurate waves: the weight drifts from foot to foot and never repeats.
 		sway = (sin(ph * 0.61) * 0.6 + sin(ph * 0.27 + 1.3) * 0.4) * idle_w
+		sway *= 1.0 - 0.75 * loco.w[LocomotionBlender.C.REST]       # (that clip shifts its weight itself, over straight legs)
 		body.x += sway * 0.022
 		body.z += sin(ph * 0.43 + 0.7) * 0.010 * idle_w
 	if hits.awake:
@@ -690,7 +691,7 @@ func _modify(sk: Skeleton3D) -> void:
 		gh = bq * gh
 	if use_ik:
 		var need := 0.0
-		var lm := _leg_len * REACH
+		var lm := _leg_len * lerpf(REACH, REACH_AT_EASE, loco.w[LocomotionBlender.C.REST])
 		for i in 2:
 			if feet[i].mode == FootPlanter.M.FREE and not carried:
 				continue
@@ -720,12 +721,12 @@ func _modify(sk: Skeleton3D) -> void:
 	var breathe := br * br_amp
 	var ay := aim_yaw * aim_w - PUNCH_YAW * punch_side * jab
 	var gs2 := spine_from * l[S.SPINE]
-	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5 + bow * 0.55) \
+	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 0.9) * gs2
 	l[S.SPINE] = gh.inverse() * gs2
 	var gc := gs2 * l[S.CHEST]
 	gc = Quaternion(Vector3.UP, ay * 0.6 + look_yaw * 0.18) \
-		* Quaternion(Vector3(1, 0, 0), pitch * half - breathe * 1.4 + bow - aim_pitch * aim_w * 0.5) \
+		* Quaternion(Vector3(1, 0, 0), pitch * half - breathe * 1.4 - aim_pitch * aim_w * 0.5) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 1.1) * gc
 	l[S.CHEST] = gs2.inverse() * gc
 	# arms: ride the breath, rise when a blow is coming, sink when spent, trail behind hits

@@ -1,6 +1,6 @@
 # Fighter rig and animation (`fighter.glb`)
 
-One articulated fighter (about 1.75 m) with seven exchangeable outfits, baked textures and 90 in-place animation clips, generated
+One articulated fighter (about 1.75 m) with seven exchangeable outfits, baked textures and 133 in-place animation clips, generated
 entirely by script from an empty Blender scene. Gameplay code moves the character; the animation is presentation only.
 Original design: nothing here references any existing franchise and no third-party asset is used.
 
@@ -18,15 +18,15 @@ Original design: nothing here references any existing franchise and no third-par
 | `parts.py`, `fighter_character.py` | cache and part record; the parts list: triangle budgets, UV cuts, weights, outfit membership |
 | `lowpoly.py`, `textures.py`, `clay.py` | decimation, UV unwrap and packing, skin weights; surface painting and Cycles bakes; clay previews |
 | `fighter_skeleton.py`, `fighter_scene.py` | rest skeleton; node and material set-up |
-| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py`, `clips_strikes.py`, `clips_victory.py`, `clips_guards.py`, `clips_flow.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue; the second and third strike of each tap; how each of the six wins; what joins one move to the next |
+| `fighter_pose.py`, `fighter_dsl.py`, `fighter_hands.py`, `fighter_clips.py`, `clips_strikes.py`, `clips_victory.py`, `clips_guards.py`, `clips_flow.py`, `clips_ways.py`, `clips_moves.py`, `clips_rest.py` | pose engine (FK + analytic IK), key/ease DSL, finger grips, the clip catalogue; the second and third strike of each tap; how each of the six wins; what joins one move to the next; how each element walks, sets off, stops and turns; how people stand and bow when nobody fights |
 | `skinning.py`, `hems.py` | shared weight fields (armhole, workshop pose); clean garment borders |
 | `validate_fighter.py`, `fighter_preview.py`, `validate_fighter.gd` | validation, Blender side and Godot side |
 | `feet.py`, `deform.py` | foot skate check; cloth stretch and show-through check per outfit and pose (both used by `validate_fighter.py`) |
 | `quick_look.py` | strips of clips straight from the glb, or of the running game from `.pose` files, in a second and without the engine (below) |
 | `pose_sheet.py` | six outfits x ten extreme poses rendered by the engine |
 | `godot_preview_closeup.gd` | engine close-ups and contact strips of any clip, view and outfit |
-| `assets_src/fighter.blend` | armature, all meshes, all 90 actions (fake-user, LINEAR keys, 30 fps) |
-| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 90 animations (no images) |
+| `assets_src/fighter.blend` | armature, all meshes, all 133 actions (fake-user, LINEAR keys, 30 fps) |
+| `game/assets/characters/fighter.glb` | glTF binary: skin, base mesh, outfit meshes, 133 animations (no images) |
 | `game/assets/characters/textures/fighter_*.png` | eight 1024 px atlases x albedo / normal / orm, plus `fighter_detail.png` (four tiling 512 px layers, a texture array: linen, skin, gauze, hair) and `fighter_folds.png` (folds of a garment, 512 px) |
 | `game/assets/characters/fighter_clips.json` | `{clip: {duration, loop, contact, notes, frames}}` |
 | `game/assets/characters/fighter_hair.gdshader` | the nap: strand shells of cropped hair (the `NAP` parts of `fighter_surface.gdshaderinc`) |
@@ -222,8 +222,8 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
   Durations are therefore multiples of 1/30 s: a requested 0.35 s clip is 11 frames = 0.3667 s, 0.45 s is 0.4667 s; the
   json and the Godot `Animation.length` carry the real values. Contacts are snapped to the nearest frame the same way.
 * Loops: the last key repeats the first (frame N == frame 0) and the length is N/30, so wrapping is seamless.
-  Loop flags live in `fighter_clips.json` and are applied at import by `fighter_post_import.gd` (verified: 28 looping clips
-  import with `LOOP_LINEAR`, the other 50 with `LOOP_NONE`).
+  Loop flags live in `fighter_clips.json` and are applied at import by `fighter_post_import.gd` (verified: 57 looping clips
+  import with `LOOP_LINEAR`, the other 76 with `LOOP_NONE`).
 * **Root policy**: `root` has no tracks at all, in no clip. `hips` has rotation + local position (bob/shift/lowering); every
   other deform bone has a rotation track. The 16 finger bones have rotation tracks in every clip too, so no pose
   leaks from one clip into the next.
@@ -241,13 +241,18 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
   the design ground speed, so feet do not skate when the root moves at that speed (scale playback by actual / design speed).
   Hips are lowered automatically wherever a planted leg would overstretch.
 
-## Clips (90)
+## Clips (133)
 
-`frames` x 1/30 = duration. "spec" shows the requested value where 30 fps quantisation changes it.
+`frames` x 1/30 = duration. "spec" shows the requested value where 30 fps quantisation changes it. Not in the table: the 36 ways to walk, set off, stop, cut and turn
+(`clips_ways.py`, `clips_moves.py`; `docs/ANIMATION_RUNTIME.md`).
 
 | clip | frames | duration s | loop | contact s | description |
 |---|---|---|---|---|---|
 | `idle` | 60 | 2.000 | loop | - | Relaxed bladed ready stance: the ribs open and the shoulders ride up on the breath, sink on the way out; the weight drifts onto the lead leg and back. Feet planted. |
+| `rest` | 180 | 6.000 | loop | - | Standing where nobody fights: the weight on one nearly straight leg, the pelvis dropped to the other side, arms hanging with open hands; one slow breath, then the weight goes over to the other leg for another and back. Feet planted. |
+| `rest_mason` | 180 | 6.000 | loop | - | The same for Mason: one hand laid over the other before the belt. |
+| `rest_warden` | 180 | 6.000 | loop | - | The same for the Warden: hands behind the back, chest open. |
+| `bow` | 60 | 2.000 | once | - | Two who are about to fight greet each other: the free foot is lifted in beside the other, the trunk goes down 50 deg out of hips, spine and neck, the hands slide down the thighs, the look goes to the floor; up again, the head last. Starts in `rest`, ends upright with the feet together. |
 | `stance_earth` | 60 | 2.000 | loop | - | Wide low horse stance; slow heavy breathing |
 | `stance_water` | 72 | 2.400 | loop | - | Bladed stance, fluid hip weight shift, flowing hands |
 | `stance_fire` | 36 | 1.200 | loop | - | Forward pressure, fists up, light bounce (two per loop) |
@@ -265,7 +270,10 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `fall` | 24 | 0.800 | loop | - | Airborne descent, arms up/out, legs staggered |
 | `land` | 9 | 0.300 | once | 0.067 | Touchdown at contact, knees absorb, rise to ready; feet planted from contact |
 | `glide` | 48 | 1.600 | loop | - | Arms spread wide, body pitched forward, legs trailing, wing flutter |
-| `air_dash` | 9 | 0.300 | once | 0.133 | Tuck then streamline forward (superman); hold the last pose |
+| `air_dash` | 10 | 0.333 | once | 0.200 | Thrown by the wind: one push off the rear foot, then a long low flight with the lead arm and shoulder ahead, one knee drawn up and the other leg streaming behind, hips and chest unwinding on the way; the front foot lands and stays, he sinks over it into the stance. contact = the front foot lands. |
+| `air_dash_l` | 10 | 0.333 | once | 0.200 | The same flight to the character's left: the far foot pushes and streams behind, near shoulder, arm and knee go first, the chest and the open palm stay towards the rival. contact = the near foot lands. |
+| `air_dash_r` | 10 | 0.333 | once | 0.200 | The same to the character's right. contact = the near foot lands. |
+| `air_dash_back` | 10 | 0.333 | once | 0.200 | Blown away from the rival: the front foot shoves, the hips go first, then he lies back along the way with one arm reaching behind him and the front leg long towards the rival; the rear foot lands and stays, the trunk comes up over it. contact = the rear foot lands. |
 | `guard` | 48 | 1.600 | loop | - | Held block, forearms up, knees bent, slight tension breathing |
 | `deflect` | 11 | 0.367 (spec 0.35) | once | 0.067 (spec ~0.08) | Cross-body parry with hip turn |
 | `earth_wall` | 12 | 0.400 | once | 0.167 (spec ~0.18) | Stomp (contact) then both palms rise |
@@ -338,14 +346,14 @@ Added bones (left side; `.R` finger bones mirror x). Every finger bone's local Z
 | `wall_send` | 18 | 0.600 | - | 0.233 | Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s). |
 | `hearth_draw` | 48 | 1.600 | loop | - | Hand over hand: one reaches out to the fire while the other pulls what it has taken in and round the body. Loops. |
 
-Simplified clips (kept deliberately simple, mostly pose-to-pose): `fall`, `glide`, `air_dash`, `stagger`, `water_freeze`, `earth_hold`, `magma_hold`. `knockdown`/`getup`
+Simplified clips (kept deliberately simple, mostly pose-to-pose): `fall`, `glide`, `stagger`, `water_freeze`, `earth_hold`, `magma_hold`. `knockdown`/`getup`
 use the whole-body lying pose (root stays put; the body then extends about 0.9 m behind and 0.7 m ahead of the root).
 
 ## Validation results
 
 Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 
-1. **Visual** (`assets_src/fighter_contact_sheet.jpg`: rest + 19 key poses, front and side; `fighter_deform_check.jpg`: elbows
+1. **Visual** (`assets_src/fighter_contact_sheet.jpg`: the unposed body + 19 key poses, front and side; `fighter_deform_check.jpg`: elbows
    folded, arms overhead / across / back, deep squat, 90 degree knee lift, back kick, twist+bend). Cycles CPU previews,
    because Workbench needs libEGL, which the headless box lacks. Reviewed by eye and fixed: weights that followed the wrong
    bone below the hips, hair/head crown shape, collar trim gap, hand/pose reach, backwards-trailing knee flips. No joint
@@ -356,13 +364,14 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
    | group | worst result |
    |---|---|
    | idle, 4 stances, guard, deflect, hit_*, stagger, every other earth / water / fire / lightning / air clip | **0.00 cm** |
+   | `rest`, `rest_mason`, `rest_warden`, `bow` | 0.00, the bow 0.21 cm |
    | `earth_throw`, `lightning_release` (rear foot pivots) | 0.86, 0.64 cm |
    | `walk`, `run`, `strafe_l/r`, `walk_back` (ground speed compensated) | 1.04, 1.09, 0.61, 0.61, 0.61 cm |
    | `jump` (push-off), `knockdown` (fall) | 1.27, 0.87 cm |
 
    The validator fails above 1.5 cm, except for clips in which the feet are thrown or dragged on purpose (`DRAGGED`: `hit_heavy`, `stagger`, the falls,
    `getup_fwd`, `defeat`, the wins; the runtime frees or plants the feet there), turn on the ball of the standing foot (the kicks, `fire_cross`, `air_palm`) or step against
-   ground that goes by (the evades: the 2.8 m of the simulation are in the clip). Smaller values of the remaining clips are in the report.
+   ground that goes by (the evades and the four flights of the Air dash: the 2.8 and 4.6 m of the simulation are in the clip). Smaller values of the remaining clips are in the report.
    The floor-penetration and IK-reach numbers of the first mesh were not measured again.
 3. **Cloth** (`deform.py`, `assets_src/fighter_deform_report.json`; 24 extreme poses per outfit). The validator fails if:
    * an outfit part stretches more than 2.2x (99.5th percentile of edge length posed / as sewn; trousers 2.25x: they are worst in the crotch, in the deep
@@ -378,7 +387,7 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 
    `assets_src/fighter_pose_sheet.jpg` shows six outfits x ten poses with the final textures; reviewed by eye, no torn cloth.
 4. **Godot import** (`validate_fighter.gd`): 46 bones, slot names, texture compression and mipmaps, texture memory, outfit
-   triangle budgets, default visibility, no track on a simulated bone, 90 clips with matching lengths and loop modes: all pass.
+   triangle budgets, default visibility, no track on a simulated bone, 133 clips with matching lengths and loop modes: all pass.
    Rest height 1.74 m without head cover; character **faces +Z**; left hand at +X. Seven clip/time samples of nine bones against
    Blender: **max error 0.01 mm**.
 5. **Engine render** (`godot_preview_closeup.gd` and `tools/scripts/capture.sh`, Forward Mobile on a software rasteriser): all six
@@ -398,12 +407,13 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 * Linear-blend skinning: with the arms overhead the cloth under the armpit is visibly stretched; wrist twist beyond about 90 degrees
   candy-wraps the forearm (it takes half of the twist).
 * `air_gust` keeps the feet planted and twists the legs up to about 30 degrees against them during the coil; the unwind
-  peaks near 30 degrees of body yaw per frame, so it reads as a hard whip. `air_dash`/`earth_lift` start with a fast wrist
-  roll (100+ degrees per frame).
-* `evade_*` step against the ground the drawn body covers (2.64 m in 0.3 s, the start of `FighterView._lag` included; `_TRAVEL` in `fighter_clips.py`: change both together): seen in place, without the game moving him, the feet slide. Their contact is the
+  peaks near 30 degrees of body yaw per frame, so it reads as a hard whip. `earth_lift` starts with a fast wrist
+  roll (87 degrees in a frame), and in `air_dash` the leading forearm unfolds by 101 degrees in one.
+* The Air dash covers four fifths of its way in 0.13 s, so there are four drawn poses of flight at 30 fps, eight pictures at 60; none is held.
+* `evade_*` step against the ground the drawn body covers (2.64 m in 0.3 s, the start of `FighterView._lag` included; `_TRAVEL` in `fighter_clips.py`: change both together), `air_dash*` likewise (4.31 m, `_DASH`): seen in place, without the game moving him, the feet slide. Their contact is the
   landing foot, that of `jump` the take-off; neither is an impact.
 * Asymmetries: the left foot is always the lead foot in stances; `earth_throw`, `water_whip`, `lightning_release` use the
-  right arm, `fire_jab` the left. Only the evades and strafes come as left/right pairs (mirrors).
+  right arm, `fire_jab` the left. Only the evades and strafes come as left/right pairs (mirrors), and the Air dash (one recipe for both sides, `dash_side`).
 * Lying poses (`knockdown`, `getup`) extend far from the root (0.9 m behind, 0.7 m ahead); the game must place the root
   accordingly. In the lying pose the lowest skinned vertices are within 1 cm of the floor (soles -0.4 cm).
 * `fighter.glb.import` is generated by Godot; if the post-import script path is lost (for example after "Reimport" with

@@ -128,7 +128,7 @@ func test_somebody_is_there() -> void:
 		check(r.can_challenge(g.player), "%s: may be challenged at %s" % [q[1], g.player.pos])
 		_strike()
 		_go(40)
-		check(r.view.rig == null or r.view.rig.bow > 0.4, "%s bows" % q[1])
+		check(r.view._cur == "bow" and g.fighters[g.player.id]._cur == "bow", "%s bows, and so does he (%s, %s)" % [q[1], r.view._cur, g.fighters[g.player.id]._cur])
 		var ticks := 0
 		while g.activity.duel == null and ticks < 300:
 			_go(1)

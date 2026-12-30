@@ -10,6 +10,7 @@ DEG = math.pi / 180.0
 
 RELAX = (0.30, 0.40, 0.25, 0.25, 0.0)
 SOFT = (0.16, 0.26, 0.12, 0.10, 0.3)
+HANG = (0.20, 0.27, 0.16, 0.18, 0.15)
 FIST = (1.0, 1.0, 1.0, 1.0, 0.0)
 LOOSE_FIST = (0.72, 0.80, 0.70, 0.80, 0.0)
 OPEN = (0.03, 0.05, 0.03, -0.25, 1.0)
@@ -22,6 +23,8 @@ BOLT = (0.03, 0.98, 1.0, 1.0, 0.0)
 # clip -> grip for both hands, or [(frame, left, right), ...]; frames are eased with a smoothstep
 GRIPS = {
     "idle": [(0, RELAX, RELAX), (30, (0.26, 0.35, 0.22, 0.25, 0.0), (0.34, 0.45, 0.25, 0.25, 0.0))],
+    "rest": [(0, HANG, HANG), (60, SOFT, HANG), (120, HANG, SOFT)], "rest_mason": [(0, HANG, SOFT)], "rest_warden": [(0, SOFT, LOOSE_FIST)],
+    "bow": [(0, HANG, HANG), (10, BLADE, BLADE), (52, BLADE, BLADE), (60, HANG, HANG)],
     "stance_earth": [(0, LOOSE_FIST, LOOSE_FIST), (30, FIST, FIST)],
     "stance_water": [(0, SOFT, BLADE), (36, BLADE, SOFT)],
     "stance_fire": FIST,
@@ -37,7 +40,8 @@ GRIPS = {
     "fall": SPLAY,
     "land": [(0, SPLAY, SPLAY), (4, CLAW, CLAW), (9, RELAX, RELAX)],
     "glide": [(0, OPEN, SPLAY), (24, SPLAY, OPEN)],
-    "air_dash": [(0, SPLAY, SPLAY), (2, LOOSE_FIST, LOOSE_FIST), (5, BLADE, BLADE)],
+    "air_dash": [(0, OPEN, OPEN), (2, BLADE, SOFT), (5, OPEN, OPEN)], "air_dash_l": [(0, OPEN, OPEN), (2, BLADE, SOFT), (5, OPEN, OPEN)],
+    "air_dash_r": [(0, OPEN, OPEN), (2, SOFT, BLADE), (5, OPEN, OPEN)], "air_dash_back": [(0, OPEN, OPEN), (2, OPEN, BLADE), (5, OPEN, OPEN)],
     "guard": FIST,
     "deflect": [(0, FIST, FIST), (2, BLADE, FIST), (6, BLADE, FIST), (11, FIST, FIST)],
     "earth_wall": [(0, LOOSE_FIST, LOOSE_FIST), (3, CLAW, CLAW), (6, CLAW, CLAW), (10, OPEN, OPEN), (12, LOOSE_FIST, LOOSE_FIST)],

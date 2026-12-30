@@ -126,11 +126,11 @@
     "frames": 48
   },
   "air_dash": {
-    "duration": 0.3,
+    "duration": 0.3333,
     "loop": false,
-    "contact": 0.1333,
-    "notes": "Burst: tuck then streamline forward (superman). Hold last pose or blend to glide/fall.",
-    "frames": 9
+    "contact": 0.2,
+    "notes": "Thrown by the wind: one push off the rear foot, then a long low flight with the lead arm and shoulder ahead, one knee drawn up and the other leg streaming behind, hips and chest unwinding on the way; the front foot lands and stays, he sinks over it into the stance. contact = the front foot lands.",
+    "frames": 10
   },
   "guard": {
     "duration": 1.6,
@@ -880,5 +880,54 @@
     "contact": null,
     "notes": "Air turns on the spot: head and shoulders first, the hips and the feet come round after them.",
     "frames": 12
+  },
+  "air_dash_l": {
+    "duration": 0.3333,
+    "loop": false,
+    "contact": 0.2,
+    "notes": "The same flight to the character's left: the far foot pushes and streams behind, near shoulder, arm and knee go first, the chest stays open to the rival and turns back to him; the near foot lands. contact = the near foot lands.",
+    "frames": 10
+  },
+  "air_dash_r": {
+    "duration": 0.3333,
+    "loop": false,
+    "contact": 0.2,
+    "notes": "The same to the character's right. contact = the near foot lands.",
+    "frames": 10
+  },
+  "air_dash_back": {
+    "duration": 0.3333,
+    "loop": false,
+    "contact": 0.2,
+    "notes": "Blown away from the rival: the front foot shoves, the hips go first, then he lies back along the way with one arm reaching behind him and the front leg long towards the rival; the rear foot lands and stays, the trunk comes up over it. contact = the rear foot lands.",
+    "frames": 10
+  },
+  "rest": {
+    "duration": 6.0,
+    "loop": true,
+    "contact": null,
+    "notes": "Standing, nobody to fight: the weight on the left leg, the pelvis dropped to the other side, arms hanging with open hands; one slow breath, then the weight goes over to the right leg for another and back. Feet planted, knees nearly straight.",
+    "frames": 180
+  },
+  "rest_mason": {
+    "duration": 6.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The same for Mason: one hand laid over the other before the belt.",
+    "frames": 180
+  },
+  "rest_warden": {
+    "duration": 6.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The same for the Warden: hands behind the back, chest open.",
+    "frames": 180
+  },
+  "bow": {
+    "duration": 2.0,
+    "loop": false,
+    "contact": null,
+    "notes": "Two who are about to fight greet each other: the free foot is lifted in beside the other, the trunk goes down out of the hips, the hands slide down the thighs, the look goes to the floor; up again, the head last. Starts in rest, ends upright with the feet together.",
+    "frames": 60
   }
 }

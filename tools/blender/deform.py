@@ -237,7 +237,7 @@ def contact_sheet(parts, low, outfits, poses, views, out, res=(300, 400), sample
     for o in outfits:
         pcs = assemble(parts, low, o)
         for clip, f in poses:
-            M = pose_matrices(clip, f) if clip != "rest" else None
+            M = pose_matrices(clip, f) if clip != "unposed" else None
             L = []
             for q in pcs:
                 X = q.at(M) if M is not None else q.P

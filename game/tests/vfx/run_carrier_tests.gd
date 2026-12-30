@@ -1,6 +1,6 @@
 extends SceneTree
-## What carries a rider (RideFX, told by FxDirector) and the wake of a glide: there at once, under the feet all the way, gone in the end, and for no
-## more draws than were agreed.
+## What carries a rider or a dash (RideFX, told by FxDirector) and the wake of a glide: there at once, under the feet all the way, gone in the end, and
+## for no more draws than were agreed.
 ##   tools/scripts/godot.sh --headless -s res://tests/vfx/run_carrier_tests.gd [-- --time]      --time: prints microseconds a frame of one rider
 ## Exits with code 0 on success, 1 on failure.
 
@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_not_too_many()
 	_bound_anew()
 	_glide()
+	_dash()
 	_grows_not()
 	if "--time" in OS.get_cmdline_user_args():
 		_time()
@@ -279,6 +280,77 @@ func _glide() -> void:
 	_fx._update_glides(DT)
 	_check(f.alive_count(VfxFields.PUFF) == n, "once")
 	_fx.fighters.erase(_a.id)
+
+
+## The air that throws a dash is the one that carries a rider: under his feet in the tick in which he pushes off, with the drawn body all the way, open
+## when he stands. Held, the dash goes on as a ride on the same whirl. Of the wind itself nothing is drawn.
+func _dash() -> void:
+	for held: bool in [false, true]:
+		for deg: float in [0.0, 90.0, 180.0, -90.0, 35.0]:
+			_stage(Sim.Element.AIR)
+			var nm := "%.0f deg%s" % [deg, ", held" if held else ""]
+			var fv := FighterView.new()
+			root.add_child(fv)
+			fv.setup(_a.id, {})
+			fv.snap(_a)
+			_fx.fighters[_a.id] = fv
+			_h.it(_a).move = _a.forward().rotated(Vector3.UP, deg_to_rad(deg))
+			_h.press(_a, "ride" if held else "evade")
+			var stood := fv.global_position
+			var n: RideFX = null
+			var flown := 0
+			var rode := 0
+			var off := 0.0
+			for k in 60:
+				_h.log.clear()
+				_h.step()
+				_fx.handle(_h.log)
+				if k == 0:
+					_check(_h.log.any(func(e: Dictionary) -> bool: return e.type == "evade" and e.get("dash", false)), "%s: he dashes" % nm)
+					_check(_rides().size() == 1, "%s: the carrier is there on the first tick (%d)" % [nm, _rides().size()])
+					if _rides().is_empty():
+						break
+					n = _rides()[0]
+					_check(n.riding and n.visible and n.element == Sim.Element.AIR, "%s: of air, and seen" % nm)
+					_check(Vector2(n._at.x - stood.x, n._at.z - stood.z).length() < 0.01, "%s: it begins where he stood (%s, %s)" % [nm, n._at, stood])
+					var puffs: int = _views.pool.fields.alive_count(VfxFields.PUFF)
+					_check(puffs >= 10, "%s: the dust at his feet goes up (%d puffs)" % [nm, puffs])
+				fv.push_state(_a)
+				fv.render(_a, 1.0, DT)
+				_fx.update_continuous(DT)
+				n.advance(DT)
+				if not n.riding:
+					break
+				flown += 1
+				rode += 1 if Ride.on(_a) else 0
+				off = maxf(off, Vector2(n._at.x - fv.global_position.x, n._at.z - fv.global_position.z).length())
+			if n == null:
+				continue
+			_check(off < 0.01, "%s: under the drawn body all the way (%.3f m off at the most)" % [nm, off])
+			_check(_rides() == [n], "%s: one whirl, whatever becomes of it" % nm)
+			_check(flown >= 14 and flown <= 18 if not held else rode > 12, "%s: %d ticks, %d of them as a ride" % [nm, flown, rode])
+			_check(_views.pool.playing("glide_trail").is_empty(), "%s: no streak of its own" % nm)
+			_h.release(_a, "ride")
+			_h.it(_a).move = Vector3.ZERO
+			var stays := 0
+			while n in _rides() and stays < 600:
+				_step()
+				stays += 1
+			_check(stays > 30 and stays < 600, "%s: the swept lane stays %.1f s and is gone" % [nm, stays * DT])
+			if deg == 0.0:
+				print("dash%s: %d ticks on the whirl, %d of them as a ride, the lane stays %.1f s" % [", held" if held else "", flown, rode, stays * DT])
+			_fx.fighters.erase(_a.id)
+			fv.free()
+	_stage(Sim.Element.AIR)
+	_a.pos.y += 2.5
+	_a.grounded = false
+	_h.press(_a, "evade")
+	_h.log.clear()
+	_h.step()
+	_fx.handle(_h.log)
+	_check(_h.log.any(func(e: Dictionary) -> bool: return e.type == "evade" and e.get("dash", false)) and _rides().all(func(n: RideFX) -> bool: return not n.riding),
+		"a dash out of a leap stirs no dust on the floor below")
+	_h.release(_a, "evade")
 
 
 func _one(n: RideFX, el: int, frames: int) -> void:
