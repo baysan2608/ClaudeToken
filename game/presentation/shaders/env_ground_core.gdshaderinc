@@ -285,8 +285,8 @@ void fragment() {
 			if (since > 0.0 && r < 4.0) {
 				mediump float felt = power * (1.0 - smoothstep(2.8, 4.0, r));
 				mediump float joint = (1.0 - smoothstep(0.55, 1.0, c.a)) * (1.0 - set);
-				a *= 1.0 - felt * (0.60 * joint + 0.13) * exp(-since * 26.0);
-				a = mix(a, powder, felt * joint * 0.95 * smoothstep(0.02, 0.07, since) * exp(-since * 4.0));
+				a *= 1.0 - felt * (0.60 * joint + 0.27) * exp(-since * 24.0);
+				a = mix(a, powder * 1.3, felt * joint * 0.95 * smoothstep(0.02, 0.07, since) * exp(-since * 4.0));
 				occ = mix(occ, 1.0, felt * joint * smoothstep(0.02, 0.07, since) * exp(-since * 4.0));
 			}
 		}

@@ -186,6 +186,8 @@ func shake(p: Vector3, strength: float) -> void:
 	var stone := world.arena.surface_at(p.x, p.z, y) == "stone"
 	var tint := f.dust_of(f.ground_at(Vector3(p.x, y, p.z))) if f.ground_at(Vector3(p.x, y, p.z)) != VfxFields.Ground.WATER else VfxFields.DUST_TINT
 	tint = tint.lerp(_pale(), 0.5)
+	if _pale() == VfxFields.DUST_TINT:
+		tint *= 0.70                             # by day the dust of a pale court is lost on its own paving
 	for ring in RINGS.size() if stone else 0:
 		var r: float = RINGS[ring]
 		var k := strength * (1.0 - 0.5 * r / WorldForce.REACH)
@@ -208,8 +210,8 @@ func shake(p: Vector3, strength: float) -> void:
 				continue
 			# two that run apart along the joint: a line of dust, which stands up and is gone
 			for s: float in [-1.0, 1.0]:
-				f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 2.1 * s + o.x * 0.12, 0.10 + 0.16 * k, way.y * 2.1 * s + o.y * 0.12), 0.045, 0.10 + 0.06 * k,
-					0.34 + 0.20 * f.rng.randf(), tint, 0.24 + 0.28 * k, 3.4, -0.05, y, 0.0, late, 0.98)
+				f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 2.1 * s + o.x * 0.12, 0.10 + 0.16 * k, way.y * 2.1 * s + o.y * 0.12), 0.05, 0.13 + 0.09 * k,
+					0.34 + 0.20 * f.rng.randf(), tint, 0.34 + 0.34 * k, 3.4, -0.05, y, 0.0, late, 0.98)
 			if i % 2 == 0:                       # grit that lay in it hops up to a hand high
 				f.chip(VfxFields.STONE if i % 4 == 0 else VfxFields.CLOD, Vector3(q.x, y + 0.02, q.y), Vector3(o.x * 0.35, (1.5 + 1.1 * k) * f.rng.randf_range(0.75, 1.1), o.y * 0.35), f.rng.randf_range(0.013, 0.030), 0.9,
 					VfxFields.ROCK_TINT * 1.6, y, 11.0, late)
@@ -610,8 +612,8 @@ func _put_out(f: VfxFields, e: Dictionary) -> void:
 	var g := GasField.of(f)
 	if float(fire.get("heat", 0.0)) <= 0.0:
 		# one cloud: it wells out of the mouth, climbs its brick over the roof and has thinned away after two seconds. (Steam is gone 1.7 m over the floor it
-		# is told of: here that is the sill, or all of it would have been left out.)
-		var sill := at.y - 0.45
+		# is told of: here that is the mouth, or all of it would have been left out.)
+		var sill := at.y + 0.05
 		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, -0.25, 0), out * 0.9 + Vector3(0, 0.55, 0), 0.65, 2.20, 2.1, 0.85, 0.05, 0.95, false, sill, 0.0, 1.5, 0.30, 0.95)
 		g.wisp(GasField.STEAM, at + out * 0.25 + Vector3(0, -0.10, 0), out * 0.45 + Vector3(0, 1.00, 0), 0.55, 2.00, 2.3, 0.75, 0.05, 0.95, false, sill, 0.12, 1.3, 0.35, 0.90)
 		g.wisp(GasField.STEAM, at + out * 0.30 + Vector3(0, 0.10, 0), out * 0.6 + Vector3(0, 0.80, 0), 0.50, 1.80, 2.0, 0.60, 0.05, 0.95, false, sill, 0.35, 1.3, 0.35, 0.85)
