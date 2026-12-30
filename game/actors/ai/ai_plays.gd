@@ -18,6 +18,7 @@ const DEFS := {
 	"lance": {"element": 1, "range": [3.2, 12.5], "focus": 16.0},
 	"stream": {"element": 1, "range": [2.8, 12.0], "focus": 8.0, "heavy": true},
 	"recall": {"element": 1, "range": [3.0, 12.0], "focus": 8.0},
+	"bridge": {"element": 1, "range": [0.0, 40.0], "focus": 20.0, "los": false},       # a lance at them over water that lies between: it is the way across
 	"refill": {"element": 1, "range": [2.0, 30.0], "focus": 0.0, "los": false},
 	"flare": {"element": 2, "range": [0.0, 4.2], "focus": 10.0},
 	"blaze": {"element": 2, "range": [1.5, 5.9], "focus": 24.0, "heavy": true},
@@ -50,6 +51,8 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 			# Water held as a shield comes back to the skin when the guard goes down.
 			var b_held := b.w.held(me)
 			return me.water_carried + (b_held.mass if b_held != null and b_held.is_water() else 0.0) >= 1.0 or me.in_water
+		"bridge":
+			return me.grounded and me.water_carried >= BRIDGE_KG and b.may_cross() and b.shore_for(foe).x != INF
 		"stream":
 			return me.water_carried >= 3.0 or b.pool_distance() < 6.8
 		"refill":
@@ -71,13 +74,154 @@ static func usable(b: AiBrain, id: String, foe: ActorState) -> bool:
 const QUICK := {"flare": "fire_attack", "lash": "water_attack", "gust": "air_attack"}
 
 
+const STEP := 0.7              # m from the water: one step and they stand in it
+const BRIDGE_KG := 3.6         # a lance that leaves four sheets
+const SHORE := 4.0             # m to the water from which a bridge is thrown ...
+const SPAN := Vector2(2.0, 6.2)        # ... and how wide the water may be there: less is a step, more is beyond one lance
+const LAST_STEP := 1.1         # m of open water at the far edge that are one step through it
+const LAND := 0.7              # m from the far edge to where they want to stand
+const GAIN := 1.5              # m nearer or further off, or it is not worth the way
+const WALK := 10.0             # m they go to a shore for it
+const LONG := 16.5             # m to the foe from there at the most: further off a lance rises too high over the water
+const ROOM := 2.4              # m they keep to the foe when they land
+
+
+const HIDES := 2.2            # m from cover: who stands no further behind it is under it, or nearly
+
+
 static func walled(foe: ActorState) -> bool:
 	return foe.guarding and foe.element == Sim.Element.EARTH
 
 
 ## Their feet are in water, and the ice could take hold of them.
-static func _wades(b: AiBrain, foe: ActorState) -> bool:
+static func wades(b: AiBrain, foe: ActorState) -> bool:
 	return b.w.tick >= foe.feet_again and foe.grounded and (foe.in_water or foe.surface == "puddle")
+
+
+## They stand in water or a step away from it, and the ice could take hold of them.
+static func at_water(b: AiBrain, foe: ActorState) -> bool:
+	if b.w.tick < foe.feet_again or not foe.grounded or foe.surface == "ice":
+		return false
+	if wades(b, foe) or IceFloor.flat(b.w.arena.nearest_water(foe.pos), foe.pos) <= STEP:
+		return true
+	for p in b.w.bodies:
+		if p.alive and p.form == Sim.Form.PUDDLE and p.phase == Sim.Phase.LIQUID and IceFloor.flat(p.pos, foe.pos) <= p.radius + STEP:
+			return true
+	return false
+
+
+## Where the water beside me can be crossed on ice, to a place clearly nearer to the foe or clearly further off, whichever I could do with:
+## {to, way (unit vector)}, {} when nowhere. `lies`: over ice that is there already, any way; else where a lance at the foe would lay it.
+static func crossing(b: AiBrain, foe: ActorState, lies := false) -> Dictionary:
+	var me := b.me
+	var a := b.w.arena
+	if foe == null or not lies and not b.w.los(me.chest(), foe.chest()) or a.in_pool(me.pos.x, me.pos.z) or IceFloor.flat(a.nearest_water(me.pos), me.pos) > SHORE:
+		return {}
+	var dist := IceFloor.flat(me.pos, foe.pos)
+	var at := Vector3(foe.pos.x - me.pos.x, 0.0, foe.pos.z - me.pos.z).normalized()
+	var pref: Array = b.cfg.range
+	var best := {}
+	var most := GAIN
+	for i in 24 if lies else 1:
+		var d := at.rotated(Vector3.UP, i * TAU / 24.0)
+		var to := _over(b, d, lies)
+		if to.x == INF:
+			continue
+		var then := IceFloor.flat(to, foe.pos)
+		var gain := 0.0
+		if dist > float(pref[0]):
+			gain = dist - then if then > ROOM else 0.0
+		if dist < (float(pref[0]) + float(pref[1])) * 0.5 and then <= float(pref[1]) + 1.0:
+			gain = maxf(gain, then - dist)
+		if gain > most:
+			most = gain
+			best = {"to": to, "way": d}
+	return best
+
+
+## The nearest place on a shore that has the foe behind the water, with room for them and me over there. x = INF when there is none.
+static func shore(b: AiBrain, foe: ActorState, walk := WALK) -> Vector3:
+	var a := b.w.arena
+	var best := Vector3(INF, 0, 0)
+	var least := walk
+	for i in 48:
+		var d := Vector3(sin(i * TAU / 48.0), 0, cos(i * TAU / 48.0))
+		var from := -1.0
+		var s := maxf(ROOM, _pool_from(a, foe.pos, d) - LAND)
+		while s < LONG:
+			var p := foe.pos + d * s
+			if not b.nav.walkable(p.x, p.z):
+				break
+			if a.in_pool(p.x, p.z):
+				if from < 0.0:
+					from = s
+				if s - from > SPAN.y - 0.3 or from < ROOM + LAND:
+					break
+			elif from >= 0.0:
+				var at := foe.pos + d * (s + LAND)
+				var far := IceFloor.flat(at, b.me.pos)
+				if s - from >= SPAN.x + 0.2 and far < least and b.walk_ok(at) and not a.in_pool(at.x, at.z) and b.w.los(at + Vector3.UP * 1.2, foe.chest()):
+					least = far
+					best = at
+				break
+			s += 0.3
+	return best
+
+
+## m along d from p to the box the water lies in, INF when it is not on the way.
+static func _pool_from(a: ArenaMap, p: Vector3, d: Vector3) -> float:
+	var near := 0.0
+	var far := INF
+	for k: Vector4 in [Vector4(p.x, d.x, a.pool_min.x, a.pool_max.x), Vector4(p.z, d.z, a.pool_min.y, a.pool_max.y)]:
+		if absf(k.y) < 1e-4:
+			if k.x < k.z or k.x > k.w:
+				return INF
+			continue
+		near = maxf(near, minf((k.z - k.x) / k.y, (k.w - k.x) / k.y))
+		far = minf(far, maxf((k.z - k.x) / k.y, (k.w - k.x) / k.y))
+	return near if near < far else INF
+
+
+## Straight along d over water of the right width: where one stands on the other side, x = INF when that is no way.
+static func _over(b: AiBrain, d: Vector3, lies: bool) -> Vector3:
+	var a := b.w.arena
+	var from := -1.0
+	var ice := -1.0                       # how far it reaches from here
+	var s := 0.25
+	while s < SHORE + SPAN.y + 0.5:
+		var p := b.me.pos + d * s
+		if not b.nav.walkable(p.x, p.z):
+			break
+		if a.in_pool(p.x, p.z):
+			if from < 0.0:
+				from = s
+				ice = s
+			if from > SHORE or s - from > SPAN.y or s - ice > LAST_STEP:
+				break
+			if not lies or b.nav.bridged(p.x, p.z):
+				ice = s
+		elif from >= 0.0:
+			var to := b.me.pos + d * (s + LAND)
+			if s - from >= SPAN.x and b.walk_ok(to) and not a.in_pool(to.x, to.z):
+				return to
+			break
+		s += 0.25
+	return Vector3(INF, 0, 0)
+
+
+## The foe is close behind cover that can break: what I throw at the cover, the heaviest thing I have. "" when that is no use.
+static func for_cover(b: AiBrain, foe: ActorState, dist: float) -> String:
+	var i := Cover.between(b.w, b.me.chest(), foe.chest())
+	if i < 0:
+		return ""
+	var s := b.w.arena.solids[i]
+	if foe.pos.distance_to(foe.pos.clamp(s.min, s.max)) > HIDES:
+		return ""
+	for id: String in ["heave", "cyclone"]:
+		if b.cfg.plays.has(id) and usable(b, id, foe) and dist >= float(DEFS[id].range[0]) \
+				and (dist <= float(DEFS[id].range[1]) if id == "heave" else b.me.pos.distance_to(b.me.pos.clamp(s.min, s.max)) < float(Moves.DEFS.air_attack.heavy_range) - 0.5):
+			return id
+	return ""
 
 
 ## Situation multiplier on the personality's weight.
@@ -101,7 +245,7 @@ static func fit(b: AiBrain, id: String, foe: ActorState, dist: float) -> float:
 		k *= 2.5                      # they stand on ice over the pool: a boulder breaks it, fire thaws it
 	if id == "lance":
 		# At feet in the water above all; else for the ice it leaves on its way, to walk over.
-		if _wades(b, foe):
+		if wades(b, foe):
 			k *= 1.0 + 2.0 * float(b.cfg.get("freeze", 0.5))
 		elif not IceFloor.foresee(b.w, b.me).is_empty():
 			k *= 1.0 + float(b.cfg.get("freeze", 0.5))
@@ -146,6 +290,8 @@ static func start(b: AiBrain, id: String, foe: ActorState) -> bool:
 			return b.hold_attack(el, 0.62 * tell, 0.9)
 		"lance":
 			return b.hold_attack(el, 0.5 * tell)
+		"bridge":
+			return b.hold_attack(el, 0.5 * tell)       # AiBrain has seen to it that the water lies between
 		"blaze":
 			return b.hold_attack(el, 0.45)
 		"cyclone":
