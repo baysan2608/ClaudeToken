@@ -18,7 +18,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 ## How sure is it
 | Checked | How |
 |---|---|
-| Tested | `tools/scripts/test_all.sh`: 31 suites, about 210 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
+| Tested | `tools/scripts/test_all.sh`: 32 suites, about 210 s on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
 | **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
 

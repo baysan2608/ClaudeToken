@@ -287,7 +287,7 @@ func _lens_room(id: String) -> void:
 		set_.free()
 	for side in SIDES:
 		var own := seen.keys().filter(func(n: String) -> bool: return n.begins_with(side + "__"))
-		_check(own.size() >= 8, "%s: the %s wall is in %d groups" % [id, side, own.size()])
+		_check(own.size() >= 7, "%s: the %s wall is in %d groups" % [id, side, own.size()])      # (bronze and lamp panes are one group since the lanterns swing)
 		_check(id == "kiln" or seen.has(side + "__foliage"), "%s: what grows on the %s wall goes with it" % [id, side])
 
 
