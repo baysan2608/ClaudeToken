@@ -157,7 +157,7 @@ func _build_kiln() -> void:
 	var sheet: Texture2D = load("res://assets/textures/finds_kiln.png")
 	var st := _tool()
 	_card(st, Finds.MOULD + Vector3(0, 0.012, 0), Vector3(0, 0, CAST_M), Vector3(CAST_M, 0, 0), Color.BLACK)      # upright for whoever looks at the forge
-	_put(st.commit(), "earth", "find", {"sheet_tex": sheet, "mode": M.CAST, "cell": LEFT})
+	_put(st.commit(), "earth", "find", {"sheet_tex": sheet, "mode": M.CAST, "flow_tex": load("res://assets/textures/grunge.png"), "cell": LEFT})
 	st = _tool()
 	_card(st, BIRD_AT, Vector3(0, 0, BIRD_M.x), Vector3(0, BIRD_M.y, 0), Color.BLACK)
 	_put(st.commit(), "air", "find", {"sheet_tex": sheet, "mode": M.BIRD, "cell": LOWER})
@@ -199,7 +199,7 @@ func open(el: String) -> void:
 func open_gate(z: float) -> void:
 	var st := _tool()
 	var s := signf(z)
-	_card(st, Vector3(0, 1.36, z + 0.36 * s), Vector3(-s * 2.44, 0, 0), Vector3(0, 2.68, 0), Color(0.05, 0, 0))
+	_card(st, Vector3(0, 1.36, z + 0.20 * s), Vector3(-s * 2.44, 0, 0), Vector3(0, 2.68, 0), Color(0.05, 0, 0))
 	_card(st, Vector3(0, 0.016, z - 1.7 * s), Vector3(-s * 3.6, 0, 0), Vector3(0, 0, s * 4.1), Color(0.30, 0, 0))
 	_put(st.commit(), "gate", "find", {"mode": M.GATE})
 	_mats.erase("gate")

@@ -67,6 +67,7 @@ func _init(g: Game, s: Dictionary) -> void:
 	view.setup(body.id, (rv.palette as Dictionary).duplicate())
 	view.set_outfit(rv.outfit)
 	view.snap(body)
+	view._calm_t = FighterView.RELAX_AFTER          # at their own business, not on guard
 
 
 func leave() -> void:

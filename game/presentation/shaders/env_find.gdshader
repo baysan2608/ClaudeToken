@@ -20,7 +20,7 @@ const int GATE = 10;                       // the light between two leaves, and 
 
 uniform int mode = 0;
 uniform sampler2D sheet_tex : source_color, repeat_disable, filter_linear_mipmap;
-uniform sampler2D flow_tex : hint_default_white, repeat_enable, filter_linear_mipmap;      // RUN: water_ripple
+uniform sampler2D flow_tex : hint_default_white, repeat_enable, filter_linear_mipmap;      // RUN: water_ripple, CAST: grunge
 uniform vec4 cell = vec4(0.0, 0.0, 1.0, 1.0);      // where on the sheet: corner, size
 uniform float open = 0.0;
 uniform float hint = 0.0;
@@ -123,12 +123,13 @@ void fragment() {
 	} else if (mode == CAST) {
 		mediump vec4 c = texture(sheet_tex, cell.xy + UV * cell.zw);
 		float r = length(UV * 2.0 - 1.0);
-		float crust = sin(UV.x * 23.0 + 2.0 * sin(UV.y * 19.0)) * sin(UV.y * 27.0 + 1.7 * sin(UV.x * 15.0));
+		mediump vec2 g = texture(flow_tex, UV * 0.42 + 0.31).rg * 0.6 + texture(flow_tex, UV * 1.1).gr * 0.4;      // coals of the kilns, here a skin that tears
+		float crust = smoothstep(0.38, 0.62, g.x + 0.22 * (molten - 0.6) + 0.05 * sin(t * 1.1 + g.y * 14.0));
 		float ridge = smoothstep(0.60, 0.95, c.a);
 		a = mix(vec3(0.012, 0.010, 0.010) + 0.05 * ridge * vec3(1.0, 0.7, 0.4), c.rgb * 1.25, open);
 		k = 1.0 - smoothstep(0.915, 0.945, r);
-		float hot = molten * (0.35 + 0.65 * smoothstep(-0.5, 0.4, crust + 1.6 * molten - 0.8));
-		e = mix(vec3(0.16, 0.010, 0.001), vec3(0.95, 0.24, 0.028), hot * hot) * hot + vec3(1.0, 0.45, 0.12) * ridge * (0.9 * glow + 0.05 * hint * (0.5 + 0.5 * sin(t * 2.0)));
+		float hot = molten * (0.22 + 0.78 * crust);
+		e = mix(vec3(0.16, 0.010, 0.001), vec3(0.92, 0.19, 0.018), hot * hot) * hot + vec3(1.0, 0.45, 0.12) * ridge * (0.9 * glow + 0.05 * hint * (0.5 + 0.5 * sin(t * 2.0)));
 	} else if (mode == GATE) {
 		float x = abs(UV.x * 2.0 - 1.0);
 		vec3 day = vec3(1.0, 0.80, 0.52) * (amb_c * 1.6 + 0.55);
@@ -138,9 +139,9 @@ void fragment() {
 			k = arch * gap * step(0.001, open);
 			float way = smoothstep(0.60, 0.66, UV.y);                                   // a path runs out under an evening sky
 			float side = smoothstep(0.06, 0.16, x - 0.30 * max(UV.y - 0.60, 0.0));
-			vec3 air = mix(vec3(0.95, 0.66, 0.36), vec3(1.0, 0.86, 0.62), smoothstep(0.15, 0.62, UV.y));
+			vec3 air = mix(vec3(0.80, 0.46, 0.20), vec3(1.0, 0.72, 0.40), smoothstep(0.15, 0.62, UV.y));
 			vec3 path = mix(vec3(0.62, 0.42, 0.24), vec3(0.24, 0.17, 0.10), side);
-			e = mix(air, path, way) * k * (0.62 + 0.25 * amb_c);
+			e = mix(air, path, way) * k * (0.52 + 0.20 * amb_c);
 		} else {
 			float w = open * mix(0.68, 1.0, UV.y);
 			k = (1.0 - smoothstep(w * 0.80, w + 0.02, x)) * (1.0 - UV.y) * (1.0 - UV.y) * open * 1.3;

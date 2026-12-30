@@ -33,7 +33,7 @@ void fragment() {
 	if (UV2.x > 0.5) {
 		mediump vec4 c = texture(sheet_tex, cell.xy + vec2(fract(UV.x) * 0.98 + 0.01, clamp(UV.y, 0.01, 0.99)) * cell.zw);
 		a = mix(vec3(0.16, 0.13, 0.10), c.rgb, open);
-		float skin = 0.5 + 0.25 * sin(UV.x * 31.0 + 3.0 * sin(UV.y * 13.0)) + 0.25 * sin(UV.y * 23.0 + 2.0 * sin(UV.x * 19.0));      // it cools in patches
+		float skin = 0.42 + 0.50 * smoothstep(0.0, 0.7, UV.y) + 0.08 * sin(UV.x * 19.0 + 3.0 * sin(UV.y * 7.0));      // the neck cools first
 		e = mix(vec3(0.16, 0.012, 0.002), vec3(0.62, 0.115, 0.012), hot * skin * (0.85 + 0.15 * sin(TIME * 1.7 + UV.x * 6.0))) * hot + vec3(1.0, 0.55, 0.15) * c.a * c.r * swing * 1.5 * open;
 	}
 	ALBEDO = a * v_fog.a;
