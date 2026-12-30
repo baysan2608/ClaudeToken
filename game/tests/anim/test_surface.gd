@@ -38,7 +38,7 @@ func test_every_outfit_knows_its_places() -> void:
 				continue
 			for i in n:
 				var slot := roundi(c[i].r * 8.0)
-				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length() if slot != 0 and slot != 4 else 0.0      # (on skin and cropped hair: the place in the face)
+				var k := Vector2(c0.decode_half(i * 8 + 4), c0.decode_half(i * 8 + 6)).length() if not slot in [0, 4, 5] else 0.0      # (on skin, cropped hair and eyes: the place in the face)
 				if k > 0.05:
 					creased += 1
 				strongest = maxf(strongest, k)

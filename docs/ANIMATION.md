@@ -388,7 +388,7 @@ Run on the final files (`validate_fighter.py`, `validate_fighter.gd`).
 * The run is stylised: reaching 5.5 m/s with an 0.82 m leg forces a long flight phase, a deep hip dip (0.07 to 0.13 m) and a
   3.3 m stride; it reads as a fast lunging run, not a sprint.
 * The caps of the `ember` vest pucker a little at the shoulder when the arms are up.
-* Fingers move in two pairs (index + middle, ring + little). Lids and eyes move (shader); there are no expressions.
+* Fingers move in two pairs (index + middle, ring + little). Lids and eyes move (shader): the eye is drawn by `fighter_eye.gdshaderinc` from the place on the ball (CUSTOM0), not painted; whose iris it is stands in UV2.x; the lashes are a strip made at import (`_lashes`).
 * `vane`: the undershirt is only eased 8 mm away from the jerkin; with both arms high a few millimetres can still show at the armhole.
 * `warden`: with an arm raised above the shoulder the sleeve comes out from under the shoulder wrap.
 * Without the runtime simulation the sash tails hang stiffly from the hips; a high knee passes through them, which leaves
