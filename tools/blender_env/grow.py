@@ -141,18 +141,47 @@ def tube(part, P, R, seg, bark, sway, seed):
     return len(F)
 
 
-def limbs(part, P, par, R, kids, r, bark, least, root, h, spread):
-    """Chains from fork to fork, the thickest child goes on; what is thinner than `least` is left to the twig cards."""
+def ribbon(part, P, R, bark, sway, seen):
+    """A shoot too thin to be round at this distance: one flat strip of bark, turned to where it is looked at from."""
+    x0, y0, x1, y1 = T.bark(bark); n = len(P); D = unit(np.gradient(P, axis=0) if n > 2 else np.repeat(P[1:] - P[:1], 2, 0)); a = np.cross(D, seen); a = unit(np.where(np.linalg.norm(a, axis=1, keepdims=True) < 0.1, [[1.0, 0.0, 0.0]], a))
+    V = np.stack([P - a * R[:, None], P + a * R[:, None]], 1).reshape(-1, 3); N = unit(np.stack([seen - 0.8 * a, seen + 0.8 * a], 1)).reshape(-1, 3)
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))] / 4.0; v = y0 + (y1 - y0) * np.abs((L % 2) - 1)
+    part.add(V, N, np.stack([np.tile([x0 + 0.3 * (x1 - x0), x0 + 0.5 * (x1 - x0)], n), np.repeat(v, 2)], -1), [t for i in range(n - 1) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))],
+             0.75, np.stack([np.repeat(np.asarray(sway, float), 2), np.full(2 * n, -1.0)], -1))
+    return 2 * (n - 1)
+
+
+ROUND = 0.024      # m: limbs thinner than this are strips
+
+
+def limbs(part, P, par, R, kids, r, bark, least, root, h, spread, seen, whole=True):
+    """Chains from fork to fork, the thickest child goes on; shoots thinner than ROUND are flat strips, but every one of them is there, down to the leaves it
+    carries (whole; otherwise what is thinner than `least` is left out: inside a cypress nobody sees it). Returns what was drawn, as segments (from, to, thickness)."""
     n = len(P); ch = [[] for _ in range(n)]
     for i in range(1, n):
         ch[par[i]].append(i)
     far = np.linalg.norm(P - P[0], axis=1) / (h + spread)
-    count, todo = 0, [(0, None)]
+    A, B, W, todo = [], [], [], [(0, None)]
+    top = P[:, 1].copy()
+    for i in range(n - 1, 0, -1):
+        top[par[i]] = max(top[par[i]], top[i])
+
+    def draw(q, rr, fr, frm):
+        if len(q) < 2:
+            return
+        if rr.max() < ROUND:
+            pick = np.unique(np.r_[0, np.arange(0, len(q), 2), len(q) - 1]); q, rr, fr = q[pick], np.maximum(rr[pick], 0.010), fr[pick]; ribbon(part, q, rr, bark, 0.10 + 0.42 * fr, seen)
+        else:
+            big = rr.max()
+            if big < 0.09 and len(q) > 3:      # slim limbs need no point at every step
+                pick = np.unique(np.r_[0, np.arange(0, len(q), 2 if big > 0.035 else 3), len(q) - 1]); q, rr, fr = q[pick], rr[pick], fr[pick]
+            tube(part, q, rr, 7 if big > 0.16 else 5 if big > 0.09 else 4 if big > 0.055 else 3, bark, 0.10 + 0.42 * fr if frm is not None else 0.35 * fr, r.random())
+        A.append(q[:-1]); B.append(q[1:]); W.append(np.maximum(rr[:-1], rr[1:]))
     while todo:
         k, frm = todo.pop()
         run = [k] if frm is None else [frm, k]
         while True:
-            c = sorted(ch[run[-1]], key=lambda i: -R[i])
+            c = sorted(ch[run[-1]], key=lambda i: -(R[i] if whole or frm is not None else top[i]))      # the stem of a cypress goes up to its top
             if not c:
                 break
             todo += [(q, run[-1]) for q in c[1:]]
@@ -160,22 +189,29 @@ def limbs(part, P, par, R, kids, r, bark, least, root, h, spread):
         rr = R[run].copy()
         if frm is not None:
             rr[0] = min(R[run[0]] * 0.8, rr[1] * 1.25)      # a side limb is not thicker at its root than its own first length
-        keep = rr >= least
-        if keep.sum() < 2:
-            continue
-        m = int(np.nonzero(keep)[0].max()) + 1
-        run, rr = run[:max(m, 2)], rr[:max(m, 2)]
-        q = P[run]
-        if frm is None and root > 0:      # the foot spreads into the ground
-            q = np.concatenate([q[:1] - [0, 0.25 * root, 0], q[:1] + (q[1:2] - q[:1]) * 0.12, q[:1] + (q[1:2] - q[:1]) * 0.45, q[1:]]); rr = np.r_[rr[0] * 1.9, rr[0] * 1.30, rr[0] * 1.05, rr[1:]]
-            fr = np.r_[0, 0, 0, far[run][1:]]
-        else:
-            fr = far[run]
-        big = rr.max()
-        if big < 0.09 and len(q) > 3:      # slim limbs need no point at every step
-            pick = np.unique(np.r_[0, np.arange(0, len(q), 2 if big > 0.035 else 3), len(q) - 1]); q, rr, fr = q[pick], rr[pick], fr[pick]
-        count += tube(part, q, rr, 7 if big > 0.16 else 5 if big > 0.09 else 4 if big > 0.055 else 3, bark, 0.10 + 0.42 * fr if frm is not None else 0.35 * fr, r.random())
-    return count
+        keep = rr >= (ROUND if whole else least)
+        m = max(int(np.nonzero(keep)[0].max()) + 1, 2) if keep.sum() >= 2 else 0
+        if not whole and frm is None:
+            m = len(run); rr = np.maximum(rr, np.linspace(root, 0.02, m))
+        q, fr = P[run], far[run]
+        thin = max(m - 1, 0)
+        if whole:
+            draw(q[thin:], rr[thin:], fr[thin:], frm)
+        if m:
+            q, rr, fr = q[:m], rr[:m], fr[:m]
+            if frm is None and root > 0:      # the foot spreads into the ground
+                q = np.concatenate([q[:1] - [0, 0.25 * root, 0], q[:1] + (q[1:2] - q[:1]) * 0.12, q[:1] + (q[1:2] - q[:1]) * 0.45, q[1:]]); rr = np.r_[rr[0] * 1.9, rr[0] * 1.30, rr[0] * 1.05, rr[1:]]; fr = np.r_[0, 0, 0, fr[1:]]
+            draw(q, rr, fr, frm)
+    return np.concatenate(A), np.concatenate(B), np.concatenate(W)
+
+
+def nearest(q, A, B, W):
+    """The point of the segments A-B that is closest to q, and how thick the wood is there."""
+    d = B - A; t = np.clip(((q - A) * d).sum(1) / ((d * d).sum(1) + 1e-12), 0, 1)[:, None]; p = A + t * d
+    i = np.argmin(((p - q) ** 2).sum(1)); return p[i], W[i]
+
+
+ROOTS = []      # (kind, half width, world point, how deep it sits in the wood) of every card of a tree: build_far.py looks whether there is wood under each
 
 
 def card(part, p, d, face, size, box, tint, tone, normals, sway=(0.35, 1.0), flip=False, bend=0.0):
@@ -195,7 +231,7 @@ def openness(q, lobes):
     return 1 - 1.1 * b
 
 
-def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0):
+def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0, fringe=0.6):
     """Grow one plant at local point `at` of frame F: `kind` of KINDS, height h, half width s. `view`: where it is looked at from (world), cards turn half way
     towards it. Returns its leaf masses (centre, radii, world) for shadow stand-ins and the number of triangles."""
     r = np.random.default_rng(seed)
@@ -210,14 +246,13 @@ def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0):
     R = np.maximum(0.008, 0.011 + (R - 0.011) * (full - 0.011) / (R.max() - 0.011) if kind != "bush" else np.minimum(R, 0.035))
     part = k.part("leaf")
     n0 = sum(len(f) for f in part.f)
-    least = 0.0155 if kind != "column" else 0.03
-    limbs(part, P + o, par, R, kids, r, K["bark"], least, full, h, s)
     C = np.mean([c for c, _ in lobes], 0)
     seen = (np.asarray(view, float) - o) * [1, 0, 1] if view is not None else np.array([0, 0, 1.0])
     seen = unit(seen + [0, 0.15 * np.linalg.norm(seen), 0])
+    wood = limbs(part, P + o, par, R, kids, r, K["bark"], 0.045, full, h, s, seen, kind != "column")
     tips = np.nonzero(kids == 0)[0]
     inner = np.nonzero((kids > 0) & (R < 0.028) & (np.arange(len(P)) > 2))[0]
-    spots = [(i, 1.0) for i in tips if i > 0] + [(i, 0.8) for i in inner if r.random() < (0.42 if kind != "column" else 0.65)]
+    spots = [(i, 1.0) for i in tips if i > 0 and (kind != "column" or i % 2)] + [(i, 0.8) for i in inner if r.random() < (0.42 if kind != "column" else 0.25)]
     bare = r.random() < K["dead"]; stub = unit(np.array([r.normal(), 0.1, r.normal()]))
     tint = r.uniform(0.30, 0.70)
     for i, w in spots:
@@ -225,7 +260,11 @@ def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0):
         out = unit(p - C)
         dry = bare and float(unit((p - C) * [1, 0, 1]) @ stub) > 0.90 and p[1] < C[1] + 0.1 * s
         for c in range(1 + (r.random() < 0.55 * K["per"] and w == 1.0)):
-            q = p + (r.normal(0, 0.10, 3) if c else 0) - d * 0.12
+            q = p + (r.normal(0, 0.10, 3) if c else 0) - d * 0.12; deep = 0.0
+            if kind != "column":
+                q, deep = nearest(q + o, *wood); q = q - o      # a twig grows from wood
+            else:      # inside the flame
+                q = q * [min(1.0, 0.9 * s / max(math.hypot(q[0], q[2]), 1e-6)), 1, min(1.0, 0.9 * s / max(math.hypot(q[0], q[2]), 1e-6))]
             e = unit(d * (0.75 if c == 0 else 0.4) + out * 0.40 + UP * (0.42 if kind != "bush" else 0.5) + r.normal(0, 0.30, 3))
             if kind == "column":
                 e = unit(UP * 1.15 + out * [0.42, 0, 0.42] + r.normal(0, 0.10, 3))
@@ -241,13 +280,22 @@ def plant(k, F, at, kind, h, s, seed, view=None, sway=1.0, lod=1.0):
                 g = unit((x - m[0]) / m[1] ** 1.0)
                 N.append(unit(0.85 * g + 0.35 * unit(x - C) + 0.30 * UP + 0.18 * face))
                 tone.append(np.clip(openness(x, lobes), 0.12, 1.0))
-            card(part, q + o, e, face, z, box, float(np.clip(tint + r.normal(0, 0.16), 0, 1)), tone, N, (0.45 * sway, sway), r.random() < 0.5)
-    if kind == "column":      # a cypress is one closed flame of upright sprays: fill it evenly, with a wavering outline and a few gaps
-        ph = r.uniform(0, 6, 2); n = int(13 * h * (0.45 + s) * lod); axis = lambda t: np.array([lean[0] * t, t * h, lean[1] * t])
-        for j in range(n):
-            t = 0.10 + 0.86 * (j + r.random()) / n; a = 2.39996 * j + r.normal(0, 0.3); rad = s * (1 - t) ** 0.50 * min(1.0, (t / 0.16) ** 0.6) * (1.02 + 0.14 * math.sin(9 * t + ph[0] + a) + 0.10 * math.sin(21 * t + ph[1] - 2 * a)); g = np.array([math.cos(a), 0.0, math.sin(a)])
-            if math.sin(3.1 * a + 17 * t + ph[0]) > 0.93:
+            ROOTS.append((kind, s, q + o, deep)); card(part, q + o, e, face, z, box, float(np.clip(tint + r.normal(0, 0.16), 0, 1)), tone, N, (0.45 * sway, sway), r.random() < 0.5)
+    if kind == "column":
+        # a cypress is one closed flame of upright sprays: filled evenly, with a wavering outline and a few gaps. Over that lie small sprays, their tips a hand's
+        # breadth beyond the outline, so no edge is smooth; `fringe`: how many of them
+        ph = r.uniform(0, 6, 2); n = int(12 * h * (0.45 + s)); m = int(15 * h * fringe); axis = lambda t: np.array([lean[0] * t, t * h, lean[1] * t]); ids = T.SPECIES["cypress"]
+        wide = lambda t, a: s * (1 - t) ** 0.50 * min(1.0, (t / 0.16) ** 0.6) * (1.02 + 0.14 * math.sin(9 * t + ph[0] + a) + 0.10 * math.sin(21 * t + ph[1] - 2 * a))
+        for j in range(n + m):
+            small = j >= n; t = 0.10 + 0.86 * (j + r.random()) / n if not small else 0.05 + 0.93 * ((j - n) * 0.61803 % 1); a = 2.39996 * j + r.normal(0, 0.3); g = np.array([math.cos(a), 0.0, math.sin(a)])
+            if not small and math.sin(3.1 * a + 17 * t + ph[0]) > 0.93:
                 continue
-            q = axis(t) + g * rad * r.uniform(0.55, 0.95) - UP * 0.25; e = unit(UP + g * r.uniform(0.10, 0.38) + r.normal(0, 0.05, 3)); face = unit(seen + g * 0.7 + r.normal(0, 0.35, 3)); ids = T.SPECIES["cypress"]; z = 0.80 * r.uniform(0.75, 1.2) * (1 - 0.35 * t)
-            deep = 0.40 + 0.35 * t + 0.25 * r.random(); card(part, q + o, e, face, z, T.cut(ids[int(r.integers(len(ids)))]), float(np.clip(tint + r.normal(0, 0.14), 0, 1)), [deep * 0.7] * 2 + [deep] * 2, [unit(g + UP * 0.35 + 0.2 * face)] * 4, (0.35 * sway * t, sway * (0.4 + 0.6 * t)), r.random() < 0.5)
+            if small:      # half of them on the two flanks, where they stand against the sky
+                if j % 2:
+                    flank = unit(np.cross(seen, UP)) * (1 if j % 4 == 1 else -1); g = unit(flank + unit(seen * [1, 0, 1]) * r.normal(0.1, 0.35)); a = math.atan2(g[2], g[0])
+                z = 0.44 * r.uniform(0.75, 1.3) * (1 - 0.25 * t); out = r.uniform(0.35, 0.75); e = unit(UP + g * out); q = axis(t) + g * max(0.0, wide(t, a) + r.uniform(0.02, 0.17) - z * out * 0.75) - UP * 0.12
+            else:
+                q = axis(t) + g * wide(t, a) * r.uniform(0.55, 0.92) - UP * 0.25; e = unit(UP + g * r.uniform(0.10, 0.38) + r.normal(0, 0.05, 3)); z = 0.74 * r.uniform(0.75, 1.2) * (1 - 0.35 * t)
+            face = unit(seen + g * (0.7 if not small else 0.25) + r.normal(0, 0.35 if not small else 0.2, 3)); deep = 0.40 + 0.35 * t + 0.25 * r.random() if not small else 0.72 + 0.28 * r.random()
+            ROOTS.append((kind, s, q + o, 0.0)); card(part, q + o, e, face, z, T.cut(ids[int(r.integers(len(ids)))]), float(np.clip(tint + r.normal(0.12 * small, 0.14), 0, 1)), [deep * 0.7] * 2 + [deep] * 2, [unit(g + UP * 0.35 + 0.2 * face)] * 4, (0.35 * sway * t, sway * (0.4 + 0.6 * t)), r.random() < 0.5)
     return [(c + o, R_) for c, R_ in lobes], sum(len(f) for f in part.f) - n0

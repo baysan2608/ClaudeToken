@@ -67,7 +67,7 @@ const THEMES := {
 		"fog_color": Color(0.20, 0.26, 0.38), "fog_density": 0.0034, "fog_sun": 0.0,
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
 		"amb": [Vector3(0.0180, 0.0630, 0.1600), Vector3(0.0003, 0.0005, 0.0007), Vector3(-0.0022, -0.0014, 0.0041), Vector3(-0.0005, -0.0012, -0.0016)],      # half of what fit_ambient.py prints (the fires light this yard) and less red: the paving is rust-coloured and moonlight on it came out mauve
-		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.010, 0.016, 0.018),
+		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.050, 0.076, 0.092),
 		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
 ## Lights whose way through the town and its trees lies in the second of the two baked key channels (tools/blender_env/build_far.py, KEYS).

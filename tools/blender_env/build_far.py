@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 from scipy.spatial import cKDTree
 import far_parts
+import grow
 from build_court import ENV_DIR, bake_image, new_mesh
 from build_vista import SUN, SUN_AM
 from court_parts import Marks
@@ -120,6 +121,25 @@ def bake(kit, marks, keys):
     return res
 
 
+def check(kit):
+    """Two things nobody sees in the numbers of a bake: something solid where the lens may stand (far_parts.CLEAR), and leaves that hang on nothing."""
+    bad = 0
+    for (zone, nm), part in kit.parts.items():
+        if zone in ("storm", "rotor"):      # water on the wall itself; wheels, round their own axle
+            continue
+        v, n, uv, t, x, f = part.arrays(); q = v[f]; m = (np.maximum(np.abs(q[..., 0]), np.abs(q[..., 2])).min(1) < far_parts.CLEAR) & (q[..., 1].max(1) > 0) & (q[..., 1].min(1) < 5)
+        if m.any():
+            bad += 1; print("IN THE LENS' WAY: %s %s, %d triangles, first at %s" % (zone, nm, m.sum(), np.round(q[m][0, 0], 2)))
+    wood = np.concatenate([part.arrays()[0][f] for (z, nm), part in kit.parts.items() if nm == "leaf" for x, f in [part.arrays()[4:]] for f in [f[(x[f][:, :, 1] < 0).all(1)]]])
+    e = np.linspace(0, 1, 25); pts = np.concatenate([wood.mean(1)] + [wood[:, i] * (1 - s) + wood[:, (i + 1) % 3] * s for i in range(3) for s in e]); tree = cKDTree(pts); worst = {}
+    for kind, s, p, deep in grow.ROOTS:
+        d = tree.query(p)[0] - deep; lim = 1.5 * s if kind == "column" else 0.05; worst[kind] = max(worst.get(kind, 0), round(float(d), 3))      # the sprays of a cypress close round a stem nobody sees
+        if d > lim:
+            bad += 1; print("HANGS ON NOTHING: %s at %s, %.2f m" % (kind, np.round(p, 2), d))
+    print("cards %d, farthest from wood (m): %s" % (len(grow.ROOTS), worst), flush=True)
+    assert not bad, bad
+
+
 def main():
     name = next(a for a in sys.argv[1:] if not a.startswith("-"))
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -128,6 +148,7 @@ def main():
     tri = {}
     for (z, m), p in kit.parts.items():
         tri[m] = tri.get(m, 0) + sum(len(f) for f in p.f)
+    check(kit)
     print("triangles", tri, "sum", sum(tri.values()), flush=True)
     light = bake(kit, marks, KEYS[name])
     for o in list(bpy.data.objects):

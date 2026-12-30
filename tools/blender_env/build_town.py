@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Make the sheet of the town: walls, trims, doors and windows of every house beyond the courts. Layout: town_sheet.py.
 
-  nice -n 10 python tools/blender_env/build_town.py [--quick]      (bpy module; about 2 min on 4 cores)
+  nice -n 10 python tools/blender_env/build_town.py [--quick] [--paint]      (bpy module; 15 min on 4 cores; --paint: walls and bricks alone, the doors and
+windows as they were photographed last time, 1 min)
 Walls are painted at 160 px a metre and halved: lime render over the rubble of the court's own walls, with patches gone, repairs, cracks and rain streaks. Doors
 and windows are modelled board by board and photographed straight on under an even white sky, so frames, slats and curtains shade each other; a second picture,
 lit only by a lamp in the room, becomes the alpha channel. Output: game/assets/textures/far_town.png."""
@@ -131,10 +132,60 @@ def roof_band():
 
 def stuff_band():
     fine, mid = spectral(N, 361, 1.0, 80, 900)[:128], spectral(N, 363, 1.8, 10, 200)[:128]
-    c = np.zeros((128, N, 3))
-    for i, nm in enumerate(S.STUFF * 2):
+    c = np.zeros((128, N, 3)); c[:, 1024:] = C("7C5240")
+    for i, nm in enumerate(S.STUFF):
         c[:, i * 128:(i + 1) * 128] = C({"void": "1A1A1C", "canvas": "CFC4AC", "metal": "64665E", "clay": "8E6E58", "lime": "CDC3AE", "straw": "9C8C66", "iron": "46423E", "earth": "7A6A54"}[nm])
-    return c * (0.72 + 0.32 * mid + 0.24 * fine)[..., None]
+    c *= (0.72 + 0.32 * mid + 0.24 * fine)[..., None]; c[:, 1024:] = brick_band()
+    return c
+
+
+PPB = 160          # pixels a metre while painting
+
+
+def bond(n, x0, w, r, along=0.0):
+    """Kiln brick in running bond, n rows by w columns of a painting whose first row and column lie on a joint: colour and how deep the joints are."""
+    c = np.zeros((n, w, 3)); joint = np.zeros((n, w)); hh = 12.8      # ten courses in 0.8 m
+    for j in range(int(math.ceil(n / hh))):
+        a, b = int(round(j * hh)), min(int(round((j + 1) * hh)), n); x = -int(20 * (j % 2)) - int(r.uniform(0, 6))
+        while x < w:
+            q = 40 + int(r.integers(-2, 3)) if r.random() > 0.10 else 20      # stretchers, now and then a header
+            col = C(("8A5C48", "7C5240", "94664E", "6A4A3E", "85624E", "553F38")[int(r.choice(6, p=(0.26, 0.24, 0.16, 0.16, 0.10, 0.08)))]) * r.uniform(0.80, 1.18)
+            p0, p1 = max(x, 0), min(x + q, w)
+            if p1 > p0:
+                c[a:b, p0:p1] = col; joint[a:min(a + 2, b), p0:p1] = 1; joint[a:b, p0:min(p0 + 2, w)] = 1; c[b - 2:b, p0:p1] *= 0.72; c[min(a + 2, b - 1):min(a + 4, b), p0:p1] *= 1.12
+            x += q
+    return c, joint
+
+
+def brick_band():
+    """6.4 m of the skin of a kiln: baked again with every firing, smoked, patched with clay, white where salt came out."""
+    n, w = 128, 1024; r = np.random.default_rng(383); f = lambda s, b, lo, hi, an=(1.0, 1.0): spectral(N, s, b, lo, hi, aniso=an)[:n, :w]
+    fine, mid, broad = f(385, 1.0, 100, 900), f(387, 1.8, 12, 160), f(389, 2.0, 2, 24)
+    c, joint = bond(n, 0, w, r); c *= (0.70 + 0.34 * fine + 0.30 * mid)[..., None]; gone = smooth(0.35, 0.75, mid); c = lerp(c, C("8E7F6C") * (0.55 + 0.6 * fine)[..., None], (joint * (0.75 - 0.45 * gone))[..., None])
+    c *= (1 - 0.50 * smooth(0.56, 0.80, f(391, 1.6, 6, 120, (1.0, 2.5))))[..., None]      # soot
+    c = lerp(c, C("9A8068") * (0.75 + 0.4 * fine)[..., None], (0.60 * smooth(0.735, 0.760, f(393, 2.1, 6, 200)))[..., None])      # clay daubed over cracks
+    return lerp(c, C("B5AA98"), (0.35 * smooth(0.70, 0.85, broad * 0.6 + 0.45 * fine))[..., None])
+
+
+def fire_hole():
+    """The picture of a fire hole, colour and glow: a round head of bricks on edge, soot that licked up the wall above it, embers low in a dark mouth and their
+    light on the bricks round about. No glazing, nothing square."""
+    nm = S.OPENINGS["fire"]; k = 4; h, w = nm[3] * k, nm[2] * k; m = S.PPM * k; r = np.random.default_rng(395); yy, xx = np.mgrid[0:h, 0:w]; X = (xx + 0.5) / m - w / m / 2; Y = (h - yy - 0.5) / m - S.FIRE[1]; R = S.FIRE[0]; t = 0.31
+    im = lambda a: np.asarray(Image.fromarray(np.float32(a)).resize((w, h), Image.BILINEAR)); noise_ = lambda s, b, lo, hi: im(spectral(512, s, b, lo, hi)[:int(512 * h / max(w, h)), :int(512 * w / max(w, h))])
+    fine, mid = noise_(397, 1.0, 60, 250), noise_(399, 1.8, 4, 60)
+    b, joint = bond(int(round(h / m * PPB)), 0, int(round(w / m * PPB)), r); c = np.stack([im(b[..., i]) for i in range(3)], -1) * (0.70 + 0.34 * fine + 0.30 * mid)[..., None]; c = lerp(c, C("8E7F6C") * (0.5 + 0.5 * fine)[..., None], (im(joint) * 0.6)[..., None])
+    wob = 0.012 * (mid - 0.5) * 4 * 0.5; up = np.maximum(Y - t, 0); d = np.where(Y > t, np.hypot(X, up), np.abs(X)) - R + wob      # distance from the edge of the hole, above its sill
+    below = Y < 0; d = np.where(below, np.hypot(np.maximum(np.abs(X) - R, 0), Y), d); inside = (d < 0) & ~below
+    a = np.arctan2(up, X); s_ = np.where(Y > t, a * (R + 0.06), np.where(X > 0, Y - t, t - Y)); ring = (d >= 0) & (d < 0.125) & ~below; e = (s_ / 0.075) % 1; i = np.floor(s_ / 0.075).astype(int)      # the ring of bricks on edge
+    tone = np.random.default_rng(401).uniform(0.62, 1.10, 64)[(i + 32) % 64]; rb = C("7E5442") * (tone * (0.72 + 0.5 * fine))[..., None] * (1 - 0.60 * smooth(0.40, 0.48, np.abs(e - 0.5)))[..., None] * (1 - 0.45 * smooth(0.112, 0.125, d))[..., None]
+    c = np.where(ring[..., None], rb, c)
+    soot = smooth(0.36, 0.05, np.abs(X) + 0.22 * np.maximum(Y - t, 0) + 0.10 * (mid - 0.5) * 4 * 0.5) * smooth(-0.05, 0.25, Y) * smooth(1.15, 0.45, Y + 0.25 * (mid - 0.5)); c *= (1 - 0.72 * soot * (0.75 + 0.5 * mid).clip(0, 1))[..., None]
+    c *= (1 - 0.55 * smooth(0.06, 0.0, np.abs(d)))[..., None]; c = np.where(inside[..., None], C("241612") * (0.6 + 0.8 * fine)[..., None], c)
+    heap = 0.13 + 0.05 * np.cos(X * 9 + 0.6) + 0.10 * (mid - 0.5) * 2; lump = smooth(0.35, 0.75, 0.55 * fine + 0.6 * mid); bed = smooth(heap + 0.05, heap - 0.03, Y)
+    g_in = bed * (0.62 + 0.38 * lump) + (1 - bed) * (0.50 * np.exp(-np.maximum(Y - heap, 0) / 0.11) + 0.14) * (0.75 + 0.5 * mid) ; g_in *= 0.45 + 0.55 * smooth(0.0, 0.07, -d)      # brightest where the coals lie, dim under the crown and along the jambs
+    g_out = np.where(ring, 0.30, 0.20) * np.exp(-np.maximum(d, 0) / 0.085) * (0.55 + 0.9 * fine) * np.where(below, 0.8, 1.0)
+    glow = np.where(inside, g_in, g_out) * smooth(0.0, 0.10, np.minimum.reduce([w / m / 2 - np.abs(X), Y + S.FIRE[1], (h / m - S.FIRE[1]) - Y]))
+    q = lambda z: z.reshape(nm[3], k, nm[2], k, -1).mean((1, 3)); return q(c), q(glow)[..., 0]
 
 
 # ------------------------------------------------------------------ doors and windows, in metres: x from the left, y from the foot, z towards the viewer
@@ -209,6 +260,8 @@ def cross(h, r, w, t, c, bars=2):
 def draw():
     out = {}
     for i, nm in enumerate(S.OPENINGS):
+        if nm == "fire":      # painted, see fire_hole
+            continue
         h, r = Heap(), np.random.default_rng(500 + i); w, t = S.metres(nm); tail = "_blue" if nm.endswith("_blue") else ""; col = PAINT[tail]; base = nm.removesuffix("_blue"); fr = C("8B7E6A")
         if base == "gate":
             boards(h, r, 0.04, w / 2 - 0.01, 0.02, t - 0.02, "6E5A44", 6, -0.05); boards(h, r, w / 2 + 0.01, w - 0.04, 0.02, t - 0.02, "6E5A44", 6, -0.05)
@@ -266,6 +319,8 @@ def draw():
 
 def photograph(items):
     """All openings side by side, 20 cm of black between them; twice: under a white sky, and with a lamp in every room."""
+    if "--paint" in sys.argv:
+        return [np.load(os.path.join(CACHE, nm + ".npy")) for nm in ("day", "lamp")]
     os.makedirs(CACHE, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene; H = 1024 - S.Y0; ss = 2 if QUICK else 4
@@ -301,7 +356,7 @@ def photograph(items):
             l.data.energy = 0.0 if nm == "day" else 26.0
         sc.cycles.samples = 24 if QUICK else 48; r.filepath = os.path.join(CACHE, nm + ".exr"); bpy.ops.render.render(write_still=True)
         im = bpy.data.images.load(r.filepath); q = np.empty(1024 * ss * H * ss * 4, np.float32); im.pixels.foreach_get(q)
-        out.append(q.reshape(H * ss, 1024 * ss, 4)[::-1].reshape(H, ss, 1024, ss, 4).mean((1, 3)))
+        out.append(q.reshape(H * ss, 1024 * ss, 4)[::-1].reshape(H, ss, 1024, ss, 4).mean((1, 3))); np.save(os.path.join(CACHE, nm + ".npy"), out[-1])
     return out
 
 
@@ -314,6 +369,7 @@ def main():
     rgb = rgb * (0.80 + 0.24 * fine + 0.18 * mid)[..., None]
     near = ndi.distance_transform_edt(a[..., 0] < 0.9, return_distances=False, return_indices=True); rgb = rgb[near[0], near[1]]      # no black between the pictures
     glow = lamp[..., :3].mean(-1); q = np.percentile(glow[glow > 0.02], 96); glow = np.clip(glow / q, 0, 1) ** 0.8 * (a[..., 0] > 0.5)
+    x, y, w, h = S.OPENINGS["fire"]; y -= S.Y0; c, g = fire_hole(); rgb[y - 3:y + h + 3, x - 4:x + w + 4] = np.pad(c, ((3, 3), (4, 4), (0, 0)), mode="edge"); glow[y - 3:y + h + 3, x - 4:x + w + 4] = 0; glow[y:y + h, x:x + w] = g
     img = np.concatenate([np.concatenate([top, np.zeros((640, 1024, 1))], -1), np.concatenate([rgb, glow[..., None]], -1)])
     save("far_town", np.concatenate([to_srgb(img[..., :3]), img[..., 3:]], -1), hq=True, cutout=False)
 

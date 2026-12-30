@@ -326,6 +326,12 @@ The same seconds of the same duels before (the commit this work began from) and 
 | H5 | Nothing lived out there | doves in the dry daylight, chimney smoke, laundry and canvas in the wind, runoff from spouts in the storm | at most 16 meshes beyond the wall |
 | H6 | Banners looked printed and swung as one | folds, bleached tops, worn hems, 30 % less colour; one gust runs through leaves, canvas and banners | nearest a banner comes to pole or wall in a gust: 0.021 m |
 | H7 | Shadow stand-ins shaded coping in full sun (check_fit.py: 2.2 % of points) | half of it was the check itself, one ray cast over the whole court missed faces: now one for each zone; hidden tops of the course under the coping left out | 0.74 and 0.98 % in the lab, 0.93 % in the cistern, 0.01 % in the kiln (limit 1 %) |
+| H8 | Trees, terraces and kilns stood 17 to 20 m out, where the lens will go when a side of the court sinks | all moved beyond 20.2 m (or above 5 m), ground from the wall on; tested | nearest was a stack at 17.1 m; two pines of the cistern throw their shadow from 2 m farther back |
+| H9 | Leaf clumps hung beside the trees | every shoot is drawn, thin ones as flat strips, and each card starts on its limb | farthest card from wood 2.0 m before, 0.008 m now (cypresses excepted: closed) |
+| H10 | Kilns had square windows, slate skins | painted fire holes with a round head and a glow on the bricks; smoked brick at real size | sheet still 1024 |
+| H11 | Feet of the cliffs hung like curtains | joints per bank, ledges with shade under them, scree cones, half the streaks, darker haze at the foot | morning sun on the land 1.92 instead of 2.15 |
+| H12 | Banners had lost two thirds of their colour, asked was one | darker, truer dyes, less dust in the shader (0.12 instead of 0.32) | six banners in dusk, morning and storm against the old ones: 0.63 to 0.74 for each banner's mean, 0.49 (red in the storm) to 0.85 (red in full sun) one by one; one dye cannot hold one ratio in three lights |
+| H13 | Washing was coloured squares | sheets over a rope, towels, shirts by the hem, trousers, undyed or ochre, folds shaded | 210 triangles fewer |
 
 ## Sound of the elements
 

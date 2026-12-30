@@ -132,7 +132,7 @@ Needs the bpy Python environment (`BPY_PYTHON`, see `tools/scripts/`). Every ste
 python tools/textures/build_textures.py                 # all sets, or name some: flagstone drywall dressed ...
 nice -n 10 python tools/blender_env/build_vista.py      # the land, all themes, 4 min on 4 cores; --resume regrades from the last scan, --quick, names pick themes
 python tools/blender_env/build_twigs.py                 # leaf sheet foliage.png, 2 min
-python tools/blender_env/build_town.py                  # far_town.png: walls, windows, doors (--quick for trials)
+python tools/blender_env/build_town.py                  # far_town.png: walls, windows, doors, 15 min (--paint: without photographing the doors again, 30 s)
 python tools/blender_env/build_far.py cistern           # town, trees and doves beyond one court's walls, light baked (--quick: 30 s)
 tools/blender_env/build_court.sh lab                    # or cistern, kiln: inlay, mesh, light bake. --quick noisy bake (1 min), --mesh-only no bake,
                                                         # --maps-only repeats the maps and lays the litter out again from the last bake
@@ -206,6 +206,12 @@ open or closed; `coping`, `tiled`, `pipe`, `buttress`, `arcade`, `vaults`, `bott
 `build_town.py` renders it), alpha is where lamp light falls. `env_far` reads it once. `env_haze` adds air by distance from the *court*, not the camera, so court wall and
 town stay two value bands from any view point. What throws a shadow into a court (`far_parts.casters`) goes into the court's shadow mesh too: rebuild both after moving it.
 Budget per court, tested: 24,000 triangles of leaves, 24,000 of everything else out there.
+Kilns, domes and stacks wear the piece of smoked brick in the second half of the sheet's row of stuffs (`bricks` lays it to and fro); their fire holes (`spy`) are one
+painted picture, `fire`: round head, ring of bricks on edge, coals low in the mouth, soot and a glow on the wall, fitted to the round of the drum.
+
+**Room for the lens.** With a player's back to a wall, that side sinks and the camera looks in from beyond it. So nothing out there is solid between the wall and 20.2 m
+from the middle (`far_parts.CLEAR`) below 5 m; there lies only trodden ground (`apron`), 0.35 m below the floor. What hangs over the wall belongs to the groups
+`north__*`, `south__*`, `east__*`, `west__*` of the court file. `build_far.py` stops when something stands in the way, `run_court_tests.gd` (`_lens_room`) looks at the finished files.
 
 **Wind.** `env_wind.gdshaderinc`: gusts cross the place as one wave at about 6 m/s; banners, washing, awnings, creepers and trees read the same function of place and time.
 Doves (`env_birds`, marks `perch`) wheel over the town by day and come down to sit; they and the runoff cost one draw each, and never both at once.
@@ -214,7 +220,8 @@ Doves (`env_birds`, marks `perch`) wheel over the town by day and come down to s
 replays ten minutes of wind in both themes and fails if any banner touches; repeat its formula there if you change the shader.
 
 **Trees.** `grow.py` grows a skeleton towards points scattered in a few crown masses, thickens it from the twigs down to a flared root, wraps the limbs in bark and hangs
-pictures of whole boughs on the ends (`build_twigs.py`: sprigs modelled leaf by leaf and rendered; the sheet holds red, green, light let through, cut-out). Pine, olive,
+pictures of whole boughs on the ends, each from wood: limbs below 2.4 cm are flat strips of two triangles a piece, but none is left out, and `build_far.py` stops if a card
+is more than 5 cm from its limb. A cypress shows no wood; small sprays (`fringe`) break its outline (`build_twigs.py`: sprigs modelled leaf by leaf and rendered; the sheet holds red, green, light let through, cut-out). Pine, olive,
 cypress and a bush; each has its own seed. Normals follow the crown masses, `COLOR.a` is how open a place is to the sky. `plants.py` puts shrubs, creepers (three depths, bare stems
 at the top, their own shadow on the stone) and tufts on the courts' walls and lays the uneven coping: the edge a fighter climbs over stays within 3 cm below its collision height,
 corners and the second row vary more. The cut-out uses alpha to coverage, which needs MSAA (quality 1 and 2); the lowest tier gets a plain cut.
@@ -320,7 +327,8 @@ the basin floor instead. Glitter comes from ripple facets that lean towards the 
 stylisation, since a true mirror shows the sun only when looking west.
 
 **Land.** `build_vista.py` keeps the country as one height field: tables of rock (`MESAS`), broken by gullies and joints, cut into beds of hard and soft rock that lie at the
-same height across the valley (`Beds`), with scree, scrub and dark streaks where water runs. It is scanned column by column from the middle of the court at 22 px a degree and
+same height across the valley (`Beds`). Every bank between two ledges has joints of its own, so no crack runs from top to bottom; whole faces are massive, others split;
+cones of scree lean on the cliffs, streaks of water begin at a ledge and fade, and the feet sink evenly into the air of the valley (`foot`). It is scanned column by column from the middle of the court at 22 px a degree and
 graded per theme into 8192 x 256 strips (elevation -0.5 to 10.75 degrees, `ArenaView.VISTA_LAT`) and small `_pool` strips for the water. A path in bends (north-west), terraces and a far
 arch (east-south-east) give scale. Nothing may reach the upper edge of the strip, or it is cut off flat. In the storm the cloud base hides the tops and rain hangs between the rows; at
 night the edges take moonlight. At tier 2 the sky dome reads the clouds once more, for mist that drifts through the valleys. If you change a sky, repeat its four colours in

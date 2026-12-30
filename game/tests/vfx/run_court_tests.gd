@@ -21,6 +21,7 @@ func _initialize() -> void:
 	for id: String in ArenaMap.ids():
 		_litter(id)
 		_beyond(id)
+		_lens_room(id)
 	print("%s: %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -239,6 +240,55 @@ func _beyond(id: String) -> void:
 	v.set_quality(2)
 	_check(leaves.all(func(n: MeshInstance3D) -> bool: return not v._full_leaves.has(n)), "%s: and all of them back above it" % id)
 	v.free()
+
+
+## When a player stands with the back to a wall, that side sinks and the lens looks in from beyond it. So the strip behind the wall is free up to eye height, and
+## what belongs to a wall is in the groups of its side, one mesh per surface, for the side to be sunk as a whole.
+func _lens_room(id: String) -> void:
+	const CLEAR := 4.0            # m beyond the inner face of the wall ...
+	const HIGH := 5.0             # ... and above the floor
+	const SIDES: Array[String] = ["north", "south", "east", "west"]
+	var a := ArenaMap.make(id)
+	var seen := {}
+	for file: String in ["court_", "far_"]:
+		var set_ := (load("res://assets/environment/%s%s.glb" % [file, id]) as PackedScene).instantiate()
+		for mi: MeshInstance3D in set_.find_children("*", "MeshInstance3D", true, false):
+			var zone := String(mi.name).get_slice("__", 0)
+			var hit := 0
+			var stray := 0
+			var tris := 0
+			for i in mi.mesh.get_surface_count():
+				var arr := mi.mesh.surface_get_arrays(i)
+				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+				for k in range(0, ix.size(), 3):
+					var box := AABB(mi.transform * v[ix[k]], Vector3.ZERO).expand(mi.transform * v[ix[k + 1]]).expand(mi.transform * v[ix[k + 2]])
+					var near := maxf(maxf(box.position.x, -box.end.x), maxf(box.position.z, -box.end.z))      # how far out all of it lies
+					var c := box.get_center()
+					var out := maxf(absf(c.x), absf(c.z))
+					tris += 1
+					hit += int(near < a.half_size + CLEAR and out > a.half_size and box.end.y > 0.0 and box.position.y < HIGH)
+					stray += int(out > a.half_size + 1.3)
+			_check(not seen.has(String(mi.name)) and tris > 0 and mi.mesh.get_surface_count() == 1, "%s: one mesh for %s" % [id, mi.name])
+			seen[String(mi.name)] = true
+			if file == "far_" and zone.begins_with("outside_"):
+				_check(zone.trim_prefix("outside_") in ["n", "s", "e", "w"], "%s: group %s" % [id, zone])
+				_check(hit == 0, "%s: %d triangles of %s stand where the lens goes, less than %.0f m behind the wall" % [id, hit, mi.name, CLEAR])
+			elif file == "far_":      # wheels turn round their own middle; runoff hangs on the wall itself or on the houses
+				_check(zone in ["rotor", "storm"], "%s: group %s" % [id, zone])
+				_check(hit == 0 or zone == "rotor", "%s: %d strands of water stand where the lens goes" % [id, hit])
+			else:
+				_check(zone in SIDES or zone in ["court", "lights", "shadow"], "%s: group %s of the court" % [id, zone])
+				_check(stray == 0 or zone == "shadow", "%s: %d triangles of %s reach beyond the wall they belong to" % [id, stray, mi.name])
+		for c in set_.get_children():      # where the wheels stand
+			if String(c.name).begins_with("mark_") and (String(c.name).contains("rotor") or String(c.name).contains("noria")):
+				var at := (c as Node3D).position
+				_check(maxf(absf(at.x), absf(at.z)) > a.half_size + CLEAR + 2.5, "%s: %s stands clear of the lens at %s" % [id, c.name, at])
+		set_.free()
+	for side in SIDES:
+		var own := seen.keys().filter(func(n: String) -> bool: return n.begins_with(side + "__"))
+		_check(own.size() >= 8, "%s: the %s wall is in %d groups" % [id, side, own.size()])
+		_check(id == "kiln" or seen.has(side + "__foliage"), "%s: what grows on the %s wall goes with it" % [id, side])
 
 
 ## Corners of leaf cards in a mesh; bark (UV2.y below 0) is not counted, it stays whole at every quality.

@@ -43,6 +43,8 @@ def face(k, F, q, uv, tone=0.5, lamp=0.0, dirt=0.0, n=None):
 
 
 def run(band, u0, length, v0=0.0, v1=1.0):
+    if band == "brick":      # it does not repeat: a place inside the piece that is there
+        u0 = S.LONG - S.BRICK + 0.04 + (u0 % max(S.BRICK - 0.08 - length, 1e-3))
     r, h = ROW(band); u = u0 / S.LONG; e = 1.5 / S.SIZE
     return u, r + e + (h - 2 * e) * v0, u + length / S.LONG, r + e + (h - 2 * e) * v1
 
@@ -282,7 +284,7 @@ def _windows(r, span, y0, floors, lit, blue, doors, skip, small, rhythm):
     return out
 
 
-def terrace(k, F, u0, u1, y0, y1, depth, seed, holes=(), props=(), mends=2, sides=(), tone=0.45):
+def terrace(k, F, u0, u1, y0, y1, depth, seed, holes=(), props=(), mends=2, sides=(), tone=0.45, out=(0.6, 0.95)):
     """A long retaining wall of rubble: courses of different stone, buttresses at `props`, mended places, openings, coping, and level ground behind it."""
     r = np.random.default_rng(seed); n = max(1, round((y1 - y0) / 2.4)); h = (y1 - y0) / n
     bands = [(y0 + i * h, y0 + (i + 1) * h, "rubble", *((0.0, 1.0) if (n - 1 - i) % 2 == 0 else (1.0, 0.0))) for i in range(n)]
@@ -291,7 +293,7 @@ def terrace(k, F, u0, u1, y0, y1, depth, seed, holes=(), props=(), mends=2, side
         G = F.turned(u1 if s > 0 else u0, 0, s); front(k, G, *((0.0, depth) if s > 0 else (-depth, 0.0)), bands, (), r, tone, 2.6)
         coping(k, G, *((0.0, depth) if s > 0 else (-depth, 0.0)), y1, r)
     for u in props:
-        buttress(k, F, u, y0, y1 - r.uniform(0.5, 1.2), r, r.uniform(0.8, 1.1), r.uniform(0.6, 0.95))
+        buttress(k, F, u, y0, y1 - r.uniform(0.5, 1.2), r, r.uniform(0.8, 1.1), r.uniform(*out))
     for i in range(mends):      # lime over a mended place, not square
         u, y, w, t = r.uniform(u0 + 1.5, u1 - 1.5), r.uniform(y0 + 0.4 * (y1 - y0), y1 - 1.1), r.uniform(0.7, 1.7), r.uniform(0.5, 1.0)
         if not any(abs(u - q[0]) < w + 0.9 for q in holes) and not any(abs(u - q) < w + 0.7 for q in props):
@@ -339,18 +341,41 @@ def tower(k, F, m, s, y0, floors, seed, lit=0.4, roof="slabs", open_h=1.7, windo
 
 
 def line_of_washing(k, F, a, b, seed, n=5, sag=0.18, low=0.75):
-    """Clothes on a line between two points: plain pieces from the cloth sheet's awning canvas, hung from their upper edge (surface "sail")."""
-    r = np.random.default_rng(seed); a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); at = lambda t: a + (b - a) * t - [0, sag * 4 * t * (1 - t), 0]
-    x = 0.06
-    P = k.part("sail")
-    while x < 0.92 and n:
-        w = r.uniform(0.35, 1.0) / L; h = r.uniform(0.5, low + 0.35); e = min(x + w, 0.96); nu, nv = 4, 4; V, U, X = [], [], []
-        c = int(r.choice([0, 2, 4, 6, 0, 2, 1, 5])); u0 = (c + 0.15) / 8; u1 = (c + 0.85) / 8; ph = r.uniform(0, 6)
-        for j in range(nv + 1):
+    """Clothes on a sagging rope between two points: sheets thrown over it, towels, shirts hung by the hem, trousers; undyed, ochre, now and then faded madder or
+    indigo. Each hangs from its pegs in folds (tone: how far a fold turns to the light). UV2.y: ochre dye. Surface "sail"; the rope is "town"."""
+    r = np.random.default_rng(seed); a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); at = lambda t: a + (b - a) * t - [0, sag * 4 * t * (1 - t), 0]; P = k.part("sail"); N = 5
+    for i in range(N):
+        pole(k, F, at(i / N), at((i + 1) / N), 0.013, "earth", 0.3, 3)
+
+    def cloth(x0, x1, shape, w, base, dye, folds, nu=4, nv=3, top=0.0):
+        """shape: (height below the rope, inset left, inset right) of each row, insets as shares of the width; w: which side of the rope."""
+        V, U, X, tone = [], [], [], []; c0, c1 = (base + 0.12) / 8, (base + 0.88) / 8; ph = r.uniform(0, 6); most = shape[-1][0]
+        for j, (h, l, q) in enumerate(shape):
             for i in range(nu + 1):
-                s, t = i / nu, j / nv; p = at(x + (e - x) * s) - [0, h * t, 0]; q = F.p(*p) + F.d((0, 0, 1)) * 0.05 * math.sin(s * 7 + ph) * t; V.append(q); U.append((u0 + (u1 - u0) * s, 0.765 + 0.2 * t)); X.append((0.9 * t, 0.0))
-        f = [q for j in range(nv) for i in range(nu) for o in [j * (nu + 1) + i] for q in ((o, o + 1, o + nu + 2), (o, o + nu + 2, o + nu + 1))]
-        P.add(V, -F.w, U, f, r.uniform(0.3, 0.8), np.array(X)); x = e + r.uniform(0.02, 0.10); n -= 1
+                s = l + (1 - l - q) * i / nu; t = h / most; p = at((x0 + (x1 - x0) * s) / L) - [0, top + h + 0.05 * (1 - t) * abs(math.sin(math.pi * 1.5 * s)), 0]      # between its pegs the edge hangs lower
+                f = math.sin(s * folds + ph) + 0.5 * math.sin(s * folds * 2.3 + ph * 2); V.append(F.p(*p) + F.d((0, 0, 1)) * (w * 0.02 + 0.035 * f * (0.35 + 0.65 * t)))
+                U.append((c0 + (c1 - c0) * s, 0.765 + 0.2 * t)); X.append((0.9 * min(1.0, h), dye)); tone.append(0.80 + 0.17 * math.cos(s * folds + ph + 0.9) - 0.10 * (1 - t) * abs(math.sin(math.pi * 1.5 * s)) + shade)
+        f = [t for j in range(len(shape) - 1) for i in range(nu) for o in [j * (nu + 1) + i] for t in ((o, o + 1, o + nu + 2), (o, o + nu + 2, o + nu + 1))]
+        P.add(V, -F.w, U, f, np.clip(tone, 0, 1), np.array(X))
+    x = r.uniform(0.15, 0.4)
+    while n:
+        kind = ("sheet", "towel", "shirt", "trousers", "sheet", "shirt")[int(r.integers(6))]; w = {"sheet": r.uniform(0.85, 1.25), "towel": r.uniform(0.34, 0.55), "shirt": r.uniform(0.80, 0.95), "trousers": r.uniform(0.40, 0.48)}[kind]
+        if x + w > L - 0.15:
+            break
+        q = r.random(); base = int(r.choice([0, 2, 4, 6])) if q < 0.86 else 1 if q < 0.93 else 5; dye = float(r.uniform(0.5, 1.0)) if 0.55 < q < 0.86 else 0.0; shade = r.uniform(-0.05, 0.05); y = x + w
+        if kind == "sheet":      # folded over the rope, the far half shorter or longer
+            h = r.uniform(low * 0.85, low + 0.35); cloth(x, y, [(0, 0, 0), (h * 0.5, 0.01, 0.0), (h, 0.02, 0.03)], -1, base, dye, r.uniform(9, 13), 6); h *= r.uniform(1.08, 1.25); shade -= 0.16; cloth(x + 0.03, y - 0.05, [(0, 0, 0), (h, 0.0, 0.02)], 1, base, dye, 8.0)
+        elif kind == "towel":
+            cloth(x, y, [(0, 0, 0), (0.3, 0.02, 0), (r.uniform(0.55, 0.9), 0.03, 0.02)], 0, base, dye, 6.0, 3)
+        elif kind == "shirt":      # by the hem, sleeves down
+            h = r.uniform(0.55, 0.68); m = 0.24 / w * 0.9; cloth(x, y, [(0, m, m), (h * 0.62, m * 0.85, m * 0.85), (h * 0.78, m * 0.4, m * 0.4), (h, m * 1.2, m * 1.2)], 0, base, dye, 8.0, 4); shade -= 0.06
+            for s in (0.0, 1 - m * 0.85):
+                cloth(x + w * s, x + w * (s + m * 0.85), [(0, 0, 0), (r.uniform(0.38, 0.5), 0.15, 0.2)], 0, base, dye, 3.0, 1, top=h * 0.62)
+        else:      # by the waist, two legs
+            h = r.uniform(0.75, 0.9); cloth(x, y, [(0, 0.02, 0.02), (0.24, 0, 0)], 0, base, dye, 5.0, 3); shade -= 0.03
+            for s in (0.0, 0.52):
+                cloth(x + w * s, x + w * (s + 0.48), [(0, 0, 0), (h - 0.24, 0.08, 0.1)], 0, base, dye, 3.0, 2, top=0.24)
+        x = y + r.choice([0.05, 0.12, 0.45]) * r.uniform(0.7, 1.4); n -= 1
 
 
 def pole(k, F, a, b, rad=0.06, band="timber", tone=0.4, sides=4):
@@ -421,6 +446,11 @@ def _wind(V, n):
     m = np.cross(V[1] - V[0], V[2] - V[0]); return [(0, 1, 2), (0, 2, 3)] if np.dot(m, n) > 0 else [(0, 2, 1), (0, 3, 2)]
 
 
+def bricks(i, d):
+    """Texture place (m) of corner i of a row of corners d metres apart: to and fro over the piece of brick on the sheet, so nothing shows where it ends."""
+    n = max(1, int((S.BRICK - 0.08) / d)); q = i % (2 * n); return S.LONG - S.BRICK + 0.04 + min(q, 2 * n - q) * d
+
+
 def revolve(k, F, c, prof, band, seg=20, tone=0.5, dirt=0.0, row=None, v=(0.0, 1.0), axis="y"):
     """A round body: prof = [(radius, height), ...] from below, one band of the sheet every `row` metres (mirrored in turn), smooth round about.
     dirt: a number or a function of the height."""
@@ -440,7 +470,7 @@ def revolve(k, F, c, prof, band, seg=20, tone=0.5, dirt=0.0, row=None, v=(0.0, 1
                 if band in S.STUFF:
                     b = S.stuff(band); U.append((b[0] + (b[2] - b[0]) * (0.5 + 0.5 * math.cos(a)), b[1] + (b[3] - b[1]) * i))
                 else:
-                    b = run(band, a / (2 * math.pi) * reps + c[0], 0.0, *v); lo, hi = (b[3], b[3] + (b[1] - b[3]) * L); lo, hi = (hi, lo) if j % 2 else (lo, hi); U.append((b[0], hi if i else lo))
+                    b = run(band, a / (2 * math.pi) * reps + c[0], 0.0, *v) if band != "brick" else (bricks(round(a / (2 * math.pi) * seg), 2 * math.pi * big / seg) / S.LONG, *run(band, 0, 0, *v)[1:]); lo, hi = (b[3], b[3] + (b[1] - b[3]) * L); lo, hi = (hi, lo) if j % 2 else (lo, hi); U.append((b[0], hi if i else lo))
         V, N, f = np.array(V), np.array(N), []
         for i in range(seg):
             for q in ((i, i + 1, i + seg + 2), (i, i + seg + 2, i + seg + 1)):
@@ -467,27 +497,32 @@ def vaults(k, F, u0, u1, n, y, depth, seed, tone=0.6):
 def bottle(k, F, m, x, z, r, h, y0=-1.0, seed=0, holes=6, eye=(0.0, 2.5, 0.0)):
     """A bottle kiln: a battered drum drawn in to a neck, sooty above, iron bands, spy holes that glow, a stained lime coat below."""
     g = np.random.default_rng(seed); q = [(1.02, 0.0), (1.03, 0.24), (0.98, 0.42), (0.84, 0.57), (0.60, 0.72), (0.42, 0.84), (0.34, 0.93), (0.335, 0.965), (0.41, 0.972), (0.41, 1.0), (0.29, 1.0)]
-    P = [(a * r * (1 + g.normal(0, 0.012)), y0 + b * (h - y0)) for a, b in q]; dirt = lambda y: float(np.clip(0.35 + 1.0 * (y - y0) / (h - y0) - 0.1, 0.25, 0.95)); revolve(k, F, (x, 0, z), P, "roof", 20, 0.42, dirt); rad = lambda y: float(np.interp(y, [p[1] for p in P[:8]], [p[0] for p in P[:8]]))
+    P = [(a * r * (1 + g.normal(0, 0.012)), y0 + b * (h - y0)) for a, b in q]; dirt = lambda y: float(np.clip(0.35 + 1.0 * (y - y0) / (h - y0) - 0.1, 0.25, 0.95)); revolve(k, F, (x, 0, z), P, "brick", 20, 0.42, dirt); rad = lambda y: float(np.interp(y, [p[1] for p in P[:8]], [p[0] for p in P[:8]]))
     for e in (0.36, 0.50, 0.64, 0.78):
         y = y0 + e * (h - y0); revolve(k, F, (x, y, z), [(rad(y) + 0.01, -0.08), (rad(y) + 0.07, -0.06), (rad(y) + 0.05, 0.08), (rad(y) - 0.02, 0.09)], "iron", 20, 0.4, row=9)
     y = y0 + 0.55 * (h - y0); to = math.atan2(-(z - eye[2]), -(x - eye[0]))
     for i in range(holes):
         a = to + (i - (holes - 1) / 2) * 0.62 + g.normal(0, 0.05); R = rad(y) + 0.03; G = Frame((x + math.cos(a) * R, y, z + math.sin(a) * R), (math.sin(a), 0, -math.cos(a)), (-math.cos(a), 0, -math.sin(a)))
-        spy(k, G, 0.0, 0.0, 0.23, 1.0)
+        spy(k, G, 0.0, 0.0, 0.23 * g.uniform(0.9, 1.1), g.uniform(0.75, 1.0), 0.42, dirt(y + 0.4), lambda u, v, R=R: R - math.sqrt(rad(y + v) ** 2 - u * u))
     m.add("smoke", (x, h, z), r * 0.36)
 
 
-def spy(k, F, u, y, r, glow):
-    """A round-headed hole in a kiln with the fire behind it (UV2.x above 1: fire, not a lamp)."""
-    a, b, c, d = S.opening("arch"); q = ((-r, 0, -0.01), (r, 0, -0.01), (r, 2.2 * r, -0.01), (-r, 2.2 * r, -0.01)); w = (c - a) * 0.17
-    face(k, F, tuple((u + p[0], y + p[1], p[2]) for p in q), (a + w, b + (d - b) * 0.10, c - w, d - (d - b) * 0.12), 0.3, 1.0 + glow)
-    box(k, F, (u - r - 0.10, y - 0.10, -0.12), (u + r + 0.10, y, 0.02), "iron", 0.4, "k"); box(k, F, (u - r - 0.10, y, -0.08), (u - r, y + 2.2 * r + 0.1, 0.02), "clay", 0.2, "kb", 0.7); box(k, F, (u + r, y, -0.08), (u + r + 0.10, y + 2.2 * r + 0.1, 0.02), "clay", 0.2, "kb", 0.7); box(k, F, (u - r, y + 2.2 * r, -0.08), (u + r, y + 2.2 * r + 0.1, 0.02), "clay", 0.2, "k", 0.7)
+def spy(k, F, u, y, r, glow, tone=0.42, dirt=0.5, skin=None):
+    """A round-headed fire hole, r = half its width, sill at y: one picture ("fire" on the sheet) of the hole, its ring of bricks on edge, the soot over it and the
+    glow on the bricks round about (UV2.x above 1: fire, not a lamp), as dirty as the wall it lies on; a sill of iron in front.
+    skin(u, y): how far behind the frame the wall lies there, where it is round."""
+    s = r / S.FIRE[0]; w, h = (q * s / 2 if i == 0 else q * s for i, q in enumerate(S.metres("fire"))); d = S.FIRE[1] * s
+    a, b, c, e = S.opening("fire"); n = 4 if skin else 1; at = lambda i, j: (u - w + 2 * w * i / n, y - d + h * j / n); P = lambda q: (*q, -0.02 + (skin(*q) if skin else 0.0))
+    for i in range(n):
+        for j in range(n):
+            face(k, F, [P(at(*q)) for q in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))], (a + (c - a) * i / n, e + (b - e) * (j + 1) / n, a + (c - a) * (i + 1) / n, e + (b - e) * j / n), tone, 1.0 + glow, dirt)
+    box(k, F, (u - r - 0.06, y - 0.07, -0.13), (u + r + 0.06, y, 0.0), "iron", 0.4, "k")
 
 
 def beehive(k, F, m, x, z, r, h, y0=-1.0, seed=0):
     """A low domed kiln with a stub of a chimney; only its crown shows."""
-    a = np.linspace(0, math.pi / 2 * 0.86, 7); revolve(k, F, (x, y0, z), [(r, 0.0), (r, (h - y0) * 0.36)] + [(math.cos(q) * r, (h - y0) * (0.36 + 0.64 * math.sin(q))) for q in a[1:]], "roof", 18, 0.40, lambda y: 0.35 + 0.5 * y / (h - y0))
-    revolve(k, F, (x, h - 0.35, z), [(0.42, 0.0), (0.40, 1.25), (0.50, 1.28), (0.50, 1.45), (0.33, 1.45)], "roof", 10, 0.3, 0.8); m.add("smoke", (x, h + 1.0, z), 0.62)
+    a = np.linspace(0, math.pi / 2 * 0.86, 7); revolve(k, F, (x, y0, z), [(r, 0.0), (r, (h - y0) * 0.36)] + [(math.cos(q) * r, (h - y0) * (0.36 + 0.64 * math.sin(q))) for q in a[1:]], "brick", 18, 0.40, lambda y: 0.35 + 0.5 * y / (h - y0))
+    revolve(k, F, (x, h - 0.35, z), [(0.42, 0.0), (0.40, 1.25), (0.50, 1.28), (0.50, 1.45), (0.33, 1.45)], "brick", 10, 0.3, 0.8); m.add("smoke", (x, h + 1.0, z), 0.62)
 
 
 def shed(k, F, half, y0, eave, ridge, depth, seed, holes=(), open_front=False):
