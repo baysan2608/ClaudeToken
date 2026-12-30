@@ -88,6 +88,15 @@ on a shared machine separate runs differ by up to a third.
 | Rebuild with warm caches | 30 ms | 3-21 ms | 4-29 ms (busy machine) | 5-14 ms |
 
 
+### Fires that can go out
+
+`ArenaView.burn(id, power, lean, rise, light)` changes one fire of `ArenaMap.fires` while the court stands: power 0 (out: a red rest) to 1 (as built) to 1.4, lean in metres at the tip, rise 0 to 1, light 0 to 1.
+What is baked is taken back by position: `env_fires()` in `env_common.gdshaderinc` darkens the fire channel within 4.2 m of up to three fires. `CourtAnswers` calls it; nothing else should.
+The moon's glitter on the yard's pool is 0.07 of the moon's colour (it was 0.16 and lay beside the player as a white field).
+
+What a blow in the ground does (`WorldForce.shake`): the third lane of `env_push.gdshaderinc`, `env_shaken(w)`, 0 to 1. Leaves and flakes hop with it, tufts and cloth quiver. It lies in the free `zw` of
+`push_how`, two blows at a time, so there is no further global.
+
 ### Themes and further arenas
 
 `ArenaView.THEMES` holds the presets: sun, sky, cloud, fog, bounce, lamp and water colours, wind, wetness and backdrop.
@@ -191,7 +200,7 @@ rest by kiln mouths and shelves, the largest on a mound of ash.
 round it. That film mirrors the wall as a dark band, broken cloud above it (a few sines, no read) and every lamp as a streak. The rings of `env_splash` read the same alpha, a corner at a time: clear on standing water, faint on wet stone.
 
 **The court answers.** `WorldForce.push(position, air, water, radius)` remembers the last pushes and hands them to the shaders as the global parameters `push_at` (air), `push_ring` (water), `push_how`
-(mat4, a push a column: Godot has no global arrays) and `push_clock`. Air and water have columns of their own, so wading never costs a gust its place. A push keeps its column until it is over; one column is always
+(mat4, a push a column: Godot has no global arrays) and `push_clock`. Air and water have columns of their own, so a splash never costs a gust its place. A push keeps its column until it is over; one column is always
 free or fading: the push that still moves least lets go over `FADE` = 0.4 s when the others are taken, so no leaf ever jumps back (`tests/vfx/run_court_tests.gd` measures the largest step in one picture). They are sent only when something changes. `FxDirector` reports gusts, updrafts, flares, falling walls, heavy impacts and everything that breaks
 the water, and moves the clock on; it stands still while a contact is held. Cloth and leaves swing away as a damped pendulum, loose leaves are carried off and come back, the pool gets a train of rings and white water
 where it was struck. A push of nothing changes nothing. Presentation only. The lanterns on ropes do not swing: cage, rope and glass are parts of different merged meshes.
