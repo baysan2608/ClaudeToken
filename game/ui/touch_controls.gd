@@ -106,6 +106,7 @@ var _cam_accum := Vector2.ZERO
 var _tech_finger := -1
 ## Hold or tap (Settings > Assist). In tap mode a button stays on after the finger lifts; a second tap ends it. LATCHED
 ## stands in _btn_finger / _tech_finger for "on, with no finger on it".
+const UNLIT: Array[float] = [0.50, 0.58, 0.50, 0.70]      # light on a stone that is not chosen: mist stays pale
 const LATCHED := -2
 const LATCH_WAIT := 10           # ticks the sim has to start a tapped technique before the tap is forgotten
 var _guard_latch := false
@@ -159,6 +160,12 @@ var _cancel_near := 0.0
 var _attack_t := 0.0
 var _hl_t := 0.0
 var _font: Font = null
+var _in := 0.0                   # 0..1 while the controls come in from the edge of the screen; they answer from the first frame
+var _leaving: Tween = null
+var _drift: MatterDrift
+## The player holds the touch layout, on show or not right now (PlayerInputHub.touch_in_use): the HUD places its words by it
+## from their first frame.
+var in_use := false
 
 
 func _init() -> void:
@@ -175,10 +182,12 @@ func _init() -> void:
 	_chip_flash.resize(UiStyle.ELEMENT_COUNT)
 	_chip_veil.resize(UiStyle.ELEMENT_COUNT)
 	_new.resize(TouchLayout.COUNT)
+	_drift = MatterDrift.new(self)
+	add_child(_drift)
 
 
 func _ready() -> void:
-	_font = ThemeDB.fallback_font
+	_font = UiStyle.body_font()
 	if settings == null:
 		settings = GameSettings.current()
 	if not settings.changed.is_connected(apply_settings):
@@ -510,11 +519,36 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_PAUSED:
 			release_all(true)
 		NOTIFICATION_VISIBILITY_CHANGED:
+			if visible:
+				_end_leaving()
+				_in = 0.0
+			elif is_inside_tree():
+				_leave()
 			if not is_visible_in_tree():
 				release_all(true)
 		NOTIFICATION_RESIZED:
 			if is_inside_tree():
 				relayout()
+
+
+## The controls are gone for everybody at once; only their picture takes Hud.GAUGES_OUT_S to follow.
+func _leave() -> void:
+	if settings != null and settings.reduced_motion or _in <= 0.0:
+		return
+	var item := get_canvas_item()
+	RenderingServer.canvas_item_set_visible(item, true)
+	_leaving = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	_leaving.tween_method(func(k: float) -> void: RenderingServer.canvas_item_set_modulate(item, Color(modulate, modulate.a * k)), 1.0, 0.0, Hud.GAUGES_OUT_S)
+	_leaving.tween_callback(_end_leaving)
+
+
+func _end_leaving() -> void:
+	if _leaving == null:
+		return
+	_leaving.kill()
+	_leaving = null
+	RenderingServer.canvas_item_set_visible(get_canvas_item(), visible)
+	RenderingServer.canvas_item_set_modulate(get_canvas_item(), modulate)
 
 
 func _input(event: InputEvent) -> void:
@@ -556,6 +590,9 @@ func _mark_handled() -> void:
 func _process(delta: float) -> void:
 	var reduced := settings != null and settings.reduced_motion
 	var dirty := false
+	if _in < 1.0 and is_visible_in_tree():
+		_in = 1.0 if reduced else move_toward(_in, 1.0, delta / maxf(Engine.time_scale, 0.01) / Hud.GAUGES_IN_S)
+		dirty = true
 	# Press feedback: instant on, quick ease off.
 	for i in TouchLayout.COUNT:
 		var p := _vis_press[i]
@@ -863,18 +900,18 @@ func _opacity() -> float:
 
 
 func _draw() -> void:
-	var op := _opacity()
+	var op := _opacity() * _in
 	var strong := settings != null and settings.strong_labels
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 
 	_draw_stick(op)
 	_draw_camera_touch(op)
-	var chip_dim := 0.35 if tech_live else 1.0
+	draw_set_transform(_slide())
 	for i in TouchLayout.COUNT:
 		if _new[i] > 0.0:
 			_draw_new(i)
 	for e in UiStyle.ELEMENT_COUNT:
-		_draw_chip(e, op * chip_dim * lerpf(1.0, CHIP_VEIL, _chip_veil[e]))
+		_draw_chip(e, op * _chip_dim(e))
 	var ready := 0.45 if _ctx_stunned else 1.0
 	_draw_dial(TouchLayout.Id.GUARD, UiStyle.Glyph.GUARD, "GUARD" if strong else "", op, ready)
 	_draw_dial(TouchLayout.Id.EVADE, UiStyle.Glyph.EVADE, "EVADE" if strong else "", op, ready)
@@ -884,10 +921,34 @@ func _draw() -> void:
 	_draw_dial(TouchLayout.Id.TARGET, UiStyle.Glyph.TARGET, "", op, 1.0)
 	_draw_dial(TouchLayout.Id.PAUSE, UiStyle.Glyph.PAUSE, "", op, 1.0)
 	_draw_highlight()
+	draw_set_transform(Vector2.ZERO)
 	_draw_tech_aim()
 	_draw_cancel_zone()
 	if settings != null and settings.show_debug:
 		_draw_debug()
+
+
+## How far the cluster still stands out towards its edge of the screen. Only drawn there: a finger finds it in place.
+func _slide() -> Vector2:
+	return Vector2((-1.0 if _layout.left_handed else 1.0) * (1.0 - ease(_in, 0.35)) * Hud.GAUGES_SLIDE_MM * _layout.ppm, 0.0)
+
+
+## The chips step back while a technique is aimed, and one that lies over the target.
+func _chip_dim(e: int) -> float:
+	return (0.35 if _tech_finger != -1 and not _tech_cancelled else 1.0) * lerpf(1.0, CHIP_VEIL, _chip_veil[e])
+
+
+## Where the selected chip is drawn: {element, at, r, a} (MatterDrift).
+func selected_chip() -> Dictionary:
+	var id := TouchLayout.Id.ELEM_0 + _ctx_element
+	var there := is_there(id) and _ctx_unlocked[_ctx_element] == 1
+	return {"element": _ctx_element, "at": _layout.centers[id] + _slide(), "r": _layout.radii[id] * 0.95 * _press_scale(_vis_press[id]),
+		"a": _opacity() * _in * _come(id) * _chip_dim(_ctx_element) if there else 0.0}
+
+
+## 0..1 as far as the CANCEL zone is up.
+func cancel_alpha() -> float:
+	return _cancel_alpha
 
 
 ## Smallest type on the controls: 15 pt on a phone.
@@ -1005,10 +1066,12 @@ func _draw_technique(op: float) -> void:
 	var ok := 1.0 if _ctx_available and not _ctx_stunned else 0.42
 	var a := lerpf(op, 1.0, p)
 	UiArt.round_part(self, UiArt.DISC, c, r, Color(1, 1, 1, a * lerpf(ok, 1.0, 0.4)))
+	# Inside the dial the matter in hand: brighter while the technique has hold of some.
+	UiArt.matter(self, _ctx_element, c, r * 0.925, (UNLIT[_ctx_element] + 0.02 + 0.28 * maxf(p, 1.0 if _ctx_holding else 0.0)) * lerpf(ok, 1.0, 0.35), a * lerpf(ok, 1.0, 0.5))
 	# The rim takes the element's colour when there is something to do.
 	UiArt.round_part(self, UiArt.RING, c, r, Color(col.lightened(0.3 * p), a * (0.95 if ok == 1.0 else 0.28)))
 	if _ctx_holding or p > 0.0:
-		UiArt.round_part(self, UiArt.GLOW, c, r * 0.94, Color(col, maxf(0.42 if _ctx_holding else 0.0, 0.5 * p) * a), 0.62)
+		UiArt.round_part(self, UiArt.GLOW, c, r * 0.94, Color(col, maxf(0.30 if _ctx_holding else 0.0, 0.36 * p) * a), 0.62)
 	if _ctx_holding:
 		UiArt.round_part(self, UiArt.HALO, c, r * 1.02, Color(col, 0.85 * a), UiArt.DISH_R)
 	# Focus around the dial only while it matters here: a technique is spending it, or little is left.
@@ -1020,12 +1083,13 @@ func _draw_technique(op: float) -> void:
 		draw_arc(c, gr, -PI * 0.5, -PI * 0.5 + TAU * maxf(_ctx_focus, 0.004), 48, Color(UiStyle.DANGER if low else UiStyle.FOCUS, minf(1.0, op + 0.1)), w, true)
 	var has_label := _ctx_label != "" and _ctx_label != "—"
 	var ga := minf(1.0, a * 1.1) * ok
-	UiStyle.draw_glyph(self, _ctx_element, c - Vector2(0, r * 0.20 if has_label else 0.0), r * (0.38 if has_label else 0.48), Color(col.lightened(0.15), ga), 0.4)
+	UiStyle.draw_glyph(self, _ctx_element, c - Vector2(0, r * 0.20 if has_label else 0.0), r * (0.38 if has_label else 0.48), Color(UiStyle.INK, ga), 0.45)
 	if has_label:
 		_draw_label(_ctx_label, c + Vector2(0, r * 0.62), Color(UiStyle.INK, minf(1.0, a * 1.15) * lerpf(ok, 1.0, 0.45)), r * 1.72)
 
 
-## Element chips. Selected = filled with the element colour, dark glyph. Locked = padlock, dimmed.
+## Element chips: a stone of the matter itself with its sign in bone white, so the shape tells them apart without colour.
+## Selected = in full light, with a bone-white ring. The others = half dark. Locked = padlock on a dark one.
 func _draw_chip(e: int, op: float) -> void:
 	var id := TouchLayout.Id.ELEM_0 + e
 	if not is_there(id):
@@ -1038,15 +1102,17 @@ func _draw_chip(e: int, op: float) -> void:
 	var unlocked := _ctx_unlocked[e] == 1
 	var selected := e == _ctx_element and unlocked
 	var a := lerpf(op, 1.0, p) * (1.0 if unlocked else 0.55)
-	UiArt.round_part(self, UiArt.DISH, c, r * 0.99, Color(1, 1, 1, a), UiArt.DISH_R)
+	var ink := Color(UiStyle.INK, minf(1.0, a * 1.2))
+	UiArt.round_part(self, UiArt.DISH, c, r * 1.02, Color(1, 1, 1, a), UiArt.DISH_R)
 	if selected:
-		UiArt.round_part(self, UiArt.KNOB, c, r * 0.90, Color(col.lightened(0.22), minf(1.0, a * 1.15)))
-		UiArt.round_part(self, UiArt.RING, c, r * 1.08, Color(UiStyle.INK, 0.9 * a))
-		UiArt.glyph(self, e, c, r * 0.50, Color(UiStyle.INK_DARK, minf(1.0, a * 1.3)))
+		UiArt.matter(self, e, c, r * 0.95, 1.06, minf(1.0, a * 1.3))
+		UiArt.round_part(self, UiArt.RING, c, r * 1.10, Color(UiStyle.INK, minf(1.0, a * 1.15)))
+		UiStyle.draw_glyph(self, e, c, r * 0.54, ink, 0.5)
 	else:
-		UiArt.round_part(self, UiArt.RING, c, r, Color(col, (0.75 if unlocked else 0.30) * a))
+		UiArt.matter(self, e, c, r * 0.95, lerpf(UNLIT[e] if unlocked else UNLIT[e] * 0.52, 1.0, p), minf(1.0, a * 1.15))
+		UiArt.round_part(self, UiArt.RING, c, r * 1.01, Color(UiStyle.BRONZE, (0.85 if unlocked else 0.45) * a))
 		if unlocked:
-			UiStyle.draw_glyph(self, e, c, r * 0.50, Color(col.lightened(0.1), minf(1.0, a * 1.1)), 0.4)
+			UiStyle.draw_glyph(self, e, c, r * 0.50, Color(UiStyle.INK, minf(1.0, a * 1.1) * 0.88), 0.45)
 		else:
 			UiArt.glyph(self, UiStyle.Glyph.LOCK, c, r * 0.42, Color(UiStyle.INK, 0.75 * a))
 	if p > 0.0:
@@ -1100,9 +1166,10 @@ func _draw_tech_aim() -> void:
 			var q := o + d * (float(i) / 6.0)
 			UiArt.glyph(self, UiStyle.Glyph.DIAMOND_FILL, q, 0.55 * _layout.ppm, Color(col, 0.35 + 0.1 * i))
 		var s := 5.0 * _layout.ppm
+		var box := Rect2(-s * 0.5 * UiArt.ARROW_WIDE, -s * 0.5, s * UiArt.ARROW_WIDE, s)
 		draw_set_transform(o + n * r, n.angle() + PI * 0.5, Vector2.ONE)
-		UiArt.part(self, UiArt.ARROW_EDGE, Rect2(-s * 0.5, -s * 0.5, s, s), Color(0.03, 0.035, 0.045, 0.6))
-		UiArt.part(self, UiArt.ARROW, Rect2(-s * 0.5, -s * 0.5, s, s), Color(col, 0.95 if _tech_aim_active else 0.45))
+		UiArt.part(self, UiArt.ARROW_EDGE, box, Color(0.03, 0.035, 0.045, 0.6))
+		UiArt.part(self, UiArt.ARROW, box, Color(col, 0.95 if _tech_aim_active else 0.45))
 		draw_set_transform(Vector2.ZERO)
 
 

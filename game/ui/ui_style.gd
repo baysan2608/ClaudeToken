@@ -49,6 +49,8 @@ const T_DISPLAY := 11.0
 
 const FONT_REGULAR := preload("res://assets/fonts/quarter_regular.ttf")
 const FONT_BOLD := preload("res://assets/fonts/quarter_bold.ttf")
+const FONT_TEXT := preload("res://assets/fonts/quarter_text.ttf")
+const FONT_TEXT_BOLD := preload("res://assets/fonts/quarter_text_bold.ttf")
 
 static var _fonts := {}
 static var _icons := {}             # drawn once per kind and size: 45 ms of pixels for a page of settings
@@ -58,10 +60,12 @@ static func element_color(e: int) -> Color:
 	return ELEMENT_COLORS[clampi(e, 0, ELEMENT_COUNT - 1)]
 
 
-## Draw a glyph centred on `c`, fitting a circle of radius `r`, with an optional soft dark halo for bright scenes.
+## Draw a glyph centred on `c`, fitting a circle of radius `r`. With `halo` > 0 it stands up from what is under it: a dark
+## rim, a lower edge in its own shade, and the face, so that it reads on a bright sky and on every stone of matter.
 static func draw_glyph(ci: CanvasItem, id: int, c: Vector2, r: float, color: Color, halo: float = 0.0) -> void:
 	if halo > 0.0:
-		UiArt.glyph(ci, id, c + Vector2(0, r * 0.07), r * 1.1, Color(0, 0, 0, halo * color.a))
+		UiArt.glyph(ci, id, c + Vector2(r * 0.02, r * 0.07), r * 1.12, Color(0, 0, 0, minf(0.85, halo * 1.7) * color.a))
+		UiArt.glyph(ci, id, c + Vector2(r * 0.03, r * 0.055), r, Color(color.darkened(0.50), color.a))
 	UiArt.glyph(ci, id, c, r, color)
 
 
@@ -72,9 +76,10 @@ static func display_font(bold: bool = true, track: int = 0) -> Font:
 	return _variation("d%d_%d" % [int(bold), track], FONT_BOLD if bold else FONT_REGULAR, 0.0, track)
 
 
-## Sentences: the engine's built-in sans, a little heavier when `strong`.
+## Sentences ("Quarter Text", the same hand with a lower case), heavier when `strong`. Signs it lacks come from the engine's
+## built-in sans.
 static func body_font(strong: bool = false) -> Font:
-	return _variation("b%d" % int(strong), ThemeDB.fallback_font, 0.45 if strong else 0.0, 0)
+	return _variation("b%d" % int(strong), FONT_TEXT_BOLD if strong else FONT_TEXT, 0.0, 0)
 
 
 static func _variation(key: String, base: Font, embolden: float, track: int) -> Font:
@@ -94,10 +99,13 @@ static func type_px(mm: float, unit: float) -> int:
 	return maxi(8, int(round(mm * unit)))
 
 
+const OUTLINE := Color(0.02, 0.025, 0.03, 0.42)
+
+
 ## One line of text with a soft drop shadow: legible over any part of the scene.
 static func text(ci: CanvasItem, font: Font, pos: Vector2, s: String, fs: int, col: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	var o := maxi(2, fs / 9)
-	ci.draw_string_outline(font, pos + Vector2(0, o * 0.4), s, align as HorizontalAlignment, width, fs, o * 2, Color(0.02, 0.025, 0.03, 0.42 * col.a))
+	ci.draw_string_outline(font, pos + Vector2(0, o * 0.4), s, align as HorizontalAlignment, width, fs, o * 2, Color(OUTLINE, OUTLINE.a * col.a))
 	ci.draw_string(font, pos, s, align as HorizontalAlignment, width, fs, col)
 
 
@@ -233,6 +241,9 @@ static func build_theme(u: float, forms: bool = true) -> Theme:
 	return t
 
 
+const SWITCH_MM := Vector2(8.0, 4.2)
+
+
 ## Sliders and switches of a theme.
 static func _add_forms(t: Theme, u: float) -> void:
 	# Sliders: thin track, bronze fill, large diamond grab.
@@ -249,8 +260,8 @@ static func _add_forms(t: Theme, u: float) -> void:
 	t.set_icon("grabber_disabled", "HSlider", grab)
 	t.set_constant("center_grabber", "HSlider", 0)
 
-	var sw := int(round(8.0 * u))
-	var sh := int(round(4.2 * u))
+	var sw := int(round(SWITCH_MM.x * u))
+	var sh := int(round(SWITCH_MM.y * u))
 	for on in [false, true]:
 		var ic := _switch_icon(sw, sh, on)
 		var nm := "checked" if on else "unchecked"
@@ -263,7 +274,7 @@ static func _add_forms(t: Theme, u: float) -> void:
 static func _sdf_icon(key: String, w: int, h: int, shade: Callable) -> Texture2D:
 	if _icons.has(key):
 		return _icons[key]
-	if _icons.size() >= 16:             # a desktop window being resized
+	if _icons.size() >= 24:             # a desktop window being resized
 		_icons.clear()
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
@@ -294,22 +305,39 @@ static func _diamond_icon(d: int, col: Color) -> Texture2D:
 
 
 ## Slanted switch: hollow and grey when off, filled bronze with a dark check side when on (readable without colour).
-static func _switch_icon(w: int, h: int, on: bool) -> Texture2D:
+## `part` "": all of it, "box": without the knob, "knob": the knob alone.
+static func _switch_icon(w: int, h: int, on: bool, part: String = "") -> Texture2D:
 	w = maxi(w, 20)
 	h = maxi(h, 10)
 	var lw := maxf(1.2, h * 0.07)
-	return _sdf_icon("switch %d %d %s" % [w, h, on], w, h, func(p: Vector2) -> Color:
+	return _sdf_icon("switch %d %d %s %s" % [w, h, on, part], w, h, func(p: Vector2) -> Color:
 		var skew := (h * 0.5 - p.y) * 0.5
 		var x := p.x - skew
 		var pad := h * 0.27 + 1.0
 		var box := maxf(absf(x - w * 0.5) - (w * 0.5 - pad), absf(p.y - h * 0.5) - (h * 0.5 - 1.0))
 		var o := Color(0, 0, 0, 0)
-		if on:
-			o = _over(o, Color(BRONZE_HI, 1.0), clampf(0.5 - box, 0.0, 1.0))
-		else:
-			o = _over(o, Color(0.03, 0.035, 0.04, 0.8), clampf(0.5 - box, 0.0, 1.0))
-			o = _over(o, Color(INK, 0.62), clampf(0.5 - (absf(box + lw * 0.5) - lw * 0.5), 0.0, 1.0))
+		if part != "knob":
+			if on:
+				o = _over(o, Color(BRONZE_HI, 1.0), clampf(0.5 - box, 0.0, 1.0))
+			else:
+				o = _over(o, Color(0.03, 0.035, 0.04, 0.8), clampf(0.5 - box, 0.0, 1.0))
+				o = _over(o, Color(INK, 0.62), clampf(0.5 - (absf(box + lw * 0.5) - lw * 0.5), 0.0, 1.0))
+		if part == "box":
+			return o
 		var kw := (w * 0.5 - pad) * 0.44
-		var kx := w * 0.5 + (w * 0.5 - pad - kw - h * 0.14) * (1.0 if on else -1.0)
+		var kx := w * 0.5 + switch_way(w, h) * (0.5 if on else -0.5)
 		var knob := maxf(absf(x - kx) - kw, absf(p.y - h * 0.5) - (h * 0.5 - 1.0 - h * 0.14))
 		return _over(o, Color(0.09, 0.09, 0.10) if on else Color(INK, 0.75), clampf(0.5 - knob, 0.0, 1.0)))
+
+
+## How far the knob of a switch of that size travels.
+static func switch_way(w: int, h: int) -> float:
+	var pad := h * 0.27 + 1.0
+	return ((w * 0.5 - pad) * 0.56 - h * 0.14) * 2.0
+
+
+## The switch in pieces, for its way from one side to the other: box off, box on, knob off, knob on.
+static func switch_parts(u: float) -> Array[Texture2D]:
+	var w := int(round(SWITCH_MM.x * u))
+	var h := int(round(SWITCH_MM.y * u))
+	return [_switch_icon(w, h, false, "box"), _switch_icon(w, h, true, "box"), _switch_icon(w, h, false, "knob"), _switch_icon(w, h, true, "knob")]

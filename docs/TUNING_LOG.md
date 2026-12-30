@@ -257,6 +257,29 @@ Drawn only; no rule, input or number of the simulation changed. Numbers from `ga
 | F14 | The shadow of the clothes hung still | it is cast by the same swing | test |
 | F15 | Pieces of a wall that broke beside a column or a court wall lay up to 27 cm inside it (13 of 72 by more than 5 cm) | their real corners are held out of every stone of the court, also when a neighbour pushes one that sleeps | 0 of 96; test, 10 places |
 
+## Interface
+
+Drawn only; no size in millimetres, no thumb arc and no order of pages changed. `game/ui/`, art by `tools/ui/`.
+
+| # | What was wrong | Now | Seen or measured |
+|---|---|---|---|
+| U1 | Element buttons were coloured outlines, the chosen one a flat disc with a dark sign | four stones of their own matter (sandstone, water, crusted lava, mist), sign always bone white with a small bevel; chosen in full light with a bone-white ring and a slow drift, the others half dark | the same stones lie in the technique dial and the medallion |
+| U2 | Gauges, names and captions stood on grey boxes with hard ends | one dark shade, feathered on all four sides; the rival's name, bars and rounds share one. Bars lit along the upper third in a recessed channel | morning sky and storm |
+| U3 | The balance bars were there all the time | they come while balance is not full and stay 1.2 s | test |
+| U4 | CANCEL covered the time to beat ("GOLD 14") | the words move left while it is up; on an iPhone SE, where both do not fit, the clock stays | test |
+| U5 | The last lines lay over the winner's legs | a column beside the winner, away from the card | test, five screens |
+| U6 | The player's answer jumped sideways when the controls came | it stands in its lane from the first frame | test, three screens, both hands |
+| U7 | Controls popped up, gauges came only after "Fight" | both come in from the screen's edge in the same frame, 0.7 s before the fight, in 0.25 s, and go in 0.12 s. The rival's gauges stand where the word stands and follow it | test |
+| U8 | Rivals had grey paper busts | portraits of the fighters themselves | `game/dev/portraits.gd` |
+| U9 | Panels were flat gradients with a thin line | slate with a rounded bronze fillet; brushed bronze for the main button and the chosen segment | same fills, so the same contrast; one draw call each instead of up to six |
+| U10 | Sentences were set in the engine's own type | Quarter Text, 82 and 102 thick at 952 to the em, small letters as tall as before, up to 7 % narrower | no line of the game grows; test |
+| U11 | Pages, segments and switches changed at once; some presses made two sounds | leaf 0.09 + 0.15 s, slab 0.20 / 0.12 s, press 0.05 / 0.14 s, slide 0.12 s; one sound and one light haptic each | test |
+| U12 | TRAINING PATH's icon on an iPhone SE was smaller than its neighbours' and its word set back | one box for every icon of the rail | |
+| U13 | Short texts left one word on their last row; on a tablet two names of the touch picture lay over each other | rows about as long as each other (texts under 160 letters); the names stand one line apart | looked at on three screens |
+| U14 | The shades of U2 still showed: full all over two rectangles, with a bright slit between them | no rectangle at all: the picture is darker towards its upper edge from side to side (0.44, gone 11 mm below the gauges), the rival's group has a faint oval halo, letters their outline. Lines under the gauges fade over 4.4 mm instead of 1.8 | contrast at least 4.5 to 1 with sky, halo and outline counted; test |
+| U15 | FIGHT, KNOCKOUT and LESSON COMPLETE stood on boxes with sharp edges | the shade goes out over most of a type size; one bronze line under FIGHT and GO that runs out at both ends, the coloured bar beside KNOCKOUT stays | |
+| U16 | A duel began with pale, see-through gauges: they counted the entrance as a quiet moment | they step back in free practice only, to 0.92 (the shade behind them to 0.6 of itself) instead of 0.62 | test |
+| U17 | Water looked like blue glass with lamps in it, air like a teal marble with a white speck | both are painted by formula: a drop, deep and bright, with one bent highlight; pale mist round a thinner eye. Not chosen, mist keeps 0.70 of its light, water 0.58, stone and lava 0.50 | 70 px, in colour and in grey |
 ## Court
 
 Same stills as under Light, the same frozen frame before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
