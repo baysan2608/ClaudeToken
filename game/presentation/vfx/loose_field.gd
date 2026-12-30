@@ -98,6 +98,7 @@ var _shards: MultiMeshInstance3D
 var _stains: MultiMeshInstance3D
 var _next_shard := 0
 var _next_stain := 0
+var _wet: Array[Vector3] = []       # where water has run out
 var _flying: Array[int] = []
 var _s_at := PackedVector3Array()    # shards, in the world
 var _s_vel := PackedVector3Array()
@@ -229,6 +230,7 @@ func renew() -> void:
 	_busy.clear()
 	_flying.clear()
 	_runs.clear()
+	_wet.clear()
 	for t in things:
 		if spots != null and t.does != Does.RESTS:
 			spots.drop(_spot_of(t))
@@ -802,6 +804,11 @@ func _ring(t: Thing) -> void:
 
 
 func _stain(side: int, p: Vector3, r: float, kind: int, runs: float) -> void:
+	if kind == 1:      # what is wet already gets no darker
+		for q in _wet:
+			if q.distance_to(world_of(side, p)) < 0.42:
+				return
+		_wet.append(world_of(side, p))
 	var i := _next_stain % STAINS
 	_next_stain += 1
 	for k in range(_runs.size() - 1, -1, -1):
@@ -841,7 +848,7 @@ func _dim() -> void:
 			l.out_at = -1.0
 		else:
 			var p := l.pane()
-			told.append(Vector4(p.x, p.z, 0.85 * gone, -LAMP_REACH))
+			told.append(Vector4(p.x, p.z, 0.97 * gone, -LAMP_REACH))
 	if dimmed.is_valid():
 		dimmed.call(told)
 

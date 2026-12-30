@@ -639,13 +639,13 @@ def wall_frames(h):
 
 # what stands where in this arena: bay centres along each wall (u, left to right seen from the court)
 LAB_WALLS = {
-    "north": ({-12: bay_jars, -8: bay_banner(3), -4: bay_lamp, 0: bay_gate, 4: bay_lamp, 8: bay_banner(1), 12: bay_planter},
+    "north": ({-12: bay_planter, -8: bay_banner(3), -4: bay_lamp, 0: bay_gate, 4: bay_lamp, 8: bay_banner(1), 12: bay_jars},
               [(-14, "vane"), (-6, "lantern"), (-2, "pennant3"), (2, "pennant1"), (6, "lantern"), (14, "vane")]),
     "south": ({-12: bay_planter, -8: bay_banner(0), -4: bay_balls, 0: bay_roundel, 4: bay_staves, 8: bay_banner(2), 12: bay_lamp},
               [(-10, "lantern"), (-2, "pennant0"), (2, "pennant2"), (10, "lantern")]),
     "east": ({-12: bay_lamp, -8: bay_banner(1), -4: bay_planter, 0: bay_spout, 4: bay_planter, 8: bay_banner(3), 12: bay_lamp},
              [(-10, "lantern"), (-2, "vane"), (10, "lantern")]),
-    "west": ({-12: bay_planter, -8: bay_banner(2), -4: bay_lamp, 0: bay_sluice, 4: bay_lamp, 8: bay_banner(0), 12: bay_jars},
+    "west": ({-12: bay_jars, -8: bay_banner(2), -4: bay_lamp, 0: bay_sluice, 4: bay_lamp, 8: bay_banner(0), 12: bay_planter},
              [(-6, "lantern"), (6, "lantern"), (14, "vane")]),
 }
 

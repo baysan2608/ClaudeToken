@@ -5,7 +5,7 @@ library, the adaptive score, the stingers and the ambience. Runtime code is in `
 
 | Item | Location |
 |---|---|
-| Effects generator | `tools/audio/synth_sfx.py` -> `game/assets/audio/*.wav` + `manifest.json` (212 mono WAV, 13.3 MiB) |
+| Effects generator | `tools/audio/synth_sfx.py` -> `game/assets/audio/*.wav` + `manifest.json` (226 mono WAV) |
 | Score generator | `tools/audio/synth_music.py` (written music: `score.py`, instruments and rooms: `instruments.py`) -> `game/assets/audio/music/*.ogg` + `music.json` (32 files, 14.3 MiB) |
 | Ambience generator | `tools/audio/synth_ambience.py` -> `game/assets/audio/ambience/*.ogg` + `ambience.json` |
 | Checks | `tools/audio/validate_sfx.py` (files), `tools/audio/analyze_sfx.py` (loudness, spectra, PNG sheets), `tools/audio/analyze_music.py` (the score: limits, pictures, and `--read`, which reads notes, harmony and metre back out of the sound), `tools/audio/check_masking.py` (every warning over air and score), `tools/audio/compare_sfx.py` (two states of the library: numbers, sheets, a file to listen to), `game/tests/audio/run_audio_tests.gd` (in game) |
@@ -393,6 +393,16 @@ interruption handling is written but has not been run on a device.
 | `step_metal_3` | movement |  | 0.32 | -9 | 2 |
 | `guard_up` | movement |  | 0.28 | -11.5 | 2 |
 | `guard_up_2` | movement |  | 0.28 | -12 | 2 |
+| `clay_knock` | earth |  | 0.41 | -13.5 | 2 |
+| `clay_knock_2` | earth |  | 0.40 | -17.5 | 2 |
+| `clay_burst_small` | earth |  | 0.62 | -3 | 2 |
+| `clay_burst_small_2` | earth |  | 0.58 | -8 | 2 |
+| `clay_burst_large` | earth |  | 0.83 | -5 | 2 |
+| `clay_burst_large_2` | earth |  | 0.75 | -6 | 2 |
+| `wood_clatter` | earth |  | 0.53 | -9.5 | 2 |
+| `wood_clatter_2` | earth |  | 0.53 | -10 | 2 |
+| `lantern_chain` | earth |  | 0.84 | -18.5 | 2 |
+| `lantern_chain_2` | earth |  | 0.79 | -17.5 | 2 |
 | `stone_impact_small` | earth |  | 0.31 | -5.5 | 3 |
 | `stone_impact_small_2` | earth |  | 0.36 | -5.5 | 3 |
 | `stone_impact_small_3` | earth |  | 0.29 | -5 | 3 |

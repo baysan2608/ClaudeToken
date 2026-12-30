@@ -8,7 +8,7 @@ extends "res://tests/vfx/vfx_stage.gd"
 const DRAWS := 4
 const MORE := 5000
 ## side, u of the middle of the group, y of the blow
-const SPOTS := {"lab": [[0, -12.0, 0.9], [2, 4.0, 1.2], [1, 4.0, 1.0], [3, 12.0, 1.7]], "cistern": [[2, -12.0, 1.0], [1, -9.7, 1.0]], "kiln": [[0, -4.0, 1.3], [0, 12.0, 0.9], [2, 4.0, 2.05], [1, -8.0, 0.8]]}
+const SPOTS := {"lab": [[0, 12.0, 0.9], [2, 4.0, 1.2], [1, 4.0, 1.0], [3, -12.0, 1.7]], "cistern": [[2, -12.0, 1.0], [1, -9.7, 1.0]], "kiln": [[0, -4.0, 1.3], [0, 12.0, 0.9], [2, 4.0, 2.05], [1, -8.0, 0.8]]}
 
 var _first := Vector2i.ZERO
 var _most := Vector2i.ZERO
