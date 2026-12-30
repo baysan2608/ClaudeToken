@@ -215,6 +215,7 @@ Row PL16: `Cover.BEARS` 620 instead of 900. Same seeds and options, 300 rounds a
 - No rival moved by more than 2 points. The elements lay 14 apart with the first cover (accepted then); they are 8 apart now, inside the goal of 12.
 - Broken a round, before / after (Standard, skill 0.5, 40 rounds a rival): Mason 0.17 / 0.25, Tide 0.05 / 0.17, Warden 0.05 / 0.12, Vane 0.05 / 0.05, Ember 0 / 0.03, Mason second 0.05 / 0.10, Vane second
   0.07 / 0.25. So against Mason cover stands to the end in at least three rounds of four. It fell on somebody 3 times in 280 rounds. Stand-ins do not hide; for a person who does, it will be more.
+- Mason on Expert against the plain player (skill 0.5, seeds 1 to 240): 25 % won by the player at 620, 25 % at 900.
 
 ## Second meetings
 
