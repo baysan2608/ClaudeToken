@@ -141,7 +141,8 @@ second with a blow in it covers 4.3 (stone) to 4.9 m (flare); it was 2.9 to 3.7.
 every technique still plants the feet. A shove that slides out is no run. The answer to it: a runner is committed to his line; guard, wall, or a step aside.
 
 **Stone meets stone** (`Clash`, swept each tick): a moving cold chunk that touches another shares its momentum along the line between them and bounces by 0.25. Two hostile
-throws that meet end each other. A loose stone up to 60 kg struck to more than 5 m/s flies on as a new throw of whoever threw the first, for its damage and Balance times
+throws that meet squarely (centres within half their radii together; anything wider passes) end each other. One that is at least 1.8 times as heavy (a heave against a
+shot) is not stopped: while it still does more than 5 m/s it comes on for its share of the speed, with a new attack id, so that it can be answered again. A loose stone up to 60 kg struck to more than 5 m/s flies on as a new throw of whoever threw the first, for its damage and Balance times
 its share of the speed (0.3 to 1.0); a heavier one stops the throw and shifts. Molten stone, walls and stones in the hands take no part. With Earth, aim the technique at a
 stone that lies nearer than the foe (within 4°): the throw goes at it from behind and drives it at them. The answer is the one to any stone: guard, redirect, evade.
 **Rolling**: a cold chunk on the floor brakes with 9 m/s² (`ROLL_DRAG`), so 8 m/s carry it 4.3 m; below 5 m/s it is no blow any more, and it turns back at the edge of the
