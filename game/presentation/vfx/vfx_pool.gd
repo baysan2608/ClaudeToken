@@ -11,7 +11,7 @@ extends Node
 ##
 ## Caps (per type, built-ins) -- when the cap is reached get_fx() recycles the OLDEST active
 ## instance (reset + reuse) if `recycle_oldest` is true, otherwise returns null:
-##   stone 24, earth_wall 6, debris 5, lava_wave 4, water_body 4, water_shield 2, ice 6,
+##   stone 24, ruin_stone 4, earth_wall 6, debris 5, lava_wave 4, water_body 4, water_shield 2, ice 6,
 ##   fire_burst 4, fire_charge 2, lightning_arc 4, charge_aim 2, air_push 3, glide_trail 2, ride 6, heat_draw 2,
 ##   dust_puff 8, steam 6, splash 4, ember 4, impact 6, scorch_decal 8
 ## Particles and ground marks do not live in these nodes but in `fields` (VfxFields), shared by all of them.
@@ -63,6 +63,7 @@ func _init() -> void:
 	# In this order they are warmed. A slow device may run out of time on the way, so first what the first ten seconds of a fight show:
 	# steps, the plain strike of each element and what it hits; then guard and charges; lava and lightning last.
 	register("stone", func() -> Node: return StoneView.new(), 24)
+	register("ruin_stone", func() -> Node: return RuinStone.new(), 4)
 	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
 	register("impact", func() -> Node: return ImpactFX.new(), 6)
 	register("water_body", func() -> Node: return WaterBody.new(), 4)
@@ -377,7 +378,7 @@ func _prewarm_fields(at: Vector3) -> void:
 func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 	var tiny: float = 0.05
 	match key:
-		"stone":
+		"stone", "ruin_stone":
 			node.setup(1, tiny)
 			node.position = at
 			node.set_thermal(1.0, 1.0)

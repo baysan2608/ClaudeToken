@@ -23,6 +23,7 @@ var _tmp_p := PackedVector3Array()
 var _debris: Array[WallDebris] = []
 var _blows := {}
 var _loose: Array[WaterBody] = []      # water that has no body in the simulation (any more): bursts, lashes; oldest first
+var _ruins: RuinField = null
 var _broken := {}                      # walls that broke in this step: the stones they leave are to be found
 var _place: NearLight = null           # fires and lamps of this court, for what lies about in it
 var _turn := 0
@@ -78,6 +79,8 @@ func clear() -> void:
 	_loose.clear()
 	_blows.clear()
 	_broken.clear()
+	if _ruins != null and is_instance_valid(_ruins):
+		_ruins.renew()
 
 
 ## The events of a step, before anything is drawn from it: what broke leaves its pieces lying. The world's own two stones of a wall are bodies
@@ -85,6 +88,9 @@ func clear() -> void:
 func observe(evs: Array[Dictionary]) -> void:
 	for e in evs:
 		match String(e.type):
+			"cover_hit", "cover_break":
+				if ruins() != null:
+					_ruins.told(e)
 			"hit":
 				_water_met(e)
 			"perfect_deflect", "deflect":
@@ -183,8 +189,21 @@ func _new_debris(kind: String, stay: int) -> WallDebris:
 	return out
 
 
+## The cover of this court once it is hurt (RuinField), or null.
+func ruins() -> RuinField:
+	var place: Variant = get_parent().get("arena_view") if get_parent() != null else null
+	var now: RuinField = (place as ArenaView).ruins if place is ArenaView else null
+	if now != _ruins:
+		_ruins = now
+		if now != null:
+			now.fields = pool.fields
+	return _ruins
+
+
 func push_state() -> void:
 	## Once per sim tick: record positions for interpolation, create/remove views.
+	if ruins() != null:
+		_ruins.follow(world)
 	var alive := {}
 	for b in world.bodies:
 		if not b.alive or b.form == Sim.Form.POOL:
@@ -320,6 +339,8 @@ func render(alpha: float) -> void:
 				if liquid != float(v.get("liq", -1.0)):
 					v.liq = liquid
 					n.call("set_state", 1.0 - liquid)
+	if _ruins != null and is_instance_valid(_ruins):
+		_ruins.show_at(alpha)                      # last: the stones that are parts of it have said where they are
 
 
 ## Whether the ice one can walk on lies over this puddle: then IceFloorFX draws the ice, and the film under it stays what it was.
@@ -415,6 +436,8 @@ func _kind_for(b: MatBody) -> String:
 			Sim.Form.WAVE:
 				return "wave"
 			_:
+				if _ruins != null and _ruins.keeps(b.id):
+					return "ruin"                      # a part of the cover it came out of, drawn there
 				# A settled/cooled wave keeps its ridge shape until someone lifts it.
 				if b.wave_path.size() >= 2 and b.controller < 0:
 					return "wave"
@@ -443,6 +466,8 @@ func _flatten(b: MatBody, sv: StoneView, p: Vector3, v: Dictionary, dt: float) -
 		return
 	var k := move_toward(was, 1.0 if under else 0.0, dt / 0.08)
 	v.flat = k
+	if sv is RuinStone:
+		(sv as RuinStone).flat()
 	sv.scale = Vector3.ONE.lerp(SLAB_SHAPE, k)
 	sv.position = sv.position.lerp(Vector3(p.x, _floor_at(p) + b.radius * SLAB_SHAPE.y + 0.01, p.z), k)
 
@@ -452,8 +477,12 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 	var n: Node3D = null
 	match kind:
 		"stone":
-			n = acquire("stone")
-			if n:
+			var look := _ruins.dress(b.id) if _ruins != null else {}
+			n = acquire("stone" if look.is_empty() else "ruin_stone")
+			if n is RuinStone:
+				(n as RuinStone).dress(look, b.id * 7919 + 13, b.radius, b.pos)
+				v.r = b.radius
+			elif n:
 				n.call("setup", b.id * 7919 + 13, b.radius)
 				v.r = b.radius
 				(n as Node3D).position = b.pos
