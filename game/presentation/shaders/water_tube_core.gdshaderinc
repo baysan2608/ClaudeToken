@@ -133,7 +133,7 @@ vec3 thread_point(float id, float k, float a, out float r, out Place o) {
 	vec3 c = normalize(mix(vec3(0.0, -0.05, 0.0), o.to, lean) + vec3(1e-5));
 	// out of a sheet as long as it is torn; out of a heavy band only a drip here and there, which hangs and comes and goes
 	float drip = 0.13 * h2 * smoothstep(0.45, 1.0, fract(flow * (0.7 + 0.8 * h1) + h2)) * step(0.55, h1);
-	float l = mix(drip, wide * (0.25 + 0.95 * h2 * h2) * smoothstep(0.03, 0.30, o.tear) * step(0.25, h1), lean) * o.cap;
+	float l = mix(drip, min(wide, 0.42) * (0.25 + 0.95 * h2 * h2) * smoothstep(0.03, 0.30, o.tear) * step(0.25, h1), lean) * o.cap;
 	vec3 n = normalize(cross(o.way, c) + vec3(1e-5));
 	float s = k * l;
 	vec3 at = root + c * s + (n * lumps(vec2(s * 1.3 - flow * 0.5, id * 0.137)) + o.way * lumps(vec2(id * 0.211, s * 1.1 - flow * 0.4))) * 0.5 * s;

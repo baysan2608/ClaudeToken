@@ -222,7 +222,7 @@ func _swap_shaders() -> void:
 			code = code.replace("blend_add", "blend_add, unshaded")
 		var end := code.rfind("}")
 		var counting := Shader.new()
-		counting.code = code.substr(0, end) + "\tALBEDO = vec3(%f);\n\tALPHA = 1.0;\n}\n" % STEP
+		counting.code = code.substr(0, end) + "\tALBEDO = vec3(%f);\n\tALPHA = 1.0;\n}\n" % STEP + code.substr(end + 1)
 		VfxMaterials._shaders[nm] = counting
 
 

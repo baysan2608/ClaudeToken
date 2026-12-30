@@ -2,6 +2,7 @@
 // gets within an eighth of a second, its rim first: a rope of water two or three centimetres thick that bends what is behind it most, and by which
 // the guard is read. Inside it is a film that runs down in folds, clear enough to see the opponent through. Let go, it tears from the middle.
 // VERTEX = unit dome patch, UV = (-1..1, -1..1) across the sheet.
+#define PANE
 #include "res://presentation/shaders/water_surface.gdshaderinc"
 uniform float flow = 0.0;
 uniform float open01 = 1.0;

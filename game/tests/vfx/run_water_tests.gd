@@ -9,6 +9,7 @@ const KG := 12.0
 
 var _fails: int = 0
 var _checks: int = 0
+var _litres := {}
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -33,6 +34,7 @@ func _initialize() -> void:
 	_allocates_nothing()
 	if "--time" in OS.get_cmdline_user_args():
 		_time()
+	print("litres drawn at the most for %.0f kg: %s" % [KG, _litres])
 	print("water: %d passed, %d failed" % [_checks - _fails, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -87,13 +89,21 @@ class Stage:
 		host.free()
 
 
-## m3 as it is drawn: every link with the mean of its two sections, every closed end with half a ball's worth.
+## m3 as it is drawn: every link with the mean of its two sections, and the caps of every end (see place_at() in water_tube_core.gdshaderinc: they
+## reach 0.20 to 0.42 of the chord out, and hold about two thirds of a straight piece as long).
 func _volume(wb: WaterBody) -> float:
 	var o := 0.0
 	for i in wb.count:
+		if wb._wet[i] != 0:
+			continue
 		var a: float = wb._node[i].w
+		var r := maxf(sqrt(a * 0.32) * 1.7, 0.20 * Vector3(wb._chord[i].x, wb._chord[i].y, wb._chord[i].z).length())
 		if i + 1 < wb.count and wb._cut[i] == 0:
 			o += 0.5 * (a + wb._node[i + 1].w) * wb._p[i].distance_to(wb._p[i + 1])
+		else:
+			o += a * r * 0.67
+		if i == 0 or wb._cut[i - 1] != 0:
+			o += a * r * 0.67
 	return o
 
 
@@ -144,6 +154,7 @@ func _drawn_and_thrown() -> void:
 		fat = maxf(fat, _volume(wb))
 	_check(ticks > 12, "it flies (%d ticks)" % ticks)
 	_check(worst <= 0.05, "in flight the head is where the simulation says (%.3f m off)" % worst)
+	_litres["flying"] = snappedf(fat * 1e3, 0.1)
 	_check(fat <= 1.5e-3 * KG, "flying: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
 	s.end()
 
@@ -228,12 +239,14 @@ func _round_somebody() -> void:
 	s.throw(b, Vector3(0, 1.0, -15.0))
 	var struck := false
 	var after := 0
+	var fat := 0.0
 	var inside := 0.0
 	for i in 120:
 		s.step()
 		if wb.state == WaterBody.S.FREE:
 			struck = true
 			after += 1
+			fat = maxf(fat, _volume(wb))
 			for k in wb.count:
 				var d := wb._p[k] - s.rival.pos
 				if wb._wet[k] == 0 and d.y > 0.0 and d.y < 1.7 and after > 1:
@@ -242,6 +255,8 @@ func _round_somebody() -> void:
 			break
 	_check(struck, "the water met the rival")
 	_check(after >= 18, "and goes on for at least 0.3 s (%d ticks)" % after)
+	_litres["torn"] = snappedf(fat * 1e3, 0.1)
+	_check(fat <= 1.5e-3 * KG, "torn: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
 	_check(inside <= 0.08, "round them, not through them (%.2f m)" % inside)
 	s.end()
 

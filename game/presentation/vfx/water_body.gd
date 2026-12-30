@@ -25,10 +25,12 @@ const RUN := 4.6                     # m/s at which water climbs to the hands
 const FOLD := 0.92                   # m along the fold that 12 kg make in the hands
 const REST := 0.075                  # m between neighbours that nothing pulls apart ...
 const TEAR := 2.2                    # ... and how many times that a link stands
+const LEAST: Array[float] = [0.1, 0.045, 0.10, 0.23, 0.08, 0.16, 0.08]     # m a mass is spread over at the least, per state
+const CAP := 0.06                    # m of water in the round end of a piece
 const LIFE := 1.3                    # s after which the last of it is gone, wherever it is
 const WHIP_S := 0.28                 # s of a lash
 const WHIP_RUN := 0.74               # share of it after which the water is on its own
-const WHIP_KG := 11.0                 # what a lash throws, for the eye
+const WHIP_KG := 15.0                 # what a lash throws, for the eye
 const FINGERS: Array[float] = [0.15, 2.95, 0.85, 2.25, 1.5]      # rad round the face it met
 
 var state := S.IDLE
@@ -378,7 +380,7 @@ func _fly() -> void:
 		_q[i] = p
 		_p[i] = p + v * DT
 	for i in count:                           # it tears from the ends towards the middle
-		_tear[i] = minf(_tear[i] + DT * (4.0 + 0.16 * absi(i - _lead) + 1.0 * _rnd[i]), 0.72)
+		_tear[i] = minf(_tear[i] + DT * (2.6 + 0.16 * absi(i - _lead) + 1.0 * _rnd[i]), 0.56)
 	_links(_lead, 0.16)
 	if _planed > 0.0:
 		_planed -= DT
@@ -623,7 +625,7 @@ func _free() -> void:
 		if n.y < _gy[i] + 0.02 or age > LIFE:
 			_land(i, v)
 			continue
-		_tear[i] = minf(_tear[i] + DT * (1.5 + 0.8 * _rnd[i]), 1.0)
+		_tear[i] = minf(_tear[i] + DT * (1.25 + 0.7 * _rnd[i]), 1.0)
 		left += 1
 	_links(clampi(count / 2, 0, count - 1), 0.05)
 	_scatter()
@@ -717,15 +719,15 @@ func _chords() -> void:
 		var back := v / maxf(speed, 0.1)
 		if state == S.WHIP:
 			# a curtain that the band drags behind it and that falls out of it
-			wide = clampf(speed * 0.015, r * 2.6, r * 4.4)
+			wide = clampf(speed * 0.015, r * 2.8, r * 4.8)
 			want = (Vector3.DOWN * 0.88 - back * 0.48) * wide
 		else:
 			# it trails, and it is flung up and down as well: a bucketful is as high as it is wide
 			var turn := 0.9 * sin(_arc[i] * 3.2 + 6.0 * _rnd[0]) + 0.35 * _rnd[i]
-			wide = clampf(speed * 0.036, r * 2.6, r * (4.6 if _wets else 9.0))
+			wide = minf(clampf(speed * 0.036, r * 2.6, r * (4.6 if _wets else 9.0)), 0.62)
 			want = (Vector3.UP * sin(turn) - back * cos(turn)) * wide
 		if i == 0 or i == count - 1 or _cut[i - 1] != 0 or _cut[i] != 0:          # a piece runs out, it does not end as a plate
-			want *= 0.5
+			want *= 0.62
 		_c[i] = _c[i].lerp(want, 0.20)
 	for i in count - 1:
 		_len[i] = lerpf(_len[i], _p[i].distance_to(_p[i + 1]), 0.05)
@@ -740,11 +742,11 @@ func _chords() -> void:
 ## Section of the water at mass `i`: its share of the volume over its share of the length.
 func _area(i: int) -> float:
 	var l := 0.0
-	if i > 0 and _cut[i - 1] == 0:
-		l += 0.5 * _p[i].distance_to(_p[i - 1])
-	if i < count - 1 and _cut[i] == 0:
-		l += 0.5 * _p[i].distance_to(_p[i + 1])
-	return _m[i] * SWELL / maxf(l, 0.14 if state == S.WHIP else (0.08 if state == S.POSE else 0.045))       # (a whip is not yet stretched when it starts: no lump for that)
+	l += 0.5 * _p[i].distance_to(_p[i - 1]) if i > 0 and _cut[i - 1] == 0 else CAP
+	l += 0.5 * _p[i].distance_to(_p[i + 1]) if i < count - 1 and _cut[i] == 0 else CAP
+	# never shorter than what a mass is drawn as when it is alone (its two caps): crowded or cut off it would else be a plate as thick as a hand.
+	# (A whip is not yet stretched when it starts: no lump for that.)
+	return _m[i] * SWELL / maxf(l, LEAST[state])
 
 
 # ---------------------------------------------------------------- the picture

@@ -289,3 +289,16 @@ Average / worst of six places / least share 12 L* clear, all with `--fixed-fps 6
 With a fixed frame rate the measure repeats exactly: two runs each of Ember, the Warden and the player at night, old court, gave the same numbers, so spread 0 and no third run. Without it flames and rain
 stand elsewhere each time, and it wanders by up to 3 at the worst place and 4 % of the share; the table under Light was read that way (Warden 66 %, where the old court repeats 64 %).
 Tide's second duel in the lab storm has a place below 8 (the fifth: Tide's L* 47 before 43), in the old court as in the new.
+
+## Water
+
+| # | Before | Now | Why |
+|---|---|---|---|
+| EW1 | Drawing: a thread; holding: a ball of glass | one body of 16 masses climbs out of the pool at 4.6 m/s, hangs folded in front of the hands, its tail swinging and dripping | a ball with an even rim is glass; water that is held hangs |
+| EW2 | Throwing: a comet with a tail | a ragged bucketful: sheets of up to 9 times the band's radius (0.62 m at the most), tearing at 2.6 a second to 0.56, tongues, strings, drops; the lead stays within 5 cm of the body of the simulation | seen in stills at 20 moments, near and by the game's camera |
+| EW3 | Hit: the water vanished in a flash | it parts into fingers round what it met, keeps a third to a half of its speed, stays 0.3 s and more, falls and leaves wet marks | nothing remains after 1.3 s (test) |
+| EW4 | Lash: a tube swung whole | grows out of the hand in the startup, the bend runs out to the tip in 0.21 s, chord 2.8 to 4.8 radii of 15 kg | at 7 radii it could not be seen from the game's camera, at 2 it was a hose; it is drawn over 0.23 m a mass at the least, or its first two ticks are a fat pane |
+| EW5 | Clear water could not be seen on pale stone | the skin is a lens where it leans (weight 0.72, colour taken down by 0.78), foam wider at range | with more of the sky's own blue it was plates of blue glass |
+| EW6 | In the storm, and just after a hit, thick pale plates | a mass is spread over 0.10 m (flying) or 0.16 m (torn) at the least, chord at most 0.62 m, 6 cm of water in every round end; the sky in it at most twice what lies behind | a lone mass of 0.75 kg was drawn as 5 litres |
+| EW7 | Guard: an even pane | poured film with holes, open in 0.12 s, torn and fallen in 0.25 s | at range its glints and foam are held back (0.12 and 0.65, thrown water 1.5 and 1.75): with the same as thrown water the rival's head was lost behind white |
+| EW8 | Lance: ice that was there at once | water runs from the skin into the hand, is drawn out to 0.8 m and freezes from the tip in the last 0.2 s | one matter, seen changing |

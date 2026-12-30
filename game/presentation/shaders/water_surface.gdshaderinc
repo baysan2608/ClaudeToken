@@ -1,5 +1,13 @@
 // Shared look of water in the air: the skin of WaterBody, the guard, thrown sheets. The including file declares shader_type /
 // render_mode and may #define WATER_LITE to drop the screen read (quality 0: tinted alpha instead of refraction).
+// How much brighter far away: thrown water is many small faces, a guard is one broad pane somebody stands behind.
+#ifdef PANE
+const float FAR_GLINT = 0.12;
+const float FAR_FOAM = 0.65;
+#else
+const float FAR_GLINT = 1.5;
+const float FAR_FOAM = 1.75;
+#endif
 #ifndef WATER_LITE
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 #endif
@@ -30,7 +38,7 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	vec3 sun = sun_color * sunlit;
 	// far away many small faces share a pixel: the glint is wider there and weaker, never gone
 	float far = clamp((-p.z - 1.5) / 7.0, 0.0, 1.0);
-	vec3 c = about * fres + sun * (a3 * 7.0 * (1.0 - 0.6 * far) + a2 * a2 * (0.10 + 1.5 * far));
+	vec3 c = about * fres + sun * (a3 * 7.0 * (1.0 - 0.6 * far) + a2 * a2 * (0.10 + FAR_GLINT * far));
 	// A lump of water is a lens: where its skin leans it does not show what is behind it but what lies far to the side, upside down: the bright sky
 	// in its lower half, the floor in its upper one, and the sun itself where it stands in the way. That is what makes clear water plain to see.
 	vec3 lean = n - v * nv;
@@ -42,7 +50,7 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	pale = mix(pale, vec3(dot(pale, vec3(0.30, 0.55, 0.15))), 0.78);                      // (many ways through it end in haze and walls, not in the blue)
 	vec3 aside = mix(ground_c * mix(0.75, 0.42, smoothstep(-0.05, -0.8, ru)), pale * 0.95, smoothstep(-0.10, 0.14, ru)) + sun * rs * 1.3;
 	vec3 white = vec3(0.80, 0.88, 0.94) * (0.20 + 0.46 * sun * (0.62 + 0.55 * clamp(dot(n, light_v), 0.0, 1.0)));
-	float f = clamp(foam * (0.45 + 0.95 * froth) * mix(0.45, 1.75, far), 0.0, 0.92);          // near by one sees the bubbles apart, and through between them
+	float f = clamp(foam * (0.45 + 0.95 * froth) * mix(0.45, FAR_FOAM, far), 0.0, 0.92);          // near by one sees the bubbles apart, and through between them
 #ifdef WATER_LITE
 	float a = clamp(0.13 + 1.6 * thick + fres * 0.9 + a3 * 4.0, 0.0, 0.80);
 	a = max(a, lens * 0.62);
@@ -52,8 +60,13 @@ vec4 clear_water(vec3 n, vec3 v, vec3 p, vec2 screen_uv, vec2 proj, float thick,
 	float bend = (0.010 + 1.9 * min(thick, 0.10)) * 0.5 / max(-p.z, 0.6);         // a thin sheet hardly moves what is behind it
 	vec2 off = clamp(-n.xy * vec2(1.0, -1.0) * proj * bend, vec2(-0.14), vec2(0.14));
 	vec3 bg = textureLod(screen_tex, screen_uv + off, 0.0).rgb;
+	// in a grey light the sky is far brighter than the floor, and whole faces of it would pass for plates of glass
+	const vec3 Y = vec3(0.30, 0.55, 0.15);
+	float most = dot(bg, Y) * 2.0 + 0.06;
+	aside *= min(1.0, most / max(dot(aside, Y), 1e-3));
+	c -= about * fres * (1.0 - min(1.0, most * 1.3 / max(dot(about, Y), 1e-3)));
 	vec3 through = exp(-vec3(2.2, 0.80, 0.50) * thick);
-	c += mix(bg, aside, lens * 0.72) * through * (1.0 - fres) + vec3(0.03, 0.09, 0.11) * sun * (1.0 - through.r) * 0.35;
+	c += mix(bg, aside, lens * 0.72) * through * (1.0 - fres) + vec3(0.03, 0.09, 0.11) * sun * (1.0 - through.r) * 0.35 * min(1.0, dot(bg, Y) * 3.0);
 	return vec4(mix(c, white, f), 1.0);
 #endif
 }
