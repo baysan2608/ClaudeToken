@@ -283,7 +283,7 @@ def mason_mantle():
         P = mirror(P0)
         x, y, z = P0.T
         ax = np.abs(x)
-        base = smin(sb.torso(P) - 0.012, capsule(P, sb.SH + (-0.004, 0, 0.002), sb.SH + sb.UA * 0.16, 0.0530, 0.0520), 0.045)
+        base = smin(sb.torso(P) - 0.012, np.minimum(capsule(P, sb.SH + (-0.004, 0, 0.002), sb.SH + sb.UA * 0.16, 0.0530, 0.0520), sb.arm(P) - 0.0040), 0.045)
         front = sstep(-0.035, 0.045, y)
         # ---- folds in front: a fan out of the knot, each hanging through on its way up to the shoulder
         dx, dz = x - KNOT[0], z - KNOT[2]
@@ -309,7 +309,7 @@ def mason_mantle():
         th = np.arctan2(x, y)
         low = interp(np.degrees(th), [-180, -140, -100, -75, -45, -21, 0, 30, 55, 80, 105, 145, 180],
                      [1.236, 1.262, 1.302, 1.312, 1.304, 1.300, 1.290, 1.268, 1.284, 1.304, 1.300, 1.258, 1.236])
-        low = low + 0.0055 * noise(P0, 0.045, 31) + 0.0035 * np.sin(th * 9.0 + 1.3) + 0.35 * h
+        low = low + 0.0060 * noise(P0, 0.090, 31) + 0.0035 * np.sin(th * 9.0 + 1.3) + 0.35 * h
         low = low - 0.05 * np.maximum(ax - 0.165, 0)
         d = smax(d, low - z, 0.0055)
         # ---- round the neck: a fold laid over, lower in front, not one tube
@@ -330,21 +330,23 @@ def mason_mantle():
 
 @cached(MODS)
 def mason_shawl_end():
-    """What hangs out of the knot: one end of the shawl, gathered above, opening into three folds, cut askew."""
-    def f(P0):
-        t = np.clip((KNOT[2] - P0[:, 2]) / 0.190, 0, 1)
-        x = P0[:, 0] - KNOT[0] + 0.010 * t + 0.006 * np.sin(5.0 * t)
-        wide = 0.016 + 0.030 * sstep(0.0, 0.75, t)
-        s = x / wide
-        wave = 0.0085 * sstep(0.05, 0.5, t) * np.sin(s * 4.4 + 0.7 + 0.5 * t)
-        M = P0.copy()
-        M[:, 0] = np.abs(M[:, 0])
-        front = sb.torso(M) - 0.031 + 0.002 * t                                   # it lies on what is worn below
-        plate = np.abs(front - wave) - (0.0062 - 0.0016 * t)
-        d = smax(plate, np.abs(x) - wide, 0.006)
-        d = smax(d, (KNOT[2] - 0.172 - 0.35 * x + 0.004 * np.sin(s * 5.0)) - P0[:, 2], 0.004)
-        return smax(d, P0[:, 2] - KNOT[2] - 0.004, 0.006) * 0.7
-    return sdf.surface_nets(f, (-0.14, 0.05, 1.13), (0.04, 0.24, 1.36), 0.0030)
+    """What hangs out of the knot: one end of the shawl, gathered above, opening into folds."""
+    t = np.linspace(0, 1, 60)
+    z = KNOT[2] + 0.004 - 0.168 * t
+    x = KNOT[0] - 0.012 * t - 0.005 * np.sin(5.0 * t)
+    ys = np.linspace(0.02, 0.24, 441)
+    y = [ys[np.nonzero(sb.torso(np.stack([np.full(441, abs(px)), ys, np.full(441, pz)], 1).astype(F)) < 0.034)[0].max()] for px, pz in zip(x, z)]
+    c = _smooth_rows(np.stack([x, np.maximum.accumulate(np.array(y)[::-1])[::-1], z], 1), 8)
+    n = np.tile((0.0, 1.0, 0.10), (60, 1))
+    wide = 0.034 + 0.058 * sstep(0.0, 0.8, t)
+    V, Q, at, (L, T) = strip(c, n, wide, 0.0085, 9, nv=17, low_nv=9, ripple=lambda u, k: 0.0095 * sstep(0.05, 0.55, u) * np.sin(k * 5.2 + 0.7 + 0.6 * u), sheet=True)
+
+    def askew(P):
+        P = np.array(P, F)
+        k = np.clip((KNOT[2] - P[:, 2]) / 0.168, 0, 1)
+        P[:, 2] += 0.42 * (P[:, 0] - KNOT[0] + 0.012) * k * k
+        return P
+    return askew(V), Q, at, (askew(L), T)
 
 
 @cached(WORK)

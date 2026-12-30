@@ -249,7 +249,7 @@ void fragment() {
 	float seam = smoothstep(0.030, 0.004, abs(over + 0.012)) * step(0.01, wet_line) * cloth;
 	wet = max(wet, pool) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
-	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 0.88, pale) * (wet + 0.12 * pool);
+	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, 1.24, pale) * (wet + 0.12 * pool);
 	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (hair * (0.40 + 0.22 * smoothstep(-0.1, 0.9, sin(aside * 95.0 + 2.2 * sin(high * 60.0)))) + 0.10 * skin);       // (wet hair hangs in clumps)
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.42, 0.56, pale), mix(0.42, 0.26, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
@@ -268,16 +268,16 @@ void fragment() {
 			vec2 r = fract(sin(vec2(cell, cell + 17.0)) * vec2(437.58, 917.31));
 			float at = fract(lane) - 0.5 + 0.24 * sin(high * 37.0 + r.x * 6.3);
 			float f = fract(high * 1.7 + TIME * (0.16 + 0.30 * r.y) + 0.05 * sin(TIME * 2.3 + r.x * 9.0) + r.x);
-			float trail = smoothstep(0.0, 0.012, f) * smoothstep(0.30, 0.03, f) * smoothstep(0.20, 0.05, abs(at)) * step(0.42, r.x);
+			float trail = smoothstep(0.0, 0.012, f) * smoothstep(0.30, 0.03, f) * smoothstep(mix(0.20, 0.09, skin), 0.02, abs(at)) * step(mix(0.42, 0.66, skin), r.x);
 			float bead = smoothstep(0.034, 0.012, length(vec2(at * 0.10, f - 0.020)));
 			bead *= step(0.42, r.x);
 			trail *= near_by;
 			bead *= near_by;
 			base *= 1.0 - 0.18 * trail * cloth;
 			base += sheen_color * (0.16 * bead + 0.05 * trail);
-			bump.x += at * 3.0 * max(trail, bead);
+			bump.x += at * mix(3.0, 1.2, skin) * max(trail, bead);
 			rough = mix(rough, 0.16, max(0.8 * trail, bead));
-			gloss = mix(gloss, 1.8, max(0.6 * trail, bead));
+			gloss = mix(gloss, mix(1.8, max(gloss, 1.2), skin), max(0.6 * trail, bead));
 		}
 		if (pour > 0.01) {
 			float w1 = sin(round_about * 41.0 + 1.7 * sin(high * 9.0 + TIME * 8.0)) + 0.7 * sin(round_about * 87.0 - 1.1 * sin(high * 15.0 + TIME * 11.0));
