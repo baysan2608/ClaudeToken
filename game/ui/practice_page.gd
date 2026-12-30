@@ -10,9 +10,10 @@ signal difficulty_picked(level: int)
 signal lab_mode_picked(on: bool)
 signal place_picked(court: String, light: String)
 
-const GROUPS: Array[String] = ["Free play", "Duels", SECOND, "Trials", Answers.TITLE, "Drills"]
+const GROUPS: Array[String] = ["Free play", "Duels", SECOND, QUIET, "Trials", Answers.TITLE, "Drills"]
 const SECOND := "Second meetings"
-const GROUP_NOTES := {"Trials": "A medal and a technique each", Answers.TITLE: "One attack, every way out of it"}
+const QUIET := "Quiet Hour"
+const GROUP_NOTES := {QUIET: "Alone, and four finds in each", "Trials": "A medal and a technique each", Answers.TITLE: "One attack, every way out of it"}
 const GAUNTLET_NOTE := "All five on one life, a boon after each."
 const GAUNTLET_LOCKED := "Opens when you have beaten Mason"
 const CONTINUE_RUN := "Continue the run"
@@ -57,7 +58,7 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 		if g != GROUPS[0]:
 			var shut := g == "Duels" and list.any(func(it: Dictionary) -> bool: return it.locked)
 			if g != SECOND or not _small:
-				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut and not _small else GROUP_NOTES.get(g, ""))
+				var head := MenuWidgets.section(g, u, LOCKED_NOTE if shut and not _small else ("Four finds in each" if g == QUIET and _small else GROUP_NOTES.get(g, "")))
 				head.name = "Head" + g.replace(" ", "")
 				add_child(head)
 				if g == "Duels" and _small and progress != null:
@@ -80,6 +81,9 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			for run in items.filter(func(it: Dictionary) -> bool: return it.get("group", "") == "Gauntlet"):
 				add_child(_gauntlet(run))
 		if g == "Duels" or g == SECOND:
+			continue
+		if g == QUIET:
+			add_child(_quiet(list, settings))
 			continue
 		if g == Answers.TITLE:
 			var room := answer_grid(list, u, columns, func(id: String) -> void: chosen.emit(id))
@@ -215,6 +219,43 @@ func _place_row(settings: GameSettings) -> BoxContainer:
 		place_picked.emit(settings.court, l)
 		(cards[settings.court] as PlaceArt.CourtCard).picture.show_place(settings.court, settings.light))
 	return box
+
+
+## The courts to walk through alone, side by side: how each looks, and how much of what it hides was found. A tap goes there, in the light that free
+## play has chosen for that court, else in its own.
+func _quiet(list: Array, settings: GameSettings) -> HBoxContainer:
+	var u := _u
+	var h := MenuWidgets.hbox(0.8 * u)
+	h.name = "Quiet"
+	for it: Dictionary in list:
+		var light := func() -> String: return settings.light if settings != null and settings.court == it.arena and settings.light in ArenaView.themes_for(it.arena) else ""
+		var card := MenuWidgets.Card.new(0.6 * u)
+		card.name = String(it.id)
+		card.accessibility_name = "%s: %s, %d of %d found" % [QUIET, it.title, it.found, it.of]
+		card.pressed.connect(func() -> void: chosen.emit(it.id if light.call() == "" else it.id + "@" + light.call()))
+		var look := PlaceArt.Picture.new([it.arena, it.light if light.call() == "" else light.call()], PlaceArt.Shade.FOOT, 0.42 * u)
+		look.lit = PlaceArt.REST
+		card.add_child(look)
+		card.move_child(look, 0)
+		if settings != null:
+			place_picked.connect(func(_c: String, _l: String) -> void: look.show_place(it.arena, it.light if light.call() == "" else light.call()))
+		var row := MenuWidgets.hbox(0.6 * u)
+		row.custom_minimum_size.y = (PLACE_MM - 2.6) * u       # the edges of the card make up the rest
+		card.content.add_child(row)
+		var n := MenuWidgets.heading(it.title, UiStyle.T_CAPTION, u, UiStyle.INK, 0)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		n.size_flags_vertical = Control.SIZE_FILL
+		row.add_child(n)
+		if it.found >= it.of:
+			row.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.BRONZE_HI, 3.0 * u))
+		else:
+			var c := MenuWidgets.label("%d of %d" % [it.found, it.of], UiStyle.body_font(true), UiStyle.type_px(UiStyle.T_CAPTION, u), UiStyle.INK)
+			c.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			c.size_flags_vertical = Control.SIZE_FILL
+			row.add_child(c)
+		h.add_child(card)
+	return h
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.
