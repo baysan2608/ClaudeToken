@@ -126,6 +126,9 @@ var reaction := StanceReaction.new()
 var style := FighterStyle.new()
 var low := LowStep.new()
 var fall := BodyFall.new()           # while it is on, it has the whole body
+var rise_s := -1.0                     # share of the clip that gets him up off his back (below 0: he is not getting up)
+const RISE_HAND := Vector3(0.40, 0.075, -0.50)
+const RISE_FOOT := Vector3(0.17, 0.13, 0.02)          # aside; ahead: left, right
 var fall_alpha := 1.0                # ... drawn so far between its last two ticks
 var shown_hips := Vector3.ZERO       # where the hips were drawn last, world, and how they were turned
 var shown_hips_q := Quaternion.IDENTITY
@@ -798,6 +801,8 @@ func _modify(sk: Skeleton3D) -> void:
 			knee_l = k
 		else:
 			knee_r = k
+	if rise_s >= 0.0:
+		_push_up(xf, hp, gh, chest_p, gc)
 	for s in S.COUNT:
 		sk.set_bone_pose_rotation(_bi[s], l[s].normalized())
 	sk.set_bone_pose_position(_bi[S.HIPS], _root_q.inverse() * (hp - _root_p))
@@ -805,6 +810,60 @@ func _modify(sk: Skeleton3D) -> void:
 		secondary.update(sk, xf, xq, dt, hp, gh, _head_pos, gx, hp + gh * _off[S.THIGH_L], knee_l,
 			hp + gh * _off[S.THIGH_R], knee_r, chest_p, chest_p + gc * _off[S.NECK], floor_y)
 	_drawn(sk, xf)
+
+
+## Getting up off his back he pushes: both hands take the floor behind his hips, the feet are drawn in along the floor and stand before the
+## hips leave it. (The clip has both feet and one hand in the air there; what trunk and hips do is the clip's.)
+func _push_up(xf: Transform3D, hp: Vector3, gh: Quaternion, cp: Vector3, gc: Quaternion) -> void:
+	var u := rise_s
+	var on_hands := smoothstep(0.03, 0.17, u) * (1.0 - smoothstep(0.36, 0.52, u))
+	var on_feet := smoothstep(0.04, 0.30, u) * (1.0 - smoothstep(0.62, 0.78, u))
+	var down := smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.62, 0.78, u))
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		if on_hands > 0.002:
+			var sho := S.SHO_L + i * 4
+			var to := Vector3(side * RISE_HAND.x, RISE_HAND.y, RISE_HAND.z) * leg_k
+			var over := _above(xf, to)
+			if over < 1.0:
+				to.y += over
+				_arm(gc, cp, sho, to, on_hands)
+				var ga := gc * _l[sho] * _l[sho + 1] * _l[sho + 2]
+				var gq := ga * _l[sho + 3]
+				var flat := Quaternion(gq * Vector3.UP, Vector3(side * 0.62, -0.22, -0.75).normalized()) * gq      # the palm is down, the fingers point back and out
+				_l[sho + 3] = ga.inverse() * gq.slerp(flat, on_hands)
+		if down > 0.002:
+			var b := LEGS_FROM + i * 4
+			var j := hp + gh * _off[b]
+			var gt := gh * _l[b]
+			var gs := gt * _l[b + 1]
+			var gf := gs * _l[b + 2]
+			var k := j + gt * _off[b + 1]
+			var a := k + gs * _off[b + 2]
+			var at := Vector3(side * RISE_FOOT.x, a.y, RISE_FOOT.y if i == 0 else RISE_FOOT.z) * leg_k
+			var goal := Vector3(lerpf(a.x, at.x, on_feet), a.y, lerpf(a.z, at.z, on_feet))
+			var over := _above(xf, goal)
+			if over > 1.0:
+				continue
+			goal.y = lerpf(a.y, minf(a.y, _ankle_h + over + 0.03 * sin(PI * on_feet)), down)
+			leg.solve(j, k, a, gt, gs, goal)
+			_l[b] = gh.inverse() * leg.thigh_q
+			_l[b + 1] = leg.thigh_q.inverse() * leg.shin_q
+			var toe := gf * _off[b + 3]
+			var ahead := Vector3(toe.x, 0.0, toe.z)
+			ahead = ahead.normalized() if ahead.length_squared() > 0.0016 and ahead.z > 0.0 else Vector3(side * 0.2, 0.0, 1.0).normalized()
+			ahead = (ahead * 0.11 + Vector3(0.0, _ball_h - _ankle_h, 0.0)).normalized()
+			var sole := Quaternion(toe.normalized(), ahead) * gf
+			_l[b + 2] = leg.shin_q.inverse() * gf.slerp(sole, down)
+
+
+## m the ground under a place in the model is above the model's floor; 9 where it is a step too high or too low to put a hand or a foot there.
+func _above(xf: Transform3D, at: Vector3) -> float:
+	if arena == null:
+		return 0.0
+	var w := xf * Vector3(at.x, 0.0, at.z)
+	var h := arena.ground_height(w.x, w.z, w.y + 0.3) - xf.origin.y
+	return h if absf(h) < 0.25 else 9.0
 
 
 ## Where hips, hands and foot have been drawn.

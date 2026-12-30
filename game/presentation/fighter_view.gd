@@ -1017,6 +1017,8 @@ func _end_pose() -> void:
 
 func _animate(a: ActorState, dt: float) -> void:
 	_chain_gap += dt
+	if rig != null:
+		rig.rise_s = -1.0
 	if _pose != "" and (a.stun > 0.0 or a.action != null):
 		_end_pose()
 		_one_shot_t = 0.0
@@ -1042,6 +1044,7 @@ func _animate(a: ActorState, dt: float) -> void:
 					var left := _clip_len(_rise_clip) * (1.0 - _clip_share()) if _cur == _rise_clip else _clip_len(_rise_clip)
 					speed = clampf(left / maxf(a.stun, 0.05), 0.5, 2.0) * clampf(0.4 + (0.75 - a.stun) / 0.3, 0.4, 1.0)
 				_play(_rise_clip, K.GETUP, speed, blend)
+				_pushes()
 				_fade_reaction(0.45, 1.0)
 			"rise":
 				var blend := 0.1
@@ -1055,6 +1058,7 @@ func _animate(a: ActorState, dt: float) -> void:
 				var at := _clip_share() if _cur == _rise_clip else 0.0
 				pace *= lerpf(1.0, 0.74 if at < 0.27 or (at > 0.64 and at < 0.80) else 1.7, hurry)
 				_play(_rise_clip, K.GETUP, clampf(pace, 1.0, 4.5), blend)
+				_pushes()
 				_fade_reaction(0.45, 1.0)
 			"heavy":
 				# The heavy clip is thrown backward; a blow from behind arches the body forward instead.
@@ -1540,6 +1544,11 @@ func _from_the_floor() -> void:
 	var hips := Vector3(0, 0, LYING_HIPS[_rise_clip]).rotated(Vector3.UP, rotation.y + _fall_to)
 	_lies_off = f.hips - global_position - hips
 	_lies_off.y = 0.0
+
+
+func _pushes() -> void:
+	if rig != null and rig.active and AnimRigSettings.falls and _rise_clip == "getup" and _cur == _rise_clip:
+		rig.rise_s = _clip_share()
 
 
 ## About where the push of the blow lets go of him.
