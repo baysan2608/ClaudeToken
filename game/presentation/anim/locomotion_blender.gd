@@ -26,10 +26,12 @@ const WAY_FADE := 0.25          # s from one way into the next
 ## What the weight does when the speed changes faster than legs can (tools/blender/clips_moves.py); lies over the gaits for a moment.
 enum A { START, STOP, CUT, TURN_L, TURN_R, COUNT }
 const ACTS: Array[String] = ["start", "stop", "cut", "turn_l", "turn_r"]
-const ACT_SWAP := 0.10          # s from a stop into the turn back
-const ACT_IN: Array[float] = [0.06, 0.10, 0.10, 0.07, 0.07]      # s
+const ACT_SWAP := 0.12          # s from one of them into the next
+const ACT_DROP := 0.14          # s until one that is broken off is gone
+const PLANTED := 0.13           # s into stop and cut: the foot stands, he is at his lowest; the same picture in both
+const ACT_IN: Array[float] = [0.075, 0.10, 0.10, 0.07, 0.07]      # s
 const ACT_OUT: Array[float] = [0.22, 0.24, 0.18, 0.16, 0.16]
-const ACT_W: Array[float] = [0.80, 0.90, 0.90, 0.75, 0.75]
+const ACT_W: Array[float] = [0.95, 0.90, 0.90, 0.75, 0.75]
 
 const WEIGHT_RATE := 13.0       # 1/s, how fast clip weights follow their targets
 const MOVE_START := 0.12        # m/s: below this the stance is shown alone
@@ -61,7 +63,9 @@ var act_k := 1.0                        # how much of it: a short walk needs les
 var act_w := 0.0                        # its share of the pose now
 var _act_anims: Array[Animation] = []   # [element * A.COUNT + act]
 var _act_anim: Animation = null
-var _act_was: Animation = null          # the stop he turns back out of ...
+var _act_off := false
+var _act_was: Animation = null          # the one before ...
+var _act_was_t := 0.0
 var _act_swap := 1.0                    # ... and how far he is out of it
 
 
@@ -95,40 +99,43 @@ func bind(ap: AnimationPlayer, sampler: AnimClipSampler) -> void:
 			sampler.prepare(_act_anims[i])
 
 
-## Begins one of ACTS in the manner of an element. A stop that becomes a turn goes on from the same picture.
+## Begins one of ACTS in the manner of an element. What was under way goes over into it; a stop that becomes a turn goes on from the same picture.
 func play_act(a: int, element: int, k: float = 1.0) -> void:
 	var an := _act_anims[element * A.COUNT + a] if element * A.COUNT + a < _act_anims.size() else null
 	if an == null:
 		return
-	if act == A.STOP and a == A.CUT:
+	_act_was = null
+	_act_swap = 1.0
+	if act >= 0 and act_w > 0.05:
 		_act_was = _act_anim
+		_act_was_t = act_t
 		_act_swap = 0.0
+	if act == A.STOP and a == A.CUT:
+		act_t = minf(act_t, PLANTED)
 		if act_w > 0.6:
 			phase = 0.06                    # the right foot is the next to go, in the clip and in the run after it
 	else:
 		act_t = 0.0
-		_act_was = null
-		_act_swap = 1.0
 	act = a
 	act_k = k
+	_act_off = false
 	_act_anim = an
 
 
-## Something else takes the body.
+## Something else takes the body, or he runs on after all.
 func drop_act() -> void:
-	if act >= 0:
-		act_t = maxf(act_t, _act_anim.length - ACT_OUT[act] * act_w / maxf(ACT_W[act] * act_k, 0.01))
+	_act_off = true
 
 
 func _tick_act(dt: float) -> void:
 	if act < 0:
 		return
 	act_t += dt
+	_act_was_t += dt
 	_act_swap = minf(_act_swap + dt / ACT_SWAP, 1.0)
-	var full := ACT_W[act] * act_k
-	var want := full * smoothstep(0.0, ACT_OUT[act], _act_anim.length - act_t)
-	act_w = minf(act_w + dt / ACT_IN[act] * (0.6 if act_t < 0.04 and act != A.START else 1.0), want) if want > act_w else maxf(want, act_w - dt / 0.08)
-	if act_t >= _act_anim.length:
+	var want := 0.0 if _act_off else ACT_W[act] * act_k * smoothstep(0.0, ACT_OUT[act], _act_anim.length - act_t)
+	act_w = minf(act_w + dt / ACT_IN[act] * (0.6 if act_t < 0.04 and act != A.START else 1.0), want) if want > act_w else maxf(want, act_w - dt / ACT_DROP)
+	if act_t >= _act_anim.length and act_w <= 0.0 or _act_off and act_w <= 0.0:
 		act = -1
 		act_w = 0.0
 
@@ -216,7 +223,7 @@ func update(dt: float, vel: Vector2, stance: int) -> void:
 	if gait_w > 1e-3:
 		var rate_max := lerpf(RATE_MAX, WAY_RATE[way], _way_w[way + 1]) if way >= 0 else RATE_MAX
 		cycle_rate = clampf(speed * gait_w / (stride * stride_k), RATE_MIN, rate_max)
-		phase = fposmod(phase + cycle_rate * dt * (1.0 - act_w if act == A.STOP or act == A.CUT and act_t < 0.13 else 1.0), 1.0)      # (the legs under a braking step wait)
+		phase = fposmod(phase + cycle_rate * dt * (1.0 - act_w if act == A.STOP or act == A.CUT and act_t < PLANTED else 1.0), 1.0)      # (the legs under a braking step wait)
 	else:
 		cycle_rate = 0.0
 
@@ -257,7 +264,7 @@ func sample(sampler: AnimClipSampler, gaits_only: bool, min_w: float, mask_from:
 		var share := over * sampler.total / (1.0 - over)
 		sampler.add(_act_anim, minf(act_t, _act_anim.length), share * _act_swap, mask_from)
 		if _act_swap < 1.0:
-			sampler.add(_act_was, minf(act_t, _act_was.length), share * (1.0 - _act_swap), mask_from)
+			sampler.add(_act_was, minf(_act_was_t, _act_was.length), share * (1.0 - _act_swap), mask_from)
 	sampler.finish(mask_from)
 
 

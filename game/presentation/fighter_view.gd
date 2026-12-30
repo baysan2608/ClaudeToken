@@ -695,6 +695,11 @@ func snap(a: ActorState) -> void:
 	_acc_s = Vector3.ZERO
 	_yaw_rate = 0.0
 	_yaw_rate_s = 0.0
+	_flat_was = Vector2.ZERO
+	_stood = 0
+	if rig != null:
+		rig.loco.act = -1
+		rig.loco.act_w = 0.0
 	_vis_init = false
 	_prev_health = -1.0
 	_prev_grounded = a.grounded
@@ -1505,6 +1510,11 @@ func _set_off(a: ActorState, free: bool, spd: float, yaw: float) -> void:
 			_run_dir = _flat_was / was
 		elif loco.act == LocomotionBlender.A.STOP and s > 0.3 and v.dot(_run_dir) < 0.0:
 			loco.play_act(LocomotionBlender.A.CUT, a.element)
+		elif loco.act == LocomotionBlender.A.STOP and s > was + 0.2:      # he runs on after all
+			if was < 2.0:
+				loco.play_act(LocomotionBlender.A.START, a.element)
+			else:
+				loco.drop_act()
 		if loco.act == LocomotionBlender.A.START:
 			loco.act_k = lerpf(0.6, 1.0, smoothstep(1.0, 4.0, s))
 		_flat_was = v
@@ -1556,8 +1566,11 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
 	if lod == 0:
 		_set_off(a, free, spd, yaw)
-	elif rig.loco.act >= 0:
-		rig.loco.drop_act()
+	else:
+		_flat_was = Vector2(a.vel.x, a.vel.z)
+		_stood = 0
+		if rig.loco.act >= 0:
+			rig.loco.drop_act()
 	# ---- gait legs under upper-body actions wherever the sim lets the fighter move
 	var legs := 0.0
 	if a.grounded and inst != null and a.stun <= 0.0:

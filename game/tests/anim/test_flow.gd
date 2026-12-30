@@ -472,3 +472,39 @@ func test_the_weight_goes_first() -> void:
 		st.run(60)
 		AnimRigSettings.force_lod = -1
 		st.free()
+
+
+## Thumbs change their mind: let go for a moment in a run, stop at once after setting off, turn back twice or late. No joint jumps, nobody runs in a lunge.
+func test_a_change_of_mind_does_not_show() -> void:
+	const A := LocomotionBlender.A
+	var there := Vector3(0, 0, -1)
+	var cases := {
+		"runs on after 3 ticks": [[there, 30], [Vector3.ZERO, 3], [there, 14]], "runs on after 6 ticks": [[there, 30], [Vector3.ZERO, 6], [there, 14]],
+		"stops after 7 ticks": [[there, 7], [Vector3.ZERO, 50]], "stops after 14 ticks": [[there, 14], [Vector3.ZERO, 50]],
+		"turns back twice": [[there, 30], [-there, 16], [there, 40]], "turns back late": [[there, 30], [Vector3.ZERO, 30], [-there, 40]],
+		"turns back later still": [[there, 30], [Vector3.ZERO, 22], [-there, 40]]}
+	for e in 4:
+		for nm: String in cases:
+			AnimRigSettings.set_all(true)
+			AnimRigSettings.force_lod = 0
+			var st := AnimTestStage.new()
+			root.add_child(st)
+			var p := st.h.actor("P", Vector3(0, 0, 6), 0, {}, e)
+			var fv := st.add(p)
+			st.add(st.h.actor("O", Vector3(0, 0, -12), 1, {}, Sim.Element.FIRE))
+			st.run(30)
+			st.reset_stats()
+			for part: Array in cases[nm]:
+				st.h.it(p).move = part[0]
+				st.run(part[1])
+			check(rad_to_deg(st.max_pop) < 40.0, "%s %s: no pop (%.1f deg, %s)" % [Sim.ELEMENT_NAMES[e], nm, rad_to_deg(st.max_pop), st.pop_what])
+			if nm.begins_with("runs on"):
+				check(fv.rig.loco.act != A.STOP or fv.rig.loco.act_w < 0.05, "%s %s: no lunge on the run (%.2f)" % [Sim.ELEMENT_NAMES[e], nm, fv.rig.loco.act_w])
+			p.pos = Vector3(3, 0, 6)
+			p.vel = Vector3.ZERO
+			st.h.it(p).move = Vector3.ZERO
+			fv.snap(p)
+			st.run(2)
+			check(fv.rig.loco.act < 0 or fv.rig.loco.act >= A.TURN_L, "%s %s: placed anew he stands" % [Sim.ELEMENT_NAMES[e], nm])
+			AnimRigSettings.force_lod = -1
+			st.free()

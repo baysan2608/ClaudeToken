@@ -264,6 +264,8 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_short = 1.0 - _boom_share()
 	_walled = _wall_share(distance)
 	_mend = Vector2.ZERO
+	_coming = 0.0
+	_far = 0.0
 	_looked = 0.0
 	_look_v = 0.0
 	_pivot_v = Vector3.ZERO
@@ -1472,7 +1474,7 @@ func _come_close(dt: float, k: float) -> void:
 	if _face_pos.x == INF:
 		_face_pos = f.origin
 		_face_yaw = yaw
-	_face_pos = _face_pos.lerp(f.origin, 1.0 - exp(-7.0 * dt))          # the lens is calm where the head nods
+	_face_pos = _face_pos.lerp(f.origin, 1.0 - exp(-12.0 * dt))          # the lens is calm where the head nods
 	_face_yaw = lerp_angle(_face_yaw, yaw, 1.0 - exp(-5.0 * dt))
 	if k <= 0.0:
 		return

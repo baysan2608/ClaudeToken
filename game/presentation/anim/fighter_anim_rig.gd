@@ -526,7 +526,7 @@ func _modify(sk: Skeleton3D) -> void:
 	var xq := xf.basis.get_rotation_quaternion()
 	var gh := _root_q * l[S.HIPS]
 	var hp := _root_p + _root_q * _hp
-	if dt > 0.0 and (_sink > 0.0 or _air_t > 0.0 or (not own_loco and legs_w > 0.5)):
+	if dt > 0.0 and (_sink > 0.0 or _air_t > 0.0 or (not own_loco and legs_w > 0.5) or loco.act_w > 0.5):
 		_come_down(dt, own_loco)
 		hp.y -= _sink
 	if rooted or carried or _was_carried or _low_y < 1.4:
@@ -555,7 +555,7 @@ func _modify(sk: Skeleton3D) -> void:
 	if use_ik:
 		var hips_w := xf * hp
 		var along := (local_vel / maxf(local_vel.length(), 0.1)).abs()
-		var gait := not braking and not leap and ((own_loco and loco.gait_w > 0.5) or (not own_loco and legs_w * loco.gait_w > 0.5))
+		var gait := not braking and not leap and ((own_loco and (loco.gait_w > 0.5 or loco.act == LocomotionBlender.A.START)) or (not own_loco and legs_w * loco.gait_w > 0.5))
 		for i in 2:
 			var b := LEGS_FROM + i * 4
 			var gt := gh * l[b]
@@ -635,7 +635,7 @@ func _modify(sk: Skeleton3D) -> void:
 	body += PUNCH_DRIVE * jab
 	# The run clip sits low and upright for its speed: rise off the stance leg and lean into it.
 	var run_w := loco.w[LocomotionBlender.C.RUN] * (1.0 if own_loco else legs_w)
-	body.y += RUN_RISE * run_w
+	body.y += RUN_RISE * run_w * (1.0 - loco.act_w if own_loco else 1.0)      # (setting off and braking he is as low as the clip has him)
 	if dt > 0.0:
 		low_on = move_toward(low_on, 1.0 if own_loco or reaction.neutral != null or behind_guard else 0.0, dt / 0.12)      # a blow takes over from it, it does not drop it
 	var low_w := low.w * low_on * (1.0 - 0.5 * run_w)
@@ -881,7 +881,9 @@ func _reach_curve(gc: Quaternion) -> void:
 func _come_down(dt: float, own_loco: bool) -> void:
 	var flying := not own_loco and legs_w > 0.5 and not feet[0].planted and not feet[1].planted and not leap and not carried and ik_w > 0.5
 	_air_t = _air_t + dt if flying else 0.0
-	if flying and _air_t > FLIGHT:
+	if own_loco and loco.act_w > 0.5 and _clear < 1.0:      # setting off, braking, pushing off: one sole at least is on the floor
+		_sink = clampf(_sink + clampf(_clear, -0.02, 0.02), 0.0, 0.09)
+	elif flying and _air_t > FLIGHT:
 		_sink = minf(_sink + maxf(COME_DOWN * dt, 0.0), _sink + maxf(_clear, 0.0))
 	else:
 		_sink = maxf(_sink - 0.35 * dt, 0.0)

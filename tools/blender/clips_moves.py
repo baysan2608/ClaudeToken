@@ -25,11 +25,11 @@ def _arms(el, how):
     }[el][how]
 
 
-# base, how long all takes, how deep he sinks (m), how far the trunk goes (degrees), how far it swings after, turn of the trunk
-WAYS = {"earth": (B_EARTH, 1.20, 0.075, 0.75, 0.70, 0.6), "water": (B_WATER, 1.10, 0.050, 0.95, 1.10, 1.4),
-        "fire": (B_FIRE, 0.80, 0.045, 1.20, 1.00, 1.0), "air": (B_AIR, 0.95, 0.025, 0.70, 0.80, 1.2)}
+# base, how long all takes, how deep he sinks (m), how far the trunk goes (degrees), how far it swings after, turn of the trunk, how high the first knee comes (m)
+WAYS = {"earth": (B_EARTH, 1.20, 0.075, 0.75, 0.70, 0.6, 0.07), "water": (B_WATER, 1.10, 0.050, 0.95, 1.10, 1.4, 0.10),
+        "fire": (B_FIRE, 0.80, 0.045, 1.20, 1.00, 1.0, 0.21), "air": (B_AIR, 0.95, 0.025, 0.70, 0.80, 1.2, 0.16)}
 
-for _el, (_b, _k, _low, _lean, _after, _turn) in WAYS.items():
+for _el, (_b, _k, _low, _lean, _after, _turn, _knee) in WAYS.items():
     _z = _b["hp"][2]
     _go, _br, _af, _ro = (_arms(_el, h) for h in ("go", "brake", "after", "round"))
 
@@ -40,7 +40,7 @@ for _el, (_b, _k, _low, _lean, _after, _turn) in WAYS.items():
     clip(f"start_{_el}", 0.36, False, _b, [
         (0.0, {}, "lin"),
         (0.05, merged(dict(hp=(0.0, 0.09, _z - _low * 0.7), fl=Fd(x=0.12, y=0.14, yaw=4), fr=Fd(x=-0.13, y=-0.16, yaw=-14, pitch=-24, pv=0.135)), _trunk(17 * _lean + 5), _go), "out"),
-        (0.17, merged(dict(hp=(0.0, 0.10, _z - _low), fl=Fd(x=0.10, y=-0.16, yaw=4, pitch=-32, pv=0.135), fr=Fd(x=-0.11, y=0.14, yaw=-4, lift=0.13, pitch=6, pv=0.0)), _trunk(26 * _lean + 5, 14 * _turn)), "io"),
+        (0.17, merged(dict(hp=(0.0, 0.10, _z - _low), fl=Fd(x=0.10, y=-0.16, yaw=4, pitch=-32, pv=0.135), fr=Fd(x=-0.11, y=0.14, yaw=-4, lift=_knee, pitch=6, pv=0.0)), _trunk(26 * _lean + 5, 14 * _turn)), "io"),
         (0.36, merged(dict(hp=(0.0, 0.04, -0.07), fl=Fd(x=0.10, y=-0.34, yaw=4, lift=0.05, pitch=-55, pv=0.135), fr=Fd(x=-0.11, y=0.20, yaw=-4, lift=0.0, pitch=4, pv=0.0)), _trunk(18)), "io"),
     ], notes=f"{_el.capitalize()} sets off: the weight goes first, the foot after it.")
 
@@ -50,12 +50,12 @@ for _el, (_b, _k, _low, _lean, _after, _turn) in WAYS.items():
         (0.13, merged(dict(hp=(0.0, -0.08, _z - _low * 1.6), fl=Fd(x=0.15, y=0.40, yaw=8, pitch=0, pv=0.0), fr=Fd(x=-0.18, y=-0.16, yaw=-34, pitch=-12, pv=0.135)), _trunk(-4 * _lean)), "io"),
     ]
     clip(f"stop_{_el}", round(0.13 + 0.50 * _k, 2), False, _b, _plant + [
-        (round(0.13 + 0.15 * _k, 2), merged(dict(hp=(0.0, 0.05, _z - _low * 1.1), fr=Fd(x=-0.18, y=-0.16, yaw=-34, pitch=-10, pv=0.135)), _trunk(27 * _after + 6, -10 * _turn), _af), "io"),
+        (round(0.13 + 0.15 * _k, 2), merged(dict(hp=(0.0, 0.05, _z - _low * 1.1), fr=Fd(x=-0.18, y=-0.16, yaw=-34, pitch=-10, pv=0.135)), _trunk(34 * _after + 8, -10 * _turn), _af), "io"),
         (round(0.13 + 0.30 * _k, 2), merged(dict(hp=(0.0, 0.0, _z + 0.010)), _trunk(1, 4 * _turn)), "io"),
         (round(0.13 + 0.50 * _k, 2), {"_base": True}, "io"),
     ], contact=0.05, notes=f"{_el.capitalize()} stops: one braking step, the trunk swings after.")
     clip(f"cut_{_el}", 0.42, False, _b, _plant + [
-        (0.22, merged(dict(hp=(0.0, 0.10, _z - _low * 1.5), fl=Fd(x=0.12, y=-0.20, yaw=6, pitch=-26, pv=0.135), fr=Fd(x=-0.12, y=0.16, yaw=-6, lift=0.10, pitch=4, pv=0.0)), _trunk(30 * _lean + 5, 10 * _turn), _go), "io"),
+        (0.22, merged(dict(hp=(0.0, 0.10, _z - _low * 1.5), fl=Fd(x=0.12, y=-0.20, yaw=6, pitch=-26, pv=0.135), fr=Fd(x=-0.12, y=0.16, yaw=-6, lift=_knee * 0.8, pitch=4, pv=0.0)), _trunk(30 * _lean + 5, 10 * _turn), _go), "io"),
         (0.42, merged(dict(hp=(0.0, 0.05, -0.08), fl=Fd(x=0.10, y=-0.34, yaw=4, lift=0.05, pitch=-55, pv=0.135), fr=Fd(x=-0.11, y=0.20, yaw=-4, lift=0.0, pitch=4, pv=0.0)), _trunk(19)), "io"),
     ], contact=0.05, notes=f"{_el.capitalize()} turns back in a run: plant, sink, push off.")
 
@@ -63,7 +63,7 @@ for _el, (_b, _k, _low, _lean, _after, _turn) in WAYS.items():
         _t = 0.42 * _k
         clip(f"turn_{_nm}_{_el}", round(_t, 2), False, _b, [
             (0.0, {}, "lin"),
-            (round(0.18 * _t, 3), merged(dict(hp=(0.02 * _s, 0.0, _z - _low * 0.8)), dict(_trunk(5, 0, 3 * _s), hips=(2, 3 * _s, -20 * _s), spine=(2, 0, 4 * _s), chest=(2, 0, 12 * _s * _turn), neck=(-2, 0, 12 * _s), head=(-2, 0, 14 * _s)), _ro), "out"),
+            (round(0.18 * _t, 3), merged(dict(hp=(0.02 * _s, 0.0, _z - _low * 0.8)), dict(_trunk(5, 0, 3 * _s), hips=(2, 3 * _s, (-10 if _el == "earth" else -20) * _s), spine=(2, 0, 4 * _s), chest=(2, 0, 12 * _s * _turn), neck=(-2, 0, 12 * _s), head=(-2, 0, 14 * _s)), _ro), "out"),
             (round(0.50 * _t, 3), merged(dict(hp=(0.03 * _s, 0.02, _z - _low)), dict(_trunk(6, 0, -3 * _s), hips=(2, -2 * _s, -6 * _s), spine=(2, 0, 6 * _s), chest=(2, 0, 10 * _s * _turn), neck=(-2, 0, 0), head=(-2, 0, 0))), "io"),
             (round(_t, 2), {"_base": True}, "io"),
         ], notes=f"{_el.capitalize()} turns on the spot: head and shoulders first, the hips and the feet come round after them.")
