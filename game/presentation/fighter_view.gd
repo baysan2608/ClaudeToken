@@ -67,6 +67,9 @@ const WATER_LEAD := 0.62              # s into water_hold at which the hands are
 const SLAB_TOP := 0.27                # m, where soles rest on a stone of 20 kg held half its radius over the floor
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
 const FIST_LEAD := 0.15               # s before a tapped stone leaves in which the fist sets out to meet it there
+const LET_GO := 0.07                  # s before it leaves in which the hand under it goes
+const KNUCKLES := 0.06                # m from the wrist to where a fist touches
+const RUN_ON := 1.5                  # m/s: under a blow on the run he runs on the way he faces; slower, or turned off his way, he steps
 const FIST_FAST := 1.9                # ... and how much faster than authored it may be, if the button was let go late
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
@@ -120,6 +123,8 @@ const BRAKE := 12.0                     # m/s2 of slowing down that ends a gait
 const TURN := 8.0                       # rad/s
 var _turning := false
 var _brake_t := 0.0
+var _tap_now := ""                        # the light blow of the running attack
+var _fist_body := -1                  # the stone the fist is on its way to
 var _shoved_t := 0.0                    # s, a blow on the guard still pushes him back
 var _run_out := Vector3.ZERO
 var _curr_pos := Vector3.ZERO
@@ -894,6 +899,31 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
 		rig.carry_speed(minf(remaining * 0.8, 0.16))
 
 
+## A light stone: the front hand is under it all the way up, the other fist meets its near side when it leaves.
+func _lift_stone(a: ActorState, inst: ActionInst, stone: MatBody, world: CombatWorld, f: Vector3) -> void:
+	rig.lift_target = 0.0
+	rig.lift_out = 0.35 if inst != null and inst.phase == ActionInst.P.CHARGE else FighterAnimRig.LIFT_OUT
+	if inst == null or inst.id != "earth_attack" or a.stun > 0.0 or inst.heavy or inst.phase == ActionInst.P.CHARGE or KICKS.has(_tap_now):
+		_fist_body = -1
+		rig.fist_stop = INF
+		return
+	if stone != null and inst.phase == ActionInst.P.STARTUP:
+		rig.lift_left = LIMB.get(_tap_now, FighterAnimRig.L.HAND_R) == FighterAnimRig.L.HAND_R
+		rig.lift_world = stone.pos + Vector3.DOWN * stone.radius
+		var ahead := (stone.pos - a.pos).dot(f)
+		if inst.total < 0.035:
+			_fist_body = stone.id if ahead > 0.5 else -1              # (off a ride it comes up between his hands)
+		var before := _fist_body == stone.id
+		var soon: bool = inst.data.get("released", false) and float(inst.data.get("startup", inst.def.startup)) - inst.total <= LET_GO
+		rig.lift_target = 1.0 if before and not soon else 0.0
+		rig.fist_stop = ahead - stone.radius - KNUCKLES if before else INF
+	elif _fist_body >= 0:
+		var b := world.get_body(_fist_body) if world != null else null
+		if b != null:
+			rig.fist_stop = (b.pos - a.pos).dot(f) - b.radius - KNUCKLES      # he strikes through to where it was when it left, no further
+		_fist_body = -1
+
+
 ## The fist sets out before the stone has come all the way up and is there when it leaves: one movement. Let go late, it starts from
 ## further on in the clip.
 func _meet_stone(c: String, key: int, remaining: float) -> void:
@@ -1114,6 +1144,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 		_chain = 0
 	elif CHAINS.has(inst.id):
 		tap = _tap(a, inst)
+		_tap_now = tap
 	match inst.id:
 		"evade", "air_dash" when inst.data.has("ride"):
 			# Off the ride he runs on, or whatever comes next takes over from the pose of the ride: never by way of the stance.
@@ -1487,7 +1518,8 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	elif rig.load_target > 0.0 and inst != null and (inst.phase == ActionInst.P.ACTIVE or inst.phase == ActionInst.P.RECOVERY) and a.stun <= 0.0:
 		rig.heave(clampf(_load_was / 45.0, 0.0, 1.0))
 	rig.load_target = stone.mass if stone != null and stone.mat == Sim.Mat.STONE else 0.0
-	rig.braking = _brake_t > 0.0 and not in_stride(a) or _vel_meas.length() < 0.5 and _have_meas
+	_lift_stone(a, inst, stone, world, f)
+	rig.braking = _brake_t > 0.0 and not (in_stride(a) and _vel_meas.dot(f) > maxf(RUN_ON, 0.75 * _vel_meas.length())) or _vel_meas.length() < 0.5 and _have_meas
 	rig.run_out = _run_out
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)
 	# ---- eyes and chest

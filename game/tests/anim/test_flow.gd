@@ -246,3 +246,33 @@ func test_a_blow_on_the_run_does_not_hover() -> void:
 			_done()
 		note("%s: both soles off the floor for %d ticks at most" % [NAMES[el], worst])
 		check(worst <= 11, "%s: he runs, he does not float (%d ticks; a plain run has 8)" % [NAMES[el], worst])
+
+
+func test_a_quick_stone_is_lifted_and_struck_from_outside() -> void:
+	for blow in 2:
+		_stage(0)
+		st.run(30)
+		if blow == 1:
+			st.h.press(p, "attack"); st.run(2); st.h.release(p, "attack"); st.run(34)
+		var lead := 1 if blow == 0 else 0
+		var low := [9.0]
+		var high := [0.0]
+		var into := [-9.0]
+		var each := func(_k: int) -> void:
+			for b: MatBody in st.world.bodies:
+				if not b.alive or not b.is_stone() or b.controller != p.id:
+					continue
+				var stone: Vector3 = b.pos - p.pos
+				var hand: Vector3 = fv.rig.hand_world[lead] - p.pos
+				var fist: Vector3 = fv.rig.hand_world[1 - lead] - p.pos
+				low[0] = minf(low[0], hand.y)
+				high[0] = maxf(high[0], hand.y)
+				into[0] = maxf(into[0], fist.dot(p.forward()) - (stone.dot(p.forward()) - b.radius))
+		st.h.press(p, "attack")
+		st.run(2, each)
+		st.h.release(p, "attack")
+		st.run(13, each)
+		note("blow %d: the hand under the stone rises %.0f cm, the fist stays %.0f cm short of its near side" % [blow, (high[0] - low[0]) * 100.0, -into[0] * 100.0])
+		check(high[0] - low[0] > 0.15, "a hand goes up with the stone (%.2f m)" % (high[0] - low[0]))
+		check(into[0] < 0.0, "the fist does not go into the stone (%.2f m)" % into[0])
+		_done()

@@ -48,6 +48,10 @@ const LOAD_BACK := 0.105             # rad, the trunk against the weight
 const LOAD_STEP := 0.80              # length of a stride at 45 kg
 const HEAVE := 0.10                  # m over the front foot when it goes, on top of the clip's own
 const HEAVE_T := Vector2(0.07, 0.42) # s there, s back
+const PALM_UP_R := Quaternion(0.445857, 0.592256, 0.548747, 0.386421)      # a hand in the model, palm up, fingers ahead (earth_lift at its contact)
+const PALM_UP_L := Quaternion(-0.466387, 0.677384, 0.459289, -0.335689)
+const LIFT_IN := 0.11                # s for a hand to come under a rising stone, and to leave it
+const LIFT_OUT := 0.08
 const FLIGHT := 0.07                 # s
 const COME_DOWN := 1.6               # m/s
 const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in every ride, is about to come down
@@ -117,6 +121,12 @@ var low := LowStep.new()
 
 # ---- state ----
 var legs_w := 0.0
+var lift_target := 0.0               # a hand goes up under a stone ...
+var lift_left := true                # ... this one; the other one strikes it
+var lift_world := Vector3.ZERO       # the lowest point of the stone
+var lift_w := 0.0
+var lift_out := LIFT_OUT
+var fist_stop := INF                 # m in front of him the striking wrist may go
 var _air_t := 0.0                    # s both feet have been off the floor under a blow
 var _sink := 0.0                     # m the whole body is lower for it
 var _clear := 0.0                    # m under the lower sole
@@ -304,6 +314,8 @@ func reset() -> void:
 	load_swing = 0.0
 	_swing_v = 0.0
 	_heave = -1.0
+	lift_w = 0.0
+	fist_stop = INF
 	_sink = 0.0
 	_air_t = 0.0
 	pelvis_shift = 0.0
@@ -647,6 +659,7 @@ func _modify(sk: Skeleton3D) -> void:
 	# neck and head: stay more level than the banked torso, whip with hits, look at the target
 	if jab > 0.001:
 		_extend_arm(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], jab)
+	_hands_to_stone(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], xf, dt)
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
 	gn = Quaternion(ax_n, look_pitch * 0.4 - style.chin * style.w) * Quaternion(Vector3.UP, look_yaw * 0.35 + PUNCH_YAW * punch_side * jab) \
@@ -836,6 +849,45 @@ func _extend_arm(gc: Quaternion, cp: Vector3, w: float) -> void:
 	leg.solve(a, b, c, gu, gf, c.lerp(goal, w))
 	_l[sho + 1] = gs.inverse() * leg.thigh_q
 	_l[sho + 2] = leg.thigh_q.inverse() * leg.shin_q
+
+
+## The front hand comes up under a stone that rises, and the fist that will strike it does not go into it.
+func _hands_to_stone(gc: Quaternion, cp: Vector3, xf: Transform3D, dt: float) -> void:
+	lift_w = move_toward(lift_w, lift_target, dt / (LIFT_IN if lift_target > lift_w else lift_out))
+	if lift_w > 0.002:
+		var sho := S.SHO_L if lift_left else S.SHO_R
+		var to := xf.affine_inverse() * lift_world
+		to.x += 0.05 if lift_left else -0.05
+		var up := smoothstep(0.0, 1.0, lift_w)
+		_arm(gc, cp, sho, to, up)
+		var fore := gc * _l[sho] * _l[sho + 1] * _l[sho + 2]
+		_l[sho + 3] = _l[sho + 3].slerp(fore.inverse() * (PALM_UP_L if lift_left else PALM_UP_R), up * 0.85)
+	if fist_stop < 9.0:
+		var sho := S.SHO_R if lift_left else S.SHO_L
+		var w := _wrist(gc, cp, sho)
+		if w.z > fist_stop:
+			_arm(gc, cp, sho, Vector3(w.x, w.y, fist_stop), 1.0)
+
+
+func _wrist(gc: Quaternion, cp: Vector3, sho: int) -> Vector3:
+	var gs := gc * _l[sho]
+	var gu := gs * _l[sho + 1]
+	return cp + gc * _off[sho] + gs * _off[sho + 1] + gu * (_off[sho + 2] + _l[sho + 2] * _off[sho + 3])
+
+
+## Brings the wrist to a place in the model, as far as the arm reaches; the hand keeps the way it points.
+func _arm(gc: Quaternion, cp: Vector3, sho: int, to: Vector3, w: float) -> void:
+	var gs := gc * _l[sho]
+	var gu := gs * _l[sho + 1]
+	var gf := gu * _l[sho + 2]
+	var hand := gf * _l[sho + 3]
+	var a := cp + gc * _off[sho] + gs * _off[sho + 1]
+	var b := a + gu * _off[sho + 2]
+	var c := b + gf * _off[sho + 3]
+	leg.solve(a, b, c, gu, gf, c.lerp(to, w))
+	_l[sho + 1] = gs.inverse() * leg.thigh_q
+	_l[sho + 2] = leg.thigh_q.inverse() * leg.shin_q
+	_l[sho + 3] = leg.shin_q.inverse() * hand
 
 
 ## Closes the elbow in its own plane (a guarded blow drives the forearm back toward the chest), or opens it.
