@@ -78,8 +78,6 @@ static func _three(v: Vector3) -> Array:
 	return [v.x, v.y, v.z]
 
 
-## What the glaze, the coping and other pale things look like once their part is a stone of the simulation (RuinStone): on the pale side of its little atlas.
-const PALE := ["dressed", "sherd", "slip", "limewash", "worn"]
 const ROW := 20                  # floats a corner: place 3, normal 3, uv 2, colour 4, broken face, dust, open 3, part, place in the picture of the cracks 2
 
 
@@ -115,7 +113,7 @@ func _pack(id: String, dir: String) -> void:
 		var chips := int(c.chips)
 		var falls := int(c.falls)
 		var one := {"solid": int(c.solid), "slot": int(c.slot), "falls": falls, "chips": chips, "at": _threes(c.at), "volume": PackedFloat32Array(c.volume),
-			"chip_path": _path(bin.get_buffer(chips * int(said.chip_frames) * 14)), "paths": [], "stones": [], "lands": [], "low": []}
+			"chip_path": _path(bin.get_buffer(chips * int(said.chip_frames) * 14)), "paths": [], "stones": [], "lands": [], "low": [], "box": _boxes(deep, int(c.slot), falls, _threes(c.at))}
 		for w in 4:
 			var raw := bin.get_buffer(falls * int(said.frames) * 14)
 			(one.paths as Array).append(_path(raw))
@@ -128,7 +126,7 @@ func _pack(id: String, dir: String) -> void:
 				of[int(c.stones[w][k])] = true
 		one["stone_mesh"] = {}
 		for k: int in of:
-			one.stone_mesh[k] = _stone(rows, int(c.slot) + k, (one.at as PackedVector3Array)[k])
+			one.stone_mesh[k] = _stone(id, rows, int(c.slot) + k, (one.at as PackedVector3Array)[k])
 			one.stone_mesh[k]["rest"] = _threes(c.lies[str(k)])
 		covers.append(one)
 	out.set_meta("ruin", {"signature": said.signature, "of": FileAccess.get_md5(ArenaView.ENV_DIR + "court_%s.glb" % id), "slots": int(said.slots), "fps": int(said.fps), "frames": int(said.frames), "chip_frames": int(said.chip_frames),
@@ -186,6 +184,18 @@ static func _lowest(rows: Dictionary, slots: int) -> Array[PackedVector3Array]:
 		var v: PackedFloat32Array = rows[nm][0]
 		for o in range(0, v.size(), ROW):
 			out[int(round(v[o + 17]))].append(Vector3(v[o] + v[o + 14], v[o + 1] + v[o + 15], v[o + 2] + v[o + 16]))
+	return out
+
+
+## The box round each part as it stood, from its middle: [centre, half its size] in a row, the stump first.
+static func _boxes(corners: Array[PackedVector3Array], slot: int, parts: int, at: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p in parts + 1:
+		var box := AABB(corners[slot + p][0] - at[p], Vector3.ZERO)
+		for v in corners[slot + p]:
+			box = box.expand(v - at[p])
+		out.append(box.get_center())
+		out.append(box.size * 0.5)
 	return out
 
 
@@ -262,28 +272,90 @@ static func _tangents(p: PackedVector3Array, nor: PackedVector3Array, uv: Packed
 	return got[Mesh.ARRAY_TANGENT]
 
 
+## The mean colour of a surface of a court as its shader has it, linear; of a broken face of it.
+static func _albedo(id: String, nm: String, broken: bool) -> Vector3:
+	var look: Dictionary = ArenaView.LOOKS.get("court_" + id, {})
+	var s: Array = ArenaView.SURFACES.get(nm, ArenaView.SURFACES["dressed"])
+	var tint: Color = (s[3] as Dictionary).get("tint", Color.WHITE)
+	tint = (look.get("@" + nm, {}) as Dictionary).get("tint", tint)
+	var im := Image.load_from_file(ProjectSettings.globalize_path(ArenaView.TEX_DIR + "%s_color.png" % s[1]))
+	assert(im != null)
+	im.resize(64, 64, Image.INTERPOLATE_LANCZOS)
+	var sum := Vector3.ZERO
+	for y in 64:
+		for x in 64:
+			var c := im.get_pixel(x, y).srgb_to_linear()
+			sum += Vector3(c.r, c.g, c.b)
+	tint = tint.srgb_to_linear()
+	sum *= Vector3(tint.r, tint.g, tint.b) / 4096.0
+	if broken:      # as ruin_skin has it
+		sum = sum.lerp(Vector3.ONE * sum.dot(Vector3(0.30, 0.50, 0.20)), 0.35) * (RuinField.FRESH.get(nm, Vector3.ONE * 1.4) as Vector3)
+	return sum
+
+
 ## Part `slot` by itself, round its centre of mass and upright as it stood, with the ways it can lie: what the simulation's stone looks like from then on.
-static func _stone(rows: Dictionary, slot: int, centre: Vector3) -> Dictionary:
+## It has one tint and a picture of 2 x 2 texels for the tones of its materials (RuinStone.skin): how bright each is against the brightest.
+static func _stone(id: String, rows: Dictionary, slot: int, centre: Vector3) -> Dictionary:
 	var p := PackedVector3Array()
 	var nor := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var col := PackedColorArray()
 	var ix := PackedInt32Array()
+	var kinds := {}                      # [surface, broken] -> [its number, square metres]
 	for nm: String in rows:
 		var v: PackedFloat32Array = rows[nm][0]
+		var tri: PackedInt32Array = rows[nm][1]
 		var of := {}
-		for i: int in rows[nm][1]:
-			var o := i * ROW
-			if int(round(v[o + 17])) != slot:
+		for t in range(0, tri.size(), 3):
+			if int(round(v[tri[t] * ROW + 17])) != slot:
 				continue
-			if not of.has(i):
-				of[i] = p.size()
-				p.append(Vector3(v[o] + v[o + 14], v[o + 1] + v[o + 15], v[o + 2] + v[o + 16]) - centre)
-				nor.append(Vector3(v[o + 3], v[o + 4], v[o + 5]))
-				# the stone's shader has one picture for all: far to the left of it lies dark skin, far to the right pale
-				uv.append(Vector2(v[o + 6], v[o + 7]) * 0.4 + Vector2(20.0 if nm in PALE or v[o + 12] > 0.5 else -20.0, 0.0))
-				col.append(Color(1, 1, 1))
-			ix.append(of[i])
+			var at: Array[Vector3] = []
+			var kind := [nm, v[tri[t] * ROW + 12] > 0.1]
+			if not kinds.has(kind):
+				kinds[kind] = [kinds.size(), 0.0]
+			for i: int in [tri[t], tri[t + 1], tri[t + 2]]:
+				var o := i * ROW
+				if not of.has(i):
+					of[i] = p.size()
+					p.append(Vector3(v[o] + v[o + 14], v[o + 1] + v[o + 15], v[o + 2] + v[o + 16]) - centre)
+					nor.append(Vector3(v[o + 3], v[o + 4], v[o + 5]))
+					uv.append(Vector2(v[o + 6], v[o + 7]) * 0.4)
+					col.append(Color(float(kinds[kind][0]), 0, 0))
+				ix.append(of[i])
+				at.append(p[of[i]])
+			kinds[kind][1] += (at[1] - at[0]).cross(at[2] - at[0]).length() * 0.5
+	var most := 0.0
+	var mean := Vector3.ZERO
+	var light: Array[float] = []
+	for k: Array in kinds:
+		var c := _albedo(id, k[0], k[1])
+		light.append(c.dot(Vector3(0.30, 0.50, 0.20)))
+		most = maxf(most, light[-1])
+		mean += c * float(kinds[k][1])
+	mean *= most / mean.dot(Vector3(0.30, 0.50, 0.20))
+	# four texels, so four tones at most: the two nearest to each other become one until it fits
+	var tone: Array[int] = []
+	var tones: Array[float] = []
+	for l in light:
+		tone.append(tones.size())
+		tones.append(l / most)
+	while tones.size() > 4:
+		var by_light := range(tones.size())
+		by_light.sort_custom(func(x: int, y: int) -> bool: return tones[x] < tones[y])
+		var near := 0
+		for k in tones.size() - 1:
+			if tones[by_light[k + 1]] - tones[by_light[k]] < tones[by_light[near + 1]] - tones[by_light[near]]:
+				near = k
+		var keep: int = mini(by_light[near], by_light[near + 1])
+		var drop: int = maxi(by_light[near], by_light[near + 1])
+		tones.remove_at(drop)
+		for k in tone.size():
+			tone[k] = keep if tone[k] == drop else tone[k] - int(tone[k] > drop)
+	var shades := PackedFloat32Array(tones)
+	for i in p.size():      # the picture ends where its last texels do: far to the left of it lies the first, far to the right the second, and so on
+		var k: int = tone[int(col[i].r + 0.5)]
+		uv[i] += Vector2(20.0 if k % 2 == 1 else -20.0, 20.0 if k > 1 else -20.0)
+		col[i] = Color.WHITE
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = p
@@ -294,7 +366,8 @@ static func _stone(rows: Dictionary, slot: int, centre: Vector3) -> Dictionary:
 	arr[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return {"mesh": m, "pts": _corners(p)}
+	var tint := Color(mean.x, mean.y, mean.z).linear_to_srgb()
+	return {"mesh": m, "pts": _corners(p), "shades": shades, "tint": tint}
 
 
 ## The corners that can touch a floor.

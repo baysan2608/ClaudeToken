@@ -12,7 +12,7 @@ last corner, with its joints, colours and baked light. One mesh a surface holds 
   the others            come down when it breaks; the first two of them are the two stones of the simulation
 
   CUSTOM0               xyz: how far this corner has moved when the cracks are open; w: number of the part (all pieces of a court through)
-  UV2                   x: 1 on a broken face; y: 1 where dust settles
+  UV2                   x: 1 on a broken face, SOON on one that breaks when the piece cracks; y: 1 where dust settles
   COLOR                 the court's baked light; on a broken face the light of the inside of a crack
 
 How the parts fall is worked out here (Bullet, 60 poses a second, one fall for each of the four ways a blow can go through it) and only played in the game.
@@ -43,6 +43,8 @@ BREATH = 0.075              # s between the blow and the first movement
 LEAN = 0.19                 # s in which the upper part leans over as one
 WAYS = [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)]       # as ruin_pack.gd dumps them
 PARTS = 64                  # the shader's arrays
+SOON = 0.25                 # as in ruin.gdshaderinc
+OVER = 0.15                 # m above the stump that anything lying on it may reach
 
 
 # ---------------------------------------------------------------- triangles
@@ -324,7 +326,35 @@ def split(s, sheet):
     return out
 
 
-def split_shell(s, sheet, fine=0.03):
+def slice_flat(s, o, n):
+    """The two sides of a plane, of things that are not closed: -> [above, below]."""
+    d = (s["v"] - np.array(o, float)) @ np.array(n, float)
+    out = []
+    for sign in (1, -1):
+        got = {k: [] for k in KEYS}
+        for i in range(len(d)):
+            e = d[i] * sign
+            ring = []                                        # corners as shares of the three
+            for k in range(3):
+                j = (k + 1) % 3
+                if e[k] >= 0:
+                    ring.append(np.eye(3)[k])
+                if (e[k] > 0) != (e[j] > 0) and abs(e[k] - e[j]) > 1e-9:
+                    t = e[k] / (e[k] - e[j])
+                    ring.append(np.eye(3)[k] * (1 - t) + np.eye(3)[j] * t)
+            for k in range(1, len(ring) - 1):
+                w = np.array([ring[0], ring[k], ring[k + 1]])
+                for q in KEYS:
+                    got[q].append(w @ s[q][i])
+        g = {k: np.array(v) for k, v in got.items()}
+        if len(g["v"]):
+            size = np.linalg.norm(np.cross(g["v"][:, 1] - g["v"][:, 0], g["v"][:, 2] - g["v"][:, 0]), axis=1)
+            g = pick(g, size > 1e-8)
+        out.append(g if len(g["v"]) else None)
+    return out
+
+
+def split_shell(s, sheet, fine=0.06):
     """The same for thin things that are not closed: whole small triangles go to either side."""
     for _ in range(4):
         e = np.linalg.norm(s["v"] - np.roll(s["v"], -1, 1), axis=2)
@@ -492,6 +522,8 @@ class Bit:
     def like(self, soup):
         b = Bit(soup, self.surf, self.closed)
         b.part, b.shift, b.turn, b.pivot = self.part, self.shift.copy(), self.turn.copy(), self.pivot.copy()
+        if hasattr(self, "gape"):
+            b.gape = self.gape
         return b
 
     def cut(self, sheet):
@@ -641,6 +673,9 @@ def group(bits, most):
             b.part = i + 1
 
 
+GAPE, SLID = 0.050, 0.085       # m: how wide the cracks of a column stand open at the end, and how far its upper drum has slid
+
+
 def column(name, own, cover, stump):
     """A stump of a column: plinth, torus and drums. It parts at the bed between two drums, and each drum breaks into wedges."""
     a, b = np.array(cover["min"]), np.array(cover["max"])
@@ -669,8 +704,12 @@ def column(name, own, cover, stump):
             for side, h in zip((1, -1), g.cut(long)):
                 if h is None:
                     continue
-                if up and side == (1 if upper else -1):
-                    out += [x for x in h.cut(high2 if upper else low2) if x is not None]
+                h.gape = 0.5 * GAPE * side * flat(turn)
+                if up and side == (1 if upper else -1):      # ... which opens to the third side, below to the fourth
+                    for s2, x in zip((1, -1), h.cut(high2 if upper else low2)):
+                        if x is not None:
+                            x.gape = h.gape * 0.5 + GAPE * s2 * flat(turn + (1.75 if upper else 1.25)) * (0.5 if s2 > 0 else 0.7)
+                            out.append(x)
                 else:
                     out.append(h)
     drums, bands = [q for q in out if q.closed], [q for q in out if not q.closed]
@@ -685,11 +724,11 @@ def column(name, own, cover, stump):
         w = (m - c) * [1, 0, 1]
         w = w / max(np.linalg.norm(w), 1e-6)
         if m[1] > foot + stump - 0.02:
-            q.shift = w * (0.004 + 0.016 * h) + (0.020 * flat(turn + 1.9) if m[1] > bed else 0.0)       # the upper drum has slid on its bed by a finger
+            q.shift = getattr(q, "gape", 0.0) * (0.75 + 0.35 * h) + (SLID * flat(turn + 1.9) if m[1] > bed else 0.0)       # the upper drum has slid on its bed by a hand
             q.turn = np.cross([0, 1, 0], w) * 0.020 * h + np.array([0, rng.uniform(-0.03, 0.03), 0]) * h
     # what goes when it cracks: the arris of the broken top and of the bed, and a bite out of the flutes at the height of a blow
     top = b[1] + 0.03
-    for i, (w, y, up, size) in enumerate([(turn + 0.25, top, 0.9, 0.12), (turn + 2.9, top, 1.1, 0.10), (turn - 1.5, bed + 0.03, -0.5, 0.055), (turn + 1.9, bed - 0.03, 0.5, 0.055)]):
+    for i, (w, y, up, size) in enumerate([(turn + 0.25, top, 0.8, 0.20), (turn + 2.9, top, 0.9, 0.17), (turn - 1.5, bed + 0.03, -0.5, 0.075), (turn + 1.9, bed - 0.03, 0.5, 0.055)]):
         p = c * [1, 0, 1] + 0.41 * flat(w) + [0, foot + y if y < top else y, 0]
         drums = nick(drums, p, flat(w) + np.array([0, up, 0]), n + 40 + i, size, 0.014)
     for q in bands:
@@ -702,8 +741,8 @@ def column(name, own, cover, stump):
     return drums + bands
 
 
-def tile_half(front, z0, z1, axis, lid, foot=True):
-    """The long body of a stacked tile, of which the court shows only the mouth: from the mouth at z0 to z1 in the middle of the stack."""
+def tile_half(front, z0, z1, axis, lid, foot=True, through=False):
+    """The long body of a stacked tile, of which the court shows only the mouth: from the mouth at z0 to z1 in the middle of the stack, or to the other mouth."""
     long, deep = axis
     p = front["v"].reshape(-1, 3)
     lo, hi = p.min(0), p.max(0)
@@ -738,7 +777,7 @@ def tile_half(front, z0, z1, axis, lid, foot=True):
     for i in range(4):
         n = [rad(q[i]), rad(q[i + 1])]
         quad(ring[0][i], ring[0][i + 1], z0, z1, n[0] + n[1], n)
-        quad(ring[1][i], ring[1][i + 1], inner, z1, -n[0] - n[1], [-n[0], -n[1]])
+        quad(ring[1][i], ring[1][i + 1], inner, z1 - (0.09 * np.sign(z1 - z0) if through else 0.0), -n[0] - n[1], [-n[0], -n[1]])
         if lid:
             e = np.zeros(3)
             e[deep] = np.sign(z1 - z0)
@@ -778,10 +817,15 @@ def tiles(name, own, cover, stump):
     pu = (b - a)[long] / cols
     z = (a + b)[deep] / 2
     keep = np.array([3, 3, 2, 2, 3, 2, 2, 3, 3])[np.linspace(0, 8, cols).round().astype(int)]
-    seeds = np.array([(0.9, 7.6), (1.0, 4.6), (3.7, 7.4), (3.4, 4.1), (6.2, 7.5), (5.9, 4.6), (8.1, 7.2), (8.2, 4.2)]) * [cols / 9.0, 1.0]
-    loose = {(3, 5), (5, 6), (5, 3), (4, 5), (6, 5), (7, 7), (2, 3)}               # single tiles, along the two cracks
-    chips = {(3, 6): -1, (5, 5): 1, (2, 5): 1, (6, 4): -1, (1, 7): -1}                                 # one half of these slides out and breaks when it cracks
-    bits, sets = [], {}
+    seeds = np.array([(0.9, 7.7), (0.9, 5.7), (1.0, 3.6), (3.7, 7.9), (3.5, 3.6), (6.0, 6.9), (6.0, 4.9), (6.0, 2.7), (8.1, 5.6), (8.2, 3.4)]) * [cols / 9.0, 1.0]
+    top = int(round((b[1] - foot) / ph)) - 1
+    # When it cracks the blow has gone right through: these tiles lie at its foot, the yard shows through the gap, and at one end the board has lost what it lay on.
+    gap = {(3, 5): -1, (4, 5): 1, (3, 6): 1, (4, 6): -1}                         # and the side they fall to
+    end = {(cols - 3, top): 1, (cols - 2, top): -1, (cols - 1, top): 1, (cols - 1, top - 1): -1}
+    away = {**gap, **end}
+    loose = {(5, 6), (2, 6), (6, 5), (1, 7), (7, 7), (5, 7)}               # single tiles, round the gap and along the cracks
+    rim = {(c + i, r + j) for c, r in gap for i in (-1, 0, 1) for j in (-1, 0, 1)} | {(c - 1, r) for c, r in end} | {(c, r - 1) for c, r in end}
+    bits, sets, whole = [], {}, {}
 
     def cell(c, r):
         d = np.linalg.norm((seeds - [c, r]) * [1.0, 0.95], axis=1)
@@ -790,21 +834,29 @@ def tiles(name, own, cover, stump):
         lo, hi = box_of(x)
         r, c = int(round((lo[1] - foot) / ph)), int(np.clip((lo[long] + hi[long]) / 2 - a[long], 0, (b - a)[long] - 1e-3) / pu)
         side = -1 if mid(x)[deep] < z else 1
-        z0 = lo[deep] if side < 0 else hi[deep]
-        half = chips.get((c, r), 0)
-        lies_on = r > 0 and r != keep[c] and (c, r) not in loose and (c, r - 1) not in loose and not half and cell(c, r) == cell(c, r - 1)
+        if (c, r) in rim and (c, r) not in away:                                         # its mouth has lost its edge
+            face = np.abs(x["nrm"][:, :, deep]).min(1) > 0.7
+            x["fresh"][face] = SOON
+        whole.setdefault((c, r), {})[side] = (surf, x, lo[deep] if side < 0 else hi[deep])
+    for (c, r), two in sorted(whole.items()):
+        lies_on = r > 0 and r != keep[c] and not {(c, r), (c, r - 1)} & (loose | set(away)) and cell(c, r) == cell(c, r - 1)
+        mine = []
         if r < keep[c] - 1:
-            q = Bit(x, surf, False)                                                        # never seen from anywhere but the front
+            mine = [Bit(x, surf, False) for surf, x, _ in two.values()]                      # never seen from anywhere but the front
+        elif len(two) == 2:                                                          # one long body behind both mouths
+            surf, x, z0 = two[-1]
+            mine = [Bit(tile_half(x, z0, two[1][2], (long, deep), False, not lies_on, True), surf, False), Bit(two[1][1], two[1][0], False)]
         else:
-            q = Bit(tile_half(x, z0, z if not half else z + side * 0.05, (long, deep), bool(half), not lies_on), surf, False)
-        q.home = (c, r)
-        bits.append(q)
-        if half == side:
-            q.part, q.out = "chip", ez * side
-        elif r < keep[c]:
-            q.part = 0
-        else:
-            sets.setdefault(("one", c, r) if (c, r) in loose or half else cell(c, r), []).append(q)
+            mine = [Bit(tile_half(x, z0, z, (long, deep), False, not lies_on), surf, False) for surf, x, z0 in two.values()]
+        for q in mine:
+            q.home = (c, r)
+            bits.append(q)
+            if (c, r) in away:
+                q.part, q.of, q.out, q.far = "chip", (c, r), ez * away[(c, r)] + ex * (0.9 if c == cols - 1 else 0.12 * (c - 3.5) if (c, r) in gap else 0.0), 0.42
+            elif r < keep[c]:
+                q.part = 0
+            else:
+                sets.setdefault(("one", c, r) if (c, r) in loose else cell(c, r), []).append(q)
     for surf, x in ends:
         lo, hi = box_of(x)
         r = int(round((lo[1] - foot) / ph))
@@ -812,7 +864,9 @@ def tiles(name, own, cover, stump):
         q = Bit(x, surf)
         q.home = (0 if left else cols - 1, r)
         bits.append(q)
-        if r < (3 if left else 2):
+        if q.home in away:
+            q.part, q.of = "chip", q.home
+        elif r < (3 if left else 2):
             q.part = 0
         else:
             sets.setdefault(cell(-0.3 if left else cols - 0.7, r), []).append(q)
@@ -847,37 +901,69 @@ def tiles(name, own, cover, stump):
             shift = shift + ez * rng.choice([-1, 1]) * rng.uniform(0.03, 0.07)
             turn = turn * 0.0
         if isinstance(k, tuple) and k[0] == "board":
-            shift = shift * 0.5 + np.array([0, 0.03, 0])
-            turn = ez * (0.105 if m[long] < (a + b)[long] / 2 else -0.075) + np.array([0, 0.015, 0])
+            # what lay under one end is gone: that end comes down on what is left, by a hand's breadth or more
+            falls = m[long] > (a + b)[long] / 2
+            shift = shift * (0.3 if falls else 0.5) + np.array([0, 0.0 if falls else 0.012, 0])
+            turn = (ez * (-0.265 if falls else 0.022) + np.array([0, 0.03, 0])) * (1 if long == 0 else -1)
+            if falls:
+                m = m.copy()
+                m[long], m[1] = a[long] + pu * (cols - 3), pts[:, 1].min()
         for q in g:
             q.shift, q.turn, q.pivot, q.part = shift, turn, m, i + 1
     # the rope goes with the tiles it lies on
+    y1 = max(r for _, r in gap) + 1
     for q in ropes:
         lo, hi = box_of(q.s)
-        host = lambda p: min((x for x in bits if x.part != "chip"), key=lambda x: np.linalg.norm(np.maximum(np.maximum(box_of(x.s)[0] - p, p - box_of(x.s)[1]), 0)))
+        host = lambda p: min((x for x in bits if x.part != "chip" and x.surf != "soot"), key=lambda x: np.linalg.norm(np.maximum(np.maximum(box_of(x.s)[0] - p, p - box_of(x.s)[1]), 0)))
         parts = [q]
         if hi[1] - lo[1] > 0.5:
-            y, last = lo[1], None
-            for r in range(9):
-                p = (lo + hi) / 2
-                p[1] = foot + ph * (r + 0.5)
-                now = host(p).part
-                if last is not None and now != last:
-                    cut = Sheet([(lo + hi)[0] / 2, foot + ph * r, (lo + hi)[2] / 2], (0, 1, 0), 7, 0.0, 0.2, 0.4)
-                    parts = [g for x in parts for g in x.cut(cut) if g is not None]
-                last = now
+            c = int((mid(q.s)[long] - a[long]) / pu)
+            for r in (keep[min(c, cols - 1)], y1 - 1, top):                      # three knots: what is roped together does not come down in small change
+                parts = [x.like(g) for x in parts for g in slice_flat(x.s, [0, foot + ph * r, 0], [0, 1, 0]) if g is not None]
         for x in parts:
-            h = host(mid(x.s))
+            m = mid(x.s)
+            h = host(m) if m[1] < foot + ph * top or m[long] < a[long] + pu * (cols - 3) else [q for q in bits if q.surf == "wood" and q.closed and q.part != 0 and mid(q.s)[long] > m[long] - 0.6][-1]
             x.part, x.shift, x.turn, x.pivot = h.part, h.shift, h.turn, h.pivot
             bits.append(x)
     # the dark between the tiles: it closes the stack as long as it stands
-    for x in solids(own["soot"]):
-        for g in split(x, Sheet((a + b) / 2 * [1, 0, 1] + [0, foot + ph + 0.02, 0], (0, 1, 0), 9, 0.0, 0.4, 1.4)):
-            g["fresh"][:] = 0.0
-            q = Bit(g, "soot")
-            q.part = 0 if mid(g)[1] < foot + ph else "core"
+    up = np.array([0.0, 1.0, 0.0])
+    x0, x1, y0, y1 = min(c for c, _ in gap), max(c for c, _ in gap) + 1, min(r for _, r in gap), max(r for _, r in gap) + 1
+    row = lambda r: ([0, foot + ph * r + 0.004, 0], up)
+    col_ = lambda c: (ex * (a[long] + pu * c), ex)
+
+    def dark(g, part, *lids):
+        """lids: (which way it looks, columns from .. to, rows from .. to), where the cut lies open."""
+        got = [] if g is None else [g]
+        for n, c0, c1, r0, r1 in lids:
+            n = np.array(n, float)
+            p0, p1 = ex * (a[long] + pu * c0) + up * (foot + ph * r0 + 0.004) + ez * (a[deep] + 0.07), ex * (a[long] + pu * c1) + up * (foot + ph * r1 + 0.004) + ez * (b[deep] - 0.07)
+            i, j = [k for k in range(3) if abs(n[k]) < 0.5]
+            v = np.array([p0, p0, p1, p1])
+            v[1, i], v[3, i] = p1[i], p0[i]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                t = t if np.cross(v[t[1]] - v[t[0]], v[t[2]] - v[t[0]]) @ n > 0 else t[::-1]
+                got.append({"v": v[list(t)][None], "nrm": np.tile(n, (1, 3, 1)), "uv": v[list(t)][None][:, :, [i, j]], "col": np.tile([0.10, 0.06, 0.03, 0.1], (1, 3, 1)), "fresh": np.zeros((1, 3))})
+        if got:
+            q = Bit(join(got), "soot", False)
+            q.part = part
             bits.append(q)
-    for i, (x, zz) in enumerate(((a[long], a[deep]), (b[long], b[deep]))):
+    for x in solids(own["soot"]):
+        x, low = slice_flat(x, *row(1))
+        dark(low, 0, (up, 0.3, cols - 0.3, 1, 1))
+        x, low = slice_flat(x, *row(y0))
+        dark(low, "core", (up, x0, x1, y0, y0))
+        x, g = slice_flat(x, *row(y1))
+        g, one = slice_flat(g, *col_(x0))
+        dark(one, "core", (ex, x0, x0, y0, y1))
+        one, g = slice_flat(g, *col_(x1))
+        dark(one, "core", (-ex, x1, x1, y0, y1))
+        dark(g, "light")
+        x, low = slice_flat(x, *row(top))
+        dark(low, "core", (-up, x0, x1, y1, y1), (up, cols - 3, cols - 0.3, top, top))
+        g, x = slice_flat(x, *col_(cols - 3))
+        dark(x, "core", (ex, cols - 3, cols - 3, top, top + 1))
+        dark(g, "light")
+    for i, (x, zz) in enumerate(((a[long], a[deep]),)):
         p = np.array([0.0, b[1], 0.0])
         p[long], p[deep] = x, zz
         s = -1 if i == 0 else 1
@@ -1078,8 +1164,9 @@ class Part:
             self.volume = ConvexHull(self.points).volume * 0.6
 
 
-def chips_fall(court, cover, parts, chips):
-    st = Stage(150, 0.010)
+def chips_fall(court, cover, parts, chips, tries=0, best=None):
+    """What drops off when it cracks. It has to reach the floor: the piece it could lie on is not there for ever."""
+    st = Stage(170, 0.010)
     st.ground(court, cover)
     for p in parts:
         for b in p.bits:
@@ -1090,14 +1177,33 @@ def chips_fall(court, cover, parts, chips):
     for i, p in enumerate(chips):
         out = p.bits[0].out * [1, 0, 1]
         out = out / np.linalg.norm(out)
-        o = st.body(p.points, p.at, True, max(p.volume * 2500, 0.2), 0.05, 0.9)
+        far = getattr(p.bits[0], "far", 0.10)
+        fast = (0.8 if far < 0.2 else 2.0) * (1.0 + 0.3 * tries)
+        n = int(round(far * (1.0 + 0.15 * tries) / fast * FPS)) + 2
+        o = st.body(p.points if len(p.shapes) == 1 else p.shapes, p.at, True, max(p.volume * 2500, 0.2), 0.05, 0.9 if far < 0.2 else 0.6)
         spin = np.cross([0, 1, 0], out)
-        st.lead(o, [(p.at + out * 0.8 * t + np.array([0, 0.3 * t - 4.9 * t * t, 0]), quat(spin, 4.0 * t)) for t in np.arange(8) / FPS], True)
+        slide = far if far > 0.2 else 0.0                    # so far it lies between its neighbours, and does not turn
+        lead = []
+        for t in np.arange(n) / FPS:
+            free = max(0.0, t - slide * 0.75 / fast)
+            lead.append((p.at + out * fast * t + np.array([0, (0.3 * free if not slide else 0.0) - 4.9 * free * free, 0]), quat(spin, (4.0 if not slide else 2.0 + 0.5 * i) * free)))
+        st.lead(o, lead, True)
         objs.append(o)
-    return settle(st.run(objs), CHIP_FRAMES, CHIP_FRAMES - 12)
+    run = st.run(objs)
+    bad = 0.0
+    for i, p in enumerate(chips):
+        q = run[-1, i]
+        x = np.array([qrot(q[3:], v) for v in p.points]) + q[:3]
+        bad += max(0.0, x[:, 1].min() - 0.13) + 5.0 * max(0.0, x[:, 1].max() - 0.60)
+    if best is None or bad < best[0]:
+        best = (bad, run, tries)
+    if bad > 0.02 and tries < 6:
+        return chips_fall(court, cover, parts, chips, tries + 1, best)
+    print("   chips, try", best[2], "off by %.2f" % best[0], flush=True)
+    return settle(best[1], CHIP_FRAMES, CHIP_FRAMES - 12)
 
 
-def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None):
+def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None, tight=()):
     """parts[0] is the stump. -> poses of all others, the first two led to where the simulation has its stones."""
     shove = [0.055, 0.08, 0.10, 0.065, 0.125, 0.15, 0.18, 0.21, 0.24, 0.28][tries]
     d = np.array(way, float)
@@ -1109,6 +1215,17 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None)
         v = hull_of(x.opened())
         c = v.mean(0)
         st.body(v - c, c, False)
+    # Its top is rough and flat, and half the heap would stay on it, where the rules see nothing. So a roof grows out of it while they fall: all slides off.
+    long_ = 0 if b[0] - a[0] > b[2] - a[2] else 2
+    c, h = (a + b) / 2, (b - a) / 2 + 0.02
+    ridge = np.eye(3)[long_] * max(h[long_] - h[2 - long_] * 0.6, 0.0)
+    high_ = 0.75 * h[2 - long_] + 0.03
+    roof = np.array([[i * h[0], 0, k * h[2]] for i in (-1, 1) for k in (-1, 1)] + [[i * h[0], -0.4, k * h[2]] for i in (-1, 1) for k in (-1, 1)]
+                    + [ridge + [0, high_, 0], -ridge + [0, high_, 0]])
+    bed = np.array([c[0], a[1] + court["stump"], c[2]])
+    o = st.body(roof, bed, False, rub=0.0)
+    t0 = int((BREATH + LEAN) * FPS)
+    st.lead(o, [(bed - [0, (high_ + 0.06) * (1 - np.clip((f - t0 - 5) / 26, 0, 1)), 0], np.array([1.0, 0, 0, 0])) for f in range(t0 + 34)], False)
     for i, p in enumerate(chips):
         q = chip_path[-1, i]
         o = st.body(p.points, q[:3], False)
@@ -1125,7 +1242,7 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None)
         u, hinge = d, (a + b) / 2 * [1, 0, 1] + d * deep * 0.42 + [0, brk, 0]
         along = (p.at - (a + b) / 2) @ d
         if deep > 1.2 and along < deep / 2 - 0.70:           # struck at its end, a wall falls over its end only there; further in it is shaken apart to both sides
-            u = side * (1 if (i + tries) % 2 else -1) * 0.95 + d * 0.3
+            u = side * (1 if (int((along + deep) / 0.8) + tries) % 2 else -1) * 0.95 + d * 0.3          # what stands on one another goes the same way
             u = u / np.linalg.norm(u)
             hinge = p.at * [1, 0, 1] + u * abs((b - a) @ side) * 0.42 + [0, brk, 0]
         elif wide > 1.2 and (p.at[1] - brk) / high < 0.40:   # what is bedded low is kicked out at the foot, back where the blow came from
@@ -1152,7 +1269,7 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None)
         lead = [leaned(i, p, f) for f in range(n1 + 1)]
         if i not in first:
             # What stands closely packed and leans presses into its neighbours, and a solver answers that with a jump: with a little room round it nothing flies up.
-            room = 1.0 if len(parts) < 12 else 0.80 if p.volume < 0.02 else 0.86
+            room = (1.0 if len(parts) < 12 else 0.70) * 0.8 ** tight.count(i)
             o = st.body([x * room for x in p.shapes], p.at, True, p.volume * 2500, rub=0.55)
             st.lead(o, lead, True)
             objs.append((i, o))
@@ -1211,18 +1328,28 @@ def falls(court, cover, parts, chips, chip_path, way, given, tries=0, best=None)
     for i, q in led:
         path[:, i - 1] = q
     # Nothing may lie on the stump, which the simulation says is half a metre high; nothing flies up or far away. Another push, until it is so.
-    bad = 0.0
+    bad, why = 0.0, []
     for i, p in enumerate(parts[1:]):
         q = path[-1, i]
         x = np.array([qrot(q[3:], v) for v in p.points]) + q[:3]
-        on = ((q[:3] > a - 0.02) & (q[:3] < b + 0.02))[[0, 2]].all()
-        bad += 5.0 * max(0.0, x[:, 1].max() - brk - 0.12) * on
-        bad += max(0.0, (path[:, i, 1].max() - path[0, i, 1]) - 0.12) * 3
-        bad += max(0.0, np.linalg.norm((np.maximum(np.maximum(a - q[:3], q[:3] - b), 0))[[0, 2]]) - 2.0)
+        x = np.concatenate([x, ((x[:, None] + x[None]) / 2).reshape(-1, 3)])
+        on = (x > a) & (x < b)
+        on = on[:, 0] & on[:, 2]
+        w = [0.0, 0.0]
+        if i + 1 not in first:
+            w = [5.0 * max(0.0, x[on, 1].max() - brk - OVER * 0.8 if on.any() else 0.0), 2.0 * max(0.0, x[:, 1].max() - brk - 0.25)]
+        w += [max(0.0, (path[:, i, 1].max() - path[0, i, 1]) - 0.12) * 3, max(0.0, np.linalg.norm((np.maximum(np.maximum(a - q[:3], q[:3] - b), 0))[[0, 2]]) - 2.0)]
+        bad += sum(w)
+        if w[2] > 0.02:                                      # squeezed out like a pip: more room the next time
+            tight = tight + (i + 1,)
+        if sum(w) > 0.02:
+            why.append("%d: %s (highest at %d)" % (i + 1, " ".join("%.2f" % k for k in w), path[:, i, 1].argmax()))
+    if "--why" in sys.argv:
+        print("try", tries, "bad %.2f" % bad, "; ".join(why), flush=True)
     if best is None or bad < best[0]:
         best = (bad, settle(path, FRAMES, FRAMES - 26), first, tries)
     if bad > 0.02 and tries < (9 if len(parts) > 12 else 6):
-        return falls(court, cover, parts, chips, chip_path, way, given, tries + 1, best)
+        return falls(court, cover, parts, chips, chip_path, way, given, tries + 1, best, tight)
     print("   way", way, "try", best[3], "off by %.2f" % best[0], flush=True)
     return best[1], best[2]
 
@@ -1311,7 +1438,11 @@ def make(court_id):
         bits = what(cover["name"], own, cover, court["stump"])
         nums = sorted({b_.part for b_ in bits if isinstance(b_.part, int)})
         parts = [Part([x for x in bits if x.part == n]) for n in nums]
-        chips = [Part([x]) for x in bits if x.part == "chip"]
+        sets = {}
+        for x in bits:
+            if x.part == "chip":
+                sets.setdefault(getattr(x, "of", id(x)), []).append(x)
+        chips = [Part(sorted(g, key=lambda x: not hasattr(x, "out"))) for g in sets.values()]
         core = [Part([x for x in bits if x.part == "core"])] if any(x.part == "core" for x in bits) else []
         chip_path = chips_fall(court, cover, parts, chips)
         paths = side_by_side([(court, cover, parts, chips, chip_path, w, cover["stones"][i]) for i, w in enumerate(WAYS)])
@@ -1321,6 +1452,13 @@ def make(court_id):
             q[int((BREATH + 0.10) * FPS):, 0, 1] = -9.0
             paths = [(np.concatenate([p, q], 1), w) for p, w in paths]
             parts = parts + core
+        light = [x for x in bits if x.part == "light"]
+        if light:                                            # ... and in the gap, as soon as its tiles are on their way
+            q = np.zeros((CHIP_FRAMES, 1, 7))
+            chips.append(Part(light))
+            q[:, 0, :3], q[:, 0, 3] = chips[-1].at, 1.0
+            q[2:, 0, 1] = -9.0
+            chip_path = np.concatenate([chip_path, q], 1)
         order = parts + chips
         covers.append({"solid": cover["solid"], "name": cover["name"], "slot": slot, "falls": len(parts) - 1, "chips": len(chips),
             "at": [p.at.tolist() for p in order], "volume": [round(p.volume, 5) for p in order], "stones": [w for _, w in paths],

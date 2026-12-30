@@ -47,8 +47,10 @@ void vertex() {
 #ifdef ENV_RUIN      // cover that has been hurt (ruin.gdshaderinc): its parts move first, everything below takes them where they are
 	v_rest = VERTEX;
 	v_fade = env_fade(w);
-	ruin_step(w, VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, CUSTOM0, UV2);
-	v_ruin = vec3(UV2.x, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y), ruin_state[int(CUSTOM0.w + 0.5)].x);
+	vec4 lump;
+	ruin_step(w, VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, CUSTOM0, UV2, lump);
+	v_lump = lump;
+	v_ruin = vec3(UV2.x > 0.1 && UV2.x < 0.5 ? smoothstep(0.3, 0.5, ruin_state[int(CUSTOM0.w + 0.5)].x) : UV2.x, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y), ruin_state[int(CUSTOM0.w + 0.5)].x);
 	v_map = CUSTOM1.xy;
 #endif
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -107,13 +109,20 @@ void fragment() {
 	mediump float m = moss * clamp((low * 1.6 + below * 0.35) * smoothstep(0.42, 0.75, g.r) + (1.0 - open_sky) * 0.15, 0.0, 1.0);
 	a = mix(a, vec3(0.085, 0.095, 0.045) * (0.6 + 0.9 * g.b), m * 0.8) * (1.0 - 0.22 * low);
 #ifdef ENV_RUIN
-	a = ruin_skin(a, c, g.b);
+	float bare;
+	a = ruin_skin(a, c, g.b, bare);
 #endif
 	mediump float ao = c.a * (0.25 + 0.75 * open_sky);     // niches keep their masonry readable
 	mediump float wet = wetness * (0.4 + 0.6 * smoothstep(0.3, 0.7, g.a));
 	mediump float lap = 1.0 - smoothstep(0.10, 0.17, v_brim + (c.g - 0.40) * 0.30 + (g.b - 0.5) * 0.09);      // lapped by the pool: dark, with a ragged edge
 	a *= 1.0 - 0.50 * max(wet, lap);
 	mediump vec3 e = (a + 0.020) * amb * ao + a * c.a * v_gi;
+#ifdef ENV_RUIN
+	e = max(e, a * bare * (0.6 + 0.4 * c.a) * (amb_c * ruin_floor.x + bounce_color * ruin_floor.y));
+	if (v_lump.w > 0.0) {
+		e += ruin_rim(NORMAL, VIEW, VIEW_MATRIX);
+	}
+#endif
 #if ENV_TIER == 2
 	v_gloss = 0.024 * (1.0 - 0.4 * wet);
 	ROUGHNESS = clamp(mix(d.b + 0.12 * (g.b - 0.5), wet_rough, max(wet, lap * 0.7) * 0.8), 0.12, 1.0);

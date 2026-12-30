@@ -269,8 +269,6 @@ func render(alpha: float) -> void:
 			_shine(d.glow, d.global_position + Vector3.UP * 0.3, d.get_instance_id(), dt, d.light)
 	for w in _loose:
 		w.show_at(alpha)
-	if _ruins != null and is_instance_valid(_ruins):
-		_ruins.show_at(alpha)
 	for id in _views:
 		var b := world.get_body(id)
 		if b == null:
@@ -340,6 +338,8 @@ func render(alpha: float) -> void:
 				if liquid != float(v.get("liq", -1.0)):
 					v.liq = liquid
 					n.call("set_state", 1.0 - liquid)
+	if _ruins != null and is_instance_valid(_ruins):
+		_ruins.show_at(alpha)                      # last: the stones that are parts of it have said where they are
 
 
 ## Whether the ice one can walk on lies over this puddle: then IceFloorFX draws the ice, and the film under it stays what it was.
@@ -465,6 +465,8 @@ func _flatten(b: MatBody, sv: StoneView, p: Vector3, v: Dictionary, dt: float) -
 		return
 	var k := move_toward(was, 1.0 if under else 0.0, dt / 0.08)
 	v.flat = k
+	if sv is RuinStone:
+		(sv as RuinStone).flat()
 	sv.scale = Vector3.ONE.lerp(SLAB_SHAPE, k)
 	sv.position = sv.position.lerp(Vector3(p.x, _floor_at(p) + b.radius * SLAB_SHAPE.y + 0.01, p.z), k)
 

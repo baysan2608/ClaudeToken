@@ -8,8 +8,9 @@ extends Node3D
 ##   follow(world)      every tick: the picture is what the rules say, also when nobody told it how that came about
 ##   told(event)        cover_hit, cover_break
 ##   show_at(alpha)     every drawn frame
-##   keeps(id)          a stone of the simulation that is one of the parts and lies as it fell: drawn here. As soon as somebody takes it up, or it moves, or
-##                      grows hot, dress(id) tells what it looks like and RuinStone goes on with it.
+##   keeps(id)          a stone of the simulation that is one of the parts and lies as it fell: drawn here, where the fall left it
+##   dress(id)          as soon as somebody takes it up, or it moves, RuinStone moves it. It is still the same part, in the same material and light, drawn here:
+##                      carry() tells where it is. Only what grows hot, or is ridden flat, goes over to the shader of stones that melt (let_go).
 
 const SLOTS := 64                    # as in ruin.gdshaderinc
 const MARKS := 8
@@ -17,10 +18,15 @@ const WAYS: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3
 const HAIR := 0.16                   # how far the cracks are open just before it counts as cracked,
 const CRACKED := 0.55                # ... as soon as it does, and 1 before the last blow
 const LANDED := 0.75                 # s after the blow its stones are where the rules have them
-const LEG := 0.20                    # m round the middle of a fighter
+const LEG := 0.26                    # m round the middle of a fighter
+const HIP := 1.0                     # m: what comes down below it is steered round him
+const TALL := 1.7
+const ASIDE := 0.7                   # m a stone of the simulation is drawn beside its place at most, where a leg stands in it
 const STEP := 0.05                   # m a tick a part is moved out of his way at most
 const SINK := 0.5                    # s
 const NEAR := 6.0                    # m
+const CARRIED := 2.0                 # as in ruin.gdshaderinc
+const FAR := AABB(Vector3(-40, -5, -40), Vector3(80, 30, 80))
 const OFF := Vector4(32768.0 / 1000.0, 32768.0 / 1000.0, 32768.0 / 1000.0, 0.0)
 ## A broken face against the old skin of the same stuff; the skin has weathered dark, fired clay is brightest inside.
 const CRACKED_IN := {"kiln": 0.80}      # dark tiles at night have to lean further to be seen leaning
@@ -41,6 +47,8 @@ class Piece:
 	var chip_path: Array = []                  # [places, turns], a row of frames for each part
 	var paths: Array = []
 	var lands: Array = []
+	var bounds := PackedVector3Array()         # centre from its middle and half size of each part as it stood
+	var reach := PackedFloat32Array()          # m from its middle to its furthest corner
 	var low: Array = []                        # for each way: m from the middle of a part down to its lowest corner as it lies
 	var stones: Array = []
 	var looks := {}
@@ -53,6 +61,9 @@ class Piece:
 	var fall := -1.0                           # ... since it broke
 	var way := 0
 	var moved := PackedVector3Array()          # what feet have done to its parts since
+	var led := PackedVector3Array()            # how far from its baked place it comes to lie, so that nobody stands in it,
+	var off := PackedVector3Array()            # ... and, for the two stones, because the rules have them there
+	var steer := false                         # it has just broken: the end of its way has to be clear of fighters
 	var gone := PackedFloat32Array()           # 0 there .. 1 not drawn
 	var told := 0                              # landings that were heard
 	var still := true
@@ -88,6 +99,8 @@ var _moving := false
 var _fresh := true                   # nothing has been shown of this round yet
 var _kept := {}                      # id of a body -> [piece, part]
 var _freed := {}
+var _carried := {}                   # id of a body -> [piece, part]: a RuinStone says where the part is
+var _near_box := AABB()
 var _dust_tint := Color.WHITE
 var _plain: Array[MeshInstance3D] = []
 var _cracked := CRACKED
@@ -129,6 +142,9 @@ func lay(mesh: ArrayMesh, map: ArenaMap, whole: Array[MeshInstance3D], mats: Dic
 		p.stones = c.stones
 		p.lands = c.lands
 		p.low = c.low
+		p.bounds = c.box
+		for i in p.falls + 1:
+			p.reach.append(p.bounds[i * 2].length() + p.bounds[i * 2 + 1].length())
 		p.looks = c.stone_mesh
 		p.chip_path = poses(c.chip_path)
 		for w: Array in c.paths:
@@ -137,12 +153,15 @@ func lay(mesh: ArrayMesh, map: ArenaMap, whole: Array[MeshInstance3D], mats: Dic
 		p.box = AABB(s.min, s.max - s.min)
 		all = p.box if _of.is_empty() else all.merge(p.box)
 		p.moved.resize(p.falls + 1)
+		p.led.resize(p.falls + 1)
+		p.off.resize(p.falls + 1)
 		p.gone.resize(p.falls + 1)
 		for i in p.at.size():
 			_at[p.slot + i] = Vector4(p.at[i].x, p.at[i].y, p.at[i].z, 0.0)
 			_place[p.slot + i] = _at[p.slot + i]
 		_of.append(p)
 	all = all.grow(5.0)
+	_near_box = all
 	_pieces = MeshInstance3D.new()
 	_pieces.name = "Pieces"
 	_pieces.mesh = mesh
@@ -208,14 +227,15 @@ func prime(on: bool) -> void:
 		return
 	_priming = on
 	var all := AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)
-	if on:
-		_pieces.set_meta("box", _pieces.custom_aabb)
-		_pieces.custom_aabb = all
-		_shadow.custom_aabb = all
-	elif _pieces.has_meta("box"):
-		_pieces.custom_aabb = _pieces.get_meta("box")
-		_shadow.custom_aabb = _pieces.custom_aabb
+	_bound(all if on else _near_box)
 	_swap(hurt)
+
+
+## Where something of it can be. A stone that is thrown goes anywhere.
+func _bound(box: AABB) -> void:
+	if _pieces.custom_aabb != box:
+		_pieces.custom_aabb = box
+		_shadow.custom_aabb = box
 
 
 func _swap(on: bool) -> void:
@@ -242,6 +262,10 @@ func follow(w: CombatWorld) -> void:
 		if s.stage != p.stage or s.wear != p.wear:
 			_changed(p, int(s.stage), float(s.wear))
 	_fresh = false
+	for id: int in _carried.keys():
+		var b := w.get_body(id)
+		if b == null or not b.alive:
+			let_go(id)
 	if _busy:
 		_step(w)
 
@@ -253,6 +277,9 @@ func renew() -> void:
 	_fresh = true
 	_kept.clear()
 	_freed.clear()
+	_carried.clear()
+	if _pieces != null:
+		_bound(_near_box)
 	if hurt:
 		_send()
 		_swap(false)
@@ -300,6 +327,9 @@ func _mend(p: Piece) -> void:
 	p.fall = -1.0
 	p.told = 0
 	p.moved.fill(Vector3.ZERO)
+	p.led.fill(Vector3.ZERO)
+	p.off.fill(Vector3.ZERO)
+	p.steer = false
 	p.gone.fill(0.0)
 	p.still = true
 	for i in MARKS:
@@ -309,6 +339,9 @@ func _mend(p: Piece) -> void:
 	for id: int in _kept.keys():
 		if _kept[id][0] == p:
 			_kept.erase(id)
+	for id: int in _carried.keys():
+		if _carried[id][0] == p:
+			_carried.erase(id)
 	for i in p.at.size():
 		_place[p.slot + i] = _at[p.slot + i]
 		_turn[p.slot + i] = Vector4(0, 0, 0, 1)
@@ -344,6 +377,7 @@ func told(e: Dictionary) -> void:
 	p.way = maxi(WAYS.find(dir.round()), 0)
 	p.fall = 0.0
 	p.told = 0
+	p.steer = true
 	_changed(p, 2, 1.0)
 	_fresh = false
 	var ids: Array = e.bodies
@@ -371,9 +405,47 @@ func keeps(id: int) -> bool:
 	return _kept.has(id)
 
 
-## What the stone `id` looks like that one of the parts has become: {mesh, pts, rest} (ruin_pack.gd), "turn": as it lies now, "at": where. {}: a stone like any other.
+## What the stone `id` looks like that one of the parts has become: {mesh, pts, rest, tint} (ruin_pack.gd), "turn": as it lies now, "at": where, "field": this,
+## "id". {}: a stone like any other.
 func dress(id: int) -> Dictionary:
 	return _freed.get(id, {})
+
+
+## Every frame: the stone `id` is there now, as large as `to`'s scale. threat: see StoneView.track.
+func carry(id: int, to: Transform3D, threat: float) -> void:
+	if not _carried.has(id):
+		return
+	var s: int = _carried[id][0].slot + _carried[id][1]
+	var size := to.basis.x.length()
+	var q := Quaternion(to.basis.orthonormalized())
+	_place[s] = Vector4(to.origin.x, to.origin.y, to.origin.z, 1.0)
+	_turn[s] = Vector4(q.x, q.y, q.z, q.w)
+	_state[s] = Vector4(1.0, _state[s].y, CARRIED + threat, size)
+	_bound(FAR)
+	_due = true
+
+
+## The stone `id` is no longer drawn here.
+func let_go(id: int) -> void:
+	if not _carried.has(id):
+		return
+	var p: Piece = _carried[id][0]
+	var k: int = _carried[id][1]
+	_carried.erase(id)
+	p.gone[k] = 1.0
+	_state[p.slot + k] = Vector4.ZERO
+	_due = true
+
+
+func carries(id: int) -> bool:
+	return _carried.has(id)
+
+
+func _is_carried(p: Piece, part: int) -> bool:
+	for q: Array in _carried.values():
+		if q[0] == p and q[1] == part:
+			return true
+	return false
 
 
 func dust_tint() -> Color:
@@ -403,6 +475,9 @@ func _step(w: CombatWorld) -> void:
 				moving = true
 				_smoke(p)
 				_land(p)
+			if p.steer:
+				p.steer = false
+				_steer(p, w)
 			if p.fall > 0.12:
 				moving = _feet(p, w) or moving
 			for i in p.gone.size():
@@ -432,25 +507,89 @@ func _mind(w: CombatWorld, id: int) -> void:
 		return
 	var end: Vector4 = _end(p, k)
 	var off := Vector3(b.pos.x - end.x, 0.0, b.pos.z - end.z)
-	var here := off.distance_squared_to(p.moved[k])
+	var here := off.distance_squared_to(p.off[k])
 	if b.controller >= 0 or b.liquid > 0.0 or Thermal.heat01(b) > 0.02 or b.is_projectile() or b.form != Sim.Form.CHUNK or p.fall > LANDED and here > 0.0064:
 		_kept.erase(id)
-		p.gone[k] = 1.0
+		_carried[id] = [p, k]
+		for m in _mats:
+			m.set_shader_parameter(&"ruin_expo", VfxMaterials._expo)
 		p.still = false
 		var i := p.slot + k
 		var look: Dictionary = p.looks[k].duplicate()
 		var q := _turn[i]
 		look["turn"] = Quaternion(q.x, q.y, q.z, q.w).normalized()
 		look["at"] = Vector3(_place[i].x, _place[i].y, _place[i].z)
-		look["court"] = _map.id
+		look["field"] = self
+		look["id"] = id
 		_freed[id] = look
 	elif p.fall <= LANDED:
-		p.moved[k] = off
+		p.off[k] = off
 		p.still = false
 
 
 func _end(p: Piece, part: int) -> Vector4:
 	return p.paths[p.way][0][part * _frames - 1] * 65.535 - OFF
+
+
+## How far a part with its middle at `at`, turned by `q`, has to go over the floor so that nobody whose feet are at `feet` stands in it.
+func _out_of(p: Piece, i: int, at: Vector3, q: Quaternion, feet: Vector3, hip: float) -> Vector2:
+	var far := LEG + p.reach[i]
+	if (at.x - feet.x) * (at.x - feet.x) + (at.z - feet.z) * (at.z - feet.z) >= far * far or at.y - p.reach[i] > feet.y + hip or at.y + p.reach[i] < feet.y:
+		return Vector2.ZERO
+	var b := Basis(q)
+	var c := at + b * p.bounds[i * 2]
+	var e := p.bounds[i * 2 + 1]
+	b.x *= e.x
+	b.y *= e.y
+	b.z *= e.z
+	var up := absf(b.x.y) + absf(b.y.y) + absf(b.z.y)
+	if c.y - up > feet.y + hip or c.y + up < feet.y + 0.03:
+		return Vector2.ZERO
+	var d := Vector2(c.x - feet.x, c.z - feet.z)
+	var best := Vector2.ZERO
+	var least := INF
+	for k in 4:                                      # apart along one of these: apart
+		var u := d if k == 3 else Vector2(b[k].x, b[k].z)
+		var l := u.length()
+		if l < 0.04:
+			continue
+		u /= l
+		var s := d.dot(u)
+		if s < 0.0:
+			u = -u
+			s = -s
+		var need := absf(b.x.x * u.x + b.x.z * u.y) + absf(b.y.x * u.x + b.y.z * u.y) + absf(b.z.x * u.x + b.z.z * u.y) + LEG - s
+		if need <= 0.0:
+			return Vector2.ZERO
+		if need < least:
+			least = need
+			best = u * need
+	return best
+
+
+func _inside(at: Vector2, w: CombatWorld) -> Vector2:
+	var lim := w.arena.half_size - 0.35
+	return at.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
+
+
+## Before anything falls: what would come to lie where somebody stands goes past him.
+func _steer(p: Piece, w: CombatWorld) -> void:
+	var mid := p.box.get_center()
+	for turn in 3:
+		for a in w.actors:
+			if Vector2(a.pos.x - mid.x, a.pos.z - mid.z).length_squared() > NEAR * NEAR:
+				continue
+			for i in range(1, p.falls + 1):
+				var e := _end(p, i)
+				var q: Vector4 = p.paths[p.way][1][i * _frames - 1] * 2.0 - Vector4.ONE
+				var at := Vector3(e.x, e.y, e.z) + p.off[i] + p.led[i]
+				var go := _out_of(p, i, at, Quaternion(q.x, q.y, q.z, q.w).normalized(), a.pos, TALL)
+				if go == Vector2.ZERO:
+					continue
+				var to := _inside(Vector2(at.x, at.z) + go * 1.02, w)
+				p.led[i] += Vector3(to.x - at.x, 0.0, to.y - at.z)
+				if _is_kept(p, i):
+					p.led[i] = p.led[i].limit_length(ASIDE)
 
 
 ## Whoever walks among the parts shoves them aside, and what leaned on them comes down.
@@ -460,27 +599,29 @@ func _feet(p: Piece, w: CombatWorld) -> bool:
 	for a in w.actors:
 		if Vector2(a.pos.x - mid.x, a.pos.z - mid.z).length_squared() > NEAR * NEAR:
 			continue
+		var falling := p.fall < 1.2
 		for i in range(1, p.falls + 1):
 			if p.gone[i] > 0.0:
 				continue
-			var at := _place[p.slot + i]
-			var up := at.y - a.pos.y
-			var d := Vector2(at.x - a.pos.x, at.z - a.pos.z)
-			var free := LEG + 0.42 * pow(p.volume[i], 0.3333)
-			if d.length_squared() >= free * free or up > 1.7 or up < -0.6 or _is_kept(p, i):
+			var s := p.slot + i
+			var at := Vector3(_place[s].x, _place[s].y, _place[s].z)
+			var far := LEG + p.reach[i]
+			if (at.x - a.pos.x) * (at.x - a.pos.x) + (at.z - a.pos.z) * (at.z - a.pos.z) >= far * far or _is_carried(p, i):
 				continue
-			var l := d.length()
-			var way := d / l if l > 0.02 else Vector2(1, 0)
-			var go := minf(free - l, STEP)
-			var to := Vector2(at.x, at.z) + way * go
-			var lim := w.arena.half_size - 0.35
-			to = to.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
-			p.moved[i] += Vector3(to.x - at.x, 0.0, to.y - at.z)
-			_place[p.slot + i].x = to.x
-			_place[p.slot + i].z = to.y
+			var q := Quaternion(_turn[s].x, _turn[s].y, _turn[s].z, _turn[s].w).normalized()
+			var go := _out_of(p, i, at, q, a.pos, HIP if falling else TALL)
+			if go == Vector2.ZERO:
+				continue
+			go = _inside(Vector2(at.x, at.z) + go.limit_length(STEP * (2.0 if falling else 1.0)), w) - Vector2(at.x, at.z)
+			if _is_kept(p, i):
+				p.moved[i] = (p.moved[i] + Vector3(go.x, 0.0, go.y)).limit_length(ASIDE)
+			else:
+				p.moved[i] += Vector3(go.x, 0.0, go.y)
+				if p.fall > 0.9:
+					_undermine(p, w, i)
+			_place[s].x += go.x
+			_place[s].z += go.y
 			any = true
-			if p.fall > 0.9:
-				_undermine(p, w, i)
 	return any
 
 
@@ -536,7 +677,7 @@ func _smoke(p: Piece) -> void:
 func _land(p: Piece) -> void:
 	var l: PackedInt32Array = p.lands[p.way]
 	var f := int(p.fall * _fps)
-	while p.told * 3 + 2 < l.size() and l[p.told * 3] <= f:
+	if p.told * 3 + 2 < l.size() and l[p.told * 3] <= f:       # one a tick: a stack of tiles comes down as a clatter, not as one bang
 		var i := l[p.told * 3 + 1] + 1
 		var speed := l[p.told * 3 + 2] * 0.1
 		p.told += 1
@@ -580,9 +721,11 @@ func _pose(p: Piece, back: float) -> void:
 			if p.gone[i] >= 1.0:
 				_state[s] = Vector4.ZERO
 				continue
+			if not _carried.is_empty() and _is_carried(p, i):
+				continue
 			var a := (i - 1) * _frames + n
 			var q := place[a].lerp(place[a + 1], f) * 65.535 - OFF
-			var m := p.moved[i] * (toward if t < LANDED else 1.0)
+			var m := (p.off[i] + p.led[i]) * (toward if t < LANDED else 1.0) + p.moved[i]
 			_place[s] = Vector4(q.x + m.x, q.y + m.y - p.gone[i] * 0.7, q.z + m.z, bare)
 			_turn[s] = turn[a].lerp(turn[a + 1], f) * 2.0 - Vector4.ONE
 			_state[s] = state
