@@ -319,6 +319,7 @@ func _shot(shot: String) -> void:
 					sp._on_nav(SettingsPanel.Page.CONTROLS)
 					(sp._pages[SettingsPanel.Page.CONTROLS] as ControlsPage).show_tab(["controls", "keys", "pad", "moves"].find(shot))
 			await _frames(20)
+			await create_timer(0.3, true, false, true).timeout        # pictures of the courts have come up
 			await _save(shot)
 			sp.close_panel()
 			await _frames(2)

@@ -24,7 +24,10 @@ const DAY_BEST := " Today's best: %d points."
 const RUN_NOTE := "Fight %d of %d. %s, %d health, %d boon%s."
 const LOCKED_NOTE := "Each one opens on the Training Path"
 const FACE_MM := 10.6            # a rival's portrait, where the page is wide enough for five of them
+const FACE_PHONE_MM := 9.1
 const FACE_MIN_MM := 7.0
+const PLACE_MM := 10.0           # height of a court's picture on a phone, where the stamps under the faces must still show, and at most
+const PLACE_MAX_MM := 17.0
 
 var _u := 8.0
 var _small := false
@@ -148,43 +151,45 @@ func _level_button(level: int) -> HBoxContainer:
 	return seg
 
 
-## "Quarter | Cistern | Kiln" and the lights that court has, in one row: where the two free play cards above are played.
+## The three courts as they look, and on the chosen one the lights it has: where the two free play cards above are played.
 func _place_row(settings: GameSettings) -> BoxContainer:
-	var box := MenuWidgets.hbox(2.4 * _u)
+	var u := _u
+	var box := MenuWidgets.vbox(0)
 	box.name = "Place"
-	box.add_child(_place_choice("Court", GameSettings.COURTS, GameSettings.COURT_NAMES, settings.court, func(id: String) -> void:
-		place_picked.emit(id, settings.light)
-		var old := box.get_node("Light")
-		box.remove_child(old)
-		old.queue_free()
-		box.add_child(_light_choice(settings))))
-	box.add_child(_light_choice(settings))
+	var row := MenuWidgets.hbox(0.9 * u)
+	row.name = "Court"
+	box.add_child(row)
+	var lights := PlaceArt.Lights.new(u)
+	var group := ButtonGroup.new()
+	var cards := {}
+	for id in GameSettings.COURTS:
+		var known := ArenaView.themes_for(id)
+		var card := PlaceArt.CourtCard.new(id, GameSettings.COURT_NAMES[id], settings.light if settings.light in known else known[0], u)
+		card.button_group = group
+		card.button_pressed = id == settings.court
+		card.custom_minimum_size.y = PLACE_MM * u
+		card.pressed.connect(func() -> void:
+			if settings.court == id:
+				return
+			place_picked.emit(id, settings.light)
+			card.picture.show_place(id, settings.light)
+			lights.card = card
+			lights.offer(known, settings.light))
+		row.add_child(card)
+		cards[id] = card
+	row.sort_children.connect(func() -> void:
+		var room := get_viewport_rect().size
+		var h := PLACE_MM * u if _small and room.y < room.x else clampf((cards[settings.court] as Control).size.x * 0.5, PLACE_MM * u, PLACE_MAX_MM * u)
+		for c: Control in cards.values():
+			c.custom_minimum_size.y = h
+		lights._place.call_deferred())
+	box.add_child(lights)
+	lights.card = cards[settings.court]
+	lights.offer(ArenaView.themes_for(settings.court), settings.light)
+	lights.picked.connect(func(l: String) -> void:
+		place_picked.emit(settings.court, l)
+		(cards[settings.court] as PlaceArt.CourtCard).picture.show_place(settings.court, settings.light))
 	return box
-
-
-## A narrow page has no room for three more: there one button goes from light to light.
-func _light_choice(settings: GameSettings) -> HBoxContainer:
-	var lights := ArenaView.themes_for(settings.court)
-	if _small:
-		var seg := MenuWidgets.segments(["Light: " + GameSettings.LIGHT_NAMES[settings.light]], -1, _u, Callable())
-		seg.name = "Light"
-		var b := seg.get_child(0) as Button
-		b.toggle_mode = false
-		b.disabled = lights.size() < 2
-		b.pressed.connect(func() -> void:
-			place_picked.emit(settings.court, lights[(lights.find(settings.light) + 1) % lights.size()])
-			b.text = ("Light: " + String(GameSettings.LIGHT_NAMES[settings.light])).to_upper())
-		return seg
-	return _place_choice("Light", lights, GameSettings.LIGHT_NAMES, settings.light, func(id: String) -> void:
-		place_picked.emit(settings.court, id))
-
-
-func _place_choice(nm: String, ids: Array[String], names: Dictionary, now: String, on_pick: Callable) -> HBoxContainer:
-	var seg := MenuWidgets.segments(ids.map(func(id: String) -> String: return names[id]), ids.find(now), _u,
-		func(i: int) -> void: on_pick.call(ids[i]))
-	seg.name = nm
-	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return seg
 
 
 ## The five, side by side: face, name, best medal. Faces and names are as large as a fifth of the page allows.
@@ -199,6 +204,10 @@ func _rivals(list: Array, nm: String = "Rivals") -> HBoxContainer:
 		card.name = String(it.id)
 		card.disabled = locked
 		card.pressed.connect(func() -> void: chosen.emit(it.id))
+		var home := PlaceArt.Picture.new(PlaceArt.home(it.rival), PlaceArt.Shade.FOOT, 0.42 * u)       # the court they are at home in
+		home.lit = 0.3 if locked else PlaceArt.REST
+		card.add_child(home)
+		card.move_child(home, 0)
 		var v := MenuWidgets.vbox(0.4 * u)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		card.content.add_child(v)
@@ -260,7 +269,7 @@ func _fit_rivals(h: HBoxContainer) -> void:
 	for l: Label in names:
 		l.add_theme_font_size_override("font_size", type)
 	for f: Face in h.find_children("", "Control", true, false).filter(func(c: Node) -> bool: return c is Face):
-		f.fit(minf(FACE_MM * _u, room))
+		f.fit(minf((FACE_PHONE_MM if _small else FACE_MM) * _u, room))
 
 
 ## The five of them in one go: a card as wide as the row of faces above it. A run that was left goes on from this card, and
