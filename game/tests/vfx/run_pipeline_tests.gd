@@ -5,7 +5,7 @@ extends SceneTree
 ## If it fails: draw the new thing in VfxPool._prewarm_node() / ArenaView._prime(), then count for real with dev/pipelines.gd.
 
 const FIGHTS := {"duel_mason": 40, "duel_tide": 40, "duel_ember": 40, "duel_vane": 30, "duel_warden": 40}      # s
-const SHOWS := {"earth": 20, "water": 20, "fire": 20, "air": 20, "ice": 20, "ride": 22, "wade": 20, "ruin": 24}
+const SHOWS := {"earth": 20, "water": 20, "fire": 20, "air": 20, "ice": 20, "ride": 22, "wade": 20, "ruin": 24, "whirl": 24, "ram": 20, "hearth": 20}
 
 var _checks := 0
 var _failed := 0
