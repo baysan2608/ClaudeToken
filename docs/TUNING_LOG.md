@@ -356,3 +356,22 @@ Before and after over the same five AI duels of 60 s (`tests/anim/flow.gd`); `do
 | EB5 | 45 kg were held like 4 | knees, trunk, steps, a late swing, the body after the throw; a hard push drags him over his soles | hips 2.7 cm lower at 20 kg and 6.9 at 45; 16, 19 and 25 cm forward at the release |
 | EB6 | The hands ran 0.50 s behind the water | they lead it | 0.13 s ahead, correlation 1.00 |
 | EB7 | A sent wall was thrown like a stone, a kiln drawn like a stone, the glide hung upright | `wall_send`, `hearth_draw`, a bank up to 18 deg and wind from below | strips |
+
+## Ground, stones in the hand, wind
+
+Drawn only; no rule, input or number of the simulation changed. Pictures by the game's camera in `show_earth` and `show_air`, 960 x 444; overdraw by `vfx_stage.gd --overdraw`.
+
+| # | What was wrong | Now | Seen or measured |
+|---|---|---|---|
+| EG1 | A stone came out of whole paving, a flat stain stayed behind | the flagstones over it break off along their joints and stand round a hole with earth in it; a wall leaves a trench; 16 s | six holes: +2 draws, +7k primitives; every place of a 0.5 m grid in three courts tested |
+| EG2 | The fist was still on its way when a tapped stone left | thrown, struck or kicked, it sets out up to 0.15 s before and meets it there | the two fists were 48 and 51 cm short, the kick 2; now all three under 3 cm, for holds of 2 to 12 ticks (test) |
+| EG3 | 45 kg hung in the hands like a balloon | sticks, comes loose, swings past, settles; slower when heavy; sheds dust | at most 16 cm from the body, 0.4 to 0.9 cm when it leaves |
+| EG4 | Wind was blue scratches and a ring | a turning column of what lies there, beside the rival and never before them | cyclone 1.03 to 0.47 screens at its worst, updraft 0.72 to 0.56 |
+| EG5 | With 2 times stretch the first 0.3 s of the column looked like fingers; at 1 it fell into clumps | stretch 1.25, 74 puffs instead of 60 | seen |
+| EG6 | Every puff paid for the empty rim of its sprite | the rim is cut off, more as the puff dissolves | a quarter less overdraw, no difference to be seen |
+| EG7 | A heave never tore its hole wider: it asked at the height of the hands | asks for the floor below them, at any time of the hold; opens a hole if the stone had lain loose | 0.45 to 0.63 m through the game's own events |
+| EG8 | Two near slabs read as a table top, the joint between them as its leg | neighbours 5 degrees or more apart, the slab towards the camera lowest, cracks gape, sand in them | 8 directions round five holes; 1 to 4 % of neighbours still within 4 degrees |
+| EG9 | Slabs and wall cut dust in straight lines; grit lay on air over the hole | that dust keeps above the slabs and is drawn nearer; the grit falls in | close fixed camera on the wall |
+| EG10 | The cyclone fell into two clouds after 0.5 s | a core of 21 puffs from floor to top that is not thinned; arms wind up it | a column from 5.7 to 6.4 s; 0.48 screens |
+| EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
+| EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |

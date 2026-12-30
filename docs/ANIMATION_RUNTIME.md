@@ -65,7 +65,7 @@ How one move runs into the next (`tests/anim/test_flow.gd`; numbers over five AI
   leans the whole body over them, up to 24 degrees by speed x turning. On Earth's slab he stands `SLAB_TOP` higher with his feet drawn together (`perch`, `rise`).
   Afterwards he is in the step he stands in (`RIDE_PHASE`): run, blow and guard take over from the pose of the ride.
 - **Speed through a cut** (`rig.carry_speed`, only `S.SPINE..S.HAND_R`, only LOD 0): pose and speed that are left over run out along a quintic to rest. Never into
-  or out of evades, rides and falls (`JERKS`); hips and legs keep the old blend. The throw starts `THROW_LEAD` before the stone leaves.
+  or out of evades, rides and falls (`JERKS`); hips and legs keep the old blend. The fist sets out `FIST_LEAD` before the stone leaves.
 - **Low between blows** (`LowStep`): for 1.2 s after a blow or while one is coming, each element steps in its own way, hips near the striking stance.
 - **Weight** (`rig.load_target`, kg of stone in the hands): hips down, trunk back, shorter steps, the arms late in a turn (`load_swing`), after the throw
   forward over the front foot (`heave`). A push of 5 m/s or more drags him over his soles for 0.15 s before he steps (`_rooted_t`): the one case in which

@@ -18,9 +18,23 @@ const BED: float = 0.09
 ## A stone that is meant to be found among rubble (the two a broken wall leaves) is drawn this much larger, and paler, until it is taken up.
 const FIND: float = 0.24
 
+## The weight in the hand, drawn only: the stone sticks where it lay, comes loose, swings past the hands and settles, a heavy one slower
+## and further. The body stays the truth: never further off than FAR, and back in its place by the time the stone can leave (leaves_in).
+const STICK: float = 0.06            # s
+const TREMBLE: float = 0.02          # m, while it sticks
+const FAR: float = 0.18              # m
+const LIGHT_HZ: float = 4.0          # swing at 20 kg ...
+const HEAVY_HZ: float = 2.2          # ... and at 45
+const SAG: float = 0.14              # m a heave sinks under what comes to it
+const SWING_Z: float = 0.30          # damping: from FAR below, 6 cm past the hands
+const HOME: float = 0.09             # s before it can leave over which it comes back into its place
+const GRIT_S: float = 0.40           # s that dust and grit run off it
+
 @export var use_light: bool = true
 ## Where its contact shadow is drawn: the pool's (set when it enters the tree below a VfxPool), or null.
 var spots: StoneSpots = null
+var breaks: GroundBreak = null
+var _pool: VfxPool = null
 
 ## The light of fires near by, as BodyViews keeps it (see light()).
 var glow := NearGlow.new()
@@ -44,6 +58,12 @@ var _lift: float = 0.0             # vertical offset of the drawn centre from th
 var _was_held: bool = false
 var _was_air: bool = false
 var _held_t: float = 0.0
+var _off := Vector3.ZERO           # how far it hangs from the body, and how fast that changes
+var _off_v := Vector3.ZERO
+var _came := Vector3.INF           # where it was gripped, INF: it was in the air
+var _gate: float = 0.0             # share of _off that is drawn
+var _grit: float = 0.0             # s that it still sheds
+var _grit_next: float = 0.0
 var _last_vel := Vector3.ZERO
 var _tilt := Vector3.ZERO
 var _stretch := Vector3.ZERO
@@ -57,6 +77,7 @@ var _draw: float = DRAW_SCALE      # drawn size over the simulated radius, now
 var _asleep: bool = false          # lies still on a face: nothing to work out until something touches it
 var _sleep_pos := Vector3.ZERO
 var _sleep_floor: float = 0.0
+var _floor: float = -1000.0
 
 
 func _init() -> void:
@@ -108,6 +129,19 @@ func set_radius(radius: float) -> void:
 	_radius *= k
 	_mesh_inst.scale *= k
 	_asleep = false
+	if k > 1.05 and _was_held:
+		_gather()
+		_off_v += Vector3.DOWN * SAG * 1.4 * _swing()      # and it sinks in the hands
+		_grit = GRIT_S
+
+
+## A heave: more stone comes up to the hands out of the floor below them.
+func _gather() -> void:
+	var at := Vector3(position.x, _floor, position.z)
+	if breaks == null or not is_instance_valid(breaks) or absf(_floor) > 0.02 or not breaks.widen(at):
+		return
+	_pool.fields.dust_burst(at, Vector3.UP, 0.7)
+	_pool.fields.chip_burst(VfxFields.CLOD, at, Vector3.UP, 9.0, 2.8, 0.050, VfxFields.ROCK_TINT, _floor, 0.75)
 
 
 ## It lies among the rubble of a wall and is of use: see FIND.
@@ -128,6 +162,7 @@ func _set_find(k: float) -> void:
 ## (0.5 raised by the rival, swelling to 1 before the throw, 1 in flight): the rim light widens and the body darkens with it.
 func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, hands: Vector3 = Vector3.INF, threat: float = 0.0, floor_y: float = INF) -> void:
 	_time += dt
+	_floor = floor_y if floor_y != INF else -1000.0
 	if _asleep:
 		if _find == _find_to and on_ground and not held and vel.length_squared() < 0.0004 and pos.distance_squared_to(_sleep_pos) < 1e-6 and absf(floor_y - _sleep_floor) < 1e-3 \
 				and hands == Vector3.INF and _heat < 0.004 and _melt < 0.004 and threat <= 0.0:
@@ -142,6 +177,10 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 	var fs: float = flat.length()
 	var r: float = _radius * _draw
 	var acc: Vector3 = (vel - _last_vel) / maxf(dt, 0.004)
+	if held and not _was_held:
+		_came = pos if _last_vel.length_squared() < 2.0 else Vector3.INF
+		_off = Vector3.ZERO
+		_off_v = Vector3.ZERO
 	_last_vel = vel
 	var bob := Vector3.ZERO
 	if held:
@@ -154,9 +193,8 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 		var lazy := Vector3(sin(_time * 0.9 + _seed), 0.55, cos(_time * 0.7 + _seed)) * 0.42 * k
 		var lean: Vector3 = Vector3.UP.cross(acc.limit_length(60.0)) * 0.020
 		_w = _w.lerp(lazy + lean, ease_w)
-		bob = Vector3(sin(_time * 1.7 + _seed), sin(_time * 2.3 + _seed * 0.7), cos(_time * 1.4)) * 0.016 * minf(_held_t * 2.0, 1.0)
-		if _held_t < 0.35:       # torn loose: shudders before it obeys
-			bob += Vector3(sin(_time * 71.0), sin(_time * 83.0), sin(_time * 64.0)) * 0.010 * (1.0 - _held_t / 0.35)
+		bob = Vector3(sin(_time * 1.7 + _seed), sin(_time * 2.3 + _seed * 0.7), cos(_time * 1.4)) * 0.005 * minf(_held_t * 2.0, 1.0)
+		bob += _hang(pos, dt)
 		_lift = lerpf(_lift, 0.0, 1.0 - exp(-dt * 10.0))
 	elif on_ground:
 		var axis: Vector3 = Vector3.UP.cross(flat)
@@ -177,6 +215,12 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 			var spin: float = clampf(speed / maxf(r, 0.1) * 0.20, 1.5, 11.0)
 			_w = (Vector3.UP.cross(flat.normalized() if fs > 0.1 else Vector3.FORWARD) * 0.8 + own * 0.9) * spin
 		_lift = lerpf(_lift, 0.0, 1.0 - exp(-dt * 12.0))
+	if not held and _off != Vector3.ZERO:
+		_off = Vector3.ZERO if threat > 0.0 else _off * _gate * exp(-dt * 30.0)       # dropped: back into its place; on its way to somebody: it is there
+		_gate = 1.0
+		bob = _off
+		if _off.length_squared() < 1e-6:
+			_off = Vector3.ZERO
 	_was_held = held
 	_was_air = not on_ground and not held
 	var soft: float = smoothstep(0.1, 0.7, _melt)
@@ -215,6 +259,75 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 		_mat.set_shader_parameter("u_side", inv * _side)
 		_mat.set_shader_parameter("u_stretch", inv * _stretch)
 		_light.position = Vector3(0.0, r * 0.5, 0.0) + _side * r * 0.8
+
+
+## Angular frequency of its swing (rad/s).
+func _swing() -> float:
+	var kg: float = 40.0 * pow(_radius / HEAVY_RADIUS, 3.0)
+	return TAU * lerpf(LIGHT_HZ, HEAVY_HZ, clampf(inverse_lerp(20.0, 45.0, kg), 0.0, 1.0))
+
+
+## Where it hangs from its body this frame.
+func _hang(pos: Vector3, dt: float) -> Vector3:
+	if _came != Vector3.INF and _held_t < STICK:
+		_off = (_came - pos).limit_length(FAR - TREMBLE)
+		_off_v = Vector3.ZERO
+		_grit = GRIT_S
+	else:
+		if _came != Vector3.INF:
+			_came = Vector3.INF
+			_off_v = -_off.normalized() * _swing() * clampf(inverse_lerp(LIGHT_HZ, HEAVY_HZ, _swing() / TAU), 0.0, 1.0) * 0.13
+		var w: float = _swing()
+		var n: int = maxi(ceili(dt * 120.0), 1)
+		for i in n:
+			_off_v += (-_off * w * w - _off_v * 2.0 * SWING_Z * w) * dt / n
+			_off += _off_v * dt / n
+		_off = _off.limit_length(FAR - 0.01)
+	_gate = smoothstep(0.0, HOME, leaves_in())
+	_shed(pos, dt)
+	var out: Vector3 = _off
+	if _held_t < STICK + 0.02:
+		out += Vector3(sin(_time * 171.0), sin(_time * 203.0) * 0.6, sin(_time * 148.0)) * TREMBLE * 0.7
+	return out * _gate
+
+
+## Seconds until the hands that hold it can let it fly.
+func leaves_in() -> float:
+	var w := _pool.host.get("world") as CombatWorld if _pool != null and is_instance_valid(_pool.host) else null
+	if w != null:
+		for a in w.actors:
+			var b := w.get_body(a.held_body) if a.held_body >= 0 else null
+			if b == null or a.action == null or absf(b.radius - _radius) > 1e-4 or b.pos.distance_squared_to(position) > 1.0:
+				continue
+			var act: ActionInst = a.action
+			match act.id:
+				"earth_attack":
+					if act.phase == ActionInst.P.STARTUP:
+						return float(act.data.get("startup", act.def.startup)) - act.total
+					return float(act.def.heavy_min) - act.total if act.phase == ActionInst.P.CHARGE and act.heavy else 0.0
+				"earth_tech":
+					return ActEarth.TAP_LIFT - float(act.data.get("in_hand", 0.0))
+			return 0.0
+	return ActEarth.TAP_LIFT - _held_t
+
+
+## Sand and grit run off a stone that has just come out of the ground.
+func _shed(pos: Vector3, dt: float) -> void:
+	if _grit <= 0.0 or _pool == null or _heat > 0.3:
+		return
+	_grit -= dt
+	_grit_next -= dt
+	if _grit_next > 0.0 or VfxMaterials.quality == 0:
+		return
+	var f: VfxFields = _pool.fields
+	_grit_next = 0.026 if VfxMaterials.quality == 2 else 0.045
+	var o := Vector3(f.rng.randf_range(-0.8, 0.8), -0.55, f.rng.randf_range(-0.8, 0.8)) * _radius
+	var at: Vector3 = pos + _off * _gate + o
+	var floor_y: float = _floor
+	var v := Vector3(o.x * 1.2, -0.3, o.z * 1.2)
+	f.chip(VfxFields.CLOD if f.rng.randf() < 0.6 else VfxFields.STONE, at, v, f.rng.randf_range(0.010, 0.026), 0.9, Color(0.27, 0.23, 0.18) if f.rng.randf() < 0.6 else VfxFields.ROCK_TINT * 1.4, floor_y)
+	if f.rng.randf() < 0.45:
+		f.puff(VfxFields.DUST, at, v * 0.4 + Vector3(0, -0.9, 0), _radius * 0.25, _radius * 0.9, 0.55, VfxFields.DUST_TINT, 0.30 * minf(_grit / 0.2, 1.0), 2.2, -0.35, floor_y)
 
 
 ## Roll the last degrees onto the nearest stable face with a damped wobble.
@@ -298,6 +411,8 @@ func reset() -> void:
 	_asleep = false
 	_was_held = false
 	_was_air = false
+	_off = Vector3.ZERO
+	_grit = 0.0
 	_last_vel = Vector3.ZERO
 	for p in ["u_side", "u_stretch"]:
 		_mat.set_shader_parameter(p, Vector3.ZERO)
@@ -308,7 +423,9 @@ func reset() -> void:
 func _enter_tree() -> void:
 	var pool := get_parent() as VfxPool
 	if pool != null:
+		_pool = pool
 		spots = pool.fields.spots
+		breaks = pool.fields.breaks
 
 
 func _notification(what: int) -> void:
@@ -351,7 +468,7 @@ func _apply() -> void:
 		# by day a warm breath on the paving; at night the stone is a lamp of its own and lays a pool of light around itself
 		var energy := minf(6.5 * pow(glow, 1.4), 4.5) if ArenaView.current_light == "night" else glow * glow * 1.7
 		var reach := (1.4 + _radius * 7.0) * (1.6 if ArenaView.current_light == "night" else 1.0)
-		_light.drive(energy * clampf(_radius / 0.3, 0.6, 1.8), reach, Color(1.0, 0.36 + 0.24 * glow, 0.10 + 0.10 * glow))
+		_light.drive(energy * clampf(_radius / 0.3, 0.6, 1.8), reach, Color(1.0, 0.50 + 0.10 * glow, 0.13 + 0.05 * glow))
 	else:
 		_mesh_inst.layers = 1
 		_light.off()

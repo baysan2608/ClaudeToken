@@ -65,8 +65,9 @@ const ROOTED_FROM := 5.0              # m/s: a push like this drags him over the
 const ROOTED_T := 0.15                # s
 const WATER_LEAD := 0.62              # s into water_hold at which the hands are 0.12 s ahead of the water they lead
 const SLAB_TOP := 0.27                # m, where soles rest on a stone of 20 kg held half its radius over the floor
-const THROW_LEAD := 0.19              # s before the stone leaves
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
+const FIST_LEAD := 0.15               # s before a tapped stone leaves in which the fist sets out to meet it there
+const FIST_FAST := 1.9                # ... and how much faster than authored it may be, if the button was let go late
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
 ## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
@@ -893,6 +894,15 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
 		rig.carry_speed(minf(remaining * 0.8, 0.16))
 
 
+## The fist sets out before the stone has come all the way up and is there when it leaves: one movement. Let go late, it starts from
+## further on in the clip.
+func _meet_stone(c: String, key: int, remaining: float) -> void:
+	if key != _cur_key and remaining * FIST_FAST < _contact(c):
+		_play(c, key, FIST_FAST, 0.0, _contact(c) - remaining * FIST_FAST)
+	else:
+		_play_aligned(c, key, remaining)
+
+
 func _end_pose() -> void:
 	_pose = ""
 	_camera_turn = false
@@ -1129,19 +1139,20 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play_aligned("wall_send", key, su - inst.total, true)
 			else:
 				_play("wall_send", strike, 1.0, 0.04, CONTINUE)
+		"earth_attack" when in_stride(a) and has_clip("earth_stride"):
+			if ph == P.STARTUP:
+				_play_aligned("earth_stride", key, su - inst.total, true)
+			else:
+				_play("earth_stride", strike, 1.0, 0.04, CONTINUE)
 		"earth_attack":
-			if in_stride(a) and has_clip("earth_stride"):
-				if ph == P.STARTUP:
-					_play_aligned("earth_stride", key, su - inst.total, true)
-				else:
-					_play("earth_stride", strike, 1.0, 0.04, CONTINUE)
-			elif ph == P.STARTUP and not KICKS.has(tap) and su - inst.total <= THROW_LEAD and inst.data.get("released", false):
-				_play_aligned(tap, _key(K.PHASE, id, P.ACTIVE), su - inst.total)     # the fist is on its way while the stone still rises: one movement
+			var let_go: bool = inst.data.get("released", false) or a.attack_hold < inst.total - 0.02
+			if ph == P.STARTUP and not KICKS.has(tap) and let_go and su - inst.total <= FIST_LEAD:
+				_meet_stone(tap, _key(K.PHASE, id, P.ACTIVE), su - inst.total)
 			elif ph == P.STARTUP:
 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
 			elif ph == P.CHARGE:
 				_play("earth_hold", hold, 1.0, 0.12)
-			elif KICKS.has(tap) or (_cur == tap and not inst.heavy):
+			elif KICKS.has(tap) or _cur == tap and not inst.heavy:
 				_play(tap, strike, 1.0, 0.04, CONTINUE)     # stamped up and kicked away in one
 			else:
 				_strike("earth_heavy" if inst.heavy else tap, strike, 0.05)

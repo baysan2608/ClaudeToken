@@ -477,9 +477,7 @@
 		"res://assets/audio/ambience/settle_2.ogg"
 	],
 	"shaders": [
-		"air_front",
 		"air_push",
-		"air_streak",
 		"charge_aim",
 		"env_basin",
 		"env_cloth",
@@ -516,6 +514,7 @@
 		"fighter_surface_open",
 		"fire_jet",
 		"glide_trail",
+		"ground_slab",
 		"heat_draw",
 		"heat_haze",
 		"ice",

@@ -183,6 +183,7 @@ static var _split := {}          # "<court>/<mesh>" -> [mesh without the cover, 
 static var _litter := {}         # meshes of what lies about, by kind
 static var _shaders := {}        # every shader used so far; keeps the tiers of this session compiled
 static var current_light := "dusk"   # the theme of the court built last, for whoever stands in it (FighterView)
+static var paving := {}          # the floor of the court built last, for GroundBreak: {material: ShaderMaterial, set: which flagstones (SURFACES)}
 static var _veiled := false
 static var _shadow_tier := -1    # the quality the engine's shadow settings were last set for
 
@@ -412,7 +413,8 @@ func _surface(nm: String, cover: bool = false) -> Material:
 			fp.merge(own[1])
 			if float(t.wetness) > 0.0:
 				fp.merge(WET_PAVING)
-			return _shader_mat("floor", "floor_wet" if float(t.wetness) > 0.0 else "floor", fp)
+			paving = {"material": _shader_mat("floor", "floor_wet" if float(t.wetness) > 0.0 else "floor", fp), "set": own[0]}
+			return paving.material
 		"basin":
 			return _shader_mat("basin", "basin", {"color_tex": _tex("basin_color"), "ripple_tex": _tex("water_ripple"), "water_level": arena.pool_level,
 				"caustic_color": t.caustic})
