@@ -7,7 +7,7 @@ Code `game/presentation/vfx/`, shaders `game/presentation/shaders/`, simulation 
 ## How it fits together
 
 ```
-CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWaveView, WaterBlobView, IceView ...  (what a body IS)
+CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWaveView, WaterBody, IceView ...  (what a body IS)
                           \                          \-------> MatterTrails (dust, grit, drips, steam that FOLLOW a body)
                            \--events--> FxDirector --> ImpactFX, FireBurstFX, LightningArcFX ... + marks, chips     (what HAPPENED)
                                                                      \--> VfxPool.fields (VfxFields): seven shared GPU particle fields
@@ -49,11 +49,10 @@ intensity**:
 | Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips; once hit it is drawn from the pieces it will break into, so its cracks are the later break; `_break_ground` opens a trench under it (`GroundBreak.trench`) |
 | Torn paving | `GroundBreak` (`fields.breaks`, 6 holes) | see The paving opens |
 | What breaks | `WallDebris` (debris, 5) | the 24 pieces of a wall, 8 of a boulder, 8 of ice fall away from the blow, lie 20 s, sink in 1.5 s. See Pieces |
-| Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
-| Water guard | `WaterShieldView` (water_shield, 2) | a wave thrown up and held: crest of foam, two or three heavy folds sliding down, lower edge torn into strings of different length. Clear blue carried by the folds, thin enough to see the opponent through; `face(dir)`, `impact(at)` ripple |
-| Stream, whip | `WaterRibbonView` (water_ribbon, 4) | tube along the last 14 ticks, rope bulges, sheds droplets; `set_sheet(1)` for the whip |
+| Water that is drawn, held, thrown, spilled; the whip; the ring that announces it; the water of an ice lance | `WaterBody` (water_body, 4) | see Water. One body from the first drop to the last |
+| Water guard | `WaterShieldView` (water_shield, 2) | a film poured from an uneven rope of water at its upper edge, with holes, folds sliding down and a torn hem; open within 0.12 s and clear enough to find the opponent behind it. `face(dir)`, `impact(at)` ripple, `let_go(freeze)`: it tears and falls in 0.25 s |
 | Ice | `IceView` (ice, 6) | faceted spear or cluster, internal fracture planes, frost, `set_melt` |
-| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: from above the paving shows through, darkened; at a flat angle it is a mirror of the court's walls and sky, with a damp rim, a bright shore line and broken streaks of the horizon. The mirror is held at half and dimmed or lifted per light (`mirror` in `ArenaView.THEMES`), because a pool as light as the paving is lost: about 5 and 9 m from the lens it is at least 10 L* off, in all four lights (`vfx_stage.gd --cues=puddle --read`). Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
+| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: the paving and its joints show through, darkened; at a flat angle it is a dim, nearly grey mirror of the court's walls and sky; outside it lies 0.2 to 0.3 m of damp stone with a soft, uneven edge. A pool as light as the paving is lost: from 5 to 9 m, and at a rival's ledge, it is 11 to 21 L* darker (dusk and storm, `vfx_stage.gd --cues=puddle_p,puddle_r --read`, film only); at 11 m 8 and 9. Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
 | Splash | `SplashFX` (splash, 4) | crown sheet whose foot runs out thin over the floor and whose wall tears into strings as it falls, droplets, ring, optional wet mark |
 | Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4 | puffs are ray-marched sprites relit by the scene's sun; they thin out towards the floor per pixel, so the floor never cuts one in a straight line |
 | Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | one connected body (`fire_jet.gdshader` on `VfxMesh.fire_tube()`, 936 triangles, one layer): noise-torn tongues with a soft edge, a yellow core until about three quarters of its life, orange body, dark red rim; the head has no outline of its own: long streaks of noise decide how far each tongue reaches, so the end of the mesh is never seen, and dark folds keep the jet from being one pale sheet from the side; it shoots out in 90 ms, lets go of the hand and dies by going dark and smoky, not by breaking into pieces. Around it three to five large licks with a core of their own (`field_flame.gdshader`), dark smoke and embers. They keep to the jet's axis, all end within 0.08 s of each other, are eaten from the tip and the sides in their last 45 % while they go red-brown, and the smoke is there before they are gone; the glow of the scorched floor and the lamp end with the flame. Its lamp is (1.0, 0.55, 0.20): blue shade turns orange, not pink. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
@@ -72,7 +71,7 @@ Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web spla
 | block | dull, wide pressure disc, no bright line | by material: stone chips and dust, water drops and mist, embers, or a puff of air |
 | deflect | thin crescent sweeping toward the exit direction | sparks along the new path |
 | perfect | six uneven bright arcs of one circle that break and drift apart within 0.23 s, hair-thin splinters on the rim | sparks thrown back at the attacker, floor ring |
-| hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow |
+| hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow; water: a star a third the size for 0.07 s, a sheet about 1 m wide torn off along the blow, spray at the feet, no dust (`FxDirector._water_hit`) |
 
 `ImpactFX.block(pos, dir, strength, floor_y, element, guard)` takes the attack's element and what it met (`ARMS`, `WATER_GUARD`, `STONE_GUARD`).
 
@@ -129,7 +128,7 @@ playing takes about 76 draws, so a busy moment adds up to about 18:
 | duel | draw calls | primitives | texture memory |
 |---|---|---|---|
 | `duel_ember`, dusk, 6 to 18 s | 87 to 94 | 143k to 163k | 143 MB |
-| `duel_tide`, dusk cistern, 5 to 17 s | 79 to 93 | 161k to 180k | 146 MB |
+| `duel_tide`, dusk cistern, 12 to 22 s | 88 to 97 | 153k to 174k | 168 MB |
 | single effects in the storm cistern (`vfx_stage.gd`, no interface) | 78 to 84 | 166k to 173k | 144 MB |
 | flagship chain, 1 to 7 s | 68 to 86 | 129k to 157k | 143 MB |
 
@@ -150,33 +149,61 @@ would hide counts as well, so these are upper bounds. "Screens" is covered area 
 | cyclone | 0.45 s | 14.9 % | 3.2 | 16 | 0.48 |
 | tap | 0.40 s | 3.5 % | 4.0 | 15 | 0.14 |
 | heavy flare | 0.40 s | 4.0 % | 4.1 | 15 | 0.16 |
-| water guard | 0.50 s | 9.5 % | 1.0 | 1 | 0.09 |
+| water guard | 0.50 s | 4.3 % | 1.0 | 4 | 0.04 |
 | four contacts at once | 0.05 s | 1.5 % | 4.4 | 16 | 0.07 |
 | marks (two craters, one crack) | 0.50 s | 4.6 % | 1.5 | 3 | 0.07 |
 | lava wave (spatter, scorch, shimmer; the body itself is opaque) | 1.00 s | 5.2 % | 1.1 | 3 | 0.06 |
-| splash | 0.20 s | 1.3 % | 2.4 | 9 | 0.03 |
+| splash | 0.36 s | 1.9 % | 2.0 | 6 | 0.04 |
 | steam | 0.40 s | 1.4 % | 2.1 | 6 | 0.03 |
 | lightning with one hop | 0.05 s | 2.2 % | 1.4 | 10 | 0.03 |
-| whip | 0.15 s | 1.4 % | 1.5 | 9 | 0.02 |
+| whip | 0.20 s | 0.7 % | 1.5 | 7 | 0.01 |
 | ice shatter | 0.10 s | 0.8 % | 1.9 | 6 | 0.02 |
 | strike warning | 0.70 s | 2.0 % | 1.0 | 2 | 0.02 |
 | fire jab | 0.12 s | 0.7 % | 2.0 | 8 | 0.01 |
 | held flame | 0.65 s | 0.6 % | 2.5 | 6 | 0.01 |
-| water stream | 0.40 s | 0.1 % | 1.1 | 2 | 0.00 |
+| water held or thrown | 0.75 s | 0.4 % | 1.4 | 4 | 0.01 |
 | ice | 0.30 s | 0.0 % | 0.0 | 0 | 0.00 |
 | heat draw | 0.40 s | 0.3 % | 1.8 | 6 | 0.00 |
 
+## Water
+
+`WaterBody` (`vfx/water_body.gd`, shaders `water_tube*`, shadow `water_body_shadow`) is up to 20 masses along a line, moved once per tick of the fight.
+Every mass has a *chord*, the way the water is spread out there: short for a heavy band, long for a sheet that thins, tears into holes and ends in
+tongues and threads. One static mesh is shaped from them in the vertex shader, one draw and one more for its shadow.
+
+* **It is drawn larger than it is.** `SWELL`: 4.6 litres a kg, about 5 with the caps of torn pieces (ring and lance: `SMALL`, 1.4). At 1.4 the strand was a
+  thread from where the player sits. More of it still looks like more (3 kg against 10 kg, a test); its mass in the rules is what it was.
+* **Held, it is one arc from hand to hand** (`_curve`, `hands_at`): over the head, out past both shoulders and down, 2.5 to 3.4 m long, 0.20 to 0.30 m thick in
+  the middle, never below the collar bone in front of the chest. Only the picture is there; the body of the simulation stays before the hands.
+* **It is where the simulation says.** The lead mass is the body of the simulation (5 cm at the most in flight); the rest follows, swings, hangs and tears.
+* **It arrives whole.** The arms fold in behind the lead, the head cannot tear before the blow, the tail does.
+* **It ends on the floor.** Struck, it parts and goes round a person on both sides, stops at walls, falls, and runs on along the blow (`_run_on`) as wet
+  marks. `let_go` gives it to `BodyViews._loose`; after `LIFE` 1.3 s the last of it is gone.
+* States: `begin`/`draws` (rises out of pool, floor or skin), `tick(at, vel, kg, held, facing)`, `lash`, `pose(points ...)` (places given: ring, water on its
+  way to the hand), `pour_to`, `set_frozen`, `ice_from_tip`. Then `show_at(alpha)` every picture.
+* **A lash is there when it counts.** `swing(hand, dir, reach, left, dt)` takes the water out of the hand in the last `WHIP_LEAD` s of the startup;
+  `lash()` on the tick of the event lays it at `WHIP_HIT` of its way, the bend in the middle at full reach; `meets(who)` lays it round whom it struck.
+* **Look** (`clear_water()` in `water_surface.gdshaderinc`, also for guard and crown): teal where it is thick (`BODY`), clear where it is thin, a dark lower
+  edge (`under`), a bright upper rim (`over`), foam where it speeds up. Where the skin leans it is a lens and shows the court from the side, upside down.
+  Seen along its own length it is held back from being a mirror, or a throw is white. Read it with `vfx_stage.gd --away=game`: that prints, for the
+  game's own camera, how far the water is from what lies behind it (L*) and how far it reaches past the player.
+  A band is a rope of strands lying round each other; nothing on it may run straight across, or it is a ribbed hose.
+  In a grey light the sky in it is held to about twice what lies behind it. `water_tear.png` (`bake/bake_water.py`): slope, order of tearing, froth.
+* `tests/vfx/run_water_tests.gd` checks all of this; with `-- --time` it prints what a tick and a picture cost.
+
+A ray-marched skin was tried and dropped: smooth like jelly near by, and dearer.
 
 ## Regenerating assets
 
 ```
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_textures.py [name ...]   # tex/*.png          (numpy, scipy, pillow); e.g. marks
+/path/to/python-with-bpy game/presentation/vfx/bake/bake_water.py                # tex/water_tear.png
 /path/to/python-with-bpy game/presentation/vfx/bake/break_shapes.py              # only the broken pieces in vfx_shapes.glb and tex/wall_cracks.png, 4 s (bake_rocks.py ends with it)
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_rocks.py                 # mesh/vfx_shapes.glb, tex/*_atlas.png (Blender, ~6 min)
 tools/scripts/godot.sh --headless --import
 ```
 
-Everything is synthesised by those two scripts from fixed seeds. Channel layouts are in the header of each script. The `.import` files are tracked:
+Everything is synthesised by these scripts from fixed seeds. Channel layouts are in the header of each script. The `.import` files are tracked:
 textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 
 ## Rules for new effects

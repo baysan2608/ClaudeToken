@@ -1,49 +1,88 @@
 class_name SplashFX
 extends VfxEffect
-## Water hitting something: play(pos, normal, strength, floor_y). A crown wall of water (own mesh, one layer) with droplets, a little mist
-## and a spreading wet patch from the shared fields.
+## Water that is struck, or strikes: play(pos, normal, strength, floor_y, wet). One sheet of water flies off the place in a few fingers, thins,
+## tears and falls (shaders/water_crown_core.gdshaderinc), with drops, a little mist and a wet patch from the shared fields.
+## burst(pos, dir, strength, floor_y): water breaks on something upright; the sheet runs round it, on the way the blow went.
 
-const DURATION: float = 0.42
+const LIFE: float = 0.30
+const BURST: float = 0.36
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
 var _age: float = 0.0
 var _playing: bool = false
-var _dur: float = DURATION
+var _dur: float = LIFE
 
 
 func _init() -> void:
 	_mat = VfxMaterials.make_water("water_crown")
+	_mat.set_shader_parameter("tear_tex", VfxTextures.tex("water_tear"))
 	_mi = MeshInstance3D.new()
-	_mi.name = "Crown"
+	_mi.name = "Sheet"
 	_mi.mesh = VfxMesh.crown()
 	_mi.material_override = _mat
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mi.custom_aabb = AABB(Vector3(-1.4, -0.3, -1.4), Vector3(2.8, 1.8, 2.8))
+	_mi.custom_aabb = AABB(Vector3(-2.2, -1.6, -2.2), Vector3(4.4, 3.8, 4.4))
 	add_child(_mi)
 	reset()
 
 
-func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0, floor_y: float = INF, wet: bool = true) -> void:
+func on_acquire() -> void:
+	WaterBody.light_of_court(_mat)
+
+
+## `delay`: s until the water arrives.
+func play(pos: Vector3, normal: Vector3 = Vector3.UP, strength: float = 1.0, floor_y: float = INF, wet: bool = true, delay: float = 0.0) -> void:
 	strength = clampf(strength, 0.1, 2.0)
 	var n: Vector3 = normal.normalized() if normal.length_squared() > 1e-6 else Vector3.UP
 	var fy: float = pos.y if floor_y == INF else floor_y
-	_place(Transform3D(Basis(FireBurstFX._quat_up_to(n)), pos))
-	var r: float = 0.22 + 0.34 * strength
-	_mi.scale = Vector3(r, r * 1.25, r)
 	var f: VfxFields = fields()
-	_mat.set_shader_parameter("seed", f.rng.randf() * 6.0)
-	_dur = DURATION * (0.75 + 0.35 * strength)
-	f.droplet_burst(pos + n * 0.05, n, 10.0 + 20.0 * strength, 2.2 + 1.9 * strength, fy, 0.65)
+	# up to half a metre high, as a bucket that falls from the hands does it, and not up to the hip
+	_start(pos, n, Vector3(1.0 + 1.5 * strength, 1.5 + 1.7 * strength, 0.5), Vector3.ZERO, LIFE * (0.9 + 0.6 * strength), delay)
+	f.droplet_burst(pos + n * 0.05, n, 10.0 + 20.0 * strength, 2.0 + 1.6 * strength, fy, 0.75, 0.020)
 	for i in f.amount(1.0 + 2.0 * strength):
-		f.puff(VfxFields.STEAM, pos + n * 0.12, n * 0.9 + f.in_disc(n) * 0.7, 0.10, 0.30 + 0.25 * strength, 0.6, Color(0.88, 0.93, 0.96), 0.20, 2.4, 0.0, fy)
+		f.puff(VfxFields.STEAM, pos + n * 0.12, n * 0.9 + f.in_disc(n) * 0.7, 0.10, 0.30 + 0.25 * strength, 0.6, Color(0.88, 0.93, 0.96), 0.16, 2.4, 0.0, fy)
 	if wet and strength > 0.3:
 		f.mark("wet", Vector3(pos.x, fy, pos.z), 0.30 + 0.55 * strength, 14.0, Vector3.UP, Color.WHITE, 1.0, 0.0, 0.45)
-	_age = 0.0
+
+
+func burst(pos: Vector3, dir: Vector3, strength: float, floor_y: float) -> void:
+	var d := dir.normalized() if dir.length_squared() > 1e-6 else Vector3.FORWARD
+	var n := (Vector3.UP * 0.35 - d).normalized()
+	var f: VfxFields = fields()
+	# more to one side than to the other: nobody is struck in the very middle
+	var side := d.cross(Vector3.UP).normalized() * (1.0 if f.rng.randf() < 0.5 else -1.0)
+	# about a metre across within a tenth of a second
+	_start(pos, n, Vector3(7.5, 2.0, 0.7) * lerpf(0.7, 1.0, clampf(strength, 0.0, 1.0)), side * 0.45, BURST, 0.0)
+	_mat.set_shader_parameter("full", 1.0)
+	# the finest of it hangs in the air for a moment, and goes the way the blow went
+	for i in f.amount(2.0 + 4.0 * strength):
+		f.puff(VfxFields.STEAM, pos + f.in_disc(n) * 0.22, d * (0.8 + 1.4 * f.rng.randf()) + side * 0.9 * f.rng.randf() + Vector3(0.0, 0.5 * f.rng.randf(), 0.0),
+			0.10, 0.34 + 0.22 * strength, 0.45, Color(0.88, 0.93, 0.96), 0.20, 3.2, -0.6, floor_y)
+	for i in f.amount(12.0 + 26.0 * strength):
+		var o := f.in_disc(n)
+		f.drop(VfxFields.WATER, pos + o * 0.1, (o * (2.2 + 1.8 * f.rng.randf()) - d * 0.8 + side * 0.8) * (0.6 + 0.6 * strength),
+			0.010 + 0.022 * f.rng.randf() * f.rng.randf(), 1.0, Color(0.80, 0.92, 0.98), 0.95, floor_y)
+
+
+func _start(pos: Vector3, n: Vector3, speed: Vector3, way: Vector3, dur: float, delay: float) -> void:
+	var b := Basis(FireBurstFX._quat_up_to(n))
+	_place(Transform3D(b, pos))
+	var f: VfxFields = fields()
+	var w := b.inverse() * way
+	_mat.set_shader_parameter("speed", speed)
+	_mat.set_shader_parameter("way", Vector2(w.x, w.z).limit_length(1.0))
+	_mat.set_shader_parameter("down", b.inverse() * Vector3(0.0, -9.8, 0.0))
+	_mat.set_shader_parameter("seed", f.rng.randf() * 6.0)
+	_mat.set_shader_parameter("fingers", float(f.rng.randi_range(3, 5)))
+	_mat.set_shader_parameter("life", dur)
+	_mat.set_shader_parameter("full", 0.0)
+	_mat.set_shader_parameter("t", 0.0)
+	_dur = dur
+	_age = -delay
 	_playing = true
-	visible = true
+	visible = delay <= 0.0
 	set_process(true)
-	_mat.set_shader_parameter("age", 0.0)
 
 
 func is_playing() -> bool:
@@ -64,4 +103,5 @@ func advance(dt: float) -> void:
 		_playing = false
 		_finish()
 		return
-	_mat.set_shader_parameter("age", _age / _dur)
+	visible = _age >= 0.0
+	_mat.set_shader_parameter("t", maxf(_age, 0.0))

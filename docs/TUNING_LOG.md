@@ -368,3 +368,29 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EG10 | The cyclone fell into two clouds after 0.5 s | a core of 21 puffs from floor to top that is not thinned; arms wind up it | a column from 5.7 to 6.4 s; 0.48 screens |
 | EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
 | EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |
+
+## Water
+
+| # | Before | Now | Why |
+|---|---|---|---|
+| EW1 | Drawing: a thread; holding: a ball of glass | one body of 16 masses climbs out of the pool at 4.6 m/s, hangs folded in front of the hands, its tail swinging and dripping | a ball with an even rim is glass; water that is held hangs |
+| EW2 | Throwing: a comet with a tail | a ragged bucketful: sheets of up to 9 times the band's radius (0.62 m at the most), tearing at 2.6 a second to 0.56, tongues, strings, drops; the lead stays within 5 cm of the body of the simulation | seen in stills at 20 moments, near and by the game's camera |
+| EW3 | Hit: the water vanished in a flash | it parts into fingers round what it met, keeps a third to a half of its speed, stays 0.3 s and more, falls and leaves wet marks | nothing remains after 1.3 s (test) |
+| EW4 | Lash: a tube swung whole | grows out of the hand in the startup, the bend runs out to the tip in 0.21 s, chord 2.8 to 4.8 radii of 15 kg | at 7 radii it could not be seen from the game's camera, at 2 it was a hose; it is drawn over 0.23 m a mass at the least, or its first two ticks are a fat pane |
+| EW5 | Clear water could not be seen on pale stone | the skin is a lens where it leans (weight 0.72, colour taken down by 0.78), foam wider at range | with more of the sky's own blue it was plates of blue glass |
+| EW6 | In the storm, and just after a hit, thick pale plates | a mass is spread over 0.10 m (flying) or 0.16 m (torn) at the least, chord at most 0.62 m, 6 cm of water in every round end; the sky in it at most twice what lies behind | a lone mass of 0.75 kg was drawn as 5 litres |
+| EW7 | Guard: an even pane | poured film with holes, open in 0.12 s, torn and fallen in 0.25 s | at range its glints and foam are held back (0.12 and 0.65, thrown water 1.5 and 1.75): with the same as thrown water the rival's head was lost behind white |
+| EW8 | Lance: ice that was there at once | water runs from the skin into the hand, is drawn out to 0.8 m and freezes from the tip in the last 0.2 s | one matter, seen changing |
+| EW9 | A strand out of the pool: a ribbed glass hose | a rope of two to five strands that turn round each other, side strings, torn while it still rises | whatever ran straight across it was the ring of a hose; judged at 2.2 m, 2.4 to 3.0 s, dusk and storm |
+| EW10 | A lash struck 0.05 to 0.1 s before its water came | the water leaves the hand 0.075 s before the blow and lies at full reach on its tick, within 0.5 m of somebody 2, 3 or 4.2 m away (test) | the star came out of nothing |
+| EW11 | Thrown water and lash: pale, their shadow plainer than they | thick water swallows up to 0.88 of the light at range, less where it is thickest; sun only in streaks; its shadow lets two thirds through | thrown 10 to 12 L* off the paving at 5, 8, 11 m, a lash as it strikes 14 to 18, after it 7 to 9 (all 7 to 10 before, and mostly paler). Any darker and a strand near by is black cloth |
+| EW12 | 12 kg hit like a spray can, dust at the feet | fingers of four masses, tears closed (0.16) for 0.15 s, a sheet about 1 m wide along the blow, floor spray, a small star | mass is seen in what stays together |
+| EW13 | Held water: blown glass | torn 0.13 to 0.20 already in the hand, hem strings, tongues at the ends; a throw starts at 0.18 or more | an unbroken outline is glass |
+| EW14 | Lash at quality 0 a flat strip, its end white shards | chord grows from 0.4 at the hand and tapers to the tip, the skin on it drawn out threefold into streaks; lone masses become drops at once | short rags on a band are thorns |
+| EW15 | Puddles: blue-grey slabs | the film takes less than half the light it took, hardly blue, mirror at flat angles only, damp rim 0.2 to 0.3 m | one must see the joints through it |
+| EW16 | Held water: 8 cm thick, before the body, hidden by it | one arc over the head from hand to hand and past both shoulders; `SWELL` 1.4e-3 to 4.6e-3, 2.5 to 3.4 m long, 0.20 to 0.30 m thick; the test's limit of 1.5 times the true volume is 5.6e-3 a kg now | a thread from the game's camera; replaces what EW1 says of the fold |
+| EW17 | Clear water, pale at dusk | teal where thick, dark lower edge, bright upper rim | goal 12 L* over the strand as held; replaces "no tint" and EW11's figures |
+| EW18 | A throw came apart on its way | arms fold in behind the lead, no tear near the head before the blow (0.16 at the most as it leaves the hand); EW12's fingers and EW13's 0.18 are gone | 60 % and more still hang together the tick before (test, 4 and 8 m) |
+| EW19 | Hit: scraps, a glass ball at the feet | the sheet bends round the chest, falls at 2.6 g, is on the floor within 0.45 s and runs on 0.8 m and more; no floor crown when it struck somebody; no film drawn between two pieces | the ball was a second crown and a puff of steam |
+| EW20 | A lash beside the rival | on the tick it strikes it lies on them, within 0.45 m, for 4 ticks | test |
+| EW21 | Held water: a smooth scarf with a kink at its top | the crown is a round bend; tear 0.09 to 0.30 instead of 0.05 to 0.17, with looser places that travel along it; thicker side strings, 26 drops a second instead of 5; a throw closes the rags twice as fast | looked at by the game's camera; dusk 14 to 17, storm 14 to 15 L* |

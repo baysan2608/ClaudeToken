@@ -18,29 +18,37 @@ uniform vec3 fill = vec3(0.36, 0.36, 0.46);
 uniform vec4 shore = vec4(-1000.0, -1000.0, 1000.0, 1000.0);     // the film ends here (min x, min z, max x, max z): ledges, walls, the pool
 uniform float seed = 0.0;
 uniform float fade = 1.0;
-uniform float spread = 1.0;
+uniform float spread = 1.0;          // 0 .. 1 of the time the film takes to cover its place
+uniform vec2 ran = vec2(0.0);        // where the water that makes it was going: it covers that side first
 uniform float frozen = 0.0;
 
 varying vec3 v_world;
 varying float v_scale;
+varying vec2 v_c;
+const float DAMP = 0.26;             // m of damp stone round the film: soaked, not covered
 
 void vertex() {
-	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_scale = length(MODEL_MATRIX[0].xyz) * 0.5;
+	VERTEX.xz *= 1.0 + DAMP / max(v_scale, 0.05);        // (the film itself keeps the size it is given)
+	v_c = (UV * 2.0 - 1.0) * (1.0 + DAMP / max(v_scale, 0.05));
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec2 c = UV * 2.0 - 1.0;
+	vec2 c = v_c;
 	float r = length(c);
 	float an = atan(c.y, c.x);
 	// lobed outline: several soft bays, never an ellipse
 	float lobe = 0.080 * sin(an * 2.0 + seed) + 0.070 * sin(an * 3.0 + seed * 2.3) + 0.045 * sin(an * 5.0 - seed * 1.7) + 0.025 * sin(an * 9.0 + seed * 4.0);
-	float rim = (0.84 + lobe) * mix(0.35, 1.0, spread);
+	float ahead = dot(c / max(r, 1e-3), ran);
+	float covered = 1.0 - pow(1.0 - spread, 2.2 + 1.6 * ahead);                    // runs out fast, then slower and slower, like any spilt water
+	float rim = (0.84 + lobe * (1.0 + 1.6 * (1.0 - covered))) * mix(0.35, 1.0, covered);
 	float d = (rim - r) * v_scale;                 // metres inside the shore line
 	vec2 wp = v_world.xz;
 	vec2 out_dir = c / max(r, 1e-3);
 	// held back by an edge: the shore runs along it, a hand's breadth away, not quite straight
-	vec4 room = vec4(wp - shore.xy, shore.zw - wp) - 0.05 - 0.025 * sin(vec4(wp.y, wp.x, wp.y, wp.x) * 9.0 + seed);
+	vec4 bare = vec4(wp - shore.xy, shore.zw - wp);
+	vec4 room = bare - 0.05 - 0.025 * sin(vec4(wp.y, wp.x, wp.y, wp.x) * 9.0 + seed);
 	float edge = min(min(room.x, room.y), min(room.z, room.w));
 	if (edge < d) {
 		d = edge;
@@ -48,18 +56,20 @@ void fragment() {
 	}
 	vec4 a = texture(flow_tex, wp * 0.55 + vec2(TIME * 0.030, TIME * 0.018));
 	vec4 b = texture(flow_tex, wp * 0.90 - vec2(TIME * 0.022, -TIME * 0.035));
-	float wet = smoothstep(-0.13, 0.02, d);        // damp stone just outside the film
+	// damp stone outside the film: it soaks outwards unevenly and has no edge of its own (but ends with the stone)
+	float soak = smoothstep(-DAMP * (0.55 + 0.9 * a.b * covered), 0.03, d);
+	float wet = soak * step(0.0, min(min(bare.x, bare.y), min(bare.z, bare.w)));
 	float film = smoothstep(0.0, 0.035, d);
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float men = 1.0 - smoothstep(0.0, 0.07, d);    // meniscus: the surface curls down at the shore
 	vec3 n = normalize(vec3((a.r + b.r - 1.0) * 0.17 + out_dir.x * men * 0.55, 1.0, (a.g + b.g - 1.0) * 0.17 + out_dir.y * men * 0.55));
 	float nv = clamp(dot(n, v), 0.0, 1.0);
-	float fres = min(0.03 + 0.97 * pow(1.0 - nv, 2.8), 0.46);     // held at half: a film far off is still darker than sunlit paving, and brighter than shaded
+	float fres = min(0.03 + 0.97 * pow(1.0 - nv, 4.6), 0.40);     // held at half: a film far off is still darker than sunlit paving, and brighter than shaded
 	vec3 rf = reflect(-v, n);
 	// the mirror: the wall the reflected look meets, sunny or in shade, and the sky above it
 	vec3 sky = mix(sky_low, sky_mid, smoothstep(0.10, 0.34, rf.y));
 	sky = mix(sky, sky_top, smoothstep(0.30, 0.90, rf.y));
-	sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.62);     // a thin film over grey stone: all of a blue sky in it would be paint
+	sky = mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.16);     // a thin film over grey stone: all of a blue sky in it would be paint
 	vec2 way = (court.x - wp * sign(rf.xz)) / max(abs(rf.xz), vec2(1e-3));
 	float up = v_world.y + rf.y * min(way.x, way.y);
 	vec2 face = way.x < way.y ? vec2(-sign(rf.x), 0.0) : vec2(0.0, -sign(rf.z));
@@ -69,11 +79,11 @@ void fragment() {
 	float glint = pow(hs, 420.0) * 7.0 + pow(hs, 24.0) * 0.10;
 	float depth = smoothstep(0.0, 0.45, d);
 	float caustic = b.a * a.b * depth;
-	vec3 col = sky * fres * film + sun_color * glint * film;
-	col += sky_low * smoothstep(0.20, 0.32, a.r + b.r - 1.0) * film * (0.10 + 0.90 * fres);       // broken streaks: ripples that catch the bright horizon
-	col += fill * vec3(0.10, 0.13, 0.13) * caustic * film;                          // light dancing on the stone below
-	col += (sky_mid * 0.5 + sky_low * 0.5) * smoothstep(0.035, 0.0, abs(d - 0.016)) * 0.42;      // the bright line where the film curls down
-	float dark = wet * 0.40 + film * (0.60 + 0.16 * depth);                         // what the wet stone loses, looked at from above
+	vec3 col = sky * 0.70 * fres * film + sun_color * glint * film;
+	col += sky_low * smoothstep(0.20, 0.32, a.r + b.r - 1.0) * film * fres * 0.55;       // broken streaks: ripples that catch the bright horizon
+	col += fill * vec3(0.10, 0.11, 0.11) * caustic * film;                          // light dancing on the stone below
+	col += (sky_mid * 0.5 + sky_low * 0.5) * smoothstep(0.022, 0.0, abs(d - 0.012)) * (0.02 + 0.45 * smoothstep(0.55, 0.80, a.b * 0.5 + b.r * 0.5));      // the bright line where the film curls down
+	float dark = wet * 0.41 + film * (0.14 + 0.12 * depth) * (0.75 + 0.5 * a.b);                         // what the wet stone loses, looked at from above
 	float al = 1.0 - (1.0 - dark) * (1.0 - fres * film);
 	if (frozen > 0.001) {
 		vec4 ice = texture(ice_tex, wp * 0.55);

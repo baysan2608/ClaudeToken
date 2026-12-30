@@ -258,6 +258,7 @@
 		"res://assets/audio/water_charge_loop.wav",
 		"res://assets/audio/water_draw_loop.wav",
 		"res://assets/audio/water_shield_loop.wav",
+		"res://presentation/vfx/tex/water_tear.png",
 		"res://assets/audio/hearth_draw_loop.wav",
 		"res://assets/audio/ice_fly_loop.wav",
 		"res://assets/audio/ride_air_loop.wav",
@@ -523,8 +524,8 @@
 		"lightning",
 		"puddle",
 		"stone",
+		"water_body_shadow",
 		"water_crown",
-		"water_globe",
 		"water_shield",
 		"water_tube"
 	]
