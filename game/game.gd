@@ -75,6 +75,7 @@ var _q_half := false         # 30 pictures a second
 var _q_calm := 0.0           # s until frame times count again
 var _q_half_due := false
 var _q_low_t := 0.0          # how long the lowest tier has been too slow
+var _fast := Smoothness.on() and Smoothness.offered()      # 120 pictures a second, as long as the device holds them
 var _q_held := -1            # what is written down for the next start
 var _q_model := ""           # "" = nothing is read or written (tests, captures, desktop)
 var _q_steady := 0.0
@@ -583,7 +584,7 @@ func _apply_quality(playing: bool = false) -> void:
 		arena_view.env.environment.glow_enabled = quality >= 1
 	if playing:
 		return
-	Engine.max_fps = 30 if _q_half else 0
+	Engine.max_fps = 30 if _q_half else (60 if Smoothness.on() and not _fast else 0)
 	arena_view.set_quality(quality)
 	cam.edges = edges if quality >= 1 else Viewport.MSAA_DISABLED
 	cam.soft_lens = quality >= 1 and not "--lens=0" in OS.get_cmdline_user_args()      # that switch: what does the lens cost here (docs/PERF.md)?
@@ -641,6 +642,17 @@ func _adapt_quality(dt: float) -> void:
 	if _q_eval_t < 0.25:
 		return
 	var st := perf.stats()
+	if _fast:                       # no tier is given up for the second sixty pictures
+		_q_timer = _q_timer + _q_eval_t if float(st.p95_ms) > Smoothness.LATE_MS else 0.0
+		_q_eval_t = 0.0
+		if _q_timer > Smoothness.SLOW_S:
+			_fast = false
+			_q_timer = 0.0
+			Engine.max_fps = 60
+			perf.reset_window()
+			report.note("60 pictures instead of 120")
+			print("[quality] 120 pictures a second do not hold (p95 %.1f ms): 60" % st.p95_ms)
+		return
 	_q_steady = _q_steady + _q_eval_t if float(st.p95_ms) <= Q_STEADY_MS + (Sim.DT * 1000.0 if _q_half else 0.0) else 0.0
 	_q_low_t = _q_low_t + _q_eval_t if quality == 0 and float(st.p95_ms) > Q_HALF_MS and not _q_half else 0.0
 	if _q_low_t > Q_HALF_S and not _q_half_due:
@@ -1364,7 +1376,7 @@ func _process(dt: float) -> void:
 	cam.water_about = player.element == Sim.Element.WATER or opponent != null and opponent.element == Sim.Element.WATER
 	if capture != null and (capture.fixed or capture.orbit != ""):
 		cam.soft_lens = false       # the picture is taken from elsewhere: nothing there is at the staged shot's distance
-	cam.update_rig(dt, fighters[player.id].global_position, tgt.pos if tgt else null, threat)
+	cam.update_rig(dt, fighters[player.id].global_position, fighters[tgt.id].global_position if tgt and fighters.has(tgt.id) else null, threat)
 	if title:
 		if title.live and opponent:
 			title.pair = [fighters[player.id].global_position, fighters[opponent.id].global_position]
