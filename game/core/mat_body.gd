@@ -51,11 +51,18 @@ var last_tick := 0
 
 # --- Electrical / surface -----------------------------------------------------
 var charge := 0.0
+var wind := {}                     # while a cyclone carries it (Gale), else empty
+var line_to := -1                  # the puddle a ride on Water joined this one to, by a wet line ...
+var line_tick := 0                 # ... and when (Conduction.LINE_S)
+
+var frost := 0.0                   # m a lance still has to fly over water until it freezes the next sheet (IceFloor)
+var sheet := -1                    # the sheet of ice this puddle is (ArenaMap.sheets), else -1
 
 # --- Lifetime ----------------------------------------------------------------
 var age := 0.0
 var max_life := -1.0               # < 0 = unlimited
 var rest_time := 0.0               # seconds spent resting on ground
+var rolls_from := Vector3.ZERO     # where a cold stone last came down on the floor
 
 # --- Wave state (form WAVE) ---------------------------------------------------
 var wave_dir := Vector3.ZERO
@@ -93,7 +100,7 @@ func is_conductive() -> bool:
 
 
 func is_projectile() -> bool:
-	return attack_id != 0 and controller < 0 and form != Sim.Form.WAVE
+	return attack_id != 0 and controller < 0 and form != Sim.Form.WAVE and form != Sim.Form.WALL
 
 
 func thermal_energy() -> float:

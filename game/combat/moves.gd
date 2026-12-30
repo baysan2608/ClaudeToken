@@ -31,6 +31,15 @@ const BASE_DEFS := {
 	"air_dash": {"module": "common", "startup": 0.0, "active": 0.26, "recovery": 0.10,
 		"distance": 4.6, "iframes": 0.18, "cost": 9.0, "anim": "air_dash"},
 	"guard": {"module": "common", "startup": 0.0, "active": 0.0, "recovery": 0.10, "anim": "guard"},
+	# EVADE kept down (Ride). held: s until the step goes on; pause: s before the next one; least: Focus it ends at; tire: how much dearer it gets for
+	# every second ridden before, of which "forget" s are forgotten per second; shaken: Balance damage of a blow that meets a rider.
+	"ride": {"held": 0.18, "pause": 0.8, "least": 4.0, "tire": 3.6, "forget": 0.4, "shaken": 1.25},
+	# speed: m/s; turn: rad/s after the stick; focus: per s; longest: s; drain: kg/s out of the skin, a puddle every "drop" s; mass: kg of the slab;
+	# heat: HU/s from the reserve instead of Focus while there is any.
+	"ride_earth": {"speed": 6.0, "turn": 2.0, "focus": 10.0, "longest": 1.4, "mass": 20.0},
+	"ride_water": {"speed": 7.5, "turn": 3.5, "focus": 8.0, "longest": 1.6, "drain": 2.2, "drop": 0.32},
+	"ride_fire": {"speed": 8.5, "turn": 1.2, "focus": 14.0, "longest": 0.9, "heat": 45.0},
+	"ride_air": {"speed": 8.0, "turn": 2.8, "focus": 12.0, "longest": 0.9},
 	"vent": {"module": "fire", "startup": 0.12, "active": 0.25, "recovery": 0.2, "cancel": 0.3, "anim": "fire_release"},
 	# ---------------------------------------------------------------- earth
 	"earth_attack": {"module": "earth", "element": 0, "startup": 0.24, "active": 0.06, "recovery": 0.30,
@@ -41,6 +50,11 @@ const BASE_DEFS := {
 	"earth_tech": {"module": "earth", "element": 0, "startup": 0.12, "active": 0.06, "recovery": 0.28,
 		"cancel": 0.35, "reach": 7.5, "rip_time": 0.28, "cost": 6.0, "speed": 18.0,
 		"damage": 13.0, "balance": 28.0, "anim": "earth_hold", "anim_active": "earth_throw"},
+	# The wall of a guard, sent off (Ram): what "earth_attack" does out of a guard that stands. slows: m/s2, down to slowest; way: m;
+	# turn: degrees/s towards them while it is pushed off; breaks: of another wall; stands: s after a hit until it falls apart.
+	"shove": {"module": "earth", "element": 0, "startup": 0.24, "active": 0.06, "recovery": 0.30, "cost": 9.0,
+		"speed": 10.0, "slows": 4.0, "slowest": 4.0, "way": 6.0, "turn": 60.0, "damage": 12.0, "balance": 34.0, "knock": 6.0,
+		"breaks": 0.6, "stands": 0.2, "anim": "earth_lift", "anim_active": "earth_throw"},
 	# ---------------------------------------------------------------- water
 	"water_attack": {"module": "water", "element": 1, "startup": 0.16, "active": 0.12, "recovery": 0.28,
 		"heavy_min": 0.45, "cancel": 0.3, "cancel_heavy": 0.6, "cost": 5.0, "heavy_cost": 13.0,

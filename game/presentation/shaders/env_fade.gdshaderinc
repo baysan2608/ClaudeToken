@@ -1,5 +1,6 @@
-// Low free-standing cover between the lens and the player gives way (ArenaView._fade_covers): the dither pattern lives only as long as the change does. Only the few cover
-// pieces use it: `discard` costs a tile-based GPU its early depth test, which floors and walls must keep.
+// Low free-standing cover between the lens and the player gives way (ArenaView._fade_covers), and so does a side of the court that the lens has to pass
+// (ArenaView._sink_sides: fade_a with a reach over everything): the dither pattern lives only as long as the change does. Only the few cover
+// pieces and the materials of a side that is on its way use it: `discard` costs a tile-based GPU its early depth test, which floors and walls must keep.
 uniform vec4 fade_a = vec4(0.0);      // centre x, z, reach, how far this piece has gone (0..1)
 uniform vec4 fade_b = vec4(0.0);      // a second piece
 

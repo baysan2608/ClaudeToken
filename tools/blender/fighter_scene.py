@@ -7,7 +7,7 @@ import bpy
 import numpy as np
 
 from fighter_skeleton import ALL_BONES, bone_table
-from parts import CACHE, _hash_code, _module_key
+from parts import CACHE, _hash_code, _module_key, sides
 
 ARM_NAME = "FighterArmature"
 SLOTS = ("skin", "cloth_main", "cloth_accent", "wraps", "hair", "eye")      # the game tints the first five; eyes keep their painted colours
@@ -204,10 +204,14 @@ def visible_faces(low, d, covers, margin=0.030, own_rim=False, gone=None):
 def build_low(parts, log=print):
     """Decimate, cut, unwrap and pack every part.  Returns {part name: dict(co, tri, uv, uv2, w)} (A frame)."""
     import cloth
+    import ease
     import lowpoly as lp
+    import deform
+    deform.skin_matrices()          # these two build scenes of their own when not cached
     lp.proxy_weights()              # builds its own scene when not cached
     clear_scene()
     obs = {}
+    all_parts = parts
     derived = [p for p in parts if p.source]
     parts = [p for p in parts if not p.source]
     for p in parts:
@@ -216,7 +220,10 @@ def build_low(parts, log=print):
             V = cloth.smooth(V, Q, p.presmooth, 0.5)
             V = V + lp.normals(V, Q) * 0.0010
         if p.kind == "hair" and p.weights is not None and p.name.endswith("_hair"):
-            V = V + lp.normals(V, Q) * 0.0022      # flat facets must not cut into the scalp
+            import sculpt_head as sh
+            from sdf import sstep
+            stand = np.concatenate([sh.head_only(x) for x in np.array_split(np.asarray(V, np.float32), 1 + len(V) // 200000)])
+            V = V + lp.normals(V, Q) * (0.0003 + 0.0019 * sstep(0.0010, 0.0060, stand)[:, None])      # flat facets must not cut into the scalp; at the hairline they do, that is its edge
         if p.proxy is not None:
             V, Q = p.proxy
             if not outward(V, Q, p.work):
@@ -278,17 +285,37 @@ def build_low(parts, log=print):
             me.vertices.foreach_get("normal", nw)
             A = sk._affine(W)[:, :, :3]
             nr = np.linalg.solve(A, lp.from_bl(nw.reshape(-1, 3))[..., None].astype(float))[..., 0]
-            d.update(co=sk.unpose(P, W), work=P, nrm=(nr / np.linalg.norm(nr, axis=1, keepdims=True)).astype(np.float32))
+            d.update(co=sk.unpose(P, W), work=P, nwork=lp.from_bl(nw.reshape(-1, 3)), nrm=(nr / np.linalg.norm(nr, axis=1, keepdims=True)).astype(np.float32))
         if p.warp:
             d.update(co=p.warp(P), work=P)          # `work` = the shape the maps are baked on
         out[p.name] = d
+        ease.ease(p, d, log)
+    for p in parts:
+        if p.sewn_to:                               # goes wherever the cloth goes that it is sewn to
+            c = out[p.sewn_to]
+            i, w = lp.nearest(c["co"], out[p.name]["co"], 5)
+            out[p.name]["w"] = lp.limit((c["w"][i] * w[..., None]).sum(1).astype(np.float32))
     for p in derived:
         d = out[p.source]
+        if not hasattr(p, "hidden_by"):             # the same piece once more
+            out[p.name] = dict(d)
+            continue
         m = visible_faces(out, d, p.hidden_by, p.margin, p.own_rim, p.gone)
         c = np.repeat(m, 3)
         u, inv = np.unique(d["tri"][m], return_inverse=True)
         out[p.name] = dict(co=d["co"][u], tri=np.reshape(inv, (-1, 3)).astype(np.int32), uv=d["uv"][c], uv2=d["uv2"][c], w=d["w"][u])
         log(f"[low] {p.name:16s} {len(m)} -> {int(m.sum())} faces in sight")
+    for p in all_parts:
+        if p.sink:
+            d = out[p.name]
+            d["co"] = (d["co"] - lp.normals(d["co"], d["tri"][:, ::-1]) * p.sink(d["co"])[:, None]).astype(np.float32)
+    import sculpt_woman as sw
+    for p in all_parts:                             # the second body, last: maps, weights and what hides what are common to both
+        if p.figure:
+            d, throat = out[p.name], p.figure != "head"
+            if "nrm" in d:
+                d["nrm"] = sw.figure_normals(d["co"], d["nrm"], d["w"], throat)
+            d.update(co=sw.figure(d["co"], d["w"], throat), work=d.get("work", d["co"]))
     return out
 
 
@@ -335,7 +362,7 @@ def make_node_object(name, items, arm_ob, get_mat):
         two[(p.slot, p.atlas)] = two.get((p.slot, p.atlas), False) or p.two_sided
     order = sorted({(p.slot, p.atlas) for p, _ in items}, key=lambda k: (SLOTS.index(k[0]), k[1]))
     for p, d in items:
-        for side in ((0, 1) if p.mirror else (0,)):
+        for side in sides(p):
             P, T, u, u2, w = d["co"], d["tri"], d["uv"], d["uv2"], d["w"]
             _, one = np.unique(np.sort(T, axis=1), axis=0, return_index=True)          # the odd doubled face left by decimation
             if len(one) < len(T):
@@ -393,6 +420,6 @@ def build_scene(parts, low):
     get = make_materials()
     obs = {}
     for node in dict.fromkeys(p.node for p in parts if p.node != "shared"):
-        nm = "FighterMesh" if node == "body" else node
+        nm = {"body": "FighterMesh", "woman": "WomanMesh"}.get(node, node)
         obs[nm] = make_node_object(nm, [(p, low[p.name]) for p in parts if p.node == node], arm, get)
     return arm, obs

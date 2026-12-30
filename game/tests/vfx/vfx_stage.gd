@@ -10,7 +10,10 @@ extends SceneTree
 ## because they cost the same).
 ## --read: for the puddle cues, how far the water is from the paving it lies on: CIE lightness of each pool with and without the film, at about 5, 9 and
 ## 11 m from the lens. At least 10 L* apart, darker or brighter, is the bar.
-## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir
+## Or a scripted run, drawn only at --at seconds:   -- --autoplay=flagship:14 --at=2,3.5,5 --out=/abs/dir [--close=2.2]
+## --away=5,8,11 with it: how far the water in the air is from what is behind it (CIE lightness), seen from so many metres along the camera's look.
+## --away=game: the same from the game's own camera, and how far to both sides of the player it shows.
+## --close=<m>: a second still of each moment, from so many metres beside whatever water is in the air (or --close=<m>,<degrees round it>).
 
 var g: Game
 var f: VfxFields
@@ -59,6 +62,10 @@ func _run() -> void:
 		g.arena_view.theme = theme
 		g.arena_view.build(g.world.arena, g.quality)
 		g._apply_quality()
+	if theme != "" and g.arena_view.current_light != theme:       # (night belongs to the kiln court alone, and no other light is lit there)
+		printerr("vfx_stage: the court '%s' has no light '%s', it stands in '%s'" % [g.world.arena.id, theme, g.arena_view.current_light])
+		OS.kill(OS.get_process_id())
+		return
 	if "--fast" in OS.get_cmdline_user_args():        # for tuning: no multisampling
 		root.msaa_3d = Viewport.MSAA_DISABLED
 	f = g.body_views.pool.fields
@@ -78,7 +85,33 @@ func _scripted() -> void:
 			await physics_frame
 			tick += 1
 		await process_frame
+		if _arg("close", "") != "":
+			_close_up("t%05.2f_near" % float(s))
+		if _arg("away", "") != "":
+			_read_body("t%05.2f" % float(s))
 		_still("t%05.2f" % float(s))
+
+
+## Seen from the side that the game's camera is on, and turned a little.
+func _close_up(nm: String) -> void:
+	var at := Vector3.INF
+	for w: WaterBody in g.body_views.pool.find_children("*", "WaterBody", true, false):
+		if w.visible:
+			at = w.middle()
+	for w: WaterShieldView in g.body_views.pool.find_children("*", "WaterShieldView", true, false):
+		if w.visible:
+			at = w.global_position
+	if at == Vector3.INF:
+		return
+	var a := _arg("close", "2.2").split(",")
+	var cam := root.get_camera_3d()
+	var was := cam.global_transform
+	var d := (was.origin - at).rotated(Vector3.UP, deg_to_rad(float(a[1]) if a.size() > 1 else 0.0))
+	cam.global_transform = Transform3D(Basis.IDENTITY, at + d.normalized() * float(a[0])).looking_at(at, Vector3.UP)
+	cam.force_update_transform()
+	_still(nm)
+	cam.global_transform = was
+	cam.force_update_transform()
 
 
 func _cues() -> void:
@@ -110,6 +143,8 @@ func _cues() -> void:
 				if _tick_fn.is_valid():
 					_tick_fn.call(1.0 / 60.0)
 			_still("%s_%.2f" % [nm, t])
+			if _arg("away", "") != "":
+				_read_body("%s_%.2f" % [nm, t])
 			if base == "puddle" and "--read" in OS.get_cmdline_user_args():
 				_read_water(nm)
 		for n in _keep:
@@ -155,7 +190,7 @@ func _read_water(nm: String) -> void:
 			for x in with.get_width():
 				var p := with.get_pixel(x, y)
 				var q := bare.get_pixel(x, y)
-				if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02:
+				if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02 and _in_film(cam, Vector2(x, y) * (root.get_visible_rect().size / Vector2(with.get_size())), n):
 					var l := _lightness(p)
 					var l0 := _lightness(q)
 					a += l
@@ -165,6 +200,122 @@ func _read_water(nm: String) -> void:
 		if c > 40:
 			print("[read] %s  %.1f m from the lens  water %.0f  paving %.0f  apart %.0f (pixel by pixel %.0f)  %d px" % [nm,
 				cam.global_position.distance_to(n.global_position), a / c, b / c, absf(a - b) / c, off / c, c])
+
+
+## Under the film itself, not in the damp stone round it.
+func _in_film(cam: Camera3D, at: Vector2, n: Node3D) -> bool:
+	var hit: Variant = Plane(Vector3.UP, n.global_position).intersects_ray(cam.project_ray_origin(at), cam.project_ray_normal(at))
+	var mark := n.get_node("Mark") as Node3D
+	return hit != null and (hit as Vector3).distance_to(n.global_position) < 0.35 * mark.global_transform.basis.get_scale().x
+
+
+## The skin of the water against the same picture without it; `lead`: only the half of it that arrives first.
+func _read_body(nm: String) -> void:
+	var cam := root.get_camera_3d()
+	var was := cam.global_transform
+	if _arg("away", "").begins_with("game"):
+		_read_seat(nm, cam)
+		return
+	for v in g.fighters.values():
+		(v as Node3D).visible = false
+	for w: WaterBody in g.body_views.pool.find_children("*", "WaterBody", true, false):
+		if not w.visible:
+			continue
+		var whip := w.state == WaterBody.S.WHIP or w._wets
+		var at := w._p[int(w.count * 0.7)] if whip else w._p[w._lead]
+		for m: String in _arg("away", "").split(","):
+			var back := (was.origin - at).normalized()
+			cam.global_transform = Transform3D(Basis.IDENTITY, at + back * float(m)).looking_at(at, Vector3.UP)
+			cam.force_update_transform()
+			RenderingServer.force_draw(false)
+			RenderingServer.force_draw(false)          # (what is shown again is there one picture later)
+			var with := root.get_texture().get_image()
+			with.save_jpg(out.path_join("%s_%sm.jpg" % [nm, m]), 0.95)
+			w._mi.visible = false                       # (its shadow stays: only the water itself is asked about)
+			RenderingServer.force_draw(false)
+			RenderingServer.force_draw(false)
+			var bare := root.get_texture().get_image()
+			w._mi.visible = true
+			var mid := cam.unproject_position(at) * (Vector2(bare.get_size()) / root.get_visible_rect().size)
+			var r := 0.75 / float(m) * bare.get_height()
+			var dark := 0
+			var light := 0
+			var sum := 0.0
+			var abs_sum := 0.0
+			var paving := 0.0
+			var c := 0
+			for y in range(maxi(int(mid.y - r), 0), mini(int(mid.y + r), bare.get_height())):
+				for x in range(maxi(int(mid.x - r), 0), mini(int(mid.x + r), bare.get_width())):
+					var p := with.get_pixel(x, y)
+					var q := bare.get_pixel(x, y)
+					if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02:
+						var l0 := _lightness(q)
+						var d := _lightness(p) - l0
+						sum += d
+						abs_sum += absf(d)
+						paving += l0
+						dark += 1 if d < -10.0 else 0
+						light += 1 if d > 10.0 else 0
+						c += 1
+			if c > 12:
+				print("[away] %s %s m  behind it %.0f  apart %.0f (signed %+.0f)  darker by 10: %d %%  lighter by 10: %d %%  %d px" % [nm, m, paving / c, abs_sum / c, sum / c,
+					100 * dark / c, 100 * light / c, c])
+	for v in g.fighters.values():
+		(v as Node3D).visible = true
+	cam.global_transform = was
+	cam.force_update_transform()
+
+
+## The same from where the player sits, with everybody in the picture: all the water in the air (skins and sheets) against the picture without it, and how
+## far it reaches to both sides of the player's own middle, in metres at their distance.
+func _read_seat(nm: String, cam: Camera3D) -> void:
+	var skins: Array[Node3D] = []
+	for n in g.body_views.pool.find_children("*", "MeshInstance3D", true, false):
+		var o := n.get_parent()
+		if (o is WaterBody and (n.name == "Skin" or n.name == "Fan") or o is SplashFX) and (n as Node3D).is_visible_in_tree():
+			skins.append(n)
+	RenderingServer.force_draw(false)
+	RenderingServer.force_draw(false)
+	var with := root.get_texture().get_image()
+	for n in skins:
+		n.visible = false
+	RenderingServer.force_draw(false)
+	RenderingServer.force_draw(false)
+	var bare := root.get_texture().get_image()
+	for n in skins:
+		n.visible = true
+	var k := Vector2(bare.get_size()) / root.get_visible_rect().size
+	var me := g.player.pos + Vector3.UP * 1.4
+	var mid := cam.unproject_position(me) * k
+	var metre := absf(cam.unproject_position(me + cam.global_basis.x).x * k.x - mid.x)
+	var cols := PackedInt32Array()
+	cols.resize(bare.get_width())
+	var sum := 0.0
+	var apart := 0.0
+	var paving := 0.0
+	var c := 0
+	for y in bare.get_height():
+		for x in bare.get_width():
+			var p := with.get_pixel(x, y)
+			var q := bare.get_pixel(x, y)
+			if absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.04:
+				var l0 := _lightness(q)
+				sum += _lightness(p) - l0
+				apart += absf(_lightness(p) - l0)
+				paving += l0
+				cols[x] += 1
+				c += 1
+	if c < 12:
+		print("[seat] %s nothing" % nm)
+		return
+	var lo := bare.get_width()
+	var hi := 0
+	for x in cols.size():
+		if cols[x] >= 3:
+			lo = mini(lo, x)
+			hi = maxi(hi, x)
+	print("[seat] %s behind it %.0f  apart %.1f (signed %+.1f)  %d px  left %.2f m  right %.2f m  mean height %.2f m" % [nm, paving / c, apart / c, sum / c, c,
+		(mid.x - lo) / metre, (hi - mid.x) / metre, float(c) / maxi(hi - lo, 1) / metre])
 
 
 static func _lightness(c: Color) -> float:
@@ -197,7 +348,7 @@ func _swap_shaders() -> void:
 			code = code.replace("blend_add", "blend_add, unshaded")
 		var end := code.rfind("}")
 		var counting := Shader.new()
-		counting.code = code.substr(0, end) + "\tALBEDO = vec3(%f);\n\tALPHA = 1.0;\n}\n" % STEP
+		counting.code = code.substr(0, end) + "\tALBEDO = vec3(%f);\n\tALPHA = 1.0;\n}\n" % STEP + code.substr(end + 1)
 		VfxMaterials._shaders[nm] = counting
 
 
@@ -365,34 +516,34 @@ func _cue_shield(r: bool) -> Array:
 	return [0.1, 0.5]
 
 
+## A body of water of its own, held for `held` s before the hands and then thrown at the other one.
+func _water(r: bool, held: float, kg: float) -> void:
+	var n := _take("water_body") as WaterBody
+	n.arena = g.world.arena
+	n.foot = _who(r).pos
+	var st := {"t": 0.0, "at": _hand(r) + _flat(r) * 0.35 + Vector3.UP * 0.2, "v": Vector3.ZERO}
+	var to := _who(not r).chest()
+	n.begin(kg, st.at, _who(r).pos + Vector3.UP * 0.95, _flat(r), _flat(r).cross(Vector3.UP))
+	_tick_fn = func(dt: float) -> void:
+		st.t += dt
+		if st.t >= held:
+			if st.v == Vector3.ZERO:
+				st.v = (to - st.at).normalized() * 13.0 + Vector3.UP * 1.0
+			st.v.y -= 6.0 * dt
+			st.at += st.v * dt
+		n.hands_at(g.fighters[_who(r).id].hand_position(true), g.fighters[_who(r).id].hand_position(false))
+		n.tick(st.at, st.v, kg, st.t < held, _flat(r))
+		n.show_at(1.0)
+
+
 func _cue_blob(r: bool) -> Array:
-	var n := _take("water_blob") as WaterBlobView
-	n.setup(0.16)
-	n.set_state(0.0)
-	n.global_position = _hand(r) + _flat(r) * 0.35 + Vector3.UP * 0.2
-	_tick_fn = func(dt: float) -> void: n.set_motion(Vector3.ZERO, dt)
-	return [0.4]
+	_water(r, 9.0, 8.0)
+	return [0.6]
 
 
 func _cue_stream(r: bool) -> Array:
-	var n := _take("water_ribbon") as WaterRibbonView
-	var a := _hand(r)
-	var b := _who(not r).chest()
-	var l := a.distance_to(b)
-	var st := {"t": 0.0}
-	_tick_fn = func(dt: float) -> void:
-		st.t += dt
-		var pts := PackedVector3Array()
-		var ws := PackedFloat32Array()
-		for i in 15:
-			var u := i / 14.0
-			var k: float = clampf((st.t - (1.0 - u) * 0.23) * 13.0 / l, 0.0, 1.0)
-			pts.append(a.lerp(b, k) + Vector3(0, sin(k * PI) * 0.35 - 0.16 * (1.0 - u) * (1.0 - u), 0))
-			ws.append(0.13 * lerpf(0.34, 1.10, pow(u, 1.25)))
-		n.set_points(pts, ws)
-		n.set_motion((b - a).normalized() * 13.0, g.fx._floor(a))
-	_tick_fn.call(0.03)
-	return [0.2, 0.4]
+	_water(r, 0.6, 12.0)
+	return [0.75, 0.9]
 
 
 func _cue_splash(_r: bool) -> Array:
@@ -400,6 +551,14 @@ func _cue_splash(_r: bool) -> Array:
 	var p := _spot(3.0, 0.9)
 	n.play(p, Vector3.UP, 1.0, p.y, true)
 	return [0.08, 0.2, 0.36]
+
+
+## An attack of Air that goes past somebody who has just stepped aside.
+func _cue_past(r: bool) -> Array:
+	var a := g.opponent if r else g.player
+	var dir := -a.forward()
+	g.fx._dragged_along(Sim.Element.AIR, a.chest() + Vector3(0, 0.35, 0), dir, dir.cross(Vector3.UP))
+	return [0.03, 0.08, 0.15, 0.3]
 
 
 func _cue_lash(r: bool) -> Array:

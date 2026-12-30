@@ -31,6 +31,7 @@ var _made: PackedInt32Array = []              # per frame: objects created
 var _waits: PackedInt32Array = []             # per frame: microseconds without a core
 var _wait0 := 0
 var _serial := 0
+var _drawing := &""          # "hud" or "touch" while an item of theirs draws itself
 var _phase := ""
 var _thumb := -1
 
@@ -112,11 +113,18 @@ func _put_borders() -> void:
 func _watch(n: Node) -> void:
 	if n is CanvasItem:
 		var what := &"touch" if g.hub.is_ancestor_of(n) else &"hud"
-		(n as CanvasItem).draw.connect(func() -> void: Probe.lap(what))
+		(n as CanvasItem).draw.connect(_drawn.bind(what))
 	elif n is Skeleton3D:
-		(n as Skeleton3D).skeleton_updated.connect(func() -> void: Probe.lap(&"fighters"))
+		(n as Skeleton3D).skeleton_updated.connect(func() -> void: _drawn(&"", &"fighters"))
 	for c in n.get_children():
 		_watch(c)
+
+
+## The engine sends `draw` BEFORE the script's own _draw(), so the time since the last border belongs to the item before this one
+## (to `idle` if none was being drawn; a skeleton posed right after an item is charged to that item).
+func _drawn(what: StringName, idle: StringName = &"deferred") -> void:
+	Probe.lap(_drawing if _drawing != &"" else idle)
+	_drawing = what
 
 
 ## The end of one frame is the start of the next: without a display nothing waits in between (--fixed-fps).
@@ -133,7 +141,7 @@ func _frame_begins() -> void:
 
 
 func _frame_ends() -> void:
-	Probe.lap(&"deferred")
+	_drawn(&"")
 	_waits.append(_waited() - _wait0)
 	var made := _object_serial() - _serial
 	var got := Probe.take()

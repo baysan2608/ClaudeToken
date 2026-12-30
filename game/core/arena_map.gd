@@ -4,8 +4,16 @@ extends RefCounted
 ## render/collision geometry (presentation) and answers simulation queries
 ## (ground height, wall pushes, line of sight), so tests need no physics engine.
 
+const STUMP := 0.5              # m: what is left of cover that broke
+
 var half_size := 16.0
-var solids: Array[Dictionary] = []   # {min: Vector3, max: Vector3, kind: String, surface: String, name: String}
+## {min: Vector3, max: Vector3, kind: String, surface: String, name: String, wear: 0..1, stage: 0 whole | 1 cracked | 2 stump}.
+## min and max are what the court was built with and never change; how high it stands now is top(i).
+var solids: Array[Dictionary] = []
+## The ice that lies here now (IceFloor), oldest first: {id, pos: Vector3 (its top, the level of the water), r: m, on_pool: bool, body: id of
+## the frozen puddle or -1, born, ends: ticks, hurt: 0..1 (gone at 1), crack: the share of hurt that is cracks (the rest is melted), by: actor id}.
+var sheets: Array[Dictionary] = []
+var sheet_id := 0
 var pool_min := Vector2(7.0, -5.0)   # x, z
 var pool_max := Vector2(13.0, 3.0)
 var pool_floor := -0.3
@@ -20,6 +28,8 @@ var id := "lab"
 ## pool stays one body of water with one outline, so shapes such as two basins joined by a channel
 ## are the outline minus these.
 var dry: Array[Rect2] = []
+## What burns here (Hearth): {id: place in this list, heat: HU, mouths: where the flames stand (the court's own marks)}.
+var fires: Array[Dictionary] = []
 
 # The corners of `solids` again, side by side: these queries run hundreds of times a tick.
 var _mn := PackedVector3Array()
@@ -58,6 +68,9 @@ static func make_lab() -> ArenaMap:
 	# Pillars (camera collision / cover)
 	a.add_box(Vector3(12.5, 0, -13.5), Vector3(13.5, 3.2, -12.5), "pillar", "stone", "pillar_ne")
 	a.add_box(Vector3(-13.5, 0, 12.5), Vector3(-12.5, 3.2, 13.5), "pillar", "stone", "pillar_sw")
+	# The bowls on the two pillars.
+	a.add_fire([Vector3(13.0, 3.64, -13.0)])
+	a.add_fire([Vector3(-13.0, 3.64, 13.0)])
 	return a
 
 
@@ -99,6 +112,9 @@ static func make_cistern() -> ArenaMap:
 			var c := Vector3(15.6 * sx, 0, 7.4 * sz)
 			a.add_box(c + Vector3(-0.4, 0.0, -0.5), c + Vector3(0.4, 3.5, 0.5), "pillar", "stone",
 				"wall_pillar_%s%s" % ["n" if sz < 0.0 else "s", "w" if sx < 0.0 else "e"])
+	# Four of them carry a bowl; the two that burn hot enough to be used stand on each fighter's right.
+	a.add_fire([Vector3(-15.6, 3.94, -7.4)])
+	a.add_fire([Vector3(15.6, 3.94, 7.4)])
 	# Offset cover: one wall on each fighter's right.
 	a.add_box(Vector3(3.6, 0, 7.6), Vector3(6.4, 1.7, 8.1), "wall", "stone", "cover_se")
 	a.add_box(Vector3(-6.4, 0, -8.1), Vector3(-3.6, 1.7, -7.6), "wall", "stone", "cover_nw")
@@ -146,6 +162,13 @@ static func make_kiln() -> ArenaMap:
 		# Pallets of bricks ready for the next firing: one step up.
 		a._add_mirrored(Vector3(9.4, 0, 9.6), Vector3(12.0, 0.35, 12.0), sz, "ledge", "pallet_" + side)
 	a.dry = [Rect2(-7.6, -5.4, 15.2, 10.8)]
+	# The four kilns in the end walls, the chamber kiln (its mouths at each end go together), and the forge.
+	for sz: float in [-1.0, 1.0]:
+		a.add_fire([Vector3(-8.0, 0.9, 16.06 * sz)])
+		a.add_fire([Vector3(8.0, 0.9, 16.06 * sz)])
+		a.add_fire([Vector3(-12.53, 0.57, 3.65 * sz), Vector3(-12.53, 0.57, 1.82 * sz)])
+	a.add_fire([Vector3(-12.53, 0.57, 0.0)])
+	a.add_fire([Vector3(13.33, 0.9, 0.0), Vector3(13.33, 0.57, -1.65), Vector3(13.33, 0.57, 1.65)])
 	return a
 
 
@@ -155,9 +178,25 @@ func _add_mirrored(mn: Vector3, mx: Vector3, sz: float, kind: String, nm: String
 
 
 func add_box(mn: Vector3, mx: Vector3, kind: String, surface: String, nm: String) -> void:
-	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm})
+	solids.append({"min": mn, "max": mx, "kind": kind, "surface": surface, "name": nm, "wear": 0.0, "stage": 0})
 	_mn.append(mn)
 	_mx.append(mx)
+
+
+## The height of solid `i` as it stands now.
+func top(i: int) -> float:
+	return _mx[i].y
+
+
+## Every query (ground, line of sight, what pushes) goes by the new height from here on.
+func set_stage(i: int, stage: int) -> void:
+	var s := solids[i]
+	s.stage = stage
+	_mx[i].y = minf(s.max.y, s.min.y + STUMP) if stage == 2 else s.max.y
+
+
+func add_fire(mouths: Array[Vector3]) -> void:
+	fires.append({"id": fires.size(), "mouths": mouths, "pos": mouths[0], "heat": Hearth.HEAT})
 
 
 func in_pool(x: float, z: float) -> bool:
@@ -167,6 +206,14 @@ func in_pool(x: float, z: float) -> bool:
 		if x >= r.position.x and x <= r.end.x and z >= r.position.y and z <= r.end.y:
 			return false
 	return true
+
+
+## Ice over the pool here (asked for points in_pool): the ground is the level of the water then.
+func iced(x: float, z: float) -> bool:
+	for s in sheets:
+		if s.on_pool and (x - s.pos.x) * (x - s.pos.x) + (z - s.pos.z) * (z - s.pos.z) <= s.r * s.r:
+			return true
+	return false
 
 
 ## Nearest point of the water surface to p: where a draw from the pool starts.
@@ -211,7 +258,7 @@ func on_metal(x: float, z: float) -> bool:
 
 func base_floor(x: float, z: float) -> float:
 	if in_pool(x, z):
-		return pool_floor
+		return pool_level if not sheets.is_empty() and iced(x, z) else pool_floor
 	if on_metal(x, z):
 		return metal_top
 	return 0.0
@@ -234,7 +281,7 @@ func ground_height(x: float, z: float, from_y: float = INF, step: float = Sim.ST
 
 func surface_at(x: float, z: float, y: float) -> String:
 	if in_pool(x, z) and y < pool_level + 0.15:
-		return "water"
+		return "ice" if y > pool_level - 0.05 and not sheets.is_empty() and iced(x, z) else "water"
 	if on_metal(x, z) and absf(y - metal_top) < 0.15:
 		return "metal"
 	return "stone"

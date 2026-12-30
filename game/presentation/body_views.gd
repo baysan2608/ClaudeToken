@@ -5,8 +5,8 @@ extends Node3D
 ## changes: a stone that heats, melts, pours and cools keeps its id while its
 ## view crossfades stone -> molten blob -> lava wave -> crusted ridge.
 
-## Sim ticks of history a flying stream shows behind its body (0.23 s).
-const STREAM_TICKS := 14
+const WATER_LEFT := 2                  # bodies of water that are over in the simulation and still fall
+const SLAB_SHAPE := Vector3(1.6, 0.45, 1.6)     # of a stone somebody rides
 const WALLS_LYING := 2                 # broken walls that stay: a third one sends the oldest into the ground
 const OTHERS_LYING := 2                # ... and of broken corners and splinters of ice
 const HEAVY := 32.0                    # kg: a stone from here on loses a corner on a column
@@ -14,8 +14,7 @@ const HARD := 7.0                      # m/s
 
 var pool: VfxPool
 var world: CombatWorld
-## body id -> {kind: String, node: Node3D, prev: Vector3, curr: Vector3, trail: PackedVector3Array,
-## slot: MatterTrails.Slot}, plus the ridge path/state last built (sig, st: "wave"), the radius the view was sized
+## body id -> {kind: String, node: Node3D, prev: Vector3, curr: Vector3, slot: MatterTrails.Slot}, plus the ridge path/state last built (sig, st: "wave"), the radius the view was sized
 ## for (r) and the puddle's fitted state (fit, liq).
 var _views := {}
 var _tmp_w := PackedFloat32Array()
@@ -23,6 +22,7 @@ var _tmp_p := PackedVector3Array()
 ## Broken things that lie about (WallDebris), oldest first, and the blow each wall took last: wall id -> [where, velocity].
 var _debris: Array[WallDebris] = []
 var _blows := {}
+var _loose: Array[WaterBody] = []      # water that has no body in the simulation (any more): bursts, lashes; oldest first
 var _broken := {}                      # walls that broke in this step: the stones they leave are to be found
 var _place: NearLight = null           # fires and lamps of this court, for what lies about in it
 var _turn := 0
@@ -72,6 +72,9 @@ func clear() -> void:
 	for d in _debris:
 		pool.release(d)
 	_debris.clear()
+	for w in _loose:
+		pool.release(w)
+	_loose.clear()
 	_blows.clear()
 	_broken.clear()
 
@@ -81,7 +84,19 @@ func clear() -> void:
 func observe(evs: Array[Dictionary]) -> void:
 	for e in evs:
 		match String(e.type):
+			"hit":
+				_water_met(e)
+			"perfect_deflect", "deflect":
+				var wb := view_of(int(e.get("body", -1))) as WaterBody
+				var by := world.get_actor(int(e.get("actor", -1)))
+				if wb != null and by != null:
+					wb.turned(by.pos + by.forward() * 0.45, by.forward())
+			"draw_water":
+				var wb := view_of(int(e.body)) as WaterBody
+				if wb != null:
+					wb.draws(e.at)
 			"block":
+				_water_met(e)
 				if e.has("wall"):
 					var b := world.get_body(int(e.get("body", -1)))
 					if b != null:                      # (it has already been thrown back, at 0.12 of its speed)
@@ -98,6 +113,9 @@ func observe(evs: Array[Dictionary]) -> void:
 			"impact":
 				var n: Vector3 = e.normal
 				var b := world.get_body(int(e.body))
+				var wb := view_of(int(e.body)) as WaterBody
+				if wb != null:
+					wb.strike(e.at, n if n != Vector3.ZERO else -(e.dir as Vector3))
 				if float(e.mass) >= HEAVY and float(e.speed) >= HARD and absf(n.y) < 0.5 and n != Vector3.ZERO and b != null and b.is_stone() and b.liquid <= 0.0:
 					var d := _new_debris("rock", OTHERS_LYING)
 					if d != null:
@@ -107,6 +125,47 @@ func observe(evs: Array[Dictionary]) -> void:
 				var d := _new_debris("ice", OTHERS_LYING) if b != null else null
 				if d != null:
 					d.take_ice(b.pos + Vector3.UP * 0.05, clampf(b.radius * 2.0, 0.16, 0.36), b.vel, b.id)
+
+
+## Flying water that a fighter took (`hit`: it goes round them) or a guard stopped (it stays before the guard). The event does not name the body:
+## it is the one that has just stopped being an attack beside them.
+func _water_met(e: Dictionary) -> void:
+	var on := world.get_actor(int(e.get("actor", -1)))
+	var wall := world.get_body(int(e.get("wall", -1)))
+	for id: int in _views:
+		var wb := _views[id].node as WaterBody
+		if wb == null or wb.state != WaterBody.S.FLY:
+			continue
+		var b := world.get_body(id)
+		if b != null and b.is_projectile():
+			continue
+		var at: Vector3 = _views[id].curr
+		if wall != null:
+			if int(e.get("body", -1)) == id:
+				var n := Vector3(sin(wall.wall_yaw), 0.0, cos(wall.wall_yaw))
+				n *= signf(n.dot(at - wall.pos))
+				wb.strike(wall.pos + n * wall.wall_half.z, n)
+		elif on != null and String(e.get("kind", "")) == "water" and Vector2(at.x - on.pos.x, at.z - on.pos.z).length() < 1.4:
+			if String(e.type) == "block":
+				wb.strike(on.pos + on.forward() * 0.45, on.forward())
+			else:
+				wb.strike(at, Vector3(at.x - on.pos.x, 0.0, at.z - on.pos.z).normalized(), on)
+
+
+## A body of water of its own: `water()` for a lash, or for a body of the simulation (_make). Two that live and WATER_LEFT that fall, no more.
+func water() -> WaterBody:
+	if _loose.size() > WATER_LEFT:
+		pool.release(_loose.pop_front())
+	var w := acquire("water_body") as WaterBody
+	if w != null:
+		w.arena = world.arena if world != null else null
+	return w
+
+
+## This water is over in the simulation, or never was in it: it is looked after until the last of it lies on the floor.
+func leave(w: WaterBody) -> void:
+	if not _loose.has(w):
+		_loose.append(w)
 
 
 func _new_debris(kind: String, stay: int) -> WallDebris:
@@ -133,27 +192,36 @@ func push_state() -> void:
 		var kind := _kind_for(b)
 		var v: Dictionary = _views.get(b.id, {})
 		if v.is_empty() or v.kind != kind:
+			var was := v.get("node") as WaterBody
+			if was != null and (kind == "shield" or kind == "ice"):
+				was.pour_to(b.pos)
+			var way := was.way() if was != null else Vector3.INF
 			var keep_prev: Vector3 = v.get("curr", b.pos)
 			if not v.is_empty():
 				_release(b.id)
 			v = _make(b, kind)
+			if kind == "puddle" and way != Vector3.INF and v.node != null:
+				(v.node as ScorchDecal).spread(way)
 			v.prev = keep_prev
 			v.curr = b.pos
 			_views[b.id] = v
 		v.prev = v.curr
 		v.curr = b.pos
-		if kind == "ribbon":
-			var tr: PackedVector3Array = v.trail
-			tr.append(b.pos)
-			if tr.size() > STREAM_TICKS:
-				tr.remove_at(0)
-			v.trail = tr
+		if kind == "water" and v.node != null:
+			var by := world.get_actor(b.controller)
+			if by != null:
+				(v.node as WaterBody).foot = by.pos
+			(v.node as WaterBody).tick(b.pos, b.vel, b.mass, by != null, by.forward() if by != null else Vector3.FORWARD)
 	_broken.clear()
 	for id in _views.keys():
 		if not alive.has(id):
 			_release(id)
 			_views.erase(id)
 			_blows.erase(id)
+	for i in range(_loose.size() - 1, -1, -1):
+		if not _loose[i].run():
+			pool.release(_loose[i])
+			_loose.remove_at(i)
 	for i in range(_debris.size() - 1, -1, -1):
 		if not _debris[i].tick(world):
 			pool.release(_debris[i])
@@ -179,6 +247,8 @@ func render(alpha: float) -> void:
 		d.show_at(alpha)
 		if _place != null:
 			_shine(d.glow, d.global_position + Vector3.UP * 0.3, d.get_instance_id(), dt, d.light)
+	for w in _loose:
+		w.show_at(alpha)
 	for id in _views:
 		var b := world.get_body(id)
 		if b == null:
@@ -203,6 +273,7 @@ func render(alpha: float) -> void:
 				sv.set_crust(_crust(b))
 				var threat := _threat(b)
 				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, _floor_at(p) if b.form != Sim.Form.BLOB else INF)
+				_flatten(b, sv, p, v, dt)
 				if _place != null:
 					_shine(sv.glow, p, id, dt, sv.light)
 				MatterTrails.stone(v.slot, b, p, _floor_at(p), heat, threat > 0.0, dt, pool.fields, world.arena != null and world.arena.surface_at(p.x, p.z, _floor_at(p)) == "water")
@@ -213,14 +284,9 @@ func render(alpha: float) -> void:
 				n.rotation.y = b.wall_yaw
 				n.call("set_rise", b.wall_rise)
 				n.call("set_damage", b.wall_damage)
-			"blob":
-				n.global_position = p
-				# Drawn water grows from a first sip to 12 kg (and a shield shrinks as it boils off).
-				if b.radius != float(v.get("r", 0.0)):
-					v.r = b.radius
-					n.call("setup", b.radius)
-				n.call("set_state", 1.0 - b.liquid)
-				n.call("set_motion", b.vel, dt)
+			"water":
+				(n as WaterBody).set_frozen(1.0 - b.liquid)
+				(n as WaterBody).show_at(alpha)
 			"shield":
 				n.global_position = p
 				if b.radius != float(v.get("r", 0.0)):
@@ -238,27 +304,24 @@ func render(alpha: float) -> void:
 				var who := world.get_actor(b.controller)
 				iv.track(p, b.vel, b.on_ground, b.controller >= 0, who.forward() if who != null else Vector3.FORWARD, dt)
 				MatterTrails.ice(v.slot, b, p, _floor_at(p), dt, pool.fields)
-			"ribbon":
-				var tr: PackedVector3Array = v.trail
-				var cnt := tr.size()
-				_tmp_p.resize(cnt + 1)
-				_tmp_w.resize(cnt + 1)
-				for k in cnt + 1:
-					var u := float(k) / maxf(1.0, cnt)
-					# the tail lags, sags and thins out; the head is a heavy lump of water
-					_tmp_p[k] = (tr[k] if k < cnt else p) - Vector3(0.0, 0.16 * (1.0 - u) * (1.0 - u), 0.0)
-					_tmp_w[k] = b.radius * lerpf(0.34, 1.10, pow(u, 1.25))
-				var wr := n as WaterRibbonView
-				wr.set_points(_tmp_p, _tmp_w)
-				wr.set_motion(b.vel, _floor_at(p))
 			"puddle":
 				var fit := Vector4(b.pos.x, b.pos.y, b.pos.z, b.radius)
 				if fit != v.get("fit", Vector4.INF):
 					v.fit = fit
 					_fit_puddle(b, n, v)
-				if b.liquid != float(v.get("liq", -1.0)):
-					v.liq = b.liquid
-					n.call("set_state", 1.0 - b.liquid)
+				var liquid := 1.0 if _under_ice(id) else b.liquid
+				if liquid != float(v.get("liq", -1.0)):
+					v.liq = liquid
+					n.call("set_state", 1.0 - liquid)
+
+
+## Whether the ice one can walk on lies over this puddle: then IceFloorFX draws the ice, and the film under it stays what it was.
+func _under_ice(id: int) -> bool:
+	if world.arena != null:
+		for s in world.arena.sheets:
+			if int(s.get("body", -1)) == id:
+				return true
+	return false
 
 
 ## One colour and one direction of the flames near a thing (NearLight), asked for in turn, eased, and told only when it can be seen.
@@ -356,16 +419,29 @@ func _kind_for(b: MatBody) -> String:
 			Sim.Form.SHARD:
 				return "ice"
 			Sim.Form.STREAM:
-				return "ribbon" if b.controller < 0 else "blob"
+				return "water"
 			_:
 				if b.phase == Sim.Phase.FROZEN:
 					return "ice"
-				return "shield" if b.controller >= 0 and b.last_verb == "shield" else "blob"
+				return "shield" if b.controller >= 0 and b.last_verb == "shield" else "water"
 	return "steam" if b.form == Sim.Form.CLOUD else "none"
 
 
+## The stone somebody rides is a slab: wide, flat, close over the floor, still under his feet.
+func _flatten(b: MatBody, sv: StoneView, p: Vector3, v: Dictionary, dt: float) -> void:
+	var a := world.get_actor(b.controller) if b.controller >= 0 else null
+	var under := a != null and a.action != null and a.action.phase == ActionInst.P.CHANNEL and int(a.action.data.get("slab", -1)) == b.id
+	var was := float(v.get("flat", 0.0))
+	if not under and was == 0.0:
+		return
+	var k := move_toward(was, 1.0 if under else 0.0, dt / 0.08)
+	v.flat = k
+	sv.scale = Vector3.ONE.lerp(SLAB_SHAPE, k)
+	sv.position = sv.position.lerp(Vector3(p.x, _floor_at(p) + b.radius * SLAB_SHAPE.y + 0.01, p.z), k)
+
+
 func _make(b: MatBody, kind: String) -> Dictionary:
-	var v := {"kind": kind, "node": null, "prev": b.pos, "curr": b.pos, "trail": PackedVector3Array(), "slot": MatterTrails.Slot.new()}
+	var v := {"kind": kind, "node": null, "prev": b.pos, "curr": b.pos, "slot": MatterTrails.Slot.new()}
 	var n: Node3D = null
 	match kind:
 		"stone":
@@ -382,11 +458,21 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 			n = acquire("earth_wall")
 			if n and n.has_method("setup"):
 				n.call("setup", b.id, b.wall_half.x * 2.0, b.wall_half.y * 2.0, b.wall_half.z * 2.0)
-		"blob":
-			n = acquire("water_blob")
-			if n:
-				n.call("setup", b.radius)
-				v.r = b.radius
+		"water":
+			var wb := water()
+			n = wb
+			if wb:
+				var by := world.get_actor(b.controller)
+				var fwd := by.forward() if by != null else Vector3.FORWARD
+				# out of the pool or a puddle right here, or out of the waterskin on the hip
+				var from := b.pos - Vector3(0.0, 0.2, 0.0)
+				if by != null and b.origin.begins_with("waterskin"):
+					from = by.pos + Vector3(0.0, 0.95, 0.0) - fwd * 0.12
+				if by != null:
+					wb.foot = by.pos
+				wb.begin(b.mass, b.hold_point if by != null else b.pos, from, fwd, fwd.cross(Vector3.UP))
+				if b.origin.begins_with("draw"):
+					wb.draws(from)
 		"shield":
 			n = acquire("water_shield")
 			if n:
@@ -397,8 +483,6 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 			if n:
 				n.call("setup", b.radius, b.form == Sim.Form.SHARD, b.id)
 				v.r = b.radius
-		"ribbon":
-			n = acquire("water_ribbon")
 		"puddle":
 			n = acquire("scorch_decal")
 			if n and n.has_method("place"):
@@ -407,7 +491,7 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 			if n:
 				v.fit = Vector4(b.pos.x, b.pos.y, b.pos.z, b.radius)
 				_fit_puddle(b, n, v)
-	if n != null:
+	if n != null and kind != "water":
 		n.visible = true
 	v.node = n
 	return v
@@ -427,7 +511,16 @@ func _release(id: int) -> void:
 	var v: Dictionary = _views.get(id, {})
 	if v.is_empty() or v.node == null:
 		return
-	pool.release(v.node)
+	if v.get("flat", 0.0) > 0.0:
+		(v.node as Node3D).scale = Vector3.ONE
+	var wb := v.node as WaterBody
+	if wb != null and wb.is_playing():
+		wb.let_go()
+		leave(wb)                       # (and it takes its next step with the others, in this same tick)
+	elif v.node is WaterShieldView:
+		(v.node as WaterShieldView).let_go(_floor_at(v.curr))      # goes back to the pool by itself
+	else:
+		pool.release(v.node)
 	v.node = null
 
 

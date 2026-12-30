@@ -67,15 +67,22 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 	match inst.id:
 		"evade", "air_dash":
-			if inst.phase == ActionInst.P.ACTIVE:
+			if inst.phase == ActionInst.P.CHANNEL:
+				Ride.tick(w, a, inst, it)
+			elif inst.phase == ActionInst.P.ACTIVE:
 				var dur := float(inst.def.active)
 				var dist := float(inst.def.distance)
 				var x := clampf(inst.t / dur, 0.0, 1.0)
 				# Ease-out velocity profile; integrates to `dist` over the active window.
 				var spd := 2.0 * dist / dur * (1.0 - x)
 				var dir: Vector3 = inst.data.dir
+				# With the stick still that way it ends in the run instead of in a stop.
+				var mv := Vector3(it.move.x, 0.0, it.move.z)
+				spd = maxf(spd, CombatWorld.gait_speed(mv.length()) * CombatWorld.CARRY_OUT * mv.normalized().dot(dir))
 				a.vel.x = dir.x * spd
 				a.vel.z = dir.z * spd
+				if Ride.begins(w, a, inst, it, spd):
+					Ride.start(w, a, inst, it, spd)
 		"guard":
 			if inst.phase == ActionInst.P.CHANNEL:
 				var shield := w.held(a)
@@ -88,6 +95,8 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 static func on_interrupt(w: CombatWorld, a: ActorState, inst: ActionInst, _reason: String) -> void:
 	if inst.id == "guard":
 		_end_guard(w, a, inst)
+	elif inst.phase == ActionInst.P.CHANNEL:
+		Ride.finish(w, a, inst, _reason.trim_prefix("cancel:"))
 
 
 static func _end_guard(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:

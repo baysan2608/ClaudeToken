@@ -19,15 +19,18 @@ repeat. It covers scripts, scene updates and layout with a renderer that draws n
 
 ## Main thread per 60 Hz frame (this container's CPU, busy with other work; expert rivals, 2 rounds)
 
-Every frame with its fastest of 7 runs; the older columns are from 3 runs, which by itself makes them a little slower.
+Every frame with its fastest of 7 runs. 30 December, with the new courts, people, ground, rules and interface; a quieter machine than before.
 
-| Duel | mean | p99 | worst frame | last time: mean / p99 / worst | at first |
+| Duel | mean | p99 | worst frame | 28 December: mean / p99 / worst | at first |
 |---|---|---|---|---|---|
-| Mason | 1.41 ms | 2.32 | 10.4 (result card, 7 of 7 runs) | 1.39 / 2.35 / 9.6 | 1.47 / 2.51 / **34.6** |
-| Tide (Cistern) | 1.62 | 2.55 | 3.8 | 1.77 / 3.03 / 3.9 | 1.98 / 3.16 / 11.7 |
-| Ember | 1.43 | 2.26 | 5.5 | 1.45 / 2.39 / 5.5 | 1.52 / 2.48 / 9.6 |
-| Vane | 1.40 | 2.21 | 3.9 | 1.47 / 2.53 / 5.3 | 1.53 / 2.46 / 11.4 |
-| Warden (Cistern) | 1.45 | 2.40 | 8.4 (result card, 7 of 7 runs) | 1.67 / 3.09 / 15.1 | not measured |
+| Mason | 1.64 ms | 2.76 | 4.3 | 1.41 / 2.32 / 10.4 | 1.47 / 2.51 / **34.6** |
+| Tide (Cistern) | 1.76 | 2.66 | 4.4 | 1.62 / 2.55 / 3.8 | 1.98 / 3.16 / 11.7 |
+| Ember | 1.78 | 2.68 | 5.6 | 1.43 / 2.26 / 5.5 | 1.52 / 2.48 / 9.6 |
+| Vane | 1.65 | 2.60 | 3.9 | 1.40 / 2.21 / 3.9 | 1.53 / 2.46 / 11.4 |
+| Warden (Cistern) | 1.83 | 2.74 | 10.6 (result card, 7 of 7 runs) | 1.45 / 2.40 / 8.4 | not measured |
+
+Two hitches of 4 to 5 ms were found on the way and moved into loading: the darkened edges of the picture (first guard or blow of a fight) and the list
+of places for a warning arrow (first attack from off screen).
 
 Budget: mean 5, p99 9, no frame over 16 ms after the first second; the tool says whether it was kept. By system (Tide, mean, last time):
 effects 0.34, fighters 0.30, simulation 0.21, camera 0.16, touch 0.16, end-of-frame engine work 0.14, HUD 0.13, sound 0.11,
@@ -180,6 +183,9 @@ card and past it; a run that saw too little (per ten minutes, for instance 6 kno
 | Sim invariants under soak (tests) | `test_energy_and_soak`, `test_scenarios` | Body count ≤ 32, mass/energy ledgers balance, deterministic. |
 
 Frame-time numbers from `--render` runs here are **not meaningful**: rendering is done on the CPU by Mesa lavapipe.
+
+Texture memory, 30 December, duel against Ember: 134 MB at 1280x592 and 171 to 176 MB at 1920x888. The frame's own buffers take about
+41 bytes a pixel of that, so the assets are about 103 MB of their 160 MB (`docs/ART_DIRECTION.md`); a phone adds 40 to 70 MB for its screen.
 They only prove the Mobile renderer path compiles and draws.
 
 ## Not verified (needs hardware)

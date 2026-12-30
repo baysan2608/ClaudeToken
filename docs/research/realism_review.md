@@ -42,7 +42,7 @@ The game is well built underneath: camera, timing, layout, faces and the wet sto
 | skin | 1 | The people stop looking like painted action figures: skin with warmth and a broken sheen, a jacket with creases instead of a blue panel, faces lit by the fire they stand beside, soaked clothes in the storm and dusty backs after a fall. | merged 29 December |
 | court | 2 | The floor and walls become worn stone instead of game tiles, bronze looks set into the paving, weeds and dirt gather where nobody walks, rain lands like rain, and a gust lifts the banners and sends rings across the pool. | merged 29 December |
 | force | 2 | A guard wall opens along its cracks, falls apart and leaves a heap. Coats and aprons stream in a run and swing to rest. An evade is a push, a flight and a landing instead of a jump cut and a skate. | merged 29 December |
-| people | 3 | Tide, Ember and Vane are women at first sight, with their own faces. The jacket the player looks at for the whole fight is a real garment with folds and hangs like one. Beards and hairlines lose the cut-out edge. | open |
+| people | 3 | Tide, Ember and Vane are women at first sight, with their own faces. The jacket the player looks at for the whole fight is a real garment with folds and hangs like one. Beards and hairlines lose the cut-out edge. | merged 30 December. Still open: Vane's upper chest and sleeves are very bright in full sun, the Warden's hairline is even, folds do not yet follow the pose |
 | interface | 3 | The four elements under the thumb are stone, water, lava and mist. Menus are slate set in bronze with the game's own type and unfold instead of cutting. The rivals' portraits show the people you really fight, and a duel opens in one calm movement. | merged 30 December |
 | horizon | 4 | Above the wall lies a real place: trees with branches and sky between the leaves, a town with shutters and stains, cliffs of layered rock, birds, smoke and laundry. | being built on `claude/fourfold-horizon` |
 
@@ -56,7 +56,6 @@ The game is well built underneath: camera, timing, layout, faces and the wet sto
 - Folds that follow the pose (twist left, twist right, bend) blended by weights from the skeleton, after the sculpted folds are in.
 - Pictures of the courts instead of the words QUARTER, CISTERN, KILN in Practice, the Colours page on the real court instead of an empty panel, and chapter bands on the Training Path.
 - Soot on clothes after fire hits: the first trial was far too dark and needs a proper mask.
-- Water that runs from cornices and gutters in the storm.
 - Owner: listening to sounds for rubble, wet cloth and menu presses once they exist.
 
 ## Looked at and rejected

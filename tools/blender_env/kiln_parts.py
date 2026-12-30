@@ -453,9 +453,9 @@ def kiln_ledge(k, m, s, front):
     k.quad("yardtop", (mn[0], H - 0.004, mn[2] + 0.29), (mn[0], H - 0.004, mx[2] - 0.29), (mx[0], H - 0.004, mx[2] - 0.29), (mx[0], H - 0.004, mn[2] + 0.29), tone=0.4, step=0.5, n=(0, 1, 0))
     cx = 0.5 * (mn[0] + mx[0])
     for z in (np.linspace(mn[2] + 1.0, mx[2] - 1.0, 5) if not forge else (-1.3, 1.3)):      # damper lids; the gap round each glows
-        k.lathe("lamp", (cx, H, z), [(0.215, 0.004), (0.27, 0.004)], 16, WORLD, tone=0.45)
-        k.lathe("iron", (cx, H, z), [(0.0, 0.034), (0.20, 0.028), (0.222, 0.0)], 16, WORLD, tone=0.5)
-        k.lathe("iron", (cx, H, z), [(0.27, 0.0), (0.275, 0.016), (0.33, 0.016), (0.34, 0.0)], 16, WORLD, tone=0.4)
+        k.lathe("lamp", (cx, H, z), [(0.27, 0.004), (0.215, 0.004)], 16, WORLD, tone=0.45)      # profiles run inwards: seen from above
+        k.lathe("iron", (cx, H, z), [(0.222, 0.0), (0.20, 0.028), (0.0, 0.034)], 16, WORLD, tone=0.5)
+        k.lathe("iron", (cx, H, z), [(0.34, 0.0), (0.33, 0.016), (0.275, 0.016), (0.27, 0.0)], 16, WORLD, tone=0.4)
         m.add("kiln", (cx, H + 0.25, z), 0.22)
 
 

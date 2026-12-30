@@ -10,13 +10,19 @@ uniform sampler2D grunge_tex : repeat_enable, filter_linear_mipmap;
 uniform float power = 1.0;
 uniform float motion : hint_range(0.0, 1.0) = 1.0;    // 0 drops the embers
 
+uniform vec4 sunk = vec4(0.0);          // how far the north, east, south and west side of the court have sunk (ArenaView._sink_sides) ...
+uniform float rim = 1e4;                // ... and how far out a fire has to stand to go with them
+
 varying float v_ph;
 varying mediump vec4 v_fog;
+varying mediump float v_on;
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float s = length(MODEL_MATRIX[0].xyz);
 	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x, 0.0, INV_VIEW_MATRIX[0].z));
+	vec4 gone = sunk * step(vec4(rim), vec4(-o.z, o.x, o.z, -o.x));
+	v_on = 1.0 - max(max(gone.x, gone.y), max(gone.z, gone.w));
 	v_ph = o.x * 0.37 + o.z * 0.73;
 	vec3 w = o + right * VERTEX.x * s + vec3(0.0, VERTEX.y * s, 0.0);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);
@@ -59,6 +65,6 @@ void fragment() {
 		float spark = 1.0 - smoothstep(0.004, 0.015, length((u - e) * vec2(1.0, 0.7)));
 		col += vec3(2.2, 0.75, 0.16) * spark * (1.0 - life) * motion;
 	}
-	ALBEDO = col * power * v_fog.a + v_fog.rgb * a;
-	ALPHA = a;
+	ALBEDO = (col * power * v_fog.a + v_fog.rgb * a) * v_on;
+	ALPHA = a * v_on;
 }

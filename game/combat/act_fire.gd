@@ -9,7 +9,8 @@ extends RefCounted
 ##   target molten/hot stone not held by me -> DRAW (needs heat_draw)
 ##   target solid stone                      -> HEAT  (needs magma)
 ##   target water / ice                      -> HEAT  (boil / melt)
-##   no target and heat reserve > 40 HU      -> VENT
+##   a fire of the court (Hearth)           -> DRAW, before a cold stone only when it lies right in the aim
+##   no target and heat reserve > 40 HU      -> VENT (a cold fire ahead catches from it)
 
 static var GRIP_WINDOW := 0.25      # after startup, how long the magma grip reaches for a stone
 const INCOMING_RANGE := 14.0   # incoming projectiles can be selected from this far
@@ -34,6 +35,9 @@ static func preview(w: CombatWorld, a: ActorState, dir: Vector3) -> Dictionary:
 	if stone == null:
 		stone = w.find_body(a, dir, float(d.draw_range), 55.0, func(b: MatBody) -> bool:
 			return b.is_stone() and b.form != Sim.Form.WALL and b.controller != a.id and b.phase != Sim.Phase.MOLTEN)
+	var fire := Hearth.pick(w, a, dir, true) if Hearth.wants(a) else {}
+	if not fire.is_empty() and (stone == null or (float(fire.angle) <= Hearth.SURE and not stone.is_projectile())):
+		return {"mode": "DRAW", "body": -1, "ok": true, "reason": "", "fire": fire.id, "at": fire.at}
 	if stone != null:
 		if not a.has("magma"):
 			return {"mode": "HEAT", "body": stone.id, "ok": false, "reason": "technique"}
@@ -44,6 +48,9 @@ static func preview(w: CombatWorld, a: ActorState, dir: Vector3) -> Dictionary:
 	if wet != null:
 		return {"mode": "HEAT", "body": wet.id, "ok": true, "reason": ""}
 	if a.heat_reserve >= VENT_MIN:
+		var cold := Hearth.pick(w, a, dir, false)
+		if not cold.is_empty():
+			return {"mode": "VENT", "body": -1, "ok": true, "reason": "", "fire": cold.id, "at": cold.at}
 		return {"mode": "VENT", "body": -1, "ok": true, "reason": ""}
 	return {"mode": "", "body": -1, "ok": false, "reason": "target"}
 
@@ -64,6 +71,9 @@ static func on_start(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorI
 				var pv := preview(w, a, w.aim_dir(a, it))
 				inst.data["mode"] = pv.mode
 				inst.data["target"] = pv.body
+				if pv.has("fire"):
+					inst.data["fire"] = pv.fire
+					inst.data["at"] = pv.at
 				if not pv.ok:
 					inst.data["fizzle"] = true
 					w.emit("insufficient", {"actor": a.id, "what": pv.reason, "move": "thermal", "mode": pv.mode})
@@ -101,7 +111,7 @@ static func on_phase(w: CombatWorld, a: ActorState, inst: ActionInst, p: int) ->
 				_flare(w, a, inst)
 		"fire_tech":
 			if p == ActionInst.P.ACTIVE and inst.data.mode == "VENT":
-				_vent(w, a)
+				_vent(w, a, inst)
 		"pour":
 			if p == ActionInst.P.ACTIVE:
 				_pour(w, a, inst)
@@ -180,6 +190,9 @@ static func _face_target(w: CombatWorld, a: ActorState, inst: ActionInst) -> Vec
 		d.y = 0
 		if d.length() > 0.2:
 			return d.normalized()
+	elif inst.data.has("fire"):
+		var to: Vector3 = inst.data.at - a.pos
+		return Vector3(to.x, 0, to.z).normalized()
 	return a.forward()
 
 
@@ -261,6 +274,13 @@ static func _heat_water(w: CombatWorld, a: ActorState, inst: ActionInst, b: MatB
 
 static func _draw_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 	var d := inst.def
+	if inst.data.has("fire"):
+		inst.data["face"] = _face_target(w, a, inst)
+		var over := "let_go" if not it.tech_held else Hearth.draw(w, a, inst)
+		if over != "":
+			Hearth.report(w, a, inst)
+			w.set_phase(a, inst, ActionInst.P.RECOVERY)
+		return
 	var b := w.get_body(inst.data.get("target", -1))
 	if not it.tech_held or b == null or not b.alive:
 		w.set_phase(a, inst, ActionInst.P.RECOVERY)
@@ -420,11 +440,15 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		if to.length() < rng_m and (to.length() < 0.5 or Vector3(to.x, 0, to.z).normalized().dot(dir) > cos(deg_to_rad(cone))):
 			var used := w.heat_body(b, left * 0.5)
 			left -= used
+	if not w.arena.sheets.is_empty() and left > 0.0:
+		left -= IceFloor.flame(w, a, dir, rng_m, left)
 	w.ledger.spent += maxf(0.0, left)
 
 
-static func _vent(w: CombatWorld, a: ActorState) -> void:
+static func _vent(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	var e := a.heat_reserve
 	a.heat_reserve = 0.0
 	w.ledger.vented += e
+	if inst.data.has("fire"):
+		Hearth.kindle(w, a, Vector3(inst.data.at.x - a.pos.x, 0, inst.data.at.z - a.pos.z).normalized(), e)
 	w.emit("vent", {"actor": a.id, "amount": e})

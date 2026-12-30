@@ -51,7 +51,7 @@ func _init(spec: String) -> void:
 				scenario = mode
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
-			shots_dir = a.substr(8)
+			shots_dir = a.substr(8).get_slice(",", 0)      # "dir,number" belongs to CaptureTools
 			DirAccess.make_dir_recursive_absolute(shots_dir)
 		elif a.begins_with("--perf="):
 			perf_path = a.substr(7)

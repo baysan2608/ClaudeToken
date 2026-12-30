@@ -74,7 +74,9 @@ def lab(k, m):
     T.house(k, lean(NORTH, -12.6, -40.0, 14), 3.6, 1.0, (3.2, 3.2, 2.6), 6.0, 224, m, "gable", skip=(0,), blue=False)
     T.line_of_washing(k, W, (0.4, 8.0, -35.6), (1.4, 7.4, -37.0), 225, 3)
     F = Lean((10.5, 0, -28.6), (1, 0, 0), (0, 0, -1), 0.03, 0.010, 15)
+    first = len(k.part("town").v)
     top = T.tower(k, F, m, 2.2, 0.4, (2.92, 3.0, 2.74), 226, 0.5, open_h=1.7, windows=2)
+    footings(k, 0.45, first)
     assert abs(top + 1.2 - VANE[1]) < 0.06, top; T.pole(k, F, (0, top - 0.2, 2.2), (0, top + 1.3, 2.2), 0.10, "metal", sides=6)
     T.house(k, lean(NORTH, 17.5, -33.0, 16, turn=-0.1), 3.0, 0.0, (3.2, 2.9), 5.0, 227, m, "flat", skip=(0,), blue=True)
     trees(k, "outside_n", ((-3.8, -1, -23.6, 7.8, 2.0, "round"), (4.2, -1, -22.5, 9.6, 1.35, "column"), (5.8, -1, -24.0, 8.4, 1.2, "column"), (16.5, -1, -22.0, 9.2, 2.8, "umbrella"), (-19.0, -1, -23.0, 10.0, 3.2, "umbrella"), (-16.9, -1, -22.2, 7.4, 1.5, "round")), 320)
@@ -210,7 +212,7 @@ def cistern(k, m):
     F = lean(SOUTH, 0.0, 21.5, 49, 0.03); T.front(k, F, -14.2, 14.2, [(0, 2.2, "rubble", 0, 1), (2.2, 4.5, "rubble", 1, 0)], [(-8.0, 3.0, "arch_shut", {"ledge": False}), (2.6, 3.2, "window_bars", {}), (8.2, 3.2, "window_bars", {})], r, 0.5); T.coping(k, F, -14.4, 14.4, 4.5, r, -0.14, 0.3, 0.22, 0.03)
     T.vaults(k, F, -13.6, 13.6, 5, 4.72, 8.5, 451); T.flat(k, F, -14.2, 14.2, 4.6, 9.0)
     for u in (-8.2, 2.7):
-        T.pipe(k, F, u, 0.5, 4.4)
+        T.pipe(k, F, u, -1.0, 4.4)
     T.house(k, lean(SOUTH, -6.0, 36.0, 50, turn=0.05), 3.4, 0.0, (3.2, 3.2, 2.8), 6.0, 452, m, "gable", skip=(0,), blue=False, smoke=0.6); T.house(k, lean(SOUTH, 6.4, 38.0, 51), 3.0, 0.0, (3.2, 3.0, 2.8), 6.0, 453, m, "flat", skip=(0,), blue=True)
     trees(k, "outside_s", ((-17.6, -1, 21.0, 8.8, 2.6, "umbrella"), (17.0, -1, 21.8, 9.8, 1.35, "column"), (18.8, -1, 22.4, 8.3, 1.15, "column"), (23.6, -1, 19.0, 7.7, 2.0, "round")), 460)
     noria(k, m)
@@ -259,7 +261,7 @@ def kiln(k, m):
     climbing_kiln(k, m, -20.5, -1.5)
     F = lean(WEST, -20.9, 9.5, 64); T.shed(k, F, 3.6, 0.0, 4.8, 6.6, 4.6, 504, [(-2.4, 3.5, "window_small", {"lamp": 0.6}), (0.0, 3.5, "window_small", glow), (2.4, 3.5, "window_small", dark)])
     T.house(k, lean(WEST, -34.0, 9.0, 65, turn=0.1), 3.2, 1.0, (3.2, 3.2, 2.6), 5.0, 505, m, "gable", skip=(0,), blue=False, lit=0.5)
-    trees(k, "outside_w", ((-22.0, 0.0, -11.5, 8.4, 1.3, "column"), (-23.6, 0.0, -13.4, 7.2, 1.15, "column"), (-28.5, 2.0, 14.0, 9.5, 3.0, "umbrella")), 520, 1.6)
+    trees(k, "outside_w", ((-22.0, -1, -11.5, 9.4, 1.3, "column"), (-23.6, -1, -13.4, 8.2, 1.15, "column"), (-28.5, 2.0, 14.0, 9.5, 3.0, "umbrella")), 520, 1.6)
 
     k.zone = "outside_e"      # the smithy behind the forge: a tall stack through a wide roof, its open side glowing
     F = lean(EAST, 20.85, 0.0, 66); T.shed(k, F, 5.6, 0.0, 4.8, 7.0, 6.0, 506, [(-3.6, 3.35, "window_lattice", {"lamp": 0.8, "size": 0.85}), (-1.6, 3.35, "window", dict(glow, size=0.85)), (1.6, 3.35, "window", dict(glow, size=0.85)), (3.6, 3.35, "window_lattice", {"lamp": 0.6, "size": 0.85})])
@@ -356,18 +358,20 @@ def runoff(k, name, half=16.0):
             k.zone = "storm"; strand(k, F, u, y0, y1, -0.42, 0.16, 0.5); k.zone = {NORTH: "outside_n", SOUTH: "outside_s", WEST: "outside_w"}[side]; T.box(k, F, (u - 0.09, y1 - 0.02, -0.46), (u + 0.09, y1 + 0.10, 0.2), "trim", 0.4)
 
 
-def apron(k):
-    """Trodden ground from the outer face of the court's wall to what stands behind it: the lens looks over it when it stands outside."""
-    for zone, side, o in (("outside_n", NORTH, (0, -17.0)), ("outside_s", SOUTH, (0, 17.0)), ("outside_e", EAST, (17.0, 0)), ("outside_w", WEST, (-17.0, 0))):
-        k.zone = zone; F = Frame(*side(*o)); e = 5.0 if zone[-1] in "ns" else 0.0      # the corners belong to north and south
-        us = T.cuts(-17.0 - e, 17.0 + e, 6.0)
-        for a, b in zip(us[:-1], us[1:]):
-            T.face(k, F, ((a, -0.35, 0.0), (b, -0.35, 0.0), (b, -0.5, 5.0), (a, -0.5, 5.0)), T.run("render", a, b - a, 0.72, 0.98), 0.35, 0, 0.55, n=(0, 1, 0))
+FOOT = -0.95      # the ground beyond the walls lies at -0.85 (game/presentation/outskirts.gd); what reaches below -0.90 stands on it
+
+
+def footings(k, below=0.12, first=0):
+    """Walls that were drawn from the level of the court go down into the ground out there: the lens sees their feet when a side of the court has sunk."""
+    for (zone, mat), part in k.parts.items():
+        if mat == "town" and (zone == k.zone if first else zone.startswith("outside_")):
+            for v in part.v[first:]:
+                y = v[:, 1]; y[(y > -0.90) & (y < below)] = FOOT
 
 
 def build(name, k, m):
-    apron(k)
     {"lab": lab, "cistern": cistern, "kiln": kiln}[name](k, m)
+    footings(k)
     if name != "kiln":      # the kiln yard is only seen on a clear night
         perches(m, name)
         runoff(k, name)

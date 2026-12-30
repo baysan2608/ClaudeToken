@@ -53,7 +53,11 @@ var _keys := {}                         # physical key -> frame of release
 var _pads := {}
 var _away := 0                          # frame at which the app comes back to the front
 var _lab_until := 0
-var _quiet_since := 0                   # frame of the last touch or key
+var _quiet_since := 0:                  # frame of the last touch or key ...
+	set(v):
+		_quiet_since = v
+		_quiet_tick = Engine.get_physics_frames()
+var _quiet_tick := 0                    # ... and the physics tick
 var _next := 0
 var _settling := 0
 var _settle_at := SETTLE_EVERY
@@ -786,7 +790,8 @@ func _look() -> void:
 	# Nothing is held once every finger and key is up.
 	if _fingers.is_empty() and _keys.is_empty() and _pads.is_empty() and frames - _quiet_since > 4 and playing:
 		var f := g.hub._frame
-		_stuck("held without a finger: %s" % _held(f), _held(f) != "", 3)
+		# Behind a closing curtain nobody asks for input: what was read before the quiet says nothing.
+		_stuck("held without a finger: %s" % _held(f), _held(f) != "" and g.hub.polled_at > _quiet_tick, 3)
 	_places()
 	_sounds()
 
@@ -808,7 +813,7 @@ func _state_word() -> String:
 
 func _held(f: InputFrame) -> String:
 	var out := PackedStringArray()
-	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active"]:
+	for k: String in ["attack_held", "guard_held", "tech_held", "tech_aim_active", "evade_held"]:
 		# With the assists a tap holds these until the next one.
 		if f.get(k) and not (g.settings.guard_tap if k == "guard_held" else g.settings.tech_tap and k.begins_with("tech")):
 			out.append(k)
@@ -946,12 +951,16 @@ func _judge_counts() -> void:
 		return
 	var from := counts.size() / 2
 	for k: String in ROOM:
+		# A page that happens to be open lifts one reading; what leaks lifts all that follow.
 		var early := 0
-		var late := 0
-		for i in counts.size():
-			if i >= 1 and i < from:
-				early = maxi(early, counts[i][k])
-			elif i >= from:
-				late = maxi(late, counts[i][k])
+		for i in range(1, from):
+			early = maxi(early, counts[i][k])
+		var late := mini(counts[-1][k], mini(counts[-2][k], counts[-3][k])) if counts.size() >= 8 else int(counts[-1][k])
+		if k == "memory_kb":
+			# One single step is a pool or a cache that grew once; a leak goes on.
+			var step := 0
+			for i in range(from, counts.size()):
+				step = maxi(step, counts[i][k] - counts[i - 1][k])
+			late -= step
 		if late > early + ROOM[k]:
 			_trouble("%s grow: %s %s" % [k, counts.map(func(q: Dictionary) -> int: return q[k]), _what_grew()])

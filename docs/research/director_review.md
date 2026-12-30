@@ -60,7 +60,6 @@ Overall 6 of 10. Fourfold already looks and works like a serious game: the court
 - Text size setting (100, 115, 130 %), then all texts in one table for translation. The translations need people who speak the languages.
 - Space in the menus: one line of description in phone Practice, a taller panel in a narrow iPad window, CANCEL away from the medal clock.
 - More lines for the rivals that change with your history, and hints of the endless storm before the last chapter.
-- Heavier rain with depth and splashes, and slow light in the storm clouds.
 - Waterline and rings around the legs in the pool as a shader effect (splashing steps are already in the plan).
 - Balance recovery and the rate of knockdowns, once the new perfect guard has been measured.
 

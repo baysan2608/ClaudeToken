@@ -150,7 +150,7 @@ devices either (they are compiled for A14), so their first start is slow. An app
 
 | Choice | For | Against |
 |---|---|---|
-| Godot 4.8 | the fault is fixed there | a new engine version: everything has to be tested again |
+| Godot 4.8 | the fault is fixed there | a new engine version: everything has to be tested again; open engine reports (126383, 126738, 126723) speak of slower compute, more memory and shaders compiled in mid-fight there |
 | Godot 4.7 branch, own export template | smallest change to the game | you build and keep the template yourself (Xcode, about an hour) |
 | Leave it, say "iPhone 12 or newer recommended" | nothing to do | buyers with older phones may see it, and ask for their money back |
 

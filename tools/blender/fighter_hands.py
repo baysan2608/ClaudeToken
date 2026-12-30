@@ -97,12 +97,16 @@ GRIPS = {
     "victory_vane_hold": [(0, OPEN, OPEN)],
     "victory_warden": [(0, RELAX, RELAX), (12, BLADE, BLADE), (28, RELAX, RELAX), (42, SOFT, LOOSE_FIST)],
     "victory_warden_hold": [(0, SOFT, LOOSE_FIST)],
+    "earth_stride": [(0, SOFT, SOFT), (2, SOFT, CUP), (5, BLADE, CUP), (7, LOOSE_FIST, OPEN), (18, SOFT, SOFT)],
+    "ride_earth": SPLAY, "ride_water": [(0, BLADE, SPLAY)], "ride_fire": OPEN, "ride_air": SPLAY, "wall_send": OPEN, "hearth_draw": [(0, OPEN, CLAW), (24, CLAW, OPEN)],
     "guard_mason": FIST,
     "guard_tide": [(0, BLADE, SOFT), (24, SOFT, BLADE)],
     "guard_ember": FIST,
     "guard_vane": OPEN,
     "guard_warden": [(0, OPEN, LOOSE_FIST)],
 }
+for _c in ("strafe_l", "strafe_r", "walk", "walk_back"):          # how each element walks (clips_ways.py)
+    GRIPS.update({f"{_c}_earth": OPEN, f"{_c}_water": SOFT, f"{_c}_fire": FIST, f"{_c}_air": OPEN})
 
 PACK = 4.5                                       # degrees that each finger pair leans towards the other in a fist
 CURL = {"1": 80.0, "2": 100.0, "3": 58.0}        # degrees per joint at curl 1

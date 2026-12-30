@@ -192,7 +192,7 @@
     "duration": 0.5,
     "loop": false,
     "contact": 0.1,
-    "notes": "Guard broken: rocked back and sideways, one foot re-plants, the knees give and the weight is found again.",
+    "notes": "Guard broken: rocked back and sideways, one foot re-plants, the knees give, the arms swing out for balance and only then is the weight found again.",
     "frames": 15
   },
   "knockdown_fwd": {
@@ -579,5 +579,166 @@
     "contact": null,
     "notes": "The Warden's guard: upright, the lead palm held out against the blow, the other hand behind his back. Loops.",
     "frames": 48
+  },
+  "earth_stride": {
+    "duration": 0.6,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "On the run: the hand scoops down past the hip as the leading heel strikes, takes the stone up with it and palms it away in one arc; contact = the stone leaves (0.23 s). The legs are the run's own at runtime.",
+    "frames": 18
+  },
+  "ride_earth": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "Square and heavy on a sliding slab, both palms pressing it down. Loops.",
+    "frames": 30
+  },
+  "ride_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "Rides a wave sideways as on a board: knees deep, the rear hand trails in the water, the front one feels ahead. Loops.",
+    "frames": 30
+  },
+  "ride_fire": {
+    "duration": 0.8,
+    "loop": true,
+    "contact": null,
+    "notes": "Thrown forward by the jets: one line from the rear foot to the head, both palms driven back and down. Loops.",
+    "frames": 24
+  },
+  "ride_air": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "Nearly upright over the leading foot, the other leg let go behind, the arms trimming. Loops.",
+    "frames": 30
+  },
+  "wall_send": {
+    "duration": 0.6,
+    "loop": false,
+    "contact": 0.2333,
+    "notes": "Out of the raised guard: draws both palms in, steps in behind the wall and drives them forward; contact = the wall goes (0.23 s). The hands sink straight into the stance.",
+    "frames": 18
+  },
+  "hearth_draw": {
+    "duration": 1.6,
+    "loop": true,
+    "contact": null,
+    "notes": "Hand over hand, out of the hips: they go to the fire with the hand that reaches and 13 cm back with every pull. Loops.",
+    "frames": 48
+  },
+  "strafe_l_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 0.91 m/s, stride 0.60 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "strafe_r_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 0.91 m/s, stride 0.60 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "walk_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 1.45 m/s, stride 0.96 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "walk_back_earth": {
+    "duration": 0.6667,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Earth goes at fighting distance. Loop for 1.30 m/s, stride 0.86 m; the soles on the floor move back at exactly that speed.",
+    "frames": 20
+  },
+  "strafe_l_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.24 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "strafe_r_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.24 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "walk_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.24 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "walk_back_water": {
+    "duration": 1.0,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Water goes at fighting distance. Loop for 1.06 m/s, stride 1.06 m; the soles on the floor move back at exactly that speed.",
+    "frames": 30
+  },
+  "strafe_l_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.24 m/s, stride 0.62 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "strafe_r_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.24 m/s, stride 0.62 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "walk_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.32 m/s, stride 0.66 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "walk_back_fire": {
+    "duration": 0.5,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Fire goes at fighting distance. Loop for 1.20 m/s, stride 0.60 m; the soles on the floor move back at exactly that speed.",
+    "frames": 15
+  },
+  "strafe_l_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.33 m/s, stride 1.20 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "strafe_r_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.33 m/s, stride 1.20 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "walk_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.38 m/s, stride 1.24 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
+  },
+  "walk_back_air": {
+    "duration": 0.9,
+    "loop": true,
+    "contact": null,
+    "notes": "The way Air goes at fighting distance. Loop for 1.20 m/s, stride 1.08 m; the soles on the floor move back at exactly that speed.",
+    "frames": 27
   }
 }

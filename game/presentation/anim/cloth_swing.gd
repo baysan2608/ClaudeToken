@@ -28,6 +28,8 @@ var left := Vector3.ZERO
 var right := Vector3.ZERO
 var leg_l := Vector3.ZERO
 var leg_r := Vector3.ZERO
+var updraft := 0.0                        # m/s from below: the air a glider lies on
+var _up := 0.0
 var wind_now := Vector3.ZERO
 var flutter := 0.0                        # m, the small wave that runs down a hem
 var time := 0.0
@@ -58,6 +60,8 @@ func reset() -> void:
 	_shin_r = Vector3.INF
 	_late = Vector3.ZERO
 	_air = Vector3.ZERO
+	_up = 0.0
+	updraft = 0.0
 	flutter = 0.0
 
 
@@ -80,6 +84,9 @@ func step(hip_l: Vector3, hip_r: Vector3, dt: float) -> void:
 	_at_r = hip_r
 	_air *= exp(-5.0 * dt)
 	wind_now = WAY * BREEZE * wind * (0.85 + 0.55 * sin(time * 1.3) * sin(time * 0.53 + 1.0) + 0.15 * sin(time * 3.1)) + _air
+	_up = lerpf(_up, updraft, 1.0 - exp(-7.0 * dt))
+	if _up > 0.05:
+		wind_now.y += _up * (0.85 + 0.15 * sin(time * 9.0))
 	var heavy := 1.0 - 0.62 * wet
 	var steps := clampi(ceili(dt / H), 1, 4)
 	var h := dt / steps

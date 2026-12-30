@@ -36,8 +36,8 @@ void vertex() {
 		d = sp > 0.05 ? d / sp : vec2(0.0, 1.0);
 		float wob = 0.12 * sin(INSTANCE_CUSTOM.w * 60.0 + age * 24.0);
 		float px = -vp.z * 0.0014;
-		float w = max(size * (1.0 - min(sp * 0.03, 0.35)) * (1.0 + wob), px);
-		float l = max(size * (1.0 + min(sp * 0.10, 1.6)) * (1.0 - wob), px);
+		float w = max(size * (1.0 - min(sp * 0.045, 0.35)) * (1.0 + wob), px);
+		float l = max(size * (1.0 + min(sp * 0.18, 1.35)) * (1.0 - wob), px);
 		if (INSTANCE_CUSTOM.z > 0.5) {
 			l *= 1.0 + min(sp * 0.22, 1.5);      // melt strings out as it falls
 			w *= 0.72;
@@ -72,11 +72,13 @@ void fragment() {
 		ALBEDO = mix(vec3(0.030, 0.025, 0.023) * (0.6 + 0.8 * max(n.y, 0.0)), vfx_blackbody(T) * v_col.rgb * 1.15, hot);
 		ALPHA = edge * v_col.a;
 	} else {
-		float fres = pow(1.0 - z, 2.5);
+		// A clear drop turns what is behind it upside down: light from the sky sits in its lower half, the floor in its upper one, and the whole
+		// is dark towards its edge. No bright ring: that is a soap bubble.
 		vec3 h = normalize(v_sun + vec3(0.0, 0.0, 1.0));
-		float glint = pow(max(dot(n, h), 0.0), 60.0) * 3.0 + pow(max(dot(n, -v_sun * vec3(1.0, 1.0, -1.0)), 0.0), 6.0) * 0.35;
-		vec3 c = sky_color * (0.55 + 1.5 * fres + 0.5 * max(n.y, 0.0)) * v_col.rgb + sun_color * glint;
+		float glint = pow(max(dot(n, h), 0.0), 90.0) * 5.0 + pow(max(dot(n, normalize(vec3(-v_sun.xy, 0.9))), 0.0), 14.0) * 0.45;
+		float low = smoothstep(0.35, -0.75, n.y);
+		vec3 c = sky_color * mix(0.42, 1.7, low * low) * mix(0.55, 1.0, z) * v_col.rgb + sun_color * glint;
 		ALBEDO = c;
-		ALPHA = clamp(edge * v_col.a * (0.42 + 0.58 * fres + glint), 0.0, 1.0);
+		ALPHA = clamp(edge * v_col.a * (0.22 + 0.36 * low + 0.18 * (1.0 - z) + glint), 0.0, 1.0);
 	}
 }

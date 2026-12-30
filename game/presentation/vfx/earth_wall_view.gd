@@ -21,6 +21,7 @@ var _stage: int = 0
 var _pieces: bool = false                  # drawn from the pieces: it has been struck
 var _where := PackedVector4Array()
 var _turn := PackedVector4Array()
+var _shade := VfxFields.Shade.new()       # the light in its shadows
 
 
 func _init() -> void:
@@ -56,6 +57,9 @@ func set_rise(t01: float) -> void:
 	if is_equal_approx(prev, _rise):
 		return
 	_mat.set_shader_parameter("u_rise", _rise)
+	if prev <= 0.001 and is_inside_tree():
+		_shade = VfxFields.Shade.new()
+		fields().place_light(_mat, global_position, _shade)
 	if _pieces:
 		_open_cracks()
 	if dust and _rise > prev:
@@ -188,9 +192,11 @@ func _break_ground() -> void:
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
 	var fwd: Vector3 = xf.basis.z.normalized()
+	var opened: bool = f.breaks.trench(xf.origin, right, _width)
 	for k in 3:
 		var p: Vector3 = xf.origin + right * _width * (k - 1) * 0.33
-		f.mark("crack", p, 0.62, 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.18)
+		if not opened:
+			f.mark("crack", p, 0.62, 16.0, Vector3.UP, VfxFields.DUST_TINT, 0.95, 0.0, 0.18)
 		f.chip_burst(VfxFields.CLOD, p + fwd * _thick * 0.4, Vector3.UP + fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
 		f.chip_burst(VfxFields.CLOD, p - fwd * _thick * 0.4, Vector3.UP - fwd * 0.5, 5.0, 2.8, 0.045, VfxFields.ROCK_TINT, xf.origin.y, 0.7)
 	_base_dust(1.1)
@@ -200,8 +206,9 @@ func _base_dust(strength: float) -> void:
 	var f: VfxFields = fields()
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
-	for k in 3:
-		f.dust_burst(xf.origin + right * _width * (k - 1) * 0.36, Vector3.UP, strength * 0.6)
+	var fwd: Vector3 = xf.basis.z.normalized()
+	for k in 4:                      # before it and behind it, or the wall cuts every puff in two
+		f.dust_burst(xf.origin + right * _width * (k - 1.5) * 0.226 + fwd * (_thick * 0.5 + 0.20) * (1.0 if k % 2 == 0 else -1.0), Vector3.UP, strength * 0.5)
 
 
 ## Slabs give way: called by the director on wall_crumble, before the view is released.

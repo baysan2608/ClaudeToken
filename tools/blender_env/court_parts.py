@@ -254,7 +254,7 @@ def bay_roundel(k, m, F, c):
         if np.dot(np.cross(P[1] - P[0], P[2] - P[0]), n) < 0:
             P = P[::-1]
         k.quad("basalt", *P, n=n, uvo=k.r.random(2) * 5)
-    k.lathe("basalt", (c, 1.70, 0), [(0.88, 0.05), (0.86, 0.17)], 32, F, "w", 0.4)
+    k.lathe("basalt", (c, 1.70, 0), [(0.86, 0.17), (0.88, 0.05)], 32, F, "w", 0.4)      # outwards: the inner edge is seen from the middle
     k.lathe("basalt", (c, 1.70, 0), [(1.08, 0.05), (1.10, 0.17)], 32, F, "w", 0.4)
     k.lathe("dressed", (c, 1.70, 0), [(0.0, 0.125), (0.87, 0.125)], 32, F, "w", 0.6)
     boss(k, F, c, 1.70, 0.105, 0.72)
@@ -292,7 +292,7 @@ def bay_spout(k, m, F, c):
         k.block("bronze", (c + s * 0.42 - 0.02, 1.46, 0.15), (c + s * 0.42 + 0.02, 1.58, 0.30), 0.006, F, "k", 0.7)
     k.block("dressed", (c - hw, 0.0, -0.05), (c - 0.20, 0.62, 0.09), 0.025, F, "b")
     k.block("dressed", (c + 0.20, 0.0, -0.05), (c + hw, 0.62, 0.09), 0.025, F, "b")
-    k.block("dressed", (c - 0.20, 0.0, -0.03), (c + 0.20, 0.50, 0.09), 0.015, F, "blr")
+    k.block("dressed", (c - 0.22, 0.0, -0.03), (c + 0.22, 0.50, 0.09), 0.015, F, "blr")      # 2 cm into its neighbours: no light between them
     # falling sheet, trough surface, overflow lip, all in the flow material: uv.y runs with the water, extra = foam
     sheet = [(1.525, 0.20), (1.515, 0.13), (1.44, 0.11), (1.20, 0.115), (0.90, 0.12), (0.53, 0.125)]
     P = k.part("flow")
@@ -531,8 +531,9 @@ def floor(k, m, A):
     for s in (-1, 1):
         z = 0.18 * s
         P = [(a, -0.13, z), (b, -0.13, z), (b, 0.0, z), (a, 0.0, z)]
-        k.quad("basin", *(P if s > 0 else P[::-1]), tone=0.4, step=0.5, n=(0, 0, -s))
+        k.quad("basin", *(P if s < 0 else P[::-1]), tone=0.4, step=0.5, n=(0, 0, -s))
         k.block("bronze", (x1 + 0.01, -0.02, z - 0.03 if s < 0 else z - 0.01), (h - 0.03, 0.008, z + 0.01 if s < 0 else z + 0.03), 0.004, WORLD, "b", 0.55)
+    k.quad("basin", (b, -0.13, -0.18), (b, -0.13, 0.18), (b, 0.0, 0.18), (b, 0.0, -0.18), tone=0.4, step=0.5, n=(-1, 0, 0))      # its end under the trough
     k.part("flow").add([(a, -0.045, -0.18), (a, -0.045, 0.18), (b, -0.022, 0.18), (b, -0.022, -0.18)], (0, 1, 0), [(-0.18, b - a), (0.18, b - a), (0.18, 0), (-0.18, 0)], [(0, 1, 2), (0, 2, 3)], 0.0, [[0.35, -1], [0.35, 1], [0.6, 1], [0.6, -1]])
 
     # metal deck, flush with the collision box; its bronze frame lies in the floor inlay, so it cannot break up at range

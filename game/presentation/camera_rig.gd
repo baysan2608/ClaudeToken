@@ -5,6 +5,9 @@ extends Node3D
 ## to how far apart the fighters are and how fast the player moves. Collision uses the analytic
 ## ArenaMap, so walls and pillars never clip through the lens. Free-standing cover lower than LOW_COVER does not stop the
 ## boom: the lens passes over it, and what then stands before the player fades (`screens`, drawn by ArenaView).
+## The four walls round the court shorten the boom only down to WALL_BOOM. From there on the wall gives way instead of the lens:
+## that side of the court sinks to a parapet (`side_gone`, drawn by ArenaView) and the lens goes out over it. Until the side is
+## down it waits at the inner face. Staged shots stay inside, and all four sides stand for them.
 ##
 ## The lens is long (48 to 37 degrees, vertical) so the rival stays readable on a phone; what that costs
 ## at the edges is paid back by the threat pull here and the off-screen arrows of the HUD.
@@ -36,6 +39,29 @@ const SHORT_WIDE := 20.0           # degrees the lens opens when a wall has push
 const MAX_SLICE := 1.0 / 50.0      # longer frames are simulated in slices, so slow devices see the same moves
 const FOV_NEAR := 48.0
 const FOV_FAR := 37.0
+## The walls round the court, in the order of `side_gone`, and the way out through each.
+const SIDES: Array[String] = ["north_wall", "east_wall", "south_wall", "west_wall"]
+const OUTWARD: Array[Vector3] = [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)]
+const WALL_BOOM := 3.55            # m the boom keeps where one of them stands in its way
+const WALL_OUT := 3.2              # m: never further beyond the inner face
+const WALL_WIDE := 5.0             # degrees the lens opens on that shorter boom, so that the player stays whole in the picture
+const WALL_PAD := 0.12             # m of air, as before every solid
+const SINK := 0.2                  # s until a side is down, and until it stands again
+const RISE := 0.35
+const SINK_EARLY := 0.5            # m of boom before the wall is in its way for good: nobody sees it sink behind the lens
+const SINK_AHEAD := 0.45           # s the rig looks ahead, so that a side is down by the time the lens gets there
+const SINK_QUICK := 0.8            # rad/s: a player who turns the view faster than this gets the wall out of the way as much faster (HASTE at most)
+const HASTE := 5.0
+const BESIDE := 0.25               # m: a boom that near to a pillar of a side has it sink already
+## What is about to come between the player and the lens is met half way: the boom shortens beforehand, at PULL at most, reckoned at each of these
+## moments (s) with the way the player goes and the view turns. (A ledge does not count: over it the lens comes in no faster anyway.)
+const AHEAD: Array[float] = [0.07, 0.14, 0.22, 0.32]
+const RISE_AHEAD := 0.28           # s: it rises over low things that early
+const PULL := 13.0                 # m/s: 0.22 m a tick
+const AHEAD_WIDE := 0.6            # m a second: nobody knows the way that well, so the further ahead, the more room it wants
+const GRAZE := 0.45                # m: a boom that nearly runs along a side does not shorten for so little beyond it, the lens slides along the face
+const RISE_INSIDE := 0.5           # m the lens has to be inside again ...
+const RISE_AFTER := 0.3            # ... for so many seconds
 const NOSE_BACK := 0.6             # m
 const NOSE_WIDE := 5.0             # degrees
 const PHONE := 2.16                # aspect assumed without a viewport (tests)
@@ -55,6 +81,8 @@ const PORTRAIT_FOV := 38.0
 const FALL_LOW := 0.35             # m the pivot sinks
 const FALL_ALONG := 0.55           # m it moves towards the head
 const FALL_BACK := 0.7             # m the boom grows
+const HIDDEN := 2.0                # what it costs a side when something stands before the rival, all of them
+const NECK := 2.5                  # what it costs a side when something in the court pushes the lens right up to the player's neck there
 const FALL_ROOM := 8.0             # how much more a free boom counts when the side is chosen
 const FALL_OFF_WALL := 1.0         # m it keeps from a wall they were thrown against: room for the boom along that wall
 const FALL_WIDE := 16.0            # degrees the lens opens further with a wall behind them
@@ -102,9 +130,17 @@ var cam: Camera3D
 var view := Transform3D.IDENTITY   # this frame's camera pose and lens, before shake (also valid without a scene tree)
 var view_fov := FOV_NEAR
 var aspect := 0.0              # > 0: the shape of the screen, instead of asking the viewport (measuring tools)
-var _walls: ArenaMap           # `arena` without its low cover: what stops the boom
+var side_gone := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])      # 0..1: how far each of SIDES has sunk
+var _faces := PackedFloat32Array([INF, INF, INF, INF])         # how far out the inner face of each lies; INF: no such wall
+var _inside_t := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])      # s the lens has been well inside each
+var _slid := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])          # m the lens is held back by each of them (GRAZE)
+var _leaning := [[], [], [], []]    # tall solids that stand against each of SIDES (wall pillars): they sink with it
+var _inner: ArenaMap           # `arena` without the walls round it and what leans on them: what stands in it and can hide somebody
+var _walls: ArenaMap           # ... and without its low cover: what stops the boom at any length
+var _tall: ArenaMap            # ... and without the ledges the lens can look over: what it may never have between itself and the player
 var _covers: Array[AABB] = []  # the low cover, in the order of `arena.solids`
 var _pivot := Vector3.ZERO
+var _pivot_v := Vector3.ZERO   # how fast it moves on the ground
 var _cur_dist := 4.5
 var _cur_shoulder := 0.85
 var _frame := 0.0              # rad: turns the lens (not the aim) so both fighters sit either side of the middle
@@ -112,9 +148,13 @@ var _idle := 1.0
 var _turn_v := 0.0             # assist turn speed (rad/s), eased so locks never snap
 var _speed := 0.0              # smoothed player speed
 var _drift := Vector3.ZERO     # smoothed player velocity on the ground
+var _vel := Vector3.ZERO       # ... and as it is this moment
 var _foe_drift := Vector3.ZERO # smoothed velocity of the rival
 var _last_foe := Vector3(INF, 0, 0)
 var _lost := false             # a solid hides the rival
+var _looked := 0.0            # rad the player has turned the view since the last frame ...
+var _look_v := 0.0            # ... and how fast that is, rad/s
+var _crowd: Array[Dictionary] = []      # what stands near the lens (_foreground): one list for all the looks round
 var _side_wait := 0.0         # s until the sides are weighed again
 var _last_player := Vector3(INF, 0, 0)
 var _lift := 0.0               # extra elevation when walls pull the camera in
@@ -124,6 +164,7 @@ var _near := 0.0               # 0..1: near enough for one to stand in front of 
 var _fov := FOV_NEAR
 var _mend := Vector2.ZERO      # rad: turned (right, up) to keep both in the picture with a wall behind the player
 var _short := 0.0              # 0..1: how far walls have shortened the boom
+var _walled := 0.0             # 0..1: how far a side of the court has shortened the boom to WALL_BOOM
 var _down := 0.0               # 0..1: the player has been knocked over
 var _falling := false
 var _fall := Vector3.ZERO      # flat direction from their feet to their head
@@ -185,6 +226,7 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_last_player = Vector3(INF, 0, 0)
 	_last_foe = Vector3(INF, 0, 0)
 	_foe_drift = Vector3.ZERO
+	_vel = Vector3.ZERO
 	_lost = false
 	_turn_v = 0.0
 	_speed = 0.0
@@ -198,14 +240,25 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_blend_to = 0.0
 	_cur_shoulder = shoulder
 	_cur_dist = distance
-	_cur_dist = _reach(_offset_dir(), distance)
+	_settle_sides(distance)
 	_fov = FOV_NEAR
 	_short = 1.0 - _boom_share()
+	_walled = _wall_share(distance)
 	_mend = Vector2.ZERO
+	_looked = 0.0
+	_look_v = 0.0
+	_pivot_v = Vector3.ZERO
 	_down = 0.0
 	_falling = false
 	_knock = Vector3.ZERO
 	_knock_v = Vector3.ZERO
+	if arena != null:
+		_pivot = arena.push_out(_pivot, RADIUS + 0.04)
+		for i in 4:                # at once where the first seconds would take it
+			_settle_sides(distance)
+			_collide(1.0, distance)
+		_short = 1.0 - _boom_share()
+		_walled = _wall_share(distance)
 	_apply()
 
 
@@ -222,6 +275,7 @@ func add_input(delta: Vector2) -> void:
 		if _shot != "" and _shot != "orbit":
 			end_shot(0.3)          # the player is looking around: their view now
 	yaw -= delta.x
+	_looked -= delta.x
 	# pitch is the camera's elevation: looking up lowers the camera.
 	pitch = clampf(pitch - delta.y, -0.12, 0.95)
 
@@ -434,6 +488,7 @@ func end_shot(blend_s: float = 0.7, only: String = "") -> void:
 		_blend = 0.0           # there is no good way through the fighters: cut back
 	if _blend <= 0.0:
 		_shot = ""
+		_settle_sides(distance)
 
 
 ## The blur needs its own set of pipelines (no samples, a pass after the picture): compiled at the cut they would stop it for a
@@ -565,6 +620,7 @@ func _start_shot(nm: String, secs: float) -> void:
 	_clock = -1.0
 	_released = false
 	_eye = Vector3(INF, 0, 0)
+	side_gone.fill(0.0)        # a cut: the whole court stands for it
 
 
 # ------------------------------------------------------------------ per frame
@@ -577,6 +633,9 @@ func update_rig(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos:
 		from = player_pos          # placed, not walked
 	var foe: Variant = target_pos
 	var foe_from := _last_foe
+	if dt > 0.0:
+		_look_v = _looked / dt if absf(_looked) > 0.002 else move_toward(_look_v, 0.0, 40.0 * dt)
+		_looked = 0.0
 	for i in n:
 		if n > 1 and target_pos != null and foe_from.x != INF:
 			foe = foe_from.lerp(target_pos, float(i + 1) / n)
@@ -591,6 +650,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	_idle += dt
 	if _last_player.x != INF and dt > 0.0:
 		var v := (player_pos - _last_player) / dt
+		_vel = Vector3(v.x, 0, v.z).limit_length(10.0)
 		_drift = _drift.lerp(Vector3(v.x, 0, v.z).limit_length(8.0), 1.0 - exp(-6.0 * dt))
 		_speed = lerpf(_speed, minf(Vector2(v.x, v.z).length(), 16.0), 1.0 - exp(-6.0 * dt))
 	_last_player = player_pos
@@ -606,6 +666,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	# Follow: tight on the ground plane, softer in height so steps and jumps don't bounce the frame.
 	_follow_fall(dt)
 	var want_pivot := player_pos + Vector3(0, height - FALL_LOW * _down, 0) + _fall * FALL_ALONG * _down * _boom_share()
+	var was := _pivot
 	var kh := 1.0 - exp(-(13.0 + 17.0 * _short) * dt)      # close up a lag of a hand's width is a lot
 	_pivot.x = lerpf(_pivot.x, want_pivot.x, kh)
 	_pivot.z = lerpf(_pivot.z, want_pivot.z, kh)
@@ -615,6 +676,7 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		if _down > 0.0:
 			var room := _walls.push_out(_pivot, RADIUS + FALL_OFF_WALL) - _pivot
 			_pivot += room * _down * (1.0 - smoothstep(0.05, 0.4, minf(absf(room.x), absf(room.z))))      # (in a corner there is none to gain)
+	_pivot_v = Vector3(_pivot.x - was.x, 0.0, _pivot.z - was.z) / maxf(dt, 1e-3)
 	_assist(dt, player_pos, target_pos, threat_pos)
 	var sep := 6.0
 	if target_pos != null:
@@ -628,13 +690,15 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	if not reduced_motion:
 		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
 	# A wall behind the player: a wider lens, so the rival stays in the picture above them. Opens as fast as the boom shortens.
+	_walled = lerpf(_walled, _wall_share(want_dist), 1.0 - exp(-6.0 * dt))
 	_short = lerpf(_short, 1.0 - _boom_share(), 1.0 - exp(-(9.0 if 1.0 - _boom_share() > _short else 3.0) * dt))
 	_fov = lerpf(_fov, want_fov, 1.0 - exp(-4.0 * dt))
+	_sink_sides(dt, want_dist)
 	_collide(dt, want_dist)
 	_balance(dt, player_pos, target_pos)
 	var mend := _mend
 	_mend = Vector2.ZERO
-	if _short > 0.05 or _down > 0.0 or mend != Vector2.ZERO:
+	if _short > 0.05 or _whole() > 0.01 or _down > 0.0 or mend != Vector2.ZERO:
 		var way := (_missing() - mend) * (1.0 - exp(-14.0 * dt))
 		# on top of the aim's own turn, but the two together stay a calm turn
 		var side := MEND if way.x * _turn_v >= 0.0 else clampf(CALM - absf(_turn_v), 0.4, MEND)
@@ -782,23 +846,24 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 		yaw = base + k
 		var dir := _offset_dir()
 		_cur_shoulder = minf(saved_side, _free_side(saved_side))
-		var got := _reach(dir, distance)
+		var got := _reach_inside(dir, distance)
 		var eye := _pivot + _right() * _cur_shoulder + dir * got
 		# Where the player will be in a moment: turn before the pillar arrives, not after.
 		var next := eye + _drift * 0.45
 		var th := _wall_hit(_pivot + _drift * 0.45, next)
 		if th >= 0.0:
 			got = minf(got, lerpf(distance * th, got, 0.35))
-		var cost := absf(k) + (2.2 + FALL_ROOM * _down) * (1.0 - got / distance)
+		var cost := absf(k) + (2.2 + FALL_ROOM * _down) * (1.0 - got / distance) + NECK * smoothstep(2.4, 1.0, got)
 		var off := atan2(gap * sin(absf(k)), got + gap * cos(k))     # where the rival lands in the frame
 		cost += maxf(0.0, off - 0.6) * 5.0
-		if not arena.has_los(eye, focus + Vector3(0, 1.3, 0)):
-			cost += 0.9
+		var hides := _hidden(eye, focus)
+		if hides > 0.0:
+			cost += HIDDEN * hides
 			lost = lost or dodge == _dodge
-		elif not arena.has_los(eye, soon + Vector3(0, 1.3, 0)):
-			cost += 0.5
+		else:
+			cost += 0.55 * _hidden(eye, soon)
 		# Nor may a pillar beside the line take over the picture and hide what comes from that side.
-		cost += 7.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov) - 0.04)
+		cost += 7.0 * maxf(0.0, _foreground(eye, yaw + _frame, _fov, true) - 0.04)
 		if dodge == _dodge:
 			cost -= 0.25
 		if cost < best_cost:
@@ -811,20 +876,25 @@ func _choose_side(player_pos: Vector3, focus: Vector3) -> void:
 
 
 ## Share of the frame (0..1) taken by solids within COVER_RANGE of a lens at `eye` that looks along
-## `look_yaw`: a few sight lines across the frame, each with the height the solid has there.
-func _foreground(eye: Vector3, look_yaw: float, fov: float) -> float:
+## `look_yaw`: a few sight lines across the frame, each with the height the solid has there. The follow camera (`follow`) asks about what
+## stands in the court and what leans on a side the lens is not past; the staged shots, which stay inside, about everything.
+func _foreground(eye: Vector3, look_yaw: float, fov: float, follow: bool = false) -> float:
 	if arena == null:
 		return 0.0
 	var half_v := deg_to_rad(fov) * 0.5
 	var half_h := atan(tan(half_v) * _aspect())
 	const N := 7
 	var sum := 0.0
-	var near: Array[Dictionary] = []
-	for s in arena.solids:
-		var mn: Vector3 = s.min
-		var mx: Vector3 = s.max
-		if mx.y > 0.6 and Vector2(eye.x - clampf(eye.x, mn.x, mx.x), eye.z - clampf(eye.z, mn.z, mx.z)).length() < COVER_RANGE:
+	var near := _crowd
+	near.clear()
+	for s: Dictionary in (_inner if follow else arena).solids:
+		if _is_near(eye, s):
 			near.append(s)
+	if follow:
+		for i in SIDES.size():
+			for s: Dictionary in _leaning[i]:
+				if _before(i, eye, s) and _is_near(eye, s):
+					near.append(s)
 	if near.is_empty():
 		return 0.0
 	for i in N:
@@ -841,6 +911,12 @@ func _foreground(eye: Vector3, look_yaw: float, fov: float) -> float:
 			share = maxf(share, minf(top, VIEW_TILT + half_v) - maxf(bottom, VIEW_TILT - half_v))
 		sum += share / (2.0 * half_v)
 	return sum / N
+
+
+static func _is_near(eye: Vector3, s: Dictionary) -> bool:
+	var mn: Vector3 = s.min
+	var mx: Vector3 = s.max
+	return mx.y > 0.6 and Vector2(eye.x - clampf(eye.x, mn.x, mx.x), eye.z - clampf(eye.z, mn.z, mx.z)).length() < COVER_RANGE
 
 
 func _aspect() -> float:
@@ -897,17 +973,254 @@ static func is_low_cover(solid: Dictionary) -> bool:
 func _sort_solids() -> void:
 	_covers.clear()
 	_walls = null
+	_tall = null
+	_inner = null
+	_faces.fill(INF)
+	side_gone.fill(0.0)
+	_inside_t.fill(0.0)
+	_slid.fill(0.0)
+	_leaning = [[], [], [], []]
 	if arena == null:
 		return
 	_walls = ArenaMap.new()
+	_tall = ArenaMap.new()
+	_inner = ArenaMap.new()
 	for s in arena.solids:
+		var i := SIDES.find(String(s.name))
+		if i >= 0:
+			_faces[i] = maxf(OUTWARD[i].dot(s.min), OUTWARD[i].dot(s.max)) - absf(OUTWARD[i].dot(s.max - s.min))
+	for s in arena.solids:
+		if SIDES.has(String(s.name)):
+			continue
+		var by := leans_on(s)
+		if by >= 0:
+			_leaning[by].append(s)
+			continue
+		_inner.add_box(s.min, s.max, s.kind, s.surface, s.name)
 		if is_low_cover(s):
 			_covers.append(AABB(s.min, s.max - s.min))
 		else:
-			var top: Vector3 = s.max
-			if s.kind == "wall" and maxf(maxf(absf(s.min.x), absf(top.x)), maxf(absf(s.min.z), absf(top.z))) > arena.half_size:
-				top.y = 20.0            # the walls round the court: a lifted boom must not look in from outside
-			_walls.add_box(s.min, top, s.kind, s.surface, s.name)
+			_walls.add_box(s.min, s.max, s.kind, s.surface, s.name)
+			if float(s.max.y) >= LOW_COVER:
+				_tall.add_box(s.min, s.max, s.kind, s.surface, s.name)
+
+
+# ------------------------------------------------------------------ the walls round the court
+
+## The side (index into SIDES) that a tall solid stands against, or -1.
+func leans_on(solid: Dictionary) -> int:
+	if solid.kind == "ledge" or is_low_cover(solid) or SIDES.has(String(solid.name)):
+		return -1
+	for i in SIDES.size():
+		if _faces[i] != INF and maxf(OUTWARD[i].dot(solid.min), OUTWARD[i].dot(solid.max)) > _faces[i] - 0.05:
+			return i
+	return -1
+
+
+## Does a solid that leans on side `i` stand before a lens at `eye`, where it hides something or crowds the picture? Not if the lens is beside or
+## behind it, because it has sunk by then.
+func _before(i: int, eye: Vector3, s: Dictionary) -> bool:
+	return OUTWARD[i].dot(eye) < minf(OUTWARD[i].dot(s.min), OUTWARD[i].dot(s.max))
+
+
+## Nothing that stands in the court between two points (its own walls aside).
+func _clear(eye: Vector3, at: Vector3) -> bool:
+	if not _inner.has_los(eye, at):
+		return false
+	for i in SIDES.size():
+		for s: Dictionary in _leaning[i]:
+			if _before(i, eye, s) and ArenaMap._slab(eye, at - eye, s.min, s.max) >= 0.0:
+				return false
+	return true
+
+
+## 0..1: how much of a fighter at `at` something hides from a lens at `eye`: the middle and both shoulders.
+func _hidden(eye: Vector3, at: Vector3) -> float:
+	var side := Vector3(at.z - eye.z, 0.0, eye.x - at.x).normalized() * BODY_HALF
+	var chest := at + Vector3(0, 1.3, 0)
+	return (float(not _clear(eye, chest - side)) + float(not _clear(eye, chest)) + float(not _clear(eye, chest + side))) / 3.0
+
+
+## Metres along `dir` until something that leans on side `i` stops the lens; INF: nothing does.
+func _to_leaning(i: int, from: Vector3, dir: Vector3, want: float) -> float:
+	var got := INF
+	var grow := Vector3.ONE * RADIUS
+	for s: Dictionary in _leaning[i]:
+		var t := ArenaMap._slab(from, dir * want, s.min - grow, s.max + grow)
+		if t >= 0.0:
+			got = minf(got, maxf(MIN_DIST, t * want - WALL_PAD))
+	return got
+
+## Metres along `dir` from `from` until the lens is at the inner face of side `i`; INF if it never gets there.
+func _to_face(i: int, from: Vector3, dir: Vector3) -> float:
+	var k := OUTWARD[i].dot(dir)
+	if k < 1e-3 or _faces[i] == INF:
+		return INF
+	return maxf(MIN_DIST, (_faces[i] - RADIUS + GRAZE * (1.0 - k) - OUTWARD[i].dot(from)) / k - WALL_PAD)
+
+
+## The boom of length `want`, cut off by the sides that stand; one that is down leaves it WALL_BOOM, or with `most` as much as WALL_OUT allows.
+func _past_sides(from: Vector3, dir: Vector3, want: float, most: bool = false) -> float:
+	var got := want
+	for i in SIDES.size():
+		var t := _to_face(i, from, dir)
+		if t < want and side_gone[i] >= 1.0:
+			var far := (_faces[i] + WALL_OUT - OUTWARD[i].dot(from)) / OUTWARD[i].dot(dir)
+			t = far if most else maxf(t, minf(WALL_BOOM, far))
+		elif side_gone[i] < 1.0 and not _leaning[i].is_empty():
+			t = minf(t, _to_leaning(i, from, dir, want))
+		got = minf(got, t)
+	return got
+
+
+## 0..1: how much of the way from `want` down to WALL_BOOM the boom has come where a side of the court is in its way.
+func _wall_share(want: float) -> float:
+	if want <= WALL_BOOM:
+		return 0.0
+	var from := _pivot + _right() * _cur_shoulder
+	var got := want
+	for i in SIDES.size():
+		got = minf(got, _to_face(i, from, _offset_dir()))
+	return clampf((want - got) / (want - WALL_BOOM), 0.0, 1.0)
+
+
+## Would the lens have to leave the court on side `i`, on a boom of `want` metres from `from`? Not if something in the court stops it first.
+func _leaves(i: int, from: Vector3, dir: Vector3, want: float) -> bool:
+	var t := _to_face(i, from, dir)
+	if t >= minf(want, WALL_BOOM + SINK_EARLY):
+		t = _to_leaning(i, from, dir, want)
+		if t >= want:
+			return false
+	var stop := _stop(from, dir * want, _walls)
+	return stop < 0.0 or stop * want - WALL_PAD > t
+
+
+## Which sides sink and which come back. A side starts to sink a moment before the lens needs it, and stays down until the lens has
+## been well inside for a while.
+func _sink_sides(dt: float, want: float) -> void:
+	if arena == null:
+		return
+	if _shot != "":
+		side_gone.fill(0.0)
+		return
+	var from := _pivot + _right() * _cur_shoulder
+	var dir := _offset_dir()
+	var soon := from + (_drift if _drift.length_squared() > _vel.length_squared() else _vel) * SINK_AHEAD      # (a gust throws them faster than the drift follows)
+	var turn := (_turn_v + _look_v) * SINK_AHEAD
+	var eye := from + dir * _cur_dist
+	var down := dt / SINK * _haste()
+	for i in SIDES.size():
+		if _faces[i] == INF:
+			continue
+		if _leaves(i, from, dir, want) or _will_leave(i, soon, dir, turn, want) or _brushes(i, from, eye):
+			_inside_t[i] = 0.0
+			side_gone[i] = _toward_one(side_gone[i], down)
+			continue
+		var inside := OUTWARD[i].dot(eye) < _faces[i] - RISE_INSIDE
+		for s: Dictionary in _leaning[i]:
+			inside = inside and not AABB(s.min, s.max - s.min).grow(RADIUS + 0.1).has_point(eye)
+		_inside_t[i] = _inside_t[i] + dt if inside else 0.0
+		if _inside_t[i] >= RISE_AFTER:
+			side_gone[i] = move_toward(side_gone[i], 0.0, dt / RISE)
+		elif side_gone[i] > 0.0:
+			side_gone[i] = _toward_one(side_gone[i], down)
+
+
+## Does the boom nearly touch a pillar of that side? The first tick of a flick would run it into the stone.
+func _brushes(i: int, from: Vector3, eye: Vector3) -> bool:
+	if OUTWARD[i].dot(eye - from) < -0.45 * from.distance_to(eye):
+		return false          # the view is turned to that side: it is what one looks at
+	var grow := Vector3.ONE * (RADIUS + BESIDE)
+	for s: Dictionary in _leaning[i]:
+		if float(s.max.y) > eye.y and ArenaMap._slab(from, eye - from, s.min - grow, s.max + grow) >= 0.0:
+			return true
+	return false
+
+
+func _haste() -> float:
+	return clampf(absf(_look_v) / SINK_QUICK, 1.0, HASTE)
+
+
+static func _toward_one(gone: float, by: float) -> float:
+	return 1.0 if gone + by > 0.9999 else gone + by
+
+
+## The same by the end of a turn of `turn` rad, or on the way there: a quick look round crosses more than one side.
+func _will_leave(i: int, from: Vector3, dir: Vector3, turn: float, want: float) -> bool:
+	var n := clampi(ceili(absf(turn) / 0.5), 1, 5)
+	for k in n:
+		if _leaves(i, from, dir.rotated(Vector3.UP, turn * (k + 1) / n), want):
+			return true
+	return false
+
+
+## How long the boom may be now, so that it need not shorten faster than PULL when what is ahead (AHEAD) comes between: solids in the court, and
+## sides that will not be down by then.
+func _foreseen(want: float) -> float:
+	var got := INF
+	var turn := _turn_v + _look_v
+	var way := _pivot_v.limit_length(12.0)
+	if way.length_squared() < 0.01 and absf(turn) < 0.05:
+		return got
+	var sooner := 0.0
+	var now := _pivot + _right() * _cur_shoulder
+	for t in AHEAD:
+		var wide := RADIUS + 0.05 + AHEAD_WIDE * t
+		var p := _walls.push_out(_pivot + way * t, wide + 0.04)
+		var o := p + _right().rotated(Vector3.UP, turn * t) * _cur_shoulder
+		var side := _walls.segment_hit(p, o, wide)
+		if side >= 0.0:
+			o = p.lerp(o, maxf(0.0, side - 0.06))
+		var dir := _offset_dir().rotated(Vector3.UP, turn * t)
+		var free := want
+		var hit := _tall.segment_hit(o, o + dir * want, wide)
+		if hit >= 0.0 and _tall.segment_hit(now, now + _offset_dir() * want, wide) >= 0.0:      # it is that near already: no guessing
+			hit = _tall.segment_hit(o, o + dir * want, RADIUS)
+		if hit > 0.0:
+			free = maxf(MIN_DIST, want * hit - WALL_PAD)
+		for i in SIDES.size():
+			if (1.0 - side_gone[i]) * SINK / _haste() > t:
+				free = minf(free, minf(_to_face(i, o, dir), _to_leaning(i, o, dir, want)))
+		got = minf(got, free + PULL * sooner)      # it can come at any time since the last look
+		sooner = t
+	return got
+
+
+## After a cut everything is at once where it belongs: the sides the lens has to pass are down, the others stand.
+func _settle_sides(want: float) -> void:
+	if arena == null:
+		return
+	var from := _pivot + _right() * _cur_shoulder
+	var dir := _offset_dir()
+	for i in SIDES.size():
+		side_gone[i] = float(_faces[i] != INF and _leaves(i, from, dir, want))
+		_inside_t[i] = 0.0
+	_cur_dist = _reach(dir, want)
+
+
+## Has the lens left the court (over a side that is down)?
+func outside() -> bool:
+	for i in SIDES.size():
+		if OUTWARD[i].dot(view.origin) > _faces[i]:
+			return true
+	return false
+
+
+## Can the lens at `eye` see `at`? Sides that are down hide nobody.
+func sees(eye: Vector3, at: Vector3) -> bool:
+	if _inner == null:
+		return true
+	if not _inner.has_los(eye, at):
+		return false
+	for i in SIDES.size():
+		if side_gone[i] >= 1.0:
+			continue
+		if OUTWARD[i].dot(eye) > _faces[i]:
+			return false
+		for s: Dictionary in _leaning[i]:
+			if ArenaMap._slab(eye, at - eye, s.min, s.max) >= 0.0:
+				return false
+	return true
 
 
 ## Height the lens needs at (x, z) to stay above low cover, falling away softly beside it, so passing over one never jolts.
@@ -938,15 +1251,33 @@ func screens(box: AABB) -> bool:
 
 ## How far the camera can step to the player's right, up to want.
 func _free_side(want: float) -> float:
-	var st := _wall_hit(_pivot, _pivot + _right() * (want + 0.05))
-	return want if st < 0.0 else maxf(0.0, (want + 0.05) * st - 0.05)
+	var r := _right()
+	var st := _wall_hit(_pivot, _pivot + r * (want + 0.05))
+	var got := want if st < 0.0 else maxf(0.0, (want + 0.05) * st - 0.05)
+	for i in SIDES.size():      # the shoulder point itself never leaves the court
+		var k := OUTWARD[i].dot(r)
+		if k > 1e-3 and _faces[i] != INF:
+			got = minf(got, maxf(0.0, (_faces[i] - RADIUS - OUTWARD[i].dot(_pivot)) / k - 0.05))
+	return got
 
 
 ## Free distance from the shoulder point along dir, up to want.
 func _reach(dir: Vector3, want: float) -> float:
-	var o := _pivot + _right() * _cur_shoulder
-	var t := _wall_hit(o, o + dir * want)
-	return want if t < 0.0 else maxf(MIN_DIST, want * t - 0.12)
+	return _past_sides(_pivot + _right() * _cur_shoulder, dir, _reach_inside(dir, want))
+
+
+## Where on the way `by` from `o` stone stops the lens, 0 to 1; -1: nowhere. Wedged beside a corner of stone, but looking away from it, counts as free.
+static func _stop(o: Vector3, by: Vector3, among: ArenaMap) -> float:
+	var t := among.segment_hit(o, o + by, RADIUS)
+	return -1.0 if t == 0.0 and among.segment_hit(o + by.normalized() * 0.14, o + by, RADIUS) < 0.0 else t
+
+
+## The same with nothing round the court.
+func _reach_inside(dir: Vector3, want: float, among: ArenaMap = _walls) -> float:
+	if among == null:
+		return want
+	var t := _stop(_pivot + _right() * _cur_shoulder, dir * want, among)
+	return want if t < 0.0 else maxf(MIN_DIST, want * t - WALL_PAD)
 
 
 ## Walls pull the camera in at once (never clip) and let it out slowly; low cover it looks over; when pulled in it rises and
@@ -959,27 +1290,66 @@ func _collide(dt: float, want_dist: float) -> void:
 	_lift = 0.0
 	var limit := _reach(_offset_dir(), want_dist)
 	var want_lift := clampf(1.0 - limit / want_dist, 0.0, 1.0) * 0.6
-	if arena != null and limit < want_dist * 0.75:
-		# Backed against a low pillar: over the top of it instead of into the player's neck.
-		for over: float in [0.35, 0.55, 0.75]:
-			_lift = over
-			var up := _pivot + _right() * _cur_shoulder + _offset_dir() * want_dist
-			if maxf(absf(up.x), absf(up.z)) > arena.half_size - 0.3:
-				break                          # that is the court's own wall
-			if _reach(_offset_dir(), want_dist) > want_dist * 0.85:
-				want_lift = over
-				break
+	if arena != null:
+		var over := _lift_over(want_dist)
+		if over > 0.0:
+			want_lift = minf(want_lift, over)      # so much and no more
+		if over == 0.0 and (_pivot_v.length_squared() > 0.04 or absf(_turn_v + _look_v) > 0.1):      # ... and early enough to be up there when it comes
+			var at := _pivot
+			var to := yaw
+			_pivot = _walls.push_out(_pivot + _pivot_v * RISE_AHEAD, RADIUS + 0.04)
+			yaw += (_turn_v + _look_v) * RISE_AHEAD
+			_lift = 0.0
+			if _reach_inside(_offset_dir(), want_dist, _tall) >= want_dist:      # (nobody looks over a pillar)
+				over = _lift_over(want_dist)
+			_pivot = at
+			yaw = to
+		want_lift = maxf(want_lift, over)
 	want_lift += FALL_RISE * _down * clampf(1.4 - 2.0 * limit / want_dist, 0.0, 1.0)
 	want_lift = maxf(want_lift, _lift_over_ledge(want_lift, limit))
 	_lift = saved
 	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
 	if _lift > 0.01:
 		limit = _reach(_offset_dir(), want_dist)
+	var slowest := _cur_dist - PULL * dt      # whatever is not between the lens and the player pulls it in no faster than that
 	if limit < _cur_dist:
-		# Ease the comfortable part of the move, but never leave the camera behind the obstacle.
-		_cur_dist = limit if limit < want_dist - 0.05 else lerpf(_cur_dist, limit, 1.0 - exp(-5.0 * dt))
+		# Ease the comfortable part of the move, but never leave the camera behind the obstacle. Over a side that is down nothing is in the way, and
+		# over a ledge the lens comes in above the top of it.
+		var o := _pivot + _right() * _cur_shoulder
+		var hard := _past_sides(o, _offset_dir(), _reach_inside(_offset_dir(), want_dist, _tall), true)
+		_cur_dist = minf(_cur_dist, hard) if hard < want_dist - 0.05 else _cur_dist
+		var low := _reach_inside(_offset_dir(), want_dist)
+		if low < _cur_dist and low < want_dist - 0.05:
+			_cur_dist = minf(_cur_dist, maxf(low, slowest))
+		if limit < _cur_dist:
+			_cur_dist = minf(_cur_dist, maxf(slowest, lerpf(_cur_dist, limit, 1.0 - exp(-5.0 * dt))))
 	else:
 		_cur_dist = lerpf(_cur_dist, limit, 1.0 - exp(-3.0 * dt))
+	if arena != null and dt < 0.5:
+		var foreseen := _foreseen(want_dist)
+		if foreseen < _cur_dist:
+			_cur_dist = minf(_cur_dist, maxf(foreseen, slowest))
+	_slide(dt)
+
+
+## Backed against something low: how much the lens has to rise to look over the top of it, instead of into the player's neck. 0: nothing there, or
+## too tall.
+func _lift_over(want_dist: float) -> float:
+	_lift = 0.0
+	if _reach_inside(_offset_dir(), want_dist) < want_dist * 0.75:
+		for over: float in [0.2, 0.32, 0.43, 0.55, 0.75]:
+			_lift = over
+			if _reach_inside(_offset_dir(), want_dist) > minf(want_dist * 0.85, WALL_BOOM):
+				return over
+	return 0.0
+
+
+## Holds the lens before the sides that stand; one that has gone down lets it go gently.
+func _slide(dt: float) -> void:
+	var eye := _pivot + _right() * _cur_shoulder + _offset_dir() * _cur_dist
+	for i in SIDES.size():
+		var over := maxf(0.0, OUTWARD[i].dot(eye) - (_faces[i] - RADIUS)) if _faces[i] != INF else 0.0
+		_slid[i] = over if side_gone[i] < 1.0 else minf(over, maxf(0.0, _slid[i] - 3.0 * dt))
 
 
 ## Low ledges between the lens and the player's feet make them look sunk into the floor: a little higher
@@ -1123,13 +1493,16 @@ func _follow_pose() -> Transform3D:
 	var p := o + dir * _cur_dist
 	var free := p              # the eye may be shoved off a corner, the direction it looks in may not
 	if arena != null:
+		for i in SIDES.size():
+			p -= OUTWARD[i] * _slid[i]
 		p = _walls.push_out(p, 0.14)
-		p.y = maxf(p.y, maxf(arena.ground_height(p.x, p.z, p.y) + 0.35, _over_cover(p)))
+		var floor_y := arena.ground_height(clampf(p.x, 0.01 - _faces[3], _faces[1] - 0.01), clampf(p.z, 0.01 - _faces[0], _faces[2] - 0.01), p.y)      # (its walls are no floor)
+		p.y = maxf(p.y, maxf(floor_y + 0.35, _over_cover(p)))
 		free.y = p.y
 	# Look along the boom, aimed a touch above the shoulder so the far fighter sits near the middle.
 	# A boom lifted by walls keeps looking out at the court, not down at the player's feet; the shorter it is, the less, or the
 	# player would drop out of the bottom of the picture.
-	var ahead := _lift * 3.2 * _boom_share()
+	var ahead := _lift * 3.5 * _boom_share()
 	var at := o + Vector3(0, 0.22, 0) + forward_flat() * ahead
 	var pose := _look(p, p + (at - free).rotated(Vector3.UP, _frame))
 	if _mend == Vector2.ZERO:
@@ -1157,6 +1530,16 @@ func _missing() -> Vector2:
 		a = a.clamp(-room - Vector2(0.7, 0.5), room + Vector2(0.7, 0.5))
 		turn = turn.clamp(a - room, a + room)
 	turn *= smoothstep(0.05, 0.35, _short)
+	var whole := _whole()
+	if whole > 0.01 and _last_player.x != INF:      # there is room to see the player from head to foot
+		var q := inv * (_last_player + Vector3(0, 0.03, 0))
+		var feet := atan2(q.y, maxf(-q.z, 0.2)) + half_v * 0.985
+		var down := maxf(feet, -0.2) * whole
+		if _last_foe.x != INF:      # ... but a rival far across the court does not leave the picture for the player's shoes
+			var f := inv * (_last_foe + Vector3(0, 1.1, 0))
+			down = maxf(down, minf(0.0, atan2(f.y, maxf(-f.z, 0.2)) - half_v * 0.63))
+		if feet < 0.0:
+			turn.y = minf(turn.y, down)
 	if _down > 0.0 and _last_player.x != INF:
 		var lies := turn
 		var room := Vector2(half_h, half_v) * 0.86
@@ -1171,7 +1554,12 @@ func _missing() -> Vector2:
 
 ## The lens with what a wall behind the player adds to it.
 func _lens() -> float:
-	return _fov + (SHORT_WIDE + FALL_WIDE * _down) * _short
+	return _fov + (SHORT_WIDE + FALL_WIDE * _down) * _short + WALL_WIDE * maxf(_walled, 1.1 * _whole())
+
+
+## 0..1: how much the lens has to turn down to show the player from head to foot, with a side of the court in its way or looking over a kiln.
+func _whole() -> float:
+	return maxf(_walled, smoothstep(0.2, 0.35, _lift) * _boom_share())
 
 
 func _apply() -> void:

@@ -7,7 +7,7 @@ Code `game/presentation/vfx/`, shaders `game/presentation/shaders/`, simulation 
 ## How it fits together
 
 ```
-CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWaveView, WaterBlobView, IceView ...  (what a body IS)
+CombatWorld (60 Hz truth) --push_state/render--> BodyViews --> StoneView, LavaWaveView, WaterBody, IceView ...  (what a body IS)
                           \                          \-------> MatterTrails (dust, grit, drips, steam that FOLLOW a body)
                            \--events--> FxDirector --> ImpactFX, FireBurstFX, LightningArcFX ... + marks, chips     (what HAPPENED)
                                                                      \--> VfxPool.fields (VfxFields): seven shared GPU particle fields
@@ -36,6 +36,11 @@ intensity**:
   `expo` in every self-lit shader) and `VfxLight.scene_scale`, so a flame has the same colour in both.
 * `VfxMaterials.set_court()` hands every effect the look of the court it lies in (`ArenaView._lend_look`): the sky and walls a puddle mirrors, the light
   from everywhere, the tint of loose rock and of the rubble on this floor. Values per court: `ArenaView.ROCK`. Materials made later get them too.
+* A stone knows the light of its shadows: `fields.place_light(material, at, shade)` asks with one ray at a time (12 at first, then one every 6 frames while it moves)
+  how much of the floor near by lies in the sun, and `stone.gdshader` adds sky from above, sunlit floor from below and the side, and the walls that face the sun
+  (`shade_sky`, `shade_floor`, `shade_from`), less in cracks, more on worn edges; cool on faces that look up, warm at the foot and gone at 1.5 m. Raised walls, loose and held stones and what is left of them have it; it goes out on a stone in flight (`u_threat`).
+* Dust knows whether it is born in the shade: `dust_burst` asks once (`shade_at`), `whirl` at four heights, a lone dust `puff` for itself. The answer travels in the
+  alpha of the instance (`_puff_color`: opacity + stretch in whole numbers + 64 x eighths of shade). A burst that drifts across the edge of a shadow keeps the light it was born in. Steam and smoke do not ask.
 * `VfxLight` falls off gently (`omni_attenuation` 0.75) and a jet's lamp stays 0.9 m ahead of the hand: a fighter close by is tinted, not burnt out.
 * `VfxMaterials.flash_scale()` scales sudden light: 1; 0.55 with `GameSettings.reduced_motion`; 0.35 if a setting named `reduced_flashes` is ever added
   and true (it is read by name). Below 1, lightning neither flickers nor strokes twice. The warning before a strike is never dimmed.
@@ -44,25 +49,28 @@ intensity**:
 
 | what | class (pool key, cap) | notes |
 |---|---|---|
-| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, threat, floor_y)` tumbles in flight, rolls without slipping, sways when held. It settles only on one of up to three broad faces found by `VfxMesh.rock_hull` (support at least 0.8 of the radius across, centre must climb 8 % to tip over); from 40 kg up on the steadiest of them (`VfxMesh.tipsy`: low centre, broad foot), bedded 9 % of its radius into the ground. A settled stone sleeps (`is_asleep()`) until it moves, is grabbed or its floor changes. `set_thermal(heat, melt)`: from about 12 % heat fissures light up cherry red, turn orange with the temperature while the skin between them darkens and then glows dull red itself; corners soften before the first melt, then the body sags and drips; `set_crust` skins it over again |
-| Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid shaped in the vertex shader from 16 path points: blunt, rounded front of three pillow lobes that always meets the floor, wandering banks, thick tail. `set_state(melt, crust, speed, heat)`: about 60 % of the front is open melt, a quarter still behind it; plates in between glow dull red from below and folds bow downstream. The simulation's melt and heat drive the closing; the drawn values may fall no faster than `SKIN_RATE` / `GLOW_RATE`, so a quenched flow skins over within a second and loses its last red about 2 s after. Embers, spatter, glowing-to-dark scorch, one lamp just ahead of the front, heat shimmer at quality 2 |
-| Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips; once hit it is drawn from the pieces it will break into, so its cracks are the later break |
+| Stone, any temperature | `StoneView` (stone, 24) | 4 sculpts with baked normal / occlusion / wear, per-stone proportions. `track(pos, vel, on_ground, held, dt, hands, threat, floor_y)` tumbles in flight, rolls without slipping, sways when held. In the hand it has weight (`_hang`, an offset that is drawn only): it sticks for 0.06 s and trembles, comes loose, swings about 6 cm past the hands and settles (4 Hz at 20 kg, 2.2 Hz at 45 kg), sheds dust and grit for 0.4 s; never more than 0.18 m from its body and under 1 cm when it leaves. It settles only on one of up to three broad faces found by `VfxMesh.rock_hull` (support at least 0.8 of the radius across, centre must climb 8 % to tip over); from 40 kg up on the steadiest of them (`VfxMesh.tipsy`: low centre, broad foot), bedded 9 % of its radius into the ground. A settled stone sleeps (`is_asleep()`) until it moves, is grabbed or its floor changes. `set_thermal(heat, melt)`: from about 12 % heat fissures light up cherry red, turn orange with the temperature while the skin between them darkens and then glows dull red itself; corners soften before the first melt, then the body sags and drips; `set_crust` skins it over again |
+| Lava front and ridge | `LavaWaveView` (lava_wave, 4) | static grid (60 x 26) shaped in the vertex shader from 16 path points. Its age is the distance behind the tip: a steep front of three or four blunt lobes that break out in turns, one every 0.4 s, never more than 0.1 m from the simulated front; open melt with a few drifting rafts of skin, brightest on the steep face; then a skin whose folds (dark crests, melt between them) hang downstream; no cell of the crust map shows in the first two metres. Behind that plates, in stretches that have closed and others that have not. The banks cool first; they swell and pinch, and small toes run out of them, at most 0.1 m wider than the simulated flow. `set_state(melt, crust, speed, heat)`: the simulation's melt and heat drive the closing; the drawn values may fall no faster than `SKIN_RATE` / `GLOW_RATE`, so a quenched flow skins over within a second and loses its last red about 2 s after. Lumps of skin roll ahead (`HOT` chips), embers, spatter, glowing-to-dark scorch, heat shimmer at quality 2, one lamp just ahead of the front, `LIGHT_COLOR` (1.0, 0.68, 0.16): yellower than the melt looks, or blue shade turns pink. `LavaWaveView.nearest(p, r).contact()`: the line on which it touches water |
+| Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips; once hit it is drawn from the pieces it will break into, so its cracks are the later break; `_break_ground` opens a trench under it (`GroundBreak.trench`) |
+| Torn paving | `GroundBreak` (`fields.breaks`, 6 holes) | see The paving opens |
 | What breaks | `WallDebris` (debris, 5) | the 24 pieces of a wall, 8 of a boulder, 8 of ice fall away from the blow, lie 20 s, sink in 1.5 s. See Pieces |
-| Held water | `WaterBlobView` (water_blob, 3) | oscillation modes, stretch from acceleration, lens refraction, frost creeping over while freezing |
-| Water guard | `WaterShieldView` (water_shield, 2) | a wave thrown up and held: crest of foam, two or three heavy folds sliding down, lower edge torn into strings of different length. Clear blue carried by the folds, thin enough to see the opponent through; `face(dir)`, `impact(at)` ripple |
-| Stream, whip | `WaterRibbonView` (water_ribbon, 4) | tube along the last 14 ticks, rope bulges, sheds droplets; `set_sheet(1)` for the whip |
+| Water that is drawn, held, thrown, spilled; the whip; the ring that announces it; the water of an ice lance | `WaterBody` (water_body, 4) | see Water. One body from the first drop to the last |
+| Water guard | `WaterShieldView` (water_shield, 2) | a film poured from an uneven rope of water at its upper edge, with holes, folds sliding down and a torn hem; open within 0.12 s and clear enough to find the opponent behind it. `face(dir)`, `impact(at)` ripple, `let_go(freeze)`: it tears and falls in 0.25 s |
 | Ice | `IceView` (ice, 6) | faceted spear or cluster, internal fracture planes, frost, `set_melt` |
-| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: from above the paving shows through, darkened; at a flat angle it is a mirror of the court's walls and sky, with a damp rim, a bright shore line and broken streaks of the horizon. The mirror is held at half and dimmed or lifted per light (`mirror` in `ArenaView.THEMES`), because a pool as light as the paving is lost: about 5 and 9 m from the lens it is at least 10 L* off, in all four lights (`vfx_stage.gd --cues=puddle --read`). Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
+| Puddle | `ScorchDecal` kind "wet" (scorch_decal, 8) | a film of water: the paving and its joints show through, darkened; at a flat angle it is a dim, nearly grey mirror of the court's walls and sky; outside it lies 0.2 to 0.3 m of damp stone with a soft, uneven edge. A pool as light as the paving is lost: from 5 to 9 m, and at a rival's ledge, it is 11 to 21 L* darker (dusk and storm, `vfx_stage.gd --cues=puddle_p,puddle_r --read`, film only); at 11 m 8 and 9. Freezes. `set_shore(limits)` ends it at the ledges, walls and pools `BodyViews._shore` finds; it never hangs over an edge. Child `Mark`; kind "scorch" is written to the mark field |
 | Splash | `SplashFX` (splash, 4) | crown sheet whose foot runs out thin over the floor and whose wall tears into strings as it falls, droplets, ring, optional wet mark |
-| Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4 | puffs are ray-marched sprites relit by the scene's sun; they thin out towards the floor per pixel, so the floor never cuts one in a straight line |
-| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2 | one connected body (`fire_jet.gdshader` on `VfxMesh.fire_tube()`, 936 triangles, one layer): noise-torn tongues with a soft edge, a yellow core until about three quarters of its life, orange body, dark red rim; the head has no outline of its own: long streaks of noise decide how far each tongue reaches, so the end of the mesh is never seen, and dark folds keep the jet from being one pale sheet from the side; it shoots out in 90 ms, lets go of the hand and dies by going dark and smoky, not by breaking into pieces. Around it three to five large licks with a core of their own (`field_flame.gdshader`), dark smoke and embers. They keep to the jet's axis, all end within 0.08 s of each other, are eaten from the tip and the sides in their last 45 % while they go red-brown, and the smoke is there before they are gone; the glow of the scorched floor and the lamp end with the flame. Its lamp is (1.0, 0.55, 0.20): blue shade turns orange, not pink. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, no flame rests behind that plane (`farthest` is the test hook) |
+| Steam, dust, embers | `SteamFX` 6, `DustPuffFX` 8, `EmberFX` 4, `GasField` | steam is one or two clouds from the book of baked steam (`SteamFX.burst`, also for the clouds of the simulation), off the whole front of a flow when lava is quenched; thin at birth, gone 1.0 to 1.7 m above the floor, thinned before the watched fighter. A loose stone over 600 degrees stands under a thread of smoke (`MatterTrails.SMOKES`). Dust puffs are ray-marched sprites relit by the scene's sun; both thin out towards the floor per pixel, so the floor never cuts one in a straight line |
+| Fire jet, held flame | `FireBurstFX` 4, `FireChargeFX` 2, `GasField` | the books of baked gas (below). Unless it is thrown almost along the line of sight (sine of the angle over 0.32, so also in the usual view over the shoulder) a flame is one card of the jet (`fire_jet.gdshader`) with two balls at its head; coming straight at you or going straight away it is four to nine rolling balls strung along its way, as many as it takes for each to overlap the next by 40 % on the screen, the one at the head largest. It is one flame from the hand to the head at every moment (tested). Yellow core, orange body, red only in the scraps of the last quarter; a blaze leaves one wisp of soot. No taller than 0.45 of its length (jab 0.35), less when its length is foreshortened, and never over a quarter of the picture (`SCREEN_HIGH`); it fades from 3 m to 1 m before the lens, and where a texel of the book is wider than two pixels noise tears its edge, a column of vented heat 1.6 m from the chest up. In front of the watched fighter the gas thins out: at most about a quarter of him is covered. In front of the player himself (`own`, the one the camera follows; not in staged shots) it is torn into tongues (`gas_torn`), so he can be seen while a rival's flame goes through him. The held flame is small balls born at the palm, 0.15 to 0.5 m high with the charge, yellow when the blaze is ready. The hand carries every ball (`GasField.carry`), only the tips trail, by a third of its height at most; let go, it is out in 0.05 s (`GasField.quench`). The lamp (1.0, 0.70, 0.21) follows the burning area of the book (`shine(t)`), flickers at 8.7 and 11.6 Hz (not with reduced motion), moves with the head and ends with the flame. `play(..., stop_normal)`: the jet ends at `length` and splays sideways, nothing lies behind that plane (`farthest` is the test hook) |
 | Lightning | `LightningArcFX` (lightning_arc, 4) | one trunk, at most four short forks less than half as wide, broken afterimage, contact sparks; a dark blue sheath keeps it readable on sunlit stone. Hops of a conducted bolt are thinner and leave `web` marks on water / metal |
-| Aim line, strike warning | `ChargeAimFX` (charge_aim, 2) | crackling line that calms as the charge fills, and a corona at the hand whose arcs grow longer and denser until the strike |
-| Air | `AirPushFX` 3, `GlideTrailFX` 2 | a bowl of compressed air races out in front (`air_front.gdshader` on `VfxMesh.dome()`, gone after 0.36 s): long pale threads wound round it, slate on their shaded side, whole arcs missing so it is never the closed ring of a perfect guard; a torn refraction, pale bands combed into filaments with a lit crest and a shaded belly, a bow wave of dust rolling over the floor in the direction of the blast, leaves of 6 to 8 cm and grit; aimed up it is an updraft: three rising bands of one helix, only the near side drawn, no front |
+| Aim line, strike warning | `ChargeAimFX` (charge_aim, 2) | broken feelers that search from the hand, another every 60 to 90 ms, farther each time, and close into one line in the last 0.15 s before the bolt (`set_aim(from, to, t, beat)`; `beat` is the rival's in `Rivals.LEVELS`; without it the line closes at once, so it never looks unready when a bolt may fly); a steady point of light at the target; a corona at the hand whose arcs grow longer and denser until the strike. Reduced motion: one calm line all the time |
+| Air | `AirPushFX` 3, `GlideTrailFX` 2 | nothing of the wind is drawn, only what it takes up. Tap: a low tongue of floor dust, leaves of 6 to 8 cm and grit. Cyclone: `fields.whirl(at, to, radius, height, strength)`, 74 puffs, 21 of them one above the other in a narrow core and the others in three arms (one dark) that wind up it, and 34 leaves and bits of grit round one axis that runs out to 60 % of the length in 0.3 s, turns there and throws off what it carries (`field_whirl` in `vfx_field.gdshaderinc`; closed form, no CPU). The axis ends 0.6 m beside the watched rival as the camera sees them and before a wall (`AirPushFX._run`); puffs before them thin to 5 %, the arms lose a third after 0.5 s, the core does not. Updraft: 46 small thin puffs on the spot, 0.62 m, 3 m high, that go up as fast as the fighter; at quality 0 fewer, larger and thinner. What flies depends on the place (`fields.ground_at`): dust, ash and embers in the Kiln Yard, spray over water, wet grit in the rain. At quality 2 a cyclone bends the light faintly in front of the hands |
+| Rides | `RideFX` (ride, 6) | what carries a rider, and what it leaves. One line of up to 32 floor places 0.42 m apart, the last one under his feet; ribbon and carrier are shaped along it in the shader (`ride_path.gdshaderinc`), so nothing has steps in a curve. Earth: furrow with banks and a heap before the slab (`ride_furrow`; the slab is the stone of the rules, `BodyViews`). Water: a wave under both soles with its wake (`ride_wave`, `_lite` without screen refraction) and a wet lane. Fire: jets from the rear sole and both hands (`ride_jet`), one lamp, a soot line. Air: a low whirl of dust round the feet (`ride_whirl`) and a swept line. 2 draws a rider and shared particles. `FxDirector` begins it on `ride`, moves it every frame from the actor and the action's `dir`, ends it on `ride_end`; three old traces stay at the most (`TRACKS`). `sun(k)`: 0 in the shade of a wall; `over(ground)`: dust, ash, wet, spray `wear(skeleton)` puts the jets of Fire on the drawn sole and palms (after every layer of the rig). |
+| Ice floor | `IceFloorFX` (ice_floor, 1) | `ArenaMap.sheets` as one surface: a MultiMesh of one disc cut into 12 plates (`ice_floor`), their outline is one for all (read at a coarse net of triangles in the shader), a star of cracks where weight came down (at most four); collars round held feet and scratches of whoever slides in a second one (`ice_bits`). Two draws for all, about 20 us a frame with six sheets. `FxDirector` holds it while there is ice |
+| Glide | `FxDirector._update_glides`, `_out_of_the_air` | below 2.5 m two lobes of floor dust roll out behind him, over the pool rings (`WorldForce.push`) and fine spray, no dust; set down, a small whirl goes outward. Particles only |
 | Heat flow | `HeatDrawFX` (heat_draw, 2) | filaments and embers on a curve between matter and hands, either way |
 | Contacts | `ImpactFX` (impact, 6) | see below |
 
-Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web splat` (crater = loose rubble and dust around a shallow bowl of dark earth); 10 to 18 s, fading over the last 45 %, 44 at most.
+Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web splat` (`crater` opens the paving itself where it can, see below; elsewhere, and for what is raised above the floor, it is a flat mark of loose rubble); 10 to 18 s, fading over the last 45 %, 44 at most.
 
 ### Contacts must read apart
 
@@ -71,7 +79,7 @@ Residue (`fields.mark(kind, ...)`): `crack crater scorch wet frost dust web spla
 | block | dull, wide pressure disc, no bright line | by material: stone chips and dust, water drops and mist, embers, or a puff of air |
 | deflect | thin crescent sweeping toward the exit direction | sparks along the new path |
 | perfect | six uneven bright arcs of one circle that break and drift apart within 0.23 s, hair-thin splinters on the rim | sparks thrown back at the attacker, floor ring |
-| hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow |
+| hit | short irregular star, size and debris scale with damage | element-coloured matter leaving along the blow; water: a star a third the size for 0.07 s, a sheet about 1 m wide torn off along the blow, spray at the feet, no dust (`FxDirector._water_hit`) |
 
 `ImpactFX.block(pos, dir, strength, floor_y, element, guard)` takes the attack's element and what it met (`ARMS`, `WATER_GUARD`, `STONE_GUARD`).
 
@@ -113,13 +121,14 @@ depend on machine load. A single step can only be as short as the driver's own p
 | | quality 2 | 1 | 0 |
 |---|---|---|---|
 | puffs / sparks / drops / chips / marks / flames | 200 / 320 / 260 / 320 / 44 / 150 | x 0.72 | x 0.45 |
+| gas (fire, steam, soot: one draw) | 80 | 64 | 48 |
 | contact flashes | 16 | 16 | 16 |
 | burst density | 1.0 | 0.75 | 0.5 |
-| water, air front | screen refraction | screen refraction | tinted, no screen read |
+| water, air in front of the hands | screen refraction | screen refraction | tinted, no screen read |
 | heat shimmer | yes | no | no |
 | omni lights lit | 3 | 3 | 3 |
 
-Every single effect body is one transparent layer; particles around it add the rest (see Overdraw). Triangles: flame body 936, stone 420, wall 1150, broken wall 2476, broken boulder 572, broken ice 320, chip 20, spear 248, ice cluster 336, sprites 2.
+Every single effect body is one transparent layer; particles around it add the rest (see Overdraw). Triangles: lava 3120, flame card 2, stone 420, wall 1150, broken wall 2476, broken boulder 572, broken ice 320, chip 20, spear 248, ice cluster 336, sprites 2.
 Caps are fixed when a session's fields are created; density follows `Game.quality` at once.
 
 Measured in stills of real duels at quality 2, 1280 x 592, whole frame (arena, fighters, interface), software renderer. A still court with no effect
@@ -128,7 +137,7 @@ playing takes about 76 draws, so a busy moment adds up to about 18:
 | duel | draw calls | primitives | texture memory |
 |---|---|---|---|
 | `duel_ember`, dusk, 6 to 18 s | 87 to 94 | 143k to 163k | 143 MB |
-| `duel_tide`, dusk cistern, 5 to 17 s | 79 to 93 | 161k to 180k | 146 MB |
+| `duel_tide`, dusk cistern, 12 to 22 s | 88 to 97 | 153k to 174k | 168 MB |
 | single effects in the storm cistern (`vfx_stage.gd`, no interface) | 78 to 84 | 166k to 173k | 144 MB |
 | flagship chain, 1 to 7 s | 68 to 86 | 129k to 157k | 143 MB |
 
@@ -136,44 +145,114 @@ No timings on a device exist yet.
 
 ### Overdraw
 
+Puffs are drawn without the empty rim of their sprites (`cut` in `field_puff.gdshader`): a quarter less for all dust, steam and smoke. The rows for steam, contacts and
+flares below are from before that and therefore high.
+
 Fragments of transparent effect layers, counted by `vfx_stage.gd --overdraw` at quality 2, 960 x 444, game camera, effect done by the player (the near and
 expensive side), at the costliest of the sampled moments. Fully transparent texels count, because they cost the same; what fighters or walls
 would hide counts as well, so these are upper bounds. "Screens" is covered area times layers: 1.0 means every pixel shaded once.
 
 | effect | at | area | layers mean | max | screens |
 |---|---|---|---|---|---|
-| cyclone | 0.60 s | 22.7 % | 3.6 | 12 | 0.82 |
-| updraft | 0.25 s | 10.2 % | 3.9 | 19 | 0.40 |
+| updraft | 0.60 s | 21.8 % | 2.8 | 12 | 0.60 |
+| cyclone | 0.45 s | 14.9 % | 3.2 | 16 | 0.48 |
+| blaze going through somebody close to the lens, from the side | 0.20 s | 27.0 % | 1.1 | 4 | 0.31 |
 | heavy gust | 0.30 s | 6.7 % | 4.1 | 17 | 0.28 |
-| heavy flare | 0.40 s | 4.0 % | 4.1 | 15 | 0.16 |
-| water guard | 0.50 s | 9.5 % | 1.0 | 1 | 0.09 |
+| tap | 0.40 s | 3.5 % | 4.0 | 15 | 0.14 |
+| blaze from behind | 0.50 s | 4.3 % | 2.6 | 7 | 0.11 |
 | four contacts at once | 0.05 s | 1.5 % | 4.4 | 16 | 0.07 |
 | marks (two craters, one crack) | 0.50 s | 4.6 % | 1.5 | 3 | 0.07 |
-| lava wave (spatter, scorch, shimmer; the body itself is opaque) | 1.00 s | 5.2 % | 1.1 | 3 | 0.06 |
+| water guard | 0.50 s | 4.3 % | 1.0 | 4 | 0.04 |
+| lava wave (spatter, lumps, scorch, shimmer; the body itself is opaque) | 1.00 s | 3.5 % | 1.1 | 4 | 0.04 |
 | splash | 0.20 s | 1.3 % | 2.4 | 9 | 0.03 |
-| steam | 0.40 s | 1.4 % | 2.1 | 6 | 0.03 |
+| steam | 0.40 s | 1.9 % | 1.1 | 2 | 0.02 |
 | lightning with one hop | 0.05 s | 2.2 % | 1.4 | 10 | 0.03 |
-| whip | 0.15 s | 1.4 % | 1.5 | 9 | 0.02 |
+| whip | 0.20 s | 0.7 % | 1.5 | 7 | 0.01 |
 | ice shatter | 0.10 s | 0.8 % | 1.9 | 6 | 0.02 |
-| strike warning | 0.70 s | 2.0 % | 1.0 | 2 | 0.02 |
-| fire jab | 0.12 s | 0.7 % | 2.0 | 8 | 0.01 |
-| held flame | 0.65 s | 0.6 % | 2.5 | 6 | 0.01 |
-| water stream | 0.40 s | 0.1 % | 1.1 | 2 | 0.00 |
+| fire jab | 0.30 s | 2.0 % | 2.1 | 6 | 0.04 |
+| column of vented heat | 0.20 s | 4.0 % | 1.0 | 3 | 0.04 |
+| strike warning | 0.30 s | 2.1 % | 1.0 | 2 | 0.02 |
+| held flame | 0.65 s | 0.6 % | 2.0 | 4 | 0.01 |
+| water held or thrown | 0.75 s | 0.4 % | 1.4 | 4 | 0.01 |
 | ice | 0.30 s | 0.0 % | 0.0 | 0 | 0.00 |
 | heat draw | 0.40 s | 0.3 % | 1.8 | 6 | 0.00 |
 
+## Water
+
+`WaterBody` (`vfx/water_body.gd`, shaders `water_tube*`, shadow `water_body_shadow`) is up to 20 masses along a line, moved once per tick of the fight.
+Every mass has a *chord*, the way the water is spread out there: short for a heavy band, long for a sheet that thins, tears into holes and ends in
+tongues and threads. One static mesh is shaped from them in the vertex shader, one draw and one more for its shadow.
+
+* **Only seen for a moment.** Uniform `bold` (eased by `WaterBody`): thrown, and while it runs along the floor after a hit, water takes twice the light and foams at its rims. The run is one mesh, "Fan" (`water_run*`, `_fan_out`): `FAN_M` 2.2 m or as far as the floor goes to the left, ahead and to the right (never into the pool), dry after `FAN_S` 0.95 s; the masses run in it for `RUNS` 0.62 s and the stone is dark from its first tick. One draw more while it is there.
+* **It is drawn larger than it is.** `SWELL`: 4.6 litres a kg, about 5 with the caps of torn pieces (ring and lance: `SMALL`, 1.4). At 1.4 the strand was a
+  thread from where the player sits. More of it still looks like more (3 kg against 10 kg, a test); its mass in the rules is what it was.
+* **Held, it is one arc from hand to hand** (`_curve`, `hands_at`): over the head, out past both shoulders and down, 2.5 to 3.4 m long, 0.20 to 0.30 m thick in
+  the middle, never below the collar bone in front of the chest. Only the picture is there; the body of the simulation stays before the hands.
+* **It is where the simulation says.** The lead mass is the body of the simulation (5 cm at the most in flight); the rest follows, swings, hangs and tears.
+* **It arrives whole.** The arms fold in behind the lead, the head cannot tear before the blow, the tail does.
+* **It ends on the floor.** Struck, it parts and goes round a person on both sides, stops at walls, falls, and runs on along the blow (`_run_on`) as wet
+  marks. `let_go` gives it to `BodyViews._loose`; after `LIFE` 1.3 s the last of it is gone.
+* States: `begin`/`draws` (rises out of pool, floor or skin), `tick(at, vel, kg, held, facing)`, `lash`, `pose(points ...)` (places given: ring, water on its
+  way to the hand), `pour_to`, `set_frozen`, `ice_from_tip`. Then `show_at(alpha)` every picture.
+* **A lash is there when it counts.** `swing(hand, dir, reach, left, dt)` takes the water out of the hand in the last `WHIP_LEAD` s of the startup;
+  `lash()` on the tick of the event lays it at `WHIP_HIT` of its way, the bend in the middle at full reach; `meets(who)` lays it round whom it struck.
+* **Look** (`clear_water()` in `water_surface.gdshaderinc`, also for guard and crown): teal where it is thick (`BODY`), clear where it is thin, a dark lower
+  edge (`under`), a bright upper rim (`over`), foam where it speeds up. Where the skin leans it is a lens and shows the court from the side, upside down.
+  Seen along its own length it is held back from being a mirror, or a throw is white. Read it with `vfx_stage.gd --away=game`: that prints, for the
+  game's own camera, how far the water is from what lies behind it (L*) and how far it reaches past the player.
+  A band is a rope of strands lying round each other; nothing on it may run straight across, or it is a ribbed hose.
+  In a grey light the sky in it is held to about twice what lies behind it. `water_tear.png` (`bake/bake_water.py`): slope, order of tearing, froth.
+* `tests/vfx/run_water_tests.gd` checks all of this; with `-- --time` it prints what a tick and a picture cost.
+
+A ray-marched skin was tried and dropped: smooth like jelly near by, and dearer.
 
 ## Regenerating assets
 
 ```
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_textures.py [name ...]   # tex/*.png          (numpy, scipy, pillow); e.g. marks
+/path/to/python-with-bpy game/presentation/vfx/bake/bake_water.py                # tex/water_tear.png
 /path/to/python-with-bpy game/presentation/vfx/bake/break_shapes.py              # only the broken pieces in vfx_shapes.glb and tex/wall_cracks.png, 4 s (bake_rocks.py ends with it)
 /path/to/python-with-bpy game/presentation/vfx/bake/bake_rocks.py                 # mesh/vfx_shapes.glb, tex/*_atlas.png (Blender, ~6 min)
 tools/scripts/godot.sh --headless --import
 ```
 
-Everything is synthesised by those two scripts from fixed seeds. Channel layouts are in the header of each script. The `.import` files are tracked:
+Everything is synthesised by these scripts from fixed seeds. Channel layouts are in the header of each script. The `.import` files are tracked:
 textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
+
+## Baked gas
+
+Fire, steam and smoke simulated beforehand (Mantaflow carries the gas along, `bake/gas_sim.py` solves the pressure), looked at from outside and kept as books: sheets of moments in
+`tex/gas_*.png`. Colour sheets of every book: `docs/research/elements/pictures/gas_*.jpg`.
+
+| book | cells | shows | MB |
+|---|---|---|---|
+| `jet` | 3 views x 12 moments, 256x80 | a thrown flame, seen at 90, 60 and 35 degrees to its way | 0.98 |
+| `ball` | 2 x 32, 128x128 | a rolling ball of fire: a flame seen end-on, coming or going, is a string of them | 1.40 |
+| `wisp` + `wisp_motion` | 2 x 32, 128x128 and 64x64 | steam or soot: a puff, and a line 0.8 m long | 1.75 |
+
+4.1 MB with mip levels, one byte per texel on the phone (ASTC 4x4); the limit is 4.5 (`tests/vfx/run_gas_book_tests.gd`). The baker also knows `spread` (a flame running out over something flat, 0.70 MB),
+`stand` (a standing fire, 4 loops, 1.40 MB) and `thread` (one thread of smoke, a loop, 0.35 MB): simulated and looked at, kept for later, only with `--out`.
+
+* `gas_field.gd` (`GasField.of(fields)`, `gas_field.gdshader`): every ball of fire, wisp of soot and cloud of steam in one MultiMesh and one draw, a child of `VfxFields` on its clock. `ball(...)` and
+  `wisp(...)` write a sprite once; flight, growth and page are worked out in the vertex shader. They return a number: `carry(id, by)` moves a living ball, `quench(id, secs)` puts it out. The quad is cut to the part of the cell that holds gas at that moment. `VfxPool.clear_fields()` empties it.
+* `gas_books.gd` (`GasBooks`): sheet, seconds, size in metres (`frame`; the gas comes from 0, 0), `moment(book, t)` for the shader, `glow(book, t)` for the lamp, `view(sine)` picks the view of a jet,
+  `dress(material, book)` sets what a shader needs. The numbers between `# baked >>>` and `# <<< baked` are written by the bake.
+* `shaders/vfx_book.gdshaderinc`: `book_glide` (fire), `book_glide_steam`, `book_flame` (heat to premultiplied colour through `vfx_blackbody`; gas that no longer burns turns to soot before it could turn red, thin gas shines without hiding), `book_lit` (steam: the light from the right, from above, from the left, in the card's own axes).
+  Three reads per pixel: the way the gas goes, this moment pushed forward along it, the next one pulled back. Heat and light are weighted by cover, so an empty place cools nothing.
+* `tests/vfx/gas_fire.gdshader`, `gas_steam.gdshader`: one card each, the plainest use of the books, for the stage only. A jet's card holds the true axis in depth and stretches between two views; the plain card becomes a sliver below a sine of about 0.55 between its way and the line of sight (the game's own card, which keeps its height, serves down to 0.32); below that use balls (the stage shows how: six, growing from 0.45 to 0.95 of their size along the way, each 0.02 s later).
+* Every cell is empty at its border and the read is held inside the cell, with the footprint of the card: no bleeding at a distance.
+* Stage: `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/gas_book_stills.gd -- --out=/abs/dir --books=jet,ball --court=dusk,storm,night --from=side,back,front --far=3,6,10 --grid=4`
+  (`--glide=8`: small steps between moments).
+
+Bake again (the same machine gives the same bits; every picture prints its hash):
+
+```
+/path/to/python-with-bpy game/presentation/vfx/bake/bake_gas.py [book ...] [--jobs=3]          # tex/gas_*.png and the numbers; all three: 20 min with --jobs=3
+/path/to/python-with-bpy game/presentation/vfx/bake/bake_gas.py [book ...] --out=/abs/dir --draft   # coarse, to try a change, then --out=/abs/dir --sheet=/abs/dir2 to look at it
+tools/scripts/godot.sh --headless --import
+```
+
+What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per gas), how it is looked at and packed in `bake/gas_draw.py`.
 
 ## Rules for new effects
 
@@ -203,6 +282,8 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 * `game/dev/force_stage.gd` draws stills of a break, a walk through the rubble, a boulder, splinters, clothes and evades (`--cues=`).
 
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_carrier_tests.gd [-- --time]`: rides (there on the tick, under the feet, draws, gone in the end, nothing kept; jets on the drawn feet and hands at 60 and 30 pictures a second) and the glide's wake.
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_ice_tests.gd [-- --time]`: the ice floor; stills of it in every state, filled by hand: `--render ... -s res://tests/vfx/ice_stage.gd` (usage in its head).
 * **`tests/vfx/vfx_stage.gd`: stills of single effects between the two fighters in the real court, by the real game camera** (usage in its header):
   `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/vfx_stage.gd -- --scenario=duel_ember --cues=flare_p@0.1+0.3,flare_r --out=/abs/dir [--theme=storm] [--quality=N] [--overdraw]`.
   `through_p`: heavy flame from the side, going through somebody; `blown_r`, `blownhard_r`: the two gusts as their target sees them. Cues for matter at rest: `rest`, `lift`, `threat` (a rival's stone held, about to go, flying), `puddle`, `puddle_r` (spilled at a ledge); with `--read` every pool is measured against the bare paving under it.
@@ -217,6 +298,26 @@ textures are VRAM-compressed (ASTC on iOS) with mipmaps, never sRGB-tagged data.
 * Marks and contact spots are flat quads: they do not wrap over edges, and one across a ledge floats. Puddles do end there.
 * Water refracts opaque geometry only. Two overlapping water effects do not see each other.
 * A globe swaps to the ice mesh once fully frozen; the swap is covered by frost and mist, not morphed.
+
+## The paving opens (GroundBreak)
+
+`fields.breaks`, a child of `VfxFields` made in its `_init`; tests `tests/vfx/run_ground_tests.gd`.
+
+* **Who opens it.** `VfxFields.mark("crater", ...)`, which only `FxDirector._rip_out` calls, goes to `rip(at, grow)`; the flat crack laid with it is taken up again. `EarthWallView` calls
+  `trench(at, along, length)`. A heave gathers more stone while it is held: `StoneView` then calls `widen(at)` with the
+  point of the floor below the hands, however long ago the stone was torn out: 1.4 times, once. If the stone had lain loose, a hole opens there.
+* **Where.** Only level court stone with 0.30 m to anything that stands on it: not on ledges, pool, metal. About two thirds of the 0.5 m grid in every court. Refused: the flat mark.
+* **What.** Up to six holes. The flagstones of the floor's own pattern (`JOINTS`) that lie over the bowl come off, are broken at its rim and stand turned up about their outer edge: 6 cm
+  thick, 4 to 9 round a hole, 7 to 12 along a trench, no edge under 10 cm, 3 to 22 degrees, the one towards the camera lowest and neighbours 5 or more apart, or two of them read as one table top, the crack between them as its leg; cracks gape towards the hole; no corner above 0.22 m. They carry the piece of floor they came from (`ground_slab*.gdshader`
+  includes the floor's core). One MultiMesh, 72 pieces, set when a hole opens; laying a trench costs about 0.9 ms of script on the container.
+* **Depth.** `env_ground_pits.gdshaderinc`: inside those flagstones the floor marches a height field (12 steps, 4 halvings, 5 to the sun). Quality 0: a dark flat bowl. `pits` = 0 skips it all.
+  `ArenaView` hands out the floor's material; it is told only while something moves.
+* **What falls and drifts there.** Grit that would land over the bowl falls into it (`is_open`). Dust born over the slabs (`loose_at`) becomes the kind `DUST_OVER`: its floor is 0.21 m
+  higher until it has drifted past them, and it is drawn from half its size nearer to the camera, so that neither a slab nor a wall cuts it in a straight line.
+* **From afar** (5 to 10 m) the bowl gets darker and the broken edges paler.
+* **Its looks** are copied from the floor's material with every hole: a court that loads behind the title gets its baked maps after the material.
+* **Life.** 16 s, then it closes in 2.4 s; with a sixth hole the oldest begins to close in 1 s. A wall raised again within 0.8 m opens the same trench.
+* **Cost.** Six holes: 2 draws and 7k primitives with shadows, no texture.
 
 ## Marks and ground (FxDirector)
 

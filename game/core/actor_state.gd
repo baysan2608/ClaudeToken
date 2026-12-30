@@ -14,7 +14,9 @@ var facing := 0.0            # yaw radians; forward = (sin, 0, cos) * -1 convent
 var grounded := true
 var ground_y := 0.0
 var in_water := false
-var surface := "stone"
+var surface := "stone"       # "stone", "metal", "water", "puddle", "ice"
+var feet_until := -1000      # tick up to which the ice holds him by the feet (IceFloor) ...
+var feet_again := -1000      # ... and from which it can again
 var gliding := false
 
 var health := Sim.HEALTH_MAX
@@ -55,6 +57,8 @@ var last_attacker := -1
 var blocked_tick := -1000    # last time a strike met this guard
 var burn_cd := 0.0           # contact burn cooldown
 var wall_body := -1
+var ride_tick := -1000        # when the last ride ended (Ride)
+var ride_legs := 0.0         # s of riding still in the legs: the next one costs more
 
 var buffered := ""           # buffered press: "attack", "evade", "tech", "guard"
 var buffered_tick := -1000

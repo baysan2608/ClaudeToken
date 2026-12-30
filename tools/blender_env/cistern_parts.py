@@ -545,6 +545,9 @@ def in_gate(k, m, F, c):
     """Way in: two timber leaves under the arch, the court emblem across the meeting line."""
     r, sp = 1.40, 1.34
     a = niche(k, F, c, r, sp, 0.62, y0=0.02, back="basalt", foot="dressed")
+    face_to(k, "dressed", [F.p(c + u, y, 0.0) for u, y in ((-1.75, -0.06), (1.75, -0.06), (1.75, 0.02), (-1.75, 0.02))], -F.w, 0.35)      # the edge of the threshold
+    for s in (-1, 1):
+        face_to(k, "dressed", [F.p(c + s * u, 0.02, w) for u, w in ((r, 0.0), (1.75, 0.0), (1.75, 0.10), (r, 0.10))], (0, 1, 0), 0.35)
     for s in (-1, 1):
         for i in range(6):
             u0, u1 = s * (0.010 + i * 0.231), s * (0.010 + (i + 1) * 0.231 - 0.008)
@@ -581,6 +584,7 @@ def in_fountain(k, m, F, c):
         k.block("dressed", (c + u0, st - 0.02, -0.045), (c + u1, 0.80, 0.10), 0.025, F, "b", step=0.5)
     k.block("dressed", (c - 0.24, st - 0.02, -0.025), (c + 0.24, 0.69, 0.10), 0.012, F, "blr")
     still(k, F, c - r, c + r, 0.10, 0.94, 0.72)
+    face_to(k, "basin", [F.p(c + u, 0.36, w) for u, w in ((-r - 0.02, 0.06), (r + 0.02, 0.06), (r + 0.02, 0.95), (-r - 0.02, 0.95))], (0, 1, 0), 0.3)      # the bed under the water
     sheet(k, F, c, 0.22, [(0.72, 0.12), (0.715, -0.02), (0.64, -0.04), (0.48, -0.045), (st - 0.07, -0.05)], (0.3, 0.4, 0.5, 0.7, 1.0), 3)
     spray(k, F, c - 0.36, c + 0.36, st - 0.06, st + 0.20, -0.055)
     for s in (-1, 1):
@@ -671,7 +675,7 @@ def apron(k, A, s, sx):
     k.quad("basin", (a, yb, -rn), (a, yb, rn), (b, yb, rn), (b, yb, -rn), tone=0.4, step=0.5, n=(0, 1, 0))
     for q in (-1, 1):
         z = rn * q
-        quad_n(k, "basin", [(a, yb, z), (b, yb, z), (b, H, z), (a, H, z)], (0, 0, -q), 0.4)
+        face_to(k, "basin", [(a, yb, z), (b, yb, z), (b, H, z), (a, H, z)], (0, 0, -q), 0.4)
         k.block("bronze", (a + 0.02, H - 0.02, z - 0.035 if q < 0 else z - 0.008), (b - 0.02, H + 0.007, z + 0.008 if q < 0 else z + 0.035), 0.004, WORLD, "b", 0.55)
     ye = H - 0.045
     run(k, back - sx * 0.06, front, ye, ye - 0.01, 0.0, rn, (0.7, 0.45))
@@ -889,8 +893,9 @@ def ground(k, m, A):
         # floor channel from the step
         c0, c1 = sorted((xe - sx * 0.02, sx * 13.22))
         k.quad("basin", (c0, -0.12, -ch), (c0, -0.12, ch), (c1, -0.12, ch), (c1, -0.12, -ch), tone=0.4, step=0.5, n=(0, 1, 0))
+        face_to(k, "basin", [(sx * 13.22, y, z) for y, z in ((-0.12, -ch), (-0.12, ch), (0.0, ch), (0.0, -ch))], (-sx, 0, 0), 0.4)      # its end under the step
         for q in (-1, 1):
-            quad_n(k, "basin", [(c0, -0.12, q * ch), (c1, -0.12, q * ch), (c1, 0.0, q * ch), (c0, 0.0, q * ch)], (0, 0, -q), 0.4)
+            face_to(k, "basin", [(c0, -0.12, q * ch), (c1, -0.12, q * ch), (c1, 0.0, q * ch), (c0, 0.0, q * ch)], (0, 0, -q), 0.4)
             k.block("bronze", (c0 + 0.03, -0.02, q * ch - (0.03 if q < 0 else 0.008)), (c1 - 0.05, 0.008, q * ch + (0.008 if q < 0 else 0.03)), 0.004, WORLD, "b", 0.55)
         run(k, sx * 13.17, xe, -0.030, -0.034, 0.0, ch, (0.9, 0.4))
     # basin walls and bed; the bed carries a paler border and a round bronze drain in each half
@@ -910,6 +915,11 @@ def ground(k, m, A):
 
 def quad_long(k, p, q, fy, n):
     k.quad("basin", *orient([(p[0], fy, p[1]), (q[0], fy, q[1]), (q[0], 0.0, q[1]), (p[0], 0.0, p[1])], n), tone=0.6, step=0.5, n=n)
+
+
+def face_to(k, mat, v, n, tone):
+    """A flat piece that is surely turned towards n. Draws no random numbers, so nothing else in the court moves."""
+    n = np.array(n, float); k.quad(mat, *orient(v, n), tone=tone, step=0.5, n=n)
 
 
 def orient(v, n):

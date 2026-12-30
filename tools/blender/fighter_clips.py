@@ -596,13 +596,13 @@ clip("stagger", 0.5, False, B_IDLE, [
                 fr=Fd(lift=0.0, pitch=0, pv=0.0, x=-0.21),
                 hr=Hd(p=(-0.36, 0.10, -0.12), f=(-1, 0.3, -0.2), m=(0, 0, -1), e=(-0.6, -0.4, -0.5)),
                 hl=Hd(p=(0.10, 0.28, -0.26), f=(0, 1, -0.3), m=(-1, 0, 0), e=(0.8, -0.5, -0.8))), "io"),
-    (F(10), dict(hp=(0.02, -0.01, -0.13), hips=(5, 3, -8), spine=(9, -3, -3), chest=(7, -3, -3), neck=(-6, 2, 7), head=(-6, 2, 8), sl=(0, 0), sr=(0, 0),
+    (F(10), dict(hp=(0.06, -0.10, -0.17), hips=(-4, 8, 6), spine=(3, 11, 5), chest=(2, 12, 5), neck=(2, -8, -4), head=(4, -9, -6), sl=(6, 0), sr=(6, 0),
                  fr=Fd(lift=0.05, pitch=-8, pv=0.0, x=-0.165),
-                 hr=Hd(p=(-0.10, 0.22, -0.30), f=(0, 1, -0.3), m=(1, 0, 0), e=(-0.6, -0.5, -1)),
-                 hl=Hd(p=(0.08, 0.26, -0.30), f=(0, 1, -0.3), m=(-1, 0, 0), e=(0.6, -0.5, -1))), "io"),
+                 hr=Hd(p=(-0.34, 0.14, 0.06), f=(-1, 0.4, 0.3), m=(0, 0.4, -1), e=(-0.6, -0.5, -0.7)),
+                 hl=Hd(p=(0.30, 0.02, -0.40), f=(0.6, 0.4, -0.8), m=(-0.3, 1, 0), e=(0.7, -0.6, -0.3))), "io"),
     (F(13), dict(fr=dict(B_IDLE["fr"])), "io"),
     (F(15), {"_base": True}, "io"),
-], contact=F(3), notes="Guard broken: rocked back and sideways, one foot re-plants, the knees give and the weight is found again.")
+], contact=F(3), notes="Guard broken: rocked back and sideways, one foot re-plants, the knees give, the arms swing out for balance and only then is the weight found again.")
 
 # Lying on the back, limbs as they fell: one knee up, one arm on the ribs, the head rolled aside.
 LYING = merged(
@@ -1167,3 +1167,5 @@ clip("entrance_warden", 2.0, False, B_WATER, [
 import clips_strikes  # noqa: E402,F401  (registers itself in CLIPS: the second and third strikes of the quick chains)
 import clips_victory  # noqa: E402,F401  (one win per outfit)
 import clips_guards  # noqa: E402,F401  (one guard per rival)
+import clips_flow  # noqa: E402,F401  (strike on the run, rides, small acts)
+import clips_ways  # noqa: E402,F401  (how each element walks at fighting distance)

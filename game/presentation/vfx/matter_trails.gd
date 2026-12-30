@@ -9,12 +9,16 @@ extends RefCounted
 const PALE_DUST := Color(0.70, 0.62, 0.50)
 const DARK_DUST := Color(0.070, 0.060, 0.052)
 
+## Degrees C over which a loose stone smokes.
+const SMOKES: float = 600.0
+
 
 class Slot:
 	extends RefCounted
 	var dist: float = 0.0
 	var gap: float = 0.2        # metres to the next puff of the flight wake (random, so it never beads)
 	var clock: float = 0.0
+	var smoke: float = 0.0      # s to the next wisp of its thread of smoke
 	var held_t: float = 0.0
 	var was_held: bool = false
 	var was_ground: bool = true
@@ -80,6 +84,13 @@ static func stone(s: Slot, b: MatBody, pos: Vector3, floor_y: float, heat: float
 					f.chip(VfxFields.STONE, Vector3(pos.x, floor_y + 0.03, pos.z), b.vel * 0.5 + side * 2.0 + Vector3.UP * 1.4 * k, 0.010 + 0.018 * f.rng.randf(), 1.0, VfxFields.ROCK_TINT * 1.4, floor_y)
 		else:
 			s.dist = 0.0
+	# a thread of smoke stands over a stone that lies there too hot to touch
+	if b.temp > SMOKES and b.on_ground and not held and sp < 0.6 and not wet:
+		s.smoke -= dt
+		if s.smoke <= 0.0:
+			s.smoke = f.rng.randf_range(0.20, 0.32) / VfxFields.DENSITY[VfxMaterials.quality]
+			GasField.of(f).wisp(GasField.SOOT, pos + Vector3(f.rng.randfn() * 0.15 * r, r * 0.6, f.rng.randfn() * 0.15 * r), Vector3(f.rng.randfn() * 0.05, 0.38, f.rng.randfn() * 0.05), 0.11, 0.24,
+				1.5, 0.85, 0.15, 0.80, false, floor_y, 0.0, 0.5, 0.05, 1.0)
 	# hot rock: embers lift off, melt drips from the underside
 	if heat > 0.35 or soft:
 		s.clock += dt * (2.0 + 9.0 * maxf(b.liquid, heat * 0.4)) * VfxFields.DENSITY[VfxMaterials.quality]
@@ -111,17 +122,15 @@ static func _land(b: MatBody, pos: Vector3, floor_y: float, vel: Vector3, heat: 
 
 
 static func steam(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, f: VfxFields) -> void:
-	# The hiss is over within a second although the cloud body lives 2.6 s: thin, low rags that curl off the contact and are gone
-	# below head height, so neither fighter nor the next move is ever hidden behind them.
-	var k: float = clampf(b.mass * 6.0, 0.25, 1.0) * clampf(1.0 - b.age / 0.9, 0.0, 1.0)
-	s.clock += dt * 9.0 * k * VfxFields.DENSITY[VfxMaterials.quality]
-	while s.clock > 1.0:
-		s.clock -= 1.0
-		var o := Vector3(f.rng.randfn(), 0.0, f.rng.randfn()) * 0.30
-		var s1: float = 0.24 + 0.20 * f.rng.randf()
-		var y: float = clampf(pos.y - 0.45, floor_y + 0.10, floor_y + 0.75) + 0.2 * f.rng.randfn()
-		f.puff(VfxFields.STEAM, Vector3(pos.x, maxf(y, floor_y + 0.05), pos.z) + o, Vector3(o.x * 1.4, 0.45 + 0.45 * f.rng.randf(), o.z * 1.4), s1 * 0.30, s1,
-			0.55 + 0.30 * f.rng.randf(), Color(0.92, 0.95, 0.98), 0.17, 1.6, 0.3, floor_y, f.rng.randf_range(-0.5, 0.5))
+	# The hiss is over within a second although the cloud body lives 2.6 s: one or two clouds that curl off the contact and are gone below head
+	# height, so neither fighter nor the next move is ever hidden behind them. What boils later joins the body: it hisses again for that.
+	s.clock -= dt
+	var fresh: float = b.mass - s.dist
+	if s.clock > 0.0 or fresh < 0.02:
+		return
+	SteamFX.burst(f, pos, clampf(fresh * 6.0, 0.15, 1.0), floor_y)
+	s.dist = b.mass
+	s.clock = 0.28
 
 
 static func ice(s: Slot, b: MatBody, pos: Vector3, floor_y: float, dt: float, f: VfxFields) -> void:

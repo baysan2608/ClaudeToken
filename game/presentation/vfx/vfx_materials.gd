@@ -172,7 +172,7 @@ static func _to_lambert(m: Material) -> int:
 	return changed
 
 
-## Water material: water_globe / water_tube / water_shield / water_crown, or its "_lite" variant without the screen read
+## Water material: water_tube / water_shield / water_crown, or its "_lite" variant without the screen read
 ## (see screen_refraction).
 static func make_water(kind: String) -> ShaderMaterial:
 	var m: ShaderMaterial = make(kind if screen_refraction else kind + "_lite")

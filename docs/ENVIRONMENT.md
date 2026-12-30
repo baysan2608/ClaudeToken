@@ -210,7 +210,8 @@ Kilns, domes and stacks wear the piece of smoked brick in the second half of the
 painted picture, `fire`: round head, ring of bricks on edge, coals low in the mouth, soot and a glow on the wall, fitted to the round of the drum.
 
 **Room for the lens.** With a player's back to a wall, that side sinks and the camera looks in from beyond it. So nothing out there is solid between the wall and 20.2 m
-from the middle (`far_parts.CLEAR`) below 5 m; there lies only trodden ground (`apron`), 0.35 m below the floor. What hangs over the wall belongs to the groups
+from the middle (`far_parts.CLEAR`) below 5 m; the ground there is `Outskirts.ground`, and `far_parts.footings` takes every
+wall drawn from the level of the court down to -0.95 m, so that it stands on it. What hangs over the wall belongs to the groups
 `north__*`, `south__*`, `east__*`, `west__*` of the court file. `build_far.py` stops when something stands in the way, `run_court_tests.gd` (`_lens_room`) looks at the finished files.
 
 **Wind.** `env_wind.gdshaderinc`: gusts cross the place as one wave at about 6 m/s; banners, washing, awnings, creepers and trees read the same function of place and time.
@@ -229,6 +230,9 @@ corners and the second row vary more. The cut-out uses alpha to coverage, which 
 **Mesh.** `court_parts.py` lays out wall bays, buttresses, coping, niches, pool and channel,
 using the small mesh kit in `meshkit.py`. Pieces are merged per zone and surface so they cull and batch.
 Bevels are subdivided exactly like the faces beside them; otherwise hairline cracks appear.
+
+**Holes.** `see_through.py` sends rays from random places of the lens through every court and lists where one sees through a surface: a missing face, or one
+that is turned the wrong way (the game does not draw backs). Run it after every build; a hole shows as a bright line of sky in the shade.
 
 **The cistern.** `cistern_parts.py`: arcade walls with voussoirs and engaged columns; lamps, planters, jars, grilles and sluice gates stand in
 the niches; two fountains run down the steps into the basins; the two platform halves have dressed kerbs, and the columns are snapped-off fluted
@@ -285,6 +289,22 @@ make visible warm pools (`lamp_power`, `lamp_spread`). Dark clothes in the shade
 lens and the player goes in 0.12 s and comes back in 0.40 s, in a dither pattern that is only there while it does; its lowest 25 cm stay. Only these pieces may: `_cut_covers` cuts them out of the merged court mesh once a session and gives them the
 `*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
 because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
+
+**The side that sinks.** When the lens has to leave the court, `CameraRig.side_gone` says which of the four sides goes and how far it has got; `ArenaView._sink_sides`
+draws it, right after the camera has moved. Everything above 0.27 m of that side goes in the same dither as low cover: wall, lamps and their glow, kiln mouths, spouts, basins, the
+fires on it, the cistern's pillars that lean on it, and whole things that reach into the lens's room behind it (next paragraph). Leaves and banners are hidden half way. Shadows, the light on the floor and
+the collision stay. A `Parapet_<side>` with paving on top and `End_<side>_0/1`, which close the cut ends of its neighbours, are drawn only meanwhile, and so are the backs of ledges built against it. `_find_sides` cuts the pieces out of
+the merged meshes when the court is built (with the ground beyond 140 to 170 ms more for the first build in a session, a few ms for later ones, on the machine used here). Each side has two sets of materials: the plain ones, worn while it stands,
+and `*_fade` clones worn while it moves or is down, so nothing discards in ordinary play. New shells for that: `env_glow_fade`, `env_mouth_fade`, `env_flow_fade`, `env_basin_fade*`; `env_flame`
+has `sunk` instead. All are in the shader bake, and a new court wears them for 4 frames behind the cover. If the picture is taken from more than 0.6 m beside the rig's own view (title, capture tools) all sides stand.
+
+**Beyond the walls.** While a side is down one sees where the town stands. `Outskirts.ground` (node `Beyond`, about 2,500 triangles, one draw, only while a side is down) is a
+ground 0.85 m below the floor of the court (`Outskirts.GROUND`, 1.15 m below the parapet), darker round every foot that reaches it; `env_beyond` lays slabs along the wall and earth further out
+and from 24 to 50 m goes over into the painted backdrop, read in the direction of the pixel, so it has no edge. For whoever models out there: every trunk, pier and house has to reach
+down to -0.95 m or lower (`run_camera_wall_tests.gd` measures each); what must end higher needs a mound (`mounds`) in `ArenaView.BEYOND`; no court has one today. The lens may be up to 3.1 m beyond the inner face, between 0.8 and
+4.4 m high (`ArenaView.STRIP`): what reaches in there disappears with the wall, as a whole (`Outskirts.in_the_way`: a tree with its crown, a chimney with its cap). Better to leave that room free:
+since the town and its trees moved out to 20.2 m nothing is hit in any of the three courts.
+In its first four frames a court draws all of this wherever the lens looks (`_prime`), so no pipeline is compiled when a side sinks for the first time.
 
 **Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
 the lowest tier, `soft_scene` allows it in authored shots, which only the ending sets). The engine blurs the figure as well as long as the picture has several samples per pixel, so such a

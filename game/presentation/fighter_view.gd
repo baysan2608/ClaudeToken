@@ -51,10 +51,32 @@ const CHAIN_GAP := 0.45               # s after a tap has ended in which the nex
 const KICKS := {"earth_kick": true, "water_sweep": true, "fire_kick": true, "air_kick": true}
 ## What each light strike lands with (FighterAnimRig.L): its effect leaves from there.
 const LIMB := {"earth_throw": FighterAnimRig.L.HAND_R, "earth_fist": FighterAnimRig.L.HAND_L, "earth_kick": FighterAnimRig.L.FOOT_R,
-	"water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
+	"earth_stride": FighterAnimRig.L.HAND_R, "water_whip": FighterAnimRig.L.HAND_R, "water_back": FighterAnimRig.L.HAND_R, "water_sweep": FighterAnimRig.L.FOOT_R,
 	"fire_jab": FighterAnimRig.L.HAND_L, "fire_cross": FighterAnimRig.L.HAND_R, "fire_kick": FighterAnimRig.L.FOOT_R,
 	"air_push": FighterAnimRig.L.HAND_R, "air_palm": FighterAnimRig.L.HAND_R, "air_kick": FighterAnimRig.L.FOOT_R}
+const RIDES: Array[String] = ["ride_earth", "ride_water", "ride_fire", "ride_air"]
+const RIDE_BANK: Array[float] = [0.24, 0.42, 0.40, 0.42]     # rad into the curve at most, by element (Earth stands on something flat) ...
+const RIDE_BANK_AT := 10.5            # m/s2 across at which that is reached
+const GLIDE_BANK := deg_to_rad(18.0)
+const GLIDE_AT := 6.0                 # m/s2 to the side at which that is reached
+const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
+const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
+const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
+const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
+const WARDEN_ROUNDS := 2
+const LOW_CALM := 4.0                 # s without a blow after which even near him one walks upright again
+const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
+const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
+const HOP_V := 2.0
+const ROOTED_T := 0.26                # s
+const WATER_LEAD := 0.62              # s into water_hold at which the hands are 0.12 s ahead of the water they lead
+const SLAB_TOP := 0.21                # m, where soles rest on a stone of 20 kg held half its radius over the floor
 const PUNCH_SIDE := {"fire_jab": 1.0, "fire_cross": -1.0}    # thrown by the whole body: + left arm, - right arm
+const FIST_LEAD := 0.15               # s before a tapped stone leaves in which the fist sets out to meet it there
+const LET_GO := 0.07                  # s before it leaves in which the hand under it goes
+const KNUCKLES := 0.06                # m from the wrist to where a fist touches
+const RUN_ON := 1.5                  # m/s: under a blow on the run he runs on the way he faces; slower, or turned off his way, he steps
+const FIST_FAST := 1.9                # ... and how much faster than authored it may be, if the button was let go late
 const LIMB_EARLY := 0.05              # s before contact from which an effect is given the place of the contact itself
 const DEFAULT_OUTFIT := "player"
 ## How a fighter is lit per light of the court (ArenaView.THEMES): `sheen` the sky's colour at grazing angles close up, `rim` the light from
@@ -66,7 +88,9 @@ const LIT := {
 	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
 	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.42, 0.58, 0.88), "lift": 0.11}}
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
-const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+const LIT_RIVAL := {"player": Vector2(2.1, 5.0), "ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+## White clothes in full sun: how much of the dye in the palette is left, or no fold can be read in them.
+const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
 const LIGHT_EVERY := 6
 const LIGHT_EASE := 0.3                 # s
@@ -76,7 +100,9 @@ const SLOTS: Array[String] = ["skin", "cloth_main", "cloth_accent", "wraps", "ha
 
 ## What is playing, packed into one int with a serial and the action phase (see _key): a restart is
 ## detected by comparing numbers, so nothing is allocated per frame.
-enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT, POSE }
+const JERKS := {K.EVADE: true, K.DASH: true, K.RIDE: true, K.STUN: true, K.KNOCKDOWN: true, K.GETUP: true}    # cuts that take no speed along
+const HOLDS := {"earth_hold": true, "water_hold": true, "magma_hold": true}
+enum K { NONE, ONE_SHOT, KNOCKDOWN, GETUP, STUN, AIR, GAIT, EVADE, DASH, GUARD, WALL, DEFLECT, PHASE, HOLD, STRIKE, CHARGE, CHARGE_BOLT, POSE, RIDE }
 
 var actor_id := -1
 var ap: AnimationPlayer
@@ -105,6 +131,8 @@ const BRAKE := 12.0                     # m/s2 of slowing down that ends a gait
 const TURN := 8.0                       # rad/s
 var _turning := false
 var _brake_t := 0.0
+var _tap_now := ""                        # the light blow of the running attack
+var _fist_body := -1                  # the stone the fist is on its way to
 var _shoved_t := 0.0                    # s, a blow on the guard still pushes him back
 var _run_out := Vector3.ZERO
 var _curr_pos := Vector3.ZERO
@@ -132,6 +160,7 @@ var _vel_s := Vector3.ZERO
 var _acc_s := Vector3.ZERO
 var _yaw_rate := 0.0
 var _yaw_rate_s := 0.0
+var _quiet_t := 9.0
 var _prev_grounded := true
 var _prev_vy := 0.0
 var _prev_health := -1.0
@@ -160,12 +189,27 @@ var _guard_clip := "guard"            # guard_<outfit> where the outfit has its 
 var _pose := ""                       # clip held after a win or a defeat, until snap() or the next one-shot
 var _to_camera := 0.0                 # 1 = the model is turned toward the camera
 var _camera_turn := false
+var _folded: Array[ShaderMaterial] = []   # those whose folds deepen with the pose
+var _waist := Vector2.ZERO
+var _mimics: Array[ShaderMaterial] = []   # those with a head on them that moves (face)
+var face := FighterFace.new()
+var _face_serial := 0
+var _head_bone := -1
+var _head_back := Basis()
+var _look_was := 0.0
 var _blink_t := 2.0
 var _shown_face := Vector3.ZERO       # blink, gaze as last written to the materials
 var _busy := false                    # in a fight's action or stun: blinks wait
 var _slammed := false
 var _hit_yaw := 0.0                   # turns the recoil from "straight back" (or forward) to along the blow
 var _settling := false                # the action is recovering but its clip is done: back into the stance
+var _load_was := 0.0                  # kg he held last
+var _sim_vel := Vector3.ZERO          # after the last tick
+var _rooted_t := 0.0                  # s a hard push has not yet lifted his feet
+var _slab_y := 0.0                    # m he stands above the floor on the slab he rides
+var _low_t := 0.0                     # s he goes on stepping low (LowStep)
+var _way_rounds := 0                  # of steps the Warden has gone
+var _way_ph := 0.0
 var _calm_t := 0.0                    # s since there was anyone to fight
 var _glance_t := 2.0
 var _glance := Vector2.ZERO
@@ -335,6 +379,10 @@ func _recolor(n: Node) -> void:
 					_surfaces[sm] = own
 					if sm.has_meta("hem"):
 						_hems.append(own)
+					if sm.has_meta("folds"):
+						_folded.append(own)
+					if sm.has_meta("face"):
+						_mimics.append(own)
 					if sm.get_shader_parameter("eye_axes") != null:
 						_faces.append(own)
 				mi.set_surface_override_material(i, own)
@@ -359,8 +407,11 @@ func _tint() -> void:
 	if _surfaces.is_empty():
 		return
 	var t := PackedColorArray((_surfaces.keys()[0] as ShaderMaterial).get_shader_parameter("tint")).duplicate()
+	var sunned: Dictionary = SUNNED.get(outfit, {})
 	for i in SLOTS.size():
-		t[i] = colors.get(SLOTS[i], t[i])
+		var c: Color = colors.get(SLOTS[i], t[i])
+		var k: float = sunned.get(SLOTS[i], 1.0)
+		t[i] = Color(c.r * k, c.g * k, c.b * k)
 	for m: ShaderMaterial in _surfaces.values():
 		m.set_shader_parameter("tint", t)
 
@@ -511,7 +562,21 @@ func set_outfit(id: String) -> void:
 				_skins[m] = m.skin
 			m.skin = FighterBuild.skin_for(id, _skins[m], skel)
 	_be()
+	_tint()
 	_light_up()
+
+
+## Whose steps he takes: those of his element. The Warden goes through all four, two rounds of each, one after the other.
+func _way(element: int) -> int:
+	if outfit != "warden":
+		return element
+	var ph := rig.loco.phase
+	if rig.loco.gait_w < 0.1:
+		_way_rounds = element * WARDEN_ROUNDS
+	elif ph < _way_ph - 0.5:
+		_way_rounds = (_way_rounds + 1) % (4 * WARDEN_ROUNDS)
+	_way_ph = ph
+	return _way_rounds / WARDEN_ROUNDS
 
 
 ## The build and the bearing that go with the outfit.
@@ -520,6 +585,7 @@ func _be() -> void:
 		return
 	rig.fit(skel, FighterBuild.of(outfit))
 	rig.style.wear({})
+	rig.style.accent = FighterStyle.ACCENT.get(outfit, {})
 	for id: String in Rivals.DEFS:
 		if Rivals.DEFS[id].outfit == outfit:
 			rig.style.wear(Rivals.DEFS[id].get("style", {}))
@@ -563,6 +629,7 @@ func push_state(a: ActorState) -> void:
 	_have_meas = true
 	_yaw_rate = wrapf(_curr_yaw - _prev_yaw, -PI, PI) / Sim.DT
 	_react_to_sim(a)
+	_sim_vel = a.vel
 
 
 ## The way he is drawn to face. The rules turn a runner who raises a guard, or stops, at once; his hips take TURN rad/s for it. (Not before a strike:
@@ -634,6 +701,9 @@ func snap(a: ActorState) -> void:
 	_one_shot_t = 0.0
 	_to_camera = 0.0
 	_deflect_t = 0.0
+	_low_t = 0.0
+	_slab_y = 0.0
+	_rooted_t = 0.0
 	_threat = Vector3.INF
 	_threat_t = 9.0
 	traces.fresh(1.0 if traces.rain > 0.0 else 0.0)
@@ -827,13 +897,17 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
 		ap.speed_scale = speed
 		return
 	var rewind := from_time > CONTINUE and c == _cur and ap.get_animation(c).loop_mode == Animation.LOOP_NONE
+	var was := _cur
+	var was_kind := _cur_key & 31
 	_cur_key = key
 	_cur = c
 	if rig != null and rig.active:
 		ap.play(c, 0.0, 1.0)
-		if not gait or not rig.loco_on:
+		if (not gait or not rig.loco_on) and not (from_time <= CONTINUE and c == was):
 			var smooth := blend > 0.1
 			rig.begin_transition(blend * 1.7 + 0.06 if smooth else blend * 2.2 + 0.03, smooth)
+			if not JERKS.has(key & 31) and not JERKS.has(was_kind):
+				rig.carry_speed((0.12 if HOLDS.has(was) else 0.07) if key & 31 == K.STRIKE else (rig._tr_t if smooth else blend * 2.2 + 0.03))       # let go a moment before the contact: quick, or the hand is late; what the hands hold they push away
 		# Reactions and evades ride on the stance the fighter is in (they are authored from a tall one).
 		if _prev_grounded and StanceReaction.CLIPS.has(c):
 			rig.set_reaction(ap.get_animation(c), _hit_yaw if key & 31 == K.STUN else 0.0)
@@ -864,6 +938,42 @@ func _play_aligned(c: String, key: int, remaining: float, wait: bool = false) ->
 		return
 	# The transition is over before the strike lands, so the contact pose is the authored one.
 	_play(c, key, clampf(contact / maxf(remaining, 0.03), 0.5, 2.5), clampf(remaining * 0.42, 0.02, 0.07))
+	if rig != null and rig._tr_carry:
+		rig.carry_speed(minf(remaining * 0.8, 0.16))
+
+
+## A light stone: the front hand is under it all the way up, the other fist meets its near side when it leaves.
+func _lift_stone(a: ActorState, inst: ActionInst, stone: MatBody, world: CombatWorld, f: Vector3) -> void:
+	rig.lift_target = 0.0
+	rig.lift_out = 0.35 if inst != null and inst.phase == ActionInst.P.CHARGE else FighterAnimRig.LIFT_OUT
+	if inst == null or inst.id != "earth_attack" or a.stun > 0.0 or inst.heavy or inst.phase == ActionInst.P.CHARGE or KICKS.has(_tap_now):
+		_fist_body = -1
+		rig.fist_stop = INF
+		return
+	if stone != null and inst.phase == ActionInst.P.STARTUP:
+		rig.lift_left = LIMB.get(_tap_now, FighterAnimRig.L.HAND_R) == FighterAnimRig.L.HAND_R
+		rig.lift_world = stone.pos + Vector3.DOWN * stone.radius
+		var ahead := (stone.pos - a.pos).dot(f)
+		if inst.total < 0.035:
+			_fist_body = stone.id if ahead > 0.5 else -1              # (off a ride it comes up between his hands)
+		var before := _fist_body == stone.id
+		var soon: bool = inst.data.get("released", false) and float(inst.data.get("startup", inst.def.startup)) - inst.total <= LET_GO
+		rig.lift_target = 1.0 if before and not soon and not in_stride(a) else 0.0      # (earth_stride scoops it up itself)
+		rig.fist_stop = ahead - stone.radius - KNUCKLES if before else INF
+	elif _fist_body >= 0:
+		var b := world.get_body(_fist_body) if world != null else null
+		if b != null:
+			rig.fist_stop = (b.pos - a.pos).dot(f) - b.radius - KNUCKLES      # he strikes through to where it was when it left, no further
+		_fist_body = -1
+
+
+## The fist sets out before the stone has come all the way up and is there when it leaves: one movement. Let go late, it starts from
+## further on in the clip.
+func _meet_stone(c: String, key: int, remaining: float) -> void:
+	if key != _cur_key and remaining * FIST_FAST < _contact(c):
+		_play(c, key, FIST_FAST, 0.0, _contact(c) - remaining * FIST_FAST)
+	else:
+		_play_aligned(c, key, remaining)
 
 
 func _end_pose() -> void:
@@ -1051,10 +1161,16 @@ func _tap(a: ActorState, inst: ActionInst) -> String:
 		_chain = (_chain + 1) % chain.size() if _chain_move == inst.id and _chain_gap <= CHAIN_GAP else 0
 		_chain_id = inst.attack_id
 		_chain_move = inst.id
-		if not has_clip(chain[_chain]) or (KICKS.has(chain[_chain]) and not a.grounded):
-			_chain = 0                                  # nothing to stand on
+		if not has_clip(chain[_chain]) or (KICKS.has(chain[_chain]) and (not a.grounded or inst.data.has("run"))):
+			_chain = 0                                  # nothing to stand on, or no leg to spare
 	_chain_gap = 0.0
 	return chain[_chain]
+
+
+## A light blow begun on the run: the rules keep him going, so the legs run on under it.
+static func in_stride(a: ActorState) -> bool:
+	var inst := a.action
+	return inst != null and inst.data.has("run") and not inst.heavy and inst.id.ends_with("_attack") and inst.phase != ActionInst.P.CHARGE and a.grounded and a.stun <= 0.0
 
 
 func _animate_action(a: ActorState, inst: ActionInst) -> void:
@@ -1071,7 +1187,12 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 		_chain = 0
 	elif CHAINS.has(inst.id):
 		tap = _tap(a, inst)
+		_tap_now = tap
 	match inst.id:
+		"evade", "air_dash" when inst.data.has("ride"):
+			# Off the ride he runs on, or whatever comes next takes over from the pose of the ride: never by way of the stance.
+			if ph == P.CHANNEL and has_clip(RIDES[inst.element]):
+				_play(RIDES[inst.element], _key(K.RIDE, id), 1.0, 0.09)
 		"evade":
 			_play(_evade_clip(a, inst), _key(K.EVADE, id), _clip_len("evade_l") / 0.42, 0.04)
 			if rig != null:
@@ -1087,12 +1208,25 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 				_play("deflect", _key(K.DEFLECT, _hit_serial), 1.0, 0.03, 0.02)
 			else:
 				_play(_guard_clip, K.GUARD, 1.0, 0.08)
-		"earth_attack":
+		"earth_attack" when inst.data.has("shove") and has_clip("wall_send"):
 			if ph == P.STARTUP:
+				_play_aligned("wall_send", key, su - inst.total, true)
+			else:
+				_play("wall_send", strike, 1.0, 0.04, CONTINUE)
+		"earth_attack" when in_stride(a) and has_clip("earth_stride"):
+			if ph == P.STARTUP:
+				_play_aligned("earth_stride", key, su - inst.total, true)
+			else:
+				_play("earth_stride", strike, 1.0, 0.04, CONTINUE)
+		"earth_attack":
+			var let_go: bool = inst.data.get("released", false) or a.attack_hold < inst.total - 0.02
+			if ph == P.STARTUP and not KICKS.has(tap) and let_go and su - inst.total <= FIST_LEAD:
+				_meet_stone(tap, _key(K.PHASE, id, P.ACTIVE), su - inst.total)
+			elif ph == P.STARTUP:
 				_play_aligned("earth_lift" if not KICKS.has(tap) else tap, key, su - inst.total)
 			elif ph == P.CHARGE:
 				_play("earth_hold", hold, 1.0, 0.12)
-			elif KICKS.has(tap):
+			elif KICKS.has(tap) or _cur == tap and not inst.heavy:
 				_play(tap, strike, 1.0, 0.04, CONTINUE)     # stamped up and kicked away in one
 			else:
 				_strike("earth_heavy" if inst.heavy else tap, strike, 0.05)
@@ -1114,7 +1248,7 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			if ph == P.STARTUP:
 				_play("water_draw", key, 1.0, 0.08)
 			elif ph == P.CHANNEL:
-				_play("water_hold", hold, 1.0, 0.2)
+				_play("water_hold", hold, 1.0, 0.2, WATER_LEAD)     # the clip and the water go round in the same time (ActWater.SWAY_TIME)
 			else:
 				_strike("water_whip", strike, 0.04)
 		"fire_attack":
@@ -1135,7 +1269,9 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 			_strike("lightning_release", strike, 0.03, 0.02)
 		"fire_tech":
 			var mode: String = inst.data.get("mode", "")
-			if mode == "DRAW":
+			if mode == "DRAW" and inst.data.has("fire") and has_clip("hearth_draw"):
+				_play("hearth_draw", hold, 1.0, 0.18)       # out of a kiln or a brazier: both arms reach into it and pull it round him
+			elif mode == "DRAW":
 				_play("heat_draw", hold, 1.0, 0.15)
 			elif mode == "VENT":
 				_play("fire_release", strike, 1.0, 0.05)
@@ -1177,6 +1313,8 @@ func _is_settling(a: ActorState) -> bool:
 	var inst := a.action
 	if inst == null or inst.phase != ActionInst.P.RECOVERY or not a.grounded or a.stun > 0.0 or _one_shot_t > 0.0 or ap == null:
 		return false
+	if inst.data.has("rode"):
+		return true
 	var kind := _cur_key & 31
 	if kind != K.STRIKE and kind != K.PHASE and kind != K.EVADE and kind != K.DASH:
 		return false
@@ -1218,6 +1356,8 @@ func _react_to_sim(a: ActorState) -> void:
 			cloth.blow(a.last_hit_dir, 0.8 * s)
 			if a.stun_kind == "heavy":
 				rig.kick_pelvis(0.7)
+			if res == "hit" and (a.grounded or a.pos.y - a.ground_y < HOP and a.vel.y < HOP_V) and Vector2(a.vel.x - _sim_vel.x, a.vel.z - _sim_vel.z).length() >= ROOTED_FROM:
+				_rooted_t = ROOTED_T
 		elif res == "block":
 			# The sim reports a broken guard as "block" too and has already refilled some balance.
 			var heavy := 1.0 if a.stun > 0.0 and a.stun_kind == "guard_break" else smoothstep(4.0, 13.0, bal)
@@ -1288,11 +1428,23 @@ func _smooth_visual_height(a: ActorState, dt: float) -> void:
 		_vis_y = clampf(lerpf(_vis_y, y, 1.0 - exp(-13.0 * dt)), y - 0.45, y + 0.45)
 	else:
 		_vis_y = lerpf(_vis_y, y, 1.0 - exp(-45.0 * dt))
-	model.position.y = _vis_y - y
+	# On Earth's slab he stands on the stone, not in it. It lies there from the first tick, half in the floor.
+	var slab := 0.0
+	if a.grounded and a.stun <= 0.0 and a.action != null and a.action.phase == ActionInst.P.CHANNEL and a.action.data.has("slab"):
+		slab = SLAB_TOP
+	if slab > 0.0 or _slab_y > 0.0:
+		_slab_y = lerpf(_slab_y, slab, 1.0 - exp(-(16.0 if slab > 0.0 else 11.0) * dt))
+		if slab <= 0.0 and _slab_y < 0.004:
+			_slab_y = 0.0
+	model.position.y = _vis_y - y + _slab_y
+	if rig != null:
+		rig.perch = _slab_y / SLAB_TOP
+		rig.rise = _slab_y
 
 
 func _compute_lod(a: ActorState) -> int:
 	if AnimRigSettings.force_lod >= 0:
+		rig.near = AnimRigSettings.force_lod == 0
 		return AnimRigSettings.force_lod
 	var l := 0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
@@ -1312,6 +1464,7 @@ func _compute_lod(a: ActorState) -> int:
 		_mesh_tier = tier
 		for mi in _outfit_meshes:
 			mi.lod_bias = MESH_DETAIL[clampi(tier, 0, 2)]
+	rig.near = l == 0
 	return maxi(l, 1) if tier == 0 else l
 
 
@@ -1355,19 +1508,38 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	else:
 		_calm_t += dt
 	rig.stance = a.element + 1 if (_calm_t < RELAX_AFTER or world == null) else LocomotionBlender.C.IDLE
+	rig.loco.way = _way(a.element) if rig.stance != LocomotionBlender.C.IDLE else -1
 	# ---- gait legs under upper-body actions wherever the sim lets the fighter move
 	var legs := 0.0
 	if a.grounded and inst != null and a.stun <= 0.0:
 		var ph := inst.phase
 		if inst.id == "guard":
 			legs = smoothstep(0.2, 0.55, spd) if (a.wall_body < 0 or inst.total > 0.35) else 0.0
+		elif inst.data.has("ride") and ph == ActionInst.P.CHANNEL:
+			legs = 0.0                             # he stands on what carries him
 		elif ph == ActionInst.P.CHARGE or ph == ActionInst.P.CHANNEL:
 			legs = smoothstep(0.25, 0.7, spd)
+		elif in_stride(a):
+			legs = smoothstep(0.8, 1.8, spd)
 		elif ph == ActionInst.P.STARTUP or ph == ActionInst.P.RECOVERY:
 			legs = smoothstep(0.7, 1.3, spd) * 0.8 if inst.id != "evade" and inst.id != "air_dash" else 0.0
 	var kicking := inst != null and not _settling and KICKS.has(_cur)
 	rig.legs_target = 0.0 if kicking else legs
 	rig.pivoting = kicking
+	# ---- a ride: the feet stand on what carries them, the whole body leans into the curve over them
+	var riding := inst != null and inst.phase == ActionInst.P.CHANNEL and inst.data.has("ride") and a.grounded and a.stun <= 0.0
+	rig.carried = riding
+	rig.blow = inst != null and not riding and a.stun <= 0.0
+	if riding:
+		rig.curve = clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
+		rig.bank_target = Vector2(RIDE_TIP[inst.element], rig.curve * RIDE_BANK[inst.element])
+		rig.bank_air = false
+	else:
+		rig.bank_target = Vector2.ZERO
+	if a.gliding and not a.grounded and a.stun <= 0.0:
+		rig.bank_target = Vector2(0.0, clampf(_acc_s.dot(Basis(Vector3.UP, a.facing) * Vector3.LEFT) / GLIDE_AT, -1.0, 1.0) * GLIDE_BANK)      # he faces his rival, not the way he flies
+		rig.bank_air = true
+	cloth.updraft = GLIDE_WIND if a.gliding and not a.grounded else 0.0
 	# ---- a straight punch is thrown by the whole body: hips drive, chest turns in, the arm straightens
 	if PUNCH_SIDE.has(_cur):
 		rig.punch_side = PUNCH_SIDE[_cur]
@@ -1375,19 +1547,35 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 		or (inst.phase == ActionInst.P.STARTUP and inst.data.get("released", false) and _contact(_cur) - ap.current_animation_position < 0.055)) else 0.0
 	# ---- lean into acceleration and into turns (centripetal: speed x yaw rate), on the ground
 	var lean := Vector2.ZERO
-	if a.grounded and a.stun <= 0.0:
+	if a.grounded and a.stun <= 0.0 and not riding:
 		var k := 1.0 if inst == null else 0.55
 		lean.x = clampf(_acc_s.dot(f) * 0.0125, -0.24, 0.20) * k      # into the start, back against the stop
 		lean.y = clampf(-rig.local_vel.y * _yaw_rate_s * 0.0105 + _acc_s.dot(r) * 0.0065, -0.20, 0.20) * k
 	rig.lean_target = lean
 	# ---- feet: on the ground in every pose that keeps them down
-	var lifts := inst != null and not _settling and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
+	var lifts := inst != null and not _settling and not riding and (inst.id == "evade" or inst.id == "air_dash" or inst.id == "air_tech")
 	# Getting up, the feet take over once they carry the body: turning back into the fight is stepped.
 	var down: bool = a.stun > 0.0 and _down and not (_cur == _rise_clip and _clip_share() > RISE_TURN[_rise_clip].z)
-	rig.leap = inst != null and not _settling and inst.id == "evade"
+	rig.leap = inst != null and not _settling and not riding and inst.id == "evade"
 	rig.ik_target_w = 1.0 if (a.grounded and (not lifts or rig.leap) and not down) else 0.0
+	_rooted_t = 0.0 if a.stun <= 0.0 or down else _rooted_t - dt
+	if _rooted_t > 0.0:
+		rig.ik_target_w = 1.0
 	rig.braced = inst != null and inst.id == "guard" and legs < 0.5 and _shoved_t > 0.0
-	rig.braking = _brake_t > 0.0 or _vel_meas.length() < 0.5 and _have_meas
+	rig.rooted = _rooted_t > 0.0
+	# ---- the weight in his hands
+	var stone := world.held(a) if world != null and not riding and a.stun <= 0.0 and inst != null and (inst.id == "earth_attack" or inst.id == "earth_tech") else null
+	rig.turning = _yaw_rate_s - _acc_s.dot(r) * SWING_SIDE
+	if stone != null and stone.mat == Sim.Mat.STONE:
+		_load_was = stone.mass
+	elif rig.load_target > 0.0 and inst != null and (inst.phase == ActionInst.P.ACTIVE or inst.phase == ActionInst.P.RECOVERY) and a.stun <= 0.0:
+		rig.heave(clampf(_load_was / 45.0, 0.0, 1.0))
+	rig.load_target = stone.mass if stone != null and stone.mat == Sim.Mat.STONE else 0.0
+	if stone != null or _fist_body >= 0 or rig.fist_stop < 9.0:
+		_lift_stone(a, inst, stone, world, f)
+	else:
+		rig.lift_target = 0.0
+	rig.braking = _brake_t > 0.0 and not (in_stride(a) and _vel_meas.dot(f) > maxf(RUN_ON, 0.75 * _vel_meas.length())) or _vel_meas.length() < 0.5 and _have_meas
 	rig.run_out = _run_out
 	rig.urgency = 1.0 if a.stun > 0.0 else (0.75 if inst != null and not _settling else 0.0)
 	# ---- eyes and chest
@@ -1414,6 +1602,15 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.style_target = bearing
 	rig.style.hands_own = _cur == _guard_clip and _guard_clip != "guard"
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
+	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD:
+		_low_t = LowStep.HOLD
+	else:
+		_low_t -= dt
+	_quiet_t = 0.0 if _low_t > 0.0 else _quiet_t + dt
+	var near_by := spd > 0.3 and _quiet_t < LOW_CALM and target != null and target.health > 0.0 and target.pos.distance_squared_to(a.pos) < LOW_NEAR * LOW_NEAR
+	rig.element = a.element
+	rig.behind_guard = inst != null and inst.id == "guard"
+	rig.low_target = (1.0 if _low_t > 0.0 else (0.75 if near_by else 0.0)) if _pose == "" and _one_shot_t <= 0.0 else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))
 	tired = maxf(tired, (1.0 - smoothstep(10.0, 40.0, a.health)) * 0.8)
@@ -1421,6 +1618,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.tick(dt)
 	if not _faces.is_empty():
 		_busy = a.stun > 0.0 or (inst != null and not _settling)
+		_drive_face(a, dt)
 		_animate_face(a, dt)
 	if AnimRigSettings.debug_draw:
 		if _debug_draw == null:
@@ -1506,7 +1704,7 @@ func _animate_face(a: ActorState, dt: float) -> void:
 			_blink_t = 1.6 + fposmod(_calm_t * 3.3 + global_position.x * 7.7 + rig.seed_phase + _hit_serial, 2.9)
 		if _blink_t < 0.0:
 			shut = minf(sin(clampf(-_blink_t / BLINK_TIME, 0.0, 1.0) * PI) * 1.5, 1.0)
-		shut = maxf(shut, 0.22 * rig.fatigue + 0.08)
+		shut = maxf(shut, 0.22 * rig.fatigue + 0.08 + 0.30 * face.now[FighterFace.F.SQUINT])
 		if a.stun > 0.0 and rig.hits.awake:
 			shut = maxf(shut, clampf(rig.hits.torso.length() * 4.0, 0.0, 0.85))
 	if a.stun_kind == "knockdown" and a.stun > 0.0 and a.health <= 0.0:
@@ -1518,6 +1716,67 @@ func _animate_face(a: ActorState, dt: float) -> void:
 	for m in _faces:
 		m.set_shader_parameter("blink", face.x)
 		m.set_shader_parameter("gaze", Vector2(face.y, face.z))
+
+
+## The folds of coat and tunic answer to how the trunk is turned and bent.
+func _crease(dt: float) -> void:
+	if _folded.is_empty():
+		return
+	var trunk := skel.get_bone_global_pose(rig._bi[0]).basis.orthonormalized().inverse() * skel.get_bone_global_pose(rig._bi[FighterAnimRig.S.CHEST]).basis.orthonormalized()
+	var want := Vector2(minf(absf(atan2(trunk.z.x, trunk.z.z)) / 0.7, 1.0), clampf(asin(clampf(-trunk.z.y, -1.0, 1.0)) / 0.6, 0.0, 1.0))
+	_waist = _waist.lerp(want, 1.0 - exp(-12.0 * dt))
+	for m in _folded:
+		m.set_shader_parameter("waist", _waist)
+
+
+## The rest of the face, for whoever is close to the camera.
+func _drive_face(a: ActorState, dt: float) -> void:
+	var close := face.forced.size() > 0
+	if lod == 0 and not close and not _mimics.is_empty():
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		close = cam != null and cam.global_position.distance_squared_to(global_position) < FighterFace.NEAR * FighterFace.NEAR * (1.0 if face.on else 0.85)
+	if not close:
+		if face.on:
+			face.on = false
+			face.reset()
+			for m in _mimics:
+				m.set_shader_parameter("face_b", Vector4.ZERO)
+			_waist = Vector2.ZERO
+			for m in _folded:
+				m.set_shader_parameter("waist", _waist)
+		_face_serial = _hit_serial
+		return
+	if not face.on:
+		face.on = true
+		_face_serial = _hit_serial
+	if _face_serial != _hit_serial:
+		_face_serial = _hit_serial
+		face.hurt()
+	var inst := a.action
+	var strain := clampf(rig.load / 0.444, 0.0, 1.0)
+	if inst != null and a.stun <= 0.0 and inst.phase == ActionInst.P.CHARGE:
+		strain = maxf(strain, clampf(inst.total * 1.6, 0.0, 1.0))
+	var spent := maxf(rig.fatigue, 1.0 - smoothstep(25.0, 40.0, a.health))
+	var mood := ""
+	if _cur.begins_with("victory"):
+		mood = "won"
+	elif _cur.begins_with("defeat") or a.health <= 0.0:
+		mood = "lost"
+	face.tick(dt, outfit, rig.look_target_w > 0.5, strain, spent, sin(rig._breath), mood)
+	# a quick turn of the head takes a blink with it
+	if absf(rig.look_yaw - _look_was) > 2.5 * dt and _blink_t > 0.7:
+		_blink_t = 0.0
+	_look_was = rig.look_yaw
+	_crease(dt)
+	if _head_bone < 0:
+		_head_bone = skel.find_bone("head")
+		_head_back = skel.get_bone_global_rest(_head_bone).basis.inverse()
+	var n := face.now
+	var turn := skel.get_bone_global_pose(_head_bone).basis * _head_back
+	for m in _mimics:
+		m.set_shader_parameter("face_a", Vector4(n[0], n[1], n[2], n[3]))
+		m.set_shader_parameter("face_b", Vector4(n[4], n[5], 0.0, 1.0))
+		m.set_shader_parameter("head_turn", turn)
 
 
 # ------------------------------------------------------------------ fallback mannequin

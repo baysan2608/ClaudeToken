@@ -53,13 +53,13 @@ canvas awnings. No temples, dragons, pagoda roofs, animal totems or national/tri
 
 **All four**
 - One body from source to end. What is drawn from the pool, held, thrown and spilled is the same matter. No view is swapped for another within one picture; every change of shape takes at least 0.12 s unless something struck it.
-- Size follows mass. Drawn volume is at most 1.5 times the true volume of the body in the simulation. If it is too small to read, spread it into a sheet or a band; do not inflate it.
+- Size follows mass. Drawn volume is at most 1.5 times the true volume of the body in the simulation. If it is too small to read, spread it into a sheet or a band; do not inflate it. Water alone may go up to 5.6 litres per kilogram: 12 kg have to be seen in front of pale paving from 8 m away.
 - The hands lead and the matter follows, 0.08 to 0.18 s late, more for heavy matter. At the moment of release picture and rules are in the same place (1 cm for stone, 5 cm for the head of water).
 - Everything held or thrown that is wider than a hand casts a shadow or light on the floor.
 - Everything ends somewhere: water in a wet patch, stone in rubble, fire in soot and a thin wisp, wind in settled dust and leaves. Nothing fades out in the air except gas.
 - The simulation decides reach and hits. The picture may differ from it by at most 0.1 m at a dangerous edge, and never to the disadvantage of whoever has to dodge.
 
-**Water** hangs, stretches, necks, tears into drops and falls. It is clear and takes the colour of what is behind it: no turquoise body, no dark outline, no even bright rim, no perfect ball, no rings like a hose. Thick parts bend the picture behind them, thin parts almost vanish, foam only where it tears or lands. A hit bursts in the direction of the blow and runs on for at least 0.3 s; the puddle grows afterwards.
+**Water** hangs, stretches, necks, tears into drops and falls. Where it is thick it has the deep teal of the pool it came from, towards its edges and tips it is clear and takes the colour of what is behind it: no even turquoise body, no dark outline, no even bright rim, no perfect ball, no rings like a hose. Thick parts bend the picture behind them, thin parts almost vanish, foam only where it tears or lands. A hit bursts in the direction of the blow and runs on for at least 0.3 s; the puddle grows afterwards.
 
 **Fire** is gas: pale yellow core, orange body, short deep-orange tips, dark gaps of soot, tongues that come off and go out. Red only in the last quarter of its life and never as a flat area. No cut edges, no spots, no petals. It rises. Its light on grey stone is orange (CIELAB b* at least 1.3 times a*), flickers, travels with it and lingers about as long as the flame.
 

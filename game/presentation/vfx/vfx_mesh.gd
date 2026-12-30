@@ -298,11 +298,6 @@ static func grid(key: String, along: int, across: int) -> ArrayMesh:
 	return _commit(key, verts, idx, uv, norms)
 
 
-## Stream tube for water_tube.gdshader: 44 x 12 segments (1056 triangles).
-static func tube() -> ArrayMesh:
-	return grid("tube", 44, 12)
-
-
 ## Closed tube of burning gas for fire_jet.gdshader: 26 x 18 segments (936 triangles).
 static func fire_tube() -> ArrayMesh:
 	return grid("fire", 26, 18)
@@ -381,32 +376,6 @@ static func heat_lanes() -> ArrayMesh:
 		var c := Color(rng.randf(), rng.randf(), 1.0, rng.randf())
 		_quad(verts, uv, cols, idx, c)
 	return _commit("heat", verts, idx, uv, PackedVector3Array(), cols)
-
-
-## Wind ribbons for air_streak.gdshader: `count` bent strips of 14 segments (30 vertices each, the shader counts them).
-## COLOR = lane (evenly spread) and per-ribbon randoms.
-static func wind_ribbons(count: int = 16) -> ArrayMesh:
-	var key: String = "wind%d" % count
-	if _built.has(key):
-		return _built[key]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 90210
-	var verts := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var cols := PackedColorArray()
-	var idx := PackedInt32Array()
-	for r in count:
-		var c := Color((r + 0.35 * rng.randf()) / count, rng.randf(), rng.randf(), rng.randf())
-		var base: int = verts.size()
-		for i in 15:
-			for s in 2:
-				verts.append(Vector3.ZERO)
-				uv.append(Vector2(s, i / 14.0))
-				cols.append(c)
-		for i in 14:
-			var q: int = base + i * 2
-			idx.append_array(PackedInt32Array([q, q + 1, q + 2, q + 1, q + 3, q + 2]))
-	return _commit(key, verts, idx, uv, PackedVector3Array(), cols)
 
 
 static func _quad(verts: PackedVector3Array, uv: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array, c: Color) -> void:

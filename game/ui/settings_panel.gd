@@ -692,7 +692,8 @@ func _relayout() -> void:
 		return
 	var area := UiScale.safe_rect(vp, (1.2 if _short else 2.4) * _u)
 	var w := minf(area.size.x, 190.0 * _u)
-	var h := minf(area.size.y, 130.0 * _u)
+	# In a window taller than wide the pages get the room above and below: more of a list at once, less to scroll.
+	var h := minf(area.size.y, maxf(130.0 * _u, w * 1.35) if area.size.y > area.size.x * 1.15 else 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
 	_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_card.custom_minimum_size = Vector2.ZERO

@@ -4,7 +4,8 @@ extends SceneTree
 ## Runs every test_* method of every res://tests/sim/test_*.gd. Exit code 1 on failure.
 
 ## Seconds of the tests that take long (the runner prints the longest of each run); every other one counts as LIGHT_S.
-const HEAVY_S := {"test_warden_fights_well": 11.0, "test_tide_fights_well": 9.0, "test_soak": 14.0, "test_vane_fights_well": 7.0,
+const HEAVY_S := {"test_camera_follows_the_player_whom_vane_throws": 42.0, "test_warden_comes_back_with_all_four": 33.0, "test_neither_end_is_favoured": 18.0,
+	"test_warden_fights_well": 11.0, "test_tide_fights_well": 9.0, "test_soak": 14.0, "test_vane_fights_well": 7.0,
 	"test_no_lesson_completes_itself_or_dead_ends": 7.0, "test_mason_fights_well": 4.0, "test_ember_fights_well": 4.0,
 	"test_camera_keeps_both_fighters_and_never_enters_a_wall": 7.0, "test_every_scenario_runs_with_invariants": 2.5,
 	"test_staged_shots_stay_out_of_walls_and_respect_reduced_motion": 1.6, "test_ko_shot_never_loses_the_fallen_fighter": 1.3,

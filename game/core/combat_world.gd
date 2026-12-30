@@ -9,6 +9,7 @@ extends RefCounted
 ##  5 grip contests (sorted body id, strength desc, actor id)  6 bodies
 ##  7 body/actor contacts (sorted)  8 regen  9 cleanup.
 
+const HOLD_PULL := 11.0          # 1/s: a held body goes to its point at so many times the distance per second
 const GRIP_MARGIN := 0.12        # challenger must beat the holder by this much
 const RESIDUAL_START := 0.6      # thrower's leftover authority on release
 const RESIDUAL_DECAY := 1.7      # per second
@@ -45,9 +46,25 @@ const STUN_BUFFER := 0.35        # s: a press this long before a stagger ends is
 const RISE_FREE := 0.40          # s: evade and guard are free again this long before one stands up
 const TURN_FOCUS := 10.0          # Focus for turning the other's matter: sent back, or caught out of the air ...
 const TURN_POISE := 15.0          # ... and balance
+const SLIDE_DECEL := 9.0         # m/s2 under a blow: thrown back, one slides out
+const CARRY_SPEED := 2.0         # m/s: a light strike begun faster than this is a strike on the run: the fighter goes on into it ...
+const CARRY_DECEL := 13.0        # m/s2 ... losing his speed over the blow instead of at its start (DECEL) ...
+const CARRY_OUT := 0.7           # ... and runs on out of it, and out of an evade, at this share of what the stick asks (planted: 0.25)
+const ROLL_DRAG := 9.0           # m/s2 a cold stone loses rolling over the paving, whatever it weighs
+const LANDS_HARD := 3.0          # m/s: a throw that comes down faster than this bites into the paving ...
+const LAND_KEEP := 0.6           # ... and rolls on with this share of its speed
+const KERB := 1.0                # m: a stone that has rolled further than this is stopped by the kerb of the pool
+const GLANCE_BACK := 0.105       # share of its speed a stone keeps on its way back from a fighter ...
+const GLANCE_SIDE := Vector2(1.5, 2.5)   # ... m/s it goes off to the side it struck, from the middle to the edge
+const GLANCE_WAY := 2.0          # m such a stone goes, about
 const WAVE_TURN_RATE := 32.0     # deg/s a fluid wave bends toward its owner's target
 
-var arena: ArenaMap
+var arena: ArenaMap:
+	set(v):
+		arena = v
+		fires = Hearth.of(v)
+## The fires of this court as they are now (Hearth).
+var fires: Array[Dictionary] = []
 var actors: Array[ActorState] = []
 var bodies: Array[MatBody] = []
 var tick := 0
@@ -64,6 +81,7 @@ var ledger := {
 	"spent": 0.0,              # attack heat that went into actors / air
 	"freeze_dump": 0.0,        # HU dumped to the environment by freezing techniques (negative)
 	"removed": 0.0,            # thermal energy of bodies that left the sim (decay)
+	"court": 0.0,              # HU taken out of the fires of the court
 }
 var mass_ledger := {
 	"ground_taken": 0.0,       # stone mass pulled out of the ground
@@ -233,6 +251,9 @@ func step(intents: Dictionary) -> void:
 	_resolve_grips()
 	_update_bodies()
 	_contacts()
+	Hearth.step(self)
+	if not arena.sheets.is_empty():
+		IceFloor.step(self)
 	for a in actors:
 		_regen(a)
 	_cleanup()
@@ -249,6 +270,8 @@ func _timers(a: ActorState) -> void:
 	a.iframes = maxf(0.0, a.iframes - Sim.DT)
 	a.burn_cd = maxf(0.0, a.burn_cd - Sim.DT)
 	a.wetness = maxf(0.0, a.wetness - 0.05 * Sim.DT)
+	if a.ride_legs > 0.0 and not Ride.on(a):
+		a.ride_legs = maxf(0.0, a.ride_legs - float(Moves.DEFS.ride.forget) * Sim.DT)
 	if a.stun > 0.0:
 		a.stun -= Sim.DT
 		if a.stun <= 0.0:
@@ -341,10 +364,12 @@ func _refuse(a: ActorState, press: String, why: String) -> void:
 ##   charge, channel    evade and guard
 ##   recovery           evade and guard from the move's cancel point (heavy moves: later); from the same point an attack or
 ##                      technique of ANOTHER element flows out of it. The same element waits for the end
-##   evade's recovery   everything but another evade; a guard being lowered likewise
+##   evade's recovery   everything but another evade; a guard being lowered likewise; a ride (Ride) at any moment
 ##   getting up         evade and guard in the last part of the rise
 func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
 	var away := into == "guard" or into == "evade"
+	if into == "evade" and tick < a.feet_until:
+		return false
 	if a.stun > 0.0:
 		return away and a.stun_kind == "getup" and a.stun <= RISE_FREE
 	if a.action == null:
@@ -355,7 +380,7 @@ func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
 		return into != "guard"
 	match inst.phase:
 		ActionInst.P.STARTUP, ActionInst.P.CHANNEL, ActionInst.P.CHARGE:
-			return away
+			return into != "evade" if inst.data.has("ride") else away
 		ActionInst.P.RECOVERY:
 			if inst.id == "evade" or inst.id == "air_dash":
 				return into != "evade"
@@ -377,6 +402,7 @@ func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1
 	if a.stun > 0.0:
 		a.stun = 0.0              # up from the ground a moment early
 		a.stun_kind = ""
+	var wall := Ram.ready_wall(self, a) if press == "attack" and el == Sim.Element.EARTH else null
 	if a.action != null:
 		if a.action.phase == ActionInst.P.RECOVERY and (press == "attack" or press == "tech") and a.action.def.has("cancel"):
 			emit("flow", {"actor": a.id, "from": a.action.id, "element": el})
@@ -395,8 +421,27 @@ func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1
 			start_action(a, tid, it)
 		"attack":
 			var aid: String = ["earth_attack", "water_attack", "fire_attack", "air_attack"][el]
-			start_action(a, aid, it)
+			start_action(a, aid, it, {"shove": wall.id} if wall != null else ({"run": true} if _on_the_run(a, it) else {}))
 	return true
+
+
+## Running, by one's own will: along the stick, or, with the stick just let go, the way one faces. A shove that is still sliding out is no run.
+func _on_the_run(a: ActorState, it: ActorIntent) -> bool:
+	var hv := Vector3(a.vel.x, 0.0, a.vel.z)
+	if not a.grounded or hv.length() <= CARRY_SPEED:
+		return false
+	var way := Vector3(it.move.x, 0.0, it.move.z)
+	if way.length() < 0.2:
+		return hv.normalized().dot(a.forward()) > 0.7
+	return hv.normalized().dot(way.normalized()) > 0.0
+
+
+## m/s the stick asks for. Two clear gaits (they match the authored walk and run strides, no slow-motion runs): below RUN_STICK
+## it walks, up to WALK_MAX; beyond it runs, from RUN_MIN to RUN_SPEED.
+static func gait_speed(m: float) -> float:
+	if m <= 0.05:
+		return 0.0
+	return lerpf(0.0, WALK_MAX, m / RUN_STICK) if m < RUN_STICK else lerpf(RUN_MIN, RUN_SPEED, (minf(m, 1.0) - RUN_STICK) / (1.0 - RUN_STICK))
 
 
 func start_action(a: ActorState, id: String, it: ActorIntent, pre: Dictionary = {}) -> ActionInst:
@@ -583,6 +628,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	var speed_scale := 1.0
 	var turn_scale := 1.0
 	var controlled_motion := false
+	var on_the_run := false
 	if a.stun > 0.0:
 		speed_scale = 0.0
 		turn_scale = 0.0
@@ -603,6 +649,9 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if inst.id == "guard":
 			speed_scale = 0.35
 			turn_scale = 1.0
+		on_the_run = inst.data.has("run") and not inst.heavy and inst.phase != ActionInst.P.CHARGE and a.grounded
+		if inst.phase == ActionInst.P.RECOVERY and (on_the_run or inst.id == "evade" or inst.id == "air_dash"):
+			speed_scale = CARRY_OUT
 		if inst.data.get("controls_motion", false):
 			controlled_motion = true
 	if a.in_water:
@@ -611,14 +660,9 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	mv.y = 0.0
 	if mv.length() > 1.0:
 		mv = mv.normalized()
-	# Two clear gaits (matches the authored walk/run strides, no slow-motion runs):
-	# stick < RUN_STICK walks up to WALK_MAX, beyond it runs from RUN_MIN to RUN_SPEED.
 	var m := mv.length()
-	var gait_speed := 0.0
-	if m > 0.05:
-		gait_speed = lerpf(0.0, WALK_MAX, m / RUN_STICK) if m < RUN_STICK else lerpf(RUN_MIN, RUN_SPEED, (m - RUN_STICK) / (1.0 - RUN_STICK))
 	var running := m >= RUN_STICK and inst == null and a.stun <= 0.0
-	want = (mv / maxf(m, 1e-4)) * gait_speed * speed_scale
+	want = (mv / maxf(m, 1e-4)) * gait_speed(m) * speed_scale
 	if a.gliding:
 		want = mv * float(Moves.DEFS.air_tech.glide_speed)
 	var hv := Vector3(a.vel.x, 0.0, a.vel.z)
@@ -627,8 +671,13 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		if a.gliding:
 			air_ctl = 0.8
 		var rate := (ACCEL if want.length() > hv.length() else DECEL) * air_ctl
+		if on_the_run and want.length() <= hv.length():
+			rate = CARRY_DECEL
 		if a.stun > 0.0:
-			rate = 9.0  # knockback slides out
+			rate = SLIDE_DECEL
+		if a.surface == "ice" and a.grounded:
+			var grip := IceFloor.grip(self, a)
+			rate = SLIDE_DECEL / IceFloor.FAR if a.stun > 0.0 else minf(rate, grip.x if want.length() > hv.length() else grip.y)
 		hv = hv.move_toward(want, rate * dt)
 		a.vel.x = hv.x
 		a.vel.z = hv.z
@@ -653,6 +702,13 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 		var diff := wrapf(target_yaw - a.facing, -PI, PI)
 		var max_turn := TURN_RATE * turn_scale * dt
 		a.facing = wrapf(a.facing + clampf(diff, -max_turn, max_turn), -PI, PI)
+	var held_fast := tick < a.feet_until
+	if held_fast:
+		a.vel.x = 0.0
+		a.vel.z = 0.0
+		if a.vel.y > 0.0 or not a.grounded:
+			held_fast = false
+			IceFloor.tear_loose(self, a)
 	# Vertical
 	if not a.grounded:
 		a.vel.y -= Sim.GRAVITY * dt
@@ -664,7 +720,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 	np = _push_out_walls(np, Sim.ACTOR_RADIUS)
 	if a.stun > 0.0:
 		_slam(a, np - free)
-	var g := arena.ground_height(np.x, np.z, a.pos.y)
+	var g := Ride.height(self, a, np, arena.ground_height(np.x, np.z, a.pos.y) if not held_fast else a.ground_y)
 	if np.y <= g + 0.001 and a.vel.y <= 0.0:
 		if not a.grounded:
 			a.grounded = true
@@ -672,7 +728,7 @@ func _move_actor(a: ActorState, it: ActorIntent) -> void:
 			emit("land", {"actor": a.id, "speed": -a.vel.y})
 		np.y = g
 		a.vel.y = 0.0
-	elif np.y > g + 0.05:
+	elif np.y > g + (0.05 if not Ride.on(a) else 0.0):
 		if a.grounded and a.vel.y <= 0.0 and np.y - g < Sim.STEP_HEIGHT + 0.05 and g >= a.ground_y - Sim.STEP_HEIGHT:
 			np.y = g  # step down small drops while walking
 		else:
@@ -705,7 +761,7 @@ func _slam(a: ActorState, out: Vector3) -> void:
 
 
 func _update_surface(a: ActorState) -> void:
-	a.in_water = arena.in_pool(a.pos.x, a.pos.z) and a.pos.y < arena.pool_level and a.grounded
+	a.in_water = arena.in_pool(a.pos.x, a.pos.z) and a.pos.y < arena.pool_level - 0.001 and a.grounded
 	if a.in_water:
 		a.wetness = 1.0
 		var take := minf(a.skin_max - a.water_carried, pool.mass)
@@ -716,10 +772,15 @@ func _update_surface(a: ActorState) -> void:
 			pool.mass -= take
 	else:
 		_gather_dew(a)
+	if Ride.skims(a):
+		a.surface = "stone"
+		return
 	a.surface = arena.surface_at(a.pos.x, a.pos.z, a.pos.y)
 	if a.surface == "stone" and a.grounded:
 		var pd := puddle_at(a.pos)
-		if pd != null:
+		if pd != null and pd.phase == Sim.Phase.FROZEN:
+			a.surface = "ice"
+		elif pd != null:
 			a.surface = "puddle"
 			a.wetness = maxf(a.wetness, 0.5)
 
@@ -727,7 +788,7 @@ func _update_surface(a: ActorState) -> void:
 ## Water as the chosen element, with nothing in the hands, draws the damp out of the air: a dry skin never leaves a water fighter without a blow. The air keeps the
 ## books (mass_ledger.evaporated falls); the skin holds its water at ambient, so no heat moves.
 func _gather_dew(a: ActorState) -> void:
-	if a.element != Sim.Element.WATER or a.water_carried >= DEW_MAX or a.held_body >= 0 or a.health <= 0.0:
+	if a.element != Sim.Element.WATER or a.water_carried >= DEW_MAX or a.held_body >= 0 or a.health <= 0.0 or Ride.on(a):
 		return
 	var m := minf(DEW_RATE * Sim.DT, DEW_MAX - a.water_carried)
 	a.water_carried += m
@@ -997,6 +1058,8 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		bal = 0.0
 	elif tick <= t.reel_until:
 		dmg *= REELING
+	if Ride.on(t):
+		bal *= float(Moves.DEFS.ride.shaken)
 	dmg = harm(t, dmg)
 	t.balance -= bal
 	t.balance_idle = 0.0
@@ -1021,6 +1084,8 @@ func hit_actor(t: ActorState, info: Dictionary) -> String:
 		t.light_tick = tick
 		if t.light_run > BRACE_AFTER:
 			res = "braced"            # a flurry can't hold anybody for ever: they stand it and may strike back
+			if Ride.on(t):
+				interrupt_action(t, "hit")
 		else:
 			_stagger(t, "light", 0.26, info)
 	emit("hit", {"actor": t.id, "attacker": info.get("attacker", -1), "damage": dmg, "kind": kind,
@@ -1328,7 +1393,7 @@ func _update_bodies() -> void:
 				emit("control_lost", {"actor": held_by.id, "body": b.id, "reason": "focus"})
 				release_body(held_by, Vector3.ZERO, false)
 				held_by = null
-		elif not b.static_body and b.form != Sim.Form.CLOUD:
+		elif not b.static_body and b.form != Sim.Form.CLOUD and b.sheet < 0:
 			# Slow Coals: a third of the time passes for the heat of a stone its bearer has touched.
 			var slow := b.is_stone() and b.last_actor >= 0 and get_actor(b.last_actor) != null and get_actor(b.last_actor).boons.has("slow_coals")
 			ledger.ambient += Thermal.ambient_step(b, dt / 3.0 if slow else dt)
@@ -1340,8 +1405,9 @@ func _update_bodies() -> void:
 			continue
 		# --- motion
 		if held_by != null:
+			b.wind = {}                    # out of the wind into somebody's hands
 			var to := b.hold_point - b.pos
-			var v := to * 11.0
+			var v := to * HOLD_PULL
 			if v.length() > 22.0:
 				v = v.normalized() * 22.0
 			b.vel = v
@@ -1362,11 +1428,18 @@ func _update_bodies() -> void:
 			Sim.Form.CLOUD:
 				b.pos += (b.vel + Vector3(0, 0.6, 0)) * dt
 				b.vel *= 0.96
+				var out := arena.half_size - 0.4           # wind drives it against the outer wall, not through
+				if absf(b.pos.x) > out or absf(b.pos.z) > out:
+					b.pos = Vector3(clampf(b.pos.x, -out, out), b.pos.y, clampf(b.pos.z, -out, out))
+					b.vel *= 0.5
 				if b.age > b.max_life:
 					mass_ledger.vapor += b.mass
 					remove_body(b, "dissipated")
 			_:
-				_update_ballistic(b, dt)
+				if b.wind.is_empty():
+					_update_ballistic(b, dt)
+				else:
+					Gale.carry(self, b, dt)
 		if b.max_life > 0.0 and b.age > b.max_life and b.alive and b.form != Sim.Form.CLOUD and b.attack_id == 0:
 			decay_body(b, "lifetime")   # a live projectile is never removed mid-flight
 
@@ -1431,6 +1504,10 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		b.pos = out
 		if t == 0.0:
 			t = -1.0       # past a corner: nearer to it than the grown box, but clear of the stone itself
+	if b.form == Sim.Form.SHARD and b.attack_id != 0:
+		IceFloor.trail(self, b, np)
+	if b.vel.length_squared() > Clash.MIN_SPEED * Clash.MIN_SPEED and Clash.takes_part(b):
+		np = Clash.sweep(self, b, np)
 	var hit_wall_body: MatBody = null
 	for w in bodies:
 		if w.alive and w.form == Sim.Form.WALL and w.wall_rise > 0.3 and w != b and point_in_wall(np, w, b.radius * 0.7):
@@ -1457,9 +1534,17 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		if absf(np.z) > lim:
 			np.z = signf(np.z) * (lim - 0.01)
 			b.vel.z *= -0.15
+	if b.on_ground and arena.in_pool(np.x, np.z) and not arena.iced(np.x, np.z) and not arena.in_pool(b.pos.x, b.pos.z) and b.is_stone() and b.liquid <= 0.0 \
+			and Vector2(np.x - b.rolls_from.x, np.z - b.rolls_from.z).length() > KERB:
+		b.vel *= -0.15
+		np = b.pos
 	var g := arena.ground_height(np.x, np.z, np.y + 0.3)
 	if np.y - bottom <= g:
 		np.y = g + bottom
+		if not arena.sheets.is_empty() and b.is_stone() and IceFloor.press(self, b, np, -b.vel.y):
+			b.pos = np                    # through it, into the water
+			b.on_ground = false
+			return
 		if b.vel.y < -2.0 and b.attack_id != 0:
 			_body_impact(b, "ground", {"at": Vector3(np.x, g, np.z), "normal": Vector3.UP})
 		if b.mat == Sim.Mat.WATER and b.phase == Sim.Phase.LIQUID:
@@ -1468,10 +1553,15 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 			return
 		if b.form == Sim.Form.SHARD:
 			b.pos = np
+			if b.attack_id != 0:
+				IceFloor.ends(self, b, Vector3(np.x, g, np.z))
 			_shatter(b)
 			return
-		b.vel.y = 0.0
-		b.vel *= 0.82 if b.form != Sim.Form.BLOB else 0.3
+		if b.form == Sim.Form.CHUNK and b.is_stone() and b.liquid <= 0.0:
+			np = _roll(b, np, dt)
+		else:
+			b.vel.y = 0.0
+			b.vel *= 0.82 if b.form != Sim.Form.BLOB else 0.3
 		b.on_ground = true
 		if b.vel.length() < 0.4:
 			b.vel = Vector3.ZERO
@@ -1482,8 +1572,24 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 	_quench_contact(b, dt)
 
 
+## A cold stone on the floor rolls out under a constant drag. It hurts nobody once it is slow, and the kerb keeps it out of the water unless it came
+## down right beside it. Returns where it comes to.
+func _roll(b: MatBody, np: Vector3, dt: float) -> Vector3:
+	if not b.on_ground:
+		b.rolls_from = np
+		if b.vel.y < -LANDS_HARD:
+			b.vel *= LAND_KEEP
+	b.vel.y = 0.0
+	b.vel = b.vel.move_toward(Vector3.ZERO, ROLL_DRAG * dt)
+	if b.vel.length() < Clash.LIVE:
+		b.attack_id = 0
+	return np
+
+
 ## Molten/softened stone touching the pool or a puddle is quenched, moving or at rest.
 func _quench_contact(b: MatBody, dt: float) -> void:
+	if not arena.sheets.is_empty() and b.is_stone() and IceFloor.scorch(self, b, dt):
+		return
 	if not b.is_stone() or b.liquid <= 0.0:
 		return
 	if arena.in_pool(b.pos.x, b.pos.z) and b.pos.y < arena.pool_level + 0.1:
@@ -1541,6 +1647,9 @@ func _body_hits_wall(b: MatBody, w: MatBody) -> void:
 
 
 func _crumble_wall(w: MatBody) -> void:
+	if w.attack_id != 0:
+		w.attack_id = 0
+		emit("shove_end", {"body": w.id, "at": w.pos})      # shot to pieces on its way
 	emit("wall_crumble", {"body": w.id})
 	var owner := get_actor(w.last_actor)
 	if owner != null and owner.wall_body == w.id:
@@ -1560,8 +1669,11 @@ func _crumble_wall(w: MatBody) -> void:
 
 
 func _update_wall(w: MatBody, dt: float) -> void:
+	if w.attack_id != 0:
+		Ram.step(self, w, dt)
+		return
 	var owner := get_actor(w.last_actor)
-	var keep := owner != null and owner.wall_body == w.id and owner.guarding
+	var keep := owner != null and owner.wall_body == w.id and (owner.guarding or (owner.action != null and int(owner.action.data.get("shove", -1)) == w.id))
 	if keep:
 		w.wall_rise = minf(1.0, w.wall_rise + dt / 0.14)
 		w.age = 0.0
@@ -1623,6 +1735,8 @@ func _update_wave(b: MatBody, dt: float) -> void:
 		b.wave_path.append(np)
 		if b.wave_path.size() > 28:
 			b.wave_path.remove_at(0)
+	if not arena.sheets.is_empty() and IceFloor.scorch(self, b, dt):
+		return
 	if arena.in_pool(np.x, np.z):
 		_quench(b, pool, dt)
 	var pd := puddle_at(np)
@@ -1842,12 +1956,36 @@ func _projectile_hits_actor(b: MatBody, a: ActorState) -> void:
 		harm(a, 4.0)
 		emit("burn", {"actor": a.id, "body": b.id})
 	if res == "block" or res == "hit" or res == "knockdown" or res == "guard_break":
-		b.vel = -b.vel * 0.15 + Vector3(0, 1.5, 0)
+		if b.is_stone() and b.form == Sim.Form.CHUNK:
+			_glance(b, a)
+		else:
+			b.vel = -b.vel * 0.15 + Vector3(0, 1.5, 0)
 		b.attack_id = 0
 		if b.form == Sim.Form.SHARD:
+			IceFloor.ends(self, b, a.pos)
 			_shatter(b)
 		elif b.is_water() and b.phase == Sim.Phase.LIQUID:
 			_water_to_puddle(b)
+
+
+## A stone that struck a fighter goes off to the side of him it struck, so that rocks do not pile up at anybody's feet. Not into water that lies
+## further away than a step: then to the other side, or just down.
+func _glance(b: MatBody, a: ActorState) -> void:
+	var way := Vector3(b.vel.x, 0.0, b.vel.z).normalized()
+	var side := way.cross(Vector3.UP)
+	var off := (b.pos - a.pos).dot(side)
+	if off < 0.0 or (off == 0.0 and b.id % 2 == 1):
+		side = -side
+	var out := lerpf(GLANCE_SIDE.x, GLANCE_SIDE.y, clampf(absf(off) / (b.radius + Sim.ACTOR_RADIUS), 0.0, 1.0))
+	var back := -b.vel * GLANCE_BACK
+	var n := arena.nearest_water(b.pos)
+	if Vector2(n.x - b.pos.x, n.z - b.pos.z).length() > KERB:
+		var ends := func(s: Vector3) -> bool: return arena.in_pool(b.pos.x + s.x * GLANCE_WAY, b.pos.z + s.z * GLANCE_WAY)
+		if ends.call(side):
+			side = -side
+			if ends.call(side):
+				out = 0.0
+	b.vel = back + side * out + Vector3(0, 1.5, 0)
 
 
 # ============================================================== cleanup & caps
@@ -1924,7 +2062,7 @@ func system_energy() -> float:
 
 func ledger_balance() -> float:
 	## Expected system energy change from the ledger (should equal actual change).
-	return ledger.generated + ledger.ambient - ledger.vapor - ledger.reserve_dissipated - ledger.vented - ledger.spent + ledger.freeze_dump - ledger.removed
+	return ledger.generated + ledger.ambient - ledger.vapor - ledger.reserve_dissipated - ledger.vented - ledger.spent + ledger.freeze_dump - ledger.removed + ledger.court
 
 
 func water_mass() -> float:
