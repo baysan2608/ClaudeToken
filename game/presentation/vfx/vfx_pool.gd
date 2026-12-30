@@ -77,7 +77,7 @@ func _init() -> void:
 	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
 	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
 	register("ice", func() -> Node: return IceView.new(), 6)
-	register("ice_floor", func() -> Node: return IceFloor.new(), 1)
+	register("ice_floor", func() -> Node: return IceFloorFX.new(), 1)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
 	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)

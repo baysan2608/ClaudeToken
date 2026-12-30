@@ -1,4 +1,4 @@
-// Small ice of IceFloor, one draw: the crown of ice round a foot that is held, and the scratches somebody leaves who slides.
+// Small ice of IceFloorFX, one draw: the crown of ice round a foot that is held, and the scratches somebody leaves who slides.
 //   COLOR.r of the mesh: 1 the crown, 0 a scratch       INSTANCE_CUSTOM  x what it is (1 crown, 0 scratch), y grown 0..1, z left 0..1, w by chance
 shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_disabled, diffuse_lambert, specular_schlick_ggx, shadows_disabled;

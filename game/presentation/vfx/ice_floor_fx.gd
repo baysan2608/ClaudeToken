@@ -1,4 +1,4 @@
-class_name IceFloor
+class_name IceFloorFX
 extends VfxEffect
 ## The ice one can walk on: all of ArenaMap.sheets as one surface (shaders/ice_floor.gdshader), and the small ice that belongs to it, the crowns round
 ## feet that are held and the scratches of whoever slides (shaders/ice_bits.gdshader). Two draws, however many sheets there are. The meshes are cut
@@ -12,8 +12,8 @@ extends VfxEffect
 const MOST := 10                     # 6 whole ones (the rules) and those that are still breaking
 const BITS := 28                     # crowns first, then scratches
 const CROWNS := 4
-const LIFT := 0.030                  # m over the water ...
-const ON_STONE := 0.014              # ... and over the paving
+const LIFT := 0.016                  # m over the water, where the soles are: more, and they sink in ...
+const ON_STONE := 0.012              # ... and over the paving
 const BREAK_S := 2.2                 # s until the last plate has thawed
 const THAW_S := 0.55
 const CROWN_S := 0.14
@@ -121,6 +121,8 @@ func show_sheets(sheets: Array, dt: float) -> void:
 			_room()
 			_ice.append(s)
 			_mist(s)
+		if q.has("crack"):
+			s.by_fire = float(q.crack) < 0.5
 		s.hurt = move_toward(s.hurt, float(q.get("hurt", 0.0)), dt * 6.0)
 		s.r = float(q.r)
 	for s in _ice:
@@ -208,7 +210,7 @@ func _draw() -> void:
 	var box := AABB()
 	for i in _ice.size():
 		var s := _ice[i]
-		var p: Vector3 = s.pos + Vector3(0.0, (LIFT if s.on_pool else ON_STONE) - 0.0015 * i, 0.0)        # (of two that overlap the first one is drawn, not both)
+		var p: Vector3 = s.pos + Vector3(0.0, (LIFT if s.on_pool else ON_STONE) - 0.0010 * i, 0.0)        # (of two that overlap the first one is drawn, not both)
 		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s.id) * 2.399), p))
 		var hurt: float = maxf(s.hurt, 0.51) if s.broken else (-s.hurt if s.by_fire else minf(s.hurt, 0.49 if s.gone >= 0.0 else 1.0))
 		_mm.set_instance_custom_data(i, Color(s.age, hurt, maxf(s.gone, 0.0), s.r if s.on_pool else -s.r))
@@ -253,7 +255,7 @@ func _mist(s: Dictionary) -> void:
 	var f := fields()
 	for i in f.amount(7.0):
 		var o := f.in_disc(Vector3.UP)
-		f.puff(VfxFields.STEAM, s.pos + o * float(s.r) * 0.75 + Vector3(0, 0.06, 0), o * 0.9 + Vector3(0, 0.12, 0), 0.10, 0.42, 1.0, Color(0.84, 0.93, 1.0), 0.20, 2.2, -0.05)
+		f.puff(VfxFields.STEAM, s.pos + o * float(s.r) * 0.75 + Vector3(0, 0.06, 0), o * 0.9 + Vector3(0, 0.12, 0), 0.20, 0.65, 0.9, Color(0.84, 0.93, 1.0), 0.11, 2.2, -0.05)
 	for i in f.amount(6.0):
 		f.spark(VfxFields.MOTE, s.pos + f.in_disc(Vector3.UP) * float(s.r) + Vector3(0, 0.05, 0), Vector3(0, 0.8 + 0.6 * f.rng.randf(), 0), 0.011, 0.5 + 0.3 * f.rng.randf(), Color(0.80, 0.93, 1.0), 1.2, 2.0, 0.8)
 
@@ -273,7 +275,7 @@ func _break_up(e: Dictionary) -> void:
 		f.droplet_burst(at + Vector3(0, 0.05, 0), Vector3.UP, 22.0, 3.4, at.y, 0.8, 0.026)
 	for i in f.amount(9.0):
 		var o := f.in_disc(Vector3.UP)
-		f.puff(VfxFields.STEAM, at + o * float(s.r) * 0.7 + Vector3(0, 0.08, 0), o * 0.5 + Vector3(0, 0.18, 0), 0.14, 0.55, 1.0 + 0.4 * f.rng.randf(), Color(0.86, 0.94, 1.0), 0.26, 2.0, 0.0)
+		f.puff(VfxFields.STEAM, at + o * float(s.r) * 0.7 + Vector3(0, 0.08, 0), o * 0.5 + Vector3(0, 0.18, 0), 0.26, 0.80, 0.8 + 0.4 * f.rng.randf(), Color(0.86, 0.94, 1.0), 0.13, 2.0, 0.0)
 
 
 ## Everything it can show at once, for one picture while loading.

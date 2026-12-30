@@ -1,4 +1,4 @@
-// Ice one can walk on (IceFloor): every frozen place is one instance of a disc of broken plates, and all of them make one sheet. Where two meet, the
+// Ice one can walk on (IceFloorFX): every frozen place is one instance of a disc of broken plates, and all of them make one sheet. Where two meet, the
 // outline runs over from one to the other and neither has a rim there. Clear thick ice over water, thin and white over paving.
 //   VERTEX  xz in the unit disc, y 0 top .. -1 foot of the broken edge
 //   UV      middle of its plate       UV2.x 0 at the edge of the plate .. 1 in its middle, UV2.y way to the outer rim (share of the radius)
@@ -122,7 +122,7 @@ void fragment() {
 
 	// cracks: the seams of the plates, only some of them and fading, until it is loaded
 	float some = smoothstep(0.42, 0.62, texture(ice_tex, wp * 0.21 + v_p.w).b + 0.55 * load_);
-	float wide = (0.06 + 0.10 * load_) * (0.6 + 0.9 * e.b);
+	float wide = (0.06 + 0.10 * load_) * (0.75 + 0.5 * a.b);
 	float seam = (1.0 - smoothstep(wide * 0.35, wide, v_k.x)) * max(some * 0.45 * e.r, min(load_ * 2.5, 1.0)) * (1.0 - 0.7 * fire);
 	// long cracks that run right through it, whatever sheet it was: two families of nearly straight lines, broken off here and there
 	vec2 run = vec2(dot(wp, vec2(0.83, 0.56)), dot(wp, vec2(-0.42, 0.91))) + (a.br - 0.5) * vec2(0.34, 0.26) + v_world.y;

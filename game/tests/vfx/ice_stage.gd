@@ -3,7 +3,7 @@ extends "res://tests/vfx/vfx_stage.gd"
 ##   tools/scripts/godot.sh --render --fixed-fps 60 --resolution 960x444 -s res://tests/vfx/ice_stage.gd -- --scenario=spar --out=/abs/dir
 ##     [--theme=storm|night] [--quality=0] [--show=grow,whole,hurt,fire,break,held,slide,puddle]
 
-const PLACES := {"lab": [Vector3(10.6, 0, 4.2), Vector3(9.2, 0, -4.6)], "cistern": [Vector3(3.0, 0, 7.6), Vector3(2.2, 0, -1.5)], "kiln": [Vector3(3.4, 0, 8.4), Vector3(2.4, 0, -1.0)]}
+const PLACES := {"lab": [Vector3(10.6, 0, 4.2), Vector3(9.2, 0, -4.6)], "cistern": [Vector3(8.6, 0, 6.4), Vector3(8.0, 0, -6.4)], "kiln": [Vector3(8.8, 0, 7.2), Vector3(8.8, 0, -7.2)]}
 const MOMENTS := {"grow": [0.08, 0.16, 0.3], "whole": [2.0], "hurt": [2.0], "fire": [2.0], "break": [1.0, 1.12, 1.4, 1.9], "held": [1.0], "slide": [1.6], "puddle": [0.12, 2.0]}
 const NEAR := 2.2                    # m before the player: the middle of the first sheet
 
@@ -19,11 +19,11 @@ func _cues() -> void:
 	g.set_physics_process(false)
 	var to: Vector3 = (spot[1] - spot[0]).normalized()
 	for what in _arg("show", "grow,whole,hurt,fire,break,puddle").split(","):
-		var fx := g.body_views.acquire("ice_floor") as IceFloor
+		var fx := g.body_views.acquire("ice_floor") as IceFloorFX
 		var sheets: Array = []
 		var on_pool := what != "puddle"
 		for i in 4 if on_pool else 1:
-			var at: Vector3 = spot[0] + to * (NEAR + 1.2 * i if on_pool else 0.6) + to.cross(Vector3.UP) * (0.7 if on_pool else 3.2) * (1.0 if on_pool else -1.0)
+			var at: Vector3 = spot[0] + to * (NEAR + 1.2 * i if on_pool else -0.6) + to.cross(Vector3.UP) * (-1.5 if not on_pool else (0.7 if a.id == "lab" else 0.0))
 			at.y = a.pool_level if on_pool else 0.0
 			if on_pool and not a.in_pool(at.x, at.z):
 				print("not over the pool: ", at)
@@ -47,7 +47,7 @@ func _cues() -> void:
 					sheets.remove_at(1)
 				if what == "slide" and t > 0.8:
 					var u := (t - 0.8) * 6.0
-					fx.slide(1, sheets[0].pos + to * (u - 0.6) + to.cross(Vector3.UP) * 0.3 * sin(u) + Vector3(0, IceFloor.LIFT, 0), to * 6.0, 1.0 / 60.0)
+					fx.slide(1, sheets[0].pos + to * (u - 0.6) + to.cross(Vector3.UP) * 0.3 * sin(u) + Vector3(0, IceFloorFX.LIFT, 0), to * 6.0, 1.0 / 60.0)
 				fx.show_sheets(sheets, 1.0 / 60.0)
 			_still("%s_%.2f" % [what, stop])
 		g.body_views.pool.release(fx)
