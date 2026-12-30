@@ -976,7 +976,7 @@ func _lay_ruins(nm: String, court: Node3D) -> void:
 func _ruined(surf: String, of: ShaderMaterial) -> ShaderMaterial:
 	var kind: String = SURFACES.get(surf, SURFACES["dressed"])[0]
 	var m := _shader_mat("cover_ruin_" + surf, kind + "_ruin")
-	for u: Dictionary in of.shader.get_shader_uniform_list():
+	for u: Dictionary in _shader(SHADERS[kind + "_ruin"][0][-1]).get_shader_uniform_list():      # (the best tier knows them all)
 		var v: Variant = of.get_shader_parameter(u.name)
 		if v != null and not String(u.name).begins_with("fade_"):
 			m.set_shader_parameter(u.name, v)

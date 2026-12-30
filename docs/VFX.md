@@ -54,6 +54,7 @@ intensity**:
 | Guard wall | `EarthWallView` (earth_wall, 6) | slabs rise one after another, base dust and chips; once hit it is drawn from the pieces it will break into, so its cracks are the later break; `_break_ground` opens a trench under it (`GroundBreak.trench`) |
 | Torn paving | `GroundBreak` (`fields.breaks`, 6 holes) | see The paving opens |
 | What breaks | `WallDebris` (debris, 5) | the 24 pieces of a wall, 8 of a boulder, 8 of ice fall away from the blow, lie 20 s, sink in 1.5 s. See Pieces |
+| Cover that is hurt or down | `RuinField` (in `ArenaView`, 1 a court), `RuinStone` (ruin_stone, 4) | cracked, breaking, stump: see Ruins |
 | Water that is drawn, held, thrown, spilled; the whip; the ring that announces it; the water of an ice lance | `WaterBody` (water_body, 4) | see Water. One body from the first drop to the last |
 | Water guard | `WaterShieldView` (water_shield, 2) | a film poured from an uneven rope of water at its upper edge, with holes, folds sliding down and a torn hem; open within 0.12 s and clear enough to find the opponent behind it. `face(dir)`, `impact(at)` ripple, `let_go(freeze)`: it tears and falls in 0.25 s |
 | Ice | `IceView` (ice, 6) | faceted spear or cluster, internal fracture planes, frost, `set_melt` |
@@ -276,6 +277,19 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * Chips (`VfxFields`) come to rest on their nearest flat face; one in four stays 25 to 40 s, the others 3 to 5 s, all end by sinking. New arguments of `chip_burst`: `stay` (s, below 0 = by lot), `own_tint` (the colour given is the stone's own).
 * Loose stones and pieces take the light of kilns and lamps like fighters do (`near_glow.gd`).
 
+## Ruins (`ruin_field.gd`)
+* What the rules (`Cover`) call wear, stage 1 and stage 2 is drawn from one mesh a court, `assets/environment/ruins_<court>.res`: the very cover of the court, cut by `tools/blender_env/ruins.py` into stumps, falling
+  parts and chips, all of them closed bodies with rough inner faces. As long as nothing is hurt it is hidden and nothing is done; at the first blow it takes the place of the `cover__*` meshes
+  (a draw for each material, as before, and one for its shadow).
+* The parts are moved in the vertex shader (`ruin.gdshaderinc`; `ruin_place`, `ruin_turn`, `ruin_state`: 64 slots). `ruin_state.x` opens the cracks: at `HAIR` 0.16 by millimetres, at `CRACKED` 0.55 by 1 to 2.5 cm, 1 when it comes down.
+  A picture of the crushed edges and hair cracks (`crack_map`, inside the .res) lies over the old skin and comes with it. `ruin_mark`: up to eight pale bruises where it was struck.
+* How it falls was solved once, by a rigid body solver in Blender, for blows from four sides (96 pictures at 60 a second, 80 ms of breath first). The game only plays it: no solver, and `body_views` still has one for walls (`WallDebris`).
+  The ground each fall was solved on is that of `ArenaMap` (pool, kerbs, walls, neighbours).
+* The two stones of the rules are two of the parts: they are steered to where `cover_break.bodies` lie, and are drawn as parts (`keeps(id)`) until somebody takes one up; then `RuinStone` has the same shape, size, place and turn.
+* The picture follows the state (`follow`), the events only add what they alone know (`told`): so a fight that is taken up in the middle, a mended wall and a new round are right by themselves.
+* Feet push the parts aside (not the big ones that carry others); dust: squirts out of the joints for 0.1 s, then a bank from the foot, away from the blow.
+* Sounds and touch: `FxDirector._cover_told`, `_cover_lands` (each part that strikes the floor tells its volume and speed).
+
 ## Checks
 
 * `game/tests/vfx/run_force_tests.gd`: a fight with and without the pieces is the same tick by tick; pieces sleep, lie on a face with their weight over it, stay above the floor, give way, sink. `-- --time` prints what they cost.
@@ -284,6 +298,7 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_vfx_tests.gd` (part of `test_all.sh`): API, pool caps, field caps, prewarm, rolling and settling.
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_carrier_tests.gd [-- --time]`: rides (there on the tick, under the feet, draws, gone in the end, nothing kept; jets on the drawn feet and hands at 60 and 30 pictures a second) and the glide's wake.
 * `tools/scripts/godot.sh --headless -s res://tests/vfx/run_ice_tests.gd [-- --time]`: the ice floor; stills of it in every state, filled by hand: `--render ... -s res://tests/vfx/ice_stage.gd` (usage in its head).
+* `tools/scripts/godot.sh --headless -s res://tests/vfx/run_ruin_tests.gd [-- --time]`: ruins of every court; stills and film of them: `--render ... -s res://tests/vfx/ruin_stage.gd` (usage in its head).
 * **`tests/vfx/vfx_stage.gd`: stills of single effects between the two fighters in the real court, by the real game camera** (usage in its header):
   `tools/scripts/godot.sh --render --fixed-fps 60 --resolution 1280x592 -s res://tests/vfx/vfx_stage.gd -- --scenario=duel_ember --cues=flare_p@0.1+0.3,flare_r --out=/abs/dir [--theme=storm] [--quality=N] [--overdraw]`.
   `through_p`: heavy flame from the side, going through somebody; `blown_r`, `blownhard_r`: the two gusts as their target sees them. Cues for matter at rest: `rest`, `lift`, `threat` (a rival's stone held, about to go, flying), `puddle`, `puddle_r` (spilled at a ledge); with `--read` every pool is measured against the bare paving under it.
@@ -295,6 +310,7 @@ What burns and how is in `bake/gas_recipes.py` (metres, seconds, one table per g
 
 * Chips and drops bounce on a flat floor at the height given at spawn; they do not see ledges or walls. (Chips whose way ends over the pool or a ledge do not stay.)
 * Pieces of a broken wall know the floor's height and fighters, not columns and walls of the court.
+* A part of a ruin that a foot moves slides over the floor; it does not turn over, nor does it push other parts.
 * Marks and contact spots are flat quads: they do not wrap over edges, and one across a ledge floats. Puddles do end there.
 * Water refracts opaque geometry only. Two overlapping water effects do not see each other.
 * A globe swaps to the ice mesh once fully frozen; the swap is covered by frost and mist, not morphed.

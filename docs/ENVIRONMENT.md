@@ -269,6 +269,10 @@ lens and the player goes in 0.12 s and comes back in 0.40 s, in a dither pattern
 `*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
 because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
 
+**Cover that breaks.** What `ArenaMap.cover` lists can be brought down. After every change to a court mesh or to those boxes run `/home/user/tools/bpyenv/bin/python tools/blender_env/ruins.py [lab|cistern|kiln]` (any Python with bpy 4.5, numpy,
+scipy, pillow; about two minutes for all three): it reads `court_<x>.glb` as the game does, cuts the same triangles out as `_cut_covers`, and writes `ruins_<x>.res`. `run_ruin_tests.gd` fails when the court is newer than its ruins (md5 in the file), and the
+game then draws the old, whole piece sunk to its stump. The wall is cut along its real courses and joints, the columns along the drums and once through one, the tile stacks into clumps, single tiles and boards.
+
 **The side that sinks.** When the lens has to leave the court, `CameraRig.side_gone` says which of the four sides goes and how far it has got; `ArenaView._sink_sides`
 draws it, right after the camera has moved. Everything above 0.27 m of that side goes in the same dither as low cover: wall, lamps and their glow, kiln mouths, spouts, basins, the
 fires on it, the cistern's pillars that lean on it, and whole things that reach into the lens's room behind it (next paragraph). Leaves and banners are hidden half way. Shadows, the light on the floor and
