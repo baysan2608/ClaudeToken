@@ -4,6 +4,9 @@
 // of growth just over the water. ENV_TIER 2: 3 reads (tile, two caustic layers), 1: 2 reads, 0: 1 read and still water.
 #include "env_common.gdshaderinc"
 #include "env_light.gdshaderinc"
+#ifdef ENV_FADE
+#include "env_fade.gdshaderinc"
+#endif
 
 uniform sampler2D color_tex : source_color, repeat_enable, filter_linear_mipmap;
 #if ENV_TIER >= 1
@@ -26,6 +29,9 @@ varying mediump float v_wall;
 void vertex() {
 	v_bed = COLOR.a;
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef ENV_FADE
+	v_fade = env_fade(v_world);
+#endif
 	v_fog = env_fog(v_world, INV_VIEW_MATRIX[3].xyz);
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_wall = step(abs(n.y), 0.5);
@@ -33,6 +39,9 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef ENV_FADE
+	if (env_faded(FRAGCOORD.xy)) discard;
+#endif
 	mediump float under = step(v_world.y, water_level - 0.002);
 	mediump float depth = max(water_level - v_world.y, 0.0);
 	float up = normalize(INV_VIEW_MATRIX[3].xyz - v_world).y;

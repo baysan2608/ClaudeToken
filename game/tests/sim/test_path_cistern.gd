@@ -515,7 +515,8 @@ func test_staged_shots_stay_out_of_walls_and_respect_reduced_motion() -> void:
 				for k in 150:
 					rig.update_rig(Sim.DT, p, o, null)
 					var eye := rig.view.origin
-					check(eye.is_finite() and absf(eye.x) < a.half_size and absf(eye.z) < a.half_size, "%s shot %d seed %d stays in the court %s" % [id, shot, s, eye])
+					# (once the shot is over, the follow camera may go out over a side that is down: tests/vfx/run_camera_wall_tests.gd)
+					check(eye.is_finite() and (not rig.in_shot() or absf(eye.x) < a.half_size and absf(eye.z) < a.half_size), "%s shot %d seed %d stays in the court %s" % [id, shot, s, eye])
 					if k > 5 and shot != 0:
 						check(eye.distance_to(last) < 0.7, "%s shot %d seed %d moves smoothly (%.2f m)" % [id, shot, s, eye.distance_to(last)])
 					last = eye

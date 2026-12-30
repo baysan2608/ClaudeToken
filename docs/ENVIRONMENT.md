@@ -266,6 +266,14 @@ lens and the player goes in 0.12 s and comes back in 0.40 s, in a dither pattern
 `*_fade` variants of `env_surface` and `env_metal` (`fade_a`, `fade_b`: the two pieces that have gone furthest). Floors and walls never discard,
 because that would make the whole court dearer on Apple's chips. Two to four more draws per court.
 
+**The side that sinks.** When the lens has to leave the court, `CameraRig.side_gone` says which of the four sides goes and how far it has got; `ArenaView._sink_sides`
+draws it, right after the camera has moved. Everything above 0.27 m of that side goes in the same dither as low cover: wall, lamps and their glow, kiln mouths, spouts, basins, the
+fires on it, the cistern's pillars that lean on it, and what stands within 4 m behind it. Leaves and banners are hidden half way. Shadows, the light on the floor and
+the collision stay. A `Parapet_<side>` with paving on top and `End_<side>_0/1`, which close the cut ends of its neighbours, are drawn only meanwhile. `_find_sides` cuts the pieces out of
+the merged meshes when the court is built (up to 100 ms more for the first build, 3 to 7 ms for later ones, on the machine used here). Each side has two sets of materials: the plain ones, worn while it stands,
+and `*_fade` clones worn while it moves or is down, so nothing discards in ordinary play. New shells for that: `env_glow_fade`, `env_mouth_fade`, `env_flow_fade`, `env_basin_fade*`; `env_flame`
+has `sunk` instead. All are in the shader bake, and a new court wears them for 4 frames behind the cover. If the picture is taken from more than 0.6 m beside the rig's own view (title, capture tools) all sides stand.
+
 **Soft backgrounds.** The portrait at the entrance, the knockout, the win and the ending are taken with a background blur (`CameraRig._focus`; `soft_lens` is off at
 the lowest tier, `soft_scene` allows it in authored shots, which only the ending sets). The engine blurs the figure as well as long as the picture has several samples per pixel, so such a
 shot has none and gets FXAA instead. That is another set of pipelines: `rehearse_lens` draws a 256 x 118 picture with it while the effects warm up behind the cover,

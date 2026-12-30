@@ -333,6 +333,17 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
 | EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |
 
+## Back to the wall, stone and dust in the shade
+
+`camera_lab.gd -- --walls` stands the player at 320 places along the walls and in the corners of each court; pictures: docs/research/elements/pictures/ship_camera_*.jpg.
+
+| # | Was | Now | Seen in |
+|---|---|---|---|
+| EK1 | With the back to a wall the lens was pushed to 0.8 m and looked down on the player's head: rival badly placed in 124 to 144 of 320 | the boom keeps 3.55 m and goes out over the wall, that side of the court sinks to a parapet | 0 of 320 in every court, player whole, at most 24 degrees down |
+| EK2 | Against Vane the lens was pulled in 6 % of the time, 31 % with an idle player | the side starts to sink 0.45 s before the lens needs it, reckoned with the speed at which a gust throws the player | 0 % in both, rival in the picture 99.6 to 100 % and 98.4 to 99.9 % |
+| EK3 | At a wall the feet were cut off by the shorter boom | lens up to 5 degrees wider, tilts for the feet while a wall shortens the boom | 0 of 320 cut off. The rival is up to 0.5 % of the picture smaller against Vane and an idle player |
+| EK4 | The cistern's wall pillars and the high ledges held the lens at 0.85 m | pillars that lean on a side sink with it; over a ledge the lens rises, wedged beside one it looks away from it | nearest 3.55 m |
+
 ## Sound of the elements
 
 Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every sound kept its name and its level in the game (within 0.5 dB, but ES3).
