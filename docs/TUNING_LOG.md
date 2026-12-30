@@ -711,6 +711,7 @@ Seen in `tests/vfx/loose_stage.gd` close by and at the lens of the game, in ever
 | LO9 | A fresh eye: an old blow at a lantern came true again when the clock of `WorldForce` started anew; a wall that sank showed its jars whole; three quiet blows took all voices | `WorldForce.restarted` lets the field forget; `env_surface_loose_fade*`, `LooseField.sunk`; awake until the voices are free | `run_loose_tests.gd` (`_again`) |
 | LO10 | A log that rolled off the pile was a black box | faces that were hidden in the wall take the mean light of their thing | kiln, `--spots=2 --show=end` |
 | LO11 | Sounds | clay knock -27, small burst -23, large -20.5, wood -25, chain -28 dB, three at a time | `measure_mix.gd` |
+| LO12 | A wall raised out of the pool threw up dry dust, over water | it heaves the water up before both faces, runs off for 1.4 s and stays dark and wet; no dust at its foot, nor when it breaks (`FxDirector._shoulder_up`) | `run_wade_tests.gd`; Mason's duel at 19.2 to 19.9 s |
 
 ## Quiet Hour
 

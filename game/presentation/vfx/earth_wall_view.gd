@@ -9,6 +9,11 @@ extends VfxEffect
 ##                       apart, so the cracks are the ones it falls along
 
 @export var dust: bool = true
+var wet := false:            # it stands in the pool: water and foam at its foot (FxDirector._update_wade), no dust, and it is soaked
+	set(on):
+		if on != wet:
+			wet = on
+			_mat.set_shader_parameter("u_wet", 0.75 if on else 0.0)
 
 var _mi: MeshInstance3D
 var _mat: ShaderMaterial
@@ -203,6 +208,8 @@ func _break_ground() -> void:
 
 
 func _foot_dust() -> void:
+	if wet:
+		return
 	var f: VfxFields = fields()
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
@@ -217,6 +224,8 @@ func _foot_dust() -> void:
 
 
 func _base_dust(strength: float) -> void:
+	if wet:
+		return
 	var f: VfxFields = fields()
 	var xf: Transform3D = _xf()
 	var right: Vector3 = xf.basis.x.normalized()
@@ -234,6 +243,8 @@ func burst(sent: bool = false) -> void:
 	for k in 4:
 		var p: Vector3 = xf.origin + right * _width * (k - 1.5) * 0.25 + Vector3.UP * _height * 0.45
 		f.chip_burst(VfxFields.STONE, p, Vector3.UP, 7.0, 2.6, 0.085, VfxFields.ROCK_TINT * 1.35, xf.origin.y, 1.4)
+		if wet:
+			continue
 		if not sent:
 			f.dust_burst(Vector3(p.x, xf.origin.y, p.z), Vector3.UP, 1.0)
 			continue

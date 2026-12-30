@@ -74,7 +74,8 @@ const WAKE_TICKS := 15                    # ... and how long that is enough for
 const TRACKS := 3                         # of rides that are over: one more, and the oldest goes
 var _wade: WadeFX = null       # the pool round whoever stands or falls in it, while anybody does
 var _drip: Dictionary = {}     # actor id -> s that water still runs off him
-var _sunk: Dictionary = {}     # ids of stones and walls that are in the pool
+var _sunk: Dictionary = {}     # stones and walls that are in the pool: id -> seconds water still runs off them
+const RUN_DOWN_S := 1.4        # so long water runs off a wall that has come up out of the pool
 var _late: Array[Dictionary] = []       # {in, at, kg}: rubble that is still falling towards the pool
 var _ice: IceFloorFX = null    # the frozen places on the floor, while there are any
 var _heat_fx := {}           # stone body id -> HeatDrawFX (heat streaming between matter and hands)
@@ -1022,7 +1023,7 @@ func _impact(e: Dictionary) -> void:
 	var fy := at.y if ground else _floor(at + n * 0.1)
 	if ground and _ground(at).on == "water":
 		if not _sunk.has(b.id):                    # else it went in a moment ago (_update_wade)
-			_sunk[b.id] = true
+			_sunk[b.id] = 0.0
 			_plunge(at, float(e.mass), float(e.speed))
 		return
 	if ground and not _on_stone(at, 0.45 + 0.8 * k):
@@ -1619,11 +1620,16 @@ func _update_wade(dt: float) -> void:
 			continue
 		var speed := b.vel.length()
 		if not _sunk.has(b.id):
-			_sunk[b.id] = true
+			_sunk[b.id] = 0.0
 			if b.form == Sim.Form.WALL and speed > 1.0:
 				_plunge(b.pos, b.mass, speed * 0.6)
+			elif b.form == Sim.Form.WALL and b.wall_rise < 0.9 and not ar.iced(b.pos.x, b.pos.z):
+				_shoulder_up(b)
 			elif speed > 1.5:
 				_plunge(b.pos, b.mass, speed)
+		if float(_sunk[b.id]) > 0.0 and dt > 0.0:
+			_sunk[b.id] = float(_sunk[b.id]) - dt
+			_run_down(b, float(_sunk[b.id]) / RUN_DOWN_S)
 		if speed > 0.4 and b.on_ground:
 			var n := _the_wade()
 			if n != null:
@@ -1682,6 +1688,30 @@ func _plunge(p: Vector3, kg: float, speed: float) -> void:
 	var n := _the_wade()
 	if n != null:
 		n.plunge(at, k, 0.28 + 0.24 * minf(sqrt(kg / BODY_KG), 1.6))
+
+
+## A wall that comes up out of the pool heaves the water up before both its faces, and it runs off them.
+func _shoulder_up(b: MatBody) -> void:
+	var turned := Basis(Vector3.UP, b.wall_yaw)
+	_sunk[b.id] = RUN_DOWN_S
+	for i in 4:
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var at := b.pos + turned * Vector3(b.wall_half.x * [-0.40, 0.45, 0.60, -0.62][i], 0.0, side * (b.wall_half.z + 0.24))
+		if world.arena.in_pool(at.x, at.z):
+			_late.append({"in": 0.02 + 0.035 * i, "at": at, "kg": 30.0})
+
+
+func _run_down(b: MatBody, much: float) -> void:
+	var f := _fields()
+	if f == null:
+		return
+	var turned := Basis(Vector3.UP, b.wall_yaw)
+	var top := 2.0 * b.wall_half.y * b.wall_rise
+	for i in f.amount(5.0 * much):
+		var side := 1.0 if f.rng.randf() < 0.5 else -1.0
+		var at := b.pos + turned * Vector3(b.wall_half.x * (f.rng.randf() * 1.9 - 0.95), top * (0.35 + 0.6 * f.rng.randf()), side * (b.wall_half.z + 0.05))
+		if at.y > world.arena.pool_level + 0.1:
+			f.drop(VfxFields.WATER, at, turned.z * side * (0.2 + 0.7 * f.rng.randf()), 0.010 + 0.022 * much * f.rng.randf(), 0.7, Color(0.80, 0.92, 0.98), 0.9, world.arena.pool_level)
 
 
 ## Water that runs off whoever gets up out of it: in sheets off the shoulders and the arms at first, then in drops.

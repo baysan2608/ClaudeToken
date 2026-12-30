@@ -306,6 +306,7 @@ func render(alpha: float) -> void:
 			"wall":
 				n.global_position = b.pos
 				n.basis = Basis(Vector3.UP, b.wall_yaw)
+				(n as EarthWallView).wet = world.arena != null and world.arena.in_pool(b.pos.x, b.pos.z)
 				if answers != null:
 					answers.pose_wall(b, n, p)
 				n.call("set_rise", b.wall_rise)

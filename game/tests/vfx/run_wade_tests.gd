@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_by_weight()
 	_stones()
 	_kerb()
+	_wall_comes_up()
 	_never_too_many()
 	_bound_anew()
 	if "--time" in OS.get_cmdline_user_args():
@@ -126,6 +127,26 @@ func _kerb() -> void:
 	_pass(WadeFX.CLOSE_S + 0.1)
 	_fx._over_the_kerb(Vector3(_mid.x, 0, ar.pool_max.y + 4.0), Vector3.RIGHT)
 	_check(_fx._late.is_empty(), "none does from a wall that breaks far away")
+
+
+## Raised out of the pool a wall brings up water and no dust; on dry ground it is the other way round.
+func _wall_comes_up() -> void:
+	for dry: bool in [false, true]:
+		var at := _mid if not dry else Vector3(_mid.x, 0, _h.w.arena.pool_max.y + 5.0)
+		var b := _h.w.spawn_body(Sim.Mat.STONE, Sim.Form.WALL, 60.0, at, "raised")
+		b.wall_rise = 0.05
+		_views.push_state()
+		_views.render(1.0)
+		_pass(0.06)
+		var v := _views.view_of(b.id) as EarthWallView
+		_check(v != null and v.wet == not dry, "a wall %s is %s" % ["on the paving" if dry else "in the pool", "dry" if dry else "wet"])
+		_check((_fx._wade == null) == dry, "water is heaved up only in the pool")
+		b.wall_rise = 1.0
+		_pass(0.3)
+		if not dry:
+			_check(_fx._wade._holes.size() == 4 and float(_fx._sunk[b.id]) > 0.5, "before both faces, and it still runs off (%d, %.2f)" % [_fx._wade._holes.size(), _fx._sunk[b.id]])
+		b.alive = false
+		_pass(WadeFX.CLOSE_S + 0.1)
 
 
 func _never_too_many() -> void:
