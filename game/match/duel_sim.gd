@@ -6,6 +6,7 @@ extends RefCounted
 
 ## opts: rival, level, seed, skill, arena ("" = the duel's own), limit s, foe ("" = scripted player,
 ## or a rival id), foe_level, style (a StylePlayer in the player's place), kit (what the player has unlocked),
+## scenario (a fight of the Gauntlet by its id, instead of the rival's duel),
 ## health, boons and met_at (a fight of the Gauntlet: what the player comes in with),
 ## marks (true: "marks" in the result holds the marks shown in this one round, Marks.key),
 ## defeat (true: "defeat" is the Defeat of this one round),
@@ -15,7 +16,7 @@ static func run(opts: Dictionary) -> Dictionary:
 	var seed_value := int(opts.get("seed", 1))
 	var pr := Progression.new()
 	pr.path = "user://duel_sim.cfg"
-	var r := Scenarios.build("duel_%s@%d" % [id, int(opts.get("level", 1))], pr, seed_value, String(opts.get("arena", "")))
+	var r := Scenarios.build(String(opts.get("scenario", "duel_%s@%d" % [id, int(opts.get("level", 1))])), pr, seed_value, String(opts.get("arena", "")))
 	var w: CombatWorld = r.world
 	var p: ActorState = r.player
 	var o: ActorState = r.opponent
@@ -27,8 +28,7 @@ static func run(opts: Dictionary) -> Dictionary:
 	p.health = float(opts.get("health", Sim.HEALTH_MAX))
 	for b: String in opts.get("boons", []):
 		p.boons[b] = true
-	if p.boons.has("deep_skin"):
-		p.skin_max = Gauntlet.DEEP_SKIN_KG
+	Gauntlet.fit(p)
 	var pilot: RefCounted
 	if String(opts.get("foe", "")) != "":
 		var fd := Rivals.get_def(opts.foe)
@@ -53,7 +53,9 @@ static func run(opts: Dictionary) -> Dictionary:
 	var rev := 0
 	var n := 0
 	for k in limit:
-		w.step({p.id: pilot.call("think", Sim.DT), o.id: ai.think(Sim.DT)})
+		var mine: ActorIntent = pilot.call("think", Sim.DT)
+		BoonHand.tick(w, p, mine)
+		w.step({p.id: mine, o.id: ai.think(Sim.DT)})
 		n = k + 1
 		var it := ai.intent
 		if it.move.length() > 0.1 and last_move.length() > 0.1 and it.move.normalized().dot(last_move.normalized()) < -0.5:

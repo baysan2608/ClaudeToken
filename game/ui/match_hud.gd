@@ -174,7 +174,7 @@ func boon_data() -> Dictionary:
 	if q.offer.is_empty():
 		return {}
 	return {"key": "boon %d" % q.fight, "t": match_info.phase_time, "fight": q.beaten, "fights": q.fights, "mended": q.mended,
-		"next": Rivals.get_def(q.next_rival).name, "offer": q.offer}
+		"next": UiText.item_name("duel_" + String(q.next_rival)) if Rivals.is_second(q.next_rival) else Rivals.get_def(q.next_rival).name, "offer": q.offer}
 
 
 ## The whole run on the ordinary result card.
@@ -184,9 +184,9 @@ func _run_data() -> Dictionary:
 	var line := "%d on average. %s" % [roundi(q.score), {"gold": "Gold, nothing left to take", "silver": "Gold from %d" % int(DuelMatch.GOLD) if int(q.setting) > 0 else "Gold needs Standard or Expert",
 		"bronze": "Silver from %d" % int(DuelMatch.SILVER)}.get(q.medal, "")]
 	return {"key": "run %d" % q.beaten, "t": m.phase_time, "head": "Gauntlet run" if q.cleared else "Run over",
-		"sub": "All five beaten on one life" if q.cleared else "%d of %d beaten. %s was too much" % [q.beaten, q.fights, m.rival_name],
+		"sub": (UiText.DAY_RUN + ", %d of %d beaten" % [q.beaten, q.fights]) if int(q.day) > 0 else ("All five beaten on one life" if q.cleared else "%d of %d beaten. %s was too much" % [q.beaten, q.fights, m.rival_name]),
 		"accent": MatchArt.rival_color(m.rival), "medal": q.medal, "note": "" if q.cleared else m.rival_tell, "note_title": "" if q.cleared else "What to look for",
-		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best %d" % q.best if int(q.best) > 0 else ""), "best": m.new_best},
+		"rows": [{"name": "Points", "value": q.points, "unit": "", "note": "New best" if m.new_best else ("Best today" if q.best_today else ("Best %d" % q.best if int(q.best) > 0 else "")), "best": m.new_best or q.best_today},
 			{"name": "Time", "value": q.time, "unit": "s"}, {"name": "Damage taken", "value": q.damage_taken, "unit": ""}, {"name": "Perfect guards", "value": q.perfects, "unit": ""}] as Array[Dictionary],
 		"scale": {"at": clampf(float(q.score) / 100.0, 0.0, 1.0), "silver": DuelMatch.SILVER / 100.0, "gold": DuelMatch.GOLD / 100.0, "line": line} if q.cleared else {},
 		"next": "", "again": "New run", "lost": not q.cleared, "level": q.setting}

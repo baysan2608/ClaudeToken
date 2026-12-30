@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs whole Gauntlets with stand-in players: how many are cleared, where runs end, what they score, and what each boon
-## does to the odds. Numbers and reading: docs/BALANCE.md.
-##   tools/scripts/godot.sh --headless -s res://match/gauntlet_lab.gd -- [--runs=8] [--settings=0,1,2] [--styles=plain,combiner] [--skill=0.6] [--first=1]
+## does to the odds. --varied: runs from a seed (Gauntlet.plan) instead of the first kind. Numbers and reading: docs/BALANCE.md.
+##   tools/scripts/godot.sh --headless -s res://match/gauntlet_lab.gd -- [--runs=8] [--settings=0,1,2] [--styles=plain,combiner] [--skill=0.6] [--first=1] [--varied]
 
 const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_current": true, "glide": true}
 
@@ -12,6 +12,7 @@ func _init() -> void:
 	var styles: Array = ["plain", "earth", "water", "fire", "air", "combiner", "mash"]
 	var skill := 0.6
 	var first := 1
+	var varied := false
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
 		match kv[0]:
@@ -20,6 +21,7 @@ func _init() -> void:
 			"styles": styles = Array(kv[1].split(","))
 			"skill": skill = float(kv[1])
 			"first": first = int(kv[1])
+			"varied": varied = true
 	print("%-9s %-10s %8s %14s %8s %8s   beaten in each run" % ["setting", "style", "cleared", "beaten (mean)", "points", "secs"])
 	var boon := {}
 	for s: int in settings:
@@ -29,7 +31,7 @@ func _init() -> void:
 			var points := 0.0
 			var secs := 0.0
 			for k in runs:
-				var g := play(s, st, skill, k + first)
+				var g := play(s, st, skill, k + first, varied)
 				cleared += int(g.beaten == Gauntlet.fight_count())
 				beaten.append(g.beaten)
 				points += g.points / runs
@@ -46,11 +48,11 @@ func _init() -> void:
 
 
 ## One run. The player takes the boon that suits their element, else the first.
-static func play(setting: int, style: String, skill: float, seed_value: int) -> Gauntlet:
-	var g := Gauntlet.create(setting, seed_value)
+static func play(setting: int, style: String, skill: float, seed_value: int, varied: bool = false) -> Gauntlet:
+	var g := Gauntlet.create(setting, seed_value, seed_value * 7919 % (Gauntlet.SEEDS - 1) + 1 if varied else 0)
 	var fav: Dictionary = {"plain": 0, "earth": 0, "water": 1, "fire": 2, "air": 3}
 	while not g.over:
-		var r := DuelSim.run({"rival": Rivals.ORDER[g.fight], "level": Gauntlet.level_of(g.fight, setting), "seed": seed_value * 13 + g.fight,
+		var r := DuelSim.run({"rival": Gauntlet.plan(g.seed_no, setting)[g.fight].rival, "scenario": g.fight_id(), "level": Gauntlet.level_of(g.fight, setting), "seed": seed_value * 13 + g.fight,
 			"met_at": Gauntlet.step_of(g.fight, setting), "style": style, "skill": skill, "kit": KIT if style != "plain" else {}, "health": g.health, "boons": g.boons})
 		var m := DuelMatch.new()
 		m.level = Gauntlet.level_of(g.fight, setting)

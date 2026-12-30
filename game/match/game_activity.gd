@@ -92,6 +92,7 @@ var _untold: Array[String] = []    # shown, but there was no calm moment to say 
 var _marks_kept := true            # the save knows of all of them
 var answers: Answers.Room = null   # the room of answers
 var defeat: Defeat = null          # what the lost rounds of this duel were lost to
+var _day_best := false             # the run of the day has gone better than any before
 var _trying := ""                  # the set that the player's fighter wears for a look, beside the card
 var _back := ""                    # the duel that the room was entered from (its card's "Practise it")
 
@@ -130,6 +131,7 @@ func begin(g: Game) -> void:
 	trial_next = ""
 	_first_time = false
 	_new_best = false
+	_day_best = false
 	_next_t = 0.0
 	_leaving = false
 	_then = Callable()
@@ -227,6 +229,12 @@ func keep_lesson() -> void:
 ## Before the step. Blanks the intents while nobody may act (match intro, KO, result), except that the
 ## rival makes an entrance; keeps a lesson's props in supply.
 func gate(g: Game, f: InputFrame) -> void:
+	_gate(g, f)
+	if gauntlet != null and not _held_still(g):
+		BoonHand.tick(g.world, g.player, g.intents[g.player.id])
+
+
+func _gate(g: Game, f: InputFrame) -> void:
 	if prologue != null:
 		_prologue_gate(g, f)
 		return
@@ -644,6 +652,7 @@ func match_info(g: Game = null) -> Dictionary:
 		d["mark_next"] = String(Marks.next(g.progress, duel.rival_id).get("text", "")) if g != null and duel.phase == "intro" and g.progress.level_won(duel.item_id) >= 0 else ""
 	if gauntlet != null:
 		d["gauntlet"] = gauntlet.info()
+		d["gauntlet"]["best_today"] = _day_best
 		d["gauntlet"]["best"] = int(g.progress.best_score.get(Gauntlet.ID, 0)) if g != null else 0
 	return d
 
@@ -1007,9 +1016,12 @@ func _join_gauntlet(g: Game) -> void:
 		gauntlet = kept
 		FightSpeed._assisted = g.progress.run.get("slowed", false) == true
 	elif gauntlet == null or int(at.fight) == 0 or gauntlet.over or gauntlet.fight != int(at.fight):
-		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed)
+		gauntlet = Gauntlet.create(int(at.setting), g._seed * 7919 + Time.get_ticks_msec() if not Progression.under_test() else g._seed, at.seed, at.day)
 		gauntlet.fight = int(at.fight)
 		if int(at.fight) == 0:
+			if not attract and g.autoplay == null:
+				g.progress.runs += 1
+				g.progress.save()
 			_keep_run(g, {})              # a new run gives up the one that was left
 	gauntlet.enter(g.player, duel)
 
@@ -1019,6 +1031,7 @@ func _gauntlet_result(g: Game) -> void:
 	duel.medal = gauntlet.grade()
 	if gauntlet.over:
 		_new_best = g.progress.keep_score(Gauntlet.ID, roundi(gauntlet.points))
+		_day_best = gauntlet.day > 0 and g.progress.keep_day(gauntlet.day, roundi(gauntlet.points))
 		if duel.medal > 0:
 			g.progress.finish_item(Gauntlet.ID, duel.medal, gauntlet.time, gauntlet.setting)
 	_keep_run(g, {} if gauntlet.over else gauntlet.to_dict(FightSpeed.assisted()))

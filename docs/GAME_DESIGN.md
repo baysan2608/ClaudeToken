@@ -168,9 +168,24 @@ a technique has "Try it": Draw heat and Return current lead to the Answers (once
   All five beaten: a medal by the plain scores' average, same limits as a duel, silver at most on Relaxed.
 - **A run survives the app being closed.** After every fight and every boon the save holds it (`Progression.run`, `[path] run`): health, boons, points, time, setting. Continue and
   the Gauntlet's card take it up where it stood; "New run" gives it up. A fight that was broken off is fought again from its start.
-- A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there.
+- A fight's id is `gauntlet@fight-setting`; plain `gauntlet` is the first fight at the player's setting. "New run" always starts there. A run
+  from a seed carries it: `gauntlet@2-1-s4711`, or `gauntlet@2-1-d20261230` for the run of that day.
+- **Runs that differ.** The first runs are always the same five in their order, each at home. After the first cleared run or the third that was started (`Gauntlet.varied`,
+  `[path] runs`) a new run comes from a seed (`Gauntlet.plan`): the order of the first four, Warden always last; each in their own court or in the Lab court or the Cistern
+  under dusk or storm, never twice running in the same one; on Standard and Expert two of the five as in their second meeting; and the boons on offer.
+- **Run of the day**: a card of its own below the Gauntlet's from then on. Its seed is made from the date of the device and nothing else (no server), so everybody has the same
+  run; it can be tried again all day, its best counts for that day only (`[path] day_best`) and for the overall best too.
+- **Five more boons** come into the draw with the seeds (`Gauntlet.OPENING`). They change no number; `game/match/boon_hand.gd` starts something the rules do anyway:
+
+  | Boon | What it opens |
+  |---|---|
+  | Rolling Wall (earth) | an Earth guard held for 0.25 s sends its wall when it is let go, at no cost, where Strike out of the guard costs 9 Focus |
+  | Breaking Wave (water) | a Water guard that is let go throws its water as a stream. The skin is empty afterwards |
+  | Kiln Hands (fire) | Draw Heat is lent to whoever has not learned it; a stone in the hands takes the heat of the reserve, up to 620 degrees, and burns whoever it hits |
+  | Parting Gust (air) | an Air guard that is let go ends in the light push, for the push's Focus |
+  | Long Ride (air) | a ride lasts twice as long and tires half as much |
 - `match_info.gauntlet`: `fight, fights, beaten, over, cleared, setting, offer, boons, health, mended, next_rival, points, score, medal, time, damage_taken,
-  perfects, best`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
+  perfects, best, day, best_today`. While `offer` holds boons `MatchHud` shows `BoonCard` where the result card stands; it emits `boon_picked(id)`, which goes to
   `GameActivity.take_boon(game, id)`. The boons are focusable buttons: touch, keyboard and gamepad choose the same way.
 
 ## Training path

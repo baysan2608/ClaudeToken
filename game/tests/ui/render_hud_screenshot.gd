@@ -16,7 +16,7 @@ extends SceneTree
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
-const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answersdone,pauseanswers,answerspage"
+const ALL := "title,coach,fold,banner,play,aim,threat,low,intro,round,call,fight,knockout,result,lost,trial,trialwon,lesson,lessondone,pause,pauseduel,pauselesson,pausetrial,practice,path,settings,assist,look,about,controls,keys,pad,moves,confirm,marks,pathmarks,markline,answers,answershalf,answersdone,pauseanswers,answerspage,runs,runson,dayrun,boon,runend"
 ## name -> [window px, dpi, safe insets px l,t,r,b]
 const DEVICES := {
 	"phone": [Vector2i(2532, 1170), 460.0, Vector4(141, 0, 141, 63)],
@@ -183,7 +183,8 @@ func _settled() -> void:
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
 	"trial": "stone_rain", "trialwon": "cold_hands", "lesson": "les_guard", "lessonline": "les_guard", "terms": "stone_rain", "go": "stone_rain", "lessondone": "les_move", "pauseduel": "duel_tide", "pauselesson": "les_ice", "markline": "duel_mason", "pausetrial": "cold_hands",
-	"answers": "answers@stone", "answershalf": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice"}
+	"answers": "answers@stone", "answershalf": "answers@ice", "answersdone": "answers@heavy", "pauseanswers": "answers@ice",
+	"dayrun": "gauntlet@1-1-s25", "boon": "gauntlet@0-1-s25", "runend": "gauntlet@4-1-d20261230"}
 
 
 func _shot(shot: String) -> void:
@@ -234,7 +235,7 @@ func _shot(shot: String) -> void:
 		"motion":
 			await _motion(sp)
 			return
-		"intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answersdone":
+		"dayrun", "boon", "runend", "intro", "round", "call", "fight", "knockout", "result", "lost", "markline", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go", "answers", "answershalf", "answersdone":
 			await _stage(shot)
 		_:
 			_calm()
@@ -279,6 +280,22 @@ func _shot(shot: String) -> void:
 						sp._practice_scroll.scroll_vertical = int(room.global_position.y - sp._practice_scroll.global_position.y - 60.0)
 					else:
 						_failed = "no room on the page"
+				"runs", "runson":              # the Gauntlet's cards, without and with a run that waits
+					game.progress.runs = 4
+					game.progress.day_best = {"day": Gauntlet.today(), "points": 214}
+					game.progress.best_score[Gauntlet.ID] = 287
+					if shot == "runson":
+						var kept := Gauntlet.create(1, 1, 25)
+						kept.fight = 2
+						kept.beaten = 2
+						kept.health = 63.0
+						kept.boons.assign(["rolling_wall", "deep_skin"])
+						game.progress.run = kept.to_dict()
+					sp.set_practice_items(Scenarios.practice_items(game.progress))
+					sp._on_nav(SettingsPanel.Page.PRACTICE)
+					await _frames(12)
+					var cards := sp._practice_box.find_child("Runs", true, false) as Control
+					sp._practice_scroll.scroll_vertical = int(cards.global_position.y - sp._practice_scroll.global_position.y - 90.0)
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
 				"look":
@@ -326,6 +343,23 @@ func _calm() -> void:
 func _stage(shot: String) -> void:
 	var a := game.activity
 	match shot:
+		"dayrun":
+			await _until(func() -> bool: return a.duel.t > 1.3)
+		"boon", "runend":
+			a.duel.skip_intro()
+			await _until(func() -> bool: return a.duel.fighting())
+			if shot == "runend":
+				a.gauntlet.beaten = 4
+				a.gauntlet.marks = 290.0
+				a.gauntlet.points = 262.0
+				a.gauntlet.time = 118.0
+				a.gauntlet.damage = 131.0
+			game.player.health = 58.0
+			game.opponent.health = 0.0
+			await _until(func() -> bool: return a.duel.phase == "result")
+			if shot == "boon":
+				a.gauntlet.offer.assign(["rolling_wall", "kiln_hands", "long_ride"])
+			await _until(func() -> bool: return a.duel.t > 2.2)
 		"intro":
 			await _until(func() -> bool: return a.duel.t > 1.3)
 		"round", "call", "fight", "knockout", "result", "lost", "markline":

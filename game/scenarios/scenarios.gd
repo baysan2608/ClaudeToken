@@ -126,7 +126,7 @@ static func practice_items(progress: Progression) -> Array[Dictionary]:
 				out.append(d)
 	out.append({"id": Gauntlet.ID, "group": "Gauntlet", "title": Gauntlet.TITLE, "subtitle": "", "kind": "gauntlet", "element": -1,
 		"state": "open" if Gauntlet.is_open(progress) else "locked", "medal": Progression.MEDALS[progress.medal(Gauntlet.ID)], "level": progress.level_won(Gauntlet.ID), "locked": not Gauntlet.is_open(progress),
-		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress)})
+		"best": int(progress.best_score.get(Gauntlet.ID, 0)), "run": _open_run(progress), "varied": Gauntlet.varied(progress), "today": _today(progress) if Gauntlet.varied(progress) else {}})
 	for s in LIST:
 		if s.has("challenge"):
 			var t := _practice_item(s, "Trials", "trial")
@@ -150,7 +150,13 @@ static func _open_run(progress: Progression) -> Dictionary:
 		return {}
 	var mended := 0.0 if r.offer.is_empty() else Gauntlet.MEND        # won, and only the choice is missing
 	return {"id": r.door_id(), "fight": Gauntlet.fight_ahead(r.door_id()), "level": Rivals.LEVEL_NAMES[r.setting],
-		"health": ceili(minf(Sim.HEALTH_MAX, r.health + mended)), "boons": r.boons.size()}
+		"health": ceili(minf(Sim.HEALTH_MAX, r.health + mended)), "boons": r.boons.size(), "day": r.day}
+
+
+## The run of the day: {id, day, best (0: not played yet)}.
+static func _today(progress: Progression) -> Dictionary:
+	var day := Gauntlet.today()
+	return {"id": Gauntlet.day_id(day), "day": day, "best": progress.best_of_day(day)}
 
 
 static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictionary:
@@ -161,7 +167,7 @@ static func _practice_item(s: Dictionary, group: String, kind: String) -> Dictio
 ## Builds the world for a scenario. Returns {world, player, opponent, ai_cfg, launcher, def}.
 ## arena_id overrides the scenario's arena (tests, tuning).
 static func build(id: String, progress: Progression, seed_value: int = 1, arena_id: String = "") -> Dictionary:
-	var d := get_def(id) if not Gauntlet.is_id(id) else Gauntlet.def(id, progress.difficulty)
+	var d := get_def(id) if not Gauntlet.is_id(id) else Gauntlet.def(id, progress.difficulty, (Gauntlet.a_seed() if not Progression.under_test() else seed_value % (Gauntlet.SEEDS - 1) + 1) if id == Gauntlet.ID and Gauntlet.varied(progress) else 0)
 	var w := CombatWorld.new(seed_value)
 	set_arena(w, arena_id if arena_id != "" else String(d.get("arena", "lab")))
 	var pd: Dictionary = d.player

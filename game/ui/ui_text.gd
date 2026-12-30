@@ -157,6 +157,7 @@ const CONTROL_WORDS := {
 	"pad": {"ATTACK": "Attack {attack}", "GUARD": "Guard {guard}", "EVADE": "Evade {evade}", "the technique": "the technique {tech}", "The technique": "The technique {tech}",
 		"EARTH": "Earth {dpad}", "WATER": "Water {dpad}", "FIRE": "Fire {dpad}", "AIR": "Air {dpad}"},
 }
+const DAY_RUN := "Run of the day"
 const RUN_ON := "Your run, fight %d of %d"
 const KIND_NAMES := {"lesson": "Lesson", "trial": "Trial", "duel": "Duel"}
 const KIND_LINES := {"lesson": "%s lesson", "trial": "%s trial", "duel": "Duel with %s"}

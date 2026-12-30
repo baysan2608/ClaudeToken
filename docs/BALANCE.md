@@ -302,6 +302,19 @@ Skill 0.6. A run climbs in steps between the levels (`Gauntlet.LADDER`, `Rivals.
 | Expert | plain | 40 | 0 % | 0 % | 1.0 | 64 |
 | Expert | combiner | 40 | 0 % | 0 % | 1.4 | 92 |
 
+Runs from a seed (`Gauntlet.plan`: another order, other courts, two second meetings on Standard and Expert, thirteen boons), same players:
+
+| Setting | Player | Runs | All five beaten, first kind | All five beaten, from a seed |
+|---|---|---|---|---|
+| Relaxed | plain | 40 | 87 % | 93 % |
+| Standard | plain | 160 | 11 % | 4 % |
+| Standard | combiner | 176 | 35 % of 192 | 27 % |
+| Standard | earth, water, fire, air | 32 each | 42, 51, 53, 28 % | 56, 47, 47, 22 % |
+| Expert | plain, combiner | 24 each | 0 % | 0 % |
+
+The mean over the six Standard players goes from 37 to 34 %. The plain kit loses most: two of its five rivals bring a second element. `--varied` in the command of
+`gauntlet_lab.gd` plays them; the stand-ins do not know the five new boons are there and use them only by accident, a player who aims for them gets more.
+
 Where the 256 plain Standard runs ended: at Mason 2, Tide 3, Ember 22, Vane 71, Warden 129; 29 got through. The climb is felt from the third fight on; the first two only
 wear one down.
 

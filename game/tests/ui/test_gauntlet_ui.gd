@@ -134,6 +134,11 @@ func test_the_choice_fits_every_screen_and_hand() -> void:
 	info["gauntlet"] = g.info()
 	info["gauntlet"]["best"] = 0
 	var none := {"active": false}
+	# And the longest texts there are, with a rival whose name comes with the meeting.
+	var longest: Array = Gauntlet.BOONS.keys()
+	longest.sort_custom(func(p: String, q: String) -> bool: return Gauntlet.BOONS[p].text.length() > Gauntlet.BOONS[q].text.length())
+	info.gauntlet.offer = longest.slice(0, 3)
+	info.gauntlet.next_rival = "warden_2"
 	for sc: String in SCREENS:
 		for lefty: bool in [false, true]:
 			var hud := make_hud(sc, lefty)
@@ -221,3 +226,72 @@ func test_a_slowed_run_stays_one() -> void:
 	check(FightSpeed.assisted(), "closing the app does not make it a run at full speed")
 	FightSpeed.reset()
 	SaveFile.remove(TMP)
+
+
+## After the third run they differ, and the run of the day stands beside them: touch, card, result and what is kept of it.
+func test_the_run_of_the_day() -> void:
+	var pr := _open_progress()
+	pr.runs = Gauntlet.VARIED_AFTER - 1
+	for sc in 2:
+		for open: bool in [false, true]:
+			var page := PracticePage.new(Scenarios.practice_items(pr), pr, 8.0, 1 + sc)
+			track(page)
+			host.root.add_child(page)
+			var b := page.find_child("RunOfTheDay", true, false) as Button
+			check((b != null) == open, "%d runs started: %s" % [pr.runs, "there" if b != null else "nothing said of it"])
+			if b != null:
+				await host.process_frame
+				await host.process_frame
+				check(b.size.y >= 7.0 * 8.0 and b.focus_mode != Control.FOCUS_NONE, "for a thumb and for a pad (%s)" % b.size)
+				var got: Array = []
+				page.chosen.connect(func(id: String) -> void: got.append(id))
+				b.pressed.emit()
+				check(got == [Gauntlet.day_id(Gauntlet.today())], "leads to today's (%s)" % [got])
+			pr.runs = Gauntlet.VARIED_AFTER
+		pr.runs = Gauntlet.VARIED_AFTER - 1
+	var g := _game()
+	g.progress.runs = Gauntlet.VARIED_AFTER
+	var day := Gauntlet.today()
+	g.load_scenario(Gauntlet.day_id(day))
+	_tick(g)
+	check(g.progress.runs == Gauntlet.VARIED_AFTER + 1, "a run was started")
+	var line_up := Gauntlet.plan(Gauntlet.day_seed(day), 1)
+	check(g.match_info().rival == line_up[0].rival and int(g.match_info().gauntlet.day) == day, "the first of the day")
+	_decide(g, true, 40.0)
+	_tick(g, 100)
+	var t := _texts(g.hud.match_hud._choice)
+	check(t.contains("second meeting") == Rivals.is_second(line_up[1].rival), "who comes next, and as whom:\n" + t)
+	check(int(Scenarios.practice_items(g.progress).filter(func(x: Dictionary) -> bool: return x.id == Gauntlet.ID)[0].run.day) == day, "left now, it waits as the run of the day")
+	g.activity.take_boon(g, g.activity.gauntlet.offer[0])
+	for i in 80:
+		_tick(g)
+	check(g.match_info().rival == line_up[1].rival and int(g.match_info().gauntlet.day) == day, "and the second of the day after it")
+	_decide(g, false, 0.0)
+	t = _texts(g.hud.match_hud._card)
+	check(t.contains("Run of the day, 1 of 5 beaten") and g.progress.best_of_day(day) == roundi(g.activity.gauntlet.points), "its result, kept for today (%d):\n%s" % [g.progress.best_of_day(day), t])
+	g.rematch()
+	_tick(g)
+	check(int(g.match_info().gauntlet.day) == 0 and g.activity.gauntlet.seed_no > 0, "a new run is one of its own")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
+
+
+## The boons of the later runs in the hands of a player, on the way every press goes: a guard let go sends its wall.
+func test_a_boon_that_opens_a_way() -> void:
+	var g := _game()
+	g.load_scenario("gauntlet@0-1-s25")
+	_tick(g)
+	g.player.boons["rolling_wall"] = true
+	g.player.element = Sim.Element.EARTH
+	g.activity.duel._enter("fight")
+	var sent := false
+	for i in 120:
+		var it := ActorIntent.new()
+		it.guard_pressed = i == 0
+		it.guard_held = i < 40
+		g.intents = {g.player.id: it}
+		g.activity.gate(g, InputFrame.new())
+		g.world.step(g.intents)
+		for e in g.world.take_events():
+			sent = sent or e.type == "shove"
+	check(sent, "a guard let go sends its wall")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TMP))
