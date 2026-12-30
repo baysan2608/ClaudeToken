@@ -692,7 +692,7 @@ func _free() -> void:
 			continue
 		# a blow drives the water together before it bursts
 		if _struck and age < WHOLE:
-			_tear[i] = lerpf(_tear[i], 0.16, 0.35)
+			_tear[i] = lerpf(_tear[i], 0.16, 0.75)
 		else:
 			_tear[i] = minf(_tear[i] + DT * ((2.0 if _struck else 1.25) + 0.7 * _rnd[i]), 1.0)
 		left += 1

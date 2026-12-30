@@ -242,11 +242,31 @@ func _round_somebody() -> void:
 	var after := 0
 	var fat := 0.0
 	var inside := 0.0
+	var torn := 0.0                             # on the average of what is in the air, in the first 0.15 s after the blow
+	var longest := 0                            # masses in one piece in that time
+	var tear := -1.0                            # as it left the hand
 	for i in 120:
 		s.step()
+		if tear < 0.0 and wb.state == WaterBody.S.FLY:
+			tear = 0.0
+			for k in wb.count:
+				tear += wb._tear[k] / wb.count
 		if wb.state == WaterBody.S.FREE:
 			struck = true
 			after += 1
+			if after <= 8:
+				var sum := 0.0
+				var n := 0
+				var run := 0
+				for k in wb.count:
+					if wb._wet[k] == 0:
+						sum += wb._tear[k]
+						n += 1
+					run = run + 1 if wb._wet[k] == 0 else 0
+					longest = maxi(longest, run if after > 4 else 0)
+					if wb._cut[k] != 0:
+						run = 0
+				torn = maxf(torn, sum / maxi(n, 1))
 			fat = maxf(fat, _volume(wb))
 			for k in wb.count:
 				var d := wb._p[k] - s.rival.pos
@@ -258,6 +278,9 @@ func _round_somebody() -> void:
 	_check(after >= 18, "and goes on for at least 0.3 s (%d ticks)" % after)
 	_litres["torn"] = snappedf(fat * 1e3, 0.1)
 	_check(fat <= 1.5e-3 * KG, "torn: %.1f litres drawn for %.0f kg" % [fat * 1e3, KG])
+	_check(tear >= 0.18, "thrown water is torn as it leaves the hand (%.2f)" % tear)
+	_check(torn < 0.30, "for 0.15 s after the blow it is sheets, not strings (torn %.2f)" % torn)
+	_check(longest >= 3 and longest <= 5, "in fingers of several masses each (%d)" % longest)
 	_check(inside <= 0.08, "round them, not through them (%.2f m)" % inside)
 	s.end()
 
