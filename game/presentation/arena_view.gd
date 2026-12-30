@@ -52,7 +52,7 @@ const THEMES := {
 		"water": Vector3(0.026, 0.120, 0.140), "caustic": Vector3(0.95, 0.90, 0.75), "running": Vector3(0.36, 0.46, 0.60),      # the fountain stands in the shade of its wall
 		"amb": [Vector3(0.3392, 0.4492, 0.6660), Vector3(0.0168, 0.0152, 0.0112), Vector3(-0.0224, 0.0047, 0.0706), Vector3(-0.0102, -0.0092, -0.0066)],
 		"shadows": 1.0, "leaf_light": 0.8, "shadow_fill": Vector3(0.036, 0.044, 0.058), "ambient_tint": Color(0.70, 0.82, 1.0), "sky_share": 0.45, "through": Vector3(0.62, 0.78, 0.26),
-		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "vista": "vista_morning", "vista_gain": 1.0},
+		"haze": Vector4(0.30, 0.40, 0.54, 0.34), "wind": 1.7, "wetness": 0.0, "mirror": 0.90, "dust": 0.16, "mist": 0.50, "dew": 1.0, "vista": "vista_morning", "vista_gain": 1.0},
 	# moonlight against fire. The Kiln Yard's meshes keep the light of the kiln mouths where the others keep the sun's bounce, so
 	# "bounce" is fire here and this theme belongs to that court alone. "moon" is the disc on the sky; its light comes from higher up.
 	# fires against a dark blue yard: the moon only draws the shapes, warm light ends a few metres from where it burns
@@ -68,7 +68,7 @@ const THEMES := {
 		"water": Vector3(0.007, 0.020, 0.032), "caustic": Vector3(0.030, 0.045, 0.070),
 		"amb": [Vector3(0.0180, 0.0630, 0.1600), Vector3(0.0003, 0.0005, 0.0007), Vector3(-0.0022, -0.0014, 0.0041), Vector3(-0.0005, -0.0012, -0.0016)],      # half of what fit_ambient.py prints (the fires light this yard) and less red: the paving is rust-coloured and moonlight on it came out mauve
 		"shadows": 0.95, "leaf_light": 0.12, "shadow_fill": Vector3(0.012, 0.016, 0.028), "ambient_tint": Color(0.36, 0.48, 0.80), "sky_share": 0.55, "through": Vector3(0.050, 0.076, 0.092),
-		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "vista": "vista_night", "vista_gain": 1.0},
+		"haze": Vector4(0.026, 0.042, 0.082, 0.58), "wind": 0.6, "wetness": 0.0, "mirror": 1.0, "dust": 0.0, "sparks": 1.0, "embers": 1.0, "vista": "vista_night", "vista_gain": 1.0},
 }
 ## Lights whose way through the town and its trees lies in the second of the two baked key channels (tools/blender_env/build_far.py, KEYS).
 const KEY_B: Array[String] = ["morning", "night"]
@@ -123,7 +123,7 @@ const SHADERS := {
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
 	"water": [["env_water_low", "env_water_mid", "env_water"], -8],      # under every effect: splashes and ground marks draw over it
 	"mouth": [["env_mouth"], 0], "smoke": [["env_smoke"], 0], "flow": [["env_flow"], 0], "flame": [["env_flame"], 0], "drift": [["env_drift"], 0], "rain": [["env_rain"], 0],
-	"splash": [["env_splash"], 0], "birds": [["env_birds"], 4],
+	"splash": [["env_splash"], 0], "birds": [["env_birds"], 4], "mist": [["env_mist"], 0], "glint": [["env_glint"], 0],
 	# the sides of the court on their way down (_sink_sides)
 	"basin_fade": [["env_basin_fade_low", "env_basin_fade_mid", "env_basin_fade"], 2], "lamp_fade": [["env_glow_fade"], 0], "mouth_fade": [["env_mouth_fade"], 0], "flow_fade": [["env_flow_fade"], 0],
 	"beyond": [["env_beyond"], 3],
@@ -296,7 +296,7 @@ func set_quality(q: int) -> void:
 		s.multimesh.visible_instance_count = -1 if _quality >= 1 else s.multimesh.instance_count / 2
 	var felt := 3 if _quality == 0 else WorldForce.SLOTS
 	WorldForce.look_at(felt, mini(2 + _quality, WorldForce.SLOTS))      # as env_water_core
-	for k: String in ["cloth", "sail", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks"]:
+	for k: String in ["cloth", "sail", "foliage", "leaf", "drift_Motes", "drift_Leaves", "drift_Sparks", "drift_Mist"]:
 		_param(k, "pushes", felt)
 	for m: ShaderMaterial in _mats.values():
 		var tiers: Array = m.get_meta("tiers")
@@ -1484,6 +1484,10 @@ func _build_life() -> void:
 		"light": t.leaf_light})
 	if float(t.get("sparks", 0.0)) > 0.0:      # from the chimneys, burning out as they rise
 		_add_drift("Sparks", 44, {"size": 0.013, "leaf": 0.0, "tint": Color(1.0, 0.55, 0.20, 0.9), "light": 3.2, "velocity": Vector3(0.30, 0.62, -0.10)})
+	if float(t.get("mist", 0.0)) > 0.0:
+		_add_mist(t)
+	if t.has("dew") or t.has("embers"):
+		_add_glints()
 	if float(t.wetness) > 0.0:
 		var rain := _add_rain()
 		_add_splashes(3200)
@@ -1492,6 +1496,50 @@ func _build_life() -> void:
 		sky.sun = sun
 		sky.setup(arena, rain, _shader_mat("splashes_on", "splash", {"clock": 0.0}))
 		add_child(sky)
+
+
+func _add_mist(t: Dictionary) -> void:
+	var fog := _lin(t.fog_color)
+	_add_drift("Mist", WeatherMist.BANKS, {"grunge_tex": _tex("grunge"), "density": t.mist, "tint": fog * 0.62, "glow": _lin(t.sun_color) * 0.55, "room": arena.half_size * 1.9,
+		"wind": Vector2(0.16, -0.07) * float(t.wind)}, "mist")
+	var m := WeatherMist.new()
+	m.name = "MistParts"
+	m.setup(_mats["drift_Mist"])
+	add_child(m)
+
+
+## Dew on the edges of the copings and the kerb of the pool in the morning; moths at the lamps and embers out of the kiln mouths at night.
+func _add_glints() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 31
+	var at := PackedVector3Array()
+	var kind := PackedFloat32Array()
+	if THEMES[theme].has("dew"):
+		var h := arena.half_size
+		for i in 420:
+			var o := CameraRig.OUTWARD[r.randi() % 4]
+			at.append(o * (h + r.randf_range(-0.09, 0.0)) + Vector3(absf(o.z), 0.0, absf(o.x)) * r.randf_range(-h, h) + Vector3(0, r.randf_range(3.44, 3.52), 0))
+			kind.append(0.0)
+		for i in 160:
+			var a := r.randf()
+			var p := arena.pool_min.lerp(arena.pool_max, 0.5)
+			var e := (arena.pool_max - arena.pool_min) * 0.5 + Vector2.ONE * r.randf_range(0.05, 0.30)
+			p += Vector2(lerpf(-e.x, e.x, a), e.y * signf(r.randf() - 0.5)) if r.randf() < e.x / (e.x + e.y) else Vector2(e.x * signf(r.randf() - 0.5), lerpf(-e.y, e.y, a))
+			at.append(Vector3(p.x, arena.ground_height(p.x, p.y) + 0.012, p.y))
+			kind.append(0.0)
+	else:
+		for c in find_children("mark_*", "Node3D", true, false):
+			var p := (c as Node3D).position
+			if maxf(absf(p.x), absf(p.z)) > arena.half_size + 0.2:
+				continue
+			var many := 5 if String(c.name).contains("lamp") else (12 if String(c.name).contains("kiln") and p.y < 1.0 else 0)
+			for i in many:
+				at.append(p + (Vector3.ZERO if many == 12 else Vector3(0, 0.05, 0)))
+				kind.append(2.0 if many == 12 else 1.0)
+	var mi := _add_drift("Glints", at.size(), {}, "glint")
+	for i in at.size():
+		mi.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
+		mi.multimesh.set_instance_custom_data(i, Color(r.randf(), r.randf(), r.randf(), kind[i]))
 
 
 ## What streak `i` is: 0 fine rain, 1 a long drop before the lens, 2 in the light of a lamp.
@@ -1555,7 +1603,7 @@ func _with_gutters(nm: String, falls: ArrayMesh) -> ArrayMesh:
 					var t := fall * s / 6.0
 					var w := 0.075 + 0.055 * s / 6.0
 					var y := TOP - 0.02 - 4.9 * t * t if s < 6 else foot
-					var out := 0.32 + 0.20 * t / fall
+					var out := 0.30 + 0.17 * t / fall
 					var a: Vector3 = at.call(-w * (1.0 - turn * 0.8), y, out - w * turn * 0.8)
 					var b: Vector3 = at.call(w * (1.0 - turn * 0.8), y, out + w * turn * 0.8)
 					if not was_p.is_empty():
@@ -1564,7 +1612,7 @@ func _with_gutters(nm: String, falls: ArrayMesh) -> ArrayMesh:
 					was_p = [a, b, TOP - y]
 			for turn: Vector3 in [side, o]:
 				var c: Vector3 = at.call(0.0, foot, 0.50)
-				put.call([c - turn * (0.42 if turn == side else 0.10), c + turn * (0.42 if turn == side else 0.10), c + turn * (0.42 if turn == side else 0.10) + Vector3(0, 0.46, 0), c - turn * (0.42 if turn == side else 0.10) + Vector3(0, 0.46, 0)],
+				put.call([c - turn * (0.42 if turn == side else 0.09), c + turn * (0.42 if turn == side else 0.09), c + turn * (0.42 if turn == side else 0.09) + Vector3(0, 0.46, 0), c - turn * (0.42 if turn == side else 0.09) + Vector3(0, 0.46, 0)],
 					-o, [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)], [Vector2(2, 0), Vector2(2, 0), Vector2(2, 0), Vector2(2, 0)])
 	add.index()
 	st.append_from(add.commit(), 0, Transform3D.IDENTITY)
@@ -1655,7 +1703,7 @@ func _on_cover(p: Vector3) -> bool:
 	return arena.solids.any(func(s: Dictionary) -> bool: return CameraRig.is_low_cover(s) and p.x > s.min.x and p.x < s.max.x and p.z > s.min.z and p.z < s.max.z)
 
 
-func _add_drift(nm: String, count: int, params: Dictionary) -> void:
+func _add_drift(nm: String, count: int, params: Dictionary, kind: String = "drift") -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -1672,8 +1720,9 @@ func _add_drift(nm: String, count: int, params: Dictionary) -> void:
 	mi.name = nm
 	mi.multimesh = mm
 	params["box"] = Vector3(arena.half_size * 1.9, 5.5, arena.half_size * 1.9)
-	mi.material_override = _shader_mat("drift_" + nm, "drift", params)
+	mi.material_override = _shader_mat("drift_" + nm, kind, params)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-20, -1, -20), Vector3(40, 8, 40))
 	add_child(mi)
 	_drift.append(mi)
+	return mi

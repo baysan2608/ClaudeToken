@@ -512,6 +512,8 @@ Judged in stills of the game's camera at 960 x 444 (`--autoplay=show_ride`), dus
 | ST6 | Hills stood clear behind veiled towers | sheets before hills and low sky, 0.42 of the horizon (as dark as on the walls they looked like brown smoke) | `duel_warden`, 9 and 12 s |
 | ST7 | The runoff hung on the walls as even bars, sounds of gutters came from nowhere | gutters where the sound is, streams that tear and swell with a gust (0.42 to 1.27), dripping joints, water running down the stone | lens at the wall, `duel_warden` 4 s |
 | ST8 | Crowns on heads and shoulders were white worms close by | a soft ring and three drops, half as bright | storm duels |
+| ST9 | Nothing on the ground of a clear morning | mist that people part, dew. 30 banks up to 1.3 m: 15 % of the picture and Vane 5 L* harder to see; 16 up to 0.8 m, none within 7 m: 5.4 % | `duel_vane --read`: 29 without, 27 in between |
+| ST10 | The lamps and kilns of the yard burned without life round them | five moths a lamp, twelve embers a mouth | `duel_ember`, 9 s |
 
 ## Fire, lava, steam
 

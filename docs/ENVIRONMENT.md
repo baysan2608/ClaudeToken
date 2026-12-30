@@ -30,7 +30,7 @@ arena_view.set_quality(q)              # 0 low, 1 medium, 2 high
 - `arena`, `sun` (DirectionalLight3D) and `env` (WorldEnvironment) are public, as before.
 - Building the same arena and theme again keeps every node. Only a new arena or theme rebuilds.
 - Child nodes: `Sun`, `WorldEnv`, `SkyDome`, `Court` (two glbs, `court_<id>` and what stands beyond its walls, `far_<id>`: meshes named `<zone>__<surface>`), `PoolWater`,
-  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Rain`, `Splashes`, `Flames`, `Smoke` (kiln court; `Chimneys` over the towns of the others), `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
+  `Scatter` (with one MultiMesh a kind: `tuft`, `weed`, `moss`, `leaf`, `flake`, `chip`, `shard`, `spill`), `Motes`, `Leaves`, `Sparks`, `Mist`, `Glints`, `Rain`, `Splashes`, `Flames`, `Smoke` (kiln court; `Chimneys` over the towns of the others), `Birds`. `Court/mark_*` are empties at lamps, flames, spouts and the rotor.
 - `PoolWater` has `render_priority` -8, so splashes and ground marks draw over it.
 - The visible sky is the dome mesh. The `Sky` resource only feeds ambient light and reflections, is rendered once, and
   has no `TIME`, so it costs nothing per frame.
@@ -342,6 +342,10 @@ Thunder follows 1.4 to 5 s later (`AmbienceBed` asks `Weather.thunder`), from st
 **What runs off** (`env_flow` with `shed`): the strands from the copings (`runoff` in `far_parts.py`) and two gutters a side (`ArenaView.GUTTERS`, `_with_gutters`: lip, stream in a bow, spray) are one mesh a side of the court
 and sink with it. They run thin at first, more as the hollows fill, and swell with a gust; `AmbiencePlaces` has their sound. Joints of the coping drip (260 streaks of the rain, kind 3) onto a line of crowns below them,
 and at quality 2 dark tongues of water run down the masonry (`env_surface_core`, one more read while it rains).
+
+**Morning and night.** In the morning 16 low banks of mist wander over the paving (`Mist`, `env_mist`; upright cards that are gone within 7 m of the lens, 5.4 % of the picture). `WeatherMist` keeps where two people are and where
+they were a moment ago, and the mist stays open along that line and closes in about two seconds; pushes of air carry it off. `Glints` (`env_glint`, one draw) is dew on copings and the kerb of the pool, which lights up
+and goes out as the lens moves, and at night in the Kiln Yard moths round the lamps and embers out of the kiln mouths. None of it on the lowest tier.
 
 **First frame.** `ArenaView.Veil` covers the very first court of a session for at least 6 frames and 0.45 s, then fades in over
 0.45 s, over the HUD and without delaying the game.

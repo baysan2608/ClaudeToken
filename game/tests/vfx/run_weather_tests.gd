@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_dry()
 	_people()
 	_lightning()
+	_other_hours()
 	print("%s: weather, %d checks, %d failed" % ["PASS" if _fails == 0 else "FAIL", _checks, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -183,3 +184,28 @@ func _lightning() -> void:
 	_check(heard > 12 and heard < 40, "near ones are heard, far ones not (%d of 40)" % heard)
 	v.free()
 	_check(is_nan(Weather.thunder()), "no thunder without a storm")
+
+
+func _other_hours() -> void:
+	var v := _view("lab", "morning")
+	var mist := v.get_node("Mist") as MultiMeshInstance3D
+	_check(mist.multimesh.instance_count == WeatherMist.BANKS and v.has_node("Glints"), "morning: mist on the ground and dew")
+	v.set_quality(0)
+	_check(not mist.visible and not (v.get_node("Glints") as Node3D).visible, "neither on the lowest tier")
+	v.free()
+	_check(WeatherMist._here == null, "gone with the morning")
+	v = _view("kiln", "night")
+	var g := (v.get_node("Glints") as MultiMeshInstance3D).multimesh
+	_check(g.instance_count > 100 and g.instance_count < 400, "moths and embers at night (%d)" % g.instance_count)
+	_check(not v.has_node("Mist") and not v.has_node("Rain") and Weather._here == null, "and nothing of the rain")
+	v.free()
+	v = _view("lab", "dusk")
+	_check(not v.has_node("Mist") and not v.has_node("Glints"), "dusk has none of it")
+	v.free()
+	var w := Vector4(0, 0, 0, 0)
+	for i in 60:
+		w = WeatherMist.follow(w, Vector2(i * 0.05, 0.0), DT)
+	_check(w.x - w.z > 1.0 and w.x - w.z < 2.9, "the mist stays open behind somebody who runs (%.1f m)" % (w.x - w.z))
+	for i in 240:
+		w = WeatherMist.follow(w, Vector2(w.x, w.y), DT)
+	_check(w.x - w.z < 0.1, "and closes")
