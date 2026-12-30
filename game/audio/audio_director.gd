@@ -20,11 +20,13 @@ const DUCKS := {
 	"tell_earth_heavy": [-4.0, 0.8], "tell_heat": [-3.5, 0.45], "tell_launch": [-3.5, 0.55],
 	"tell_flare": [-2.5, 0.3], "tell_gust": [-2.5, 0.3], "tell_lash": [-2.5, 0.3],
 	"tell_ice": [-3.0, 0.4], "tell_cyclone": [-3.0, 0.4], "tell_blaze": [-3.0, 0.4], "body_slam": [-3.0, 0.25],
+	"tell_shove": [-3.0, 0.4], "stone_clash": [-3.5, 0.2],
 }
 ## Sounds that grow with what is moved, melted or boiled: group -> [light kg, heavy kg]. Heavier is louder and lower.
 const ENERGY := {
 	"stone_launch": [9.0, 80.0], "melt_rise": [9.0, 80.0], "lava_pour": [9.0, 80.0], "crust_hiss": [9.0, 80.0],
 	"cool_crack": [9.0, 80.0], "steam_hiss": [2.0, 24.0], "water_whip": [2.0, 20.0],
+	"stone_clash": [9.0, 80.0], "spray": [1.0, 10.0],
 }
 const ENERGY_DB := 2.5             # either way
 const ENERGY_PITCH := 0.09
@@ -302,12 +304,13 @@ func loop(key: String, nm: String, on: bool, pos: Vector3, vol_db: float = 0.0) 
 	keyed_loop(key, nm, on, pos, vol_db, 1.0)
 
 
-## loop() with any kind of key and a pitch (used for in-flight loops, keyed by body id).
-func keyed_loop(key: Variant, nm: String, on: bool, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+## loop() with any kind of key and a pitch (used for in-flight loops, keyed by body id). threat: it is a warning.
+func keyed_loop(key: Variant, nm: String, on: bool, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0,
+		threat: bool = false) -> void:
 	if not (on and enabled):
 		pool.loop(key, nm, null, 0, false, pos, 0.0)
 		return
-	var warning := nm.ends_with("_fly_loop")     # only hostile bodies carry one
+	var warning := threat or nm.ends_with("_fly_loop")     # only hostile bodies carry one
 	if nm.ends_with("_charge_loop") and cues.rival_at(pos):
 		warning = true
 		vol_db = RIVAL_CHARGE_DB
@@ -348,13 +351,13 @@ func ambience(on: bool) -> void:
 # ============================================================ per frame
 
 ## The engine frees what a player's old volume was kept in two frames after it was replaced, which is only safe while a mix is
-## shorter than that. Without a display frames can take a millisecond each (tests, tools): there every frame waits for a
-## mix that is under way, or the mix thread reads freed memory once in a while.
+## shorter than that. Without a display, or with drawing switched off (tools that take stills), frames can take a millisecond each: there
+## every frame waits for a mix that is under way, or the mix thread reads freed memory once in a while (docs/PERF.md, "Signal 11").
 var _outruns_mix := DisplayServer.get_name() == "headless"
 
 
 func _process(dt: float) -> void:
-	if _outruns_mix:
+	if _outruns_mix or not RenderingServer.render_loop_enabled:
 		AudioServer.lock()
 		AudioServer.unlock()
 	var real_dt := minf(dt / maxf(Engine.time_scale, 0.1), 0.1)

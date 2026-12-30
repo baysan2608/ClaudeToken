@@ -140,7 +140,8 @@ func test_requested_names_exist() -> void:
 	t.check(checked > 60, "the scan found the call sites (%d)" % checked)
 	for nm: String in CombatCues.TELLS.values():
 		t.check(bank.has(nm), "telegraph '%s'" % nm)
-	for nm: String in CombatCues.STRUCK.values() + AudioDirector.ENERGY.keys():
+	for nm: String in CombatCues.STRUCK.values() + AudioDirector.ENERGY.keys() + CombatCues.RIDES.values().map(func(r: Dictionary) -> String: return r.on[0]) \
+			+ CombatCues.RIDES.values().map(func(r: Dictionary) -> String: return r.off[0]):
 		t.check(bank.groups.has(nm), "'%s'" % nm)
 	for nm: String in AudioDirector.DUCKS:
 		t.check(bank.groups.has(nm), "duck group '%s'" % nm)
@@ -1504,6 +1505,154 @@ func test_charged_moves_are_announced_and_your_own_answers() -> void:
 		v.player.stop()
 	d.sim_tick([{"type": "launch", "actor": me.id, "body": -1, "kind": "ice"}] as Array[Dictionary])
 	t.check(d.pool.playing_group("freeze") == 0, "no second frost as it leaves")
+	_done(d)
+
+
+func _tick_with(d: AudioDirector, e: Array[Dictionary] = []) -> void:
+	d.sim_tick(e)
+	d.cues.update_flight(Vector3(0, 1.5, 6))
+
+
+## Rides, by made-up events: a start, a loop of its own for each element that follows the fighter's speed, an end; and an end also when nobody
+## tells it: the rider is down, the round is new, the simulation stands still.
+func test_a_ride_is_heard_as_long_as_it_lasts() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var d := _director()
+	d.bind(h.w, me.id)
+	var key := "ride%d" % me.id
+	for el: int in 4:
+		var how: Dictionary = CombatCues.RIDES[["earth", "water", "fire", "air"][el]]
+		for v in d.pool.voices:
+			v.player.stop()
+		me.vel = Vector3(0, 0, -how.top)
+		_tick_with(d, [{"type": "ride", "actor": me.id, "element": el, "dir": Vector3.FORWARD}])
+		t.check(d.pool.loop_name(key) == how.loop, "%s (%s)" % [how.loop, d.pool.loop_name(key)])
+		t.check(_heard(d).has(how.on[0]), "it starts with %s" % how.on[0])
+		var l: VoicePool.Loop = d.pool._by_key[key]
+		var fast := Vector2(l.target, l.player.pitch_scale)
+		me.vel *= 0.4
+		_tick_with(d)
+		t.check(l.target < fast.x - 3.0 and l.player.pitch_scale < fast.y - 0.05, "slower is quieter and lower (%.1f dB, %.2f)" % [l.target - fast.x, l.player.pitch_scale / fast.y])
+		for v in d.pool.voices:
+			v.player.stop()
+		_tick_with(d, [{"type": "ride_end", "actor": me.id, "element": el, "at": me.pos}])
+		t.check(d.pool.loop_name(key) == "" and _heard(d).has(how.off[0]), "it ends with %s (%s)" % [how.off[0], _heard(d)])
+	var ride: Array[Dictionary] = [{"type": "ride", "actor": me.id, "element": Sim.Element.WATER, "dir": Vector3.FORWARD}]
+	_tick_with(d, ride)
+	me.health = 0.0
+	_tick_with(d)
+	t.check(d.pool.loop_name(key) == "", "over when the rider is down")
+	me.health = 100.0
+	_tick_with(d, ride)
+	for i in CombatCues.RIDE_TICKS:
+		_tick_with(d)
+	t.check(d.pool.loop_name(key) == "", "over when the end was never told")
+	_tick_with(d, ride)
+	for i in CombatCues.SILENT_FRAMES + 1:
+		d.cues.update_flight(Vector3.ZERO)
+	t.check(d.pool.loop_name(key) == "", "over when the simulation stands still")
+	_tick_with(d, ride)
+	d.bind(_fight()[0].w, me.id)
+	_tick_with(d)
+	t.check(d.pool.active_loops() == 0 and d.cues._moving.is_empty(), "a new scenario starts without it")
+	_done(d)
+
+
+func test_a_sent_wall_grinds_and_breaks_off() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var me: ActorState = f[1]
+	var rival: ActorState = f[2]
+	var d := _director()
+	d.bind(h.w, me.id)
+	d.sim_tick([{"type": "telegraph", "actor": rival.id, "move": "shove", "time": 0.24}] as Array[Dictionary])
+	t.check(_heard(d).has("tell_shove") and d._warn_t > 0.0, "a rival's wall trembles first")
+	var wall := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.WALL, 90.0, Vector3(0, 0, -2), "test")
+	var key := "shove%d" % wall.id
+	wall.vel = Vector3(0, 0, 10)
+	_tick_with(d, [{"type": "shove", "actor": rival.id, "body": wall.id, "at": wall.pos, "dir": Vector3.BACK}])
+	t.check(_heard(d).has("wall_shove") and d.pool.loops_on("wall_shove_loop", true) == 1, "it breaks loose and grinds, as a warning")
+	var l: VoicePool.Loop = d.pool._by_key[key]
+	var fast := Vector2(l.target, l.player.pitch_scale)
+	wall.vel = Vector3(0, 0, 4)
+	_tick_with(d)
+	t.check(l.target < fast.x - 3.0 and l.player.pitch_scale < fast.y - 0.05, "and slows down in what you hear")
+	_tick_with(d, [{"type": "shove_end", "body": wall.id, "at": wall.pos}])
+	t.check(d.pool.loop_name(key) == "" and _heard(d).has("wall_shove_end"), "it stops with a jolt")
+	_tick_with(d, [{"type": "shove", "actor": me.id, "body": wall.id, "at": wall.pos, "dir": Vector3.FORWARD}])
+	t.check(d.pool.loops_on("wall_shove_loop") == 1, "your own is no warning")
+	wall.alive = false
+	_tick_with(d)
+	t.check(d.pool.loop_name(key) == "", "no wall, no grinding")
+	_done(d)
+
+
+func test_stone_on_stone_is_more_than_an_impact() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	var got := PackedFloat32Array()
+	for spec: Array in [[9.0, 6.0], [9.0, 20.0], [80.0, 20.0]]:
+		for v in d.pool.voices:
+			v.player.stop()
+		d.pool._stack_at = -1000
+		var one := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, spec[0], Vector3(0, 1, 1), "test")
+		var two := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, spec[0], Vector3(0, 1, 1.4), "test")
+		d.sim_tick([{"type": "clash", "body": one.id, "other": two.id, "at": Vector3(0, 1, 1.2), "speed": spec[1], "both": false, "actor": f[1].id}] as Array[Dictionary])
+		t.check(d.pool.playing_group("stone_clash") == 1, "a clash of %.0f kg" % spec[0])
+		t.check(d.pool.playing_group("stone_impact_heavy") == (1 if spec[0] >= 40.0 else 0), "only boulders shake the ground with it")
+		for v in d.pool.voices:
+			if v.player.playing and v.group == "stone_clash":
+				got.append(v.player.volume_db)
+				got.append(v.player.pitch_scale)
+	t.check(got[2] > got[0] + 2.0, "faster is louder (%.1f, %.1f dB)" % [got[0], got[2]])
+	t.check(got[4] > got[2] + 2.0 and got[5] < got[3], "heavier is louder and lower (%.1f, %.1f dB)" % [got[2], got[4]])
+	var bank := d.bank
+	t.check(bank.loudness("stone_clash") + bank.volume("stone_clash") + CombatCues.CLASH_DB.y > bank.loudness("stone_impact_1") + bank.volume("stone_impact_1") + 2.0, "a hard one stands over an impact")
+	_done(d)
+
+
+func test_the_hearths_and_the_loaded_wind() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	var at := Vector3(3, 1, 0)
+	var draw: Array[Dictionary] = [{"type": "hearth_draw", "actor": f[1].id, "fire": 1, "at": at, "amount": 21.0}]
+	var none: Array[Dictionary] = []
+	for i in 24:
+		_tick_with(d, draw if i % 8 == 0 else none)
+		t.check(d.pool.loop_name("hearth1") == "hearth_draw_loop", "fire is sucked out without a gap (%d)" % i)
+	for i in CombatCues.HEARTH_TICKS:
+		_tick_with(d)
+	t.check(d.pool.loop_name("hearth1") == "", "over when nobody draws any more")
+	_tick_with(d, draw)
+	_tick_with(d, [{"type": "hearth_out", "fire": 1, "at": at}])
+	t.check(d.pool.loop_name("hearth1") == "" and _heard(d).has("hearth_out"), "quenched")
+	_tick_with(d, [{"type": "hearth_lit", "fire": 1, "at": at}])
+	t.check(_heard(d).has("fire_ignite"), "and it catches again")
+	var stone := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 14.0, Vector3(1, 0.3, 0), "test")
+	var pud := h.w.spawn_body(Sim.Mat.WATER, Sim.Form.PUDDLE, 3.0, Vector3(1, 0, 1), "test")
+	_tick_with(d, [{"type": "carried", "actor": f[1].id, "body": stone.id}, {"type": "spray", "actor": f[1].id, "body": pud.id, "at": pud.pos}])
+	t.check(_heard(d).has("carried") and _heard(d).has("spray"), "the cyclone takes stones and water along")
+	_done(d)
+
+
+func test_water_in_the_hand_laps_and_drips() -> void:
+	var f := _fight()
+	var h: SimHarness = f[0]
+	var d := _director()
+	d.bind(h.w, f[1].id)
+	var b := h.w.spawn_body(Sim.Mat.WATER, Sim.Form.BLOB, 8.0, Vector3(0, 1.4, 3), "test")
+	b.controller = f[1].id
+	d.cues.update_flight(Vector3.ZERO)
+	t.check(d.pool.loops_on("water_shield_loop") == 1, "held")
+	b.controller = -1
+	d.cues.update_flight(Vector3.ZERO)
+	t.check(d.pool.loops_on("water_shield_loop") == 0, "let go")
 	_done(d)
 
 

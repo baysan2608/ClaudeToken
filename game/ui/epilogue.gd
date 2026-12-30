@@ -299,11 +299,29 @@ func _credits(page: int, a: float, full: Vector2) -> void:
 		_centred(Story.text("credits.engine"), mid.y + 2.4 * _u, 2.9, minf(full.x * 0.7, 104.0 * _u), Color(UiStyle.INK_DIM, UiStyle.INK_DIM.a * a))
 
 
-## Narrower than `width` when the text needs several rows, so that they come out about as long as each other.
+static var _balanced := {}
+
+
+## Narrower than `width` when the text needs several rows, as far as it goes without one more: no last word left alone.
 static func balanced(f: Font, line: String, fs: int, width: float) -> float:
-	var whole := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var rows := ceilf(whole / width)
-	return width if rows <= 1.0 else minf(width, whole / rows * 1.14)
+	var key := [f, line, fs, width]
+	if _balanced.has(key):
+		return _balanced[key]
+	var tall := f.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, width, fs).y
+	var fits := width
+	if tall > f.get_height(fs) * 1.5:
+		var less := width * 0.4
+		for _i in 7:
+			var mid := (less + fits) * 0.5
+			var s := f.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, mid, fs)
+			if s.y > tall + 0.5 or s.x > mid + 0.5:
+				less = mid
+			else:
+				fits = mid
+	if _balanced.size() > 60:
+		_balanced.clear()
+	_balanced[key] = fits
+	return fits
 
 
 func _centred(s: String, top: float, mm: float, width: float, col: Color) -> void:

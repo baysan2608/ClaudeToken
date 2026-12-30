@@ -33,6 +33,7 @@ SCORE_DB = -7.0 + 40 * np.log10(0.9)                    # headroom and the defau
 SCORE_DUCK_DB, SCORE_DUCK_QUICK_DB = -3.5, -2.5         # AudioDirector.DUCKS
 AIR_STEPS_BACK_DB = -5.0                                # AmbienceBed.WARN_DB
 NEED_BANDS, NEED_DB = 3, 10.0
+SHOVE_THREAT_DB = 4.0                                   # CombatCues: a wall sent at you
 
 
 def courts() -> dict:
@@ -78,9 +79,9 @@ def main() -> int:
         score[s] = sum(st.values())[:, :60 * SR]
     cues = {}
     for nm, e in man.items():
-        if nm.startswith("tell_") or nm == "charge_ready" or nm.endswith("_fly_loop"):
+        if nm.startswith("tell_") or nm == "charge_ready" or nm.endswith("_fly_loop") or nm == "wall_shove_loop":
             x = load(SFX / f"{nm}.wav") / np.sqrt(2)             # a centred source: PAN_COMP_DB gives back the pan law
-            cues[nm] = M.band_levels(x, 0.06) + 3.0 + e["suggested_volume_db"] + FAR_WARNING_DB
+            cues[nm] = M.band_levels(x, 0.06) + 3.0 + e["suggested_volume_db"] + FAR_WARNING_DB + (SHOVE_THREAT_DB if nm == "wall_shove_loop" else 0.0)
     bad, rows = [], []
     print(f"{'':20s}" + "".join(f"{c:>26s}" for c in table) + "     best band, dB over the masked threshold (bands heard)")
     beds = {}

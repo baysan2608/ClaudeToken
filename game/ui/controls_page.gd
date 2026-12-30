@@ -313,8 +313,9 @@ class TouchDiagram extends Control:
 		for e in UiStyle.ELEMENT_COUNT:
 			var c2 := o + (layout.centers[TouchLayout.Id.ELEM_0 + e] - from) * k
 			var r2 := layout.radii[TouchLayout.Id.ELEM_0 + e] * k
-			UiArt.round_part(self, UiArt.KNOB, c2, r2, UiStyle.element_color(e))
-			UiArt.glyph(self, e, c2, r2 * 0.55, UiStyle.INK_DARK)
+			UiArt.round_part(self, UiArt.DISC, c2, r2, Color.WHITE)
+			UiArt.matter(self, e, c2, r2 * 0.90, 0.62)
+			UiStyle.draw_glyph(self, e, c2, r2 * 0.55, UiStyle.INK)
 
 	## The cluster, large, with a name beside each control on the open side. The controls on the outer edge carry theirs
 	## above and below (`stacked`) or, where height is short, on the outer side.
@@ -330,9 +331,17 @@ class TouchDiagram extends Control:
 		var side := 1.0 if lefty else -1.0
 		var x := at.x + (box.size.x * k + 1.0 * u if lefty else -1.0 * u)
 		var names := {TouchLayout.Id.TARGET: "TARGET", TouchLayout.Id.ELEM_0: "ELEMENTS", TouchLayout.Id.TECH: "TECHNIQUE", TouchLayout.Id.GUARD: "GUARD"}
+		# Where the chips lie flat (a tablet) the first one stands beside the technique dial: one line apart, and clear of it.
+		var near := (layout.centers[TouchLayout.Id.TECH].y - layout.centers[TouchLayout.Id.ELEM_0].y) * k
+		var short := maxf(maxf(2.9 * u, layout.radii[TouchLayout.Id.ELEM_0] * k + 0.5 * u) - near, 0.0)
+		var down := minf(short, layout.radii[TouchLayout.Id.TECH] * k * 0.8)
+		var off := {TouchLayout.Id.TECH: down, TouchLayout.Id.ELEM_0: maxf(down - short, -layout.radii[TouchLayout.Id.ELEM_0] * k * 0.8)}
 		for id: int in names:
 			var c := at + (layout.centers[id] - box.position) * k
-			var rim := c.x + side * layout.radii[id] * k
+			var r := layout.radii[id] * k
+			var dy := float(off.get(id, 0.0))
+			c.y += dy
+			var rim := c.x + side * sqrt(r * r - dy * dy)
 			draw_line(Vector2(x - side * 0.4 * u, c.y), Vector2(rim, c.y), Color(UiStyle.BRONZE_HI, 0.75), maxf(1.0, 0.16 * u), true)
 			_name(names[id], Vector2(x, c.y + 0.9 * u), HORIZONTAL_ALIGNMENT_LEFT if lefty else HORIZONTAL_ALIGNMENT_RIGHT)
 		if not stacked:

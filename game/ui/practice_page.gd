@@ -74,12 +74,10 @@ func _init(items: Array[Dictionary], progress: Progression, u: float, columns: i
 			add_child(_place_row(settings))
 	if progress != null:
 		add_child(MenuWidgets.section("Lab", u))
-		var lab := CheckButton.new()
+		var lab := MenuWidgets.Switch.new("Every technique unlocked, for trying things out")
 		lab.name = "LabMode"
-		lab.text = "Every technique unlocked, for trying things out"
 		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lab.custom_minimum_size.y = 7.6 * u
-		lab.mouse_filter = Control.MOUSE_FILTER_PASS
 		lab.button_pressed = progress.lab_mode
 		lab.toggled.connect(func(on: bool) -> void: lab_mode_picked.emit(on))
 		add_child(lab)

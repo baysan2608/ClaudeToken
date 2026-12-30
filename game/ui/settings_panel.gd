@@ -13,7 +13,7 @@ extends Control
 ##   practice_requested, practice_selected(id) from Practice and the Training Path; difficulty_changed(0..2);
 ##   lab_mode_changed(on); reset_progress_requested; quit_to_lab_requested (the Leave / Title screen row);
 ##   dev_requested (Settings > Developer > Dev tools; the menu stays open, the receiver closes it if it wants to);
-##   ui_sound(name) for menu clicks ("ui_tap", "ui_select", "ui_back")
+##   ui_sound(name) for a slider's notches; buttons answer by themselves (MenuWidgets.feel)
 
 signal resume_requested
 signal reset_requested
@@ -35,6 +35,10 @@ signal closed
 enum Page { MAIN, PRACTICE, PATH, SETTINGS, CONTROLS, ABOUT, LOOK }
 
 const SAVE_DEBOUNCE_SEC := 0.45
+const OPEN_S := 0.20                # the slab unfolds
+const CLOSE_S := 0.12               # ... and folds away
+const LEAF_SHUT_S := 0.09           # the page's leaf closes with the old page
+const LEAF_OPEN_S := 0.15           # ... and opens with the new one
 const PAGE_TITLES: Array[String] = ["Paused", "Practice", "Training Path", "Settings", "Controls", "About", "Colours"]
 
 var settings: GameSettings = null
@@ -86,6 +90,13 @@ var _confirm_card: PanelContainer
 var _confirm_cancel: Button
 var _save_timer: Timer
 var _anim: Tween
+var _leaf: Control                  # everything right of the rail's bronze rule: it folds about that rule from page to page
+var _turn: Tween
+var _was: CanvasItem = null         # the page that is still closing: gone for everybody, only its picture is there
+var _title_was: Label
+var _folding := false               # the slab goes back into the button it came from; the fight waits for it
+## Where the slab unfolds from, on screen: the pause button (PlayerInputHub.open_settings) or the button pressed on the title.
+var opened_at := Vector2.INF
 ## prop name -> {ctl, kind, label?, fmt?}
 var _bindings: Dictionary = {}
 var _assist_head: Control
@@ -135,9 +146,13 @@ func open_page(page: int) -> void:
 func _open_at(page: int, from_title: bool) -> void:
 	if not _built:
 		_build()
+	if _folding:
+		_close()
 	if _open:
 		return
 	_open = true
+	if from_title:
+		opened_at = MenuWidgets.pressed_at
 	_from_title = from_title
 	_open_frame = Engine.get_process_frames()
 	refresh_from_settings()
@@ -164,6 +179,10 @@ func _open_at(page: int, from_title: bool) -> void:
 func close_panel() -> void:
 	if not _open:
 		return
+	_folding = false
+	if _anim != null:
+		_anim.kill()
+	_end_turn()
 	_open = false
 	visible = false
 	_confirm_dim.visible = false
@@ -175,7 +194,7 @@ func close_panel() -> void:
 
 ## Another page of the open menu.
 func show_page(page: int) -> void:
-	_show_page(page)
+	_turn_to(page)
 	_focus_page()
 
 
@@ -231,6 +250,13 @@ func _build() -> void:
 	_short = UiScale.safe_rect(get_viewport()).size.y < 72.0 * _u
 	_narrow = UiScale.safe_rect(get_viewport()).size.x < 118.0 * _u
 	theme = UiStyle.build_theme(_u)
+	if _narrow:
+		# "TRAINING PATH" beside an icon as large as its neighbours': the rail's buttons give a little of their margin.
+		for v in ["NavButton", "PrimaryButton"]:
+			for st in ["normal", "hover", "pressed", "hover_pressed"]:
+				if theme.has_stylebox(st, v):
+					theme.get_stylebox(st, v).content_margin_left = 1.7 * _u
+					theme.get_stylebox(st, v).content_margin_right = 1.0 * _u
 
 	_dim = ColorRect.new()
 	_dim.color = Color(0.025, 0.03, 0.04, 0.70)
@@ -250,10 +276,14 @@ func _build() -> void:
 	body.add_child(rule)
 
 	var right := MenuWidgets.vbox(1.4 * _u)
+	_leaf = right
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
 	_title = MenuWidgets.heading("Paused", UiStyle.T_HEAD, _u, UiStyle.INK, 3)
 	right.add_child(_title)
+	_title_was = MenuWidgets.heading("", UiStyle.T_HEAD, _u, UiStyle.INK, 3)
+	_title_was.visible = false
+	_title.add_child(_title_was)
 	_content = Control.new()
 	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,7 +304,6 @@ func _build() -> void:
 	_about = AboutPage.new(_u, _card)
 	_look = LookPage.new(_u, settings, _card)
 	_look.picked.connect(func(_id: String) -> void: look_changed.emit())
-	_look.ui_sound.connect(func(sound: String) -> void: ui_sound.emit(sound))
 	_pages = [ov, _practice_scroll, _path_scroll, _settings_scroll, ctl, _about, _look]
 	for p in _pages:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -333,6 +362,7 @@ func _build_rail(body: Control) -> void:
 	_back_btn = _rail_button(rail, "Back", UiStyle.Glyph.BACK, &"PrimaryButton", _on_resume)
 	_pause_only = [_resume_btn]
 	_title_only = [_back_btn]
+	MenuWidgets.feel(_back_btn, "ui_back")
 	_nav_button(rail, "Training Path", UiStyle.Glyph.PATH, Page.PATH)
 	_nav_button(rail, "Practice", UiStyle.Glyph.GRID, Page.PRACTICE)
 	_nav_button(rail, "Settings", UiStyle.Glyph.SETTINGS, Page.SETTINGS)
@@ -344,23 +374,28 @@ func _build_rail(body: Control) -> void:
 	rail.add_child(fill)
 	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_quit)
 	_pause_only.append(_leave_btn)
+	MenuWidgets.feel(_leave_btn, "ui_back")
 
 
 func _rail_button(rail: Control, text: String, glyph: int, variation: StringName, on_press: Callable) -> Button:
 	var b := MenuWidgets.button(text, glyph, _u, variation)
 	b.custom_minimum_size.y = (7.2 if _short else 9.0) * _u
-	if _narrow:
-		b.add_theme_constant_override("h_separation", int(1.0 * _u))
+	_tighten(b)
 	b.pressed.connect(on_press)
 	rail.add_child(b)
 	return b
 
 
+func _tighten(b: Button) -> void:
+	if _narrow:
+		b.add_theme_constant_override("h_separation", int(1.0 * _u))
+		b.add_theme_constant_override("icon_max_width", int(3.6 * _u))
+
+
 func _nav_button(rail: Control, text: String, glyph: int, page: int) -> void:
 	var b := MenuWidgets.button(text, glyph, _u, &"NavButton")
 	b.custom_minimum_size.y = (7.2 if _short else 9.0) * _u
-	if _narrow:
-		b.add_theme_constant_override("h_separation", int(1.0 * _u))
+	_tighten(b)
 	b.toggle_mode = true
 	b.pressed.connect(func() -> void: _on_nav(page))
 	rail.add_child(b)
@@ -425,11 +460,8 @@ func _add_slider(prop: String, label: String, lo: float, hi: float, step: float,
 
 
 func _add_toggle(prop: String, label: String) -> void:
-	var c := CheckButton.new()
-	c.text = label
+	var c := MenuWidgets.Switch.new(label)
 	c.custom_minimum_size.y = _row_height()
-	c.focus_mode = Control.FOCUS_ALL
-	c.mouse_filter = Control.MOUSE_FILTER_PASS
 	_settings_box.add_child(c)
 	_bindings[prop] = {"ctl": c, "kind": "toggle"}
 	c.toggled.connect(func(on: bool) -> void: _on_toggle(prop, on))
@@ -513,7 +545,7 @@ func _build_settings_rows() -> void:
 		dev.icon = MenuWidgets.icon(UiStyle.Glyph.DEV)
 		dev.expand_icon = true
 		dev.add_theme_constant_override("icon_max_width", int(3.8 * _u))
-		dev.pressed.connect(func() -> void: ui_sound.emit("ui_select"); dev_requested.emit())
+		dev.pressed.connect(dev_requested.emit)
 		_settings_box.add_child(dev)
 
 	_section("About")
@@ -602,7 +634,7 @@ func _rebuild_lists() -> void:
 	pr.chosen.connect(_on_practice_chosen)
 	pr.difficulty_picked.connect(_on_level)
 	pr.place_picked.connect(_on_place)
-	pr.lab_mode_picked.connect(func(on: bool) -> void: ui_sound.emit("ui_tap"); lab_mode_changed.emit(on))
+	pr.lab_mode_picked.connect(lab_mode_changed.emit)
 	_practice_box.add_child(pr)
 	_path_page = null
 	if progress != null:
@@ -660,7 +692,8 @@ func _relayout() -> void:
 		return
 	var area := UiScale.safe_rect(vp, (1.2 if _short else 2.4) * _u)
 	var w := minf(area.size.x, 190.0 * _u)
-	var h := minf(area.size.y, 130.0 * _u)
+	# In a window taller than wide the pages get the room above and below: more of a list at once, less to scroll.
+	var h := minf(area.size.y, maxf(130.0 * _u, w * 1.35) if area.size.y > area.size.x * 1.15 else 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
 	_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_card.custom_minimum_size = Vector2.ZERO
@@ -671,6 +704,10 @@ func _relayout() -> void:
 
 func _rebuild_all() -> void:
 	save_now()                        # its timer goes with the page
+	if _turn != null:
+		_turn.kill()
+		_turn = null
+	_was = null
 	var page := _page
 	for c in get_children():
 		remove_child(c)
@@ -730,25 +767,120 @@ func _focus_page() -> void:
 		MenuWidgets.focus(_resume_btn)
 
 
-## Short settle-in; none with reduced motion.
+## The slab unfolds from the button that called it: first out to the side, then down. Everything on it can be pressed where
+## it will be from the first frame on.
 func _play_in() -> void:
 	if _anim != null:
 		_anim.kill()
-	modulate.a = 1.0
-	if settings.reduced_motion or not is_inside_tree():
+	_fold(1.0)
+	if not MenuWidgets.moves() or not is_inside_tree():
 		return
-	modulate.a = 0.0
-	var home := _card.position
-	_card.position = home + Vector2(0, 1.4 * _u)
-	_anim = create_tween().set_parallel().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_anim.tween_property(self, "modulate:a", 1.0, 0.14)
-	_anim.tween_property(_card, "position", home, 0.18)
+	_fold(0.0)
+	_anim = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	_anim.tween_method(_fold, 0.0, 1.0, OPEN_S)
+
+
+## 0 = folded away at the button, 1 = there.
+func _fold(k: float) -> void:
+	modulate.a = 1.0
+	_dim.modulate.a = k
+	_card.modulate.a = smoothstep(0.0, 0.25, k)
+	_card.offset_transform_enabled = k < 1.0
+	if k >= 1.0:
+		return
+	var at := opened_at if opened_at.is_finite() else get_viewport_rect().size * 0.5
+	_card.offset_transform_pivot_ratio = Vector2.ZERO
+	_card.offset_transform_pivot = at.clamp(_card.position, _card.position + _card.size) - _card.position
+	_card.offset_transform_scale = Vector2(lerpf(0.06, 1.0, ease(clampf(k / 0.7, 0.0, 1.0), 0.4)), lerpf(0.05, 1.0, ease(clampf((k - 0.2) / 0.8, 0.0, 1.0), 0.4)))
+
+
+## Back into the button, and only then does the fight move. A press meanwhile ends it at once, and counts.
+func _fold_away() -> void:
+	if _folding:
+		return
+	if not MenuWidgets.moves() or not is_inside_tree():
+		_close()
+		return
+	_folding = true
+	if _anim != null:
+		_anim.kill()
+	_anim = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	_anim.tween_method(_fold, 1.0, 0.0, CLOSE_S)
+	_anim.tween_callback(_close)
+
+
+func _close() -> void:
+	close_panel()
+	resume_requested.emit()
+
+
+## The leaf folds shut about the bronze rule with the old page on it and opens with the new one. The new page is there at
+## once for the fingers; only its picture waits.
+func _turn_to(p: int) -> void:
+	_end_turn()
+	var from := _page
+	var title := _title.text
+	_show_page(p)
+	if from == p or Engine.get_process_frames() == _open_frame or not MenuWidgets.moves() or not is_visible_in_tree():
+		return
+	_was = _pages[from]
+	_picture_on(_was)
+	RenderingServer.canvas_item_set_visible(_pages[p].get_canvas_item(), false)
+	_title_was.text = title
+	_title_was.visible = true
+	_title.self_modulate.a = 0.0
+	_leaf.offset_transform_enabled = true
+	_leaf.offset_transform_pivot_ratio = Vector2.ZERO
+	_turn = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	_turn.tween_method(_leaf_at, 1.0, 0.0, LEAF_SHUT_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_turn.tween_callback(_swap_leaf)
+	_turn.tween_method(_leaf_at, 0.0, 1.0, LEAF_OPEN_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_turn.tween_callback(_end_turn)
+
+
+## Hiding a page has hidden every item on it too: the picture of what was to be seen, back on.
+static func _picture_on(item: CanvasItem) -> void:
+	RenderingServer.canvas_item_set_visible(item.get_canvas_item(), true)
+	for c in item.get_children():
+		if c is CanvasItem and (c as CanvasItem).visible:
+			_picture_on(c)
+
+
+## How far the leaf is open: narrower and darker as it turns away from the light.
+func _leaf_at(k: float) -> void:
+	_leaf.offset_transform_scale = Vector2(maxf(k, 0.004), 1.0)
+	var lit := lerpf(0.35, 1.0, k)
+	_leaf.modulate = Color(lit, lit, lit, 1.0)
+
+
+func _swap_leaf() -> void:
+	if _was != null and is_instance_valid(_was):
+		RenderingServer.canvas_item_set_visible(_was.get_canvas_item(), _was.visible)
+	_was = null
+	RenderingServer.canvas_item_set_visible(_pages[_page].get_canvas_item(), true)
+	_title_was.visible = false
+	_title.self_modulate.a = 1.0
+
+
+func _end_turn() -> void:
+	if _turn == null:
+		return
+	_turn.kill()
+	_turn = null
+	_swap_leaf()
+	_leaf.modulate = Color.WHITE
+	_leaf.offset_transform_enabled = false
 
 
 # --- callbacks --------------------------------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
 	if not _open:
+		return
+	if _folding:
+		if event.is_pressed() and not event.is_echo():
+			_anim.kill()
+			_close()                      # the finger already means the fight: it goes on to the controls
 		return
 	MenuWidgets.note_device(event)
 	if event.is_action_pressed("ui_cancel"):
@@ -762,7 +894,7 @@ func _input(event: InputEvent) -> void:
 			_on_nav(Page.SETTINGS)
 			_focus_page()
 		elif _page != Page.MAIN and not _from_title:
-			_show_page(Page.MAIN)
+			_turn_to(Page.MAIN)
 			MenuWidgets.focus(_resume_btn)
 		else:
 			_on_resume()
@@ -770,29 +902,24 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_nav(page: int) -> void:
-	ui_sound.emit("ui_tap")
 	if page == Page.PRACTICE and _page != Page.PRACTICE:
 		practice_requested.emit()
 	# Pressing the open page's own row again goes back to the overview.
 	if page == _page and not _from_title:
 		page = Page.MAIN
-	_show_page(page)
+	_turn_to(page)
 
 
 func _on_resume() -> void:
-	ui_sound.emit("ui_back")
-	close_panel()
-	resume_requested.emit()
+	_fold_away()
 
 
 func _on_restart(which: Signal) -> void:
-	ui_sound.emit("ui_select")
 	close_panel()
 	which.emit()
 
 
 func _on_level(level: int) -> void:
-	ui_sound.emit("ui_tap")
 	difficulty_changed.emit(level)
 
 
@@ -801,14 +928,12 @@ func _on_practice() -> void:
 
 
 func _on_practice_chosen(id: Variant) -> void:
-	ui_sound.emit("ui_select")
 	close_panel()
 	practice_selected.emit(id)
 
 
 ## Free practice's court and light: used by the next free play that starts.
 func _on_place(court: String, light: String) -> void:
-	ui_sound.emit("ui_tap")
 	settings.court = court
 	settings.light = light
 	settings.changed.emit()
@@ -816,7 +941,6 @@ func _on_place(court: String, light: String) -> void:
 
 
 func _on_quit() -> void:
-	ui_sound.emit("ui_back")
 	close_panel()
 	quit_to_lab_requested.emit()
 
@@ -840,6 +964,8 @@ func _on_reset_defaults() -> void:
 func _on_slider(prop: String, val: float) -> void:
 	if _updating:
 		return
+	if MenuWidgets.notch():
+		ui_sound.emit("ui_tap")
 	settings.set(prop, val)
 	_update_value_label(prop, float(settings.get(prop)))
 	settings.changed.emit()
@@ -849,7 +975,6 @@ func _on_slider(prop: String, val: float) -> void:
 func _on_toggle(prop: String, on: bool) -> void:
 	if _updating:
 		return
-	ui_sound.emit("ui_tap")
 	settings.set(prop, on)
 	settings.changed.emit()
 	_queue_save()
@@ -858,7 +983,6 @@ func _on_toggle(prop: String, on: bool) -> void:
 func _on_choice(prop: String, value: Variant) -> void:
 	if _updating:
 		return
-	ui_sound.emit("ui_tap")
 	settings.set(prop, value)
 	settings.changed.emit()
 	_queue_save()

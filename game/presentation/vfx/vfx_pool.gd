@@ -33,6 +33,8 @@ const PATIENT_BUDGET_MS: int = 21000
 const HURRY_BUDGET_MS: int = 2500
 ## Scripted captures (--autoplay) wait for everything, so their frames do not depend on how busy the machine is.
 const CAPTURE_BUDGET_MS: int = 12000
+## Added to every bound during the warm-up, in metres: larger than any court with its surroundings.
+const EVERYWHERE: float = 500.0
 
 ## The node that runs the game. Frozen (process mode, not the tree's pause) while the cover is up, so nobody is attacked behind it.
 var host: Node = null
@@ -58,27 +60,29 @@ var fields: VfxFields:
 
 
 func _init() -> void:
+	# In this order they are warmed. A slow device may run out of time on the way, so first what the first ten seconds of a fight show:
+	# steps, the plain strike of each element and what it hits; then guard and charges; lava and lightning last.
 	register("stone", func() -> Node: return StoneView.new(), 24)
-	register("earth_wall", func() -> Node: return EarthWallView.new(), 6)
-	register("debris", func() -> Node: return WallDebris.new(), 5)
-	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
+	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
+	register("impact", func() -> Node: return ImpactFX.new(), 6)
 	register("water_ribbon", func() -> Node: return WaterRibbonView.new(), 4)
-	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
-	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
-	register("ice", func() -> Node: return IceView.new(), 6)
+	register("splash", func() -> Node: return SplashFX.new(), 4)
 	register("fire_burst", func() -> Node: return FireBurstFX.new(), 4)
-	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
-	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
-	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
+	register("ember", func() -> Node: return EmberFX.new(), 4)
 	register("air_push", func() -> Node: return AirPushFX.new(), 3)
 	register("glide_trail", func() -> Node: return GlideTrailFX.new(), 2)
-	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
-	register("impact", func() -> Node: return ImpactFX.new(), 6)
-	register("dust_puff", func() -> Node: return DustPuffFX.new(), 8)
+	register("earth_wall", func() -> Node: return EarthWallView.new(), 6)
+	register("debris", func() -> Node: return WallDebris.new(), 5)
+	register("fire_charge", func() -> Node: return FireChargeFX.new(), 2)
+	register("water_blob", func() -> Node: return WaterBlobView.new(), 3)
+	register("charge_aim", func() -> Node: return ChargeAimFX.new(), 2)
+	register("ice", func() -> Node: return IceView.new(), 6)
 	register("steam", func() -> Node: return SteamFX.new(), 6)
-	register("splash", func() -> Node: return SplashFX.new(), 4)
-	register("ember", func() -> Node: return EmberFX.new(), 4)
+	register("heat_draw", func() -> Node: return HeatDrawFX.new(), 2)
 	register("scorch_decal", func() -> Node: return ScorchDecal.new(), 8)
+	register("water_shield", func() -> Node: return WaterShieldView.new(), 2)
+	register("lava_wave", func() -> Node: return LavaWaveView.new(), 4)
+	register("lightning_arc", func() -> Node: return LightningArcFX.new(), 4)
 
 
 ## Register (or replace) a type. `factory` returns a fresh Node.
@@ -247,6 +251,13 @@ func _warm_gpu(blocking: bool) -> void:
 		l.position = at + Vector3(0.0, 3.0, 0.0)
 		l.force_update_transform()
 		lamps.append(l)
+	# The camera of the moment sees a part of the court only. What lies behind it (in the Cistern the grate and the cloths outside) would ask for
+	# its pipelines when the fight's camera turns to it, so for these pictures nothing is left out for being out of view.
+	var seen: Array[GeometryInstance3D] = []
+	for n: GeometryInstance3D in tree.root.find_children("*", "GeometryInstance3D", true, false):
+		if n.is_visible_in_tree():
+			seen.append(n)
+			RenderingServer.instance_set_extra_visibility_margin(n.get_instance(), EVERYWHERE)
 	for lit in 3:
 		for i in 2:
 			lamps[i].visible = i < lit
@@ -255,6 +266,9 @@ func _warm_gpu(blocking: bool) -> void:
 		else:
 			await tree.process_frame
 			await RenderingServer.frame_post_draw
+	for n in seen:
+		if is_instance_valid(n):
+			RenderingServer.instance_set_extra_visibility_margin(n.get_instance(), n.extra_cull_margin)
 	for l in lamps:
 		l.visible = false
 		l.queue_free()
@@ -367,6 +381,7 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 				VfxMesh.pieces(nm)                # measured once; not when the first wall breaks
 			node.take_rock(at, tiny, Vector3.UP)
 			node.scale = Vector3.ONE * 0.1
+			node.get_node("Splinters").visible = true      # of stone or of ice: here both, or the first ice that breaks asks for a pipeline
 		"lava_wave":
 			node.set_path(PackedVector3Array([at, at + Vector3(tiny, 0, 0)]), PackedFloat32Array([tiny, tiny]))
 			node.set_state(1.0, 0.3, 1.0)
@@ -396,11 +411,12 @@ func _prewarm_node(key: String, node: Node, at: Vector3) -> void:
 		"charge_aim":
 			node.set_aim(at, at + Vector3(tiny, 0, 0), 0.5)
 		"air_push":
-			node.play(at, Vector3.UP, tiny, tiny * 2.0)
+			node.play(at, Vector3.FORWARD, tiny, tiny * 2.0)      # not upward: an updraft has no front and no cone
 		"glide_trail":
 			node.begin(null)
 			node.push(at)
 			node.push(at + Vector3(tiny, 0, 0))
+			node.advance(0.0)                     # the ribbon is built as it moves, and nothing moves while warming up
 		"dust_puff", "splash", "ember":
 			node.play(at, Vector3.UP, 0.1)
 		"steam":
