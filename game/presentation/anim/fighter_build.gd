@@ -10,15 +10,17 @@ extends RefCounted
 
 ## leg, torso, arm: lengths. shoulders, hips: how far out the joints sit. chest, waist, seat: width and depth of the trunk.
 ## arm_w, leg_w: girth. neck, neck_w, head, hand: sizes. All 1 for the player and for anyone not named here.
+## Tide, Ember and Vane are modelled on a woman's body already (tools/blender/sculpt_woman.py: shoulders, ribs, waist, pelvis, bust, neck, arms);
+## what is theirs here comes on top of it.
 const BUILDS := {
 	"mason": {"leg": 1.02, "torso": 1.07, "arm": 1.05, "shoulders": 1.18, "chest": Vector2(1.16, 1.13), "waist": Vector2(1.18, 1.17), "hips": 1.17,
 		"seat": Vector2(1.17, 1.10), "arm_w": 1.20, "leg_w": 1.13, "neck": 0.94, "neck_w": 1.16, "head": 1.03, "hand": 1.12},
-	"tide": {"leg": 1.00, "torso": 0.98, "arm": 0.98, "shoulders": 0.75, "chest": Vector2(0.82, 0.92), "waist": Vector2(0.86, 0.90), "hips": 1.05,
-		"seat": Vector2(1.04, 0.99), "arm_w": 0.86, "leg_w": 0.94, "neck": 1.05, "neck_w": 0.88, "head": 0.97, "hand": 0.92},
-	"ember": {"leg": 0.90, "torso": 0.95, "arm": 0.94, "shoulders": 1.10, "chest": Vector2(1.09, 1.08), "waist": Vector2(1.00, 1.02), "hips": 0.90,
-		"seat": Vector2(0.92, 1.00), "arm_w": 1.16, "leg_w": 0.98, "neck": 0.92, "neck_w": 1.05, "head": 1.00, "hand": 1.04},
-	"vane": {"leg": 1.08, "torso": 1.02, "arm": 1.05, "shoulders": 0.89, "chest": Vector2(0.87, 0.88), "waist": Vector2(0.84, 0.86), "hips": 0.88,
-		"seat": Vector2(0.86, 0.90), "arm_w": 0.86, "leg_w": 0.88, "neck": 1.08, "neck_w": 0.90, "head": 0.97, "hand": 0.96},
+	"tide": {"leg": 1.00, "torso": 0.98, "arm": 0.98, "shoulders": 0.82, "chest": Vector2(0.91, 0.96), "waist": Vector2(0.94, 0.95), "hips": 1.00,
+		"seat": Vector2(0.99, 0.96), "arm_w": 0.95, "leg_w": 0.94, "neck": 0.94, "neck_w": 0.95, "head": 0.97, "hand": 0.92},
+	"ember": {"leg": 0.90, "torso": 0.95, "arm": 0.94, "shoulders": 0.96, "chest": Vector2(0.98, 1.00), "waist": Vector2(0.92, 0.94), "hips": 0.94,
+		"seat": Vector2(0.95, 0.98), "arm_w": 0.97, "leg_w": 0.98, "neck": 0.92, "neck_w": 0.98, "head": 1.00, "hand": 0.98},
+	"vane": {"leg": 1.08, "torso": 1.02, "arm": 1.05, "shoulders": 0.92, "chest": Vector2(0.94, 0.93), "waist": Vector2(0.92, 0.92), "hips": 0.88,
+		"seat": Vector2(0.85, 0.89), "arm_w": 0.92, "leg_w": 0.88, "neck": 1.08, "neck_w": 0.96, "head": 0.97, "hand": 0.94},
 	"warden": {"leg": 1.07, "torso": 1.06, "arm": 1.05, "shoulders": 1.04, "chest": Vector2(1.03, 1.02), "waist": Vector2(1.00, 1.00), "hips": 1.02,
 		"seat": Vector2(1.02, 1.00), "arm_w": 1.02, "leg_w": 1.00, "neck": 1.04, "neck_w": 1.02, "head": 1.02, "hand": 1.03}}
 

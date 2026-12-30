@@ -21,7 +21,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WARDEN = ["outfit_tide_tunic", "outfit_tide_coat", "outfit_mason_mantle", "outfit_mason_head", "outfit_mason_hair"]
+BORROWED = {"warden": ["outfit_mason_mantle", "outfit_mason_head", "outfit_mason_hair"]}         # as TAILORED in fighter_post_import.gd
+WOMEN = ("tide", "ember", "vane")
 TINT = {   # skin, main, accent, wraps, hair
     "player": ((.72, .54, .42), (.17, .22, .42), (.72, .52, .26), (.84, .80, .72), (.22, .16, .13)),
     "mason": ((.5, .36, .27), (.27, .23, .17), (.96, .84, .60), (.66, .58, .42), (.2, .18, .17)),
@@ -67,7 +68,8 @@ class Glb:
         """Vertices, weights and a fixed cloud of surface points of the base and one outfit."""
         if outfit in self._body:
             return self._body[outfit]
-        want = ["FighterMesh"] + (WARDEN if outfit == "warden" else [m for m in self.meshes if m.startswith(f"outfit_{outfit}_")])
+        want = ["WomanMesh" if outfit in WOMEN and "WomanMesh" in self.meshes else "FighterMesh"] + BORROWED.get(outfit, [])
+        want += [m for m in self.meshes if m.startswith(f"outfit_{outfit}_")]
         V, J, W, T, C = [], [], [], [], []
         base = 0
         rng = np.random.default_rng(1)

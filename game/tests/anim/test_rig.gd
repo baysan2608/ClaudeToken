@@ -467,14 +467,21 @@ func test_merged_outfits_are_cheap_and_tinted_per_fighter() -> void:
 		check(fv.outfit == id, "outfit %s exists" % id)
 		var tris := 0
 		var draws := 0
+		var nap := Vector2i.ZERO               # the strand shells of cropped hair, near the camera only: surfaces, triangles
 		for mi: MeshInstance3D in fv.model.find_children("*", "MeshInstance3D", true, false):
 			if not mi.is_visible_in_tree():
 				continue
 			var shadow := mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			check(shadow or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s: %s draws once, not in both passes" % [id, mi.name])
 			for s in mi.mesh.get_surface_count():
+				var n := int(mi.mesh.surface_get_array_index_len(s) / 3.0)
+				if String(mi.name).ends_with("_nap"):
+					nap += Vector2i(1, n)
+					check(mi.visibility_range_end > 0.0 and mi.visibility_range_end <= 9.0, "%s: no nap beyond 9 m" % id)
+					continue
 				draws += 1
-				tris += mi.mesh.surface_get_array_index_len(s) / 3
+				tris += n
+		check(nap.x == (1 if id in ["mason", "warden"] else 0) and nap.y <= 4000, "%s: nap of cropped hair, %d surfaces, %d triangles" % [id, nap.x, nap.y])
 		check(draws <= 7 and draws > 1, "%s: %d surfaces, body and shadow" % [id, draws])
 		check(tris <= 22500 and tris > 10000, "%s: %d triangles, body and shadow" % [id, tris])
 	st.quality = 0

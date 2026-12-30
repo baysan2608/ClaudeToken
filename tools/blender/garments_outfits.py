@@ -3,6 +3,7 @@ import numpy as np
 
 import clay  # noqa: F401
 import cloth
+import folds
 import garments_base as gb
 import sculpt_body as sb
 import sculpt_head as sh
@@ -119,6 +120,11 @@ def player_jacket():
     return O, Q, {"seam": np.minimum(sleeve_seams(V, 0.60), np.where((V[:, 2] > 1.36) & (V[:, 0] < 0.17), np.abs(V[:, 1] + 0.004), 1.0)).astype(F)}
 
 
+@cached(WORK + ("folds",))
+def player_jacket_worn():
+    return folds.jacket(*player_jacket())
+
+
 @cached(MODS)
 def player_panel():
     """Hanging side panel: wraps the left hip from the front to the middle of the back, hem cut on the diagonal."""
@@ -151,11 +157,11 @@ def player_panel():
 PANEL_GRID = (74, 50, 20, 9)
 
 
-@cached(WORK)
+@cached(WORK + ("folds",))
 def player_trim():
     """Binding of the jacket: one band up the front and around the neck, a straight one down the middle of the back whose upper
     end is tucked under the neckband."""
-    V, Q, _ = player_jacket()
+    V, Q, _ = player_jacket_worn()
     e = np.concatenate([Q[:, [i, (i + 1) % 4]] for i in range(4)])
     _, inv, cnt = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True)
     nxt = {int(p): int(q) for p, q in e[cnt[inv.ravel()] == 1]}
@@ -341,6 +347,11 @@ def tide_coat():
     return O, Q, {"seam": sleeve_seams(V, 1.50).astype(F)}
 
 
+@cached(WORK + ("folds",))
+def tide_coat_worn():
+    return folds.coat(*tide_coat())
+
+
 SKIRT_GRID = (50, 80, 14, 9)
 
 
@@ -376,10 +387,10 @@ def tide_skirt():
     return out
 
 
-@cached(WORK)
+@cached(WORK + ("folds",))
 def tide_collar():
     """The band runs along the edge of the coat itself: up the front, round the neck and down again."""
-    V, Q, _ = tide_coat()
+    V, Q, _ = tide_coat_worn()
     lp = max(loops(Q), key=lambda l: (V[l, 2].max(), len(l)))
     P = V[lp]
     ia, ib = (int(np.argmin(np.linalg.norm(P - np.array([sx * 0.022, 0.13, 1.066]), axis=1))) for sx in (1, -1))
@@ -391,6 +402,37 @@ def tide_collar():
     nn = _smooth_rows(nn * np.sign((nn * hint).sum(1, keepdims=True) + 1e-6), 16)
     nn /= np.linalg.norm(nn, axis=1, keepdims=True)
     return strip(p + nn * 0.0052, nn, 0.030, 0.0070, 30, nv=7)
+
+
+UNDER_GRID = (81, 81, 8, 7)
+
+
+@cached(MODS)
+def under_wrap(kind):
+    """What a woman wears next to the skin, seen in the neckline.  'cross': a shirt that closes below the throat, left over right; 'band':
+    the bound chest of a fighter, one long strip of cloth wound round and round."""
+    nu, nz = UNDER_GRID[:2]
+    x = np.linspace(-0.108, 0.108, nu)
+    X, t = np.meshgrid(x, np.linspace(0, 1, nz))
+    top = 1.368 + 0.92 * np.abs(X - 0.004) if kind == "cross" else 1.352 + 0.22 * np.abs(X)
+    Z = 1.120 + (np.minimum(top, 1.432) - 1.120) * t
+    P = np.stack([X, np.full_like(X, 0.12), Z], -1).reshape(-1, 3).astype(F)
+    body = lambda q: sb.torso(mirror(q))
+    x, z = P[:, 0], P[:, 2]
+    if kind == "cross":
+        over = (z - 1.368) - 0.92 * (x - 0.004)                                # < 0: the left half, lying on top, up to its edge
+        h = 0.0042 + 0.0026 * sstep(0.0015, -0.0015, over) + 0.0012 * np.exp(-((over + 0.006) / 0.004) ** 2)
+        seam = np.abs(over + 0.011)
+    else:
+        k = (z + 0.16 * x * np.sin(z * 90) - 1.10) / 0.021
+        f = k % 1.0
+        h = 0.0040 + 0.0024 * f ** 0.7 * sstep(1.0, 0.93, f) + 0.0005 * noise(P, 0.011, 81)
+        seam = np.ones(len(P))
+    out, n = project(body, P, 0.0)
+    V = (out + n * h[:, None]).astype(F)
+    i, j = np.meshgrid(np.arange(nz - 1), np.arange(nu - 1), indexing="ij")
+    Q = np.stack([i * nu + j, (i + 1) * nu + j, (i + 1) * nu + j + 1, i * nu + j + 1], -1).reshape(-1, 4)
+    return V, Q, {"seam": seam.astype(F)}
 
 
 # --- ember: high collar, layered sleeveless vest ----------------------------------------------------------------------
@@ -643,6 +685,16 @@ def vane_jerkin():
     from scipy.spatial import cKDTree
     rim = np.concatenate([V[l] for l in __import__("hems").loops(Q)])
     return O, Q, {"seam": np.minimum(np.minimum(yoke, side), wrap).astype(F), "edge": np.where(z > 1.1, cKDTree(rim).query(V)[0], 1.0).astype(F)}
+
+
+@cached(WORK + ("folds",))
+def vane_jerkin_worn():
+    return folds.jerkin(*vane_jerkin())
+
+
+@cached(WORK + ("folds",))
+def vane_robe_worn():
+    return folds.robe(*vane_robe())
 
 
 # --- dummy: quilted vest and featureless wrapped head -----------------------------------------------------------------

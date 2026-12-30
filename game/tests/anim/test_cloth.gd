@@ -40,7 +40,7 @@ func test_the_hems_are_found() -> void:
 					skirt += 1
 				elif own[k * 4 + 3] > 0:
 					air = maxf(air, 1.0 - c[k].a)
-				if v[k].y > 1.045 and v[k].y < 1.15 and absf(v[k].x) < 0.2:
+				if v[k].y > 1.045 and v[k].y < 1.15 and absf(v[k].x) < 0.18:      # the trunk; beyond it hang the sleeves
 					belt = minf(belt, c[k].a)
 			var m := mi.mesh.surface_get_material(i)
 			check(m.has_meta("hem") or not some, "%s, %s: the material knows of its hems" % [id, m.resource_name])
