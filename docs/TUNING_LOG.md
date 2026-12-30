@@ -280,6 +280,7 @@ Drawn only; no size in millimetres, no thumb arc and no order of pages changed. 
 | U15 | FIGHT, KNOCKOUT and LESSON COMPLETE stood on boxes with sharp edges | the shade goes out over most of a type size; one bronze line under FIGHT and GO that runs out at both ends, the coloured bar beside KNOCKOUT stays | |
 | U16 | A duel began with pale, see-through gauges: they counted the entrance as a quiet moment | they step back in free practice only, to 0.92 (the shade behind them to 0.6 of itself) instead of 0.62 | test |
 | U17 | Water looked like blue glass with lamps in it, air like a teal marble with a white speck | both are painted by formula: a drop, deep and bright, with one bent highlight; pale mist round a thinner eye. Not chosen, mist keeps 0.70 of its light, water 0.58, stone and lava 0.50 | 70 px, in colour and in grey |
+| U18 | In a window taller than wide (one third or half of an iPad) the menu used 41 % of the height and scrolled, with nothing above and below it | the panel may be 1.35 times as tall as it is wide there: Training Path, Practice and Colours stand complete | third, half and tall window, drawn |
 ## Court
 
 Same stills as under Light, the same frozen frame before (the commit this work began from) and after. Rebuild: docs/ENVIRONMENT.md.
