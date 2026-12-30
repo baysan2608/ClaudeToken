@@ -48,7 +48,7 @@ static func _mesh(f: FighterView, called: String) -> MeshInstance3D:
 static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> ArrayMesh:
 	var from: ArrayMesh = body.get_meta(PLAIN) if body.has_meta(PLAIN) else body.mesh
 	var out := ArrayMesh.new()
-	var under := _under_cloth(other) if "shoulders" in cut and other != null else {}
+	var under := _under_cloth(other) if ("shoulders" in cut or "mantle" in cut) and other != null else {}
 	for i in from.get_surface_count():
 		var called := from.surface_get_material(i).resource_name
 		var a := from.surface_get_arrays(i)
