@@ -567,3 +567,9 @@ Measured with `analyze_music.py [--read]`, `check_masking.py` and `measure_mix.g
 | M6 | After a review: the run of the day deleted a run that waited; second meetings came before the Path had them and cost the plain kit two thirds of its clears | both runs wait side by side; second meetings, and the run of the day with them, once Warden is beaten; a second meeting 0.2 of a level lower (`SECOND_EASE`) | plain Standard, 320 runs: 5 to 12 % cleared, first kind 7.5; mean of six 44 %, earth 67 (docs/BALANCE.md) |
 | M7 | On a phone the card of the Answers lay over the player, and its hint was away while the attack came | a short card between throws, stamps and hint while one is on its way | a test holds the card off both fighters on eleven screens and windows, three attacks and every hint |
 | M8 | Moss, Nightfall and Dawn were neon beside the older sets; Quarry and Barley showed a colour in the swatch that nobody wore | Moss a dark green, Nightfall ink, Dawn a rose jacket over slate; only the forearms take the colour of the sash | an olive Moss is not possible: 25 apart from Forest and Quarry in every light leaves only bright or nearly black greens (limits of the tests as before) |
+
+## Menus
+
+| # | What was wrong | Now | Seen in |
+|---|---|---|---|
+| MN1 | Dawn was still a pink jacket and Moss next to black: nobody would choose them | Dawn a pale warm sand over slate, Moss a clear lichen green, Ember's set a ripe olive (it was the straw yellow that stood where Dawn's sand is now, and is called Olive for it), Quarry a shade greyer | worn by the fighter in the Quarter at dusk and in the morning, the Kiln Yard and the Cistern in the storm; the distances between the sets and to the rivals keep their limits (25 and 18). A deeper sand or an apricot is not possible: Saffron, Chalk and Plum, which medals open, are nearer than 25 |

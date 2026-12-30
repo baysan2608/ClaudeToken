@@ -126,6 +126,10 @@ Nothing has to be read or pressed first: the first throw comes about a second af
 - `lesson_info` while the room is open: `places` ([{id, name, done, fresh, t}], t: seconds since it was last given), `count`, `goal`, `hint`, `element`; `done` and `next_id` as in a lesson.
 - `boulder`, `lava_paths`, `contest`, `water_ice` still load by their ids, but nothing offers them (`Scenarios.RETIRED`).
 
+**No answer from the ice floor**, tried and left: on a sheet over the pool a stone, a heavy stone, a sent wall, a stream, a lance and a bolt hit exactly as in the pool (9, 22, 9, 7.6, 15 of health; the bolt
+22 instead of 27.5, because ice does not conduct), and a wave of lava ends there with ice or without: it is the water that stops it. "Tore loose" (feet held by the ice, an updraft frees them) answers what comes
+after the lance, not the lance, it would always share its throw with "On the guard", and the lance has its ten places already, which is as many as a card holds.
+
 A new attack or answer: a line in `ATTACKS`, then `match/answers_lab.gd`: it tries every button of every element at every moment, says what each attack allows, and prints the way to each answer for the table
 in `tests/sim/test_answers.gd`.
 
@@ -146,7 +150,7 @@ Six new sets of clothes come from marks: any three of a rival's six (both meetin
 | --- | --- | --- |
 | Quarry | Mason | sash tied short, arm wraps like the sash |
 | Heather | Tide | sash tied short |
-| Barley | Ember | arm wraps like the sash |
+| Olive | Ember | arm wraps like the sash |
 | Dawn | Vane | shoulder cloth, trousers and shoes of the same cloth |
 | Nightfall | Warden | shoulder cloth, arm wraps like the sash |
 | Moss | anybody (20) | shoulder cloth, sash tied short, arm wraps like the sash |
