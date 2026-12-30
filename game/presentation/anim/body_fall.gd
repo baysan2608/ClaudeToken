@@ -574,7 +574,7 @@ func _make_room(cap: Vector3, pace: Vector3) -> void:
 			return
 	line = line.normalized()
 	var there := cap + pace * 0.12
-	for again in (8 if t < 0.35 else 5):
+	for again in (9 if t < 0.35 else 5):
 		var spot := (_look % 9) - 1
 		var way := ROOM_TURNS[_look / 9]
 		var o := _wish
@@ -620,8 +620,13 @@ func _make_room(cap: Vector3, pace: Vector3) -> void:
 	_yaw_from += by
 
 
-func _lies_level() -> bool:
+func _seat_low() -> bool:
 	return hips.y - minf(x[P.SHO_L].y, x[P.SHO_R].y) < 0.10
+
+
+## Neither head down nor left sitting against a stone.
+func _lies_level() -> bool:
+	return _seat_low() and minf(x[P.SHO_L].y, x[P.SHO_R].y) - hips.y < 0.30
 
 
 ## The height of what he would lie on there (what stands higher than a step above the capsule is a wall).
@@ -873,7 +878,7 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 				var r := x[i] - c0
 				x[i] += Vector3(-r.z, 0.0, r.x) * by
 
-	var kneels := t > 0.33 and (t > 0.5 or _met & (1 << P.SHO_L | 1 << P.SHO_R | 1 << P.HEAD) != 0) and not _lies_level()
+	var kneels := t > 0.33 and (t > 0.5 or _met & (1 << P.SHO_L | 1 << P.SHO_R | 1 << P.HEAD) != 0) and not _seat_low()
 	if kneels:                                              # nobody stays with his seat in the air: the knees slide out from under it
 		var sink := smoothstep(0.33, 0.45, t)
 		var from := (x[P.SHO_L] + x[P.SHO_R]) * 0.5
@@ -976,6 +981,20 @@ func _step(cap: Vector3, vel: Vector3) -> void:
 			for i in 4:
 				_tips[i].y += under
 		_stuck = 0.0
+	if _stuck > FITS and t > 0.2 and not _lies_level():        # only a folded leg in the floor under him: up by that much, or he sits there for good
+		var up := 0.0
+		for i in range(P.KNEE_L, P.COUNT):
+			up = maxf(up, _floor + 0.056 - x[i].y)
+		if up > 0.0 and up < 0.045:
+			hips.y += up
+			for i in P.COUNT:
+				x[i].y += up
+			for i in 4:
+				_tips[i].y += up
+			var left := _true_depth(x, _tips, Vector3.ZERO, 0.013)
+			if left < _stuck:
+				_stuck = left
+				_in_it = left
 	if _stuck > FITS and t > 0.02:                             # no way out this time: he stays as he was, if the rules leave him there
 		if _hold(cap):
 			held += 1

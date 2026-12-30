@@ -260,6 +260,8 @@ func _share(from: int) -> void:
 		if not _shoulders_low(b):
 			_count("(falls that end with the hips over the shoulders)")
 			_mark("hips over the shoulders at the end", b.hips.y - minf(b.x[BodyFall.P.SHO_L].y, b.x[BodyFall.P.SHO_R].y), "fall %d (%s)" % [n, a.id])
+		if minf(b.x[BodyFall.P.SHO_L].y, b.x[BodyFall.P.SHO_R].y) - b.hips.y > 0.30:
+			_count("(falls that end sitting against stone)")
 		_mark("ticks wedged in", b.held, "fall %d (%s)" % [n, a.id])
 
 
@@ -298,7 +300,8 @@ func test_two_thousand_falls_keep_every_bone_joint_and_stone() -> void:
 	check(worst["opened the wrong way"] < 1.0, "no knee or elbow opens the wrong way (%.1f deg)" % worst["opened the wrong way"])
 	check(worst["bent sideways"] < 3.0, "... or bends sideways (%.1f deg)" % worst["bent sideways"])
 	check(worst["rolled leg"] < 60.0 and worst["rolled arm"] < 100.0, "no limb is wrung in its socket (%.0f, %.0f deg)" % [worst["rolled leg"], worst["rolled arm"]])
-	check(worst.get("(falls that end with the hips over the shoulders)", 0.0) <= 1.0, "nobody ends with his seat over his shoulders (one of them falls into a slot a metre wide)")
+	check(worst.get("(falls that end with the hips over the shoulders)", 0.0) <= 0.0, "nobody ends with his seat over his shoulders")
+	check(worst.get("(falls that end sitting against stone)", 0.0) <= FALLS * 0.025, "... and few sit against a stone instead of lying")
 	check(worst["hips, not held back by stone"] < 0.35, "the hips stay with the capsule (%.3f m)" % worst["hips, not held back by stone"])
 	check(worst.get("(falls held back by stone while the capsule goes on)", 0.0) <= FALLS * 0.02, "... and stone holds him back from it twice in a hundred falls at most")
 	check(worst["hips, cm a tick beyond the capsule's way"] < 5.0, "... and never jump (%.1f cm)" % worst["hips, cm a tick beyond the capsule's way"])
