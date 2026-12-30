@@ -14,6 +14,14 @@ const KIT := {"magma": true, "heat_draw": true, "lightning": true, "redirect_cur
 var finds: Finds
 var view: FindsView = null
 
+const STILL_S := 5.0                      # s without a touch until the lens begins to look for itself
+const STILL_V := 0.15                     # m/s
+## What is worth a long look, by court; the lens turns to the one that lies nearest to its way.
+const VISTAS := {"lab": [Vector3(0, 3, -30), Vector3(-30, 3, 8), Vector3(10, 0, -1)], "cistern": [Vector3(0, 3, -30), Vector3(0, 0, 0), Vector3(30, 3, 6)],
+	"kiln": [Vector3(0, 3, -30), Vector3(-30, 3, 0), Vector3(30, 2, 0)]}
+var _still := 0.0
+var _g: Game = null
+
 
 static func is_id(id: String) -> bool:
 	return id.get_slice("@", 0) in IDS
@@ -30,6 +38,46 @@ func _init(w: CombatWorld, book: Dictionary) -> void:
 	finds = Finds.new(w, book)
 
 
+## Puts what is hidden into the court. Only the game calls it, not the tests of the rules.
+func show_in(g: Game) -> void:
+	_g = g
+	view = FindsView.new()
+	g.add_child(view)
+	view.setup(g, finds)
+
+
+func leave() -> void:
+	if is_instance_valid(view):
+		view.queue_free()
+	view = null
+	if _g != null:
+		_g.cam.gaze = null
+
+
+## For the pause page: {place, found, all, finds: [{element, open, text}]}.
+func page() -> Dictionary:
+	var list: Array[Dictionary] = []
+	for el: String in Finds.LIST.get(finds.court, {}):
+		var d: Dictionary = Finds.LIST[finds.court][el]
+		var on: bool = finds.opened.has(el)
+		list.append({"element": Finds.NAMES.find_key(el), "open": on, "text": " ".join(d.told) if on else d.riddle})
+	return {"place": PLACES[finds.court], "found": finds.opened.size(), "all": list.size(), "finds": list}
+
+
+func _look_round(me: ActorState) -> void:
+	_still = 0.0 if me.vel.length() > STILL_V or not me.grounded or me.busy() else _still + Sim.DT
+	if _still < STILL_S:
+		_g.cam.gaze = null
+	elif _g.cam.gaze == null:
+		var fwd := Vector3(sin(_g.cam.yaw), 0, cos(_g.cam.yaw))
+		var best := -INF
+		for v: Vector3 in VISTAS[finds.court]:
+			var d := Vector3(v.x - me.pos.x, 0, v.z - me.pos.z).normalized().dot(fwd)
+			if d > best:
+				best = d
+				_g.cam.gaze = v
+
+
 ## After every step. Writes down what was opened.
 func tick(me: ActorState, evs: Array[Dictionary], progress: Progression) -> void:
 	var fresh := finds.observe(me, evs)
@@ -39,3 +87,5 @@ func tick(me: ActorState, evs: Array[Dictionary], progress: Progression) -> void
 			view.open(el)
 	if not fresh.is_empty():
 		progress.save()
+	if _g != null:
+		_look_round(me)

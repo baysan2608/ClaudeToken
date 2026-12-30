@@ -114,6 +114,7 @@ const SHADERS := {
 	"stone": [["env_surface_low", "env_surface_mid", "env_surface"], 0], "metal": [["env_metal"], 0], "grate": [["env_grate"], 0],
 	"stone_fade": [["env_surface_fade_low", "env_surface_fade_mid", "env_surface_fade"], 0], "metal_fade": [["env_metal_fade"], 0],      # free-standing cover
 	"floor": [["env_ground_low", "env_ground_mid", "env_ground"], 1], "floor_wet": [["env_ground_low", "env_ground_wet_mid", "env_ground_wet"], 1],
+	"find": [["env_find"], -6], "find_thing": [["env_find_thing"], 0],      # FindsView
 	"basin": [["env_basin_low", "env_basin_mid", "env_basin"], 2], "far": [["env_far"], 3], "cloth": [["env_cloth"], 4], "foliage": [["env_foliage"], 5],
 	"lamp": [["env_glow"], 0], "sky": [["env_sky_dome_low", "env_sky_dome_mid", "env_sky_dome"], 100],
 	"water": [["env_water_low", "env_water_mid", "env_water"], -8],      # under every effect: splashes and ground marks draw over it
@@ -184,6 +185,7 @@ var _mats := {}                 # this view's materials by surface name
 var _rotor: Node3D
 var _drift: Array[MultiMeshInstance3D] = []
 var _flames: MultiMeshInstance3D
+var _flame_of := {}              # flame -> [ArenaMap.fires it belongs to, how high it burns now]
 var _scatter: Array[MultiMeshInstance3D] = []
 var _laid: Resource              # where it all lies, kept in memory for as long as the court stands
 var _full_leaves := {}           # trees as built, by mesh instance, while the lowest tier shows half their cards
@@ -708,6 +710,11 @@ static func _lin(c: Color) -> Vector3:
 
 
 ## A shader material of one kind (SHADERS) with the theme's shared light terms already set.
+## A material in the light of this court for something that is put into it (FindsView).
+func material_for(key: String, kind: String, params: Dictionary = {}) -> ShaderMaterial:
+	return _shader_mat(key, kind, params)
+
+
 func _shader_mat(key: String, kind: String, params: Dictionary = {}) -> ShaderMaterial:
 	if _mats.has(key):
 		return _mats[key]
@@ -1252,9 +1259,16 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	qm.size = Vector2(1.10, 1.70)      # the shader's card space: 0.55 m to each side, from 0.10 m below the embers upwards
 	qm.center_offset = Vector3(0, 0.75, 0)
 	mm.mesh = qm
+	mm.use_custom_data = true      # r: how high it burns (show_fires)
 	mm.instance_count = spots.size()
+	_flame_of.clear()
 	for i in spots.size():
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(spots[i].scale), spots[i].position))
+		mm.set_instance_custom_data(i, Color(1, 0, 0, 0))
+		for f in arena.fires:
+			for m: Vector3 in f.mouths:
+				if m.distance_to(spots[i].position) < 0.9:
+					_flame_of[i] = [int(f.id), 1.0]
 	_flames = MultiMeshInstance3D.new()
 	_flames.name = "Flames"
 	_flames.multimesh = mm
@@ -1262,6 +1276,24 @@ func _build_flames(spots: Array[Node3D]) -> void:
 	_flames.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flames.custom_aabb = AABB(Vector3(-20, 0, -20), Vector3(40, 6, 40))
 	add_child(_flames)
+
+
+## Every rendered frame: the fires people draw from, put out and light again (Hearth) are as high as what they hold.
+func show_fires(fires: Array[Dictionary], dt: float) -> void:
+	if _flames == null:
+		return
+	for i: int in _flame_of:
+		var q: Array = _flame_of[i]
+		if int(q[0]) >= fires.size():
+			continue
+		var f := fires[q[0]]
+		var want := lerpf(0.55, 1.0, clampf(float(f.heat) / Hearth.HEAT, 0.0, 1.0)) if f.lit else 0.0
+		var now := lerpf(float(q[1]), want, 1.0 - exp(-7.0 * dt))
+		if absf(now - want) < 0.004:
+			now = want
+		if now != q[1]:
+			q[1] = now
+			_flames.multimesh.set_instance_custom_data(i, Color(now, 0, 0, 0))
 
 
 ## Seven puffs over every chimney, one draw for the whole court.

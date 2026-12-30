@@ -90,6 +90,16 @@ func test_the_picture_under_the_ice() -> void:
 	check("water" in got, "opened: %s at %s on %s" % [got, a.pos, h.w.arena.sheets.map(func(s: Dictionary) -> Vector3: return s.pos)])
 
 
+## A stone out of the floor and let go again a little ahead: it goes over in a low arc.
+func _throw_softly() -> void:
+	_hold("tech", 0.5)
+	_run(10)
+	h.press(a, "attack")
+	_run(4)
+	h.release(a, "attack")
+	_run(150)
+
+
 func _lance() -> void:
 	h.press(a, "attack")
 	_run(34)
@@ -139,6 +149,120 @@ func test_what_was_opened_stays_open() -> void:
 	check(Progression.load_from(pr.path).finds.has("lab.fire"), "saved and loaded")
 	pr.reset()
 	check(pr.finds.is_empty() and Progression.load_from(pr.path).finds.is_empty(), "erased with the rest")
+
+
+# ------------------------------------------------------------------ the Cistern
+
+func test_stillness_on_the_grate() -> void:
+	_enter("quiet_cistern")
+	_walk(Vector3(8.0, 0, 6.2)); _walk(Vector3(8.0, 0, 0)); _walk(Vector3(0, 0, 0), 0.3)
+	check(got.is_empty(), "not on the way: %s" % [got])
+	_run(300)
+	check(got == ["water"], "opened: %s at %s" % [got, a.pos])
+
+
+func test_lightning_into_the_water() -> void:
+	_enter("quiet_cistern")
+	_as(E.FIRE)
+	_walk(Vector3(8.0, 0, 6.0))
+	_look(Vector3(8.0, 0, 0))
+	_hold("attack", 1.0)
+	_run(30)
+	check(got == ["fire"], "opened: %s %s" % [got, h.log.map(func(e: Dictionary) -> String: return e.type)])
+
+
+func test_two_pans() -> void:
+	_enter("quiet_cistern")
+	_as(E.EARTH)
+	for sx: float in [1.0, -1.0]:
+		_walk(Vector3(9.0 * sx, 0, 7.0))
+		_walk(Vector3(12.5 * sx, 0, 5.0))
+		_look(Vector3(14.6 * sx, 0, 1.0))
+		_throw_softly()
+	_run(60)
+	check(got == ["earth"], "opened: %s, pans %s, stones %s" % [got, q.finds.pans, h.w.bodies.filter(func(b: MatBody) -> bool: return b.is_stone()).map(func(b: MatBody) -> Vector3: return b.pos)])
+
+
+func test_four_stumps() -> void:
+	_enter("quiet_cistern")
+	_as(E.AIR)
+	_walk(Vector3(6.6, 0, 5.4))
+	_walk(Vector3(6.0, 0, 5.6))
+	for p: Array in [[Vector3(0.0, 0, 5.6), 2], [Vector3(0.0, 0, 5.6), 3]]:
+		_walk(p[0])
+		_look(Finds.STUMPS[p[1]])
+		_hold("attack", 0.8)
+		_run(40)
+	_walk(Vector3(0, 0, 0))
+	for i in [0, 1]:
+		_look(Finds.STUMPS[i])
+		_hold("attack", 0.8)
+		_run(40)
+	check("air" in got, "opened: %s, humming %s" % [got, q.finds.hums])
+
+
+# ------------------------------------------------------------------ the Kiln Yard
+
+func test_the_cold_kiln() -> void:
+	_enter("quiet_kiln")
+	_as(E.FIRE)
+	_walk(Vector3(8.0, 0, 6.8), 0.3)
+	_walk(Vector3(8.6, 0, 9.4), 0.3)
+	_look(Vector3(8.0, 0, 16.0))
+	_hold("tech", 2.5)
+	check(a.heat_reserve > Hearth.OUT, "heat in the hands: %.0f" % a.heat_reserve)
+	_walk(Vector3(8.3, 0, 6.4), 0.3)
+	_walk(Vector3(8.3, 0, -6.4), 0.3)
+	_walk(Vector3(8.6, 0, -9.6), 0.3)
+	_look(Vector3(8.0, 0, -16.0))
+	_hold("tech", 0.6)
+	check("fire" in got, "opened: %s, reserve %.0f at %s" % [got, a.heat_reserve, a.pos])
+
+
+func test_the_mould() -> void:
+	_enter("quiet_kiln")
+	_walk(Vector3(0.5, 0, 4.0))
+	_walk(Vector3(0.6, 0, 0.0))
+	_as(E.EARTH)
+	_look(Finds.MOULD)
+	h.press(a, "tech")
+	_run(40)
+	h.it(a).tech_cancel = true          # let it down again in front
+	h.release(a, "tech")
+	_run(60)
+	_as(E.FIRE)
+	_look(Finds.MOULD)
+	_hold("tech", 5.0)
+	_run(60)
+	check(q.finds.poured > 0.0 and not "earth" in got, "it lies in the mould and has not set")
+	_run(60 * 4)
+	check("earth" in got, "opened: %s, %s" % [got, h.log.filter(func(e: Dictionary) -> bool: return not e.type in ["step", "heating"]).map(func(e: Dictionary) -> String: return str(e).left(90))])
+
+
+func test_the_pot() -> void:
+	_enter("quiet_kiln")
+	_as(E.WATER)
+	_walk(Vector3(4.6, 0, 7.0), 0.3)
+	_walk(Vector3(6.2, 0, 6.6), 0.3)
+	_look(Finds.POT)
+	h.press(a, "attack")
+	_run(3)
+	h.release(a, "attack")
+	_run(60)
+	check("water" in got, "opened: %s" % [got])
+
+
+func test_two_breaths() -> void:
+	_enter("quiet_kiln")
+	_as(E.AIR)
+	_walk(Vector3(8.4, 0, 4.0), 0.3)
+	_walk(Vector3(9.6, 0, 0.0), 0.3)
+	for i in 2:
+		check(not "air" in got, "one is not enough")
+		_look(Vector3(13.3, 0, 0))
+		_hold("attack", 0.7)
+		_run(50)
+	check("air" in got, "opened: %s" % [got])
 
 
 # ------------------------------------------------------------------ nothing by accident

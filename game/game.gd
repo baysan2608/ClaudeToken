@@ -369,6 +369,8 @@ func load_scenario(id: String) -> void:
 	hud.scenario = scen_def
 	_update_challenge_text()
 	cam.arena = world.arena
+	cam.alone = QuietHour.is_id(scenario_id)
+	hud.quiet = cam.alone
 	var look := opponent.pos if opponent else player.pos + Vector3(0, 0, -5)
 	if world.actors.size() > 1 and opponent == null:
 		look = world.actors[1].pos
@@ -729,7 +731,8 @@ func _update_overview() -> void:
 	var after := TrainingPath.next_after(progress, scenario_id) if TrainingPath.TRIALS.has(scenario_id) and not TrainingPath.is_done(progress, scenario_id) or scenario_id == Prologue.ID else ""
 	hub.settings_panel.set_overview({"skip_to": after if after != scenario_id else "",
 		"title": String(scen_def.get("title", "")), "objective": hud.objective_text(), "challenge": hud.challenge_text,
-		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device})
+		"element": player.element, "match": match_info(), "lesson": lesson_info(), "trial": trial_info(), "device": hub.last_device,
+		"quiet": activity.quiet.page() if activity.quiet != null else {}})
 
 
 ## The HUD is there in play: not over the title or its demonstration, not under the menu, not in the lab's free camera.
@@ -1329,6 +1332,7 @@ func _process(dt: float) -> void:
 		capture.apply(self, dt)
 	if Probe.on:
 		Probe.lap(&"camera")
+	arena_view.show_fires(world.fires, view_dt)
 	fx.update_continuous(view_dt)
 	if Probe.on:
 		Probe.lap(&"effects")

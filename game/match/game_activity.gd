@@ -90,6 +90,7 @@ var _blows: Blows = null           # reads the fight for them
 var _mark_list: Array[Dictionary] = []   # Marks.list() as it stands now
 var _untold: Array[String] = []    # shown, but there was no calm moment to say so yet
 var _marks_kept := true            # the save knows of all of them
+var quiet: QuietHour = null        # alone in a court
 var answers: Answers.Room = null   # the room of answers
 var defeat: Defeat = null          # what the lost rounds of this duel were lost to
 var _day_best := false             # the run of the day has gone better than any before
@@ -181,6 +182,11 @@ func _begin(g: Game) -> void:
 	_join_gauntlet(g)
 	_watch_marks(g)
 	answers = null
+	if quiet != null:
+		quiet.leave()
+	quiet = QuietHour.new(g.world, g.progress.finds) if QuietHour.is_id(g.scenario_id) and not attract else null
+	if quiet != null:
+		quiet.show_in(g)
 	if not Answers.is_id(g.scenario_id):
 		_back = ""
 	if duel != null:
@@ -485,6 +491,8 @@ func after_step(g: Game, evs: Array[Dictionary]) -> void:
 		_lesson_tick(g, evs)
 	elif answers != null:
 		_answers_tick(g, evs)
+	elif quiet != null:
+		quiet.tick(g.player, evs, g.progress)
 	elif trial_wait > 0.0:
 		trial_wait = maxf(0.0, trial_wait - Sim.DT)
 		if trial_wait <= 0.0:

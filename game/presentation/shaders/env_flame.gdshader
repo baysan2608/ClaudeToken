@@ -22,7 +22,8 @@ void vertex() {
 	float s = length(MODEL_MATRIX[0].xyz);
 	vec3 right = normalize(vec3(INV_VIEW_MATRIX[0].x, 0.0, INV_VIEW_MATRIX[0].z));
 	vec4 gone = sunk * step(vec4(rim), vec4(-o.z, o.x, o.z, -o.x));
-	v_on = 1.0 - max(max(gone.x, gone.y), max(gone.z, gone.w));
+	v_on = (1.0 - max(max(gone.x, gone.y), max(gone.z, gone.w))) * smoothstep(0.0, 0.25, INSTANCE_CUSTOM.r);      // out, or on its way
+	s *= 0.35 + 0.65 * INSTANCE_CUSTOM.r;
 	v_ph = o.x * 0.37 + o.z * 0.73;
 	vec3 w = o + right * VERTEX.x * s + vec3(0.0, VERTEX.y * s, 0.0);
 	v_fog = env_fog(w, INV_VIEW_MATRIX[3].xyz);

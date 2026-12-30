@@ -70,6 +70,11 @@ const RISE_INSIDE := 0.5           # m the lens has to be inside again ...
 const RISE_AFTER := 0.3            # ... for so many seconds
 const NOSE_BACK := 0.6             # m
 const NOSE_WIDE := 5.0             # degrees
+const ALONE_LOW := 0.22            # m the pivot is lower with nobody else there ...
+const ALONE_FAR := 0.8             # m the boom is longer ...
+const ALONE_CALM := 1.1            # ... and longer again while one stands and looks
+const GAZE_TURN := 0.10            # rad/s
+const PEER_PITCH := 0.88           # rad: down at what they stand on
 const PHONE := 2.16                # aspect assumed without a viewport (tests)
 const VIEW_TILT := -0.165          # rad: how far below level the follow camera looks
 const COVER_RANGE := 6.0           # solids nearer than this to the lens count as foreground
@@ -132,6 +137,9 @@ var sensitivity := 1.0
 var invert_y := false
 var shake_scale := 1.0
 var reduced_motion := false
+var alone := false             # the Quiet Hour: nobody to keep in the picture; a little lower and farther out ...
+var peer_s := 0.0             # s for which the lens still looks down at what lies before their feet (FindsView); a drag ends it
+var gaze: Variant = null       # ... and towards this point, very slowly, while nobody touches anything (QuietHour)
 
 var watched: ActorState        # whose falls it follows; left empty, the player of the Game this camera is in
 
@@ -176,6 +184,8 @@ var _dodge := 0                # soft lock: index into DODGES, negative (~index)
 var _close := 0.0              # 0..1: fighters nose to nose
 var _near := 0.0               # 0..1: near enough for one to stand in front of the other
 var _fov := FOV_NEAR
+var _calm_view := 0.0
+var _peer_from := NAN          # the pitch it had before
 var _mend := Vector2.ZERO      # rad: turned (right, up) to keep both in the picture with a wall behind the player
 var _short := 0.0              # 0..1: how far walls have shortened the boom
 var _walled := 0.0             # 0..1: how far a side of the court has shortened the boom to WALL_BOOM
@@ -686,7 +696,8 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 		_foe_drift = Vector3.ZERO
 	# Follow: tight on the ground plane, softer in height so steps and jumps don't bounce the frame.
 	_follow_fall(dt)
-	var want_pivot := player_pos + Vector3(0, height - FALL_LOW * _down, 0) + _fall * FALL_ALONG * _down * _boom_share()
+	_calm_view = lerpf(_calm_view, 1.0 if gaze != null else 0.0, 1.0 - exp(-0.7 * dt))
+	var want_pivot := player_pos + Vector3(0, height - (ALONE_LOW if alone else 0.0) - FALL_LOW * _down, 0) + _fall * FALL_ALONG * _down * _boom_share()
 	var was := _pivot
 	var kh := 1.0 - exp(-(13.0 + 17.0 * _short) * dt)      # close up a lag of a hand's width is a lot
 	_pivot.x = lerpf(_pivot.x, want_pivot.x, kh)
@@ -711,6 +722,8 @@ func _slice(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Var
 	# Further apart: step back a little and narrow the lens, so the far fighter keeps their size.
 	# Nose to nose: a step back and a wider lens, or a sidestep takes the rival out of the picture.
 	var want_dist := distance + clampf((sep - 7.0) * 0.1, -0.3, 0.7) + NOSE_BACK * _close + (0.3 if threat_pos != null and sep > 5.0 else 0.0) + FALL_BACK * _down
+	if alone:
+		want_dist += ALONE_FAR + ALONE_CALM * _calm_view
 	var want_fov := remap(clampf(sep, 4.0, 14.0), 4.0, 14.0, FOV_NEAR, FOV_FAR) + NOSE_WIDE * _close
 	if not reduced_motion:
 		want_fov += clampf((_speed - 5.0) * 0.9, 0.0, 6.0)      # dashes open the view
@@ -823,6 +836,18 @@ func _assist(dt: float, player_pos: Vector3, target_pos: Variant, threat_pos: Va
 		var over := absf(diff) - loose
 		if over > 0.0:
 			want_v = signf(diff) * minf(top, over * 3.2) * hand_over
+	if peer_s > 0.0 and alone:
+		peer_s = peer_s - dt if _idle > 0.2 else 0.0
+		if is_nan(_peer_from):
+			_peer_from = pitch
+		pitch = lerpf(pitch, PEER_PITCH, 1.0 - exp(-1.8 * dt))
+	elif not is_nan(_peer_from):
+		pitch = lerpf(pitch, _peer_from, 1.0 - exp(-1.8 * dt))
+		if absf(pitch - _peer_from) < 0.01 or _idle < 0.2:
+			_peer_from = NAN
+	if gaze != null and focus == null and hand_over > 0.0 and not reduced_motion:
+		var way := _bearing(player_pos, gaze)
+		want_v = clampf(way * 0.4, -GAZE_TURN, GAZE_TURN) * hand_over
 	# Eased, and never started or stopped harder than TURN_ACC: the picture swings, it doesn't jerk.
 	var ease_rate := 7.0 if absf(want_v) > absf(_turn_v) else 10.0
 	_turn_v = move_toward(_turn_v, lerpf(_turn_v, want_v, 1.0 - exp(-ease_rate * dt)), TURN_ACC * dt)
