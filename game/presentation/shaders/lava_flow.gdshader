@@ -236,7 +236,7 @@ void fragment() {
 	float bare = smoothstep(skinned - 0.10, skinned + 0.10, raft + 0.45 * (0.5 - ropes) * smoothstep(0.5, 1.2, d));
 	// brightest where it is torn open, on the steep face of the front and between its lobes; the flatter crown already loses its glow
 	float level = clamp(dot(nrm, normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0))), 0.0, 1.0);
-	float melted = mix(0.85, 0.73, smoothstep(0.0, 1.5, d)) - 0.13 * smoothstep(0.35, 1.0, level) + 0.04 + 0.30 * (skin.a - 0.60) * (1.0 - 0.7 * rim) + 0.16 * (raft - 0.5) + 0.05 * (1.0 - v_lobe) * (1.0 - smoothstep(0.4, 1.0, d)) - 0.24 * smoothstep(0.35, 0.95, ropes) * rope_there + 0.05 * v_toe;
+	float melted = mix(0.85, 0.73, smoothstep(0.0, 1.5, d)) - 0.13 * smoothstep(0.35, 1.0, level) + 0.04 + 0.22 * (skin.a - 0.60) * (1.0 - 0.7 * rim) + 0.16 * (raft - 0.5) + 0.05 * (1.0 - v_lobe) * (1.0 - smoothstep(0.4, 1.0, d)) - 0.24 * smoothstep(0.35, 0.95, ropes) * rope_there + 0.05 * v_toe;
 	float leather = 0.34 + 0.30 * (0.5 - ropes) + 0.10 * (skin.a - 0.5) * (1.0 - rim) + 0.10 * (cr.r - 0.6) - 0.12 * rim - 0.06 * smoothstep(1.0, 2.2, d);
 	em = mix(em, vfx_blackbody(mix(leather, min(melted + 0.18 * (skin.b - 0.55) * (1.0 - smoothstep(0.6, 1.2, d)), 0.90), bare)), young);
 	open = mix(open, bare, young);
