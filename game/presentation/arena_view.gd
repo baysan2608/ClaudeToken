@@ -141,7 +141,7 @@ const LOOKS := {
 		"basin": {"tint": Color(0.60, 0.62, 0.62)}, "stone": {"moss": 0.0}, "water": {"turbidity": 3.2}, "wall_color": Vector3(1.0, 0.90, 0.80), "fire": true,
 		# soft_wall: the moon's rise over the north and the east wall (night.sun_dir y / z, y / x); their shadow has no stand-in in the mesh
 		# key_tint: moonlight on rust-red paving is mauve; the paving gives back less of its red, clothes under the same moon keep their colours apart
-		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
+		"floor": {"key_tint": Vector3(0.41, 1.03, 1.0), "cut_tint": Vector3(0.66, 1.06, 1.04), "pale_stone": Vector3(0.255, 0.170, 0.128), "sign_light": 1.0, "ash": 0.80, "soft_wall": Vector4(0.861, 1.94, 1.6, 4.8)},
 		# behind a fighter: the washed band of the walls is a grey dusk-tone and the tile racks go back to soot, so clothes and faces come forward
 		"@limewash": {"tint": Color(0.565, 0.585, 0.645)}, "@oak": {"tint": Color(0.96, 1.06, 1.24)},
 		"@cover_clay": {"tint": Color(0.30, 0.27, 0.27), "tone_range": 0.18}, "@cover_glaze": {"tint": Color(0.20, 0.25, 0.27)},

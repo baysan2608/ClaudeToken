@@ -30,6 +30,7 @@ uniform float tile_m = 4.0;
 uniform float map_half = 17.0;                       // the baked maps cover +-this many metres
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 mean_color = vec3(0.40, 0.37, 0.32);    // average of color_tex (linear)
+uniform vec3 cut_tint = vec3(1.0);                   // ... where it is freshly broken: the flagstones of the yard are greyer than the mean of slabs and bricks
 uniform float calm : hint_range(0.0, 1.0) = 0.62;    // how far joints and stone tones fade out at range
 uniform vec2 calm_span = vec2(4.0, 14.0);           // metres from the camera over which they do
 uniform float lift = 1.0;                            // brightens the paving beyond arm's length (dark weather: fighters stay the darkest shapes)
@@ -103,7 +104,7 @@ vec3 ground_cut(vec2 at, float y, float fine) {
 	mediump vec3 earth = mix(vec3(0.052, 0.043, 0.035), vec3(0.172, 0.150, 0.120), under) * (0.50 + 0.60 * lumps + 0.50 * grit);
 	earth = mix(earth, mean_color * (0.24 + 0.36 * grit), pebble * mix(0.60, 0.25, under));
 	mediump float chip = smoothstep(0.42, 0.58, mix(0.5, ground_grain(q * 31.0 + 9.0), fine));       // fresh stone, darker where it broke deeper
-	mediump vec3 stone = mean_color * (0.40 + 0.22 * lumps + 0.26 * grit + 0.20 * chip) * (0.78 + 0.22 * smoothstep(-SLAB, -SLAB * 0.4, y));
+	mediump vec3 stone = mean_color * cut_tint * (0.40 + 0.22 * lumps + 0.26 * grit + 0.20 * chip) * (0.78 + 0.22 * smoothstep(-SLAB, -SLAB * 0.4, y));
 	return mix(earth, stone, smoothstep(-SLAB - 0.003, -SLAB + 0.003, y));
 }
 

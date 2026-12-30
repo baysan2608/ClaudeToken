@@ -549,6 +549,7 @@ Looked at in stills of the game's own camera (`tests/vfx/vfx_stage.gd`), in dusk
 | EA18 | The steam of a quenched forge was small, and a ball of it lay on the floor | Four wisps up to 1.75 m wide, over the roof, thin after 1.5 s; none on the floor. Three of its wisps had never been drawn: they counted their height from -1000 | `show_hearth`, 18.5 to 20 s |
 | EA19 | The Mason duel cost up to 134 draws late in it, before this stream as after | A stone at rest farther off than 30 of its radii casts no shadow of the sun; its dark spot on the floor stays (`StoneView.SHADE_FAR`) | `duel_mason_2`, 14 moments from 8.8 to 39 s: 129 at most; the build before the court's answers: 134 |
 | EA20 | Two wakes for whoever wades, once the streams were joined | That of EA17 is taken out again, `WadeFX` (PW1) draws it alone | `run_answer_tests.gd`, `run_wade_tests.gd` |
+| EA21 | Slabs before a sent wall were mauve at night: a broken edge took the mean of flagstones and bricks | `cut_tint` (0.66, 1.06, 1.04) in the Kiln Yard: edge 88, 70, 85 to 68, 72, 86 of 255 beside paving of 69, 73, 90 | `duel_mason_2`, 6.2 and 8 s, before and after |
 
 ## Back to the wall, stone and dust in the shade
 
