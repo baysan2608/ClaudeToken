@@ -8,6 +8,7 @@ const WANT := {
 	"ruin:18": [["\"cover_hit\"", 5], ["\"cover_break\"", 3], ["\"shove\"", 1], ["\"hit\": [2]", 2], ["\"kind\": \"wall\"", 1]],
 	"wade:15": [["\"land\"", 1], ["\"stagger\"", 1]],
 	"hearth:19": [["\"hearth_draw\"", 8], ["\"hearth_out\"", 2], ["\"hearth_lit\"", 1]],
+	"quiet_kiln:50": [["open now", 4]],
 }
 
 
