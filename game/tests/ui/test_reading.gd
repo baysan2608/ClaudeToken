@@ -256,3 +256,41 @@ func test_a_trials_clock_stands_away_from_cancel() -> void:
 					gap = maxf(gap, 1.6 if left - l.radii[TouchLayout.Id.CANCEL] - 1.6 * hud._u > 11.0 * hud._u else 0.0)
 				check(gap >= (1.6 if sc == "se" else 3.9), "%s, left %s, plate %s: %.1f mm between them" % [sc, lefty, plate, gap])
 				check(not r.intersects(hud._vitals_r), "%s: and off the vitals" % sc)
+
+
+## Whatever can be pressed on a page is a finger high, shows its focus, and can be reached from the page's own row with the four directions alone.
+func test_every_page_is_there_for_fingers_keys_and_pads() -> void:
+	SCREENS.merge(SHAPES)
+	for sc: String in ["se", "phone", "ipad", "third"]:
+		settings.reduced_motion = true
+		var p := SettingsPanel.new()
+		p.settings = settings
+		p.progress = _progress()
+		p.set_overview({"title": "Free Spar"})
+		make_screen(sc).add_child(p)
+		p.set_practice_items(Scenarios.practice_items(p.progress))
+		p.open_panel()
+		for page: int in SettingsPanel.Page.values():
+			p._show_page(page)
+			for i in 4:
+				await host.process_frame
+			var all: Array = p._card.find_children("*", "Control", true, false).filter(func(c: Control) -> bool:
+				return c.is_visible_in_tree() and c.focus_mode == Control.FOCUS_ALL and not (c is BaseButton and c.disabled))
+			var tag := "%s, %s" % [sc, SettingsPanel.PAGE_TITLES[page]]
+			for b: Control in p._card.find_children("*", "BaseButton", true, false):
+				if b.is_visible_in_tree() and not b.disabled:
+					check(b.focus_mode == Control.FOCUS_ALL, "%s: '%s' takes the focus" % [tag, b.name])
+					var h := b.size.y
+					check(h >= 6.9 * p._u, "%s: '%s' is a finger high (%.1f mm)" % [tag, b.name, h / p._u])
+			var start: Control = p._nav.get(page, all[0])
+			var been := {start: true}
+			var next: Array[Control] = [start]
+			while not next.is_empty():
+				var c: Control = next.pop_back()
+				for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+					var to := c.find_valid_focus_neighbor(side)
+					if to != null and not been.has(to):
+						been[to] = true
+						next.append(to)
+			var lost := all.filter(func(c: Control) -> bool: return not been.has(c) and not c is ScrollContainer)
+			check(lost.is_empty(), "%s: out of reach: %s" % [tag, lost.map(func(c: Control) -> String: return "%s '%s'" % [c.name, c.get("text")])])

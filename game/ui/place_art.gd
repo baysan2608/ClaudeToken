@@ -1,6 +1,6 @@
 class_name PlaceArt
 extends RefCounted
-## Pictures of the courts for the menu (res://assets/ui/places, taken in the courts by dev/shot_places.gd), and the round signs of the lights.
+## Pictures of the courts for the menu (res://assets/ui/places, taken in the courts by tools/ui/shot_places.gd), and the round signs of the lights.
 ## They are read when a page that shows them is built and leave the memory with it: 0.45 MB each.
 
 const FOLDER := "res://assets/ui/places/"
@@ -311,6 +311,10 @@ class Lights extends Control:
 					(o.get_child(0) as SkyDisc).on = o == b
 				picked.emit(l))
 			add_child(b)
+			# They lie on the card, where the engine's own search for a neighbour passes some of them by.
+			if b.get_index() > 0:
+				b.focus_neighbor_left = NodePath("../" + lights[b.get_index() - 1])
+				(get_child(b.get_index() - 1) as Control).focus_neighbor_right = NodePath("../" + l)
 		_place()
 
 	## Along the upper edge of the card, from its right corner.
@@ -321,3 +325,6 @@ class Lights extends Control:
 		var from := card.global_position - global_position + Vector2(card.size.x - _d * n, 0)
 		for i in n:
 			(get_child(i) as Control).position = from + Vector2(_d * i, 0)
+			(get_child(i) as Control).focus_neighbor_bottom = get_child(i).get_path_to(card)
+		if n > 0:
+			card.focus_neighbor_top = card.get_path_to(get_child(0))

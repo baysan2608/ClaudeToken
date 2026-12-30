@@ -409,6 +409,13 @@ func uncover(g: Game) -> void:
 	_draw_fade()
 
 
+## A page that shows the court while the fight rests (CourtStage) has the picture open. What the cover was for goes on after it.
+func lift(real: float) -> void:
+	if _fade_a > 0.0:
+		_fade_a = move_toward(_fade_a, 0.0, real / FADE_S)
+		_draw_fade()
+
+
 func _layer(g: Game, z: int) -> void:
 	if _fade == null:
 		var layer := CanvasLayer.new()

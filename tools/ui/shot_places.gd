@@ -1,7 +1,7 @@
 extends SceneTree
 ## Takes the pictures of the courts that the menu shows (PlaceArt): one per court and light, each from the finest place of that court, without
 ## people or signs. Again after every change of a court, its light or its surroundings; then once `--headless --import`:
-##   tools/scripts/godot.sh --render --fixed-fps 30 -s res://dev/shot_places.gd              all six, about a minute
+##   tools/scripts/godot.sh --render --fixed-fps 30 -s "$PWD/tools/ui/shot_places.gd"              all six, about a minute
 ##   ... -- --only=lab/storm,kiln/night --out=/abs/dir --size=960x540                          some of them, somewhere else, larger
 ##   ... -- --only=lab/dusk --try=8,1.6,12,0,2,-4,50;-9,3,9,0,1,0,45 --out=/abs/dir           other places: eye, point looked at, lens (degrees)
 ##   ... -- --wear=dawn,moss --out=/abs/dir                                                    the player's clothes instead, on the fighter in each court

@@ -174,6 +174,9 @@ func _choose(i: int) -> void:
 		_key.offset_bottom = (0.9 + MarkStamps.KEY_MM) * _u
 		map.add_child(_key)
 	map.medals.visible = _key == null
+	if _key != null:
+		_key.focus_neighbor_bottom = _key.get_path_to(steps[i])
+	steps[i].focus_neighbor_top = steps[i].get_path_to(_key) if _key != null else NodePath()
 	_show_go()
 	if held:
 		MenuWidgets.focus(card)

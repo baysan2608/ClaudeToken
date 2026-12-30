@@ -9,7 +9,7 @@ func test_there_is_a_picture_of_every_court_in_every_light() -> void:
 	for court: String in GameSettings.COURTS:
 		for light: String in ArenaView.themes_for(court):
 			var at := PlaceArt.path(court, light)
-			check(FileAccess.file_exists(at), "%s: there, or run dev/shot_places.gd" % at)
+			check(FileAccess.file_exists(at), "%s: there, or run tools/ui/shot_places.gd" % at)
 			if not FileAccess.file_exists(at):
 				continue
 			n += 1
@@ -144,6 +144,43 @@ func test_colours_opens_on_the_fighter_in_the_court_and_gives_it_back() -> void:
 		p.court._process(1.0 / 60.0)
 		check(p.court.k == 0.0 and not host.paused and _fight(g) == fight, "%s: fighting on from the page itself gives all back" % how)
 		check_eq(fv.colors.cloth_main, Looks.find("plum").cloth_main, "%s: in what he chose" % how)
+
+
+## Under a title no menu has paused the tree: the demonstration is held by itself, and goes on after the page.
+func test_colours_over_the_title_holds_the_demonstration_only() -> void:
+	var g := _game(false)
+	MenuWidgets.still = false
+	g._add_coach()
+	g.open_title()
+	g.body_views.pool.warming = false      # another court has come: as above
+	check(g.activity.attract and g.can_process(), "the demonstration runs")
+	var p := g.hub.settings_panel
+	g.activity.uncover(g)                  # the page opened just as the demonstration began again
+	g.title.page_requested.emit(SettingsPanel.Page.LOOK)
+	check(p.court.on and not host.paused and not g.can_process(), "Colours holds it, and the tree runs on")
+	for i in 60:
+		p.court._process(1.0 / 60.0)
+	check(p.court.on and p.court.k == 1.0, "the lens has come before him")
+	check_eq(g.activity._fade_a, 0.0, "and no curtain hides him")
+	p.close_panel()
+	for i in 60:
+		p.court._process(1.0 / 60.0)
+	check(p.court.k == 0.0 and g.can_process() and not host.paused, "and it goes on after the page")
+	check_eq(g.process_mode, Node.PROCESS_MODE_INHERIT, "as before")
+
+
+func test_a_frozen_fighter_is_given_back_frozen() -> void:
+	var g := _game(false)
+	MenuWidgets.still = false
+	var fv: FighterView = g.fighters[g.player.id]
+	fv.process_mode = Node.PROCESS_MODE_DISABLED
+	g.open_menu()
+	var p := g.hub.settings_panel
+	p.show_page(SettingsPanel.Page.LOOK)
+	check_eq(fv.process_mode, Node.PROCESS_MODE_ALWAYS, "he moves for the page")
+	g._resume_and_close()
+	p.court._process(1.0 / 60.0)
+	check_eq(fv.process_mode, Node.PROCESS_MODE_DISABLED, "and stands as the test lab had him")
 
 
 ## The set's own cut is worn in the fight, not only on the page; and in the next court.

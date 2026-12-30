@@ -418,12 +418,13 @@ const LINE_LETTERS := 70                # the eye finds the next row up to here
 static func _even_rows(l: Label) -> void:
 	var f := l.get_theme_font("font")
 	var fs := l.get_theme_font_size("font_size")
-	var gap := 0.0
-	if l.size.x > 1.0 and l.text.length() < 160:
-		gap = floorf(l.size.x - ceilf(Epilogue.balanced(f, l.text, fs, l.size.x)) - 1.0)
+	var room := l.size.x
 	if l.text.length() > LINE_LETTERS:
 		var some := l.text.left(200).replace("\n", " ")
-		gap = maxf(gap, floorf(l.size.x - f.get_string_size(some, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / some.length() * LINE_LETTERS))
+		room = minf(room, f.get_string_size(some, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / some.length() * LINE_LETTERS)
+	var gap := floorf(l.size.x - room)
+	if room > 1.0 and l.text.length() < 160:
+		gap = floorf(l.size.x - ceilf(Epilogue.balanced(f, l.text, fs, room)) - 1.0)
 	var box := StyleBoxEmpty.new()
 	box.content_margin_right = maxf(gap, 0.0)
 	var was := l.get_theme_stylebox("normal")

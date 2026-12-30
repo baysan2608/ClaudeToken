@@ -410,7 +410,8 @@ their first frame. The balance bars are there only while they are not full.
 The court behind Colours is one node, `CourtStage` (`game/ui/court_stage.gd`): `ready_now()`,
 `enter(room)` with the share of the screen beside the board, `wear(set)`, `turn(rad)`, `leave()`.
 It draws a stand-in for the player's state with his own `FighterView`, moves the camera under
-`CameraRig` and gives everything back; the simulation is not touched. Whoever rebuilds the staged
+`CameraRig` and gives everything back; the simulation is not touched. Over the title it switches off the game
+node, not the tree, and lifts a cover that is just closing. Whoever rebuilds the staged
 cameras needs to change only `_find_place()` and `_show()`.
 
 Text sizes are "interface millimetres": physical mm on a phone, up to 1.25x on

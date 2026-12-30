@@ -313,7 +313,7 @@ func _build() -> void:
 	_leaf = right
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
-	var head := MenuWidgets.hbox(1.2 * _u)
+	var head := MenuWidgets.hbox(2.2 * _u)
 	right.add_child(head)
 	_side_back = MenuWidgets.button("Back", UiStyle.Glyph.BACK, _u, &"PrimaryButton")
 	_side_back.name = "SideBack"
@@ -428,6 +428,10 @@ func _build_rail(body: Control) -> void:
 	_leave_btn = _rail_button(rail, OverviewPage.leave_word(_overview), UiStyle.Glyph.EXIT, &"NavButton", _on_leave)
 	_pause_only.append(_leave_btn)
 	MenuWidgets.feel(_leave_btn, "ui_back")
+	# Far below the rows: the search for a neighbour finds something on the page first.
+	var last := _nav[Page.LOOK] as Button
+	last.focus_neighbor_bottom = last.get_path_to(_leave_btn)
+	_leave_btn.focus_neighbor_top = _leave_btn.get_path_to(last)
 
 
 func _rail_button(rail: Control, text: String, glyph: int, variation: StringName, on_press: Callable) -> Button:
