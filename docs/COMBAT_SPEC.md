@@ -170,7 +170,8 @@ every second ridden shortly before (`tire`), so that whoever only rides is out o
 `ride_end {actor, element, at, why}`. The answers: a wall in its way (it comes in a line and turns slowly), a guard and the blow after it, lightning into the wet line.
 
 **What can I use?** `Place.technique` says what the technique would do on this very tick ({verb, body, at, size, ok, why}); `Place.offer` adds what Strike could use. The word on
-the dial, the target frame and the rivals ask the same function, and it asks the functions the moves themselves use.
+the dial and the target frame come from it, and it asks the functions the moves themselves use. The rivals ask it before they commit (`AiBrain.offered`, also for an element they
+would change to first): to seize a stone or ice, to melt, to draw from a stone or a fire, to send the wall. What they answer an attack with (catch, clash, redirect) goes by what is flying.
 
 | Element | Attack (tap / hold) | Guard | Technique | Evade |
 |---|---|---|---|---|
@@ -187,7 +188,8 @@ A fire of the court counts as hot stone that comes last: after hot and cold ston
 gets 12 HU/s back and burns again from 100. With *heat draw*, room in the reserve, a mouth within 9 m of the chest, 25° of the aim or of the way one faces, and in sight, the Fire
 technique **draws** from it: 0.35 s start-up, 160 HU/s, Focus as for any draw. A lash that sweeps a mouth, or a stream that hits it (pointed within 12° it flies there), puts it
 out for 12 s. Vented heat (40 HU or more) lights a cold one ahead. Ledger entry `court`. Events: `hearth_draw {actor, fire, at, amount}` every 8 ticks, `hearth_out {fire, at}`,
-`hearth_lit {fire, at}`. The answers: hit whoever has both hands in it, step into the line, put it out, or empty it first.
+`hearth_lit {fire, at}`. The answers: hit whoever has both hands in it, step into the line, put it out, or empty it first. Tide does put it out: the mouth nearest to a Fire
+fighter when she stands in reach of it or up to 4 m short on her way to them, and under their hands as soon as she has understood that they draw (`AiBrain.DOUSE_*`).
 
 ## 7. Flagship exchange: stone → lava → wave → rock
 

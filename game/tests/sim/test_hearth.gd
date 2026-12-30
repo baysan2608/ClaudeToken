@@ -344,6 +344,49 @@ func test_tide_puts_out_the_fire_beside_somebody_who_uses_it() -> void:
 	check(h.has_event("hearth_out") and int(ai.stats.get("douse", 0)) >= 1, "the forge goes dark (%s)" % [ai.stats])
 
 
+## A few steps for it when it lies on the way to them, none when it lies elsewhere.
+func test_tide_walks_a_little_way_for_it() -> void:
+	for q: Array in [[Vector3(2.5, 0, 3.0), Vector3(9.0, 0, -1.0), true], [Vector3(1.5, 0, 2.5), Vector3(1.5, 0, 9.0), false]]:
+		_setup(q[0], q[1], E.WATER)
+		b.element = E.FIRE
+		var ai := _brain("tide", a, {"douse": 1.0, "range": [5.0, 9.0]})
+		ai._started = -9.0
+		check(Hearth.mouth(h.w, a, _fire(), Vector3.ZERO).is_empty(), "out of reach from where she stands")
+		for k in 60 * 5:
+			a.water_carried = maxf(a.water_carried, 4.0)
+			b.pos = q[1]
+			h.intents[a.id] = ai.think(Sim.DT)
+			h.step()
+		check(h.has_event("hearth_out", "fire", _fire().id) == q[2], "%s to %s: %s" % [q[0], q[1], h.events("hearth_out")])
+
+
+## Hands in a fire can be seen from afar: whoever has water puts it out under them, also when the last thought of it was not long ago.
+func test_tide_puts_it_out_under_the_hands_that_draw() -> void:
+	var out := 0
+	var first := INF
+	for s in 6:
+		_setup(Vector3(6.4, 0, 3.4), Vector3(7.33, 0, -3.5), E.WATER)
+		b.element = E.FIRE
+		b.is_dummy = false
+		var ai := _brain("tide", a, {"douse": 1.0, "range": [5.0, 9.0], "hearth": 0.0})
+		ai.rng.seed = s
+		ai._hearth_t = ai._t - 5.0             # not due by itself for another seven seconds
+		h.step(30)
+		h.aim(b, Vector3(1, 0, 0.55))
+		h.press(b, "tech")
+		var began := h.w.tick
+		for k in 60 * 3:
+			a.water_carried = maxf(a.water_carried, 4.0)
+			h.intents[a.id] = ai.think(Sim.DT)
+			h.step()
+			if h.has_event("hearth_draw") and h.has_event("hearth_out"):
+				out += int(int(ai.stats.get("douse", 0)) == 1)
+				first = minf(first, (h.w.tick - began) * Sim.DT)
+				break
+	check(out >= 4, "out under their hands (%d of 6)" % out)
+	check(first > float(Rivals.ai_cfg("tide", 1).reaction) + 0.35, "after seeing it, not before (%.2f s)" % first)
+
+
 func test_hands_in_a_fire_are_an_invitation() -> void:
 	var seen := 0
 	for s in 6:

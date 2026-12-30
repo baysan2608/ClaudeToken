@@ -30,6 +30,10 @@ const HEARTH_EVERY := 12.0                 # s between two draws from a fire of 
 const HEARTH_COLD := 100.0                 # HU: with less in the reserve a fire is worth the time ...
 const HEARTH_AWAY := 6.0                   # m: ... when the foe is this far off
 const HEARTH_STEPS := 4.0                  # m they would walk for it
+const DOUSE_STEPS := 4.0                   # m Water goes for the foe's fire when it lies near the way to them (within DOUSE_ASIDE) ...
+const DOUSE_ASIDE := 0.5                   # ... cosine, 60 degrees; as far, whatever the way, when their hands are in it
+const DOUSE_ROOM := 4.0                    # m to the foe, or they are upon one in the middle of it
+const DOUSE_AGAIN := 4.0                   # s after the last one before hands in a fire are worth another
 const LADEN_BACK := 2.2                    # m behind a loose stone from which a cyclone takes it along (Gale) ...
 const LADEN_STEPS := 4.0                   # ... and how far they would walk to get there
 const NO_BOLT_S := 4.0                     # ... and no lightning before this
@@ -1176,7 +1180,7 @@ func _strike_back(foe: ActorState) -> bool:
 	var dist := me.pos.distance_to(foe.pos)
 	for id: String in ["flare", "lash", "gust", "stone"]:
 		if cfg.plays.has(id) and AiPlays.usable(self, id, foe) and dist <= float(AiPlays.DEFS[id].range[1]):
-			if id == "stone" and Ram.ready_wall(w, me) != null:
+			if id == "stone" and Place.strike(w, me).get("verb", "") == "send":
 				if _t - _shove_t < SHOVE_EVERY:
 					_chain = id               # the wall down first: struck out of the guard it would go itself
 					_chain_at = _t
@@ -1501,26 +1505,29 @@ func pool_distance() -> float:
 	return Vector2(n.x - me.pos.x, n.z - me.pos.z).length()
 
 
-## A stone worth throwing within r, roughly in front (the technique only reaches into its cone).
+## What the technique of `el` would take or do here if it were pressed now, as the dial tells a player (Place); {} when it would do nothing.
+func offered(el: int, dir := Vector3.ZERO) -> Dictionary:
+	var o := Place.technique(w, me, dir if dir != Vector3.ZERO else w.aim_dir(me, intent), el)
+	return o if o.ok else {}
+
+
+## The body in such an offer when its verb is one of these and it lies within r, null otherwise.
+func _offered_body(el: int, verbs: Array, r: float) -> MatBody:
+	var o := offered(el)
+	var b := w.get_body(int(o.body)) if o.get("verb", "") in verbs else null
+	return b if b != null and b.controller < 0 and me.pos.distance_to(b.pos) <= r else null
+
+
+## The loose stone within r that the hands would seize.
 func loose_stone(r: float) -> MatBody:
-	var best: MatBody = null
-	var bd := r
-	for b in w.bodies:
-		if b.alive and b.is_stone() and b.controller < 0 and b.attack_id == 0 and b.form == Sim.Form.CHUNK \
-				and b.phase != Sim.Phase.MOLTEN and b.mass <= me.max_control_mass:
-			var to := b.pos - me.pos
-			to.y = 0.0
-			var d := to.length()
-			if d < bd and (d < 1.0 or to.normalized().dot(me.forward()) > 0.5):
-				bd = d
-				best = b
-	return best
+	var b := _offered_body(Sim.Element.EARTH, ["lift"], r)
+	return b if b != null and b.attack_id == 0 and b.phase != Sim.Phase.MOLTEN else null
 
 
 ## A piece of ice within r that the water technique would take in hand.
 func loose_ice(r: float) -> MatBody:
-	var b := ActWater.ice_target(w, me, w.aim_dir(me, intent))
-	return b if b != null and b.attack_id == 0 and me.pos.distance_to(b.pos) <= r else null
+	var b := _offered_body(Sim.Element.WATER, ["seize"], r)
+	return b if b != null and b.attack_id == 0 else null
 
 
 ## A cold stone within r that could be reached with a few steps, whatever side it lies on.
@@ -1542,21 +1549,13 @@ func walk_ok(p: Vector3) -> bool:
 
 ## A stone the thermal technique would pick to heat right now, within r (cold, light, in front).
 func meltable(r: float) -> MatBody:
-	var pv := ActFire.preview(w, me, w.aim_dir(me, intent))
-	if String(pv.mode) != "HEAT" or not pv.ok:
-		return null
-	var b := w.get_body(int(pv.body))
-	if b == null or not b.is_stone() or b.mass > 26.0 or b.controller >= 0 or b.attack_id != 0:
-		return null
-	return b if me.pos.distance_to(b.pos) <= r else null
+	var b := _offered_body(Sim.Element.FIRE, ["heat"], r)
+	return b if b != null and b.is_stone() and b.mass <= 26.0 and b.attack_id == 0 else null
 
 
+## A hot one whose heat it would draw.
 func hot_rock(r: float) -> MatBody:
-	var pv := ActFire.preview(w, me, w.aim_dir(me, intent))
-	if String(pv.mode) != "DRAW" or not pv.ok:
-		return null
-	var b := w.get_body(int(pv.body))
-	return b if b != null and b.controller < 0 and me.pos.distance_to(b.pos) <= r else null
+	return _offered_body(Sim.Element.FIRE, ["drain"], r)
 
 
 # --- the loaded wind (Gale)
@@ -1597,17 +1596,36 @@ func walk_behind_litter(foe: ActorState) -> bool:
 
 ## Cold hands and room to breathe: heat out of a fire. The other side's fire within reach: out with it.
 func _tend_fires(foe: ActorState, dist: float) -> bool:
+	if _douses_a_draw(foe):
+		return true
 	if w.fires.is_empty() or _t - _hearth_t < HEARTH_EVERY or _t < _started + 3.0 or me.focus < 20.0 or foe.stun > 0.0:
 		return false
 	if float(cfg.get("hearth", 0.0)) > 0.0 and me.has("heat_draw") and me.heat_reserve < HEARTH_COLD and dist > HEARTH_AWAY:
 		return _go_to_fire(Sim.Element.FIRE, float(cfg.hearth), Hearth.REACH - 0.8, me.pos, 1.6)
-	if float(cfg.get("douse", 0.0)) > 0.0 and foe.element == Sim.Element.FIRE and foe.has("heat_draw") and me.water_carried >= 3.0 and dist > 4.5:
-		return _go_to_fire(Sim.Element.WATER, float(cfg.douse), Hearth.REACH, foe.pos, 0.45)
+	if float(cfg.get("douse", 0.0)) > 0.0 and foe.element == Sim.Element.FIRE and foe.has("heat_draw") and _has_water() and dist > DOUSE_ROOM:
+		return _go_to_fire(Sim.Element.WATER, float(cfg.douse), Hearth.REACH, foe.pos, 0.45, DOUSE_STEPS)
 	return false
 
 
+## Their hands are in a fire, for everybody to see: Water puts it out under them, once it has understood.
+func _douses_a_draw(foe: ActorState) -> bool:
+	if float(cfg.get("douse", 0.0)) <= 0.0 or foe.action == null or foe.action.id != "fire_tech" or String(foe.action.data.get("mode", "")) != "DRAW" \
+			or not foe.action.data.has("fire"):
+		return false
+	var key := "draws%d" % foe.action.attack_id
+	if not _perceived(key) or _decided.has(key) or _t - _hearth_t < DOUSE_AGAIN or not _has_water() or me.focus < 14.0:
+		return false
+	_decided[key] = "douse" if rng.randf() < float(cfg.douse) else "skip"
+	return _decided[key] == "douse" and _go_to_fire(Sim.Element.WATER, 1.0, Hearth.REACH, foe.action.data.at, 0.35, DOUSE_STEPS)
+
+
+## Enough for one throw, on the skin or out of the pool.
+func _has_water() -> bool:
+	return me.water_carried >= 3.0 or pool_distance() < 6.0
+
+
 ## The burning fire nearest to `near`: taken in hand from here when it is in reach, walked to when it is a few steps away.
-func _go_to_fire(el: int, fond: float, reach: float, near: Vector3, secs: float) -> bool:
+func _go_to_fire(el: int, fond: float, reach: float, near: Vector3, secs: float, steps := HEARTH_STEPS) -> bool:
 	var best := {}
 	var there := Vector3.ZERO
 	var bd := INF
@@ -1623,25 +1641,31 @@ func _go_to_fire(el: int, fond: float, reach: float, near: Vector3, secs: float)
 	if best.is_empty():
 		return false
 	var far := me.chest().distance_to(there)
-	if far > reach + (HEARTH_STEPS if el == Sim.Element.FIRE else 0.0):
+	if far > reach + steps:
 		return false
+	var on := Vector3(there.x - me.pos.x, 0.0, there.z - me.pos.z).normalized()
+	if el == Sim.Element.WATER and far > reach and fond < 1.0 and on.dot((near - me.pos).normalized()) < DOUSE_ASIDE:
+		return false                          # out of the way: not worth turning one's side to them
 	_hearth_t = _t
 	if rng.randf() >= fond:
+		if el == Sim.Element.WATER:
+			_hearth_t += RIDE_THINK - HEARTH_EVERY         # it costs little: the thought comes again soon
 		return false                          # not this time: the thought comes again when the clock has run
 	var m := Hearth.mouth(w, me, best, Vector3.ZERO, reach)
 	if m.is_empty():
-		if el != Sim.Element.FIRE or _hearth_walked:
+		if _hearth_walked:
 			_hearth_walked = false
 			return false
 		_hearth_walked = true
-		var to := Vector3(there.x - me.pos.x, 0.0, there.z - me.pos.z)
-		errand = me.pos + to.normalized() * (far - reach + 0.8)
+		errand = me.pos + on * maxf(far - reach + 0.8, 1.2)
 		if not walk_ok(errand):
 			errand = Vector3(INF, 0, 0)
 			return false
 		_errand_t = 2.0
 		_hearth_t = _t - HEARTH_EVERY        # and then it is in reach
 		return true
+	if el == Sim.Element.FIRE and int(offered(el, Vector3(m.at.x - me.pos.x, 0.0, m.at.z - me.pos.z).normalized()).get("fire", -1)) != int(best.id):
+		return false                          # a stone in the way: the hands would go to that one
 	if not hold_technique(el, -1, secs):
 		return false
 	_hearth = int(best.id)
@@ -1652,7 +1676,8 @@ func _go_to_fire(el: int, fond: float, reach: float, near: Vector3, secs: float)
 
 
 func _point_at_fire() -> void:
-	if _hold != "tech" and not intent.tech_released:
+	# Until the water has left the hands: what is let go early still takes a moment to gather.
+	if _hold != "tech" and not intent.tech_released and (me.action == null or me.action.id != "water_tech" or me.action.phase != ActionInst.P.CHANNEL):
 		_hearth = -1
 		return
 	var f := Hearth.get_fire(w, _hearth)
