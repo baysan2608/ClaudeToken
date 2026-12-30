@@ -35,9 +35,9 @@ def scalp(M, V):
     """0..1 where hair grows: roots that thin out into the skin along the common hairline of all hair cuts (M: |x|)."""
     import sculpt_hair as hr
     roots = noise(np.stack([V[:, 0], V[:, 1] * 0.5, V[:, 2] * 0.16], 1).astype(F), 0.0024, 71)          # short vertical strokes
-    h = hr.above_hairline(M) + 0.0085 * roots + 0.0035 * noise(M, 0.012, 72)
+    h = hr.above_hairline(M) + 0.0125 * roots + 0.0035 * noise(M, 0.012, 72)
     ear = (M[:, 0] > 0.0745) & (M[:, 1] < 0.02)
-    return 0.92 * sstep(-0.0150, 0.0080, h) * ~ear
+    return 0.92 * sstep(-0.0210, 0.0080, h) * ~ear
 
 
 BROW = [(0.0135, 1.6500), (0.0220, 1.6535), (0.0330, 1.6570), (0.0440, 1.6570), (0.0550, 1.6525)]
@@ -131,8 +131,8 @@ def paint_skin(part, V, Q, N, C, at):
         if face.get("beard"):                            # its roots: they thin out into the skin all round the hair itself
             import sculpt_hair as hr
             st = noise(np.stack([V[:, 0], V[:, 1] * 0.6, V[:, 2] * 0.35], 1).astype(F), 0.0021, 73)          # strokes down the face
-            k = sstep(0.0, 0.0030, hr.beard(M, 0.010)) * (1 - lip)
-            k = np.clip(k * (0.80 + 0.75 * st) * 1.05, 0, 1) * face["beard"] * sstep(1.488, 1.505, z)
+            k = np.clip(sstep(0.0, 0.0030, hr.beard(M, 0.010)) * (0.80 + 0.75 * st) * 1.05, 0, 1)
+            k = np.maximum(k, 0.70 * sstep(0.0, 0.0030, hr.beard(M, 0.016)) * sstep(0.15, 0.70, st)) * (1 - lip)          # and single hairs further out * face["beard"] * sstep(1.488, 1.505, z)
             rgb = mix(rgb, rgb * (0.13, 0.13, 0.14), 0.88 * k)
         rough = rough + 0.05 * jaw * face["stubble"] - 0.08 * gauss((x, 0.02), (z - 1.600, 0.03), (y - 0.1, 0.02))
     elif part.name == "hand":

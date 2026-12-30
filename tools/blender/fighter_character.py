@@ -941,8 +941,8 @@ def outfit_parts(which=OUTFITS):
         add("ember", "band", band, "cloth_accent", at, "cloth", 330, piece="hair", seams=[], density=1.1, two_sided=True, weights=w_head)
         add("ember", "tie", knot, "cloth_accent", at, "cloth", 100, piece="hair", seams=SEAM_BACK, density=0.9, two_sided=True, weights=w_head)
         lay = list(go.ember_vest())
-        lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.0150,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
-        lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.0170,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0110)]),) + tuple(lay[1][1:])
+        lay[0] = (lift_over(lay[0][0], lay[0][1], [tunic[:2] + (0.0165,), collar, trousers + (0.012,)]),) + tuple(lay[0][1:])
+        lay[1] = (lift_over(lay[1][0], lay[1][1], [tunic[:2] + (0.0180,), collar[:2] + (0.007,), (lay[0][0], lay[0][1], 0.0110)]),) + tuple(lay[1][1:])
         lay[1] = (draw_in(lay[1][0], lay[1][1], tunic[:2], 0.0085),) + tuple(lay[1][1:])
         lay[0] = (sink_under(lay[0][0], lay[0][1], [lay[1][0]], 0.0045),) + tuple(lay[0][1:])
         for k, m in enumerate(lay):

@@ -40,9 +40,9 @@ const LYING := {"knockdown": Vector2(1.12, 0.66), "knockdown_fwd": Vector2(0.94,
 const LYING_HIPS := {"getup": -0.28, "getup_fwd": 0.12}   # m, where the hips lie ahead of the root
 const PORTRAIT_AT := 3.4               # m
 const PORTRAIT_FADE := 0.35            # s
-## light of the court -> colour of the key in a portrait, how much of it in the shade, how much in the sun
-const PORTRAIT_LIGHT := {"dusk": [Vector3(1.0, 0.84, 0.66), 0.50, 0.16], "morning": [Vector3(1.0, 0.94, 0.85), 0.42, 0.12],
-	"storm": [Vector3(0.88, 0.94, 1.0), 0.42, 0.42], "night": [Vector3(1.0, 0.76, 0.54), 0.30, 0.30]}
+## light of the court -> colour of the key in a portrait, how much of it in the shade, how much in the sun, how far the side away from it darkens
+const PORTRAIT_LIGHT := {"dusk": [Vector3(1.0, 0.84, 0.66), 0.55, 0.16, 0.45], "morning": [Vector3(1.0, 0.94, 0.85), 0.46, 0.12, 0.40],
+	"storm": [Vector3(0.88, 0.94, 1.0), 0.48, 0.48, 0.45], "night": [Vector3(1.0, 0.76, 0.54), 0.36, 0.36, 0.60]}
 const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
@@ -555,6 +555,7 @@ func _light_portrait(dt: float) -> void:
 	var lit: Array = PORTRAIT_LIGHT.get(ArenaView.current_light, PORTRAIT_LIGHT.dusk)
 	var much := lerpf(lit[1], lit[2], _sun) * smoothstep(0.0, 1.0, _portrait)
 	_tell("portrait_color", lit[0])
+	_tell("portrait_shade", lit[3] * smoothstep(0.0, 1.0, _portrait) * (1.0 - _sun))
 	_tell("portrait", Vector4(_portrait_from.x, _portrait_from.y, _portrait_from.z, much))
 
 

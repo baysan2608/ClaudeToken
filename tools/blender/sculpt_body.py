@@ -42,8 +42,8 @@ def arm(P):
     d = smin(d, _ell(P, at(0.140, -0.0190, 0.006), UA, FWD, (0.0980, 0.0305, 0.0350)), 0.012)
     d = smin(d, _ell(P, at(0.165, -0.0170, -0.0120), UA, FWD, (0.0850, 0.0220, 0.0200)), 0.012)
     # elbow: olecranon and epicondyles
-    d = smin(d, sphere(P, EL - FWD * 0.0220, 0.0150), 0.016)
-    d = smin(d, sphere(P, EL + np.array([-0.0230, 0.002, 0.004], F), 0.0125), 0.014)
+    d = smin(d, sphere(P, EL - FWD * 0.0275, 0.0145), 0.010)
+    d = smin(d, sphere(P, EL + np.array([-0.0250, 0.002, 0.004], F), 0.0125), 0.010)
     d = smin(d, sphere(P, EL + np.array([0.0215, 0.002, 0.004], F), 0.0125), 0.014)
     # forearm: flexor and extensor masses tapering into the wrist
     a, b, c = _basis(FA, np.array([1, 0, 0], F))     # b = outward
@@ -90,7 +90,7 @@ def finger_sdf(Q, name):
         d = sub(d, capsule(Q, (jj[0], jj[1] - 0.008, r0 + 0.0014 + jj[2]), (jj[0], jj[1] + 0.008, r0 + 0.0014 + jj[2]), 0.0008), 0.0024)
     # nail plate: a shallow step on the back of the tip
     nc = (s0 + ln - 0.0075, u + fan, -r1 * 0.86 + 0.0040)
-    d = sub(d, ellipsoid(Q, (nc[0], nc[1], nc[2] - 0.0024), (0.0064, r1 * 0.66, 0.0026)), 0.0010)
+    d = sub(d, ellipsoid(Q, (nc[0], nc[1], nc[2] - 0.0024), (0.0064, r1 * 0.66, 0.0026)), 0.0030)
     return d
 
 

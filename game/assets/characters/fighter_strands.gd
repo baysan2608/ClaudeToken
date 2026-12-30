@@ -230,7 +230,7 @@ func _ember() -> void:
 func _vane() -> void:
 	for side: float in [-1.0, 1.0]:
 		var ear := Vector3(side * 0.10, 1.63, 0.0)
-		_hairline(side * 3.0, side * 66.0, 90, _to(ear), Vector2(0.022, 0.045), Vector2(0.0007, 0.0026), Vector3(0.0002, 0.0010, 0.0004))
+		_hairline(side * 3.0, side * 66.0, 90, _to(ear), Vector2(0.022, 0.045), Vector2(0.0006, 0.0016), Vector3(0.0002, 0.0010, 0.0004))
 	_lock(24, 1.716, 44, 1.650, 0.0022, 0.0030)
 	_lock(-30, 1.712, -50, 1.640, 0.0026, 0.0030)
 

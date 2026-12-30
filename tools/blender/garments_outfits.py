@@ -5,6 +5,7 @@ import clay  # noqa: F401
 import cloth
 import folds
 import garments_base as gb
+import lowpoly as lp
 import sculpt_body as sb
 import sculpt_head as sh
 import sdf
@@ -659,6 +660,8 @@ def vane_robe():
     pin[(V[:, 2] < 1.172) & (np.abs(V[:, 0]) < 0.17)] = 1.0
     O = cloth.simulate(V, Q, dressed_work(), pin, frames=40, bend=0.7, stiff=16)
     O = fair(cloth.smooth(O, Q, 3, 0.5), Q, 0.016)
+    lift = 0.0060 * sstep(0.180, 0.240, np.abs(V[:, 0])) * sstep(0.480, 0.390, np.abs(V[:, 0]))
+    O = (O + lp.normals(O, Q) * lift[:, None]).astype(F)          # room for the arm below the armpit: it came through in a fall
     from scipy.spatial import cKDTree
     s, _ = sk.along(V)
     rim = np.concatenate([V[l] for l in __import__("hems").loops(Q) if s[l].mean() > 1.2])
