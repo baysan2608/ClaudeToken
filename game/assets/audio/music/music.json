@@ -39,6 +39,25 @@
    "full_mix_loudness_db": -11.98,
    "cell_count": 5
   },
+  "kiln": {
+   "bpm": 112.5,
+   "beats_per_bar": 5,
+   "bars": 40,
+   "section_bars": 8,
+   "loop_samples": 4704000,
+   "stems": [
+    "bed",
+    "pulse",
+    "drums",
+    "tension",
+    "lead",
+    "alt"
+   ],
+   "full_lufs": -16.01,
+   "full_true_peak_db": -1.6,
+   "full_mix_loudness_db": -12.87,
+   "cell_count": 4
+  },
   "theme": {
    "bpm": 60,
    "beats_per_bar": 4,
@@ -221,6 +240,66 @@
    "lufs": -16.0,
    "loudness_db": -14.65,
    "kib": 671
+  },
+  "kiln_alt": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -7.53,
+   "lufs": -22.97,
+   "loudness_db": -16.16,
+   "kib": 549
+  },
+  "kiln_bed": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -14.31,
+   "lufs": -26.67,
+   "loudness_db": -24.46,
+   "kib": 589
+  },
+  "kiln_drums": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -5.74,
+   "lufs": -20.67,
+   "loudness_db": -18.44,
+   "kib": 837
+  },
+  "kiln_lead": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -10.86,
+   "lufs": -21.47,
+   "loudness_db": -18.49,
+   "kib": 711
+  },
+  "kiln_pulse": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -6.31,
+   "lufs": -23.68,
+   "loudness_db": -18.8,
+   "kib": 655
+  },
+  "kiln_tension": {
+   "kind": "stem",
+   "loop": true,
+   "samples": 4704000,
+   "channels": 2,
+   "peak_db": -8.62,
+   "lufs": -23.17,
+   "loudness_db": -18.61,
+   "kib": 717
   },
   "knockout": {
    "kind": "stinger",

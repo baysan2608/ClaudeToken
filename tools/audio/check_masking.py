@@ -46,6 +46,11 @@ def courts() -> dict:
     return ast.literal_eval(body)
 
 
+def score_of(court: str) -> str:
+    """MusicSets.for_place"""
+    return next((s for s in ("cistern", "kiln") if court.startswith(s)), "court")
+
+
 def tile(x, n):
     return np.tile(x, (1, n // x.shape[1] + 1))[:, :n]
 
@@ -74,7 +79,7 @@ def main() -> int:
     table = courts()
     files = {p.stem: load(p) for p in AIR.glob("*.ogg")}
     score = {}
-    for s in ("court", "cistern"):
+    for s in ("court", "cistern", "kiln"):
         st = {r: load(MUSIC / f"{s}_{r}.ogg") for r in ("bed", "pulse", "drums", "tension", "lead")}
         score[s] = sum(st.values())[:, :60 * SR]
     cues = {}
@@ -87,8 +92,8 @@ def main() -> int:
     beds = {}
     for c, d in table.items():
         x = air(d, files, True)
-        beds[c] = (M.band_levels(x, 0.4), M.band_levels(score["cistern" if c.startswith("cistern") else "court"], 0.4))
-        print(f"  {c}: air {M.lufs(air(d, files, False)):.1f} LUFS, with events {M.lufs(x):.1f}; score {M.lufs(score['cistern' if c.startswith('cistern') else 'court']) + SCORE_DB:.1f}")
+        beds[c] = (M.band_levels(x, 0.4), M.band_levels(score[score_of(c)], 0.4))
+        print(f"  {c}: air {M.lufs(air(d, files, False)):.1f} LUFS, with events {M.lufs(x):.1f}; score {M.lufs(score[score_of(c)]) + SCORE_DB:.1f}")
     for nm, lv in cues.items():
         quick = nm.rsplit("_", 1)[0] in ("tell_flare", "tell_gust", "tell_lash") or nm in ("tell_flare", "tell_gust", "tell_lash")
         line = f"{nm:20s}"

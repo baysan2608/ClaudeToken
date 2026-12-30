@@ -86,7 +86,7 @@ BODIES = {
     "dulcimer": (23, 18, 150, 4200, (8, 22), 0.60),
     "viol": (37, 20, 190, 3600, (6, 16), 0.45),
     "bass": (41, 12, 110, 1500, (7, 16), 0.50),
-    "skin": (53, 14, 210, 2600, (3.5, 8), 0.30),          # a hide stretched over a bowl: many short, broad resonances
+    "skin": (53, 15, 165, 2600, (3.5, 8), 0.30),          # a hide stretched over a bowl: many short, broad resonances
 }
 
 
@@ -679,7 +679,7 @@ def jar(r, f, kind="low", vel=1.0, ring=1.0):
             "low": (1.0, 0.17, 0.30, 0.030, POT_HOLE, 0.30, 0.0011), "open": (0.85, 0.11, 0.42, 0.034, POT_HOLE, 0.32, 0.0008),
             "wall": (0.05, 0.05, 1.0, 0.050, POT_MIDDLE, 0.16, 0.00035), "neck": (0.08, 0.05, 1.0, 0.042, POT_HOLE, 0.20, 0.00028),
             "slap": (0.50, 0.07, 0.85, 0.028, POT_HOLE, 0.75, 0.0005)}[kind]
-        lift = 1 / (1 + np.exp(-(t - rr.uniform(0.05, 0.075)) / 0.016))
+        lift = 1 / (1 + np.exp(-(t - rr.uniform(0.028, 0.042)) / 0.009))
         ratio = POT_AIR[0] + (POT_AIR[1] - POT_AIR[0]) * lift if kind == "low" else 1.0 - 0.05 * np.exp(-t / 0.02) * v
         ph = TWO_PI * np.cumsum(f * ratio * np.ones(n)) / SR
         y = air * (np.sin(ph) + 0.16 * np.sin(2 * ph) + 0.07 * np.sin(3 * ph)) * np.exp(-t / (tau_a * ring)) * (1 - np.exp(-t / 0.0025))
