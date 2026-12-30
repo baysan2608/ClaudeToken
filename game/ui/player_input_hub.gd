@@ -61,6 +61,7 @@ var settings_panel: SettingsPanel
 var target_marker: TargetMarker
 
 var _frame := InputFrame.new()
+var polled_at := -1                     # physics tick of the last poll (for tests)
 var _ft := InputFrame.new()
 var _fd := InputFrame.new()
 var _touch_wanted := false
@@ -202,6 +203,7 @@ static func rumble(kind: String, blow: float = 0.5) -> Vector3:
 ## Once per simulation tick. The returned object is reused: copy it if you
 ## need to keep it past the next poll.
 func poll_frame() -> InputFrame:
+	polled_at = Engine.get_physics_frames()
 	touch.fill_frame(_ft)
 	desktop.fill_frame(_fd)
 	_frame.copy_from(_ft)
@@ -236,13 +238,14 @@ func touch_ui_active() -> bool:
 
 func open_settings() -> void:
 	if settings_panel != null:
+		settings_panel.opened_at = touch.get_layout().centers[TouchLayout.Id.PAUSE] if touch_in_use() else Vector2.INF
 		settings_panel.open_panel()
 
 
 func _on_pause() -> void:
 	paused_requested.emit()
-	if auto_open_settings_panel and settings_panel != null:
-		settings_panel.open_panel()
+	if auto_open_settings_panel:
+		open_settings()
 
 
 func _on_settings_changed() -> void:
@@ -266,6 +269,7 @@ func _refresh_touch_visibility() -> void:
 	var wanted := controls_shown() and not menu
 	if target_marker != null and target_marker.visible != wanted:
 		target_marker.visible = wanted
+	touch.in_use = touch_in_use() and not controls_suppressed
 	var show := wanted and touch_in_use()
 	if touch.visible != show:
 		touch.visible = show

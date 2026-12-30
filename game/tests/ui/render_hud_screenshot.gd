@@ -5,9 +5,13 @@ extends SceneTree
 ## --device  also square | tall | half | third (iPad windows) | long | duo_outer | duo_inner; phone (iPhone 12, 2532x1170) | se (1334x750) | ipad (12.9", 2732x2048) | ipad11 (2360x1640) | desktop (1600x900)
 ## --take    any of ALL below (not "--shots": that belongs to the game's own capture tool)   --scale=0.5  renders at half the pixels with the same layout (default 0.5)
 ## --flat    a plain background instead of the 3D court (fast)   --lefty --strong --preset=compact|wide --control-scale=1.4
+## --back=<png>  this picture instead of the 3D court (as fast as --flat): a "plate" taken before, or any still
+## --take=plate  the court alone, nothing of the interface over it   --light=morning|storm|night  the light of free practice
 ## --save    fresh | half (default) | done: how far the player's save is   --still  reduced motion
 ## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
+## A still whose moment does not come is not saved: "NOT TAKEN" says which and why, and the last line is "stills: all taken"
+## or "stills: FAILED, missing ..." (exit code 1). The code after a success is 0 or 137: the software driver can hang at the end.
 ## Never add --autoplay / --scenario: those skip the title and coach.
 
 const Id := TouchLayout.Id
@@ -32,6 +36,8 @@ var game: Game
 var settings: GameSettings
 var device := ""
 var out_dir := ""
+var _failed := ""                  # why the still at hand cannot be taken
+var _missed: PackedStringArray = []
 
 
 func _initialize() -> void:
@@ -63,6 +69,7 @@ func _run() -> void:
 	settings.control_scale = float(_arg("control-scale", "1.0"))
 	settings.reduced_motion = "--still" in OS.get_cmdline_user_args()
 	settings.show_debug = "--debug-hud" in OS.get_cmdline_user_args()
+	settings.light = _arg("light", settings.light)
 	GameSettings.set_current(settings)
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	game.quality = int(_arg("tier", "1"))      # 2 = full quality, several seconds per frame here
@@ -79,16 +86,41 @@ func _run() -> void:
 			game.hub.last_device = "pad"
 			Pads.family = ["unknown", "xbox", "playstation", "nintendo"].find(a.get_slice("=", 1))
 	game.hub._refresh_touch_visibility()
-	if "--flat" in OS.get_cmdline_user_args():
-		game.get_viewport().disable_3d = true      # nothing 3D is drawn, so the effects would never finish warming up
+	var back := _arg("back", "")
+	if back != "":
+		var layer := CanvasLayer.new()
+		layer.layer = -100
+		var pic := TextureRect.new()
+		pic.texture = ImageTexture.create_from_image(Image.load_from_file(back))
+		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		layer.add_child(pic)
+		root.add_child(layer)
+	if back != "" or "--flat" in OS.get_cmdline_user_args():
+		game.get_viewport().disable_3d = true
+		await _until(func() -> bool:      # nothing 3D is drawn, so the effects' pipelines are not waited for
+			if game.body_views.pool.warming:
+				game.body_views.pool.hurry()
+			return game.launch == null and not game.body_views.pool.warming, 300.0)
+		game._warm_tier = -1        # nothing 3D is drawn from here on: another court's pipelines are not waited for either
 	elif game.body_views.pool.warming:
 		await game.body_views.pool.warmed
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
 	for shot in _arg("take", ALL).split(","):
+		_failed = ""
 		await _shot(shot)
-	# The stills are on disk. A normal quit can hang in the software driver's shutdown, so end the process outright.
-	OS.kill(OS.get_process_id())
+		if _failed != "":
+			printerr("NOT TAKEN: %s (%s)" % [shot, _failed])
+			_missed.append(shot)
+			game._paused = false
+	print("stills: all taken" if _missed.is_empty() else "stills: FAILED, missing %s" % ", ".join(_missed))
+	# The stills are on disk. A normal quit can hang in the software driver's shutdown, so a helper ends the process
+	# outright when it does; the exit code is 1 when a still is missing.
+	if OS.get_name() != "Windows":
+		OS.create_process("/bin/sh", ["-c", "sleep 8; kill -9 %d 2>/dev/null" % OS.get_process_id()])
+	quit(0 if _missed.is_empty() else 1)
 
 
 func _fill_save(how: String) -> void:
@@ -105,14 +137,19 @@ func _fill_save(how: String) -> void:
 		pr.finish_item(it.id, rank, 0.0 if it.kind == "lesson" else 21.0 + k)
 
 
-## Waits until `ok` holds; the simulation runs in real time here.
-func _until(ok: Callable, limit_s: float = 90.0) -> void:
+## Waits until `ok` holds; the simulation runs in real time here. In vain: the still at hand is not taken.
+func _until(ok: Callable, limit_s: float = 600.0) -> void:
+	if _failed != "":
+		return
 	var t0 := Time.get_ticks_msec()
 	while not ok.call():
+		# The warm-up waits for pictures that are really drawn: with the loop off it would never end.
+		RenderingServer.render_loop_enabled = game.body_views.pool.warming
 		if Time.get_ticks_msec() - t0 > limit_s * 1000.0:
-			push_error("waited %.0f s for nothing" % limit_s)
-			return
+			_failed = "waited %.0f s for nothing" % limit_s
+			break
 		await process_frame
+	RenderingServer.render_loop_enabled = false
 
 
 func _frames(n: int) -> void:
@@ -124,10 +161,19 @@ func _frames(n: int) -> void:
 func _enter(id: String) -> void:
 	if game.title:
 		game.leave_title(id)
-		await _until(func() -> bool: return game.title == null and game.activity._fade_a <= 0.0)
+		await _until(func() -> bool: return game.title == null)
 	else:
 		game.load_scenario(id)
-		await _frames(3)
+	await _settled()
+
+
+## The court stands in full light: no pipelines being compiled behind the cover, no fade.
+func _settled() -> void:
+	await _frames(3)
+	var calm := [0]
+	await _until(func() -> bool:
+		calm[0] = calm[0] + 1 if game.launch == null and not game.body_views.pool.warming and game.activity._fade_a <= 0.0 else 0
+		return calm[0] >= 4)
 
 
 const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mason", "fight": "duel_mason", "knockout": "duel_mason", "result": "duel_mason", "lost": "duel_warden",
@@ -169,6 +215,19 @@ func _shot(shot: String) -> void:
 			print("fold: folded %s, health %.0f" % [game.coach.folded(), game.player.health])
 		"play", "aim", "threat", "low":
 			await _fight(shot)
+		"plate":
+			await _frames(30)
+			await _until(func() -> bool: return game.activity._fade_a <= 0.0)
+			var seen := root.find_children("*", "CanvasLayer", true, false).filter(func(l: Node) -> bool: return (l as CanvasLayer).visible)
+			for l: CanvasLayer in seen:
+				l.visible = false
+			await _save(shot + _arg("light", ""))
+			for l: CanvasLayer in seen:
+				l.visible = true
+			return
+		"motion":
+			await _motion(sp)
+			return
 		"intro", "round", "call", "fight", "knockout", "result", "lost", "trial", "trialwon", "lesson", "lessonline", "lessondone", "terms", "go":
 			await _stage(shot)
 		_:
@@ -283,6 +342,7 @@ func _stage(shot: String) -> void:
 ## A staged moment of play: fingers down, gauges part spent, one challenge step done.
 func _fight(shot: String) -> void:
 	game.load_scenario("stone_rain")
+	await _settled()
 	game.activity.trial_wait = 0.0
 	_calm()
 	var c := game.hub.touch
@@ -327,7 +387,7 @@ func _fight(shot: String) -> void:
 		await _frames(2)
 		var live := game.world.bodies.filter(func(b: MatBody) -> bool: return game.hud.is_threat(b, p)).size()
 		if live < 2 or game.hud.arrows_shown < 2:
-			push_error("threat shot: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
+			_failed = "%d live attacks, %d arrows" % [live, game.hud.arrows_shown]
 		print("threat: %d live attacks, %d arrows" % [live, game.hud.arrows_shown])
 	game.hud.queue_redraw()
 
@@ -340,7 +400,45 @@ func _stone(from: Vector3, speed: float, temp: float = Sim.AMBIENT_C) -> void:
 	b.vel = (game.player.chest() - from).normalized() * speed
 
 
+## What moves in the menus, held at a few steps: slab, leaf, segment, switch.
+func _motion(sp: SettingsPanel) -> void:
+	_calm()
+	sp.opened_at = Vector2(root.get_visible_rect().size.x * 0.92, 60.0)
+	game.open_menu()
+	sp._anim.pause()
+	for k: float in [0.25, 0.55, 0.8]:
+		sp._fold(k)
+		await _save("motion_slab%02d" % roundi(k * 100))
+	sp._anim.kill()
+	sp._fold(1.0)
+	await _frames(2)
+	sp._on_nav(SettingsPanel.Page.SETTINGS)
+	sp._turn.pause()
+	sp._turn.custom_step(0.06)
+	await _save("motion_leaf1")
+	sp._turn.custom_step(0.05)
+	await _save("motion_leaf2")
+	sp._end_turn()
+	var seg := sp.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.to_upper() == "EXPERT" and b.is_visible_in_tree())
+	if not seg.is_empty():
+		(seg[0] as Button).button_pressed = true
+		(seg[0] as Button).pressed.emit()
+		for plate in (seg[0] as Button).get_children():
+			if plate is MenuWidgets.Plate:
+				plate.set_process(false)
+				plate._t = MenuWidgets.SLIDE_S * 0.14
+				plate.queue_redraw()
+	await _save("motion_segment")
+	sp.close_panel()
+	await _frames(2)
+
+
 func _save(shot: String) -> void:
+	if game.activity._fade_a > 0.0 and shot != "title" or game.body_views.pool.warming and not game.get_viewport().disable_3d:
+		_failed = "the court is still covered" if _failed == "" else _failed
+	if _failed != "":
+		return
+	OS.low_processor_usage_mode = false      # the game saves power on a page that stands still: nothing is drawn then, and the wait below never ends
 	RenderingServer.render_loop_enabled = true
 	await process_frame
 	await process_frame

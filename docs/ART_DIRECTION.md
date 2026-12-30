@@ -47,6 +47,48 @@ canvas awnings. No temples, dragons, pagoda roofs, animal totems or national/tri
 
 **Budget:** draw calls, primitives and the 160 MB texture total stay as in the table below. The character share rises from 24 to 28 MB, for a second body and a detail map.
 
+**Elements and surroundings**
+
+**Matter in the hands of a master, not an effect beside a hand.** Whoever sees one still of a duel must be able to say what the stuff weighs, where it came from and where it goes next. Judge every element by the game's camera at phone size, as a film, before looking close up.
+
+**All four**
+- One body from source to end. What is drawn from the pool, held, thrown and spilled is the same matter. No view is swapped for another within one picture; every change of shape takes at least 0.12 s unless something struck it.
+- Size follows mass. Drawn volume is at most 1.5 times the true volume of the body in the simulation. If it is too small to read, spread it into a sheet or a band; do not inflate it.
+- The hands lead and the matter follows, 0.08 to 0.18 s late, more for heavy matter. At the moment of release picture and rules are in the same place (1 cm for stone, 5 cm for the head of water).
+- Everything held or thrown that is wider than a hand casts a shadow or light on the floor.
+- Everything ends somewhere: water in a wet patch, stone in rubble, fire in soot and a thin wisp, wind in settled dust and leaves. Nothing fades out in the air except gas.
+- The simulation decides reach and hits. The picture may differ from it by at most 0.1 m at a dangerous edge, and never to the disadvantage of whoever has to dodge.
+
+**Water** hangs, stretches, necks, tears into drops and falls. It is clear and takes the colour of what is behind it: no turquoise body, no dark outline, no even bright rim, no perfect ball, no rings like a hose. Thick parts bend the picture behind them, thin parts almost vanish, foam only where it tears or lands. A hit bursts in the direction of the blow and runs on for at least 0.3 s; the puddle grows afterwards.
+
+**Fire** is gas: pale yellow core, orange body, short deep-orange tips, dark gaps of soot, tongues that come off and go out. Red only in the last quarter of its life and never as a flat area. No cut edges, no spots, no petals. It rises. Its light on grey stone is orange (CIELAB b* at least 1.3 times a*), flickers, travels with it and lingers about as long as the flame.
+
+**Lava** is brightest at the nose and ages backwards: open melt, wrinkled skin, plates. Crust in at least two sizes, drawn out along the flow. No even net, no smooth border.
+
+**Stone** has weight. It sticks, breaks loose, overshoots and settles; it rolls out and does not stop dead; it leaves a hole where it came from. Torn paving is made of slabs as thick as the paving, never splinters or planks: no loose edge shorter than 12 cm or thinner than 5 cm, and the pattern of the floor is still on the pieces.
+
+**Air** is never drawn. It is seen by dust, leaves, spray, embers, cloth and water, and what turns, turns round one axis. No streaks, no rings, no pale lines around bodies.
+
+**Lightning** and the breaking of walls and boulders are at the bar: leave them as they are.
+
+**Surroundings**
+- Whatever a button can use answers before it is used: the flame leans, the stone trembles, dust runs from the joint. The word on the button only confirms it.
+- A heavy thing arriving is felt by the floor, the litter, the pool and the clothes within 4 m.
+- Traces stay long enough to be noticed (at least 12 s) and then sink or dry. They never hide a stone that can be lifted.
+
+**Movement**
+- A move begins with the speed and the pose the last one left. Coming to rest is a choice of the player, not the end of a clip.
+- Feet that carry weight stay planted, except on a ride; there the matter under them moves and the body leans into the curve.
+
+**A rival is still found at a glance.** No element may cover more than 60 % of the locked rival for longer than 0.25 s, seen from the game's camera; dust, steam and fire thin out in front of him. This rule overrules all the others here.
+
+**Simplified on purpose**
+- No true fluid, fire or rigid-body simulation decides anything. Water is a chain of a few masses with a skin, fire and steam are our own simulations played back, stones are spheres to the rules.
+- Matter obeys a hand more willingly than nature would: it gathers, turns and holds. It obeys gravity again as soon as it is let go.
+- Warnings, the target frame and the aim line remain signs and may look like signs.
+- Holes, slabs and furrows are shown but do not trip anyone; the rules know a flat floor.
+- The lowest quality may lose refraction, depth in the holes, soot and wisps, never the body of an element or its shadow.
+
 ## Characters
 Adult athletes, about 7.5 heads, clear martial silhouette from 12 m away on a phone. Layered practical clothing: asymmetric wrap jacket,
 broad sash with two tails, tapered trousers, wrapped forearms and shins, split-sole shoes. Player indigo/ochre, rivals each own a
@@ -70,6 +112,19 @@ layer (chips, droplets, embers, dust) and a residue (scorch, wet patch, crack) t
 ## Interface
 Quiet, thin, high-contrast; text at least 15 pt equivalent on iPhone. One accent colour at a time (the active element). Numbers only where
 they help a decision. Original geometric element glyphs. Respects safe areas and thumbs: nothing important under the palms.
+
+- **Elements are matter.** An element is a stone of its own stuff (cut sandstone, deep water, crusted lava, pale mist) with its sign in bone
+  white on it. The chosen one is in full light with a bone-white ring and drifts slowly; the others are half dark (mist less: it stays pale). Shape first, light
+  second, colour last.
+- **Nothing in a fight has a box.** The picture is a little darker towards its upper edge, from side to side, and gauges stand there without
+  a ground of their own; every other word lies on a shade that fades out on all four sides, over about the height of its letters. A gauge
+  is a channel with a near-black rim, its fill lit along the upper third. A gauge that has nothing to say is not there.
+- **Panels are slate, what matters is bronze.** Very low grain, never enough to touch a letter; edges are a rounded strip of bronze lit
+  from the upper left. Brushed bronze is for the one main button and the chosen segment, nothing else.
+- **Faces are the fighters' own**, taken from the characters in the game, on their element's dark tint. Not met yet: a silhouette.
+- **One hand for all type**: Quarter Court for names, buttons and numbers, Quarter Text for sentences.
+- **Movement has a place it comes from**: a page folds about the bronze rule, the pause slab out of the pause button, the controls in from
+  the edge under the thumb. 0.05 to 0.25 s, never in the way of a finger, none with reduced motion.
 
 ## Mobile budget (iPhone 12 / A14 class at 60 fps)
 | Per frame, quality 2 (`tools/scripts/capture.sh ... ` prints `[stats]`) | Budget |

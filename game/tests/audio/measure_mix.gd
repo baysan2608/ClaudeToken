@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- [--out=DIR]                 single and stacked hits
 ##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- --fight=60 --autoplay=soak:90  a real fight
 ##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- --warnings --out=DIR  warnings at 12 m, then the score
+##   godot.sh --headless -s res://tests/audio/measure_mix.gd -- --sounds=hit_water,stone_clash   these, 2.3 m and 11 m away
 ## Writes DIR/<name>_{pre,post}.f32 (interleaved stereo floats at the mix rate) when --out is given.
 ## Runs in real time.
 
@@ -12,6 +13,7 @@ var _post := AudioEffectCapture.new()
 var _a := PackedVector2Array()
 var _b := PackedVector2Array()
 var _out := ""
+var _sounds := PackedStringArray()
 
 
 func _initialize() -> void:
@@ -28,6 +30,8 @@ func _run() -> void:
 			warnings = true
 		elif a.begins_with("--out="):
 			_out = a.substr(6)
+		elif a.begins_with("--sounds="):
+			_sounds = a.substr(9).split(",")
 	await process_frame
 	AudioBuses.ensure()
 	for c: AudioEffectCapture in [_pre, _post]:
@@ -61,12 +65,13 @@ func _singles(warnings: bool) -> void:
 		d.free()
 		return
 	var cases := []
-	for nm: String in ["hit_heavy", "hit_light", "dash_air", "evade_whoosh", "step_stone_1", "tell_earth", "tell_lightning"]:
+	for nm: String in _sounds if _sounds.size() > 0 else PackedStringArray(["hit_heavy", "hit_light", "dash_air", "evade_whoosh", "step_stone_1", "tell_earth", "tell_lightning"]):
 		for dist: float in [2.3, 11.0]:
 			cases.append(["%s@%.1f" % [nm, dist], [nm], dist])
-	cases.append(["stack_3", ["hit_heavy", "guard_break", "knockdown"], 2.3])
-	cases.append(["stack_6", ["hit_heavy", "guard_break", "knockdown", "stone_impact_heavy", "lightning_strike",
-		"perfect_deflect"], 2.3])
+	if _sounds.is_empty():
+		cases.append(["stack_3", ["hit_heavy", "guard_break", "knockdown"], 2.3])
+		cases.append(["stack_6", ["hit_heavy", "guard_break", "knockdown", "stone_impact_heavy", "lightning_strike",
+			"perfect_deflect"], 2.3])
 	for c: Array in cases:
 		_a.clear()
 		_b.clear()

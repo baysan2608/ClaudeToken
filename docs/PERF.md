@@ -7,6 +7,7 @@
 | Main-thread cost, system by system, over a whole duel | `tools/scripts/godot.sh --headless -s res://dev/bench.gd -- [--runs=7] --seconds=70 --duel=duel_mason@2 [--csv=<file>]` |
 | The monkey: the whole app at random, from one seed | `tools/scripts/godot.sh --headless --fixed-fps 60 -s res://dev/run_monkey.gd -- --seed=1 --minutes=30 [--no-lab]` |
 | State changes, saves, phone settings and 1.6 minutes of monkey (in `test_all.sh`) | `tools/scripts/godot.sh --headless -s res://tests/game/run_game_tests.gd [-- --only=<part of a name> --seed=7]` |
+| Pipelines still compiled while a duel is drawn, and what asks for them | `tools/scripts/godot.sh --render --resolution 320x148 --fixed-fps 60 -s res://dev/pipelines.gd -- --scenario=duel_tide --quality=0 [--blame=2.17]` |
 | Everything (221 s of CPU; 136 s on 4 cores shared with other programs) | `tools/scripts/test_all.sh [--import]`, one job per core; `KEEP_LOGS=<dir>` keeps the logs |
 
 The benchmark plays the same seeded duel seven times. What a frame costs is, system by system, the least any run needed: that
@@ -76,6 +77,47 @@ Measured here (busy machine, load 20 to 35; compare the columns, not the numbers
 The last line is the compile time of a software driver; a device with baked shaders skips most of it. The title first costs the whole start nothing or a few
 hundred milliseconds. The longest standstill that is left is building the court in one frame (about 200 ms headless).
 **Not measured: any real device.**
+
+## Pipelines in the fight
+
+The warm-up drew only what its camera saw. In the Cistern the grate and the cloths outside come into view when the opening shot turns to the
+fight (2.2 s in), and each asked for its pipeline in that frame. Now nothing is left out for being out of view in the three pictures the
+warm-up takes behind its cover (`VfxPool.EVERYWHERE`). The splinters of breaking ice, hidden until then, are drawn there too.
+
+| `duel_tide`, first 10 s, lowest tier, software renderer | before | now |
+|---|---|---|
+| Pipelines a picture of the fight waited for (`draw`) | 3 (grate, cloths, ice splinters) | 0 |
+| Compiled up to the end of the first warm-up (`draw`) | 38 | 42 |
+| That warm-up, empty shader cache / filled (two runs) | 52.4 s / 31.5, 29.2 s | 56.6 s / 34.5, 32.6 s |
+
+In the counters `draw` is a pipeline a picture had to wait for: the hitch. `special` compiles in the background and is no hitch.
+
+The other duels and two activities, 20 s each (`dev/pipelines.gd --scenario=... --quality=... --seconds=20 --step=10`), `draw` in the fight:
+
+| | Mason | Ember | Vane | Warden | Tide, second | `les_guard` | `les_melt` | `cold_hands` |
+|---|---|---|---|---|---|---|---|---|
+| tier 0, before | 0 | 0 | 2 | 0 | 1 | 0 | 0 | 0 |
+| tier 0, now | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| tier 2, before | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Two effects of the wind stood in the warm-up without being drawn there. The trail (`glide_trail`) builds its ribbon as it moves, and nothing moves while
+warming up; the push was warmed blowing upward, and an updraft has neither cone nor front. An effect that builds its mesh in `advance()` or hides parts
+by direction needs a case in `VfxPool._prewarm_node` that shows all of it.
+
+How long may the cover stand? The player never waits for all of it: at the launch the warm-up ends after 21 s at the latest, 2.5 s after a tap, and
+3.5 s when it runs without the launch sheet; the rest compiles when it is first seen. The software renderer (39 to 47 s at tier 0, 87 to 158 s at tier 2, three runs at once) says nothing about a phone;
+the time there is still to be measured. What such a cut leaves out is now decided by the order of `VfxPool._init`: steps, plain strikes and what they hit
+first, then guard and charges, lava and lightning last. (Before, dust, impacts and splashes came last.)
+
+## Signal 11 in tools (a fault of Godot 4.7.2's sound server)
+
+Drawn screenshot runs sometimes ended with signal 11 between the title and the first court. Not the picture: the mix thread
+(`AudioServer::_mix_step`) copies a player's volumes from a block that the main thread has replaced and, two of its frames later, freed. Shown
+with core files and in an empty project, by holding the mix thread there for 0.3 s. While a tool has drawing switched off a frame takes about a
+millisecond, so a mix thread that waits for a core is overtaken. `AudioDirector._process` already waited for the mix without a display; now it does
+so whenever drawing is off. Before: 3 crashes in 19 starts, two at once, tiers 0 and 2. After: none in 40.
+On a device frames are drawn at 60 Hz: the mix thread, which iOS runs at real-time priority, would have to stand still for over 16 ms between two
+instructions. Not impossible, but not expected.
 
 ## Quality on the first fight
 

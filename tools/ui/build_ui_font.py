@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Builds the Fourfold display typeface "Quarter Court": original geometric capitals, figures and punctuation, drawn as
-centre-line strokes (lines and elliptic arcs) and expanded to outlines. Standard library only.
+"""Builds the Fourfold typefaces: "Quarter Court" (display: original geometric capitals, figures and punctuation) and "Quarter
+Text" (the same hand with a lower case, for running text). Drawn as centre-line strokes (lines and elliptic arcs) and
+expanded to outlines. Standard library only.
 
-    python3 tools/ui/build_ui_font.py            writes game/assets/fonts/quarter_{regular,bold}.ttf
+    python3 tools/ui/build_ui_font.py            writes game/assets/fonts/quarter_{regular,bold,text,text_bold}.ttf
 
-Lower-case code points map to the capitals; anything missing falls back to the engine's default font (UiStyle.display_font).
+In the display cuts the lower-case code points map to the capitals; anything missing falls back to the engine's default font (UiStyle.display_font).
 """
 import math
 import os
@@ -386,13 +387,102 @@ def glyphs(w):
     return G
 
 
+
+def lowercase(w, G):
+    """Lower case for running text: x-height 505, ascender 745, descender -205, single-storey a and g."""
+    h, X, A, D = w / 2, 505, 745, -205
+    rb, sb = 44, 68
+
+    def glyph(ch, width, draw, l=sb, r=sb):
+        p = Pen(w)
+        draw(p, width)
+        G[ch] = (round(width + l + r), [[(round(x + l), y) for x, y in c] for c in p.contours])
+
+    def bowl(p, W):
+        p.stroke(arc(W / 2, X / 2, W / 2 - h, X / 2 - h + 6, 0, 355), closed=True)
+
+    def cut(p, x0, y0, x1, y1, lo=0, hi=X):
+        k = 0.5
+        dx, dy = x1 - x0, y1 - y0
+        q = offset_side([(x0 - dx * k, y0 - dy * k), (x1 + dx * k, y1 + dy * k)], h, False)
+        q += offset_side([(x0 - dx * k, y0 - dy * k), (x1 + dx * k, y1 + dy * k)], -h, False)[::-1]
+        p._add(clip_y(clip_y(q, lo, True), hi, False))
+
+    B = 478
+    glyph("o", B + 10, bowl, rb, rb)
+    glyph("a", B, lambda p, W: (bowl(p, W), p.box(W - w, 0, W, X)), rb, sb)
+    glyph("d", B, lambda p, W: (bowl(p, W), p.box(W - w, 0, W, A)), rb, sb)
+    glyph("q", B, lambda p, W: (bowl(p, W), p.box(W - w, D, W, X)), rb, sb)
+    glyph("b", B, lambda p, W: (bowl(p, W), p.box(0, 0, w, A)), sb, rb)
+    glyph("p", B, lambda p, W: (bowl(p, W), p.box(0, D, w, X)), sb, rb)
+
+    def g_g(p, W):
+        bowl(p, W)
+        p.stroke((W - h, X), (W - h, D + 175 + h), arc(W / 2 - 6, D + 165 + h, W / 2 - h + 6, 165, 0, -140))
+    glyph("g", B, g_g, rb, sb)
+    glyph("c", 430, lambda p, W: p.stroke(arc(B / 2, X / 2, B / 2 - h, X / 2 - h + 6, 48, 312)), rb, 26)
+    glyph("e", B - 4, lambda p, W: (p.stroke(arc(W / 2, X / 2, W / 2 - h, X / 2 - h + 6, 0, 318)), p.stroke((h * 0.6, X / 2 - 4), (W - 2, X / 2 - 4), w=w * 0.88)), rb, rb - 4)
+
+    def arch(p, x0, x1, top=X):
+        r = (x1 - x0) / 2
+        p.stroke((x0, X - h - r * 0.98), arc((x0 + x1) / 2, X - h - r * 0.98 + 4, r, r * 0.98, 180, 0), (x1, 0))
+    glyph("n", 424, lambda p, W: (p.box(0, 0, w, X), arch(p, h, W - h)), sb, sb - 6)
+    glyph("h", 424, lambda p, W: (p.box(0, 0, w, A), arch(p, h, W - h)), sb, sb - 6)
+    glyph("m", 700, lambda p, W: (p.box(0, 0, w, X), arch(p, h, W / 2), arch(p, W / 2, W - h)), sb, sb - 6)
+
+    def g_u(p, W):
+        r = (W - w) / 2
+        p.stroke((h, X), arc(W / 2, h + r * 0.98 - 4, r, r * 0.98, 180, 360), (W - h, X))
+        p.box(W - w, 0, W, X)
+    glyph("u", 424, g_u, sb - 6, sb)
+    glyph("r", 262, lambda p, W: (p.box(0, 0, w, X), p.stroke((h, X - h - 190), arc(h + 196, X - h - 192, 196, 196, 180, 84))), sb, 8)
+    glyph("i", w, lambda p, W: (p.box(0, 0, w, X), p.box(-w * 0.12, 618, w * 1.12, 618 + w * 1.24)), sb, sb)
+    glyph("l", w, lambda p, W: p.box(0, 0, w, A), sb, sb)
+    glyph("j", w, lambda p, W: (p.stroke((h, X), arc(-70, D + 105 + h, 70 + h, 105, 0, -80)), p.box(-w * 0.12, 618, w * 1.12, 618 + w * 1.24)), sb, sb)
+    glyph("t", 270, lambda p, W: (p.stroke((95, 655), (95, 135), arc(95 + 118, 135, 118, 135 - h, 180, 290)), p.stroke((0, X - h * 0.92), (W - 18, X - h * 0.92), w=w * 0.92)), 14, 22)
+    glyph("f", 262, lambda p, W: (p.stroke((100, 0), (100, A - 150), arc(100 + 130, A - 150, 130, 150 - h, 180, 82)), p.stroke((0, X - h * 0.92), (W - 20, X - h * 0.92), w=w * 0.92)), 14, 4)
+
+    def g_s(p, W):
+        t = (X - w) / 2
+        r1, r2 = t * 0.485, t * 0.515
+        p.stroke(arc(W / 2, X - h - r1 + 4, W / 2 - h - 6, r1, 30, 268)[:-1], arc(W / 2, h + r2 - 4, W / 2 - h, r2, 90, -150))
+    glyph("s", 356, g_s, 36, 38)
+    s = h * 1.12
+    glyph("v", 456, lambda p, W: (cut(p, s, X, W / 2, 0), cut(p, W - s, X, W / 2, 0)), 10, 10)
+    glyph("w", 700, lambda p, W: [cut(p, a, X, b, 0) for a, b in ((s, W * 0.27), (W / 2, W * 0.27), (W / 2, W * 0.73), (W - s, W * 0.73))], 10, 10)
+    glyph("x", 430, lambda p, W: (cut(p, s * 1.2, X, W - s * 1.2, 0), cut(p, W - s * 1.2, X, s * 1.2, 0)), 14, 14)
+    glyph("y", 456, lambda p, W: (cut(p, s, X, W / 2 + 8, 0), cut(p, W - s, X, W / 2 - (W / 2 - s) * 0.405, D, D, X)), 10, 10)
+    glyph("z", 390, lambda p, W: (p.stroke((6, X - h), (W - 6, X - h)), p.stroke((0, h), (W, h)), cut(p, s * 1.3, 0, W - s * 1.3, X)), 34, 34)
+    glyph("k", 400, lambda p, W: (p.box(0, 0, w, A), p._add(clip_y(offset_side([(h, 178), (W + 40, X + 86)], h, False) + offset_side([(h, 178), (W + 40, X + 86)], -h, False)[::-1], X, False)), p._add(clip_y(offset_side([(W * 0.40, 318), (W + 44, -92)], h, False) + offset_side([(W * 0.40, 318), (W + 44, -92)], -h, False)[::-1], 0, True))), sb, 26)
+    glyph('"', 150, lambda p, W: [p.stroke((x, CAP - 190), (x, CAP + 10), w=w * 0.9) for x in (20, 130)], 40, 40)
+    glyph(";", w * 1.24, lambda p, W: (p.box(0, 380, W, 380 + W), p.box(0, 0, W, W), p.stroke((W * 0.62, W * 0.5), (W * 0.30, -118), w=w * 0.78)), 48, 48)
+    q = w * 0.9
+    for ch, sgn in (("\u201c", 0), ("\u201d", 1)):
+        glyph(ch, 200, lambda p, W: [p.stroke((x + (0 if sgn else 34), CAP - 180), (x + (34 if sgn else 0) + 6, CAP + 10), w=q) for x in (40, 160)], 30, 30)
+    for f in "0123456789":           # figures at the height of the text
+        adv, cs = G[f]
+        G[f] = (round(adv * 0.97), cs)
+    G[" "] = (248, [])
+
+
 KERN = {"AV": -60, "VA": -60, "AT": -60, "TA": -60, "AW": -40, "WA": -40, "AY": -70, "YA": -70, "LT": -70, "LV": -60, "LY": -70,
         "FA": -50, "PA": -60, "TO": -20, "OT": -20, "RT": -18, "RV": -20, "RY": -24, "DA": -24, "OA": -24, "AO": -24, "AC": -22,
         "AG": -22, "LO": -20, "FO": -10, "KO": -26, "TR": 0, "OV": -20, "VO": -24, "OY": -30, "YO": -34, "7.": -60, "WO": -14}
 
+# Running text: open sides of r, t, f, v, w, y and k drawn closer, and the capitals that hang over a small letter.
+for _a, _bs, _v in (("r", "acdegoq", -30), ("r", ".,", -72), ("r", "t", 8), ("r", "vwy", 12), ("t", "ao", -8), ("t", "t", -6), ("f", "aceo", -20), ("f", ".,", -40), ("f", "f", -8),
+                    ("f", "'\u2019\"\u201d?!", 34), ("vwy", "acdegoq", -20), ("vwy", ".,", -58), ("ce", "vwy", -8), ("obp", "vwyx", -16), ("ahmn", "vwy", -8), ("k", "ceo", -20),
+                    ("x", "ceo", -16), ("T", "aceoqsg", -66), ("T", "rmnupwvyz", -48), ("T", ".,:-", -60), ("VW", "aceoqgds", -34), ("VW", ".,", -60), ("Y", "aceoqgds", -58),
+                    ("Y", ".,", -70), ("P", ".,", -80), ("P", "aeo", -16), ("F", ".,", -66), ("F", "aeo", -18), ("L", "vy", -34), ("RK", "aeovy", -14), ("A", "tvwy", -24)):
+    for _x in _a:
+        for _y in _bs:
+            KERN.setdefault(_x + _y, _v)
 
-def build(name, style, weight_class, stroke, path):
+
+def build(name, style, weight_class, stroke, path, text=False):
     G = glyphs(stroke)
+    if text:
+        lowercase(stroke, G)
     order = [".notdef", " "] + sorted(k for k in G if len(k) == 1 and k != " ")
     gid = {c: i for i, c in enumerate(order)}
     glyf, loca, hmtx = b"", [0], b""
@@ -429,7 +519,7 @@ def build(name, style, weight_class, stroke, path):
     for c in order:
         if len(c) == 1:
             cps[ord(c)] = gid[c]
-            if c.isalpha() and c.lower() != c:
+            if c.isalpha() and c.lower() != c and c.lower() not in gid:
                 cps[ord(c.lower())] = gid[c]
     cps[0xA0] = gid[" "]
     keys = sorted(cps)
@@ -440,13 +530,14 @@ def build(name, style, weight_class, stroke, path):
     sub += b"".join(struct.pack(">H", s[1]) for s in segs) + b"\0\0" + b"".join(struct.pack(">H", s[0]) for s in segs)
     sub += b"".join(struct.pack(">H", s[2]) for s in segs) + b"\0\0" * n
     cmap = struct.pack(">HHHHI", 0, 1, 3, 1, 12) + struct.pack(">HHH", 4, len(sub) + 6, 0) + sub
-    pairs = sorted((gid[a], gid[b], v) for (a, b), v in ((tuple(k), v) for k, v in KERN.items()) if v)
+    pairs = sorted((gid[a], gid[b], v) for (a, b), v in ((tuple(k), v) for k, v in KERN.items() if k[0] in gid and k[1] in gid) if v)
     m = len(pairs)
     ks = 2 ** int(math.log2(m)) * 6
     kern = struct.pack(">HHHHHHHHH", 0, 1, 0, 14 + 6 * m, 1, m, ks, int(math.log2(m)), m * 6 - ks)
     kern += b"".join(struct.pack(">HHh", *p) for p in pairs)
     bb = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-    asc, desc = 860, -200
+    asc, desc = (970, -256) if text else (860, -200)      # running text: the leading of its lines
+    upm = 952 if text else UPM                 # ... set a little larger: its small letters as tall as those of the type before it
     adv_max = max(v[0] for v in G.values())
     ps = name.replace(" ", "") + "-" + style
     recs, strs = b"", b""
@@ -458,13 +549,13 @@ def build(name, style, weight_class, stroke, path):
     tables = {
         b"cmap": cmap, b"glyf": glyf, b"kern": kern, b"hmtx": hmtx,
         b"loca": b"".join(struct.pack(">I", o) for o in loca),
-        b"head": struct.pack(">IIIIHHQQhhhhHHhhh", 0x10000, 0x10000, 0, 0x5F0F3CF5, 0x0B, UPM, 0, 0, *bb, 0, 8, 2, 1, 0),
+        b"head": struct.pack(">IIIIHHQQhhhhHHhhh", 0x10000, 0x10000, 0, 0x5F0F3CF5, 0x0B, upm, 0, 0, *bb, 0, 8, 2, 1, 0),
         b"hhea": struct.pack(">IhhhHhhhhhhhhhhhH", 0x10000, asc, desc, 0, adv_max, bb[0], 0, bb[2], 1, 0, 0, 0, 0, 0, 0, 0, len(order)),
         b"maxp": struct.pack(">IHHHHHHHHHHHHHH", 0x10000, len(order), max_pts, max_ctr, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0),
         b"name": struct.pack(">HHH", 0, len(names), 6 + 12 * len(names)) + recs + strs,
         b"post": struct.pack(">IIhhIIIII", 0x30000, 0, -100, 60, 0, 0, 0, 0, 0),
         b"OS/2": struct.pack(">HhHHHhhhhhhhhhhh10sIIII4sHHHhhhHHIIhhHHH", 4, 560, weight_class, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350,
-                             50, 300, 0, b"\0" * 10, 1, 0, 0, 0, b"4FLD", 0x40, 32, 0x2192, asc, desc, 0, 900, 200, 1, 0, CAP, CAP, 0, 32, 1),
+                             50, 300, 0, b"\0" * 10, 1, 0, 0, 0, b"4FLD", 0x40, 32, 0x2192, asc, desc, 0, max(900, asc), max(200, -desc), 1, 0, 505 if text else CAP, CAP, 0, 32, 1),
     }
     nt = len(tables)
     es = int(math.log2(nt))
@@ -492,3 +583,5 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     build("Quarter Court", "Regular", 400, 78, os.path.join(OUT, "quarter_regular.ttf"))
     build("Quarter Court", "Bold", 700, 112, os.path.join(OUT, "quarter_bold.ttf"))
+    build("Quarter Text", "Regular", 400, 82, os.path.join(OUT, "quarter_text.ttf"), True)
+    build("Quarter Text", "Bold", 700, 102, os.path.join(OUT, "quarter_text_bold.ttf"), True)
