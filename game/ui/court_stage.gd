@@ -26,6 +26,7 @@ const AGAIN_S := 9.0
 var g: Game
 var on := false
 var k := 0.0                      # 0: where the fight had the lens, 1: before him
+var over_words := false           # another page lay over the title's words before this one: they do not come back for a blink
 
 var _world: CombatWorld = null
 var _fv: FighterView = null
@@ -282,4 +283,4 @@ func _show(_dt: float) -> void:
 	for i in 4:
 		g.cam.side_gone[i] = _gone[i] * (1.0 - smoothstep(0.1, 0.6, s))
 	if g.title != null:
-		g.title.modulate.a = 1.0 - smoothstep(0.0, 0.5, s)
+		g.title.modulate.a = 0.0 if on and over_words else 1.0 - smoothstep(0.0, 0.5, s)

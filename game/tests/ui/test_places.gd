@@ -227,6 +227,14 @@ func test_colours_over_the_title_holds_the_demonstration_only() -> void:
 		p.court._process(1.0 / 60.0)
 	check(p.court.k == 0.0 and g.can_process() and not host.paused, "and it goes on after the page")
 	check_eq(g.process_mode, Node.PROCESS_MODE_INHERIT, "as before")
+	g.title.page_requested.emit(SettingsPanel.Page.PATH)
+	p._open_frame -= 1                     # a frame later
+	p._on_nav(SettingsPanel.Page.LOOK)
+	check(p.court.on and g.title.modulate.a == 0.0, "from another page the title's words do not come back for a blink (%.2f)" % g.title.modulate.a)
+	p.close_panel()
+	for i in 60:
+		p.court._process(1.0 / 60.0)
+	check_eq(g.title.modulate.a, 1.0, "they are there again when all is folded away")
 
 
 func test_a_frozen_fighter_is_given_back_frozen() -> void:

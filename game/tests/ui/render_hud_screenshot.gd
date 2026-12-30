@@ -11,6 +11,7 @@ extends SceneTree
 ## --marks=<keys> marks the save has   --new=<keys> marks shown in the duel of "result" / "lost" (Marks.key)
 ## --padui=xbox|playstation|nintendo|unknown   prompts as with that controller in hand
 ## --tier=0|1|2 graphics quality of the court (default 1)
+## --take=reel --device=film --until=12  the way through the pages, 30 pictures a second (with --fixed-fps 30), for tools/film
 ## A still whose moment does not come is not saved: "NOT TAKEN" says which and why, and the last line is "stills: all taken"
 ## or "stills: FAILED, missing ..." (exit code 1). The code after a success is 0 or 137: the software driver can hang at the end.
 ## Never add --autoplay / --scenario: those skip the title and coach.
@@ -31,6 +32,7 @@ const DEVICES := {
 	"duo_outer": [Vector2i(2034, 1398), 458.0, Vector4(252, 0, 0, 63)],
 	"duo_inner": [Vector2i(2853, 2007), 401.0, Vector4(252, 0, 0, 63)],
 	"desktop": [Vector2i(1600, 900), 0.0, Vector4(0, 0, 0, 0)],
+	"film": [Vector2i(2560, 1184), 465.0, Vector4(143, 0, 143, 63)],      # a phone's screen in the size of a film (tools/film)
 }
 
 var game: Game
@@ -190,9 +192,12 @@ const STAGED := {"intro": "duel_ember", "round": "duel_mason", "call": "duel_mas
 
 func _shot(shot: String) -> void:
 	var sp := game.hub.settings_panel
-	if shot == "title":
+	if shot == "title" or shot == "reel":
 		await _until(func() -> bool: return game.activity.duel == null or game.activity.duel.fighting() and game.activity.duel.t > 2.0 or not game.activity.attract)
-		await _save(shot)
+		if shot == "reel":
+			await _reel(sp)
+		else:
+			await _save(shot)
 		return
 	await _enter(STAGED.get(shot, "molten_exchange"))
 	if not shot in ["coach", "fold"]:
@@ -235,6 +240,8 @@ func _shot(shot: String) -> void:
 			return
 		"motion":
 			await _motion(sp)
+			return
+		"reel":
 			return
 		"pages":
 			await _pages_film(sp)
@@ -564,6 +571,32 @@ func _motion(sp: SettingsPanel) -> void:
 
 
 ## Two seconds of page changes as single pictures, 30 a second (--fixed-fps 30): opening, Practice, the Path, a step on it, Settings, and away.
+## The way through the pages from the title, 30 pictures a second (--fixed-fps 30) up to --until seconds; the second stands
+## in the name. What is pressed when: REEL.
+const REEL := [[2.4, "page", SettingsPanel.Page.PRACTICE], [4.2, "page", SettingsPanel.Page.PATH], [5.2, "step", 7], [6.0, "step", 4],
+	[7.0, "page", SettingsPanel.Page.LOOK], [7.9, "cloth", 2], [8.7, "cloth", 4], [9.5, "cloth", 1], [10.4, "page", SettingsPanel.Page.SETTINGS]]
+
+
+func _reel(sp: SettingsPanel) -> void:
+	RenderingServer.render_loop_enabled = true
+	var due := REEL.duplicate()
+	for i in int(float(_arg("until", "12.0")) * 30.0):
+		while not due.is_empty() and i / 30.0 >= float(due[0][0]):
+			var what: Array = due.pop_front()
+			match what[1]:
+				"page":
+					if game.title and not sp.is_open():
+						game.title.page_requested.emit(what[2])
+					else:
+						sp._on_nav(what[2])
+				"step": sp._way.steps[what[2]].pressed.emit()
+				"cloth": sp._look.buttons[what[2]].pressed.emit()
+		OS.low_processor_usage_mode = false
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_jpg("%s/reel_%07.3f.jpg" % [out_dir, i / 30.0], 0.93)
+	RenderingServer.render_loop_enabled = false
+
+
 func _pages_film(sp: SettingsPanel) -> void:
 	_calm()
 	await _frames(4)
