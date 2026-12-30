@@ -673,7 +673,7 @@ func _scatter() -> void:
 	if not is_inside_tree():
 		return
 	for i in count:
-		if _wet[i] != 0 or _cut[i] == 0 and i < count - 1 or i > 0 and _cut[i - 1] == 0 or _tear[i] < 0.55:
+		if _wet[i] != 0 or _cut[i] == 0 and i < count - 1 or i > 0 and _cut[i - 1] == 0 or _tear[i] < 0.55 or age < 0.26 + 0.14 * _rnd[i]:
 			continue
 		_wet[i] = 1
 		var f := fields()

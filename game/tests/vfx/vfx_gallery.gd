@@ -274,60 +274,55 @@ func _st_lavaclose(init: bool) -> void:
 	_st_lava(init)
 
 
+## A bucketful of water held before the hands, then thrown at the floor 3 m away.
 func _st_water(init: bool) -> void:
 	if init:
 		_post(Vector3(-2.0, 0, -0.3))
-		var g: WaterBlobView = _pool.get_fx("water_blob")
-		g.setup(0.2)
-		_n["g"] = g
-		_n["tr"] = PackedVector3Array()
 		_n["pos"] = STAGE + Vector3(-1.5, 1.2, 0.0)
+		_n["vel"] = Vector3.ZERO
+		_n["g"] = _water(_n["pos"], 12.0)
 		return
-	var p: Vector3 = _n["pos"]
-	if _t < 0.5:
-		(_n["g"] as WaterBlobView).position = p
-		(_n["g"] as WaterBlobView).set_motion(Vector3(sin(_t * 9.0), 0, 0), _dt)
+	if not _n.has("g"):
 		return
-	if _once("go", 0.5):
-		_pool.release(_n["g"])
-		_n["r"] = _pool.get_fx("water_ribbon")
+	var g: WaterBody = _n["g"]
+	if _t >= 0.9 and _once("go", 0.9):
 		_n["vel"] = Vector3(7.5, 1.8, 0.0)
-	if not _n.has("r"):
-		return
-	var vel: Vector3 = _n["vel"]
-	vel.y -= 9.0 * _dt
-	p += vel * _dt
-	_n["vel"] = vel
-	_n["pos"] = p
-	var tr: PackedVector3Array = _n["tr"]
-	tr.append(p)
-	if tr.size() > 6:
-		tr.remove_at(0)
-	_n["tr"] = tr
-	if p.y < 0.05:
-		_pool.release(_n["r"])
-		_n.erase("r")
-		(_pool.get_fx("splash") as SplashFX).play(Vector3(p.x, 0.0, p.z), Vector3.UP, 0.9, 0.0)
-		var pd: ScorchDecal = _pool.get_fx("scorch_decal")
-		pd.place(Vector3(p.x, 0.0, p.z), 0.8, "wet", 99.0)
-		return
-	var w := PackedFloat32Array()
-	for k in tr.size():
-		w.append(0.2 * lerpf(0.22, 1.05, pow(float(k) / maxf(1, tr.size() - 1), 1.4)))
-	(_n["r"] as WaterRibbonView).set_points(tr, w)
-	(_n["r"] as WaterRibbonView).set_motion(vel, 0.0)
+	var flies := _t >= 0.9
+	if flies and g.state != WaterBody.S.FREE:
+		_n["vel"] += Vector3(0.0, -9.0 * _dt, 0.0)
+		_n["pos"] += _n["vel"] * _dt
+		if (_n["pos"] as Vector3).y < 0.10:
+			var p := Vector3(_n["pos"].x, 0.0, _n["pos"].z)
+			g.strike(p, Vector3.UP)
+			(_pool.get_fx("splash") as SplashFX).play(p, Vector3.UP, 0.9, 0.0)
+			(_pool.get_fx("scorch_decal") as ScorchDecal).place(p, 0.8, "wet", 99.0)
+	_flow(g, _n["pos"], _n["vel"], 12.0, not flies)
+	if not g.is_playing():
+		_pool.release(g)
+		_n.erase("g")
+
+
+func _water(at: Vector3, kg: float) -> WaterBody:
+	var g: WaterBody = _pool.get_fx("water_body")
+	g.begin(kg, at, at + Vector3(0.3, -1.0, 0.4), Vector3.RIGHT, Vector3.BACK)
+	return g
+
+
+## As many ticks of the fight as this picture is long.
+func _flow(g: WaterBody, at: Vector3, vel: Vector3, kg: float, held: bool) -> void:
+	_n["ticks"] = float(_n.get("ticks", 0.0)) + _dt * 60.0
+	while float(_n["ticks"]) >= 1.0:
+		_n["ticks"] = float(_n["ticks"]) - 1.0
+		g.tick(at, vel, kg, held, Vector3.RIGHT)
+	g.show_at(1.0)
 
 
 func _st_globe(init: bool) -> void:
 	if init:
 		_post(Vector3(0.15, 0, -1.1))
-		var g: WaterBlobView = _pool.get_fx("water_blob")
-		g.setup(0.22)
-		_n["g"] = g
+		_n["g"] = _water(STAGE + Vector3(0, 1.15, 0.0), 12.0)
 		return
-	var g: WaterBlobView = _n["g"]
-	g.position = STAGE + Vector3(sin(_t * 4.0) * 0.12, 1.15, 0.0)
-	g.set_motion(Vector3(cos(_t * 4.0) * 0.5, 0, 0), _dt)
+	_flow(_n["g"], STAGE + Vector3(sin(_t * 4.0) * 0.12, 1.15, 0.0), Vector3(cos(_t * 4.0) * 0.5, 0, 0), 12.0, true)
 
 
 func _st_shield(init: bool) -> void:
@@ -346,15 +341,13 @@ func _st_shield(init: bool) -> void:
 
 func _st_ice(init: bool) -> void:
 	if init:
-		var g: WaterBlobView = _pool.get_fx("water_blob")
-		g.setup(0.2)
-		g.position = STAGE + Vector3(-1.4, 1.2, 0.0)
-		_n["g"] = g
+		_n["g"] = _water(STAGE + Vector3(-1.4, 1.2, 0.0), 6.0)
 		var c: IceView = _pool.get_fx("ice")
 		c.setup(0.2, false, 5)
 		c.position = STAGE + Vector3(1.6, 0.14, -0.5)
 		return
-	(_n["g"] as WaterBlobView).set_state(clampf((_t - 0.1) / 0.45, 0.0, 1.0))
+	(_n["g"] as WaterBody).set_frozen(clampf((_t - 0.1) / 0.45, 0.0, 1.0))
+	_flow(_n["g"], STAGE + Vector3(-1.4, 1.2, 0.0), Vector3.ZERO, 6.0, true)
 	if _once("spear", 0.7):
 		var v: IceView = _pool.get_fx("ice")
 		v.setup(0.17, true, 3)

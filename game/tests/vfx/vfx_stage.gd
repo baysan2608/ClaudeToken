@@ -390,34 +390,32 @@ func _cue_shield(r: bool) -> Array:
 	return [0.1, 0.5]
 
 
+## A body of water of its own, held for `held` s before the hands and then thrown at the other one.
+func _water(r: bool, held: float, kg: float) -> void:
+	var n := _take("water_body") as WaterBody
+	n.arena = g.world.arena
+	var st := {"t": 0.0, "at": _hand(r) + _flat(r) * 0.35 + Vector3.UP * 0.2, "v": Vector3.ZERO}
+	var to := _who(not r).chest()
+	n.begin(kg, st.at, _who(r).pos + Vector3.UP * 0.95, _flat(r), _flat(r).cross(Vector3.UP))
+	_tick_fn = func(dt: float) -> void:
+		st.t += dt
+		if st.t >= held:
+			if st.v == Vector3.ZERO:
+				st.v = (to - st.at).normalized() * 13.0 + Vector3.UP * 1.0
+			st.v.y -= 6.0 * dt
+			st.at += st.v * dt
+		n.tick(st.at, st.v, kg, st.t < held, _flat(r))
+		n.show_at(1.0)
+
+
 func _cue_blob(r: bool) -> Array:
-	var n := _take("water_blob") as WaterBlobView
-	n.setup(0.16)
-	n.set_state(0.0)
-	n.global_position = _hand(r) + _flat(r) * 0.35 + Vector3.UP * 0.2
-	_tick_fn = func(dt: float) -> void: n.set_motion(Vector3.ZERO, dt)
-	return [0.4]
+	_water(r, 9.0, 8.0)
+	return [0.6]
 
 
 func _cue_stream(r: bool) -> Array:
-	var n := _take("water_ribbon") as WaterRibbonView
-	var a := _hand(r)
-	var b := _who(not r).chest()
-	var l := a.distance_to(b)
-	var st := {"t": 0.0}
-	_tick_fn = func(dt: float) -> void:
-		st.t += dt
-		var pts := PackedVector3Array()
-		var ws := PackedFloat32Array()
-		for i in 15:
-			var u := i / 14.0
-			var k: float = clampf((st.t - (1.0 - u) * 0.23) * 13.0 / l, 0.0, 1.0)
-			pts.append(a.lerp(b, k) + Vector3(0, sin(k * PI) * 0.35 - 0.16 * (1.0 - u) * (1.0 - u), 0))
-			ws.append(0.13 * lerpf(0.34, 1.10, pow(u, 1.25)))
-		n.set_points(pts, ws)
-		n.set_motion((b - a).normalized() * 13.0, g.fx._floor(a))
-	_tick_fn.call(0.03)
-	return [0.2, 0.4]
+	_water(r, 0.6, 12.0)
+	return [0.75, 0.9]
 
 
 func _cue_splash(_r: bool) -> Array:
