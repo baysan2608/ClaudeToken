@@ -240,24 +240,24 @@ def read(s, info, st):
         print(f"  {part}: ", sung(st[part], p, part))
     pitched = st["bed"] * 0.72 + st["pulse"]
     full = pitched + st["drums"] + st["tension"] + st["lead"]
-    row, inside, core = [], [], []
+    row, inside, core, triad = [], [], [], []
     for b in range(p["bars"]):
         i = int(b * bar)
         pk = peaks(pitched[:, i + int(0.04 * SR):i + int(bar)], 16)
-        tones = {W.midi(t + "4") % 12 for t in W.CHORDS[p["harmony"][b]][2].split()}
         pw = np.array([a * a for _f, a in pk])
-        root, voicing, _wide = W.CHORDS[p["harmony"][b]]
+        root, voicing, wide = W.CHORDS[p["harmony"][b]]
         core_tones = {W.midi(t) % 12 for t in (root, *voicing)}
         pc = [round(69 + 12 * np.log2(f / 440)) % 12 for f, _a in pk]
-        inside.append(float(pw[[q in tones for q in pc]].sum() / pw.sum()))
+        inside.append(float(pw[[q in {W.midi(t + "4") % 12 for t in wide.split()} for q in pc]].sum() / pw.sum()))
+        triad.append(float(pw[[q in {W.midi(t + "4") % 12 for t in wide.split()[:3]} for q in pc]].sum() / pw.sum()))
         core.append(float(pw[[q in core_tones for q in pc]].sum() / pw.sum()))
         row.append([roughness(peaks((pitched + st[v])[:, i:i + int(bar)])) for v in ("lead", "alt")] + [roughness(peaks(full[:, i:i + int(bar)]))])
     row = np.array(row)
-    # the wide list of a chord holds 4 to 6 of the mode's 7 notes, so it says little by itself; root and voicing are 3 or 4
+    # the wide list of a chord holds 4 to 6 of the mode's 7 notes, so it says little by itself; the other two are 3 or 4 notes
     low = np.argsort(core)[:4]
     print(f"  harmony: {100 * np.mean(core):.0f}% of the power of bed and pulse on root and voicing (weakest bars "
           + ", ".join(f"{b + 1} {p['harmony'][b]} {100 * core[b]:.0f}%" for b in low)
-          + f"), {100 * np.mean(inside):.0f}% on any note that may rest on the chord")
+          + f"), {100 * np.mean(triad):.0f}% on the first three tones of the chord ({min(triad) * 100:.0f}% in bar {int(np.argmin(triad)) + 1}), {100 * np.mean(inside):.0f}% on any note that may rest on the chord")
     print(f"  dissonance: under the lead {row[:, 0].mean():.3f} (worst bar {int(row[:, 0].argmax()) + 1} {p['harmony'][int(row[:, 0].argmax())]}: {row[:, 0].max():.3f}), under the alt {row[:, 1].mean():.3f} "
           f"(bar {int(row[:, 1].argmax()) + 1}: {row[:, 1].max():.3f}), everything {row[:, 2].mean():.3f} (bar {int(row[:, 2].argmax()) + 1}: {row[:, 2].max():.3f})")
     cells = 20 if p["unit_per_bar"] == 10 else 16 if p["unit_per_bar"] == 4 else 24

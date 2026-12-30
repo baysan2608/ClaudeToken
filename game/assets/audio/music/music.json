@@ -53,9 +53,9 @@
     "lead",
     "alt"
    ],
-   "full_lufs": -16.01,
+   "full_lufs": -16.0,
    "full_true_peak_db": -1.6,
-   "full_mix_loudness_db": -12.83,
+   "full_mix_loudness_db": -13.17,
    "cell_count": 4
   },
   "theme": {
@@ -246,60 +246,60 @@
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -7.53,
-   "lufs": -22.97,
-   "loudness_db": -16.16,
-   "kib": 549
+   "peak_db": -7.22,
+   "lufs": -22.52,
+   "loudness_db": -15.71,
+   "kib": 551
   },
   "kiln_bed": {
    "kind": "stem",
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -14.12,
-   "lufs": -26.67,
-   "loudness_db": -24.29,
-   "kib": 584
+   "peak_db": -14.54,
+   "lufs": -27.12,
+   "loudness_db": -24.7,
+   "kib": 582
   },
   "kiln_drums": {
    "kind": "stem",
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -5.74,
-   "lufs": -20.67,
-   "loudness_db": -18.44,
-   "kib": 837
+   "peak_db": -6.05,
+   "lufs": -21.12,
+   "loudness_db": -18.68,
+   "kib": 822
   },
   "kiln_lead": {
    "kind": "stem",
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -10.84,
-   "lufs": -21.47,
-   "loudness_db": -18.43,
-   "kib": 710
+   "peak_db": -9.91,
+   "lufs": -20.42,
+   "loudness_db": -16.88,
+   "kib": 714
   },
   "kiln_pulse": {
    "kind": "stem",
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -6.31,
-   "lufs": -23.68,
-   "loudness_db": -18.8,
-   "kib": 655
+   "peak_db": -6.57,
+   "lufs": -24.12,
+   "loudness_db": -19.27,
+   "kib": 651
   },
   "kiln_tension": {
    "kind": "stem",
    "loop": true,
    "samples": 4704000,
    "channels": 2,
-   "peak_db": -8.62,
-   "lufs": -23.17,
-   "loudness_db": -18.61,
-   "kib": 717
+   "peak_db": -8.81,
+   "lufs": -23.62,
+   "loudness_db": -18.02,
+   "kib": 724
   },
   "knockout": {
    "kind": "stinger",

@@ -653,23 +653,29 @@ def limp(c, bar, u) -> int:
 
 # sixteenths of the bar, 4+6+4+6 (section three: 6+6+4+4). x strong, o softer, . nothing
 KILN_GROOVES = {   # D floor drum, J low jar, O open jar, S slap on the skin, W finger on the clay, N ring on the neck, H blow on hot iron, A tap on the bare anvil
-    "a": {"D": "x.........x......o..", "J": "....x.........x.....", "S": "....xo........x.....", "W": "..o...o.o...o...o.oo", "N": ".......o...o.......o", "H": "....x..............."},
-    "b": {"D": "x.......o.x.........", "J": "....x.........x..o..", "S": "....x.........xo....", "W": "..oo..o...o.o....o.o", "N": "......o.o......o..o.", "H": "....x.........x....."},
-    "c": {"D": "x..o......x..o......", "O": "....x...o.....x...o.", "S": "....xo........xo....", "W": "..o....o..o.....oo.o", "N": "......o...o.......o.", "H": "..............x....."},
-    "d": {"D": "xo........xo........", "J": "....x....o....x....o", "O": ".......o.........o..", "S": "....x.........x.x...", "W": "..o...o...o.o...o.o.", "H": "....x.........x....."},
+    # the light strokes keep out of the sixteenth of a blow and of the one after it, where the hammer taps the bare face
+    "a": {"D": "x.........x......o..", "J": "....x.........x.....", "S": "....x.........xo....", "W": "..o...o.o...o...o.oo", "N": ".......o...o.......o", "H": "....x..............."},
+    "b": {"D": "x.......o.x.........", "J": "....x.........x..o..", "S": "....x.........x.....", "W": "..oo..o...o.o....o.o", "N": "......o.o.......oo..", "H": "....x.........x....."},
+    "c": {"D": "x..o......x..o......", "O": "....x...o.....x...o.", "S": "....xo........x.....", "W": "..o....o..o......o.o", "N": "......o...o.......o.", "H": "..............x....."},
+    "d": {"D": "xo........xo........", "J": "....x.........x.....", "O": "........o.........o.", "S": "....x.........x.x...", "W": "..o...o...o.o...o...", "H": "....x.........x....."},
     # the other way round and half as many: 3+3+2+2 for the long notes
     "h": {"D": "x...................", "J": "......x.........o...", "O": "............x.......", "W": "..o.....o.o...o...o.", "N": "....o.....o.......oo"},
-    "i": {"D": "x.........o.........", "J": "......x.............", "O": "............x...o...", "W": "...o....o....o....o.", "N": "..o.......o...o.....", "H": "............x......."},
+    "i": {"D": "x.........o.........", "J": "......x.............", "O": "............x...o...", "W": "...o....o.o...o...o.", "N": "..o.......o...o.....", "H": "............x......."},
     # all hands on the four notes of the cell, and the smiths' answer in the bars where the reed holds its breath
     "m": {"D": "x...x.....x...x.....", "J": "x...x.....x...x.....", "S": "....x.........x.....", "W": ".......oo........oo.", "N": "..o.........o......."},
     "s": {"D": "x...................", "J": "x.........o.........", "S": "..............x...x.", "H": "..........x...x.....", "W": "....o...o.......o..o"},
-    "e": {"D": "x.....o...x.....o...", "J": "....x....o....x....o", "S": "....xo........xo..x.", "W": "..o...oo..o.o...oo.o", "N": "........o......o....", "H": "....x.........x....."},
+    # the tune comes back: drum and hammers under it, and the clay only between its long notes
+    "e": {"D": "x.....o...x.....o...", "J": "....x.........x.....", "S": "....x.........x...x.", "W": "..o.....o.o.o.....oo", "N": "..o.........o.......", "H": "....x.........x....."},
 }
 KILN_FORM = "abacabcF" "bcbdbcbF" "hihihiiF" "msmsebeF" "eaebedeF"
 KILN_FILLS = ["D...S.S.WWD.J.JJSSDS", "J.JOJ.JOS.SSD.D.SSSS", "D.....J.....O...J.SS", "DD..SS..DD..SS..DSDS", "D.WWJ.WWS.D.JJSSDDSS"]
 KILN_EDGE = 1318.5                                                          # E6, the anvil's loudest partial: it rings on the home note
 # The clay is tuned to the yard as well: a low stroke climbs to 0.825 of the open pot (I.POT_AIR), so these land on B2 and E3
 KILN_POT, KILN_SMALL_POT, KILN_FLOOR = 149.7, 199.8, 110.0
+
+
+KILN_RETURN_DB = 1.8                                                         # the reed in the last section, over the other four
+KILN_BOWS_BACK_DB = -2.8                                                     # the tremolo while the tune sounds
 
 
 def blow_and_tap(b, r, c, bar, u, v, gain, pan, rev, tap=True, big=True):
@@ -679,7 +685,7 @@ def blow_and_tap(b, r, c, bar, u, v, gain, pan, rev, tap=True, big=True):
     f = KILN_EDGE if big else KILN_EDGE * 2 ** (5 / 12)
     b.put(I.anvil(r, f, v, hot=True, ring=1.0 if big else 0.7), at, gain, pan, rev=rev)
     if tap:
-        b.put(I.anvil(r, f, 0.62 * v, ring=0.75 if big else 0.45), at + ns(0.118 + 0.007 * r.normal()), gain * 0.42, pan, rev=rev * 1.5)
+        b.put(I.anvil(r, f, 0.62 * v, ring=0.75 if big else 0.45), at + ns(0.118 + 0.007 * r.normal()), gain * 0.65, pan, rev=rev * 1.5)
 
 
 def kiln_bed():
@@ -689,9 +695,9 @@ def kiln_bed():
     bar_s = c.bar / SR
     pads(b, r, p, c, 1, 0.12, 0.45, 0.5, pans=(-0.6, 0.55, 0.1), press=0.7)
     # the furnace under everything: E whatever the harmony does, breathing once a bar with the bellows; its fifth joins on the way home,
-    # and drawing back under the F, which would beat against it
+    # and drawing back under F and D, which would beat against it
     for bar in range(p["bars"]):
-        b.put(I.furnace(r, hz("E2"), bar_s + 0.5, 1 / bar_s), c.at(bar) - ns(0.25), 0.08 if p["harmony"][bar] == "Fk" else 0.16, 0.0, rev=0.25)
+        b.put(I.furnace(r, hz("E2"), bar_s + 0.5, 1 / bar_s), c.at(bar) - ns(0.25), {"Fk": 0.08, "Dk": 0.11}.get(p["harmony"][bar], 0.16), 0.0, rev=0.25)
         if bar % 8 in (0, 6):
             b.put(I.furnace(r, hz("B2"), 2 * bar_s + 0.5, 1 / bar_s), c.at(bar) - ns(0.25), 0.06, 0.25, rev=0.35)
     # tongues hung in the draught: they ring when the fire does, never twice in the same order
@@ -718,7 +724,7 @@ def kiln_pulse():
             "c": (0, 0, 7, None, 12, 0, None, 10, 12, None), "d": (0, None, 7, 12, 7, 0, None, 7, 12, 10),
             "h": (0, None, None, 7, None, None, 12, None, 7, None), "i": (0, None, None, 12, None, 7, 12, None, 7, 5),
             "t": (0, 7, 12, None, 12, 10, None, 7, 5, 7)}
-    form = "ababacat" "cbcbdbct" "hihihiht" "aaaabdct" "abdbabdt"
+    form = "abacacat" "cbcbdbct" "hihihiht" "aaaabdct" "abdcabdt"             # c, without the fifth, where the reed holds a B over F
     white = {0, 2, 4, 5, 7, 9, 11}                                           # E phrygian has no black keys
     for bar in range(p["bars"]):
         root = W.midi(W.CHORDS[p["harmony"][bar]][0])
@@ -793,7 +799,7 @@ def kiln_drums():
 def kiln_tension():
     p, r = W.KILN, rng("kiln_tension")
     c = Clock(p)
-    b = Bus(c.n, True, r)
+    b, bows = Bus(c.n, True, r), Bus(c.n, True, r)
     bar_s = c.bar / SR
     # E against F, B against C: the mode's two half steps, held open
     rub = {"Ek": ("E4", "F4"), "Fk": ("E4", "F4"), "Dk": ("A3", "B3"), "Gk": ("B3", "C4"), "Ak": ("B3", "C4"), "Ck": ("B3", "C4")}
@@ -801,19 +807,31 @@ def kiln_tension():
         lo, hi = rub[p["harmony"][bar]]
         if bar % 8 == 6:
             continue
-        tremolo(b, r, c, bar, 0, lo, bar_s * 2.0, 0.19, -0.55, bright=1.25)
-        tremolo(b, r, c, bar, 5, hi, bar_s * 1.45, 0.14, 0.55, bright=1.25)
+        tremolo(bows, r, c, bar, 0, lo, bar_s * 2.0, 0.19, -0.55, bright=1.25)
+        tremolo(bows, r, c, bar, 5, hi, bar_s * 1.45, 0.14, 0.55, bright=1.25)
     for sec, (f0, f1) in enumerate((("B3", "E4"), ("E4", "B4"), ("D4", "F4"), ("E4", "C5"), ("B3", "E4"))):
-        tremolo(b, r, c, sec * 8 + 6, 0, f0, bar_s * 2.6, 0.25, 0.15 * (-1) ** sec, end=f1, dep=0.6, bright=1.35, att=0.9, rel=0.03)
+        tremolo(bows, r, c, sec * 8 + 6, 0, f0, bar_s * 2.6, 0.21, 0.15 * (-1) ** sec, end=f1, dep=0.6, bright=1.35, att=0.9, rel=0.03)
         b.put(I.gong_swell(r, 124, bar_s, 1.0), c.at(sec * 8 + 7), 0.26, 0.0, rev=0.4)
-        # the sledge gathers speed on the edge of the anvil through the last bar and a half
+        # the sledge gathers speed on the edge of the anvil through the last bar and a half; on E6, an even partial of the
+        # low E that the reed holds there and so nearly missing in it
         at, gap, k = 0.0, 0.30, 0
         while at < bar_s * 1.46:
             u = at / (bar_s * 1.46)
-            b.put(I.anvil(r, KILN_EDGE * 0.75, 0.30 + 0.6 * u, hot=k % 2 == 0, ring=0.4), c.at(sec * 8 + 6, 5) + ns(at), 0.07 + 0.16 * u, 0.5 - 0.3 * u, rev=0.3)
+            b.put(I.anvil(r, KILN_EDGE, 0.30 + 0.6 * u, hot=k % 2 == 0, ring=0.4), c.at(sec * 8 + 6, 5) + ns(at), 0.06 + 0.14 * u, 0.5 - 0.3 * u, rev=0.3)
             at += gap
             gap = max(gap * 0.925, 0.085)
             k += 1
+    # the shaking bows step back while the tune sounds and close in again in its rests
+    hop = 480                                                                # divides the loop, so that the curve closes
+    on = np.zeros(c.n // hop)
+    for a, d, _m, _tg in W.parse(p["lead"], 10):
+        # further where they climb at the end of a section: there they arrive on the very note that the reed holds
+        on[int(a * c.unit / hop):int((a + d) * c.unit / hop)] = 2.0 if a // 10 % 8 >= 6 else 1.0
+    h = np.hanning(33)
+    on = np.convolve(np.concatenate([on[-16:], on, on[:16]]), h / h.sum(), "valid")
+    back = 10 ** (KILN_BOWS_BACK_DB / 20 * np.interp(np.arange(c.n) / hop, np.arange(len(on) + 1), np.append(on, on[0])))
+    b.dry += bows.dry * back
+    b.send += bows.send * back
     # low bows three against the limp: 3+3+2+2 under 2+3+2+3, and turned round in the middle section
     figs = ((0, 3, 6, 8), (0, 3, 8), (0, 1, 6, 8), (0, 3, 6))
     for bar in range(p["bars"]):
@@ -825,9 +843,11 @@ def kiln_tension():
             x = x * np.clip(t / 0.010, 0, 1) * np.exp(-np.maximum(t - 0.05, 0) / (d * 0.45))
             x /= max(np.max(np.abs(x)), 1e-9)
             b.put(x, human(r, limp(c, bar, u), 3), 0.34 if k == 0 else 0.26, 0.12 - 0.1 * k, rev=0.2)
+        blows = [i + k for i, ch in enumerate(KILN_GROOVES.get(KILN_FORM[bar], {}).get("H", "")) if ch == "x" for k in (0, 1)]
         for s in range(20):                                                    # small coal in a sieve
             acc = 1.0 if s in (0, 4, 10, 14) else 0.42 + 0.14 * (s % 2 == 0)
             acc *= 1.0 + (0.4 * s / 20 if bar % 8 >= 6 else 0)
+            acc *= 0.7 if s in blows else 1.0                                  # leaves room for the ring of the hammer that falls here
             b.put(I.shaker(r, acc * r.uniform(0.8, 1.15), 0.06, 1500, 5200), human(r, limp(c, bar, s * 0.5), 4), 0.17, -0.45 if s % 2 else -0.2, rev=0.12)
     return b.mixdown(p["room"], 0.6), dict(low_db=-3.0, bells=[(3300, -4.0, 0.7), (760, 1.5, 0.9)])
 
@@ -838,6 +858,21 @@ def kiln_lead():
     b = Bus(c.n, True, r)
     for pos, x in sing(r, I.reed_line, W.parse(p["lead"], 10), c, shape=0.20, base=0.76, longest=5.0):
         b.put(x, human(r, pos + ns(0.008), 6), 0.5, -0.1, rev=0.38)
+    # a hand on the fader: the soft low notes come up two thirds of the way to the high ones, and the tune's return in the last section stands higher
+    hop = 480
+    p2 = np.maximum((b.dry ** 2).sum(axis=0).reshape(-1, hop).mean(axis=1), 1e-9)
+    h = np.hanning(103)                                                      # about a second
+    wrap = lambda q: np.convolve(np.concatenate([q[-51:], q, q[:51]]), h / h.sum(), "valid")  # noqa: E731
+    on = p2 > 0.03 * np.median(p2)
+    lvl = 10 * np.log10(wrap(p2 * on) / np.maximum(wrap(on * 1.0), 1e-3) + 1e-9)
+    ride = wrap(np.clip(-0.65 * (lvl - np.median(lvl[on])), -2.0, 4.5) * on)
+    ride += KILN_RETURN_DB * np.interp(np.arange(len(ride)) * hop, [c.at(32) - ns(0.4), c.at(32) - ns(0.1), c.n - ns(0.3), c.n], [0, 1, 1, 0])
+    gain = 10 ** (np.interp(np.arange(c.n) / hop, np.arange(len(ride) + 1), np.append(ride, ride[0])) / 20)
+    b.dry *= gain
+    b.send *= gain
+    for a, d, m, _tg in W.parse(p["lead"], 10):                              # there the metal tongues say it with the reed, an octave up
+        if a >= 320 and d >= 2:
+            b.put(I.tongue(r, hz(m + 12), 0.85, 0.8 + 0.30 * d, 0.45), human(r, limp(c, int(a // 10), a % 10) + ns(0.014), 5), 0.13, 0.35, rev=0.5)
     return b.mixdown(p["room"], 0.9), dict(low_db=-6.0, low_hz=260, bells=[(3300, -3.0, 0.7)])
 
 
@@ -1159,7 +1194,7 @@ STEMS = {
     "cistern": {"bed": (cistern_bed, -26.0), "pulse": (cistern_pulse, -23.0), "drums": (cistern_drums, -20.0),
                 "tension": (cistern_tension, -22.5), "lead": (cistern_lead, -22.5), "alt": (cistern_alt, -22.5)},
     "kiln": {"bed": (kiln_bed, -26.0), "pulse": (kiln_pulse, -23.0), "drums": (kiln_drums, -20.0), "tension": (kiln_tension, -22.5),
-             "lead": (kiln_lead, -20.8), "alt": (kiln_alt, -22.3)},
+             "lead": (kiln_lead, -19.3), "alt": (kiln_alt, -21.4)},
     "theme": {"bed": (theme_bed, -21.5), "lead": (theme_lead, -20.0)},
 }
 SET_LUFS = -16.0

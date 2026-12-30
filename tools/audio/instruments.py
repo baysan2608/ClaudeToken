@@ -649,13 +649,13 @@ def anvil(r, f, vel=1.0, hot=False, ring=1.0, spot=0):
             x = fr * contact
             force = abs(np.cos(np.pi * x) / max(abs(1 - 4 * x * x), 0.05))
             a = (at[spot] + rr.normal(0, 0.22)) * force / ratio ** 0.35       # he never hits the same place twice
-            tau = ring * (0.075 if hot else 0.42) / (1 + 0.55 * (ratio - 1)) * (0.45 if i == 0 else 1.0)     # the stump eats the lowest
+            tau = ring * (0.12 if hot else 0.42) / (1 + 0.55 * (ratio - 1)) * (0.45 if i == 0 else 1.0)     # the stump eats the lowest
             y += a * np.sin(TWO_PI * fr * t) * np.exp(-t / tau)
         y /= max(np.max(np.abs(y)), 1e-9)
         w = rr.standard_normal(n)
         # face of the hammer, stump under the anvil, scale that jumps off
         y += (0.55 if hot else 0.22) * bp(w, 500 if hot else 1400, 2600 if hot else 6500) * np.exp(-t / (0.0045 if hot else 0.0012))
-        y += (0.75 if hot else 0.12) * np.sin(TWO_PI * 148 * t * (1 + 0.10 * np.exp(-t / 0.02))) * np.exp(-t / 0.045)
+        y += (0.38 if hot else 0.10) * np.sin(TWO_PI * 148 * t * (1 + 0.10 * np.exp(-t / 0.02))) * np.exp(-t / 0.045)
         y *= 1 - np.exp(-t / 0.00012)
         y /= max(np.max(np.abs(y)), 1e-9)
         _steel[key] = fade_tail(y, 0.12)
