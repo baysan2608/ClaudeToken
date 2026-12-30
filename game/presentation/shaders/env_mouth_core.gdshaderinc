@@ -10,6 +10,9 @@ uniform sampler2D grunge_tex : repeat_enable, filter_linear_mipmap;
 uniform float power = 1.0;
 uniform float motion : hint_range(0.0, 1.0) = 1.0;
 
+uniform vec4 cold = vec4(0.0);          // x, z, radius and 1..0 how cold: a kiln nobody has lit (Quiet Hour)
+
+varying mediump float v_lit;
 uniform vec4 mouth_at[12];              // of the fires that can be used (ArenaView.burn): x, z, how strongly it burns (0..1.4), how high it stands
 uniform int mouths = 0;
 
@@ -22,6 +25,7 @@ void vertex() {
 #ifdef ENV_FADE
 	v_fade = env_fade(w);
 #endif
+	v_lit = 1.0 - cold.w * step(length(w.xz - cold.xy), cold.z);
 	vec2 c = floor((w.xz + 0.5) * 0.7);
 	v_id = vec3(fract(sin(dot(c, vec2(12.99, 78.23))) * 437.58) * 7.0, 0.0, w.y);
 	v_id.y = env_flicker(TIME * motion + v_id.x * 3.0);
@@ -63,5 +67,5 @@ void fragment() {
 	fl *= mix(0.30, 1.0, smoothstep(0.10, 0.24, y + (g2.g - 0.5) * 0.06));      // a dark line of charred wood between embers and flames
 	fl *= on * (1.0 + 0.8 * more);
 	bed *= mix(vec3(0.24, 0.055, 0.016), vec3(1.0), on * on) * (1.0 + 0.6 * more);      // put out: a red rest between dark coals
-	ALBEDO = mix(bed, fl, fire) * COLOR.a * power * v_id.y * v_fog.a + v_fog.rgb;
+	ALBEDO = mix(vec3(0.010, 0.009, 0.010) * (0.4 + g.g), mix(bed, fl, fire) * COLOR.a * power * v_id.y, v_lit) * v_fog.a + v_fog.rgb;
 }

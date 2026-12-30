@@ -2229,6 +2229,44 @@ def tell_cyclone(r):
     return (pipe + 0.75 * wind) * gate * (0.55 + 0.45 * np.clip(t / 0.3, 0, 1)) * np.clip((0.36 - t) / 0.03, 0, 1) * np.clip(t / 0.006, 0, 1)
 
 
+def _rotor(r, n, lo, hi):
+    """The turn of tell_cyclone: pitch and gate of a hollow rotor that spins up."""
+    f = curve(n, [(0, vr(r, lo, 0.07)), (0.36, vr(r, hi, 0.07))], log=True)
+    turn = np.cumsum(curve(n, [(0, 11), (0.36, 30)], log=True)) / SR
+    return f, 0.12 + 0.88 * (0.5 + 0.5 * np.cos(TWO_PI * turn)) ** 1.5
+
+
+@sfx("tell_fire_whirl", "cue", -14, 2, "Rival's cyclone takes up fire: the rotor of the cyclone, an octave lower, made of flame that flutters and crackles.",
+     crest=13.0, fade_out=0.03, variants=2)
+def tell_fire_whirl(r):
+    n = ns(0.42)
+    t = tarr(n)
+    f, gate = _rotor(r, n, 165, 420)
+    growl = sat(harm_osc(f, 12, 0.85) * 0.6, 2.0)
+    roar = norm_std(tv_biquad(white(r, n), "bp", 3.4 * f + 300, 1.0))
+    tk = np.zeros(n)
+    crackle(r, tk, np.sort(r.uniform(0.02, 0.38, 22)), 900, 3600, 0.001, 0.005, amp=1.0)
+    env = (0.5 + 0.5 * np.clip(t / 0.34, 0, 1)) * np.clip((0.40 - t) / 0.03, 0, 1) * np.clip(t / 0.006, 0, 1)
+    return (0.6 * growl + 0.8 * roar) * gate * env + 0.55 * tk * env
+
+
+@sfx("tell_waterspout", "cue", -14, 2, "Rival's cyclone takes up water: the rotor of the cyclone gurgling, drops that run upward in pitch.",
+     crest=13.0, fade_out=0.03, variants=2)
+def tell_waterspout(r):
+    n = ns(0.42)
+    t = tarr(n)
+    f, gate = _rotor(r, n, 300, 760)
+    ph = TWO_PI * np.cumsum(f * (1 + 0.10 * np.sin(TWO_PI * 19 * t))) / SR
+    wet = norm_std(tv_biquad(white(r, n), "bp", 1.6 * f + 200, 2.6))
+    out = (0.7 * np.sin(ph) + 0.2 * np.sin(2 * ph) + 0.9 * wet) * gate
+    for i, at in enumerate(np.linspace(0.02, 0.33, 9)):
+        k = ns(0.055)
+        q = np.linspace(0, 1, k)
+        lo = 520 * 1.13 ** i * vr(r, 1.0, 0.06)
+        place(out, np.sin(TWO_PI * np.cumsum(lo * (1 + 0.8 * q)) / SR) * np.exp(-q * 4.0) * np.clip(q / 0.04, 0, 1), at, 1.1, check=False)
+    return out * (0.5 + 0.5 * np.clip(t / 0.34, 0, 1)) * np.clip((0.40 - t) / 0.03, 0, 1) * np.clip(t / 0.006, 0, 1)
+
+
 @sfx("tell_blaze", "cue", -14, 2, "Rival draws breath for a blaze: a low growl of flame that opens upward and flutters, no spark of the bolt in it.",
      crest=13.0, fade_out=0.03, variants=2)
 def tell_blaze(r):
@@ -2553,6 +2591,36 @@ def vane_creak(r):
     return reverb(r, y * env + 0.05 * fnoise(r, n, lo=200, hi=900) * env, 0.6, 0.18, 4500)
 
 
+@sfx("chime", "ambience", -26, 4, "One bronze tube of the chimes on the high ledge (Quiet Hour): the partials of a free bar, long and soft.", max_dur=3.2)
+def chime(r):
+    out = mixn(ns(2.6), (modal([A5, A5 * 1.003, A5 * 2.756, A5 * 5.404], [0.8, 0.5, 0.45, 0.12], [0.42, 0.38, 0.20, 0.06]), 1.0),
+               (burst(r, 0.02, lo=2500, hi=7000, att=0.0004, tau=0.004), 0.10))
+    return reverb(r, out, 0.8, 0.25, 7000, 0.01)
+
+
+@sfx("stump_hum", "ambience", -30, 4, "Wind over a broken column of the Cistern (Quiet Hour): an open pipe that hums, breathy, a note to each.", loop=True)
+def stump_hum(r):
+    n = ns(2.0); t = tarr(n); f = 220.0          # whole periods in 2 s, so the loop closes
+    y = sum(a * np.sin(TWO_PI * f * h * t + p) for h, a, p in ((1, 1.0, 0.0), (2, 0.32, 0.7), (3, 0.14, 1.9), (5, 0.04, 0.3))) * (1 + 0.10 * np.sin(TWO_PI * 1.5 * t) + 0.05 * np.sin(TWO_PI * 4.0 * t + 1))
+    b = np.fft.irfft(np.fft.rfft(white(r, n)) * np.exp(-((np.fft.rfftfreq(n, 1 / SR) - 2 * f) / 160.0) ** 2), n)
+    return y + 0.35 * norm_std(b)
+
+
+@sfx("hollow_step", "movement", -22, 2, "A step on a slab with nothing under it (Quiet Hour): a dull knock and the room below it.")
+def hollow_step(r):
+    out = mixn(ns(0.55), (modal([96, 151, 238, 412], [1.0, 0.7, 0.35, 0.15], [0.085, 0.060, 0.035, 0.015]), 1.0),
+               (fnoise(r, ns(0.05), lo=500, hi=2600) * np.exp(-tarr(ns(0.05)) / 0.008), 0.10))
+    return reverb(r, out, 0.35, 0.30, 1800, 0.012)
+
+
+@sfx("find_open", "ui", -20, 1, "Something the court has kept shows itself (Quiet Hour): low bowl, then two high ones that answer. D and A only.", max_dur=3.6)
+def find_open(r):
+    out = np.zeros(ns(3.0))
+    for tt, f, g in ((0.0, D4, 1.0), (0.35, A4, 0.6), (0.80, D5, 0.55), (1.35, A5, 0.35)):
+        place(out, modal([f, f * 1.0025, f * 2.71, f * 5.15], [0.7, 0.5, 0.22, 0.05], [0.50, 0.44, 0.16, 0.04]), tt, 0.5 * g, check=False)
+    return reverb(r, out, 0.9, 0.28, 5000, 0.012)
+
+
 # ---------------------------------------------------------------------------
 # MIX: the one place where relative playback levels are balanced
 # (K-weighted loudest-100 ms, before 3D attenuation and bus volume)
@@ -2565,7 +2633,7 @@ MIX = {
     "perfect_deflect": -10.0, "deflect": -13.0, "block": -15.5, "guard_break": -11.0, "knockdown": -13.0,
     "hit_heavy": -12.0, "hit_light": -15.0, "control_lost": -18.0, "charge_ready": -10.0,
     "tell_lightning": -8.5, "tell_earth": -10.0, "tell_earth_heavy": -10.0, "tell_heat": -10.0, "tell_launch": -12.0,
-    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0, "tell_ice": -11.0, "tell_cyclone": -11.0, "tell_blaze": -11.0, "tell_shove": -11.0,
+    "tell_flare": -14.0, "tell_gust": -14.0, "tell_lash": -14.0, "tell_ice": -11.0, "tell_cyclone": -11.0, "tell_fire_whirl": -11.0, "tell_waterspout": -11.0, "tell_blaze": -11.0, "tell_shove": -11.0,
     "near_miss": -15.0, "body_slam": -13.0,
     # the element in a hit, on top of hit_light / hit_heavy
     "hit_stone": -16.0, "hit_water": -16.0, "hit_ice": -16.5, "hit_fire": -15.5, "hit_air": -16.0, "hit_bolt": -16.0,
@@ -2593,7 +2661,7 @@ MIX = {
     # interface
     "ui_tap": -27.0, "ui_select": -22.0, "ui_back": -24.0, "element_earth": -21.0, "element_water": -21.0,
     "element_fire": -21.0, "element_air": -21.0, "unlock": -16.0, "tick": -22.0, "challenge_fail": -19.0,
-    "vane_creak": -26.0,
+    "vane_creak": -26.0, "chime": -27.0, "hollow_step": -21.0, "stump_hum": -29.0, "find_open": -20.0,
 }
 
 PRIORITY = {"cue": 100, "combat": 80, "ui": 90, "lightning": 70, "earth": 60, "fire": 60, "water": 55,

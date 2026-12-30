@@ -59,6 +59,8 @@ static func on_tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorIn
 			if not it.attack_held:
 				inst.data["released"] = true
 			inst.data["face"] = w.aim_dir(a, it)
+			if inst.phase == ActionInst.P.CHARGE and inst.data.has("told"):
+				Whirl.watch(w, a, inst)
 			if inst.phase == ActionInst.P.CHARGE and inst.data.get("released", false) and inst.total >= float(inst.def.heavy_min):
 				if w.spend_focus(a, float(inst.def.heavy_cost) - float(inst.def.cost)):
 					w.set_phase(a, inst, ActionInst.P.ACTIVE)
@@ -102,16 +104,31 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 	var cone := float(d.heavy_cone) if heavy else float(d.cone)
 	var knock := float(d.heavy_knock) if heavy else float(d.knock)
 	var dir: Vector3 = inst.data.face
-	if heavy and _breaks_on_stone(w, a, inst, dir, rng_m, cone):
+	var load := Whirl.take_up(w, a, inst, dir) if heavy else {"kind": ""}
+	var hits := w.actors_in_cone(a, dir, rng_m, cone)
+	for t in hits:
+		if Whirl.put_out_by(w, t, dir, load):
+			load.kind = ""
+	if heavy and _breaks(w, a, inst, dir, rng_m, cone, load):
 		return
-	w.emit("gust", {"actor": a.id, "dir": dir, "range": rng_m, "heavy": heavy})
+	var gust := {"actor": a.id, "dir": dir, "range": rng_m, "heavy": heavy}
+	if load.kind != "":
+		gust["whirl"] = load.kind
+		gust["from"] = load.at
+	w.emit("gust", gust)
 	if heavy:
 		Gale.load_up(w, a, dir)            # before the blow: whoever it lifts still stood in the puddle
-	for t in w.actors_in_cone(a, dir, rng_m, cone):
-		w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id,
-			"damage": d.heavy_damage if heavy else d.damage, "balance": d.heavy_balance if heavy else d.balance,
-			"knock": dir * knock + Vector3(0, 1.5, 0), "kind": "air", "from": a.chest()})
+	var blow: Array = Whirl.blow(load.kind, d) if heavy else [d.damage, d.balance, knock]
+	var on := Vector3.INF              # where a waterspout comes down: on whom it met
+	for t in hits:
+		if on == Vector3.INF or t.id == a.lock_target:
+			on = t.pos
+		var res := w.hit_actor(t, {"attacker": a.id, "attack_id": inst.attack_id, "damage": blow[0], "balance": blow[1],
+			"knock": dir * float(blow[2]) + Vector3(0, 1.5, 0), "kind": load.kind if load.kind != "" else "air", "from": a.chest()})
+		if load.kind == Whirl.WATER and not res in ["evaded", "perfect", "dup"]:
+			t.wetness = 1.0
 	if heavy:
+		Whirl.come_down(w, a, dir, load, rng_m, on)
 		Cover.blown(w, a, dir, rng_m, cone)
 	var cos_lim := cos(deg_to_rad(cone))
 	var light := OPEN_WIND_MASS if a.boons.has("open_wind") else LIGHT_MASS
@@ -151,10 +168,10 @@ static func _push(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 
 
 ## A cyclone needs somewhere to go. A wall that comes up in front of somebody just as it arrives (a perfect Earth guard) throws it
-## back in the face of whoever called it.
-static func _breaks_on_stone(w: CombatWorld, a: ActorState, inst: ActionInst, dir: Vector3, rng_m: float, cone: float) -> bool:
+## back in the face of whoever called it. One that carries fire or water (Whirl) goes back from any perfect guard, as what it is.
+static func _breaks(w: CombatWorld, a: ActorState, inst: ActionInst, dir: Vector3, rng_m: float, cone: float, load: Dictionary) -> bool:
 	for t in w.actors:
-		if t.team == a.team or t.health <= 0.0 or not t.grounded or not t.guarding or w.guard_element(t) != Sim.Element.EARTH or not w.perfect_guard(t):
+		if t.team == a.team or t.health <= 0.0 or not t.grounded or not t.guarding or (load.kind == "" and w.guard_element(t) != Sim.Element.EARTH) or not w.perfect_guard(t):
 			continue
 		var to := Vector3(t.pos.x - a.pos.x, 0, t.pos.z - a.pos.z)
 		if to.length() > rng_m + Sim.ACTOR_RADIUS or to.normalized().dot(dir) < cos(deg_to_rad(cone)) or t.forward().dot(dir) > 0.15:
@@ -162,15 +179,23 @@ static func _breaks_on_stone(w: CombatWorld, a: ActorState, inst: ActionInst, di
 		if not w.arena.has_los(a.chest(), t.chest()):
 			continue
 		# Two winds, so that what is seen is what happens: one that ends at the wall ("broken"), and one that goes home.
-		w.emit("gust", {"actor": a.id, "dir": dir, "range": maxf(0.6, to.length() - ActCommon.WALL_DIST - 0.2), "heavy": true, "broken": true})
-		w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "wind", "kind": "air"})
-		w.emit("gust", {"actor": t.id, "dir": -to.normalized(), "range": to.length(), "heavy": true, "returned": true})
+		w.emit("gust", {"actor": a.id, "dir": dir, "range": maxf(0.6, to.length() - ActCommon.WALL_DIST - 0.2), "heavy": true, "broken": true}.merged(_told(load)))
+		w.emit("perfect_deflect", {"actor": t.id, "attacker": a.id, "attack": inst.attack_id, "verb": "wind", "kind": load.kind if load.kind != "" else "air"})
+		w.emit("gust", {"actor": t.id, "dir": -to.normalized(), "range": to.length(), "heavy": true, "returned": true}.merged(_told(load)))
 		w.reward_turn(t, "wind")
 		Gale.drop(w, a, dir)
 		t.blocked_tick = w.tick
 		inst.data["recoil"] = CombatWorld.RECOIL
-		w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": WIND_BACK * float(inst.def.heavy_damage),
-			"balance": WIND_BACK * float(inst.def.heavy_balance), "knock": -dir * WIND_BACK * float(inst.def.heavy_knock) + Vector3(0, 1.5, 0),
-			"kind": "air", "from": t.chest(), "unblockable": true})
+		var blow := Whirl.blow(load.kind, inst.def)
+		w.hit_actor(a, {"attacker": t.id, "attack_id": w.new_attack_id(), "damage": WIND_BACK * float(blow[0]),
+			"balance": WIND_BACK * float(blow[1]), "knock": -dir * WIND_BACK * float(blow[2]) + Vector3(0, 1.5, 0),
+			"kind": load.kind if load.kind != "" else "air", "from": t.chest(), "unblockable": true})
+		if load.kind == Whirl.WATER:
+			a.wetness = 1.0
+		Whirl.come_down(w, a, dir, load, rng_m, a.pos)
 		return true
 	return false
+
+
+static func _told(load: Dictionary) -> Dictionary:
+	return {"whirl": load.kind, "from": load.at} if load.kind != "" else {}

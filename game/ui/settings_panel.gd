@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends Control
 ## The menu: a navigation rail on the left (Resume, Training Path, Practice, Settings, Controls, Leave) and one page on
-## the right: OverviewPage, PathPage, PracticePage, the settings rows built here, ControlsPage, AboutPage. Pausing opens it on the overview page and pauses the tree (it runs with process_mode ALWAYS); closing
+## the right: OverviewPage, WayPage, PracticePage, the settings rows built here, ControlsPage, AboutPage. Pausing opens it on the overview page and pauses the tree (it runs with process_mode ALWAYS); closing
 ## resumes. The title screen opens the same pages with open_page(): then the rail offers Back instead and the scene
 ## behind keeps moving.
 ##
@@ -39,6 +39,7 @@ const OPEN_S := 0.20                # the slab unfolds
 const CLOSE_S := 0.12               # ... and folds away
 const LEAF_SHUT_S := 0.07           # the page's leaf closes with the old page
 const BOARD_S := 0.20               # ... and gives way to the fighter in the court, or comes back
+const HEIGHT_S := 0.16              # the lower edge follows the page
 const LEAF_OPEN_S := 0.13           # ... and opens with the new one, out of the row that was pressed
 const STEP_S := 0.03                # what is on a board comes one step after it, the page one step after its title
 const FADE_S := 0.12                # all that is left of it with reduced motion
@@ -68,9 +69,6 @@ var _practice_items: Array[Dictionary] = []
 var _overview := {"title": "", "objective": "", "challenge": "", "element": 0}
 var _lists_stale := true            # Practice and Training Path are built when they are looked at
 
-## The Training Path as the list it was (PathPage), or as a way through the valley (WayPage).
-static var path_as_list := false
-
 ## The court behind the Colours page (Game sets it). Without one the page brings its own stage.
 var court: CourtStage = null
 var _beside := false                  # the board has shrunk to the list at the right of the fighter (or under him, in a tall window)
@@ -96,14 +94,15 @@ var _practice_scroll: ScrollContainer
 var _practice_box: VBoxContainer
 var _path_scroll: ScrollContainer
 var _way: WayPage = null
+var _practice: PracticePage
 var _path_box: VBoxContainer
-var _path_page: PathPage = null
 var _about: AboutPage
 var _look: LookPage
 var _leave_btn: Button
 var _asked := false                       # ... has been pressed once and says so
 var _asking: Tween = null
 var _level_box: Control
+var _smooth: MenuWidgets.Switch            # 120 pictures a second; null where no screen shows them
 var _resume_btn: Button
 var _back_btn: Button
 var _confirm_dim: ColorRect
@@ -114,6 +113,9 @@ var _anim: Tween
 var _leaf: Control                  # everything right of the rail's bronze rule: it folds about that rule from page to page
 var _turn: Tween
 var _board: Tween
+var _height: Tween                 # the lower edge on its way
+var _to_height := 0.0
+var _most := 0.0                   # the highest the board may be on this screen
 var _was: CanvasItem = null         # the page that is still closing: gone for everybody, only its picture is there
 var _title_was: Label
 var _text := 1.0                    # the text size it was built with
@@ -315,6 +317,7 @@ func _build() -> void:
 	body.add_child(right)
 	var head := MenuWidgets.hbox(2.2 * _u)
 	right.add_child(head)
+	head.resized.connect(func() -> void: _seat_play.call_deferred())
 	_side_back = MenuWidgets.button("Back", UiStyle.Glyph.BACK, _u, &"PrimaryButton")
 	_side_back.name = "SideBack"
 	_side_back.custom_minimum_size.y = 7.2 * _u
@@ -341,12 +344,11 @@ func _build() -> void:
 	_practice_scroll = _scroll(_practice_box)
 	_path_box = MenuWidgets.vbox(1.0 * _u)
 	_path_scroll = _scroll(_path_box)
-	if not path_as_list:          # the way fills the page and scrolls in itself
-		_path_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		var m := _path_box.get_parent() as MarginContainer
-		m.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		m.add_theme_constant_override("margin_right", 0)
-		m.add_theme_constant_override("margin_bottom", 0)
+	_path_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO          # the way fills the page and scrolls in itself
+	var m := _path_box.get_parent() as MarginContainer
+	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_right", 0)
+	m.add_theme_constant_override("margin_bottom", 0)
 	_settings_root = MenuWidgets.hbox(COLUMN_GAP * _u)
 	_settings_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_settings_box = _settings_column()
@@ -361,6 +363,12 @@ func _build() -> void:
 		p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		p.visible = false
 		_content.add_child(p)
+
+		var sc := p as ScrollContainer if p is ScrollContainer else null
+		for c in p.find_children("*", "ScrollContainer", true, false):
+			sc = c if sc == null else sc
+		if sc != null and sc.get_child_count() > 0:
+			(sc.get_child(0) as Control).minimum_size_changed.connect(func() -> void: _fit_board.call_deferred())
 
 	_build_confirm()
 	_save_timer = Timer.new()
@@ -528,11 +536,16 @@ func _add_slider(prop: String, label: String, lo: float, hi: float, step: float,
 	s.value_changed.connect(func(val: float) -> void: _on_slider(prop, val))
 
 
-func _add_toggle(prop: String, label: String) -> void:
+func _switch(label: String) -> MenuWidgets.Switch:
 	var c := MenuWidgets.Switch.new(label)
 	c.custom_minimum_size.y = _row_height()
 	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if (_narrow or _two_columns) and _text > 1.0 else TextServer.AUTOWRAP_OFF
 	_settings_box.add_child(c)
+	return c
+
+
+func _add_toggle(prop: String, label: String) -> void:
+	var c := _switch(label)
 	_bindings[prop] = {"ctl": c, "kind": "toggle"}
 	c.toggled.connect(func(on: bool) -> void: _on_toggle(prop, on))
 
@@ -604,6 +617,16 @@ func _build_settings_rows() -> void:
 
 	_section("Reading")
 	_add_choice("text_size", "Text size", ["100%", "115%", "130%"], GameSettings.TEXT_SIZES)
+
+	_smooth = null
+	if Smoothness.here:
+		_section("Picture")
+		_smooth = _switch("120 pictures a second")
+		_smooth.set_pressed_no_signal(Smoothness.wished())
+		_smooth.toggled.connect(func(on: bool) -> void: Smoothness.wish(on))
+		var from := MenuWidgets.body("From the next start on. Smoother, but warmer and harder on the battery.", _u, UiStyle.INK_DIM)
+		from.mouse_filter = Control.MOUSE_FILTER_PASS
+		_settings_box.add_child(from)
 
 	_section("Comfort and feedback")
 	_add_slider("screen_shake", "Screen shake", 0.0, 1.0, 0.05, "%")
@@ -689,7 +712,7 @@ func _rebuild_level() -> void:
 func _rebuild_overview() -> void:
 	_clear(_overview_box)
 	_overview.merge({"attacks": _practice_items.filter(func(it: Dictionary) -> bool: return it.get("kind", "") == "answers"), "columns": _columns()}, true)
-	var page := OverviewPage.new(_overview, _u)
+	var page := OverviewPage.new(_overview, _u, _narrow)
 	page.answers_picked.connect(_on_practice_chosen)
 	page.restart_pressed.connect(_on_restart.bind(reset_requested))
 	page.restart_round_pressed.connect(_on_restart.bind(restart_round_requested))
@@ -713,45 +736,43 @@ func _rebuild_lists() -> void:
 	pr.place_picked.connect(_on_place)
 	pr.lab_mode_picked.connect(lab_mode_changed.emit)
 	_practice_box.add_child(pr)
-	_path_page = null
+	_practice = pr
+	if pr.play != null:
+		pr.tree_exited.connect(pr.play.queue_free)
+		_seat_play.call_deferred()
 	_way = null
-	if progress != null and not path_as_list:
+	if progress != null:
 		_way = WayPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _card)
 		_way.chosen.connect(_on_practice_chosen)
 		_path_box.add_child(_way)
 		_title.get_parent().add_child(_way.go)
-	elif progress != null:
-		_path_page = PathPage.new(Scenarios.path_items(progress), TrainingPath.next_open(progress), _u, _columns())
-		_path_page.chosen.connect(_on_practice_chosen)
-		_path_box.add_child(_path_page)
+
+
+## On a phone Practice has its two ways into free play in its head, as the way has Continue, where the title leaves them room: the courts under it can be seen then.
+func _seat_play() -> void:
+	if _practice == null or not is_instance_valid(_practice.play) or not _title.is_inside_tree():
+		return
+	var head := _title.get_parent() as Control
+	var play := _practice.play
+	var room := head.size.x - _title.get_minimum_size().x - 2.2 * _u
+	var signs := _practice.play_width(true) <= room
+	var seat: Node = head if signs or _practice.play_width(false) <= room else _practice
+	if play.get_parent() != seat:
+		play.get_parent().remove_child(play)
+		seat.add_child(play)
+		if seat == _practice:
+			seat.move_child(play, 0)
+	if seat == _practice:
+		_practice.play_width(true)
+		for c: Control in play.get_children():
+			c.custom_minimum_size.x = 0.0
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL if seat == _practice else Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	play.visible = seat == _practice or _page == Page.PRACTICE
 
 
 func _columns() -> int:
 	var w := get_viewport().get_visible_rect().size.x / _u if is_inside_tree() else 140.0
 	return 2 if w > 160.0 else 1
-
-
-## The page opens on the item to go on with, not at its top.
-func _bring_up_path() -> void:
-	if _way != null:
-		_way.open()
-		return
-	# Wrapped text settles over a few frames after the page was built.
-	var last := -1.0
-	for i in 10:
-		await get_tree().process_frame
-		if _path_box.size.y == last and last > 0.0 and i > 1:
-			break
-		last = _path_box.size.y
-	if _page != Page.PATH or _path_page == null or _path_page.here == null or not _open:
-		return
-	# From the chapter's heading on, as long as the item itself is in full view.
-	var here := _path_page.here
-	var shift := _path_scroll.scroll_vertical - _path_scroll.global_position.y
-	var top := _path_page.here_head.global_position.y + shift
-	var bottom := here.get_global_rect().end.y + shift
-	MenuWidgets.focus(here)       # first: following the focus moves the page too, from where it stands now
-	_path_scroll.scroll_vertical = int(maxf(top - 3.5 * _u, bottom + 1.0 * _u - _path_scroll.size.y))
 
 
 ## Settings opened at the Assist group. Wrapped text settles over a few frames after the page was built.
@@ -781,6 +802,11 @@ func _relayout() -> void:
 	# In a window taller than wide the pages get the room above and below: more of a list at once, less to scroll.
 	var h := minf(area.size.y, INF if area.size.y > area.size.x * 1.15 else 130.0 * _u)
 	var rect := Rect2(area.position + (area.size - Vector2(w, h)) * 0.5, Vector2(w, h))
+	_most = h
+	_to_height = _board_height()
+	if _height != null:
+		_height.kill()
+	rect.size.y = _to_height               # the upper edge stays: the rail does not move from page to page
 	if _beside:
 		rect = area
 		if area.size.y > area.size.x * 1.15:
@@ -799,6 +825,41 @@ func _relayout() -> void:
 	_card.position = rect.position
 	_card.size = rect.size
 	_confirm_card.custom_minimum_size.x = minf(area.size.x, 92.0 * _u)
+
+
+## How high the board is for the page on it: on a phone all there is, elsewhere it ends where the page (or the rail) ends. The way fills what it gets.
+func _board_height() -> float:
+	if _short or _page == Page.PATH or not _built or _card.get_child_count() == 0:
+		return _most
+	var page := _pages[_page]
+	var sc: ScrollContainer = page as ScrollContainer
+	var more := 0.0
+	if sc == null:
+		for c in page.find_children("*", "ScrollContainer", true, false):
+			sc = c
+			break
+		if sc == null:
+			return _most
+		more = page.get_combined_minimum_size().y
+	var frame := _card.get_theme_stylebox("panel").get_minimum_size().y
+	return minf(_most, frame + maxf(_rail.get_combined_minimum_size().y, _leaf.get_combined_minimum_size().y + more + (sc.get_child(0) as Control).get_combined_minimum_size().y))
+
+
+## The page has another height than a moment ago, or it is another page: the lower edge goes there.
+func _fit_board() -> void:
+	if not _built or not _open or _beside or _short:
+		return
+	var h := _board_height()
+	if absf(h - _to_height) < 0.5 and (_height != null and _height.is_valid() or absf(_card.size.y - h) < 0.5):
+		return
+	_to_height = h
+	if _height != null:
+		_height.kill()
+	if not MenuWidgets.moves() or not is_inside_tree() or Engine.get_process_frames() < _open_frame + 6:
+		_card.size.y = h
+		return
+	_height = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	_height.tween_property(_card, "size:y", h, HEIGHT_S).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _rebuild_all() -> void:
@@ -845,8 +906,10 @@ func _show_page(p: int) -> void:
 		(_pages[p] as ScrollContainer).scroll_vertical = 0
 	if (p == Page.PRACTICE or p == Page.PATH) and _lists_stale:
 		_rebuild_lists()
-	if p == Page.PATH and is_inside_tree():
-		_bring_up_path()
+	_seat_play()
+	_fit_board.call_deferred()
+	if p == Page.PATH and _way != null and is_inside_tree():
+		_way.open()
 	if p == Page.SETTINGS and jump == "assist" and is_inside_tree():
 		jump = ""
 		_bring_up_assist()
@@ -1159,6 +1222,8 @@ func _on_confirm_reset_progress() -> void:
 func _on_reset_defaults() -> void:
 	settings.reset_to_defaults()
 	refresh_from_settings()
+	if _smooth != null:
+		_smooth.button_pressed = false
 	if _text != UiStyle.text_scale:
 		_relayout.call_deferred()
 	_queue_save()

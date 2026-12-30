@@ -10,7 +10,8 @@ extends SceneTree
 ## them), and the hue (how far apart the means are in CIE a*b*). The last line has the mean of all places and the worst value of each.
 ## --theme=<light> for another light, --player: the player in the rival's place, --stone=<m>: also a hostile stone of that radius raised beside them
 ## (the darker half of its pixels, the brightest 15 %, what is around it, and how far the hue of that edge is from the surroundings', CIE a*b*).
-## Particles that live on the GPU have had no frames to move in: judge those in capture.sh. Prints draw calls, primitives and texture memory.
+## Particles that live on the GPU have had no frames to move in: judge those in capture.sh. Prints draw calls, primitives, texture memory and nodes. Not the time: the software renderer in
+## a shared container takes half or twice as long for the same picture from one second to the next, also in processor time.
 
 var game: Game
 var out := "/tmp/stills"
@@ -246,5 +247,5 @@ func _still(nm: String) -> void:
 	RenderingServer.force_draw(false)
 	root.get_texture().get_image().save_jpg(out.path_join(nm + ".jpg"), 0.92)
 	var info := func(what: RenderingServer.RenderingInfo) -> int: return RenderingServer.get_rendering_info(what)
-	print("%s  draws %d  primitives %d  textures %d MB" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20])
+	print("%s  draws %d  primitives %d  textures %d MB  nodes %d" % [nm, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		info.call(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(info.call(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) >> 20, root.get_tree().get_node_count()])

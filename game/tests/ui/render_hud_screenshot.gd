@@ -110,7 +110,6 @@ func _run() -> void:
 		await game.body_views.pool.warmed
 	RenderingServer.render_loop_enabled = false      # from here on only _save draws
 	print("device=%s window=%s viewport=%s ppm=%.2f unit=%.2f" % [device, root.size, root.get_visible_rect().size, UiScale.px_per_mm(root), UiScale.ui_unit(root)])
-	SettingsPanel.path_as_list = "--list" in OS.get_cmdline_user_args()          # the Training Path as the list it was
 	for shot in _arg("take", ALL).split(","):
 		_failed = ""
 		await _shot(shot)
@@ -268,9 +267,6 @@ func _shot(shot: String) -> void:
 							if sp._way.items[w].kind == "duel" and sp._way.items[w].state == "done":
 								sp._way.choose(w)
 						await _frames(6)
-					elif shot == "pathmarks":        # the finished chapters are folded
-						for c in sp._path_box.find_children("Chapter *", "", true, false):
-							(c as Button).pressed.emit()
 					await _frames(10)
 					var tabs := (sp._practice_box if shot == "marks" else sp._path_box).find_children("*", "", true, false).filter(
 						func(n: Node) -> bool: return n is MarkStamps.Tab and (n as Control).is_visible_in_tree())
@@ -316,6 +312,13 @@ func _shot(shot: String) -> void:
 					sp._practice_scroll.scroll_vertical = int(cards.global_position.y - sp._practice_scroll.global_position.y - 90.0)
 				"about":
 					sp._on_nav(SettingsPanel.Page.ABOUT)
+				"report":            # what the page About says about this device (RunReport), here with a minute that nobody played
+					for i in 3600:
+						game.report.frame(game.court_key(), 16.6 if i % 400 != 0 else 41.0)
+					game.report.step(1)
+					sp._on_nav(SettingsPanel.Page.ABOUT)
+					await _frames(3)
+					sp._about.scroll_vertical = int(sp._about._runs.global_position.y - sp._about.global_position.y - 6.0)
 				"look":
 					sp._on_nav(SettingsPanel.Page.LOOK)
 					await _frames(40)

@@ -431,7 +431,7 @@ func _wind() -> void:
 	root.add_child(push)
 	for x: float in [-0.4, 0.0, 0.3]:
 		push.fields().focus = Vector3(x, 1.2, 3)
-		var end := Vector3(0, 0, 6.5) + push._run(Vector3(0, 0, 6.5), Vector3(0, 0, -3.5))
+		var end := Vector3(0, 0, 6.5) + AirPushFX.run(push, Vector3(0, 0, 6.5), Vector3(0, 0, -3.5))
 		_check(absf(end.x - x) > 0.5 and absf(end.x - x) < 0.8, "the column ends %.2f m beside the line to the rival" % (end.x - x))
 	push.free()
 	cam.free()

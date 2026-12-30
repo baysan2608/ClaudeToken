@@ -10,12 +10,16 @@ extends SceneTree
 ## ("repeats"). What the fastest whole run took on top is shown beside it ("besides"), with the time the main thread was
 ## ready to run but had no core ("no core", Linux only): a frame somebody else interrupted. The dummy renderer draws
 ## nothing: this is the script and scene cost, without the GPU driver's share.
+## --functions (with Godot's own -d before the --): one run, and the script functions that took the longest by themselves instead of the table. The
+## profiler slows everything down: compare its lines with each other, not with the table.
+##   tools/scripts/godot.sh --headless -d --fixed-fps 60 -s res://dev/bench.gd -- --functions --seconds=40 --duel=duel_tide@2 [--at=20.80,24.15]
+## With --at only these frames (as the list of worst frames names them), each by itself.
 ## "deferred" is what the engine calls at the end of a frame: transform flushes, layout, bones without a script.
 
 const SKIP_S := 1.0              # the first second is loading
 const FRAME_BUDGET := {"mean": 5.0, "p99": 9.0, "max": 16.0}      # ms, docs/PERF.md
 const SPIKE_MS := 8.0            # half a frame: worth a look
-const NOT_THE_GAME := [&"stand-in player"]
+const NOT_THE_GAME := [&"stand-in player", &"wait for mix"]      # (the second only without a display: AudioDirector._outruns_mix)
 
 var g: Game
 var out := ""                    # this process is one run: write the frames here
@@ -23,6 +27,8 @@ var runs := 7
 var seconds := 75.0
 var duel := "duel_tide@2"
 var csv := ""
+var functions := false         # list them
+var at_frames: PackedInt32Array = []
 var _n := 0
 var _names: Array[StringName] = []
 var _rows: Array[PackedInt32Array] = []       # per frame: microseconds by system
@@ -62,7 +68,11 @@ func _initialize() -> void:
 			"duel": duel = kv[1]
 			"csv": csv = kv[1]
 			"one": out = kv[1]
-	if out == "":
+			"functions": functions = true
+			"at":
+				for t in kv[1].split(","):
+					at_frames.append(roundi(float(t) * 60.0))
+	if out == "" and not functions:
 		_all_runs.call_deferred()
 		return
 	seed(1)
@@ -94,6 +104,8 @@ func _play() -> void:
 	await process_frame
 	_put_borders()
 	physics_frame.connect(_frame_begins)
+	if functions and at_frames.is_empty():
+		EngineDebugger.profiler_enable(&"scripts", true)
 
 
 func _put_borders() -> void:
@@ -132,6 +144,11 @@ func _frame_begins() -> void:
 	if Probe.on:
 		_frame_ends()
 	Probe.on = false
+	if at_frames.has(_n - 1):
+		EngineDebugger.profiler_enable(&"scripts", false)
+	if at_frames.has(_n):
+		print("[bench] functions of the frame at %.2f s" % (_n / 60.0))
+		EngineDebugger.profiler_enable(&"scripts", true)
 	_robot_thumb()
 	Probe.on = true
 	Probe.take()
@@ -160,7 +177,10 @@ func _frame_ends() -> void:
 	_phase = now
 	_n += 1
 	if _n >= int(seconds * 60.0):
-		_write()
+		if functions and at_frames.is_empty():
+			EngineDebugger.profiler_enable(&"scripts", false)
+		elif not functions:
+			_write()
 		physics_frame.disconnect(_frame_begins)
 		quit()
 

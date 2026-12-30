@@ -95,7 +95,7 @@ can be looked at, not worn.
 
 The sets change tunic and wraps; collar, trim and sash carry the element in hand.
 
-Right under the two Free play cards (Practice) are the three courts as they look (Quarter, Cistern, Kiln); the round
+Right under the two Free play cards (Practice; on a phone they are in the head of the page) are the three courts as they look (Quarter, Cistern, Kiln); the round
 skies on the chosen one are its lights (low sun, morning, storm, night), and the picture changes with them. Duels,
 trials and lessons keep their own; behind a rival's face is the court they are at home in.
 
@@ -186,6 +186,8 @@ is up when the fight goes on.
   tap on the card (or on the mark again) begins. The page opens on the step to go
   on with, and **Continue** stands beside the card whenever another one is
   chosen. Left and right walk step by step on keys and a pad, down is the card.
+  On a tablet and in a tall window the steps of the chapter (and of the next ones)
+  stand under the map as rows as well.
   A closed step says whom you have to beat. The three stamps beside a duel's card
   unfold their words.
 - **Practice**: Free Spar, the lab court, the free play court and light, the five rivals and their level, trials, the ten attacks of the Answers, and
@@ -264,7 +266,7 @@ PlayerInputHub (Node)                    game calls poll_frame() once per 60 Hz 
  |- DesktopInput (Node)                  keyboard / mouse / gamepad, "ff_*" InputMap actions
  '- CanvasLayer 120 (process ALWAYS)
      '- SettingsPanel (Control)           the menu; pauses the tree (not when opened over the title)
-         '- PathPage, PracticePage, OverviewPage, AboutPage, ControlsPage
+         '- WayPage, PracticePage, OverviewPage, AboutPage, ControlsPage
 
 Game also owns                           (only on a normal launch: TitleScreen.wanted())
  |- CanvasLayer 90  '- Coach              first-run hints; fed one InputFrame per tick by Game

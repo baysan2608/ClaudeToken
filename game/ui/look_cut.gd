@@ -5,12 +5,15 @@ extends RefCounted
 ##
 ##   short      the two ends of the sash are tucked in
 ##   bound      the forearms are wrapped in the cloth of the sash, which has the colour of the element; the shins keep the colour of the wraps
-##   shoulders  a shoulder cloth in the colour of the wraps, cut like the Warden's
-##   legs       trousers, the cloth at the side and shoes in the colour of the wraps
+##   shoulders  a shoulder cloth in the colour of the wraps, cut like the Warden's; what it hides of the jacket is left out
+##   mantle     a wide mantle over both shoulders and two panels at the hips, cut like the Mason's, in the colour of the wraps
+##   legs       the cloth at the side and shoes in the colour of the wraps
 
 const BODY := "outfit_player_body"
 const CLOTH_FROM := "outfit_warden_body"
+const MANTLE_FROM := "outfit_mason_body"
 const PLAIN := &"look_plain"            # meta of the mesh instance: the mesh it came with
+const CELL := 0.012
 const SLOT := {"accent": 63.0 / 255.0, "wraps": 95.0 / 255.0}      # COLOR.r of a vertex names its tint (FighterView.SLOTS)
 const CUSTOM := (7 << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (7 << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 
@@ -29,7 +32,7 @@ static func wear(f: FighterView, cut: Array) -> void:
 	if not cut.is_empty():
 		var key := ",".join(cut)
 		if not _made.has(key):
-			_made[key] = make(body, _mesh(f, CLOTH_FROM), cut)
+			_made[key] = make(body, _mesh(f, MANTLE_FROM if "mantle" in cut else CLOTH_FROM), cut)
 		want = _made[key]
 	if body.mesh != want:
 		body.mesh = want
@@ -45,10 +48,16 @@ static func _mesh(f: FighterView, called: String) -> MeshInstance3D:
 static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> ArrayMesh:
 	var from: ArrayMesh = body.get_meta(PLAIN) if body.has_meta(PLAIN) else body.mesh
 	var out := ArrayMesh.new()
+	var under := _under_cloth(other) if "shoulders" in cut and other != null else {}
 	for i in from.get_surface_count():
 		var called := from.surface_get_material(i).resource_name
 		var a := from.surface_get_arrays(i)
 		var lods := _lods(from, i)
+		if called in ["trim", "cloth", "outfit_a"]:
+			var gone := _hidden(a, under)
+			a[Mesh.ARRAY_INDEX] = _without_all(a[Mesh.ARRAY_INDEX], gone)
+			for k: float in lods:
+				lods[k] = _without_all(lods[k], gone)
 		if called == "trim":
 			var parts := _parts(a, body.skin)
 			if "bound" in cut:
@@ -62,12 +71,14 @@ static func make(body: MeshInstance3D, other: MeshInstance3D, cut: Array) -> Arr
 				for k: float in lods:
 					lods[k] = _without(lods[k], tails)
 		elif called == "cloth" and "legs" in cut:
-			_dye(a, _parts(a, body.skin), ["thigh.L", "thigh.R", "foot.L", "foot.R"], SLOT.wraps)
+			_dye(a, _parts(a, body.skin), ["foot.L", "foot.R"], SLOT.wraps)
 		elif called == "outfit_a":
 			if "legs" in cut:              # the cloth that hangs at the side, not the jacket, which reaches as far down
 				_dye(a, _parts(a, body.skin).filter(func(p: Dictionary) -> bool: return not p.bones.has("spine")), ["thigh.L", "thigh.R"], SLOT.wraps)
 			if "shoulders" in cut and other != null:
 				_add_cloth(a, lods, other)
+			if "mantle" in cut and other != null:
+				_add_cloth(a, lods, other, ["thigh.L", "thigh.R"])
 		var fmt := from.surface_get_format(i) & CUSTOM
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, fmt)
 		out.surface_set_material(i, from.surface_get_material(i))
@@ -144,8 +155,20 @@ static func _without(idx: PackedInt32Array, gone: Dictionary) -> PackedInt32Arra
 	return out
 
 
+## Without the triangles that lie in it with all three corners.
+static func _without_all(idx: PackedInt32Array, gone: Dictionary) -> PackedInt32Array:
+	if gone.is_empty():
+		return idx
+	var out := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		if not (gone.has(idx[t]) and gone.has(idx[t + 1]) and gone.has(idx[t + 2])):
+			out.append_array(idx.slice(t, t + 3))
+	return out
+
+
 ## The largest piece of the other's surface of the same material, put on over the jacket.
-static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D) -> void:
+## `with`: and every piece that hangs on one of these bones.
+static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D, with: Array = []) -> void:
 	for i in other.mesh.get_surface_count():
 		if other.mesh.surface_get_material(i).resource_name != "outfit_a":
 			continue
@@ -154,6 +177,11 @@ static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D) -> voi
 		for p in _parts(b, other.skin):
 			if (p.at as Dictionary).size() > big.size():
 				big = p.at
+		if not with.is_empty():
+			big = big.duplicate()
+			for p in _parts(b, other.skin):
+				if (p.bones as Dictionary).keys().any(func(n: String) -> bool: return n in with):
+					big.merge(p.at)
 		var base := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var n := (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var put := {}                    # vertex there -> vertex here
@@ -182,6 +210,58 @@ static func _add_cloth(a: Array, lods: Dictionary, other: MeshInstance3D) -> voi
 			lods[k] = _with(lods[k], theirs[steps[mini(at, steps.size() - 1)]] if not steps.is_empty() else b[Mesh.ARRAY_INDEX], put)
 			at += 1
 		return
+
+
+## Where the shoulder cloth lies as seen from the front and from behind: {(x, y, side) in cells of 12 mm: true}, two cells short of its hem.
+static func _under_cloth(other: MeshInstance3D) -> Dictionary:
+	var there := {}
+	for i in other.mesh.get_surface_count():
+		if other.mesh.surface_get_material(i).resource_name != "outfit_a":
+			continue
+		var b := other.mesh.surface_get_arrays(i)
+		var v: PackedVector3Array = b[Mesh.ARRAY_VERTEX]
+		var nm: PackedVector3Array = b[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = b[Mesh.ARRAY_INDEX]
+		var big := {}
+		for p in _parts(b, other.skin):
+			if (p.at as Dictionary).size() > big.size():
+				big = p.at
+		for t in range(0, idx.size(), 3):
+			if not big.has(idx[t]):
+				continue
+			var p0 := v[idx[t]]
+			var e1 := v[idx[t + 1]] - p0
+			var e2 := v[idx[t + 2]] - p0
+			var n := maxi(1, ceili(maxf(e1.length(), maxf(e2.length(), (e2 - e1).length())) / CELL * 1.5))
+			var side := signf(nm[idx[t]].z)
+			for x in n + 1:
+				for y in n + 1 - x:
+					there[_cell(p0 + e1 * (float(x) / n) + e2 * (float(y) / n), side)] = true
+		break
+	var out := {}
+	for c: Vector3i in there:
+		var all := true
+		for x in range(-2, 3):
+			for y in range(-2, 3):
+				all = all and there.has(c + Vector3i(x, y, 0))
+		if all:
+			out[c] = true
+	return out
+
+
+static func _cell(p: Vector3, side: float) -> Vector3i:
+	return Vector3i(floori(p.x / CELL), floori(p.y / CELL), int(side))
+
+
+## The jacket and its collar where the cloth hides them: left in, they show through its folds.
+static func _hidden(a: Array, under: Dictionary) -> Dictionary:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var out := {}
+	for k in v.size():
+		if under.has(_cell(v[k], signf(nm[k].z))):
+			out[k] = true
+	return out
 
 
 static func _with(idx: PackedInt32Array, more: PackedInt32Array, put: Dictionary) -> PackedInt32Array:

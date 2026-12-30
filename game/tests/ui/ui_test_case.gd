@@ -34,7 +34,6 @@ func after_each() -> void:
 			n.free()
 	_nodes.clear()
 	host.paused = false
-	SettingsPanel.path_as_list = false
 	UiScale.dpi_override = 0.0
 	UiScale.insets_override = Vector4(-1, -1, -1, -1)
 	for a in DesktopInput.ACTIONS:

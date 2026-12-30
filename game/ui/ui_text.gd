@@ -176,7 +176,7 @@ const MOVES: Array = [
 		"Soaks up flame as heat. Once learned, returns lightning.",
 		"Melt a stone and pour lava, draw heat from lava, or vent.",
 		"Sidestep the way you steer. Keep holding to ride your own heat."],
-	["Tap for a palm gust. Hold for a cyclone: loose stones fly along.",
+	["Tap for a palm gust. Hold for a cyclone: it takes up stones, fire, water.",
 		"Turns light stones aside and smothers fire.",
 		"Ride an updraft. Once learned, keep holding to glide.",
 		"A long dash the way you steer. Keep holding to ride the wind."],
@@ -302,6 +302,8 @@ static func item_name(id: String) -> String:
 static func up_next(id: String, from: String = "") -> String:
 	if id == "":
 		return ""
+	if QuietHour.is_id(id):
+		return QuietHour.TITLE
 	if Answers.is_id(id):
 		return Answers.ATTACKS[Answers.attack_of(id)].name if Answers.attack_of(id) != "" else Answers.TITLE
 	if Gauntlet.is_id(id) and Gauntlet.fight_ahead(id) > 1:

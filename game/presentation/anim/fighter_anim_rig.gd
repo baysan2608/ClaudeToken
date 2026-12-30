@@ -85,6 +85,7 @@ var lean_target := Vector2.ZERO      # x = pitch (+ forward), y = roll (+ toward
 var look_world := Vector3.ZERO
 var look_target_w := 0.0
 var aim_yaw := 0.0                   # rad, + turns the chest toward the character's left
+var bow := 0.0                       # rad the trunk is bent forward: two who greet each other (WaitingRival)
 var aim_pitch := 0.0                 # rad, + up
 var aim_target_w := 0.0
 var ik_target_w := 0.0
@@ -125,6 +126,15 @@ var leg := LegIK.new()
 var reaction := StanceReaction.new()
 var style := FighterStyle.new()
 var low := LowStep.new()
+var fall := BodyFall.new()           # while it is on, it has the whole body
+var rise_s := -1.0                     # share of the clip that gets him up off his back (below 0: he is not getting up)
+var _stands: Array[Vector3] = [Vector3.INF, Vector3.INF]
+const RISE_HAND := Vector3(0.40, 0.075, -0.50)
+const RISE_FOOT := Vector3(0.17, 0.13, 0.02)          # aside; ahead: left, right
+var fall_alpha := 1.0                # ... drawn so far between its last two ticks
+var shown_hips := Vector3.ZERO       # where the hips were drawn last, world, and how they were turned
+var shown_hips_q := Quaternion.IDENTITY
+var _fell := false
 
 # ---- state ----
 var legs_w := 0.0
@@ -262,7 +272,15 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	if ap:
 		loco.bind(ap, sampler)
 		StanceReaction.prepare(ap, sampler, _off, _root_q, _root_p)
+	_bind_fall(sk)
 	bind_secondary(sk)
+
+
+func _bind_fall(sk: Skeleton3D) -> void:
+	var rest: Array[Quaternion] = []
+	for s in S.COUNT:
+		rest.append(sk.get_bone_rest(_bi[s]).basis.get_rotation_quaternion())
+	fall.bind(AnimClipSampler.new(PackedStringArray(SLOTS)), _off, rest, _root_q, _root_p, leg_k)
 
 
 ## Takes on a build (FighterBuild): the same clips on other bones.
@@ -276,6 +294,7 @@ func fit(sk: Skeleton3D, build: Dictionary) -> void:
 	_ankle_h = _rest_h.x * leg_k
 	_ball_h = _rest_h.y * leg_k
 	_leg_len = _off[S.SHIN_L].length() + _off[S.FOOT_L].length()
+	_bind_fall(sk)
 	if secondary:
 		secondary.fit(sk, build)
 	reset()
@@ -322,6 +341,8 @@ func kick_pelvis(v: float) -> void:
 ## Forget all motion history (teleport, round reset).
 func reset() -> void:
 	hits.reset()
+	fall.on = false
+	_fell = false
 	for f in feet:
 		f.reset()
 	if secondary:
@@ -439,6 +460,9 @@ func _modify(sk: Skeleton3D) -> void:
 		return
 	var dt := _step_dt
 	_step_dt = 0.0            # a second call in the same frame re-poses without advancing time
+	if fall.on:
+		_show_fall(sk, dt)
+		return
 	var l := _l
 	var min_w := 0.02 if lod == 0 else 0.34
 
@@ -481,6 +505,11 @@ func _modify(sk: Skeleton3D) -> void:
 
 	_hp *= leg_k                     # longer legs carry the hips higher and take longer steps
 
+	if _fell:                        # the model may stand elsewhere under the body that lies there: it is that body the next pose comes from
+		_fell = false
+		var now := sk.global_transform
+		_prev[S.HIPS] = (_root_q.inverse() * now.basis.get_rotation_quaternion().inverse() * shown_hips_q).normalized()
+		_prev_hp = _root_q.inverse() * (now.affine_inverse() * shown_hips - _root_p)
 	# ---- 3. transition
 	if _tr_pending:
 		_carry_left = 0.0
@@ -691,12 +720,12 @@ func _modify(sk: Skeleton3D) -> void:
 	var breathe := br * br_amp
 	var ay := aim_yaw * aim_w - PUNCH_YAW * punch_side * jab
 	var gs2 := spine_from * l[S.SPINE]
-	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5) \
+	gs2 = Quaternion(Vector3.UP, ay * 0.4) * Quaternion(Vector3(1, 0, 0), pitch * half + breathe * 0.5 + bow * 0.55) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 0.9) * gs2
 	l[S.SPINE] = gh.inverse() * gs2
 	var gc := gs2 * l[S.CHEST]
 	gc = Quaternion(Vector3.UP, ay * 0.6 + look_yaw * 0.18) \
-		* Quaternion(Vector3(1, 0, 0), pitch * half - breathe * 1.4 - aim_pitch * aim_w * 0.5) \
+		* Quaternion(Vector3(1, 0, 0), pitch * half - breathe * 1.4 + bow - aim_pitch * aim_w * 0.5) \
 		* Quaternion(Vector3(0, 0, 1), roll * half) * HitReactor.quat(torso, t_half * 1.1) * gc
 	l[S.CHEST] = gs2.inverse() * gc
 	# arms: ride the breath, rise when a blow is coming, sink when spent, trail behind hits
@@ -774,18 +803,128 @@ func _modify(sk: Skeleton3D) -> void:
 			knee_l = k
 		else:
 			knee_r = k
+	if rise_s >= 0.0:
+		_push_up(xf, hp, gh, chest_p, gc)
 	for s in S.COUNT:
 		sk.set_bone_pose_rotation(_bi[s], l[s].normalized())
 	sk.set_bone_pose_position(_bi[S.HIPS], _root_q.inverse() * (hp - _root_p))
 	if secondary and lod == 0 and AnimRigSettings.secondary:
 		secondary.update(sk, xf, xq, dt, hp, gh, _head_pos, gx, hp + gh * _off[S.THIGH_L], knee_l,
 			hp + gh * _off[S.THIGH_R], knee_r, chest_p, chest_p + gc * _off[S.NECK], floor_y)
+	_drawn(sk, xf)
+
+
+## Getting up off his back he pushes: both hands take the floor behind his hips, the feet are drawn in along the floor and stand before the
+## hips leave it. (The clip has both feet and one hand in the air there; what trunk and hips do is the clip's.)
+func _push_up(xf: Transform3D, hp: Vector3, gh: Quaternion, cp: Vector3, gc: Quaternion) -> void:
+	var u := rise_s
+	if u < 0.1:
+		_stands[0] = Vector3.INF
+		_stands[1] = Vector3.INF
+	var on_hands := smoothstep(0.03, 0.17, u) * (1.0 - smoothstep(0.36, 0.52, u))
+	var on_feet := smoothstep(0.04, 0.30, u) * (1.0 - smoothstep(0.62, 0.78, u))
+	var down := smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.62, 0.78, u))
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		if on_hands > 0.002:
+			var sho := S.SHO_L + i * 4
+			var to := Vector3(side * RISE_HAND.x, RISE_HAND.y, RISE_HAND.z) * leg_k
+			var over := _above(xf, to)
+			if over < 1.0:
+				to.y += over
+				_arm(gc, cp, sho, to, on_hands)
+				var ga := gc * _l[sho] * _l[sho + 1] * _l[sho + 2]
+				var gq := ga * _l[sho + 3]
+				var flat := Quaternion(gq * Vector3.UP, Vector3(side * 0.62, -0.22, -0.75).normalized()) * gq      # the palm is down, the fingers point back and out
+				_l[sho + 3] = ga.inverse() * gq.slerp(flat, on_hands)
+		if down > 0.002:
+			var b := LEGS_FROM + i * 4
+			var j := hp + gh * _off[b]
+			var gt := gh * _l[b]
+			var gs := gt * _l[b + 1]
+			var gf := gs * _l[b + 2]
+			var k := j + gt * _off[b + 1]
+			var a := k + gs * _off[b + 2]
+			var at := Vector3(side * RISE_FOOT.x, a.y, RISE_FOOT.y if i == 0 else RISE_FOOT.z) * leg_k
+			if u > 0.30:                                      # it stands: there in the court, not under a model that moves over it
+				if _stands[i] == Vector3.INF:
+					_stands[i] = xf * at
+				at = xf.affine_inverse() * _stands[i]
+			var goal := Vector3(lerpf(a.x, at.x, on_feet), a.y, lerpf(a.z, at.z, on_feet))
+			var over := _above(xf, goal)
+			if over > 1.0:
+				continue
+			goal.y = lerpf(a.y, minf(a.y, _ankle_h + over + 0.03 * sin(PI * on_feet)), down)
+			leg.solve(j, k, a, gt, gs, goal)
+			_l[b] = gh.inverse() * leg.thigh_q
+			_l[b + 1] = leg.thigh_q.inverse() * leg.shin_q
+			var toe := gf * _off[b + 3]
+			var ahead := Vector3(toe.x, 0.0, toe.z)
+			ahead = ahead.normalized() if ahead.length_squared() > 0.0016 and ahead.z > 0.0 else Vector3(side * 0.2, 0.0, 1.0).normalized()
+			ahead = (ahead * 0.11 + Vector3(0.0, _ball_h - _ankle_h, 0.0)).normalized()
+			var sole := Quaternion(toe.normalized(), ahead) * gf
+			_l[b + 2] = leg.shin_q.inverse() * gf.slerp(sole, down)
+
+
+## m the ground under a place in the model is above the model's floor; 9 where it is a step too high or too low to put a hand or a foot there.
+func _above(xf: Transform3D, at: Vector3) -> float:
+	if arena == null:
+		return 0.0
+	var w := xf * Vector3(at.x, 0.0, at.z)
+	var h := arena.ground_height(w.x, w.z, w.y + 0.3) - xf.origin.y
+	return h if absf(h) < 0.25 else 9.0
+
+
+## Where hips, hands and foot have been drawn.
+func _drawn(sk: Skeleton3D, xf: Transform3D) -> void:
+	var hips_g := xf * sk.get_bone_global_pose(_bi[S.HIPS])
+	shown_hips = hips_g.origin
+	shown_hips_q = hips_g.basis.get_rotation_quaternion()
 	hand_world[0] = xf * sk.get_bone_global_pose(_bi[S.HAND_R]).origin
 	hand_world[1] = xf * sk.get_bone_global_pose(_bi[S.HAND_L]).origin
 	foot_world = xf * sk.get_bone_global_pose(_bi[S.TOE_R]).origin
 	hand_frame = Engine.get_process_frames()
 	if ground_shadow:
 		_place_shadow(sk, xf)
+
+
+## The body falls or lies by itself (BodyFall): its pose as it is, no layer on top.
+func _show_fall(sk: Skeleton3D, dt: float) -> void:
+	var xf := sk.global_transform
+	var xq := xf.basis.get_rotation_quaternion()
+	var l := _l
+	var hp := xf.affine_inverse() * fall.pose(fall_alpha, l)
+	var gh := (xq.inverse() * l[S.HIPS]).normalized()
+	l[S.HIPS] = (_root_q.inverse() * gh).normalized()
+	_hp = _root_q.inverse() * (hp - _root_p)
+	for s in S.COUNT:
+		_prev[s] = l[s]
+		sk.set_bone_pose_rotation(_bi[s], l[s])
+	sk.set_bone_pose_position(_bi[S.HIPS], _hp)
+	_prev_hp = _hp
+	_have_prev = true
+	_prev_dt = 0.0
+	_fell = true
+	_tr_pending = false
+	_tr_u = 1.0
+	_out_u = 1.0
+	_carry_left = 0.0
+	ik_w = 0.0
+	pelvis_shift = 0.0
+	reach_drop = 0.0
+	feet[0].reset()
+	feet[1].reset()
+	if secondary and lod == 0 and AnimRigSettings.secondary:
+		var gs := gh * l[S.SPINE]
+		var gc := gs * l[S.CHEST]
+		var gn := gc * l[S.NECK]
+		var chest_p := hp + gh * _off[S.SPINE] + gs * _off[S.CHEST]
+		_head_pos = chest_p + gc * _off[S.NECK] + gn * _off[S.HEAD]
+		var tl := hp + gh * _off[S.THIGH_L]
+		var tr := hp + gh * _off[S.THIGH_R]
+		secondary.update(sk, xf, xq, dt, hp, gh, _head_pos, gn * l[S.HEAD], tl, tl + gh * l[S.THIGH_L] * _off[S.SHIN_L],
+			tr, tr + gh * l[S.THIGH_R] * _off[S.SHIN_R], chest_p, chest_p + gc * _off[S.NECK], floor_y)
+	_drawn(sk, xf)
 
 
 ## A rotation as axis x angle.

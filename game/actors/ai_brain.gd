@@ -35,6 +35,7 @@ const DOUSE_STEPS := 4.0                   # m Water goes for the foe's fire whe
 const DOUSE_ASIDE := 0.5                   # ... cosine, 60 degrees; as far, whatever the way, when their hands are in it
 const DOUSE_ROOM := 4.0                    # m to the foe, or they are upon one in the middle of it
 const DOUSE_AGAIN := 4.0                   # s after the last one before hands in a fire are worth another
+const WHIRL_SEEN := 0.8                     # share of their lapses with a cyclone that carries fire or water: nobody overlooks that
 const LADEN_BACK := 2.2                    # m behind a loose stone from which a cyclone takes it along (Gale) ...
 const LADEN_STEPS := 4.0                   # ... and how far they would walk to get there
 const ICE_AGAIN := Vector2(4.5, 8.0)       # s between two lances they throw because the foe is at the water (the feet are safe for 5 s anyway) ...
@@ -1049,7 +1050,7 @@ func _answer_wave(b: MatBody, dist: float) -> String:
 
 
 func _answer_strike(foe: ActorState) -> bool:
-	if rng.randf() < float(cfg.lapse):
+	if rng.randf() < float(cfg.lapse) * (WHIRL_SEEN if Whirl.coming(foe) != "" else 1.0):
 		_count("lapse")
 		return false
 	_drop_hold()

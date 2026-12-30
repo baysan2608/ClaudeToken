@@ -61,13 +61,13 @@ var ghost_veiled := false:
 	set(v):
 		if v != ghost_veiled:
 			ghost_veiled = v
-			queue_redraw()
+			_redraw()
 ## The resting stick (sketch and glowing ring) is drawn below this height: a card stands above it. Drawing only.
 var ghost_top := 0.0:
 	set(v):
 		if absf(v - ghost_top) > 0.5:
 			ghost_top = v
-			queue_redraw()
+			_redraw()
 ## Sees every touch before the controls do (Hud.tapped); true = it is used up.
 var first_look := Callable()
 ## Control the coach is pointing at (TouchLayout.Id, HL_STICK or HL_NONE). Drawing only.
@@ -76,7 +76,7 @@ var highlight: int = HL_NONE:
 		if v != highlight:
 			highlight = v
 			_hl_t = 0.0
-			queue_redraw()
+			_redraw()
 var settings: GameSettings = null
 
 var _layout := TouchLayout.new()
@@ -162,6 +162,7 @@ var _hl_t := 0.0
 var _font: Font = null
 var _in := 0.0                   # 0..1 while the controls come in from the edge of the screen; they answer from the first frame
 var _leaving: Tween = null
+var _thumbs: Control = null       # _draw_thumbs
 var _drift: MatterDrift
 ## The player holds the touch layout, on show or not right now (PlayerInputHub.touch_in_use): the HUD places its words by it
 ## from their first frame.
@@ -182,6 +183,13 @@ func _init() -> void:
 	_chip_flash.resize(UiStyle.ELEMENT_COUNT)
 	_chip_veil.resize(UiStyle.ELEMENT_COUNT)
 	_new.resize(TouchLayout.COUNT)
+	_thumbs = Control.new()
+	_thumbs.name = "Thumbs"
+	_thumbs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_thumbs.show_behind_parent = true
+	_thumbs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_thumbs.draw.connect(_draw_thumbs)
+	add_child(_thumbs)
 	_drift = MatterDrift.new(self)
 	add_child(_drift)
 
@@ -218,7 +226,7 @@ func use_settings(s: GameSettings) -> void:
 
 func apply_settings() -> void:
 	relayout()
-	queue_redraw()
+	_redraw()
 
 
 ## Pin the layout inputs (tests, screenshots) instead of probing the display.
@@ -247,7 +255,7 @@ func relayout() -> void:
 		insets = UiScale.safe_insets(vp)
 		ppm = UiScale.px_per_mm(vp)
 	_layout.configure(vp_size, insets, ppm, s.control_scale, s.layout_preset, s.left_handed)
-	queue_redraw()
+	_redraw()
 
 
 ## HUD hints from the game (see PlayerInputHub.set_context). The game sends them
@@ -318,7 +326,7 @@ func set_context(ctx: Dictionary) -> bool:
 		_ctx_attack_charge = ac
 		_ctx_attack_element = ae
 	if changed:
-		queue_redraw()
+		_redraw()
 	return changed
 
 
@@ -456,7 +464,7 @@ func release_all(cancelled: bool = true) -> void:
 		_tech_finger = -1
 		_tech_cancelled = false
 	_tech_latch = false
-	queue_redraw()
+	_redraw()
 
 
 ## What the sim says about the technique (PlayerInputHub.set_context): a tapped technique that the sim has finished,
@@ -478,7 +486,7 @@ func _drop_guard() -> void:
 	_l_guard_released = true
 	if _btn_finger[TouchLayout.Id.GUARD] == LATCHED:
 		_btn_finger[TouchLayout.Id.GUARD] = -1
-	queue_redraw()
+	_redraw()
 
 
 ## A latched technique is over without a release or a cancel: the sim has already dealt with it.
@@ -491,7 +499,7 @@ func _drop_tech() -> void:
 		_btn_finger[TouchLayout.Id.TECH] = -1
 	else:
 		_tech_cancelled = true      # a finger is on it: its lift does nothing
-	queue_redraw()
+	_redraw()
 
 
 ## Number of fingers currently owning something (tests / debug HUD).
@@ -620,7 +628,7 @@ func _process(delta: float) -> void:
 		_stick_alpha = 1.0
 	elif _stick_alpha > 0.0:
 		_stick_alpha = 0.0 if reduced else maxf(0.0, _stick_alpha - delta * 3.5)
-		dirty = true
+		_thumbs.queue_redraw()
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 	var cancel_target := 1.0 if tech_live else 0.0
 	if not is_equal_approx(_cancel_alpha, cancel_target):
@@ -646,10 +654,12 @@ func _process(delta: float) -> void:
 	if highlight != HL_NONE:
 		_hl_t += delta
 		dirty = dirty or not reduced
-	if _stick_finger != -1 or _cam_finger != -1 or (settings != null and settings.show_debug):
+	if _stick_finger != -1 or _cam_finger != -1:
+		_thumbs.queue_redraw()
+	if settings != null and settings.show_debug:
 		dirty = true
 	if dirty:
-		queue_redraw()
+		_redraw()
 
 
 # --- touch state machine --------------------------------------------------------------------------
@@ -680,7 +690,7 @@ func _touch_down(idx: int, pos: Vector2) -> void:
 			_role[idx] = ROLE_CAMERA
 		else:
 			_role[idx] = ROLE_DEAD
-	queue_redraw()
+	_redraw()
 
 
 func _touch_drag(idx: int, pos: Vector2) -> void:
@@ -704,7 +714,7 @@ func _touch_up(idx: int, pos: Vector2, cancelled: bool) -> void:
 	if _role[idx] == ROLE_NONE:
 		return
 	_release_finger(idx, cancelled, pos)
-	queue_redraw()
+	_redraw()
 
 
 func _release_finger(idx: int, cancelled: bool, pos: Vector2) -> void:
@@ -905,8 +915,6 @@ func _draw() -> void:
 	var strong := settings != null and settings.strong_labels
 	var tech_live := _tech_finger != -1 and not _tech_cancelled
 
-	_draw_stick(op)
-	_draw_camera_touch(op)
 	draw_set_transform(_slide())
 	for i in TouchLayout.COUNT:
 		if _new[i] > 0.0:
@@ -965,6 +973,20 @@ func ghost_center() -> Vector2:
 	return c
 
 
+## Everything anew. While only a thumb moves, its own layer is enough (_process).
+func _redraw() -> void:
+	queue_redraw()
+	if _thumbs != null:
+		_thumbs.queue_redraw()
+
+
+## The stick and the camera's finger, under the dials: they move in nearly every frame, the dials hardly ever.
+func _draw_thumbs() -> void:
+	var op := _opacity() * _in
+	_draw_stick(op)
+	_draw_camera_touch(op)
+
+
 func _draw_stick(op: float) -> void:
 	var r := _layout.stick_radius
 	# Resting ghost, always faintly there so the left thumb finds its zone.
@@ -972,23 +994,23 @@ func _draw_stick(op: float) -> void:
 		var hint := op * 0.42 * (1.0 - _stick_alpha)
 		if hint > 0.01:
 			var gc := ghost_center()
-			UiArt.round_part(self, UiArt.DISH, gc, r * 0.92, Color(1, 1, 1, hint * 0.55), UiArt.DISH_R)
-			UiArt.round_part(self, UiArt.HALO, gc, r * 0.92, Color(UiStyle.INK, hint * 0.8), UiArt.DISH_R)
-			UiArt.glyph(self, UiStyle.Glyph.STICK, gc, r * 0.40, Color(UiStyle.INK, hint * 1.3))
+			UiArt.round_part(_thumbs, UiArt.DISH, gc, r * 0.92, Color(1, 1, 1, hint * 0.55), UiArt.DISH_R)
+			UiArt.round_part(_thumbs, UiArt.HALO, gc, r * 0.92, Color(UiStyle.INK, hint * 0.8), UiArt.DISH_R)
+			UiArt.glyph(_thumbs, UiStyle.Glyph.STICK, gc, r * 0.40, Color(UiStyle.INK, hint * 1.3))
 	var a := _stick_alpha
 	if a <= 0.0:
 		return
 	var c := _stick_center
 	var lit := a * minf(1.0, op + 0.15)
-	UiArt.round_part(self, UiArt.DISH, c, r, Color(1, 1, 1, 0.62 * lit), UiArt.DISH_R)
-	UiArt.round_part(self, UiArt.RING, c, r * 1.02, Color(UiStyle.BRONZE_HI, 0.70 * lit))
-	UiArt.round_part(self, UiArt.KNOB, _stick_knob, r * 0.42, Color(1, 1, 1, a * minf(1.0, op + 0.3)))
+	UiArt.round_part(_thumbs, UiArt.DISH, c, r, Color(1, 1, 1, 0.62 * lit), UiArt.DISH_R)
+	UiArt.round_part(_thumbs, UiArt.RING, c, r * 1.02, Color(UiStyle.BRONZE_HI, 0.70 * lit))
+	UiArt.round_part(_thumbs, UiArt.KNOB, _stick_knob, r * 0.42, Color(1, 1, 1, a * minf(1.0, op + 0.3)))
 
 
 func _draw_camera_touch(op: float) -> void:
 	if _cam_finger == -1:
 		return
-	UiArt.round_part(self, UiArt.HALO, _f_pos[_cam_finger], 6.2 * _layout.ppm, Color(UiStyle.INK, 0.40 * op), UiArt.DISH_R)
+	UiArt.round_part(_thumbs, UiArt.HALO, _f_pos[_cam_finger], 6.2 * _layout.ppm, Color(UiStyle.INK, 0.40 * op), UiArt.DISH_R)
 
 
 ## One round control: dial, glyph, optional label. `ready` < 1 dims a control that cannot act right now.
