@@ -122,9 +122,18 @@ they help a decision. Original geometric element glyphs. Respects safe areas and
 - **Panels are slate, what matters is bronze.** Very low grain, never enough to touch a letter; edges are a rounded strip of bronze lit
   from the upper left. Brushed bronze is for the one main button and the chosen segment, nothing else.
 - **Faces are the fighters' own**, taken from the characters in the game, on their element's dark tint. Not met yet: a silhouette.
+- **Places are the real courts**, photographed in the game. A picture lies inside the bronze edge of a card and gets dark towards its foot, where the name
+  stands; what is not chosen has half its light. The light of a court is a small round sky: low sun, high sun, rain, moon.
+- **The valley is engraved**: the Training Path is one long drawing in fine gold line and flat tones of slate, warm light only where somebody has a fire. What has been
+  walked is a lit line, what is closed lies in the dark; medals and stamps sit where they were won.
 - **One hand for all type**: Quarter Court for names, buttons and numbers, Quarter Text for sentences.
-- **Movement has a place it comes from**: a page folds about the bronze rule, the pause slab out of the pause button, the controls in from
-  the edge under the thumb. 0.05 to 0.25 s, never in the way of a finger, none with reduced motion.
+- **Movement has a place it comes from**: a page unfolds from the row that was pressed (0.20 s in all: shut 0.07, open 0.13, its rows 0.03 after the heading), the
+  pause slab out of the pause button, words out of the stamp they explain, the controls in from the edge under the thumb. 0.05 to 0.25 s, never in the way of a finger, which
+  cuts it short. With reduced motion only a fade of 0.12 s.
+- **Room is used, not filled**: two columns where a tablet has them (Settings; map above, card beside the steps on the Path), rows of at most 70 letters, a tall
+  window's board as high as the window.
+- **Words keep their size, the box gives way**: larger text makes a card taller or its line wrap; nothing is cut off or shrunk by an ellipsis. Everything to
+  read stands at 4.5 to 1 or better, on pictures too.
 
 ## Mobile budget (iPhone 12 / A14 class at 60 fps)
 | Per frame, quality 2 (`tools/scripts/capture.sh ... ` prints `[stats]`) | Budget |

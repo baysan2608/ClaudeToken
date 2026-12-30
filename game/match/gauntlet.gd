@@ -17,6 +17,9 @@ const TITLE := "The Gauntlet"
 const OPENS_WITH := "duel_mason"            # beaten once, and the run is open
 const MEND := 45.0                          # health given back after a win
 const CHOICES := 3
+## How often an element's boon lies among the three in a run from a seed (1 when not named). Earth: its boons carry a run furthest, whichever they are,
+## so it takes meeting fewer of them (docs/BALANCE.md, "How far does one life go?").
+const OFTEN := {Sim.Element.EARTH: 0.3}
 const DEEP_SKIN_KG := 10.0
 ## How hard each fight is, by the difficulty the run was started at: 0 Relaxed, 1 Standard, 2 Expert, and steps between them
 ## (Rivals.ai_cfg_at). The last fight of a run is the duel of that name at that difficulty; the ones before lead up to it.
@@ -291,7 +294,9 @@ func _lay_out() -> void:
 			(by.get_or_add(int(BOONS[id].element), []) as Array).append(id)
 	var els := by.keys()
 	while offer.size() < CHOICES and not els.is_empty():
-		var el: int = els.pop_at(rng.randi_range(0, els.size() - 1))
+		# A run from a seed: how often an element comes up is weighed. The first kind draws as it always did.
+		var el: int = els.pop_at(rng.randi_range(0, els.size() - 1) if seed_no == 0 else
+			rng.rand_weighted(PackedFloat32Array(els.map(func(e: int) -> float: return OFTEN.get(e, 1.0)))))
 		offer.append(by[el][rng.randi_range(0, by[el].size() - 1)])
 
 
