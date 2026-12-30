@@ -413,14 +413,29 @@ func _lands() -> void:
 		_check(_fx.court._falls.is_empty(), "%d kg: and that is that" % kg)
 
 
-## Through the pool of the lab: legs leave rings, on dry stone they do not.
+## Through the pool of the lab: legs draw a wake without a gap, on dry stone they do not.
 func _wades() -> void:
 	for x: float in [10.0, 3.0]:
 		_stage("lab", Vector3(x, 0, 2.4), Vector3(0, 0, -9), Sim.Element.AIR)
 		h.it(a).move = Vector3(0, 0, -1)
 		var most := [0]
-		_run(60, func() -> void: most[0] = maxi(most[0], WorldForce.water.count()))
-		_check((most[0] > 0) == (x > 7.0) and most[0] <= 2, "at x %d: %d rings" % [x, most[0]])
+		var gaps := [0]
+		var off := [0.0]
+		_run(60, func() -> void:
+			most[0] = maxi(most[0], WorldForce.water.count())
+			var st: Dictionary = _fx.court._wade.get(a.id, {})
+			if st.is_empty():
+				return
+			var i := int(st.col)
+			if i < 0 or WorldForce.water.power[i] <= 0.0:
+				gaps[0] += 1
+				return
+			var q := WorldForce.water.at[i]      # what the shader reads out of it: where he is now
+			var told := -q.z - 1.0
+			var to := Vector2(q.x, q.y) + Vector2.from_angle(floorf(told) / 128.0 * TAU) * (told - floorf(told)) * WorldForce.STRIDE
+			off[0] = maxf(off[0], to.distance_to(Vector2(a.pos.x, a.pos.z))))
+		_check((most[0] > 0) == (x > 7.0) and most[0] <= 2, "at x %d: %d wakes" % [x, most[0]])
+		_check(gaps[0] == 0 and off[0] < 0.25, "at x %d: his wake is always there and ends at his legs (%d gaps, %.2f m)" % [x, gaps[0], off[0]])
 
 
 # ---------------------------------------------------------------- all of them

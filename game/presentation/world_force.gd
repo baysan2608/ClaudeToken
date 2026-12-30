@@ -23,8 +23,9 @@ const RUN := 18.0                # m/s at which one runs out ...
 const REACH := 4.0               # m, and how far
 const HOP := 0.30                # s that what lies loose is off the floor
 const SHAKE_LIFE := 0.7          # s
-const WADE_LIFE := 1.3           # s
-const STRIDE := 4.0              # m of way one push of a wader can hold
+const WADE_S := 0.9              # s of way that make the wake of somebody who wades ...
+const WADE_LIFE := 1.3           # s, and how long it is seen after he has stopped
+const STRIDE := 6.0              # m of way it can hold
 
 
 ## The pushes of one kind. `hold`, `decay`: how long (s) and how fast (per s) what they moved stays moved; it decides which is the weakest.
@@ -118,8 +119,8 @@ static func push(p: Vector3, air_power: float, water_power: float, radius: float
 	_send()
 
 
-## Legs in the pool: they draw a wake from `p` on, and none at all when fewer than two columns would be left for what strikes the water. Returns the column
-## (-1: none), for wade_to().
+## Legs in the pool draw a wake behind them, and none at all when fewer than two columns would be left for what strikes the water. Returns the column
+## (-1: none), for wade_on().
 static func wade(p: Vector3, strength: float) -> int:
 	if water.count() + 2 < water.slots or water.count() == 0:
 		var i := water.power.find(0.0)
@@ -130,14 +131,16 @@ static func wade(p: Vector3, strength: float) -> int:
 	return -1
 
 
-## They have come to `p`: the wake of this column reaches as far. Where the radius of a blow stands, a wader has his way, below zero: one of 128
-## directions, and how long it is by now as the part behind the point (shares of STRIDE).
-static func wade_to(i: int, p: Vector3) -> void:
-	if i < 0 or water.power[i] <= 0.0 or water.at[i].z >= 0.0:
-		return
-	var way := Vector2(p.x - water.at[i].x, p.z - water.at[i].y)
-	water.at[i].z = -(1.0 + float(posmod(roundi(way.angle() / TAU * 128.0), 128)) + clampf(way.length() / STRIDE, 0.0, 0.99))
+## The wader of column `i` was at `from` `span` s ago (WADE_S at most) and is at `to` now. Where the radius of a blow stands, his way does, below zero: one of
+## 128 directions, and its length as the part behind the point (shares of STRIDE). False: the column is no longer his, or is letting go.
+static func wade_on(i: int, from: Vector3, to: Vector3, span: float) -> bool:
+	if i < 0 or water.power[i] <= 0.0 or water.at[i].z >= 0.0 or water.ends[i] <= _clock + FADE:
+		return false
+	var way := Vector2(to.x - from.x, to.z - from.z)
+	water.at[i] = Vector4(from.x, from.z, -(1.0 + float(posmod(roundi(way.angle() / TAU * 128.0), 128)) + clampf(way.length() / STRIDE, 0.0, 0.99)), _clock - span)
+	water.ends[i] = _clock + WADE_LIFE
 	_send()
+	return true
 
 
 ## A blow of `strength` (0..1) goes into the floor at `p` and runs out through it: what lies loose hops as it passes, up to REACH metres away.

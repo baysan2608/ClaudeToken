@@ -79,13 +79,13 @@ void fragment() {
 			vec2 o = p - push_ring[i].xy;
 			float r = length(o);
 			float age = push_clock - push_ring[i].w;
-			if (push_ring[i].z < 0.0) {      // somebody wades (WorldForce.wade_to): every place he came through sends out its wave, and together they are a wake
+			if (push_ring[i].z < 0.0) {      // somebody wades (WorldForce.wade_on): every place he came through sends out its wave, and together they are a wake
 				float told = -push_ring[i].z - 1.0;
 				float yaw = floor(told) * TAU / 128.0;
-				float whole = max(fract(told) * 4.0, 0.02);
+				float whole = max(fract(told) * 6.0, 0.02);
 				vec2 way = vec2(cos(yaw), sin(yaw));
 				float at = clamp(dot(o, way), 0.0, whole);
-				float since = age - min(age, 0.65) * at / whole;      // since he was there
+				float since = age - min(age, 0.9) * at / whole;      // since he was there
 				vec2 off = o - way * at;
 				float d = length(off);
 				float w = d - 0.14 - 0.62 * since;                    // 0 on the arm of the wake

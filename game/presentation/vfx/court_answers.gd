@@ -34,8 +34,7 @@ const LOW_FIRE := Vector2(0.22, 0.10)      # how strongly a fire burns that is n
 const DIES_S := 0.5                  # s its last glow takes when it is drawn empty (water is quicker)
 
 const HOLD := 2                      # frames the player's own throw is held as it meets stone
-const WADE_S := 0.65                 # s of way in one piece of a wake ...
-const WADE := Vector2(0.35, 0.70)    # ... and how strong they are, walking and running: at half of it nobody sees them by day
+const WADE := Vector2(0.35, 0.70)    # how strong a wake is, walking and running: at half of it nobody sees it by day
 
 const RINGS: Array[float] = [1.2, 2.2, 3.2]      # m from the blow at which dust comes out of the joints
 const HEAVY := 45.0                  # kg: the floor carries the landing of such a stone
@@ -49,7 +48,7 @@ var _walls := {}                     # body id -> what is known of a wall that c
 var _fires := {}                     # fire id -> how it burns in the picture
 var _ropes := {}                     # actor id -> {node, t, spat, from}
 var _stir := {}                      # body id -> strength 0..1 with which a wind being wound up shakes it
-var _wade := {}                      # actor id -> {t: s since the last push, col: its column, way}
+var _wade := {}                      # actor id -> {t: s he has been wading, col: the column of his wake, was: his last places}
 var _falls := {}                     # body id -> m/s a heavy stone in the air comes down with
 var _offer := {}                     # Place's answer for the player, OFFER_EVERY ticks old at the most
 var _asked := -1000
@@ -209,8 +208,8 @@ func shake(p: Vector3, strength: float) -> void:
 				continue
 			# two that run apart along the joint: a line of dust, which stands up and is gone
 			for s: float in [-1.0, 1.0]:
-				f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 0.95 * s + o.x * 0.12, 0.26 + 0.34 * k, way.y * 0.95 * s + o.y * 0.12), 0.05, 0.12 + 0.07 * k,
-					0.38 + 0.22 * f.rng.randf(), tint, 0.26 + 0.30 * k, 3.6, -0.10, y, 0.0, late, 0.98)
+				f.puff(VfxFields.DUST, Vector3(q.x + way.x * 0.05 * s, y + 0.02, q.y + way.y * 0.05 * s), Vector3(way.x * 2.1 * s + o.x * 0.12, 0.10 + 0.16 * k, way.y * 2.1 * s + o.y * 0.12), 0.045, 0.10 + 0.06 * k,
+					0.34 + 0.20 * f.rng.randf(), tint, 0.24 + 0.28 * k, 3.4, -0.05, y, 0.0, late, 0.98)
 			if i % 2 == 0:                       # grit that lay in it hops up to a hand high
 				f.chip(VfxFields.STONE if i % 4 == 0 else VfxFields.CLOD, Vector3(q.x, y + 0.02, q.y), Vector3(o.x * 0.35, (1.5 + 1.1 * k) * f.rng.randf_range(0.75, 1.1), o.y * 0.35), f.rng.randf_range(0.013, 0.030), 0.9,
 					VfxFields.ROCK_TINT * 1.6, y, 11.0, late)
@@ -749,16 +748,18 @@ func _wading_on(dt: float) -> void:
 		if not a.in_water or not a.grounded or fast < 0.7:
 			_wade.erase(a.id)
 			continue
-		var way := Vector2(a.vel.x, a.vel.z) / fast
+		if dt <= 0.0:
+			continue
 		var st: Dictionary = _wade.get(a.id, {})
 		if st.is_empty():
-			st = {"t": WADE_S, "col": -1, "way": way}
+			st = {"t": 0.0, "col": -1, "was": [] as Array[Vector4]}
 			_wade[a.id] = st
 		st.t = float(st.t) + dt
-		var turned := way.dot(st.way) < 0.85 and float(st.t) > 0.15      # the wake is laid in straight pieces
-		if (float(st.t) >= WADE_S or turned) and dt > 0.0:
-			st.t = 0.0
-			st.way = way
+		var was: Array[Vector4] = st.was         # where he has been lately, and when
+		was.append(Vector4(a.pos.x, a.pos.y, a.pos.z, st.t))
+		while float(st.t) - was[0].w > WorldForce.WADE_S:
+			was.pop_front()
+		if not WorldForce.wade_on(int(st.col), Vector3(was[0].x, 0, was[0].z), a.pos, float(st.t) - was[0].w):
 			st.col = WorldForce.wade(a.pos, lerpf(WADE.x, WADE.y, clampf(fast / 5.0, 0.0, 1.0)))
-		elif int(st.col) >= 0:
-			WorldForce.wade_to(int(st.col), a.pos)
+			was.clear()
+			was.append(Vector4(a.pos.x, a.pos.y, a.pos.z, st.t))
