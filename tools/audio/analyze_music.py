@@ -4,6 +4,7 @@ mono and phone-speaker behaviour, pulse, seams, how often anything repeats, and 
 
     python3 tools/audio/analyze_music.py [--wav DIR] [--sheet DIR] [set|name ...]
     python3 tools/audio/analyze_music.py --read [--wav DIR] [set ...]     # reads the written music back out of the sound, set by set
+    python3 tools/audio/analyze_music.py --anvil [--wav DIR]              # how far the Kiln Yard's hammers stand out of its fight mix
 
 Reads the shipped .ogg files, or uncompressed renders from --wav (synth_music.py --wav DIR). Exit code 1 if a limit fails.
 """
@@ -141,12 +142,12 @@ def roughness(pk) -> float:
     return float(np.triu(r, 1).sum() / a.sum())
 
 
-def sung(x, p) -> dict:
+def sung(x, p, part) -> dict:
     """Follows a one-voice stem note by note: how many written notes are the strongest pitch of their time, and how far off they are."""
     unit = SR * 60 * p["beats_per_bar"] / p["bpm"] / p["unit_per_bar"]
     m = x.mean(axis=0)
     good, octave, cents = 0, 0, []
-    notes = W.parse(p[x_part(p)], p["unit_per_bar"])
+    notes = W.parse(p[part], p["unit_per_bar"])
     for a, d, nm, _t in notes:
         i, k = int(a * unit) + int(0.05 * SR), int(max(d * unit - 0.04 * SR, 0.08 * SR))
         seg = m[i:i + min(k, SR)]
@@ -170,13 +171,6 @@ def sung(x, p) -> dict:
     return {"notes": len(notes), "right": good, "an octave off": octave, "median_cents": round(float(np.median(cents)), 1), "spread_cents": round(float(np.std(cents)), 1)}
 
 
-_part = "lead"
-
-
-def x_part(_p):
-    return _part
-
-
 def onsets(x):
     """[(s, strength)] of the attacks of a stem."""
     hop = 128
@@ -195,28 +189,75 @@ def onsets(x):
     return [(i * hop / SR, float(v)) for i, v in out]
 
 
+def stands_out(x, rest, lo=300, hi=5200) -> float:
+    """dB of a voice over everything else in the third octave where it stands out most."""
+    k = (M.CENTRES > lo) & (M.CENTRES < hi)
+    return float((M.third_octaves(x) - M.third_octaves(rest))[k].max())
+
+
+def anvil(st):
+    """The hammers of the Kiln Yard against everything that sounds with them, in the quarters of a second that hold a blow. The drums are
+    played twice, with the anvil and without, through the same gain, so that the difference is the anvil alone."""
+    import synth_music as SM
+    real_comp, real_anvil, how = SM.comp, SM.I.anvil, []
+
+    def dry(x, *a, **k):
+        how[:] = a, k
+        return x
+    SM.comp = dry
+    x, e = SM.kiln_drums()
+    SM.I.anvil = lambda *a, **k: real_anvil(*a, **k) * 1e-9
+    y, _ = SM.kiln_drums()
+    SM.comp, SM.I.anvil = real_comp, real_anvil
+    gain = np.abs(real_comp(x, *how[0], **how[1])).sum(axis=0) / np.maximum(np.abs(x).sum(axis=0), 1e-12)
+    drums, steel = SM.eq(x * gain, **e), SM.eq((x - y) * gain, **e)
+    k = float((drums * st["drums"]).sum() / (drums ** 2).sum())
+    same = float(np.corrcoef(drums.ravel(), st["drums"].ravel())[0, 1])
+    steel = steel * k
+    fight = st["bed"] * 0.72 + st["pulse"] + st["drums"] - steel + st["lead"]
+    bar, w = steel.shape[1] / W.KILN["bars"], int(0.25 * SR)
+    print(f"anvil in the fight mix (the drums played here and the file are the same to r = {same:.3f}; {M.lufs(steel) - M.lufs(st['drums']):+.1f} LU against the drums as a whole)")
+    for nm, rest in (("fight", fight), ("with tension", fight + st["tension"])):
+        q = []
+        for s in range(W.KILN["bars"] * 20):
+            i = int(s * bar / 20)
+            a = steel[:, i:i + w]
+            if a.shape[1] == w and (a ** 2).mean() > 2 * (steel ** 2).mean():
+                q.append((stands_out(a, rest[:, i:i + w], 800, 9000), s % 20, s // 160))
+        v = np.array([t[0] for t in q])
+        print(f"  {nm}: best third octave {np.median(v):+.1f} dB over the rest (median of {len(v)}), lowest tenth {np.percentile(v, 10):+.1f}, highest {np.percentile(v, 90):+.1f}; by section "
+              + " ".join(f"{np.median([t[0] for t in q if t[2] == c]):+.1f}" for c in range(5)) + "; by sixteenth "
+              + " ".join(f"{c}:{np.median([t[0] for t in q if t[1] == c]):+.0f}" for c in sorted({t[1] for t in q})))
+
+
 def read(s, info, st):
     """Pitch, harmony, metre, density and evenness of one set, from its rendered stems."""
-    global _part
     p = W.PIECES[s]
     n = info["loop_samples"]
     bar = n / p["bars"]
     print(f"== {s}")
-    for _part in ("lead", "alt"):
-        print(f"  {_part}: ", sung(st[_part], p))
+    for part in ("lead", "alt"):
+        print(f"  {part}: ", sung(st[part], p, part))
     pitched = st["bed"] * 0.72 + st["pulse"]
     full = pitched + st["drums"] + st["tension"] + st["lead"]
-    row, inside = [], []
+    row, inside, core = [], [], []
     for b in range(p["bars"]):
         i = int(b * bar)
         pk = peaks(pitched[:, i + int(0.04 * SR):i + int(bar)], 16)
         tones = {W.midi(t + "4") % 12 for t in W.CHORDS[p["harmony"][b]][2].split()}
         pw = np.array([a * a for _f, a in pk])
-        ok = np.array([round(69 + 12 * np.log2(f / 440)) % 12 in tones for f, _a in pk])
-        inside.append(float(pw[ok].sum() / pw.sum()))
+        root, voicing, _wide = W.CHORDS[p["harmony"][b]]
+        core_tones = {W.midi(t) % 12 for t in (root, *voicing)}
+        pc = [round(69 + 12 * np.log2(f / 440)) % 12 for f, _a in pk]
+        inside.append(float(pw[[q in tones for q in pc]].sum() / pw.sum()))
+        core.append(float(pw[[q in core_tones for q in pc]].sum() / pw.sum()))
         row.append([roughness(peaks((pitched + st[v])[:, i:i + int(bar)])) for v in ("lead", "alt")] + [roughness(peaks(full[:, i:i + int(bar)]))])
     row = np.array(row)
-    print(f"  harmony: {100 * np.mean(inside):.0f}% of the power of bed and pulse on the written chord (worst bar {int(np.argmin(inside)) + 1}: {100 * min(inside):.0f}%)")
+    # the wide list of a chord holds 4 to 6 of the mode's 7 notes, so it says little by itself; root and voicing are 3 or 4
+    low = np.argsort(core)[:4]
+    print(f"  harmony: {100 * np.mean(core):.0f}% of the power of bed and pulse on root and voicing (weakest bars "
+          + ", ".join(f"{b + 1} {p['harmony'][b]} {100 * core[b]:.0f}%" for b in low)
+          + f"), {100 * np.mean(inside):.0f}% on any note that may rest on the chord")
     print(f"  dissonance: under the lead {row[:, 0].mean():.3f} (worst bar {int(row[:, 0].argmax()) + 1} {p['harmony'][int(row[:, 0].argmax())]}: {row[:, 0].max():.3f}), under the alt {row[:, 1].mean():.3f} "
           f"(bar {int(row[:, 1].argmax()) + 1}: {row[:, 1].max():.3f}), everything {row[:, 2].mean():.3f} (bar {int(row[:, 2].argmax()) + 1}: {row[:, 2].max():.3f})")
     cells = 20 if p["unit_per_bar"] == 10 else 16 if p["unit_per_bar"] == 4 else 24
@@ -241,6 +282,12 @@ def read(s, info, st):
         for i in [None] + list(range(len(prof))):
             q = top if i is None else prof[i]
             print("     " + ("all " if i is None else f" {chr(65 + i)}  ") + "".join(" .:-=+*#%@"[min(int(9.99 * a / prof.max()), 9)] for a in q))
+    under = {"fight": pitched + st["drums"], "with tension": pitched + st["drums"] + st["tension"]}
+    for v in ("lead", "alt"):
+        for nm, y in under.items():
+            q = np.array([stands_out(st[v][:, int(b * bar):int((b + 1) * bar)], y[:, int(b * bar):int((b + 1) * bar)]) for b in range(p["bars"])])
+            print(f"  {v} over the rest, {nm}: {np.median(q):+.1f} dB, by section "
+                  + " ".join(f"{np.median(q[i:i + p['section_bars']]):+.1f}" for i in range(0, p["bars"], p["section_bars"])) + f", weakest bar {int(q.argmin()) + 1}: {q.min():+.1f}")
     flux = np.array([M.lufs(full[:, int(b * bar):int((b + 1) * bar)]) for b in range(p["bars"])])
     print("  loudness by section:", " ".join(f"{flux[i:i + p['section_bars']].mean():.1f}" for i in range(0, p["bars"], p["section_bars"])))
 
@@ -284,9 +331,13 @@ def main() -> int:
     ap.add_argument("--dir", type=Path, default=MUSIC)
     ap.add_argument("--sheet", type=Path)
     ap.add_argument("--read", action="store_true")
+    ap.add_argument("--anvil", action="store_true")
     a = ap.parse_args()
     meta = json.loads((a.dir / "music.json").read_text())
     get = lambda n: load(a.wav / f"{n}.wav" if a.wav else a.dir / f"{n}.ogg")  # noqa: E731
+    if a.anvil:
+        anvil({r: get(f"kiln_{r}") for r in ("bed", "pulse", "drums", "tension", "lead")})
+        return 0
     if a.read:
         sets = {s: {r: get(f"{s}_{r}") for r in i["stems"]} for s, i in meta["sets"].items() if "alt" in i["stems"] and (not a.names or s in a.names)}
         for s, st in sets.items():
