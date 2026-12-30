@@ -28,6 +28,7 @@ func _initialize() -> void:
 		_goals(id)
 		_beyond(id)
 		_moved_stone(id)
+		_broken_cover(id)
 	_court("cistern")
 	_pillars()
 	_court("lab")
@@ -229,6 +230,43 @@ func _moved_stone(id: String) -> void:
 		_check(r.stuck == 0, "%s, %s: the lens is in the court's stone for %d ticks" % [id, kind, r.stuck])
 		if kind != "ride":      # (a rider brushes past pillars and ledges, which do stop the lens)
 			_check(r.nearest > 3.0, "%s, %s: the boom is %.2f m" % [id, kind, r.nearest])
+
+
+## Cover that breaks hides nobody any more, and the lens that looked over it comes down without a jump.
+func _broken_cover(id: String) -> void:
+	_court(id)
+	var a := _view.arena
+	for i in a.cover:
+		var s := a.solids[i]
+		var mid: Vector3 = (s.min + s.max) * 0.5
+		var across := Vector3.BACK if s.max.x - s.min.x >= s.max.z - s.min.z else Vector3.RIGHT
+		var deep := absf(across.dot(s.max - s.min)) * 0.5
+		for sense: float in [1.0, -1.0]:
+			if a.solids[i].stage == 2:
+				a.set_stage(i, 0)
+				_court(id)
+				a = _view.arena
+			var out := across * sense
+			var me := Vector3(mid.x, 0, mid.z) - out * (deep + 0.6)      # the cover is right behind the player: the lens hangs over it
+			var foe := me - out * 6.0
+			_rig.snap_to(me, foe)
+			for t in 90:
+				_tick(me, foe, "%s, cover %d" % [id, i])
+			var low := Vector3(mid.x, 0.9, mid.z)
+			var near := low - out * (deep + 0.4)
+			var far := low + out * (deep + 0.4)
+			_check(not _rig.sees(near, far), "%s, cover %d: hides while it stands" % [id, i])
+			var was := _rig.view.origin
+			a.set_stage(i, 2)
+			var most := 0.0
+			for t in 90:
+				_tick(me, foe, "%s, broken cover %d" % [id, i])
+				most = maxf(most, _rig.view.origin.distance_to(was))
+				was = _rig.view.origin
+			_check(_rig.sees(near, far), "%s, cover %d: broken it hides nobody" % [id, i])
+			_check(most < 0.12, "%s, cover %d: the lens comes down gently (%.2f m in a tick)" % [id, i, most])
+			_check(_rig._over_cover(low) < s.min.y + ArenaMap.STUMP + CameraRig.OVER_COVER + 0.01, "%s, cover %d: and no longer rides over what is gone" % [id, i])
+	_court(id)
 
 
 func _pillars() -> void:

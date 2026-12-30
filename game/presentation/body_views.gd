@@ -543,9 +543,10 @@ func _shore(at: Vector3, r: float) -> Vector4:
 	if a == null:
 		return s
 	var on := false
-	for box: Dictionary in a.solids:
-		var mn: Vector3 = box.min
-		var mx: Vector3 = box.max
+	for i in a.solids.size():
+		var mn: Vector3 = a.solids[i].min
+		var mx: Vector3 = a.solids[i].max
+		mx.y = a.top(i)              # (cover that broke is a stump)
 		if absf(mx.y - at.y) < 0.05:
 			if at.x >= mn.x and at.x <= mx.x and at.z >= mn.z and at.z <= mx.z:
 				s = Vector4(maxf(s.x, mn.x), maxf(s.y, mn.z), minf(s.z, mx.x), minf(s.w, mx.z))
