@@ -46,7 +46,7 @@ Relaxed they then keep the blow back.
 
 **They use the place.** The rules a player has are the ones a rival has, and each has its own taste for them (numbers in `Rivals.DEFS`): `run_in` strikes out of a
 run, `shove` sends the raised wall, `ride` covers a gap or leaves a wave on the element, `hearth` warms cold hands at a kiln, `douse` puts the other side's fire out, `laden`
-walks behind a loose stone before calling a cyclone. Mason sends walls, Tide rides waves and puts fires out, Ember rides and draws, Vane rides and loads the wind, Warden
+walks behind a loose stone before calling a cyclone. Mason sends walls, Tide rides waves and puts fires out, Ember rides and draws, Vane strikes on the run and loads the wind, Warden
 does a little of everything. All of it can be read before it lands and is answered by what already answers the element (docs/COMBAT_SPEC.md); how often it happens is in
 docs/BALANCE.md.
 

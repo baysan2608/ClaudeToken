@@ -1,7 +1,7 @@
 # Balance
 
 What the labs in `game/match/` measure, what they said last, and what is still weak. Every number below comes from a run on the state of
-December 2026 (`TUNING_LOG.md` up to row 96) with the command given beside it; run it again after any change to costs, damage, timing or the
+December 2026 (`TUNING_LOG.md` up to row ER7; the sections that were not measured again since row 96 say so) with the command given beside it; run it again after any change to costs, damage, timing or the
 rivals, and replace the table. Everything runs the real simulation without pictures, and the same seeds give the same result.
 
 **Who plays.** Rivals are the game's own (`AiBrain`). The player is a stand-in: `ScriptedPlayer` has a `skill` from 0 (slow, careless) to 1, which
@@ -30,36 +30,34 @@ blocks with `--first`; the lab pools them and prints the standard error. The ban
 ## Who wins?
 
 Rounds won by the player, skills 0.3, 0.5 and 0.7 together, styles plain, earth, water, fire and air, seed blocks 701, 5001, 9001 and 20001 pooled. Standard 3000 rounds,
-Expert 1500, Relaxed 600; ± is one standard error. "Before" is the state of `TUNING_LOG.md` row 85: Standard measured by the reviewer over the same four blocks, Expert and
-Relaxed over one block of 750 and 540.
+Expert 1500, Relaxed 600; ± is one standard error. "Before" is the last edition (row 96), before the rules of the place (rows ER1 to ER7), from the same seeds.
 
 | | Mason | Tide | Ember | Vane | Warden | all |
 |---|---|---|---|---|---|---|
-| Relaxed, before | 99 % | 98 % | 98 % | 100 % | 100 % | 98 % |
-| **Relaxed** | 98 ± 2 | 99 ± 1 | 97 ± 2 | 100 | 96 ± 2 | 98 % |
-| Standard, before | 75 % | 65 % | 68 % | 58 % | 45 % | 62 % |
-| **Standard** | 81 ± 2 | 70 ± 2 | 69 ± 2 | 62 ± 2 | 47 ± 3 | 66 % |
-| Expert, before | 34 % | 21 % | 17 % | 19 % | 7 % | 20 % |
-| **Expert** | 39 ± 3 | 30 ± 3 | 26 ± 3 | 25 ± 3 | 16 ± 3 | 27 % |
-| Standard, plain kit, before | 47 % | 42 % | 59 % | 19 % | 20 % | 37 % |
-| **Standard, plain kit** | 57 ± 5 | 55 ± 5 | 55 ± 5 | 29 ± 5 | 23 ± 4 | 44 % |
-| **Expert, plain kit** | 15 ± 5 | 15 ± 5 | 13 ± 5 | 7 ± 4 | 2 ± 2 | 10 % |
+| Relaxed, before | 98 % | 99 % | 97 % | 100 % | 96 % | 98 % |
+| **Relaxed** | 99 ± 1 | 100 | 99 ± 1 | 100 | 99 ± 1 | 100 % |
+| Standard, before | 81 % | 70 % | 69 % | 62 % | 47 % | 66 % |
+| **Standard** | 82 ± 2 | 69 ± 2 | 71 ± 2 | 62 ± 2 | 45 ± 3 | 66 % |
+| Expert, before | 39 % | 30 % | 26 % | 25 % | 16 % | 27 % |
+| **Expert** | 37 ± 3 | 29 ± 3 | 24 ± 3 | 26 ± 3 | 20 ± 3 | 27 % |
+| Standard, plain kit, before | 57 % | 55 % | 55 % | 29 % | 23 % | 44 % |
+| **Standard, plain kit** | 77 ± 4 | 46 ± 5 | 59 ± 5 | 36 ± 5 | 18 ± 4 | 47 % |
+| **Expert, plain kit** | 12 ± 5 | 5 ± 3 | 10 ± 4 | 3 ± 3 | 2 ± 2 | 6 % |
 
 | Style | Standard, before | Standard | skill 0.3 / 0.5 / 0.7 | Expert | skill 0.3 / 0.5 / 0.7 |
 |---|---|---|---|---|---|
-| plain | 37 % | 44 ± 3 | 23 / 46 / 62 | 10 ± 2 | 5 / 6 / 20 |
-| earth | 71 % | 71 ± 2 | 52 / 76 / 85 | 27 ± 3 | 4 / 23 / 54 |
-| water | 70 % | 73 ± 2 | 57 / 74 / 88 | 24 ± 3 | 9 / 24 / 40 |
-| fire | 73 % | 75 ± 2 | 65 / 74 / 86 | 38 ± 3 | 27 / 35 / 53 |
-| air | 60 % | 66 ± 2 | 42 / 70 / 86 | 36 ± 3 | 20 / 29 / 59 |
+| plain | 44 % | 47 ± 3 | 32 / 43 / 67 | 6 ± 2 | 1 / 5 / 13 |
+| earth | 71 % | 73 ± 2 | 54 / 78 / 86 | 25 ± 3 | 9 / 17 / 50 |
+| water | 73 % | 70 ± 2 | 58 / 71 / 83 | 26 ± 3 | 11 / 17 / 49 |
+| fire | 75 % | 71 ± 2 | 58 / 73 / 84 | 40 ± 3 | 21 / 37 / 62 |
+| air | 66 % | 68 ± 2 | 50 / 69 / 85 | 40 ± 3 | 16 / 40 / 63 |
 
-- The path never goes down on Standard or Expert. Tide and Ember are level within the error on Standard, as are Ember and Vane on Expert; the largest step on Standard, 15 points,
-  is the one to Warden.
-- The four elements lie within **9 points** on Standard. The last edition said 6 from one block; pooled, that state had 13. What closed it was a wider light gust (cone 35 to 42°)
-  and a blaze that does 14 and not 15.
+- The path does not get easier beyond the error: Tide and Ember are level on Standard (69 and 71, ± 2 each), Ember and Vane on Expert (24 and 26, ± 3 each), as before. The
+  largest step on Standard, 17 points, is the one to Warden.
+- The four elements lie within **5 points** on Standard (9 before). On Expert Earth and Water are 14 points behind Fire and Air, as before.
+- Against the plain kit Mason is easier now (77 %, was 57): since the stones two fighters throw stop each other (row ER2) his no longer all arrive, and the plain kit throws the most. Tide is harder for it (46 %, was 55).
 - Each rival's share of a level is in `Rivals.PITCH`: lapses (those with something that flies apart), openings, tempo, warning and the chance of the best answer, never
   health, damage or speed. Every one of them gets no easier from level to level (`test_every_level_is_harder_in_every_way`); Vane was slower on Expert than on Standard before.
-- Expert is won more often than before although its rivals answer more: what the player gained is the 0.32 s of warning (below).
 
 ### The perfect guard that costs the striker something
 
@@ -79,6 +77,30 @@ The climb and the level hold, every cell within two points. Rivals make more per
 Knockdowns stay rare (one in eight rounds) and broken guards hardly happen (one in a hundred, as before): both are moments that a fight of three rounds may not show at all.
 A rival does not yet hunt somebody thrown off by a perfect guard as he does one whose guard is broken; he meets it with the plays he has. Printed by the lab's section `falls`.
 
+### The place as a weapon
+
+Rows ER1 to ER7: striking on the run, stone against stone, the sent wall, the rides, the fires of the court and the loaded wind. How often a round, player / rival, over the 3000
+rounds on Standard above (`--sections=use`). The player is the script, which was given a taste for each rule by style; a person may use them quite differently.
+
+| | Mason | Tide | Ember | Vane | Warden | all |
+|---|---|---|---|---|---|---|
+| strikes on the run | 2.19 / 0.51 | 1.64 / 0.46 | 1.30 / 0.98 | 2.17 / 1.13 | 1.53 / 0.01 | 1.77 / 0.62 |
+| stone on stone | 1.52 / 1.79 | 0.07 / 0 | 0.15 / 0 | 0.24 / 0.35 | 0.10 / 0 | 0.42 / 0.43 |
+| walls sent | 0.10 / 1.46 | 0.22 / 0 | 0.22 / 0 | 0.37 / 0.07 | 0.18 / 0 | 0.22 / 0.31 |
+| rides | 0.74 / 0.10 | 0.09 / 0.95 | 0.33 / 1.01 | 0.77 / 0.16 | 0.38 / 0.41 | 0.46 / 0.52 |
+| draws from a fire | 0.02 / 0 | 0 / 0 | 0.01 / 0.46 | 0.04 / 0 | 0 / 0.03 | 0.02 / 0.10 |
+| fires put out | 0 / 0 | 0 / 0.02 | 0.07 / 0 | 0 / 0 | 0 / 0 | 0.01 / 0 |
+| stones in the wind | 0.22 / 0 | 0 / 0 | 0.92 / 0 | 0.17 / 1.09 | 0.27 / 0 | 0.32 / 0.22 |
+| puddles torn up | 0 / 0 | 0.65 / 0 | 0 / 0 | 0 / 0.60 | 0.29 / 0 | 0.19 / 0.12 |
+
+- **Warning on Standard**, from the first sign to the hit, median and share under 0.35 s: sent wall 0.55 s, 7 %; stone out of the wind 0.48 s, 15 % (counted from the moment it lifts;
+  the cyclone itself is announced 0.53 s ahead). A stone that another stone knocks on arrives after 0.23 s, mostly unread; it is 0.03 hits a round. All damage together: 96 % could be
+  answered at 0.30 s on Standard, 97 % on Expert (98 before).
+- Knockdowns: 0.04 a round for the player, 0.08 for the rival, at most 0.12 (Vane).
+- **Fires are hardly touched outside Ember's duels.** A Fire fighter who is cold is rarely 6 m from the other one, and Tide meets a Fire fighter near a bowl only by chance.
+- After each rule 3000 rounds were played; the player won 82 71 67 62 47 against Mason, Tide, Ember, Vane, Warden without any, 82 69 64 62 45 with stone, wall and run, 81 69 65 61 44 with
+  the rides, 82 69 68 60 45 with the fires, and 82 69 71 55 45 with the loaded wind before row ER7 took Vane's share back.
+
 ## Second meetings
 
 The sixth chapter (`Rivals.SECOND`, laid over `DEFS`): each rival with a second element, in another court and light, with other plays, weights, range and tempo. Health,
@@ -91,10 +113,12 @@ one standard error is about 4 points at Standard, 2 to 5 at Expert.
 |---|---|---|---|---|---|
 | Relaxed, first / second | 100 / 97 % | 100 / 98 % | 100 / 100 % | 100 / 97 % | 98 / 98 % |
 | **Standard, first** (160 rounds) | 95 % | 77 % | 76 % | 69 % | 45 % |
-| **Standard, second** (160) | **70 %** | **61 %** | **58 %** | **52 %** | **36 %** |
+| Standard, second, before | 70 % | 61 % | 58 % | 52 % | 36 % |
+| **Standard, second** (160) | **68 %** | **58 %** | **54 %** | **49 %** | **41 %** |
 | aimed at | 65 | 58 | 55 | 50 | 38 |
 | Expert, first (80) | 61 % | 15 % | 21 % | 27 % | 15 % |
-| Expert, second (160; Tide 80) | 34 % | 8 % | 14 % | 10 % | 10 % |
+| Expert, second, before (160; Tide 80) | 34 % | 8 % | 14 % | 10 % | 10 % |
+| Expert, second (80) | 23 % | 5 % | 19 % | 11 % | 6 % |
 | Mean round at Standard, first / second | 30 / 30 s | 33 / 36 s | 27 / 30 s | 44 / 39 s | 36 / 28 s |
 
 - The new favourite exchange happens: Mason melts what he hauls up, Tide dashes in and lets go of a lance, Ember arrives on the wind, Vane throws ice from above, Warden changes
@@ -107,12 +131,13 @@ one standard error is about 4 points at Standard, 2 to 5 at Expert.
 
 | Median round, s | Mason | Tide | Ember | Vane | Warden |
 |---|---|---|---|---|---|
-| Relaxed | 26 (27) | 25 (25) | 24 (23) | 27 (26) | 27 (27) |
-| Standard | 35 (36) | 32 (33) | 30 (29) | 38 (39) | 33 (33) |
-| Expert | 40 (39) | 29 (31) | 28 (27) | 37 (36) | 29 (27) |
+| Relaxed | 30 (26) | 25 (25) | 24 (24) | 27 (27) | 27 (27) |
+| Standard | 43 (35) | 33 (32) | 29 (30) | 38 (38) | 34 (33) |
+| Expert | **47** (40) | 30 (29) | 27 (28) | 38 (37) | 29 (29) |
 
-In brackets: before. Rounds beyond 80 s: at most 0.8 %. The median longest pause without a contact is 1.9 to 2.6 s. The player cannot act for 2 to 10 % of a round. The worst
-chain costs 34 health on Standard and Expert (Mason), 28 on Relaxed.
+In brackets: before. Mason's rounds are longer because stones that meet end each other (1.5 to 2.8 times a round and side). Rounds beyond 80 s: at most 1.3 % on Standard; on Expert 7 %
+against Mason. The median longest pause without a contact is 1.9 to 2.6 s. The player cannot act for 5 to 11 % of a round. The worst chain costs 36 health on Standard (Warden)
+and 32 on Expert (Vane).
 
 ## Are the deep exchanges sought?
 
@@ -121,17 +146,17 @@ that **runs through water or metal** are two different things and stand apart no
 
 | | melts and pours | sent back or thrown again | bolts sent back | conducted |
 |---|---|---|---|---|
-| **all** | **4.3** | **3.1** | **0.30** | **0.14** |
-| against Mason | 4.3 | 7.9 | 0 | 0 |
-| against Tide | 0 | 1.7 | 0 | 0 |
-| against Ember | 6.0 | 1.1 | 0.39 | 0.05 |
-| against Vane | 2.3 | 2.3 | 0 | 0.02 |
-| **against Warden** | 3.9 | 2.0 | 0.39 | **0.28** (0.16) |
+| **all** | **4.1** | **3.6** | **0.30** | **0.13** |
+| against Mason | 4.8 | 8.6 | 0 | 0.01 |
+| against Tide | 0 | 1.9 | 0 | 0 |
+| against Ember | 5.9 | 0.9 | 0.29 | 0.08 |
+| against Vane | 1.8 | 3.1 | 0 | 0 |
+| **against Warden** | 3.5 | 2.2 | 0.45 | **0.23** (0.28) |
 
 In brackets: before. Warden plans the pair now: he wets the ground, and when the other has stood on something that conducts for a reaction time the bolt comes at once (4 s after his
 last one at the earliest). A puddle reaches further, so that soaked ground is ground one sees (4 kg 0.56 m, was 0.36).
 
-**Read the 0.28 with care.** It is a mean of two worlds. Against the plain kit, which cannot return a bolt, Warden conducts 1.2 times a minute; against somebody with *redirect current*
+**Read that number with care** (measured at row 96, 0.28 then). It is a mean of two worlds. Against the plain kit, which cannot return a bolt, Warden conducts 1.2 times a minute; against somebody with *redirect current*
 0.01 to 0.06 times, because the same bolt is sent back (0.3 to 0.7 a minute). The pair exists where the player has no answer to it but leaving the water.
 
 ## Can you see it coming?
@@ -255,15 +280,18 @@ wear one down.
 
 ## Open weaknesses
 
-1. **The plain kit falls by half between Ember and Vane** on Standard (55 to 29 %). It was 59 to 19. Tapped stones are what she sends back; more lapses with things that fly
+1. **The plain kit falls by a third between Ember and Vane** on Standard (59 to 36 %). It was 55 to 29. Tapped stones are what she sends back; more lapses with things that fly
    help, and any more of them makes her easy for Earth and Fire.
 2. **Half of all Standard Gauntlet runs still end at Warden**, and hardly any before Ember.
-3. **Elements against rivals are far from even**: Water beats Ember in 88 % and Vane in 67 % of the rounds, Fire beats Mason in 95 %. The sums are close, the cells are not meant to be, but 95 is much.
-4. **Expert favours Fire and Air** (38 and 36 %) over Earth and Water (27 and 24 %): there a rival catches nearly everything that has to fly.
-5. **Air at low skill** is still the weakest element on Standard: 42 % where the others have 52 to 65.
+3. **Elements against rivals are far from even**: Water beats Ember in 85 % and Vane in 64 % of the rounds, Fire and Earth beat Mason in 91 %, Earth beats Tide in 90 %. The sums are close, the cells are not meant to be, but 91 is much.
+4. **Expert favours Fire and Air** (40 and 40 %) over Earth and Water (25 and 26 %): there a rival catches nearly everything that has to fly.
+5. **Air at low skill** is still the weakest element on Standard: 50 % where the others have 54 to 58.
 6. **Conduction hardly happens to anybody who can return a bolt** (above), and outside Warden's duels it is an accident.
 7. **The heave** still lands one time in four. It earns its place by breaking guards.
 8. **Hammering buttons with all four elements** wins 25 % on Standard and 17 % on Expert (100 rounds each, skill 0.5, blocks 701 and 5001), on Expert more than the plain kit's 10 %.
 9. **Vane on a small phone** is hidden up to 5 % of the time, mostly by leaving the picture.
-10. These players are scripts, and they know the rival's beat by skill. Whether 0.40 s after a crackle can be learned by a hand, whether 0.32 s on Expert feels like a warning, and whether
+10. **Mason on Expert takes long**: 47 s in the middle and one round in fourteen beyond 80 s, because he and the player keep shooting each other's stones out of the air.
+11. **A stone knocked on by another** gives 0.23 s of warning. It is rare and does little; more of it would not be fair.
+12. **Fires of the court** matter in Ember's duels and hardly anywhere else.
+13. These players are scripts, and they know the rival's beat by skill. Whether 0.40 s after a crackle can be learned by a hand, whether 0.32 s on Expert feels like a warning, and whether
     Relaxed is too kind, only people can say.
