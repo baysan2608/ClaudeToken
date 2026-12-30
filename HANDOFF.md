@@ -27,7 +27,7 @@ The first device session decides most of what comes next: follow the checklist i
 ## Commands (from the repository root)
 | What | Command |
 |---|---|
-| Onto a connected iPad or iPhone (Mac) | `tools/scripts/ipad.sh` |
+| Onto a connected iPad or iPhone (Mac) | `tools/scripts/ipad.sh`; from nothing, and for every update: the line at the top of that file |
 | Only the Xcode project | `tools/scripts/export_ios.sh <APPLE_TEAM_ID> [release]` |
 | Play on the desktop | `tools/scripts/godot.sh`, with touch controls: `-- --touchui`, one scenario: `-- --scenario=<id>` (`game/scenarios/scenarios.gd`) |
 | All tests | `tools/scripts/test_all.sh [--import]` |
@@ -38,8 +38,9 @@ The first device session decides most of what comes next: follow the checklist i
 | After changing a shader or adding an asset | `tools/scripts/godot.sh --headless -s res://tests/ship/launch_assets.gd` |
 
 ## Setting up
-- **Mac:** Xcode, Godot 4.7.2 (standard) in `/Applications`, its export templates (Editor ▸ Manage Export Templates). Then
-  `git clone -b claude/kind-noether-t8enqd https://github.com/baysan2608/ClaudeToken.git ~/Fourfold`.
+- **Mac:** only Xcode. The line at the top of `tools/scripts/ipad.sh`, pasted into the Terminal, does the rest: it finds Xcode wherever it lies, fetches
+  the project into `~/Fourfold`, Godot 4.7.2 and its iOS template, and says what only the owner can do (Apple ID, cable, Developer Mode).
+  To work on the game there: Godot 4.7.2 (standard) in `/Applications`, open `~/Fourfold/game`.
 - **Cloud container:** `tools/scripts/setup_cloud.sh`, then `tools/scripts/test_all.sh --import`.
 - **Making assets again** (optional): Blender 4.5 LTS, Python 3 with numpy and scipy. `docs/ASSET_MANIFEST.md` names the script behind every asset.
 
@@ -54,8 +55,8 @@ The first device session decides most of what comes next: follow the checklist i
 
 **Under way:** the realism round (`docs/research/realism_review.md`) is complete with horizon: grown trees, weathered houses, cliffs, life beyond the wall. Of the
 elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`) sound, ground, rules, water, body, fire, footwork, faces, camera, carriers
-(what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, eyes and hair, rain with depth, the place that takes part, and the rules of cover that
-breaks are merged; the look of that cover (`place`), `menus`, `falls`, the rest of `portrait` and `storm`, and `quiet` (exploration of the courts) are at work, and one session measures the speed of it all.
+(what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, the portraits, the storm and the morning mist, the place that takes part, and the rules of cover that
+breaks are merged; the look of that cover (`place`), the last of `menus`, `falls` and `quiet` (exploration of the courts) are at work, and one session measures the speed of it all.
 The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.

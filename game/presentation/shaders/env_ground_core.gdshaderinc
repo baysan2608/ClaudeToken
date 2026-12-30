@@ -369,7 +369,7 @@ void fragment() {
 		// broken cloud, drawn from sines: it slides under the camera as a mirror does, so a puddle never looks painted
 		vec2 cp = r.xz / (r.y + 0.12);
 		mediump float cl = sin(cp.x * 2.7 + 1.5 * sin(cp.y * 1.9 + TIME * 0.05)) + 0.7 * sin(cp.y * 5.1 + 1.8 * sin(cp.x * 3.1) - TIME * 0.04);
-		mediump vec3 above = mix(wet_sky * 0.50, wet_cloud * 0.80, smoothstep(-0.9, 1.5, cl));
+		mediump vec3 above = mix(wet_sky * 0.50, wet_cloud * 0.80, smoothstep(-0.9, 1.5, cl)) * (1.0 + 1.6 * flash.w);      // a stroke far away stands in the puddles
 		e = e * (1.0 - f) + (mix(wet_sky * 0.22, above, smoothstep(2.6, 5.2, hy)) + v_lamp * glow * 2.6) * f;
 	}
 #endif

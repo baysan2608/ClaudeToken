@@ -44,8 +44,8 @@ const COURTS := {
 		"beds": {"rain_bed": 0.0},
 		"places": [
 			LAB_SPOUT,
-			{"file": "gutter", "at": Vector3(-15.8, 0.5, 4.0), "db": 1.0, "unit": 4.5},
-			{"file": "gutter", "at": Vector3(4.0, 0.5, -15.8), "db": 1.0, "unit": 4.5},
+			{"file": "gutter", "at": Vector3(-15.5, 0.5, -6.0), "db": 1.0, "unit": 4.5},
+			{"file": "gutter", "at": Vector3(6.0, 0.5, -15.5), "db": 1.0, "unit": 4.5},
 			{"file": "lapping", "at": Vector3(10.0, 0.1, -1.0), "db": 0.0, "unit": 3.0, "water": true},
 			{"file": "flame", "at": Vector3(13.0, 3.64, -13.0), "db": 1.0, "unit": 3.5, "mark": "flame"},
 			{"file": "banner", "at": Vector3(15.8, 2.2, -8.0), "db": 1.0, "unit": 4.5},
@@ -53,7 +53,7 @@ const COURTS := {
 		"events": {
 			"vane": {"files": ["vane_creak"], "every": [9.0, 22.0], "at": [Vector3(10.5, 13.7, -31.0)], "db": 4.0, "unit": 26.0, "mark": "rotor"},
 			"gust": {"files": ["gust_1", "gust_2", "gust_3"], "every": [9.0, 22.0], "db": 2.0, "wide": true},
-			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true},
+			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true, "flash": true},
 		},
 	},
 	"kiln": {      # always night there
@@ -93,15 +93,15 @@ const COURTS := {
 		"places": [
 			{"file": "spout", "at": Vector3(16.0, 0.9, 0.0), "db": 3.0, "unit": 4.5, "water": true},
 			{"file": "spout", "at": Vector3(-16.0, 0.9, 0.0), "db": 3.0, "unit": 4.5, "water": true},
-			{"file": "gutter", "at": Vector3(12.4, 0.5, -15.8), "db": 1.0, "unit": 4.5},       # off the wall roofs
-			{"file": "gutter", "at": Vector3(-12.4, 0.5, 15.8), "db": 1.0, "unit": 4.5},
+			{"file": "gutter", "at": Vector3(6.0, 0.5, -15.5), "db": 1.0, "unit": 4.5},       # ArenaView.GUTTERS
+			{"file": "gutter", "at": Vector3(-10.0, 0.5, 15.5), "db": 1.0, "unit": 4.5},
 			{"file": "lapping", "at": Vector3(0.0, 0.1, 0.0), "db": 1.0, "unit": 4.0, "water": true},
 			{"file": "flame", "at": Vector3(15.6, 3.94, -7.4), "db": 1.0, "unit": 3.5, "mark": "flame"},
 			{"file": "wheel", "at": Vector3(8.4, 4.6, -24.6), "db": 4.0, "unit": 9.0, "mark": "noria"},
 		],
 		"events": {
 			"gust": {"files": ["gust_1", "gust_2", "gust_3"], "every": [9.0, 22.0], "db": 2.0, "wide": true},
-			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true},
+			"thunder": {"files": ["thunder_1", "thunder_2", "thunder_3"], "every": [24.0, 55.0], "db": 1.0, "wide": true, "quiet": true, "flash": true},
 			"drip": {"files": ["drip_1", "drip_3", "drip_5"], "every": [6.0, 14.0], "db": 1.0, "unit": 6.0,
 				"at": [Vector3(-14.5, 0.2, -12), Vector3(14.5, 0.2, 12)]},
 		},
