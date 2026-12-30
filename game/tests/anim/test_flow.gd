@@ -192,6 +192,9 @@ func test_a_glide_leans_into_the_curve_and_lies_on_the_wind() -> void:
 	st.reset_stats()
 	var roll := 0.0
 	var skirt := 0.0
+	var pulls := 0
+	var with_it := 0
+	var vel: Vector3 = p.vel
 	var n := 0
 	for i in 60:
 		st.h.it(p).move = Vector3(0, 0, -1).rotated(Vector3.UP, i * 0.05)
@@ -199,10 +202,16 @@ func test_a_glide_leans_into_the_curve_and_lies_on_the_wind() -> void:
 		if p.gliding:
 			n += 1
 			roll = maxf(roll, absf(fv.rig.bank.y))
+			var pull: float = (p.vel - vel).dot(p.forward().cross(Vector3.UP)) / Sim.DT      # m/s2 to his right
+			if n > 12 and absf(pull) > 2.0:
+				pulls += 1
+				with_it += int(signf(pull) == signf(fv.rig.bank.y))
 			skirt = maxf(skirt, maxf(fv.cloth.left.y, fv.cloth.right.y))
+		vel = p.vel
 	st.h.release(p, "tech")
 	note("%d ticks in the air: banked %.0f deg, the skirt lifted %.0f cm, added %.0f deg" % [n, rad_to_deg(roll), skirt * 100.0, rad_to_deg(st.max_added)])
 	check(n > 20 and rad_to_deg(roll) > 6.0 and rad_to_deg(roll) < 18.5, "leans into the curve (%.1f deg, %d ticks)" % [rad_to_deg(roll), n])
+	check(pulls > 10 and with_it > pulls * 0.8, "to the side he is pulled to (%d of %d ticks)" % [with_it, pulls])
 	check(skirt > 0.03, "the wind lifts his skirt (%.2f m)" % skirt)
 	_done()
 
@@ -331,3 +340,48 @@ func test_a_blow_out_of_a_ride_keeps_the_hips_low() -> void:
 		check(up[0] < 0.17, "%s: he strikes from low (%.2f m)" % [NAMES[el], up[0]])
 		check(el == 0 or flight <= 10, "%s: and from the floor (%d ticks)" % [NAMES[el], flight])      # (Earth steps down from his stone)
 		_done()
+
+
+## Two of the seeded duels of flow.gd, 25 s each: a sole that counts as planted stays where it is (13 mm a frame at most).
+func test_planted_soles_stay_in_a_duel() -> void:
+	var held := 0
+	var all := 0
+	for nr in 2:
+		var id: String = ["ember", "warden"][nr]
+		var progress := Progression.new()
+		progress.path = "user://flow_test_progress.cfg"
+		var r := Scenarios.build("duel_" + id, progress, 56 + nr * 13)
+		var stage := AnimTestStage.new()
+		root.add_child(stage)
+		stage.world = r.world
+		var who: Array[ActorState] = [r.player, r.opponent]
+		var brains: Array[AiBrain] = [AiBrain.new(r.world, r.player, {"elements": [0, 1, 2, 3], "aggression": 0.6, "counter": 0.6, "reaction": 0.3}, 34 + nr),
+			AiBrain.new(r.world, r.opponent, r.ai_cfg, 10 + nr)]
+		for i in 2:
+			who[i].lock_target = who[1 - i].id
+			stage.add(who[i]).set_outfit(["player", id][i])
+		var last := {}
+		for k in int(25.0 * Sim.HZ):
+			for a in who:
+				a.health = maxf(a.health, 60.0)
+			r.world.step({who[0].id: brains[0].think(Sim.DT), who[1].id: brains[1].think(Sim.DT)})
+			r.world.take_events()
+			for a in who:
+				stage.views[a.id].push_state(a)
+			stage.draw(Sim.DT)
+			for i in 2:
+				var view: FighterView = stage.views[who[i].id]
+				for s in 2:
+					var key := i * 2 + s
+					if view.rig.ik_w < 0.99 or not view.rig.feet[s].planted:
+						last.erase(key)
+						continue
+					var ball: Vector3 = view.skel.global_transform * view.skel.get_bone_global_pose(view.rig._bi[FighterAnimRig.LEGS_FROM + s * 4 + 3]).origin
+					if last.has(key):
+						all += 1
+						held += int(Vector2(ball.x - last[key].x, ball.z - last[key].z).length() < 0.013)
+					last[key] = ball
+		stage.free()
+	var share := 100.0 * held / maxi(all, 1)
+	note("planted soles hold in %.2f %% of %d pictures" % [share, all])
+	check(all > 1500 and share >= 99.5, "planted soles hold (%.2f %% of %d)" % [share, all])

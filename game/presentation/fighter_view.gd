@@ -62,6 +62,8 @@ const GLIDE_AT := 6.0                 # m/s2 to the side at which that is reache
 const GLIDE_WIND := 5.5               # m/s from below into sleeves and skirt
 const RIDE_TIP: Array[float] = [0.0, 0.157, 0.05, 0.12]    # rad forward, by element (Fire's clip leans by itself)
 const ROOTED_FROM := 5.0              # m/s a hit adds: a push like this drags him over the soles before he can step
+const SWING_SIDE := 0.22              # rad/s for the m/s2 to the side: a load swings out of a side step as out of a turn
+const LOW_NEAR := 8.0                 # m to a living rival within which nobody walks upright
 const HOP := 0.12                     # m, m/s: wind lifts him that little; his soles do not leave the floor for it
 const HOP_V := 2.0
 const ROOTED_T := 0.26                # s
@@ -919,7 +921,7 @@ func _lift_stone(a: ActorState, inst: ActionInst, stone: MatBody, world: CombatW
 			_fist_body = stone.id if ahead > 0.5 else -1              # (off a ride it comes up between his hands)
 		var before := _fist_body == stone.id
 		var soon: bool = inst.data.get("released", false) and float(inst.data.get("startup", inst.def.startup)) - inst.total <= LET_GO
-		rig.lift_target = 1.0 if before and not soon else 0.0
+		rig.lift_target = 1.0 if before and not soon and not in_stride(a) else 0.0      # (earth_stride scoops it up itself)
 		rig.fist_stop = ahead - stone.radius - KNUCKLES if before else INF
 	elif _fist_body >= 0:
 		var b := world.get_body(_fist_body) if world != null else null
@@ -1405,6 +1407,7 @@ func _smooth_visual_height(a: ActorState, dt: float) -> void:
 
 func _compute_lod(a: ActorState) -> int:
 	if AnimRigSettings.force_lod >= 0:
+		rig.near = AnimRigSettings.force_lod == 0
 		return AnimRigSettings.force_lod
 	var l := 0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
@@ -1424,6 +1427,7 @@ func _compute_lod(a: ActorState) -> int:
 		_mesh_tier = tier
 		for mi in _outfit_meshes:
 			mi.lod_bias = MESH_DETAIL[clampi(tier, 0, 2)]
+	rig.near = l == 0
 	return maxi(l, 1) if tier == 0 else l
 
 
@@ -1488,14 +1492,15 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	var riding := inst != null and inst.phase == ActionInst.P.CHANNEL and inst.data.has("ride") and a.grounded and a.stun <= 0.0
 	rig.carried = riding
 	rig.blow = inst != null and not riding and a.stun <= 0.0
-	var curve := clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
-	rig.curve = curve
-	rig.bank_target = Vector2(RIDE_TIP[inst.element], curve * RIDE_BANK[inst.element]) if riding else Vector2.ZERO
-	if a.gliding and not a.grounded and a.stun <= 0.0:
-		rig.bank_target = Vector2(0.0, clampf(_acc_s.dot(Basis(Vector3.UP, a.facing) * Vector3.RIGHT) / GLIDE_AT, -1.0, 1.0) * GLIDE_BANK)      # he faces his rival, not the way he flies
-		rig.bank_air = true
-	elif riding:
+	if riding:
+		rig.curve = clampf(-spd * _yaw_rate_s / RIDE_BANK_AT, -1.0, 1.0)      # the way he turns, by the pull across it
+		rig.bank_target = Vector2(RIDE_TIP[inst.element], rig.curve * RIDE_BANK[inst.element])
 		rig.bank_air = false
+	else:
+		rig.bank_target = Vector2.ZERO
+	if a.gliding and not a.grounded and a.stun <= 0.0:
+		rig.bank_target = Vector2(0.0, clampf(_acc_s.dot(Basis(Vector3.UP, a.facing) * Vector3.LEFT) / GLIDE_AT, -1.0, 1.0) * GLIDE_BANK)      # he faces his rival, not the way he flies
+		rig.bank_air = true
 	cloth.updraft = GLIDE_WIND if a.gliding and not a.grounded else 0.0
 	# ---- a straight punch is thrown by the whole body: hips drive, chest turns in, the arm straightens
 	if PUNCH_SIDE.has(_cur):
@@ -1522,7 +1527,7 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.rooted = _rooted_t > 0.0
 	# ---- the weight in his hands
 	var stone := world.held(a) if world != null and not riding and a.stun <= 0.0 and inst != null and (inst.id == "earth_attack" or inst.id == "earth_tech") else null
-	rig.turning = _yaw_rate_s
+	rig.turning = _yaw_rate_s - _acc_s.dot(r) * SWING_SIDE
 	if stone != null and stone.mat == Sim.Mat.STONE:
 		_load_was = stone.mass
 	elif rig.load_target > 0.0 and inst != null and (inst.phase == ActionInst.P.ACTIVE or inst.phase == ActionInst.P.RECOVERY) and a.stun <= 0.0:
@@ -1559,11 +1564,12 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	rig.style_target = bearing
 	rig.style.hands_own = _cur == _guard_clip and _guard_clip != "guard"
 	rig.idle_target = (1.0 - smoothstep(0.1, 0.5, spd)) * (1.0 if at_rest else 0.7) if (at_rest or holds) else 0.0
-	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD:
+	if inst != null or a.stun > 0.0 or _threat_t < LowStep.HOLD or (target != null and target.health > 0.0 and target.pos.distance_squared_to(a.pos) < LOW_NEAR * LOW_NEAR):
 		_low_t = LowStep.HOLD
 	else:
 		_low_t -= dt
 	rig.element = a.element
+	rig.behind_guard = inst != null and inst.id == "guard"
 	rig.low_target = 1.0 if _low_t > 0.0 and _pose == "" and _one_shot_t <= 0.0 else 0.0
 	rig.ready_target = 1.0 - smoothstep(0.35, 0.9, _threat_t) if free else 0.0
 	var tired := maxf(1.0 - smoothstep(8.0, 34.0, a.focus), 1.0 - smoothstep(20.0, 52.0, a.balance))

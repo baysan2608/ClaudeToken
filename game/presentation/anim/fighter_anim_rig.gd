@@ -128,11 +128,14 @@ var low := LowStep.new()
 
 # ---- state ----
 var legs_w := 0.0
+var near := true                     # close enough to see it, whatever the quality
+var _kept := false                   # trunk and arms go through this transition with their speed, not by the blend
 var lift_target := 0.0               # a hand goes up under a stone ...
 var lift_left := true                # ... this one; the other one strikes it
 var lift_world := Vector3.ZERO       # the lowest point of the stone
 var lift_w := 0.0
 var lift_out := LIFT_OUT
+var _stop := INF
 var fist_stop := INF                 # m in front of him the striking wrist may go
 var rooted := false                  # a hard push: both soles stay on the floor and are dragged over it
 var _was_rooted := false
@@ -150,6 +153,7 @@ var _sink := 0.0                     # m the whole body is lower for it
 var _clear := 0.0                    # m under the lower sole
 var _own := false                    # the gait had the whole body in the last frame
 var low_on := 0.0
+var behind_guard := false            # a guard is a stance, too
 var load := 0.0                      # 0..1.0 = 45 kg, as the body has taken it on
 var load_swing := 0.0                # rad about the upright: the arms with the load, behind in a turn and past it at the end
 var _swing_v := 0.0
@@ -334,6 +338,7 @@ func reset() -> void:
 	_heave = -1.0
 	lift_w = 0.0
 	fist_stop = INF
+	_stop = INF
 	_sink = 0.0
 	_air_t = 0.0
 	rooted = false
@@ -367,10 +372,13 @@ func tick(dt_in: float) -> void:
 	_step_dt = dt
 	_time += dt
 	var set_ := AnimRigSettings
-	low.tick(dt, element, low_target if (set_.presence and lod == 0) else 0.0, loco.phase, loco.gait_w, local_vel.x)
+	if lod == 0 or low.w > 0.0:
+		low.tick(dt, element, low_target if (set_.presence and lod == 0) else 0.0, loco.phase, loco.gait_w, local_vel.x)
 	if load_target > 0.0 or load > 0.0 or _heave >= 0.0:
 		_carry_load(dt)
-	gait_step = lerpf(1.0, style.step, style.w) * lerpf(1.0, low.step, low.w) * lerpf(1.0, LOAD_STEP, load)
+	gait_step = lerpf(1.0, style.step, style.w)
+	if low.w > 0.0 or load > 0.0:
+		gait_step *= lerpf(1.0, low.step, low.w) * lerpf(1.0, LOAD_STEP, load)
 	loco.stride_k = leg_k * gait_step
 	loco.tempo = style.tempo
 	loco.update(dt, local_vel, stance)
@@ -476,7 +484,8 @@ func _modify(sk: Skeleton3D) -> void:
 	# ---- 3. transition
 	if _tr_pending:
 		_carry_left = 0.0
-		if _tr_carry and _have_prev and dt > 1e-4 and lod == 0:
+		_kept = _tr_carry and _have_prev and dt > 1e-4 and near
+		if _kept:
 			_begin_carry(l, dt, own_loco)
 		_tr_pending = false
 		_tr_u = 1.0
@@ -495,7 +504,7 @@ func _modify(sk: Skeleton3D) -> void:
 			_out_u = minf(_out_u + dt / OUT_OF_RIDE, 1.0)
 			var wl := maxf(w, 1.0 - smoothstep(0.0, 1.0, _out_u))      # out of a ride the legs take their time
 			for s in S.COUNT:
-				if _carry_left > 0.0 and s > 0 and s <= CARRY_TO:
+				if _kept and s > 0 and s <= CARRY_TO:        # (also when the carry is over first)
 					continue
 				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], wl if s == S.HIPS or s >= LEGS_FROM else w) * l[s]
 			_hp += _tr_p * wl
@@ -503,7 +512,7 @@ func _modify(sk: Skeleton3D) -> void:
 			_tr_u = 1.0
 	if _carry_left > 0.0:
 		_carry(l, dt)
-	if lod == 0 and dt > 1e-4:
+	if near and dt > 1e-4:
 		var older := _prev2                 # kept two frames deep, so that a cut finds the speed: only then is it worked out
 		_prev2 = _prev
 		_prev = older
@@ -626,8 +635,8 @@ func _modify(sk: Skeleton3D) -> void:
 	var run_w := loco.w[LocomotionBlender.C.RUN] * (1.0 if own_loco else legs_w)
 	body.y += RUN_RISE * run_w
 	if dt > 0.0:
-		low_on = move_toward(low_on, 1.0 if own_loco or reaction.neutral != null else 0.0, dt / 0.12)      # a blow takes over from it, it does not drop it
-	var low_w := low.w * low_on * (1.0 - run_w)
+		low_on = move_toward(low_on, 1.0 if own_loco or reaction.neutral != null or behind_guard else 0.0, dt / 0.12)      # a blow takes over from it, it does not drop it
+	var low_w := low.w * low_on * (1.0 - 0.5 * run_w)
 	if low_w > 0.004:
 		var up := hp.y + body.y - low.hips * leg_k                          # what the walk stands above the stance the blows come from
 		body.y += low.give - clampf(up, 0.0, LowStep.MAX_DROP) * low_w
@@ -713,7 +722,7 @@ func _modify(sk: Skeleton3D) -> void:
 		_extend_arm(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], jab)
 	if ride_w > 0.002:
 		_reach_curve(gc)
-	if lift_w > 0.0 or lift_target > 0.0 or fist_stop < 9.0:
+	if lift_w > 0.0 or lift_target > 0.0 or fist_stop < 9.0 or _stop < 9.0:
 		_hands_to_stone(gc, hp + gh * _off[S.SPINE] + gs2 * _off[S.CHEST], xf, dt)
 	var gn := gc * l[S.NECK]
 	var ax_n := Vector3(-cos(look_yaw * 0.53), 0.0, sin(look_yaw * 0.53))   # the head's own right
@@ -936,15 +945,22 @@ func _hands_to_stone(gc: Quaternion, cp: Vector3, xf: Transform3D, dt: float) ->
 		var sho := S.SHO_L if lift_left else S.SHO_R
 		var to := xf.affine_inverse() * lift_world
 		to.x += 0.05 if lift_left else -0.05
-		var up := smoothstep(0.0, 1.0, lift_w)
+		var far := to.distance_to(cp + gc * (_off[sho] + _l[sho] * _off[sho + 1]))
+		var up := smoothstep(0.0, 1.0, lift_w) * (1.0 - smoothstep(0.95, 1.35, far))
 		_arm(gc, cp, sho, to, up)
 		var fore := gc * _l[sho] * _l[sho + 1] * _l[sho + 2]
 		_l[sho + 3] = _l[sho + 3].slerp(fore.inverse() * (PALM_UP_L if lift_left else PALM_UP_R), up * 0.85)
 	if fist_stop < 9.0:
+		_stop = fist_stop
+	elif _stop < 1.2:
+		_stop += 4.0 * dt                       # (kept for a heavier throw after all: the arm comes free, it does not jump)
+	else:
+		_stop = INF
+	if _stop < 9.0:
 		var sho := S.SHO_R if lift_left else S.SHO_L
 		var w := _wrist(gc, cp, sho)
-		if w.z > fist_stop:
-			_arm(gc, cp, sho, Vector3(w.x, w.y, fist_stop), 1.0)
+		if w.z > _stop:
+			_arm(gc, cp, sho, Vector3(w.x, w.y, _stop), 1.0)
 
 
 func _wrist(gc: Quaternion, cp: Vector3, sho: int) -> Vector3:
