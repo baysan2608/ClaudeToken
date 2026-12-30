@@ -117,13 +117,12 @@ func test_two_stones_for_either_side() -> void:
 
 # ------------------------------------------------------------------ what counts
 
-func test_two_boulders_bring_it_down() -> void:
+func test_a_boulder_brings_it_down() -> void:
 	_setup()
-	for n in 2:
-		_throw(45.0, Vector3(-3.75, 1.2, -5), Vector3(0, 2.0, 14))
-		h.step(60)
-		check(_s().stage == n + 1, "after boulder %d: stage %d, wear %.2f" % [n + 1, _s().stage, _s().wear])
-	_books("boulders")
+	_throw(45.0, Vector3(-3.75, 1.2, -5), Vector3(0, 2.0, 14))
+	h.step(60)
+	check(_s().stage == 2, "stage %d, wear %.2f" % [_s().stage, _s().wear])
+	_books("a boulder")
 
 
 func test_a_real_heave_counts() -> void:
@@ -132,17 +131,17 @@ func test_a_real_heave_counts() -> void:
 	h.step(50)
 	h.release(a, "attack")
 	h.step(60)
-	check(_s().stage == 1 and b.health == Sim.HEALTH_MAX, "it cracks (%.2f), and whoever is behind it is unhurt" % _s().wear)
+	check(_s().stage == 2 and is_equal_approx(b.health, Sim.HEALTH_MAX - Cover.DAMAGE), "it falls (%.2f) on whoever is behind it: %.1f" % [_s().wear, b.health])
 	_books("a heave")
 
 
-func test_light_stones_take_three() -> void:
+func test_light_stones_take_two() -> void:
 	_setup()
-	for n in 3:
+	for n in 2:
 		check(_s().stage < 2, "still up")
 		_throw(20.0, Vector3(-3.75, 1.2, -5), Vector3(0, 1.5, 17))
 		h.step(60)
-	check(_s().stage == 2, "three shots: %.2f" % _s().wear)
+	check(_s().stage == 2, "two shots: %.2f" % _s().wear)
 
 
 func test_a_loose_stone_does_nothing() -> void:
@@ -201,14 +200,14 @@ func test_a_sent_wall_brings_it_down() -> void:
 
 func test_a_cyclone_counts() -> void:
 	_setup(Vector3(-3.75, 0, -4), Vector3(-3.75, 0, 8), Sim.Element.AIR)
-	for n in 4:
+	for n in 3:
 		a.focus = 100.0
 		h.press(a, "attack")
 		h.step(40)
 		h.release(a, "attack")
 		h.step(60)
-		check(absf(_s().wear - minf(1.0, 0.3 * (n + 1))) < 1e-4, "cyclone %d: %.2f" % [n + 1, _s().wear])
-	check(_s().stage == 2 and h.last_event("cover_break").dir == Vector3(0, 0, 1), "the fourth one blows it over")
+		check(absf(_s().wear - minf(1.0, Cover.GALE / Cover.BEARS * (n + 1))) < 1e-4, "cyclone %d: %.2f" % [n + 1, _s().wear])
+	check(_s().stage == 2 and h.last_event("cover_break").dir == Vector3(0, 0, 1), "the third one blows it over")
 	_setup(Vector3(-3.75, 0, -4), Vector3(-3.75, 0, 8), Sim.Element.AIR)
 	h.press(a, "attack")
 	h.step(2)
@@ -221,26 +220,33 @@ func test_a_cyclone_counts() -> void:
 
 func test_lava_eats_into_it() -> void:
 	_setup()
-	var l := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.BLOB, 45.0, Vector3(-3.75, 0.2, -1.6), "test", Sim.STONE_MELT_C)
-	l.liquid = 1.0
-	l.phase = Sim.Phase.MOLTEN
-	l.on_ground = true
-	h.w.mass_ledger.ground_taken += 45.0
+	_lava(20.0, -1.6)
 	_e0 = h.w.system_energy() - h.w.ledger_balance()
 	h.step(60)
-	check(_s().wear > 0.1 and _s().wear < 0.25, "a second: %.2f" % _s().wear)
+	check(_s().wear > 0.05 and _s().wear < 0.2, "a second: %.2f" % _s().wear)
 	h.step(900)
-	check(_s().stage == 1, "until it has set: cracked (%.2f)" % _s().wear)
+	check(_s().stage < 2, "a little of it sets before it is through (%.2f)" % _s().wear)
 	var was: float = _s().wear
 	h.step(120)
 	check(_s().wear == was, "rock does nothing")
 	_books("lava")
-	l = h.w.spawn_body(Sim.Mat.STONE, Sim.Form.BLOB, 45.0, Vector3(-3.75, 0.2, -3.4), "test", Sim.STONE_MELT_C)
+	_lava(45.0, -3.4)
+	h.step(60)
+	check(_s().wear == was, "nor lava that does not touch it")
+	_setup()
+	_lava(45.0, -1.6)
+	h.step(120)
+	check(_s().stage < 2, "a whole boulder of it is not through in two seconds (%.2f)" % _s().wear)
+	h.step(840)
+	check(_s().stage == 2, "but before it has set")
+
+
+func _lava(mass: float, z: float) -> void:
+	var l := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.BLOB, mass, Vector3(-3.75, 0.2, z), "test", Sim.STONE_MELT_C)
 	l.liquid = 1.0
 	l.phase = Sim.Phase.MOLTEN
 	l.on_ground = true
-	h.step(60)
-	check(_s().wear == was, "nor lava that does not touch it")
+	h.w.mass_ledger.ground_taken += mass
 
 
 # ------------------------------------------------------------------ whom it falls on

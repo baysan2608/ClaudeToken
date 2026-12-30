@@ -4,7 +4,7 @@ extends RefCounted
 ## falls away from the last one and leaves two stones for either side. At most MOST pieces a round; the next round is a new court.
 ## Blows: thrown stones, a sent wall, a cyclone, and lava that lies against it. Who is under it evades, or has a raised wall between.
 
-const BEARS := 900.0             # kg m/s
+const BEARS := 620.0             # kg m/s
 const CRACKED := 0.4             # of it
 const MOST := 2                  # pieces a round; the others crack, but stand
 const LAST := 0.99               # the wear a piece keeps that may not break

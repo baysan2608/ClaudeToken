@@ -239,14 +239,14 @@ At most 6 sheets (the oldest goes) and 9 s each. What thaws a puddle at the end 
   been seen, or for 14 s of the round.
 
 **Cover that breaks** (`Cover`; the pieces are listed in `ArenaMap.cover`): the cover wall of the Quarter, the four stumps of the Cistern, the two tile stacks of the Kiln. Each bears
-900 kg m/s in all: whole, cracked from 40 %, broken at 100 %. All other stone bears everything.
+620 kg m/s in all: whole, cracked from 40 %, broken at 100 %. All other stone bears everything.
 
 | Blow | kg m/s | of a whole piece |
 |---|---|---|
-| a thrown stone (what comes down on top: its fall only) | mass × speed | shot 38 to 40 %, heave about 75 % |
-| a sent wall | 120 kg × its speed, 4 to 10 m/s | 53 % at the end of its way, all of it from 7.5 m/s up |
-| a cyclone, on everything in its cone that no raised wall shelters | 270 | 30 % |
-| lava that lies against it | 3 a second for each kg | 45 kg until it has set: over 40 % |
+| a thrown stone (what comes down on top: its fall only) | mass × speed | shot about 55 %, heave all of it |
+| a sent wall | 120 kg × its speed, 4 to 10 m/s | 77 % at the end of its way, all of it from 5.2 m/s up |
+| a cyclone, on everything in its cone that no raised wall shelters | 270 | 44 % |
+| lava that lies against it | 3 a second for each kg | 45 kg break it before they have set, 20 kg do not |
 
 A single blow under 2 % is none. Ice, water, flame, loose stones and fighters do nothing to it.
 
