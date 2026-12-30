@@ -468,9 +468,9 @@ def finish(s):
         for k in range(3):
             m = np.zeros(3)
             for j in at[f[i, k]]:
-                if unit[j] @ unit[i] > 0.70:
+                if unit[j] @ unit[i] > 0.82:
                     m += face[j]
-            m = 0.40 * unit[i] + 0.60 * m / max(np.linalg.norm(m), 1e-9)
+            m = 0.62 * unit[i] + 0.38 * m / max(np.linalg.norm(m), 1e-9)
             s["nrm"][i, k] = m / np.linalg.norm(m)
     n = np.linalg.norm(s["nrm"], axis=2, keepdims=True)
     s["nrm"] = np.where(n > 1e-6, s["nrm"] / np.maximum(n, 1e-6), unit[:, None])
@@ -1286,7 +1286,7 @@ def make(court_id):
         v, nrm, uv, col = take(n, 3), take(n, 3), take(n, 2), take(n, 4)
         f = take(q["indices"] // 3, 3, np.int32)[:, ::-1]        # the engine winds the other way round
         surf[q["name"]] = {"v": v[f], "nrm": nrm[f], "uv": uv[f], "col": col[f], "fresh": np.zeros((len(f), 3))}
-    out, shadow, still, covers, slot = {k: [] for k in surf}, [], {k: s for k, s in surf.items()}, [], 1
+    out, shadow, still, covers, slot, maps = {k: [] for k in surf}, [], {k: s for k, s in surf.items()}, [], 1, []
     for cover in court["cover"]:
         a, b = np.array(cover["min"]), np.array(cover["max"])
         own = {}
@@ -1317,10 +1317,17 @@ def make(court_id):
         covers.append({"solid": cover["solid"], "name": cover["name"], "slot": slot, "falls": len(parts) - 1, "chips": len(chips),
             "at": [p.at.tolist() for p in order], "volume": [round(p.volume, 5) for p in order], "stones": [w for _, w in paths],
             "lies": {str(k): [np.round(n, 4).tolist() for n, up, _ in sorted(lies(parts[k].points), key=lambda x: x[1])[:6]] for _, w in paths for k in w}, "path": (chip_path, [q for q, _ in paths])})
+        flat, first = skin(cover), len(maps)
+        if flat is not None:
+            maps += crack_map(cover, bits, 700 + 10 * slot)
         for i, p in enumerate(order):
             for x in p.bits:
                 s = finish(thin(x.s) if x.closed and x.s["fresh"].any() else x.s)
                 s["open"] = np.concatenate([x.opened(s["v"]) - s["v"], np.full(s["v"].shape[:2] + (1,), slot + i)], 2)
+                s["map"] = np.full(s["v"].shape[:2] + (2,), -1.0)
+                if flat is not None:
+                    t_, u_, v_ = flat[1](s["v"], s["nrm"])
+                    s["map"] = np.stack([np.clip(u_, 0.002, 0.998), first + t_[:, :1].repeat(3, 1) + np.clip(v_, 0.01, 0.99)], -1)      # v in tiles
                 out[x.surf].append(s)
                 if x.closed:
                     t = simple_hull(x.opened())
@@ -1331,22 +1338,134 @@ def make(court_id):
     assert slot <= PARTS, "%d parts" % slot
     for k, s in still.items():
         s["open"] = np.zeros(s["v"].shape[:2] + (4,))
+        s["map"] = np.full(s["v"].shape[:2] + (2,), -1.0)
         out[k].insert(0, s)
-    write(court_id, court, out, shadow, covers, slot)
+    write(court_id, court, out, shadow, covers, slot, maps)
 
 
-def write(court_id, court, out, shadow, covers, slots):
+# ---------------------------------------------------------------- what runs over the old skin
+
+TILE = (512, 192)                # texels of one face of a wall, or once round a column
+
+
+def skin(cover):
+    """How the skin of a piece is laid out flat: number of tiles, and (places, normals) -> (tile, u, v), and back. None: it needs none."""
+    a, b = np.array(cover["min"]), np.array(cover["max"])
+    c, high = (a + b) / 2, b[1] - a[1] + 0.12
+    if cover["name"].startswith("cover_wall"):
+        long, deep = (0, 2) if b[0] - a[0] > b[2] - a[2] else (2, 0)
+        wide = b[long] - a[long] + 0.24
+
+        def there(p, n):
+            return (n[..., deep] < 0).astype(int), (p[..., long] - c[long]) / wide + 0.5, (a[1] + high - p[..., 1]) / high
+
+        def back(t, u, v):
+            p = np.zeros(u.shape + (3,))
+            p[..., long], p[..., 1], p[..., deep] = c[long] + (u - 0.5) * wide, a[1] + high * (1 - v), (a[deep] if t else b[deep])
+            return p
+        return 2, there, back, (wide, high)
+    if cover["name"].startswith("pillar"):
+        def there(p, n):
+            u = (np.arctan2(p[..., 2] - c[2], p[..., 0] - c[0]) / math.tau) % 1.0
+            u = np.where(u.max(1, keepdims=True) - u > 0.5, u + 1.0, u)          # a triangle over the seam
+            return np.zeros(u.shape, int), u / 1.25, (a[1] + high - p[..., 1]) / high
+
+        def back(t, u, v):
+            w = u * 1.25 * math.tau
+            return np.stack([c[0] + 0.42 * np.cos(w), a[1] + high * (1 - v), c[2] + 0.42 * np.sin(w)], -1)
+        return 1, there, back, (1.25 * math.tau * 0.42, high)
+    return None
+
+
+def crack_lines(bits):
+    """Points along every edge at which a broken face meets the old skin, and which of them two parts share: a crack, and not the scar of a chip."""
+    from scipy.spatial import cKDTree
+    out = []
+    for x in bits:
+        s = x.s
+        if x.part == "chip" or not s["fresh"].any() or not x.closed:
+            continue
+        f, fresh = ids(s["v"]), s["fresh"].min(1) > 0.5
+        n = np.cross(s["v"][:, 1] - s["v"][:, 0], s["v"][:, 2] - s["v"][:, 0])
+        bed = np.abs(n[:, 1]) > 0.9995 * np.linalg.norm(n, axis=1)              # the bed of a drum is no break
+        old = set()
+        for i in np.nonzero(~fresh)[0]:
+            for k in range(3):
+                old.add((f[i, k], f[i, (k + 1) % 3]))
+        mine = []
+        for i in np.nonzero(fresh & ~bed)[0]:
+            for k in range(3):
+                if (f[i, (k + 1) % 3], f[i, k]) in old:
+                    p, q = s["v"][i, k], s["v"][i, (k + 1) % 3]
+                    m = max(int(np.linalg.norm(q - p) / 0.008), 1)
+                    mine.append(p + (q - p) * np.linspace(0, 1, m + 1)[:, None])
+        if mine:
+            out.append(np.concatenate(mine))
+    both = [np.min([cKDTree(o).query(p)[0] for j, o in enumerate(out) if j != i], axis=0) < 0.006 for i, p in enumerate(out)]
+    return np.concatenate(out), np.concatenate(both)
+
+
+def crack_map(cover, bits, seed):
+    """Tiles of one byte a texel: 128 old skin; more: crushed and pale beside a crack; less: hair cracks. The further from 128, the sooner it shows."""
+    from PIL import Image, ImageDraw, ImageFilter
+    from scipy.spatial import cKDTree
+    n, _, back, (wide, high) = skin(cover)
+    lines, open_ = crack_lines(bits)
+    tree, deep = cKDTree(lines), cKDTree(lines[open_])
+    w, h = TILE
+    r = np.random.default_rng(seed)
+    out = []
+    for t in range(n):
+        u, v = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
+        p = back(t, u, v)
+        d, d2 = tree.query(p.reshape(-1, 3))[0].reshape(h, w), deep.query(p.reshape(-1, 3))[0].reshape(h, w)
+        x, y = u * wide, v * high
+        ragged = 0.5 + 0.5 * noise(x / 0.045 + 3, y / 0.045 + 8, seed + t) * 0.6 + 0.25 * noise(x / 0.16, y / 0.16, seed + 5 + t)
+        pale = np.clip(1.2 - d / (0.008 + 0.066 * np.clip(ragged, 0, 1.2) ** 2.2), 0, 1)
+        hair = Image.new("L", (w * 2, h * 2), 0)
+        pen = ImageDraw.Draw(hair)
+        near = lines[np.linalg.norm(lines - back(t, np.array([0.5]), np.array([0.5]))[0], axis=1) < 3.0]
+        starts = []
+        for k in range(16):
+            q = near[r.integers(len(near))]
+            _, su, sv = skin(cover)[1](q[None, None].repeat(3, 1), np.zeros((1, 3, 3)))
+            starts.append((su[0, 0] * wide, sv[0, 0] * high, r.uniform(0, math.tau), r.uniform(0.12, 0.42), r.uniform(0.35, 0.95)))
+        mid_ = (0.5 * wide + r.uniform(-0.1, 0.1), high - 1.10)
+        for k in range(7):                                       # from where it is usually struck
+            starts.append((*mid_, k * math.tau / 7 + r.uniform(-0.35, 0.35), r.uniform(0.16, 0.50), r.uniform(0.55, 1.0)))
+        for sx, sy, way, far, soon in starts:
+            pts, gone = [(sx, sy)], 0.0
+            while gone < far:
+                step = r.uniform(0.018, 0.05)
+                turn = way + r.uniform(-0.75, 0.75)
+                pts.append((pts[-1][0] + math.cos(turn) * step, pts[-1][1] + math.sin(turn) * step))
+                gone += step
+            for i in range(len(pts) - 1):
+                a_, b_ = pts[i], pts[i + 1]
+                pen.line([a_[0] / wide * w * 2, a_[1] / high * h * 2, b_[0] / wide * w * 2, b_[1] / high * h * 2], fill=int(255 * soon * (1 - 0.55 * i / len(pts))), width=4 if i < len(pts) * 0.4 else 3 if i < len(pts) * 0.7 else 2)
+        dark = np.asarray(hair.filter(ImageFilter.GaussianBlur(0.6)).resize((w, h), Image.BOX)).astype(float) / 255.0
+        dark = np.maximum(dark, np.clip(1.6 - d2 / 0.0085, 0, 0.9))          # the crack itself, darker than what is seen into it
+        k = 0.5 + 0.5 * pale - np.minimum(dark * 1.25, 1.0) * (0.5 + 0.5 * pale) * (dark > 0.05)
+        out.append(np.clip(np.round(k * 32) * 8, 0, 255).astype(np.uint8))
+    return out
+
+
+def write(court_id, court, out, shadow, covers, slots, tiles_):
     said = {"court": court_id, "signature": court["signature"], "surfaces": [], "covers": [], "slots": slots, "fps": FPS, "frames": FRAMES, "chip_frames": CHIP_FRAMES,
         "breath": BREATH, "lean": LEAN}
     blob = bytearray()
     tris = 0
+    if tiles_:
+        from PIL import Image
+        Image.fromarray(np.concatenate(tiles_)).save(os.path.join(WORK, court_id + "_cracks.png"), optimize=True)
+        said["cracks"] = court_id + "_cracks.png"
     for k, parts in out.items():
         if not parts:
             continue
-        s = {q: np.concatenate([p[q] for p in parts]) for q in list(KEYS) + ["open"]}
+        s = {q: np.concatenate([p[q] for p in parts]) for q in list(KEYS) + ["open", "map"]}
         n = len(s["v"]) * 3
         up = (s["nrm"].reshape(-1, 3)[:, 1] > 0.6).astype(float)
-        rows = np.concatenate([s["v"].reshape(n, 3), s["nrm"].reshape(n, 3), s["uv"].reshape(n, 2), s["col"].reshape(n, 4), s["fresh"].reshape(n, 1), up[:, None], s["open"].reshape(n, 4)], 1)
+        rows = np.concatenate([s["v"].reshape(n, 3), s["nrm"].reshape(n, 3), s["uv"].reshape(n, 2), s["col"].reshape(n, 4), s["fresh"].reshape(n, 1), up[:, None], s["open"].reshape(n, 4), s["map"].reshape(n, 2) / [1.0, max(len(tiles_), 1)]], 1)
         key, idx = np.unique(np.round(rows, 4), axis=0, return_inverse=True)
         idx = idx.reshape(-1, 3)[:, ::-1]
         said["surfaces"].append({"name": k, "vertices": len(key), "indices": idx.size})

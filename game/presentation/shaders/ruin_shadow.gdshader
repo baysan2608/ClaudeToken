@@ -11,5 +11,7 @@ void vertex() {
 	int p = int(CUSTOM0.w + 0.5);
 	vec4 q = normalize(ruin_turn[p]);
 	vec3 v = VERTEX - ruin_at[p].xyz;
+	v -= sign(v) * min(abs(v), vec3(0.055)) * ruin_place[p].w;            // a hull reaches over the hollows of the part and would shade them
+	v.y -= 0.07 * ruin_state[p].z * step(0.0, v.y);
 	VERTEX = ruin_state[p].w > 0.5 ? v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v) + ruin_place[p].xyz : vec3(0.0, -50.0, 0.0);
 }

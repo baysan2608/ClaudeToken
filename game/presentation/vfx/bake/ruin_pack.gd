@@ -79,7 +79,7 @@ static func _three(v: Vector3) -> Array:
 
 ## What the glaze, the coping and other pale things look like once their part is a stone of the simulation (RuinStone): on the pale side of its little atlas.
 const PALE := ["dressed", "sherd", "slip", "limewash", "worn"]
-const ROW := 18                  # floats a corner: place 3, normal 3, uv 2, colour 4, broken face, dust, open 3, part
+const ROW := 20                  # floats a corner: place 3, normal 3, uv 2, colour 4, broken face, dust, open 3, part, place in the picture of the cracks 2
 
 
 func _pack(id: String, dir: String) -> void:
@@ -132,6 +132,8 @@ func _pack(id: String, dir: String) -> void:
 		covers.append(one)
 	out.set_meta("ruin", {"signature": said.signature, "of": FileAccess.get_md5(ArenaView.ENV_DIR + "court_%s.glb" % id), "slots": int(said.slots), "fps": int(said.fps), "frames": int(said.frames), "chip_frames": int(said.chip_frames),
 		"breath": float(said.breath), "lean": float(said.lean), "covers": covers})
+	if said.has("cracks"):
+		out.set_meta("cracks", FileAccess.get_file_as_bytes(dir.path_join(said.cracks)))
 	var to := "res://assets/environment/ruins_%s.res" % id
 	var err := ResourceSaver.save(out, to, ResourceSaver.FLAG_COMPRESS)
 	assert(err == OK)
@@ -217,6 +219,8 @@ static func _surface(out: ArrayMesh, nm: String, v: PackedFloat32Array, ix: Pack
 	var col := PackedColorArray()
 	var open := PackedByteArray()
 	open.resize(n * 8)
+	var map := PackedByteArray()
+	map.resize(n * 4)
 	for i in n:
 		var o := i * ROW
 		p.append(Vector3(v[o], v[o + 1], v[o + 2]))
@@ -226,16 +230,19 @@ static func _surface(out: ArrayMesh, nm: String, v: PackedFloat32Array, ix: Pack
 		uv2.append(Vector2(v[o + 12], v[o + 13]))
 		for k in 4:
 			open.encode_half(i * 8 + k * 2, v[o + 14 + k])
+		for k in 2:
+			map.encode_half(i * 4 + k * 2, v[o + 18 + k])
 	arr[Mesh.ARRAY_VERTEX] = p
 	arr[Mesh.ARRAY_NORMAL] = nor
 	arr[Mesh.ARRAY_TEX_UV] = uv
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_COLOR] = col
 	arr[Mesh.ARRAY_CUSTOM0] = open
+	arr[Mesh.ARRAY_CUSTOM1] = map
 	arr[Mesh.ARRAY_INDEX] = ix
 	arr[Mesh.ARRAY_TANGENT] = _tangents(p, nor, uv, ix)
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {},
-		(Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+		(Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RG_HALF << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	out.surface_set_name(out.get_surface_count() - 1, nm)
 
 

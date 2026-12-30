@@ -23,9 +23,9 @@ const SINK := 0.5                    # s
 const NEAR := 6.0                    # m
 const OFF := Vector4(32768.0 / 1000.0, 32768.0 / 1000.0, 32768.0 / 1000.0, 0.0)
 ## A broken face against the old skin of the same stuff; the skin has weathered dark, fired clay is brightest inside.
-const FRESH := {"drywall": Vector3(1.62, 1.60, 1.56), "ashlar": Vector3(1.55, 1.54, 1.52), "dressed": Vector3(1.50, 1.49, 1.46), "basalt": Vector3(1.9, 1.9, 1.9),
+const FRESH := {"drywall": Vector3(1.40, 1.38, 1.34), "ashlar": Vector3(1.36, 1.35, 1.32), "dressed": Vector3(1.24, 1.22, 1.18), "basalt": Vector3(1.75, 1.75, 1.75),
 	"clay": Vector3(2.6, 1.75, 1.35), "glaze": Vector3(4.2, 1.7, 1.2), "wood": Vector3(1.9, 1.75, 1.5), "soot": Vector3(1.3, 1.25, 1.2)}
-const DUST := {"lab": Color(0.66, 0.60, 0.51), "cistern": Color(0.60, 0.58, 0.52), "kiln": Color(0.40, 0.29, 0.23)}
+const DUST := {"lab": Color(0.66, 0.60, 0.51), "cistern": Color(0.60, 0.58, 0.52), "kiln": Color(0.50, 0.37, 0.29)}
 
 
 ## One piece of cover.
@@ -143,10 +143,18 @@ func lay(mesh: ArrayMesh, map: ArenaMap, whole: Array[MeshInstance3D], mats: Dic
 	_pieces.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pieces.custom_aabb = all
 	add_child(_pieces)
+	var cracks: ImageTexture = null
+	if mesh.has_meta("cracks"):
+		var im := Image.new()
+		im.load_png_from_buffer(mesh.get_meta("cracks"))
+		im.generate_mipmaps()
+		cracks = ImageTexture.create_from_image(im)
 	for i in mesh.get_surface_count():
 		var m: ShaderMaterial = mats[mesh.surface_get_name(i)]
 		m.set_shader_parameter(&"ruin_fresh", FRESH.get(mesh.surface_get_name(i), Vector3.ONE * 1.4))
 		m.set_shader_parameter(&"ruin_dust", _dust_tint)
+		m.set_shader_parameter(&"crack_tex", cracks)
+		m.set_shader_parameter(&"ruin_bruise", 0.0 if mesh.surface_get_name(i) == "soot" else 0.8)
 		_pieces.set_surface_override_material(i, m)
 		_mats.append(m)
 	var sm := ShaderMaterial.new()
@@ -501,20 +509,21 @@ func _smoke(p: Piece) -> void:
 	var r := fields.rng
 	var tick := int(p.fall * 60.0 + 0.5)
 	var few := VfxMaterials.quality == 0
+	var floor_y := _map.ground_height(c.x + dir.x * (deep + 0.5), c.z + dir.z * (deep + 0.5), 0.6)
 	if tick <= 6 and (tick % 2 == 0 or not few):
 		for i in 2:                                 # squirts
 			var out := dir * (1.0 if i == 0 else -1.0)
-			var at := Vector3(c.x, p.box.position.y + r.randf_range(0.5, 1.3), c.z) + side * r.randf_range(-wide, wide) + out * deep
-			fields.puff(VfxFields.DUST, at, out * r.randf_range(1.6, 2.8) + side * r.randf_range(-0.5, 0.5), 0.05, r.randf_range(0.22, 0.36), 0.45, _dust_tint, 0.55, 5.0, 0.0, p.box.position.y)
-	elif tick >= 22 and tick < 46 and (tick % 2 == 0 or not few):
+			var at := Vector3(c.x, floor_y + r.randf_range(0.5, 1.3), c.z) + side * r.randf_range(-wide, wide) + out * deep
+			fields.puff(VfxFields.DUST, at, out * r.randf_range(1.6, 2.8) + side * r.randf_range(-0.5, 0.5), 0.05, r.randf_range(0.22, 0.36), 0.45, _dust_tint, 0.55, 5.0, 0.0, floor_y)
+	elif tick >= 15 and tick < 46 and (tick % 2 == 0 or not few):
 		var ahead := (tick % 3) != 0                # most of it where the wall goes
 		var out := (dir if ahead else -dir) * r.randf_range(1.2, 2.9) + side * r.randf_range(-1.3, 1.3)
-		var at := Vector3(c.x, p.box.position.y + 0.10, c.z) + side * r.randf_range(-wide, wide) + dir * ((deep + r.randf_range(0.1, 0.7)) if ahead else -deep)
-		var big := r.randf_range(0.55, 0.95)
-		fields.puff(VfxFields.DUST, at, out + Vector3.UP * 0.12, big * 0.35, big, r.randf_range(0.8, 1.15), _dust_tint, 0.42, 2.6, 0.02, p.box.position.y)
+		var at := Vector3(c.x, floor_y + 0.10, c.z) + side * r.randf_range(-wide, wide) + dir * ((deep + r.randf_range(0.1, 0.7)) if ahead else -deep)
+		var big := r.randf_range(0.7, 1.25)
+		fields.puff(VfxFields.DUST, at, out + Vector3.UP * 0.12, big * 0.35, big, r.randf_range(0.85, 1.15), _dust_tint, 0.62, 2.4, 0.02, floor_y)
 		if not few and tick % 4 == 0:
-			var up := Vector3(c.x, p.box.position.y + r.randf_range(0.3, 0.9), c.z) + side * r.randf_range(-wide, wide)
-			fields.puff(VfxFields.DUST, up, dir * 0.7 + Vector3.UP * 0.35, 0.25, 0.70, 0.75, _dust_tint, 0.26, 2.0, 0.05, p.box.position.y)
+			var up := Vector3(c.x, floor_y + r.randf_range(0.3, 0.9), c.z) + side * r.randf_range(-wide, wide)
+			fields.puff(VfxFields.DUST, up, dir * 0.7 + Vector3.UP * 0.35, 0.25, 0.70, 0.75, _dust_tint, 0.26, 2.0, 0.05, floor_y)
 
 
 func _land(p: Piece) -> void:

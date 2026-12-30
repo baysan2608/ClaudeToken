@@ -48,7 +48,8 @@ void vertex() {
 	v_rest = VERTEX;
 	v_fade = env_fade(w);
 	ruin_step(w, VERTEX, NORMAL, TANGENT, BINORMAL, COLOR, CUSTOM0, UV2);
-	v_ruin = vec2(UV2.x, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y));
+	v_ruin = vec3(UV2.x, ruin_state[int(CUSTOM0.w + 0.5)].y * smoothstep(0.35, 0.85, NORMAL.y), ruin_state[int(CUSTOM0.w + 0.5)].x);
+	v_map = CUSTOM1.xy;
 #endif
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_uv = vec4(UV / tile_m, vec2(w.x + w.z, w.y * 0.62 - w.x * 0.31) * 0.118);
