@@ -122,6 +122,20 @@ func draw_line(ci: CanvasItem, r: Rect2, u: float) -> void:
 	UiStyle.text(ci, body, Vector2(r.position.x + 4.4 * u, r.position.y + (r.size.y + body.get_ascent(fs) - body.get_descent(fs)) * 0.5), title(i), fs,
 		green if done else UiStyle.INK, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 4.6 * u - _pips_w(i, u))
 	_draw_pips(ci, i, Vector2(r.end.x - _pips_w(i, u) + 0.9 * u, cy), u)
+	if compact:
+		_draw_progress(ci, r, u)
+
+
+## The lesson's own progress on a phone: a segment for each step along the lower edge, the one at hand bright. The count of the step stays apart from it.
+func _draw_progress(ci: CanvasItem, r: Rect2, u: float) -> void:
+	var n: int = (info.steps as Array).size()
+	if n < 2:
+		return
+	var gap := 0.6 * u
+	var w := (r.size.x - 2.0 * PAD.x * u - gap * (n - 1)) / n
+	for k in n:
+		var col := UiStyle.INK if k == shown_step() else (Color(UiStyle.BRONZE_HI, 0.75) if k < shown_step() else Color(UiStyle.INK, 0.24))
+		ci.draw_rect(Rect2(r.position.x + PAD.x * u + k * (w + gap), r.end.y - 0.8 * u, w, 0.4 * u), col)
 
 
 ## The step's short name, worded for the controls as they are set.
@@ -153,15 +167,15 @@ func _count_text() -> String:
 	return "%d OF %d" % [shown_step() + 1, (info.steps as Array).size()]
 
 
-## Room the count takes beside the step.
-func _count_w(u: float) -> float:
-	if not compact or open_list:
+## Room the count takes beside step `i`: none where the step has its own pips, two counts side by side say different things.
+func _count_w(i: int, u: float) -> float:
+	if not compact or open_list or _pips(i) > 0:
 		return 0.0
 	return UiStyle.display_font(true, 2).get_string_size(_count_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.type_px(TITLE_MM, u)).x + 1.6 * u
 
 
 func _text_w(i: int, w: float, u: float) -> float:
-	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u) - _count_w(u)
+	return w - (PAD.x * 2.0 + 4.0) * u - _pips_w(i, u) - _count_w(i, u)
 
 
 ## Out of the `w` there is.
@@ -193,8 +207,10 @@ func draw(ci: CanvasItem, r: Rect2, u: float) -> void:
 	var ts := UiStyle.type_px(TITLE_MM, u)
 	if compact and not open_list:
 		var base := y + UiStyle.body_font(true).get_ascent(UiStyle.type_px(STEP_MM, u))      # on the step's own line
-		ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, base), _count_text(), HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
+		if _pips(shown_step()) == 0:
+			ci.draw_string(f, Vector2(r.end.x - (PAD.x + 14.0) * u, base), _count_text(), HORIZONTAL_ALIGNMENT_RIGHT, 14.0 * u, ts, UiStyle.INK_DIM)
 		_draw_step(ci, shown_step(), x, y, r.size.x, u, true)
+		_draw_progress(ci, r, u)
 		return
 	var title := String(info.title).to_upper()
 	ci.draw_string(f, Vector2(x, y + ts * 0.82), title, HORIZONTAL_ALIGNMENT_LEFT, -1, ts, UiStyle.BRONZE_HI)

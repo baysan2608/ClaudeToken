@@ -120,7 +120,8 @@ they help a decision. Original geometric element glyphs. Respects safe areas and
   a ground of their own; every other word lies on a shade that fades out on all four sides, over about the height of its letters. A gauge
   is a channel with a near-black rim, its fill lit along the upper third. A gauge that has nothing to say is not there.
 - **Panels are slate, what matters is bronze.** Very low grain, never enough to touch a letter; edges are a rounded strip of bronze lit
-  from the upper left. Brushed bronze is for the one main button and the chosen segment, nothing else.
+  from the upper left. Brushed bronze is for the one button that starts something and nothing
+  else; a chosen segment or row is dark with a bright edge, Back is quiet.
 - **Faces are the fighters' own**, taken from the characters in the game, on their element's dark tint. Not met yet: a silhouette.
 - **Places are the real courts**, photographed in the game. A picture lies inside the bronze edge of a card and gets dark towards its foot, where the name
   stands; what is not chosen has half its light. The light of a court is a small round sky: low sun, high sun, rain, moon.

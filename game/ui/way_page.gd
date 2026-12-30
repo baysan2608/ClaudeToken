@@ -15,6 +15,7 @@ const TALL_MM := 70.0
 const CARD_MM := 56.0
 const BADGE_MM := 9.0
 const ROW_MM := 8.4
+const KEY_MM := 6.4             # height of the key on a card
 const GAP_MM := 1.2
 const GAP := 12.0               # from step to step on the drawing
 
@@ -167,16 +168,17 @@ func _choose(i: int) -> void:
 		_key = null
 	var marks: Array = it.get("marks", [])
 	if not marks.is_empty():
-		_key = MarkStamps.Tab.new(marks, it.title, _u)
+		_key = MarkStamps.Tab.new(marks, it.title, _u, "Show %s %d/%d" % [it.title, MarkStamps.done_count(marks), marks.size()])
 		_key.name = "Marks"
 		_key.toggled.connect(_show_words.bind(it))
 		_key.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		_key.offset_left = -14.0 * _u
+		_key.offset_left = -_key.custom_minimum_size.x - 0.9 * _u
 		_key.offset_right = -0.9 * _u
 		_key.offset_top = 0.9 * _u
-		_key.offset_bottom = (0.9 + MarkStamps.KEY_MM) * _u
+		_key.offset_bottom = 0.9 * _u + _key.custom_minimum_size.y
 		map.add_child(_key)
 	map.medals.visible = _key == null
+	map.refit_names.call_deferred()
 	if _key != null:
 		_key.focus_neighbor_bottom = _key.get_path_to(steps[i])
 	steps[i].focus_neighbor_top = steps[i].get_path_to(_key) if _key != null else NodePath()
@@ -200,23 +202,58 @@ func _card(it: Dictionary) -> MenuWidgets.Card:
 		MenuWidgets.lead(c, u)
 	var h := MenuWidgets.hbox(1.5 * u)
 	c.content.add_child(h)
-	h.add_child(badge(it, BADGE_MM * u))
+	var emblem := badge(it, BADGE_MM * u)
+	h.add_child(emblem)
+	if not locked and (it.medal != "" or it.state == "done"):
+		_show_won(emblem, it)
+	# Kind and name with the key (or the lock) at their right; the sentence under them has the whole width.
 	var v := MenuWidgets.vbox(0.0)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
+	var head := MenuWidgets.hbox(1.5 * u)
+	v.add_child(head)
+	var names := MenuWidgets.vbox(0.0)
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(names)
 	var kind: String = UiText.KIND_NAMES[it.kind]
-	v.add_child(MenuWidgets.heading("Continue here" if now else kind, UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI if now else UiStyle.INK_DIM, 1))
-	v.add_child(MenuWidgets.label(String(it.title).to_upper(), UiStyle.display_font(true, 1), UiStyle.name_px(UiStyle.T_LABEL, u), UiStyle.INK_DIM if locked else UiStyle.INK, true))
+	names.add_child(MenuWidgets.heading("Continue here" if now else kind, UiStyle.T_CAPTION, u, UiStyle.BRONZE_HI if now else UiStyle.INK_DIM, 1))
+	names.add_child(MenuWidgets.label(String(it.title).to_upper(), UiStyle.display_font(true, 1), UiStyle.name_px(UiStyle.T_LABEL, u), UiStyle.INK_DIM if locked else UiStyle.INK, true))
 	v.add_child(MenuWidgets.body(_says(it), u, UiStyle.INK_DIM if locked else UiStyle.INK))
 	if locked:
-		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 4.0 * u))
-	elif it.medal != "":
-		h.add_child(MatchArt.Medal.new(it.medal, 6.4 * u, int(it.get("level", -1))))
-	elif it.state == "done":
-		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.25), 4.4 * u))
+		head.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 4.0 * u))
 	else:
-		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.PLAY, UiStyle.BRONZE_HI, 4.8 * u))
+		var key := StartKey.new(key_word(it), here_id == "" or it.id == here_id, _u)
+		key.custom_minimum_size = Vector2(_key_w(), KEY_MM * _u)
+		head.add_child(key)
 	return c
+
+
+## What was won, at the foot of the badge as on the map: the medal, or the check.
+func _show_won(emblem: Control, it: Dictionary) -> void:
+	var d := 4.4 * _u
+	var won: Control
+	if it.medal != "":
+		won = MatchArt.Medal.new(it.medal, d, int(it.get("level", -1)))
+	else:
+		won = MenuWidgets.Mark.new(UiStyle.Glyph.CHECK, UiStyle.VERDIGRIS.lightened(0.3), d * 0.8)
+		won.draw.connect(func() -> void: UiArt.round_part(won, UiArt.DISC, won.size * 0.5, won.size.x * 0.62, Color(0.6, 0.6, 0.62)))
+	won.name = "Won"
+	var at := Vector2.ONE * BADGE_MM * _u * 0.84 - won.custom_minimum_size * 0.5
+	won.position = at
+	won.size = won.custom_minimum_size
+	emblem.add_child(won)
+
+
+## The word of a card's key: what a press does.
+static func key_word(it: Dictionary) -> String:
+	if it.medal in ["bronze", "silver"]:
+		return "For gold"
+	return "Fight" if it.kind == "duel" else ("Try" if it.kind == "trial" else "Play")
+
+
+## One width for every key: that of the longest word.
+func _key_w() -> float:
+	return ceilf(UiStyle.display_font(true, 1).get_string_size("FOR GOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.name_px(UiStyle.T_CAPTION, _u)).x + 4.0 * _u)
 
 
 ## The sentence of a card.
@@ -236,13 +273,15 @@ func _measure(wide: float) -> void:
 	_card_for = now
 	_cards.clear()
 	var u := _u
-	var room := wide - (2.0 * 1.8 * 0.86 + BADGE_MM + 2.0 * 1.5 + 6.4) * u - 2.0
+	var room := wide - (2.0 * 1.8 * 0.86 + BADGE_MM + 1.5) * u - 2.0
 	var title := UiStyle.display_font(true, 1)
 	var small := UiStyle.name_px(UiStyle.T_CAPTION, u)
 	for it in items:
-		var t := title.get_height(small)
-		for q: Array in [[title, String(it.title).to_upper(), UiStyle.name_px(UiStyle.T_LABEL, u)], [UiStyle.body_font(), _says(it), UiStyle.type_px(UiStyle.T_BODY, u)]]:
-			t += lines(q[0], q[1], q[2], room) * (q[0] as Font).get_height(q[2])
+		var big := UiStyle.name_px(UiStyle.T_LABEL, u)
+		var end := 4.0 * u if it.state == "locked" else _key_w()
+		var t := maxf(KEY_MM * u, title.get_height(small) + lines(title, String(it.title).to_upper(), big, room - end - 1.5 * u) * title.get_height(big))
+		var say := UiStyle.type_px(UiStyle.T_BODY, u)
+		t += lines(UiStyle.body_font(), _says(it), say, room) * UiStyle.body_font().get_height(say)
 		_cards.append(ceilf(maxf(BADGE_MM * u, t) + 2.0 * 1.3 * 0.86 * u) + 2.0)
 
 
@@ -424,7 +463,7 @@ func _layout() -> void:
 		_list(2 if wide else 1, size.y - h - card_h - gap * 3.0)
 	_foot.position = Vector2(0, h + gap)
 	_foot.size = Vector2(size.x, size.y - h - gap)
-	var top := (1.8 + MarkStamps.KEY_MM) * _u
+	var top := 1.8 * _u + (_key.custom_minimum_size.y if _key != null else MarkStamps.KEY_MM * _u)
 	var need := 0.0
 	if _words.visible:
 		need = _words.get_child(0).get_child(0).get_combined_minimum_size().y + _words.get_theme_stylebox("panel").get_minimum_size().y
@@ -617,6 +656,11 @@ class Map extends Control:
 		if scroll.scroll_horizontal != int(to):
 			scroll.scroll_horizontal = int(to)
 
+	## The names give way to whatever stands in the corner now.
+	func refit_names() -> void:
+		if near != null and size.x > 0.0:
+			_follow(0.0)
+
 	func _follow(_v: float) -> void:
 		var x := float(scroll.scroll_horizontal)
 		_back.position.x = -x * float(near.get_meta("slow"))
@@ -632,7 +676,7 @@ class Map extends Control:
 			var a := parts[i].x * k - x + 0.5 * _u
 			var b := parts[i].y * k - x - w - 2.0 * _u
 			n.position = Vector2(minf(maxf(a, 2.6 * _u), maxf(b, a)), 1.3 * _u)
-			var clear := minf(n.position.x - 2.6 * _u, (medals.position.x if medals.visible else size.x - 14.0 * _u) - 2.0 * _u - n.position.x - w)       # of the edge and of the medals
+			var clear := minf(n.position.x - 2.6 * _u, (medals.position.x if medals.visible else size.x - (page._key.custom_minimum_size.x + 0.9 * _u if page._key != null else 0.0)) - 2.0 * _u - n.position.x - w)       # of the edge and of the medals
 			# It goes when most of the picture is the next one's.
 			var stays := smoothstep(0.20, 0.36, (parts[i].y * k - x) / size.x)
 			n.modulate.a = clampf(1.0 + clear / (3.0 * _u), 0.0, 1.0) * stays
@@ -823,6 +867,28 @@ class Step extends Button:
 		var f := UiStyle.display_font(true, 0)
 		var fs := UiStyle.name_px(UiStyle.T_CAPTION, _text_u)
 		return mini(fs, floori(fs * (_room - 2.0) / WayPage.word_width(f, it.title, fs)))
+
+
+## The key at the end of a card. The card takes the press; the key shows that there is one. Gold on the step to go on with (on any, once all is
+## walked); elsewhere the gold one is Continue in the head of the page.
+class StartKey extends Control:
+	var word := ""
+	var gold := false
+	var _u := 8.0
+
+	func _init(text: String, first: bool, u: float) -> void:
+		name = "Key"
+		word = text.to_upper()
+		gold = first
+		_u = u
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		var f := UiStyle.display_font(true, 1)
+		var fs := UiStyle.name_px(UiStyle.T_CAPTION, _u)
+		draw_style_box(get_theme_stylebox("normal", "PrimaryButton" if gold else "SegmentButton"), Rect2(Vector2.ZERO, size))
+		draw_string(f, Vector2(0, (size.y + f.get_ascent(fs) - f.get_descent(fs)) * 0.5), word, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, UiStyle.INK_DARK if gold else UiStyle.INK)
 
 
 ## A stone dial with one of MatchArt's glyphs.

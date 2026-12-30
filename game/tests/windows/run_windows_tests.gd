@@ -15,7 +15,7 @@ const TESTS := {
 		"test_knockout_call_takes_the_free_corner", "test_strips_stand_clear_under_the_rival", "test_lesson_card_fits_and_points",
 		"test_title_films_both_fighters_beside_the_menu", "test_rival_cards_hold_what_is_on_them"],
 	COMFORT: ["test_look_page_wears_only_open_sets", "test_look_page_words_are_whole_and_readable_in_every_state",
-		"test_free_practice_takes_the_chosen_court_and_light", "test_the_first_start_line_is_plain_text_in_a_corner"],
+		"test_free_practice_takes_the_chosen_court_and_light", "test_the_first_start_menu_keeps_its_rows_on_screen"],
 	"res://tests/windows/test_resize.gd": [],
 }
 ## What the camera does not do yet in a window taller than wide (docs/PERF.md, "Window shapes"). Take a line out once it does.
