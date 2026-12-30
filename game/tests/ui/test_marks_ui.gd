@@ -62,6 +62,7 @@ func test_no_marks_before_the_first_win() -> void:
 
 
 func test_stamps_on_every_page_and_screen() -> void:
+	SettingsPanel.path_as_list = true
 	for sc: String in SCREENS:
 		var pr := _progress("duel_vane")
 		pr.marks = {"mason.own_stone": true, "tide.boil": true}

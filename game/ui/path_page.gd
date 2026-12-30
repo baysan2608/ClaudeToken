@@ -67,10 +67,9 @@ func _chapter(no: int, list: Array, blocker: String) -> void:
 		add_child(_finished(title, list, into))
 		add_child(into)
 	else:
-		var head := MenuWidgets.section(title, u, "" if closed else "%d of %d" % [done_count(list), list.size()], UiStyle.INK_DIM if closed else UiStyle.BRONZE_HI)
+		var head := _entrance(title, list, closed, blocker)
 		add_child(head)
 		if closed:
-			add_child(_closed(list, blocker))
 			return
 		if list.any(func(it: Dictionary) -> bool: return it.id == here_id):
 			here_head = head
@@ -93,6 +92,11 @@ func _finished(title: String, list: Array, body: Control) -> MenuWidgets.Card:
 	var u := _u
 	var card := MenuWidgets.Card.new(0.8 * u)
 	card.name = "Chapter " + String(list[0].chapter)
+	var place := PlaceArt.Picture.new(PlaceArt.of_chapter(list), PlaceArt.Shade.SIDE, 0.3 * u)
+	place.lit = PlaceArt.REST
+	place.focus.y = 0.36
+	card.add_child(place)
+	card.move_child(place, 0)
 	var h := MenuWidgets.hbox(1.2 * u)
 	h.custom_minimum_size.y = 5.0 * u
 	card.content.add_child(h)
@@ -112,15 +116,23 @@ func _finished(title: String, list: Array, body: Control) -> MenuWidgets.Card:
 	return card
 
 
-## One line for a chapter that is still closed: a lock, what opens it, and who waits at its end.
-func _closed(list: Array, blocker: String) -> Control:
+## The place of a chapter, with its name and how much of it is done; of one that is still closed a glimpse, what opens it, and who waits at its end.
+func _entrance(title: String, list: Array, closed: bool, blocker: String) -> PlaceArt.Entrance:
 	var u := _u
+	var e := PlaceArt.Entrance.new(PlaceArt.of_chapter(list), u, (9.0 if closed else 12.0) * u, 0.42 if closed else 0.85)
+	e.name = "Entrance " + String(list[0].chapter)
 	var h := MenuWidgets.hbox(1.6 * u)
-	h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 4.0 * u))
-	h.add_child(MenuWidgets.body("Opens when you beat %s" % blocker if blocker != "" else "Opens after the chapter before it", u, UiStyle.INK_DIM))
-	if list[-1].has("rival"):
+	e.content.add_child(h)
+	if closed:
+		h.add_child(MenuWidgets.Mark.new(UiStyle.Glyph.LOCK, UiStyle.INK_DIM, 4.0 * u))
+	var v := MenuWidgets.vbox(0.1 * u)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	v.add_child(MenuWidgets.heading(title, UiStyle.T_LABEL, u, UiStyle.INK_DIM if closed else UiStyle.BRONZE_HI, 2))
+	v.add_child(MenuWidgets.line(("Opens when you beat %s" % blocker if blocker != "" else "Opens after the chapter before it") if closed else "%d of %d done" % [done_count(list), list.size()], u, UiStyle.INK_DIM if closed else UiStyle.INK))
+	if closed and list[-1].has("rival"):
 		h.add_child(MatchArt.Emblem.new(list[-1].rival, 7.0 * u, true))
-	return h
+	return e
 
 
 func _card(it: Dictionary, lead: bool, chapter: int = 0) -> MenuWidgets.Card:
@@ -135,7 +147,7 @@ func _card(it: Dictionary, lead: bool, chapter: int = 0) -> MenuWidgets.Card:
 	var h := MenuWidgets.hbox(1.6 * u)
 	card.content.add_child(h)
 	var d := (11.0 if lead else 7.6) * u
-	h.add_child(_badge(it, d))
+	h.add_child(badge(it, d))
 	var v := MenuWidgets.vbox(0.1 * u)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
@@ -192,7 +204,8 @@ func _with_marks(it: Dictionary, card: MenuWidgets.Card) -> Control:
 	return v
 
 
-func _badge(it: Dictionary, d: float) -> Control:
+## The round sign of an item: the rival's face, the clock of a trial, the element of a lesson.
+static func badge(it: Dictionary, d: float) -> Control:
 	if it.kind == "duel":
 		return MatchArt.Emblem.new(it.rival, d, it.state == "locked")
 	var el := int(it.element)

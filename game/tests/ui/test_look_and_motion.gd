@@ -196,6 +196,64 @@ func test_a_page_can_be_pressed_while_the_leaf_turns() -> void:
 	p.close_panel()
 
 
+## 120 to 220 ms from the press to the last word, the leaf first, its title and the page a step later each; and nothing of it left behind.
+func test_what_is_on_a_board_follows_it() -> void:
+	MenuWidgets.still = false
+	check(SettingsPanel.LEAF_SHUT_S + SettingsPanel.LEAF_OPEN_S <= 0.22 and SettingsPanel.OPEN_S <= 0.22, "no longer than 220 ms")
+	var p := _panel()
+	p.open_panel()
+	await host.process_frame
+	await host.process_frame
+	p._anim.pause()
+	p._fold(0.6)
+	check(p._rail.modulate.a > p._leaf.modulate.a, "the rail stands before the page does")
+	p._fold(1.0)
+	check(p._rail.modulate.a == 1.0 and p._leaf.modulate.a == 1.0 and p._card.modulate.a == 1.0, "all of it there")
+	p._on_nav(SettingsPanel.Page.SETTINGS)
+	p._turn.pause()
+	p._swap_leaf()
+	p._leaf_opens(0.07)
+	var row := (p._nav[SettingsPanel.Page.SETTINGS] as Control).get_global_rect()
+	check(row.has_point(Vector2(row.get_center().x, p._leaf.global_position.y + p._leaf.offset_transform_pivot.y)), "the leaf comes out of the row that was pressed")
+	check(p._title.modulate.a > p._pages[p._page].modulate.a, "title before page")
+	p._on_nav(SettingsPanel.Page.CONTROLS)
+	check(p._pages[SettingsPanel.Page.SETTINGS].modulate.a == 1.0 and p._title.modulate.a == 1.0, "a press meanwhile ends it")
+	p._end_turn()
+	for q in p._pages:
+		check(q.modulate.a == 1.0, "every page in full light")
+	p.close_panel()
+
+
+func test_reduced_motion_leaves_a_fade() -> void:
+	MenuWidgets.still = false
+	settings.reduced_motion = true
+	var p := _panel()
+	p.open_panel()
+	check(not p._card.offset_transform_enabled and p._card.modulate.a < 0.1, "nothing unfolds, it fades in")
+	p._anim.custom_step(1.0)
+	check_eq(p._card.modulate.a, 1.0, "to full light")
+	await host.process_frame
+	await host.process_frame
+	p._on_nav(SettingsPanel.Page.SETTINGS)
+	check(p._turn != null and not p._leaf.offset_transform_enabled and p._leaf.modulate.a < 0.1, "a page fades in too")
+	p._turn.custom_step(1.0)
+	check(p._leaf.modulate == Color.WHITE and p._pages[SettingsPanel.Page.SETTINGS].visible, "and is there")
+	var b := MenuWidgets.button("Go", -1, 10.0)
+	host.root.add_child(b)
+	track(b)
+	MenuWidgets.unfold(b)
+	check(not b.offset_transform_enabled and b.modulate.a < 0.1, "and so does a card")
+	(b.get_meta("unfolding") as Tween).custom_step(1.0)
+	settings.reduced_motion = false
+	MenuWidgets.unfold(b)
+	check(b.offset_transform_enabled, "otherwise it unfolds")
+	MenuWidgets.unfold(b)
+	(b.get_meta("unfolding") as Tween).custom_step(1.0)
+	(b.get_meta("unfolding") as Tween).custom_step(1.0)
+	check(not b.offset_transform_enabled and b.modulate.a == 1.0 and b.offset_transform_scale == Vector2.ONE, "twice in a row leaves nothing behind")
+	p.close_panel()
+
+
 func test_the_fight_waits_until_the_slab_has_folded_away() -> void:
 	MenuWidgets.still = false
 	var p := _panel()
