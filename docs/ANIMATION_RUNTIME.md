@@ -124,8 +124,14 @@ stone, and the hips within 0.35 m of the capsule, whose way and times stay the s
 by mass times speed; a lash round the shins; a blaze high, arms up; a bolt all muscles stiff for 0.13 s, then limp; a cyclone turns him; a sent wall flat on the front.
 While it is on, `_show_fall` draws it alone: no layer, no foot IK. The rise is still the clip: `_from_the_floor` picks it by how he lies (back or front), puts the
 model under the body without a jump and lets it run back to the capsule; the clip starts slowly and ends in time. `AnimRigSettings.falls = false`, quality 0 and
-fighters far away keep the clips alone. Film both: take `fall` with `--case=stone|stone_hip|lash|blaze|bolt|cyclone|wall`, and `--clip-falls` for the clips.
-`tests/anim/test_body_fall.gd` throws 2000 of them on all courts.
+fighters far away keep the clips alone. Film both: take `fall` with `--case=stone|stone_hip|lash|blaze|bolt|cyclone|wall|ko|at_wall|off_terrace|into_pool|again`, and
+`--clip-falls` for the clips.
+Beside stone or an edge `_make_room` looks, a few places a tick, for where hips and shoulders lie level and nothing reaches into a wall, and turns and slides him there as he
+goes down. A tick has its limits: hips 5 cm beyond the capsule's way, a hand or foot 25 cm. The pose that is shown is measured (`_true_depth`); rather than show a limb in stone he
+keeps his last good pose while the capsule goes on (`_held_back`, up to 1 m) and catches up afterwards. Lying, his muscles let go and he is only taken along.
+Without health nothing holds him at all (`out`). Off his back he pushes himself up (`_push_up`): both hands on the floor behind the hips, feet drawn in along the floor and standing
+in the court before the hips leave it; trunk, hips and time are the clip's. Off his front the clip does this by itself.
+`tests/anim/test_body_fall.gd` throws 2000 of them on all courts and holds them to these limits.
 
 ### The jab
 `fire_jab` reaches its contact pose with the sim's startup end and is then held at 30 % speed through the active phase (`CONTACT_HOLD`), with the

@@ -950,3 +950,69 @@ func _build_of(v: FighterView) -> Array:
 		if b != v.rig._bi[FighterAnimRig.S.HIPS]:
 			out.append(v.skel.get_bone_pose_position(b).snappedf(0.0001))
 	return out
+
+
+## Off his back he pushes himself up: both hands are on the floor before the hips leave it, and the feet stand from then on.
+func test_he_pushes_himself_up_from_the_floor() -> void:
+	const S := FighterAnimRig.S
+	for deg: float in [0.0, 60.0, 180.0]:
+		_stage()
+		st.run(40)
+		_down_blow(p.forward().rotated(Vector3.UP, deg_to_rad(deg)))
+		var hands := [INF, INF]
+		var feet := [0.0, 0.0]            # highest ankle, fastest ankle (cm a tick), while hands push and hips leave the floor
+		var hips := 0.0
+		var last := [Vector3.INF, Vector3.INF]
+		var seen := [0]
+		st.run(130, func(_k: int) -> void:
+			if fv.rig.fall.on or p.stun <= 0.0 or fv._cur != fv._rise_clip:
+				return
+			seen[0] += 1
+			var t := fv.skel.global_transform
+			var u := fv._clip_share()
+			for i in 2:
+				var h := (t * fv.skel.get_bone_global_pose(fv.rig._bi[[S.HAND_L, S.HAND_R][i]]).origin).y - p.pos.y
+				if u < 0.45:
+					hands[i] = minf(hands[i], h)
+				var f := t * fv.skel.get_bone_global_pose(fv.rig._bi[[S.FOOT_L, S.FOOT_R][i]]).origin
+				if u > 0.12 and u < 0.6:
+					feet[0] = maxf(feet[0], f.y - p.pos.y)
+				if u > 0.38 and u < 0.6 and last[i] != Vector3.INF:
+					feet[1] = maxf(feet[1], f.distance_to(last[i]) * 100.0)
+				last[i] = f)
+		note("%d deg, %s: hands down to %.2f and %.2f m, ankles up to %.2f m, %.1f cm a tick" % [deg, fv._rise_clip, hands[0], hands[1], feet[0], feet[1]])
+		check(seen[0] > 30, "he gets up")
+		check(maxf(hands[0], hands[1]) < 0.13, "both hands are on the floor (%.2f, %.2f m)" % hands)
+		if fv._rise_clip == "getup":
+			check(feet[0] < 0.16, "the feet stay on the floor (%.2f m)" % feet[0])
+			check(feet[1] < 2.5, "and stand while he pushes (%.1f cm a tick)" % feet[1])
+		_done()
+
+
+## The last blow: nothing holds him, he comes to rest and stays so.
+func test_knocked_out_he_falls_and_lies_still() -> void:
+	const S := FighterAnimRig.S
+	for deg: float in [0.0, 90.0, 180.0]:
+		_stage()
+		st.run(40)
+		_down_blow(p.forward().rotated(Vector3.UP, deg_to_rad(deg)))
+		p.health = 0.0
+		var last: Array[Vector3] = []
+		var late := [0.0, 0.0, 0]          # cm a tick after he has come to rest, m into the floor, ticks seen
+		st.run(66, func(k: int) -> void:
+			if not fv.rig.fall.on:
+				return
+			var now: Array[Vector3] = []
+			for s: int in [S.HIPS, S.HEAD, S.HAND_L, S.HAND_R, S.FOOT_L, S.FOOT_R]:
+				now.append(fv.skel.global_transform * fv.skel.get_bone_global_pose(fv.rig._bi[s]).origin)
+				late[1] = maxf(late[1], p.pos.y + 0.02 - now[-1].y)
+			if k > 50 and not last.is_empty():
+				late[2] += 1
+				for i in now.size():
+					late[0] = maxf(late[0], now[i].distance_to(last[i]) * 100.0)
+			last.assign(now))
+		note("%d deg: %.2f cm a tick at rest, %.3f m into the floor" % [deg, late[0], late[1]])
+		check(fv.rig.fall.out, "nothing holds him")
+		check(late[2] > 8 and late[0] < 1.0, "he lies still (%.2f cm a tick)" % late[0])
+		check(late[1] < 0.02, "and not in the floor (%.3f m)" % late[1])
+		_done()

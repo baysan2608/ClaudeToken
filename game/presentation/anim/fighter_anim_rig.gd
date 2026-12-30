@@ -127,6 +127,7 @@ var style := FighterStyle.new()
 var low := LowStep.new()
 var fall := BodyFall.new()           # while it is on, it has the whole body
 var rise_s := -1.0                     # share of the clip that gets him up off his back (below 0: he is not getting up)
+var _stands: Array[Vector3] = [Vector3.INF, Vector3.INF]
 const RISE_HAND := Vector3(0.40, 0.075, -0.50)
 const RISE_FOOT := Vector3(0.17, 0.13, 0.02)          # aside; ahead: left, right
 var fall_alpha := 1.0                # ... drawn so far between its last two ticks
@@ -816,6 +817,9 @@ func _modify(sk: Skeleton3D) -> void:
 ## hips leave it. (The clip has both feet and one hand in the air there; what trunk and hips do is the clip's.)
 func _push_up(xf: Transform3D, hp: Vector3, gh: Quaternion, cp: Vector3, gc: Quaternion) -> void:
 	var u := rise_s
+	if u < 0.1:
+		_stands[0] = Vector3.INF
+		_stands[1] = Vector3.INF
 	var on_hands := smoothstep(0.03, 0.17, u) * (1.0 - smoothstep(0.36, 0.52, u))
 	var on_feet := smoothstep(0.04, 0.30, u) * (1.0 - smoothstep(0.62, 0.78, u))
 	var down := smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(0.62, 0.78, u))
@@ -841,6 +845,10 @@ func _push_up(xf: Transform3D, hp: Vector3, gh: Quaternion, cp: Vector3, gc: Qua
 			var k := j + gt * _off[b + 1]
 			var a := k + gs * _off[b + 2]
 			var at := Vector3(side * RISE_FOOT.x, a.y, RISE_FOOT.y if i == 0 else RISE_FOOT.z) * leg_k
+			if u > 0.30:                                      # it stands: there in the court, not under a model that moves over it
+				if _stands[i] == Vector3.INF:
+					_stands[i] = xf * at
+				at = xf.affine_inverse() * _stands[i]
 			var goal := Vector3(lerpf(a.x, at.x, on_feet), a.y, lerpf(a.z, at.z, on_feet))
 			var over := _above(xf, goal)
 			if over > 1.0:
