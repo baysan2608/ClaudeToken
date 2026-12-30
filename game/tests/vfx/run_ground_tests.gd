@@ -40,6 +40,7 @@ func _initialize() -> void:
 		for seat: int in 1 if what[0] != "tap on a loose stone" else 3:
 			_in_the_hand(what[0], what[1], what[2], seat)
 	_fist()
+	_wind()
 	_views.free()
 	_fx.free()
 	for arena: String in _courts:
@@ -342,6 +343,49 @@ func _walls() -> void:
 	for i in 5:
 		_check(_breaks.trench(p + Vector3(0.1 * i, 0, 0.05 * i), Vector3(cos(0.05 * i), 0, sin(0.05 * i)), 2.2) and _breaks.count() == 1, "raised again there: no second one")
 	_check(_breaks.trench(p, Vector3(1, 0, 1).normalized(), 2.2) and _breaks.count() == 1, "nor if it stands askew")
+
+
+## What a cyclone, an updraft and a tap take up: within the pool at every quality, something in every court, one axis, beside the watched rival.
+func _wind() -> void:
+	var was := VfxMaterials.quality
+	var kinds := {"lab": VfxFields.Ground.DUST, "kiln": VfxFields.Ground.ASH}
+	for q in 3:
+		VfxMaterials.quality = q
+		for arena: String in _courts:
+			var f := VfxFields.new()
+			f.manual_time = true
+			root.add_child(f)
+			f.map = ArenaMap.make(arena)
+			if kinds.has(arena) and ArenaView.current_light != "storm":
+				_check(f.ground_at(Vector3(0, 0, 6)) == kinds[arena], "%s: what lies there" % arena)
+			var fx := AirPushFX.new()
+			f.add_child(fx)
+			var before := f.alive_count(VfxFields.PUFF)
+			f.whirl(Vector3(0, 0, 6), Vector3(0, 0, -3), 0.85, 2.7)
+			var puffs := f.alive_count(VfxFields.PUFF) - before
+			_check(puffs == f.amount(VfxFields.WHIRL_PUFFS), "%s, quality %d: %d puffs in a cyclone" % [arena, q, puffs])
+			_check(f.alive_count(VfxFields.CHIP) == f.amount(VfxFields.WHIRL_CHIPS), "%s, quality %d: %d leaves and grit" % [arena, q, f.alive_count(VfxFields.CHIP)])
+			f.whirl(Vector3(5, 0, 6), Vector3.ZERO, 0.62, 3.0, 0.36)
+			for k in [VfxFields.PUFF, VfxFields.CHIP, VfxFields.SPARK, VfxFields.DROP]:
+				_check(f.alive_count(k) < f.cap(k), "%s, quality %d: a cyclone and an updraft leave room in %s (%d of %d)" % [arena, q, VfxFields.NAMES[k], f.alive_count(k), f.cap(k)])
+			for i in 200:
+				f.advance(1.0 / 60.0)
+			_check(f.alive_count(VfxFields.PUFF) == 0, "%s, quality %d: the air is clear after 3.3 s" % [arena, q])
+			f.free()
+	VfxMaterials.quality = was
+	# the axis keeps to one side of the rival, as the camera sees it, and in front of a wall
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.global_position = Vector3(0, 2, 12)
+	cam.make_current()
+	var push := AirPushFX.new()
+	root.add_child(push)
+	for x: float in [-0.4, 0.0, 0.3]:
+		push.fields().focus = Vector3(x, 1.2, 3)
+		var end := Vector3(0, 0, 6.5) + push._run(Vector3(0, 0, 6.5), Vector3(0, 0, -3.5))
+		_check(absf(end.x - x) > 0.5 and absf(end.x - x) < 0.8, "the column ends %.2f m beside the line to the rival" % (end.x - x))
+	push.free()
+	cam.free()
 
 
 ## The way through the game: the event of a rip, and what the flat marks do meanwhile.

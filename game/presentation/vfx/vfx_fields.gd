@@ -55,7 +55,7 @@ const EMBER_TINT := Color(1.0, 0.52, 0.13)
 
 ## What a gust takes up (ground_at).
 enum Ground { DUST, ASH, WET, WATER }
-const WHIRL_PUFFS: float = 60.0         # of a cyclone at quality 2 ...
+const WHIRL_PUFFS: float = 74.0         # of a cyclone at quality 2 ...
 const WHIRL_CHIPS: float = 34.0         # ... and its leaves and grit
 
 var manual_time: bool = false
@@ -399,14 +399,14 @@ func whirl(at: Vector3, to: Vector3, radius: float, height: float, strength: flo
 	if g == Ground.DUST:
 		return
 	# what cannot be carried round is flung off the column's skirt as it turns
-	for i in amount((34.0 if g != Ground.ASH else 22.0) * strength):
+	for i in amount((34.0 if g != Ground.ASH else 40.0) * strength):
 		var a: float = rng.randf() * TAU
 		var o := Vector3(cos(a), 0.0, sin(a))
 		var t: float = rng.randf_range(0.08, 1.1)
 		var way: Vector3 = o.cross(Vector3.UP) * -SENSE * rng.randf_range(1.6, 3.4) + o * 0.9
 		var p: Vector3 = at + to * (1.0 - exp(-t * 7.0)) + o * radius * rng.randf_range(0.3, 0.6)
 		if g == Ground.ASH:
-			spark(EMBER, p + Vector3.UP * rng.randf_range(0.1, height * 0.5), way * 0.8 + Vector3.UP * rng.randf_range(0.8, 2.4), rng.randf_range(0.016, 0.030), rng.randf_range(0.6, 1.2), EMBER_TINT, 1.6, 1.3, 0.4, at.y, 0.12, t)
+			spark(EMBER, p + Vector3.UP * rng.randf_range(0.1, height * 0.5), way * 0.8 + Vector3.UP * rng.randf_range(0.8, 2.4), rng.randf_range(0.018, 0.034), rng.randf_range(0.6, 1.2), EMBER_TINT, 2.4, 1.3, 0.4, at.y, 0.12, t)
 		else:
 			drop(WATER, p + Vector3.UP * 0.06, way + Vector3.UP * rng.randf_range(1.2, 3.4 if g == Ground.WATER else 2.2), rng.randf_range(0.02, 0.05), 0.9, SPRAY_TINT, 0.75, at.y, t)
 

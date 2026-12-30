@@ -44,7 +44,7 @@ func play(origin: Vector3, dir: Vector3, radius: float, length: float, floor_y: 
 		var foot := Vector3(origin.x, floor_y, origin.z)
 		var flat := Vector3(d.x, 0.0, d.z)
 		if rising:
-			fields().whirl(foot, Vector3.ZERO, 0.62, 3.0, 0.30)
+			fields().whirl(foot, Vector3.ZERO, 0.62, 3.0, 0.36)
 		elif flat.length_squared() > 0.05:
 			flat = flat.normalized()
 			if heavy:

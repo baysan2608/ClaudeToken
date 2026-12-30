@@ -42,13 +42,15 @@ void vertex() {
 		if (INSTANCE_CUSTOM.z > 0.5 && !whirl) {
 			ang = (seed - 0.5) * 1.6 + MODEL_MATRIX[2].z * age;   // steam / smoke keep their lit side up
 		}
-		vec2 c = VERTEX.xy;
+		// the rim of the sprite is empty, and wider the more of it has dissolved: it is cut off, not drawn (a quarter less overdraw)
+		float cut = mix(0.88, 0.80, k * k);
+		vec2 c = VERTEX.xy * cut;
 		float stretch = floor(COLOR.a) * 0.02;                     // packed by VfxFields.puff()
 		if (stretch > 0.0) {
 			// torn along its flight: the sprite's x axis follows the velocity
 			vec2 vv = (mat3(VIEW_MATRIX) * f.vel).xy;
 			float sp = length(vv);
-			float st = 1.0 + min(sp * stretch, 2.0);
+			float st = 1.0 + min(sp * stretch, whirl ? 1.25 : 2.0);
 			ang = sp > 0.05 ? atan(vv.y, vv.x) : ang;
 			c *= vec2(sqrt(st) * 1.15, 1.0 / sqrt(st));
 			c *= mix(1.0, st, 0.35);
@@ -62,7 +64,7 @@ void vertex() {
 		vec3 l = normalize(mat3(VIEW_MATRIX) * sun_dir);
 		v_light = vec3(l.x * cos(ang) + l.y * sin(ang), -l.x * sin(ang) + l.y * cos(ang), l.z);
 		float tile = floor(seed * 3.999);
-		v_uv = (UV + vec2(mod(tile, 2.0), floor(tile * 0.5))) * 0.5;
+		v_uv = (0.5 + (UV - 0.5) * cut + vec2(mod(tile, 2.0), floor(tile * 0.5))) * 0.5;
 		v_col = COLOR;
 		v_col.a = fract(COLOR.a) * smoothstep(0.0, 0.07, k) * (1.0 - smoothstep(whirl ? 0.62 : 0.45, 1.0, k));
 		if (whirl) {
@@ -77,11 +79,11 @@ void vertex() {
 			// size of the gap between the puff and the silhouette (0.45 x 1.0 m), seen from the camera at the target's depth
 			vec2 gap = max(abs(vp.xy / max(-vp.z, 0.1) * -fp.z - fp.xy) - vec2(0.45, 1.0) - size * 0.6 * fp.z / min(vp.z, -0.1), vec2(0.0));
 			float front = smoothstep(-0.2, 0.35, vp.z - fp.z);
-			v_col.a *= mix(1.0, mix(whirl ? 0.09 : 0.22, 1.0, smoothstep(0.0, whirl ? 0.7 : 0.5, length(gap))), front);
+			v_col.a *= mix(1.0, mix(whirl ? 0.05 : 0.22, 1.0, smoothstep(0.0, whirl ? 0.85 : 0.5, length(gap))), front);
 		}
 		float wy = (INV_VIEW_MATRIX * vec4(vp, 1.0)).y;
 		// per pixel, not per corner: a sprite that reaches through the floor would otherwise be cut by it in a straight line
-		v_fade = vec4(k, near, whirl ? 0.0 : INSTANCE_CUSTOM.z, min((wy - MODEL_MATRIX[2].y + 0.01) / (0.06 + size * 0.22), 1.0e3));
+		v_fade = vec4(whirl ? max(k * 1.35 - 0.35, 0.0) : k, near, whirl ? 0.0 : INSTANCE_CUSTOM.z, min((wy - MODEL_MATRIX[2].y + 0.01) / (0.06 + size * 0.22), 1.0e3));
 		POSITION = v_col.a * near < 0.02 ? vec4(0.0, 0.0, 2.0, 1.0) : PROJECTION_MATRIX * vec4(vp, 1.0);      // what nobody sees costs nothing
 	}
 }
