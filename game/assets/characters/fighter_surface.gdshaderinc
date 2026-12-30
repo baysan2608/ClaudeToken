@@ -5,6 +5,7 @@
 //            and side of the face; hair: which way it is combed, in the tangent frame (0.5, 0.5: cropped, no way);
 //            cloth: a how firmly it is sewn on (1) .. 0 a free hem, g, b the way outwards there in the tangent frame (r a quarter step more: the
 //            rest of that way is against the normal, on linings)
+//            skin: g 1 where the roots painted into the face are to be the colour of the hair (a grey beard over a face that was painted for a dark one)
 //   UV2      metres on cloth and skin; hair: round the crown and away from it
 //   CUSTOM0  x, y: place in the fold map; z, w: strength of the folds times the way "round the body" in the tangent frame
 //   CUSTOM1  x height / 2 in the rest pose, y the way it faces there (0 back .. 1 front); skin: z its sheen, w how thin it is (ears, fingers);
@@ -59,7 +60,7 @@ varying float v_reach;        // how far this copy stands off: 1 the longest hai
 #endif
 varying vec3 f_for_light;      // set in fragment(): shade of the strand, reflectance, ambient occlusion
 
-const vec3 GREYED = vec3(0.41);            // mean of the baked cropped hair
+const vec3 GREYED = vec3(0.43, 0.41, 0.385);            // mean of the baked cropped hair
 const float DETAIL_TILES = 5.0;            // per metre (tools/blender/textures.py: DETAIL_M)
 const float F0[6] = float[](0.028, 0.026, 0.030, 0.024, 0.046, 0.040);
 const float LAYER[6] = float[](1.0, 0.0, 0.0, 2.0, 3.0, 1.0);
@@ -89,6 +90,9 @@ void vertex() {
 		swing_cloth(VERTEX, NORMAL, TANGENT, BINORMAL, out_, free, CUSTOM1.z, CUSTOM1.x, CUSTOM1.w);
 	}
 	v_flow = vec4(normalize(MODELVIEW_NORMAL_MATRIX * (TANGENT * way.x + BINORMAL * way.y) + vec3(0.0, 1e-4, 0.0)), combed);
+	if (slot == 0) {
+		v_flow.w = COLOR.g;
+	}
 	bool cropped = slot == 4 && combed < 0.5;
 	// Cropped hair: dark curls are a net, grey ones short strokes (every light curl beside a dark one would read as speckled stone).
 	float grey = cropped ? smoothstep(0.10, 0.30, dot(v_tint, vec3(0.333))) : 0.0;
@@ -98,6 +102,10 @@ void vertex() {
 		UV2.y *= grey > 0.5 ? 2.0 : 1.0;
 		v_mat = vec4(v_mat.x * 0.35, mix(2.0, 1.0, grey), mix(0.9, 0.55, grey), 0.5);
 		v_own.w = grey;
+		// grey comes unevenly: first at the chin, last on the upper lip
+		float beard = smoothstep(1.625, 1.600, v_own.x) * step(0.4, v_own.y);
+		float chin = smoothstep(1.565, 1.535, v_own.x) * smoothstep(0.62, 0.92, v_own.y);
+		v_tint *= mix(1.0, mix(0.72, 1.28, chin), grey * beard);
 	}
 #ifdef NAP
 	v_reach = 1.0 - COLOR.a;
@@ -125,8 +133,9 @@ void fragment() {
 	if (hairs < 0.28 + 0.62 * v_reach) discard;
 	ao = max(mix(ao, 1.0, v_reach * 0.7), 0.6);         // the turned-in rim of the cap is baked black
 #endif
-	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.75);
+	tex = mix(tex, GREYED, hair * (1.0 - v_flow.w) * v_own.w * 0.55);
 	vec3 base = tex * v_tint * (1.0 + det.z * v_mat.z);
+	base = mix(base, GREYED * tint[4].rgb * (0.8 + 0.5 * det.z), skin * v_flow.w * smoothstep(0.50, 0.12, tex.g) * 0.85);
 	bump += det.xy * v_mat.y;
 	// ---- folds of the garment
 	float worn = 0.0;

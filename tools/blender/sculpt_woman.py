@@ -119,25 +119,25 @@ def head_only(P0):
     P[:, 0] = np.abs(P[:, 0])
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     d = skull(P)
-    d = smin(d, polyline(P, [(0.0470, -0.004, 1.5880), (0.0395, 0.014, 1.5620), (0.0180, 0.0650, 1.5350), (0, 0.0755, 1.5320)],
-                         [0.0095, 0.0098, 0.0104, 0.0112]), 0.036)
-    d = smin(d, ellipsoid(P, (0, 0.0780, 1.5330), (0.0125, 0.0130, 0.0112)), 0.014)
-    d = smin(d, ellipsoid(P, (0.0428, 0.0520, 1.6090), (0.0185, 0.0225, 0.0140)), 0.030)
-    d = smin(d, ellipsoid(P, (0.0315, 0.0565, 1.5845), (0.0180, 0.0200, 0.0215)), 0.028)
+    # the jaw turns a corner below the ear and runs lean to a short chin
+    d = smin(d, polyline(P, [(0.0480, -0.004, 1.5900), (0.0420, 0.010, 1.5640), (0.0185, 0.0640, 1.5390), (0, 0.0750, 1.5355)],
+                         [0.0088, 0.0092, 0.0088, 0.0100]), 0.026)
+    d = smin(d, ellipsoid(P, (0, 0.0775, 1.5365), (0.0118, 0.0125, 0.0106)), 0.014)
+    d = smin(d, ellipsoid(P, (0.0450, 0.0520, 1.6110), (0.0185, 0.0230, 0.0130)), 0.026)          # cheekbone
+    d = smin(d, ellipsoid(P, (0.0310, 0.0570, 1.5850), (0.0175, 0.0195, 0.0215)), 0.030)
     d = smin(d, ellipsoid(P, (0, 0.0650, 1.5670), (0.0265, 0.0290, 0.0245)), 0.022)
     d = smin(d, polyline(P, [(0.0, 0.0775, 1.6545), (0.0180, 0.0785, 1.6550), (0.0420, 0.0685, 1.6590), (0.0590, 0.0460, 1.6510)],
-                         [0.0072, 0.0080, 0.0074, 0.0056]), 0.016)
+                         [0.0072, 0.0082, 0.0078, 0.0060]), 0.014)
     # sockets
-    d = sub(d, ellipsoid(P, (0.0325, 0.0935, 1.6350), (0.0185, 0.0160, 0.0125)), 0.012)
+    d = sub(d, ellipsoid(P, (0.0325, 0.0930, 1.6352), (0.0188, 0.0164, 0.0128)), 0.011)
     d = sub(d, ellipsoid(P, (0.0135, 0.0980, 1.6365), (0.0065, 0.0130, 0.0085)), 0.010)
     # nose
     n = polyline(P, [(0, 0.0795, 1.6480), (0, 0.0865, 1.6310), (0, 0.0985, 1.6050)], [0.0050, 0.0050, 0.0062])
     n = smin(n, sphere(P, (0, 0.1008, 1.6000), 0.0084), 0.008)
-    n = smin(n, ellipsoid(P, (0.0098, 0.0910, 1.5955), (0.0058, 0.0098, 0.0062)), 0.006)
-    n = smin(n, capsule(P, (0, 0.090, 1.5910), (0, 0.1005, 1.5935), 0.0032), 0.004)
-    d = smin(d, n, 0.012)
-    d = sub(d, ellipsoid(P, (0.0053, 0.0965, 1.5876), (0.0026, 0.0054, 0.0036)), 0.0030)
-    d = sub(d, capsule(P, (0.0172, 0.0910, 1.5990), (0.0152, 0.0890, 1.5895), 0.0009), 0.0036)
+    n = smin(n, ellipsoid(P, (0.0092, 0.0915, 1.5957), (0.0056, 0.0092, 0.0058)), 0.010)
+    n = smin(n, capsule(P, (0, 0.090, 1.5912), (0, 0.1003, 1.5937), 0.0034), 0.005)
+    d = smin(d, n, 0.013)
+    d = sub(d, ellipsoid(P, (0.0050, 0.0955, 1.5868), (0.0023, 0.0046, 0.0026)), 0.0034)          # they open downwards: a shade, no ring
     d = sub(d, capsule(P, (0, 0.0970, 1.5855), (0, 0.0980, 1.5755), 0.0012), 0.0040)
     # lips
     up = polyline(P, [(0, 0.0905, 1.5702), (0.0062, 0.0915, 1.5714), (0.0145, 0.0875, 1.5692), (0.0235, 0.0788, 1.5655)],
@@ -149,6 +149,7 @@ def head_only(P0):
                         [0.0009, 0.0009, 0.0007, 0.0002]), 0.0030)
     d = sub(d, capsule(P, (0, 0.0935, 1.5470), (0.0090, 0.0905, 1.5470), 0.0022), 0.0100)
     d = sub(d, ellipsoid(P, (0.0862, 0.0360, 1.6620), (0.0120, 0.0230, 0.0230)), 0.03)
+    d = sub(d, ellipsoid(P, (0.0755, 0.0480, 1.5780), (0.0125, 0.0250, 0.0200)), 0.030)          # hollow between cheekbone and jaw
     # lids: as in sculpt_head.py, the eyeball is the same
     d = smin(d, sphere(P, sh.EYE_C, sh.EYE_R + sh.LID_T), 0.0045)
     fold = np.abs(np.linalg.norm(P - v3(sh.EYE_C), axis=1) - sh.EYE_R - sh.LID_T) + 100 * (y < 0.074)
@@ -160,15 +161,15 @@ def head_only(P0):
 def neck(P0):
     P = P0.copy()
     P[:, 0] = np.abs(P[:, 0])
-    d = capsule(P, (0, -0.010, 1.400), (0, -0.003, 1.560), 0.0470, 0.0425)
-    d = smin(d, capsule(P, (0.0445, -0.018, 1.585), (0.0130, 0.0350, 1.4300), 0.0100, 0.0080), 0.016)
-    d = smin(d, capsule(P, (0.018, -0.034, 1.560), (0.058, -0.038, 1.450), 0.0200, 0.0220), 0.032)
+    d = capsule(P, (0, -0.012, 1.400), (0, -0.013, 1.580), 0.0440, 0.0375)
+    d = smin(d, capsule(P, (0.0455, -0.020, 1.592), (0.0110, 0.0300, 1.4300), 0.0072, 0.0068), 0.009)          # from behind the ear to the notch between the collar bones
+    d = smin(d, capsule(P, (0.014, -0.034, 1.560), (0.058, -0.038, 1.450), 0.0165, 0.0215), 0.030)
     return smax(d, -sh.z_cut(P), 0.004)
 
 
 def head(P):
     d = smin(head_only(P), sh.ear(P), 0.0035)
-    return smin(d, neck(P), 0.020)
+    return smin(d, neck(P), 0.011)
 
 
 # --- arm ------------------------------------------------------------------------------------------------------------
@@ -204,13 +205,19 @@ def torso_arm(P0):
     d = sb.torso(P)
     d = smin(d, sb.armpit(P), 0.030)
     d = smin(d, arm(P), 0.022)
-    return smin(d, neck(P), 0.030)
+    return smin(d, neck(P), 0.024)
+
+
+def _joined(P):
+    """Head on the trunk.  Both know the same neck: they are blended below the throat only, or it would swell by a quarter of the blend."""
+    k = 0.0005 + 0.0175 * sstep(1.500, 1.455, P[:, 2])
+    return smin(head(P), torso_arm(P), k)
 
 
 @cached(MODS)
 def head_skin():
     import sdf
-    return sdf.surface_nets(lambda P: smin(head(P), torso_arm(P), 0.018), (-0.13, -0.15, 1.20), (0.13, 0.15, 1.77), 0.0014)
+    return sdf.surface_nets(lambda P: _joined(P), (-0.13, -0.15, 1.20), (0.13, 0.15, 1.77), 0.0014)
 
 
 @cached(MODS)

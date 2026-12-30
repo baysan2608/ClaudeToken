@@ -66,7 +66,9 @@ const LIT := {
 	"storm": {"sheen": Vector3(0.42, 0.52, 0.64), "gain": 0.16, "rim": Vector3(1.05, 0.70, 0.36), "lift": 0.14},
 	"night": {"sheen": Vector3(0.40, 0.52, 0.78), "gain": 0.18, "rim": Vector3(0.42, 0.58, 0.88), "lift": 0.11}}
 ## A rival's own share of rim and lift, times the above: dark clothes against dark ground need more.
-const LIT_RIVAL := {"ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+const LIT_RIVAL := {"player": Vector2(2.1, 5.0), "ember": Vector2(1.25, 1.3), "warden": Vector2(1.2, 1.2), "mason": Vector2(1.8, 3.4), "tide": Vector2(1.0, 1.0), "vane": Vector2(0.8, 0.8)}
+## White clothes in full sun: how much of the dye in the palette is left, or no fold can be read in them.
+const SUNNED := {"vane": {"cloth_main": 0.80, "wraps": 0.86}}
 ## The light of the place (NearLight): asked for every so many frames, in turn, and eased towards.
 const LIGHT_EVERY := 6
 const LIGHT_EASE := 0.3                 # s
@@ -359,8 +361,11 @@ func _tint() -> void:
 	if _surfaces.is_empty():
 		return
 	var t := PackedColorArray((_surfaces.keys()[0] as ShaderMaterial).get_shader_parameter("tint")).duplicate()
+	var sunned: Dictionary = SUNNED.get(outfit, {})
 	for i in SLOTS.size():
-		t[i] = colors.get(SLOTS[i], t[i])
+		var c: Color = colors.get(SLOTS[i], t[i])
+		var k: float = sunned.get(SLOTS[i], 1.0)
+		t[i] = Color(c.r * k, c.g * k, c.b * k)
 	for m: ShaderMaterial in _surfaces.values():
 		m.set_shader_parameter("tint", t)
 
@@ -511,6 +516,7 @@ func set_outfit(id: String) -> void:
 				_skins[m] = m.skin
 			m.skin = FighterBuild.skin_for(id, _skins[m], skel)
 	_be()
+	_tint()
 	_light_up()
 
 

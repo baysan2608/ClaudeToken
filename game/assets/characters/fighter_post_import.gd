@@ -22,6 +22,9 @@ const EASE := {"vane_robe:cloth_main": 0.008}
 const EASE_NECK := 0.002                 # ... at the neck, where the scarf lies over it
 ## What an outfit borrows from the others besides its own garments: part -> m it is moved out along its normals, to lie over the rest.
 const TAILORED := {"warden": {"mason_mantle": 0.015, "mason_head": 0.0, "mason_hair": 0.0}}
+## ... and whose hair is another colour than the one its roots were painted for: they are tinted like the hair, above and below these heights (m).
+const REROOTED: Array[String] = ["warden"]
+const ROOTS := Vector2(1.652, 1.606)
 ## Trousers, shoes, sash, wraps, arms and hands, on the men's body and on the women's (tools/blender/sculpt_woman.py), and who has the second.
 const BASES: Array[String] = ["FighterMesh", "WomanMesh"]
 const WOMEN: Array[String] = ["tide", "ember", "vane"]
@@ -30,6 +33,7 @@ const WOMEN: Array[String] = ["tide", "ember", "vane"]
 const FOLDS := {
 	"player": {"player_jacket:cloth_main": 0.22, "player_tunic:cloth_main": 0.22},
 	"tide": {"tide_coat:cloth_main": 0.22, "tide_tunic:cloth_main": 0.22},
+	"vane": {"vane_robe:cloth_main": 0.40, "vane_robe:wraps": 0.25, "WomanMesh:cloth_main": 0.70},
 	"warden": {"warden_coat:cloth_main": 0.30, "warden_tunic:cloth_main": 0.30, "FighterMesh:cloth_main": 0.7}}
 ## The three bands of the fold map, y from and to (tools/blender/textures.py, FOLD_BANDS), and what they cover, m in the rest pose.
 enum Band { TORSO, HANG, SLEEVE }
@@ -141,6 +145,8 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 			var part := String(mi.name).trim_prefix("outfit_")
 			var key := "%s:%s" % [part, SLOTS[slot]]
 			_add(l, mi, s, slot, float(ease_out.get(part, 0.0)) + float(EASE.get(key, 0.0)), part, float((FOLDS.get(id, {}) as Dictionary).get(key, 0.0)))
+			if id in REROOTED and slot == 0:
+				_reroot(l)
 	var im := ImporterMesh.new()
 	var atlases := lumps.keys()
 	atlases.sort()
@@ -169,6 +175,16 @@ func _merge(scene: Node, skel: Skeleton3D, id: String, parts: Array, ease_out: D
 	caster.visible = body.visible
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_nap(scene, skel, id, parts, ease_out)
+
+
+## Marks the skin where hair grows: scalp and temples, cheeks, lip and jaw; not the brows and the eyes.
+static func _reroot(l: Lump) -> void:
+	for i in l.v.size():
+		var p := l.v[i]
+		if roundi(l.c[i].r * 8.0) != 0 or p.y < 1.45:
+			continue
+		var scalp := maxf(smoothstep(ROOTS.x + 0.018, ROOTS.x + 0.028, p.y), smoothstep(0.050, 0.058, absf(p.x)))
+		l.c[i].g = maxf(scalp, smoothstep(ROOTS.y + 0.006, ROOTS.y - 0.004, p.y))
 
 
 ## Cropped hair and beards stand off the skin: thin copies of the cap, each cut down by fighter_hair.gdshader to the hairs that reach that

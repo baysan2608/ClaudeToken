@@ -35,9 +35,9 @@ def scalp(M, V):
     """0..1 where hair grows: roots that thin out into the skin along the common hairline of all hair cuts (M: |x|)."""
     import sculpt_hair as hr
     roots = noise(np.stack([V[:, 0], V[:, 1] * 0.5, V[:, 2] * 0.16], 1).astype(F), 0.0024, 71)          # short vertical strokes
-    h = hr.above_hairline(M) + 0.0050 * roots + 0.0035 * noise(M, 0.012, 72)
+    h = hr.above_hairline(M) + 0.0085 * roots + 0.0035 * noise(M, 0.012, 72)
     ear = (M[:, 0] > 0.0745) & (M[:, 1] < 0.02)
-    return 0.92 * sstep(-0.0130, 0.0070, h) * ~ear
+    return 0.92 * sstep(-0.0150, 0.0080, h) * ~ear
 
 
 BROW = [(0.0135, 1.6500), (0.0220, 1.6535), (0.0330, 1.6570), (0.0440, 1.6570), (0.0550, 1.6525)]
@@ -180,6 +180,7 @@ def paint_eye(part, V, Q, N, C, at):
 
 def paint_cloth(part, V, Q, N, C, at, tone=1.0, contrast=1.0):
     n = len(V)
+    contrast = contrast * part.worn
     rgb = _base(n, (0.86, 0.86, 0.86))                  # leaves room for the bleached edges above it
     rgb = rgb * (1 + 0.050 * noise(V, 0.11, 21) + 0.030 * noise(V, 0.030, 22))[:, None]
     rough = np.full(n, 0.90) - 0.05 * noise(V, 0.06, 23)

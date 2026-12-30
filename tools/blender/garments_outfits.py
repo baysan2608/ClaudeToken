@@ -687,6 +687,16 @@ def vane_jerkin():
     return O, Q, {"seam": np.minimum(np.minimum(yoke, side), wrap).astype(F), "edge": np.where(z > 1.1, cKDTree(rim).query(V)[0], 1.0).astype(F)}
 
 
+@cached(WORK + ("folds",))
+def vane_jerkin_worn():
+    return folds.jerkin(*vane_jerkin())
+
+
+@cached(WORK + ("folds",))
+def vane_robe_worn():
+    return folds.robe(*vane_robe())
+
+
 # --- dummy: quilted vest and featureless wrapped head -----------------------------------------------------------------
 @cached(MODS)
 def dummy_vest():

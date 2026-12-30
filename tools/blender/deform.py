@@ -22,7 +22,7 @@ F = np.float32
 CLIP_MODS = ("fighter_skeleton", "fighter_pose", "fighter_dsl", "fighter_hands", "fighter_clips")
 # clip, frame ('c' = contact): poses that stretch every joint of the fighter
 POSES = [("run", 4), ("run", 13), ("earth_heavy", 9), ("evade_l", 6), ("evade_r", 6), ("fall", 0), ("glide", 0), ("water_whip", "c"),
-         ("air_gust", "c"), ("fire_jab", "c"), ("fire_release", "c"), ("stance_earth", 0), ("land", 3), ("hit_heavy", 5), ("deflect", "c"), ("guard", 0),
+         ("air_gust", "c"), ("fire_jab", "c"), ("fire_release", "c"), ("stance_earth", 0), ("stance_fire", 0), ("land", 3), ("hit_heavy", 5), ("deflect", "c"), ("guard", 0),
          ("knockdown", 5), ("knockdown", 14), ("getup", 9), ("knockdown_fwd", 10), ("getup_fwd", 7), ("defeat", 30), ("entrance_warden", 34)]
 SHEET = [("run", 4), ("earth_heavy", 9), ("evade_l", 6), ("fall", 0), ("glide", 0), ("water_whip", "c"), ("air_gust", "c"), ("fire_release", "c"),
          ("land", 3), ("stance_earth", 0)]
@@ -42,6 +42,7 @@ SLEEVED = ("player_jacket", "tide_coat", "warden_coat", "vane_robe")
 EASE, EASE_NECK = {"vane_jerkin": 0.008}, 0.002          # m a layer is moved out at import, and what is left of it at the neck (fighter_post_import.gd)
 POKE_LIMIT = 5.0            # per cent of the covered area that may come through
 SKIRT_LIMIT = 7.0           # the same for trousers under a coat's skirt: kneeling, the hem slides off the knee; both are one cloth of one colour
+TIGHT = {"ember_vest_0<ember_vest_1": 1.0}          # two sheets of one dye that end in a hem a hand above the belt: any more is a row of holes
 GRAZE = {"vane_scarf": 0.004}          # a rolled scarf only rests on the cloth: its line of contact may wander by this much
 
 
@@ -212,7 +213,7 @@ def check(parts, low, outfits, poses=POSES, log=print):
         rep[o] = {"stretch": st, "poke": pk}
         bad += [f"{o}: {k} stretches {v[0]}x in {v[1]}" for k, v in st.items()
                 if v[0] > (UNDERARM_LIMIT if k.startswith(SLEEVED) else TROUSERS_LIMIT if k == "trousers" else STRETCH_LIMIT) or v[4] > (SLEEVED_LIMIT if k.startswith(SLEEVED) else STRETCH_LIMIT)]
-        bad += [f"{o}: {k} {v[0]} % comes through in {v[1]}" for k, v in pk.items() if v[0] > (SKIRT_LIMIT if k.startswith("trousers<") and "skirt" in k else POKE_LIMIT)]
+        bad += [f"{o}: {k} {v[0]} % comes through in {v[1]}" for k, v in pk.items() if v[0] > TIGHT.get(k, SKIRT_LIMIT if k.startswith("trousers<") and "skirt" in k else POKE_LIMIT)]
         if log:
             log(f"[deform] {o}")
             for k, v in sorted(st.items(), key=lambda x: -x[1][0])[:9]:

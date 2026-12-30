@@ -41,6 +41,7 @@ class Part:
         self.ao_self = ao_self      # occlusion only from the piece itself (loose ends that move about)
         self.source = source        # no sculpt of its own: a cut-down copy of that part (same maps, same UVs)
         self.sewn_to = None         # name of the part whose finished weights this one takes over
+        self.worn = 1.0             # how strongly folds are bleached and shaded in the dye: white cloth needs it, or the sun leaves nothing of them
         self.sink = None            # P -> m the finished piece lies deeper, where a layer over it needs the room
         self.figure = figure        # whose body it lies on: None the men's, 'woman': bent over sculpt_woman.figure() at the very end
         self.magnify = magnify      # (centre, radius m, factor): extra texel density around a point (the face)

@@ -73,7 +73,7 @@ def _bake_key(parts, low):
     h = _TEX_BASE.copy()
     h.update(inspect.getsource(fsc.high_mesh).encode())
     for p in parts:
-        h.update((repr((p.name, p.kind, p.slot, p.shade, p.rim, p.ao_self)) + (faces.key(p.face) if p.face else "")).encode())
+        h.update((repr((p.name, p.kind, p.slot, p.shade, p.rim, p.ao_self, p.worn)) + (faces.key(p.face) if p.face else "")).encode())
         for a in [p.V, p.Q] + [p.attrs[k] for k in sorted(p.attrs)] + [low[p.name].get("work", low[p.name]["co"])] + [low[p.name][k] for k in ("tri", "uv")]:
             h.update(np.ascontiguousarray(a).tobytes())
     return h.hexdigest()[:12]

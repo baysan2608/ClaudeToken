@@ -150,8 +150,30 @@ def _sleeve(side, length):
     return f
 
 
+def _louder(folds, *k):
+    return [f.mirrored(h).mirrored() for f, h in zip(folds, k)]
+
+
 def jacket(V, Q, at):
-    return crease(V, Q, LEFT + gathers(BELT) + _sleeve(1, 0.6), blouse(0.0130), attrs=at)
+    return crease(V, Q, CHEST + SIDE + _louder(BACK, 1.30, 1.35, 1.20) + gathers(BELT) + _sleeve(1, 0.6), blouse(0.0130), attrs=at)
+
+
+def jerkin(V, Q, at):
+    """Vane's: wide and light, held by the sash alone, so it falls from both shoulders and from the points of the breast, and puffs out above the belt."""
+    left = _louder(LEFT, 1.05, 1.0, 0.9, 1.0, 1.0, 1.0, 1.0)
+    right = [f.mirrored(*k) for f, k in zip(LEFT, ((0.80, 14, -0.035), (1.20, -12, 0.010), (1.0, 10, -0.020), (0.9, 6, -0.02), (0.80, -20, -0.030), (1.15, 10, 0.02), (0.9, 8, -0.02)))]
+    low = lambda f: Fold([(a, min(z, 1.352)) for a, z in f.course], f.height, f.width, f.roll, f.start, f.end, f.arm, f.sag)          # the scarf lies above
+    belt = [(-6, 1.120, 1.0), (22, 1.105, 0.8), (50, 1.130, 1.0), (80, 1.110, 0.9), (112, 1.125, 0.9), (150, 1.110, 1.0), (-36, 1.110, 0.9), (-64, 1.130, 1.0), (-95, 1.105, 0.8), (-133, 1.125, 1.0), (-166, 1.110, 0.9)]
+    return crease(V, Q, [low(f) for f in left + right] + gathers(belt), blouse(0.0110, seed=5.2), attrs=at)
+
+
+def robe(V, Q, at):
+    """Vane's wide sleeves: round the arm from the armpit, hanging in long falls from the forearm to the cuff."""
+    f = []
+    for s in (1, -1):
+        f += [x for x in _sleeve(s, 1.5) if x.course[-1][0] < 1.10]
+        f += [Fold([(1.00, 300 + 12 * s), (1.22, 285), (1.46, 278)], 0.0090, 0.0140, s, 0.30, 0.30, s), Fold([(1.02, 235), (1.24, 225), (1.44, 222 - 6 * s)], 0.0085, 0.0135, -s, 0.30, 0.30, s)]
+    return crease(V, Q, [Fold(x.course, 0.85 * x.height, x.width, x.roll, x.start, x.end, x.arm, 0.0) for x in f], attrs=at)          # no hollows: the arm is close below
 
 
 def coat(V, Q, at):
