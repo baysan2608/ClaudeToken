@@ -32,6 +32,8 @@ func _initialize() -> void:
 	_scratches()
 	_new_on_old()
 	_bound_anew()
+	_falls()
+	_shouldered()
 	if "--time" in OS.get_cmdline_user_args():
 		_time()
 	_views.free()
@@ -54,6 +56,62 @@ func _stage() -> void:
 	root.add_child(_fx)
 	_fx.bind(_h.w)
 	_fx.audio.bind(_h.w, 1)
+
+
+## How far each thing is seen to go in a tick at the most, and in how many it lies where it is.
+func _seen(ids: Callable, ticks: int) -> Dictionary:
+	var out := {}
+	for k in ticks:
+		_h.step()
+		_views.push_state()
+		_views.render(1.0)
+		for id: int in ids.call():
+			var n := _views.view_of(id)
+			var b := _h.w.get_body(id)
+			if n == null or b == null:
+				continue
+			var o: Dictionary = out.get_or_add(id, {"last": n.global_position, "most": 0.0, "home": 0, "first": n.global_position})
+			o.most = maxf(o.most, (n.global_position - (o.last as Vector3)).length())
+			o.last = n.global_position
+			if Vector2(n.global_position.x - b.pos.x, n.global_position.z - b.pos.z).length() > 0.02 or absf(n.global_position.y - b.pos.y) > 0.15:
+				o.home = k + 1
+	return out
+
+
+## A shard that breaks on somebody lies on the floor in the simulation at once: its halves are seen to fall there.
+func _falls() -> void:
+	var s := _h.w.spawn_body(Sim.Mat.WATER, Sim.Form.SHARD, 4.0, Vector3(-8, 1.4, 3), "test", -5.0)
+	s.liquid = 0.0
+	s.phase = Sim.Phase.FROZEN
+	s.vel = Vector3(0, 0, 22)
+	s.attack_id = _h.w.new_attack_id()
+	s.attack_owner = _a.id
+	s.hit_set[_a.id] = true
+	var got := _seen(func() -> Array: return _h.w.bodies.filter(func(b: MatBody) -> bool: return b.id == s.id or b.parent_id == s.id).map(func(b: MatBody) -> int: return b.id), 70)
+	_check(got.size() == 2 and s.form == Sim.Form.CHUNK, "it broke in two (%d, form %d)" % [got.size(), s.form])
+	for id: int in got:
+		var o: Dictionary = got[id]
+		print("half %d: %.2f m in a tick at the most, seen first at %.2f m, home after %d ticks" % [id, o.most, (o.first as Vector3).y, o.home])
+		_check(o.most < 0.45, "a half does not jump to the floor (%.2f m in a tick)" % o.most)
+		_check((o.first as Vector3).y > 1.0, "it comes from where the shard broke (%.2f m)" % (o.first as Vector3).y)
+		_check(o.home > 20 and o.home < 60, "it falls for about as long as it takes (%d ticks)" % o.home)
+
+
+## Stones that lie where a wall comes up are put beside it in one step: they are seen to be shouldered aside.
+func _shouldered() -> void:
+	var st: Array[int] = []
+	for x: float in [-0.3, 0.35]:
+		st.append(_h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(-3.0 + x, 0.3, 9.0), "test").id)
+	_seen(func() -> Array: return st, 90)
+	var was := st.map(func(id: int) -> Vector3: return _h.w.get_body(id).pos)
+	for i in 2:
+		_h.w.get_body(st[i]).pos.z += 0.7 if i == 0 else -0.6        # what CombatWorld does with them then
+	var got := _seen(func() -> Array: return st, 40)
+	for i in 2:
+		var o: Dictionary = got[st[i]]
+		var way: float = _h.w.get_body(st[i]).pos.distance_to(was[i])
+		print("stone %d: %.2f m aside, %.2f in a tick at the most, home after %d ticks" % [st[i], way, o.most, o.home])
+		_check(way > 0.4 and o.most < 0.16 and o.home > 4 and o.home < 24, "it is shouldered aside (%.2f m in a tick, %d ticks)" % [o.most, o.home])
 
 
 func _sheet(id: int, x: float, r := 0.8) -> Dictionary:

@@ -111,9 +111,10 @@ static func carry(w: CombatWorld, b: MatBody, dt: float) -> void:
 	s.t = float(s.t) + dt
 	var u := minf(float(s.t) / TURN_S, 1.0)
 	var off: Vector3 = s.off
-	var r := lerpf(off.length(), clampf(off.length(), LEAST, WIDE), minf(u * 2.0, 1.0))
+	var k := u * u * (2.0 - u)                 # it gets going first, and leaves as fast as it turns
+	var r := lerpf(off.length(), clampf(off.length(), LEAST, WIDE), smoothstep(0.0, 0.6, u))
 	var way := off.normalized() if off.length() > 0.05 else Vector3.DOWN
-	var np: Vector3 = s.axis + s.dir * float(s.along) + way.rotated(s.dir, float(s.spin) * PI * u) * r
+	var np: Vector3 = s.axis + s.dir * float(s.along) + way.rotated(s.dir, float(s.spin) * PI * k) * r
 	np.y = maxf(np.y, w.arena.ground_height(np.x, np.z, b.pos.y + 0.3) + b.radius * 0.8)
 	if w.arena.segment_hit(b.pos, np, b.radius * 0.8, b.pos.y - b.radius * 0.8 + 0.02) >= 0.0 or _into_wall(w, b, np):
 		Cover.struck(w, b.pos, b.radius * 2.0, b.vel, b.mass * b.vel.length(), int(s.actor))

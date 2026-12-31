@@ -11,6 +11,11 @@ const WALLS_LYING := 2                 # broken walls that stay: a third one sen
 const OTHERS_LYING := 2                # ... and of broken corners and splinters of ice
 const HEAVY := 32.0                    # kg: a stone from here on loses a corner on a column
 const HARD := 7.0                      # m/s
+const SLIP_FROM := 0.12                # m in one step beside its own way: from here on a thing was put elsewhere, see _slip
+const SLIP_MOST := 3.0                 # m; further off it is a new round
+const SLIP_FALLS := 0.15               # m it has to come down: it falls
+const SLIP_UP := 1.5                   # m/s with which it comes off what it struck
+const SLIP_CALLED := 4.0               # times as fast there once somebody takes it
 
 var pool: VfxPool
 var world: CombatWorld
@@ -238,6 +243,7 @@ func push_state() -> void:
 				v.node = null
 			if not v.is_empty():
 				_release(b.id)
+			var fresh := v.is_empty() and world.tick - b.born_tick < 3
 			v = _make(b, kind)
 			if kind == "puddle" and way != Vector3.INF and v.node != null:
 				(v.node as ScorchDecal).spread(way)
@@ -246,8 +252,12 @@ func push_state() -> void:
 			v.prev = keep_prev
 			v.curr = b.pos
 			_views[b.id] = v
+			if fresh and (kind == "ice" or kind == "stone"):
+				_out_of(b, v)
 		v.prev = v.curr
 		v.curr = b.pos
+		if kind == "ice" or kind == "stone":
+			_slip(v, b)
 		if kind == "water" and v.node != null:
 			var by := world.get_actor(b.controller)
 			if by != null:
@@ -269,6 +279,52 @@ func push_state() -> void:
 		if not _debris[i].tick(world):
 			pool.release(_debris[i])
 			_debris.remove_at(i)
+
+
+## The simulation puts a thing elsewhere within one step now and then: a shard that broke on somebody lies on the floor, a stone that lay where a wall
+## comes up lies beside it. For the eye it gets there: it falls as far as it has to, or is shouldered aside.
+func _slip(v: Dictionary, b: MatBody) -> void:
+	var by: float = b.pos.distance_to(v.get("at", b.pos))
+	var own: float = maxf(b.vel.length(), float(v.get("vel", 0.0))) * Sim.DT * 1.5
+	v.at = b.pos
+	v.vel = b.vel.length()
+	if by > own + SLIP_FROM and by < SLIP_MOST and b.controller < 0:
+		_slips(v, v.prev)
+	if not v.has("slip"):
+		return
+	if world.tick != int(v.slip_at):
+		v.slip_at = world.tick
+		v.slip_u += Sim.DT / float(v.slip_s) * (SLIP_CALLED if b.controller >= 0 or b.attack_id != 0 else 1.0)
+	var u: float = v.slip_u
+	if u >= 1.0:
+		v.erase("slip")
+		return
+	var off: Vector3 = v.slip
+	if off.y > SLIP_FALLS:
+		var s: float = v.slip_s
+		v.curr += Vector3(off.x, 0.0, off.z) * (1.0 - u) + Vector3.UP * (off.y + s * u * (SLIP_UP - 0.5 * Sim.GRAVITY * s * u))
+	else:
+		v.curr += off * (1.0 - u) * (1.0 - u) + Vector3.UP * (off.length() * 0.6 * u * (1.0 - u))
+
+
+## It is still seen at `from` and has to get to where it is.
+func _slips(v: Dictionary, from: Vector3) -> void:
+	var off: Vector3 = from - (v.curr as Vector3)
+	v.slip = off
+	v.slip_u = 0.0
+	v.slip_at = world.tick - 1
+	v.slip_s = (SLIP_UP + sqrt(SLIP_UP * SLIP_UP + 2.0 * Sim.GRAVITY * off.y)) / Sim.GRAVITY if off.y > SLIP_FALLS else clampf(off.length() * 0.3, 0.08, 0.25)
+
+
+## What broke off another comes out of that one, wherever it lies.
+func _out_of(b: MatBody, v: Dictionary) -> void:
+	var from: Dictionary = _views.get(b.parent_id, {})
+	if from.is_empty() or from.kind != v.kind or b.controller >= 0 or (from.curr as Vector3).distance_to(b.pos) > SLIP_MOST:
+		return
+	var seen: Vector3 = from.prev if from.has("slip") else from.curr
+	v.at = b.pos
+	_slips(v, seen)
+	v.curr = seen
 
 
 func render(alpha: float) -> void:
@@ -316,7 +372,8 @@ func render(alpha: float) -> void:
 				sv.set_crust(_crust(b))
 				var threat := _threat(b)
 				var floor_y := _floor_at(p)
-				sv.track(p, b.vel, b.on_ground, b.controller >= 0, dt, _heat_hands(b), threat, floor_y if b.form != Sim.Form.BLOB else INF)
+				var slips: bool = v.has("slip")
+				sv.track(p, b.vel if not slips else ((v.curr as Vector3) - v.prev) / Sim.DT, b.on_ground and (not slips or p.y < b.pos.y + 0.03), b.controller >= 0, dt, _heat_hands(b), threat, floor_y if b.form != Sim.Form.BLOB else INF)
 				_flatten(b, sv, p, v, dt)
 				if answers != null:
 					var hop := 0.010 * WorldForce.hop_at(p) if WorldForce.ground.count() > 0 and b.on_ground and b.controller < 0 else 0.0
@@ -352,7 +409,7 @@ func render(alpha: float) -> void:
 					iv.setup(b.radius, b.form == Sim.Form.SHARD, id)
 				iv.set_melt(b.liquid)
 				var who := world.get_actor(b.controller)
-				iv.track(p, b.vel, b.on_ground, b.controller >= 0, who.forward() if who != null else Vector3.FORWARD, dt)
+				iv.track(p, b.vel, b.on_ground and p.y < b.pos.y + 0.03, b.controller >= 0, who.forward() if who != null else Vector3.FORWARD, dt)
 				MatterTrails.ice(v.slot, b, p, _floor_at(p), dt, pool.fields)
 			"puddle":
 				# what runs into it or is drawn out of it widens and shrinks it, it does not jump

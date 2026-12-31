@@ -436,6 +436,9 @@ Drawn only; no rule, input or number of the simulation changed. Pictures by the 
 | EG11 | The updraft was a clump at the feet | 46 small thin puffs that rise with the fighter | 0.60 screens at its worst |
 | EG12 | After a start through the title the slabs were green: they had copied the floor before its baked maps came | copied again with every hole | the same start before and after |
 | EG13 | Stones came to lie in one another, two heaves with their middles 9 cm apart | whoever comes to rest in another's place rolls off it at 0.9 m/s, a lighter one makes room as well; along a wall, never into the pool, 24 tries at most (`CombatWorld._off_others`) | five fights of 70 s: no pair nearer than 0.8 of the two radii (before 4) |
+| EG14 | A shard that broke on somebody lay on the floor in the next picture, 1.3 m further down; stones that lay where a wall came up were 0.7 m beside it | in the simulation they still are there at once; for the eye the halves come off what they struck and fall (0.45 s), stones are shouldered aside (0.1 to 0.25 s), and what breaks off another comes out of that one. Four times as fast when somebody takes it meanwhile | `run_ice_tests`: 0.10 m in a tick at the most; five duels without one such jump (before, up to six in 70 s) |
+| EG15 | A stone that is wound up was 30 % larger from one picture to the next, eight times a round | it grows into its new size, nine tenths of it in 0.16 s, while the chips fly up to it | none over 3 cm in a tick |
+| EG16 | The gale tore stones off the floor with 42 m/s (0.70 m in the first tick) | the half circle gets going first and ends as fast as it turns; when and where they leave is as before | 0.12 m in the first tick |
 
 ## Water
 

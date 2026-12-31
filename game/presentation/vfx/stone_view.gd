@@ -28,6 +28,7 @@ const HEAVY_HZ: float = 2.2          # ... and at 45
 const SAG: float = 0.14              # m a heave sinks under what comes to it
 const SWING_Z: float = 0.30          # damping: from FAR below, 6 cm past the hands
 const HOME: float = 0.09             # s before it can leave over which it comes back into its place
+const GROWS: float = 14.0             # 1/s: nine tenths of a new size in 0.16 s
 const GRIT_S: float = 0.40           # s that dust and grit run off it
 const SHADE_FAR: float = 30.0        # distance over radius from which a stone at rest casts no shadow: 9 m for one of 0.3 m
 
@@ -46,7 +47,8 @@ var _lay := Vector3.INF               # where it lay when the floor began to tak
 var _mesh_inst: MeshInstance3D
 var _mat: ShaderMaterial
 var _light: VfxLight
-var _radius: float = 0.4
+var _radius: float = 0.4          # as large as it is shown ...
+var _to: float = 0.4              # ... and as it is
 var _seed: int = 0
 var _variant: int = 0
 var _shape := Vector3.ONE          # this stone's own proportions
@@ -101,6 +103,7 @@ func _init() -> void:
 func setup(seed_value: int, radius: float) -> void:
 	_seed = seed_value
 	_radius = maxf(radius, 0.01)
+	_to = _radius
 	_variant = VfxMesh.rock_variant(seed_value)
 	_mesh_inst.mesh = VfxMesh.rock_mesh(seed_value)
 	var h: int = absi(hash(seed_value * 31 + 7))
@@ -128,16 +131,20 @@ func setup(seed_value: int, radius: float) -> void:
 	_apply()
 
 
-## Keep the look but follow a changed mass (split / merge).
+## Keep the look but follow a changed mass (split / merge): it grows into it, it is not suddenly another size.
 func set_radius(radius: float) -> void:
-	var k: float = maxf(radius, 0.01) / _radius
-	_radius *= k
-	_mesh_inst.scale *= k
+	_to = maxf(radius, 0.01)
 	_asleep = false
-	if k > 1.05 and _was_held:
+	if _to > _radius * 1.05 and _was_held:
 		_gather()
 		_off_v += Vector3.DOWN * SAG * 1.4 * _swing()      # and it sinks in the hands
 		_grit = GRIT_S
+
+
+func _grow(dt: float) -> void:
+	var r: float = _to if absf(_to - _radius) < 0.001 else lerpf(_radius, _to, 1.0 - exp(-dt * GROWS))
+	_mesh_inst.scale *= r / _radius
+	_radius = r
 
 
 ## A heave: more stone comes up to the hands out of the floor below them.
@@ -195,6 +202,8 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 			return
 		_asleep = false
 		_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if _radius != _to:
+		_grow(dt)
 	if held or _heat > 0.02:
 		_find_to = 0.0
 	if _find != _find_to:
@@ -272,7 +281,7 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 	if _threat != _threat_sent:
 		_threat_sent = _threat
 		_mat.set_shader_parameter("u_threat", _threat)
-	if on_ground and not held and _w == Vector3.ZERO and _threat == 0.0 and vel.length_squared() < 0.0004 and _heat < 0.004 and _melt < 0.004:
+	if on_ground and not held and _radius == _to and _w == Vector3.ZERO and _threat == 0.0 and vel.length_squared() < 0.0004 and _heat < 0.004 and _melt < 0.004:
 		var seat_y: float = _rest_lift() + (clampf(floor_y + 0.8 * _radius - pos.y, -0.35, 0.35) if floor_y != INF else 0.0)
 		if absf(_lift - seat_y) < 0.001:
 			_asleep = true
@@ -290,7 +299,7 @@ func track(pos: Vector3, vel: Vector3, on_ground: bool, held: bool, dt: float, h
 
 ## Angular frequency of its swing (rad/s).
 func _swing() -> float:
-	var kg: float = 40.0 * pow(_radius / HEAVY_RADIUS, 3.0)
+	var kg: float = 40.0 * pow(_to / HEAVY_RADIUS, 3.0)
 	return TAU * lerpf(LIGHT_HZ, HEAVY_HZ, clampf(inverse_lerp(20.0, 45.0, kg), 0.0, 1.0))
 
 
@@ -324,7 +333,7 @@ func leaves_in() -> float:
 	if w != null:
 		for a in w.actors:
 			var b := w.get_body(a.held_body) if a.held_body >= 0 else null
-			if b == null or a.action == null or absf(b.radius - _radius) > 1e-4 or b.pos.distance_squared_to(position) > 1.0:
+			if b == null or a.action == null or absf(b.radius - _to) > 1e-4 or b.pos.distance_squared_to(position) > 1.0:
 				continue
 			var act: ActionInst = a.action
 			match act.id:
@@ -475,7 +484,7 @@ func go_down(k: float, floor_y: float) -> void:
 
 
 func get_radius() -> float:
-	return _radius
+	return _to
 
 
 func get_heat() -> float:
