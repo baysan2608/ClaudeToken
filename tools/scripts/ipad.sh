@@ -4,7 +4,7 @@
 # That keeps the project in ~/Fourfold. In a copy you work in yourself: tools/scripts/ipad.sh (takes it as it is, fetches no update).
 #
 # What only you can do comes first, and it says what: Xcode with your Apple ID (a free one will do, the app then opens for 7 days), the
-# iPad on its cable with Developer Mode on. Then it works alone: it fetches Godot and its iOS template if they are missing (370 MB),
+# iPad on its cable with Developer Mode on. Then it works alone: it fetches the game (200 MB), Godot and its iOS template if they are missing (370 MB),
 # exports, builds, signs, installs and starts. What it cannot do it leaves to Xcode, and says what to press.
 # None of the Mac's settings are changed, its choice of Xcode included.
 #   TEAM=ABCDE12345   another team     XCODE=/path/to/Xcode.app   another Xcode     DIR=<folder>   instead of ~/Fourfold
@@ -59,24 +59,41 @@ find_xcode() {
 XCODE="${XCODE:-$(find_xcode)}"
 [[ -d "$XCODE" ]] || stop "No Xcode was found on this Mac. Install it from the App Store, open it once, then start this again."
 export XCODE DEVELOPER_DIR="$XCODE/Contents/Developer"       # only for this script and what it starts
+agree() { # until its licence is accepted, nothing of Xcode works, git included
+  if ! { xcodebuild -license check && xcodebuild -checkFirstLaunchStatus; } >/dev/null 2>&1; then
+    say "Xcode $(xcode_version "$XCODE") opens now"
+    echo "  Agree to its licence and let it install what it asks for."
+    open -a "$XCODE"
+    again; [[ $? == 1 ]] && exit 1
+  fi
+  return 0
+}
 
 # ---------------------------------------------------------------- the project, when this was started by the line from the web
-get_project() {
+get_project() { # always just the newest state, 200 MB at the most: all that lies between an old copy and it would be more than 1 GB
   ROOT="$1"
   if [[ ! -e "$ROOT" ]]; then
     say "Fetching the game into $ROOT (about 200 MB)"
     git clone --depth 1 --single-branch -b "$BRANCH" "$REPO" "$ROOT"
     return
   fi
+  local had
   [[ "$(git -C "$ROOT" symbolic-ref --short HEAD 2>/dev/null)" == "$BRANCH" ]] || return 1
+  had="$(git -C "$ROOT" rev-parse -q --verify "refs/remotes/origin/$BRANCH")"
+  [[ -n "$had" && "$(git -C "$ROOT" rev-parse HEAD)" == "$had" ]] || return 1                          # commits of the owner's own
+  [[ -z "$(git -C "$ROOT" status --porcelain | grep -vE '(\.import|\.uid|\.DS_Store)"?$')" ]] || return 1       # or changes: those three come by themselves
   say "Fetching what is new into $ROOT"
-  git -C "$ROOT" pull --ff-only
+  git -C "$ROOT" fetch --depth 1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" && git -C "$ROOT" reset -q --hard "refs/remotes/origin/$BRANCH"
 }
 if [[ -z "$ROOT" ]]; then
+  agree
   DIR="${DIR:-$HOME/Fourfold}"
   if ! get_project "$DIR"; then       # never touch work of the owner's own: take a second folder
-    echo "$DIR stays as it is (see above). Using $DIR-latest instead."
-    get_project "$DIR-latest" || stop "The game could not be fetched. The messages above say why."
+    echo "$DIR stays as it is: there is work of its own in it, or it could not be brought up to date. Using $DIR-latest instead."
+    if ! get_project "$DIR-latest"; then
+      [[ -f "$ROOT/tools/scripts/ipad.sh" ]] || stop "The game could not be fetched. The messages above say why."
+      echo "$ROOT is not brought up to date for the same reason. Going on with what is in it."
+    fi
   fi
   exec bash "$ROOT/tools/scripts/ipad.sh"
 fi
@@ -100,11 +117,7 @@ by_hand() {
 
 # ================================================================ what only you can do
 say "Xcode $(xcode_version "$XCODE"): $XCODE"
-if ! { xcodebuild -license check && xcodebuild -checkFirstLaunchStatus; } >/dev/null 2>&1; then
-  echo "  Xcode opens now. Agree to its licence and let it install what it asks for."
-  open -a "$XCODE"
-  again; [[ $? == 1 ]] && exit 1
-fi
+agree
 
 # The team of the signing certificate if Xcode still knows it, else one of Xcode's accounts, a paid one before a free one.
 find_team() {
