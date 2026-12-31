@@ -107,6 +107,29 @@ func _wound_up() -> void:
 		_fx.court._winds_on(DT)
 		most = maxi(most, _out().size())
 	_check(most == 1 and _out()[0].kind == "fire" and _out()[0]._rising, "while it is wound up a low one rises where the fire lies")
+	# let go, it is the same whirl that flies off, as high as it stood
+	var low: WhirlFX = _out()[0]
+	_pass(0.3)
+	var tall := low._tall * (1.0 - exp(-low._age * 6.0))
+	_fx.handle([{"type": "gust", "actor": _a.id, "dir": Vector3(0, 0, -1), "range": 7.0, "heavy": true, "whirl": "fire", "from": low._at, "tick": 1}] as Array[Dictionary])
+	_check(_out() == [low] and not low._rising, "let go, it is that one which flies off")
+	var m: ShaderMaterial = low._mats["fire"]
+	var ph: int = _a.action.phase
+	_a.action.phase = ActionInst.P.ACTIVE
+	_check(absf(float(m.get_shader_parameter("had")) * float(WhirlFX.HIGH["fire"]) - tall) < 0.01 and tall > 0.4, "from the height it had (%.2f m)" % tall)
+	low.advance(DT)
+	_check(low._light.want > 1.0, "and its light does not go out in between (%.2f)" % low._light.want)
+	_fx.court._winds_on(DT)
+	_check(low.is_playing(), "nobody takes it back any more")
+	_pass(3.0)
+	_check(_out().is_empty() and not _fx.court._rises.has(_a.id), "then it is over")
+	low.play("fire", Vector3.ZERO, Vector3(0, 0, -3), 0.0)
+	_check(float(m.get_shader_parameter("had")) == 0.0, "the next one that nobody has wound up begins at the floor")
+	low.let_go()
+	_a.action.phase = ph as ActionInst.P
+	for i in 12:
+		_fx.court._winds_on(DT)
+	_check(_out().size() == 1, "another is wound up")
 	_a.action = null
 	_fx.court._winds_on(DT)
 	_check(_out().is_empty(), "taken back, nothing is left")

@@ -92,6 +92,11 @@ func flat() -> void:
 		_by_itself()
 
 
+func go_down(k: float, floor_y: float) -> void:
+	flat()                       # (the field no longer draws what the simulation has done with)
+	super(k, floor_y)
+
+
 func _by_itself() -> void:
 	_own = 0.0
 	_mesh_inst.visible = true

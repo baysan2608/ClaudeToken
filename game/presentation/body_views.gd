@@ -23,6 +23,11 @@ var _tmp_p := PackedVector3Array()
 var _debris: Array[WallDebris] = []
 var _blows := {}
 var _loose: Array[WaterBody] = []      # water that has no body in the simulation (any more): bursts, lashes; oldest first
+var _gathers: Array[Dictionary] = []      # ridges that are being lifted: node, the body's id, t s
+var _spent := {}                       # bodies the simulation has just done with: why
+const SPENT: Array[String] = ["lifetime", "cap", "remnant_cap"]
+var _leaves: Array[Dictionary] = []       # their views, on their way into the floor
+const GOES_S := 1.1                    # s that takes
 var _ruins: RuinField = null
 var _broken := {}                      # walls that broke in this step: the stones they leave are to be found
 var _place: NearLight = null           # fires and lamps of this court, for what lies about in it
@@ -77,6 +82,12 @@ func clear() -> void:
 	for w in _loose:
 		pool.release(w)
 	_loose.clear()
+	for g in _gathers + _leaves:
+		(g.node as Node3D).scale = Vector3.ONE
+		pool.release(g.node)
+	_gathers.clear()
+	_leaves.clear()
+	_spent.clear()
 	_blows.clear()
 	_broken.clear()
 	if _ruins != null and is_instance_valid(_ruins):
@@ -127,6 +138,8 @@ func observe(evs: Array[Dictionary]) -> void:
 					var d := _new_debris("rock", OTHERS_LYING)
 					if d != null:
 						d.take_rock(e.at, b.radius, n + 0.5 * (e.dir as Vector3).bounce(n), b.id * 7919 + 13)
+			"despawn":
+				_spent[int(e.body)] = String(e.reason)
 			"shatter":
 				var b := world.get_body(int(e.body))
 				var d := _new_debris("ice", OTHERS_LYING) if b != null else null
@@ -217,11 +230,19 @@ func push_state() -> void:
 				was.pour_to(b.pos)
 			var way := was.way() if was != null else Vector3.INF
 			var keep_prev: Vector3 = v.get("curr", b.pos)
+			var melt := v.get("node") as StoneView if kind == "wave" and b.form == Sim.Form.WAVE else null
+			var hung := melt.position if melt != null else keep_prev
+			var big := float(v.get("r", b.radius))
+			if kind == "stone" and v.get("node") is LavaWaveView:
+				_gathers.append({"node": v.node, "id": b.id, "t": 0.0})
+				v.node = null
 			if not v.is_empty():
 				_release(b.id)
 			v = _make(b, kind)
 			if kind == "puddle" and way != Vector3.INF and v.node != null:
 				(v.node as ScorchDecal).spread(way)
+			if melt != null and v.node is LavaWaveView:
+				(v.node as LavaWaveView).pour_from(hung, big)
 			v.prev = keep_prev
 			v.curr = b.pos
 			_views[b.id] = v
@@ -235,9 +256,11 @@ func push_state() -> void:
 	_broken.clear()
 	for id in _views.keys():
 		if not alive.has(id):
+			_goes(_views[id], _spent.get(id, ""))
 			_release(id)
 			_views.erase(id)
 			_blows.erase(id)
+	_spent.clear()
 	for i in range(_loose.size() - 1, -1, -1):
 		if not _loose[i].run():
 			pool.release(_loose[i])
@@ -332,16 +355,86 @@ func render(alpha: float) -> void:
 				iv.track(p, b.vel, b.on_ground, b.controller >= 0, who.forward() if who != null else Vector3.FORWARD, dt)
 				MatterTrails.ice(v.slot, b, p, _floor_at(p), dt, pool.fields)
 			"puddle":
+				# what runs into it or is drawn out of it widens and shrinks it, it does not jump
 				var fit := Vector4(b.pos.x, b.pos.y, b.pos.z, b.radius)
-				if fit != v.get("fit", Vector4.INF):
-					v.fit = fit
-					_fit_puddle(b, n, v)
+				if fit != v.fit:
+					v.fit = (v.fit as Vector4).lerp(fit, 1.0 - exp(-dt * 9.0))
+					if fit.distance_squared_to(v.fit) < 1e-4:
+						v.fit = fit
+					_fit_puddle(n, v)
 				var liquid := 1.0 if _under_ice(id) else b.liquid
 				if liquid != float(v.get("liq", -1.0)):
 					v.liq = liquid
 					n.call("set_state", 1.0 - liquid)
+	_gather(alpha, dt)
+	_go_down(dt)
 	if _ruins != null and is_instance_valid(_ruins):
 		_ruins.show_at(alpha)                      # last: the stones that are parts of it have said where they are
+
+
+## A ridge of set lava that somebody lifts draws itself together into the stone they hold; that one comes out of the middle of it.
+func _gather(alpha: float, dt: float) -> void:
+	for i in range(_gathers.size() - 1, -1, -1):
+		var g: Dictionary = _gathers[i]
+		g.t += dt
+		var k := minf(float(g.t) / LavaWaveView.GATHERS, 1.0)
+		var v: Dictionary = _views.get(g.id, {})
+		var sv := v.get("node") as StoneView
+		if sv != null and k < 1.0:
+			sv.scale = Vector3.ONE * lerpf(0.2, 0.97, k * k)
+			(g.node as LavaWaveView).gather((v.prev as Vector3).lerp(v.curr, alpha), float(v.get("r", 0.3)), k)
+			continue
+		if sv != null:
+			sv.scale = Vector3.ONE
+		pool.release(g.node)
+		_gathers.remove_at(i)
+
+
+## What the simulation clears away because it has lain there long enough is not gone from one picture to the next: the floor takes stone back, ice melts,
+## a puddle dries.
+func _goes(v: Dictionary, why: String) -> void:
+	var n: Node3D = v.node
+	if n is ScorchDecal:
+		(n as ScorchDecal).dry(0.9 if why in SPENT or why == "evaporated" else 0.4)
+		v.node = null
+		return
+	if not why in SPENT or not (n is StoneView or n is LavaWaveView or n is IceView):
+		return
+	var at: Vector3 = v.curr
+	var l := {"node": n, "at": at, "r": float(v.get("r", 0.3)), "t": 0.0, "floor": _floor_at(at), "dust": 0.0}
+	_leaves.append(l)
+	v.node = null
+	if n is IceView:
+		pool.fields.mark("wet", Vector3(at.x, l.floor, at.z), float(l.r) * 1.4, 9.0, Vector3.UP, Color.WHITE, 0.8)
+
+
+func _go_down(dt: float) -> void:
+	for i in range(_leaves.size() - 1, -1, -1):
+		var l: Dictionary = _leaves[i]
+		l.t += dt
+		var k := minf(float(l.t) / GOES_S, 1.0)
+		var n: Node3D = l.node
+		if k >= 1.0:
+			if n is IceView:
+				n.scale = Vector3.ONE
+			pool.release(n)
+			_leaves.remove_at(i)
+			continue
+		if n is StoneView:
+			(n as StoneView).go_down(k, l.floor)
+		elif n is LavaWaveView:
+			(n as LavaWaveView).go_down(k)
+		else:
+			n.scale = Vector3.ONE * (1.0 - smoothstep(0.0, 1.0, k))
+			continue
+		l.dust += dt * 22.0 * (1.0 - k)
+		var f := pool.fields
+		while float(l.dust) >= 1.0:
+			l.dust -= 1.0
+			var o := f.in_disc(Vector3.UP).normalized()
+			var p := Vector3(l.at.x, l.floor, l.at.z) + o * float(l.r) * f.rng.randf_range(0.8, 1.1)
+			if f.ground_at(p) != VfxFields.Ground.WATER:
+				f.puff(VfxFields.DUST, p + Vector3(0, 0.03, 0), o * 0.5 + Vector3(0, 0.3, 0), 0.05, 0.20, 0.7, VfxFields.DUST_TINT, 0.28, 2.4, -0.05, l.floor)
 
 
 ## Whether the ice one can walk on lies over this puddle: then IceFloorFX draws the ice, and the film under it stays what it was.
@@ -527,7 +620,7 @@ func _make(b: MatBody, kind: String) -> Dictionary:
 				v.r = b.radius
 			if n:
 				v.fit = Vector4(b.pos.x, b.pos.y, b.pos.z, b.radius)
-				_fit_puddle(b, n, v)
+				_fit_puddle(n, v)
 	if n != null and kind != "water":
 		n.visible = true
 	v.node = n
@@ -548,8 +641,8 @@ func _release(id: int) -> void:
 	var v: Dictionary = _views.get(id, {})
 	if v.is_empty() or v.node == null:
 		return
-	if v.get("flat", 0.0) > 0.0:
-		(v.node as Node3D).scale = Vector3.ONE
+	if v.node is StoneView:
+		(v.node as Node3D).scale = Vector3.ONE             # (ridden flat, or not yet gathered)
 	var wb := v.node as WaterBody
 	if wb != null and wb.is_playing():
 		wb.let_go()
@@ -564,12 +657,14 @@ func _release(id: int) -> void:
 ## Puddles grow as water merges in (melted ice, landed streams) and shrink as they are drawn or boiled: keep the
 ## water film on the live radius and position. The placed film is scaled rather than re-placed (re-placing restarts
 ## its spreading). Runs only when the puddle changes.
-func _fit_puddle(b: MatBody, n: Node3D, v: Dictionary) -> void:
-	var k := maxf(b.radius, 0.05) / maxf(float(v.get("r", b.radius)), 0.05)
+func _fit_puddle(n: Node3D, v: Dictionary) -> void:
+	var fit: Vector4 = v.fit
+	var at := Vector3(fit.x, fit.y, fit.z)
+	var k := maxf(fit.w, 0.05) / maxf(float(v.get("r", fit.w)), 0.05)
 	n.scale = Vector3(k, 1.0, k)
 	# Pooled nodes live under the pool (a plain Node): their local transform is their world one.
-	n.position = b.pos + Vector3(0.0, ScorchDecal.LIFT, 0.0)
-	(n as ScorchDecal).set_shore(_shore(b.pos, b.radius))
+	n.position = at + Vector3(0.0, ScorchDecal.LIFT, 0.0)
+	(n as ScorchDecal).set_shore(_shore(at, fit.w))
 
 
 ## The part of the floor a puddle may cover, as (min x, min z, max x, max z): it ends at the edge of the ledge it lies on, at the foot of
@@ -630,7 +725,7 @@ func _update_wave(b: MatBody, n: Node3D, p: Vector3, v: Dictionary) -> void:
 		for k in pts.size():
 			var t := float(k) / maxf(1.0, pts.size() - 1)
 			_tmp_w[k] = b.wave_width * lerpf(0.55, 1.0, t)
-		n.global_position = Vector3.ZERO
+		n.position = Vector3.ZERO
 		n.call("set_path", pts, _tmp_w)
 	var crust := clampf(1.0 - b.liquid / 0.85, 0.0, 1.0)
 	if b.liquid <= 0.0:

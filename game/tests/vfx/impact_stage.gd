@@ -169,6 +169,42 @@ func _cue_perfect() -> Array:
 	return [[0.02, 0.14, 0.25, 0.4, 0.55, 0.7, 0.85, 1.1]]
 
 
+## A ridge of set lava, taken up again as a stone (Earth's technique, held), by the game's own camera.
+func _cue_gather() -> Array:
+	await _face_off(Vector3(0, 0, 3), 7.0)
+	var w := g.world
+	var at := g.player.pos + Vector3(0, 0, -3.4)
+	var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 24.0, at, "stage", float(_arg("heat", "60")))
+	b.wave_path = PackedVector3Array([at + Vector3(0, 0, 1.9), at + Vector3(0, 0, 1.2), at + Vector3(0, 0, 0.6), at])
+	b.wave_width = 1.6
+	b.on_ground = true
+	g.player.element = Sim.Element.EARTH
+	for i in 90:
+		await physics_frame
+		await process_frame
+	Input.action_press(&"ff_tech")
+	return [range(14).map(func(i: int) -> float: return i / 30.0)]
+
+
+## What has lain there long enough is taken back by the floor: a stone, a ridge, ice.
+func _cue_spent() -> Array:
+	await _face_off(Vector3(0, 0, 3), 7.0)
+	var w := g.world
+	var at := g.player.pos + Vector3(0.3, 0, -2.8)
+	var a := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 26.0, at + Vector3(0, 0.4, 0), "stage")
+	var b := w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 24.0, at + Vector3(-1.9, 0, -1.2), "stage")
+	b.wave_path = PackedVector3Array([b.pos + Vector3(0, 0, 1.9), b.pos + Vector3(0, 0, 1.2), b.pos + Vector3(0, 0, 0.6), b.pos])
+	b.wave_width = 1.6
+	b.on_ground = true
+	var c := w.spawn_body(Sim.Mat.WATER, Sim.Form.CHUNK, 5.0, at + Vector3(1.4, 0.3, 0), "stage", -12.0)
+	for i in 100:
+		await physics_frame
+		await process_frame
+	for x: MatBody in [a, b, c]:
+		w.decay_body(x, "lifetime")
+	return [range(12).map(func(i: int) -> float: return i / 10.0)]
+
+
 ## What goes past the player, by the game's own camera: evaded_<element>.
 func _evaded(kind: String) -> Array:
 	await _face_off(Vector3(0, 0, 3), 5.0)

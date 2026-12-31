@@ -739,6 +739,15 @@ func _winds_on(dt: float) -> void:
 			f.puff(VfxFields.DUST, b.pos, b.vel * 0.25, 0.07, 0.22, 0.45, VfxFields.DUST_TINT, 0.38, 2.6, -0.3, -1000.0, 0.0, 0.0, 0.10)
 
 
+## The whirl somebody has wound up, now that it flies off: whoever asks for it has it from here on. null: there is none.
+func risen(id: int, kind: String) -> WhirlFX:
+	var w: Variant = _rises.get(id)
+	if not is_instance_valid(w) or not (w as WhirlFX).is_playing() or (w as WhirlFX).kind != kind:
+		return null
+	_rises.erase(id)
+	return w
+
+
 ## What the wind is going to take up already goes round and up where it lies, and round the hands of whoever calls it: fire or water, nobody may
 ## have to guess which.
 func _sign(a: ActorState, k: float, dt: float) -> void:

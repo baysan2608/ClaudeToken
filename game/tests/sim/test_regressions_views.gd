@@ -143,6 +143,85 @@ func test_live_bodies_never_share_a_pooled_view() -> void:
 	_free_views(bv)
 
 
+func test_a_pour_begins_as_the_ball_that_was_held() -> void:
+	var h := SimHarness.new(1)
+	var bv := BodyViews.new()
+	bv.bind(h.w)
+	var b := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.BLOB, 24.0, Vector3(0, 1.1, 2.0), "test", Sim.STONE_MELT_C + 20.0)
+	b.liquid = 1.0
+	bv.push_state()
+	b.form = Sim.Form.WAVE
+	b.pos = Vector3(0, 0, 1.2)
+	b.wave_dir = Vector3(0, 0, -1)
+	b.wave_path = PackedVector3Array([b.pos])
+	b.vel = Vector3(0, 0, -5)
+	bv.push_state()
+	bv.render(1.0)
+	var n := bv.view_of(b.id) as LavaWaveView
+	if not check(n != null, "it is a flow now"):
+		return
+	check(n._from.distance_to(Vector3(0, 1.1, 2.0)) < 0.01 and absf(n._ball - b.radius) < 0.001, "it falls out of the hands, not out of the floor")
+	check(n._mi.custom_aabb.has_point(Vector3(0, 1.1 + b.radius, 2.0)), "and is drawn there")
+	for k in ceili(LavaWaveView.FALLS / Sim.DT) + 1:
+		n.advance(Sim.DT)
+	check(n._ball == 0.0 and float(n._mat.get_shader_parameter("ball")) == 0.0, "in %.2f s it is down" % LavaWaveView.FALLS)
+	var old := _ridge(h, Vector3(6, 0, 4))
+	bv.push_state()
+	var lies := bv.view_of(old.id) as LavaWaveView
+	check(lies._ball == 0.0, "a ridge that lies there does not fall")
+	# lifted, it draws itself together into the stone that is held, and does not just vanish
+	old.wave_path = PackedVector3Array()
+	old.pos = Vector3(6, 0.5, 4)
+	bv.push_state()
+	bv.render(1.0)
+	var held := bv.view_of(old.id) as StoneView
+	check(held != null and held.scale.x < 0.5 and lies._gathering and lies.visible and lies._down > 0.8, "the first moment it is still the ridge")
+	for k in 8:
+		bv.render(1.0)
+	check(lies._from.distance_to(old.pos) < 0.01 and lies._down < 0.6 and held.scale.x > 0.4, "it goes to where the stone is held")
+	for k in 8:
+		bv.render(1.0)
+	check(held.scale == Vector3.ONE and not lies.visible and not lies._gathering and lies._ball == 0.0, "then only the stone is there")
+	old.wave_path = PackedVector3Array([Vector3(6, 0, 2.5), Vector3(6, 0, 4)])
+	bv.push_state()
+	old.wave_path = PackedVector3Array()
+	bv.push_state()
+	bv.render(1.0)
+	old.alive = false
+	bv.push_state()
+	bv.render(1.0)
+	check(bv._gathers.is_empty() and held.scale == Vector3.ONE, "a stone that goes in between leaves nothing behind")
+	_free_views(bv)
+
+
+func test_what_has_lain_long_enough_goes_into_the_floor() -> void:
+	var h := SimHarness.new(1)
+	var bv := BodyViews.new()
+	bv.bind(h.w)
+	var stone := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(0, 0.3, 4), "test")
+	var ridge := _ridge(h, Vector3(3, 0, 4))
+	var shot := h.w.spawn_body(Sim.Mat.STONE, Sim.Form.CHUNK, 20.0, Vector3(6, 0.3, 4), "test")
+	bv.push_state()
+	bv.render(1.0)
+	var views := [bv.view_of(stone.id), bv.view_of(ridge.id), bv.view_of(shot.id)]
+	var lay: Vector3 = views[0].position
+	var from: float = views[1]._path[0].y
+	h.w.decay_body(stone, "remnant_cap")
+	h.w.decay_body(ridge, "lifetime")
+	h.w.decay_body(shot, "boiled")
+	bv.observe(h.w.events)
+	bv.push_state()
+	bv.render(1.0)
+	check(views[0].visible and views[1].visible and not views[2].visible, "what has been cleared away is still seen, what was used up is not")
+	for i in 30:
+		bv.render(1.0)
+	check(views[0].position.y < lay.y - 0.1 and views[1]._path[0].y < from - 0.1, "it sinks (%.2f, %.2f)" % [views[0].position.y - lay.y, views[1]._path[0].y - from])
+	for i in ceili(BodyViews.GOES_S * 60.0) - 28:
+		bv.render(1.0)
+	check(not views[0].visible and not views[1].visible and bv._leaves.is_empty() and bv._spent.is_empty(), "and is gone")
+	_free_views(bv)
+
+
 func test_settled_ridge_mesh_is_built_once() -> void:
 	var h := SimHarness.new(1)
 	var bv := BodyViews.new()
@@ -220,8 +299,20 @@ func test_puddle_mark_follows_the_live_radius() -> void:
 	for mass in [40.0, 3.0]:   # water merged in, then drawn off
 		b.mass = mass
 		b.update_radius_puddle()
+		var before := mark.scale.x * n.scale.x * 0.5
 		bv.render(1.0)
+		check(absf(mark.scale.x * n.scale.x * 0.5 - before) < 0.4 * absf(b.radius - before), "it runs there, it does not jump")
+		for i in 50:
+			bv.render(1.0)
 		near(mark.scale.x * n.scale.x * 0.5, b.radius, 0.02, "the wet mark matches the puddle at mass %.0f" % mass)
+	h.w.remove_body(b, "evaporated")
+	bv.observe(h.w.events)
+	bv.push_state()
+	check(n.visible and bv.view_of(b.id) == null, "it dries")
+	for i in 60:
+		if n.visible:
+			(n as ScorchDecal).advance(Sim.DT)
+	check(not n.visible, "and is gone within a second")
 	_free_views(bv)
 
 

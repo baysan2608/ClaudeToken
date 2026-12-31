@@ -9,7 +9,7 @@ varying float v_near;
 
 vec3 skin(float k, float u, float shell, float turned, out float rope) {
 	float a = k * TAU;
-	float up = 1.0 - exp(-age * 6.0);
+	float up = whirl_up();
 	float fall = gone * gone;
 	float h = u * high * up * mix(1.0, 0.80, shell) * (1.0 - 0.72 * fall);
 	float wind = 3.0 * (a - turned * mix(1.0, 1.3, shell)) - u * mix(20.0, 25.0, shell);
@@ -17,8 +17,8 @@ vec3 skin(float k, float u, float shell, float turned, out float rope) {
 	float foot = exp(-u * 9.0);
 	float r = radius * mix(1.0, 0.55, shell) * (0.30 + 0.70 * pow(u, 0.85) + 0.55 * foot) * (1.0 + 0.8 * fall);
 	r *= 0.74 + 0.44 * rope;
-	r *= 1.0 + 0.30 * (textureLod(noise_tex, vec2(k * 2.0 - turned * 0.32, u * 1.3 - age * 0.8 + seed), 1.0).r - 0.5) * (0.4 + u);
-	r *= smoothstep(-0.05, 0.20, age);
+	r *= 1.0 + 0.30 * (textureLod(noise_tex, vec2(k * 2.0 - turned * 0.32, u * 1.3 - (age + before) * 0.8 + seed), 1.0).r - 0.5) * (0.4 + u);
+	r *= whirl_wide();
 	return whirl_axis(h) + vec3(cos(a) * r, 0.02, sin(a) * r);
 }
 
@@ -43,7 +43,7 @@ void fragment() {
 	float u = v_uv.y;
 	float turned = whirl_turned() / TAU * mix(1.0, 1.3, v_uv.z);
 	// what lies on the skin runs up along the ropes
-	vec2 q = vec2((v_uv.x - turned) * 2.0 - u * mix(2.1, 2.65, v_uv.z) + seed, u * 0.9 - age * 1.0);
+	vec2 q = vec2((v_uv.x - turned) * 2.0 - u * mix(2.1, 2.65, v_uv.z) + seed, u * 0.9 - (age + before) * 1.0);
 	vec4 a = texture(tear_tex, q);
 	vec4 b = texture(tear_tex, q * vec2(3.0, 2.2) + vec2(0.3, 0.6));
 	float thin = 0.30 + 0.50 * smoothstep(0.45, 1.0, u) + 0.85 * gone - 0.46 * v_uv.w - 0.20 * exp(-u * 8.0) + 0.95 * smoothstep(0.10, 0.0, u + 0.10 * (b.b - 0.5));

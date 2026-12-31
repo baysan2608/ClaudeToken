@@ -7,6 +7,8 @@ extends VfxEffect
 ##
 ## spread(dir): the film comes from one place: it starts at a third of its size and covers the whole of it after SPREAD s, first where `dir` goes.
 ##
+## dry(s): it dries up in `s` and goes back to the pool.
+##
 ## "wet": an irregular, shallow water film (shader puddle.gdshader): the floor shows through darkened, court and sky mirror in it, sun glint,
 ## slow ripples, soft foam-free rim; it ends where set_shore() says. The child node "Mark" is a unit quad whose scale is the diameter, so
 ## owners resize a puddle by scaling this node. set_state(frozen) turns the film to frosted ice.
@@ -58,6 +60,14 @@ func place(pos: Vector3, radius: float, kind: String = "scorch", lifetime: float
 	_playing = true
 	visible = true
 	set_process(true)
+	_apply()
+
+
+## Its water is gone: it dries up in `s` and goes back to the pool by itself.
+func dry(s: float) -> void:
+	_life = maxf(s, 0.1) / 0.35
+	_age = _life * 0.65
+	_from_one = false
 	_apply()
 
 

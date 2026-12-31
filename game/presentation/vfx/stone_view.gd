@@ -41,6 +41,7 @@ var _pool: VfxPool = null
 var glow := NearGlow.new()
 var _shade := VfxFields.Shade.new()
 var _shade_turn: int = 0
+var _lay := Vector3.INF               # where it lay when the floor began to take it back
 
 var _mesh_inst: MeshInstance3D
 var _mat: ShaderMaterial
@@ -438,6 +439,7 @@ func reset() -> void:
 	_was_held = false
 	_was_air = false
 	_off = Vector3.ZERO
+	_lay = Vector3.INF
 	_grit = 0.0
 	_last_vel = Vector3.ZERO
 	for p in ["u_side", "u_stretch"]:
@@ -458,6 +460,18 @@ func _notification(what: int) -> void:
 	if (what == NOTIFICATION_VISIBILITY_CHANGED and not visible) or what == NOTIFICATION_EXIT_TREE:
 		if spots != null and is_instance_valid(spots):
 			spots.drop(get_instance_id())
+
+
+## Its time is over and the floor takes it back: k 0..1 from where it lay to below the paving.
+func go_down(k: float, floor_y: float) -> void:
+	if k <= 0.0 or _lay == Vector3.INF:
+		_lay = position
+		_asleep = false
+		_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var way := smoothstep(0.0, 1.0, k)
+	position = _lay + Vector3(sin(k * 71.0), 0.0, sin(k * 53.0 + 1.0)) * 0.006 * (1.0 - k) + Vector3.DOWN * (_lay.y + _radius * 1.15 - floor_y) * way
+	if spots != null:
+		spots.put(get_instance_id(), Vector3(_lay.x, floor_y, _lay.z), _radius * _draw * (1.0 - way), 0.0, 0.0)
 
 
 func get_radius() -> float:

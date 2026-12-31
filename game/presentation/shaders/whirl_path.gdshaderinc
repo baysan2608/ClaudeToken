@@ -9,6 +9,10 @@ uniform float high = 2.4;
 uniform float age = 0.0;                // s
 uniform float gone = 0.0;               // 0 .. 1: it falls apart
 uniform float seed = 0.0;
+// what stood already while the wind was wound up, when it is let go: s that it had turned, and its height and width as a share of the whole
+uniform float before = 0.0;
+uniform float had = 0.0;
+uniform float was = 0.0;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 const float TURN = -11.0;               // rad/s
 
@@ -22,5 +26,13 @@ vec3 whirl_axis(float h) {
 }
 
 float whirl_turned() {
-	return TURN * age * (0.55 + 0.45 * exp(-age * 1.1));
+	return TURN * (age * (0.55 + 0.45 * exp(-age * 1.1)) + before * (0.55 + 0.45 * exp(-before * 1.1)));
+}
+
+float whirl_up() {
+	return 1.0 - (1.0 - had) * exp(-age * 6.0);
+}
+
+float whirl_wide() {
+	return mix(was, 1.0, smoothstep(-0.05, 0.20, age));
 }

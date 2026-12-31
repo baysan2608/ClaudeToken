@@ -897,7 +897,8 @@ func _whirl(e: Dictionary, o: Vector3, floor_y: float) -> void:
 	for x: Dictionary in _batch:
 		if x.type in ["hit", "block"] and int(x.get("attacker", -1)) == int(e.actor) and x.get("kind", "") == e.whirl and world.get_actor(int(x.actor)) != null:
 			whom = world.get_actor(int(x.actor)).pos
-	_call(_fx("whirl"), "play", [e.whirl, from, end, _floor(end), 0.20 if e.get("broken", false) else WhirlFX.LIVE, 0.12 if e.get("returned", false) else 0.0, whom])
+	var up: WhirlFX = court.risen(int(e.actor), e.whirl) if not e.get("returned", false) else null
+	_call(up if up != null else _fx("whirl"), "play", [e.whirl, from, end, _floor(end), 0.20 if e.get("broken", false) else WhirlFX.LIVE, 0.12 if e.get("returned", false) else 0.0, whom])
 	if fire:
 		_call(_fx("ember"), "play", [Vector3(from.x, from.y + 0.15, from.z), Vector3.UP, 1.2, there.at.y])
 	else:

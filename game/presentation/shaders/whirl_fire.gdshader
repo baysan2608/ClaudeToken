@@ -13,11 +13,11 @@ void vertex() {
 	float shell = UV2.x;
 	float u = UV.x;
 	float a = UV.y * TAU;
-	float up = 1.0 - exp(-age * 6.0);
+	float up = whirl_up();
 	float h = u * high * up * mix(1.0, 0.86, shell);
-	float bump = textureLod(noise_tex, vec2(UV.y * 2.0 + seed, u * 0.8 - age * 0.9 + shell * 0.4), 1.0).r - 0.5;
+	float bump = textureLod(noise_tex, vec2(UV.y * 2.0 + seed, u * 0.8 - (age + before) * 0.9 + shell * 0.4), 1.0).r - 0.5;
 	float grow = 0.34 + 0.66 * pow(u, 0.75) + 0.55 * exp(-u * 15.0);         // its foot spreads over the paving
-	float r = radius * mix(1.0, 0.52, shell) * grow * (1.0 + 0.95 * bump * (0.35 + u)) * smoothstep(-0.05, 0.20, age) * (1.0 + 0.35 * gone);
+	float r = radius * mix(1.0, 0.52, shell) * grow * (1.0 + 0.95 * bump * (0.35 + u)) * whirl_wide() * (1.0 + 0.35 * gone);
 	vec3 o = vec3(cos(a), 0.0, sin(a));
 	vec3 n = normalize(o - vec3(0.0, 1.0, 0.0) * radius * 0.5 / high);
 	VERTEX = (VIEW_MATRIX * vec4(whirl_axis(h) + o * r + vec3(0.0, 0.03, 0.0), 1.0)).xyz;
@@ -34,9 +34,9 @@ void fragment() {
 	// along an arm and across it: flame runs up the arm, faster than the arm turns
 	float across = abs(fract(wind) * 2.0 - 1.0);
 	across = mix(across, 0.80 + 0.2 * across, v_uv.z);            // the inner shell is one core of fire, the outer one the arms round it
-	vec2 q = vec2((v_uv.x - turned) * 2.0 - u * mix(1.7, 1.95, v_uv.z) + seed, u * 0.95 - age * 2.3);
+	vec2 q = vec2((v_uv.x - turned) * 2.0 - u * mix(1.7, 1.95, v_uv.z) + seed, u * 0.95 - (age + before) * 2.3);
 	float n1 = texture(noise_tex, q).r;
-	float n2 = texture(noise_tex, q * vec2(3.0, 2.3) + vec2(0.37, -age * 0.8)).r;
+	float n2 = texture(noise_tex, q * vec2(3.0, 2.3) + vec2(0.37, -(age + before) * 0.8)).r;
 	float gas = n1 * 0.74 + n2 * 0.26;
 	float nv = abs(dot(normalize(v_n), normalize(VIEW)));
 	float body = smoothstep(0.04, 0.55, nv);

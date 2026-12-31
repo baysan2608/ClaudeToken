@@ -21,6 +21,9 @@ uniform float travel = 0.0;        // metres covered by the front (ground-fixed 
 uniform float roll = 0.0;          // metres covered by the surface (front-fixed drifting pattern)
 uniform float u_time = 0.0;
 uniform float grow = 1.0;          // birth: spreads from a drop into the full front
+uniform vec3 poured_at = vec3(0.0); // where the ball of melt hung that it is poured from ...
+uniform float ball = 0.0;          // ... its radius, 0: none ...
+uniform float born = 1.0;          // ... and how far it has come down, 0..1
 uniform float seed = 0.0;
 
 varying vec2 v_at;                 // metres of skin: x across, y behind the nose (runs on down the steep faces, so nothing stretches there)
@@ -52,6 +55,21 @@ vec4 path_at(float s) {
 	vec4 c = path[i + 1];
 	vec4 d = path[min(i + 2, 15)];
 	return 0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t);
+}
+
+// The ball it is poured from: x runs right round it, so its underside is what the flow's two banks are later. That comes down first and opens; the
+// back and the crown follow. q: where this point of the flow will be; ground: the floor there.
+vec3 falling(vec3 q, float ground, float s, float x, vec3 fw, vec3 sd, inout vec2 at, inout float h) {
+	float along = s < 0.0 ? 0.2 * acos(clamp(-s / NOSE, 0.0, 1.0)) / 1.5707963 : 0.2 + 0.8 * clamp(s / len, 0.0, 1.0);
+	float th = along * PI;
+	float ph = x * PI;
+	vec3 b = poured_at + ball * (fw * cos(th) + (sd * sin(ph) + vec3(0.0, cos(ph), 0.0)) * sin(th));
+	float k = clamp(born * 1.7 - 0.7 * mix(0.5 + 0.5 * cos(ph), along, 0.35), 0.0, 1.0);
+	float spread = smoothstep(0.0, 1.0, k);
+	at = mix(vec2(ph * sin(th) * ball, th * ball - NOSE), at, spread);
+	q = mix(b, q, vec3(spread, k * k, spread));
+	h = q.y - ground;
+	return q;
 }
 
 // s: metres behind the shoulder of the front, -NOSE at the very tip; x: -1..1 across. The rim (rho = 1) is always on the floor.
@@ -122,6 +140,9 @@ vec3 surface(float s, float x, out float h_out, out vec2 at_out, out float rho_o
 	rho_out = rho;
 	lobe_out = lobe;
 	at_out = vec2(lat * hw, s < 0.0 ? -tip * nose : s) + vec2(out2.x, -out2.y) * max(crown - h, 0.0) * smoothstep(0.35, 0.7, rho);
+	if (ball > 0.0) {
+		q = falling(q, p.y, s, x, fw, sd, at_out, h_out);
+	}
 	return q;
 }
 

@@ -34,6 +34,9 @@ var _playing := false
 var _rising := false
 var _licked := 0.0                    # s since the last ball of gas at its foot
 var _smoked := false
+var _tall := 0.0                      # m, of the one that is wound up
+var _broad := 0.0
+var _lit := 0.0                       # what its light had already when it was let go
 
 
 func _init() -> void:
@@ -65,8 +68,10 @@ func rise(what: String, at: Vector3, k: float) -> void:
 	_at = at
 	var m: ShaderMaterial = _mats[kind]
 	m.set_shader_parameter("at", at)
-	m.set_shader_parameter("radius", 0.30 + 0.10 * k)
-	m.set_shader_parameter("high", 0.35 + 0.70 * k)
+	_broad = 0.30 + 0.10 * k
+	_tall = 0.35 + 0.70 * k
+	m.set_shader_parameter("radius", _broad)
+	m.set_shader_parameter("high", _tall)
 
 
 func let_go() -> void:
@@ -77,6 +82,13 @@ func let_go() -> void:
 
 
 func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE, after := 0.0, whom := Vector3.INF) -> void:
+	# one that is wound up is let go as it stands, and does not begin again
+	var m: ShaderMaterial = _mats[what]
+	var on := _rising and what == kind and _age > 0.0
+	m.set_shader_parameter("before", _age if on else 0.0)
+	m.set_shader_parameter("had", _tall * (1.0 - exp(-_age * 6.0)) / float(HIGH[what]) if on else 0.0)
+	m.set_shader_parameter("was", _broad * smoothstep(-0.05, 0.20, _age) / float(WIDE[what]) if on else 0.0)
+	_lit = 1.6 * smoothstep(0.0, 0.12, _age) if on else 0.0
 	kind = what
 	_at = Vector3(from.x, floor_y, from.z)
 	_to = AirPushFX.run(self, _at, Vector3(to.x - from.x, 0.0, to.z - from.z))
@@ -95,7 +107,6 @@ func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE
 	_rising = false
 	visible = true
 	set_process(true)
-	var m: ShaderMaterial = _mats[kind]
 	for k: String in _skins:
 		_skins[k].visible = k == kind and after <= 0.0
 	_skins[kind].custom_aabb = AABB(_at, Vector3.ZERO).expand(_at + _to).expand(_at + _to * 0.7 + _through).grow(1.3).expand(_at + Vector3.UP * 3.0)
@@ -104,7 +115,8 @@ func play(what: String, from: Vector3, to: Vector3, floor_y: float, live := LIVE
 	m.set_shader_parameter("whirl_meets", _through)
 	m.set_shader_parameter("radius", WIDE[kind])
 	m.set_shader_parameter("high", HIGH[kind])
-	m.set_shader_parameter("seed", fields().rng.randf())
+	if not on:
+		m.set_shader_parameter("seed", fields().rng.randf())
 	if kind == "water":
 		var s := fields()
 		m.set_shader_parameter("sunlit", s.in_sun(_at + _to + Vector3.UP))
@@ -157,7 +169,7 @@ func _apply() -> void:
 	if kind == "fire":
 		_light.position = axis(1.0, _age)
 		var flick := 0.88 + 0.12 * sin(_age * 31.0) * sin(_age * 17.0)
-		_light.flame((1.6 if _rising else 3.4) * smoothstep(0.0, 0.12, _age) * (1.0 - gone) * flick, 5.0, LIGHT)
+		_light.flame(lerpf(_lit, 1.6 if _rising else 3.4, smoothstep(0.0, 0.12, _age)) * (1.0 - gone) * flick, 5.0, LIGHT)
 
 
 ## What it cannot carry flies off its skirt the way it turns; the track it leaves on the floor.
