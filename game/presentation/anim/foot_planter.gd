@@ -32,10 +32,13 @@ const STEP_LIFT_MAX := 0.115
 const CATCH_SPEED := 1.2          # m/s: faster than this outside a gait, the feet catch the body: quick high steps
 const CATCH_T := Vector2(0.16, 0.12)     # s, at CATCH_SPEED and at a full run
 const CATCH_LIFT := Vector2(0.06, 0.10)  # m, for a short and for a long step
+const AIM_SPEED := 3.0            # m/s, on top of the body's own speed, that the end of a step may move while it is taken
 const NEXT_FOOT := 0.6            # of a catching step done, and the other foot may go
 const LEAP_DRIFT := 0.30          # m a foot that landed from a leap may be off before it steps
 const DRAG_SPEED := 2.4           # m/s: braced feet slide (guard) instead of stepping above this
 const ROOTED_REACH := 0.16        # m a foot hangs behind a body that is pushed away over it
+const ROOTED_DOWN := 5.0          # m/s at which a foot that was in the air is put down
+const ROOTED_PULL := 4.0          # m/s, more than the body goes, at which one that hangs further behind is drawn in
 const DRAG_MAX := 0.15            # m it is dragged before he steps
 const REACH_BACK := 0.42          # m, a foot left behind this far goes, whatever the other one does
 const REACH_OUT := 0.50           # m from under the hips a catching foot is set down at most
@@ -66,6 +69,7 @@ var _h := 0.0                         # m the clip has it over the floor
 var _lock_head := 0.0
 var _off := Vector3.ZERO
 var _from := Vector3.ZERO
+var _to := Vector3(INF, 0, 0)         # where this step goes, a tick ago
 var _from_yaw := 0.0
 var _u := 0.0
 var _t := 0.2
@@ -162,10 +166,12 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 		var d := (_off - run_out).length() if catch else _off.length()
 		if rooted:
 			# The floor holds it until the body is that far on. Then it is dragged along, not far, and he catches himself with one low step after the other.
-			if d > ROOTED_REACH:
-				_off *= ROOTED_REACH / d
+			var far := _off.length()
+			if far > ROOTED_REACH:
+				var on := minf(far - ROOTED_REACH, sqrt(dx * dx + dz * dz) + ROOTED_PULL * dt)      # no faster than the body and a little
+				_off *= (far - on) / far
 				_lock = raw + _off
-				_hang += d - ROOTED_REACH
+				_hang += on
 				if _hang > DRAG_MAX and not other_busy:
 					_begin_step(raw, d, spd, 1.0, true)
 					_arc = 0.02
@@ -200,6 +206,9 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 			var out := Vector3(aim.x - center.x, 0.0, aim.z - center.z)
 			aim -= out * maxf(1.0 - REACH_OUT / maxf(out.length(), 1e-4), 0.0)
 		var to := _support(aim, center, floor_y, arena)
+		if is_finite(_to.x):                      # who is stopped short of where he was going comes down near there and steps again: the foot is not put elsewhere in the last tick
+			to = _to + (to - _to).limit_length((spd * (2.5 if gait else 1.0) + AIM_SPEED) * dt)
+		_to = to
 		_off = _from.lerp(to, s) - raw
 		_off.y = 0.0
 		yaw = _from_yaw * (1.0 - s)
@@ -213,7 +222,7 @@ func update(dt: float, raw: Vector3, heading: float, h: float, back: Vector3, fl
 	# stands, and never let it sink in at any time.
 	press = maxf(lerpf(press, h if planted else 0.0, 1.0 - exp(-30.0 * dt)), -0.1)
 	if rooted:
-		press = lerpf(press, h, 1.0 - exp(-150.0 * dt))
+		press = move_toward(press, h, ROOTED_DOWN * dt)
 	if h < press:
 		press = h
 	elif planted and not rooted and h - press > SOLE_SLACK:      # a clip pulling away: the foot stays down until it is released
@@ -275,6 +284,7 @@ func _begin_step(raw: Vector3, d: float, spd: float, urgency: float, catch: bool
 	mode = M.STEP
 	catching = catch
 	_from = _lock
+	_to = Vector3(INF, 0, 0)
 	_from_yaw = yaw
 	_u = 0.0
 	_t = clampf(lerpf(STEP_MAX_T, STEP_MIN_T, maxf(urgency, maxf(spd * 0.28, d * 1.4))), STEP_MIN_T, STEP_MAX_T)

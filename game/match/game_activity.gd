@@ -658,6 +658,7 @@ func _freeze(g: Game, on: bool) -> void:
 		var f: FighterView = g.fighters.get(a.id)
 		if f == null:
 			continue
+		f.held = on
 		if on:
 			f.push_state(a)
 		f.process_mode = Node.PROCESS_MODE_DISABLED if on and not f.finishing() else Node.PROCESS_MODE_INHERIT

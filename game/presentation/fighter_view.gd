@@ -170,6 +170,8 @@ var _skins := {}                       # mesh -> the skin it was imported with
 # ---- runtime layer inputs
 var glance_at := Vector3.INF          # looks there when nobody is locked (WaitingRival)
 var _parent_game: Node = null         # the Game root (has .world and .quality), if any
+var held := false                     # the world holds its breath on a contact (GameActivity): what is known of his way stands still with it
+var _held_shown := false
 var _vel_meas := Vector3.ZERO         # horizontal ground velocity measured from sim positions (m/s)
 var _have_meas := false
 var _vel_s := Vector3.ZERO
@@ -664,7 +666,8 @@ func push_state(a: ActorState) -> void:
 	# Measured ground velocity (what the eye sees, so feet never skate against a wall push-out);
 	# a jump of more than 25 m/s is a teleport: history is dropped so nothing smears across it.
 	var vel_was := _vel_meas
-	_vel_meas = Vector3(d.x, 0.0, d.z) / Sim.DT
+	if not held:
+		_vel_meas = Vector3(d.x, 0.0, d.z) / Sim.DT
 	var evading := a.action != null and (a.action.id == "evade" or a.action.id == "air_dash")
 	if _vel_meas.length() > (45.0 if evading else 25.0):
 		_vel_meas = Vector3(a.vel.x, 0.0, a.vel.z)
@@ -675,12 +678,13 @@ func push_state(a: ActorState) -> void:
 		cloth.reset()
 		if rig:
 			rig.reset()
-	if not is_inside_tree() or can_process():       # not while the world is held: the step is not a new one then
-		_lag(evading, vel_was)
-	else:
+	if held or is_inside_tree() and not can_process():       # the step is not a new one then
 		_lag_prev = _lag_curr
+	else:
+		_lag(evading, vel_was)
 	_have_meas = true
-	_yaw_rate = wrapf(_curr_yaw - _prev_yaw, -PI, PI) / Sim.DT
+	if not held:
+		_yaw_rate = wrapf(_curr_yaw - _prev_yaw, -PI, PI) / Sim.DT
 	var falling := rig != null and rig.fall.on
 	_react_to_sim(a)
 	if falling and rig.fall.on:
@@ -785,6 +789,9 @@ func snap(a: ActorState) -> void:
 func render(a: ActorState, alpha: float, dt: float) -> void:
 	global_position = (_prev_pos + _lag_prev).lerp(_curr_pos + _lag_curr, alpha)
 	rotation.y = lerp_angle(_prev_yaw, _curr_yaw, alpha)
+	if held and _held_shown and process_mode == Node.PROCESS_MODE_DISABLED:
+		return                       # drawn once as it stands, it waits: a runner whose pace ran out meanwhile would go on out of another pose
+	_held_shown = held
 	_deflect_t = maxf(_deflect_t - dt, 0.0)
 	if rig != null:
 		rig.fall_alpha = alpha
@@ -1036,7 +1043,7 @@ func _play(c: String, key: int, speed: float = 1.0, blend: float = 0.12, from_ti
 		ap.play(c, 0.0, 1.0)
 		if (not gait or not rig.loco_on) and not (from_time <= CONTINUE and c == was):
 			var smooth := blend > 0.1
-			rig.begin_transition(blend * 1.7 + 0.06 if smooth else blend * 2.2 + 0.03, smooth)
+			rig.begin_transition(blend * 1.7 + 0.06 if smooth else blend * 2.2 + 0.03, smooth, key & 31 != K.STRIKE)
 			if not JERKS.has(key & 31) and not JERKS.has(was_kind):
 				rig.carry_speed((0.12 if HOLDS.has(was) else 0.07) if key & 31 == K.STRIKE else (rig._tr_t if smooth else blend * 2.2 + 0.03))       # let go a moment before the contact: quick, or the hand is late; what the hands hold they push away
 		# Reactions and evades ride on the stance the fighter is in (they are authored from a tall one).
@@ -1362,6 +1369,8 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 		"guard":
 			if a.wall_body >= 0 and inst.total < 0.35:
 				_play_aligned("earth_wall", _key(K.WALL, id), 0.14 - inst.total)
+				if inst.total > 0.14:
+					ap.speed_scale = 1.0          # the stomp is in time; what the palms lift after it takes its own
 			elif _deflect_t > 0.0:
 				_play("deflect", _key(K.DEFLECT, _hit_serial), 1.0, 0.03, 0.02)
 			else:
@@ -1800,7 +1809,8 @@ func _drive_rig(a: ActorState, dt: float) -> void:
 	else:
 		_calm_t += dt
 	var relaxed := _calm_t >= RELAX_AFTER and world != null
-	rig.stance = (LocomotionBlender.C.REST if _at_ease else LocomotionBlender.C.IDLE) if relaxed else a.element + 1
+	if rig.reaction.neutral == null:              # (a blow rides on the stance it hit him in to its end)
+		rig.stance = (LocomotionBlender.C.REST if _at_ease else LocomotionBlender.C.IDLE) if relaxed else a.element + 1
 	rig.loco.way = -1 if relaxed else _way(a.element)
 	if lod == 0:
 		_set_off(a, free, spd, yaw)

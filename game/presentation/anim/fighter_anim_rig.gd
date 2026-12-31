@@ -67,6 +67,10 @@ const RIDE_PHASE := 0.90             # of the run: the left foot, which leads in
 const CARRY_TO := S.HAND_R            # the last slot whose speed goes through a cut; hips and legs only keep their place
 const CARRY_MAX := 1.2               # rad: speed x time a joint may bring into a new clip
 const CARRY_FAR := 2.2               # rad: further from the new pose than this it brings none (which way round is home?)
+const ARM_PACE := 0.115             # s for each metre a hand has to go in any other cut (a blow, an evade): it is flung there, it is not there at once ...
+const ARM_MOST := 0.26              # ... and s it may take at the most
+const TRUNK_PACE := 0.14            # the same for the trunk, s for each radian it has to turn
+const TRUNK_MOST := 0.2
 const CARRY_PUSH := 6.0              # how hard the new clip pulls from the first moment
 const LAND_W := TAU * 2.3            # landing compression spring
 const LAND_Z := 0.60
@@ -230,6 +234,9 @@ var _have_prev := false
 var _tr_q: Array[Quaternion] = []    # transition offsets
 var _tr_p := Vector3.ZERO
 var _tr_u := 1.0
+var _arm_u := 1.0                    # the arms' own way through it
+var _arm_t := 0.1
+var _tr_fling := false
 var _tr_t := 0.2
 var _tr_smooth := false
 var _tr_pending := false
@@ -323,8 +330,10 @@ func is_rig_ready() -> bool:
 ## Carries the pose on screen into the next base pose over `time` seconds. smooth = false starts
 ## moving at once (attacks, hits: half way after a third of the time), smooth = true eases both
 ## ends (settling back into a stance).
-func begin_transition(time: float, smooth: bool) -> void:
+## fling: the arms follow the trunk, and take longer the further it is (not for a strike: it has to be there).
+func begin_transition(time: float, smooth: bool, fling: bool = false) -> void:
 	_tr_pending = true
+	_tr_fling = fling
 	_tr_t = maxf(time, 0.02)
 	_tr_smooth = smooth
 	_tr_carry = false
@@ -397,6 +406,7 @@ func reset() -> void:
 	ik_w = ik_target_w
 	_have_prev = false
 	_tr_u = 1.0
+	_arm_u = 1.0
 	_tr_pending = false
 	_carry_left = 0.0
 	_prev_dt = 0.0
@@ -531,9 +541,10 @@ func _modify(sk: Skeleton3D) -> void:
 		_carry_left = 0.0
 		_kept = _tr_carry and _have_prev and dt > 1e-4 and near
 		if _kept:
-			_begin_carry(l, dt, own_loco)
+			_begin_carry(sk, l, dt, own_loco)
 		_tr_pending = false
 		_tr_u = 1.0
+		_arm_u = 1.0
 		if _have_prev:
 			_tr_u = 0.0
 			_out_u = 0.0 if _was_carried and not carried else 1.0
@@ -541,20 +552,30 @@ func _modify(sk: Skeleton3D) -> void:
 			for s in S.COUNT:
 				var q := _prev[s] * l[s].inverse()
 				_tr_q[s] = (q if q.w >= 0.0 else -q).normalized()
-	if _tr_u < 1.0 or _out_u < 1.0:
+			if not _kept:
+				_arm_u = 0.0
+				if _tr_fling:
+					var turn := (_prev[S.HIPS] * _prev[S.SPINE] * _prev[S.CHEST]).angle_to(l[S.HIPS] * l[S.SPINE] * l[S.CHEST])
+					_tr_t = maxf(_tr_t, minf(turn * TRUNK_PACE, TRUNK_MOST))
+				_arm_t = maxf(_tr_t, minf(_hand_way(l) * ARM_PACE, ARM_MOST)) if _tr_fling else _tr_t
+	if _tr_u < 1.0 or _out_u < 1.0 or _arm_u < 1.0:
 		_tr_u = minf(_tr_u + dt / _tr_t, 1.0)
+		_arm_u = minf(_arm_u + dt / _arm_t, 1.0)
 		var r := 1.0 - _tr_u
 		var w := r * r * (3.0 - 2.0 * r) if _tr_smooth else r * r * (1.0 + 0.3 * _tr_u)
-		if w > 0.0005 or _out_u < 1.0:
+		var ra := 1.0 - _arm_u
+		var wa := ra * ra * (3.0 - 2.0 * ra) if _tr_smooth or _tr_fling else ra * ra * (1.0 + 0.3 * _arm_u)
+		if w > 0.0005 or wa > 0.0005 or _out_u < 1.0:
 			_out_u = minf(_out_u + dt / OUT_OF_RIDE, 1.0)
 			var wl := maxf(w, 1.0 - smoothstep(0.0, 1.0, _out_u))      # out of a ride the legs take their time
 			for s in S.COUNT:
 				if _kept and s > 0 and s <= CARRY_TO:        # (also when the carry is over first)
 					continue
-				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], wl if s == S.HIPS or s >= LEGS_FROM else w) * l[s]
+				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], wl if s == S.HIPS or s >= LEGS_FROM else (wa if s >= S.SHO_L else w)) * l[s]
 			_hp += _tr_p * wl
 		else:
 			_tr_u = 1.0
+			_arm_u = 1.0
 	if _carry_left > 0.0:
 		_carry(l, dt)
 	if near and dt > 1e-4:
@@ -930,6 +951,7 @@ func _show_fall(sk: Skeleton3D, dt: float) -> void:
 	_fell = true
 	_tr_pending = false
 	_tr_u = 1.0
+	_arm_u = 1.0
 	_out_u = 1.0
 	_carry_left = 0.0
 	ik_w = 0.0
@@ -959,9 +981,33 @@ static func _turned(q: Quaternion) -> Vector3:
 	return v * 2.0 if n < 1e-4 else v * (2.0 * atan2(n, q.w) / n)
 
 
+## m a hand travels in this cut, seen from the hips: along the arc on which its joints take it, the hand that has further to go.
+func _hand_way(l: Array[Quaternion]) -> float:
+	var most := 0.0
+	for b: int in [S.SHO_L, S.SHO_R]:
+		var way := 0.0
+		var was := Vector3.ZERO
+		for k in 5:
+			var w := 1.0 - 0.25 * k
+			var p := _between(b + 2, l, w) * _off[b + 3] + _off[b + 2]
+			p = _between(b + 1, l, w) * p + _off[b + 1]
+			p = _between(b, l, w) * p + _off[b]
+			p = _between(S.CHEST, l, w) * p + _off[S.CHEST]
+			p = _between(S.HIPS, l, w) * (_between(S.SPINE, l, w) * p)
+			if k > 0:
+				way += p.distance_to(was)
+			was = p
+		most = maxf(most, way)
+	return most
+
+
+func _between(s: int, l: Array[Quaternion], w: float) -> Quaternion:
+	return Quaternion.IDENTITY.slerp(_tr_q[s], w) * l[s]
+
+
 ## The new clip takes over a trunk and arms that are moving: what is left of their pose and of their speed runs out along a curve that starts
 ## with both and ends at rest, so neither the pose nor its speed jumps at a cut.
-func _begin_carry(l: Array[Quaternion], dt: float, own_loco: bool) -> void:
+func _begin_carry(sk: Skeleton3D, l: Array[Quaternion], dt: float, own_loco: bool) -> void:
 	_carry_left = _tr_carry_t
 	# how fast the new clip moves by itself where it is entered
 	var fresh := not own_loco and _ap != null and _ap.is_playing() and reaction.neutral == null
@@ -974,7 +1020,8 @@ func _begin_carry(l: Array[Quaternion], dt: float, own_loco: bool) -> void:
 		sampler.finish()
 	for s in range(1, CARRY_TO + 1):
 		var was := _turned(_prev[s] * _prev2[s].inverse()) / _prev_dt if _prev_dt > 0.0 else Vector3.ZERO
-		var own := _turned(sampler.rots[s] * l[s].inverse()) / H if fresh else Vector3.ZERO
+		# (from the clip's own pose: over walking legs the trunk in l is turned already, and that is no speed of the clip)
+		var own := _turned(sampler.rots[s] * sk.get_bone_pose_rotation(_bi[s]).inverse()) / H if fresh else Vector3.ZERO
 		_x[s] = _turned(_prev[s] * l[s].inverse()) + own * dt
 		_v[s] = (was - own).limit_length(CARRY_MAX / _tr_carry_t) * clampf((CARRY_FAR - _x[s].length()) * 2.0, 0.0, 1.0)
 
@@ -1099,7 +1146,7 @@ func _extend_arm(gc: Quaternion, cp: Vector3, w: float) -> void:
 	var c := b + gf * _off[sho + 3]
 	var dir := ((c - a).normalized() + Vector3(-0.10 * punch_side, 0.05, 1.0)).normalized()
 	var goal := a + dir * ((_off[sho + 2].length() + _off[sho + 3].length()) * PUNCH_REACH)
-	leg.solve(a, b, c, gu, gf, c.lerp(goal, w))
+	leg.solve(a, b, c, gu, gf, c.lerp(goal, w), LegIK.ELBOW_L if punch_side > 0.0 else LegIK.ELBOW_R)
 	_l[sho + 1] = gs.inverse() * leg.thigh_q
 	_l[sho + 2] = leg.thigh_q.inverse() * leg.shin_q
 
@@ -1144,7 +1191,7 @@ func _arm(gc: Quaternion, cp: Vector3, sho: int, to: Vector3, w: float) -> void:
 	var a := cp + gc * _off[sho] + gs * _off[sho + 1]
 	var b := a + gu * _off[sho + 2]
 	var c := b + gf * _off[sho + 3]
-	leg.solve(a, b, c, gu, gf, c.lerp(to, w))
+	leg.solve(a, b, c, gu, gf, c.lerp(to, w), LegIK.ELBOW_L if sho == S.SHO_L else LegIK.ELBOW_R)
 	_l[sho + 1] = gs.inverse() * leg.thigh_q
 	_l[sho + 2] = leg.thigh_q.inverse() * leg.shin_q
 	_l[sho + 3] = leg.shin_q.inverse() * hand
