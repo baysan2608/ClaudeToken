@@ -237,6 +237,7 @@ var _tr_u := 1.0
 var _arm_u := 1.0                    # the arms' own way through it
 var _arm_t := 0.1
 var _tr_fling := false
+var _arm_q: Array[Quaternion] = []   # and where they set out from
 var _tr_t := 0.2
 var _tr_smooth := false
 var _tr_pending := false
@@ -258,6 +259,7 @@ func setup_rig(sk: Skeleton3D, ap: AnimationPlayer) -> void:
 	_l.resize(S.COUNT)
 	_prev.resize(S.COUNT)
 	_tr_q.resize(S.COUNT)
+	_arm_q.resize(S.COUNT)
 	_x.resize(CARRY_TO + 1)
 	_v.resize(CARRY_TO + 1)
 	_prev2.resize(S.COUNT)
@@ -558,6 +560,8 @@ func _modify(sk: Skeleton3D) -> void:
 					var turn := (_prev[S.HIPS] * _prev[S.SPINE] * _prev[S.CHEST]).angle_to(l[S.HIPS] * l[S.SPINE] * l[S.CHEST])
 					_tr_t = maxf(_tr_t, minf(turn * TRUNK_PACE, TRUNK_MOST))
 				_arm_t = maxf(_tr_t, minf(_hand_way(l) * ARM_PACE, ARM_MOST)) if _tr_fling else _tr_t
+				for s in range(S.SHO_L, LEGS_FROM):
+					_arm_q[s] = _prev[s]
 	if _tr_u < 1.0 or _out_u < 1.0 or _arm_u < 1.0:
 		_tr_u = minf(_tr_u + dt / _tr_t, 1.0)
 		_arm_u = minf(_arm_u + dt / _arm_t, 1.0)
@@ -570,6 +574,9 @@ func _modify(sk: Skeleton3D) -> void:
 			var wl := maxf(w, 1.0 - smoothstep(0.0, 1.0, _out_u))      # out of a ride the legs take their time
 			for s in S.COUNT:
 				if _kept and s > 0 and s <= CARRY_TO:        # (also when the carry is over first)
+					continue
+				if _tr_fling and not _kept and s >= S.SHO_L and s < LEGS_FROM:
+					l[s] = l[s].slerp(_arm_q[s], wa)         # out of where they were: a clip that throws them out in its first frame does not show through
 					continue
 				l[s] = Quaternion.IDENTITY.slerp(_tr_q[s], wl if s == S.HIPS or s >= LEGS_FROM else (wa if s >= S.SHO_L else w)) * l[s]
 			_hp += _tr_p * wl

@@ -152,6 +152,31 @@ func test_feet_of_a_pushed_body_come_along_evenly() -> void:
 		_done()
 
 
+func test_an_evade_takes_the_arms_along() -> void:
+	for element: int in [Sim.Element.EARTH, Sim.Element.WATER]:
+		_stage(element)
+		var worst := 0.0
+		for side: float in [1.0, -1.0]:
+			st.h.it(p).move = p.forward().cross(Vector3.UP) * side * 0.45
+			st.run(30)
+			var last := {}
+			for b: String in ["hand.L", "hand.R"]:
+				last[b] = _at(b) - _at("chest")
+			st.h.press(p, "evade")
+			for k in 8:
+				st.run(1)
+				for b: String in last:
+					var now := _at(b) - _at("chest")
+					worst = maxf(worst, (now - (last[b] as Vector3)).length())
+					last[b] = now
+			st.h.release(p, "evade")
+			check(fv._cur.begins_with("evade"), "he evades (%s)" % fv._cur)
+			st.run(70)
+		note("an evade out of a side step, element %d: a hand goes %.2f m beside the chest in a tick at the most" % [element, worst])
+		check(worst < 0.24, "the arms come along (%.2f m)" % worst)
+		_done()
+
+
 func test_joints_fold_their_own_way() -> void:
 	var leg := LegIK.new()
 	var down := Quaternion(Vector3.BACK, PI)            # a thigh's bone points down, its hinge is then the body's own right
