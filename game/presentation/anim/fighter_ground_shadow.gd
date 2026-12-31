@@ -11,7 +11,7 @@ const BODY_DARK := 0.50
 const LYING_DARK := 0.66
 const FOOT_FADE := 0.30                # m of height at which a foot's spot is gone
 const BODY_FADE := 1.9                 # m of hip height at which the body's is
-const OVER := 0.012                    # m above the floor
+const OVER := 0.012                    # m above the floor; over ice the shader brings the spots nearer
 
 var dark := PackedFloat32Array([0.0, 0.0, 0.0])      # left foot, right foot, body: as last placed
 var reach := PackedVector2Array([FOOT, FOOT, Vector2(BODY, BODY)])       # the same: half width and length, m
@@ -50,7 +50,7 @@ func place(at: Vector3, feet: PackedVector3Array, ahead: PackedVector3Array, gro
 	var span := line.length()
 	var lying := smoothstep(0.25, 0.7, span) * (1.0 - smoothstep(0.35, 0.75, hips.y - floor_y))
 	var c := hips - global_position + line * 0.25 * lying
-	c.y = OVER * 0.5
+	c.y = OVER
 	var k := lerpf(BODY_DARK, LYING_DARK, lying) * clampf(1.0 - (hips.y - floor_y) / BODY_FADE, 0.0, 1.0) * lerpf(1.6, 1.0, lying)
 	_spot(2, c, line / span if span > 0.05 else Vector3.BACK, Vector2(lerpf(BODY, 0.46, lying), lerpf(BODY, 0.95, lying)), k)
 

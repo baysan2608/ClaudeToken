@@ -650,6 +650,15 @@ func test_contact_shadow_follows_the_feet() -> void:
 	_done()
 
 
+## Ice lies IceFloorFX.LIFT over the ground of the rules and writes depth: the shader has to bring the spots over it, for a rival across the court too.
+func test_contact_shadow_lies_over_the_ice() -> void:
+	var code := FileAccess.get_file_as_string("res://presentation/anim/fighter_ground_shadow.gdshader")
+	var nearer := float(RegEx.create_from_string("NEARER = ([0-9.]+)").search(code).get_string(1))
+	var under := maxf(IceFloorFX.LIFT, IceFloorFX.ON_STONE) - FighterGroundShadow.OVER
+	check(under < nearer * sin(deg_to_rad(8.0)), "the spots lie %.0f mm under the ice, the lens looks down at 8 degrees" % (under * 1000.0))
+	check(nearer < 0.04, "and darken the lowest finger's breadth of a shoe at most")
+
+
 func test_landing_stopping_banking_and_look() -> void:
 	_stage(false, Sim.Element.AIR)
 	st.run(30)
