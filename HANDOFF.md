@@ -62,7 +62,7 @@ The first device session decides most of what comes next: follow the checklist i
   shadows, water that bursts white and runs off a body, a fire whirl with a core, night lit by its flames, one slow knockout with the whole fall in the picture, feet on the torn ground one
   sees, the Air dash as a flight, a straight rest pose, a bow with a straight back, one sign for persons and one for things, one gold plate per page.
 
-Weak points that are left, all small: the foot swings fast when a dash to the side or back goes on as a run; a dash begun in the air has no whirl of dust; beards and the Warden's hair look
+Weak points that are left, all small: the foot swings fast when a dash to the side or back goes on as a run; beards and the Warden's hair look
 moulded close by; the result card costs 10 ms once. The rules everything is judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.

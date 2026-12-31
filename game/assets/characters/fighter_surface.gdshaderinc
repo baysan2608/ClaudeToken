@@ -246,12 +246,13 @@ void fragment() {
 	wet = max(wet, (1.0 - 0.7 * far) * smoothstep(0.15, 0.55, wet_all) * mix(0.30, 0.82, smoothstep(1.02, 1.36, high + (0.035 + 0.055 * cloth) * runs + 0.10 * det.w)));
 	wet = min(wet, 1.0);
 	float over = high - wet_line + 0.014 * runs + 0.02 * det.w;
-	float pool = smoothstep(0.010, -0.010, over) * step(0.01, wet_line);
+	float pool = smoothstep(0.014, -0.014, over) * step(0.01, wet_line);
 	float seam = smoothstep(0.030, 0.004, abs(over + 0.012)) * step(0.01, wet_line) * cloth;
 	wet = max(wet, pool) * (1.0 - eye);
 	float pale = clamp(dot(base, vec3(0.33)) * 2.2, 0.0, 1.0);
+	const float SOAKED = 0.60;            // white linen under water keeps two fifths of its light, never less
 	float drunk = mix(0.24, 0.50, clamp(pale * 5.0, 0.0, 1.0)) * mix(1.0, mix(1.55, 0.88, far), pale) * (wet + 0.12 * pool);
-	base *= 1.0 - cloth * drunk * (1.0 + 0.25 * seam) - wet * (hair * (0.40 + 0.22 * smoothstep(-0.1, 0.9, sin(aside * 95.0 + 2.2 * sin(high * 60.0)))) + 0.10 * skin);       // (wet hair hangs in clumps)
+	base *= 1.0 - cloth * min(drunk, SOAKED) * (1.0 + 0.12 * seam) - wet * (hair * (0.40 + 0.22 * smoothstep(-0.1, 0.9, sin(aside * 95.0 + 2.2 * sin(high * 60.0)))) + 0.10 * skin);       // (wet hair hangs in clumps)
 	base *= mix(vec3(1.0), vec3(0.95, 0.99, 1.03), wet * cloth * pale);
 	rough = mix(rough, mix(mix(0.42, 0.56, pale), mix(0.42, 0.26, max(skin, v_flow.w * hair)), skin + hair), wet * 0.9);
 #ifdef NAP

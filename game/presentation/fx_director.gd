@@ -1164,8 +1164,14 @@ func _draw_stream(a: int, at: Vector3) -> void:
 ## The foot that shoves the body aside or forward leaves a small puff behind it; in the pool it throws water.
 func _push_off_feet(a: int, dir: Vector3, strength: float) -> void:
 	var ac := world.get_actor(a)
-	if ac and ac.grounded:
-		_floor_dust(ac.pos, (Vector3.UP - dir * 0.8).normalized(), strength)
+	if ac == null:
+		return
+	var at := ac.pos
+	if not ac.grounded:                              # thrown by the wind close over the floor: the push reaches what lies there
+		at.y = world.arena.ground_height(at.x, at.z, at.y)
+		strength *= 1.0 - (ac.pos.y - at.y) / GLIDE_WAKE_M
+	if strength > 0.02:
+		_floor_dust(at, (Vector3.UP - dir * 0.8).normalized(), strength)
 
 
 ## This body goes down now: what it does to the floor comes when it arrives there.
