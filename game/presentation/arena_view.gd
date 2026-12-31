@@ -159,6 +159,7 @@ const LOOKS := {
 const ROCK := {"lab": [Color(0.335, 0.335, 0.345), Vector3.ONE], "cistern": [Color(0.40, 0.375, 0.34), Vector3.ONE], "kiln": [Color(0.43, 0.38, 0.33), Vector3(0.92, 0.58, 0.36)]}
 ## Free-standing cover taller than this and low enough for the lens to pass over (CameraRig.LOW_COVER) can hide a fighter: it fades.
 const FADE_FROM := 1.2
+const FOOT := 0.246              # m: its foot stays that high, a hair under the line at which env_fade lets the stone go
 const FADE_IN := 0.12            # s until such a piece has given way, and until it is back
 const FADE_OUT := 0.40
 ## A side of the court that the lens has to pass (CameraRig.side_gone, the same order) sinks to a parapet of this height, the one env_fade keeps.
@@ -206,6 +207,7 @@ var _full_leaves := {}           # trees as built, by mesh instance, while the l
 var _wheel := false              # the rotor is a water wheel (turns about z) instead of a wind vane
 var _look := {}                  # entry of LOOKS
 var _covers: Array[AABB] = []   # the pieces that may fade
+var _feet: MeshInstance3D       # what closes the feet that stay of them
 var _cover_solid := PackedInt32Array()      # ... which solid each is,
 var _gone := PackedFloat32Array()   # ... and how far each has
 var ruins: RuinField = null      # the cover as it looks once it is hurt; null: nothing here breaks
@@ -419,14 +421,18 @@ func _fade_covers(dt: float) -> void:
 				second = i
 	var a := _fade_of(first)
 	var b := _fade_of(second)
-	if a != _sent_a:
-		_sent_a = a
-		for m in _cover_mats:
+	if a == _sent_a and b == _sent_b:
+		return
+	_feet.visible = first >= 0
+	var feet := Vector2(_foot_of(first), _foot_of(second))
+	for m in _cover_mats:
+		if a != _sent_a:
 			m.set_shader_parameter(&"fade_a", a)
-	if b != _sent_b:
-		_sent_b = b
-		for m in _cover_mats:
+		if b != _sent_b:
 			m.set_shader_parameter(&"fade_b", b)
+		m.set_shader_parameter(&"fade_foot", feet)
+	_sent_a = a
+	_sent_b = b
 
 
 # ---------------------------------------------------------------- the sides of the court
@@ -707,6 +713,14 @@ func _fade_of(i: int) -> Vector4:
 	var box := _covers[i]
 	var c := box.get_center()
 	return Vector4(c.x, c.z, Vector2(box.size.x, box.size.z).length() * 0.5 + 0.2, smoothstep(0.0, 1.0, _gone[i]))
+
+
+## The height of the floor piece `i` stands on: over that its foot stays in sight.
+func _foot_of(i: int) -> float:
+	if i < 0:
+		return 0.0
+	var c := _covers[i].get_center()
+	return arena.ground_height(c.x, c.z, 0.0)
 
 
 ## The lights (THEMES) that suit a court, the usual one first; build() falls back to that one.
@@ -1032,6 +1046,7 @@ func _build_dressed(nm: String) -> void:
 				mi.extra_cull_margin = 1.0      # wind and pushes (WorldForce)
 		elif String(c.name).begins_with("mark_"):
 			spots.append(c)
+	_close_feet(nm, court)
 	for map: String in ["light", "tone", "inlay", "walls"]:
 		_param("floor", map + "_tex", _tex(nm + "_" + map))
 	_param("floor", "baked", 1.0)
@@ -1191,6 +1206,66 @@ func _cut_covers(court_nm: String, mi: MeshInstance3D, surf: String) -> void:
 	c.material_override = _surface(surf, true)
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_child(c)
+
+
+## Closes the feet that stay of cover which gives way (env_fade.gdshaderinc) with a slab: else one looks into a hollow, down to the black floor below
+## the stone. A fan from the middle of a piece to every edge in which its faces cross that height.
+func _close_feet(nm: String, court: Node3D) -> void:
+	if _covers.is_empty():
+		return
+	if not _split.has(nm + "/feet"):
+		var boxes: Array[AABB] = []
+		var mids := PackedVector3Array()
+		for i in _covers.size():
+			boxes.append(_covers[i].grow(0.1))
+			mids.append(_covers[i].get_center())
+			mids[i].y = _foot_of(i) + FOOT
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi: MeshInstance3D in court.find_children("*", "MeshInstance3D", true, false):
+			if not _cover_mats.has(mi.material_override):
+				continue
+			var faces := (mi.mesh as ArrayMesh).get_faces()
+			for t in range(0, faces.size(), 3):
+				var low := minf(faces[t].y, minf(faces[t + 1].y, faces[t + 2].y))
+				var high := maxf(faces[t].y, maxf(faces[t + 1].y, faces[t + 2].y))
+				if high < FOOT or low > FOOT + Sim.STEP_HEIGHT:
+					continue
+				for i in _covers.size():
+					var mid := mids[i]
+					if high < mid.y or low > mid.y or not boxes[i].has_point(faces[t]):
+						continue
+					var edge := _crossing(faces[t], faces[t + 1], faces[t + 2], mid.y)
+					if edge.size() < 2:
+						continue
+					if (edge[1] - mid).cross(edge[0] - mid).y < 0.0:
+						edge.reverse()
+					for p: Vector3 in [mid, edge[0], edge[1]]:
+						st.set_normal(Vector3.UP)
+						st.set_color(Color(1.0, 0.12, 0.0, 0.5))      # as _add_box
+						st.set_uv(Vector2(p.x, p.z))
+						st.set_uv2(Vector2.ZERO)
+						st.add_vertex(p)
+		st.generate_tangents()
+		_split[nm + "/feet"] = st.commit()
+	_feet = MeshInstance3D.new()
+	_feet.name = "Feet"
+	_feet.mesh = _split[nm + "/feet"]
+	_feet.material_override = _surface((WALL_OF.get(nm, WALL_OF.court_lab) as Array)[1])
+	_feet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_feet.visible = false
+	court.add_child(_feet)
+
+
+## Where a face crosses the height `y`: two points, or none.
+static func _crossing(a: Vector3, b: Vector3, c: Vector3, y: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for e: Array in [[a, b], [b, c], [c, a]]:
+		var from: Vector3 = e[0]
+		var to: Vector3 = e[1]
+		if (from.y < y) != (to.y < y):
+			out.append(from.lerp(to, (y - from.y) / (to.y - from.y)))
+	return out
 
 
 ## [the mesh without the triangles that lie in one of the boxes, a mesh of those], or [] if there are none. Paving relief stays.

@@ -29,6 +29,7 @@ func _initialize() -> void:
 		_beyond(id)
 		_moved_stone(id)
 		_broken_cover(id)
+		_feet_of_cover(id)
 	_court("cistern")
 	_pillars()
 	_court("lab")
@@ -55,6 +56,62 @@ func _court(id: String) -> void:
 	_rig.snap_to(Vector3(0, 0, 8.6), Vector3(0, 0, 0))
 	for i in 6:
 		_view._sink_sides()
+
+
+## A piece of cover that gives way before the lens keeps its foot, on a platform too: else one walks into a thing that is not there, and sees the
+## black floor it stands on.
+func _feet_of_cover(id: String) -> void:
+	var a := _view.arena
+	var asked := 0
+	for i in _view._covers.size():
+		var box := _view._covers[i]
+		var c := box.get_center()
+		for k in 8:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 8.0)
+			var me := c + dir * (maxf(box.size.x, box.size.z) * 0.5 + 0.8)
+			me.y = a.ground_height(me.x, me.z, 0.1)
+			_rig.snap_to(me, me + dir * 8.0)
+			_rig.update_rig(Sim.DT, me, me + dir * 8.0, null)
+			if not _rig.screens(box):
+				continue
+			asked += 1
+			_view._gone.fill(0.0)
+			_view._fade_covers(1.0)
+			var stays := AABB()
+			for mi: MeshInstance3D in _view.get_node("Court").find_children("*", "MeshInstance3D", true, false):
+				if not _view._cover_mats.has(mi.material_override):
+					continue
+				var m := mi.material_override as ShaderMaterial
+				var gone: Vector4 = m.get_shader_parameter("fade_a")
+				var foot: Vector2 = m.get_shader_parameter("fade_foot")
+				_check(gone.w == 1.0, "%s: cover %d gives way" % [id, i])
+				var faces := (mi.mesh as ArrayMesh).get_faces()
+				for t in range(0, faces.size(), 3):
+					var on: Array[Vector3] = []
+					for v in 3:
+						on.append(mi.global_transform * faces[t + v])
+					var line := foot.x + 0.25      # where the shader lets the stone go
+					if Vector2(on[0].x - gone.x, on[0].z - gone.y).length() > gone.z or minf(on[0].y, minf(on[1].y, on[2].y)) > line:
+						continue
+					for at in on:
+						at.y = minf(at.y, line)
+						stays = AABB(at, Vector3.ZERO) if stays == AABB() else stays.expand(at)
+			var over := stays.end.y - a.ground_height(c.x, c.z, 0.0)
+			_check(over > 0.1, "%s: %.2f m of cover %d stay over the floor it stands on" % [id, over, i])
+			_check(stays.size.x > box.size.x * 0.7 and stays.size.z > box.size.z * 0.7, "%s: and that is the whole of its foot (%s of %s)" % [id, stays.size, box.size])
+			var slab := 0.0
+			var faces := _view._feet.mesh.get_faces()
+			for t in range(0, faces.size(), 3):
+				if box.has_point(faces[t]):
+					slab += (faces[t + 2] - faces[t]).cross(faces[t + 1] - faces[t]).y * 0.5
+					_check(absf(faces[t].y - a.ground_height(c.x, c.z, 0.0) - ArenaView.FOOT) < 0.001, "%s: the slab on it lies at its edge" % id)
+			_check(_view._feet.visible and slab > box.size.x * box.size.z * 0.6, "%s: closed with a slab (%.2f of %.2f m2)" % [id, slab, box.size.x * box.size.z])
+			break
+	_check(asked == _view._covers.size() and asked > 0, "%s: the lens has looked over every one of the %d pieces (%d)" % [id, _view._covers.size(), asked])
+	_rig.snap_to(Vector3(0, 0, 8.6), Vector3.ZERO)
+	_view._gone.fill(0.0)
+	_view._fade_covers(1.0)
+	_check(not _view._feet.visible, id + ": no slab is drawn while they stand")
 
 
 ## One tick; what must hold in every one of them.

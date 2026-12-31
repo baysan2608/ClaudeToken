@@ -115,6 +115,10 @@ const INTRO_CUT := 0.64            # share of the intro that belongs to the port
 const SHOULDER_FOV := 42.0
 const KO_FOV := 46.0
 const KO_DIST := 3.5
+const KO_IN := 0.95            # while they lie the lens goes in on them by so much, slowly ...
+const KO_NEAR := 2.5          # ... and never nearer than this
+const KO_RIGHT := 0.45         # how far off the middle they may lie, of half the width: the words stand in the lower left corner
+const KO_LEFT := 0.14
 ## Staged shots are taken with a longer lens: what stands behind the figure goes a little soft. Never while anybody can act.
 const SOFT_FROM := 1.0             # m behind the subject
 const SOFT_OVER := 9.0             # m until it is as soft as it gets
@@ -1481,7 +1485,8 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			_eye = _ko_stand if _eye.x == INF else _eye.lerp(_ko_stand, 1.0 - exp(-9.0 * dt))
 			if arena != null:
 				_eye = arena.push_out(_eye, 0.16)
-			_stage(_eye + _toward(_eye, _shot_a) * minf(_shot_t * 0.14, 0.35), _ko_at(_eye), KO_FOV)
+			var room := maxf(0.0, Vector2(_eye.x - _shot_a.x, _eye.z - _shot_a.z).length() - KO_NEAR)
+			_stage(_eye + _toward(_eye, _shot_a) * minf(KO_IN * smoothstep(0.5, 2.6, _shot_t), room), _ko_at(_eye), KO_FOV)
 		"scene":
 			var k := clampf(_shot_t / _shot_len, 0.0, 1.0)
 			_stage(_scene[0].lerp(_scene[2], k), _scene[1].lerp(_scene[3], k), same_width(_scene_fov, _aspect()))
@@ -1574,8 +1579,8 @@ func _ko_at(eye: Vector3) -> Vector3:
 	var to := _shot_a - eye
 	var base := atan2(to.x, to.z)
 	var both := wrapf(atan2(_shot_b.x - eye.x, _shot_b.z - eye.z) - base, -PI, PI) * 0.5
-	var lim := atan(0.45 * tan(deg_to_rad(KO_FOV) * 0.5) * _aspect())
-	var a := base + clampf(both, -lim, lim)
+	var wide := tan(deg_to_rad(KO_FOV) * 0.5) * _aspect()
+	var a := base + clampf(both, -atan(KO_LEFT * wide), atan(KO_RIGHT * wide))
 	var d := maxf(Vector2(to.x, to.z).length(), 0.8)
 	return Vector3(eye.x + sin(a) * d, _shot_a.y + 0.72, eye.z + cos(a) * d)
 
