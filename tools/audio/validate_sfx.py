@@ -25,6 +25,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 DEFAULT_DIR = HERE.parents[1] / "game" / "assets" / "audio"
 SR = 44100
+RINGS_OUT = {"chime", "find_open"}      # the Quiet Hour has time for them
 
 
 def load(path: Path):
@@ -114,7 +115,7 @@ def analyse(path: Path, entry: dict | None):
             if pct >= 99.0 and jump > 3.0:
                 out["fail"].append(f"RMS jump {jump:.1f} dB across seam ({ms} ms windows, p{pct:.0f} of all positions)")
     else:
-        limit = 1.5   # long rubble, splash and pour tails; synth_sfx.py caps each sound individually
+        limit = 3.2 if path.stem in RINGS_OUT else 1.5   # long rubble, splash and pour tails; synth_sfx.py caps each sound individually
         if out["dur"] > limit + 1e-6:
             out["fail"].append(f"one-shot longer than {limit} s")
         if path.stem.startswith("element_") and out["dur"] >= 0.35:

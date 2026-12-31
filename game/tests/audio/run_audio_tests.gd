@@ -117,7 +117,34 @@ func test_every_manifest_sound_loads() -> void:
 		if bool(e.loop):
 			var w := s as AudioStreamWAV
 			t.check(w.loop_mode == AudioStreamWAV.LOOP_FORWARD and w.loop_begin == 0
-				and absi(w.loop_end - int(round(w.get_length() * w.mix_rate))) <= 1, "%s loops over its whole length" % nm)
+				and w.loop_end == int(round(w.get_length() * w.mix_rate)) - 1, "%s loops over its whole length" % nm)
+
+
+## What goes round must not tick once in every round. It did, twice over: the end lay one sample behind the last, where there is nothing; and at its start
+## the compressed sound knows nothing of its end, so it has to begin near zero.
+func test_a_loop_comes_round_without_a_tick() -> void:
+	var bank := SfxBank.new()
+	bank.load_library()
+	var man := _manifest()
+	var rate := AudioServer.get_mix_rate()
+	for nm: String in man:
+		if not bool((man[nm] as Dictionary).loop):
+			continue
+		var s: AudioStream = bank.stream(nm)
+		var pb := s.instantiate_playback()
+		pb.start(s.get_length() - 0.06)
+		var x := pb.mix_audio(1.0, int(rate * 0.12))
+		var seam := 0.0                          # how far a sample lies off the curve through its neighbours: where the loop begins again ...
+		var else_ := 0.0                         # ... and everywhere else
+		var peak := 0.001
+		for i in range(8, x.size() - 2):
+			var e := absf(x[i].x - (-x[i - 2].x + 4.0 * x[i - 1].x + 4.0 * x[i + 1].x - x[i + 2].x) / 6.0)
+			peak = maxf(peak, absf(x[i].x))
+			if absf(i - rate * 0.06) < 40.0:
+				seam = maxf(seam, e)
+			else:
+				else_ = maxf(else_, e)
+		t.check(seam < else_ * 2.0 + peak * 0.004, "%s comes round without a tick (%.4f, elsewhere %.4f, peak %.2f)" % [nm, seam, else_, peak])
 
 
 ## Every name the game asks for by string must exist (a typo would just be silence).

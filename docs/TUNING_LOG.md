@@ -370,6 +370,7 @@ Measured, not heard: before and after with `tools/audio/compare_sfx.py`; every s
 | ES5 | Wind was swept noise | eddies whose pitch follows the speed, leaves in the big gust | spectrograms; the gust is 4 to 6 dB fuller at 160-500 Hz and 2 to 3 dB thinner above 1.5 kHz |
 | ES6 | The new rules had no voice | shove, clash, rides, hearths, loaded wind (docs/AUDIO.md) | tests with made-up events; `tell_shove` at 12 m stands 15 dB or more over air and score in every court |
 | ES7 | Would the mix pump more? | 50 s of an automated fight | limiter over 0.5 dB in 59 of 964 blocks before, 75 of 960 now, at most 4.0 dB before, 2.8 now: no change beyond chance between two fights |
+| ES8 | Every loop (charge, rides, glide, waves, held water, what flies) ticked once in each round of 1.5 or 2 s: its end was set one sample behind the last, where there is nothing; and the compressed file began far from zero, which came back as a burst of errors | the end is the last sample (`SfxBank.stream`); a loop begins where the line through zero is flat (`best_loop_start` in `synth_sfx.py`; the same sound, only turned) | mixes of rides, water and fire recorded without a screen: single samples off by 0.04 to 0.10 before, none now; `test_a_loop_comes_round_without_a_tick` |
 
 ## One body
 

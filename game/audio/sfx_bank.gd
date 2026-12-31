@@ -44,7 +44,7 @@ func stream(nm: String) -> AudioStream:
 		var w := s as AudioStreamWAV
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_begin = 0
-		w.loop_end = int(round(w.get_length() * w.mix_rate))
+		w.loop_end = int(round(w.get_length() * w.mix_rate)) - 1        # the last sample itself: one further there is nothing, and that ticks in every round
 	_streams[nm] = s
 	return s
 

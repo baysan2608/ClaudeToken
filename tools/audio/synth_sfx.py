@@ -2743,20 +2743,24 @@ def priority_of(spec: Spec) -> int:
 
 
 def best_loop_start(x: np.ndarray) -> int:
-    """Pick the rotation of a periodic loop whose seam is smoothest (small step, steady RMS across it)."""
-    n = len(x)
-    xx = np.concatenate([x, x, x])
-    cs = np.concatenate([[0.0], np.cumsum(xx ** 2)])
-    step_scale = float(np.sqrt(np.mean(np.diff(x) ** 2))) + 1e-12
-    cost = {}
-    for s0 in range(0, n, ns(0.005)):
-        c = abs(xx[n + s0] - xx[n + s0 - 1]) / (4 * step_scale)
-        for w, wt in ((ns(0.025), 1.0), (ns(0.1), 0.6)):
-            b = np.sqrt((cs[n + s0] - cs[n + s0 - w]) / w) + 1e-9
-            a = np.sqrt((cs[n + s0 + w] - cs[n + s0]) / w) + 1e-9
-            c += wt * abs(20 * np.log10(a / b)) / 3.0
-        cost[s0] = c
-    return min(cost, key=cost.get)
+    """Pick the rotation of a periodic loop at whose start Godot's compression (QOA) errs least, and among those the one with the steadiest level across it.
+
+    The loop is periodic, so every rotation has a smooth seam. But at the start the decoder knows nothing of what went before:
+    it expects silence that goes on in a straight line. A loop that begins far from zero comes back with a burst of errors in its
+    first samples, and that ticks once in every turn. So it begins where the line through zero is flat."""
+    n = 20                                                   # samples of a slice: they share one step of loudness
+    a, b, c = x, np.roll(x, -1), np.roll(x, -2)
+    bend = np.abs(c - 2.0 * b + a)
+    bend = np.concatenate([bend, bend[:n]])
+    most = np.lib.stride_tricks.sliding_window_view(bend, n - 2)[:len(x)].max(axis=1)
+    err = np.maximum(np.maximum(np.abs(a), np.abs(b - 2.0 * a)), most) / np.max(np.abs(x))
+    good = np.nonzero(err <= max(1.6 * err.min(), 0.003))[0]
+    cs = np.concatenate([[0.0], np.cumsum(np.concatenate([x, x, x]) ** 2)])
+    jump = np.zeros(len(good))
+    for w in (ns(0.025), ns(0.1)):
+        k = good + len(x)
+        jump += np.abs(np.log10((cs[k + w] - cs[k] + 1e-12) / (cs[k] - cs[k - w] + 1e-12)))
+    return int(good[np.argmin(jump)])
 
 
 def finish(x: np.ndarray, spec: Spec) -> np.ndarray:
