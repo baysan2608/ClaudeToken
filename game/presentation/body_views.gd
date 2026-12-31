@@ -296,10 +296,12 @@ func _slip(v: Dictionary, b: MatBody) -> void:
 		v.slip_at = world.tick
 		v.slip_u += Sim.DT / float(v.slip_s) * (SLIP_CALLED if b.controller >= 0 or b.attack_id != 0 else 1.0)
 	var u: float = v.slip_u
+	var off: Vector3 = v.slip
 	if u >= 1.0:
 		v.erase("slip")
+		if off.y > SLIP_FALLS and v.kind == "ice" and b.on_ground and answers != null:
+			answers.ice_lands(b.pos)
 		return
-	var off: Vector3 = v.slip
 	if off.y > SLIP_FALLS:
 		var s: float = v.slip_s
 		v.curr += Vector3(off.x, 0.0, off.z) * (1.0 - u) + Vector3.UP * (off.y + s * u * (SLIP_UP - 0.5 * Sim.GRAVITY * s * u))

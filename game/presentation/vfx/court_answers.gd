@@ -69,6 +69,14 @@ func bind(w: CombatWorld) -> void:
 		views.answers = self
 
 
+## A half of a broken shard, which is only seen to fall (BodyViews._slip), is down.
+func ice_lands(at: Vector3) -> void:
+	if world.arena != null and world.arena.in_pool(at.x, at.z) and not world.arena.iced(at.x, at.z):
+		return
+	fx.audio.play("ice_crack", at, -12.0, 0.08, 1.45)
+	views.pool.fields.chip_burst(VfxFields.ICE, at, Vector3.UP, 5.0, 1.7, 0.035, IceFloorFX.PALE, at.y - 0.05, 1.2)
+
+
 func clear() -> void:
 	for a: int in _ropes:
 		var n: Node = _ropes[a].node
