@@ -21,6 +21,7 @@
   "ride": {"play": "show_ride", "args": "--nohud"},
   "flagship": {"play": "flagship", "args": "--nohud"},
   "quiet": {"play": "show_quiet", "args": "--nohud"},
+  "challenge": {"play": "show_challenge", "args": "--nohud"},
   "quietkiln": {"play": "show_quiet_kiln", "args": "--nohud"}
  },
  "film": [
@@ -39,6 +40,7 @@
   {"scene": "whirl", "s": [1.6, 3.6], "caption": "WATER AND AIR", "small": "A WHIRL OVER THE POOL BECOMES A WATERSPOUT"},
   {"scene": "ice", "s": [1.7, 3.9], "caption": "ICE", "small": "THE POOL FREEZES AND CARRIES"},
   {"scene": "tide", "s": [14.8, 16.5]},
+  {"scene": "warden", "s": [18.0, 19.4], "caption": "STRUCK", "small": "WATER BURSTS WHITE AND RUNS OFF A BODY"},
   {"scene": "ember", "s": [0.4, 1.6]},
   {"scene": "hearth", "s": [4.5, 6.4], "caption": "FIRE", "small": "TAKEN OUT OF THE KILNS OF THE COURT"},
   {"scene": "fire", "s": [4.9, 7.1], "caption": "LAVA", "small": "A STONE IS MELTED AND POURED"},
@@ -47,6 +49,7 @@
   {"scene": "ember", "s": [34.3, 36.3]},
   {"scene": "flagship", "s": [2.1, 5.0], "caption": "CAUGHT AND TURNED", "small": "A THROWN STONE COMES BACK AS LAVA AND COOLS TO ROCK"},
   {"scene": "vane", "s": [1.0, 2.2]},
+  {"scene": "vane", "s": [25.9, 27.1]},
   {"scene": "air", "s": [6.9, 7.8], "caption": "AIR"},
   {"scene": "air", "s": [11.7, 13.7]},
   {"scene": "ride", "s": [1.4, 2.7], "caption": "RIDING", "small": "STONE, WATER AND FIRE CARRY YOU"},
@@ -56,6 +59,7 @@
   {"scene": "warden", "s": [27.2, 29.2]},
   {"scene": "warden", "s": [34.7, 36.1]},
   {"scene": "quiet", "s": [21.3, 23.9], "caption": "THE QUIET HOUR", "small": "THE COURTS HIDE THINGS TO FIND"},
+  {"scene": "challenge", "s": [7.9, 9.8], "caption": "A RIVAL WAITS", "small": "YOU BOW, THEN YOU FIGHT"},
   {"scene": "quietkiln", "s": [47.9, 50.1]}
  ],
  "end": {"seconds": 5.5, "still": ["quietkiln", 50.0], "title": "WHAT WAS TESTED",
