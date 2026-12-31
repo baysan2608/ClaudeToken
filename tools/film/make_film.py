@@ -10,7 +10,7 @@ film.json (another one: FILM=<file>)
             scenes: play   what --autoplay gets (game/actors/autoplay.gd), args: more words for the game
                     stage  or a script of game/tests or game/dev with its scenario and cue (impact_stage.gd)
                     pages  or the way through the menus (render_hud_screenshot.gd --take=reel), args: more words for it
-            film:   scene, s [from, to] in seconds of that scene, caption, small (a second line), hard (cut, do not blend),
+            film:   scene, s [from, to] in seconds of that scene, caption, small (a second line), high (up in the corner, where the game's own words stand below), hard (cut, do not blend),
                     sounds [[file in game/assets/audio, second, dB]] for a stage, which makes none itself
             end:    seconds, still (scene, second), title, lines"""
 import json, os, shutil, signal, subprocess, sys, time
@@ -51,7 +51,7 @@ def watch(cmd, d, log, last):
 
 def draw(name):
     sc, d = SPEC['scenes'][name], '%s/%s' % (OUT, name)
-    if os.path.exists(d + '/done'):
+    if os.path.exists(d + '/done') or not windows(name):         # drawn already, or no second of it is in the film
         return
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d + '/user/godot/app_userdata/Fourfold')
@@ -100,9 +100,10 @@ def part(k):
     if s.get('caption'):
         t0, up, t1 = (0.15, 0.3, dur - 0.45) if n > 36 else (0.02, 0.12, dur - 0.25)
         look = ":shadowcolor=black@0.65:shadowx=2:shadowy=2:alpha='if(lt(t,%.2f),0,if(lt(t,%.2f),(t-%.2f)/%.2f,if(lt(t,%.2f),1,max(0,1-(t-%.2f)/0.25))))'" % (t0, t0 + up, t0, up, t1, t1)
-        lines = [text(s['caption'], BOLD, 34, '0xF2EBDD', 40, 'h-86' if s.get('small') else 'h-64', look)]
+        y = (40, 80) if s.get('high') else ('h-86' if s.get('small') else 'h-64', 'h-46')
+        lines = [text(s['caption'], BOLD, 34, '0xF2EBDD', 40, y[0], look)]
         if s.get('small'):
-            lines.append(text(s['small'], PLAIN, 22, '0xF0E6D2', 41, 'h-46', look))
+            lines.append(text(s['small'], PLAIN, 22, '0xF0E6D2', 41, y[1], look))
         # a soft dark corner under the words
         shade = "color=black:s=%dx190:r=%d,format=yuva420p,geq=lum=16:cb=128:cr=128:a='175*pow(Y/H,1.5)*clip(1.25-1.9*X/W,0,1)'" % (W, FPS)
         ff(*seq, '-f', 'lavfi', '-i', shade, '-frames:v', n, '-filter_complex', '[0]setsar=1[p];[p][1]overlay=0:H-h,' + ','.join(lines), *enc)
