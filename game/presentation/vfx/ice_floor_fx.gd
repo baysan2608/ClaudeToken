@@ -23,7 +23,7 @@ const SCRATCH_S := 5.0
 const SCRATCH_M := 0.45
 const PALE := Color(0.80, 0.92, 0.97)
 
-var _ice: Array[Dictionary] = []     # {id, pos, r, on_pool, age, crack, melt, gone (0..1, < 0 whole), broken}
+var _ice: Array[Dictionary] = []     # {id, pos, r, on_pool, age, crack, melt, gone (0..1, < 0 whole), broken, y (where it is drawn)}
 var _held := {}                      # actor id -> {left, t}
 var _feet := {}                      # actor id -> [left foot, right foot]
 var _last := {}                      # actor id -> where the next scratch begins
@@ -257,9 +257,20 @@ func _draw() -> void:
 	_mat.set_shader_parameter("hits", _hits.size())
 	_bits_mat.set_shader_parameter("fill", c.fill)
 	var box := AABB()
+	var whole := 0
+	for s in _ice:
+		whole += int(s.gone < 0.0 or s.broken)
+	var above := 0
+	var below := whole               # what thaws lies under what is new in the same place, or it hides that until it is gone
 	for i in _ice.size():
 		var s := _ice[i]
-		var p: Vector3 = s.pos + Vector3(0.0, (LIFT if s.on_pool else ON_STONE) - 0.0010 * i, 0.0)        # (of two that overlap the first one is drawn, not both)
+		var nth := above if s.gone < 0.0 or s.broken else below
+		if s.gone < 0.0 or s.broken:
+			above += 1
+		else:
+			below += 1
+		var p: Vector3 = s.pos + Vector3(0.0, (LIFT if s.on_pool else ON_STONE) - 0.0010 * nth, 0.0)        # (of two that overlap the first one is drawn, not both)
+		s.y = p.y
 		_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(s.id) * 2.399), p))
 		var gone: float = maxf(s.gone, 0.0) * (1.0 if s.broken else -1.0)
 		_mm.set_instance_custom_data(i, Color(-s.melt if s.melt > 0.01 else s.age, maxf(s.crack, 0.5) if s.broken else s.crack, gone, s.r if s.on_pool else -s.r))

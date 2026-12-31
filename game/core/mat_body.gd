@@ -63,6 +63,7 @@ var sheet := -1                    # the sheet of ice this puddle is (ArenaMap.s
 var age := 0.0
 var max_life := -1.0               # < 0 = unlimited
 var rest_time := 0.0               # seconds spent resting on ground
+var shoves := 0                    # how often it had to roll off another stone since it last lay free (CombatWorld._off_others)
 var rolls_from := Vector3.ZERO     # where a cold stone last came down on the floor
 
 # --- Wave state (form WAVE) ---------------------------------------------------

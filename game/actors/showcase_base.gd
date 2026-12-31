@@ -30,11 +30,14 @@ func _still(g: Game) -> void:
 
 
 func _put(g: Game, a: ActorState, at: Vector3, face: Vector3) -> void:
+	var far := a.pos.distance_to(at) > 1.5
 	a.pos = Vector3(at.x, g.world.arena.ground_height(at.x, at.z, 0.5), at.z)
 	a.ground_y = a.pos.y
 	a.vel = Vector3.ZERO
 	a.facing = atan2(face.x - at.x, face.z - at.z)
 	g.fighters[a.id].snap(a)
+	if far and a == g.player and g.cam != null and g.cam._shot == "":
+		g.cam.snap_to(a.pos, face)             # somewhere else: a cut, not a flight through the court
 
 
 func _listen(g: Game, kinds: Array) -> void:

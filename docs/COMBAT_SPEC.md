@@ -162,7 +162,8 @@ shot) is not stopped: while it still does more than 5 m/s it comes on for its sh
 its share of the speed (0.3 to 1.0); a heavier one stops the throw and shifts. Molten stone, walls and stones in the hands take no part. With Earth, aim the technique at a
 stone that lies nearer than the foe (within 4°): the throw goes at it from behind and drives it at them. The answer is the one to any stone: guard, redirect, evade.
 **Rolling**: a cold chunk on the floor brakes with 9 m/s² (`ROLL_DRAG`), so 8 m/s carry it 4.3 m; below 5 m/s it is no blow any more, and it turns back at the edge of the
-water unless it came to the floor within 1 m of it. A stone that struck a fighter glances off to the side of him it struck, at 1.5 to 2.5 m/s, with a little of its way back.
+water unless it came to the floor within 1 m of it. A stone that struck a fighter glances off to the side of him it struck, at 1.5 to 2.5 m/s, with a little of its way back. Stones do not come
+to lie in one another: one that stops nearer to another than 0.8 of their two radii rolls off it (`_off_others`, 0.9 m/s), and the lighter one makes room.
 
 **Sending the wall** (`Ram`, `Moves.DEFS.shove`): Strike out of a held Earth guard whose wall has risen to 0.6 and whose guard is older than 6 ticks drives the wall itself at the foe: 9 Focus
 on top of the wall, 0.24 s of pushing (it turns up to 14° towards them), then 10 m/s, slowing by 4 m/s² to at least 4, for at most 6 m. 12 damage, 34 Balance, a push of 6 m/s, one hit

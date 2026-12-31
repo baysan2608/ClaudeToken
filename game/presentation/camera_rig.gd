@@ -64,7 +64,9 @@ const BESIDE := 0.25               # m: a boom that near to a pillar of a side h
 ## moments (s) with the way the player goes and the view turns. (A ledge does not count: over it the lens comes in no faster anyway.)
 const AHEAD: Array[float] = [0.07, 0.14, 0.22, 0.32]
 const RISE_AHEAD := 0.28           # s: it rises over low things that early
+const LIFT_ACC := 60.0             # rad/s2: it sets off in a few ticks, not in one
 const PULL := 13.0                 # m/s: 0.22 m a tick
+const SIDE_PULL := 3.0             # ... and the shoulder, beside a pillar the lens turns past
 const AHEAD_WIDE := 0.6            # m a second: nobody knows the way that well, so the further ahead, the more room it wants
 const GRAZE := 0.45                # m: a boom that nearly runs along a side does not shorten for so little beyond it, the lens slides along the face
 const RISE_INSIDE := 0.5           # m the lens has to be inside again ...
@@ -186,6 +188,8 @@ var _crowd: Array[Dictionary] = []      # what stands near the lens (_foreground
 var _side_wait := 0.0         # s until the sides are weighed again
 var _last_player := Vector3(INF, 0, 0)
 var _lift := 0.0               # extra elevation when walls pull the camera in
+var _lift_v := 0.0             # ... rad/s
+var _edge := 0.0               # ... what of it lets the feet be seen over the edge of a ledge
 var _dodge := 0                # soft lock: index into DODGES, negative (~index) for the other side of the player
 var _close := 0.0              # 0..1: fighters nose to nose
 var _near := 0.0               # 0..1: near enough for one to stand in front of the other
@@ -226,10 +230,13 @@ var _words := false            # win: there are lines under the winner
 var _ko_turn := 0.5            # ko: eye's angle off the line winner -> loser
 var _ko_to := Vector3.ZERO         # where who is down lies just now: the middle of the drawn body
 var _ko_stand := Vector3.ZERO      # where the lens was set up for that
+var _ko_now := Vector3.ZERO        # where they are until then, sliding: there it looks ...
+var _ko_body := Vector3.ZERO       # ... smoothed
 var _orbit := Vector3(9.5, 3.0, 6.0)   # radius, height, deg/s
 var _orbit_ang := 0.0
 var _orbit_up := 0.0           # 0..1: risen to look over a pillar
 var _eye := Vector3(INF, 0, 0)
+var _eye_v := Vector3.ZERO     # ko: how fast it moves
 var _scene: Array[Vector3] = []  # scene: eye and target at the start, eye and target at the end
 var _scene_fov := 40.0
 var _orbit_centre := Vector3.ZERO
@@ -268,6 +275,8 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_turn_v = 0.0
 	_speed = 0.0
 	_lift = 0.0
+	_lift_v = 0.0
+	_edge = 0.0
 	_dodge = 0
 	_near = 0.0
 	_frame = 0.0
@@ -293,9 +302,11 @@ func snap_to(player_pos: Vector3, look_at_pos: Vector3) -> void:
 	_knock_v = Vector3.ZERO
 	if arena != null:
 		_pivot = arena.push_out(_pivot, RADIUS + 0.04)
+		_last_player = player_pos  # (it looks over what hides their feet)
 		for i in 4:                # at once where the first seconds would take it
 			_settle_sides(distance)
 			_collide(1.0, distance)
+		_last_player = Vector3(INF, 0, 0)
 		_short = 1.0 - _boom_share()
 		_walled = _wall_share(distance)
 	_apply()
@@ -413,9 +424,7 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false, sl
 	_blend = 1.0
 	_blend_to = 1.0
 	# The blow still slides them away from the winner: the side must be clear here and where they stop.
-	var stops := loser_pos + slide if slide != Vector3.ZERO else loser_pos - _ko_line() * 2.4
-	if arena != null:
-		stops = arena.push_out(stops, Sim.ACTOR_RADIUS)
+	var stops := _rests_at(loser_pos, slide if slide != Vector3.ZERO else -_ko_line() * 2.4)
 	var best := INF
 	var turns: Array[float] = [2.0, -2.0, 2.3, -2.3, 1.7, -1.7, 2.6, -2.6, 1.4, -1.4]
 	if not kneeling:
@@ -427,6 +436,12 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false, sl
 			_shot_a = at
 			seen = maxf(seen, _ko_cost(turn))
 		cost += seen
+		if slide != Vector3.ZERO:      # it stands where they stop: from there they are seen on the whole way, and do not brush past the lens
+			var eye := _ko_eye(turn)
+			if arena != null and not arena.has_los(eye, loser_pos + Vector3(0, 1.0, 0)):
+				cost += 1.0
+			var near := Geometry3D.get_closest_point_to_segment(eye * Vector3(1, 0, 1), loser_pos * Vector3(1, 0, 1), stops * Vector3(1, 0, 1))
+			cost += 1.2 * maxf(0.0, 1.8 - near.distance_to(eye * Vector3(1, 0, 1))) + 0.15 * absf(_toward(eye, loser_pos).signed_angle_to(_toward(eye, stops), Vector3.UP))
 		# Stay on the side of the fight the player has been watching from, if that is as good.
 		if (was - loser_pos).cross(winner_pos - loser_pos).y * (_ko_eye(turn) - _shot_a).cross(winner_pos - _shot_a).y < 0.0:
 			cost += 0.12
@@ -435,6 +450,8 @@ func play_ko(loser_pos: Vector3, winner_pos: Vector3, kneeling: bool = false, sl
 			_ko_turn = turn
 	_shot_a = stops if slide != Vector3.ZERO else loser_pos
 	_ko_to = _shot_a
+	_ko_body = loser_pos
+	_ko_now = loser_pos
 	_ko_stand = _ko_eye(_ko_turn)
 
 
@@ -444,14 +461,25 @@ func _ko_cost(turn: float) -> float:
 	var cost := absf(turn) * 0.3 + 2.5 * maxf(0.0, 1.0 - got / KO_DIST)
 	if arena != null and not arena.has_los(eye, _shot_b + Vector3(0, 1.3, 0)):
 		cost += 0.8
-	var look := _toward(eye, _ko_at(eye))
+	var look := _toward(eye, _ko_at(eye, _shot_a))
 	return cost + 2.0 * _foreground(eye, atan2(look.x, look.z), KO_FOV)
 
 
-## Keeps a running KO shot on the fighters while the fall plays out.
-func follow_ko(loser_pos: Vector3, winner_pos: Vector3) -> void:
+## Where somebody comes to rest who slides from `from` by `by`: before the walls, or the lens would wait for them behind one.
+func _rests_at(from: Vector3, by: Vector3) -> Vector3:
+	if arena == null:
+		return from + by
+	var n := maxi(1, ceili(by.length() / 0.4))
+	for i in n:
+		from = arena.push_out(from + by / n, Sim.ACTOR_RADIUS)
+	return from
+
+
+## Keeps a running KO shot on the fighters while the fall plays out. `slide`: how far the fallen one still goes.
+func follow_ko(loser_pos: Vector3, winner_pos: Vector3, slide: Vector3 = Vector3.ZERO) -> void:
 	if _shot == "ko":
-		_ko_to = loser_pos
+		_ko_to = _rests_at(loser_pos, slide)
+		_ko_now = loser_pos
 		_shot_b = winner_pos
 
 
@@ -1237,7 +1265,7 @@ func _will_leave(i: int, from: Vector3, dir: Vector3, turn: float, want: float) 
 
 
 ## How long the boom may be now, so that it need not shorten faster than PULL when what is ahead (AHEAD) comes between: solids in the court, and
-## sides that will not be down by then.
+## sides that will not be down by then. INF: nothing will.
 func _foreseen(want: float) -> float:
 	var got := INF
 	var turn := _turn_v + _look_v
@@ -1263,7 +1291,8 @@ func _foreseen(want: float) -> float:
 		for i in SIDES.size():
 			if (1.0 - side_gone[i]) * SINK / _haste() > t:
 				free = minf(free, minf(_to_face(i, o, dir), _to_leaning(i, o, dir, want)))
-		got = minf(got, free + PULL * sooner)      # it can come at any time since the last look
+		if free < want:
+			got = minf(got, free + PULL * sooner)      # it can come at any time since the last look
 		sooner = t
 	return got
 
@@ -1343,6 +1372,22 @@ func _free_side(want: float) -> float:
 	return got
 
 
+## What a pillar leaves of a shoulder of `want` a moment from now, so that the lens need not jump aside when it turns past a corner. INF: all of it.
+func _side_foreseen(want: float) -> float:
+	var got := INF
+	var turn := _turn_v + _look_v
+	if _walls == null or (_pivot_v.length_squared() < 0.01 and absf(turn) < 0.05):
+		return got
+	var sooner := 0.0
+	for t in AHEAD:
+		var p := _walls.push_out(_pivot + _pivot_v.limit_length(12.0) * t, RADIUS + 0.04)
+		var st := _walls.segment_hit(p, p + _right().rotated(Vector3.UP, turn * t) * (want + 0.05), RADIUS)
+		if st >= 0.0:
+			got = minf(got, maxf(0.0, (want + 0.05) * st - 0.05) + SIDE_PULL * sooner)
+		sooner = t
+	return got
+
+
 ## Free distance from the shoulder point along dir, up to want.
 func _reach(dir: Vector3, want: float) -> float:
 	return _past_sides(_pivot + _right() * _cur_shoulder, dir, _reach_inside(dir, want))
@@ -1366,7 +1411,10 @@ func _reach_inside(dir: Vector3, want: float, among: ArenaMap = _walls) -> float
 ## looks down over the fighter instead of filling the screen with their back.
 func _collide(dt: float, want_dist: float) -> void:
 	var want_side := lerpf(shoulder, SHOULDER_NEAR, _near) * lerpf(0.55, 1.0, _boom_share())
+	var side_was := _cur_shoulder
 	_cur_shoulder = minf(_free_side(want_side), lerpf(_cur_shoulder, want_side, 1.0 - exp(-4.0 * dt)))
+	if dt < 0.5:
+		_cur_shoulder = minf(_cur_shoulder, maxf(_side_foreseen(want_side), side_was - SIDE_PULL * dt))
 	# Measured along the un-lifted direction (stable: lifting doesn't change its own input).
 	var saved := _lift
 	_lift = 0.0
@@ -1388,27 +1436,32 @@ func _collide(dt: float, want_dist: float) -> void:
 			yaw = to
 		want_lift = maxf(want_lift, over)
 	want_lift += FALL_RISE * _down * clampf(1.4 - 2.0 * limit / want_dist, 0.0, 1.0)
-	want_lift = maxf(want_lift, _lift_over_ledge(want_lift, limit))
+	# Feet behind an edge are no hurry (stepping off a ledge hides them for three ticks), a lens pushed right up to the player is.
+	_edge = lerpf(_edge, _lift_over_ledge(want_lift, limit), 1.0 - exp(-(5.0 + 35.0 * _short) * dt))
+	want_lift = maxf(want_lift, _edge)
 	_lift = saved
-	_lift = lerpf(_lift, want_lift, 1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt))
+	var by := (want_lift - _lift) * (1.0 - exp(-(9.0 if want_lift > _lift else 2.5) * dt)) / maxf(dt, 1e-3)
+	_lift_v = move_toward(_lift_v, by, LIFT_ACC * dt) if by * _lift_v >= 0.0 and absf(by) > absf(_lift_v) else by
+	_lift += _lift_v * dt
 	if _lift > 0.01:
 		limit = _reach(_offset_dir(), want_dist)
 	var slowest := _cur_dist - PULL * dt      # whatever is not between the lens and the player pulls it in no faster than that
+	var most := maxf(want_dist, _cur_dist)      # (one that has just been longer takes its time: what stands there stops it as well)
 	if limit < _cur_dist:
 		# Ease the comfortable part of the move, but never leave the camera behind the obstacle. Over a side that is down nothing is in the way, and
 		# over a ledge the lens comes in above the top of it.
 		var o := _pivot + _right() * _cur_shoulder
-		var hard := _past_sides(o, _offset_dir(), _reach_inside(_offset_dir(), want_dist, _tall), true)
-		_cur_dist = minf(_cur_dist, hard) if hard < want_dist - 0.05 else _cur_dist
-		var low := _reach_inside(_offset_dir(), want_dist)
-		if low < _cur_dist and low < want_dist - 0.05:
+		var hard := _past_sides(o, _offset_dir(), _reach_inside(_offset_dir(), most, _tall), true)
+		_cur_dist = minf(_cur_dist, hard) if hard < most - 0.05 else _cur_dist
+		var low := _reach_inside(_offset_dir(), most)
+		if low < _cur_dist and low < most - 0.05:
 			_cur_dist = minf(_cur_dist, maxf(low, slowest))
 		if limit < _cur_dist:
 			_cur_dist = minf(_cur_dist, maxf(slowest, lerpf(_cur_dist, limit, 1.0 - exp(-5.0 * dt))))
 	else:
 		_cur_dist = lerpf(_cur_dist, limit, 1.0 - exp(-3.0 * dt))
 	if arena != null and dt < 0.5:
-		var foreseen := _foreseen(want_dist)
+		var foreseen := _foreseen(most)
 		if foreseen < _cur_dist:
 			_cur_dist = minf(_cur_dist, maxf(foreseen, slowest))
 	_slide(dt)
@@ -1476,17 +1529,24 @@ func _update_shot(dt: float, player_pos: Vector3, target_pos: Variant) -> void:
 			_come_close(dt, (_shot_t - CLOSE_WIN_AT) / CLOSE_S)
 		"ko":
 			_shot_a = _shot_a.lerp(_ko_to, 1.0 - exp(-4.0 * dt))
+			_ko_body = _ko_body.lerp(_ko_now, 1.0 - exp(-12.0 * dt))
 			# It stands and turns with them. Only for one who comes to lie somewhere else than expected it is set up again.
 			var off := absf(Vector2(_ko_stand.x - _shot_a.x, _ko_stand.z - _shot_a.z).length() - KO_DIST)
 			if off > KO_DIST * 0.3:
 				var better := _ko_eye(_ko_turn)
 				if absf(Vector2(better.x - _shot_a.x, better.z - _shot_a.z).length() - KO_DIST) < off:
 					_ko_stand = better
-			_eye = _ko_stand if _eye.x == INF else _eye.lerp(_ko_stand, 1.0 - exp(-9.0 * dt))
+			if _eye.x == INF:
+				_eye = _ko_stand
+				_eye_v = Vector3.ZERO
+			var far := _eye - _ko_stand
+			var push := (_eye_v + far * 7.0) * dt      # it sets off as gently as it stops
+			_eye_v = (_eye_v - push * 7.0) * exp(-7.0 * dt)
+			_eye = _ko_stand + (far + push) * exp(-7.0 * dt)
 			if arena != null:
 				_eye = arena.push_out(_eye, 0.16)
 			var room := maxf(0.0, Vector2(_eye.x - _shot_a.x, _eye.z - _shot_a.z).length() - KO_NEAR)
-			_stage(_eye + _toward(_eye, _shot_a) * minf(KO_IN * smoothstep(0.5, 2.6, _shot_t), room), _ko_at(_eye), KO_FOV)
+			_stage(_eye + _toward(_eye, _shot_a) * minf(KO_IN * smoothstep(0.5, 2.6, _shot_t), room), _ko_at(_eye, _ko_body), KO_FOV)
 		"scene":
 			var k := clampf(_shot_t / _shot_len, 0.0, 1.0)
 			_stage(_scene[0].lerp(_scene[2], k), _scene[1].lerp(_scene[3], k), same_width(_scene_fov, _aspect()))
@@ -1575,14 +1635,14 @@ func _ko_line() -> Vector3:
 
 
 ## Between the two, but never so far off the fallen fighter that they leave the middle of the frame.
-func _ko_at(eye: Vector3) -> Vector3:
-	var to := _shot_a - eye
+func _ko_at(eye: Vector3, fallen: Vector3) -> Vector3:
+	var to := fallen - eye
 	var base := atan2(to.x, to.z)
 	var both := wrapf(atan2(_shot_b.x - eye.x, _shot_b.z - eye.z) - base, -PI, PI) * 0.5
 	var wide := tan(deg_to_rad(KO_FOV) * 0.5) * _aspect()
 	var a := base + clampf(both, -atan(KO_LEFT * wide), atan(KO_RIGHT * wide))
 	var d := maxf(Vector2(to.x, to.z).length(), 0.8)
-	return Vector3(eye.x + sin(a) * d, _shot_a.y + 0.72, eye.z + cos(a) * d)
+	return Vector3(eye.x + sin(a) * d, fallen.y + 0.72, eye.z + cos(a) * d)
 
 
 ## Eases the staged eye so going round an obstacle never jumps, and keeps it out of solids.

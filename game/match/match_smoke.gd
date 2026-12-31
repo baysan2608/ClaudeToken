@@ -61,7 +61,7 @@ func _physics_process(_dt: float) -> bool:
 	held += int(g.activity.hit_stop.held)
 	if g.activity._frozen:
 		var fv: FighterView = g.fighters[g.player.id]
-		_must(fv.process_mode == Node.PROCESS_MODE_DISABLED and fv._prev_pos == fv._curr_pos, "held on a contact: the picture stands still")
+		_must((fv.process_mode == Node.PROCESS_MODE_DISABLED or fv.finishing()) and fv._prev_pos == fv._curr_pos, "held on a contact: the picture stands still")
 	else:
 		_must(g.fighters[g.player.id].process_mode == Node.PROCESS_MODE_INHERIT, "and moves on afterwards")
 	var m := g.match_info()

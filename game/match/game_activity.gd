@@ -535,7 +535,7 @@ func update(g: Game, dt: float) -> void:
 		_try_on(g)
 	if duel != null and (duel.phase == "ko" or duel.phase == "result") and duel.round_result != "draw":
 		var lost := g.opponent if duel.round_result == "player" else g.player
-		g.cam.follow_ko((g.fighters[lost.id] as FighterView).lies_at() + _slide(lost), (g.player if lost == g.opponent else g.opponent).pos)
+		g.cam.follow_ko((g.fighters[lost.id] as FighterView).lies_at(), (g.player if lost == g.opponent else g.opponent).pos, _slide(lost))
 	if duel != null and duel.phase == "intro" and duel.round_no == 1:
 		g.cam.intro_clock(duel.t)
 	if prologue != null:
@@ -647,15 +647,20 @@ func _yield(g: Game, lost: ActorState) -> void:
 ## interpolation are the same, and the fighters' animation players rest.
 func _freeze(g: Game, on: bool) -> void:
 	if on == _frozen:
+		if on:
+			for a in g.world.actors:
+				var f: FighterView = g.fighters.get(a.id)
+				if f != null and f.process_mode != Node.PROCESS_MODE_DISABLED and not f.finishing():
+					f.process_mode = Node.PROCESS_MODE_DISABLED
 		return
 	_frozen = on
 	for a in g.world.actors:
-		var f: Node3D = g.fighters.get(a.id)
+		var f: FighterView = g.fighters.get(a.id)
 		if f == null:
 			continue
-		f.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 		if on:
 			f.push_state(a)
+		f.process_mode = Node.PROCESS_MODE_DISABLED if on and not f.finishing() else Node.PROCESS_MODE_INHERIT
 	if on:
 		g.body_views.push_state()
 	elif g.dev != null and g.dev.frozen:

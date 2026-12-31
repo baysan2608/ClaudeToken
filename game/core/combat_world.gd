@@ -53,6 +53,9 @@ const CARRY_OUT := 0.7           # ... and runs on out of it, and out of an evad
 const ROLL_DRAG := 9.0           # m/s2 a cold stone loses rolling over the paving, whatever it weighs
 const LANDS_HARD := 3.0          # m/s: a throw that comes down faster than this bites into the paving ...
 const LAND_KEEP := 0.6           # ... and rolls on with this share of its speed
+const LIES_FREE := 0.8           # of the two radii: nearer than this two stones on the floor lie in each other, not side by side ...
+const PARTS := 0.9               # m/s: ... and one rolls off
+const SHOVES := 24               # so many tries (about 0.1 m each); then it stays, wedged
 const KERB := 1.0                # m: a stone that has rolled further than this is stopped by the kerb of the pool
 const GLANCE_BACK := 0.105       # share of its speed a stone keeps on its way back from a fighter ...
 const GLANCE_SIDE := Vector2(1.5, 2.5)   # ... m/s it goes off to the side it struck, from the middle to the edge
@@ -1384,7 +1387,7 @@ func _update_bodies() -> void:
 				b.residual_owner = -1
 		# Most bodies are cold stones lying about: for them everything below comes to this.
 		if b.on_ground and b.controller < 0 and b.mat == Sim.Mat.STONE and b.form == Sim.Form.CHUNK and b.phase == Sim.Phase.SOLID \
-				and b.liquid <= 0.0 and b.temp - Sim.AMBIENT_C <= 0.5 and not b.static_body and b.vel.length() < 0.05:
+				and b.liquid <= 0.0 and b.temp - Sim.AMBIENT_C <= 0.5 and not b.static_body and b.vel.length() < 0.05 and b.rest_time > 0.0:
 			b.rest_time += dt
 			if b.max_life > 0.0 and b.age > b.max_life and b.attack_id == 0:
 				decay_body(b, "lifetime")
@@ -1488,9 +1491,12 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 	if b.static_body:
 		return
 	if b.on_ground and b.vel.length() < 0.05:
-		b.rest_time += dt
-		_quench_contact(b, dt)   # lava at rest in water still quenches
-		return
+		var off := _off_others(b) if b.rest_time <= 0.0 else Vector3.ZERO
+		if off == Vector3.ZERO:
+			b.rest_time += dt
+			_quench_contact(b, dt)   # lava at rest in water still quenches
+			return
+		b.vel = off
 	b.vel.y -= Sim.GRAVITY * dt
 	if b.vel.length() > b.max_speed:
 		b.vel = b.vel.normalized() * b.max_speed
@@ -1579,6 +1585,41 @@ func _update_ballistic(b: MatBody, dt: float) -> void:
 		b.on_ground = false
 	b.pos = np
 	_quench_contact(b, dt)
+
+
+## Stones lie beside each other, not in one another: one that has come to rest in another's place rolls off it, and the lighter one makes room as well.
+## Zero once it lies free, or finds no room (`shoves`).
+func _off_others(b: MatBody) -> Vector3:
+	if b.shoves >= SHOVES or not Clash.takes_part(b) or b.attack_id != 0:
+		return Vector3.ZERO
+	var way := Vector3.ZERO
+	var in_one := false
+	for o in bodies:
+		if o == b or not o.on_ground or not Clash.takes_part(o):
+			continue
+		var reach := (b.radius + o.radius) * LIES_FREE
+		var d := b.pos - o.pos
+		if d.length_squared() >= reach * reach:
+			continue
+		in_one = true
+		d.y = 0.0
+		var from := d.normalized() if d.length() > 0.02 else Vector3.RIGHT.rotated(Vector3.UP, b.id * 2.4)
+		way += from * (reach - d.length())
+		if o.mass < b.mass and o.rest_time > 0.0 and not o.static_body and o.shoves < SHOVES:
+			o.shoves += 1
+			o.vel = -from * PARTS
+			o.rest_time = 0.0
+	if not in_one:
+		b.shoves = 0
+		return Vector3.ZERO
+	b.shoves += 1
+	way = way.normalized() if way.length() > 0.02 else Vector3.RIGHT.rotated(Vector3.UP, b.id * 2.4)
+	for turn: float in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]:      # along a side rather than into it, and not into the pool
+		var to := b.pos + way.rotated(Vector3.UP, turn) * b.radius
+		if arena.segment_hit(b.pos, to, b.radius * 0.8, b.pos.y - b.radius * 0.8 + 0.02) < 0.0 and (arena.in_pool(b.pos.x, b.pos.z) or not arena.in_pool(to.x, to.z)):
+			return way.rotated(Vector3.UP, turn) * PARTS
+	b.shoves = SHOVES
+	return Vector3.ZERO
 
 
 ## A cold stone on the floor rolls out under a constant drag. It hurts nobody once it is slow, and the kerb keeps it out of the water unless it came

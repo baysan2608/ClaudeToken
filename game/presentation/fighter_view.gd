@@ -49,6 +49,7 @@ const BLINK_TIME := 0.15              # s
 const EYE_R := 0.0125                 # m, eyeball radius: how far the iris travels per radian
 const FLOAT_IN := 0.13                # _play's blend from the body that lies to the clip that gets it up: 0.28 s
 const RISE_FAST := 0.60               # s: struck again on the floor, it starts to rise with this much stun left
+const STRUCK := 0.06                  # s after its contact a strike is certainly out
 const CONTACT_HOLD := 0.30            # playback speed of a fire strike held out at contact
 const HOLD_PACE := 0.5                # victory_<outfit>_hold is baked at twice its pace
 ## Quick taps of one element run through its three strikes; the third is thrown with the leg. All three meet the sim's contact
@@ -962,6 +963,16 @@ func hand_position(right: bool = true) -> Vector3:
 	return global_position + global_transform.basis * Vector3(0.25 if right else -0.25, 1.2, 0.45)
 
 
+## Where the two hands meet as a charged blow lands (`c`: its clip). It is let go, and lands, on a tick in which they are still drawn back.
+func release_point(c: String) -> Vector3:
+	if rig == null or not rig.active or ap == null or not ap.has_animation(c):
+		return hand_position(true)
+	if not _limb_at.has(c):
+		var clip := ap.get_animation(c)
+		_limb_at[c] = (rig.limb_in(clip, _contact(c), FighterAnimRig.L.HAND_R) + rig.limb_in(clip, _contact(c), FighterAnimRig.L.HAND_L)) * 0.5
+	return skel.global_transform * (_limb_at[c] as Vector3)
+
+
 func _in_light_strike() -> bool:
 	var kind := _cur_key & 31
 	return rig != null and rig.active and ap != null and (kind == K.PHASE or kind == K.STRIKE) and LIMB.has(_cur)
@@ -1452,6 +1463,13 @@ func _animate_action(a: ActorState, inst: ActionInst) -> void:
 ## A release: the clip enters `lead` seconds before its contact frame, which is now.
 func _strike(c: String, key: int, blend: float, lead: float = 0.03) -> void:
 	_play(c, key, 1.0, blend, maxf(_contact(c) - lead, 0.0))
+
+
+## The world holds its breath on a contact. A blow that lands on the very tick it is let go (a flare, lightning, a gust at arm's length) is only drawn
+## back by then, not struck: the arms finish their way first, and that is the picture that is held (GameActivity). True while they are at it.
+func finishing() -> bool:
+	return rig != null and rig.active and ap != null and _cur_key & 31 == K.STRIKE and rig.on_its_way() \
+		and ap.current_animation_position < _contact(_cur) + STRUCK
 
 
 ## True once an attack's own clip has nothing left to show while the sim still holds the fighter in

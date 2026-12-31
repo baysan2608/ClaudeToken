@@ -718,7 +718,8 @@ func _event(e: Dictionary) -> void:
 				_call(_fx("steam"), "play", [_bpos(e.get("body", -1)) + Vector3(0, 0.1, 0), 0.35])
 		"flare":
 			var dir: Vector3 = e.dir
-			var o := _hand(a)
+			var who: FighterView = fighters.get(a, null)
+			var o := who.release_point("fire_release") if who != null and e.get("heavy", false) else _hand(a)
 			var stop := flame_stop(a, o, dir, float(e.range), _batch)
 			_call(_fx("fire_burst"), "play", [o, dir, float(stop.length), 1.0 if e.get("heavy", false) else 0.6, _floor(o), stop.normal])
 			if stop.guard == "water":

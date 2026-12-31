@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_feet()
 	_wading()
 	_scratches()
+	_new_on_old()
 	_bound_anew()
 	if "--time" in OS.get_cmdline_user_args():
 		_time()
@@ -181,6 +182,24 @@ func _scratches() -> void:
 	n.show_sheets([], DT)
 	n.show_sheets([], DT)
 	_check(n._scratches.is_empty(), "no ice, no scratches")
+
+
+## Frozen again where the last sheet is still thawing, at the same middle: the new one lies on top, or it is hidden until the old one is gone.
+func _new_on_old() -> void:
+	_h.w.arena.sheets.append(_sheet(310, 8.0))
+	_h.w.arena.sheets.append(_sheet(311, 9.6))
+	_pass(0.4)
+	_h.w.arena.sheets.clear()
+	_h.w.arena.sheets.append(_sheet(312, 8.0))
+	_pass(0.2)
+	var n := _fx._ice
+	var high := {}
+	for s in n._ice:
+		high[s.id] = s.y
+	_check(high.size() == 3 and high[312] > high[310] and high[312] > high[311], "new ice lies over what thaws there (%s)" % high)
+	_check(high.values().min() > _h.w.arena.pool_level, "and all of it over the water")
+	_h.w.arena.sheets.clear()
+	_pass(IceFloorFX.THAW_S + 0.1)
 
 
 func _bound_anew() -> void:

@@ -336,6 +336,11 @@ func carry_speed(time: float) -> void:
 	_tr_carry_t = maxf(time, 0.05)
 
 
+## Are trunk and arms still on their way into the clip that has just begun?
+func on_its_way() -> bool:
+	return _tr_pending or _carry_left > 0.0 or (not _tr_carry and _tr_u < 0.5)
+
+
 ## The clip that just started is a reaction over the current stance, turned by `yaw` (see
 ## StanceReaction). null = a normal full-pose clip.
 func set_reaction(anim: Animation, yaw: float = 0.0) -> void:

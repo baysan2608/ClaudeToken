@@ -3,6 +3,8 @@ extends SceneTree
 ##   tools/scripts/godot.sh --headless -s res://tests/vfx/run_camera_wall_tests.gd
 ## Exits with code 0 on success, 1 on failure. How the picture is composed there: match/camera_lab.gd -- --walls (its goals are held here, too).
 
+const TURNS := 2.0             # rad/s: a calm look round
+
 var _fails := 0
 var _checks := 0
 var _view: ArenaView
@@ -35,6 +37,8 @@ func _initialize() -> void:
 	_court("lab")
 	_solids_inside()
 	_staged()
+	_knocked_to_a_wall()
+	_no_jolt()
 	_other_lens()
 	_new_court()
 	_shade()
@@ -401,6 +405,92 @@ func _staged() -> void:
 		_tick(me, foe, shot + ", after it")
 		if shot in ["ko", "win", "scene"]:
 			_check(_rig.outside() and _rig._cur_dist > 3.5, "%s: the cut back goes straight to the player's view (%s)" % [shot, _rig.view.origin])
+	_rig.snap_to(Vector3(0, 0, 8.6), Vector3.ZERO)
+	_view._sink_sides()
+
+
+## Whoever is knocked out with a wall behind them stops before it, and so does the lens that waits for them: it once stood behind the wall, for the
+## whole shot, and saw through the back of it. And on their way there they are in the picture.
+func _knocked_to_a_wall() -> void:
+	var lab: GDScript = load("res://match/camera_lab.gd")
+	var h := _view.arena.half_size
+	for i in 4:
+		var out := CameraRig.OUTWARD[i]
+		var along := Vector3(out.z, 0, out.x)
+		for off: float in [0.6, 2.0, 3.5]:
+			for way: Vector3 in [out, along, -along, (out + along).normalized()]:
+				for slide: float in [0.7, 1.5, 3.0, 5.0]:
+					var foe := out * (h - off) + along * 5.0
+					var me := foe - way * 6.0
+					me = me.clamp(Vector3(1, 0, 1) * (0.6 - h), Vector3(1, 0, 1) * (h - 0.6))
+					_rig.snap_to(me, foe)
+					_tick(me, foe, "knockout")
+					_rig.play_ko(foe, me, false, way * slide)
+					var worst := -INF
+					var gone := 0
+					var at := foe
+					for t in 90:
+						var left := way * slide * pow(1.0 - minf(1.0, t / 50.0), 2.0)
+						at = _view.arena.push_out(at + left - way * slide * pow(1.0 - minf(1.0, (t + 1) / 50.0), 2.0), Sim.ACTOR_RADIUS)
+						_rig.follow_ko(at, me, left)
+						_rig.update_rig(Sim.DT, me, at, null)
+						for k in 4:
+							worst = maxf(worst, CameraRig.OUTWARD[k].dot(_rig.view.origin) - h)
+						var v: Vector2 = lab.in_view(_rig, at + Vector3(0, 0.6, 0))
+						gone += int(maxf(absf(v.x), absf(v.y)) > 0.9)
+					var what := "%s, %.1f m before it, %.1f m to slide towards %s" % [ArenaView.SIDE_NAMES[i], off, slide, way]
+					_check(worst < -0.1, "%s: the lens is %.2f m beyond the wall" % [what, worst])
+					_check(gone <= 6, "%s: out of the picture for %d ticks" % [what, gone])
+					_rig.end_shot(0.0)
+	_rig.snap_to(Vector3(0, 0, 8.6), Vector3.ZERO)
+	_view._sink_sides()
+
+
+## What changes of itself changes the picture gently: a danger that is over, a pillar beside the player while the view turns, a step down from a ledge.
+func _no_jolt() -> void:
+	var foe := Vector3(0, 0, -5)
+	var me := Vector3(0, 0, 4)
+	_rig.snap_to(me, foe)
+	for t in 240:
+		_rig.update_rig(Sim.DT, me, foe, foe * 0.5)
+	var far := _rig._cur_dist
+	var most := 0.0
+	for t in 90:
+		var was := _rig.view.origin - me
+		me.x += 0.5 * Sim.DT      # (somebody who stands still never saw it)
+		_rig.update_rig(Sim.DT, me, foe, null)
+		most = maxf(most, (_rig.view.origin - me).distance_to(was))
+	_check(far - _rig._cur_dist > 0.2, "with the danger over the lens comes nearer again (%.2f to %.2f m)" % [far, _rig._cur_dist])
+	_check(most < 0.05, "... in its own time (%.2f m in a tick)" % most)
+
+	var s := _view.arena.solid_named("pillar_sw")
+	me = Vector3(s.min.x - 0.35, 0, s.max.z - 0.27)
+	_rig.snap_to(me, me + Vector3(8, 0, 1))
+	_rig.yaw = PI * 0.45
+	for t in 60:
+		_rig.update_rig(Sim.DT, me, null, null)
+	most = 0.0
+	var from := _rig._cur_shoulder
+	for t in 40:
+		var was := _rig._cur_shoulder
+		_rig.add_input(Vector2(-TURNS * Sim.DT, 0))
+		_rig.update_rig(Sim.DT, me, null, null)
+		most = maxf(most, was - _rig._cur_shoulder)
+	_check(from > 0.8 and _rig._cur_shoulder < 0.4, "the pillar takes the shoulder's room (%.2f to %.2f m)" % [from, _rig._cur_shoulder])
+	_check(most < 0.12, "... and not at one blow (%.2f m in a tick)" % most)
+
+	var edge := _view.arena.solid_named("terrace")
+	most = 0.0
+	foe = Vector3(1, 0, 2)
+	me = Vector3(1, edge.max.y, edge.min.z + 0.5)
+	_rig.snap_to(me, foe)
+	for t in 90:
+		var was := _rig.view.origin.y
+		me.z -= 2.0 * Sim.DT
+		me.y = maxf(0.0, me.y - (0.08 if me.z < edge.min.z else 0.0))
+		_rig.update_rig(Sim.DT, me, foe, null)
+		most = maxf(most, _rig.view.origin.y - was)
+	_check(most < 0.05, "stepping down from a ledge does not throw the lens up (%.3f m in a tick)" % most)
 	_rig.snap_to(Vector3(0, 0, 8.6), Vector3.ZERO)
 	_view._sink_sides()
 

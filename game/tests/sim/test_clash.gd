@@ -301,3 +301,47 @@ func test_an_errand_to_a_stone_arrives() -> void:
 			h.step()
 			best = minf(best, Vector2(a.pos.x - o.pos.x, a.pos.z - o.pos.z).length())
 		check(best < 1.6, "%d: within reach of it (%.2f m)" % [s, best])
+
+
+func _apart(p: MatBody, q: MatBody) -> float:
+	return p.pos.distance_to(q.pos) / (p.radius + q.radius)
+
+
+func test_stones_do_not_lie_in_one_another() -> void:
+	for m: float in [10.0, 45.0]:
+		for off: Vector3 in [Vector3.ZERO, Vector3(0.15, 0, 0.05)]:
+			_setup()
+			var under := _lying(45.0, Vector3(1, 0, 2))
+			var upon := _lying(m, Vector3(1, 0, 2) + off)
+			upon.pos.y = 1.2
+			upon.on_ground = false
+			var had := h.w.bodies.filter(func(x: MatBody) -> bool: return x.alive).size()
+			h.step(150)
+			var what := "%d kg let down on a heave, %.2f m beside its middle" % [m, off.length()]
+			check(_apart(under, upon) >= 0.79, "%s: %.2f of their radii apart" % [what, _apart(under, upon)])
+			check(under.vel.length() < 0.05 and upon.vel.length() < 0.05 and upon.on_ground, what + ": both lie still again")
+			check(_flat(upon.pos - under.pos).length() < 1.2, "%s: it rolls off, not away (%.2f m)" % [what, _flat(upon.pos - under.pos).length()])
+			check(h.w.bodies.filter(func(x: MatBody) -> bool: return x.alive).size() == had, what + ": nothing is lost")
+
+
+func test_a_stone_that_lies_free_stays_where_it_is() -> void:
+	_setup()
+	var one := _lying(20.0, Vector3(1, 0, 2))
+	var two := _lying(20.0, Vector3(1.0 + one.radius * 1.7, 0, 2))
+	var at := [one.pos, two.pos]
+	h.step(120)
+	check(one.pos == at[0] and two.pos == at[1], "side by side they touch, and stay")
+
+
+func test_in_a_corner_it_goes_along_the_wall_or_gives_up() -> void:
+	_setup()
+	var e := h.w.arena.half_size - 0.35
+	var heap: Array[MatBody] = []
+	for i in 4:
+		heap.append(_lying(45.0, Vector3(-e, 0, -e)))
+	h.log.clear()
+	h.step(420)
+	for s in heap:
+		check(s.vel.length() < 0.05, "it comes to rest")
+		check(absf(s.pos.x) < h.w.arena.half_size and absf(s.pos.z) < h.w.arena.half_size, "inside the court")
+	check(h.events("impact").size() <= 6, "no hammering at the wall (%d blows)" % h.events("impact").size())
