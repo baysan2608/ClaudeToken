@@ -82,7 +82,7 @@ const RAIN_NEAR := 16
 const RAIN_DRIPS := 260                   # ... and the last of the second tier fall from the copings
 const DRIP_Y := 3.22
 const GUTTERS := [[-10.0, 6.0], [-6.0, 10.0], [-10.0, 6.0], [-6.0, 10.0]]      # m along each side (SIDE_NAMES) at which one empties into the court; AmbiencePlaces has their sound
-const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"]}
+const LIGHTS := {"lab": ["dusk", "morning", "storm"], "cistern": ["dusk", "storm"], "kiln": ["night"], "wild": ["dusk", "morning", "storm"]}
 ## Paving sits a step darker and cooler than the walls, so fighters, effects and HUD text separate from it.
 const PAVING := {"tint": Color(0.700, 0.711, 0.715), "mean_color": Vector3(0.400, 0.375, 0.345)}
 ## In the rain joints and stone tones begin to melt together closer to the camera than dry ones, but only by half, and the paving is a step
@@ -274,7 +274,9 @@ func build(a: ArenaMap, quality: int = 1) -> void:
 		_build_light()
 		_build_sky()
 		var nm: String = DRESSED.get(arena_signature(a), "")
-		if nm != "" and ResourceLoader.exists(ENV_DIR + nm + ".glb"):
+		if a.open:
+			pass                       # WildView
+		elif nm != "" and ResourceLoader.exists(ENV_DIR + nm + ".glb"):
 			_build_dressed(nm)
 			_build_water(_tex(nm + "_walls"))
 		else:

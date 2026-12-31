@@ -40,6 +40,10 @@ const BASE_DEFS := {
 	"ride_water": {"speed": 7.5, "turn": 3.5, "focus": 8.0, "longest": 1.6, "drain": 2.2, "drop": 0.32},
 	"ride_fire": {"speed": 8.5, "turn": 1.2, "focus": 14.0, "longest": 0.9, "heat": 45.0},
 	"ride_air": {"speed": 8.0, "turn": 2.8, "focus": 12.0, "longest": 0.9},
+	# The great forms of the open land (ActGreat, Great). least, full: s of gathering for the smallest and the greatest; contact: s from letting go to
+	# the moment it leaves; pause: s before the next.
+	"great": {"module": "great", "startup": 0.30, "active": 0.75, "recovery": 0.35, "least": 0.45, "full": 2.6, "contact": 0.24, "pause": 0.6, "cost": 0.0,
+		"move_startup": 0.0, "move_channel": 0.0, "anim": "earth_heavy"},
 	"vent": {"module": "fire", "startup": 0.12, "active": 0.25, "recovery": 0.2, "cancel": 0.3, "anim": "fire_release"},
 	# ---------------------------------------------------------------- earth
 	"earth_attack": {"module": "earth", "element": 0, "startup": 0.24, "active": 0.06, "recovery": 0.30,

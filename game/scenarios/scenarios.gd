@@ -98,6 +98,8 @@ static func get_def(id: String) -> Dictionary:
 		return Answers.scenario(Answers.attack_of(id))
 	if QuietHour.is_id(id):
 		return QuietHour.scenario(id)
+	if OpenLand.is_id(id):
+		return OpenLand.scenario(id)
 	var p := TrainingPath.find(id)
 	return p if not p.is_empty() else LIST[0]
 

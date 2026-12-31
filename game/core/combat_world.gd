@@ -66,6 +66,9 @@ var arena: ArenaMap:
 	set(v):
 		arena = v
 		fires = Hearth.of(v)
+		wild = Wild.new(v) if v is WildMap else null
+## What goes on in the open land, null in a court.
+var wild: Wild
 ## The fires of this court as they are now (Hearth).
 var fires: Array[Dictionary] = []
 var actors: Array[ActorState] = []
@@ -258,6 +261,8 @@ func step(intents: Dictionary) -> void:
 	if not arena.sheets.is_empty():
 		IceFloor.step(self)
 	Cover.step(self)
+	if wild != null:
+		wild.step(self)
 	for a in actors:
 		_regen(a)
 	_cleanup()
@@ -276,7 +281,7 @@ func _timers(a: ActorState) -> void:
 	a.wetness = maxf(0.0, a.wetness - 0.05 * Sim.DT)
 	if a.ride_legs > 0.0 and not Ride.on(a):
 		a.ride_legs = maxf(0.0, a.ride_legs - float(Moves.DEFS.ride.forget) * Sim.DT)
-	if a.stun > 0.0:
+	if a.stun > 0.0 and (wild == null or a.grounded or a.stun_kind != "knockdown"):       # thrown high up, nobody gets up in the air
 		a.stun -= Sim.DT
 		if a.stun <= 0.0:
 			a.stun = 0.0
@@ -313,7 +318,7 @@ func _process_intent(a: ActorState, it: ActorIntent) -> void:
 		a.buffered = ""
 	var press := ""
 	var second := ""           # two thumbs, one tick: defence first, the other button right after it
-	for p: Array in [["evade", it.evade_pressed], ["guard", it.guard_pressed], ["tech", it.tech_pressed and not it.tech_cancel], ["attack", it.attack_pressed]]:
+	for p: Array in [["evade", it.evade_pressed], ["guard", it.guard_pressed], ["great", it.great_pressed and wild != null], ["tech", it.tech_pressed and not it.tech_cancel], ["attack", it.attack_pressed]]:
 		if not p[1]:
 			continue
 		if press == "":
@@ -376,6 +381,8 @@ func can_cancel(a: ActorState, into: String, element: int = -1) -> bool:
 		return false
 	if a.stun > 0.0:
 		return away and a.stun_kind == "getup" and a.stun <= RISE_FREE
+	if into == "great" and tick - a.great_tick < int(float(Moves.DEFS.great.pause) * Sim.HZ):
+		return false
 	if a.action == null:
 		return true
 	var inst := a.action
@@ -423,6 +430,8 @@ func _try_start(a: ActorState, press: String, it: ActorIntent, element: int = -1
 		"tech":
 			var tid: String = ["earth_tech", "water_tech", "fire_tech", "air_tech"][el]
 			start_action(a, tid, it)
+		"great":
+			start_action(a, "great", it)
 		"attack":
 			var aid: String = ["earth_attack", "water_attack", "fire_attack", "air_attack"][el]
 			start_action(a, aid, it, {"shove": wall.id} if wall != null else ({"run": true} if _on_the_run(a, it) else {}))
@@ -550,6 +559,7 @@ func _dispatch_start(a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 		"water": ActWater.on_start(self, a, inst, it)
 		"fire": ActFire.on_start(self, a, inst, it)
 		"air": ActAir.on_start(self, a, inst, it)
+		"great": ActGreat.on_start(self, a, inst, it)
 
 
 func _dispatch_after_startup(a: ActorState, inst: ActionInst, it: ActorIntent) -> int:
@@ -559,6 +569,7 @@ func _dispatch_after_startup(a: ActorState, inst: ActionInst, it: ActorIntent) -
 		"water": return ActWater.after_startup(self, a, inst, it)
 		"fire": return ActFire.after_startup(self, a, inst, it)
 		"air": return ActAir.after_startup(self, a, inst, it)
+		"great": return ActGreat.after_startup(self, a, inst, it)
 	return ActionInst.P.ACTIVE
 
 
@@ -569,6 +580,7 @@ func _dispatch_phase(a: ActorState, inst: ActionInst, p: int) -> void:
 		"water": ActWater.on_phase(self, a, inst, p)
 		"fire": ActFire.on_phase(self, a, inst, p)
 		"air": ActAir.on_phase(self, a, inst, p)
+		"great": ActGreat.on_phase(self, a, inst, p)
 
 
 func _dispatch_tick(a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
@@ -578,6 +590,7 @@ func _dispatch_tick(a: ActorState, inst: ActionInst, it: ActorIntent) -> void:
 		"water": ActWater.on_tick(self, a, inst, it)
 		"fire": ActFire.on_tick(self, a, inst, it)
 		"air": ActAir.on_tick(self, a, inst, it)
+		"great": ActGreat.on_tick(self, a, inst, it)
 
 
 func _dispatch_interrupt(a: ActorState, inst: ActionInst, reason: String) -> void:
@@ -587,6 +600,7 @@ func _dispatch_interrupt(a: ActorState, inst: ActionInst, reason: String) -> voi
 		"water": ActWater.on_interrupt(self, a, inst, reason)
 		"fire": ActFire.on_interrupt(self, a, inst, reason)
 		"air": ActAir.on_interrupt(self, a, inst, reason)
+		"great": ActGreat.on_interrupt(self, a, inst, reason)
 
 
 ## Shared tap/hold resolution for attack buttons. Returns the phase that follows startup.

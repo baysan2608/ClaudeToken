@@ -14,6 +14,8 @@ const TOUCH := 0.12              # m to somebody else: that is as far as it goes
 const BLOCKED := 0.4             # share of the way of one tick that must have been made, or something solid is there
 const DROP_BEHIND := 0.6         # m behind the feet the water comes down
 const LEAST_DROP := 0.15         # kg: less stays in the skin
+const OPEN_SPEED := 24.0         # m/s: as fast as one gets in the open land ...
+const OPEN_GAIN := 0.55          # ... by this share of the speed of the ride every second
 const FLOAT := {Sim.Element.WATER: -0.01, Sim.Element.AIR: 0.02}      # m above the level of the pool: on it, wet or dry
 
 
@@ -80,7 +82,7 @@ static func tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorInten
 		why = "air"
 	elif not it.evade_held and inst.total >= float(inst.def.active) - 1e-6:
 		why = "let_go"              # never less than the step it came out of
-	elif inst.data.ridden >= float(d.longest) - 1e-6:
+	elif inst.data.ridden >= float(d.longest) - 1e-6 and not w.arena.open:
 		why = "long"
 	elif a.focus <= _rule("least"):
 		why = "focus"
@@ -99,7 +101,10 @@ static func tick(w: CombatWorld, a: ActorState, inst: ActionInst, it: ActorInten
 		finish(w, a, inst, why)
 		w.set_phase(a, inst, ActionInst.P.RECOVERY)
 		return
-	speed = move_toward(speed, float(d.speed), EASE * Sim.DT)
+	if w.arena.open:                # no walls: it gets faster and faster
+		speed = move_toward(speed, minf(OPEN_SPEED, float(d.speed) * (1.0 + float(inst.data.ridden) * OPEN_GAIN)), EASE * Sim.DT)
+	else:
+		speed = move_toward(speed, float(d.speed), EASE * Sim.DT)
 	inst.data["speed"] = speed
 	inst.data["at"] = a.pos
 	inst.data["ridden"] = float(inst.data.ridden) + Sim.DT
@@ -156,6 +161,8 @@ static func _stopped_by(w: CombatWorld, a: ActorState, element: int, dir: Vector
 
 
 static func _pay(w: CombatWorld, a: ActorState, inst: ActionInst, d: Dictionary) -> bool:
+	if w.arena.open:
+		return true
 	var breath: float = inst.data.breath
 	if d.has("heat"):
 		var hu := float(d.heat) * Sim.DT
@@ -168,7 +175,7 @@ static func _pay(w: CombatWorld, a: ActorState, inst: ActionInst, d: Dictionary)
 
 ## Water: what runs under the feet comes out of the skin and stays on the floor. Where there is water already, none is needed.
 static func _pour(w: CombatWorld, a: ActorState, inst: ActionInst, d: Dictionary) -> bool:
-	if _over_water(w, a):
+	if w.arena.open or _over_water(w, a):
 		return true
 	inst.data["wet"] = float(inst.data.wet) + float(d.drain) * Sim.DT
 	if float(inst.data.wet) >= float(d.drain) * float(d.drop) - 1e-6:

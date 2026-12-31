@@ -7,6 +7,8 @@ extends RefCounted
 const STUMP := 0.5              # m: what is left of cover that broke
 
 var half_size := 16.0
+## The open land (WildMap): no walls, and rides that go on.
+var open := false
 ## {min: Vector3, max: Vector3, kind: String, surface: String, name: String, wear: 0..1, stage: 0 whole | 1 cracked | 2 stump}.
 ## min and max are what the court was built with and never change; how high it stands now is top(i).
 var solids: Array[Dictionary] = []
@@ -48,6 +50,7 @@ static func make(arena_id: String) -> ArenaMap:
 	match arena_id:
 		"cistern": return make_cistern()
 		"kiln": return make_kiln()
+		"wild": return WildMap.make_wild()
 	return make_lab()
 
 

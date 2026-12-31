@@ -57,6 +57,7 @@ var last_attacker := -1
 var blocked_tick := -1000    # last time a strike met this guard
 var burn_cd := 0.0           # contact burn cooldown
 var wall_body := -1
+var great_tick := -100000        # when the last great form was let loose or lost
 var ride_tick := -1000        # when the last ride ended (Ride)
 var ride_legs := 0.0         # s of riding still in the legs: the next one costs more
 

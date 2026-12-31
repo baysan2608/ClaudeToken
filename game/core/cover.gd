@@ -35,6 +35,8 @@ static func _broken(w: CombatWorld) -> int:
 
 ## A blow of `kgms` along `dir`, given by `by` at `p`, to whatever cover is within `pad` of there. False when there is none.
 static func struck(w: CombatWorld, p: Vector3, pad: float, dir: Vector3, kgms: float, by: int) -> bool:
+	if w.wild != null:
+		return w.wild.struck(w, p, pad, dir, kgms, by)
 	for i in w.arena.cover:
 		var s := w.arena.solids[i]
 		if s.stage < 2 and p.distance_to(p.clamp(s.min, s.max)) <= pad:
@@ -45,6 +47,8 @@ static func struck(w: CombatWorld, p: Vector3, pad: float, dir: Vector3, kgms: f
 
 ## The cyclone of `a`: it leans on everything in its cone, but not through a raised wall.
 static func blown(w: CombatWorld, a: ActorState, dir: Vector3, reach: float, cone: float) -> void:
+	if w.wild != null:
+		w.wild.blown(w, a, dir, reach, cone, GALE)
 	for i in w.arena.cover:
 		var s := w.arena.solids[i]
 		var from := a.chest()

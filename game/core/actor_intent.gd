@@ -15,6 +15,8 @@ var tech_pressed := false
 var tech_held := false
 var tech_released := false
 var tech_cancel := false
+var great_pressed := false       # the great forms (Great), in the open land
+var great_held := false
 ## Aim direction in world XZ (unit) when aim_active; otherwise the rules auto-aim
 ## at the lock target / facing.
 var aim_dir := Vector3.ZERO
@@ -36,6 +38,8 @@ func clear() -> void:
 	tech_held = false
 	tech_released = false
 	tech_cancel = false
+	great_pressed = false
+	great_held = false
 	aim_dir = Vector3.ZERO
 	aim_active = false
 	element_select = -1

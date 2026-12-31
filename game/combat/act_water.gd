@@ -242,6 +242,8 @@ static func _lash(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 		if res != "dup" and res != "evaded":
 			t.wetness = 1.0
 	Hearth.lash(w, a, dir, float(d.range), float(d.arc) * 0.5)
+	if w.wild != null:
+		w.wild.lash(w, a, dir, float(d.range))
 	# The lash also knocks light incoming stones aside.
 	for b in w.bodies:
 		if b.alive and b.is_projectile() and b.attack_owner != a.id and b.mass <= 25.0:

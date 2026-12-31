@@ -442,6 +442,8 @@ static func _flare(w: CombatWorld, a: ActorState, inst: ActionInst) -> void:
 			left -= used
 	if not w.arena.sheets.is_empty() and left > 0.0:
 		left -= IceFloor.flame(w, a, dir, rng_m, left)
+	if w.wild != null:
+		w.wild.flame(w, a, dir, rng_m, cone)
 	w.ledger.spent += maxf(0.0, left)
 
 
