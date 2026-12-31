@@ -50,6 +50,10 @@ one frame after its slabs, flagstone joints come from a table, the ray and pool 
 The profile (`bench.gd --functions`) is flat: no single function takes a tenth of the frame. What the streams cost: the build of the table above needs 3.23 ms for Mason
 on this machine (70 s), the joined main line 4.33. Still dear: Ember at 5.97 s (effects 6 ms in one frame), then fighters, effects, HUD.
 
+**After the last look, 30 December, night.** The same first 45 s, three runs, the machine quiet again (so compare the frames, not the machines): Mason 2.40 ms mean, 3.96 p99,
+6.3 worst; Ember 2.35 / 3.91 / 7.1; Vane 2.34 / 3.59 / 4.8. No frame that repeats is over 8 ms. The dearest is Ember's knockout: the words come up while the body falls in slow
+motion, for 0.3 s in a row at 5 to 7 ms.
+
 Pictures (Mason, 40.3 s, quality 2, 1280x592): 74 draws, 164,000 triangles, 154 MB of textures, 792 nodes; the same in the storm 79 draws, 177,000 triangles, 154 MB.
 **Not measured:** qualities 0 and 1, the other courts, layers over each other, and shader work: times of the software renderer wander by a factor of two here.
 

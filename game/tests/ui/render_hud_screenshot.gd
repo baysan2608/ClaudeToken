@@ -574,7 +574,7 @@ func _motion(sp: SettingsPanel) -> void:
 ## The way through the pages from the title, 30 pictures a second (--fixed-fps 30) up to --until seconds; the second stands
 ## in the name. What is pressed when: REEL.
 const REEL := [[2.4, "page", SettingsPanel.Page.PRACTICE], [4.2, "page", SettingsPanel.Page.PATH], [5.2, "step", 7], [6.0, "step", 4],
-	[7.0, "page", SettingsPanel.Page.LOOK], [7.9, "cloth", 2], [8.7, "cloth", 4], [9.5, "cloth", 1], [10.4, "page", SettingsPanel.Page.SETTINGS]]
+	[7.0, "page", SettingsPanel.Page.LOOK], [7.9, "cloth", 2], [8.7, "cloth", 3], [9.5, "cloth", 1], [10.4, "page", SettingsPanel.Page.SETTINGS]]
 
 
 func _reel(sp: SettingsPanel) -> void:

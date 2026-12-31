@@ -18,7 +18,7 @@ projectiles: a thrown stone can be caught, melted, poured as a wave, robbed of i
 ## How sure is it
 | Checked | How |
 |---|---|
-| Tested | `tools/scripts/test_all.sh`: 34 suites, about 5 minutes on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
+| Tested | `tools/scripts/test_all.sh`: 34 suites, 6 to 8 minutes on a quiet 4-core machine. The random player (`dev/run_monkey.gd`) runs the whole app for as long as you like |
 | Looked at | Stills and films drawn by the CPU (`docs/media/`, `dev/duel_stills.gd`, `capture.sh`) |
 | **Not verified** | **Anything on a real iPhone or iPad: frame rate, heat, touch, haptics, Metal. Nobody has listened to the sound.** The iPad script and the shader baking have not run on a Mac |
 
@@ -53,12 +53,17 @@ The first device session decides most of what comes next: follow the checklist i
 1. The device session above. 2. Listening to the sound (`docs/AUDIO.md` has a checklist). 3. The open items of
 `docs/research/premium_gaps.md` in their order. 4. Name, price and store page: `docs/APP_STORE.md`.
 
-**Under way:** the realism round (`docs/research/realism_review.md`) is complete with horizon: grown trees, weathered houses, cliffs, life beyond the wall. Of the
-elements round (`docs/research/elements_review.md`, briefs in `docs/research/elements/`) sound, ground, rules, water, body, fire, footwork, faces, camera, carriers
-(what one sees under a rider), mastery, persona (close entrances and wins, start and stop), ice one walks on, people in water, the portraits, the storm and the morning mist, the place that takes part, and cover that
-breaks into its own blocks, and the Quiet Hour (exploration of the courts: twelve finds, gates, rivals who wait), the menus, the falls, the whirls (fire whirls and
-waterspouts), the small things (jars, pots, lanterns), the shoulder cloths and beards, and the work against stutter are merged: the round is complete. Weak points that are left stand in the rows of that document.
-The rules both are judged by: *Look* in `docs/ART_DIRECTION.md`.
+**Where the work stands.** Four rounds are complete and merged; nothing is half done.
+- *Realism* (`docs/research/realism_review.md`): courts, light, people, weathered houses, cliffs, trees, life beyond the wall.
+- *Elements* (`docs/research/elements_review.md`, briefs in `docs/research/elements/`): sound, ground, water, body, fire, footwork, faces, carriers, ice one walks on, the storm, the place that
+  takes part, cover that breaks into its own blocks, whirls, small things on the walls.
+- *The Quiet Hour*: exploration of the courts, twelve finds, rivals who wait to be challenged.
+- *The last look* (30 December; rows LK, PE13, PE14 and MN20 to MN26 of `docs/TUNING_LOG.md`): three fresh pairs of eyes on whole duels. Stones that no longer go black, straight edges of
+  shadows, water that bursts white and runs off a body, a fire whirl with a core, night lit by its flames, one slow knockout with the whole fall in the picture, feet on the torn ground one
+  sees, the Air dash as a flight, a straight rest pose, a bow with a straight back, one sign for persons and one for things, one gold plate per page.
+
+Weak points that are left, all small: the foot swings fast when a dash to the side or back goes on as a run; a dash begun in the air has no whirl of dust; beards and the Warden's hair look
+moulded close by; the result card costs 10 ms once. The rules everything is judged by: *Look* in `docs/ART_DIRECTION.md`.
 
 Larger pieces of work run through `tools/workflows/stream_pass.js` (build, review, fix), each in a worktree of its own.
 History of decisions: `docs/TUNING_LOG.md`, `docs/REVIEW.md`.
